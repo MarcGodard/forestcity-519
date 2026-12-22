@@ -413,6 +413,10 @@ struct Contacts {
   void pair(Shell &a, Shell &b) {
     if (a.lo.x > b.hi.x || b.lo.x > a.hi.x || a.lo.z > b.hi.z || b.lo.z > a.hi.z || a.lo.y > b.hi.y || b.lo.y > a.hi.y) return;
     const bool level = dot(a.Y, b.Y) > .75f && a.c->s().cls == VC_CAR && b.c->s().cls == VC_CAR;
+    // A bike in front of an upright car is swept along the road. With contacts from below it would act as a wedge, lift the driven wheels and stop the car.
+    const bool ca = a.c->s().cls == VC_CAR, cb = b.c->s().cls == VC_CAR;
+    const Shell &car = ca ? a : b, &bike = ca ? b : a;
+    const bool sweep = ca != cb && car.Y.y > .6f && car.local(bike.G).y < car.c->s().cy;
     for (int side = 0; side < 2; side++) {
       Shell &p = side ? b : a, &q = side ? a : b;
       for (int k = 0; k < p.h->n; k++) {
@@ -426,8 +430,12 @@ struct Contacts {
           over = std::max(0.f, lp.y - p.h->low);
           under = std::max(0.f, p.roof(lp.x) - lp.y);
         }
-        if (!q.inside(lq, q.turnIn(p.vel(w) - q.vel(w)), 0, n, d, false, over, under)) continue;
+        if (!q.inside(lq, q.turnIn(p.vel(w) - q.vel(w)), 0, n, d, sweep && &q == &car, over, under)) continue;
         n = q.X * n.x + q.Y * n.y + q.Z * n.z;
+        if (sweep) {
+          if (len(flat(n)) < .4f) n = (car.G - bike.G) * (&q == &car ? -1.f : 1.f);
+          n = norm(flat(n));
+        }
         const bool push = level && fabsf(n.y) < .65f;
         if (push) n = norm(vec3{n.x, 0, n.z});
         if (side)
@@ -1952,7 +1960,8 @@ struct BikeSim {  // one tick of one bike
   const bool bmx, me;
   const float dt;
   float lost = 0;
-  int over = -1;  // lost: speed that knocking things over cost this tick; over: the vehicle it hit hardest
+  int over = -1;
+  vec3 pushed;  // lost: speed that knocking things over cost this tick; over: the vehicle it hit hardest, pushed: what that did to its own speed
   BikeSim(Vehicle &v, Bike &bb, float d)
       : c(v), b(bb), s(v.s()), g(BIKE[bikeIdx(v.kind)]), t(BTUNE[bikeIdx(v.kind)]), k(bikeIdx(v.kind)), bmx(k == 3), me(v.driver == DR_PLAYER), dt(d) {}
   bool hit(int key) const { return me && gBikeIn.id == c.id && gBikeIn.in.hit[key]; }
@@ -2005,7 +2014,8 @@ struct BikeSim {  // one tick of one bike
     float worst = 0;
     int met = 0;
     over = -1;
-    vec3 f = F() * cosf(b.th);
+    pushed = {0, 0, 0};
+    vec3 way, at, f = F() * cosf(b.th);
     const float rad = bmx ? .22f : .28f, step = b.mode == BM_AIR ? .40f : bmx ? .24f : .37f;
     n = {0, 0, 0};
     vec3 vel = c.v;
@@ -2055,32 +2065,42 @@ struct BikeSim {  // one tick of one bike
         vec3 w2 = dx < dz ? o.dir({sgn(l.x), 0, 0}) : o.dir({0, 0, sgn(l.z)});
         c.p += flat(w2) * std::min(dx, dz);
         float vn = -dot(vel - o.v, w2);
-        if (vn > 0) {
-          if (vn > worst) {
-            worst = vn;
-            over = o.id;
-          }
-          if (vn > 3 && c.driver >= 0) gEvents.push(EV_CRASH, q0, vn, o.id, c.driver);
-          if (vn > 4 && e.cls == VC_CAR) {
-            if (o.mode == VM_RAIL) {
-              o.lane = -1;
-              o.in = VehCtl();
-              o.in.brk = 1;
-            }
-            o.mode = VM_SIM;
-            o.idle = 0;
-            vec3 at = q0 + vec3{0, .6f, 0} - w2 * rad;
-            cars.hurt(o.id, at, -w2, std::min(.36f, vn * .0155f * std::min(1.f, .35f + s.mass / 260)), c.driver);
-            o.w.y += dot(cross(at - o.p, w2 * -vn), vec3{0, 1, 0}) * s.mass / (e.mass * e.half.x * e.half.x * .6f);
-          }
-          if (o.mode == VM_SIM) o.v -= w2 * (vn * std::min(.6f, s.mass / e.mass));
+        if (vn > worst) {
+          worst = vn;
+          over = o.id;
+          way = w2;
+          at = q0 + vec3{0, .6f, 0} - w2 * rad;
         }
         n += w2;
       }
     }
     jam = met > 1 && len(n) < .7f;
     if (len(n) > .01f) n = norm(flat(n));
+    if (over >= 0) shove(cars.v[over], way, at, worst);
     return worst;  // jam: pushed from both ends at once
+  }
+  // One blow between the bike and a vehicle, shared out by their masses: a car sweeps a bike away and hardly slows, a bike that rides into a car stops.
+  void shove(Vehicle &o, vec3 w, vec3 at, float vn) {
+    const VehSpec &e = o.s();
+    const bool car = e.cls == VC_CAR;
+    if (vn > 3 && c.driver >= 0) gEvents.push(EV_CRASH, at, vn, o.id, c.driver);
+    if (vn > (car ? 4.f : 1.f)) {
+      if (o.mode == VM_RAIL) {
+        o.lane = -1;
+        o.in = VehCtl();
+        o.in.brk = 1;
+      }
+      o.mode = VM_SIM;
+      o.idle = 0;
+    }
+    const bool moves = o.mode == VM_SIM;
+    const float j = vn * 1.12f / (1 / s.mass + (moves ? 1 / e.mass : 0.f));
+    pushed = w * (j / s.mass);
+    if (vn > 4 && car) {
+      cars.hurt(o.id, at, -w, std::min(.2f, vn * .009f * std::min(1.f, .35f + s.mass / 260)), c.driver);
+      o.w.y += dot(cross(at - o.p, w * -j), vec3{0, 1, 0}) / (e.mass * e.half.x * e.half.x * .6f);
+    }
+    if (moves) o.v -= w * (j / e.mass);
   }
   // A glancing blow is steered along, and he holds on through a harder one of those; a square one stops the bike or throws the rider.
   bool bump(vec3 &vel) {
@@ -2099,20 +2119,22 @@ struct BikeSim {  // one tick of one bike
         return true;
       }
     }
-    if (jam) vel *= expf(-14 * dt);
+    vel += pushed;
+    const bool swept = over >= 0 && c.driver < 0 && std::max(len(pushed), len(flat(vel))) > .3f;  // nobody holds it up: a shove is enough
+    if (jam && !swept) vel *= expf(-14 * dt);
     if (len(n) < .5f) return false;
     float vn = dot(vel, n);
     if (vn < 0) vel -= n * (vn * 1.12f);
-    if (hit <= 1.2f) return false;
+    if (hit <= 1.2f && !swept) return false;
     bikeSfx(c, hit > 4 ? SX_CRASH : SX_THUD, sat(hit / 12) * .8f + .1f);
     if (hit > 2.5f) {
       fx.sparks(c.p + n * -.4f + vec3{0, .5f, 0}, vel, (int)hit);
       if (c.driver >= 0) gEvents.push(EV_CRASH, c.p, hit, c.id, c.driver);
       c.health = std::max(.05f, c.health - hit * .006f);
     }
-    if (hit > t.wall * (1 + .55f * sat(1 - hit / (len(b.lastV) * .6f + .1f))) && c.driver >= 0) {
+    if (swept || (hit > t.wall * (1 + .55f * sat(1 - hit / (len(b.lastV) * .6f + .1f))) && c.driver >= 0)) {
       c.v = vel;
-      b.fling = b.lastV * .72f + n * .6f;
+      b.fling = b.lastV * .72f + n * (.6f + (over >= 0 ? .7f * std::max(0.f, dot(vel, n)) : 0));  // whoever is run into goes with the car
       b.over = over;
       vec3 up{0, 2.2f + hit * .10f, 0};
       thrown(hit, "Slammed!", up, cross(vec3{0, 1, 0}, n) * -(hit * .35f) + vec3{0, sgn(cross(n, vel).y) * 2, 0});
@@ -3187,7 +3209,7 @@ struct BikeSim {  // one tick of one bike
           if (tl > .01f) {
             vec3 td = vt / tl;
             float rt = 1 + dot(cross(invI(cross(r, td)), r), td);
-            J -= td * std::min(tl / rt, j * .55f + BG * dt * .16f);
+            J -= td * std::min(tl / rt, j * .42f + BG * dt * .03f)  /* several points touch, twice a tick: about half a g in all */;
           }
           c.v += J;
           c.w += invI(cross(r, J));
@@ -3324,8 +3346,8 @@ struct BikeSim {  // one tick of one bike
       b = Bike();
       b.gen = c.gen;
       b.yaw = b.cam = c.yaw();
-      b.s = dot(c.v, F());
-      b.lastV = c.v;
+      b.lastV = c.driver < 0 ? vec3{0, 0, 0} : c.v;  // a parked one that moves has just been hit, see below
+      b.s = dot(b.lastV, F());
       b.lastP = c.p;
       b.lastQ = c.q;
       b.comp[0] = BIKE_SAG * g.susF;

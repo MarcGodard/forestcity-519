@@ -1,6 +1,8 @@
 // Included by gridlock.cpp in place of its Cocoa window. Same rules as Window there; platform calls in screen.cpp.
 static double now() { return platNow(); }
 
+#include "play.inc"
+
 struct Window {
   Held held;
   Pacer pace;
@@ -113,7 +115,7 @@ struct Window {
     }
   }
   // GRIDLOCK_SHOTS=file: no window, no save. Each line is one picture: name w h hour x y z yaw pitch (degrees, yaw 0 looks along +x), or
-  // name w h hour x y z yaw - for the camera behind the player standing there. "play name w h seconds keys" runs the game first.
+  // name w h hour x y z yaw - for the camera behind the player standing there. "play ..." plays a script: see play.inc.
   void shots(const char *list) {
     int W0 = 1600, H0 = 900;
     if (!platHidden(5120, 2160)) {
@@ -127,8 +129,9 @@ struct Window {
     front.leave();
     game.mode = Game::PLAY;
     FILE *f = fopen(list, "r");
-    char line[400], name[200], pit[40];
+    char line[4400], name[200], pit[40];
     while (f && fgets(line, sizeof line, f)) {
+      if (Take::line(line)) continue;
       float hr, x, y, z, yaw;
       if (sscanf(line, "%199s %d %d %f %f %f %f %f %39s", name, &W0, &H0, &hr, &x, &y, &z, &yaw, pit) != 9) continue;
       gEnv.hour = hr;
