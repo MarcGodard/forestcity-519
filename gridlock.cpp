@@ -34,10 +34,13 @@
 //    replays - pickups - jobs - screens and saved progress - game loop and window
 // ============================================================================
 
-#ifndef __APPLE__
-#error "This build targets macOS (Cocoa + OpenGL + Core Audio through the system frameworks)."
+#if !defined(__APPLE__) && !defined(__linux__)
+#error "This build targets macOS (system frameworks) and Linux (linux/)."
 #endif
 
+#ifdef __linux__
+#include "linux/port.h"
+#else
 #define GL_SILENCE_DEPRECATION
 #include <AudioToolbox/AudioToolbox.h>
 #include <CoreFoundation/CoreFoundation.h>
@@ -46,11 +49,12 @@
 #include <OpenGL/OpenGL.h>
 #include <OpenGL/gl3.h>
 #include <OpenGL/gl3ext.h>
-#include <dlfcn.h>
-#include <fcntl.h>
 #include <mach/mach_time.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
+#endif
+#include <dlfcn.h>
+#include <fcntl.h>
 #include <pwd.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -42324,7 +42328,11 @@ struct Mixer {
   Radio radio;
   std::atomic<bool> music{true};
   std::atomic<int> station{0};
+#ifdef __linux__
+  PlatSound *unit = nullptr;
+#else
   AudioUnit unit = nullptr;
+#endif
   std::vector<Wave> bank[SX_N];
   std::atomic<bool> up[SX_N] = {}, songUp{false}, talkUp{false};
   Wave song, babble[4];
@@ -43356,6 +43364,7 @@ struct Audio : Mixer {
     while (!unit && !settled()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     Mixer::render(L, Rr, n);
   }  // offline: waits for the sounds to be made
+#ifndef __linux__
   static OSStatus cb(void *self, AudioUnitRenderActionFlags *, const AudioTimeStamp *, UInt32, UInt32 n, AudioBufferList *io) {
     if (io->mNumberBuffers < 2) {
       for (UInt32 i = 0; i < io->mNumberBuffers; i++) memset(io->mBuffers[i].mData, 0, io->mBuffers[i].mDataByteSize);
@@ -43373,9 +43382,13 @@ struct Audio : Mixer {
     return !AudioUnitSetProperty(u, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &rc, sizeof rc) &&
            !AudioUnitSetProperty(u, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &f, sizeof f);
   }
+#endif
   void start() {
     prepare();
     radio.start((double)(time(nullptr) % 90000));
+#ifdef __linux__
+    unit = platSoundOpen((int)SR, [](void *self, float *l, float *r, int n) { ((Audio *)self)->Mixer::render(l, r, n); }, this);
+#else
     AudioComponentDescription d = {kAudioUnitType_Output, kAudioUnitSubType_DefaultOutput, kAudioUnitManufacturer_Apple, 0, 0};
     AudioComponent c = AudioComponentFindNext(nullptr, &d);
     if (!c || AudioComponentInstanceNew(c, &unit)) {
@@ -43386,12 +43399,17 @@ struct Audio : Mixer {
       AudioComponentInstanceDispose(unit);
       unit = nullptr;
     }
+#endif
   }
   void stop() {
     if (unit) {
+#ifdef __linux__
+      platSoundClose(unit);
+#else
       AudioOutputUnitStop(unit);
       AudioUnitUninitialize(unit);
       AudioComponentInstanceDispose(unit);
+#endif
       unit = nullptr;
     }
     job = SX_N + 3;
@@ -69861,6 +69879,11 @@ struct KeySheet {
   std::vector<KeyRow> brief;
   std::vector<KeyGroup> all;
 };  // brief: the strip at the foot of the screen, most important first
+#ifdef __linux__
+static const char *const FULL_KEY = "F11";
+#else
+static const char *const FULL_KEY = "CMD F";
+#endif
 static const KeySheet &keySheet(int g) {
   static const KeyGroup GAME = {"GAME",
                                 {{"M", "City map"},
@@ -69869,7 +69892,7 @@ static const KeySheet &keySheet(int g) {
                                  {"Z", "Replay"},
                                  {"C", "Camera"},
                                  {"B", "Music on / off"},
-                                 {"CMD F", "Full screen"}}},
+                                 {FULL_KEY, "Full screen"}}},
                         DIAL = {"GAME",
                                 {{"M", "City map"},
                                  {"TAB", "This list"},
@@ -69877,7 +69900,7 @@ static const KeySheet &keySheet(int g) {
                                  {"Z", "Replay"},
                                  {"C", "Camera"},
                                  {"B", "Next radio station"},
-                                 {"CMD F", "Full screen"}}};
+                                 {FULL_KEY, "Full screen"}}};
   static const KeySheet S[GU_N] = {
       {"ON FOOT",
        IC_WALK,
@@ -72440,13 +72463,18 @@ struct Saves {
     if (pen.joinable()) pen.join();
   }  // result: 1 written, 2 not
 
+#ifdef __linux__
+  static constexpr const char *SAVE_DIR = "/.local/share/gridlock-02";
+#else
+  static constexpr const char *SAVE_DIR = "/Library/Application Support/GRIDLOCK 02";
+#endif
   static std::string folder() {
     const char *h = getenv("HOME");
     if (!h || *h != '/') {
       const passwd *w = getpwuid(getuid());
       h = w ? w->pw_dir : nullptr;
     }
-    return h && *h == '/' ? std::string(h) + "/Library/Application Support/GRIDLOCK 02" : "";
+    return h && *h == '/' ? std::string(h) + SAVE_DIR : "";
   }
   static std::string text(SaveData d) {
     SaveOut o;
@@ -72841,7 +72869,7 @@ struct Front {
     if (!asked) return "";
     if (id == 7) return "The new game takes the place of the saved one.";
     if (id == 5 && !title)
-      return saves.lost          ? "The save file cannot be written on this Mac."
+      return saves.lost          ? "The save file cannot be written on this computer."
              : missions.cur >= 0 ? "The job you are on starts over next time."
                                  : "Next time you start at home, with all you have.";
     return "";
@@ -74086,7 +74114,9 @@ struct Pacer {
   }
 };
 
-#ifndef GAME_TEST
+#if defined(__linux__) && !defined(GAME_TEST)
+#include "linux/window.inc"
+#elif !defined(GAME_TEST)
 // ---- Cocoa, spoken through the Objective-C runtime --------------------------
 template <class Ret, class... A>
 static Ret msg(id o, const char *s, A... a) {

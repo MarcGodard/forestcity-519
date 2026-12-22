@@ -1,0 +1,263 @@
+// Window, keys, mouse: X11 + GLX + XInput2 (XWayland serves these on Wayland).
+#include "port.h"
+
+#include <GL/glx.h>
+#include <X11/XKBlib.h>
+#include <X11/Xatom.h>
+#include <X11/Xutil.h>
+#include <X11/extensions/XInput2.h>
+#include <X11/extensions/Xfixes.h>
+#include <X11/extensions/Xrandr.h>
+#include <X11/keysym.h>
+#include <time.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <cstdlib>
+#include <deque>
+
+static Display *D;
+static Window W;
+static GLXContext C;
+static Atom aDelete, aState, aFull;
+static int W_ = 1, H_ = 1, xi = -1;
+static bool focus = false, visible = true, mapped = false, grabbed = false;
+static std::deque<PlatEvent> Q;
+
+// evdev code -> macOS virtual key code, by place on board
+static int macKey(int e) {
+  static const short K[][2] = {
+      {1, 53},  {2, 18},  {3, 19},  {4, 20},  {5, 21},  {6, 23},  {7, 22},  {8, 26},  {9, 28},  {10, 25}, {11, 29}, {12, 27}, {13, 24}, {14, 51},
+      {15, 48}, {16, 12}, {17, 13}, {18, 14}, {19, 15}, {20, 17}, {21, 16}, {22, 32}, {23, 34}, {24, 31}, {25, 35}, {26, 33}, {27, 30}, {28, 36},
+      {30, 0},  {31, 1},  {32, 2},  {33, 3},  {34, 5},  {35, 4},  {36, 38}, {37, 40}, {38, 37}, {39, 41}, {40, 39}, {41, 50}, {43, 42}, {44, 6},
+      {45, 7},  {46, 8},  {47, 9},  {48, 11}, {49, 45}, {50, 46}, {51, 43}, {52, 47}, {53, 44}, {57, 49}, {96, 76}, {103, 126}, {108, 125},
+      {105, 123}, {106, 124}, {42, 128}, {54, 128}, {29, 129}, {97, 129}};
+  for (auto &k : K)
+    if (k[0] == e) return k[1];
+  return -1;
+}
+double platNow() {
+  timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return t.tv_sec + t.tv_nsec * 1e-9;
+}
+double platHz() {
+  double hz = 60;
+  int n = 0;
+  Window ch;
+  int wx = 0, wy = 0;
+  XTranslateCoordinates(D, W, DefaultRootWindow(D), W_ / 2, H_ / 2, &wx, &wy, &ch);
+  if (XRRScreenResources *r = XRRGetScreenResourcesCurrent(D, DefaultRootWindow(D))) {
+    for (int i = 0; i < r->ncrtc; i++)
+      if (XRRCrtcInfo *c = XRRGetCrtcInfo(D, r, r->crtcs[i])) {
+        if (c->mode && ((wx >= c->x && wx < c->x + (int)c->width && wy >= c->y && wy < c->y + (int)c->height) || !n))
+          for (int m = 0; m < r->nmode; m++)
+            if (r->modes[m].id == c->mode && r->modes[m].hTotal && r->modes[m].vTotal) {
+              hz = (double)r->modes[m].dotClock / ((double)r->modes[m].hTotal * r->modes[m].vTotal);
+              n++;
+            }
+        XRRFreeCrtcInfo(c);
+      }
+    XRRFreeScreenResources(r);
+  }
+  return hz;
+}
+bool platOpen(const char *title) {
+  D = XOpenDisplay(nullptr);
+  if (!D) {
+    fprintf(stderr, "Cannot open the X display.\n");
+    return false;
+  }
+  const int S = DefaultScreen(D);
+  const int fa[] = {GLX_X_RENDERABLE, True, GLX_DRAWABLE_TYPE, GLX_WINDOW_BIT, GLX_RENDER_TYPE, GLX_RGBA_BIT, GLX_DOUBLEBUFFER, True,
+                    GLX_RED_SIZE, 8, GLX_GREEN_SIZE, 8, GLX_BLUE_SIZE, 8, 0};
+  int n = 0;
+  GLXFBConfig *fc = glXChooseFBConfig(D, S, fa, &n), cfg = nullptr;
+  XVisualInfo *vi = nullptr;
+  for (int i = 0; i < n && !vi; i++) {  // 24 bit: a 32 bit visual lets desktop show through
+    XVisualInfo *v = glXGetVisualFromFBConfig(D, fc[i]);
+    if (v && v->depth == 24)
+      vi = v, cfg = fc[i];
+    else if (v)
+      XFree(v);
+  }
+  if (fc) XFree(fc);
+  if (!vi) {
+    fprintf(stderr, "No usable OpenGL display mode.\n");
+    return false;
+  }
+  int sw = DisplayWidth(D, S), sh = DisplayHeight(D, S);
+  int w = std::min(1440, sw * 92 / 100), h = std::min(w * 9 / 16, sh * 85 / 100);
+  w = h * 16 / 9;
+  XSetWindowAttributes a{};
+  a.colormap = XCreateColormap(D, RootWindow(D, S), vi->visual, AllocNone);
+  a.background_pixel = 0;
+  a.event_mask = KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | FocusChangeMask | StructureNotifyMask |
+                 VisibilityChangeMask;
+  W = XCreateWindow(D, RootWindow(D, S), 0, 0, w, h, 0, vi->depth, InputOutput, vi->visual, CWColormap | CWBackPixel | CWEventMask, &a);
+  W_ = w;
+  H_ = h;
+  XStoreName(D, W, title);
+  XClassHint ch{(char *)"gridlock", (char *)"Gridlock"};
+  XSetClassHint(D, W, &ch);
+  XSizeHints sz{};
+  sz.flags = PMinSize;
+  sz.min_width = 640;
+  sz.min_height = 360;
+  XSetWMNormalHints(D, W, &sz);
+  aDelete = XInternAtom(D, "WM_DELETE_WINDOW", False);
+  aState = XInternAtom(D, "_NET_WM_STATE", False);
+  aFull = XInternAtom(D, "_NET_WM_STATE_FULLSCREEN", False);
+  XSetWMProtocols(D, W, &aDelete, 1);
+  auto mk = (PFNGLXCREATECONTEXTATTRIBSARBPROC)glXGetProcAddressARB((const GLubyte *)"glXCreateContextAttribsARB");
+  const int ca[] = {GLX_CONTEXT_MAJOR_VERSION_ARB, 4, GLX_CONTEXT_MINOR_VERSION_ARB, 1, GLX_CONTEXT_PROFILE_MASK_ARB, GLX_CONTEXT_CORE_PROFILE_BIT_ARB, 0};
+  XSetErrorHandler([](Display *d, XErrorEvent *e) {
+    char b[200];
+    XGetErrorText(d, e->error_code, b, sizeof b);
+    fprintf(stderr, "X11: %s (request %d.%d)\n", b, e->request_code, e->minor_code);
+    return 0;
+  });
+  C = mk ? mk(D, cfg, nullptr, True, ca) : nullptr;
+  XFree(vi);
+  if (!C || !glXMakeCurrent(D, W, C)) {
+    fprintf(stderr, "OpenGL 4.1 is not available on this computer.\n");
+    return false;
+  }
+  if (auto si = (PFNGLXSWAPINTERVALEXTPROC)glXGetProcAddressARB((const GLubyte *)"glXSwapIntervalEXT")) si(D, W, 1);
+  fprintf(stderr, "OpenGL: %s, %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
+  int ev, er, ma = 2, mi = 0;
+  if (XQueryExtension(D, "XInputExtension", &xi, &ev, &er) && XIQueryVersion(D, &ma, &mi) == Success) {
+    unsigned char m[XIMaskLen(XI_RawMotion)] = {};
+    XISetMask(m, XI_RawMotion);
+    XIEventMask em{XIAllMasterDevices, sizeof m, m};
+    XISelectEvents(D, DefaultRootWindow(D), &em, 1);
+  } else
+    xi = -1;
+  XkbSetDetectableAutoRepeat(D, True, nullptr);  // held key sends no false releases
+  XMapRaised(D, W);
+  XFlush(D);
+  return true;
+}
+void platGrab(bool on) {
+  if (on == grabbed) return;
+  grabbed = on;
+  if (on) {
+    XFixesHideCursor(D, W);
+    XGrabPointer(D, W, True, ButtonPressMask | ButtonReleaseMask | PointerMotionMask, GrabModeAsync, GrabModeAsync, W, None, CurrentTime);
+    XWarpPointer(D, None, W, 0, 0, 0, 0, W_ / 2, H_ / 2);
+  } else {
+    XUngrabPointer(D, CurrentTime);
+    XFixesShowCursor(D, W);
+  }
+  XFlush(D);
+}
+void platClose() {
+  if (!D) return;
+  platGrab(false);
+  XUnmapWindow(D, W);
+  XFlush(D);  // context stays: game's GL objects may still go away after this
+}
+void platFull() {
+  XEvent e{};
+  e.xclient.type = ClientMessage;
+  e.xclient.window = W;
+  e.xclient.message_type = aState;
+  e.xclient.format = 32;
+  e.xclient.data.l[0] = 2;  // toggle
+  e.xclient.data.l[1] = (long)aFull;
+  e.xclient.data.l[3] = 1;
+  XSendEvent(D, DefaultRootWindow(D), False, SubstructureRedirectMask | SubstructureNotifyMask, &e);
+}
+static void take(XEvent &e) {
+  auto put = [](PlatEv t, int c = 0, bool d = false, float x = 0, float y = 0) { Q.push_back({t, c, d, x, y}); };
+  switch (e.type) {
+    case KeyPress:
+    case KeyRelease: {
+      const bool d = e.type == KeyPress;
+      const int c = (int)e.xkey.keycode - 8;
+      if (c == 87 || (c == 28 && (e.xkey.state & Mod1Mask))) {  // F11, Alt+Enter
+        static bool was = false;
+        if (d && !was) put(PE_FULL);
+        was = d;
+        break;
+      }
+      if (int k = macKey(c); k >= 0) put(PE_KEY, k, d);
+      break;
+    }
+    case ButtonPress:
+    case ButtonRelease: {
+      const int b = (int)e.xbutton.button;
+      const bool d = e.type == ButtonPress;
+      if (b == 4 || b == 5) {
+        if (d) put(PE_WHEEL, 0, false, 0, b == 4 ? 1 : -1);
+      } else if (b == 1 || b == 3)
+        put(PE_BUTTON, b, d, (float)e.xbutton.x, (float)e.xbutton.y);
+      break;
+    }
+    case MotionNotify:
+      if (!grabbed) put(PE_MOVE, 0, false, (float)e.xmotion.x, (float)e.xmotion.y);
+      break;
+    case GenericEvent:
+      if (e.xcookie.extension == xi && XGetEventData(D, &e.xcookie)) {
+        if (e.xcookie.evtype == XI_RawMotion && grabbed) {
+          auto *r = (XIRawEvent *)e.xcookie.data;
+          double v[2] = {}, *q = r->valuators.values;
+          for (int i = 0; i < 2 && i < r->valuators.mask_len * 8; i++)
+            if (XIMaskIsSet(r->valuators.mask, i)) v[i] = *q++;
+          put(PE_LOOK, 0, false, (float)v[0], (float)v[1]);
+        }
+        XFreeEventData(D, &e.xcookie);
+      }
+      break;
+    case FocusIn:
+      if (e.xfocus.mode == NotifyNormal || e.xfocus.mode == NotifyWhileGrabbed) focus = true;
+      break;
+    case FocusOut:  // NotifyGrab: desktop shortcut or volume key, focus comes back by itself
+      if (e.xfocus.mode == NotifyNormal || e.xfocus.mode == NotifyWhileGrabbed) {
+        focus = false;
+        put(PE_AWAY);
+      }
+      break;
+    case ConfigureNotify:
+      W_ = e.xconfigure.width;
+      H_ = e.xconfigure.height;
+      put(PE_PLACE);
+      break;
+    case MapNotify: mapped = true; break;
+    case UnmapNotify: mapped = false; break;
+    case VisibilityNotify: visible = e.xvisibility.state != VisibilityFullyObscured; break;
+    case MappingNotify: XRefreshKeyboardMapping(&e.xmapping); break;
+    case ClientMessage:
+      if ((Atom)e.xclient.data.l[0] == aDelete) put(PE_CLOSE);
+      break;
+  }
+}
+bool platNext(PlatEvent &o) {
+  while (Q.empty() && XPending(D)) {
+    XEvent e;
+    XNextEvent(D, &e);
+    take(e);
+  }
+  if (Q.empty()) return false;
+  o = Q.front();
+  Q.pop_front();
+  return true;
+}
+bool platActive() { return focus; }
+bool platVisible() { return mapped && visible; }
+void platSize(int &w, int &h) { w = W_, h = H_; }
+void platSwap() { glXSwapBuffers(D, W); }
+void platPointer(float &x, float &y) {
+  Window a, b;
+  int rx, ry, wx = -1, wy = -1;
+  unsigned m;
+  if (!XQueryPointer(D, W, &a, &b, &rx, &ry, &wx, &wy, &m)) wx = wy = -1;
+  x = (float)wx;
+  y = (float)wy;
+}
+char platLabel(int i) {
+  static const unsigned char E[] = {30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45, 21, 44};
+  const KeySym s = XkbKeycodeToKeysym(D, (KeyCode)(E[i] + 8), 0, 0);
+  return s > 32 && s < 127 ? (char)toupper((int)s) : 0;
+}
