@@ -23,6 +23,7 @@ static GLXContext C;
 static Atom aDelete, aState, aFull;
 static int W_ = 1, H_ = 1, xi = -1;
 static bool focus = false, visible = true, mapped = false, grabbed = false;
+static double back = -1;  // when focus came
 static std::deque<PlatEvent> Q;
 
 // evdev code -> macOS virtual key code, by place on board
@@ -176,11 +177,12 @@ static void take(XEvent &e) {
     case KeyRelease: {
       const bool d = e.type == KeyPress;
       const int c = (int)e.xkey.keycode - 8;
+      static bool was = false;
+      if (!d && (c == 87 || c == 28)) was = false;  // Alt may be let go before Enter
       if (c == 87 || (c == 28 && (e.xkey.state & Mod1Mask))) {  // F11, Alt+Enter
-        static bool was = false;
         if (d && !was) put(PE_FULL);
         was = d;
-        break;
+        if (d) break;
       }
       if (int k = macKey(c); k >= 0) put(PE_KEY, k, d);
       break;
@@ -191,6 +193,7 @@ static void take(XEvent &e) {
       const bool d = e.type == ButtonPress;
       if (b == 4 || b == 5) {
         if (d) put(PE_WHEEL, 0, false, 0, b == 4 ? 1 : -1);
+      } else if (d && platNow() - back < .2) {  // click that only brings window back does nothing else
       } else if (b == 1 || b == 3)
         put(PE_BUTTON, b, d, (float)e.xbutton.x, (float)e.xbutton.y);
       break;
@@ -211,7 +214,16 @@ static void take(XEvent &e) {
       }
       break;
     case FocusIn:
-      if (e.xfocus.mode == NotifyNormal || e.xfocus.mode == NotifyWhileGrabbed) focus = true;
+      if (e.xfocus.mode == NotifyNormal || e.xfocus.mode == NotifyWhileGrabbed) focus = true, back = platNow();
+      if (e.xfocus.mode == NotifyUngrab) {  // releases during desktop's grab never arrive: let go of all keys no longer down
+        char m[32];
+        XQueryKeymap(D, m);
+        bool on[256] = {};
+        for (int c = 8; c < 256; c++)
+          if (int k = macKey(c - 8); k >= 0 && (m[c >> 3] >> (c & 7) & 1)) on[k] = true;
+        for (int c = 8; c < 256; c++)
+          if (int k = macKey(c - 8); k >= 0 && !on[k]) put(PE_KEY, k, false);
+      }
       break;
     case FocusOut:  // NotifyGrab: desktop shortcut or volume key, focus comes back by itself
       if (e.xfocus.mode == NotifyNormal || e.xfocus.mode == NotifyWhileGrabbed) {

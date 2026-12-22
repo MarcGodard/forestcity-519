@@ -7,7 +7,7 @@ OBJ = build/gridlock.o build/paint.o build/sound.o build/screen.o
 
 gridlock: $(OBJ)
 	$(CXX) $(OBJ) -o $@ $(shell pkg-config --libs $(PKG)) -pthread
-build/gridlock.o: gridlock.cpp linux/port.h linux/window.inc | build
+build/gridlock.o: gridlock.cpp linux/port.h linux/window.inc $(wildcard src/*) | build
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 build/%.o: linux/%.cpp linux/port.h | build
 	$(CXX) $(CXXFLAGS) -c $< -o $@

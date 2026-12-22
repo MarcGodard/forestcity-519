@@ -1,0 +1,441 @@
+// ============================================================================
+//  5. THE WORLD
+//     The city is cut into tiles. Worker threads build a tile's mesh, solids,
+//     grindable edges and props with a Kit; the World keeps the tiles around
+//     the player loaded and answers every question about the ground and walls.
+// ============================================================================
+
+enum Surf { SF_ASPHALT, SF_CONCRETE, SF_WOOD, SF_METAL, SF_BRICK, SF_GRASS, SF_DIRT, SF_WATER };
+enum SolidType { SOL_BOX, SOL_WEDGE, SOL_QUARTER, SOL_CYL, SOL_POLY };
+struct Solid {
+  SolidType t;
+  float cx, cz, hx, hz, cs, sn, y0, ya, yb, R;
+  int surf;
+  bool thin;
+  int prop = -1, np = 0;
+  vec2 pt[6];  // wedge/quarter rise along local +x from ya to yb. poly: convex outline pt[0..np) around (cx, cz), wound so the inside is on the left of each
+               // edge in (x, z). prop: index into World::prop, or -1
+  float edge(float u, float v,
+             vec2 *n = nullptr) const {  // poly only: signed distance to the outline, negative inside, and the outward normal of the nearest side
+    float d = -1e9f;
+    for (int i = 0; i < np; i++) {
+      vec2 a = pt[i], e = norm(pt[(i + 1) % np] - a), o{e.y, -e.x};
+      float q = (u - a.x) * o.x + (v - a.y) * o.y;
+      if (q > d) {
+        d = q;
+        if (n) *n = o;
+      }
+    }
+    return d;
+  }
+  bool local(float x, float z, float &u, float &v, float pad = 0) const {
+    float dx = x - cx, dz = z - cz;
+    if (t == SOL_POLY) {
+      u = dx;
+      v = dz;
+      return fabsf(dx) <= hx + pad && fabsf(dz) <= hz + pad && edge(u, v) <= pad;
+    }
+    u = dx * cs + dz * sn;
+    v = -dx * sn + dz * cs;
+    if (t == SOL_CYL) return u * u + v * v <= (hx + pad) * (hx + pad);
+    return fabsf(u) <= hx + pad && fabsf(v) <= hz + pad;
+  }
+  float top(float u, float *slope = nullptr) const {
+    if (t == SOL_BOX || t == SOL_CYL || t == SOL_POLY) {
+      if (slope) *slope = 0;
+      return yb;
+    }
+    float s = clampf(u + hx, 0, 2 * hx), H = yb - ya;
+    if (t == SOL_WEDGE) {
+      if (slope) *slope = H / (2 * hx);
+      return ya + H * s / (2 * hx);
+    }
+    float q = sqrtf(std::max(R * R - s * s, 1e-4f));
+    if (slope) *slope = s / q;
+    return ya + R - q;
+  }
+  vec2 reach() const {
+    return t == SOL_CYL ? vec2{hx, hx} : t == SOL_POLY ? vec2{hx, hz} : vec2{fabsf(cs) * hx + fabsf(sn) * hz, fabsf(sn) * hx + fabsf(cs) * hz};
+  }  // half extents on the map
+  // Pushes a circle at (x, z) out of the footprint. Returns false when it does not touch.
+  bool push(float x, float z, float r, vec2 &w) const {
+    float u, v;
+    if (!local(x, z, u, v, r)) return false;
+    vec2 p{0, 0};
+    if (t == SOL_POLY) {
+      vec2 n;
+      float d = edge(u, v, &n);
+      w = n * (r - d);
+      return true;
+    }
+    if (t == SOL_CYL) {
+      float l = sqrtf(u * u + v * v);
+      if (l < 1e-4f)
+        p = {r + hx, 0};
+      else {
+        float k = (hx + r - l) / l;
+        p = {u * k, v * k};
+      }
+    } else {
+      float cu = clampf(u, -hx, hx), cv = clampf(v, -hz, hz), du = u - cu, dv = v - cv, l = sqrtf(du * du + dv * dv);
+      if (l > 1e-5f) {
+        if (l >= r) return false;
+        float k = (r - l) / l;
+        p = {du * k, dv * k};
+      } else {
+        float px = hx - fabsf(u), pz = hz - fabsf(v);
+        if (t != SOL_BOX) px = u > 0 ? px : 1e9f;
+        if (px < pz)
+          p = {sgn(u) * (px + r), 0};
+        else
+          p = {0, sgn(v) * (pz + r)};
+      }  // centre is inside: leave through the nearest face
+    }
+    w = {p.x * cs - p.y * sn, p.x * sn + p.y * cs};
+    return true;
+  }
+  // Entry distance of a ray, or best when it misses.
+  float hit(vec3 o, vec3 d, float best) const {
+    float ox = o.x - cx, oz = o.z - cz, t0 = 0, t1 = best;
+    auto slab = [&](float p, float q, float a, float b) {
+      if (fabsf(q) < 1e-6f) {
+        if (p < a || p > b) t1 = -1;
+        return;
+      }
+      float x = (a - p) / q, y = (b - p) / q;
+      if (x > y) std::swap(x, y);
+      t0 = std::max(t0, x);
+      t1 = std::min(t1, y);
+    };
+    slab(o.y, d.y, y0, std::max(ya, yb));
+    if (t == SOL_POLY) {
+      for (int i = 0; i < np && t0 <= t1; i++) {
+        vec2 a = pt[i], e = norm(pt[(i + 1) % np] - a), n{e.y, -e.x};
+        float p = (ox - a.x) * n.x + (oz - a.y) * n.y, q = d.x * n.x + d.z * n.y;
+        if (fabsf(q) < 1e-7f) {
+          if (p > 0) return best;
+        } else if (q < 0)
+          t0 = std::max(t0, -p / q);
+        else
+          t1 = std::min(t1, -p / q);
+      }
+      return t0 <= t1 && t0 < best ? t0 : best;
+    }
+    float u = ox * cs + oz * sn, v = -ox * sn + oz * cs, du = d.x * cs + d.z * sn, dv = -d.x * sn + d.z * cs, h = t == SOL_CYL ? hx : hz;
+    slab(u, du, -hx, hx);
+    slab(v, dv, -h, h);
+    if (t0 > t1 || t0 >= best) return best;
+    if (t == SOL_WEDGE || t == SOL_QUARTER) {
+      for (int i = 0; i <= 12; i++) {
+        float q = lerp(t0, t1, i / 12.f);
+        if (o.y + d.y * q < top(u + du * q) - .02f) return std::min(best, q);
+      }
+      return best;
+    }
+    return t0;
+  }
+};
+struct Rail {
+  std::vector<vec3> p;
+  std::vector<float> d;
+  bool closed = false;
+  int surf = SF_METAL;
+  const char *name = nullptr;
+  float total = 0;
+  int side = 0;
+  float in = .3f;  // side: which side (+1 right of p0->p1) has a top surface; in: how far onto it the edge still catches a board
+  void finish() {
+    if (closed) p.push_back(p[0]);
+    d.assign(p.size(), 0);
+    for (size_t i = 1; i < p.size(); i++) d[i] = d[i - 1] + len(p[i] - p[i - 1]);
+    total = d.back();
+  }
+  vec3 at(float s, vec3 *dir = nullptr) const {
+    if (closed) {
+      s = fmodf(s, total);
+      if (s < 0) s += total;
+    } else
+      s = clampf(s, 0, total);
+    size_t i = 1;
+    while (i + 1 < p.size() && d[i] < s) i++;
+    vec3 v = p[i] - p[i - 1];
+    float L = d[i] - d[i - 1];
+    if (dir) *dir = norm(v);
+    return p[i - 1] + v * (L > 0 ? (s - d[i - 1]) / L : 0);
+  }
+};
+struct Ground {
+  float y;
+  vec3 n;
+  int surf;
+  int id;
+};  // id: solid index, or -1 for the land itself
+struct Emitter {
+  int kind;
+  vec3 p;
+};  // 0 hydrant, 1 fountain, 2 steam, 3 food cart smoke, 4 plain fountain plume, 5 lantern, 6 street lamp bulb
+struct Shop {
+  const char *name, *sub;
+  unsigned bg, fg, trim;
+  const char *font;
+  int awning;
+  const char *neon;
+  unsigned neonCol;
+};
+
+// Street furniture that repeats is drawn as instances and can be knocked flying. The prototypes are built at the origin, facing +x, once at start-up.
+enum PropKind {
+  PR_LAMP,
+  PR_SIGNAL,
+  PR_HYDRANT,
+  PR_MAILBOX,
+  PR_NEWSBOX,
+  PR_TRASH,
+  PR_PHONE,
+  PR_METER,
+  PR_CONE,
+  PR_SAWHORSE,
+  PR_BENCH,
+  PR_TREE_A,
+  PR_TREE_B,
+  PR_TREE_C,
+  PR_SHELTER,
+  PR_DUMPSTER,
+  PR_JERSEY,
+  PR_BIKERACK,
+  PR_HOTDOG,
+  PR_AFRAME,
+  PR_GARBAGE,
+  PR_SIGNPOST,
+  PR_SIGNAL_B,
+  PR_SIGPOLE,
+  PR_NEWS2,
+  PR_NEWS3,
+  PR_NEWS4,
+  PR_SHED,
+  PR_NEWSSTAND,
+  PR_CART,
+  PR_PLANTER,
+  PR_TOLLARM,
+  PR_COUNT
+};
+struct Prop {
+  int kind;
+  vec3 p;
+  float yaw;
+  bool broken = false;
+  float brokenAt = 0;
+  int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0;
+};
+struct PropDef {
+  const char *name;
+  float mass, r, h;
+  bool solid;
+};  // mass in kg; 0 = will not move. r, h: rough radius and height
+static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"SIGNAL", 120, .14f, 5, true},     {"HYDRANT", 80, .2f, .8f, true},
+                                        {"MAILBOX", 70, .3f, 1.3f, true},    {"NEWS BOX", 28, .28f, 1.1f, true}, {"TRASH CAN", 18, .33f, .95f, true},
+                                        {"PAY PHONE", 60, .4f, 2.1f, true},  {"METER", 14, .08f, 1.4f, true},    {"CONE", 3, .18f, .7f, true},
+                                        {"BARRICADE", 12, .6f, 1.1f, true},  {"BENCH", 55, .9f, .9f, true},      {"TREE", 0, .2f, 7, true},
+                                        {"TREE", 0, .2f, 7, true},           {"TREE", 0, .2f, 7, true},          {"BUS SHELTER", 0, 1.8f, 2.6f, true},
+                                        {"DUMPSTER", 400, 1.2f, 1.4f, true}, {"BARRIER", 0, 2, .85f, true},      {"BIKE RACK", 40, 1, .9f, true},
+                                        {"FOOD CART", 180, 1, 2.2f, true},   {"SIGN BOARD", 9, .4f, 1, true},    {"GARBAGE", 20, .6f, .6f, false},
+                                        {"SIGN POST", 16, .06f, 2.6f, true}, {"SIGNAL", 120, .14f, 5, true},     {"SIGNAL", 70, .1f, 3.6f, true},
+                                        {"NEWS BOX", 28, .28f, 1.1f, true},  {"NEWS BOX", 28, .28f, 1.1f, true}, {"NEWS BOX", 28, .28f, 1.1f, true},
+                                        {"SCAFFOLD", 160, 1.6f, 3.5f, true}, {"NEWSSTAND", 0, 2, 2.6f, true},    {"FOOD CART", 260, 1.2f, 2.3f, true},
+                                        {"PLANTER", 90, .5f, 1.1f, true},    {"TOLL ARM", 9, 1.6f, 1.2f, true}};
+
+struct Kit {
+  Mesh mesh, glass;
+  std::vector<Solid> sol;
+  std::vector<Rail> rails;
+  std::vector<Emitter> emit;
+  std::vector<Light> lights;
+  std::vector<Prop> props;
+  vec3 fountain{-17, 0, 18.5f};
+  float fountainR = 3.7f, fountainY = .42f;
+
+  // ---- collision ----
+  int solid(SolidType t, vec3 c, vec3 h, float yaw, float y0, float ya, float yb, int surf, bool thin = false) {
+    Solid s;
+    s.t = t;
+    s.cx = c.x;
+    s.cz = c.z;
+    s.hx = h.x;
+    s.hz = h.z;
+    s.cs = cosf(yaw);
+    s.sn = sinf(yaw);
+    s.y0 = y0;
+    s.ya = ya;
+    s.yb = yb;
+    s.surf = surf;
+    s.thin = thin;
+    float w = 2 * h.x, H = yb - ya;
+    s.R = t == SOL_QUARTER ? (w * w + H * H) / (2 * H) : 0;
+    sol.push_back(s);
+    return (int)sol.size() - 1;
+  }
+  int solidBox(vec3 lo, vec3 hi, int surf, bool thin = false) {
+    vec3 c = (lo + hi) * .5f;
+    return solid(SOL_BOX, c, (hi - lo) * .5f, 0, lo.y, hi.y, hi.y, surf, thin);
+  }
+  // Prism over a convex outline on the map (x, z), any winding, up to six corners.
+  int solidPoly(const Poly &p, float y0, float y1, int surf, bool thin = false) {
+    vec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f};
+    for (vec2 q : p) {
+      lo = {std::min(lo.x, q.x), std::min(lo.y, q.y)};
+      hi = {std::max(hi.x, q.x), std::max(hi.y, q.y)};
+    }
+    vec2 c = (lo + hi) * .5f;
+    int i = solid(SOL_POLY, {c.x, 0, c.y}, {(hi.x - lo.x) * .5f, 0, (hi.y - lo.y) * .5f}, 0, y0, y1, y1, surf, thin);
+    Solid &s = sol[i];
+    s.np = std::min(6, (int)p.size());
+    bool rev = polyArea(p) < 0;
+    for (int k = 0; k < s.np; k++) s.pt[k] = p[rev ? s.np - 1 - k : k] - c;
+    return i;
+  }
+  // While a tile is being built only its own solids and the land exist.
+  Ground ground(float x, float z, float yMax) const {
+    Ground g{terrainY(x, z), {0, 1, 0}, SF_ASPHALT, -1};
+    for (size_t i = 0; i < sol.size(); i++) {
+      const Solid &s = sol[i];
+      float u, v;
+      if (!s.local(x, z, u, v)) continue;
+      float y = s.top(u);
+      if (y <= yMax && y > g.y) {
+        g.y = y;
+        g.surf = s.surf;
+        g.id = (int)i;
+      }
+    }
+    return g;
+  }
+  Rail &rail(std::vector<vec3> p, int surf, const char *name, bool closed = false) {
+    Rail r;
+    r.p = std::move(p);
+    r.surf = surf;
+    r.name = name;
+    r.closed = closed;
+    r.finish();
+    rails.push_back(r);
+    return rails.back();
+  }
+
+  void edges() {  // work out which rails are the edge of a ledge, and how wide its top is
+    for (Rail &q : rails) {
+      vec3 d, c = q.at(q.total * .45f, &d), s = norm(cross(d, vec3{0, 1, 0}));
+      float w[2] = {0, 0};
+      for (int k = 0; k < 2; k++)
+        for (float x = .06f; x < 3; x += .06f) {
+          vec3 p = c + s * (k ? -x : x);
+          if (fabsf(ground(p.x, p.z, c.y + .08f).y - c.y) > .09f) break;
+          w[k] = x;
+        }
+      q.side = w[0] < .05f && w[1] < .05f ? 0 : w[0] > w[1] ? 1 : -1;
+      float t = std::max(w[0], w[1]);
+      q.in = t < 1.15f ? std::max(.3f, t * .5f + .06f) : .3f;
+    }
+  }
+  // Lifts fixtures out of the pavement and drops the ones that ended up inside a wall, under a low deck or on top of their double.
+  void settle() {
+    std::vector<Prop> keep;
+    for (Prop &q : props) {
+      const float h = PROPS[q.kind].h;
+      const bool tree = q.kind >= PR_TREE_A && q.kind <= PR_TREE_C, tall = tree || q.kind == PR_LAMP;
+      bool bad = false;
+      float u, v, y = terrainY(q.p.x, q.p.z);
+      if (q.kind != PR_SHED && q.kind != PR_TOLLARM) {
+        for (const Solid &s : sol) {
+          if (!s.local(q.p.x, q.p.z, u, v)) continue;
+          float t = s.top(u);
+          if (t < q.p.y + .35f)
+            y = std::max(y, t);
+          else if (s.y0 < q.p.y + .6f && t > q.p.y + .7f)
+            bad = true;
+          else if (tall && s.y0 > q.p.y + .8f && s.y0 < q.p.y + h - .3f)
+            bad = true;
+        }
+        if (y > q.p.y + .02f && !tree) q.p.y = y;
+      }
+      for (const Prop &o : keep)
+        if (o.kind == q.kind && len(o.p - q.p) < .4f) bad = true;
+      if (!bad) keep.push_back(q);
+    }
+    props.swap(keep);
+  }
+
+  // ---- small building blocks ----
+  MB mb() { return MB(&mesh); }
+  void slab(vec3 lo, vec3 hi, Finish s, int surf, bool thin = false) {
+    MB m = mb();
+    m.st = s;
+    m.bbox(lo, hi);
+    solidBox(lo, hi, surf, thin);
+  }
+  // Axis-aligned ledge: chamfered block whose long top edges can be ground.
+  void ledge(vec3 lo, vec3 hi, Finish s, int surf, const char *name, Finish cap, bool capMetal = true) {
+    MB m = mb();
+    m.st = s;
+    m.bbox(lo, {hi.x, hi.y - .06f, hi.z});
+    m.st = cap;
+    m.bbox({lo.x - .03f, hi.y - .06f, lo.z - .03f}, {hi.x + .03f, hi.y, hi.z + .03f});
+    solidBox(lo, hi, surf, hi.y - lo.y < 1.2f);
+    int e = capMetal ? SF_METAL : SF_CONCRETE;
+    float y = hi.y;
+    if (hi.x - lo.x >= hi.z - lo.z) {
+      rail({{lo.x, y, lo.z}, {hi.x, y, lo.z}}, e, name);
+      rail({{lo.x, y, hi.z}, {hi.x, y, hi.z}}, e, name);
+    } else {
+      rail({{lo.x, y, lo.z}, {lo.x, y, hi.z}}, e, name);
+      rail({{hi.x, y, lo.z}, {hi.x, y, hi.z}}, e, name);
+    }
+  }
+  void pipeRail(vec3 a, vec3 b, float r, Finish s, const char *name, float postEvery, bool square = false) {
+    MB m = mb();
+    m.st = s;
+    vec3 d = norm(b - a);
+    if (square) {
+      mat4 X = mTrans((a + b) * .5f - vec3{0, r, 0}) * mQuat(qbasis(d, {0, 1, 0}));
+      m.X = X;
+      m.box({0, 0, 0}, {len(b - a) * .5f, r, r * 1.2f});
+      m.X = mat4();
+    } else {
+      m.cyl(a - vec3{0, r, 0}, b - vec3{0, r, 0}, r, r, 10);
+      m.ball(a - vec3{0, r, 0}, {r, r, r}, 10, 6);
+      m.ball(b - vec3{0, r, 0}, {r, r, r}, 10, 6);
+    }
+    int n = std::max(1, (int)(len(b - a) / postEvery));
+    for (int i = 0; i <= n; i++) {
+      vec3 q = lerp(a + d * .15f, b - d * .15f, (float)i / n);
+      float gy = ground(q.x, q.z, q.y - .1f).y;
+      m.cyl({q.x, gy, q.z}, {q.x, q.y - r, q.z}, r * .85f, r * .85f, 8, false);
+      m.cyl({q.x, gy, q.z}, {q.x, gy + .015f, q.z}, r * 2.4f, r * 2.4f, 10);
+    }
+    rail({a, b}, SF_METAL, name);
+  }
+  void sign(vec3 a, vec3 r, vec3 u, vec4 uv, float emis = 0, vec3 tint = {1, 1, 1}, bool opaque = false) {
+    MB m = mb();
+    m.st = S(tint, M_SIGN, .55f, emis, opaque ? 1 : 0);
+    m.quadUV(a, a + r, a + r + u, a + u, uv);
+  }
+
+  // A fixture that can be hit: drawn as an instance of its prototype. y is the ground it stands on.
+  void prop(int kind, vec3 p, float yaw = 0) {
+    if (underDeck(p, PROPS[kind].h)) return;
+    Prop q;
+    q.kind = kind;
+    q.p = p;
+    q.yaw = yaw;
+    props.push_back(q);
+  }
+
+#include "kit_props.inc"
+#include "kit_vehicles.inc"
+#include "kit_buildings.inc"
+#include "kit_party_block.inc"
+#include "kit_city.inc"
+#include "kit_party_surroundings.inc"
+#include "kit_west_side.inc"
+#include "kit_east_side.inc"
+#include "kit_river_bridge.inc"
+#include "kit_jersey.inc"
+};
