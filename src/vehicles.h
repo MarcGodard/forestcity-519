@@ -4563,7 +4563,7 @@ struct Fx {
       h = std::max(0.f, o.p.y - g.y);
       if (h > .10f || up.y < .85f || fabsf(o.p.y - g.y) < .10f) {
         c.y = g.y;
-        n = h > .10f || up.y < .85f ? g.n : up;
+        n = h > .10f || up.y < .85f || dot(g.n, up) > .985f ? g.n : up;  // a car that squats or dives must not push one end of its shadow under the road
         if (up.y < .5f) h = 0;
       }
     }
@@ -4863,16 +4863,6 @@ struct Fx {
       float k = 1 - g.t / g.life;
       R.light(g.p, g.c * (k * (.85f + .15f * sinf(gTime * 31 + g.p.x))), g.r);
     }
-    for (const Shade &q : shades) {
-      const vec3 e = q.c - v.eye;
-      const float L = len(e), A = len(q.a), B = len(q.b), ma = 1 + q.rim / A, mb = 1 + q.rim / B;
-      if (dot(e, f) < -(A + B + q.rim)) continue;
-      const vec3 a = q.a * ma, b = q.b * mb, m = q.c + vec3{0, L * .0006f, 0}, k[4] = {m - a - b, m + a - b, m + a + b, m - a + b};
-      const float x = A * ma, z = B * mb, u[4][2] = {{-x, -z}, {x, -z}, {x, z}, {-x, z}};
-      quad(0, k, u, {std::min(1.f, q.rim), 0, 0}, q.k, SHADE, B, A);
-      for (int i : {0, 1, 2, 0, 2, 3}) R.parts.push_back(qs.back().v[i]);
-    }
-    shades.clear();
     for (long i = std::max(0L, marked - MARKS); i < marked; i++) {  // marks lie under everything else, so they go first
       const Mark &m = marks[i % MARKS];
       float age = gTime - m.t, last = m.kind == 2 ? 5.f : 150.f;
@@ -4894,6 +4884,18 @@ struct Fx {
       o.v[1].c[3] = o.v[2].c[3] = MB::b8(kb);
       for (int n : {0, 1, 2, 0, 2, 3}) R.parts.push_back(o.v[n]);
     }
+    qs.clear();
+    // over the marks: a tyre mark drawn on top of it would shine in the dark under the car
+    for (const Shade &q : shades) {
+      const vec3 e = q.c - v.eye;
+      const float L = len(e), A = len(q.a), B = len(q.b), ma = 1 + q.rim / A, mb = 1 + q.rim / B;
+      if (dot(e, f) < -(A + B + q.rim)) continue;
+      const vec3 a = q.a * ma, b = q.b * mb, m = q.c + vec3{0, L * .0006f, 0}, k[4] = {m - a - b, m + a - b, m + a + b, m - a + b};
+      const float x = A * ma, z = B * mb, u[4][2] = {{-x, -z}, {x, -z}, {x, z}, {-x, z}};
+      quad(0, k, u, {std::min(1.f, q.rim), 0, 0}, q.k, SHADE, B, A);
+      for (int i : {0, 1, 2, 0, 2, 3}) R.parts.push_back(qs.back().v[i]);
+    }
+    shades.clear();
     qs.clear();
     streams(v, f);
     for (const Particle &p : ps) {
@@ -4947,7 +4949,7 @@ struct Fx {
            p.kind == SPARK   ? lerp(p.c, {6, 1.5f, .3f}, t) * .1f
            : p.kind == FLAME ? p.c * lerp(vec3{1, 1, 1}, {.42f, .20f, .12f}, t)
                              : p.c,
-           al, p.kind, p.rot, s);
+           al, p.kind, p.kind == VAPOUR ? floorf(terrainY(p.p.x, p.p.z) * 8 + .5f) * 8 + fmodf(fabsf(p.rot), 8) : p.rot, s);  // smoke fades out at the ground it is over
     }
     ord.clear();
     for (int i = 0; i < (int)qs.size(); i++) ord.push_back({-qs[i].d, i});

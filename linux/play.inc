@@ -5,6 +5,7 @@
 //   look=dx,dy  mouse, points a second        v=speed   pushes the player or his vehicle along its nose, m/s
 //   put=kind,ahead,right,yaw,speed  a vehicle beside the player; speed > 0 gives it a rider    ride=kind  a new vehicle under the player
 //   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m
+//   free  no story job (the first one keeps the police away)
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 struct Take {
@@ -42,7 +43,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log")
+      } else if (c.what != "log" && c.what != "free")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -77,10 +78,13 @@ struct Take {
     } else if (c.what == "clear") {
       for (auto &o : cars.v)
         if (o.on && o.id != hero.veh && len(o.p - hero.p) < n[0]) cars.remove(o.id);
+    } else if (c.what == "free") {
+      gStory = false;
+      if (missions.cur >= 0) missions.quit("");
     } else if (c.what == "rain")
       gEnv.rain = gEnv.wet = n[0];
     else if (c.what == "heat")
-      n[0] > 0 ? police.raise(n[0], (int)n[0]) : (void)(hero.heat = 0);
+      n[0] > 0 ? police.crime(n[0], (int)n[0], hero.p, true) : police.clear();
     else if (c.what == "hp")
       hero.hp = n[0];
     else
