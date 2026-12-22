@@ -111,7 +111,81 @@ struct Chart {
     return o;
   }
 
+  // City packs: water and green from the ground itself, roads by rank, in squares of a kilometre so that only what shows is drawn.
+  void buildTown() {
+    auto C = [](unsigned h, float a = 1) { return Ink::C(h, a); };
+    auto quad = [&](float x0, float z0, float x1, float z1, vec4 c) {
+      for (vec2 q : {vec2{x0, z0}, vec2{x1, z0}, vec2{x1, z1}, vec2{x0, z0}, vec2{x1, z1}, vec2{x0, z1}}) put(q, {0, 0}, 0, 0, 0, c);
+    };
+    quad(gTown.x0 - 9000, gTown.z0 - 9000, gTown.x1 + 9000, gTown.z1 + 9000, C(0x38363e));
+    quad(gTown.x0, gTown.z0, gTown.x1, gTown.z1, C(LAND));
+    cut({0, 0}, 1e9f);
+    const float K = 1024;
+    const int nx = (int)ceilf((gTown.x1 - gTown.x0) / K), nz = (int)ceilf((gTown.z1 - gTown.z0) / K);
+    auto close = [&](int a, int b) { cut({gTown.x0 + (a + .5f) * K, gTown.z0 + (b + .5f) * K}, K); };
+    const int W_ = gTown.nx * 32, H_ = gTown.nz * 32, n = (int)K / 8;
+    auto tint = [&](TownClass k) -> unsigned {
+      switch (k) {
+        case TC_WOOD: return 0x34552e;
+        case TC_GRASS: return 0x46573c;
+        case TC_PITCH: return 0x4c7a40;
+        case TC_FARM: return 0x5e5a40;
+        case TC_PAVED: return 0x524f58;
+        case TC_LOT: return 0x5c5962;
+        default: return 0;
+      }
+    };
+    for (int b = 0; b < nz; b++)
+      for (int a = 0; a < nx; a++) {
+        for (int j = b * n; j < std::min(H_, (b + 1) * n); j += 2)
+          for (int i = a * n, e; i < std::min(W_, (a + 1) * n); i = e) {
+            const unsigned c = tint((TownClass)gTown.over[(size_t)j * W_ + i]);
+            for (e = i + 1; e < std::min(W_, (a + 1) * n) && tint((TownClass)gTown.over[(size_t)j * W_ + e]) == c; e++) {
+            }
+            if (c) quad(gTown.x0 + i * 8, gTown.z0 + j * 8, gTown.x0 + e * 8, gTown.z0 + j * 8 + 16, C(c));
+          }
+        close(a, b);
+      }
+    std::vector<std::vector<vec2>> wet((size_t)gTown.nx * gTown.nz);
+    World::parallel((int)wet.size(), [&](int q) {
+      const int a = q % gTown.nx, b = q / gTown.nx;
+      bool any = false;
+      for (int j = 0; j < 32 && !any; j++)
+        for (int i = 0; i < 32 && !any; i++) any = gTown.over[(size_t)(b * 32 + j) * W_ + a * 32 + i] == TC_WATER;
+      if (!any) return;
+      for (auto &l : gTown.get(a, b).layer)
+        if (l.k == TC_WATER)
+          for (uint32_t i : l.i) wet[q].push_back(l.v[i]);
+    });
+    for (int b = 0; b < nz; b++)
+      for (int a = 0; a < nx; a++) {
+        for (int j = b * 4; j < std::min(gTown.nz, b * 4 + 4); j++)
+          for (int i = a * 4; i < std::min(gTown.nx, a * 4 + 4); i++)
+            for (vec2 q : wet[(size_t)j * gTown.nx + i]) put(q, {0, 0}, 0, 0, 0, C(0x2a6684));
+        close(a, b);
+      }
+    std::vector<int> by[3];
+    for (size_t i = 0; i < gTown.road.size(); i++) by[gTown.road[i].rank < 2 ? 2 : gTown.road[i].rank < 4 ? 1 : 0].push_back((int)i);
+    for (int k = 0; k < 3; k++) {
+      std::vector<std::vector<int>> in((size_t)nx * nz);
+      for (int i : by[k]) {
+        const vec3 q = gTown.road[i].p[gTown.road[i].p.size() / 2];
+        in[(size_t)std::min(nz - 1, (int)((q.z - gTown.z0) / K)) * nx + std::min(nx - 1, (int)((q.x - gTown.x0) / K))].push_back(i);
+      }
+      for (int b = 0; b < nz; b++)
+        for (int a = 0; a < nx; a++) {
+          float r = K;
+          for (int i : in[(size_t)b * nx + a]) {
+            const TownRoad &q = gTown.road[i];
+            for (auto &p : q.p) r = std::max(r, len(vec2{p.x, p.z} - vec2{gTown.x0 + (a + .5f) * K, gTown.z0 + (b + .5f) * K}));
+            band(flatten(q.p, k ? 2.f : 1.f), q.hw, k == 2 ? 1.3f : k ? .9f : .32f, C(k == 2 ? 0xc89a5a : k ? 0xb4aea4 : ROAD));
+          }
+          cut({gTown.x0 + (a + .5f) * K, gTown.z0 + (b + .5f) * K}, r);
+        }
+    }
+  }
   void build() {
+    if (gTown.on) return buildTown();
     auto C = [](unsigned h, float a = 1) { return Ink::C(h, a); };
     const float FAR = 4200;
     const vec4 road = C(ROAD), walk = C(WALK), dim = C(0x403e46);
@@ -375,6 +449,11 @@ struct Chart {
              {"QUARRY MOTOCROSS", {-1696, 606}, 0},  {"EXPORT TERMINAL", {-1208, 585}, 0},    {"CLIFF ROAD", {-1352, 110}, 1},
              {"MARINA", {-1222, -399}, 1},           {"COFFEE WORKS", {-1240, -165}, 1},      {"TANK FARM", {-1291, 830}, 1},
              {"SLANT TOWER", mid(ALEX, 53), 1}};
+    if (gTown.on) {
+      marks.clear();
+      for (auto &d : gTown.poi)
+        if (d.kind == 4 && *gTown.text(d.name)) marks.push_back({gTown.text(d.name), d.p, 1});
+    }
     for (int law = 0; law < 2; law++) {
       std::vector<const void *> seen;
       for (auto &j : gMap.node) {
@@ -384,7 +463,7 @@ struct Chart {
         fixed.push_back({r.p, law ? 0x3d7bffu : 0xf4f1e8u, law ? BI_PRECINCT : BI_HOSPITAL, false, r.name});
       }
     }
-    fixed.push_back({startAt(), 0x62d884, BI_SKATE, false, "THE SKATE BLOCK"});
+    fixed.push_back({startAt(), 0x62d884, BI_SKATE, false, gTown.on ? "THE SQUARE" : "THE SKATE BLOCK"});
   }
 
   // ---- views ----
@@ -784,6 +863,7 @@ struct Chart {
       const char *n;
       vec2 p;
     };
+    if (!gTown.on) {
     static const D ds[] = {
         {"HELL'S KITCHEN", {-60, -330}}, {"THEATER DISTRICT", {440, -228}}, {"GARMENT DISTRICT", {330, 720}},    {"MIDTOWN", {790, 114}},
         {"MIDTOWN EAST", {1300, -420}},  {"TURTLE BAY", {1580, 114}},       {"PALISADE HEIGHTS", {-1600, -520}}, {"HUDSON PIERS", {-420, 560}},
@@ -820,6 +900,30 @@ struct Chart {
       if (r.kind == RK_JERSEY && k > .55f && fabsf(r.p[0].z - r.p.back().z) < 1) road({(r.p[0].x + r.p.back().x) * .5f, r.p[0].z}, r.name, NJ_HW, 0, .02f);
     for (float z : {-600.f, 430.f}) road({RIVER_RD, z}, "RIVER RD", NJ_HW, -PI / 2, .04f);
     for (float z : {-300.f, 600.f}) road({EDR_X, z}, "EAST RIVER DR", EDR_HW, -PI / 2, .04f);
+    } else {
+      for (auto &d : gTown.district) name(FN_MARK, clampf(24 * sqrtf(k / .3f), 13, 34), d.p, Ink::C(0xffffff, .80f), gTown.text(d.name), 0, .06f, 5);
+      const float fs = clampf(10.5f * sqrtf(k / .45f), 9.6f, 15), hx = W_ * .5f / k + 80, hz = H * .5f / k + 80;
+      std::vector<std::pair<std::string, vec2>> said;
+      for (int r_ = 0; r_ < 6; r_++) {  // big roads first; each name again only half a screen further on
+        if (k < (r_ < 2 ? .02f : r_ < 3 ? .10f : r_ < 4 ? .22f : .42f)) break;
+        for (auto &r : gTown.road) {
+          if (r.rank != r_ || !*gTown.text(r.name)) continue;
+          size_t i = r.p.size() / 2;
+          const vec3 A = r.p[i - 1], B = r.p[i], m = (A + B) * .5f;
+          if (fabsf(m.x - look.x) > hx || fabsf(m.z - look.y) > hz || len(r.p.back() - r.p[0]) * k < 34) continue;
+          bool twice = false;
+          for (auto &q : said) twice |= len(q.second - vec2{m.x, m.z}) * k < 330 && q.first == gTown.text(r.name);
+          if (twice) continue;
+          float rot = atan2f(B.z - A.z, B.x - A.x);
+          if (rot > PI / 2) rot -= PI;
+          if (rot < -PI / 2) rot += PI;
+          const bool in = 2 * r.hw * k > fs * .72f;
+          const size_t had = used.size();
+          name(FN_DIN, fs, {m.x, m.z}, in ? Ink::C(0x1d1a20) : Ink::C(Ink::PAPER, .86f), gTown.text(r.name), rot, .03f, 1.5f, false, in ? 0 : 2);
+          if (used.size() > had) said.push_back({gTown.text(r.name), {m.x, m.z}});
+        }
+      }
+    }
     // what is where
     if (gDash.search) {
       vec2 q = eye.to({gDash.searchAt.x, gDash.searchAt.z});
@@ -859,7 +963,7 @@ struct Chart {
     }
     // cursor, and what lies under it
     vec2 w = eye.back(cur);
-    vec3 w3{w.x, w.x < NJ_SHORE ? NJ_Y : 0, w.y};
+    vec3 w3{w.x, !gTown.on && w.x < NJ_SHORE ? NJ_Y : 0, w.y};
     for (int i = 0; i < 4; i++) {
       vec2 d{i == 0 ? 1.f : i == 1 ? -1.f : 0.f, i == 2 ? 1.f : i == 3 ? -1.f : 0.f};
       ink.line(cur + d * 7.f, cur + d * 20.f, 4.4f, Ink::C(Ink::NIGHT, .9f));
@@ -880,7 +984,7 @@ struct Chart {
       ink.text(FN_STEN, 46, 36, 48, Ink::C(Ink::NIGHT), "THE MAP", -1);
     }
     const char *st = gMap.nameAt(w3);
-    std::string here = DS_NAME[districtAt(w3)];
+    std::string here = districtName(districtAt(w3));
     if (*st) here += std::string("   ") + st;
     Ink::Fx sh;
     sh.ol = 1.6f;

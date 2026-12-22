@@ -2157,14 +2157,15 @@ struct CarBuild {
     mirrors(.80f, 1.02f, trim);
     antenna({-1.98f, 1.01f, .30f}, .55f, {-.1f, 1, 0});
     antenna({-1.98f, 1.01f, -.35f}, .30f, {0, 1, 0});
-    Finish blue = S(0x173a8a, M_METAL, .28f, 0, .0f);
     const float y = .535f;
+    int band_ = 0;
     auto band = [&](Pen &k, float a, float b, float yy, float h) {
-      k.m.st = blue;
+      k.m.st = S(CarSigns::stripe[band_], M_METAL, .28f, 0, .0f);
       k.grid(cuts(a, b, .2f), {yy - h, yy + h}, [&](float x, float w) { return sh.side(x, w, .003f); });
     };
     for (float e : {0.f, 1.f}) {
-      float yy = y - .055f * e, h = e > 0 ? .012f : .032f;
+      float yy = y - .055f * e, h = e > 0 ? gTown.on ? .018f : .012f : .032f;
+      band_ = e > 0;
       pair(o.part[VP_DOOR_FL], o.part[VP_DOOR_FR], [&](Pen &k) { band(k, -.16f, .945f, yy, h); });
       pair(o.part[VP_DOOR_RL], o.part[VP_DOOR_RR], [&](Pen &k) { band(k, -1.0f, -.185f, yy, h); });
     }
@@ -3952,7 +3953,7 @@ struct CarArt {
   // Where a wheel hangs: its hub in body axes.
   static vec3 hub(int k, int i, float susp) { return wheelHub(k, i, susp, nullptr); }
 };
-static CarArt carArt;
+static CarArt carArt, carArt2;  // carArt2: the second police of a city pack; empty without one
 // Joints of a car's driver in the world, from the snapshot alone.
 static Skel driverSkel(const VehS &o) {
   Skel k = CarArt::sit(carArt.info[o.kind], VEH[o.kind].seat, o.steer * 3, false);
@@ -3971,6 +3972,10 @@ struct Garage {
     gDents.init();
     for (int i = 0; i < VEH_MAX; i++) v[i].id = i;
     carArt.init();
+    if (gTown.on) {
+      CarSigns::other();
+      carArt2.init();
+    }
   }
   int spawn(int kind, vec3 p, float yaw, VehMode m = VM_PARKED, vec3 col = {-1, 0, 0}) {  // returns the index, or -1 when the pool is full
     for (int i = 0; i < VEH_MAX; i++)

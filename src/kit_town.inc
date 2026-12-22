@@ -331,11 +331,16 @@
           if (!f && front && (fabsf(x - dx) < 1.6f || (gw > 0 && x < gw + 1.7f))) continue;
           if (fine) {
             m.st = S(trim, M_PLAIN, .6f);
-            m.bbox({x - ww * .5f - .09f, y - .09f, 0}, {x + ww * .5f + .09f, y + wh + .09f, .05f}, 16);
+            const float a = x - ww * .5f, b = x + ww * .5f, t = .1f;  // four boards, not a plate: from afar glass and plate would share one plane
+            m.bbox({a - t, y - t, 0}, {b + t, y, .07f}, 16);
+            m.bbox({a - t, y + wh, 0}, {b + t, y + wh + t, .07f}, 16);
+            m.bbox({a - t, y, 0}, {a, y + wh, .07f}, 28);
+            m.bbox({b, y, 0}, {b + t, y + wh, .07f}, 28);
+            m.bbox({a, y + wh * .5f - .03f, 0}, {b, y + wh * .5f + .03f, .06f}, 19);
           }
           m.st = S(0xffffff, M_WINDOW, .1f);
           const float u = k * 3.1f + (3.1f - ww) * .5f + (h.seed % 97 * 7 + e) * 31.f, v = y - f * F + f * 3;
-          m.quadUV({x - ww * .5f, y, .06f}, {x + ww * .5f, y, .06f}, {x + ww * .5f, y + wh, .06f}, {x - ww * .5f, y + wh, .06f}, {u, v, u + ww, v + wh});
+          m.quadUV({x - ww * .5f, y, .045f}, {x + ww * .5f, y, .045f}, {x + ww * .5f, y + wh, .045f}, {x - ww * .5f, y + wh, .045f}, {u, v, u + ww, v + wh});
         }
       }
     });
@@ -450,7 +455,7 @@
           m.bbox({0, l.G - .08f, 0}, {w, l.G + .16f, .2f}, 16);
         }
         if (l.floors && h.kind != TB_STORE)
-          windows(m, l, w * 3.2f / (w / std::max(1.f, roundf(w / 2.4f))), 0, w, l.G, total);
+          townWindows(m, l, w, l.G, total);
         else {
           m.st = wallOf(l);
           flatWall(m, 0, w, l.G, total);
@@ -476,7 +481,9 @@
         m.st = S(l.trim, M_STONE, .7f, 0, 1);
         m.bbox({w * .5f - 2, 2.7f, 0}, {w * .5f + 2, 2.95f, 1.8f}, 16);
       }
-      windows(m, l, w, 0, w, 0, total);
+      m.st = wallOf(l);
+      flatWall(m, 0, w, 0, l.floors ? .5f : total);
+      if (l.floors) townWindows(m, l, w, .5f, total);
     }
     static const unsigned tar[] = {0x3c3a38, 0x5e5850, 0x8a8a86, 0x6a6a68, 0xa8a8a4};
     townRoof(h, CURB + total, S(tar[h.seed % 5], M_ROOF, .9f));
@@ -512,6 +519,14 @@
         }
     }
     farView = wasFar;
+  }
+  // The wall shader knows floors of one height only: heights are stretched so that this building's fit.
+  static void townWindows(MB &m, const Lot &l, float W, float y0, float y1) {
+    const bool cur = l.mat == M_CURTAIN;
+    const float bay = cur ? 1.6f : 3.2f, k = std::max(1.f, roundf(W / bay)) * bay / W, u = l.seed * 64.f, f = cur ? 3.9f : 3.4f;
+    auto v = [&](float y) { return 2 * f + (y - l.G) / l.F * f; };
+    m.st = S(l.wall, l.mat, .9f, 0, l.style / 8.f);
+    m.quadUV({0, y0, 0}, {W, y0, 0}, {W, y1, 0}, {0, y1, 0}, {u, v(y0), u + W * k, v(y1)});
   }
   static float e_(int seed, int i) { return ((seed * 31 + i * 17) & 63) / 64.f; }
   void townChurch(const TownHouse &h, bool fine) {
@@ -613,13 +628,13 @@
         m.st = S(0x4a3a2c, M_WOOD, .95f);
         m.cyl(p, p + vec3{0, h * .5f, 0}, h * .018f + .05f, h * .012f + .03f, 6, false);
         solid(SOL_CYL, p, {h * .018f + .06f, 0, h * .018f + .06f}, 0, 0, h * .5f, h * .5f, SF_WOOD, true);
-        m.st = S(leaf[(q.kind + (int)q.p.x) % 5], M_LEAF, .9f);
+        m.st = S(leaf[(q.kind + ((int)q.p.x & 0xffff)) % 5], M_LEAF, .9f);
         for (int k = 0; k < 4; k++) {
           const float a = k * 1.7f + q.kind, d = k ? w * .55f : 0;
           m.crown(p + vec3{cosf(a) * d, h * (.55f + .09f * k), sinf(a) * d}, {w * .8f, h * .2f, w * .8f}, m.st.col, a);
         }
       } else
-        farTree({p.x, p.y, p.z}, leaf[(q.kind + (int)q.p.x) % 5]);
+        farTree({p.x, p.y, p.z}, leaf[(q.kind + ((int)q.p.x & 0xffff)) % 5]);
     }
   }
   void townTile(int a, int b, bool fine) {

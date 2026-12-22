@@ -865,6 +865,7 @@ struct Missions {
     }
   }
   bool open(int m) const {
+    if (gTown.on) return false;  // the story belongs to New York
     if (m && !(done & 1)) return false;
     for (int n : DEF[m].need)
       if (n >= 0 && !(done >> n & 1)) return false;
@@ -2258,7 +2259,7 @@ struct RaceDef {
   float yaw;
   std::vector<vec3> gate;
 };  // kind: the vehicle everybody rides
-static const RaceDef RACES[] = {
+static RaceDef RACES[] = {
     {"HIGHWAY ROBBERY", VK_MUSCLE, 24, 1, 1500, -PI / 2, {{-434, 1, 720}, {-434, 1, 420}, {-434, 1, 120}, {-434, 1, -110}, {-434, 1, -340}}},
     {"THE THEATER LOOP",
      VK_SPORT,
@@ -2289,7 +2290,7 @@ struct TrickDef {
   float r, time;
   long score, pay;
 };
-static const TrickDef SPOTS[] = {{"THE BLOCK", {-24, 1, 6.6f}, 75, 60, 8000, 400},     {"BRYANT PARK", {600, 1, 392}, 90, 60, 9000, 500},
+static TrickDef SPOTS[] = {{"THE BLOCK", {-24, 1, 6.6f}, 75, 60, 8000, 400},     {"BRYANT PARK", {600, 1, 392}, 90, 60, 9000, 500},
                                  {"THE BOWL", {527, 1.6f, -1001}, 45, 60, 12000, 700}, {"FIREHOUSE", {-1574, 41, -362}, 40, 60, 15000, 900},
                                  {"RINK SIDE", {776, 1, -196}, 60, 60, 8000, 600},     {"PIER PRESSURE", {-470, 1, 640}, 70, 60, 6000, 500},
                                  {"HOME PLATE", {-1500, 41, 300}, 60, 60, 15000, 800}, {"UPTOWN MARBLE", {1350, 1, -482}, 60, 60, 12000, 800}};
@@ -2306,7 +2307,7 @@ static const struct {
             {VK_BUS, "a bus (long story)"},
             {VK_TRUCK, "a truck. with a hat"}};
 static const int LIST_N = 8;
-static const vec3 LAP_AT{-1771, 27, 694};
+static vec3 LAP_AT{-1771, 27, 694};
 
 // A free place to stand on a pavement between r0 and r1 metres away.
 vec3 Missions::kerb(vec3 c, float r0, float r1) {
@@ -2711,6 +2712,7 @@ void Missions::tricks(float dt) {
 
 // Lorraine takes any car that is on her list, whenever it rolls into the yellow bay.
 void Missions::yard() {
+  if (gTown.on) return;
   if (len2(flat(hero.p - NJ_YARD)) > 100 * 100) return;
   if (!(done >> 2 & 1)) return;
   if (wanted.empty())
@@ -2829,7 +2831,7 @@ void Missions::offers(float dt) {
 void Missions::idle(float dt) {
   offers(dt);
   if (cur >= 0) return;
-  if (gStory && awake > 2.2f && !(done & 1) && !(told & 1)) {
+  if (gStory && !gTown.on && awake > 2.2f && !(done & 1) && !(told & 1)) {
     told |= 1;
     begin(0, false);
     return;
@@ -2851,7 +2853,7 @@ void Missions::idle(float dt) {
     return true;
   };
   Vehicle *c = mine();
-  if (done & 2)
+  if ((done & 2) || gTown.on)
     for (int i = 0; i < RACE_N; i++) {
       const RaceDef &d = RACES[i];
       bool ok = c && (c->kind == d.kind || (d.kind == VK_SPORT && c->kind == VK_MUSCLE) || (d.kind == VK_MUSCLE && c->kind == VK_SPORT) ||
@@ -2862,12 +2864,12 @@ void Missions::idle(float dt) {
         return;
       }
     }
-  if ((done & 2) && bought < STOCK_N) {
+  if (((done & 2) || gTown.on) && bought < STOCK_N) {
     const auto &q = STOCK[bought];
     if (!pitched && !bought && hero.cash >= q.price && callT <= 0 && restT <= 0 && gDash.line.empty()) {
       pitched = true;
       callT = 14;
-      phone(C_MURRAY, "Kid! You have money! I can hear it! I sell cars now, one at a time. Tenth and 47th, look for the yellow sign.");
+      phone(C_MURRAY, "Kid! You have money! I can hear it! I sell cars now, one at a time. Look for the yellow sign.");
     }
     if (spot(MOTORS.p, 0xf5c22a, BI_CAR, MOTORS.name, fmt("buy the %s, $%s", VEH[q.kind].name, commas(q.price).c_str()), hero.veh < 0,
              "leave that outside. It lowers the tone", 1.6f) &&
@@ -2879,7 +2881,7 @@ void Missions::idle(float dt) {
       return;
     }
   }
-  if (spot(LAP_AT, 0xff8a4a, BI_JOB, "THE PIT", best > 0 ? fmt("one lap (best %.2f)", best) : "one lap against the clock", c && c->s().cls != VC_CAR,
+  if (!gTown.on && spot(LAP_AT, 0xff8a4a, BI_JOB, "THE PIT", best > 0 ? fmt("one lap (best %.2f)", best) : "one lap against the clock", c && c->s().cls != VC_CAR,
            "bring anything with two wheels", 5)) {
     sideBegin(CROSS);
     return;

@@ -60,6 +60,7 @@ struct Front {
   enum Page { HOME, KEYS, OPTIONS, STATS, CHART } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
+  bool travel = false;  // to cities().at
   bool quit = false, title = true, direct = false, asked = false;
   Tally tally;  // asked: QUIT in the middle of a game wants a second press. direct: the map was opened from the game and closes back into it
   bool shake = true, invert = false;
@@ -90,6 +91,20 @@ struct Front {
   float legT = 0;
   vec3 focus = startAt();
   static const std::vector<Leg> &legs() {
+    if (gTown.on) {  // low over the first districts of the pack, each from the side the light is good
+      static const std::vector<Leg> T = [] {
+        std::vector<Leg> t;
+        const size_t n = std::min<size_t>(5, gTown.district.size());
+        for (size_t i = 0; i < n; i++) {
+          const vec2 c = gTown.district[i].p;
+          const float a = .8f + i * 1.9f;
+          const vec3 m{c.x, 0, c.y}, d{cosf(a), 0, sinf(a)}, s{-d.z, 0, d.x};
+          t.push_back({m - d * 260.f + s * 90.f + vec3{0, 58, 0}, m - d * 70.f - s * 60.f + vec3{0, 74, 0}, m + d * 60.f + vec3{0, 12, 0}, m + d * 240.f + vec3{0, 26, 0}, .95f, i & 1 ? 18.3f : 17.4f, 13});
+        }
+        return t;
+      }();
+      if (!T.empty()) return T;
+    }
     static const std::vector<Leg> L = {
         {{-812, 21, 420}, {-742, 33, -150}, {-330, 74, 90}, {-140, 92, -420}, .92f, 18.75f, 13},  // up the Hudson, past the ship and the piers
         {{bwayX(330) + 6, 9, 372}, {bwayX(60), 26, 96}, {bwayX(60) - 2, 32, 60}, {bwayX(-160) - 8, 34, -170}, 1.05f, 21.3f, 12},  // Times Square after dark
@@ -194,12 +209,34 @@ struct Front {
     if (!title)
       return {{"RESUME", 0}, {"MAP", 1},     {"CONTROLS", 2},
               {"STATS", 3},  {"OPTIONS", 4}, {!asked ? "QUIT" : saves.lost ? "QUIT AND LOSE IT?" : "SAVE AND QUIT?", 5}};
-    if (saves.held.begun()) return {{"CONTINUE", 6}, {asked ? "START OVER?" : "NEW GAME", 7}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
-    return {{"PLAY", 0}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
+    if (saves.held.begun()) return {{"CONTINUE", 6}, {asked && sel == 1 ? "START OVER?" : "NEW GAME", 7}, {"CITY", 8}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
+    return {{"PLAY", 0}, {"CITY", 8}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
+  }
+  // New York and every pack in cities/. Another city means another world: the program starts itself anew with it.
+  struct Cities {
+    std::vector<std::string> file{""}, name{"New York"};
+    int at = 0, now = 0;
+    Cities() {
+      for (auto &f : Town::list()) {
+        const std::string t = Town::title(Town::folder() + "/" + f + ".city");
+        if (t.empty()) continue;
+        if (gTown.on && f == gTown.file) now = at = (int)file.size();
+        file.push_back(f);
+        name.push_back(t);
+      }
+    }
+  };
+  static Cities &cities() {
+    static Cities c;
+    return c;
   }
   // The small print under an entry of the column.
   std::string note(int id) const {
     if (page != HOME) return "";
+    if (id == 8) {
+      Cities &c = cities();
+      return "<  " + c.name[c.at] + "  >" + (c.at == c.now ? c.file.size() < 2 ? "   Add one with tools/city_fetch.py" : "" : "   ENTER: go there");
+    }
     if (id == 6) return Saves::line(saves.held);
     if (!asked) return "";
     if (id == 7) return "The new game takes the place of the saved one.";
@@ -267,6 +304,11 @@ struct Front {
     if (page == HOME) {
       auto it = items();
       int n = (int)it.size();
+      if (dx && it[std::min(sel, n - 1)].second == 8) {
+        Cities &c = cities();
+        c.at = (c.at + dx + (int)c.file.size()) % (int)c.file.size();
+        tick_();
+      }
       if (dy) {
         sel = (sel + dy + n) % n;
         asked = false;
@@ -303,6 +345,12 @@ struct Front {
             break;
           case 4:
             go(OPTIONS);
+            break;
+          case 8:
+            if (Cities &c = cities(); c.at == c.now)
+              c.at = (c.at + 1) % (int)c.file.size();
+            else
+              travel = true;
             break;
           case 6:
             saves.resume();

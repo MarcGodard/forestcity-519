@@ -70,7 +70,7 @@ struct TownTile {
 struct Town {
   static constexpr float T = 256;
   bool on = false;
-  std::string file, name, tag, credit;
+  std::string file, name, tag, credit, look;
   float x0 = 0, z0 = 0, x1 = 0, z1 = 0;
   int nx = 0, nz = 0;
   vec3 spawn;
@@ -181,7 +181,7 @@ struct Town {
     fclose(f);
     uint32_t h[4] = {};
     if (ok && all.size() > 16) memcpy(h, all.data(), 16);
-    if (memcmp(h, "GRDC", 4) || h[1] != 1 || 16 + (size_t)h[3] > all.size()) {
+    if (memcmp(h, "GRDC", 4) || h[1] != 2 || 16 + (size_t)h[3] > all.size()) {
       fprintf(stderr, "%s is no city this version can read\n", path.c_str());
       return false;
     }
@@ -193,6 +193,7 @@ struct Town {
     name = in.s();
     tag = in.s();
     credit = in.s();
+    look = "\n" + in.s();
     in.g<double>();
     in.g<double>();
     x0 = in.g<float>();
@@ -283,6 +284,18 @@ struct Town {
   int ix(float x) const { return std::max(0, std::min(nx - 1, (int)floorf((x - x0) / T))); }
   int iz(float z) const { return std::max(0, std::min(nz - 1, (int)floorf((z - z0) / T))); }
   const char *text(int i) const { return str[i].c_str(); }
+  // Local colour from the pack's "look": what is printed on police cars, shirts and so on; or, where it says nothing, the usual.
+  std::string say(const char *key, const char *usual) const {
+    const std::string k = std::string("\n") + key + "=";
+    const size_t a = look.find(k);
+    if (!on || a == std::string::npos) return usual;
+    const size_t b = a + k.size();
+    return look.substr(b, look.find('\n', b) - b);
+  }
+  unsigned ink(const char *key, unsigned usual) const {
+    const std::string s = say(key, "");
+    return s.empty() ? usual : (unsigned)strtoul(s.c_str(), nullptr, 16);
+  }
   TownClass rough(float x, float z) const {  // from the overview: for places far away
     const int a = (int)floorf((x - x0) / 8), b = (int)floorf((z - z0) / 8);
     return a < 0 || b < 0 || a >= nx * 32 || b >= nz * 32 ? TC_GRASS : (TownClass)over[(size_t)b * nx * 32 + a];
@@ -384,3 +397,41 @@ struct Town {
 static Town gTown;
 // Where a new game starts, and where the player goes when there is nowhere else.
 static vec3 startAt() { return gTown.on ? vec3{gTown.spawn.x, .2f, gTown.spawn.z} : vec3{-33, 0, -1}; }
+// Which city: the one named on the command line or in GRIDLOCK_CITY, else the last one played. "new-york" is the built-in one.
+static char **gArgv = nullptr;
+static std::string cityNote() {
+  const char *h = getenv("HOME");
+#ifdef __linux__
+  return h ? std::string(h) + "/.local/share/gridlock-02/city.txt" : "";
+#else
+  return h ? std::string(h) + "/Library/Application Support/GRIDLOCK 02/city.txt" : "";
+#endif
+}
+static void chooseCity(int argc, char **argv) {
+  gArgv = argv;
+  std::string c;
+  if (FILE *f = fopen(cityNote().c_str(), "r")) {
+    char b[200] = "";
+    if (fgets(b, sizeof b, f)) c = std::string(b).substr(0, strcspn(b, "\n"));
+    fclose(f);
+  }
+  if (const char *e = getenv("GRIDLOCK_CITY")) c = e;
+  if (argc > 1) c = argv[1];
+  if (!c.empty() && c != "new-york" && !gTown.load(c)) fprintf(stderr, "no city \"%s\" in %s: New York it is\n", c.c_str(), Town::folder().c_str());
+}
+static void goToCity(const std::string &file) {  // after everything is saved and closed. Does not come back
+  const std::string n = cityNote(), d = n.substr(0, n.rfind('/')), c = file.empty() ? "new-york" : file;
+  for (size_t i = 1; i <= d.size(); i++)
+    if (i == d.size() || d[i] == '/') mkdir(d.substr(0, i).c_str(), 0755);
+  if (FILE *f = fopen(n.c_str(), "w")) {
+    fprintf(f, "%s\n", c.c_str());
+    fclose(f);
+  }
+  unsetenv("GRIDLOCK_CITY");
+#ifdef __linux__
+  const char *self = "/proc/self/exe";
+#else
+  const char *self = gArgv[0];
+#endif
+  execl(self, gArgv[0], c.c_str(), (char *)nullptr);
+}

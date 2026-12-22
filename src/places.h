@@ -146,7 +146,7 @@ struct Pick {
 };  // price 0: free, comes back after a while. p.y: highest ground
 // ---- where everything is ----
 // y is always the highest ground a thing may stand on: it is put down on whatever lies below that. `placescheck` walks to every one of these.
-static const Pick PICKS[] = {
+static Pick PICKS[] = {
     {PU_FOOD, {30, 1, 40}, 0},
     {PU_ARMOR, {-291, 1, -62}, 0},
     {PU_BRIBE, {-43.4f, 1, 272.4f}, 0},
@@ -187,15 +187,15 @@ struct Booth {
   vec3 p;
   float yaw;
 };  // yaw: the way its front looks
-static const Booth SPRAY[] = {{"NO QUESTIONS AUTO PAINT", {-298.6f, CURB, -52}, 0},
+static Booth SPRAY[] = {{"NO QUESTIONS AUTO PAINT", {-298.6f, CURB, -52}, 0},
                               {"NO QUESTIONS, SOUTH", {312, CURB, 649.5f}, PI / 2},
                               {"NO QUESTIONS, NEW JERSEY", {-1724.4f, NJ_Y, 177}, 0}};
 static const int SPRAY_N = 3;
-static const Booth STALL[] = {{"SAL'S SURPLUS", {-78.6f, CURB, 41.6f}, 0}};
-static const Booth SAFE{"HOME", {54.6f, 1, -11.2f}, PI / 2}, WANTED{"ADOPTION LIST", {-1221, NJ_LOW, 604}, 0}, MOTORS{"MURRAY'S MOTORS", {-77, 1, 31.5f}, PI};
+static Booth STALL[] = {{"SAL'S SURPLUS", {-78.6f, CURB, 41.6f}, 0}};
+static Booth SAFE{"HOME", {54.6f, 1, -11.2f}, PI / 2}, WANTED{"ADOPTION LIST", {-1221, NJ_LOW, 604}, 0}, MOTORS{"MURRAY'S MOTORS", {-77, 1, 31.5f}, PI};
 
 // Sixty tapes of the skate video Mina shot all summer.
-static const vec3 TAPES[] = {
+static vec3 TAPES[] = {
     {-17, 1, 25},
     {60, 1, 7},
     {-39, 3, 40},
@@ -261,7 +261,7 @@ static const int TAPE_N = sizeof TAPES / sizeof *TAPES;
 
 // Plywood ramps somebody left where the ground ends, all of one size: p on the ground under the middle, yaw the way up.
 static const vec3 RAMP_SIZE{5.5f, 2.3f, 3};  // half length, height at the lip, half width
-static const struct Plywood {
+static struct Plywood {
   vec3 p;
   float yaw;
 } RAMPS[] = {{{-1277, 2, -984}, 0},      {{-1384, 40, -548}, 0}, {{1908, CURB, 380}, 0},  {{-694, CURB, 8}, PI},
@@ -274,7 +274,7 @@ struct Jump {
   float r, yaw, d;
   bool wet;
 };
-static const Jump JUMPS[] = {
+static Jump JUMPS[] = {
     {"34TH ST GAP", {-352, 9, 961}, 14, PI, 40, false},
     {"ROOF TO ROOF", {184, 14, 466}, 12, -PI / 2, 20, false},
     {"THE MAIL RUN", {241, 5, 1027.5f}, 14, 0, 14, false},
@@ -348,7 +348,7 @@ struct Places {
     W.sol[i] = k.sol[0];
     vec2 q = k.sol[0].reach();
     for (int b = World::cz(c.z - q.y - 1.3f); b <= World::cz(c.z + q.y + 1.3f); b++)
-      for (int a = World::cx(c.x - q.x - 1.3f); a <= World::cx(c.x + q.x + 1.3f); a++) W.cell[b * World::GX + a].push_back(i);
+      for (int a = World::cx(c.x - q.x - 1.3f); a <= World::cx(c.x + q.x + 1.3f); a++) W.cell[World::slotOf(a, b)].push_back(i);
   }
 
   void init() {

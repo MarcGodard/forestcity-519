@@ -1150,12 +1150,54 @@ struct RoadMap {
   }
 };
 static RoadMap gMap;
+// City packs: the pavement nearest to a place, or the grass where there is none. yaw: looking away from the road.
+static vec3 pavement(vec3 p, float *yaw = nullptr) {
+  p.x = clampf(p.x, MAP_X0 + 60, MAP_X1 - 60);
+  p.z = clampf(p.z, MAP_Z0 + 60, MAP_Z1 - 60);
+  float best = 1e9f;
+  vec3 at = p, way{1, 0, 0};
+  float hw = 4;
+  for (auto &r : gMap.road) {
+    if (r.kind == RK_BRIDGE || r.p.size() < 2 || fabsf(r.p[0].x - p.x) > 1500 || fabsf(r.p[0].z - p.z) > 1500) continue;
+    for (size_t i = 1; i < r.p.size(); i++) {
+      const vec3 e = flat(r.p[i] - r.p[i - 1]);
+      const float L2 = std::max(dot(e, e), .01f), t = clampf(dot(flat(p - r.p[i - 1]), e) / L2, .05f, .95f);
+      const vec3 q = r.p[i - 1] + (r.p[i] - r.p[i - 1]) * t;
+      if (const float d = len(flat(q - p)); d < best && q.y < .1f) {
+        best = d;
+        at = q;
+        way = norm(e);
+        hw = r.hw;
+      }
+    }
+  }
+  vec3 n{-way.z, 0, way.x};
+  if (dot(n, flat(p - at)) < 0) n = n * -1.f;
+  for (float o = hw + 2.4f; o < hw + 9; o += .8f) {
+    const vec3 q = at + n * o;
+    const TownClass k = gTown.at(q.x, q.z);
+    if (Town::low(k) || k == TC_WATER) continue;
+    if (yaw) *yaw = atan2f(n.z, n.x);
+    return {q.x, CURB, q.z};
+  }
+  if (yaw) *yaw = 0;
+  return {at.x + n.x * (hw + 2.4f), CURB, at.z + n.z * (hw + 2.4f)};
+}
 
 // ---- printing for vehicles ---------------------------------------------------
 // Plates, liveries, badges, dials and cracked glass, painted once into the shared atlas before the meshes are built.
 struct CarSigns {
   static const int PLATES = 16;
-  inline static vec4 plate[PLATES], cabDoor, cabRoof[2], cabMedal, cabAd[3], copDoor, copRear, copRoof, truck[4], truckRear, van[4], busAd[4], busDest[3],
+  inline static unsigned stripe[2] = {0x173a8a, 0x173a8a};
+  // Printing for the second force of a city pack (highways and out of town) takes the place of the first while its cars are built.
+  static void other() {
+    copDoor = hwDoor;
+    copRear = hwRear;
+    copRoof = hwRoof;
+    stripe[0] = gTown.ink("highway_stripe", 0x173a8a);
+    stripe[1] = gTown.ink("highway_stripe2", 0xd8a51c);
+  }
+  inline static vec4 plate[PLATES], cabDoor, cabRoof[2], cabMedal, cabAd[3], copDoor, copRear, copRoof, hwDoor, hwRear, hwRoof, truck[4], truckRear, van[4], busAd[4], busDest[3],
       busNum, dials, radio, crack, shard, badge[8];
   static std::string serial(Rng &r, const char *f) {
     std::string s;
@@ -1253,7 +1295,7 @@ struct CarSigns {
           p.fill(0x1c5aa0, 0, 118, 500, 58);
           p.text("KOWALSKI PLUMBING", F_COND, 52, 250, 147, 0xffffff, 470);
           p.text("SEWER - DRAIN - BOILER", F_HELV, 32, 250, 84, 0x1c3a5a, 470);
-          p.text("NYC LIC. 0772", F_HELV, 22, 250, 38, 0x1c3a5a, 470);
+          p.text(gTown.say("taxi_lic", "NYC LIC. 0772").c_str(), F_HELV, 22, 250, 38, 0x1c3a5a, 470);
         } else {
           p.text("Metro Dispatch", F_FUTURA, 62, 250, 134, 0x18181a, 480);
           p.poly(0xe05a1a, {{20, 74}, {480, 74}, {466, 92}, {6, 92}});
@@ -1366,7 +1408,7 @@ struct CarSigns {
       }
     });
     cabDoor = A.add(420, 200, [&](Paint &p) {
-      p.text("NYC TAXI", F_COND, 74, 210, 158, 0x141414, 400);
+      p.text(gTown.say("taxi", "NYC TAXI").c_str(), F_COND, 74, 210, 158, 0x141414, 400);
       p.fill(0x141414, 30, 118, 360, 4);
       p.text("$2.00 INITIAL CHARGE", F_HELV, 25, 210, 98, 0x141414, 380);
       p.text("30c PER 1/5 MILE", F_HELV, 25, 210, 68, 0x141414, 380);
@@ -1399,16 +1441,33 @@ struct CarSigns {
         }
       });
     copDoor = A.add(560, 200, [&](Paint &p) {
-      p.text("POLICE", F_FUTURA, 96, 330, 140, 0x12306e, 440);
-      p.text("CITY OF NEW YORK", F_HELV, 30, 330, 80, 0x12306e, 420);
-      p.text("MIDTOWN WEST  -  CALL 911", F_HELV, 22, 330, 42, 0x12306e, 420);
+      const unsigned K = gTown.ink("police_ink", 0x12306e);
+      p.text(gTown.say("police", "POLICE").c_str(), F_FUTURA, 96, 330, 140, K, 440);
+      p.text(gTown.say("police2", "CITY OF NEW YORK").c_str(), F_HELV, gTown.on ? 52 : 30, 330, 80, K, 420);
+      p.text(gTown.say("police3", "MIDTOWN WEST  -  CALL 911").c_str(), F_HELV, 22, 330, 38, K, 420);
       p.poly(0x12306e, {{18, 160}, {58, 178}, {98, 160}, {94, 84}, {58, 36}, {22, 84}});
       p.poly(0xe0b440, {{27, 153}, {58, 167}, {89, 153}, {86, 88}, {58, 48}, {30, 88}});
       p.disc(0x12306e, 58, 112, 23);
-      p.text("NY", F_COPPER, 25, 58, 112, 0xf2e2a8);
+      p.text(gTown.say("police_badge", "NY").c_str(), F_COPPER, 25, 58, 112, 0xf2e2a8, 42);
     });
-    copRear = A.add(400, 72, [&](Paint &p) { p.text("POLICE   0418", F_COND, 58, 200, 36, 0x12306e, 390); });
-    copRoof = A.add(260, 110, [&](Paint &p) { p.text("0418", F_COND, 104, 130, 55, 0x18181a, 250); });
+    if (gTown.on) {
+      hwDoor = A.add(560, 200, [&](Paint &p) {
+        const unsigned K = gTown.ink("highway_ink", 0x12306e);
+        p.text(gTown.say("highway", "HIGHWAY").c_str(), F_FUTURA, 104, 330, 138, K, 440);
+        p.text(gTown.say("highway2", "PATROL").c_str(), F_HELV, 34, 330, 76, K, 430);
+        p.text(gTown.say("highway3", "CALL 911").c_str(), F_HELV, 24, 330, 40, K, 420);
+        p.disc(K, 58, 110, 46, 54);
+        p.disc(0xe0b440, 58, 110, 40, 48);
+        p.disc(K, 58, 110, 31, 36);
+        p.text(gTown.say("highway_badge", "HP").c_str(), F_COPPER, 25, 58, 110, 0xf2e2a8, 52);
+      });
+      hwRear = A.add(400, 72, [&](Paint &p) { p.text(gTown.say("highway_unit", "HIGHWAY PATROL").c_str(), F_COND, 58, 200, 36, gTown.ink("highway_ink", 0x12306e), 390); });
+      hwRoof = A.add(260, 110, [&](Paint &p) { p.text(gTown.say("highway_no", "77").c_str(), F_COND, 104, 130, 55, 0x18181a, 250); });
+      stripe[0] = gTown.ink("police_stripe", stripe[0]);
+      stripe[1] = gTown.ink("police_stripe2", stripe[1]);
+    }
+    copRear = A.add(400, 72, [&](Paint &p) { p.text(gTown.say("police_unit", "POLICE   0418").c_str(), F_COND, 58, 200, 36, gTown.ink("police_ink", 0x12306e), 390); });
+    copRoof = A.add(260, 110, [&](Paint &p) { p.text(gTown.say("police_no", "0418").c_str(), F_COND, 104, 130, 55, 0x18181a, 250); });
     busDest[0] = A.add(520, 74, [&](Paint &p) {
       p.all(0x080808);
       p.text("M42  CROSSTOWN - PIERS", F_VCR, 34, 260, 37, 0xffa81c, 500);

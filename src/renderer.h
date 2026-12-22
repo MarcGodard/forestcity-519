@@ -432,7 +432,7 @@ const bool hi=false;
 const bool hi=true;
 #endif
 #define ENV(d,r) envAt(d,r,vP.y)
-vec4 out_(vec3 c,float a){ c=min(c,vec3(48.)); return vec4(fogged(c.r+c.g+c.b<150.?c:vec3(0.),vP),a); }      // what leaves the shader: neither a glint near infinity nor a sliver of a triangle with no direction may get into the smaller copies of the picture
+vec4 out_(vec3 c,float a){ if(!(c.r+c.g+c.b<1e9)) c=vec3(0.); return vec4(fogged(min(c,vec3(48.)),vP),a); }      // checked before min(): that turns no-number into 48 on some chips.      // what leaves the shader: neither a glint near infinity nor a sliver of a triangle with no direction may get into the smaller copies of the picture
 float ns(vec2 p){return texture(uNoise,p).r;}
 
 float shadowTap(vec3 t,float c,mat2 R){
@@ -449,7 +449,8 @@ float shadowAt(vec3 p,vec3 n){                     // four cascades, each fading
 }
 vec3 bump(vec3 n,float h,float k){                 // perturb a normal from a scalar height, using screen derivatives
   vec3 dx=dFdx(vP),dy=dFdy(vP); vec3 r1=cross(dy,n),r2=cross(n,dx); float det=dot(dx,r1);
-  vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); return normalize(abs(det)*n-g*k);
+  float a=dFdx(h),b=dFdy(h); if(!(abs(a)<3.)) a=0.; if(!(abs(b)<3.)) b=0.;      // called inside branches: where the pixel next door took another one its height is anything at all, on NVIDIA chips
+  vec3 m=abs(det)*n-sign(det)*(a*r1+b*r2)*k; float l=dot(m,m); return l>1e-20&&l<1e20?m/sqrt(l):n;
 }
 // Repeating line of half width w (in periods) that fades to its average once a period is smaller than a pixel.
 float pline(float x,float w,float f){ f=max(f,1e-4); float d=abs(fract(x-.5)-.5); return mix(clamp((min(d+f*.5,w)-max(d-f*.5,-w))/f,0.,1.),min(2.*w,1.),smoothstep(.35,1.1,f)); }
@@ -640,7 +641,7 @@ void main(){
       if(st==5){ float jt=max(pline(uv.x/1.6,.008,f2.x/1.6),max(bar(q.y,.86,.02,f2.y),bar(q.y,3.30,.02,f2.y))); alb*=1.-.55*mix(jt,.05,far); stone=false; rough=.35; metal=.15; }
       if(!off||st==4){ float str=ns(vec2(q.x*.9+r*3.,uv.y*.05)); alb*=1.-.20*smoothstep(.45,.75,str)*step(abs(q.x),w.x+.1)*smoothstep(lo.y,lo.y-.7,q.y)*step(q.y,lo.y)*(1.-far); }      // rain streaks under the sills
       alb=mix(alb,trim,dress); if(dress>.5) brick=stone=false,alb*=.8+.35*ns(uv*.23);
-      if(jam>.01){ vec3 jn=g.x>up.x?-R3:g.x<lo.x?R3:g.y>up.y?vec3(0,-1,0):vec3(0,1,0); alb=mix(alb,(g.y<lo.y?trim:alb*.85),jam/max(1.-pane,.02)); N=normalize(mix(N,jn,jam)); brick=stone=false; }
+            if(jam>.01){ vec3 jn=g.x>up.x?-R3:g.x<lo.x?R3:g.y>up.y?vec3(0,-1,0):vec3(0,1,0); alb=mix(alb,(g.y<lo.y?trim:alb*.85),jam/max(1.-pane,.02)); N=normalize(mix(N,jn,jam)); brick=stone=false; }
     } else {                                       // curtain wall: mullions every 1.6 m, a spandrel band at every 3.9 m floor
       const vec3 TN[6]=vec3[6](vec3(.10,.22,.22),vec3(.20,.13,.07),vec3(.22,.24,.25),vec3(.035,.038,.045),vec3(.07,.20,.13),vec3(.09,.17,.30)); vec3 tn=TN[clamp(st,0,5)]; const vec2 P=vec2(1.6,3.9); vec2 id2=floor(uv/P),q=uv-id2*P; float far=smoothstep(.40,1.0,max(f2.x/P.x,f2.y/P.y)),near=1.-smoothstep(.05,.14,fw),ofw=smoothstep(.35,.9,f2.y/P.y);
       float sp=mix(1.-above(.98,q.y,f2.y),.25,ofw),mu=max(pline(uv.x/P.x,.026,f2.x/P.x),max(bar(q.y,.98,.035,f2.y),bar(q.y,.03,.03,f2.y)+bar(q.y,3.9,.03,f2.y))); if(ofw>0.) mu=mix(mu,.08,ofw);
@@ -995,8 +996,9 @@ struct Prog {
 };
 // Every sampler keeps one texture unit for good, so a pass only binds what changes.
 enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER };
-static GLuint compileStage(GLenum t, const char *name, const char *src, bool common, const std::string &defs) {
+static GLuint compileStage(GLenum t, const char *name, const char *src, bool common, std::string defs) {
   GLuint s = glCreateShader(t);
+  if (const char *e = getenv("GRIDLOCK_GLSL")) defs += std::string("#define ") + e + "\n";  // for trying things in a shader
   const char *p[4] = {"#version 410 core\n", defs.c_str(), common ? GLSL_COMMON : "", src};
   glShaderSource(s, 4, p, nullptr);
   glCompileShader(s);

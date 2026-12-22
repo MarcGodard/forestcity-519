@@ -1766,6 +1766,25 @@ struct Player {
     const char *name;
   };
   static const Refuge &refuge(vec3 p, bool law) {
+    if (gTown.on) {
+      static const std::vector<Refuge> *T = [] {
+        auto *t = new std::vector<Refuge>[2];
+        for (int l = 0; l < 2; l++) {
+          for (auto &q : gTown.poi)
+            if (q.kind == (l ? 3 : 2)) {
+              float yaw = 0;
+              const vec3 s = pavement({q.p.x, 0, q.p.y}, &yaw);
+              t[l].push_back({s, yaw, *gTown.text(q.name) ? gTown.text(q.name) : l ? "POLICE STATION" : "HOSPITAL"});
+            }
+          if (t[l].empty()) t[l].push_back({pavement(startAt()), 0, l ? "POLICE STATION" : "HOSPITAL"});
+        }
+        return t;
+      }();
+      const Refuge *b = &T[law][0];
+      for (auto &q : T[law])
+        if (len(q.p - p) < len(b->p - p)) b = &q;
+      return *b;
+    }
     static const Refuge H[] = {{{-77.6f, .14f, -888}, -PI * .5f, "ST. CLEMENT'S HOSPITAL"},
                                {{1836.5f, .14f, 961}, -PI * .5f, "EAST RIVER HOSPITAL"},
                                {{977.6f, .14f, 345}, -PI * .5f, "MIDTOWN GENERAL"},

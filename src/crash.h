@@ -4032,7 +4032,11 @@ static float inTheWay(vec3 p, quat q, vec3 mid, vec3 half, const View &v, bool l
 }
 inline void Garage::draw(const Snap &s, const View &vw) {
   static Hang hang[VEH_MAX + 1];
-  const CarArt &A = carArt;
+  // Which force a police car belongs to is settled when it is first seen and stays with it.
+  static struct {
+    uint32_t gen = 0;
+    bool two = false;
+  } force[VEH_MAX + 1];
   const vec3 look = norm(vw.at - vw.eye);
   const float zoom = tanf(vw.fov * .5f) / .55f, night = gEnv.night();
   static const mat4 I;
@@ -4057,6 +4061,21 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const float D = near[e].first, Z = D * zoom;
     const int k = o.kind;
     const VehSpec &sp = VEH[k];
+    bool two = false;
+    if (gTown.on && k == VK_POLICE) {
+      auto &f = force[std::min(at, VEH_MAX)];
+      if (at >= VEH_MAX || f.gen != o.gen + 1) {
+        const int ln = gMap.nearest(o.p, nullptr, {0, 0, 0}, false, 40);
+        const bool old = at >= VEH_MAX;
+        bool q = ln >= 0 ? gMap.road[gMap.lane[ln].road].kind == RK_BRIDGE || !gTown.road[gMap.lane[ln].road].town() : false;
+        for (auto &p : gTown.poi)  // cars at a station are that station's
+          if (p.kind == 3 && len(p.p - vec2{o.p.x, o.p.z}) < 110) q = strstr(gTown.text(p.name), gTown.say("highway_home", "PROVINCIAL").c_str()) != nullptr;
+        if (!old) f.gen = o.gen + 1, f.two = q;
+        two = q;
+      } else
+        two = f.two;
+    }
+    const CarArt &A = two ? carArt2 : carArt;
     fx.under(o, D);
     R.thin = vw.live && D < 16 && at != s.veh ? (int)(3 * inTheWay(
                                                               o.p, o.q, {0, sp.cy, 0}, sp.half, vw, s.mode != PM_ENTER,
@@ -4267,6 +4286,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
   }
   for (auto &d : s.deb) {  // pieces that have come off
     if (d.mesh < 0 || len(d.p - vw.eye) > 130) continue;
+    const CarArt &A = carArt;
     mat4 X = mTrans(d.p) * mQuat(d.q);
     if (R.thin = 0; vw.live && len(d.p - vw.eye) < 16) {
       const GpuMesh *m = d.mesh < PR_COUNT                                       ? &W.propMesh[d.mesh]

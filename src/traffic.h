@@ -214,6 +214,21 @@ inline void Traffic::townSpots() {
         put(flat(c) + vec3{-d.z, 0, d.x} * (side * (r.hw - 1.05f)), atan2f(d.z * side, d.x * side));
       }
   }
+  for (auto &p : gTown.poi)
+    if (p.kind == 3)  // the force at home
+      for (int k = 0; k < 4; k++) {
+        float s = 0;
+        const int l = gMap.nearest({p.p.x, 0, p.p.y}, &s, {0, 0, 0}, false, 90);
+        if (l < 0) break;
+        vec3 d, c = gMap.at(l, clampf(s + (k - 1.5f) * 6.6f, 0, gMap.lane[l].len), &d);
+        const float w = gMap.road[gMap.lane[l].road].hw;
+        const vec3 n{-d.z, 0, d.x};
+        int o = 0;
+        while (o < 40 && gTown.at(c.x + n.x * o * .25f, c.z + n.z * o * .25f) == TC_ROAD) o++;
+        (void)w;
+        put(c + n * (o * .25f - 1.1f), atan2f(d.z, d.x));
+        spot.back().kind = VK_POLICE;
+      }
   const int W_ = gTown.nx * 32, H_ = gTown.nz * 32;
   auto lot = [&](int a, int b) { return a >= 0 && b >= 0 && a < W_ && b < H_ && gTown.over[(size_t)b * W_ + a] == TC_LOT; };
   for (int b = 1; b < H_ - 1; b++)

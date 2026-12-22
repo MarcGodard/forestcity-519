@@ -343,7 +343,7 @@
       p.disc(0xf23c78, 346, 238, 9);
       p.poly(0xd8301f, {{206, 284}, {300, 292}, {292, 330}, {226, 326}});
       p.poly(0xd8301f, {{290, 292}, {346, 288}, {344, 300}, {292, 304}});
-      p.text("NYC", F_IMPACT, 26, 252, 309, 0xffffff, 60, 0, 0, 0, .05f);
+      p.text(gTown.say("shirt", "NYC").c_str(), F_IMPACT, 26, 252, 309, 0xffffff, 60, 0, 0, 0, .05f);
       weather(p, 79, 34, 8, .04f);
     });
     tGate = A.add(256, 256, [](Paint &p) {
@@ -542,7 +542,7 @@
       p.all(0xf5b81c);
       for (int i = 0; i < 16; i++) p.fill(i % 2 ? 0x111114 : 0xf5b81c, i * 50.f, 0, 50, 26);
       for (int i = 0; i < 16; i++) p.fill(i % 2 ? 0xf5b81c : 0x111114, i * 50.f, 184, 50, 26);
-      p.text("NYC", F_IMPACT, 190, 400, 105, 0xd8301f, 420, 0, 0xfff4e0, 18);
+      p.text(gTown.say("shirt", "NYC").c_str(), F_IMPACT, 190, 400, 105, 0xd8301f, 420, 0, 0xfff4e0, 18);
       p.disc(0x111114, 110, 105, 50);
       p.disc(0xfff4e0, 110, 105, 34);
       p.disc(0x111114, 690, 105, 50);
@@ -656,7 +656,7 @@
       p.text("HOT DOGS  PRETZELS", F_COND, 58, 210, 66, 0xc21d1d, 396);
     });
     tCabDoor = A.add(420, 130, [](Paint &p) {
-      p.text("NYC TAXI", F_HELV, 62, 24, 90, 0x111111, 300, -1);
+      p.text(gTown.say("taxi", "NYC TAXI").c_str(), F_HELV, 62, 24, 90, 0x111111, 300, -1);
       p.text("$2.00 Initial  30c per 1/5 mile", F_HELV, 22, 24, 34, 0x111111, 372, -1);
       p.disc(0x111111, 366, 90, 34);
       p.text("4G21", F_HELV, 26, 366, 90, 0xf0b010, 56);

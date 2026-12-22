@@ -189,7 +189,7 @@ struct Saves {
       const passwd *w = getpwuid(getuid());
       h = w ? w->pw_dir : nullptr;
     }
-    return h && *h == '/' ? std::string(h) + SAVE_DIR : "";
+    return h && *h == '/' ? std::string(h) + SAVE_DIR + (gTown.on ? "/" + gTown.file : "") : "";
   }
   static std::string text(SaveData d) {
     SaveOut o;

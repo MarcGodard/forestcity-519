@@ -22,7 +22,7 @@ from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import polygonize, unary_union
 
-VERSION = 1
+VERSION = 2
 T = 256.0          # tile
 Q = 64.0           # vertex steps a metre
 CELL = 8.0         # overview raster
@@ -332,6 +332,12 @@ def areas(c):
 
 
 # ---- buildings ----
+ONE = None  # set before the workers fork
+
+
+def work(part): return ONE(part)
+
+
 def buildings(c, roads):
     B, big = [], c.cfg.get("heights", [])
     use = STRtree([g for g, _ in c.lu]) if c.lu else None
@@ -346,74 +352,82 @@ def buildings(c, roads):
         if q["type"] == "node" and ("shop" in t or t.get("amenity") in ("restaurant", "bar", "pub", "cafe", "fast_food", "bank", "pharmacy", "theatre", "cinema")):
             poi.append(Point(c.xy(q["lat"], q["lon"])))
     pt = STRtree(poi) if poi else None
-    for q in c.el:
-        t = q.get("tags", {})
-        if q["type"] == "node" or "building" not in t or t["building"] == "no": continue
-        g = geom(c, q)
-        if g is None: continue
-        for g in getattr(g, "geoms", [g]):
-            if g.geom_type != "Polygon" or g.area < 9: continue
-            g = Polygon(g.exterior)
-            s = g.simplify(.35)
-            if len(s.exterior.coords) > 41: s = g.simplify(1.0)
-            if len(s.exterior.coords) > 61: s = g.minimum_rotated_rectangle
-            if not s.is_valid or s.geom_type != "Polygon": continue
-            s = orient(s, 1)
-            m = s.representative_point(); A = s.area; x, z = m.x, m.y
-            u = None
-            if use:
-                k = use.query(m, predicate="within")
-                if len(k): u = c.lu[min(k, key=lambda i: c.lu[i][0].area)][1]
-            b = t["building"]; r = rnd(q["id"])
-            D = math.hypot(x, z)
-            shops = len(pt.query(s.buffer(4), predicate="intersects")) if pt else 0
-            fl = num(t.get("building:levels")); H = num(t.get("height"))
-            sh = t.get("shop") or t.get("amenity")
-            if b == "roof" or sh == "fuel": k = CANOPY
-            elif b in ("church", "cathedral", "chapel", "mosque", "synagogue", "temple", "kingdom_hall") or t.get("amenity") == "place_of_worship": k = CHURCH
-            elif t.get("amenity") == "fire_station" or b == "fire_station": k = STATION
-            elif b in ("garage", "shed", "garages", "carport", "farm_auxiliary", "barn", "cowshed"): k = SHED if A < 90 else PLANT
-            elif t.get("amenity") == "parking" or b == "parking": k = PARKADE
-            elif b in ("house", "detached", "semidetached_house", "terrace", "bungalow", "static_caravan"): k = HOUSE
-            elif b in ("apartments", "dormitory"): k = FLATS
-            elif b in ("school", "college", "university", "hospital", "public", "civic", "government") or u == "civic": k = CIVIC
-            elif b in ("industrial", "warehouse", "hangar", "manufacture"): k = PLANT
-            elif D < core and (A > 90 or shops):
-                k = OFFICE if A > 1100 or (fl or 0) > 5 else ROW
-            elif b == "office": k = OFFICE
-            elif b in ("retail", "commercial", "supermarket") or sh or shops: k = STORE if A > 420 or shops > 4 else ROW
-            elif u in ("retail", "commercial"): k = STORE if A > 380 else ROW
-            elif u == "industrial": k = PLANT
-            elif A < 48: k = SHED
-            elif A < 420: k = HOUSE
-            elif A < 700 and u == "residential": k = FLATS if r < .5 else HOUSE
-            else: k = FLATS if u == "residential" else CIVIC if A < 2500 else PLANT
-            if fl is None:
-                fl = {HOUSE: 1 if A > 150 and r < .55 else 2, SHED: 1, ROW: 2 + (r < .45) + (r < .12), OFFICE: 3 + int(r * r * 14), FLATS: 3 + int(r ** 3 * 14) if A > 650 else 3,
-                      STORE: 1, PLANT: 1, CIVIC: 2 if A > 900 else 1, CHURCH: 2, CANOPY: 1, PARKADE: 4, STATION: 2, GLASS: 20}[k]
-            f1 = {HOUSE: 2.8, FLATS: 2.95, OFFICE: 3.6, ROW: 3.5, STORE: 6.2, PLANT: 7.5, CIVIC: 3.8, SHED: 2.6, CHURCH: 4.5, CANOPY: 5, PARKADE: 3.1, STATION: 4.2, GLASS: 3.8}[k]
-            H = H or fl * f1 + (.9 if k in (ROW, OFFICE) else .4)
-            for (px, pz), h, kk, nm in tall:
-                if math.hypot(px - x, pz - z) < 32 and A > 350: H = h; k = GLASS if kk == "glass" else OFFICE; fl = int(h / 3.8)
-            # which walls look at a street
-            P = np.array(s.exterior.coords)[:-1]
-            n = len(P); front = 0; best = (0, 1e9, -1)
-            near = rt.query(s.buffer(45 if k != HOUSE else 60))
-            if len(near):
-                for i in range(n):
-                    a, e = P[i], P[(i + 1) % n]; d = e - a; Ls = math.hypot(*d)
-                    if Ls < 2: continue
-                    o = np.array([d[1], -d[0]]) / Ls; mid = (a + e) / 2
-                    for j in near:
-                        w = lines[j].interpolate(lines[j].project(Point(mid))); v = np.array([w.x, w.y]) - mid; L = math.hypot(*v)
-                        if L > 60 or L < .1: continue
-                        cs = float(v @ o) / L
-                        if cs > .8:
-                            if i < 32 and L < named[j]["hw"] + 14 and k in (ROW, OFFICE, GLASS): front |= 1 << i
-                            sc = cs * min(Ls, 14) / (L + 12)
-                            if sc > best[0]: best = (sc, L, i)
-                if best[2] >= 0 and best[2] < 32: front |= 1 << best[2]
-            B.append((s, k, H, min(255, int(fl)), int(r * 65535), front, max(0, best[2]), (t.get("name") or "")[:40].upper(), x, z))
+    global ONE
+    def one(part):
+        B = []
+        for q in part:
+            t = q.get("tags", {})
+            if q["type"] == "node" or "building" not in t or t["building"] == "no": continue
+            g = geom(c, q)
+            if g is None: continue
+            for g in getattr(g, "geoms", [g]):
+                if g.geom_type != "Polygon" or g.area < 9: continue
+                g = Polygon(g.exterior)
+                s = g.simplify(.35)
+                if len(s.exterior.coords) > 41: s = g.simplify(1.0)
+                if len(s.exterior.coords) > 61: s = g.minimum_rotated_rectangle
+                if not s.is_valid or s.geom_type != "Polygon": continue
+                s = orient(s, 1)
+                m = s.representative_point(); A = s.area; x, z = m.x, m.y
+                u = None
+                if use:
+                    k = use.query(m, predicate="within")
+                    if len(k): u = c.lu[min(k, key=lambda i: c.lu[i][0].area)][1]
+                b = t["building"]; r = rnd(q["id"])
+                D = math.hypot(x, z)
+                shops = len(pt.query(s.buffer(4), predicate="intersects")) if pt else 0
+                fl = num(t.get("building:levels")); H = num(t.get("height"))
+                sh = t.get("shop") or t.get("amenity")
+                if b == "roof" or sh == "fuel": k = CANOPY
+                elif b in ("church", "cathedral", "chapel", "mosque", "synagogue", "temple", "kingdom_hall") or t.get("amenity") == "place_of_worship": k = CHURCH
+                elif t.get("amenity") == "fire_station" or b == "fire_station": k = STATION
+                elif b in ("garage", "shed", "garages", "carport", "farm_auxiliary", "barn", "cowshed"): k = SHED if A < 90 else PLANT
+                elif t.get("amenity") == "parking" or b == "parking": k = PARKADE
+                elif b in ("house", "detached", "semidetached_house", "terrace", "bungalow", "static_caravan"): k = HOUSE
+                elif b in ("apartments", "dormitory"): k = FLATS
+                elif b in ("school", "college", "university", "hospital", "public", "civic", "government") or u == "civic": k = CIVIC
+                elif b in ("industrial", "warehouse", "hangar", "manufacture"): k = PLANT
+                elif D < core and (A > 90 or shops):
+                    k = OFFICE if A > 1100 or (fl or 0) > 5 else ROW
+                elif b == "office": k = OFFICE
+                elif b in ("retail", "commercial", "supermarket") or sh or shops: k = STORE if A > 420 or shops > 4 else ROW
+                elif u in ("retail", "commercial"): k = STORE if A > 380 else ROW
+                elif u == "industrial": k = PLANT
+                elif A < 48: k = SHED
+                elif A < 420: k = HOUSE
+                elif A < 700 and u == "residential": k = FLATS if r < .5 else HOUSE
+                else: k = FLATS if u == "residential" else CIVIC if A < 2500 else PLANT
+                if fl is None:
+                    fl = {HOUSE: 1 if A > 150 and r < .55 else 2, SHED: 1, ROW: 2 + (r < .45) + (r < .12), OFFICE: 3 + int(r * r * 14), FLATS: 3 + int(r ** 3 * 14) if A > 650 else 3,
+                          STORE: 1, PLANT: 1, CIVIC: 2 if A > 900 else 1, CHURCH: 2, CANOPY: 1, PARKADE: 4, STATION: 2, GLASS: 20}[k]
+                f1 = {HOUSE: 2.8, FLATS: 2.95, OFFICE: 3.6, ROW: 3.5, STORE: 6.2, PLANT: 7.5, CIVIC: 3.8, SHED: 2.6, CHURCH: 4.5, CANOPY: 5, PARKADE: 3.1, STATION: 4.2, GLASS: 3.8}[k]
+                H = H or fl * f1 + (.9 if k in (ROW, OFFICE) else .4)
+                for (px, pz), h, kk, nm in tall:
+                    if math.hypot(px - x, pz - z) < 32 and A > 350: H = h; k = GLASS if kk == "glass" else OFFICE; fl = int(h / 3.8)
+                # which walls look at a street
+                P = np.array(s.exterior.coords)[:-1]
+                n = len(P); front = 0; best = (0, 1e9, -1)
+                near = rt.query(s.buffer(45 if k != HOUSE else 60))
+                if len(near):
+                    for i in range(n):
+                        a, e = P[i], P[(i + 1) % n]; d = e - a; Ls = math.hypot(*d)
+                        if Ls < 2: continue
+                        o = np.array([d[1], -d[0]]) / Ls; mid = (a + e) / 2
+                        for j in near:
+                            w = lines[j].interpolate(lines[j].project(Point(mid))); v = np.array([w.x, w.y]) - mid; L = math.hypot(*v)
+                            if L > 60 or L < .1: continue
+                            cs = float(v @ o) / L
+                            if cs > .8:
+                                if i < 32 and L < named[j]["hw"] + 14 and k in (ROW, OFFICE, GLASS): front |= 1 << i
+                                sc = cs * min(Ls, 14) / (L + 12)
+                                if sc > best[0]: best = (sc, L, i)
+                    if best[2] >= 0 and best[2] < 32: front |= 1 << best[2]
+                B.append((s, k, H, min(255, int(fl)), int(r * 65535), front, max(0, best[2]), (t.get("name") or "")[:40].upper(), x, z))
+        return B
+    ONE = one
+    el = [q for q in c.el if q["type"] != "node" and "building" in q.get("tags", {})]
+    with Pool(max(1, (os.cpu_count() or 4) - 4)) as pool:
+        for r in pool.imap(work, [el[i:i + 1500] for i in range(0, len(el), 1500)]): B += r
     return B
 
 
@@ -664,6 +678,7 @@ def main():
     st = lambda s: struct.pack("<H", len(s.encode())) + s.encode()
     h = bytearray()
     h += st(nm) + st(c.cfg.get("tag", "")) + st("Map data (c) OpenStreetMap contributors, ODbL")
+    h += st("".join(f"{k}={v}\n" for k, v in c.cfg.get("look", {}).items()))
     h += struct.pack("<ddffIIff", *c.ll, c.x0, c.z0, c.nx, c.nz, sx, sz)
     h += struct.pack("<I", len(S)) + b"".join(st(s) for s in S)
     h += struct.pack("<I", len(nodes)) + b"".join(struct.pack("<fffBff", *n) for n in nodes)

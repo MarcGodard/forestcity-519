@@ -121,8 +121,8 @@ struct Window {
       exit(1);
     }
     const double t0 = now();
-    if (const char *c = getenv("GRIDLOCK_CITY")) gTown.load(c);
     saves.open("");
+    saves.told = true;
     game.init();
     fprintf(stderr, "ready after %.1f s\n", now() - t0);
     front.leave();
@@ -134,7 +134,9 @@ struct Window {
       if (sscanf(line, "%199s %d %d %f %f %f %f %f %39s", name, &W0, &H0, &hr, &x, &y, &z, &yaw, pit) != 9) continue;
       gEnv.hour = hr;
       yaw *= PI / 180;
-      const bool free = strcmp(pit, "-") != 0;
+      const bool free = isdigit((unsigned char)pit[0]) || (pit[0] == '-' && pit[1]);  // else: "-" behind the player, "map" at yaw pixels a metre, "title"
+      game.mode = Game::PLAY;
+      front.title = false;
       player.toFoot({x, free ? 0 : y, z}, yaw);
       mcam.yaw = yaw;
       platSize(pw, ph);
@@ -154,6 +156,8 @@ struct Window {
           v.eye = {x, y, z};
           v.at = v.eye + vec3{cosf(yaw) * cosf(p), sinf(p), sinf(yaw) * cosf(p)} * 10.f;
         }
+        if (!strcmp(pit, "map") && !i) game.mode = Game::PAUSE, front.openMap(true), chart.magTo = chart.mag = yaw * 180 / PI;
+        if (!strcmp(pit, "title") && !i) game.mode = Game::TITLE, front.title = true;
         game.draw(v, 1 / 60.f, 0, W0, H0, 1);
         glFinish();
         const double d = now() - a;
@@ -188,7 +192,7 @@ struct Window {
     ready = true;
     picture();
     snd.start();
-    while (!quit && !front.quit) {
+    while (!quit && !front.quit && !front.travel) {
       pump();
       const bool m0 = menus;
       menus = game.mode == Game::TITLE || game.mode == Game::PAUSE;
@@ -223,7 +227,9 @@ struct Window {
 };
 static Window window;
 
-int main() {
+int main(int argc, char **argv) {
+  chooseCity(argc, argv);
   window.run();
+  if (front.travel) goToCity(front.cities().file[front.cities().at]);
   return 0;
 }

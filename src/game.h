@@ -21,6 +21,7 @@ struct Game {
     ui.init();
     show(.55f);
     W.init(show);
+    seatPlaces();
     chart.init();
     if (!gTown.on) Kit().puddles();
     {

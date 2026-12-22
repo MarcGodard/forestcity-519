@@ -374,7 +374,7 @@ struct Window {
     CFRunLoopAddTimer(
         CFRunLoopGetMain(), tick,
         CFSTR("NSEventTrackingRunLoopMode"));  // while the window is being resized or a menu is open the system does not come back to the loop below
-    while (!quit && !front.quit) {
+    while (!quit && !front.quit && !front.travel) {
       id fp = msg<id>(cls("NSAutoreleasePool"), "new");
       pump();
       const bool m0 = menus;
@@ -439,9 +439,11 @@ unsigned long Window::onTerminate(id, SEL, id) {
   return 1;
 }
 
-int main() {
+int main(int argc, char **argv) {
+  chooseCity(argc, argv);
   id pool = msg<id>(cls("NSAutoreleasePool"), "new");
   window.run();
+  if (front.travel) goToCity(front.cities().file[front.cities().at]);
   msg<void>(pool, "drain");
   return 0;
 }
