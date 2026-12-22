@@ -80,7 +80,7 @@ struct Take {
     } else if (c.what == "rain")
       gEnv.rain = gEnv.wet = n[0];
     else if (c.what == "heat")
-      hero.heat = n[0];
+      n[0] > 0 ? police.raise(n[0], (int)n[0]) : (void)(hero.heat = 0);
     else if (c.what == "hp")
       hero.hp = n[0];
     else
