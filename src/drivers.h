@@ -6,6 +6,7 @@
 
 // Is every tile under a point built, so that a wheel finds the road there? Beyond the loaded city there are no decks, kerbs or walls.
 static bool tileReady(vec3 p) {
+  if (gTown.on) return W.tile[(size_t)gTown.iz(p.z) * gTown.nx + gTown.ix(p.x)]->state == Tile::LIVE;  // tiles of a pack come first, in order
   for (auto &t : W.tile)
     if (t->kind != TK_WATER && t->state != Tile::LIVE && p.x >= t->x0 && p.x <= t->x1 && p.z >= t->z0 && p.z <= t->z1) return false;
   return true;

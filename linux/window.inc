@@ -133,6 +133,33 @@ struct Window {
       float hr, x, y, z, yaw;
       if (sscanf(line, "%199s %d %d %f %f %f %f %f %39s", name, &W0, &H0, &hr, &x, &y, &z, &yaw, pit) != 9) continue;
       gEnv.hour = hr;
+      if (!strcmp(pit, "cop")) {  // x: which of the parked police cars; y, z: how far off
+        int n = (int)x;
+        for (auto &q : traffic.spot)
+          if (q.kind == VK_POLICE && n-- == 0) {
+            const float d = z;
+            x = q.p.x + cosf(q.yaw + 2.2f) * d, z = q.p.z + sinf(q.yaw + 2.2f) * d;
+            yaw = atan2f(q.p.z - z, q.p.x - x) * 180 / PI;
+            strcpy(pit, "-8");
+            break;
+          }
+      }
+      if (!strcmp(pit, "desk")) {  // x: which police station; y, z: up, and how far in through the door
+        int n = (int)x;
+        for (auto &q : gTown.poi)
+          if (q.kind == 3 && n-- == 0)
+            for (int b = gTown.iz(q.p.y - 70); b <= gTown.iz(q.p.y + 70); b++)
+              for (int a = gTown.ix(q.p.x - 70); a <= gTown.ix(q.p.x + 70); a++)
+                for (auto &h : gTown.get(a, b).house)
+                  if (h.kind == TB_POLICE) {
+                    const auto pl = Kit::precinct(h);
+                    x = pl.door.x + pl.in.x * z, z = pl.door.y + pl.in.y * z;
+                    yaw = atan2f(pl.in.y, pl.in.x) * 180 / PI;
+                    strcpy(pit, "-4");
+                    b = a = 1 << 20;
+                    break;
+                  }
+      }
       yaw *= PI / 180;
       const bool free = isdigit((unsigned char)pit[0]) || (pit[0] == '-' && pit[1]);  // else: "-" behind the player, "map" at yaw pixels a metre, "title"
       game.mode = Game::PLAY;

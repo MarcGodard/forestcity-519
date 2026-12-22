@@ -4068,8 +4068,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         const int ln = gMap.nearest(o.p, nullptr, {0, 0, 0}, false, 40);
         const bool old = at >= VEH_MAX;
         bool q = ln >= 0 ? gMap.road[gMap.lane[ln].road].kind == RK_BRIDGE || !gTown.road[gMap.lane[ln].road].town() : false;
-        for (auto &p : gTown.poi)  // cars at a station are that station's
-          if (p.kind == 3 && len(p.p - vec2{o.p.x, o.p.z}) < 110) q = strstr(gTown.text(p.name), gTown.say("highway_home", "PROVINCIAL").c_str()) != nullptr;
+        q = gTown.secondForce({o.p.x, o.p.z}, 110, q);  // cars at a station are that station's
         if (!old) f.gen = o.gen + 1, f.two = q;
         two = q;
       } else

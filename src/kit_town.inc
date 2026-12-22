@@ -6,7 +6,7 @@
       case TC_LOT: return S(0x4c4c4e, M_ASPHALT, .92f);
       case TC_WALK: return S(0xb0aca2, M_SIDEWALK, .85f);
       case TC_PATH: return S(0x9a948a, M_STONE, .9f, 0, .5f);
-      case TC_PAVED: return S(0x8e8a84, M_STONE, .9f, 0, .5f);
+      case TC_PAVED: return S(0x74726c, M_STONE, .9f, 0, .5f);
       case TC_WATER: return S(0x2f4a44, M_RIVER, .05f, 0, .3f);
       case TC_WOOD: return S(0x4c5a30, M_GRASS, .95f);
       case TC_FARM: return S(0x9a8c50, M_GRASS, .95f);
@@ -305,16 +305,16 @@
       if (front) {
         if (gw > 0) {  // garage
           m.st = S(0xe8e6de, M_PLAIN, .6f);
-          m.quad({.7f, .02f, .04f}, {.7f + gw, .02f, .04f}, {.7f + gw, 2.25f, .04f}, {.7f, 2.25f, .04f});
+          m.bbox({.7f, .02f, 0}, {.7f + gw, 2.25f, .16f}, 20);
           m.st = S(0xc4c2ba, M_PLAIN, .6f);
           if (fine)
-            for (int k = 1; k < 4; k++) m.bbox({.7f, k * .56f, .04f}, {.7f + gw, k * .56f + .03f, .06f});
+            for (int k = 1; k < 4; k++) m.bbox({.7f, k * .56f, .16f}, {.7f + gw, k * .56f + .03f, .18f}, 16);
         }
         static const unsigned dc[] = {0x7a2420, 0x24405a, 0x2a4a34, 0x3a2a22, 0xe8e4d8};
         m.st = S(trim, M_PLAIN, .6f);
-        m.quad({dx - .65f, .4f, .04f}, {dx + .65f, .4f, .04f}, {dx + .65f, 2.65f, .04f}, {dx - .65f, 2.65f, .04f});
+        m.bbox({dx - .66f, .4f, 0}, {dx + .66f, 2.66f, .16f}, 20);  // stands out further than the coarse meshes round off (LOD_SIZE), else it sinks into the wall
         m.st = S(dc[r.i(5)], M_PLAIN, .45f);
-        m.quad({dx - dw * .5f, .4f, .06f}, {dx + dw * .5f, .4f, .06f}, {dx + dw * .5f, 2.5f, .06f}, {dx - dw * .5f, 2.5f, .06f});
+        m.bbox({dx - dw * .5f, .4f, .16f}, {dx + dw * .5f, 2.5f, fine ? .18f : .33f}, 20);
         if (fine) {
           m.st = S(0xa09c92, M_STONE, .85f, 0, .5f);
           m.bbox({dx - .9f, 0, 0}, {dx + .9f, .4f, 1.2f}, 16);
@@ -470,7 +470,7 @@
           for (int q = 0; q < k; q++) {
             const float x = (q + .5f) * w / k;
             m.st = S(0xd8d8d0, M_CORRUGATE, .6f, 0, .5f);
-            m.quad({x - 1.8f, .1f, .03f}, {x + 1.8f, .1f, .03f}, {x + 1.8f, 3.6f, .03f}, {x - 1.8f, 3.6f, .03f});
+            m.bbox({x - 1.8f, .1f, 0}, {x + 1.8f, 3.6f, .2f}, 20);
           }
         }
         continue;
@@ -558,7 +558,172 @@
       solid(SOL_BOX, {q.x, 0, q.y}, {T, 0, T}, atan2f(b.u.y, b.u.x), 0, top, top, SF_BRICK);
     }
   }
+  // A police station one can walk into. The outline is the real one; what is inside is made up: a counter, desks, cells along the back wall.
+  struct Precinct {
+    TownBox b;
+    vec2 door, in;                       // the way in and which way that is
+    std::vector<vec2> desk, post, cell;  // post: where officers stand
+  };
+  static bool townIn(const TownHouse &h, vec2 q, float r) {  // that far from every wall
+    bool in = false;
+    for (size_t i = 0, n = h.p.size(); i < n; i++) {
+      const vec2 a = h.p[i], b = h.p[(i + 1) % n], e = b - a;
+      if ((a.y > q.y) != (b.y > q.y) && q.x < a.x + (q.y - a.y) * e.x / e.y) in = !in;
+      if (len(q - a - e * clampf(dot(q - a, e) / std::max(.01f, dot(e, e)), 0, 1)) < r) return false;
+    }
+    return in;
+  }
+  static Precinct precinct(const TownHouse &h) {
+    Precinct o;
+    o.b = townBox(h.p, 0);
+    const vec2 a = h.p[h.main % h.p.size()], c = h.p[(h.main + 1) % h.p.size()], d = norm(c - a);
+    o.door = (a + c) * .5f;
+    o.in = {-d.y, d.x};
+    if (!townIn(h, o.door + o.in * 1.5f, .1f)) o.in = o.in * -1.f;
+    const vec2 s{-o.in.y, o.in.x};
+    Rng r(h.seed);
+    for (int k = 2; k < 14; k++)
+      for (int i = -6; i <= 6; i++) {
+        const vec2 q = o.door + o.in * (k * 3.4f + 3.f) + s * (i * 4.2f);
+        if (!townIn(h, q, 1.9f) || i == 0) continue;
+        if (!townIn(h, q + o.in * 5.2f, .4f) && o.cell.size() < 7)
+          o.cell.push_back(q);
+        else if (o.desk.size() < 26 && r.chance(.8f))
+          o.desk.push_back(q);
+      }
+    o.post.push_back(o.door + o.in * 6.4f);
+    for (size_t i = 0; i < o.desk.size() && o.post.size() < 8; i += 3) o.post.push_back(o.desk[i] - o.in * 1.35f);
+    return o;
+  }
+  void townPolice(const TownHouse &h, bool fine) {
+    const float F = 3.6f, top = CURB + h.H, W_ = 2.6f;
+    const unsigned wall = 0xb8a890, trim = 0xe4e0d4;
+    const Precinct pl = precinct(h);
+    const vec4 sign_ = CarSigns::lawSign[gTown.secondForce(pl.b.c, 200, false)];
+    townWalls(h, [&](MB &m, float w, int e, vec3 o, vec3 r) {
+      const bool door = e == h.main && w > W_ + 1.5f;
+      auto piece = [&](float x0, float x1, float y0, float y1) {
+        if (x1 - x0 < .02f) return;
+        m.st = S(wall, M_BRICK, .9f, 0, .6f);
+        m.bbox({x0, y0, -.3f}, {x1, y1, 0}, 16);
+        m.st = S(trim, M_PLAIN, .8f);
+        m.quad({x1, y0, -.31f}, {x0, y0, -.31f}, {x0, y1, -.31f}, {x1, y1, -.31f});
+        if (fine && y0 < 2) hold(m, {x0, y0, -.3f}, {x1, y1, 0}, SF_BRICK, false);
+      };
+      const float a = (w - W_) * .5f, b = (w + W_) * .5f;
+      if (door) {
+        piece(0, a, 0, F);
+        piece(b, w, 0, F);
+        piece(a, b, 2.7f, F);
+        m.st = S(0x16305e, M_METAL, .5f);
+        m.bbox({a - .9f, 2.75f, 0}, {b + .9f, 3.45f, .35f}, 16);
+        decal(m, {a - .5f, 2.8f, .37f}, {W_ + 1, 0, 0}, {0, .6f, 0}, sign_, .3f, {1, 1, 1});
+        if (fine) {  // blue lamps, one each side
+          for (float x : {a - .55f, b + .55f}) {
+            m.st = S(0x2850ff, M_GLOW, .4f, .6f);
+            m.ball({x, 2.35f, .22f}, {.14f, .18f, .14f}, 10, 7);
+            const vec3 q = o + r * x + vec3{0, 2.35f, 0} + cross(r, vec3{0, 1, 0}) * .5f;
+            lights.push_back({q, rgb(0x3a64ff) * 3.f, 9, {0, 0, 0}, 0});
+          }
+        }
+      } else
+        piece(0, w, 0, F);
+      Lot l;
+      l.seed = h.seed % 60;
+      l.mat = M_FACADE;
+      l.style = 5;
+      l.wall = wall;
+      l.G = F;
+      l.F = std::max(2.8f, (h.H - F) / std::max(1, h.floors - 1));
+      townWindows(m, l, w, F, h.H);
+      if (!door && w > 5 && fine) {
+        const int n = (int)(w / 5);
+        for (int k = 0; k < n; k++) {
+          const float x = (k + .5f) * w / n;
+          m.st = S(0xffffff, M_WINDOW, .1f);
+          m.quadUV({x - .8f, 1.3f, .03f}, {x + .8f, 1.3f, .03f}, {x + .8f, 2.6f, .03f}, {x - .8f, 2.6f, .03f}, {k * 3.1f + .75f, .9f, k * 3.1f + 2.35f, 2.2f});
+        }
+      }
+    });
+    townRoof(h, top, S(0x5e5850, M_ROOF, .9f));
+    if (!fine) return;
+    townRoof(h, CURB + .02f, S(0x9a9c98, M_STONE, .5f, 0, .2f));
+    {
+      MB m = mb();
+      m.st = S(0xd8d8d0, M_PLAIN, .9f, .04f);  // ceiling, seen from below
+      for (auto &q : h.part)
+        for (size_t i = 1; i + 1 < q.size(); i++) {
+          const vec2 a = h.p[q[0]], b = h.p[q[i]], c = h.p[q[i + 1]];
+          const float y = CURB + F - .1f;
+          m.quad({a.x, y, a.y}, {b.x, y, b.y}, {c.x, y, c.y}, {c.x, y, c.y});
+        }
+    }
+    townSolid(h, CURB + F - .12f, top);
+    const vec2 s{-pl.in.y, pl.in.x};
+    const float yaw = atan2f(pl.in.y, pl.in.x);
+    auto at = [&](vec2 q) {
+      MB m = mb();
+      m.X = mAt({q.x, CURB + .02f, q.y}, yaw);  // x: further in, z: to the side
+      return m;
+    };
+    auto block = [&](vec2 q, vec3 lo, vec3 hi, int surf) {
+      const vec2 c = q + pl.in * ((lo.x + hi.x) * .5f) + s * ((lo.z + hi.z) * .5f);
+      solid(SOL_BOX, {c.x, 0, c.y}, {(hi.x - lo.x) * .5f, 0, (hi.z - lo.z) * .5f}, yaw, CURB + lo.y, CURB + hi.y, CURB + hi.y, surf);
+    };
+    {  // the counter
+      const vec2 q = pl.door + pl.in * 5.2f;
+      MB m = at(q);
+      m.st = S(0x5a3a24, M_WOOD, .5f);
+      m.bbox({-.35f, 0, -2.6f}, {.35f, 1.1f, 2.6f});
+      m.st = S(0x26282c, M_PLAIN, .3f);
+      m.bbox({-.42f, 1.1f, -2.7f}, {.42f, 1.16f, 2.7f});
+      block(q, {-.42f, 0, -2.7f}, {.42f, 1.16f, 2.7f}, SF_WOOD);
+      MB k = facade({q.x - pl.in.x * .37f - s.x * 1.6f, CURB + .35f, q.y - pl.in.y * .37f - s.y * 1.6f}, {s.x, 0, s.y}, {-pl.in.x, 0, -pl.in.y});
+      decal(k, {0, 0, .01f}, {3.2f, 0, 0}, {0, .52f, 0}, sign_, .1f, {1, 1, 1});
+    }
+    for (vec2 q : pl.desk) {
+      MB m = at(q);
+      m.st = S(0x8a8478, M_PLAIN, .6f);
+      m.bbox({-.4f, .72f, -.8f}, {.4f, .77f, .8f});
+      m.st = S(0x5c6064, M_METAL, .5f);
+      m.bbox({-.38f, 0, .35f}, {.38f, .72f, .78f});
+      m.bbox({-.38f, 0, -.78f}, {.38f, .72f, -.74f});
+      m.st = S(0xc8c4b4, M_PLAIN, .6f);  // it is 2002: a big beige screen
+      m.roundBox({.05f, 1.0f, -.25f}, {.21f, .2f, .22f}, .03f);
+      m.st = S(0x5a8ab0, M_GLOW, .4f, .12f);
+      m.bbox({-.172f, .86f, -.41f}, {-.165f, 1.15f, -.09f});
+      m.st = S(0xf0eee4, M_PLAIN, .9f);
+      m.bbox({-.3f, .77f, .15f}, {.0f, .80f, .4f});
+      m.st = S(0x24262a, M_CLOTH, .9f);
+      m.bbox({-1.15f, .42f, -.25f}, {-.7f, .5f, .25f});
+      m.bbox({-1.2f, .5f, -.25f}, {-1.12f, 1.0f, .25f});
+      m.cyl({-.92f, 0, 0}, {-.92f, .42f, 0}, .04f, .04f, 6, false);
+      block(q, {-.4f, 0, -.8f}, {.4f, .77f, .8f}, SF_METAL);
+    }
+    for (vec2 q : pl.cell) {
+      MB m = at(q);
+      m.st = S(0x4a4e52, M_METAL, .4f, 0, .3f);
+      for (float z = -2; z <= 2.01f; z += .16f) m.cyl({0, 0, z}, {0, 3.4f, z}, .022f, .022f, 5, false);
+      for (float y : {.1f, 1.2f, 2.4f}) m.bbox({-.03f, y, -2.05f}, {.03f, y + .06f, 2.05f});
+      m.st = S(trim, M_PLAIN, .8f);
+      m.bbox({0, 0, -2.12f}, {2.8f, 3.45f, -2.02f});
+      m.st = S(0x6a6e70, M_METAL, .5f);
+      m.bbox({1.7f, .4f, -1.9f}, {2.5f, .5f, 1.4f});
+      block(q, {-.05f, 0, -2.05f}, {.05f, 3.4f, 2.05f}, SF_METAL);
+      block(q, {0, 0, -2.12f}, {2.8f, 3.4f, -2.02f}, SF_CONCRETE);
+    }
+    for (int k = 0; k < 9; k++)
+      for (int i = -4; i <= 4; i++) {  // tubes in the ceiling
+        const vec2 q = pl.door + pl.in * (k * 5.f + 2.5f) + s * (i * 5.f);
+        if (!townIn(h, q, 1)) continue;
+        MB m = at(q);
+        m.st = S(0xf4f8ff, M_GLOW, .5f, .35f);
+        m.bbox({-.15f, F - .18f, -.7f}, {.15f, F - .13f, .7f});
+        if ((k + i) % 2 == 0) lights.push_back({{q.x, CURB + F - .5f, q.y}, vec3{.9f, .95f, 1} * 3.2f, 9, {0, 0, 0}, 0});
+      }
+  }
   void townBuilding(const TownHouse &h, bool fine) {
+    if (h.kind == TB_POLICE) return townPolice(h, fine);
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) return h.kind == TB_SHED && !fine ? void() : townHouse(h, fine);
     if (h.kind == TB_CHURCH) return townChurch(h, fine);
     if (h.kind != TB_CANOPY) return townBlock(h, fine);

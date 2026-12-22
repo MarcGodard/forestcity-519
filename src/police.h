@@ -14,6 +14,8 @@ struct Actor {  // slot k is person NPC_N + k for everybody else (life.npc, Snap
     FLEE
   };  // walking his round or standing about; after the player; back to his car; keeping to a spot and shooting from there; running for his life
   bool on = false, hostile = false, out = false;
+  bool stays = false;  // keeps to his post in a station while nothing is wrong
+  vec3 home;
   int id = 0, role = AR_COP, job = BEAT, unit = -1, weapon = WP_PISTOL, rag = -1, turn = 0, blow = 0, shots = 0,
       block = -1;  // out: he will not get up again. unit: the car he belongs to. turn: which way round he goes about an obstacle
   vec3 p, v, post, dir, at;
@@ -146,6 +148,9 @@ struct Police {
   void crooks();
   void answer(vec3 p);
   void stroll(Actor &n, float d, float dt);
+  void duty();  // officers in the police stations of a city pack
+  int dutyAt = -1;
+  float dutyT = 0;
   void tyres(float dt);
   void fly(float dt);
   int insiders(int i) const {

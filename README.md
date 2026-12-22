@@ -18,7 +18,7 @@ Choose **Code → Download ZIP**, unzip the folder, then open Terminal in the fo
 ```sh
 clang++ -std=c++17 -O2 gridlock.cpp -o gridlock \
   -framework Cocoa -framework OpenGL -framework CoreText \
-  -framework CoreGraphics -framework AudioToolbox
+  -framework CoreGraphics -framework AudioToolbox -lz
 ./gridlock
 ```
 
@@ -29,12 +29,27 @@ The game uses macOS frameworks and needs no extra assets or libraries.
 You need an OpenGL 4.1 graphics driver, a C++ compiler and a few development packages. On Ubuntu or Debian:
 
 ```sh
-sudo apt install g++ make pkg-config libcairo2-dev libfreetype-dev libfontconfig-dev \
+sudo apt install g++ make pkg-config zlib1g-dev libegl-dev libcairo2-dev libfreetype-dev libfontconfig-dev \
   libasound2-dev libx11-dev libxi-dev libxfixes-dev libxrandr-dev libgl-dev
 make run
 ```
 
 The first build takes a few minutes. The `linux/` folder stands in for the Apple frameworks, and `linux/fonts` holds openly licensed fonts (SIL OFL, and Apache 2.0 for Permanent Marker) in place of the macOS ones. **F11** switches to full screen.
+
+## Cities
+
+Pick a city on the title screen under **CITY**, or name it: `./gridlock london-on`. New York is built in. Every other city is a file in `cities/`, made from OpenStreetMap. London, Ontario is included: every street and building, 24 by 28 km. Each city keeps its own saved game.
+
+To add one, give a name and the south, west, north and east edges in degrees:
+
+```sh
+python3 tools/city_fetch.py kingston-on 44.20 -76.62 44.30 -76.42
+uv run tools/city_bake.py kingston-on
+```
+
+`tools/cities/<name>.json` is optional. It sets the title, where the game starts, district names, tall buildings, and what is printed on police cars, taxis and shirts; see `london-on.json`. The builder needs [uv](https://docs.astral.sh/uv/).
+
+Map data © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright).
 
 ## First ride
 

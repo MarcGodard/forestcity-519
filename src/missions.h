@@ -253,6 +253,7 @@ struct Driver {
   int tick = 0;
   bool land = true;
   static bool loaded(vec3 p) {
+    if (gTown.on) return tileReady(p);
     for (auto &t : W.tile)
       if (t->state == Tile::LIVE && t->dist(p) <= 0) return true;
     return false;

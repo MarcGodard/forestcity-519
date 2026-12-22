@@ -10,7 +10,7 @@
 #undef FAR  // zlib leaves it behind
 
 enum TownClass : uint8_t { TC_ROAD, TC_WALK, TC_GRASS, TC_LOT, TC_WATER, TC_WOOD, TC_FARM, TC_SAND, TC_YARD, TC_PITCH, TC_DECK, TC_PATH, TC_PAVED, TC_N };
-enum TownBuilding { TB_HOUSE, TB_SHED, TB_ROW, TB_OFFICE, TB_FLATS, TB_STORE, TB_PLANT, TB_CIVIC, TB_CHURCH, TB_CANOPY, TB_GLASS, TB_PARKADE, TB_STATION };
+enum TownBuilding { TB_HOUSE, TB_SHED, TB_ROW, TB_OFFICE, TB_FLATS, TB_STORE, TB_PLANT, TB_CIVIC, TB_CHURCH, TB_CANOPY, TB_GLASS, TB_PARKADE, TB_STATION, TB_POLICE };
 
 struct TownRoad {
   int name, rank, fwd, back, flags;
@@ -381,6 +381,18 @@ struct Town {
     return get(ix(x), iz(z)).at(x, z);
   }
   static bool low(TownClass k) { return k == TC_ROAD || k == TC_LOT || k == TC_DECK; }  // level with the road; the rest is a kerb higher
+  // Is the police station at or near a place the second force's? Told by its name.
+  bool secondForce(vec2 q, float r, bool usual) const {
+    float bd = r;
+    for (auto &p : poi)
+      if (const float d = len(p.p - q); p.kind == 3 && d < bd) {
+        bd = d;
+        usual = false;
+        const std::string want = say("highway_home", "PROVINCIAL") + "|";
+        for (size_t a = 0, b; (b = want.find('|', a)) != std::string::npos; a = b + 1) usual |= b > a && str[p.name].find(want.substr(a, b - a)) != std::string::npos;
+      }
+    return usual;
+  }
   int districtOf(float x, float z) const {
     int b = 0;
     float bd = 1e30f;

@@ -2784,7 +2784,63 @@ void Police::shootout(int k, vec3 h, float d, float dt) {
 }
 
 // His round: along the pavement, now and then a stop to look about. Never over the road, and never standing in it.
+void Police::duty() {
+  struct Post {
+    vec2 c;
+    std::vector<vec3> p;
+    float yaw;
+  };
+  static const std::vector<Post> S_ = [] {
+    std::vector<Post> o;
+    for (auto &q : gTown.poi)
+      if (q.kind == 3)
+        for (int b = gTown.iz(q.p.y - 70); b <= gTown.iz(q.p.y + 70); b++)
+          for (int a = gTown.ix(q.p.x - 70); a <= gTown.ix(q.p.x + 70); a++)
+            for (auto &h : gTown.get(a, b).house)
+              if (h.kind == TB_POLICE) {
+                const auto pl = Kit::precinct(h);
+                bool dup = false;
+                for (auto &e : o) dup |= len(e.c - pl.b.c) < 5;
+                if (dup) continue;
+                Post k{pl.b.c, {}, atan2f(-pl.in.y, -pl.in.x)};
+                for (vec2 v : pl.post) k.p.push_back({v.x, CURB + .05f, v.y});
+                o.push_back(k);
+              }
+    return o;
+  }();
+  const vec2 me{hero.p.x, hero.p.z};
+  if (dutyAt >= 0 && len(vec2{S_[dutyAt].p[0].x, S_[dutyAt].p[0].z} - me) > 150) {
+    for (int k = 0; k < LAW_N; k++)
+      if (a[k].on && a[k].stays) drop(k);
+    dutyAt = -1;
+    dutyT = gTime + 20;
+  }
+  if (dutyAt >= 0 || gTime < dutyT) return;
+  for (size_t i = 0; i < S_.size(); i++) {
+    if (len(vec2{S_[i].p[0].x, S_[i].p[0].z} - me) > 60 || !tileReady(S_[i].p[0])) continue;
+    int n = 0;
+    for (vec3 p : S_[i].p)
+      if (n < 6)
+        if (const int k = person(AR_COP, p, S_[i].yaw, WP_PISTOL); k >= 0) {
+          n++;
+          a[k].job = Actor::BEAT;
+          a[k].stays = true;
+          a[k].home = a[k].p;
+        }
+    dutyAt = (int)i;
+    return;
+  }
+}
 void Police::stroll(Actor &n, float d, float dt) {
+  if (n.stays) {
+    const float L = len(flat(n.home - n.p));
+    go(n, L > .6f ? n.home : n.p, 1.2f, dt);
+    if (L <= .6f) {
+      const vec3 e = flat(hero.p - n.p);
+      if (d < 7) n.yaw = lerpAng(n.yaw, atan2f(e.z, e.x), 1 - expf(-3 * dt));
+    }
+    return;
+  }
   const auto &net = life.net;
   auto off = [&](int i) {
     const auto &q = net.link[i];
@@ -3812,11 +3868,17 @@ void Police::dispatch(float dt) {
   heliT -= dt;
   if ((beatT -= dt) <= 0) {
     beatT = 1.2f;
+    if (gTown.on) duty();
     int n = 0;
     for (auto &q : a) n += q.on && !q.out && q.role != AR_THUG && q.unit < 0 && len(q.p - hero.p) < 110;
     if (n < (st < 2 ? 2 : 0) && !hero.busted) {
       vec3 c = hero.p + turned({1, 0, 0}, r.r(-PI, PI)) * r.r(45, 85);
-      if (const Block *b = gMap.blockAt(c.x, c.z)) {
+      if (const int l = gTown.on ? life.net.find(c, 40) : -1; l >= 0) {
+        const auto &w = life.net.link[l];
+        const vec3 q = w.p + w.d * clampf(dot(c - w.p, w.d), 0, w.len);
+        if (w.kind != WalkNet::CROSS && len(q - hero.p) > 28 && tileReady(q) && ::unseen(q, 28))
+          if (const int k = person(AR_COP, q, r.r(-PI, PI), WP_PISTOL); k >= 0) a[k].job = Actor::BEAT;
+      } else if (const Block *b = gMap.blockAt(c.x, c.z)) {
         vec3 q{r.chance(.5f) ? b->x0 + 2.4f : b->x1 - 2.4f, CURB, clampf(c.z, b->z0 + 4, b->z1 - 4)};
         if (r.chance(.6f)) q = {clampf(c.x, b->x0 + 4, b->x1 - 4), CURB, r.chance(.5f) ? b->z0 + 2.4f : b->z1 - 2.4f};
         vec3 nn, w = q;

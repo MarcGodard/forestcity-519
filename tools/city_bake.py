@@ -28,7 +28,7 @@ Q = 64.0           # vertex steps a metre
 CELL = 8.0         # overview raster
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROAD, WALK, GRASS, LOT, WATER, WOOD, FARM, SAND, YARD, PITCH, DECK, PATH, PAVED, NCLS = range(14)
-HOUSE, SHED, ROW, OFFICE, FLATS, STORE, PLANT, CIVIC, CHURCH, CANOPY, GLASS, PARKADE, STATION = range(13)
+HOUSE, SHED, ROW, OFFICE, FLATS, STORE, PLANT, CIVIC, CHURCH, CANOPY, GLASS, PARKADE, STATION, POLICE = range(14)
 
 # class: half width of a lane-less road, lanes each way, speed m/s, rank
 WAYS = {"motorway": (5.6, 2, 27, 0), "trunk": (5.6, 2, 22, 0), "motorway_link": (3.4, 1, 17, 1), "trunk_link": (3.4, 1, 15, 1),
@@ -352,6 +352,18 @@ def buildings(c, roads):
         if q["type"] == "node" and ("shop" in t or t.get("amenity") in ("restaurant", "bar", "pub", "cafe", "fast_food", "bank", "pharmacy", "theatre", "cinema")):
             poi.append(Point(c.xy(q["lat"], q["lon"])))
     pt = STRtree(poi) if poi else None
+    # the building a police station's marker lies in or next to
+    law = {}
+    solid = [(q, g) for q in c.el if q["type"] != "node" and q.get("tags", {}).get("building", "no") != "no" for g in [geom(c, q)] if g]
+    st = STRtree([g for _, g in solid])
+    for q in c.el:
+        if q.get("tags", {}).get("amenity") != "police": continue
+        m = Point(c.xy(q["lat"], q["lon"])) if q["type"] == "node" else geom(c, q)
+        if m is None: continue
+        near = [k for k in st.query(m.buffer(60)) if solid[k][1].area > 180]
+        if near:
+            k = min(near, key=lambda k: solid[k][1].distance(m) - min(solid[k][1].area, 3000) * .004)
+            law[solid[k][0]["id"]] = q["tags"].get("name", ""); print("  police:", q["tags"].get("name"), f"{solid[k][1].area:.0f} m2, {solid[k][1].distance(m):.0f} m off")
     global ONE
     def one(part):
         B = []
@@ -378,7 +390,8 @@ def buildings(c, roads):
                 shops = len(pt.query(s.buffer(4), predicate="intersects")) if pt else 0
                 fl = num(t.get("building:levels")); H = num(t.get("height"))
                 sh = t.get("shop") or t.get("amenity")
-                if b == "roof" or sh == "fuel": k = CANOPY
+                if q["id"] in law: k = POLICE
+                elif b == "roof" or sh == "fuel": k = CANOPY
                 elif b in ("church", "cathedral", "chapel", "mosque", "synagogue", "temple", "kingdom_hall") or t.get("amenity") == "place_of_worship": k = CHURCH
                 elif t.get("amenity") == "fire_station" or b == "fire_station": k = STATION
                 elif b in ("garage", "shed", "garages", "carport", "farm_auxiliary", "barn", "cowshed"): k = SHED if A < 90 else PLANT
@@ -399,8 +412,8 @@ def buildings(c, roads):
                 else: k = FLATS if u == "residential" else CIVIC if A < 2500 else PLANT
                 if fl is None:
                     fl = {HOUSE: 1 if A > 150 and r < .55 else 2, SHED: 1, ROW: 2 + (r < .45) + (r < .12), OFFICE: 3 + int(r * r * 14), FLATS: 3 + int(r ** 3 * 14) if A > 650 else 3,
-                          STORE: 1, PLANT: 1, CIVIC: 2 if A > 900 else 1, CHURCH: 2, CANOPY: 1, PARKADE: 4, STATION: 2, GLASS: 20}[k]
-                f1 = {HOUSE: 2.8, FLATS: 2.95, OFFICE: 3.6, ROW: 3.5, STORE: 6.2, PLANT: 7.5, CIVIC: 3.8, SHED: 2.6, CHURCH: 4.5, CANOPY: 5, PARKADE: 3.1, STATION: 4.2, GLASS: 3.8}[k]
+                          STORE: 1, PLANT: 1, CIVIC: 2 if A > 900 else 1, CHURCH: 2, CANOPY: 1, PARKADE: 4, STATION: 2, POLICE: 2, GLASS: 20}[k]
+                f1 = {HOUSE: 2.8, FLATS: 2.95, OFFICE: 3.6, ROW: 3.5, STORE: 6.2, PLANT: 7.5, CIVIC: 3.8, SHED: 2.6, CHURCH: 4.5, CANOPY: 5, PARKADE: 3.1, STATION: 4.2, POLICE: 4, GLASS: 3.8}[k]
                 H = H or fl * f1 + (.9 if k in (ROW, OFFICE) else .4)
                 for (px, pz), h, kk, nm in tall:
                     if math.hypot(px - x, pz - z) < 32 and A > 350: H = h; k = GLASS if kk == "glass" else OFFICE; fl = int(h / 3.8)

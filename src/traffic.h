@@ -353,12 +353,12 @@ inline void Traffic::init() {
           spot.push_back(o);
         }
   }
+  if (gTown.on) townSpots();
   Rng keep = cars.r;
   cars.r = Rng(5150);
   for (auto &o : spot)
     if (o.kind >= 0) o.col = cars.paintFor(o.kind);
   cars.r = keep;
-  if (gTown.on) townSpots();
   spotBin.assign(64 * 64, {});
   for (int i = 0; i < (int)spot.size(); i++)
     if (spot[i].kind >= 0) spotBin[((int)floorf(spot[i].p.x / 40) & 63) * 64 + ((int)floorf(spot[i].p.z / 40) & 63)].push_back(i);
@@ -411,6 +411,7 @@ inline int Traffic::kindFor(int id) {
     w[VK_TRUCK] *= 1.3f;
   }
   if (!work) w[VK_VAN] *= .5f;
+  if (gTown.on) w[VK_CAB] *= .12f, w[VK_LIMO] *= .15f, w[VK_SUV] *= 1.8f, w[VK_SEDAN] *= 1.3f, w[VK_COMPACT] *= 1.5f;  // people here drive themselves
   if (ds == DS_THEATER) {
     w[VK_LIMO] *= h > 17 || h < 2 ? 5.f : 2.f;
     if (h > 17) w[VK_CAB] *= 1.25f;

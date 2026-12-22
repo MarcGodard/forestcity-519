@@ -99,6 +99,7 @@
 #include "src/traffic.h"
 #include "src/places.h"
 #include "src/missions.h"
+#include "src/town_places.h"
 #include "src/ink.h"
 #include "src/hud.h"
 #include "src/city_plan.h"

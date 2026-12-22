@@ -1197,7 +1197,7 @@ struct CarSigns {
     stripe[0] = gTown.ink("highway_stripe", 0x173a8a);
     stripe[1] = gTown.ink("highway_stripe2", 0xd8a51c);
   }
-  inline static vec4 plate[PLATES], cabDoor, cabRoof[2], cabMedal, cabAd[3], copDoor, copRear, copRoof, hwDoor, hwRear, hwRoof, truck[4], truckRear, van[4], busAd[4], busDest[3],
+  inline static vec4 plate[PLATES], cabDoor, cabRoof[2], cabMedal, cabAd[3], copDoor, copRear, copRoof, hwDoor, hwRear, hwRoof, lawSign[2], truck[4], truckRear, van[4], busAd[4], busDest[3],
       busNum, dials, radio, crack, shard, badge[8];
   static std::string serial(Rng &r, const char *f) {
     std::string s;
@@ -1463,6 +1463,11 @@ struct CarSigns {
       });
       hwRear = A.add(400, 72, [&](Paint &p) { p.text(gTown.say("highway_unit", "HIGHWAY PATROL").c_str(), F_COND, 58, 200, 36, gTown.ink("highway_ink", 0x12306e), 390); });
       hwRoof = A.add(260, 110, [&](Paint &p) { p.text(gTown.say("highway_no", "77").c_str(), F_COND, 104, 130, 55, 0x18181a, 250); });
+      for (int i = 0; i < 2; i++)
+        lawSign[i] = A.add(620, 100, [&](Paint &p) {
+          p.all(0x16305e);
+          p.text(gTown.say(i ? "highway2" : "police_unit", "POLICE").c_str(), F_HELV, 66, 310, 50, 0xffffff, 590);
+        });
       stripe[0] = gTown.ink("police_stripe", stripe[0]);
       stripe[1] = gTown.ink("police_stripe2", stripe[1]);
     }
