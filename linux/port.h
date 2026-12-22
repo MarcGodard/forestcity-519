@@ -117,6 +117,7 @@ struct PlatEvent {
   float x, y;    // BUTTON, MOVE: pixels from top left. LOOK: travel. WHEEL: y
 };
 bool platOpen(const char *title);
+bool platHidden(int w, int h);  // draws into memory instead of a window
 void platClose();
 bool platNext(PlatEvent &e);
 bool platActive();

@@ -1,6 +1,8 @@
 // Window, keys, mouse: X11 + GLX + XInput2 (XWayland serves these on Wayland).
 #include "port.h"
 
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
 #include <GL/glx.h>
 #include <X11/XKBlib.h>
 #include <X11/Xatom.h>
@@ -63,6 +65,29 @@ double platHz() {
     XRRFreeScreenResources(r);
   }
   return hz;
+}
+// No window at all: draws into memory, for tools/shot.sh. Needs no display.
+bool platHidden(int w, int h) {
+  W_ = w;
+  H_ = h;
+  auto list = (PFNEGLQUERYDEVICESEXTPROC)eglGetProcAddress("eglQueryDevicesEXT");
+  auto show = (PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT");
+  EGLDeviceEXT dev[8];
+  EGLint n = 0, k = 0;
+  if (!list || !show || !list(8, dev, &n)) return false;
+  for (int i = 0; i < n; i++) {
+    EGLDisplay d = show(EGL_PLATFORM_DEVICE_EXT, dev[i], nullptr);
+    if (!d || !eglInitialize(d, nullptr, nullptr) || !eglBindAPI(EGL_OPENGL_API)) continue;
+    const EGLint fa[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_NONE};
+    const EGLint sa[] = {EGL_WIDTH, w, EGL_HEIGHT, h, EGL_NONE};
+    const EGLint ca[] = {EGL_CONTEXT_MAJOR_VERSION, 4, EGL_CONTEXT_MINOR_VERSION, 1, EGL_CONTEXT_OPENGL_PROFILE_MASK, EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT, EGL_NONE};
+    EGLConfig c;
+    if (!eglChooseConfig(d, fa, &c, 1, &k) || !k) continue;
+    EGLSurface f = eglCreatePbufferSurface(d, c, sa);
+    EGLContext x = eglCreateContext(d, c, EGL_NO_CONTEXT, ca);
+    if (x && f && eglMakeCurrent(d, f, f, x)) return true;
+  }
+  return false;
 }
 bool platOpen(const char *title) {
   D = XOpenDisplay(nullptr);

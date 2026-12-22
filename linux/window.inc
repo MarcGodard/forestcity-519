@@ -78,7 +78,7 @@ struct Window {
     fresh = false;
     pw = std::max(1, w);
     ph = std::max(1, h);
-    scale = std::min(1.f, 1700.f / pw);
+    scale = std::min(1.f, sqrtf(4.2e6f / ((float)pw * ph)));  // by area: wide screens keep their sharpness. R.scale follows graphics chip from there
     pace.screen(platHz());
     R.budget = (float)std::min(13.5, 1000 / pace.hz * (pace.hz > 90 ? 1.62 : .82));
   }
@@ -112,7 +112,71 @@ struct Window {
       exit(0);
     }
   }
+  // GRIDLOCK_SHOTS=file: no window, no save. Each line is one picture: name w h hour x y z yaw pitch (degrees, yaw 0 looks along +x), or
+  // name w h hour x y z yaw - for the camera behind the player standing there. "play name w h seconds keys" runs the game first.
+  void shots(const char *list) {
+    int W0 = 1600, H0 = 900;
+    if (!platHidden(5120, 2160)) {
+      fprintf(stderr, "no hidden OpenGL\n");
+      exit(1);
+    }
+    const double t0 = now();
+    saves.open("");
+    game.init();
+    fprintf(stderr, "ready after %.1f s\n", now() - t0);
+    front.leave();
+    game.mode = Game::PLAY;
+    FILE *f = fopen(list, "r");
+    char line[400], name[200], pit[40];
+    while (f && fgets(line, sizeof line, f)) {
+      float hr, x, y, z, yaw;
+      if (sscanf(line, "%199s %d %d %f %f %f %f %f %39s", name, &W0, &H0, &hr, &x, &y, &z, &yaw, pit) != 9) continue;
+      gEnv.hour = hr;
+      yaw *= PI / 180;
+      const bool free = strcmp(pit, "-") != 0;
+      player.toFoot({x, free ? 0 : y, z}, yaw);
+      mcam.yaw = yaw;
+      platSize(pw, ph);
+      View v;
+      double worst = 0, sum = 0;
+      const double s0 = now();
+      ::W.stream(hero.p, {0, 0, 0}, true);
+      const double s1 = now();
+      for (int i = 0; i < 60; i++) {
+        const double a = now();
+        game.in = Input();
+        v = game.advance(1 / 60.f, true);
+        gEnv.hour = hr;
+        if (free) {
+          const float p = (float)atof(pit) * PI / 180;
+          v = View();
+          v.eye = {x, y, z};
+          v.at = v.eye + vec3{cosf(yaw) * cosf(p), sinf(p), sinf(yaw) * cosf(p)} * 10.f;
+        }
+        game.draw(v, 1 / 60.f, 0, W0, H0, 1);
+        glFinish();
+        const double d = now() - a;
+        worst = std::max(worst, d);
+        sum += d;
+      }
+      std::vector<uint8_t> px((size_t)W0 * H0 * 3);
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+      glPixelStorei(GL_PACK_ALIGNMENT, 1);
+      glReadPixels(0, 0, W0, H0, GL_RGB, GL_UNSIGNED_BYTE, px.data());
+      if (FILE *o = fopen(name, "wb")) {
+        fprintf(o, "P6 %d %d 255\n", W0, H0);
+        for (int r = H0 - 1; r >= 0; r--) fwrite(&px[(size_t)r * W0 * 3], 3, W0, o);
+        fclose(o);
+      }
+      fprintf(stderr, "%s: load %.2f s, frame %.1f ms, worst %.1f ms\n", name, s1 - s0, sum / 60 * 1000, worst * 1000);
+    }
+    W.shut();
+    snd.stop();
+    fflush(stderr);
+    _exit(0);
+  }
   void run() {
+    if (const char *l = getenv("GRIDLOCK_SHOTS")) shots(l);
     if (!platOpen("Gridlock '02")) exit(1);
     labels();
     saves.open(Saves::folder());

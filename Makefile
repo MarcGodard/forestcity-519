@@ -1,20 +1,25 @@
 # Linux build. macOS: see README.
 CXX ?= g++
 CXXFLAGS ?= -O2 -march=native
-PKG = cairo cairo-ft freetype2 fontconfig alsa x11 xi xfixes xrandr gl
+PKG = cairo cairo-ft freetype2 fontconfig alsa x11 xi xfixes xrandr egl gl
 override CXXFLAGS += -std=c++17 -w $(shell pkg-config --cflags $(PKG))
-OBJ = build/gridlock.o build/paint.o build/sound.o build/screen.o
+O = build
+BIN = gridlock
+OBJ = $(O)/gridlock.o $(O)/paint.o $(O)/sound.o $(O)/screen.o
 
-gridlock: $(OBJ)
+$(BIN): $(OBJ)
 	$(CXX) $(OBJ) -o $@ $(shell pkg-config --libs $(PKG)) -pthread
-build/gridlock.o: gridlock.cpp linux/port.h linux/window.inc $(wildcard src/*) | build
+$(O)/gridlock.o: gridlock.cpp linux/port.h linux/window.inc $(wildcard src/*) | $(O)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
-build/%.o: linux/%.cpp linux/port.h | build
+$(O)/%.o: linux/%.cpp linux/port.h | $(O)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
-build:
+$(O):
 	mkdir -p $@
+# quick, slow-running build for looking at things; own folder so both can exist
+dev:
+	$(MAKE) --no-print-directory O=build/dev BIN=build/dev/gridlock CXXFLAGS="-O1 -march=native" build/dev/gridlock
 run: gridlock
 	./gridlock
 clean:
 	rm -f $(OBJ) gridlock
-.PHONY: run clean
+.PHONY: dev run clean
