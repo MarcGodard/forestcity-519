@@ -5,6 +5,7 @@
 //   look=dx,dy  mouse, points a second        v=speed   pushes the player or his vehicle along its nose, m/s
 //   put=kind,ahead,right,yaw,speed  a vehicle beside the player; speed > 0 gives it a rider    ride=kind  a new vehicle under the player
 //   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m
+//   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 struct Take {
   struct Cue {
@@ -108,10 +109,13 @@ struct Take {
       const float t = i / 60.f;
       Input &in = game.in;
       bool want[K_COUNT] = {};
+      std::vector<const Cue *> marks;
       for (Cue &c : cue) {
         if (t < c.a - 1e-4f || (c.done && t >= c.b)) continue;
         if (c.what == "log") {
           if (i % 6 == 0) log(t);
+        } else if (c.what == "mark") {
+          marks.push_back(&c);
         } else if (c.what == "look") {
           in.mx += c.n[0] / 60;
           in.my += c.n[1] / 60;
@@ -127,6 +131,7 @@ struct Take {
       }
       const View v = game.advance(1 / 60.f, true);
       if (!draw || i % each) continue;
+      for (const Cue *c : marks) beacons.add(onLand({c->n[0], hero.p.y + 1, c->n[1]}), c->n[2], 0xffc030);
       game.draw(v, each / 60.f, 0, w, h, 1);
       glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
       glPixelStorei(GL_PACK_ALIGNMENT, 1);

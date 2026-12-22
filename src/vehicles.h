@@ -4255,7 +4255,7 @@ struct Particle {
   float grav, drag, rot;
 };
 struct Fx {
-  enum { DROP, VAPOUR, SPARK, LEAF, JET, SHEET, FLAME, MARK, SHADE, CRUMBS };  // matches the particle shader
+  enum { DROP, VAPOUR, SPARK, LEAF, JET, SHEET, FLAME, MARK, SHADE, CRUMBS, COLUMN };  // matches the particle shader
   std::vector<Particle> ps;
   Rng r{321};
   float acc[16] = {};
@@ -4928,6 +4928,10 @@ struct Fx {
           a = (rt * cosf(r1) + vec3{0, sinf(r1), 0}) * s;
           b = norm(cross(a, f) + f * sinf(r1 * 1.3f)) * s;
         }
+      } else if (p.kind == COLUMN) {  // upright, s0 half as wide, s1 half as high
+        al = p.a;
+        a = norm(vec3{rt.x, 0, rt.z}) * p.s0;
+        b = {0, p.s1, 0};
       } else if (p.kind == FLAME) {
         al = p.a * sat(t * 12) * (1 - t) * (1 + .4f * t);
         a = rt * s;

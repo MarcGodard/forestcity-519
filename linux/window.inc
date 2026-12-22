@@ -124,6 +124,7 @@ struct Window {
     }
     const double t0 = now();
     saves.open("");
+    saves.told = true;  // no banner about it in the pictures
     game.init();
     fprintf(stderr, "ready after %.1f s\n", now() - t0);
     front.leave();

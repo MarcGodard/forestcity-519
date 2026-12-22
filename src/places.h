@@ -41,19 +41,11 @@ struct Beacons {
       float d = len(q.p - v.eye);
       if (d > 420) continue;
       float beat = .5f + .5f * sinf(t * 3.4f),
-            k = sat((d - 1.5f) * .4f) * sat((len(flat(q.p - v.eye)) - q.r * 1.2f - 1) * .4f) *
-                lerp(.14f, 1.f, smooth(q.r * .6f, q.r + 3.5f, len(q.p - hero.p)));  // never in the lens, and only a hint of it around whoever stands in it
-
-      if (d < 118) {
-        float H = 5.5f + q.r;
-        for (int i = 0; i < 9; i++) {
-          float a = TAU * i / 9 + t * .5f;
-          vec3 o{cosf(a) * q.r * .8f, 0, sinf(a) * q.r * .8f};
-          Particle p{
-              q.p + o + vec3{0, H * .5f - .15f, 0}, {0, H * 25, 0}, 1, 1, .10f + q.r * .30f, .1f, q.col * (.75f * k), .18f + .05f * beat, Fx::SPARK, 0, 0, TAG};
-          p.s1 = p.s0;
-          fx.ps.push_back(p);
-        }
+            k = smooth(q.r + .5f, q.r + 7, len(flat(q.p - v.eye))) *
+                smooth(q.r * .6f, q.r + 3.5f, len(q.p - hero.p));  // gone before the lens or the player is inside it; the ring stays
+      if (d < 118 && k > .01f) {
+        const float H = 5.5f + q.r;
+        fx.ps.push_back({q.p + vec3{0, H * .5f, 0}, {0, 0, 0}, 1, 1, q.r * 1.15f + .12f, H * .5f, q.col, (.20f + .04f * beat) * k, Fx::COLUMN, 0, 0, TAG});
       }
       if (d < 160) {
         b.X = mTrans(q.p + vec3{0, .035f, 0});
