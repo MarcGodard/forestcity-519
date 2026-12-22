@@ -438,4 +438,5 @@ struct Kit {
 #include "kit_east_side.inc"
 #include "kit_river_bridge.inc"
 #include "kit_jersey.inc"
+#include "kit_town.inc"
 };

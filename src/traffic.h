@@ -192,6 +192,49 @@ inline void Traffic::survey() {
               }
     }
 }
+// City packs: cars at the kerbs of quiet streets and in rows on every parking lot, always the same ones.
+inline void Traffic::townSpots() {
+  Rng q(4711);
+  auto put = [&](vec3 p, float yaw) {
+    static const int8_t kind[] = {VK_SEDAN, VK_SEDAN, VK_SEDAN, VK_SEDAN, VK_COMPACT, VK_COMPACT, VK_COMPACT, VK_SUV, VK_SUV, VK_SUV, VK_VAN, VK_VAN, VK_SEDAN, VK_COMPACT, VK_SUV, VK_MUSCLE};
+    Spot o;
+    o.p = p;
+    o.yaw = yaw + q.r(-.02f, .02f);
+    o.kind = q.chance(.02f) ? (int8_t)(q.chance(.5f) ? VK_CHOPPER : VK_SPORTBIKE) : q.chance(.012f) ? (int8_t)VK_SPORT : kind[q.i(16)];
+    o.locked = q.chance(.4f);
+    spot.push_back(o);
+  };
+  for (auto &r : gTown.road) {
+    if (!r.town() || r.high() || r.rank < 5 || r.hw < 4 || r.fwd + r.back > 2) continue;
+    const Kit::Way w(r.p);
+    for (float s = gMap.node[r.n0].rx + 14; s < w.len_ - gMap.node[r.n1].rx - 14; s += r.core() ? 7.f : 13.f)
+      if (q.chance(r.core() ? .5f : .16f)) {
+        vec3 d, c = w.at(s, &d);
+        const float side = q.chance(.5f) ? 1.f : -1.f;
+        put(flat(c) + vec3{-d.z, 0, d.x} * (side * (r.hw - 1.05f)), atan2f(d.z * side, d.x * side));
+      }
+  }
+  const int W_ = gTown.nx * 32, H_ = gTown.nz * 32;
+  auto lot = [&](int a, int b) { return a >= 0 && b >= 0 && a < W_ && b < H_ && gTown.over[(size_t)b * W_ + a] == TC_LOT; };
+  for (int b = 1; b < H_ - 1; b++)
+    for (int a = 1; a < W_ - 1; a++) {
+      if (!lot(a, b) || !lot(a - 1, b) || !lot(a + 1, b) || !lot(a, b - 1) || !lot(a, b + 1)) continue;
+      const vec3 c{gTown.x0 + (a + .5f) * 8, 0, gTown.z0 + (b + .5f) * 8};
+      vec3 d{1, 0, 0};
+      const int l = gMap.nearest(c, nullptr, {0, 0, 0}, false, 90);
+      if (l < 0) continue;  // runways and yards far from any street
+      gMap.at(l, gMap.lane[l].len * .5f, &d);
+      const vec3 n{-d.z, 0, d.x};
+      const int row = (int)floorf(dot(c, n) / 8);
+      if (row % 3 == 0) continue;  // the aisle
+      for (int k = 0; k < 3; k++)
+        if (q.chance(.42f)) {
+          const float u = (floorf(dot(c, d) / 8) + (k + .5f) / 3) * 8, v = (row + .5f) * 8;
+          const vec3 p = d * u + n * v;
+          if (gTown.rough(p.x, p.z) == TC_LOT) put(p, atan2f(n.z, n.x) + (row & 1 ? PI : 0));
+        }
+    }
+}
 inline void Traffic::init() {
   survey();
   const int nb = (int)gMap.block.size();
@@ -300,6 +343,7 @@ inline void Traffic::init() {
   for (auto &o : spot)
     if (o.kind >= 0) o.col = cars.paintFor(o.kind);
   cars.r = keep;
+  if (gTown.on) townSpots();
   spotBin.assign(64 * 64, {});
   for (int i = 0; i < (int)spot.size(); i++)
     if (spot[i].kind >= 0) spotBin[((int)floorf(spot[i].p.x / 40) & 63) * 64 + ((int)floorf(spot[i].p.z / 40) & 63)].push_back(i);

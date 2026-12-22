@@ -121,6 +121,7 @@ struct Window {
       exit(1);
     }
     const double t0 = now();
+    if (const char *c = getenv("GRIDLOCK_CITY")) gTown.load(c);
     saves.open("");
     game.init();
     fprintf(stderr, "ready after %.1f s\n", now() - t0);

@@ -22,14 +22,14 @@ struct Game {
     show(.55f);
     W.init(show);
     chart.init();
-    Kit().puddles();
+    if (!gTown.on) Kit().puddles();
     {
       Mesh m;
       MB b(&m);
       buildBoard(b, Kit::tBoard);
       life.boardMesh.upload(m);
     }
-    W.stream({-33, 0, -1}, {0, 0, 0}, true);
+    W.stream(startAt(), {0, 0, 0}, true);
     show(.75f);
     cars.init();
     show(.85f);
@@ -42,7 +42,7 @@ struct Game {
     missions.init();
     show(.95f);
     snd.prepare();
-    sk8.respawn({-33, 0, -1}, 0);
+    sk8.respawn(startAt(), 0);
     sk8.fade = 1;
     sk8.animate();
     for (int i = 0; i < 4; i++) tick(false);
@@ -110,7 +110,7 @@ struct Game {
   // ago.
   static bool fine(vec3 p) { return fabsf(p.x) + fabsf(p.y) + fabsf(p.z) < 2e4f; }  // false for NaN as well
   void sane() {
-    static vec3 well{-33, 0, -1};
+    static vec3 well = startAt();
     static int n = 0;
     bool lost = false;
     for (auto &c : cars.v)
@@ -407,7 +407,7 @@ struct Game {
     m.clear();
     MB b(&m);
     const Snap &s = shown;
-    Kit::westLive(b, v.eye);
+    if (!gTown.on) Kit::westLive(b, v.eye);
     player.draw(b, s, v);
     if ((s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))
       R.inst(&life.boardMesh, mTrans(s.boardP) * mQuat(s.boardQ));
@@ -416,7 +416,7 @@ struct Game {
     drawRiders(b, s, v);
     cars.draw(s, v);
     traffic.drawSignals(b, v.eye);
-    harbor.draw(b, v);
+    if (!gTown.on) harbor.draw(b, v);
     missions.draw(b, s, v);
     R.dyn.upload(m, true);
     fx.emitQuads(v);

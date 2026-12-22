@@ -4218,7 +4218,7 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
 enum Weapon { WP_FISTS, WP_BAT, WP_PISTOL, WP_SMG, WP_N };
 struct Hero {
   PMode mode = PM_BOARD;
-  vec3 p{-33, 0, -1}, v;
+  vec3 p = startAt(), v;
   float yaw = 0;
   int veh = -1;
   float hp = 1, armor = 0, stamina = 1;

@@ -384,7 +384,7 @@ struct Chart {
         fixed.push_back({r.p, law ? 0x3d7bffu : 0xf4f1e8u, law ? BI_PRECINCT : BI_HOSPITAL, false, r.name});
       }
     }
-    fixed.push_back({{-33, 0, -1}, 0x62d884, BI_SKATE, false, "THE SKATE BLOCK"});
+    fixed.push_back({startAt(), 0x62d884, BI_SKATE, false, "THE SKATE BLOCK"});
   }
 
   // ---- views ----

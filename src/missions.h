@@ -772,7 +772,7 @@ struct Missions {
       }
       W.stream(p, {0, 0, 0}, true);
       if (m == 0) {
-        hero.p = {-33, 0, -1};
+        hero.p = startAt();
         hero.yaw = 0;
         player.toFoot(hero.p, 0);
         player.toBoard();
@@ -2436,7 +2436,7 @@ void Missions::taxi(float dt) {
       }
       if (!l) mark[0] = gMap.node[r.i((int)gMap.node.size())].p;
       mark[0].y += .5f;
-      where = std::string(gMap.nameAt(mark[0])) + ", " + DS_NAME[districtAt(mark[0])];
+      where = std::string(gMap.nameAt(mark[0])) + ", " + districtName(districtAt(mark[0]));
       const float d = len(flat(mark[0] - hero.p));
       float way = 0;
       const auto w = gMap.route(hero.p, mark[0], c->fwd());

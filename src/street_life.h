@@ -136,7 +136,7 @@ struct WalkNet {
   std::vector<Node> node;
   std::vector<Link> link;
   static constexpr float CELL = 40;
-  static const int CX = 100, CZ = 66;
+  int CX = 100, CZ = 66;
   std::vector<std::vector<int>> cell;
   struct Corner {
     int n;
@@ -314,11 +314,70 @@ struct WalkNet {
           }  // at the rotary they keep off the ring
       }
   }
-  static int cellOf(vec3 p) {
+  int cellOf(vec3 p) const {
     int a = std::max(0, std::min(CX - 1, (int)((p.x - MAP_X0) / CELL))), b = std::max(0, std::min(CZ - 1, (int)((p.z - MAP_Z0) / CELL)));
     return b * CX + a;
   }
+  // City packs: a pavement along either side of every town street, round the corners and over the junctions.
+  void buildTown() {
+    CX = (int)((MAP_X1 - MAP_X0) / CELL) + 1;
+    CZ = (int)((MAP_Z1 - MAP_Z0) / CELL) + 1;
+    struct End {
+      float a;
+      int n[2], road, ph;
+    };  // a leg of a junction: its heading, and the pavement on its right and left, seen from the middle
+    std::vector<std::vector<End>> leg(gTown.node.size());
+    for (size_t i = 0; i < gTown.road.size(); i++) {
+      const TownRoad &r = gTown.road[i];
+      if (!r.town() || r.high() || r.tunnel()) continue;
+      const float o = r.hw + (r.core() ? 2.5f : 2.55f), w = r.core() ? 1.5f : .45f;
+      const Kit::Way way(r.p);
+      const float a = std::max(gMap.node[r.n0].rx, .2f) + 2.8f, b = way.len_ - std::max(gMap.node[r.n1].rx, .2f) - 2.8f;
+      if (b - a < 6) continue;
+      End e[2];
+      for (int s = 0; s < 2; s++) {
+        std::vector<vec3> p;
+        const float sg = s ? -1.f : 1.f;
+        for (float q = a;; q += 30) {
+          vec3 d, c = way.at(std::min(q, b), &d);
+          p.push_back(flat(c) + vec3{-d.z, 0, d.x} * (o * sg) + vec3{0, CURB, 0});
+          if (q >= b) break;
+        }
+        const auto n = strip(p, r.core() ? SIDE : TOWN, -w, w);
+        e[0].n[s] = n.front();
+        e[1].n[1 - s] = n.back();
+      }
+      vec3 d0, d1;
+      way.at(0, &d0);
+      way.at(way.len_, &d1);
+      e[0].a = atan2f(d0.z, d0.x);
+      e[1].a = atan2f(-d1.z, -d1.x);
+      for (int s = 0; s < 2; s++) {
+        const int nd = s ? r.n1 : r.n0;
+        e[s].road = (int)i;
+        e[s].ph = 0;
+        for (int l : gMap.node[nd].in)
+          if (gMap.lane[l].road == (int)i) e[s].ph = gMap.lane[l].phase;
+        leg[nd].push_back(e[s]);
+      }
+    }
+    for (size_t k = 0; k < leg.size(); k++) {
+      auto &v = leg[k];
+      std::sort(v.begin(), v.end(), [](const End &a, const End &b) { return a.a < b.a; });
+      const bool lit = gMap.node[k].signal;
+      for (size_t i = 0; i < v.size(); i++) {
+        const End &e = v[i], &f = v[(i + 1) % v.size()];
+        if (v.size() > 1 && len(node[e.n[0]].p - node[f.n[1]].p) < 26) join(e.n[0], f.n[1], TOWN, -.4f, .4f);
+        if (v.size() == 2 && !lit) continue;
+        const int l = join(e.n[0], e.n[1], CROSS, -1.1f, 1.1f);
+        if (l >= 0 && lit)
+          for (int q : {l, l + 1}) link[q].nd = (int)k, link[q].ph = e.ph;
+      }
+    }
+    index();
+  }
   void build() {
+    if (gTown.on) return buildTown();
     // the city's own blocks; the pavements of 57th Street under the bridge approach belong to the viaduct
     for (auto &b : gMap.block) {
       if (b.special == BK_PARK || (b.special == BK_BRYANT && b.n == 40)) continue;
@@ -466,7 +525,10 @@ struct WalkNet {
       b = split(b, {x, CURB, 8.4f});
       join(a, b, PLAZA, -1.4f, 1.4f);
     }
-    cell.assign(CX * CZ, {});
+    index();
+  }
+  void index() {
+    cell.assign((size_t)CX * CZ, {});
     for (int i = 0; i < (int)link.size(); i++)
       if (link[i].rev > i) {
         int last = -1;
@@ -4309,6 +4371,7 @@ struct Traffic {
   std::vector<std::vector<float>> stops;
   std::vector<Spot> spot;
   std::vector<std::vector<int>> spotBin;
+  void townSpots();
   std::vector<Act> act;
   std::vector<Ask> asks;
   std::vector<int> ord, near_;

@@ -1,0 +1,22 @@
+{
+  "name": "London, Ontario",
+  "tag": "THE FOREST CITY",
+  "centre": [42.9836, -81.2497],
+  "core_km": 0.75,
+  "spawn": [42.98825, -81.25065],
+  "shops": "Richmond Row",
+  "districts": [
+    ["DOWNTOWN", 42.9836, -81.2497], ["RICHMOND ROW", 42.9905, -81.2524], ["OLD EAST VILLAGE", 42.9905, -81.2275],
+    ["WORTLEY VILLAGE", 42.9715, -81.2560], ["OLD NORTH", 43.0005, -81.2560], ["WESTERN UNIVERSITY", 43.0090, -81.2737],
+    ["MASONVILLE", 43.0255, -81.2805], ["WHITE OAKS", 42.9330, -81.2240], ["BYRON", 42.9590, -81.3340],
+    ["OAKRIDGE", 42.9750, -81.3150], ["HYDE PARK", 43.0000, -81.3330], ["LAMBETH", 42.9080, -81.2960],
+    ["ARGYLE", 42.9960, -81.1830], ["FANSHAWE", 43.0330, -81.1900], ["SOHO", 42.9770, -81.2430],
+    ["BLACKFRIARS", 42.9880, -81.2620], ["WOODFIELD", 42.9905, -81.2425], ["WESTMOUNT", 42.9500, -81.2930],
+    ["POND MILLS", 42.9520, -81.1950], ["HURON HEIGHTS", 43.0170, -81.2010], ["STONEYBROOK", 43.0330, -81.2560],
+    ["LONDON AIRPORT", 43.0330, -81.1510], ["SPRINGBANK PARK", 42.9630, -81.3120], ["CARLING", 43.0040, -81.2330],
+    ["HAMILTON ROAD", 42.9780, -81.2170], ["WESTMINSTER", 42.9200, -81.2000], ["SUNNINGDALE", 43.0450, -81.2850]
+  ],
+  "heights": [
+    ["One London Place", 42.98325, -81.24690, 113, "glass"], ["City Centre tower", 42.98285, -81.25130, 97, "glass"]
+  ]
+}

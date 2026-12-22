@@ -1,0 +1,386 @@
+// ============================================================================
+//  4a. CITY PACKS
+//     A real city from cities/<name>.city, made by tools/city_bake.py out of
+//     OpenStreetMap. Without one the built-in New York is used: gTown.on says
+//     which. Whatever asks the map for land, water or districts asks here first.
+//     Nothing below knows any particular city.
+// ============================================================================
+#include <dirent.h>
+#include <zlib.h>
+#undef FAR  // zlib leaves it behind
+
+enum TownClass : uint8_t { TC_ROAD, TC_WALK, TC_GRASS, TC_LOT, TC_WATER, TC_WOOD, TC_FARM, TC_SAND, TC_YARD, TC_PITCH, TC_DECK, TC_PATH, TC_PAVED, TC_N };
+enum TownBuilding { TB_HOUSE, TB_SHED, TB_ROW, TB_OFFICE, TB_FLATS, TB_STORE, TB_PLANT, TB_CIVIC, TB_CHURCH, TB_CANOPY, TB_GLASS, TB_PARKADE, TB_STATION };
+
+struct TownRoad {
+  int name, rank, fwd, back, flags;
+  float hw, spd;
+  int n0, n1;
+  std::vector<vec3> p;
+  bool bridge() const { return flags & 1; }
+  bool tunnel() const { return flags & 2; }
+  bool town() const { return flags & 4; }   // has pavements
+  bool core() const { return flags & 8; }   // down town
+  bool ring() const { return flags & 16; }  // roundabout
+  bool high() const {
+    for (auto &q : p)
+      if (q.y > .3f) return true;
+    return false;
+  }
+};
+struct TownHouse {
+  int kind, floors, seed, main, name;
+  uint32_t front;
+  float H;
+  std::vector<vec2> p;
+  std::vector<std::vector<uint8_t>> part;
+};
+struct TownLayer {
+  TownClass k;
+  std::vector<vec2> v;
+  std::vector<uint32_t> i;
+};
+struct TownTile {
+  float x0, z0;
+  std::vector<TownLayer> layer;
+  std::vector<vec4> edge[3];  // kerbs, banks, sides of decks over water: from (x, y) to (z, w)
+  std::vector<TownHouse> house;
+  struct Tree {
+    vec2 p;
+    uint8_t kind, size;
+  };
+  std::vector<Tree> tree;
+  std::vector<uint32_t> bin[32 * 32];  // triangles by 8 m cell: layer << 24 | first index / 3
+  TownClass at(float x, float z) const {
+    const int a = (int)((x - x0) / 8), b = (int)((z - z0) / 8);
+    if (a < 0 || b < 0 || a > 31 || b > 31) return TC_GRASS;
+    int best = TC_N;
+    for (uint32_t q : bin[b * 32 + a]) {
+      const TownLayer &l = layer[q >> 24];
+      const uint32_t *t = &l.i[(q & 0xffffff) * 3];
+      const vec2 A = l.v[t[0]], B = l.v[t[1]], C = l.v[t[2]];
+      const float u = (B.x - A.x) * (z - A.y) - (B.y - A.y) * (x - A.x), v = (C.x - B.x) * (z - B.y) - (C.y - B.y) * (x - B.x),
+                  w = (A.x - C.x) * (z - C.y) - (A.y - C.y) * (x - C.x);
+      if (u <= .001f && v <= .001f && w <= .001f && (best == TC_N || best == TC_WATER)) best = l.k;  // a deck lies over its water
+    }
+    return best == TC_N ? TC_ROAD : (TownClass)best;
+  }
+};
+
+struct Town {
+  static constexpr float T = 256;
+  bool on = false;
+  std::string file, name, tag, credit;
+  float x0 = 0, z0 = 0, x1 = 0, z1 = 0;
+  int nx = 0, nz = 0;
+  vec3 spawn;
+  float spawnYaw = 0;
+  std::vector<std::string> str;
+  struct Node {
+    vec3 p;
+    bool signal;
+    vec2 group;
+  };
+  std::vector<Node> node;
+  std::vector<TownRoad> road;
+  struct Place {
+    int kind, name;
+    vec2 p;
+  };
+  std::vector<Place> district, poi;  // poi kinds: 1 fuel 2 hospital 3 police 4 school 5 fire station 6 skate park
+  std::vector<std::vector<vec2>> rail;
+  struct Tower {
+    float h;
+    int seed;
+    vec2 p[4];
+  };
+  std::vector<Tower> tower;
+  std::vector<uint8_t> over;              // class of every 8 m square
+  std::vector<std::vector<int>> roadsIn;  // by tile
+
+  struct In {
+    const uint8_t *p, *e;
+    template <class V>
+    V g() {
+      V v{};
+      if (p + sizeof v <= e) memcpy(&v, p, sizeof v);
+      p += sizeof v;
+      return v;
+    }
+    std::string s() {
+      const int n = g<uint16_t>();
+      std::string r((const char *)p, p + n <= e ? n : 0);
+      p += n;
+      return r;
+    }
+  };
+  static std::vector<uint8_t> inflate_(const uint8_t *z, size_t n, size_t raw) {
+    std::vector<uint8_t> o(raw);
+    uLongf k = (uLongf)raw;
+    if (raw && (uncompress(o.data(), &k, z, (uLong)n) != Z_OK || k != raw)) o.clear();
+    return o;
+  }
+  std::vector<uint8_t> all;  // file as it is
+  size_t dir = 0;
+  mutable std::vector<std::atomic<TownTile *>> tile;
+  mutable std::mutex lock[16];
+
+  // Name shown in the menu without loading everything.
+  static std::string title(const std::string &path) {
+    FILE *f = fopen(path.c_str(), "rb");
+    if (!f) return "";
+    std::vector<uint8_t> b(16 + 8192);
+    b.resize(fread(b.data(), 1, b.size(), f));
+    fclose(f);
+    if (b.size() < 32 || memcmp(b.data(), "GRDC", 4)) return "";
+    uint8_t out[512];
+    z_stream z{};
+    if (inflateInit(&z) != Z_OK) return "";
+    z.next_in = b.data() + 16;
+    z.avail_in = (uInt)b.size() - 16;
+    z.next_out = out;
+    z.avail_out = sizeof out;
+    inflate(&z, Z_SYNC_FLUSH);
+    inflateEnd(&z);
+    In in{out, out + sizeof out - z.avail_out};
+    return in.s();
+  }
+  static std::string folder() {
+    char b[4096];
+#ifdef __linux__
+    const ssize_t n = readlink("/proc/self/exe", b, sizeof b - 1);
+    std::string d = n > 0 ? std::string(b, n) : "";
+    for (int up = 0; up < 3; up++) {  // beside the program, or above build/dev
+      d = d.substr(0, d.rfind('/'));
+      if (!access((d + "/cities").c_str(), R_OK)) return d + "/cities";
+    }
+#endif
+    return getcwd(b, sizeof b) ? std::string(b) + "/cities" : "cities";
+  }
+  static std::vector<std::string> list() {  // files, sorted
+    std::vector<std::string> o;
+    if (DIR *d = opendir(folder().c_str())) {
+      while (dirent *e = readdir(d)) {
+        const std::string s = e->d_name;
+        if (s.size() > 5 && s.compare(s.size() - 5, 5, ".city") == 0) o.push_back(s.substr(0, s.size() - 5));
+      }
+      closedir(d);
+    }
+    std::sort(o.begin(), o.end());
+    return o;
+  }
+
+  bool load(const std::string &nm) {
+    const std::string path = folder() + "/" + nm + ".city";
+    FILE *f = fopen(path.c_str(), "rb");
+    if (!f) return false;
+    fseek(f, 0, SEEK_END);
+    all.resize((size_t)ftell(f));
+    rewind(f);
+    const bool ok = fread(all.data(), 1, all.size(), f) == all.size();
+    fclose(f);
+    uint32_t h[4] = {};
+    if (ok && all.size() > 16) memcpy(h, all.data(), 16);
+    if (memcmp(h, "GRDC", 4) || h[1] != 1 || 16 + (size_t)h[3] > all.size()) {
+      fprintf(stderr, "%s is no city this version can read\n", path.c_str());
+      return false;
+    }
+    const std::vector<uint8_t> b = inflate_(all.data() + 16, h[3], h[2]);
+    if (b.empty()) return false;
+    dir = 16 + h[3];
+    In in{b.data(), b.data() + b.size()};
+    file = nm;
+    name = in.s();
+    tag = in.s();
+    credit = in.s();
+    in.g<double>();
+    in.g<double>();
+    x0 = in.g<float>();
+    z0 = in.g<float>();
+    nx = (int)in.g<uint32_t>();
+    nz = (int)in.g<uint32_t>();
+    x1 = x0 + nx * T;
+    z1 = z0 + nz * T;
+    spawn.x = in.g<float>();
+    spawn.z = in.g<float>();
+    str.resize(in.g<uint32_t>());
+    for (auto &s : str) s = in.s();
+    node.resize(in.g<uint32_t>());
+    for (auto &n : node) {
+      n.p.x = in.g<float>();
+      n.p.y = in.g<float>();
+      n.p.z = in.g<float>();
+      n.signal = in.g<uint8_t>();
+      n.group.x = in.g<float>();
+      n.group.y = in.g<float>();
+    }
+    road.resize(in.g<uint32_t>());
+    roadsIn.resize((size_t)nx * nz);
+    for (size_t i = 0; i < road.size(); i++) {
+      TownRoad &r = road[i];
+      r.name = in.g<uint16_t>();
+      r.rank = in.g<uint8_t>();
+      r.fwd = in.g<uint8_t>();
+      r.back = in.g<uint8_t>();
+      r.flags = in.g<uint8_t>();
+      r.hw = in.g<float>();
+      r.spd = in.g<float>();
+      r.n0 = (int)in.g<uint32_t>();
+      r.n1 = (int)in.g<uint32_t>();
+      r.p.resize(in.g<uint16_t>());
+      for (auto &q : r.p) {
+        q.x = in.g<float>();
+        q.y = in.g<float>();
+        q.z = in.g<float>();
+      }
+      for (size_t k = 1; k < r.p.size(); k++)
+        for (int a = ix(std::min(r.p[k].x, r.p[k - 1].x) - 12); a <= ix(std::max(r.p[k].x, r.p[k - 1].x) + 12); a++)
+          for (int c = iz(std::min(r.p[k].z, r.p[k - 1].z) - 12); c <= iz(std::max(r.p[k].z, r.p[k - 1].z) + 12); c++) {
+            auto &v = roadsIn[(size_t)c * nx + a];
+            if (v.empty() || v.back() != (int)i) v.push_back((int)i);
+          }
+    }
+    district.resize(in.g<uint32_t>());
+    for (auto &d : district) {
+      d.kind = 0;
+      d.name = in.g<uint16_t>();
+      d.p.x = in.g<float>();
+      d.p.y = in.g<float>();
+    }
+    poi.resize(in.g<uint32_t>());
+    for (auto &d : poi) {
+      d.kind = in.g<uint8_t>();
+      d.name = in.g<uint16_t>();
+      d.p.x = in.g<float>();
+      d.p.y = in.g<float>();
+    }
+    rail.resize(in.g<uint32_t>());
+    for (auto &r : rail) {
+      r.resize(in.g<uint16_t>());
+      for (auto &q : r) {
+        q.x = in.g<float>();
+        q.y = in.g<float>();
+      }
+    }
+    tower.resize(in.g<uint32_t>());
+    for (auto &t : tower) {
+      t.h = in.g<float>();
+      t.seed = in.g<uint16_t>();
+      for (auto &q : t.p) {
+        q.x = in.g<float>();
+        q.y = in.g<float>();
+      }
+    }
+    if (in.p + (size_t)nx * nz * 1024 != in.e) {
+      fprintf(stderr, "%s is damaged\n", path.c_str());
+      return false;
+    }
+    over.assign(in.p, in.e);
+    tile = std::vector<std::atomic<TownTile *>>((size_t)nx * nz);
+    for (auto &t : tile) t = nullptr;
+    return on = true;
+  }
+  int ix(float x) const { return std::max(0, std::min(nx - 1, (int)floorf((x - x0) / T))); }
+  int iz(float z) const { return std::max(0, std::min(nz - 1, (int)floorf((z - z0) / T))); }
+  const char *text(int i) const { return str[i].c_str(); }
+  TownClass rough(float x, float z) const {  // from the overview: for places far away
+    const int a = (int)floorf((x - x0) / 8), b = (int)floorf((z - z0) / 8);
+    return a < 0 || b < 0 || a >= nx * 32 || b >= nz * 32 ? TC_GRASS : (TownClass)over[(size_t)b * nx * 32 + a];
+  }
+  // A tile is unpacked when first asked for and stays: all of a large city is some 100 MB. Any thread.
+  const TownTile &get(int a, int b) const {
+    std::atomic<TownTile *> &s = tile[(size_t)b * nx + a];
+    if (TownTile *t = s.load(std::memory_order_acquire)) return *t;
+    std::lock_guard<std::mutex> l(lock[(a + b * 5) & 15]);
+    if (TownTile *t = s.load(std::memory_order_acquire)) return *t;
+    TownTile *t = parse(a, b);
+    s.store(t, std::memory_order_release);
+    return *t;
+  }
+  TownTile *parse(int a, int b) const {
+    TownTile *t = new TownTile;
+    t->x0 = x0 + a * T;
+    t->z0 = z0 + b * T;
+    uint32_t d[3];
+    memcpy(d, &all[dir + ((size_t)b * nx + a) * 12], 12);
+    if (!d[1] || (size_t)d[0] + d[1] > all.size()) return t;
+    const std::vector<uint8_t> u = inflate_(&all[d[0]], d[1], d[2]);
+    if (u.empty()) return t;
+    In in{u.data(), u.data() + u.size()};
+    auto xy = [&] {
+      const float x = in.g<int16_t>() / 64.f, z = in.g<int16_t>() / 64.f;
+      return vec2{t->x0 + x, t->z0 + z};
+    };
+    t->layer.resize(in.g<uint8_t>());
+    for (size_t k = 0; k < t->layer.size(); k++) {
+      TownLayer &l = t->layer[k];
+      l.k = (TownClass)in.g<uint8_t>();
+      l.v.resize(in.g<uint32_t>());
+      l.i.resize(in.g<uint32_t>());
+      for (auto &q : l.v) q = xy();
+      for (auto &q : l.i) q = l.v.size() < 65536 ? in.g<uint16_t>() : in.g<uint32_t>();
+      for (uint32_t i = 0; i + 2 < l.i.size(); i += 3) {
+        vec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f};
+        for (int c = 0; c < 3; c++) {
+          const vec2 q = l.v[l.i[i + c]];
+          lo = {std::min(lo.x, q.x), std::min(lo.y, q.y)};
+          hi = {std::max(hi.x, q.x), std::max(hi.y, q.y)};
+        }
+        auto c = [](float v) { return std::max(0, std::min(31, (int)floorf(v / 8))); };
+        for (int z = c(lo.y - t->z0); z <= c(hi.y - t->z0); z++)
+          for (int x = c(lo.x - t->x0); x <= c(hi.x - t->x0); x++) t->bin[z * 32 + x].push_back((uint32_t)k << 24 | i / 3);
+      }
+    }
+    for (auto &e : t->edge) {
+      e.resize(in.g<uint32_t>());
+      for (auto &q : e) {
+        const vec2 m = xy(), n = xy();
+        q = {m.x, m.y, n.x, n.y};
+      }
+    }
+    t->house.resize(in.g<uint16_t>());
+    for (auto &h : t->house) {
+      h.kind = in.g<uint8_t>();
+      h.floors = in.g<uint8_t>();
+      h.H = in.g<uint16_t>() * .01f;
+      h.seed = in.g<uint16_t>();
+      h.front = in.g<uint32_t>();
+      h.main = in.g<uint8_t>();
+      h.name = in.g<uint16_t>();
+      h.p.resize(in.g<uint8_t>());
+      for (auto &q : h.p) q = xy();
+      h.part.resize(in.g<uint8_t>());
+      for (auto &q : h.part) {
+        q.resize(in.g<uint8_t>());
+        for (auto &i : q) i = in.g<uint8_t>();
+      }
+    }
+    t->tree.resize(in.g<uint16_t>());
+    for (auto &q : t->tree) {
+      q.p = xy();
+      q.kind = in.g<uint8_t>();
+      q.size = in.g<uint8_t>();
+    }
+    return t;
+  }
+  TownClass at(float x, float z) const {
+    if (!(x >= x0 && z >= z0 && x < x1 && z < z1)) return TC_GRASS;
+    return get(ix(x), iz(z)).at(x, z);
+  }
+  static bool low(TownClass k) { return k == TC_ROAD || k == TC_LOT || k == TC_DECK; }  // level with the road; the rest is a kerb higher
+  int districtOf(float x, float z) const {
+    int b = 0;
+    float bd = 1e30f;
+    for (size_t i = 0; i < district.size(); i++) {
+      const float d = (district[i].p.x - x) * (district[i].p.x - x) + (district[i].p.y - z) * (district[i].p.y - z);
+      if (d < bd) {
+        bd = d;
+        b = (int)i;
+      }
+    }
+    return b;
+  }
+};
+static Town gTown;
+// Where a new game starts, and where the player goes when there is nowhere else.
+static vec3 startAt() { return gTown.on ? vec3{gTown.spawn.x, .2f, gTown.spawn.z} : vec3{-33, 0, -1}; }

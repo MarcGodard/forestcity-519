@@ -624,7 +624,7 @@ struct Hud {
       askT = .25f;
       distNew = districtAt(s.pos);
       streetNew = address(gMap.nameAt(s.pos), s.pos);
-      if (distNew == DS_PARK || streetNew == DS_NAME[distNew]) streetNew.clear();
+      if (distNew == DS_PARK || streetNew == districtName(distNew)) streetNew.clear();
       if (distNew != dist || streetNew != street)
         newT += .25f;
       else
@@ -655,7 +655,7 @@ struct Hud {
       const float up = b > .01f ? 1.f : 0.f;
       lift = a < .3f ? up : damp(lift, up, 16, dt);
       y -= 32 * lift;
-      std::string n = DS_NAME[dist];
+      std::string n = districtName(dist);
       Fx f = ol(2.8f, Ink::NIGHT, 2);
       f.track = .02f;
       Ink::Turn r(ink, 30, y, -.03f);

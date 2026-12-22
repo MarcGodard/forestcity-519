@@ -629,6 +629,7 @@
   }
   // Lamp housings on the corner posts of a junction. The traffic system lights them.
   static void signalHeads(int node, std::vector<SignalHead> &out) {
+    if (gTown.on) return townHeads(node, out);
     out.clear();
     const Junction &j = gMap.node[node];
     bool in[4] = {false, false, false, false};
@@ -1290,6 +1291,7 @@
   };                                                                                    // art: which sign, show, hotel...
   static bool drives(int k) { return k == MD_GARAGE || k == MD_GATE || k == MD_FIRE; }  // needs a lowered kerb
   static const char *tradesAt(vec2 c, bool ave) {                                       // what is sold around here
+    if (gTown.on) return "dpbrsvyxeohcjqm";
     int av = (int)clampf(roundf((c.x - AV_X0) / AV_P), 0, AV_N - 1), d = districtAt({c.x, 0, c.y});
     if (d == DS_GARMENT) return ave && av == A8 ? "dpfsvemy" : "ffffodym";
     if (d == DS_THEATER) return ave ? "ssterydvpxc" : "rrbbtyr";

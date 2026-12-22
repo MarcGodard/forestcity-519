@@ -82,6 +82,7 @@
 #include "src/math.h"
 #include "src/renderer.h"
 #include "src/signage.h"
+#include "src/city_pack.h"
 #include "src/map.h"
 #include "src/world_kit.h"
 #include "src/world_stream.h"

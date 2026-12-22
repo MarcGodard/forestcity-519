@@ -75,7 +75,7 @@ struct TrickRec {
 
 enum SkState { SK_GROUND, SK_AIR, SK_GRIND, SK_BAIL };
 struct Skater {
-  vec3 pos{-33, 0, -1}, vel, up{0, 1, 0}, n{0, 1, 0};
+  vec3 pos = startAt(), vel, up{0, 1, 0}, n{0, 1, 0};
   float yaw = 0;
   int stance = 1;
   SkState st = SK_GROUND;

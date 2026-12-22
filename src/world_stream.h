@@ -1,14 +1,16 @@
 // ---- the loaded city ---------------------------------------------------------
 static void paintBikes();
 static void paintPlaces();
-enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_WATER };
+enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_WATER, TK_TOWN, TK_LAND };  // TK_TOWN: tile a, b of a city pack. TK_LAND: what lies beyond the loaded ones
 struct Tile {
   enum State { EMPTY, QUEUED, BUILT, LIVE };
   int id = 0;
   TileKind kind = TK_BLOCK;
   int a = 0, b = 0;
   float x0 = 0, x1 = 0, z0 = 0, z1 = 0;
-  std::atomic<int> state{EMPTY};  // a, b: which block, street or cell of its kind
+  std::atomic<int> state{EMPTY}, afar{EMPTY};  // afar: the far look, which a city pack loads and drops too
+  Cooked cf;
+   // a, b: which block, street or cell of its kind
   GpuMesh mesh, glass, far;
   Kit *kit = nullptr;
   Cooked cm, cg;
@@ -62,7 +64,7 @@ struct Slots {
 
 struct World {
   static constexpr float GC = 8, PAD = 1.3f, NEAR_R = 150, DROP_R = 230, SWAP = .7f;
-  static const int GX = 512, GZ = 340;  // collision cells; NEAR_R: tiles closer than this are built in full, and dropped beyond DROP_R; SWAP: seconds in which
+  static const int GX = 512, GZ = 512;  // collision cells; NEAR_R: tiles closer than this are built in full, and dropped beyond DROP_R; SWAP: seconds in which
                                         // one look melts into the other
   std::vector<Solid> sol;
   std::vector<Rail> rails;
@@ -73,7 +75,7 @@ struct World {
   mutable std::vector<uint32_t> mark;
   mutable uint32_t stamp = 0;
   std::vector<std::unique_ptr<Tile>> tile;
-  vec3 fountain{-17, 0, 18.5f};
+  vec3 fountain = gTown.on ? vec3{1e5f, 0, 1e5f} : vec3{-17, 0, 18.5f};
   float fountainR = 3.7f, fountainY = .42f;
   int version = 0;
   GpuMesh propMesh[PR_COUNT], propGlass[PR_COUNT];
@@ -81,13 +83,15 @@ struct World {
   int live = 0;  // version changes whenever the loaded set does
 
   // ---- queries. Indices into sol, rails and props stay valid while their tile is loaded ----
-  static int cx(float x) { return std::max(0, std::min(GX - 1, (int)floorf((x + 2060) / GC))); }
-  static int cz(float z) { return std::max(0, std::min(GZ - 1, (int)floorf((z + 1480) / GC))); }
+  // A window that wraps round: only what is near the player is ever loaded, so a map of any size shares these cells. Loops count whole cells and wrap at the end.
+  static int cx(float x) { return (int)floorf((x + 2060) / GC); }
+  static int cz(float z) { return (int)floorf((z + 1480) / GC); }
+  static int slotOf(int a, int b) { return (b & (GZ - 1)) * GX + (a & (GX - 1)); }
   // Calls fn(index, solid) for every solid whose footprint may come within r of (x, z); fn returns true to stop.
   template <class F>
   void near(float x, float z, float r, F &&fn) const {
     if (r <= PAD) {
-      for (int i : cell[cz(z) * GX + cx(x)])
+      for (int i : cell[slotOf(cx(x), cz(z))])
         if (fn(i, sol[i])) return;
       return;
     }
@@ -95,7 +99,7 @@ struct World {
     int a0 = cx(x - r), a1 = cx(x + r), b0 = cz(z - r), b1 = cz(z + r);
     for (int b = b0; b <= b1; b++)
       for (int a = a0; a <= a1; a++)
-        for (int i : cell[b * GX + a])
+        for (int i : cell[slotOf(a, b)])
           if (mark[i] != stamp) {
             mark[i] = stamp;
             if (fn(i, sol[i])) return;
@@ -107,7 +111,7 @@ struct World {
     int a0 = cx(x - r), a1 = cx(x + r), b0 = cz(z - r), b1 = cz(z + r);
     for (int b = b0; b <= b1; b++)
       for (int a = a0; a <= a1; a++)
-        for (int i : rcell[b * GX + a])
+        for (int i : rcell[slotOf(a, b)])
           if (std::find(seen.begin(), seen.end(), i) == seen.end()) {
             seen.push_back(i);
             fn(i, rails[i]);
@@ -129,7 +133,7 @@ struct World {
   // The highest surface at (x, z) that is not above yMax; the land itself when nothing stands there.
   Ground ground(float x, float z, float yMax) const {
     Ground g{terrainY(x, z), terrainN(x, z), inPark(x, z) ? Kit::parkSurf(x, z) : terrainFlat(x, z) ? SF_ASPHALT : SF_DIRT, -1};
-    for (int i : cell[cz(z) * GX + cx(x)]) {
+    for (int i : cell[slotOf(cx(x), cz(z))]) {
       const Solid &s = sol[i];
       float u, v;
       if (!s.local(x, z, u, v)) continue;
@@ -150,7 +154,7 @@ struct World {
   bool collide(vec3 &p, float r, float step, float height, vec3 &nOut, int ignore = -1, int *who = nullptr) const {
     bool hit = false;
     nOut = {0, 0, 0};
-    for (int i : cell[cz(p.z) * GX + cx(p.x)]) {
+    for (int i : cell[slotOf(cx(p.x), cz(p.z))]) {
       const Solid &s = sol[i];
       if (i == ignore || s.y0 > p.y + height || cone(s)) continue;
       float u, v;
@@ -175,7 +179,7 @@ struct World {
     float gx = (o.x + 2060) / GC, gz = (o.z + 1480) / GC, tx = d.x > 0 ? (floorf(gx) + 1 - gx) * hx : (gx - floorf(gx)) * hx,
           tz = d.z > 0 ? (floorf(gz) + 1 - gz) * hz : (gz - floorf(gz)) * hz, t = 0;
     for (int guard = 0; guard < 1200; guard++) {
-      for (int i : cell[b * GX + a])
+      for (int i : cell[slotOf(a, b)])
         if (mark[i] != stamp) {
           mark[i] = stamp;
           const Solid &s = sol[i];
@@ -195,7 +199,6 @@ struct World {
         b += d.z > 0 ? 1 : -1;
         tz += hz;
       }
-      if (a < 0 || b < 0 || a >= GX || b >= GZ) break;
     }
     return best;
   }
@@ -268,7 +271,15 @@ struct World {
     t->z1 = z1;
     tile.push_back(std::move(t));
   }
+  static constexpr float FAR_R = 1500, FAR_DROP = 1750;  // city packs only
   void listTiles() {
+    if (gTown.on) {
+      for (int b = 0; b < gTown.nz; b++)
+        for (int a = 0; a < gTown.nx; a++) addTile(TK_TOWN, a, b, gTown.x0 + a * Town::T, gTown.x0 + (a + 1) * Town::T, gTown.z0 + b * Town::T, gTown.z0 + (b + 1) * Town::T);
+      addTile(TK_LAND, 0, 0, gTown.x0, gTown.x1, gTown.z0, gTown.z1);
+      addTile(TK_LAND, 1, 0, gTown.x0, gTown.x1, gTown.z0, gTown.z1);
+      return;
+    }
     for (auto &b : gMap.block)
       if (b.special != BK_PARK) addTile(TK_BLOCK, b.id, 0, avX(b.i), avX(b.i + 1), stZ(b.n + 1), stZ(b.n));
     for (int n = ST_LO; n < ST_HI; n++) {
@@ -314,6 +325,9 @@ struct World {
       case TK_JERSEY:
         k.jerseyNear(t.x0, t.x1, t.z0, t.z1);
         break;
+      case TK_TOWN:
+        k.townTile(t.a, t.b, true);
+        break;
       default:
         break;
     }
@@ -346,6 +360,12 @@ struct World {
         break;
       case TK_WATER:
         k.waterFar();
+        break;
+      case TK_TOWN:
+        k.townTile(t.a, t.b, false);
+        break;
+      case TK_LAND:
+        k.townHorizon();
         break;
     }
   }
@@ -393,7 +413,7 @@ struct World {
       vec2 r = s.reach();
       int a0 = cx(s.cx - r.x - PAD), a1 = cx(s.cx + r.x + PAD), b0 = cz(s.cz - r.y - PAD), b1 = cz(s.cz + r.y + PAD);
       for (int b = b0; b <= b1; b++)
-        for (int a = a0; a <= a1; a++) cell[b * GX + a].push_back(t.sol0 + i);
+        for (int a = a0; a <= a1; a++) cell[slotOf(a, b)].push_back(t.sol0 + i);
     }
     for (int i = 0; i < t.nrail; i++) {
       Rail &r = rails[t.rail0 + i] = k.rails[i];
@@ -428,7 +448,7 @@ struct World {
     int last = -1;
     for (float s = 0;; s += GC * .45f) {
       vec3 p = r.at(std::min(s, r.total));
-      int c = cz(p.z) * GX + cx(p.x);
+      int c = slotOf(cx(p.x), cz(p.z));
       if (c != last) f(g[c]);
       last = c;
       if (s >= r.total) break;
@@ -445,7 +465,7 @@ struct World {
       int a0 = cx(s.cx - r.x - PAD), a1 = cx(s.cx + r.x + PAD), b0 = cz(s.cz - r.y - PAD), b1 = cz(s.cz + r.y + PAD);
       for (int b = b0; b <= b1; b++)
         for (int a = a0; a <= a1; a++) {
-          auto &c = cell[b * GX + a];
+          auto &c = cell[slotOf(a, b)];
           c.erase(std::remove_if(c.begin(), c.end(), [&](int q) { return q >= t.sol0 && q < t.sol0 + t.nsol; }), c.end());
         }
     }
@@ -477,12 +497,12 @@ struct World {
   std::vector<std::thread> pool;
   std::mutex mx;
   std::condition_variable cv;
-  std::deque<Tile *> jobs;
+  std::deque<std::pair<Tile *, bool>> jobs;  // true: the far look
   bool stop = false;
   int workers = 1;
   void run() {
     for (;;) {
-      Tile *t;
+      std::pair<Tile *, bool> t;
       {
         std::unique_lock<std::mutex> l(mx);
         cv.wait(l, [&] { return stop || !jobs.empty(); });
@@ -490,7 +510,13 @@ struct World {
         t = jobs.front();
         jobs.pop_front();
       }
-      prepare(*t);
+      if (t.second) {
+        Kit k;
+        buildFar(*t.first, k);
+        t.first->cf = cook(k.mesh, 128);
+        t.first->afar = Tile::BUILT;
+      } else
+        prepare(*t.first);
     }
   }
   void shut() {
@@ -542,6 +568,21 @@ struct World {
       if (!proto[i].glass.i.empty()) propGlass[i].upload(proto[i].glass);
     }
     listTiles();
+    if (gTown.on) {
+      for (auto &t : tile)
+        if (t->kind == TK_LAND && !t->a) {
+          Kit k;
+          buildFar(*t, k);
+          t->far.commit(cook(k.mesh, 512));
+        }
+      Kit k;
+      k.townTowers(nullptr);
+      if (!k.mesh.i.empty()) tile.back()->far.commit(cook(k.mesh, 512));
+      show(.72f);
+      workers = std::max(2, std::min(8, (int)std::thread::hardware_concurrency() - 3));
+      for (int i = 0; i < workers; i++) pool.emplace_back([this] { run(); });
+      return;
+    }
     const int n = (int)tile.size(), PART = 90;  // a part at a time, so that the next one finds the memory of the last
     for (int a = 0; a < n; a += PART) {
       std::vector<Cooked> far(std::min(PART, n - a));
@@ -557,14 +598,55 @@ struct World {
     workers = std::max(2, std::min(6, (int)std::thread::hardware_concurrency() - 3));
     for (int i = 0; i < workers; i++) pool.emplace_back([this] { run(); });
   }
+  // City packs: the far look of every tile within FAR_R, nearest first, a few at a time.
+  void farStream(vec3 p, bool block) {
+    for (;;) {
+      std::vector<Tile *> want;
+      int busy = 0, done = 0;
+      for (auto &t : tile) {
+        if (t->kind != TK_TOWN) continue;
+        const float d = t->dist(p);
+        const int s = t->afar;
+        if (s == Tile::QUEUED) busy++;
+        if (s == Tile::BUILT && (block || done < 3)) {
+          if (!t->cf.i.empty()) t->far.commit(t->cf);
+          t->cf = Cooked();
+          t->afar = Tile::LIVE;
+          done++;
+          version++;
+        } else if (s == Tile::LIVE && d > FAR_DROP) {
+          t->far.free();
+          t->far = GpuMesh();
+          t->afar = Tile::EMPTY;
+        } else if (s == Tile::EMPTY && d < (block ? 700 : FAR_R)) {
+          t->d = d;
+          want.push_back(t.get());
+        }
+      }
+      std::sort(want.begin(), want.end(), [](Tile *a, Tile *b) { return a->d < b->d; });
+      {
+        std::lock_guard<std::mutex> l(mx);
+        for (Tile *t : want) {
+          if (!block && busy >= workers * 2) break;
+          t->afar = Tile::QUEUED;
+          jobs.push_back({t, true});
+          busy++;
+        }
+      }
+      cv.notify_all();
+      if (!block || (want.empty() && !busy)) return;
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+  }
   // Keeps the right tiles loaded around p; v lets it look ahead. Call once per frame. With block set it finishes everything in range before returning.
   void stream(vec3 p, vec3 v, bool block = false) {
+    if (gTown.on) farStream(p, block);
     for (;;) {
       std::vector<Tile *> want;
       int busy = 0;
       vec3 q = p + v * 1.6f;
       for (auto &t : tile) {
-        if (t->kind == TK_WATER) continue;
+        if (t->kind == TK_WATER || t->kind == TK_LAND) continue;
         t->d = std::min(t->dist(p), t->dist(q));
         int s = t->state;
         if (s == Tile::QUEUED) busy++;
@@ -586,7 +668,7 @@ struct World {
         for (Tile *t : want) {
           if (!block && busy >= workers + 1) break;
           t->state = Tile::QUEUED;
-          jobs.push_back(t);
+          jobs.push_front({t, false});
           busy++;
         }
       }
@@ -604,7 +686,7 @@ struct World {
         done++;
       }
       for (auto &t : tile)
-        if (t->state != Tile::LIVE && t->kind != TK_WATER) gap |= block ? t->d < NEAR_R : t->d < 1;
+        if (t->state != Tile::LIVE && t->kind != TK_WATER && t->kind != TK_LAND) gap |= block ? t->d < NEAR_R : t->d < 1;
       if (!gap) return;
       std::this_thread::sleep_for(std::chrono::milliseconds(1));  // the ground under the player must exist before the next step
     }

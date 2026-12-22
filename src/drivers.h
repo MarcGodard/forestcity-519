@@ -52,7 +52,7 @@ struct Streets {
     };
     for (const Road &r : gMap.road)
       add(r.p, r.hw, r.spd, r.n0, r.n1, !r.fwd.empty(), !r.back.empty(), !r.fwd.empty() && !r.back.empty() && (r.kind == RK_AVENUE || r.kind == RK_BRIDGE));
-    {
+    if (!gTown.on) {
       int a = gMap.grid[A10][47], b = gMap.grid[A9][47];
       add({gMap.node[a].p, gMap.node[b].p}, 5, 7, a, b, true, true, false);
     }  // the last one is the skaters' block, closed to traffic but open to a determined driver

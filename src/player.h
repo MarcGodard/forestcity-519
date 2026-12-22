@@ -3930,7 +3930,7 @@ void Police::fly(float dt) {
     float s = 0;
     int w = streets.nearest(who, s);
     vec3 d{1, 0, 0}, t = w >= 0 ? streets.at(2 * w, s, &d) : who;
-    const bool open = w < 0 || len(flat(t - who)) > 45 || inRiver(who.x) || (w < (int)gMap.road.size() && gMap.road[w].kind == RK_BRIDGE);
+    const bool open = w < 0 || len(flat(t - who)) > 45 || inRiver(who.x, who.z) || (w < (int)gMap.road.size() && gMap.road[w].kind == RK_BRIDGE);
     vec3 back = norm(flat(c.p - who) + vec3{.01f, 0, 0});
     if (open)
       c.via = who + back * 24.f + vec3{-d.z, 0, d.x} * 20.f;
@@ -4877,6 +4877,12 @@ struct Lots {
             {VK_POLICE, -492, 628, 2.2f, q, 2.9f},
             {VK_SPORTBIKE, -26.5f, -4.9f, 2.2f, .12f, 1.8f},
             {VK_BMX, -28.6f, 7.7f, 2.2f, -q, 1.2f}};  // the last two: in sight of where the game begins
+    if (gTown.on) {  // something with wheels in sight of where the game begins
+      const vec3 s = startAt();
+      spot = {{VK_SPORTBIKE, s.x + 5, s.z + 1.5f, 2, .4f, 0}, {VK_BMX, s.x - 4, s.z + 3, 2, 1.2f, 0}, {VK_CHOPPER, s.x + 6.5f, s.z + 3.5f, 2, .4f, 0}, {VK_SPORT, s.x + 9, s.z - 4, 2, .4f, 0}};
+      held.resize(spot.size());
+      return;
+    }
     vec3 g = NJ_TRACK[0], f = norm(flat(NJ_TRACK[1] - g)), r{-f.z, 0, f.x};
     for (int i = 0; i < 4; i++) {
       vec3 p = g - f * 7 + r * ((i - 1.5f) * 1.7f);
@@ -4886,7 +4892,7 @@ struct Lots {
   }
   // A clear stall for this vehicle near the spot, once its tile is there to stand on.
   bool place(const Spot &s, vec3 &p) const {
-    float tx = fabsf(s.z - BR_Z) < 20 ? s.x : s.x < -900 ? std::min(s.x, -1262.f) : std::max(s.x, -566.f);
+    float tx = gTown.on || fabsf(s.z - BR_Z) < 20 ? s.x : s.x < -900 ? std::min(s.x, -1262.f) : std::max(s.x, -566.f);
     bool live = false;
     for (auto &t : W.tile) live |= t->state == Tile::LIVE && t->dist({tx, 0, s.z}) <= 0;
     if (!live) return false;

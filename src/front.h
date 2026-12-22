@@ -88,7 +88,7 @@ struct Front {
   };
   int leg = -1;
   float legT = 0;
-  vec3 focus{-33, 0, -1};
+  vec3 focus = startAt();
   static const std::vector<Leg> &legs() {
     static const std::vector<Leg> L = {
         {{-812, 21, 420}, {-742, 33, -150}, {-330, 74, 90}, {-140, 92, -420}, .92f, 18.75f, 13},  // up the Hudson, past the ship and the piers

@@ -10,7 +10,7 @@
 static const int AV_N = 14, ST_LO = 33, ST_HI = 60;  // avenues 12..1 (index 0..13), streets by their number
 static const float AV_P = 176, ST_P = 76, AV_X0 = -440, CURB = .14f, WALK_AV = 5, WALK_ST = 5.5f;
 static const float WATER_Y = -2.2f, SHORE_W = -478, SHORE_E = 1908, NJ_SHORE = -1270, NJ_TOP = -1375, NJ_Y = 40, NJ_LOW = 2, RIVERBED = -9;
-static const float MAP_X0 = -1860, MAP_X1 = 1990, MAP_Z0 = -1410, MAP_Z1 = 1120;  // the player is turned back here
+static float MAP_X0 = -1860, MAP_X1 = 1990, MAP_Z0 = -1410, MAP_Z1 = 1120;  // the player is turned back here
 enum Av { A12, A11, A10, A9, A8, A7, A6, A5, AMAD, APARK, ALEX, A3, A2, A1 };
 static const char *AV_NAME[AV_N] = {"12 AV", "11 AV",      "10 AV",   "9 AV",         "8 AV", "7 AV", "AV OF THE AMERICAS",
                                     "5 AV",  "MADISON AV", "PARK AV", "LEXINGTON AV", "3 AV", "2 AV", "1 AV"};
@@ -34,8 +34,8 @@ static const vec2 BWAY_D = norm(BWAY_B - BWAY_A);  // heading downtown
 static const float PARK_X0 = 277, PARK_X1 = 779, PARK_Z0 = -1420, PARK_Z1 = -926;
 static const vec2 POND{655, -1010};
 static const float POND_R = 46, POND_Y = -.35f;
-static inline bool inPark(float x, float z) { return x > PARK_X0 && x < PARK_X1 && z < PARK_Z1; }
-static inline bool inRiver(float x) { return (x < SHORE_W && x > NJ_SHORE) || x > SHORE_E; }
+static inline bool inPark(float x, float z) { return !gTown.on && x > PARK_X0 && x < PARK_X1 && z < PARK_Z1; }
+static inline bool inRiver(float x, float z) { return gTown.on ? gTown.at(x, z) == TC_WATER : (x < SHORE_W && x > NJ_SHORE) || x > SHORE_E; }
 
 // The bridge: up the 57th Street corridor from 10th Avenue, over 11th and 12th, across the Hudson onto the cliff top.
 static const float BR_Z = -760, BR_HW = 10, BR_OUT = 12.8f, BR_X0 = -98, BR_X1 = -470, BR_X2 = NJ_TOP, BR_Y1 = 28, BR_YM = 43, BR_TOWER_E = -590,
@@ -401,17 +401,21 @@ static float parkHill(float x, float z) {
 }
 // Height of the land itself (no kerbs, decks or buildings).
 static float terrainY(float x, float z) {
+  if (gTown.on) {
+    const TownClass k = gTown.at(x, z);
+    return k == TC_WATER ? RIVERBED : Town::low(k) ? 0 : CURB;
+  }
   if (x >= SHORE_W && x <= SHORE_E) return inPark(x, z) ? parkHill(x, z) : 0;
   return x > SHORE_E ? RIVERBED : njY(x, z);
 }
-static inline bool terrainFlat(float x, float z) { return x >= SHORE_W && x <= SHORE_E ? !inPark(x, z) : x < NjLand::CX0 && !inPit(x, z); }
+static inline bool terrainFlat(float x, float z) { return !gTown.on && x >= SHORE_W && x <= SHORE_E ? !inPark(x, z) : x < NjLand::CX0 && !inPit(x, z); }
 static vec3 terrainN(float x, float z) {
-  if (terrainFlat(x, z)) return {0, 1, 0};
+  if (gTown.on || terrainFlat(x, z)) return {0, 1, 0};
   const float e = .4f;
   return norm(vec3{terrainY(x - e, z) - terrainY(x + e, z), 2 * e, terrainY(x, z - e) - terrainY(x, z + e)});
 }
 static inline float waterY(float x, float z) {
-  return inRiver(x) ? WATER_Y : len(vec2{x, z} - POND) < POND_R + 6 && inPark(x, z) ? POND_Y : -1e9f;
+  return inRiver(x, z) ? WATER_Y : len(vec2{x, z} - POND) < POND_R + 6 && inPark(x, z) ? POND_Y : -1e9f;
 }  // surface height, or far below when there is none
 
 // ---- blocks ----------------------------------------------------------------
@@ -504,7 +508,10 @@ static int specialAt(int i, int n) {
   if (i >= A8 && i <= A6 && n >= 59) return BK_PARK;
   return BK_CITY;
 }
+enum { DS_TOWN = 100 };  // district i of a city pack is DS_TOWN + i
+static const char *districtName(int d) { return d >= DS_TOWN ? gTown.district.empty() ? "" : gTown.text(gTown.district[d - DS_TOWN].name) : DS_NAME[d]; }
 static int districtAt(vec3 p) {
+  if (gTown.on) return DS_TOWN + gTown.districtOf(p.x, p.z);
   if (p.x < NJ_SHORE || onFill(p.x, p.z)) return DS_JERSEY;
   if (fabsf(p.z - BR_Z) < 16 && p.x < BR_X0 && p.y > 4) return DS_BRIDGE;
   if (p.x < SHORE_W || p.x > SHORE_E) return p.x < SHORE_W && p.y > -1 ? DS_PIERS : DS_RIVER;
@@ -553,7 +560,7 @@ struct RoadMap {
   int grid[AV_N][ST_HI + 1], join = -1;  // join: where the ramps meet the bridge
   std::vector<std::vector<int>> bin;
   static constexpr float BIN = 48;
-  static const int BX = 82, BZ = 54;  // lanes hashed by where they pass
+  int BX = 82, BZ = 54;  // lanes hashed by where they pass
 
   static void seal(Lane &l) {
     l.d.assign(l.p.size(), 0);
@@ -570,7 +577,7 @@ struct RoadMap {
     if (dir) *dir = norm(e);
     return l.p[k - 1] + e * (L > 1e-4f ? (s - l.d[k - 1]) / L : 0);
   }
-  static int binOf(float x, float z) {
+  int binOf(float x, float z) const {
     int a = (int)floorf((x - MAP_X0) / BIN), b = (int)floorf((z - MAP_Z0) / BIN);
     return a < 0 || b < 0 || a >= BX || b >= BZ ? -1 : b * BX + a;
   }
@@ -657,6 +664,14 @@ struct RoadMap {
     auto trim = [&](std::vector<vec3> v, int na, int nb) {
       auto cut = [&](std::vector<vec3> &w, int nd) {
         const Junction &j = node[nd];
+        if (gTown.on) {  // roads come from anywhere: the same distance whatever the heading
+          const float R_ = j.rx < 1 ? .4f : j.rx + 4.2f;
+          while (w.size() > 2 && len(flat(w[1] - j.p)) < R_ + 1) w.erase(w.begin());
+          const vec3 e = w[1] - w[0];
+          const float L = len(e);
+          w[0] += e / L * std::min(std::max(0.f, R_ - len(flat(w[0] - j.p))), L * .45f);
+          return;
+        }
         while (w.size() > 2 && fabsf(w[1].x - j.p.x) < j.rx + 4 && fabsf(w[1].z - j.p.z) < j.rz + 4) w.erase(w.begin());
         vec3 d = w[1] - w[0];
         float L = len(d);
@@ -815,7 +830,7 @@ struct RoadMap {
       return;
     }
     const vec3 rc{264, 0, -912};
-    if (len(node[nd].p - rc) < 1) {  // the rotary: everybody goes counter-clockwise round the column
+    if (!gTown.on && len(node[nd].p - rc) < 1) {  // the rotary: everybody goes counter-clockwise round the column
       auto ang = [&](vec3 p) { return atan2f(p.z - rc.z, p.x - rc.x); };
       float a0 = ang(p0), sw = a0 - ang(p1), ring = l.idx == 0 ? 6.3f : 8.9f;  // between the column and the crossings, off both
       while (sw <= 0) sw += TAU;
@@ -896,9 +911,84 @@ struct RoadMap {
           }
       }
   }
+  void hash() {
+    bin.assign((size_t)BX * BZ, {});
+    for (int id = 0; id < (int)lane.size(); id++) {
+      int last = -1;
+      const Lane &l = lane[id];
+      for (float s = 0; s <= l.len + 6; s += 6) {
+        vec3 p = at(id, s);
+        int b = binOf(p.x, p.z);
+        if (b >= 0 && b != last && std::find(bin[b].begin(), bin[b].end(), id) == bin[b].end()) bin[b].push_back(id);
+        last = b;
+      }
+    }
+  }
+  // The same graph out of a city pack. Heads for no compass: phases are told by the angle to the junction's first road.
+  void buildTown() {
+    MAP_X0 = gTown.x0 + 30;
+    MAP_X1 = gTown.x1 - 30;
+    MAP_Z0 = gTown.z0 + 30;
+    MAP_Z1 = gTown.z1 - 30;
+    BX = (int)((MAP_X1 - MAP_X0) / BIN) + 2;
+    BZ = (int)((MAP_Z1 - MAP_Z0) / BIN) + 2;
+    std::vector<int> deg(gTown.node.size(), 0);
+    std::vector<float> hw(gTown.node.size(), 0);
+    std::vector<vec2> lead(gTown.node.size());
+    std::vector<int> best(gTown.node.size(), 99);
+    for (auto &r : gTown.road)
+      for (int e = 0; e < 2; e++) {
+        const int n = e ? r.n1 : r.n0;
+        const size_t m = r.p.size();
+        deg[n]++;
+        hw[n] = std::max(hw[n], r.hw);
+        if (r.rank < best[n]) {
+          best[n] = r.rank;
+          lead[n] = norm(e ? vec2{r.p[m - 2].x - r.p[m - 1].x, r.p[m - 2].z - r.p[m - 1].z} : vec2{r.p[1].x - r.p[0].x, r.p[1].z - r.p[0].z});
+        }
+      }
+    // junctions of one group share the first road, else the two halves of a divided road would run on different clocks
+    std::vector<std::pair<vec2, int>> grp;
+    for (size_t i = 0; i < gTown.node.size(); i++) {
+      const Town::Node &n = gTown.node[i];
+      const float r = deg[i] < 2 ? 1.f : deg[i] == 2 ? .2f : hw[i];
+      addNode(n.p, r, r, n.signal);
+      if (n.signal) {
+        node.back().off = (n.group.x + n.group.y) / 13.f;
+        grp.push_back({n.group, (int)i});
+      }
+    }
+    for (auto &a : grp)
+      for (auto &b : grp)
+        if (len(a.first - b.first) < 26 && (best[b.second] < best[a.second] || (best[b.second] == best[a.second] && b.second < a.second))) {
+          best[a.second] = best[b.second];
+          lead[a.second] = lead[b.second];
+          node[a.second].off = node[b.second].off;
+        }
+    static const RoadKind kind[] = {RK_BRIDGE, RK_BRIDGE, RK_AVENUE, RK_STREET, RK_JERSEY, RK_JERSEY};
+    for (auto &r : gTown.road) {
+      auto offs = [&](int n, bool both) {
+        std::vector<float> o;
+        const float w = both ? std::min(3.5f, (r.hw - .25f) / std::max(1, n)) : std::min(3.5f, 2 * r.hw / std::max(1, n));
+        for (int i = 0; i < n; i++) o.push_back(both ? w * (i + .5f) + (r.rank < 5 ? .1f : 0) : w * (i - (n - 1) * .5f));
+        return o;
+      };
+      const size_t l0 = lane.size();
+      addRoad(gTown.text(r.name), kind[std::min(r.rank, 5)], r.p, r.hw, offs(r.fwd, r.back > 0), offs(r.back, true), r.spd, r.n0, r.n1);
+      for (size_t i = l0; i < lane.size(); i++) {
+        Lane &l = lane[i];
+        const vec3 d = norm(flat(l.p.back() - l.p[l.p.size() - 2]));
+        const vec2 q = lead[l.n1];
+        l.phase = fabsf(d.x * q.x + d.z * q.y) > .7f ? 0 : 1;
+      }
+    }
+    connect();
+    hash();
+  }
   void build() {
     for (auto &g : grid)
       for (int &v : g) v = -1;
+    if (gTown.on) return buildTown();
     for (int i = 0; i < AV_N; i++)
       for (int n = ST_LO; n <= ST_HI; n++) {
         if (n == ST_HI && i > A8 && i < A5) continue;
@@ -1018,17 +1108,7 @@ struct RoadMap {
       for (int k = 0; k < 4; k++) addRoad("EAST RIVER DR", RK_STREET, {node[seq[k]].p, node[seq[k + 1]].p}, EDR_HW, two, two, 17.f, seq[k], seq[k + 1]);
     }
     connect();
-    bin.assign(BX * BZ, {});
-    for (int id = 0; id < (int)lane.size(); id++) {
-      int last = -1;
-      const Lane &l = lane[id];
-      for (float s = 0; s <= l.len + 6; s += 6) {
-        vec3 p = at(id, s);
-        int b = binOf(p.x, p.z);
-        if (b >= 0 && b != last && std::find(bin[b].begin(), bin[b].end(), id) == bin[b].end()) bin[b].push_back(id);
-        last = b;
-      }
-    }
+    hash();
     for (int n = ST_LO; n < ST_HI; n++)
       for (int i = 0; i + 1 < AV_N; i++) {
         Block b;
@@ -1058,6 +1138,7 @@ struct RoadMap {
       }
   }
   const Block *blockAt(float x, float z) const {
+    if (gTown.on) return nullptr;
     int i = (int)floorf((x - AV_X0) / AV_P), n = (int)floorf(47 - z / ST_P);
     if (i < 0 || i >= AV_N - 1 || n < ST_LO || n >= ST_HI) return nullptr;
     return &block[(n - ST_LO) * (AV_N - 1) + i];
