@@ -21,8 +21,8 @@ bundle supplies continuity, provenance, and progressive discovery.
 - [Maintenance log](log.md) — newest-first material bundle changes.
 
 Primary human and agent entry points are the
-[README](https://github.com/MarcGodard/gridlock-02/blob/main/README.md) and
-[agent router](https://github.com/MarcGodard/gridlock-02/blob/main/AGENTS.md).
+[README](https://github.com/MarcGodard/forestcity-519/blob/main/README.md) and
+[agent router](https://github.com/MarcGodard/forestcity-519/blob/main/AGENTS.md).
 
 This bundle follows the
 [Open Knowledge Format v0.3 specification](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md).

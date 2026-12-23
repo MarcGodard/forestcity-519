@@ -9,10 +9,10 @@ generated:
   at: "2026-12-22T22:00:00-05:00"
 sources:
   - id: main
-    resource: https://github.com/MarcGodard/gridlock-02/blob/main/gridlock.cpp
+    resource: https://github.com/MarcGodard/forestcity-519/blob/main/gridlock.cpp
     title: gridlock.cpp (include order and section list)
   - id: src
-    resource: https://github.com/MarcGodard/gridlock-02/tree/main/src
+    resource: https://github.com/MarcGodard/forestcity-519/tree/main/src
     title: src/ headers, each opening with its section banner
 ---
 

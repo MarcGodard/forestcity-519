@@ -9,10 +9,10 @@ generated:
   at: "2026-12-22T22:20:00-05:00"
 sources:
   - id: readme
-    resource: https://github.com/MarcGodard/gridlock-02/blob/main/README.md
+    resource: https://github.com/MarcGodard/forestcity-519/blob/main/README.md
     title: Forest City README
   - id: origin
-    resource: https://github.com/MarcGodard/gridlock-02
+    resource: https://github.com/MarcGodard/forestcity-519
     title: origin repository (MarcGodard)
   - id: upstream
     resource: https://github.com/OminousIndustries/gridlock-02
@@ -26,7 +26,7 @@ sources:
 - **upstream** (OminousIndustries/gridlock-02): Bijan Bowen's original release,
   one commit with `gridlock.cpp` as a single file and the two screenshots. The
   game came from a Claude model test.
-- **origin** (MarcGodard/gridlock-02): Marc Godard's fork. Split the program by
+- **origin** (MarcGodard/forestcity-519): Marc Godard's fork. Split the program by
   its own sections into `src/`, added the Linux port (`linux/`, `Makefile`),
   off-screen screenshots (`GRIDLOCK_SHOTS`), and city packs from OpenStreetMap
   with London, Ontario as the first (`cities/london-on.city`). Many feature

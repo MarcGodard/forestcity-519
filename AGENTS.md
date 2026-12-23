@@ -4,7 +4,7 @@
 
 Forest City (until 2026-12-23: GRIDLOCK '02) is an open-world driving, skating and stealing game set in London, Ontario, written as one C++17 program with no external assets: streets, vehicles, people, signs, sounds and music are generated at start-up. It runs on macOS (system frameworks) and Linux (`linux/` stands in for them). Cities come from OpenStreetMap through the Python tools in `tools/`. The original Midtown Manhattan of 2002 is still built in and must keep working, but is off the menu: `./forest-city new-york`. The repository, `gridlock.cpp`, the `GRIDLOCK_*` variables and the save folder keep the old name.
 
-This working copy is a fork of a fork: `upstream` is the original publication (OminousIndustries/gridlock-02) and `origin` is MarcGodard/gridlock-02, where the `src/` split, the Linux port and city packs were developed. Changes here should stay easy to share with `origin`.
+This working copy is a fork of a fork: `upstream` is the original publication (OminousIndustries/gridlock-02) and `origin` is MarcGodard/forestcity-519, where the `src/` split, the Linux port and city packs were developed. Changes here should stay easy to share with `origin`.
 
 Use this authority order:
 

@@ -9,7 +9,7 @@ generated:
   at: "2026-12-22T22:20:00-05:00"
 sources:
   - id: origin
-    resource: https://github.com/MarcGodard/gridlock-02
+    resource: https://github.com/MarcGodard/forestcity-519
     title: origin repository (MarcGodard)
   - id: upstream
     resource: https://github.com/OminousIndustries/gridlock-02
@@ -21,7 +21,7 @@ sources:
 ## Q1. How this copy shares work with origin
 
 - **Open:** should further work here, starting with the London bus, go straight
-  to `origin` (MarcGodard/gridlock-02), through a pull request, or stay local?
+  to `origin` (MarcGodard/forestcity-519), through a pull request, or stay local?
 - **Why it matters:** it decides whether commits here should be shaped for
   Marc's review and whether a new remote is needed.
 - **Known:** the agent context commit `e5102ec` is on `origin/main`, merged by
