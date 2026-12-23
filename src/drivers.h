@@ -271,7 +271,7 @@ struct Pilot {
     k.two = s.cls != VC_CAR;
     float wet = 1 - .24f * gEnv.wet;
     k.lat = k.two ? BG * BTUNE[bikeIdx(c.kind)].turn * tanf(BTUNE[bikeIdx(c.kind)].lean) * (rude ? .56f : .36f) * wet
-                  : CAR_G * s.grip * (rude ? .70f : .46f) * wet *
+                  : CAR_G * s.grip * s.hold * (rude ? .70f : .46f) * wet *
                         (s.mass > 4000 ? .72f
                          : s.cgY > .7f ? .86f
                                        : 1.f);
@@ -290,7 +290,7 @@ struct Pilot {
       float gl = BG * t.turn, lock = tanf(t.steer), lim = std::min(t.lean, atanf(v * v * lock / (wb * gl)));
       return clampf(atanf(v * v * k / gl) / std::max(lim, .02f), -1, 1);
     }
-    float lock = std::min(s.steer, atanf(wb * CAR_G * s.grip * 1.12f / std::max(v * v, 1.f)) + .055f);
+    float lock = std::min(s.steer, atanf(wb * CAR_G * s.grip * s.hold * 1.12f / std::max(v * v, 1.f)) + .055f);
     return clampf(atanf(wb * k) * (1 + v * v * .0011f) / lock, -1, 1);
   }
 

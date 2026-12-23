@@ -22,7 +22,7 @@
 //   churches  walks in at every door of every church and up to the altar
 //   resume  goes on with the game saved in $GRIDLOCK_SAVES
 //   tour  tries every way through every house for sale
-//   me  the slip angle of his own car
+//   me  the slip angle of his own car    springs  how it lies on them, and its side grip (give a span)
 //   cops  a line for every police car that moves, five times a second (give a span)
 //   officer=ahead,right  one on foot who is after the player    folk  where officers and the people in hospitals are, every second (give a span)
 //   junction  what every car near here waits for, every five seconds (give a span)
@@ -73,7 +73,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -527,6 +527,16 @@ struct Take {
             const Vehicle &o = cars.v[hero.veh];
             const float f = dot(o.v, o.fwd()), z = dot(o.v, cross(o.fwd(), vec3{0, 1, 0}));
             fprintf(stderr, "me y %.2f pitch %.0f t %.1f v %.1f slip %.0f surf %d turn %.2f at %.0f %.0f stars %d %s\n", o.p.y - terrainY(o.p.x, o.p.z, o.p.y), asinf(clampf(o.fwd().y, -1, 1)) * 57.3f, t, len(o.v), len(o.v) > 2 ? atan2f(z, f) * 57.3f : 0.f, W.ground(o.p.x, o.p.z, o.p.y + .5f).surf, o.w.y, o.p.x, o.p.z, hero.stars(), police.why.c_str());
+          }
+        } else if (c.what == "springs") {  // how it lies on its springs, ten times a second: height, degrees, side grip in g, springs 0 hanging .. 1 at the stop, wheels down
+          static vec3 v0;
+          if (i % 6 == 0 && hero.veh >= 0) {
+            const Vehicle &o = cars.v[hero.veh];
+            const vec3 a = (o.v - v0) * 10.f;
+            v0 = o.v;
+            fprintf(stderr, "spring t %.1f v %.1f over the ground %.2f pitch %.1f roll %.1f side %.2f along %.2f susp %.2f %.2f %.2f %.2f down %d%d%d%d kerb %.2f\n", t, len(o.v),
+                    o.p.y - W.ground(o.p.x, o.p.z, o.p.y + .5f).y, asinf(clampf(o.fwd().y, -1, 1)) * 57.3f, asinf(clampf(o.right().y, -1, 1)) * 57.3f, dot(a, o.right()) / 9.81f,
+                    dot(a, o.fwd()) / 9.81f, o.susp[0], o.susp[1], o.susp[2], o.susp[3], o.contact[0], o.contact[1], o.contact[2], o.contact[3], o.kerb[1]);
           }
         } else if (c.what == "cops") {  // how the police drive: slip angle in degrees, speed, pedals
           if (i % 12 == 0)

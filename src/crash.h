@@ -56,7 +56,7 @@ struct Hull {
     bool tall = kind == VK_BUS || kind == VK_TRUCK || kind == VK_VAN, car = s.cls == VC_CAR;
     tuck = !car ? .5f : tall ? .97f : .84f;
     low = s.cy - h.y + (car ? .05f : 0);
-    for (int i = 0; i < LX; i++) top[i] = T[kind][i];
+    for (int i = 0; i < LX; i++) top[i] = T[cutOf(kind)][i];
     for (int i = 0; i < LX; i++)
       for (int j = 0; j < LY; j++)
         for (int k = 0; k < LZ; k++) {
@@ -91,7 +91,7 @@ struct Hulls {
   }
   const Hull &operator[](int k) const { return h[k]; }
 };
-static Hulls gHull;  // made before the city is known: Game::init makes the bus again
+static Hulls gHull;  // made before the city is known: Game::init makes them again
 
 // The links of the lattice: along each axis and across every face of its cells.
 struct Links {
@@ -1340,7 +1340,7 @@ static void driveCar(Shell &b, float dt) {
   c.shiftT = std::max(0.f, c.shiftT - dt);
   // steering: as much lock as the tyres can use at this speed, quicker back to the middle, and into a slide by itself
   float wb = s.axF - s.axR, V = sqrtf(sp * sp + side * side), beta = V > 3 && c.gear > 0 ? atan2f(side, sp) * sat((V - 3) / 5) : 0,
-        lock = std::min(s.steer, atanf(wb * G_ * s.grip * 1.12f / std::max(a * a, 1.f)) + .055f), want = c.in.steer * lock;
+        lock = std::min(s.steer, atanf(wb * G_ * s.grip * s.hold * 1.12f / std::max(a * a, 1.f)) + .055f), want = c.in.steer * lock;
   if (sp > 3) want = clampf(want + clampf(beta * (real ? .30f : .62f), -.42f, .42f), -s.steer, s.steer);
   float quick = (fabsf(want) < fabsf(c.steer) || want * c.steer < 0 ? 11 : 6.5f) * f.turn;
   c.steer = damp(c.steer, want, quick, dt);
@@ -1474,7 +1474,7 @@ static void driveCar(Shell &b, float dt) {
       sl = v;
     } else {
       float at = vy / (fabsf(vx) + .9f), curve = sinf(1.45f * atanf(13.5f * at));
-      fy = -curve * F;
+      fy = -curve * F * s.hold;
       float slow = fabsf(vy) * hold * .42f;
       fy = clampf(fy, -slow, slow);
       float brakeF = std::min(std::min(stop, F * .95f), fabsf(vx) * hold * .8f);
@@ -4082,7 +4082,7 @@ static vec3 carSeat(const VehSpec &s, int seat) {
   if (seat == 1)
     a.z = -a.z;
   else if (seat > 1) {
-    a.x -= s.half.x > 5 ? .95f * (seat / 2) + .5f : s.half.x > 3.9f ? 2.6f : .88f;
+    a.x -= s.half.x > 5 ? .95f * (seat / 2) + .5f : s.half.x > 3.9f ? 2.6f : .88f * gFit[(int)(&s - VEH)].x;
     a.z = seat & 1 ? -a.z : a.z;
     a.y += .02f;
   }
@@ -4285,7 +4285,7 @@ struct Hang {
   float t = 0;
   vec3 p, v;
   float a[VP_LAMP_L] = {}, w[VP_LAMP_L] = {};  // a, w: angle and speed of every hinge
-  static bool hatch(int k) { return k == VK_COMPACT || k == VK_SUV; }
+  static bool hatch(int k) { return k = cutOf(k), k == VK_COMPACT || k == VK_SUV; }
   static float rest(int k, int i) {
     return i == VP_HOOD                         ? .07f
            : i == VP_TRUNK                      ? (hatch(k)        ? .10f
@@ -4681,7 +4681,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       } else
         R.inst(&A.sitter[0][o.driver == DR_COP ? CarArt::CREW - 1 : id % (CarArt::CREW - 1)], in({sp.seat.x, std::min(sp.seat.y, f.roofY - .71f), sp.seat.z}));
       if (k == VK_POLICE && id >> 5 & 1) R.inst(&A.sitter[1][CarArt::CREW - 1], in({sp.seat.x, sp.seat.y, -sp.seat.z}));
-      if (k == VK_CAB && !me && !(L & VL_TAXI)) R.inst(&A.sitter[1][(id >> 3) % (CarArt::CREW - 1)], in({-.84f, .60f, id >> 6 & 1 ? .40f : -.40f}));
+      if (k == VK_CAB && !me && !(L & VL_TAXI)) R.inst(&A.sitter[1][(id >> 3) % (CarArt::CREW - 1)], in(vec3{-.84f, .60f, id >> 6 & 1 ? .40f : -.40f} * gFit[k]));
       if (k == VK_BUS)
         for (int q = 0; q < 14; q++)
           if (id >> q & 1) {
