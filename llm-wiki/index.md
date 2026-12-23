@@ -18,6 +18,8 @@ bundle supplies continuity, provenance, and progressive discovery.
   program's section order.
 - [Open questions](open-questions.md) — fork, licence and sharing matters
   waiting on an owner.
+- [Storefronts checked against street photos](storefronts.md): which real
+  shop fronts are confirmed, and how closely each matches, in percent.
 - [Maintenance log](log.md) — newest-first material bundle changes.
 
 Primary human and agent entry points are the
