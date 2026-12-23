@@ -164,7 +164,7 @@ static VehSpec VEH[VK_N] = {
      2,          {-.22f, .76f, 0}, {-.15f, 0, -.7f},   2400},
     {"BMX", VC_BICYCLE,       {.80f, .40f, .30f}, .52f, .25f, .05f, .48f, -.46f, 0, 92, 1.1f, 13.5f, 1.05f, .85f, .75f, .85f, 0,
      1,     {-.18f, .78f, 0}, {-.1f, 0, -.65f},   300},
-    {"LAV 6", VC_CAR, {3.91f, 1.15f, 1.58f}, 1.65f, LAV_R, .40f, LAV_AX[0], LAV_AX[3], LAV_TRACK, 28576, 336, 27.8f, .84f, .58f, .45f, 1.15f, .5f, 10, {1.52f, 1.2f, -.66f},
+    {"LAV 6", VC_CAR, {3.91f, 1.15f, 1.58f}, 1.65f, LAV_R, .40f, LAV_AX[0], LAV_AX[3], LAV_TRACK, 28576, 336, 29.3f, .84f, .58f, .45f, 1.15f, .5f, 10, {1.52f, 1.2f, -.66f},
      {1.9f, 0, -2.1f}, 4500000, .74f}};
 
 // A city pack's bus is today's forty-foot one, longer at both ends than the one New York has. Before anything is built from the table.

@@ -12,7 +12,7 @@ static const float LAV_AX[4] = {2.20f, .90f, -.52f, -1.82f};  // the first two s
 static const float LAV_BUMP = .20f;                           // how far above its place at rest a wheel can go
 
 struct LavArt {
-  static Finish coat(float k = 1) { return S(vec3{.225f, .262f, .185f} * k, M_PLAIN, .82f); }
+  static Finish coat(float k = 1) { return S(vec3{.200f, .213f, .163f} * k, M_PLAIN, .82f); }
   static Finish iron() { return S(0x2e2f2c, M_METAL, .6f, 0, .4f); }
   static Finish glass() { return S(0x10161a, M_METAL, .1f, 0, .4f); }
   // A flat plate that looks away from `in`, whichever way round it is given.
