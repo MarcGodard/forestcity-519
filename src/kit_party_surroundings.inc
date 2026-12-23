@@ -253,7 +253,13 @@
         meter(0, 0, 0);
         break;
       case PR_SHELTER:
-        busShelter(0, 0, 0);
+        if (gTown.on)
+          townShelter(false);
+        else
+          busShelter(0, 0, 0);
+        break;
+      case PR_SHELTER_B:
+        townShelter(true);
         break;
       case PR_BIKERACK:
         bikeRack(0, 0, 0, 2);
@@ -287,10 +293,10 @@
     }
     switch (k) {
       case PR_SIGNAL:
-        mastArm(false);
+        gTown.on ? townMast(0xa8b0b4) : mastArm(false);
         break;
       case PR_SIGNAL_B:
-        mastArm(true);
+        gTown.on ? townMast(0x24282a) : mastArm(true);  // down town, or looking the other way
         break;
       case PR_SIGPOLE:
         shortSignal();
@@ -314,29 +320,38 @@
       }
       case PR_POSTTOP: {
         MB m = mb();
-        m.st = S(0x8a9094, M_METAL, .5f, 0, .2f);
-        m.cyl({0, 0, 0}, {0, .7f, 0}, .11f, .09f, 10, false);
-        m.cyl({0, .7f, 0}, {0, 4.3f, 0}, .065f, .05f, 8, false);
-        m.cyl({0, 4.3f, 0}, {0, 4.38f, 0}, .13f, .17f, 10);
+        m.st = S(0xb0b6b8, M_METAL, .5f, 0, .35f);
+        m.cyl({0, 0, 0}, {0, 5.6f, 0}, .075f, .05f, 8, false);
+        m.cyl({0, 5.6f, 0}, {0, 5.95f, 0}, .07f, .16f, 8, false);  // a funnel
         m.st = S(0xffe2b0, M_GLOW, .5f, .55f);
-        m.cyl({0, 4.38f, 0}, {0, 4.74f, 0}, .13f, .18f, 10, false);
-        m.st = S(0x24282a, M_METAL, .5f, 0, .2f);
-        m.cyl({0, 4.74f, 0}, {0, 4.92f, 0}, .24f, .05f, 10);
-        solid(SOL_CYL, {0, 0, 0}, {.1f, 0, .1f}, 0, 0, 4.8f, 4.8f, SF_METAL, true);
+        m.cyl({0, 5.93f, 0}, {0, 5.96f, 0}, .27f, .27f, 8);
+        m.st = S(0xa4aaac, M_METAL, .5f, 0, .3f);  // and a saucer on it, bright below
+        m.cyl({0, 5.95f, 0}, {0, 6.05f, 0}, .36f, .33f, 12);
+        solid(SOL_CYL, {0, 0, 0}, {.09f, 0, .09f}, 0, 0, 5.9f, 5.9f, SF_METAL, true);
         break;
       }
       case PR_POLE:
-      case PR_POLELAMP: {
-        const bool lit = k == PR_POLELAMP;
+      case PR_POLELAMP:
+      case PR_POLE_NEW:
+      case PR_POLELAMP_NEW:
+      case PR_POLE_MAIN:
+      case PR_POLELAMP_MAIN: {
+        const bool lit = isPoleLamp(k), main = k >= PR_POLE_MAIN;
         MB m = mb();
-        m.st = S(0x9c948a, M_PLAIN, .95f);
-        m.cyl({0, 0, 0}, {0, 12.5f, 0}, .17f, .11f, 8);
-        // the crossarm lies across the wires: along x, or along z where x is the way the light reaches
-        const vec3 u = lit ? vec3{0, 0, 1} : vec3{1, 0, 0}, w{u.z, 0, u.x};
-        const vec3 a = vec3{0, 11.9f, 0} + w * .15f, h = u * 1.15f + w * .05f + vec3{0, .06f, 0};
-        m.bbox(a - h, a + h);
-        m.st = S(0x8c9094, M_STONE, .4f);
-        for (float s : {-1.05f, .35f, 1.05f}) m.cyl(a + u * s, a + u * s + vec3{0, .22f, 0}, .045f, .03f, 6);
+        const Finish wood = S(k == PR_POLE_NEW || k == PR_POLELAMP_NEW ? 0xb8a888 : 0x9c948a, M_PLAIN, .95f), pin = S(0x8c9094, M_STONE, .4f);
+        m.st = wood;
+        m.cyl({0, 0, 0}, {0, PROPS[k].h, 0}, .17f, .11f, 8);
+        if (main)
+          for (float y : {ARM_LO, ARM_HI}) {  // across the wires: along x, which is also the way the light reaches. townWires() hangs its wires on the pins
+            m.st = wood;
+            m.bbox({-1.15f, y - .06f, .1f}, {1.15f, y + .06f, .2f});
+            m.st = pin;
+            for (float x : {-1.05f, -.35f, .35f, 1.05f}) m.cyl({x, y, .15f}, {x, y + .24f, .15f}, .045f, .03f, 5);
+          }
+        else {
+          m.st = pin;
+          m.cyl({0, PROPS[k].h - .02f, 0}, {0, PROPS[k].h + .2f, 0}, .05f, .035f, 6);
+        }
         m.st = S(0x3a3e40, M_METAL, .6f);
         m.cyl({0, 6.45f, 0}, {0, 6.6f, 0}, .17f, .17f, 8, false);
         if (lit) {
@@ -452,16 +467,20 @@
         MB m = mb();
         m.st = S(0x9aa0a2, M_METAL, .45f, 0, .6f);
         m.cyl({0, 0, 0}, {0, 2.75f, 0}, .032f, .032f, 8, false);
-        m.st = S(0x14663c, M_PLAIN, .5f);
-        m.box({0, 2.42f, 0}, {.012f, .30f, .19f});
-        for (float s : {-1.f, 1.f}) {  // a white bus on green, each layer well proud of the last: millimetres flicker from across the road
-          m.st = S(0xf2f2ec, M_PLAIN, .5f);
-          m.box({s * .018f, 2.47f, 0}, {.008f, .085f, .13f});
-          m.box({s * .018f, 2.22f, 0}, {.008f, .05f, .16f});
-          m.st = S(0x14663c, M_PLAIN, .5f);
-          for (float z : {-.075f, 0.f, .075f}) m.box({s * .03f, 2.50f, z}, {.012f, .028f, .028f});
-          m.st = S(0x18181a, M_PLAIN, .6f);
-          for (float z : {-.075f, .075f}) m.box({s * .03f, 2.385f, z}, {.012f, .022f, .022f});
+        const Finish white = S(0xf2f2ec, M_PLAIN, .5f), blue = S(0x1a3a9c, M_PLAIN, .5f);
+        m.st = white;
+        m.box({0, 2.44f, 0}, {.036f, .30f, .225f});
+        m.st = blue;
+        m.box({0, 2.44f, 0}, {.044f, .282f, .207f});
+        for (float s : {-1.f, 1.f}) {  // a white bus at the upper left, what else is on it as bars; each layer well proud of the last: millimetres flicker from across the road
+          m.st = white;
+          m.box({s * .048f, 2.60f, s * .1f}, {.008f, .08f, .075f});
+          for (float z : {-.045f, .045f}) m.box({s * .048f, 2.51f, s * (.1f + z)}, {.008f, .02f, .016f});
+          m.box({s * .048f, 2.60f, s * -.085f}, {.008f, .028f, .085f});
+          m.box({s * .048f, 2.41f, 0}, {.008f, .034f, .14f});
+          m.box({s * .048f, 2.27f, 0}, {.008f, .012f, .16f});
+          m.st = blue;
+          m.box({s * .06f, 2.62f, s * .1f}, {.010f, .03f, .056f});
         }
         solid(SOL_CYL, {0, 0, 0}, {.05f, 0, .05f}, 0, 0, 2.7f, 2.7f, SF_METAL, true);
         break;
