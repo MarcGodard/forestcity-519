@@ -369,7 +369,7 @@ vec4 river(vec2 p,float amp){ vec2 w=vec2(-.79,.61)*uTime; vec4 a=texture(uWave,
 static const char *VS_SCENE = R"GLSL(
 layout(location=0) in vec3 aP; layout(location=1) in vec4 aN; layout(location=2) in vec2 aUV; layout(location=3) in vec4 aC; layout(location=4) in vec4 aM;
 layout(location=5) in vec4 aI0; layout(location=6) in vec4 aI1; layout(location=7) in vec4 aI2; layout(location=8) in vec4 aTint; layout(location=9) in float aDef;
-uniform mat4 uVP; uniform sampler2D uDef; uniform float uGust;
+uniform mat4 uVP; uniform vec3 uFrom; uniform sampler2D uDef; uniform float uGust;   // uVP looks out from uFrom. Kilometres off the middle of the map a float knows millimetres at best, and a plate would sink into its bumper
 #ifdef MIRROR
 uniform float uPlane;
 #endif
@@ -394,8 +394,8 @@ void bend(inout vec3 p,inout vec3 n,out vec3 sq,out float amt){ int r=int(aDef+.
 #if defined(P_BASE)&&defined(COLOUR)
 out vec3 vB; out vec3 vK;
 #endif
-void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.5); if(aDef>.5){ bend(p,n,sq,amt); if(m==19||m==6) p+=normalize(n)*min(.16*(sq.x+sq.y+sq.z)+.02*amt,.035); } vec4 q=vec4(p,1.),w=vec4(dot(aI0,q),dot(aI1,q),dot(aI2,q),1.); if(m==12){ float g=uGust,a=.035+.03*sin(g*.43+w.x*.031+w.z*.023); w.x+=a*sin(g*1.9+w.x*.55+w.z*.37+w.y*.6)+.012*sin(g*6.3+dot(w.xyz,vec3(2.1,3.3,1.7))); w.z+=a*cos(g*1.6+w.x*.41-w.z*.52+w.y*.5); w.y+=.5*a*sin(g*2.7+w.x*.9+w.z*.7); }      // foliage stirs in the wind
-  gl_Position=uVP*w;
+void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.5); if(aDef>.5){ bend(p,n,sq,amt); if(m==19||m==6) p+=normalize(n)*min(.16*(sq.x+sq.y+sq.z)+.02*amt,.035); } vec4 q=vec4(p,1.),w=vec4(dot(aI0,q),dot(aI1,q),dot(aI2,q),1.); vec3 sway=w.xyz; if(m==12){ float g=uGust,a=.035+.03*sin(g*.43+w.x*.031+w.z*.023); w.x+=a*sin(g*1.9+w.x*.55+w.z*.37+w.y*.6)+.012*sin(g*6.3+dot(w.xyz,vec3(2.1,3.3,1.7))); w.z+=a*cos(g*1.6+w.x*.41-w.z*.52+w.y*.5); w.y+=.5*a*sin(g*2.7+w.x*.9+w.z*.7); } sway=m==12?w.xyz-sway:vec3(0.);      // foliage stirs in the wind
+  gl_Position=uVP*vec4(vec3(dot(aI0.xyz,p),dot(aI1.xyz,p),dot(aI2.xyz,p))+(vec3(aI0.w,aI1.w,aI2.w)-uFrom)+sway,1.);
 #ifdef COLOUR
   vN=vec4(dot(aI0.xyz,n),dot(aI1.xyz,n),dot(aI2.xyz,n),amt); vec3 c=aC.rgb; if(m==17&&aTint.w>0.) c*=aTint.rgb; c=pow(c,vec3(2.2)); c*=.94-.30*pow(dot(c,vec3(.33)),1.5); vC=vec4(c,aM.y);
   vE=vec3(dot(aI0.xyz,p),dot(aI1.xyz,p),dot(aI2.xyz,p))+(vec3(aI0.w,aI1.w,aI2.w)-uCam);
@@ -2771,6 +2771,7 @@ struct Renderer {
         Prog &p = cut ? depthCut : depth;
         p.use();
         p.m("uVP", vp);
+        p.v3("uFrom", {0, 0, 0});
         p.f("uGust", gTime);
         if (cut) p.f("uBare", gEnv.season == Env::WINTER ? 1.f : 0.f);
         for (int f : {(int)FM_BASE, (int)FM_WALL, (int)FM_RICH, (int)FM_CUT})
@@ -3004,6 +3005,10 @@ struct Renderer {
       glDrawArrays(GL_TRIANGLES, 0, 3);
       glDepthMask(GL_TRUE);
     };
+    const auto from = [&](mat4 m) {  // the same without the way to the eye, which lies in the middle then
+      m.m[12] = m.m[13] = m.m[15] = 0, m.m[14] = P.m[14];
+      return m;
+    };
     auto opaque = [&](Prog *pr, const mat4 &vp, vec3 cam, float w, float h, const std::vector<Batch> &b) {
       for (int f : {(int)FM_BASE, (int)FM_WALL, (int)FM_RICH, (int)FM_GROUND, (int)FM_CUT}) {
         if (f == FM_CUT) {
@@ -3013,7 +3018,8 @@ struct Renderer {
         }
         Prog &p = pr[f];
         common(p, cam, w, h);
-        p.m("uVP", vp);
+        p.m("uVP", from(vp));
+        p.v3("uFrom", cam);
         p.f("uPlane", plane);
         p.f("uRearOn", pr == scene && back && rear.seat);
         p.f("uGust", gTime);
@@ -3111,7 +3117,8 @@ struct Renderer {
     glDepthMask(GL_FALSE);
     see(view, glassy, v.eye, px, 0, 1e9f, &veil);
     common(scene[FM_PANE], v.eye, fw, fh);
-    scene[FM_PANE].m("uVP", VP);
+    scene[FM_PANE].m("uVP", from(VP));
+    scene[FM_PANE].v3("uFrom", v.eye);
     play(FM_PANE);
     play(inMain, FM_PANE);
     thinly([&](const std::vector<Batch> &b) { play(b, FM_PANE); });

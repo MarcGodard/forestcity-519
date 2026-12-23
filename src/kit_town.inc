@@ -292,6 +292,14 @@
         m.quad(o - h + v, o + h + v, o + h - v, o - h - v);
       };
       const unsigned W_ = 0xd8d8d2, Y_ = 0xd8a828;
+      auto leftArrow = [&](vec3 at, vec3 f) {  // for those who come along f
+        const vec3 l{f.z, 0, -f.x}, c = at + vec3{0, Y, 0};
+        const auto P = [&](float a, float b) { return c + f * a + l * b; };
+        m.st = S(W_, M_PAINT, .7f);
+        m.quad(P(-1.5f, -.28f), P(.9f, -.28f), P(.9f, -.12f), P(-1.5f, -.12f));
+        m.quad(P(.72f, -.12f), P(.9f, -.12f), P(.9f, .35f), P(.72f, .35f));
+        m.quad(P(.36f, .35f), P(1.26f, .35f), P(.81f, .95f), P(.81f, .95f));
+      };
       // An unbroken line beside the middle of the road: one ribbon with mitred joints, in pieces short enough to belong to a tile.
       auto line = [&](float off, float w, unsigned c) {
         const size_t n = r.p.size();
@@ -316,20 +324,30 @@
           }
         }
       };
-      if (r.back && (r.rank <= 2 || r.core())) line(-.14f, .11f, Y_), line(.14f, .11f, Y_);
+      const float c = fabsf(r.mid) * .5f;
+      if (r.back && c > .5f) {
+        for (float s : {-1.f, 1.f}) line(s * c, .11f, Y_);  // of a lane to turn from the outer line is unbroken, the inner one broken
+        if (r.mid < 0)
+          for (float s : {-1.f, 1.f}) line(s * (c + .26f), .11f, Y_);
+      } else if (r.back && (r.rank <= 2 || r.core()))
+        line(-.14f, .11f, Y_), line(.14f, .11f, Y_);
       if (r.twin) line(-r.hw + .25f, .12f, Y_);  // against the traffic coming the other way
       if (r.rank < 2) line(r.hw - .5f, .12f, W_), r.twin ? void() : line(-r.hw + .5f, .12f, r.back ? W_ : Y_);
       townAlong(t, r.p, a, b, 9, [&](const TownRun &q, float st, int) {
         if (r.back) {
-          if (r.rank > 2 && !r.core()) bar(q, 0, .12f, 3, Y_);
+          if (r.mid > .5f)
+            for (float s : {-1.f, 1.f}) bar(q, s * (c - .26f), .11f, 3, Y_);
+          else if (r.rank > 2 && !r.core() && c < .5f)
+            bar(q, 0, .12f, 3, Y_);
         }
-        auto dash = [&](int n, bool both, float sg) {
-          const float w = both ? std::min(3.5f, (r.hw - .25f) / std::max(1, n)) : std::min(3.5f, 2 * r.hw / std::max(1, n));
-          for (int i = 1; i < n; i++) bar(q, sg * (both ? w * i : w * (i - n * .5f)), .11f, 3, W_);
+        auto dash = [&](int n, float sg) {
+          for (int i = 1; i < n; i++) bar(q, sg * (r.lane(i, n) + r.lane(i - 1, n)) * .5f, .11f, 3, W_);
         };
-        dash(r.fwd, r.back > 0, 1);
-        dash(r.back, true, -1);
+        dash(r.fwd, 1);
+        dash(r.back, -1);
       });
+      if (r.back && r.mid > 2.5f)  // one lane for both directions to turn from
+        townAlong(t, r.p, a + 34, b + 34, 70, [&](const TownRun &q, float, int) { leftArrow(q.p - q.d * 3.2f, q.d), leftArrow(q.p + q.d * 3.2f, q.d * -1.f); });
       for (int e = 0; e < 2; e++) {  // stop line and crossing
         const Junction &j = e ? B : A;
         if (!j.signal && !(r.core() && j.in.size() > 2)) continue;
@@ -359,8 +377,11 @@
         const int in = e ? r.fwd : r.back;
         if (!in || !j.signal) continue;
         put(j.rx + 4.5f);
-        const float x0 = r.back ? .3f : -r.hw + .3f, x1 = r.hw - .3f, sg = -1;  // those who arrive keep right: left of the way out
+        const float x0 = !r.back ? -r.hw + .3f : r.mid < 0 ? c + .3f : .3f - c, x1 = r.hw - .3f, sg = -1;  // those who arrive keep right: left of the way out
         bar(q, sg * (x0 + x1) * .5f, x1 - x0, .4f, W_);
+        if (r.back && r.mid > 2.5f)
+          for (float d : {9.f, 24.f})
+            if (j.rx + d + 8 < L * .6f) put(j.rx + 4.5f + d), leftArrow(q.p, q.d * -1.f);
       }
     }
   }
@@ -731,7 +752,7 @@
       const std::vector<int> own = h.kind == TB_CIVIC || h.kind == TB_STATION ? std::vector<int>() : shopsOn(h, (2 * n - 2 - i) % n);
       const bool front = l.face[i] >= FC_STREET, low = h.kind == TB_STORE || plain;
       if (low && own.size() == 1 && w > 17) {
-        bigShop(m, h.shop[own[0]], l, w, total);
+        bigShop(m, h.shop[own[0]], l, w, total, shopDrop(h, a, b, clampf(h.shop[own[0]].x - 7 / w, 0, 1), clampf(h.shop[own[0]].x + 7 / w, 0, 1)));
         continue;
       }
       if (((front && shops) || !own.empty()) && w > 2.6f) {
@@ -760,8 +781,12 @@
         for (size_t k = 0; k < mods.size(); k++) {
           bayOpen = false;
           shopNow = mods[k].art < 0 && !own.empty() ? &h.shop[-1 - mods[k].art] : nullptr;
-          module(m, l, mods[k], h.seed + (int)(i * 13 + k), 3.4f);
+          const float x0 = mods[k].x, x1 = x0 + mods[k].w, dy = shopDrop(h, a, b, x0 / w, x1 / w);
+          MB low_ = m;
+          low_.X = mTrans({0, dy, 0}) * m.X;
+          module(low_, l, mods[k], h.seed + (int)(i * 13 + k), 3.4f);
           shopNow = nullptr;
+          if (dy < 0) m.st = wallOf(l), flatWall(m, x0, x1, l.G + dy, l.G);
         }
         if (fine) {
           m.st = S(l.trim, M_STONE, .7f, 0, 1);
@@ -1176,7 +1201,17 @@
   void townFurniture(const TownTile &t, const std::vector<int> &ids) {
     std::vector<TownStop> mine;
     for (auto &q : townStops())
-      if (q.p.x >= t.x0 && q.p.z >= t.z0 && q.p.x < t.x0 + Town::T && q.p.z < t.z0 + Town::T) mine.push_back(q), mine.back().p.y = CURB;
+      if (q.p.x >= t.x0 && q.p.z >= t.z0 && q.p.x < t.x0 + Town::T && q.p.z < t.z0 + Town::T) {
+        TownStop s = q;
+        s.p.y = CURB;
+        const auto road = [&](float u) {
+          const vec3 c = s.p + s.d * u - s.n * .1f;
+          const TownClass k = gTown.at(c.x, c.z);
+          return k == TC_ROAD || k == TC_DECK || k == TC_SETT;
+        };
+        for (int i = 0; i < 36 && (road(0) || road(2.9f) || road(-2.9f)); i++) s.p += s.n * -.25f;  // out to the kerb: a bay or a turning lane is wider than the road
+        mine.push_back(s);
+      }
     auto free = [&](vec3 p) {
       const TownClass k = t.at(p.x, p.z);
       if (Town::low(k) || k == TC_WATER) return false;
@@ -1211,11 +1246,11 @@
           const int kind = kinds[(k * 5 + rg.i(3) + (s > 0 ? 4 : 0)) % 14];
           const vec3 n{-q.d.z * s, 0, q.d.x * s}, p = q.p + n * (r.hw + .8f) + vec3{0, CURB, 0};
           const bool in = kind == PR_MAILBOX || kind == PR_NEWSBOX || kind == PR_PHONE;  // used from the pavement
-          if (t.known && (kind == PR_HYDRANT || (kind >= PR_TREE_A && kind <= PR_TREE_C))) return;
+          if (t.known && (kind == PR_HYDRANT || kind == PR_MAILBOX || (kind >= PR_TREE_A && kind <= PR_TREE_C))) return;
           if (free(p) && k % 4) prop(kind, p, kind == PR_BIKERACK ? atan2f(q.d.z, q.d.x) : kind == PR_BENCH ? atan2f(-n.x, n.z) : in ? atan2f(n.z, n.x) : atan2f(-n.z, -n.x));
         });
     }
-    static const int fk[TownTile::FX_N] = {PR_LAMP, PR_POSTTOP, PR_HYDRANT, PR_POLE, PR_POLELAMP, PR_STOP, PR_YIELD};
+    static const int fk[TownTile::FX_N] = {PR_LAMP, PR_POSTTOP, PR_HYDRANT, PR_POLE, PR_POLELAMP, PR_STOP, PR_YIELD, PR_MAILBOX, PR_BIKERACK, PR_BENCH, PR_TRASH, PR_PHONE};
     for (auto &q : t.fixed) {
       bool stop = false;
       for (auto &s : mine) stop |= len(flat(s.p) - vec3{q.p.x, 0, q.p.y}) < 1.2f;
@@ -1248,8 +1283,25 @@
         farTree(gTown.up({q.p.x, CURB, q.p.y}), leaf[(q.kind + ((int)q.p.x & 0xffff)) % 5]);
     }
   }
+  // A long building has one floor, the ground outside it does not: how far a shop front has to come down between f0 and f1 along the wall from a to b.
+  std::vector<vec4> dropped;  // those walls, for townFoot
+  float shopDrop(const TownHouse &h, vec2 a, vec2 b, float f0, float f1) {
+    if (h.y0 > 0) return 0;
+    const vec2 d = b - a, out = vec2{-d.y, d.x} * (1 / std::max(.1f, len(d)));
+    float y = 0;
+    for (float f : {f0, (f0 + f1) * .5f, f1}) {
+      const vec2 q = a + d * f + out * 1.2f;
+      y = std::min(y, gTown.lift(q.x, q.y) - h.base);
+    }
+    if (y > -.12f) return 0;
+    const vec2 p = a + d * f0, q = a + d * f1;
+    dropped.push_back({p.x, p.y, q.x, q.y});
+    return y;
+  }
   // Masonry from the foot of a building down to ground that falls away from it.
   void townFoot(const TownHouse &h) {
+    const std::vector<vec4> shops = std::move(dropped);
+    dropped.clear();
     if (h.y0 > 0 || h.kind == TB_CANOPY) return;
     MB m = mb();
     m.st = S(h.kind == TB_HOUSE || h.kind == TB_SHED ? 0x8e8a82 : 0x9a968c, M_STONE, .9f, 0, .5f);
@@ -1262,6 +1314,29 @@
         const vec2 p = a + e * ((float)k / n), q = a + e * ((k + 1.f) / n);
         const float u = gTown.lift(p.x, p.y) + CURB, v = gTown.lift(q.x, q.y) + CURB;
         if (u > y && v > y) continue;
+        const float w = len(e);
+        std::vector<vec2> gap;  // a shop front comes down here
+        for (auto &s : shops) {
+          const vec2 c{s.x, s.y}, g{s.z, s.w};
+          if (fabsf(cross2(e, c - a)) > .05f * w || fabsf(cross2(e, g - a)) > .05f * w) continue;
+          float f0 = (dot(c - p, e) / (w * w)) * n, f1 = (dot(g - p, e) / (w * w)) * n;
+          if (f0 > f1) std::swap(f0, f1);
+          if (f1 > .001f && f0 < .999f) gap.push_back({std::max(0.f, f0), std::min(1.f, f1)});
+        }
+        if (!gap.empty()) {
+          std::sort(gap.begin(), gap.end(), [](vec2 a, vec2 b) { return a.x < b.x; });
+          gap.push_back({1, 1});
+          float at = 0;
+          for (vec2 g : gap) {
+            if (g.x > at + .001f) {
+              const vec2 P = p + (q - p) * at, Q = p + (q - p) * g.x;
+              const float U = lerp(u, v, at), V = lerp(u, v, g.x);
+              m.quad({P.x, std::min(y, U) - .4f, P.y}, {Q.x, std::min(y, V) - .4f, Q.y}, {Q.x, y, Q.y}, {P.x, y, P.y});
+            }
+            at = std::max(at, g.y);
+          }
+          continue;
+        }
         m.quad({p.x, std::min(y, u) - .4f, p.y}, {q.x, std::min(y, v) - .4f, q.y}, {q.x, y, q.y}, {p.x, y, p.y});
       }
     }

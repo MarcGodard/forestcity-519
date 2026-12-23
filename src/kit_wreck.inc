@@ -220,7 +220,7 @@
         townAshes(h), props.resize(m.p);
         if (townFuel(h)) townPrice(h, townBox(h.p, 0), fine);
       } else
-        townRubble(h, col, fine);
+        dropped.clear(), townRubble(h, col, fine);  // its shop fronts are gone too
       if (fine && h.kind != TB_CANOPY) townSolid(h, 0, CURB + RUBBLE);
     } else
       for (auto &o : w.hole) townHole(h, o, m, fine);

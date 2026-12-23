@@ -15,12 +15,15 @@ enum TownBuilding { TB_HOUSE, TB_SHED, TB_ROW, TB_OFFICE, TB_FLATS, TB_STORE, TB
 
 struct TownRoad {
   int name, rank, fwd, back, flags;
-  float hw, spd;
+  float hw, mid, spd;  // mid: metres between the two directions, a lane to turn from; below 0: a median with kerbs
   int n0, n1;
   bool twin = false;  // one way, and the other way is another road right beside it on the left
   std::vector<vec3> p;  // y: above the ground, see Town::up()
   bool bridge() const { return flags & 1; }
   bool tunnel() const { return flags & 2; }
+  // Lanes from the middle outwards: width of one, and how far out lane i lies. As in offsets() of tools/city_roads.py.
+  float laneW(int n) const { return std::min(3.5f, back ? (hw - fabsf(mid) * .5f - .25f) / std::max(1, n) : 2 * hw / std::max(1, n)); }
+  float lane(int i, int n) const { return back ? fabsf(mid) * .5f + laneW(n) * (i + .5f) + (rank < 5 ? .1f : 0) : laneW(n) * (i - (n - 1) * .5f); }
   bool town() const { return flags & 4; }   // has pavements
   bool core() const { return flags & 8; }   // down town
   bool ring() const { return flags & 16; }  // roundabout
@@ -110,7 +113,7 @@ struct TownTile {
   };
   std::vector<Fence> fence;
   // From the city's own maps. known: it has drawn this piece of town, so nothing is to be made up here.
-  enum { FX_LAMP, FX_POSTTOP, FX_HYDRANT, FX_POLE, FX_POLELAMP, FX_STOP, FX_YIELD, FX_N };
+  enum { FX_LAMP, FX_POSTTOP, FX_HYDRANT, FX_POLE, FX_POLELAMP, FX_STOP, FX_YIELD, FX_MAIL, FX_RACK, FX_BENCH, FX_TRASH, FX_PHONE, FX_N };
   struct Fixed {
     vec2 p;
     float yaw;
@@ -282,7 +285,7 @@ struct Town {
     fclose(f);
     uint32_t h[4] = {};
     if (ok && all.size() > 16) memcpy(h, all.data(), 16);
-    if (memcmp(h, "GRDC", 4) || h[1] != 9 || 16 + (size_t)h[3] > all.size()) {
+    if (memcmp(h, "GRDC", 4) || h[1] != 10 || 16 + (size_t)h[3] > all.size()) {
       fprintf(stderr, "%s is no city this version can read\n", path.c_str());
       return false;
     }
@@ -339,6 +342,7 @@ struct Town {
       r.back = in.g<uint8_t>();
       r.flags = in.g<uint8_t>();
       r.hw = in.g<float>();
+      r.mid = in.g<float>();
       r.spd = in.g<float>();
       r.n0 = (int)in.g<uint32_t>();
       r.n1 = (int)in.g<uint32_t>();

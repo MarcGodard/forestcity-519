@@ -142,27 +142,27 @@
     return o;
   }
   // One shop has the whole of a wide low wall: a portal in its colours with large letters, and doors under it.
-  void bigShop(MB &m, const Town::Shop &s, const Lot &l, float w, float H) {
+  void bigShop(MB &m, const Town::Shop &s, const Lot &l, float w, float H, float y0) {  // y0: of the ground at the doors
     const Fascia f = shopLook(s);
-    const float p = std::min(w * .42f, 8.f), c = clampf(s.x * w, p + .3f, w - p - .3f), top = H + 1.1f, door = std::min(3.f, H * .5f), z = .5f;
+    const float p = std::min(w * .42f, 8.f), c = clampf(s.x * w, p + .3f, w - p - .3f), top = H + 1.1f, door = y0 + std::min(3.f, H * .5f), z = .5f;
     m.st = wallOf(l);
     flatWall(m, 0, w, 0, H);
     m.st = S(f.bg, M_PLAIN, .6f);
     for (float q : {-1.f, 1.f}) {
       const float a = q < 0 ? c - p : c + p - 1.1f;
-      m.bbox({a, -1, -.02f}, {a + 1.1f, door, z}, 16);
-      hold(m, {a, 0, 0}, {a + 1.1f, door, z}, SF_BRICK, false);
+      m.bbox({a, y0 - 1, -.02f}, {a + 1.1f, door, z}, 16);
+      hold(m, {a, y0, 0}, {a + 1.1f, door, z}, SF_BRICK, false);
     }
     m.bbox({c - p, door, -.4f}, {c + p, top, z}, 0);
     m.st = S(f.trim, M_PLAIN, .6f);
     m.bbox({c - p - .1f, top, -.5f}, {c + p + .1f, top + .18f, z + .1f}, 0);
     m.st = S(0xffffff, M_SHOPWIN, .1f);
     const float a = c - p + 1.1f, b = c + p - 1.1f, u = 9 * 25.2f + 3;
-    m.quadUV({a, 0, .06f}, {b, 0, .06f}, {b, door, .06f}, {a, door, .06f}, {u, 0, u + b - a, door});
+    m.quadUV({a, y0, .06f}, {b, y0, .06f}, {b, door, .06f}, {a, door, .06f}, {u, 0, u + b - a, door - y0});
     if (!farView) {
       m.st = S(0x2a2c2e, M_METAL, .5f, 0, .4f);
-      for (int i = 0, n = std::max(2, (int)((b - a) / 1.6f)); i <= n; i++) m.bbox({lerp(a, b, (float)i / n) - .035f, 0, .06f}, {lerp(a, b, (float)i / n) + .035f, door, .14f}, 28);
-      m.bbox({a, 2.2f, .06f}, {b, 2.28f, .13f}, 16);
+      for (int i = 0, n = std::max(2, (int)((b - a) / 1.6f)); i <= n; i++) m.bbox({lerp(a, b, (float)i / n) - .035f, y0, .06f}, {lerp(a, b, (float)i / n) + .035f, door, .14f}, 28);
+      m.bbox({a, y0 + 2.2f, .06f}, {b, y0 + 2.28f, .13f}, 16);
       m.st = S(rgb(l.trim) * .8f, M_STONE, .8f, 0, 1);
       if (c - p > .4f) m.bbox({0, 0, 0}, {c - p, .8f, .07f}, 16 | 4);
       if (w - c - p > .4f) m.bbox({c + p, 0, 0}, {w, .8f, .07f}, 16 | 4);

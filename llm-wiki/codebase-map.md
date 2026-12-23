@@ -98,6 +98,7 @@ Trust the files over this table when they disagree.
 | `tools/city_fetch.py` | download OpenStreetMap data into `citydata/<name>/` |
 | `tools/city_open.py` | fetch a city's own open-data layers (ArcGIS) |
 | `tools/city_hills.py` | heights of land and water from a city's contour lines, used by the baker |
+| `tools/city_roads.py` | widths, lanes, medians and islands out of a city's own outline of the asphalt, used by the baker |
 | `tools/city_shops.py` | shop names and invented chain names, used by the baker |
 | `tools/city_bake.py` | build `cities/<name>.city`; `VERSION` must match the reader |
 | `tools/city_info.py` | print what a pack holds |

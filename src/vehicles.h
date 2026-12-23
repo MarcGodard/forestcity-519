@@ -1418,7 +1418,7 @@ struct CarBuild {
       k.m.loft(r, 4, 16, true, .72f);
       const size_t i0 = k.m.out->v.size();
       k.m.st = mirrorGlass;
-      k.turnFlat(c - vec3{h.x + .002f, 0, 0}, {0, 0, h.z * .82f}, {0, h.y * .82f, 0});
+      k.turnFlat(c - vec3{h.x + .008f, 0, 0}, {0, 0, h.z * .82f}, {0, h.y * .82f, 0});
       seesBack(*k.m.out, i0, c.z, h.z * .82f, c.y, h.y * .82f, .76f, .13f);
     });
   }
