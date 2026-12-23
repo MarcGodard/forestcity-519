@@ -2588,6 +2588,7 @@ void Missions::busShift(float dt) {
       return;
     }
   }
+  BusSigns::gen = c->gen, BusSigns::line = bus.line;
   gDash.countName = "ABOARD";
   gDash.count = bus.aboard;
   gDash.countMax = 0;

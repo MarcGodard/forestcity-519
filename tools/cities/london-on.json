@@ -63,6 +63,17 @@
     "church": ["bfae88", "84483a", "a89c84", "8c5244"]
   },
   "homes": {"note": "invented price of a square foot in dollars, by district", "usual": 420, "areas": [["OLD NORTH", 640], ["MASONVILLE", 590], ["SUNNINGDALE", 600], ["BYRON", 560], ["LAMBETH", 560], ["WORTLEY VILLAGE", 570], ["STONEYBROOK", 520], ["OAKRIDGE", 500], ["RICHMOND ROW", 540], ["WOODFIELD", 500], ["BLACKFRIARS", 480], ["HYDE PARK", 490], ["SPRINGBANK PARK", 490], ["WESTMOUNT", 440], ["ARGYLE", 330], ["OLD EAST VILLAGE", 320], ["HAMILTON ROAD", 310], ["HURON HEIGHTS", 340], ["POND MILLS", 350], ["CARLING", 350], ["SOHO", 360], ["WHITE OAKS", 370], ["FANSHAWE", 380], ["LONDON AIRPORT", 330]]},
+  "shops": [
+    ["THE CHEF'S TABLE", "amenity", "restaurant", -104, 17],
+    ["PINOCHI", "amenity", "ice_cream", -113, 21],
+    ["UBER COOL STUFF", "shop", "gift", -120, 23],
+    ["VILLAINS", "amenity", "bar", 80, -51],
+    ["CENTURY BUILDING", "shop", "clothes", 90, -55],
+    ["SK JEWELLERY", "shop", "jewelry", 109, -62],
+    ["CAPITOL THEATRE", "amenity", "cinema", 123, -68],
+    ["BOWLES BUILDING", "shop", "clothes", 134, -72],
+    ["ENCORE BURGERS", "amenity", "fast_food", 38, -36]
+  ],
   "fronts": {
     "ATTIC BOOKS": {"w": 8, "wall": "8c3f2b", "rows": "wide:3,wide:3", "wh": 0.78, "trim": "d8c9a0", "frame": "d8c9a0", "band": "5f9a94", "pil": "8c3f2b", "corn": "curve", "cor": "6f9cc0", "panel": "d9c4a4", "head": 0.9, "tall": 1.2, "bg": "1f3464", "fg": "f2efe6", "font": 1, "base": "8c3f2b"},
     "THE WELL LONDON": {"w": 8, "wall": "8a3d2a", "rows": "flat:4,flat:4", "ww": 1.25, "trim": "d8ccb0", "frame": "e8e4d8", "band": "d8ccb0", "corn": "bracket", "cor": "c8c0b0", "head": 0.7, "bg": "2c2e33", "fg": "f2f2f0", "base": "4a4c52", "font": 2},
@@ -85,7 +96,16 @@
     "FOR YOU CONSIGNMENT": {"all": 1, "w": 22, "wall": "56585e", "rows": "flat:6", "ww": 1.5, "wh": 0.38, "trim": "56585e", "frame": "22242a", "corn": "none", "cor": "4a4c52", "bg": "56585e", "fg": "f0f0f0", "base": "56585e", "font": 2},
     "VICE SUPPER CLUB": {"all": 1, "w": 16, "wall": "5a1f24", "mat": "metal", "rows": "wide:4", "wh": 0.7, "trim": "26161a", "frame": "26161a", "corn": "none", "cor": "e8202c", "bg": "15101a", "fg": "f8f0f4", "base": "3a1518", "font": 1},
     "BILLY'S DELI": {"w": 6, "wall": "d8cc98", "rows": "flat:2,flat:2", "trim": "e0d8b8", "frame": "8a9aa4", "corn": "bracket", "cor": "4a4a44", "bg": "b8683a", "fg": "f8f0dc", "base": "b8683a", "font": 0},
-    "LONDON'S CORNER": {"all": 1, "w": 18, "wall": "8a98a4", "mat": "metal", "rows": "wide:9,wide:9", "wh": 0.97, "trim": "d8dce0", "frame": "d8dce0", "corn": "none", "cor": "c8ccd0", "bg": "2a2a66", "fg": "f0c030", "base": "6a6e74", "font": 0}
+    "LONDON'S CORNER": {"all": 1, "w": 18, "wall": "8a98a4", "mat": "metal", "rows": "wide:9,wide:9", "wh": 0.97, "trim": "d8dce0", "frame": "d8dce0", "corn": "none", "cor": "c8ccd0", "bg": "2a2a66", "fg": "f0c030", "base": "6a6e74", "font": 0},
+    "THE CHEF'S TABLE": {"w": 14, "wall": "8a4632", "rows": "flat:6,flat:6", "ww": 1.5, "wh": 0.68, "trim": "b8a088", "frame": "3a4440", "band": "b89a84", "pil": "7c3e2c", "corn": "none", "cor": "8a4632", "bg": "1c1e20", "fg": "d8d8d4", "base": "1c1e20", "font": 1},
+    "PINOCHI": {"w": 8, "wall": "8a3a28", "rows": "flat:3,flat:3", "trim": "c8b8a0", "frame": "d8d4c8", "corn": "mansard", "roof": "3f8f70", "cor": "6a4a3a", "bg": "24101c", "fg": "f0409a", "base": "8a3a28", "font": 0},
+    "UBER COOL STUFF": {"w": 7, "wall": "d0a03a", "rows": "seg:2,seg:2", "ww": 1.2, "trim": "8a5a44", "frame": "e4e0d4", "corn": "flat", "cor": "2a2826", "bg": "121214", "fg": "f8f8f8", "base": "b8b0a4", "font": 2},
+    "VILLAINS": {"w": 15, "wall": "c4a464", "rows": "seg:5,flat:5", "trim": "b08c50", "frame": "1c1c20", "pil": "b8965a", "corn": "bracket", "cor": "1c1c20", "bg": "17171a", "fg": "d84a3a", "base": "b8965a", "font": 0},
+    "CENTURY BUILDING": {"w": 8, "wall": "8c98a2", "mat": "metal", "rows": "wide:3,wide:3", "wh": 0.86, "trim": "c8d0d4", "frame": "c8d0d4", "corn": "none", "cor": "3a3a40", "bg": "2e2e32", "fg": "e8e8e8", "base": "3a3a3e", "font": 1},
+    "SK JEWELLERY": {"w": 7, "wall": "2c3450", "rows": "seg:2,seg:2,seg:2", "trim": "2c3450", "frame": "d8dce0", "corn": "flat", "cor": "222840", "bg": "d8d0c0", "fg": "b82434", "base": "2a2a30", "font": 1},
+    "CAPITOL THEATRE": {"w": 12, "row": 7.5, "wall": "cfc4b0", "mat": "stone", "rows": "wide:3", "wh": 0.75, "trim": "b8ac98", "frame": "a8a494", "pil": "c4b8a2", "corn": "mansard", "tall": 1, "roof": "5a5a5c", "cor": "cfc4b0", "panel": "c0b49e", "head": 1.2, "bg": "8a8a88", "fg": "f0f0ea", "base": "cfc4b0", "font": 1},
+    "BOWLES BUILDING": {"w": 13, "wall": "c8bca8", "mat": "stone", "rows": "wide:4", "wh": 0.6, "trim": "c0b49e", "frame": "3a3e40", "pil": "c0b49e", "corn": "step", "cor": "b4a890", "bg": "c0b49e", "fg": "5a5448", "base": "c8bca8", "font": 1, "awn": "3f8f7c"},
+    "ENCORE BURGERS": {"w": 18, "wall": "b8ac90", "mat": "stone", "rows": "flat:12,flat:12", "ww": 0.95, "trim": "a89c84", "frame": "3a3c3e", "band": "a89c84", "corn": "none", "cor": "9a8e78", "bg": "1a1a1e", "fg": "d8342c", "base": "b8ac90", "font": 3}
   },
   "buildings": [
     {"name": "One London Place", "id": 110364022, "h": 88, "floors": 19, "facade": "curtain", "glass": 6, "G": 7, "basecol": "3a3c40", "baseglass": 3, "wall": "8aa0b0", "pier": 9.6, "pw": 0.5, "pd": 0.35, "trim": "7c94a8", "parapet": 0.3, "parts": [{"inset": 1.0, "h": 90.6, "facade": "blank", "wall": "14181c", "parapet": 0}, {"inset": 0.9, "y": 90.6, "h": 105, "floors": 4, "peak": 4.5, "pier": 9.6}, {"inset": 9, "y": 105, "h": 108, "facade": "blank", "wall": "5c6870", "mat": "metal"}]},

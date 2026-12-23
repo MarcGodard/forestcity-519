@@ -4504,6 +4504,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       vec3 sc = k == VK_MUSCLE ? lerp(lv ? vec3{.05f, .05f, .055f} : vec3{.85f, .85f, .83f}, {.03f, .026f, .024f}, char_) : c;
       if (k == VK_MUSCLE && lv == (o.col.x + o.col.y + o.col.z < 1.2f)) sc = vec3{.9f, .9f, .9f} - sc;
       R.inst(sign, X, {sc.x, sc.y, sc.z, 1}, row);
+      if (k == VK_BUS && !gTown.line.empty() && Z < 140) R.inst(&BusSigns::of(o.gen), X, {1, 1, 1, 1}, row);
     }
     if (Z > 140) {
       R.inst(&A.far[k], X, tint);

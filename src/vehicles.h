@@ -3383,6 +3383,10 @@ struct CarBuild {
     k.m.st = S(0x4a4238, M_METAL, .6f, 0, .5f);
     if (hi) k.m.cyl({-5.75f, 2.95f, -.8f}, {-5.75f, 3.22f, -.8f}, .06f, .06f, 10);
   }
+  struct Edge3 {
+    vec3 a, b, up;
+  };
+  inline static Edge3 signs[4];
   void townLivery(Mesh &d, int i) {
     MB m(&d);
     // name and number in the white over the windows
@@ -3420,7 +3424,14 @@ struct CarBuild {
         m.quadUV(P(a, h0_), P(a1, h0_), P(a1, h1_), P(a, h1_), {lerp(uv.x, uv.z, a), uv.y, lerp(uv.x, uv.z, a1), uv.w});
       }
     };
-    glass(.64f, -.64f, .795f, .918f, CarSigns::busDest[i % 3], .22f);
+    const bool known = !gTown.line.empty();
+    if (known) {  // see BusSigns, further down
+      const vec3 a = sh.screen(false, .64f, .795f), b = sh.screen(false, -.64f, .795f), c = sh.screen(false, 0, .795f), t = sh.screen(false, 0, .918f);
+      signs[0] = {{c.x, a.y, a.z}, {c.x, b.y, b.z}, {t.x - c.x, t.y - c.y, 0}};
+      const vec3 d0 = sh.screen(true, .14f, .745f), d1 = sh.screen(true, .52f, .745f), d2 = sh.screen(true, .33f, .895f), e{std::min(d0.x, d1.x), 0, 0};
+      signs[1] = {{e.x, d0.y, d0.z}, {e.x, d1.y, d1.z}, {d2.x - sh.screen(true, .33f, .745f).x, d2.y - d0.y, 0}};
+    } else
+      glass(.64f, -.64f, .795f, .918f, CarSigns::busDest[i % 3], .22f);
     for (float b : {.80f, -.80f}) glass(b + .11f, b - .11f, .825f, .895f, CarSigns::busNoW[i], 0);
     // behind: the route in dots, an advert on some, the number on the bumper; beside the front door and behind the driver the route again
     auto back = [&](float b0, float b1, float h0_, float h1_, vec4 uv, float em) {
@@ -3431,7 +3442,7 @@ struct CarBuild {
         m.quadUV(P(x, h0_), P(y, h0_), P(y, h1_), P(x, h1_), {u, uv.y, w, uv.w});
       }
     };
-    back(.14f, .52f, .745f, .895f, CarSigns::busRoute[i % 3], .22f);
+    if (!known) back(.14f, .52f, .745f, .895f, CarSigns::busRoute[i % 3], .22f);
     if (i % 2) back(-.74f, .74f, .27f, .47f, CarSigns::busAd[(i + 2) % 4], 0);
     {
       m.st = S(0xffffff, M_SIGN, .4f);
@@ -3448,7 +3459,10 @@ struct CarBuild {
         vec3 p = sh.G(clampf(sh.sX(X, X, h), 0, 1), h);
         return vec3{p.x, p.y, (p.z + .008f) * q_};
       };
-      m.quadUV(P(0, .555f), P(1, .555f), P(1, .655f), P(0, .655f), {uv.x, uv.y, uv.z, uv.w});
+      if (known)
+        signs[q_ > 0 ? 2 : 3] = {P(0, .555f), P(1, .555f), P(0, .655f) - P(0, .555f)};
+      else
+        m.quadUV(P(0, .555f), P(1, .555f), P(1, .655f), P(0, .655f), {uv.x, uv.y, uv.z, uv.w});
     }
   }
   void oldTail() {
@@ -3877,6 +3891,42 @@ struct CarBuild {
   }
 };
 
+// What city buses have written on them where the pack knows the lines: number and destination over the windshield, the number behind, both beside the doors.
+struct BusSigns {
+  inline static mat4 at[4];       // front, behind, right, left: x along the letters, y up, z out
+  inline static vec2 room[4];     // how large
+  inline static uint32_t gen = 0;  // the one he drives on a shift
+  inline static int line = 0;
+  static void frame(int i, vec3 a, vec3 b, vec3 up) {  // a, b: ends of the lower edge as one reads it
+    const vec3 r = norm(b - a), u = norm(up), n = cross(r, u), c = (a + b + up) * .5f;
+    room[i] = {len(b - a), len(up)};
+    mat4 m;
+    for (int k = 0; k < 3; k++) m.m[k] = (&r.x)[k], m.m[4 + k] = (&u.x)[k], m.m[8 + k] = (&n.x)[k], m.m[12 + k] = (&c.x)[k];
+    at[i] = m;
+  }
+  static const GpuMesh &of(uint32_t g) {
+    static std::vector<GpuMesh> all(gTown.line.size());
+    const int i = g == gen ? line : (int)(g * 2654435761u % (uint32_t)gTown.line.size());
+    GpuMesh &q = all[i];
+    if (q.n) return q;
+    const std::string s = gTown.text(gTown.line[i].name);
+    const size_t cut = s.find(' ');
+    const std::string no = s.substr(0, cut), to = s.substr(cut + 1);
+    Mesh o;
+    for (int k = 0; k < 4; k++) {
+      frame(k, CarBuild::signs[k].a, CarBuild::signs[k].b, CarBuild::signs[k].up);
+      MB m(&o);
+      m.X = at[k];
+      const float w = room[k].x, h = room[k].y, nw = k == 1 ? w : std::max(w * .2f, h * 1.1f);
+      m.st = S(0x0c0c0b, M_PLAIN, .3f);
+      m.quad({-w * .5f, -h * .5f, .012f}, {w * .5f, -h * .5f, .012f}, {w * .5f, h * .5f, .012f}, {-w * .5f, h * .5f, .012f});
+      Kit::shopName(m, no.c_str(), 0, -w * .5f + nw * .5f, 0, .026f, nw * .86f, h * .86f, 0xffa81c, .22f);
+      if (k != 1) Kit::shopName(m, to.c_str(), 0, nw * .5f, 0, .026f, (w - nw) * .94f, h * .84f, 0xffa81c, .22f);
+    }
+    q.upload(o);
+    return q;
+  }
+};
 // ---- wheels ----
 enum WheelStyle { WS_COVER, WS_POLICE, WS_FIVE, WS_MULTI, WS_AERO, WS_MUSCLE, WS_EXOTIC, WS_SIX, WS_TRUCK, WS_LIMO, WS_BUS, WS_N };
 // Centred on the hub, outer face towards +z. lod 0 near, 1 middle, 2 near but spinning too fast to see the spokes.

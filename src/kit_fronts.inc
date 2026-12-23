@@ -1,6 +1,7 @@
   // ---- one real shop front over its shop, as tools/cities/<name>.json has it under "fronts" by the name on the board ----
   // wall mat    colour, brick (usual) stone plain metal           rows  from the first floor up, "kind:how many", kinds flat seg arch wide none; "seg:4,arch:4"
   // ww wh       width of a window in metres, its share of a floor  trim  colour round the windows    frame  of the sashes    sill
+  // row         how high a floor may be, 3.9 m if it does not say: for the one tall window of a theatre
   // band pil    strips between floors, piers at both ends          cor   cornice, corn: flat bracket curve step mansard none; roof: of the mansard
   // up head     metres of wall over the roof, over the top row     panel  colour of a board over the top row
   // all          any value: the other walls on a street look the same
@@ -51,11 +52,11 @@
       p = e + 1;
     }
     const float dens = k.has("all") ? w / std::max(1.f, k.num("w", w)) : 1;
-    const float pil = k.has("pil") ? .5f : 0, edge = pil + .25f, F = std::min(3.9f, (total - head - G) / std::max<size_t>(1, rows.size()));  // lower than its neighbours: bare wall over it
+    const float pil = k.has("pil") ? .5f : 0, edge = pil + .25f, F = std::min(k.num("row", 3.9f), (total - head - G) / std::max<size_t>(1, rows.size()));  // lower than its neighbours: bare wall over it
     for (size_t r = 0; r < rows.size(); r++) {
       const std::string &kind = rows[r].first;
       const int n = std::max(1, std::min((int)roundf(rows[r].second * (kind == "wide" ? 1 : dens)), (int)((w - 2 * edge) / 1.3f)));
-      const float y = G + r * F, pitch = (w - 2 * edge) / n, wide = kind == "wide" ? pitch - .1f : std::min(k.num("ww", 1.15f), pitch - .35f), high = std::min(2.75f, F * k.num("wh", kind == "wide" ? .7f : .6f));
+      const float y = G + r * F, pitch = (w - 2 * edge) / n, wide = kind == "wide" ? pitch - .1f : std::min(k.num("ww", 1.15f), pitch - .35f), high = std::min(k.has("row") ? 6.f : 2.75f, F * k.num("wh", kind == "wide" ? .7f : .6f));
       if (r && k.has("band")) {
         m.st = S(k.ink("band", 0), M_STONE, .8f, 0, .5f);
         m.bbox({pil, y - .12f, 0}, {w - pil, y + .12f, .1f}, 16);

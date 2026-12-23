@@ -1051,6 +1051,7 @@ def main():
             if not on: continue
             p = B[max(on, key=lambda i: B[i][0].area)][0].representative_point()
         at.append((p.x, p.y, q["type"] != "node", (q["tags"].get("addr:street") or "").upper(), *s, 0 if s[1] in fronts else 2 if str(q["id"])[0] == "o" else 1))
+    at += [(x, z, False, "", shops.kind_of({k: v}), n, False, 0) for n, k, v, x, z in c.cfg.get("shops", [])]  # seen on a photograph, on no map
     seats, lost = shops.seat(at, B, roads, A["lot"])
     if fronts: say("known fronts without a wall:", sorted(set(fronts) - {q[3] for v in seats.values() for q in v}))
     for i, v in seats.items():  # known fronts say how many floors are over the shop
