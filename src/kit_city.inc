@@ -1534,7 +1534,7 @@
       return;
     }
     const float a = x0 + .28f, b = x0 + w - .28f, bh = s.trade == 'q' || s.trade == 'y' ? .25f : r.chance(.5f) ? .5f : .7f, dw = 1.1f;
-    bool shut = strchr("fjlmo", s.trade) && r.chance(.3f) && !shopNow;
+    bool shut = strchr("fjlmo", s.trade) && r.chance(.3f) && !shopNow && !gTown.on;
     float dx = r.chance(.6f) ? (r.chance(.5f) ? a + .1f : b - dw - .1f) : (a + b - dw) * .5f;
     Finish pil = S(trim, M_STONE, .8f, 0, .5f), dark = S(0x1c1f20, M_PLAIN, .5f),
            met = S(s.look == 1 || s.trade == 'q' ? 0x8a7444 : 0xa8acae, M_METAL, .35f, 0, .8f);

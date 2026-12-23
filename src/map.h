@@ -974,14 +974,13 @@ struct RoadMap {
         }
     static const RoadKind kind[] = {RK_BRIDGE, RK_BRIDGE, RK_AVENUE, RK_STREET, RK_JERSEY, RK_JERSEY};
     for (auto &r : gTown.road) {
-      auto offs = [&](int n, bool both) {
+      auto offs = [&](int n) {
         std::vector<float> o;
-        const float w = both ? std::min(3.5f, (r.hw - .25f) / std::max(1, n)) : std::min(3.5f, 2 * r.hw / std::max(1, n));
-        for (int i = 0; i < n; i++) o.push_back(both ? w * (i + .5f) + (r.rank < 5 ? .1f : 0) : w * (i - (n - 1) * .5f));
+        for (int i = 0; i < n; i++) o.push_back(r.lane(i, n));
         return o;
       };
       const size_t l0 = lane.size();
-      addRoad(gTown.text(r.name), kind[std::min(r.rank, 5)], r.p, r.hw, offs(r.fwd, r.back > 0), offs(r.back, true), r.spd, r.n0, r.n1);
+      addRoad(gTown.text(r.name), kind[std::min(r.rank, 5)], r.p, r.hw, offs(r.fwd), offs(r.back), r.spd, r.n0, r.n1);
       for (size_t i = l0; i < lane.size(); i++) {
         Lane &l = lane[i];
         const vec3 d = norm(flat(l.p.back() - l.p[l.p.size() - 2]));

@@ -1,0 +1,215 @@
+"""Roads as the city has surveyed them: widths, lanes and medians out of the outline of the asphalt. Used by city_bake.py.
+
+OpenStreetMap knows where a road runs and often how many lanes it has; the city's own map ("road" in tools/city_open.py) has every kerb, with islands as holes.
+survey() measures across each road, moves it into the middle of its asphalt and gives it hw (half width), f, b (lanes) and mid (metres kept free between the two
+directions, below 0 when a kerb stands there). islands() then keeps those islands no lane runs over.
+"""
+import math
+from collections import Counter, defaultdict
+
+import numpy as np
+import shapely
+from shapely import STRtree
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import unary_union
+
+LANE = 3.4
+SMALL = 6000  # m2: a hole larger than that is a block of houses
+
+
+def asphalt(rings):
+    """Rings of an ArcGIS layer, outer ones counter-clockwise on this map: whole areas, and the islands in them."""
+    P = [Polygon(r) for r in rings if len(r) > 3]
+    outer = [p if p.is_valid else p.buffer(0) for p in P if p.exterior.is_ccw]; holes = [p if p.is_valid else p.buffer(0) for p in P if not p.exterior.is_ccw]
+    if not outer: return [], []
+    t = STRtree(outer); of = defaultdict(list)
+    for h in holes:
+        k = [i for i in t.query(h.representative_point(), predicate="within")]
+        if k: of[min(k, key=lambda i: outer[i].area)].append(h)
+    whole = [shapely.make_valid(o.difference(unary_union(of[i])) if i in of else o) for i, o in enumerate(outer)]
+    return whole, [h for h in holes if h.area < SMALL]
+
+
+def pieces(l, size=768):
+    """Cut into squares: one area can be all the streets of a quarter, and every tile would search the whole of it."""
+    o = []
+    for g in l:
+        if g.is_empty: continue
+        x0, z0, x1, z1 = g.bounds
+        if max(x1 - x0, z1 - z0) < size: o.append(g); continue
+        for i in range(math.floor(x0 / size), math.floor(x1 / size) + 1):
+            col = shapely.clip_by_rect(g, i * size, z0 - 1, (i + 1) * size, z1 + 1)
+            if col.is_empty: continue
+            for j in range(math.floor(z0 / size), math.floor(z1 / size) + 1):
+                q = shapely.clip_by_rect(col, i * size - 1, j * size, (i + 1) * size + 1, (j + 1) * size)
+                if not q.is_empty: o.append(q)
+    return o
+
+
+def width(p): return 2 * p.area / p.length
+
+
+def across(roads, whole, far=24, step=6):
+    """For every road a list of (s, left, right, gaps) of the asphalt it lies on, right of its heading positive."""
+    E = []
+    for g in whole:
+        for q in getattr(g, "geoms", [g]):
+            if q.geom_type != "Polygon": continue
+            for r in (q.exterior, *q.interiors): a = np.array(r.coords)[:, :2]; E.append(np.concatenate([a[:-1], a[1:]], 1))
+    E = np.concatenate(E); t = STRtree(shapely.linestrings(E.reshape(-1, 2, 2)))
+    who, S, X, N = [], [], [], []
+    for i, r in enumerate(roads):
+        if r["rank"] < 2 or r["tunnel"] or r["bridge"]: continue
+        l = LineString(r["p"]); L = l.length; m = min(16, L * .3)
+        s = np.arange(m, L - m + .01, step)
+        if len(s) < 3: s = np.linspace(L * .3, L * .7, 3)
+        a, b, c = (shapely.get_coordinates(shapely.line_interpolate_point(l, q)) for q in (s - 1, s + 1, s))
+        d = b - a; d /= np.maximum(np.hypot(*d.T), 1e-6)[:, None]
+        who += [i] * len(s); S.append(s); X.append(c); N.append(np.stack([-d[:, 1], d[:, 0]], 1))
+    who = np.array(who); S = np.concatenate(S); X = np.concatenate(X); N = np.concatenate(N)
+    k, e = t.query(shapely.linestrings(np.stack([X - N * far, X + N * far], 1)), predicate="intersects")
+    a = E[e, :2] - X[k]; d = E[e, 2:] - E[e, :2]; n = N[k]; w = n[:, 0] * d[:, 1] - n[:, 1] * d[:, 0]; ok = np.abs(w) > 1e-9
+    k = k[ok]; at = ((a[:, 0] * d[:, 1] - a[:, 1] * d[:, 0])[ok]) / w[ok]
+    o = np.lexsort((at, k)); k, at = k[o], at[o]; lo = np.searchsorted(k, np.arange(len(X))); hi = np.searchsorted(k, np.arange(len(X)), "right")
+    area = unary_union(whole); shapely.prepare(area); on = shapely.contains_xy(area, X)
+    # the other half of a divided road: often one asphalt with it, each to the middle between them
+    C, own = [], []
+    for i, r in enumerate(roads):
+        if r["rank"] < 2: continue
+        p = np.array(r["p"])[:, :2]; C.append(np.concatenate([p[:-1], p[1:]], 1)); own += [i] * (len(p) - 1)
+    C = np.concatenate(C); own = np.array(own); room = np.stack([np.full(len(X), -float(far)), np.full(len(X), float(far))], 1)
+    k2, e = STRtree(shapely.linestrings(C.reshape(-1, 2, 2))).query(shapely.linestrings(np.stack([X - N * far, X + N * far], 1)), predicate="intersects")
+    m = own[e] != who[k2]; k2, e = k2[m], e[m]; d = C[e, 2:] - C[e, :2]; d /= np.maximum(np.hypot(*d.T), 1e-6)[:, None]; n = N[k2]; w = n[:, 0] * d[:, 1] - n[:, 1] * d[:, 0]
+    a = C[e, :2] - X[k2]; ok = np.abs(w) > .94; t2 = ((a[:, 0] * d[:, 1] - a[:, 1] * d[:, 0]) / np.where(ok, w, 1))
+    for j, v in zip(k2[ok], t2[ok]):
+        if v > 3: room[j, 1] = min(room[j, 1], v / 2)
+        elif v < -3: room[j, 0] = max(room[j, 0], v / 2)
+    out = defaultdict(list)
+    for j in range(len(X)):
+        c = at[lo[j]:hi[j]]; z = int(np.searchsorted(c, 0)); first = on[j] ^ (z % 2 == 1)  # paved left of the first crossing?
+        cuts = [-far, *c, far]; runs = [[cuts[m], cuts[m + 1]] for m in range(len(cuts) - 1) if first ^ (m % 2 == 1)]
+        runs = [[max(q[0], room[j, 0]), min(q[1], room[j, 1])] for q in runs]; runs = [q for q in runs if q[1] - q[0] > .3]
+        near = min(range(len(runs)), key=lambda m: max(runs[m][0], -runs[m][1], 0), default=None)
+        if near is None or max(runs[near][0], -runs[near][1]) > 4: continue
+        out[int(who[j])].append((float(S[j]), runs, near))
+    return out
+
+
+def lanes(r, W, gap, many):
+    """f, b, mid from the width W between the kerbs, the usual gap in it (None or m) and the vehicles a day."""
+    n = r["n"]; two = r["b"] > 0
+    if not two:
+        n = min(n, max(1, int((W + .5) / 3))) if n else max(1, min(4, round((W - .4) / 3.7)))
+        return n, 0, 0.0
+    if gap:  # each side by itself
+        e = max(1, min(4, round((W - gap) / 2 / 3.7)))
+        if n: e = max(1, min(e, max(1, n // 2) + 1))
+        return e, e, -(gap + .7)
+    main = r["rank"] <= 3
+    if main and (not n or n <= 2 and many > 11000 and W > 12.4):
+        n = 5 if W > 16.6 else 4 if W > 12.4 else 3 if W > 10.6 and r["rank"] == 2 else 2
+    n = int(n or 2); e = max(1, min(4, n // 2)); mid = 0.0
+    if n % 2 and n > 1 and W - 2 * e * 2.9 > 2.4: mid = min(3.6, W - 2 * e * 3.0)
+    return e, e, round(mid, 2)
+
+
+def survey(nodes, roads, whole, volumes):
+    found = across(roads, whole); vt = STRtree([l for l, _ in volumes]) if volumes else None; tell = Counter(); shift = defaultdict(list); side = {}
+    for i, v in found.items():
+        r = roads[i]; l = LineString(r["p"]); two = r["b"] > 0; rows = []
+        for s, runs, k in v:
+            a, b = runs[k]; g = []
+            if two:  # over a median onto the other half
+                for d in (1, -1):
+                    j = k + d
+                    while 0 <= j < len(runs):
+                        lo, hi = (b, runs[j][0]) if d > 0 else (runs[j][1], a)
+                        if hi - lo > 7 or not 2.6 < runs[j][1] - runs[j][0] < 14: break
+                        if hi - lo > .4: g.append((lo, hi))
+                        a, b = min(a, runs[j][0]), max(b, runs[j][1]); j += d
+            if b - a < 30 and a > -23.9 and b < 23.9: rows.append((s, a, b, g))
+        if len(rows) < 3 or len(rows) < .5 * len(v): tell["not measured"] += 1; continue
+        W = float(np.percentile([q[2] - q[1] for q in rows], 35)); mid = np.array([(q[1] + q[2]) / 2 for q in rows])
+        # a gap in the middle third
+        G = [max((h - o for o, h in q[3] if abs((o + h) / 2 - (q[1] + q[2]) / 2) < .2 * (q[2] - q[1])), default=0) for q in rows]; on = [x for x in G if x]
+        gap = float(np.percentile(on, 70)) if len(on) >= .4 * len(rows) else None
+        many = 0
+        if vt is not None:
+            m = l.interpolate(.5, normalized=True)
+            many = max((volumes[k][1] for k in vt.query(m.buffer(9), predicate="intersects")), default=0)
+        was = r["f"], r["b"]; r["f"], r["b"], r["mid"] = lanes(r, W, gap, many); need = (r["f"] + r["b"]) * 2.8 + abs(r["mid"])
+        r["hw"] = max(need, min(W, (r["f"] + r["b"]) * 3.7 + abs(r["mid"]) + 5)) / 2
+        L = l.length / 1000; tell["km measured"] += L
+        if (r["f"], r["b"]) != was: tell["km with other lanes"] += L
+        if r["mid"] > 0: tell["km with a turning lane"] += L
+        if r["mid"] < 0: tell["km with a median"] += L
+        # into the middle of it
+        s = np.array([q[0] for q in rows]); w = np.array([np.clip(np.median(mid[max(0, j - 9):j + 10]), -3.5, 3.5) for j in range(len(mid))])
+        w = [float(w[max(0, j - 7):j + 8].mean()) for j in range(len(w))]  # lanes run on where the kerb swings out for a turning lane
+        side[i] = (s, w)
+        for n, e in ((r["n0"], 0), (r["n1"], -1)):
+            p, q = (l.interpolate(0), l.interpolate(8)) if e == 0 else (l.interpolate(l.length - 8), l.interpolate(l.length)); d = math.dist((p.x, p.y), (q.x, q.y))
+            if d > 1: shift[n].append((-(q.y - p.y) / d, (q.x - p.x) / d, w[e], l.length))
+    for n, v in shift.items():  # a junction goes where the middles meet
+        A = np.array([q[:2] for q in v]); o = np.array([q[2] for q in v]); d = np.linalg.solve(A.T @ A + .3 * np.eye(2), A.T @ o); k = math.hypot(*d); d *= min(1, 3.5 / max(k, 1e-6))
+        nodes[n][0] += float(d[0]); nodes[n][2] += float(d[1])
+    for i, r in enumerate(roads):
+        p = [tuple(q) for q in r["p"]]
+        if i in side:
+            s, w = side[i]; l = LineString(p); at = sorted({*s, *(float(l.project(Point(q))) for q in p[1:-1])}); p = [p[0]]
+            for u in at:
+                if u < 5 or u > l.length - 5: continue
+                a, b = l.interpolate(max(0, u - 1)), l.interpolate(min(l.length, u + 1)); q = l.interpolate(u); d = math.dist((a.x, a.y), (b.x, b.y)); o = float(np.interp(u, s, w))
+                p.append((q.x - (b.y - a.y) / d * o, q.y + (b.x - a.x) / d * o))
+            p.append(tuple(r["p"][-1]))
+        p[0] = (nodes[r["n0"]][0], nodes[r["n0"]][2]); p[-1] = (nodes[r["n1"]][0], nodes[r["n1"]][2])
+        q = [p[0]]
+        for v in p[1:-1]:
+            if math.dist(v, q[-1]) > 1.5: q.append(v)
+        while len(q) > 1 and math.dist(q[-1], p[-1]) < 1.5: q.pop()
+        r["p"] = list(LineString([*q, p[-1]]).simplify(.2).coords)
+    print("  roads:", {k: round(v, 1) for k, v in tell.items()})
+
+
+def offsets(r, back):  # as in TownRoad::lane()
+    n = r["b"] if back else r["f"]
+    if not r["b"]: w = min(3.5, 2 * r["hw"] / max(1, n)); return [w * (i - (n - 1) / 2) for i in range(n)]
+    m = abs(r["mid"]) / 2; w = min(3.5, (r["hw"] - m - .25) / max(1, n)); return [m + w * (i + .5) + (.1 if r["rank"] < 5 else 0) for i in range(n)]
+
+
+def paths(nodes, roads):
+    """Where wheels roll: the lanes, and the curves by which RoadMap::link() joins them."""
+    rx = defaultdict(float); deg = Counter(); o = []; ins, outs = defaultdict(list), defaultdict(list)
+    for r in roads:
+        for n in (r["n0"], r["n1"]): rx[n] = max(rx[n], r["hw"]); deg[n] += 1
+    for i, r in enumerate(roads):
+        if r["rank"] < 2: continue
+        for back in (0, 1):
+            p = r["p"][::-1] if back else r["p"]; a, b = (r["n1"], r["n0"]) if back else (r["n0"], r["n1"]); l = LineString(p); L = l.length
+            c0, c1 = (min(L * .45, (.4 if deg[n] < 3 else rx[n] + 4.2)) for n in (a, b))
+            for w in offsets(r, back):
+                s = np.unique(np.concatenate([[c0, L - c1], np.arange(c0, L - c1, 6)])); u, v, m = (shapely.get_coordinates(shapely.line_interpolate_point(l, np.clip(s + d, 0, L))) for d in (-.6, .6, 0))
+                d = v - u; d /= np.maximum(np.hypot(*d.T), 1e-6)[:, None]; q = m + np.stack([-d[:, 1], d[:, 0]], 1) * w
+                if len(q) > 1: o.append(LineString(q)); ins[b].append((i, q[-1], d[-1])); outs[a].append((i, q[0], d[0]))
+    turn = []; t = np.linspace(0, 1, 9)[:, None]; u = 1 - t
+    for n, v in ins.items():
+        for i, p, d in v:
+            for j, q, e in outs[n]:
+                if i == j: continue
+                L = math.dist(p, q); k = L * .45
+                if (q - p) @ d < 1.5: continue
+                turn.append(LineString(p * u ** 3 + (p + d * k) * 3 * u * u * t + (q - e * k) * 3 * u * t * t + q * t ** 3))
+    return o, turn
+
+
+def islands(nodes, roads, small):
+    """What may stay of the islands: list of polygons that keep clear of every wheel."""
+    o, turn = paths(nodes, roads); wheel = [l.buffer(1.2, quad_segs=2) for l in o] + [l.buffer(1.1, quad_segs=2) for l in turn]; t = STRtree(wheel); keep = []; full = 0
+    for g in small:
+        k = t.query(g, predicate="intersects"); q = g.difference(unary_union([wheel[i] for i in k])) if len(k) else g
+        q = q.buffer(-.28).buffer(.26, quad_segs=3)
+        l = [p for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 2.5]
+        if sum(p.area for p in l) < .3 * g.area: continue
+        full += 1; keep += [p.simplify(.05) for p in l]
+    print("  islands:", len(small), "of which kept", full)
+    return keep

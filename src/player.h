@@ -645,6 +645,12 @@ struct Player {
       }
     }  // R: out of a corner he cannot climb out of
     nearVeh = canEnter();
+    if (nearVeh < 0 && act == A_MOVE && ground)
+      if (const int k = rackNear(); k >= 0) {
+        gDash.hint("F: steal a bike off the rack", .2f);
+        if (in.hit[K_ENTER] && sinceMode > .2f && !fromRack(k)) snd.play(SX_CLICK, .5f);
+        if (in.hit[K_ENTER]) return;
+      }
     if (in.hit[K_ENTER] && sinceMode > .2f && act != A_CLIMB && act != A_FENCE && nearVeh >= 0) {
       beginEnter(nearVeh);
       return;
@@ -1204,6 +1210,32 @@ struct Player {
       }
     }
     return best;
+  }
+  // The bikes on a rack are drawn with it. One that is taken becomes a real one beside it, and the rack another kind with one less.
+  static int rackNear() {
+    int best = -1;
+    float bd = 2.2f;
+    for (auto &t : W.tile)
+      if (t->state == Tile::LIVE && t->dist(hero.p) < 3)
+        for (int i = t->prop0; i < t->prop0 + t->nprop; i++) {
+          const Prop &q = W.props[i];
+          if ((q.kind != PR_BIKERACK && q.kind != PR_RACK1) || q.broken || fabsf(q.p.y - hero.p.y) > 1.5f) continue;
+          if (const float d = len(flat(q.p - hero.p)); d < bd) bd = d, best = i;
+        }
+    return best;
+  }
+  bool fromRack(int k) {
+    Prop &q = W.props[k];
+    const vec3 along = yawDir(q.yaw), off{-along.z, 0, along.x}, side = off * (dot(flat(hero.p - q.p), off) < 0 ? -1.f : 1.f);
+    static const unsigned col[] = {0xd8301f, 0x2f8fd0};  // as in Kit::bikeRack, the last one first
+    const vec3 p = q.p + side * 1.5f;
+    const int i = cars.spawn(VK_BMX, {p.x, W.ground(p.x, p.z, p.y + 1).y, p.z}, q.yaw + PI / 2, VM_PARKED, rgb(col[q.kind == PR_BIKERACK]));
+    if (i < 0) return false;
+    q.kind = q.kind == PR_BIKERACK ? PR_RACK1 : PR_RACK0;
+    W.version++;
+    snd.play(SX_CLICK, .8f, 0, .7f);
+    beginEnter(i);
+    return true;
   }
   void beginEnter(int i) {
     Vehicle &c = cars.v[i];
