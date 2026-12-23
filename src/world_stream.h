@@ -275,7 +275,7 @@ struct World {
     for (int k = 0; k < q.nrail; k++)
       for (auto &p : rails[q.rail0 + k].p) p.y = -1e6f;
   }
-  static bool inWood(int kind) { return (kind >= PR_YARD && kind <= PR_BIG_END) || (kind >= PR_FENCE && kind <= PR_FENCE_END); }
+  static bool inWood(int kind) { return (kind >= PR_YARD && kind <= PR_BIG_END) || (kind >= PR_FENCE && kind <= PR_FENCE_END) || (kind >= PR_SPRUCE && kind <= PR_CEDAR); }
   std::vector<int> felled;  // since the last picture
   static int woodAt(const Tile &t, vec3 p) { return std::max(0, std::min(3, (int)((p.x - t.x0) / 64))) + 4 * std::max(0, std::min(3, (int)((p.z - t.z0) / 64))); }
   Cooked woodMesh(const Tile &t, const Prop *q, int n, int c) const {
@@ -886,6 +886,7 @@ struct World {
         if (gEnv.lamps()) {
           if (q.kind == PR_LAMP || q.kind == PR_POLELAMP) R.lamp(xform(X, {2.32f, 7.7f, 0}));
           if (q.kind == PR_LAMPG || q.kind == PR_LAMP2) R.lamp(xform(X, {2.32f, 8.7f, 0}));
+          if (q.kind == PR_LOTLIGHT) R.lamp(xform(X, {0, 8.8f, 0}));
           if (q.kind == PR_LAMP2) R.lamp(xform(X, {-2.32f, 8.7f, 0}));
           if (q.kind == PR_POSTTOP) R.lamp(xform(X, {0, 4.55f, 0}));
         }

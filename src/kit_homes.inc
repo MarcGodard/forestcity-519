@@ -146,10 +146,10 @@
       if (len(homes()[i].door - d) < .5f) return (int)i;
     return -1;
   }
-  // The windows of a house in the suburbs, as townHouse() draws them. fn(storey, which, middle, foot, width, height).
+  // The windows of a house in the suburbs, as townHouse() draws them. way: see houseFront(). fn(storey, which, middle, foot, width, height).
   template <class F>
-  static void houseWindows(float w, bool front, int floors, float F_, F &&fn) {
-    const float dx = front ? (w > 9 ? w * .62f : w * .5f) : -9, gw = front && w > 9 ? 4.9f : 0;
+  static void houseWindows(float w, bool front, vec2 way, int floors, float F_, F &&fn) {
+    const float dx = front ? way.y : -9, gw = front ? way.x : 0;
     for (int f = 0; f < floors; f++) {
       const float y = f * F_ + (f ? .95f : 1.2f), wh = std::min(1.35f, F_ - 1.35f);
       if (wh < .5f) continue;
@@ -203,7 +203,7 @@
       if (w < 2.4f) return;
       const vec2 d{r.x, r.z};
       const float u = dot(d, q.in), v = dot(d, q.side);
-      houseWindows(w, front, h.floors, HS, [&](int fl, int, float x, float y, float ww, float wh) {
+      houseWindows(w, front, houseFront(h, w), h.floors, HS, [&](int fl, int, float x, float y, float ww, float wh) {
         const auto local = [&](float s) {
           const vec2 p = vec2{o.x, o.z} + d * s - q.door;
           return vec2{dot(p, q.in), dot(p, q.side)};

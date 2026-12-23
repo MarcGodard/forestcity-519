@@ -417,6 +417,39 @@
       case PR_LAMP2:
         greyLamp(k == PR_LAMP2 ? 2 : 1);
         break;
+      case PR_SPRUCE:
+      case PR_SPRUCE_S:
+      case PR_CEDAR: {
+        const float h = PROPS[k].h, t = PROPS[k].r;
+        MB m = mb();
+        const auto cone = [&](float y0, float r0, float y1, float r1) { m.cyl({0, y0 * h, 0}, {0, y1 * h, 0}, r0 * h, r1 * h, 7, false); };
+        m.st = S(0x5a5046, M_PLAIN, .95f);
+        m.cyl({0, 0, 0}, {0, h * .12f, 0}, t, t, 5, false);
+        solid(SOL_CYL, {0, 0, 0}, {t + .02f, 0, t + .02f}, 0, 0, h * .5f, h * .5f, SF_WOOD, true);
+        m.st = S(k == PR_CEDAR ? 0x3a4a2a : k == PR_SPRUCE ? 0x2c4230 : 0x4a5f5c, M_LEAF, .9f, 0, 1);  // as a closed hedge: green all year
+        if (k == PR_CEDAR)
+          cone(.1f, .18f, 1, .05f);
+        else
+          cone(.08f, .21f, .52f, .05f), cone(.34f, .16f, .76f, .03f), cone(.6f, .1f, 1, 0);
+        break;
+      }
+      case PR_LOTLIGHT: {
+        MB m = mb();
+        m.st = S(0xa8a49a, M_STONE, .9f, 0, .5f);
+        m.cyl({0, -.3f, 0}, {0, .8f, 0}, .3f, .3f, 10);
+        m.st = S(0x4a4e50, M_METAL, .5f, 0, .2f);
+        m.bbox({-.07f, .8f, -.07f}, {.07f, 9, .07f}, 4);
+        for (float s : {-1.f, 1.f}) {
+          m.st = S(0x4a4e50, M_METAL, .5f, 0, .2f);
+          m.box({s * .3f, 8.9f, 0}, {.24f, .03f, .03f});
+          m.box({s * .78f, 8.9f, 0}, {.275f, .05f, .15f});
+          m.st = S(0xffe2b0, M_GLOW, .5f, .55f);
+          m.box({s * .78f, 8.84f, 0}, {.22f, .015f, .11f});
+        }
+        solid(SOL_CYL, {0, 0, 0}, {.3f, 0, .3f}, 0, 0, .8f, .8f, SF_CONCRETE, true);
+        solid(SOL_CYL, {0, 0, 0}, {.1f, 0, .1f}, 0, .8f, 8.8f, 8.8f, SF_METAL, true);
+        break;
+      }
       case PR_FENCE3:
         fence({-1.2f, 0, 0}, {1.2f, 0, 0}, 3);
         break;
@@ -530,6 +563,11 @@
       default:
         break;
     }
+  }
+  void farSpruce(vec3 p) {
+    MB m = mb();
+    m.st = S(0x2c4230, M_LEAF, .9f, 0, 1);
+    m.cyl(p + vec3{0, 1, 0}, p + vec3{0, 13, 0}, 2.6f, 0, 5, false);
   }
   void farTree(vec3 p, unsigned leaf) {
     MB m = mb();
