@@ -1609,12 +1609,47 @@ struct PartV {
 
 // Time of day and weather. hour runs 0..24; everything that changes with it reads it here.
 struct Env {
-  float hour = 17.1f, rain = 0, wet = 0, fog = 0, rate = .5f;  // rate: game minutes per real second
+  float hour = 17.1f, rain = 0, wet = 0, fog = 0, rate = 1 / 3.f;  // rate: game minutes per real second, twenty times as fast as life
   enum Season { SPRING, SUMMER, AUTUMN, WINTER };
-  int season = AUTUMN;  // chosen in the options, see Front::apply
+  int day = 0;          // the date, in days since 1970
+  int season = AUTUMN;  // follows from it, see Front::apply
+  bool real = false;    // the sun goes by the date, else by what suits the season
   float snow = 0;       // how much of it lies about, 0 .. 1: the shaders draw it, and whatever slides may ask
-  float late() const { return season == WINTER ? -2.1f : season == SUMMER ? .5f : season == SPRING ? -.4f : 0; }  // hours the sun sets later than in autumn, and rises earlier
-  float dec() const { return season == WINTER ? -20.f : season == SUMMER ? 23.f : season == SPRING ? 8.f : 15.f; }
+  float late() const { return real ? (dec() - 15) * .06f : season == WINTER ? -2.1f : season == SUMMER ? .5f : season == SPRING ? -.4f : 0; }  // hours the sun sets later than in autumn, and rises earlier
+  float dec() const { return real ? 23.44f * sinf(TAU * (yearDay(day) - 81) / 365) : season == WINTER ? -20.f : season == SUMMER ? 23.f : season == SPRING ? 8.f : 15.f; }
+  void pass(float minutes) {
+    hour += minutes / 60;
+    if (hour >= 24) hour -= 24, day++;
+  }
+  static int dayOf(int y, int m, int d) {  // Howard Hinnant's way through the calendar
+    y -= m <= 2;
+    const int era = (y >= 0 ? y : y - 399) / 400, yoe = y - era * 400, doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+  }
+  static void dateOf(int day, int &y, int &m, int &d) {
+    const int z = day + 719468, era = (z >= 0 ? z : z - 146096) / 146097, doe = z - era * 146097, yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365,
+              doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153;
+    d = doy - (153 * mp + 2) / 5 + 1;
+    m = mp + (mp < 10 ? 3 : -9);
+    y = yoe + era * 400 + (m <= 2);
+  }
+  static int yearDay(int day) {
+    int y, m, d;
+    dateOf(day, y, m, d);
+    return day - dayOf(y, 1, 1);
+  }
+  static int seasonOf(int day) {
+    int y, m, d;
+    dateOf(day, y, m, d);
+    const int q = m * 100 + d;
+    return q < 316 || q >= 1201 ? WINTER : q < 601 ? SPRING : q < 916 ? SUMMER : AUTUMN;
+  }
+  static std::string date(int day, bool week = true) {
+    static const char *W[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"}, *M[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+    int y, m, d;
+    dateOf(day, y, m, d);
+    return (week ? std::string(W[((day + 4) % 7 + 7) % 7]) + " " : std::string()) + M[m - 1] + " " + std::to_string(d) + (week ? "" : " " + std::to_string(y));
+  }
   float night() const {
     float h = fmodf(hour + 24, 24.f);
     return h > 12 ? smooth(18.6f, 20.4f, h - late()) : 1 - smooth(5.2f, 6.8f, h + late());

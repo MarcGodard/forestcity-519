@@ -170,7 +170,7 @@ struct Game {
     if ((float)clock != gTime) clock = gTime;
     clock += DT;
     gTime = (float)clock;
-    gEnv.hour = fmodf(gEnv.hour + gEnv.rate * DT / 60, 24.f);
+    gEnv.pass(gEnv.rate * DT);
     gEvents.flip();
     gDash.blips.clear();
     hero.look = norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
