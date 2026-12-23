@@ -3404,6 +3404,71 @@ bool Police::spot(float r0, float r1, int side, vec3 &p, float &yaw) {
   }
   return false;
 }
+bool Police::pull(const std::string &w, long f) {
+  for (auto &q : u)
+    if (q.on && q.task == Squad::STOP) return false;
+  int best = -1;
+  float bd = 80;
+  for (auto &c : cars.v)
+    if (c.on && c.kind == VK_POLICE && c.driver == DR_COP && !c.mission && !c.wrecked)
+      if (const float d = len(c.p - hero.p); d < bd && W.clear(c.p + vec3{0, 1.3f, 0}, hero.p + vec3{0, 1.2f, 0})) bd = d, best = c.id;
+  if (best < 0) return false;
+  for (auto &q : u)
+    if (!q.on) {
+      Vehicle &c = cars.v[best];
+      Squad n;
+      n.on = true;
+      n.car = best;
+      n.gen = c.gen;
+      n.task = Squad::STOP;
+      q = n;
+      c.mode = VM_SIM;
+      c.mission = c.siren = true;
+      why = w;
+      fine = f;
+      ruleT = 40;
+      gDash.talk("POLICE", "Driver, pull over to the side of the road.");
+      return true;
+    }
+  return false;
+}
+void Police::rules(float dt) {
+  ruleT -= dt;
+  if (!gTown.on || !sim.on || hero.mode != PM_CAR || hero.veh < 0 || hero.heat > 0 || ruleT > 0 || cap <= 0) {
+    fastT = 0;
+    ruleLane = -1;
+    return;
+  }
+  const Vehicle &c = cars.v[hero.veh];
+  if (c.kind == VK_POLICE) return;
+  const float v = len(flat(c.v));
+  if (ruleLane >= 0) {  // over the stop line on red. Right on red is allowed, slowly and with the signal on
+    const Lane &l = gMap.lane[ruleLane];
+    const vec3 e = l.p.back(), d = norm(flat(e - l.p[l.p.size() - 2]));
+    const float s = dot(flat(c.p - e), d), side = fabsf(dot(flat(c.p - e), vec3{-d.z, 0, d.x}));
+    if (s > 1 && ruleS <= 1) {
+      const bool red = l.n1 >= 0 && gMap.node[l.n1].signal && gMap.light(l.n1, l.phase, gTime) == SG_RED && gMap.light(l.n1, l.phase, gTime - .6f) == SG_RED;
+      ruleLane = -1;
+      if (red && side < 3 && dot(c.v, d) > 2 && !(sim.blink == VL_RIGHT && v < 7) && pull("Red light", 325)) return;
+    } else
+      ruleS = s;
+  }
+  if (tick % 12) return;
+  float s;
+  const int k = gMap.nearest(c.p, &s, c.fwd(), false, 9);
+  if (k < 0) {
+    fastT = 0;
+    return;
+  }
+  if (const Lane &l = gMap.lane[k]; l.len - s > 2 && l.p.size() > 1 && k != ruleLane) ruleLane = k, ruleS = -99;
+  const float limit = roundf(gMap.lane[k].spd / .97f * 3.6f / 10) * 10, over = v * 3.6f - limit;
+  fastT = over > 20 ? fastT + dt * 12 : 0;
+  if (fastT > 1.5f) {
+    fastT = 0;
+    const std::string w = fmt("%.0f in a %.0f zone", v * 3.6f, limit);
+    pull(w, (long)(over < 30 ? over * 4.5f : over < 50 ? over * 7 : 500));
+  }
+}
 bool Police::adopt() {  // a cruiser on its rounds joins in
   for (auto &c : cars.v)
     if (c.on && c.kind == VK_POLICE && c.mode == VM_RAIL && !c.mission && len(c.p - (unseen < 1.2f ? hero.p : last)) < 130) {
@@ -3487,7 +3552,7 @@ void Police::drive(int i, float dt) {
             : hv > 10 && m.law     ? 145
                                    : 215) ||
        !tileReady(c.p) ||
-       ((m.task == Squad::BLOCK ? m.t > 60 : m.crew == 0 || dead || m.task == Squad::LEAVE || (m.law && m.foe < 0 && !hero.stars())) && d > 70)) &&
+       ((m.task == Squad::BLOCK ? m.t > 60 : m.crew == 0 || dead || m.task == Squad::LEAVE || (m.law && m.foe < 0 && m.task != Squad::STOP && !hero.stars())) && d > 70)) &&
       ::unseen(c.p, 60)) {
     for (auto &n : a)
       if (n.on && n.unit == i) n.unit = -1;
@@ -3563,6 +3628,59 @@ void Police::drive(int i, float dt) {
       }
       c.mission = true;
     }
+    return;
+  }
+  if (m.task == Squad::STOP) {
+    if (st > 0) {
+      m.task = Squad::CHASE;
+      m.pilot.reset();
+      return;
+    }
+    if (cap <= 0 || hero.dead || hero.busted) {  // a job has begun, or worse
+      c.siren = false;
+      m.task = Squad::LEAVE;
+      m.t = 0;
+      m.pilot.reset();
+      return;
+    }
+    const bool stopped = hv < 1;
+    if (stopped && d < 26) {
+      gDash.hint(why + ": stay where you are", .3f);
+      if (d < 11 || v < 2) {
+        c.in = VehCtl();
+        c.in.brk = 1;
+        if (v < 1) m.still += dt;
+      } else
+        c.in = m.pilot.drive(c, hero.p, {0, 0, 0}, 6, false, dt);
+      if (m.still > 3.5f) {
+        const long f = std::min(fine, hero.cash);
+        hero.cash -= f;
+        gDash.talk("POLICE", fmt("%s. That is a $%ld ticket. Drive safely.", why.c_str(), fine));
+        snd.play(SX_CASH, .5f);
+        c.siren = false;
+        m.task = Squad::LEAVE;
+        m.t = 0;
+        m.pilot.reset();
+      }
+      return;
+    }
+    m.still = 0;
+    gDash.hint(why + ": pull over and stop", .3f);
+    if (hv > 4 && m.t > 5 && ((m.toT += dt) > 13 || d > 110)) {  // no intention to, or gone
+      gDash.talk("DISPATCH", "Driver is failing to stop. All units.");
+      crime(1, 1, hero.p, true);
+      return;
+    }
+    if (m.t > 60) {
+      c.siren = false;
+      m.task = Squad::LEAVE;
+      m.t = 0;
+      m.pilot.reset();
+      return;
+    }
+    m.pilot.way = Pilot::BEHIND;
+    m.pilot.prey = hero.veh;
+    c.in = m.pilot.drive(c, hero.p, hero.v, clampf(hv + 7, 12, 34), true, dt);
     return;
   }
   if (m.task == Squad::ANSWER) {  // somebody has rung up: there with the siren, out for a look round, and off again
@@ -4166,6 +4284,7 @@ void Police::step(float dt) {
   for (int k = 0; k < LAW_N; k++)
     if (a[k].on) act(k, dt);
   tyres(dt);
+  rules(dt);
   if (heli.on) fly(dt);
   heroV = hero.v;
   for (auto &m : u)

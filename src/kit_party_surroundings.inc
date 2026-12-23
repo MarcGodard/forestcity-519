@@ -301,6 +301,44 @@
       case PR_BENCH:
         bench(0, 0, 0);
         break;
+      case PR_BUSPOLE: {
+        MB m = mb();
+        m.st = S(0x9aa0a2, M_METAL, .45f, 0, .6f);
+        m.cyl({0, 0, 0}, {0, 2.75f, 0}, .032f, .032f, 8, false);
+        m.st = S(0x14663c, M_PLAIN, .5f);
+        m.box({0, 2.42f, 0}, {.012f, .30f, .19f});
+        for (float s : {-1.f, 1.f}) {  // a white bus on green
+          m.st = S(0xf2f2ec, M_PLAIN, .5f);
+          m.box({s * .014f, 2.47f, 0}, {.003f, .085f, .13f});
+          m.box({s * .014f, 2.22f, 0}, {.003f, .05f, .16f});
+          m.st = S(0x14663c, M_PLAIN, .5f);
+          for (float z : {-.075f, 0.f, .075f}) m.box({s * .017f, 2.50f, z}, {.002f, .028f, .028f});
+          m.st = S(0x18181a, M_PLAIN, .6f);
+          for (float z : {-.075f, .075f}) m.box({s * .017f, 2.385f, z}, {.002f, .022f, .022f});
+        }
+        solid(SOL_CYL, {0, 0, 0}, {.05f, 0, .05f}, 0, 0, 2.7f, 2.7f, SF_METAL, true);
+        break;
+      }
+      case PR_YARD:
+      case PR_YARD + 1:
+      case PR_YARD + 2:
+      case PR_YARD + 3:
+      case PR_YARD + 4:
+      case PR_YARD_END: {
+        static const unsigned leaf[] = {0xb8862a, 0x6a7a30, 0xa84a22, 0x5a7034, 0x8a5a24, 0xb8862a};
+        const int n = k - PR_YARD;
+        const float h = PROPS[k].h, w = h * .3f, t = PROPS[k].r;
+        MB m = mb();
+        m.st = S(0x4a3a2c, M_WOOD, .95f);
+        m.cyl({0, 0, 0}, {0, h * .5f, 0}, t, t * .7f, 7, false);
+        solid(SOL_CYL, {0, 0, 0}, {t + .02f, 0, t + .02f}, 0, 0, h * .5f, h * .5f, SF_WOOD, true);
+        m.st = S(leaf[n], M_LEAF, .9f);
+        for (int j = 0; j < 4; j++) {
+          const float a = j * 1.7f + n, d = j ? w * .55f : 0;
+          m.crown({cosf(a) * d, h * (.55f + .09f * j), sinf(a) * d}, {w * .8f, h * .2f, w * .8f}, m.st.col, a);
+        }
+        break;
+      }
       case PR_TREE_A:
         tree(0, 0, 7.5f, 0xb7a52a, 31, true, 430);
         break;

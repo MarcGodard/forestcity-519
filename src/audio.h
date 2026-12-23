@@ -4197,7 +4197,7 @@ struct Radio {
     if (h - tail.load(std::memory_order_acquire) >= QN) return false;
     if (st >= ST_LIVE) {
       if (st - ST_LIVE >= (int)liveStations().size()) return false;
-      if (w != have) have = w, air.close_(), air.call(""), air.next = 0, air.fails = 0, air.level = .02f;
+      if (w != have) have = w, air.close_(), air.call(""), air.next = 0, air.fails = 0, air.lost = false, air.level = .02f;
       Blk &o = q[h % QN];
       o.serial = w;
       o.n = air.read(liveStations()[st - ST_LIVE].url, o.s, BLK);
@@ -5298,7 +5298,7 @@ struct Audio : Mixer {
   std::string stationName() const { return station >= ST_LIVE ? liveStations()[station - ST_LIVE].name : ST_NAME[station]; }
   std::string stationStyle() const {
     if (station < ST_LIVE) return ST_STYLE[station];
-    if (!radio.air.reach) return "NO SIGNAL";
+    if (radio.air.lost) return "NO SIGNAL";
     const std::string s = radio.air.title();
     return s.empty() ? liveStations()[station - ST_LIVE].style : s;
   }
@@ -5318,7 +5318,7 @@ struct Audio : Mixer {
   int lastOn = -1;
   int nextStation() const {  // where there is real radio, it takes the place of the made-up stations
     const int n = (int)liveStations().size(), s = station;
-    if (n && !radio.air.reach) return s >= ST_LIVE ? (int)ST_CRATE : (s + 1) % ST_N;  // cut off from the world: the stations of the game itself. The number keys try the real ones again
+    if (n && !radio.air.reach) return s >= ST_LIVE ? (int)ST_CRATE : s == ST_OFF ? (int)ST_LIVE : (s + 1) % ST_N;  // cut off from the world: the stations of the game itself, and once round a try at the real ones
     return !n ? (s + 1) % ST_N : s == ST_OFF ? (int)ST_LIVE : s >= ST_LIVE ? s + 1 < ST_LIVE + n ? s + 1 : (int)ST_TAPE : (int)ST_OFF;
   }
   void tune(int st) {

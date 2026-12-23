@@ -4224,6 +4224,7 @@ struct Life {
       if (o.id < 0) continue;
       vec3 d = o.p + vec3{0, .9f, 0} - v.eye;
       float L = len(d), z = dot(d, f), m = L < 25 ? 3.2f : 1.4f;
+      if (gBehind && z < 0 && L < 70) z = -z;  // in the mirror
       if (L > 135 || z < -m || fabsf(dot(d, rt)) > std::max(z, 0.f) * tx * 1.03f + m || fabsf(dot(d, up)) > std::max(z, 0.f) * ty * 1.03f + m + 1) continue;
       q[n++] = {L * zoom, i};
     }

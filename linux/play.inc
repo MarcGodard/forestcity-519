@@ -7,6 +7,8 @@
 //   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   manual, arcade  the driving options    garage  to where the car he owns waits
+//   cop=ahead,right,speed  a patrol car
+//   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young; -1 bus stop pole, -2 shelter
 //   me  the slip angle of his own car
 //   cops  a line for every police car that moves, five times a second (give a span)
 //   free  no story job (the first one keeps the police away)
@@ -21,7 +23,7 @@ struct Take {
     float n[5];
   };
   std::vector<Cue> cue;
-  int put = -1;
+  int put = -1, tree = -1;
   static int key(const std::string &s) {
     static const std::pair<const char *, int> k[] = {
         {"w", K_UP},   {"s", K_DOWN},  {"a", K_LEFT}, {"d", K_RIGHT},     {"space", K_OLLIE}, {"j", K_KICK}, {"k", K_HEEL}, {"l", K_SHOVE},
@@ -79,6 +81,37 @@ struct Take {
       ::W.stream(p, {0, 0, 0}, true);
       player.toFoot(onLand(p + vec3{0, 1, 0}), n[2] * PI / 180);
       mcam.yaw = cam.yaw = n[2] * PI / 180;
+    } else if (c.what == "cop") {  // a patrol car so far ahead
+      const int i = cars.spawn(VK_POLICE, onLand(hero.p + yawDir(hero.yaw) * n[0] + vec3{-sinf(hero.yaw), 0, cosf(hero.yaw)} * n[1] + vec3{0, 1, 0}), hero.yaw, VM_SIM);
+      if (i >= 0) cars.v[i].driver = DR_COP, cars.v[i].v = yawDir(hero.yaw) * n[2];
+    } else if (c.what == "tree") {  // his vehicle before the nearest tree of a kind, 0 street, 1 young, 2 any solid trunk; so far off, so fast
+      int best = -1;
+      float bd = 1e9f;
+      if (n[0] < 2)
+        for (size_t i = 0; i < ::W.props.size(); i++) {
+          const Prop &q = ::W.props[i];
+          if (q.broken || !(n[0] < 0 ? q.kind == (n[0] < -1 ? PR_SHELTER : PR_BUSPOLE) : n[0] < 1 ? q.kind >= PR_TREE_A && q.kind <= PR_TREE_C : q.kind >= PR_YARD && q.kind <= PR_YARD_END)) continue;
+          if (const float d = len(q.p - hero.p); d < bd && d > 4) bd = d, best = (int)i;
+        }
+      if (best < 0 || hero.veh < 0) {
+        fprintf(stderr, "no such tree\n");
+        return;
+      }
+      tree = best;
+      Vehicle &v = cars.v[hero.veh];
+      const Prop &q = ::W.props[best];
+      float yaw = 0;
+      for (float a = 0; a < 6.28f; a += .2f)
+        if (::W.clear(q.p - yawDir(a) * (n[1] + v.s().half.x * 2) + vec3{0, 1, 0}, q.p - yawDir(a) * .6f + vec3{0, 1, 0})) {
+          yaw = a;
+          break;
+        }
+      v.p = q.p - yawDir(yaw) * (n[1] + v.s().half.x);
+      v.p.y = q.p.y + .05f;
+      v.q = qaxis({0, 1, 0}, -yaw);
+      v.v = yawDir(yaw) * n[2];
+      v.w = {};
+      fprintf(stderr, "tree: %s %.1f m tall, %s at %.0f km/h\n", PROPS[q.kind].name, PROPS[q.kind].h, v.s().name, n[2] * 3.6f);
     } else if (c.what == "garage") {
       player.toFoot(AT_RIDE + yawDir(YAW_RIDE + 2.2f) * 7.f, YAW_RIDE + 2.2f - PI);
       mcam.yaw = cam.yaw = hero.yaw;
@@ -120,6 +153,7 @@ struct Take {
         fprintf(stderr, " | %s p %.2f %.2f %.2f v %.2f %.2f %.2f = %.2f up %.2f health %.2f", c.s().name, c.p.x, c.p.y, c.p.z, c.v.x, c.v.y, c.v.z, len(c.v), c.up().y,
                 c.health);
       }
+    if (tree >= 0) fprintf(stderr, " | it %s", ::W.props[tree].broken ? "fell" : "stands");
     fprintf(stderr, "\n");
   }
   void run(const std::string &name, int w, int h, float secs, int fps) {
@@ -144,7 +178,7 @@ struct Take {
           if (i % 12 == 0 && hero.veh >= 0) {
             const Vehicle &o = cars.v[hero.veh];
             const float f = dot(o.v, o.fwd()), z = dot(o.v, cross(o.fwd(), vec3{0, 1, 0}));
-            fprintf(stderr, "me t %.1f v %.1f slip %.0f surf %d turn %.2f\n", t, len(o.v), len(o.v) > 2 ? atan2f(z, f) * 57.3f : 0.f, W.ground(o.p.x, o.p.z, o.p.y + .5f).surf, o.w.y);
+            fprintf(stderr, "me t %.1f v %.1f slip %.0f surf %d turn %.2f at %.0f %.0f stars %d %s\n", t, len(o.v), len(o.v) > 2 ? atan2f(z, f) * 57.3f : 0.f, W.ground(o.p.x, o.p.z, o.p.y + .5f).surf, o.w.y, o.p.x, o.p.z, hero.stars(), police.why.c_str());
           }
         } else if (c.what == "cops") {  // how the police drive: slip angle in degrees, speed, pedals
           if (i % 12 == 0)

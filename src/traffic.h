@@ -2042,7 +2042,7 @@ inline void Traffic::gather(const Snap &s, const View &v) {
   auto inView = [&](vec3 p, float R) {
     const vec3 d = p - v.eye;
     const float x = dot(d, look), L = len(d);
-    return L < 14 || x > L * side - R * 1.6f;
+    return L < 14 || x > L * side - R * 1.6f || (gBehind && -x > L * .8f - R);
   };
   long a = std::max(0L, recN - FAR_N), b = recN - 1;
   while (a < b) {
