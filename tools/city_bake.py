@@ -28,7 +28,7 @@ Q = 64.0           # vertex steps a metre
 SHOULDER, RISE = 1.3, 2.5  # metres of gravel beside a country road, and of slope up to the fields
 CELL = 8.0         # overview raster
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ROAD, WALK, GRASS, LOT, WATER, WOOD, FARM, SAND, YARD, PITCH, DECK, PATH, PAVED, APRON, GRAVEL, BANK, NCLS = range(17)
+ROAD, WALK, GRASS, LOT, WATER, WOOD, FARM, SAND, YARD, PITCH, DECK, PATH, PAVED, APRON, GRAVEL, BANK, SETT, NCLS = range(18)
 HOUSE, SHED, ROW, OFFICE, FLATS, STORE, PLANT, CIVIC, CHURCH, CANOPY, GLASS, PARKADE, STATION, POLICE = range(14)
 
 # class: half width of a lane-less road, lanes each way, speed m/s, rank
@@ -86,7 +86,7 @@ def frame(g, face):
 
 def part(c, g, spec, p):
     """Outline of one more volume of a building: "inset" metres in from the outline, "poly" points from the city centre (x east, z south), or "box" [forward, right, depth, width] from the middle. Metres."""
-    if "poly" in p: q = Polygon(p["poly"])
+    if "poly" in p: q = Polygon(p["poly"]).buffer(-p.get("inset", 0), join_style=2)
     elif "box" in p:
         o, u = frame(g, spec.get("face")); v = np.array([-u[1], u[0]]); f, r, d, w = p["box"]
         q = Polygon([o + u * (f + i * d / 2) + v * (r + j * w / 2) for i, j in ((1, 1), (1, -1), (-1, -1), (-1, 1))])
@@ -523,6 +523,16 @@ def buildings(c, roads):
         for r in pool.imap(work, [el[i:i + 1500] for i in range(0, len(el), 1500)]): B += r
     cut_ = [b for b in B if b[0] is None]; B = [b for b in B if b[0] is not None]
     print(f"  in the street: {len(cut_)} buildings, {sum(not b[3] for b in cut_)} taken out, the rest cut back; worst", [(b[4], round(b[1])) for b in sorted(cut_, key=lambda b: -b[1])[:8]])
+    # where two outlines lie over each other the lower building draws in a hand's breadth: two walls in one plane flicker
+    ot = STRtree([b[0] for b in B]); drawn = 0
+    for i, b in enumerate(B):
+        for j in ot.query(b[0], predicate="intersects"):
+            o = B[j]
+            if j == i or o[8:10] == b[8:10] or (o[2], j) < (b[2], i) or b[0].intersection(o[0]).area < .5: continue
+            g = b[0].buffer(-.08, join_style=2)
+            if g.geom_type == "Polygon" and g.area > 9: B[i] = (orient(g, 1), *b[1:]); drawn += 1
+            break
+    print(f"  overlapping outlines drawn in: {drawn}")
     on = [b for b in B if any(b[0].intersection(kerb[i].buffer(-.9)).area > 1 for i in kt.query(b[0], predicate="intersects"))]
     print(f"  still in it: {len(on)}", [(b[7], round(b[8]), round(b[9]), "from %.0f m up" % b[10]) for b in on][:9])
     return B
@@ -642,7 +652,7 @@ def tile(ij):
     dk = cut(unary_union([road, walk]), water)
     take(DECK, cut(cut(road, water), b)); 
     if not dk.is_empty: take(WALK, cut(cut(walk, water), b))
-    take(WATER, water); take(ROAD, road); take(APRON, apron); take(LOT, serv); take(WALK, walk); take(LOT, less(lot, blds)); take(GRAVEL, gravel); take(BANK, bank); take(PATH, path); take(PAVED, pave)
+    take(WATER, water); take(SETT, cut(road, U([LineString(r["p"]).buffer(r["hw"] + .1, cap_style=2) for r in low if r["sett"]]))) ; take(ROAD, road); take(APRON, apron); take(LOT, serv); take(WALK, walk); take(LOT, less(lot, blds)); take(GRAVEL, gravel); take(BANK, bank); take(PATH, path); take(PAVED, pave)
     take(SAND, U(pick("sand", M))); take(PITCH, U(pick("pitch", M))); take(SAND, dirt); take(WOOD, U(pick("wood", M))); take(GRASS, green)
     take(PAVED, less(hard, U(pick("wood", M)))); take(FARM, U(pick("farm", M))); take(YARD, home)
     lay.append((GRASS, left))
@@ -689,7 +699,8 @@ def tile(ij):
                     o += [(*a, *e) for a, e in zip(C_, C_[1:]) if a != e]
         return o
     hardroad = unary_union([road, serv])
-    lots = unary_union([hardroad, less(less(lot, blds), walk)]); soft = None if gravel.is_empty else less(box(x0 - 41, z0 - 41, x0 + T + 41, z0 + T + 41), gravel.buffer(.1))
+    lots = unary_union([hardroad, less(less(lot, blds), walk)]); no_kerb = unary_union([gravel.buffer(.1) if not gravel.is_empty else gravel, dk.boundary.buffer(.1) if not dk.is_empty else dk])  # the side of a deck has its own wall
+    soft = None if no_kerb.is_empty else less(box(x0 - 41, z0 - 41, x0 + T + 41, z0 + T + 41), no_kerb)
     nb = box(x0 - 41, z0 - 41, x0 + T + 41, z0 + T + 41)
     # no bank under a deck, it would stick out of the asphalt; no parapet across the ends of a bridge
     E = [edge(cut(lots, nb), soft), edge(cut(water, nb), None if dk.is_empty else less(nb, dk.buffer(.05))), edge(cut(dk, nb), water.buffer(-.3)) if not dk.is_empty else []]
@@ -765,6 +776,9 @@ def main():
             r["spd"] = {"country": 80, "town": 50, "residential": 40, **c.cfg.get("limits", {})}["country" if not r["town"] else "residential" if r["cls"] == "residential" else "town"] / 3.6 * .97
     olds = [(*c.xy(q[0], q[1]), 1000 * q[2]) for q in c.cfg.get("old", [])] or [(0, 0, 3000 * c.cfg.get("core_km", .8))]
     for r in roads: m = r["p"][len(r["p"]) // 2]; r["old"] = any(math.hypot(m[0] - x, m[1] - z) < d for x, z, d in olds)
+    for r in roads:  # streets paved with stone: a name and a circle it applies in (place, km)
+        m = r["p"][len(r["p"]) // 2]
+        r["sett"] = any(r["name"] == q["name"].upper() and math.dist(m, c.xy(*q["at"])) < 1000 * q["km"] for q in c.cfg.get("setts", []))
     c.town = lambda r: r["town"]
     deg = defaultdict(int)
     for r in roads:
@@ -827,7 +841,7 @@ def main():
     st = lambda s: struct.pack("<H", len(s.encode())) + s.encode()
     h = bytearray()
     h += st(nm) + st(c.cfg.get("tag", "")) + st("Map data (c) OpenStreetMap contributors, ODbL")
-    h += st("".join(f"{k}={v}\n" for k, v in [*c.cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in c.cfg.get("palette", {}).items())]))
+    h += st("".join(f"{k}={v}\n" for k, v in [*c.cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in c.cfg.get("palette", {}).items()), *(("word", f"{k}|{v}") for k, v in c.cfg.get("words", {}).items())]))
     h += struct.pack("<H", len(L)) + b"".join(st(s) for s in L)
     h += struct.pack("<H", len(things)) + b"".join(struct.pack("<Hfffff", *q) for q in things)
     h += struct.pack("<ddffIIff", *c.ll, c.x0, c.z0, c.nx, c.nz, sx, sz)

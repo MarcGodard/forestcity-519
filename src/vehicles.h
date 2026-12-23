@@ -3372,9 +3372,12 @@ struct CarBuild {
           }
       }  // same grid as the panel under it, so that both bend alike
     if (kind == VK_BUS) {
-      decal(d, sh.uOf(-.35f), .82f, 2.9f, .60f, CarSigns::busAd[i], -1, 0, {1, 1, 1}, .008f, 8);
-      decal(d, sh.uOf(2.08f), .82f, 2.6f, .56f, CarSigns::busAd[(i + 1) % 4], 1, 0, {1, 1, 1}, .008f, 8);
+      const float ay = gTown.on ? .92f : .82f, ak = gTown.on ? .76f : 1;  // over the stripe of a town's bus
+      decal(d, sh.uOf(-.35f), ay, 2.9f * ak, .60f * ak, CarSigns::busAd[i], -1, 0, {1, 1, 1}, .008f, 8);
+      decal(d, sh.uOf(2.08f), ay, 2.6f * ak, .56f * ak, CarSigns::busAd[(i + 1) % 4], 1, 0, {1, 1, 1}, .008f, 8);
       for (int q_ : {1, -1}) decal(d, sh.uOf(-4.35f), 1.06f, .95f, .20f, CarSigns::busNum, q_, 0, {1, 1, 1}, .008f);
+      if (gTown.on)
+        for (int q_ : {1, -1}) decal(d, sh.uOf((VEH[kind].axF + VEH[kind].axR) * .5f), .53f, VEH[kind].axF - VEH[kind].axR - 1.5f, .30f, CarSigns::busBand, q_, 0, {1, 1, 1}, .007f, 24);  // between the wheels
     }
     if (kind == VK_CAB && i < 3) {
       MB m(&d);

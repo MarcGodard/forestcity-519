@@ -1561,7 +1561,7 @@
     m.st = pil;
     m.quad({dx, 0, -.02f}, {dx, 0, -.75f}, {dx, gt, -.75f}, {dx, gt, -.02f});
     m.quad({dx + dw, 0, -.75f}, {dx + dw, 0, -.02f}, {dx + dw, gt, -.02f}, {dx + dw, gt, -.75f});
-    m.quad({dx, gt, -.78f}, {dx + dw, gt, -.78f}, {dx + dw, gt, -.02f}, {dx, gt, -.02f});
+    m.quad({dx, gt - .03f, -.78f}, {dx + dw, gt - .03f, -.78f}, {dx + dw, gt - .03f, -.02f}, {dx, gt - .03f, -.02f});
     m.st = met;
     for (float q : {dx + .06f, dx + dw - .06f}) m.bbox({q - .05f, 0, -.78f}, {q + .05f, gt, -.70f}, 16 | 12);
     m.bbox({dx, 2.2f, -.78f}, {dx + dw, 2.27f, -.70f}, 19);

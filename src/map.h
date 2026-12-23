@@ -1242,7 +1242,7 @@ struct CarSigns {
     stripe[1] = gTown.ink("highway_stripe2", 0xd8a51c);
   }
   inline static vec4 plate[PLATES], cabDoor, cabRoof[2], cabMedal, cabAd[3], copDoor, copRear, copRoof, hwDoor, hwRear, hwRoof, lawSign[2], truck[4], truckRear, van[4], busAd[4], busDest[3],
-      busNum, dials, radio, crack, shard, badge[8];
+      busNum, busBand, dials, radio, crack, shard, badge[8];
   static std::string serial(Rng &r, const char *f) {
     std::string s;
     for (; *f; f++) s += *f == 'A' ? (char)"ABCDEFGHJKLMNPRSTUVWXYZ"[r.i(23)] : *f == '0' ? (char)('0' + r.i(10)) : *f;
@@ -1348,6 +1348,16 @@ struct CarSigns {
       });
     for (int i = 0; i < PLATES; i++)
       plate[i] = A.add(192, 96, [&](Paint &p) {  // New York 1986 white and 2001 blue bands, New Jersey fade, taxi and commercial
+        if (gTown.on) {  // one kind for everybody, in the colours of the place
+          const unsigned K = gTown.ink("plate_ink", 0x1c3f8f);
+          p.all(i >= 14 ? 0xf2e6b0 : 0xf4f4f0);
+          p.text("NEW YORK", F_HELV, 18, 96, 83, K, 160);
+          p.text(gTown.say("plate_line", "").c_str(), F_HELV, 11, 96, 10, K, 170);
+          p.text(serial(r, gTown.say("plate", "AAA 000").c_str()).c_str(), F_COND, 50, 96, 46, K, 176);
+          p.frame(0x8a8a88, 1, 2);
+          for (float x : {26.f, 166.f}) p.disc(0x3a3a3a, x, 86, 4);
+          return;
+        }
         bool nj = i == 5 || i == 10 || i == 13, taxi = i >= 14, old = i % 3 == 0;
         if (nj) {
           for (int k = 0; k < 96; k++) {
@@ -1533,6 +1543,14 @@ struct CarSigns {
       p.text("METRO TRANSIT", F_HELV, 36, 165, 50, 0x14357a, 320);
       p.text("5127", F_COND, 28, 165, 16, 0x14357a, 100);
     });
+    if (gTown.on)  // the colours of the town's buses, a long wave along the side
+      busBand = A.add(1000, 66, [&](Paint &p) {
+        const unsigned a = gTown.ink("bus_stripe", 0x1f4f9c), b = gTown.ink("bus_stripe2", 0x2f8a56);
+        p.fill(a, 0, 20, 1000, 26);
+        p.fill(b, 0, 8, 1000, 8);
+        p.poly(a, {{560, 20}, {1000, 20}, {1000, 66}, {700, 66}, {640, 46}});
+        p.poly(b, {{760, 66}, {820, 66}, {740, 20}, {690, 20}});
+      });
     truckRear = A.add(300, 100, [&](Paint &p) {
       p.text("HOW'S MY DRIVING?", F_COND, 36, 150, 74, 0x18181a, 290);
       p.text("555-0100  UNIT 27", F_HELV, 24, 150, 32, 0x18181a, 290);
