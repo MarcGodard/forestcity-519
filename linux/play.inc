@@ -6,6 +6,7 @@
 //   look=dx,dy  mouse, points a second        v=speed   pushes the player or his vehicle along its nose, m/s
 //   put=kind,ahead,right,yaw,speed  a vehicle beside the player; speed > 0 gives it a rider    ride=kind  a new vehicle under the player
 //   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m
+//   busstop  puts the bus he drives on a shift 24 m before its next stop, rolling; busstop=k the first in use from the k-th on
 //   stall  puts him in the middle of the nearest row of a parking lot, facing in
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   manual, arcade  the driving options    garage  to where the car he owns waits
@@ -58,7 +59,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lane" && c.what != "stall" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -213,6 +214,18 @@ struct Take {
         player.toFoot(p, atan2f(d.z, d.x));
         mcam.yaw = cam.yaw = hero.yaw;
         fprintf(stderr, "lane of %s, %.0f m left, %.0f km/h\n", gTown.on && gTown.road[gMap.lane[l].road].name >= 0 ? gTown.str[gTown.road[gMap.lane[l].road].name].c_str() : "a road", gMap.lane[l].len - at, gMap.lane[l].spd * 3.6f);
+      }
+    } else if (c.what == "busstop") {
+      if (hero.veh >= 0 && missions.cur == Missions::BUS) {
+        Vehicle &v = cars.v[hero.veh];
+        if (n[0] > 0) missions.busNext((int)n[0]);
+        const vec3 d = missions.mark[1], p = missions.mark[0] - d * (v.s().door.x + 24);
+        ::W.stream(p, {0, 0, 0}, true);
+        v.q = qaxis({0, 1, 0}, -atan2f(d.z, d.x));
+        v.p = onLand(p + vec3{0, 1.5f, 0}) + vec3{0, .8f, 0};
+        v.v = d * 7.f, v.w = {0, 0, 0};
+        const auto &b = missions.bus;
+        fprintf(stderr, "bus: %s, stop %d %s, aboard %d on %d off %d, ease %.2f, earned %ld\n", gTown.text(gTown.line[b.line].name), b.stop, gTown.text(gTown.line[b.line].stop[b.stop].name), b.aboard, b.on, b.off, b.ease, missions.shift);
       }
     } else if (c.what == "stall") {
       const TownStalls *b = nullptr;

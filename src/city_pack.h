@@ -186,6 +186,11 @@ struct Town {
     int kind, name;
     vec2 p;
   };
+  struct BusLine {
+    int name;  // what the bus has over its windshield
+    std::vector<Place> stop;
+  };
+  std::vector<BusLine> line;
   std::vector<Place> district, poi;  // poi kinds: 1 fuel 2 hospital 3 police 4 school 5 fire station 6 skate park 7 bus stop 8 with a shelter 9 with none
   std::vector<std::vector<vec2>> rail;
   std::vector<TownLook> looks;
@@ -402,6 +407,13 @@ struct Town {
       d.p.x = in.g<float>();
       d.p.y = in.g<float>();
     }
+    line.clear();
+    for (auto &d : poi)
+      if (d.kind == 20)
+        line.push_back({d.name, {}});
+      else if (d.kind == 21 && !line.empty())
+        line.back().stop.push_back(d);
+    poi.erase(std::remove_if(poi.begin(), poi.end(), [](const Place &d) { return d.kind == 20 || d.kind == 21; }), poi.end());
     rail.resize(in.g<uint32_t>());
     for (auto &r : rail) {
       r.resize(in.g<uint16_t>());

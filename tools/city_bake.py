@@ -28,7 +28,7 @@ import city_homes as homes
 import city_lots as lots
 import city_places as places
 import city_roads as survey
-import city_shops as shops
+import city_bus as bus, city_shops as shops
 
 def unary_union(l):
     try: return shapely.ops.unary_union(l)
@@ -1154,6 +1154,8 @@ def main():
             p = (g.centroid.x, g.centroid.y)
         pois.append((k, sid(public(t.get("name", "")) if k == 1 else t.get("name", "").upper()), *p))
     pois += parked_planes(c)
+    bl = bus.lines(ROOT, name); say(len(bl), "bus lines,", sum(len(l) for _, l in bl), "stops")
+    for s, l in bl: pois.append((20, sid(s), *c.xy(*l[0][1:]))); pois += [(21, sid(n), *c.xy(a, b)) for n, a, b in l]  # a sign, then its stops in order
     sx, sz = c.xy(*c.cfg.get("spawn", c.ll))
     say("tiles")
     jobs = [(i, j) for j in range(c.nz) for i in range(c.nx)]
