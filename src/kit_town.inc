@@ -11,6 +11,7 @@
       case TC_WATER: return S(0x2f4a44, M_RIVER, .05f, 0, .3f);
       case TC_WOOD: return S(0x4c5a30, M_GRASS, .95f);
       case TC_FARM: return S(0x9a8c50, M_GRASS, .95f);
+      case TC_GRAVEL: return S(0x7e7a72, M_ROCK, .95f);
       case TC_SAND: return S(0xb8a47c, M_PLAIN, .95f);
       case TC_PITCH: return S(0x5c8a3c, M_GRASS, .95f);
       case TC_YARD: return S(0x6a8240, M_GRASS, .95f);
@@ -25,7 +26,7 @@
       m.st = townGround(l.k);
       const float y = townY(l.k);
       const uint32_t i0 = (uint32_t)mesh.v.size();
-      for (vec2 q : l.v) m.vert({q.x, y, q.y}, {0, 1, 0}, q);
+      for (size_t i = 0; i < l.v.size(); i++) m.vert({l.v[i].x, l.up.empty() ? y : l.up[i] * CURB / 255, l.v[i].y}, {0, 1, 0}, l.v[i]);
       for (uint32_t i : l.i) mesh.i.push_back(i0 + i);
     }
     for (int c = 0; c < 32 * 32; c++)
@@ -45,7 +46,20 @@
     };
     if (fine) {
       m.st = S(0xa8a49a, M_STONE, .85f, 0, 1);
-      for (vec4 e : t.edge[0]) wall(e, -.02f, CURB, 0);
+      for (vec4 e : t.edge[0]) {
+        const vec2 a{e.x, e.y}, b{e.z, e.w}, d = norm(b - a), n{-d.y * .08f, d.x * .08f};
+        float up[2] = {CURB, CURB};  // beside the slope along a country road it grows with the slope
+        for (int i = 0; i < 2; i++)
+          for (float s : {-1.f, 1.f}) {
+            const vec2 q = (i ? b - d * .1f : a + d * .1f) + n * s;
+            float y = CURB;
+            if (t.hit(q.x, q.y, &y) == TC_BANK) up[i] = y;
+          }
+        for (float s : {0.f, 1.f}) {
+          const vec3 A{s ? b.x : a.x, -.02f, s ? b.y : a.y}, B{s ? a.x : b.x, -.02f, s ? a.y : b.y};
+          m.quad(A, B, {B.x, up[s ? 0 : 1], B.z}, {A.x, up[s ? 1 : 0], A.z});
+        }
+      }
     }
     m.st = S(0x5e5c44, M_ROCK, .95f);
     for (vec4 e : t.edge[1]) wall(e, WATER_Y - .8f, CURB, 0);
@@ -721,20 +735,21 @@
     const TownRoad &r = gTown.road[q.road];
     const bool core = r.core(), walk = r.town();
     const vec3 in = q.n * -1.f;
-    auto pad = [&](float u, float a, float b) {  // u: half its length along the kerb
+    const float low = walk ? 0 : -CURB;  // a country stop: the shoulder is level with the road
+    auto pad = [&](float u, float a, float b, float y) {  // u: half its length along the kerb
       MB m = mb();
       m.st = S(0xb0aca2, M_SIDEWALK, .85f);
       const vec3 A = q.p + q.d * u + in * a, B = q.p - q.d * u + in * a, C = q.p - q.d * u + in * b, D = q.p + q.d * u + in * b;
       vec3 v[4] = {A, B, C, D};
       const uint32_t i0 = (uint32_t)mesh.v.size();
-      for (vec3 k : v) m.vert({k.x, CURB + .012f, k.z}, {0, 1, 0}, {k.x, k.z});
+      for (vec3 k : v) m.vert({k.x, y + .012f, k.z}, {0, 1, 0}, {k.x, k.z});
       const bool up = cross(B - A, C - A).y > 0;
       static const int F[2][6] = {{0, 2, 1, 0, 3, 2}, {0, 1, 2, 0, 2, 3}};
       for (int k : F[up]) mesh.i.push_back(i0 + k);
     };
-    if (!core) pad(4.2f, .02f, walk ? 1.75f : 2.2f);
+    if (!core) pad(4.2f, .02f, walk ? 1.75f : 1.28f, CURB + low);
     MB m = mb();
-    m.X = mAt(q.p + in * .55f + q.d * 2.9f, atan2f(q.d.z, q.d.x));
+    m.X = mAt(q.p + in * .55f + q.d * 2.9f + vec3{0, low, 0}, atan2f(q.d.z, q.d.x));
     m.st = S(0x9aa0a2, M_METAL, .45f, 0, .6f);
     m.cyl({0, 0, 0}, {0, 2.75f, 0}, .032f, .032f, 8, false);
     m.st = S(0x14663c, M_PLAIN, .5f);
@@ -749,7 +764,7 @@
       for (float z : {-.075f, .075f}) m.box({s * .017f, 2.385f, z}, {.002f, .022f, .022f});
     }
     solid(SOL_CYL, q.p + in * .55f + q.d * 2.9f, {.05f, 0, .05f}, 0, 0, 2.8f, 2.8f, SF_METAL, true);
-    const float back = core ? 1.4f : walk ? 4.6f : 3.4f;
+    const float back = core ? 1.4f : walk ? 4.6f : 5.2f;
     const vec3 c = q.p + in * back;
     auto clear = [&](vec3 p) {
       const TownClass k = gTown.at(p.x, p.z);
@@ -765,7 +780,7 @@
       if (!core && r.rank < 5) prop(PR_BENCH, c - in * .3f, atan2f(q.n.x, -q.n.z));
       return;
     }
-    if (!core) pad(2.6f, walk ? 3.4f : 2.1f, back + .95f);
+    if (!core) pad(2.6f, walk ? 3.4f : 4, back + .95f, CURB);
     prop(PR_SHELTER, c, atan2f(q.n.x, -q.n.z));  // its open side is -z
   }
   void townFurniture(const TownTile &t, const std::vector<int> &ids) {

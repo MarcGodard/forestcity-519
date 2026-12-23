@@ -22,12 +22,13 @@ from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import polygonize, unary_union
 
-VERSION = 3
+VERSION = 4
 T = 256.0          # tile
 Q = 64.0           # vertex steps a metre
+SHOULDER, RISE = 1.3, 2.5  # metres of gravel beside a country road, and of slope up to the fields
 CELL = 8.0         # overview raster
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ROAD, WALK, GRASS, LOT, WATER, WOOD, FARM, SAND, YARD, PITCH, DECK, PATH, PAVED, APRON, NCLS = range(15)
+ROAD, WALK, GRASS, LOT, WATER, WOOD, FARM, SAND, YARD, PITCH, DECK, PATH, PAVED, APRON, GRAVEL, BANK, NCLS = range(17)
 HOUSE, SHED, ROW, OFFICE, FLATS, STORE, PLANT, CIVIC, CHURCH, CANOPY, GLASS, PARKADE, STATION, POLICE = range(14)
 
 # class: half width of a lane-less road, lanes each way, speed m/s, rank
@@ -171,7 +172,7 @@ def graph(c):
         use[ids[0]] += 1; use[ids[-1]] += 1
         level = int(num(t.get("layer"), 1 if t.get("bridge") not in (None, "no") else 0))
         name = (t.get("name") or t.get("ref") or "").upper()
-        ways.append(dict(ids=ids, hw=hw, f=f, b=b, spd=spd, rank=rank, name=name, bridge=t.get("bridge") not in (None, "no"), level=level,
+        ways.append(dict(cls=t["highway"], posted=num(t.get("maxspeed")) is not None, ids=ids, hw=hw, f=f, b=b, spd=spd, rank=rank, name=name, bridge=t.get("bridge") not in (None, "no"), level=level,
                          tunnel=t.get("tunnel") not in (None, "no"), ring=t.get("junction") == "roundabout"))
     segs = []
     for w in ways:
@@ -617,6 +618,11 @@ def tile(ij):
     apron = cut(walk, serv)
     both = unary_union([road, serv])
     if not verge.is_empty and not serv.is_empty: serv = unary_union([serv, cut(less(both.buffer(1.6, quad_segs=4).buffer(-1.6, quad_segs=4), both), verge)])
+    # a road without pavement has a gravel shoulder level with it, and then the land rises to its own height: no step to hit
+    bare_ = [r for r in low if not r["tunnel"] and not (r["rank"] >= 2 and G.town(r))]
+    keep_ = unary_union([road, serv, walk, verge, water, blds]) if bare_ else None
+    gravel = less(U([LineString(r["p"]).buffer(r["hw"] + SHOULDER, quad_segs=6) for r in bare_]), keep_) if bare_ else Polygon()
+    bank = less(less(gravel.buffer(RISE, join_style=2, mitre_limit=2), keep_), gravel) if bare_ else Polygon()
     dirt = U([l.buffer(w, quad_segs=2) for l, w in pick("dirt", M)])
     lot = U(pick("lot", M)); pave = U(pick("paved", M))
     use = pick("lu", M)
@@ -635,7 +641,7 @@ def tile(ij):
     dk = cut(unary_union([road, walk]), water)
     take(DECK, cut(cut(road, water), b)); 
     if not dk.is_empty: take(WALK, cut(cut(walk, water), b))
-    take(WATER, water); take(ROAD, road); take(APRON, apron); take(LOT, serv); take(WALK, walk); take(LOT, less(lot, blds)); take(PATH, path); take(PAVED, pave)
+    take(WATER, water); take(ROAD, road); take(APRON, apron); take(LOT, serv); take(WALK, walk); take(LOT, less(lot, blds)); take(GRAVEL, gravel); take(BANK, bank); take(PATH, path); take(PAVED, pave)
     take(SAND, U(pick("sand", M))); take(PITCH, U(pick("pitch", M))); take(SAND, dirt); take(WOOD, U(pick("wood", M))); take(GRASS, green)
     take(PAVED, less(hard, U(pick("wood", M)))); take(FARM, U(pick("farm", M))); take(YARD, home)
     lay.append((GRASS, left))
@@ -662,7 +668,12 @@ def tile(ij):
                 if ar: ix += [s + int(n) for n in (a if ar < 0 else a[::-1])]
     out += struct.pack("<B", len(V))
     for k, (v, ix) in V.items():
-        out += struct.pack("<BII", k, len(v), len(ix)) + np.array(v, "<i2").tobytes() + np.array(ix, "<u2" if len(v) < 65536 else "<u4").tobytes()
+        out += struct.pack("<BII", k, len(v), len(ix)) + np.array(v, "<i2").tobytes()
+        if k == BANK and v:  # how far up each corner is
+            P = shapely.points(np.array(v, float) / Q + (x0, z0))
+            d0, d1 = shapely.distance(P, unary_union([gravel, road])), shapely.distance(P, less(M, unary_union([gravel, road, serv, lot, bank]).buffer(.02)))
+            out += np.where(d0 < .06, 0, np.round(255 * d0 / np.maximum(d0 + d1, .01))).astype(np.uint8).tobytes()
+        out += np.array(ix, "<u2" if len(v) < 65536 else "<u4").tobytes()
     # edges, land or kerb on the left as drawn; clipped to this tile
     def edge(g, keep=None):
         o = []
@@ -677,10 +688,10 @@ def tile(ij):
                     o += [(*a, *e) for a, e in zip(C_, C_[1:]) if a != e]
         return o
     hardroad = unary_union([road, serv])
-    lots = unary_union([hardroad, less(less(lot, blds), walk)])
+    lots = unary_union([hardroad, less(less(lot, blds), walk)]); soft = None if gravel.is_empty else less(box(x0 - 41, z0 - 41, x0 + T + 41, z0 + T + 41), gravel.buffer(.1))
     nb = box(x0 - 41, z0 - 41, x0 + T + 41, z0 + T + 41)
     # no bank under a deck, it would stick out of the asphalt; no parapet across the ends of a bridge
-    E = [edge(cut(lots, nb)), edge(cut(water, nb), None if dk.is_empty else less(nb, dk.buffer(.05))), edge(cut(dk, nb), water.buffer(-.3)) if not dk.is_empty else []]
+    E = [edge(cut(lots, nb), soft), edge(cut(water, nb), None if dk.is_empty else less(nb, dk.buffer(.05))), edge(cut(dk, nb), water.buffer(-.3)) if not dk.is_empty else []]
     for e in E: out += struct.pack("<I", len(e)) + np.array(e, "<i2").tobytes()
     # buildings whose middle is here
     bl = []
@@ -736,7 +747,10 @@ def main():
         k = id(r)
         if k not in dens: dens[k] = r["core"] or len(bt.query(LineString(r["p"]).buffer(45), predicate="intersects")) * 60 > LineString(r["p"]).length
         return dens[k]
-    for r in roads: r["town"] = town(r)
+    for r in roads:
+        r["town"] = town(r)
+        if not r["posted"] and r["rank"] >= 2 and r["cls"] != "living_street":  # nobody mapped a sign: the law's usual limit, km/h
+            r["spd"] = {"country": 80, "town": 50, "residential": 40, **c.cfg.get("limits", {})}["country" if not r["town"] else "residential" if r["cls"] == "residential" else "town"] / 3.6 * .97
     c.town = lambda r: r["town"]
     deg = defaultdict(int)
     for r in roads:
