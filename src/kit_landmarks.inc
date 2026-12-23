@@ -1194,25 +1194,32 @@
           const vec3 p = j.p + d * (j.rx + .8f) + s * (r.hw + o);
           const TownClass k = gTown.at(p.x, p.z);
           if (Town::low(k) || k == TC_WATER || k == TC_BANK) continue;
-          const vec3 q{p.x, CURB, p.z};
-          MB m = mb();
-          m.st = S(0x9aa0a2, M_METAL, .45f, 0, .6f);
-          m.cyl(q, q + vec3{0, 3.05f, 0}, .03f, .03f, 8);
-          // no solid: it could not fall with its names baked in, and a post this thin must not stop a car
-          const mat4 X = mAt(q, atan2f(d.z, d.x));
-          const std::string a = streetBrief(r.name), b = streetBrief(other);
-          for (float f : {-1.f, 1.f}) {
-            MB u = on(X, {0, 0, 0}, {0, 0, f});
-            nameBoard(u, a, 0, 2.86f, .0f, .13f);
-            MB v = on(X, {0, 0, 0}, {f, 0, 0});
-            nameBoard(v, b, 0, 2.62f, .0f, .13f);
-          }
+          prop(PR_NAMEPOST, {p.x, CURB, p.z}, atan2f(d.z, d.x), (uint32_t)r.name | (uint32_t)other << 16);
           break;
         }
       }
     }
   }
   std::vector<int> cornerDone;
+  // What is written on a prop, where the prop stands at the origin: names of streets by their numbers in the pack.
+  static Mesh tagged(int kind, uint32_t tag) {
+    Kit k;
+    const int a = tag & 0xffff, b = tag >> 16;
+    if (kind == PR_NAMEPOST)
+      for (float f : {-1.f, 1.f}) {
+        MB u = k.on(mAt({0, 0, 0}, 0), {0, 0, 0}, {0, 0, f}), v = k.on(mAt({0, 0, 0}, 0), {0, 0, 0}, {f, 0, 0});
+        nameBoard(u, streetBrief(a), 0, 2.86f, .0f, .13f);
+        nameBoard(v, streetBrief(b), 0, 2.62f, .0f, .13f);
+      }
+    if (kind == PR_SIGNAL) {  // the street ahead, on the arm
+      MB m = k.on(mAt({0, 0, 0}, 0), {0, 0, 0}, {0, 0, 1});
+      nameBoard(m, streetBrief(a), 1.75f, 5.95f, .12f, .24f);
+      m.st = S(0x2a3a34, M_METAL, .5f);
+      m.bbox({1.3f, 5.3f, .06f}, {1.36f, 5.8f, .11f});
+      m.bbox({2.14f, 5.3f, .06f}, {2.2f, 5.8f, .11f});
+    }
+    return std::move(k.mesh);
+  }
   static void townSigns() {  // while the atlas is being painted
     if (gTown.on)
       for (const char *c = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.'-&"; *c; c++) {

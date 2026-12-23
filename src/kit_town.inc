@@ -1016,14 +1016,7 @@
         if (std::find(townDone.begin(), townDone.end(), n) != townDone.end()) continue;
         townDone.push_back(n);
         for (auto &c : townPosts(n)) {
-          prop(c.mast ? PR_SIGNAL : PR_SIGPOLE, c.p, c.yaw);
-          const int o = c.mast ? crossing(n, c.name) : 0;
-          if (!o) continue;
-          MB m = on(mAt(c.p, c.yaw), {0, 0, 0}, {0, 0, 1});  // the street ahead, on the arm
-          nameBoard(m, streetBrief(o), 1.75f, 5.95f, .12f, .24f);
-          m.st = S(0x2a3a34, M_METAL, .5f);
-          m.bbox({1.3f, 5.3f, .06f}, {1.36f, 5.8f, .11f});
-          m.bbox({2.14f, 5.3f, .06f}, {2.2f, 5.8f, .11f});
+          prop(c.mast ? PR_SIGNAL : PR_SIGPOLE, c.p, c.yaw, c.mast ? crossing(n, c.name) : 0);
         }
       }
   }

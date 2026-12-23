@@ -301,6 +301,13 @@
       case PR_BENCH:
         bench(0, 0, 0);
         break;
+      case PR_NAMEPOST: {
+        MB m = mb();
+        m.st = S(0x9aa0a2, M_METAL, .45f, 0, .6f);
+        m.cyl({0, 0, 0}, {0, 3.05f, 0}, .03f, .03f, 8, false);
+        solid(SOL_CYL, {0, 0, 0}, {.05f, 0, .05f}, 0, 0, 3, 3, SF_METAL, true);
+        break;
+      }
       case PR_BUSPOLE: {
         MB m = mb();
         m.st = S(0x9aa0a2, M_METAL, .45f, 0, .6f);
