@@ -1514,7 +1514,7 @@
                          room[] = {0,  2, 8, 8,  2, 2,  11, 4,  3, 10, 11,
                                    10, 0, 9, 13, 7, 12, 13, 11, 10};  // per trade: the neon word, and the interior M_SHOPWIN draws (0 4 10 11 shelves, 2 8
                                                                       // food, 3 screens, 7 washers, 9 13 desks, 12 barber)
-    const int tr = (int)(strchr(kinds, s.trade) - kinds);
+    const int tr = (int)(strchr(kinds, strchr("im", s.trade) && shopNow ? 'o' : s.trade) - kinds);  // a library in a plaza
     float sw = std::min(w - .5f, sh * 8), u0 = (float)r.i(4),
           u = (room[tr] + 14 * (s.trade == 'b'                      ? 3
                                 : strchr("rpyg", s.trade) && u0 > 2 ? s.trade == 'r'

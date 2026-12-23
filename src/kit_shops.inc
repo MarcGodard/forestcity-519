@@ -72,6 +72,8 @@
                             {0xf0ece0, 0x24446a, 0x24446a}, {0x3a3a44, 0xe8c878, 0xe8c878}, {0x9ab0a8, 0x20302c, 0xf0f0e8}, {0x641e2e, 0xe8d8b8, 0xc8a878}, {0xb8c8d4, 0x20283a, 0x20283a}, {0x2a5a58, 0xf0e8d0, 0xe0b060}},
                    chain[] = {{0x4a2f50, 0xf0e6d0, 0xb8a080}, {0x24505a, 0xf2e6d2, 0xd89868}, {0x6e5232, 0xf6ecd8, 0x33261a}, {0x2c2e33, 0xc8d8d0, 0x88a098}, {0x6f7e68, 0xfaf6ea, 0x35402f},
                               {0x8e5a44, 0xf8eee0, 0x40302a}, {0x7a5e78, 0xf6eef4, 0x40304a}, {0xcfc5ae, 0x33302a, 0x7a6a50}, {0x414a2c, 0xece4c0, 0xb0a868}, {0x5c6674, 0xf4f2ec, 0xd0a878}};
+    if (trade == 'm') return {trade, name, "", 0xa8201c, 0xf6f0e0, 0xd8b050, 2, 5};  // firefighters
+    if (trade == 'i') return {trade, name, "", 0x1f3a34, 0xf2efe4, 0x9a9e98, 2, 5};   // what belongs to everybody
     unsigned h = 2166136261u;
     for (const char *c = name; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
     h ^= h >> 15;
@@ -141,6 +143,18 @@
       for (int i : shopsOn(h, e)) {
         const Town::Shop &s = h.shop[i];
         const Fascia f = shopLook(s);
+        if (s.trade == 'm' && y > 2.6f) {  // doors of the engines
+          const int n = std::min(4, (int)((w - .8f) / 4.2f));
+          for (int k = 0; k < n; k++) {
+            const float a = w * .5f + (k - n * .5f) * 4.2f + .3f, t = y - .25f;
+            m.st = S(0xe8e4da, M_PLAIN, .6f);
+            m.bbox({a - .14f, 0, 0}, {a + 3.74f, t + .14f, z * .6f}, 16);
+            m.st = S(0xa02018, M_METAL, .45f, 0, .2f);
+            for (int q = 0; q < 5; q++) m.bbox({a, t * q / 5 + .02f, 0}, {a + 3.6f, t * (q + 1) / 5 - .02f, z * .8f}, 16);
+            m.st = S(0x20282e, M_METAL, .1f, 0, .5f);
+            for (int q = 0; q < 3; q++) m.bbox({a + .3f + q * 1.1f, t * .64f, 0}, {a + 1.1f + q * 1.1f, t * .76f, z * .85f}, 16);
+          }
+        }
         const float q = std::min(w - .4f, clampf(typeW(tType[f.font], gTown.text(s.name), .42f) + .5f, 1.8f, 6.5f)), x = std::max(from, clampf(s.x * w - q * .5f, .2f, w - q - .2f));
         if (x + q > w - .1f || q < 1.2f) continue;
         from = x + q + .3f;

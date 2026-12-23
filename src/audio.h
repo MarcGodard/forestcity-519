@@ -6135,7 +6135,7 @@ struct Ears {
         std::max(1.4f * shore * smooth(75, 8, over > 0 ? 0 : dw) * smooth(26, 4, p.y), gTown.on ? 0.f : north * smooth(POND_R + 25, POND_R, len(vec2{p.x, p.z} - POND)) * .5f);
     o.crickets = (north + jersey * .9f) * smooth(.6f, 1, night) * dry;
     o.wind = .05f + .30f * over + (bridge ? .35f * smooth(5, 40, p.y) : 0) + .35f * smooth(12, 60, p.y) + .22f * gEnv.rain;
-    o.rain = gEnv.rain;
+    o.rain = gEnv.rain * (1 - gEnv.snow);  // snow falls without a sound
     o.wet = gEnv.wet;
     int pg = 0;
     for (const BirdS &b : s.bird) pg += dot(b.p - p, b.p - p) < 30 * 30 && b.p.y > -50 && len(b.p) > .1f;
