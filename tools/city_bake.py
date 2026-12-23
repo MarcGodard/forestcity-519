@@ -361,6 +361,7 @@ def areas(c):
         elif n in ("sand", "beach"): k = "sand"
         elif t.get("amenity") == "parking" and t.get("parking") not in ("underground", "multi-storey"): k = "lot"
         elif t.get("aeroway") in ("apron", "runway", "taxiway"): k = "lot"
+        elif le == "pitch" and set(t.get("sport", "").split(";")) & {"skateboard", "bmx", "basketball", "tennis", "pickleball"}: k = "paved"  # a pitch is grass underfoot
         elif le in ("pitch", "track"): k = "pitch"
         elif l in ("farmland", "orchard", "farmyard", "greenhouse_horticulture"): k = "farm"
         elif l in ("retail", "commercial", "industrial", "residential", "construction", "garages") or t.get("amenity") in ("school", "university", "college", "hospital"): k = "use"

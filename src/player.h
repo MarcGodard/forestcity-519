@@ -1663,7 +1663,7 @@ struct Player {
     t = std::min(t, landRay(m, d, t));
     aimAt = m + d * t;
     aimDir = d;
-    if (!in.hit[K_FIRE] || c.loadT > 0) return;
+    if (!in.hit[K_FIRE] || c.loadT > 0 || hero.dead || wire > 0) return;
     c.loadT = 2.6f;
     c.recoil = 1;
     c.v -= flat(d) * .7f;

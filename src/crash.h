@@ -687,9 +687,9 @@ static void partBox(int kind, int part, vec3 &c, vec3 &h) {
   }
 }
 static bool hasPart(int kind, int part) {
+  if (kind == VK_TANK) return false;
   if (part == VP_DOOR_RL || part == VP_DOOR_RR)
     return kind != VK_COMPACT && kind != VK_SPORT && kind != VK_MUSCLE && kind != VK_BUS && kind != VK_TRUCK && kind != VK_VAN;
-  if (kind == VK_TANK) return false;
   if (kind == VK_BUS) return part != VP_HOOD && part != VP_TRUNK && part != VP_DOOR_FL && part != VP_DOOR_FR;
   if (part == VP_TRUNK || part == VP_HOOD) return kind != VK_TRUCK && !(kind == VK_VAN && part == VP_TRUNK);
   return true;
@@ -740,7 +740,7 @@ struct Debris {
     const Prop q = W.props[id];
     const PropDef &d = PROPS[q.kind];
     vec3 h{d.r, d.h * .5f, d.r}, off{0, d.h * .5f, 0};
-    if (q.kind == PR_BENCH || q.kind == PR_SAWHORSE || q.kind == PR_HOTDOG || q.kind == PR_BIKERACK) h.z = d.r * .45f;
+    if (q.kind == PR_BENCH || q.kind == PR_SAWHORSE || q.kind == PR_HOTDOG || q.kind == PR_BIKERACK || q.kind == PR_SHELTER) h.z = d.r * .45f;
     if (q.kind == PR_SHED) {
       h = {1.9f, 1.75f, 1.5f};
       off.x = 1.95f;
@@ -1236,7 +1236,7 @@ static void driveCar(Shell &b, float dt) {
       b.push({hub[w].x, g[w].y, hub[w].z}, (b.X * (-sgn(sp) * (.10f + .022f * v)) + b.Y * (.05f + .020f * v)) * (hit * m));
       noiseAt(a > 7 ? SX_THUD : SX_CURB, hub[w], clampf(.15f + a * .045f, 0, .9f), s.mass > 4000 ? .7f : .85f);
       if (a > 11) {
-        c.health = std::max(0.f, c.health - (a - 11) * .0028f * hit);
+        c.health = std::max(0.f, c.health - (v - 11) * .0011f * hit);
         if (a > 15 && w < 2) c.loose |= 1u << VP_BUMP_F;
       }
       if (c.driver == DR_PLAYER) c.jolt = std::max(c.jolt, clampf(a * .018f * hit, .04f, .3f));
