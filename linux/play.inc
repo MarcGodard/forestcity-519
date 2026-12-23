@@ -280,18 +280,19 @@ struct Take {
       hero.busted = true, hero.deadT = 0;
     } else if (c.what == "mend") {
       for (int id : gWrecks.hurt()) Net::mend(id);
-    } else if (c.what == "wall") {  // the tank, 9 m from the n-th wall about: n[1] 0 a low one, 1 one too high for it
+    } else if (c.what == "wall") {  // the tank, 9 m from the n-th wall about: n[1] 0 a low one, 1 one too high for it, 2 a low one end on
       std::vector<std::pair<float, int>> w;
       for (int i = 0; i < (int)::W.sol.size(); i++) {
         const Solid &q = ::W.sol[i];
         const float d = len(vec2{q.cx, q.cz} - vec2{hero.p.x, hero.p.z}), up = q.yb - terrainY(q.cx, q.cz);
-        if (d < 200 && q.thin && q.t == SOL_WEDGE && q.house == -1 && q.prop < 0 && q.hx > 3 && q.hz < .2f && lowWall(q, 1e9f) == !(n[1] > 0) && up < 1.3f) w.push_back({d, i});
+        if (d < 200 && q.thin && q.t == SOL_WEDGE && q.house == -1 && q.prop < 0 && q.hx > 3 && q.hz < .2f && lowWall(q, 1e9f) == (n[1] != 1) && up < 1.3f) w.push_back({d, i});
       }
       std::sort(w.begin(), w.end());
       if (!w.empty()) {
         const Solid &q = ::W.sol[w[(size_t)n[0] % w.size()].second];
-        const vec2 at = vec2{q.cx, q.cz} - vec2{-q.sn, q.cs} * 9.f;
-        const float yaw = atan2f(q.cs, -q.sn);
+        const bool end = n[1] == 2;  // at its end, along it
+        const vec2 to = end ? vec2{q.cs, q.sn} : vec2{-q.sn, q.cs}, at = vec2{q.cx, q.cz} - to * (end ? q.hx + 8 : 9.f);
+        const float yaw = atan2f(to.y, to.x);
         fprintf(stderr, "wall: %zu, %.2f high at %.0f %.0f\n", w.size(), q.yb - terrainY(q.cx, q.cz), q.cx, q.cz);
         const int i = cars.spawn(VK_TANK, onLand({at.x, terrainY(at.x, at.y) + 1, at.y}), yaw);
         if (i >= 0) player.enter(i);

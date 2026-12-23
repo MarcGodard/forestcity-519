@@ -476,7 +476,7 @@ struct Trains {
       const vec3 f = norm(flat(q.f)), n{-f.z, 0, f.x};
       const float L = (j < t.locos ? LOCO : CAR) * .5f;
       for (auto &c : cars.v) {
-        if (!c.on || c.guest || fabsf(c.p.x - q.c.x) > 20 || fabsf(c.p.z - q.c.z) > 20) continue;
+        if (!c.on || (c.guest && !c.wrecked) || fabsf(c.p.x - q.c.x) > 20 || fabsf(c.p.z - q.c.z) > 20) continue;
         const vec3 d = c.p - q.c, cf = flat(c.fwd()), cr = flat(c.right()), h = c.s().half;
         if (d.y > 4 || d.y < -2.5f) continue;
         const float u = dot(d, f), w = dot(d, n), eu = fabsf(dot(cf, f)) * h.x + fabsf(dot(cr, f)) * h.z, ew = fabsf(dot(cf, n)) * h.x + fabsf(dot(cr, n)) * h.z;

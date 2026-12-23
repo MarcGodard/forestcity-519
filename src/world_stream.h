@@ -24,6 +24,11 @@ struct Tile {
   } wood[16];
   GpuMesh bank;  // ploughed snow, made when first wanted
   int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0, prop0 = 0, nprop = 0;
+  struct Fallen {  // heights of its walls and ledges before a building came down, by index
+    std::vector<std::pair<int, vec3>> wall;
+    std::vector<std::pair<int, std::vector<float>>> rail;
+  };
+  std::map<int, Fallen> fallen;
   std::vector<Emitter> emit;
   std::vector<Light> lights;
   vec4 fountain{0, 0, 0, 0};
@@ -558,6 +563,7 @@ struct World {
     sRail.give(t.rail0, t.nrail);
     sProp.give(t.prop0, t.nprop);
     t.nsol = t.nrail = t.nprop = 0;
+    t.fallen.clear();
     t.mesh.free();
     t.glass.free();
     for (auto &w : t.wood) w.m.free();
@@ -742,25 +748,38 @@ struct World {
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
   }
-  bool on(int id, vec3 p) const {  // does p stand on the tile of this building?
+  // Can a fallen building stand again right now? Yes where its walls are kept, or where nothing is built near; else later, or the whole tile would blink.
+  bool ready(int id) const {
     const TownTile &q = gTown.get(id / Wrecks::PER % gTown.nx, id / Wrecks::PER / gTown.nx);
     for (auto &t : tile)
-      if (t->kind == TK_TOWN && t->x0 == q.x0 && t->z0 == q.z0) return t->dist(p) < 3;
-    return false;
+      if (t->kind == TK_TOWN && t->x0 == q.x0 && t->z0 == q.z0) return t->state == Tile::EMPTY || (t->state == Tile::LIVE && t->fallen.count(id));
+    return true;
   }
   // A building of this number has changed: its tile is made anew, seen from near and from afar. What falls stops standing in the way at once.
-  // up: it had fallen and stands again. Its walls and ledges are only made with the whole tile, so that goes and comes back.
+  // up: it had fallen and stands again.
   void changed(int id, bool down, bool up = false) {
     const TownTile &q = gTown.get(id / Wrecks::PER % gTown.nx, id / Wrecks::PER / gTown.nx);
     for (auto &t : tile)
       if (t->kind == TK_TOWN && t->x0 == q.x0 && t->z0 == q.z0) {
         t->stale = t->staleFar = true;
-        if (up && t->state == Tile::LIVE) return drop(*t);
-        if (!down || t->state != Tile::LIVE) return;
+        if (t->state != Tile::LIVE) return;
+        const auto was = t->fallen.find(id);
+        if (up) {
+          if (was == t->fallen.end()) return drop(*t);  // it lay in ruins when this was built: there are no walls to put back
+          for (auto &w : was->second.wall) sol[w.first].y0 = w.second.x, sol[w.first].ya = w.second.y, sol[w.first].yb = w.second.z;
+          for (auto &r : was->second.rail)
+            for (size_t k = 0; k < r.second.size(); k++) rails[r.first].p[k].y = r.second[k];
+          t->fallen.erase(was);
+          version++;
+          return;
+        }
+        if (!down || was != t->fallen.end()) return;
+        Tile::Fallen &old = t->fallen[id];
         const TownHouse &h = Wrecks::house(id);
         for (int i = t->sol0; i < t->sol0 + t->nsol; i++) {
           Solid &s = sol[i];
           if (s.house != id) continue;
+          old.wall.push_back({i, {s.y0, s.ya, s.yb}});
           if (s.t == SOL_POLY)
             s.y0 = h.base - 3, s.ya = s.yb = h.base + CURB + RUBBLE;
           else
@@ -773,8 +792,9 @@ struct World {
             const vec2 u = h.p[k], e = h.p[(k + 1) % n] - u, w = vec2{a.x, a.z} - u;
             in |= len(w - e * clampf(dot(w, e) / std::max(1e-6f, dot(e, e)), 0, 1)) < .6f;
           }
-          if (in && a.y > h.base + .2f)
-            for (auto &p : rails[i].p) p.y = -1e6f;
+          if (!in || a.y <= h.base + .2f) continue;
+          old.rail.push_back({i, {}});
+          for (auto &p : rails[i].p) old.rail.back().second.push_back(p.y), p.y = -1e6f;
         }
         version++;
         return;

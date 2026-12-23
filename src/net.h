@@ -823,7 +823,7 @@ struct Net {
           bool ok;
           const int id = houses((int)std::min(j.ref, 0x7fffffffu), ok);
           const vec2 p = ok ? Wrecks::house(id).p[0] : vec2{1e9f, 0};
-          if (const float d = len(p - vec2{hero.p.x, hero.p.z}); ok && (d < 45 || (d < 160 && seen({p.x, 0, p.y})) || (gWrecks.of(id).down && W.on(id, hero.p)))) {
+          if (const float d = len(p - vec2{hero.p.x, hero.p.z}); ok && (d < 45 || (d < 160 && seen({p.x, 0, p.y})) || (gWrecks.of(id).down && !W.ready(id)))) {
             ++i;
             continue;
           }

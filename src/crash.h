@@ -239,8 +239,9 @@ struct Hit {
 // A garden wall or ledge low enough for a tank, up to the knee.
 static bool lowWall(const Solid &q, float y) {
   if (!q.thin || q.prop >= 0 || q.house != -1 || (q.t != SOL_BOX && q.t != SOL_WEDGE) || std::min(q.hx, q.hz) > .4f) return false;
-  const float up = std::max(q.ya, q.yb) - terrainY(q.cx, q.cz, y);
-  return up > .1f && up < CURB + .74f;
+  float up = 0;
+  for (float u : {-q.hx, 0.f, q.hx}) up = std::max(up, q.top(u) - terrainY(q.cx + u * q.cs, q.cz + u * q.sn, y));
+  return up > .1f && up < .72f;
 }
 struct Contacts {
   std::vector<Hit> hit;
@@ -1222,18 +1223,21 @@ static Ground underWheel(vec3 p, vec3 dir, float r, float yMax, float *mid = nul
 }
 // A wall under a track of the tank: what the wheel at p, d ahead along the track, is lifted to. The end of the track meets it first, then the whole length of it lies on
 // the wall until the middle is over; there he tips.
-static float overWall(vec3 p, vec3 dir, bool front, float y) {
+static float overWall(vec3 p, vec3 dir, vec3 in, bool front, float y) {  // in: from there to the middle of the hull, whose belly is .44 m up
   const float half = VEH[VK_TANK].axF, END = 1.3f, FULL = .35f;
   const vec3 f = norm(flat(dir)), mid = p - f * (front ? half : -half);
   W.near(mid.x, mid.z, half + END + .5f, [&](int, const Solid &q) {
     if (!lowWall(q, p.y)) return false;
     for (float d = -half - END; d <= half + END; d += .12f) {
       const float out = front ? d : -d, k = out > 0 ? (END - out) / (END - FULL) : (half + END - FULL + out) / (END - FULL);
-      const vec3 a = p + f * d;
-      float u, v;
-      if (k <= 0 || !q.local(a.x, a.z, u, v)) continue;
-      const float land = terrainY(a.x, a.z, p.y);
-      y = std::max(y, terrainY(p.x, p.z, p.y) + (q.top(clampf(u, -q.hx, q.hx)) - land) * std::min(1.f, k));
+      if (k <= 0) continue;
+      for (float under : {0.f, .44f}) {
+        const vec3 a = p + f * d + (under > 0 ? in : vec3{0, 0, 0});
+        float u, v;
+        if (!q.local(a.x, a.z, u, v)) continue;
+        const float up = q.top(clampf(u, -q.hx, q.hx)) - terrainY(a.x, a.z, p.y) - under;
+        if (up > 0) y = std::max(y, terrainY(p.x, p.z, p.y) + up * std::min(1.f, k));
+      }
     }
     return false;
   });
@@ -1405,7 +1409,7 @@ static void driveCar(Shell &b, float dt) {
     g[w] = underWheel(hub[w], b.X, s.wheelR, hub[w].y + T * b.Y.y + .08f, &mid[w]);
     if (g[w].y < terrainY(hub[w].x, hub[w].z, hub[w].y) - .5f) continue;
     if (c.kind == VK_TANK) {
-      const float y = overWall(hub[w], b.X, w < 2, g[w].y);
+      const float y = overWall(hub[w], b.X, b.Z * (w & 1 ? -s.track : s.track), w < 2, g[w].y);
       wall |= (y > g[w].y + .05f) << w, g[w].y = y;
     }
     comp[w] = (g[w].y + s.wheelR - hub[w].y) / std::max(.35f, b.Y.y);
