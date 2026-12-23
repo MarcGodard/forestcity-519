@@ -753,7 +753,8 @@ struct Debris {
     const PropDef &d = PROPS[q.kind];
     vec3 h{d.r, d.h * .5f, d.r}, off{0, d.h * .5f, 0};
     if (q.kind == PR_BENCH || q.kind == PR_SAWHORSE || q.kind == PR_HOTDOG || q.kind == PR_BIKERACK || q.kind == PR_RACK1 || q.kind == PR_RACK0 || q.kind == PR_SHELTER || q.kind == PR_SHELTER_B) h.z = d.r * .45f;
-    if (q.kind == PR_LAWNSIGN || q.kind == PR_FORSALE || (q.kind >= PR_FENCE && q.kind <= PR_FENCE_END) || q.kind == PR_FENCE3 || q.kind == PR_NET) h.z = .06f;
+    if (q.kind == PR_LAWNSIGN || q.kind == PR_FORSALE || (q.kind >= PR_FENCE && q.kind <= PR_FENCE_END) || q.kind == PR_FENCE3 || q.kind == PR_NET || q.kind == PR_BARRIER || q.kind == PR_BARRIER_OLD) h.z = .06f;
+    if (q.kind == PR_SHUT) h.x = .06f;
     if (q.kind == PR_SHED) {
       h = {1.9f, 1.75f, 1.5f};
       off.x = 1.95f;
@@ -1048,7 +1049,7 @@ static bool gives(int kind, float v, float m, float *lim = nullptr) {
   static const float need[] = {5,  6,    4,    3,   1.4f, .7f, 3, 1.6f, 0,    .8f,  2.5f, 7,  7,  7,    7.5f, 5.5f,
                                99, 2.6f, 2.2f, .4f, .2f,  2,   6, 4.5f, 1.4f, 1.4f, 1.4f, 6,  99, 2.4f, 3,  .3f, 1.6f,
                                4.5f, 4.5f, 6,  6,    8,    8,   28, 28,   28,   28,  28,  1.6f, 1.4f, 2.4f, 2.4f, 2.8f, 2.6f, 1, 3.2f, 4, 12, 12, 1.6f, 1.6f, 2.6f, 2.6f, 1, 2.8f, .4f, 6, 5,
-                               7.5f, 12, 12, 13, 13, 28, 5, 4, 7, .4f};
+                               7.5f, 12, 12, 13, 13, 28, 5, 4, 7, .4f, 1.6f, 1.6f, 1.6f, 1.6f, 1.4f, .5f, .5f};
   static_assert(sizeof need / sizeof *need == PR_COUNT, "one per kind of prop");
   float l = need[kind] * sqrtf(1700 / m);
   if (m > 20000) l = std::min(l, .02f);  // a tank leans on it until it goes

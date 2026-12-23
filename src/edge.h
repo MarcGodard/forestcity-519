@@ -36,6 +36,8 @@ void Town::fringe() {
     }
   }
   ways.clear();
+  std::map<int, std::vector<std::pair<int, int>>> ends;  // of roads at each junction
+  for (int i = 0; i < (int)road.size(); i++) ends[road[i].n0].push_back({i, 0}), ends[road[i].n1].push_back({i, 1});
   struct Start {
     vec2 p, h;
     std::vector<vec2> way;
@@ -54,6 +56,28 @@ void Town::fringe() {
       if (dot(h, o) < .08f) continue;  // runs along the border
       Way w;
       w.hw = r.hw;
+      w.rank = r.rank;
+      w.back.push_back(p);
+      float far_ = 0;
+      for (int id = (int)(&r - &road[0]), from = e; far_ < 300;) {
+        const TownRoad &q = road[id];
+        for (size_t k = 1; k < q.p.size(); k++) {
+          const vec3 &v = q.p[from ? q.p.size() - 1 - k : k];
+          far_ += len(vec2{v.x, v.z} - w.back.back());
+          w.back.push_back({v.x, v.z});
+        }
+        const vec2 dir = w.back.size() > 1 ? norm(w.back.back() - w.back[w.back.size() - 2]) : vec2{0, 0};
+        int next = -1, side = 0;
+        float best = .8f;
+        for (auto &c : ends[from ? q.n0 : q.n1]) {
+          const TownRoad &o = road[c.first];
+          if (c.first == id || o.p.size() < 2 || o.rank > r.rank + 1) continue;
+          const vec3 a = o.p[c.second ? o.p.size() - 1 : 0], b = o.p[c.second ? o.p.size() - 2 : 1];
+          if (const float s = dot(norm(vec2{b.x - a.x, b.z - a.z}), dir); s > best) best = s, next = c.first, side = c.second;
+        }
+        if (next < 0) break;
+        id = next, from = side;
+      }
       w.yellow = r.back ? 0 : e ? -1 : 1;
       const Start *with = nullptr;  // the two halves of a highway, and what joins it there, keep beside each other
       for (auto &b : began)
@@ -64,7 +88,7 @@ void Town::fringe() {
       for (int k = 0; k < 220 && outside(at.x, at.y) < EdgeAt::END + 25; k++) {
         if (with && k < (int)with->way.size())
           h = with->way[k];
-        else if (dot(h, o) < .8f)
+        else if (k > 1 && dot(h, o) < .8f)
           h = norm(h + o * .03f);  // gently round, away from the city
         me.way.push_back(h);
         at = at + h * 10.f;
@@ -131,7 +155,19 @@ struct Edge {
     std::vector<Tree> tree;
   };
   std::vector<std::unique_ptr<Piece>> piece;
+  GpuMesh bulb;
   bool told = false;  // he has been here before
+  void restore() {  // as World::restore()
+    for (size_t i = piece.size(); i-- > 0;) {
+      const Tile &t = piece[i]->t;
+      bool any = false;
+      for (int k = t.prop0; k < t.prop0 + t.nprop; k++) any |= W.props[k].broken;
+      if (!any) continue;
+      W.drop(piece[i]->t);
+      piece[i] = std::move(piece.back());
+      piece.pop_back();
+    }
+  }
 
   static void mark(Mesh &m, size_t from, uint8_t k) {  // for the shader: 0 land, 85 road, 170 its paint
     for (size_t i = from; i < m.v.size(); i++) m.v[i].c[3] = k;
@@ -216,20 +252,45 @@ struct Edge {
         m.st = Kit::townGround(TC_GRAVEL);
         strip(-w.hw - 3.7f, -w.hw, -EdgeAt::RISE - .13f, 0, 0);
         strip(w.hw, w.hw + 3.7f, 0, -EdgeAt::RISE - .13f, 0);
-        for (int e : {-1, 1}) {
+        if (w.rank < 2) for (int e : {-1, 1}) {  // painted as its last stretch in the city is
           const float a = e * (w.hw - .41f);
           m.st = S(w.yellow == e ? 0xc87a18 : 0xd8d8d2, M_PAINT, .7f);
           strip(a - .06f, a + .06f, .012f, .012f, 170);
         }
         m.st = S(0xd8d8d2, M_PAINT, .7f);
-        if (!w.yellow)
-          m.st = S(0xc87a18, M_PAINT, .7f), strip(-.07f, .07f, .012f, .012f, 170);
+        if (!w.yellow) {
+          m.st = S(0xc87a18, M_PAINT, .7f);
+          if (w.rank < 3 || (w.rank == 3 && i % 2)) strip(-.07f, .07f, .012f, .012f, 170);
+        }
         else if (i % 2 && w.hw > 3)
           for (int l = 1, ln = std::max(2, (int)roundf(w.hw / 1.95f)); l < ln; l++) {
             const float a = -w.hw + 2 * w.hw * l / ln;
             strip(a - .06f, a + .06f, .012f, .012f, 170);
           }
       }
+    }
+  }
+  // A road that meets the border at a slant ends in the city short of it on one side: asphalt and shoulder over the grass in between.
+  static void wedge(Kit &k, float X, float Z) {
+    MB m = k.mb();
+    for (auto &w : gTown.ways) {
+      size_t k_ = 0;
+      while (k_ + 1 < w.p.size() && !gTown.past(w.p[k_].x, w.p[k_].y)) k_++;
+      if (w.p[k_].x < X || w.p[k_].y < Z || w.p[k_].x >= X + T || w.p[k_].y >= Z + T) continue;  // drawn once, with the first piece out there
+      const vec2 p = w.p[0], d = norm(w.p[1] - w.p[0]), u{-d.y, d.x};
+      constexpr float C = .8f;
+      for (float s = 0; s < 4 * w.hw; s += C)
+        for (float a = -w.hw - 2.4f; a < w.hw + 2.4f; a += C) {
+          const vec2 q = p + d * (s + C * .5f) + u * (a + C * .5f);
+          if (gTown.past(q.x, q.y)) continue;
+          if (const TownClass c = gTown.at(q.x, q.y); c == TC_WATER || Town::low(c)) continue;
+          m.st = fabsf(a + C * .5f) < w.hw ? S(0x3c3c40, M_ASPHALT, .9f) : Kit::townGround(TC_GRAVEL);
+          const auto at = [&](float s, float a) {
+            const vec2 v = p + d * s + u * a;
+            return vec3{v.x, CURB + .02f, v.y};
+          };
+          m.quad(at(s, a), at(s, a + C), at(s + C, a + C), at(s + C, a));
+        }
     }
   }
   static std::vector<Tree> wood(Kit &k, int a, int b, float X, float Z) {
@@ -268,11 +329,18 @@ struct Edge {
     Kit *k = new Kit;
     const Kit::Mark from = k->mark();
     roads(*k, t.x0, t.z0);
+    wedge(*k, t.x0, t.z0);
     k->drape(from);
     const size_t n = k->mesh.v.size();
     land(*k, t.x0, t.z0);
     mark(k->mesh, n, 0);
     q->tree = wood(*k, a, b, t.x0, t.z0);
+    k->deadEndsIn(t.x0, t.z0);
+    for (auto &o : k->props) {
+      bool road;
+      o.p.y = gTown.lift(o.p) + gTown.verge(o.p.x, o.p.z, &road);
+    }
+    W.seat(*k);
     t.cm = cook(k->mesh, 32);
     k->mesh = Mesh();
     t.kit = k;
@@ -309,7 +377,7 @@ struct Edge {
       if (!all) return;
     }
   }
-  void draw(vec3 eye) {
+  void draw(vec3 eye, vec3 fwd) {
     auto &e = R.edge;
     e.wire.clear();
     e.k = {0, 0, 0, 0};
@@ -321,6 +389,25 @@ struct Edge {
     }
     for (auto &q : piece) {
       R.statics.push_back(&q->t.mesh);
+      W.drawProps(q->t, eye, fwd);
+      for (int i = q->t.prop0; i < q->t.prop0 + q->t.nprop; i++) {  // the lamps on the barricades, each by its own clock
+        const Prop &o = W.props[i];
+        if (o.kind != PR_BARRIER || (o.broken && gTime >= o.brokenAt) || len(o.p - eye) > 500) continue;
+        for (float x : {-.95f, .95f}) {
+          const float at = o.p.x * .37f + o.p.z * .61f + x * .4f;
+          if (fmodf(gTime * 1.1f + at - floorf(at), 1) > .45f) continue;
+          if (!bulb.vb) {
+            Mesh m;
+            MB b(&m);
+            b.st = S(0xffa018, M_GLOW, .4f, .95f);
+            b.cyl({0, 0, -.052f}, {0, 0, .052f}, .085f, .085f, 10);
+            bulb.upload(m);
+          }
+          const mat4 X = mAt(o.p, o.yaw);
+          R.inst(&bulb, X * mTrans({x, 1.70f, 0}));
+          if (gEnv.night() > .1f) R.light(xform(X, {x, 1.75f, 0}), vec3{1.5f, .72f, .08f} * gEnv.night(), 9);
+        }
+      }
       for (auto &t : q->tree) {
         const float L = len(t.p - eye), d = gTown.outside(t.p);
         if (smooth(EdgeAt::GO0, EdgeAt::GO1, d) * e.k.x < t.gone) {

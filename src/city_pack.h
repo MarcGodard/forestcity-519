@@ -504,8 +504,9 @@ struct Town {
   void level();  // see water.h
   // ---- past the last tile, see edge.h ----
   struct Way {  // a road that leads out of the city, drawn on from where the pack ends
-    std::vector<vec2> p;
+    std::vector<vec2> p, back;  // back: from the same place into the city, some 300 m
     float hw;
+    int rank;
     int yellow;  // where its yellow line is: 0 in the middle, -1 on the left as he drives out, 1 on the right
     vec2 lo, hi;
   };

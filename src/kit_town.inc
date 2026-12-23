@@ -200,6 +200,7 @@
       const vec2 a{e.x, e.y}, b{e.z, e.w};
       const float L = len(b - a);
       if (L < .5f || Waters::onDam((a + b) * .5f)) continue;
+      if (L < 3 && std::min({a.x - gTown.x0, gTown.x1 - a.x, a.y - gTown.z0, gTown.z1 - a.y}) < 60) continue;  // a ditch under the last stretch of a road: two blocks at the kerb look like the end of a bridge
       const vec3 c{(a.x + b.x) * .5f, .55f + CURB, (a.y + b.y) * .5f};  // parapet
       const float yaw = atan2f(b.y - a.y, b.x - a.x);
       MB q = mb();
@@ -1809,6 +1810,7 @@
       townWorks(t, ids);
       townFences(t);
       townCorners(t);
+      deadEndsIn(t.x0, t.z0);
       for (auto &q : props) q.p.y += gTown.lift(q.p);
       townSignals(t);  // knows its heights, as do the others
       townWires(t, a, b);

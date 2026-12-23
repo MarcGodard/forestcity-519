@@ -19,6 +19,7 @@ static void nightInCells() {
   police.clear();
   life.reset();
   W.restore();
+  edge.restore();
   W.stream(hero.p, {0, 0, 0}, true);
   if (net.on()) gDash.say("RELEASED", "While you sat, the city cleaned up after you.", 0xe8e4da, 4);
   else gDash.say("RELEASED", "You spent the night in the cells. It is nine in the morning, and the city has cleaned up after you.", 0xe8e4da, 4);
@@ -482,7 +483,7 @@ struct Game {
     sim.over = sim.glass && !R.lite && !(sim.seat && pw > ph * 2.6f);  // on a wide screen he sees the mirror in the car itself
     gBehind = sim.glass && shown.mode == PM_CAR && !R.lite;
     W.draw(v.eye, norm(v.at - v.eye));
-    edge.draw(v.eye);
+    edge.draw(v.eye, norm(v.at - v.eye));
     lanternLights(v.eye);
     static Mesh m;
     m.clear();

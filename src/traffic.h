@@ -1185,7 +1185,11 @@ inline float Traffic::junction(Agent &a, float &hold) {
   const float nose = sp.half.x - sp.axF, body = sp.half.x * 2, v = a.v, end = l.len - a.s;
   const int lk = l.link ? now_ : a.plan[1];
   if (l.link) a.halted = -1;
-  if (lk < 0) return halt(end - nose - 1, v);
+  if (lk < 0) {
+    const vec3 &q = l.p.back();
+    if (gTown.on && std::min({q.x - gTown.x0, gTown.x1 - q.x, q.z - gTown.z0, gTown.z1 - q.z}) < 8) return 99;  // a one way road that leaves the map: on, and gone, or all that came before him stands there
+    return halt(end - nose - 1, v);
+  }
   const float base = l.link ? -a.s : end, line = end - nose - a.off - (l.link ? 0 : geo[now_].early);
   const bool before = !l.link && end - nose > .15f;
   if (!l.link && line > v * v * .25f + v * 1.5f + 9) return 99;
