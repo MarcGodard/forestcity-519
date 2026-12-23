@@ -837,8 +837,6 @@ void Saves::options() const {
   hud.seeded = false;
 }
 void Saves::anew() {
-  if (front.startHour == held.hour) front.startHour = SaveData().hour;
-  if (front.startDay == held.day) front.startDay = Front::today();
   start(false);
 }
 std::array<long, 10> Saves::marks() const {

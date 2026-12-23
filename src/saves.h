@@ -224,10 +224,11 @@ struct Saves {
         known += in.hit;
       }
     }  // a last line without an end may be half a number
-    if (!d.kinds) {  // from before there was a tank: two wheels have moved up by one
-      for (auto &q : d.rides) q.first += q.first >= VK_TANK;
-      const uint64_t low = (1ull << VK_TANK) - 1;
-      d.list = (d.list & low) | (d.list & ~low) << 1;
+    if (d.kinds < VK_N) {  // from before there was a tank, or before anything flew: the four on two wheels have moved up
+      const int was = (d.kinds ? d.kinds : 15) - 4, by = VK_SPORTBIKE - was;
+      for (auto &q : d.rides) q.first += q.first >= was ? by : 0;
+      const uint64_t low = (1ull << was) - 1;
+      d.list = (d.list & low) | (d.list & ~low) << by;
       d.kinds = VK_N;
     }
     d.mend();

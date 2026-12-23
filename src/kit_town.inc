@@ -1143,6 +1143,46 @@
       }
     }
   }
+  void townStalls(const TownTile &t) {  // lines on the parking lots
+    const auto here = [&](vec2 p) { return p.x >= t.x0 && p.y >= t.z0 && p.x < t.x0 + Town::T && p.y < t.z0 + Town::T; };
+    MB m = mb();
+    const auto bar = [&](vec2 c, vec2 l, vec2 w) {  // l, w: half its length and width, w to the right of l
+      const auto at = [&](vec2 q) { return vec3{q.x, .008f, q.y}; };
+      m.quad(at(c - l + w), at(c + l + w), at(c + l - w), at(c - l - w));
+    };
+    for (auto &r : gTown.stalls) {
+      if (r.p.x < t.x0 - 70 || r.p.y < t.z0 - 70 || r.p.x > t.x0 + Town::T + 70 || r.p.y > t.z0 + Town::T + 70) continue;
+      const vec2 w{-r.v.y, r.v.x};
+      for (int i = 0; i <= r.n; i++) {
+        const vec2 e = r.p + r.u * (i * TownStalls::W), c = e + r.v * (TownStalls::D * .5f);
+        const bool blue = r.blue && i < 2;
+        if (here(c)) {
+          m.st = S(0xd4d4cc, M_PAINT, .7f);
+          bar(c, r.v * (TownStalls::D * .5f), w * .05f);
+        }
+        const vec2 q = e + r.u * (TownStalls::W * .5f) + r.v * 1.6f;
+        if (!blue || !here(q)) continue;
+        m.st = S(0x2458a8, M_PAINT, .7f);
+        bar(q, r.v * .75f, w * .75f);
+        m.st = S(0xe4e4e0, M_PAINT, .7f);  // the wheelchair, as far as one sees it from a car
+        const auto up = [&](float x, float y) { return q + w * x - r.v * y; };
+        const auto stroke = [&](vec2 a, vec2 b) {
+          const vec2 l = (b - a) * .5f;
+          const float k = .05f / std::max(.01f, len(l));
+          for (vec2 c : {(a + b) * .5f}) {
+            const auto P = [&](vec2 z) { return vec3{z.x, .016f, z.y}; };
+            const vec2 s{-l.y * k, l.x * k};
+            m.quad(P(c - l + s), P(c + l + s), P(c + l - s), P(c - l - s));
+          }
+        };
+        for (int j = 0; j < 7; j++) {
+          const float a0 = 2.3f + j * .6f, a1 = a0 + .6f;
+          stroke(up(-.06f + cosf(a0) * .32f, -.2f + sinf(a0) * .32f), up(-.06f + cosf(a1) * .32f, -.2f + sinf(a1) * .32f));
+        }
+        stroke(up(-.1f, .45f), up(-.05f, -.02f)), stroke(up(-.05f, -.02f), up(.22f, -.02f)), stroke(up(.22f, -.02f), up(.36f, -.42f)), stroke(up(-.08f, .2f), up(.18f, .2f));
+      }
+    }
+  }
   void townTile(int a, int b, bool fine) {
     const TownTile &t = gTown.get(a, b);
     const auto &ids = gTown.roadsIn[(size_t)b * gTown.nx + a];
@@ -1155,6 +1195,7 @@
     if (fine) {
       const Mark m = mark();
       townFurniture(t, ids);
+      townStalls(t);
       drape(m);
       townFences(t);
       townCorners(t);

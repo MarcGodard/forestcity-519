@@ -22,7 +22,8 @@ static const Feel FEEL[VK_SPORTBIKE] = {{1.02f, 1.06f, .95f, 1.0f, 1.00f, .96f, 
                                         {.96f, 1.08f, .95f, .75f, .70f, .93f, 5, 5600, 1},        {1.05f, 1.07f, .70f, 1.2f, 1.10f, 1.02f, 5, 6000, 1},
                                         {.97f, 1.10f, 1.0f, .85f, .75f, .93f, 5, 4800, 1.3f},     {.95f, 1.12f, .95f, .7f, .50f, .92f, 5, 3400, 1.7f},
                                         {.95f, 1.14f, .95f, .62f, .40f, .92f, 5, 2700, 2.0f},
-                                        {1.0f, 1.0f, .90f, .8f, .40f, .92f, 5, 2400, 2.6f}};
+                                        {1.0f, 1.0f, .90f, .8f, .40f, .92f, 5, 2400, 2.6f},
+                                        {1.0f, 1.0f, .90f, 1, .40f, .92f, 2, 400, 1},             {1.0f, 1.05f, .90f, 1, .40f, .92f, 2, 2700, 1}};
 
 // What a kind of vehicle is like from outside: where its skin is, how far each node may move and what it takes to bend it.
 struct Hull {
@@ -43,6 +44,8 @@ struct Hull {
                                       {1, 1, 1, 1, 1, .84f, .78f},
                                       {1, 1, 1, 1, 1, 1, .98f},
                                       {.54f, .60f, .66f, 1, 1, .62f, .40f},
+                                      {.8f, 1, 1, 1, 1, .8f, .5f},
+                                      {.8f, 1, 1, 1, 1, .8f, .7f},
                                       {.8f, .9f, .75f, .8f, .9f, 1, .8f},
                                       {.6f, .7f, .6f, .7f, .8f, 1, .8f},
                                       {.7f, .9f, .8f, .6f, .8f, 1, .8f},
@@ -688,7 +691,7 @@ static void partBox(int kind, int part, vec3 &c, vec3 &h) {
   }
 }
 static bool hasPart(int kind, int part) {
-  if (kind == VK_TANK) return false;
+  if (noCabin(kind)) return false;
   if (part == VP_DOOR_RL || part == VP_DOOR_RR)
     return kind != VK_COMPACT && kind != VK_SPORT && kind != VK_MUSCLE && kind != VK_BUS && kind != VK_TRUCK && kind != VK_VAN;
   if (kind == VK_BUS) return part != VP_HOOD && part != VP_TRUNK && part != VP_DOOR_FL && part != VP_DOOR_FR;
@@ -1194,6 +1197,67 @@ static Ground underWheel(vec3 p, vec3 dir, float r, float yMax, float *mid = nul
 static float gearTop(const VehSpec &s, const Feel &f, int g) {
   return s.vmax * 1.05f * powf(.27f, (float)(f.gears - g) / (f.gears - 1));
 }  // speed at the red line in gear g
+static std::vector<int> gBoom;  // aircraft that hit something for good: they go up in the next tick
+// What the air does to a plane or helicopter, and the pilot's hands. in.lean: 1 pulls up or climbs, -1 the other way.
+// aim: throttle of the plane. tilt: how fast rotor or propeller turns, 0 .. 1. run[0]: its angle.
+static void aero(Shell &b, float G_, bool dead, float dt) {
+  Vehicle &c = *b.c;
+  const bool heli = c.kind == VK_HELI, alive = !dead && c.driver >= 0, ground = c.contact[0] || c.contact[1] || c.contact[2] || c.contact[3];
+  const vec3 up{0, 1, 0};
+  float &rot = c.tilt;
+  rot = clampf(rot + ((alive ? 1.f : 0.f) - rot > 0 ? dt * (heli ? .22f : .9f) : -dt * (heli ? .10f : .5f)), 0, 1);
+  c.run[0] = fmodf(c.run[0] + (heli ? 33 : 71) * rot * dt, 1000 * TAU);
+  const float V = len(c.v), pitch = asinf(clampf(b.X.y, -1, 1)), bank = asinf(clampf(-b.Z.y, -1, 1)), steer = alive ? c.in.steer : 0, lean = alive ? c.in.lean : 0;
+  const auto hands = [&](float tp, float tb, float turn, float quick, float hold) {  // nose and bank he wants, how fast he turns to the right
+    const vec3 want = b.Z * clampf((tp - pitch) * quick, -1.2f, 1.2f) + b.X * clampf((tb - bank) * quick, -1.6f, 1.6f) - up * turn;
+    c.w += (want - c.w) * std::min(1.f, hold * dt);
+  };
+  if (heli) {
+    const float pw = smooth(.55f, 1, rot), go = alive ? c.in.thr - c.in.brk * (dot(c.v, b.X) > 0 ? 1.f : -1.f) : 0, fw = dot(c.v, norm(flat(b.X) + vec3{1e-4f, 0, 0}));
+    c.rpm = 380 * rot;
+    c.in.hand = true;  // skids do not roll
+    if (ground && lean <= 0) return;
+    const float high = c.p.y - terrainY(c.p.x, c.p.z), vy = lean > 0 ? 8.f * smooth(700, 500, high) : lean < 0 ? -6.f * (high < 6 ? .4f : 1.f) : 0;
+    const float lift = pw * clampf((G_ + clampf((vy - c.v.y) * 1.8f, -6, 7)) / std::max(.6f, b.Y.y), 0, 1.9f * G_);
+    c.v += b.Y * (lift * dt);
+    c.v -= flat(c.v) * (.062f * dt) + b.Z * (dot(c.v, b.Z) * .6f * pw * dt);
+    if (pw > .05f) hands(go ? -go * .38f : clampf(fw * .03f, -.22f, .25f), steer * .34f * sat(V / 14), steer * lerp(1.3f, .75f, sat(V / 30)), 3, 5 * pw);
+  } else {
+    float &thr = c.aim;
+    const bool slow = c.in.brk > 0 || c.in.thr < 0;
+    thr = !alive ? 0 : clampf(thr + (c.in.thr > 0 ? .6f : slow ? -.8f : 0) * dt, 0, 1);
+    c.thr = thr;
+    c.rpm = rot * (700 + 1900 * thr);
+    const float vx = std::max(0.f, dot(c.v, b.X)), q = vx * vx / (PLANE_STALL * PLANE_STALL), aoa = atan2f(-dot(c.v, b.Y), std::max(vx, 1.f)),
+                cl = aoa < .28f ? clampf(.40f + 4.3f * aoa, -.8f, 1.6f) : lerp(1.6f, .5f, sat((aoa - .28f) / .2f));
+    if (V > .5f) c.v += cross(b.Z, c.v / V) * (clampf(G_ * q * cl / 1.6f, -2 * G_, 3.5f * G_) * dt);
+    c.v += b.X * (3.5f * rot * thr * (1 - vx / 88) * dt);
+    c.v -= c.v * (std::min(.5f, V * 2.3e-4f + .02f * G_ * cl * cl * q / std::max(V, 8.f)) * dt);
+    c.v -= b.Z * (dot(c.v, b.Z) * std::min(1.f, .5f * q * dt));
+    const float au = sat(q * .9f);
+    if (ground) {
+      if (lean > 0 && vx > PLANE_STALL * .8f && pitch < .2f) c.w += b.Z * (3.2f * au * dt);
+    } else {
+      const bool stall = aoa > .29f || q < .75f;
+      const float need = (1.6f / std::max(.5f, q * cosf(bank)) - .40f) / 4.3f;  // what keeps it level at this speed
+      const float tp = stall ? -.30f : clampf(need, -.08f, .24f) + (lean ? lean * .26f : clampf(-c.v.y * .035f, -.16f, .16f)), tb = steer * (stall ? .3f : .85f);
+      hands(tp, tb, G_ * tanf(clampf(bank, -1.1f, 1.1f)) / std::max(vx, 22.f), 2.2f, 4 * au);
+    }
+  }
+  if ((V > 4 || (heli && rot > .5f)) && !c.wrecked) {  // wing tips and blades reach far out
+    static const vec3 W_[] = {{0, WING_Y, WING_TIP - .3f}, {0, WING_Y, -WING_TIP + .3f}}, H_[] = {{ROTOR_R, 3, 0}, {0, 3, ROTOR_R}, {0, 3, -ROTOR_R}};
+    for (const vec3 *w = heli ? H_ : W_, *e = w + (heli ? 3 : 2); w < e; w++) {
+      vec3 p = b.world(*w), n;
+      const vec3 was = p;
+      if (p.y < terrainY(p.x, p.z, p.y) || W.collide(p, .15f, .1f, .2f, n)) {
+        if (V > 9 || (heli && rot > .5f && !ground)) return gBoom.push_back(c.id);
+        c.v *= 1 - 6 * dt;
+        c.health = std::max(0.f, c.health - .15f * dt * V);
+        (void)was;
+      }
+    }
+  }
+}
 // Suspension, tyres, engine and steering of a car for one tick: changes its velocity and spin.
 static void driveCar(Shell &b, float dt) {
   Vehicle &c = *b.c;
@@ -1204,7 +1268,8 @@ static void driveCar(Shell &b, float dt) {
   const float m = s.mass, sp = dot(c.v, b.X), side = dot(c.v, b.Z), a = fabsf(sp), T = suspTravel(c.kind);
   bool dead = c.wrecked || c.health <= 0 || c.wetT > 1.5f;
   vec3 up{0, 1, 0};
-  float thr = dead ? 0 : c.in.thr, brk = c.in.brk;
+  const bool wing = flies(c.kind);
+  float thr = dead || wing ? 0 : c.in.thr, brk = c.in.brk;
   if (thr < 0 && sp > 1.2f) {
     brk = std::max(brk, -thr);
     thr = 0;
@@ -1262,7 +1327,8 @@ static void driveCar(Shell &b, float dt) {
   float idle = c.kind == VK_BUS || c.kind == VK_TRUCK ? 620 : 850,
         rpm = dead ? 0 : idle + (f.red - idle) * std::max(std::min(x, 1.08f), c.thr * .34f * (x < .35f));
   c.rpm = damp(c.rpm, rpm, c.shiftT > 0 ? 9 : 16, dt);
-  c.engine = !dead && c.driver != DR_NONE ? true : dead ? false : c.engine;
+  c.engine = !dead && c.driver != DR_NONE ? true : dead || wing ? false : c.engine;
+  if (wing) aero(b, G_, dead, dt);
   // wheels
   vec3 hub[4];
   float comp[4], N0[4], N[4];
@@ -1327,7 +1393,7 @@ static void driveCar(Shell &b, float dt) {
           mu = s.grip * (front ? f.front : f.rear) * surfaceGrip(g[w].surf) * wet * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .70f - .16f * gEnv.snow : .96f - .08f * gEnv.snow : 1.f) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
           F = mu * N[w];
     hold4 += mu;
-    float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = brk * s.brake * N[w] + (real && c.gear > 0 && c.shiftT <= 0 ? (front ? s.drive : 1 - s.drive) * (1 - sat(c.thr * 4)) * .10f * sat(x) * N[w] : 0) + (c.thr < .05f ? .045f : .012f) * N[w], fx_, fy;
+    float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = brk * s.brake * N[w] + (real && !wing && c.gear > 0 && c.shiftT <= 0 ? (front ? s.drive : 1 - s.drive) * (1 - sat(c.thr * 4)) * .10f * sat(x) * N[w] : 0) + (c.thr < .05f ? .045f : .012f) * N[w], fx_, fy;
     bool lock4 = c.in.hand && !front;
     float sl;
     if (lock4) {
@@ -1420,14 +1486,14 @@ static void driveCar(Shell &b, float dt) {
     }
     if (!real && fabsf(turn) > mx) yaw(-sgn(turn) * std::min(fabsf(turn) - mx, 1.f) * 7 * dt);
     if (c.kind != VK_TANK && fabsf(c.in.steer) < .05f) yaw(-turn * (real ? .35f : std::min(1.f, .9f + a * .03f)) * dt);
-  } else if (!down && c.kind != VK_TANK) {
+  } else if (!down && c.kind != VK_TANK && !wing) {
     c.w += cross(b.Y, up) * (2.2f * std::max(0.f, b.Y.y) * dt);
     c.w *= 1 - .9f * dt;
     yaw(c.in.steer * 1.3f * dt);
     c.w += b.Z * (c.in.lean * -1.6f * dt);
   }
   // on its side or roof: whoever wants to drive on rocks it back over, sooner when he asks for it; everybody else gets out. Nobody rocks a tank, or a car in water
-  if (b.Y.y < .4f && c.kind != VK_TANK && b.G.y >= waterY(b.G.x, b.G.z) + .3f && len(c.v) < 3 && c.driver >= 0 && c.driver != DR_CIVIL && !dead) {
+  if (b.Y.y < .4f && c.kind != VK_TANK && !wing && b.G.y >= waterY(b.G.x, b.G.z) + .3f && len(c.v) < 3 && c.driver >= 0 && c.driver != DR_CIVIL && !dead) {
     c.flipT += dt;
     if (c.flipT > (c.in.thr != 0 || c.in.steer != 0 ? .5f : 1.4f)) {
       float d = fabsf(b.Z.y) < .35f && fabsf(c.in.steer) > .1f ? c.in.steer : b.Z.y >= 0 ? 1.f : -1.f;
@@ -1437,7 +1503,7 @@ static void driveCar(Shell &b, float dt) {
   } else
     c.flipT = std::max(0.f, c.flipT - dt * 2);
   float cdA = s.power * 1000 * .84f / (s.vmax * s.vmax * s.vmax * m);
-  c.v -= c.v * (std::min(len(c.v) * cdA, .5f) * dt);
+  if (!wing) c.v -= c.v * (std::min(len(c.v) * cdA, .5f) * dt);
   if (down) c.v -= b.Y * (a * a * (c.kind == VK_SPORT ? .0016f : .0007f) * G_ * .5f * dt);
   c.w *= 1 - .25f * dt;
   float wy = waterY(b.G.x, b.G.z);
@@ -1839,6 +1905,7 @@ inline void Garage::step(float dt) {
       continue;
     }
     bool asked = fabsf(c.in.thr) > .02f || (c.driver == DR_PLAYER && fabsf(c.in.steer) > .02f) || c.soft || c.in.jump;
+    asked |= flies(c.kind) && c.driver == DR_PLAYER;
     if (c.driver == DR_NONE) {
       c.in = VehCtl();
       c.in.hand = true;
@@ -1909,6 +1976,9 @@ inline void Garage::step(float dt) {
   people(dt);
 }
 inline void Garage::solve(float dt) {
+  for (int i : gBoom)
+    if (v[i].on && !v[i].wrecked) explode(i, v[i].driver);
+  gBoom.clear();
   resolve(crash.con.hit, dt);
   for (int i : crash.act) {
     Shell &s = crash.sh[i];
@@ -1935,6 +2005,7 @@ inline void Garage::solve(float dt) {
       }
     } else
       c.p += s.move;
+    if (flies(c.kind) && s.bang > 12) gBoom.push_back(c.id);
     if (car && c.soft) bendStep(c, s.turnIn(c.v - s.v0), dt);
     suffer(s, s.foe >= 0 ? v[s.foe].driver : c.driver);
     debris.kick(s);
@@ -1959,6 +2030,7 @@ inline void Garage::write(Snap &s) const {
       o.susp[k] = c.susp[k];
       o.slide = k ? std::max(o.slide, c.slip[k]) : c.slip[k];
     }
+    if (flies(c.kind)) o.ex[3] = c.run[0], o.ex[4] = c.tilt;
     if (c.kind == VK_TANK) o.ex[0] = c.aim, o.ex[1] = c.tilt, o.ex[2] = c.recoil, o.ex[3] = c.run[0], o.ex[4] = c.run[1];
     o.lean = c.lean;
     o.rpm = c.rpm;
@@ -4406,6 +4478,11 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         if (l == 0 && (out || o.loose >> bit & 1)) R.inst(out ? &A.shard[k][i] : &A.crack[k][i], Y, {1, 1, 1, 0}, row);
       }
     }
+    if (k == VK_HELI && char_ <= .85f) {
+      R.inst(&A.air[0], X * mTrans(HELI_MAST) * mQuat(qaxis({0, 1, 0}, o.ex[3])));
+      R.inst(&A.air[1], X * mTrans({-6.3f, 2.75f, .2f}) * mQuat(qaxis({0, 0, 1}, o.ex[3] * 2.3f)));
+    }
+    if (k == VK_PLANE && char_ <= .85f) R.inst(&A.air[2], X * mTrans(PLANE_PROP + vec3{.12f, 0, 0}) * mQuat(qaxis({1, 0, 0}, o.ex[3])));
     if (k == VK_TANK) {
       if (Z < 60) drawTank(o, X);
       else R.inst(&A.tank[0], X * mTrans(TANK_RING) * mQuat(qaxis({0, 1, 0}, -o.ex[0])));
@@ -4413,7 +4490,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     // wheels: suspension, steering, spin, and pushed askew by a bent body
     const int ws = id % A.wheels[k];
     const float spd = len(hg.v);
-    for (int i = 0; i < (k == VK_TANK ? 0 : 4); i++) {
+    for (int i = 0; i < (noCabin(k) ? 0 : 4); i++) {
       if (gone >> (VP_WHEEL_FL + i) & 1) continue;
       vec3 h = CarArt::hub(k, i, o.susp[i]);
       float camber = 0, toe = i < 2 ? -o.steer : 0;
@@ -4435,7 +4512,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
                  mQuat(qmul(qmul(qaxis({0, 1, 0}, toe), qaxis({1, 0, 0}, camber)),
                             qmul(qaxis({0, 0, 1}, -(i < 2 ? o.spinF : o.spinR)), i & 1 ? quat() : qaxis({0, 1, 0}, PI)))));
     }
-    if (l || !ahead || k == VK_TANK) continue;
+    if (l || !ahead || noCabin(k)) continue;
     const auto &f = A.info[k];
     auto in = [&](vec3 p) { return X * mTrans(dn ? p + latticeAt(sp, dn, p) : p); };  // things inside move with the shell around them
     if (Z < 32) {

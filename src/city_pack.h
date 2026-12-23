@@ -80,6 +80,12 @@ struct TownHouse {
   };
   std::vector<Shop> shop;  // in order along each wall
 };
+struct TownStalls {  // a row on a parking lot: from its corner p at the aisle along u, n places reaching along v
+  static constexpr float W = 2.6f, D = 5.3f;
+  vec2 p, u, v;
+  int n;
+  bool blue;  // starts with places for the disabled
+};
 struct TownLayer {
   TownClass k;
   std::vector<vec2> v;
@@ -169,6 +175,7 @@ struct Town {
     vec2 p[4];
   };
   std::vector<Tower> tower;
+  std::vector<TownStalls> stalls;
   std::vector<uint8_t> over;              // class of every 8 m square
   static constexpr float G = 16;          // spacing of the two grids, in centimetres: the ground, and how far below it any water lies
   std::vector<int16_t> hill, deep;
@@ -258,7 +265,7 @@ struct Town {
     fclose(f);
     uint32_t h[4] = {};
     if (ok && all.size() > 16) memcpy(h, all.data(), 16);
-    if (memcmp(h, "GRDC", 4) || h[1] != 7 || 16 + (size_t)h[3] > all.size()) {
+    if (memcmp(h, "GRDC", 4) || h[1] != 8 || 16 + (size_t)h[3] > all.size()) {
       fprintf(stderr, "%s is no city this version can read\n", path.c_str());
       return false;
     }
@@ -369,6 +376,17 @@ struct Town {
         q.x = in.g<float>();
         q.y = in.g<float>();
       }
+    }
+    stalls.resize(in.g<uint32_t>());
+    for (auto &q : stalls) {
+      q.p.x = in.g<float>();
+      q.p.y = in.g<float>();
+      const float a = in.g<int16_t>() * 1e-4f;
+      const int s = in.g<int8_t>();
+      q.n = in.g<uint8_t>();
+      q.u = {cosf(a), sinf(a)};
+      q.v = s < 0 ? vec2{q.u.y, -q.u.x} : vec2{-q.u.y, q.u.x};
+      q.blue = abs(s) > 1;
     }
     tower.resize(in.g<uint32_t>());
     for (auto &t : tower) {

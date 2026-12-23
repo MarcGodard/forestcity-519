@@ -24,9 +24,10 @@ from shapely.geometry.polygon import orient
 from shapely.ops import polygonize, unary_union
 
 import city_hills as hills
+import city_lots as lots
 import city_shops as shops
 
-VERSION = 7
+VERSION = 8
 T = 256.0          # tile
 Q = 64.0           # vertex steps a metre
 SHOULDER, RISE = 1.3, 2.5  # metres of gravel beside a country road, and of slope up to the fields
@@ -324,6 +325,7 @@ def areas(c):
                 g = geom(c, q)
                 if g: A["paved" if hw != "service" else "lot"].append(g)
                 continue
+            if t.get("service") == "parking_aisle": A["aisle"].append(LineString(p))
             if hw == "service": A["service"].append((LineString(p), 1.7 if t.get("service") == "driveway" else 3.0))
             elif hw == "track": A["dirt"].append((LineString(p), 1.5))
             elif t.get("footway") != "crossing": A["path"].append((LineString(p), 1.5 if hw in ("cycleway", "path") else .95, t.get("footway") == "sidewalk"))
@@ -354,6 +356,7 @@ def areas(c):
             lu.append((g, u))
         elif k == "green": A["green"].append(g); A["park" if le in ("park", "nature_reserve") else "lawn"].append(g)
         else: A[k].append(g)
+        if t.get("amenity") == "parking" and k == "lot": A["stalls"].append(g)
     c.lu = lu
     return A
 
@@ -765,6 +768,40 @@ def prepared(g):
     shapely.prepare(g); return g
 
 
+def parked_planes(c):
+    """Kinds 10 and 11: light planes on the smaller aprons, helicopters on helipads and one beside the planes. The name says which way they face, in degrees."""
+    o = []; keep = []; ways = []; ap = []
+    for q in c.el:
+        t = q.get("tags", {}); k = t.get("aeroway")
+        if k == "helipad":
+            p = Point(c.xy(q["lat"], q["lon"])) if q["type"] == "node" else geom(c, q).centroid
+            if all(p.distance(e) > 30 for e in keep): keep.append(p); o.append((11, 90, p.x, p.y))
+        elif k in ("taxiway", "runway") and q["type"] == "way": ways.append(LineString([c.xy(g["lat"], g["lon"]) for g in q["geometry"]]).buffer(8 if k == "taxiway" else 30))
+        elif k == "apron" and (g := geom(c, q)) is not None and 500 < g.area < 14000: ap.append(g)
+    clear = unary_union(ways + [q[0].buffer(2) for g in ap for q in pick("bld", g.buffer(10))]) if ap else None
+    for g in sorted(ap, key=lambda g: -g.area):
+        free = g.difference(clear).buffer(-5.5); E = np.array(g.minimum_rotated_rectangle.exterior.coords)[:3]
+        e = max((E[1] - E[0], E[2] - E[1]), key=lambda v: math.hypot(*v)); u = e / math.hypot(*e); v = np.array([-u[1], u[0]])
+        if free.is_empty: continue
+        m = np.array(g.centroid.coords[0]); n = 0
+        for r in (-1, 0, 1):
+            for k in range(-6, 7):
+                p = Point(m + u * k * 13.5 + v * r * 19)
+                if n < 8 and free.contains(p) and all(p.distance(q) > 12 for q in keep):
+                    keep.append(p); n += 1; o.append((11 if len(o) == 6 else 10, int(math.degrees(math.atan2(v[1], v[0])) + (rnd(int(p.x), int(p.y)) - .5) * 12) % 360, p.x, p.y))
+    say_ = sum(q[0] == 10 for q in o); print("  parked at the airport:", say_, "planes; helicopters:", len(o) - say_, o[:9])
+    return o
+
+
+def stalls(g):  # of one parking lot
+    M = g.buffer(12)
+    solid = unary_union([q[0].buffer(.7) for q in pick("bld", M)] + [LineString(r["p"]).buffer(r["hw"] + ((4.8 if r["core"] else 3.6) if r["rank"] >= 2 and G.town(r) else .6)) for r in pick("road", M)] + pick("water", M) + [q[0].buffer(.35) for q in pick("fence", M)] + [p.buffer(.8) for p in pick("tree", M)])
+    ways = unary_union([l.buffer(w - .05 if w < 3 else lots.HALF - .5, cap_style=2) for l, w in pick("service", M)])
+    doors = [q[0] for q in pick("bld", g.buffer(30)) if q[0].area > 350]
+    try: return [r for p in polys(g) for r in lots.rows(p, [l for q in pick("aisle", p) for l in getattr(q.intersection(p.buffer(1)), "geoms", [q.intersection(p.buffer(1))]) if l.geom_type == "LineString" and l.length > 5], ways, solid, unary_union(doors) if doors else None)]
+    except shapely.errors.GEOSException: return []
+
+
 def tree(l, f=lambda g: g): return (STRtree([f(g) for g in l]) if l else None, l)
 
 
@@ -838,7 +875,12 @@ def main():
 "fence": tree([(LineString([c.xy(*p) for p in l]), k == "hedge") for k in ("fence", "hedge") for _, l in opened(name, k) if len(l) > 1], lambda q: q[0]),
               "lu": tree(c.lu, lambda q: q[0])}
     for k in ("service", "stream", "path", "dirt"): c.tree[k] = tree(A[k], lambda q: q[0])
-    for k in ("water", "lot", "paved", "green", "park", "sand", "pitch", "wood", "farm"): c.tree[k] = tree(A[k])
+    for k in ("water", "lot", "paved", "green", "park", "sand", "pitch", "wood", "farm", "aisle"): c.tree[k] = tree(A[k])
+    with Pool(max(1, (os.cpu_count() or 4) - 4)) as pool: found = [r for l in pool.imap(stalls, A["stalls"], 16) for r in l]
+    q = [lots.quads(*r[:5], [0], d1=lots.D, slim=.2)[0].union(lots.quads(*r[:5], [r[5] - 1], slim=.2)[0]).convex_hull for r in found]; t = STRtree(q); c.rows = []
+    for n, r in enumerate(found):  # lots drawn over each other
+        if not any(k < n for k in t.query(q[n], predicate="intersects")): c.rows.append(r)
+    say(len(A["stalls"]), "parking lots,", sum(r[5] for r in c.rows), "stalls in", len(c.rows), "rows")
     S = [""]; c.sid = {"": 0}
     def sid(s):
         s = s.encode("ascii", "ignore").decode()[:60]
@@ -877,6 +919,7 @@ def main():
             if g is None: continue
             p = (g.centroid.x, g.centroid.y)
         pois.append((k, sid(public(t.get("name", "")) if k == 1 else t.get("name", "").upper()), *p))
+    pois += parked_planes(c)
     sx, sz = c.xy(*c.cfg.get("spawn", c.ll))
     say("tiles")
     jobs = [(i, j) for j in range(c.nz) for i in range(c.nx)]
@@ -906,6 +949,7 @@ def main():
     h += struct.pack("<I", len(pois)) + b"".join(struct.pack("<BHff", *p) for p in pois)
     rail = [l.simplify(.3) for l in A["rail"]]
     h += struct.pack("<I", len(rail)) + b"".join(struct.pack("<H", len(l.coords)) + np.array(l.coords, "<f4").tobytes() for l in rail)
+    h += struct.pack("<I", len(c.rows)) + b"".join(struct.pack("<ffhbB", x, z, int(round(math.atan2(uz, ux) * 10000)), s * (2 if hc else 1), n) for x, z, ux, uz, s, n, hc in c.rows)
     big = [b for b in B if b[2] > 22 and "type=" not in b[11]]
     h += struct.pack("<I", len(big))
     for b in big:

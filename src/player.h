@@ -1734,7 +1734,8 @@ struct Player {
     k.horn = in.down[K_HORN] && c.kind != VK_POLICE;
     if (in.hit[K_HORN] && c.kind == VK_POLICE) c.siren = !c.siren;
     if (k.horn && in.hit[K_HORN]) gEvents.push(EV_HORN, c.p, 1, c.id, 0);
-    k.lean = two ? (in.down[K_MANUAL] || in.down[K_X] ? 1.f : air ? -go_ : 0) : 0;
+    if (flies(c.kind)) k.hand = k.jump = false;
+    k.lean = flies(c.kind) ? (float)in.down[K_OLLIE] - (float)in.down[K_MANUAL] : two ? (in.down[K_MANUAL] || in.down[K_X] ? 1.f : air ? -go_ : 0) : 0;
     if (in.hit[K_RESET] && len(c.v) < 3 && c.up().y < .7f) {
       vec3 f = flat(c.fwd());
       if (len(f) < .1f) f = {1, 0, 0};
@@ -1756,8 +1757,11 @@ struct Player {
         if (in.hit[K_AIM]) sim.signal(VL_RIGHT);
       }
       c.lights = (c.lights & ~(VL_LEFT | VL_RIGHT)) | sim.blink;
-      if (sim.on && sim.manual) sim.shift += (in.hit[K_MANUAL] ? 1 : 0) - (in.hit[K_X] ? 1 : 0);
-      if (sim.on) sim.feet(k, v, dt);
+      if (sim.on && sim.manual && !flies(c.kind)) sim.shift += (in.hit[K_MANUAL] ? 1 : 0) - (in.hit[K_X] ? 1 : 0);
+      if (sim.on && !flies(c.kind)) sim.feet(k, v, dt);
+      if (flies(c.kind) && sinceMode < 14)
+        gDash.hint(c.kind == VK_HELI ? "SPACE climbs, SHIFT sinks. W and S tilt it forward and back, A and D turn. Let the rotor get up to speed first."
+                                     : "W opens the throttle, S closes it and brakes. Above 100 km/h pull up with SPACE; SHIFT pushes the nose down, A and D bank.", .2f);
     }
     c.in = two ? bikeCtl(in, c) : k;
     hero.p = two ? bikePos(c) : c.p;
@@ -2438,7 +2442,7 @@ struct Player {
       drawPerson(b, k, look, 0);
       return;
     }
-    if (s.mode == PM_CAR && s.veh >= 0 && s.veh_[s.veh].kind == VK_TANK) return;  // inside
+    if (s.mode == PM_CAR && s.veh >= 0 && noCabin(s.veh_[s.veh].kind)) return;  // inside
     if (hide || len(v.eye - s.sk.j[J_HEAD]) < .42f) return;
     drawPerson(b, s.sk, look, 0);
     drawItem(s.sk, s.item, s.aim);
@@ -3258,7 +3262,9 @@ void Police::hear() {
     } else if (e.type == EV_JACK && me) {
       crime(.9f, 1, e.p);
       if (c && c->kind == VK_POLICE) crime(.5f, 2, e.p, true);
-    } else if (e.type == EV_ENTER && me && c && c->kind == VK_POLICE && !c->stolen)
+    } else if (e.type == EV_ENTER && me && c && flies(c->kind))
+      raise(1.6f, 2);
+    else if (e.type == EV_ENTER && me && c && c->kind == VK_POLICE && !c->stolen)
       crime(.5f, 2, e.p);
     else if (e.type == EV_CRASH && me && c && c->driver == DR_COP && c->id != hero.veh && e.mag > 3) {
       vec3 cv = c->v;
