@@ -8,9 +8,10 @@
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car
-//   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign
+//   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign
 //   me  the slip angle of his own car
 //   cops  a line for every police car that moves, five times a second (give a span)
+//   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
 //   free  no story job (the first one keeps the police away)
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
@@ -49,7 +50,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "cops" && c.what != "me" && c.what != "free" && c.what != "lane" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "cops" && c.what != "me" && c.what != "free" && c.what != "lane" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -84,13 +85,13 @@ struct Take {
     } else if (c.what == "cop") {  // a patrol car so far ahead
       const int i = cars.spawn(VK_POLICE, onLand(hero.p + yawDir(hero.yaw) * n[0] + vec3{-sinf(hero.yaw), 0, cosf(hero.yaw)} * n[1] + vec3{0, 1, 0}), hero.yaw, VM_SIM);
       if (i >= 0) cars.v[i].driver = DR_COP, cars.v[i].v = yawDir(hero.yaw) * n[2];
-    } else if (c.what == "tree") {  // his vehicle before the nearest tree of a kind, 0 street, 1 young, 2 any solid trunk; so far off, so fast
+    } else if (c.what == "tree") {  // his vehicle before the nearest tree of a kind, 0 street, 1 young, 2 grown; so far off, so fast
       int best = -1;
       float bd = 1e9f;
-      if (n[0] < 2)
+      if (n[0] < 3)
         for (size_t i = 0; i < ::W.props.size(); i++) {
           const Prop &q = ::W.props[i];
-          if (q.broken || !(n[0] < 0 ? q.kind == (n[0] < -4 ? PR_LAWNSIGN : n[0] < -3 ? PR_SIGNAL : n[0] < -2 ? PR_NAMEPOST : n[0] < -1 ? PR_SHELTER : PR_BUSPOLE) : n[0] < 1 ? q.kind >= PR_TREE_A && q.kind <= PR_TREE_C : q.kind >= PR_YARD && q.kind <= PR_YARD_END)) continue;
+          if (q.broken || !(n[0] < 0 ? q.kind == (n[0] < -4 ? PR_LAWNSIGN : n[0] < -3 ? PR_SIGNAL : n[0] < -2 ? PR_NAMEPOST : n[0] < -1 ? PR_SHELTER : PR_BUSPOLE) : n[0] < 1 ? q.kind >= PR_TREE_A && q.kind <= PR_TREE_C : n[0] < 2 ? q.kind >= PR_YARD && q.kind <= PR_YARD_END : q.kind >= PR_BIG && q.kind <= PR_BIG_END)) continue;
           if (const float d = len(q.p - hero.p); d < bd && d > 4) bd = d, best = (int)i;
         }
       if (best < 0 || hero.veh < 0) {
@@ -165,8 +166,13 @@ struct Take {
     std::vector<uint8_t> px((size_t)w * h * 3);
     const int each = std::max(1, 60 / fps);
     game.in = Input();
+    std::vector<float> took;  // pace: ms per picture, in real time as streaming threads get in a real drive
+    const double began = now();
+    bool paced = false;
     for (int i = 0, shot = 0; i < secs * 60; i++) {
       const float t = i / 60.f;
+      if (paced)
+        if (const double w = began + t - now(); w > 0) usleep((useconds_t)(w * 1e6));
       Input &in = game.in;
       bool want[K_COUNT] = {};
       std::vector<const Cue *> marks;
@@ -187,6 +193,8 @@ struct Take {
                 const float f = dot(o.v, o.fwd()), z = dot(o.v, cross(o.fwd(), vec3{0, 1, 0}));
                 fprintf(stderr, "cop %d t %.1f v %.1f slip %.0f thr %.2f brk %.2f steer %.2f hand %d d %.0f surf %d turn %.2f\n", o.id, t, len(o.v), atan2f(z, f) * 57.3f, o.in.thr, o.in.brk, o.in.steer, o.in.hand, len(o.p - hero.p), W.ground(o.p.x, o.p.z, o.p.y + .5f).surf, o.w.y);
               }
+        } else if (c.what == "pace") {
+          paced = true;
         } else if (c.what == "log") {
           if (i % 6 == 0) log(t);
         } else if (c.what == "mark") {
@@ -204,7 +212,18 @@ struct Take {
         in.hit[k] = want[k] && !in.down[k];
         in.down[k] = want[k];
       }
+      const double t0 = now();
       const View v = game.advance(1 / 60.f, true);
+      if (paced) {
+        const double t1 = now();
+        game.draw(v, 1 / 60.f, 0, w, h, 1);
+        const double t2 = now();
+        glFinish();
+        const double t3 = now();
+        took.push_back((float)(t3 - t0) * 1000);
+        if (t3 - t0 > .02) fprintf(stderr, "slow t %.2f: %.1f ms = game %.1f, draw %.1f, card %.1f at %.0f %.0f v %.0f\n", t, took.back(), (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000, hero.p.x, hero.p.z, len(hero.v));
+        continue;
+      }
       if (!draw || i % each) continue;
       for (const Cue *c : marks) beacons.add(onLand({c->n[0], hero.p.y + 1, c->n[1]}), c->n[2], 0xffc030);
       game.draw(v, each / 60.f, 0, w, h, 1);
@@ -219,6 +238,11 @@ struct Take {
         fwrite(px.data(), 1, px.size(), o);
     }
     if (mp4 && o) pclose(o);
+    if (!took.empty()) {
+      std::sort(took.begin(), took.end());
+      auto q = [&](float k) { return took[std::min(took.size() - 1, (size_t)(took.size() * k))]; };
+      fprintf(stderr, "pace: half under %.1f ms, 95%% under %.1f, 99%% under %.1f, worst %.1f\n", q(.5f), q(.95f), q(.99f), took.back());
+    }
     game.in = Input();
   }
   // Runs the line if it is one of ours.

@@ -730,6 +730,11 @@ struct Chart {
     }
   }
   double clock = 0;
+  static void quarter(int i, vec2 p, float r) {  // N E S W
+    static const char *n[] = {"N", "E", "S", "W"};
+    ink.disc(p.x, p.y, r, Ink::C(i ? Ink::NIGHT : Ink::CAB), 1.4f, Ink::C(i ? Ink::CAB : Ink::NIGHT));
+    ink.text(FN_CAPS, r * 1.35f, p.x, p.y, Ink::C(i ? Ink::PAPER : Ink::NIGHT), n[i], 0);
+  }
   // The round window at the lower left: up is where the camera looks.
   void radar(const Snap &s, const View &v, float dt, float cx, float cy, float r, float a) {
     clock += dt;
@@ -792,11 +797,10 @@ struct Chart {
       ink.icon(IC_PIN, q.x, q.y - 7, 20, Ink::C(0xff5fa8), k);
     }
     if (gDash.goalOn) show({gDash.goal, 0xffc531, BI_GOAL, true, nullptr}, true, 18);
-    vec2 n_ = norm(vec2{-cosf(-PI / 2 - e.a), sinf(-PI / 2 - e.a)});
-    float na = -PI / 2 + e.a;
-    n_ = {cosf(na), sinf(na)};
-    ink.disc(cx + n_.x * (r + 2), cy + n_.y * (r + 2), 8.5f, Ink::C(Ink::CAB), 1.4f, Ink::C(Ink::NIGHT));
-    ink.text(FN_CAPS, 11.5f, cx + n_.x * (r + 2), cy + n_.y * (r + 2), Ink::C(Ink::NIGHT), "N", 0);
+    for (int i = 4; i-- > 0;) {  // north last, on top
+      const float q = -PI / 2 + e.a + i * PI / 2;
+      quarter(i, {cx + cosf(q) * (r + 2), cy + sinf(q) * (r + 2)}, i ? 8.f : 9.f);
+    }
     vec2 me = e.to({s.pos.x, s.pos.z});
     Ink::Fx fx;
     fx.ol = 1.8f;
@@ -962,6 +966,8 @@ struct Chart {
       vec2 q = eye.to({b.p.x, b.p.z});
       used.push_back({q.x - 11, q.y - 11, 22, 22});
     }
+    const vec2 at[] = {{W_ * .5f, 26}, {W_ - 26, H * .5f}, {W_ * .5f, H - 82}, {26, H * .5f}};  // north, east, south, west
+    for (auto &q : at) used.push_back({q.x - 17, q.y - 17, 34, 34});
     // names: places, then districts, then streets where there is room
     for (int tier = 0; tier < (k > .7f ? 2 : 1); tier++)
       for (auto &m : marks)
@@ -1137,12 +1143,13 @@ struct Chart {
       x += ink.width(FN_BODY, 16, e.d) + 24;
     }
     {
-      float m = 200 * k > 170 ? 91.44f : 182.88f, L = m * k;
+      float m = (200 * k > 170 ? 1 : 2) * (gTown.on ? 100 : 91.44f), L = m * k;
       x = W_ - 30 - L;
       ink.line({x, y + 5}, {x + L, y + 5}, 2.2f, Ink::C(Ink::PAPER));
       for (float q : {x, x + L}) ink.line({q, y}, {q, y + 6}, 2.2f, Ink::C(Ink::PAPER));
-      ink.text(FN_DIN, 15, x + L * .5f, y - 6, Ink::C(Ink::PAPER), fmt("%.0f FT", m / .3048f), 0);
+      ink.text(FN_DIN, 15, x + L * .5f, y - 6, Ink::C(Ink::PAPER), gTown.on ? fmt("%.0f M", m) : fmt("%.0f FT", m / .3048f), 0);
     }
+    for (int i = 0; i < 4; i++) quarter(i, at[i], 15);
     if (flashT < 1.5f) {
       float q = sat(flashT * 9) * sat((1.5f - flashT) * 4);
       ink.text(FN_STEN, 30, W_ * .5f, H - 92, Ink::C(flash == "PIN SET" ? 0xff8cc2 : Ink::PAPER, q), flash, 0, [] {

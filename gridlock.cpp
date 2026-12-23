@@ -89,6 +89,7 @@
 #include "src/world_kit.h"
 #include "src/world_stream.h"
 #include "src/characters.h"
+#include "src/tank.h"
 #include "src/vehicles.h"
 #include "src/live_radio.h"
 #include "src/audio.h"

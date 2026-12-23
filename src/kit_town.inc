@@ -901,24 +901,10 @@
     for (auto &q : t.tree) {
       if (fine && q.size == 150) continue;
       if (!fine && q.size < 110) continue;
-      if (fine && q.size < 132) {  // slim enough to be driven down: a thing of its own
-        prop(PR_YARD + (q.size < 95 ? 0 : q.size < 114 ? 2 : 4) + ((q.kind + (int)q.p.x) & 1), {q.p.x, CURB, q.p.y}, q.kind * 1.3f);
-        continue;
-      }
-      const float h = q.size / 255.f * 13 + 3.5f, w = h * .3f;
-      const vec3 p{q.p.x, CURB, q.p.y};
-      MB m = mb();
-      if (fine) {
-        m.st = S(0x4a3a2c, M_WOOD, .95f);
-        m.cyl(p, p + vec3{0, h * .5f, 0}, h * .018f + .05f, h * .012f + .03f, 6, false);
-        solid(SOL_CYL, p, {h * .018f + .06f, 0, h * .018f + .06f}, 0, 0, h * .5f, h * .5f, SF_WOOD, true);
-        m.st = S(leaf[(q.kind + ((int)q.p.x & 0xffff)) % 5], M_LEAF, .9f);
-        for (int k = 0; k < 4; k++) {
-          const float a = k * 1.7f + q.kind, d = k ? w * .55f : 0;
-          m.crown(p + vec3{cosf(a) * d, h * (.55f + .09f * k), sinf(a) * d}, {w * .8f, h * .2f, w * .8f}, m.st.col, a);
-        }
-      } else
-        farTree({p.x, p.y, p.z}, leaf[(q.kind + ((int)q.p.x & 0xffff)) % 5]);
+      if (fine)  // a thing of its own, to be driven down: the grown ones only by something heavy
+        prop(q.size < 132 ? PR_YARD + (q.size < 95 ? 0 : q.size < 114 ? 2 : 4) + ((q.kind + (int)q.p.x) & 1) : PR_BIG + (q.kind + ((int)q.p.x & 0xffff)) % 5, {q.p.x, CURB, q.p.y}, q.kind * 1.3f);
+      else
+        farTree({q.p.x, CURB, q.p.y}, leaf[(q.kind + ((int)q.p.x & 0xffff)) % 5]);
     }
   }
   void townTile(int a, int b, bool fine) {

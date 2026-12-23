@@ -1242,7 +1242,7 @@ struct CarSigns {
     stripe[1] = gTown.ink("highway_stripe2", 0xd8a51c);
   }
   inline static vec4 plate[PLATES], cabDoor, cabRoof[2], cabMedal, cabAd[3], copDoor, copRear, copRoof, hwDoor, hwRear, hwRoof, lawSign[2], truck[4], truckRear, van[4], busAd[4], busDest[3],
-      busNum, busBand, dials, radio, crack, shard, badge[8];
+      busNum, busBand, tankName, tankMark, dials, radio, crack, shard, badge[8];
   static std::string serial(Rng &r, const char *f) {
     std::string s;
     for (; *f; f++) s += *f == 'A' ? (char)"ABCDEFGHJKLMNPRSTUVWXYZ"[r.i(23)] : *f == '0' ? (char)('0' + r.i(10)) : *f;
@@ -1427,31 +1427,32 @@ struct CarSigns {
         }
       }
     });
-    dials = A.add(320, 110, [&](Paint &p) {
+    dials = A.add(640, 220, [&](Paint &p) {  // needles are apart: CarArt::gauge
       p.all(0x0c0d0e);
-      auto dial = [&](float x, float y, float R, int n, float a0, const char *u) {
+      auto dial = [&](float x, float y, float R, int n, const char *u, int step = 0) {
+        x *= 2, y *= 2, R *= 2;
         p.disc(0x151719, x, y, R);
         for (int i = 0; i <= n; i++) {
           float a = lerp(3.9f, -.76f, (float)i / n);
           p.line(i % 2 ? 0x8a9298 : 0xe8ecec, x + cosf(a) * R * .80f, y + sinf(a) * R * .80f, x + cosf(a) * R * .94f, y + sinf(a) * R * .94f,
-                 i % 2 ? 1.f : 2.2f);
+                 i % 2 ? 2.f : 4.4f);
+          if (step && i % 2 == 0) p.text(fmt("%d", i * step).c_str(), F_HELV, R * .2f, x + cosf(a) * R * .6f, y + sinf(a) * R * .6f, 0xe8ecec);
         }
-        p.line(0xe8501c, x, y, x + cosf(a0) * R * .78f, y + sinf(a0) * R * .78f, 2.6f);
         p.disc(0x2a2c2e, x, y, R * .14f);
-        p.text(u, F_HELV, R * .22f, x, y - R * .45f, 0xb8c0c4);
+        p.text(u, F_HELV, R * (step ? .15f : .22f), x, y - R * (step ? .3f : .45f), 0xb8c0c4);
       };
-      dial(98, 54, 48, 14, 3.9f, "MPH");
-      dial(214, 54, 48, 8, 3.7f, "RPM");
-      dial(292, 80, 24, 4, 1.6f, "F");
-      dial(292, 28, 24, 4, 2.2f, "C");
-      dial(24, 28, 22, 4, 2.0f, "V");
-      dial(24, 80, 22, 4, 1.2f, "OIL");
+      gTown.on ? dial(98, 54, 48, 12, "km/h", 20) : dial(98, 54, 48, 14, "MPH", 10);
+      dial(214, 54, 48, 8, "x1000", 1);
+      dial(292, 80, 24, 4, "F");
+      dial(292, 28, 24, 4, "C");
+      dial(24, 28, 22, 4, "V");
+      dial(24, 80, 22, 4, "OIL");
     });
     radio = A.add(160, 110, [&](Paint &p) {
       p.all(0x151618);
       p.fill(0x0a0b0c, 8, 62, 144, 40);
       p.fill(0x123a30, 40, 72, 80, 22);
-      p.text("97.1", F_VCR, 18, 80, 83, 0x46f0b0);
+      p.text(gTown.on ? "FM" : "97.1", F_VCR, 18, 80, 83, 0x46f0b0);
       p.disc(0x2c2e30, 22, 82, 11);
       p.disc(0x2c2e30, 138, 82, 11);
       for (int i = 0; i < 6; i++) p.fill(0x34373a, 12 + i * 23.5f, 42, 19, 11);
@@ -1551,6 +1552,14 @@ struct CarSigns {
         p.poly(a, {{560, 20}, {1000, 20}, {1000, 66}, {700, 66}, {640, 46}});
         p.poly(b, {{760, 66}, {820, 66}, {740, 20}, {690, 20}});
       });
+    tankName = A.add(520, 80, [&](Paint &p) {
+      p.all(0x3e4322);
+      p.text("HOLY ROLLER", F_COND, 66, 260, 40, 0xeeeadc, 490);
+    });
+    tankMark = A.add(120, 120, [&](Paint &p) {  // 1st Hussars
+      p.all(0xa8201c);
+      p.text("51", F_HELV, 78, 60, 60, 0xf4f0e4, 104);
+    });
     truckRear = A.add(300, 100, [&](Paint &p) {
       p.text("HOW'S MY DRIVING?", F_COND, 36, 150, 74, 0x18181a, 290);
       p.text("555-0100  UNIT 27", F_HELV, 24, 150, 32, 0x18181a, 290);

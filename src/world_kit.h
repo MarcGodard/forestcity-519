@@ -220,6 +220,8 @@ enum PropKind {
   PR_BUSPOLE,
   PR_YARD,  // young trees on lawns, six of them: three heights in two colours
   PR_YARD_END = PR_YARD + 5,
+  PR_BIG,  // grown trees, five colours: only something heavy or very fast brings one down
+  PR_BIG_END = PR_BIG + 4,
   PR_NAMEPOST,  // street names at a corner; what is on it hangs on the prop's tag
   PR_LAWNSIGN,
   PR_COUNT
@@ -253,6 +255,8 @@ static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"S
                                         {"PLANTER", 90, .5f, 1.1f, true},    {"TOLL ARM", 9, 1.6f, 1.2f, true},    {"BUS STOP", 14, .06f, 2.75f, true},
                                         {"TREE", 110, .12f, 6.5f, true},     {"TREE", 110, .12f, 6.5f, true},    {"TREE", 170, .14f, 8, true},
                                         {"TREE", 170, .14f, 8, true},        {"TREE", 260, .16f, 9.5f, true},    {"TREE", 260, .16f, 9.5f, true},
+                                        {"TREE", 900, .28f, 12.5f, true},   {"TREE", 900, .28f, 12.5f, true},   {"TREE", 900, .28f, 12.5f, true},
+                                        {"TREE", 900, .28f, 12.5f, true},   {"TREE", 900, .28f, 12.5f, true},
                                         {"STREET SIGN", 15, .05f, 3.05f, true},
                                         {"LAWN SIGN", 18, .85f, 1.5f, true}};
 

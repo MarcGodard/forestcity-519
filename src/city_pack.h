@@ -515,6 +515,7 @@ struct Town {
   }
 };
 static Town gTown;
+static std::string farText(float m) { return gTown.on ? fmt("%.0f m", m) : fmt("%.0f ft", m * 3.28f); }
 // Where a new game starts, and where the player goes when there is nowhere else.
 static vec3 startAt() { return gTown.on ? vec3{gTown.spawn.x, .2f, gTown.spawn.z} : vec3{-33, 0, -1}; }
 // Which city: the one named on the command line or in GRIDLOCK_CITY, else the last one played. "new-york" is the built-in one.

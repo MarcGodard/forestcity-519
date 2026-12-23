@@ -338,8 +338,13 @@
       case PR_YARD + 2:
       case PR_YARD + 3:
       case PR_YARD + 4:
-      case PR_YARD_END: {
-        static const unsigned leaf[] = {0xb8862a, 0x6a7a30, 0xa84a22, 0x5a7034, 0x8a5a24, 0xb8862a};
+      case PR_YARD_END:
+      case PR_BIG:
+      case PR_BIG + 1:
+      case PR_BIG + 2:
+      case PR_BIG + 3:
+      case PR_BIG_END: {
+        static const unsigned leaf[] = {0xb8862a, 0x6a7a30, 0xa84a22, 0x5a7034, 0x8a5a24, 0xb8862a, 0xb8862a, 0x8a5a24, 0x6a7a30, 0xa84a22, 0x5a7034};
         const int n = k - PR_YARD;
         const float h = PROPS[k].h, w = h * .3f, t = PROPS[k].r;
         MB m = mb();

@@ -651,6 +651,11 @@ struct Player {
     }
     deckBuf = in.hit[K_BOARD] && sinceMode > .05f ? .9f : deckBuf - dt;
     if (deckBuf > 0 && sinceMode > .2f && ground && act == A_MOVE && plat < 0) {
+      if (const int sf = W.ground(hero.p.x, hero.p.z, hero.p.y + .5f).surf; gTown.on && (sf == SF_GRASS || sf == SF_DIRT)) {
+        sk8.popup("Not on the grass", {1, .7f, .3f, 1}, 22, 1.2f);
+        deckBuf = 0;
+        return;
+      }
       toBoard();
       return;
     }  // asked for in the air: under his feet when he comes down
@@ -1646,6 +1651,52 @@ struct Player {
            i);
   }
 
+  // ---- the tank's gun: goes where the camera looks as fast as it can, left mouse fires ----
+  void gunner(Vehicle &c, const Input &in, float dt) {
+    const vec3 ring = c.at(TANK_RING + vec3{0, TANK_GUN.y, 0}), f = norm(hero.look);
+    float far_ = std::min(W.ray(camEye, f, 260, true), carsRay(camEye, f, 260, nullptr, c.id));
+    if (f.y < -.01f) far_ = std::min(far_, landRay(camEye, f, far_));
+    const vec3 want = c.local(camEye + f * std::max(far_, 14.f)) - c.local(ring), at{want.x, want.y, want.z};
+    const float turn = clampf(wrapPi(atan2f(at.z, at.x) - c.aim), -1.1f * dt, 1.1f * dt), rise = clampf(atan2f(at.y, len(vec2{at.x, at.z})), -.17f, .43f);
+    c.aim = wrapPi(c.aim + turn);
+    c.tilt += clampf(rise - c.tilt, -.5f * dt, .5f * dt);
+    c.recoil = damp(c.recoil, 0, 5, dt);
+    c.loadT = std::max(0.f, c.loadT - dt);
+    const quat q = qmul(qaxis({0, 1, 0}, -c.aim), qaxis({0, 0, 1}, c.tilt));
+    const vec3 d = c.dir(qrot(q, {1, 0, 0})), m = c.at(TANK_RING + qrot(qaxis({0, 1, 0}, -c.aim), TANK_GUN) + qrot(q, {TANK_BARREL, 0, 0}));
+    float t = std::min(W.ray(m, d, 300, true), carsRay(m, d, 300, nullptr, c.id));
+    t = std::min(t, landRay(m, d, t));
+    aimAt = m + d * t;
+    aimDir = d;
+    if (!in.hit[K_FIRE] || c.loadT > 0) return;
+    c.loadT = 2.6f;
+    c.recoil = 1;
+    c.v -= flat(d) * .7f;
+    c.w += cross(vec3{0, 1, 0}, d) * -.18f;
+    snd.play(SX_BOOM, .9f, 0, 1.35f);
+    snd.play(SX_SHOT, 1, 0, .55f);
+    for (int i = 0; i < 3; i++) fx.flash(m + d * (.2f * i), d);
+    fx.fire(m, d * 6.f, 1.1f, .25f);
+    for (int i = 0; i < 5; i++) fx.smoke(m + d * (.4f * i), d * (3.f - .4f * i) + vec3{0, .5f, 0}, .9f, .35f, 1.6f);
+    fx.dust(c.at({3.2f, 0, 0}), d * 2.f, 1);
+    gEvents.push(EV_SHOT, m, 1, -1, 0);
+    shake = std::max(shake, .55f);
+    cars.blast(aimAt - d * .2f, DR_PLAYER, c.id);
+  }
+  static float landRay(vec3 o, vec3 d, float best) {  // how far a ray gets before it goes into the ground
+    for (float t = 2, was = 0; t < best; was = t, t += 2)
+      if (const vec3 p = o + d * t; p.y < terrainY(p.x, p.z)) {
+        float a = was, b = t;
+        for (int i = 0; i < 8; i++) {
+          const float c = (a + b) * .5f;
+          const vec3 q = o + d * c;
+          (q.y < terrainY(q.x, q.z) ? b : a) = c;
+        }
+        return a;
+      }
+    return best;
+  }
+
   // ---- at the wheel ----
   void driving(const Input &in, float dt) {
     Vehicle &c = cars.v[hero.veh];
@@ -1690,14 +1741,19 @@ struct Player {
       c.p.y = floorAt(c.p, c.p.y + 1.5f) + .35f;
       c.v = c.w = {0, 0, 0};
     }
+    if (c.jolt > 0) shake = std::max(shake, c.jolt), c.jolt = 0;
     sim.tick(hero.veh, c.in.steer, dt);
     if (!two) {
       for (int i = 0; i < 5; i++)
         if (in.hit[K_1 + i]) snd.dialTo(i);
       if (in.hit[K_INDY]) snd.dialTo(5);
       if (in.hit[K_Q]) snd.dialTo(6);
-      if (in.hit[K_FIRE]) sim.signal(VL_LEFT);
-      if (in.hit[K_AIM]) sim.signal(VL_RIGHT);
+      if (c.kind == VK_TANK)
+        gunner(c, in, dt);
+      else {
+        if (in.hit[K_FIRE]) sim.signal(VL_LEFT);
+        if (in.hit[K_AIM]) sim.signal(VL_RIGHT);
+      }
       c.lights = (c.lights & ~(VL_LEFT | VL_RIGHT)) | sim.blink;
       if (sim.on && sim.manual) sim.shift += (in.hit[K_MANUAL] ? 1 : 0) - (in.hit[K_X] ? 1 : 0);
       if (sim.on) sim.feet(k, v, dt);
@@ -1914,6 +1970,11 @@ struct Player {
         offBail();
         return;
       }
+    }
+    if (sk8.lawn && sk8.st == SK_GROUND) {
+      sk8.lawn = false;
+      leaveBoard();
+      return;
     }
     if (sk8.st == SK_BAIL || sk8.fade < .5f) return;
     for (auto &c : cars.v) {
@@ -2381,6 +2442,7 @@ struct Player {
       drawPerson(b, k, look, 0);
       return;
     }
+    if (s.mode == PM_CAR && s.veh >= 0 && s.veh_[s.veh].kind == VK_TANK) return;  // inside
     if (hide || len(v.eye - s.sk.j[J_HEAD]) < .42f) return;
     drawPerson(b, s.sk, look, 0);
     drawItem(s.sk, s.item, s.aim);
@@ -2388,6 +2450,21 @@ struct Player {
   }
   // Cross hairs, or brackets round whoever is locked on. Drawn over the finished picture.
   void sight(const View &v, float a = 1) const {
+    if (hero.mode == PM_CAR && hero.veh >= 0 && cars.v[hero.veh].kind == VK_TANK) {  // where the shell would go: a ring that closes as the gun is loaded
+      const vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f), d = aimAt - v.eye;
+      const float z = dot(d, f), k = ui.H * .5f / tanf(v.fov * .5f), wait = cars.v[hero.veh].loadT / 2.6f;
+      if (z < 1) return;
+      const float x = ui.W * .5f + dot(d, rt) / z * k, y = ui.H * .5f - dot(d, up) / z * k, g = 9 + 22 * wait;
+      for (int p = 0; p < 2; p++) {
+        const vec4 q = p ? wait > 0 ? vec4{1, .55f, .2f, .9f} : vec4{1, 1, 1, .95f} : vec4{0, 0, 0, .5f};
+        const float o = p ? 0 : 1.2f;
+        for (float e : {-1.f, 1.f}) {
+          ui.rect(x + e * (g + 6) - 6 - o, y - 1.2f - o, 12 + 2 * o, 2.4f + 2 * o, q);
+          ui.rect(x - 1.2f - o, y + e * (g + 6) - 6 - o, 2.4f + 2 * o, 12 + 2 * o, q);
+        }
+      }
+      return;
+    }
     if (aimW < .3f || hero.mode != PM_FOOT) return;
     vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f), d = aimAt - v.eye;
     float z = dot(d, f), k = ui.H * .5f / tanf(v.fov * .5f);

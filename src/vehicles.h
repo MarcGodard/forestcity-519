@@ -16,6 +16,7 @@ enum VehKind {
   VK_VAN,
   VK_TRUCK,
   VK_BUS,
+  VK_TANK,
   VK_SPORTBIKE,
   VK_CHOPPER,
   VK_SCOOTER,
@@ -134,6 +135,8 @@ static const VehSpec VEH[VK_N] = {
      30000},
     {"City Bus", VC_CAR, {5.65f, 1.42f, 1.27f}, 1.68f,           .48f, .30f, 4.15f, -2.90f, 1.10f, 12500, 210, 27, .84f, .72f, .62f, 1.05f,
      0,          40,     {4.75f, 1.30f, -.62f}, {4.9f, 0, 2.0f}, 90000},
+    {"Holy Roller", VC_CAR, {2.95f, 1.15f, 1.31f}, 1.60f, .42f, .40f, 1.85f, -1.85f, 1.05f, 30300, 300, 13.5f, 1.0f, .95f, .62f, .02f, .5f, 5, {1.45f, .95f, -.55f},
+     {.9f, 0, -1.95f}, 250000},
     {"Shuriken 900R",  VC_MOTO, {1.02f, .46f, .33f}, .62f, .31f, .16f, .70f, -.72f, 0, 285, 98, 78, 1.18f, 1.15f, .55f, .55f, 0, 2, {-.12f, .82f, 0},
      {-.1f, 0, -.75f}, 11000},
     {"Night Shift",   VC_MOTO, {1.22f, .50f, .42f}, .62f, .33f, .17f, .95f, -.72f, 0, 390, 62, 54, 1.02f, .90f, .50f, .48f, 0, 2, {-.30f, .70f, 0},
@@ -185,7 +188,7 @@ static vec3 latticeAt(const VehSpec &s, const vec3 *d, vec3 p) {  // displacemen
 // use this, so a bent axle looks and steers alike.
 static const float SUSP_REST = .42f;
 static float suspTravel(int kind) {
-  static const float t[VK_N] = {.25f, .23f, .20f, .13f, .20f, .29f, .27f, .20f, .27f, .29f, .30f, .13f, .13f, .11f, .06f};
+  static const float t[VK_N] = {.25f, .23f, .20f, .13f, .20f, .29f, .27f, .20f, .27f, .29f, .30f, .20f, .13f, .13f, .11f, .06f};
   return t[kind];
 }
 static vec3 wheelHub(int kind, int w, float susp, const vec3 *d) {
@@ -263,6 +266,10 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   float idle = 0;  // driver: -1 nobody, 0 the player, else a DriverKind; set: how far each node has bent for good; dent: newest shape in gDents, -1 when
                    // undamaged; door: driver's door, 0 shut .. 1 wide open, below 0 the same on the passenger side; idle: seconds at rest
   float wv[4] = {}, toe[4] = {}, hitV = 0, crushT = 0, shiftT = 0, flipT = 0, fireT = 0, wetT = 0, sndT[3] = {}, exh = 0;
+  float kerb[4] = {};  // height of the ground under the middle of each wheel at the last tick
+  float aim = 0, tilt = 0, recoil = 0, loadT = 0, run[2] = {};  // a tank: turret and gun from straight ahead, how far the gun is thrown back, seconds until it is loaded, metres each track has run
+  float jolt = 0;  // shake owed to the one at the wheel
+  uint8_t rolled = 0;  // wheels for which that is known
   vec3 mark[4];
   int marking = 0, blame = DR_NONE;
   uint8_t pin[LN] = {};  // wv: wheel spin, rad/s; toe: bent axles; hitV: closing speed of the last hit and hitT the seconds since; fireT: seconds in flames;
@@ -685,6 +692,8 @@ struct CarModel {  // everything one kind of vehicle is made of, at one level of
   mat4 plate[2];
   int plateOn[2] = {-1, -1};
   vec3 helm, head{2.4f, .65f, .7f}, tail{-2.5f, .75f, .7f};
+  mat4 dial;        // face of the gauges
+  vec2 dialS;       // its size, 0: none
   float helmR = .185f, helmTilt = .42f, floorY = .27f, roofY = 1.4f;  // plateOn: the part each plate is screwed to
 };
 struct Ln {
@@ -769,6 +778,11 @@ struct CarBuild {
     m.quadUV({-W / 2, -H / 2, 0}, {W / 2, -H / 2, 0}, {W / 2, H / 2, 0}, {-W / 2, H / 2, 0}, uv);
     m.X = k;
   }  // flat printed quad facing local +z
+  void gauges(MB &m, const mat4 &X, float W, float H) {
+    flag(m, X, W, H, CarSigns::dials, .06f);
+    o.dial = X;
+    o.dialS = {W, H};
+  }
 
   // ---- flanks ----
   float archX(float w, bool rear, bool aft) const {
@@ -1458,13 +1472,14 @@ struct CarBuild {
     k.grid(lin(-zw, zw, 8), {3, 4, 5, 6, 7, 8}, dash);
     k.m.st = top;
     k.m.roundBox({h.x + .19f, yd + .005f, st.z}, {.10f, .055f, .20f}, .035f);
-    flag(k.m, mTrans({h.x + .098f, yd + .002f, st.z}) * mQuat(qbasis({0, 0, 1}, norm(vec3{.25f, 1, 0}))), .30f, .085f, CarSigns::dials, .05f);
+    gauges(k.m, mTrans({h.x + .076f, yd - .002f, st.z}) * mQuat(qbasis({0, 0, 1}, norm(vec3{.25f, 1, 0}))), .30f, .085f);
     float zr = st.z < -.1f ? 0.f : -.2f;
     flag(k.m, mTrans(dash(zr, 3.6f) - vec3{.012f, .055f, 0}) * mQuat(qbasis({0, 0, 1}, norm(vec3{-.1f, 1, 0}))), .22f, .15f, CarSigns::radio, .04f);
     k.m.st = S(0x101112, M_PLAIN, .6f);
     for (float z : {-zw * .9f, zr - .19f, zr + .19f, zw * .9f}) k.m.box(dash(z, 3.4f) - vec3{.006f, 0, 0}, {.006f, .03f, .06f});
     k.m.st = S(f.col * .5f, M_PLAIN, .8f);
-    k.m.cyl(h, h + norm(vec3{cosf(o.helmTilt), -sinf(o.helmTilt), 0}) * .30f, .035f, .045f, 10);
+    const vec3 col = norm(vec3{cosf(o.helmTilt), -sinf(o.helmTilt), 0});
+    k.m.cyl(h + col * .02f, h + col * .30f, .035f, .045f, 10);
     for (float q_ : {-1.f, 1.f}) k.bar(h + vec3{.07f, -.02f, q_ * .03f}, h + vec3{.05f, .0f, q_ * .15f}, .007f, .007f);
     k.m.st = S(f.col * .35f, M_CLOTH, .95f);
     k.m.bbox({x0, yf - .02f, -zw}, {x1 - .1f, yf, zw});
@@ -1596,6 +1611,10 @@ struct CarBuild {
 
   // A few hundred vertices: the shape beyond 140 m and what collisions sample.
   void silhouette(Mesh &d) {
+    if (kind == VK_TANK) {
+      TankArt::whole(d);
+      return;
+    }
     const CarDef &c = sh.d;
     both(d, [&](Pen &k) {
       k.m.st = paint;
@@ -3302,7 +3321,7 @@ struct CarBuild {
     seat(o.body, {s.seat.x, s.seat.y, s.seat.z}, .24f, S(0x26282c, M_CLOTH, .8f), .18f, .36f);
     m.st = S(0x2e3236, M_PLAIN, .7f);
     m.roundBox({5.28f, 1.22f, s.seat.z + .05f}, {.12f, .18f, .46f}, .06f);
-    flag(m, mTrans({5.155f, 1.32f, s.seat.z}) * mQuat(qbasis({0, 0, 1}, norm(vec3{.5f, 1, 0}))), .34f, .11f, CarSigns::dials, .06f);
+    gauges(m, mTrans({5.155f, 1.32f, s.seat.z}) * mQuat(qbasis({0, 0, 1}, norm(vec3{.5f, 1, 0}))), .34f, .11f);
     vec3 h = o.helm;
     m.cyl(h, {5.26f, 1.05f, h.z}, .035f, .045f, 8);
     m.st = S(0x8a8e92, M_METAL, .4f, 0, .7f);
@@ -3422,6 +3441,12 @@ struct CarBuild {
       });
   }
   void build() {
+    if (kind == VK_TANK) {
+      TankArt::hull(o.body, hi);
+      o.head = {2.3f, 1.44f, .98f};
+      o.tail = {-2.7f, 1.3f, 1.0f};
+      return;
+    }
     switch (kind) {
       case VK_CAB:
         cab();
@@ -3666,7 +3691,7 @@ struct CarArt {
     GpuMesh body, guts, wheel, part[VP_N];
   } husk[VK_N];  // burnt out: bare, rusting metal and ash
   Lod lod[VK_N][2];
-  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, plate[CarSigns::PLATES], livery[VK_N][4], crack[VK_N][8], shard[VK_N][8],
+  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, gauge, tank[5], plate[CarSigns::PLATES], livery[VK_N][4], crack[VK_N][8], shard[VK_N][8],
       sitter[2][CREW], crew;
   Mesh shape[VK_N];  // mids: the middle version with glass and wheels baked in, one draw per car. sitter[0] holds a steering wheel, [1] rides along; crack,
                      // shard: windscreen, rear, left, right, then the four door windows
@@ -3677,7 +3702,14 @@ struct CarArt {
     float helmR, helmTilt, floorY, roofY;
     mat4 plate[2];
     int plateOn[2];
+    mat4 dial;
+    vec2 dialS;
   } info[VK_N];
+  static void needle(Mesh &d) {  // points along x, one long
+    MB m(&d);
+    m.st = S(0xff5a1c, M_PLAIN, .5f, .5f);
+    m.quad({-.18f, -.045f, 0}, {.8f, -.018f, 0}, {.8f, .018f, 0}, {-.18f, .045f, 0});
+  }
   int wheels[VK_N] = {};  // wheels: how many designs a kind comes with
   static void wheelsFor(int k, std::vector<int> &w) {
     static const std::vector<int> t[] = {{WS_COVER, WS_POLICE},
@@ -3690,7 +3722,8 @@ struct CarArt {
                                          {WS_POLICE},
                                          {WS_POLICE, WS_COVER},
                                          {WS_TRUCK},
-                                         {WS_BUS}};
+                                         {WS_BUS},
+                                         {WS_TRUCK}};
     w = t[k];
   }
   void init() {
@@ -3756,7 +3789,7 @@ struct CarArt {
             }
             addMesh(w, t);
           }
-          mids[k].upload(w);
+          mids[k].upload(k == VK_TANK ? q.far : w);
         }
       }
       CarModel &m = q.m[0];
@@ -3803,7 +3836,7 @@ struct CarArt {
           shard[k][i].upload(printed(a, i < 2, CarSigns::shard));
         }
       }
-      info[k] = {m.helm, m.head, m.tail, m.helmR, m.helmTilt, m.floorY, m.roofY, {m.plate[0], m.plate[1]}, {m.plateOn[0], m.plateOn[1]}};
+      info[k] = {m.helm, m.head, m.tail, m.helmR, m.helmTilt, m.floorY, m.roofY, {m.plate[0], m.plate[1]}, {m.plateOn[0], m.plateOn[1]}, m.dial, m.dialS};
     }
     {
       Mesh m;
@@ -3831,6 +3864,19 @@ struct CarArt {
         b.cyl(vec3{.06f, 0, 0} + e * .25f, e * .98f, .09f, .06f, 7, false);
       }
       helm.upload(m);
+      m.clear();
+      needle(m);
+      gauge.upload(m);
+      auto up = [&](int i, auto f) {
+        Mesh t;
+        f(t);
+        tank[i].upload(t);
+      };
+      up(0, [](Mesh &t) { TankArt::turret(t, true); });
+      up(1, [](Mesh &t) { TankArt::gun(t); });
+      up(2, [](Mesh &t) { TankArt::shoe(t); });
+      up(3, [](Mesh &t) { TankArt::wheel(t, .255f, .17f, false); });
+      up(4, [](Mesh &t) { TankArt::wheel(t, .32f, .17f, true); });
     }
     for (int c = 0; c < CREW; c++)
       for (int e = 0; e < 2; e++) {
@@ -4007,6 +4053,7 @@ struct Garage {
     if (kind == VK_CAB) return rgb(0xf2b21a);
     if (kind == VK_POLICE || kind == VK_BUS) return rgb(0xeef0f2);
     if (kind == VK_LIMO) return rgb(0x0c0d10);
+    if (kind == VK_TANK) return {1, 1, 1};
     if (kind == VK_SPORT || kind == VK_MUSCLE || kind >= VK_SPORTBIKE) return rgb(hot[r.i(7)]);
     return rgb(c[r.i(10)]);
   }
@@ -4029,6 +4076,7 @@ struct Garage {
   void solve(float dt);
   void people(float dt);
   void explode(int i, int by = -1);
+  void blast(vec3 at, int by, int from = -1);
   void hurt(int i, vec3 p, vec3 dir, float amount, int by = -1);
   void draw(const Snap &s, const View &v);  // below, once Snap is known
 };
@@ -6763,6 +6811,7 @@ static float bodyTop(int kind, float x) {  // height of the outside at x along t
   float u = x / s.half.x, hi = s.cy + s.half.y, lo = s.cy + s.half.y * .27f;
   if (s.cls != VC_CAR) return s.cy + s.half.y * .3f;
   if (kind == VK_BUS) return hi;
+  if (kind == VK_TANK) return fabsf(x - .1f) < 1.1f ? hi : 1.9f;
   if (kind == VK_TRUCK) return u > .92f ? lo : hi;
   if (kind == VK_VAN) return lerp(hi, lo, smooth(.62f, .84f, u));
   if (kind == VK_LIMO) return lerp(lerp(hi, lo, smooth(.48f, .66f, u)), lo, smooth(-.62f, -.78f, u));
