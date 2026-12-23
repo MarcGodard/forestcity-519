@@ -1403,7 +1403,7 @@ inline void Traffic::think(int i) {
       const float d = x - rearOf(o) - nose;
       want = std::min(want, d < .8f ? v > .6f * o.v ? -2.5f : 0 : follow(d, o.v, v, a.A, head, a.s0));
     }
-  const float ahead = gap, aheadV = vl;
+  float ahead = gap, aheadV = vl;
   // anything else in the way: people, wrecks, the player, somebody's tail across the lane
   const float slim = clampf(.36f - a.wait * .04f, 0, .2f);
   Hit h = probe(a, a.latT, slim);
@@ -1443,6 +1443,7 @@ inline void Traffic::think(int i) {
       gap = h.d;
       vl = h.v;
       foe = h.who;
+      if (h.who >= 1000 && h.who < 2000 && cars.v[h.who - 1000].engine && (cars.v[h.who - 1000].guest || h.who - 1000 == hero.veh) && !cars.v[h.who - 1000].wrecked) ahead = gap, aheadV = vl;  // a player waits like anybody else; what is left standing is driven round
     }
   }
   a.cd[2] = h.d;

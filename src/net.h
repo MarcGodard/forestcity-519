@@ -800,6 +800,8 @@ struct Net {
       if (!r.bad) k.hole.push_back(h);
     }
     if (!ok || r.bad) return;
+    for (auto i = junk.begin(); i != junk.end();)  // an older ruin of it that still waits to be mended would mend this one
+      i = &i->second != &j && i->second.house && i->second.gone && i->second.ref == j.ref ? junk.erase(i) : std::next(i);
     const TownHouse &h = Wrecks::house(id);
     if (len(h.p[0] - vec2{j.p.x, j.p.z}) > 2 || !gWrecks.take(id, k)) return;  // the server has looked at the place, not at the number
     W.changed(id, k.down);
@@ -823,7 +825,7 @@ struct Net {
           bool ok;
           const int id = houses((int)std::min(j.ref, 0x7fffffffu), ok);
           const vec2 p = ok ? Wrecks::house(id).p[0] : vec2{1e9f, 0};
-          if (const float d = len(p - vec2{hero.p.x, hero.p.z}); ok && (d < 45 || (d < 160 && seen({p.x, 0, p.y})) || (gWrecks.of(id).down && W.on(id, hero.p)))) {
+          if (const float d = len(p - vec2{hero.p.x, hero.p.z}); ok && (d < 45 || (d < 160 && seen({p.x, 0, p.y})) || (gWrecks.of(id).down && !W.ready(id)))) {
             ++i;
             continue;
           }

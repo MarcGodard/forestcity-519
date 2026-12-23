@@ -30,7 +30,7 @@ static void mendInTime() {
   for (int id : gWrecks.hurt()) {
     const float at = gWrecks.of(id).at;
     const vec2 p = Wrecks::house(id).p[0];
-    if (at >= 0 && gTime - at > 3600 && len(p - vec2{hero.p.x, hero.p.z}) > 200 && !W.on(id, hero.p)) Net::mend(id);
+    if (at >= 0 && gTime - at > 3600 && len(p - vec2{hero.p.x, hero.p.z}) > 200 && (!gWrecks.of(id).down || W.ready(id))) Net::mend(id);
   }
 }
 

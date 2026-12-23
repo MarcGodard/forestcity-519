@@ -236,6 +236,13 @@ struct Hit {
     // not take; part: a's share of the crumple; level: two upright cars push each other, mid: half way up the height they share
 
 // ---- finding contacts --------------------------------------------------------
+// A garden wall or ledge low enough for a tank, up to the knee.
+static bool lowWall(const Solid &q, float y) {
+  if (!q.thin || q.prop >= 0 || q.house != -1 || (q.t != SOL_BOX && q.t != SOL_WEDGE) || std::min(q.hx, q.hz) > .4f) return false;
+  float up = 0;
+  for (float u : {-q.hx, 0.f, q.hx}) up = std::max(up, q.top(u) - terrainY(q.cx + u * q.cs, q.cz + u * q.sn, y));
+  return up > .1f && up < .72f;
+}
 struct Contacts {
   std::vector<Hit> hit;
   std::vector<int> near;
@@ -340,6 +347,7 @@ struct Contacts {
       const Solid &q = W.sol[id];
       vec2 r = q.reach();
       int from = (int)hit.size();
+      if (s.c->kind == VK_TANK && s.Y.y > .5f && lowWall(q, s.G.y)) continue;  // driveCar takes the tracks over it
       if (q.prop < 0 && (q.thin || q.yb > s.hi.y) && (q.t == SOL_BOX || q.t == SOL_WEDGE) && std::min(q.hx, q.hz) < .2f &&
           std::max(q.hx, q.hz) > .5f) {  // a fence or a thin wall: at speed the nodes would step over it, so whatever is on the far side of it from the middle
                                          // of the body has hit it
@@ -1213,6 +1221,28 @@ static Ground underWheel(vec3 p, vec3 dir, float r, float yMax, float *mid = nul
   }
   return g;
 }
+// A wall under a track of the tank: what the wheel at p, d ahead along the track, is lifted to. The end of the track meets it first, then the whole length of it lies on
+// the wall until the middle is over; there he tips.
+static float overWall(vec3 p, vec3 dir, vec3 in, bool front, float y) {  // in: from there to the middle of the hull, whose belly is .44 m up
+  const float half = VEH[VK_TANK].axF, END = 1.3f, FULL = .35f;
+  const vec3 f = norm(flat(dir)), mid = p - f * (front ? half : -half);
+  W.near(mid.x, mid.z, half + END + .5f, [&](int, const Solid &q) {
+    if (!lowWall(q, p.y)) return false;
+    for (float d = -half - END; d <= half + END; d += .12f) {
+      const float out = front ? d : -d, k = out > 0 ? (END - out) / (END - FULL) : (half + END - FULL + out) / (END - FULL);
+      if (k <= 0) continue;
+      for (float under : {0.f, .44f}) {
+        const vec3 a = p + f * d + (under > 0 ? in : vec3{0, 0, 0});
+        float u, v;
+        if (!q.local(a.x, a.z, u, v)) continue;
+        const float up = q.top(clampf(u, -q.hx, q.hx)) - terrainY(a.x, a.z, p.y) - under;
+        if (up > 0) y = std::max(y, terrainY(p.x, p.z, p.y) + up * std::min(1.f, k));
+      }
+    }
+    return false;
+  });
+  return y;
+}
 static float gearTop(const VehSpec &s, const Feel &f, int g) {
   return s.vmax * 1.05f * powf(.27f, (float)(f.gears - g) / (f.gears - 1));
 }  // speed at the red line in gear g
@@ -1361,7 +1391,7 @@ static void driveCar(Shell &b, float dt) {
   float comp[4], N0[4], N[4];
   Ground g[4];
   float mid[4];
-  int down = 0;
+  int down = 0, wall = 0;  // wall: tracks on one, a bit for each wheel
   bool bent = c.dent >= 0;
   for (int w = 0; w < 4; w++) {
     N0[w] = m * G_ * (w < 2 ? -s.axR : s.axF) / wb * .5f;
@@ -1369,10 +1399,22 @@ static void driveCar(Shell &b, float dt) {
     c.contact[w] = false;
     if (c.broken >> (VP_WHEEL_FL + w) & 1 || b.Y.y < .3f) continue;
     hub[w] = b.world(wheelHub(c.kind, w, 0, bent ? c.d : nullptr));
+    if (c.kind == VK_TANK)  // fences, benches and signs do not carry thirty tons
+      for (float q : {.66f, 0.f, -.66f}) {
+        const vec3 p = hub[w] + b.X * (s.wheelR * q);
+        const Ground on = W.ground(p.x, p.z, hub[w].y + T * b.Y.y + .08f);
+        const int i = on.id < 0 ? -1 : W.sol[on.id].prop;
+        if (i >= 0 && !W.props[i].broken && PROPS[W.props[i].kind].mass > 0) topple(i, {p.x, on.y, p.z}, {0, 1, 0}, 2, c.v, c.driver);
+      }
     g[w] = underWheel(hub[w], b.X, s.wheelR, hub[w].y + T * b.Y.y + .08f, &mid[w]);
     if (g[w].y < terrainY(hub[w].x, hub[w].z, hub[w].y) - .5f) continue;
+    if (c.kind == VK_TANK) {
+      const float y = overWall(hub[w], b.X, b.Z * (w & 1 ? -s.track : s.track), w < 2, g[w].y);
+      wall |= (y > g[w].y + .05f) << w, g[w].y = y;
+    }
     comp[w] = (g[w].y + s.wheelR - hub[w].y) / std::max(.35f, b.Y.y);
   }
+  if (wall && a > 2.8f) c.v -= b.X * ((sp - sgn(sp) * 2.8f) * std::min(1.f, 9 * dt));  // it takes his speed before he is up
   const float tc = c.in.hand ? 1.6f : real ? std::min(f.spin, .95f) : f.spin;  // traction control
   float wet = 1 - .26f * gEnv.wet, slide = 0, slam = 6;
   vec3 slamP;
@@ -1411,6 +1453,7 @@ static void driveCar(Shell &b, float dt) {
           load = k * z + cd * vd + k * .16f * (z - o);
     if (z > T * .9f) load += k * 7 * (z - T * .9f);
     N[w] = clampf(load, 0, N0[w] * 6);
+    if (wall >> w & 1 && vd < -.9f) N[w] = std::min(N[w], N0[w] * .3f);  // heaved up, not thrown
     if (z > T * .85f && c.susp[w] < .8f && vd > slam) slam = vd, slamP = hub[w] - b.O;
     c.susp[w] = clampf(z / T, 0, 1.45f);  // past its stop the wheel goes up into the arch, not into the road
     bool front = w < 2;

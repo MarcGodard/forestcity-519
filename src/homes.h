@@ -8,7 +8,6 @@
 // ============================================================================
 
 static void estate_wake();
-static bool together();  // net.h: others are in this world
 struct Homes {
   std::vector<std::string> deeds;  // "x z paid": front door and down payment, the one he lives in last. Not an index: a new bake deals them anew
   int card = -1, first = -1;       // whose card is up; where theirs begin in chart.fixed
