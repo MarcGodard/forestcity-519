@@ -2076,10 +2076,10 @@ struct Ride {
   RideIn in;
   uint32_t key = 0;
   Motor motor;
-  Svf t1, t2, wd, sk, sn, hf, sc[3], tw;
+  Svf t1, t2, wd, sk, sn, hf, sc[3], tw, sq2[2];
   Hiss nz{9};
   float rpm = 0, load = 0, speed = 0, slip = 0, scrape = 0, gain = 0, pan = 0, dop = 1, dull = 0, run = 0, hornE = 0, hornT = 0, boost = 0, whis = 0,
-        sq[3] = {}, wob = 0, hp[4] = {}, beepT = 0, beepP = 0, tick = 0, tock = 0, seam = 0, chain = 0, lp1 = 0, lp2 = 0, popT = 0, wasLoad = 0, grain = 0,
+        wob = 0, hp[4] = {}, beepT = 0, beepP = 0, tick = 0, tock = 0, seam = 0, chain = 0, lp1 = 0, lp2 = 0, popT = 0, wasLoad = 0, grain = 0,
         soft = 0, deck = 0, spray = 0, last = 0, held = 0;
   int pops = 0;
   bool stopped = true;
@@ -2192,26 +2192,26 @@ struct Ride {
         o[i] += t1.bp(x) * a + t2.bp(y) * b + wd.bp(x) * c + (osc(chain) + .6f * osc(chain * 2) + .3f * osc(chain * 5)) * dk * (.8f + .2f * y);
       }
     }
-    // tyres sliding: three notes that fight each other. In the wet they only hiss.
+    // tyres sliding: rubber that sticks and lets go, so grains of noise ringing in three narrow bands. No steady note and no slow waver, else it is a voice that
+    // screams. A little slide only scrubs. In the wet they only hiss.
     if (slip > .004f) {
-      const float dry = (1 - .8f * spray) * (1 - soft),
-                  base = (heavy                ? 470
-                          : two                ? 930
-                          : kind == VK_COMPACT ? 860
-                                               : 730) *
-                         (.92f + .16f * slip) * dop,
+      const float dry = (1 - .8f * spray) * (1 - soft), hard = smooth(.25f, .85f, slip),
+                  base = (heavy                ? 620
+                          : two                ? 1250
+                          : kind == VK_COMPACT ? 1120
+                                               : 980) *
+                         (.94f + .10f * slip) * dop,
                   lv = slip * (.4f + .6f * sat(speed / 9 + .3f));
-      wob = wob * .97f + nz() * .12f;
-      sk.set(base * 1.75f, .8f);
-      sn.set(2100 + 900 * slip - 900 * soft, .6f);
+      sk.set(base, 9);
+      sq2[0].set(base * 1.37f, 11);
+      sq2[1].set(base * 2.23f, 8);
+      sn.set(700 + 500 * slip - 300 * soft, .5f);
       for (int i = 0; i < n; i++) {
-        float x = nz(), f = base * (1 + .035f * wob + .004f * x) / SR;
-        sq[0] += f;
-        sq[1] += f * 1.062f;
-        sq[2] += f * 1.51f;
-        for (float &q : sq) q -= floorf(q);
-        float s = tanhf(2.2f * (osc(sq[0]) + .8f * osc(sq[1]) + .45f * osc(sq[2])));
-        o[i] += (sk.bp(s + .4f * x) * .30f * dry + s * .05f * dry + sn.bp(x) * (.16f + .22f * spray + .3f * soft)) * lv;
+        const float x = nz();
+        wob += (nz() * nz() * 9 - wob) * .012f;  // how it chatters, unevenly, some hundred times a second
+        const float g = clampf(.55f + 1.5f * wob, .1f, 1.6f), y = x * g;
+        const float ring = tanhf(4.5f * (sk.bp(y) * 1.5f + sq2[0].bp(y) * 1.1f + sq2[1].bp(y) * .55f));
+        o[i] += (ring * .34f * hard * dry + sn.bp(x) * (.42f + .20f * spray + .3f * soft) * (.7f + .3f * g)) * lv;
       }
     }
     if (scrape > .004f) {

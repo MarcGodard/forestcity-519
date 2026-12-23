@@ -480,6 +480,8 @@ inline int Traffic::kindFor(int id) {
   if (fast || q.kind == RK_BRIDGE) w[VK_BMX] = 0, w[VK_SCOOTER] = 0, w[VK_CAB] *= .7f, w[VK_SEDAN] *= 1.5f;
   if (std::string(q.name) == "EAST RIVER DR") w[VK_TRUCK] = w[VK_BUS] = 0;
   if (hero.heat > 0) w[VK_POLICE] = 0;
+  const bool low = gTown.on && l.road >= 0 && l.road < (int)gTown.road.size() && gTown.road[l.road].low;
+  if (low) w[VK_TRUCK] = w[VK_BUS] = 0;
   for (float x : w) sum += x;
   float f = r.f() * sum;
   for (int k = 0; k < VK_N; k++)
@@ -1043,6 +1045,7 @@ inline int Traffic::pick(const Agent &a, int id) {  // the way across the next j
     q *= .25f + std::min(1.f, density(out) * 22);
     const float full = (hi[out] - lo[out]) * 8.f / l.len;
     q *= full > .8f ? .06f : full > .55f ? .45f : 1;
+    if (gTown.on && (a.kind == VK_TRUCK || a.kind == VK_BUS) && l.road >= 0 && l.road < (int)gTown.road.size() && gTown.road[l.road].low) q *= 1e-4f;  // they know the sign. The player need not
     if (a.panic > 0) q *= dot(norm(flat(l.p.back() - l.p[0])), norm(flat(l.p[0] - a.fear))) > .3f ? 1.f : .1f;
     if (l.next.empty()) q *= .01f;
     q *= geo[out].ease;

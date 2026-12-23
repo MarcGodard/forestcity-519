@@ -718,6 +718,23 @@
     });
   }
 
+  void greyLamp(int arms) {  // nine metres of galvanised steel, an arm over the road or one to each side
+    MB m = mb();
+    const Finish G = S(0xa8b0b4, M_METAL, .5f, 0, .4f);
+    m.st = G;
+    m.cyl({0, 0, 0}, {0, 8.3f, 0}, .1f, .06f, 10);
+    for (int k = 0; k < arms; k++) {
+      const float s = k ? -1.f : 1.f;
+      std::vector<vec3> a;
+      for (int i = 0; i <= 6; i++) a.push_back({s * i / 6 * 2.1f, 8.2f + sinf(i / 6.f * PI * .5f) * .72f, 0});
+      m.st = G;
+      m.tube(a, .035f, 6);
+      m.box({s * 2.3f, 8.9f, 0}, {.38f, .07f, .14f});
+      m.st = S(0xffe2b0, M_GLOW, .5f, .55f);
+      m.box({s * 2.32f, 8.82f, 0}, {.28f, .02f, .1f});
+    }
+    solid(SOL_CYL, {0, 0, 0}, {.12f, 0, .12f}, 0, 0, 8, 8, SF_METAL, true);
+  }
   void lamp(float x, float z, float yaw) {
     MB m = mb();
     m.X = mAt({x, CURB, z}, yaw);
@@ -739,16 +756,18 @@
   void hydrant(float x, float z, float yaw) {
     MB m = mb();
     m.X = mAt({x, CURB, z}, yaw);
-    m.st = S(0xb8261c, M_METAL, .45f);
+    const unsigned red = gTown.on ? 0xd8b020 : 0xb8261c;  // London's are yellow
+    m.st = S(red, M_METAL, .45f);
     m.cyl({0, 0, 0}, {0, .06f, 0}, .19f, .19f, 14);
     m.cyl({0, .06f, 0}, {0, .56f, 0}, .115f, .105f, 14);
-    m.st = S(0xc9ccd0, M_METAL, .4f, 0, .8f);
+    m.st = gTown.on ? S(red, M_METAL, .45f) : S(0xc9ccd0, M_METAL, .4f, 0, .8f);
     m.cyl({0, .56f, 0}, {0, .6f, 0}, .15f, .15f, 14);
     m.ball({0, .6f, 0}, {.125f, .12f, .125f}, 14, 8);
     m.cyl({0, .7f, 0}, {0, .78f, 0}, .035f, .03f, 6);
-    m.st = S(0xb8261c, M_METAL, .45f);
+    m.st = S(red, M_METAL, .45f);
     m.cyl({0, .42f, -.2f}, {0, .42f, .2f}, .055f, .055f, 10);
     m.cyl({0, .4f, 0}, {.2f, .4f, 0}, .08f, .08f, 12);
+    if (gTown.on) m.st = S(0x1f7a58, M_METAL, .5f), m.cyl({.13f, .4f, 0}, {.17f, .4f, 0}, .095f, .095f, 12);
     solid(SOL_CYL, {x, 0, z}, {.17f, 0, .17f}, 0, 0, .86f, .86f, SF_METAL, true);
     if (yaw != 0) {
       emit.push_back({0, vec3{x, CURB + .4f, z} + yawDir(yaw) * .22f});

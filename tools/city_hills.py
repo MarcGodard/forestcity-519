@@ -17,6 +17,7 @@ from shapely.geometry import LineString, Point
 STEP = 16.0
 STEEP = .12   # no road climbs more than this
 FREE = 6.2    # from a road to the deck of the one above it
+RAIL = 7.6    # from a track to the road above it
 USUAL = 2.2   # from the banks down to the water, where nothing else is known; WATER_Y in src/map.h
 
 
@@ -85,7 +86,7 @@ class Land:
         p, q, r, t = G[b, a], G[b, a + 1], G[b + 1, a], G[b + 1, a + 1]
         return np.where(u >= v, p + u * (q - p) + v * (t - q), p + v * (r - p) + u * (t - r))
 
-    def lay(s, nodes, roads, over):
+    def lay(s, nodes, roads, over, rail=None):
         """Fits the ground to the roads. over: bridges that cross another road, whose decks have nothing to do with the ground under them."""
         if not s.on: return
         L = [LineString(r["p"]) for r in roads]; N = len(nodes)
@@ -138,6 +139,11 @@ class Land:
                 k = np.ones(len(q), bool); k[np.unique(away.query(shapely.points(q), predicate="dwithin", distance=40)[0])] = False; q, v = q[k], v[k]
             if len(q): P.append(q); V.append(v); D.append(np.full(len(q), r["hw"]))
         P, V, D = np.concatenate(P), np.concatenate(V), np.concatenate(D)
+        if rail:
+            rail.profile(s.raw, lambda i, x, z: float(np.interp(L[i].project(Point(x, z)), s.T[i], s.V[i])))
+            q, v = rail.xy[rail.free], rail.Y[rail.free]; d, j = cKDTree(P).query(q, k=12, distance_upper_bound=34)  # a street beside the track keeps its ground, the game banks up the track
+            ok = ~(np.abs(np.append(V, 1e9)[j] - v[:, None]) > np.where(np.isfinite(d), .4 + .05 * d, 1e12)).any(1)
+            P, V, D = np.concatenate([P, q[ok]]), np.concatenate([V, v[ok]]), np.concatenate([D, np.full(ok.sum(), 3.0)])
         # beside a bridge the grid cannot hold both a road and the bank a few steps from it: the lower one keeps the ground, the other is carried by decks()
         if len(tops):
             k = np.unique(away.query(shapely.points(P), predicate="dwithin", distance=130)[0]); d, j = cKDTree(P).query(P[k], k=24, distance_upper_bound=30)
@@ -168,7 +174,7 @@ class Land:
             ring = nd.binary_dilation(on, iterations=4) & ~on
             for _ in range(60): q[ring] = nd.uniform_filter(q, 3)[ring]
 
-    def decks(s, nodes, roads, over):
+    def decks(s, nodes, roads, over, rail=None):
         """Heights above the ground of what crosses other roads, and of the ways up to it. over: bridge -> the roads below it."""
         import heapq
         L = {}; line = lambda i: L.setdefault(i, LineString(roads[i]["p"])); G = .05
@@ -182,6 +188,7 @@ class Land:
                 p = line(i).intersection(line(k)).representative_point(); y = float(s.at(p.x, p.y))
                 if k in top: t = line(k).project(p) / line(k).length; y = top[k][0] * (1 - t) + top[k][1] * t
                 need = max(need, y + FREE)
+            if rail and i in rail.over: need = max(need, rail.over_y(i) + RAIL)
             for n in (r["n0"], r["n1"]):
                 if (q := need - max(Y[n], own(n))) > up[n] + .01: up[n] = q; h.append((-q, n))
             top[i] = [max(Y[n], own(n)) + up[n] for n in (r["n0"], r["n1"])]

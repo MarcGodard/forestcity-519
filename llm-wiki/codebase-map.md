@@ -82,6 +82,7 @@ Trust the files over this table when they disagree.
 | `kit_town.inc` | one tile of a city pack: roads, paint, lamps |
 | `kit_fronts.inc` | known shop fronts in a city pack ("fronts" in its JSON, by name on the board); its top comment lists the keys |
 | `kit_landmarks.inc` | known buildings in a city pack; its top comment lists the JSON keys that shape them |
+| `kit_rail.inc` | railways: track, banks, plate bridges, level crossings, the low bridge on Talbot Street with its signs |
 | `kit_church.inc` | churches to walk into: plan (doors, room), cutting them out of the outside, benches, altar, glass; keeps hedges off their doors |
 | `kit_shops.inc` | city-pack shop names over doors; plough banks in winter |
 | `kit_wreck.inc` | holes in walls and heaps of rubble |
@@ -105,6 +106,7 @@ Trust the files over this table when they disagree.
 | `tools/city_fetch.py` | download OpenStreetMap data into `citydata/<name>/` |
 | `tools/city_open.py` | fetch a city's own open-data layers (ArcGIS) |
 | `tools/city_hills.py` | heights of land and water from a city's contour lines, used by the baker |
+| `tools/city_rail.py` | heights of the railway tracks, their banks, bridges and crossings, used by the baker |
 | `tools/city_roads.py` | widths, lanes, medians and islands out of a city's own outline of the asphalt, used by the baker |
 | `tools/city_bus.py` | bus lines and their stops from an open transit schedule (GTFS), used by the baker |
 | `tools/city_places.py` | businesses from Overture Maps that OpenStreetMap lacks, used by the baker |
@@ -113,4 +115,5 @@ Trust the files over this table when they disagree.
 | `tools/city_bake.py` | build `cities/<name>.city`; `VERSION` must match the reader |
 | `tools/city_info.py` | print what a pack holds |
 | `tools/cities/<name>.json` | per-city settings: title, start, districts, palette, words, landmarks |
+| `tools/cities/<name>.courts.json` | tennis and pickleball courts measured on aerial photos: place, direction, colours |
 | `cities/` | baked packs and radio lists the game reads |

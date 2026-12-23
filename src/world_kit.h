@@ -236,6 +236,10 @@ enum PropKind {
   PR_RACK1,  // a bike rack with one left in it, and an empty one
   PR_RACK0,
   PR_FORSALE,  // on the lawn of a house, see kit_homes.inc
+  PR_FENCE3,   // chain link three metres high, round courts
+  PR_NET,      // a fifth of a tennis net, along x
+  PR_LAMP2,    // light with two arms, on a median
+  PR_LAMPG,    // and the usual one outside down town: pale grey
   PR_COUNT
 };
 static bool gBehind = false;  // there is a mirror to look into: what lies behind the camera is seen as well
@@ -273,9 +277,10 @@ static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"S
                                         {"LAWN SIGN", 18, .85f, 1.5f, true},
                                         {"FENCE", 38, 1.2f, 1.8f, true},    {"FENCE", 38, 1.2f, 1.8f, true},    {"FENCE", 24, 1.2f, 1.7f, true},
                                         {"HEDGE", 60, 1.2f, 1.45f, true},   {"BRICKS", 40, .26f, .3f, false},  {"GAS PUMP", 190, .34f, 1.75f, true},
-                                        {"LAMP POST", 60, .1f, 4.9f, true}, {"HYDRO POLE", 420, .17f, 10, true}, {"HYDRO POLE", 440, .17f, 10, true},
+                                        {"LAMP POST", 60, .1f, 4.9f, true}, {"HYDRO POLE", 420, .17f, 12.5f, true}, {"HYDRO POLE", 440, .17f, 12.5f, true},
                                         {"STOP SIGN", 14, .05f, 2.9f, true}, {"YIELD SIGN", 14, .05f, 2.9f, true},
-                                        {"BIKE RACK", 40, 1, .9f, true}, {"BIKE RACK", 40, 1, .9f, true}, {"FOR SALE SIGN", 11, .5f, 1.6f, true}};
+                                        {"BIKE RACK", 40, 1, .9f, true}, {"BIKE RACK", 40, 1, .9f, true}, {"FOR SALE SIGN", 11, .5f, 1.6f, true},
+                                        {"FENCE", 40, 1.2f, 3, true}, {"NET", 6, 1.28f, 1, true}, {"LAMP POST", 110, .12f, 9, true}, {"LAMP POST", 90, .12f, 9, true}};
 
 struct Kit {
   Mesh mesh, glass;
@@ -377,7 +382,7 @@ struct Kit {
         continue;
       }
       const float h = PROPS[q.kind].h;
-      const bool tree = (q.kind >= PR_TREE_A && q.kind <= PR_TREE_C) || (q.kind >= PR_YARD && q.kind <= PR_BIG_END), tall = tree || q.kind == PR_LAMP || (q.kind >= PR_POSTTOP && q.kind <= PR_POLELAMP);
+      const bool tree = (q.kind >= PR_TREE_A && q.kind <= PR_TREE_C) || (q.kind >= PR_YARD && q.kind <= PR_BIG_END), tall = tree || q.kind == PR_LAMP || q.kind == PR_LAMP2 || q.kind == PR_LAMPG || (q.kind >= PR_POSTTOP && q.kind <= PR_POLELAMP);
       bool bad = false;
       float u, v, y = terrainY(q.p.x, q.p.z);
       if (q.kind != PR_SHED && q.kind != PR_TOLLARM) {
@@ -478,6 +483,7 @@ struct Kit {
 #include "kit_jersey.inc"
 #include "kit_town.inc"
 #include "kit_landmarks.inc"
+#include "kit_rail.inc"
 #include "kit_church.inc"
 #include "kit_fronts.inc"
 #include "kit_shops.inc"

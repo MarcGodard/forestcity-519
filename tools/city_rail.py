@@ -1,0 +1,124 @@
+"""Railways: how high each track lies, so that streets pass below its bridges and cross it level elsewhere. Used by tools/city_bake.py."""
+import math
+from collections import defaultdict
+import numpy as np, shapely
+from shapely.geometry import LineString, Point
+from shapely import STRtree
+
+GRADE, STEP = .015, 4.0      # steepest way up to a bridge, unless a level crossing leaves no room; metres between points
+ROOM, DECK = 4.4, 1.0        # free height below a bridge where no sign tells, and how thick it is
+FAR = 45                     # from a street that dips below the track the ground is the track's; nearer the game builds the bank
+
+
+class Rails:
+    def __init__(s, ways, signs):
+        """ways: (points, tags). signs: places with a free height of their own, (x, z, metres)."""
+        s.at, s.xy, s.way, s.near = {}, [], [], defaultdict(dict); s.sign = signs
+        for p, t in ways:
+            l = LineString(p); D = [0.0]
+            for a, b in zip(p, p[1:]):
+                d = math.dist(a, b); k = max(1, math.ceil(d / STEP)); D += [D[-1] + d * (i + 1) / k for i in range(k)]
+            ids = [s.node(q) for q in shapely.get_coordinates(shapely.line_interpolate_point(l, D))]
+            ids = [n for i, n in enumerate(ids) if not i or n != ids[i - 1]]
+            if len(ids) < 2: continue
+            yes = lambda k: t.get(k) not in (None, "no")
+            s.way.append(dict(n=ids, line=l, bridge=yes("bridge"), tunnel=yes("tunnel"), tags=t, clear=0.0))
+            for a, b in zip(ids, ids[1:]): d = math.dist(s.xy[a], s.xy[b]); s.near[a][b] = s.near[b][a] = d
+        s.xy = np.array(s.xy); s.tree = STRtree(shapely.points(s.xy)); s.over, s.level = defaultdict(list), []
+
+    def node(s, q):
+        k = (round(q[0], 1), round(q[1], 1))
+        if k not in s.at: s.at[k] = len(s.xy); s.xy.append((float(q[0]), float(q[1])))
+        return s.at[k]
+
+    def find(s, x, z): return int(s.tree.nearest(Point(x, z)))
+
+    def meet(s, roads, L):
+        """What passes above, below and level. L: lines of the roads."""
+        t = STRtree(L); s.under = defaultdict(list)
+        for w in s.way:
+            if w["tunnel"]: continue
+            for i in t.query(w["line"], predicate="intersects"):
+                r, p = roads[i], w["line"].intersection(L[i]).representative_point()
+                if r["tunnel"]: continue
+                if w["bridge"]: s.under[id(w)].append((i, p.x, p.y))
+                elif r["bridge"]: s.over[i].append((p.x, p.y))
+                else: s.level.append((p.x, p.y, i))
+
+    def walk(s, start, limit):
+        """Metres along the tracks from the nearest of these nodes: {node: (metres, which)}"""
+        import heapq
+        o = {n: (d, i) for i, (n, d) in enumerate(start)}; h = [(d, n, i) for i, (n, d) in enumerate(start)]; heapq.heapify(h)
+        while h:
+            d, n, i = heapq.heappop(h)
+            if o[n] != (d, i): continue
+            for m, e in s.near[n].items():
+                if d + e < min(limit, o.get(m, (1e9,))[0] - 1e-6): o[m] = (d + e, i); heapq.heappush(h, (d + e, m, i))
+        return o
+
+    def profile(s, raw, road):
+        """raw(x, z): the land as surveyed. road(i, x, z): height of road i there."""
+        N = len(s.xy); Y = np.asarray(raw(s.xy[:, 0], s.xy[:, 1]), float); find = s.find
+        def straight(w): a, b = Y[w["n"][0]], Y[w["n"][-1]]; Y[w["n"]] = np.linspace(a, b, len(w["n"]))
+        cut = s.walk([(find(*p), 0.0) for l in s.over.values() for p in l], 60)  # the bank of the road above is no hill on the track
+        for w in s.way:
+            v = np.array([n not in cut for n in w["n"]])
+            if v.any() and not v.all(): k = np.arange(len(v)); q = np.array(w["n"]); Y[q[~v]] = np.interp(k[~v], k[v], Y[q[v]])
+        spans = [w for w in s.way if w["bridge"]]
+        for w in spans: straight(w)
+        pin = {find(x, z): road(i, x, z) for x, z, i in s.level}; pn, pv = np.array(list(pin), int), np.array(list(pin.values()))
+        a, b = np.array([(a, b) for a, m in s.near.items() for b in m]).T; deg = np.bincount(a, minlength=N)
+        for _ in range(160):  # about 40 m each way
+            if len(pn): Y[pn] = pv
+            Y = Y * .5 + .5 * np.bincount(a, Y[b], N) / np.maximum(deg, 1)
+        if len(pn): Y[pn] = pv
+        up = []
+        for w in spans:
+            straight(w); need = -1e9; w["clear"] = 0.0
+            for i, x, z in s.under[id(w)]:
+                own = [c for a, b, c in s.sign if math.dist((a, b), (x, z)) < 25]; tag = w["tags"].get("maxheight"); w["clear"] = own[0] if own else ROOM
+                need = max(need, road(i, x, z) + w["clear"] + DECK)
+            up += [(n, need) for n in w["n"] if need > Y[n] or need > -1e8]
+        stay = s.walk([(int(n), 0.0) for n in pn], 600)
+        for lift in sorted({round(v, 2) for _, v in up}):  # bridges of one height together, each spreads its bank along the track
+            src = [(n, 0.0) for n, v in up if round(v, 2) == lift]; hold = {n for n, _ in src}
+            for n, (d, _) in s.walk(src, 500).items():
+                v = lift - d * GRADE
+                if n not in hold and n in stay: v = min(v, Y[n] + .06 * stay[n][0])
+                Y[n] = max(Y[n], v)
+        s.Y = Y; dip = [(x, z) for l in s.under.values() for _, x, z in l]
+        d = STRtree([Point(p) for p in dip]).query_nearest(shapely.points(s.xy), return_distance=True, all_matches=False)[1] if dip else np.full(N, 1e9)
+        s.free = d > FAR
+        for w in s.way:
+            if w["bridge"] or w["tunnel"]: s.free[w["n"]] = False
+
+    def over_y(s, i): return max(float(s.Y[s.find(*p)]) for p in s.over[i])
+
+    def lay(s, at):
+        """Heights above the finished ground. at(x, z): the ground."""
+        g = np.asarray(at(s.xy[:, 0], s.xy[:, 1]), float); h = s.Y - g; print(f"  {len(s.way)} tracks, {len(s.level)} level crossings, {sum(bool(v) for v in s.under.values())} bridges over streets, {len(s.over)} below; highest bank {h.max():.1f} m, buried {np.mean(h < -.5):.1%}")
+        s.h = np.where(h < .03, 0, h)
+        for x, z, _ in s.level: s.h[s.find(x, z)] = 0
+
+    def crossings(s, roads):
+        """Where a road crosses one track or several side by side: (x, z, its direction, metres from the first track to the last, half its width)"""
+        o = []
+        for x, z, i in s.level:
+            r = roads[i]; l = LineString(r["p"]); t = l.project(Point(x, z)); a, b = l.interpolate(max(0, t - 3)), l.interpolate(min(l.length, t + 3)); u = np.array([b.x - a.x, b.y - a.y]); u /= max(.01, np.hypot(*u))
+            for g in o:
+                if r["name"] == g[0] and abs(g[1] @ u) > .9 and math.dist((x, z), g[3]) < 32 and abs((np.array((x, z)) - g[3]) @ (-g[1][1], g[1][0])) < 5: g[2].append((x, z)); break
+            else: o.append((r["name"], u, [(x, z)], np.array((x, z)), r["hw"]))
+        q = []
+        for _, u, P, m, hw in o: v = [(np.array(p) - m) @ u for p in P]; c = m + u * (min(v) + max(v)) / 2; q.append((float(c[0]), float(c[1]), math.atan2(u[1], u[0]), float(max(v) - min(v)), float(hw)))
+        return q
+
+    def tracks(s, inside):
+        """What the game reads of each: flags (1 bridge), metres free below it, points with their heights above the ground"""
+        for w in s.way:
+            if w["tunnel"]: continue
+            p = [(s.xy[n][0], float(s.h[n]), s.xy[n][1]) for n in w["n"]]; keep = [inside(q[0], q[2]) for q in p]
+            if w["bridge"] or all(keep): run = [p] if all(keep) else []
+            else:
+                run = [[]]
+                for q, k in zip(p, keep): run[-1].append(q) if k else run.append([])
+            yield from ((int(w["bridge"]), w["clear"], q) for q in run if len(q) > 1)

@@ -17,6 +17,7 @@ struct TownRoad {
   int name, rank, fwd, back, flags;
   float hw, mid, spd;  // mid: metres between the two directions, a lane to turn from; below 0: a median with kerbs
   int n0, n1;
+  bool low = false;   // passes a bridge that a truck does not fit under
   bool twin = false;  // one way, and the other way is another road right beside it on the left
   std::vector<vec3> p;  // y: above the ground, see Town::up()
   bool bridge() const { return flags & 1; }
@@ -114,7 +115,7 @@ struct TownTile {
   };
   std::vector<Fence> fence;
   // From the city's own maps. known: it has drawn this piece of town, so nothing is to be made up here.
-  enum { FX_LAMP, FX_POSTTOP, FX_HYDRANT, FX_POLE, FX_POLELAMP, FX_STOP, FX_YIELD, FX_MAIL, FX_RACK, FX_BENCH, FX_TRASH, FX_PHONE, FX_N };
+  enum { FX_LAMP, FX_POSTTOP, FX_HYDRANT, FX_POLE, FX_POLELAMP, FX_STOP, FX_YIELD, FX_MAIL, FX_RACK, FX_BENCH, FX_TRASH, FX_PHONE, FX_LAMP2, FX_N };
   struct Fixed {
     vec2 p;
     float yaw;
@@ -192,7 +193,15 @@ struct Town {
   };
   std::vector<BusLine> line;
   std::vector<Place> district, poi;  // poi kinds: 1 fuel 2 hospital 3 police 4 school 5 fire station 6 skate park 7 bus stop 8 with a shelter 9 with none 10 plane 11 helicopter 12 church 13 food for the poor
-  std::vector<std::vector<vec2>> rail;
+  struct Track {
+    bool bridge;
+    float room;           // free height below a bridge
+    std::vector<vec3> p;  // y: above the ground, as of a road
+    vec2 lo, hi;
+    bool low() const { return bridge && room > 0 && room < 3.2f; }
+    vec3 mid() const { return (p[(p.size() - 1) / 2] + p[p.size() / 2]) * .5f; }
+  };
+  std::vector<Track> rail;
   std::vector<TownLook> looks;
   std::map<int, TownLook> fronts;  // by the name of the shop: what the real front over it looks like, see kit_fronts.inc
   std::vector<TownThing> thing;
@@ -292,7 +301,7 @@ struct Town {
     fclose(f);
     uint32_t h[4] = {};
     if (ok && all.size() > 16) memcpy(h, all.data(), 16);
-    if (memcmp(h, "GRDC", 4) || h[1] != 10 || 16 + (size_t)h[3] > all.size()) {
+    if (memcmp(h, "GRDC", 4) || h[1] != 11 || 16 + (size_t)h[3] > all.size()) {
       fprintf(stderr, "%s is no city this version can read\n", path.c_str());
       return false;
     }
@@ -301,6 +310,7 @@ struct Town {
     dir = 16 + h[3];
     In in{b.data(), b.data() + b.size()};
     file = nm;
+    gLawn = true;
     name = in.s();
     tag = in.s();
     credit = in.s();
@@ -416,11 +426,29 @@ struct Town {
     poi.erase(std::remove_if(poi.begin(), poi.end(), [](const Place &d) { return d.kind == 20 || d.kind == 21; }), poi.end());
     rail.resize(in.g<uint32_t>());
     for (auto &r : rail) {
-      r.resize(in.g<uint16_t>());
-      for (auto &q : r) {
-        q.x = in.g<float>();
-        q.y = in.g<float>();
+      r.bridge = in.g<uint8_t>() & 1;
+      r.room = in.g<float>();
+      r.p.resize(in.g<uint16_t>());
+      r.lo = {1e9f, 1e9f}, r.hi = {-1e9f, -1e9f};
+      for (auto &q : r.p) {
+        q.x = in.g<float>(), q.y = in.g<float>(), q.z = in.g<float>();
+        r.lo = {std::min(r.lo.x, q.x), std::min(r.lo.y, q.z)}, r.hi = {std::max(r.hi.x, q.x), std::max(r.hi.y, q.z)};
       }
+    }
+    for (auto &r : rail)
+      if (r.low())
+        for (int i : roadsIn[(size_t)iz(r.mid().z) * nx + ix(r.mid().x)])
+          for (size_t k = 1; k < road[i].p.size(); k++) {
+            const vec3 a = flat(road[i].p[k - 1]), e = flat(road[i].p[k]) - a, w = flat(r.mid()) - a;
+            road[i].low |= len(w - e * clampf(dot(w, e) / std::max(.01f, dot(e, e)), 0, 1)) < 6;
+          }
+    std::map<int, std::vector<int>> ends;
+    for (size_t i = 0; i < road.size(); i++) ends[road[i].n0].push_back((int)i), ends[road[i].n1].push_back((int)i);
+    for (bool more = true; more;) {  // and what leads nowhere but there
+      more = false;
+      for (auto &e : ends)
+        if (e.second.size() == 2)
+          if (TownRoad &a = road[e.second[0]], &b = road[e.second[1]]; a.low != b.low) a.low = b.low = more = true;
     }
     stalls.resize(in.g<uint32_t>());
     for (auto &q : stalls) {

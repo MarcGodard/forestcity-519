@@ -291,7 +291,7 @@
         m.st = S(c, M_PAINT, .7f);
         m.quad(o - h + v, o + h + v, o + h - v, o - h - v);
       };
-      const unsigned W_ = 0xd8d8d2, Y_ = 0xd8a828;
+      const unsigned W_ = 0xd8d8d2, Y_ = 0xc87a18;
       auto leftArrow = [&](vec3 at, vec3 f) {  // for those who come along f
         const vec3 l{f.z, 0, -f.x}, c = at + vec3{0, Y, 0};
         const auto P = [&](float a, float b) { return c + f * a + l * b; };
@@ -330,14 +330,14 @@
         if (r.mid < 0)
           for (float s : {-1.f, 1.f}) line(s * (c + .26f), .11f, Y_);
       } else if (r.back && (r.rank <= 2 || r.core()))
-        line(-.14f, .11f, Y_), line(.14f, .11f, Y_);
+        r.name % 4 && !r.core() ? line(0, .18f, Y_) : (line(-.14f, .11f, Y_), line(.14f, .11f, Y_));  // most have one broad line; the same all along a street
       if (r.twin) line(-r.hw + .25f, .12f, Y_);  // against the traffic coming the other way
       if (r.rank < 2) line(r.hw - .5f, .12f, W_), r.twin ? void() : line(-r.hw + .5f, .12f, r.back ? W_ : Y_);
       townAlong(t, r.p, a, b, 9, [&](const TownRun &q, float st, int) {
         if (r.back) {
           if (r.mid > .5f)
             for (float s : {-1.f, 1.f}) bar(q, s * (c - .26f), .11f, 3, Y_);
-          else if (r.rank > 2 && !r.core() && c < .5f)
+          else if (r.rank == 3 && !r.core() && c < .5f)
             bar(q, 0, .12f, 3, Y_);
         }
         auto dash = [&](int n, float sg) {
@@ -397,6 +397,18 @@
     }
     return false;
   }
+  // Is q the road r itself (which may be a copy), or what it runs on into? One that splits off is neither.
+  static bool onwards(const TownRoad &r, const TownRoad &q) {
+    if (q.n0 == r.n0 && q.n1 == r.n1 && q.p.size() == r.p.size()) return true;
+    for (int e = 0; e < 2; e++)
+      for (int f = 0; f < 2; f++) {
+        if ((e ? r.n1 : r.n0) != (f ? q.n1 : q.n0)) continue;
+        const size_t n = r.p.size(), m = q.p.size();
+        const vec3 a = e ? r.p[n - 2] - r.p[n - 1] : r.p[1] - r.p[0], b = f ? q.p[m - 2] - q.p[m - 1] : q.p[1] - q.p[0];
+        if (dot(flat(a), flat(b)) < 0) return true;
+      }
+    return false;
+  }
   // How far the bank of r may run out from e before it would lie on a road below it.
   static float bankRoom(const TownRoad &r, vec3 e, vec3 out, float full) {
     const vec3 foot = e + out * full;
@@ -407,17 +419,17 @@
       if (p.x < gTown.x0 || p.z < gTown.z0 || p.x >= gTown.x1 || p.z >= gTown.z1) return full;
       for (int id : gTown.roadsIn[(size_t)gTown.iz(p.z) * gTown.nx + gTown.ix(p.x)]) {
         const TownRoad &q = gTown.road[id];
-        if (&q == &r) continue;
+        if (onwards(r, q)) continue;
         for (size_t i = 1; i < q.p.size(); i++) {
           const vec3 d = flat(q.p[i] - q.p[i - 1]), w = flat(p - q.p[i - 1]);
           const float k = clampf(dot(w, d) / std::max(.01f, dot(d, d)), 0, 1);
-          if (len(w - d * k) < q.hw + .9f && gTown.up(lerp(q.p[i - 1], q.p[i], k)).y < y - .3f) return std::max(0.f, o - .4f);
+          if (len(w - d * k) < q.hw + .9f && gTown.up(lerp(q.p[i - 1], q.p[i], k)).y < y + 2.5f) return std::max(0.f, o - .4f);
         }
       }
     }
     return full;
   }
-  void townDeck(const TownTile &t, const TownRoad &r, bool fine) {
+  void townDeck(const TownTile &t, const TownRoad &r, bool fine, bool tracks = false) {  // tracks: the bank of a railway, see kit_rail.inc
     MB m = mb();
     auto inTile = [&](vec3 q) { return q.x >= t.x0 && q.z >= t.z0 && q.x < t.x0 + Town::T && q.z < t.z0 + Town::T; };
     const size_t n = r.p.size();
@@ -430,7 +442,7 @@
       const float ha = r.p[i].y, hb = r.p[i + 1].y;  // above the ground
       if ((ha < .02f && hb < .02f) || !inTile((a + b) * .5f)) continue;
       const vec3 na = nrm(i) * r.hw, nb = nrm(i + 1) * r.hw, u{0, .012f, 0};
-      m.st = S(0x424246, M_ASPHALT, .9f);
+      m.st = tracks ? S(0x6c7e40, M_GRASS, .95f) : S(0x424246, M_ASPHALT, .9f);
       m.quad(a + na + u, b + nb + u, b - nb + u, a - na + u);
       const bool span = r.bridge() && std::min(ha, hb) > 1.4f;
       const float da = a.y - 1.2f, db = b.y - 1.2f;
@@ -496,8 +508,8 @@
       if (span) m.quad(vec3{a.x, da, a.z} - na, vec3{b.x, db, b.z} - nb, vec3{b.x, db, b.z} + nb, vec3{a.x, da, a.z} + na);
       const vec3 d = b - a;
       const float L = len(flat(d)), yaw = atan2f(d.z, d.x), lo = std::min(a.y, b.y), hi = std::max(a.y, b.y);
-      if (fine) solid(SOL_WEDGE, (a + b) * .5f, {L * .5f + .12f, 0, r.hw}, yaw + (b.y < a.y ? PI : 0), lo - (span ? 1.2f : std::max(ha, hb) + 1), lo, hi + .001f, SF_ASPHALT);
-      if (std::max(ha, hb) > 1.4f)
+      if (fine) solid(SOL_WEDGE, (a + b) * .5f, {L * .5f + .12f, 0, r.hw}, yaw + (b.y < a.y ? PI : 0), lo - (span ? 1.2f : std::max(ha, hb) + 1), lo, hi + .001f, tracks ? SF_CONCRETE : SF_ASPHALT);
+      if (std::max(ha, hb) > 1.4f && !tracks)
         for (float s : {-1.f, 1.f}) {  // guard rail
           const vec3 p = a + na * s, q = b + nb * s, c = (p + q) * .5f;
           if (townOnRoad(t, r, c)) continue;  // where two carriageways join
@@ -609,7 +621,7 @@
         m.quad(p, q, t, t);
       }
     }
-    m.st = S(0x3a3834, M_PLAIN, .9f);  // underside of the eaves
+    m.st = S(0xd8d6ce, M_PLAIN, .9f);  // underside of the eaves
     m.quad(c - u * A - v * B + Y * (e - .02f), c + u * A - v * B + Y * (e - .02f), c + u * A + v * B + Y * (e - .02f), c - u * A + v * B + Y * (e - .02f));
   }
   template <class F>
@@ -627,8 +639,8 @@
   }
   void townHouse(const TownHouse &h, bool fine) {
     Rng r(h.seed * 7 + 5);
-    static const unsigned brick[] = {0xb4a68c, 0x8a5444, 0x9a6452, 0xa88c74, 0x7e5246, 0xc0b49c, 0x94786a}, side[] = {0xe0dfda, 0xd0d2d0, 0xb8c2c8, 0xd0c8b4, 0xaeb8ac, 0x98a4ae, 0xc8c2b8},
-                          roof[] = {0x4a4644, 0x5a4a40, 0x3c4246, 0x54504a, 0x6a5a4c, 0x484a4c};
+    static const unsigned brick[] = {0x7a4636, 0x84503c, 0x6e4032, 0xa88c74, 0x7e5246, 0xb4a68c, 0x8a6a58}, side[] = {0xe0dfda, 0xd0d2d0, 0xb8c2c8, 0xd0c8b4, 0xaeb8ac, 0x98a4ae, 0xc8c2b8},
+                          roof[] = {0x2c2a28, 0x35302b, 0x2a2e32, 0x3a352f, 0x443a31, 0x303234};
     const bool br = r.chance(.62f);
     const unsigned wall = br ? brick[r.i(7)] : side[r.i(7)], up = br && r.chance(.3f) ? side[r.i(7)] : wall, trim = r.chance(.75f) ? 0xf4f2ea : 0x4a3a30;
     const float H = std::max(2.6f, h.H - .4f), F = H / std::max(1, h.floors), b0 = .45f;
@@ -1323,11 +1335,11 @@
           if (free(p) && k % 4) prop(kind, p, kind == PR_BIKERACK ? atan2f(q.d.z, q.d.x) : kind == PR_BENCH ? atan2f(-n.x, n.z) : in ? atan2f(n.z, n.x) : atan2f(-n.z, -n.x));
         });
     }
-    static const int fk[TownTile::FX_N] = {PR_LAMP, PR_POSTTOP, PR_HYDRANT, PR_POLE, PR_POLELAMP, PR_STOP, PR_YIELD, PR_MAILBOX, PR_BIKERACK, PR_BENCH, PR_TRASH, PR_PHONE};
+    static const int fk[TownTile::FX_N] = {PR_LAMP, PR_POSTTOP, PR_HYDRANT, PR_POLE, PR_POLELAMP, PR_STOP, PR_YIELD, PR_MAILBOX, PR_BIKERACK, PR_BENCH, PR_TRASH, PR_PHONE, PR_LAMP2};
     for (auto &q : t.fixed) {
       bool stop = false;
       for (auto &s : mine) stop |= len(flat(s.p) - vec3{q.p.x, 0, q.p.y}) < 1.2f;
-      if (q.kind < TownTile::FX_N && !stop) prop(fk[q.kind], {q.p.x, CURB, q.p.y}, q.yaw);
+      if (q.kind < TownTile::FX_N && !stop) prop(q.kind == TownTile::FX_LAMP && len(q.p) > 850 ? PR_LAMPG : fk[q.kind], {q.p.x, CURB, q.p.y}, q.yaw);
     }
     static const int tk[] = {PR_TREE_A, PR_TREE_B, PR_TREE_C};
     for (auto &q : t.tree)
@@ -1342,7 +1354,7 @@
         const vec2 p = q.a + d * ((i + .5f) / n);
         if (doorstep(p)) continue;
         const vec2 u = d * (.5f / n);  // upright panels on a slope: down to the lower end
-        prop(PR_FENCE + q.kind % 4, {p.x, CURB + std::min(0.f, std::min(gTown.lift(p.x - u.x, p.y - u.y), gTown.lift(p.x + u.x, p.y + u.y)) - gTown.lift(p.x, p.y)), p.y}, yaw);
+        prop(q.kind == 4 ? (int)PR_FENCE3 : PR_FENCE + q.kind % 4, {p.x, CURB + std::min(0.f, std::min(gTown.lift(p.x - u.x, p.y - u.y), gTown.lift(p.x + u.x, p.y + u.y)) - gTown.lift(p.x, p.y)), p.y}, yaw);
       }
     }
   }
@@ -1463,7 +1475,7 @@
       const float L = len(flat(b - a)), flip = n.x + n.z * .37f < 0 ? -1.f : 1.f;  // so that a wire keeps its side from pole to pole
       for (int k = 0; k < 4; k++) {
         static const float at[] = {-1.05f, .35f, 1.05f, 0};
-        const vec3 o = n * (at[k] * flip) + vec3{0, k < 3 ? 9.62f : 6.52f, 0};
+        const vec3 o = n * (at[k] * flip) + vec3{0, k < 3 ? 12.17f : 6.52f, 0};
         const float sag = L * L * (k < 3 ? .00025f : .0004f);
         std::vector<vec3> p;
         for (int i = 0; i <= 5; i++) p.push_back(lerp(a, b, i / 5.f) + o - vec3{0, sag * i * (5 - i) * .16f, 0});
@@ -1523,6 +1535,7 @@
             if (Church c = churchPlan(h); c.open) steps.push_back(std::move(c));
     townLand(t, fine);
     townRoads(t, ids, fine);
+    townRails(t, fine);
     for (size_t i = 0; i < t.house.size(); i++) townStands(t, (int)i, fine);
     townThings(t, fine);
     townTrees(t, fine);

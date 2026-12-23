@@ -313,6 +313,7 @@ struct Deeds {
   }
   void step(float dt) {
     karma.hear(dt);
+    lowBridge.hear(dt);
     traffic.onCross = {0, 0, 0};
     if (hero.dead || hero.busted) stop();
     if (!gTown.on || hero.dead || hero.busted) return;

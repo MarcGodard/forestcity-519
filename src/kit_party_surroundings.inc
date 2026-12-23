@@ -314,7 +314,7 @@
       }
       case PR_POSTTOP: {
         MB m = mb();
-        m.st = S(0x24282a, M_METAL, .5f, 0, .2f);
+        m.st = S(0x8a9094, M_METAL, .5f, 0, .2f);
         m.cyl({0, 0, 0}, {0, .7f, 0}, .11f, .09f, 10, false);
         m.cyl({0, .7f, 0}, {0, 4.3f, 0}, .065f, .05f, 8, false);
         m.cyl({0, 4.3f, 0}, {0, 4.38f, 0}, .13f, .17f, 10);
@@ -329,11 +329,11 @@
       case PR_POLELAMP: {
         const bool lit = k == PR_POLELAMP;
         MB m = mb();
-        m.st = S(0x6a5a48, M_WOOD, .95f);
-        m.cyl({0, 0, 0}, {0, 10, 0}, .16f, .11f, 8);
+        m.st = S(0x9c948a, M_PLAIN, .95f);
+        m.cyl({0, 0, 0}, {0, 12.5f, 0}, .17f, .11f, 8);
         // the crossarm lies across the wires: along x, or along z where x is the way the light reaches
         const vec3 u = lit ? vec3{0, 0, 1} : vec3{1, 0, 0}, w{u.z, 0, u.x};
-        const vec3 a = vec3{0, 9.35f, 0} + w * .15f, h = u * 1.15f + w * .05f + vec3{0, .06f, 0};
+        const vec3 a = vec3{0, 11.9f, 0} + w * .15f, h = u * 1.15f + w * .05f + vec3{0, .06f, 0};
         m.bbox(a - h, a + h);
         m.st = S(0x8c9094, M_STONE, .4f);
         for (float s : {-1.05f, .35f, 1.05f}) m.cyl(a + u * s, a + u * s + vec3{0, .22f, 0}, .045f, .03f, 6);
@@ -413,6 +413,22 @@
         }
         break;
       }
+      case PR_LAMPG:
+      case PR_LAMP2:
+        greyLamp(k == PR_LAMP2 ? 2 : 1);
+        break;
+      case PR_FENCE3:
+        fence({-1.2f, 0, 0}, {1.2f, 0, 0}, 3);
+        break;
+      case PR_NET: {
+        MB m = mb();
+        m.st = S(0x1c2420, M_FENCE);
+        m.quadUV({-1.28f, .08f, 0}, {1.28f, .08f, 0}, {1.28f, .92f, 0}, {-1.28f, .92f, 0}, {0, 0, 2.56f, .84f});
+        m.st = S(0xf2f2ee, M_PLAIN, .8f);
+        m.bbox({-1.28f, .9f, -.02f}, {1.28f, .98f, .02f}, 0);
+        solid(SOL_BOX, {0, 0, 0}, {1.28f, 0, .04f}, 0, 0, .96f, .96f, SF_WOOD, true);
+        break;
+      }
       case PR_FENCE + 2:
         fence({-1.2f, 0, 0}, {1.2f, 0, 0}, 1.7f);
         break;
@@ -463,15 +479,15 @@
       case PR_BIG_END: {
         static const unsigned leaf[] = {0xb8862a, 0x6a7a30, 0xa84a22, 0x5a7034, 0x8a5a24, 0xb8862a, 0xb8862a, 0x8a5a24, 0x6a7a30, 0xa84a22, 0x5a7034};
         const int n = k - PR_YARD;
-        const float h = PROPS[k].h, w = h * .3f, t = PROPS[k].r;
+        const float h = PROPS[k].h, w = h * .36f, t = PROPS[k].r;
         MB m = mb();
-        m.st = S(0x4a3a2c, M_WOOD, .95f);
+        m.st = S(0x5a5046, M_PLAIN, .95f);
         m.cyl({0, 0, 0}, {0, h * .5f, 0}, t, t * .7f, 7, false);
         solid(SOL_CYL, {0, 0, 0}, {t + .02f, 0, t + .02f}, 0, 0, h * .5f, h * .5f, SF_WOOD, true);
         m.st = S(leaf[n], M_LEAF, .9f);
         for (int j = 0; j < 4; j++) {
           const float a = j * 1.7f + n, d = j ? w * .55f : 0;
-          m.crown({cosf(a) * d, h * (.55f + .09f * j), sinf(a) * d}, {w * .8f, h * .2f, w * .8f}, m.st.col, a);
+          m.crown({cosf(a) * d, h * (.43f + .115f * j), sinf(a) * d}, {w * .8f, h * .2f, w * .8f}, m.st.col, a);
         }
         break;
       }

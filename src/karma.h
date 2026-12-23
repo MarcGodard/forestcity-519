@@ -106,3 +106,30 @@ struct Karma {
   }
 };
 static Karma karma;
+
+// The railway bridge that eats trucks has a name in town and speaks for itself: of every one it catches with the player at the wheel.
+struct LowBridge {
+  float v = 0, rest = 0;
+  vec3 last{0, 0, 0};
+  int caught = 0;
+  void hear(float dt) {
+    rest -= dt;
+    const float was = v;
+    const vec3 was_ = flat(last);
+    last = hero.v;
+    v = len(flat(hero.v));
+    if (!gTown.on || !hero.riding() || hero.veh < 0 || rest > 0 || was < 3 || was - v < 2) return;
+    const VehSpec &s = cars.v[hero.veh].s();
+    for (auto &r : gTown.rail) {
+      if (!r.low() || (s.cls != VC_CAR) || (cars.v[hero.veh].kind != VK_TRUCK && cars.v[hero.veh].kind != VK_BUS)) continue;
+      const vec3 c = cars.v[hero.veh].p, nose = c + norm(was_) * s.half.x;
+      if (std::min(len(flat(c - r.mid())), len(flat(nose - r.mid()))) > 6.5f) continue;
+      static const char *const L[] = {"Another one. The sign says 3.3 metres. I have not moved since 1931.", "Truck: 0. Me: still here.", "I am not getting shorter. You are too tall.", "There were pipes, stripes and a sign. And yet.",
+                                      "Sorry about your roof, eh.", "Days since the last truck: 0."};
+      gDash.talk("THE TALBOT STREET BRIDGE", caught % 3 == 2 ? fmt("That makes %d of you today.", caught + 1) : std::string(L[(caught * 5) % 6]));
+      caught++;
+      rest = 12;
+    }
+  }
+};
+static LowBridge lowBridge;

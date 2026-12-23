@@ -9,7 +9,7 @@ Pages already here are not asked for again; delete the .part folder of a layer t
 import concurrent.futures as F, json, os, sys, time, urllib.parse, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-KEEP = ("Elevation", "VolumeCount", "MaxSpeed", "WallType", "SignCode", "PublicCartoSymbolType", "SidewalkType", "Rotation")
+KEEP = ("Elevation", "VolumeCount", "MaxSpeed", "WallType", "SignCode", "PublicCartoSymbolType", "SidewalkType", "Rotation", "PoleMaterial", "Year")
 
 
 def ask(url, tries=5, **q):

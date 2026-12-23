@@ -1575,6 +1575,46 @@
       if (i % 2 == 0) lights.push_back({xform(X, {d * .45f, y - .6f, z}), vec3{1, .93f, .8f} * 3.f, 11, {0, 0, 0}, 0});
     }
   }
+  // ---- tennis: the coloured ground of a row of courts, and each court with its lines, posts and net ----
+  void townPad(const TownLook &k, bool fine) {
+    const auto p = k.nums("pad");
+    if (p.size() < 8) return;
+    MB m = mb();
+    m.st = S(k.ink("col", 0x5c8a5c), M_PLAIN, .92f);
+    auto P = [&](int i) { return vec3{p[i * 2], CURB + .02f, p[i * 2 + 1]}; };
+    const bool up = cross(P(1) - P(0), P(2) - P(0)).y > 0;
+    up ? m.quad(P(0), P(1), P(2), P(3)) : m.quad(P(3), P(2), P(1), P(0));
+    if (!fine || !k.num("lights", 0)) return;
+    const vec3 c = (P(0) + P(1) + P(2) + P(3)) * .25f;
+    for (int i = 0; i < 4; i++) {
+      const vec3 q = P(i) + norm(c - P(i)) * 1.2f, d = c - q;
+      prop(PR_LAMPG, {q.x, CURB, q.z}, atan2f(d.z, d.x));
+    }
+  }
+  void townCourt(const mat4 &X, const TownLook &k, bool fine) {  // x along the court
+    const bool pickle = k.is("sport", "pickleball");
+    const float L = pickle ? 6.705f : 11.885f, W = pickle ? 3.05f : 5.485f, t = .05f, y = .034f;
+    lump(X, {-L - .05f, 0, -W - .05f}, {L + .05f, .028f, W + .05f}, S(k.ink("col", 0x41709c), M_PLAIN, .9f), 4);
+    if (!fine) return;
+    const Finish C = S(0xf0f0ec, M_PLAIN, .8f);
+    auto line = [&](float x0, float z0, float x1, float z1) { lump(X, {x0, 0, z0}, {x1, y, z1}, C); };
+    for (float s : {-1.f, 1.f}) {
+      line(std::min(s * L, s * (L - .1f)), -W, std::max(s * L, s * (L - .1f)), W);  // base line
+      line(-L, std::min(s * W, s * (W - t)), L, std::max(s * W, s * (W - t)));
+      const float serve = pickle ? 2.13f : 6.4f, in = pickle ? W : 4.115f;
+      line(s * serve - t * .5f, -in, s * serve + t * .5f, in);
+      if (!pickle) line(-L, s * in - t * .5f, L, s * in + t * .5f), line(s * L - (s > 0 ? .3f : 0), -t * .5f, s * L + (s > 0 ? 0 : .3f), t * .5f);
+      if (pickle) line(std::min(s * serve, s * L), -t * .5f, std::max(s * serve, s * L), t * .5f);
+    }
+    if (!pickle) line(-6.4f, -t * .5f, 6.4f, t * .5f);
+    const float R = W + (pickle ? .3f : .91f), yaw = atan2f(X.m[2], X.m[0]) + PI * .5f;
+    const int n = pickle ? 3 : 5;
+    MB m = mb();
+    m.X = X;
+    m.st = S(0x24382e, M_METAL, .5f);
+    for (float s : {-1.f, 1.f}) m.cyl({0, 0, s * R}, {0, 1.07f, s * R}, .045f, .045f, 8);
+    for (int i = 0; i < n; i++) prop(PR_NET, xform(X, {0, 0, (i + .5f - n * .5f) * 2 * R / n}), yaw);
+  }
   void townThings(const TownTile &t, bool fine) {
     for (auto &q : gTown.thing) {
       if (q.p.x < t.x0 || q.p.y < t.z0 || q.p.x >= t.x0 + Town::T || q.p.y >= t.z0 + Town::T) continue;
@@ -1649,6 +1689,9 @@
             if (i + 1 < n && y(i + 1) > 4.6f) bar({x(i), y(i), -z0}, {x(i + 1), y(i + 1), z0}, .04f), bar({x(i), y(i), z0}, {x(i + 1), y(i + 1), -z0}, .04f);
           }
       }
+      if (s == "railcross") townRailCross(X, q, fine);
+      if (s == "pad") townPad(k, fine);
+      if (s == "court") townCourt(X, k, fine);
       if (s == "helipad") townHelipad(X, k, fine);
       if (s == "board") townBoard(X, k, fine);
       if (s == "entrance") townEntrance(X, k, fine);
