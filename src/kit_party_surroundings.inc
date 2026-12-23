@@ -308,6 +308,33 @@
         solid(SOL_CYL, {0, 0, 0}, {.05f, 0, .05f}, 0, 0, 3, 3, SF_METAL, true);
         break;
       }
+      case PR_FENCE:
+      case PR_FENCE + 1: {
+        static const unsigned c[2][3] = {{0x7c6246, 0x73593e, 0x846a4c}, {0x807b72, 0x757067, 0x89847a}};
+        MB m = mb();
+        const auto &q = c[k - PR_FENCE];
+        for (int i = 0; i < 8; i++) {
+          m.st = S(q[i * 5 % 3], M_WOOD, .9f);
+          const float x = -1.2f + i * .3f, h = 1.74f + .015f * (i * 3 % 4);
+          m.quad({x, .04f, .02f}, {x + .3f, .04f, .02f}, {x + .3f, h, .02f}, {x, h, .02f});
+          m.quad({x + .3f, .04f, -.02f}, {x, .04f, -.02f}, {x, h, -.02f}, {x + .3f, h, -.02f});
+          m.quad({x, h, .02f}, {x + .3f, h, .02f}, {x + .3f, h, -.02f}, {x, h, -.02f});
+        }
+        m.st = S(q[1], M_WOOD, .9f);
+        m.bbox({-1.25f, 0, -.05f}, {-1.15f, 1.85f, .05f}, 4);
+        for (float y : {.35f, 1.4f}) m.bbox({-1.2f, y, .02f}, {1.2f, y + .09f, .055f}, 1 | 2);
+        solid(SOL_BOX, {0, 0, 0}, {1.2f, 0, .05f}, 0, 0, 1.76f, 1.76f, SF_WOOD, false);  // not thin: nobody sees through it
+        break;
+      }
+      case PR_FENCE_END: {
+        MB m = mb();
+        for (int i = 0; i < 3; i++) m.crown({-.8f + i * .8f, .74f, 0}, {.62f, .74f, .42f}, rgb(i & 1 ? 0x3f5a28 : 0x4a6630), i * 1.1f);
+        solid(SOL_BOX, {0, 0, 0}, {1.2f, 0, .3f}, 0, 0, 1.4f, 1.4f, SF_GRASS, false);
+        break;
+      }
+      case PR_FENCE + 2:
+        fence({-1.2f, 0, 0}, {1.2f, 0, 0}, 1.7f);
+        break;
       case PR_LAWNSIGN: {
         MB m = mb();
         m.st = S(0xe4e2da, M_PLAIN, .6f);

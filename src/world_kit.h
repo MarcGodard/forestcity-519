@@ -224,6 +224,8 @@ enum PropKind {
   PR_BIG_END = PR_BIG + 4,
   PR_NAMEPOST,  // street names at a corner; what is on it hangs on the prop's tag
   PR_LAWNSIGN,
+  PR_FENCE,  // a panel along x: boards, grey boards, chain link, hedge
+  PR_FENCE_END = PR_FENCE + 3,
   PR_COUNT
 };
 static bool gBehind = false;  // there is a mirror to look into: what lies behind the camera is seen as well
@@ -258,7 +260,9 @@ static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"S
                                         {"TREE", 900, .28f, 12.5f, true},   {"TREE", 900, .28f, 12.5f, true},   {"TREE", 900, .28f, 12.5f, true},
                                         {"TREE", 900, .28f, 12.5f, true},   {"TREE", 900, .28f, 12.5f, true},
                                         {"STREET SIGN", 15, .05f, 3.05f, true},
-                                        {"LAWN SIGN", 18, .85f, 1.5f, true}};
+                                        {"LAWN SIGN", 18, .85f, 1.5f, true},
+                                        {"FENCE", 38, 1.2f, 1.8f, true},    {"FENCE", 38, 1.2f, 1.8f, true},    {"FENCE", 24, 1.2f, 1.7f, true},
+                                        {"HEDGE", 60, 1.2f, 1.45f, true}};
 
 struct Kit {
   Mesh mesh, glass;
@@ -355,6 +359,10 @@ struct Kit {
   void settle() {
     std::vector<Prop> keep;
     for (Prop &q : props) {
+      if (q.kind >= PR_FENCE && q.kind <= PR_FENCE_END) {  // thousands, and put where nothing stands
+        keep.push_back(q);
+        continue;
+      }
       const float h = PROPS[q.kind].h;
       const bool tree = (q.kind >= PR_TREE_A && q.kind <= PR_TREE_C) || q.kind >= PR_YARD, tall = tree || q.kind == PR_LAMP;
       bool bad = false;

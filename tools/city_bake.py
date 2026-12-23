@@ -25,7 +25,7 @@ from shapely.ops import polygonize, unary_union
 
 import city_shops as shops
 
-VERSION = 5
+VERSION = 6
 T = 256.0          # tile
 Q = 64.0           # vertex steps a metre
 SHOULDER, RISE = 1.3, 2.5  # metres of gravel beside a country road, and of slope up to the fields
@@ -599,6 +599,20 @@ def pick(k, b):
     return [l[i] for i in t.query(b)] if t is not None else []
 
 
+def fences(b, open_, houses, q16):
+    """As the city surveyed them. Of what they are made is not known: boards and grey boards behind houses, else chain link. 3 is a hedge."""
+    o = []
+    for l, hedge in pick("fence", b):
+        g = less(l.simplify(.15).intersection(b), open_); m = l.interpolate(.5, normalized=True)
+        u = rnd(int(m.x / 40), int(m.y / 40), 7)
+        kind = 3 if hedge else (0 if u < .5 else 1 if u < .8 else 2) if shapely.contains_xy(houses, m.x, m.y) else 2
+        for q in getattr(g, "geoms", [g]):
+            if q.geom_type == "LineString":
+                C_ = [q16(a) for a in q.coords]
+                o += [(*a, *e, kind) for a, e in zip(C_, C_[1:]) if math.dist(a, e) > .5 * Q]
+    return o
+
+
 def tile(ij):
     i, j = ij
     x0, z0 = G.x0 + i * T, G.z0 + j * T
@@ -727,6 +741,8 @@ def tile(ij):
                   struct.pack("<B", len(cp)) + b"".join(struct.pack("<B", len(q)) + bytes(q) for q in cp))
     out += struct.pack("<H", len(bl)) + b"".join(bl)
     out += struct.pack("<H", len(sh)) + b"".join(struct.pack("<HBBBH", *q) for q in sorted(sh))
+    fe = fences(b, unary_union([road.buffer(.3), serv, blds]), prepared(unary_union([q[0].buffer(24, quad_segs=2) for q in pick("bld", M) if q[1] & 63 in (HOUSE, ROW)] or [Polygon()])), q16)
+    out += struct.pack("<H", len(fe)) + b"".join(struct.pack("<hhhhB", *f) for f in fe)
     # trees: mapped ones, woods, street trees and yards
     tr = []
     full = unary_union([road, serv, walk, water, blds, lot]).buffer(1.2)
@@ -757,6 +773,16 @@ def tile(ij):
                 if not shapely.contains_xy(tight, x, z): add(x, z, int(u * 1000) % 5, (178 if aged else 118) + int(u * 7919) % (75 if aged else 60))
     out += struct.pack("<H", len(tr)) + b"".join(struct.pack("<hhBB", *t) for t in tr)
     return ij, zlib.compress(bytes(out), 9), ras
+
+
+def opened(name, layer):  # what tools/city_open.py fetched
+    p = f"{ROOT}/citydata/{name}/open/{layer}.json"
+    if not os.path.exists(p): return []
+    with open(p) as f: return json.load(f)
+
+
+def prepared(g):
+    shapely.prepare(g); return g
 
 
 def tree(l, f=lambda g: g): return (STRtree([f(g) for g in l]) if l else None, l)
@@ -819,6 +845,7 @@ def main():
     rnds = [Point(c.xy(q["lat"], q["lon"])) for q in c.el if q["type"] == "node" and q.get("tags", {}).get("highway") == "turning_circle"]
     trees = [Point(c.xy(q["lat"], q["lon"])) for q in c.el if q["type"] == "node" and q.get("tags", {}).get("natural") == "tree"]
     c.tree = {"road": tree(roads, lambda r: LineString(r["p"])), "bld": tree(B, lambda q: q[0]), "round": tree(rnds), "cross": tree(cross), "tree": tree(trees),
+"fence": tree([(LineString([c.xy(*p) for p in l]), k == "hedge") for k in ("fence", "hedge") for _, l in opened(name, k) if len(l) > 1], lambda q: q[0]),
               "lu": tree(c.lu, lambda q: q[0])}
     for k in ("service", "stream", "path", "dirt"): c.tree[k] = tree(A[k], lambda q: q[0])
     for k in ("water", "lot", "paved", "green", "park", "sand", "pitch", "wood", "farm"): c.tree[k] = tree(A[k])
