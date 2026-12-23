@@ -36,7 +36,7 @@ struct VehSpec {
   vec3 seat, door;
   int value;  // seat: driver's hips; door: where a person stands to get in (left side is -z). value in dollars
 };
-static const VehSpec VEH[VK_N] = {
+static VehSpec VEH[VK_N] = {
     {"Yellow Cab",      VC_CAR, {2.64f, .62f, .97f}, .80f, .33f, .22f, 1.56f, -1.42f, .80f, 1780, 157, 47, 1.00f, .95f, .60f, .52f, 0, 5, {.10f, .62f, -.38f},
      {.25f, 0, -1.55f}, 9000},
     {"Senator",         VC_CAR, {2.64f, .62f, .97f}, .80f, .33f, .22f, 1.56f, -1.42f, .80f, 1650, 150, 52, 1.02f, .95f, .60f, .50f, 0, 5, {.10f, .62f, -.38f},
@@ -145,6 +145,19 @@ static const VehSpec VEH[VK_N] = {
      2,          {-.22f, .76f, 0}, {-.15f, 0, -.7f},   2400},
     {"BMX", VC_BICYCLE,       {.80f, .40f, .30f}, .52f, .25f, .05f, .48f, -.46f, 0, 92, 1.1f, 13.5f, 1.05f, .85f, .75f, .85f, 0,
      1,     {-.18f, .78f, 0}, {-.1f, 0, -.65f},   300}};
+
+// A city pack's bus is today's forty-foot one, longer at both ends than the one New York has. Before anything is built from the table.
+static constexpr float BUS_MORE = .55f;
+static void fitBus() {
+  if (!gTown.on) return;
+  VehSpec &s = VEH[VK_BUS];
+  s.half.x = 5.65f + BUS_MORE;
+  s.axF = 4.0f;
+  s.axR = -3.2f;
+  s.mass = 13000;
+  s.seat.x = 4.75f + BUS_MORE;
+  s.door.x = 4.9f + BUS_MORE;
+}
 
 // ---- the soft body: LX x LY x LZ nodes spread over the body box; d is how far each has moved, in the body frame ----
 struct Dent {
@@ -1903,6 +1916,25 @@ struct CarBuild {
         d.bowR = .04f;
         d.bowT = .10f;
         d.edge = .22f;
+        if (gTown.on) {  // a city's bus is a box: flat ends, tight corners, an upright windscreen, hardly any arch in the roof
+          d.plan = {{5.65f, 0},     {5.648f, .6f},  {5.63f, 1.0f},   {5.57f, 1.17f},  {5.42f, 1.25f},  {4.15f, 1.268f}, {0, 1.27f},
+                    {-4.6f, 1.27f}, {-5.45f, 1.262f}, {-5.60f, 1.21f}, {-5.645f, 1.08f}, {-5.65f, .7f}, {-5.65f, 0}};
+          d.A[0] = {5.54f, 1.19f};
+          d.A[1] = {5.53f, 2.1f};
+          d.A[2] = {5.43f, 2.92f};
+          d.C[2] = {-5.55f, 2.92f};
+          d.crown = .05f;
+          d.roofW = 1.17f;
+          d.bulge = .02f;
+          d.bowF = .045f;
+          d.bowR = .01f;
+          d.bowT = .035f;
+          d.edge = .10f;
+          auto more = [](float &x) { x += fabsf(x) < 4.9f ? 0 : x > 0 ? BUS_MORE : -BUS_MORE; };
+          for (auto *l : {&d.plan, &d.sh, &d.ctr})
+            for (auto &q : *l) more(q.x);
+          for (int i = 0; i < 3; i++) more(d.A[i].x), more(d.C[i].x);
+        }
         break;
       default:  // body-on-frame four-door, long, wide and upright: taxi, police car and, stretched, the limousine
         d.plan = {{2.64f, 0},    {2.63f, .30f},  {2.585f, .60f},  {2.47f, .79f},  {2.22f, .895f},  {1.56f, .945f}, {.6f, .965f},
@@ -3031,20 +3063,21 @@ struct CarBuild {
   }
   void busSide(float q_, const std::vector<vec2> &gaps) {  // lower panels and windows of one side, leaving out the doors. q_ = 1 right
     const CarDef &c = sh.d;
-    const float yW = 1.30f, h0 = .02f, h1 = .70f;
+    const float yW = 1.30f, h0 = .02f, h1 = .70f, xw = town ? -5.22f : -5.44f;  // xw: where the windows end
     Mesh t;
     Pen k(&t);
     k.hy = 1;
+    auto topW = [&](float x) { return town ? sh.sh(sh.uOf(x)) + .05f * sat((5.7f - x) * 2) : yW; };  // the belt drops towards the windscreen, and the panel with it
     auto solid = [&](float a, float b) {
       k.m.st = paint;
-      k.grid(cols(a, b), hi ? Cuts{0, .2f, .4f, .6f, .8f, 1} : Cuts{0, .5f, 1}, [&](float x, float v) { return sh.side(x, lerp(low(x), yW, v)); });
+      k.grid(cols(a, b), hi ? Cuts{0, .2f, .4f, .6f, .8f, 1} : Cuts{0, .5f, 1}, [&](float x, float v) { return sh.side(x, lerp(low(x), topW(x), v)); });
     };
-    std::vector<float> e{-5.44f};
+    std::vector<float> e{xw};
     for (auto &g : gaps) {
       e.push_back(g.x);
       e.push_back(g.y);
     }
-    e.push_back(5.30f);
+    e.push_back(5.30f + N);
     auto G = [&](float x, float h, float d) {
       vec3 p = sh.G(sh.sX(x, x, h), h);
       p.z -= d;
@@ -3052,12 +3085,12 @@ struct CarBuild {
     };
     for (size_t i = 0; i + 1 < e.size(); i += 2) {
       float a = e[i], b = e[i + 1];
-      solid(a, b);
+      solid(town && a == xw ? -5.47f - N : a, b);
       k.m.st = paint;
       k.grid(cuts(a, b, step * 2), {0, h0}, [&](float x, float h) { return G(x, h, 0); });
-      int m = std::max(1, (int)((b - a) / 1.45f + .5f));
+      int m = std::max(1, (int)((b - a) / (town ? 1.25f : 1.45f) + .5f));
       for (int j = 0; j < m; j++) {
-        float x0 = lerp(a, b, (float)j / m), x1 = lerp(a, b, (j + 1.f) / m), pw = .045f;
+        float x0 = lerp(a, b, (float)j / m), x1 = lerp(a, b, (j + 1.f) / m), pw = town ? .075f : .045f;
         k.m.st = S(0x101214, M_PLAIN, .35f);
         if (!hi) {
           k.m.st = pane;
@@ -3067,8 +3100,8 @@ struct CarBuild {
         k.grid(
             {x0, x0 + pw, x1 - pw, x1}, {h0, h0 + .02f, h1 - .02f, h1}, [&](float x, float h) { return G(x, h, 0); }, 0,
             [](int i_, int j_) { return i_ == 1 && j_ == 1; });
-        k.m.st = S(0x7a7e82, M_METAL, .4f, 0, .6f);
-        k.grid({x0 + pw, x1 - pw}, {h1 - .19f, h1 - .175f}, [&](float x, float h) { return G(x, h, -.004f); });
+        k.m.st = town ? S(0x101214, M_PLAIN, .35f) : S(0x7a7e82, M_METAL, .4f, 0, .6f);
+        k.grid({x0 + pw, x1 - pw}, {h1 - (town ? .25f : .19f), h1 - (town ? .22f : .175f)}, [&](float x, float h) { return G(x, h, -.004f); });
         Mesh pt;
         Pen pk(&pt);
         pk.m.st = pane;
@@ -3077,80 +3110,318 @@ struct CarBuild {
       }
     }
     k.m.st = paint;
-    k.grid(cuts(-5.50f, 5.40f, hi ? .4f : 1.6f), hi ? Cuts{h1, .78f, .86f, .92f, .96f, 1} : Cuts{h1, .9f, 1}, [&](float x, float h) {
+    k.grid(cuts(-5.50f - N, town ? 5.56f + N : 5.40f, hi ? .4f : 1.6f), hi ? Cuts{h1, .78f, .86f, .92f, .96f, 1} : Cuts{h1, .9f, 1}, [&](float x, float h) {
       float st = clampf(sh.sX(x, x, h), 0, 1);
       return sh.G(st, h);
     });
-    k.m.st = S(0x1a4a9a, M_METAL, .3f, 0, 0);
-    for (size_t i = 0; i + 1 < e.size(); i += 2) {
-      k.grid(cuts(e[i], e[i + 1], .5f), {1.17f, 1.27f}, [&](float x, float w) { return sh.side(x, w, .003f); });
+    if (town)
+      townSide(k, q_, xw, e);
+    else {
+      k.m.st = S(0x1a4a9a, M_METAL, .3f, 0, 0);
+      for (size_t i = 0; i + 1 < e.size(); i += 2) {
+        k.grid(cuts(e[i], e[i + 1], .5f), {1.17f, 1.27f}, [&](float x, float w) { return sh.side(x, w, .003f); });
+      }
     }
     k.m.st = S(0x101214, M_PLAIN, .35f);
-    k.grid(lin(5.30f, 5.50f, 2), lin(0, h1, 4), [&](float x, float h) {
+    k.grid(lin(5.30f + N, town ? 5.56f + N : 5.50f, 2), lin(0, h1, 4), [&](float x, float h) {
       float st = clampf(sh.sX(x, x, h), 0, .999f);
       return sh.G(st, h);
     });
     k.m.st = paint;
-    k.grid(lin(5.30f, 5.45f, 2), {0, .5f, 1}, [&](float x, float v) { return sh.side(x, lerp(c.yF, yW, v)); });
-    k.grid(lin(-5.56f, -5.44f, 2), lin(0, h1, 4), [&](float x, float h) { return sh.G(clampf(sh.sX(x, x, h), 0, 1), h); });
+    k.grid(lin(5.30f + N, 5.45f + N, 2), {0, .5f, 1}, [&](float x, float v) { return sh.side(x, lerp(c.yF, topW(x), v)); });
+    k.grid(lin(-5.56f - N, -5.44f - N, 2), lin(0, town ? 1 : h1, 4), [&](float x, float h) { return sh.G(clampf(sh.sX(x, x, h), 0, 1), h); });
     addMesh(o.body, t, q_ < 0);
   }
-  void bus() {
-    const CarDef &c = sh.d;
-    hasLid[0] = hasLid[1] = false;
-    const std::vector<vec2> doors{{-.62f, .62f}, {4.42f, 5.22f}};
-    setHelm(.34f, .40f);
-    o.helmTilt = 1.05f;
-    o.helmR = .25f;
-    inner = S(0x7a7e80, M_PLAIN, .8f);
-    busSide(-1, {});
-    busSide(1, doors);
-    lipAndWell(o.body, false);
-    lipAndWell(o.body, true);
-    rocker(o.body, trim);
-    // nose: windscreen, destination box, lamps, bumper with the bicycle rack folded up
-    screen(false, o.body, o.pane[VP_GLASS_F], .0f, .03f, .02f, .30f);
-    {
-      MB m(&o.body);
-      vec3 a = sh.screen(false, 0, .86f), b = sh.screen(false, 0, .94f);
-      vec3 up = norm(b - a), nn = norm(cross(vec3{0, 0, -1}, up));
-      if (nn.x < 0) nn = -nn;
-      mat4 X = mTrans(a + nn * .012f) * mQuat(qbasis(cross(up, nn), up));
-      m.X = X;
-      m.st = S(0x060606, M_PLAIN, .2f);
-      m.box({0, 0, 0}, {.86f, .16f, .008f});
-      m.X = mat4();
-      if (hi)
-        for (int i = 0; i < 4; i++) flag(o.livery[i], X * mTrans({0, 0, .010f}), 1.62f, .23f, CarSigns::busDest[i % 3], .10f);
+  // The bus of a city pack: a low-floor one with black glass all round, a hood over the tanks on its roof, and two bands of colour, broken by a slanted sign
+  // behind the front wheel. "bus_band", "bus_band2" and "bus_name" in the city's file; without them those of London, Ontario.
+  const bool town = gTown.on;
+  const float N = town ? BUS_MORE : 0;  // how much further out its two ends are
+  static constexpr float BAND[4] = {.81f, .94f, .965f, 1.10f};  // heights of the lower and the upper band
+  Finish band(int i) const { return S(i ? gTown.ink("bus_band", 0x1f55b5) : gTown.ink("bus_band2", 0x00614f), M_PLAIN, .3f); }
+  void townSide(Pen &k, float q_, float xw, const std::vector<float> &e) {
+    auto G = [&](float x, float h, float off) {
+      vec3 p = sh.G(clampf(sh.sX(x, x, h), 0, 1), h);
+      p.z += off;
+      return p;
+    };
+    // behind the last window: body colour up to the roof, and on the left the engine breathes through slats
+    k.m.st = paint;
+    k.grid(cuts(-5.44f - N, xw, step * 2), lin(0, .70f, n(6)), [&](float x, float h) { return G(x, h, 0); });
+    if (q_ < 0) {
+      k.m.st = S(0x2a2d30, M_PLAIN, .6f);
+      for (int i = 0, m = hi ? 9 : 1; i < m; i++) {
+        const float w = .84f + i * .05f;
+        k.grid(lin(-5.40f - N, -4.86f - N, 6), {w, hi ? w + .034f : 1.27f}, [&](float x, float y) { return sh.side(x, y, hi && y > w ? .014f : .004f); });
+      }
     }
-    const float w0 = .82f, w1 = 1.0f;
-    fascia(o.body, false, 0, sh.uOf(5.44f), c.yF + .006f, {{.72f, 1.10f, w0, w1}}, paint, false);
-    both(o.body, [&](Pen &k) {
+    if (hi) {  // the last window's lower corner is cut off at a slant
       k.m.st = paint;
-      k.grid(lin(0, sh.uOf(5.42f), n(10)), {0, 1}, [&](float t, float v) {
-        vec3 p = F(t, sh.sh(t) - c.rs), q_ = sh.screen(false, clampf(p.z / sh.G(0, 0).z, 0, 1), 0);
-        return lerp(p, q_, v);
+      const float c = q_ < 0 ? .95f : .70f;
+      k.grid(lin(0, 1, 12), lin(0, 1, 6), [&](float a, float v) { return G(xw - .02f + c * a - .10f * (1 - a), lerp(-.02f, .56f * (1 - a), v), .024f * std::min(1.f, .2f + a * 8)); });
+      k.m.st = S(0x101214, M_PLAIN, .35f);
+      k.grid(lin(0, 1, 6), {0, 1}, [&](float a, float v) { return G(xw - .02f + c * a, .56f * (1 - a) + .045f * v, .025f); });
+    }
+    for (float ax : {sh.d.axF, sh.d.axR}) {
+      k.m.st = S(0x17191b, M_PLAIN, .7f);
+      const float a0 = -.10f;
+      k.grid(lin(a0, PI - a0, n(20)), {0, 1}, [&](float a, float v) {
+        const float r = sh.d.ra + lerp(-.004f, .065f, v);
+        return sh.side(ax + cosf(a) * r, sh.d.wy + sinf(a) * r, .016f);
       });
-    });
-    headlamp(.72f, 1.10f, w0, w1, .08f, {{.80f, .91f, .065f}, {.95f, .91f, .065f}}, 1.03f, 1.10f);
-    bumper(false, .32f, c.yF, 0, 0, 0, trim, .03f);
-    bumper(true, .34f, c.yR, 0, 0, 0, trim, .03f);
-    if (hi) {
-      MB m(&o.part[VP_BUMP_F]);
-      m.st = S(0x2a2c2e, M_METAL, .5f, 0, .3f);
-      for (float y : {.62f, .82f, 1.02f}) m.tube({{5.76f, y, -.62f}, {5.76f, y, .62f}}, .014f, 6);
-      for (float z : {-.62f, -.2f, .2f, .62f}) m.tube({{5.74f, .56f, z}, {5.76f, 1.04f, z}}, .014f, 6);
     }
+    // Slants lean the same way for whoever looks at them, so forwards on the right side and back on the left.
+    const float lean = .55f * q_, mid = 2.75f;
+    auto slab = [&](int c, float x0, float x1, float w0, float w1, bool s0, bool s1) {
+      if (x1 - x0 < .03f) return;
+      k.m.st = band(c);
+      k.grid(cuts(x0, x1, hi ? .06f : .3f), {0, 1}, [&](float x, float v) {
+        const float a = sat((x - x0) / (x1 - x0)), t = (s0 ? 1 - a : 0) + (s1 ? a : 0), y = std::max(lerp(w0, w1, v), std::min(low(x) + .02f, w1)),
+                    X = x + lean * (y - BAND[0]) * std::min(t, 1.f);
+        return sh.side(X, y, .004f);
+      });
+    };
+    for (size_t i = 0; i + 1 < e.size(); i += 2)
+      for (int c = 0; c < 2; c++) {
+        const float a = e[i], b = std::min(e[i + 1], 5.30f + N), w0 = BAND[c * 2], w1 = BAND[c * 2 + 1];
+        if (a < mid && b > mid) {
+          if (a == xw) {  // the left side has no door between: the same sweep over the rear wheel
+            if (!c) slab(0, sh.d.axR - .95f, sh.d.axR + .42f, w0, 1.25f, true, true);
+            slab(c, sh.d.axR + (c ? .62f : .30f), mid - .30f, w0, w1, c, true);
+          } else
+            slab(c, a, mid - .30f, w0, w1, false, true);
+          slab(c, mid + .30f, b, w0, w1, true, false);
+        } else if (a == xw) {  // over the rear wheel the blue ends and the green sweeps up to the window
+          if (!c) slab(c, sh.d.axR - .95f, sh.d.axR + .42f, w0, 1.25f, true, true);
+        } else
+          slab(c, a, b, w0, w1, false, false);
+      }
+    for (int c = 0; c < 2; c++) slab(c, mid + (c ? .03f : -.25f) * q_ - (q_ < 0 ? .22f : 0), mid + (c ? .03f : -.25f) * q_ + (q_ < 0 ? 0 : .22f), BAND[0], BAND[3], true, true);
+    // the same two colours over the roof edge near the tail
+    for (int c = 0; c < 2; c++) {
+      k.m.st = band(c);
+      const float x0 = (c ? -3.95f : -4.50f) - N + .1f;
+      k.grid(cuts(x0, x0 + .48f, .16f), lin(.735f, .995f, n(12)), [&](float x, float h) { return G(x, h, .004f); });
+    }
+  }
+  void townSkirt() {  // the bumpers end at the corners: from there to the wheels it is body
+    for (int q_ : {1, -1})
+      for (bool r : {false, true}) {
+        if (q_ > 0 && !r) continue;  // the front door
+        Mesh t;
+        Pen k(&t);
+        k.m.st = paint;
+        const float a = r ? -5.42f - N : sh.d.axF + sh.d.ra, b = r ? sh.d.axR - sh.d.ra : 5.30f + N;
+        k.grid(cuts(a, b, step), lin(0, 1, n(6)), [&](float x, float v) {
+          const float w = lerp(.36f, .775f, v), X = r ? std::min(x, archX(w, true, true) - .004f) : std::max(x, archX(w, false, false) + .004f);
+          return sh.side(X, w, .026f);
+        });
+        addMesh(o.part[r ? VP_BUMP_R : VP_BUMP_F], t, q_ < 0);
+      }
+  }
+  void townNose() {  // the bands go on round the front, over the lamps and between them
     both(o.body, [&](Pen &k) {
-      k.m.st = S(0x1a4a9a, M_METAL, .3f, 0, 0);
-      k.grid(cuts(0, sh.L - sh.uOf(-5.44f), step * 1.6f), {1.17f, 1.27f}, [&](float t, float w) { return B(t, w, -.004f); });
+      for (int c = 0; c < 2; c++) {
+        k.m.st = band(c);
+        const float te = sh.uOf(5.30f + N), t0 = .36f;
+        k.grid(cuts(t0, c ? te : .665f, step * .7f), {BAND[c * 2], BAND[c * 2 + 1]}, [&](float t, float w) { return F(t, std::min(w, sh.sh(t) - sh.d.rs), -.004f); });
+      }
     });
-    // tail: panelled, with the engine grille and round lamps
-    both(o.body, [&](Pen &k) {
-      k.m.st = paint;
-      k.grid(cuts(0, sh.L - sh.uOf(-5.44f), step * 1.6f), hi ? Cuts{c.yR + .004f, .95f, 1.12f, 1.28f} : Cuts{c.yR + .004f, 1.28f},
-             [&](float t, float w) { return B(t, w); });
+    Pen k(&o.body);  // the slanted sign again; b runs from the right to the left of the bus
+    for (int c = 0; c < 2; c++) {
+      k.m.st = band(c);
+      const float b0 = c ? -.20f : .06f;
+      k.grid({b0, b0 + .11f, b0 + .22f}, {BAND[0], BAND[3]}, [&](float b, float w) {
+        const float t = b - .55f * (w - BAND[0]) + .06f;
+        vec3 p = F(fabsf(t), std::min(w, sh.sh(fabsf(t)) - sh.d.rs), -.004f);
+        if (t < 0) p.z = -p.z;
+        return p;
+      });
+    }
+  }
+  // White brow with its marker lights over the sign, the bar down the middle of the windscreen, two big wipers.
+  void townBrow() {
+    Pen k(&o.body);
+    k.hy = 1;
+    k.m.st = paint;
+    k.grid(lin(-1, 1, n(14)), lin(0, 1, n(4)), [&](float b, float v) {
+      vec3 p = sh.screen(false, b, lerp(.925f, 1, v));
+      p.x += .012f + .022f * sinf(v * PI);
+      return p;
     });
+    if (!hi) return;
+    for (float b : {-.84f, -.13f, 0.f, .13f, .84f}) {
+      k.m.st = S(0xe8791a, M_PLAIN, .2f);
+      k.m.roundBox(sh.screen(false, b, .968f) + vec3{.036f, 0, 0}, {.012f, .018f, .045f}, .008f);
+    }
+    k.m.st = S(0x0b0c0d, M_PLAIN, .3f);
+    k.grid({-.014f, .014f}, lin(.02f, .79f, 6), [&](float b, float h) { return sh.screen(false, b, h) + vec3{.006f, 0, 0}; });
+    k.m.st = S(0x141517, M_PLAIN, .5f);
+    for (float q_ : {-1.f, 1.f}) {
+      auto at = [&](float b, float h, float off) { return sh.screen(false, b * q_, h) + vec3{off, 0, 0}; };
+      k.m.cyl(at(.50f, .0f, .02f), at(.50f, .0f, .07f), .030f, .024f, 8);
+      k.m.cyl(at(.50f, .0f, .060f), at(.20f, .38f, .050f), .012f, .009f, 6);
+      k.m.cyl(at(.47f, .0f, .050f), at(.17f, .38f, .042f), .007f, .007f, 6);
+      k.m.cyl(at(.27f, .12f, .022f), at(.11f, .62f, .022f), .012f, .010f, 6);
+    }
+  }
+  void townMirrors() {  // tall boxes hanging from the corners of the roof
+    pair(o.part[VP_DOOR_FL], o.part[VP_DOOR_FR], [&](Pen &k) {
+      const vec3 c{6.24f, 2.02f, 1.47f}, h{.055f, .23f, .115f};
+      k.m.st = S(0x141517, M_PLAIN, .45f);
+      if (!hi) {
+        k.m.box(c, h, 0);
+        return;
+      }
+      k.m.roundBox(c, h, .045f);
+      k.m.tube({{6.00f, 2.66f, 1.15f}, {6.12f, 2.68f, 1.36f}, {6.22f, 2.58f, 1.46f}, {6.23f, 2.20f, 1.47f}}, .017f, 7);
+      k.m.tube({{6.02f, 2.52f, 1.17f}, {6.14f, 2.52f, 1.38f}, {6.22f, 2.44f, 1.46f}}, .013f, 6);
+      k.m.st = S(0x9fb0bc, M_METAL, .03f, 0, 1);
+      k.m.box({c.x - h.x - .001f, c.y + .04f, c.z}, {.002f, .16f, .092f});
+      k.m.st = S(0xe8791a, M_PLAIN, .2f);
+      k.m.box({c.x + .01f, c.y + .02f, c.z + h.z}, {.028f, .055f, .004f});
+    });
+  }
+  // The tail: an engine door under a closed upper half with a small grille and the route, a stack of four round lamps at each side.
+  void townTail() {
+    Pen k(&o.body);
+    k.hy = 1;
+    k.m.st = paint;
+    k.grid(lin(-1, 1, n(14)), lin(0, 1, n(8)), [&](float b, float h) { return sh.screen(true, b, h); });
+    auto T = [&](float b, float h, float off) {
+      vec3 p = sh.screen(true, b, h);
+      p.x -= off;
+      return p;
+    };
+    k.m.st = S(0x15181b, M_PLAIN, .5f);
+    for (int i = 0, m = hi ? 6 : 1; i < m; i++) {
+      const float h = .735f + i * .030f, hh = hi ? .021f : .17f;
+      k.grid({-.68f, -.36f, -.05f}, {h, h + hh}, [&](float b, float hq) { return T(b, hq, .004f + (hi && hq > h ? .014f : 0)); });
+    }
+    k.grid({.06f, .32f, .60f}, {.725f, .915f}, [&](float b, float h) { return T(b, h, .006f); });
+    if (hi) {
+      const Finish seam = S(0x6d706f, M_PLAIN, .7f), red = S(0xa81418, M_PLAIN, .15f);
+      k.m.st = seam;
+      k.grid(lin(-.80f, .80f, 8), {.030f, .036f}, [&](float b, float h) { return T(b, h, .003f); });
+      k.grid(lin(-.80f, .80f, 8), {.690f, .695f}, [&](float b, float h) { return T(b, h, .003f); });
+      for (float b : {-.80f, .80f}) k.grid({b - .003f, b + .003f}, lin(.036f, .69f, 4), [&](float b_, float h) { return T(b_, h, .003f); });
+      for (float b : {-.80f, -.09f, 0.f, .09f, .80f}) {
+        k.m.st = red;
+        k.m.roundBox(T(b, .962f, .010f), {.010f, .016f, .040f}, .007f);
+      }
+      both(o.body, [&](Pen &q) {
+        q.m.st = seam;
+        q.grid({.885f, .892f}, lin(.80f, 1.30f, 4), [&](float t, float w) { return B(t, w, -.003f); });
+        q.m.st = S(0x2a2d30, M_PLAIN, .5f);
+        q.grid({.62f, .72f}, {1.16f, 1.21f}, [&](float t, float w) { return B(t, w, -.004f); });
+      });
+    }
+    static const struct {
+      float y;
+      unsigned off, on;
+      int l, r;
+      float e;
+    } lamp[] = {{1.235f, 0x9a1016, 0xa80f12, LT_TAIL, LT_TAIL, 0},
+                {1.115f, 0x9a1016, 0xff2214, LT_BRAKE, LT_BRAKE, .28f},
+                {.995f, 0xc46a12, 0xff9a1e, LT_IND_L, LT_IND_R, .3f},
+                {.875f, 0xc9ced0, 0xf4f8ff, LT_REV, LT_REV, .25f}};
+    const float t = 1.0f;
+    for (auto &q : lamp) {
+      both(o.body, [&](Pen &p) {
+        p.m.st = S(0x1a1c1e, M_PLAIN, .5f);
+        p.turn(B(t, q.y, -.001f), {-1, 0, 0}, {{.060f, 0}, {.056f, .010f}, {.050f, .010f}}, n(16) + 4);
+        p.m.st = S(q.off, M_PLAIN, .1f);
+        p.turn(B(t, q.y, -.002f), {-1, 0, 0}, {{.052f, 0}, {.035f, .014f}, {.001f, .018f}}, n(16) + 4);
+      });
+      pair(o.lit[q.l], o.lit[q.r], [&](Pen &p) {
+        p.m.st = S(q.on, M_GLOW, .5f, q.e);
+        p.turn(B(t, q.y, -.009f), {-1, 0, 0}, {{.050f, 0}, {.035f, .014f}, {.001f, .018f}}, 12);
+      });
+    }
+    o.tail = B(t, 1.18f);
+  }
+  void townHood() {  // over the tanks and fans: rises behind the windscreen, ends past the middle
+    Pen k(&o.body);
+    k.hy = 0;
+    k.m.st = S(0xf4f4f0, M_CARPAINT, .42f);
+    k.grid(hi ? lin(.004f, .56f, 40) : Cuts{.004f, .05f, .10f, .16f, .50f, .56f}, hi ? lin(-1, 1, 20) : Cuts{-1, -.9f, -.6f, .6f, .9f, 1}, [&](float s_, float b) {
+      vec3 p = sh.roof(s_, b * .93f);
+      p.y += -.015f + .33f * smooth(.0f, .13f, s_) * smooth(.56f, .515f, s_) * sqrtf(std::max(0.f, 1 - powf(fabsf(b), 7)));
+      return p;
+    });
+    k.m.st = S(0xdcdcd8, M_PLAIN, .6f);
+    k.m.roundBox({-4.6f, 3.05f, 0}, {.75f, .07f, .70f}, .05f);
+    k.m.st = S(0x4a4238, M_METAL, .6f, 0, .5f);
+    if (hi) k.m.cyl({-5.75f, 2.95f, -.8f}, {-5.75f, 3.22f, -.8f}, .06f, .06f, 10);
+  }
+  void townLivery(Mesh &d, int i) {
+    MB m(&d);
+    // name and number in the white over the windows
+    for (int q_ : {1, -1}) {
+      m.st = S(0xffffff, M_SIGN, .4f);
+      auto print = [&](float x, float W, float h0_, float h1_, vec4 uv) {
+        const int nx = 10, ny = 4;
+        auto P = [&](float a, float b) {
+          const float X = x + (a - .5f + (b - .5f) * .03f / W) * W * q_, h = lerp(h0_, h1_, b);
+          vec3 p = sh.G(clampf(sh.sX(X, X, h), 0, 1), h);
+          return vec3{p.x, p.y, (p.z + .006f) * q_};
+        };
+        for (int y = 0; y < ny; y++)
+          for (int z = 0; z < nx; z++) {
+            const float a = (float)z / nx, b = (float)y / ny, a1 = (z + 1.f) / nx, b1 = (y + 1.f) / ny;
+            m.quadUV(P(a, b), P(a1, b), P(a1, b1), P(a, b1), {lerp(uv.x, uv.z, a), lerp(uv.y, uv.w, b), lerp(uv.x, uv.z, a1), lerp(uv.y, uv.w, b1)});
+          }
+      };
+      print(2.6f, 1.70f, .735f, .865f, CarSigns::busName);
+      print(5.10f, .34f, .755f, .835f, CarSigns::busNo[i]);
+      print(-5.72f, .34f, .755f, .835f, CarSigns::busNo[i]);
+      if (i % 2) decal(d, sh.uOf(1.55f), .955f, 1.75f, .38f, CarSigns::busAd[(i + (q_ > 0)) % 4], q_, 0, {1, 1, 1}, .010f, 8);
+    }
+    // black glass over the windscreen: where to, and the number on both sides
+    auto glass = [&](float b0, float b1, float h0_, float h1_, vec4 uv, float em) {
+      m.st = S(0xffffff, M_SIGN, .3f, em);
+      const int nx = 12;
+      auto P = [&](float a, float h) {
+        vec3 p = sh.screen(false, lerp(b0, b1, a), h);
+        p.x += .008f;
+        return p;
+      };
+      for (int z = 0; z < nx; z++) {
+        const float a = (float)z / nx, a1 = (z + 1.f) / nx;
+        m.quadUV(P(a, h0_), P(a1, h0_), P(a1, h1_), P(a, h1_), {lerp(uv.x, uv.z, a), uv.y, lerp(uv.x, uv.z, a1), uv.w});
+      }
+    };
+    glass(.64f, -.64f, .795f, .918f, CarSigns::busDest[i % 3], .22f);
+    for (float b : {.80f, -.80f}) glass(b + .11f, b - .11f, .825f, .895f, CarSigns::busNoW[i], 0);
+    // behind: the route in dots, an advert on some, the number on the bumper; beside the front door and behind the driver the route again
+    auto back = [&](float b0, float b1, float h0_, float h1_, vec4 uv, float em) {
+      m.st = S(0xffffff, M_SIGN, .35f, em);
+      auto P = [&](float b, float h) { return sh.screen(true, b, h) - vec3{.010f, 0, 0}; };
+      for (int z = 0; z < 6; z++) {
+        const float a = z / 6.f, a1 = (z + 1) / 6.f, x = lerp(b0, b1, a), y = lerp(b0, b1, a1), u = lerp(uv.x, uv.z, a), w = lerp(uv.x, uv.z, a1);
+        m.quadUV(P(x, h0_), P(y, h0_), P(y, h1_), P(x, h1_), {u, uv.y, w, uv.w});
+      }
+    };
+    back(.14f, .52f, .745f, .895f, CarSigns::busRoute[i % 3], .22f);
+    if (i % 2) back(-.74f, .74f, .27f, .47f, CarSigns::busAd[(i + 2) % 4], 0);
+    {
+      m.st = S(0xffffff, M_SIGN, .4f);
+      const vec4 uv = CarSigns::busNoW[i];
+      auto P = [&](float t, float w) { return B(t, w, -.022f); };
+      m.quadUV(P(.70f, .52f), P(.96f, .52f), P(.96f, .64f), P(.70f, .64f), {uv.x, uv.y, uv.z, uv.w});
+    }
+    for (int q_ : {1, -1}) {
+      m.st = S(0xffffff, M_SIGN, .3f, .22f);
+      const float x = q_ > 0 ? 4.02f : 4.35f, W = .92f;
+      const vec4 uv = CarSigns::busSide[i % 3];
+      auto P = [&](float a, float h) {
+        const float X = x + (a - .5f) * W * q_;
+        vec3 p = sh.G(clampf(sh.sX(X, X, h), 0, 1), h);
+        return vec3{p.x, p.y, (p.z + .008f) * q_};
+      };
+      m.quadUV(P(0, .555f), P(1, .555f), P(1, .655f), P(0, .655f), {uv.x, uv.y, uv.z, uv.w});
+    }
+  }
+  void oldTail() {
     {
       Pen k(&o.body);
       k.m.st = paint;
@@ -3195,15 +3466,95 @@ struct CarBuild {
       k.m.st = S(0xf4f8ff, M_GLOW, .4f, .25f);
       k.grid({.80f, .90f}, {.82f, .90f}, [&](float t, float w) { return B(t, w, -.007f); });
     });
+  }
+  void bus() {
+    const CarDef &c = sh.d;
+    hasLid[0] = hasLid[1] = false;
+    const std::vector<vec2> doors = town ? std::vector<vec2>{{-2.46f, -1.20f}, {4.70f, 5.74f}} : std::vector<vec2>{{-.62f, .62f}, {4.42f, 5.22f}};
+    setHelm(.34f, .40f);
+    o.helmTilt = 1.05f;
+    o.helmR = .25f;
+    inner = S(0x7a7e80, M_PLAIN, .8f);
+    const Finish clear = pane;
+    if (town && hi) pane = S(0x1c2224, M_PANE, .08f, 0, .55f);
+    busSide(-1, {});
+    busSide(1, doors);
+    const Finish tint = pane;
+    pane = clear;
+    lipAndWell(o.body, false);
+    lipAndWell(o.body, true);
+    rocker(o.body, trim);
+    // nose: windscreen, destination box, lamps, bumper with the bicycle rack folded up
+    screen(false, o.body, o.pane[VP_GLASS_F], .0f, .03f, .02f, town ? .22f : .30f);
+    if (!town) {
+      MB m(&o.body);
+      vec3 a = sh.screen(false, 0, .86f), b = sh.screen(false, 0, .94f);
+      vec3 up = norm(b - a), nn = norm(cross(vec3{0, 0, -1}, up));
+      if (nn.x < 0) nn = -nn;
+      mat4 X = mTrans(a + nn * .012f) * mQuat(qbasis(cross(up, nn), up));
+      m.X = X;
+      m.st = S(0x060606, M_PLAIN, .2f);
+      m.box({0, 0, 0}, {.86f, .16f, .008f});
+      m.X = mat4();
+      if (hi)
+        for (int i = 0; i < 4; i++) flag(o.livery[i], X * mTrans({0, 0, .010f}), 1.62f, .23f, CarSigns::busDest[i % 3], .10f);
+    }
+    const float w0 = town ? .79f : .82f, w1 = town ? BAND[1] : 1.0f, tl = town ? .66f : .72f;
+    fascia(o.body, false, 0, sh.uOf(5.44f + N), c.yF + .006f, {{tl, 1.10f, w0, w1}}, paint, false);
+    both(o.body, [&](Pen &k) {
+      k.m.st = paint;
+      k.grid(lin(0, sh.uOf(5.42f + N), n(10)), {0, 1}, [&](float t, float v) {
+        vec3 p = F(t, sh.sh(t) - c.rs), q_ = sh.screen(false, clampf(p.z / sh.G(0, 0).z, 0, 1), 0);
+        return lerp(p, q_, v);
+      });
+    });
+    if (town) {  // lamps that sweep up towards the corner: the lower band cuts in over their inner end
+      headlamp(tl, 1.12f, w0, w1, .06f, {{.87f, .868f, .044f}, {.985f, .880f, .050f}}, 1.075f, 1.12f, S(0x24282b, M_METAL, .25f, 0, .6f));
+      if (hi) pair(o.part[VP_LAMP_L], o.part[VP_LAMP_R], [&](Pen &k) {
+        k.m.st = S(0xf6faff, M_PLAIN, .1f);
+        k.grid(lin(tl + .03f, 1.06f, 8), {0, 1}, [&](float t, float v) { return F(t, w0 + .012f + .016f * v, .004f); });
+      });
+      pair(o.part[VP_LAMP_L], o.part[VP_LAMP_R], [&](Pen &k) {
+        k.m.st = band(0);
+        k.grid(lin(tl - .01f, tl + .30f, 8), {0, 1}, [&](float t, float v) { return F(t, lerp(lerp(w0 + .045f, w1, sat((t - tl) / .30f)), w1, v), -.006f); });
+      });
+    } else
+      headlamp(tl, 1.10f, w0, w1, .08f, {{.80f, .91f, .065f}, {.95f, .91f, .065f}}, 1.03f, 1.10f);
+    bumper(false, .32f, c.yF, 0, 0, 0, trim, town ? .014f : .03f);
+    bumper(true, .34f, c.yR, 0, 0, 0, trim, town ? .014f : .03f);
+    if (town) townSkirt(), townNose(), townBrow();
+    if (hi) {
+      MB m(&o.part[VP_BUMP_F]);
+      m.st = town ? S(0xa9aeb2, M_METAL, .32f, 0, .85f) : S(0x2a2c2e, M_METAL, .5f, 0, .3f);
+      for (float y : {.62f, .82f, 1.02f}) m.tube({{5.76f + N, y, -.62f}, {5.76f + N, y, .62f}}, .014f, 6);
+      for (float z : {-.62f, -.2f, .2f, .62f}) m.tube({{5.74f + N, .56f, z}, {5.76f + N, 1.04f, z}}, .014f, 6);
+    }
+    if (!town) both(o.body, [&](Pen &k) {
+      k.m.st = S(0x1a4a9a, M_METAL, .3f, 0, 0);
+      k.grid(cuts(0, sh.L - sh.uOf(-5.44f - N), step * 1.6f), {1.17f, 1.27f}, [&](float t, float w) { return B(t, w, -.004f); });
+    });
+    // tail: panelled, with the engine grille and round lamps
+    both(o.body, [&](Pen &k) {
+      k.m.st = paint;
+      k.grid(cuts(0, sh.L - sh.uOf(-5.44f - N), step * 1.6f), hi ? Cuts{c.yR + .004f, .95f, 1.12f, town ? 1.35f : 1.28f} : Cuts{c.yR + .004f, town ? 1.35f : 1.28f},
+             [&](float t, float w) { return B(t, w); });
+    });
+    if (town)
+      townTail();
+    else
+      oldTail();
     {
       Pen r(&o.body);
       r.m.st = S(0xf2f2ee, M_CARPAINT, .5f);
       r.hy = 0;
       r.grid(cuts(0, 1, hi ? .04f : .2f), lin(-1, 1, n(12)), [&](float s_, float b) { return sh.roof(s_, b); });
-      r.m.st = S(0xe4e4e0, M_PLAIN, .6f);
-      r.m.roundBox({-3.6f, 3.09f, 0}, {1.3f, .10f, .72f}, .06f);
-      if (hi) r.m.roundBox({2.6f, 3.07f, 0}, {.35f, .05f, .35f}, .03f);
+      if (!town) {
+        r.m.st = S(0xe4e4e0, M_PLAIN, .6f);
+        r.m.roundBox({-3.6f, 3.09f, 0}, {1.3f, .10f, .72f}, .06f);
+        if (hi) r.m.roundBox({2.6f, 3.07f, 0}, {.35f, .05f, .35f}, .03f);
+      }
     }
+    if (town) townHood();
     // doors: pairs of glazed leaves
     for (int d = 0; d < 2; d++) {
       vec2 g = doors[1 - d];
@@ -3226,12 +3577,12 @@ struct CarBuild {
         float a = (e ? xm : g.x) + .008f, b = (e ? g.y : xm) - .008f;
         k.m.st = S(0x16181a, M_PLAIN, .4f);
         Cuts U{a, a + .05f, b - .05f, b}, V{.36f, .50f, 1.10f, 1.18f, 2.22f, 2.38f};
-        auto hole = [](int i, int j) { return i == 1 && (j == 1 || j == 3); };
+        auto hole = [this](int i, int j) { return i == 1 && (j == 3 || (j == 1 && !town)); };
         k.grid(U, V, [&](float x, float y) { return P(x, y, .02f); }, 0, hi ? std::function<bool(int, int)>(hole) : nullptr);
         if (hi) {
           Pen w(&o.dpane[gi]);
           w.hy = 1;
-          w.m.st = pane;
+          w.m.st = tint;
           w.grid(U, V, [&](float x, float y) { return P(x, y, .03f); }, 0, [&](int i, int j) { return !hole(i, j); });
           k.m.st = S(0xd8a81a, M_METAL, .3f, 0, .3f);
           vec3 p = P(b - .10f, 1.0f, .08f);
@@ -3246,9 +3597,12 @@ struct CarBuild {
       }
       o.pivot[part] = {g.y, 1.3f, 1.2f};
     }
-    mirrors(5.30f, 2.05f, trim, {.05f, .16f, .11f}, true);
+    if (town)
+      townMirrors();
+    else
+      mirrors(5.30f, 2.05f, trim, {.05f, .16f, .11f}, true);
     plates(.55f, .95f, -1);
-    underside(.30f, 5.4f, -5.4f, 1.0f);
+    underside(.30f, 5.4f + N, -5.4f - N, 1.0f);
     busCabin();
     o.floorY = .78f;
     o.roofY = 2.9f;
@@ -3256,16 +3610,16 @@ struct CarBuild {
   void busCabin() {
     if (!hi) return;
     MB m(&o.body);
-    const float fy = .44f, ry = .82f, xs = -1.55f;
+    const float fy = .44f, ry = .82f, xs = town ? -2.50f : -1.55f, xf = town ? 4.70f : 4.35f;
     m.st = S(0x3a3e42, M_PLAIN, .8f);
-    m.bbox({xs, fy - .06f, -1.2f}, {4.35f, fy, 1.2f});
-    m.bbox({4.35f, fy - .06f, -.2f}, {5.35f, fy, 1.2f});
-    m.bbox({-5.45f, .5f, -1.2f}, {xs, ry, 1.2f});
+    m.bbox({xs, fy - .06f, -1.2f}, {xf, fy, 1.2f});
+    m.bbox({xf, fy - .06f, -.2f}, {5.35f + N, fy, 1.2f});
+    m.bbox({-5.45f - N, .5f, -1.2f}, {xs, ry, 1.2f});
     m.st = S(0xd8b01a, M_PLAIN, .6f);
     m.box({xs + .005f, ry - .02f, 0}, {.006f, .02f, .4f});
     m.st = S(0x23262a, M_PLAIN, .7f);
-    m.bbox({4.28f, .5f, -1.18f}, {5.40f, .78f, -.18f});
-    for (float x : {4.15f, -2.90f})
+    m.bbox({4.28f + N, .5f, -1.18f}, {5.40f + N, .78f, -.18f});
+    for (float x : {s.axF, s.axR})
       for (float q_ : {-1.f, 1.f}) m.roundBox({x, .80f, q_ * .70f}, {.66f, .36f, .22f}, .05f);
     Pen k(&o.body);
     k.in = true;
@@ -3278,18 +3632,18 @@ struct CarBuild {
     both(o.body, [&](Pen &h) {
       h.in = true;
       h.m.st = S(0xb8bcbc, M_PLAIN, .8f);
-      h.grid(cols(-5.4f, 5.2f), {0, 1}, [&](float x, float v) {
+      h.grid(cols(-5.4f - N, 5.2f + N), {0, 1}, [&](float x, float v) {
         vec3 p = sh.side(x, lerp(std::max(.45f, low(x) + .03f), 1.28f, v));
         p.z -= .07f;
-        if (x > 4.2f || fabsf(x) < .7f) p.z += .055f;
+        if (!town && (x > 4.2f || fabsf(x) < .7f)) p.z += .055f;
         return p;
       });
       h.m.st = S(0xe4e8e4, M_PLAIN, .4f);
-      h.m.box({-.2f, 2.66f, .80f}, {4.9f, .02f, .06f});
+      h.m.box({-.2f, 2.66f, .80f}, {4.9f + N, .02f, .06f});
     });
     both(o.lit[LT_ROOF], [&](Pen &h) {
       h.m.st = S(0xf0f6ee, M_GLOW, .4f, .25f);
-      h.m.box({-.2f, 2.655f, .80f}, {4.9f, .02f, .062f});
+      h.m.box({-.2f, 2.655f, .80f}, {4.9f + N, .02f, .062f});
     });
     Finish sf = S(0x2a4a8a, M_PLAIN, .55f), rail_ = S(0xc4a020, M_METAL, .3f, 0, .35f);
     auto pew = [&](float x, float y, float z, bool two) {
@@ -3307,27 +3661,27 @@ struct CarBuild {
     };
     for (float x = 3.0f; x > -1.4f; x -= .80f) {
       pew(x, fy, -.74f, true);
-      if (x > 1.0f || x < -.9f) pew(x, fy, .74f, true);
+      if (town || x > 1.0f || x < -.9f) pew(x, fy, .74f, true);
     }
-    for (float x : {-3.95f, -4.70f})
+    for (float x : {-3.95f - N, -4.70f - N})
       for (float q_ : {-1.f, 1.f}) pew(x, ry, q_ * .74f, true);
     m.st = sf;
-    m.roundBox({-5.2f, ry + .42f, 0}, {.2f, .05f, 1.1f}, .03f);
-    m.roundBox({-5.38f, ry + .78f, 0}, {.05f, .36f, 1.1f}, .03f);
+    m.roundBox({-5.2f - N, ry + .42f, 0}, {.2f, .05f, 1.1f}, .03f);
+    m.roundBox({-5.38f - N, ry + .78f, 0}, {.05f, .36f, 1.1f}, .03f);
     m.st = rail_;
     for (float x : {3.4f, 1.8f, .7f, -.7f, -1.5f, -3.4f})
       for (float q_ : {-1.f, 1.f}) m.cyl({x, x < xs ? ry : fy, q_ * .32f}, {x, 2.85f, q_ * .36f}, .017f, .017f, 7, false);
-    for (float q_ : {-1.f, 1.f}) m.cyl({-5.0f, 2.52f, q_ * .42f}, {3.9f, 2.52f, q_ * .42f}, .016f, .016f, 6, false);
+    for (float q_ : {-1.f, 1.f}) m.cyl({-5.0f - N, 2.52f, q_ * .42f}, {3.9f + N, 2.52f, q_ * .42f}, .016f, .016f, 6, false);
     seat(o.body, {s.seat.x, s.seat.y, s.seat.z}, .24f, S(0x26282c, M_CLOTH, .8f), .18f, .36f);
     m.st = S(0x2e3236, M_PLAIN, .7f);
-    m.roundBox({5.28f, 1.22f, s.seat.z + .05f}, {.12f, .18f, .46f}, .06f);
-    gauges(m, mTrans({5.155f, 1.32f, s.seat.z}) * mQuat(qbasis({0, 0, 1}, norm(vec3{.5f, 1, 0}))), .34f, .11f);
+    m.roundBox({5.28f + N, 1.22f, s.seat.z + .05f}, {.12f, .18f, .46f}, .06f);
+    gauges(m, mTrans({5.155f + N, 1.32f, s.seat.z}) * mQuat(qbasis({0, 0, 1}, norm(vec3{.5f, 1, 0}))), .34f, .11f);
     vec3 h = o.helm;
-    m.cyl(h, {5.26f, 1.05f, h.z}, .035f, .045f, 8);
+    m.cyl(h, {5.26f + N, 1.05f, h.z}, .035f, .045f, 8);
     m.st = S(0x8a8e92, M_METAL, .4f, 0, .7f);
-    m.roundBox({4.95f, .92f, .02f}, {.13f, .45f, .12f}, .02f);
+    m.roundBox({4.95f + N, .92f, .02f}, {.13f, .45f, .12f}, .02f);
     m.st = S(0x4a5054, M_PLAIN, .6f);
-    m.bbox({4.28f, .5f, -1.15f}, {4.31f, 1.9f, -.25f});
+    m.bbox({4.28f + N, .5f, -1.15f}, {4.31f + N, 1.9f, -.25f});
   }
   void extras(Mesh &d) {  // what else the outline shows from far away
     MB m(&d);
@@ -3391,12 +3745,13 @@ struct CarBuild {
           }
       }  // same grid as the panel under it, so that both bend alike
     if (kind == VK_BUS) {
-      const float ay = gTown.on ? .92f : .82f, ak = gTown.on ? .76f : 1;  // over the stripe of a town's bus
-      decal(d, sh.uOf(-.35f), ay, 2.9f * ak, .60f * ak, CarSigns::busAd[i], -1, 0, {1, 1, 1}, .008f, 8);
-      decal(d, sh.uOf(2.08f), ay, 2.6f * ak, .56f * ak, CarSigns::busAd[(i + 1) % 4], 1, 0, {1, 1, 1}, .008f, 8);
+      if (town) {
+        townLivery(d, i);
+        return;
+      }
+      decal(d, sh.uOf(-.35f), .82f, 2.9f, .60f, CarSigns::busAd[i], -1, 0, {1, 1, 1}, .008f, 8);
+      decal(d, sh.uOf(2.08f), .82f, 2.6f, .56f, CarSigns::busAd[(i + 1) % 4], 1, 0, {1, 1, 1}, .008f, 8);
       for (int q_ : {1, -1}) decal(d, sh.uOf(-4.35f), 1.06f, .95f, .20f, CarSigns::busNum, q_, 0, {1, 1, 1}, .008f);
-      if (gTown.on)
-        for (int q_ : {1, -1}) decal(d, sh.uOf((VEH[kind].axF + VEH[kind].axR) * .5f), .53f, VEH[kind].axF - VEH[kind].axR - 1.5f, .30f, CarSigns::busBand, q_, 0, {1, 1, 1}, .007f, 24);  // between the wheels
     }
     if (kind == VK_CAB && i < 3) {
       MB m(&d);

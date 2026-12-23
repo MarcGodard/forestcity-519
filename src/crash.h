@@ -88,7 +88,7 @@ struct Hulls {
   }
   const Hull &operator[](int k) const { return h[k]; }
 };
-static const Hulls gHull;
+static Hulls gHull;  // made before the city is known: Game::init makes the bus again
 
 // The links of the lattice: along each axis and across every face of its cells.
 struct Links {
@@ -4483,7 +4483,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
           if (id >> q & 1) {
             bool back = q > 9;
             R.inst(&A.sitter[1][(id + q * 5) % (CarArt::CREW - 1)],
-                   in({back ? -3.95f - .75f * (q & 1) : 3.0f - .80f * (q / 2), back ? 1.38f : 1.0f, (q & 1 ? .74f : -.74f) + (q % 3 - 1) * .2f}));
+                   in({back ? -3.95f - (gTown.on ? BUS_MORE : 0) - .75f * (q & 1) : 3.0f - .80f * (q / 2), back ? 1.38f : 1.0f, (q & 1 ? .74f : -.74f) + (q % 3 - 1) * .2f}));
           }
     }
   }

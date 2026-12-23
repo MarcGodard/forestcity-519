@@ -1250,7 +1250,7 @@ struct CarSigns {
     stripe[1] = gTown.ink("highway_stripe2", 0xd8a51c);
   }
   inline static vec4 plate[PLATES], cabDoor, cabRoof[2], cabMedal, cabAd[3], copDoor, copRear, copRoof, hwDoor, hwRear, hwRoof, lawSign[2], truck[4], truckRear, van[4], busAd[4], busDest[3],
-      busNum, busBand, tankName, tankMark, dials, radio, crack, shard, badge[8];
+      busNum, busName, busNo[4], busNoW[4], busRoute[3], busSide[3], tankName, tankMark, dials, radio, crack, shard, badge[8];
   static std::string serial(Rng &r, const char *f) {
     std::string s;
     for (; *f; f++) s += *f == 'A' ? (char)"ABCDEFGHJKLMNPRSTUVWXYZ"[r.i(23)] : *f == '0' ? (char)('0' + r.i(10)) : *f;
@@ -1536,30 +1536,66 @@ struct CarSigns {
     }
     copRear = A.add(400, 72, [&](Paint &p) { p.text(gTown.say("police_unit", "POLICE   0418").c_str(), F_COND, 58, 200, 36, gTown.ink("police_ink", 0x12306e), 390); });
     copRoof = A.add(260, 110, [&](Paint &p) { p.text(gTown.say("police_no", "0418").c_str(), F_COND, 104, 130, 55, 0x18181a, 250); });
-    busDest[0] = A.add(520, 74, [&](Paint &p) {
-      p.all(0x080808);
-      p.text("M42  CROSSTOWN - PIERS", F_VCR, 34, 260, 37, 0xffa81c, 500);
-    });
-    busDest[1] = A.add(520, 74, [&](Paint &p) {
-      p.all(0x080808);
-      p.text("M11  9 AV - ABINGDON SQ", F_VCR, 34, 260, 37, 0xffa81c, 500);
-    });
-    busDest[2] = A.add(520, 74, [&](Paint &p) {
-      p.all(0x080808);
-      p.text("M104  BROADWAY - 41 ST", F_VCR, 34, 260, 37, 0xffa81c, 500);
-    });
+    if (!gTown.on) {
+      busDest[0] = A.add(520, 74, [&](Paint &p) {
+        p.all(0x080808);
+        p.text("M42  CROSSTOWN - PIERS", F_VCR, 34, 260, 37, 0xffa81c, 500);
+      });
+      busDest[1] = A.add(520, 74, [&](Paint &p) {
+        p.all(0x080808);
+        p.text("M11  9 AV - ABINGDON SQ", F_VCR, 34, 260, 37, 0xffa81c, 500);
+      });
+      busDest[2] = A.add(520, 74, [&](Paint &p) {
+        p.all(0x080808);
+        p.text("M104  BROADWAY - 41 ST", F_VCR, 34, 260, 37, 0xffa81c, 500);
+      });
+    }
     busNum = A.add(330, 74, [&](Paint &p) {
       p.text("METRO TRANSIT", F_HELV, 36, 165, 50, 0x14357a, 320);
       p.text("5127", F_COND, 28, 165, 16, 0x14357a, 100);
     });
-    if (gTown.on)  // the colours of the town's buses, a long wave along the side
-      busBand = A.add(1000, 66, [&](Paint &p) {
-        const unsigned a = gTown.ink("bus_stripe", 0x1f4f9c), b = gTown.ink("bus_stripe2", 0x2f8a56);
-        p.fill(a, 0, 20, 1000, 26);
-        p.fill(b, 0, 8, 1000, 8);
-        p.poly(a, {{560, 20}, {1000, 20}, {1000, 66}, {700, 66}, {640, 46}});
-        p.poly(b, {{760, 66}, {820, 66}, {740, 20}, {690, 20}});
-      });
+    if (gTown.on) {  // a town's buses: its name along the roof, a number of their own
+      std::string who = gTown.name.substr(0, gTown.name.find(',')) + " transit";
+      for (char &c : who) c = (char)tolower(c);
+      busName = A.add(520, 74, [&](Paint &p) { p.text(gTown.say("bus_name", who.c_str()).c_str(), F_HELV, 66, 260, 40, 0x15171a, 500); });
+      // Signs of orange dots. The lines are New York's in this town's words, "2  DUNDAS - ARGYLE MALL": number, by way of, where to.
+      static const char *const line[] = {"M42  CROSSTOWN - PIERS", "M11  9 AV - ABINGDON SQ", "M104  BROADWAY - 41 ST"};
+      for (int i = 0; i < 3; i++) {
+        const std::string l = here(line[i]);
+        const size_t a = l.find("  "), b = l.find(" - ");
+        const bool ok = a != std::string::npos && b != std::string::npos && b > a + 2;
+        const std::string num = ok ? l.substr(0, a) : "", via = ok ? "VIA " + l.substr(a + 2, b - a - 2) : "", to = ok ? "TO " + l.substr(b + 3) : l;
+        auto dots = [](Paint &p) {
+          for (float x = 0; x < p.w; x += 4) p.fill(0x080808, x, 0, 1, p.h);
+          for (float y = 0; y < p.h; y += 4) p.fill(0x080808, 0, y, p.w, 1);
+        };
+        busDest[i] = A.add(900, 128, [&](Paint &p) {
+          p.all(0x080808);
+          p.text(num.c_str(), F_VCR, 116, 110, 64, 0xff8a1c, 210);
+          p.text(to.c_str(), F_VCR, 74, 560, 92, 0xff8a1c, 660);
+          p.text(via.c_str(), F_VCR, 60, 560, 32, 0xff8a1c, 660);
+          dots(p);
+        });
+        busRoute[i] = A.add(200, 120, [&](Paint &p) {
+          p.all(0x080808);
+          p.text(num.c_str(), F_VCR, 108, 100, 60, 0xff8a1c, 180);
+          dots(p);
+        });
+        busSide[i] = A.add(480, 84, [&](Paint &p) {
+          p.all(0x080808);
+          p.text((num + " " + (ok ? l.substr(b + 3) : l)).c_str(), F_VCR, 60, 240, 42, 0xff8a1c, 460);
+          dots(p);
+        });
+      }
+      static const char *const no[] = {"367", "525", "608", "663"};
+      for (int i = 0; i < 4; i++) {
+        busNo[i] = A.add(110, 50, [&](Paint &p) { p.text(no[i], F_HELV, 46, 55, 25, 0x15171a, 106); });
+        busNoW[i] = A.add(110, 50, [&](Paint &p) {
+          p.all(0x0b0c0d);
+          p.text(no[i], F_HELV, 46, 55, 25, 0xf4f4f0, 106);
+        });
+      }
+    }
     tankName = A.add(520, 80, [&](Paint &p) {
       p.all(0x3e4322);
       p.text("HOLY ROLLER", F_COND, 66, 260, 40, 0xeeeadc, 490);
