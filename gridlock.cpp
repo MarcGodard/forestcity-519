@@ -111,6 +111,7 @@
 #include "src/street_life.h"
 #include "src/police.h"
 #include "src/skating.h"
+#include "src/edge.h"
 #include "src/player.h"
 #include "src/wildlife.h"
 #include "src/replay.h"

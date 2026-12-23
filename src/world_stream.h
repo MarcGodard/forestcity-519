@@ -448,20 +448,23 @@ struct World {
         break;
     }
   }
+  void seat(Kit &k) const {  // gives the fixtures of a finished tile their solids and edges
+    for (auto &q : k.props) {
+      q.sol0 = (int)k.sol.size();
+      q.rail0 = (int)k.rails.size();
+      place(proto[q.kind], q, k.sol, k.rails, &k.emit);
+      q.nsol = (int)k.sol.size() - q.sol0;
+      q.nrail = (int)k.rails.size() - q.rail0;
+      for (int i = 0; i < q.nrail; i++) k.rails[q.rail0 + i].finish();
+      int id = (int)(&q - k.props.data());
+      for (int i = 0; i < q.nsol; i++) k.sol[q.sol0 + i].prop = id;
+    }
+  }
   // A finished tile with the solids and edges of its props.
   Kit *assemble(const Tile &t) const {
     Kit *k = new Kit;
     buildNear(t, *k);
-    for (auto &q : k->props) {
-      q.sol0 = (int)k->sol.size();
-      q.rail0 = (int)k->rails.size();
-      place(proto[q.kind], q, k->sol, k->rails, &k->emit);
-      q.nsol = (int)k->sol.size() - q.sol0;
-      q.nrail = (int)k->rails.size() - q.rail0;
-      for (int i = 0; i < q.nrail; i++) k->rails[q.rail0 + i].finish();
-      int id = (int)(&q - k->props.data());
-      for (int i = 0; i < q.nsol; i++) k->sol[q.sol0 + i].prop = id;
-    }
+    seat(*k);
     return k;
   }
   // Everything a worker can do for a tile without touching the World.
@@ -886,6 +889,27 @@ struct World {
       std::this_thread::sleep_for(std::chrono::milliseconds(1));  // the ground under the player must exist before the next step
     }
   }
+  void drawProps(const Tile &t, vec3 eye, vec3 fwd) {
+    for (int i = t.prop0; i < t.prop0 + t.nprop; i++) {
+      const Prop &q = props[i];
+      if (q.broken ? gTime >= q.brokenAt : inWood(q.kind)) continue;  // a felled tree stands again while the replay shows the time before
+      vec3 d = q.p - eye;
+      float L = len(d);
+      if (L > 210 || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30 && !gBehind)) continue;
+      mat4 X = mAt(q.p, q.yaw);
+      if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X, {1, 1, 1, -1});
+      if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);
+      if (q.own >= 0 && L < 130)
+        if (const GpuMesh *m = ownMesh(q.own)) R.inst(m, X);
+      if (gEnv.lamps()) {
+        if (q.kind == PR_LAMP || isPoleLamp(q.kind)) R.lamp(xform(X, {2.32f, 7.7f, 0}));
+        if (q.kind == PR_LAMPG || q.kind == PR_LAMP2 || (gTown.on && (q.kind == PR_SIGNAL || q.kind == PR_SIGNAL_B))) R.lamp(xform(X, {2.32f, 8.7f, 0}));
+        if (q.kind == PR_LOTLIGHT) R.lamp(xform(X, {0, 8.8f, 0}));
+        if (q.kind == PR_LAMP2) R.lamp(xform(X, {-2.32f, 8.7f, 0}));
+        if (q.kind == PR_POSTTOP) R.lamp(xform(X, {0, 5.7f, 0}));
+      }
+    }
+  }
   // Hands this frame's static geometry and props to the renderer.
   float horWant[32] = {}, horT = -1, horNow = 0;  // horT: when it was last looked at, from horAt
   vec3 horP{1e9f, 0, 0}, horAt{1e9f, 0, 0};
@@ -962,25 +986,7 @@ struct World {
       if (gEnv.lamps())
         for (auto &l : t->lights)
           if (len(l.p - eye) < l.r + 160) R.light(l.p, l.c * (gEnv.night() * .5f), l.r, l.d, l.cone);
-      for (int i = t->prop0; i < t->prop0 + t->nprop; i++) {
-        const Prop &q = props[i];
-        if (q.broken ? gTime >= q.brokenAt : inWood(q.kind)) continue;  // a felled tree stands again while the replay shows the time before
-        vec3 d = q.p - eye;
-        float L = len(d);
-        if (L > 210 || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30 && !gBehind)) continue;
-        mat4 X = mAt(q.p, q.yaw);
-        if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X, {1, 1, 1, -1});
-        if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);
-        if (q.own >= 0 && L < 130)
-          if (const GpuMesh *m = ownMesh(q.own)) R.inst(m, X);
-        if (gEnv.lamps()) {
-          if (q.kind == PR_LAMP || isPoleLamp(q.kind)) R.lamp(xform(X, {2.32f, 7.7f, 0}));
-          if (q.kind == PR_LAMPG || q.kind == PR_LAMP2 || (gTown.on && (q.kind == PR_SIGNAL || q.kind == PR_SIGNAL_B))) R.lamp(xform(X, {2.32f, 8.7f, 0}));
-          if (q.kind == PR_LOTLIGHT) R.lamp(xform(X, {0, 8.8f, 0}));
-          if (q.kind == PR_LAMP2) R.lamp(xform(X, {-2.32f, 8.7f, 0}));
-          if (q.kind == PR_POSTTOP) R.lamp(xform(X, {0, 5.7f, 0}));
-        }
-      }
+      drawProps(*t, eye, fwd);
     }
     if (gEnv.lamps())
       for (auto &e : emit)
