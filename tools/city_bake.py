@@ -17,15 +17,20 @@ from multiprocessing import Pool
 
 import mapbox_earcut as earcut
 import numpy as np
-import shapely, shapely.affinity
+import shapely, shapely.affinity, shapely.ops
 from shapely import STRtree
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.polygon import orient
-from shapely.ops import polygonize, unary_union
+from shapely.ops import polygonize
 
 import city_hills as hills
 import city_lots as lots
 import city_shops as shops
+
+def unary_union(l):
+    try: return shapely.ops.unary_union(l)
+    except shapely.errors.GEOSException: return shapely.union_all([g if g.is_valid else g.buffer(0) for g in l], grid_size=.001)  # now and then two outlines all but touch
+
 
 VERSION = 8
 T = 256.0          # tile
@@ -569,12 +574,6 @@ def cut(g, b):
     except Exception: return g.buffer(0).intersection(b)
 
 
-def union(l):
-    l = [g if g.is_valid else g.buffer(0) for g in l]
-    try: return unary_union(l)
-    except shapely.errors.GEOSException: return shapely.union_all(l, grid_size=.001)  # now and then two outlines all but touch
-
-
 def less(a, b):
     try: return a.difference(b)
     except Exception: return a.buffer(0).difference(b.buffer(0))
@@ -603,7 +602,7 @@ def tile(ij):
     i, j = ij
     x0, z0 = G.x0 + i * T, G.z0 + j * T
     b = box(x0, z0, x0 + T, z0 + T); M = b.buffer(42, join_style=2); out = bytearray()
-    U = lambda l: cut(union(l), M) if l else Polygon()
+    U = lambda l: cut(unary_union([g if g.is_valid else g.buffer(0) for g in l]), M) if l else Polygon()
     rd = pick("road", M)
     low = rd
     def bufs(l, d=0): return [LineString(r["p"]).buffer(r["hw"] + d, quad_segs=6) for r in l]
