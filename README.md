@@ -80,6 +80,6 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Tab | Show all controls |
 | Esc | Pause |
 
-The bar under your health is your name in town. Crime pulls it down. Sitting in at a church, walking an old lady over the road, bringing a box from the grocer (**T** at the door) to the food bank and honest work pull it up. You dress the part, from punk to a suit and tie.
+The bar under your health is your name in town. Crime pulls it down. Sitting in at a church (press **E** anywhere near one and you walk in), walking an old lady over the road, bringing a box from the grocer (**T** at the door) to the food bank and honest work pull it up. You dress the part, from punk to a suit and tie.
 
 Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt` on macOS and `~/.local/share/gridlock-02/save.txt` on Linux.

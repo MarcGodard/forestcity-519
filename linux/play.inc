@@ -15,6 +15,7 @@
 //   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
 //   deeds  what the good deeds are doing, twice a second (give a span)
 //   inroad=k,n  part k of n: drives every lane and tells of anything solid but a prop on it, or a wall of a building over it
+//   churches  walks in at every door of every church and up to the altar
 //   resume  goes on with the game saved in $GRIDLOCK_SAVES
 //   tour  tries every way through every house for sale
 //   me  the slip angle of his own car
@@ -62,7 +63,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -139,6 +140,20 @@ struct Take {
           for (float w : {-1.2f, 0.f, 1.2f}) at[{gTown.ix(p.x), gTown.iz(p.z)}].push_back({p.x + o.x * w, p.y, p.z + o.z * w, (float)l});
         }
       }
+      for (size_t r = 0; r < gTown.road.size(); r++) {  // and from kerb to kerb
+        const TownRoad &q = gTown.road[r];
+        if (q.tunnel()) continue;
+        for (size_t i = 0; i + 1 < q.p.size(); i++) {
+          const vec3 e = q.p[i + 1] - q.p[i];
+          const float L = len(flat(e));
+          for (float s = 1; s < L; s += 2.5f)
+            for (float w = 1.4f; w < q.hw - .4f; w += 1.2f)
+              for (float g : {w, -w}) {
+                const vec3 p = q.p[i] + e * (s / L) + vec3{-e.z, 0, e.x} * (g / L);
+                at[{gTown.ix(p.x), gTown.iz(p.z)}].push_back({p.x, p.y, p.z, -1.f - r});
+              }
+        }
+      }
       int k = 0;
       const double t0 = now();
       for (auto &t : at) {
@@ -172,21 +187,60 @@ struct Take {
           bool &q = told[{(int)floorf(p[0] / 12), (int)floorf(p[2] / 12)}];
           if (q) continue;
           q = true;
-          const Lane &L = gMap.lane[(int)p[3]];
-          const int road = L.road >= 0 ? L.road : -1;
-          fprintf(stderr, "inroad %.1f %.1f %s %s", p[0], p[2], L.link ? "junction" : road >= 0 && gTown.road[road].name >= 0 ? gTown.text(gTown.road[road].name) : "-", bad ? "solid" : "outline");
+          const bool lane = p[3] >= 0;
+          const int road = lane ? gMap.lane[(int)p[3]].road : -1 - (int)p[3];
+          fprintf(stderr, "inroad %.1f %.1f %s %s", p[0], p[2], lane && gMap.lane[(int)p[3]].link ? "junction" : road >= 0 && gTown.road[road].name >= 0 ? gTown.text(gTown.road[road].name) : "-", bad ? "solid" : "outline");
           if (bad) fprintf(stderr, " t%d house %d half %.1f %.1f from %.1f to %.1f", (int)by.t, by.house, by.hx, by.hz, by.y0 - p[1], std::max(by.ya, by.yb) - p[1]);
           if (in >= 0) fprintf(stderr, " building kind %d %.0f high look %d", T.house[in].kind, T.house[in].H, T.house[in].look);
           fprintf(stderr, "\n");
         }
       }
       fprintf(stderr, "inroad: part %d, %zu points, %zu in something, %.0f s\n", part, all, hit, now() - t0);
+    } else if (c.what == "churches") {
+      int n_ = 0, built = 0, open = 0, doors = 0, bad = 0;
+      for (auto &q : gTown.poi) {
+        if (q.kind != 12) continue;
+        n_++;
+        deeds.find(&q);
+        const auto &A = deeds.at;
+        built += A.built, open += A.built && A.c.open;
+        if (!A.built || !A.c.open) {
+          fprintf(stderr, "church shut: %s at %.0f %.0f, %s\n", gTown.text(q.name), q.p.x, q.p.y, !A.built ? "not built as one" : fmt("room %.1f by %.1f, eave %.1f, tower %s", A.c.x1 - A.c.x0, 2 * A.c.bi, A.c.eave, A.c.tw.c_str()).c_str());
+          continue;
+        }
+        ::W.stream(A.spot({0, 0}), {0, 0, 0}, true);
+        for (auto &d : A.c.door) {
+          doors++;
+          const vec2 to[] = {d.p + d.n * .4f, d.p - d.n * (d.in + 1.1f), {d.p.x - d.n.x * (d.in + 1.1f), 0}, {A.c.x0 + 4.2f, 0}};
+          vec3 p = A.spot(d.p + d.n * 2.6f), nn;
+          p.y = ::W.ground(p.x, p.z, p.y + 1).y;
+          int leg = 0;
+          for (vec2 t : to) {
+            const vec3 b = A.spot(t);
+            for (int k = 0; k < 2500 && len(flat(b - p)) > .3f; k++) {
+              p += norm(flat(b - p)) * .05f;
+              ::W.collide(p, .27f, .42f, 1.6f, nn);
+              p.y = ::W.ground(p.x, p.z, p.y + .45f).y;
+            }
+            if (len(flat(b - p)) > .4f) break;
+            leg++;
+          }
+          if (leg == 4 && fabsf(p.y - A.base - CURB - Kit::Church::FL) < .1f) continue;
+          bad++;
+          fprintf(stderr, "church %s door %d (%.1f %.1f): stops on leg %d at %.1f %.1f, %.2f over the floor\n", gTown.text(q.name), (int)(&d - &A.c.door[0]), A.spot(d.p).x, A.spot(d.p).z, leg, p.x, p.z, p.y - A.base - CURB - Kit::Church::FL);
+          ::W.near(p.x, p.z, .5f, [&](int, const Solid &s) {
+            if (std::max(s.ya, s.yb) > p.y + .45f && s.y0 < p.y + 1.6f) fprintf(stderr, "    beside it: t%d prop %d kind %d house %d half %.1f %.1f from %.1f to %.1f\n", (int)s.t, s.prop, s.prop >= 0 ? (int)::W.props[s.prop].kind : -1, s.house, s.hx, s.hz, s.y0 - p.y, std::max(s.ya, s.yb) - p.y);
+            return false;
+          });
+        }
+      }
+      fprintf(stderr, "churches: %d, %d built as such, %d to walk into by %d doors, %d of them no good\n", n_, built, open, doors, bad);
     } else if (c.what == "karma") {
       karma.v = n[0];
     } else if (c.what == "church" || c.what == "kitchen") {
       if (const auto *q = Deeds::nearest(c.what == "church" ? 12 : 13)) {
         ::W.stream(Deeds::door(*q), {0, 0, 0}, true);
-        const vec3 p = Player::freeNear(onLand(Deeds::door(*q) + vec3{n[0], 1, 0}), 1e6f);
+        const vec3 p = Player::freeNear(gTown.up({q->p.x + n[0], .3f, q->p.y + n[1]}), gTown.lift(q->p.x + n[0], q->p.y + n[1]) + 1.2f);
         player.toFoot(p, PI), mcam.yaw = cam.yaw = PI;
         fprintf(stderr, "%s at %.0f %.0f\n", gTown.text(q->name), p.x, p.z);
       }
@@ -383,6 +437,7 @@ struct Take {
           }
         } else if (c.what == "deeds") {
           if (i % 30 == 0) fprintf(stderr, "deeds t %.1f karma %.0f (%s) step %d box %d lady %d at %.1f %.1f from him %.1f to go %.1f tip %s task %s\n", t, karma.v, karma.why, karma.step_, karma.box, deeds.ladySt, deeds.lady.p.x, deeds.lady.p.z, len(flat(deeds.lady.p - hero.p)), len(flat(deeds.lady.p - deeds.b)), gDash.tipT > 0 ? gDash.tip.c_str() : "", gDash.task.c_str());
+          if (i % 30 == 0 && deeds.at.built) fprintf(stderr, "  church open %d doors %zu, he is at %.1f %.1f of -%.1f..%.1f, %.1f, %.2f up, way %zu\n", deeds.at.c.open, deeds.at.c.door.size(), deeds.at.c.local(hero.p).x, deeds.at.c.local(hero.p).y, -deeds.at.c.x0, deeds.at.c.x1, deeds.at.c.bi, hero.p.y - deeds.at.base, deeds.way.size());
         } else if (c.what == "up") {
           const auto &h = police.heli;
           const vec3 d = h.p - player.camEye;

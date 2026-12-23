@@ -353,14 +353,13 @@
   //   nave (half width) eave rise aisle (heights) tran tw (transept: how far forward of the middle, half width) apse roofcol tracery
   //   tower front | right | left | twin | none, ts (half width) th (height) crown pin | spire | pyramid | battlement, sh (height of spire) crowncol clock rose fleche
   void townChurch(const TownHouse &h, const TownLook &k, bool fine) {
-    Rng r(h.seed * 3 + 11);
-    const TownFront T = townFront(h, k);
-    float area = 0;
-    for (size_t i = 0; i < h.p.size(); i++) area += h.p[i].x * h.p[(i + 1) % h.p.size()].y - h.p[(i + 1) % h.p.size()].x * h.p[i].y;
-    const bool whole = fabsf(area) * .5f > T.a * T.b * 4 * .88f && h.p.size() < 7;
-    const unsigned wall = k.ink("wall", gTown.shade("pal_church", r.i(97), {0x9a5a42, 0xc4ae80, 0xa8a090, 0x8a7a68})), trimc = k.ink("trim", 0xd0c4a8);
-    const Finish W_ = townMat(k, wall, "brick"), trim = S(trimc, M_STONE, .85f, 0, 1), roof = S(k.ink("roofcol", r.chance(.5f) ? 0x4a5250 : 0x54504a), M_ROOF, .9f);
-    const float b = k.num("nave", whole ? T.b : std::min(T.b * .62f, 9.f)), eave = k.num("eave", clampf(b * .9f, 4.2f, 10)), rise = k.num("rise", b * 1.05f), aisle = k.num("aisle", whole ? eave : eave * .55f), a = T.a;
+    const Church C = churchPlan(h);
+    const Mark from = mark();
+    const TownFront &T = C.T;
+    const bool whole = C.whole, open = C.open && fine;
+    const unsigned trimc = C.trim;
+    const Finish W_ = townMat(k, C.wall, "brick"), trim = S(trimc, M_STONE, .85f, 0, 1), roof = S(C.roof, M_ROOF, .9f);
+    const float b = C.b, eave = C.eave, rise = C.rise, aisle = C.aisle, a = T.a;
     const unsigned bars = k.ink("tracery", 0);
     if (!whole || aisle < eave - .5f) {
       townWalls(h, [&](MB &m, float w, int, vec3, vec3) {
@@ -375,15 +374,26 @@
       townRoof(h, CURB + aisle, roof);
       ridge(T.X, -a + 1, a - .4f, 0, std::min(T.b, b * 1.75f) - .3f, aisle, (eave - aisle) * 1.35f, roof, W_, .2f);  // what leans on the nave; its upper half is inside
     }
-    const float nx0 = -a + (whole ? 0 : .3f), nx1 = a + (whole ? 0 : .1f), base = whole ? 0 : aisle - .2f;
+    const float nx0 = C.nx0, nx1 = C.nx1, base = whole ? 0 : aisle - .2f;
+    auto portal = [&](MB &q, float x, float w, float y) {
+      y = std::max(y, Church::FL + Church::DH + w * .87f);  // under the point of the arch a door that is a door
+      arch(q, x, 0, w + 1.6f, y + 1.5f, .1f, trim);
+      arch(q, x, 0, w + .7f, y + .7f, .2f, S(rgb(trimc) * .75f, M_STONE, .85f, 0, 1));
+      arch(q, x, 0, w, y, .3f, S(0x2a1c16, M_WOOD, .7f));
+    };
     sides(T.X, {nx0, 0, -b}, {nx1, eave, b}, [&](MB m, float w, int s) {
       m.st = W_;
       flatWall(m, 0, w, 0, eave);
       if (s < 2) return;
-      const int n = std::max(1, (int)(w / 4.6f));
+      const int n = Church::bays(w);
       for (int i = 0; i < n; i++) {
         const float x = (i + .5f) * w / n;
-        lancet(m, x, base + (whole ? 1.8f : 1.1f), whole ? 1.5f : 1.9f, eave - base - (whole ? 3 : 1.7f), trim, fine, bars);
+        bool door = false;
+        for (auto &d : C.door) door |= d.bay == i && (d.n.y > 0) == (s == 2);
+        if (door)
+          portal(m, x, C.door.back().w, 0);
+        else
+          lancet(m, x, base + (whole ? 1.8f : 1.1f), whole ? 1.5f : 1.9f, eave - base - (whole ? 3 : 1.7f), trim, fine, bars);
         if (fine && whole && i) {
           m.st = W_;
           m.bbox({i * w / n - .35f, 0, 0}, {i * w / n + .35f, eave * .82f, .7f}, 16);
@@ -416,9 +426,8 @@
         for (float z : {-tw, tw}) pinnacle(Q, {x, eave + .8f, z}, .5f, 4.5f, W_, S(k.ink("crowncol", 0x8a8e90), M_METAL, .6f, 0, .2f));
     }
     // ---- the front
-    const std::string tw = k.get("tower", h.p.size() > 0 && T.a * T.b * 4 < 260 ? "steeple" : r.chance(.45f) ? "front" : r.chance(.6f) ? (r.chance(.5f) ? "right" : "left") : "none");
-    const float ts = k.num("ts", clampf(b * .42f, 1.8f, 3.6f)), th = k.num("th", eave + rise + ts * 1.6f), sh = k.num("sh", ts * 4.2f);
-    const std::string crown = k.get("crown", r.chance(.5f) ? "spire" : r.chance(.6f) ? "battlement" : "pyramid");
+    const std::string &tw = C.tw, &crown = C.crown;
+    const float ts = C.ts, th = C.th, sh = C.sh;
     const Finish cc = S(k.ink("crowncol", 0x3f5a4c), M_METAL, .6f, 0, .25f);
     {
       MB m = on(T.X, {nx1, 0, b}, {1, 0, 0});
@@ -428,13 +437,8 @@
         arch(m, c, eave + rise * .42f, 1.9f, rise * .3f, .07f, trim);
       } else if (tw != "front")
         lancet(m, c, eave * .55f, b * .62f, eave * .45f + rise * .5f, trim, fine, bars ? bars : 0xd8d4c8);
-      auto portal = [&](MB &q, float x, float w, float y) {
-        arch(q, x, 0, w + 1.6f, y + 1.5f, .1f, trim);
-        arch(q, x, 0, w + .7f, y + .7f, .2f, S(rgb(trimc) * .75f, M_STONE, .85f, 0, 1));
-        arch(q, x, 0, w, y, .3f, S(0x2a1c16, M_WOOD, .7f));
-      };
       if (tw == "none" || tw == "right" || tw == "left" || tw == "twin" || tw == "steeple") {
-        portal(m, c, std::min(2.6f, b * .4f), std::min(4.4f, eave * .6f));
+        portal(m, c, C.door[0].w, std::min(4.4f, eave * .6f));
         if (tw == "twin") {
           m.st = W_;  // porch with its own little gable
           const float y = eave * .52f;
@@ -446,7 +450,7 @@
           for (float s : {-1.f, 1.f}) m.cyl({c + s * 3.7f, y - 1.1f, .15f}, {c, y + 3.5f, .15f}, .16f, .16f, 5, false);
         }
       }
-      if (fine) {
+      if (fine && !open) {
         m.st = S(0xa8a49a, M_STONE, .85f, 0, 1);
         for (int i = 0; i < 3; i++) m.bbox({c - 3 - i * .4f, 0, 0}, {c + 3 + i * .4f, .48f - i * .16f, .8f + i * .4f + (tw == "front" ? ts * 1.2f : 0)}, 16);
       }
@@ -473,7 +477,7 @@
           }
           if (s < 1) {
             lancet(q, w * .5f, th * .27f, ts * .75f, th * (k.has("clock") ? .15f : .22f), trim, fine, bars);
-            portal(q, w * .5f, std::min(2.4f, ts * .8f), std::min(4.f, th * .15f));
+            portal(q, w * .5f, C.door[0].w, std::min(4.f, th * .15f));
           } else
             lancet(q, w * .5f, th * .27f, ts * .6f, th * (k.has("clock") ? .15f : .2f), trim, fine);
           q.st = trim;
@@ -502,9 +506,9 @@
           p.st = cc;
           p.cyl({0, -.1f, 0}, {0, sh, 0}, ts * 1.55f, .05f, 4, false);
         }
-        if (fine) lumpSolid(T.X, lo, hi);
+        if (fine && !(open && tw == "front")) lumpSolid(T.X, lo, hi);
       };
-      if (tw == "front") tower(0, nx1 + ts * .9f);
+      if (tw == "front") tower(0, nx1 + C.out);
       if (tw == "right" || tw == "left") tower((T.b - ts) * (tw == "right" ? 1 : -1), nx1 + .5f);
       if (tw == "twin")
         for (float s : {-1.f, 1.f}) tower(s * (k.num("tz", T.b - ts)), nx1 + .7f);
@@ -518,7 +522,9 @@
         q.cyl({x, y + H * .3f, 0}, {x, y + H, 0}, w * 1.25f, .04f, 8, false);
       }
     }
-    if (fine) {
+    if (open)
+      churchOpen(h, C, from);
+    else if (fine) {
       townSolid(h, 0, CURB + (whole ? eave : aisle));
       lumpSolid(T.X, {nx0, 0, -b}, {nx1, eave + rise * .4f, b});
     }
@@ -1063,7 +1069,7 @@
   bool townKnown(const TownHouse &h, bool fine) {  // false: it looks like others of its kind
     const TownLook &k = gTown.looks[h.look];
     const std::string t = k.get("type");
-    if (t == "church" || (h.kind == TB_CHURCH && h.y0 <= 0 && !k.has("facade"))) return townChurch(h, k, fine), true;
+    if (isChurch(h)) return townChurch(h, k, fine), true;
     if (h.kind == TB_HOUSE && h.old && !k.has("facade")) return townOldHouse(h, k, fine), true;
     if (t == "arena") return townArena(h, k, fine), true;
     if (t == "market") return townMarket(h, k, fine), true;

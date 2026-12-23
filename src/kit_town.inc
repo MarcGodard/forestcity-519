@@ -1304,6 +1304,7 @@
       const int n = std::max(1, (int)lroundf(L / 2.4f));  // the last bit short or over: panels must not stand through each other
       for (int i = 0; i < n; i++) {
         const vec2 p = q.a + d * ((i + .5f) / n);
+        if (doorstep(p)) continue;
         const vec2 u = d * (.5f / n);  // upright panels on a slope: down to the lower end
         prop(PR_FENCE + q.kind % 4, {p.x, CURB + std::min(0.f, std::min(gTown.lift(p.x - u.x, p.y - u.y), gTown.lift(p.x + u.x, p.y + u.y)) - gTown.lift(p.x, p.y)), p.y}, yaw);
       }
@@ -1312,7 +1313,7 @@
   void townTrees(const TownTile &t, bool fine) {
     static const unsigned leaf[] = {0xb8862a, 0x8a5a24, 0x6a7a30, 0xa84a22, 0x5a7034};  // October
     for (auto &q : t.tree) {
-      if (fine && q.size == 150) continue;
+      if ((fine && q.size == 150) || doorstep(q.p)) continue;
       if (!fine && q.size < 110) continue;
       if (fine)  // a thing of its own, to be driven down: the grown ones only by something heavy
         prop(q.size < 132 ? PR_YARD + (q.size < 95 ? 0 : q.size < 114 ? 2 : 4) + ((q.kind + (int)q.p.x) & 1) : PR_BIG + (q.kind + ((int)q.p.x & 0xffff)) % 5, {q.p.x, CURB, q.p.y}, q.kind * 1.3f);
@@ -1478,6 +1479,12 @@
     const TownTile &t = gTown.get(a, b);
     const auto &ids = gTown.roadsIn[(size_t)b * gTown.nx + a];
     farView = !fine;
+    steps.clear();
+    for (int j = std::max(0, b - 1); j <= std::min(gTown.nz - 1, b + 1); j++)
+      for (int i = std::max(0, a - 1); i <= std::min(gTown.nx - 1, a + 1); i++)
+        for (auto &h : gTown.get(i, j).house)
+          if (isChurch(h))
+            if (Church c = churchPlan(h); c.open) steps.push_back(std::move(c));
     townLand(t, fine);
     townRoads(t, ids, fine);
     for (size_t i = 0; i < t.house.size(); i++) townStands(t, (int)i, fine);

@@ -631,12 +631,15 @@ struct Player {
     lean = damp(lean, strafe ? 0 : clampf(wrapPi(hero.yaw - y0) / dt * s1 * .018f, -.28f, .28f), 9, dt);
     acc = damp(acc, clampf((s1 - s0) / dt / 22, -1, 1) * (strafe ? 0 : 1), 9, dt);
   }
+  vec3 guide{0, 0, 0};  // he walks by himself, this way, see deeds.h. Any key of his own ends it
   vec3 wish(const Input &in) const {
+    if (dot(guide, guide) > 0) return guide;
     vec3 c = norm(flat(hero.look)), w = c * axis(in, K_UP, K_DOWN) + vec3{-c.z, 0, c.x} * axis(in, K_RIGHT, K_LEFT);
     float l = len(w);
     return l > 1 ? w / l : w;
   }
   void onFoot(const Input &in, float dt) {
+    if (in.hit[K_UP] || in.hit[K_DOWN] || in.hit[K_LEFT] || in.hit[K_RIGHT] || in.hit[K_OLLIE] || in.hit[K_ENTER] || in.hit[K_BOARD]) guide = {0, 0, 0};
     if (in.hit[K_RESET] && ground && act == A_MOVE && len(hv) < .6f && sinceMode > 1) {
       vec3 p = hero.p;
       float y = hero.yaw;

@@ -405,6 +405,14 @@ def buildings(c, roads):
     # Nothing stands in the street: outlines and road widths are both a little off, and some buildings bridge a road. What lies on it is cut away.
     street = [r for r in c.low if not r["tunnel"] and not r["bridge"]]
     kerb = [LineString(r["p"]).buffer(r["hw"] + 1, cap_style=2, quad_segs=3) for r in street]
+    legs = defaultdict(list)  # over a junction traffic takes the short way from street to street
+    for r in street:
+        for n, p in ((r["n0"], r["p"]), (r["n1"], r["p"][::-1])): legs[n].append((LineString(p), r["hw"]))
+    for v in legs.values():
+        if len(v) < 2: kerb.append(Point(v[0][0].coords[0]).buffer(v[0][1] + 3.5)); continue  # they turn round there
+        reach = max(w for _, w in v) + 4
+        bit = [shapely.ops.substring(l, 0, min(l.length, reach)).buffer(w, cap_style=2, quad_segs=2) for l, w in v]
+        kerb.append(unary_union([bit[i].union(bit[j]).convex_hull for i in range(len(bit)) for j in range(i)]))
     kt = STRtree(kerb)
     lane = [(l, w) for l, w in c.lanes if l.length > 12]
     lt = STRtree([l for l, _ in lane])
@@ -542,6 +550,12 @@ def buildings(c, roads):
             if g.geom_type == "Polygon" and g.area > 9: B[i] = (orient(g, 1), *b[1:]); drawn += 1
             break
     print(f"  overlapping outlines drawn in: {drawn}")
+    way = Counter()
+    for l, w in lane:  # lanes that still run in at one side of a building and out at another
+        for i in ot.query(l, predicate="crosses"):
+            g = B[i][0]; q = l.intersection(g)
+            if B[i][10] <= 0 and B[i][1] & 63 not in (PARKADE, CANOPY) and not any(g.contains(Point(e)) for e in (l.coords[0], l.coords[-1])) and q.length > 4: way[i] = max(way[i], q.length)
+    print(f"  lanes through buildings: {len(way)}", [(round(B[i][8]), round(B[i][9]), B[i][1] & 63, round(B[i][0].area), round(n)) for i, n in way.most_common(40)])
     on = [b for b in B if any(b[0].intersection(kerb[i].buffer(-.9)).area > 1 for i in kt.query(b[0], predicate="intersects"))]
     print(f"  still in it: {len(on)}", [(b[7], round(b[8]), round(b[9]), "from %.0f m up" % b[10]) for b in on][:9])
     return B
@@ -1048,7 +1062,7 @@ def main():
         print("own names:", " | ".join(sorted({s[1] for s in shown if s and not s[2]}))); return
     nodes, roads = graph(c); say(len(nodes), "junctions,", len(roads), "roads,", sum(n[3] for n in nodes), "with signals")
     A = areas(c); c.lanes = A["service"]; B = buildings(c, roads); forecourts(c, B, roads, A); say(len(B), "buildings")
-    c.land.level([b[0] for b in B if b[1] & 63 == POLICE]); c.land.water([q for g in A["water"] for q in polys(g)], A["stream"]); c.base = c.land.floors(B)
+    c.land.level([b[0] for b in B if b[1] & 63 in (POLICE, CHURCH) and b[10] <= 0]); c.land.water([q for g in A["water"] for q in polys(g)], A["stream"]); c.base = c.land.floors(B)
     flat = []
     for q in c.cfg.get("things", []):
         if q["type"] != "hall": continue
@@ -1085,6 +1099,10 @@ def main():
         if up and B[i][1] & 63 in (HOUSE, SHED, ROW, STORE, OFFICE, FLATS, CIVIC): B[i] = (B[i][0], B[i][1] & ~63 | ROW, 4.6 + 3.4 * up, up + 1, *B[i][4:])
     for i, v in seats.items():
         if any(q[2] in ("civic", "fire") for q in v) and B[i][1] & 63 in (HOUSE, SHED, STORE, PLANT, OFFICE, ROW, FLATS) and (len(v) == 1 or v[0][2] == "fire"): B[i] = (B[i][0], B[i][1] & ~63 | CIVIC, *B[i][2:])
+    halls = 0; pews = [b[0] for b in B if b[1] & 63 == CHURCH and b[10] <= 0]; ct = STRtree(pews)
+    for i, b in enumerate(B):  # what is built onto a church belongs to it: a hall, not a row of shops
+        if b[1] & 63 in (ROW, STORE, OFFICE, FLATS) and i not in seats and b[10] <= 0 and "type=" not in b[11] and len(ct.query(b[0], predicate="dwithin", distance=1.5)): B[i] = (b[0], b[1] & ~63 | CIVIC, *b[2:]); halls += 1
+    say(halls, "church halls")
     c.seats = {id(B[i]): v for i, v in seats.items()}
     say(sum(map(len, seats.values())), "shops on", len(seats), "buildings; without a place:", dict(lost))
     for_sale = homes.pick(c, B, roads, set(seats), HOUSE, rnd, [LineString([c.xy(*p) for p in l]) for k in ("fence", "hedge", "wall") for _, l in opened(name, k) if len(l) > 1], [Point(c.xy(*l[0])) for _, l in opened(name, "tree")])

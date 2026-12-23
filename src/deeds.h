@@ -14,7 +14,7 @@ struct Deeds {
   float ladyT = 25, wait = 0, lone = 0;
   Rng r{(uint32_t)time(nullptr) * 31u};
 
-  void reset(int day, bool food) { prayed = day, karma.box = food, lady = CastMember(), ladySt = 0, ladyT = 25; }
+  void reset(int day, bool food) { prayed = day, karma.box = food, at = Church(), stop(), lady = CastMember(), ladySt = 0, ladyT = 25; }
   static void good(float k, const char *why, const std::string &line) {
     karma.add(k, why);
     snd.play(SX_BELL, .5f);
@@ -49,26 +49,162 @@ struct Deeds {
     l.bulk = .98f;
     return l;
   }
-  void church() {
-    const Town::Place *q = nearest(12);
-    if (!q || len(q->p - vec2{hero.p.x, hero.p.z}) > 160) return;
-    const vec3 p = door(*q);
-    gDash.blip(p, 0xf4e6b0, BI_FRIEND, false, gTown.text(q->name));
-    if (!near2(p, hero.p, 60, 12)) return;
-    beacons.add(onLand(p), .9f, 0xf4e6b0, false);
-    if (hero.mode != PM_FOOT || !near2(p, hero.p, 3, 4)) return;
-    const std::string name = gTown.text(q->name);
-    if (hero.heat > 0) return gDash.hint(name + ": not with the police at the door", .2f);
-    if (prayed == gEnv.day) return gDash.hint(name + ": you have been in today", .2f);
-    gDash.hint("E: sit in for an hour  (" + name + ")", .2f);
-    if (!gKeys.act || places.busy()) return;
-    gKeys.act = false;
+  // The church he is at: its building, if the map drew one there as a church, else the bare spot before its door.
+  struct Church {
+    const Town::Place *poi = nullptr;
+    bool built = false;
+    float base = 0;
+    Kit::Church c;
+    std::vector<vec2> p;
+    vec3 spot(vec2 q, float y = 0) const {
+      vec3 o = c.at(q, y);
+      o.y += base;
+      return o;
+    }
+  } at;
+  std::vector<vec3> way;  // the way in, the next point first
+  bool sits = false;      // no room to walk into: the hour begins at the door
+  float goT = 0, slowT = 0, near_ = 0;
+  void find(const Town::Place *q) {
+    if (at.poi == q) return;
+    at = Church();
+    at.poi = q;
+    way.clear();
+    float best = 14;
+    for (int j = -1; j <= 1; j++)
+      for (int i = -1; i <= 1; i++) {
+        const float x = q->p.x + i * 40, z = q->p.y + j * 40;
+        if (!(x >= gTown.x0 && z >= gTown.z0 && x < gTown.x1 && z < gTown.z1)) continue;
+        const TownTile &t = gTown.get(gTown.ix(x), gTown.iz(z));
+        for (size_t n = 0; n < t.house.size(); n++) {
+          const TownHouse &h = t.house[n];
+          if (!Kit::isChurch(h) || h.y0 > 0 || gWrecks.of(Wrecks::id(t, (int)n)).down) continue;
+          if (const float d = off(h.p, q->p); d < best) best = d, at.built = true, at.base = h.base, at.c = Kit::churchPlan(h), at.p = h.p;
+        }
+      }
+  }
+  static float off(const std::vector<vec2> &p, vec2 q) {  // metres from an outline, 0 within
+    float d = 1e9f;
+    bool in = false;
+    for (size_t a = 0, b = p.size() - 1; a < p.size(); b = a++) {
+      const vec2 e = p[a] - p[b];
+      d = std::min(d, len(q - p[b] - e * clampf(dot(q - p[b], e) / std::max(.01f, dot(e, e)), 0, 1)));
+      if ((p[a].y > q.y) != (p[b].y > q.y) && q.x < (p[b].x - p[a].x) * (q.y - p[a].y) / (p[b].y - p[a].y) + p[a].x) in = !in;
+    }
+    return in ? 0 : d;
+  }
+  // Round the corners of a building to the door that is the least walk away.
+  void route() {
+    way.clear();
+    sits = !at.built || !at.c.open;
+    if (!at.built) {
+      way = {onLand(door(*at.poi))};
+      return;
+    }
+    const Kit::Church &c = at.c;
+    float x1 = c.nx1, z1 = c.T.b;
+    for (auto &d : c.door) x1 = std::max(x1, d.p.x);
+    const vec2 lo{c.nx0 - 2, -z1 - 2}, hi{x1 + 2.4f, z1 + 2}, C[] = {{hi.x, lo.y}, {hi.x, hi.y}, {lo.x, hi.y}, {lo.x, lo.y}};
+    const float A = hi.y - lo.y, B = hi.x - lo.x, L = 2 * (A + B);
+    const auto along = [&](vec2 q) {  // where on the walk round it, from the front left corner
+      q = {clampf(q.x, lo.x, hi.x), clampf(q.y, lo.y, hi.y)};
+      const float d[] = {hi.x - q.x, hi.y - q.y, q.x - lo.x, q.y - lo.y};
+      const int e = int(std::min_element(d, d + 4) - d);
+      return e == 0 ? q.y - lo.y : e == 1 ? A + hi.x - q.x : e == 2 ? A + B + hi.y - q.y : A + B + A + q.x - lo.x;
+    };
+    const float K[] = {0, A, A + B, 2 * A + B}, s = along(c.local(hero.p));
+    float least = 1e9f;
+    for (auto &d : c.door) {
+      const vec2 out = d.p + d.n * 2.6f;
+      const float e = along(out);
+      for (float w : {1.f, -1.f}) {
+        const float go = fmodf((e - s) * w + 2 * L, L);
+        if (go >= least) continue;
+        least = go;
+        std::vector<std::pair<float, vec2>> k;
+        for (int i = 0; i < 4; i++)
+          if (const float f = fmodf((K[i] - s) * w + 2 * L, L); f < go) k.push_back({f, C[i]});
+        std::sort(k.begin(), k.end(), [](auto &a, auto &b) { return a.first < b.first; });
+        way.clear();
+        for (auto &q : k) way.push_back(at.spot(q.second));
+        way.push_back(at.spot(out));
+        if (!c.open)
+          way.push_back(at.spot(d.p + d.n * .8f));
+        else
+          way.push_back(at.spot(d.p + d.n * .4f, Kit::Church::FL)), way.push_back(at.spot(d.p - d.n * (d.in + 1.1f), Kit::Church::FL));
+      }
+    }
+  }
+  void hour(const std::string &name) {
     prayed = gEnv.day;
     places.dip([name] {
       gEnv.pass(60);
       hero.hp = std::min(1.f, hero.hp + .3f);
       good(karma.v < 0 ? 10.f : 6.f, "An hour of peace", name);  // more for those who need it
     });
+  }
+  void church(float dt) {
+    const Town::Place *q = nearest(12);
+    const bool walks = !way.empty();
+    if (!q || len(q->p - vec2{hero.p.x, hero.p.z}) > 160) return void(walks ? stop() : (void)0);
+    if (!walks) find(q);
+    const std::string name = gTown.text(at.poi->name);
+    const vec3 p = at.built ? at.spot(at.c.door[0].p + at.c.door[0].n * 1.6f) : door(*at.poi);
+    gDash.blip(p, 0xf4e6b0, BI_FRIEND, false, gTown.text(at.poi->name));
+    if (walks) return step_(dt, name);
+    if (hero.mode != PM_FOOT && (hero.mode != PM_BOARD || sk8.st != SK_GROUND || sk8.tow >= 0 || sk8.towCan >= 0)) return;
+    const vec2 h{hero.p.x, hero.p.z};
+    const bool in = at.built && at.c.inside(at.c.local(hero.p)) && fabsf(hero.p.y - at.base - CURB - Kit::Church::FL) < 1.5f;
+    if (!in && (at.built ? off(at.p, h) > 11 || fabsf(hero.p.y - at.base) > 4 : !near2(p, hero.p, 9, 4))) return;
+    const bool done = prayed == gEnv.day;
+    if (!in && nearer()) return;
+    if (hero.heat > 0) return gDash.hint(name + ": not with the police behind you", .2f);
+    if (done && (in || !at.built || !at.c.open)) return gDash.hint(name + ": you have sat in today", .2f);
+    gDash.hint((in ? "E: sit in for an hour  (" : "E: go in  (") + name + ")", .2f);
+    if (!gKeys.act || places.busy()) return;
+    gKeys.act = false;
+    if (in) return hour(name);
+    if (hero.mode == PM_BOARD) player.leaveBoard();
+    route();
+    goT = slowT = 0, near_ = 1e9f;
+    player.guide = {1e-3f, 0, 0};
+  }
+  // Something else at arm's length that E is for: it comes first.
+  bool nearer() const {
+    if (ladySt && ladySt < 3 && len(flat(lady.p - hero.p)) < 6) return true;
+    for (auto &q : PICKS)
+      if (q.price && len(flat(q.p - hero.p)) < 2.5f) return true;
+    return len(flat(SAFE.p - hero.p)) < 3 || len(flat(MOTORS.p - hero.p)) < 3;
+  }
+  void stop() { way.clear(), player.guide = {0, 0, 0}; }
+  void step_(float dt, const std::string &name) {
+    if (hero.mode != PM_FOOT || hero.heat > 0 || dot(player.guide, player.guide) == 0) return stop();  // he has thought better of it
+    vec3 d = flat(way[0] - hero.p);
+    if (len(d) < .45f) {
+      way.erase(way.begin());
+      slowT = 0, near_ = 1e9f;
+      if (way.empty()) {
+        stop();
+        if (sits && prayed != gEnv.day) hour(name);
+        return;
+      }
+      d = flat(way[0] - hero.p);
+    }
+    goT += dt;
+    if (len(d) < near_ - .15f) near_ = len(d), slowT = 0;
+    if ((slowT += dt) > 1.6f || goT > 45) {  // a tree, a fence, another house: the rest of the way in the dark
+      const vec3 to = way.back(), was = way.size() > 1 ? way[way.size() - 2] : way.back() - d;
+      stop();
+      const bool s = sits;
+      places.dip([to, was] {
+        const vec3 f = flat(to - was);
+        player.toFoot(onLand(to + vec3{0, .4f, 0}), atan2f(f.z, f.x));
+        mcam.yaw = cam.yaw = hero.yaw;
+      });
+      if (s && prayed != gEnv.day) prayed = gEnv.day, karma.add(karma.v < 0 ? 10.f : 6.f, "An hour of peace");
+      return;
+    }
+    player.guide = norm(d) * (way.size() < 2 ? .6f : 1.f);
   }
   void food() {
     if (!karma.box) return;
@@ -177,6 +313,7 @@ struct Deeds {
   void step(float dt) {
     karma.hear(dt);
     traffic.onCross = {0, 0, 0};
+    if (hero.dead || hero.busted) stop();
     if (!gTown.on || hero.dead || hero.busted) return;
     if (const int s = karma.step(); s != karma.step_) {
       const bool up = s > karma.step_;
@@ -185,14 +322,15 @@ struct Deeds {
       gDash.say(Karma::title(s), up ? "People have noticed. So has your mirror" : "Word gets around, and you look the part", up ? GOOD : 0xff5a4a, 4);
     }
     if (ladySt == 2 && len(flat(lady.p - a)) > 1.2f && len(flat(lady.p - b)) > .8f) traffic.onCross = lady.p;
+    if (missions.cur >= 0 && !way.empty()) stop();
     if (missions.cur >= 0) {  // he has a job now: she gets over by herself
       if (ladySt == 2) ladySt = 3, lady.walk(b, 1.25f, true);
       lady.step(dt);
       return;
     }
-    church();
     food();
     old(dt);
+    church(dt);
   }
   void draw(MB &m, const Snap &s, const View &v) {
     if (lady.on || replay.on) lady.draw(m, s, v, !gDash.line.empty() && gDash.line.front().who == "OLD LADY");
