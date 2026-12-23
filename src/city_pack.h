@@ -9,7 +9,8 @@
 #include <zlib.h>
 #undef FAR  // zlib leaves it behind
 
-enum TownClass : uint8_t { TC_ROAD, TC_WALK, TC_GRASS, TC_LOT, TC_WATER, TC_WOOD, TC_FARM, TC_SAND, TC_YARD, TC_PITCH, TC_DECK, TC_PATH, TC_PAVED, TC_APRON, TC_N };
+static const float CURB = .14f;
+enum TownClass : uint8_t { TC_ROAD, TC_WALK, TC_GRASS, TC_LOT, TC_WATER, TC_WOOD, TC_FARM, TC_SAND, TC_YARD, TC_PITCH, TC_DECK, TC_PATH, TC_PAVED, TC_APRON, TC_GRAVEL, TC_BANK, TC_N };
 enum TownBuilding { TB_HOUSE, TB_SHED, TB_ROW, TB_OFFICE, TB_FLATS, TB_STORE, TB_PLANT, TB_CIVIC, TB_CHURCH, TB_CANOPY, TB_GLASS, TB_PARKADE, TB_STATION, TB_POLICE };
 
 struct TownRoad {
@@ -67,6 +68,7 @@ struct TownHouse {
   int kind, floors, seed, main, name, look;
   uint32_t front;
   float H, y0;  // top and foot above the pavement
+  bool old;     // stands in the old part of town
   std::vector<vec2> p;
   std::vector<std::vector<uint8_t>> part;
 };
@@ -74,6 +76,7 @@ struct TownLayer {
   TownClass k;
   std::vector<vec2> v;
   std::vector<uint32_t> i;
+  std::vector<uint8_t> up;  // TC_BANK only: height of each corner, 255 a kerb
 };
 struct TownTile {
   float x0, z0;
@@ -88,13 +91,13 @@ struct TownTile {
   std::vector<uint32_t> bin[32 * 32];  // triangles by 8 m cell: layer << 24 | first index / 3
   // Outlines were rounded one by one, so hairlines lie between neighbours. Whoever stands in one stands on what is next to it: taken for road, a seam in the
   // pavement is a kerb down and up again, and a board rolling along it rattles without end.
-  TownClass at(float x, float z) const {
-    int k = hit(x, z);
+  TownClass at(float x, float z, float *up = nullptr, vec3 *n = nullptr) const {  // up, n: height and slope of a bank, else untouched
+    int k = hit(x, z, up, n);
     for (float r : {.04f, .09f, .16f})
       for (int i = 0; i < 4 && k == TC_N; i++) k = hit(x + (i == 0 ? r : i == 1 ? -r : 0), z + (i == 2 ? r : i == 3 ? -r : 0));
     return k == TC_N ? TC_GRASS : (TownClass)k;
   }
-  int hit(float x, float z) const {
+  int hit(float x, float z, float *up = nullptr, vec3 *n = nullptr) const {
     const int a = (int)((x - x0) / 8), b = (int)((z - z0) / 8);
     if (a < 0 || b < 0 || a > 31 || b > 31) return TC_N;
     int best = TC_N;
@@ -104,7 +107,18 @@ struct TownTile {
       const vec2 A = l.v[t[0]], B = l.v[t[1]], C = l.v[t[2]];
       const float u = (B.x - A.x) * (z - A.y) - (B.y - A.y) * (x - A.x), v = (C.x - B.x) * (z - B.y) - (C.y - B.y) * (x - B.x),
                   w = (A.x - C.x) * (z - C.y) - (A.y - C.y) * (x - C.x);
-      if (u <= .001f && v <= .001f && w <= .001f && (best == TC_N || best == TC_WATER)) best = l.k;  // a deck lies over its water
+      if (u <= .001f && v <= .001f && w <= .001f && (best == TC_N || best == TC_WATER)) {  // a deck lies over its water
+        best = l.k;
+        if (l.k == TC_BANK && up && u + v + w < -1e-5f) {
+          const float s = u + v + w, a = l.up[t[0]] * v / s, b = l.up[t[1]] * w / s, c = l.up[t[2]] * u / s;
+          *up = (a + b + c) * CURB / 255;
+          if (n) {
+            const vec3 e = vec3{B.x - A.x, (l.up[t[1]] - l.up[t[0]]) * CURB / 255, B.y - A.y}, f = vec3{C.x - A.x, (l.up[t[2]] - l.up[t[0]]) * CURB / 255, C.y - A.y};
+            *n = norm(cross(f, e));
+            if (n->y < 0) *n = -*n;
+          }
+        }
+      }
     }
     return best;
   }
@@ -226,7 +240,7 @@ struct Town {
     fclose(f);
     uint32_t h[4] = {};
     if (ok && all.size() > 16) memcpy(h, all.data(), 16);
-    if (memcmp(h, "GRDC", 4) || h[1] != 3 || 16 + (size_t)h[3] > all.size()) {
+    if (memcmp(h, "GRDC", 4) || h[1] != 4 || 16 + (size_t)h[3] > all.size()) {
       fprintf(stderr, "%s is no city this version can read\n", path.c_str());
       return false;
     }
@@ -398,6 +412,10 @@ struct Town {
       l.v.resize(in.g<uint32_t>());
       l.i.resize(in.g<uint32_t>());
       for (auto &q : l.v) q = xy();
+      if (l.k == TC_BANK) {
+        l.up.resize(l.v.size());
+        for (auto &q : l.up) q = in.g<uint8_t>();
+      }
       for (auto &q : l.i) q = l.v.size() < 65536 ? in.g<uint16_t>() : in.g<uint32_t>();
       for (uint32_t i = 0; i + 2 < l.i.size(); i += 3) {
         vec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f};
@@ -421,6 +439,8 @@ struct Town {
     t->house.resize(in.g<uint16_t>());
     for (auto &h : t->house) {
       h.kind = in.g<uint8_t>();
+      h.old = h.kind & 64;
+      h.kind &= 63;
       h.floors = in.g<uint8_t>();
       h.H = in.g<uint16_t>() * .01f;
       h.y0 = in.g<uint16_t>() * .01f;
@@ -450,7 +470,14 @@ struct Town {
     if (!(x >= x0 && z >= z0 && x < x1 && z < z1)) return TC_GRASS;
     return get(ix(x), iz(z)).at(x, z);
   }
-  static bool low(TownClass k) { return k == TC_ROAD || k == TC_LOT || k == TC_DECK || k == TC_APRON; }  // level with the road; the rest is a kerb higher
+  float height(float x, float z, TownClass *what = nullptr, vec3 *n = nullptr) const {  // of the dry land; the bed of a river is the caller's
+    if (!(x >= x0 && z >= z0 && x < x1 && z < z1)) return what ? *what = TC_GRASS, CURB : CURB;
+    float up = CURB;
+    const TownClass k = get(ix(x), iz(z)).at(x, z, &up, n);
+    if (what) *what = k;
+    return low(k) ? 0 : up;
+  }
+  static bool low(TownClass k) { return k == TC_ROAD || k == TC_LOT || k == TC_DECK || k == TC_APRON || k == TC_GRAVEL; }  // level with the road; the rest is a kerb higher
   // Is the police station at or near a place the second force's? Told by its name.
   bool secondForce(vec2 q, float r, bool usual) const {
     float bd = r;

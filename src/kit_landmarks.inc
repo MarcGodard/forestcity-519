@@ -146,7 +146,7 @@
     if (G > 0) {
       const std::string b = k.get("base", "glass");
       if (b == "glass" && w > 3) {
-        glassWall(m, 0, w, .5f, G - .6f, -.6f, (int)k.num("baseglass", 3), 0, G, seed);
+        glassWall(m, 0, w, .5f, G - .6f, -.6f, (int)k.num("baseglass", 3), 0, G, seed % 60);
         m.st = townMat(k, k.ink("basecol", trim));
         m.bbox({-.05f, 0, -.6f}, {w + .05f, .5f, .02f}, 16);
         m.bbox({-.05f, G - .6f, -.6f}, {w + .05f, G, .12f}, 16);
@@ -830,16 +830,233 @@
       m.quad(p(i + 1, K, .7f), p(i, K, .7f), p(i, K, .7f) + e, p(i + 1, K, .7f) + e);
     }
   }
+  // How blocks of flats, offices and schools nobody described usually look.
+  static const TownLook *townUsual(const TownHouse &h) {
+    static const std::vector<TownLook> flats = lookList({
+        "facade=grid|style=2|bal=1|mat=plain|wall=d2d0ca|slab=e4e2dc|rail=c4c8ca|parapet=.5|G=0",
+        "facade=grid|style=2|bal=1|mat=brick|wall=74584a|slab=c4bfb4|rail=5c5048|parapet=.5|G=0",
+        "facade=grid|style=2|bal=1|mat=brick|wall=b4a688|slab=d4cebf|rail=a49c8c|parapet=.5|G=0",
+        "facade=grid|style=2|bal=1|mat=brick|wall=84503e|slab=ccc6ba|rail=8a8a88|parapet=.5|G=0",
+        "facade=bands|glass=2|sp=.5|bal=2|mat=plain|wall=c8c6c0|slab=dcdad4|rail=d0d0cc|parapet=.4|G=3.6",
+        "facade=bands|glass=3|sp=.42|bal=1|mat=plain|wall=a4a19a|slab=c8c6c0|rail=8c9498|parapet=.4|pier=7|pw=.9|pd=.2|trim=b8b4ac|G=4",
+        "facade=bands|glass=2|sp=.34|bal=1|mat=plain|wall=8a8e92|slab=dcdcd8|rail=9ab0b8|parapet=.4|pier=6|pw=1.4|pd=.25|trim=d8d8d4|G=4.4",
+    }), low = lookList({
+        "facade=grid|style=2|bal=1|bald=1.1|mat=brick|wall=b4a688|slab=d4cebf|rail=8c8478|parapet=.4|G=0",
+        "facade=grid|style=2|bal=1|bald=1.1|mat=brick|wall=84503e|slab=d4cebf|rail=5c5854|parapet=.4|G=0",
+        "facade=grid|style=0|mat=brick|wall=b8aa8c|parapet=.7|G=0|cornice=.2|trim=c8bea8",
+        "facade=grid|style=0|mat=brick|wall=7c4a3a|parapet=.7|G=0|cornice=.2|trim=c8bea8",
+        "facade=grid|style=2|bal=1|bald=1.1|mat=brick|wall=7a6050|slab=d4cebf|rail=c8c8c4|parapet=.4|G=0",
+    }), office = lookList({
+        "facade=bands|glass=3|sp=.5|mat=metal|wall=d8dcde|out=.2|G=4.6",
+        "facade=bands|glass=1|sp=.52|mat=brick|wall=7c4e3e|out=.2|G=4.6",
+        "facade=piers|glass=3|sp=.36|mat=stone|wall=b4ac9c|span=8a8478|pier=3.2|pw=1|pd=.45|G=4.8",
+        "facade=bands|glass=3|sp=.56|mat=stone|wall=a8a294|out=.35|G=4.6",
+        "facade=curtain|glass=4|wall=5c6c64|G=4.6|parapet=.4",
+        "facade=curtain|glass=5|wall=54687c|G=4.6|parapet=.4",
+        "facade=bands|glass=2|sp=.5|mat=brick|wall=b4a688|out=.15|G=4.4",
+        "facade=grid|style=1|mat=stone|wall=b8ae9c|cornice=.4|G=4.8|base=stone",
+    }), school = lookList({
+        "facade=bands|glass=2|sp=.5|mat=brick|wall=7e4a3a|out=.12|parapet=.6|G=0|trim=c8c4b8",
+        "facade=bands|glass=2|sp=.55|mat=brick|wall=b4a688|out=.12|parapet=.6|G=0|trim=c8c4b8",
+        "facade=grid|style=1|mat=brick|wall=8a5442|parapet=.8|G=0|trim=c8bea8|cornice=.25",
+        "facade=bands|glass=3|sp=.6|mat=stone|wall=a8a498|out=.2|parapet=.6|G=0",
+    });
+    const auto &l = h.kind == TB_FLATS ? h.floors < 6 ? low : flats : h.kind == TB_OFFICE ? office : school;
+    if (h.kind != TB_FLATS && h.kind != TB_OFFICE && !(h.kind == TB_CIVIC && h.H > 5)) return nullptr;
+    return &l[(h.seed * 5 + h.seed / 7) % l.size()];
+  }
+  static std::vector<TownLook> lookList(std::initializer_list<const char *> l) {
+    std::vector<TownLook> o;
+    for (std::string s : l) {
+      std::replace(s.begin(), s.end(), '|', '\n');
+      o.emplace_back(s + "\n");
+    }
+    return o;
+  }
+  // A house of the old streets: brick, tall narrow windows, a steep gable or a hipped roof with a small gable, a porch along the front.
+  void townOldHouse(const TownHouse &h, const TownLook &k, bool fine) {
+    Rng r(h.seed * 13 + 3);
+    const TownFront T = townFront(h, TownLook());
+    const bool brick = k.has("mat") ? k.is("mat", "brick") : r.chance(.78f), buff = r.chance(.62f), small = h.p.size() && T.a * T.b * 4 < 85;
+    const unsigned wall = k.ink("wall", brick ? buff ? gTown.shade("pal_brick", r.i(97), {0xb8a884, 0xc0b08c, 0xaca07e}) : gTown.shade("pal_red", r.i(97), {0x84483a, 0x7a4436, 0x92564a})
+                                               : gTown.shade("pal_siding", r.i(97), {0xdcdad4, 0x8c9ca8, 0x8a9684, 0xccc4a4, 0x6c7c8a, 0xb4a894, 0xa86a5a}));
+    static const unsigned trims[] = {0xecebe4, 0xecebe4, 0xe4dfcc, 0x3a4a3e, 0x4c3a30, 0xecebe4}, roofs[] = {0x44423f, 0x4e4a46, 0x3a3e42, 0x5a4c42, 0x50524e}, doors[] = {0x6e2620, 0x24384e, 0x2a4434, 0x33271f, 0xd8d4c6};
+    const unsigned trim = trims[r.i(6)], gab = r.chance(.5f) ? wall : gTown.shade("pal_siding", r.i(97), {0xdcdad4, 0x8c9ca8, 0x8a9684, 0xccc4a4});
+    const Finish W_ = brick ? S(wall, M_BRICK, .9f, 0, .5f) : S(wall, M_PLY, .8f), trimF = S(trim, M_PLAIN, .6f), roof = S(roofs[r.i(5)], M_ROOF, .95f), sill = S(buff || !brick ? 0xb0a890 : 0xb8ac90, M_STONE, .85f, 0, 1);
+    const int floors = small && r.chance(.5f) ? 1 : std::max(1, std::min(3, h.floors));
+    const float b0 = .55f, F = 3.05f, H = b0 + floors * F;
+    const float side = r.chance(.5f) ? 1.f : -1.f;
+    townWalls(h, [&](MB &m, float w, int e, vec3 o, vec3 rr) {
+      const bool front = e == h.main;
+      m.st = S(0x8c8a82, M_STONE, .9f, 0, .4f);
+      if (fine) flatWall(m, 0, w, 0, b0, .05f);
+      m.st = W_;
+      flatWall(m, 0, w, 0, H);
+      if (w < 2.2f) return;
+      const int n = std::max(1, (int)(w / (front ? 2.5f : 3.6f)));
+      const int door = front ? side > 0 ? n - 1 : 0 : -1;
+      for (int f = 0; f < floors; f++)
+        for (int i = 0; i < n; i++) {
+          const float x = (i + .5f) * w / n, y = b0 + f * F + .75f;
+          if (!f && i == door) {
+            m.st = trimF;
+            m.bbox({x - .68f, b0, 0}, {x + .68f, b0 + 2.75f, .12f}, 20);
+            m.st = S(doors[r.i(5)], M_PLAIN, .45f);
+            m.bbox({x - .48f, b0, .12f}, {x + .48f, b0 + 2.1f, fine ? .16f : .3f}, 20);
+            m.st = S(0xffffff, M_WINDOW, .1f);
+            m.quadUV({x - .48f, b0 + 2.2f, .14f}, {x + .48f, b0 + 2.2f, .14f}, {x + .48f, b0 + 2.6f, .14f}, {x - .48f, b0 + 2.6f, .14f}, {h.seed * 3.1f + 1, 2, h.seed * 3.1f + 2, 2.4f});
+            continue;
+          }
+          const bool wide = front && !f && n > 1;  // the parlour window
+          const float ww = wide ? 1.5f : .92f, wh = 1.75f, a = x - ww * .5f, b = x + ww * .5f;
+          if (fine) {
+            if (brick) {
+              m.st = sill;
+              m.bbox({a - .12f, y - .16f, 0}, {b + .12f, y, .1f}, 16);
+              m.st = S(buff ? wall : 0xb0a080, M_BRICK, .9f, 0, .5f);
+              m.bbox({a - .12f, y + wh, 0}, {b + .12f, y + wh + .24f, .05f}, 16);
+            }
+            m.st = trimF;
+            const float t = brick ? .07f : .13f;
+            m.bbox({a - t, y, 0}, {a, y + wh, .08f}, 28);
+            m.bbox({b, y, 0}, {b + t, y + wh, .08f}, 28);
+            m.bbox({a - t, y + wh - .02f, 0}, {b + t, y + wh + t, .08f}, 16);
+            m.bbox({a - t, y - t, 0}, {b + t, y, .09f}, 16);
+            m.bbox({a, y + wh * .5f - .03f, 0}, {b, y + wh * .5f + .03f, .065f}, 19);
+            if (wide) m.bbox({x - .03f, y, 0}, {x + .03f, y + wh, .065f}, 28);
+          }
+          m.st = S(0xffffff, M_WINDOW, .1f);
+          const float u = (i + e * 5 + h.seed % 97 * 7) * 3.1f + (3.1f - ww) * .5f, v = f * 3 + .8f;
+          m.quadUV({a, y, .045f}, {b, y, .045f}, {b, y + wh, .045f}, {a, y + wh, .045f}, {u, v, u + ww, v + wh});
+        }
+    });
+    // ---- the roof
+    const int form = r.i(10);  // 0..4 gable to the street, 5..6 gables at the sides, 7..9 hipped with a gable in front
+    const float A = T.a, B = T.b, up = H;
+    const Finish G_ = gab == wall ? W_ : S(gab, M_PLY, .8f);
+    auto rake = [&](const mat4 &X, float x, float b, float y, float rise, float ov) {  // painted boards along the slope, a window under the ridge
+      MB m = on(X, {x, 0, b}, {1, 0, 0});
+      m.st = trimF;
+      const float e = y - ov * rise / b;
+      for (float s : {-1.f, 1.f}) {
+        const vec3 p{b + s * (b + ov), e - .12f, ov * .5f}, q{b, y + rise - .12f, ov * .5f};
+        const vec3 h_{0, .26f, 0};
+        if (s < 0)
+          m.quad(p - h_, q - h_, q + h_, p + h_);
+        else
+          m.quad(q - h_, p - h_, p + h_, q + h_);
+      }
+      if (rise < 1.6f) return;
+      const float ww = std::min(.8f, b * .3f), y0 = y + rise * .18f, y1 = y0 + std::min(1.3f, rise * .42f);
+      if (fine) m.bbox({b - ww * .5f - .1f, y0 - .1f, 0}, {b + ww * .5f + .1f, y1 + .1f, .05f}, 16);
+      m.st = S(0xffffff, M_WINDOW, .1f);
+      m.quadUV({b - ww * .5f, y0, .08f}, {b + ww * .5f, y0, .08f}, {b + ww * .5f, y1, .08f}, {b - ww * .5f, y1, .08f}, {h.seed * 3.1f + 1, 1, h.seed * 3.1f + 1 + ww, 1 + y1 - y0});
+    };
+    const float pitch = r.r(.85f, 1.1f);
+    if (form < 5 && B < 7.5f) {
+      const float rise = std::min(5.f, B * pitch);
+      ridge(T.X, -A, A, 0, B, up, rise, roof, G_, .45f);
+      rake(T.X, A, B, up, rise, .45f);
+    } else if (form < 7 && A < 7.5f) {
+      const mat4 Q = T.X * mYaw(PI / 2);
+      const float rise = std::min(4.6f, A * pitch * .8f), g = std::min(B * .42f, 2.4f);
+      ridge(Q, -B, B, 0, A, up, rise, roof, G_, .45f);
+      rake(Q, B, A, up, rise, .45f);
+      const mat4 D = T.X * mTrans({0, 0, -side * (B - g - .4f) * .6f});  // the small gable of an Ontario cottage
+      ridge(D, 0, A + .05f, 0, g, up, g * 1.15f, roof, G_, .3f);
+      rake(D, A + .05f, g, up, g * 1.15f, .3f);
+    } else {
+      const TownBox bx = townBox(h.p, h.main);
+      const float rise = std::min(4.8f, bx.b * .85f), g = std::min(B * .5f, 2.7f);
+      townGable(bx, CURB + up, rise, .5f, roof, G_, true);
+      const mat4 D = T.X * mTrans({0, 0, -side * (B - g)});
+      ridge(D, 0, A + .3f, 0, g, up, g * 1.05f, roof, G_, .35f);
+      rake(D, A + .3f, g, up, g * 1.05f, .35f);
+      if (fine && brick) lump(D, {A - .2f, 0, -g + .1f}, {A + .28f, up + .05f, g - .1f}, W_);
+    }
+    // ---- the porch, where there is room for one in front
+    bool room = r.chance(.8f) && B > 2.4f;
+    for (float z : {-.8f, 0.f, .8f}) {
+      const vec3 q = T.at(A + 2.7f, 0, z * B);
+      const TownClass c = gTown.at(q.x, q.z);
+      room &= c == TC_YARD || c == TC_GRASS || c == TC_PAVED;
+    }
+    const vec2 fa = h.p[h.main % h.p.size()], fb = h.p[(h.main + 1) % h.p.size()];
+    const vec3 mid = T.at(A, 0, 0);
+    if (fabsf(dot(vec2{mid.x, mid.z} - (fa + fb) * .5f, vec2{T.X.m[0], T.X.m[2]})) > .8f) room = false;  // the front stands back from the rest
+    if (room) {
+      const float D = 2.1f, y = b0 - .05f, top = b0 + 2.7f;
+      const bool full = r.chance(.6f);
+      const float z0 = full ? -B + .1f : side > 0 ? -B + .1f : 0, z1 = full ? B - .1f : side > 0 ? 0 : B - .1f;
+      MB m = mb();
+      m.X = T.X;
+      m.st = S(0x7c766c, M_PLY, .8f);
+      m.bbox({A, y - .12f, z0}, {A + D, y, z1}, 1);
+      m.st = S(0x8c8a82, M_STONE, .9f, 0, .4f);
+      m.bbox({A, 0, z0 + .1f}, {A + D - .12f, y - .1f, z1 - .1f}, 1);
+      m.st = trimF;
+      m.bbox({A, top, z0 - .1f}, {A + D + .1f, top + .28f, z1 + .1f}, 1);
+      m.st = roof;
+      const float hi = std::min(top + 1.05f, b0 + F + .55f);
+      m.quad({A + D + .3f, top + .26f, z1 + .3f}, {A + D + .3f, top + .26f, z0 - .3f}, {A - .02f, hi, z0 - .1f}, {A - .02f, hi, z1 + .1f});
+      m.quad({A + D + .3f, top + .26f, z0 - .3f}, {A, top + .26f, z0 - .3f}, {A, hi, z0 - .1f}, {A, hi, z0 - .1f});
+      m.quad({A, top + .26f, z1 + .3f}, {A + D + .3f, top + .26f, z1 + .3f}, {A, hi, z1 + .1f}, {A, hi, z1 + .1f});
+      const int n = std::max(1, (int)roundf((z1 - z0) / 2.4f));
+      const bool stout = r.chance(.4f);  // brick piers under short posts
+      const float dz = side > 0 ? z0 + 1.1f : z1 - 1.1f;  // where the steps are: in line with the door
+      for (int i = 0; i <= n; i++) {
+        const float z = clampf(lerp(z0, z1, (float)i / n), z0 + .15f, z1 - .15f);
+        if (stout) {
+          m.st = W_;
+          m.bbox({A + D - .42f, y, z - .2f}, {A + D - .02f, y + 1.1f, z + .2f}, 4);
+        }
+        m.st = trimF;
+        m.bbox({A + D - .3f, y + (stout ? 1.1f : 0), z - .08f}, {A + D - .14f, top, z + .08f}, 12);
+      }
+      if (fine) {
+        m.st = trimF;
+        for (float yy : {.25f, .85f})
+          for (int i = 0; i < n; i++) {
+            const float q0 = lerp(z0, z1, (float)i / n), q1 = lerp(z0, z1, (i + 1.f) / n);
+            if (dz > q0 && dz < q1) continue;
+            m.bbox({A + D - .25f, y + yy, q0}, {A + D - .19f, y + yy + .07f, q1}, 0);
+          }
+        m.st = S(0xa09c92, M_STONE, .85f, 0, 1);
+        for (int i = 0; i < 2; i++) m.bbox({A + D, 0, dz - .8f}, {A + D + .35f * (2 - i), y * (i + 1) / 3, dz + .8f}, 5);
+        lumpSolid(T.X, {A, 0, z0}, {A + D, y, z1}, SF_WOOD);
+        lumpSolid(T.X, {A + D, 0, dz - .8f}, {A + D + .35f, y * .5f, dz + .8f}, SF_CONCRETE);
+      }
+    }
+    if (fine) {
+      townSolid(h, 0, CURB + H + std::min(A, B) * .35f);
+      if (r.chance(.65f)) {
+        MB m = mb();
+        m.X = T.X;
+        m.st = S(buff && brick ? wall : 0x7e4a3a, M_BRICK, .9f, 0, .6f);
+        const float z = (B - .1f) * side, x = -A * .3f;
+        m.bbox({x - .32f, H - 1, z - .32f}, {x + .32f, H + std::min(A, B) * .8f + .7f, z + .32f}, 4);
+      }
+    }
+  }
   bool townKnown(const TownHouse &h, bool fine) {  // false: it looks like others of its kind
     const TownLook &k = gTown.looks[h.look];
     const std::string t = k.get("type");
     if (t == "church" || (h.kind == TB_CHURCH && h.y0 <= 0 && !k.has("facade"))) return townChurch(h, k, fine), true;
+    if (h.kind == TB_HOUSE && h.old && !k.has("facade")) return townOldHouse(h, k, fine), true;
     if (t == "arena") return townArena(h, k, fine), true;
     if (t == "market") return townMarket(h, k, fine), true;
     if (t == "station") return townStation(h, k, fine), true;
     if (t == "theatre") return townTheatre(h, k, fine), true;
     if (t == "shell") return townShell(h, k, fine), true;
     if (k.has("facade") || h.y0 > 0) return townVolume(h, k, fine), true;
+    if (const TownLook *q = townUsual(h)) {
+      if (!k.has("wall")) return townVolume(h, *q, fine), true;
+      TownLook m = *q;  // the walls somebody mapped
+      for (auto &e : m.kv)
+        for (auto &o : k.kv)
+          if (e.first == o.first) e.second = o.second;
+      return townVolume(h, m, fine), true;
+    }
     return false;
   }
   void townThings(const TownTile &t, bool fine) {

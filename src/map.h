@@ -8,7 +8,7 @@
 // ============================================================================
 
 static const int AV_N = 14, ST_LO = 33, ST_HI = 60;  // avenues 12..1 (index 0..13), streets by their number
-static const float AV_P = 176, ST_P = 76, AV_X0 = -440, CURB = .14f, WALK_AV = 5, WALK_ST = 5.5f;
+static const float AV_P = 176, ST_P = 76, AV_X0 = -440, WALK_AV = 5, WALK_ST = 5.5f;
 static const float WATER_Y = -2.2f, SHORE_W = -478, SHORE_E = 1908, NJ_SHORE = -1270, NJ_TOP = -1375, NJ_Y = 40, NJ_LOW = 2, RIVERBED = -9;
 static float MAP_X0 = -1860, MAP_X1 = 1990, MAP_Z0 = -1410, MAP_Z1 = 1120;  // the player is turned back here
 enum Av { A12, A11, A10, A9, A8, A7, A6, A5, AMAD, APARK, ALEX, A3, A2, A1 };
@@ -402,8 +402,9 @@ static float parkHill(float x, float z) {
 // Height of the land itself (no kerbs, decks or buildings).
 static float terrainY(float x, float z) {
   if (gTown.on) {
-    const TownClass k = gTown.at(x, z);
-    return k == TC_WATER ? RIVERBED : Town::low(k) ? 0 : CURB;
+    TownClass k;
+    const float y = gTown.height(x, z, &k);
+    return k == TC_WATER ? RIVERBED : y;
   }
   if (x >= SHORE_W && x <= SHORE_E) return inPark(x, z) ? parkHill(x, z) : 0;
   return x > SHORE_E ? RIVERBED : njY(x, z);

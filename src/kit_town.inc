@@ -11,6 +11,7 @@
       case TC_WATER: return S(0x2f4a44, M_RIVER, .05f, 0, .3f);
       case TC_WOOD: return S(0x4c5a30, M_GRASS, .95f);
       case TC_FARM: return S(0x9a8c50, M_GRASS, .95f);
+      case TC_GRAVEL: return S(0x7e7a72, M_ROCK, .95f);
       case TC_SAND: return S(0xb8a47c, M_PLAIN, .95f);
       case TC_PITCH: return S(0x5c8a3c, M_GRASS, .95f);
       case TC_YARD: return S(0x6a8240, M_GRASS, .95f);
@@ -25,7 +26,7 @@
       m.st = townGround(l.k);
       const float y = townY(l.k);
       const uint32_t i0 = (uint32_t)mesh.v.size();
-      for (vec2 q : l.v) m.vert({q.x, y, q.y}, {0, 1, 0}, q);
+      for (size_t i = 0; i < l.v.size(); i++) m.vert({l.v[i].x, l.up.empty() ? y : l.up[i] * CURB / 255, l.v[i].y}, {0, 1, 0}, l.v[i]);
       for (uint32_t i : l.i) mesh.i.push_back(i0 + i);
     }
     for (int c = 0; c < 32 * 32; c++)
@@ -45,7 +46,20 @@
     };
     if (fine) {
       m.st = S(0xa8a49a, M_STONE, .85f, 0, 1);
-      for (vec4 e : t.edge[0]) wall(e, -.02f, CURB, 0);
+      for (vec4 e : t.edge[0]) {
+        const vec2 a{e.x, e.y}, b{e.z, e.w}, d = norm(b - a), n{-d.y * .08f, d.x * .08f};
+        float up[2] = {CURB, CURB};  // beside the slope along a country road it grows with the slope
+        for (int i = 0; i < 2; i++)
+          for (float s : {-1.f, 1.f}) {
+            const vec2 q = (i ? b - d * .1f : a + d * .1f) + n * s;
+            float y = CURB;
+            if (t.hit(q.x, q.y, &y) == TC_BANK) up[i] = y;
+          }
+        for (float s : {0.f, 1.f}) {
+          const vec3 A{s ? b.x : a.x, -.02f, s ? b.y : a.y}, B{s ? a.x : b.x, -.02f, s ? a.y : b.y};
+          m.quad(A, B, {B.x, up[s ? 0 : 1], B.z}, {A.x, up[s ? 1 : 0], A.z});
+        }
+      }
     }
     m.st = S(0x5e5c44, M_ROCK, .95f);
     for (vec4 e : t.edge[1]) wall(e, WATER_Y - .8f, CURB, 0);
@@ -283,7 +297,7 @@
   }
   void townHouse(const TownHouse &h, bool fine) {
     Rng r(h.seed * 7 + 5);
-    static const unsigned brick[] = {0xc4ae80, 0xcab88e, 0x9a5a42, 0xa86a4e, 0x8a4a3a, 0xb89a70, 0xd0c09a}, side[] = {0xe8e4d8, 0xd8d8d0, 0xc4ccd0, 0xd8ccb0, 0xb8c0b0, 0xa8b0b8, 0xe0d4c0},
+    static const unsigned brick[] = {0xb4a68c, 0x8a5444, 0x9a6452, 0xa88c74, 0x7e5246, 0xc0b49c, 0x94786a}, side[] = {0xe0dfda, 0xd0d2d0, 0xb8c2c8, 0xd0c8b4, 0xaeb8ac, 0x98a4ae, 0xc8c2b8},
                           roof[] = {0x4a4644, 0x5a4a40, 0x3c4246, 0x54504a, 0x6a5a4c, 0x484a4c};
     const bool br = r.chance(.62f);
     const unsigned wall = br ? brick[r.i(7)] : side[r.i(7)], up = br && r.chance(.3f) ? side[r.i(7)] : wall, trim = r.chance(.75f) ? 0xf4f2ea : 0x4a3a30;
@@ -377,7 +391,7 @@
       case TB_ROW:
         l.use = US_TENEMENT;
         l.style = r.chance(.3f) ? 7 : 0;
-        l.wall = pick({0xc4ae80, 0xcab88e, 0x9a5a42, 0x8a4a3a, 0xb89a70, 0x7a4034, 0xa8765a, 0xd0c4a4});  // the buff brick of the place, and red
+        l.wall = gTown.shade("pal_row", r.i(97), {0xb8a884, 0xc4b894, 0x8a5040, 0x7c4638, 0xaca080, 0x6e4036, 0x98705c, 0xc8c0a8});  // the buff brick of the place, and red
         l.trim = pick({0xd8ccb4, 0x4a3a34, 0x2f5a4a, 0xa89c88, 0x6a2a24});
         shops = true;
         break;
@@ -414,7 +428,7 @@
       case TB_STORE:
         l.use = US_RETAIL;
         l.style = 5;
-        l.wall = pick({0xd8d0bc, 0xc8c0b0, 0xb0a898, 0xa88a6c, 0xe0dcd0});
+        l.wall = pick({0xccc8bc, 0xbcb8ae, 0xa49e92, 0x8c6a58, 0xd8d6ce, 0xa8a088});
         shops = true;
         break;
       case TB_STATION:
@@ -449,13 +463,26 @@
           m.st = wallOf(l);
           flatWall(m, 0, w, 0, l.G);
         }
-        auto mods = modules(l, i, h.seed & 31);
+        std::vector<Module> mods;
+        if (h.kind == TB_ROW) {  // shop beside shop, whatever New York would do in a side street
+          Rng q(h.seed * 17 + i);
+          const char *tr = tradesAt((a + b) * .5f, true);
+          int hand = q.i(89);
+          const int k = std::max(1, (int)roundf(w / 7.2f));
+          std::vector<float> at{0};
+          for (int j = 1; j < k; j++) at.push_back((j + q.r(-.14f, .14f)) * w / k);
+          at.push_back(w);
+          for (int j = 0; j < k; j++) mods.push_back({MD_SHOP, at[j], at[j + 1] - at[j], dealShop(tr, hand, (h.seed & 31) + j * 3)});
+        } else
+          mods = modules(l, i, h.seed & 31);
         for (size_t k = 0; k < mods.size(); k++) bayOpen = false, module(m, l, mods[k], h.seed + (int)(i * 13 + k), 3.4f);
         if (fine) {
           m.st = S(l.trim, M_STONE, .7f, 0, 1);
           m.bbox({0, l.G - .08f, 0}, {w, l.G + .16f, .2f}, 16);
         }
-        if (l.floors && h.kind != TB_STORE)
+        if (l.floors && h.kind == TB_ROW && w > 9)
+          townRow(m, l, mods, w, total, h.seed + i, fine);
+        else if (l.floors && h.kind != TB_STORE)
           townWindows(m, l, w, l.G, total);
         else {
           m.st = wallOf(l);
@@ -528,6 +555,39 @@
     auto v = [&](float y) { return 2 * f + (y - l.G) / l.F * f; };
     m.st = S(l.wall, l.mat, .9f, 0, l.style / 8.f);
     m.quadUV({0, y0, 0}, {W, y0, 0}, {W, y1, 0}, {0, y1, 0}, {u, v(y0), u + W * k, v(y1)});
+  }
+  // One mapped block along a shopping street is many narrow houses: each over one or two shops, with its own brick, windows, height and cornice.
+  void townRow(MB &m, const Lot &l, const std::vector<Module> &mods, float W, float total, int seed, bool fine) {
+    Rng r(seed * 11 + 5);
+    for (size_t i = 0; i < mods.size();) {
+      const float x0 = mods[i].x;
+      size_t j = i + 1;
+      while (j < mods.size() && (mods[j].x + mods[j].w - x0 < 7.5f || (r.chance(.35f) && mods[j].x + mods[j].w - x0 < 12))) j++;
+      if (j < mods.size() && W - mods[j].x < 3) j = mods.size();
+      const float x1 = j < mods.size() ? mods[j].x : W, w = x1 - x0;
+      Lot q = l;
+      q.seed = (seed * 5 + (int)i * 7) % 60;
+      q.style = (int)"\0\7\0\1\2\7\0"[r.i(7)];
+      q.wall = gTown.shade("pal_row", r.i(97), {0xb8a884, 0xc4b894, 0x8a5040, 0x7c4638, 0xaca080, 0x6e4036, 0x98705c, 0xc8c0a8});
+      const float up = std::max(0.f, r.r(-.6f, 1.5f));
+      const unsigned trim = gTown.shade("pal_trim", r.i(97), {0xc8bea6, 0x3c3632, 0x2f4a40, 0x9a9284, 0x5c2a26, 0xd8d4c8, 0x4a5660});
+      MB p = m;
+      p.X = m.X * mTrans({x0, 0, 0});
+      townWindows(p, q, w, l.G, total, r.r(2.2f, 3.0f));
+      p.st = wallOf(q);
+      flatWall(p, 0, w, total, total + .7f + up, .02f);
+      p.quad({w, total, -.3f}, {0, total, -.3f}, {0, total + .7f + up, -.3f}, {w, total + .7f + up, -.3f});
+      for (float s : {0.f, w}) p.quad({s, total, -.3f}, {s, total, .02f}, {s, total + .7f + up, .02f}, {s, total + .7f + up, -.3f}), p.quad({s, total, .02f}, {s, total, -.3f}, {s, total + .7f + up, -.3f}, {s, total + .7f + up, .02f});
+      p.st = S(trim, M_PLAIN, .75f);
+      const float d = r.r(.25f, .6f), y = total + .35f + up;
+      p.bbox({.03f, y, -.3f}, {w - .03f, y + .38f, d}, 0);
+      if (fine) {
+        for (float x = .3f; x < w - .2f; x += .75f) p.bbox({x - .08f, y - .4f, 0}, {x + .08f, y, d * .8f}, 16);
+        p.st = wallOf(q, .92f);
+        for (float x : {0.f, w - .4f}) p.bbox({x, l.G + .15f, 0}, {x + .4f, y - .1f, .1f}, 16);
+      }
+      i = j;
+    }
   }
   static float e_(int seed, int i) { return ((seed * 31 + i * 17) & 63) / 64.f; }
   // A police station one can walk into. The outline is the real one; what is inside is made up: a counter, desks, cells along the back wall.
@@ -721,20 +781,21 @@
     const TownRoad &r = gTown.road[q.road];
     const bool core = r.core(), walk = r.town();
     const vec3 in = q.n * -1.f;
-    auto pad = [&](float u, float a, float b) {  // u: half its length along the kerb
+    const float low = walk ? 0 : -CURB;  // a country stop: the shoulder is level with the road
+    auto pad = [&](float u, float a, float b, float y) {  // u: half its length along the kerb
       MB m = mb();
       m.st = S(0xb0aca2, M_SIDEWALK, .85f);
       const vec3 A = q.p + q.d * u + in * a, B = q.p - q.d * u + in * a, C = q.p - q.d * u + in * b, D = q.p + q.d * u + in * b;
       vec3 v[4] = {A, B, C, D};
       const uint32_t i0 = (uint32_t)mesh.v.size();
-      for (vec3 k : v) m.vert({k.x, CURB + .012f, k.z}, {0, 1, 0}, {k.x, k.z});
+      for (vec3 k : v) m.vert({k.x, y + .012f, k.z}, {0, 1, 0}, {k.x, k.z});
       const bool up = cross(B - A, C - A).y > 0;
       static const int F[2][6] = {{0, 2, 1, 0, 3, 2}, {0, 1, 2, 0, 2, 3}};
       for (int k : F[up]) mesh.i.push_back(i0 + k);
     };
-    if (!core) pad(4.2f, .02f, walk ? 1.75f : 2.2f);
+    if (!core) pad(4.2f, .02f, walk ? 1.75f : 1.28f, CURB + low);
     MB m = mb();
-    m.X = mAt(q.p + in * .55f + q.d * 2.9f, atan2f(q.d.z, q.d.x));
+    m.X = mAt(q.p + in * .55f + q.d * 2.9f + vec3{0, low, 0}, atan2f(q.d.z, q.d.x));
     m.st = S(0x9aa0a2, M_METAL, .45f, 0, .6f);
     m.cyl({0, 0, 0}, {0, 2.75f, 0}, .032f, .032f, 8, false);
     m.st = S(0x14663c, M_PLAIN, .5f);
@@ -749,7 +810,7 @@
       for (float z : {-.075f, .075f}) m.box({s * .017f, 2.385f, z}, {.002f, .022f, .022f});
     }
     solid(SOL_CYL, q.p + in * .55f + q.d * 2.9f, {.05f, 0, .05f}, 0, 0, 2.8f, 2.8f, SF_METAL, true);
-    const float back = core ? 1.4f : walk ? 4.6f : 3.4f;
+    const float back = core ? 1.4f : walk ? 4.6f : 5.2f;
     const vec3 c = q.p + in * back;
     auto clear = [&](vec3 p) {
       const TownClass k = gTown.at(p.x, p.z);
@@ -765,7 +826,7 @@
       if (!core && r.rank < 5) prop(PR_BENCH, c - in * .3f, atan2f(q.n.x, -q.n.z));
       return;
     }
-    if (!core) pad(2.6f, walk ? 3.4f : 2.1f, back + .95f);
+    if (!core) pad(2.6f, walk ? 3.4f : 4, back + .95f, CURB);
     prop(PR_SHELTER, c, atan2f(q.n.x, -q.n.z));  // its open side is -z
   }
   void townFurniture(const TownTile &t, const std::vector<int> &ids) {
