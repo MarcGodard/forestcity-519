@@ -532,6 +532,7 @@ struct Net {
     const Snap &s = *game_;
     // Near home nobody hears of him. The server alone learns about where he looks from, so that he sees the others; again now and then, since it may let a message fall.
     if (estate.veiled(s.pos, hid ? 8 : 0)) {
+      last = -1;  // the car at the kerb is forgotten for good: the ring of a house he has left goes while that car still stands there
       const int x = (int)roundf(s.pos.x / 200) * 200, z = (int)roundf(s.pos.z / 200) * 200;
       if (hid && x == hidX && z == hidZ && clock - hidT < 2) return;
       placed = hid = true, hidX = x, hidZ = z, hidT = clock;
