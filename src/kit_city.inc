@@ -1506,7 +1506,7 @@
 
   // ---- ground floor modules, each x0..x0+w wide and G high ----
   void shopLite(MB &m, float x0, float w, float G, int k, unsigned trim, int seed) {
-    const Fascia &s = fascias()[k];
+    const Fascia real = shopNow ? shopLook(*shopNow) : Fascia{}, &s = shopNow ? real : fascias()[k];
     Rng r(seed);
     const float gt = 2.85f, sg = 3.0f, sh = .84f, st = sg + sh + .06f;
     static const char *kinds = "dprbygsvefchxojlntqm";
@@ -1525,11 +1525,15 @@
       m.st = S(0xffffff, M_SHOPWIN, .1f);
       m.quadUV({x0 + .3f, 0, -.04f}, {x0 + w - .3f, 0, -.04f}, {x0 + w - .3f, sg, -.04f}, {x0 + .3f, sg, -.04f}, {u, 0, u + w - .6f, sg});
       m.st = S({.8f, .8f, .8f}, M_SIGN, .5f, .05f, 1);
-      m.quadUV({x0 + .1f, sg, .1f}, {x0 + w - .1f, sg, .1f}, {x0 + w - .1f, st, .1f}, {x0 + .1f, st, .1f}, tFascia[k]);
+      if (shopNow) {
+        m.st = S(s.bg, M_PLAIN, .55f);
+        flatWall(m, x0 + .1f, x0 + w - .1f, sg, st, .1f);
+      } else
+        m.quadUV({x0 + .1f, sg, .1f}, {x0 + w - .1f, sg, .1f}, {x0 + w - .1f, st, .1f}, {x0 + .1f, st, .1f}, tFascia[k]);
       return;
     }
     const float a = x0 + .28f, b = x0 + w - .28f, bh = s.trade == 'q' || s.trade == 'y' ? .25f : r.chance(.5f) ? .5f : .7f, dw = 1.1f;
-    bool shut = strchr("fjlmo", s.trade) && r.chance(.3f);
+    bool shut = strchr("fjlmo", s.trade) && r.chance(.3f) && !shopNow;
     float dx = r.chance(.6f) ? (r.chance(.5f) ? a + .1f : b - dw - .1f) : (a + b - dw) * .5f;
     Finish pil = S(trim, M_STONE, .8f, 0, .5f), dark = S(0x1c1f20, M_PLAIN, .5f),
            met = S(s.look == 1 || s.trade == 'q' ? 0x8a7444 : 0xa8acae, M_METAL, .35f, 0, .8f);
@@ -1540,9 +1544,13 @@
     m.st = pil;
     flatWall(m, x0, x0 + w, st, G);
     float c = x0 + w * .5f;
+    const float fz = gTown.on ? .2f : .156f;  // a town has them on slanting walls, where the coarser levels pull a sign into its board
     m.st = S({.82f, .82f, .82f}, M_SIGN, .5f, .05f, 1);
-    m.quadUV({c - sw * .5f, sg + .03f, .156f}, {c + sw * .5f, sg + .03f, .156f}, {c + sw * .5f, sg + .03f + sw / 8, .156f},
-             {c - sw * .5f, sg + .03f + sw / 8, .156f}, tFascia[k]);
+    if (shopNow)
+      shopName(m, s.name, s.font, c, (sg + st) * .5f, .19f, w - .6f, .62f, s.fg);
+    else
+      m.quadUV({c - sw * .5f, sg + .03f, fz}, {c + sw * .5f, sg + .03f, fz}, {c + sw * .5f, sg + .03f + sw / 8, fz},
+             {c - sw * .5f, sg + .03f + sw / 8, fz}, tFascia[k]);
     if (shut) {
       rollGate(m, a, 0, b - a, gt - .3f, tGate, r.chance(.7f) ? r.i(8) : -1);
       return;

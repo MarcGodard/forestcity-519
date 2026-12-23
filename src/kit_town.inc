@@ -476,14 +476,19 @@
       if (w < .06f) continue;
       const vec3 rr{(b.x - a.x) / w, 0, (b.y - a.y) / w};
       MB m = facade({a.x, CURB, a.y}, rr, cross(rr, vec3{0, 1, 0}));
-      const bool front = l.face[i] >= FC_STREET;
-      if (front && shops && w > 2.6f) {
+      const std::vector<int> own = shopsOn(h, (2 * n - 2 - i) % n);
+      const bool front = l.face[i] >= FC_STREET, low = h.kind == TB_STORE || plain;
+      if (low && own.size() == 1 && w > 17) {
+        bigShop(m, h.shop[own[0]], l, w, total);
+        continue;
+      }
+      if (((front && shops) || !own.empty()) && w > 2.6f) {
         if (farView) {
           m.st = wallOf(l);
           flatWall(m, 0, w, 0, l.G);
         }
         std::vector<Module> mods;
-        if (h.kind == TB_ROW) {  // shop beside shop, whatever New York would do in a side street
+        if (h.kind == TB_ROW && own.empty()) {  // shop beside shop, whatever New York would do in a side street
           Rng q(h.seed * 17 + i);
           const char *tr = tradesAt((a + b) * .5f, true);
           int hand = q.i(89);
@@ -492,16 +497,27 @@
           for (int j = 1; j < k; j++) at.push_back((j + q.r(-.14f, .14f)) * w / k);
           at.push_back(w);
           for (int j = 0; j < k; j++) mods.push_back({MD_SHOP, at[j], at[j + 1] - at[j], dealShop(tr, hand, (h.seed & 31) + j * 3)});
-        } else
+        }
+        if (!own.empty()) {
+          Rng q(h.seed * 17 + i);
+          const char *tr = tradesAt((a + b) * .5f, true);
+          int hand = q.i(89);
+          mods = shopBays(h, own, w, h.kind == TB_ROW ? 7.2f : 8.5f, [&](int j) { return dealShop(tr, hand, (h.seed & 31) + j * 3); });
+        } else if (h.kind != TB_ROW)
           mods = modules(l, i, h.seed & 31);
-        for (size_t k = 0; k < mods.size(); k++) bayOpen = false, module(m, l, mods[k], h.seed + (int)(i * 13 + k), 3.4f);
+        for (size_t k = 0; k < mods.size(); k++) {
+          bayOpen = false;
+          shopNow = mods[k].art < 0 && !own.empty() ? &h.shop[-1 - mods[k].art] : nullptr;
+          module(m, l, mods[k], h.seed + (int)(i * 13 + k), 3.4f);
+          shopNow = nullptr;
+        }
         if (fine) {
           m.st = S(l.trim, M_STONE, .7f, 0, 1);
           m.bbox({0, l.G - .08f, 0}, {w, l.G + .16f, .2f}, 16);
         }
         if (l.floors && h.kind == TB_ROW && w > 9)
           townRow(m, l, mods, w, total, h.seed + i, fine);
-        else if (l.floors && h.kind != TB_STORE)
+        else if (l.floors && !low)
           townWindows(m, l, w, l.G, total);
         else {
           m.st = wallOf(l);
@@ -774,7 +790,8 @@
       }
   }
   void townBuilding(const TownHouse &h, bool fine) {
-    if (h.kind != TB_POLICE && townKnown(h, fine)) return;
+    if (h.kind == TB_HOUSE || h.kind == TB_SHED) shopLawn(h);
+    if (h.kind != TB_POLICE && townKnown(h, fine)) return h.kind == TB_HOUSE ? void() : shopBoards(h, 3.25f);
     if (h.kind == TB_POLICE) return townPolice(h, fine);
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) return h.kind == TB_SHED && !fine ? void() : townHouse(h, fine);
     if (h.kind != TB_CANOPY) return townBlock(h, fine);
@@ -793,6 +810,7 @@
           solid(SOL_CYL, q, {.18f, 0, .18f}, 0, 0, y, y, SF_METAL, true);
         }
       }
+    shopCanopy(h, b, y);
   }
   // ---- what stands along the streets ----
   // The pole at the kerb, concrete to step out onto, and at the busier ones a shelter open to the road.

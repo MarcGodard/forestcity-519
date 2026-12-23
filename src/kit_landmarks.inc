@@ -1218,6 +1218,15 @@
       m.bbox({1.3f, 5.3f, .06f}, {1.36f, 5.8f, .11f});
       m.bbox({2.14f, 5.3f, .06f}, {2.2f, 5.8f, .11f});
     }
+    if (kind == PR_LAWNSIGN) {
+      const Fascia f = shopLook(gTown.text(a), (char)b);
+      for (float s : {-1.f, 1.f}) {
+        MB m = k.on(mAt({0, 0, 0}, 0), {0, 0, 0}, {0, 0, s});
+        m.st = S(f.bg, M_PLAIN, .6f);
+        m.bbox({-.75f, .5f, 0}, {.75f, 1.38f, .03f}, 0);
+        shopName(m, gTown.text(a), f.font, 0, .94f, .034f, 1.36f, .5f, f.fg, .02f);
+      }
+    }
     return std::move(k.mesh);
   }
   static void townSigns() {  // while the atlas is being painted
@@ -1226,6 +1235,7 @@
         const char s[2] = {*c, 0};
         tLetter[*c - 32] = gAtlas.add((int)(letterW(*c) * 56), 56, [&](Paint &p) { p.text(s, F_HELV, 54, p.w * .5f, 28, 0xffffff, p.w - 2); });
       }
+    if (gTown.on) paintTypes();
     for (auto &k : gTown.looks)
       if (k.has("sign"))
         k.sign = gAtlas.add(std::min(900, 40 + (int)strlen(k.get("sign")) * 54), 80, [&](Paint &p) {

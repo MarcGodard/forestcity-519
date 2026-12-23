@@ -837,7 +837,7 @@ struct Chart {
     openT += dt;
     flashT += dt;
     int snd_ = 0;
-    magTo = clampf(magTo * expf(zm * 1.7f * dt + wheel * .12f), least(), 2.4f);
+    magTo = clampf(magTo * expf(zm * 1.7f * dt + wheel * .12f), least(), gTown.on ? 5 : 2.4f);
     if (mouseMoved) cur = mouse;
     vec2 before = view().back(cur);
     mag = damp(mag, magTo, 12, dt);
@@ -1040,6 +1040,14 @@ struct Chart {
           }
         }
       }
+      if (k > 2.2f)  // close enough to tell doors apart
+        for (int b = gTown.iz(look.y - hz); b <= gTown.iz(look.y + hz); b++)
+          for (int a_ = gTown.ix(look.x - hx); a_ <= gTown.ix(look.x + hx); a_++)
+            for (auto &h : gTown.get(a_, b).house)
+              for (auto &q : h.shop) {
+                const vec2 A = h.p[(q.wall + 1) % h.p.size()], B = h.p[q.wall % h.p.size()], at = A + (B - A) * q.x;
+                if (fabsf(at.x - look.x) < hx && fabsf(at.y - look.y) < hz) name(FN_BODY, 12, at, Ink::C(0xffe2a8, .95f), gTown.text(q.name), 0, .02f, 1.5f);
+              }
     }
     // what is where
     if (gDash.search) {

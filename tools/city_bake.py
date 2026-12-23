@@ -6,8 +6,9 @@
 """Turn citydata/<name>/*.json (tools/city_fetch.py) into cities/<name>.city, the file the game reads.
 
   uv run tools/city_bake.py london-on
+  uv run tools/city_bake.py london-on --chains   only lists the names invented for chains
 
-Optional tools/cities/<name>.json: name, tag, centre, core_km, spawn, districts, heights. All coordinates lat, lon.
+Optional tools/cities/<name>.json: name, tag, centre, core_km, spawn, districts, heights, chains (see city_shops.py). All coordinates lat, lon.
 Format: see src/city_pack.h, which reads it. Game metres: x east, z south, origin at centre.
 """
 import glob, hashlib, json, math, os, struct, sys, time, zlib
@@ -22,7 +23,9 @@ from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import polygonize, unary_union
 
-VERSION = 4
+import city_shops as shops
+
+VERSION = 5
 T = 256.0          # tile
 Q = 64.0           # vertex steps a metre
 SHOULDER, RISE = 1.3, 2.5  # metres of gravel beside a country road, and of slope up to the fields
@@ -482,8 +485,9 @@ def buildings(c, roads):
                 elif A < 420: k = HOUSE
                 elif A < 700 and u == "residential": k = FLATS if r < .5 else HOUSE
                 else: k = FLATS if u == "residential" else CIVIC if A < 2500 else PLANT
+                if k == STORE and (fl or 0) > 4: k = OFFICE  # a tower with shops at its foot
                 if fl is None:
-                    fl = {HOUSE: 1 if A > 150 and r < .55 else 2, SHED: 1, ROW: 2 + (r < .45) + (r < .12), OFFICE: 3 + int(r * r * 14), FLATS: 3 + int(r ** 3 * 14) if A > 650 else 3,
+                    fl = {HOUSE: 1 if A > 150 and r < .55 else 2, SHED: 1, ROW: 2 + (r < .45) + (r < .12) if D < core or any(math.hypot(x - ox, z - oz) < or_ for ox, oz, or_ in old) else 1 + (r < .12), OFFICE: 3 + int(r * r * 14), FLATS: 3 + int(r ** 3 * 14) if A > 650 else 3,
                           STORE: 1, PLANT: 1, CIVIC: 2 if A > 900 else 1, CHURCH: 2, CANOPY: 1, PARKADE: 4, STATION: 2, POLICE: 2, GLASS: 20}[k]
                 f1 = {HOUSE: 2.8, FLATS: 2.95, OFFICE: 3.6, ROW: 3.5, STORE: 6.2, PLANT: 7.5, CIVIC: 3.8, SHED: 2.6, CHURCH: 4.5, CANOPY: 5, PARKADE: 3.1, STATION: 4.2, POLICE: 4, GLASS: 3.8}[k]
                 H = H or fl * f1 + (.9 if k in (ROW, OFFICE) else .4)
@@ -706,16 +710,22 @@ def tile(ij):
     E = [edge(cut(lots, nb), soft), edge(cut(water, nb), None if dk.is_empty else less(nb, dk.buffer(.05))), edge(cut(dk, nb), water.buffer(-.3)) if not dk.is_empty else []]
     for e in E: out += struct.pack("<I", len(e)) + np.array(e, "<i2").tobytes()
     # buildings whose middle is here
-    bl = []
-    for s, k, H, fl, seed, front, main, nm, x, z, y0, lk in pick("bld", b):
+    bl = []; sh = []
+    for B_ in pick("bld", b):
+        s, k, H, fl, seed, front, main, nm, x, z, y0, lk = B_
         if not (x0 <= x < x0 + T and z0 <= z < z0 + T): continue
         P = [q16(a) for a in list(s.exterior.coords)[:-1]]
         P = [p for n, p in enumerate(P) if p != P[n - 1]]
         if len(P) < 3 or max(max(map(abs, p)) for p in P) > 32000: continue
         cp = convex(P)
+        ends = np.array(s.exterior.coords); mid = [((P[n][0] + P[(n + 1) % len(P)][0]) / 2, (P[n][1] + P[(n + 1) % len(P)][1]) / 2) for n in range(len(P))]
+        for e, u, k_, t_, ch_ in G.seats.get(id(B_), []):  # corners may have been dropped: its wall is the one with the same middle
+            m = q16((ends[e] + ends[e + 1]) / 2); w = min(range(len(P)), key=lambda n: math.dist(mid[n], m))
+            sh.append((len(bl), w, 255 - int(u * 255), ord(shops.KINDS[k_][0].upper() if ch_ else shops.KINDS[k_][0]), G.sid.get(t_, 0)))
         bl.append(struct.pack("<BBHHHHIBHB", k, fl, min(65535, int(H * 100)), int(y0 * 100), G.lid[lk], seed, front, main, G.sid.get(nm, 0), len(P)) + np.array(P, "<i2").tobytes() +
                   struct.pack("<B", len(cp)) + b"".join(struct.pack("<B", len(q)) + bytes(q) for q in cp))
     out += struct.pack("<H", len(bl)) + b"".join(bl)
+    out += struct.pack("<H", len(sh)) + b"".join(struct.pack("<HBBBH", *q) for q in sorted(sh))
     # trees: mapped ones, woods, street trees and yards
     tr = []
     full = unary_union([road, serv, walk, water, blds, lot]).buffer(1.2)
@@ -756,8 +766,28 @@ def main():
     name = sys.argv[1]; t0 = time.time()
     say = lambda *a: print(f"[{time.time() - t0:5.1f}s]", *a, flush=True)
     c = G = load(name); say(len(c.el), "elements,", c.nx, "x", c.nz, "tiles")
+    biz = [q for q in c.el if shops.wanted(q.get("tags", {}))]
+    shown, made = shops.name_all([q["tags"] for q in biz], c.cfg)
+    say(len(biz), "businesses,", len(made), "chains with", sum(m[1] for m in made.values()), "branches,", sum(s is None for s in shown), "left out")
+    if "--chains" in sys.argv:
+        for n, (k, m, real) in made.items(): print(f"{m:4} {k:12} {n:26}", " | ".join(real)[:150])
+        print("own names:", " | ".join(sorted({s[1] for s in shown if s and not s[2]}))); return
     nodes, roads = graph(c); say(len(nodes), "junctions,", len(roads), "roads,", sum(n[3] for n in nodes), "with signals")
     A = areas(c); c.lanes = A["service"]; B = buildings(c, roads); say(len(B), "buildings")
+    at = []
+    for q, s in zip(biz, shown):
+        if not s: continue
+        g = Point(c.xy(q["lat"], q["lon"])) if q["type"] == "node" else geom(c, q)
+        if g is None: continue
+        p = g if q["type"] == "node" else g.representative_point()
+        at.append((p.x, p.y, q["type"] != "node", (q["tags"].get("addr:street") or "").upper(), *s))
+    seats, lost = shops.seat(at, B, roads, A["lot"]); c.seats = {id(B[i]): v for i, v in seats.items()}
+    say(sum(map(len, seats.values())), "shops on", len(seats), "buildings; without a place:", dict(lost))
+    as_shown = {(q["tags"]["name"][:40]).upper(): s[1] if s else "" for q, s in zip(biz, shown)}
+    real = {shops.words_of(n) for m in made.values() for n in m[2]}
+    def public(n):  # a name as it may be shown: no chain goes into the pack
+        n = n.upper(); f = shops.words_of(n)
+        return as_shown[n[:40]] if n[:40] in as_shown else "" if any(r in f for r in real) else n
     c.corer = 1000 * c.cfg.get("core_km", .8)
     c.core = lambda x, z: math.hypot(x, z) < c.corer
     for r in roads:
@@ -798,7 +828,9 @@ def main():
         return c.sid[s]
     for r in roads: r["sid"] = sid(r["name"])
     for b in B:
-        if len(S) < 60000: c.sid[b[7]] = sid(b[7])
+        if len(S) < 60000: c.sid[b[7]] = sid(public(b[7]))
+    for v in seats.values():
+        for q in v: sid(q[3])
     L = [""]; c.lid = {"": 0}
     def lid(s):
         if s not in c.lid: c.lid[s] = len(L); L.append(s)
@@ -826,11 +858,11 @@ def main():
             g = geom(c, q)
             if g is None: continue
             p = (g.centroid.x, g.centroid.y)
-        pois.append((k, sid(t.get("name", "").upper()), *p))
+        pois.append((k, sid(public(t.get("name", "")) if k == 1 else t.get("name", "").upper()), *p))
     sx, sz = c.xy(*c.cfg.get("spawn", c.ll))
     say("tiles")
     jobs = [(i, j) for j in range(c.nz) for i in range(c.nx)]
-    if len(sys.argv) > 2:  # a square of tiles round the middle, for trying things
+    if len(sys.argv) > 2 and sys.argv[2].isdigit():  # a square of tiles round the middle, for trying things
         r = int(sys.argv[2]); ci, cj = int(-c.x0 // T), int(-c.z0 // T); jobs = [q for q in jobs if abs(q[0] - ci) <= r and abs(q[1] - cj) <= r]
     data, ov = {}, np.full((c.nz * 32, c.nx * 32), GRASS, np.uint8)
     # fork: workers share what is loaded
