@@ -65,6 +65,10 @@
     vec3 col{.55f, .5f, .45f};
     holeCut(mesh, from.i, A, r, out, rim, &col);
     holeCut(glass, from.gi, A, r, out, rim, nullptr);
+    for (auto &q : wards()) {  // a hall behind it: one looks into that
+      float x;
+      if (fine && h.y0 <= 0 && gTown.looks[h.look].has("open") && wardOn(h, q, o.wall, &x) && o.y < q.H && o.x > x - q.L && o.x < x + q.R) return;
+    }
     float D = 3.4f;  // how deep one sees: not out through the wall across
     const vec2 c = a + (b - a) * (o.x / L), in{-out.x, -out.z};
     for (size_t i = 0; i < n; i++) {

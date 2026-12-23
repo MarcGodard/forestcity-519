@@ -150,9 +150,9 @@ class Land:
         v = (V[k] * w).sum(1) / w.sum(1); t = np.clip((d[:, 0] - D[k[:, 0]] - 13) / 28, 0, 1); t = t * t * (3 - 2 * t)
         h = s.H.ravel(); h[some] = h[some] * t + v * (1 - t); s.H = h.reshape(s.h, s.w)
 
-    def level(s, shapes):
-        """Flat under these outlines: they are floors one walks on."""
-        for g in shapes:
+    def level(s, shapes, high=None):
+        """Flat under these outlines: they are floors one walks on. high: how high, else as the land lies."""
+        for k, g in enumerate(shapes):
             x0, z0, x1, z1 = g.bounds; a0, b0 = int((x0 - s.x0) // STEP), int((z0 - s.z0) // STEP); a1, b1 = int((x1 - s.x0) // STEP) + 2, int((z1 - s.z0) // STEP) + 2
             if a0 < 0 or b0 < 0 or a1 >= s.w or b1 >= s.h: continue
             on = np.zeros((b1 - b0 + 1, a1 - a0 + 1), bool); shapely.prepare(g)
@@ -162,7 +162,7 @@ class Land:
                     for t in (((0, 0), (1, 0), (1, 1)), ((0, 0), (0, 1), (1, 1))):
                         if g.intersects(shapely.Polygon([n(*q) for q in t])):
                             for i, j in t: on[b - b0 + j, a - a0 + i] = True
-            q = s.H[b0:b1 + 1, a0:a1 + 1]; q[on] = np.median(q[on])
+            q = s.H[b0:b1 + 1, a0:a1 + 1]; q[on] = np.median(q[on]) if high is None else high[k]
             on = np.pad(on, 5); q = s.H[b0 - 5:b1 + 6, a0 - 5:a1 + 6]  # and gently from there to the land around
             if q.shape != on.shape: continue
             ring = nd.binary_dilation(on, iterations=4) & ~on

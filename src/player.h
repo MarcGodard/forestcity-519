@@ -1922,7 +1922,10 @@ struct Player {
     if (gTown.on) {
       static const std::vector<Refuge> *T = [] {
         auto *t = new std::vector<Refuge>[2];
+        for (auto &w : Kit::wards())  // he wakes among the beds
+          if (w.er) t[0].push_back({w.floor(w.N - 4.6f, w.wake()) + vec3{0, .05f, 0}, w.yaw() + PI, w.title.c_str()});
         for (int l = 0; l < 2; l++) {
+          if (!t[l].empty()) continue;
           for (auto &q : gTown.poi)
             if (q.kind == (l ? 3 : 2)) {
               float yaw = 0;
@@ -3017,6 +3020,7 @@ void Police::stroll(Actor &n, float d, float dt) {
     }
     return;
   }
+  if (vec3 out; Kit::wardOut(n.p, out)) return go(n, out, 1.4f, dt);  // nobody walks a beat in a hospital
   const auto &net = life.net;
   auto off = [&](int i) {
     const auto &q = net.link[i];
@@ -3137,7 +3141,8 @@ void Police::act(int k, float dt) {
         if (k & 1) q.z = -q.z;
         q = c->at(q);
         float l = len(flat(q - n.p));
-        go(n, q, wantd ? 5.8f : 1.9f, dt);
+        vec3 out;
+        go(n, Kit::wardOut(n.p, out) ? out : q, wantd ? 5.8f : 1.9f, dt);
         if (l < .7f) {
           m.crew++;
           m.still = 0;
@@ -3155,8 +3160,8 @@ void Police::act(int k, float dt) {
       n.crouch = damp(n.crouch, 0, 5, dt);
       n.hold = 0;
       if (law && n.job == Actor::HUNT) n.job = Actor::BEAT;
-      if (law && n.unit >= 0 && len(flat(n.post - n.p)) > 1.2f && !hero.busted)
-        go(n, n.post, 1.7f, dt);
+      if (vec3 out = n.post; law && n.unit >= 0 && len(flat(n.post - n.p)) > 1.2f && !hero.busted)
+        Kit::wardOut(n.p, out), go(n, out, 1.7f, dt);
       else if (!law || n.unit >= 0 || hero.busted) {
         go(n, n.p, 0, dt);
         if (d < 9) {

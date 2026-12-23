@@ -272,7 +272,8 @@
     const unsigned wall = k.ink("wall", 0xb8b0a0), trim = k.ink("trim", wall);
     const float Y = CURB + h.y0, H = h.H - h.y0, G = h.y0 > 0 ? 0 : std::min(H, k.num("G", H > 12 && !k.is("facade", "gothic") ? 4.5f : 0)), peak = k.num("peak", 0), par = peak > 0 ? 0 : k.num("parapet", .9f);
     const int floors = std::max(1, h.floors - (G > 0));
-    const bool cr = k.has("crenel");
+    const bool cr = k.has("crenel"), open = fine && k.has("open") && h.y0 <= 0;
+    const Mark from = mark();
     townWalls(h, [&](MB &m, float w, int e, vec3 o, vec3 r) {
       o.y = Y;
       m = facade(o, r, cross(r, vec3{0, 1, 0}));
@@ -309,7 +310,8 @@
       }
     });
     townRoof(h, Y + H, S(k.ink("roofcol", 0x5e5a54), M_ROOF, .9f));
-    if (fine) townSolid(h, h.y0 > 0 ? Y - .3f : 0, Y + H);
+    const float hollow = open ? townOpen(h, from) : 0;
+    if (fine) townSolid(h, h.y0 > 0 ? Y - .3f : hollow > 0 ? Y + hollow : 0, Y + H);
     if (const float up = k.num("pyr", 0); up > 0) {
       const TownBox q = townBox(h.p, 0);
       const vec3 t{q.c.x, Y + H + up, q.c.y};
@@ -1079,6 +1081,381 @@
     }
     return false;
   }
+  // Halls one can walk into: things of type "hall" in a city's file. m: middle of the door on the wall of a building that has "open", face: out of it (the baker sets both square to the wall).
+  // rooms: what is inside, see townHall(). depth, left, right (as one comes in, from the door), front and top (the opening), gap (the way through its middle, glass on both sides if the
+  // opening is wider), high (of the storey), title.
+  //   wards() lists them, townOpen() cuts the openings of a building and makes its walls hollow, hallShell() makes floor, ceiling, walls and light, townHall() furnishes.
+  // A house of another builder than townVolume() calls townOpen() after its walls and begins its townSolid() at the height that returns.
+  struct Ward {
+    vec2 door, in, side;
+    float N, L, R, front, up, top, gap, H;  // up: height of the floor above sea
+    std::string rooms, title;
+    bool er;  // hospitals: an emergency room, else a lobby. What follows is laid out once, for the walls and for the people
+    std::vector<vec3> chair, staff;  // x: further in, y: which way, 0 in, turning right, z: to the right
+    std::vector<float> bay;          // middles, along the far wall
+    float gate = 0;                  // the way through to the bays
+    float wake() const {  // the bay across from it, from where one walks straight out
+      float b = 1e9f;
+      for (float z : bay)
+        if (fabsf(z - gate) < fabsf(b - gate)) b = z;
+      return b;
+    }
+    vec2 at(float x, float z) const { return door + in * x + side * z; }
+    float yaw() const { return atan2f(in.y, in.x); }
+    vec3 floor(float x, float z) const {
+      const vec2 q = at(x, z);
+      return {q.x, up + CURB, q.y};
+    }
+  };
+  static constexpr float WARD_P = 14;  // wall between waiting room and bays
+  static const std::vector<Ward> &wards() {
+    static const std::vector<Ward> all = [] {
+      std::vector<Ward> o;
+      for (auto &q : gTown.thing) {
+        const TownLook &k = gTown.looks[q.look];
+        if (!k.is("type", "hall")) continue;
+        Ward w;
+        w.door = q.p;
+        w.in = {-cosf(q.yaw), -sinf(q.yaw)};
+        w.side = {-w.in.y, w.in.x};
+        w.N = k.num("depth", 28), w.L = k.num("left", 12), w.R = k.num("right", 12), w.front = k.num("front", 9), w.up = k.num("up", 0);
+        w.top = k.num("top", 2.95f), w.gap = std::min(k.num("gap", 3), w.front), w.H = k.num("high", 3.6f);
+        w.rooms = k.get("rooms");
+        w.er = w.rooms == "er";
+        w.title = k.get("title", "HOSPITAL");
+        if (w.er) {
+          w.gate = w.R - 3;
+          for (float x : {3.f, 6.6f})
+            for (float z = -w.L + 1.6f; z < -3.4f; z += .68f) w.chair.push_back({x, PI, z}), w.chair.push_back({x + .75f, 0, z});
+          w.staff = {{12.7f, PI, -3.6f}, {12.7f, PI, .6f}, {21, PI, -2}, {w.N - 4.4f, .3f, -w.L + 5}};
+          const int n = (int)((w.L + w.R) / 3.1f);
+          for (int i = 0; i < n; i++) w.bay.push_back(-w.L + (w.L + w.R) * (i + .5f) / n);
+        } else if (w.rooms == "lobby") {
+          for (float x = 3; x < 6; x += 1.9f)
+            for (float z = w.R - 4.2f; z < w.R - .9f; z += .68f) w.chair.push_back({x, x < 4 ? 0 : PI, z});
+          w.staff = {{10.2f, PI, (w.R - w.L) * .5f + 1}};
+          if (w.N > 26) w.staff.push_back({16.5f, -PI * .5f, w.R - .7f});
+        }
+        o.push_back(w);
+      }
+      return o;
+    }();
+    return all;
+  }
+  static bool wardOut(vec3 p, vec3 &to) {  // the next step of the way out of the hall he stands in
+    if (gTown.on)
+      for (auto &w : wards()) {
+        const vec2 d = vec2{p.x, p.z} - w.door;
+        const float x = dot(d, w.in), z = dot(d, w.side);
+        if (x < -9 || (x < 0 && fabsf(z) > 3) || x > w.N || z < -w.L || z > w.R || fabsf(p.y - w.up) > 2) continue;
+        // round the end of the desk that stands across the hall
+        const float c = (w.R - w.L) * .5f, desk = w.er ? 11.35f : w.rooms == "lobby" ? 8.8f : 1e9f, lane = w.er ? w.gate : fabsf(c - 3.6f) < fabsf(c + 3.6f) ? c - 3.6f : c + 3.6f;
+        if (w.er && x > WARD_P - .6f)
+          to = fabsf(z - w.gate) > .8f && x < 18 ? w.floor(WARD_P + 1.6f, w.gate) : fabsf(z - w.gate) > .8f ? w.floor(x, w.gate) : w.floor(WARD_P - 2, w.gate);
+        else if (x > desk)
+          to = fabsf(z - lane) > .6f ? w.floor(std::max(x, desk + 1.3f), lane) : w.floor(desk - 1.5f, lane);
+        else
+          to = x > 2.2f && fabsf(z) > .6f && x < desk - .7f ? w.floor(x, 0) : x > 2.2f && fabsf(z) > .6f ? w.floor(desk - 1.5f, z) : w.floor(-12, 0);
+        return true;
+      }
+    return false;
+  }
+  static bool wardOn(const TownHouse &h, const Ward &w, int e, float *x) {  // its door is in this wall. x: how far along
+    const vec2 a = h.p[(e + 1) % h.p.size()], d = h.p[e] - a;
+    const float l = len(d);
+    if (l < 3 || fabsf(w.up - h.base) > .3f) return false;
+    *x = dot(w.door - a, d) / l;
+    return *x > 1 && *x < l - 1 && fabsf(cross2(d, w.door - a)) / l < .3f;
+  }
+  // The openings of a building, its ground floor hollow with walls one bumps into, and the rooms. from: where the mesh of the walls begins.
+  // Returns how high that floor is: solid from there up. 0: it has no hall.
+  float townOpen(const TownHouse &h, const Mark &from) {
+    float H = 0;
+    for (size_t e = 0; e < h.p.size(); e++)
+      for (auto &q : wards())
+        if (float x; wardOn(h, q, (int)e, &x)) H = std::max(H, q.H);
+    if (H <= 0) return 0;
+    std::vector<const Ward *> here;
+    townWalls(h, [&](MB &m, float w, int e, vec3 o, vec3 r) {
+      std::vector<vec2> gap;
+      for (auto &q : wards()) {
+        float x;
+        if (!wardOn(h, q, e, &x)) continue;
+        here.push_back(&q);
+        const float a = x - q.front * .5f, b = x + q.front * .5f, top = q.top;
+        gap.push_back({a, b});
+        const vec3 n = cross(r, vec3{0, 1, 0});
+        const std::vector<vec2> rim{{a, 0}, {b, 0}, {b, top}, {a, top}};
+        holeCut(mesh, from.i, o, r, n, rim, nullptr);
+        holeCut(glass, from.gi, o, r, n, rim, nullptr);
+        m = facade(o, r, n);
+        const Finish F = S(0xc8ccce, M_METAL, .4f, 0, .4f);
+        m.st = F;
+        m.bbox({a - .12f, 0, -.4f}, {a + .05f, top, .34f});
+        m.bbox({b - .05f, 0, -.4f}, {b + .12f, top, .34f});
+        m.bbox({a, top - .12f, -.4f}, {b, top + .05f, .34f});
+        const float g0 = x - q.gap * .5f, g1 = x + q.gap * .5f;
+        for (vec2 u : {vec2{a, g0}, vec2{g1, b}}) {  // fixed panes on both sides, the sliding ones stand open in front of them
+          if (u.y - u.x < .1f) continue;
+          const int k = std::max(1, (int)roundf((u.y - u.x) / 1.5f));
+          for (int i = 0; i <= k; i++) {
+            const float c = lerp(u.x, u.y, (float)i / k);
+            m.bbox({c - .04f, 0, -.1f}, {c + .04f, top - .1f, .06f});
+          }
+          m.bbox({u.x, .02f, -.1f}, {u.y, .16f, .06f});
+          MB p(&glass);
+          p.X = m.X;
+          p.st = S(0x8c9c9c, M_PANE, .06f);
+          p.quad({u.x, .1f, -.02f}, {u.y, .1f, -.02f}, {u.y, top - .1f, -.02f}, {u.x, top - .1f, -.02f});
+          hold(m, {u.x, 0, -.2f}, {u.y, top, .1f}, SF_METAL, false);
+        }
+        hold(m, {a, top, -.5f}, {b, H, 0}, SF_BRICK, false);
+      }
+      std::sort(gap.begin(), gap.end(), [](vec2 a, vec2 b) { return a.x < b.x; });
+      float x = 0;
+      gap.push_back({w, w});
+      for (vec2 g : gap) {
+        if (g.x > x + .02f) hold(m, {x, 0, -.5f}, {g.x, H, 0}, SF_BRICK, false);
+        x = g.y;
+      }
+    });
+    for (auto *q : here) townHall(*q);
+    return H;
+  }
+  // Floor, ceiling, walls of plain paint with a rail of colour, and rows of lights. The rooms go on the frame of hallAt(): x further in, z to the right.
+  static mat4 hallAt(const Ward &w) { return mAt({w.door.x, CURB + .03f, w.door.y}, w.yaw()); }
+  void hallShell(const Ward &w, unsigned wall, unsigned floor, unsigned rail_) {
+    const mat4 X = hallAt(w);
+    const float N = w.N, L = w.L, R = w.R, C = w.H - .35f, B = -.3f, f = w.front * .5f + .1f;
+    const Finish paint = S(wall, M_PLAIN, .8f);
+    MB m = mb();
+    m.X = X;
+    m.st = S(floor, M_PLAIN, .3f);  // smooth: no snow lies on it, as it would on M_STONE
+    m.quad({-.4f, 0, R}, {N, 0, R}, {N, 0, -L}, {-.4f, 0, -L});
+    m.st = S(rgb(floor) * .72f, M_PLAIN, .45f);
+    for (float x = 1.2f; x < N; x += 1.2f) m.quad({x, .012f, R}, {x + .025f, .012f, R}, {x + .025f, .012f, -L}, {x, .012f, -L});
+    for (float z = -L + 1.2f; z < R; z += 1.2f) m.quad({-.4f, .012f, z + .025f}, {N, .012f, z + .025f}, {N, .012f, z}, {-.4f, .012f, z});
+    m.st = S(0xe4e4de, M_PLAIN, .9f, .05f);
+    m.quad({B, C, -L}, {N, C, -L}, {N, C, R}, {B, C, R});
+    auto side = [&](vec3 lo, vec3 hi) { lump(X, lo, hi, paint, 0), lumpSolid(X, lo, hi, SF_BRICK); };
+    side({N, 0, -L - .4f}, {N + .4f, w.H, R + .4f});
+    side({B, 0, -L - .4f}, {N, w.H, -L});
+    side({B, 0, R}, {N, w.H, R + .4f});
+    lump(X, {.34f, 0, -L}, {.42f, C, -f}, paint, 0);  // inside of the wall one came through
+    lump(X, {.34f, 0, f}, {.42f, C, R}, paint, 0);
+    lump(X, {.34f, w.top, -f}, {.42f, C, f}, paint, 0);
+    if (rail_)
+      for (float z : {-L, R - .04f}) lump(X, {.42f, .82f, z}, {N, .98f, z + .04f}, S(rail_, M_PLAIN, .5f), 0);
+    for (float x = std::min(2.5f, N * .5f); x < N - 1; x += 4.4f)
+      for (float z = -L + std::min(2.4f, (L + R) * .5f), i = 0; z < R - .8f; z += 4.4f, i++) {
+        lump(X, {x - .28f, C - .06f, z - .85f}, {x + .28f, C - .02f, z + .85f}, S(0xf4f8ff, M_GLOW, .5f, .5f), 0);
+        if (((int)i + (int)(x / 4.4f)) % 2 == 0) lights.push_back({xform(X, vec3{x, C - .5f, z}), vec3{.95f, .97f, 1} * 3.4f, 9.5f, {0, 0, 0}, 0});
+      }
+  }
+  void townHall(const Ward &w) {
+    if (w.er || w.rooms == "lobby") {
+      hallShell(w, 0xe6e2d4, 0xc6c8c0, w.er ? 0x9a3a34 : 0x3f6a8a);
+      return hospitalRooms(w);
+    }
+    hallShell(w, 0xe6e2d4, 0xc6c8c0, 0);
+  }
+  // nothing rougher than .55: snow would lie on it
+  void hospitalRooms(const Ward &w) {
+    const mat4 X = hallAt(w);
+    const float N = w.N, L = w.L, R = w.R, C = w.H - .35f;
+    const Finish paint = S(0xe6e2d4, M_PLAIN, .5f), steel = S(0xb4b8ba, M_METAL, .35f, 0, .5f), white = S(0xf0f0ec, M_PLAIN, .5f), wood = S(0xa07848, M_WOOD, .5f), dark = S(0x202428, M_PLAIN, .4f);
+    auto box = [&](vec3 lo, vec3 hi, Finish f, int surf = -1) {
+      lump(X, lo, hi, f, 0);
+      if (surf >= 0) lumpSolid(X, lo, hi, surf);
+    };
+    auto sign = [&](vec3 p, vec3 n, const char *s, unsigned bg, float h, float wide = 0, float glow = .3f) {  // p: its middle
+      MB m = on(X, p, n);
+      const float q = wide > 0 ? wide : typeW(tType[0], s, h) + h * 1.2f;
+      m.st = S(bg, M_PLAIN, .5f, glow * .25f);
+      m.bbox({-q * .5f, -h * .8f, 0}, {q * .5f, h * .8f, .05f}, 0);
+      shopName(m, s, 0, 0, 0, .09f, q - h * .4f, h, 0xffffff, glow);
+    };
+    auto hang = [&](float x, float z, const char *s, unsigned bg, float h = .26f) {
+      sign({x, C - .42f, z}, {-1, 0, 0}, s, bg, h);
+      sign({x + .03f, C - .42f, z}, {1, 0, 0}, s, bg, h);
+    };
+    auto stripe = [&](float x0, float z0, float x1, float z1, unsigned c) {  // on the floor
+      MB m = mb();
+      m.X = X;
+      m.st = S(c, M_PLAIN, .45f);
+      const float t = .06f;
+      const vec3 a{std::min(x0, x1) - t, .035f, std::min(z0, z1) - t}, b{std::max(x0, x1) + t, .035f, std::max(z0, z1) + t};
+      m.quad({a.x, a.y, b.z}, b, {b.x, a.y, a.z}, a);
+    };
+    auto doors = [&](vec3 p, vec3 n, const char *s, unsigned c) {  // closed, on a wall
+      MB m = on(X, p, n);
+      m.st = steel;
+      m.bbox({-1.2f, 0, 0}, {1.2f, 2.35f, .06f}, 0);
+      m.st = S(0x8a9aa0, M_PLAIN, .5f);
+      for (float e : {-1.f, 1.f}) {
+        m.st = S(0xc8b48c, M_WOOD, .5f);
+        m.bbox({std::min(e * .04f, e * 1.1f), 0, .06f}, {std::max(e * .04f, e * 1.1f), 2.25f, .10f}, 0);
+        m.st = S(0x2a3238, M_PLAIN, .15f);
+        m.bbox({e * .3f - .12f, 1.2f, .10f}, {e * .3f + .12f, 1.9f, .13f}, 0);
+        m.st = steel;
+        m.bbox({std::min(e * .12f, e * .95f), .95f, .10f}, {std::max(e * .12f, e * .95f), 1.05f, .15f}, 0);
+      }
+      sign(p + vec3{0, 2.68f, 0}, n, s, c, .26f);
+    };
+    for (float z : {-.95f, .95f}) {  // keeps cars out
+      MB m = mb();
+      m.X = X;
+      m.st = S(0xd8b020, M_PLAIN, .5f);
+      m.cyl({-1.3f, -.5f, z}, {-1.3f, .95f, z}, .1f, .1f, 10, true);
+      solid(SOL_CYL, xform(X, vec3{-1.3f, 0, z}), {.11f, 0, .11f}, 0, 0, CURB + 1, CURB + 1, SF_METAL, true);
+    }
+    box({.6f, .005f, -1.4f}, {2.8f, .02f, 1.4f}, S(0x34383c, M_PLAIN, .5f));  // mat
+    const unsigned seat = w.er ? 0x3f6a78 : 0x5a5a78;
+    for (size_t i = 0; i < w.chair.size(); i++) {
+      const vec3 q = w.chair[i];
+      const float e = fabsf(q.y) < 1 ? 1.f : -1.f;  // which way it looks
+      box({q.x - .23f, .40f, q.z - .28f}, {q.x + .23f, .46f, q.z + .28f}, S(seat, M_PLAIN, .5f));
+      box({q.x - e * .25f - .03f, .46f, q.z - .28f}, {q.x - e * .25f + .03f, .92f, q.z + .28f}, S(seat, M_PLAIN, .5f));
+      if (i % 3 == 0) box({q.x - .2f, 0, q.z - .02f}, {q.x + .2f, .40f, q.z + .02f}, steel);
+      lumpSolid(X, {q.x - .28f, 0, q.z - .3f}, {q.x + .28f, .44f, q.z + .3f}, SF_METAL);
+    }
+    auto counter = [&](float x0, float x1, float z0, float z1, unsigned c) {
+      box({x0, 0, z0}, {x1, 1.04f, z1}, wood, SF_WOOD);
+      box({x0 - .06f, 1.04f, z0 - .06f}, {x1 + .06f, 1.1f, z1 + .06f}, S(c, M_PLAIN, .35f));
+    };
+    auto screen = [&](float x, float z, float e) {  // it is 2002; e: which way it looks along x
+      box({x - .18f, 1.1f, z - .2f}, {x + .18f, 1.48f, z + .2f}, S(0xc8c4b4, M_PLAIN, .5f));
+      box({x + e * .18f - .005f, 1.15f, z - .16f}, {x + e * .18f + .005f, 1.43f, z + .16f}, S(0x5a8ab0, M_GLOW, .4f, .15f));
+    };
+    if (w.er) {
+      const float P = WARD_P, g = w.gate;
+      box({P, 0, -L}, {P + .25f, w.H, g - 1.6f}, paint, SF_BRICK);
+      box({P, 0, g + 1.6f}, {P + .25f, w.H, R}, paint, SF_BRICK);
+      box({P, 2.5f, g - 1.6f}, {P + .25f, w.H, g + 1.6f}, paint, SF_BRICK);
+      for (float z : {g - 1.6f, g + 1.52f}) box({P - .06f, 0, z}, {P + .31f, 2.5f, z + .08f}, steel);
+      sign({P - .01f, 2.85f, g}, {-1, 0, 0}, "TREATMENT AREA", 0xb01c20, .3f);
+      sign({P + .26f, 2.85f, g}, {1, 0, 0}, "EXIT", 0x207040, .3f);
+      counter(11, 11.7f, -6, 3, 0x30505a);
+      for (float z : {-4.4f, -.2f}) screen(11.4f, z, 1);
+      sign({P - .01f, 2.55f, -1.5f}, {-1, 0, 0}, "REGISTRATION", 0x1c5a9c, .42f);
+      hang(4, -L * .5f - 1, "WAITING ROOM", 0x1c5a9c);
+      hang(9.6f, 2, "TRIAGE", 0xb01c20);
+      box({.44f, 1.5f, -L + 2.2f}, {.52f, 2.3f, -L + 3.6f}, S(0x18202a, M_GLOW, .3f, .03f));
+      const unsigned way[] = {0xc82028, 0xe07818, 0x2060b0, 0x2a8a48, 0xe0c020};
+      for (int i = 0; i < 5; i++) {  // the colours of the zones, from the door through the gate and off to both sides
+        const float o = i * .2f, z0 = -.4f + o, z1 = g - .4f + o;
+        stripe(1, z0, 8.6f - o, z0, way[i]);
+        stripe(8.6f - o, z0, 8.6f - o, z1, way[i]);
+        stripe(8.6f - o, z1, i ? P + 2.4f + o : N - 5, z1, way[i]);
+        if (i == 4)
+          stripe(P + 2.4f + o, z1, P + 2.4f + o, R - .3f, way[i]);
+        else if (i)
+          stripe(P + 2.4f + o, -L + .3f, P + 2.4f + o, z1, way[i]);
+      }
+      doors({P + 3, 0, -L + .005f}, {0, 0, 1}, "ZONES A B C", 0xc86414);
+      doors({P + 3.2f, 0, R - .005f}, {0, 0, -1}, "ZONE E", 0xa88c10);
+      counter(18.6f, 19.3f, -6, 1.5f, 0x30505a);  // the nurses' island
+      counter(22, 22.7f, -6, 1.5f, 0x30505a);
+      for (float z : {-5.f, -3.f, .4f}) screen(19, z, 1), screen(22.3f, z, -1);
+      hang(18.6f, -2.2f, "NURSES", 0x2a6a4a);
+      for (size_t i = 0; i < w.bay.size(); i++) {
+        const float z = w.bay[i], hw = (L + R) / w.bay.size() * .5f;
+        if (i) {
+          box({N - 3.4f, .35f, z - hw - .02f}, {N - .3f, 2.2f, z - hw + .02f}, S(i & 1 ? 0x8ab0a8 : 0x9ab4c8, M_PLAIN, .5f));
+          lumpSolid(X, {N - 3.4f, 0, z - hw - .05f}, {N, 2.2f, z - hw + .05f}, SF_METAL);
+        }
+        box({N - 3.42f, 2.2f, z - hw}, {N - 3.38f, 2.24f, z + hw}, steel);
+        box({N - 2.5f, .5f, z - .45f}, {N - .35f, .58f, z + .45f}, steel);  // bed, its head at the wall
+        box({N - 2.45f, .58f, z - .42f}, {N - .4f, .74f, z + .42f}, white);
+        box({N - .85f, .74f, z - .3f}, {N - .45f, .84f, z + .3f}, white);
+        for (float x : {N - 2.4f, N - .5f}) box({x - .03f, 0, z - .4f}, {x + .03f, .5f, z + .4f}, steel);
+        for (float s : {-.47f, .47f}) box({N - 1.9f, .8f, z + s - .015f}, {N - .9f, .98f, z + s + .015f}, steel);
+        lumpSolid(X, {N - 2.5f, 0, z - .48f}, {N - .35f, .8f, z + .48f}, SF_METAL);
+        if (i % 3 == 1) {  // somebody asleep in it
+          MB m = mb();
+          m.X = X;
+          m.st = S(0x7aa0b8, M_PLAIN, .5f);
+          m.ball({N - 1.65f, .76f, z}, {.8f, .16f, .3f}, 14, 8);
+          m.st = S(i & 2 ? 0xc89878 : 0x8a5a40, M_PLAIN, .5f);
+          m.ball({N - .68f, .93f, z}, {.12f, .1f, .09f}, 10, 8);
+        } else
+          box({N - 2.46f, .70f, z - .46f}, {N - 1.3f, .77f, z + .46f}, S(0x7aa0b8, M_PLAIN, .5f));
+        box({N - .25f, 1.5f, z + .7f}, {N, 1.95f, z + 1.2f}, dark);
+        box({N - .27f, 1.56f, z + .76f}, {N - .25f, 1.89f, z + 1.14f}, S(0x40d070, M_GLOW, .4f, .2f));
+        MB p = mb();
+        p.X = X;
+        p.st = steel;
+        p.cyl({N - .8f, 0, z + .85f}, {N - .8f, 1.95f, z + .85f}, .02f, .02f, 6, true);
+        p.st = S(0xd8e4e8, M_PLAIN, .2f);
+        p.ball({N - .8f, 1.75f, z + .93f}, {.05f, .13f, .08f}, 8, 6);
+        const std::string no = "BED " + std::to_string(i + 1);
+        for (float e : {-1.f, 1.f}) sign({N - 3.4f + e * .02f, 2.42f, z}, {e, 0, 0}, no.c_str(), 0x406a7a, .18f);
+      }
+    } else {
+      const float c = (R - L) * .5f;
+      counter(8.4f, 9.2f, c - 2.6f, c + 2.6f, 0x2c4a6a);
+      screen(8.9f, c - .6f, 1);
+      sign({8.39f, .6f, c}, {-1, 0, 0}, "INFORMATION", 0x1c5a9c, .34f);
+      hang(3.2f, c, w.title.c_str(), 0x24506a, .3f);
+      const float b = std::min(L, R) > 4 ? -L : R;
+      auto shop = [&](float x0, float x1, const char *s, unsigned bg, unsigned glow) {  // a lit front in the left wall
+        if (x1 > N - 3) return;
+        const float x = (x0 + x1) * .5f, h = (x1 - x0) * .5f;
+        MB m = on(X, {x, 0, -L + .005f}, {0, 0, 1});
+        m.st = S(glow, M_GLOW, .5f, .12f);
+        m.bbox({-h, .5f, 0}, {h, 2.2f, .03f}, 0);
+        m.st = steel;
+        for (int i = 0; i <= 4; i++) m.bbox({-h + h * i * .5f - .04f, 0, .03f}, {-h + h * i * .5f + .04f, 2.3f, .1f}, 0);
+        m.bbox({-h, .42f, .03f}, {h, .54f, .1f}, 0);
+        for (int y = 0; y < 3; y++)
+          for (int i = 0; i < 12; i++) {
+            m.st = S(vec3{.3f + .5f * e_(y * 7 + 3, i), .3f + .5f * e_(y + 11, i * 3), .3f + .5f * e_(y + 5, i * 5)}, M_PLAIN, .5f);
+            m.bbox({-h + .25f + i * (2 * h - .5f) / 12, .62f + y * .5f, .03f}, {-h + .25f + (i + .7f) * (2 * h - .5f) / 12, .8f + y * .5f + .12f * e_(y, i), .07f}, 0);
+          }
+        sign({x, 2.6f, -L + .01f}, {0, 0, 1}, s, bg, .3f, 2 * h);
+      };
+      (void)b;
+      shop(4, 10, "GIFT SHOP", 0x7a3a5a, 0xf0d8b0);
+      shop(12, 18, "PHARMACY", 0x2a7a4a, 0xe0f0e0);
+      if (N > 26) {
+        counter(14, 19, R - 1.9f, R - 1.3f, 0x4a2c1c);
+        sign({16.5f, 2.55f, R - .02f}, {0, 0, -1}, "COFFEE", 0x5a2e1a, .42f, 4.4f);
+        box({14.4f, 1.0f, R - .5f}, {15.6f, 1.5f, R - .05f}, steel);
+        for (float x : {15.f, 18.f})
+          for (float z : {R - 4.2f, R - 6.8f}) {
+            MB m = mb();
+            m.X = X;
+            m.st = wood;
+            m.cyl({x, .7f, z}, {x, .75f, z}, .45f, .45f, 16, true);
+            m.st = steel;
+            m.cyl({x, 0, z}, {x, .7f, z}, .04f, .04f, 6, false);
+            solid(SOL_CYL, xform(X, vec3{x, 0, z}), {.45f, 0, .45f}, 0, 0, CURB + .75f, CURB + .75f, SF_WOOD, true);
+            for (float e : {-.8f, .8f}) box({x + e - .2f, .40f, z - .2f}, {x + e + .2f, .46f, z + .2f}, dark), box({x + e - .02f, 0, z - .02f}, {x + e + .02f, .4f, z + .02f}, steel);
+          }
+        counter(22, 29, R - 1.6f, R - 1, 0x2c4a6a);
+        sign({25.5f, 2.55f, R - .02f}, {0, 0, -1}, "PATIENT REGISTRATION", 0x1c5a9c, .3f);
+      }
+      const int n = std::max(2, std::min(4, (int)((L + R - 3) / 2.6f)));
+      for (int i = 0; i < n; i++) {  // lifts
+        const float z = c + (i - (n - 1) * .5f) * 2.5f;
+        MB m = on(X, {N - .005f, 0, z}, {-1, 0, 0});
+        m.st = dark;
+        m.bbox({-.95f, 0, 0}, {.95f, 2.4f, .06f}, 0);
+        m.st = S(0xc0c4c6, M_METAL, .25f, 0, .8f);
+        for (float e : {-1.f, 1.f}) m.bbox({std::min(e * .02f, e * .8f), 0, .06f}, {std::max(e * .02f, e * .8f), 2.25f, .1f}, 0);
+        m.st = S(0xf0a030, M_GLOW, .4f, .3f);
+        m.bbox({-.16f, 2.46f, 0}, {.16f, 2.6f, .04f}, 0);
+      }
+      sign({N - .01f, 2.88f, c}, {-1, 0, 0}, "ELEVATORS", 0x24506a, .3f);
+      const unsigned way[] = {0xc82028, 0x2060b0, 0xe07818, 0x2a8a48};
+      for (int i = 0; i < 4; i++) {
+        const float z0 = -.3f + i * .2f, x1 = N - 2.2f - i * .2f;
+        stripe(1, z0, x1, z0, way[i]);
+        stripe(x1, -L + .3f, x1, z0, way[i]);
+      }
+      doors({N - 2.5f, 0, -L + .005f}, {0, 0, 1}, "ZONES A B C D", 0x24506a);
+    }
+  }
   // Free-standing things. m: where, face: compass bearing, of: a point inside the building whose floor it goes by.
   // helipad: r. board: w h (of a letter) y (its foot) bg ink post rows (first sign of a row: ! white on red, + white on blue). entrance: w d y t wall doors (width) glass. ambulance.
   void townHelipad(const mat4 &X, const TownLook &k, bool fine) {
@@ -1156,7 +1533,8 @@
     const float w = k.num("w", 12), d = k.num("d", 7), y = k.num("y", 3.6f), t = k.num("t", .7f), dw = k.num("doors", std::min(w * .6f, 9.f));
     const Finish F = townMat(k, k.ink("wall", 0xe4e2da), "plain");
     lump(X, {-.2f, y, -w * .5f}, {d, y + t, w * .5f}, F, 0);
-    {
+    const bool in = k.has("open");  // leads into a hall, which has doors of its own; from afar it needs these
+    if (!in || !fine) {
       MB m = on(X, {.22f, 0, 0}, {1, 0, 0});  // a front of glass with sliding doors
       glassWall(m, -dw * .5f, dw * .5f, .25f, y - .25f, 0, (int)k.num("glass", 3), 0, y, 7);
       m.st = S(0xc8ccce, M_METAL, .4f, 0, .4f);
@@ -1177,8 +1555,9 @@
       if (fine) solid(SOL_CYL, xform(X, {d - .7f, 0, z}), {.22f, 0, .22f}, 0, 0, y, y, SF_CONCRETE, true);
     }
     if (!fine) return;
+    if (in) lump(X, {-.3f, -.6f, -dw * .5f - .6f}, {std::min(d, 4.2f), .025f, dw * .5f + .6f}, S(0xb8b4aa, M_SIDEWALK, .85f), 4);  // one does not step out onto the lawn
     lumpSolid(X, {0, y, -w * .5f}, {d, y + t, w * .5f}, SF_CONCRETE);
-    lumpSolid(X, {-.1f, 0, -dw * .5f - .2f}, {.3f, y, dw * .5f + .2f}, SF_CONCRETE);
+    if (!in) lumpSolid(X, {-.1f, 0, -dw * .5f - .2f}, {.3f, y, dw * .5f + .2f}, SF_CONCRETE);
     for (int i = 0, c = std::max(1, (int)(w / 5)); i < c; i++) {
       const float z = (i + .5f) * w / c - w * .5f;
       lump(X, {d * .35f, y - .05f, z - .9f}, {d * .35f + .25f, y - .01f, z + .9f}, S(0xfff6e4, M_GLOW, .5f, .5f), 0);
