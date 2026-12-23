@@ -8,6 +8,7 @@
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car
+//   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young
 //   me  the slip angle of his own car
 //   cops  a line for every police car that moves, five times a second (give a span)
 //   free  no story job (the first one keeps the police away)
@@ -83,6 +84,33 @@ struct Take {
     } else if (c.what == "cop") {  // a patrol car so far ahead
       const int i = cars.spawn(VK_POLICE, onLand(hero.p + yawDir(hero.yaw) * n[0] + vec3{-sinf(hero.yaw), 0, cosf(hero.yaw)} * n[1] + vec3{0, 1, 0}), hero.yaw, VM_SIM);
       if (i >= 0) cars.v[i].driver = DR_COP, cars.v[i].v = yawDir(hero.yaw) * n[2];
+    } else if (c.what == "tree") {  // his vehicle before the nearest tree of a kind, 0 street, 1 young, 2 any solid trunk; so far off, so fast
+      int best = -1;
+      float bd = 1e9f;
+      if (n[0] < 2)
+        for (size_t i = 0; i < ::W.props.size(); i++) {
+          const Prop &q = ::W.props[i];
+          if (q.broken || !(n[0] < 1 ? q.kind >= PR_TREE_A && q.kind <= PR_TREE_C : q.kind >= PR_YARD && q.kind <= PR_YARD_END)) continue;
+          if (const float d = len(q.p - hero.p); d < bd && d > 4) bd = d, best = (int)i;
+        }
+      if (best < 0 || hero.veh < 0) {
+        fprintf(stderr, "no such tree\n");
+        return;
+      }
+      Vehicle &v = cars.v[hero.veh];
+      const Prop &q = ::W.props[best];
+      float yaw = 0;
+      for (float a = 0; a < 6.28f; a += .2f)
+        if (::W.clear(q.p - yawDir(a) * (n[1] + v.s().half.x * 2) + vec3{0, 1, 0}, q.p - yawDir(a) * .6f + vec3{0, 1, 0})) {
+          yaw = a;
+          break;
+        }
+      v.p = q.p - yawDir(yaw) * (n[1] + v.s().half.x);
+      v.p.y = q.p.y + .05f;
+      v.q = qaxis({0, 1, 0}, -yaw);
+      v.v = yawDir(yaw) * n[2];
+      v.w = {};
+      fprintf(stderr, "tree: %s %.1f m tall, %s at %.0f km/h\n", PROPS[q.kind].name, PROPS[q.kind].h, v.s().name, n[2] * 3.6f);
     } else if (c.what == "garage") {
       player.toFoot(AT_RIDE + yawDir(YAW_RIDE + 2.2f) * 7.f, YAW_RIDE + 2.2f - PI);
       mcam.yaw = cam.yaw = hero.yaw;

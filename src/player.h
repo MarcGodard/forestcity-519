@@ -3636,6 +3636,13 @@ void Police::drive(int i, float dt) {
       m.pilot.reset();
       return;
     }
+    if (cap <= 0 || hero.dead || hero.busted) {  // a job has begun, or worse
+      c.siren = false;
+      m.task = Squad::LEAVE;
+      m.t = 0;
+      m.pilot.reset();
+      return;
+    }
     const bool stopped = hv < 1;
     if (stopped && d < 26) {
       gDash.hint(why + ": stay where you are", .3f);

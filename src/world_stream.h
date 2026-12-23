@@ -731,7 +731,7 @@ struct World {
         if (q.broken && gTime >= q.brokenAt) continue;
         vec3 d = q.p - eye;
         float L = len(d);
-        if (L > 210 || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30)) continue;
+        if (L > 210 || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30 && !gBehind)) continue;
         mat4 X = mAt(q.p, q.yaw);
         if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X);
         if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);

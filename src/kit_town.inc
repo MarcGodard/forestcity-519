@@ -879,6 +879,10 @@
     for (auto &q : t.tree) {
       if (fine && q.size == 150) continue;
       if (!fine && q.size < 110) continue;
+      if (fine && q.size < 132) {  // slim enough to be driven down: a thing of its own
+        prop(PR_YARD + (q.size < 95 ? 0 : q.size < 114 ? 2 : 4) + ((q.kind + (int)q.p.x) & 1), {q.p.x, CURB, q.p.y}, q.kind * 1.3f);
+        continue;
+      }
       const float h = q.size / 255.f * 13 + 3.5f, w = h * .3f;
       const vec3 p{q.p.x, CURB, q.p.y};
       MB m = mb();

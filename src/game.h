@@ -405,6 +405,7 @@ struct Game {
     R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
     R.insts.clear();
     R.lights.clear();
+    gBehind = sim.glass && shown.mode == PM_CAR && !R.lite;
     W.draw(v.eye, norm(v.at - v.eye));
     lanternLights(v.eye);
     static Mesh m;

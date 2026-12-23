@@ -16,7 +16,8 @@ static bool unseen(vec3 p, float near = 45) {
   vec3 e = hero.p + vec3{0, 2.2f, 0} - norm(flat(hero.look)) * 5.f, d = p + vec3{0, 1, 0} - e;
   float l = len(d);
   if (l < near) return false;
-  if (l > 260 || dot(flat(d) / l, norm(flat(hero.look))) < .35f) return true;
+  const float ahead = dot(flat(d) / l, norm(flat(hero.look)));
+  if (l > 260 || (ahead < .35f && !(gBehind && ahead < -.8f && l < 170))) return true;
   return !W.clear(e, p + vec3{0, 1.2f, 0}) && !W.clear(e, p + vec3{0, 3, 0});
 }
 

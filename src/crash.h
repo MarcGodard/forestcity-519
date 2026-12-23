@@ -1028,8 +1028,9 @@ static void resolve(std::vector<Hit> &hits, float dt) {
 
 // Speed at which each kind of street furniture gives way to a 1700 kg car; a lighter thing needs more.
 static bool gives(int kind, float v, float m, float *lim = nullptr) {
-  static const float need[] = {5,  6,    4,    3,   1.4f, .7f, 3, 1.6f, 0,    .8f,  2.5f, 99, 99, 99,   99, 5.5f,
-                               99, 2.6f, 2.2f, .4f, .2f,  2,   6, 4.5f, 1.4f, 1.4f, 1.4f, 6,  99, 2.4f, 3,  .3f};
+  static const float need[] = {5,  6,    4,    3,   1.4f, .7f, 3, 1.6f, 0,    .8f,  2.5f, 7,  7,  7,    99, 5.5f,
+                               99, 2.6f, 2.2f, .4f, .2f,  2,   6, 4.5f, 1.4f, 1.4f, 1.4f, 6,  99, 2.4f, 3,  .3f,
+                               4.5f, 4.5f, 6,  6,    8,    8};
   static_assert(sizeof need / sizeof *need == PR_COUNT, "one per kind of prop");
   float l = need[kind] * sqrtf(1700 / m);
   if (lim) *lim = l;
@@ -1215,6 +1216,7 @@ static void driveCar(Shell &b, float dt) {
   float wet = 1 - .26f * gEnv.wet, slide = 0, slam = 6;
   vec3 slamP;
   vec3 X = b.X, Z = b.Z;
+  float hold4 = 0;  // friction under all wheels together
   const int first = lround(gTime * 120.) & 1;
   for (int i = 0; i < 4; i++) {  // left and right take turns to go first, or the car would pull to one side
     const int w = i ^ first;
@@ -1242,6 +1244,7 @@ static void driveCar(Shell &b, float dt) {
     float vx = dot(vc, u), vy = dot(vc, r), hold = N0[w] / G_ / dt, over = N[w] / N0[w],
           mu = s.grip * (front ? f.front : f.rear) * surfaceGrip(g[w].surf) * wet * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .70f : .96f : 1.f) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
           F = mu * N[w];
+    hold4 += mu;
     float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = brk * s.brake * N[w] + (real && c.gear > 0 && c.shiftT <= 0 ? (front ? s.drive : 1 - s.drive) * (1 - sat(c.thr * 4)) * .10f * sat(x) * N[w] : 0) + (c.thr < .05f ? .045f : .012f) * N[w], fx_, fy;
     bool lock4 = c.in.hand && !front;
     float sl;
@@ -1323,8 +1326,8 @@ static void driveCar(Shell &b, float dt) {
       if (!past && turn * beta < 0) yaw(-turn * std::min(1.f, sat((fabsf(beta) - .38f) * 3) * 11 * dt));
     }
     float mx = G_ * s.grip * 1.3f / std::max(a, 5.f) + (c.in.hand ? 1.3f : .15f);
-    if (real && !c.in.hand && V > 3) {  // stability control: brakes single wheels until the car turns as fast as the wheel asks and the road allows. The handbrake switches it off
-      const float most = .92f * G_ * s.grip * .96f * wet / std::max(a, 4.f), ask = clampf(sp * tanf(c.steer) / wb, -most, most);
+    if (real && !c.in.hand && V > 3 && (c.contact[0] || c.contact[1])) {  // stability control: brakes single wheels until the car turns as fast as the wheel asks and the road allows. The handbrake switches it off
+      const float most = .92f * G_ * hold4 / down / std::max(a, 4.f), ask = clampf(sp * tanf(c.steer) / wb, -most, most);
       yaw(clampf(ask - turn, -1.2f, 1.2f) * 6.5f * sat(V / 7) * dt);
       if (fabsf(beta) < 1.6f) yaw(clampf(beta, -.5f, .5f) * 3.2f * sat(V / 10) * dt);
     }

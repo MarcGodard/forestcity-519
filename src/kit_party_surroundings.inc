@@ -301,6 +301,26 @@
       case PR_BENCH:
         bench(0, 0, 0);
         break;
+      case PR_YARD:
+      case PR_YARD + 1:
+      case PR_YARD + 2:
+      case PR_YARD + 3:
+      case PR_YARD + 4:
+      case PR_YARD_END: {
+        static const unsigned leaf[] = {0xb8862a, 0x6a7a30, 0xa84a22, 0x5a7034, 0x8a5a24, 0xb8862a};
+        const int n = k - PR_YARD;
+        const float h = PROPS[k].h, w = h * .3f, t = PROPS[k].r;
+        MB m = mb();
+        m.st = S(0x4a3a2c, M_WOOD, .95f);
+        m.cyl({0, 0, 0}, {0, h * .5f, 0}, t, t * .7f, 7, false);
+        solid(SOL_CYL, {0, 0, 0}, {t + .02f, 0, t + .02f}, 0, 0, h * .5f, h * .5f, SF_WOOD, true);
+        m.st = S(leaf[n], M_LEAF, .9f);
+        for (int j = 0; j < 4; j++) {
+          const float a = j * 1.7f + n, d = j ? w * .55f : 0;
+          m.crown({cosf(a) * d, h * (.55f + .09f * j), sinf(a) * d}, {w * .8f, h * .2f, w * .8f}, m.st.col, a);
+        }
+        break;
+      }
       case PR_TREE_A:
         tree(0, 0, 7.5f, 0xb7a52a, 31, true, 430);
         break;
