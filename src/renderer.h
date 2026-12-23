@@ -1652,8 +1652,9 @@ struct Env {
     static const char *W[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"}, *M[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
     int y, m, d;
     dateOf(day, y, m, d);
-    return (week ? std::string(W[((day + 4) % 7 + 7) % 7]) + " " : std::string()) + M[m - 1] + " " + std::to_string(d) + (week ? "" : " " + std::to_string(y));
+    return (week ? std::string(W[weekday(day)]) + " " : std::string()) + M[m - 1] + " " + std::to_string(d) + (week ? "" : " " + std::to_string(y));
   }
+  static int weekday(int day) { return ((day + 4) % 7 + 7) % 7; }  // 0 is Sunday
   float night() const {
     float h = fmodf(hour + 24, 24.f);
     return h > 12 ? smooth(18.6f, 20.4f, h - late()) : 1 - smooth(5.2f, 6.8f, h + late());
@@ -3052,6 +3053,7 @@ struct Renderer {
       tex(TU_REFL, GL_TEXTURE_2D, refl.tex);
     }
     if (back) {
+      tex(TU_REAR, GL_TEXTURE_2D, 0);
       full(rearT);
       glClearColor(0, 0, 0, 0);
       glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);

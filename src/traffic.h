@@ -248,6 +248,7 @@ inline void Traffic::townSpots() {
       if (q.chance(r.blue && i < 2 ? .2f : full)) {
         const vec2 c = r.p + r.u * ((i + .5f) * TownStalls::W + q.r(-.12f, .12f)) + r.v * (TownStalls::D * .5f + q.r(-.1f, .25f));
         put({c.x, 0, c.y}, atan2f(r.v.y, r.v.x) + (q.chance(.13f) ? PI : 0));  // a few have backed in
+        spot.back().lot = (uint8_t)(1 + q.i(255));
       }
   }
 }
@@ -377,6 +378,22 @@ inline void Traffic::init() {
 }
 
 // ---- who, where and how many -------------------------------------------------
+// A day in a town where people drive to work: share of its worst quarter hour, by the hour. Saturdays and Sundays start late and have no rush.
+static float byClock(const float (&k)[24], float h) {
+  h = fmodf(h + 24, 24.f);
+  const int i = std::min(23, (int)h);
+  return lerp(k[i], k[(i + 1) % 24], h - i);
+}
+static float townTraffic(float h, int day) {
+  static const float work[24] = {.10f, .06f, .04f, .04f, .06f, .16f, .42f, .82f, .92f, .66f, .60f, .64f, .70f, .68f, .72f, .86f, .98f, 1, .78f, .56f, .44f, .34f, .24f, .16f},
+                     rest[24] = {.16f, .11f, .07f, .04f, .04f, .07f, .14f, .24f, .36f, .50f, .62f, .70f, .74f, .74f, .72f, .70f, .66f, .60f, .52f, .44f, .36f, .30f, .25f, .20f};
+  const int w = Env::weekday(day);
+  return byClock(w == 0 || w == 6 ? rest : work, h);
+}
+static float lotsFull(float h) {
+  static const float k[24] = {.13f, .11f, .10f, .10f, .10f, .12f, .20f, .45f, .80f, .95f, 1, 1, 1, 1, 1, .98f, .92f, .85f, .78f, .68f, .52f, .36f, .24f, .17f};
+  return byClock(k, h);
+}
 // Cars per metre of lane at this hour. Midtown is slow all day and only thins out in the small hours; the theatres keep their streets busy until midnight.
 inline float Traffic::density(int id) const {
   if (geo[id].shut) return 0;
@@ -390,9 +407,18 @@ inline float Traffic::density(int id) const {
     return std::max(0.f, 1 - d * d / (wide * wide));
   };
   float day = .30f + .42f * smooth(5.5f, 7.5f, h) * smooth(24.5f, 20, h) + .28f * peak(8.6f, 2.4f) + .34f * peak(17.6f, 3.2f);
+  const TownRoad *tr = gTown.on ? &gTown.road[l.road] : nullptr;  // roads of a pack keep their number
+  if (tr) {
+    day = 1.08f * townTraffic(h, gEnv.day);
+    const float R = len(flat(m));
+    if (tr->rank < 4 && R > 900) {  // in to work, home again
+      const float in = -dot(norm(flat(l.p.back() - l.p[0])), flat(m) / R), w = Env::weekday(gEnv.day);
+      if (w > 0 && w < 6) day *= 1 + .32f * in * (peak(8, 2.2f) - peak(17, 2.6f));
+    }
+    if (const int w = Env::weekday(gEnv.day - (h < 4)); tr->core() && w > 4) day = std::max(day, .42f * smooth(20, 22, h) + .42f * smooth(3, 1.8f, h));  // Friday and Saturday night down town
+  }
   if (ds == DS_THEATER) day = std::max(day, .85f * smooth(17, 19, h) + .9f * smooth(1.8f, .3f, h));
   static const float per[] = {4.0f, 5.4f, 5.2f, 5.2f, 5.0f, 4.2f, 4.0f, 3.7f, 0, 2.0f, 3.0f, 0};
-  const TownRoad *tr = gTown.on ? &gTown.road[l.road] : nullptr;  // roads of a pack keep their number
   float k = !tr ? per[ds] : tr->core() ? 3.6f : tr->rank < 2 ? 1.5f : tr->rank < 4 ? 2.6f : tr->town() ? .8f : .7f;
   if (!tr && q.kind == RK_STREET) k *= stHW(33) < q.hw ? .85f : ds == DS_HELLS || ds == DS_TURTLE ? .55f : .72f;
   if (q.kind == RK_BROADWAY) k *= 1.05f;
@@ -412,7 +438,7 @@ inline int Traffic::kindFor(int id) {
   const float *t = q.kind == RK_JERSEY ? nj : ds == DS_HELLS || ds == DS_PIERS || ds == DS_BRIDGE || ds == DS_TURTLE ? hell : city;
   float w[VK_N], sum = 0;
   for (int k = 0; k < VK_N; k++) w[k] = t[k];
-  if (l.right < 0 && (q.kind == RK_AVENUE || q.hw > 8) && !fast && ds != DS_JERSEY) w[VK_BUS] = night ? 3 : 11;
+  if (l.right < 0 && (q.kind == RK_AVENUE || q.hw > 8) && !fast && ds != DS_JERSEY) w[VK_BUS] = gTown.on && h > 1 && h < 5.5f ? 0 : night ? 3 : 11;
   if (night) {
     w[VK_CAB] *= 1.4f;
     w[VK_BMX] = 0;
@@ -627,7 +653,7 @@ inline void Traffic::refill(vec3 c) {
   const float few = ease * (1 - .6f * sat(jam * 8 - .1f)) * (hero.heat > 2 ? .38f : hero.heat > 1 ? .55f : 1.f), soon = 1 + 2.5f * sat(jam * 8 - .1f);
   float all = 0;
   for (auto &q : act) all += q.want * gMap.lane[q.lane].len;
-  all = (all * 1.2f + 60) * few;
+  all = (all * 1.2f + (gTown.on ? 8 : 60)) * few;
   for (int k = 0; k < 4 && ord.size() < all; k++) {
     const Act &q = act[r.i((int)act.size())];
     const float L = gMap.lane[q.lane].len, n = (float)(hi[q.lane] - lo[q.lane]);
@@ -871,6 +897,7 @@ inline void Traffic::parked(vec3 c) {
   const vec3 q = c + flat(hero.v) * .5f;
   static std::vector<std::pair<float, int>> o;
   o.clear();
+  const float full = lotsFull(gEnv.hour) * 255;
   for (int i : near_) {
     Spot &k = spot[i];
     if (k.car >= 0) {
@@ -889,7 +916,7 @@ inline void Traffic::parked(vec3 c) {
         k.gone = gTime;
         continue;
       }
-    } else if (gTime - k.gone < 900)
+    } else if (gTime - k.gone < 900 || k.lot > full)
       continue;
     float d = len(flat(k.p - q));
     for (auto &v : cars.v)
@@ -1128,6 +1155,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
   const VehSpec &sp = VEH[a.kind];
   const float nose = sp.half.x - sp.axF, body = sp.half.x * 2, v = a.v, end = l.len - a.s;
   const int lk = l.link ? now_ : a.plan[1];
+  if (l.link) a.halted = -1;
   if (lk < 0) return halt(end - nose - 1, v);
   const float base = l.link ? -a.s : end, line = end - nose - a.off - (l.link ? 0 : geo[now_].early);
   const bool before = !l.link && end - nose > .15f;
@@ -2100,7 +2128,7 @@ inline void Traffic::gather(const Snap &s, const View &v) {
   }
   for (int i : near_) {
     const Spot &k = spot[i];
-    if ((s.t - k.gone < 900 && s.t > k.gone) || !inView(k.p, 4) || len(k.p - v.eye) > 250 || real(PARKED + i)) continue;
+    if (k.lot > lotsFull(gEnv.hour) * 255 || (s.t - k.gone < 900 && s.t > k.gone) || !inView(k.p, 4) || len(k.p - v.eye) > 250 || real(PARKED + i)) continue;
     VehS o;
     o.p = k.p;
     o.q = qaxis({0, 1, 0}, -k.yaw);

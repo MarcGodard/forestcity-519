@@ -806,6 +806,9 @@ def fixtures(c, name, roads, nodes, B):
     got = {k: [(*c.xy(*l[0]), t) for t, l in opened(name, k)] for k in ("lamp", "hydrant", "pole", "sign", "tree")}
     c.known = {(int((x - c.x0) // T) + a, int((z - c.z0) // T) + b) for k in got for x, z, _ in got[k] for a in (-1, 0, 1) for b in (-1, 0, 1)}
     o = []; wires = []; bt = STRtree([b[0] for b in B])
+    def stands(x, z):
+        p = Point(x, z)
+        return not any(LineString(r["p"]).distance(p) < r["hw"] + .15 for r in pick("road", p.buffer(12))) and not len(bt.query(p, predicate="intersects"))
     lamps = [q for q in got["lamp"] if (q[2].get("PublicCartoSymbolType") or "?")[0] in "12P"]
     if got["pole"]:
         # a pole without a light carries wires if it stands in a line of its like. A light on an arm can hang on such a pole
@@ -854,15 +857,20 @@ def fixtures(c, name, roads, nodes, B):
         best = None
         for m in nt.query(Point(x, z).buffer(30), predicate="intersects"):
             for i, e in ends[ns[m]]:
-                p = roads[i]["p"] if e else roads[i]["p"][::-1]; g = LineString(p); s = g.length - g.project(Point(x, z)); q = g.interpolate(g.length - s)
-                f = g.interpolate(max(0, g.length - s - 3)); h = g.interpolate(min(g.length, g.length - s + 3)); ux, uz = h.x - f.x, h.y - f.y; l = math.hypot(ux, uz) or 1
-                side = ((x - q.x) * -uz + (z - q.y) * ux) / l  # right of those who come up to the junction
-                if side < roads[i]["hw"] * .4 or side > roads[i]["hw"] + 9: continue
-                v = s * .6 + abs(side - roads[i]["hw"] - 2)
-                if best is None or v < best[0]: best = (v, i, e, math.atan2(-uz, -ux))
+                p = roads[i]["p"] if e else roads[i]["p"][::-1]; g = LineString(p); h = Point(p[-1]); f = g.interpolate(max(0, g.length - 14)); l = h.distance(f)
+                if l < 1: continue
+                ux, uz = (h.x - f.x) / l, (h.y - f.y) / l
+                s = (h.x - x) * ux + (h.y - z) * uz; side = (x - h.x) * -uz + (z - h.y) * ux  # how far short of the junction it stands, and how far to the right of those who come
+                if s < 1 or side < roads[i]["hw"] * .4 or side > roads[i]["hw"] + 9: continue
+                over = max((roads[k]["hw"] for k, _ in ends[ns[m]] if k != i), default=4)
+                v = abs(s - over - 3) * .5 + abs(side - roads[i]["hw"] - 2)
+                if best is None or v < best[0]: best = (v, i, e, math.atan2(-uz, -ux), h.x - ux * s - uz * (roads[i]["hw"] + .9), h.y - uz * s + ux * (roads[i]["hw"] + .9))
         if best is None: lone += 1; continue
         if k == STOP: roads[best[1]]["halt"] = roads[best[1]].get("halt", 0) | (1 if best[2] else 2)
-        o.append((k, *offroad(x, z, .8), best[3]))
+        x, z = offroad(x, z, .8)
+        if not stands(x, z): x, z = best[4:]
+        o.append((k, x, z, best[3]))
+    n = len(o); o = [q for q in o if stands(q[1], q[2])]; print("  left out, in a road or a house:", n - len(o))
     c.tree["wall"] = tree([(LineString([c.xy(*p) for p in l]), t.get("WallType") or 0) for t, l in opened(name, "wall") if len(l) > 1], lambda q: q[0])
     c.tree["fixed"] = tree(o, lambda q: Point(q[1], q[2])); c.tree["wire"] = tree(wires, lambda q: Point((q[0] + q[2]) / 2, (q[1] + q[3]) / 2))
     print("  from the city:", dict(Counter("lamp posttop hydrant pole polelamp stop yield".split()[q[0]] for q in o)), "wires", len(wires), "signs that belong to no road", lone, "trees", len(got["tree"]))

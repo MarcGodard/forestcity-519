@@ -4356,6 +4356,7 @@ struct Traffic {
     float yaw = 0;
     int8_t kind = -1;
     bool locked = false;
+    uint8_t lot = 0;  // on a parking lot: how full it has to be for this one to be taken, of 255. 0: somebody lives here
     vec3 col;
     int car = -1;
     float gone = -INF;
