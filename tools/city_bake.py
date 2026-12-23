@@ -861,7 +861,9 @@ def main():
         if q.get("on") == "bridge":  # stands on the bridge nearest to that place
             r = min((r for r in roads if r["bridge"]), key=lambda r: LineString(r["p"]).distance(Point(x, z)))
             e, f = r["p"][0], r["p"][-1]; x, z = (e[0] + f[0]) / 2, (e[1] + f[1]) / 2; a = math.atan2(f[1] - e[1], f[0] - e[0]); ln = math.dist(e, f); wd = r["hw"]
-        things.append((lid(look({k: v for k, v in q.items() if k not in ("face", "on")})), x, z, a, ln, wd))
+        if "of" in q:  # goes by the floor of that building, not by the ground it stands on
+            b = min((b for b in B if b[10] <= 0), key=lambda b: b[0].distance(Point(*q["of"]))); q = {**q, "up": round(c.base[b[8], b[9]], 2)}
+        things.append((lid(look({k: v for k, v in q.items() if k not in ("face", "on", "of")})), x, z, a, ln, wd))
     nm = c.cfg.get("name", name)
     di = [(sid(d[0]), *c.xy(d[1], d[2])) for d in c.cfg.get("districts", [])]
     if not di: di = [(sid(q["tags"]["name"].upper()), *c.xy(q["lat"], q["lon"])) for q in c.el if q["type"] == "node" and "place" in q.get("tags", {}) and "name" in q["tags"]]
