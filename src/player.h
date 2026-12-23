@@ -2988,6 +2988,7 @@ void Police::stroll(Actor &n, float d, float dt) {
     }
     return;
   }
+  if (vec3 out; Kit::wardOut(n.p, out)) return go(n, out, 1.4f, dt);  // nobody walks a beat in a hospital
   const auto &net = life.net;
   auto off = [&](int i) {
     const auto &q = net.link[i];

@@ -12,6 +12,7 @@
 //   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump
 //   me  the slip angle of his own car
 //   cops  a line for every police car that moves, five times a second (give a span)
+//   officer=ahead,right  one on foot who is after the player    folk  where officers and the people in hospitals are, every second (give a span)
 //   junction  what every car near here waits for, every five seconds (give a span)
 //   up  looks at the police helicopter and tells about it (give a span)
 //   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
@@ -54,7 +55,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "me" && c.what != "free" && c.what != "lane" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "lane" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -106,6 +107,8 @@ struct Take {
     } else if (c.what == "cop") {  // a patrol car so far ahead
       const int i = cars.spawn(VK_POLICE, onLand(hero.p + yawDir(hero.yaw) * n[0] + vec3{-sinf(hero.yaw), 0, cosf(hero.yaw)} * n[1] + vec3{0, 1, 0}), hero.yaw, VM_SIM);
       if (i >= 0) cars.v[i].driver = DR_COP, cars.v[i].v = yawDir(hero.yaw) * n[2];
+    } else if (c.what == "officer") {  // on foot
+      police.person(AR_COP, hero.p + yawDir(hero.yaw) * n[0] + vec3{-sinf(hero.yaw), 0, cosf(hero.yaw)} * n[1], hero.yaw + PI, WP_PISTOL);
     } else if (c.what == "tree") {  // his vehicle before the nearest tree of a kind, 0 street, 1 young, 2 grown; so far off, so fast
       int best = -1;
       float bd = 1e9f;
@@ -229,6 +232,13 @@ struct Take {
                 const float f = dot(o.v, o.fwd()), z = dot(o.v, cross(o.fwd(), vec3{0, 1, 0}));
                 fprintf(stderr, "cop %d t %.1f v %.1f slip %.0f thr %.2f brk %.2f steer %.2f hand %d d %.0f surf %d turn %.2f\n", o.id, t, len(o.v), atan2f(z, f) * 57.3f, o.in.thr, o.in.brk, o.in.steer, o.in.hand, len(o.p - hero.p), W.ground(o.p.x, o.p.z, o.p.y + .5f).surf, o.w.y);
               }
+        } else if (c.what == "folk") {
+          if (i % 60 == 0) {
+            for (auto &o : police.a)
+              if (o.on && !o.out) fprintf(stderr, "t %.0f officer %d job %d p %.1f %.1f sp %.1f sees %d d %.0f\n", t, o.id, o.job, o.p.x, o.p.z, o.sp, o.sees, len(o.p - hero.p));
+            for (auto &o : life.folk())
+              if (o.on && o.ward) fprintf(stderr, "t %.0f ward %d mode %d p %.1f %.1f from his place %.1f\n", t, o.id, o.mode, o.p.x, o.p.z, len(o.p - o.home));
+          }
         } else if (c.what == "up") {
           const auto &h = police.heli;
           const vec3 d = h.p - player.camEye;
