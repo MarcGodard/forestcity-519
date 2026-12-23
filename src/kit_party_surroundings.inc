@@ -301,6 +301,24 @@
       case PR_BENCH:
         bench(0, 0, 0);
         break;
+      case PR_BUSPOLE: {
+        MB m = mb();
+        m.st = S(0x9aa0a2, M_METAL, .45f, 0, .6f);
+        m.cyl({0, 0, 0}, {0, 2.75f, 0}, .032f, .032f, 8, false);
+        m.st = S(0x14663c, M_PLAIN, .5f);
+        m.box({0, 2.42f, 0}, {.012f, .30f, .19f});
+        for (float s : {-1.f, 1.f}) {  // a white bus on green
+          m.st = S(0xf2f2ec, M_PLAIN, .5f);
+          m.box({s * .014f, 2.47f, 0}, {.003f, .085f, .13f});
+          m.box({s * .014f, 2.22f, 0}, {.003f, .05f, .16f});
+          m.st = S(0x14663c, M_PLAIN, .5f);
+          for (float z : {-.075f, 0.f, .075f}) m.box({s * .017f, 2.50f, z}, {.002f, .028f, .028f});
+          m.st = S(0x18181a, M_PLAIN, .6f);
+          for (float z : {-.075f, .075f}) m.box({s * .017f, 2.385f, z}, {.002f, .022f, .022f});
+        }
+        solid(SOL_CYL, {0, 0, 0}, {.05f, 0, .05f}, 0, 0, 2.7f, 2.7f, SF_METAL, true);
+        break;
+      }
       case PR_YARD:
       case PR_YARD + 1:
       case PR_YARD + 2:

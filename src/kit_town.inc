@@ -794,22 +794,7 @@
       for (int k : F[up]) mesh.i.push_back(i0 + k);
     };
     if (!core) pad(4.2f, .02f, walk ? 1.75f : 1.28f, CURB + low);
-    MB m = mb();
-    m.X = mAt(q.p + in * .55f + q.d * 2.9f + vec3{0, low, 0}, atan2f(q.d.z, q.d.x));
-    m.st = S(0x9aa0a2, M_METAL, .45f, 0, .6f);
-    m.cyl({0, 0, 0}, {0, 2.75f, 0}, .032f, .032f, 8, false);
-    m.st = S(0x14663c, M_PLAIN, .5f);
-    m.box({0, 2.42f, 0}, {.012f, .30f, .19f});
-    for (float s : {-1.f, 1.f}) {  // a white bus on green
-      m.st = S(0xf2f2ec, M_PLAIN, .5f);
-      m.box({s * .014f, 2.47f, 0}, {.003f, .085f, .13f});
-      m.box({s * .014f, 2.22f, 0}, {.003f, .05f, .16f});
-      m.st = S(0x14663c, M_PLAIN, .5f);
-      for (float z : {-.075f, 0.f, .075f}) m.box({s * .017f, 2.50f, z}, {.002f, .028f, .028f});
-      m.st = S(0x18181a, M_PLAIN, .6f);
-      for (float z : {-.075f, .075f}) m.box({s * .017f, 2.385f, z}, {.002f, .022f, .022f});
-    }
-    solid(SOL_CYL, q.p + in * .55f + q.d * 2.9f, {.05f, 0, .05f}, 0, 0, 2.8f, 2.8f, SF_METAL, true);
+    prop(PR_BUSPOLE, q.p + in * .55f + q.d * 2.9f, atan2f(q.d.z, q.d.x));
     const float back = core ? 1.4f : walk ? 4.6f : 5.2f;
     const vec3 c = q.p + in * back;
     auto clear = [&](vec3 p) {

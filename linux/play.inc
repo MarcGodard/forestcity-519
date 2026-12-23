@@ -8,7 +8,7 @@
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car
-//   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young
+//   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young; -1 bus stop pole, -2 shelter
 //   me  the slip angle of his own car
 //   cops  a line for every police car that moves, five times a second (give a span)
 //   free  no story job (the first one keeps the police away)
@@ -23,7 +23,7 @@ struct Take {
     float n[5];
   };
   std::vector<Cue> cue;
-  int put = -1;
+  int put = -1, tree = -1;
   static int key(const std::string &s) {
     static const std::pair<const char *, int> k[] = {
         {"w", K_UP},   {"s", K_DOWN},  {"a", K_LEFT}, {"d", K_RIGHT},     {"space", K_OLLIE}, {"j", K_KICK}, {"k", K_HEEL}, {"l", K_SHOVE},
@@ -90,13 +90,14 @@ struct Take {
       if (n[0] < 2)
         for (size_t i = 0; i < ::W.props.size(); i++) {
           const Prop &q = ::W.props[i];
-          if (q.broken || !(n[0] < 1 ? q.kind >= PR_TREE_A && q.kind <= PR_TREE_C : q.kind >= PR_YARD && q.kind <= PR_YARD_END)) continue;
+          if (q.broken || !(n[0] < 0 ? q.kind == (n[0] < -1 ? PR_SHELTER : PR_BUSPOLE) : n[0] < 1 ? q.kind >= PR_TREE_A && q.kind <= PR_TREE_C : q.kind >= PR_YARD && q.kind <= PR_YARD_END)) continue;
           if (const float d = len(q.p - hero.p); d < bd && d > 4) bd = d, best = (int)i;
         }
       if (best < 0 || hero.veh < 0) {
         fprintf(stderr, "no such tree\n");
         return;
       }
+      tree = best;
       Vehicle &v = cars.v[hero.veh];
       const Prop &q = ::W.props[best];
       float yaw = 0;
@@ -152,6 +153,7 @@ struct Take {
         fprintf(stderr, " | %s p %.2f %.2f %.2f v %.2f %.2f %.2f = %.2f up %.2f health %.2f", c.s().name, c.p.x, c.p.y, c.p.z, c.v.x, c.v.y, c.v.z, len(c.v), c.up().y,
                 c.health);
       }
+    if (tree >= 0) fprintf(stderr, " | it %s", ::W.props[tree].broken ? "fell" : "stands");
     fprintf(stderr, "\n");
   }
   void run(const std::string &name, int w, int h, float secs, int fps) {
