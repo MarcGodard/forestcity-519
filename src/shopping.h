@@ -1,0 +1,173 @@
+// ============================================================================
+//  11b. SHOPPING
+//     Every shop a city pack knows sells something at its door: what, stands
+//     in the pack (SELLS in tools/city_shops.py). Prices, hours and wares hang
+//     on the shop itself, so the same door offers the same thing tomorrow.
+// ============================================================================
+
+// Clothes and hair by the number of the outfit he bought, 0 what he came in. Kept in the save.
+static Look dressed(int outfit, int hair) {
+  Look l = skaterLook();
+  if (outfit) {
+    Rng r(outfit * 7919);
+    const Look c = citizenLook(r);
+    l.top = c.top, l.top2 = c.top2, l.pants = c.pants, l.shoe = c.shoe, l.sole = c.sole, l.trim = c.trim, l.topT = c.topT, l.longS = c.longS, l.stripes = c.stripes, l.open = c.open, l.shoeT = c.shoeT;
+    l.hatT = c.hatT, l.hat = c.hat, l.glasses = c.glasses, l.baggy = r.r(1.f, 1.5f);
+  }
+  if (hair) {
+    Rng r(hair * 104729);
+    static const unsigned col[] = {0x2c1c12, 0x14100e, 0x5a3a20, 0xa8783c, 0x8a2c1c, 0x3a6ad8, 0xd84a9a, 0xd8d4cc};
+    l.hatT = 0, l.hair = rgb(col[r.i(8)]), l.beard = r.i(4);
+    static const int cut[] = {0, 1, 2, 3, 4, 6, 7, 9};
+    l.hairT = cut[r.i(8)];
+  }
+  return l;
+}
+
+struct Shopping {
+  struct Door {
+    vec3 p;
+    char sells;
+    int name;
+    uint32_t seed;
+    float yaw;  // the way out
+  };
+  std::vector<Door> door;  // within reach of the player
+  int outfit = 0, hair = 0;
+  vec3 mid{1e9f, 0, 0};
+  float restT = 0;
+  Rng luck{4711};
+
+  static bool shut(char k, float h, int &at) {  // at: the hour it opens
+    int a = 9, b = 21;
+    if (k == 'b') a = 11, b = 26;
+    if (k == 'c') a = 6, b = 22;
+    if (k == 'f') a = 7, b = 24;
+    if (k == 'g' || k == 'p') a = 8, b = 23;
+    if (k == 'l') a = 0, b = 24;
+    if (k == 'a' || k == 'x') a = 8, b = 20;
+    at = a;
+    return !(h >= a && h < b) && !(h + 24 < b);
+  }
+  void look_(vec3 c) {
+    if (len(flat(c - mid)) < 12) return;
+    mid = c;
+    door.clear();
+    for (int j = -1; j <= 1; j++)
+      for (int i = -1; i <= 1; i++) {
+        const float x = c.x + i * Town::T, z = c.z + j * Town::T;
+        if (!(x >= gTown.x0 && z >= gTown.z0 && x < gTown.x1 && z < gTown.z1)) continue;
+        const TownTile &t = gTown.get(gTown.ix(x), gTown.iz(z));
+        for (size_t n = 0; n < t.house.size(); n++) {
+          const TownHouse &h = t.house[n];
+          for (auto &s : h.shop) {
+            if (!s.sells || s.wall >= (int)h.p.size()) continue;
+            const vec2 a = h.p[(s.wall + 1) % h.p.size()], b = h.p[s.wall], q = a + (b - a) * s.x, d = norm(b - a);
+            const vec3 p{q.x - d.y * .9f, h.base + 1, q.y + d.x * .9f};
+            if (len(flat(p - c)) < 150 && !gWrecks.of(Wrecks::id(t, (int)n)).down) door.push_back({p, s.sells, s.name, (uint32_t)(s.name * 2654435761u + (uint32_t)(q.x * 3)), atan2f(d.x, -d.y)});
+          }
+        }
+      }
+  }
+  void sold(const char *what, const std::string &line, unsigned col = 0xf5c22a) {
+    gKeys.act = false;
+    restT = .6f;
+    snd.play(SX_CATCH, .6f, 0, 1.3f);
+    gDash.say(what, line, col, 2.5f);
+  }
+  void step(float dt) {
+    if (!gTown.on || hero.hp <= 0) return;
+    restT = std::max(0.f, restT - dt);
+    look_(hero.p);
+    Vehicle *c = hero.veh >= 0 && hero.mode == PM_CAR ? &cars.v[hero.veh] : nullptr;
+    const bool foot = hero.mode == PM_FOOT;
+    const Door *at = nullptr;
+    float best = 3.4f;
+    for (auto &d : door) {
+      const float l = len(flat(d.p - hero.p));
+      if (strchr("xaswhpk", d.sells) && l < 90) gDash.blip(d.p, d.sells == 'x' ? 0xf5c22a : d.sells == 'a' ? 0x6ab0ff : d.sells == 'p' ? 0x6ae08a : 0xe8e4da, d.sells == 'x' ? BI_CAR : d.sells == 'k' || d.sells == 's' ? BI_GUN : BI_DOT);
+      const bool drive = d.sells == 'a' && c && c->s().cls != VC_BICYCLE;
+      if (!foot && !drive) continue;
+      const float r = drive ? l - 9 : l;
+      if (r < best && fabsf(hero.p.y - d.p.y) < 3.5f) best = r, at = &d;
+    }
+    if (!at || restT > 0 || (c && len(c->v) > 1.5f) || hero.heat > 1) return;
+    const std::string name = gTown.text(at->name);
+    const uint32_t s = at->seed;
+    int opens;
+    if (shut(at->sells, gEnv.hour, opens)) {
+      if (foot) gDash.hint(name + " is closed. It opens at " + std::to_string(opens) + (opens < 12 ? " AM." : " PM."), .2f);
+      return;
+    }
+    const auto offer = [&](const std::string &what, long price, bool need = true, const char *not_ = "") {
+      gDash.hint(need ? "E: " + what + ", $" + commas(price) + "  (" + name + ")" : name + ": " + not_, .2f);
+      return need && gKeys.act && places.spend(price);
+    };
+    const auto heal = [&](float k) { hero.hp = std::min(1.f, hero.hp + k); };
+    const bool hurt = hero.hp < .99f;
+    switch (at->sells) {
+      case 'f': {
+        static const char *dish[] = {"today's special", "a big plate", "lunch for one", "the house favourite"};
+        if (offer(dish[s % 4], 11 + s / 7 % 12, hurt, "you are not hungry")) heal(.6f), sold("THAT HIT THE SPOT", name);
+        break;
+      }
+      case 'c':
+        if (offer("coffee and something sweet", 5 + s / 7 % 4, hurt, "you are wide awake")) heal(.25f), sold("COFFEE", name);
+        break;
+      case 'b':
+        if (offer("something cold", 8, hurt, "you are fine as you are")) heal(.2f), sold("CHEERS", name);
+        break;
+      case 'g':
+        if (offer("a bag of groceries", 24, hurt, "you have eaten")) heal(.8f), sold("GROCERIES", name);
+        break;
+      case 'p':
+        if (offer("patched up, good as new", 30, hurt, "nothing wrong with you")) heal(1), sold("GOOD AS NEW", name, 0x6ae08a);
+        break;
+      case 'l':
+        if (offer("scratch ticket", 5)) {
+          const int k = luck.i(5000), won = !k ? 5000 : k < 50 ? 100 : k < 300 ? 20 : k < 1300 ? 5 : 0;
+          if (won) places.pay(won);
+          sold(won >= 100 ? "WINNER!" : won ? "A small win" : "Not a winner", won ? "$" + commas(won) + " on a scratch ticket" : "Please play again");
+        }
+        break;
+      case 'w':
+        if (offer("a new outfit", 45 + s / 7 % 10 * 15)) player.look = dressed(outfit = 1 + luck.i(9999), hair), sold("NEW CLOTHES", name);
+        break;
+      case 'h':
+        if (offer("a haircut", 25 + s / 7 % 4 * 5)) player.look = dressed(outfit, hair = 1 + luck.i(9999)), sold("LOOKING SHARP", name);
+        break;
+      case 's':
+        if (offer("a baseball bat", 35, !hero.has[WP_BAT], "you have a bat already")) places.take(PU_BAT), sold("BATTER UP", name);
+        break;
+      case 'k':
+        if (s & 1) {
+          if (offer("a pistol, no papers", 300)) places.take(PU_PISTOL), sold("YOU WERE NEVER HERE", name);
+        } else if (offer("a vest", 250, hero.armor < .99f, "you are wearing one"))
+          places.take(PU_ARMOR), sold("SNUG", name);
+        break;
+      case 'a':
+        if (!c) {
+          gDash.hint(name + ": drive up in a car and it gets fixed", .2f);
+        } else if (const float bad = 1 - c->health; c->wrecked)
+          gDash.hint(name + ": that one is past saving", .2f);
+        else if (offer("fix the " + std::string(c->s().name), 40 + (long)(bad * 360), bad > .02f || c->dent >= 0 || c->broken, "nothing to fix"))
+          Places::mend(*c), sold("FIXED", name, 0x6ab0ff);
+        break;
+      case 'x': {
+        static const struct {
+          int kind;
+          long price;
+        } on[] = {{VK_SCOOTER, 900}, {VK_COMPACT, 1800}, {VK_SEDAN, 2600}, {VK_SPORTBIKE, 3000}, {VK_VAN, 3500}, {VK_CHOPPER, 4200}, {VK_SUV, 5200}, {VK_MUSCLE, 7000}, {VK_TRUCK, 9000}, {VK_SPORT, 14000}, {VK_LIMO, 22000}};
+        static const unsigned paint[] = {0xc8ccd0, 0x17181c, 0x8a1c1c, 0x1c3f8a, 0x2a5a3a, 0xe8e6e0, 0xd8a51c, 0x5a5e64};
+        const uint32_t today = (s ^ (uint32_t)gEnv.day * 40503u) >> 5;  // another one on the lot every day
+        const auto &q = on[today % 11];
+        if (offer("buy the " + std::string(VEH[q.kind].name), q.price, missions.owns.size() < 32, "your street is full")) {
+          missions.park(q.kind, paint[today / 11 % 8]);
+          sold("SOLD", std::string("Your ") + VEH[q.kind].name + " waits outside your place");
+        }
+        break;
+      }
+    }
+  }
+};
+static Shopping shopping;

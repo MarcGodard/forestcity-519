@@ -78,6 +78,7 @@ struct TownHouse {
     int name, wall;  // wall: from this corner to the next
     float x;         // where along it, 0..1 from its left as seen from the street
     char trade;      // see kit_city.inc; a capital: branch of a chain
+    char sells = 0;  // see shopping.h, 0 nothing
   };
   std::vector<Shop> shop;  // in order along each wall
 };
@@ -577,8 +578,8 @@ struct Town {
       }
     }
     for (int n = in.g<uint16_t>(); n > 0; n--) {
-      const int h = in.g<uint16_t>(), w = in.g<uint8_t>(), x = in.g<uint8_t>(), k = in.g<uint8_t>(), s = in.g<uint16_t>();
-      if (h < (int)t->house.size() && s > 0 && s < (int)str.size()) t->house[h].shop.push_back({s, w, x / 255.f, (char)k});
+      const int h = in.g<uint16_t>(), w = in.g<uint8_t>(), x = in.g<uint8_t>(), k = in.g<uint8_t>(), s = in.g<uint16_t>(), sells = in.g<uint8_t>();
+      if (h < (int)t->house.size() && s > 0 && s < (int)str.size()) t->house[h].shop.push_back({s, w, x / 255.f, (char)k, (char)sells});
     }
     t->fence.resize(in.g<uint16_t>());
     for (auto &q : t->fence) q.a = xy(), q.b = xy(), q.kind = in.g<uint8_t>();
