@@ -22,4 +22,7 @@ run: gridlock
 	./gridlock
 clean:
 	rm -f $(OBJ) gridlock
-.PHONY: dev run clean
+# agent context (AGENTS.md, llm-wiki/) and include structure; python3 only, any platform
+check:
+	python3 scripts/check_repo_context.py
+.PHONY: dev run clean check
