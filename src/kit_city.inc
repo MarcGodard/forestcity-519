@@ -720,9 +720,26 @@
     housing(m, {0, 2.55f, s * .2f}, s * PI / 2, true);
     solid(SOL_CYL, {0, 0, 0}, {.13f, 0, .13f}, 0, 0, 6.2f, 6.2f, SF_METAL, true);
   }
+  // The one of a city pack: the pole carries the street light as well, the second head stands on a strut away from the road. townHeads() has the same places.
+  void townMast(unsigned col) {
+    greyLamp(1, col);
+    MB m = mb();
+    m.st = S(col, M_METAL, .5f, 0, .4f);
+    m.cyl({0, 0, 0}, {0, .5f, 0}, .17f, .13f, 10);
+    m.cyl({0, 5.3f, 0}, {5.95f, 5.55f, 0}, .06f, .04f, 7);
+    m.cyl({6.02f, 5.55f, .05f}, {5.9f, 5.55f, .05f}, .04f, .04f, 5);
+    m.cyl({0, 5.6f, 0}, {-1.6f, 6.95f, .05f}, .04f, .035f, 6);
+    for (vec2 q : {vec2{6.1f, 5.55f}, vec2{-1.6f, 7}}) {
+      m.st = S(0xd8a010, M_PLAIN, .5f);
+      m.box({q.x, q.y, .13f}, {.3f, .6f, .012f});
+      housing(m, {q.x, q.y, .2f}, PI / 2, false);
+    }
+    housing(m, {.24f, 3.55f, 0}, 0, false);
+    housing(m, {0, 2.55f, .2f}, PI / 2, true);
+  }
   void shortSignal() {
     MB m = mb();
-    m.st = S(0x4a5250, M_METAL, .55f, 0, .3f);
+    m.st = gTown.on ? S(0xa8b0b4, M_METAL, .5f, 0, .4f) : S(0x4a5250, M_METAL, .55f, 0, .3f);
     m.cyl({0, 0, 0}, {0, .4f, 0}, .14f, .12f, 12);
     m.cyl({0, .4f, 0}, {0, 3.6f, 0}, .06f, .055f, 9);
     m.ball({0, 3.62f, 0}, {.07f, .07f, .07f}, 8, 5);

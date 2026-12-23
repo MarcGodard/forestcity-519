@@ -240,8 +240,15 @@ enum PropKind {
   PR_NET,      // a fifth of a tennis net, along x
   PR_LAMP2,    // light with two arms, on a median
   PR_LAMPG,    // and the usual one outside down town: pale grey
+  PR_SHELTER_B,  // bus shelter down town: black, with a hipped roof
+  PR_POLE_NEW,   // hydro pole of pale new wood
+  PR_POLELAMP_NEW,
+  PR_POLE_MAIN,  // and of a main road: taller, two crossarms
+  PR_POLELAMP_MAIN,
   PR_COUNT
 };
+static inline bool isPole(int k) { return k == PR_POLE || k == PR_POLELAMP || (k >= PR_POLE_NEW && k <= PR_POLELAMP_MAIN); }
+static inline bool isPoleLamp(int k) { return k == PR_POLELAMP || k == PR_POLELAMP_NEW || k == PR_POLELAMP_MAIN; }
 static bool gBehind = false;  // there is a mirror to look into: what lies behind the camera is seen as well
 struct Prop {
   int kind;
@@ -277,10 +284,12 @@ static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"S
                                         {"LAWN SIGN", 18, .85f, 1.5f, true},
                                         {"FENCE", 38, 1.2f, 1.8f, true},    {"FENCE", 38, 1.2f, 1.8f, true},    {"FENCE", 24, 1.2f, 1.7f, true},
                                         {"HEDGE", 60, 1.2f, 1.45f, true},   {"BRICKS", 40, .26f, .3f, false},  {"GAS PUMP", 190, .34f, 1.75f, true},
-                                        {"LAMP POST", 60, .1f, 4.9f, true}, {"HYDRO POLE", 420, .17f, 12.5f, true}, {"HYDRO POLE", 440, .17f, 12.5f, true},
+                                        {"LAMP POST", 60, .1f, 6, true}, {"HYDRO POLE", 420, .17f, 11.2f, true}, {"HYDRO POLE", 440, .17f, 11.2f, true},
                                         {"STOP SIGN", 14, .05f, 2.9f, true}, {"YIELD SIGN", 14, .05f, 2.9f, true},
                                         {"BIKE RACK", 40, 1, .9f, true}, {"BIKE RACK", 40, 1, .9f, true}, {"FOR SALE SIGN", 11, .5f, 1.6f, true},
-                                        {"FENCE", 40, 1.2f, 3, true}, {"NET", 6, 1.28f, 1, true}, {"LAMP POST", 110, .12f, 9, true}, {"LAMP POST", 90, .12f, 9, true}};
+                                        {"FENCE", 40, 1.2f, 3, true}, {"NET", 6, 1.28f, 1, true}, {"LAMP POST", 110, .12f, 9, true}, {"LAMP POST", 90, .12f, 9, true},
+                                        {"BUS SHELTER", 320, 1.8f, 2.9f, true},
+                                        {"HYDRO POLE", 420, .17f, 11.2f, true}, {"HYDRO POLE", 440, .17f, 11.2f, true}, {"HYDRO POLE", 520, .18f, 13, true}, {"HYDRO POLE", 540, .18f, 13, true}};
 
 struct Kit {
   Mesh mesh, glass;
@@ -382,7 +391,7 @@ struct Kit {
         continue;
       }
       const float h = PROPS[q.kind].h;
-      const bool tree = (q.kind >= PR_TREE_A && q.kind <= PR_TREE_C) || (q.kind >= PR_YARD && q.kind <= PR_BIG_END), tall = tree || q.kind == PR_LAMP || q.kind == PR_LAMP2 || q.kind == PR_LAMPG || (q.kind >= PR_POSTTOP && q.kind <= PR_POLELAMP);
+      const bool tree = (q.kind >= PR_TREE_A && q.kind <= PR_TREE_C) || (q.kind >= PR_YARD && q.kind <= PR_BIG_END), tall = tree || q.kind == PR_LAMP || q.kind == PR_LAMP2 || q.kind == PR_LAMPG || q.kind == PR_POSTTOP || isPole(q.kind);
       bool bad = false;
       float u, v, y = terrainY(q.p.x, q.p.z);
       if (q.kind != PR_SHED && q.kind != PR_TOLLARM) {
