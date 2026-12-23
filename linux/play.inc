@@ -9,7 +9,7 @@
 //   busstop  puts the bus he drives on a shift 24 m before its next stop, rolling; busstop=k the first in use from the k-th on
 //   stall  puts him in the middle of the nearest row of a parking lot, facing in
 //   home=i,k  into house i for sale, before its k-th bed or toilet
-//   live=x,z,k  opens the map with the cursor there, k pixels a metre (h moves in)    lives  tells where he lives    title  back to the title    load=n  goes on from $GRIDLOCK_SAVES/n.txt    bye  takes leave of the server    rim=m  so far outside the circle round his home in which others do not see him    seen=0/1  the switch for that    burn  the last thing put is a wreck    lobby  the page of the menu    census  counts the dwellings one can move to
+//   live=x,z,k  opens the map with the cursor there, k pixels a metre (h moves in)    lives  tells where he lives    title  back to the title    load=n  goes on from $GRIDLOCK_SAVES/n.txt    bye  takes leave of the server    rim=m,a  so far outside, at angle a, the circle round his home in which others do not see him    seen=0/1  the switch for that    burn  the last thing put is a wreck    lobby  the page of the menu    census  counts the dwellings one can move to
 //   jail  arrests him    ruins  counts what is broken, once a second (give a span)
 //   gaps  tells of raised roads that do not meet the next one
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
@@ -286,10 +286,11 @@ struct Take {
       fprintf(stderr, "load: %s\n", Saves::parse(t, d) ? "read" : "no save");
       saves.held = d, saves.resume();
     } else if (c.what == "rim") {
-      const vec3 p = estate.rim(n[0]);
+      if (estate.rings.empty()) return;
+      const vec3 m = estate.rings.back(), p = gTown.up(m + yawDir(n[1]) * (Homes::VEIL + n[0]) + vec3{0, CURB, 0});
       ::W.stream(p, {0, 0, 0}, true);
       player.toFoot(Player::freeNear(p, p.y + 2), 0);
-      fprintf(stderr, "rim: he %.1f %.1f, veiled %d, middle %.1f from his bed\n", hero.p.x, hero.p.z, estate.veiled(hero.p), len(flat(estate.mid - SAFE.p)));
+      fprintf(stderr, "rim: he %.1f %.1f, veiled %d, middle %.1f from his bed\n", hero.p.x, hero.p.z, estate.veiled(hero.p), len(flat(m - SAFE.p)));
     } else if (c.what == "seen") {
       estate.seen = n[0] > 0;
       fprintf(stderr, "seen %d\n", estate.seen);
@@ -300,7 +301,7 @@ struct Take {
     } else if (c.what == "bye") {
       net.bye();
     } else if (c.what == "census") {
-      int n_[14] = {}, no[14] = {}, far_ = 0;
+      int n_[14] = {}, no[14] = {}, far_ = 0, step[5] = {};
       for (int i = 0; i < gTown.nx * gTown.nz; i++)
         for (auto &h : gTown.get(i % gTown.nx, i / gTown.nx).house)
           if (Kit::dwelling(h)) {
@@ -309,9 +310,19 @@ struct Take {
             if (!Kit::homeAt(h, o)) {
               if (no[h.kind]++ % 200 == 0) fprintf(stderr, "census: nobody lives at %.0f %.0f, kind %d\n", h.p[0].x, h.p[0].y, h.kind);
             } else
+{
               far_ += gMap.nearest(o.at(0, 0, 0), nullptr, {0, 0, 0}, false, 90) < 0;
+              int k = 0;  // which of the places of Homes::wake() is off the road
+              for (float d : {4.5f, 3.1f, 2.4f, 1.7f}) {
+                const vec3 q = o.at(-d, 0, 0);
+                if (!Town::low(gTown.at(q.x, q.z))) break;
+                k++;
+              }
+              step[k]++;
+              if (k == 4 && step[4] % 100 == 1) fprintf(stderr, "census: wakes on asphalt at %.0f %.0f\n", o.door.x, o.door.y);
+            }
           }
-      fprintf(stderr, "census: houses %d (%d not), rows %d (%d not), flats %d (%d not), %d with no lane near\n", n_[TB_HOUSE], no[TB_HOUSE], n_[TB_ROW], no[TB_ROW], n_[TB_FLATS], no[TB_FLATS], far_);
+      fprintf(stderr, "census: houses %d (%d not), rows %d (%d not), flats %d (%d not), %d with no lane near; wakes at the usual place %d, nearer %d %d %d, on asphalt %d\n", n_[TB_HOUSE], no[TB_HOUSE], n_[TB_ROW], no[TB_ROW], n_[TB_FLATS], no[TB_FLATS], far_, step[0], step[1], step[2], step[3], step[4]);
     } else if (c.what == "title") {
       game.mode = Game::TITLE, front.title = true;
     } else if (c.what == "live") {

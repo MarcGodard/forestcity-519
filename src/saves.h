@@ -13,7 +13,7 @@ struct SaveData {
   long cash = 40, earned = 0, score = 0, combo = 0;  // sets of small numbers, a bit for each. list: what Lorraine still wants; known: lessons he needs no more
   int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, outfit = 0, hair = 0, prayed = 0, deeds = 0, stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0, told[Hud::L_N] = {}, coach[3] = {};
   int moved = 0;  // how often he has moved, the first time is free
-  int veil = 0;  // see Homes::hide()
+  long veil[2] = {};  // see Homes::ring()
   bool seen = false;  // an option: others see him near his home
   bool settled = false;  // has been asked where he wants to live
   int kinds = VK_N;  // how many there were when it was written
@@ -70,7 +70,7 @@ struct SaveData {
     v.names("home", homes);
     v.num("moved", moved, 0, 9999);
     v.num("settled", settled, 0, 1);
-    v.num("veil", veil, 0, 0x3fffffff);
+    v.row("veil", veil, 2, 0, 4294967295.);
     v.num("seen_home", seen, 0, 1);
     v.set("lessons", known, Hud::L_N);
     v.row("told", told, Hud::L_N, 0, 9);

@@ -141,7 +141,7 @@ struct Unpacker {
 };
 
 struct Net {
-  static const int VERSION = 1;
+  static const int VERSION = 2;
   static constexpr float LATE = .13f;  // seconds others are shown behind the time: two of their pictures and a little
   enum Phase { OFF, CALLING, SIGNIN, LOBBY, JOINING, IN } phase = OFF;
   struct World {
@@ -214,8 +214,9 @@ struct Net {
   Wire wire;
   std::string token;
   bool greeted = false;
-  bool placed = false;  // in this world others have had a place of his: the last is sent
-  vec3 sent;
+  bool placed = false, hid = false;  // the server knows where he is in this world; and that nobody else may
+  int hidX = 0, hidZ = 0;
+  double hidT = 0;
   double sendT = 0, lookT = 0, statT = 0, saveT = 0, clock = 0, joinT = 0, retry = 0, skyT = 0;
   float hour = -1, rain = 0;
   int day = 0, want = 0, sentLook[3] = {-1, -1, -999}, last = -1;
@@ -417,7 +418,7 @@ struct Net {
     else if (t == "joined") {
       clear();
       phase = IN;
-      placed = false;
+      placed = hid = false;
       back = again, again = thrown = false;
       statT = saveT = clock;  // the first report waits until the right game is loaded
       joinT = clock;
@@ -448,6 +449,9 @@ struct Net {
       line("", q->second.name + " has left.");
       drop(q->second);
       guest.erase(q);
+    } else if (t == "gone") {  // still in this world, but where is his own affair
+      const auto q = guest.find(m["id"].i(0, 65535));
+      if (q != guest.end()) drop(q->second), q->second.was.clear(), q->second.off = 1e9, q->second.here = q->second.dot = false;
     } else if (t == "look") {
       const auto q = guest.find(m["id"].i(0, 65535));
       if (q != guest.end()) dress(q->second, m["look"]);
@@ -526,29 +530,34 @@ struct Net {
   void tell() {
     if (game_ == nullptr || entered) return;  // entered: which game goes on here, and so where he lives, is not settled yet
     const Snap &s = *game_;
-    // Near home nothing goes out, and what others had last is where he went in. Only if that has become a place near home, since he has moved or no longer wants to be seen, they get another one, on the rim.
-    const bool hide = estate.veiled(s.pos);
-    if (hide ? !placed || !estate.veiled(sent) : hero.dead) return;
+    // Near home nobody hears of him. The server alone learns about where he looks from, so that he sees the others; again now and then, since it may let a message fall.
+    if (estate.veiled(s.pos, hid ? 8 : 0)) {
+      const int x = (int)roundf(s.pos.x / 200) * 200, z = (int)roundf(s.pos.z / 200) * 200;
+      if (hid && x == hidX && z == hidZ && clock - hidT < 2) return;
+      placed = hid = true, hidX = x, hidZ = z, hidT = clock;
+      return say(fmt("{\"t\":\"hide\",\"x\":%d,\"z\":%d}", x, z));
+    }
+    if (hero.dead) return;
+    placed = true, hid = false;
     Packer o;
-    const vec3 p = hide ? estate.rim(5) : s.pos;
-    placed = true, sent = p;
-    o.u8(1), o.f32(p.x), o.f32(p.y), o.f32(p.z), o.u8(hide ? (int)PM_FOOT : s.mode);
+    const vec3 p = s.pos;
+    o.u8(1), o.f32(p.x), o.f32(p.y), o.f32(p.z), o.u8(s.mode);
     o.u32((uint32_t)(uint64_t)(clock * 1000));
     o.i16(wrapPi(s.heading) * 10000);
     o.u16((unsigned)s.flags & 0xffff);
     o.u8(s.item);
     o.i8(s.aim.x * 100), o.i8(s.aim.y * 100), o.i8(s.aim.z * 100);
-    o.v16(hide ? vec3{0, 0, 0} : s.vel, 100);
-    const bool in = !hide && (s.mode == PM_CAR || s.mode == PM_BIKE) && s.veh >= 0;
+    o.v16(s.vel, 100);
+    const bool in = (s.mode == PM_CAR || s.mode == PM_BIKE) && s.veh >= 0;
     if (in) last = s.veh, lastGen = cars.v[last].gen;
     if (last >= 0 && (!cars.v[last].on || cars.v[last].gen != lastGen || cars.v[last].wrecked || cars.v[last].guest || len(cars.v[last].p - p) > 120)) last = -1;
-    const int c = in ? s.veh : hide || (last >= 0 && estate.veiled(cars.v[last].p)) ? -1 : last;  // nor the car he has left at the house
-    const bool board = !hide && s.flags & SNF_BOARD, car = c >= 0 && s.veh_[c].kind >= 0;
+    const int c = in ? s.veh : last >= 0 && estate.veiled(cars.v[last].p) ? -1 : last;  // nor the car he has left at the house
+    const bool board = s.flags & SNF_BOARD, car = c >= 0 && s.veh_[c].kind >= 0;
     float ex = 0;
     if (car)
       for (float q : s.veh_[c].ex) ex += fabsf(q);
     o.u8(board | car << 1 | in << 2 | (ex > 0) << 3);
-    for (auto &j : s.sk.j) o.v16(j - s.pos, 1000);
+    for (auto &j : s.sk.j) o.v16(j - p, 1000);
     if (board) o.v16(s.boardP - p, 1000), o.q16(s.boardQ);
     if (car) {
       const VehS &v = s.veh_[c];
@@ -746,12 +755,15 @@ struct Net {
   // Looks for what he has broken. A car counts once it has come to rest; a building at once.
   void watch(float dt) {
     static float t = 0;
-    if (!placed || len(flat(hero.p - sent)) > 300) return;  // the server takes it only from somebody it knows to be there: later
     if ((t += dt) < .5f) return;
     const float gone = t;
     t = 0;
-    for (int id : gWrecks.news) struck.insert(id);
+    for (int id : gWrecks.news) {
+      const vec2 p = Wrecks::house(id).p[0];
+      if (!estate.veiled({p.x, 0, p.y})) struck.insert(id);  // what he breaks near home stays between him and his neighbours, for good
+    }
     gWrecks.news.clear();
+    if (!placed) return;  // the server takes it only from somebody it knows to be there: later
     int n = 0;
     while (!struck.empty() && n++ < 1) {  // the server takes 40 in ten seconds
       const int id = *struck.begin();
@@ -776,6 +788,7 @@ struct Net {
       if ((q.second += gone) < 1.5f || told.count(c.gen)) continue;
       told.insert(c.gen);
       if (c.id == last) last = -1;
+      if (estate.veiled(c.p)) continue;
       Packer o;
       o.u8(c.kind), o.u8(c.wrecked), o.f32(c.p.y), o.q16(c.q);
       o.u8((int)(c.col.x * 255)), o.u8((int)(c.col.y * 255)), o.u8((int)(c.col.z * 255));

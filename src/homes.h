@@ -19,21 +19,29 @@ struct Homes {
   int moved = 0;           // the first time is free
   bool asked = false, astray = false;  // astray: a new map has nothing where he lived
   static constexpr long VAN = 100;
-  // Around a home of his choice others lose sight of him, unless he wants to be seen. The middle of that circle lies off the door, by a secret of his save, so the places where he vanishes do not point to it.
-  static constexpr float VEIL = 120;
-  int veil = 0;
+  // Within a circle round each home of his others do not see him, unless he wants them to. Its middle lies off the door, by a secret of his save: where he vanishes tells the blocks,
+  // not the house. Who watches long enough can still guess.
+  static constexpr float VEIL = 200;
+  long veil[2] = {};  // the secret, 32 bits each
   bool seen = false;
-  vec3 mid;
-  bool veiled(vec3 p) const { return !seen && (renting || home >= 0) && len(flat(p - mid)) < VEIL; }
-  vec3 rim(float out) const {  // a place so far outside it, for this home always in the same direction
-    const float a = Rng((uint32_t)veil ^ 0x5bd1e995u).r(0, TAU);
-    return gTown.up({mid.x + cosf(a) * (VEIL + out), CURB, mid.z + sinf(a) * (VEIL + out)});
+  std::vector<vec3> rings, old;  // middles: round the houses he owns or rents, and round those he has given up while he stood there, until he has left
+  bool veiled(vec3 p, float more = 0) const {
+    if (seen) return false;
+    for (auto *l : {&rings, &old})
+      for (vec3 m : *l)
+        if (len(flat(p - m)) < VEIL + more) return true;
+    return false;
   }
-  void hide(vec2 door) {
-    while (!veil) veil = (int)(std::random_device{}() & 0x3fffffff);
-    Rng r((uint32_t)veil + (uint32_t)(int)roundf(door.x) * 73856093u + (uint32_t)(int)roundf(door.y) * 19349663u);
-    const float a = r.r(0, TAU), d = r.r(40, 80);
-    mid = {door.x + cosf(a) * d, 0, door.y + sinf(a) * d};
+  vec3 ring(vec2 door) {
+    while (!veil[0] || !veil[1])
+      for (long &v : veil) v = (long)(std::random_device{}() & 0xffffffffu);
+    uint64_t h = (uint64_t)veil[0] << 32 | (uint64_t)veil[1];
+    for (int k : {(int)roundf(door.x), (int)roundf(door.y), 0}) {  // splitmix64
+      h += 0x9e3779b97f4a7c15ull + (uint64_t)(uint32_t)k;
+      h = (h ^ h >> 30) * 0xbf58476d1ce4e5b9ull, h = (h ^ h >> 27) * 0x94d049bb133111ebull, h ^= h >> 31;
+    }
+    const float a = (float)(h >> 32) / 4294967296.f * TAU, d = 60 + (float)(h & 0xffffffffu) / 4294967296.f * 80;
+    return {door.x + cosf(a) * d, 0, door.y + sinf(a) * d};
   }
   int card = -1, first = -1;       // whose card is up; where theirs begin in chart.fixed
   float cardA = 0, signT = 0;
@@ -112,12 +120,16 @@ struct Homes {
       SAFE.p = renting ? doorstep(*h) : porch(*h);
       SAFE.yaw = h->yaw() + PI;
       at = kerb(*h, yaw);
-      hide(h->door);
       k = renting ? fmt("%.1f %.1f rent", h->door.x, h->door.y) : key(*h);
     }
     for (size_t q = 0; q < deeds.size(); q++)
       if (const int f = find(deeds[q]); f < 0 || f == own) deeds.erase(deeds.begin() + q--);
     if (h || !deeds.empty()) deeds.push_back(k);
+    old.insert(old.end(), rings.begin(), rings.end());
+    rings.clear();
+    for (auto &q : deeds)
+      if (const int i = find(q); i >= 0) rings.push_back(ring(all()[i].door));
+    if (renting) rings.push_back(ring(h->door));
     if (len(at - AT_RIDE) > 1) {  // his car comes along
       auto &g = missions.gift;
       if (!missions.giftGone && g.i >= 0 && cars.v[g.i].on && cars.v[g.i].gen == g.gen && g.i != hero.veh) cars.remove(g.i);
@@ -129,12 +141,19 @@ struct Homes {
     const vec3 p = h.at(-1.1f, 1, 0);
     return {p.x, std::max(p.y, gTown.lift(p.x, p.z) + 1), p.z};
   }
-  // Stands him outside home, his eyes on his own front door if he has one.
+  // Stands him outside home, his eyes on his own front door if he has one: some steps before it, or fewer where that would be on the road.
   void wake() const {
-    const vec3 p = SAFE.p + yawDir(SAFE.yaw) * (renting ? 3.4f : 2.6f);
-    W.stream(p, {0, 0, 0}, true);
+    const bool own = renting || home >= 0;
+    const vec3 out = yawDir(SAFE.yaw);
+    W.stream(SAFE.p + out * 2.6f, {0, 0, 0}, true);
+    vec3 at;
+    for (float d : {renting ? 3.4f : 2.6f, 2.f, 1.3f, .6f}) {
+      const vec3 p = SAFE.p + out * d;
+      at = Player::freeNear(onLand(p), p.y + .5f);
+      if (!own || (!Town::low(gTown.at(at.x, at.z)) && len(flat(at - p)) < 2.5f)) break;
+    }
     player.fadeT = 0;
-    player.toFoot(Player::freeNear(onLand(p), p.y + .5f), renting || home >= 0 ? wrapPi(SAFE.yaw + PI) : 0);
+    player.toFoot(at, own ? wrapPi(SAFE.yaw + PI) : 0);
     player.board = true;
     mcam.yaw = cam.yaw = hero.yaw;
   }
@@ -202,7 +221,7 @@ struct Homes {
       ink.text(FN_STEN, 25, ink.W * .5f, y + 24, Ink::C(Ink::CAB), "WHERE DO YOU WANT TO LIVE?", 0);
       ink.text(FN_BODY, 16, ink.W * .5f, y + 47, Ink::C(Ink::PAPER), "Zoom in, point at a house and press H, or click the right button.", 0);
       ink.text(FN_BODY, 16, ink.W * .5f, y + 67, Ink::C(Ink::PAPER), "M keeps the flat you have. You can move later, here on the map.", 0);
-      ink.text(FN_BODY, 16, ink.W * .5f, y + 87, Ink::C(Ink::DUST), seen ? "Others can see you there: MULTIPLAYER, Seen near home, is on." : "Others lose sight of you around it. MULTIPLAYER, Seen near home, changes that.", 0);
+      ink.text(FN_BODY, 16, ink.W * .5f, y + 87, Ink::C(Ink::DUST), seen ? "Others can see you there: MULTIPLAYER, Seen near home, is on." : "Others do not see you within a few blocks of home. MULTIPLAYER, Seen near home, changes that.", 0);
     }
     if (aim.kind < Aim::FLAT) return;
     const bool home_ = here(aim), sale = aim.kind == Aim::OPEN && !owns(aim.i);
@@ -343,6 +362,7 @@ struct Homes {
   }
   void step(float dt) {
     lounge(dt);
+    old.erase(std::remove_if(old.begin(), old.end(), [](vec3 m) { return len(flat(hero.p - m)) > VEIL + 10; }), old.end());
     if (back > 0) places.pay(back, "Your old house is off the map. Your down payment came back."), back = 0;
     if (astray) gDash.say("YOUR HOUSE IS GONE", "It is not on the new map. You are back in the first flat.", SALE, 6), astray = false;
     int at = -1;

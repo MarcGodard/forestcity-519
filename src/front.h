@@ -515,7 +515,7 @@ struct Front {
   };
   static std::vector<Choice> online() {  // what can be done on this page now: id 100 and up a world
     std::vector<Choice> o;
-    const Choice near{"SEEN NEAR HOME", estate.seen ? "ON: others see you there, friends can visit" : "OFF: others lose sight of you around your home", 6};
+    const Choice near{"SEEN NEAR HOME", estate.seen ? "ON: others see you there, friends can visit" : "OFF: others do not see you within a few blocks of home", 6};
     switch (net.phase) {
       case Net::OFF:
         return {{net.token.empty() ? "SIGN IN" : "CONNECT", net.token.empty() ? "opens forestcity519.ca in the browser" : "", 0}, near};
@@ -538,7 +538,7 @@ struct Front {
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     std::string s;
     switch (net.phase) {
-      case Net::OFF: s = net.token.empty() ? "You need an account on forestcity519.ca. It is free, and shows how far you have come. While you play, others see your name and where you are, but not around your home." : "You are signed in on this computer."; break;
+      case Net::OFF: s = net.token.empty() ? "You need an account on forestcity519.ca. It is free, and shows how far you have come. While you play, others see your name and where you are, but not within a few blocks of home." : "You are signed in on this computer."; break;
       case Net::CALLING: s = "Calling the server ..."; break;
       case Net::SIGNIN: s = "Sign in on the page that has opened in your browser. It must show this code:"; break;
       case Net::LOBBY: s = "Hello, " + net.me + ". Choose a world."; break;
@@ -990,7 +990,7 @@ std::array<long, 11> Saves::marks() const {
           places.tapes,
           places.jumps,
           places.spent,
-          ((long)estate.veil << 20) + estate.moved * 2 + estate.asked};
+          (estate.veil[0] << 20) + estate.moved * 2 + estate.asked};
 }
 SaveData Saves::take() const {
   SaveData d;
@@ -1011,7 +1011,7 @@ SaveData Saves::take() const {
   d.bought = M.bought;
   d.outfit = shopping.outfit, d.hair = shopping.hair;
   d.karma = karma.v, d.prayed = deeds.prayed, d.deeds = karma.deeds, d.food = karma.box;
-  d.homes = estate.deeds, d.moved = estate.moved, d.settled = estate.asked, d.veil = estate.veil;
+  d.homes = estate.deeds, d.moved = estate.moved, d.settled = estate.asked, std::copy(estate.veil, estate.veil + 2, d.veil);
   d.gone = M.giftGone;
   d.asked = M.pitched;
   for (int k : M.wanted) d.list |= 1ull << k;
@@ -1152,7 +1152,7 @@ void Saves::apply(const SaveData &d) {
   hud.starsWas = 0;
   hud.seeded = false;
   estate.moved = d.moved, estate.asked = d.settled;
-  if (d.veil) estate.veil = d.veil;  // an old save has none: never a second circle beside the one of this game
+  if (d.veil[0] && d.veil[1]) std::copy(d.veil, d.veil + 2, estate.veil);  // an old save has none: never a second circle beside the one of this game
   estate.restore(d.homes);
   estate.wake();
 }
