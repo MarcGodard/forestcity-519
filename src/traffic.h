@@ -1460,6 +1460,7 @@ inline void Traffic::think(int i) {
     light = hold >= INF;
     want = std::min(want, jn);
   }
+  if (const float d = trains.halt(a.plan, 4, a.s + nose, v, gap, vl, sp.half.x * 2); d < 90) want = std::min(want, halt(d, v)), light = true;
   if (a.halt != H_NONE && a.haltLane == a.plan[0]) {
     const float d = a.haltS - a.s;
     if (d > -2) want = std::min(want, halt(std::max(d, 0.f), v));

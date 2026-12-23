@@ -252,11 +252,13 @@
       if (i + 1 < n) bar({x(i), H - .3f, -W}, {x(i + 1), H - .3f, W}, .07f), bar({x(i), H - .3f, W}, {x(i + 1), H - .3f, -W}, .07f);
     }
   }
-  // Crossbuck, lights and a raised gate on the right of both ways to it.
+  // Crossbuck and lights on the right of both ways to it; the gates move, see trains.h.
   void townRailCross(const mat4 &X, const TownThing &q, bool fine) {
     for (float s : {-1.f, 1.f}) {
-      const mat4 Y = X * mAt({s * (q.len * .5f + 4.6f), 0, -s * (q.hw + .9f)}, s > 0 ? 0 : PI);  // +x: to those who arrive
-      if (const vec3 p = xform(Y, {0, 0, 0}); Town::low(gTown.at(p.x, p.z))) continue;  // another road runs there
+      const vec3 c{q.p.x, 0, q.p.y}, f = yawDir(q.yaw);
+      const float off = gCross.gate(c, f, q.len * .5f, q.hw, s), side = Crossings::post(c, f, q.hw, s, off);
+      if (side <= 0) continue;
+      const mat4 Y = X * mAt({s * off, 0, -s * side}, s > 0 ? 0 : PI);  // +x: to those who arrive
       const Finish M = S(0xb4b8ba, M_METAL, .5f, 0, .4f), W = S(0xecebe6, M_PLAIN, .6f), R = S(0xc02024, M_PLAIN, .6f), K = S(0x1c1c1e, M_PLAIN, .7f);
       MB m = mb();
       m.X = Y;
@@ -282,10 +284,6 @@
           m.cyl({.11f, 2.75f, e * .38f}, {.15f, 2.75f, e * .38f}, .13f, .13f, 12);
         }
       lump(Y, {.02f, 2.7f, -.4f}, {.08f, 2.8f, .4f}, K, 0);
-      if (q.hw > 3.2f) {  // the gate stands up
-        const float l = std::min(q.hw, 7.f);
-        for (int i = 0, n = (int)(l / .8f); i < n; i++) lump(Y, {-.06f, 1.2f + i * .8f, .16f}, {-.01f, 1.2f + (i + 1) * .8f, .28f}, i % 2 ? R : W, 0);
-      }
       if (fine) lumpSolid(Y, {-.3f, 0, -.25f}, {.12f, 4, .25f}, SF_METAL);
     }
   }

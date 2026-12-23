@@ -195,6 +195,7 @@ struct Game {
     lots.step(hero.p);
     police.step(DT);
     net.place();
+    trains.step(DT);
     cars.step(DT);
     int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
     if (h >= 0 && hero.mode == PM_BOARD) {
@@ -204,6 +205,7 @@ struct Game {
       hero.p = home;
     else
       front.tally.step(DT);
+    wild.step(DT);
     beacons.list.clear();
     shopping.step(DT);  // first: at the door of a shop E is for what it sells
     deeds.step(DT);
@@ -222,6 +224,7 @@ struct Game {
     cars.write(cur);
     net.write(cur);
     life.write(cur);
+    wild.write(cur);
     police.write(cur);
     recd.push(cur);
     fx.step(cur, DT);
@@ -454,6 +457,8 @@ struct Game {
     net.draw(b, s, v);
     cars.draw(s, v);
     traffic.drawSignals(b, v.eye);
+    trains.draw(b, s, v);
+    wild.draw(b, s, v);
     if (!gTown.on) harbor.draw(b, v);
     missions.draw(b, s, v);
     deeds.draw(b, s, v);

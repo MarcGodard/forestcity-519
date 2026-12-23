@@ -1225,7 +1225,7 @@ struct Life {
   Ragdoll rag[RAG_N];
   int ragOf[RAG_N];
   Npc npc[NPC_ALL];
-  Bird bird[BIRD_N];
+  Bird bird[PIGEONS];
   Rng r{4242};
   GpuMesh boardMesh;
   WalkNet net;
@@ -3558,6 +3558,7 @@ struct Life {
 
     // ---- move
     if (n.stun > 0 || (n.cool > .6f && n.mode != M_FIGHT && n.mode != M_FLEE && n.mode != M_CHASE)) speed = 0;
+    if (n.mode == M_WALK && trains.bars(n.p, n.dir)) speed = 0;
     if (n.mode != M_DIVE) {
       if (speed > .05f && (n.think -= dt) <= 0) {
         n.think = (near ? .10f : .22f) + .04f * (i & 3) * .5f;
@@ -3719,7 +3720,7 @@ struct Life {
       for (int i = 0; i < n; i++) far &= len(h[i] - p) > 9;
       if (far) h[n++] = p;
     }
-    for (int i = 0; i < BIRD_N; i++) {
+    for (int i = 0; i < PIGEONS; i++) {
       Bird &b = bird[i];
       if (b.st > 0 && len(b.p - me) < 60) continue;
       if (!n || gEnv.night() > .7f || gEnv.rain > .6f) {
@@ -3746,7 +3747,7 @@ struct Life {
         loud = e.p;
         boom = 40;
       }
-    for (int i = 0; i < BIRD_N; i++) {
+    for (int i = 0; i < PIGEONS; i++) {
       Bird &b = bird[i];
       if (b.st < 0) continue;
       b.t -= dt;
@@ -4264,7 +4265,7 @@ struct Life {
       o.kit = (uint8_t)f.kit;
       o.s = f.s;
     }
-    for (int i = 0; i < BIRD_N; i++) {
+    for (int i = 0; i < PIGEONS; i++) {
       const Bird &b = bird[i];
       s.bird[i] = {b.st < 0 ? vec3{0, -50, 0} : b.p, b.yaw, b.flap, b.fly, b.peck};
     }
@@ -4322,7 +4323,7 @@ struct Life {
         drawFar(b, sk, w);
       if (k.kit && L * zoom < 80) carry(b, k, w, sk, s, false);
     }
-    for (int i = 0; i < BIRD_N; i++) {
+    for (int i = 0; i < PIGEONS; i++) {
       const BirdS &o = s.bird[i];
       vec3 d = o.p - v.eye;
       float L = len(d);

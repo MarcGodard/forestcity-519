@@ -4591,7 +4591,7 @@ static Garage cars;
 // Everything that moves is written into a Snap each tick. The live view and the replay both draw from interpolated Snaps, so a replay shows exactly what
 // happened.
 
-static const int NPC_N = 72, NPC_ALL = NPC_N + 26, BIRD_N = 20,
+static const int NPC_N = 72, NPC_ALL = NPC_N + 26, PIGEONS = 20, BIRD_N = PIGEONS + 38,
                  FAR_N = 320;  // people from NPC_N to NPC_ALL belong to the police module: officers and gangsters
 enum SnapFlag {
   SNF_GROUND = 1,
@@ -4687,7 +4687,7 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
   const Snap &n = t < .5f ? a : b;
   float jump = len(a.pos - b.pos) > 6 ? 1.f : t;
   o.t = lerp(a.t, b.t, t);
-  o.hour = n.hour;
+  o.hour = fabsf(a.hour - b.hour) < 1 ? lerp(a.hour, b.hour, t) : n.hour;  // trains go by it
   for (int i = 0; i < J_N; i++) o.sk.j[i] = lerp(a.sk.j[i], b.sk.j[i], jump);
   o.boardP = lerp(a.boardP, b.boardP, jump);
   o.boardQ = qlerp(a.boardQ, b.boardQ, t);
