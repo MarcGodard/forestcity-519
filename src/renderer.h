@@ -107,7 +107,9 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
   }
   // Counter-clockwise quad seen from outside. UVs default to metres measured along the edges.
   void quad(vec3 a, vec3 b, vec3 c, vec3 d) {
-    vec3 n = norm(cross(b - a, c - a)), t, w;
+    vec3 n = cross(b - a, c - a), t, w;
+    if (dot(n, n) < 1e-10f) n = cross(c - a, d - b);  // two corners in one place, as at the foot of a wall that runs out
+    n = norm(n);
     if (fabsf(n.y) > .75f) {
       t = norm(vec3{1, 0, 0} - n * n.x);
       w = cross(t, n);

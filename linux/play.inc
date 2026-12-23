@@ -8,6 +8,7 @@
 //   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m
 //   busstop  puts the bus he drives on a shift 24 m before its next stop, rolling; busstop=k the first in use from the k-th on
 //   stall  puts him in the middle of the nearest row of a parking lot, facing in
+//   gaps  tells of raised roads that do not meet the next one
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h)
@@ -69,7 +70,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -256,6 +257,49 @@ struct Take {
     } else if (c.what == "type") {
       net.type();
       for (int k : {128 + 256, 4, 128, 34, 49, 44, 51, 128 + 256, 18, 128, 36}) k > 255 ? net.key(k - 256, true, nullptr) : net.key(k, k != 128, nullptr);  // Hi !
+    } else if (c.what == "gaps") {
+      for (size_t i = 0; i < gTown.road.size(); i++) {
+        const TownRoad &r = gTown.road[i];
+        const size_t m = r.p.size();
+        for (int e = 0; e < 2; e++) {
+          const vec3 q = e ? r.p[m - 1] : r.p[0];
+          if (q.y < 1) continue;
+          float bd = 99, dy = 0;
+          int bi = -1;
+          for (size_t k = 0; k < gTown.road.size(); k++)
+            for (int f = 0; f < 2; f++) {
+              const TownRoad &o = gTown.road[k];
+              if ((k == i && f == e) || (f ? o.n1 : o.n0) != (e ? r.n1 : r.n0)) continue;
+              const vec3 w = f ? o.p.back() : o.p[0];
+              if (const float d = len(flat(w - q)); d < bd) bd = d, dy = w.y - q.y, bi = (int)k;
+            }
+          if (bd > .3f || fabsf(dy) > .3f) fprintf(stderr, "gap: road %zu %s flags %d end %d at %.0f %.0f up %.1f, next %d %.1f m away and %.1f higher\n", i, gTown.text(r.name), r.flags, e, q.x, q.z, q.y, bi, bd, dy);
+        }
+        for (int e = 0; e < 2; e++)
+          if (const vec3 q = e ? r.p[m - 1] : r.p[0]; q.y > 2.5f) {
+            const vec3 d = norm(flat((e ? r.p[m - 2] : r.p[1]) - q));
+            fprintf(stderr, "end: %d %zu %d %.1f %.1f %.1f %.3f %.3f %.1f %s\n", e ? r.n1 : r.n0, i, (int)r.bridge(), q.x, q.z, q.y, d.x, d.z, r.hw, gTown.text(r.name));
+          }
+        for (int e = 0; e < 2 && !r.bridge(); e++) {  // banks that are cut short right behind a bridge
+          const vec3 q = e ? r.p[m - 1] : r.p[0], d = norm(flat((e ? r.p[m - 2] : r.p[1]) - q));
+          if (q.y < 2.5f) continue;
+          for (float s : {-1.f, 1.f}) {
+            const vec3 o = vec3{-d.z, 0, d.x} * s;
+            float lo = 9, hi = 0;
+            for (float w = 0; w < 14; w += 1) {
+              const float f = Kit::bankRoom(r, gTown.up(q + d * w) + o * r.hw, o, 1.6f * q.y) / (1.6f * q.y);
+              lo = std::min(lo, f), hi = std::max(hi, f);
+            }
+            if (lo < .6f && hi > .9f) fprintf(stderr, "cut: road %zu %s at %.0f %.0f up %.1f side %.0f %.0f along %.2f %.2f, %.2f to %.2f\n", i, gTown.text(r.name), q.x, q.z, q.y, o.x * 100, o.z * 100, d.x, d.z, lo, hi);
+          }
+        }
+        for (size_t k = 0; k + 1 < m; k++) {
+          const vec3 c = (r.p[k] + r.p[k + 1]) * .5f;
+          if (c.y < .3f || c.x < gTown.x0 || c.z < gTown.z0 || c.x >= gTown.x1 || c.z >= gTown.z1) continue;
+          const auto &in = gTown.roadsIn[(size_t)gTown.iz(c.z) * gTown.nx + gTown.ix(c.x)];
+          if (std::find(in.begin(), in.end(), (int)i) == in.end()) fprintf(stderr, "gap: road %zu %s not in the tile of %.0f %.0f\n", i, gTown.text(r.name), c.x, c.z);
+        }
+      }
     } else if (c.what == "karma") {
       karma.v = n[0];
     } else if (c.what == "church" || c.what == "kitchen") {
