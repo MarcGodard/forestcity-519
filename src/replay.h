@@ -1205,8 +1205,7 @@ struct ChaseCam {
   vec3 tgt, eye;
   int mode = 0;
   bool init = false;
-  bool indoor = false;
-  float lookT = 0, titleT = 0, blend = 0, boom = 9, lift = 0, dodge = 0, dodgeTo = 0, hid = 0, clear = 0;
+  float titleT = 0, blend = 0, boom = 9, lift = 0, dodge = 0, dodgeTo = 0, hid = 0, clear = 0;
   void snapTo(const Snap &s) {
     yaw = s.heading;
     init = false;
@@ -1403,6 +1402,8 @@ static ChaseCam cam;
 // Everything hangs on a pivot near the body or the roof of the car. The mouse turns the camera around it; left alone, it swings in behind by itself.
 static float overSignals(vec3 eye);  // how high the camera has to be to look over a traffic light next to it, in traffic.h
 struct ModeCam {
+  bool indoor = false;  // in a house: seen through his own eyes
+  float lookT = 0;
   float climb = 0, tightT = 0, dodge = 0, dodgeTo = 0, hid = 0, yaw = 0, pitch = .14f, dist = 4, fov = 1.05f, freeT = 0, roll = 0, side = .34f, revT = 0,
         back = 0, over = 0, lift = 0, blend = 1, clock = 0;
   vec3 eye, piv, oldEye, oldAt, relEye, relAt;
