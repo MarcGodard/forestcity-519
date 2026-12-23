@@ -212,7 +212,7 @@
       }
       mesh.v.resize(m.v), mesh.i.resize(m.i), glass.v.resize(m.g), glass.i.resize(m.gi), sol.resize(m.s), rails.resize(m.r), lights.resize(m.l), emit.resize(m.e);
       if (h.kind == TB_CANOPY)
-        townAshes(h);
+        townAshes(h), props.resize(m.p);
       else
         townRubble(h, col, fine);
       if (fine && h.kind != TB_CANOPY) townSolid(h, 0, CURB + RUBBLE);
@@ -221,5 +221,6 @@
     raise(m, h.base);
     townFoot(h);
     if (h.kind != TB_POLICE)
-      for (size_t k = m.s; k < sol.size(); k++) sol[k].house = id;
+      for (size_t k = m.s; k < sol.size(); k++)
+        if (sol[k].house == -1) sol[k].house = id;
   }

@@ -22,9 +22,9 @@
   static float townY(TownClass k) { return k == TC_WATER ? 0 : k == TC_SOFFIT ? -1.1f : Town::low(k) ? 0 : CURB; }
   // ---- putting it on the hills. Builders work as if the land were flat; what they added since a mark is moved afterwards ----
   struct Mark {
-    size_t v, i, g, s, r, l, e, gi;
+    size_t v, i, g, s, r, l, e, gi, p;
   };
-  Mark mark() const { return {mesh.v.size(), mesh.i.size(), glass.v.size(), sol.size(), rails.size(), lights.size(), emit.size(), glass.i.size()}; }
+  Mark mark() const { return {mesh.v.size(), mesh.i.size(), glass.v.size(), sol.size(), rails.size(), lights.size(), emit.size(), glass.i.size(), props.size()}; }
   void raise(const Mark &m, float y) {  // as one piece. Props find their own height, see townTile()
     for (size_t k = m.v; k < mesh.v.size(); k++) mesh.v[k].p.y += y;
     for (size_t k = m.g; k < glass.v.size(); k++) glass.v[k].p.y += y;
@@ -404,6 +404,19 @@
           m.quad(q[0], q[1], q[2], q[3]);
         else
           m.quad(q[1], q[0], q[3], q[2]);
+      }
+      if (fine && !span) {  // the banks bear him: short pieces, as high as the road is there
+        const int k = std::max(1, (int)ceilf(len(flat(b - a)) / 4));
+        for (int j = 0; j < k; j++) {
+          const float f = (j + .5f) / k, h = lerp(ha, hb, f);
+          if (h < .35f) continue;
+          const vec3 c = lerp(a, b, f), w = lerp(na, nb, f), out = norm(flat(w));
+          for (float s : {-1.f, 1.f}) {
+            const vec3 e = c + w * s, foot = e + out * (s * sl * h);
+            const vec3 mid = (e + foot) * .5f, in = out * -s;
+            solid(SOL_WEDGE, mid, {sl * h * .5f, 0, len(flat(b - a)) * .5f / k + .1f}, atan2f(in.z, in.x), gTown.lift(foot) - 3, gTown.lift(foot) - .1f, e.y, SF_GRASS);
+          }
+        }
       }
       for (int e = 0; e < 2 && !span; e++) {  // where the bank meets a bridge it ends in a wall
         const float h = e ? hb : ha;
@@ -1051,7 +1064,7 @@
       shopName(w, "142.9", 0, 1, 4.35f, .14f, 1.7f, .55f, 0xffb030, 1.2f);
       shopName(w, "REGULAR", 0, 1, 3.7f, .14f, 1.5f, .30f, 0xf0f0ea, .3f);
     }
-    solid(SOL_BOX, {at.x, 0, at.y}, {.9f, 0, .1f}, atan2f(dir.y, dir.x), 0, up + 6.3f, up + 6.3f, SF_METAL, true);
+    sol[solid(SOL_BOX, {at.x, 0, at.y}, {.9f, 0, .1f}, atan2f(dir.y, dir.x), 0, up + 6.3f, up + 6.3f, SF_METAL, true)].house = -2;  // stands by itself, not part of the roof
   }
   void townBuilding(const TownHouse &h, bool fine) {
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) shopLawn(h);

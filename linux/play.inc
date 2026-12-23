@@ -16,6 +16,7 @@
 //   up  looks at the police helicopter and tells about it (give a span)
 //   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
 //   free  no story job (the first one keeps the police away)
+//   bank=h  at the foot of the nearest raised road that is h m up, facing it
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 struct Take {
@@ -116,6 +117,21 @@ struct Take {
       v.v = yawDir(yaw) * n[2];
       v.w = {};
       fprintf(stderr, "tree: %s %.1f m tall, %s at %.0f km/h\n", PROPS[q.kind].name, PROPS[q.kind].h, v.s().name, n[2] * 3.6f);
+    } else if (c.what == "bank") {  // to the foot of the nearest raised road at least so high, facing it
+      float bd = 1e9f, yaw = 0;
+      vec3 to;
+      for (auto &r : gTown.road)
+        for (size_t i = 0; i + 1 < r.p.size(); i++) {
+          const vec3 m = (r.p[i] + r.p[i + 1]) * .5f, d = norm(flat(r.p[i + 1] - r.p[i])), o{-d.z, 0, d.x};
+          if (std::min(r.p[i].y, r.p[i + 1].y) < n[0] || (r.bridge() && m.y > 1.4f) || len(flat(m - hero.p)) >= bd) continue;
+          bd = len(flat(m - hero.p));
+          to = flat(m) + o * (r.hw + 1.6f * m.y + 3);
+          yaw = atan2f(-o.z, -o.x);
+        }
+      if (bd > 1e8f) return;
+      ::W.stream(to, {0, 0, 0}, true);
+      player.toFoot(gTown.up(to + vec3{0, .3f, 0}), yaw);
+      mcam.yaw = cam.yaw = yaw;
     } else if (c.what == "garage") {
       player.toFoot(AT_RIDE + yawDir(YAW_RIDE + 2.2f) * 7.f, YAW_RIDE + 2.2f - PI);
       mcam.yaw = cam.yaw = hero.yaw;

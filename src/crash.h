@@ -1133,6 +1133,15 @@ static bool batter(int house, vec3 p, vec3 n, float w, float h, float power, int
     fx.smoke({c.x, q.base + q.H * .6f, c.y}, {0, 1, 0}, 4.5f, .25f, 5);
     noiseAt(SX_BOOM, p, 1, .62f);
     gEvents.push(EV_EXPLODE, p, 1, -1, by);
+    if (q.kind == TB_CANOPY) {  // onto the pumps
+      std::vector<int> under;
+      W.near(c.x, c.y, 17, [&](int, const Solid &s) {
+        if (s.prop >= 0 && !W.props[s.prop].broken && W.props[s.prop].kind == PR_PUMP) under.push_back(s.prop);
+        return false;
+      });
+      for (int i : under)
+        if (!W.props[i].broken) topple(i, W.props[i].p + vec3{0, 1.7f, 0}, {.1f, 0, 0}, 3, {0, 0, 0}, by);
+    }
   } else
     noiseAt(SX_CRASH, p, .9f, .6f);
   for (int i = 0; i < (down ? 9 : 5); i++)
@@ -1966,7 +1975,7 @@ inline void Garage::step(float dt) {
     }
     bool asked = fabsf(c.in.thr) > .02f || (c.driver == DR_PLAYER && fabsf(c.in.steer) > .02f) || c.soft || c.in.jump;
     asked |= flies(c.kind) && c.driver == DR_PLAYER;
-    if (c.driver == DR_PLAYER && tankOf(c.kind) > 0) {  // a tank lasts 25 km or 20 minutes in the air: the clock runs twenty times as fast as well
+    if (gTown.on && c.driver == DR_PLAYER && tankOf(c.kind) > 0) {  // New York has no petrol stations  // a tank lasts 25 km or 20 minutes in the air: the clock runs twenty times as fast as well
       const float pull = fabsf(c.in.thr);
       c.fuel = std::max(0.f, c.fuel - dt * (flies(c.kind) ? (.4f + .6f * (c.kind == VK_PLANE ? c.aim : 1)) / 1200 : 1 / 3600.f + len(c.v) * (.65f + .7f * pull) / 25000));
       if (c.fuel <= 0) c.in.thr = 0;

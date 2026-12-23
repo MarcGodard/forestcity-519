@@ -1648,6 +1648,7 @@ struct Player {
   }
 
   // ---- petrol ----
+  float atPump = -9;  // when he last stood at one: E is for the pump then, not for a taxi shift
   float litres = 0, owed = 0, pourT = 0;  // of this fill, what it comes to beyond whole dollars, till the next click of the pump
   void refuel(Vehicle &c, const Input &in, float dt) {
     const float size = tankOf(c.kind);
@@ -1675,6 +1676,7 @@ struct Player {
       return pump;
     });
     if (!pump) return;
+    atPump = gTime;
     if (!in.down[K_ACT]) return gDash.hint(litres > 0 ? fmt("%.1f litres, $%.2f. Hold E for more.", litres, litres * 1.429f) : std::string("Hold E: fill up, $1.429 a litre"), .2f);
     if (hero.cash <= 0) return gDash.hint("No money, no gas.", .2f);
     const float q = std::min(size / 9 * dt, (1 - c.fuel) * size);
@@ -2275,7 +2277,7 @@ struct Player {
     float v = sat(len(flat(hv)) / 1.2f), a = phase;
     if (act == A_CLIMB || act == A_FENCE) return BodyIn();
     PoseKey k = {};
-    float s = sinf(a), c = cosf(a), tread = clock * 4;
+    float s = sinf(a), c = -cosf(a), tread = clock * 4;
     float *q = k.v;
     q[KP_X] = -.10f * v;
     q[KP_Y] = lerp(.88f, 1.26f, v);
@@ -2295,7 +2297,7 @@ struct Player {
     q[KP_RP] = q[KP_LP];
     q[KP_LOOK] = lerp(.05f, -.25f, v);
     auto arm = [&](int o, float t) {
-      float up = sinf(t), fw = cosf(t);
+      float up = sinf(t), fw = -cosf(t);  // forward over the water, back through it
       q[o] = lerp(.26f + .06f * sinf(tread * 1.3f + o), up > 0 ? -.10f - .22f * up : .16f - .30f * up, v);
       q[o + 1] = lerp(-.16f, .12f + .42f * fw, v);
       q[o + 2] = lerp(.30f + .10f * cosf(tread * 1.3f), .10f + .12f * std::max(0.f, up), v);
