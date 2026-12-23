@@ -191,7 +191,7 @@ struct Town {
     std::vector<Place> stop;
   };
   std::vector<BusLine> line;
-  std::vector<Place> district, poi;  // poi kinds: 1 fuel 2 hospital 3 police 4 school 5 fire station 6 skate park 7 bus stop 8 with a shelter 9 with none
+  std::vector<Place> district, poi;  // poi kinds: 1 fuel 2 hospital 3 police 4 school 5 fire station 6 skate park 7 bus stop 8 with a shelter 9 with none 10 plane 11 helicopter 12 church 13 food for the poor
   std::vector<std::vector<vec2>> rail;
   std::vector<TownLook> looks;
   std::map<int, TownLook> fronts;  // by the name of the shop: what the real front over it looks like, see kit_fronts.inc
@@ -739,7 +739,8 @@ static Town gTown;
 static std::string farText(float m) { return gTown.on ? fmt("%.0f m", m) : fmt("%.0f ft", m * 3.28f); }
 // Where a new game starts, and where the player goes when there is nowhere else.
 static vec3 startAt() { return gTown.on ? gTown.up({gTown.spawn.x, .2f, gTown.spawn.z}) : vec3{-33, 0, -1}; }
-// Which city: the one named on the command line or in GRIDLOCK_CITY, else the last one played. "new-york" is the built-in one.
+// Which city: the one named on the command line or in GRIDLOCK_CITY, else the last one played, else London, else any there is.
+// "new-york" is the built-in one the program began with, kept for later work: only by name, or when there is no pack at all.
 static char **gArgv = nullptr;
 static std::string cityNote() {
   const char *h = getenv("HOME");
@@ -757,9 +758,13 @@ static void chooseCity(int argc, char **argv) {
     if (fgets(b, sizeof b, f)) c = std::string(b).substr(0, strcspn(b, "\n"));
     fclose(f);
   }
+  if (c.empty() || c == "new-york") c = "london-on";
   if (const char *e = getenv("GRIDLOCK_CITY")) c = e;
   if (argc > 1) c = argv[1];
-  if (!c.empty() && c != "new-york" && !gTown.load(c)) fprintf(stderr, "no city \"%s\" in %s: New York it is\n", c.c_str(), Town::folder().c_str());
+  if (c == "new-york" || gTown.load(c)) return;
+  fprintf(stderr, "no city \"%s\" in %s\n", c.c_str(), Town::folder().c_str());
+  for (auto &f : Town::list())
+    if (gTown.load(f)) return;
 }
 static void goToCity(const std::string &file) {  // after everything is saved and closed. Does not come back
   const std::string n = cityNote(), d = n.substr(0, n.rfind('/')), c = file.empty() ? "new-york" : file;

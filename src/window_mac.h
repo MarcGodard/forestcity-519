@@ -26,7 +26,7 @@ static CGRect toBacking(id v, CGRect a) {
 }
 // What a program in a folder of its own keeps in a file: its name for the menu bar and the Dock, and that it is a game.
 __attribute__((used, section("__TEXT,__info_plist"))) static const char INFO[] =
-    R"(<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleName</key><string>Gridlock '02</string><key>CFBundleDisplayName</key><string>Gridlock '02</string><key>LSApplicationCategoryType</key><string>public.app-category.games</string><key>NSHighResolutionCapable</key><true/></dict></plist>)";
+    R"(<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleName</key><string>Forest City</string><key>CFBundleDisplayName</key><string>Forest City</string><key>LSApplicationCategoryType</key><string>public.app-category.games</string><key>NSHighResolutionCapable</key><true/></dict></plist>)";
 static double now() {
   static mach_timebase_info_data_t tb;
   if (!tb.denom) mach_timebase_info(&tb);
@@ -124,7 +124,7 @@ struct Window {
     w = h / .5625;
     win = msg<id>(msg<id>(cls("NSWindow"), "alloc"), "initWithContentRect:styleMask:backing:defer:", CGRectMake(0, 0, w, h), (unsigned long)(1 | 2 | 4 | 8),
                   (unsigned long)2, (signed char)0);
-    msg<void>(win, "setTitle:", nsstr("Gridlock '02"));
+    msg<void>(win, "setTitle:", nsstr("Forest City"));
     msg<void>(win, "center");
     msg<void>(win, "setReleasedWhenClosed:", (signed char)0);
     msg<void>(win, "setCollectionBehavior:", (unsigned long)(1 << 7));
@@ -223,12 +223,12 @@ struct Window {
     };
     const unsigned long CMD = 1UL << 20, OPT = 1UL << 19;
     auto line = [](id m) { msg<void>(m, "addItem:", msg<id>(cls("NSMenuItem"), "separatorItem")); };
-    id m = column("Gridlock '02");
-    entry(m, "Hide Gridlock '02", "hide:", "h", CMD);
+    id m = column("Forest City");
+    entry(m, "Hide Forest City", "hide:", "h", CMD);
     entry(m, "Hide Others", "hideOtherApplications:", "h", CMD | OPT);
     entry(m, "Show All", "unhideAllApplications:", "", 0);
     line(m);
-    entry(m, "Quit Gridlock '02", "terminate:", "q", CMD);
+    entry(m, "Quit Forest City", "terminate:", "q", CMD);
     m = column("Window");
     entry(m, "Minimize", "performMiniaturize:", "m", CMD);
     entry(m, "Zoom", "performZoom:", "", 0);

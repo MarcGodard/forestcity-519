@@ -12,6 +12,8 @@
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h)
 //   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it)
+//   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
+//   deeds  what the good deeds are doing, twice a second (give a span)
 //   resume  goes on with the game saved in $GRIDLOCK_SAVES
 //   tour  tries every way through every house for sale
 //   me  the slip angle of his own car
@@ -59,7 +61,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -123,6 +125,22 @@ struct Take {
         }
       }
       fprintf(stderr, "tour: %zu houses, %d rooms, %d ways that are no good\n", Homes::all().size(), rooms, bad);
+    } else if (c.what == "karma") {
+      karma.v = n[0];
+    } else if (c.what == "church" || c.what == "kitchen") {
+      if (const auto *q = Deeds::nearest(c.what == "church" ? 12 : 13)) {
+        ::W.stream(Deeds::door(*q), {0, 0, 0}, true);
+        const vec3 p = Player::freeNear(onLand(Deeds::door(*q) + vec3{n[0], 1, 0}), 1e6f);
+        player.toFoot(p, PI), mcam.yaw = cam.yaw = PI;
+        fprintf(stderr, "%s at %.0f %.0f\n", gTown.text(q->name), p.x, p.z);
+      }
+    } else if (c.what == "lady") {
+      deeds.ladySt = 0;
+      for (int k = 0; k < 200 && !deeds.ladySt; k++) deeds.seat();
+      if (deeds.ladySt) {
+        const vec3 d = norm(flat(deeds.b - deeds.a));
+        player.toFoot(onLand(deeds.a - d * 1.6f + vec3{0, 1, 0}), atan2f(d.z, d.x)), mcam.yaw = cam.yaw = hero.yaw;
+      }
     } else if (c.what == "cash") {
       hero.cash = (long)n[0];
     } else if (c.what == "shop") {  // n[1] m from its door, in the car he drives or on foot
@@ -307,6 +325,8 @@ struct Take {
             for (auto &o : life.folk())
               if (o.on && o.ward) fprintf(stderr, "t %.0f ward %d mode %d p %.1f %.1f from his place %.1f\n", t, o.id, o.mode, o.p.x, o.p.z, len(o.p - o.home));
           }
+        } else if (c.what == "deeds") {
+          if (i % 30 == 0) fprintf(stderr, "deeds t %.1f karma %.0f (%s) step %d box %d lady %d at %.1f %.1f from him %.1f to go %.1f tip %s task %s\n", t, karma.v, karma.why, karma.step_, karma.box, deeds.ladySt, deeds.lady.p.x, deeds.lady.p.z, len(flat(deeds.lady.p - hero.p)), len(flat(deeds.lady.p - deeds.b)), gDash.tipT > 0 ? gDash.tip.c_str() : "", gDash.task.c_str());
         } else if (c.what == "up") {
           const auto &h = police.heli;
           const vec3 d = h.p - player.camEye;

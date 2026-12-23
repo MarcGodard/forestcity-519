@@ -1,8 +1,8 @@
-# GRIDLOCK '02 Agent Instructions
+# Forest City Agent Instructions
 
 ## Identity and authority
 
-GRIDLOCK '02 is an open-world driving, skating and stealing game set in Midtown Manhattan in fall 2002, written as one C++17 program with no external assets: streets, vehicles, people, signs, sounds and music are generated at start-up. It runs on macOS (system frameworks) and Linux (`linux/` stands in for them). Real cities beyond New York come from OpenStreetMap through the Python tools in `tools/`.
+Forest City (until 2026-12-23: GRIDLOCK '02) is an open-world driving, skating and stealing game set in London, Ontario, written as one C++17 program with no external assets: streets, vehicles, people, signs, sounds and music are generated at start-up. It runs on macOS (system frameworks) and Linux (`linux/` stands in for them). Cities come from OpenStreetMap through the Python tools in `tools/`. The original Midtown Manhattan of 2002 is still built in and must keep working, but is off the menu: `./forest-city new-york`. The repository, `gridlock.cpp`, the `GRIDLOCK_*` variables and the save folder keep the old name.
 
 This working copy is a fork of a fork: `upstream` is the original publication (OminousIndustries/gridlock-02) and `origin` is MarcGodard/gridlock-02, where the `src/` split, the Linux port and city packs were developed. Changes here should stay easy to share with `origin`.
 
@@ -61,7 +61,7 @@ The large headers (`vehicles.h`, `audio.h`, `player.h`, `street_life.h`, `crash.
 
 - **One program, no assets.** Keep the game buildable as the single unit `gridlock.cpp` with only the system frameworks or the Linux packages the README lists. Do not add asset files, third-party libraries or downloads at run time without the owner's approval. Fonts in `linux/fonts` are the exception already in place.
 - **Both platforms.** A change to platform calls must keep macOS and Linux building. `linux/` implements only the Apple calls the game makes; add to it when the game starts using a new one.
-- **Generated and local output.** `gridlock`, `build/`, `citydata/` and `shots/` are local and ignored. `cities/*.city` files are baked output from `tools/city_bake.py`, tracked because the game reads them; rebake them rather than editing them, and say when a change to the bake or to `city_pack.h` needs a rebake.
+- **Generated and local output.** `forest-city`, `build/`, `citydata/` and `shots/` are local and ignored. `cities/*.city` files are baked output from `tools/city_bake.py`, tracked because the game reads them; rebake them rather than editing them, and say when a change to the bake or to `city_pack.h` needs a rebake.
 - **Map data attribution.** City packs carry OpenStreetMap data under the ODbL; keep the README attribution. City open data comes from each city's own published licence; record its source in the city's JSON.
 - **Remotes.** `origin` and `upstream` belong to other people. Do not push, open pull requests, or comment on either unless the user asks for that specific action.
 - Never commit secrets, credentials, or local absolute paths.

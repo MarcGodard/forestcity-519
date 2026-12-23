@@ -5,14 +5,14 @@
 //     on the shop itself, so the same door offers the same thing tomorrow.
 // ============================================================================
 
-// Clothes and hair by the number of the outfit he bought, 0 what he came in. Kept in the save.
+// Clothes and hair by the number of the outfit he bought, 0 what his karma gives him. Kept in the save.
 static Look dressed(int outfit, int hair) {
-  Look l = skaterLook();
+  Look l = karmaLook(karma.step_);
   if (outfit) {
     Rng r(outfit * 7919);
     const Look c = citizenLook(r);
     l.top = c.top, l.top2 = c.top2, l.pants = c.pants, l.shoe = c.shoe, l.sole = c.sole, l.trim = c.trim, l.topT = c.topT, l.longS = c.longS, l.stripes = c.stripes, l.open = c.open, l.shoeT = c.shoeT;
-    l.hatT = c.hatT, l.hat = c.hat, l.glasses = c.glasses, l.baggy = r.r(1.f, 1.5f);
+    l.hatT = c.hatT, l.hat = c.hat, l.hairT = l.hatT && l.hairT == 10 ? 3 : l.hairT, l.glasses = c.glasses, l.baggy = r.r(1.f, 1.5f);
   }
   if (hair) {
     Rng r(hair * 104729);
@@ -125,7 +125,10 @@ struct Shopping {
         if (offer("something cold", 8, hurt, "you are fine as you are")) heal(.2f), sold("CHEERS", name);
         break;
       case 'g':
-        if (offer("a bag of groceries", 24, hurt, "you have eaten")) heal(.8f), sold("GROCERIES", name);
+        if (!karma.box && gKeys.retry && places.spend(Karma::BOX))
+          gKeys.retry = false, karma.box = true, sold("A BOX FOR THE FOOD BANK", "Somebody will eat tonight", 0x7af08a);
+        else if (const std::string more = karma.box ? "" : fmt("   T: a box for the food bank, $%ld", Karma::BOX); offer("a bag of groceries", 24, hurt, ("you have eaten" + more).c_str(), more))
+          heal(.8f), sold("GROCERIES", name);
         break;
       case 'p':
         if (offer("patched up, good as new", 30, hurt, "nothing wrong with you")) heal(1), sold("GOOD AS NEW", name, 0x6ae08a);

@@ -254,14 +254,20 @@ struct Front {
     if (!title)
       return {{"RESUME", 0}, {"MAP", 1},     {"CONTROLS", 2},
               {"STATS", 3},  {"OPTIONS", 4}, {!asked ? "QUIT" : saves.lost ? "QUIT AND LOSE IT?" : "SAVE AND QUIT?", 5}};
-    if (saves.held.begun()) return {{"CONTINUE", 6}, {asked && sel == 1 ? "START OVER?" : "NEW GAME", 7}, {"CITY", 8}, {"SEASON", 9}, {"TIME OF DAY", 10}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
-    return {{"PLAY", 0}, {"CITY", 8}, {"SEASON", 9}, {"TIME OF DAY", 10}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
+    std::vector<std::pair<const char *, int>> o{{"SEASON", 9}, {"TIME OF DAY", 10}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
+    if (cities().file.size() > 1) o.insert(o.begin(), {"CITY", 8});
+    if (saves.held.begun())
+      o.insert(o.begin(), {{"CONTINUE", 6}, {asked && sel == 1 ? "START OVER?" : "NEW GAME", 7}});
+    else
+      o.insert(o.begin(), {"PLAY", 0});
+    return o;
   }
-  // New York and every pack in cities/. Another city means another world: the program starts itself anew with it.
+  // Every pack in cities/, and New York for whoever started there: it is kept for later work and only opens by name (see chooseCity). Another city means another world: the program starts itself anew with it.
   struct Cities {
-    std::vector<std::string> file{""}, name{"New York"};
+    std::vector<std::string> file, name;
     int at = 0, now = 0;
     Cities() {
+      if (!gTown.on) file = {""}, name = {"New York"};
       for (auto &f : Town::list()) {
         const std::string t = Town::title(Town::folder() + "/" + f + ".city");
         if (t.empty()) continue;
@@ -280,7 +286,7 @@ struct Front {
     if (page != HOME) return "";
     if (id == 8) {
       Cities &c = cities();
-      return "<  " + c.name[c.at] + "  >" + (c.at == c.now ? c.file.size() < 2 ? "   Add one with tools/city_fetch.py" : "" : "   ENTER: go there");
+      return "<  " + c.name[c.at] + "  >" + (c.at == c.now ? "" : "   ENTER: go there");
     }
     if (id == 9 || id == 10) return "<  " + optValue(id == 9 ? 6 : 4) + "  >";
     if (id == 6) return Saves::line(saves.held);
@@ -467,8 +473,10 @@ struct Front {
     }
   }
   void logo(float x, float y, float z, float in) {  // the name of the game
+    static const char *NAME = "FOREST CITY";
+    z *= .8f;
     Ink::Turn r(ink, x, y, -.045f);
-    const float w = ink.width(FN_STEN, z, "GRIDLOCK"), a = sat(in * 2);
+    const float w = ink.width(FN_STEN, z, NAME), a = sat(in * 2);
     ink.spray(x + w + z * .72f, y - z * .02f, z * 1.30f, C(Ink::STOP, a), .35f);
     ink.spray(x + w + z * 1.5f, y + z * .34f, z * .62f, C(Ink::STOP, .9f * a), .8f);
     ink.brush(x - z * .28f, y - z * .60f, w + z * .62f, z * 1.16f, C(Ink::NIGHT, .88f * a), .58f, .99f * smooth(0, .45f, in));
@@ -478,14 +486,14 @@ struct Front {
     f.drop = z * .055f;
     f.wear = z * .011f;
     f.low = C(0xf08c12);
-    ink.text(FN_STEN, z, x, y, C(0xffd23e, smooth(.12f, .5f, in)), "GRIDLOCK", -1, f);
+    ink.text(FN_STEN, z, x, y, C(0xffd23e, smooth(.12f, .5f, in)), NAME, -1, f);
     {
       Ink::Turn q(ink, x + w, y, -.09f, lerp(1.5f, 1, smooth(.4f, .7f, in)));
       Ink::Fx g;
       g.ol = z * .055f;
       g.oc = C(Ink::NIGHT);
       g.drop = z * .05f;
-      ink.text(FN_MARK, z * .90f, x + w * 1.03f, y + z * .10f, C(0xffffff, smooth(.4f, .6f, in)), "'02", -1, g);
+      ink.text(FN_MARK, z * .90f, x + w * 1.03f, y + z * .10f, C(0xffffff, smooth(.4f, .6f, in)), "519", -1, g);
     }
     float cw = (w + z * .1f) * smooth(.3f, .9f, in);
     ink.checkRow(x - 2, y + z * .60f, std::max(2.f, cw), z * .058f, a);
@@ -872,6 +880,7 @@ SaveData Saves::take() const {
   d.pick = (int)M.pick;
   d.bought = M.bought;
   d.outfit = shopping.outfit, d.hair = shopping.hair;
+  d.karma = karma.v, d.prayed = deeds.prayed, d.food = karma.box;
   d.homes = estate.deeds;
   d.gone = M.giftGone;
   d.asked = M.pitched;
@@ -932,6 +941,8 @@ void Saves::apply(const SaveData &d) {
   M.race = Race();
   M.done = M.told = (uint32_t)d.jobs;
   M.bought = d.bought;
+  karma.set(d.karma);
+  deeds.reset(d.prayed, d.food);
   shopping.dress(d.outfit, d.hair);
   M.pitched = d.asked;
   M.raced = (uint32_t)d.races;

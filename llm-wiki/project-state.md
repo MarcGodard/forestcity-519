@@ -1,6 +1,6 @@
 ---
 type: Project State
-title: GRIDLOCK '02 Fork State
+title: Forest City Fork State
 description: Where this fork stands, its branches and remotes, how it is built, and what has and has not been verified.
 tags: [gridlock, state, handoff, fork]
 status: draft
@@ -10,7 +10,7 @@ generated:
 sources:
   - id: readme
     resource: https://github.com/MarcGodard/gridlock-02/blob/main/README.md
-    title: GRIDLOCK '02 README
+    title: Forest City README
   - id: origin
     resource: https://github.com/MarcGodard/gridlock-02
     title: origin repository (MarcGodard)
@@ -73,7 +73,7 @@ Re-check with `git fetch` before relying on these figures.
 ## Building and running
 
 - macOS: the `clang++` line in the README (Cocoa, OpenGL, CoreText,
-  CoreGraphics, AudioToolbox, zlib). Produces `./gridlock`, which Git ignores.
+  CoreGraphics, AudioToolbox, zlib). Produces `./forest-city`, which Git ignores.
 - Linux: `make` / `make run`; `make dev` is a quicker `-O1` build in
   `build/dev/`.
 - `make check` runs the agent-context check and needs only `python3`.
@@ -87,7 +87,7 @@ Re-check with `git fetch` before relying on these figures.
 
 - There is no automated test suite. A successful build only shows that the code
   compiles; gameplay and visuals need a run or a `GRIDLOCK_SHOTS` take.
-- The ignored `gridlock` binary was rebuilt on 2026-12-22 with the bus and
+- The ignored binary was rebuilt on 2026-12-22 with the bus and
   origin's `3c5cb9d`.
 - `GRIDLOCK_SHOTS` scripted runs are implemented in `linux/play.inc` and are
   Linux-only. On macOS, a small program that defines `GAME_TEST`, includes

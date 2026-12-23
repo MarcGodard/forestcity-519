@@ -125,7 +125,7 @@ bool platOpen(const char *title) {
   W_ = w;
   H_ = h;
   XStoreName(D, W, title);
-  XClassHint ch{(char *)"gridlock", (char *)"Gridlock"};
+  XClassHint ch{(char *)"forest-city", (char *)"Forest City"};
   XSetClassHint(D, W, &ch);
   XSizeHints sz{};
   sz.flags = PMinSize;

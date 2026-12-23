@@ -302,7 +302,7 @@ struct Window {
   }
   void run() {
     if (const char *l = getenv("GRIDLOCK_SHOTS")) shots(l);
-    if (!platOpen("Gridlock '02")) exit(1);
+    if (!platOpen("Forest City")) exit(1);
     labels();
     saves.open(Saves::folder());
     game.init([this](float k) { loading(k); });

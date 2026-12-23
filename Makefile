@@ -4,7 +4,7 @@ CXXFLAGS ?= -O2 -march=native
 PKG = zlib cairo cairo-ft freetype2 fontconfig alsa x11 xi xfixes xrandr egl gl
 override CXXFLAGS += -std=c++17 -w $(shell pkg-config --cflags $(PKG))
 O = build
-BIN = gridlock
+BIN = forest-city
 OBJ = $(O)/gridlock.o $(O)/paint.o $(O)/sound.o $(O)/screen.o
 
 $(BIN): $(OBJ)
@@ -17,11 +17,11 @@ $(O):
 	mkdir -p $@
 # quick, slow-running build for looking at things; own folder so both can exist
 dev:
-	$(MAKE) --no-print-directory O=build/dev BIN=build/dev/gridlock CXXFLAGS="-O1 -march=native" build/dev/gridlock
-run: gridlock
-	./gridlock
+	$(MAKE) --no-print-directory O=build/dev BIN=build/dev/forest-city CXXFLAGS="-O1 -march=native" build/dev/forest-city
+run: forest-city
+	./forest-city
 clean:
-	rm -f $(OBJ) gridlock
+	rm -f $(OBJ) forest-city
 # agent context (AGENTS.md, llm-wiki/) and include structure; python3 only, any platform
 check:
 	python3 scripts/check_repo_context.py

@@ -1,6 +1,6 @@
 ---
 type: Codebase Map
-title: GRIDLOCK '02 Codebase Map
+title: Forest City Codebase Map
 description: Which source file owns which game system, in the order gridlock.cpp includes them, with the platform layer, city tools and data.
 tags: [gridlock, code, navigation]
 status: draft
@@ -52,8 +52,10 @@ Trust the files over this table when they disagree.
 | `src/replay.h` | 15 | every tick recorded; Z replays; cameras |
 | `src/traffic.h` | 16 | road traffic: who appears where, which are real cars, junctions |
 | `src/places.h` | 17 | pickups, lost tapes, stunt jumps, spray shops, stalls |
+| `src/karma.h` | 17b | what the town thinks of the player (-100..100, city packs only), the crimes that lower it, his clothes by it |
 | `src/missions.h` | 18 | the twelve jobs and their shared machinery |
 | `src/shopping.h` | — | what the shops of a city pack sell at their doors: food, clothes, cars, repairs |
+| `src/deeds.h` | 11c | good deeds: churches, food for the kitchens, an old lady at a crosswalk |
 | `src/town_places.h` | — | New York's lists of places re-seated on a city pack's pavements |
 | `src/ink.h` | 19 | flat drawing: lettering, icons, plates |
 | `src/hud.h` | 20 | everything drawn over the picture during play |

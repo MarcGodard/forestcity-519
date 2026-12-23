@@ -402,7 +402,7 @@ def validate_gitignore() -> None:
         if line.strip() and not line.lstrip().startswith("#")
     }
     # Local build output and raw downloads (AGENTS.md, Universal boundaries).
-    for required in ("/build/", "/gridlock", "/citydata/", "/shots/", "__pycache__/"):
+    for required in ("/build/", "/forest-city", "/citydata/", "/shots/", "__pycache__/"):
         if required not in entries:
             errors.append(f".gitignore: missing required entry {required!r}")
 

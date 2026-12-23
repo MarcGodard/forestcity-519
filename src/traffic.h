@@ -745,6 +745,7 @@ inline void Traffic::obstacles() {
       ob.push_back({n.p, f, f * n.speed, .3f, .3f, 2000 + i, -1});
     }
   }
+  if (dot(onCross, onCross) > 0) ob.push_back({onCross, {1, 0, 0}, {0, 0, 0}, .5f, .5f, 3000, -1});
   if (!hero.riding() && hero.mode != PM_SWIM) ob.push_back({hero.p, yawDir(hero.yaw), hero.v, .32f, .32f, 3000, -1});
   std::fill(cell.begin(), cell.end(), -1);
   for (int i = 0; i < (int)ob.size(); i++) {

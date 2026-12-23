@@ -148,6 +148,7 @@ struct Player {
   }
   void takeWheel() {
     Vehicle &c = cars.v[target];
+    const bool theft = !c.stolen && !c.mission;
     c.stolen = true;
     c.driver = DR_PLAYER;
     c.mode = VM_SIM;
@@ -162,7 +163,7 @@ struct Player {
     act = A_MOVE;
     aiming = false;
     aimW = 0;
-    gEvents.push(EV_ENTER, c.p, jacked, target, 0);
+    gEvents.push(EV_ENTER, c.p, jacked ? 1 : theft ? 2 : 0, target, 0);
     jacked = false;
     target = -1;
   }

@@ -1,13 +1,13 @@
-# GRIDLOCK '02
+# Forest City
 
-New York City, fall 2002. Skate through Hell’s Kitchen, take a cab through Midtown, or cross the bridge into New Jersey. There are twelve jobs to play through and a whole city to explore between them.
+London, Ontario, as it stands: every street and building, 24 by 28 km, with its real shops, bus lines and radio stations. Steal any car, drive a cab or a city bus, skate downtown, buy a house, help an old lady over the road, or run from the police.
 
 <p align="center">
-  <a href="hells-kitchen.jpg"><img src="hells-kitchen.jpg" width="49%" alt="Skating toward a block party in Hell’s Kitchen"></a>
-  <a href="midtown.jpg"><img src="midtown.jpg" width="49%" alt="Driving a yellow cab through Midtown at dusk"></a>
+  <a href="dundas.jpg"><img src="dundas.jpg" width="49%" alt="Dundas Street in downtown London"></a>
+  <a href="bus.jpg"><img src="bus.jpg" width="49%" alt="Driving a city bus in London"></a>
 </p>
 
-This is the game from Bijan Bowen’s Claude Opus 5.6 test. It compiles as one program: [`gridlock.cpp`](gridlock.cpp) pulls in the parts in [`src`](src). It generates the streets, vehicles, people, sound effects and music at startup.
+It compiles as one program: [`gridlock.cpp`](gridlock.cpp) pulls in the parts in [`src`](src). It generates the streets, vehicles, people, sound effects and music at startup. It grew out of GRIDLOCK '02, the game from Bijan Bowen’s Claude Opus 5.6 test, whose New York is still inside: see [Cities](#cities).
 
 ## Run it on macOS
 
@@ -16,10 +16,10 @@ You’ll need Apple’s Command Line Tools. If you don’t have them, run `xcode
 Choose **Code → Download ZIP**, unzip the folder, then open Terminal in the folder containing `gridlock.cpp` and run
 
 ```sh
-clang++ -std=c++17 -O2 gridlock.cpp -o gridlock \
+clang++ -std=c++17 -O2 gridlock.cpp -o forest-city \
   -framework Cocoa -framework OpenGL -framework CoreText \
   -framework CoreGraphics -framework AudioToolbox -lz
-./gridlock
+./forest-city
 ```
 
 The game uses macOS frameworks and needs no extra assets or libraries.
@@ -38,7 +38,12 @@ The first build takes a few minutes. The `linux/` folder stands in for the Apple
 
 ## Cities
 
-Pick a city on the title screen under **CITY**, or name it: `./gridlock london-on`. New York is built in. Every other city is a file in `cities/`, made from OpenStreetMap. London, Ontario is included: every street and building, 24 by 28 km. Each city keeps its own saved game.
+The game starts in London. Every city is a file in `cities/`, made from OpenStreetMap, and keeps its own saved game. With more than one, pick it on the title screen under **CITY**, or name it: `./forest-city kingston-on`. The New York of 2002 with its twelve jobs is not on the menu for now, but `./forest-city new-york` still opens it.
+
+<p align="center">
+  <a href="hells-kitchen.jpg"><img src="hells-kitchen.jpg" width="40%" alt="New York: skating toward a block party in Hell’s Kitchen"></a>
+  <a href="midtown.jpg"><img src="midtown.jpg" width="40%" alt="New York: a yellow cab in Midtown at dusk"></a>
+</p>
 
 To add one, give a name and the south, west, north and east edges in degrees:
 
@@ -47,7 +52,7 @@ python3 tools/city_fetch.py kingston-on 44.20 -76.62 44.30 -76.42
 uv run tools/city_bake.py kingston-on
 ```
 
-`tools/cities/<name>.json` is optional. It sets the title, where the game starts, district names, how known buildings look, the colours of brick and trim (`palette`), where the old streets are (`old`), what is said and written there instead of the New York words (`words`), streets paved with stone (`setts`), memorials and bridge trusses, and what is printed on police cars, taxis and shirts; see `london-on.json`. Layers a city publishes itself (fences, hedges) are fetched with `python3 -I tools/city_open.py <name>` from the addresses under `open`; London: City of London Open Data. A building is named by its OpenStreetMap way `id` or a point `at` in it; the keys that shape it are listed at the top of `src/kit_landmarks.inc`. The builder needs [uv](https://docs.astral.sh/uv/). Shops stand where they are mapped, under their own names; a chain gets an invented one, the same for all its branches, from `chains` (by kind) or `chain_words`, and `chain_names` lists chains the map does not mark as such. `uv run tools/city_bake.py <name> --chains` prints them. `shops` adds shops seen on a photograph but on no map: name, map tag, its value, x, z in metres east and south of the origin. `fronts` says how a known shop front looks, by the name on its board; its keys are listed at the top of `src/kit_fronts.inc`.
+`tools/cities/<name>.json` is optional. It sets the title, where the game starts, district names, how known buildings look, the colours of brick and trim (`palette`), where the old streets are (`old`), what is said and written there instead of the New York words (`words`), streets paved with stone (`setts`), memorials and bridge trusses, and what is printed on police cars, taxis and shirts; see `london-on.json`. Layers a city publishes itself (fences, hedges) are fetched with `python3 -I tools/city_open.py <name>` from the addresses under `open`; London: City of London Open Data. A building is named by its OpenStreetMap way `id` or a point `at` in it; the keys that shape it are listed at the top of `src/kit_landmarks.inc`. The builder needs [uv](https://docs.astral.sh/uv/). Shops stand where they are mapped, under their own names; a chain gets an invented one, the same for all its branches, from `chains` (by kind) or `chain_words`, and `chain_names` lists chains the map does not mark as such. `uv run tools/city_bake.py <name> --chains` prints them. `shops` adds shops seen on a photograph but on no map: name, map tag, its value, x, z in metres east and south of the origin. `fronts` says how a known shop front looks, by the name on its board; its keys are listed at the top of `src/kit_fronts.inc`. `kitchens` adds places that feed people (name, latitude, longitude) to those on the map.
 
 Map data © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright). More businesses from the places of the [Overture Maps Foundation](https://overturemaps.org). Bus lines of London from the open schedule of [London Transit](https://www.londontransit.ca).
 
@@ -74,5 +79,7 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Z | Replay the last trick, stunt or crash |
 | Tab | Show all controls |
 | Esc | Pause |
+
+The bar under your health is your name in town. Crime pulls it down. Sitting in at a church, walking an old lady over the road, bringing a box from the grocer (**T** at the door) to the food bank and honest work pull it up. You dress the part, from punk to a suit and tie.
 
 Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt` on macOS and `~/.local/share/gridlock-02/save.txt` on Linux.

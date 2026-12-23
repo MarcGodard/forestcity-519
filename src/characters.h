@@ -48,7 +48,7 @@ struct Look {
   bool longS = false, fem = false, skirt = false, stripes = false, open = false, glasses = false, phones = false, capBack = false, hero = false;
 };  // topT 0 tee 1 hoodie 2 jacket 3 long coat 4 suit 5 puffer 6 track top   hatT 1 beanie 2 cap 3 bucket 4 fedora 5 hood up 6 peaked service cap 7 hard hat 8
     // cook's hat   bag 1 backpack 2 shopping 3 briefcase 4 shoulder bag hairT 0 short 1 long 2 afro 3 shaved 4 ponytail 5 bob 6 spiky 7 cornrows 8 receding 9
-    // bun   shoeT 0 skate shoe 1 leather 2 boot   beard 1 goatee 2 full 3 stubble   hold 1 phone 2 coffee
+    // bun 10 mohawk   shoeT 0 skate shoe 1 leather 2 boot   beard 1 goatee 2 full 3 stubble   hold 1 phone 2 coffee
 enum Wear {
   WR_BELT = 1,
   WR_BADGE = 2,
@@ -257,14 +257,14 @@ static const Mesh &headMesh(int q, bool fem) {  // women: finer nose and jaw, th
 }
 static vec3 headOff(vec3 p, float t) { return p + norm(p - vec3{-.008f, std::min(p.y, .02f), 0}) * t; }
 static const Mesh &hairMesh(int type, bool hat, bool lo) {
-  static Mesh M[10][2][2];
+  static Mesh M[11][2][2];
   Mesh &o = M[type][hat][lo];
   if (!o.v.empty()) return o;
   MB b(&o);
   static const float HL[][2] = {{0, .084f},      {.45f, .081f},  {.75f, .064f},  {.98f, .040f},   {1.18f, .012f},  {1.33f, -.014f},
                                 {1.50f, -.012f}, {1.64f, .032f}, {1.90f, .030f}, {2.12f, -.012f}, {2.45f, -.056f}, {3.15f, -.072f}};
   int nu = lo ? 12 : 40, nv = lo ? 5 : 11;
-  static const float TH[] = {.011f, .017f, .055f, .003f, .009f, .018f, .012f, .007f, .008f, .010f};
+  static const float TH[] = {.011f, .017f, .055f, .003f, .009f, .018f, .012f, .007f, .008f, .010f, .003f};
   float T = TH[type];
   float top = type == 8 ? .070f : .1335f;
   auto wave = [](float a, float k) { return sinf(a * k) * .6f + sinf(a * k * 1.73f + 2) * .4f; };
@@ -284,7 +284,7 @@ static const Mesh &hairMesh(int type, bool hat, bool lo) {
           t += .022f * smooth(.25f, .7f, v) * powf(fabsf(sinf(th * 5.5f + v * 2)), 2);
         else if (type == 7)
           t += .004f * cosf(headP(th, y, false).z * 330);
-        else if (type != 3)
+        else if (type != 3 && type != 10)
           t += T * .22f * wave(th + v * .8f, 7) * smooth(.1f, .4f, v);
         if (type == 8) t = t * smooth(1, .75f, v) - .022f * smooth(1.30f, 1.02f, a);
         return headOff(headP(th, y, false), t - (v < .001f ? .006f : 0));
@@ -318,6 +318,15 @@ static const Mesh &hairMesh(int type, bool hat, bool lo) {
   if (type == 9) {
     b.st = S(slot(C_HAIR, 1.05f));
     b.ball({-.118f, .062f, 0}, {.034f, .036f, .038f}, lo ? 7 : 14, lo ? 5 : 9);
+  }
+  if (type == 10) {  // a mohawk: spikes in a row from the forehead to the neck
+    const int n = lo ? 5 : 9;
+    for (int i = 0; i < n; i++) {
+      const float a = lerp(-.75f, 2.25f, i / (n - 1.f)), h = lerp(.075f, .045f, fabsf(i / (n - 1.f) - .35f) * 1.5f);  // from the top, back over the head
+      const vec3 d{-sinf(a), cosf(a), 0}, t{cosf(a), sinf(a), 0}, o = vec3{-.010f, .020f, 0} + vec3{d.x * .100f, d.y * .112f, 0};
+      Ring g[] = {{o - d * .02f, t * .022f, {0, 0, .015f}, slot(C_HAIR, .8f)}, {o + d * (h * .5f), t * .017f, {0, 0, .010f}, slot(C_HAIR)}, {o + d * h, t * .003f, {0, 0, .002f}, slot(C_TIP)}};
+      b.loft(g, 3, lo ? 5 : 8);
+    }
   }
   return o;
 }

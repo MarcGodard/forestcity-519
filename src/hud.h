@@ -474,6 +474,21 @@ struct Hud {
       ink.box(xr - bw, y - 2, bw * hero.stamina, 4, 2, C(Ink::CAB));
       y += 9;
     }
+    if (karma.on()) {  // from the middle to the side he leans to
+      const float k = karma.v / 100, h = 8, x0 = xr - bw, mid = x0 + bw * .5f, w = bw * .5f - 2, s = sat(4 - karma.showT);
+      const unsigned col = karma.v < 0 ? 0xff5a4a : 0x7af08a;
+      ink.shade(x0 - 27, y - 5, bw + 31, h + 10, 6, 5, C(0, .34f));
+      ink.icon(karma.v < -24 ? IC_SKULL : IC_SMILE, x0 - 16, y + h * .5f, h + 9, C(fabsf(karma.v) < 8 ? Ink::PAPER : col), ol(1.8f));
+      ink.box(x0, y, bw, h, 3, C(Ink::NIGHT, .74f));
+      karmaA = damp(karmaA, k, 5, dt);
+      ink.box(karmaA < 0 ? mid + karmaA * w : mid, y + 1.5f, std::max(1.f, fabsf(karmaA) * w), h - 3, 1.5f, C(karmaA < 0 ? 0xff5a4a : 0x7af08a));
+      ink.box(mid - 1, y - 1.5f, 2, h + 3, 1, C(Ink::PAPER));
+      y += h + 8;
+      if (s > 0) {
+        ink.text(FN_BODY, 15, xr, y + 5, C(karma.lastD < 0 ? 0xff8a7a : 0x9af0a8, s), std::string(karma.why) + fmt("  %+.0f", karma.lastD), 1, ol(1.8f, Ink::NIGHT, 1));
+        y += 18 * s;
+      }
+    }
     // wanted
     int st = hero.stars();
     if (st > starsWas) {
@@ -502,7 +517,7 @@ struct Hud {
     cornerY = y;
   }
   long gain = 0;
-  float cornerY = 0;
+  float cornerY = 0, karmaA = 0;
 
   // ---- the instrument on the right when riding ----
   float dialA = 0, needle = 0, nameT = 9;

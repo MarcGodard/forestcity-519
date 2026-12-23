@@ -4444,6 +4444,7 @@ struct Traffic {
   long tick = 0;
   uint32_t tickets = 0;
   vec3 last{1e6f, 0, 0}, mid{1e6f, 0, 0}, spotMid{1e6f, 0, 0};
+  vec3 onCross{0, 0, 0};  // somebody on the arm of the player is getting over the road here, see deeds.h; 0 nobody
   float actT = 0, jam = 0, hum = 0, hornAt = 0, clock_ = 0, ease = 1;
   bool ready = false;
   int kerb = 0;  // ease: share of the usual traffic, set by a running job every tick. clock_: the time the drivers live in; behind gTime while the streets are

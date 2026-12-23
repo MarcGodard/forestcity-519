@@ -204,6 +204,7 @@ struct Game {
     else
       front.tally.step(DT);
     shopping.step(DT);  // first: at the door of a shop E is for what it sells
+    deeds.step(DT);
     estate.step(DT);  // before the bed upstairs, which is at the same door
     missions.step(DT);
     nobodys();
@@ -430,6 +431,7 @@ struct Game {
     traffic.drawSignals(b, v.eye);
     if (!gTown.on) harbor.draw(b, v);
     missions.draw(b, s, v);
+    deeds.draw(b, s, v);
     R.dyn.upload(m, true);
     fx.emitQuads(v);
     if (sim.glass && s.mode == PM_CAR && s.veh >= 0) {

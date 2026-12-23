@@ -63,6 +63,11 @@
     "church": ["bfae88", "84483a", "a89c84", "8c5244"]
   },
   "homes": {"note": "invented price of a square foot in dollars, by district", "usual": 420, "areas": [["OLD NORTH", 640], ["MASONVILLE", 590], ["SUNNINGDALE", 600], ["BYRON", 560], ["LAMBETH", 560], ["WORTLEY VILLAGE", 570], ["STONEYBROOK", 520], ["OAKRIDGE", 500], ["RICHMOND ROW", 540], ["WOODFIELD", 500], ["BLACKFRIARS", 480], ["HYDE PARK", 490], ["SPRINGBANK PARK", 490], ["WESTMOUNT", 440], ["ARGYLE", 330], ["OLD EAST VILLAGE", 320], ["HAMILTON ROAD", 310], ["HURON HEIGHTS", 340], ["POND MILLS", 350], ["CARLING", 350], ["SOHO", 360], ["WHITE OAKS", 370], ["FANSHAWE", 380], ["LONDON AIRPORT", 330]]},
+  "kitchens": [
+    ["Ark Aid Mission", 42.98990, -81.22848],
+    ["Mission Services of London", 42.98419, -81.23689],
+    ["Sanctuary London", 42.98676, -81.25408]
+  ],
   "shops": [
     ["THE CHEF'S TABLE", "amenity", "restaurant", -104, 17],
     ["PINOCHI", "amenity", "ice_cream", -113, 21],

@@ -1003,6 +1003,32 @@ def stalls(g):  # of one parking lot
 def tree(l, f=lambda g: g): return (STRtree([f(g) for g in l]) if l else None, l)
 
 
+def doors(c, B, roads, sid):
+    """Before the doors of churches of every faith (12) and of kitchens that feed people (13, more under "kitchens"): where a good deed is done, see deeds.h."""
+    at = []
+    for q in c.el:
+        t = q.get("tags", {}); k = 12 if t.get("amenity") == "place_of_worship" else 13 if t.get("social_facility") in ("food_bank", "soup_kitchen") else 0
+        if not k or "name" not in t: continue
+        g = Point(c.xy(q["lat"], q["lon"])) if q["type"] == "node" else geom(c, q)
+        if g is not None and not g.is_empty: at.append((k, t["name"], g))
+    at += [(13, n, Point(c.xy(la, lo))) for n, la, lo in c.cfg.get("kitchens", [])]
+    own = [b for b in B if b[10] <= 0]; bt = STRtree([b[0] for b in own]); rt = STRtree([LineString(r["p"]) for r in roads]); o = []; lost = 0
+    for k, n, g in at:
+        on = [i for i in bt.query(g.buffer(12), predicate="intersects") if own[i][0].area > 60]
+        on = [i for i in on if own[i][0].distance(g) < .5] or on
+        if not on: lost += 1; continue
+        b = own[min(on, key=lambda i: (own[i][1] & 63 != CHURCH, -own[i][0].area)) if g.area else min(on, key=lambda i: own[i][0].distance(g))]
+        E = list(b[0].exterior.coords)[:-1]; m = b[6] % len(E); (x0, z0), (x1, z1) = E[m], E[(m + 1) % len(E)]; L = math.hypot(x1 - x0, z1 - z0) or 1
+        x, z = (x0 + x1) / 2, (z0 + z1) / 2; nx, nz = (z1 - z0) / L, (x0 - x1) / L
+        if b[0].contains(Point(x + nx * .3, z + nz * .3)): nx, nz = -nx, -nz
+        for d in (4.5, 3.5, 2.5, 1.6):  # clear of steps and a tower, not in the street, not in the next house
+            p = Point(x + nx * d, z + nz * d)
+            if all(p.distance(LineString(roads[i]["p"])) > roads[i]["hw"] + .8 for i in rt.query(p.buffer(20))) and not any(own[i][0].contains(p) for i in bt.query(p)): break
+        o.append((k, sid(n[:40].upper()), p.x, p.y))
+    print(f"  doors for good deeds: {sum(q[0] == 12 for q in o)} churches, {sum(q[0] == 13 for q in o)} kitchens, {lost} without a building", flush=True)
+    return o
+
+
 def front(name, k): return f"{name}|" + ";".join(f"{a}={b}" for a, b in k.items() if a != "note")  # see kit_fronts.inc
 
 
@@ -1154,6 +1180,7 @@ def main():
             if g is None: continue
             p = (g.centroid.x, g.centroid.y)
         pois.append((k, sid(public(t.get("name", "")) if k == 1 else t.get("name", "").upper()), *p))
+    pois += doors(c, B, roads, sid)
     pois += parked_planes(c)
     bl = bus.lines(ROOT, name); say(len(bl), "bus lines,", sum(len(l) for _, l in bl), "stops")
     for s, l in bl: pois.append((20, sid(s), *c.xy(*l[0][1:]))); pois += [(21, sid(n), *c.xy(a, b)) for n, a, b in l]  # a sign, then its stops in order

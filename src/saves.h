@@ -11,14 +11,14 @@
 struct SaveData {
   uint64_t jobs = 0, guns = 1, tapes = 0, jumps = 0, races = 0, spots = 0, list = 0, known = 0;
   long cash = 40, earned = 0, score = 0, combo = 0;  // sets of small numbers, a bit for each. list: what Lorraine still wants; known: lessons he needs no more
-  int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, outfit = 0, hair = 0, stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0, told[Hud::L_N] = {}, coach[3] = {};
+  int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, outfit = 0, hair = 0, prayed = 0, stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0, told[Hud::L_N] = {}, coach[3] = {};
   int kinds = VK_N;  // how many there were when it was written
   std::vector<std::pair<int, unsigned>> rides;
   std::vector<std::string>
       skated, homes;  // homes: front doors of what he owns, see homes.h. rides: kind and colour of what is his; skated: rails and ledges that have counted as new; coach: how far the first steps on the board are
-  float armor = 0, hour = 17.1f, lap = 0, air = 0, top = 0, pin[2] = {};
+  float armor = 0, karma = 0, hour = 17.1f, lap = 0, air = 0, top = 0, pin[2] = {};
   double secs = 0, way[4] = {};
-  bool gone = false, asked = false, pinned = false;  // gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
+  bool food = false, gone = false, asked = false, pinned = false;  // gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
   bool music = true, shake = true, invert = false, mute = false, arcade = false, stick = false;
   int gain = 2, sky = 0, day = 0, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras
   bool begun() const { return jobs || secs >= 1; }
@@ -34,6 +34,9 @@ struct SaveData {
     v.num("murray", bought, 0, STOCK_N);
     v.num("outfit", outfit, 0, 9999);
     v.num("hair", hair, 0, 9999);
+    v.num("karma", karma, -100, 100);
+    v.num("prayed", prayed, 0, 99999);
+    v.num("food", food, 0, 1);
     v.num("vesper_gone", gone, 0, 1);
     v.num("murray_rang", asked, 0, 1);
     v.set("guns", guns, WP_N);

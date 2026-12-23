@@ -1,6 +1,6 @@
 ---
 type: Open Questions
-title: GRIDLOCK '02 Open Questions
+title: Forest City Open Questions
 description: Unresolved fork, licence and sharing matters that affect how work in this copy is shared.
 tags: [gridlock, fork, questions]
 status: draft

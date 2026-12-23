@@ -2481,6 +2481,7 @@ void Missions::taxi(float dt) {
       streak++;
       long d = (long)(num[1] * (1 + .15f * std::min(streak, 10)) + num[0] * .6f);
       shift += d;
+      karma.add(1, "Honest work");
       places.pay(d, streak > 1 ? fmt("%d fares in a row", streak).c_str() : "Keep the change");
       a.put(C_FARE, hero.p + c->right() * 2.1f + vec3{0, .4f, 0}, c->yaw(), r.next());
       a.walk(a.p + c->right() * 16, 1.6f, true);
@@ -2651,6 +2652,7 @@ void Missions::busShift(float dt) {
   bus.served++;
   const long pay = (long)((4 + 3 * bus.on) * bus.ease) + (num[0] > 0 ? 3 : 0);
   shift += pay;
+  karma.add(1, "Honest work");
   places.pay(pay, num[0] > 0 ? "On time" : "Late");
   bus.ease = std::min(1.f, bus.ease + .03f);
   if (last || !busNext(bus.stop + 1)) {
@@ -2733,6 +2735,7 @@ void Missions::vigil(float dt) {
       streak++;
       long d = 150L * std::min(level, 12) + 100;
       shift += d;
+      karma.add(3, "Kept the peace");
       places.pay(d, fmt("Suspect %d stopped", streak).c_str());
       q->in = VehCtl();
       q->in.brk = 1;
