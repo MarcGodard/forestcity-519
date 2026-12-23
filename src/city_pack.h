@@ -9,7 +9,7 @@
 #include <zlib.h>
 #undef FAR  // zlib leaves it behind
 
-enum TownClass : uint8_t { TC_ROAD, TC_WALK, TC_GRASS, TC_LOT, TC_WATER, TC_WOOD, TC_FARM, TC_SAND, TC_YARD, TC_PITCH, TC_DECK, TC_PATH, TC_PAVED, TC_N };
+enum TownClass : uint8_t { TC_ROAD, TC_WALK, TC_GRASS, TC_LOT, TC_WATER, TC_WOOD, TC_FARM, TC_SAND, TC_YARD, TC_PITCH, TC_DECK, TC_PATH, TC_PAVED, TC_APRON, TC_N };
 enum TownBuilding { TB_HOUSE, TB_SHED, TB_ROW, TB_OFFICE, TB_FLATS, TB_STORE, TB_PLANT, TB_CIVIC, TB_CHURCH, TB_CANOPY, TB_GLASS, TB_PARKADE, TB_STATION, TB_POLICE };
 
 struct TownRoad {
@@ -95,7 +95,7 @@ struct Town {
     int kind, name;
     vec2 p;
   };
-  std::vector<Place> district, poi;  // poi kinds: 1 fuel 2 hospital 3 police 4 school 5 fire station 6 skate park
+  std::vector<Place> district, poi;  // poi kinds: 1 fuel 2 hospital 3 police 4 school 5 fire station 6 skate park 7 bus stop 8 with a shelter 9 with none
   std::vector<std::vector<vec2>> rail;
   struct Tower {
     float h;
@@ -388,7 +388,7 @@ struct Town {
     if (!(x >= x0 && z >= z0 && x < x1 && z < z1)) return TC_GRASS;
     return get(ix(x), iz(z)).at(x, z);
   }
-  static bool low(TownClass k) { return k == TC_ROAD || k == TC_LOT || k == TC_DECK; }  // level with the road; the rest is a kerb higher
+  static bool low(TownClass k) { return k == TC_ROAD || k == TC_LOT || k == TC_DECK || k == TC_APRON; }  // level with the road; the rest is a kerb higher
   // Is the police station at or near a place the second force's? Told by its name.
   bool secondForce(vec2 q, float r, bool usual) const {
     float bd = r;

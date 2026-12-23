@@ -271,6 +271,12 @@ inline void Traffic::init() {
       int l = gMap.nearest(p, &s, {0, 0, 0}, false, 12);
       if (l >= 0 && gMap.lane[l].right < 0 && s > 14 && s < gMap.lane[l].len - 8) stops[l].push_back(s);
     }
+  if (gTown.on)
+    for (auto &q : townStops()) {
+      float s = 0;
+      const int l = gMap.nearest(q.p + q.n * 1.7f, &s, q.d, false, 12);
+      if (l >= 0 && gMap.lane[l].right < 0 && s > 14 && s < gMap.lane[l].len - 8) stops[l].push_back(s);
+    }
   // the cars that stand at the kerbs: always the same ones, chosen by the place
   for (int i = 0; i < nb; i++) {
     const Block &b = gMap.block[i];

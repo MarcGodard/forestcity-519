@@ -27,7 +27,7 @@ T = 256.0          # tile
 Q = 64.0           # vertex steps a metre
 CELL = 8.0         # overview raster
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ROAD, WALK, GRASS, LOT, WATER, WOOD, FARM, SAND, YARD, PITCH, DECK, PATH, PAVED, NCLS = range(14)
+ROAD, WALK, GRASS, LOT, WATER, WOOD, FARM, SAND, YARD, PITCH, DECK, PATH, PAVED, APRON, NCLS = range(15)
 HOUSE, SHED, ROW, OFFICE, FLATS, STORE, PLANT, CIVIC, CHURCH, CANOPY, GLASS, PARKADE, STATION, POLICE = range(14)
 
 # class: half width of a lane-less road, lanes each way, speed m/s, rank
@@ -346,6 +346,24 @@ def buildings(c, roads):
     lines = [LineString(r["p"]) for r in named]
     rt = STRtree(lines)
     core = 1000 * c.cfg.get("core_km", .8)
+    # Nothing stands in the street: outlines and road widths are both a little off, and some buildings bridge a road. What lies on it is cut away.
+    street = [r for r in roads if not r["tunnel"] and not r["bridge"] and max(r["h"]) < .3]
+    kerb = [LineString(r["p"]).buffer(r["hw"] + 1, cap_style=2, quad_segs=3) for r in street]
+    kt = STRtree(kerb)
+    lane = [(l, w) for l, w in c.lanes if l.length > 12]
+    lt = STRtree([l for l, _ in lane])
+    def off(g, garage):
+        k = kt.query(g, predicate="intersects")
+        z = [kerb[i] for i in k]
+        if not garage:  # a lane that comes out again on the other side; one that ends inside is a loading dock or the way down to the cars
+            for i in lt.query(g.buffer(3.2), predicate="intersects"):
+                l, w = lane[i]
+                q = l.buffer(w + .3, cap_style=2, quad_segs=2)
+                if not any(g.contains(Point(e)) for e in (l.coords[0], l.coords[-1])) and q.intersection(g).area < .3 * g.area: z.append(q)
+        if not z: return list(getattr(g, "geoms", [g])), 0
+        o = less(g, unary_union(z)); a = g.area
+        o = [p for p in getattr(o, "geoms", [o]) if p.geom_type == "Polygon" and p.area > max(9, .08 * a) and p.buffer(-1).area > 0]
+        return (o if sum(p.area for p in o) > .35 * a else []), a - sum(p.area for p in o)
     poi = []
     for q in c.el:
         t = q.get("tags", {})
@@ -372,11 +390,14 @@ def buildings(c, roads):
             if q["type"] == "node" or "building" not in t or t["building"] == "no": continue
             g = geom(c, q)
             if g is None: continue
-            for g in getattr(g, "geoms", [g]):
-                if g.geom_type != "Polygon" or g.area < 9: continue
-                g = Polygon(g.exterior)
+            g = unary_union([Polygon(p.exterior) for p in getattr(g, "geoms", [g]) if p.geom_type == "Polygon"])
+            free, lost = off(g, t.get("amenity") == "parking" or t["building"] in ("parking", "roof", "carport") or t.get("amenity") == "fuel")
+            if lost > 1: B.append((None, lost, g.area, bool(free), q["id"]))
+            for g in free:
+                if g.area < 9: continue
                 s = g.simplify(.35)
                 if len(s.exterior.coords) > 41: s = g.simplify(1.0)
+                if len(s.exterior.coords) > 61: s = g.simplify(2.5)
                 if len(s.exterior.coords) > 61: s = g.minimum_rotated_rectangle
                 if not s.is_valid or s.geom_type != "Polygon": continue
                 s = orient(s, 1)
@@ -441,6 +462,10 @@ def buildings(c, roads):
     el = [q for q in c.el if q["type"] != "node" and "building" in q.get("tags", {})]
     with Pool(max(1, (os.cpu_count() or 4) - 4)) as pool:
         for r in pool.imap(work, [el[i:i + 1500] for i in range(0, len(el), 1500)]): B += r
+    cut_ = [b for b in B if b[0] is None]; B = [b for b in B if b[0] is not None]
+    print(f"  in the street: {len(cut_)} buildings, {sum(not b[3] for b in cut_)} taken out, the rest cut back; worst", [(b[4], round(b[1])) for b in sorted(cut_, key=lambda b: -b[1])[:8]])
+    on = [b for b in B if any(b[0].intersection(kerb[i].buffer(-.9)).area > 1 for i in kt.query(b[0], predicate="intersects"))]
+    print(f"  still in it: {len(on)}")
     return B
 
 
@@ -525,8 +550,16 @@ def tile(ij):
     corner = U([Point(p).buffer(11) for p in pick("cross", M)])
     verge = less(verge, corner)
     walk = less(less(walk, verge), road)
-    path = U([l.buffer(w, quad_segs=2) for l, w, _ in pick("path", M)])
+    # mapped pavements run beside the ones laid here: two strips a hand apart
+    beside = U([LineString(r["p"]).buffer(r["hw"] + 9, cap_style=2, quad_segs=3) for r in town])
+    paths = pick("path", M)
+    path = U([l.buffer(w, quad_segs=2) for l, w, s in paths if not s] + [less(l.buffer(w, quad_segs=2), beside) for l, w, s in paths if s])
     path = less(less(path, road.buffer(3.6)), walk)
+    if not path.is_empty: path = path.buffer(-.4, join_style=2).buffer(.4, join_style=2)
+    # driveways: the pavement goes on across them, level with the road, and their mouths are rounded
+    apron = cut(walk, serv)
+    both = unary_union([road, serv])
+    if not verge.is_empty and not serv.is_empty: serv = unary_union([serv, cut(less(both.buffer(1.6, quad_segs=4).buffer(-1.6, quad_segs=4), both), verge)])
     dirt = U([l.buffer(w, quad_segs=2) for l, w in pick("dirt", M)])
     lot = U(pick("lot", M)); pave = U(pick("paved", M))
     use = pick("lu", M)
@@ -545,7 +578,7 @@ def tile(ij):
     dk = cut(unary_union([road, walk]), water)
     take(DECK, cut(cut(road, water), b)); 
     if not dk.is_empty: take(WALK, cut(cut(walk, water), b))
-    take(WATER, water); take(ROAD, road); take(LOT, less(serv, walk) if False else serv); take(WALK, walk); take(LOT, less(lot, blds)); take(PATH, path); take(PAVED, pave)
+    take(WATER, water); take(ROAD, road); take(APRON, apron); take(LOT, serv); take(WALK, walk); take(LOT, less(lot, blds)); take(PATH, path); take(PAVED, pave)
     take(SAND, U(pick("sand", M))); take(PITCH, U(pick("pitch", M))); take(SAND, dirt); take(WOOD, U(pick("wood", M))); take(GRASS, green)
     take(PAVED, less(hard, U(pick("wood", M)))); take(FARM, U(pick("farm", M))); take(YARD, home)
     lay.append((GRASS, left))
@@ -631,7 +664,7 @@ def main():
     say = lambda *a: print(f"[{time.time() - t0:5.1f}s]", *a, flush=True)
     c = G = load(name); say(len(c.el), "elements,", c.nx, "x", c.nz, "tiles")
     nodes, roads = graph(c); say(len(nodes), "junctions,", len(roads), "roads,", sum(n[3] for n in nodes), "with signals")
-    A = areas(c); B = buildings(c, roads); say(len(B), "buildings")
+    A = areas(c); c.lanes = A["service"]; B = buildings(c, roads); say(len(B), "buildings")
     c.corer = 1000 * c.cfg.get("core_km", .8)
     c.core = lambda x, z: math.hypot(x, z) < c.corer
     for r in roads:
@@ -670,6 +703,7 @@ def main():
     pois = []
     for q in c.el:
         t = q.get("tags", {}); k = KI.get(t.get("amenity"), 6 if t.get("sport") == "skateboard" else 0)
+        if t.get("highway") == "bus_stop" and q["type"] == "node": pois.append((8 if t.get("shelter") == "yes" else 9 if t.get("shelter") == "no" else 7, 0, *c.xy(q["lat"], q["lon"]))); continue
         if not k: continue
         if q["type"] == "node": p = c.xy(q["lat"], q["lon"])
         else:

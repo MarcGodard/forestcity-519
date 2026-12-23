@@ -145,7 +145,7 @@ struct World {
     }
   }
   Ground groundTown(float x, float z, float yMax) const {
-    static const uint8_t surf[] = {SF_ASPHALT, SF_CONCRETE, SF_GRASS, SF_ASPHALT, SF_WATER, SF_GRASS, SF_DIRT, SF_DIRT, SF_GRASS, SF_GRASS, SF_ASPHALT, SF_CONCRETE, SF_CONCRETE, SF_ASPHALT};
+    static const uint8_t surf[] = {SF_ASPHALT, SF_CONCRETE, SF_GRASS, SF_ASPHALT, SF_WATER, SF_GRASS, SF_DIRT, SF_DIRT, SF_GRASS, SF_GRASS, SF_ASPHALT, SF_CONCRETE, SF_CONCRETE, SF_CONCRETE, SF_ASPHALT};
     const TownClass k = gTown.at(x, z);
     Ground g{k == TC_WATER ? RIVERBED : Town::low(k) ? 0 : CURB, {0, 1, 0}, surf[k], -1};
     over(x, z, yMax, g);

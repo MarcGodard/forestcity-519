@@ -5,6 +5,7 @@
       case TC_DECK: return S(0x46464a, M_ASPHALT, .9f);
       case TC_LOT: return S(0x4c4c4e, M_ASPHALT, .92f);
       case TC_WALK: return S(0xb0aca2, M_SIDEWALK, .85f);
+      case TC_APRON: return S(0xa8a49a, M_SIDEWALK, .85f);
       case TC_PATH: return S(0x9a948a, M_STONE, .9f, 0, .5f);
       case TC_PAVED: return S(0x74726c, M_STONE, .9f, 0, .5f);
       case TC_WATER: return S(0x2f4a44, M_RIVER, .05f, 0, .3f);
@@ -744,11 +745,70 @@
       }
   }
   // ---- what stands along the streets ----
+  // The pole at the kerb, concrete to step out onto, and at the busier ones a shelter open to the road.
+  void townStop(const TownTile &t, const TownStop &q) {
+    const TownRoad &r = gTown.road[q.road];
+    const bool core = r.core(), walk = r.town();
+    const vec3 in = q.n * -1.f;
+    auto pad = [&](float u, float a, float b) {  // u: half its length along the kerb
+      MB m = mb();
+      m.st = S(0xb0aca2, M_SIDEWALK, .85f);
+      const vec3 A = q.p + q.d * u + in * a, B = q.p - q.d * u + in * a, C = q.p - q.d * u + in * b, D = q.p + q.d * u + in * b;
+      vec3 v[4] = {A, B, C, D};
+      const uint32_t i0 = (uint32_t)mesh.v.size();
+      for (vec3 k : v) m.vert({k.x, CURB + .012f, k.z}, {0, 1, 0}, {k.x, k.z});
+      const bool up = cross(B - A, C - A).y > 0;
+      static const int F[2][6] = {{0, 2, 1, 0, 3, 2}, {0, 1, 2, 0, 2, 3}};
+      for (int k : F[up]) mesh.i.push_back(i0 + k);
+    };
+    if (!core) pad(4.2f, .02f, walk ? 1.75f : 2.2f);
+    MB m = mb();
+    m.X = mAt(q.p + in * .55f + q.d * 2.9f, atan2f(q.d.z, q.d.x));
+    m.st = S(0x9aa0a2, M_METAL, .45f, 0, .6f);
+    m.cyl({0, 0, 0}, {0, 2.75f, 0}, .032f, .032f, 8, false);
+    m.st = S(0x14663c, M_PLAIN, .5f);
+    m.box({0, 2.42f, 0}, {.012f, .30f, .19f});
+    for (float s : {-1.f, 1.f}) {  // a white bus on green
+      m.st = S(0xf2f2ec, M_PLAIN, .5f);
+      m.box({s * .014f, 2.47f, 0}, {.003f, .085f, .13f});
+      m.box({s * .014f, 2.22f, 0}, {.003f, .05f, .16f});
+      m.st = S(0x14663c, M_PLAIN, .5f);
+      for (float z : {-.075f, 0.f, .075f}) m.box({s * .017f, 2.50f, z}, {.002f, .028f, .028f});
+      m.st = S(0x18181a, M_PLAIN, .6f);
+      for (float z : {-.075f, .075f}) m.box({s * .017f, 2.385f, z}, {.002f, .022f, .022f});
+    }
+    solid(SOL_CYL, q.p + in * .55f + q.d * 2.9f, {.05f, 0, .05f}, 0, 0, 2.8f, 2.8f, SF_METAL, true);
+    const float back = core ? 1.4f : walk ? 4.6f : 3.4f;
+    const vec3 c = q.p + in * back;
+    auto clear = [&](vec3 p) {
+      const TownClass k = gTown.at(p.x, p.z);
+      return !Town::low(k) && k != TC_WATER;
+    };
+    if (!clear(c + q.d * 2.2f) || !clear(c - q.d * 2.2f) || !clear(c + in * .8f)) return;
+    for (auto &h : t.house)
+      for (size_t i = 0; i < h.p.size(); i++) {
+        const vec2 a = h.p[i], b = h.p[(i + 1) % h.p.size()], e = b - a, w{c.x - a.x, c.z - a.y};
+        if (len(w - e * clampf(dot(w, e) / std::max(.01f, dot(e, e)), 0, 1)) < 2.6f) return;
+      }
+    if (!q.shelter) {
+      if (!core && r.rank < 5) prop(PR_BENCH, c - in * .3f, atan2f(q.n.x, -q.n.z));
+      return;
+    }
+    if (!core) pad(2.6f, walk ? 3.4f : 2.1f, back + .95f);
+    prop(PR_SHELTER, c, atan2f(q.n.x, -q.n.z));  // its open side is -z
+  }
   void townFurniture(const TownTile &t, const std::vector<int> &ids) {
+    std::vector<const TownStop *> mine;
+    for (auto &q : townStops())
+      if (q.p.x >= t.x0 && q.p.z >= t.z0 && q.p.x < t.x0 + Town::T && q.p.z < t.z0 + Town::T) mine.push_back(&q);
     auto free = [&](vec3 p) {
       const TownClass k = t.at(p.x, p.z);
-      return k != TC_ROAD && k != TC_LOT && k != TC_WATER && k != TC_DECK;
+      if (Town::low(k) || k == TC_WATER) return false;
+      for (auto &q : mine)
+        if (len(flat(p - q->p)) < 5) return false;
+      return true;
     };
+    for (auto *q : mine) townStop(t, *q);
     for (int id : ids) {
       const TownRoad &r = gTown.road[id];
       if (r.high() || r.tunnel()) continue;
@@ -764,7 +824,7 @@
         if (r.town())
           townAlong(t, r.p, A.rx + 12, B.rx + 12, 130, [&](const TownRun &q, float, int k) {
             const vec3 n{-q.d.z, 0, q.d.x}, p = q.p - n * (r.hw + .7f) + vec3{0, CURB, 0};
-            if (free(p)) prop(k % 3 ? PR_HYDRANT : r.rank < 5 ? PR_SHELTER : PR_MAILBOX, k % 3 || r.rank >= 5 ? p : p - n * 1.6f, atan2f(n.z, n.x));
+            if (free(p)) prop(k % 3 ? PR_HYDRANT : PR_MAILBOX, p, atan2f(-n.z, -n.x));
           });
         continue;
       }
@@ -774,7 +834,8 @@
         townAlong(t, r.p, A.rx + 9, B.rx + 9, 8.5f, [&](const TownRun &q, float, int k) {
           const int kind = kinds[(k * 5 + rg.i(3) + (s > 0 ? 4 : 0)) % 14];
           const vec3 n{-q.d.z * s, 0, q.d.x * s}, p = q.p + n * (r.hw + .8f) + vec3{0, CURB, 0};
-          if (free(p) && k % 4) prop(kind, p, kind == PR_BIKERACK ? atan2f(q.d.z, q.d.x) : atan2f(-n.z, -n.x));
+          const bool in = kind == PR_MAILBOX || kind == PR_NEWSBOX || kind == PR_PHONE;  // used from the pavement
+          if (free(p) && k % 4) prop(kind, p, kind == PR_BIKERACK ? atan2f(q.d.z, q.d.x) : kind == PR_BENCH ? atan2f(-n.x, n.z) : in ? atan2f(n.z, n.x) : atan2f(-n.z, -n.x));
         });
     }
     static const int tk[] = {PR_TREE_A, PR_TREE_B, PR_TREE_C};

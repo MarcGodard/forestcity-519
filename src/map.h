@@ -1150,6 +1150,49 @@ struct RoadMap {
   }
 };
 static RoadMap gMap;
+// Bus stops of a city pack, each at the kerb of the road it belongs to. n: towards that road, d: the way the bus stands.
+struct TownStop {
+  vec3 p, n, d;
+  int road;
+  bool shelter;
+};
+static const std::vector<TownStop> &townStops() {
+  static const std::vector<TownStop> all = [] {
+    std::vector<TownStop> o;
+    for (auto &q : gTown.poi) {
+      if (q.kind < 7 || q.kind > 9) continue;
+      float best = 24;
+      TownStop t{{}, {}, {}, -1, false};
+      for (int id : gTown.roadsIn[(size_t)gTown.iz(q.p.y) * gTown.nx + gTown.ix(q.p.x)]) {
+        const TownRoad &r = gTown.road[id];
+        if (r.rank < 2 || r.high() || r.tunnel()) continue;
+        float L = 0, at = 0;
+        for (size_t i = 1; i < r.p.size(); i++) L += len(flat(r.p[i] - r.p[i - 1]));
+        const float lo = gMap.node[r.n0].rx + 9, hi = L - gMap.node[r.n1].rx - 9;
+        for (size_t i = 1; i < r.p.size(); i++) {
+          const vec3 e = flat(r.p[i] - r.p[i - 1]);
+          const float l = std::max(.01f, len(e));
+          const vec3 d = e / l, w = vec3{q.p.x, 0, q.p.y} - flat(r.p[i - 1]);
+          const float s0 = clampf(dot(w, d), 0, l), off = len(w - d * s0);
+          float s = at + s0;
+          at += l;
+          if (off - r.hw >= best || hi < lo) continue;
+          best = off - r.hw;
+          const float side = dot(w, vec3{-d.z, 0, d.x}) >= 0 ? 1.f : -1.f;
+          s = clampf(s, std::max(lo, at - l), std::max(std::min(hi, at), std::max(lo, at - l)));  // clear of the corner, on this stretch
+          const vec3 out = vec3{-d.z, 0, d.x} * side;
+          t = {flat(r.p[i - 1]) + d * (s - at + l) + out * r.hw + vec3{0, CURB, 0}, out * -1.f, d * side, id, q.kind == 8 || (q.kind == 7 && r.rank < 5 && o.size() % 4 == 0)};
+        }
+      }
+      if (t.road < 0) continue;
+      bool twice = false;
+      for (size_t i = o.size(); i-- > 0 && !twice;) twice = len(o[i].p - t.p) < 14;
+      if (!twice) o.push_back(t);
+    }
+    return o;
+  }();
+  return all;
+}
 // City packs: the pavement nearest to a place, or the grass where there is none. yaw: looking away from the road.
 static vec3 pavement(vec3 p, float *yaw = nullptr) {
   p.x = clampf(p.x, MAP_X0 + 60, MAP_X1 - 60);
