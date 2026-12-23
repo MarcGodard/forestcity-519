@@ -30,7 +30,7 @@ static void mendInTime() {
   for (int id : gWrecks.hurt()) {
     const float at = gWrecks.of(id).at;
     const vec2 p = Wrecks::house(id).p[0];
-    if (at >= 0 && gTime - at > 3600 && len(p - vec2{hero.p.x, hero.p.z}) > 200) Net::mend(id);
+    if (at >= 0 && gTime - at > 3600 && len(p - vec2{hero.p.x, hero.p.z}) > 200 && !W.on(id, hero.p)) Net::mend(id);
   }
 }
 
@@ -200,12 +200,13 @@ struct Game {
   // One 120 Hz step of the whole world.
   void tick(bool control) {
     Input none;
-    const Input &k = control && !missions.keys(in) && !casino.keys(in) ? in : none;
+    const Input &k = control && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) ? in : none;
     static double clock = 0;
     if ((float)clock != gTime) clock = gTime;
     clock += DT;
     gTime = (float)clock;
     gEnv.pass(gEnv.rate * DT);
+    net.tock(DT);
     gEvents.flip();
     gDash.blips.clear();
     hero.look = norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
@@ -227,6 +228,7 @@ struct Game {
     lots.step(hero.p);
     police.step(DT);
     net.place();
+    trains.step(DT);
     cars.step(DT);
     int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
     if (h >= 0 && hero.mode == PM_BOARD) {
@@ -236,6 +238,7 @@ struct Game {
       hero.p = home;
     else
       front.tally.step(DT);
+    wild.step(DT);
     beacons.list.clear();
     shopping.step(DT);  // first: at the door of a shop E is for what it sells
     deeds.step(DT);
@@ -252,9 +255,11 @@ struct Game {
     cur.hour = gEnv.hour;
     if (hero.mode == PM_BOARD) sk8.write(cur);
     player.write(cur);
+    estate.write(cur);
     cars.write(cur);
     net.write(cur);
     life.write(cur);
+    wild.write(cur);
     police.write(cur);
     recd.push(cur);
     fx.step(cur, DT);
@@ -436,9 +441,11 @@ struct Game {
         cam.yaw = mcam.yaw;
       }
       if (mode == TITLE) v = front.fly(dt), sim.seat = sim.glass = false;
+      if (mode == PAUSE) estate.film(v);
       if (mode == PLAY) {
         const vec3 e = v.eye;
         missions.film(v);
+        estate.film(v);
         if (len(v.eye - e) > .05f) sim.seat = sim.glass = false;  // somebody else's camera
         saves.step(dt);
       }
@@ -486,6 +493,8 @@ struct Game {
     if (mode != REPLAY) net.draw(b, s, v);
     cars.draw(s, v);
     traffic.drawSignals(b, v.eye);
+    trains.draw(b, s, v);
+    wild.draw(b, s, v);
     if (!gTown.on) harbor.draw(b, v);
     missions.draw(b, s, v);
     deeds.draw(b, s, v);

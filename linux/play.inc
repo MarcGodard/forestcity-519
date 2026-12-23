@@ -8,12 +8,14 @@
 //   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m
 //   busstop  puts the bus he drives on a shift 24 m before its next stop, rolling; busstop=k the first in use from the k-th on
 //   stall  puts him in the middle of the nearest row of a parking lot, facing in
+//   home=i,k  into house i for sale, before its k-th bed or toilet
 //   jail  arrests him    ruins  counts what is broken, once a second (give a span)
 //   gaps  tells of raised roads that do not meet the next one
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h)
 //   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it)
+//   geese=m, squirrel=m  so far before the nearest one, facing it
 //   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
 //   deeds  what the good deeds are doing, twice a second (give a span)
 //   inroad=k,n  part k of n: drives every lane and tells of anything solid but a prop on it, or a wall of a building over it
@@ -71,7 +73,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -103,6 +105,10 @@ struct Take {
       ::W.stream(p, {0, 0, 0}, true);
       player.toFoot(onLand(p + vec3{0, 1, 0}), n[2] * PI / 180);
       mcam.yaw = cam.yaw = n[2] * PI / 180;
+    } else if ((c.what == "geese" || c.what == "squirrel") && wild.somebody(c.what == "geese").y > -40) {
+      const vec3 q = wild.somebody(c.what == "geese"), d = norm(flat(hero.p - q) + vec3{.01f, 0, 0});
+      player.toFoot(onLand(q + d * n[0] + vec3{0, 1, 0}), atan2f(-d.z, -d.x));
+      mcam.yaw = cam.yaw = hero.yaw;
     } else if (c.what == "tour") {  // every house for sale: in at the door, up the stairs, into every room
       int bad = 0, rooms = 0;
       for (auto &h : Homes::all()) {
@@ -258,8 +264,22 @@ struct Take {
     } else if (c.what == "type") {
       net.type();
       for (int k : {128 + 256, 4, 128, 34, 49, 44, 51, 128 + 256, 18, 128, 36}) k > 255 ? net.key(k - 256, true, nullptr) : net.key(k, k != 128, nullptr);  // Hi !
+    } else if (c.what == "home") {
+      const auto &h = Homes::all()[(int)n[0] % Homes::all().size()];
+      int k = (int)n[1];
+      for (auto &r : h.room)
+        if (vec3 p, way; h.spot(r, p, way) && k-- == 0) {
+          const bool bed = r.kind == Kit::HR_BED;
+          const vec3 q = h.at(r.d, Kit::Home::fy(r.fl) + .1f, r.right() ? r.z0 + .55f : r.z1 - .55f), d = (bed ? p - way * .9f : p) - q;
+          ::W.stream(q, {0, 0, 0}, true);
+          player.toFoot(q, atan2f(d.z, d.x));
+          mcam.yaw = cam.yaw = hero.yaw;
+          fprintf(stderr, "home %s: %s, %.1f m away\n", h.street.c_str(), bed ? "bed" : "toilet", len(flat(d)));
+        }
     } else if (c.what == "jail") {
       hero.busted = true, hero.deadT = 0;
+    } else if (c.what == "mend") {
+      for (int id : gWrecks.hurt()) Net::mend(id);
     } else if (c.what == "gaps") {
       for (size_t i = 0; i < gTown.road.size(); i++) {
         const TownRoad &r = gTown.road[i];
@@ -538,11 +558,22 @@ struct Take {
           for (auto &t : ::W.tile)
             if (t->state == Tile::LIVE)
               for (int k = t->prop0; k < t->prop0 + t->nprop; k++) down += ::W.props[k].broken;
+          int flat = 0;  // walls that let people through though their house stands
+          for (auto &t : ::W.tile)
+            if (t->state == Tile::LIVE)
+              for (int k = t->sol0; k < t->sol0 + t->nsol; k++) if (const Solid &s = ::W.sol[k]; s.house >= 0 && !gWrecks.of(s.house).down)
+                  flat += s.y0 > 9e5f || (s.t == SOL_POLY && s.ya < Wrecks::house(s.house).base + CURB + RUBBLE + .01f);
+          fprintf(stderr, "ruins: %d walls missing, %d houses down\n", flat, [] { int n = 0; for (int id : gWrecks.hurt()) n += gWrecks.of(id).down; return n; }());
           for (auto &v : cars.v) wrecks += v.on && v.wrecked, old += v.on && v.stolen;
           fprintf(stderr, "ruins t %.0f: %zu houses, %d props down, %d wrecks, %d stolen, day %d hour %.1f, at %.0f %.0f mode %d\n", t, gWrecks.hurt().size(), down, wrecks, old, gEnv.day, gEnv.hour, hero.p.x, hero.p.z, hero.mode);
         } else if (c.what == "net") {
           if (i % 30) continue;
           fprintf(stderr, "net t %.1f phase %d %s hour %.2f day %d rain %.1f, he %.1f %.1f with $%ld, junk %zu, chat %s\n", t, net.phase, net.note.c_str(), gEnv.hour, gEnv.day, gEnv.rain, hero.p.x, hero.p.z, hero.cash, net.junk.size(), net.chat.empty() ? "" : net.chat.back().text.c_str());
+          if (net.on()) {
+            fprintf(stderr, "  clock %.6f off %.2f ms;", std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(), (net.hourNow() - gEnv.hour) * 60 / gEnv.rate * 1000);
+            for (int k = 0; k < trains.runs; k++) fprintf(stderr, " train %d %.2f v %.1f", trains.run[k].line, trains.run[k].head, trains.run[k].v);
+            fprintf(stderr, "\n");
+          }
           for (auto &q : net.guest)
             fprintf(stderr, "  %d %s here %d car %d mode %d at %.2f %.2f %.2f v %.1f late %.3f\n", q.first, q.second.name.c_str(), q.second.here, q.second.car, q.second.now.mode, q.second.now.p.x, q.second.now.p.y, q.second.now.p.z, len(q.second.now.v), q.second.was.empty() ? 0 : net.clock - q.second.off - q.second.was.back().t);
           for (auto &q : net.junk)

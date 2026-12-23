@@ -1205,6 +1205,7 @@ static float surfaceGrip(int sf) {
 static Ground underWheel(vec3 p, vec3 dir, float r, float yMax, float *mid = nullptr) {
   Ground g = W.ground(p.x, p.z, yMax);
   if (mid) *mid = g.y;
+  g.y += gCross.up(p.x, p.z);
   for (float q : {.66f, -.66f}) {
     Ground a = W.ground(p.x + dir.x * r * q, p.z + dir.z * r * q, yMax);
     a.y -= r * .249f;

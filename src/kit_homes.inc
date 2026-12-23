@@ -80,6 +80,24 @@
       sqft = (int)roundf(m2 * 10.764f / 10) * 10;
       price = (long)roundf(sqft * foot / 1000) * 1000 - 100;
     }
+    // Where one lies or sits in a room, as homeRoom() furnishes it: head: 1 on the pillow, way: from the feet to it, or the way he looks from the toilet.
+    bool spot(const Room &r, vec3 &p, vec3 &way) const {
+      const float W_ = r.x1 - r.x0, D = r.z1 - r.z0 - .05f, d = r.d - r.x0;
+      const auto P = [&](float u, float h, float v) { return at(r.x0 + u, fy(r.fl) + h, r.right() ? r.z0 + .05f + v : r.z1 - .05f - v); };
+      if (r.kind == HR_BED) {
+        const bool far_ = d < W_ * .5f, big = D > 3.2f && W_ > 3;
+        const float bw = big ? 1.5f : 1.05f, bl = std::min(2.0f, D - .95f), b0 = far_ ? W_ - bw - (W_ > 2.9f ? .55f : .12f) : (W_ > 2.9f ? .55f : .12f);
+        if (bl < 1.7f) return false;
+        p = P(b0 + bw * .5f, .56f, D - .16f), way = norm(P(0, 0, 1) - P(0, 0, 0));
+        return true;
+      }
+      if (r.kind != HR_BATH && r.kind != HR_POWDER) return false;
+      const float tub = r.kind == HR_BATH && D > 2.3f ? .78f : 0;
+      if (D - tub <= 1.58f) return false;
+      const bool left = d > W_ * .5f;
+      p = P(left ? .42f : W_ - .42f, 0, 1.35f + (D - tub > 2.2f ? .1f : 0)), way = norm(P(1, 0, 0) - P(0, 0, 0)) * (left ? 1.f : -1.f);
+      return true;
+    }
     long down() const { return (price / 50 + 99) / 100 * 100; }
     // Where he is: 0 outside, else floor + 1. q: his place in its coordinates.
     int inside(vec3 p, vec3 &q) const {
