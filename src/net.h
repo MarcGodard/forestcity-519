@@ -152,7 +152,9 @@ struct Net {
   std::string me, code, url, note, world, save;  // code: what the browser must show too; note: what went wrong; save: the account's progress, as a save file
   bool entered = false;                          // set once when a world opens; the menu takes it from there
   bool again = false;                            // the line broke in the middle of a game: try to come back
-  bool noTls = false;
+  bool back = false;                             // that world is the one he was in a moment ago
+  bool thrown = false;                           // his account plays somewhere else now
+  std::string owner;                             // whose game the save file on this computer is
 
   // ---- one instant of another player ----
   struct Pose {
@@ -199,6 +201,7 @@ struct Net {
   std::set<int> struck;                       // houses hit since the last report
   std::map<int, std::pair<uint32_t, float>> smashed;  // slot -> which car, and since when it has lain still
   std::set<uint32_t> told;                    // cars of his that the server knows
+  std::map<uint32_t, std::pair<vec3, std::string>> left;  // what he told, for when he comes back and his own is gone
 
   struct Line {
     std::string who, text;
@@ -211,7 +214,7 @@ struct Net {
   Wire wire;
   std::string token;
   bool greeted = false;
-  double sendT = 0, lookT = 0, statT = 0, saveT = 0, clock = 0, joinT = 0, retry = 0;
+  double sendT = 0, lookT = 0, statT = 0, saveT = 0, clock = 0, joinT = 0, retry = 0, skyT = 0;
   float hour = -1, rain = 0;
   int day = 0, want = 0, sentLook[3] = {-1, -1, -999}, last = -1;
   uint32_t lastGen = 0;
@@ -244,18 +247,17 @@ struct Net {
     if (FILE *f = dir.empty() ? nullptr : fopen((dir + "/online.txt").c_str(), "r")) {
       char b[128] = "";
       if (fgets(b, sizeof b, f)) token = b;
-      while (!token.empty() && isspace((unsigned char)token.back())) token.pop_back();
+      if (fgets(b, sizeof b, f)) owner = b;
+      for (std::string *q : {&token, &owner})
+        while (!q->empty() && isspace((unsigned char)q->back())) q->pop_back();
       fclose(f);
     }
   }
   void remember() {
     if (dir.empty()) return;
     const std::string f = dir + "/online.txt";
-    if (token.empty()) {
-      unlink(f.c_str());
-      return;
-    }
-    if (Saves::write(dir, "online.txt", token + "\n")) chmod(f.c_str(), 0600);
+    if (token.empty() && owner.empty()) return;
+    if (Saves::write(dir, "online.txt", token + "\n" + owner + "\n")) chmod(f.c_str(), 0600);
   }
   void call() {
     if (phase != OFF) return;
@@ -264,14 +266,31 @@ struct Net {
   }
   void dial() {
     phase = CALLING;
-    greeted = false;
+    greeted = thrown = false;
     wire.call(server());
   }
   void leave(bool all = true) {  // out of the world; all: off the line too
     clear();
+    want = 0;
     if (all) wire.hang(), phase = OFF, again = false;
     else if (phase == IN || phase == JOINING) say("{\"t\":\"leave\"}"), say("{\"t\":\"worlds\"}"), phase = LOBBY;
   }
+  // Which game goes on here: the one on this computer, or the account's when that is further or this one is somebody else's. What gives way stays beside it.
+  void choose(bool running) {
+    SaveData d;
+    const SaveData mine = running ? saves.take() : saves.held;
+    const bool his = owner.empty() || owner == me, has = !save.empty() && Saves::parse(save, d);
+    if (has ? !his || d.secs > mine.secs : !his) {
+      if (mine.begun()) Saves::write(dir, "save.before.txt", Saves::text(mine));
+      saves.held = has ? d : SaveData();
+      saves.resume();
+      if (has && mine.begun()) line("", "Your account was further than this computer: you go on from there.");
+    } else if (!running && mine.begun())
+      saves.resume();
+    owner = me;
+    remember();
+  }
+  void tidy() { say("{\"t\":\"tidy\"}"); }  // what he has wrecked goes, for everybody
   void bye() {  // the program ends: the account gets the last word, if the line takes it within a moment
     if (on()) report(true), say("{\"t\":\"leave\"}");
     wire.hang();
@@ -353,12 +372,12 @@ struct Net {
     Wire::Msg m;
     for (int k = 0; k < 400 && wire.next(m); k++) m.text ? hear(Js::read(m.s)) : m.s.empty() ? void() : m.s[0] == 2 ? near(m.s) : far(m.s);
     if (wire.state == Wire::DOWN) {
-      const bool back = phase == IN || (again && phase != SIGNIN);
+      const bool redial = !thrown && (phase == IN || (again && phase != SIGNIN));
       if (note.empty()) note = wire.why;
       wire.hang();
-      if (phase == IN) clear(), gDash.say("LOST THE LINE", "Trying to get back to the others.", 0xffb02a, 5);
+      if (phase == IN) clear(), gDash.say(thrown ? "PLAYING ELSEWHERE" : "LOST THE LINE", thrown ? note : "Trying to get back to the others.", 0xffb02a, 5);
       phase = OFF;
-      again = back && !token.empty();
+      again = redial && !token.empty();
       retry = clock + 5;
       return;
     }
@@ -390,13 +409,14 @@ struct Net {
       list(m["worlds"]);
       phase = LOBBY;
       note.clear();
-      if (again && want) join(want);
+      if (want) join(want);
     } else if (t == "worlds")
       list(m["worlds"]);
     else if (t == "joined") {
       clear();
       phase = IN;
-      again = false;
+      back = again, again = thrown = false;
+      statT = saveT = clock;  // the first report waits until the right game is loaded
       joinT = clock;
       memset(sentLook, 255, sizeof sentLook);
       want = m["world"]["id"].i(0, 9999);
@@ -411,7 +431,7 @@ struct Net {
       const std::string &c = m["code"].s;
       note = plain(m["text"].s, 120);
       if (c == "signin") token.clear(), remember();
-      if (c == "elsewhere") again = false, want = 0;
+      if (c == "elsewhere") thrown = true;
       if (c == "full" && phase == JOINING) phase = LOBBY, say("{\"t\":\"worlds\"}");
       if (c == "slow") line("", note);
     }
@@ -443,6 +463,7 @@ struct Net {
       j.mine = true;
       j.house = m["kind"].s == "house";
       j.ref = (uint32_t)std::max(0., std::min(4294967295., m["ref"].n));
+      if (const auto l = left.find(j.ref); !j.house && l != left.end()) j.p = l->second.first, j.body = l->second.second, left.erase(l);
     } else if (t == "cleared")
       for (auto &q : m["ids"].kids)
         if (const auto j = junk.find(q.second.i(0, 1 << 30)); j != junk.end()) j->second.gone = true;
@@ -457,18 +478,31 @@ struct Net {
     for (auto &q : w.kids)
       if (worlds.size() < 12) worlds.push_back({q.second["id"].i(0, 9999), q.second["players"].i(0, 9999), q.second["max"].i(0, 9999), plain(q.second["name"].s, 32)});
   }
-  void sky() {  // the hour of this world, at once
-    gEnv.hour = hour, gEnv.rain = gEnv.wet = rain;
+  // The hour on the server's clock, now. Trains run by it, so everybody has to agree to a fraction of a second. The date is the real one: midnight in the game does
+  // not turn it.
+  double hourNow() const { return fmod(hour + (real() - skyT) * gEnv.rate / 60, 24); }
+  void toHour() {
+    gEnv.hour = std::min(23.9999f, (float)hourNow());
+    if (day) gEnv.day = day;
+  }
+  void sky() { toHour(), gEnv.rain = gEnv.wet = rain; }  // the hour and weather of this world, at once
+  // Every tick, after the game's own clock has moved on: drawn gently to the server's, for ticks come in bursts and a train must not jerk.
+  void tock(float dt) {
+    if (!on() || hour < 0) return;
+    double off = hourNow() - gEnv.hour;
+    off -= 24 * floor(off / 24 + .5);
+    if (fabs(off) > .02) return toHour();
+    gEnv.hour += (float)(off * std::min(1.f, dt * 1.5f));
+    if (gEnv.hour < 0) gEnv.hour += 24;
+    if (gEnv.hour >= 24) gEnv.hour -= 24;
     if (day) gEnv.day = day;
   }
   void sky(const Js &c, bool now) {
     hour = clampf((float)c["hour"].n, 0, 23.999f);
     rain = clampf((float)c["rain"].n, 0, 1);
     day = c["day"].i(0, 99999);
-    float off = fabsf(gEnv.hour - hour);
-    off = std::min(off, 24 - off);
-    if (now || off > .04f) gEnv.hour = hour;
-    if (day) gEnv.day = day;
+    skyT = real();
+    if (now) toHour();
   }
   void meet(const Js &p) {
     Guest &g = guest[p["id"].i(0, 65535)];
@@ -535,7 +569,7 @@ struct Net {
     o.aim = {ax, ay, r.i8() / 100.f};
     o.v = r.v16(100);
     const int bits = r.u8();
-    o.board = bits & 1, o.car = bits & 2, o.inside = bits & 4;
+    o.board = bits & 1, o.car = bits & 2, o.inside = o.car && bits & 4;
     for (auto &j : o.sk.j) {
       vec3 d = r.v16(1000);
       if (const float l = len(d); l > 3.5f && !o.inside) d *= 3.5f / l;  // nobody has arms that long
@@ -697,7 +731,8 @@ struct Net {
   static void mend(int id) {
     bool ok;
     houses(id, ok);
-    if (ok && gWrecks.mend(id)) W.changed(id, false);
+    const bool down = ok && gWrecks.of(id).down;
+    if (ok && gWrecks.mend(id)) W.changed(id, false, down);
   }
   void send(bool house, uint32_t ref, vec3 p, const std::string &body) {
     say(fmt("{\"t\":\"wreck\",\"kind\":\"%s\",\"key\":%u,\"x\":%.2f,\"z\":%.2f,\"body\":\"", house ? "house" : "car", ref, p.x, p.z) + Wire::pack64(body) + "\"}");
@@ -711,7 +746,7 @@ struct Net {
     for (int id : gWrecks.news) struck.insert(id);
     gWrecks.news.clear();
     int n = 0;
-    while (!struck.empty() && n++ < 4) {
+    while (!struck.empty() && n++ < 1) {  // the server takes 40 in ten seconds
       const int id = *struck.begin();
       struck.erase(struck.begin());
       const Wreck w = gWrecks.of(id);
@@ -725,7 +760,7 @@ struct Net {
       send(true, (uint32_t)id, {p.x, 0, p.y}, o.s);
     }
     for (auto &c : cars.v) {
-      const bool ruin = c.on && !c.guest && c.id != hero.veh && c.driver == DR_NONE && c.s().cls == VC_CAR && (c.wrecked || (c.stolen && c.health < .35f));
+      const bool ruin = c.on && !c.guest && c.id != hero.veh && c.driver == DR_NONE && c.s().cls == VC_CAR && c.wrecked;  // one that still drives may yet drive off
       auto &q = smashed[c.id];
       if (!ruin || q.first != c.gen || len(c.v) > .3f) {
         q = {c.gen, 0};
@@ -741,6 +776,7 @@ struct Net {
       if (c.dent >= 0)
         for (auto &d : c.d) o.i8(d.x * 125), o.i8(d.y * 125), o.i8(d.z * 125);
       send(false, c.gen, c.p, o.s);
+      left[c.gen] = {c.p, o.s};
     }
   }
   // Somebody else's: noted here, and put into the street once the player is near.
@@ -763,9 +799,12 @@ struct Net {
       h.wall = r.u16(), h.seed = (int)r.u32(), h.x = r.i16(100), h.y = r.i16(100), h.w = r.i16(100), h.h = r.i16(100);
       if (!r.bad) k.hole.push_back(h);
     }
-    if (!ok || r.bad || !gWrecks.take(id, k)) return;
-    W.changed(id, k.down);
+    if (!ok || r.bad) return;
+    for (auto i = junk.begin(); i != junk.end();)  // an older ruin of it that still waits to be mended would mend this one
+      i = &i->second != &j && i->second.house && i->second.gone && i->second.ref == j.ref ? junk.erase(i) : std::next(i);
     const TownHouse &h = Wrecks::house(id);
+    if (len(h.p[0] - vec2{j.p.x, j.p.z}) > 2 || !gWrecks.take(id, k)) return;  // the server has looked at the place, not at the number
+    W.changed(id, k.down);
     if (const vec3 p{h.p[0].x, h.base + 1, h.p[0].y}; j.fresh && len(p - hero.p) < 250) {
       for (auto &q : h.p) fx.dust({q.x, h.base + 1, q.y}, {0, .8f, 0}, k.down ? 2.4f : 1.2f);
       noiseAt(k.down ? SX_BOOM : SX_CRASH, p, .9f, .62f);
@@ -786,7 +825,7 @@ struct Net {
           bool ok;
           const int id = houses((int)std::min(j.ref, 0x7fffffffu), ok);
           const vec2 p = ok ? Wrecks::house(id).p[0] : vec2{1e9f, 0};
-          if (const float d = len(p - vec2{hero.p.x, hero.p.z}); ok && (d < 45 || (d < 160 && seen({p.x, 0, p.y})))) {
+          if (const float d = len(p - vec2{hero.p.x, hero.p.z}); ok && (d < 45 || (d < 160 && seen({p.x, 0, p.y})) || (gWrecks.of(id).down && !W.ready(id)))) {
             ++i;
             continue;
           }
@@ -842,7 +881,7 @@ struct Net {
       }
     if (r.bad || kind >= VK_N || VEH[kind].cls != VC_CAR) return j.body.clear(), false;
     const vec3 p{j.p.x, y, j.p.z};
-    if (cars.nearest(p + vec3{0, .7f, 0}, .5f) >= 0) return false;  // somebody stands there: later
+    if (len(p - hero.p) < VEH[kind].half.x + 1.5f || cars.nearest(p + vec3{0, .7f, 0}, .5f) >= 0) return false;  // somebody stands there: later
     const int i = cars.spawn(kind, p, 0, VM_PARKED, col);
     if (i < 0) return false;
     Vehicle &c = cars.v[i];
@@ -853,7 +892,8 @@ struct Net {
       c.dent = gDents.put(c.d), c.dentAt = gDents.puts;
     }
     j.car = i, j.gen = c.gen;
-    if (j.fresh && burnt && len(p - hero.p) < 260) fx.explode(p + vec3{0, 1, 0}, 1), noiseAt(SX_BOOM, p, 1.1f, 1);
+    static double bang = 0;
+    if (j.fresh && burnt && len(p - hero.p) < 260 && clock - bang > 1.5) bang = clock, fx.explode(p + vec3{0, 1, 0}, 1), noiseAt(SX_BOOM, p, 1.1f, 1);
     j.fresh = false;
     return true;
   }
@@ -868,7 +908,7 @@ struct Net {
       const Pose &o = g.now;
       const vec3 d = o.p - v.eye;
       const float L = len(d);
-      if (L > 260 || (L > 6 && dot(d, f) < -3) || o.flags & SNF_HIDE) continue;
+      if (L > 260 || (L > 6 && dot(d, f) < -3 && !(gBehind && L < 90)) || o.flags & SNF_HIDE) continue;
       if (o.board) R.inst(&life.boardMesh, mTrans(o.boardP) * mQuat(o.boardQ));
       if (o.inside && noCabin(o.veh.kind)) continue;
       drawPerson(b, o.sk, g.look, lodFor(L));
@@ -942,3 +982,4 @@ struct Net {
   void type() { typing = true, typed.clear(); }
 };
 static Net net;
+static bool together() { return net.on(); }

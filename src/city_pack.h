@@ -27,6 +27,7 @@ struct TownRoad {
   float lane(int i, int n) const { return back ? fabsf(mid) * .5f + laneW(n) * (i + .5f) + (rank < 5 ? .1f : 0) : laneW(n) * (i - (n - 1) * .5f); }
   bool town() const { return flags & 4; }   // has pavements
   bool core() const { return flags & 8; }   // down town
+  bool plain() const { return flags & 128; }  // too quiet for a yellow line
   bool ring() const { return flags & 16; }  // roundabout
   bool halt(bool end) const { return flags & (end ? 32 : 64); }  // a stop sign where it ends, or where it begins for those who come the other way
   bool high() const {
@@ -70,12 +71,14 @@ struct TownThing {  // stands free: a memorial, the trusses of a bridge
   vec2 p;
   float yaw, len, hw;
 };
+enum TownAge { TA_SUBURB, TA_OLD, TA_NEW, TA_POSTWAR };  // about 1970 to 1999, before 1945, since 2000, 1945 to 1970
 struct TownHouse {
   int kind, floors, seed, main, name, look;
   uint32_t front;
   float H, y0;  // top and foot above the pavement
   float base;   // of the ground it was built on, one height for all of it
-  bool old;     // stands in the old part of town
+  int era;      // TownAge, of anything not a house: that of the houses round it
+  bool old() const { return era == TA_OLD; }
   std::vector<vec2> p;
   std::vector<std::vector<uint8_t>> part;
   struct Shop {
@@ -91,7 +94,8 @@ struct TownStalls {  // a row on a parking lot: from its corner p at the aisle a
   static constexpr float W = 2.8f, D = 5.5f;
   vec2 p, u, v;
   int n;
-  bool blue;  // starts with places for the disabled
+  bool blue;    // starts with places for the disabled
+  bool yellow;  // its lines
 };
 struct TownLayer {
   TownClass k;
@@ -106,7 +110,8 @@ struct TownTile {
   std::vector<TownHouse> house;
   struct Tree {
     vec2 p;
-    uint8_t kind, size;
+    uint8_t kind, size;  // kind: 0 to 4 leafy, 5 a high spruce, 6 a young one, 7 a cedar. size: 150 in a street down town
+    bool green() const { return kind > 4; }
   };
   std::vector<Tree> tree;
   struct Fence {
@@ -115,7 +120,7 @@ struct TownTile {
   };
   std::vector<Fence> fence;
   // From the city's own maps. known: it has drawn this piece of town, so nothing is to be made up here.
-  enum { FX_LAMP, FX_POSTTOP, FX_HYDRANT, FX_POLE, FX_POLELAMP, FX_STOP, FX_YIELD, FX_MAIL, FX_RACK, FX_BENCH, FX_TRASH, FX_PHONE, FX_LAMP2, FX_N };
+  enum { FX_LAMP, FX_POSTTOP, FX_HYDRANT, FX_POLE, FX_POLELAMP, FX_STOP, FX_YIELD, FX_MAIL, FX_RACK, FX_BENCH, FX_TRASH, FX_PHONE, FX_LAMP2, FX_BOARD, FX_BOARD2, FX_LOTLIGHT, FX_N };
   struct Fixed {
     vec2 p;
     float yaw;
@@ -302,7 +307,7 @@ struct Town {
     fclose(f);
     uint32_t h[4] = {};
     if (ok && all.size() > 16) memcpy(h, all.data(), 16);
-    if (memcmp(h, "GRDC", 4) || h[1] != 12 || 16 + (size_t)h[3] > all.size()) {
+    if (memcmp(h, "GRDC", 4) || h[1] != 13 || 16 + (size_t)h[3] > all.size()) {
       fprintf(stderr, "%s is no city this version can read\n", path.c_str());
       return false;
     }
@@ -462,7 +467,7 @@ struct Town {
       q.n = in.g<uint8_t>();
       q.u = {cosf(a), sinf(a)};
       q.v = s < 0 ? vec2{q.u.y, -q.u.x} : vec2{-q.u.y, q.u.x};
-      q.blue = abs(s) > 1;
+      q.blue = !(s & 1), q.yellow = abs(s) > 2;
     }
     tower.resize(in.g<uint32_t>());
     for (auto &t : tower) {
@@ -670,7 +675,7 @@ struct Town {
     t->house.resize(in.g<uint16_t>());
     for (auto &h : t->house) {
       h.kind = in.g<uint8_t>();
-      h.old = h.kind & 64;
+      h.era = h.kind >> 6;
       h.kind &= 63;
       h.floors = in.g<uint8_t>();
       h.H = in.g<uint16_t>() * .01f;

@@ -2,6 +2,38 @@
 //  24. GAME LOOP + WINDOW
 // ============================================================================
 
+// He is let out the next morning at nine, and the city has had the night to clean up: walls stand again, wrecks, stolen cars and litter are gone. With others
+// about, the clock is everybody's and stays; what he wrecked himself is cleared for all of them.
+static void nightInCells() {
+  if (net.on())
+    net.tidy();
+  else {
+    gEnv.pass((24 - gEnv.hour + 9) * 60);
+    for (int id : gWrecks.hurt()) Net::mend(id);
+    gWrecks.news.clear();
+  }
+  for (auto &c : cars.v)
+    if (c.on && !c.guest && c.id != hero.veh && (c.wrecked || c.stolen || c.health < .7f) && !(missions.gift.i == c.id && missions.gift.gen == c.gen)) cars.remove(c.id);
+  for (auto &b : debris.b) b.on = false;
+  gLeaks.clear();
+  police.clear();
+  life.reset();
+  W.restore();
+  W.stream(hero.p, {0, 0, 0}, true);
+  if (net.on()) gDash.say("RELEASED", "While you sat, the city cleaned up after you.", 0xe8e4da, 4);
+  else gDash.say("RELEASED", "You spent the night in the cells. It is nine in the morning, and the city has cleaned up after you.", 0xe8e4da, 4);
+}
+// Alone, a broken house is put up again an hour after the last blow, as the server does it for two.
+static void mendInTime() {
+  static int n = 0;
+  if (++n % 1200 || net.on() || !gTown.on) return;
+  for (int id : gWrecks.hurt()) {
+    const float at = gWrecks.of(id).at;
+    const vec2 p = Wrecks::house(id).p[0];
+    if (at >= 0 && gTime - at > 3600 && len(p - vec2{hero.p.x, hero.p.z}) > 200 && (!gWrecks.of(id).down || W.ready(id))) Net::mend(id);
+  }
+}
+
 struct Game {
   enum Mode { TITLE, PLAY, REPLAY, PAUSE } mode = TITLE;
   Input in;
@@ -14,8 +46,8 @@ struct Game {
   bool again = false;  // the weather to come back to; again: the same moment is shown once more
   // show is called between the stages with the share of the work that is done, so that the window can say something meanwhile.
   void init(const std::function<void(float)> &show = [](float) {}) {
-    fitBus();
-    (gHull.h[VK_BUS] = Hull()).make(VK_BUS);
+    fitCars();
+    for (int k = 0; k < VK_N; k++) (gHull.h[k] = Hull()).make(k);
     ink.init();
     R.makeNoise();
     show(.1f);
@@ -168,12 +200,13 @@ struct Game {
   // One 120 Hz step of the whole world.
   void tick(bool control) {
     Input none;
-    const Input &k = control && !missions.keys(in) && !casino.keys(in) ? in : none;
+    const Input &k = control && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) ? in : none;
     static double clock = 0;
     if ((float)clock != gTime) clock = gTime;
     clock += DT;
     gTime = (float)clock;
     gEnv.pass(gEnv.rate * DT);
+    net.tock(DT);
     gEvents.flip();
     gDash.blips.clear();
     hero.look = norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
@@ -195,6 +228,7 @@ struct Game {
     lots.step(hero.p);
     police.step(DT);
     net.place();
+    trains.step(DT);
     cars.step(DT);
     int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
     if (h >= 0 && hero.mode == PM_BOARD) {
@@ -204,6 +238,7 @@ struct Game {
       hero.p = home;
     else
       front.tally.step(DT);
+    wild.step(DT);
     beacons.list.clear();
     shopping.step(DT);  // first: at the door of a shop E is for what it sells
     deeds.step(DT);
@@ -212,6 +247,7 @@ struct Game {
     estate.step(DT);  // before the bed upstairs, which is at the same door
     missions.step(DT);
     net.step(DT);
+    mendInTime();
     nobodys();
     sane();
     prev = cur;
@@ -220,9 +256,11 @@ struct Game {
     cur.hour = gEnv.hour;
     if (hero.mode == PM_BOARD) sk8.write(cur);
     player.write(cur);
+    estate.write(cur);
     cars.write(cur);
     net.write(cur);
     life.write(cur);
+    wild.write(cur);
     police.write(cur);
     recd.push(cur);
     fx.step(cur, DT);
@@ -281,16 +319,15 @@ struct Game {
     acc = 0;
     hud.t = 0;
   }
-  // A world has opened: from the menu straight into its streets, with what the account has saved when this computer knows nothing of him.
+  // A world has opened: from the menu straight into its streets, or, after a broken line, unnoticed.
   void come() {
     net.entered = false;
-    if (mode == TITLE) {
-      if (SaveData d = saves.held; !d.begun() && !net.save.empty() && Saves::parse(net.save, d)) saves.held = d;
-      if (saves.held.begun()) saves.resume();
-      front.leave();
-      acc = DT;
+    if (!net.back) {
+      if (mode == REPLAY) endReplay();
+      net.choose(mode != TITLE);
+      if (mode == TITLE) front.leave(), acc = DT;
+      mode = PLAY;
     }
-    if (mode != REPLAY) mode = PLAY;
     net.sky();
   }
   // Keys that act on the game itself. Returns false when nothing below should see this frame's presses.
@@ -405,9 +442,11 @@ struct Game {
         cam.yaw = mcam.yaw;
       }
       if (mode == TITLE) v = front.fly(dt), sim.seat = sim.glass = false;
+      if (mode == PAUSE) estate.film(v);
       if (mode == PLAY) {
         const vec3 e = v.eye;
         missions.film(v);
+        estate.film(v);
         if (len(v.eye - e) > .05f) sim.seat = sim.glass = false;  // somebody else's camera
         saves.step(dt);
       }
@@ -452,9 +491,11 @@ struct Game {
     life.draw(b, s, v);
     police.draw(b, s, v);
     drawRiders(b, s, v);
-    net.draw(b, s, v);
+    if (mode != REPLAY) net.draw(b, s, v);
     cars.draw(s, v);
     traffic.drawSignals(b, v.eye);
+    trains.draw(b, s, v);
+    wild.draw(b, s, v);
     if (!gTown.on) harbor.draw(b, v);
     missions.draw(b, s, v);
     deeds.draw(b, s, v);
