@@ -337,6 +337,10 @@ struct WalkNet {
       End e[2];
       for (int s = 0; s < 2; s++) {
         std::vector<vec3> p;
+        if (s && r.twin) {  // the other half of the road is there, not a pavement
+          e[0].n[1] = e[1].n[0] = -1;
+          continue;
+        }
         const float sg = s ? -1.f : 1.f;
         for (float q = a;; q += 30) {
           vec3 d, c = way.at(std::min(q, b), &d);
@@ -367,8 +371,9 @@ struct WalkNet {
       const bool lit = gMap.node[k].signal;
       for (size_t i = 0; i < v.size(); i++) {
         const End &e = v[i], &f = v[(i + 1) % v.size()];
-        if (v.size() > 1 && len(node[e.n[0]].p - node[f.n[1]].p) < 26) join(e.n[0], f.n[1], TOWN, -.4f, .4f);
+        if (v.size() > 1 && e.n[0] >= 0 && f.n[1] >= 0 && len(node[e.n[0]].p - node[f.n[1]].p) < 26) join(e.n[0], f.n[1], TOWN, -.4f, .4f);
         if (v.size() == 2 && !lit) continue;
+        if (e.n[0] < 0 || e.n[1] < 0) continue;
         const int l = join(e.n[0], e.n[1], CROSS, -1.1f, 1.1f);
         if (l >= 0 && lit)
           for (int q : {l, l + 1}) link[q].nd = (int)k, link[q].ph = e.ph;
@@ -1268,6 +1273,13 @@ struct Life {
   static float bustle(vec3 p) {
     const float h = gEnv.hour;
     float a;
+    if (gTown.on) {  // down town people walk; further out they drive, and one meets somebody with a dog
+      const float k = smooth(2600, 500, len(vec2{p.x, p.z}));
+      a = lerp(.030f, .60f, k * k);
+      for (auto &q : gTown.district)
+        if (strstr(gTown.text(q.name), "UNIVERSITY")) a = std::max(a, .30f * smooth(700, 350, len(q.p - vec2{p.x, p.z})));
+      return hourly(h, a, a * (.35f + .65f * k), a * .15f) * (1 - .28f * gEnv.rain);
+    }
     if (p.x > 262 && p.x < 640 && p.z > -10 && p.z < 400)
       a = hourly(h, .97f, 1.1f, .55f);
     else if (p.x > -96 && p.x < 80 && fabsf(p.z) < 75)
