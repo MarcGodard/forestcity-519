@@ -989,7 +989,7 @@ def fixtures(c, name, roads, nodes, B):
             if i in n or any(l.distance(q) < w + .2 for l, w in pick("service", q.buffer(4))): continue
             E = np.array(c.parking[k].minimum_rotated_rectangle.exterior.coords)[:3]; e = max((E[1] - E[0], E[2] - E[1]), key=lambda v: math.hypot(*v)); o.append((LOTLIGHT, *V[i], math.atan2(e[1], e[0])))
     else: hung = set()
-    had = []
+    had = []; post = STRtree([Point(q[1:3]) for q in o]) if o else STRtree([Point(0, 0)])
     for _, l in opened(name, "board"):  # signs that stand by themselves at the road, each a line as wide as it is: those of shops, offices and schools
         P = np.array([c.xy(*p) for p in l]); m = Point((P[0] + P[-1]) / 2); d = P[-1] - P[0]; w = math.hypot(*d)
         if not 1.5 <= w <= 7: continue
@@ -998,7 +998,7 @@ def fixtures(c, name, roads, nodes, B):
         near = {B[i][1] & 63 for i in bt.query(m, predicate="dwithin", distance=60)}
         if not near & {STORE, ROW, OFFICE, CIVIC} or any(B[i][1] & 63 == CANOPY for i in bt.query(m, predicate="dwithin", distance=30)) or any(math.dist(q, m.coords[0]) < 25 for q in had): continue  # a petrol station has its own
         d /= w; w = min(1.5, w / 2) if w >= 2.4 else 1.0; l = LineString(road["p"]); q = l.interpolate(l.project(m)); v = np.array([m.x - q.x, m.y - q.y]); x, z = offroad(m.x, m.y, 3.6 + w * abs(float(d @ v)) / math.hypot(*v)); g = LineString([(x - d[0] * w, z - d[1] * w), (x + d[0] * w, z + d[1] * w)])
-        if len(bt.query(g.buffer(.5), predicate="intersects")) or not all(stands(*q) for q in g.coords) or any(l.distance(g) < v + .4 for l, v in pick("service", g.buffer(5))): continue
+        if len(bt.query(g.buffer(.5), predicate="intersects")) or len(post.query(g, predicate="dwithin", distance=.6)) or not all(stands(*q) for q in g.coords) or any(l.distance(g) < v + .4 for l, v in pick("service", g.buffer(5))): continue
         had.append((x, z)); o.append((BOARD if w > 1.1 else BOARD2, x, z, math.atan2(d[1], d[0])))
     for x, z, t in lamps:
         if (x, z) in hung: continue

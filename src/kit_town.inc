@@ -782,15 +782,17 @@
       const float roofs = h.kind == TB_HOUSE ? h.era == TA_POSTWAR ? .7f : late_ ? 1 : .4f : 0;
       if (r.chance(roofs)) {  // chimney: of the older ones up the side wall, of the new ones a pipe
         MB m = mb();
-        const float W = 2 * bx.b, out = bx.b * .7f + 1;
+        const float W = 2 * bx.b, out = bx.b * (late_ ? .52f : .45f) + (late_ ? .5f : .8f);
         const int n = std::max(1, (int)(W / 4.2f));  // windows there, see houseWindows()
         const bool side = h.era == TA_POSTWAR && home < 0;
-        m.X = mAt({bx.c.x, CURB + H, bx.c.y}, atan2f(bx.u.y, bx.u.x)) * mTrans({side ? bx.a : bx.a * .7f, 0, !side ? late_ ? bx.b * .3f : 0 : n == 1 ? W * .25f : n & 1 ? W / (2 * n) : 0});
+        const vec2 face = (h.p[h.main % h.p.size()] + h.p[(h.main + 1) % h.p.size()]) * .5f - bx.c;
+        const float end = dot(face, bx.u) > 0 ? -1 : 1;  // not the one on the street
+        m.X = mAt({bx.c.x, CURB + H, bx.c.y}, atan2f(bx.u.y, bx.u.x)) * mTrans({(side ? bx.a : bx.a * .7f) * end, 0, !side ? late_ ? bx.b * .3f : 0 : n == 1 ? W * .25f : n & 1 ? W / (2 * n) : 0});
         m.st = late_ ? S(0x8a8e90, M_METAL, .5f, 0, .3f) : S(br && h.era == TA_POSTWAR ? wall : 0x8a4a3a, M_BRICK, .9f, 0, .6f);
         if (late_)
           m.cyl({0, 0, 0}, {0, out, 0}, .075f, .075f, 6);
         else
-          m.bbox({side ? -.3f : -.35f, side ? -H - .8f : 0, -.4f}, {side ? .4f : .35f, out, .4f}, 4);
+          m.bbox({side && end > 0 ? -.3f : -.4f, side ? -H - .8f : 0, -.4f}, {side && end < 0 ? .3f : .4f, out, .4f}, 4);
       }
     }
   }
