@@ -675,6 +675,18 @@
     const float g = w > (h.era == TA_NEW ? 7.5f : 11) && h.era != TA_POSTWAR ? 4.9f : 2.6f;
     return {g, std::max(w * .62f, g + 1.45f)};
   }
+  // The way into a block of flats: glass under a slab. z: how far before the wall the glass is; well before it, a frame hides what is behind.
+  void flatsDoor(MB &m, float x, unsigned trim, int seed, float z) {
+    if (z > .1f) m.st = S(rgb(trim) * .8f, M_STONE, .7f, 0, 1), m.bbox({x - 1.55f, 0, 0}, {x + 1.55f, 2.7f, z - .03f}, 16);
+    m.st = S(seed & 1 ? 0x2c3a42 : 0x34403c, M_PLAIN, .12f);
+    m.quad({x - 1.4f, 0, z}, {x + 1.4f, 0, z}, {x + 1.4f, 2.6f, z}, {x - 1.4f, 2.6f, z});
+    m.st = S(0xb4b8ba, M_METAL, .4f);  // two leaves, a pane on either side, a light above
+    for (float a : {-1.4f, -.86f, -.04f, .78f, 1.32f}) m.bbox({x + a, 0, z}, {x + a + .08f, 2.6f, z + .06f}, 16);
+    m.bbox({x - 1.4f, 2.12f, z}, {x + 1.4f, 2.2f, z + .05f}, 16);
+    for (float a : {-.16f, .16f}) m.bbox({x + a - .02f, .85f, z + .02f}, {x + a + .02f, 1.35f, z + .1f}, 16);
+    m.st = S(trim, M_STONE, .7f, 0, 1);
+    m.bbox({x - 2, 2.7f, 0}, {x + 2, 2.95f, 1.8f}, 16);
+  }
   static Finish siding(unsigned c) { return S(c, M_CORRUGATE, .8f, 0, 1); }
   // What is before the door, by age: a small roof on two posts, a porch beside the garage, a skirt of roof between the storeys.
   void townEntrance(MB &m, const TownHouse &h, float w, float F, vec2 g, unsigned trim, Finish roof) {
@@ -978,10 +990,7 @@
         continue;
       }
       if (h.kind == TB_FLATS && front && fine && w > 5) {  // way in
-        m.st = S(0xffffff, M_WINDOW, .1f);
-        m.quadUV({w * .5f - 1.4f, 0, .05f}, {w * .5f + 1.4f, 0, .05f}, {w * .5f + 1.4f, 2.6f, .05f}, {w * .5f - 1.4f, 2.6f, .05f}, {h.seed * 3.1f, 0, h.seed * 3.1f + 2.8f, 2.6f});
-        m.st = S(l.trim, M_STONE, .7f, 0, 1);
-        m.bbox({w * .5f - 2, 2.7f, 0}, {w * .5f + 2, 2.95f, 1.8f}, 16);
+        flatsDoor(m, w * .5f, l.trim, h.seed, .05f);
       }
       m.st = wallOf(l);
       flatWall(m, 0, w, 0, l.floors ? .5f : total);

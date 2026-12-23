@@ -315,7 +315,7 @@ struct Places {
   std::function<void()> dipDo;
   long spent = 0, earned = 0;
   int hues = 0;
-  bool rented = true;  // the place he sleeps at
+  int rented = 1;  // the place he sleeps at. 1: the flat he began with, 2: another he rents, 0: his own
   // the jump he is in the middle of
   int fly = -1;
   float airT = 0, landT = -1;
@@ -816,7 +816,7 @@ struct Places {
         if (hero.heat > 0)
           gDash.hint(rented ? "Not with the police behind you. Your landlady has rules." : "Not with the police behind you.", .2f);
         else {
-          gDash.hint(rented ? "E: go upstairs, sleep six hours" : "E: sleep six hours in your own bed", .2f);
+          gDash.hint(rented == 1 ? "E: go upstairs, sleep six hours" : rented ? "E: go in, sleep six hours" : "E: sleep six hours in your own bed", .2f);
           if (gKeys.act) {
             gKeys.act = false;
             dip([] {

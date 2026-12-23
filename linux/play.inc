@@ -9,6 +9,7 @@
 //   busstop  puts the bus he drives on a shift 24 m before its next stop, rolling; busstop=k the first in use from the k-th on
 //   stall  puts him in the middle of the nearest row of a parking lot, facing in
 //   home=i,k  into house i for sale, before its k-th bed or toilet
+//   live=x,z,k  opens the map with the cursor there, k pixels a metre (h moves in)    lives  tells where he lives    title  back to the title    load=n  goes on from $GRIDLOCK_SAVES/n.txt    bye  takes leave of the server    census  counts the dwellings one can move to
 //   jail  arrests him    ruins  counts what is broken, once a second (give a span)
 //   gaps  tells of raised roads that do not meet the next one
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
@@ -73,7 +74,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -276,6 +277,37 @@ struct Take {
           mcam.yaw = cam.yaw = hero.yaw;
           fprintf(stderr, "home %s: %s, %.1f m away\n", h.street.c_str(), bed ? "bed" : "toilet", len(flat(d)));
         }
+    } else if (c.what == "load") {
+      std::string t(1 << 16, 0);
+      FILE *f = fopen((saves.dir + fmt("/%d.txt", (int)n[0])).c_str(), "rb");
+      t.resize(f ? fread(&t[0], 1, t.size(), f) : 0);
+      if (f) fclose(f);
+      SaveData d;
+      fprintf(stderr, "load: %s\n", Saves::parse(t, d) ? "read" : "no save");
+      saves.held = d, saves.resume();
+    } else if (c.what == "bye") {
+      net.bye();
+    } else if (c.what == "census") {
+      int n_[14] = {}, no[14] = {}, far_ = 0;
+      for (int i = 0; i < gTown.nx * gTown.nz; i++)
+        for (auto &h : gTown.get(i % gTown.nx, i / gTown.nx).house)
+          if (Kit::dwelling(h)) {
+            Kit::Home o;
+            n_[h.kind]++;
+            if (!Kit::homeAt(h, o)) {
+              if (no[h.kind]++ % 200 == 0) fprintf(stderr, "census: nobody lives at %.0f %.0f, kind %d\n", h.p[0].x, h.p[0].y, h.kind);
+            } else
+              far_ += gMap.nearest(o.at(0, 0, 0), nullptr, {0, 0, 0}, false, 90) < 0;
+          }
+      fprintf(stderr, "census: houses %d (%d not), rows %d (%d not), flats %d (%d not), %d with no lane near\n", n_[TB_HOUSE], no[TB_HOUSE], n_[TB_ROW], no[TB_ROW], n_[TB_FLATS], no[TB_FLATS], far_);
+    } else if (c.what == "title") {
+      game.mode = Game::TITLE, front.title = true;
+    } else if (c.what == "live") {
+      if (game.mode != Game::PAUSE) game.mode = Game::PAUSE, front.openMap(true);
+      chart.look = {n[0], n[1]}, chart.mag = chart.magTo = n[2];
+    } else if (c.what == "lives") {
+      fprintf(stderr, "lives: %s%s, last deed %s of %zu, moved %d, $%ld, bed %.1f %.1f, ride %.1f %.1f, he %.1f %.1f, aim %d %s, map says %s\n", estate.renting ? "rents " : estate.home >= 0 ? "owns " : "first flat", estate.renting ? estate.rent.street.c_str() : estate.home >= 0 ? Homes::all()[estate.home].street.c_str() : "",
+              estate.deeds.empty() ? "none" : estate.deeds.back().c_str(), estate.deeds.size(), estate.moved, hero.cash, SAFE.p.x, SAFE.p.z, AT_RIDE.x, AT_RIDE.z, hero.p.x, hero.p.z, (int)estate.aim.kind, estate.aim.h.street.c_str(), chart.flash.c_str());
     } else if (c.what == "jail") {
       hero.busted = true, hero.deadT = 0;
     } else if (c.what == "mend") {

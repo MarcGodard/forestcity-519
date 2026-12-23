@@ -75,7 +75,7 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Q in a car | Radio off and on |
 | C | Next camera; in a car the fourth one is the driver's seat |
 | Shift, X in a car | Gear up, gear down (with Options, Gearbox, Manual) |
-| M | Open the city map |
+| M | Open the city map. There, H or the right mouse button makes the house under the cursor your home |
 | Z | Replay the last trick, stunt or crash |
 | Tab | Show all controls |
 | Esc | Pause |

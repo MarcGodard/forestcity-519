@@ -930,6 +930,26 @@ struct Chart {
     Ink::Turn t(ink, q.x, q.y, rot);
     ink.text(f, sz, q.x, q.y, c, s, 0, fx);
   }
+  // Buildings, from where they can be told apart; lighter those one can live in. A tile nobody has asked for yet takes a moment to unpack: two a picture.
+  static constexpr float CLOSE = 1.3f;
+  const char *leave = "Back";  // what M does
+  void houses() {
+    const float hx = ink.W * .5f / mag + 20, hz = ink.H * .5f / mag + 20;
+    int fresh = 0;
+    for (int b = gTown.iz(look.y - hz); b <= gTown.iz(look.y + hz); b++)
+      for (int a = gTown.ix(look.x - hx); a <= gTown.ix(look.x + hx); a++) {
+        if (!gTown.tile[(size_t)b * gTown.nx + a].load() && fresh++ > 1) continue;
+        for (auto &h : gTown.get(a, b).house) {
+          if (h.y0 > 0 || h.p.empty() || fabsf(h.p[0].x - look.x) > hx + 40 || fabsf(h.p[0].y - look.y) > hz + 40) continue;
+          const vec4 c = Ink::C(Kit::dwelling(h) || gTown.looks[h.look].has("home") ? 0x8c7f69 : 0x5e5a66);
+          for (auto &q : h.part) {
+            std::vector<vec2> p;
+            for (uint8_t i : q) p.push_back(eye.to(h.p[i]));
+            if (p.size() > 2) ink.poly(p, c);
+          }
+        }
+      }
+  }
   void big(const Snap &s, float dt) {
     clock += dt;
     const float t = (float)clock, W_ = ink.W, H = ink.H, a = smooth(0, .22f, openT);
@@ -937,6 +957,7 @@ struct Chart {
     routing(dt, s.pos, {0, 0, 0});
     ink.box(0, 0, W_, H, 0, Ink::C(WATER));
     render(eye, 0);
+    if (gTown.on && mag > CLOSE) houses();
     used.clear();
     const float k = mag;
     // panels first, so that names keep clear of them
@@ -1138,7 +1159,8 @@ struct Chart {
     };
     for (auto &e :
          {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"ENTER", gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
-          K{"R", "Find me"}, K{"M", "Back"}}) {
+          K{"H", "Live here"}, K{"R", "Find me"}, K{"M", leave}}) {
+      if (*e.k == 'H' && !gTown.on) continue;
       x += ink.keys(x, y, e.k, 13) + 8;
       ink.text(FN_BODY, 16, x, y, Ink::C(Ink::PAPER), e.d);
       x += ink.width(FN_BODY, 16, e.d) + 24;

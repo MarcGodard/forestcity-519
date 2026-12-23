@@ -5,11 +5,20 @@
 //      what they cost, the card at the door, and what it means to own one: he
 //      sleeps there, wakes there when he comes back to the game, and what he
 //      drives waits outside. Every offer is made up.
+//      Any other dwelling of the city can be rented from the map (H): the same
+//      without the rooms. Where he lives is nobody else's business: it is in
+//      his save and in nothing that goes to other players.
 // ============================================================================
 
 static void estate_wake();
 struct Homes {
-  std::vector<std::string> deeds;  // "x z paid": front door and down payment, the one he lives in last. Not an index: a new bake deals them anew
+  std::vector<std::string> deeds;  // "x z paid": front door and down payment, not an index: a new bake deals them anew. Where he lives comes last, and that may also be "x z rent" or "flat"
+  int home = -1;           // the house of his own he lives in
+  bool renting = false;    // or he rents this one; neither: the flat he began with
+  Kit::Home rent;
+  int moved = 0;           // the first time is free
+  bool asked = false, astray = false;  // astray: a new map has nothing where he lived
+  static constexpr long VAN = 100;
   int card = -1, first = -1;       // whose card is up; where theirs begin in chart.fixed
   float cardA = 0, signT = 0;
   long back = 0;  // down payments on houses a newer map no longer has
@@ -20,10 +29,11 @@ struct Homes {
 
   static const std::vector<Kit::Home> &all() { return Kit::homes(); }
   static std::string key(const Kit::Home &h) { return fmt("%d %d %ld", (int)roundf(h.door.x), (int)roundf(h.door.y), h.down()); }
+  static bool rental(const std::string &k) { return k.size() > 5 && !k.compare(k.size() - 5, 5, " rent"); }
   static int find(const std::string &k) {
     float x, z, best = 4;
     int o = -1;
-    if (sscanf(k.c_str(), "%f %f", &x, &z) == 2)
+    if (sscanf(k.c_str(), "%f %f", &x, &z) == 2 && !rental(k))
       for (size_t i = 0; i < all().size(); i++)
         if (const float d = len(all()[i].door - vec2{x, z}); d < best) best = d, o = (int)i;
     return o;
@@ -50,7 +60,7 @@ struct Homes {
         const TownClass t = gTown.at(q.x, q.z);
         paved &= t == TC_LOT || t == TC_PAVED;
       }
-      if (paved) return yaw = h.yaw(), p;
+      if (paved) return yaw = h.yaw(), vec3{p.x, std::max(p.y, gTown.lift(p.x, p.z) + 1), p.z};
     }
     float s = 0;
     const vec3 door = h.at(0, 0, 0);
@@ -72,29 +82,130 @@ struct Homes {
         for (int k = t->prop0; k < t->prop0 + t->nprop; k++)
           if (Prop &q = W.props[k]; q.kind == PR_FORSALE && q.tag != tag && len(vec2{q.p.x, q.p.z} - h.door) < 14) q.tag = tag, W.label(q);
   }
-  void live(int i) {  // i: where from now on, -1: where he began
+  // From where on: a house of his own (all()[own]), one he rents (h alone), or with neither the flat he began with.
+  void live(const Kit::Home *h, int own = -1) {
     vec3 at = ride0;
     float yaw = rideYaw0;
-    places.rented = i < 0;
-    if (i < 0)
+    if (h && own < 0) rent = Kit::Home(*h);
+    home = own, renting = h && own < 0;
+    places.rented = !h ? 1 : renting ? 2 : 0;
+    std::string k = "flat";
+    if (!h)
       SAFE = flat0;
     else {
-      const Kit::Home &h = all()[i];
-      SAFE.name = h.street.c_str();
-      SAFE.p = porch(h);
-      SAFE.yaw = h.yaw() + PI;
-      at = kerb(h, yaw);
-      const std::string k = key(h);
-      for (size_t q = 0; q < deeds.size(); q++)
-        if (find(deeds[q]) == i) deeds.erase(deeds.begin() + q--);
-      deeds.push_back(k);
+      SAFE.p = renting ? doorstep(*h) : porch(*h);
+      SAFE.yaw = h->yaw() + PI;
+      at = kerb(*h, yaw);
+      k = renting ? fmt("%.1f %.1f rent", h->door.x, h->door.y) : key(*h);
     }
+    for (size_t q = 0; q < deeds.size(); q++)
+      if (const int f = find(deeds[q]); f < 0 || f == own) deeds.erase(deeds.begin() + q--);
+    if (h || !deeds.empty()) deeds.push_back(k);
     if (len(at - AT_RIDE) > 1) {  // his car comes along
       auto &g = missions.gift;
       if (!missions.giftGone && g.i >= 0 && cars.v[g.i].on && cars.v[g.i].gen == g.gen && g.i != hero.veh) cars.remove(g.i);
       g = {};
     }
     AT_RIDE = at, YAW_RIDE = yaw;
+  }
+  static vec3 doorstep(const Kit::Home &h) {
+    const vec3 p = h.at(-1.1f, 1, 0);
+    return {p.x, std::max(p.y, gTown.lift(p.x, p.z) + 1), p.z};
+  }
+  // Stands him outside home, his eyes on his own front door if he has one.
+  void wake() const {
+    const vec3 p = SAFE.p + yawDir(SAFE.yaw) * (renting ? 3.4f : 2.6f);
+    W.stream(p, {0, 0, 0}, true);
+    player.fadeT = 0;
+    player.toFoot(Player::freeNear(onLand(p), p.y + .5f), renting || home >= 0 ? wrapPi(SAFE.yaw + PI) : 0);
+    player.board = true;
+    mcam.yaw = cam.yaw = hero.yaw;
+  }
+
+  // ---- moving, from the big map ----
+  struct Aim {
+    enum Kind { NONE, FAR_OFF, NO_WAY, FLAT, OPEN, RENT } kind = NONE;
+    int i = -1;
+    const char *what = "";
+    Kit::Home h;
+  } aim;
+  void point(vec2 w, float k) {  // what the cursor is on: w the place, k pixels a metre
+    aim = Aim();
+    if (!gTown.on) return;
+    if (len(vec2{flat0.p.x, flat0.p.z} - w) * k < 13) {
+      aim.kind = Aim::FLAT;
+      aim.h.street = gMap.nameAt(flat0.p), aim.h.area = districtName(districtAt(flat0.p));
+      return;
+    }
+    float best = 13 / k;
+    for (size_t i = 0; i < all().size(); i++)
+      if (const float d = len(all()[i].door - w); d < best) best = d, aim.i = (int)i;
+    const TownHouse *t = nullptr;
+    if (aim.i < 0 && k <= Chart::CLOSE) return void(aim.kind = Aim::FAR_OFF);
+    if (aim.i < 0) {
+      best = 7 / k;
+      Kit::housesNear(w, best, [&](const TownHouse &h) {
+        if (!Kit::dwelling(h) && !gTown.looks[h.look].has("home")) return;
+        if (const float d = Kit::houseOff(h, w); d < best) best = d, t = &h;
+      });
+      if (!t) return;
+      aim.i = Kit::homeOf(*t);
+    }
+    if (aim.i >= 0) return void((aim.kind = Aim::OPEN, aim.h = all()[aim.i]));
+    aim.kind = Kit::homeAt(*t, aim.h) ? Aim::RENT : Aim::NO_WAY;
+    aim.what = t->kind == TB_HOUSE ? "HOUSE TO RENT" : t->kind == TB_ROW ? "FLAT OVER THE SHOPS" : "FLAT TO RENT";
+  }
+  bool here(const Aim &a) const { return a.kind == Aim::FLAT ? !renting && home < 0 : a.kind == Aim::OPEN ? home == a.i : a.kind == Aim::RENT && renting && len(rent.door - a.h.door) < .5f; }
+  long fee() const { return moved ? VAN : 0; }
+  const char *bar() const {  // why he cannot move just now
+    if (hero.heat > 0) return "Not with the police behind you.";
+    if (hero.dead || hero.busted) return "Not now.";
+    if (missions.cur >= 0) return "Finish the job first.";
+    return hero.cash < fee() ? "The moving van is $100." : nullptr;
+  }
+  bool move(std::string &say) {  // to what the cursor is on
+    static const char *const no[] = {"NO HOUSE HERE", "ZOOM IN TO SEE THE HOUSES", "NOBODY CAN LIVE THERE"};
+    const char *q = aim.kind <= Aim::NO_WAY ? no[aim.kind] : here(aim) ? "YOU LIVE HERE" : aim.kind == Aim::OPEN && !owns(aim.i) ? "BUY IT AT ITS DOOR" : bar();
+    if (q) return say = q, false;
+    if (fee()) places.spend(fee());
+    moved++, asked = true;
+    const vec3 was = SAFE.p;
+    live(aim.kind == Aim::FLAT ? nullptr : &aim.h, aim.kind == Aim::OPEN ? aim.i : -1);
+    for (auto &b : gDash.blips)  // the map stands still
+      if (b.icon == BI_FRIEND && len(b.p - was) < .1f) b.p = SAFE.p;
+    snd.play(SX_CATCH, .6f, 0, 1.2f);
+    say = "THIS IS HOME NOW";
+    return true;
+  }
+  void mapCard(vec2 at, bool first) const {
+    const vec4 dark = Ink::C(0x24282c), soft = Ink::C(0x6a665c);
+    if (first) {
+      const float w = 600, x = (ink.W - w) * .5f, y = 48;
+      ink.plate(x, y, w, 104, .9f);
+      ink.text(FN_STEN, 25, ink.W * .5f, y + 24, Ink::C(Ink::CAB), "WHERE DO YOU WANT TO LIVE?", 0);
+      ink.text(FN_BODY, 16, ink.W * .5f, y + 47, Ink::C(Ink::PAPER), "Zoom in, point at a house and press H, or click the right button.", 0);
+      ink.text(FN_BODY, 16, ink.W * .5f, y + 67, Ink::C(Ink::PAPER), "M keeps the flat you have. You can move later, here on the map.", 0);
+      ink.text(FN_BODY, 16, ink.W * .5f, y + 87, Ink::C(Ink::DUST), "Nobody is told which house it is, but others see you when you stand there.", 0);
+    }
+    if (aim.kind < Aim::FLAT) return;
+    const bool home_ = here(aim), sale = aim.kind == Aim::OPEN && !owns(aim.i);
+    const char *no = home_ || sale ? nullptr : bar();
+    const float w = 286, H = 128, x = clampf(at.x + 22, 8, ink.W - w - 8), y = at.y + 18 + H > ink.H - 66 ? at.y - 18 - H : at.y + 18;
+    ink.shade(x - 5, y - 2, w + 10, H + 10, 12, 12, Ink::C(0, .5f));
+    ink.box(x, y, w, H, 9, Ink::C(0xf6f1e4));
+    const vec4 top = Ink::C(sale ? 0x9a2430 : 0x2f7a48);
+    ink.box(x, y, w, 32, 9, top), ink.box(x, y + 16, w, 16, 0, top);
+    ink.icon(IC_HOME, x + 20, y + 16, 18, Ink::C(Ink::PAPER));
+    ink.text(FN_CAPS, 15.5f, x + 36, y + 16.5f, Ink::C(Ink::PAPER), home_ ? "YOUR HOME" : sale ? "FOR SALE" : aim.kind == Aim::OPEN ? "YOUR HOUSE" : aim.kind == Aim::FLAT ? "THE FIRST FLAT" : aim.what);
+    ink.fit(FN_CAPS, 19, x + 16, y + 53, dark, aim.h.street, w - 32);
+    ink.fit(FN_BODY, 15, x + 16, y + 75, soft, aim.h.area, w - 32);
+    if (home_ || sale || no)
+      ink.fit(FN_BODY, 16, x + 16, y + 104, no ? Ink::C(0x9a2430) : dark, home_ ? "You start, sleep and park here." : sale ? "Buy it at its door, $" + commas(aim.h.down()) + " down." : std::string(no), w - 32);
+    else {
+      ink.key(x + 16, y + 104, "H", 14, Ink::CAB);
+      ink.text(FN_BODY, 17, x + 48, y + 104, dark, "Live here");
+      ink.text(FN_BODY, 15, x + w - 16, y + 104, soft, fee() ? "$" + commas(fee()) + " for the van" : std::string("the first move is free"), 1);
+    }
   }
   void paint() {
     for (size_t i = 0; i < all().size(); i++) {
@@ -105,13 +216,31 @@ struct Homes {
   }
   void restore(const std::vector<std::string> &d) {  // from the save
     deeds.clear();
+    astray = false;
     for (auto &k : d)
       if (find(k) >= 0)
         deeds.push_back(k);
       else if (long paid = 0; sscanf(k.c_str(), "%*f %*f %ld", &paid) == 1)
         back += paid;
     paint();
-    live(deeds.empty() ? -1 : find(deeds.back()));
+    Kit::Home h;
+    if (!d.empty() && rental(d.back())) {
+      if (near(d.back(), h)) return live(&h);
+      astray = true;
+    }
+    const int i = d.empty() || deeds.empty() || rental(d.back()) || d.back() == "flat" ? -1 : find(deeds.back());
+    live(i < 0 ? nullptr : &all()[i], i);
+  }
+  static bool near(const std::string &k, Kit::Home &h) {  // the house he rented, or on another map the one nearest to where it was
+    vec2 p;
+    if (!gTown.on || sscanf(k.c_str(), "%f %f", &p.x, &p.y) != 2 || !(p.x > gTown.x0 && p.x < gTown.x1 && p.y > gTown.z0 && p.y < gTown.z1)) return false;
+    float best = 80;
+    Kit::housesNear(p, best, [&](const TownHouse &t) {
+      Kit::Home q;
+      if (!Kit::dwelling(t) || Kit::houseOff(t, p) > best || !Kit::homeAt(t, q)) return;
+      if (const float d = len(q.door - p); d < best) best = d, h = q;
+    });
+    return best < 80;
   }
   // ---- lying down and sitting down: he is seen from a corner of the room, any key gets him up ----
   struct Pause {
@@ -198,6 +327,7 @@ struct Homes {
   void step(float dt) {
     lounge(dt);
     if (back > 0) places.pay(back, "Your old house is off the map. Your down payment came back."), back = 0;
+    if (astray) gDash.say("YOUR HOUSE IS GONE", "It is not on the new map. You are back in the first flat.", SALE, 6), astray = false;
     int at = -1;
     if (hero.mode == PM_FOOT && !hero.dead && !hero.busted)
       for (size_t i = 0; i < all().size() && at < 0; i++) {
@@ -209,15 +339,21 @@ struct Homes {
       }
     if (at >= 0) card = at;
     cardA = damp(cardA, at >= 0 ? 1.f : 0.f, 10, dt);
-    if (!deeds.empty()) rest();
+    if (home >= 0) rest();
     if ((signT -= dt) < 0) {
       signT = 1;
-      for (auto &k : deeds) board(find(k));
+      for (auto &k : deeds)
+        if (const int i = find(k); i >= 0) board(i);
     }
     if (at < 0) return;
-    if (at >= 0 && owns(at)) {  // the next time he sleeps, it is here
-      if (find(deeds.back()) != at) live(at);
-      return;
+    if (owns(at)) {
+      if (home == at || !gKeys.act) return;
+      gKeys.act = false;
+      if (const char *no = bar()) return gDash.hint(no, 2.5f);
+      if (fee()) places.spend(fee());
+      moved++, asked = true;
+      live(&all()[at], at);
+      return gDash.say("HOME AGAIN", "You sleep here now, and your ride waits outside.", MINE, 4);
     }
     const Kit::Home &h = all()[at];
     if (!gKeys.act) return;
@@ -226,7 +362,7 @@ struct Homes {
       gDash.hint("Nobody sells a house to a man with a siren behind him.", 2.5f);
     else if (places.spend(h.down())) {
       deeds.push_back(key(h));
-      live(at);
+      live(&h, at);
       paint();
       snd.play(SX_CATCH, .6f, 0, 1.2f);
       gDash.say("WELCOME HOME", h.street + " is yours. The bank owns the other 98 percent.", MINE, 5);
@@ -234,9 +370,7 @@ struct Homes {
   }
   // The light that marks a bed for the night: at the door, and once he is in, before the best bed of the house.
   void rest() {
-    const int i = find(deeds.back());
-    if (i < 0) return;
-    const Kit::Home &h = all()[i];
+    const Kit::Home &h = all()[home];
     vec3 q;
     SAFE.p = porch(h);
     if (len(h.door - vec2{hero.p.x, hero.p.z}) > 25 || !h.inside(hero.p, q) || q.x < 1.8f) return;
@@ -278,7 +412,11 @@ struct Homes {
     }
     float q = y + 212;
     for (auto &l : lines) ink.text(FN_BODY, 17, x + 20, q, dark, l), q += 22;
-    if (mine)
+    if (mine && home != card) {
+      ink.key(x + 20, q + 12, "E", 15, Ink::CAB);
+      ink.text(FN_BODY, 18, x + 54, q + 12, dark, "Live here again");
+      if (fee()) ink.text(FN_BODY, 14, x + w - 18, q + 12, soft, "$" + commas(fee()) + " for the van", 1);
+    } else if (mine)
       ink.text(FN_BODY, 17, x + 20, q + 12, Ink::C(0x2f7a48), "Sleep here, and your ride waits outside.");
     else {
       ink.key(x + 20, q + 12, "E", 15, Ink::CAB);

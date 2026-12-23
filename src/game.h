@@ -323,9 +323,16 @@ struct Game {
     net.entered = false;
     if (!net.back) {
       if (mode == REPLAY) endReplay();
-      net.choose(mode != TITLE);
-      if (mode == TITLE) front.leave(), acc = DT;
+      const bool fresh = mode == TITLE;
+      net.choose(!fresh);
+      if (fresh) front.leave(), acc = DT;
       mode = PLAY;
+      if (gTown.on && !estate.asked && !estate.moved && estate.deeds.empty() && !estate.bar()) {  // his first time among others: where does he want to live?
+        mode = PAUSE;
+        front.openMap(true);
+        front.settle = fresh ? 1 : 2;
+        memset(in.hit, 0, sizeof in.hit);
+      }
     }
     net.sky();
   }
