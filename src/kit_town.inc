@@ -329,7 +329,7 @@
         m.st = S(trim, M_PLAIN, .6f);
         m.bbox({dx - .66f, .4f, 0}, {dx + .66f, 2.66f, .16f}, 20);  // stands out further than the coarse meshes round off (LOD_SIZE), else it sinks into the wall
         m.st = S(dc[r.i(5)], M_PLAIN, .45f);
-        m.bbox({dx - dw * .5f, .4f, .16f}, {dx + dw * .5f, 2.5f, fine ? .18f : .33f}, 20);
+        m.bbox({dx - dw * .5f, .4f, .16f}, {dx + dw * .5f, 2.5f, fine ? .21f : .33f}, 20);
         if (fine) {
           m.st = S(0xa09c92, M_STONE, .85f, 0, .5f);
           m.bbox({dx - .9f, 0, 0}, {dx + .9f, .4f, 1.2f}, 16);
@@ -347,11 +347,11 @@
           if (fine) {
             m.st = S(trim, M_PLAIN, .6f);
             const float a = x - ww * .5f, b = x + ww * .5f, t = .1f;  // four boards, not a plate: from afar glass and plate would share one plane
-            m.bbox({a - t, y - t, 0}, {b + t, y, .07f}, 16);
-            m.bbox({a - t, y + wh, 0}, {b + t, y + wh + t, .07f}, 16);
-            m.bbox({a - t, y, 0}, {a, y + wh, .07f}, 28);
-            m.bbox({b, y, 0}, {b + t, y + wh, .07f}, 28);
-            m.bbox({a, y + wh * .5f - .03f, 0}, {b, y + wh * .5f + .03f, .06f}, 19);
+            m.bbox({a - t, y - t, 0}, {b + t, y, .1f}, 16);
+            m.bbox({a - t, y + wh, 0}, {b + t, y + wh + t, .1f}, 16);
+            m.bbox({a - t, y, 0}, {a, y + wh, .1f}, 28);
+            m.bbox({b, y, 0}, {b + t, y + wh, .1f}, 28);
+            m.bbox({a, y + wh * .5f - .03f, 0}, {b, y + wh * .5f + .03f, .086f}, 19);
           }
           m.st = S(0xffffff, M_WINDOW, .1f);
           const float u = k * 3.1f + (3.1f - ww) * .5f + (h.seed % 97 * 7 + e) * 31.f, v = y - f * F + f * 3;
@@ -519,7 +519,7 @@
     for (int i = 0; i < n; i++) {  // parapet
       const vec2 a = l.p[i], b = l.p[(i + 1) % n];
       const float w = len(b - a);
-      if (w < .3f) continue;
+      if (w < .3f || (h.kind == TB_ROW && l.floors && w > 9 && l.face[i] >= FC_STREET)) continue;  // townRow has put up its own
       const vec3 rr{(b.x - a.x) / w, 0, (b.y - a.y) / w};
       MB m = facade({a.x, CURB + total, a.y}, rr, cross(rr, vec3{0, 1, 0}));
       m.st = S(rgb(h.kind == TB_ROW ? l.wall : l.trim) * .95f, M_STONE, .9f, 0, .5f);
@@ -577,10 +577,10 @@
       p.st = wallOf(q);
       flatWall(p, 0, w, total, total + .7f + up, .02f);
       p.quad({w, total, -.3f}, {0, total, -.3f}, {0, total + .7f + up, -.3f}, {w, total + .7f + up, -.3f});
-      for (float s : {0.f, w}) p.quad({s, total, -.3f}, {s, total, .02f}, {s, total + .7f + up, .02f}, {s, total + .7f + up, -.3f}), p.quad({s, total, .02f}, {s, total, -.3f}, {s, total + .7f + up, -.3f}, {s, total + .7f + up, .02f});
+      for (float s : {.02f, w - .02f}) p.quad({s, total, -.3f}, {s, total, .02f}, {s, total + .7f + up, .02f}, {s, total + .7f + up, -.3f}), p.quad({s, total, .02f}, {s, total, -.3f}, {s, total + .7f + up, -.3f}, {s, total + .7f + up, .02f});
       p.st = S(trim, M_PLAIN, .75f);
       const float d = r.r(.25f, .6f), y = total + .35f + up;
-      p.bbox({.03f, y, -.3f}, {w - .03f, y + .38f, d}, 0);
+      p.bbox({.07f, y, -.36f}, {w - .07f, y + .38f, d}, 0);
       if (fine) {
         for (float x = .3f; x < w - .2f; x += .75f) p.bbox({x - .08f, y - .4f, 0}, {x + .08f, y, d * .8f}, 16);
         p.st = wallOf(q, .92f);

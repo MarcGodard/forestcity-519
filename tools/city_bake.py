@@ -86,7 +86,7 @@ def frame(g, face):
 
 def part(c, g, spec, p):
     """Outline of one more volume of a building: "inset" metres in from the outline, "poly" points from the city centre (x east, z south), or "box" [forward, right, depth, width] from the middle. Metres."""
-    if "poly" in p: q = Polygon(p["poly"])
+    if "poly" in p: q = Polygon(p["poly"]).buffer(-p.get("inset", 0), join_style=2)
     elif "box" in p:
         o, u = frame(g, spec.get("face")); v = np.array([-u[1], u[0]]); f, r, d, w = p["box"]
         q = Polygon([o + u * (f + i * d / 2) + v * (r + j * w / 2) for i, j in ((1, 1), (1, -1), (-1, -1), (-1, 1))])
@@ -523,6 +523,16 @@ def buildings(c, roads):
         for r in pool.imap(work, [el[i:i + 1500] for i in range(0, len(el), 1500)]): B += r
     cut_ = [b for b in B if b[0] is None]; B = [b for b in B if b[0] is not None]
     print(f"  in the street: {len(cut_)} buildings, {sum(not b[3] for b in cut_)} taken out, the rest cut back; worst", [(b[4], round(b[1])) for b in sorted(cut_, key=lambda b: -b[1])[:8]])
+    # where two outlines lie over each other the lower building draws in a hand's breadth: two walls in one plane flicker
+    ot = STRtree([b[0] for b in B]); drawn = 0
+    for i, b in enumerate(B):
+        for j in ot.query(b[0], predicate="intersects"):
+            o = B[j]
+            if j == i or o[8:10] == b[8:10] or (o[2], j) < (b[2], i) or b[0].intersection(o[0]).area < .5: continue
+            g = b[0].buffer(-.08, join_style=2)
+            if g.geom_type == "Polygon" and g.area > 9: B[i] = (orient(g, 1), *b[1:]); drawn += 1
+            break
+    print(f"  overlapping outlines drawn in: {drawn}")
     on = [b for b in B if any(b[0].intersection(kerb[i].buffer(-.9)).area > 1 for i in kt.query(b[0], predicate="intersects"))]
     print(f"  still in it: {len(on)}", [(b[7], round(b[8]), round(b[9]), "from %.0f m up" % b[10]) for b in on][:9])
     return B
@@ -689,7 +699,8 @@ def tile(ij):
                     o += [(*a, *e) for a, e in zip(C_, C_[1:]) if a != e]
         return o
     hardroad = unary_union([road, serv])
-    lots = unary_union([hardroad, less(less(lot, blds), walk)]); soft = None if gravel.is_empty else less(box(x0 - 41, z0 - 41, x0 + T + 41, z0 + T + 41), gravel.buffer(.1))
+    lots = unary_union([hardroad, less(less(lot, blds), walk)]); no_kerb = unary_union([gravel.buffer(.1) if not gravel.is_empty else gravel, dk.boundary.buffer(.1) if not dk.is_empty else dk])  # the side of a deck has its own wall
+    soft = None if no_kerb.is_empty else less(box(x0 - 41, z0 - 41, x0 + T + 41, z0 + T + 41), no_kerb)
     nb = box(x0 - 41, z0 - 41, x0 + T + 41, z0 + T + 41)
     # no bank under a deck, it would stick out of the asphalt; no parapet across the ends of a bridge
     E = [edge(cut(lots, nb), soft), edge(cut(water, nb), None if dk.is_empty else less(nb, dk.buffer(.05))), edge(cut(dk, nb), water.buffer(-.3)) if not dk.is_empty else []]

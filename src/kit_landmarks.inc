@@ -215,7 +215,7 @@
         const float o = s == "piers" ? out * .4f : out;
         for (int i = 0; i <= floors; i++) {
           const float y = G + i * f;
-          m.bbox({-o, std::max(G, y - sp * .45f), 0}, {w + o, std::min(H, y + sp * .55f), o}, 16);
+          m.bbox({-o, std::max(G, y - sp * .45f), 0}, {w + o, std::min(H - .05f, y + sp * .55f), o}, 16);
         }
       }
       if (s == "piers" || k.has("pier")) {
@@ -224,7 +224,7 @@
         m.st = townMat(k, k.has("pier") && s == "curtain" ? trim : wall);
         for (int i = 0; i <= n; i++) {
           const float x = i * w / n;
-          m.bbox({x - pw * .5f, G, 0}, {x + pw * .5f, H, pd}, 16);
+          m.bbox({std::max(-pd, x - pw * .5f), G + .03f, 0}, {std::min(w + pd, x + pw * .5f), H - .04f, pd}, 16);
         }
       }
     }
@@ -353,7 +353,7 @@
       townRoof(h, CURB + aisle, roof);
       ridge(T.X, -a + 1, a - .4f, 0, std::min(T.b, b * 1.75f) - .3f, aisle, (eave - aisle) * 1.35f, roof, W_, .2f);  // what leans on the nave; its upper half is inside
     }
-    const float nx0 = -a + (whole ? 0 : .3f), nx1 = a - (whole ? 0 : .3f), base = whole ? 0 : aisle - .2f;
+    const float nx0 = -a + (whole ? 0 : .3f), nx1 = a + (whole ? 0 : .1f), base = whole ? 0 : aisle - .2f;
     sides(T.X, {nx0, 0, -b}, {nx1, eave, b}, [&](MB m, float w, int s) {
       m.st = W_;
       flatWall(m, 0, w, 0, eave);
@@ -416,9 +416,9 @@
         if (tw == "twin") {
           m.st = W_;  // porch with its own little gable
           const float y = eave * .52f;
-          const uint32_t v = m.vert({c - 3.6f, y - 1, .06f}, {0, 0, 1}, {0, 0});
-          m.vert({c + 3.6f, y - 1, .06f}, {0, 0, 1}, {7, 0});
-          m.vert({c, y + 3.4f, .06f}, {0, 0, 1}, {3.5f, 4});
+          const uint32_t v = m.vert({c - 3.6f, y - 1, .035f}, {0, 0, 1}, {0, 0});
+          m.vert({c + 3.6f, y - 1, .035f}, {0, 0, 1}, {7, 0});
+          m.vert({c, y + 3.4f, .035f}, {0, 0, 1}, {3.5f, 4});
           m.tri(v, v + 1, v + 2);
           m.st = S(0x5a6468, M_METAL, .6f, 0, .2f);
           for (float s : {-1.f, 1.f}) m.cyl({c + s * 3.7f, y - 1.1f, .15f}, {c, y + 3.5f, .15f}, .16f, .16f, 5, false);
@@ -450,10 +450,10 @@
             q.bbox({w * .5f, y - .04f, .2f}, {w * .5f + ts * .24f, y + .04f, .24f}, 16);
           }
           if (s < 1) {
-            lancet(q, w * .5f, th * .3f, ts * .75f, th * .22f, trim, fine, bars);
+            lancet(q, w * .5f, th * .27f, ts * .75f, th * (k.has("clock") ? .15f : .22f), trim, fine, bars);
             portal(q, w * .5f, std::min(2.4f, ts * .8f), std::min(4.f, th * .15f));
           } else
-            lancet(q, w * .5f, th * .3f, ts * .6f, th * .2f, trim, fine);
+            lancet(q, w * .5f, th * .27f, ts * .6f, th * (k.has("clock") ? .15f : .2f), trim, fine);
           q.st = trim;
           for (float y : {th * .26f, th - bel - ts * .6f, th - .5f}) q.bbox({-.12f, y, 0}, {w + .12f, y + .3f, .16f}, 16);
           if (crown == "battlement" || crown == "pin") q.st = crown == "pin" ? trim : W_, merlons(q, w, th - .1f, ts * .3f);
@@ -650,7 +650,7 @@
         m.st = W_;
         m.bbox({x, th * .14f, -1.6f}, {x + w * .22f, th - .1f, 0}, 0);
         m.st = P;
-        for (float y : {op - 1.1f, th - 2.2f}) m.bbox({x - .05f, y, -1.6f}, {x + w * .22f + .05f, y + .9f, .1f}, 0);
+        for (float y : {op - 1.1f, th - 2.2f}) m.bbox({x - .05f, y, -1.65f}, {x + w * .22f + .05f, y + .9f, .1f}, 0);
       }
       m.st = W_;
       m.bbox({w * .22f, op - 1.6f, -1.2f}, {w * .78f, op, -.1f}, 0);
@@ -755,12 +755,12 @@
     m.st = S(0x1a1a1c, M_PLAIN, .4f);
     m.bbox({w * .31f, 0, .9f}, {w * .39f, 2.5f, .96f}, 16);
     m.st = I;
-    m.bbox({0, 3.9f, .3f}, {w * .78f, 4.1f, 3}, 0);
+    m.bbox({0, 3.9f, .3f}, {w * .78f, 4.1f, 3}, 16);
     for (float x = 1; x < w * .78f; x += 2.6f) m.cyl({x, 4.1f, 2.9f}, {x, 6, .4f}, .06f, .06f, 5, false);
     if (k.sign.z > 0) {
       const vec3 c = xform(m.X, {w * .8f, H * .48f, .3f}), n = xdir(m.X, {0, 0, 1}), r = xdir(m.X, {1, 0, 0});
       m.st = A;
-      m.bbox({w * .8f - .25f, H * .42f, .3f}, {w * .8f + .25f, H * 1.0f, 2.1f}, 0);
+      m.bbox({w * .8f - .25f, H * .42f, .3f}, {w * .8f + .25f, H * 1.0f, 2.1f}, 16);
       for (float s : {-1.f, 1.f}) {  // letters read upwards on both faces of the blade
         MB q = mb();
         const vec3 e = c + r * (.27f * s) + n * (s > 0 ? .1f : 1.7f), up{0, H * .5f, 0};
@@ -904,7 +904,7 @@
             m.st = S(doors[r.i(5)], M_PLAIN, .45f);
             m.bbox({x - .48f, b0, .12f}, {x + .48f, b0 + 2.1f, fine ? .16f : .3f}, 20);
             m.st = S(0xffffff, M_WINDOW, .1f);
-            m.quadUV({x - .48f, b0 + 2.2f, .14f}, {x + .48f, b0 + 2.2f, .14f}, {x + .48f, b0 + 2.6f, .14f}, {x - .48f, b0 + 2.6f, .14f}, {h.seed * 3.1f + 1, 2, h.seed * 3.1f + 2, 2.4f});
+            m.quadUV({x - .48f, b0 + 2.2f, .17f}, {x + .48f, b0 + 2.2f, .17f}, {x + .48f, b0 + 2.6f, .17f}, {x - .48f, b0 + 2.6f, .17f}, {h.seed * 3.1f + 1, 2, h.seed * 3.1f + 2, 2.4f});
             continue;
           }
           const bool wide = front && !f && n > 1;  // the parlour window
@@ -912,18 +912,18 @@
           if (fine) {
             if (brick) {
               m.st = sill;
-              m.bbox({a - .12f, y - .16f, 0}, {b + .12f, y, .1f}, 16);
+              m.bbox({a - .12f, y - .16f, 0}, {b + .12f, y, .15f}, 16);
               m.st = S(buff ? wall : 0xb0a080, M_BRICK, .9f, 0, .5f);
               m.bbox({a - .12f, y + wh, 0}, {b + .12f, y + wh + .24f, .05f}, 16);
             }
             m.st = trimF;
             const float t = brick ? .07f : .13f;
-            m.bbox({a - t, y, 0}, {a, y + wh, .08f}, 28);
-            m.bbox({b, y, 0}, {b + t, y + wh, .08f}, 28);
-            m.bbox({a - t, y + wh - .02f, 0}, {b + t, y + wh + t, .08f}, 16);
-            m.bbox({a - t, y - t, 0}, {b + t, y, .09f}, 16);
-            m.bbox({a, y + wh * .5f - .03f, 0}, {b, y + wh * .5f + .03f, .065f}, 19);
-            if (wide) m.bbox({x - .03f, y, 0}, {x + .03f, y + wh, .065f}, 28);
+            m.bbox({a - t, y, 0}, {a, y + wh, .1f}, 28);  // boards, bars and glass keep 4 cm apart: closer, and they flicker from across the street
+            m.bbox({b, y, 0}, {b + t, y + wh, .1f}, 28);
+            m.bbox({a - t, y + wh, 0}, {b + t, y + wh + t, .1f}, 16);
+            if (!brick) m.bbox({a - t, y - t, 0}, {b + t, y, .1f}, 16);
+            m.bbox({a, y + wh * .5f - .03f, 0}, {b, y + wh * .5f + .03f, .086f}, 19);
+            if (wide) m.bbox({x - .03f, y, 0}, {x + .03f, y + wh, .09f}, 28);
           }
           m.st = S(0xffffff, M_WINDOW, .1f);
           const float u = (i + e * 5 + h.seed % 97 * 7) * 3.1f + (3.1f - ww) * .5f, v = f * 3 + .8f;
@@ -985,7 +985,7 @@
     const vec3 mid = T.at(A, 0, 0);
     if (fabsf(dot(vec2{mid.x, mid.z} - (fa + fb) * .5f, vec2{T.X.m[0], T.X.m[2]})) > .8f) room = false;  // the front stands back from the rest
     if (room) {
-      const float D = 2.1f, y = b0 - .05f, top = b0 + 2.7f;
+      const float D = 2.1f, y = b0 - .05f, top = b0 + (floors > 1 ? 2.6f : 2.42f);  // clear of the eaves
       const bool full = r.chance(.6f);
       const float z0 = full ? -B + .1f : side > 0 ? -B + .1f : 0, z1 = full ? B - .1f : side > 0 ? 0 : B - .1f;
       MB m = mb();
