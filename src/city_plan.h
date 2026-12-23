@@ -637,6 +637,98 @@ struct Chart {
     }
   }
   float zoom = 150, lead = 0;
+  // Names of the streets in the round window of a town. One stays at its place on the road for as long as that is in sight, or they would jump about.
+  struct Said {
+    int road, seg;
+    vec2 at;
+    std::string s;
+    float a;
+  };
+  std::vector<Said> said_;
+  std::vector<int> near_;
+  double nearT = -9;
+  static std::string brief(std::string s) {
+    static const char *const K[][2] = {{" STREET", " ST"}, {" AVENUE", " AVE"}, {" ROAD", " RD"}, {" DRIVE", " DR"}, {" BOULEVARD", " BLVD"}, {" CRESCENT", " CRES"}, {" COURT", " CT"}, {" PLACE", " PL"}, {" LANE", " LN"},
+                                       {" NORTH", " N"},   {" SOUTH", " S"},    {" EAST", " E"},   {" WEST", " W"}};
+    for (auto &k : K)
+      if (const size_t i = s.find(k[0]); i != std::string::npos && (i + strlen(k[0]) == s.size() || s[i + strlen(k[0])] == ' ')) s.replace(i, strlen(k[0]), k[1]);
+    return s;
+  }
+  static vec2 mid2(vec2 a, vec2 b, float t) { return a + (b - a) * t; }
+  void streets(const Eye &e, vec3 p, float r, float dt) {
+    const float fs = 10.5f;
+    if (clock - nearT > .5 || clock < nearT) {
+      nearT = clock;
+      near_.clear();
+      const float R_ = r / e.k * 1.5f;
+      for (size_t i = 0; i < gTown.road.size(); i++) {
+        const TownRoad &q = gTown.road[i];
+        if (!*gTown.text(q.name) || q.p.size() < 2) continue;
+        const vec3 &a = q.p[0], &b = q.p.back();
+        if (std::min(a.x, b.x) - R_ - 400 > p.x || std::max(a.x, b.x) + R_ + 400 < p.x || std::min(a.z, b.z) - R_ - 400 > p.z || std::max(a.z, b.z) + R_ + 400 < p.z) continue;
+        near_.push_back((int)i);
+      }
+      std::stable_sort(near_.begin(), near_.end(), [](int a, int b) { return gTown.road[a].rank < gTown.road[b].rank; });
+    }
+    struct Bar {
+      vec2 a, b;
+    };
+    std::vector<Bar> bars{{e.to({p.x, p.z}), e.to({p.x, p.z})}};  // nothing over the arrow
+    auto place = [&](const std::string &s, vec2 at, vec2 d, Bar &o) {
+      const float w = ink.width(FN_DIN, fs, s, .02f) * .5f;
+      const vec2 q = e.to(at);
+      o = {q - d * w, q + d * w};
+      if (len(o.a - e.mid) > r - 7 || len(o.b - e.mid) > r - 7) return false;
+      for (auto &b : bars)
+        for (float u : {0.f, .5f, 1.f})
+          for (float v : {0.f, .25f, .5f, .75f, 1.f})
+            if (len(mid2(b.a, b.b, u) - mid2(o.a, o.b, v)) < fs * 1.25f) return false;
+      return true;
+    };
+    auto dir = [&](const TownRoad &q, int i) {
+      const vec2 d = e.to({q.p[i].x, q.p[i].z}) - e.to({q.p[i - 1].x, q.p[i - 1].z});
+      const float l = len(d);
+      return l > 1e-3f ? d * (1 / l) : vec2{1, 0};
+    };
+    Bar o;
+    for (size_t i = 0; i < said_.size();) {
+      Said &q = said_[i];
+      const bool ok = place(q.s, q.at, dir(gTown.road[q.road], q.seg), o);
+      if (ok) bars.push_back(o);
+      q.a += (ok ? 1 : -1) * dt * 4;
+      if (q.a <= 0)
+        said_.erase(said_.begin() + i);
+      else
+        q.a = std::min(q.a, 1.f), i++;
+    }
+    for (int id : near_) {
+      if (said_.size() >= 6) break;
+      const TownRoad &q = gTown.road[id];
+      const std::string s = brief(gTown.text(q.name));
+      bool has = false;
+      for (auto &k : said_) has |= k.s == s;
+      if (has) continue;
+      for (int i = 1; i < (int)q.p.size() && !has; i++) {
+        const vec2 A{q.p[i - 1].x, q.p[i - 1].z}, B{q.p[i].x, q.p[i].z};
+        const int n = 1 + (int)(len(B - A) / 25);
+        if (len(B - A) * e.k < 14) continue;
+        for (int k = 0; k < n && !has; k++)
+          if (const vec2 at = mid2(A, B, (k + .5f) / n); place(s, at, dir(q, i), o)) said_.push_back({id, i, at, s, .02f}), bars.push_back(o), has = true;
+      }
+    }
+    for (auto &q : said_) {
+      const vec2 d = dir(gTown.road[q.road], q.seg), c = e.to(q.at);
+      float rot = atan2f(d.y, d.x);
+      if (rot > PI / 2) rot -= PI;
+      if (rot < -PI / 2) rot += PI;
+      Ink::Fx fx;
+      fx.ol = 2.2f;
+      fx.oc = Ink::C(0x17161c, .9f * q.a);
+      fx.track = .02f;
+      Ink::Turn t(ink, c.x, c.y, rot);
+      ink.text(FN_DIN, fs, c.x, c.y, Ink::C(0xffffff, q.a), q.s, 0, fx);
+    }
+  }
   double clock = 0;
   // The round window at the lower left: up is where the camera looks.
   void radar(const Snap &s, const View &v, float dt, float cx, float cy, float r, float a) {
@@ -661,6 +753,7 @@ struct Chart {
     ink.disc(cx, cy, r + 5, Ink::C(Ink::NIGHT));
     ink.disc(cx, cy, r, Ink::C(WATER));
     render(e, r - .5f);
+    if (gTown.on) streets(e, s.pos, r, dt);
     if (gDash.search) {
       vec2 q = e.to({gDash.searchAt.x, gDash.searchAt.z});
       float R_ = gDash.searchR * e.k, d = len(q - e.mid);
@@ -808,9 +901,23 @@ struct Chart {
   void name(Face f, float sz, vec2 at, vec4 c, const std::string &s, float rot, float track, float pad = 3, bool must = false, float ol = 2) {
     vec2 q = eye.to(at);
     float w = ink.width(f, sz, s, track) + pad * 2, h = sz * .9f + pad * 2;
-    if (rot != 0) std::swap(w, h);
-    if (q.x + w < 0 || q.y + h < 0 || q.x - w > ink.W || q.y - h > ink.H) return;
-    if (!room(q.x - w * .5f, q.y - h * .5f, w, h) && !must) return;
+    if (q.x + w < 0 || q.y + w < 0 || q.x - w > ink.W || q.y - w > ink.H) return;
+    const vec2 d{cosf(rot), sinf(rot)};
+    const int n = rot != 0 ? 1 + (int)((w - h) / (h * .8f)) : 1;  // slanting: a row of little boxes, or a street would block the corner it only points at
+    auto fits = [&] {
+      for (int i = 0; i < n; i++) {
+        const vec2 c = n > 1 ? q + d * ((w - h) * ((float)i / (n - 1) - .5f)) : q;
+        const float bw = n > 1 ? h : w;
+        if (!room(c.x - bw * .5f, c.y - h * .5f, bw, h, false)) return false;
+      }
+      return true;
+    };
+    if (!fits() && !must) return;
+    for (int i = 0; i < n; i++) {
+      const vec2 c = n > 1 ? q + d * ((w - h) * ((float)i / (n - 1) - .5f)) : q;
+      const float bw = n > 1 ? h : w;
+      used.push_back({c.x - bw * .5f, c.y - h * .5f, bw, h});
+    }
     Ink::Fx fx;
     fx.ol = ol;
     fx.oc = Ink::C(0x17161c, .85f);
@@ -902,25 +1009,32 @@ struct Chart {
     for (float z : {-300.f, 600.f}) road({EDR_X, z}, "EAST RIVER DR", EDR_HW, -PI / 2, .04f);
     } else {
       for (auto &d : gTown.district) name(FN_MARK, clampf(24 * sqrtf(k / .3f), 13, 34), d.p, Ink::C(0xffffff, .80f), gTown.text(d.name), 0, .06f, 5);
-      const float fs = clampf(10.5f * sqrtf(k / .45f), 9.6f, 15), hx = W_ * .5f / k + 80, hz = H * .5f / k + 80;
+      const float fs = clampf(14 * sqrtf(k / .45f), 12.5f, 19), hx = W_ * .5f / k + 80, hz = H * .5f / k + 80;
       std::vector<std::pair<std::string, vec2>> said;
       for (int r_ = 0; r_ < 6; r_++) {  // big roads first; each name again only half a screen further on
-        if (k < (r_ < 2 ? .02f : r_ < 3 ? .10f : r_ < 4 ? .22f : .42f)) break;
+        if (k < (r_ < 2 ? .02f : r_ < 3 ? .08f : r_ < 4 ? .16f : .27f)) break;
         for (auto &r : gTown.road) {
           if (r.rank != r_ || !*gTown.text(r.name)) continue;
-          size_t i = r.p.size() / 2;
-          const vec3 A = r.p[i - 1], B = r.p[i], m = (A + B) * .5f;
-          if (fabsf(m.x - look.x) > hx || fabsf(m.z - look.y) > hz || len(r.p.back() - r.p[0]) * k < 34) continue;
-          bool twice = false;
-          for (auto &q : said) twice |= len(q.second - vec2{m.x, m.z}) * k < 330 && q.first == gTown.text(r.name);
-          if (twice) continue;
-          float rot = atan2f(B.z - A.z, B.x - A.x);
-          if (rot > PI / 2) rot -= PI;
-          if (rot < -PI / 2) rot += PI;
-          const bool in = 2 * r.hw * k > fs * .72f;
-          const size_t had = used.size();
-          name(FN_DIN, fs, {m.x, m.z}, in ? Ink::C(0x1d1a20) : Ink::C(Ink::PAPER, .86f), gTown.text(r.name), rot, .03f, 1.5f, false, in ? 0 : 2);
-          if (used.size() > had) said.push_back({gTown.text(r.name), {m.x, m.z}});
+          if (r.p.size() < 2 || len(r.p.back() - r.p[0]) * k < 26) continue;
+          const std::string full = gTown.text(r.name), txt = k < .7f ? brief(full) : full;
+          const int n = (int)r.p.size();
+          for (int j = 0; j < std::min(n - 1, 7); j++) {  // from the middle outwards until there is room
+            const int i = 1 + ((n - 1) / 2 + (j & 1 ? (j + 1) / 2 : -(j / 2)) + (n - 1) * 2) % (n - 1);
+            const vec3 A = r.p[i - 1], B = r.p[i], m = (A + B) * .5f;
+            if (fabsf(m.x - look.x) > hx || fabsf(m.z - look.y) > hz) continue;
+            bool twice = false;
+            for (auto &q : said) twice |= len(q.second - vec2{m.x, m.z}) * k < 420 && q.first == txt;
+            if (twice) break;
+            float rot = atan2f(B.z - A.z, B.x - A.x);
+            if (rot > PI / 2) rot -= PI;
+            if (rot < -PI / 2) rot += PI;
+            const size_t had = used.size();
+            name(FN_DIN, fs, {m.x, m.z}, Ink::C(0xffffff, r_ < 4 ? 1.f : .88f), txt, rot, .03f, 1.5f, false, 2.4f);
+            if (used.size() > had) {
+              said.push_back({txt, {m.x, m.z}});
+              break;
+            }
+          }
         }
       }
     }

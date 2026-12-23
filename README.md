@@ -64,6 +64,9 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Space | Jump, ollie, hop or use the handbrake |
 | Shift | Sprint, manual or wheelie |
 | E | Talk, buy something or answer the phone |
+| Q, E in a car | Turn signals |
+| C | Next camera; in a car the fourth one is the driver's seat |
+| Shift, X in a car | Gear up, gear down (with Options, Gearbox, Manual) |
 | M | Open the city map |
 | Z | Replay the last trick, stunt or crash |
 | Tab | Show all controls |
