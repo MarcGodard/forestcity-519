@@ -202,6 +202,7 @@ struct Game {
       hero.p = home;
     else
       front.tally.step(DT);
+    shopping.step(DT);  // first: at the door of a shop E is for what it sells
     missions.step(DT);
     nobodys();
     sane();

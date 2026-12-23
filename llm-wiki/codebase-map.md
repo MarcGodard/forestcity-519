@@ -53,6 +53,7 @@ Trust the files over this table when they disagree.
 | `src/traffic.h` | 16 | road traffic: who appears where, which are real cars, junctions |
 | `src/places.h` | 17 | pickups, lost tapes, stunt jumps, spray shops, stalls |
 | `src/missions.h` | 18 | the twelve jobs and their shared machinery |
+| `src/shopping.h` | — | what the shops of a city pack sell at their doors: food, clothes, cars, repairs |
 | `src/town_places.h` | — | New York's lists of places re-seated on a city pack's pavements |
 | `src/ink.h` | 19 | flat drawing: lettering, icons, plates |
 | `src/hud.h` | 20 | everything drawn over the picture during play |

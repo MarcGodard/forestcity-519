@@ -30,6 +30,9 @@ KINDS = {
     "gifts": ("s", "GIFTS", ["GIFTS", "CARDS & GIFTS"]), "thrift": ("c", "THRIFT STORE", ["THRIFT", "SECOND HAND"]), "music": ("v", "MUSIC", ["MUSIC"]), "travel": ("o", "TRAVEL", ["TRAVEL"]),
     "print": ("o", "PRINTING", ["PRINT & SHIP", "COPIES"]), "laundry": ("l", "CLEANERS", ["CLEANERS", "LAUNDRY"]), "health": ("x", "CLINIC", ["HEALTH", "WELLNESS"]), "gym": ("o", "GYM", ["FITNESS", "GYM"]),
     "stage": ("v", "THEATRE", ["CINEMAS", "PICTURES"]), "tattoo": ("n", "TATTOO", ["TATTOO"]), "civic": ("i", "CITY OF LONDON", []), "fire": ("m", "FIRE STATION", []), "office": ("o", "OFFICES", ["GROUP", "SERVICES", "PARTNERS"]), "shop": ("s", "SHOP", ["TRADING CO.", "SUPPLY CO."])}
+# what one can buy there, see src/shopping.h: f meal c coffee b drink g groceries p first aid l lottery w clothes h haircut s bat k pawnbroker a repairs x cars
+SELLS = {k: ord(c) for c, l in {"f": "burger chicken sub pizza tacos asian grill food", "c": "coffee bakery icecream sweets", "b": "bar liquor", "g": "grocery", "p": "pharmacy health", "l": "corner gas",
+                                "w": "clothes shoes thrift department", "h": "hair beauty", "s": "sports hardware", "k": "loans jewels", "a": "auto", "x": "cars"}.items() for k in l.split()}
 # one person's office, or as good as: only this is shown
 PRIVATE = {"dentist": "DENTIST", "doctors": "DOCTOR", "clinic": "CLINIC", "lawyer": "LAW OFFICE", "accountant": "ACCOUNTANT", "tax_advisor": "TAX OFFICE", "financial_advisor": "FINANCIAL ADVICE", "financial": "FINANCIAL ADVICE",
            "insurance": "INSURANCE", "estate_agent": "REAL ESTATE", "therapist": "THERAPY", "notary": "NOTARY", "physiotherapist": "PHYSIOTHERAPY", "massage": "MASSAGE", "architect": "ARCHITECT", "psychotherapist": "THERAPY",

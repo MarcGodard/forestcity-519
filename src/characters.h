@@ -2207,6 +2207,7 @@ static Look skaterLook() {
   l.beard = 3;
   return l;
 }
+static Look heroLook = skaterLook();  // what he wears today, see shopping.h
 // ---- keyframed poses -----------------------------------------------------------
 // A clip is a table of keys. The body is described in its own frame: x forward, y up, z outwards on either side; metres and radians.
 enum KeyP {

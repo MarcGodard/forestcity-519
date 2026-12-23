@@ -870,6 +870,7 @@ SaveData Saves::take() const {
   d.rides = M.owns;
   d.pick = (int)M.pick;
   d.bought = M.bought;
+  d.outfit = shopping.outfit, d.hair = shopping.hair;
   d.gone = M.giftGone;
   d.asked = M.pitched;
   for (int k : M.wanted) d.list |= 1ull << k;
@@ -929,6 +930,7 @@ void Saves::apply(const SaveData &d) {
   M.race = Race();
   M.done = M.told = (uint32_t)d.jobs;
   M.bought = d.bought;
+  shopping.dress(d.outfit, d.hair);
   M.pitched = d.asked;
   M.raced = (uint32_t)d.races;
   M.beaten = (uint32_t)d.spots;

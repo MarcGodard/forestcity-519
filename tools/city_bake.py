@@ -723,11 +723,11 @@ def tile(ij):
         ends = np.array(s.exterior.coords); mid = [((P[n][0] + P[(n + 1) % len(P)][0]) / 2, (P[n][1] + P[(n + 1) % len(P)][1]) / 2) for n in range(len(P))]
         for e, u, k_, t_, ch_ in G.seats.get(id(B_), []):  # corners may have been dropped: its wall is the one with the same middle
             m = q16((ends[e] + ends[e + 1]) / 2); w = min(range(len(P)), key=lambda n: math.dist(mid[n], m))
-            sh.append((len(bl), w, 255 - int(u * 255), ord(shops.KINDS[k_][0].upper() if ch_ else shops.KINDS[k_][0]), G.sid.get(t_, 0)))
+            sh.append((len(bl), w, 255 - int(u * 255), ord(shops.KINDS[k_][0].upper() if ch_ else shops.KINDS[k_][0]), G.sid.get(t_, 0), shops.SELLS.get(k_, 0)))
         bl.append(struct.pack("<BBHHhHHIBHB", k, fl, min(65535, int(H * 100)), int(y0 * 100), int(round(G.base[x, z] * 100)), G.lid[lk], seed, front, main, G.sid.get(nm, 0), len(P)) + np.array(P, "<i2").tobytes() +
                   struct.pack("<B", len(cp)) + b"".join(struct.pack("<B", len(q)) + bytes(q) for q in cp))
     out += struct.pack("<H", len(bl)) + b"".join(bl)
-    out += struct.pack("<H", len(sh)) + b"".join(struct.pack("<HBBBH", *q) for q in sorted(sh))
+    out += struct.pack("<H", len(sh)) + b"".join(struct.pack("<HBBBHB", *q) for q in sorted(sh))
     fe = fences(b, unary_union([road.buffer(.3), serv, blds]), prepared(unary_union([q[0].buffer(24, quad_segs=2) for q in pick("bld", M) if q[1] & 63 in (HOUSE, ROW)] or [Polygon()])), q16)
     out += struct.pack("<H", len(fe)) + b"".join(struct.pack("<hhhhB", *f) for f in fe)
     # trees: mapped ones, woods, street trees and yards
@@ -744,7 +744,10 @@ def tile(ij):
     for p in pick("tree", b):
         x, z = offroad(p.x, p.y, .7) if known else (p.x, p.y)
         if bad.contains(Point(x, z)): continue
-        u = rnd(x, z); s = 150 if not known or G.core(x, z) and walk.contains(Point(x, z)) else min(255, int(82 + u * 7919 % 1 * 130) + (40 if aged_.contains(Point(x, z)) else 0))
+        u = rnd(x, z); room_ = G.gap.get((p.x, p.y), 9); v = u * 7919 % 1  # to the next tree: a crown is about as wide as that
+        if known and room_ < 2.2 and u < .5: continue
+        grown = .62 if aged_.contains(Point(x, z)) else .34  # of those with room for it
+        s = 150 if not known or G.core(x, z) and walk.contains(Point(x, z)) else int(74 + v * 20) if room_ < 3.6 else int(78 + v * 34) if room_ < 5.5 else 135 + int(v * 110) if u * 104729 % 1 < grown else int(88 + v * 42)
         add(x, z, int(u * 5), s + (known and s == 150 and not G.core(x, z)))
     def scatter(g, gap, kinds, keep, sz):
         if g.is_empty or g.area < 20: return
@@ -869,9 +872,9 @@ def fixtures(c, name, roads, nodes, B):
                 v = abs(s - over - 3) * .5 + abs(side - roads[i]["hw"] - 2)
                 if best is None or v < best[0]: best = (v, i, e, math.atan2(-uz, -ux), h.x - ux * s - uz * (roads[i]["hw"] + .9), h.y - uz * s + ux * (roads[i]["hw"] + .9))
         if best is None: lone += 1; continue
-        if k == STOP: roads[best[1]]["halt"] = roads[best[1]].get("halt", 0) | (1 if best[2] else 2)
         x, z = offroad(x, z, .8)
         if not stands(x, z): x, z = best[4:]
+        if k == STOP and stands(x, z): roads[best[1]]["halt"] = roads[best[1]].get("halt", 0) | (1 if best[2] else 2)
         o.append((k, x, z, best[3]))
     n = len(o); o = [q for q in o if stands(q[1], q[2])]; print("  left out, in a road or a house:", n - len(o))
     c.tree["wall"] = tree([(LineString([c.xy(*p) for p in l]), t.get("WallType") or 0) for t, l in opened(name, "wall") if len(l) > 1], lambda q: q[0])
@@ -1036,7 +1039,10 @@ def main():
     for k in ("service", "stream", "path", "dirt"): c.tree[k] = tree(A[k], lambda q: q[0])
     for k in ("water", "lot", "paved", "green", "park", "sand", "pitch", "wood", "farm", "aisle"): c.tree[k] = tree(A[k])
     trees = [p for p in trees if (int((p.x - c.x0) // T), int((p.y - c.z0) // T)) not in c.known] + own if (own := fixtures(c, name, roads, nodes, B)) else trees
-    c.tree["tree"] = tree(trees); say("street furniture")
+    c.tree["tree"] = tree(trees)
+    if own: i, d = STRtree(trees).query_nearest(trees, exclusive=True, return_distance=True, all_matches=False); c.gap = {(trees[a].x, trees[a].y): float(e) for a, e in zip(i[0], d)}
+    else: c.gap = {}
+    say("street furniture")
     with Pool(max(1, (os.cpu_count() or 4) - 4)) as pool: found = [r for l in pool.imap(stalls, A["stalls"], 16) for r in l]
     q = [lots.quads(*r[:5], [0], d1=lots.D, slim=.2)[0].union(lots.quads(*r[:5], [r[5] - 1], slim=.2)[0]).convex_hull for r in found]; t = STRtree(q); c.rows = []
     for n, r in enumerate(found):  # lots drawn over each other

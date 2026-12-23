@@ -8,7 +8,7 @@
 //   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   manual, arcade  the driving options    garage  to where the car he owns waits
-//   cop=ahead,right,speed  a patrol car
+//   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h)
 //   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump
 //   me  the slip angle of his own car
 //   cops  a line for every police car that moves, five times a second (give a span)
@@ -86,6 +86,23 @@ struct Take {
       ::W.stream(p, {0, 0, 0}, true);
       player.toFoot(onLand(p + vec3{0, 1, 0}), n[2] * PI / 180);
       mcam.yaw = cam.yaw = n[2] * PI / 180;
+    } else if (c.what == "cash") {
+      hero.cash = (long)n[0];
+    } else if (c.what == "shop") {  // n[1] m from its door, in the car he drives or on foot
+      const Shopping::Door *at = nullptr;
+      shopping.mid.x = 1e9f, shopping.look_(hero.p);
+      for (auto &d : shopping.door)
+        if (d.sells == (char)n[0] && (!at || len2(d.p - hero.p) < len2(at->p - hero.p))) at = &d;
+      if (!at) {
+        printf("no such shop here\n");
+        return;
+      }
+      const vec3 p = at->p + yawDir(at->yaw) * std::max(.6f, n[1]);
+      printf("shop %s at %.0f %.0f\n", gTown.text(at->name), p.x, p.z);
+      if (hero.veh >= 0)
+        cars.v[hero.veh].p = onLand(p + vec3{0, 1, 0}) + vec3{0, .5f, 0}, cars.v[hero.veh].v = {0, 0, 0};
+      else
+        player.toFoot(onLand(p + vec3{0, 1, 0}), at->yaw + PI), mcam.yaw = at->yaw + PI;
     } else if (c.what == "cop") {  // a patrol car so far ahead
       const int i = cars.spawn(VK_POLICE, onLand(hero.p + yawDir(hero.yaw) * n[0] + vec3{-sinf(hero.yaw), 0, cosf(hero.yaw)} * n[1] + vec3{0, 1, 0}), hero.yaw, VM_SIM);
       if (i >= 0) cars.v[i].driver = DR_COP, cars.v[i].v = yawDir(hero.yaw) * n[2];
