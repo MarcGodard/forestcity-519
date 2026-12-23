@@ -1147,6 +1147,14 @@
           w.staff = {{10.2f, PI, (w.R - w.L) * .5f + 1}};
           if (w.N > 26) w.staff.push_back({16.5f, -PI * .5f, w.R - .7f});
         }
+        else if (w.rooms == "casino") {
+          for (auto &q : casinoSpots()) {
+            const float u = cosf(q.face), v = sinf(q.face);
+            if (q.game == CG_CARDS || q.game == CG_WHEEL) w.staff.push_back({q.x - u * .75f, q.face, q.z - v * .75f});
+            if (q.game == CG_SLOT) w.chair.push_back({q.x + u * .95f, q.face + PI, q.z + v * .95f});
+          }
+          w.staff.push_back({4.8f, PI, -6}), w.staff.push_back({w.N - 1, PI, 0}), w.staff.push_back({15, PI, 8.8f});
+        }
         o.push_back(w);
       }
       return o;
@@ -1161,7 +1169,9 @@
         if (x < -9 || (x < 0 && fabsf(z) > 3) || x > w.N || z < -w.L || z > w.R || fabsf(p.y - w.up) > 2) continue;
         // round the end of the desk that stands across the hall
         const float c = (w.R - w.L) * .5f, desk = w.er ? 11.35f : w.rooms == "lobby" ? 8.8f : 1e9f, lane = w.er ? w.gate : fabsf(c - 3.6f) < fabsf(c + 3.6f) ? c - 3.6f : c + 3.6f;
-        if (w.er && x > WARD_P - .6f)
+        if (w.rooms == "casino" && x > w.N - 1.8f)  // from behind the cashier's cage
+          to = fabsf(z) < 3.6f ? w.floor(w.N - .7f, z < 0 ? -4.2f : 4.2f) : w.floor(w.N - 3.4f, z < 0 ? -4.2f : 4.2f);
+        else if (w.er && x > WARD_P - .6f)
           to = fabsf(z - w.gate) > .8f && x < 18 ? w.floor(WARD_P + 1.6f, w.gate) : fabsf(z - w.gate) > .8f ? w.floor(x, w.gate) : w.floor(WARD_P - 2, w.gate);
         else if (x > desk)
           to = fabsf(z - lane) > .6f ? w.floor(std::max(x, desk + 1.3f), lane) : w.floor(desk - 1.5f, lane);
@@ -1235,7 +1245,7 @@
   }
   // Floor, ceiling, walls of plain paint with a rail of colour, and rows of lights. The rooms go on the frame of hallAt(): x further in, z to the right.
   static mat4 hallAt(const Ward &w) { return mAt({w.door.x, CURB + .03f, w.door.y}, w.yaw()); }
-  void hallShell(const Ward &w, unsigned wall, unsigned floor, unsigned rail_) {
+  void hallShell(const Ward &w, unsigned wall, unsigned floor, unsigned rail_, bool dim = false) {  // dim: a dark ceiling with few warm lamps
     const mat4 X = hallAt(w);
     const float N = w.N, L = w.L, R = w.R, C = w.H - .35f, B = -.3f, f = w.front * .5f + .1f;
     const Finish paint = S(wall, M_PLAIN, .8f);
@@ -1246,7 +1256,7 @@
     m.st = S(rgb(floor) * .72f, M_PLAIN, .45f);
     for (float x = 1.2f; x < N; x += 1.2f) m.quad({x, .012f, R}, {x + .025f, .012f, R}, {x + .025f, .012f, -L}, {x, .012f, -L});
     for (float z = -L + 1.2f; z < R; z += 1.2f) m.quad({-.4f, .012f, z + .025f}, {N, .012f, z + .025f}, {N, .012f, z}, {-.4f, .012f, z});
-    m.st = S(0xe4e4de, M_PLAIN, .9f, .05f);
+    m.st = S(dim ? 0x16244a : 0xe4e4de, M_PLAIN, .9f, .05f);
     m.quad({B, C, -L}, {N, C, -L}, {N, C, R}, {B, C, R});
     auto side = [&](vec3 lo, vec3 hi) { lump(X, lo, hi, paint, 0), lumpSolid(X, lo, hi, SF_BRICK); };
     side({N, 0, -L - .4f}, {N + .4f, w.H, R + .4f});
@@ -1259,14 +1269,18 @@
       for (float z : {-L, R - .04f}) lump(X, {.42f, .82f, z}, {N, .98f, z + .04f}, S(rail_, M_PLAIN, .5f), 0);
     for (float x = std::min(2.5f, N * .5f); x < N - 1; x += 4.4f)
       for (float z = -L + std::min(2.4f, (L + R) * .5f), i = 0; z < R - .8f; z += 4.4f, i++) {
-        lump(X, {x - .28f, C - .06f, z - .85f}, {x + .28f, C - .02f, z + .85f}, S(0xf4f8ff, M_GLOW, .5f, .5f), 0);
-        if (((int)i + (int)(x / 4.4f)) % 2 == 0) lights.push_back({xform(X, vec3{x, C - .5f, z}), vec3{.95f, .97f, 1} * 3.4f, 9.5f, {0, 0, 0}, 0});
+        lump(X, {x - .28f, C - .06f, z - .85f}, {x + .28f, C - .02f, z + .85f}, S(dim ? 0xffd8a0 : 0xf4f8ff, M_GLOW, .5f, dim ? .3f : .5f), 0);
+        if (((int)i + (int)(x / 4.4f)) % 2 == 0) lights.push_back({xform(X, vec3{x, C - .5f, z}), (dim ? vec3{1, .82f, .6f} * 2.6f : vec3{.95f, .97f, 1} * 3.4f), 9.5f, {0, 0, 0}, 0});
       }
   }
   void townHall(const Ward &w) {
     if (w.er || w.rooms == "lobby") {
       hallShell(w, 0xe6e2d4, 0xc6c8c0, w.er ? 0x9a3a34 : 0x3f6a8a);
       return hospitalRooms(w);
+    }
+    if (w.rooms == "casino") {
+      hallShell(w, 0x1a2244, 0x1c1820, 0, true);
+      return casinoRooms(w);
     }
     hallShell(w, 0xe6e2d4, 0xc6c8c0, 0);
   }
@@ -1621,6 +1635,10 @@
       const TownLook &k = gTown.looks[q.look];
       const std::string s = k.get("type");
       const mat4 X = mAt({q.p.x, CURB, q.p.y}, q.yaw);
+      if (s == "railtruss") {
+        townRailTruss(X, k, fine);
+        continue;
+      }
       const Mark from = mark();
       const Finish P = S(k.ink("wall", 0xc0b8a4), M_STONE, .85f, 0, 1);
       if (s == "cenotaph") {  // stepped pylon with a tomb on top

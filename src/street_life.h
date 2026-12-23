@@ -1698,7 +1698,7 @@ struct Life {
       for (auto &w : Kit::wards()) {
         if (len(w.floor(w.N * .5f, 0) - me) > 170) continue;  // further than populate() keeps its people: a site that goes would leave them standing on their chairs
         for (size_t i = 0; i < w.chair.size(); i++)
-          if ((i * 7 + 3) % (w.er ? 6 : 4) == 0) put(ST_WAIT, w.floor(w.chair[i].x, w.chair[i].z) + vec3{0, .47f, 0}, wrapPi(w.yaw() + w.chair[i].y));
+          if ((i * 7 + 3) % (w.er ? 6 : 4) == 0) put(ST_WAIT, w.floor(w.chair[i].x, w.chair[i].z) + vec3{0, w.rooms == "casino" ? .7f : .47f, 0}, wrapPi(w.yaw() + w.chair[i].y));
         for (vec3 q : w.staff) put(ST_NURSE, w.floor(q.x, q.z), wrapPi(w.yaw() + q.y));
       }
     std::vector<int> to(old.size(), -1);
@@ -1781,12 +1781,19 @@ struct Life {
       Site &s = sites[k];
       if (s.who >= 0 || (s.cool > 0 && (s.cool -= 1) > 0) || !free_(s.p)) continue;
       if (s.kind == ST_WAIT || s.kind == ST_NURSE) {
-        if (fabsf(W.ground(s.p.x, s.p.z, s.p.y + .3f).y - s.p.y) > .6f) continue;  // the hall is not built yet
+        if (fabsf(W.ground(s.p.x, s.p.z, s.p.y + .3f).y - s.p.y) > .85f) continue;  // the hall is not built yet
         const bool works = s.kind == ST_NURSE;
         const int i = settle(s.p, s.yaw, works ? M_STAND : M_SIT, works ? AC_NONE : r.chance(.4f) ? AC_PAPER : AC_REST);
         if (i < 0) return;
         Npc &n = npc[i];
-        if (works) n.look = roleLook(RL_NURSE, r);
+        if (works) {
+          n.look = roleLook(RL_NURSE, r);
+          for (auto &w : Kit::wards())
+            if (w.rooms == "casino" && len(w.floor(w.N * .5f, 0) - s.p) < 25) {  // dealers in black, with a red tie
+              n.look = roleLook(RL_CLERK, r);
+              n.look.top = n.look.pants = rgb(0x17181c), n.look.top2 = rgb(0xf0eee8), n.look.trim = rgb(0xa01c22), n.look.wear = WR_TIE, n.look.hatT = 0;
+            }
+        }
         n.look.bag = n.look.hold = 0;
         n.ward = true;
         n.site = (int)k;

@@ -802,6 +802,7 @@ struct Front {
       ui.flush(fb, pw, ph);
       hud.live(sk8, s, v, dt);
       estate.draw(hud.help);
+      casino.draw(hud.help);
       hud.take(20, ink.H - 206, 184, 206);
       Ink::Dim d(ink, (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA));
       chart.radar(s, v, dt, 28 + 84, ink.H - 28 - 84, 84, ink.dim);

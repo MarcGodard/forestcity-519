@@ -11,10 +11,10 @@ FAR = 45                     # from a street that dips below the track the groun
 
 
 class Rails:
-    def __init__(s, ways, signs):
-        """ways: (points, tags). signs: places with a free height of their own, (x, z, metres)."""
-        s.at, s.xy, s.way, s.near = {}, [], [], defaultdict(dict); s.sign = signs
-        for p, t in ways:
+    def __init__(s, ways, known):
+        """ways: (id, points, tags). known: what is known of a bridge, by the id of its way."""
+        s.at, s.xy, s.way, s.near = {}, [], [], defaultdict(dict)
+        for i, p, t in ways:
             l = LineString(p); D = [0.0]
             for a, b in zip(p, p[1:]):
                 d = math.dist(a, b); k = max(1, math.ceil(d / STEP)); D += [D[-1] + d * (i + 1) / k for i in range(k)]
@@ -22,7 +22,7 @@ class Rails:
             ids = [n for i, n in enumerate(ids) if not i or n != ids[i - 1]]
             if len(ids) < 2: continue
             yes = lambda k: t.get(k) not in (None, "no")
-            s.way.append(dict(n=ids, line=l, bridge=yes("bridge"), tunnel=yes("tunnel"), tags=t, clear=0.0))
+            s.way.append(dict(n=ids, line=l, bridge=yes("bridge"), tunnel=yes("tunnel"), tags=t, clear=0.0, known=known.get(i, {})))
             for a, b in zip(ids, ids[1:]): d = math.dist(s.xy[a], s.xy[b]); s.near[a][b] = s.near[b][a] = d
         s.xy = np.array(s.xy); s.tree = STRtree(shapely.points(s.xy)); s.over, s.level = defaultdict(list), []
 
@@ -76,7 +76,7 @@ class Rails:
         for w in spans:
             straight(w); need = -1e9; w["clear"] = 0.0
             for i, x, z in s.under[id(w)]:
-                own = [c for a, b, c in s.sign if math.dist((a, b), (x, z)) < 25]; tag = w["tags"].get("maxheight"); w["clear"] = own[0] if own else ROOM
+                w["clear"] = w["known"].get("free", ROOM)
                 need = max(need, road(i, x, z) + w["clear"] + DECK)
             up += [(n, need) for n in w["n"] if need > Y[n] or need > -1e8]
         stay = s.walk([(int(n), 0.0) for n in pn], 600)
@@ -113,7 +113,7 @@ class Rails:
         return q
 
     def tracks(s, inside):
-        """What the game reads of each: flags (1 bridge), metres free below it, points with their heights above the ground"""
+        """What the game reads of each: flags (1 bridge), metres free below it, what is known of its look, points with their heights above the ground"""
         for w in s.way:
             if w["tunnel"]: continue
             p = [(s.xy[n][0], float(s.h[n]), s.xy[n][1]) for n in w["n"]]; keep = [inside(q[0], q[2]) for q in p]
@@ -121,4 +121,4 @@ class Rails:
             else:
                 run = [[]]
                 for q, k in zip(p, keep): run[-1].append(q) if k else run.append([])
-            yield from ((int(w["bridge"]), w["clear"], q) for q in run if len(q) > 1)
+            yield from ((int(w["bridge"]), w["clear"], w["known"], q) for q in run if len(q) > 1)

@@ -36,7 +36,7 @@ def unary_union(l):
     except shapely.errors.GEOSException: return shapely.union_all([g if g.is_valid else g.buffer(0) for g in l], grid_size=.001)  # now and then two outlines all but touch
 
 
-VERSION = 11
+VERSION = 12
 T = 256.0          # tile
 Q = 64.0           # vertex steps a metre
 SHOULDER, RISE = 1.3, 2.5  # metres of gravel beside a country road, and of slope up to the fields
@@ -330,7 +330,7 @@ def heights(c, nodes, roads):
         for k in tree.query(L[i], predicate="crosses"):
             o = roads[k]
             if k != i and {o["n0"], o["n1"]}.isdisjoint({r["n0"], r["n1"]}) and o["level"] < r["level"]: over[i].append(k)
-    c.rail = R = railway.Rails([([c.xy(g["lat"], g["lon"]) for g in q["geometry"]], q["tags"]) for q in c.el if q["type"] == "way" and q.get("tags", {}).get("railway") in ("rail", "light_rail") and len(q["geometry"]) > 1], [(*c.xy(*q["at"]), q["free"]) for q in c.cfg.get("rail_low", [])])
+    c.rail = R = railway.Rails([(q["id"], [c.xy(g["lat"], g["lon"]) for g in q["geometry"]], q["tags"]) for q in c.el if q["type"] == "way" and q.get("tags", {}).get("railway") in ("rail", "light_rail") and len(q["geometry"]) > 1], {i: q for q in c.cfg.get("rail_bridges", []) for i in q["ways"]})
     R.meet(roads, L)
     for i in R.over: over[i]  # these roads are raised as well
     c.land.lay(nodes, roads, over, R)
@@ -1237,6 +1237,7 @@ def main():
         things.append((lid(look({"type": "pad", "col": q["around"], "lights": q.get("lights", 0), "pad": [round(v, 1) for p in q["pad"] for v in p]})), float(x), float(z), a, 0.0, 0.0))
         for p in q["at"]: things.append((lid(look({"type": "court", "sport": q["sport"], "col": q["court"]})), *p, a, 0.0, 0.0))
     things += [(lid("type=railcross\n"), *q) for q in c.rail.crossings(roads)]
+    rail = [(f, room, lid(look(kn, {"ways", "free", "name", "note"})) if kn else 0, p) for f, room, kn, p in c.rail.tracks(lambda x, z: c.x0 + 2 < x < c.x0 + c.nx * T - 2 and c.z0 + 2 < z < c.z0 + c.nz * T - 2)]
     nm = c.cfg.get("name", name)
     di = [(sid(d[0]), *c.xy(d[1], d[2])) for d in c.cfg.get("districts", [])]
     if not di: di = [(sid(q["tags"]["name"].upper()), *c.xy(q["lat"], q["lon"])) for q in c.el if q["type"] == "node" and "place" in q.get("tags", {}) and "name" in q["tags"]]
@@ -1283,8 +1284,7 @@ def main():
         h += b"".join(struct.pack("<fff", p[0], y, p[1]) for p, y in zip(r["p"], r["h"]))
     h += struct.pack("<I", len(di)) + b"".join(struct.pack("<Hff", *d) for d in di)
     h += struct.pack("<I", len(pois)) + b"".join(struct.pack("<BHff", *p) for p in pois)
-    rail = list(c.rail.tracks(lambda x, z: c.x0 + 2 < x < c.x0 + c.nx * T - 2 and c.z0 + 2 < z < c.z0 + c.nz * T - 2))
-    h += struct.pack("<I", len(rail)) + b"".join(struct.pack("<BfH", f, room, len(p)) + np.array(p, "<f4").tobytes() for f, room, p in rail)
+    h += struct.pack("<I", len(rail)) + b"".join(struct.pack("<BfHH", f, room, lk, len(p)) + np.array(p, "<f4").tobytes() for f, room, lk, p in rail)
     h += struct.pack("<I", len(c.rows)) + b"".join(struct.pack("<ffhbB", x, z, int(round(math.atan2(uz, ux) * 10000)), s * (2 if hc else 1), n) for x, z, ux, uz, s, n, hc in c.rows)
     big = [b for b in B if b[2] > 22 and "type=" not in b[11]]
     h += struct.pack("<I", len(big))

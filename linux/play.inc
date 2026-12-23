@@ -24,6 +24,7 @@
 //   junction  what every car near here waits for, every five seconds (give a span)
 //   up  looks at the police helicopter and tells about it (give a span)
 //   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
+//   odds  what the casino pays back
 //   law  counts police cars and officers (give a span)    medic  makes an ambulance of the van he drives and tells where others wait
 //   smooth  as pace, on a screen of 120 beats: the sharpness follows the card as in the window
 //   scale=k  draws pictures with that share of the points in either direction
@@ -467,6 +468,8 @@ struct Take {
               if (a.on && len(flat(a.p - hero.p)) < 130)
                 fprintf(stderr, "t %.0f #%d car %d %s lane %d%s s %.0f/%.0f v %.1f wait %.0f halt %d foe %d why %c next %d,%d at %.0f %.0f\n", t, (int)(&a - &traffic.ag[0]), a.car, VEH[a.kind].name, a.plan[0], gMap.lane[a.plan[0]].link ? " link" : "", a.s, gMap.lane[a.plan[0]].len, a.v, a.wait, (int)a.halt, a.foe, a.why ? a.why : '-', a.plan[1], a.plan[2], a.p.x, a.p.z);
           }
+        } else if (c.what == "odds") {
+          casino.odds();
         } else if (c.what == "law") {
           int n = 0, o = 0, m = 0;
           for (auto &v : cars.v) n += v.on && v.kind == VK_POLICE, m += v.on;

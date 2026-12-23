@@ -62,6 +62,7 @@ Trust the files over this table when they disagree.
 | `src/hud.h` | 20 | everything drawn over the picture during play |
 | `src/city_plan.h` | 21 | the whole-city map drawing (M) |
 | `src/homes.h` | 21b | houses for sale: price, listing card, buying, sleeping there, sold signs, where his car waits |
+| `src/casino.h` | 11d | slots, blackjack and roulette in the casino hall, for the money in his pocket |
 | `src/saves.h` | 22 | the save file |
 | `src/front.h` | 23 | title flight, pause menu, options (`GRIDLOCK_SEASON`) |
 | `src/game.h` | 24 | game loop |
@@ -82,6 +83,7 @@ Trust the files over this table when they disagree.
 | `kit_town.inc` | one tile of a city pack: roads, paint, lamps |
 | `kit_fronts.inc` | known shop fronts in a city pack ("fronts" in its JSON, by name on the board); its top comment lists the keys |
 | `kit_landmarks.inc` | known buildings in a city pack; its top comment lists the JSON keys that shape them |
+| `kit_casino.inc` | the casino's hall: where each machine and table stands (also for `casino.h`), carpet, bar, lounge |
 | `kit_rail.inc` | railways: track, banks, plate bridges, level crossings, the low bridge on Talbot Street with its signs |
 | `kit_church.inc` | churches to walk into: plan (doors, room), cutting them out of the outside, benches, altar, glass; keeps hedges off their doors |
 | `kit_shops.inc` | city-pack shop names over doors; plough banks in winter |

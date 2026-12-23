@@ -61,11 +61,17 @@
       if (r.bridge) townRailBridge(t, r, fine);
     }
   }
-  // Plate girders on both sides of an open floor, with piers where the span is long and nothing passes.
+  // A bridge by its "kind": girder, plates on both sides that stand up over the floor by "deep" less its own metre; slab, concrete with a railing; arch, a hole through a wall
+  // of stone; decktruss, a lattice under the track. "col" and "wall" are its colours. Piers where the span is long and nothing passes.
   void townRailBridge(const TownTile &t, const Town::Track &r, bool fine) {
     auto in = [&](vec3 q) { return q.x >= t.x0 && q.z >= t.z0 && q.x < t.x0 + Town::T && q.z < t.z0 + Town::T; };
-    const Finish F = S(0x4c4a46, M_METAL, .75f, 0, .35f), R = S(0x6a5848, M_METAL, .8f, 0, .5f);
-    const float W = 2.35f, up = .55f;
+    const TownLook &k = gTown.looks[r.look];
+    const std::string kind = k.get("kind", "girder");
+    const bool stone = kind == "slab" || kind == "arch";
+    const unsigned col = k.ink("col", 0x4c4a46);
+    const Finish F = stone ? S(k.ink(kind == "arch" ? "wall" : "col", 0xa8a08e), M_STONE, .9f, 0, .6f) : S(col, M_METAL, .75f, 0, .35f), R = stone ? F : S(rgb(col) * 1.25f, M_METAL, .8f, 0, .5f);
+    const float W = 2.35f, up = stone ? .35f : clampf(k.num("deep", 1.5f) - GIRDER, .25f, 1.3f);
+    const vec3 A = gTown.up(r.p.front()), B = gTown.up(r.p.back());
     for (size_t i = 0; i + 1 < r.p.size(); i++) {
       const vec3 a = gTown.up(r.p[i]), b = gTown.up(r.p[i + 1]), c = (a + b) * .5f, d = b - a;
       if (!in(c)) continue;
@@ -77,12 +83,26 @@
       for (float s : {-1.f, 1.f}) {
         const float z = s * W;
         m.st = F;
-        m.bbox({-l, -GIRDER, z - .05f}, {l, up, z + .05f});
-        m.st = R;
-        m.bbox({-l, up, z - .2f}, {l, up + .06f, z + .2f});
-        m.bbox({-l, -GIRDER - .001f, z - .2f}, {l, -GIRDER + .06f, z + .2f});
-        if (fine)
-          for (int k = 0; k < 2; k++) m.bbox({-l + (k + .5f) * l, -GIRDER + .05f, z - .14f}, {-l + (k + .5f) * l + .05f, up, z + .14f}, 12);
+        m.bbox({-l, -GIRDER, z - (stone ? .2f : .05f)}, {l, up, z + (stone ? .2f : .05f)});
+        if (!stone) {
+          m.st = R;
+          m.bbox({-l, up, z - .2f}, {l, up + .06f, z + .2f});
+          m.bbox({-l, -GIRDER - .001f, z - .2f}, {l, -GIRDER + .06f, z + .2f});
+          if (fine)
+            for (int j = 0; j < 2; j++) m.bbox({-l + (j + .5f) * l, -GIRDER + .05f, z - .14f}, {-l + (j + .5f) * l + .05f, up, z + .14f}, 12);
+        } else if (fine && kind == "slab") {  // a railing of upright bars
+          m.st = S(0x9aa0a4, M_METAL, .5f, 0, .4f);
+          m.bbox({-l, up + 1.0f, z - .03f}, {l, up + 1.06f, z + .03f});
+          for (float x = -l + .1f; x < l; x += .3f) m.bbox({x - .015f, up, z - .015f}, {x + .015f, up + 1.0f, z + .015f}, 12);
+        }
+        if (kind == "decktruss") {
+          const float y = -GIRDER - 3.6f;
+          m.st = F;
+          m.bbox({-l, y - .15f, z - .15f}, {l, y + .15f, z + .15f});
+          m.cyl({-l, y, z}, {-l, -GIRDER, z}, .1f, .1f, 5, false);
+          m.cyl({-l, i % 2 ? y : -GIRDER, z}, {l, i % 2 ? -GIRDER : y, z}, .09f, .09f, 5, false);
+          if (s > 0) m.cyl({-l, y, -W}, {-l, y, W}, .08f, .08f, 5, false);
+        }
       }
       m.st = F;
       m.bbox({-l, -.55f, -W}, {l, -.02f, W});  // the floor
@@ -92,6 +112,20 @@
           const vec3 q = xform(mAt({c.x, 0, c.z}, yaw), {0, 0, s * W});
           solid(SOL_BOX, q, {l, 0, .1f}, yaw, std::min(a.y, b.y) - GIRDER, std::max(a.y, b.y) + up, std::max(a.y, b.y) + up, SF_METAL);
         }
+      }
+    }
+    if (kind == "arch" && in((A + B) * .5f)) {  // the corners of the opening are filled to a round
+      const float L = len(flat(B - A)), rise = std::min(L * .5f, r.room * .55f);
+      const mat4 X = mAt((A + B) * .5f, atan2f(B.z - A.z, B.x - A.x));
+      MB m = mb();
+      m.X = X;
+      m.st = F;
+      const int n = 10;
+      for (int i = 0; i < n; i++) {
+        const float x0 = -L * .5f + L * i / n, x1 = x0 + L / n;
+        auto y = [&](float x) { return -GIRDER - rise * (1 - sqrtf(std::max(0.f, 1 - 4 * x * x / (L * L)))); };
+        const float yb = std::min(y(x0), y(x1)) * .5f + std::max(y(x0), y(x1)) * .5f;
+        m.bbox({x0, yb, -W - .2f}, {x1, -GIRDER, W + .2f});
       }
     }
     if (r.low()) lowSigns(t, r, fine);
@@ -110,25 +144,29 @@
       if (fine) solid(SOL_BOX, {q.p.x, 0, q.p.z}, {.8f, 0, 2.5f}, atan2f(q.d.z, q.d.x), g, y1, y1, SF_CONCRETE);
     });
   }
-  // Stripes and the height on both faces, and thirty metres before it a bar with loose pipes that warns whoever is too tall.
+  // Talbot Street as it is: a free beam with stripes and the height before either face, which takes the blow, and on the way there a mast whose arm holds three loose boards.
   void lowSigns(const TownTile &t, const Town::Track &r, bool fine) {
     const vec3 a = gTown.up(r.p.front()), b = gTown.up(r.p.back()), c = gTown.up(r.mid());
     if (c.x < t.x0 || c.z < t.z0 || c.x >= t.x0 + Town::T || c.z >= t.z0 + Town::T) return;
-    const float L = len(flat(b - a)), yaw = atan2f(b.z - a.z, b.x - a.x);
+    const float L = len(flat(b - a)) + 2, yaw = atan2f(b.z - a.z, b.x - a.x);
     const std::string high = fmt("%.1f M", r.room + .42f);  // what the sign says and what is there differ, as at the real one
-    const Finish Y = S(0xe8b818, M_PLAIN, .6f), K = S(0x18181a, M_PLAIN, .7f);
+    const Finish Y = S(0xe8b818, M_PLAIN, .6f), K = S(0x18181a, M_PLAIN, .7f), G = S(0x8a9094, M_METAL, .5f, 0, .4f), I = S(0x4a3e38, M_METAL, .7f);
     for (float s : {-1.f, 1.f}) {
-      MB m = on(mAt(c, yaw), {0, -GIRDER, s * 2.41f}, {0, 0, s});
-      for (int i = 0, n = (int)(L / .6f); i < n; i++) {
-        const float x = -L * .5f + i * .6f;
+      const mat4 X = mAt(c, yaw);
+      const float z = s * 4.9f;
+      lump(X, {-L * .5f, -GIRDER, z - .15f}, {L * .5f, -GIRDER + .6f, z + .15f}, I, 0);
+      for (float e : {-1.f, 1.f}) lump(X, {e * L * .5f - .15f, -GIRDER - r.room - .4f, z - .15f}, {e * L * .5f + .15f, -GIRDER + .6f, z + .15f}, I);
+      if (fine) solid(SOL_BOX, xform(X, {0, 0, z}), {L * .5f, 0, .15f}, yaw, c.y - GIRDER, c.y - GIRDER + .6f, c.y - GIRDER + .6f, SF_METAL);
+      MB m = on(X, {0, -GIRDER, z + s * .15f}, {0, 0, s});
+      for (int i = 0, n = (int)(L / .3f); i < n; i++) {
         m.st = i % 2 ? Y : K;
-        m.quad({x, .1f, .06f}, {x + .6f, .1f, .06f}, {x + .85f, .42f, .06f}, {x + .25f, .42f, .06f});
+        m.quad({-L * .5f + i * .3f, .03f, .02f}, {-L * .5f + (i + 1) * .3f, .03f, .02f}, {-L * .5f + (i + 1) * .3f, .57f, .02f}, {-L * .5f + i * .3f, .57f, .02f});
       }
       m.st = K;
-      m.bbox({-1.05f, .45f, 0}, {1.05f, 1.4f, .1f}, 0);
+      m.bbox({-.85f, -.02f, 0}, {.85f, .92f, .06f}, 0);
       m.st = Y;
-      m.bbox({-1, .5f, .1f}, {1, 1.35f, .115f}, 0);
-      shopName(m, high.c_str(), 0, 0, .92f, .13f, 1.8f, .62f, 0x18181a, .1f);
+      m.bbox({-.8f, .03f, .06f}, {.8f, .87f, .075f}, 0);
+      shopName(m, high.c_str(), 0, 0, .45f, .09f, 1.5f, .5f, 0x18181a, .1f);
     }
     const TownRoad *under = nullptr;
     size_t at = 1;
@@ -148,7 +186,7 @@
         const vec3 e = flat(P[at] - P[at - 1]);
         q = flat(P[at - 1]) + e * clampf(dot(flat(c) - flat(P[at - 1]), e) / std::max(.01f, dot(e, e)), 0, 1);
       }
-      for (float left = 30; left > 0;) {
+      for (float left = 40; left > 0;) {
         const bool more = s > 0 ? i + 1 < P.size() : i > 0;
         const vec3 to = more ? flat(P[s > 0 ? i + 1 : i - 1]) : q + d * left;
         const float l = len(to - q);
@@ -161,21 +199,57 @@
       }
       const vec3 g = gTown.up(q);
       const mat4 X = mAt(g, atan2f(d.z, d.x));  // +x: towards those who come
-      const float w = under->hw + 1.6f;
-      const Finish M = S(0x8a9094, M_METAL, .5f, 0, .4f);
-      for (float e : {-1.f, 1.f}) {
-        lump(X, {-.1f, -.4f, e * w - .1f}, {.1f, 4.6f, e * w + .1f}, M);
-        if (fine) solid(SOL_BOX, xform(X, {0, 0, e * w}), {.1f, 0, .1f}, atan2f(d.z, d.x), g.y - .4f, g.y + 4.6f, g.y + 4.6f, SF_METAL, true);
+      const float w = -under->hw - 1.1f;  // to the right of those who come
+      lump(X, {-.13f, -.4f, w - .13f}, {.13f, 5.6f, w + .13f}, G);
+      if (fine) solid(SOL_BOX, xform(X, {0, 0, w}), {.13f, 0, .13f}, atan2f(d.z, d.x), g.y - .4f, g.y + 5.6f, g.y + 5.6f, SF_METAL, true);
+      lump(X, {-.08f, 5.2f, w}, {.08f, 5.36f, .4f}, G, 0);
+      for (int i = 0; i < 3; i++) {
+        const float z = lerp(w + 2.0f, -.5f, i * .5f);
+        for (float e : {-.4f, .4f}) lump(X, {-.01f, r.room + .7f, z + e - .01f}, {.01f, 5.2f, z + e + .01f}, G, 0);
+        lump(X, {-.03f, r.room + .1f, z - .55f}, {.03f, r.room + .7f, z + .55f}, Y, 0);
+        for (int j = 0; j < 3; j++) lump(X, {-.034f, r.room + .1f, z - .55f + j * .4f}, {.034f, r.room + .7f, z - .37f + j * .4f}, K, 0);
       }
-      lump(X, {-.08f, 4.4f, -w}, {.08f, 4.6f, w}, M, 0);
-      for (float z = -under->hw + .4f; z < under->hw; z += .8f) {
-        lump(X, {-.01f, 3.6f, z - .01f}, {.01f, 4.4f, z + .01f}, M, 0);
-        for (int k = 0; k < 3; k++) lump(X, {-.04f, r.room + .06f + k * .22f, z - .3f}, {.04f, r.room + .28f + k * .22f, z + .3f}, k % 2 ? K : Y, 0);
-      }
-      MB m = on(X, {.09f, 4.55f, 0}, {1, 0, 0});
+      MB m = on(X, {.14f, 1.9f, w}, {1, 0, 0});
       m.st = Y;
-      m.bbox({-1.7f, 0, 0}, {1.7f, .8f, .05f}, 0);
-      shopName(m, ("LOW BRIDGE " + high).c_str(), 0, 0, .4f, .07f, 3.1f, .5f, 0x18181a, .1f);
+      m.bbox({-.75f, 0, 0}, {.75f, 1.8f, .04f}, 0);
+      shopName(m, "CAUTION", 0, 0, 1.5f, .06f, 1.3f, .3f, 0x18181a, .1f);
+      shopName(m, high.c_str(), 0, 0, .95f, .06f, 1.3f, .5f, 0x18181a, .1f);
+      shopName(m, "LOW SUBWAY", 0, 0, .35f, .06f, 1.35f, .26f, 0x18181a, .1f);
+    }
+  }
+  // A through truss: the train runs between two lattices tied across the top. w long, h high, over the track nearest to it.
+  void townRailTruss(const mat4 &X, const TownLook &k, bool fine) {
+    const vec3 c = xform(X, {0, 0, 0});
+    float y = 0, bd = 1e9f;
+    for (auto &r : gTown.rail)
+      if (r.bridge)
+        for (auto &q : r.p)
+          if (const float d = len(flat(q) - flat(c)); d < bd) bd = d, y = gTown.up(q).y;
+    if (bd > 12) return;
+    const mat4 Y = mAt({c.x, y, c.z}, atan2f(X.m[2], X.m[0]) + PI * .5f);  // x along the track
+    const float L = k.num("w", 50) * .5f, H = k.num("h", 8), W = 2.9f;
+    const int n = std::max(3, (int)k.num("panels", 7));
+    MB m = mb();
+    m.X = Y;
+    const Finish F = S(k.ink("col", 0x4a2d22), M_METAL, .8f, 0, .4f);
+    auto x = [&](int i) { return -L + 2 * L * i / n; };
+    auto bar = [&](vec3 a, vec3 b, float r) {
+      m.st = F;
+      m.cyl(a, b, r, r, fine ? 4 : 3, false);
+    };
+    for (float z : {-W, W}) {
+      m.st = F;
+      m.bbox({-L, -.7f, z - .25f}, {L, .1f, z + .25f});
+      m.bbox({x(1), H - .5f, z - .25f}, {x(n - 1), H, z + .25f});
+      bar({-L, 0, z}, {x(1), H - .25f, z}, .28f), bar({L, 0, z}, {x(n - 1), H - .25f, z}, .28f);
+      for (int i = 1; i < n; i++) {
+        bar({x(i), 0, z}, {x(i), H - .3f, z}, .16f);
+        if (i + 1 < n) i < n / 2 ? bar({x(i), H - .3f, z}, {x(i + 1), 0, z}, .13f) : bar({x(i), 0, z}, {x(i + 1), H - .3f, z}, .13f);
+      }
+    }
+    for (int i = 1; i < n; i++) {
+      bar({x(i), H - .3f, -W}, {x(i), H - .3f, W}, .14f);
+      if (i + 1 < n) bar({x(i), H - .3f, -W}, {x(i + 1), H - .3f, W}, .07f), bar({x(i), H - .3f, W}, {x(i + 1), H - .3f, -W}, .07f);
     }
   }
   // Crossbuck, lights and a raised gate on the right of both ways to it.

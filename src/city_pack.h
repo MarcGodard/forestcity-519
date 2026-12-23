@@ -196,6 +196,7 @@ struct Town {
   struct Track {
     bool bridge;
     float room;           // free height below a bridge
+    int look;
     std::vector<vec3> p;  // y: above the ground, as of a road
     vec2 lo, hi;
     bool low() const { return bridge && room > 0 && room < 3.2f; }
@@ -301,7 +302,7 @@ struct Town {
     fclose(f);
     uint32_t h[4] = {};
     if (ok && all.size() > 16) memcpy(h, all.data(), 16);
-    if (memcmp(h, "GRDC", 4) || h[1] != 11 || 16 + (size_t)h[3] > all.size()) {
+    if (memcmp(h, "GRDC", 4) || h[1] != 12 || 16 + (size_t)h[3] > all.size()) {
       fprintf(stderr, "%s is no city this version can read\n", path.c_str());
       return false;
     }
@@ -428,6 +429,8 @@ struct Town {
     for (auto &r : rail) {
       r.bridge = in.g<uint8_t>() & 1;
       r.room = in.g<float>();
+      r.look = in.g<uint16_t>();
+      if (r.look >= (int)looks.size()) r.look = 0;
       r.p.resize(in.g<uint16_t>());
       r.lo = {1e9f, 1e9f}, r.hi = {-1e9f, -1e9f};
       for (auto &q : r.p) {
