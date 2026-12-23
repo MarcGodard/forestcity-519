@@ -693,6 +693,7 @@ struct Trains {
   }
   // Places as in townRailCross(), kit_rail.inc.
   void gates(MB &b, const Cross &c, float shut, float t) {
+    if (shut > 0) Kit::bridgeLit(b, c.p, t);
     const mat4 X = mAt(c.p + vec3{0, CURB, 0}, atan2f(c.f.z, c.f.x));
     for (float s : {-1.f, 1.f}) {
       if (c.post[s > 0] <= 0) continue;
