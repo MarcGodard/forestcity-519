@@ -102,7 +102,7 @@ struct Shopping {
       return;
     }
     const auto offer = [&](const std::string &what, long price, bool need = true, const char *not_ = "", const std::string &more = "") {
-      if (gDash.tipT <= 0 || gDash.tip.compare(0, 7, "That is") || gDash.tip.find(": \"") != std::string::npos) gDash.hint(need ? "E: " + what + ", $" + commas(price) + more + "  (" + name + ")" : name + ": " + not_, .2f);
+      if (gDash.tipT <= 0 || gDash.tip.compare(0, 7, "That is")) gDash.hint(need ? "E: " + what + ", $" + commas(price) + more + "  (" + name + ")" : name + ": " + not_, .2f);
       return need && gKeys.act && places.spend(price);
     };
     const auto back = [&](bool changed) {  // his own again, for nothing
