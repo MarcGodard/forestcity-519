@@ -651,11 +651,6 @@ struct Player {
     }
     deckBuf = in.hit[K_BOARD] && sinceMode > .05f ? .9f : deckBuf - dt;
     if (deckBuf > 0 && sinceMode > .2f && ground && act == A_MOVE && plat < 0) {
-      if (const int sf = W.ground(hero.p.x, hero.p.z, hero.p.y + .5f).surf; gTown.on && (sf == SF_GRASS || sf == SF_DIRT)) {
-        sk8.popup("Not on the grass", {1, .7f, .3f, 1}, 22, 1.2f);
-        deckBuf = 0;
-        return;
-      }
       toBoard();
       return;
     }  // asked for in the air: under his feet when he comes down
@@ -1970,11 +1965,6 @@ struct Player {
         offBail();
         return;
       }
-    }
-    if (sk8.lawn && sk8.st == SK_GROUND) {
-      sk8.lawn = false;
-      leaveBoard();
-      return;
     }
     if (sk8.st == SK_BAIL || sk8.fade < .5f) return;
     for (auto &c : cars.v) {
