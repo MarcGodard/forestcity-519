@@ -1628,6 +1628,7 @@ inline void Traffic::sync(int i, float dt) {
 inline void Traffic::blow(Agent &a, float loud) {
   if (a.honk > 0) return;
   a.honk = r.r(.35f, .75f);
+  if (gTown.on && r.chance(.6f)) return;  // Londoners would rather wait
   if (clock_ < gTime - .001f || (gTime - hornAt < .16f && gTime >= hornAt)) return;
   hornAt = gTime;
   static const float P[VK_N] = {1, .94f, 1.22f, 1.05f, .86f, .9f, .92f, 1, .97f, .72f, .66f, .6f, 1, 1, 1.3f, 1.05f, 1.55f, 1};

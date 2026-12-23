@@ -375,11 +375,12 @@
       ridge(T.X, -a + 1, a - .4f, 0, std::min(T.b, b * 1.75f) - .3f, aisle, (eave - aisle) * 1.35f, roof, W_, .2f);  // what leans on the nave; its upper half is inside
     }
     const float nx0 = C.nx0, nx1 = C.nx1, base = whole ? 0 : aisle - .2f;
-    auto portal = [&](MB &q, float x, float w, float y) {
+    auto portal = [&](MB &q, float x, float w, float y, bool shut) {
       y = std::max(y, Church::FL + Church::DH + w * .87f);  // under the point of the arch a door that is a door
-      arch(q, x, 0, w + 1.6f, y + 1.5f, .1f, trim);
-      arch(q, x, 0, w + .7f, y + .7f, .2f, S(rgb(trimc) * .75f, M_STONE, .85f, 0, 1));
-      arch(q, x, 0, w, y, .3f, S(0x2a1c16, M_WOOD, .7f));
+      arch(q, x, 0, w + 1.6f, y + 1.5f, .06f, trim);
+      arch(q, x, 0, w + .7f, y + .7f, .12f, S(rgb(trimc) * .75f, M_STONE, .85f, 0, 1));
+      arch(q, x, 0, w, y, .18f, S(0x2a1c16, M_WOOD, .7f));
+      if (fine && shut) lumpSolid(q.X, {x - w * .5f, 0, 0}, {x + w * .5f, y, .2f}, SF_WOOD);  // nobody stands in the leaf
     };
     sides(T.X, {nx0, 0, -b}, {nx1, eave, b}, [&](MB m, float w, int s) {
       m.st = W_;
@@ -391,12 +392,13 @@
         bool door = false;
         for (auto &d : C.door) door |= d.bay == i && (d.n.y > 0) == (s == 2);
         if (door)
-          portal(m, x, C.door.back().w, 0);
+          portal(m, x, C.door.back().w, 0, !open);
         else
           lancet(m, x, base + (whole ? 1.8f : 1.1f), whole ? 1.5f : 1.9f, eave - base - (whole ? 3 : 1.7f), trim, fine, bars);
         if (fine && whole && i) {
           m.st = W_;
           m.bbox({i * w / n - .35f, 0, 0}, {i * w / n + .35f, eave * .82f, .7f}, 16);
+          lumpSolid(m.X, {i * w / n - .35f, 0, 0}, {i * w / n + .35f, eave * .82f, .7f});
           m.st = trim;
           m.bbox({i * w / n - .4f, eave * .82f, 0}, {i * w / n + .4f, eave * .82f + .2f, .75f}, 16);
         }
@@ -419,6 +421,7 @@
         for (float x : {0.f, w}) {
           m.st = W_;
           m.bbox({x - .6f, 0, -.6f}, {x + .6f, eave + 1, .6f}, 0);
+          lumpSolid(m.X, {x - .6f, 0, -.6f}, {x + .6f, eave + 1, .6f});
         }
       });
       ridge(Q, -L, L, 0, tw, eave, rise * tw / b, roof, W_, .3f);
@@ -438,7 +441,7 @@
       } else if (tw != "front")
         lancet(m, c, eave * .55f, b * .62f, eave * .45f + rise * .5f, trim, fine, bars ? bars : 0xd8d4c8);
       if (tw == "none" || tw == "right" || tw == "left" || tw == "twin" || tw == "steeple") {
-        portal(m, c, C.door[0].w, std::min(4.4f, eave * .6f));
+        portal(m, c, C.door[0].w, std::min(4.4f, eave * .6f), !open);
         if (tw == "twin") {
           m.st = W_;  // porch with its own little gable
           const float y = eave * .52f;
@@ -477,7 +480,7 @@
           }
           if (s < 1) {
             lancet(q, w * .5f, th * .27f, ts * .75f, th * (k.has("clock") ? .15f : .22f), trim, fine, bars);
-            portal(q, w * .5f, C.door[0].w, std::min(4.f, th * .15f));
+            portal(q, w * .5f, C.door[0].w, std::min(4.f, th * .15f), !open || tw != "front");
           } else
             lancet(q, w * .5f, th * .27f, ts * .6f, th * (k.has("clock") ? .15f : .2f), trim, fine);
           q.st = trim;
@@ -493,6 +496,7 @@
             q.st = W_;
             const float w0 = ts * .26f, w1 = ts * .19f;
             q.bbox({e.x - w0, 0, e.z - w0}, {e.x + w0, th * .55f, e.z + w0}, 4);
+            if (fine && (sx > 0 || !open)) lumpSolid(T.X, {e.x - w0, 0, e.z - w0}, {e.x + w0, th * .55f, e.z + w0});
             q.bbox({e.x - w1, th * .55f, e.z - w1}, {e.x + w1, th, e.z + w1}, 4);
             if (crown == "pin" || crown == "spire") pinnacle(T.X, {e.x, th - .1f, e.z}, w1, crown == "pin" ? sh : ts * 1.2f, W_, crown == "pin" ? cc : trim);
           }

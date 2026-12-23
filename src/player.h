@@ -3450,9 +3450,11 @@ void Police::watch(float dt) {
                                "Suspect is running. Send patrol cars.",
                                "Officers need assistance! Set up roadblocks.",
                                "Air support is on the way. Armored units, move in.",
-                               "Every available unit. Stop him at any cost."};
+                               "Every available unit. Stop him at any cost."},
+                      *here[] = {"", "We have a disturbance. Could an officer have a word, please?", "He's running, folks. Patrol cars, if you would.", "Officers need a hand! Roadblocks, please.",
+                                 "Air support is on the way. Everybody mind yourselves.", "Everybody we have, please. Sorry to wake you."};
     if (talkT <= 0) {
-      gDash.talk("DISPATCH", up[st]);
+      gDash.talk("DISPATCH", (gTown.on ? here : up)[st]);
       talkT = 4;
     }
     if (static int told = 0; was == 0 && told < 3) {
@@ -3631,7 +3633,7 @@ bool Police::pull(const std::string &w, long f) {
       why = w;
       fine = f;
       ruleT = 40;
-      gDash.talk("POLICE", "Driver, pull over to the side of the road.");
+      gDash.talk("POLICE", gTown.on ? "Driver, pull over to the side of the road, please." : "Driver, pull over to the side of the road.");
       return true;
     }
   return false;
@@ -3859,7 +3861,7 @@ void Police::drive(int i, float dt) {
       if (m.still > 3.5f) {
         const long f = std::min(fine, hero.cash);
         hero.cash -= f;
-        gDash.talk("POLICE", fmt("%s. That is a $%ld ticket. Drive safely.", why.c_str(), fine));
+        gDash.talk("POLICE", fmt(gTown.on ? "%s. Sorry, that is a $%ld ticket. Have a good one, eh?" : "%s. That is a $%ld ticket. Drive safely.", why.c_str(), fine));
         snd.play(SX_CASH, .5f);
         c.siren = false;
         m.task = Squad::LEAVE;

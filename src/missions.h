@@ -2374,7 +2374,19 @@ void Missions::taxi(float dt) {
                                "I have a parrot in this bag. Don't brake.",
                                "If you hit the pothole on Sixth, I can see my old apartment.",
                                "Follow that... never mind. It turned.",
-                               "I'm a critic. Of taxis."};
+                               "I'm a critic. Of taxis."},
+                    *here[] = {"Sorry, no rush at all. Well, a small rush.",
+                               "Sorry about my boots. It's all slush out there.",
+                               "Take Oxford if you like. Sorry. Take whatever you like.",
+                               "If there's a train at Richmond, we just wait. It's fine.",
+                               "Is it construction again? Ah well. Somebody has to fix it.",
+                               "Would you mind if we stopped for a double-double? No? No worries.",
+                               "My cousin's in the other London. She says ours is nicer.",
+                               "How about those Knights, eh?",
+                               "You're a good driver. Thanks for this, really.",
+                               "Don't mind me, bud. You go ahead and drive.",
+                               "I'd have walked, but it's a bit far out to White Oaks.",
+                               "Sorry, was I talking? I'll stop. Nice weather, though."};
   Vehicle *c = mine();
   if (!c || c->kind != VK_CAB || c->wrecked) {
     if ((num[7] += dt) > 6) {
@@ -2397,7 +2409,7 @@ void Missions::taxi(float dt) {
   CastMember &a = act[0];
   c->lights = st == 0 ? c->lights | VL_TAXI : c->lights & ~VL_TAXI;
   if (st == 0) {  // of eight people at the kerb the one he gets to with the shortest drive: streets are one way
-    if (total < dt * 1.5f) gDash.say("ON DUTY", "Nobody in this town ever tickets a cab", 0xffc020, 3);
+    if (total < dt * 1.5f) gDash.say("ON DUTY", gTown.on ? "Hold the door, say sorry, mind the potholes" : "Nobody in this town ever tickets a cab", 0xffc020, 3);
     if (fresh || (!a.on && fmodf(t, 1) < dt)) {
       vec3 p{0, -1e6f, 0};
       float way = 1e9f;
@@ -2458,7 +2470,7 @@ void Missions::taxi(float dt) {
       num[0] = std::max(d * 1.25f, way) / 7 + 40;
       num[1] = 8 + d * .045f;
       num[2] = c->health;
-      gDash.talk("FARE", where + ". " + chat[r.i(12)]);
+      gDash.talk("FARE", where + (gTown.on ? ", please. " : ". ") + (gTown.on ? here : chat)[r.i(12)]);
     }
     num[0] -= dt;
     gDash.timer = std::max(0.f, num[0]);
@@ -2466,11 +2478,12 @@ void Missions::taxi(float dt) {
     if (num[2] - c->health > .06f) {
       num[2] = c->health;
       num[1] *= .85f;
-      static const char *ow[] = {"HEY! My spine!", "That was a mailbox! With MAIL in it!", "I'm deducting that!"};
-      gDash.talk("FARE", ow[r.i(3)]);
+      static const char *ow[] = {"HEY! My spine!", "That was a mailbox! With MAIL in it!", "I'm deducting that!"},
+                        *oh[] = {"Oh! Sorry. Was that us?", "That was somebody's mailbox. We should leave a note.", "Careful there, bud. No harm done."};
+      gDash.talk("FARE", (gTown.on ? oh : ow)[r.i(3)]);
     }
     if (num[0] <= 0) {
-      gDash.talk("FARE", "I could have WALKED. I'm getting out. Here's nothing.");
+      gDash.talk("FARE", gTown.on ? "Sorry, I'll just hop out here and walk. You did your best." : "I could have WALKED. I'm getting out. Here's nothing.");
       a.put(C_FARE, hero.p + c->right() * 2 + vec3{0, .4f, 0}, c->yaw(), 1);
       a.walk(a.p + c->right() * 14, 1.6f, true);
       streak = 0;
@@ -2601,8 +2614,13 @@ void Missions::busShift(float dt) {
   const bool hit = bus.hp - c->health > .015f;
   if (hit || c->health > bus.hp) bus.hp = c->health;
   if (bus.shout <= 0 && bus.aboard && (hit || num[5] > 4.5f)) {
-    static const char *ow[] = {"Easy on the brakes!", "I'm STANDING back here!", "There goes my coffee.", "Is this your first day?", "My groceries!"}, *bang[] = {"We hit something. We definitely hit something.", "I'm calling the city about this.", "Is that supposed to fall off?"};
-    gDash.talk("PASSENGER", hit ? bang[r.i(3)] : ow[r.i(5)]);
+    static const char *ow[] = {"Easy on the brakes!", "I'm STANDING back here!", "There goes my coffee.", "Is this your first day?", "My groceries!"}, *bang[] = {"We hit something. We definitely hit something.", "I'm calling the city about this.", "Is that supposed to fall off?"},
+                      *oh[] = {"Whoa! Sorry, could you go a bit easier?", "Sorry, some of us are standing.", "Oh, there goes my double-double.", "First day, eh? You're doing fine.", "Sorry, everyone. My groceries."},
+                      *bump[] = {"Oh jeez. Is everybody all right back there?", "We should stop and say sorry, eh?", "I think that was important. Sorry."};
+    if (gTown.on)
+      gDash.talk("PASSENGER", hit ? bump[r.i(3)] : oh[r.i(5)]);
+    else
+      gDash.talk("PASSENGER", hit ? bang[r.i(3)] : ow[r.i(5)]);
     bus.ease = std::max(.2f, bus.ease - (hit ? .2f : .08f));
     bus.shout = 4;
   }
@@ -2633,7 +2651,7 @@ void Missions::busShift(float dt) {
       }
       next(2);
     } else if (bus.close = std::min(bus.close, d); (ahead < -30 && aside < 14) || (bus.close < 45 && d > bus.close + 80)) {
-      gDash.talk("PASSENGER", bus.off ? "That was MY stop!" : "You just left them standing there.");
+      gDash.talk("PASSENGER", gTown.on ? bus.off ? "Sorry, that was my stop. I can walk back." : "Oh, I think those folks wanted on." : bus.off ? "That was MY stop!" : "You just left them standing there.");
       bus.ease = std::max(.2f, bus.ease - .1f);
       if (!busNext(bus.stop + 1)) quit("END OF THE LINE");
     }
@@ -2641,7 +2659,7 @@ void Missions::busShift(float dt) {
   }
   goal(mark[0], "Doors open. Wait for them", 3, false);
   if (len(c->v) > 1.2f && t < bus.wait) {
-    gDash.talk("PASSENGER", "The DOORS! Close the DOORS!");
+    gDash.talk("PASSENGER", gTown.on ? "Sorry! The doors are still open!" : "The DOORS! Close the DOORS!");
     bus.ease = std::max(.2f, bus.ease - .15f);
     bus.on = 0;  // left behind
     t = bus.wait;
@@ -2673,7 +2691,15 @@ void Missions::vigil(float dt) {
                               "Somebody who talks during movies",
                               "A squeegee man who used soup",
                               "An usher gone bad",
-                              "The Upper East Side Umbrella Thief"};
+                              "The Upper East Side Umbrella Thief"},
+                    *here[] = {"Took the last parking spot and did not wave",
+                               "Somebody who shovelled his snow onto the neighbour's drive",
+                               "The man who feeds the geese in Springbank Park",
+                               "A porch pirate with very cold hands",
+                               "Somebody who talks during Knights games",
+                               "Budged in line for coffee. Twice",
+                               "An usher gone bad",
+                               "The Old South Snow Shovel Thief"};
   Vehicle *c = mine();
   if (!c || c->kind != VK_POLICE || c->wrecked) {
     if ((num[7] += dt) > 12) {
@@ -2710,7 +2736,7 @@ void Missions::vigil(float dt) {
           q->engine = true;
           num[0] = 100;
           drv[0] = Driver();
-          gDash.talk("DISPATCH", std::string(who[r.i(8)]) + ", " + gMap.nameAt(p) + ". Stop the car.");
+          gDash.talk("DISPATCH", std::string((gTown.on ? here : who)[r.i(8)]) + ", " + gMap.nameAt(p) + ". Stop the car.");
           next();
           break;
         }
@@ -2763,7 +2789,7 @@ void Missions::vigil(float dt) {
     gDash.meter = sat((q->health - .5f) * 2);
     gDash.meterName = "SUSPECT";
     if (num[0] <= 0) {
-      gDash.talk("DISPATCH", "Lost him. He just called in to say thanks.");
+      gDash.talk("DISPATCH", gTown.on ? "We lost him. He called in to say sorry." : "Lost him. He just called in to say thanks.");
       streak = 0;
       level = 0;
       q->mission = false;
@@ -3094,7 +3120,6 @@ void Missions::idle(float dt) {
 }
 
 void Missions::step(float dt) {
-  beacons.list.clear();
   if (awake >= 0) awake += dt;
   restT = std::max(0.f, restT - dt);
   callT = std::max(0.f, callT - dt);

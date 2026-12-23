@@ -5540,6 +5540,7 @@ struct Dash {
   std::deque<Line> line;
   float bigT = 0, lineT = 0;
   std::string tip;
+  bool tipNow = false;        // said again every tick: about what he stands at, shown where he looks and not in the corner
   float tipT = 0;             // queues: the HUD shows the front one and pops it
   std::string station, song;  // what is on the radio, shown when it changes
   void say(const std::string &a, const std::string &b = "", unsigned col = 0xffc020, float dur = 4) {
@@ -5551,6 +5552,7 @@ struct Dash {
   void hint(const std::string &t, float dur = 5) {
     tip = t;
     tipT = dur;
+    tipNow = dur < .5f;
   }  // "Press F to get in"
   void clearJob() {
     goalOn = false;

@@ -1104,7 +1104,7 @@ struct Skater {
     }
     if (towT >= 3 && towT - DT < 3 && (c.driver == DR_COP || c.kind == VK_POLICE)) {
       police.crime(1, 1, pos, true);
-      gDash.talk("RADIO", "Unit nine, you have a skateboarder. No, ON you.");
+      gDash.talk("RADIO", gTown.on ? "Unit nine, sorry, you have a skateboarder. No, on you." : "Unit nine, you have a skateboarder. No, ON you.");
     }
     if (const float nag = 9 + (towGen % 5); towT >= nag && towT - DT < nag && c.driver == DR_CIVIL && c.kind != VK_POLICE) {
       static const char *say[] = {"Hey! HEY! This look like a ski lift to you?!",
@@ -1112,8 +1112,10 @@ struct Skater {
                                   "I'm chargin' you for the ride, pal!",
                                   "Get off! That's a lease!",
                                   "What am I, a tow truck?!",
-                                  "My insurance does not cover you!"};
-      gDash.talk(c.kind == VK_CAB ? "CABBIE" : c.kind == VK_BUS ? "BUS DRIVER" : "DRIVER", say[towGen % 6]);
+                                  "My insurance does not cover you!"},
+                         *here[] = {"Sorry, bud, I don't think that's safe back there!", "Oh jeez, there's a kid on my bumper!", "You need a lift? You could have just asked!",
+                                    "Careful, eh? It's a lease!", "Hang on tight, then! Sorry about the potholes!", "Does your mother know you're back there?"};
+      gDash.talk(c.kind == VK_CAB ? "CABBIE" : c.kind == VK_BUS ? "BUS DRIVER" : "DRIVER", (gTown.on ? here : say)[towGen % 6]);
       noiseAt(SX_HORN, c.p + vec3{0, 1, 0}, .6f, 1);
     }
     static const struct {

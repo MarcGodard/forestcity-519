@@ -47,14 +47,20 @@
     Church::Door d{{c.nx1, 0}, {1, 0}, clampf(c.b * .4f, 1.7f, 2.6f), .3f, -1};
     c.x0 = c.nx0 + .3f, c.x1 = c.nx1 - .3f, c.bi = c.b - .3f;
     bool ok = h.y0 <= 0;
-    if (c.tw == "front") {
-      bool street = false;  // it stands out from the wall, but not into the traffic
+    auto street = [&](float x0, float x1, float z0) {  // a tower stands out from the walls, but not into the traffic
       for (float z : {-c.ts, 0.f, c.ts})
-        for (float x : {.6f, c.ts * .45f, c.ts * .9f, c.ts * .9f + 1.9f}) {
-          const vec3 q = T.at(c.nx1 + x, 0, z);
-          street |= gTown.at(q.x, q.z) == TC_ROAD;
+        for (float t : {0.f, .33f, .67f, 1.f}) {
+          const vec3 q = T.at(c.nx1 + lerp(x0, x1, t), 0, z0 + z);
+          if (gTown.at(q.x, q.z) == TC_ROAD) return true;
         }
-      c.out = street ? .1f : c.ts * .9f;
+      return false;
+    };
+    if (c.tw == "right" || c.tw == "left") {
+      const float z = c.tw == "right" ? T.b - c.ts : c.ts - T.b;
+      if (street(.5f - 2 * c.ts, .5f, z)) c.tw = street(.5f - 2 * c.ts, .5f, -z) ? "none" : z > 0 ? "left" : "right";
+    }
+    if (c.tw == "front") {
+      c.out = street(.6f, c.ts * .9f + 1.9f, 0) ? .1f : c.ts * .9f;
       d.p.x = c.nx1 + c.out, d.w = clampf(c.ts * .8f, 1.7f, 2.4f);
       c.x1 = d.p.x - 2 * c.ts - .3f;
     } else if (c.tw == "right" || c.tw == "left" || c.tw == "twin") {  // towers that reach into the corners of the room

@@ -1396,12 +1396,13 @@ struct Noises : Foley {
         break;  // "aaah!", "wa-hoo-ow!", "ah! ah! ah!", "eeee!"
       case SX_SHOUT: {
         out = make(SX_SHOUT);
-        static const char *S[] = {"h'ei w'aC It", "y'ou, kUm'an", "lUk 'aut", "w'Uts rO:N wIT y'u", "m'uv It", "'ou mai g'aS"};
+        static const char *S[] = {"h'ei w'aC It", "y'ou, kUm'an", "lUk 'aut", "w'Uts rO:N wIT y'u", "m'uv It", "'ou mai g'aS"},
+                          *L[] = {"'o:, s'Ori", "s'Ori, 'ei", "Iksky'uz m'i", "k'erfUl D'er, b'Ud", "'o: j'iz, s'Ori", "'izi D'er, b'Ud"};  // London, Ontario says sorry when it is run into
         std::vector<Wave> lo(out.begin(), out.begin() + 4), hi(out.begin() + 4, out.end());
         for (int g = 0; g < 2; g++)
           for (int k = 0; k < VOX - 4; k++) {
             Wave w = len(1.25f);
-            sing(w, 0, S[k], (g ? 285 : 172) + r.r(-14, 14), g ? 1.17f : .99f, 1, 1.22f, 1.5f);
+            sing(w, 0, gTown.on ? L[k] : S[k], (g ? 285 : 172) + r.r(-14, 14), g ? 1.17f : .99f, 1, gTown.on ? 1.05f : 1.22f, gTown.on ? 1.1f : 1.5f);
             room(w, .12f);
             level(w, .8f);
             (g ? hi : lo).push_back(std::move(w));

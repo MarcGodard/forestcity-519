@@ -815,7 +815,7 @@ struct RoadMap {
     float L = len(p1 - p0), k = turn == 0 ? L * .33f : L * .52f;
     if (turn == 2) {  // the end of a road: swing out to the right, then round in a circle a real car can follow
       vec3 n{-d0.z, 0, d0.x}, mid = (p0 + p1) * .5f;
-      float R = std::max(4.9f, L * .5f), F = std::max(6.f, dot(node[nd].p - mid, d0) - 2);
+      float R = std::max(4.9f, L * .5f), g = dot(node[nd].p - mid, d0), F = gTown.on ? std::max(5.f, g - R) : std::max(6.f, g - 2);  // in a town houses stand right behind the end
       vec3 c = mid + d0 * F, A = c + n * R, B = c - n * R;
       auto curve = [&](vec3 a, vec3 e, vec3 da, vec3 de, int m, int first) {
         float h = len(e - a) * .4f;

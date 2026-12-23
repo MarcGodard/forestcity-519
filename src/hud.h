@@ -270,9 +270,10 @@ struct Hud {
       if (w.empty()) return;
       bool br = w.size() > 2 && w[0] == '[' && w.find(']') != std::string::npos;
       std::string tail, k = w;
+      bool colon = false;
       if (before.empty() && w.size() == 2 && w[1] == ':' && isupper((unsigned char)w[0])) {
         k = w.substr(0, 1);
-        br = true;
+        br = colon = true;
       } else if (br) {
         size_t e = w.find(']');
         tail = w.substr(e + 1);
@@ -294,7 +295,7 @@ struct Hud {
         o.back().push_back({tail, false, ink.width(FN_BODY, z, tail)});
         x += o.back().back().w;
       }
-      before = k;
+      before = colon ? k + ":" : k;  // "E: A haircut": the A is no key
       w.clear();
     };
     for (size_t i = 0; i < s.size(); i++) {
@@ -925,7 +926,7 @@ struct Hud {
   // ---- the job: task and hints at the left, figures at the top, titles and talk in the middle ----
   std::string taskSeen, tipSeen;
   float taskT = 9, taskA = 0, tipA = 0, tipIn = 0;
-  std::vector<std::vector<Tok>> tipSet;
+  std::vector<std::vector<Tok>> tipSet, hereSet;
   float task(float y, float dt) {
     if (gDash.task != taskSeen) {
       if (!gDash.task.empty()) taskT = 0;
@@ -1329,7 +1330,8 @@ struct Hud {
   float playT = 0, modeT = 0, sceneA = 0, stripA = 1, promptT = 0, prompts = 0, rideA = 0, stillT = 0;
   int guideWas = -1;
   long promptOf = -1, hushed = -1;
-  std::string rideName;
+  std::string rideName, hereSeen;  // hereSet: what one can do right here
+  float hereA = 0;
   bool stealing = false;
   void live(const Skater &k, const Snap &s, const View &v, float dt) {
     t += dt;
@@ -1383,12 +1385,11 @@ struct Hud {
       bool done = false;
       std::string line;
       float left = 1;
+      if (gDash.tipNow) gDash.tipT -= dt;
       if (wait)
         line.clear();
       else if (gDash.tipT > 0) {
-        gDash.tipT -= dt;
-        line = gDash.tip;
-        left = gDash.tipT;
+        if (!gDash.tipNow) line = gDash.tip, left = gDash.tipT -= dt;
       } else {
         line = coach(k, s, dt, done);
         if (line.empty() && !over) line = teach(k, s, dt, done);
@@ -1456,6 +1457,20 @@ struct Hud {
         ink.text(FN_BODY, 19, X - w * .5f + 46, yb - 18.5f, C(0xffffff), m);
         take(X - w * .5f, yb - 36, w, 34);
         yb -= 42 * rideA;
+      }
+      const bool here = gDash.tipT > 0 && gDash.tipNow && !gDash.tip.empty() && !over;
+      if (here && gDash.tip != hereSeen) hereSeen = gDash.tip, hereSet = set(19, hereSeen, 560);
+      hereA = damp(hereA, here ? 1.f : 0.f, 12, dt);
+      if (hereA > .02f && !hereSet.empty()) {
+        float w = 0;
+        for (auto &l : hereSet) w = std::max(w, lineW(l, 19));
+        const float h = 10 + hereSet.size() * 26.f;
+        w += 28;
+        Ink::Dim d(ink, hereA);
+        ink.plate(X - w * .5f, yb - h - 2, w, h, .82f, 8);
+        for (size_t i = 0; i < hereSet.size(); i++) lay(hereSet[i], X - w * .5f + 14, yb - h + 16 + i * 26, 19, C(Ink::PAPER));
+        take(X - w * .5f, yb - h - 2, w, h);
+        yb -= (h + 8) * hereA;
       }
       around(k, s);
       combo(k, yb - 4, dt);

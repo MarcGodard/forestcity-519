@@ -268,18 +268,19 @@ struct Deeds {
     const bool foot = hero.mode == PM_FOOT;
     if (ladySt < 3) gDash.blip(lady.p, GOOD, BI_FRIEND, false, "Somebody needs a hand");
     if (ladySt == 1) {
+      if (hero.heat <= 0) beacons.add(onLand(lady.p), .8f, GOOD);  // among the others at the light nobody finds her
       const vec3 w = hero.p - lady.p;
       if (d < 8) lady.face = atan2f(w.z, w.x);
-      if (!foot || d > 2.4f || hero.heat > 0) return;
+      if (!foot || d > 3.5f || hero.heat > 0) return;  // no further: shop doors and carts want E too
       gDash.hint("E: help her over the road", .2f);
       if (!gKeys.act) return;
       gKeys.act = false;
       ladySt = 2, wait = lone = 0;
-      static const char *hi[] = {"Oh, bless you. They drive like maniacs here.", "Such nice manners. Slowly now, my hip is new.", "You remind me of my grandson. He is a dentist."};
+      static const char *hi[] = {"Oh, bless you. They never slow down on this street.", "Such nice manners. Slowly now, my hip is new.", "You remind me of my grandson. He is a dentist."};
       gDash.talk("OLD LADY", hi[r.i(3)]);
     } else if (ladySt == 2) {
       const bool started = len(flat(lady.p - a)) > 1.2f;
-      lone = d > 5 || !foot ? lone + dt : 0;
+      lone = d > 7 || !foot ? lone + dt : 0;
       if (lone > 9 || hero.heat > 0) {
         gDash.talk("OLD LADY", "Well! I will manage by myself, thank you.");
         lady.walk(started ? b : a, 1.2f, started);
