@@ -632,6 +632,15 @@
       p.text("STREET CLOSED", F_IMPACT, 110, 500, 116, 0xffffff, 900);
       p.text("SAT 10AM - 10PM   *   SKATERS WELCOME, SLOW DOWN FOR GRANDMA", F_COND, 34, 500, 42, 0xffe04a, 920);
     });
+    if (gTown.on)
+      tMail = A.add(256, 160, [](Paint &p) {
+        p.all(0xc8141e);
+        p.fill(0xf6f4ee, 0, 0, 256, 44);
+        p.fill(0x1d3f86, 0, 0, 256, 30);
+        p.text("MAIL", F_HELV, 52, 128, 116, 0xf6f4ee, 230);
+        p.text("POSTE", F_HELV, 40, 128, 68, 0xf6f4ee, 230);
+      });
+    else
     tMail = A.add(256, 160, [](Paint &p) {
       p.all(0x1e3f7d);
       p.text("U.S. MAIL", F_HELV, 44, 128, 100, 0xffffff, 230);
@@ -748,6 +757,28 @@
   void mailbox(float x, float z, float yaw) {
     MB m = mb();
     m.X = mAt({x, CURB, z}, yaw);
+    if (gTown.on) {  // a Canadian one: a red chest, its lid falling away to the front
+      const vec2 e[] = {{-.29f, .1f}, {.29f, .1f}, {.29f, 1.08f}, {.2f, 1.3f}, {-.29f, 1.38f}};
+      m.st = S(0xc8141e, M_CARPAINT, .4f);
+      for (int i = 0; i < 5; i++) {
+        const vec2 a = e[i], b = e[(i + 1) % 5];
+        m.quad({a.x, a.y, .27f}, {a.x, a.y, -.27f}, {b.x, b.y, -.27f}, {b.x, b.y, .27f});
+      }
+      for (float s : {1.f, -1.f}) {
+        const auto P = [&](int i) { return vec3{e[i].x, e[i].y, .27f * s}; };
+        s > 0 ? (m.quad(P(0), P(1), P(2), P(4)), m.quad(P(2), P(3), P(4), P(4))) : (m.quad(P(1), P(0), P(4), P(2)), m.quad(P(3), P(2), P(4), P(4)));
+      }
+      m.st = S(0x2a2c30, M_METAL, .5f);
+      for (float a : {-.22f, .22f})
+        for (float b : {-.2f, .2f}) m.box({a, .05f, b}, {.03f, .05f, .03f});
+      m.st = S(0xb8bcc0, M_METAL, .35f, 0, .8f);
+      m.box({.255f, 1.2f, 0}, {.03f, .05f, .2f});  // the flap
+      sign(xform(m.X, {-.27f, .5f, .282f}), xdir(m.X, {.54f, 0, 0}), {0, .36f, 0}, tMail);
+      sign(xform(m.X, {.27f, .5f, -.282f}), xdir(m.X, {-.54f, 0, 0}), {0, .36f, 0}, tMail);
+      sign(xform(m.X, {.302f, .5f, .25f}), xdir(m.X, {0, 0, -.5f}), {0, .34f, 0}, tMail);
+      solid(SOL_BOX, {x, 0, z}, {.3f, 0, .28f}, yaw, 0, 1.4f, 1.4f, SF_METAL, true);
+      return;
+    }
     m.st = S(0x1e3f7d, M_CARPAINT, .4f);
     m.roundBox({0, .68f, 0}, {.29f, .46f, .27f}, .03f);
     std::vector<Ring> r;

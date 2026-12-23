@@ -113,7 +113,7 @@ struct TownTile {
   };
   std::vector<Fence> fence;
   // From the city's own maps. known: it has drawn this piece of town, so nothing is to be made up here.
-  enum { FX_LAMP, FX_POSTTOP, FX_HYDRANT, FX_POLE, FX_POLELAMP, FX_STOP, FX_YIELD, FX_N };
+  enum { FX_LAMP, FX_POSTTOP, FX_HYDRANT, FX_POLE, FX_POLELAMP, FX_STOP, FX_YIELD, FX_MAIL, FX_RACK, FX_BENCH, FX_TRASH, FX_PHONE, FX_N };
   struct Fixed {
     vec2 p;
     float yaw;

@@ -628,7 +628,7 @@ def tile(ij):
     isles = U(pick("isle", M)); real = [shapely.make_valid(shapely.clip_by_rect(g, *M.bounds)) for g in pick("asphalt", M)]
     if real:  # as surveyed, wherever a road of ours is; what passes overhead is not on the ground
         near = less(U([LineString(r["p"]).buffer(r["hw"] + 9, cap_style=2, quad_segs=3) for r in low if r["rank"] >= 2]), U([LineString(r["p"]).buffer(r["hw"] + 2) for r in pick("deck", M)]))
-        road = unary_union([road, cut(U(real), near)])
+        road = unary_union([road, *polys(cut(U(real), near))])  # areas only: clipping leaves lines behind
     circ = [Point(p).buffer(8.5) for p in pick("round", M)]
     if circ: road = unary_union([road] + circ)
     kerbs = road; road = less(road, isles)  # kerbs: out to the sides, islands or not
@@ -643,7 +643,7 @@ def tile(ij):
     if real:  # along the kerb as it is, which swings out where there are turning lanes
         band = lambda l, d: U([LineString(r["p"]).buffer(r["hw"] + d + 5, cap_style=2, quad_segs=4) for r in l])
         out_ = [r for r in town if not r["core"]]
-        walk = unary_union([walk, cut(kerbs.buffer(3.4, quad_segs=3), band(out_, 3.4))] + ([cut(kerbs.buffer(4.6, quad_segs=3), band(D, 4.6))] if D else []))
+        walk = unary_union([cut(kerbs.buffer(3.4, quad_segs=3), band(out_, 3.4))] + ([cut(kerbs.buffer(4.6, quad_segs=3), band(D, 4.6))] if D else []))
     if not walk.is_empty: walk = walk.buffer(2, quad_segs=3).buffer(-2, quad_segs=3)
     verge = U([LineString(r["p"]).buffer(r["hw"] + 1.7, cap_style=2, quad_segs=4) for r in town if not r["core"]])
     if real: verge = unary_union([verge, less(cut(kerbs.buffer(1.7, quad_segs=3), band(out_, 1.7)), U([LineString(r["p"]).buffer(r["hw"] + 4.6, cap_style=2) for r in D]))])
@@ -680,7 +680,7 @@ def tile(ij):
         if g.is_empty: return
         h = cut(g, left)
         if not h.is_empty: lay.append((k, h)); left = less(left, g)
-    dk = cut(unary_union([road, walk]), water)
+    dk = unary_union(list(polys(cut(unary_union([road, walk]), water))))
     take(DECK, cut(cut(road, water), b)); 
     if not dk.is_empty: take(WALK, cut(cut(walk, water), b))
     if not isles.is_empty:
@@ -838,13 +838,13 @@ def offroad(x, z, d):  # out of the carriageway: the widths of the roads are a g
     return p.x, p.y
 
 
-LAMP, POSTTOP, HYDRANT, POLE, POLELAMP, STOP, YIELD = range(7)
+LAMP, POSTTOP, HYDRANT, POLE, POLELAMP, STOP, YIELD, MAIL, RACK, BENCH, TRASH, PHONE = range(12)
 
 
 def fixtures(c, name, roads, nodes, B):
     """What the city has on its own maps: street lights, hydrants, poles with the wires between them, stop and yield signs. Also marks the ends of roads where one must stop."""
     got = {k: [(*c.xy(*l[0]), t) for t, l in opened(name, k)] for k in ("lamp", "hydrant", "pole", "sign", "tree")}
-    for k, d in (("hydrant", 9), ("pole", 1.8), ("lamp", 1.2)):  # a replaced one stays on the city's list beside the new one
+    for k, d in (("hydrant", 16), ("pole", 1.8), ("lamp", 1.2)):  # a replaced one stays on the city's list beside the new one
         t = STRtree([Point(q[:2]) for q in got[k]]); gone = set()
         for i, q in enumerate(got[k]):
             if i not in gone: gone |= {int(j) for j in t.query(Point(q[:2]), predicate="dwithin", distance=d) if j > i}
@@ -891,6 +891,12 @@ def fixtures(c, name, roads, nodes, B):
         if (x, z) in hung: continue
         k = t["PublicCartoSymbolType"]; o.append((POSTTOP if k[0] == "P" else LAMP, *offroad(x, z, .5), math.radians(-(t.get("Rotation") or 0) - 90)))
     for x, z, _ in got["hydrant"]: x, z = offroad(x, z, .7); o.append((HYDRANT, x, z, rnd(x, z) * math.tau))
+    for q in c.el:  # and what people have mapped, turned to the road it stands on
+        k = {"post_box": MAIL, "letter_box": MAIL, "bicycle_parking": RACK, "bench": BENCH, "waste_basket": TRASH, "telephone": PHONE}.get(q.get("tags", {}).get("amenity"))
+        if k is None or q["type"] != "node": continue
+        x, z = offroad(*c.xy(q["lat"], q["lon"]), .8); r = min(pick("road", Point(x, z).buffer(60)), key=lambda r: LineString(r["p"]).distance(Point(x, z)), default=None); ux, uz = 1, 0
+        if r: l = LineString(r["p"]); p = l.interpolate(l.project(Point(x, z))); ux, uz = p.x - x, p.y - z
+        o.append((k, x, z, math.atan2(-uz, -ux) if k in (MAIL, PHONE) else math.atan2(ux, -uz)))
     ends = defaultdict(list)
     for i, r in enumerate(roads):
         if r["rank"] < 2 and not r["town"]: continue
@@ -919,7 +925,7 @@ def fixtures(c, name, roads, nodes, B):
     n = len(o); o = [q for q in o if stands(q[1], q[2])]; print("  left out, in a road or a house:", n - len(o))
     c.tree["wall"] = tree([(LineString([c.xy(*p) for p in l]), t.get("WallType") or 0) for t, l in opened(name, "wall") if len(l) > 1], lambda q: q[0])
     c.tree["fixed"] = tree(o, lambda q: Point(q[1], q[2])); c.tree["wire"] = tree(wires, lambda q: Point((q[0] + q[2]) / 2, (q[1] + q[3]) / 2))
-    print("  from the city:", dict(Counter("lamp posttop hydrant pole polelamp stop yield".split()[q[0]] for q in o)), "wires", len(wires), "signs that belong to no road", lone, "trees", len(got["tree"]))
+    print("  from the city:", dict(Counter("lamp posttop hydrant pole polelamp stop yield mail rack bench trash phone".split()[q[0]] for q in o)), "wires", len(wires), "signs that belong to no road", lone, "trees", len(got["tree"]))
     return [Point(q[:2]) for q in got["tree"]]
 
 

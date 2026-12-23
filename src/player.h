@@ -644,9 +644,11 @@ struct Player {
         return;
       }
     }  // R: out of a corner he cannot climb out of
-    nearVeh = canEnter();
-    if (nearVeh < 0 && act == A_MOVE && ground)
-      if (const int k = rackNear(); k >= 0) {
+    float how = 1e9f;
+    nearVeh = canEnter(&how);
+    if (act == A_MOVE && ground)
+      if (const int k = rackNear(how); k >= 0) {
+        nearVeh = -1;
         gDash.hint("F: steal a bike off the rack", .2f);
         if (in.hit[K_ENTER] && sinceMode > .2f && !fromRack(k)) snd.play(SX_CLICK, .5f);
         if (in.hit[K_ENTER]) return;
@@ -1192,7 +1194,7 @@ struct Player {
     p.y = floorAt(p, c.p.y + .75f);
     return p;
   }
-  int canEnter() const {  // the vehicle F would take: close, right way up, not racing past
+  int canEnter(float *how = nullptr) const {  // the vehicle F would take: close, right way up, not racing past. how: the less the better it lies to him
     int best = -1;
     float bd = 1e9f;
     for (auto &c : cars.v) {
@@ -1209,18 +1211,21 @@ struct Player {
         best = c.id;
       }
     }
+    if (how) *how = bd;
     return best;
   }
   // The bikes on a rack are drawn with it. One that is taken becomes a real one beside it, and the rack another kind with one less.
-  static int rackNear() {
+  static int rackNear(float bd) {  // bd: what a car within reach has to offer, see canEnter
     int best = -1;
-    float bd = 2.2f;
     for (auto &t : W.tile)
       if (t->state == Tile::LIVE && t->dist(hero.p) < 3)
         for (int i = t->prop0; i < t->prop0 + t->nprop; i++) {
           const Prop &q = W.props[i];
           if ((q.kind != PR_BIKERACK && q.kind != PR_RACK1) || q.broken || fabsf(q.p.y - hero.p.y) > 1.5f) continue;
-          if (const float d = len(flat(q.p - hero.p)); d < bd) bd = d, best = i;
+          const vec3 to = flat(q.p - hero.p);
+          const float d = len(to);
+          if (d > 2.2f) continue;
+          if (const float k = std::max(0.f, d - .5f) - 1.6f * dot(norm(to), norm(yawDir(hero.yaw) + flat(hero.look) * .5f)); k < bd) bd = k, best = i;
         }
     return best;
   }
@@ -1990,6 +1995,10 @@ struct Player {
     vec3 p = freeNear(q.p, q.p.y + 1.2f);
     toFoot(p, q.yaw);
     board = true;
+    if (law) {  // a night in the cells, whatever the hour he was brought in
+      gEnv.pass((24 - gEnv.hour + 9) * 60);
+      gDash.say("RELEASED", "You spent the night in the cells. It is nine in the morning.", 0xe8e4da, 4);
+    }
   }
   void events() {
     for (auto &e : gEvents.last) {

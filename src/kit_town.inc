@@ -1204,7 +1204,17 @@
   void townFurniture(const TownTile &t, const std::vector<int> &ids) {
     std::vector<TownStop> mine;
     for (auto &q : townStops())
-      if (q.p.x >= t.x0 && q.p.z >= t.z0 && q.p.x < t.x0 + Town::T && q.p.z < t.z0 + Town::T) mine.push_back(q), mine.back().p.y = CURB;
+      if (q.p.x >= t.x0 && q.p.z >= t.z0 && q.p.x < t.x0 + Town::T && q.p.z < t.z0 + Town::T) {
+        TownStop s = q;
+        s.p.y = CURB;
+        const auto road = [&](float u) {
+          const vec3 c = s.p + s.d * u - s.n * .1f;
+          const TownClass k = gTown.at(c.x, c.z);
+          return k == TC_ROAD || k == TC_DECK || k == TC_SETT;
+        };
+        for (int i = 0; i < 36 && (road(0) || road(2.9f) || road(-2.9f)); i++) s.p += s.n * -.25f;  // out to the kerb: a bay or a turning lane is wider than the road
+        mine.push_back(s);
+      }
     auto free = [&](vec3 p) {
       const TownClass k = t.at(p.x, p.z);
       if (Town::low(k) || k == TC_WATER) return false;
@@ -1239,11 +1249,11 @@
           const int kind = kinds[(k * 5 + rg.i(3) + (s > 0 ? 4 : 0)) % 14];
           const vec3 n{-q.d.z * s, 0, q.d.x * s}, p = q.p + n * (r.hw + .8f) + vec3{0, CURB, 0};
           const bool in = kind == PR_MAILBOX || kind == PR_NEWSBOX || kind == PR_PHONE;  // used from the pavement
-          if (t.known && (kind == PR_HYDRANT || (kind >= PR_TREE_A && kind <= PR_TREE_C))) return;
+          if (t.known && (kind == PR_HYDRANT || kind == PR_MAILBOX || (kind >= PR_TREE_A && kind <= PR_TREE_C))) return;
           if (free(p) && k % 4) prop(kind, p, kind == PR_BIKERACK ? atan2f(q.d.z, q.d.x) : kind == PR_BENCH ? atan2f(-n.x, n.z) : in ? atan2f(n.z, n.x) : atan2f(-n.z, -n.x));
         });
     }
-    static const int fk[TownTile::FX_N] = {PR_LAMP, PR_POSTTOP, PR_HYDRANT, PR_POLE, PR_POLELAMP, PR_STOP, PR_YIELD};
+    static const int fk[TownTile::FX_N] = {PR_LAMP, PR_POSTTOP, PR_HYDRANT, PR_POLE, PR_POLELAMP, PR_STOP, PR_YIELD, PR_MAILBOX, PR_BIKERACK, PR_BENCH, PR_TRASH, PR_PHONE};
     for (auto &q : t.fixed) {
       bool stop = false;
       for (auto &s : mine) stop |= len(flat(s.p) - vec3{q.p.x, 0, q.p.y}) < 1.2f;
@@ -1289,7 +1299,7 @@
     if (y > -.12f) return 0;
     const vec2 p = a + d * f0, q = a + d * f1;
     dropped.push_back({p.x, p.y, q.x, q.y});
-    return std::max(y, -3.5f);
+    return y;
   }
   // Masonry from the foot of a building down to ground that falls away from it.
   void townFoot(const TownHouse &h) {
