@@ -69,6 +69,7 @@ Trust the files over this table when they disagree.
 | `src/city_plan.h` | 21 | the whole-city map drawing (M) |
 | `src/homes.h` | 21b | houses for sale: price, listing card, buying, sleeping there, sold signs, where his car waits |
 | `src/casino.h` | 11d | slots, blackjack and roulette in the casino hall, for the money in his pocket |
+| `src/carvings.h` | 11e | the line each carving and animal of `kit_odd.inc` says to a player on foot |
 | `src/saves.h` | 22 | the save file |
 | `src/wire.h` | 25 | WebSocket client on its own thread; TLS from the system's libssl by dlopen |
 | `src/net.h` | 26 | multiplayer: other players and their cars, shared wreckage, chat, sign-in. Bytes match `src/protocol.js` in forestcity-519-server; `GRIDLOCK_SERVER` names another server |
@@ -97,6 +98,7 @@ Trust the files over this table when they disagree.
 | `kit_shops.inc` | city-pack shop names over doors; plough banks in winter |
 | `kit_wreck.inc` | holes in walls and heaps of rubble |
 | `kit_homes.inc` | houses for sale to walk into: plan of the rooms, walls, stairs, furniture, the sign on the lawn |
+| `kit_odd.inc` | what only Londoners know: Hamilton Road tree trunk carvings, metal rhino, sea lion, metal trees, bicycle on a bus shelter, beaver fence; `Clay` skins smoothly joined lumps |
 | `kit_water.inc` | the water places of `water.h` and Engine 86, in real heights; what moves on them is `src/fx_water.inc`, included inside `struct Fx` |
 
 ## Platform layer

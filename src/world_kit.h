@@ -504,5 +504,6 @@ struct Kit {
 #include "kit_shops.inc"
 #include "kit_wreck.inc"
 #include "kit_homes.inc"
+#include "kit_odd.inc"
 #include "kit_water.inc"
 };
