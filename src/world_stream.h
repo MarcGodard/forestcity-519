@@ -567,6 +567,7 @@ struct World {
       k.paintJersey();
     }
     CarSigns::paint();
+    if (gTown.on) R.bal = {.965f, 1, 1.065f};
     LawSigns::paint();
     Kit::townSigns();
     paintBikes();

@@ -68,6 +68,7 @@ struct TownHouse {
   int kind, floors, seed, main, name, look;
   uint32_t front;
   float H, y0;  // top and foot above the pavement
+  bool old;     // stands in the old part of town
   std::vector<vec2> p;
   std::vector<std::vector<uint8_t>> part;
 };
@@ -438,6 +439,8 @@ struct Town {
     t->house.resize(in.g<uint16_t>());
     for (auto &h : t->house) {
       h.kind = in.g<uint8_t>();
+      h.old = h.kind & 64;
+      h.kind &= 63;
       h.floors = in.g<uint8_t>();
       h.H = in.g<uint16_t>() * .01f;
       h.y0 = in.g<uint16_t>() * .01f;

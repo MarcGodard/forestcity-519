@@ -47,7 +47,7 @@ python3 tools/city_fetch.py kingston-on 44.20 -76.62 44.30 -76.42
 uv run tools/city_bake.py kingston-on
 ```
 
-`tools/cities/<name>.json` is optional. It sets the title, where the game starts, district names, how known buildings look, memorials and bridge trusses, and what is printed on police cars, taxis and shirts; see `london-on.json`. A building is named by its OpenStreetMap way `id` or a point `at` in it; the keys that shape it are listed at the top of `src/kit_landmarks.inc`. The builder needs [uv](https://docs.astral.sh/uv/).
+`tools/cities/<name>.json` is optional. It sets the title, where the game starts, district names, how known buildings look, the colours of brick and trim (`palette`), where the old streets are (`old`), memorials and bridge trusses, and what is printed on police cars, taxis and shirts; see `london-on.json`. A building is named by its OpenStreetMap way `id` or a point `at` in it; the keys that shape it are listed at the top of `src/kit_landmarks.inc`. The builder needs [uv](https://docs.astral.sh/uv/).
 
 Map data © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright).
 
