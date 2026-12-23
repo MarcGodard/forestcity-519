@@ -913,7 +913,7 @@ void main(){ vec4 f=uIVP*vec4(q*2.-1.,1.,1.); vec3 d=normalize(f.xyz/f.w-uCam); 
     vec2 u=p*.046+vec2(uTime*.0006,.17); float n=dens(u)+uCloud*.32,n2=dens(u+e*.011)+uCloud*.32; float cl=smoothstep(.515,.625,n)*smoothstep(.015,.13,d.y); float lit=clamp(.5+(n-n2)*5.5,0.,1.)*mix(1.,.62,smoothstep(.60,.80,n))*(1.-.55*uCloud);       // fair-weather heaps, lit from the sun side
     vec3 cc=mix(uPal[13].rgb,uPal[12].rgb,lit)+uPal[14].rgb*pow(mu,6.)*(1.-.6*cl)*(1.-uCloud)+uMoon.w*vec3(.10,.12,.17)*pow(ms,24.)*(1.-cl*.7); c=mix(c,mix(cc,hazeCol(d),smoothstep(.22,.03,d.y)*.7),cl*.90); }
   c+=uPal[15].rgb*smoothstep(.99955,.99985,s)*(1.-uCloud); if(d.y<0.) c=mix(c,hazeCol(d),smoothstep(0.,-.03,d.y)); o=vec4(mix(c,hazeCol(d),uFog.w*exp(-max(d.y,0.)*5.)),0.);
-  if(uEdgeK.y>0.){ float g=gloomAt(d); o.rgb*=1.-g; const float S=PI/18.; vec2 a=vec2(atan(d.z,d.x),asin(clamp(d.y,-1.,1.)))/S; vec2 m=abs(fract(a+.5)-.5)*S*vec2(cos(a.y*S),1.); float px=1.1/uRes.y,late=smoothstep(520.,800.,outOf(uCam.xz));      // where it was, for a while, the lines it hung on
+  if(uEdgeK.y>0.){ float g=gloomAt(d); o.rgb*=(1.-g)*(1.-g); const float S=PI/18.; vec2 a=vec2(atan(d.z,d.x),asin(clamp(d.y,-1.,1.)))/S; vec2 m=abs(fract(a+.5)-.5)*S*vec2(cos(a.y*S),1.); float px=1.1/uRes.y,late=smoothstep(520.,800.,outOf(uCam.xz));      // where it was, for a while, the lines it hung on
     vec2 l=1.-smoothstep(vec2(0.),vec2(px*1.8),m); o.rgb+=vec3(.13,1.,.36)*uEdgeK.z*.10*g*g*max(l.x,l.y)*smoothstep(.0,.06,d.y)*smoothstep(1.25,.3,a.y*S)*(1.-smoothstep(-.06,.06,.35+late*.7-h21(floor(a)+31.5))); } }
 )GLSL";
 
@@ -941,7 +941,7 @@ void main(){ float r=length(vQ),a,k=vK.x,sd=vK.y; vec3 c=vC.rgb;      // vapour 
   else { float t=vQ.y,e=k<4.5?abs(vQ.x):0.; vec2 u=k<4.5?vec2(vQ.x*.035+sd,(t-uTime)*.42):vec2(vQ.x*.16,(t*.55-uTime)*.30);      // moving water: long streaks that travel with the flow and tear apart as it falls
     float n=nsl(u*vec2(1.,.55),0.)*.55+nsl(u*vec2(3.1,1.4)+.37,0.)*.45,br=k<4.5?smoothstep(.10,vK.y<0.?.6:.8,t):smoothstep(.05,.5,t)*.75; a=smoothstep(.30+br*.30,.44+br*.36,n+(1.-br)*.22)*smoothstep(1.,.35,e+(n-.5)*.9*br);
     a*=k<4.5?.70+.45*n:mix(.60,1.,smoothstep(.02,.40,t)); float gl=smoothstep(.60,.74,n); c=c*(sky*1.05+uSunCol*sh*(.12+.55*pow(mu,5.)))*(.78+.5*n)+(uSunCol*sh+vL)*gl*.30; }
-  a*=vC.a; if(a<.004) discard; o=vec4(fogged(c,vP)*a,a); }
+  a*=vC.a; if(uEdgeK.x>0.&&(k>6.5||(k>.5&&k<1.5))) a*=1.-smoothstep(280.,430.,outOf(vP.xz)); if(a<.004) discard; o=vec4(fogged(c,vP)*a,a); }      // no dust and no tyre marks where there is no ground, see edge.h
 )GLSL";
 
 // Falling rain: streaks in a box that travels with the camera, placed from their number alone. They catch the light of lamps they fall past.
