@@ -566,6 +566,7 @@ struct World {
     }
     CarSigns::paint();
     LawSigns::paint();
+    Kit::townSigns();
     paintBikes();
     paintPlaces();
     gAtlas.finish();

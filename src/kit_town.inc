@@ -522,43 +522,14 @@
     farView = wasFar;
   }
   // The wall shader knows floors of one height only: heights are stretched so that this building's fit.
-  static void townWindows(MB &m, const Lot &l, float W, float y0, float y1) {
+  static void townWindows(MB &m, const Lot &l, float W, float y0, float y1, float pitch = 3.2f) {
     const bool cur = l.mat == M_CURTAIN;
-    const float bay = cur ? 1.6f : 3.2f, k = std::max(1.f, roundf(W / bay)) * bay / W, u = l.seed * 64.f, f = cur ? 3.9f : 3.4f;
+    const float bay = cur ? 1.6f : pitch, k = std::max(1.f, roundf(W / bay)) * (cur ? 1.6f : 3.2f) / W, u = l.seed * 64.f, f = cur ? 3.9f : 3.4f;
     auto v = [&](float y) { return 2 * f + (y - l.G) / l.F * f; };
     m.st = S(l.wall, l.mat, .9f, 0, l.style / 8.f);
     m.quadUV({0, y0, 0}, {W, y0, 0}, {W, y1, 0}, {0, y1, 0}, {u, v(y0), u + W * k, v(y1)});
   }
   static float e_(int seed, int i) { return ((seed * 31 + i * 17) & 63) / 64.f; }
-  void townChurch(const TownHouse &h, bool fine) {
-    static const unsigned st[] = {0xc4ae80, 0x9a5a42, 0xa8a090, 0x8a7a68};
-    const unsigned c = st[h.seed % 4];
-    const float H = std::max(6.f, h.H * .75f);
-    const TownBox b = townBox(h.p, 0);
-    townWalls(h, [&](MB &m, float w, int, vec3, vec3) {
-      m.st = S(c, M_BRICK, .9f, 0, .5f);
-      flatWall(m, 0, w, 0, H);
-      const int n = (int)(w / 4);
-      for (int k = 0; k < n; k++) {
-        const float x = (k + .5f) * w / n;
-        m.st = S(0x2c3c5c, M_METAL, .25f, .03f, .3f);
-        m.quadUV({x - .55f, 1.6f, .04f}, {x + .55f, 1.6f, .04f}, {x + .55f, H - 1.2f, .04f}, {x - .55f, H - 1.2f, .04f}, {0, 0, 1, 1});
-      }
-    });
-    townGable(b, CURB + H, b.b * .85f, .3f, S(0x4a5250, M_ROOF, .9f), S(c, M_BRICK, .9f, 0, .5f), false);
-    const float T = std::min(3.2f, b.b * .5f), top = H + b.b * 1.1f + 3;
-    const vec2 q = b.c + b.u * (b.a - T);
-    MB m = mb();
-    m.X = mAt({q.x, CURB, q.y}, atan2f(b.u.y, b.u.x));
-    m.st = S(c, M_BRICK, .9f, 0, .5f);
-    m.bbox({-T, 0, -T}, {T, top, T}, 4);
-    m.st = S(0x3f5a4c, M_METAL, .6f, 0, .3f);
-    m.cyl({0, top, 0}, {0, top + T * 4, 0}, T * 1.25f, .05f, 4, false);
-    if (fine) {
-      townSolid(h, 0, CURB + H + b.b * .5f);
-      solid(SOL_BOX, {q.x, 0, q.y}, {T, 0, T}, atan2f(b.u.y, b.u.x), 0, top, top, SF_BRICK);
-    }
-  }
   // A police station one can walk into. The outline is the real one; what is inside is made up: a counter, desks, cells along the back wall.
   struct Precinct {
     TownBox b;
@@ -724,9 +695,9 @@
       }
   }
   void townBuilding(const TownHouse &h, bool fine) {
+    if (h.kind != TB_POLICE && townKnown(h, fine)) return;
     if (h.kind == TB_POLICE) return townPolice(h, fine);
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) return h.kind == TB_SHED && !fine ? void() : townHouse(h, fine);
-    if (h.kind == TB_CHURCH) return townChurch(h, fine);
     if (h.kind != TB_CANOPY) return townBlock(h, fine);
     const float y = 5.1f;
     MB m = mb();
@@ -870,6 +841,7 @@
     townLand(t, fine);
     townRoads(t, ids, fine);
     for (auto &h : t.house) townBuilding(h, fine);
+    townThings(t, fine);
     townTrees(t, fine);
     if (fine) {
       townFurniture(t, ids);
@@ -904,8 +876,12 @@
       const vec2 u = t.p[1] - t.p[0], v = t.p[2] - t.p[1], c = (t.p[0] + t.p[2]) * .5f;
       m.X = mAt({c.x, 0, c.y}, atan2f(u.y, u.x));
       static const unsigned w[] = {0xb4a890, 0x9ea09c, 0xc4ae80, 0x8a9aa2};
-      m.st = S(w[t.seed % 4], M_FACADE, .9f, 0, 2 / 8.f);
-      m.bbox({-len(u) * .46f, 0, -len(v) * .46f}, {len(u) * .46f, t.h - .5f, len(v) * .46f}, 4);
+      const TownLook &k = gTown.looks[t.look];
+      if (k.is("facade", "curtain"))
+        m.st = S(0x6a7478, M_CURTAIN, .9f, 0, k.num("glass", 2) / 8.f);
+      else
+        m.st = S(k.ink("wall", w[t.seed % 4]), M_FACADE, .9f, 0, 2 / 8.f);
+      m.bbox({-len(u) * .46f, t.y0, -len(v) * .46f}, {len(u) * .46f, t.h - .5f, len(v) * .46f}, 4);
     }
   }
   // ---- traffic lights: a mast on the far right of every way into a junction, a short post on the near right ----

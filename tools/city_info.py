@@ -9,6 +9,7 @@ def g(fmt):
     global p
     r = struct.unpack_from("<" + fmt, h, p); p += struct.calcsize("<" + fmt); return r
 print(st(), "|", st(), "|", st()); st()
+L = [st() for _ in range(g("H")[0])]; T = [g("Hfffff") for _ in range(g("H")[0])]; print(len(L) - 1, "looks,", len(T), "things standing free")
 la, lo, x0, z0, nx, nz, sx, sz = g("ddffIIff"); print(f"{nx * .256:.1f} x {nz * .256:.1f} km, start {sx:.0f} {sz:.0f}")
 S = [st() for _ in range(g("I")[0])]
 N = g("I")[0]; p += 21 * N; R = g("I")[0]
