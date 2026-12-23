@@ -22,6 +22,13 @@ struct Wrecks {
     const auto i = all.find(id);
     return i == all.end() ? Wreck() : i->second;
   }
+  std::vector<vec2> burnt() const {  // roofs over pumps that are down
+    std::lock_guard<std::mutex> l(mx);
+    std::vector<vec2> o;
+    for (auto &[id, k] : all)
+      if (const TownHouse *h = k.down ? &house(id) : nullptr; h && h->kind == TB_CANOPY) o.push_back(h->p[0]);
+    return o;
+  }
   // What it takes to bring it down, or 0 for what only loses pieces of its walls.
   static float strength(const TownHouse &h) {
     if (h.y0 > 0) return 0;

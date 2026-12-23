@@ -12,7 +12,7 @@ Optional tools/cities/<name>.json: name, tag, centre, core_km, spawn, districts,
 Format: see src/city_pack.h, which reads it. Game metres: x east, z south, origin at centre.
 """
 import glob, hashlib, json, math, os, struct, sys, time, zlib
-from collections import defaultdict
+from collections import Counter, defaultdict
 from multiprocessing import Pool
 
 import mapbox_earcut as earcut
@@ -32,7 +32,7 @@ def unary_union(l):
     except shapely.errors.GEOSException: return shapely.union_all([g if g.is_valid else g.buffer(0) for g in l], grid_size=.001)  # now and then two outlines all but touch
 
 
-VERSION = 8
+VERSION = 9
 T = 256.0          # tile
 Q = 64.0           # vertex steps a metre
 SHOULDER, RISE = 1.3, 2.5  # metres of gravel beside a country road, and of slope up to the fields
@@ -736,8 +736,13 @@ def tile(ij):
     shapely.prepare(full); tight = unary_union([road.buffer(.5), unary_union([serv, water, walk, lot]).buffer(.35), deck, blds.buffer(2.2)]); shapely.prepare(tight)
     def add(x, z, k, s):
         if x0 <= x < x0 + T and z0 <= z < z0 + T and len(tr) < 1400: tr.append((*q16((x, z)), k, s))
+    known = ij in G.known; bad = unary_union([road.buffer(.3), serv, water, deck, blds.buffer(.8)]); shapely.prepare(bad)
+    aged_ = U([LineString(r["p"]).buffer(45) for r in pick("road", M) if r["old"]]) if known else Polygon(); shapely.prepare(aged_)
     for p in pick("tree", b):
-        if deck.is_empty or not deck.contains(p): add(p.x, p.y, int(rnd(p.x, p.y) * 5), 150)
+        x, z = offroad(p.x, p.y, .7) if known else (p.x, p.y)
+        if bad.contains(Point(x, z)): continue
+        u = rnd(x, z); s = 150 if not known or G.core(x, z) and walk.contains(Point(x, z)) else min(255, int(82 + u * 7919 % 1 * 130) + (40 if aged_.contains(Point(x, z)) else 0))
+        add(x, z, int(u * 5), s + (known and s == 150 and not G.core(x, z)))
     def scatter(g, gap, kinds, keep, sz):
         if g.is_empty or g.area < 20: return
         n = int(T / gap); rng = np.random.default_rng(i * 9973 + j * 7 + int(gap * 10))
@@ -746,9 +751,11 @@ def tile(ij):
         m = shapely.contains_xy(g, X, Z) & ~shapely.contains_xy(full, X, Z) & (rng.random(X.shape) < keep)
         for x, z in zip(X[m], Z[m]): add(x, z, int(rng.integers(kinds)), int(rng.integers(*sz)))
     def layer(*k): return unary_union([g for q, g in lay if q in k]) if any(q in k for q, _ in lay) else Polygon()
-    scatter(layer(WOOD), 6.8, 5, .85, (120, 255)); scatter(layer(YARD), 15, 5, .42, (70, 200)); scatter(layer(GRASS), 26, 5, .22, (90, 220))
-    scatter(cut(layer(GRASS), U(pick("park", b))), 11, 5, .5, (150, 255))  # a park is mostly old trees
-    for r in pick("road", M):  # street trees, in the verge or just behind the pavement
+    scatter(layer(WOOD), 6.8, 5, .85, (120, 255))
+    if not known:
+        scatter(layer(YARD), 15, 5, .42, (70, 200)); scatter(layer(GRASS), 26, 5, .22, (90, 220))
+        scatter(cut(layer(GRASS), U(pick("park", b))), 11, 5, .5, (150, 255))  # a park is mostly old trees
+    for r in pick("road", M) if not known else ():  # street trees, in the verge or just behind the pavement
         if r["core"] or r["tunnel"] or not G.town(r) or r["rank"] < 3: continue
         aged = r["old"]; l = LineString(r["p"]); gap = 10.5 if aged else 15
         for sd in (-1, 1):
@@ -760,6 +767,18 @@ def tile(ij):
                 x, z = p.x - (q.y - p.y) / e * o * sd, p.y + (q.x - p.x) / e * o * sd
                 if not shapely.contains_xy(tight, x, z): add(x, z, int(u * 1000) % 5, (178 if aged else 118) + int(u * 7919) % (75 if aged else 60))
     out += struct.pack("<H", len(tr)) + b"".join(struct.pack("<hhBB", *t) for t in tr)
+    here = lambda x, z: x0 <= x < x0 + T and z0 <= z < z0 + T
+    fx = [q for q in pick("fixed", b) if here(q[1], q[2]) and (deck.is_empty or not deck.contains(Point(q[1], q[2])))]
+    out += struct.pack("<BH", ij in G.known, len(fx)) + b"".join(struct.pack("<BhhB", k, *q16((x, z)), int(a / math.tau * 256) % 256) for k, x, z, a in fx)
+    wr = [q for q in pick("wire", b) if here((q[0] + q[2]) / 2, (q[1] + q[3]) / 2)]
+    out += struct.pack("<H", len(wr)) + b"".join(struct.pack("<hhhh", *q16(q[:2]), *q16(q[2:])) for q in wr)
+    wl = []; clear = unary_union([road.buffer(.6), serv, water, blds.buffer(.25), deck])
+    for l, k in pick("wall", b):
+        g = less(l.simplify(.12).intersection(b), clear)
+        for q in getattr(g, "geoms", [g]):
+            if q.geom_type == "LineString" and q.length > 1.2:
+                P = [q16(a) for a in q.coords]; wl += [(k, P[n:n + 200]) for n in range(0, len(P) - 1, 199)]
+    out += struct.pack("<H", len(wl)) + b"".join(struct.pack("<BB", k, len(P)) + np.array(P, "<i2").tobytes() for k, P in wl)
     return ij, zlib.compress(bytes(out), 9), ras
 
 
@@ -767,6 +786,87 @@ def opened(name, layer):  # what tools/city_open.py fetched
     p = f"{ROOT}/citydata/{name}/open/{layer}.json"
     if not os.path.exists(p): return []
     with open(p) as f: return json.load(f)
+
+
+def offroad(x, z, d):  # out of the carriageway: the widths of the roads are a guess, the place of the thing is not
+    p = Point(x, z)
+    for _ in range(2):
+        for r in pick("road", p.buffer(12)):
+            l = LineString(r["p"]); e = l.distance(p); w = r["hw"] + d
+            if e < w and e > .05:
+                q = l.interpolate(l.project(p)); p = Point(q.x + (p.x - q.x) / e * w, q.y + (p.y - q.y) / e * w)
+    return p.x, p.y
+
+
+LAMP, POSTTOP, HYDRANT, POLE, POLELAMP, STOP, YIELD = range(7)
+
+
+def fixtures(c, name, roads, nodes, B):
+    """What the city has on its own maps: street lights, hydrants, poles with the wires between them, stop and yield signs. Also marks the ends of roads where one must stop."""
+    got = {k: [(*c.xy(*l[0]), t) for t, l in opened(name, k)] for k in ("lamp", "hydrant", "pole", "sign", "tree")}
+    c.known = {(int((x - c.x0) // T) + a, int((z - c.z0) // T) + b) for k in got for x, z, _ in got[k] for a in (-1, 0, 1) for b in (-1, 0, 1)}
+    o = []; wires = []; bt = STRtree([b[0] for b in B])
+    lamps = [q for q in got["lamp"] if (q[2].get("PublicCartoSymbolType") or "?")[0] in "12P"]
+    if got["pole"]:
+        # a pole without a light carries wires if it stands in a line of its like. A light on an arm can hang on such a pole
+        P = np.array([q[:2] for q in got["pole"]]); L_ = np.array([q[:2] for q in got["lamp"]]); lt = STRtree(shapely.points(L_))
+        lit = np.zeros(len(P), bool); lit[lt.query(shapely.points(P), predicate="dwithin", distance=2.2)[0]] = True
+        bare = P[~lit]; arm = np.array([q[:2] for q in lamps if q[2]["PublicCartoSymbolType"][0] == "1"])
+        V = np.concatenate([bare, arm]); nb = len(bare); far = np.hypot(*V.T) > c.corer
+        vt = STRtree(shapely.points(V)); a, b = vt.query(shapely.points(V), predicate="dwithin", distance=62)
+        m = (a < b) & (a < nb) & far[a] & far[b]; a, b = a[m], b[m]; d = np.hypot(*(V[a] - V[b]).T); m = d > 14; a, b, d = a[m], b[m], d[m]
+        seg = shapely.linestrings(np.stack([V[a], V[b]], 1)); hit = np.zeros(len(a), bool); hit[bt.query(seg, predicate="intersects")[0]] = True
+        at = defaultdict(list); mate = {}
+        def root(i):
+            while mate.get(i, i) != i: i = mate[i]
+            return i
+        for k in np.argsort(d):
+            i, j = int(a[k]), int(b[k])
+            if hit[k] or len(at[i]) > 1 or len(at[j]) > 1: continue
+            u = (V[j] - V[i]) / d[k]
+            if any(np.dot(V[n] - V[i], u) > -.75 * math.dist(V[n], V[i]) for n in at[i]) or any(np.dot(V[n] - V[j], -u) > -.75 * math.dist(V[n], V[j]) for n in at[j]): continue
+            at[i].append(j); at[j].append(i); mate[root(i)] = root(j)
+        size = defaultdict(int)
+        for i in list(at): size[root(i)] += i < nb
+        on = [i for i in at if at[i] and size[root(i)] > 2]; put = {}
+        for i in on:
+            x, z = offroad(*V[i], .5); n = at[i]; e = V[n[-1]] - V[n[0]] if len(n) > 1 else V[n[0]] - V[i]; w = math.atan2(e[1], e[0]) + math.pi / 2  # its crossarm lies across the wires
+            if i >= nb:
+                r = min(pick("road", Point(x, z).buffer(30)), key=lambda r: LineString(r["p"]).distance(Point(x, z)), default=None)
+                if r: l = LineString(r["p"]); q = l.interpolate(l.project(Point(x, z))); w = math.atan2(q.y - z, q.x - x)
+            put[i] = (x, z); o.append((POLE if i < nb else POLELAMP, x, z, w))
+        wires = [(*put[i], *put[j]) for i in on for j in at[i] if i < j]
+        hung = {tuple(V[i]) for i in on if i >= nb}
+    else: hung = set()
+    for x, z, t in lamps:
+        if (x, z) in hung: continue
+        k = t["PublicCartoSymbolType"]; o.append((POSTTOP if k[0] == "P" else LAMP, *offroad(x, z, .5), math.radians(-(t.get("Rotation") or 0) - 90)))
+    for x, z, _ in got["hydrant"]: x, z = offroad(x, z, .7); o.append((HYDRANT, x, z, rnd(x, z) * math.tau))
+    ends = defaultdict(list)
+    for i, r in enumerate(roads):
+        if r["rank"] < 2 and not r["town"]: continue
+        for e, n in ((1, r["n1"]), (0, r["n0"])):
+            if r["f"] if e else r["b"]: ends[n].append((i, e))
+    ns = [n for n in ends if not nodes[n][3]]; nt = STRtree([Point(nodes[n][0], nodes[n][2]) for n in ns]); lone = 0
+    for x, z, t in got["sign"]:
+        k = {"STOP": STOP, "YIEL": YIELD}.get(t.get("SignCode"))
+        if k is None: continue
+        best = None
+        for m in nt.query(Point(x, z).buffer(30), predicate="intersects"):
+            for i, e in ends[ns[m]]:
+                p = roads[i]["p"] if e else roads[i]["p"][::-1]; g = LineString(p); s = g.length - g.project(Point(x, z)); q = g.interpolate(g.length - s)
+                f = g.interpolate(max(0, g.length - s - 3)); h = g.interpolate(min(g.length, g.length - s + 3)); ux, uz = h.x - f.x, h.y - f.y; l = math.hypot(ux, uz) or 1
+                side = ((x - q.x) * -uz + (z - q.y) * ux) / l  # right of those who come up to the junction
+                if side < roads[i]["hw"] * .4 or side > roads[i]["hw"] + 9: continue
+                v = s * .6 + abs(side - roads[i]["hw"] - 2)
+                if best is None or v < best[0]: best = (v, i, e, math.atan2(-uz, -ux))
+        if best is None: lone += 1; continue
+        if k == STOP: roads[best[1]]["halt"] = roads[best[1]].get("halt", 0) | (1 if best[2] else 2)
+        o.append((k, *offroad(x, z, .8), best[3]))
+    c.tree["wall"] = tree([(LineString([c.xy(*p) for p in l]), t.get("WallType") or 0) for t, l in opened(name, "wall") if len(l) > 1], lambda q: q[0])
+    c.tree["fixed"] = tree(o, lambda q: Point(q[1], q[2])); c.tree["wire"] = tree(wires, lambda q: Point((q[0] + q[2]) / 2, (q[1] + q[3]) / 2))
+    print("  from the city:", dict(Counter("lamp posttop hydrant pole polelamp stop yield".split()[q[0]] for q in o)), "wires", len(wires), "signs that belong to no road", lone, "trees", len(got["tree"]))
+    return [Point(q[:2]) for q in got["tree"]]
 
 
 def prepared(g):
@@ -912,6 +1012,8 @@ def main():
               "lu": tree(c.lu, lambda q: q[0])}
     for k in ("service", "stream", "path", "dirt"): c.tree[k] = tree(A[k], lambda q: q[0])
     for k in ("water", "lot", "paved", "green", "park", "sand", "pitch", "wood", "farm", "aisle"): c.tree[k] = tree(A[k])
+    trees = [p for p in trees if (int((p.x - c.x0) // T), int((p.y - c.z0) // T)) not in c.known] + own if (own := fixtures(c, name, roads, nodes, B)) else trees
+    c.tree["tree"] = tree(trees); say("street furniture")
     with Pool(max(1, (os.cpu_count() or 4) - 4)) as pool: found = [r for l in pool.imap(stalls, A["stalls"], 16) for r in l]
     q = [lots.quads(*r[:5], [0], d1=lots.D, slim=.2)[0].union(lots.quads(*r[:5], [r[5] - 1], slim=.2)[0]).convex_hull for r in found]; t = STRtree(q); c.rows = []
     for n, r in enumerate(found):  # lots drawn over each other
@@ -978,7 +1080,7 @@ def main():
     h += struct.pack("<I", len(nodes)) + b"".join(struct.pack("<fffBff", *n) for n in nodes)
     h += struct.pack("<I", len(roads))
     for r in roads:
-        fl = r["bridge"] | r["tunnel"] << 1 | r["town"] << 2 | r["core"] << 3 | r["ring"] << 4
+        fl = r["bridge"] | r["tunnel"] << 1 | r["town"] << 2 | r["core"] << 3 | r["ring"] << 4 | r.get("halt", 0) << 5
         h += struct.pack("<HBBBBffIIH", r["sid"], r["rank"], r["f"], r["b"], fl, r["hw"], r["spd"], r["n0"], r["n1"], len(r["p"]))
         h += b"".join(struct.pack("<fff", p[0], y, p[1]) for p, y in zip(r["p"], r["h"]))
     h += struct.pack("<I", len(di)) + b"".join(struct.pack("<Hff", *d) for d in di)

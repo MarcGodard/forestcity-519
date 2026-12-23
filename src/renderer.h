@@ -434,7 +434,7 @@ vec4 folds(vec3 p){ float s=p.z*.9+p.y*1.15,w=sin(s*1.7+p.x*2.9)*.30+sin(p.x*4.7
 float crease(vec4 f,vec3 k){ return k.x*(.085*f.x+.075*f.y+.022*f.z)+k.y*(.085*f.w+.04*f.y)+k.z*(.03*f.x+.03*f.y); }
 #endif
 layout(location=0) out vec4 oC;                    // alpha: how strongly wet ground here mirrors the screen, picked up by the reflection pass
-uniform sampler2DArray uAtlas; uniform sampler2D uRefl,uWear,uWords; uniform sampler2DArrayShadow uShadow; uniform float uPlane;
+uniform sampler2DArray uAtlas; uniform sampler2D uRefl,uWear,uWords,uRear; uniform float uRearOn; uniform sampler2DArrayShadow uShadow; uniform float uPlane;
 #ifdef LOW
 const bool hi=false;
 #else
@@ -756,7 +756,11 @@ void main(){
 #endif
 
 #ifdef P_CUT
-  if(id==6){                                       // printed signage
+  if(id==6&&rough<.02){                            // glass of a mirror: his own show what is behind him
+    if(uRearOn>.5&&length(vP-uCam)<3.2){ vec2 x=dFdx(uv),y=dFdy(uv); alb=vec3(0.); rough=1.; spec=0.;
+      emi=.23*(textureLod(uRear,uv+x*.12+y*.38,0.).rgb+textureLod(uRear,uv-x*.38+y*.12,0.).rgb+textureLod(uRear,uv-x*.12-y*.38,0.).rgb+textureLod(uRear,uv+x*.38-y*.12,0.).rgb); }
+    else { alb=vec3(.02); emi=ENV(reflect(-V,N),.05)*.8; rough=.5; }
+  } else if(id==6){                                // printed signage
     vec4 t=texture(uAtlas,vec3(fract(uv.x),uv.y,floor(uv.x))); alpha=t.a; if(alpha<.35) discard; alb=desat(t.rgb,.90)*vC.rgb*.90; emi=alb*em; alb*=.80+.3*ns(vP.xz*.4+vP.y*.3); if(par>.5) alpha=1.; if(rough<.68&&dot(vN.xyz,V)<0.){ alb=vec3(.115,.118,.122)*(.7+.6*ns(vP.xz*.9+vP.y*1.7)); emi=vec3(0.); } rough=.55;      // from behind: plain sheet metal; cloth (rough) shows through
   } else if(id==12){                               // foliage: cards cut out by a picture of twigs, lit as one soft crown
     vec2 dx=dFdx(uv),dy=dFdy(uv); float lay=leafLayer(par,length(dFdx(vP))/max(length(dx),1e-7),uSeas.w); bool leafy=par<.75&&alb.b<alb.g*.95; if(par>.15&&par<.4&&uSeas.y+uSeas.z+uSeas.w>.5) discard; vec4 t=textureGrad(uLeaf,vec3(leafUV(uv,par),lay),dx,dy); if(uSeas.z>.5&&leafy) t.a-=.10; alpha=clamp((t.a-.5)/max(fwidth(t.a),.02)+.5,0.,1.); if(alpha<.02) discard;
@@ -1005,8 +1009,8 @@ void main(){ vec2 u=q; float t=uTime;
 
 // The mirror over the windscreen: what is behind the car, in a dark frame with round corners.
 static const char *FS_REAR = R"GLSL(
-in vec2 q; out vec4 o; uniform sampler2D uTex,uMeter; uniform float uFade; void main(){ vec2 p=abs(q-.5)*uRes,h=uRes*.5; float r=uRes.y*.24; vec2 e=max(p-h+r,0.); float d=length(e)-r,b=uRes.y*.045;
-  vec3 c=textureLod(uTex,(q-.5)*uRes/(uRes-2.*b)+.5,0.).rgb*uExp*texelFetch(uMeter,ivec2(0),0).r*.92; c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.); c=pow(c,vec3(1./2.2)); c=mix(c,c*vec3(.93,.98,1.03),.7);
+in vec2 q; out vec4 o; uniform sampler2D uTex,uMeter; uniform float uFade; uniform vec2 uPart; void main(){ vec2 p=abs(q-.5)*uRes,h=uRes*.5; float r=uRes.y*.24; vec2 e=max(p-h+r,0.); float d=length(e)-r,b=uRes.y*.045;
+  vec2 u=(q-.5)*uRes/(uRes-2.*b)*uPart+vec2(.5,.58),x=uPart/uRes; vec3 c=.25*(textureLod(uTex,u+x*vec2(.12,.38),0.).rgb+textureLod(uTex,u+x*vec2(-.38,.12),0.).rgb+textureLod(uTex,u+x*vec2(-.12,-.38),0.).rgb+textureLod(uTex,u+x*vec2(.38,-.12),0.).rgb); c*=uExp*texelFetch(uMeter,ivec2(0),0).r*.92; c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.); c=pow(c,vec3(1./2.2)); c=mix(c,c*vec3(.93,.98,1.03),.7);
   c=mix(c,vec3(.030,.030,.034)+.05*smoothstep(.0,.9,q.y),smoothstep(-b-1.,-b,d)); o=vec4(c*uFade,1.-smoothstep(-1.,0.,d)); }
 )GLSL";
 
@@ -1035,7 +1039,7 @@ struct Prog {
   void m(const char *n, const mat4 &a) { glUniformMatrix4fv(u(n), 1, GL_FALSE, a.m); }
 };
 // Every sampler keeps one texture unit for good, so a pass only binds what changes.
-enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER };
+enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER, TU_REAR };
 static GLuint compileStage(GLenum t, const char *name, const char *src, bool common, std::string defs) {
   GLuint s = glCreateShader(t);
   if (const char *e = getenv("GRIDLOCK_GLSL")) defs += std::string("#define ") + e + "\n";  // for trying things in a shader
@@ -1074,7 +1078,7 @@ static Prog makeProg(const char *name, const char *vs, const char *fs, const std
   p.use();
   static const std::pair<const char *, int> un[] = {{"uNoise", TU_NOISE}, {"uAtlas", TU_ATLAS}, {"uRefl", TU_REFL}, {"uShadow", TU_SHADOW}, {"uWear", TU_WEAR},
                                                     {"uLDat", TU_LDAT},   {"uLIdx", TU_LIDX},   {"uWave", TU_WAVE}, {"uWords", TU_WORDS},   {"uDef", TU_DEF},
-                                                    {"uLeaf", TU_LEAF},   {"uMeter", TU_METER}, {"uTex", TU_A},     {"uZ", TU_B},           {"uDepth", TU_C},
+                                                    {"uLeaf", TU_LEAF},   {"uMeter", TU_METER}, {"uRear", TU_REAR}, {"uTex", TU_A},     {"uZ", TU_B},           {"uDepth", TU_C},
                                                     {"uBloom", TU_D},     {"uSsr", TU_D},       {"uAO", TU_E},      {"uRoof", TU_E},        {"uFont", TU_A}};
   for (auto &q : un) {
     GLint l = glGetUniformLocation(p.id, q.first);
@@ -1875,6 +1879,7 @@ struct Renderer {
   struct Rear {
     bool on = false;
     vec3 eye, at, up;
+    bool seat = false, over = false;  // shown in the mirrors of his car, laid over the picture
   } rear;  // what the driver sees over his shoulder, asked for anew every picture
   Target rearT;
   Prog rearP;
@@ -2906,11 +2911,11 @@ struct Renderer {
     std::vector<Batch> inRear;
     float bpx = 0;
     if (back) {
-      if (!rearT.fb) rearT = makeTarget(880, 200, GL_RGBA16F, true);
-      mat4 B = mPersp(.30f, (float)rearT.w / rearT.h, nearZ, farZ);
+      if (!rearT.fb) rearT = makeTarget(std::max(1000, std::min(2400, outW * 3 / 4)), std::max(236, std::min(564, outW * 3 / 4 * 564 / 2400)), GL_RGBA16F, true);
+      mat4 B = mPersp(2 * atanf(.235f), (float)rearT.w / rearT.h, nearZ, farZ);  // a right angle wide: enough for all three mirrors
       B.m[0] = -B.m[0];  // the way a mirror shows it; faces turn over with it, as in the puddles
       BVP = B * mLook(rear.eye, rear.at, rear.up);
-      bpx = 2 * tanf(.15f) / rearT.h * 2.4f;
+      bpx = 2 * .235f / rearT.h * 2.f;
       inRear = pick(Cull(BVP, true), rear.eye, bpx, 0, 320);
     }
     if (mirror) inMirror = pick(Cull(RVP, true), rcam, px * 3, 0, 130);
@@ -3009,6 +3014,7 @@ struct Renderer {
         common(p, cam, w, h);
         p.m("uVP", vp);
         p.f("uPlane", plane);
+        p.f("uRearOn", pr == scene && back && rear.seat);
         p.f("uGust", gTime);
         solidSides(f, pr == low);
         play(f);
@@ -3067,6 +3073,8 @@ struct Renderer {
     glClearColor(0, 0, 0, 0);
     glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
     glEnable(GL_MULTISAMPLE);
+    if (back) tex(TU_REAR, GL_TEXTURE_2D, rearT.tex);
+    if (rear.on && rear.seat) glEnable(GL_DEPTH_CLAMP);  // roof and pillar beside his head are nearer than the near plane where the picture is wide
     see(view, all, v.eye, px, 0, 1e9f, &veil);
     opaque(scene, VP, v.eye, fw, fh, inMain);
     if (!fades.empty()) {
@@ -3237,12 +3245,14 @@ struct Renderer {
     post.f("uNear", nearZ);
     post.f("uFar", farZ);
     tri();
-    if (back) {
-      const int h = (int)(outH * .125f), w = h * rearT.w / rearT.h;
+    glDisable(GL_DEPTH_CLAMP);
+    if (back && rear.over) {
+      const int h = (int)(outH * .125f), w = (int)(h * 4.4f);
       glViewport((outW - w) / 2, outH - h - (int)(outH * .016f), w, h);
       common(rearP, v.eye, (float)w, (float)h);
       tex(TU_A, GL_TEXTURE_2D, rearT.tex);
       rearP.f("uFade", v.fade);
+      rearP.v2("uPart", .56f, .56f / 4.4f * rearT.w / rearT.h);
       glEnable(GL_BLEND);
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
       tri();

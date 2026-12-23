@@ -688,6 +688,7 @@ static void addMesh(Mesh &o, const Mesh &a, bool mirror = false) {  // append, r
     if (mirror) {
       v.p.z = -v.p.z;
       v.n.z = -v.n.z;
+      if (v.m[0] == M_SIGN && !v.m[1]) v.uv.x = 1 - v.uv.x;  // glass of a mirror
     }
     o.v.push_back(v);
   }
@@ -1082,9 +1083,9 @@ struct CarBuild {
       });
       k.in = true;
       k.m.st = S(inner.col * 1.05f, M_CLOTH, .9f);
-      strip2(k, s0, wf, lin(0, .97f, 6), 2, .024f);
-      strip2(k, wr, s1, lin(0, .97f, 6), 3, .024f);
-      for (size_t i = 0; i + 1 < win.size(); i++) sheet(k, win[i].r, win[i + 1].f, -.012f, -.012f, 0, .97f, 1, 4, .030f);
+      sheet(k, s0, wf, 0, -.026f, 0, .97f, 2, 6, .024f);  // over the seals of the doors, or daylight shows beside them
+      sheet(k, wr, s1, -.026f, 0, 0, .97f, 3, 6, .024f);
+      for (size_t i = 0; i + 1 < win.size(); i++) sheet(k, win[i].r, win[i + 1].f, -.026f, -.026f, 0, .97f, 1, 4, .030f);
       k.in = false;
     });
     for (auto &w : win) {
@@ -1389,6 +1390,13 @@ struct CarBuild {
   }
 
   // ---- trim, glass, inside ----
+  // Which part of the picture to the rear a glass shows: around u, w to either side. That picture is a right angle wide, see Renderer::rear.
+  Finish mirrorGlass = S(0xffffff, M_SIGN, 0);
+  static void seesBack(Mesh &m, size_t from, float z, float hz, float y, float hy, float u, float w) {
+    float v = w * hy / hz / .235f;
+    if (v > .40f) w *= .40f / v, v = .40f;
+    for (size_t i = from; i < m.v.size(); i++) m.v[i].uv = {u + (m.v[i].p.z - z) / hz * w, .58f + (m.v[i].p.y - y) / hy * v};
+  }
   void mirrors(float x, float y, Finish f, vec3 h = {.055f, .062f, .105f}, bool arm = false) {
     pair(o.part[VP_DOOR_FL], o.part[VP_DOOR_FR], [&](Pen &k) {
       vec3 p = sh.side(x, sh.sh(sh.uOf(x)) - .02f), c{x + .015f, y, p.z + h.z + .055f};
@@ -1408,8 +1416,10 @@ struct CarBuild {
                   {c + vec3{h.x * .3f, 0, -.004f}, {0, 0, h.z * .88f}, {0, h.y * .88f, 0}, f.col, f.mat, f.rough},
                   {c + vec3{h.x, 0, -.012f}, {0, 0, h.z * .45f}, {0, h.y * .5f, 0}, f.col, f.mat, f.rough}};
       k.m.loft(r, 4, 16, true, .72f);
-      k.m.st = S(0x9fb0bc, M_METAL, .03f, 0, 1);
+      const size_t i0 = k.m.out->v.size();
+      k.m.st = mirrorGlass;
       k.turnFlat(c - vec3{h.x + .002f, 0, 0}, {0, 0, h.z * .82f}, {0, h.y * .82f, 0});
+      seesBack(*k.m.out, i0, c.z, h.z * .82f, c.y, h.y * .82f, .76f, .13f);
     });
   }
   void wipers(float x, float len_, float y) {
@@ -1527,9 +1537,11 @@ struct CarBuild {
     });
     k.m.st = rubber;
     vec3 rv = sh.screen(false, 0, .88f);
-    k.m.roundBox({rv.x - .07f, rv.y - .035f, 0}, {.012f, .032f, .11f}, .01f);
-    k.m.st = S(0x9fb0bc, M_METAL, .03f, 0, 1);
-    k.m.box({rv.x - .083f, rv.y - .035f, 0}, {.002f, .026f, .10f});
+    k.m.roundBox({rv.x - .07f, rv.y - .042f, 0}, {.012f, .038f, .132f}, .01f);
+    const size_t i0 = o.body.v.size();
+    k.m.st = mirrorGlass;
+    k.m.box({rv.x - .083f, rv.y - .042f, 0}, {.002f, .032f, .124f});
+    seesBack(o.body, i0, 0, .124f, rv.y - .042f, .032f, .5f, .15f);
     k.m.st = S(0x7d7a72, M_PLAIN, .9f);
     for (float q_ : {-1.f, 1.f}) {
       vec3 v = sh.screen(false, q_ * .48f, .90f);
@@ -3291,8 +3303,10 @@ struct CarBuild {
       k.m.roundBox(c, h, .045f);
       k.m.tube({{6.00f, 2.66f, 1.15f}, {6.12f, 2.68f, 1.36f}, {6.22f, 2.58f, 1.46f}, {6.23f, 2.20f, 1.47f}}, .017f, 7);
       k.m.tube({{6.02f, 2.52f, 1.17f}, {6.14f, 2.52f, 1.38f}, {6.22f, 2.44f, 1.46f}}, .013f, 6);
-      k.m.st = S(0x9fb0bc, M_METAL, .03f, 0, 1);
+      const size_t i0 = k.m.out->v.size();
+      k.m.st = mirrorGlass;
       k.m.box({c.x - h.x - .001f, c.y + .04f, c.z}, {.002f, .16f, .092f});
+      seesBack(*k.m.out, i0, c.z, .092f, c.y + .04f, .16f, .76f, .13f);
       k.m.st = S(0xe8791a, M_PLAIN, .2f);
       k.m.box({c.x + .01f, c.y + .02f, c.z + h.z}, {.028f, .055f, .004f});
     });

@@ -24,6 +24,7 @@ struct TownRoad {
   bool town() const { return flags & 4; }   // has pavements
   bool core() const { return flags & 8; }   // down town
   bool ring() const { return flags & 16; }  // roundabout
+  bool halt(bool end) const { return flags & (end ? 32 : 64); }  // a stop sign where it ends, or where it begins for those who come the other way
   bool high() const {
     for (auto &q : p)
       if (q.y > .03f) return true;
@@ -107,6 +108,21 @@ struct TownTile {
     uint8_t kind;
   };
   std::vector<Fence> fence;
+  // From the city's own maps. known: it has drawn this piece of town, so nothing is to be made up here.
+  enum { FX_LAMP, FX_POSTTOP, FX_HYDRANT, FX_POLE, FX_POLELAMP, FX_STOP, FX_YIELD, FX_N };
+  struct Fixed {
+    vec2 p;
+    float yaw;
+    uint8_t kind;
+  };
+  struct Wall {
+    int kind;
+    std::vector<vec2> p;
+  };
+  bool known = false;
+  std::vector<Fixed> fixed;
+  std::vector<vec4> wire;  // from pole (x, y) to pole (z, w)
+  std::vector<Wall> wall;
   std::vector<uint32_t> bin[32 * 32];  // triangles by 8 m cell: layer << 24 | first index / 3
   // Outlines were rounded one by one, so hairlines lie between neighbours. Whoever stands in one stands on what is next to it: taken for road, a seam in the
   // pavement is a kerb down and up again, and a board rolling along it rattles without end.
@@ -265,7 +281,7 @@ struct Town {
     fclose(f);
     uint32_t h[4] = {};
     if (ok && all.size() > 16) memcpy(h, all.data(), 16);
-    if (memcmp(h, "GRDC", 4) || h[1] != 8 || 16 + (size_t)h[3] > all.size()) {
+    if (memcmp(h, "GRDC", 4) || h[1] != 9 || 16 + (size_t)h[3] > all.size()) {
       fprintf(stderr, "%s is no city this version can read\n", path.c_str());
       return false;
     }
@@ -571,6 +587,20 @@ struct Town {
       q.p = xy();
       q.kind = in.g<uint8_t>();
       q.size = in.g<uint8_t>();
+    }
+    t->known = in.g<uint8_t>();
+    t->fixed.resize(in.g<uint16_t>());
+    for (auto &q : t->fixed) q.kind = in.g<uint8_t>(), q.p = xy(), q.yaw = in.g<uint8_t>() * (TAU / 256);
+    t->wire.resize(in.g<uint16_t>());
+    for (auto &q : t->wire) {
+      const vec2 a = xy(), b = xy();
+      q = {a.x, a.y, b.x, b.y};
+    }
+    t->wall.resize(in.g<uint16_t>());
+    for (auto &q : t->wall) {
+      q.kind = in.g<uint8_t>();
+      q.p.resize(in.g<uint8_t>());
+      for (auto &v : q.p) v = xy();
     }
     return t;
   }

@@ -211,9 +211,10 @@
         if (const float A = len(x); A > big && fabsf(x.y) < .3f * A && a.m[0] != M_WINDOW) big = A, col = {a.c[0] / 255.f, a.c[1] / 255.f, a.c[2] / 255.f};
       }
       mesh.v.resize(m.v), mesh.i.resize(m.i), glass.v.resize(m.g), glass.i.resize(m.gi), sol.resize(m.s), rails.resize(m.r), lights.resize(m.l), emit.resize(m.e);
-      if (h.kind == TB_CANOPY)
+      if (h.kind == TB_CANOPY) {
         townAshes(h), props.resize(m.p);
-      else
+        if (townFuel(h)) townPrice(h, townBox(h.p, 0), fine);
+      } else
         townRubble(h, col, fine);
       if (fine && h.kind != TB_CANOPY) townSolid(h, 0, CURB + RUBBLE);
     } else

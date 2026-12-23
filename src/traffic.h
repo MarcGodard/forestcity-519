@@ -51,8 +51,10 @@ inline void Traffic::survey() {
   hi.assign(n, 0);
   stops.assign(n, {});
   for (int i = 0; i < n; i++)
-    if (!gMap.lane[i].link)
-      for (int k : gMap.lane[i].next) geo[k].from = i;
+    if (const Lane &l = gMap.lane[i]; !l.link) {
+      if (gTown.on && l.road >= 0 && l.road < (int)gTown.road.size()) geo[i].halt = gTown.road[l.road].halt(l.n1 == gTown.road[l.road].n1);
+      for (int k : l.next) geo[k].from = i;
+    }
   for (int i = 0; i < n; i++) {
     const Lane &l = gMap.lane[i];
     Geo &g = geo[i];
@@ -64,7 +66,7 @@ inline void Traffic::survey() {
       g.level &= fabsf(q.y - p[0].y) < .004f;
     }
     g.pr = l.spd;
-    if (l.link) g.pr = gMap.lane[g.from].spd + (l.turn == 0 ? 1.f : l.turn == 1 ? .4f : l.turn == 2 ? -3.f : 0.f);
+    if (l.link) g.pr = gMap.lane[g.from].spd + (l.turn == 0 ? 1.f : l.turn == 1 ? .4f : l.turn == 2 ? -3.f : 0.f) - (geo[g.from].halt ? 12 : 0);  // whoever has a stop sign goes after those who have none
     g.t.resize(m);
     g.lim.assign(m, 99);
     auto e = [&](int k) { return norm(p[k + 1] - p[k]); };
@@ -1192,6 +1194,14 @@ inline float Traffic::junction(Agent &a, float &hold) {
         stop(false, 'x');
         return best;
       }
+    }
+  }
+  if (before && geo[now_].halt && !j.signal && !out && a.halted != now_) {
+    if (v < .3f && line < 1.6f)
+      a.halted = now_;
+    else if (hard < 6) {
+      stop(false, 'h');
+      return best;
     }
   }
   const bool minor = !j.signal && !l.link;

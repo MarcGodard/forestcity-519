@@ -308,6 +308,55 @@
         solid(SOL_CYL, {0, 0, 0}, {.05f, 0, .05f}, 0, 0, 3, 3, SF_METAL, true);
         break;
       }
+      case PR_POSTTOP: {
+        MB m = mb();
+        m.st = S(0x24282a, M_METAL, .5f, 0, .2f);
+        m.cyl({0, 0, 0}, {0, .7f, 0}, .11f, .09f, 10, false);
+        m.cyl({0, .7f, 0}, {0, 4.3f, 0}, .065f, .05f, 8, false);
+        m.cyl({0, 4.3f, 0}, {0, 4.38f, 0}, .13f, .17f, 10);
+        m.st = S(0xffe2b0, M_GLOW, .5f, .55f);
+        m.cyl({0, 4.38f, 0}, {0, 4.74f, 0}, .13f, .18f, 10, false);
+        m.st = S(0x24282a, M_METAL, .5f, 0, .2f);
+        m.cyl({0, 4.74f, 0}, {0, 4.92f, 0}, .24f, .05f, 10);
+        solid(SOL_CYL, {0, 0, 0}, {.1f, 0, .1f}, 0, 0, 4.8f, 4.8f, SF_METAL, true);
+        break;
+      }
+      case PR_POLE:
+      case PR_POLELAMP: {
+        const bool lit = k == PR_POLELAMP;
+        MB m = mb();
+        m.st = S(0x6a5a48, M_WOOD, .95f);
+        m.cyl({0, 0, 0}, {0, 10, 0}, .16f, .11f, 8);
+        // the crossarm lies across the wires: along x, or along z where x is the way the light reaches
+        const vec3 u = lit ? vec3{0, 0, 1} : vec3{1, 0, 0}, w{u.z, 0, u.x};
+        const vec3 a = vec3{0, 9.35f, 0} + w * .15f, h = u * 1.15f + w * .05f + vec3{0, .06f, 0};
+        m.bbox(a - h, a + h);
+        m.st = S(0x8c9094, M_STONE, .4f);
+        for (float s : {-1.05f, .35f, 1.05f}) m.cyl(a + u * s, a + u * s + vec3{0, .22f, 0}, .045f, .03f, 6);
+        m.st = S(0x3a3e40, M_METAL, .6f);
+        m.cyl({0, 6.45f, 0}, {0, 6.6f, 0}, .17f, .17f, 8, false);
+        if (lit) {
+          m.st = S(0x9aa0a2, M_METAL, .5f, 0, .5f);
+          m.tube({{.1f, 7.2f, 0}, {.9f, 7.65f, 0}, {2, 7.86f, 0}}, .035f, 6);
+          m.box({2.3f, 7.9f, 0}, {.38f, .07f, .14f});
+          m.st = S(0xffe2b0, M_GLOW, .5f, .55f);
+          m.box({2.32f, 7.82f, 0}, {.28f, .02f, .1f});
+        }
+        solid(SOL_CYL, {0, 0, 0}, {.16f, 0, .16f}, 0, 0, 9.8f, 9.8f, SF_WOOD, true);
+        break;
+      }
+      case PR_STOP:
+      case PR_YIELD: {  // faces those who come
+        const float s = k == PR_STOP ? .38f : .42f, y = 2.1f;
+        MB m = mb();
+        m.st = S(0x9aa0a2, M_METAL, .5f, 0, .5f);
+        m.box({-.03f, 1.45f, 0}, {.022f, 1.45f, .03f});
+        decal(m, {0, y, s}, {0, 0, -2 * s}, {0, 2 * s, 0}, k == PR_STOP ? tStop : tYield);
+        const float b = s * 1.05f;  // a sign shows from behind too: its back covers all of it
+        decal(m, {-.012f, y + s - b, -b}, {0, 0, 2 * b}, {0, 2 * b, 0}, k == PR_STOP ? tStopBack : tYieldBack);
+        solid(SOL_CYL, {-.03f, 0, 0}, {.05f, 0, .05f}, 0, 0, 2.8f, 2.8f, SF_METAL, true);
+        break;
+      }
       case PR_FENCE:
       case PR_FENCE + 1: {
         static const unsigned c[2][3] = {{0x7c6246, 0x73593e, 0x846a4c}, {0x807b72, 0x757067, 0x89847a}};

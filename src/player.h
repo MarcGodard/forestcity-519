@@ -1656,8 +1656,9 @@ struct Player {
     if (c.fuel < .15f && gTown.on) {
       float best = 1e9f;
       vec2 at{0, 0};
+      const auto burnt = gWrecks.burnt();
       for (auto &q : gTown.poi)
-        if (q.kind == 1 && len(q.p - vec2{c.p.x, c.p.z}) < best) best = len(q.p - vec2{c.p.x, c.p.z}), at = q.p;
+        if (q.kind == 1 && len(q.p - vec2{c.p.x, c.p.z}) < best && std::none_of(burnt.begin(), burnt.end(), [&](vec2 b) { return len(b - q.p) < 50; })) best = len(q.p - vec2{c.p.x, c.p.z}), at = q.p;
       if (best < 1e8f) gDash.blip(gTown.up({at.x, 1, at.y}), 0xff9a2a, BI_DOT, true, "GAS");
       if (c.fuel <= 0) gDash.hint("Out of gas. Get another car, or push on to a station.", .2f);
       else if (c.fuel < .08f) gDash.hint("Nearly out of gas: the orange dot on the map is a station.", .2f);

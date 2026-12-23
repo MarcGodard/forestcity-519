@@ -4319,6 +4319,7 @@ struct Traffic {
                    // way; back_: metres still to reverse; push: somebody in front needs him to back up; askLane: stuck and asking to be let into that lane;
                    // shut: somebody is in the way of moving over; foe: what is in front, see Ob
     uint32_t ticket = 0;
+    int halted = -1;  // the lane at whose stop sign he has stood
     long at = 0;
     int lights = 0;
     bool shut = false, run = false, limp = false, late = false, vacant = false;
@@ -4339,7 +4340,7 @@ struct Traffic {
     std::vector<float> lim;
     float vmin = 99, pr = 0, early = 0, ease = 1;
     int from = -1;
-    bool shut = false;
+    bool shut = false, halt = false;  // halt: a stop sign at its end
     std::vector<int> over;
   };  // per lane: straight, flat, its direction, tangents and speed limits at its points, lowest limit, right of way, and for links the lane they leave. shut:
       // nobody drives there: it lies over another road's lane, or is a turn that would only hold others up; ease: how well the traffic gets away at the end of

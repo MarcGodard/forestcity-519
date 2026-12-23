@@ -228,6 +228,11 @@ enum PropKind {
   PR_FENCE_END = PR_FENCE + 3,
   PR_BRICKS,  // some of a wall, still in their mortar
   PR_PUMP,    // petrol. See burst()
+  PR_POSTTOP,  // street light of the newer suburbs
+  PR_POLE,     // wooden, with the wires of Kit::townWires
+  PR_POLELAMP,
+  PR_STOP,
+  PR_YIELD,
   PR_COUNT
 };
 static bool gBehind = false;  // there is a mirror to look into: what lies behind the camera is seen as well
@@ -264,7 +269,9 @@ static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"S
                                         {"STREET SIGN", 15, .05f, 3.05f, true},
                                         {"LAWN SIGN", 18, .85f, 1.5f, true},
                                         {"FENCE", 38, 1.2f, 1.8f, true},    {"FENCE", 38, 1.2f, 1.8f, true},    {"FENCE", 24, 1.2f, 1.7f, true},
-                                        {"HEDGE", 60, 1.2f, 1.45f, true},   {"BRICKS", 40, .26f, .3f, false},  {"GAS PUMP", 190, .34f, 1.75f, true}};
+                                        {"HEDGE", 60, 1.2f, 1.45f, true},   {"BRICKS", 40, .26f, .3f, false},  {"GAS PUMP", 190, .34f, 1.75f, true},
+                                        {"LAMP POST", 60, .1f, 4.9f, true}, {"HYDRO POLE", 420, .17f, 10, true}, {"HYDRO POLE", 440, .17f, 10, true},
+                                        {"STOP SIGN", 14, .05f, 2.9f, true}, {"YIELD SIGN", 14, .05f, 2.9f, true}};
 
 struct Kit {
   Mesh mesh, glass;
@@ -366,7 +373,7 @@ struct Kit {
         continue;
       }
       const float h = PROPS[q.kind].h;
-      const bool tree = (q.kind >= PR_TREE_A && q.kind <= PR_TREE_C) || (q.kind >= PR_YARD && q.kind <= PR_BIG_END), tall = tree || q.kind == PR_LAMP;
+      const bool tree = (q.kind >= PR_TREE_A && q.kind <= PR_TREE_C) || (q.kind >= PR_YARD && q.kind <= PR_BIG_END), tall = tree || q.kind == PR_LAMP || (q.kind >= PR_POSTTOP && q.kind <= PR_POLELAMP);
       bool bad = false;
       float u, v, y = terrainY(q.p.x, q.p.z);
       if (q.kind != PR_SHED && q.kind != PR_TOLLARM) {

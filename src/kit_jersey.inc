@@ -2998,7 +2998,7 @@
     p.poly(c, {R_(-1, -.16f), R_(.25f, -.16f), R_(.25f, .16f), R_(-1, .16f)});
     p.poly(c, {R_(.1f, -.55f), R_(1, 0), R_(.1f, .55f)});
   }
-  inline static vec4 tStop;
+  inline static vec4 tStop, tStopBack, tYield, tYieldBack;
   void paintJersey() {
     tStop = gAtlas.add(200, 200, [](Paint &p) {
       std::vector<vec2> o;
@@ -3011,6 +3011,16 @@
       p.poly(0xb3141b, o);
       p.text("STOP", F_COND, 76, 100, 100, 0xffffff, 160);
     });
+    tStopBack = gAtlas.add(64, 64, [](Paint &p) {
+      std::vector<vec2> o;
+      for (int i = 0; i < 8; i++) o.push_back({32 + cosf(TAU * (i + .5f) / 8) * 31, 32 + sinf(TAU * (i + .5f) / 8) * 31});
+      p.poly(0x9a9ea0, o);
+    });
+    tYield = gAtlas.add(200, 200, [](Paint &p) {
+      p.poly(0xb3141b, {{3, 14}, {197, 14}, {100, 186}});
+      p.poly(0xffffff, {{40, 36}, {160, 36}, {100, 142}});
+    });
+    tYieldBack = gAtlas.add(64, 64, [](Paint &p) { p.poly(0x9a9ea0, {{1, 4}, {63, 4}, {32, 60}}); });
     Atlas &A = gAtlas;
     auto G = [&](int i, std::vector<std::pair<const char *, float>> l, const char *foot = nullptr, unsigned bg = 0x0c5a3a) {
       tGreen[i] = A.add(500, 180, [&](Paint &p) { highway(p, bg, l, foot); });

@@ -880,7 +880,10 @@ struct World {
         if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);
         if (q.own >= 0 && L < 130)
           if (const GpuMesh *m = ownMesh(q.own)) R.inst(m, X);
-        if (q.kind == PR_LAMP && gEnv.lamps()) R.lamp(xform(X, {2.32f, 7.7f, 0}));
+        if (gEnv.lamps()) {
+          if (q.kind == PR_LAMP || q.kind == PR_POLELAMP) R.lamp(xform(X, {2.32f, 7.7f, 0}));
+          if (q.kind == PR_POSTTOP) R.lamp(xform(X, {0, 4.55f, 0}));
+        }
       }
     }
     if (gEnv.lamps())

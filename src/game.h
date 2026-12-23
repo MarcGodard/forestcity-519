@@ -408,6 +408,7 @@ struct Game {
     R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
     R.insts.clear();
     R.lights.clear();
+    sim.over = sim.glass && !R.lite && !(sim.seat && pw > ph * 2.6f);  // on a wide screen he sees the mirror in the car itself
     gBehind = sim.glass && shown.mode == PM_CAR && !R.lite;
     W.draw(v.eye, norm(v.at - v.eye));
     lanternLights(v.eye);
@@ -432,7 +433,7 @@ struct Game {
       const VehS &c = s.veh_[s.veh];
       const VehSpec &q = VEH[c.kind];
       const vec3 e = c.p + qrot(c.q, {-q.half.x - .2f, q.cy + q.half.y * .7f, 0});  // from the tail: nothing of the own car in the way
-      R.rear = {true, e, e + qrot(c.q, {-10, -.55f, 0}), qrot(c.q, {0, 1, 0})};
+      R.rear = {true, e, e + qrot(c.q, {-10, -.55f, 0}), qrot(c.q, {0, 1, 0}), sim.seat, sim.over};
     }
     R.render(v, s.pos + vec3{0, .8f, 0}, fb, pw, ph);
     front.paint(mode == PLAY, mode == REPLAY, s, v, dt, fb, pw, ph);

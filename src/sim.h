@@ -7,6 +7,7 @@
 struct Sim {
   bool on = true, manual = false;  // options
   bool glass = false;              // seat or bonnet: there is a mirror to look into
+  bool over = false;               // that mirror is laid over the picture
   bool seat = false;               // this picture is taken from behind the wheel
   int shift = 0;                   // gears asked for since the last tick
   int blink = 0;                   // VL_LEFT or VL_RIGHT
