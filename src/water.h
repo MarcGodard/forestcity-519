@@ -49,7 +49,7 @@ struct Waters {
     return u > 0 && v > 0 && u < RINK_L && v < RINK_W && fabsf(q.y) < .3f;
   }
 
-  // The jets, on the west bank of the Forks. North shore time: small ones 7:00 to 23:00, the big one five minutes in fifteen, all off in winter.
+  // The jets, on the west bank of the Forks. Small ones 7:00 to 23:00, the big one five minutes in fifteen, all off in winter.
   static constexpr float JET_X = -649, JET_Z = 196.4f;
   static bool jets() { return gEnv.season != Env::WINTER && gEnv.hour >= 7 && gEnv.hour < 23; }
 
