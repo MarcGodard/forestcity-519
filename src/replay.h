@@ -2148,7 +2148,7 @@ struct Moments {
       vec3 g = c.cg(), h = c.s().half;
       down = g.y - W.ground(g.x, g.z, g.y).y < fabsf(c.up().y) * h.y + fabsf(c.right().y) * h.z + fabsf(c.fwd().y) * h.x + .15f;
     }
-    const bool off = car ? wheels == 0 && !down : !(recd.now.flags & SNF_GROUND) && c.contact[0] + c.contact[2] == 0;
+    const bool off = flies(c.kind) ? false : car ? wheels == 0 && !down : !(recd.now.flags & SNF_GROUND) && c.contact[0] + c.contact[2] == 0;
     if (!air.on) {
       if (off) {
         if (air.off == 0) {

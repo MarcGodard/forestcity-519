@@ -227,6 +227,7 @@ enum PropKind {
   PR_FENCE,  // a panel along x: boards, grey boards, chain link, hedge
   PR_FENCE_END = PR_FENCE + 3,
   PR_BRICKS,  // some of a wall, still in their mortar
+  PR_PUMP,    // petrol. See burst()
   PR_COUNT
 };
 static bool gBehind = false;  // there is a mirror to look into: what lies behind the camera is seen as well
@@ -263,7 +264,7 @@ static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"S
                                         {"STREET SIGN", 15, .05f, 3.05f, true},
                                         {"LAWN SIGN", 18, .85f, 1.5f, true},
                                         {"FENCE", 38, 1.2f, 1.8f, true},    {"FENCE", 38, 1.2f, 1.8f, true},    {"FENCE", 24, 1.2f, 1.7f, true},
-                                        {"HEDGE", 60, 1.2f, 1.45f, true},   {"BRICKS", 40, .26f, .3f, false}};
+                                        {"HEDGE", 60, 1.2f, 1.45f, true},   {"BRICKS", 40, .26f, .3f, false},  {"GAS PUMP", 190, .34f, 1.75f, true}};
 
 struct Kit {
   Mesh mesh, glass;

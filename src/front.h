@@ -46,7 +46,7 @@ struct Tally {  // since the game was started
       up = sk8.st == SK_AIR;
     else if (hero.riding() && hero.veh >= 0) {
       const Vehicle &c = cars.v[hero.veh];
-      up = !(c.contact[0] || c.contact[1] || c.contact[2] || c.contact[3]) && len(c.v) > 3;
+      up = !(c.contact[0] || c.contact[1] || c.contact[2] || c.contact[3]) && len(c.v) > 3 && !flies(c.kind);
     }
     if (up) {
       airT += dt;

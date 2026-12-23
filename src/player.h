@@ -1161,6 +1161,7 @@ struct Player {
       noiseAt(SX_RICO, at, .35f, r.r(.9f, 1.2f));
     } else if (t < range - .1f) {
       bool hard = sol >= 0 && W.sol[sol].surf == SF_METAL;
+      if (const int pi = sol >= 0 ? W.sol[sol].prop : -1; pi >= 0 && W.props[pi].kind == PR_PUMP && !W.props[pi].broken && r.chance(.4f)) topple(pi, at, d * -1.f, 4, d * 2.f, by);
       if (hard)
         fx.sparks(at, d * -4, 9);
       else
@@ -1646,6 +1647,49 @@ struct Player {
            i);
   }
 
+  // ---- petrol ----
+  float litres = 0, owed = 0, pourT = 0;  // of this fill, what it comes to beyond whole dollars, till the next click of the pump
+  void refuel(Vehicle &c, const Input &in, float dt) {
+    const float size = tankOf(c.kind);
+    if (size <= 0) return;
+    if (c.fuel < .15f && gTown.on) {
+      float best = 1e9f;
+      vec2 at{0, 0};
+      for (auto &q : gTown.poi)
+        if (q.kind == 1 && len(q.p - vec2{c.p.x, c.p.z}) < best) best = len(q.p - vec2{c.p.x, c.p.z}), at = q.p;
+      if (best < 1e8f) gDash.blip(gTown.up({at.x, 1, at.y}), 0xff9a2a, BI_DOT, true, "GAS");
+      if (c.fuel <= 0) gDash.hint("Out of gas. Get another car, or push on to a station.", .2f);
+      else if (c.fuel < .08f) gDash.hint("Nearly out of gas: the orange dot on the map is a station.", .2f);
+    }
+    if (len(c.v) > .6f || c.fuel > .985f) {
+      litres = 0;
+      return;
+    }
+    bool pump = false;
+    const vec3 h = c.s().half;
+    W.near(c.p.x, c.p.z, h.x + 3, [&](int, const Solid &s) {
+      if (s.prop >= 0 && !W.props[s.prop].broken && W.props[s.prop].kind == PR_PUMP) {
+        const vec3 l = c.local(W.props[s.prop].p);
+        pump = fabsf(l.x) < h.x + 1.4f && fabsf(l.z) < h.z + 2.6f && fabsf(l.y) < 2;
+      }
+      return pump;
+    });
+    if (!pump) return;
+    if (!in.down[K_ACT]) return gDash.hint(litres > 0 ? fmt("%.1f litres, $%.2f. Hold E for more.", litres, litres * 1.429f) : std::string("Hold E: fill up, $1.429 a litre"), .2f);
+    if (hero.cash <= 0) return gDash.hint("No money, no gas.", .2f);
+    const float q = std::min(size / 9 * dt, (1 - c.fuel) * size);
+    c.fuel += q / size;
+    litres += q;
+    owed += q * 1.429f;
+    if (owed >= 1) {
+      const long d = std::min((long)owed, hero.cash);
+      hero.cash -= d;
+      owed -= d;
+    }
+    if ((pourT -= dt) < 0) pourT = .28f, snd.play(SX_CLICK, .25f, 0, .8f);
+    gDash.hint(fmt("%.1f litres, $%.2f", litres, litres * 1.429f), .2f);
+  }
+
   // ---- the tank's gun: goes where the camera looks as fast as it can, left mouse fires ----
   void gunner(Vehicle &c, const Input &in, float dt) {
     const vec3 ring = c.at(TANK_RING + vec3{0, TANK_GUN.y, 0}), f = norm(hero.look);
@@ -1743,6 +1787,7 @@ struct Player {
       c.p.y = floorAt(c.p, c.p.y + 1.5f) + .35f;
       c.v = c.w = {0, 0, 0};
     }
+    refuel(c, in, dt);
     if (c.jolt > 0) shake = std::max(shake, c.jolt), c.jolt = 0;
     sim.tick(hero.veh, c.in.steer, dt);
     if (!two) {
@@ -3262,8 +3307,11 @@ void Police::hear() {
     } else if (e.type == EV_JACK && me) {
       crime(.9f, 1, e.p);
       if (c && c->kind == VK_POLICE) crime(.5f, 2, e.p, true);
-    } else if (e.type == EV_ENTER && me && c && flies(c->kind))
-      raise(1.6f, 2);
+    } else if (e.type == EV_ENTER && me && c && flies(c->kind)) {
+      static uint32_t mine = 0;  // back into the one he came in: nobody minds
+      if (mine != c->gen) raise(1.6f, 2);
+      mine = c->gen;
+    }
     else if (e.type == EV_ENTER && me && c && c->kind == VK_POLICE && !c->stolen)
       crime(.5f, 2, e.p);
     else if (e.type == EV_CRASH && me && c && c->driver == DR_COP && c->id != hero.veh && e.mag > 3) {

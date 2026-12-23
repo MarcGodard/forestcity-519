@@ -1039,7 +1039,7 @@ static void resolve(std::vector<Hit> &hits, float dt) {
 static bool gives(int kind, float v, float m, float *lim = nullptr) {
   static const float need[] = {5,  6,    4,    3,   1.4f, .7f, 3, 1.6f, 0,    .8f,  2.5f, 7,  7,  7,    7.5f, 5.5f,
                                99, 2.6f, 2.2f, .4f, .2f,  2,   6, 4.5f, 1.4f, 1.4f, 1.4f, 6,  99, 2.4f, 3,  .3f, 1.6f,
-                               4.5f, 4.5f, 6,  6,    8,    8,   28, 28,   28,   28,  28,  1.6f, 1.4f, 2.4f, 2.4f, 2.8f, 2.6f, 1};
+                               4.5f, 4.5f, 6,  6,    8,    8,   28, 28,   28,   28,  28,  1.6f, 1.4f, 2.4f, 2.4f, 2.8f, 2.6f, 1, 3.2f};
   static_assert(sizeof need / sizeof *need == PR_COUNT, "one per kind of prop");
   float l = need[kind] * sqrtf(1700 / m);
   if (m > 20000) l = std::min(l, .02f);  // a tank leans on it until it goes
@@ -1047,6 +1047,12 @@ static bool gives(int kind, float v, float m, float *lim = nullptr) {
   return PROPS[kind].mass > 0 && v >= l;
 }
 // A fixture is hit at `at` with closing speed v by something moving at vc, n pointing back at it: it flies off, with its noise, water and glass.
+struct Leak {
+  vec3 p;
+  float t;
+  int by;
+};
+static std::vector<Leak> gLeaks;  // broken petrol pumps: a jet of fire, then the big one, then it burns for a while
 static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
   const Prop q = W.props[pi];
   const PropDef &d = PROPS[q.kind];
@@ -1057,6 +1063,7 @@ static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
   noiseAt(heavy ? SX_CRASH : SX_THUD, at, sat(v / 16) * (heavy ? .8f : .6f), heavy ? 1.25f : 1.15f);
   if (v > 5 && d.mass > 25) fx.sparks(at, vc * .5f, 10);
   if (q.kind == PR_HYDRANT) fx.geyser(q.p);
+  if (q.kind == PR_PUMP) gLeaks.push_back({q.p, debris.r.r(-.5f, .2f), by});
   if (q.kind == PR_PHONE || q.kind == PR_NEWSBOX || (q.kind >= PR_NEWS2 && q.kind <= PR_NEWS4) || q.kind == PR_CART) fx.shards(at, vc * .4f, 14);
   if (q.kind == PR_LAMP || q.kind == PR_SIGNAL || q.kind == PR_SIGNAL_B || q.kind == PR_SIGPOLE) fx.sparks(q.p + vec3{0, d.h * .7f, 0}, vc * .2f, 16);
 }
@@ -1202,12 +1209,20 @@ static std::vector<int> gBoom;  // aircraft that hit something for good: they go
 // aim: throttle of the plane. tilt: how fast rotor or propeller turns, 0 .. 1. run[0]: its angle.
 static void aero(Shell &b, float G_, bool dead, float dt) {
   Vehicle &c = *b.c;
-  const bool heli = c.kind == VK_HELI, alive = !dead && c.driver >= 0, ground = c.contact[0] || c.contact[1] || c.contact[2] || c.contact[3];
+  const bool heli = c.kind == VK_HELI, alive = !dead && c.driver >= 0 && c.fuel > 0, ground = c.contact[0] || c.contact[1] || c.contact[2] || c.contact[3];
   const vec3 up{0, 1, 0};
   float &rot = c.tilt;
   rot = clampf(rot + ((alive ? 1.f : 0.f) - rot > 0 ? dt * (heli ? .22f : .9f) : -dt * (heli ? .10f : .5f)), 0, 1);
   c.run[0] = fmodf(c.run[0] + (heli ? 33 : 71) * rot * dt, 1000 * TAU);
-  const float V = len(c.v), pitch = asinf(clampf(b.X.y, -1, 1)), bank = asinf(clampf(-b.Z.y, -1, 1)), steer = alive ? c.in.steer : 0, lean = alive ? c.in.lean : 0;
+  const float V = len(c.v), pitch = asinf(clampf(b.X.y, -1, 1)), bank = asinf(clampf(-b.Z.y, -1, 1)), lean = alive ? c.in.lean : 0;
+  float steer = alive ? c.in.steer : 0;
+  if (alive && !ground && (c.p.x < MAP_X0 + 350 || c.p.x > MAP_X1 - 350 || c.p.z < MAP_Z0 + 350 || c.p.z > MAP_Z1 - 350)) {  // there is no land beyond: round and back
+    const float home = wrapPi(atan2f((MAP_Z0 + MAP_Z1) * .5f - c.p.z, (MAP_X0 + MAP_X1) * .5f - c.p.x) - atan2f(b.X.z, b.X.x));
+    if (fabsf(home) > .5f) {
+      steer = sgn(home);
+      if (c.driver == DR_PLAYER) gDash.hint("The city ends here. Turning back.", .3f);
+    }
+  }
   const auto hands = [&](float tp, float tb, float turn, float quick, float hold) {  // nose and bank he wants, how fast he turns to the right
     const vec3 want = b.Z * clampf((tp - pitch) * quick, -1.2f, 1.2f) + b.X * clampf((tb - bank) * quick, -1.6f, 1.6f) - up * turn;
     c.w += (want - c.w) * std::min(1.f, hold * dt);
@@ -1325,9 +1340,9 @@ static void driveCar(Shell &b, float dt) {
     if (real && sim.manual) push *= .35f + .65f * sat(x / .3f);  // labours in too high a gear
   }
   float idle = c.kind == VK_BUS || c.kind == VK_TRUCK ? 620 : 850,
-        rpm = dead ? 0 : idle + (f.red - idle) * std::max(std::min(x, 1.08f), c.thr * .34f * (x < .35f));
+        rpm = dead || c.fuel <= 0 ? 0 : idle + (f.red - idle) * std::max(std::min(x, 1.08f), c.thr * .34f * (x < .35f));
   c.rpm = damp(c.rpm, rpm, c.shiftT > 0 ? 9 : 16, dt);
-  c.engine = !dead && c.driver != DR_NONE ? true : dead || wing ? false : c.engine;
+  c.engine = !dead && c.driver != DR_NONE && c.fuel > 0 ? true : c.fuel <= 0 ? false : dead || wing ? false : c.engine;
   if (wing) aero(b, G_, dead, dt);
   // wheels
   vec3 hub[4];
@@ -1813,6 +1828,44 @@ inline void Garage::blast(vec3 at, int by, int from) {
       topple(p, b, n * -1.f, 8, n * 5.f, by);
     }
 }
+// Petrol: from a broken pump to a burnt forecourt. One takes the next with it, and whatever stands there.
+inline void Garage::leaks(float dt) {
+  Rng &q = debris.r;
+  for (size_t k = 0; k < gLeaks.size(); k++) {
+    Leak &l = gLeaks[k];
+    const float was = l.t;
+    l.t += dt;
+    const vec3 p = l.p;
+    const int by = l.by;
+    if (l.t < 1.2f) {
+      if (q.chance(.35f)) fx.fire(p + vec3{0, .3f, 0}, vec3{q.r(-1.2f, 1.2f), q.r(3, 8), q.r(-1.2f, 1.2f)}, .9f, .5f);
+      continue;
+    }
+    if (was < 1.2f) {
+      blast(p + vec3{0, .6f, 0}, by);
+      fx.explode(p + vec3{0, 2.2f, 0}, 1.9f);
+      noiseAt(SX_BOOM, p, 1.3f, .7f);
+      for (int i = 0; i < 7; i++) fx.smoke(p + vec3{q.r(-3, 3), q.r(1, 5), q.r(-3, 3)}, {q.r(-1, 1), q.r(2, 5), q.r(-1, 1)}, 3.4f, 1, 6);
+      for (auto &o : v)
+        if (o.on && !o.wrecked && o.kind != VK_TANK && len(o.p - p) < 8 + o.s().half.x * .5f) explode(o.id, by);
+      std::vector<int> next;
+      int roof = -1;
+      W.near(p.x, p.z, 17, [&](int, const Solid &s) {
+        if (s.prop >= 0 && !W.props[s.prop].broken && W.props[s.prop].kind == PR_PUMP) next.push_back(s.prop);
+        if (s.house >= 0 && s.t == SOL_CYL && Wrecks::house(s.house).kind == TB_CANOPY) roof = s.house;
+        return false;
+      });
+      for (int i : next)
+        if (!W.props[i].broken) topple(i, W.props[i].p + vec3{0, 1, 0}, norm(flat(W.props[i].p - p) + vec3{.01f, 0, 0}) * -1.f, 6, vec3{0, 3, 0}, by);
+      if (roof >= 0) batter(roof, p + vec3{0, 3, 0}, {1, 0, 0}, 0, 0, 1000, by);
+      return;  // the list may have moved
+    }
+    if (len(p - hero.p) < 200 && q.chance(.30f)) fx.fire(p + vec3{q.r(-2, 2), .1f, q.r(-2, 2)}, {0, q.r(1.5f, 3.5f), 0}, q.r(.7f, 1.5f), .7f);
+    if (q.chance(.05f)) fx.smoke(p + vec3{0, 2.5f, 0}, {.6f, 3.2f, .3f}, 2.6f, 1, 5);
+    if (hero.veh < 0 && len(hero.p - p) < 2.4f) hero.hurt(.35f * dt);
+    if (l.t > 45) gLeaks.erase(gLeaks.begin() + k--);
+  }
+}
 inline void Garage::explode(int i, int by) {
   Vehicle &c = v[i];
   if (c.wrecked) return;
@@ -1827,6 +1880,13 @@ inline void Garage::explode(int i, int by) {
   gEvents.push(EV_WRECKED, at, 0, i, by);
   gEvents.push(EV_EXPLODE, at, 1, i, by);
   fx.explode(at, c.s().mass > 4000 ? 1.6f : 1);
+  std::vector<int> pumps;
+  W.near(at.x, at.z, 5, [&](int, const Solid &s) {
+    if (s.prop >= 0 && !W.props[s.prop].broken && W.props[s.prop].kind == PR_PUMP) pumps.push_back(s.prop);
+    return false;
+  });
+  for (int p : pumps)
+    if (!W.props[p].broken) topple(p, W.props[p].p + vec3{0, 1, 0}, norm(flat(at - W.props[p].p) + vec3{.01f, 0, 0}), 6, {0, 2, 0}, by);
   noiseAt(SX_BOOM, at, 1.2f, debris.r.r(.9f, 1.05f));
   Rng &q = debris.r;
   if (c.s().cls == VC_CAR) {
@@ -1906,6 +1966,11 @@ inline void Garage::step(float dt) {
     }
     bool asked = fabsf(c.in.thr) > .02f || (c.driver == DR_PLAYER && fabsf(c.in.steer) > .02f) || c.soft || c.in.jump;
     asked |= flies(c.kind) && c.driver == DR_PLAYER;
+    if (c.driver == DR_PLAYER && tankOf(c.kind) > 0) {  // a tank lasts 25 km or 20 minutes in the air: the clock runs twenty times as fast as well
+      const float pull = fabsf(c.in.thr);
+      c.fuel = std::max(0.f, c.fuel - dt * (flies(c.kind) ? (.4f + .6f * (c.kind == VK_PLANE ? c.aim : 1)) / 1200 : 1 / 3600.f + len(c.v) * (.65f + .7f * pull) / 25000));
+      if (c.fuel <= 0) c.in.thr = 0;
+    }
     if (c.driver == DR_NONE) {
       c.in = VehCtl();
       c.in.hand = true;
@@ -1915,7 +1980,7 @@ inline void Garage::step(float dt) {
       c.idle += dt;
     else
       c.idle = 0;
-    if (c.idle > .8f && c.s().cls == VC_CAR) {
+    if (c.idle > .8f && c.s().cls == VC_CAR && !(flies(c.kind) && c.tilt > 0)) {  // a rotor runs down first
       c.v = c.w = {0, 0, 0};
       for (float &q : c.wv) q = 0;
       if (c.driver == DR_NONE) c.mode = VM_PARKED;
@@ -1979,6 +2044,7 @@ inline void Garage::solve(float dt) {
   for (int i : gBoom)
     if (v[i].on && !v[i].wrecked) explode(i, v[i].driver);
   gBoom.clear();
+  leaks(dt);
   resolve(crash.con.hit, dt);
   for (int i : crash.act) {
     Shell &s = crash.sh[i];

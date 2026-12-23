@@ -567,6 +567,12 @@ struct Hud {
       ink.box(cx - 10, cy + 65, 20, 18, 4, C(back < -.6f ? Ink::STOP : Ink::CAB));
       ink.text(FN_CAPS, 14, cx, cy + 74.5f, C(Ink::NIGHT), g, 0);
     }
+    if (!pedal) {  // the tank, in the gap of the dial: empty on the left
+      const float e0 = PI * .70f, e1 = PI * .30f;
+      const bool low = c->fuel < .15f;
+      ink.arc(cx, cy, r - 5, 5, e1, e0, C(0x3a3741));
+      if (!low || fmodf(t, 1.f) < .6f) ink.arc(cx, cy, r - 5, 5, lerp(e0, e1, std::max(.03f, c->fuel)), e0, C(low ? Ink::STOP : 0xe8a030));
+    }
     if (flies(c->kind)) {
       ink.text(FN_DIN, 19, cx, cy - r - 16, C(Ink::PAPER), fmt("%.0f M UP", std::max(0.f, c->p.y - W.ground(c->p.x, c->p.z, c->p.y + 1).y)), 0, ol(2, Ink::NIGHT, 1));
       if (c->kind == VK_PLANE) ink.arc(cx, cy, r + 9, 4, a0, a0 + sp * std::max(.01f, c->aim), C(Ink::GO));

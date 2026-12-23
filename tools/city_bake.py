@@ -569,6 +569,12 @@ def cut(g, b):
     except Exception: return g.buffer(0).intersection(b)
 
 
+def union(l):
+    l = [g if g.is_valid else g.buffer(0) for g in l]
+    try: return unary_union(l)
+    except shapely.errors.GEOSException: return shapely.union_all(l, grid_size=.001)  # now and then two outlines all but touch
+
+
 def less(a, b):
     try: return a.difference(b)
     except Exception: return a.buffer(0).difference(b.buffer(0))
@@ -597,7 +603,7 @@ def tile(ij):
     i, j = ij
     x0, z0 = G.x0 + i * T, G.z0 + j * T
     b = box(x0, z0, x0 + T, z0 + T); M = b.buffer(42, join_style=2); out = bytearray()
-    U = lambda l: cut(unary_union([g if g.is_valid else g.buffer(0) for g in l]), M) if l else Polygon()
+    U = lambda l: cut(union(l), M) if l else Polygon()
     rd = pick("road", M)
     low = rd
     def bufs(l, d=0): return [LineString(r["p"]).buffer(r["hw"] + d, quad_segs=6) for r in l]
@@ -768,6 +774,37 @@ def prepared(g):
     shapely.prepare(g); return g
 
 
+def forecourts(c, B, roads, A):
+    """Every petrol station gets a roof over its pumps where the map has none: on open ground beside it, along the road."""
+    say_ = [0, 0]; T_ = STRtree([b[0] for b in B]); R_ = STRtree([LineString(r["p"]) for r in roads]); L_ = STRtree(A["lot"]); S_ = STRtree([l for l, w in A["service"]]); new = []
+    for q in c.el:
+        t = q.get("tags", {})
+        if t.get("amenity") != "fuel": continue
+        g = None if q["type"] == "node" else geom(c, q)
+        p = Point(c.xy(q["lat"], q["lon"])) if g is None and q["type"] == "node" else g.centroid if g is not None else None
+        if p is None: continue
+        if any(B[i][1] & 63 == CANOPY for i in T_.query(p.buffer(45), predicate="intersects")) or any(b[0].distance(p) < 45 for b in new): say_[0] += 1; continue
+        M = p.buffer(48); near = [roads[i] for i in R_.query(M, predicate="intersects")]
+        room = M.difference(unary_union([B[i][0].buffer(3.5) for i in T_.query(M)] + [LineString(r["p"]).buffer(r["hw"] + 5.5) for r in near]))
+        hard = unary_union([A["lot"][i] for i in L_.query(M)] + [A["service"][i][0].buffer(7) for i in S_.query(M)] + ([g] if g is not None else []))
+        a = 0.0
+        if near:
+            l = LineString(min(near, key=lambda r: LineString(r["p"]).distance(p))["p"]); d = l.project(p); e, f = l.interpolate(max(0, d - 2)), l.interpolate(d + 2); a = math.atan2(f.y - e.y, f.x - e.x)
+        for ground in (room.intersection(hard), room):
+            shapely.prepare(ground); best = None
+            for i in range(-11, 12):
+                for j in range(-11, 12):
+                    for w, dp in ((15, 8.4), (10, 7)):
+                        s = shapely.affinity.translate(shapely.affinity.rotate(box(-w / 2, -dp / 2, w / 2, dp / 2), a, origin=(0, 0), use_radians=True), p.x + i * 4, p.y + j * 4)
+                        k = math.hypot(i, j) * 4 + (6 if w < 12 else 0)
+                        if (best is None or k < best[0]) and ground.contains(s.buffer(.8)): best = (k, s)
+            if best: break
+        if not best: continue
+        s = orient(best[1], 1); x, z = s.centroid.x, s.centroid.y
+        new.append((s, CANOPY, 6.0, 1, int(rnd(q["id"]) * 65535), 0, 0, "", x, z, 0.0, "")); say_[1] += 1
+    B += new; print("  petrol stations:", say_[0], "with a roof on the map,", say_[1], "given one,", len(new))
+
+
 def parked_planes(c):
     """Kinds 10 and 11: light planes on the smaller aprons, helicopters on helipads and one beside the planes. The name says which way they face, in degrees."""
     o = []; keep = []; ways = []; ap = []
@@ -817,7 +854,7 @@ def main():
         for n, (k, m, real) in made.items(): print(f"{m:4} {k:12} {n:26}", " | ".join(real)[:150])
         print("own names:", " | ".join(sorted({s[1] for s in shown if s and not s[2]}))); return
     nodes, roads = graph(c); say(len(nodes), "junctions,", len(roads), "roads,", sum(n[3] for n in nodes), "with signals")
-    A = areas(c); c.lanes = A["service"]; B = buildings(c, roads); say(len(B), "buildings")
+    A = areas(c); c.lanes = A["service"]; B = buildings(c, roads); forecourts(c, B, roads, A); say(len(B), "buildings")
     c.land.level([b[0] for b in B if b[1] & 63 == POLICE]); c.land.water([q for g in A["water"] for q in polys(g)], A["stream"]); c.base = c.land.floors(B); say("the lie of the land")
     at = []; bt0 = STRtree([b[0] for b in B])
     for q, s in zip(biz, shown):

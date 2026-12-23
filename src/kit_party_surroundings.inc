@@ -332,6 +332,25 @@
         solid(SOL_BOX, {0, 0, 0}, {1.2f, 0, .3f}, 0, 0, 1.4f, 1.4f, SF_GRASS, false);
         break;
       }
+      case PR_PUMP: {
+        MB m = mb();
+        m.st = S(0xe8e8e4, M_PLAIN, .4f);
+        m.bbox({-.34f, 0, -.24f}, {.34f, 1.42f, .24f});
+        m.st = S(0xc8281e, M_PLAIN, .4f);
+        m.bbox({-.36f, 1.42f, -.26f}, {.36f, 1.74f, .26f});
+        m.bbox({-.345f, .22f, -.245f}, {.345f, .34f, .245f});
+        for (float z : {-1.f, 1.f}) {
+          m.st = S(0x0c1614, M_PLAIN, .2f);
+          m.bbox({-.24f, 1.02f, z * .245f - .006f}, {.24f, 1.32f, z * .245f + .006f});
+          m.st = S(0x9ae8b0, M_GLOW, .5f, 1.2f);
+          for (int i = 0; i < 2; i++) m.bbox({-.16f, 1.21f - i * .12f, z * .252f - .003f}, {.12f, 1.26f - i * .12f, z * .252f + .003f});
+          m.st = S(0x1a1a1c, M_RUBBER, .8f);
+          m.bbox({.36f, .78f, z * .12f - .05f}, {.45f, 1.05f, z * .12f + .05f});
+          m.tube({{.40f, .80f, z * .12f}, {.52f, .30f, z * .20f}, {.46f, .16f, z * .26f}, {.36f, .55f, z * .22f}, {.35f, 1.2f, z * .16f}}, .018f, 6);
+        }
+        solid(SOL_BOX, {0, 0, 0}, {.36f, 0, .26f}, 0, 0, 1.74f, 1.74f, SF_METAL, true);
+        break;
+      }
       case PR_BRICKS: {
         MB m = mb();
         for (int i = 0; i < 5; i++) {

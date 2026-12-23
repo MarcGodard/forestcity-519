@@ -26,6 +26,10 @@ enum VehKind {
   VK_N
 };
 static inline bool flies(int kind) { return kind == VK_HELI || kind == VK_PLANE; }
+static inline float tankOf(int kind) {  // litres
+  static const float t[VK_N] = {70, 60, 42, 64, 75, 90, 95, 72, 100, 250, 300, 620, 540, 200, 17, 19, 7, 0};
+  return t[kind];
+}
 static inline bool noCabin(int kind) { return kind >= VK_TANK && kind <= VK_PLANE; }  // nobody is seen inside, and nothing of the usual car is drawn
 enum VehClass { VC_CAR, VC_MOTO, VC_BICYCLE };
 struct VehSpec {
@@ -260,7 +264,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   bool contact[4] = {};
   int gear = 1;
   float lean = 0;  // spin: wheel angle in radians; susp: 0 hanging .. 1 bottomed out
-  float health = 1, fuel = 1, burn = 0, hitT = 9;
+  float health = 1, fuel = 1 /* share of a full tank */, burn = 0, hitT = 9;
   uint32_t broken = 0, loose = 0;
   int lights = 0;
   bool engine = false, siren = false, wrecked = false, locked = false, stolen = false, mission = false;  // broken: bit per VehPart gone; loose: hanging on
@@ -4064,6 +4068,7 @@ struct Garage {
         n.mode = m;
         n.col = col.x < 0 ? paintFor(kind) : col;
         n.engine = m != VM_PARKED;
+        n.fuel = .28f + .68f * ((n.gen * 2654435761u >> 20) / 4096.f);
         v[i] = n;
         return i;
       }
@@ -4102,6 +4107,7 @@ struct Garage {
   void people(float dt);
   void explode(int i, int by = -1);
   void blast(vec3 at, int by, int from = -1);
+  void leaks(float dt);
   void hurt(int i, vec3 p, vec3 dir, float amount, int by = -1);
   void draw(const Snap &s, const View &v);  // below, once Snap is known
 };
