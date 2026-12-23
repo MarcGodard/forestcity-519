@@ -1651,8 +1651,9 @@ struct Player {
     const vec3 ring = c.at(TANK_RING + vec3{0, TANK_GUN.y, 0}), f = norm(hero.look);
     float far_ = std::min(W.ray(camEye, f, 260, true), carsRay(camEye, f, 260, nullptr, c.id));
     if (f.y < -.01f) far_ = std::min(far_, landRay(camEye, f, far_));
+    if (const vec3 h = police.heli.p - camEye; police.heli.on && !police.heli.down && dot(h, f) > 5 && len(h - f * dot(h, f)) < 7) far_ = std::min(far_, dot(h, f));  // near enough in the sight: the gun goes for it
     const vec3 want = c.local(camEye + f * std::max(far_, 14.f)) - c.local(ring), at{want.x, want.y, want.z};
-    const float turn = clampf(wrapPi(atan2f(at.z, at.x) - c.aim), -1.1f * dt, 1.1f * dt), rise = clampf(atan2f(at.y, len(vec2{at.x, at.z})), -.17f, .43f);
+    const float turn = clampf(wrapPi(atan2f(at.z, at.x) - c.aim), -1.1f * dt, 1.1f * dt), rise = clampf(atan2f(at.y, len(vec2{at.x, at.z})), -.17f, 1.1f);  // steeper than the real one, or no helicopter would be in reach
     c.aim = wrapPi(c.aim + turn);
     c.tilt += clampf(rise - c.tilt, -.5f * dt, .5f * dt);
     c.recoil = damp(c.recoil, 0, 5, dt);
@@ -1661,6 +1662,10 @@ struct Player {
     const vec3 d = c.dir(qrot(q, {1, 0, 0})), m = c.at(TANK_RING + qrot(qaxis({0, 1, 0}, -c.aim), TANK_GUN) + qrot(q, {TANK_BARREL, 0, 0}));
     float t = std::min(W.ray(m, d, 300, true), carsRay(m, d, 300, nullptr, c.id));
     t = std::min(t, landRay(m, d, t));
+    auto &air = police.heli;
+    const float up = dot(air.p - m, d);
+    const bool bird = air.on && !air.down && up > 0 && up < t + 3 && len(air.p - m - d * up) < 3.2f;
+    if (bird) t = up;
     aimAt = m + d * t;
     aimDir = d;
     if (!in.hit[K_FIRE] || c.loadT > 0 || hero.dead || wire > 0) return;
@@ -1677,6 +1682,7 @@ struct Player {
     gEvents.push(EV_SHOT, m, 1, -1, 0);
     shake = std::max(shake, .55f);
     cars.blast(aimAt - d * .2f, DR_PLAYER, c.id);
+    if (bird) air.hp = 0;
   }
   static float landRay(vec3 o, vec3 d, float best) {  // how far a ray gets before it goes into the ground
     for (float t = 2, was = 0; t < best; was = t, t += 2)

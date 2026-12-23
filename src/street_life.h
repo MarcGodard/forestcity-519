@@ -4312,7 +4312,7 @@ struct Traffic {
     float pace = 1, head = 1.2f, s0 = 2, A = 2, off = 1,
           rude = 0;  // share of the speed limit, headway, standing gap, acceleration, distance kept from the stop line, 0 polite .. 1 cab driver on a bad day
     float wait = 0, slow = 0, clear = 0, give = 0, honk = 0, panic = 0, way = 0, haltT = 0, haltS = 0, haltLat = 0, mindT = 0, sigT = 0, dive = 0, diveV = 0,
-          roll = 0, tm = 0, age = 0, quiet = 0, back_ = 0, lastBack = 0, push = 0, asked = 0;
+          roll = 0, tm = 0, age = 0, quiet = 0, back_ = 0, lastBack = 0, push = 0, asked = 0, squeeze = 0;  // squeeze: seconds left to get past others in a crossing where everybody waits for everybody
     int askLane = -1, haltLane = -1, sig = 0,
         foe = -1;  // wait: seconds held up by something other than a light; slow: seconds in this queue, red lights included; clear: a siren is behind him and
                    // he makes room by going on over the crossing, give: he stops short of it because one is coming from the side; way: seconds left of making

@@ -5749,9 +5749,9 @@ struct Ears {
     busy *= expf(-2.2f * dt);
     const float slow = rp ? clampf(powf(rate, .62f), .34f, 1) : 1, cold = paused ? 0.f : 1.f;
     o.slow = slow;
-    o.tape = rp ? .72f : paused ? .5f : 1;
-    o.master = away ? 0 : paused ? .36f : .85f;
-    const bool own = (s.mode == PM_CAR || s.mode == PM_BIKE) && s.veh >= 0 && s.veh_[s.veh].kind >= 0, brd = s.mode == PM_BOARD;
+    const bool own = (s.mode == PM_CAR || s.mode == PM_BIKE) && s.veh >= 0 && s.veh_[s.veh].kind >= 0, brd = s.mode == PM_BOARD, plays = own && !rp && snd.station != ST_OFF;
+    o.tape = rp ? .72f : paused && !plays ? .5f : 1;
+    o.master = away ? plays ? .26f : 0 : paused ? .36f : .85f;  // the radio plays on, softly, over the menu and behind other windows
     const float sp = len(s.vel);
 
     // vehicles
