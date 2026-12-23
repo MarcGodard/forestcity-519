@@ -12,17 +12,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEEP = ("Elevation", "WallType", "SignCode", "PublicCartoSymbolType", "SidewalkType", "Rotation")
 
 
-def ask(url, **q):
+def ask(url, tries=5, **q):
     q["f"] = "json"
     r = urllib.request.Request(url + "/query?" + urllib.parse.urlencode(q), headers={"User-Agent": "gridlock-map-tool/1.0"})
-    for n in range(5):
+    for n in range(tries):
         try:
             d = json.load(urllib.request.urlopen(r, timeout=60))
             if "error" not in d: return d
             e = d["error"]
         except Exception as x: e = x
         time.sleep(2 + 4 * n)
-    raise SystemExit(f"{url}: {e}")
+    raise RuntimeError(f"{url}: {e}")
 
 
 def main():
@@ -35,10 +35,13 @@ def main():
         def page(n):
             p = f"{d}/{n}.json"
             if os.path.exists(p): return p
-            part = ids[n:n + 1000]
-            q = ask(url, where=f"{key}>={part[0]} AND {key}<={part[-1]}", outFields="*", outSR=4326, geometryPrecision=6)
+            def get(part):  # long lines make a page too heavy for some servers: then in halves
+                try: return ask(url, 5 if len(part) < 20 else 1, where=f"{key}>={part[0]} AND {key}<={part[-1]}", outFields="*", outSR=4326, geometryPrecision=6)["features"]
+                except RuntimeError:
+                    if len(part) < 20: raise
+                    m = len(part) // 2; return get(part[:m]) + get(part[m:])
             o = []
-            for a in q["features"]:
+            for a in get(ids[n:n + 1000]):
                 g = a.get("geometry") or {}; t = {n: v for n, v in a["attributes"].items() if n in KEEP}
                 for l in g.get("paths") or g.get("rings") or ([[[g["x"], g["y"]]]] if "x" in g else []): o.append([t, [[y, x] for x, y, *_ in l]])
             with open(p + "~", "w") as f: json.dump(o, f, separators=(",", ":"))
