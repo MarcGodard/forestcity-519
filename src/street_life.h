@@ -1182,6 +1182,7 @@ struct Life {
     int rag = -1;
     int pal = -1, mode = M_WALK, act = AC_NONE, lk = -1, link = -1, next = -1, mate = -1, site = -1, post = -1, car = -1, hold = HD_NONE, kit = 0, by = 0,
         pose = PK_NONE;
+    bool ward = false;  // belongs into a hall: there is no pavement for him to go back to
     bool lead = true, jog = false, fan = false, tourist = false, vendor = false, jay = false, puppet = false, mood = false;
     const Lines *lines = nullptr;  // lk: his clothes in gWardrobe. lead: of a pair, the one who picks the way. pal: who sits next to him. by: who floored him.
                                    // mood: gets up angry. lines: what he will say when it sinks in. pose: for a puppet
@@ -1208,8 +1209,10 @@ struct Life {
     ST_NEWS,
     ST_BUS,
     ST_BUSSEAT,
-    ST_LEDGE
-  };  // LEDGE: a wall or a rim that skaters use as well
+    ST_LEDGE,
+    ST_WAIT,
+    ST_NURSE
+  };  // LEDGE: a wall or a rim that skaters use as well. WAIT, NURSE: in the hall of a hospital, for as long as he lives
   struct Bird {
     vec3 p, v, home, tgt;
     float yaw = 0, flap = 0, t = 0, fly = 0, peck = 0, pt = 0, scare = -1, top = 0, low = 0;
@@ -1687,6 +1690,13 @@ struct Life {
           }
         }
       }
+    if (gTown.on)
+      for (auto &w : Kit::wards()) {
+        if (len(w.floor(w.N * .5f, 0) - me) > 70) continue;
+        for (size_t i = 0; i < w.chair.size(); i++)
+          if ((i * 7 + 3) % (w.er ? 6 : 4) == 0) put(ST_WAIT, w.floor(w.chair[i].x, w.chair[i].z) + vec3{0, .47f, 0}, wrapPi(w.yaw() + w.chair[i].y));
+        for (vec3 q : w.staff) put(ST_NURSE, w.floor(q.x, q.z), wrapPi(w.yaw() + q.y));
+      }
     std::vector<int> to(old.size(), -1);
     for (size_t i = 0; i < old.size(); i++)
       if (old[i].who >= 0 || old[i].cool > 0)
@@ -1766,6 +1776,20 @@ struct Life {
     for (size_t k = 0; k < sites.size(); k++) {
       Site &s = sites[k];
       if (s.who >= 0 || (s.cool > 0 && (s.cool -= 1) > 0) || !free_(s.p)) continue;
+      if (s.kind == ST_WAIT || s.kind == ST_NURSE) {
+        if (fabsf(W.ground(s.p.x, s.p.z, s.p.y + .3f).y - s.p.y) > .6f) continue;  // the hall is not built yet
+        const bool works = s.kind == ST_NURSE;
+        const int i = settle(s.p, s.yaw, works ? M_STAND : M_SIT, works ? AC_NONE : r.chance(.4f) ? AC_PAPER : AC_REST);
+        if (i < 0) return;
+        Npc &n = npc[i];
+        if (works) n.look = roleLook(RL_NURSE, r);
+        n.look.bag = n.look.hold = 0;
+        n.ward = true;
+        n.site = (int)k;
+        s.who = i;
+        n.lk = gWardrobe.put(n.look);
+        continue;
+      }
       if (s.kind == ST_VEND) {
         if (h < 6 || (h > 23 && busy < .5f)) continue;
         int i = settle(s.p, s.yaw, M_STAND, AC_VEND);
@@ -2098,7 +2122,19 @@ struct Life {
   // ---- changes of heart ----
   // Back to the ordinary business of the day.
   void resume(Npc &n) {
-    if (!n.vendor) leave(n);
+    if (n.ward) {
+      n.act = AC_NONE;
+      n.hold = HD_NONE;
+      n.t = n.a = n.b = n.fuss = n.dread = 0;
+      n.next = n.link = -1;
+      if (n.site >= 0 && sites[n.site].kind == ST_WAIT && len(n.p - sites[n.site].p) < 1.5f) return sit(n, sites[n.site]);
+      n.mode = M_STAND;
+      if (n.site < 0 || sites[n.site].kind == ST_WAIT) n.home = n.p;
+      n.goal = n.home;
+      n.face = n.yaw;
+      return;
+    }
+    if (!n.vendor && !n.ward) leave(n);
     n.act = AC_NONE;
     n.hold = HD_NONE;
     n.t = n.a = n.b = 0;
@@ -2149,7 +2185,7 @@ struct Life {
     }
     bool sat_ = n.mode == M_SIT;
     part(i);
-    if (!n.vendor) leave(n);
+    if (!n.vendor && !n.ward) leave(n);
     if (sat_) unseat(n);
     n.act = AC_NONE;
     n.hold = HD_NONE;
@@ -2158,7 +2194,7 @@ struct Life {
     n.fuss = t * r.r(.8f, 1.3f);
     n.next = -1;
     n.think = 0;
-    if (len(n.p - from) < 13 && n.guts < .26f && !(n.kit & KT_PRAM)) {
+    if (n.ward || (len(n.p - from) < 13 && n.guts < .26f && !(n.kit & KT_PRAM))) {
       n.mode = M_COWER;
       n.fuss = t * r.r(.5f, .9f);
       return;
@@ -2210,7 +2246,7 @@ struct Life {
     for (auto &n : folk()) c += n.on && n.mode == M_GAWK && len(n.eye - at_) < 6;
     for (int i = 0; i < NPC_N && c < 11; i++) {
       Npc &n = npc[i];
-      if (!up(n) || upset(n) || n.mode == M_GAWK || n.vendor || n.post >= 0 || n.jog || n.puppet || n.link < 0 || n.want == 0 ||
+      if (!up(n) || upset(n) || n.mode == M_GAWK || n.vendor || n.ward || n.post >= 0 || n.jog || n.puppet || n.link < 0 || n.want == 0 ||
           (n.mode == M_SIT && !r.chance(.3f)))
         continue;
       float d = len(n.p - at_);
@@ -2505,7 +2541,7 @@ struct Life {
              : n.mode == M_COWER ? clipSkel(n.p, n.yaw, CL_COWER, .3f, n.look)
                                  : walkSkel(n.p, n.yaw, n.phase, n.sp, 1, 0, false, n.look, n.id);
     part(i);
-    if (!n.vendor) leave(n);
+    if (!n.vendor && !n.ward) leave(n);
     int q = limp(i);
     n.rag = q;
     n.mood = n.mode == M_FIGHT || n.guts > .74f;
@@ -2528,7 +2564,7 @@ struct Life {
     bool armed = hero.weapon >= WP_PISTOL;
     if (n.guts > (armed ? .97f : .62f) && !(n.kit & (KT_PRAM | KT_DOG)) && hero.veh < 0) {
       part(i);
-      if (!n.vendor) leave(n);
+      if (!n.vendor && !n.ward) leave(n);
       n.mode = M_FIGHT;
       n.t = 0;
       n.a = 9;
@@ -2725,7 +2761,7 @@ struct Life {
           if (W.ray(a, rt * s, 2.4f, true) < 2.2f && W.ray(a, rt * -s, 2.6f, true) > 2.5f && fabsf(o) < .6f) s = -s;
           if (n.mode == M_SIT) unseat(n);
           part(i);
-          if (!n.vendor) leave(n);
+          if (!n.vendor && !n.ward) leave(n);
           n.mode = M_DIVE;
           n.a = 0;
           n.t = 0;
@@ -3088,7 +3124,7 @@ struct Life {
       if (aimedAt(n) && n.guts > .24f && d < 11) {
         if (n.mode == M_SIT) unseat(n);
         part(i);
-        if (!n.vendor) leave(n);
+        if (!n.vendor && !n.ward) leave(n);
         n.mode = M_HANDS;
         n.t = 0;
         n.a = 0;
@@ -3287,7 +3323,7 @@ struct Life {
         break;
       }
       case M_SIT: {
-        const bool leaving = n.t > n.fuss && !n.vendor && n.fuss > 0;
+        const bool leaving = n.t > n.fuss && !n.vendor && !n.ward && n.fuss > 0;
         n.a = clampf(n.a + (leaving ? -dt : dt) * 1.5f, 0, 1);
         collide = false;
         turnTo = true;
@@ -3329,7 +3365,7 @@ struct Life {
         if (n.t > n.fuss && n.a <= 0) {
           vec3 f = n.from;
           resume(n);
-          if (len(f - n.p) < 15) n.guts = std::max(n.guts, .26f), flee(i, f, 6);
+          if (len(f - n.p) < 15 && !n.ward) n.guts = std::max(n.guts, .26f), flee(i, f, 6);
         }
         break;  // now he runs: whoever only ducks again never gets up
       case M_HANDS: {
@@ -3942,7 +3978,7 @@ struct Life {
   // And back again. Only somebody who is simply walking along.
   bool demote(int i) {
     Npc &n = npc[i];
-    if (n.mode != M_WALK || n.link < 0 || n.rag >= 0 || n.dread > 0 || n.stun > 0 || n.limp > 0 || n.puppet || n.vendor || n.post >= 0 || n.car >= 0 ||
+    if (n.mode != M_WALK || n.link < 0 || n.rag >= 0 || n.dread > 0 || n.stun > 0 || n.limp > 0 || n.puppet || n.vendor || n.ward || n.post >= 0 || n.car >= 0 ||
         n.want == 0 || n.hp < .7f || n.cheer > .1f)
       return false;
     if (n.mate >= 0 && !n.lead) return demote(n.mate);

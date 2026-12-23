@@ -504,7 +504,7 @@ def buildings(c, roads):
                     g2 = part(c, s, sp, p)
                     if g2.geom_type != "Polygon" or g2.area < 1: print("  no such part:", sp.get("name"), p); continue
                     h2 = p["h"]; y2 = p.get("y", H)
-                    l2 = {a: b for a, b in lk.items() if a not in ("type", "sign", "G", "base", "lawn", "cyl", "crenel")}; l2.update(p)
+                    l2 = {a: b for a, b in lk.items() if a not in ("type", "sign", "G", "base", "lawn", "cyl", "crenel", "open")}; l2.update(p)
                     B.append((g2, KINDS.get(p.get("kind"), k), h2, min(255, int(p.get("floors", max(1, (h2 - y2) / max(2.5, H / max(1, fl)))))), int(r * 65535), 0, 0, "", x, z, y2, look(l2)))
         return B
     ONE = one
@@ -965,7 +965,19 @@ def main():
         print("own names:", " | ".join(sorted({s[1] for s in shown if s and not s[2]}))); return
     nodes, roads = graph(c); say(len(nodes), "junctions,", len(roads), "roads,", sum(n[3] for n in nodes), "with signals")
     A = areas(c); c.lanes = A["service"]; B = buildings(c, roads); forecourts(c, B, roads, A); say(len(B), "buildings")
-    c.land.level([b[0] for b in B if b[1] & 63 == POLICE]); c.land.water([q for g in A["water"] for q in polys(g)], A["stream"]); c.base = c.land.floors(B); say("the lie of the land")
+    c.land.level([b[0] for b in B if b[1] & 63 == POLICE]); c.land.water([q for g in A["water"] for q in polys(g)], A["stream"]); c.base = c.land.floors(B)
+    flat = []
+    for q in c.cfg.get("things", []):
+        if q["type"] != "hall": continue
+        p = Point(q["m"]); b = min((b for b in B if b[10] <= 0 and "open=1" in b[11]), key=lambda b: b[0].exterior.distance(p))  # square to its wall
+        E = list(b[0].exterior.coords); m, n = min(zip(E, E[1:]), key=lambda e: LineString(e).distance(p))
+        p = LineString((m, n)).interpolate(LineString((m, n)).project(p)); L = math.dist(m, n); o = ((n[1] - m[1]) / L, (m[0] - n[0]) / L); s = (-o[1], o[0])
+        if b[0].contains(Point(p.x + o[0], p.y + o[1])): o = (-o[0], -o[1])
+        s = (o[1], -o[0])  # to the right as one comes in
+        q["m"] = [p.x, p.y]; q["face"] = math.degrees(math.atan2(o[1], o[0])) + 90; q["up"] = round(c.base[b[8], b[9]], 2)
+        print("  hall:", q["title"], q["rooms"], f"floor {q['up']}, land at the door {float(c.land.at(p.x + o[0] * 3, p.y + o[1] * 3)):.2f}")
+        flat.append((Polygon([(p.x + o[0] * u + s[0] * v, p.y + o[1] * u + s[1] * v) for u, v in ((3, -q["left"]), (3, q["right"]), (-q["depth"], q["right"]), (-q["depth"], -q["left"]))]), q["up"]))
+    c.land.level([g for g, _ in flat], [h for _, h in flat]); say("the lie of the land")
     at = []; bt0 = STRtree([b[0] for b in B])
     for q, s in zip(biz, shown):
         if not s: continue

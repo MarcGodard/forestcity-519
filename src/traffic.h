@@ -2043,7 +2043,7 @@ inline bool Traffic::fetch(int car) {
   float bd = 26;
   for (int i = 0; i < NPC_N; i++) {
     auto &n = life.npc[i];
-    if (!n.on || n.rag >= 0 || n.puppet || n.vendor || n.kit || n.car >= 0) continue;
+    if (!n.on || n.rag >= 0 || n.puppet || n.vendor || n.ward || n.kit || n.car >= 0) continue;
     const float D = len(flat(n.p - to));
     if ((n.mode == Life::M_GO || n.mode == Life::M_ACT) && len(flat(n.goal - to)) < .5f) {
       if (D > .8f && (n.t < 0 || D > 2.6f)) return false;

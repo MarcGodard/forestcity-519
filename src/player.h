@@ -1890,7 +1890,10 @@ struct Player {
     if (gTown.on) {
       static const std::vector<Refuge> *T = [] {
         auto *t = new std::vector<Refuge>[2];
+        for (auto &w : Kit::wards())  // he wakes among the beds
+          if (w.er) t[0].push_back({w.floor(w.N - 4.6f, w.wake()) + vec3{0, .05f, 0}, w.yaw() + PI, w.title.c_str()});
         for (int l = 0; l < 2; l++) {
+          if (!t[l].empty()) continue;
           for (auto &q : gTown.poi)
             if (q.kind == (l ? 3 : 2)) {
               float yaw = 0;
