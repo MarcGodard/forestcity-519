@@ -31,6 +31,7 @@
 //   free  no story job (the first one keeps the police away)
 //   bank=h  at the foot of the nearest raised road that is h m up, facing it
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
+//   online=n  signs in with $GRIDLOCK_TOKEN and goes into world n; plays in real time    say=n, type  says something    net  who is about, twice a second (give a span)
 //   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 struct Take {
   float points = 1;
@@ -68,7 +69,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -246,6 +247,15 @@ struct Take {
         if (o.medic) fprintf(stderr, "ambulance waits at %.0f %.0f yaw %.0f\n", o.p.x, o.p.z, o.yaw * 57.3f);
     } else if (c.what == "scale") {
       points = n[0];
+    } else if (c.what == "online") {
+      net.token = getenv("GRIDLOCK_TOKEN") ? getenv("GRIDLOCK_TOKEN") : "";
+      net.again = true, net.want = (int)n[0];
+      net.call();
+    } else if (c.what == "say") {
+      net.say(fmt("{\"t\":\"say\",\"text\":\"Meet me at \\\"Dundas\\\" no. %d\"}", (int)n[0]));
+    } else if (c.what == "type") {
+      net.type();
+      for (int k : {128 + 256, 4, 128, 34, 49, 44, 51, 128 + 256, 18, 128, 36}) k > 255 ? net.key(k - 256, true, nullptr) : net.key(k, k != 128, nullptr);  // Hi !
     } else if (c.what == "karma") {
       karma.v = n[0];
     } else if (c.what == "church" || c.what == "kitchen") {
@@ -413,7 +423,7 @@ struct Take {
     const int each = std::max(1, 60 / fps);
     game.in = Input();
     std::vector<float> took;  // pace: ms per picture, in real time as streaming threads get in a real drive
-    const double began = now();
+    double began = now();
     bool paced = false, beat = false;
     static Pacer pc;
     float sum[3] = {};
@@ -475,6 +485,13 @@ struct Take {
           for (auto &v : cars.v) n += v.on && v.kind == VK_POLICE, m += v.on;
           for (auto &q : police.a) o += q.on && q.role == AR_COP;
           if (i % 120 == 0) fprintf(stderr, "law t %.0f: %d police cars of %d, %d officers on foot\n", t, n, m, o);
+        } else if (c.what == "net") {
+          if (i % 30) continue;
+          fprintf(stderr, "net t %.1f phase %d %s hour %.2f day %d rain %.1f, he %.1f %.1f, junk %zu, chat %s\n", t, net.phase, net.note.c_str(), gEnv.hour, gEnv.day, gEnv.rain, hero.p.x, hero.p.z, net.junk.size(), net.chat.empty() ? "" : net.chat.back().text.c_str());
+          for (auto &q : net.guest)
+            fprintf(stderr, "  %d %s here %d car %d mode %d at %.2f %.2f %.2f v %.1f late %.3f\n", q.first, q.second.name.c_str(), q.second.here, q.second.car, q.second.now.mode, q.second.now.p.x, q.second.now.p.y, q.second.now.p.z, len(q.second.now.v), q.second.was.empty() ? 0 : net.clock - q.second.off - q.second.was.back().t);
+          for (auto &q : net.junk)
+            fprintf(stderr, "  wreck %d house %d mine %d gone %d car %d\n", q.first, q.second.house, q.second.mine, q.second.gone, q.second.car);
         } else if (c.what == "pace" || c.what == "smooth") {
           paced = true;
           beat = c.what == "smooth";
@@ -495,6 +512,10 @@ struct Take {
         in.hit[k] = want[k] && !in.down[k];
         in.down[k] = want[k];
       }
+      if (net.phase != Net::OFF || net.again)
+        while (now() < began + i / 60.) usleep(500);  // the others do not wait
+      else
+        began = now() - i / 60.;
       const double t0 = now();
       const View v = game.advance(1 / 60.f, true);
       if (paced) {

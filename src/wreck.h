@@ -13,6 +13,7 @@ struct Wreck {
 };
 struct Wrecks {
   std::unordered_map<int, Wreck> all;
+  std::set<int> news;  // struck by this player since net.h looked last
   mutable std::mutex mx;
   static const int PER = 4096;  // houses to a tile
   static int id(const TownTile &t, int house) { return (gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)) * PER + house; }
@@ -27,6 +28,29 @@ struct Wrecks {
     std::vector<vec2> o;
     for (auto &[id, k] : all)
       if (const TownHouse *h = k.down ? &house(id) : nullptr; h && h->kind == TB_CANOPY) o.push_back(h->p[0]);
+    return o;
+  }
+  // From another player's game. Holes come from a stranger: only what fits the house stays.
+  bool take(int id, const Wreck &w) {
+    const TownHouse &h = house(id);
+    const int n = (int)h.p.size();
+    std::lock_guard<std::mutex> l(mx);
+    Wreck &k = all[id];
+    k.down |= w.down && strength(h) > 0;
+    k.hole.clear();
+    for (Hole o : w.hole)
+      if (o.wall >= 0 && o.wall < n && o.y >= 0 && o.w > 0 && o.w < 7.1f && o.h > 0 && o.h < 5.6f)
+        if (const float L = len(h.p[o.wall] - h.p[(o.wall + 1) % n]); L > 1.6f && fit(h, o, L)) k.hole.push_back(o);
+    return k.down || !k.hole.empty();
+  }
+  bool mend(int id) {
+    std::lock_guard<std::mutex> l(mx);
+    return all.erase(id) > 0;
+  }
+  std::vector<int> hurt() const {
+    std::lock_guard<std::mutex> l(mx);
+    std::vector<int> o;
+    for (auto &q : all) o.push_back(q.first);
     return o;
   }
   // What it takes to bring it down, or 0 for what only loses pieces of its walls.

@@ -526,7 +526,7 @@ inline bool Traffic::put(int id, float s, bool open) {
   }
   if (slot_ < 0) return false;
   for (auto &c : cars.v)
-    if (c.on && c.mode != VM_RAIL && hits(c.p, c.s().half.x, c.s().half.z)) return false;
+    if (c.on && (c.mode != VM_RAIL || c.guest) && hits(c.p, c.s().half.x, c.s().half.z)) return false;
   if (!open && D < SIGHT && seen(p, SIGHT)) return false;
   float go = l.spd * .75f;
   go = std::min(go, sqrtf(3.2f * std::max(0.f, l.len - s - 5)));
@@ -762,7 +762,7 @@ inline void Traffic::obstacles() {
       ob.push_back({a.p, a.dir, a.dir * a.v, s.half.x, s.half.z, i, -1});
     }
   for (auto &c : cars.v)
-    if (c.on && c.mode != VM_RAIL) ob.push_back({c.p, norm(flat(c.fwd())), c.v, c.s().half.x, c.s().half.z, 1000 + c.id, -1});
+    if (c.on && (c.mode != VM_RAIL || c.guest)) ob.push_back({c.p, norm(flat(c.fwd())), c.v, c.s().half.x, c.s().half.z, 1000 + c.id, -1});
   if (recd.count) {
     const Snap &s = recd.at(recd.count - 1);
     for (int i = 0; i < NPC_N; i++) {

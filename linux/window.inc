@@ -28,6 +28,7 @@ struct Window {
     }
   }
   void leave() {
+    net.bye();
     saves.quit();
     grab(false);
     platClose();
@@ -52,6 +53,7 @@ struct Window {
     if (!ready) return;
     Input &in = game.in;
     if (e.type == PE_AWAY) away();
+    if (e.type == PE_KEY && net.key(e.code, e.down, platLabel)) return;
     if (e.type == PE_KEY) held.set(e.code, e.down, in);
     if (e.type == PE_BUTTON && !e.down) held.set(e.code == 1 ? SRC_LEFT : SRC_RIGHT, false, in);
     if (e.type == PE_LOOK && grabbed) {
@@ -304,6 +306,7 @@ struct Window {
     if (!platOpen("Forest City")) exit(1);
     labels();
     saves.open(Saves::folder());
+    net.open(Saves::folder());
     game.init([this](float k) { loading(k); });
     game.warm(0, pw, ph, scale, [this](float k) { loading(.95f + .05f * k); });
     game.in = Input();

@@ -46,7 +46,7 @@ struct Karma {
   bool box = false;                // he carries one
   float v = 0, lastD = 0, showT = 99;  // lastD, why, showT: the last deed, for the HUD
   const char *why = "";
-  int step_ = 0;
+  int step_ = 0, deeds = 0;  // deeds: good ones so far
   float restT[4] = {};
   int car = -1;  // the last one he sat in: getting back in is no theft, and losing it no crime
   uint32_t gen = 0;

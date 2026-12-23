@@ -90,6 +90,7 @@ struct Window {
     static bool done = false;
     if (done) return;
     done = true;
+    net.bye();
     saves.quit();
     grab(false);
     msg<void>(win, "orderOut:", (id) nullptr);
@@ -255,6 +256,7 @@ struct Window {
       const int c = msg<unsigned short>(ev, "keyCode");
       const bool again = msg<signed char>(ev, "isARepeat") || (c < SRC_SHIFT && held.on[c]);
       if (cmd && !again) return false;
+      if (net.key(c, true, nullptr)) return true;
       if (!again && c < SRC_SHIFT) held.set(c, true, in);
       return true;
     }  // kept from the system, which would beep. A key that is held when CMD goes down is no shortcut
@@ -263,6 +265,7 @@ struct Window {
       return !cmd;
     }
     if (ty == 12) {
+      net.key(SRC_SHIFT, mods & (1UL << 17), nullptr);
       held.set(SRC_SHIFT, mods & (1UL << 17), in);
       held.set(SRC_CTRL, mods & (1UL << 18), in);
       return false;
@@ -362,6 +365,7 @@ struct Window {
   void run() {
     open();
     saves.open(Saves::folder());
+    net.open(Saves::folder());
     game.init([this](float k) { loading(k); });
     game.warm(0, pw, ph, scale, [this](float k) { loading(.95f + .05f * k); });
     game.in = Input();

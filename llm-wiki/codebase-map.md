@@ -64,6 +64,8 @@ Trust the files over this table when they disagree.
 | `src/homes.h` | 21b | houses for sale: price, listing card, buying, sleeping there, sold signs, where his car waits |
 | `src/casino.h` | 11d | slots, blackjack and roulette in the casino hall, for the money in his pocket |
 | `src/saves.h` | 22 | the save file |
+| `src/wire.h` | 25 | WebSocket client on its own thread; TLS from the system's libssl by dlopen |
+| `src/net.h` | 26 | multiplayer: other players and their cars, shared wreckage, chat, sign-in. Bytes match `src/protocol.js` in forestcity-519-server; `GRIDLOCK_SERVER` names another server |
 | `src/front.h` | 23 | title flight, pause menu, options (`GRIDLOCK_SEASON`) |
 | `src/game.h` | 24 | game loop |
 | `src/window_mac.h` | — | Cocoa through the Objective-C runtime (macOS only) |

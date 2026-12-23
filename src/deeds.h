@@ -17,6 +17,7 @@ struct Deeds {
   void reset(int day, bool food) { prayed = day, karma.box = food, at = Church(), stop(), lady = CastMember(), ladySt = 0, ladyT = 25; }
   static void good(float k, const char *why, const std::string &line) {
     karma.add(k, why);
+    karma.deeds++;
     snd.play(SX_BELL, .5f);
     gDash.say("GOOD DEED", line, GOOD, 3);
   }

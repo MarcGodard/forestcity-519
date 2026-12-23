@@ -194,6 +194,7 @@ struct Game {
     traffic.step(DT, hero.p);
     lots.step(hero.p);
     police.step(DT);
+    net.place();
     cars.step(DT);
     int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
     if (h >= 0 && hero.mode == PM_BOARD) {
@@ -209,6 +210,7 @@ struct Game {
     casino.step(DT);
     estate.step(DT);  // before the bed upstairs, which is at the same door
     missions.step(DT);
+    net.step(DT);
     nobodys();
     sane();
     prev = cur;
@@ -218,6 +220,7 @@ struct Game {
     if (hero.mode == PM_BOARD) sk8.write(cur);
     player.write(cur);
     cars.write(cur);
+    net.write(cur);
     life.write(cur);
     police.write(cur);
     recd.push(cur);
@@ -277,6 +280,18 @@ struct Game {
     acc = 0;
     hud.t = 0;
   }
+  // A world has opened: from the menu straight into its streets, with what the account has saved when this computer knows nothing of him.
+  void come() {
+    net.entered = false;
+    if (mode == TITLE) {
+      if (SaveData d = saves.held; !d.begun() && !net.save.empty() && Saves::parse(net.save, d)) saves.held = d;
+      if (saves.held.begun()) saves.resume();
+      front.leave();
+      acc = DT;
+    }
+    if (mode != REPLAY) mode = PLAY;
+    net.sky();
+  }
   // Keys that act on the game itself. Returns false when nothing below should see this frame's presses.
   void menu(float dt) {
     auto pressed = [&](Key k) {
@@ -285,6 +300,8 @@ struct Game {
       return h;
     };  // consumed here, so a frame without a sim tick cannot toggle twice
     front.apply(dt);
+    if (mode != PLAY) net.typing = false;
+    if (net.entered) come();
     if (mode == TITLE || mode == PAUSE) {
       if (front.steer(in, dt) == Front::RESUME) {
         if (mode == TITLE) {
@@ -304,6 +321,10 @@ struct Game {
       front.openMap(true);
       return;
     }  // M is a grab in the air and the map everywhere else
+    if (mode == PLAY && net.on() && in.hit[K_OK] && !missions.talking() && !places.busy() && casino.at < 0) {
+      in.hit[K_OK] = false;
+      net.type();
+    }
     if (pressed(K_MUSIC)) snd.button();
     if (pressed(K_HELP)) hud.help = !hud.help;
     pressed(K_FULL);
@@ -337,6 +358,7 @@ struct Game {
   View advance(float dt, bool fixed = false) {
     View v;
     bool was = mode == REPLAY;
+    net.frame(dt);
     menu(dt);
     if (mode == REPLAY) {
       float sdt = 0;
@@ -429,6 +451,7 @@ struct Game {
     life.draw(b, s, v);
     police.draw(b, s, v);
     drawRiders(b, s, v);
+    net.draw(b, s, v);
     cars.draw(s, v);
     traffic.drawSignals(b, v.eye);
     if (!gTown.on) harbor.draw(b, v);

@@ -1,0 +1,944 @@
+// ============================================================================
+//  26. OTHER PLAYERS
+//      A shared world is everybody's own game with the others drawn into it:
+//      where they are, how they stand, what they drive, say and have wrecked.
+//      The other half is forestcity-519-server (src/protocol.js): a change of
+//      the bytes needs VERSION up in both. Whatever comes in was written by
+//      somebody else's program, so every number is brought into its range.
+// ============================================================================
+
+// Just enough JSON: what is missing or of another kind reads as nothing.
+struct Js {
+  enum Kind { NIL, NUM, STR, LIST, MAP } kind = NIL;
+  double n = 0;
+  std::string s;
+  std::vector<std::pair<std::string, Js>> kids;
+  const Js &operator[](const char *k) const {
+    static const Js none;
+    for (auto &q : kids)
+      if (kind == MAP && q.first == k) return q.second;
+    return none;
+  }
+  int i(int lo, int hi) const { return kind == NUM && n == n ? (int)std::max<double>(lo, std::min<double>(hi, n)) : lo; }
+  static Js read(const std::string &t) {
+    const char *p = t.c_str();
+    return value(p, 0);
+  }
+  static std::string quote(const std::string &s) {
+    std::string o = "\"";
+    for (unsigned char c : s)
+      if (c == '"' || c == '\\') o += '\\', o += (char)c;
+      else if (c < 32) o += fmt("\\u%04x", c);
+      else o += (char)c;
+    return o + "\"";
+  }
+
+ private:
+  static void skip(const char *&p) {
+    while (*p && isspace((unsigned char)*p)) p++;
+  }
+  static std::string text(const char *&p) {
+    std::string o;
+    for (p++; *p && *p != '"'; p++) {
+      if (*p != '\\') {
+        o += *p;
+        continue;
+      }
+      if (!*++p) break;
+      if (*p == 'n') o += '\n';
+      else if (*p == 't') o += '\t';
+      else if (*p == 'u') {
+        unsigned v = 0;
+        for (int k = 0; k < 4 && isxdigit((unsigned char)p[1]); k++) v = v * 16 + (unsigned)(isdigit((unsigned char)p[1]) ? p[1] - '0' : (p[1] | 32) - 'a' + 10), p++;
+        if (v < 128) o += (char)v;
+        else if (v < 2048) o += (char)(192 | v >> 6), o += (char)(128 | (v & 63));
+        else o += '?';
+      } else o += *p;
+    }
+    if (*p) p++;
+    return o;
+  }
+  static Js value(const char *&p, int deep) {
+    Js v;
+    skip(p);
+    if (*p == '"') v.kind = STR, v.s = text(p);
+    else if ((*p == '{' || *p == '[') && deep < 8) {
+      const bool map = *p == '{';
+      const char end = map ? '}' : ']';
+      v.kind = map ? MAP : LIST;
+      p++;
+      for (skip(p); *p && *p != end; skip(p)) {
+        std::string k;
+        if (map) {
+          if (*p != '"') return v;
+          k = text(p);
+          skip(p);
+          if (*p != ':') return v;
+          p++;
+        }
+        const char *was = p;
+        v.kids.push_back({k, value(p, deep + 1)});
+        skip(p);
+        if (*p == ',') p++;
+        else if (p == was) return v;
+      }
+      if (*p) p++;
+    } else if (*p == '-' || isdigit((unsigned char)*p)) {
+      char *e;
+      v.kind = NUM, v.n = strtod(p, &e), p = e;
+    } else
+      while (isalpha((unsigned char)*p)) v.n = v.n || *p == 't', v.kind = NUM, p++;  // true, false, null
+    return v;
+  }
+};
+
+// Numbers into bytes and back, little endian. A reader past the end gives zeros and says so in bad.
+struct Packer {
+  std::string s;
+  void raw(const void *p, size_t n) { s.append((const char *)p, n); }
+  void u8(int v) { s += (char)std::max(0, std::min(255, v)); }
+  void i8(float v) { s += (char)(int8_t)clampf(roundf(v), -127, 127); }
+  void u16(unsigned v) { raw((const uint16_t[]){(uint16_t)v}, 2); }
+  void u32(uint32_t v) { raw(&v, 4); }
+  void f32(float v) { raw(&v, 4); }
+  void i16(float v) { raw((const int16_t[]){(int16_t)clampf(roundf(v), -32767, 32767)}, 2); }
+  void v16(vec3 v, float k) { i16(v.x * k), i16(v.y * k), i16(v.z * k); }
+  void q16(quat q) { i16(q.x * 32000), i16(q.y * 32000), i16(q.z * 32000), i16(q.w * 32000); }
+};
+struct Unpacker {
+  const char *p, *e;
+  bool bad = false;
+  Unpacker(const char *b, size_t n) : p(b), e(b + n) {}
+  template <class T>
+  T get() {
+    T v = T();
+    if ((size_t)(e - p) < sizeof v) return bad = true, v;
+    memcpy(&v, p, sizeof v);
+    p += sizeof v;
+    return v;
+  }
+  int u8() { return get<uint8_t>(); }
+  int i8() { return get<int8_t>(); }
+  int u16() { return get<uint16_t>(); }
+  uint32_t u32() { return get<uint32_t>(); }
+  float i16(float k) { return get<int16_t>() / k; }
+  float f32(float most) {
+    const float v = get<float>();
+    return v == v ? clampf(v, -most, most) : (bad = true, 0.f);
+  }
+  vec3 v16(float k) {
+    const float x = i16(k), y = i16(k);
+    return {x, y, i16(k)};
+  }
+  quat q16() {
+    const float x = i16(32000), y = i16(32000), z = i16(32000), w = i16(32000);
+    const float l = sqrtf(x * x + y * y + z * z + w * w);
+    if (!(l > .5f)) return bad = true, quat();
+    quat q;
+    q.x = x / l, q.y = y / l, q.z = z / l, q.w = w / l;
+    return q;
+  }
+};
+
+struct Net {
+  static const int VERSION = 1;
+  static constexpr float LATE = .13f;  // seconds others are shown behind the time: two of their pictures and a little
+  enum Phase { OFF, CALLING, SIGNIN, LOBBY, JOINING, IN } phase = OFF;
+  struct World {
+    int id, players, max;
+    std::string name;
+  };
+  std::vector<World> worlds;
+  std::string me, code, url, note, world, save;  // code: what the browser must show too; note: what went wrong; save: the account's progress, as a save file
+  bool entered = false;                          // set once when a world opens; the menu takes it from there
+  bool again = false;                            // the line broke in the middle of a game: try to come back
+  bool noTls = false;
+
+  // ---- one instant of another player ----
+  struct Pose {
+    double t = 0;
+    vec3 p, v;
+    int mode = 0, flags = 0, item = 0;
+    float yaw = 0;
+    vec3 aim;
+    Skel sk;
+    bool board = false, car = false, inside = false;
+    vec3 boardP, carP;
+    quat boardQ, carQ;
+    VehS veh;
+    vec3 carV;
+  };
+  struct Guest {
+    std::string name;
+    Look look;
+    bool dressed = false;
+    std::deque<Pose> was;
+    double off = 1e9, heard = 0;
+    int car = -1;
+    uint32_t gen = 0;
+    Pose now;  // as shown at this tick
+    bool here = false;
+    vec3 far{0, 0, 0};
+    bool dot = false;
+    std::string says;
+    float sayT = 99;
+  };
+  std::map<int, Guest> guest;
+
+  // ---- what lies about ----
+  struct Junk {
+    bool house = false, mine = false, gone = false, fresh = false;
+    uint32_t ref = 0;
+    vec3 p;
+    std::string body;
+    int car = -1;
+    uint32_t gen = 0;
+    float sink = 0, look = 0;
+  };
+  std::map<int, Junk> junk;
+  std::set<int> struck;                       // houses hit since the last report
+  std::map<int, std::pair<uint32_t, float>> smashed;  // slot -> which car, and since when it has lain still
+  std::set<uint32_t> told;                    // cars of his that the server knows
+
+  struct Line {
+    std::string who, text;
+    float t = 0;
+  };
+  std::deque<Line> chat;
+  bool typing = false, shift = false;
+  std::string typed;
+
+  Wire wire;
+  std::string token;
+  bool greeted = false;
+  double sendT = 0, lookT = 0, statT = 0, saveT = 0, clock = 0, joinT = 0, retry = 0;
+  float hour = -1, rain = 0;
+  int day = 0, want = 0, sentLook[3] = {-1, -1, -999}, last = -1;
+  uint32_t lastGen = 0;
+  double statSent = 0;
+  std::string dir;
+
+  bool on() const { return phase == IN; }
+  static double real() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+  static const char *server() {
+    const char *s = getenv("GRIDLOCK_SERVER");
+    return s ? s : "wss://play.forestcity519.ca/play";
+  }
+  static const char *keep(const std::string &s) {  // a name the map may point to for as long as it likes
+    static std::set<std::string> all;
+    return all.insert(s).first->c_str();
+  }
+  static std::string plain(const std::string &s, size_t n) {  // letters the game's fonts have; Latin-1 comes as two bytes and stays
+    std::string o;
+    for (size_t i = 0; i < s.size() && o.size() < n; i++) {
+      const unsigned char c = (unsigned char)s[i];
+      if (c >= 32 && c < 127) o += (char)c;
+      else if ((c == 0xc2 || c == 0xc3) && i + 1 < s.size() && o.size() + 1 < n) o += (char)c, o += s[++i];
+    }
+    return o;
+  }
+
+  // ---- coming and going ----
+  void open(const std::string &folder) {  // where the key of this account lies
+    dir = folder;
+    if (FILE *f = dir.empty() ? nullptr : fopen((dir + "/online.txt").c_str(), "r")) {
+      char b[128] = "";
+      if (fgets(b, sizeof b, f)) token = b;
+      while (!token.empty() && isspace((unsigned char)token.back())) token.pop_back();
+      fclose(f);
+    }
+  }
+  void remember() {
+    if (dir.empty()) return;
+    const std::string f = dir + "/online.txt";
+    if (token.empty()) {
+      unlink(f.c_str());
+      return;
+    }
+    if (Saves::write(dir, "online.txt", token + "\n")) chmod(f.c_str(), 0600);
+  }
+  void call() {
+    if (phase != OFF) return;
+    note.clear(), code.clear();
+    dial();
+  }
+  void dial() {
+    phase = CALLING;
+    greeted = false;
+    wire.call(server());
+  }
+  void leave(bool all = true) {  // out of the world; all: off the line too
+    clear();
+    if (all) wire.hang(), phase = OFF, again = false;
+    else if (phase == IN || phase == JOINING) say("{\"t\":\"leave\"}"), say("{\"t\":\"worlds\"}"), phase = LOBBY;
+  }
+  void bye() {  // the program ends: the account gets the last word, if the line takes it within a moment
+    if (on()) report(true), say("{\"t\":\"leave\"}");
+    wire.hang();
+    phase = OFF, again = false;
+  }
+  void signOut() {
+    say("{\"t\":\"signout\",\"token\":" + Js::quote(token) + "}");
+    token.clear();
+    remember();
+    leave();
+  }
+  void join(int id) {
+    want = id;
+    phase = JOINING;
+    say(fmt("{\"t\":\"join\",\"world\":%d}", id));
+  }
+  void say(const std::string &s) { wire.send(true, s); }
+  std::string wear() const { return fmt("{\"outfit\":%d,\"hair\":%d,\"karma\":%d}", shopping.outfit, shopping.hair, (int)karma.v); }
+  void greet() {
+    const std::string head = fmt("\"v\":%d,\"look\":", VERSION) + wear();
+    if (token.empty()) say("{\"t\":\"signin\"," + head + "}");
+    else say("{\"t\":\"hello\"," + head + ",\"token\":" + Js::quote(token) + "}");
+  }
+  // Only a page of the server the game itself has called, so nobody can send him anywhere else.
+  bool browse() const {
+    const std::string s = server();
+    const size_t a = s.find("://") + 3, b = s.find('/', a);
+    const std::string host = s.substr(a, b - a), page = (s[2] == 's' ? "https://" : "http://") + host + "/";
+    std::string u = url;
+    if (host.compare(0, 10, "127.0.0.1:") == 0 && !u.compare(0, 17, "http://localhost:")) u = "http://127.0.0.1:" + u.substr(17);
+    if (u.compare(0, page.size(), page)) return false;
+    for (char c : url)
+      if (!isalnum((unsigned char)c) && !strchr(":/._-", c)) return false;
+    if (getenv("GRIDLOCK_SHOTS")) return true;
+    const pid_t p = fork();
+    if (!p) {
+      if (fork()) _exit(0);
+#ifdef __APPLE__
+      execlp("open", "open", url.c_str(), (char *)nullptr);
+#else
+      execlp("xdg-open", "xdg-open", url.c_str(), (char *)nullptr);
+#endif
+      _exit(1);
+    }
+    if (p > 0) waitpid(p, nullptr, 0);
+    return p > 0;
+  }
+
+  void drop(Guest &g) {
+    if (g.car >= 0 && cars.v[g.car].on && cars.v[g.car].gen == g.gen) cars.remove(g.car);
+    g.car = -1;
+  }
+  void clear() {
+    for (auto &q : guest) drop(q.second);
+    guest.clear();
+    for (auto &q : junk) {
+      Junk &j = q.second;
+      if (j.car >= 0 && !j.mine && cars.v[j.car].on && cars.v[j.car].gen == j.gen) cars.remove(j.car);
+    }
+    junk.clear();
+    for (int id : gWrecks.hurt()) mend(id);  // every world has its own ruins
+    gWrecks.news.clear(), struck.clear(), smashed.clear();
+    hour = -1;
+    typing = false;
+    entered = false;
+  }
+
+  // ---- once a picture, whether the game stands still or not ----
+  void frame(float dt) {
+    if (phase == OFF) {
+      if (again && real() > retry) dial();
+      return;
+    }
+    clock = real();
+    for (auto &l : chat) l.t += dt;
+    while (!chat.empty() && chat.front().t > 30) chat.pop_front();
+    for (auto &q : guest) q.second.sayT += dt;
+    if (phase == CALLING && wire.state == Wire::UP && !greeted) greeted = true, greet();
+    Wire::Msg m;
+    for (int k = 0; k < 400 && wire.next(m); k++) m.text ? hear(Js::read(m.s)) : m.s.empty() ? void() : m.s[0] == 2 ? near(m.s) : far(m.s);
+    if (wire.state == Wire::DOWN) {
+      const bool back = phase == IN || (again && phase != SIGNIN);
+      if (note.empty()) note = wire.why;
+      wire.hang();
+      if (phase == IN) clear(), gDash.say("LOST THE LINE", "Trying to get back to the others.", 0xffb02a, 5);
+      phase = OFF;
+      again = back && !token.empty();
+      retry = clock + 5;
+      return;
+    }
+    if (!on()) return;
+    if (clock - sendT > .05) sendT = clock, tell();
+    if (clock - lookT > 1) {
+      lookT = clock;
+      const int l[3] = {shopping.outfit, shopping.hair, (int)karma.v};
+      if (memcmp(l, sentLook, sizeof l)) memcpy(sentLook, l, sizeof l), say("{\"t\":\"look\",\"look\":" + wear() + "}");
+    }
+    if (clock - statT > 20) statT = clock, report(clock - saveT > 120);
+  }
+  void report(bool file);  // below, once the tally is known
+
+  void hear(const Js &m) {
+    const std::string &t = m["t"].s;
+    if (t == "signin") {
+      phase = SIGNIN;
+      url = m["url"].s, code = plain(m["code"].s, 8);
+      if (!browse()) note = "The browser could not be opened.";
+    } else if (t == "session") {
+      token = m["token"].s;
+      for (char c : token)
+        if (!isalnum((unsigned char)c) && c != '-' && c != '_') return token.clear();
+      remember();
+    } else if (t == "welcome") {
+      me = plain(m["name"].s, 40);
+      save = m["save"].s;
+      list(m["worlds"]);
+      phase = LOBBY;
+      note.clear();
+      if (again && want) join(want);
+    } else if (t == "worlds")
+      list(m["worlds"]);
+    else if (t == "joined") {
+      clear();
+      phase = IN;
+      again = false;
+      joinT = clock;
+      memset(sentLook, 255, sizeof sentLook);
+      want = m["world"]["id"].i(0, 9999);
+      world = plain(m["world"]["name"].s, 40);
+      sky(m["clock"], true);
+      for (auto &q : m["players"].kids) meet(q.second);
+      entered = true;
+      gDash.big.clear();
+      const int n = (int)guest.size();
+      gDash.say(world.c_str(), n == 0 ? std::string("Nobody else is here yet.") : n == 1 ? guest.begin()->second.name + " is here too." : fmt("%d others are here.", n), 0x7af08a, 5);
+    } else if (t == "error") {
+      const std::string &c = m["code"].s;
+      note = plain(m["text"].s, 120);
+      if (c == "signin") token.clear(), remember();
+      if (c == "elsewhere") again = false, want = 0;
+      if (c == "full" && phase == JOINING) phase = LOBBY, say("{\"t\":\"worlds\"}");
+      if (c == "slow") line("", note);
+    }
+    if (!on()) return;
+    if (t == "in") {
+      meet(m["p"]);
+      line("", plain(m["p"]["name"].s, 40) + " has come into town.");
+    } else if (t == "out") {
+      const auto q = guest.find(m["id"].i(0, 65535));
+      if (q == guest.end()) return;
+      line("", q->second.name + " has left.");
+      drop(q->second);
+      guest.erase(q);
+    } else if (t == "look") {
+      const auto q = guest.find(m["id"].i(0, 65535));
+      if (q != guest.end()) dress(q->second, m["look"]);
+    } else if (t == "said") {
+      const int id = m["id"].i(0, 65535);
+      const auto q = guest.find(id);
+      const std::string s = plain(m["text"].s, 200);
+      line(q == guest.end() ? me : q->second.name, s);
+      if (q != guest.end()) q->second.says = s, q->second.sayT = 0, snd.play(SX_CLICK, .4f, 0, 1.4f);
+    } else if (t == "clock")
+      sky(m["clock"], false);
+    else if (t == "wreck")
+      lie(m["w"]);
+    else if (t == "wrecked") {  // one of his own, under the server's number
+      Junk &j = junk[m["id"].i(0, 1 << 30)];
+      j.mine = true;
+      j.house = m["kind"].s == "house";
+      j.ref = (uint32_t)std::max(0., std::min(4294967295., m["ref"].n));
+    } else if (t == "cleared")
+      for (auto &q : m["ids"].kids)
+        if (const auto j = junk.find(q.second.i(0, 1 << 30)); j != junk.end()) j->second.gone = true;
+  }
+  void line(const std::string &who, const std::string &s) {
+    if (s.empty()) return;
+    chat.push_back({who, s, 0});
+    if (chat.size() > 40) chat.pop_front();
+  }
+  void list(const Js &w) {
+    worlds.clear();
+    for (auto &q : w.kids)
+      if (worlds.size() < 12) worlds.push_back({q.second["id"].i(0, 9999), q.second["players"].i(0, 9999), q.second["max"].i(0, 9999), plain(q.second["name"].s, 32)});
+  }
+  void sky() {  // the hour of this world, at once
+    gEnv.hour = hour, gEnv.rain = gEnv.wet = rain;
+    if (day) gEnv.day = day;
+  }
+  void sky(const Js &c, bool now) {
+    hour = clampf((float)c["hour"].n, 0, 23.999f);
+    rain = clampf((float)c["rain"].n, 0, 1);
+    day = c["day"].i(0, 99999);
+    float off = fabsf(gEnv.hour - hour);
+    off = std::min(off, 24 - off);
+    if (now || off > .04f) gEnv.hour = hour;
+    if (day) gEnv.day = day;
+  }
+  void meet(const Js &p) {
+    Guest &g = guest[p["id"].i(0, 65535)];
+    drop(g);
+    g = Guest();
+    g.name = plain(p["name"].s, 40);
+    dress(g, p["look"]);
+  }
+  static void dress(Guest &g, const Js &l) {
+    const int k = l["karma"].i(-100, 100);
+    Karma q;
+    q.set((float)k);
+    g.look = dressed(l["outfit"].i(0, 9999), l["hair"].i(0, 9999), q.step_);
+    g.look.hero = false;
+  }
+
+  // ---- positions ----
+  void tell() {
+    if (game_ == nullptr) return;
+    const Snap &s = *game_;
+    if (hero.dead) return;
+    Packer o;
+    const vec3 p = s.pos;
+    o.u8(1), o.f32(p.x), o.f32(p.y), o.f32(p.z), o.u8(s.mode);
+    o.u32((uint32_t)(uint64_t)(clock * 1000));
+    o.i16(wrapPi(s.heading) * 10000);
+    o.u16((unsigned)s.flags & 0xffff);
+    o.u8(s.item);
+    o.i8(s.aim.x * 100), o.i8(s.aim.y * 100), o.i8(s.aim.z * 100);
+    o.v16(s.vel, 100);
+    const bool in = (s.mode == PM_CAR || s.mode == PM_BIKE) && s.veh >= 0;
+    if (in) last = s.veh, lastGen = cars.v[last].gen;
+    if (last >= 0 && (!cars.v[last].on || cars.v[last].gen != lastGen || cars.v[last].wrecked || cars.v[last].guest || len(cars.v[last].p - p) > 120)) last = -1;
+    const int c = in ? s.veh : last;
+    const bool board = s.flags & SNF_BOARD, car = c >= 0 && s.veh_[c].kind >= 0;
+    float ex = 0;
+    if (car)
+      for (float q : s.veh_[c].ex) ex += fabsf(q);
+    o.u8(board | car << 1 | in << 2 | (ex > 0) << 3);
+    for (auto &j : s.sk.j) o.v16(j - p, 1000);
+    if (board) o.v16(s.boardP - p, 1000), o.q16(s.boardQ);
+    if (car) {
+      const VehS &v = s.veh_[c];
+      o.u8(v.kind), o.f32(v.p.x), o.f32(v.p.y), o.f32(v.p.z), o.q16(v.q), o.v16(cars.v[c].v, 100);
+      o.u8((int)(v.col.x * 255)), o.u8((int)(v.col.y * 255)), o.u8((int)(v.col.z * 255));
+      o.i8(v.steer * 100), o.i16(v.lean * 5000);
+      for (float q : v.susp) o.u8((int)(q * 255));
+      o.u16((unsigned)(fmodf(fmodf(v.spinF, TAU) + TAU, TAU) / TAU * 65535)), o.u16((unsigned)(fmodf(fmodf(v.spinR, TAU) + TAU, TAU) / TAU * 65535));
+      o.u16((unsigned)clampf(v.rpm, 0, 65535)), o.u8((int)(v.burn * 255)), o.u8((int)(v.slide * 255)), o.i8(v.door * 100), o.i8(v.thr * 100), o.i8(v.gear), o.u8(v.engine);
+      o.u32(v.broken), o.u32(v.loose), o.u16((unsigned)v.lights);
+      if (ex > 0)
+        for (float q : v.ex) o.f32(q);
+    }
+    wire.send(false, std::move(o.s));
+  }
+  static bool read(Unpacker &r, Pose &o) {
+    o.p.x = r.f32(4e4f), o.p.y = r.f32(5e3f), o.p.z = r.f32(4e4f);
+    o.mode = std::min(r.u8(), (int)PM_ENTER);
+    o.t = r.u32() / 1000.;
+    o.yaw = r.i16(10000);
+    o.flags = r.u16(), o.item = r.u8();
+    if ((o.item & 15) >= WP_N) o.item = 0;
+    const float ax = r.i8() / 100.f, ay = r.i8() / 100.f;
+    o.aim = {ax, ay, r.i8() / 100.f};
+    o.v = r.v16(100);
+    const int bits = r.u8();
+    o.board = bits & 1, o.car = bits & 2, o.inside = bits & 4;
+    for (auto &j : o.sk.j) {
+      vec3 d = r.v16(1000);
+      if (const float l = len(d); l > 3.5f && !o.inside) d *= 3.5f / l;  // nobody has arms that long
+      j = o.p + d;
+    }
+    if (o.board) o.boardP = o.p + r.v16(1000), o.boardQ = r.q16();
+    if (o.car) {
+      VehS &v = o.veh;
+      const int k = r.u8();
+      if (k >= VK_N) return false;
+      v.kind = (int16_t)k;
+      o.carP.x = r.f32(4e4f), o.carP.y = r.f32(5e3f), o.carP.z = r.f32(4e4f);
+      if (len(o.carP - o.p) > 200) return false;
+      o.carQ = r.q16();
+      o.carV = r.v16(100);
+      const float cr = r.u8() / 255.f, cg = r.u8() / 255.f;
+      v.col = {cr, cg, r.u8() / 255.f};
+      v.steer = r.i8() / 100.f, v.lean = r.i16(5000);
+      for (float &q : v.susp) q = r.u8() / 255.f;
+      v.spinF = r.u16() / 65535.f * TAU, v.spinR = r.u16() / 65535.f * TAU;
+      v.rpm = std::min(12000.f, (float)r.u16()), v.burn = r.u8() / 255.f, v.slide = r.u8() / 255.f, v.door = r.i8() / 100.f, v.thr = r.i8() / 100.f;
+      v.gear = (int8_t)std::max(-1, std::min(8, r.i8())), v.engine = r.u8();
+      const uint32_t all = (1u << VP_N) - 1;
+      v.broken = r.u32() & all, v.loose = r.u32() & all;
+      v.lights = r.u16() & 511;
+      if (bits & 8)
+        for (float &q : v.ex) q = r.f32(1e6f);
+    }
+    return !r.bad;
+  }
+  void near(const std::string &s) {
+    if (!on()) return;
+    Unpacker r(s.data() + 1, s.size() - 1);
+    r.u32();
+    while (!r.bad && r.p < r.e) {
+      const int id = r.u16(), n = r.u16();
+      if (r.bad || n > r.e - r.p) return;
+      Unpacker one(r.p, n);
+      r.p += n;
+      const auto g = guest.find(id);
+      Pose q;
+      if (g == guest.end() || !read(one, q)) continue;
+      Guest &o = g->second;
+      if (!o.was.empty() && q.t < o.was.back().t - 5) o.was.clear(), o.off = 1e9;  // his clock has gone round, or his game is another one
+      if (!o.was.empty() && q.t <= o.was.back().t) continue;
+      const double off = clock - q.t;
+      o.off = off < o.off || off > o.off + 3 ? off : o.off + (off - o.off) * .01;  // the quickest message tells how far apart the clocks are
+      o.heard = clock;
+      o.was.push_back(q);
+      if (o.was.size() > 40) o.was.pop_front();
+    }
+  }
+  void far(const std::string &s) {
+    if (s[0] != 3) return;
+    for (auto &q : guest) q.second.dot = false;
+    Unpacker r(s.data() + 1, s.size() - 1);
+    while (!r.bad && r.p < r.e) {
+      const int id = r.u16();
+      const float x = r.f32(4e4f), z = r.f32(4e4f);
+      if (const auto g = guest.find(id); !r.bad && g != guest.end()) g->second.far = {x, gTown.on ? gTown.lift(x, z) : 0, z}, g->second.dot = true;
+    }
+  }
+  // How he stands at this moment, between two pictures of his, or a little ahead of the last one.
+  static bool at(const std::deque<Pose> &w, double t, Pose &o) {
+    if (w.empty()) return false;
+    size_t i = 0;
+    while (i + 1 < w.size() && w[i + 1].t <= t) i++;
+    o = w[i];
+    if (t < o.t) return true;
+    if (i + 1 == w.size()) {
+      const float d = (float)std::min(.25, t - o.t);
+      const vec3 m = o.inside ? o.carV * d : o.v * d;
+      o.p += m, o.boardP += m;
+      if (o.inside) o.carP += m;
+      for (auto &j : o.sk.j) j += m;
+      return true;
+    }
+    const Pose &b = w[i + 1];
+    const float k = (float)clampf((float)((t - o.t) / std::max(1e-3, b.t - o.t)), 0, 1);
+    if (len(b.p - o.p) > 12) return true;  // carried off somewhere: no flight across town
+    o.p = lerp(o.p, b.p, k), o.v = lerp(o.v, b.v, k), o.yaw = lerpAng(o.yaw, b.yaw, k), o.aim = lerp(o.aim, b.aim, k);
+    for (int j = 0; j < J_N; j++) o.sk.j[j] = lerp(o.sk.j[j], b.sk.j[j], k);
+    if (o.board && b.board) o.boardP = lerp(o.boardP, b.boardP, k), o.boardQ = qlerp(o.boardQ, b.boardQ, k);
+    if (o.car && b.car && o.veh.kind == b.veh.kind && len(o.carP - b.carP) < 12) {
+      o.carP = lerp(o.carP, b.carP, k), o.carV = lerp(o.carV, b.carV, k), o.carQ = qlerp(o.carQ, b.carQ, k);
+      VehS &x = o.veh;
+      const VehS &y = b.veh;
+      x.steer = lerp(x.steer, y.steer, k), x.lean = lerp(x.lean, y.lean, k), x.rpm = lerp(x.rpm, y.rpm, k);
+      x.spinF = lerpAng(x.spinF, y.spinF, k), x.spinR = lerpAng(x.spinR, y.spinR, k);
+      for (int j = 0; j < 4; j++) x.susp[j] = lerp(x.susp[j], y.susp[j], k);
+      for (int j = 0; j < 10; j++) x.ex[j] = lerp(x.ex[j], y.ex[j], k);
+    }
+    return true;
+  }
+
+  // ---- every tick, before the cars move: each guest's car stands where he has it, solid for everything that runs into it ----
+  void place() {
+    if (!on()) return;
+    clock = real();
+    for (auto &q : guest) {
+      Guest &g = q.second;
+      while (g.was.size() > 2 && g.was[1].t < clock - g.off - LATE - .5) g.was.pop_front();
+      g.here = clock - g.heard < 4 && at(g.was, clock - g.off - LATE, g.now) && len(g.now.p - hero.p) < 600;
+      const Pose &o = g.now;
+      bool car = g.here && o.car && len(o.carP - hero.p) < 450;
+      if (g.car >= 0 && (!cars.v[g.car].on || cars.v[g.car].gen != g.gen)) g.car = -1;
+      if (g.car >= 0 && (!car || cars.v[g.car].kind != o.veh.kind)) drop(g);
+      if (!car) continue;
+      if (g.car < 0) {
+        g.car = cars.spawn(o.veh.kind, o.carP, 0, VM_RAIL, o.veh.col);
+        if (g.car < 0) continue;
+        g.gen = cars.v[g.car].gen;
+      }
+      Vehicle &c = cars.v[g.car];
+      c.mode = VM_RAIL, c.lane = -1, c.driver = DR_NONE;
+      c.guest = c.mission = c.locked = true;
+      c.p = o.carP, c.q = o.carQ, c.v = o.carV, c.w = {0, 0, 0};
+      c.col = o.veh.col, c.health = 1, c.fireT = 0, c.wrecked = false, c.boil = 0;
+      c.engine = o.veh.engine, c.lights = o.veh.lights & ~VL_SIREN, c.siren = o.veh.lights & VL_SIREN;
+      c.broken = o.veh.broken, c.loose = o.veh.loose;
+      c.idle = 0;
+    }
+    rubbish();
+  }
+  // Into the picture of this tick: the cars as their drivers' games drew them.
+  void write(Snap &s) {
+    game_ = &s;
+    if (!on()) return;
+    for (auto &q : guest) {
+      Guest &g = q.second;
+      if (g.car < 0 || s.veh_[g.car].kind < 0) continue;
+      VehS o = g.now.veh;
+      const VehS &w = s.veh_[g.car];
+      o.p = g.now.carP, o.q = g.now.carQ, o.gen = w.gen, o.dent = w.dent, o.driver = -1;
+      s.veh_[g.car] = o;
+    }
+  }
+  const Snap *game_ = nullptr;
+
+  void step(float dt) {
+    if (!on()) return;
+    if (gEnv.rain != rain) gEnv.rain = gEnv.rain < rain ? std::min(rain, gEnv.rain + .1f * dt) : std::max(rain, gEnv.rain - .1f * dt);
+    gEnv.wet = gEnv.wet < rain ? std::min(1.f, gEnv.wet + .05f * dt) : std::max(0.f, gEnv.wet - .015f * dt);
+    for (auto &q : guest)
+      if (const Guest &g = q.second; g.here || g.dot) gDash.blip(g.here ? g.now.p : g.far, 0x5fd0ff, BI_DOT, g.here, keep(g.name));
+    watch(dt);
+  }
+
+  // ---- wreckage ----
+  static int houses(int id, bool &ok) {  // is there such a house in this city?
+    ok = false;
+    if (!gTown.on || id < 0) return 0;
+    const int t = id / Wrecks::PER;
+    if (t >= gTown.nx * gTown.nz) return 0;
+    const size_t n = gTown.get(t % gTown.nx, t / gTown.nx).house.size();
+    ok = (size_t)(id % Wrecks::PER) < n;
+    return id;
+  }
+  static void mend(int id) {
+    bool ok;
+    houses(id, ok);
+    if (ok && gWrecks.mend(id)) W.changed(id, false);
+  }
+  void send(bool house, uint32_t ref, vec3 p, const std::string &body) {
+    say(fmt("{\"t\":\"wreck\",\"kind\":\"%s\",\"key\":%u,\"x\":%.2f,\"z\":%.2f,\"body\":\"", house ? "house" : "car", ref, p.x, p.z) + Wire::pack64(body) + "\"}");
+  }
+  // Looks for what he has broken. A car counts once it has come to rest; a building at once.
+  void watch(float dt) {
+    static float t = 0;
+    if ((t += dt) < .5f) return;
+    const float gone = t;
+    t = 0;
+    for (int id : gWrecks.news) struck.insert(id);
+    gWrecks.news.clear();
+    int n = 0;
+    while (!struck.empty() && n++ < 4) {
+      const int id = *struck.begin();
+      struck.erase(struck.begin());
+      const Wreck w = gWrecks.of(id);
+      Packer o;
+      o.u8(w.down), o.u8((int)std::min<size_t>(12, w.hole.size()));
+      for (size_t i = 0; i < w.hole.size() && i < 12; i++) {
+        const Hole &h = w.hole[i];
+        o.u16((unsigned)h.wall), o.u32((uint32_t)h.seed), o.i16(h.x * 100), o.i16(h.y * 100), o.i16(h.w * 100), o.i16(h.h * 100);
+      }
+      const vec2 p = Wrecks::house(id).p[0];
+      send(true, (uint32_t)id, {p.x, 0, p.y}, o.s);
+    }
+    for (auto &c : cars.v) {
+      const bool ruin = c.on && !c.guest && c.id != hero.veh && c.driver == DR_NONE && c.s().cls == VC_CAR && (c.wrecked || (c.stolen && c.health < .35f));
+      auto &q = smashed[c.id];
+      if (!ruin || q.first != c.gen || len(c.v) > .3f) {
+        q = {c.gen, 0};
+        continue;
+      }
+      if ((q.second += gone) < 1.5f || told.count(c.gen)) continue;
+      told.insert(c.gen);
+      if (c.id == last) last = -1;
+      Packer o;
+      o.u8(c.kind), o.u8(c.wrecked), o.f32(c.p.y), o.q16(c.q);
+      o.u8((int)(c.col.x * 255)), o.u8((int)(c.col.y * 255)), o.u8((int)(c.col.z * 255));
+      o.u32(c.broken), o.u8((int)(c.health * 255)), o.u8((int)(c.burn * 255)), o.u8(c.dent >= 0);
+      if (c.dent >= 0)
+        for (auto &d : c.d) o.i8(d.x * 125), o.i8(d.y * 125), o.i8(d.z * 125);
+      send(false, c.gen, c.p, o.s);
+    }
+  }
+  // Somebody else's: noted here, and put into the street once the player is near.
+  void lie(const Js &w) {
+    Junk &j = junk[w["id"].i(0, 1 << 30)];
+    j.house = w["kind"].s == "house";
+    j.ref = (uint32_t)std::max(0., std::min(4294967295., w["ref"].n));
+    j.p = {clampf((float)w["x"].n, -4e4f, 4e4f), 0, clampf((float)w["z"].n, -4e4f, 4e4f)};
+    j.body = Wire::open64(w["body"].s);
+    j.fresh = clock - joinT > 5;
+    j.gone = j.mine = false;
+    if (!j.house) return;
+    bool ok;
+    const int id = houses((int)std::min(j.ref, 0x7fffffffu), ok);
+    Unpacker r(j.body.data(), j.body.size());
+    Wreck k;
+    k.down = r.u8();
+    for (int i = 0, n = std::min(12, r.u8()); i < n && ok; i++) {
+      Hole h;
+      h.wall = r.u16(), h.seed = (int)r.u32(), h.x = r.i16(100), h.y = r.i16(100), h.w = r.i16(100), h.h = r.i16(100);
+      if (!r.bad) k.hole.push_back(h);
+    }
+    if (!ok || r.bad || !gWrecks.take(id, k)) return;
+    W.changed(id, k.down);
+    const TownHouse &h = Wrecks::house(id);
+    if (const vec3 p{h.p[0].x, h.base + 1, h.p[0].y}; j.fresh && len(p - hero.p) < 250) {
+      for (auto &q : h.p) fx.dust({q.x, h.base + 1, q.y}, {0, .8f, 0}, k.down ? 2.4f : 1.2f);
+      noiseAt(k.down ? SX_BOOM : SX_CRASH, p, .9f, .62f);
+    }
+    j.fresh = false;
+  }
+  static bool seen(vec3 p) {
+    const vec3 d = p - hero.p;
+    return dot(flat(d), yawDir(hero.mode == PM_BOARD ? cam.yaw : mcam.yaw)) > -4;
+  }
+  void rubbish() {
+    int out = 0;
+    for (auto &q : junk) out += q.second.car >= 0;
+    for (auto i = junk.begin(); i != junk.end();) {
+      Junk &j = i->second;
+      if (j.house) {
+        if (j.gone) {  // put up again once nobody is about to be inside it
+          bool ok;
+          const int id = houses((int)std::min(j.ref, 0x7fffffffu), ok);
+          const vec2 p = ok ? Wrecks::house(id).p[0] : vec2{1e9f, 0};
+          if (const float d = len(p - vec2{hero.p.x, hero.p.z}); ok && (d < 45 || (d < 160 && seen({p.x, 0, p.y})))) {
+            ++i;
+            continue;
+          }
+          mend(id);
+          i = junk.erase(i);
+          continue;
+        }
+        ++i;
+        continue;
+      }
+      if (j.car < 0 && j.mine && !j.gone)  // his own still lies where it fell
+        for (auto &c : cars.v)
+          if (c.on && !c.guest && c.gen == j.ref) j.car = c.id, j.gen = c.gen, c.mission = true;
+      if (j.car >= 0 && (!cars.v[j.car].on || cars.v[j.car].gen != j.gen)) j.car = -1, out--;
+      const vec3 p = j.car >= 0 ? cars.v[j.car].p : j.p;
+      const float d = len(flat(p - hero.p));
+      if (j.car >= 0 && !j.gone && d > 260) cars.remove(j.car), j.car = -1, out--;
+      if (j.gone) {
+        if (j.car >= 0 && j.car != hero.veh && d < 90 && seen(p) && j.sink < 1.6f) {  // before his eyes: it settles into the ground
+          j.sink += DT * .4f;
+          Vehicle &c = cars.v[j.car];
+          c.mode = VM_PARKED, c.v = c.w = {0, 0, 0}, c.p.y -= DT * .4f;
+          ++i;
+          continue;
+        }
+        if (j.car == hero.veh && j.car >= 0) {
+          ++i;
+          continue;
+        }
+        if (j.car >= 0) cars.remove(j.car);
+        i = junk.erase(i);
+        continue;
+      }
+      if (j.car < 0 && !j.body.empty() && d < 200 && out < 14) out += raise(j);
+      ++i;
+    }
+  }
+  bool raise(Junk &j) {
+    Unpacker r(j.body.data(), j.body.size());
+    const int kind = r.u8(), burnt = r.u8();
+    const float y = r.f32(5e3f);
+    const quat q = r.q16();
+    const float cr = r.u8() / 255.f, cg = r.u8() / 255.f;
+    const vec3 col{cr, cg, r.u8() / 255.f};
+    const uint32_t broken = r.u32() & ((1u << VP_N) - 1);
+    const float health = r.u8() / 255.f, burn = r.u8() / 255.f;
+    const bool bent = r.u8();
+    vec3 d[LN];
+    if (bent)
+      for (auto &v : d) {
+        const float a = r.i8() / 125.f, b = r.i8() / 125.f;
+        v = {a, b, r.i8() / 125.f};
+      }
+    if (r.bad || kind >= VK_N || VEH[kind].cls != VC_CAR) return j.body.clear(), false;
+    const vec3 p{j.p.x, y, j.p.z};
+    if (cars.nearest(p + vec3{0, .7f, 0}, .5f) >= 0) return false;  // somebody stands there: later
+    const int i = cars.spawn(kind, p, 0, VM_PARKED, col);
+    if (i < 0) return false;
+    Vehicle &c = cars.v[i];
+    c.q = q, c.broken = broken, c.health = burnt ? 0 : std::max(.05f, health), c.burn = burn, c.wrecked = burnt;
+    c.guest = c.mission = c.locked = true;
+    if (bent) {
+      for (int k = 0; k < LN; k++) c.d[k] = c.set[k] = d[k];
+      c.dent = gDents.put(c.d), c.dentAt = gDents.puts;
+    }
+    j.car = i, j.gen = c.gen;
+    if (j.fresh && burnt && len(p - hero.p) < 260) fx.explode(p + vec3{0, 1, 0}, 1), noiseAt(SX_BOOM, p, 1.1f, 1);
+    j.fresh = false;
+    return true;
+  }
+
+  // ---- how it looks ----
+  void draw(MB &b, const Snap &s, const View &v) {
+    if (!on()) return;
+    const vec3 f = norm(v.at - v.eye);
+    for (auto &q : guest) {
+      const Guest &g = q.second;
+      if (!g.here) continue;
+      const Pose &o = g.now;
+      const vec3 d = o.p - v.eye;
+      const float L = len(d);
+      if (L > 260 || (L > 6 && dot(d, f) < -3) || o.flags & SNF_HIDE) continue;
+      if (o.board) R.inst(&life.boardMesh, mTrans(o.boardP) * mQuat(o.boardQ));
+      if (o.inside && noCabin(o.veh.kind)) continue;
+      drawPerson(b, o.sk, g.look, lodFor(L));
+      if (!o.inside && L < 90) player.drawItem(o.sk, o.item, o.aim);
+      if (o.inside && VEH[o.veh.kind].cls != VC_CAR && o.veh.kind != VK_BMX) drawHelmet(o.sk, o.veh.col, L > 14);
+    }
+  }
+  void tags(const View &v) const {  // names over heads, and what they just said
+    if (!on()) return;
+    const vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f);
+    const float k = ink.H * .5f / tanf(v.fov * .5f);
+    for (auto &q : guest) {
+      const Guest &g = q.second;
+      if (!g.here) continue;
+      const vec3 top = g.now.inside ? g.now.carP + vec3{0, VEH[g.now.veh.kind].half.y + VEH[g.now.veh.kind].cy + .5f, 0} : g.now.sk.j[J_HEAD] + vec3{0, .42f, 0}, d = top - v.eye;
+      const float z = dot(d, f), a = smooth(140, 90, z);
+      if (z < .8f || a <= 0) continue;
+      const float x = ink.W * .5f + dot(d, rt) / z * k, y = ink.H * .5f - dot(d, up) / z * k, size = clampf(260 / z, 13, 21);
+      if (x < -200 || x > ink.W + 200 || y < 0 || y > ink.H) continue;
+      ink.text(FN_BODY, size, x, y, Ink::C(0xbfeaff, a), g.name, 0, Hud::ol(2));
+      if (g.sayT > 7 || z > 60) continue;
+      const auto l = ink.wrap(FN_BODY, 17, g.says, 320);
+      for (size_t i = 0; i < l.size(); i++) ink.text(FN_BODY, 17, x, y - 22 - 20 * (float)(l.size() - 1 - i), Ink::C(Ink::PAPER, a), l[i], 0, Hud::ol(2));
+    }
+  }
+  void talk() const {  // the last lines, over the map in the corner
+    if (!on()) return;
+    float y = ink.H - 250;
+    if (typing) {
+      const std::string s = "Say: " + typed + (fmod(clock, 1) < .5 ? "_" : "");
+      const float w = std::max(320.f, ink.width(FN_BODY, 18, s) + 28);
+      ink.plate(20, y - 16, w, 32, .8f, 6);
+      ink.text(FN_BODY, 18, 34, y, Ink::C(Ink::CAB), s);
+      y -= 34;
+    }
+    int n = 0;
+    for (auto l = chat.rbegin(); l != chat.rend() && n < 6; ++l) {
+      const float a = typing ? 1 : smooth(12, 10, l->t);
+      if (a <= 0) break;
+      const std::string s = l->who.empty() ? l->text : l->who + ": " + l->text;
+      const auto w = ink.wrap(FN_BODY, 17, s, 430);
+      for (size_t i = w.size(); i-- > 0 && n < 6; n++, y -= 22) ink.text(FN_BODY, 17, 28, y, Ink::C(l->who.empty() ? Ink::DUST : Ink::PAPER, a), w[i], -1, Hud::ol(2));
+    }
+  }
+
+  // ---- typing. Keys come as places on the keyboard; the letters are those printed there, the rest as on an American one ----
+  bool key(int k, bool down, char (*label)(int)) {  // true: the game does not get this key
+    if (k == 128) shift = down;
+    if (!typing) return false;
+    if (!down) return false;  // what was held before goes up as ever
+    if (k == 53) typing = false;
+    else if (k == 36 || k == 76) {
+      while (!typed.empty() && typed.back() == ' ') typed.pop_back();
+      if (!typed.empty()) say("{\"t\":\"say\",\"text\":" + Js::quote(typed) + "}");
+      typing = false;
+    } else if (k == 51) {
+      if (!typed.empty()) typed.pop_back();
+    } else if (typed.size() < 160) {
+      static const short at[26] = {0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9, 13, 7, 16, 6};
+      static const char other[][3] = {{18, '1', '!'}, {19, '2', '@'}, {20, '3', '#'}, {21, '4', '$'}, {23, '5', '%'}, {22, '6', '^'}, {26, '7', '&'}, {28, '8', '*'}, {25, '9', '('}, {29, '0', ')'}, {27, '-', '_'},
+                                      {24, '=', '+'}, {33, '[', '{'}, {30, ']', '}'}, {41, ';', ':'}, {39, '\'', '"'}, {42, '\\', '|'}, {43, ',', '<'}, {47, '.', '>'}, {44, '/', '?'}, {50, '`', '~'}, {49, ' ', ' '}};
+      char c = 0;
+      for (int i = 0; i < 26; i++)
+        if (at[i] == k) c = label && label(i) ? label(i) : (char)('A' + i), c = shift ? (char)toupper((unsigned char)c) : (char)tolower((unsigned char)c);
+      for (auto &o : other)
+        if (o[0] == k) c = o[shift ? 2 : 1];
+      if (c && !(c == ' ' && typed.empty())) typed += c;
+    }
+    return true;
+  }
+  void type() { typing = true, typed.clear(); }
+};
+static Net net;

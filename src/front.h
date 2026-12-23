@@ -57,7 +57,7 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
   bool travel = false;  // to cities().at
@@ -163,7 +163,7 @@ struct Front {
     if (title) gEnv.day = startDay;
     gEnv.season = Env::seasonOf(gEnv.day);
     gEnv.snow = gEnv.season == Env::WINTER;
-    if (!sky) return;
+    if (!sky || net.on()) return;  // with others there is one sky for all
     auto to = [&](float &v, float w, float k) { v = v < w ? std::min(w, v + k * dt) : std::max(w, v - k * dt); };
     to(gEnv.rain, sky == 2 ? .85f : 0, .25f);
     to(gEnv.wet, sky == 2 ? 1.f : 0, sky == 2 ? .10f : .03f);
@@ -195,6 +195,7 @@ struct Front {
   void option(int i, int d) {
     const float H[] = {6.2f - dusk() * 1.2f, 9.2f, 12.5f, 16 + dusk() * .5f, 18.4f + dusk(), 21.3f, .5f};
     if (!d) d = 1;
+    if (net.on() && i >= 4 && i <= 6) return;
     tick_(d > 0 ? 1.8f : 1.5f);
     switch (i) {
       case 0:
@@ -237,6 +238,7 @@ struct Front {
     return i == 0   ? snd.music ? "ON" : "OFF"
            : i == 1 ? shake ? "ON" : "OFF"
            : i == 2 ? invert ? "ON" : "OFF"
+           : i == 5 && net.on() ? "THE SAME FOR ALL"
            : i == 3 ? G[gain]
            : i == 4 ? D[dayPart(title ? startHour : gEnv.hour)]
            : i == 6 ? std::string(Y[Env::seasonOf(dateNow())]) + ", " + Env::date(dateNow(), false)
@@ -256,10 +258,11 @@ struct Front {
   std::vector<Spot> spots;  // spots: what the mouse can hit, as drawn last
   std::vector<std::pair<const char *, int>> items() const {
     if (!title)
-      return {{"RESUME", 0}, {"MAP", 1},     {"CONTROLS", 2},
+      return {{"RESUME", 0}, {"MAP", 1}, {"MULTIPLAYER", 11}, {"CONTROLS", 2},
               {"STATS", 3},  {"OPTIONS", 4}, {!asked ? "QUIT" : saves.lost ? "QUIT AND LOSE IT?" : "SAVE AND QUIT?", 5}};
     std::vector<std::pair<const char *, int>> o{{"SEASON", 9}, {"TIME OF DAY", 10}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
     if (cities().file.size() > 1) o.insert(o.begin(), {"CITY", 8});
+    o.insert(o.begin(), {"MULTIPLAYER", 11});
     if (saves.held.begun())
       o.insert(o.begin(), {{"CONTINUE", 6}, {asked && sel == 1 ? "START OVER?" : "NEW GAME", 7}});
     else
@@ -292,6 +295,7 @@ struct Front {
       Cities &c = cities();
       return "<  " + c.name[c.at] + "  >" + (c.at == c.now ? "" : "   ENTER: go there");
     }
+    if (id == 11) return net.on() ? net.world + fmt(",  %d here", (int)net.guest.size() + 1) : "";
     if (id == 9 || id == 10) return "<  " + optValue(id == 9 ? 6 : 4) + "  >";
     if (id == 6) return Saves::line(saves.held);
     if (!asked) return "";
@@ -403,6 +407,10 @@ struct Front {
           case 4:
             go(OPTIONS);
             break;
+          case 11:
+            go(ONLINE);
+            if (!net.token.empty()) net.call();
+            break;
           case 8:
             if (Cities &c = cities(); c.at == c.now)
               c.at = (c.at + 1) % (int)c.file.size();
@@ -458,13 +466,91 @@ struct Front {
         option(opt, mouse.x < valueX ? -1 : 1);
       }
     }
-    if (esc || (ck && at == 99) || (page != OPTIONS && ok)) {
+    if (page == ONLINE) {
+      const auto r = online();
+      const int n = (int)r.size();
+      opt = std::min(opt, std::max(0, n - 1));
+      if (dy && n) opt = (opt + dy + n) % n, tick_();
+      if (mv && at >= 300 && at < 300 + n) opt = at - 300;
+      const bool hit = ck && at >= 300 && at < 300 + n;
+      if (hit) opt = at - 300;
+      if (n && (hit || ok)) {
+        tick_(1.8f);
+        const int k = r[opt].id;
+        if (k >= 100) net.join(k - 100);
+        else if (k == 0) net.call();
+        else if (k == 1) net.leave();
+        else if (k == 2) net.browse();
+        else if (k == 3) net.say("{\"t\":\"worlds\"}");
+        else if (k == 4) net.signOut();
+        else if (k == 5) net.leave(false);
+      }
+    }
+    if (esc || (ck && at == 99) || (page != OPTIONS && page != ONLINE && ok)) {
       go(HOME);
       tick_(1.3f);
     }
     return NOTHING;
   }
   float valueX = 0;
+  struct Choice {
+    std::string name, more;
+    int id;
+  };
+  static std::vector<Choice> online() {  // what can be done on this page now: id 100 and up a world
+    std::vector<Choice> o;
+    switch (net.phase) {
+      case Net::OFF:
+        return {{net.token.empty() ? "SIGN IN" : "CONNECT", net.token.empty() ? "opens forestcity519.ca in the browser" : "", 0}};
+      case Net::SIGNIN:
+        return {{"OPEN THE PAGE AGAIN", "", 2}, {"CANCEL", "", 1}};
+      case Net::LOBBY:
+        for (auto &w : net.worlds) o.push_back({w.name, w.players >= w.max ? "full" : fmt("%d of %d", w.players, w.max), 100 + w.id});
+        o.push_back({"LOOK AGAIN", "", 3});
+        o.push_back({"SIGN OUT", "", 4});
+        return o;
+      case Net::IN:
+        return {{"LEAVE THIS WORLD", "", 5}, {"SIGN OUT", "", 4}};
+      default:
+        return {{"CANCEL", "", 1}};
+    }
+  }
+  void lobby(float x, float y, float w) {
+    ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "THE SAME STREETS, WITH OTHERS");
+    ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
+    std::string s;
+    switch (net.phase) {
+      case Net::OFF: s = net.token.empty() ? "You need an account on forestcity519.ca. It is free, and shows how far you have come. While you play, others see your name and where you are." : "You are signed in on this computer."; break;
+      case Net::CALLING: s = "Calling the server ..."; break;
+      case Net::SIGNIN: s = "Sign in on the page that has opened in your browser. It must show this code:"; break;
+      case Net::LOBBY: s = "Hello, " + net.me + ". Choose a world."; break;
+      case Net::JOINING: s = "Going there ..."; break;
+      case Net::IN: {
+        s = "You are in " + net.world + (net.guest.empty() ? ", alone so far." : " with ");
+        int n = 0;
+        for (auto &g : net.guest)
+          if (n++ < 12) s += (n > 1 ? ", " : "") + g.second.name;
+        if (n > 12) s += fmt(" and %d more", n - 12);
+        if (n) s += ".";
+        s += " ENTER on the street lets you say something.";
+      }
+    }
+    float yy = y + 88;
+    for (auto &l : ink.wrap(FN_BODY, 19, s, w - 60)) ink.text(FN_BODY, 19, x + 28, yy, C(Ink::PAPER), l), yy += 26;
+    if (net.phase == Net::SIGNIN) ink.text(FN_STEN, 62, x + 28, yy + 30, C(Ink::CAB), net.code), yy += 84;
+    if (!net.note.empty())
+      for (auto &l : ink.wrap(FN_BODY, 18, net.note, w - 60)) ink.text(FN_BODY, 18, x + 28, yy, C(0xff8a6a), l), yy += 25;
+    yy += 22;
+    int i = 0;
+    for (auto &q : online()) {
+      const bool on = i == opt;
+      ink.box(x + 18, yy - 20, w - 36, 40, 8, C(on ? Ink::CAB : 0x24222a));
+      ink.text(FN_CAPS, 19, x + 34, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), q.name);
+      ink.text(FN_BODY, 17, x + w - 34, yy, C(on ? Ink::NIGHT : Ink::DUST), q.more, 1);
+      spots.push_back({x + 18, yy - 21, w - 36, 42, 300 + i++});
+      yy += 46;
+    }
+  }
 
   // ---- how it looks ----
   static vec4 C(unsigned h, float a = 1) { return Ink::C(h, a); }
@@ -564,7 +650,7 @@ struct Front {
         logo(66, 104, z * .72f, 9);
       column(74, page == HOME ? 330 : 300, 1);
     } else {
-      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : "OPTIONS", 66, 88);
+      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == ONLINE ? "MULTIPLAYER" : "OPTIONS", 66, 88);
       column(74, 200, 1);
     }
     if (page == HOME) {
@@ -583,12 +669,15 @@ struct Front {
     if (page == KEYS) keys(bx, by, bw, bh);
     if (page == OPTIONS) options(bx, by, bw);
     if (page == STATS) stats(bx, by, bw);
+    if (page == ONLINE) lobby(bx, by, bw);
     const float ex = bx + bw - 96;
     ink.text(FN_BODY, 15, ex + 40, by + 24, C(Ink::PAPER, .8f), "Back");
     ink.key(ex, by + 24, "ESC", 11.5f);
     spots.push_back({ex - 8, by + 6, 84, 36, 99});
     if (page == KEYS)
       foot({{"A D", "Other vehicles"}, {"ESC", "Back"}});
+    else if (page == ONLINE)
+      foot({{"W S", "Choose"}, {"ENTER", "Select"}, {"ESC", "Back"}});
     else if (page == OPTIONS)
       foot({{"W S", "Choose"}, {"A D", "Change"}, {"ESC", "Back"}});
     else
@@ -810,6 +899,8 @@ struct Front {
     if (play && places.dark() > 0) ink.box(0, 0, ink.W, ink.H, 0, Ink::C(0x000000, places.dark()));
     if (play && missions.roll > 5 && !missions.talking()) credits(missions.roll - 5);
     if (play) {
+      net.tags(v);
+      net.talk();
       saves.mark();
       hud.ending();
     }
@@ -819,6 +910,13 @@ struct Front {
   }
 };
 static Front front;
+void Net::report(bool file) {
+  const Tally &q = front.tally;
+  say(fmt("{\"t\":\"stats\",\"stats\":{\"cash\":%ld,\"karma\":%d,\"earned\":%ld,\"jobs\":%d,\"combo\":%ld,\"crashes\":%d,\"deeds\":%d}}", hero.cash, (int)karma.v, q.earned, __builtin_popcountll(missions.done), (long)sk8.best, q.crashes, karma.deeds));
+  if (!file) return;
+  saveT = clock;
+  say("{\"t\":\"save\",\"text\":" + Js::quote(Saves::text(saves.take())) + "}");
+}
 // ---- between the running game and the file ------------------------------------
 // take() reads everything SaveData knows out of the modules, apply() puts it back: he stands outside home, healthy and unknown to the police, and the phone is
 // about to ring. What a job was in the middle of is not kept.
@@ -887,7 +985,7 @@ SaveData Saves::take() const {
   d.pick = (int)M.pick;
   d.bought = M.bought;
   d.outfit = shopping.outfit, d.hair = shopping.hair;
-  d.karma = karma.v, d.prayed = deeds.prayed, d.food = karma.box;
+  d.karma = karma.v, d.prayed = deeds.prayed, d.deeds = karma.deeds, d.food = karma.box;
   d.homes = estate.deeds;
   d.gone = M.giftGone;
   d.asked = M.pitched;
@@ -949,6 +1047,7 @@ void Saves::apply(const SaveData &d) {
   M.done = M.told = (uint32_t)d.jobs;
   M.bought = d.bought;
   karma.set(d.karma);
+  karma.deeds = d.deeds;
   deeds.reset(d.prayed, d.food);
   shopping.dress(d.outfit, d.hair);
   M.pitched = d.asked;

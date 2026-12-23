@@ -6,8 +6,8 @@
 // ============================================================================
 
 // Clothes and hair by the number of the outfit he bought, 0 what his karma gives him. Kept in the save.
-static Look dressed(int outfit, int hair) {
-  Look l = karmaLook(karma.step_);
+static Look dressed(int outfit, int hair, int step) {
+  Look l = karmaLook(step);
   if (outfit) {
     Rng r(outfit * 7919);
     const Look c = citizenLook(r);
@@ -38,7 +38,7 @@ struct Shopping {
   float restT = 0;
   Rng luck{(uint32_t)time(nullptr)};
 
-  void dress(int o, int h) { player.look = heroLook = dressed(outfit = o, hair = h); }
+  void dress(int o, int h) { player.look = heroLook = dressed(outfit = o, hair = h, karma.step_); }
 
   static bool shut(char k, float h, int &at) {  // at: the hour it opens
     int a = 9, b = 21;

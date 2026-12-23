@@ -60,6 +60,7 @@
 #include <pwd.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -78,6 +79,7 @@
 #include <memory>
 #include <mutex>
 #include <map>
+#include <set>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -119,6 +121,8 @@
 #include "src/homes.h"
 #include "src/casino.h"
 #include "src/saves.h"
+#include "src/wire.h"
+#include "src/net.h"
 #include "src/front.h"
 #include "src/game.h"
 

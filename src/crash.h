@@ -1116,6 +1116,7 @@ static bool batter(int house, vec3 p, vec3 n, float w, float h, float power, int
   bool down = false;
   const bool new_ = gWrecks.strike(house, p, w, h, power, down);
   if (!new_) return false;
+  gWrecks.news.insert(house);
   W.changed(house, down);
   Rng &r = debris.r;
   const TownHouse &q = Wrecks::house(house);
