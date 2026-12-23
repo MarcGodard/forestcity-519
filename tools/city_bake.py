@@ -16,13 +16,13 @@ from multiprocessing import Pool
 
 import mapbox_earcut as earcut
 import numpy as np
-import shapely
+import shapely, shapely.affinity
 from shapely import STRtree
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import polygonize, unary_union
 
-VERSION = 2
+VERSION = 3
 T = 256.0          # tile
 Q = 64.0           # vertex steps a metre
 CELL = 8.0         # overview raster
@@ -47,6 +47,51 @@ def num(s, d=None):
 
 
 class City: pass
+
+
+# ---- looks: what the city file or a tag says about a building, as "key=value" lines the game reads (TownLook) ----
+KINDS = {"house": HOUSE, "row": ROW, "office": OFFICE, "flats": FLATS, "store": STORE, "plant": PLANT, "civic": CIVIC, "church": CHURCH, "glass": GLASS, "parkade": PARKADE}
+OWN = {"id", "at", "name", "h", "y", "floors", "kind", "parts", "m", "box", "inset", "poly", "outline", "note"}  # used here; the rest is passed on
+COLOURS = {"white": "e4e2da", "beige": "d0c4a4", "red": "9a4a3a", "brown": "7a5a44", "grey": "a4a4a0", "gray": "a4a4a0", "yellow": "d0b888", "black": "3a3a3c", "blue": "7a8ca0", "green": "7a8a70", "orange": "b87a4c", "tan": "c4ac84"}
+
+
+def look(d):  # null in a part: not taken over from the building
+    flat = lambda v: ",".join(map(flat, v)) if isinstance(v, list) else str(int(v)) if isinstance(v, bool) else str(v)
+    return "".join(f"{k}={flat(v)}\n" for k, v in sorted(d.items()) if k not in OWN and v is not None)
+
+
+def tagged(t):
+    """Colour and material somebody mapped."""
+    o = {}
+    c = str(t.get("building:colour", "")).lower().lstrip("#")
+    c = COLOURS.get(c, c if len(c) == 6 and all(x in "0123456789abcdef" for x in c) else None)
+    if c: o["wall"] = c
+    m = t.get("building:material")
+    if m in ("brick", "stone", "metal"): o["mat"] = m
+    elif m in ("siding", "wood", "vinyl", "stucco", "plaster"): o["mat"] = "plain"
+    return o
+
+
+def frame(g, face):
+    """Middle of the smallest rectangle around an outline, and of its two directions the one nearest to a compass bearing (else the longer)."""
+    R = np.array(g.minimum_rotated_rectangle.exterior.coords)[:4]
+    a, b = R[1] - R[0], R[2] - R[1]
+    u = (a if np.hypot(*a) > np.hypot(*b) else b); u = u / np.hypot(*u)
+    if face is not None:
+        d = np.array([math.sin(math.radians(face)), -math.cos(math.radians(face))])
+        u = max((u, -u, np.array([-u[1], u[0]]), np.array([u[1], -u[0]])), key=lambda q: float(q @ d))
+    return R.mean(axis=0), u
+
+
+def part(c, g, spec, p):
+    """Outline of one more volume of a building: "inset" metres in from the outline, "poly" points from the city centre (x east, z south), or "box" [forward, right, depth, width] from the middle. Metres."""
+    if "poly" in p: q = Polygon(p["poly"])
+    elif "box" in p:
+        o, u = frame(g, spec.get("face")); v = np.array([-u[1], u[0]]); f, r, d, w = p["box"]
+        q = Polygon([o + u * (f + i * d / 2) + v * (r + j * w / 2) for i, j in ((1, 1), (1, -1), (-1, -1), (-1, 1))])
+    else: q = g.buffer(-p.get("inset", 0), join_style=2)
+    if q.geom_type == "MultiPolygon": q = max(q.geoms, key=lambda x: x.area)
+    return orient(q.simplify(.1), 1)
 
 
 def load(name):
@@ -325,7 +370,7 @@ def areas(c):
         if k == "use":
             u = l if l in ("retail", "commercial", "industrial", "residential") else "civic" if t.get("amenity") else "industrial"
             lu.append((g, u))
-        elif k == "green": A["green"].append(g); A["park" if le in ("park", "nature_reserve", "golf_course") else "lawn"].append(g)
+        elif k == "green": A["green"].append(g); A["park" if le in ("park", "nature_reserve") else "lawn"].append(g)
         else: A[k].append(g)
     c.lu = lu
     return A
@@ -339,9 +384,10 @@ def work(part): return ONE(part)
 
 
 def buildings(c, roads):
-    B, big = [], c.cfg.get("heights", [])
+    B = []
+    spec = {q["id"]: q for q in c.cfg.get("buildings", []) if "id" in q}
+    placed = [(Point(c.xy(*q["at"])), q) for q in c.cfg.get("buildings", []) if "at" in q]
     use = STRtree([g for g, _ in c.lu]) if c.lu else None
-    tall = [(c.xy(la, lo), h, k, nm) for nm, la, lo, h, k in big]
     named = [r for r in roads if r["rank"] >= 2]
     lines = [LineString(r["p"]) for r in named]
     rt = STRtree(lines)
@@ -365,13 +411,14 @@ def buildings(c, roads):
             k = min(near, key=lambda k: solid[k][1].distance(m) - min(solid[k][1].area, 3000) * .004)
             law[solid[k][0]["id"]] = q["tags"].get("name", ""); print("  police:", q["tags"].get("name"), f"{solid[k][1].area:.0f} m2, {solid[k][1].distance(m):.0f} m off")
     global ONE
-    def one(part):
+    def one(some):
         B = []
-        for q in part:
+        for q in some:
             t = q.get("tags", {})
             if q["type"] == "node" or "building" not in t or t["building"] == "no": continue
             g = geom(c, q)
             if g is None: continue
+            if "outline" in spec.get(q["id"], {}): g = Polygon(spec[q["id"]]["outline"])
             for g in getattr(g, "geoms", [g]):
                 if g.geom_type != "Polygon" or g.area < 9: continue
                 g = Polygon(g.exterior)
@@ -415,8 +462,10 @@ def buildings(c, roads):
                           STORE: 1, PLANT: 1, CIVIC: 2 if A > 900 else 1, CHURCH: 2, CANOPY: 1, PARKADE: 4, STATION: 2, POLICE: 2, GLASS: 20}[k]
                 f1 = {HOUSE: 2.8, FLATS: 2.95, OFFICE: 3.6, ROW: 3.5, STORE: 6.2, PLANT: 7.5, CIVIC: 3.8, SHED: 2.6, CHURCH: 4.5, CANOPY: 5, PARKADE: 3.1, STATION: 4.2, POLICE: 4, GLASS: 3.8}[k]
                 H = H or fl * f1 + (.9 if k in (ROW, OFFICE) else .4)
-                for (px, pz), h, kk, nm in tall:
-                    if math.hypot(px - x, pz - z) < 32 and A > 350: H = h; k = GLASS if kk == "glass" else OFFICE; fl = int(h / 3.8)
+                sp = spec.get(q["id"]) or next((v for p, v in placed if s.contains(p)), None)
+                lk = tagged(t)
+                if sp:
+                    k = KINDS.get(sp.get("kind"), k); H = sp.get("h", H); fl = sp.get("floors", fl); lk.update(sp)
                 # which walls look at a street
                 P = np.array(s.exterior.coords)[:-1]
                 n = len(P); front = 0; best = (0, 1e9, -1)
@@ -435,7 +484,13 @@ def buildings(c, roads):
                                 sc = cs * min(Ls, 14) / (L + 12)
                                 if sc > best[0]: best = (sc, L, i)
                     if best[2] >= 0 and best[2] < 32: front |= 1 << best[2]
-                B.append((s, k, H, min(255, int(fl)), int(r * 65535), front, max(0, best[2]), (t.get("name") or "")[:40].upper(), x, z))
+                B.append((s, k, H, min(255, int(fl)), int(r * 65535), front, max(0, best[2]), (t.get("name") or "")[:40].upper(), x, z, 0.0, look(lk)))
+                for p in (sp or {}).get("parts", []):
+                    g2 = part(c, s, sp, p)
+                    if g2.geom_type != "Polygon" or g2.area < 1: print("  no such part:", sp.get("name"), p); continue
+                    h2 = p["h"]; y2 = p.get("y", H)
+                    l2 = {a: b for a, b in lk.items() if a not in ("type", "sign", "G", "base", "lawn", "cyl", "crenel")}; l2.update(p)
+                    B.append((g2, KINDS.get(p.get("kind"), k), h2, min(255, int(p.get("floors", max(1, (h2 - y2) / max(2.5, H / max(1, fl)))))), int(r * 65535), 0, 0, "", x, z, y2, look(l2)))
         return B
     ONE = one
     el = [q for q in c.el if q["type"] != "node" and "building" in q.get("tags", {})]
@@ -589,17 +644,18 @@ def tile(ij):
     hardroad = unary_union([road, serv])
     lots = unary_union([hardroad, less(less(lot, blds), walk)])
     nb = box(x0 - 41, z0 - 41, x0 + T + 41, z0 + T + 41)
-    E = [edge(cut(lots, nb)), edge(cut(water, nb)), edge(cut(dk, nb), water.buffer(.3)) if not dk.is_empty else []]
+    # no bank under a deck, it would stick out of the asphalt; no parapet across the ends of a bridge
+    E = [edge(cut(lots, nb)), edge(cut(water, nb), None if dk.is_empty else less(nb, dk.buffer(.05))), edge(cut(dk, nb), water.buffer(-.3)) if not dk.is_empty else []]
     for e in E: out += struct.pack("<I", len(e)) + np.array(e, "<i2").tobytes()
     # buildings whose middle is here
     bl = []
-    for s, k, H, fl, seed, front, main, nm, x, z in pick("bld", b):
+    for s, k, H, fl, seed, front, main, nm, x, z, y0, lk in pick("bld", b):
         if not (x0 <= x < x0 + T and z0 <= z < z0 + T): continue
         P = [q16(a) for a in list(s.exterior.coords)[:-1]]
         P = [p for n, p in enumerate(P) if p != P[n - 1]]
         if len(P) < 3 or max(max(map(abs, p)) for p in P) > 32000: continue
         cp = convex(P)
-        bl.append(struct.pack("<BBHHIBHB", k, fl, min(65535, int(H * 100)), seed, front, main, G.sid.get(nm, 0), len(P)) + np.array(P, "<i2").tobytes() +
+        bl.append(struct.pack("<BBHHHHIBHB", k, fl, min(65535, int(H * 100)), int(y0 * 100), G.lid[lk], seed, front, main, G.sid.get(nm, 0), len(P)) + np.array(P, "<i2").tobytes() +
                   struct.pack("<B", len(cp)) + b"".join(struct.pack("<B", len(q)) + bytes(q) for q in cp))
     out += struct.pack("<H", len(bl)) + b"".join(bl)
     # trees: mapped ones, woods, street trees and yards
@@ -618,6 +674,7 @@ def tile(ij):
         for x, z in zip(X[m], Z[m]): add(x, z, int(rng.integers(kinds)), int(rng.integers(*sz)))
     def layer(*k): return unary_union([g for q, g in lay if q in k]) if any(q in k for q, _ in lay) else Polygon()
     scatter(layer(WOOD), 6.8, 5, .85, (120, 255)); scatter(layer(YARD), 15, 5, .42, (70, 200)); scatter(layer(GRASS), 26, 5, .22, (90, 220))
+    scatter(cut(layer(GRASS), U(pick("park", b))), 11, 5, .5, (150, 255))  # a park is mostly old trees
     out += struct.pack("<H", len(tr)) + b"".join(struct.pack("<hhBB", *t) for t in tr)
     return ij, zlib.compress(bytes(out), 9), ras
 
@@ -636,6 +693,8 @@ def main():
     c.core = lambda x, z: math.hypot(x, z) < c.corer
     for r in roads:
         m = r["p"][len(r["p"]) // 2]; r["core"] = c.core(*m) and r["rank"] >= 2
+    for b in B:  # a church in its lawn, also down town where the rest is paved
+        if "lawn=" in b[11] and not b[10]: A["green"].append(b[0].buffer(float(b[11].split("lawn=")[1].split("\n")[0]), join_style=2))
     P = [Point(b[8], b[9]) for b in B]; bt = STRtree(P)
     dens = {}
     def town(r):
@@ -654,7 +713,7 @@ def main():
     c.tree = {"road": tree(roads, lambda r: LineString(r["p"])), "bld": tree(B, lambda q: q[0]), "round": tree(rnds), "cross": tree(cross), "tree": tree(trees),
               "lu": tree(c.lu, lambda q: q[0])}
     for k in ("service", "stream", "path", "dirt"): c.tree[k] = tree(A[k], lambda q: q[0])
-    for k in ("water", "lot", "paved", "green", "sand", "pitch", "wood", "farm"): c.tree[k] = tree(A[k])
+    for k in ("water", "lot", "paved", "green", "park", "sand", "pitch", "wood", "farm"): c.tree[k] = tree(A[k])
     S = [""]; c.sid = {"": 0}
     def sid(s):
         s = s.encode("ascii", "ignore").decode()[:60]
@@ -663,6 +722,19 @@ def main():
     for r in roads: r["sid"] = sid(r["name"])
     for b in B:
         if len(S) < 60000: c.sid[b[7]] = sid(b[7])
+    L = [""]; c.lid = {"": 0}
+    def lid(s):
+        if s not in c.lid: c.lid[s] = len(L); L.append(s)
+        return c.lid[s]
+    for b in B: lid(b[11])
+    things = []
+    for q in c.cfg.get("things", []):
+        x, z = c.xy(*q["at"]) if "at" in q else q["m"]
+        a = math.radians(q.get("face", 180) - 90); ln = wd = 0
+        if q.get("on") == "bridge":  # stands on the bridge nearest to that place
+            r = min((r for r in roads if r["bridge"]), key=lambda r: LineString(r["p"]).distance(Point(x, z)))
+            e, f = r["p"][0], r["p"][-1]; x, z = (e[0] + f[0]) / 2, (e[1] + f[1]) / 2; a = math.atan2(f[1] - e[1], f[0] - e[0]); ln = math.dist(e, f); wd = r["hw"]
+        things.append((lid(look({k: v for k, v in q.items() if k not in ("face", "on")})), x, z, a, ln, wd))
     nm = c.cfg.get("name", name)
     di = [(sid(d[0]), *c.xy(d[1], d[2])) for d in c.cfg.get("districts", [])]
     if not di: di = [(sid(q["tags"]["name"].upper()), *c.xy(q["lat"], q["lon"])) for q in c.el if q["type"] == "node" and "place" in q.get("tags", {}) and "name" in q["tags"]]
@@ -691,7 +763,9 @@ def main():
     st = lambda s: struct.pack("<H", len(s.encode())) + s.encode()
     h = bytearray()
     h += st(nm) + st(c.cfg.get("tag", "")) + st("Map data (c) OpenStreetMap contributors, ODbL")
-    h += st("".join(f"{k}={v}\n" for k, v in c.cfg.get("look", {}).items()))
+    h += st("".join(f"{k}={v}\n" for k, v in [*c.cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in c.cfg.get("palette", {}).items())]))
+    h += struct.pack("<H", len(L)) + b"".join(st(s) for s in L)
+    h += struct.pack("<H", len(things)) + b"".join(struct.pack("<Hfffff", *q) for q in things)
     h += struct.pack("<ddffIIff", *c.ll, c.x0, c.z0, c.nx, c.nz, sx, sz)
     h += struct.pack("<I", len(S)) + b"".join(st(s) for s in S)
     h += struct.pack("<I", len(nodes)) + b"".join(struct.pack("<fffBff", *n) for n in nodes)
@@ -704,11 +778,15 @@ def main():
     h += struct.pack("<I", len(pois)) + b"".join(struct.pack("<BHff", *p) for p in pois)
     rail = [l.simplify(.3) for l in A["rail"]]
     h += struct.pack("<I", len(rail)) + b"".join(struct.pack("<H", len(l.coords)) + np.array(l.coords, "<f4").tobytes() for l in rail)
-    big = [b for b in B if b[2] > 22]
+    big = [b for b in B if b[2] > 22 and "type=" not in b[11]]
     h += struct.pack("<I", len(big))
     for b in big:
-        r = np.array(b[0].minimum_rotated_rectangle.exterior.coords)[:4]
-        h += struct.pack("<fH", b[2], b[4]) + r.astype("<f4").tobytes()
+        q = b[0].minimum_rotated_rectangle  # stands inside the real one, which hides it when loaded
+        for k in range(8):
+            if b[0].buffer(.2).contains(q): break
+            q = shapely.affinity.scale(q, .92, .92)
+        r = np.array(q.exterior.coords)[:4]
+        h += struct.pack("<ffHH", b[2], b[10], b[4], c.lid[b[11]]) + r.astype("<f4").tobytes()
     h += ov.tobytes()
     z = zlib.compress(bytes(h), 9)
     os.makedirs(ROOT + "/cities", exist_ok=True)

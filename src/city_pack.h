@@ -28,10 +28,45 @@ struct TownRoad {
     return false;
   }
 };
+// What is known about how something looks: lines "key=value" from the city's file. Keys are listed in kit_landmarks.inc.
+struct TownLook {
+  std::vector<std::pair<std::string, std::string>> kv;
+  vec4 sign{0, 0, 0, 0};  // its lettering in the atlas, painted at start-up
+  explicit TownLook(const std::string &s = "") {
+    for (size_t a = 0, b; (b = s.find('\n', a)) != std::string::npos; a = b + 1)
+      if (const size_t e = s.find('=', a); e < b) kv.push_back({s.substr(a, e - a), s.substr(e + 1, b - e - 1)});
+  }
+  const char *get(const char *k, const char *usual = "") const {
+    for (auto &q : kv)
+      if (q.first == k) return q.second.c_str();
+    return usual;
+  }
+  bool has(const char *k) const { return *get(k); }
+  bool is(const char *k, const char *v) const { return !strcmp(get(k), v); }
+  float num(const char *k, float usual) const { return has(k) ? (float)atof(get(k)) : usual; }
+  unsigned ink(const char *k, unsigned usual) const { return has(k) ? (unsigned)strtoul(get(k), nullptr, 16) : usual; }
+  std::vector<float> nums(const char *k) const {  // "1,2 3;4": any number of them
+    std::vector<float> o;
+    for (const char *p = get(k); *p;) {
+      char *e;
+      const float v = strtof(p, &e);
+      if (e == p)
+        p++;
+      else
+        o.push_back(v), p = e;
+    }
+    return o;
+  }
+};
+struct TownThing {  // stands free: a memorial, the trusses of a bridge
+  int look;
+  vec2 p;
+  float yaw, len, hw;
+};
 struct TownHouse {
-  int kind, floors, seed, main, name;
+  int kind, floors, seed, main, name, look;
   uint32_t front;
-  float H;
+  float H, y0;  // top and foot above the pavement
   std::vector<vec2> p;
   std::vector<std::vector<uint8_t>> part;
 };
@@ -97,9 +132,11 @@ struct Town {
   };
   std::vector<Place> district, poi;  // poi kinds: 1 fuel 2 hospital 3 police 4 school 5 fire station 6 skate park
   std::vector<std::vector<vec2>> rail;
+  std::vector<TownLook> looks;
+  std::vector<TownThing> thing;
   struct Tower {
-    float h;
-    int seed;
+    float h, y0;
+    int seed, look;
     vec2 p[4];
   };
   std::vector<Tower> tower;
@@ -189,7 +226,7 @@ struct Town {
     fclose(f);
     uint32_t h[4] = {};
     if (ok && all.size() > 16) memcpy(h, all.data(), 16);
-    if (memcmp(h, "GRDC", 4) || h[1] != 2 || 16 + (size_t)h[3] > all.size()) {
+    if (memcmp(h, "GRDC", 4) || h[1] != 3 || 16 + (size_t)h[3] > all.size()) {
       fprintf(stderr, "%s is no city this version can read\n", path.c_str());
       return false;
     }
@@ -202,6 +239,19 @@ struct Town {
     tag = in.s();
     credit = in.s();
     look = "\n" + in.s();
+    looks.clear();
+    for (int n = in.g<uint16_t>(); n > 0; n--) looks.emplace_back(in.s());
+    if (looks.empty()) looks.emplace_back();
+    thing.resize(in.g<uint16_t>());
+    for (auto &q : thing) {
+      q.look = in.g<uint16_t>();
+      q.p.x = in.g<float>();
+      q.p.y = in.g<float>();
+      q.yaw = in.g<float>();
+      q.len = in.g<float>();
+      q.hw = in.g<float>();
+      if (q.look >= (int)looks.size()) q.look = 0;
+    }
     in.g<double>();
     in.g<double>();
     x0 = in.g<float>();
@@ -274,7 +324,10 @@ struct Town {
     tower.resize(in.g<uint32_t>());
     for (auto &t : tower) {
       t.h = in.g<float>();
+      t.y0 = in.g<float>();
       t.seed = in.g<uint16_t>();
+      t.look = in.g<uint16_t>();
+      if (t.look >= (int)looks.size()) t.look = 0;
       for (auto &q : t.p) {
         q.x = in.g<float>();
         q.y = in.g<float>();
@@ -299,6 +352,12 @@ struct Town {
     if (!on || a == std::string::npos) return usual;
     const size_t b = a + k.size();
     return look.substr(b, look.find('\n', b) - b);
+  }
+  // Colours of a kind of wall here ("palette" in the city's file), else the usual ones. One is taken by n.
+  unsigned shade(const char *key, int n, std::initializer_list<unsigned> usual) const {
+    const std::string s = say(key, "");
+    const int k = (int)(s.size() + 1) / 7;
+    return k ? (unsigned)strtoul(s.c_str() + n % k * 7, nullptr, 16) : *(usual.begin() + n % (int)usual.size());
   }
   unsigned ink(const char *key, unsigned usual) const {
     const std::string s = say(key, "");
@@ -364,6 +423,9 @@ struct Town {
       h.kind = in.g<uint8_t>();
       h.floors = in.g<uint8_t>();
       h.H = in.g<uint16_t>() * .01f;
+      h.y0 = in.g<uint16_t>() * .01f;
+      h.look = in.g<uint16_t>();
+      if (h.look >= (int)looks.size()) h.look = 0;
       h.seed = in.g<uint16_t>();
       h.front = in.g<uint32_t>();
       h.main = in.g<uint8_t>();
