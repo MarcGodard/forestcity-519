@@ -3,6 +3,7 @@
   //               wall trim (colours) mat (brick stone plain metal) glass (tint of M_CURTAIN 0..6: teal bronze grey black green blue steel) pier pw pd (spacing, width, depth of ribs) sp out (share
   //               and depth of the wall between two floors) bal (0 none, 1 in pairs, 2 all round) rail slab (colours) G base (height, finish of the ground floor)
   //               roof (flat, peaks: "peak" metres up at the corners) cornice crenel parapet pyr (height of a pointed roof) sign signcol cyl (x,z,radius,foot,top,colour from the centre)
+  //               band (second colour, lower half of the wall between two floors) slot (blank only: width of one strip of glass up the middle of each wall)
   // type:         church arena market station theatre shell cenotaph statue bowstring, each explained at its builder. face: compass bearing of the front.
   struct TownFront {
     mat4 X;      // x: out of the front, z: to its right as one leaves
@@ -171,6 +172,18 @@
     if (s == "blank") {
       m.st = W_;
       flatWall(m, 0, w, G, H);
+      if (const float q = k.num("slot", 0); q > 0 && w > q * 3) {
+        glassWall(m, (w - q) * .5f, (w + q) * .5f, G + 1, H - 1.2f, .05f, tint, G, f, seed % 60);
+      }
+      if (k.has("pier")) {
+        const float pw = k.num("pw", .6f), pd = k.num("pd", .4f);
+        const int n = std::max(1, (int)roundf(w / k.num("pier", 3.2f)));
+        m.st = townMat(k, trim);
+        for (int i = 0; i <= n; i++) {
+          const float x = i * w / n;
+          m.bbox({std::max(0.f, x - pw * .5f), G + .03f, 0}, {std::min(w, x + pw * .5f), H - .04f, pd}, 16);
+        }
+      }
       return;
     }
     if (s == "gothic") {  // stone or brick with rows of pointed windows, "pier" metres apart
@@ -216,6 +229,13 @@
         for (int i = 0; i <= floors; i++) {
           const float y = G + i * f;
           m.bbox({-o, std::max(G, y - sp * .45f), 0}, {w + o, std::min(H - .05f, y + sp * .55f), o}, 16);
+        }
+        if (k.has("band")) {
+          m.st = townMat(k, k.ink("band", wall));
+          for (int i = 0; i <= floors; i++) {
+            const float y0 = std::max(G, G + i * f - sp * .45f), y1 = std::min(H - .05f, G + i * f - sp * .05f);
+            if (y1 > y0 + .1f) m.bbox({-o - .06f, y0, 0}, {w + o + .06f, y1, o + .06f}, 0);
+          }
         }
       }
       if (s == "piers" || k.has("pier")) {
@@ -1059,6 +1079,146 @@
     }
     return false;
   }
+  // Free-standing things. m: where, face: compass bearing, of: a point inside the building whose floor it goes by.
+  // helipad: r. board: w h (of a letter) y (its foot) bg ink post rows (first sign of a row: ! white on red, + white on blue). entrance: w d y t wall doors (width) glass. ambulance.
+  void townHelipad(const mat4 &X, const TownLook &k, bool fine) {
+    const float r = k.num("r", 10), a = r * .62f, b = r * .2f;
+    MB m = mb();
+    m.X = X;
+    const vec3 o = xform(X, vec3{0, 0, 0});  // lies on the ground, whatever its slope: machines stand on it at that height
+    auto at = [&](float x, float z, float y) {
+      const vec3 q = xform(X, {x, 0, z});
+      return vec3{x, y + gTown.lift(q.x, q.z) - gTown.lift(o.x, o.z), z};
+    };
+    auto flat = [&](float x0, float z0, float x1, float z1, float y, unsigned c) {
+      m.st = S(c, M_PLAIN, .5f);  // kept clear of snow
+      const int n = std::max(1, (int)((x1 - x0) / 3)), l = std::max(1, (int)((z1 - z0) / 3));
+      for (int i = 0; i < n; i++)
+        for (int j = 0; j < l; j++) {
+          const float a0 = lerp(x0, x1, (float)i / n), a1 = lerp(x0, x1, (i + 1.f) / n), b0 = lerp(z0, z1, (float)j / l), b1 = lerp(z0, z1, (j + 1.f) / l);
+          m.quad(at(a0, b1, y), at(a1, b1, y), at(a1, b0, y), at(a0, b0, y));
+        }
+    };
+    m.st = S(k.ink("wall", 0xb4b2aa), M_PLAIN, .5f);
+    for (int j = 0; j < 4; j++)
+      for (int i = 0; i < 32; i++) {
+        const float a0 = TAU * i / 32, a1 = TAU * (i + 1) / 32, r0 = r * j / 4, r1 = r * (j + 1) / 4;
+        m.quad(at(r0 * cosf(a1), r0 * sinf(a1), .04f), at(r1 * cosf(a1), r1 * sinf(a1), .04f), at(r1 * cosf(a0), r1 * sinf(a0), .04f), at(r0 * cosf(a0), r0 * sinf(a0), .04f));
+      }
+    flat(-a, -b, a, b, .08f, 0xeeeeea);
+    flat(-b, -a, b, -b, .08f, 0xeeeeea), flat(-b, b, b, a, .08f, 0xeeeeea);
+    const float h = r * .16f, w = r * .11f, t = r * .045f;  // the H, red on the cross
+    flat(-h, -w - t, h, -w, .12f, 0xc02020), flat(-h, w, h, w + t, .12f, 0xc02020), flat(-t * .5f, -w, t * .5f, w, .12f, 0xc02020);
+    if (!fine) return;
+    for (int i = 0; i < 16; i++) {
+      const float c = TAU * i / 16;
+      const vec3 p = at(cosf(c) * (r - .35f), sinf(c) * (r - .35f), .02f);
+      m.st = S(0x50e070, M_GLOW, .4f, .7f);
+      m.cyl(p, p + vec3{0, .14f, 0}, .09f, .07f, 6, true);
+      if (i % 4 == 0) lights.push_back({xform(X, p + vec3{0, .7f, 0}), vec3{.3f, 1, .45f} * 1.6f, 8, {0, 0, 0}, 0});
+    }
+    const vec3 p{-r - 5, 0, r * .5f};  // wind sock
+    m.st = S(0xd8d8d4, M_METAL, .5f, 0, .3f);
+    m.cyl(p, p + vec3{0, 6, 0}, .07f, .05f, 6, true);
+    for (int i = 0; i < 5; i++) {
+      m.st = S(i & 1 ? 0xf0f0ea : 0xe06020, M_CLOTH, .9f);
+      m.cyl(p + vec3{.1f + i * .45f, 5.8f - i * .06f, 0}, p + vec3{.55f + i * .45f, 5.74f - i * .06f, 0}, .3f - i * .035f, .265f - i * .035f, 8, false);
+    }
+    solid(SOL_CYL, xform(X, p), {.09f, 0, .09f}, 0, 0, 6, 6, SF_METAL, true);
+  }
+  void townBoard(const mat4 &X, const TownLook &k, bool fine) {
+    std::vector<std::string> row;
+    for (const char *p = k.get("rows"); *p;) {
+      const size_t n = strcspn(p, ",");
+      row.push_back({p, p + n});
+      p += n + (p[n] == ',');
+    }
+    const float h = k.num("h", .5f), w = k.num("w", 4), y = k.num("y", 0), d = k.num("d", .3f), q = h * 1.55f, foot = k.num("foot", 0), H = foot + row.size() * q + h * .3f;
+    const bool panel = k.has("bg");
+    if (panel) lump(X, {-d * .5f, y, -w * .5f}, {d * .5f, y + H, w * .5f}, S(k.ink("bg", 0), M_PLAIN, .6f), y > 0 ? 0 : 4);
+    if (fine && y < 1 && panel) lumpSolid(X, {-d * .5f, 0, -w * .5f}, {d * .5f, y + H, w * .5f}, SF_METAL);
+    for (float s : {1.f, -1.f}) {
+      if (s < 0 && !k.num("both", 0)) break;
+      MB m = on(X, {panel ? s * d * .5f : 0, y, 0}, {s, 0, 0});
+      for (size_t i = 0; i < row.size(); i++) {
+        const char c = row[i][0];
+        const bool red = c == '!', box = red || c == '+';
+        const float at = H - h * .15f - (i + .5f) * q;
+        if (box) {
+          m.st = S(red ? k.ink("red", 0xc81c22) : k.ink("blue", 0x1c5a9c), M_PLAIN, .5f, .1f);
+          m.bbox({-w * .5f + .06f, at - q * .46f, 0}, {w * .5f - .06f, at + q * .46f, .05f}, 16);
+        }
+        shopName(m, row[i].c_str() + box, 0, 0, at, box ? .1f : .05f, w - h * .5f, h, box ? 0xffffff : k.ink("ink", 0xf4f4f0), k.num("glow", box ? .35f : .15f));
+      }
+    }
+  }
+  void townEntrance(const mat4 &X, const TownLook &k, bool fine) {
+    const float w = k.num("w", 12), d = k.num("d", 7), y = k.num("y", 3.6f), t = k.num("t", .7f), dw = k.num("doors", std::min(w * .6f, 9.f));
+    const Finish F = townMat(k, k.ink("wall", 0xe4e2da), "plain");
+    lump(X, {-.2f, y, -w * .5f}, {d, y + t, w * .5f}, F, 0);
+    {
+      MB m = on(X, {.22f, 0, 0}, {1, 0, 0});  // a front of glass with sliding doors
+      glassWall(m, -dw * .5f, dw * .5f, .25f, y - .25f, 0, (int)k.num("glass", 3), 0, y, 7);
+      m.st = S(0xc8ccce, M_METAL, .4f, 0, .4f);
+      m.bbox({-dw * .5f - .2f, 0, -.3f}, {dw * .5f + .2f, .25f, .08f}, 0);
+      m.bbox({-dw * .5f - .2f, y - .3f, -.3f}, {dw * .5f + .2f, y, .08f}, 0);
+      const int n = std::max(2, (int)roundf(dw / 1.5f));
+      for (int i = 0; i <= n; i++) m.bbox({-dw * .5f + dw * i / n - .06f, .2f, -.3f}, {-dw * .5f + dw * i / n + .06f, y - .2f, .1f}, 0);
+      m.st = S(0xfff0d0, M_GLOW, .5f, .3f);
+      m.bbox({-dw * .5f, y - .45f, .02f}, {dw * .5f, y - .33f, .12f}, 0);
+    }
+    const int n = (int)k.num("posts", std::max(2.f, roundf(w / 7) + 1));
+    for (int i = 0; i < n; i++) {
+      const float z = lerp(-w * .5f + .6f, w * .5f - .6f, n > 1 ? (float)i / (n - 1) : .5f);
+      MB m = mb();
+      m.X = X;
+      m.st = F;
+      m.cyl({d - .7f, -.5f, z}, {d - .7f, y, z}, .2f, .2f, fine ? 12 : 6, false);
+      if (fine) solid(SOL_CYL, xform(X, {d - .7f, 0, z}), {.22f, 0, .22f}, 0, 0, y, y, SF_CONCRETE, true);
+    }
+    if (!fine) return;
+    lumpSolid(X, {0, y, -w * .5f}, {d, y + t, w * .5f}, SF_CONCRETE);
+    lumpSolid(X, {-.1f, 0, -dw * .5f - .2f}, {.3f, y, dw * .5f + .2f}, SF_CONCRETE);
+    for (int i = 0, c = std::max(1, (int)(w / 5)); i < c; i++) {
+      const float z = (i + .5f) * w / c - w * .5f;
+      lump(X, {d * .35f, y - .05f, z - .9f}, {d * .35f + .25f, y - .01f, z + .9f}, S(0xfff6e4, M_GLOW, .5f, .5f), 0);
+      if (i % 2 == 0) lights.push_back({xform(X, {d * .45f, y - .6f, z}), vec3{1, .93f, .8f} * 3.f, 11, {0, 0, 0}, 0});
+    }
+  }
+  void townAmbulance(const mat4 &X, const TownLook &k, bool fine) {  // stands with its nose along face
+    const Finish W_ = S(0xf0f0ec, M_METAL, .35f, 0, .1f), dark = S(0x15181a, M_PLAIN, .2f);
+    lump(X, {-3.1f, .45f, -1.1f}, {1.1f, 2.75f, 1.1f}, W_, 0);
+    lump(X, {1.1f, .45f, -1}, {3.1f, 1.25f, 1}, W_, 0);
+    MB m = mb();
+    m.X = X;
+    m.st = dark;  // windscreen and side windows, a roof over them
+    m.quad({2.35f, 1.25f, .95f}, {2.35f, 1.25f, -.95f}, {1.6f, 2.05f, -.85f}, {1.6f, 2.05f, .85f});
+    m.quad({1.1f, 1.25f, .95f}, {2.35f, 1.25f, .95f}, {1.6f, 2.05f, .85f}, {1.1f, 2.05f, .85f});
+    m.quad({2.35f, 1.25f, -.95f}, {1.1f, 1.25f, -.95f}, {1.1f, 2.05f, -.85f}, {1.6f, 2.05f, -.85f});
+    m.st = W_;
+    m.bbox({1.1f, 2.05f, -.87f}, {1.65f, 2.12f, .87f}, 0);
+    for (float x : {-2.f, 2.2f})
+      for (float z : {-.95f, .95f}) {
+        m.st = S(0x18181a, M_PLAIN, .9f);
+        m.cyl({x, .42f, z - .14f}, {x, .42f, z + .14f}, .42f, .42f, 14, true);
+      }
+    if (!fine) return;
+    for (float s : {-1.f, 1.f}) {
+      m.st = S(k.ink("stripe", 0xe06a1c), M_PLAIN, .5f);
+      m.bbox({-3.05f, 1.0f, std::min(s * 1.1f, s * 1.13f)}, {1.05f, 1.35f, std::max(s * 1.1f, s * 1.13f)}, 0);
+      MB q = on(X, {-1, 0, s * 1.1f}, {0, 0, s});
+      shopName(q, "AMBULANCE", 0, 0, 1.75f, .05f, 3, .42f, 0x1c4a94, .05f);
+    }
+    for (float z : {-.7f, .7f}) {
+      m.st = S(0xe01818, M_GLOW, .4f, .25f);
+      m.bbox({.75f, 2.75f, z - .28f}, {1.05f, 2.95f, z + .28f}, 0);
+    }
+    m.st = S(0xfff4d8, M_GLOW, .3f, .1f);
+    for (float z : {-.75f, .75f}) m.bbox({3.08f, .85f, z - .15f}, {3.13f, 1.05f, z + .15f}, 0);
+    lumpSolid(X, {-3.1f, 0, -1.1f}, {1.1f, 2.75f, 1.1f}, SF_METAL);
+    lumpSolid(X, {1.1f, 0, -1}, {2.3f, 2.1f, 1}, SF_METAL);
+    lumpSolid(X, {2.3f, 0, -1}, {3.1f, 1.25f, 1}, SF_METAL);
+  }
   void townThings(const TownTile &t, bool fine) {
     for (auto &q : gTown.thing) {
       if (q.p.x < t.x0 || q.p.y < t.z0 || q.p.x >= t.x0 + Town::T || q.p.y >= t.z0 + Town::T) continue;
@@ -1133,7 +1293,11 @@
             if (i + 1 < n && y(i + 1) > 4.6f) bar({x(i), y(i), -z0}, {x(i + 1), y(i + 1), z0}, .04f), bar({x(i), y(i), z0}, {x(i + 1), y(i + 1), -z0}, .04f);
           }
       }
-      raise(from, gTown.lift(q.p.x, q.p.y));
+      if (s == "helipad") townHelipad(X, k, fine);
+      if (s == "board") townBoard(X, k, fine);
+      if (s == "entrance") townEntrance(X, k, fine);
+      if (s == "ambulance") townAmbulance(X, k, fine);
+      raise(from, k.has("up") ? k.num("up", 0) : gTown.lift(q.p.x, q.p.y));  // up: of the building it belongs to
     }
   }
   // ---- names of streets, set from single letters: a town has thousands of names and the atlas no room for them ----

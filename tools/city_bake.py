@@ -66,9 +66,9 @@ OWN = {"id", "at", "name", "h", "y", "floors", "kind", "parts", "m", "box", "ins
 COLOURS = {"white": "e4e2da", "beige": "d0c4a4", "red": "9a4a3a", "brown": "7a5a44", "grey": "a4a4a0", "gray": "a4a4a0", "yellow": "d0b888", "black": "3a3a3c", "blue": "7a8ca0", "green": "7a8a70", "orange": "b87a4c", "tan": "c4ac84"}
 
 
-def look(d):  # null in a part: not taken over from the building
+def look(d, own=OWN):  # null in a part: not taken over from the building
     flat = lambda v: ",".join(map(flat, v)) if isinstance(v, list) else str(int(v)) if isinstance(v, bool) else str(v)
-    return "".join(f"{k}={flat(v)}\n" for k, v in sorted(d.items()) if k not in OWN and v is not None)
+    return "".join(f"{k}={flat(v)}\n" for k, v in sorted(d.items()) if k not in own and v is not None)
 
 
 def tagged(t):
@@ -710,11 +710,12 @@ def tile(ij):
     E = [edge(cut(lots, nb), soft), edge(cut(water, nb), None if dk.is_empty else less(nb, dk.buffer(.05))), edge(cut(dk, nb), water.buffer(-.3)) if not dk.is_empty else [],
          edge(cut(water, nb), dk.buffer(.05)) if not dk.is_empty else []]  # last: the banks a deck rests on
     for e in E: out += struct.pack("<I", len(e)) + np.array(e, "<i2").tobytes()
-    # buildings whose middle is here
+    # buildings that stand here
     bl = []; sh = []
     for B_ in pick("bld", b):
         s, k, H, fl, seed, front, main, nm, x, z, y0, lk = B_
-        if not (x0 <= x < x0 + T and z0 <= z < z0 + T): continue
+        o = s.representative_point()  # a wing goes with the tile it stands in, not with that of its building
+        if not (x0 <= o.x < x0 + T and z0 <= o.y < z0 + T): continue
         P = [q16(a) for a in list(s.exterior.coords)[:-1]]
         P = [p for n, p in enumerate(P) if p != P[n - 1]]
         if len(P) < 3 or max(max(map(abs, p)) for p in P) > 32000: continue
@@ -734,7 +735,9 @@ def tile(ij):
     deck = U([LineString(r["p"]).buffer(r["hw"] + 1) for r in pick("deck", M)])  # nothing grows through a raised road
     full = unary_union([road, serv, walk, water, blds, lot, deck]).buffer(1.2)
     shapely.prepare(full); tight = unary_union([road.buffer(.5), unary_union([serv, water, walk, lot]).buffer(.35), deck, blds.buffer(2.2)]); shapely.prepare(tight)
+    pads = [(*q["m"], q["r"] + 7) for q in G.cfg.get("things", []) if q["type"] == "helipad"]
     def add(x, z, k, s):
+        if any(math.hypot(x - a, z - b) < r for a, b, r in pads): return  # rotors
         if x0 <= x < x0 + T and z0 <= z < z0 + T and len(tr) < 1400: tr.append((*q16((x, z)), k, s))
     known = ij in G.known; bad = unary_union([road.buffer(.3), serv, water, deck, blds.buffer(.8)]); shapely.prepare(bad)
     aged_ = U([LineString(r["p"]).buffer(45) for r in pick("road", M) if r["old"]]) if known else Polygon(); shapely.prepare(aged_)
@@ -1049,7 +1052,10 @@ def main():
         if q.get("on") == "bridge":  # stands on the bridge nearest to that place
             r = min((r for r in roads if r["bridge"]), key=lambda r: LineString(r["p"]).distance(Point(x, z)))
             e, f = r["p"][0], r["p"][-1]; x, z = (e[0] + f[0]) / 2, (e[1] + f[1]) / 2; a = math.atan2(f[1] - e[1], f[0] - e[0]); ln = math.dist(e, f); wd = r["hw"]
-        things.append((lid(look({k: v for k, v in q.items() if k not in ("face", "on")})), x, z, a, ln, wd))
+        if "of" in q:  # goes by the floor of that building, not by the ground it stands on
+            b = min((b for b in B if b[10] <= 0), key=lambda b: b[0].distance(Point(*q["of"]))); q = {**q, "up": round(c.base[b[8], b[9]], 2)}
+        if "by" in q: q = {**q, "up": round(float(c.land.at(*q["by"])), 2)}  # by the ground at another place: a sign on a canopy
+        things.append((lid(look({k: v for k, v in q.items() if k not in ("face", "on", "of", "by")}, {"at", "m", "name", "note"})), x, z, a, ln, wd))
     nm = c.cfg.get("name", name)
     di = [(sid(d[0]), *c.xy(d[1], d[2])) for d in c.cfg.get("districts", [])]
     if not di: di = [(sid(q["tags"]["name"].upper()), *c.xy(q["lat"], q["lon"])) for q in c.el if q["type"] == "node" and "place" in q.get("tags", {}) and "name" in q["tags"]]
@@ -1101,7 +1107,7 @@ def main():
     for b in big:
         q = b[0].minimum_rotated_rectangle  # stands inside the real one, which hides it when loaded
         for k in range(8):
-            if b[0].buffer(.2).contains(q): break
+            if b[0].buffer(-.25).contains(q): break
             q = shapely.affinity.scale(q, .92, .92)
         r = np.array(q.exterior.coords)[:4]
         h += struct.pack("<ffHH", b[2] + c.base[b[8], b[9]], b[10] + c.base[b[8], b[9]], b[4], c.lid[b[11]]) + r.astype("<f4").tobytes()

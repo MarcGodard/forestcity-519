@@ -245,7 +245,8 @@ class Land:
         P, door, face = np.concatenate(P), np.array(door), np.array(face); h = s.at(P[:, 0], P[:, 1]); top = np.maximum.reduceat(h, first)
         d = s.at(door[:, 0], door[:, 1]); f = np.maximum(s.at(face[:, 0, 0], face[:, 0, 1]), s.at(face[:, 1, 0], face[:, 1, 1]))
         y = np.minimum(np.maximum(np.maximum(d, f - .35), top - .8), np.maximum(d, f - .35) + .5)
-        o = {(b[8], b[9]): float(v) for b, v in zip(M, y)}
+        o = {}
+        for b, v in zip(M, y): o.setdefault((b[8], b[9]), float(v))  # the building itself comes before its wings
         for b in B: o.setdefault((b[8], b[9]), float(s.at(b[8], b[9])))
         return o
 
