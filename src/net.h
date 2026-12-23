@@ -290,6 +290,7 @@ struct Net {
     owner = me;
     remember();
   }
+  void tidy() { say("{\"t\":\"tidy\"}"); }  // what he has wrecked goes, for everybody
   void bye() {  // the program ends: the account gets the last word, if the line takes it within a moment
     if (on()) report(true), say("{\"t\":\"leave\"}");
     wire.hang();

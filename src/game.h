@@ -2,6 +2,38 @@
 //  24. GAME LOOP + WINDOW
 // ============================================================================
 
+// He is let out the next morning at nine, and the city has had the night to clean up: walls stand again, wrecks, stolen cars and litter are gone. With others
+// about, the clock is everybody's and stays; what he wrecked himself is cleared for all of them.
+static void nightInCells() {
+  if (net.on())
+    net.tidy();
+  else {
+    gEnv.pass((24 - gEnv.hour + 9) * 60);
+    for (int id : gWrecks.hurt()) Net::mend(id);
+    gWrecks.news.clear();
+  }
+  for (auto &c : cars.v)
+    if (c.on && !c.guest && c.id != hero.veh && (c.wrecked || c.stolen || c.health < .7f) && !(missions.gift.i == c.id && missions.gift.gen == c.gen)) cars.remove(c.id);
+  for (auto &b : debris.b) b.on = false;
+  gLeaks.clear();
+  police.clear();
+  life.reset();
+  W.restore();
+  W.stream(hero.p, {0, 0, 0}, true);
+  if (net.on()) gDash.say("RELEASED", "While you sat, the city cleaned up after you.", 0xe8e4da, 4);
+  else gDash.say("RELEASED", "You spent the night in the cells. It is nine in the morning, and the city has cleaned up after you.", 0xe8e4da, 4);
+}
+// Alone, a broken house is put up again an hour after the last blow, as the server does it for two.
+static void mendInTime() {
+  static int n = 0;
+  if (++n % 1200 || net.on() || !gTown.on) return;
+  for (int id : gWrecks.hurt()) {
+    const float at = gWrecks.of(id).at;
+    const vec2 p = Wrecks::house(id).p[0];
+    if (at >= 0 && gTime - at > 3600 && len(p - vec2{hero.p.x, hero.p.z}) > 200) Net::mend(id);
+  }
+}
+
 struct Game {
   enum Mode { TITLE, PLAY, REPLAY, PAUSE } mode = TITLE;
   Input in;
@@ -211,6 +243,7 @@ struct Game {
     estate.step(DT);  // before the bed upstairs, which is at the same door
     missions.step(DT);
     net.step(DT);
+    mendInTime();
     nobodys();
     sane();
     prev = cur;

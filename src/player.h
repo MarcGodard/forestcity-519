@@ -14,6 +14,7 @@ static Look crewOf(const Vehicle &c) {
   o.col = c.col;
   return driverLook(o);
 }  // the person seen at the controls, for when he is pulled out
+static void nightInCells();  // game.h, once everything it tidies is known
 struct Player {
   // ---- state ----
   enum Act { A_MOVE, A_AIR, A_LAND, A_ROLL, A_CLIMB, A_VAULT, A_FENCE, A_HIT };
@@ -2000,10 +2001,7 @@ struct Player {
     vec3 p = freeNear(q.p, q.p.y + 1.2f);
     toFoot(p, q.yaw);
     board = true;
-    if (law) {  // a night in the cells, whatever the hour he was brought in
-      gEnv.pass((24 - gEnv.hour + 9) * 60);
-      gDash.say("RELEASED", "You spent the night in the cells. It is nine in the morning.", 0xe8e4da, 4);
-    }
+    if (law) nightInCells();
   }
   // What a crash does to him goes by the speed his car really loses in the moment after it, not by how fast it met whatever was in the way.
   struct Knock {

@@ -569,6 +569,15 @@ struct World {
     relist();
     version++;
   }
+  // Whatever was knocked over near here stands again: those tiles are put up anew at the next stream().
+  void restore() {
+    for (auto &t : tile) {
+      if (t->state != Tile::LIVE) continue;
+      bool any = false;
+      for (int i = t->prop0; i < t->prop0 + t->nprop && !any; i++) any = props[i].broken;
+      if (any) drop(*t);
+    }
+  }
   void relist() {
     emit.clear();
     for (auto &t : tile)
