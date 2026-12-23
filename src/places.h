@@ -975,11 +975,11 @@ struct Places {
       earned += d;
       snd.play(SX_CASH, .7f);
       snd.play(SX_CHEER, .8f);
-      gDash.say(fmt("%s  %d/%d", j.name, jumps, JUMP_N), fmt("%.0f ft, %.1f s in the air. $%s. Z: watch it again", flyD * 3.28f, airT, commas(d).c_str()),
+      gDash.say(fmt("%s  %d/%d", j.name, jumps, JUMP_N), fmt("%s, %.1f s in the air. $%s. Z: watch it again", farText(flyD).c_str(), airT, commas(d).c_str()),
                 0xffd84a, 4.5f);
       if (jumps == JUMP_N) pay(15000, "Every jump in two states");
     } else
-      gDash.say(j.name, fmt("%.0f ft, %.1f s", flyD * 3.28f, airT), 0xffd84a, 2);
+      gDash.say(j.name, fmt("%s, %.1f s", farText(flyD).c_str(), airT), 0xffd84a, 2);
   }
 
   // ---- the picture ----

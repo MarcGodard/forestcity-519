@@ -1587,7 +1587,7 @@ struct ModeCam {
     sim.seat = hood && mode == 3 && !bike;
     sim.glass = hood && !bike && !player.lookBack;
     if (sim.seat) {
-      if (headIn != vs->kind) headIn = vs->kind, headAt = qrot(qconj(vs->q), s.sk.j[J_HEAD] - vs->p) + vec3{.09f, .045f, 0}, was_ = s.vel, nod = {};
+      if (headIn != vs->kind) headIn = vs->kind, headAt = qrot(qconj(vs->q), s.sk.j[J_HEAD] - vs->p) + vec3{-.05f, .055f, 0}, was_ = s.vel, nod = {};
       const vec3 acc = qrot(qconj(vs->q), (s.vel - was_) / std::max(dt, 1e-3f));
       was_ = s.vel;
       nod = damp(nod, vec3{clampf(acc.x * -.005f, -.05f, .07f), clampf(acc.y * -.003f, -.03f, .03f), clampf(acc.z * -.006f, -.06f, .06f)}, 5, dt);
@@ -2206,11 +2206,11 @@ struct Moments {
     if (T < .55f || dist < 7) return;
     float S = dist * 2 + std::max(high, drop * .5f) * 12 + rolls * 160 + flips * 220 + turns * 60 + T * 35 - 60;
     if (T < .75f && dist < 15 && !rolls && !flips) return;
-    std::string d = fmt("%.0f ft", dist * 3.28f);
+    std::string d = farText(dist);
     if (high > 1.5f)
-      d += fmt(", %.0f ft up", high * 3.28f);
+      d += ", " + farText(high) + " up";
     else if (drop > 3)
-      d += fmt(", %.0f ft down", drop * 3.28f);
+      d += ", " + farText(drop) + " down";
     if (rolls) d += rolls > 1 ? fmt(", %d rolls", rolls) : ", barrel roll";
     if (flips) d += flips > 1 ? fmt(", %d flips", flips) : ", flip";
     if (turns) d += fmt(", %d turn", turns * 180);
@@ -2322,7 +2322,7 @@ struct Moments {
     bool wet = hero.mode == PM_SWIM;
     std::string n = wet ? fmt("%.0f FT HIGH DIVE", h * 3.28f) : fmt("%.0f FT FALL", h * 3.28f);
     long cash = wet && h > 6 ? (long)h * 5 : 0;
-    if (cash) pay(cash, "HIGH DIVE", fmt("%.0f ft", h * 3.28f));
+    if (cash) pay(cash, "HIGH DIVE", farText(h));
     if (wet || !lastOf(BT_THROWN, t - 40))
       beat({BT_FALL, fall.t0, t - 1, t, 8 + h, hero.p, -1, -1}, .45f + .4f * sat(h / 25), n, cash ? "+" + money(cash) : "", !wet && hero.mode == PM_RAGDOLL);
   }

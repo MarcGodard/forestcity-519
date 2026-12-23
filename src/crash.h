@@ -2436,7 +2436,7 @@ struct BikeSim {  // one tick of one bike
     }
     if (!key || lost || asp < (b.man < 0 ? .8f : bmx ? .8f : 1.8f) || (b.man > 0 ? !on[1] : !on[0])) {
       if (b.man > 0 && !on[1] && b.mT < .3f) return;
-      if (me && !bmx && b.dist > 12) bikeTrick(fmt("%s %d ft", b.man > 0 ? "Wheelie" : "Stoppie", (int)(b.dist * 3.28f)), b.dist * 4);
+      if (me && !bmx && b.dist > 12) bikeTrick(std::string(b.man > 0 ? "Wheelie " : "Stoppie ") + farText(b.dist), b.dist * 4);
       if (me && lost) bikeNote("Lost it");
       b.man = 0;
     }
@@ -2493,7 +2493,7 @@ struct BikeSim {  // one tick of one bike
         bikeHold(70, dt);
       }
     } else {
-      if (me && b.named && b.slideD > 14) bikeTrick(fmt("Powerslide %d ft", (int)(b.slideD * 3.28f)), b.slideD * 5);
+      if (me && b.named && b.slideD > 14) bikeTrick("Powerslide " + farText(b.slideD), b.slideD * 5);
       b.slideD = 0;
       b.named = false;
     }
@@ -4284,6 +4284,18 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       mat4 sc;
       sc.m[0] = sc.m[5] = sc.m[10] = f.helmR;
       R.inst(&A.helm, in(f.helm) * mQuat(qmul(qaxis({0, 0, 1}, -f.helmTilt), qaxis({1, 0, 0}, -o.steer * 3))) * sc);
+    }
+    if (mine && f.dialS.x > 0) {  // speed, revs, fuel, water, volts, oil: middle and radius as CarSigns::dials prints them
+      const float run = o.engine ? 1.f : 0, kmh = fabsf(dot(s.vel, qrot(o.q, {1, 0, 0}))) * 3.6f;
+      const float n[6][4] = {{98, 54, 48, gTown.on ? kmh / 240 : kmh / 1.609f / 140}, {214, 54, 48, o.rpm / 8000}, {292, 80, 24, .7f * run}, {292, 28, 24, .48f * run}, {24, 28, 22, .55f * run}, {24, 80, 22, run * .5f}};
+      for (auto &q : n) {
+        mat4 sc;
+        sc.m[0] = sc.m[5] = sc.m[10] = q[2] / 320 * f.dialS.x;
+        const vec3 m = xform(f.dial, {(q[0] / 320 - .5f) * f.dialS.x, (q[1] / 110 - .5f) * f.dialS.y, .003f});
+        mat4 F = f.dial;
+        F.m[12] = m.x, F.m[13] = m.y, F.m[14] = m.z;
+        R.inst(&A.gauge, X * (dn ? mTrans(latticeAt(sp, dn, m)) : mat4()) * F * mQuat(qaxis({0, 0, 1}, lerp(3.9f, -.76f, clampf(q[3], 0, 1.02f)))) * sc);
+      }
     }
     if (Z < 36)
       for (int q = 0; q < 2; q++) {

@@ -578,7 +578,7 @@ struct Front {
             {"Money made", "$" + commas(q.earned)},
             {"Best combo", commas(sk8.best)},
             {"Biggest jump", fmt("%.1f s", q.air)},
-            {"Top speed", fmt("%.0f mph", q.top)},
+            {"Top speed", gTown.on ? fmt("%.0f km/h", q.top * 1.609f) : fmt("%.0f mph", q.top)},
             {"Rides taken", fmt("%d", q.stolen)},
             {"Crashes", fmt("%d", q.crashes)},
             {"Wrecks", fmt("%d", q.wrecks)},

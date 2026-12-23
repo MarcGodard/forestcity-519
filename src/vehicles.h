@@ -685,6 +685,8 @@ struct CarModel {  // everything one kind of vehicle is made of, at one level of
   mat4 plate[2];
   int plateOn[2] = {-1, -1};
   vec3 helm, head{2.4f, .65f, .7f}, tail{-2.5f, .75f, .7f};
+  mat4 dial;        // face of the gauges
+  vec2 dialS;       // its size, 0: none
   float helmR = .185f, helmTilt = .42f, floorY = .27f, roofY = 1.4f;  // plateOn: the part each plate is screwed to
 };
 struct Ln {
@@ -769,6 +771,11 @@ struct CarBuild {
     m.quadUV({-W / 2, -H / 2, 0}, {W / 2, -H / 2, 0}, {W / 2, H / 2, 0}, {-W / 2, H / 2, 0}, uv);
     m.X = k;
   }  // flat printed quad facing local +z
+  void gauges(MB &m, const mat4 &X, float W, float H) {
+    flag(m, X, W, H, CarSigns::dials, .06f);
+    o.dial = X;
+    o.dialS = {W, H};
+  }
 
   // ---- flanks ----
   float archX(float w, bool rear, bool aft) const {
@@ -1458,13 +1465,14 @@ struct CarBuild {
     k.grid(lin(-zw, zw, 8), {3, 4, 5, 6, 7, 8}, dash);
     k.m.st = top;
     k.m.roundBox({h.x + .19f, yd + .005f, st.z}, {.10f, .055f, .20f}, .035f);
-    flag(k.m, mTrans({h.x + .098f, yd + .002f, st.z}) * mQuat(qbasis({0, 0, 1}, norm(vec3{.25f, 1, 0}))), .30f, .085f, CarSigns::dials, .05f);
+    gauges(k.m, mTrans({h.x + .076f, yd - .002f, st.z}) * mQuat(qbasis({0, 0, 1}, norm(vec3{.25f, 1, 0}))), .30f, .085f);
     float zr = st.z < -.1f ? 0.f : -.2f;
     flag(k.m, mTrans(dash(zr, 3.6f) - vec3{.012f, .055f, 0}) * mQuat(qbasis({0, 0, 1}, norm(vec3{-.1f, 1, 0}))), .22f, .15f, CarSigns::radio, .04f);
     k.m.st = S(0x101112, M_PLAIN, .6f);
     for (float z : {-zw * .9f, zr - .19f, zr + .19f, zw * .9f}) k.m.box(dash(z, 3.4f) - vec3{.006f, 0, 0}, {.006f, .03f, .06f});
     k.m.st = S(f.col * .5f, M_PLAIN, .8f);
-    k.m.cyl(h, h + norm(vec3{cosf(o.helmTilt), -sinf(o.helmTilt), 0}) * .30f, .035f, .045f, 10);
+    const vec3 col = norm(vec3{cosf(o.helmTilt), -sinf(o.helmTilt), 0});
+    k.m.cyl(h + col * .02f, h + col * .30f, .035f, .045f, 10);
     for (float q_ : {-1.f, 1.f}) k.bar(h + vec3{.07f, -.02f, q_ * .03f}, h + vec3{.05f, .0f, q_ * .15f}, .007f, .007f);
     k.m.st = S(f.col * .35f, M_CLOTH, .95f);
     k.m.bbox({x0, yf - .02f, -zw}, {x1 - .1f, yf, zw});
@@ -3302,7 +3310,7 @@ struct CarBuild {
     seat(o.body, {s.seat.x, s.seat.y, s.seat.z}, .24f, S(0x26282c, M_CLOTH, .8f), .18f, .36f);
     m.st = S(0x2e3236, M_PLAIN, .7f);
     m.roundBox({5.28f, 1.22f, s.seat.z + .05f}, {.12f, .18f, .46f}, .06f);
-    flag(m, mTrans({5.155f, 1.32f, s.seat.z}) * mQuat(qbasis({0, 0, 1}, norm(vec3{.5f, 1, 0}))), .34f, .11f, CarSigns::dials, .06f);
+    gauges(m, mTrans({5.155f, 1.32f, s.seat.z}) * mQuat(qbasis({0, 0, 1}, norm(vec3{.5f, 1, 0}))), .34f, .11f);
     vec3 h = o.helm;
     m.cyl(h, {5.26f, 1.05f, h.z}, .035f, .045f, 8);
     m.st = S(0x8a8e92, M_METAL, .4f, 0, .7f);
@@ -3666,7 +3674,7 @@ struct CarArt {
     GpuMesh body, guts, wheel, part[VP_N];
   } husk[VK_N];  // burnt out: bare, rusting metal and ash
   Lod lod[VK_N][2];
-  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, plate[CarSigns::PLATES], livery[VK_N][4], crack[VK_N][8], shard[VK_N][8],
+  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, gauge, plate[CarSigns::PLATES], livery[VK_N][4], crack[VK_N][8], shard[VK_N][8],
       sitter[2][CREW], crew;
   Mesh shape[VK_N];  // mids: the middle version with glass and wheels baked in, one draw per car. sitter[0] holds a steering wheel, [1] rides along; crack,
                      // shard: windscreen, rear, left, right, then the four door windows
@@ -3677,7 +3685,14 @@ struct CarArt {
     float helmR, helmTilt, floorY, roofY;
     mat4 plate[2];
     int plateOn[2];
+    mat4 dial;
+    vec2 dialS;
   } info[VK_N];
+  static void needle(Mesh &d) {  // points along x, one long
+    MB m(&d);
+    m.st = S(0xff5a1c, M_PLAIN, .5f, .5f);
+    m.quad({-.18f, -.045f, 0}, {.8f, -.018f, 0}, {.8f, .018f, 0}, {-.18f, .045f, 0});
+  }
   int wheels[VK_N] = {};  // wheels: how many designs a kind comes with
   static void wheelsFor(int k, std::vector<int> &w) {
     static const std::vector<int> t[] = {{WS_COVER, WS_POLICE},
@@ -3803,7 +3818,7 @@ struct CarArt {
           shard[k][i].upload(printed(a, i < 2, CarSigns::shard));
         }
       }
-      info[k] = {m.helm, m.head, m.tail, m.helmR, m.helmTilt, m.floorY, m.roofY, {m.plate[0], m.plate[1]}, {m.plateOn[0], m.plateOn[1]}};
+      info[k] = {m.helm, m.head, m.tail, m.helmR, m.helmTilt, m.floorY, m.roofY, {m.plate[0], m.plate[1]}, {m.plateOn[0], m.plateOn[1]}, m.dial, m.dialS};
     }
     {
       Mesh m;
@@ -3831,6 +3846,9 @@ struct CarArt {
         b.cyl(vec3{.06f, 0, 0} + e * .25f, e * .98f, .09f, .06f, 7, false);
       }
       helm.upload(m);
+      m.clear();
+      needle(m);
+      gauge.upload(m);
     }
     for (int c = 0; c < CREW; c++)
       for (int e = 0; e < 2; e++) {
