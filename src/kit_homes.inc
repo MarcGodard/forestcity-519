@@ -284,7 +284,7 @@
         sl = {{0, N, -L, R}};
       for (auto &s : sl) {
         lump(X, {std::max(s.x0, .1f), fl ? y0 - .17f : -.2f, s.z0}, {s.x1, y0, s.z1}, S(plank, M_PLAIN, .32f), fl ? 0 : 4);
-        lumpSolid(X, {s.x0, fl ? y0 - .17f : -.3f, s.z0}, {s.x1, y0, s.z1}, SF_WOOD);
+        lumpSolid(X, {s.x0 - .02f, fl ? y0 - .17f : -.3f, s.z0}, {s.x1 + .02f, y0, s.z1}, SF_WOOD);  // over each other: nobody falls through the seam
         MB m = mb();
         m.X = X;
         m.st = S(rgb(plank) * .62f, M_PLAIN, .45f);
@@ -385,13 +385,14 @@
           wall(true, z, c[i], c[i + 1], d, s ? in : hall, s ? hall : in);
         }
         for (size_t i = 0; i + 2 < c.size(); i++)
-          if (c[i + 1] - c[i] > .02f && N - c[i + 1] > .02f && c[i + 1] > gx + .01f) wall(false, c[i + 1], s ? -L : q.h1, s ? q.h0 : R, {}, tint(c[i + 1] - .3f, s ? q.h0 - .3f : q.h1 + .3f), tint(c[i + 1] + .3f, s ? q.h0 - .3f : q.h1 + .3f));
+          if (c[i + 1] - c[i] > .02f && N - c[i + 1] > .02f && (!s || c[i + 1] > gx + .01f)) wall(false, c[i + 1], s ? -L : q.h1, s ? q.h0 : R, {}, tint(c[i + 1] - .3f, s ? q.h0 - .3f : q.h1 + .3f), tint(c[i + 1] + .3f, s ? q.h0 - .3f : q.h1 + .3f));
       }
       if (gx > 0) {
         MB m = mb();
         m.X = X;
         m.st = hall, m.quad({HW, y0, q.h0 + .05f}, {gx, y0, q.h0 + .05f}, {gx, y1, q.h0 + .05f}, {HW, y1, q.h0 + .05f});
         lumpSolid(X, {HW, 0, q.h0 - .1f}, {gx, y1, q.h0 + .05f}, SF_WOOD);
+        if (well && !fl) homeBox(X, {HW, y1 - .01f, q.h0 - .02f}, {gx, y0 + HU - .004f, q.h0 + .05f}, hall);  // up to the floor above: one looks down on it from there
         m.st = tint(gx + .3f, q.h0 - .3f), m.quad({gx, y0, q.h0}, {gx, y0, -L}, {gx, y1, -L}, {gx, y1, q.h0});
       }
       if (well && !fl) {
@@ -423,6 +424,7 @@
     // behind the linings: the house may go on further than its rooms
     lumpSolid(X, {N, 0, -L - .2f}, {N + .2f, q.floors * HS, R + .2f}, SF_WOOD);
     for (float z : {-L - .2f, R}) lumpSolid(X, {0, 0, z}, {N, q.floors * HS, z + .2f}, SF_WOOD);
+    lumpSolid(X, {0, q.floors * HS - .36f, -L}, {N, q.floors * HS + .1f, R}, SF_WOOD);  // the top ceiling: keeps the camera and his jumps under the roof. So thick that ModeCam does not take its top for ground
     // the front door stands open against the wall, a mat before it
     const unsigned dc = homeInk(q, 2, {0x7a2420, 0x24405a, 0x2a4a34, 0x3a2a22, 0xe8e4d8});
     homeBox(X, {HW, HF + .01f, -.6f}, {HW + 1.0f, 2.48f, -.55f}, S(dc, M_PLAIN, .45f));

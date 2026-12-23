@@ -29,11 +29,11 @@ def suits(f, floors):
     return f["w"] >= 8.7 if floors > 1 else f["N"] >= 8.4
 
 
-def pick(c, B, roads, busy, HOUSE, rnd, barriers, count=150):
-    """barriers: fences, hedges and low walls, none of which may stand between the door and the street. Changes B: a storey is as high as a room there, and none of them is of the old kind, which has its door elsewhere. Returns things of type "home"."""
+def pick(c, B, roads, busy, HOUSE, rnd, barriers, trees, count=150):
+    """barriers: fences, hedges and low walls, none of which may stand between the door and the street. trees: the crown of one too near would grow in at a window; and where none are known the baker plants some, nobody knows where. Changes B: a storey is as high as a room there, and none of them is of the old kind, which has its door elsewhere. Returns things of type "home"."""
     cfg = c.cfg.get("homes")
     if not cfg: return []
-    lines = [LineString(r["p"]) for r in roads]; rt = STRtree(lines); bt = STRtree([b[0] for b in B]); wt = STRtree(barriers)
+    lines = [LineString(r["p"]) for r in roads]; rt = STRtree(lines); bt = STRtree([b[0] for b in B]); wt = STRtree(barriers); tt = STRtree(trees)
     fit = []
     for k, b in enumerate(B):
         if b[1] & 63 != HOUSE or b[10] or k in busy or not 75 < b[0].area < 190 or b[3] not in (1, 2): continue
@@ -48,7 +48,9 @@ def pick(c, B, roads, busy, HOUSE, rnd, barriers, count=150):
         if not front: continue
         lawn = Polygon([(d[0] + o[0] * t - o[1] * s, d[1] + o[1] * t + o[0] * s) for t, s in ((.3, -3), (.3, 3), (6, 3), (6, -3))])
         if any(i != k and B[i][0].intersects(lawn) for i in bt.query(lawn)): continue
-        if any(barriers[i].intersects(way) for i in wt.query(way := LineString([(d[0] + o[0] * t, d[1] + o[1] * t) for t in (.2, 9)]).buffer(1.2))): continue
+        way = LineString([(d[0] + o[0] * t, d[1] + o[1] * t) for t in (.2, 9)]).buffer(1.2)
+        if len(wt.query(way, predicate="intersects")): continue
+        if trees and (len(tt.query(b[0], predicate="dwithin", distance=4.5)) or not len(tt.query(b[0], predicate="dwithin", distance=60))): continue
         road = min(front, key=lambda i: lines[i].distance(Point(d)))
         fit.append((k, f, roads[road]["name"]))
     size = 2400.0

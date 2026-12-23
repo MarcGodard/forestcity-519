@@ -1045,7 +1045,7 @@ def main():
         if any(q[2] in ("civic", "fire") for q in v) and B[i][1] & 63 in (HOUSE, SHED, STORE, PLANT, OFFICE, ROW, FLATS) and (len(v) == 1 or v[0][2] == "fire"): B[i] = (B[i][0], B[i][1] & ~63 | CIVIC, *B[i][2:])
     c.seats = {id(B[i]): v for i, v in seats.items()}
     say(sum(map(len, seats.values())), "shops on", len(seats), "buildings; without a place:", dict(lost))
-    for_sale = homes.pick(c, B, roads, set(seats), HOUSE, rnd, [LineString([c.xy(*p) for p in l]) for k in ("fence", "hedge", "wall") for _, l in opened(name, k) if len(l) > 1])
+    for_sale = homes.pick(c, B, roads, set(seats), HOUSE, rnd, [LineString([c.xy(*p) for p in l]) for k in ("fence", "hedge", "wall") for _, l in opened(name, k) if len(l) > 1], [Point(c.xy(*l[0])) for _, l in opened(name, "tree")])
     as_shown = {(q["tags"]["name"][:40]).upper(): s[1] if s else "" for q, s in zip(biz, shown) if "name" in q["tags"]}
     real = {shops.words_of(n) for m in made.values() for n in m[2]}
     def public(n):  # a name as it may be shown: no chain goes into the pack

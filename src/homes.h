@@ -10,7 +10,7 @@
 struct Homes {
   std::vector<std::string> deeds;  // "x z" of the front door, the one he lives in last. Not a number: a new bake deals them anew
   int card = -1, first = -1;       // whose card is up; where theirs begin in chart.fixed
-  float cardA = 0;
+  float cardA = 0, signT = 0;
   Booth flat0{};  // what New York or the pack gave him to begin with
   vec3 ride0;
   float rideYaw0 = 0;
@@ -61,14 +61,14 @@ struct Homes {
     yaw = atan2f(d.z, d.x);
     return gTown.up(flat(c) + n * std::max(0.f, o - 1.2f) + vec3{0, 1, 0});
   }
-  static void redo(int i) {  // the sign on the lawn
-    const vec2 d = all()[i].door;
-    for (int b = gTown.iz(d.y - 30); b <= gTown.iz(d.y + 30); b++)
-      for (int a = gTown.ix(d.x - 30); a <= gTown.ix(d.x + 30); a++) {
-        const TownTile &t = gTown.get(a, b);
-        for (size_t k = 0; k < t.house.size(); k++)
-          if (Kit::homeOf(t.house[k]) == i) W.changed(Wrecks::id(t, (int)k), false);
-      }
+  // The sign on the lawn, if it is loaded. A tile that a worker laid out before the sale comes with the old one, so this is looked at again and again.
+  static void board(int i) {
+    const Kit::Home &h = all()[i];
+    const uint32_t tag = Kit::homeSold[i] ? 2 : 1;
+    for (auto &t : W.tile)
+      if (t->kind == TK_TOWN && t->state == Tile::LIVE)
+        for (int k = t->prop0; k < t->prop0 + t->nprop; k++)
+          if (Prop &q = W.props[k]; q.kind == PR_FORSALE && q.tag != tag && len(vec2{q.p.x, q.p.z} - h.door) < 14) q.tag = tag, W.label(q);
   }
   void live(int i) {  // i: where from now on, -1: where he began
     vec3 at = ride0;
@@ -98,7 +98,7 @@ struct Homes {
     for (size_t i = 0; i < all().size(); i++) {
       const bool mine = owns((int)i), was = Kit::homeSold[i].exchange(mine);
       if (first >= 0) chart.fixed[first + i].col = mine ? MINE : SALE;
-      if (was != mine) redo((int)i);
+      if (was != mine) board((int)i);
     }
   }
   void restore(const std::vector<std::string> &d) {  // from the save
@@ -121,6 +121,10 @@ struct Homes {
     if (at >= 0) card = at;
     cardA = damp(cardA, at >= 0 ? 1.f : 0.f, 10, dt);
     if (!deeds.empty()) rest();
+    if ((signT -= dt) < 0) {
+      signT = 1;
+      for (auto &k : deeds) board(find(k));
+    }
     if (at < 0) return;
     if (at >= 0 && owns(at)) {  // the next time he sleeps, it is here
       if (find(deeds.back()) != at) live(at);
