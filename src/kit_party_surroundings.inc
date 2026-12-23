@@ -332,6 +332,15 @@
         solid(SOL_BOX, {0, 0, 0}, {1.2f, 0, .3f}, 0, 0, 1.4f, 1.4f, SF_GRASS, false);
         break;
       }
+      case PR_BRICKS: {
+        MB m = mb();
+        for (int i = 0; i < 5; i++) {
+          m.st = S(i & 1 ? 0x8a5444 : 0x9a7a64, M_BRICK, .95f, 0, .6f);
+          const float x = i < 2 ? -.12f + i * .24f : i < 4 ? -.2f + (i - 2) * .22f : .02f, y = i < 2 ? 0 : i < 4 ? .1f : .2f;
+          m.bbox({x - .11f, y, -.1f}, {x + .11f, y + .09f, .1f});
+        }
+        break;
+      }
       case PR_FENCE + 2:
         fence({-1.2f, 0, 0}, {1.2f, 0, 0}, 1.7f);
         break;

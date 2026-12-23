@@ -408,7 +408,7 @@ struct Contacts {
           add(s, nullptr, {x, by, z}, n, bd, -1, -1, .22f, id, rad > 0 ? 3.2f : 2.2f);
         }
       }
-      if (q.prop >= 0 && (int)hit.size() > from && knock(s, id, from)) hit.resize(from);
+      if ((int)hit.size() > from && (q.prop >= 0 ? knock(s, id, from) : q.house >= 0 && breach(s, id, from))) hit.resize(from);
     }
   }
   // Contacts between two bodies: the nodes of each inside the other.
@@ -450,6 +450,7 @@ struct Contacts {
     }
   }
   bool knock(Shell &s, int id, int from);  // street furniture: true when it gave way
+  bool breach(Shell &s, int id, int from);  // a wall under something heavy: true when the house came down
 };
 
 // ---- bending -----------------------------------------------------------------
@@ -1035,7 +1036,7 @@ static void resolve(std::vector<Hit> &hits, float dt) {
 static bool gives(int kind, float v, float m, float *lim = nullptr) {
   static const float need[] = {5,  6,    4,    3,   1.4f, .7f, 3, 1.6f, 0,    .8f,  2.5f, 7,  7,  7,    7.5f, 5.5f,
                                99, 2.6f, 2.2f, .4f, .2f,  2,   6, 4.5f, 1.4f, 1.4f, 1.4f, 6,  99, 2.4f, 3,  .3f, 1.6f,
-                               4.5f, 4.5f, 6,  6,    8,    8,   28, 28,   28,   28,  28,  1.6f, 1.4f, 2.4f, 2.4f, 2.8f, 2.6f};
+                               4.5f, 4.5f, 6,  6,    8,    8,   28, 28,   28,   28,  28,  1.6f, 1.4f, 2.4f, 2.4f, 2.8f, 2.6f, 1};
   static_assert(sizeof need / sizeof *need == PR_COUNT, "one per kind of prop");
   float l = need[kind] * sqrtf(1700 / m);
   if (m > 20000) l = std::min(l, .02f);  // a tank leans on it until it goes
@@ -1098,6 +1099,65 @@ bool Contacts::knock(Shell &s, int id, int from) {
     s.away = h.n;
   }
   topple(pi, h.p, h.n, v, vc, s.c->driver);
+  return true;
+}
+// A blow to a building at p on its wall, n out of it. True when that brought it down.
+static bool batter(int house, vec3 p, vec3 n, float w, float h, float power, int by) {
+  bool down = false;
+  const bool new_ = gWrecks.strike(house, p, w, h, power, down);
+  if (!new_) return false;
+  W.changed(house, down);
+  Rng &r = debris.r;
+  const TownHouse &q = Wrecks::house(house);
+  if (down) {
+    vec2 c{0, 0};
+    for (vec2 v : q.p) c = c + v * (1.f / q.p.size());
+    for (size_t i = 0; i < q.p.size(); i++)
+      for (float k : {.25f, .75f}) {
+        const vec2 e = q.p[i] + (q.p[(i + 1) % q.p.size()] - q.p[i]) * k, o = e - c;
+        const float l = std::max(1.f, len(o));
+        const vec3 out{o.x / l, 0, o.y / l};
+        for (float y : {.6f, .5f * q.H}) fx.dust({e.x, q.base + y, e.y}, out * r.r(2, 5) + vec3{0, r.r(.2f, 1.2f), 0}, 2.2f);
+        fx.smoke({e.x, q.base + q.H * .5f, e.y}, out * 1.5f + vec3{0, .8f, 0}, 3.2f, .25f, 4);
+      }
+    fx.smoke({c.x, q.base + q.H * .6f, c.y}, {0, 1, 0}, 4.5f, .25f, 5);
+    noiseAt(SX_BOOM, p, 1, .62f);
+    gEvents.push(EV_EXPLODE, p, 1, -1, by);
+  } else
+    noiseAt(SX_CRASH, p, .9f, .6f);
+  for (int i = 0; i < (down ? 9 : 5); i++)
+    debris.add(PR_BRICKS, p + vec3{r.r(-1, 1) * w * .4f, r.r(.3f, 1) * h, r.r(-1, 1) * w * .4f} + n * .3f, quat(), {0, .15f, 0}, {.24f, .14f, .11f}, 40,
+               n * r.r(1, 6) + vec3{r.r(-2, 2), r.r(1, 4), r.r(-2, 2)}, r.dir() * 5.f, {1, 1, 1}, -1);
+  for (int i = 0; i < 4; i++) fx.dust(p + vec3{0, h * i * .25f, 0}, n * r.r(1, 4), 1.4f);
+  return down;
+}
+bool Contacts::breach(Shell &s, int id, int from) {
+  Vehicle &c = *s.c;
+  const float m = c.s().mass;
+  if (m < 5000) return false;
+  float v = 0;
+  int b = -1;
+  for (int i = from; i < (int)hit.size(); i++)
+    if (const float x = -dot(s.vel(hit[i].p), hit[i].n); fabsf(hit[i].n.y) < .5f && (b < 0 || x > v)) v = x, b = i;
+  if (b < 0) return false;
+  const Hit h = hit[b];
+  const int house = W.sol[id].house;
+  const bool tank = c.kind == VK_TANK;
+  float power, w, tall;
+  if (tank && v < 2) {  // leaning on it
+    if (fabsf(c.in.thr) < .3f) return false;
+    power = .12f, w = tall = 0;
+  } else if (gTime - gWrecks.of(house).at < .25f)
+    return false;
+  else if (tank)
+    power = v * 8, w = 3.2f, tall = 2.9f;
+  else if (v > 6)
+    power = (v - 5) * 2.2f, w = std::min(2.6f, 1.2f + v * .09f), tall = std::min(2.4f, 1.1f + v * .08f);
+  else
+    return false;
+  const vec3 n = norm(flat(h.n));
+  if (!batter(house, {h.p.x, s.O.y, h.p.z}, n, w, tall, power, c.driver)) return false;
+  c.v *= tank ? .8f : .4f;
   return true;
 }
 
@@ -1367,7 +1427,7 @@ static void driveCar(Shell &b, float dt) {
     c.w += b.Z * (c.in.lean * -1.6f * dt);
   }
   // on its side or roof: whoever wants to drive on rocks it back over, sooner when he asks for it; everybody else gets out. Nobody rocks a tank, or a car in water
-  if (b.Y.y < .4f && c.kind != VK_TANK && c.wetT == 0 && len(c.v) < 3 && c.driver >= 0 && c.driver != DR_CIVIL && !dead) {
+  if (b.Y.y < .4f && c.kind != VK_TANK && b.G.y >= waterY(b.G.x, b.G.z) + .3f && len(c.v) < 3 && c.driver >= 0 && c.driver != DR_CIVIL && !dead) {
     c.flipT += dt;
     if (c.flipT > (c.in.thr != 0 || c.in.steer != 0 ? .5f : 1.4f)) {
       float d = fabsf(b.Z.y) < .35f && fabsf(c.in.steer) > .1f ? c.in.steer : b.Z.y >= 0 ? 1.f : -1.f;
@@ -1664,6 +1724,18 @@ inline void Garage::blast(vec3 at, int by, int from) {
         hurt(o.id, at, n, .5f * k, by);
       }
     }
+  int house = -1;
+  W.near(at.x, at.z, 1, [&](int, const Solid &q) {
+    float u, v;
+    if (q.house >= 0 && q.y0 < at.y && q.ya > at.y - .5f && q.local(at.x, at.z, u, v, .8f)) house = q.house;
+    return house >= 0;
+  });
+  if (house >= 0) {
+    const TownHouse &h = Wrecks::house(house);
+    vec2 c{0, 0};
+    for (vec2 q : h.p) c = c + q * (1.f / h.p.size());
+    batter(house, at - vec3{0, 1.2f, 0}, norm(vec3{at.x - c.x, .01f, at.z - c.y}), 2.6f, 2.5f, 40, by);
+  }
   std::vector<int> fell;
   W.near(at.x, at.z, 4.5f, [&](int, const Solid &q) {
     if (q.prop >= 0 && !W.props[q.prop].broken && PROPS[W.props[q.prop].kind].mass > 0) fell.push_back(q.prop);

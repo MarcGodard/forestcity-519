@@ -13,7 +13,9 @@ struct Tile {
    // a, b: which block, street or cell of its kind
   GpuMesh mesh, glass, far;
   Kit *kit = nullptr;
-  Cooked cm, cg;
+  Cooked cm, cg, rm, rg;
+  std::atomic<int> again{EMPTY};  // rm, rg: the look of a loaded tile after damage to a building, on its way
+  bool stale = false, staleFar = false;
   // The lawn trees and fences of one 64 m square in one mesh. Hundreds of them as things of their own cost milliseconds, most of it in the shadow maps; so they stand
   // here, and a square is made anew when something in it is felled.
   struct Wood {
@@ -575,12 +577,13 @@ struct World {
   std::vector<std::thread> pool;
   std::mutex mx;
   std::condition_variable cv;
-  std::deque<std::pair<Tile *, bool>> jobs;  // true: the far look
+  enum Job { NEAR, FAR_, AGAIN };
+  std::deque<std::pair<Tile *, int>> jobs;
   bool stop = false;
   int workers = 1;
   void run() {
     for (;;) {
-      std::pair<Tile *, bool> t;
+      std::pair<Tile *, int> t;
       {
         std::unique_lock<std::mutex> l(mx);
         cv.wait(l, [&] { return stop || !jobs.empty(); });
@@ -588,7 +591,13 @@ struct World {
         t = jobs.front();
         jobs.pop_front();
       }
-      if (t.second) {
+      if (t.second == AGAIN) {
+        Kit k;
+        buildNear(*t.first, k);
+        t.first->rm = cook(k.mesh, 16);
+        t.first->rg = cook(k.glass, 32);
+        t.first->again = Tile::BUILT;
+      } else if (t.second == FAR_) {
         Kit k;
         buildFar(*t.first, k);
         t.first->cf = cook(k.mesh, 128);
@@ -633,6 +642,7 @@ struct World {
       k.paintJersey();
     }
     CarSigns::paint();
+    R.pack = gTown.on;
     if (gTown.on) R.bal = {.965f, 1, 1.065f};
     LawSigns::paint();
     Kit::townSigns();
@@ -710,7 +720,7 @@ struct World {
         for (Tile *t : want) {
           if (!block && busy >= workers * 2) break;
           t->afar = Tile::QUEUED;
-          jobs.push_back({t, true});
+          jobs.push_back({t, FAR_});
           busy++;
         }
       }
@@ -719,9 +729,62 @@ struct World {
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
   }
+  // A building of this number has changed: its tile is made anew, seen from near and from afar. What falls stops standing in the way at once.
+  void changed(int id, bool down) {
+    const TownTile &q = gTown.get(id / Wrecks::PER % gTown.nx, id / Wrecks::PER / gTown.nx);
+    for (auto &t : tile)
+      if (t->kind == TK_TOWN && t->x0 == q.x0 && t->z0 == q.z0) {
+        t->stale = t->staleFar = true;
+        if (!down || t->state != Tile::LIVE) return;
+        const TownHouse &h = Wrecks::house(id);
+        for (int i = t->sol0; i < t->sol0 + t->nsol; i++) {
+          Solid &s = sol[i];
+          if (s.house != id) continue;
+          if (s.t == SOL_POLY)
+            s.y0 = h.base - 3, s.ya = s.yb = h.base + CURB + RUBBLE;
+          else
+            s.y0 = 1e6f, s.ya = s.yb = 1e6f + 1;
+        }
+        for (int i = t->rail0; i < t->rail0 + t->nrail; i++) {  // its ledges
+          const vec3 a = rails[i].p.empty() ? vec3{1e9f, 0, 0} : rails[i].p[0];
+          bool in = false;
+          for (size_t k = 0, n = h.p.size(); k < n; k++) {
+            const vec2 u = h.p[k], e = h.p[(k + 1) % n] - u, w = vec2{a.x, a.z} - u;
+            in |= len(w - e * clampf(dot(w, e) / std::max(1e-6f, dot(e, e)), 0, 1)) < .6f;
+          }
+          if (in && a.y > h.base + .2f)
+            for (auto &p : rails[i].p) p.y = -1e6f;
+        }
+        version++;
+        return;
+      }
+  }
+  void mend() {
+    for (auto &t : tile) {
+      if (t->kind != TK_TOWN) continue;
+      if (t->again == Tile::BUILT) {
+        if (t->state == Tile::LIVE) {
+          t->mesh.commit(t->rm);
+          t->glass.commit(t->rg);
+          version++;
+        }
+        t->rm = t->rg = Cooked();
+        t->again = Tile::EMPTY;
+      }
+      const bool a = t->stale && t->again == Tile::EMPTY && t->state == Tile::LIVE, f = t->staleFar && (!t->stale || t->state != Tile::LIVE) && t->again == Tile::EMPTY && t->afar == Tile::LIVE;
+      if (!a && !f) continue;
+      if (a) t->stale = false, t->again = Tile::QUEUED;
+      if (f) t->staleFar = false, t->afar = Tile::QUEUED;
+      {
+        std::lock_guard<std::mutex> l(mx);
+        jobs.push_front({t.get(), a ? AGAIN : FAR_});
+      }
+      cv.notify_one();
+    }
+  }
   // Keeps the right tiles loaded around p; v lets it look ahead. Call once per frame. With block set it finishes everything in range before returning.
   void stream(vec3 p, vec3 v, bool block = false) {
-    if (gTown.on) farStream(p, block);
+    if (gTown.on) farStream(p, block), mend();
     for (;;) {
       std::vector<Tile *> want;
       int busy = 0;
@@ -749,7 +812,7 @@ struct World {
         for (Tile *t : want) {
           if (!block && busy >= workers + 1) break;
           t->state = Tile::QUEUED;
-          jobs.push_front({t, false});
+          jobs.push_front({t, NEAR});
           busy++;
         }
       }

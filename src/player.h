@@ -1686,12 +1686,12 @@ struct Player {
   }
   static float landRay(vec3 o, vec3 d, float best) {  // how far a ray gets before it goes into the ground
     for (float t = 2, was = 0; t < best; was = t, t += 2)
-      if (const vec3 p = o + d * t; p.y < terrainY(p.x, p.z)) {
+      if (const vec3 p = o + d * t; p.y < terrainY(p.x, p.z, p.y)) {
         float a = was, b = t;
         for (int i = 0; i < 8; i++) {
           const float c = (a + b) * .5f;
           const vec3 q = o + d * c;
-          (q.y < terrainY(q.x, q.z) ? b : a) = c;
+          (q.y < terrainY(q.x, q.z, q.y) ? b : a) = c;
         }
         return a;
       }

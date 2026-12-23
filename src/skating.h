@@ -677,13 +677,13 @@ struct Skater {
         for (float o = 2; o < 22; o += .5f) {
           vec3 q = c + r * (side * o), a, n;
           q.y = W.ground(q.x, q.z, c.y + 1.2f).y;
-          float up = q.y - c.y;
+          float up = q.y - c.y - slopeTo(c, q);
           if (up > .5f || up < -.5f) break;
           if (up < .08f) continue;
           q += r * (side * 1.6f);
           q.y = W.ground(q.x, q.z, c.y + .8f).y;
           a = q;
-          if (q.y - c.y < .08f || W.collide(a, .35f, .1f, 1.7f, n)) break;
+          if (q.y - c.y - slopeTo(c, q) < .08f || W.collide(a, .35f, .1f, 1.7f, n)) break;
           p = q;
           y = atan2f(d.z, d.x);
           return true;

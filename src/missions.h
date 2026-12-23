@@ -2326,7 +2326,7 @@ vec3 Missions::kerb(vec3 c, float r0, float r1) {
     for (float o = 1.5f; o < 10; o += .5f) {
       vec3 q = p + sd * o;
       float g = W.ground(q.x, q.z, p.y + .5f).y;
-      if (g > p.y + .08f && g < p.y + .4f) {
+      if (const float up = g - p.y - slopeTo(p, q); up > .08f && up < .4f) {
         q += sd * .7f;
         q.y = g;
         if (Player::roomAt(q)) return q;

@@ -1916,7 +1916,7 @@ inline void Traffic::crashed(int i, float dt) {
 inline bool Traffic::rejoin(Agent &a) {
   Vehicle &c = cars.v[a.car];
   const VehSpec &sp = c.s();
-  if (c.up().y < .985f && fabsf(c.p.y) < .3f) return false;
+  if (gTown.on ? dot(c.up(), terrainN(c.p.x, c.p.z)) < .985f : c.up().y < .985f && fabsf(c.p.y) < .3f) return false;
   if (len(c.v) > 1.2f || len(c.w) > .5f) return false;
   const vec3 F = c.at({sp.axF, 0, 0}), f = norm(flat(c.fwd()));
   float s = 0;
@@ -2207,7 +2207,7 @@ inline void Traffic::drawSignals(MB &b, vec3 eye) {
         continue;
       }
       R.inst(&signalArt.m[s], X * mTrans({0, (s - 1) * .3f, 0}));
-      if (dark > .3f && D < 60 && lights < 14 && h.p.y > 4) {
+      if (dark > .3f && D < 60 && lights < 14 && h.p.y - (gTown.on ? gTown.lift(h.p) : 0) > 4) {
         lights++;
         R.light(h.p + h.n * .7f + vec3{0, (s - 1) * .3f, 0}, glow[s] * (dark * .8f), 9);
       }

@@ -416,6 +416,8 @@ static vec3 terrainN(float x, float z) {
   const float e = .4f;
   return norm(vec3{terrainY(x - e, z) - terrainY(x + e, z), 2 * e, terrainY(x, z - e) - terrainY(x, z + e)});
 }
+// How far the ground falls or climbs from a to b: a kerb is what comes on top of it.
+static inline float slopeTo(vec3 a, vec3 b) { return gTown.on ? gTown.lift(b) - gTown.lift(a) : 0; }
 static inline float waterY(float x, float z) {
   if (gTown.on) return gTown.wet(x, z) ? gTown.waterAt(x, z) : -1e9f;
   return inRiver(x, z) ? WATER_Y : len(vec2{x, z} - POND) < POND_R + 6 && inPark(x, z) ? POND_Y : -1e9f;

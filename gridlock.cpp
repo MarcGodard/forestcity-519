@@ -86,6 +86,7 @@
 #include "src/city_pack.h"
 #include "src/town_words.h"
 #include "src/map.h"
+#include "src/wreck.h"
 #include "src/world_kit.h"
 #include "src/world_stream.h"
 #include "src/characters.h"

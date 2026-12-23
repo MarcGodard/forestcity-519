@@ -22,9 +22,9 @@
   static float townY(TownClass k) { return k == TC_WATER ? 0 : k == TC_SOFFIT ? -1.1f : Town::low(k) ? 0 : CURB; }
   // ---- putting it on the hills. Builders work as if the land were flat; what they added since a mark is moved afterwards ----
   struct Mark {
-    size_t v, i, g, s, r, l, e;
+    size_t v, i, g, s, r, l, e, gi;
   };
-  Mark mark() const { return {mesh.v.size(), mesh.i.size(), glass.v.size(), sol.size(), rails.size(), lights.size(), emit.size()}; }
+  Mark mark() const { return {mesh.v.size(), mesh.i.size(), glass.v.size(), sol.size(), rails.size(), lights.size(), emit.size(), glass.i.size()}; }
   void raise(const Mark &m, float y) {  // as one piece. Props find their own height, see townTile()
     for (size_t k = m.v; k < mesh.v.size(); k++) mesh.v[k].p.y += y;
     for (size_t k = m.g; k < glass.v.size(); k++) glass.v[k].p.y += y;
@@ -1149,12 +1149,7 @@
     farView = !fine;
     townLand(t, fine);
     townRoads(t, ids, fine);
-    for (auto &h : t.house) {
-      const Mark m = mark();
-      townBuilding(h, fine);
-      raise(m, h.base);
-      townFoot(h);
-    }
+    for (size_t i = 0; i < t.house.size(); i++) townStands(t, (int)i, fine);
     townThings(t, fine);
     townTrees(t, fine);
     if (fine) {

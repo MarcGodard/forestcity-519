@@ -12,7 +12,7 @@ struct Solid {
   float cx, cz, hx, hz, cs, sn, y0, ya, yb, R;
   int surf;
   bool thin;
-  int prop = -1, np = 0;
+  int prop = -1, np = 0, house = -1;  // house: see wreck.h
   vec2 pt[6];  // wedge/quarter rise along local +x from ya to yb. poly: convex outline pt[0..np) around (cx, cz), wound so the inside is on the left of each
                // edge in (x, z). prop: index into World::prop, or -1
   float edge(float u, float v,
@@ -226,6 +226,7 @@ enum PropKind {
   PR_LAWNSIGN,
   PR_FENCE,  // a panel along x: boards, grey boards, chain link, hedge
   PR_FENCE_END = PR_FENCE + 3,
+  PR_BRICKS,  // some of a wall, still in their mortar
   PR_COUNT
 };
 static bool gBehind = false;  // there is a mirror to look into: what lies behind the camera is seen as well
@@ -262,7 +263,7 @@ static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"S
                                         {"STREET SIGN", 15, .05f, 3.05f, true},
                                         {"LAWN SIGN", 18, .85f, 1.5f, true},
                                         {"FENCE", 38, 1.2f, 1.8f, true},    {"FENCE", 38, 1.2f, 1.8f, true},    {"FENCE", 24, 1.2f, 1.7f, true},
-                                        {"HEDGE", 60, 1.2f, 1.45f, true}};
+                                        {"HEDGE", 60, 1.2f, 1.45f, true},   {"BRICKS", 40, .26f, .3f, false}};
 
 struct Kit {
   Mesh mesh, glass;
@@ -466,4 +467,5 @@ struct Kit {
 #include "kit_town.inc"
 #include "kit_landmarks.inc"
 #include "kit_shops.inc"
+#include "kit_wreck.inc"
 };
