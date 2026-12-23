@@ -1342,7 +1342,8 @@ struct Player {
   vec3 handle(const Vehicle &c, float open) const {
     const VehSpec &s = c.s();
     float a = open * 1.12f * side;
-    vec3 hinge{s.door.x + .52f, s.cy + .10f, side * s.half.z}, h{-.92f, 0, .02f * side};
+    const float kx = gFit[c.kind].x;
+    vec3 hinge{s.door.x + .52f * kx, s.cy + .10f, side * s.half.z}, h{-.92f * kx, 0, .02f * side};
     return c.at(hinge + vec3{h.x * cosf(a) - h.z * sinf(a) * side, 0, h.z * cosf(a) - h.x * sinf(a)});
   }
   // Halfway in: bent under the roof with the inner leg already inside, or a leg over the saddle.
