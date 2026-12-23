@@ -14,6 +14,7 @@
 //   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it)
 //   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
 //   deeds  what the good deeds are doing, twice a second (give a span)
+//   inroad=k,n  part k of n: drives every lane and tells of anything solid but a prop on it, or a wall of a building over it
 //   resume  goes on with the game saved in $GRIDLOCK_SAVES
 //   tour  tries every way through every house for sale
 //   me  the slip angle of his own car
@@ -125,6 +126,61 @@ struct Take {
         }
       }
       fprintf(stderr, "tour: %zu houses, %d rooms, %d ways that are no good\n", Homes::all().size(), rooms, bad);
+    } else if (c.what == "inroad") {
+      const int part = (int)n[0], parts = std::max(1, (int)n[1]);
+      std::map<std::pair<int, int>, std::vector<std::array<float, 4>>> at;  // by tile: x, y, z of points on the lanes, and the lane
+      size_t all = 0, hit = 0;
+      for (size_t l = 0; l < gMap.lane.size(); l++) {
+        const Lane &q = gMap.lane[l];
+        if (gTown.road[std::max(0, q.road)].tunnel() && !q.link) continue;
+        for (float s = 1; s < q.len; s += 2.5f) {
+          vec3 d;
+          const vec3 p = gMap.at((int)l, s, &d), o{-d.z, 0, d.x};
+          for (float w : {-1.2f, 0.f, 1.2f}) at[{gTown.ix(p.x), gTown.iz(p.z)}].push_back({p.x + o.x * w, p.y, p.z + o.z * w, (float)l});
+        }
+      }
+      int k = 0;
+      const double t0 = now();
+      for (auto &t : at) {
+        if ((k++ * parts) / (int)at.size() != part) continue;  // neighbours go together: less to load
+        ::W.stream({t.second[0][0], t.second[0][1], t.second[0][2]}, {0, 0, 0}, true);
+        std::map<std::pair<int, int>, bool> told;
+        for (auto &p : t.second) {
+          all++;
+          bool bad = false;
+          Solid by;
+          ::W.near(p[0], p[2], .3f, [&](int, const Solid &s) {
+            float u, v;
+            const float g = p[1];
+            if (s.prop >= 0 || std::max(s.ya, s.yb) < g + .6f || s.y0 > g + 2.6f) return false;
+            if (s.t == SOL_POLY ? s.edge(p[0] - s.cx, p[2] - s.cz) > 0 : !s.local(p[0], p[2], u, v)) return false;
+            by = s;
+            return bad = true;
+          });
+          const TownTile &T = gTown.get(gTown.ix(p[0]), gTown.iz(p[2]));
+          int in = -1;
+          for (size_t h = 0; h < T.house.size() && in < 0; h++) {
+            const TownHouse &H = T.house[h];
+            if (H.y0 > 2.6f || H.base + H.y0 > p[1] + 2.6f || H.base + H.H < p[1] + .6f) continue;
+            bool c = false;
+            for (size_t a = 0, b = H.p.size() - 1; a < H.p.size(); b = a++)
+              if ((H.p[a].y > p[2]) != (H.p[b].y > p[2]) && p[0] < (H.p[b].x - H.p[a].x) * (p[2] - H.p[a].y) / (H.p[b].y - H.p[a].y) + H.p[a].x) c = !c;
+            if (c) in = (int)h;
+          }
+          if (!bad && in < 0) continue;
+          hit++;
+          bool &q = told[{(int)floorf(p[0] / 12), (int)floorf(p[2] / 12)}];
+          if (q) continue;
+          q = true;
+          const Lane &L = gMap.lane[(int)p[3]];
+          const int road = L.road >= 0 ? L.road : -1;
+          fprintf(stderr, "inroad %.1f %.1f %s %s", p[0], p[2], L.link ? "junction" : road >= 0 && gTown.road[road].name >= 0 ? gTown.text(gTown.road[road].name) : "-", bad ? "solid" : "outline");
+          if (bad) fprintf(stderr, " t%d house %d half %.1f %.1f from %.1f to %.1f", (int)by.t, by.house, by.hx, by.hz, by.y0 - p[1], std::max(by.ya, by.yb) - p[1]);
+          if (in >= 0) fprintf(stderr, " building kind %d %.0f high look %d", T.house[in].kind, T.house[in].H, T.house[in].look);
+          fprintf(stderr, "\n");
+        }
+      }
+      fprintf(stderr, "inroad: part %d, %zu points, %zu in something, %.0f s\n", part, all, hit, now() - t0);
     } else if (c.what == "karma") {
       karma.v = n[0];
     } else if (c.what == "church" || c.what == "kitchen") {
