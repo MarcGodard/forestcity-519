@@ -332,7 +332,7 @@ vec3 envAt(vec3 d,float rough,float y){
   float az=atan(d.z,d.x)*9.; float id=floor(az); float top=(.16+.34*h11(id+3.))/(1.+max(y-6.,0.)*.016);
   if(PACK){ az=atan(d.z,d.x)*(16./PI)+32.; id=floor(az); int i=int(id); float f=az-id,k=.06+rough;
     top=mix(horAt(i),horAt(f<.5?i-1:i+1),.5*smoothstep(.5-k,.5,abs(f-.5)))-max(y-uCam.y-4.,0.)*.012;
-    c=mix(vec3(.052,.060,.038)*uPal[16].w,c,smoothstep(.02-rough*.2,.07+rough*.4,abs(d.y)+.02*sin(az*4.5))); }
+    c=mix(vec3(.052,.060,.038)*uPal[16].w,c,smoothstep(.02-rough*.2,.07+rough*.4,abs(d.y)+.02*sin(az*1.5*PI))); }
   float w=mix(.004,.25,rough), b=(1.-smoothstep(top-w,top+w,d.y))*(PACK?smoothstep(.02,.05,top):1.);
   vec2 g=vec2(fract(az)*5.,d.y*34.); vec2 f=abs(fract(g)-.5);
   float win=smoothstep(.36+rough*.5,.30-rough*.8,max(f.x,f.y))*(1.-smoothstep(.05,.4,rough)), lit=step(1.-uHomes*.45,h21(floor(g)+id));
