@@ -1,3 +1,5 @@
+#include <array>
+#include <map>
 // Included by gridlock.cpp in place of its Cocoa window. Same rules as Window there; platform calls in screen.cpp.
 static double now() { return platNow(); }
 
@@ -167,6 +169,72 @@ struct Window {
       player.toFoot({x, free ? 0 : y, z}, yaw);
       mcam.yaw = yaw;
       platSize(pw, ph);
+      if (!strcmp(pit, "seams")) {  // rides 100 m from pavements within 500 m: how often the ground drops or rises by a kerb, 5 cm a step
+        ::W.stream(hero.p, {0, 0, 0}, true);
+        Rng q(7);
+        std::vector<std::array<float, 4>> bad;
+        int rides = 0, steps = 0;
+        for (int i = 0; i < 40000 && rides < 1500; i++) {
+          const float a = x + q.r(-500, 500), b = z + q.r(-500, 500), h = q.r(0, 6.283f);
+          if (gTown.at(a, b) != TC_WALK) continue;
+          int n = 0;
+          float was = CURB;
+          for (int k = 0; k < 2000; k++) {
+            const float g = Town::low(gTown.at(a + cosf(h) * k * .05f, b + sinf(h) * k * .05f)) ? 0 : CURB;
+            n += g != was;
+            was = g;
+          }
+          rides++;
+          steps += n;
+          bad.push_back({(float)n, a, b, h});
+        }
+        std::sort(bad.rbegin(), bad.rend());
+        fprintf(stderr, "%d rides, %.1f kerbs each; worst:", rides, steps / std::max(1.f, (float)rides));
+        for (size_t i = 0; i < 4 && i < bad.size(); i++) fprintf(stderr, "  %.0f at %.1f %.1f yaw %.1f", bad[i][0], bad[i][1], bad[i][2], bad[i][3] * 57.29578f);
+        fprintf(stderr, "\n");
+        continue;
+      }
+      if (const bool roll = !strcmp(pit, "roll"); roll || !strcmp(pit, "hear")) {  // 20 s of sound from here as a WAV file, and what the ear was told
+        ::W.stream(hero.p, {0, 0, 0}, true);
+        std::vector<int16_t> out;
+        std::vector<float> l((size_t)44100 / 60 + 1), r(l.size());
+        double sum = 0, top = 0;
+        long told = snd.notes;
+        std::map<int, int> count;
+        const int n = (int)(44100 / 60);
+        for (int i = 0; i < 20 * 60; i++) {
+          game.in = Input();
+          if (roll && hero.mode == PM_FOOT) player.toBoard();
+          if (roll && hero.mode == PM_BOARD) game.in.down[K_UP] = true, game.in.hit[K_UP] = i % 60 == 0;
+          if (roll && i < 60 && hero.mode == PM_BOARD) sk8.vel = yawDir(yaw) * 5.f, sk8.yaw = yaw;  // "roll": off along yaw, then the push key held down
+          game.advance(1 / 60.f, true);
+          for (; told < snd.notes; told++) count[snd.note[told % Audio::NOTES].sfx]++;
+          gEnv.hour = hr;
+          game.mix();
+          std::fill(l.begin(), l.end(), 0.f);
+          std::fill(r.begin(), r.end(), 0.f);
+          snd.render(l.data(), r.data(), n);
+          for (int k = 0; k < n; k++)
+            for (float x : {l[k], r[k]}) {
+              sum += x * x;
+              top = std::max(top, (double)fabsf(x));
+              out.push_back((int16_t)(clampf(x, -1, 1) * 32767));
+            }
+        }
+        if (FILE *o = fopen(name, "wb")) {
+          const uint32_t by = (uint32_t)out.size() * 2, h[11] = {0x46464952, by + 36, 0x45564157, 0x20746d66, 16, 0x20001, (uint32_t)44100, (uint32_t)44100 * 4, 0x100004, 0x61746164, by};
+          fwrite(h, 4, 11, o);
+          fwrite(out.data(), 2, out.size(), o);
+          fclose(o);
+        }
+        const Scene &q = ears.last;
+        fprintf(stderr, "%s: rms %.4f peak %.2f | core %.3g hum %.3g crowd %.3g birds %.2f gulls %.2f pigeons %.2f leaves %.2f water %.2f | cars %d\n", name, sqrt(sum / out.size()), top,
+                q.core, q.hum, q.crowd, q.birds, q.gulls, q.pigeons, q.leaves, q.water, [&] { int n = 0; for (auto &c : cars.v) n += c.on && c.driver > 0; return n; }());
+        fprintf(stderr, "    %s, %.0f m from the start, sounds:", hero.mode == PM_BOARD ? "on the board" : "on foot", len(flat(hero.p - vec3{x, 0, z})));
+        for (auto &c : count) fprintf(stderr, " %d x%d", c.first, c.second);
+        fprintf(stderr, " (kerb is %d)\n", (int)SX_CURB);
+        continue;
+      }
       View v;
       double worst = 0, sum = 0;
       const double s0 = now();

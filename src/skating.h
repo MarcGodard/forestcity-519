@@ -75,6 +75,12 @@ struct TrickRec {
 
 enum SkState { SK_GROUND, SK_AIR, SK_GRIND, SK_BAIL };
 struct Skater {
+  float curbAt = -9, wallAt = -9;
+  // Contact is asked about every tick: one knock when wheels or nose meet something, silence for as long as they stay against it.
+  static void knock(float &last, float quiet, float vol) {
+    if (gTime - last > quiet || gTime < last) snd.play(SX_CURB, vol);
+    last = gTime;
+  }
   vec3 pos = startAt(), vel, up{0, 1, 0}, n{0, 1, 0};
   float yaw = 0;
   int stance = 1;
@@ -1268,7 +1274,7 @@ struct Skater {
       }
       if (vn < 0) {
         vel -= wn * (vn * 1.22f);
-        if (vn < -.8f) snd.play(SX_CURB, .4f);
+        if (vn < -.8f) knock(wallAt, .25f, .4f);
         vec3 t = flat(vel);
         float d = wrapPi(atan2f(t.z, t.x) - yaw);
         if (len(t) > .4f && fabsf(d) < 1.4f)
@@ -1301,7 +1307,7 @@ struct Skater {
     float pop_ = pos.y + vel.y * DT - g2.y;
     if (fabsf(pop_) > .03f) {
       visY += pop_;
-      snd.play(SX_CURB, .25f + .3f * sat(s / 6));
+      knock(curbAt, .06f, .25f + .3f * sat(s / 6));
       if (pop_ < 0) vel *= pop_ < -STEP_UP ? .84f : .95f;
     }
     pos = {p.x, g2.y, p.z};

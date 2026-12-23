@@ -51,9 +51,17 @@ struct TownTile {
   };
   std::vector<Tree> tree;
   std::vector<uint32_t> bin[32 * 32];  // triangles by 8 m cell: layer << 24 | first index / 3
+  // Outlines were rounded one by one, so hairlines lie between neighbours. Whoever stands in one stands on what is next to it: taken for road, a seam in the
+  // pavement is a kerb down and up again, and a board rolling along it rattles without end.
   TownClass at(float x, float z) const {
+    int k = hit(x, z);
+    for (float r : {.04f, .09f, .16f})
+      for (int i = 0; i < 4 && k == TC_N; i++) k = hit(x + (i == 0 ? r : i == 1 ? -r : 0), z + (i == 2 ? r : i == 3 ? -r : 0));
+    return k == TC_N ? TC_GRASS : (TownClass)k;
+  }
+  int hit(float x, float z) const {
     const int a = (int)((x - x0) / 8), b = (int)((z - z0) / 8);
-    if (a < 0 || b < 0 || a > 31 || b > 31) return TC_GRASS;
+    if (a < 0 || b < 0 || a > 31 || b > 31) return TC_N;
     int best = TC_N;
     for (uint32_t q : bin[b * 32 + a]) {
       const TownLayer &l = layer[q >> 24];
@@ -63,7 +71,7 @@ struct TownTile {
                   w = (A.x - C.x) * (z - C.y) - (A.y - C.y) * (x - C.x);
       if (u <= .001f && v <= .001f && w <= .001f && (best == TC_N || best == TC_WATER)) best = l.k;  // a deck lies over its water
     }
-    return best == TC_N ? TC_ROAD : (TownClass)best;
+    return best;
   }
 };
 

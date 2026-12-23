@@ -5678,6 +5678,7 @@ struct Ears {
     t.rpm = damp(t.rpm, std::max(m.idle * (1 + .5f * t.load * (t.sp < 2)), at(t.gear)), 9, dt);
   }
 
+  Scene last;  // what was handed over most recently, for tests
   void hear(const Snap &s, vec3 from, vec3 look, bool rp, bool paused, float rate, const std::function<bool(int)> &woman) {
     Scene &o = snd.post.put();
     o = Scene();
@@ -5772,6 +5773,7 @@ struct Ears {
       }
     }
     snd.post.send();
+    last = o;
   }
 
   void rides(Scene &o, const Snap &s, bool own, bool rp, float slow, float cold) {
@@ -6057,21 +6059,23 @@ struct Ears {
     int moving = 0;
     for (const Track &t : tr) moving += t.seen && t.sp > 1.5f && t.d < 130;
     o.day = day;
-    o.core = CORE[ds];
-    o.hum = CORE[ds] * (1.12f - .22f * night - .32f * late) * (.80f + .030f * std::min(moving, 18)) * (1 + .35f * gEnv.wet) * lerp(1, .8f, smooth(8, 60, p.y)) *
+    if (gTown.on && (tick % 15 == 2 || tick < 8)) surroundings(p);
+    const float core = gTown.on ? around.core : CORE[ds], folk = gTown.on ? around.folk : FOLK[ds];
+    o.core = core;
+    o.hum = core * (1.12f - .22f * night - .32f * late) * (.80f + .030f * std::min(moving, 18)) * (1 + .35f * gEnv.wet) * lerp(1, .8f, smooth(8, 60, p.y)) *
             cold;
-    o.crowd = (o.crowd + FOLK[ds] * (1 - .30f * night) * (1 - .8f * late) * (1 - .8f * gEnv.rain)) * cold;
-    const float north = smooth(PARK_Z1 + 30, PARK_Z1 - 60, p.z) * smooth(PARK_X0 - 30, PARK_X0 + 40, p.x) * smooth(PARK_X1 + 30, PARK_X1 - 40, p.x),
+    o.crowd = (o.crowd + folk * (1 - .30f * night) * (1 - .8f * late) * (1 - .8f * gEnv.rain)) * cold;
+    const float north = gTown.on ? around.green : smooth(PARK_Z1 + 30, PARK_Z1 - 60, p.z) * smooth(PARK_X0 - 30, PARK_X0 + 40, p.x) * smooth(PARK_X1 + 30, PARK_X1 - 40, p.x),
                 jersey = ds == DS_JERSEY ? smooth(NJ_SHORE, NJ_TOP - 80, p.x) : 0,
-                dw = std::min(std::min(fabsf(p.x - SHORE_W), fabsf(p.x - SHORE_E)), fabsf(p.x - NJ_SHORE)), over = inRiver(p.x, p.z) ? 1.f : 0.f,
+                dw = gTown.on ? around.shore : std::min(std::min(fabsf(p.x - SHORE_W), fabsf(p.x - SHORE_E)), fabsf(p.x - NJ_SHORE)), over = inRiver(p.x, p.z) ? 1.f : 0.f,
                 shore = std::max(over, smooth(170, 15, dw));
     const bool bridge = onBridge(p);
     const float dry = 1 - gEnv.rain, dawn = 1 + .8f * smooth(4.5f, 5.8f, h) * smooth(9.5f, 7, h);
     o.birds = std::min(2.2f, 1.6f * (north * 1.0f + jersey * .7f + .07f) * std::max(day, smooth(4.3f, 5.2f, h) * smooth(12, 11, h)) * dawn * dry);
     o.leaves = (.10f + north * 1.05f + jersey * .75f) * (.6f + .4f * day) * (1 + .8f * gEnv.rain);
-    o.gulls = shore * day * dry;
+    o.gulls = shore * day * dry * (gTown.on ? .12f : 1.f);  // inland: now and then one, and never a ferry (see chance())
     o.water =
-        std::max(1.4f * shore * smooth(75, 8, over > 0 ? 0 : dw) * smooth(26, 4, p.y), north * smooth(POND_R + 25, POND_R, len(vec2{p.x, p.z} - POND)) * .5f);
+        std::max(1.4f * shore * smooth(75, 8, over > 0 ? 0 : dw) * smooth(26, 4, p.y), gTown.on ? 0.f : north * smooth(POND_R + 25, POND_R, len(vec2{p.x, p.z} - POND)) * .5f);
     o.crickets = (north + jersey * .9f) * smooth(.6f, 1, night) * dry;
     o.wind = .05f + .30f * over + (bridge ? .35f * smooth(5, 40, p.y) : 0) + .35f * smooth(12, 60, p.y) + .22f * gEnv.rain;
     o.rain = gEnv.rain;
@@ -6089,12 +6093,37 @@ struct Ears {
     const bool shift = h > 7.2f && h < 17.8f;
     o.works = shift ? works.g * cold : 0;
     o.worksPan = works.pan;
-    const vec3 bb{-10, 1, 22.8f};
+    const vec3 bb = gTown.on ? vec3{eye.x + 1e3f, 1, eye.z} : vec3{-10, 1, 22.8f};  // no boom box in other cities, only the walkman
     const float d = len(bb - eye), box = fall(d, 9);
     o.boom = brd ? std::max(.02f + .98f * box, .55f * smooth(6, 26, d)) : .85f * box * smooth(75, 30, d);
     vec3 q = bb - eye;
     o.boomPan =
         clampf(dot(q, right) / (len(q) + 4), -.7f, .7f) * (brd ? smooth(60, 26, d) : 1);  // the tape: the boom box in the plaza, and a walkman further away
+  }
+  // City packs have no districts to look things up by: what is built, planted and wet around the ear is taken from the map itself.
+  struct {
+    float core = .5f, folk = .02f, green = .1f, shore = 1e3f;
+  } around;
+  void surroundings(vec3 p) {
+    int down = 0, yard = 0, wood = 0, n = 0;
+    float shore = 1e3f;
+    for (float r : {0.f, 14.f, 30.f, 55.f, 90.f, 150.f})
+      for (int k = 0; k < (r > 0 ? 10 : 1); k++) {
+        const TownClass c = gTown.rough(p.x + cosf(k * TAU / 10 + r) * r, p.z + sinf(k * TAU / 10 + r) * r);
+        if (c == TC_WATER) shore = std::min(shore, r);
+        if (r > 60) continue;
+        n++;
+        down += c == TC_PAVED || c == TC_WALK || c == TC_ROAD || c == TC_LOT;
+        yard += c == TC_YARD || c == TC_GRASS || c == TC_PITCH;
+        wood += c == TC_WOOD;
+      }
+    const int l = gMap.nearest(p, nullptr, {0, 0, 0}, false, 90);
+    const TownRoad *r = l >= 0 ? &gTown.road[gMap.lane[l].road] : nullptr;
+    const float core = !r ? .16f : r->core() ? .55f + .3f * down / n : r->town() ? .34f + .2f * down / n : r->rank < 2 ? .4f : .2f, k = tick < 8 ? 1.f : .25f;
+    around.core += (core - around.core) * k;
+    around.folk += ((r && r->core() ? .09f : r && r->town() ? .015f : 0) - around.folk) * k;
+    around.green += (std::min(.6f, .16f * yard / n + .8f * wood / n) - around.green) * k;
+    around.shore += (shore - around.shore) * k;
   }
   // The slower questions: grates, hydrants, building sites. A few times a second is enough.
   void survey(vec3 p) {
@@ -6128,7 +6157,7 @@ struct Ears {
       }
     works = {b < .03f ? 0 : b, b > 0 ? pan(w) : 0};  // two sheds in five have somebody at work behind them
     float dx = 99;
-    if (p.x > SHORE_W && p.x < SHORE_E && p.z > PARK_Z1 && p.y < 12)
+    if (!gTown.on && p.x > SHORE_W && p.x < SHORE_E && p.z > PARK_Z1 && p.y < 12)
       dx = std::min(std::min(fabsf(p.x - avX(A8)), fabsf(p.x - avX(A6))), std::min(fabsf(p.x - avX(ALEX)), fabsf(p.x - bwayX(p.z))));
     grate = smooth(24, 7, dx);
   }

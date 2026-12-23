@@ -130,9 +130,7 @@ struct World {
     railsNear(p.x, p.z, r, [&](int i, const Rail &) { o.push_back(i); });
     return o;
   }
-  // The highest surface at (x, z) that is not above yMax; the land itself when nothing stands there.
-  Ground ground(float x, float z, float yMax) const {
-    Ground g{terrainY(x, z), terrainN(x, z), inPark(x, z) ? Kit::parkSurf(x, z) : terrainFlat(x, z) ? SF_ASPHALT : SF_DIRT, -1};
+  void over(float x, float z, float yMax, Ground &g) const {  // lifts g onto whatever stands there
     for (int i : cell[slotOf(cx(x), cz(z))]) {
       const Solid &s = sol[i];
       float u, v;
@@ -145,6 +143,19 @@ struct World {
         g.n = sl != 0 ? norm(vec3{-sl * s.cs, 1, -sl * s.sn}) : vec3{0, 1, 0};
       }
     }
+  }
+  Ground groundTown(float x, float z, float yMax) const {
+    static const uint8_t surf[] = {SF_ASPHALT, SF_CONCRETE, SF_GRASS, SF_ASPHALT, SF_WATER, SF_GRASS, SF_DIRT, SF_DIRT, SF_GRASS, SF_GRASS, SF_ASPHALT, SF_CONCRETE, SF_CONCRETE, SF_ASPHALT};
+    const TownClass k = gTown.at(x, z);
+    Ground g{k == TC_WATER ? RIVERBED : Town::low(k) ? 0 : CURB, {0, 1, 0}, surf[k], -1};
+    over(x, z, yMax, g);
+    return g;
+  }
+  // The highest surface at (x, z) that is not above yMax; the land itself when nothing stands there.
+  Ground ground(float x, float z, float yMax) const {
+    if (gTown.on) return groundTown(x, z, yMax);
+    Ground g{terrainY(x, z), terrainN(x, z), inPark(x, z) ? Kit::parkSurf(x, z) : terrainFlat(x, z) ? SF_ASPHALT : SF_DIRT, -1};
+    over(x, z, yMax, g);
     return g;
   }
   bool cone(const Solid &s) const {
