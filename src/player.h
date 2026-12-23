@@ -207,7 +207,7 @@ struct Player {
       if (c.id != skip && carNear(c, p, .5f))
         for (float h : {.55f, 1.1f})
           if (carBall(c, p + vec3{0, h, 0}, .24f, n) > 0) return false;
-    return waterY(p.x, p.z) < p.y + .3f && terrainY(p.x, p.z) < p.y + .6f;
+    return waterY(p.x, p.z) < p.y + .3f && terrainY(p.x, p.z, p.y) < p.y + .6f;
   }
   // Somewhere to stand near p, trying wider and wider rings.
   static vec3 freeNear(vec3 p, float yMax) {
@@ -800,7 +800,7 @@ struct Player {
     W.collide(p, .30f, .35f, 1.5f, n);
     if (dot(hv, n) < 0) hv -= n * dot(hv, n);
     float ny = waterY(p.x, p.z);
-    if (ny < -100 || terrainY(p.x, p.z) > wy + .1f) {
+    if (ny < -100 || terrainY(p.x, p.z, p.y) > wy + .1f) {
       p = hero.p;
       hv *= .5f;
     }
@@ -2889,7 +2889,7 @@ void Police::duty() {
                 for (auto &e : o) dup |= len(e.c - pl.b.c) < 5;
                 if (dup) continue;
                 Post k{pl.b.c, {}, atan2f(-pl.in.y, -pl.in.x)};
-                for (vec2 v : pl.post) k.p.push_back({v.x, CURB + .05f, v.y});
+                for (vec2 v : pl.post) k.p.push_back(gTown.up({v.x, CURB + .05f, v.y}));
                 o.push_back(k);
               }
     return o;
@@ -5165,7 +5165,7 @@ struct Lots {
             {VK_BMX, -28.6f, 7.7f, 2.2f, -q, 1.2f}};  // the last two: in sight of where the game begins
     if (gTown.on) {  // something with wheels in sight of where the game begins
       const vec3 s = startAt();
-      spot = {{VK_SPORTBIKE, s.x + 5, s.z + 1.5f, 2, .4f, 0}, {VK_BMX, s.x - 4, s.z + 3, 2, 1.2f, 0}, {VK_CHOPPER, s.x + 6.5f, s.z + 3.5f, 2, .4f, 0}, {VK_SPORT, s.x + 9, s.z - 4, 2, .4f, 0}};
+      spot = {{VK_SPORTBIKE, s.x + 5, s.z + 1.5f, s.y + 2, .4f, 0}, {VK_BMX, s.x - 4, s.z + 3, s.y + 2, 1.2f, 0}, {VK_CHOPPER, s.x + 6.5f, s.z + 3.5f, s.y + 2, .4f, 0}, {VK_SPORT, s.x + 9, s.z - 4, s.y + 2, .4f, 0}};
       held.resize(spot.size());
       return;
     }

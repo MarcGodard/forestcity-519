@@ -158,11 +158,11 @@ struct World {
     }
   }
   Ground groundTown(float x, float z, float yMax) const {
-    static const uint8_t surf[] = {SF_ASPHALT, SF_CONCRETE, SF_GRASS, SF_ASPHALT, SF_WATER, SF_GRASS, SF_DIRT, SF_DIRT, SF_GRASS, SF_GRASS, SF_ASPHALT, SF_CONCRETE, SF_CONCRETE, SF_CONCRETE, SF_DIRT, SF_GRASS, SF_CONCRETE, SF_ASPHALT};
+    static const uint8_t surf[] = {SF_ASPHALT, SF_CONCRETE, SF_GRASS, SF_ASPHALT, SF_WATER, SF_GRASS, SF_DIRT, SF_DIRT, SF_GRASS, SF_GRASS, SF_ASPHALT, SF_CONCRETE, SF_CONCRETE, SF_CONCRETE, SF_DIRT, SF_GRASS, SF_CONCRETE, SF_ASPHALT, SF_ASPHALT};
     TownClass k;
-    vec3 n{0, 1, 0};
-    const float y = gTown.height(x, z, &k, &n);
-    Ground g{k == TC_WATER ? RIVERBED : y, n, surf[k], -1};
+    vec3 n;
+    const float y = gTown.height(x, z, yMax, &k, &n);
+    Ground g{y, n, surf[k], -1};
     over(x, z, yMax, g);
     return g;
   }
@@ -234,7 +234,7 @@ struct World {
     if (d.y > -.02f && terrainFlat(o.x, o.z) && terrainFlat(o.x + d.x * t, o.z + d.z * t)) return t;
     for (float s = 0; s < t; s += std::max(.5f, t / 40)) {
       vec3 p = o + d * s;
-      if (p.y < terrainY(p.x, p.z)) return s;
+      if (p.y < terrainY(p.x, p.z, p.y)) return s;
     }
     return t;
   }

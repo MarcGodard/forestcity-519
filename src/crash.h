@@ -309,15 +309,15 @@ struct Contacts {
   // Contacts of a body with the land and everything standing on it.
   void world(Shell &s) {
     const Hull &h = *s.h;
-    float ground = terrainY(s.G.x, s.G.z);
+    float ground = terrainY(s.G.x, s.G.z, s.G.y);
     if (s.lo.y < ground + .02f || !terrainFlat(s.G.x, s.G.z) || !terrainFlat(s.lo.x, s.lo.z) || !terrainFlat(s.hi.x, s.hi.z))
       for (int k = 0; k < h.n; k++) {
         vec3 p = s.P[h.skin[k]];
-        float y = terrainY(p.x, p.z);
+        float y = terrainY(p.x, p.z, s.G.y);
         if (p.y >= y) continue;
         vec3 n = terrainN(p.x, p.z);
         float d = (y - p.y) * n.y;
-        if (d > .9f && terrainY(s.G.x, s.G.z) < y - .8f) {
+        if (d > .9f && ground < y - .8f) {
           n = norm(flat(s.G - p));
           d = .3f;
         }
@@ -1217,7 +1217,7 @@ static void driveCar(Shell &b, float dt) {
     if (c.broken >> (VP_WHEEL_FL + w) & 1 || b.Y.y < .3f) continue;
     hub[w] = b.world(wheelHub(c.kind, w, 0, bent ? c.d : nullptr));
     g[w] = underWheel(hub[w], b.X, s.wheelR, hub[w].y + T * b.Y.y + .08f, &mid[w]);
-    if (g[w].y < terrainY(hub[w].x, hub[w].z) - .5f) continue;
+    if (g[w].y < terrainY(hub[w].x, hub[w].z, hub[w].y) - .5f) continue;
     comp[w] = (g[w].y + s.wheelR - hub[w].y) / std::max(.35f, b.Y.y);
   }
   const float tc = c.in.hand ? 1.6f : real ? std::min(f.spin, .95f) : f.spin;  // traction control
@@ -1855,7 +1855,7 @@ inline void Garage::solve(float dt) {
       }
       if (l > 1e-5f) c.q = qnorm(qmul(qaxis(c.w / l, l * dt), c.q));
       c.p = s.G + c.v * dt + s.move - c.up() * c.s().cgY;
-      float g = terrainY(c.p.x, c.p.z);
+      float g = terrainY(c.p.x, c.p.z, c.p.y);
       if (c.p.y < g - 2.5f) {
         c.p.y = g + .3f;
         c.v = {0, 0, 0};

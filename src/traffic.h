@@ -198,7 +198,7 @@ inline void Traffic::townSpots() {
   auto put = [&](vec3 p, float yaw) {
     static const int8_t kind[] = {VK_SEDAN, VK_SEDAN, VK_SEDAN, VK_SEDAN, VK_COMPACT, VK_COMPACT, VK_COMPACT, VK_SUV, VK_SUV, VK_SUV, VK_VAN, VK_VAN, VK_SEDAN, VK_COMPACT, VK_SUV, VK_MUSCLE};
     Spot o;
-    o.p = p;
+    o.p = {p.x, gTown.lift(p), p.z};
     o.yaw = yaw + q.r(-.02f, .02f);
     o.kind = q.chance(.02f) ? (int8_t)(q.chance(.5f) ? VK_CHOPPER : VK_SPORTBIKE) : q.chance(.012f) ? (int8_t)VK_SPORT : kind[q.i(16)];
     o.locked = q.chance(.4f);

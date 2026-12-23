@@ -78,7 +78,7 @@ struct Take {
       const int i = cars.spawn(std::min(VK_N - 1, (int)n[0]), hero.p, hero.yaw);
       if (i >= 0) player.enter(i);
     } else if (c.what == "at") {
-      vec3 p{n[0], 0, n[1]};
+      vec3 p{n[0], gTown.on ? gTown.lift(n[0], n[1]) : 0, n[1]};
       ::W.stream(p, {0, 0, 0}, true);
       player.toFoot(onLand(p + vec3{0, 1, 0}), n[2] * PI / 180);
       mcam.yaw = cam.yaw = n[2] * PI / 180;
@@ -253,6 +253,7 @@ struct Take {
     if (sscanf(l, "play %299s %d %d %f %f %f %f %f %f %d %3999[^\n]", name, &w, &h, &hr, &x, &y, &z, &yaw, &secs, &fps, rest) < 10) return false;
     yaw *= PI / 180;
     gEnv.hour = hr;
+    if (gTown.on) y += gTown.lift(x, z);
     gEnv.rain = gEnv.wet = 0;
     ::W.stream({x, y, z}, {0, 0, 0}, true);
     player.toFoot({x, y, z}, yaw);

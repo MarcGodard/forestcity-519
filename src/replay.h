@@ -1425,7 +1425,7 @@ struct ModeCam {
     float m = L;
     for (int i = 1; i <= 8; i++) {
       vec3 a = o + d * (L * i / 8);
-      if (terrainY(a.x, a.z) > a.y + 1.1f) {
+      if (terrainY(a.x, a.z, a.y) > a.y + 1.1f) {
         m = L * (i - 1) / 8;
         break;
       }
@@ -1692,7 +1692,7 @@ struct ModeCam {
       dist = R < dist ? damp(dist, R, 26, dt) : damp(dist, R, 3.5f, dt);
       float L = std::min(dist, R);
       eye = p0 + d * L;
-      float land = terrainY(eye.x, eye.z), g = std::max(W.ground(eye.x, eye.z, eye.y + .5f).y, land > piv.y + .9f && !vs ? -1e9f : land) + .24f,
+      float land = terrainY(eye.x, eye.z, eye.y), g = std::max(W.ground(eye.x, eye.z, eye.y + .5f).y, land > piv.y + .9f && !vs ? -1e9f : land) + .24f,
             w = waterY(eye.x, eye.z) + .22f;
       ChaseCam::aside(eye, flat(d) * -1.f, rt);
       eye.y = std::max(eye.y, std::max(g, w));

@@ -10,14 +10,14 @@
 #undef FAR  // zlib leaves it behind
 
 static const float CURB = .14f;
-enum TownClass : uint8_t { TC_ROAD, TC_WALK, TC_GRASS, TC_LOT, TC_WATER, TC_WOOD, TC_FARM, TC_SAND, TC_YARD, TC_PITCH, TC_DECK, TC_PATH, TC_PAVED, TC_APRON, TC_GRAVEL, TC_BANK, TC_SETT, TC_N };
+enum TownClass : uint8_t { TC_ROAD, TC_WALK, TC_GRASS, TC_LOT, TC_WATER, TC_WOOD, TC_FARM, TC_SAND, TC_YARD, TC_PITCH, TC_DECK, TC_PATH, TC_PAVED, TC_APRON, TC_GRAVEL, TC_BANK, TC_SETT, TC_SOFFIT, TC_N };  // soffit: underside of a deck, only to look at
 enum TownBuilding { TB_HOUSE, TB_SHED, TB_ROW, TB_OFFICE, TB_FLATS, TB_STORE, TB_PLANT, TB_CIVIC, TB_CHURCH, TB_CANOPY, TB_GLASS, TB_PARKADE, TB_STATION, TB_POLICE };
 
 struct TownRoad {
   int name, rank, fwd, back, flags;
   float hw, spd;
   int n0, n1;
-  std::vector<vec3> p;
+  std::vector<vec3> p;  // y: above the ground, see Town::up()
   bool bridge() const { return flags & 1; }
   bool tunnel() const { return flags & 2; }
   bool town() const { return flags & 4; }   // has pavements
@@ -25,7 +25,7 @@ struct TownRoad {
   bool ring() const { return flags & 16; }  // roundabout
   bool high() const {
     for (auto &q : p)
-      if (q.y > .3f) return true;
+      if (q.y > .03f) return true;
     return false;
   }
 };
@@ -68,6 +68,7 @@ struct TownHouse {
   int kind, floors, seed, main, name, look;
   uint32_t front;
   float H, y0;  // top and foot above the pavement
+  float base;   // of the ground it was built on, one height for all of it
   bool old;     // stands in the old part of town
   std::vector<vec2> p;
   std::vector<std::vector<uint8_t>> part;
@@ -87,7 +88,7 @@ struct TownLayer {
 struct TownTile {
   float x0, z0;
   std::vector<TownLayer> layer;
-  std::vector<vec4> edge[3];  // kerbs, banks, sides of decks over water: from (x, y) to (z, w)
+  std::vector<vec4> edge[4];  // kerbs, banks, sides of decks over water, banks under decks: from (x, y) to (z, w)
   std::vector<TownHouse> house;
   struct Tree {
     vec2 p;
@@ -102,13 +103,13 @@ struct TownTile {
   std::vector<uint32_t> bin[32 * 32];  // triangles by 8 m cell: layer << 24 | first index / 3
   // Outlines were rounded one by one, so hairlines lie between neighbours. Whoever stands in one stands on what is next to it: taken for road, a seam in the
   // pavement is a kerb down and up again, and a board rolling along it rattles without end.
-  TownClass at(float x, float z, float *up = nullptr, vec3 *n = nullptr) const {  // up, n: height and slope of a bank, else untouched
-    int k = hit(x, z, up, n);
+  TownClass at(float x, float z, float *up = nullptr, vec3 *n = nullptr, bool *wet = nullptr) const {  // up, n: height and slope of a bank, else untouched. wet: water here, be it under a deck
+    int k = hit(x, z, up, n, wet);
     for (float r : {.04f, .09f, .16f})
       for (int i = 0; i < 4 && k == TC_N; i++) k = hit(x + (i == 0 ? r : i == 1 ? -r : 0), z + (i == 2 ? r : i == 3 ? -r : 0));
     return k == TC_N ? TC_GRASS : (TownClass)k;
   }
-  int hit(float x, float z, float *up = nullptr, vec3 *n = nullptr) const {
+  int hit(float x, float z, float *up = nullptr, vec3 *n = nullptr, bool *wet = nullptr) const {
     const int a = (int)((x - x0) / 8), b = (int)((z - z0) / 8);
     if (a < 0 || b < 0 || a > 31 || b > 31) return TC_N;
     int best = TC_N;
@@ -118,6 +119,7 @@ struct TownTile {
       const vec2 A = l.v[t[0]], B = l.v[t[1]], C = l.v[t[2]];
       const float u = (B.x - A.x) * (z - A.y) - (B.y - A.y) * (x - A.x), v = (C.x - B.x) * (z - B.y) - (C.y - B.y) * (x - B.x),
                   w = (A.x - C.x) * (z - C.y) - (A.y - C.y) * (x - C.x);
+      if (u <= .001f && v <= .001f && w <= .001f && wet && l.k == TC_WATER) *wet = true;
       if (u <= .001f && v <= .001f && w <= .001f && (best == TC_N || best == TC_WATER)) {  // a deck lies over its water
         best = l.k;
         if (l.k == TC_BANK && up && u + v + w < -1e-5f) {
@@ -167,6 +169,9 @@ struct Town {
   };
   std::vector<Tower> tower;
   std::vector<uint8_t> over;              // class of every 8 m square
+  static constexpr float G = 16;          // spacing of the two grids, in centimetres: the ground, and how far below it any water lies
+  std::vector<int16_t> hill, deep;
+  int gx = 0;
   std::vector<std::vector<int>> roadsIn;  // by tile
 
   struct In {
@@ -252,7 +257,7 @@ struct Town {
     fclose(f);
     uint32_t h[4] = {};
     if (ok && all.size() > 16) memcpy(h, all.data(), 16);
-    if (memcmp(h, "GRDC", 4) || h[1] != 6 || 16 + (size_t)h[3] > all.size()) {
+    if (memcmp(h, "GRDC", 4) || h[1] != 7 || 16 + (size_t)h[3] > all.size()) {
       fprintf(stderr, "%s is no city this version can read\n", path.c_str());
       return false;
     }
@@ -359,14 +364,62 @@ struct Town {
         q.y = in.g<float>();
       }
     }
-    if (in.p + (size_t)nx * nz * 1024 != in.e) {
+    gx = nx * 16 + 1;
+    const size_t gn = (size_t)gx * (nz * 16 + 1);
+    if (in.p + (size_t)nx * nz * 1024 + gn * 4 != in.e) {
       fprintf(stderr, "%s is damaged\n", path.c_str());
       return false;
     }
-    over.assign(in.p, in.e);
+    over.assign(in.p, in.p + (size_t)nx * nz * 1024);
+    in.p += over.size();
+    for (auto *g : {&hill, &deep}) {  // each is stored as steps from the row before, and those as steps along the row
+      g->resize(gn);
+      for (size_t i = 0; i < gn; i++) (*g)[i] = (int16_t)(in.g<int16_t>() + (i % gx ? (*g)[i - 1] : 0));
+      for (size_t i = gx; i < gn; i++) (*g)[i] = (int16_t)((*g)[i] + (*g)[i - gx]);
+    }
     tile = std::vector<std::atomic<TownTile *>>((size_t)nx * nz);
     for (auto &t : tile) t = nullptr;
     return on = true;
+  }
+  // ---- the lie of the land ----
+  // Straight between the corners of the grid, on triangles cut from the north west corner of each square to the south east one. What is drawn is cut along the same
+  // lines (drape() in kit_town.inc), so that nobody stands above or below what he sees. Everything a tile is built from is measured from here up.
+  float grid(const std::vector<int16_t> &g, float x, float z, vec2 *slope = nullptr) const {
+    const float u = clampf((x - x0) / G, 0, gx - 1.001f), v = clampf((z - z0) / G, 0, nz * 16 - .001f);
+    const int a = (int)u, b = (int)v;
+    const int16_t *q = &g[(size_t)b * gx + a];
+    const float s = u - a, t = v - b, h = q[0], e = q[gx + 1], dx = s >= t ? q[1] - h : e - q[gx], dz = s >= t ? e - q[1] : q[gx] - h;
+    if (slope) *slope = vec2{dx, dz} * (.01f / G);
+    return (h + dx * s + dz * t) * .01f;
+  }
+  float lift(float x, float z, vec2 *slope = nullptr) const { return grid(hill, x, z, slope); }
+  float lift(vec3 p) const { return grid(hill, p.x, p.z); }
+  float waterAt(float x, float z) const { return grid(hill, x, z) - grid(deep, x, z); }
+  vec3 up(vec3 p) const { return {p.x, p.y + lift(p), p.z}; }
+  // Normal as light should see it: no creases.
+  vec3 shine(float x, float z) const {
+    const float e = 11;
+    return norm(vec3{lift(x - e, z) - lift(x + e, z), 2 * e, lift(x, z - e) - lift(x, z + e)});
+  }
+  static vec3 normal(vec2 slope) { return norm(vec3{-slope.x, 1, -slope.y}); }
+  // A line over the ground, with a point wherever it would else leave it by more than a few centimetres.
+  std::vector<vec3> draped(const std::vector<vec3> &p) const {
+    std::vector<vec3> o;
+    for (size_t i = 0; i < p.size(); i++) {
+      const vec3 b = up(p[i]);
+      if (i) {
+        const vec3 a = o.back(), d = p[i] - p[i - 1];
+        const int n = std::max(1, (int)ceilf(len(flat(d)) / 5));
+        vec3 from = a;
+        for (int k = 1; k < n; k++) {
+          const vec3 q = up(p[i - 1] + d * ((float)k / n)), e = up(p[i - 1] + d * ((k + 1.f) / n));
+          const float t = len(flat(q - from)) / std::max(.01f, len(flat(e - from)));
+          if (fabsf(lerp(from.y, e.y, t) - q.y) > .015f) o.push_back(from = q);
+        }
+      }
+      o.push_back(b);
+    }
+    return o;
   }
   int ix(float x) const { return std::max(0, std::min(nx - 1, (int)floorf((x - x0) / T))); }
   int iz(float z) const { return std::max(0, std::min(nz - 1, (int)floorf((z - z0) / T))); }
@@ -429,7 +482,7 @@ struct Town {
         for (auto &q : l.up) q = in.g<uint8_t>();
       }
       for (auto &q : l.i) q = l.v.size() < 65536 ? in.g<uint16_t>() : in.g<uint32_t>();
-      for (uint32_t i = 0; i + 2 < l.i.size(); i += 3) {
+      for (uint32_t i = 0; i + 2 < l.i.size() && l.k != TC_SOFFIT; i += 3) {
         vec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f};
         for (int c = 0; c < 3; c++) {
           const vec2 q = l.v[l.i[i + c]];
@@ -456,6 +509,7 @@ struct Town {
       h.floors = in.g<uint8_t>();
       h.H = in.g<uint16_t>() * .01f;
       h.y0 = in.g<uint16_t>() * .01f;
+      h.base = in.g<int16_t>() * .01f;
       h.look = in.g<uint16_t>();
       if (h.look >= (int)looks.size()) h.look = 0;
       h.seed = in.g<uint16_t>();
@@ -488,14 +542,26 @@ struct Town {
     if (!(x >= x0 && z >= z0 && x < x1 && z < z1)) return TC_GRASS;
     return get(ix(x), iz(z)).at(x, z);
   }
-  float height(float x, float z, TownClass *what = nullptr, vec3 *n = nullptr) const {  // of the dry land; the bed of a river is the caller's
-    if (!(x >= x0 && z >= z0 && x < x1 && z < z1)) return what ? *what = TC_GRASS, CURB : CURB;
+  // Of the dry land, or the bed where there is water. y: whoever asks from below a deck is told of the bed under it.
+  float height(float x, float z, float y = 1e9f, TownClass *what = nullptr, vec3 *n = nullptr) const {
+    vec2 s;
+    const float H = lift(x, z, &s);
     float up = CURB;
-    const TownClass k = get(ix(x), iz(z)).at(x, z, &up, n);
+    TownClass k = TC_GRASS;
+    bool wet = false;
+    vec3 bank{0, 1, 0};
+    if (x >= x0 && z >= z0 && x < x1 && z < z1) k = get(ix(x), iz(z)).at(x, z, &up, &bank, &wet);
+    if (wet && y < H - .9f) k = TC_WATER;
     if (what) *what = k;
-    return low(k) ? 0 : up;
+    if (n) *n = bank.y > .9999f ? normal(s) : normal({s.x - bank.x / bank.y, s.y - bank.z / bank.y});
+    return k == TC_WATER ? waterAt(x, z) - 6.8f : H + (low(k) ? 0 : up);
   }
-  static bool low(TownClass k) { return k == TC_ROAD || k == TC_LOT || k == TC_DECK || k == TC_APRON || k == TC_GRAVEL || k == TC_SETT; }  // level with the road; the rest is a kerb higher
+  bool wet(float x, float z) const {  // water, also under a bridge
+    bool w = false;
+    if (x >= x0 && z >= z0 && x < x1 && z < z1) get(ix(x), iz(z)).at(x, z, nullptr, nullptr, &w);
+    return w;
+  }
+  static bool low(TownClass k) { return k == TC_ROAD || k == TC_LOT || k == TC_DECK || k == TC_APRON || k == TC_GRAVEL || k == TC_SETT || k == TC_SOFFIT; }  // level with the road; the rest is a kerb higher
   // Is the police station at or near a place the second force's? Told by its name.
   bool secondForce(vec2 q, float r, bool usual) const {
     float bd = r;
@@ -524,7 +590,7 @@ struct Town {
 static Town gTown;
 static std::string farText(float m) { return gTown.on ? fmt("%.0f m", m) : fmt("%.0f ft", m * 3.28f); }
 // Where a new game starts, and where the player goes when there is nowhere else.
-static vec3 startAt() { return gTown.on ? vec3{gTown.spawn.x, .2f, gTown.spawn.z} : vec3{-33, 0, -1}; }
+static vec3 startAt() { return gTown.on ? gTown.up({gTown.spawn.x, .2f, gTown.spawn.z}) : vec3{-33, 0, -1}; }
 // Which city: the one named on the command line or in GRIDLOCK_CITY, else the last one played. "new-york" is the built-in one.
 static char **gArgv = nullptr;
 static std::string cityNote() {

@@ -4036,6 +4036,7 @@ struct Garage {
         n.gen = ++gens;
         n.p = p;
         n.q = qaxis({0, 1, 0}, -yaw);
+        if (vec2 s; gTown.on && fabsf(p.y - CURB - gTown.lift(p.x, p.z, &s)) < .6f) n.q = qbasis(norm(projPlane(yawDir(yaw), Town::normal(s))), Town::normal(s));  // on all its wheels
         n.mode = m;
         n.col = col.x < 0 ? paintFor(kind) : col;
         n.engine = m != VM_PARKED;
@@ -4807,7 +4808,7 @@ struct Fx {
         p.v.y = std::max(p.v.y, -.9f);
       }
       p.p += p.v * dt;
-      if (p.kind == LEAF && p.p.y < 2) {
+      if (p.kind == LEAF && p.p.y < (gTown.on ? gTown.lift(p.p) + 2 : 2)) {
         float g = W.ground(p.p.x, p.p.z, p.p.y + .1f).y + .012f;
         if (p.p.y < g) {
           p.p.y = g;
@@ -4817,7 +4818,7 @@ struct Fx {
         }
       }  // settled leaves lie flat
       if (p.kind != VAPOUR && p.kind != LEAF && p.kind != FLAME) {
-        float g = terrainY(p.p.x, p.p.z) + .02f;
+        float g = terrainY(p.p.x, p.p.z, p.p.y) + .02f;
         if (p.p.y < g || p.p.y < waterY(p.p.x, p.p.z)) {
           if (p.kind != SPARK) continue;
           p.v.y = fabsf(p.v.y) * .4f;

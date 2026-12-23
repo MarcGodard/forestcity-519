@@ -400,22 +400,24 @@ static float parkHill(float x, float z) {
   return lerp(CURB, h, f) * smooth(POND_R * .8f, POND_R + 26, d) - 1.6f * smooth(POND_R + 2, POND_R - 14, d);
 }
 // Height of the land itself (no kerbs, decks or buildings).
-static float terrainY(float x, float z) {
-  if (gTown.on) {
-    TownClass k;
-    const float y = gTown.height(x, z, &k);
-    return k == TC_WATER ? RIVERBED : y;
-  }
+static float terrainY(float x, float z, float y = 1e9f) {  // y: where the one who asks is; matters under the bridges of a city pack
+  if (gTown.on) return gTown.height(x, z, y);
   if (x >= SHORE_W && x <= SHORE_E) return inPark(x, z) ? parkHill(x, z) : 0;
   return x > SHORE_E ? RIVERBED : njY(x, z);
 }
-static inline bool terrainFlat(float x, float z) { return !gTown.on && x >= SHORE_W && x <= SHORE_E ? !inPark(x, z) : x < NjLand::CX0 && !inPit(x, z); }
+static inline bool terrainFlat(float x, float z) { return gTown.on ? false : x >= SHORE_W && x <= SHORE_E ? !inPark(x, z) : x < NjLand::CX0 && !inPit(x, z); }
 static vec3 terrainN(float x, float z) {
-  if (gTown.on || terrainFlat(x, z)) return {0, 1, 0};
+  if (gTown.on) {
+    vec3 n;
+    gTown.height(x, z, 1e9f, nullptr, &n);
+    return n;
+  }
+  if (terrainFlat(x, z)) return {0, 1, 0};
   const float e = .4f;
   return norm(vec3{terrainY(x - e, z) - terrainY(x + e, z), 2 * e, terrainY(x, z - e) - terrainY(x, z + e)});
 }
 static inline float waterY(float x, float z) {
+  if (gTown.on) return gTown.wet(x, z) ? gTown.waterAt(x, z) : -1e9f;
   return inRiver(x, z) ? WATER_Y : len(vec2{x, z} - POND) < POND_R + 6 && inPark(x, z) ? POND_Y : -1e9f;
 }  // surface height, or far below when there is none
 
@@ -584,6 +586,7 @@ struct RoadMap {
   }
   // Nearest lane to a point; dir (optional) prefers lanes heading that way. Links are skipped unless asked for.
   int nearest(vec3 p, float *s = nullptr, vec3 dir = {0, 0, 0}, bool links = false, float maxD = 30) const {
+    if (gTown.on && p.y == 0) p.y = gTown.lift(p);  // a place on the map
     int best = -1;
     float bd = maxD, bs = 0;
     for (int dz = -1; dz <= 1; dz++)
@@ -715,6 +718,7 @@ struct RoadMap {
           for (int z = 0; z < n; z++) fine.push_back(t[m] + e * ((float)z / n));
         }
         fine.push_back(t.back());
+        if (gTown.on) fine = gTown.draped(fine);
         l.p = fine;
         vec3 d = norm(flat(t.back() - t[t.size() - 2]));
         l.phase = fabsf(d.z) >= fabsf(d.x) ? 0 : 1;
@@ -953,7 +957,7 @@ struct RoadMap {
     for (size_t i = 0; i < gTown.node.size(); i++) {
       const Town::Node &n = gTown.node[i];
       const float r = deg[i] < 2 ? 1.f : deg[i] == 2 ? .2f : hw[i];
-      addNode(n.p, r, r, n.signal);
+      addNode(gTown.up(n.p), r, r, n.signal);
       if (n.signal) {
         node.back().off = (n.group.x + n.group.y) / 13.f;
         grp.push_back({n.group, (int)i});
@@ -983,6 +987,7 @@ struct RoadMap {
         l.phase = fabsf(d.x * q.x + d.z * q.y) > .7f ? 0 : 1;
       }
     }
+    for (auto &r : road) r.p = gTown.draped(r.p);
     connect();
     hash();
   }
@@ -1182,10 +1187,11 @@ static const std::vector<TownStop> &townStops() {
           const float side = dot(w, vec3{-d.z, 0, d.x}) >= 0 ? 1.f : -1.f;
           s = clampf(s, std::max(lo, at - l), std::max(std::min(hi, at), std::max(lo, at - l)));  // clear of the corner, on this stretch
           const vec3 out = vec3{-d.z, 0, d.x} * side;
-          t = {flat(r.p[i - 1]) + d * (s - at + l) + out * r.hw + vec3{0, CURB, 0}, out * -1.f, d * side, id, q.kind == 8 || (q.kind == 7 && r.rank < 5 && o.size() % 4 == 0)};
+          t = {flat(r.p[i - 1]) + d * (s - at + l) + out * r.hw, out * -1.f, d * side, id, q.kind == 8 || (q.kind == 7 && r.rank < 5 && o.size() % 4 == 0)};
         }
       }
       if (t.road < 0) continue;
+      t.p.y = CURB + gTown.lift(t.p);
       bool twice = false;
       for (size_t i = o.size(); i-- > 0 && !twice;) twice = len(o[i].p - t.p) < 14 && dot(o[i].d, t.d) > .5f;
       if (!twice) o.push_back(t);
@@ -1207,7 +1213,7 @@ static vec3 pavement(vec3 p, float *yaw = nullptr) {
       const vec3 e = flat(r.p[i] - r.p[i - 1]);
       const float L2 = std::max(dot(e, e), .01f), t = clampf(dot(flat(p - r.p[i - 1]), e) / L2, .05f, .95f);
       const vec3 q = r.p[i - 1] + (r.p[i] - r.p[i - 1]) * t;
-      if (const float d = len(flat(q - p)); d < best && q.y < .1f) {
+      if (const float d = len(flat(q - p)); d < best && (gTown.on ? q.y - gTown.lift(q) : q.y) < .1f) {
         best = d;
         at = q;
         way = norm(e);
@@ -1222,10 +1228,10 @@ static vec3 pavement(vec3 p, float *yaw = nullptr) {
     const TownClass k = gTown.at(q.x, q.z);
     if (Town::low(k) || k == TC_WATER) continue;
     if (yaw) *yaw = atan2f(n.z, n.x);
-    return {q.x, CURB, q.z};
+    return gTown.up({q.x, CURB, q.z});
   }
   if (yaw) *yaw = 0;
-  return {at.x + n.x * (hw + 2.4f), CURB, at.z + n.z * (hw + 2.4f)};
+  return gTown.up({at.x + n.x * (hw + 2.4f), CURB, at.z + n.z * (hw + 2.4f)});
 }
 
 // ---- printing for vehicles ---------------------------------------------------

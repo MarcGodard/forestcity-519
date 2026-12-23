@@ -338,9 +338,9 @@ struct WalkNet {
       for (int s = 0; s < 2; s++) {
         std::vector<vec3> p;
         const float sg = s ? -1.f : 1.f;
-        for (float q = a;; q += 30) {
+        for (float q = a;; q += 15) {
           vec3 d, c = way.at(std::min(q, b), &d);
-          p.push_back(flat(c) + vec3{-d.z, 0, d.x} * (o * sg) + vec3{0, CURB, 0});
+          p.push_back(gTown.up(flat(c) + vec3{-d.z, 0, d.x} * (o * sg) + vec3{0, CURB, 0}));
           if (q >= b) break;
         }
         const auto n = strip(p, r.core() ? SIDE : TOWN, -w, w);
@@ -2883,7 +2883,7 @@ struct Life {
         return;
       }
     }
-    if (street && u < .62f && l.p.y < 1) {  // a shop window, or the wall between two of them to lean and wait at
+    if (street && u < .62f && (gTown.on || l.p.y < 1)) {  // a shop window, or the wall between two of them to lean and wait at
       vec3 o = l.p + l.d * (s + r.r(1.5f, 3)) + vec3{0, 1.2f, 0};
       float w = W.ray(o, rt * -ks, 5.2f);
       if (w > .9f && w < 5) {

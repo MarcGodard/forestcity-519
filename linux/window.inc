@@ -138,6 +138,7 @@ struct Window {
       float hr, x, y, z, yaw;
       if (sscanf(line, "%199s %d %d %f %f %f %f %f %39s", name, &W0, &H0, &hr, &x, &y, &z, &yaw, pit) != 9) continue;
       gEnv.hour = hr;
+      if (gTown.on) y += gTown.lift(x, z);
       if (!strcmp(pit, "cop")) {  // x: which of the parked police cars; y, z: how far off
         int n = (int)x;
         for (auto &q : traffic.spot)
@@ -169,7 +170,7 @@ struct Window {
       const bool free = isdigit((unsigned char)pit[0]) || (pit[0] == '-' && pit[1]);  // else: "-" behind the player, "map" at yaw pixels a metre, "title"
       game.mode = Game::PLAY;
       front.title = false;
-      player.toFoot({x, free ? 0 : y, z}, yaw);
+      player.toFoot({x, free ? gTown.on ? gTown.lift(x, z) : 0 : y, z}, yaw);
       mcam.yaw = yaw;
       platSize(pw, ph);
       if (!strcmp(pit, "seams")) {  // rides 100 m from pavements within 500 m: how often the ground drops or rises by a kerb, 5 cm a step

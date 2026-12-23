@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["shapely>=2.0", "numpy", "mapbox-earcut"]
+# dependencies = ["shapely>=2.0", "numpy", "mapbox-earcut", "scipy", "pillow"]
 # ///
 """Turn citydata/<name>/*.json (tools/city_fetch.py) into cities/<name>.city, the file the game reads.
 
@@ -23,15 +23,16 @@ from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import polygonize, unary_union
 
+import city_hills as hills
 import city_shops as shops
 
-VERSION = 6
+VERSION = 7
 T = 256.0          # tile
 Q = 64.0           # vertex steps a metre
 SHOULDER, RISE = 1.3, 2.5  # metres of gravel beside a country road, and of slope up to the fields
 CELL = 8.0         # overview raster
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ROAD, WALK, GRASS, LOT, WATER, WOOD, FARM, SAND, YARD, PITCH, DECK, PATH, PAVED, APRON, GRAVEL, BANK, SETT, NCLS = range(18)
+ROAD, WALK, GRASS, LOT, WATER, WOOD, FARM, SAND, YARD, PITCH, DECK, PATH, PAVED, APRON, GRAVEL, BANK, SETT, SOFFIT, NCLS = range(19)
 HOUSE, SHED, ROW, OFFICE, FLATS, STORE, PLANT, CIVIC, CHURCH, CANOPY, GLASS, PARKADE, STATION, POLICE = range(14)
 
 # class: half width of a lane-less road, lanes each way, speed m/s, rank
@@ -282,54 +283,30 @@ def graph(c):
             g = [hot[k] for k in ht.query(Point(nodes[i][0], nodes[i][2]).buffer(38), predicate="intersects")]
             nodes[i][3] = 1
             nodes[i][4] = sum(nodes[k][0] for k in g) / len(g); nodes[i][5] = sum(nodes[k][2] for k in g) / len(g)
-    heights(nodes, roads)
+    heights(c, nodes, roads)
     return nodes, roads
 
 
-def heights(nodes, roads):
-    """Bridges over other roads go up; what leads to them climbs. Over water they stay level with the land."""
+def heights(c, nodes, roads):
+    """The ground fitted to the roads, and bridges over other roads with the ways up to them. Bridges over water are part of the ground."""
     L = [LineString(r["p"]) for r in roads]
     tree = STRtree(L)
-    need = {}
+    over = defaultdict(list)
     for i, r in enumerate(roads):
         if not r["bridge"]: continue
         for k in tree.query(L[i], predicate="crosses"):
             o = roads[k]
-            if k != i and {o["n0"], o["n1"]}.isdisjoint({r["n0"], r["n1"]}) and o["level"] < r["level"]:
-                need[i] = 6.2
-    H = defaultdict(float); near = defaultdict(list)
-    for i, r in enumerate(roads):
-        near[r["n0"]].append((r["n1"], L[i].length)); near[r["n1"]].append((r["n0"], L[i].length))
-    import heapq
-    G = .05
-    h = []
-    for i in need:
-        for n in (roads[i]["n0"], roads[i]["n1"]):
-            if H[n] < 6.2: H[n] = 6.2; h.append((-6.2, n))
-    heapq.heapify(h)
-    while h:
-        v, n = heapq.heappop(h); v = -v
-        if v < H[n]: continue
-        for m, d in near[n]:
-            if v - d * G > H[m] + .01: H[m] = v - d * G; heapq.heappush(h, (-H[m], m))
-    n = 0
-    for i, r in enumerate(roads):
-        a, b = H[r["n0"]], H[r["n1"]]
-        nodes[r["n0"]][1], nodes[r["n1"]][1] = a, b
-        if a <= 0 and b <= 0: continue
-        n += 1
-        l = L[i]; D = l.length
-        fine = [l.interpolate(min(D, k * 8)) for k in range(int(D / 8) + 1)]
-        q = [(p.x, p.y) for p in fine]
-        if math.dist(q[-1], r["p"][-1]) > 1: q.append(r["p"][-1])
-        else: q[-1] = r["p"][-1]
-        r["p"] = q; s = 0; r["h"] = []
-        for k, p in enumerate(q):
-            if k: s += math.dist(q[k - 1], p)
-            y = max(0, a - s * G, b - (D - s) * G)
-            if i in need: y = 6.2
-            r["h"].append(y)
-    print(f"  {len(need)} overpasses, {n} raised stretches")
+            if k != i and {o["n0"], o["n1"]}.isdisjoint({r["n0"], r["n1"]}) and o["level"] < r["level"]: over[i].append(k)
+    c.land.lay(nodes, roads, over)
+    c.land.decks(nodes, roads, over)
+    c.low = []  # what lies on the ground: of a raised road only its ends
+    for r in roads:
+        if max(r["h"]) < .03: r["h"] = [0.0] * len(r["p"]); c.low.append(r); continue
+        run = []
+        for p, h in [*zip(r["p"], r["h"]), (None, 9)]:
+            if h < .3: run.append(p); continue
+            if len(run) > 1: c.low.append(dict(r, p=run, h=[0.0] * len(run)))
+            run = []
 
 
 # ---- areas ----
@@ -399,7 +376,7 @@ def buildings(c, roads):
     core = 1000 * c.cfg.get("core_km", .8)
     old = [(*c.xy(q[0], q[1]), 1000 * q[2]) for q in c.cfg.get("old", [])] or [(0, 0, 3 * core)]  # where the houses date from before the cars: middle and km
     # Nothing stands in the street: outlines and road widths are both a little off, and some buildings bridge a road. What lies on it is cut away.
-    street = [r for r in roads if not r["tunnel"] and not r["bridge"] and max(r["h"]) < .3]
+    street = [r for r in c.low if not r["tunnel"] and not r["bridge"]]
     kerb = [LineString(r["p"]).buffer(r["hw"] + 1, cap_style=2, quad_segs=3) for r in street]
     kt = STRtree(kerb)
     lane = [(l, w) for l, w in c.lanes if l.length > 12]
@@ -619,7 +596,7 @@ def tile(ij):
     b = box(x0, z0, x0 + T, z0 + T); M = b.buffer(42, join_style=2); out = bytearray()
     U = lambda l: cut(unary_union([g if g.is_valid else g.buffer(0) for g in l]), M) if l else Polygon()
     rd = pick("road", M)
-    low = [r for r in rd if max(r["h"]) < .3]
+    low = rd
     def bufs(l, d=0): return [LineString(r["p"]).buffer(r["hw"] + d, quad_segs=6) for r in l]
     road = U(bufs(low))
     road = road.buffer(3.2, quad_segs=4).buffer(-3.2, quad_segs=4)  # round kerbs where roads meet
@@ -675,15 +652,15 @@ def tile(ij):
     take(SAND, U(pick("sand", M))); take(PITCH, U(pick("pitch", M))); take(SAND, dirt); take(WOOD, U(pick("wood", M))); take(GRASS, green)
     take(PAVED, less(hard, U(pick("wood", M)))); take(FARM, U(pick("farm", M))); take(YARD, home)
     lay.append((GRASS, left))
-    if not dk.is_empty: lay.append((WATER, cut(dk, b)))
+    if not dk.is_empty: lay += [(WATER, cut(dk, b)), (SOFFIT, cut(dk, b))]
     V = defaultdict(lambda: ([], []))
     q16 = lambda p: (int(round((p[0] - x0) * Q)), int(round((p[1] - z0) * Q)))
     ras = np.full((32, 32), GRASS, np.uint8)
     cx, cz = np.meshgrid(x0 + (np.arange(32) + .5) * CELL, z0 + (np.arange(32) + .5) * CELL)
-    for k, g in lay:
-        v, ix = V[k]
+    for n, (k, g) in enumerate(lay):
+        v, ix = V[k]; under = not dk.is_empty and n >= len(lay) - 2
         g = g.simplify(.06, preserve_topology=True)
-        if k != WATER or dk.is_empty or g is not lay[-1][1]:
+        if not under:
             shapely.prepare(g); ras[shapely.contains_xy(g, cx, cz)] = k
         for p in polys(g):
             R = [np.array(p.exterior.coords)[:-1]] + [np.array(h.coords)[:-1] for h in p.interiors]
@@ -722,7 +699,8 @@ def tile(ij):
     soft = None if no_kerb.is_empty else less(box(x0 - 41, z0 - 41, x0 + T + 41, z0 + T + 41), no_kerb)
     nb = box(x0 - 41, z0 - 41, x0 + T + 41, z0 + T + 41)
     # no bank under a deck, it would stick out of the asphalt; no parapet across the ends of a bridge
-    E = [edge(cut(lots, nb), soft), edge(cut(water, nb), None if dk.is_empty else less(nb, dk.buffer(.05))), edge(cut(dk, nb), water.buffer(-.3)) if not dk.is_empty else []]
+    E = [edge(cut(lots, nb), soft), edge(cut(water, nb), None if dk.is_empty else less(nb, dk.buffer(.05))), edge(cut(dk, nb), water.buffer(-.3)) if not dk.is_empty else [],
+         edge(cut(water, nb), dk.buffer(.05)) if not dk.is_empty else []]  # last: the banks a deck rests on
     for e in E: out += struct.pack("<I", len(e)) + np.array(e, "<i2").tobytes()
     # buildings whose middle is here
     bl = []; sh = []
@@ -737,7 +715,7 @@ def tile(ij):
         for e, u, k_, t_, ch_ in G.seats.get(id(B_), []):  # corners may have been dropped: its wall is the one with the same middle
             m = q16((ends[e] + ends[e + 1]) / 2); w = min(range(len(P)), key=lambda n: math.dist(mid[n], m))
             sh.append((len(bl), w, 255 - int(u * 255), ord(shops.KINDS[k_][0].upper() if ch_ else shops.KINDS[k_][0]), G.sid.get(t_, 0)))
-        bl.append(struct.pack("<BBHHHHIBHB", k, fl, min(65535, int(H * 100)), int(y0 * 100), G.lid[lk], seed, front, main, G.sid.get(nm, 0), len(P)) + np.array(P, "<i2").tobytes() +
+        bl.append(struct.pack("<BBHHhHHIBHB", k, fl, min(65535, int(H * 100)), int(y0 * 100), int(round(G.base[x, z] * 100)), G.lid[lk], seed, front, main, G.sid.get(nm, 0), len(P)) + np.array(P, "<i2").tobytes() +
                   struct.pack("<B", len(cp)) + b"".join(struct.pack("<B", len(q)) + bytes(q) for q in cp))
     out += struct.pack("<H", len(bl)) + b"".join(bl)
     out += struct.pack("<H", len(sh)) + b"".join(struct.pack("<HBBBH", *q) for q in sorted(sh))
@@ -761,7 +739,7 @@ def tile(ij):
     scatter(layer(WOOD), 6.8, 5, .85, (120, 255)); scatter(layer(YARD), 15, 5, .42, (70, 200)); scatter(layer(GRASS), 26, 5, .22, (90, 220))
     scatter(cut(layer(GRASS), U(pick("park", b))), 11, 5, .5, (150, 255))  # a park is mostly old trees
     for r in pick("road", M):  # street trees, in the verge or just behind the pavement
-        if r["core"] or r["tunnel"] or max(r["h"]) > .3 or not G.town(r) or r["rank"] < 3: continue
+        if r["core"] or r["tunnel"] or not G.town(r) or r["rank"] < 3: continue
         aged = r["old"]; l = LineString(r["p"]); gap = 10.5 if aged else 15
         for sd in (-1, 1):
             for n in range(int((l.length - 24) / gap) + 1 if l.length > 30 else 0):
@@ -792,7 +770,7 @@ def main():
     global G
     name = sys.argv[1]; t0 = time.time()
     say = lambda *a: print(f"[{time.time() - t0:5.1f}s]", *a, flush=True)
-    c = G = load(name); say(len(c.el), "elements,", c.nx, "x", c.nz, "tiles")
+    c = G = load(name); c.land = hills.Land(c, name, ROOT); say(len(c.el), "elements,", c.nx, "x", c.nz, "tiles")
     biz = [q for q in c.el if shops.wanted(q.get("tags", {}))]
     shown, made = shops.name_all([q["tags"] for q in biz], c.cfg)
     say(len(biz), "businesses,", len(made), "chains with", sum(m[1] for m in made.values()), "branches,", sum(s is None for s in shown), "left out")
@@ -801,6 +779,7 @@ def main():
         print("own names:", " | ".join(sorted({s[1] for s in shown if s and not s[2]}))); return
     nodes, roads = graph(c); say(len(nodes), "junctions,", len(roads), "roads,", sum(n[3] for n in nodes), "with signals")
     A = areas(c); c.lanes = A["service"]; B = buildings(c, roads); say(len(B), "buildings")
+    c.land.level([b[0] for b in B if b[1] & 63 == POLICE]); c.land.water([q for g in A["water"] for q in polys(g)], A["stream"]); c.base = c.land.floors(B); say("the lie of the land")
     at = []
     for q, s in zip(biz, shown):
         if not s: continue
@@ -836,6 +815,8 @@ def main():
     for r in roads:  # streets paved with stone: a name and a circle it applies in (place, km)
         m = r["p"][len(r["p"]) // 2]
         r["sett"] = any(r["name"] == q["name"].upper() and math.dist(m, c.xy(*q["at"])) < 1000 * q["km"] for q in c.cfg.get("setts", []))
+    own = {(r["n0"], r["n1"], r["ids"][0], len(r["ids"])): r for r in roads}
+    for r in c.low: r.update({k: v for k, v in own[r["n0"], r["n1"], r["ids"][0], len(r["ids"])].items() if k not in ("p", "h")})
     c.town = lambda r: r["town"]
     deg = defaultdict(int)
     for r in roads:
@@ -844,7 +825,7 @@ def main():
     pos = {}
     rnds = [Point(c.xy(q["lat"], q["lon"])) for q in c.el if q["type"] == "node" and q.get("tags", {}).get("highway") == "turning_circle"]
     trees = [Point(c.xy(q["lat"], q["lon"])) for q in c.el if q["type"] == "node" and q.get("tags", {}).get("natural") == "tree"]
-    c.tree = {"road": tree(roads, lambda r: LineString(r["p"])), "bld": tree(B, lambda q: q[0]), "round": tree(rnds), "cross": tree(cross), "tree": tree(trees),
+    c.tree = {"road": tree(c.low, lambda r: LineString(r["p"])), "bld": tree(B, lambda q: q[0]), "round": tree(rnds), "cross": tree(cross), "tree": tree(trees),
 "fence": tree([(LineString([c.xy(*p) for p in l]), k == "hedge") for k in ("fence", "hedge") for _, l in opened(name, k) if len(l) > 1], lambda q: q[0]),
               "lu": tree(c.lu, lambda q: q[0])}
     for k in ("service", "stream", "path", "dirt"): c.tree[k] = tree(A[k], lambda q: q[0])
@@ -854,7 +835,7 @@ def main():
         s = s.encode("ascii", "ignore").decode()[:60]
         if s not in c.sid: c.sid[s] = len(S); S.append(s)
         return c.sid[s]
-    for r in roads: r["sid"] = sid(r["name"])
+    for r in (*roads, *c.low): r["sid"] = sid(r["name"])
     for b in B:
         if len(S) < 60000: c.sid[b[7]] = sid(public(b[7]))
     for v in seats.values():
@@ -924,8 +905,8 @@ def main():
             if b[0].buffer(.2).contains(q): break
             q = shapely.affinity.scale(q, .92, .92)
         r = np.array(q.exterior.coords)[:4]
-        h += struct.pack("<ffHH", b[2], b[10], b[4], c.lid[b[11]]) + r.astype("<f4").tobytes()
-    h += ov.tobytes()
+        h += struct.pack("<ffHH", b[2] + c.base[b[8], b[9]], b[10] + c.base[b[8], b[9]], b[4], c.lid[b[11]]) + r.astype("<f4").tobytes()
+    h += ov.tobytes() + c.land.pack()
     z = zlib.compress(bytes(h), 9)
     os.makedirs(ROOT + "/cities", exist_ok=True)
     p = f"{ROOT}/cities/{name}.city"

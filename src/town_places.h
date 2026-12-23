@@ -10,7 +10,7 @@ static vec3 townLotNear(vec3 p, float r) {
   for (int k = 0; k < 6000; k++) {  // outwards in a spiral
     const float a = k * 2.399963f, d = 9 * sqrtf((float)k);
     const vec3 q{p.x + cosf(a) * d, 0, p.z + sinf(a) * d};
-    if (gTown.rough(q.x, q.z) == TC_LOT && townLot(q, r)) return q;
+    if (gTown.rough(q.x, q.z) == TC_LOT && townLot(q, r)) return gTown.up(q);
   }
   return pavement(p);
 }
@@ -58,7 +58,7 @@ static void seatPlaces() {
   }
   int used = 0;
   for (auto &q : gTown.poi)
-    if (q.kind == 6 && used < SPOT_N - 1) SPOTS[++used].p = {q.p.x, 1, q.p.y}, SPOTS[used].name = *gTown.text(q.name) ? gTown.text(q.name) : "SKATE PARK";
+    if (q.kind == 6 && used < SPOT_N - 1) SPOTS[++used].p = gTown.up({q.p.x, 1, q.p.y}), SPOTS[used].name = *gTown.text(q.name) ? gTown.text(q.name) : "SKATE PARK";
   SPOTS[0].p = pavement(startAt() + vec3{12, 0, 14}) + vec3{0, .86f, 0};
   SPOTS[0].name = "THE SQUARE";
   for (int i = used + 1; i < SPOT_N && !gTown.district.empty(); i++) {

@@ -993,7 +993,7 @@
       m.st = S(0x7c766c, M_PLY, .8f);
       m.bbox({A, y - .12f, z0}, {A + D, y, z1}, 1);
       m.st = S(0x8c8a82, M_STONE, .9f, 0, .4f);
-      m.bbox({A, 0, z0 + .1f}, {A + D - .12f, y - .1f, z1 - .1f}, 1);
+      m.bbox({A, -1.2f, z0 + .1f}, {A + D - .12f, y - .1f, z1 - .1f}, 1);
       m.st = trimF;
       m.bbox({A, top, z0 - .1f}, {A + D + .1f, top + .28f, z1 + .1f}, 1);
       m.st = roof;
@@ -1022,7 +1022,7 @@
             m.bbox({A + D - .25f, y + yy, q0}, {A + D - .19f, y + yy + .07f, q1}, 0);
           }
         m.st = S(0xa09c92, M_STONE, .85f, 0, 1);
-        for (int i = 0; i < 2; i++) m.bbox({A + D, 0, dz - .8f}, {A + D + .35f * (2 - i), y * (i + 1) / 3, dz + .8f}, 5);
+        for (int i = 0; i < 2; i++) m.bbox({A + D, -1.2f, dz - .8f}, {A + D + .35f * (2 - i), y * (i + 1) / 3, dz + .8f}, 5);
         lumpSolid(T.X, {A, 0, z0}, {A + D, y, z1}, SF_WOOD);
         lumpSolid(T.X, {A + D, 0, dz - .8f}, {A + D + .35f, y * .5f, dz + .8f}, SF_CONCRETE);
       }
@@ -1065,6 +1065,7 @@
       const TownLook &k = gTown.looks[q.look];
       const std::string s = k.get("type");
       const mat4 X = mAt({q.p.x, CURB, q.p.y}, q.yaw);
+      const Mark from = mark();
       const Finish P = S(k.ink("wall", 0xc0b8a4), M_STONE, .85f, 0, 1);
       if (s == "cenotaph") {  // stepped pylon with a tomb on top
         const float h = k.num("h", 11), w = k.num("w", 2.3f);
@@ -1132,6 +1133,7 @@
             if (i + 1 < n && y(i + 1) > 4.6f) bar({x(i), y(i), -z0}, {x(i + 1), y(i + 1), z0}, .04f), bar({x(i), y(i), z0}, {x(i + 1), y(i + 1), -z0}, .04f);
           }
       }
+      raise(from, gTown.lift(q.p.x, q.p.y));
     }
   }
   // ---- names of streets, set from single letters: a town has thousands of names and the atlas no room for them ----

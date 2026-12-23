@@ -110,7 +110,7 @@
     m.st = S(f.bg, M_PLAIN, .6f);
     for (float q : {-1.f, 1.f}) {
       const float a = q < 0 ? c - p : c + p - 1.1f;
-      m.bbox({a, 0, -.02f}, {a + 1.1f, door, z}, 16);
+      m.bbox({a, -1, -.02f}, {a + 1.1f, door, z}, 16);
       hold(m, {a, 0, 0}, {a + 1.1f, door, z}, SF_BRICK, false);
     }
     m.bbox({c - p, door, -.4f}, {c + p, top, z}, 0);

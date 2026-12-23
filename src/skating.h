@@ -1441,7 +1441,7 @@ struct Skater {
       else
         setY(g.y);
     }
-    if (pos.y < -12) bail("Lost");
+    if (pos.y < (gTown.on ? gTown.lift(pos) - 40 : 0) - 12) bail("Lost");
   }
   void grind_(const Input &in) {
     const Rail &q = W.rails[rail];
