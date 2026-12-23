@@ -930,7 +930,7 @@ void Saves::apply(const SaveData &d) {
   M.race = Race();
   M.done = M.told = (uint32_t)d.jobs;
   M.bought = d.bought;
-  player.look = dressed(shopping.outfit = d.outfit, shopping.hair = d.hair);
+  shopping.dress(d.outfit, d.hair);
   M.pitched = d.asked;
   M.raced = (uint32_t)d.races;
   M.beaten = (uint32_t)d.spots;

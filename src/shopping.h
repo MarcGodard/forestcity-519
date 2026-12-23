@@ -36,7 +36,9 @@ struct Shopping {
   int outfit = 0, hair = 0;
   vec3 mid{1e9f, 0, 0};
   float restT = 0;
-  Rng luck{4711};
+  Rng luck{(uint32_t)time(nullptr)};
+
+  void dress(int o, int h) { player.look = heroLook = dressed(outfit = o, hair = h); }
 
   static bool shut(char k, float h, int &at) {  // at: the hour it opens
     int a = 9, b = 21;
@@ -100,7 +102,7 @@ struct Shopping {
       return;
     }
     const auto offer = [&](const std::string &what, long price, bool need = true, const char *not_ = "") {
-      gDash.hint(need ? "E: " + what + ", $" + commas(price) + "  (" + name + ")" : name + ": " + not_, .2f);
+      if (gDash.tipT <= 0 || gDash.tip.compare(0, 7, "That is")) gDash.hint(need ? "E: " + what + ", $" + commas(price) + "  (" + name + ")" : name + ": " + not_, .2f);
       return need && gKeys.act && places.spend(price);
     };
     const auto heal = [&](float k) { hero.hp = std::min(1.f, hero.hp + k); };
@@ -131,10 +133,10 @@ struct Shopping {
         }
         break;
       case 'w':
-        if (offer("a new outfit", 45 + s / 7 % 10 * 15)) player.look = dressed(outfit = 1 + luck.i(9999), hair), sold("NEW CLOTHES", name);
+        if (offer("a new outfit", 45 + s / 7 % 10 * 15)) dress(1 + luck.i(9999), hair), sold("NEW CLOTHES", name);
         break;
       case 'h':
-        if (offer("a haircut", 25 + s / 7 % 4 * 5)) player.look = dressed(outfit, hair = 1 + luck.i(9999)), sold("LOOKING SHARP", name);
+        if (offer("a haircut", 25 + s / 7 % 4 * 5)) dress(outfit, 1 + luck.i(9999)), sold("LOOKING SHARP", name);
         break;
       case 's':
         if (offer("a baseball bat", 35, !hero.has[WP_BAT], "you have a bat already")) places.take(PU_BAT), sold("BATTER UP", name);
