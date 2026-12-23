@@ -15,6 +15,7 @@
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h)
 //   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it)
+//   geese=m, squirrel=m  so far before the nearest one, facing it
 //   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
 //   deeds  what the good deeds are doing, twice a second (give a span)
 //   inroad=k,n  part k of n: drives every lane and tells of anything solid but a prop on it, or a wall of a building over it
@@ -104,6 +105,10 @@ struct Take {
       ::W.stream(p, {0, 0, 0}, true);
       player.toFoot(onLand(p + vec3{0, 1, 0}), n[2] * PI / 180);
       mcam.yaw = cam.yaw = n[2] * PI / 180;
+    } else if ((c.what == "geese" || c.what == "squirrel") && wild.somebody(c.what == "geese").y > -40) {
+      const vec3 q = wild.somebody(c.what == "geese"), d = norm(flat(hero.p - q) + vec3{.01f, 0, 0});
+      player.toFoot(onLand(q + d * n[0] + vec3{0, 1, 0}), atan2f(-d.z, -d.x));
+      mcam.yaw = cam.yaw = hero.yaw;
     } else if (c.what == "tour") {  // every house for sale: in at the door, up the stairs, into every room
       int bad = 0, rooms = 0;
       for (auto &h : Homes::all()) {

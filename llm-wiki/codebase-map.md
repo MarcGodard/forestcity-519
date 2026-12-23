@@ -34,6 +34,7 @@ Trust the files over this table when they disagree.
 | `src/city_pack.h` | 4a | reading `cities/<name>.city`; picking the city (`GRIDLOCK_CITY`) |
 | `src/town_words.h` | — | every sign text and spoken line passes through `here()`; a city's `words` override New York's |
 | `src/map.h` | 4 | Midtown's real grid, 34th–60th Street, 12th Avenue to 1st |
+| `src/crossings.h` | — | where streets meet rails: tracks laid flat, how rough each crossing is (wheels, sounds) |
 | `src/wreck.h` | — | which buildings of a city pack are broken into or have come down |
 | `src/world_kit.h` | 5 | tiles built on worker threads; `struct Kit`, assembled from the `kit_*.inc` files |
 | `src/world_stream.h` | — | the loaded city: streaming tiles, lawn trees and fences per 64 m square |
@@ -42,14 +43,17 @@ Trust the files over this table when they disagree.
 | `src/vehicles.h` | 7 | cars, trucks, motorcycles, bicycles: one description and state (≈7,200 lines) |
 | `src/live_radio.h` | — | a city's real stations, beside its pack (`cities/<name>.radio`) |
 | `src/audio.h` | 8 | all synthesised sound and the music (≈6,300 lines) |
+| `src/living_sounds.inc` | 8 | goose, hiss, train horn and wheels, inside `struct Foley` |
 | `src/sim.h` | — | driving-realism settings for the player's car |
 | `src/crash.h` | 9 | rigid bodies on sprung wheels with a deformable node lattice: driving and crashing |
+| `src/trains.h` | — | trains of a city pack by date and hour: timetable with its sources, lines traced along the tracks, consists, gates and bell of the level crossings, where traffic waits, the holiday train |
 | `src/drivers.h` | 10 | computer drivers (`Pilot`) chasing, fleeing, racing |
 | `src/street_life.h` | 11 | the crowd: who is out, where they go, what they do |
 | `src/street_talk.inc` | 11 | what people say in a city pack (polite Londoners), in place of the New York lines in `street_life.h` |
 | `src/police.h` | 12 | wanted stars, officers, roadblocks, helicopter |
 | `src/skating.h` | 13 | 120 Hz skateboard simulation and tricks |
 | `src/player.h` | 14 | the player on foot, swimming, climbing, fighting, entering vehicles (≈5,200 lines) |
+| `src/wildlife.h` | — | geese of the river parks, squirrels, the December lights in Victoria Park, the player and a train; the birds sit behind the pigeons in `Snap::bird` |
 | `src/replay.h` | 15 | every tick recorded; Z replays; cameras |
 | `src/traffic.h` | 16 | road traffic: who appears where, which are real cars, junctions |
 | `src/places.h` | 17 | pickups, lost tapes, stunt jumps, spray shops, stalls |

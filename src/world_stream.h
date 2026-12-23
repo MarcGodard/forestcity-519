@@ -641,6 +641,7 @@ struct World {
   }
 
   void init(const std::function<void(float)> &show) {  // show: told now and then how far it has come
+    gCross.build();  // before anything is made of the rails
     gMap.build();
     loadWords();
     gAtlas.begin();
