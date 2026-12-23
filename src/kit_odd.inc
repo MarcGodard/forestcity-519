@@ -60,7 +60,7 @@
     std::vector<Lump> l;
     vec3 ink = rgb(0x6e482c);
     float k = .06f;     // how softly the next one joins
-    float grain = .16f;
+    float grain = .26f, tone = .62f;  // tone: oiled trunks are darker and browner than their inks look in the sun
     Clay &ball(vec3 c, vec3 r, vec3 fwd = {1, 0, 0}) {  // fwd: where its x points
       l.push_back({false, c, {}, r, qconj(qbasis(fwd, fabsf(fwd.y) > .95f * len(fwd) ? vec3{-1, 0, 0} : vec3{0, 1, 0})), k, ink});
       return *this;
@@ -146,6 +146,7 @@
           const float h = .015f, q0 = at(p, &col);
           const vec3 g{at(p + vec3{h, 0, 0}) - q0, at(p + vec3{0, h, 0}) - q0, at(p + vec3{0, 0, h}) - q0};
           m.st = f;
+          col = lerp(vec3{1, .93f, .84f} * dot(col, vec3{.3f, .59f, .11f}), col, lerp(.72f, 1.f, sat((tone - .62f) / .38f))) * tone;
           m.st.col = col * (1 + grain * sinf(p.x * 47 + 3 * sinf(p.y * 7)) * sinf(p.z * 41 + 2.5f * sinf(p.y * 9 + 1)) - grain * .5f * sat(-norm(g).y));
           id[ix(x, y, z)] = (int)m.vert(p, norm(g), {p.x + p.z, p.y});
         }
@@ -169,7 +170,7 @@
         }
     }
   };
-  static Finish varnish() { return S(0xffffff, M_PLAIN, .42f); }
+  static Finish varnish() { return S(0xffffff, M_PLAIN, .55f); }
   static mat4 sized(const mat4 &X, vec3 o, float s, float yaw = 0) {
     mat4 k;
     k.m[0] = k.m[5] = k.m[10] = s;
@@ -214,7 +215,7 @@
       m.quad({0, h, 0}, t[j], t[i], t[i]);
     }
   }
-  static constexpr unsigned OAK = 0x6e482c, OAK_DARK = 0x3e2a22, OAK_LIGHT = 0xa07c4c;
+  static constexpr unsigned OAK = 0x583f2c, OAK_DARK = 0x33251e, OAK_LIGHT = 0x866a48;
   // On his hind legs, 1.93 m. hand[0] is the left one (z < 0).
   static void bearClay(Clay &c, vec3 h0, vec3 h1, vec3 e0, vec3 e1, unsigned fur, bool foot = false) {
     c.ink = rgb(fur);
@@ -717,7 +718,7 @@
       }
       case OD_PANDAS: {
         slabRock(m, .8f, .85f, .28f, 0x8a8478, 41);
-        c.grain = .1f;
+        c.grain = .1f, c.tone = .95f;
         const vec3 orange = rgb(0x94602e), black = rgb(0x1c1a1a);
         for (int i = 0; i < 2; i++) {
           const float s = i ? 1.f : -1.f, k = i ? 1.f : .86f;
@@ -816,7 +817,7 @@
       }
       case OD_RHINO: {
         c.k = .22f;
-        c.grain = 0;
+        c.grain = 0, c.tone = 1;
         c.ink = rgb(0xa6abad);
         c.ball({-.3f, 1.05f, 0}, {1.12f, .52f, .58f}).ball({.55f, 1.2f, 0}, {.55f, .48f, .5f}).ball({-1.05f, 1.1f, 0}, {.56f, .54f, .54f});
         c.bone({.75f, 1.15f, 0}, {1.22f, .92f, 0}, .42f, .29f);
@@ -875,7 +876,7 @@
       }
       case OD_SEALION: {
         slabRock(m, 1.05f, .6f, .3f, 0xa8a49a, 51);
-        c.grain = .08f;
+        c.grain = .08f, c.tone = 1;
         c.k = .1f;
         c.ink = rgb(0x4a4c50);
         c.limb({{-.82f, .4f, 0}, {-.5f, .47f, 0}, {-.1f, .55f, 0}, {.16f, .82f, 0}, {.22f, 1.12f, 0}}, {.1f, .2f, .28f, .23f, .15f});
