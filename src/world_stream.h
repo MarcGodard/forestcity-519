@@ -14,8 +14,8 @@ struct Tile {
   GpuMesh mesh, glass, far;
   Kit *kit = nullptr;
   Cooked cm, cg;
-  // The lawn trees of one 64 m square in one mesh. Hundreds of them as things of their own cost milliseconds, most of it in the shadow maps; so they stand
-  // here, and a square is made anew when one of its trees is felled.
+  // The lawn trees and fences of one 64 m square in one mesh. Hundreds of them as things of their own cost milliseconds, most of it in the shadow maps; so they stand
+  // here, and a square is made anew when something in it is felled.
   struct Wood {
     GpuMesh m;
     Cooked c;
@@ -267,7 +267,7 @@ struct World {
     for (int k = 0; k < q.nrail; k++)
       for (auto &p : rails[q.rail0 + k].p) p.y = -1e6f;
   }
-  static bool inWood(int kind) { return kind >= PR_YARD && kind <= PR_BIG_END; }
+  static bool inWood(int kind) { return (kind >= PR_YARD && kind <= PR_BIG_END) || (kind >= PR_FENCE && kind <= PR_FENCE_END); }
   std::vector<int> felled;  // since the last picture
   static int woodAt(const Tile &t, vec3 p) { return std::max(0, std::min(3, (int)((p.x - t.x0) / 64))) + 4 * std::max(0, std::min(3, (int)((p.z - t.z0) / 64))); }
   Cooked woodMesh(const Tile &t, const Prop *q, int n, int c) const {
