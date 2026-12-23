@@ -1323,6 +1323,7 @@ struct Player {
     o.steer = c.steer;
     o.lean = c.lean;
     o.driver = 0;
+    o.dent = (int16_t)c.dent;
     o.spinF = c.spin[0];
     o.spinR = c.spin[2];
     return riderSkel(o, look, 0);
@@ -2000,7 +2001,35 @@ struct Player {
       gDash.say("RELEASED", "You spent the night in the cells. It is nine in the morning.", 0xe8e4da, 4);
     }
   }
+  // What a crash does to him goes by the speed his car really loses in the moment after it, not by how fast it met whatever was in the way.
+  struct Knock {
+    int veh = -1;
+    vec3 was[4], v0;  // was: of the car, the last ticks
+    float mag = 0, t = -1;
+    bool front = false;
+  } knock;
+  void knocked() {
+    if (hero.veh < 0 || knock.veh != hero.veh) {
+      knock = Knock();
+      if ((knock.veh = hero.veh) >= 0)
+        for (vec3 &v : knock.was) v = cars.v[hero.veh].v;
+      return;
+    }
+    Vehicle &c = cars.v[hero.veh];
+    for (int i = 3; i > 0; i--) knock.was[i] = knock.was[i - 1];
+    knock.was[0] = c.v;
+    if (knock.t < 0 || (knock.t += DT) < .13f) return;
+    knock.t = -1;
+    const float jolt = std::min(knock.mag, len(knock.v0 - c.v) * 1.15f) * (c.s().mass > 4000 ? .55f : 1);
+    if (jolt > 8) hero.hurt((jolt - 8) * .008f);
+    if (hero.mode != PM_CAR || jolt <= 27 || !knock.front) return;
+    c.broken |= 1u << VP_GLASS_F;
+    sk = headFirst(seated(c, look), c.right());
+    fx.shards(c.at({c.s().half.x * .3f, c.s().cy + c.s().half.y * .6f, 0}), c.fwd() * 6, 40);
+    thrown(c.fwd() * (jolt * .62f) + vec3{0, 3.6f, 0}, c.right() * -2.5f);
+  }
   void events() {
+    knocked();
     for (auto &e : gEvents.last) {
       if (e.type == EV_BAIL && hero.veh >= 0 && e.who == hero.veh) {
         vec3 u = gBikes[hero.veh].fling * .95f;
@@ -2010,15 +2039,10 @@ struct Player {
         rag.over = car;
       } else if (e.type == EV_CRASH && hero.veh >= 0 && e.who == hero.veh) {
         Vehicle &c = cars.v[hero.veh];
-        const float jolt = e.mag * (c.s().mass > 4000 ? .55f : 1);
-        shake = std::max(shake, sat(jolt / 16));
-        if (jolt > 8) hero.hurt((jolt - 8) * .008f);
-        if (hero.mode == PM_CAR && jolt > 27 && dot(c.local(e.p), vec3{1, 0, 0}) > 0) {
-          c.broken |= 1u << VP_GLASS_F;
-          sk = headFirst(seated(c, look), c.right());
-          fx.shards(c.at({c.s().half.x * .3f, c.s().cy + c.s().half.y * .6f, 0}), c.fwd() * 6, 40);
-          thrown(c.fwd() * (e.mag * .62f) + vec3{0, 3.6f, 0}, c.right() * -2.5f);
-        }
+        shake = std::max(shake, sat(e.mag * (c.s().mass > 4000 ? .55f : 1) / 16));
+        if (knock.veh != hero.veh) continue;
+        if (knock.t < 0) knock.t = knock.mag = 0, knock.v0 = knock.was[3], knock.front = dot(c.local(e.p), vec3{1, 0, 0}) > 0;
+        knock.mag = std::max(knock.mag, e.mag);
       } else if (e.type == EV_PUNCH && e.who == PED_HERO && !hero.dead) {
         hero.hurt(e.mag * .02f);
         shake = std::max(shake, sat(e.mag * .12f));

@@ -4405,12 +4405,23 @@ struct CarArt {
   static vec3 hub(int k, int i, float susp) { return wheelHub(k, i, susp, nullptr); }
 };
 static CarArt carArt, carArt2;  // carArt2: the second police of a city pack; empty without one
+// Where a crash leaves the steering wheel: shoved at the driver, never through him.
+static vec3 helmPush(const VehSpec &s, const vec3 *d, vec3 helm) {
+  const vec3 seat = latticeAt(s, d, s.seat), p = latticeAt(s, d, helm) - seat;
+  return seat + p * std::min(1.f, .10f / std::max(len(p), 1e-4f));
+}
+static vec3 seatPush(const VehS &o) { return o.dent >= 0 ? latticeAt(VEH[o.kind], gDents.d[o.dent].d, VEH[o.kind].seat) : vec3{0, 0, 0}; }
 // Joints of a car's driver in the world, from the snapshot alone.
 static Skel driverSkel(const VehS &o) {
-  Skel k = CarArt::sit(carArt.info[o.kind], VEH[o.kind].seat, o.steer * 3, false);
-  vec3 push{0, 0, 0};
-  if (o.dent >= 0) push = latticeAt(VEH[o.kind], gDents.d[o.dent].d, VEH[o.kind].seat);
-  for (auto &j : k.j) j = o.p + qrot(o.q, j + push);
+  auto f = carArt.info[o.kind];
+  vec3 seat = VEH[o.kind].seat;
+  if (o.dent >= 0) {  // wheel gets shoved further than seat: hands follow wheel
+    const auto *d = gDents.d[o.dent].d;
+    f.helm += helmPush(VEH[o.kind], d, f.helm);
+    seat += seatPush(o);
+  }
+  Skel k = CarArt::sit(f, seat, o.steer * 3, false);
+  for (auto &j : k.j) j = o.p + qrot(o.q, j);
   return k;
 }
 

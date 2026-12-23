@@ -2379,7 +2379,6 @@ struct BikeSim {  // one tick of one bike
   void shove(Vehicle &o, vec3 w, vec3 at, float vn) {
     const VehSpec &e = o.s();
     const bool car = e.cls == VC_CAR;
-    if (vn > 3 && c.driver >= 0) gEvents.push(EV_CRASH, at, vn, o.id, c.driver);
     if (vn > (car ? 4.f : 1.f)) {
       if (o.mode == VM_RAIL) {
         o.lane = -1;
@@ -2392,8 +2391,9 @@ struct BikeSim {  // one tick of one bike
     const bool moves = o.mode == VM_SIM;
     const float j = vn * 1.12f / (1 / s.mass + (moves ? 1 / e.mass : 0.f));
     pushed = w * (j / s.mass);
+    if (vn > 3 && c.driver >= 0) gEvents.push(EV_CRASH, at, o.id == hero.veh ? j / e.mass : vn, o.id, c.driver);  // the player: what he feels of it in there; law and witnesses go by how hard it was rammed
     if (vn > 4 && car) {
-      cars.hurt(o.id, at, -w, std::min(.2f, vn * .009f * std::min(1.f, .35f + s.mass / 260)), c.driver);
+      cars.hurt(o.id, at, -w, std::min(s.mass / 1500, vn * .009f * std::min(1.f, .35f + s.mass / 260)), c.driver);
       o.w.y += dot(cross(at - o.p, w * -j), vec3{0, 1, 0}) / (e.mass * e.half.x * e.half.x * .6f);
     }
     if (moves) o.v -= w * (j / e.mass);
@@ -4593,7 +4593,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     if (Z < 32) {
       mat4 sc;
       sc.m[0] = sc.m[5] = sc.m[10] = f.helmR;
-      R.inst(&A.helm, in(f.helm) * mQuat(qmul(qaxis({0, 0, 1}, -f.helmTilt), qaxis({1, 0, 0}, -o.steer * 3))) * sc);
+      R.inst(&A.helm, X * mTrans(dn ? f.helm + helmPush(sp, dn, f.helm) : f.helm) * mQuat(qmul(qaxis({0, 0, 1}, -f.helmTilt), qaxis({1, 0, 0}, -o.steer * 3))) * sc);
     }
     if (mine && f.dialS.x > 0) {  // speed, revs, fuel, water, volts, oil: middle and radius as CarSigns::dials prints them
       const float run = o.engine ? 1.f : 0, kmh = fabsf(dot(s.vel, qrot(o.q, {1, 0, 0}))) * 3.6f;

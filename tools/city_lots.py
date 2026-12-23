@@ -8,7 +8,8 @@ import shapely
 from shapely.geometry import LineString, Polygon, box
 from shapely.ops import unary_union
 
-W, D, HALF = 2.6, 5.3, 3.1  # a stall, and half an aisle
+W, D, HALF = 2.8, 5.5, 3.4  # a stall, and half an aisle: a 5.3 m sedan backs out in one go. W, D also in TownStalls (city_pack.h)
+STEP = 2 * (D + HALF)  # two rows and their aisle
 
 
 def quads(x, z, ux, uz, s, k, d0=0.0, d1=D, slim=.06):
@@ -48,7 +49,7 @@ def rows(lot, aisles, ways, solid, doors):
             ux, uz = (b[0] - a[0]) / L, (b[1] - a[1]) / L; n = int(L / W); lead = (L - n * W) / 2
             for s in (1, -1):
                 best = None
-                for h in (HALF, HALF + .7, HALF - .4):  # the line is not always in the middle of its aisle
+                for h in (HALF, HALF + .7, HALF - .2):  # the line is not always in the middle of its aisle
                     x, z = a[0] + ux * lead - uz * s * h, a[1] + uz * lead + ux * s * h
                     q = quads(x, z, ux, uz, s, range(n)); ok = shapely.contains_properly(free, q)
                     if taken: ok &= ~shapely.intersects(unary_union(taken), q)
@@ -68,13 +69,13 @@ def rows(lot, aisles, ways, solid, doors):
             u = e / L; v = np.array([-u[1], u[0]]); cu, cv = E @ u, E @ v; n = int((cu.max() - cu.min()) / W)
             if n < 2 or n > 400: continue
             for ph in range(6):
-                got = []; tot = 0; y = cv.min() - 11 + ph * 17 / 6
+                got = []; tot = 0; y = cv.min() - 11 + ph * STEP / 6
                 while y < cv.max():
-                    for s, y0 in ((-1, y + D), (1, y + D + 6.4)):  # backs to the row before and the row behind
+                    for s, y0 in ((-1, y + D), (1, y + D + 2 * HALF)):  # backs to the row before and the row behind
                         x, z = u * cu.min() + v * y0
-                        q = quads(x, z, *u, s, range(n)); ok = shapely.contains_properly(part, q) & shapely.contains_properly(clear, quads(x, z, *u, -s, range(n), 0, 5.8))
+                        q = quads(x, z, *u, s, range(n)); ok = shapely.contains_properly(part, q) & shapely.contains_properly(clear, quads(x, z, *u, -s, range(n), 0, 2 * HALF - .4))
                         for i, m in runs(ok): got.append((x, z, *u, s, i, m)); tot += m
-                    y += 17
+                    y += STEP
                 if tot > best[0]: best = (tot, got)
         for g in best[1] or []: add(*g)
     for r in out:  # nearest to the doors

@@ -25,6 +25,7 @@ from shapely.ops import polygonize
 
 import city_hills as hills
 import city_lots as lots
+import city_places as places
 import city_roads as survey
 import city_shops as shops
 
@@ -1006,7 +1007,10 @@ def main():
     name = sys.argv[1]; t0 = time.time()
     say = lambda *a: print(f"[{time.time() - t0:5.1f}s]", *a, flush=True)
     c = G = load(name); c.land = hills.Land(c, name, ROOT); say(len(c.el), "elements,", c.nx, "x", c.nz, "tiles")
-    biz = [q for q in c.el if shops.wanted(q.get("tags", {}))]
+    more = places.load(ROOT, name, c.el)
+    way = [LineString([c.xy(g["lat"], g["lon"]) for g in q["geometry"]]) for q in c.el if q["type"] == "way" and q.get("tags", {}).get("highway") in ("primary", "secondary", "tertiary")]; mt = STRtree(way)
+    c.el += [q for q in more if q["street"] and len(mt.query(Point(c.xy(q["lat"], q["lon"])), predicate="dwithin", distance=45))]  # those make a shop of the house they are in, the others do not
+    biz = [q for q in c.el if shops.wanted(q.get("tags", {}))]; n = {q["id"] for q in biz}; biz += [q for q in more if q["id"] not in n and shops.wanted(q["tags"])]
     shown, made = shops.name_all([q["tags"] for q in biz], c.cfg)
     say(len(biz), "businesses,", len(made), "chains with", sum(m[1] for m in made.values()), "branches,", sum(s is None for s in shown), "left out")
     if "--chains" in sys.argv:
@@ -1034,6 +1038,9 @@ def main():
         g = Point(c.xy(q["lat"], q["lon"])) if q["type"] == "node" else geom(c, q)
         if g is None: continue
         p = g if q["type"] == "node" else g.representative_point()
+        if str(q["id"])[0] == "o":  # from home, says the map
+            i = min(bt0.query(g.buffer(14)), key=lambda i: B[i][0].distance(g), default=None)
+            if i is None or B[i][1] & 63 in (HOUSE, SHED, FLATS): continue
         if shops.public(q["tags"]) and "building" not in q["tags"] and q["type"] != "node":  # a school is mapped as its grounds: the name goes on the largest house there
             on = [i for i in bt0.query(g, predicate="intersects") if B[i][0].centroid.within(g)]
             if not on: continue
@@ -1150,7 +1157,7 @@ def main():
             if n % 2000 == 1999: say(n + 1, "of", len(jobs))
     st = lambda s: struct.pack("<H", len(s.encode())) + s.encode()
     h = bytearray()
-    h += st(nm) + st(c.cfg.get("tag", "")) + st("Map data (c) OpenStreetMap contributors, ODbL")
+    h += st(nm) + st(c.cfg.get("tag", "")) + st("Map data (c) OpenStreetMap contributors, ODbL. Places (c) Overture Maps Foundation")
     h += st("".join(f"{k}={v}\n" for k, v in [*c.cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in c.cfg.get("palette", {}).items()), *(("word", f"{k}|{v}") for k, v in c.cfg.get("words", {}).items())]))
     h += struct.pack("<H", len(L)) + b"".join(st(s) for s in L)
     h += struct.pack("<H", len(things)) + b"".join(struct.pack("<Hfffff", *q) for q in things)

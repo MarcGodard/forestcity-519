@@ -6,6 +6,7 @@
 //   look=dx,dy  mouse, points a second        v=speed   pushes the player or his vehicle along its nose, m/s
 //   put=kind,ahead,right,yaw,speed  a vehicle beside the player; speed > 0 gives it a rider    ride=kind  a new vehicle under the player
 //   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m
+//   stall  puts him in the middle of the nearest row of a parking lot, facing in
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h)
@@ -55,7 +56,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "lane" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "lane" && c.what != "stall" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -175,6 +176,17 @@ struct Take {
         player.toFoot(p, atan2f(d.z, d.x));
         mcam.yaw = cam.yaw = hero.yaw;
         fprintf(stderr, "lane of %s, %.0f m left, %.0f km/h\n", gTown.on && gTown.road[gMap.lane[l].road].name >= 0 ? gTown.str[gTown.road[gMap.lane[l].road].name].c_str() : "a road", gMap.lane[l].len - at, gMap.lane[l].spd * 3.6f);
+      }
+    } else if (c.what == "stall") {
+      const TownStalls *b = nullptr;
+      const auto mid = [](const TownStalls &w) { return w.p + w.u * ((w.n / 2 + .5f) * w.W) + w.v * (w.D * .5f); };
+      const vec2 h{hero.p.x, hero.p.z};
+      for (auto &w : gTown.stalls)
+        if (w.n > 5 && (!b || len(mid(w) - h) < len(mid(*b) - h))) b = &w;
+      if (b) {
+        const vec2 q = mid(*b);
+        player.toFoot(onLand({q.x, gTown.lift(q.x, q.y) + 1, q.y}), atan2f(b->v.y, b->v.x));
+        mcam.yaw = cam.yaw = hero.yaw;
       }
     } else if (c.what == "clear") {
       for (auto &o : cars.v)

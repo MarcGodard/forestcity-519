@@ -1589,11 +1589,11 @@ struct ModeCam {
     sim.seat = hood && mode == 3 && !bike && !noCabin(vs->kind);
     sim.glass = hood && !bike && !player.lookBack;
     if (sim.seat) {
-      if (headIn != vs->kind) headIn = vs->kind, headAt = qrot(qconj(vs->q), s.sk.j[J_HEAD] - vs->p) + vec3{-.05f, .055f, 0}, was_ = s.vel, nod = {};
+      if (headIn != vs->kind) headIn = vs->kind, headAt = qrot(qconj(vs->q), s.sk.j[J_HEAD] - vs->p) + vec3{-.05f, .055f, 0} - seatPush(*vs), was_ = s.vel, nod = {};
       const vec3 acc = qrot(qconj(vs->q), (s.vel - was_) / std::max(dt, 1e-3f));
       was_ = s.vel;
       nod = damp(nod, vec3{clampf(acc.x * -.005f, -.05f, .07f), clampf(acc.y * -.003f, -.03f, .03f), clampf(acc.z * -.006f, -.06f, .06f)}, 5, dt);
-      eye = vs->p + qrot(vs->q, headAt + nod);
+      eye = vs->p + qrot(vs->q, headAt + nod + seatPush(*vs));  // sits where the crash left the seat
       const float back_ = player.lookBack ? PI * .86f : 0, a = freeT > 0 ? clampf(wrapPi(yaw - s.heading), -2.4f, 2.4f) : back_ + vs->steer * .45f * sat(1.4f - sp * .03f);
       const float p = freeT > 0 ? clampf(pitch, -.9f, .9f) : .075f;
       at = eye + qrot(vs->q, vec3{cosf(a) * cosf(p), -sinf(p), sinf(a) * cosf(p)}) * 6.f;

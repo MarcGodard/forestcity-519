@@ -59,7 +59,7 @@ FOOD = [("pizza", r"pizz"), ("burger", r"burger"), ("chicken", r"chicken|wings")
         ("asian", r"chin|sushi|japan|thai|viet|korea|asian|noodle|ramen|pho\b|wok"), ("grill", r"steak|grill|bbq|barbe|american|rib")]
 PUBLIC = {"library", "fire_station", "school", "college", "university", "community_centre", "townhall", "courthouse", "post_office", "arts_centre", "bus_station", "police"}
 SKIP = {"vacant", "erotic", "yes;vacant", "funeral_directors", "weapons"}
-RUDE = re.compile(r"FUCK|SHIT|CUNT|BITCH|\bASS\b|ARSE|DICK'?S\b|COCK\b|\bTIT|BOOB|\bSEX|PORN|XXX|NUDE|STRIP CLUB|\bADULT|WHORE|SLUT|\bCUM\b|NAZI|\bKKK\b|STAG SHOP|MASSAGE PARL|MANURE")
+RUDE = re.compile(r"FUCK|SHIT|CUNT|BITCH|\bASS\b|ARSE|DICK'?S\b|COCK\b|\bTIT|BOOB|\bSEX|PORN|XXX|NUDE|STRIP CLUB|\bADULT|WHORE|SLUT|\bCUM\b|NAZI|\bKKK\b|STAG SHOP|MASSAGE PARL|MANURE|FIREARM|\bGUNS?\b|\bDISNEY\b")
 PLAIN = ["MAIN", "CENTRAL", "UNION", "PARK", "NORTHSIDE", "CORNER", "MAPLE", "GRAND", "RIVERSIDE", "HILLTOP", "STATION", "GARDEN", "LAKESIDE", "SUNRISE", "MEADOW", "OLD MILL", "BRIDGE", "WESTWAY", "ELM", "JUBILEE"]
 CAP = 30
 
@@ -131,6 +131,17 @@ def wanted(t):
 def near(a, b): return a == b or (len(a) > 5 and len(b) > 5 and (a in b or b in a)) or (abs(len(a) - len(b)) < 6 and difflib.SequenceMatcher(None, a, b).ratio() > .84)
 
 
+class Names:
+    """Is one of many names like this one? near() for each would take minutes: how many letters they share says for most that they are not."""
+    ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    def __init__(s, L): s.L = list(L); s.n = np.array([len(r) for r in s.L]); s.M = np.array([s.count(r) for r in s.L]); s.long = "|".join(r for r in s.L if len(r) > 5); s.of = [r for r in s.L if len(r) > 5]
+    def count(s, r): return [r.count(c) for c in s.ABC]
+    def like(s, a):
+        if len(a) > 5 and (a in s.long or any(r in a for r in s.of)): return True
+        k = np.flatnonzero((np.abs(s.n - len(a)) < 6) & (2 * np.minimum(s.M, s.count(a)).sum(1) > .84 * (s.n + len(a))))
+        return any(near(a, s.L[i]) for i in k)
+
+
 def name_all(L, cfg):
     """L: tags of the wanted ones. Returns what to show for each, (kind, text, chain), and {invented: (kind, branches, names)}."""
     par = {}
@@ -156,7 +167,7 @@ def name_all(L, cfg):
         g = top(k)
         if g not in chain and not public(t):
             f = words_of(t["name"])
-            hit = [s for s in stem if s in f and (s in sure or kind_of(t) in kinds[stem[s]]) and (f.startswith(s) or len(s) > 9)]
+            hit = [s for s in stem if s in f and (s in sure or kind_of(t) in kinds[stem[s]]) and (f.startswith(s) or len(s) > 9 or s in sure and kind_of(t) in ("cars", "auto"))]  # "Airport Hyundai"
             if hit: g = stem[max(hit, key=len)]
         group.append(top(g) if g in par else g)
     chain = {top(k) for k in chain}
@@ -164,12 +175,12 @@ def name_all(L, cfg):
     for i, g in enumerate(group):
         if g in chain: by[g].append(i)
     real = {flat(t[k]) for t in L for k in ("name", "brand", "operator") if t.get(k)} | {flat(n) for n in cfg.get("chain_avoid", [])} | {flat(n) for n in cfg.get("chain_names", [])}
-    real.discard("")
+    real.discard(""); known = Names(real)
     words = cfg.get("chain_words", PLAIN)
     used, made, new = set(), {}, {}
     same = defaultdict(str)  # real names of a kind, run together: none of them may share the local word
     for t in L: same[kind_of(t)] += " " + fold(t.get("name", ""))
-    def good(n, k, w=None): return n not in used and len(n) <= 24 and not (w and re.search(rf"\b{re.escape(w)}\b", same[k])) and not any(near(flat(n), r) for r in real)
+    def good(n, k, w=None): return n not in used and len(n) <= 24 and not (w and re.search(rf"\b{re.escape(w)}\b", same[k])) and not known.like(flat(n))
     for g, I in sorted(by.items(), key=lambda q: (-len(q[1]), q[0])):
         short = min((L[i]["name"] for i in I), key=len)  # what the shop itself is, not its petrol pumps
         k = max(Counter(kind_of(L[i]) for i in I).items(), key=lambda q: (q[0] != "gas", any(kind_of(L[i]) == q[0] and L[i]["name"] == short for i in I), q[1]))[0]

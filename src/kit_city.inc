@@ -1529,6 +1529,9 @@
       if (shopNow) {
         m.st = S(s.bg, M_PLAIN, .55f);
         flatWall(m, x0 + .1f, x0 + w - .1f, sg, st, .1f);
+      } else if (gTown.on) {  // nobody knows who is in there: a plain board
+        m.st = S(rgb(trim) * .75f, M_PLAIN, .6f);
+        flatWall(m, x0 + .1f, x0 + w - .1f, sg, st, .1f);
       } else
         m.quadUV({x0 + .1f, sg, .1f}, {x0 + w - .1f, sg, .1f}, {x0 + w - .1f, st, .1f}, {x0 + .1f, st, .1f}, tFascia[k]);
       return;
@@ -1540,7 +1543,8 @@
            met = S(s.look == 1 || s.trade == 'q' ? 0x8a7444 : 0xa8acae, M_METAL, .35f, 0, .8f);
     m.st = pil;
     for (float q : {x0, b}) m.bbox({q, 0, -.3f}, {q + .28f, sg, .08f}, 16 | 4 | 8);
-    m.st = S(rgb(s.bg) * .82f, M_PLAIN, .55f);
+    const bool blank = gTown.on && !shopNow;  // nobody knows who is in there: windows under a plain board
+    m.st = S(blank ? rgb(trim) * .75f : rgb(s.bg) * .82f, M_PLAIN, .55f);
     m.bbox({x0 + .05f, sg, -.3f}, {x0 + w - .05f, st, .15f}, 16);
     m.st = pil;
     flatWall(m, x0, x0 + w, st, G);
@@ -1549,7 +1553,7 @@
     m.st = S({.82f, .82f, .82f}, M_SIGN, .5f, .05f, 1);
     if (shopNow)
       shopName(m, s.name, s.font, c, (sg + st) * .5f, .19f, w - .6f, .62f, s.fg);
-    else
+    else if (!blank)
       m.quadUV({c - sw * .5f, sg + .03f, fz}, {c + sw * .5f, sg + .03f, fz}, {c + sw * .5f, sg + .03f + sw / 8, fz},
              {c - sw * .5f, sg + .03f + sw / 8, fz}, tFascia[k]);
     if (shut) {
@@ -1561,15 +1565,16 @@
     if (dx - a > .2f) pane(a, dx, bh, -.12f);
     if (b - dx - dw > .2f) pane(dx + dw, b, bh, -.12f);
     pane(dx + .1f, dx + dw - .1f, .15f, -.75f);
-    m.st = S(rgb(s.trim) * .8f, M_PLAIN, .5f);
+    m.st = S(blank ? rgb(trim) * .6f : rgb(s.trim) * .8f, M_PLAIN, .5f);
     m.bbox({a, 0, -.2f}, {dx, bh, -.02f}, 16 | 4);
     m.bbox({dx + dw, 0, -.2f}, {b, bh, -.02f}, 16 | 4);
     m.st = dark;
     m.bbox({a, gt, -.2f}, {b, sg, .02f}, 16 | 8 | 3);
     m.quad({dx, .012f, -.02f}, {dx + dw, .012f, -.02f}, {dx + dw, .012f, -.8f}, {dx, .012f, -.8f});
     m.st = pil;
-    m.quad({dx, 0, -.02f}, {dx, 0, -.75f}, {dx, gt, -.75f}, {dx, gt, -.02f});
-    m.quad({dx + dw, 0, -.75f}, {dx + dw, 0, -.02f}, {dx + dw, gt, -.02f}, {dx + dw, gt, -.75f});
+    const float j0 = dx + .015f, j1 = dx + dw - .015f;  // clear of the ends of the boards under the windows
+    m.quad({j0, 0, -.02f}, {j0, 0, -.75f}, {j0, gt, -.75f}, {j0, gt, -.02f});
+    m.quad({j1, 0, -.75f}, {j1, 0, -.02f}, {j1, gt, -.02f}, {j1, gt, -.75f});
     m.quad({dx, gt - .03f, -.78f}, {dx + dw, gt - .03f, -.78f}, {dx + dw, gt - .03f, -.02f}, {dx, gt - .03f, -.02f});
     m.st = met;
     for (float q : {dx + .06f, dx + dw - .06f}) m.bbox({q - .05f, 0, -.78f}, {q + .05f, gt, -.70f}, 16 | 12);
@@ -1591,12 +1596,12 @@
       if (q > dx - .62f && q < dx + dw) continue;
       decal(m, {q, r.r(bh + .1f, 1.7f), -.112f}, {.52f, 0, 0}, {0, .72f, 0}, tPosters[r.i(12)]);
     }
-    if (strchr("rbyp", s.trade)) decal(m, {dx > c ? dx - .6f : dx + dw + .1f, 1.1f, -.10f}, {.5f, 0, 0}, {0, .42f, 0}, tMenuBoard);
-    if (r.chance(.45f)) {
+    if (!blank && strchr("rbyp", s.trade)) decal(m, {dx > c ? dx - .6f : dx + dw + .1f, 1.1f, -.10f}, {.5f, 0, 0}, {0, .42f, 0}, tMenuBoard);
+    if (!blank && r.chance(.45f)) {
       float q = dx > c ? a + .3f : b - 1.6f;
       decal(m, {q, 2.1f, -.105f}, {1.2f, 0, 0}, {0, .46f, 0}, tNeon[s.trade == 'n' && strstr(s.name, "NAIL") ? 18 : neon[tr]], .30f);
     }
-    if (strchr("dgrylnc", s.trade) && r.chance(.62f)) {  // awning, striped or plain with a scalloped edge
+    if (!blank && strchr("dgrylnc", s.trade) && r.chance(.62f)) {  // awning, striped or plain with a scalloped edge
       bool stripe = r.chance(.4f);
       int n = stripe ? std::max(5, (int)(w / .55f)) : std::max(3, (int)(w / 1.6f));
       float d = r.r(.9f, 1.3f);

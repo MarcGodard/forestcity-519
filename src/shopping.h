@@ -101,9 +101,14 @@ struct Shopping {
       if (foot) gDash.hint(name + " is closed. It opens at " + std::to_string(opens) + (opens < 12 ? " AM." : " PM."), .2f);
       return;
     }
-    const auto offer = [&](const std::string &what, long price, bool need = true, const char *not_ = "") {
-      if (gDash.tipT <= 0 || gDash.tip.compare(0, 7, "That is")) gDash.hint(need ? "E: " + what + ", $" + commas(price) + "  (" + name + ")" : name + ": " + not_, .2f);
+    const auto offer = [&](const std::string &what, long price, bool need = true, const char *not_ = "", const std::string &more = "") {
+      if (gDash.tipT <= 0 || gDash.tip.compare(0, 7, "That is")) gDash.hint(need ? "E: " + what + ", $" + commas(price) + more + "  (" + name + ")" : name + ": " + not_, .2f);
       return need && gKeys.act && places.spend(price);
+    };
+    const auto back = [&](bool changed) {  // his own again, for nothing
+      if (!changed || !gKeys.retry) return false;
+      gKeys.retry = false;
+      return true;
     };
     const auto heal = [&](float k) { hero.hp = std::min(1.f, hero.hp + k); };
     const bool hurt = hero.hp < .99f;
@@ -133,10 +138,12 @@ struct Shopping {
         }
         break;
       case 'w':
-        if (offer("a new outfit", 45 + s / 7 % 10 * 15)) dress(1 + luck.i(9999), hair), sold("NEW CLOTHES", name);
+        if (back(outfit)) dress(0, hair), sold("BACK TO NORMAL", name);
+        else if (offer("a new outfit", 45 + s / 7 % 10 * 15, true, "", outfit ? "   T: your own clothes back" : "")) dress(1 + luck.i(9999), hair), sold("NEW CLOTHES", name);
         break;
       case 'h':
-        if (offer("a haircut", 25 + s / 7 % 4 * 5)) dress(outfit, 1 + luck.i(9999)), sold("LOOKING SHARP", name);
+        if (back(hair)) dress(outfit, 0), sold("BACK TO NORMAL", name);
+        else if (offer("a haircut", 25 + s / 7 % 4 * 5, true, "", hair ? "   T: your own hair back" : "")) dress(outfit, 1 + luck.i(9999)), sold("LOOKING SHARP", name);
         break;
       case 's':
         if (offer("a baseball bat", 35, !hero.has[WP_BAT], "you have a bat already")) places.take(PU_BAT), sold("BATTER UP", name);

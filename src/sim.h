@@ -21,7 +21,7 @@ struct Sim {
   void feet(VehCtl &k, float v, float dt) {
     auto to = [&](float &x, float w, float up, float down) { x = w > x ? std::min(w, x + up * dt) : std::max(w, x - down * dt); };
     if (k.thr != 0) back = k.thr < 0;
-    to(gas, fabsf(k.thr), 2.6f, 6);
+    to(gas, fabsf(k.thr), back && v < 1 ? .22f : 2.6f, 6);  // backing up starts at a crawl: out of a parking spot
     to(brake, k.brk, 3.4f, 8);
     const float hands = lerp(3.4f, 1.7f, sat(fabsf(v) / 28));  // full lock takes longer at speed
     wheel += clampf(k.steer - wheel, -hands * dt * (k.steer * wheel < 0 || fabsf(k.steer) < .05f ? 1.9f : 1), hands * dt * (k.steer * wheel < 0 || fabsf(k.steer) < .05f ? 1.9f : 1));

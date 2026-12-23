@@ -86,7 +86,7 @@ struct TownHouse {
   std::vector<Shop> shop;  // in order along each wall
 };
 struct TownStalls {  // a row on a parking lot: from its corner p at the aisle along u, n places reaching along v
-  static constexpr float W = 2.6f, D = 5.3f;
+  static constexpr float W = 2.8f, D = 5.5f;
   vec2 p, u, v;
   int n;
   bool blue;  // starts with places for the disabled
