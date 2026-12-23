@@ -1226,8 +1226,11 @@
     const Finish paint = S(wall, M_PLAIN, .8f);
     MB m = mb();
     m.X = X;
-    m.st = S(floor, M_STONE, .4f, 0, .1f);  // smooth: no snow lies on it
+    m.st = S(floor, M_PLAIN, .3f);  // smooth: no snow lies on it, as it would on M_STONE
     m.quad({-.4f, 0, R}, {N, 0, R}, {N, 0, -L}, {-.4f, 0, -L});
+    m.st = S(rgb(floor) * .72f, M_PLAIN, .45f);
+    for (float x = 1.2f; x < N; x += 1.2f) m.quad({x, .012f, R}, {x + .025f, .012f, R}, {x + .025f, .012f, -L}, {x, .012f, -L});
+    for (float z = -L + 1.2f; z < R; z += 1.2f) m.quad({-.4f, .012f, z + .025f}, {N, .012f, z + .025f}, {N, .012f, z}, {-.4f, .012f, z});
     m.st = S(0xe4e4de, M_PLAIN, .9f, .05f);
     m.quad({B, C, -L}, {N, C, -L}, {N, C, R}, {B, C, R});
     auto side = [&](vec3 lo, vec3 hi) { lump(X, lo, hi, paint, 0), lumpSolid(X, lo, hi, SF_BRICK); };
@@ -1307,8 +1310,8 @@
     for (size_t i = 0; i < w.chair.size(); i++) {
       const vec3 q = w.chair[i];
       const float e = fabsf(q.y) < 1 ? 1.f : -1.f;  // which way it looks
-      box({q.x - .23f, .40f, q.z - .28f}, {q.x + .23f, .46f, q.z + .28f}, S(seat, M_CLOTH, .5f));
-      box({q.x - e * .25f - .03f, .46f, q.z - .28f}, {q.x - e * .25f + .03f, .92f, q.z + .28f}, S(seat, M_CLOTH, .5f));
+      box({q.x - .23f, .40f, q.z - .28f}, {q.x + .23f, .46f, q.z + .28f}, S(seat, M_PLAIN, .5f));
+      box({q.x - e * .25f - .03f, .46f, q.z - .28f}, {q.x - e * .25f + .03f, .92f, q.z + .28f}, S(seat, M_PLAIN, .5f));
       if (i % 3 == 0) box({q.x - .2f, 0, q.z - .02f}, {q.x + .2f, .40f, q.z + .02f}, steel);
       lumpSolid(X, {q.x - .28f, 0, q.z - .3f}, {q.x + .28f, .44f, q.z + .3f}, SF_METAL);
     }
@@ -1354,7 +1357,7 @@
       for (size_t i = 0; i < w.bay.size(); i++) {
         const float z = w.bay[i], hw = (L + R) / w.bay.size() * .5f;
         if (i) {
-          box({N - 3.4f, .35f, z - hw - .02f}, {N - .3f, 2.2f, z - hw + .02f}, S(i & 1 ? 0x8ab0a8 : 0x9ab4c8, M_CLOTH, .5f));
+          box({N - 3.4f, .35f, z - hw - .02f}, {N - .3f, 2.2f, z - hw + .02f}, S(i & 1 ? 0x8ab0a8 : 0x9ab4c8, M_PLAIN, .5f));
           lumpSolid(X, {N - 3.4f, 0, z - hw - .05f}, {N, 2.2f, z - hw + .05f}, SF_METAL);
         }
         box({N - 3.42f, 2.2f, z - hw}, {N - 3.38f, 2.24f, z + hw}, steel);
@@ -1367,12 +1370,12 @@
         if (i % 3 == 1) {  // somebody asleep in it
           MB m = mb();
           m.X = X;
-          m.st = S(0x7aa0b8, M_CLOTH, .5f);
+          m.st = S(0x7aa0b8, M_PLAIN, .5f);
           m.ball({N - 1.65f, .76f, z}, {.8f, .16f, .3f}, 14, 8);
           m.st = S(i & 2 ? 0xc89878 : 0x8a5a40, M_PLAIN, .5f);
           m.ball({N - .68f, .93f, z}, {.12f, .1f, .09f}, 10, 8);
         } else
-          box({N - 2.46f, .70f, z - .46f}, {N - 1.3f, .77f, z + .46f}, S(0x7aa0b8, M_CLOTH, .5f));
+          box({N - 2.46f, .70f, z - .46f}, {N - 1.3f, .77f, z + .46f}, S(0x7aa0b8, M_PLAIN, .5f));
         box({N - .25f, 1.5f, z + .7f}, {N, 1.95f, z + 1.2f}, dark);
         box({N - .27f, 1.56f, z + .76f}, {N - .25f, 1.89f, z + 1.14f}, S(0x40d070, M_GLOW, .4f, .2f));
         MB p = mb();
