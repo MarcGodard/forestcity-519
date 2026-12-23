@@ -624,6 +624,7 @@ struct Player {
     }
     float k = !ground ? 3.5f : w > .1f ? 22 : 17;
     if (slope.y < .72f) k = 5;
+    if (ground && Waters::onIce(hero.p)) k = w > .1f ? 3.2f : .9f;
     vec3 dv = to - hv;
     float l = len(dv);
     hv += l > k * dt ? dv * (k * dt / l) : dv;
@@ -1127,7 +1128,7 @@ struct Player {
 
   // One bullet from anybody's gun. by is a DriverKind (0 the player), self the pedestrian who fired it, or -1. Returns how far it went.
   // Goes past people on the shooter's own side, who know to keep out of the line of fire.
-  float bullet(vec3 o, vec3 d, float range, float dmg, int by, int self) {
+  float bullet(vec3 o, vec3 d, float range, float dmg, int by, int self, int *struck = nullptr) {  // struck: the vehicle it went into, or -1
     int sol = -1, car = -1, npc = -1;
     float t = W.sight(o, d, range, true);
     t = std::min(t, W.ray(o, d, t, true, &sol));
@@ -1159,6 +1160,7 @@ struct Player {
       hero.hurt(dmg * .3f);
       shake = std::max(shake, .25f);
     }
+    if (struck) *struck = car;
     vec3 at = o + d * t;
     float L = std::max(1.f, t);
     fx.add(o + d * .6f, d * 260, std::min(L / 260, .3f), .0045f, .003f, {8, 6, 3}, .9f, Fx::SPARK, 0);
@@ -1771,12 +1773,12 @@ struct Player {
       shake = std::max(shake, .07f);
       const vec3 way = norm(d + r.dir() * .0018f);
       int hit = -1;
-      const float reach = std::min(t, carsRay(m, way, 300, &hit, c.id)), got = bullet(m, way, std::min(300.f, t + 1), .8f, DR_PLAYER, -1);
-      const vec3 p = m + way * std::min(got, reach + .1f);
+      const float got = bullet(m, way, std::min(300.f, t + 1), .8f, DR_PLAYER, -1, &hit);
+      const vec3 p = m + way * got;
       if (bird) {
         air.hp -= .12f, fx.sparks(air.p, way * -3.f, 10);
       } else if (got < 299) {  // the round bursts: sparks and dust, no crater
-        if (hit >= 0 && got >= reach - .3f) cars.hurt(hit, p, way, .13f, DR_PLAYER);
+        if (hit >= 0) cars.hurt(hit, p, way, .13f, DR_PLAYER);
         fx.sparks(p, way * -3.f, 12);
         fx.dust(p - way * .15f, way * -1.2f + vec3{0, .6f, 0}, .35f);
       }
@@ -3407,9 +3409,7 @@ void Police::hear() {
       crime(.9f, 1, e.p);
       if (c && c->kind == VK_POLICE) crime(.5f, 2, e.p, true);
     } else if (e.type == EV_ENTER && me && c && (flies(c->kind) || c->kind == VK_LAV)) {
-      static uint32_t mine = 0;  // back into the one he came in: nobody minds
-      if (mine != c->gen) c->kind == VK_LAV ? raise(3.2f, 4), gDash.hint("This belongs to the army. The army has noticed.", 6) : raise(1.6f, 2);
-      mine = c->gen;
+      if (e.mag == 2) c->kind == VK_LAV ? raise(3.2f, 4), gDash.hint("This belongs to the army. The army has noticed.", 6) : raise(1.6f, 2);  // 2: a theft. Back into one he has stolen before: nobody minds
     }
     else if (e.type == EV_ENTER && me && c && c->kind == VK_POLICE && !c->stolen)
       crime(.5f, 2, e.p);

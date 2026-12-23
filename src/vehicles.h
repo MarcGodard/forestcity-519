@@ -5359,7 +5359,8 @@ struct Fx {
       }
     const vec3 water{.90f, .95f, 1.f}, steam{1.f, .985f, .965f};
     for (auto &e : W.emit) {
-      if (len(e.p - s.pos) > 95) continue;
+      if (e.kind >= Waters::E_JET) waterSpray(e, s.pos, dt);
+      if (e.kind >= Waters::E_JET || len(e.p - s.pos) > 95) continue;
       if (e.kind == 0) {  // open hydrant: loose drops around the jet, mist, and the splash on the road
         for (int i = rate(0, 420, dt); i > 0; i--) {
           vec3 v{r.r(-.50f, .50f), r.r(1.2f, 2.6f), r.r(4.4f, 6.1f)};
@@ -5508,8 +5509,13 @@ struct Fx {
       ta = t;
     }
   }
+#include "fx_water.inc"
   void streams(const View &v, vec3 f) {
     for (auto &e : W.emit) {
+      if (e.kind >= Waters::E_JET) {
+        waterStreams(e, v, f);
+        continue;
+      }
       vec3 d = e.p - v.eye;
       float L = len(d);
       if (L > 110 || dot(d, f) < -5) continue;
@@ -7472,7 +7478,7 @@ static float bodyTop(int kind, float x) {  // height of the outside at x along t
   if (kind == VK_BUS) return hi;
   if (flies(kind)) return hi;
   if (kind == VK_TANK) return fabsf(x - .1f) < 1.1f ? hi : 1.9f;
-  if (kind == VK_LAV) return fabsf(x - LAV_RING.x) < 1.1f ? hi : lerp(2.15f, 1.48f, smooth(1.2f, 3.8f, x));
+  if (kind == VK_LAV) return fabsf(x - LAV_RING.x) < 1.1f ? LAV_RING.y + .56f : x < 1.25f ? LAV_RING.y : LavArt::glacis(std::min(x, 3.86f), 0).y;
   if (kind == VK_TRUCK) return u > .92f ? lo : hi;
   if (kind == VK_VAN) return lerp(hi, lo, smooth(.62f, .84f, u));
   if (kind == VK_LIMO) return lerp(lerp(hi, lo, smooth(.48f, .66f, u)), lo, smooth(-.62f, -.78f, u));
@@ -7529,6 +7535,14 @@ static float carRay(const Vehicle &c, vec3 o, vec3 d, float best) {  // distance
     }
     if (t0 <= t1) best = std::min(best, t0);
   };
+  if (c.kind == VK_LAV) {  // hull, plates on its sides, the slope in front in slices, turret
+    box({-h.x, bot, -1.5f}, {h.x, belt, 1.5f});
+    box({-3.3f, 1.38f, -h.z}, {1.55f, 1.87f, h.z});
+    box({-h.x, belt - .05f, -1.42f}, {1.25f, LAV_RING.y, 1.42f});
+    for (float x = 1.25f; x < h.x - .1f; x += .2f) box({x, belt - .05f, -1.4f}, {x + .2f, bodyTop(c.kind, x + .1f), 1.4f});
+    box({LAV_RING.x - 1.2f, LAV_RING.y - .05f, -.95f}, {LAV_RING.x + .85f, LAV_RING.y + .56f, .95f});
+    return best;
+  }
   box({-h.x, bot, car ? -h.z : -h.z * .6f}, {h.x, car ? belt : hi, car ? h.z : h.z * .6f});
   if (car && hi - belt > .1f) {
     float f = h.x, b = -h.x;
@@ -7558,7 +7572,7 @@ static float carsGround(vec3 p, float yMax, int *who, int skip = -1) {  // top o
     if (c.id != skip && carNear(c, p, .1f) && c.s().cls == VC_CAR) {
       float o = c.p.y + 6, t = carRay(c, {p.x, o, p.z}, {0, -1, 0}, 12), h;
       if (t >= 12) continue;
-      if (c.up().y > .85f) {
+      if (c.up().y > .85f && c.kind != VK_LAV) {  // its boxes are true enough, and beside the turret one stands on the hull
         vec3 l = c.local({p.x, o - t, p.z});
         h = c.at({l.x, bodyTop(c.kind, l.x), l.z}).y;
       } else

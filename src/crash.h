@@ -1051,7 +1051,7 @@ static bool gives(int kind, float v, float m, float *lim = nullptr) {
   static const float need[] = {5,  6,    4,    3,   1.4f, .7f, 3, 1.6f, 0,    .8f,  2.5f, 7,  7,  7,    7.5f, 5.5f,
                                99, 2.6f, 2.2f, .4f, .2f,  2,   6, 4.5f, 1.4f, 1.4f, 1.4f, 6,  99, 2.4f, 3,  .3f, 1.6f,
                                4.5f, 4.5f, 6,  6,    8,    8,   28, 28,   28,   28,  28,  1.6f, 1.4f, 2.4f, 2.4f, 2.8f, 2.6f, 1, 3.2f, 4, 12, 12, 1.6f, 1.6f, 2.6f, 2.6f, 1, 2.8f, .4f, 6, 5,
-                               7.5f, 12, 12, 13, 13, 28, 5, 4, 7};
+                               7.5f, 12, 12, 13, 13, 28, 5, 4, 7, .4f};
   static_assert(sizeof need / sizeof *need == PR_COUNT, "one per kind of prop");
   float l = need[kind] * sqrtf(1700 / m);
   if (m > 20000) l = std::min(l, .02f);  // a tank leans on it until it goes
@@ -1208,6 +1208,8 @@ static float surfaceGrip(int sf) {
       return .95f;
     case SF_WATER:
       return .3f;
+    case SF_ICE:
+      return .13f;
     default:
       return 1;
   }
@@ -2330,7 +2332,7 @@ static WheelHit wheelProbe(vec3 hub, vec3 f, float R) {  // a wheel is round, so
   return o;
 }
 static float bikeGrip(int surf) {
-  float k = surf == SF_GRASS ? .62f : surf == SF_DIRT ? .72f : surf == SF_METAL ? .85f : 1.f;
+  float k = surf == SF_GRASS ? .62f : surf == SF_DIRT ? .72f : surf == SF_METAL ? .85f : surf == SF_ICE ? .2f : 1.f;
   return k * (1 - .28f * gEnv.wet * (surf == SF_WOOD ? 1.3f : 1));
 }
 static bool bikeNear(const Vehicle &c) { return len(c.p - hero.p) < 70; }  // close enough to hear and to see smoke
@@ -4474,7 +4476,7 @@ static void drawLav(const VehS &o, const mat4 &X, int at, float Z, bool burnt) {
   const mat4 T = X * mTrans(LAV_RING) * mQuat(qaxis({0, 1, 0}, -o.ex[0]));
   R.inst(&A[far_], T);
   R.inst(&A[2], T * mTrans(LAV_GUN - vec3{o.ex[2] * .10f, 0, 0}) * mQuat(qaxis({0, 0, 1}, o.ex[1])));
-  if (Z > 60) return;  // the wheels are part of the shape from there on
+  if (Z > 60 && !burnt) return;  // the wheels are part of the shape from there on, but not of a wreck's
   static struct Feet {
     uint32_t gen = 0, solids = 0;
     vec3 p;

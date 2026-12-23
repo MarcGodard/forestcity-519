@@ -5,7 +5,7 @@
 //     the player loaded and answers every question about the ground and walls.
 // ============================================================================
 
-enum Surf { SF_ASPHALT, SF_CONCRETE, SF_WOOD, SF_METAL, SF_BRICK, SF_GRASS, SF_DIRT, SF_WATER };
+enum Surf { SF_ASPHALT, SF_CONCRETE, SF_WOOD, SF_METAL, SF_BRICK, SF_GRASS, SF_DIRT, SF_WATER, SF_ICE };
 enum SolidType { SOL_BOX, SOL_WEDGE, SOL_QUARTER, SOL_CYL, SOL_POLY };
 struct Solid {
   SolidType t;
@@ -173,7 +173,7 @@ struct Ground {
 struct Emitter {
   int kind;
   vec3 p;
-};  // 0 hydrant, 1 fountain, 2 steam, 3 food cart smoke, 4 plain fountain plume, 5 lantern, 6 street lamp bulb
+};  // 0 hydrant, 1 fountain, 2 steam, 3 food cart smoke, 4 plain fountain plume, 5 lantern, 6 street lamp bulb, 10 up: water.h
 struct Shop {
   const char *name, *sub;
   unsigned bg, fg, trim;
@@ -249,6 +249,7 @@ enum PropKind {
   PR_SPRUCE_S,
   PR_CEDAR,
   PR_LOTLIGHT,  // on parking lots
+  PR_DRUM,     // orange, of road works
   PR_COUNT
 };
 static inline bool isPole(int k) { return k == PR_POLE || k == PR_POLELAMP || (k >= PR_POLE_NEW && k <= PR_POLELAMP_MAIN); }
@@ -294,7 +295,7 @@ static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"S
                                         {"FENCE", 40, 1.2f, 3, true}, {"NET", 6, 1.28f, 1, true}, {"LAMP POST", 110, .12f, 9, true}, {"LAMP POST", 90, .12f, 9, true},
                                         {"BUS SHELTER", 320, 1.8f, 2.9f, true},
                                         {"HYDRO POLE", 420, .17f, 11.2f, true}, {"HYDRO POLE", 440, .17f, 11.2f, true}, {"HYDRO POLE", 520, .18f, 13, true}, {"HYDRO POLE", 540, .18f, 13, true},
-                                        {"TREE", 900, .2f, 13, true}, {"TREE", 110, .12f, 6, true}, {"TREE", 60, .1f, 4, true}, {"LIGHT POLE", 130, .3f, 9, true}};
+                                        {"TREE", 900, .2f, 13, true}, {"TREE", 110, .12f, 6, true}, {"TREE", 60, .1f, 4, true}, {"LIGHT POLE", 130, .3f, 9, true}, {"DRUM", 9, .29f, 1, true}};
 
 struct Kit {
   Mesh mesh, glass;
@@ -505,4 +506,7 @@ struct Kit {
 #include "kit_shops.inc"
 #include "kit_wreck.inc"
 #include "kit_homes.inc"
+#include "kit_odd.inc"
+#include "kit_water.inc"
+#include "kit_roadside.inc"
 };

@@ -823,9 +823,19 @@ struct World {
       cv.notify_one();
     }
   }
+  // The rink melts in spring: its solids sink a kilometre, and come back with the winter.
+  void ice(vec3 p) {
+    if (fabsf(p.x + 112) > 300 || fabsf(p.z - 148) > 300 || !Waters::here()) return;
+    const float to = gEnv.season == Env::WINTER ? 1024.f : -1024.f;
+    near(-112, 148, 20, [&](int i, const Solid &) {
+      Solid &s = sol[i];
+      if (s.house == Waters::ICE && (s.yb > -500) != (to > 0)) s.y0 += to, s.ya += to, s.yb += to;
+      return false;
+    });
+  }
   // Keeps the right tiles loaded around p; v lets it look ahead. Call once per frame. With block set it finishes everything in range before returning.
   void stream(vec3 p, vec3 v, bool block = false) {
-    if (gTown.on) farStream(p, block), mend();
+    if (gTown.on) farStream(p, block), mend(), ice(p);
     for (;;) {
       std::vector<Tile *> want;
       int busy = 0;
@@ -892,6 +902,7 @@ struct World {
           if (!t->bank.vb && shovel-- > 0) {  // a millisecond each, so one to a picture
             Kit k;
             k.townBanks(gTown.get(t->a, t->b));
+            if (Waters::here() && t->dist({-112, 0, 148}) <= 0) k.rinkMesh();
             t->bank.commit(cook(k.mesh, 32));
           }
           if (t->bank.n && gTime - t->swap > SWAP) R.statics.push_back(&t->bank);

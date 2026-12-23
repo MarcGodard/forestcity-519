@@ -243,7 +243,9 @@ struct Game {
     shopping.step(DT);  // first: at the door of a shop E is for what it sells
     deeds.step(DT);
     greet(hero.p);
+    old86.step();
     casino.step(DT);
+    carvings.step(DT);
     estate.step(DT);  // before the bed upstairs, which is at the same door
     missions.step(DT);
     net.step(DT);
