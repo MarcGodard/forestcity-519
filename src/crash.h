@@ -1131,6 +1131,8 @@ static void driveCar(Shell &b, float dt) {
   Vehicle &c = *b.c;
   const VehSpec &s = c.s();
   const Feel &f = FEEL[c.kind];
+  const bool real = sim.drives(c.driver);
+  const float G_ = real ? 9.81f : CAR_G;  // everybody else keeps the planted feel the traffic is tuned for
   const float m = s.mass, sp = dot(c.v, b.X), side = dot(c.v, b.Z), a = fabsf(sp), T = suspTravel(c.kind);
   bool dead = c.wrecked || c.health <= 0 || c.wetT > 1.5f;
   vec3 up{0, 1, 0};
@@ -1144,12 +1146,12 @@ static void driveCar(Shell &b, float dt) {
     thr = 0;
   }
   c.thr = damp(c.thr, fabsf(thr), 12, dt);
-  c.v.y -= CAR_G * dt;
+  c.v.y -= G_ * dt;
   c.shiftT = std::max(0.f, c.shiftT - dt);
   // steering: as much lock as the tyres can use at this speed, quicker back to the middle, and into a slide by itself
   float wb = s.axF - s.axR, V = sqrtf(sp * sp + side * side), beta = V > 3 && c.gear > 0 ? atan2f(side, sp) * sat((V - 3) / 5) : 0,
-        lock = std::min(s.steer, atanf(wb * CAR_G * s.grip * 1.12f / std::max(a * a, 1.f)) + .055f), want = c.in.steer * lock;
-  if (sp > 3) want = clampf(want + clampf(beta * .62f, -.42f, .42f), -s.steer, s.steer);
+        lock = std::min(s.steer, atanf(wb * G_ * s.grip * 1.12f / std::max(a * a, 1.f)) + .055f), want = c.in.steer * lock;
+  if (sp > 3) want = clampf(want + clampf(beta * (real ? .30f : .62f), -.42f, .42f), -s.steer, s.steer);
   float quick = (fabsf(want) < fabsf(c.steer) || want * c.steer < 0 ? 11 : 6.5f) * f.turn;
   c.steer = damp(c.steer, want, quick, dt);
   // engine and automatic gearbox
@@ -1169,7 +1171,11 @@ static void driveCar(Shell &b, float dt) {
   else if (c.gear < 1)
     c.gear = 1;
   float vg = rev ? 9.5f : gearTop(s, f, c.gear), x = fabsf(fwd) / vg;
-  if (!rev && c.shiftT <= 0) {
+  if (real && sim.manual) {
+    const int g = clampf(c.gear + sim.shift, 1, f.gears);
+    if (!rev && sim.shift && g != c.gear && a < gearTop(s, f, g) * 1.08f) c.gear = g, c.shiftT = .22f;  // no gear that would tear the engine apart
+    if (c.driver == DR_PLAYER) sim.shift = 0;
+  } else if (!rev && c.shiftT <= 0) {
     if (x > .95f && c.gear < f.gears && a > vg * .7f) {
       c.gear++;
       c.shiftT = .17f;
@@ -1182,6 +1188,8 @@ static void driveCar(Shell &b, float dt) {
   if (thr != 0 && c.shiftT <= 0 && x < 1.03f) {
     float q = std::max(x, .3f);
     push = s.power * f.pull * 1000 * (.72f + .9f * q - .75f * q * q) / (.87f * vg) * thr * fine * (rev ? .55f : 1);
+    if (real) push *= .88f;  // what gearbox and accessories eat
+    if (real && sim.manual) push *= .35f + .65f * sat(x / .3f);  // labours in too high a gear
   }
   float idle = c.kind == VK_BUS || c.kind == VK_TRUCK ? 620 : 850,
         rpm = dead ? 0 : idle + (f.red - idle) * std::max(std::min(x, 1.08f), c.thr * .34f * (x < .35f));
@@ -1194,7 +1202,7 @@ static void driveCar(Shell &b, float dt) {
   int down = 0;
   bool bent = c.dent >= 0;
   for (int w = 0; w < 4; w++) {
-    N0[w] = m * CAR_G * (w < 2 ? -s.axR : s.axF) / wb * .5f;
+    N0[w] = m * G_ * (w < 2 ? -s.axR : s.axF) / wb * .5f;
     comp[w] = -1;
     c.contact[w] = false;
     if (c.broken >> (VP_WHEEL_FL + w) & 1 || b.Y.y < .3f) continue;
@@ -1222,7 +1230,7 @@ static void driveCar(Shell &b, float dt) {
     down++;
     float k = N0[w] / (SUSP_REST * T), z = comp[w];
     vec3 gp{hub[w].x, g[w].y, hub[w].z}, n = g[w].n, vc = b.vel(gp);
-    float vd = -dot(vc, n) / std::max(.4f, dot(b.Y, n)), cd = 2 * sqrtf(k * N0[w] / CAR_G) * (vd > 0 ? .30f : .46f), o = std::max(0.f, comp[w ^ 1]),
+    float vd = -dot(vc, n) / std::max(.4f, dot(b.Y, n)), cd = 2 * sqrtf(k * N0[w] / G_) * (vd > 0 ? .30f : .46f), o = std::max(0.f, comp[w ^ 1]),
           load = k * z + cd * vd + k * .16f * (z - o);
     if (z > T * .9f) load += k * 7 * (z - T * .9f);
     N[w] = clampf(load, 0, N0[w] * 6);
@@ -1231,10 +1239,10 @@ static void driveCar(Shell &b, float dt) {
     bool front = w < 2;
     float st = (front ? c.steer : 0) + c.toe[w], cs = cosf(st), sn = sinf(st);
     vec3 u = norm(projPlane(X * cs + Z * sn, n)), r = cross(u, n);
-    float vx = dot(vc, u), vy = dot(vc, r), hold = N0[w] / CAR_G / dt, over = N[w] / N0[w],
-          mu = s.grip * (front ? f.front : f.rear) * surfaceGrip(g[w].surf) * wet * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
+    float vx = dot(vc, u), vy = dot(vc, r), hold = N0[w] / G_ / dt, over = N[w] / N0[w],
+          mu = s.grip * (front ? f.front : f.rear) * surfaceGrip(g[w].surf) * wet * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .62f : .82f : 1.f) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
           F = mu * N[w];
-    float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = brk * s.brake * N[w] + (c.thr < .05f ? .045f : .012f) * N[w], fx_, fy;
+    float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = brk * s.brake * N[w] + (real && c.gear > 0 && c.shiftT <= 0 ? (front ? s.drive : 1 - s.drive) * (1 - sat(c.thr * 4)) * .10f * sat(x) * N[w] : 0) + (c.thr < .05f ? .045f : .012f) * N[w], fx_, fy;
     bool lock4 = c.in.hand && !front;
     float sl;
     if (lock4) {
@@ -1307,16 +1315,16 @@ static void driveCar(Shell &b, float dt) {
   auto yaw = [&](float r) { c.w -= b.Y * r; };
   float turn = -dot(c.w, b.Y);
   if (down >= 2) {  // the arcade part: the handbrake throws the tail round, and slides catch themselves unless the player keeps asking for them
-    if (c.in.hand && V > 4 && turn * c.in.steer < 1.7f) yaw(c.in.steer * 4.2f * f.hand * sat(V / 9) * dt);
-    if (!c.in.hand && V > 4) {
+    if (!real && c.in.hand && V > 4 && turn * c.in.steer < 1.7f) yaw(c.in.steer * 4.2f * f.hand * sat(V / 9) * dt);
+    if (!c.in.hand && V > 4 && !real) {
       const bool past = fabsf(beta) > 1.62f;
       const float al = past ? beta - sgn(beta) * PI : beta;  // past broadside he swings on round, tail first, instead of back
       yaw(clampf(al, -.8f, .8f) * 4.2f * sat(V / 12) * dt);
       if (!past && turn * beta < 0) yaw(-turn * std::min(1.f, sat((fabsf(beta) - .38f) * 3) * 11 * dt));
     }
-    float mx = CAR_G * s.grip * 1.3f / std::max(a, 5.f) + (c.in.hand ? 1.3f : .15f);
-    if (fabsf(turn) > mx) yaw(-sgn(turn) * std::min(fabsf(turn) - mx, 1.f) * 7 * dt);
-    if (fabsf(c.in.steer) < .05f) yaw(-turn * std::min(1.f, .9f + a * .03f) * dt);
+    float mx = G_ * s.grip * 1.3f / std::max(a, 5.f) + (c.in.hand ? 1.3f : .15f);
+    if (!real && fabsf(turn) > mx) yaw(-sgn(turn) * std::min(fabsf(turn) - mx, 1.f) * 7 * dt);
+    if (fabsf(c.in.steer) < .05f) yaw(-turn * (real ? .35f : std::min(1.f, .9f + a * .03f)) * dt);
   } else if (!down) {
     c.w += cross(b.Y, up) * (2.2f * std::max(0.f, b.Y.y) * dt);
     c.w *= 1 - .9f * dt;
@@ -1329,13 +1337,13 @@ static void driveCar(Shell &b, float dt) {
     if (c.flipT > (c.in.thr != 0 || c.in.steer != 0 ? .5f : 1.4f)) {
       float d = fabsf(b.Z.y) < .35f && fabsf(c.in.steer) > .1f ? c.in.steer : b.Z.y >= 0 ? 1.f : -1.f;
       c.w += b.X * ((2.4f * d - dot(c.w, b.X)) * 9 * dt);
-      c.v.y += CAR_G * .35f * dt;
+      c.v.y += G_ * .35f * dt;
     }
   } else
     c.flipT = std::max(0.f, c.flipT - dt * 2);
   float cdA = s.power * 1000 * .84f / (s.vmax * s.vmax * s.vmax * m);
   c.v -= c.v * (std::min(len(c.v) * cdA, .5f) * dt);
-  if (down) c.v -= b.Y * (a * a * (c.kind == VK_SPORT ? .0016f : .0007f) * CAR_G * .5f * dt);
+  if (down) c.v -= b.Y * (a * a * (c.kind == VK_SPORT ? .0016f : .0007f) * G_ * .5f * dt);
   c.w *= 1 - .25f * dt;
   float wy = waterY(b.G.x, b.G.z);
   if (b.G.y < wy + .3f) {  // in the water: it floats for a moment, then goes down by the nose
@@ -4220,8 +4228,9 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       if (l == 0 && A.guts[k].n && ((gone | o.loose) >> VP_HOOD & 1 || (gone | o.loose) >> VP_TRUNK & 1 || !lampL || !lampR)) R.inst(&A.guts[k], X, tint, row);
     }
     // glass: whole, cracked or knocked out; a door takes its window along
+    const bool mine = sim.seat && at == s.veh;  // looking out through it: dust and stipple that suit a pane seen from the street would sit right before the eyes
     if (!apart && !((gone | o.loose) & PANES && l == 0)) {
-      if (g.glass.n) R.inst(&g.glass, X, {1, 1, 1, 0}, row);
+      if (g.glass.n && !mine) R.inst(&g.glass, X, {1, 1, 1, 0}, row);
     } else {
       for (int i : {VP_LAMP_L, VP_LAMP_R})
         if (g.pane[i].n && !(gone >> i & 1)) R.inst(&g.pane[i], place(i), {1, 1, 1, 0}, row);
@@ -4231,7 +4240,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         if (!pn.n || (host >= 0 && gone >> host & 1)) continue;
         mat4 Y = host >= 0 ? place(host) : X;
         bool out = gone >> bit & 1;
-        if (l || !out) R.inst(&pn, Y, {1, 1, 1, 0}, row);
+        if ((l || !out) && !mine) R.inst(&pn, Y, {1, 1, 1, 0}, row);
         if (l == 0 && (out || o.loose >> bit & 1)) R.inst(out ? &A.shard[k][i] : &A.crack[k][i], Y, {1, 1, 1, 0}, row);
       }
     }

@@ -314,7 +314,7 @@ struct Game {
       if (mode != REPLAY) wantRep = 1.8f;
     } else if (cam_ && mode == PLAY) {
       cam.mode = (cam.mode + 1) % 3;
-      mcam.mode = (mcam.mode + 1) % 3;
+      mcam.mode = (mcam.mode + 1) % (hero.mode == PM_CAR ? 4 : 3);
     }
     if (mode == PLAY && wantRep > 0) {
       wantRep -= dt;

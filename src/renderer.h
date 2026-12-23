@@ -374,6 +374,9 @@ out vec4 vN; out vec4 vC;
 #endif
 #if defined(COLOUR)||defined(CUTDEPTH)
 out vec3 vP; out vec2 vUV; flat out int vId;
+#ifdef COLOUR
+uniform vec3 uCam; out vec3 vE;                                      // vP from the eye. Kilometres from the origin vP comes in steps of half a millimetre, wider than a pixel on the dashboard: slopes are taken from this
+#endif
 #endif
 // Soft body: trilinear displacement by the vehicle's lattice (same as latticeAt), and the normal carried through its gradient so that creases catch the light.
 float fold(float x){ x=abs(fract(x)-.5)*2.; return x*x*1.7+x*.3-1.; }
@@ -391,6 +394,7 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
   gl_Position=uVP*w;
 #ifdef COLOUR
   vN=vec4(dot(aI0.xyz,n),dot(aI1.xyz,n),dot(aI2.xyz,n),amt); vec3 c=aC.rgb; if(m==17&&aTint.w>0.) c*=aTint.rgb; c=pow(c,vec3(2.2)); c*=.94-.30*pow(dot(c,vec3(.33)),1.5); vC=vec4(c,aM.y);
+  vE=vec3(dot(aI0.xyz,p),dot(aI1.xyz,p),dot(aI2.xyz,p))+(vec3(aI0.w,aI1.w,aI2.w)-uCam);
   if(m==19||m==6) gl_Position.z-=gl_Position.w*5e-7;                 // paint and posters win over the surface they lie on, however far away
 #endif
 #if defined(P_BASE)&&defined(COLOUR)
@@ -417,7 +421,7 @@ vec2 leafUV(vec2 uv,float par){ if(par>.75) return uv; vec2 k=floor(uv),f=uv-k; 
 // The scene shader is compiled once per family of materials (P_BASE, P_GROUND, P_WALL, P_RICH, P_CUT, P_PANE): small programs keep far more pixels in flight on
 // the GPU than one that knows everything. LOW: the mirror image in puddles.
 static const char *FS_SCENE = R"GLSL(
-in vec3 vP; in vec4 vN; in vec2 vUV; in vec4 vC; flat in int vId;
+in vec3 vP; in vec4 vN; in vec2 vUV; in vec4 vC; flat in int vId; in vec3 vE;
 #ifdef P_BASE
 in vec3 vB; in vec3 vK;                           // cars: the point on the undamaged body, and how much the skin there is squeezed
 float fold(float x){ x=abs(fract(x)-.5)*2.; return x*x*1.7+x*.3-1.; }
@@ -448,7 +452,7 @@ float shadowAt(vec3 p,vec3 n){                     // four cascades, each fading
   return r;
 }
 vec3 bump(vec3 n,float h,float k){                 // perturb a normal from a scalar height, using screen derivatives
-  vec3 dx=dFdx(vP),dy=dFdy(vP); vec3 r1=cross(dy,n),r2=cross(n,dx); float det=dot(dx,r1);
+  vec3 dx=dFdx(vE),dy=dFdy(vE); vec3 r1=cross(dy,n),r2=cross(n,dx); float det=dot(dx,r1);
   float a=dFdx(h),b=dFdy(h); if(!(abs(a)<3.)) a=0.; if(!(abs(b)<3.)) b=0.;      // called inside branches: where the pixel next door took another one its height is anything at all, on NVIDIA chips
   vec3 m=abs(det)*n-sign(det)*(a*r1+b*r2)*k; float l=dot(m,m); return l>1e-36&&l<1e36?m*inversesqrt(l):n;
 }
@@ -604,7 +608,7 @@ vec3 screenCol(int ch,vec2 u,float a,float seed){
 #endif
 
 void main(){
-  vec3 Ng=cross(dFdx(vP),dFdy(vP)); { float g2=dot(Ng,Ng); Ng=g2>0.?Ng*inversesqrt(g2):normalize(vN.xyz); } vec3 V=uCam-vP; float dist=length(V); V/=dist; if(dot(Ng,V)<0.) Ng=-Ng;
+  vec3 Ng=cross(dFdx(vE),dFdy(vE)); { float g2=dot(Ng,Ng); Ng=g2>0.?Ng*inversesqrt(g2):normalize(vN.xyz); } vec3 V=-vE; float dist=length(V); V/=dist; if(dot(Ng,V)<0.) Ng=-Ng;
   vec3 N=normalize(vN.xyz); if(dot(N,Ng)<0.) N=-N;
   int id=vId&255; float par=float((vId>>8)&255)/255.; vec3 alb=vC.rgb; float rough=vC.a, metal=0., em=float((vId>>16)&255)/255.*8.*uGain, alpha=1., spec=.04, clear=0., wrap=0.; vec3 emi=alb*em; vec2 uv=vUV; vec3 wet=vec3(0.),film=vec3(0.);
   vec2 f2=max(abs(dFdx(uv)),abs(dFdy(uv)))+1e-6, fp=max(abs(dFdx(vP.xz)),abs(dFdy(vP.xz))); float fw=max(f2.x,f2.y), fg=max(fp.x,fp.y);     // pixel footprint in uv and on the ground
@@ -712,7 +716,7 @@ void main(){
     vec3 c=mix(inn*.90*(1.-F)+e*F,vec3(.30,.27,.22)*(ambient(N,vP.y)*.4+uSunCol*sh*.2),dirt*.10)+uSunCol*s*6.+sl*.6+dl*.05; oC=out_(c,0.); return;
   } else if(id==30){                               // video billboard: LED dots up close
     if(dot(vN.xyz,V)<0.){ oC=out_(vec3(.045,.047,.050)*(.7+.6*ns(vP.xz*.7+vP.y*1.3))*(ambient(N,vP.y)+uSunCol*max(dot(N,uSun),0.)*shadowAt(vP,N)),0.); return; }
-    vec3 Px=dFdx(vP),Py=dFdy(vP); vec2 ux=dFdx(uv),uy=dFdy(uv); float det=ux.x*uy.y-uy.x*ux.y; det=abs(det)<1e-12?1e-12:det; float su=length(Px*uy.y-Py*ux.y),sv=length(Py*ux.x-Px*uy.x),a=clamp(su/max(sv,1e-9),.1,10.); a=exp2(floor(log2(a)*4.+.5)*.25); float W=su/abs(det);
+    vec3 Px=dFdx(vE),Py=dFdy(vE); vec2 ux=dFdx(uv),uy=dFdy(uv); float det=ux.x*uy.y-uy.x*ux.y; det=abs(det)<1e-12?1e-12:det; float su=length(Px*uy.y-Py*ux.y),sv=length(Py*ux.x-Px*uy.x),a=clamp(su/max(sv,1e-9),.1,10.); a=exp2(floor(log2(a)*4.+.5)*.25); float W=su/abs(det);
     int ch=int(par*16.+.5)&15; vec2 cell=clamp(vec2(W,W/a)/.055,vec2(1.),vec2(4e3)),u=uv; float px=max(f2.x*cell.x,f2.y*cell.y),led=1.-smoothstep(.25,.6,px); u=mix(u,(floor(u*cell)+.5)/cell,led); vec3 c=pow(max(screenCol(ch,clamp(u,0.,1.),a,h21(floor(vP.xz*.1))),0.),vec3(1.6)); vec2 e=fract(uv*cell)-.5; c*=mix(1.,smoothstep(.55,.25,length(e))*1.9,led*.85);
     vec3 R=reflect(-V,N); float sh=shadowAt(vP,N); c=c*max(em,1.2*uGain)*mix(.34,.52,uNight)+vec3(.008)*(ambient(N,vP.y)+uSunCol*max(dot(N,uSun),0.)*sh)+ENV(R,.5)*.012; oC=out_(c,0.); return;
   } else if(id==10){                               // fountain water over a tiled floor

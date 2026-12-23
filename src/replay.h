@@ -1405,6 +1405,8 @@ struct ModeCam {
   float climb = 0, tightT = 0, dodge = 0, dodgeTo = 0, hid = 0, yaw = 0, pitch = .14f, dist = 4, fov = 1.05f, freeT = 0, roll = 0, side = .34f, revT = 0,
         back = 0, over = 0, lift = 0, blend = 1, clock = 0;
   vec3 eye, piv, oldEye, oldAt, relEye, relAt;
+  vec3 nod, was_, headAt;  // behind the wheel: where the head hangs, thrown about by what the car does
+  int headIn = -1;
   float oldFov = 1, seat = 0, seen = 0, spin = 0, hd0 = 0, clear = 0;
   bool init = false;
   bool through = false;
@@ -1523,7 +1525,7 @@ struct ModeCam {
       if (bike) wantRoll = vs->lean * .38f;
       vy = yaw;
       if (player.lookBack) vy = s.heading + (revT > .8f ? 0 : PI);
-      hood = mode == 2 && !ended;
+      hood = mode >= 2 && !ended;
     } else {
       seat = back = revT = 0;
       const bool aim = player.aiming && s.mode == PM_FOOT;
@@ -1582,7 +1584,21 @@ struct ModeCam {
     side = damp(side, wantSide, 6, dt);
     roll = damp(roll, wantRoll, 5, dt);
     vec3 at;
-    if (hood) {  // on the bonnet, or over the bars; looks out of the back with V
+    sim.seat = hood && mode == 3 && !bike;
+    if (sim.seat) {
+      if (headIn != vs->kind) headIn = vs->kind, headAt = qrot(qconj(vs->q), s.sk.j[J_HEAD] - vs->p) + vec3{.09f, .045f, 0}, was_ = s.vel, nod = {};
+      const vec3 acc = qrot(qconj(vs->q), (s.vel - was_) / std::max(dt, 1e-3f));
+      was_ = s.vel;
+      nod = damp(nod, vec3{clampf(acc.x * -.005f, -.05f, .07f), clampf(acc.y * -.003f, -.03f, .03f), clampf(acc.z * -.006f, -.06f, .06f)}, 5, dt);
+      eye = vs->p + qrot(vs->q, headAt + nod);
+      const float back_ = player.lookBack ? PI * .86f : 0, a = freeT > 0 ? clampf(wrapPi(yaw - s.heading), -2.4f, 2.4f) : back_ + vs->steer * .45f * sat(1.4f - sp * .03f);
+      const float p = freeT > 0 ? clampf(pitch, -.9f, .9f) : .075f;
+      at = eye + qrot(vs->q, vec3{cosf(a) * cosf(p), -sinf(p), sinf(a) * cosf(p)}) * 6.f;
+      v.up = norm(lerp(vec3{0, 1, 0}, qrot(vs->q, {0, 1, 0}), .92f));
+      if (freeT < 0) yaw = s.heading, pitch = .075f;
+      fov = damp(fov, .98f, 9, dt);
+      dist = 2;
+    } else if (hood) {  // on the bonnet, or over the bars; looks out of the back with V
       const VehSpec &q = VEH[vs->kind];
       float x = bike ? .30f : q.half.x * .30f, y = bike ? q.seat.y + .78f : bodyTop(vs->kind, x) + .24f;
       if (!bike && bodyTop(vs->kind, q.half.x * .9f) > q.cy + q.half.y * .6f) {

@@ -184,9 +184,15 @@ struct Front {
       case 5:
         sky = (sky + d + 4) % 4;
         break;
+      case 6:
+        sim.on = !sim.on;
+        break;
+      case 7:
+        sim.manual = !sim.manual;
+        break;
     }
   }
-  static const int OPT_N = 6;
+  static const int OPT_N = 8;
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
@@ -195,6 +201,8 @@ struct Front {
            : i == 2 ? invert ? "ON" : "OFF"
            : i == 3 ? G[gain]
            : i == 4 ? D[dayPart(title ? startHour : gEnv.hour)]
+           : i == 6 ? sim.on ? "REALISTIC" : "ARCADE"
+           : i == 7 ? sim.manual ? "MANUAL" : "AUTOMATIC"
                     : S[sky];
   }
 
@@ -543,8 +551,8 @@ struct Front {
     Hud::list(tab, x + 26, y + 84, w - 50, h - 92, z);
   }
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN};
+    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Driving", "Gearbox"};
+    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_CAR, IC_WRENCH};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;
@@ -761,6 +769,8 @@ void Saves::keep(SaveData &d) const {
   d.mute = ears.mute;
   d.view[0] = cam.mode;
   d.view[1] = mcam.mode;
+  d.arcade = !sim.on;
+  d.stick = sim.manual;
 }
 void Saves::options() const {
   const SaveData &d = held;
@@ -770,8 +780,10 @@ void Saves::options() const {
   front.gain = d.gain;
   front.sky = d.sky;
   ears.mute = d.mute;
-  cam.mode = d.view[0];
+  cam.mode = std::min(d.view[0], 2);
   mcam.mode = d.view[1];
+  sim.on = !d.arcade;
+  sim.manual = d.stick;
   front.startHour = d.hour;
   hud.seeded = false;
 }

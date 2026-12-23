@@ -131,7 +131,7 @@ static const KeySheet &keySheet(int g) {
        IC_CAR,
        {{"W", "Gas"}, {"S", "Brake"}, {"A D", "Steer"}, {"SPACE", "Handbrake"}, {"F", "Get out"}, {"B", "Radio"}, {"M", "Map"}, {"H", "Horn"}},
        {{"DRIVE", {{"W", "Gas"}, {"S", "Brake, reverse"}, {"A D", "Steer"}, {"SPACE", "Handbrake"}, {"V", "Look back"}, {"MOUSE", "Look around"}}},
-        {"CAR", {{"F", "Get out, bail at speed"}, {"H", "Horn, siren in a patrol car"}, {"R", "Back on the wheels"}, {"C", "Chase, far, hood view"}}},
+        {"CAR", {{"F", "Get out, bail at speed"}, {"H", "Horn, siren in a patrol car"}, {"R", "Back on the wheels"}, {"C", "Chase, far, hood, driver"}, {"Q E", "Signal left, right"}, {"SHIFT X", "Gear up, down (manual)"}}},
         DIAL}},
       {"IN THE WATER",
        IC_SWIM,
@@ -518,10 +518,10 @@ struct Hud {
     nameT += dt;
     if (dialA < .02f || !c || !c->on) return;
     const VehSpec &q = c->s();
-    const float r = 84, cx = ink.W - 28 - r, cy = ink.H - 28 - r + 50 * (1 - dialA), mph = len(c->v) * 2.237f;
+    const float r = 84, cx = ink.W - 28 - r, cy = ink.H - 28 - r + 50 * (1 - dialA), unit = gTown.on ? 3.6f : 2.237f, mph = len(c->v) * unit;
     bool pedal = q.cls == VC_BICYCLE;
     Ink::Dim dim(ink, dialA);
-    int top = pedal ? 40 : (int)ceilf(q.vmax * 2.237f * 1.08f / 20) * 20, step = top > 160 ? 40 : top > 60 ? 20 : 10;
+    int top = pedal ? 40 : (int)ceilf(q.vmax * unit * 1.08f / 20) * 20, step = top > 160 ? 40 : top > 60 ? 20 : 10;
     const float a0 = PI * .76f, sp = PI * 1.48f;
     needle = damp(needle, mph, 14, dt);
     ink.shade(cx - r - 5, cy - r - 2, 2 * r + 10, 2 * r + 12, r + 6, 9, C(0, .45f));
@@ -553,12 +553,16 @@ struct Hud {
       ink.disc(cx, cy, 9, C(0x2b2932), 1.4f, C(0x5b5762));
     }
     ink.text(FN_STEN, 35, cx, cy + 35, C(0xffffff), fmt("%.0f", mph), 0, ol(2.4f, 0x1b1920));
-    ink.text(FN_CAPS, 10.5f, cx, cy + 57, C(Ink::CAB), "MPH", 0);
+    ink.text(FN_CAPS, 10.5f, cx, cy + 57, C(Ink::CAB), gTown.on ? "KM/H" : "MPH", 0);
     if (!pedal) {
       float back = dot(c->v, c->fwd());
       std::string g = back < -.6f ? "R" : len(c->v) < .4f && c->thr == 0 ? "N" : fmt("%d", c->gear);
       ink.box(cx - 10, cy + 65, 20, 18, 4, C(back < -.6f ? Ink::STOP : Ink::CAB));
       ink.text(FN_CAPS, 14, cx, cy + 74.5f, C(Ink::NIGHT), g, 0);
+    }
+    if (q.cls == VC_CAR && c->driver == DR_PLAYER) {
+      if (sim.blink && sim.clickT < .2f) ink.icon(IC_CHEV, cx + (sim.blink == VL_LEFT ? -34 : 34), cy + 74.5f, 20, C(0x3fd06a), Ink::Fx(), sim.blink == VL_LEFT ? -PI / 2 : PI / 2);
+      posted(*c, cx - r - 37, cy - 62, mph, dt);
     }
     if (q.cls == VC_CAR)
       shape(*c, cx - r - 37, cy + 42);
@@ -570,6 +574,21 @@ struct Hud {
                ol(2));
     take(cx - r - 8, cy - r - 8, 2 * r + 40, 2 * r + 40);
     if (q.cls == VC_CAR) take(cx - r - 60, cy, 60, 100);
+  }
+  // What the sign at this road says, the way Ontario puts it. Red figures: well over it.
+  void posted(const Vehicle &c, float x, float y, float now, float dt) {
+    if (!gTown.on) return;
+    if ((sim.limitT -= dt) <= 0) {
+      sim.limitT = .4f;
+      const int l = gMap.nearest(c.p, nullptr, c.fwd(), false, 14);
+      if (l >= 0) sim.limit = roundf(gMap.lane[l].spd / .97f * 3.6f / 10) * 10;
+    }
+    if (sim.limit <= 0) return;
+    ink.box(x - 23, y - 31, 46, 62, 4, C(0xf4f3ee));
+    ink.box(x - 20.5f, y - 28.5f, 41, 57, 3, C(0x17161a));
+    ink.box(x - 19, y - 27, 38, 54, 2.5f, C(0xf4f3ee));
+    ink.text(FN_CAPS, 7.6f, x, y - 18, C(0x17161a), "MAXIMUM", 0);
+    ink.text(FN_DIN, 28, x, y + 6, C(now > sim.limit + 12 ? Ink::STOP : 0x17161a), fmt("%.0f", sim.limit), 0);
   }
   // The car from above: each part takes the colour of its state.
   void shape(const Vehicle &c, float cx, float cy) {
@@ -938,7 +957,7 @@ struct Hud {
   float topCentre(const Snap &s, float dt) {
     const float X = ink.W * .5f;
     float y = 20;
-    static const char *BM[] = {"CHASE CAMERA", "WIDE CAMERA", "LOW CAMERA"}, *CM[] = {"NORMAL CAMERA", "FAR CAMERA", "HOOD CAMERA"},
+    static const char *BM[] = {"CHASE CAMERA", "WIDE CAMERA", "LOW CAMERA"}, *CM[] = {"NORMAL CAMERA", "FAR CAMERA", "HOOD CAMERA", "DRIVER'S SEAT"},
                       *FM[] = {"NORMAL CAMERA", "FAR CAMERA", "SHOULDER CAMERA"};
     if (!seeded) {
       camSeen[0] = cam.mode;
@@ -950,7 +969,7 @@ struct Hud {
     if (cam.mode != camSeen[0] || mcam.mode != camSeen[1]) {
       camSeen[0] = cam.mode;
       camSeen[1] = mcam.mode;
-      say(s.mode == PM_BOARD ? BM[cam.mode % 3] : s.mode == PM_CAR ? CM[mcam.mode % 3] : FM[mcam.mode % 3], IC_TAPE);
+      say(s.mode == PM_BOARD ? BM[cam.mode % 3] : s.mode == PM_CAR ? CM[mcam.mode % 4] : FM[mcam.mode % 3], IC_TAPE);
     }
     if (snd.music != musicSeen) {
       musicSeen = snd.music;

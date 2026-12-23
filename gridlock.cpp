@@ -89,6 +89,7 @@
 #include "src/characters.h"
 #include "src/vehicles.h"
 #include "src/audio.h"
+#include "src/sim.h"
 #include "src/crash.h"
 #include "src/drivers.h"
 #include "src/street_life.h"

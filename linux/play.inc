@@ -5,6 +5,8 @@
 //   look=dx,dy  mouse, points a second        v=speed   pushes the player or his vehicle along its nose, m/s
 //   put=kind,ahead,right,yaw,speed  a vehicle beside the player; speed > 0 gives it a rider    ride=kind  a new vehicle under the player
 //   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m
+//   lane  puts him in the middle of the nearest lane, facing the way it runs
+//   manual, arcade  the driving options
 //   free  no story job (the first one keeps the police away)
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
@@ -43,7 +45,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "free")
+      } else if (c.what != "log" && c.what != "free" && c.what != "lane" && c.what != "manual" && c.what != "arcade")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -75,6 +77,20 @@ struct Take {
       ::W.stream(p, {0, 0, 0}, true);
       player.toFoot(onLand(p + vec3{0, 1, 0}), n[2] * PI / 180);
       mcam.yaw = cam.yaw = n[2] * PI / 180;
+    } else if (c.what == "manual") {
+      sim.manual = true;
+    } else if (c.what == "arcade") {
+      sim.on = false;
+    } else if (c.what == "lane") {
+      float at;
+      vec3 d;
+      const int l = gMap.nearest(hero.p, &at, yawDir(hero.yaw), false, 60);
+      if (l >= 0) {
+        const vec3 p = gMap.at(l, at, &d);
+        player.toFoot(p, atan2f(d.z, d.x));
+        mcam.yaw = cam.yaw = hero.yaw;
+        fprintf(stderr, "lane of %s, %.0f m left, %.0f km/h\n", gTown.on && gTown.road[gMap.lane[l].road].name >= 0 ? gTown.str[gTown.road[gMap.lane[l].road].name].c_str() : "a road", gMap.lane[l].len - at, gMap.lane[l].spd * 3.6f);
+      }
     } else if (c.what == "clear") {
       for (auto &o : cars.v)
         if (o.on && o.id != hero.veh && len(o.p - hero.p) < n[0]) cars.remove(o.id);

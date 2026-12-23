@@ -1690,6 +1690,14 @@ struct Player {
       c.p.y = floorAt(c.p, c.p.y + 1.5f) + .35f;
       c.v = c.w = {0, 0, 0};
     }
+    sim.tick(hero.veh, c.in.steer, dt);
+    if (!two) {
+      if (in.hit[K_Q]) sim.signal(VL_LEFT);
+      if (in.hit[K_ACT]) sim.signal(VL_RIGHT);
+      c.lights = (c.lights & ~(VL_LEFT | VL_RIGHT)) | sim.blink;
+      if (sim.manual) sim.shift += (in.hit[K_MANUAL] ? 1 : 0) - (in.hit[K_X] ? 1 : 0);
+      if (sim.on) sim.feet(k, v, dt);
+    }
     c.in = two ? bikeCtl(in, c) : k;
     hero.p = two ? bikePos(c) : c.p;
     hero.v = c.v;
@@ -2362,6 +2370,13 @@ struct Player {
   void draw(MB &b, const Snap &s, const View &v) {
     if (s.flags & SNF_HIDE) return;
     bool hide = false;
+    if (!hide && sim.seat && s.mode == PM_CAR) {  // from behind the wheel: arms and lap, the head stays behind the camera
+      Skel k = s.sk;
+      const vec3 back = qrot(s.veh >= 0 ? s.veh_[s.veh].q : quat(), {-.55f, -.10f, 0});
+      k.j[J_HEAD] += back;
+      drawPerson(b, k, look, 0);
+      return;
+    }
     if (hide || len(v.eye - s.sk.j[J_HEAD]) < .42f) return;
     drawPerson(b, s.sk, look, 0);
     drawItem(s.sk, s.item, s.aim);
