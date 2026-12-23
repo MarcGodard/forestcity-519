@@ -280,6 +280,22 @@ struct Take {
       hero.busted = true, hero.deadT = 0;
     } else if (c.what == "mend") {
       for (int id : gWrecks.hurt()) Net::mend(id);
+    } else if (c.what == "wall") {  // the tank, 9 m from the n-th wall about: n[1] 0 a low one, 1 one too high for it
+      std::vector<std::pair<float, int>> w;
+      for (int i = 0; i < (int)::W.sol.size(); i++) {
+        const Solid &q = ::W.sol[i];
+        const float d = len(vec2{q.cx, q.cz} - vec2{hero.p.x, hero.p.z}), up = q.yb - terrainY(q.cx, q.cz);
+        if (d < 200 && q.thin && q.t == SOL_WEDGE && q.house == -1 && q.prop < 0 && q.hx > 3 && q.hz < .2f && lowWall(q, 1e9f) == !(n[1] > 0) && up < 1.3f) w.push_back({d, i});
+      }
+      std::sort(w.begin(), w.end());
+      if (!w.empty()) {
+        const Solid &q = ::W.sol[w[(size_t)n[0] % w.size()].second];
+        const vec2 at = vec2{q.cx, q.cz} - vec2{-q.sn, q.cs} * 9.f;
+        const float yaw = atan2f(q.cs, -q.sn);
+        fprintf(stderr, "wall: %zu, %.2f high at %.0f %.0f\n", w.size(), q.yb - terrainY(q.cx, q.cz), q.cx, q.cz);
+        const int i = cars.spawn(VK_TANK, onLand({at.x, terrainY(at.x, at.y) + 1, at.y}), yaw);
+        if (i >= 0) player.enter(i);
+      }
     } else if (c.what == "gaps") {
       for (size_t i = 0; i < gTown.road.size(); i++) {
         const TownRoad &r = gTown.road[i];
@@ -509,7 +525,7 @@ struct Take {
           if (i % 12 == 0 && hero.veh >= 0) {
             const Vehicle &o = cars.v[hero.veh];
             const float f = dot(o.v, o.fwd()), z = dot(o.v, cross(o.fwd(), vec3{0, 1, 0}));
-            fprintf(stderr, "me t %.1f v %.1f slip %.0f surf %d turn %.2f at %.0f %.0f stars %d %s\n", t, len(o.v), len(o.v) > 2 ? atan2f(z, f) * 57.3f : 0.f, W.ground(o.p.x, o.p.z, o.p.y + .5f).surf, o.w.y, o.p.x, o.p.z, hero.stars(), police.why.c_str());
+            fprintf(stderr, "me y %.2f pitch %.0f t %.1f v %.1f slip %.0f surf %d turn %.2f at %.0f %.0f stars %d %s\n", o.p.y - terrainY(o.p.x, o.p.z, o.p.y), asinf(clampf(o.fwd().y, -1, 1)) * 57.3f, t, len(o.v), len(o.v) > 2 ? atan2f(z, f) * 57.3f : 0.f, W.ground(o.p.x, o.p.z, o.p.y + .5f).surf, o.w.y, o.p.x, o.p.z, hero.stars(), police.why.c_str());
           }
         } else if (c.what == "cops") {  // how the police drive: slip angle in degrees, speed, pedals
           if (i % 12 == 0)
