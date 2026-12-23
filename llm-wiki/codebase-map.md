@@ -90,6 +90,7 @@ Trust the files over this table when they disagree.
 | `kit_church.inc` | churches to walk into: plan (doors, room), cutting them out of the outside, benches, altar, glass; keeps hedges off their doors |
 | `kit_shops.inc` | city-pack shop names over doors; plough banks in winter |
 | `kit_wreck.inc` | holes in walls and heaps of rubble |
+| `kit_roadside.inc` | signs over the 401 and before it, high masts, noise walls out of surveyed fences, road works on Wellington, the signal bridge at Hale, bare walls of big stores, halls of other faiths |
 | `kit_homes.inc` | houses for sale to walk into: plan of the rooms, walls, stairs, furniture, the sign on the lawn |
 
 ## Platform layer

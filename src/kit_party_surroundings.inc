@@ -299,6 +299,12 @@
         cone(0, 0);
         solid(SOL_CYL, {0, 0, 0}, {.13f, 0, .13f}, 0, 0, .62f, .62f, SF_WOOD, true);
         break;
+      case PR_DRUM: {
+        MB m = mb();
+        drum(m);
+        solid(SOL_CYL, {0, 0, 0}, {.27f, 0, .27f}, 0, 0, 1, 1, SF_WOOD, true);
+        break;
+      }
       case PR_SAWHORSE:
         sawhorse(0, 0, 0);
         break;

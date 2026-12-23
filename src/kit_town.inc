@@ -767,8 +767,8 @@
         break;
       case TB_STORE:
         l.use = US_RETAIL;
-        l.style = 5;
-        l.wall = pick({0xccc8bc, 0xbcb8ae, 0xa49e92, 0x8c6a58, 0xd8d6ce, 0xa8a088});
+        l.style = 7;  // bricks, tan more often than red
+        l.wall = pick({0xc0a684, 0xb49a7a, 0xa8886a, 0x8c5644, 0xd0bc9c, 0x9a7058});
         shops = true;
         break;
       case TB_STATION:
@@ -879,7 +879,11 @@
         continue;
       }
       if (plain || h.kind == TB_STORE) {
-        m.st = plain ? S(l.wall, M_CORRUGATE, .6f, 0, .5f) : wallOf(l);
+        if (!plain) {
+          storeWall(m, h, l, a, b, w, total);
+          continue;
+        }
+        m.st = S(l.wall, M_CORRUGATE, .6f, 0, .5f);
         flatWall(m, 0, w, 0, total);
         if (plain && fine && w > 9 && (front || e_(h.seed, i) < .35f)) {  // loading doors
           const int k = std::min(6, (int)(w / 9));
@@ -1347,6 +1351,7 @@
   }
   void townFences(const TownTile &t) {
     for (auto &q : t.fence) {
+      if (walled(q)) continue;
       const vec2 d = q.b - q.a;
       const float L = len(d), yaw = atan2f(d.y, d.x);
       const int n = std::max(1, (int)lroundf(L / 2.4f));  // the last bit short or over: panels must not stand through each other
@@ -1538,12 +1543,14 @@
     townRails(t, fine);
     for (size_t i = 0; i < t.house.size(); i++) townStands(t, (int)i, fine);
     townThings(t, fine);
+    townRoadside(t, fine);
     townTrees(t, fine);
     if (fine) {
       const Mark m = mark();
       townFurniture(t, ids);
       townStalls(t);
       drape(m);
+      townWorks(t, ids);
       townFences(t);
       townCorners(t);
       for (auto &q : props) q.p.y += gTown.lift(q.p);

@@ -24,7 +24,7 @@
   };
   static bool isChurch(const TownHouse &h) {
     const TownLook &k = gTown.looks[h.look];
-    return k.get("type") == "church" || (h.kind == TB_CHURCH && h.y0 <= 0 && !k.has("facade"));
+    return k.get("type") == "church" || (h.kind == TB_CHURCH && h.y0 <= 0 && !k.has("facade") && !otherFaith(h));
   }
   static Church churchPlan(const TownHouse &h) {
     const TownLook &k = gTown.looks[h.look];

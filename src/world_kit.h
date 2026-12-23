@@ -240,6 +240,7 @@ enum PropKind {
   PR_NET,      // a fifth of a tennis net, along x
   PR_LAMP2,    // light with two arms, on a median
   PR_LAMPG,    // and the usual one outside down town: pale grey
+  PR_DRUM,     // orange, of road works
   PR_COUNT
 };
 static bool gBehind = false;  // there is a mirror to look into: what lies behind the camera is seen as well
@@ -280,7 +281,7 @@ static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"S
                                         {"LAMP POST", 60, .1f, 4.9f, true}, {"HYDRO POLE", 420, .17f, 12.5f, true}, {"HYDRO POLE", 440, .17f, 12.5f, true},
                                         {"STOP SIGN", 14, .05f, 2.9f, true}, {"YIELD SIGN", 14, .05f, 2.9f, true},
                                         {"BIKE RACK", 40, 1, .9f, true}, {"BIKE RACK", 40, 1, .9f, true}, {"FOR SALE SIGN", 11, .5f, 1.6f, true},
-                                        {"FENCE", 40, 1.2f, 3, true}, {"NET", 6, 1.28f, 1, true}, {"LAMP POST", 110, .12f, 9, true}, {"LAMP POST", 90, .12f, 9, true}};
+                                        {"FENCE", 40, 1.2f, 3, true}, {"NET", 6, 1.28f, 1, true}, {"LAMP POST", 110, .12f, 9, true}, {"LAMP POST", 90, .12f, 9, true}, {"DRUM", 9, .29f, 1, true}};
 
 struct Kit {
   Mesh mesh, glass;
@@ -490,4 +491,5 @@ struct Kit {
 #include "kit_shops.inc"
 #include "kit_wreck.inc"
 #include "kit_homes.inc"
+#include "kit_roadside.inc"
 };
