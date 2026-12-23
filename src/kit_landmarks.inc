@@ -1085,20 +1085,34 @@
     const float r = k.num("r", 10), a = r * .62f, b = r * .2f;
     MB m = mb();
     m.X = X;
-    m.st = S(k.ink("wall", 0xc4c2ba), M_SIDEWALK, .85f);
-    m.cyl({0, -.6f, 0}, {0, .1f, 0}, r, r, 32, true);
-    auto flat = [&](float x0, float z0, float x1, float z1, float y, unsigned c) {
-      m.st = S(c, M_PLAIN, .8f);
-      m.quad({x0, y, z1}, {x1, y, z1}, {x1, y, z0}, {x0, y, z0});
+    const vec3 o = xform(X, vec3{0, 0, 0});  // lies on the ground, whatever its slope: machines stand on it at that height
+    auto at = [&](float x, float z, float y) {
+      const vec3 q = xform(X, {x, 0, z});
+      return vec3{x, y + gTown.lift(q.x, q.z) - gTown.lift(o.x, o.z), z};
     };
-    flat(-a, -b, a, b, .14f, 0xeeeeea);
-    flat(-b, -a, b, -b, .14f, 0xeeeeea), flat(-b, b, b, a, .14f, 0xeeeeea);
+    auto flat = [&](float x0, float z0, float x1, float z1, float y, unsigned c) {
+      m.st = S(c, M_PLAIN, .5f);  // kept clear of snow
+      const int n = std::max(1, (int)((x1 - x0) / 3)), l = std::max(1, (int)((z1 - z0) / 3));
+      for (int i = 0; i < n; i++)
+        for (int j = 0; j < l; j++) {
+          const float a0 = lerp(x0, x1, (float)i / n), a1 = lerp(x0, x1, (i + 1.f) / n), b0 = lerp(z0, z1, (float)j / l), b1 = lerp(z0, z1, (j + 1.f) / l);
+          m.quad(at(a0, b1, y), at(a1, b1, y), at(a1, b0, y), at(a0, b0, y));
+        }
+    };
+    m.st = S(k.ink("wall", 0xb4b2aa), M_PLAIN, .5f);
+    for (int j = 0; j < 4; j++)
+      for (int i = 0; i < 32; i++) {
+        const float a0 = TAU * i / 32, a1 = TAU * (i + 1) / 32, r0 = r * j / 4, r1 = r * (j + 1) / 4;
+        m.quad(at(r0 * cosf(a1), r0 * sinf(a1), .04f), at(r1 * cosf(a1), r1 * sinf(a1), .04f), at(r1 * cosf(a0), r1 * sinf(a0), .04f), at(r0 * cosf(a0), r0 * sinf(a0), .04f));
+      }
+    flat(-a, -b, a, b, .08f, 0xeeeeea);
+    flat(-b, -a, b, -b, .08f, 0xeeeeea), flat(-b, b, b, a, .08f, 0xeeeeea);
     const float h = r * .16f, w = r * .11f, t = r * .045f;  // the H, red on the cross
-    flat(-h, -w - t, h, -w, .18f, 0xc02020), flat(-h, w, h, w + t, .18f, 0xc02020), flat(-t * .5f, -w, t * .5f, w, .18f, 0xc02020);
+    flat(-h, -w - t, h, -w, .12f, 0xc02020), flat(-h, w, h, w + t, .12f, 0xc02020), flat(-t * .5f, -w, t * .5f, w, .12f, 0xc02020);
     if (!fine) return;
     for (int i = 0; i < 16; i++) {
       const float c = TAU * i / 16;
-      const vec3 p{cosf(c) * (r - .35f), .1f, sinf(c) * (r - .35f)};
+      const vec3 p = at(cosf(c) * (r - .35f), sinf(c) * (r - .35f), .02f);
       m.st = S(0x50e070, M_GLOW, .4f, .7f);
       m.cyl(p, p + vec3{0, .14f, 0}, .09f, .07f, 6, true);
       if (i % 4 == 0) lights.push_back({xform(X, p + vec3{0, .7f, 0}), vec3{.3f, 1, .45f} * 1.6f, 8, {0, 0, 0}, 0});
@@ -1115,9 +1129,9 @@
   void townBoard(const mat4 &X, const TownLook &k, bool fine) {
     std::vector<std::string> row;
     for (const char *p = k.get("rows"); *p;) {
-      const char *e = strchrnul(p, ',');
-      row.push_back({p, e});
-      p = *e ? e + 1 : e;
+      const size_t n = strcspn(p, ",");
+      row.push_back({p, p + n});
+      p += n + (p[n] == ',');
     }
     const float h = k.num("h", .5f), w = k.num("w", 4), y = k.num("y", 0), d = k.num("d", .3f), q = h * 1.55f, foot = k.num("foot", 0), H = foot + row.size() * q + h * .3f;
     const bool panel = k.has("bg");
@@ -1183,7 +1197,7 @@
     m.quad({2.35f, 1.25f, -.95f}, {1.1f, 1.25f, -.95f}, {1.1f, 2.05f, -.85f}, {1.6f, 2.05f, -.85f});
     m.st = W_;
     m.bbox({1.1f, 2.05f, -.87f}, {1.65f, 2.12f, .87f}, 0);
-    for (float x : {-2, 2.2f})
+    for (float x : {-2.f, 2.2f})
       for (float z : {-.95f, .95f}) {
         m.st = S(0x18181a, M_PLAIN, .9f);
         m.cyl({x, .42f, z - .14f}, {x, .42f, z + .14f}, .42f, .42f, 14, true);
