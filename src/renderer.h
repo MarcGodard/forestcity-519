@@ -296,7 +296,7 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
 
 // Shared by every stage that needs light, sky or weather. The Frame block is filled once per frame by Renderer::environment().
 static const char *GLSL_COMMON = R"GLSL(
-layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas; };
+layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas,uHor[8]; };
 #define PACK (uRainP.y>.5)      // a city pack: heights above the sea say nothing there
       // uSeas: snow on the ground, then 1 in summer, in spring, in winter; nothing of these in autumn
 #define uSun uSunT.xyz
@@ -325,11 +325,15 @@ vec3 skyCol(vec3 d){
   vec3 c=mix(mix(uPal[1].rgb,uPal[0].rgb,a3),mix(uPal[3].rgb,uPal[2].rgb,a3*az),smoothstep(0.,.26,h)); c=mix(c,uPal[4].rgb,smoothstep(.12,.80,h));
   return c+uPal[5].rgb*(pow(s,7.)*.42+pow(s,80.)*1.1);
 }
-// What a shiny surface at height y sees: sky, plus a believable street canyon near the horizon with its windows lit at night.
+// What a shiny surface at height y sees: sky, and the buildings that stand round the camera, see World::horizon, their windows lit at night. Open country shows its trees only.
+float horAt(int i){ i&=31; return uHor[i>>2][i&3]; }
 vec3 envAt(vec3 d,float rough,float y){
   vec3 c=skyCol(vec3(d.x,abs(d.y),d.z));
   float az=atan(d.z,d.x)*9.; float id=floor(az); float top=(.16+.34*h11(id+3.))/(1.+max(y-6.,0.)*.016);
-  float w=mix(.004,.25,rough), b=1.-smoothstep(top-w,top+w,d.y);
+  if(PACK){ az=atan(d.z,d.x)*(16./PI)+32.; id=floor(az); int i=int(id); float f=az-id,k=.06+rough;
+    top=mix(horAt(i),horAt(f<.5?i-1:i+1),.5*smoothstep(.5-k,.5,abs(f-.5)))-max(y-uCam.y-4.,0.)*.012;
+    c=mix(vec3(.052,.060,.038)*uPal[16].w,c,smoothstep(.02-rough*.2,.07+rough*.4,abs(d.y)+.02*sin(az*4.5))); }
+  float w=mix(.004,.25,rough), b=(1.-smoothstep(top-w,top+w,d.y))*(PACK?smoothstep(.02,.05,top):1.);
   vec2 g=vec2(fract(az)*5.,d.y*34.); vec2 f=abs(fract(g)-.5);
   float win=smoothstep(.36+rough*.5,.30-rough*.8,max(f.x,f.y))*(1.-smoothstep(.05,.4,rough)), lit=step(1.-uHomes*.45,h21(floor(g)+id));
   vec3 bc=mix(vec3(.15,.11,.09),vec3(.22,.19,.17),h11(id))*uPal[16].w; bc=mix(bc,vec3(.07,.09,.13)*uPal[16].w,win*.7);
@@ -1862,13 +1866,14 @@ struct FrameU {
   vec4 pal[18], pud[16], rip[8];
   vec4 sunT, sunC, sky, moon, envA, envB, grid, fog, rainP;
   mat4 rainM;
-  vec4 seas;
+  vec4 seas, hor[8];
 };  // the shaders' Frame block, std140
 
 struct Renderer {
   static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 80;
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
   bool pack = false;
+  float hor[32] = {};  // how high the buildings stand round the camera, see World::horizon
   Prog scene[FM_N], low[FM_N], depth, depthCut, sky, part, rainP, linz, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, ui;
   GpuMesh dyn;
   std::vector<const GpuMesh *> statics, glassy;
@@ -2922,6 +2927,7 @@ struct Renderer {
     const bool raining = gEnv.rain > .02f || gEnv.wet > .02f;
     vec3 ra{floorf(v.eye.x / 10) * 10, 0, floorf(v.eye.z / 10) * 10};
     fr.rainM = mOrtho(-45, 45, -45, 45, 1, 460) * mLook(ra + vec3{0, 420, 0}, ra, {0, 0, -1});
+    for (int i = 0; i < 8; i++) fr.hor[i] = {hor[i * 4], hor[i * 4 + 1], hor[i * 4 + 2], hor[i * 4 + 3]};
     fr.rainP = {fr.envA.x * smooth(.2f, .45f, v.vhs) * .9f, pack ? 1.f : 0.f, 0, 0};
     const float plane = mirrorPlane(v.eye, fwd);
     int rc[4];

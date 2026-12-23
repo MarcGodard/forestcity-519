@@ -887,7 +887,47 @@ struct World {
     }
   }
   // Hands this frame's static geometry and props to the renderer.
+  float horWant[32] = {}, horT = -1;
+  vec3 horP{1e9f, 0, 0};
+  // For the shaders' envAt: in 32 directions, the sine of the angle up to the highest roof within 200 m of the eye.
+  void horizon(vec3 eye) {
+    if (!gTown.on) return;
+    const bool jump = len(eye - horP) > 40;
+    if (jump || gTime < horT || gTime - horT > .2f) {
+      std::fill(horWant, horWant + 32, 0.f);
+      near(eye.x, eye.z, 200, [&](int, const Solid &s) {
+        const float up = std::max(s.ya, s.yb) - eye.y;
+        if (s.prop >= 0 || up < .5f) return false;
+        vec2 c[6];
+        const int n = s.t == SOL_POLY ? s.np : 4;
+        for (int i = 0; i < n; i++) {
+          if (s.t == SOL_POLY) {
+            c[i] = vec2{s.cx, s.cz} + s.pt[i];
+            continue;
+          }
+          const float u = i == 0 || i == 3 ? -s.hx : s.hx, v = i < 2 ? -s.hz : s.hz;
+          c[i] = {s.cx + u * s.cs - v * s.sn, s.cz + u * s.sn + v * s.cs};
+        }
+        for (int i = 0; i < n; i++) {
+          const vec2 a = c[i] - vec2{eye.x, eye.z}, e = c[(i + 1) % n] - c[i];
+          const float L = len(e);
+          for (float t = 0; t <= L;) {  // along the wall, in steps that skip no direction
+            const vec2 q = a + e * (t / std::max(L, .01f));
+            const float d = std::max(len(q), 1.f);
+            float &h = horWant[(int)floorf(atan2f(q.y, q.x) * (16 / PI) + 32) & 31];
+            h = std::max(h, up / sqrtf(d * d + up * up));
+            t += std::max(d * .15f, .3f);
+          }
+        }
+        return false;
+      });
+      horT = gTime;
+    }
+    for (int i = 0; i < 32; i++) R.hor[i] = jump ? horWant[i] : R.hor[i] + (horWant[i] - R.hor[i]) * .06f;  // roofs come up, they do not jump
+    horP = eye;
+  }
   void draw(vec3 eye, vec3 fwd) {
+    horizon(eye);
     clearFelled();
     int shovel = 1;
     R.statics.clear();
