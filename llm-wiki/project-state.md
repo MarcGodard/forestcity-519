@@ -5,8 +5,8 @@ description: Where this fork stands, its branches and remotes, how it is built, 
 tags: [gridlock, state, handoff, fork]
 status: draft
 generated:
-  by: anthropic/claude-opus-5-5
-  at: "2026-12-22T22:00:00-05:00"
+  by: anthropic/claude-opus-5-6
+  at: "2026-12-22T22:20:00-05:00"
 sources:
   - id: readme
     resource: https://github.com/MarcGodard/gridlock-02/blob/main/README.md
@@ -32,19 +32,41 @@ sources:
   with London, Ontario as the first (`cities/london-on.city`). Many feature
   commits since then: seasons and snow, fences and hedges from city open data,
   real shop names, public buildings, divided roads, the tank, radio.
-- **This working copy**: a clone of origin. On 2026-12-22 local `main` matched
-  `origin/main` and was 54 commits ahead of `upstream/main`, with nothing on
-  upstream that main lacked. The agent context (`AGENTS.md`, this bundle,
-  `scripts/check_repo_context.py`, `make check`) was added that day and is
-  not yet committed.
+- **This working copy**: a clone of origin. On 2026-12-22 local `main` was moved
+  up to origin's `3c5cb9d` (London's real hills, bridge piers, breakable
+  buildings) and the London bus was committed on top, not pushed.
+
+## The London bus (committed locally, not yet on origin)
+
+City packs get a bus modelled on London Transit's New Flyer Xcelsior XD40; New
+York keeps its own, and its pictures were byte-identical before and after.
+Everything is behind `gTown.on`.
+
+- `src/vehicles.h`: `fitBus()` sets the longer size (12.4 m) in `VEH`; the
+  `town*` members of `CarBuild` (`townSide`, `townNose`, `townBrow`,
+  `townMirrors`, `townTail`, `townHood`, `townLivery`) build the shape and livery.
+- `src/game.h`: `Game::init` calls `fitBus()` first and then remakes the bus in
+  `gHull`, which is built before the city is known.
+- `src/map.h`: name, fleet numbers and dot-matrix signs. Route lines come from
+  the city's `words`; they were not checked against a current timetable.
+- `src/crash.h`: rear passengers moved with the seats; `gHull` no longer const.
+- `tools/cities/london-on.json`: `bus_name`, `bus_band`, `bus_band2` replace the
+  unused `bus_stripe` keys. The code defaults equal London's values, so no
+  rebake is needed for them.
+- The slanted stripes only suggest the agency's "LT" logo, on purpose.
+
+Checked on macOS, on top of `3c5cb9d`: release build without warnings, pictures
+from several sides, a crash with a truck, breaking into a building, boarding with
+F, turning circle, braking, and five game minutes of traffic at two places. Not
+checked: play by hand, the Linux build, frame rate.
 
 ## Branches on origin (as of 2026-12-22)
 
 | Branch | Relation to `main` | Notes |
 |---|---|---|
 | `look` | fully merged | visual work; merged into main repeatedly |
-| `playtest` | fully merged, 45 behind | nothing left to bring over |
-| `hills` | 2 ahead, 10 behind | bridges: piers, bank walls; not merged |
+| `playtest` | fully merged | nothing left to bring over |
+| `hills` | same commit as `main` | merged |
 
 Re-check with `git fetch` before relying on these figures.
 
@@ -65,22 +87,21 @@ Re-check with `git fetch` before relying on these figures.
 
 - There is no automated test suite. A successful build only shows that the code
   compiles; gameplay and visuals need a run or a `GRIDLOCK_SHOTS` take.
-- The `gridlock` binary in the working copy on 2026-12-22 was built before the
-  last commit (`dee16bf`), so it is stale. Rebuild before judging behavior.
-- When the agent context was set up, no build or run was done; only
-  `make check` was run.
+- The ignored `gridlock` binary was rebuilt on 2026-12-22 with the bus and
+  origin's `3c5cb9d`.
 - `GRIDLOCK_SHOTS` scripted runs are implemented in `linux/play.inc` and are
-  Linux-only.
+  Linux-only. On macOS, a small program that defines `GAME_TEST`, includes
+  `gridlock.cpp` and opens an off-screen OpenGL context can do the same. The two
+  used for the bus are local only, in the ignored `build/bus-checks/` (`run.sh`).
 
 ## Cautions
 
-- Who decides what lands on origin, and whether this copy pushes there, is
-  open; see [open questions](open-questions.md).
+- How further work from this copy reaches origin is open; see [open questions](open-questions.md).
 - `cities/london-on.city` is about 38 MB of baked, tracked output. A change to
   `tools/city_bake.py` (its `VERSION`) or to `src/city_pack.h` can require a
   rebake.
 
 ## Next step
 
-No feature work is in progress in this copy. Start from the user's request,
-using the [codebase map](codebase-map.md) to find the owning file.
+1. Drive the London bus by hand, and have it built on Linux.
+2. Decide how it goes to origin; see [open questions](open-questions.md), Q1.

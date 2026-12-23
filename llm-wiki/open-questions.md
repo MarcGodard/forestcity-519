@@ -5,8 +5,8 @@ description: Unresolved fork, licence and sharing matters that affect how work i
 tags: [gridlock, fork, questions]
 status: draft
 generated:
-  by: anthropic/claude-opus-5-5
-  at: "2026-12-22T22:00:00-05:00"
+  by: anthropic/claude-opus-5-6
+  at: "2026-12-22T22:20:00-05:00"
 sources:
   - id: origin
     resource: https://github.com/MarcGodard/gridlock-02
@@ -20,24 +20,19 @@ sources:
 
 ## Q1. How this copy shares work with origin
 
-- **Open:** does work here go straight to `origin` (MarcGodard/gridlock-02),
-  to a separate fork under the user's account by pull request, or stay local?
+- **Open:** should further work here, starting with the London bus, go straight
+  to `origin` (MarcGodard/gridlock-02), through a pull request, or stay local?
 - **Why it matters:** it decides whether commits here should be shaped for
   Marc's review and whether a new remote is needed.
-- **Known:** local Git user is the user, while all 54 fork commits are Marc's;
-  `origin` points at Marc's repository.
+- **Known:** the agent context commit `e5102ec` is on `origin/main`, merged by
+  Marc in `8800834`. How later work should travel has not been stated.
 - **Who resolves:** the user, with Marc where origin is concerned.
-- **Until then:** commit only when asked; never push.
+- **Until then:** commit only when asked; never push unasked.
 
-## Q2. Whether origin wants the agent context
+## Q2. Whether origin wants the agent context (answered 2026-12-22)
 
-- **Open:** `AGENTS.md`, `llm-wiki/`, `scripts/check_repo_context.py` and the
-  `make check` target are new to this fork. Should they go to origin, or stay
-  on a local branch?
-- **Why it matters:** adding them to origin changes a shared repository; they
-  are new files apart from three lines in `Makefile`, so they will not conflict
-  with game work.
-- **Who resolves:** the user, and Marc for origin.
+- **Answer:** yes. Marc merged it into `origin/main` (`8800834`) and has since
+  updated the codebase map there (`3c5cb9d`).
 
 ## Q3. No licence
 
