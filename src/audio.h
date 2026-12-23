@@ -1957,6 +1957,8 @@ static const MotorSpec MOTOR[VK_N] = {
      .030f, 17.3f,
      .008f, 1.4f,
      1.40f},
+    {8,     {0, .125f, .25f, .375f, .5f, .625f, .75f, .875f}, 0x55, .16f, 520, 2400, 14.5f, .50f, 105, 390, 330, 980, 52, 1.7f, 120, .36f, .70f, 1050, .050f, 21.3f, .010f, 1.8f,
+     1.60f},  // tank: two diesels and a lot of iron
     {4,   {0, .25f, .5f, .75f}, 0, .17f, 1250, 11500, 3.1f, .60f, 420, 3400, 1500, 7800, 250, .4f, 640, 1.0f, .03f, 3600, .030f, 7.9f, .010f, 2.8f,
      .92f},  // sport bike
     {2,  {0, .4375f}, 0,   .20f, 820,  5600, 8.8f,  .66f,  240,   1250, 900,  3100,
@@ -2054,7 +2056,7 @@ struct HornSpec {
 static const HornSpec HORN[VK_N] = {{{404, 511, 0, 0}, 2300, 90, .9f},       {{349, 440, 0, 0}, 2100, 90, .85f},  {{494, 0, 0, 0}, 2600, 110, .7f},
                                     {{440, 554, 659, 0}, 2600, 110, .85f},   {{311, 392, 0, 0}, 2300, 90, 1},     {{330, 415, 0, 0}, 2000, 90, .95f},
                                     {{294, 370, 440, 0}, 1900, 60, .9f},     {{392, 494, 0, 0}, 2400, 100, .95f}, {{370, 466, 0, 0}, 2000, 90, .85f},
-                                    {{147, 185, 220, 294}, 1500, 16, 1.25f}, {{233, 294, 0, 0}, 1500, 30, 1.1f},  {{523, 0, 0, 0}, 3000, 130, .6f},
+                                    {{147, 185, 220, 294}, 1500, 16, 1.25f}, {{233, 294, 0, 0}, 1500, 30, 1.1f},  {{116, 147, 0, 0}, 1200, 16, 1.2f}, {{523, 0, 0, 0}, 3000, 130, .6f},
                                     {{415, 0, 0, 0}, 2200, 100, .8f},        {{622, 0, 0, 0}, 3400, 140, .5f},    {{2480, 0, 0, 0}, 9000, 400, 0}};
 
 // What the audio thread is told about one vehicle, every frame.
@@ -2120,7 +2122,7 @@ struct Ride {
     const RideIn t = in.key == key ? in : RideIn{key, in.kind};
     const int kind = std::max(0, std::min((int)VK_N - 1, t.kind));
     const MotorSpec &m = MOTOR[kind];
-    const bool two = VEH[kind].cls != VC_CAR, heavy = kind == VK_TRUCK || kind == VK_BUS;
+    const bool two = VEH[kind].cls != VC_CAR, heavy = kind == VK_TRUCK || kind == VK_BUS || kind == VK_TANK;
     e(gain, in.key == key ? t.gain : 0, 14);
     e(dop, t.dop, 12);
     float r0 = e(rpm, t.engine ? std::max(t.rpm, m.idle * .92f) : 0, t.own ? 26 : 12), run0 = e(run, t.engine ? 1.f : 0.f, 9),
@@ -5837,7 +5839,7 @@ struct Ears {
         continue;
       }
       const VehS &c = s.veh_[i];
-      const bool big = c.kind == VK_TRUCK || c.kind == VK_BUS;
+      const bool big = c.kind == VK_TRUCK || c.kind == VK_BUS || c.kind == VK_TANK;
       t.d = len(c.p + vec3{0, .8f, 0} - eye);
       const float d = std::max(0.f, t.d - VEH[c.kind].half.x), a = fall(d, big                                           ? 11.f
                                                                            : c.kind == VK_MUSCLE || c.kind == VK_CHOPPER ? 10.f
@@ -5919,7 +5921,7 @@ struct Ears {
         q.dull = 0;
         if (tr[i].shift && VEH[c.kind].cls == VC_CAR && cold > 0) snd.push({SX_SHIFT, -1, .10f + .10f * t.load, r.r(-.15f, .15f), r.r(.8f, .95f), 0, 0, true});
       } else {
-        float d = std::max(0.f, t.d - VEH[c.kind].half.x), big = c.kind == VK_TRUCK || c.kind == VK_BUS        ? 11.f
+        float d = std::max(0.f, t.d - VEH[c.kind].half.x), big = c.kind == VK_TRUCK || c.kind == VK_BUS || c.kind == VK_TANK ? 11.f
                                                                  : c.kind == VK_MUSCLE || c.kind == VK_CHOPPER ? 10.f
                                                                                                                : 7.5f;
         q.gain = .85f * fall(d, q.horn ? 16.f : big) * smooth(170, 110, d);
@@ -6233,7 +6235,7 @@ struct Ears {
           static const int8_t TASTE[VK_N][3] = {{ST_CANDELA, ST_CHATTER, ST_CRATE},  {ST_CHATTER, ST_BLUE, ST_MIRROR},    {ST_MIRROR, ST_GUTTER, ST_CANDELA},
                                                 {ST_MIRROR, ST_CRATE, ST_MIRROR},    {ST_GUTTER, ST_CRATE, ST_GUTTER},    {ST_CRATE, ST_CANDELA, ST_CHATTER},
                                                 {ST_BLUE, ST_MIRROR, ST_BLUE},       {ST_CHATTER, ST_BLUE, ST_CRATE},     {ST_CANDELA, ST_GUTTER, ST_CHATTER},
-                                                {ST_CHATTER, ST_CANDELA, ST_GUTTER}, {ST_BLUE, ST_CHATTER, ST_CANDELA},   {ST_MIRROR, ST_GUTTER, ST_CRATE},
+                                                {ST_CHATTER, ST_CANDELA, ST_GUTTER}, {ST_BLUE, ST_CHATTER, ST_CANDELA},   {ST_BLUE, ST_CHATTER, ST_CRATE}, {ST_MIRROR, ST_GUTTER, ST_CRATE},
                                                 {ST_GUTTER, ST_GUTTER, ST_BLUE},     {ST_CANDELA, ST_MIRROR, ST_CANDELA}, {}};
           dialGen[in] = c.gen;
           dial[in] = mute ? (int)ST_OFF : !liveStations().empty() && snd.radio.air.reach ? ST_LIVE + (int)(c.gen % liveStations().size()) : rode ? TASTE[c.kind][c.gen % 3] : (int)ST_MIRROR;

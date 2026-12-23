@@ -16,6 +16,7 @@ enum VehKind {
   VK_VAN,
   VK_TRUCK,
   VK_BUS,
+  VK_TANK,
   VK_SPORTBIKE,
   VK_CHOPPER,
   VK_SCOOTER,
@@ -134,6 +135,8 @@ static const VehSpec VEH[VK_N] = {
      30000},
     {"City Bus", VC_CAR, {5.65f, 1.42f, 1.27f}, 1.68f,           .48f, .30f, 4.15f, -2.90f, 1.10f, 12500, 210, 27, .84f, .72f, .62f, 1.05f,
      0,          40,     {4.75f, 1.30f, -.62f}, {4.9f, 0, 2.0f}, 90000},
+    {"Holy Roller", VC_CAR, {2.95f, 1.15f, 1.31f}, 1.60f, .42f, .40f, 1.85f, -1.85f, 1.05f, 30300, 300, 13.5f, 1.0f, .95f, .62f, .02f, .5f, 5, {1.45f, .95f, -.55f},
+     {.9f, 0, -1.95f}, 250000},
     {"Shuriken 900R",  VC_MOTO, {1.02f, .46f, .33f}, .62f, .31f, .16f, .70f, -.72f, 0, 285, 98, 78, 1.18f, 1.15f, .55f, .55f, 0, 2, {-.12f, .82f, 0},
      {-.1f, 0, -.75f}, 11000},
     {"Night Shift",   VC_MOTO, {1.22f, .50f, .42f}, .62f, .33f, .17f, .95f, -.72f, 0, 390, 62, 54, 1.02f, .90f, .50f, .48f, 0, 2, {-.30f, .70f, 0},
@@ -185,7 +188,7 @@ static vec3 latticeAt(const VehSpec &s, const vec3 *d, vec3 p) {  // displacemen
 // use this, so a bent axle looks and steers alike.
 static const float SUSP_REST = .42f;
 static float suspTravel(int kind) {
-  static const float t[VK_N] = {.25f, .23f, .20f, .13f, .20f, .29f, .27f, .20f, .27f, .29f, .30f, .13f, .13f, .11f, .06f};
+  static const float t[VK_N] = {.25f, .23f, .20f, .13f, .20f, .29f, .27f, .20f, .27f, .29f, .30f, .20f, .13f, .13f, .11f, .06f};
   return t[kind];
 }
 static vec3 wheelHub(int kind, int w, float susp, const vec3 *d) {
@@ -263,6 +266,10 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   float idle = 0;  // driver: -1 nobody, 0 the player, else a DriverKind; set: how far each node has bent for good; dent: newest shape in gDents, -1 when
                    // undamaged; door: driver's door, 0 shut .. 1 wide open, below 0 the same on the passenger side; idle: seconds at rest
   float wv[4] = {}, toe[4] = {}, hitV = 0, crushT = 0, shiftT = 0, flipT = 0, fireT = 0, wetT = 0, sndT[3] = {}, exh = 0;
+  float kerb[4] = {};  // height of the ground under the middle of each wheel at the last tick
+  float aim = 0, tilt = 0, recoil = 0, loadT = 0, run[2] = {};  // a tank: turret and gun from straight ahead, how far the gun is thrown back, seconds until it is loaded, metres each track has run
+  float jolt = 0;  // shake owed to the one at the wheel
+  uint8_t rolled = 0;  // wheels for which that is known
   vec3 mark[4];
   int marking = 0, blame = DR_NONE;
   uint8_t pin[LN] = {};  // wv: wheel spin, rad/s; toe: bent axles; hitV: closing speed of the last hit and hitT the seconds since; fireT: seconds in flames;
@@ -1604,6 +1611,10 @@ struct CarBuild {
 
   // A few hundred vertices: the shape beyond 140 m and what collisions sample.
   void silhouette(Mesh &d) {
+    if (kind == VK_TANK) {
+      TankArt::whole(d);
+      return;
+    }
     const CarDef &c = sh.d;
     both(d, [&](Pen &k) {
       k.m.st = paint;
@@ -3430,6 +3441,12 @@ struct CarBuild {
       });
   }
   void build() {
+    if (kind == VK_TANK) {
+      TankArt::hull(o.body, hi);
+      o.head = {2.3f, 1.44f, .98f};
+      o.tail = {-2.7f, 1.3f, 1.0f};
+      return;
+    }
     switch (kind) {
       case VK_CAB:
         cab();
@@ -3674,7 +3691,7 @@ struct CarArt {
     GpuMesh body, guts, wheel, part[VP_N];
   } husk[VK_N];  // burnt out: bare, rusting metal and ash
   Lod lod[VK_N][2];
-  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, gauge, plate[CarSigns::PLATES], livery[VK_N][4], crack[VK_N][8], shard[VK_N][8],
+  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, gauge, tank[5], plate[CarSigns::PLATES], livery[VK_N][4], crack[VK_N][8], shard[VK_N][8],
       sitter[2][CREW], crew;
   Mesh shape[VK_N];  // mids: the middle version with glass and wheels baked in, one draw per car. sitter[0] holds a steering wheel, [1] rides along; crack,
                      // shard: windscreen, rear, left, right, then the four door windows
@@ -3705,7 +3722,8 @@ struct CarArt {
                                          {WS_POLICE},
                                          {WS_POLICE, WS_COVER},
                                          {WS_TRUCK},
-                                         {WS_BUS}};
+                                         {WS_BUS},
+                                         {WS_TRUCK}};
     w = t[k];
   }
   void init() {
@@ -3771,7 +3789,7 @@ struct CarArt {
             }
             addMesh(w, t);
           }
-          mids[k].upload(w);
+          mids[k].upload(k == VK_TANK ? q.far : w);
         }
       }
       CarModel &m = q.m[0];
@@ -3849,6 +3867,16 @@ struct CarArt {
       m.clear();
       needle(m);
       gauge.upload(m);
+      auto up = [&](int i, auto f) {
+        Mesh t;
+        f(t);
+        tank[i].upload(t);
+      };
+      up(0, [](Mesh &t) { TankArt::turret(t, true); });
+      up(1, [](Mesh &t) { TankArt::gun(t); });
+      up(2, [](Mesh &t) { TankArt::shoe(t); });
+      up(3, [](Mesh &t) { TankArt::wheel(t, .255f, .17f, false); });
+      up(4, [](Mesh &t) { TankArt::wheel(t, .32f, .17f, true); });
     }
     for (int c = 0; c < CREW; c++)
       for (int e = 0; e < 2; e++) {
@@ -4025,6 +4053,7 @@ struct Garage {
     if (kind == VK_CAB) return rgb(0xf2b21a);
     if (kind == VK_POLICE || kind == VK_BUS) return rgb(0xeef0f2);
     if (kind == VK_LIMO) return rgb(0x0c0d10);
+    if (kind == VK_TANK) return {1, 1, 1};
     if (kind == VK_SPORT || kind == VK_MUSCLE || kind >= VK_SPORTBIKE) return rgb(hot[r.i(7)]);
     return rgb(c[r.i(10)]);
   }
@@ -4047,6 +4076,7 @@ struct Garage {
   void solve(float dt);
   void people(float dt);
   void explode(int i, int by = -1);
+  void blast(vec3 at, int by, int from = -1);
   void hurt(int i, vec3 p, vec3 dir, float amount, int by = -1);
   void draw(const Snap &s, const View &v);  // below, once Snap is known
 };
@@ -6781,6 +6811,7 @@ static float bodyTop(int kind, float x) {  // height of the outside at x along t
   float u = x / s.half.x, hi = s.cy + s.half.y, lo = s.cy + s.half.y * .27f;
   if (s.cls != VC_CAR) return s.cy + s.half.y * .3f;
   if (kind == VK_BUS) return hi;
+  if (kind == VK_TANK) return fabsf(x - .1f) < 1.1f ? hi : 1.9f;
   if (kind == VK_TRUCK) return u > .92f ? lo : hi;
   if (kind == VK_VAN) return lerp(hi, lo, smooth(.62f, .84f, u));
   if (kind == VK_LIMO) return lerp(lerp(hi, lo, smooth(.48f, .66f, u)), lo, smooth(-.62f, -.78f, u));

@@ -220,6 +220,8 @@ enum PropKind {
   PR_BUSPOLE,
   PR_YARD,  // young trees on lawns, six of them: three heights in two colours
   PR_YARD_END = PR_YARD + 5,
+  PR_BIG,  // grown trees, five colours: only something heavy or very fast brings one down
+  PR_BIG_END = PR_BIG + 4,
   PR_COUNT
 };
 static bool gBehind = false;  // there is a mirror to look into: what lies behind the camera is seen as well
@@ -248,7 +250,9 @@ static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"S
                                         {"SCAFFOLD", 160, 1.6f, 3.5f, true}, {"NEWSSTAND", 0, 2, 2.6f, true},    {"FOOD CART", 260, 1.2f, 2.3f, true},
                                         {"PLANTER", 90, .5f, 1.1f, true},    {"TOLL ARM", 9, 1.6f, 1.2f, true},    {"BUS STOP", 14, .06f, 2.75f, true},
                                         {"TREE", 110, .12f, 6.5f, true},     {"TREE", 110, .12f, 6.5f, true},    {"TREE", 170, .14f, 8, true},
-                                        {"TREE", 170, .14f, 8, true},        {"TREE", 260, .16f, 9.5f, true},    {"TREE", 260, .16f, 9.5f, true}};
+                                        {"TREE", 170, .14f, 8, true},        {"TREE", 260, .16f, 9.5f, true},    {"TREE", 260, .16f, 9.5f, true},
+                                        {"TREE", 900, .28f, 12.5f, true},   {"TREE", 900, .28f, 12.5f, true},   {"TREE", 900, .28f, 12.5f, true},
+                                        {"TREE", 900, .28f, 12.5f, true},   {"TREE", 900, .28f, 12.5f, true}};
 
 struct Kit {
   Mesh mesh, glass;

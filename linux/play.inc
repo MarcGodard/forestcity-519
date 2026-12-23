@@ -8,7 +8,7 @@
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car
-//   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young; -1 bus stop pole, -2 shelter
+//   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter
 //   me  the slip angle of his own car
 //   cops  a line for every police car that moves, five times a second (give a span)
 //   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
@@ -85,13 +85,13 @@ struct Take {
     } else if (c.what == "cop") {  // a patrol car so far ahead
       const int i = cars.spawn(VK_POLICE, onLand(hero.p + yawDir(hero.yaw) * n[0] + vec3{-sinf(hero.yaw), 0, cosf(hero.yaw)} * n[1] + vec3{0, 1, 0}), hero.yaw, VM_SIM);
       if (i >= 0) cars.v[i].driver = DR_COP, cars.v[i].v = yawDir(hero.yaw) * n[2];
-    } else if (c.what == "tree") {  // his vehicle before the nearest tree of a kind, 0 street, 1 young, 2 any solid trunk; so far off, so fast
+    } else if (c.what == "tree") {  // his vehicle before the nearest tree of a kind, 0 street, 1 young, 2 grown; so far off, so fast
       int best = -1;
       float bd = 1e9f;
-      if (n[0] < 2)
+      if (n[0] < 3)
         for (size_t i = 0; i < ::W.props.size(); i++) {
           const Prop &q = ::W.props[i];
-          if (q.broken || !(n[0] < 0 ? q.kind == (n[0] < -1 ? PR_SHELTER : PR_BUSPOLE) : n[0] < 1 ? q.kind >= PR_TREE_A && q.kind <= PR_TREE_C : q.kind >= PR_YARD && q.kind <= PR_YARD_END)) continue;
+          if (q.broken || !(n[0] < 0 ? q.kind == (n[0] < -1 ? PR_SHELTER : PR_BUSPOLE) : n[0] < 1 ? q.kind >= PR_TREE_A && q.kind <= PR_TREE_C : n[0] < 2 ? q.kind >= PR_YARD && q.kind <= PR_YARD_END : q.kind >= PR_BIG && q.kind <= PR_BIG_END)) continue;
           if (const float d = len(q.p - hero.p); d < bd && d > 4) bd = d, best = (int)i;
         }
       if (best < 0 || hero.veh < 0) {

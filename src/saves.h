@@ -12,6 +12,7 @@ struct SaveData {
   uint64_t jobs = 0, guns = 1, tapes = 0, jumps = 0, races = 0, spots = 0, list = 0, known = 0;
   long cash = 40, earned = 0, score = 0, combo = 0;  // sets of small numbers, a bit for each. list: what Lorraine still wants; known: lessons he needs no more
   int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0, told[Hud::L_N] = {}, coach[3] = {};
+  int kinds = VK_N;  // how many there were when it was written
   std::vector<std::pair<int, unsigned>> rides;
   std::vector<std::string>
       skated;  // rides: kind and colour of what is his; skated: rails and ledges that have counted as new; coach: how far the first steps on the board are
@@ -27,6 +28,7 @@ struct SaveData {
     v.set("jobs", jobs, DEF_N);
     v.num("cash", cash, 0, 999999999);
     v.num("seconds", secs, 0, 1e9);
+    v.num("kinds", kinds, 0, 99);
     v.cars("rides", rides);
     v.num("ride", pick, 0, 31);
     v.num("murray", bought, 0, STOCK_N);
@@ -202,6 +204,7 @@ struct Saves {
   }
   // False when this is no save at all.
   static bool parse(const std::string &s, SaveData &d) {
+    d.kinds = 0;
     int known = 0;
     bool end = false;
     for (size_t i = s.compare(0, 3, "\xef\xbb\xbf") ? 0 : 3; i < s.size() && !end;) {
@@ -220,6 +223,12 @@ struct Saves {
         known += in.hit;
       }
     }  // a last line without an end may be half a number
+    if (!d.kinds) {  // from before there was a tank: two wheels have moved up by one
+      for (auto &q : d.rides) q.first += q.first >= VK_TANK;
+      const uint64_t low = (1ull << VK_TANK) - 1;
+      d.list = (d.list & low) | (d.list & ~low) << 1;
+      d.kinds = VK_N;
+    }
     d.mend();
     return known >= 3;
   }

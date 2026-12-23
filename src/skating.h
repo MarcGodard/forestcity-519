@@ -633,6 +633,7 @@ struct Skater {
     pos = p;
     pos.y = W.ground(p.x, p.z, p.y + .5f).y;
     vel = {0, 0, 0};
+    lawn = false;
     yaw = y;
     st = SK_GROUND;
     up = n = body = {0, 1, 0};
@@ -1127,10 +1128,19 @@ struct Skater {
     }
   }
 
+  bool lawn = false;  // stopped on grass: he picks the board up
   // ---- per-state updates ----
   void ground_(const Input &in) {
     Ground g = W.ground(pos.x, pos.z, pos.y + STEP_UP);
     n = g.n;
+    if (gTown.on && (g.surf == SF_GRASS || g.surf == SF_DIRT)) {  // the wheels sink in
+      if (dot(vel, vel) > 14) {
+        bail("Skateboards don't do grass!");
+        return;
+      }
+      vel *= 1 - 5 * DT;
+      lawn = dot(vel, vel) < 1.6f;
+    }
     vec3 F = fwd();
     vel += projPlane(vec3{0, -GRAV, 0}, n) * DT;
     float s = dot(vel, F);
@@ -1291,6 +1301,15 @@ struct Skater {
     }
     Ground g2 = W.ground(p.x, p.z, pos.y + step);
     float yb = pos.y + vel.y * DT - .5f * GRAV * DT * DT, drop = pos.y - g2.y;
+    if (gTown.on && deckOf(g.id) < 0 && n.y > .985f && g2.n.y > .985f && g2.y - pos.y > .09f) {  // hard wheels stop dead at a kerb: it takes an ollie. Ramped corners are lower steps and roll
+      if (s > 3.4f) {
+        bail("Hit the curb!");
+        return;
+      }
+      snd.play(SX_CURB, .3f + .1f * s, 0, .8f);
+      vel = flat(vel) * -.12f;
+      return;
+    }
     bool flatish = n.y > .985f && g2.n.y > .985f, lip = deckOf(g.id) >= 0 && g2.id != g.id && vel.y > 2.0f;
     if (lip || (g2.y < yb - .045f && !(flatish && drop < .19f))) {
       vec3 nn = n;

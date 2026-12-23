@@ -21,7 +21,8 @@ static const Feel FEEL[VK_SPORTBIKE] = {{1.02f, 1.06f, .95f, 1.0f, 1.00f, .96f, 
                                         {1.05f, 1.00f, .80f, 1.15f, 1.20f, 1.35f, 4, 6200, 1},    {.98f, 1.08f, 1.0f, .85f, .85f, .93f, 5, 5400, 1},
                                         {.96f, 1.08f, .95f, .75f, .70f, .93f, 5, 5600, 1},        {1.05f, 1.07f, .70f, 1.2f, 1.10f, 1.02f, 5, 6000, 1},
                                         {.97f, 1.10f, 1.0f, .85f, .75f, .93f, 5, 4800, 1.3f},     {.95f, 1.12f, .95f, .7f, .50f, .92f, 5, 3400, 1.7f},
-                                        {.95f, 1.14f, .95f, .62f, .40f, .92f, 5, 2700, 2.0f}};
+                                        {.95f, 1.14f, .95f, .62f, .40f, .92f, 5, 2700, 2.0f},
+                                        {1.0f, 1.0f, .90f, .8f, .40f, .92f, 5, 2400, 2.6f}};
 
 // What a kind of vehicle is like from outside: where its skin is, how far each node may move and what it takes to bend it.
 struct Hull {
@@ -41,6 +42,7 @@ struct Hull {
                                       {.98f, 1, 1, 1, 1, .82f, .54f},
                                       {1, 1, 1, 1, 1, .84f, .78f},
                                       {1, 1, 1, 1, 1, 1, .98f},
+                                      {.54f, .60f, .66f, 1, 1, .62f, .40f},
                                       {.8f, .9f, .75f, .8f, .9f, 1, .8f},
                                       {.6f, .7f, .6f, .7f, .8f, 1, .8f},
                                       {.7f, .9f, .8f, .6f, .8f, 1, .8f},
@@ -464,6 +466,7 @@ static vec3 clampNode(const Hull &h, int n, vec3 d) {
 // Pushes the skin in by up to depth along m (body frame), at one node or spread around a point. Returns how much the metal took; full is how much of its travel
 // is used up.
 static float dent(Vehicle &c, int node, vec3 at, vec3 m, float depth, float &full) {
+  if (c.kind == VK_TANK) return 0;
   const Hull &h = gHull[c.kind];
   if (depth <= 0) return 0;
   auto used = [&](int n) {
@@ -686,6 +689,7 @@ static void partBox(int kind, int part, vec3 &c, vec3 &h) {
 static bool hasPart(int kind, int part) {
   if (part == VP_DOOR_RL || part == VP_DOOR_RR)
     return kind != VK_COMPACT && kind != VK_SPORT && kind != VK_MUSCLE && kind != VK_BUS && kind != VK_TRUCK && kind != VK_VAN;
+  if (kind == VK_TANK) return false;
   if (kind == VK_BUS) return part != VP_HOOD && part != VP_TRUNK && part != VP_DOOR_FL && part != VP_DOOR_FR;
   if (part == VP_TRUNK || part == VP_HOOD) return kind != VK_TRUCK && !(kind == VK_VAN && part == VP_TRUNK);
   return true;
@@ -1030,9 +1034,10 @@ static void resolve(std::vector<Hit> &hits, float dt) {
 static bool gives(int kind, float v, float m, float *lim = nullptr) {
   static const float need[] = {5,  6,    4,    3,   1.4f, .7f, 3, 1.6f, 0,    .8f,  2.5f, 7,  7,  7,    7.5f, 5.5f,
                                99, 2.6f, 2.2f, .4f, .2f,  2,   6, 4.5f, 1.4f, 1.4f, 1.4f, 6,  99, 2.4f, 3,  .3f, 1.6f,
-                               4.5f, 4.5f, 6,  6,    8,    8};
+                               4.5f, 4.5f, 6,  6,    8,    8,   28, 28,   28,   28,  28};
   static_assert(sizeof need / sizeof *need == PR_COUNT, "one per kind of prop");
   float l = need[kind] * sqrtf(1700 / m);
+  if (m > 20000) l = std::min(l, .02f);  // a tank leans on it until it goes
   if (lim) *lim = l;
   return PROPS[kind].mass > 0 && v >= l;
 }
@@ -1115,8 +1120,9 @@ static float surfaceGrip(int sf) {
   }
 }
 // Height of the ground under a wheel: the tyre is round, so it meets a kerb a little early and climbs it.
-static Ground underWheel(vec3 p, vec3 dir, float r, float yMax) {
+static Ground underWheel(vec3 p, vec3 dir, float r, float yMax, float *mid = nullptr) {
   Ground g = W.ground(p.x, p.z, yMax);
+  if (mid) *mid = g.y;
   for (float q : {.66f, -.66f}) {
     Ground a = W.ground(p.x + dir.x * r * q, p.z + dir.z * r * q, yMax);
     a.y -= r * .249f;
@@ -1200,6 +1206,7 @@ static void driveCar(Shell &b, float dt) {
   vec3 hub[4];
   float comp[4], N0[4], N[4];
   Ground g[4];
+  float mid[4];
   int down = 0;
   bool bent = c.dent >= 0;
   for (int w = 0; w < 4; w++) {
@@ -1208,7 +1215,7 @@ static void driveCar(Shell &b, float dt) {
     c.contact[w] = false;
     if (c.broken >> (VP_WHEEL_FL + w) & 1 || b.Y.y < .3f) continue;
     hub[w] = b.world(wheelHub(c.kind, w, 0, bent ? c.d : nullptr));
-    g[w] = underWheel(hub[w], b.X, s.wheelR, hub[w].y + T * b.Y.y + .08f);
+    g[w] = underWheel(hub[w], b.X, s.wheelR, hub[w].y + T * b.Y.y + .08f, &mid[w]);
     if (g[w].y < terrainY(hub[w].x, hub[w].z) - .5f) continue;
     comp[w] = (g[w].y + s.wheelR - hub[w].y) / std::max(.35f, b.Y.y);
   }
@@ -1220,6 +1227,20 @@ static void driveCar(Shell &b, float dt) {
   const int first = lround(gTime * 120.) & 1;
   for (int i = 0; i < 4; i++) {  // left and right take turns to go first, or the car would pull to one side
     const int w = i ^ first;
+    const float step = mid[w] - c.kerb[w];
+    const bool edge = comp[w] > 0 && c.rolled >> w & 1 && step > .07f && step < .3f && g[w].n.y > .97f && b.Y.y > .97f && a > 1;
+    c.kerb[w] = mid[w];
+    c.rolled = comp[w] > 0 ? c.rolled | 1 << w : c.rolled & ~(1 << w);
+    if (edge) {  // up a kerb: the tyre is stopped short and thrown up. Fast enough it bends the wheel
+      const float hit = step / .14f * std::min(1.f, .33f / s.wheelR), v = std::min(a, 22.f);
+      b.push({hub[w].x, g[w].y, hub[w].z}, (b.X * (-sgn(sp) * (.10f + .022f * v)) + b.Y * (.05f + .020f * v)) * (hit * m));
+      noiseAt(a > 7 ? SX_THUD : SX_CURB, hub[w], clampf(.15f + a * .045f, 0, .9f), s.mass > 4000 ? .7f : .85f);
+      if (a > 11) {
+        c.health = std::max(0.f, c.health - (a - 11) * .0028f * hit);
+        if (a > 15 && w < 2) c.loose |= 1u << VP_BUMP_F;
+      }
+      if (c.driver == DR_PLAYER) c.jolt = std::max(c.jolt, clampf(a * .018f * hit, .04f, .3f));
+    }
     if (comp[w] <= 0) {
       c.susp[w] = damp(c.susp[w], 0, 12, dt);
       c.slip[w] = 0;
@@ -1315,6 +1336,8 @@ static void driveCar(Shell &b, float dt) {
     c.hitT = 0;
     c.hitV = slam * .6f;
   }
+  if (c.kind == VK_TANK)
+    for (int k = 0; k < 2; k++) c.run[k] = fmodf(c.run[k] + dot(b.vel(b.world({0, .4f, k ? TANK_Z : -TANK_Z})), b.X) * dt, 1000 * TankArt::path().len);
   auto yaw = [&](float r) { c.w -= b.Y * r; };
   float turn = -dot(c.w, b.Y);
   if (down >= 2) {  // the arcade part: the handbrake throws the tail round, and slides catch themselves unless the player keeps asking for them
@@ -1326,13 +1349,16 @@ static void driveCar(Shell &b, float dt) {
       if (!past && turn * beta < 0) yaw(-turn * std::min(1.f, sat((fabsf(beta) - .38f) * 3) * 11 * dt));
     }
     float mx = G_ * s.grip * 1.3f / std::max(a, 5.f) + (c.in.hand ? 1.3f : .15f);
-    if (real && !c.in.hand && V > 3 && (c.contact[0] || c.contact[1])) {  // stability control: brakes single wheels until the car turns as fast as the wheel asks and the road allows. The handbrake switches it off
+    if (c.kind == VK_TANK) {  // one track faster than the other: turns on the spot too
+      const float ask = c.in.steer * lerp(.85f, .55f, sat(a / 10)) * (sp < -.5f ? -1.f : 1.f);
+      yaw(clampf(ask - turn, -1, 1) * 24 * dt);
+    } else if (real && !c.in.hand && V > 3 && (c.contact[0] || c.contact[1])) {  // stability control: brakes single wheels until the car turns as fast as the wheel asks and the road allows. The handbrake switches it off
       const float most = .92f * G_ * hold4 / down / std::max(a, 4.f), ask = clampf(sp * tanf(c.steer) / wb, -most, most);
       yaw(clampf(ask - turn, -1.2f, 1.2f) * 6.5f * sat(V / 7) * dt);
       if (fabsf(beta) < 1.6f) yaw(clampf(beta, -.5f, .5f) * 3.2f * sat(V / 10) * dt);
     }
     if (!real && fabsf(turn) > mx) yaw(-sgn(turn) * std::min(fabsf(turn) - mx, 1.f) * 7 * dt);
-    if (fabsf(c.in.steer) < .05f) yaw(-turn * (real ? .35f : std::min(1.f, .9f + a * .03f)) * dt);
+    if (c.kind != VK_TANK && fabsf(c.in.steer) < .05f) yaw(-turn * (real ? .35f : std::min(1.f, .9f + a * .03f)) * dt);
   } else if (!down) {
     c.w += cross(b.Y, up) * (2.2f * std::max(0.f, b.Y.y) * dt);
     c.w *= 1 - .9f * dt;
@@ -1469,7 +1495,7 @@ static void aftermath(Vehicle &c) {
 // After the contacts of a tick: health, parts, sound, sparks and the news.
 static void suffer(Shell &s, int by) {
   Vehicle &c = *s.c;
-  float hard = c.kind == VK_BUS || c.kind == VK_TRUCK ? .55f : 1;
+  float hard = c.kind == VK_TANK ? .05f : c.kind == VK_BUS || c.kind == VK_TRUCK ? .55f : 1;
   if (s.work > .02f && !c.wrecked) {
     c.health = std::max(0.f, c.health - s.work / 760 * hard);
     c.blame = by;
@@ -1602,8 +1628,8 @@ inline void Garage::hurt(int i, vec3 p, vec3 dir, float amount, int by) {  // a 
   if (i < 0 || !v[i].on || v[i].wrecked) return;
   Vehicle &c = v[i];
   float full = 0;
-  c.health = std::max(0.f, c.health - amount);
-  if (c.s().cls == VC_CAR) {
+  c.health = std::max(0.f, c.health - amount * (c.kind == VK_TANK ? .03f : 1));
+  if (c.s().cls == VC_CAR && c.kind != VK_TANK) {
     vec3 l = c.local(p), m = qrot(qconj(c.q), dir);
     dent(c, -1, l, m, clampf(amount * .5f, .01f, .2f), full);
     if (l.y > c.s().cy) {
@@ -1614,6 +1640,38 @@ inline void Garage::hurt(int i, vec3 p, vec3 dir, float amount, int by) {  // a 
   fx.sparks(p, dir * -3.f, 5);
   if (c.mode == VM_RAIL) c.mode = VM_SIM;
   c.blame = by;
+}
+// A shell goes off: cars near it blow up or are thrown, street furniture falls. People, police and birds hear of it as of any explosion.
+inline void Garage::blast(vec3 at, int by, int from) {
+  gEvents.push(EV_EXPLODE, at, 1, -1, by);
+  fx.explode(at, 1.1f);
+  noiseAt(SX_BOOM, at, 1.2f, debris.r.r(.95f, 1.1f));
+  for (auto &o : v)
+    if (o.on && o.id != from) {
+      const vec3 l = o.local(at), h = o.s().half, c{0, o.s().cy, 0},
+                 q = l - vec3{clampf(l.x, -h.x, h.x), clampf(l.y, c.y - h.y, c.y + h.y), clampf(l.z, -h.z, h.z)};
+      const float d = len(q);
+      if (d < 1.6f && o.kind != VK_TANK)
+        explode(o.id, by);
+      else if (d < 7) {
+        const float k = (1 - d / 7) * std::min(1.f, 1700 / o.s().mass);
+        if (o.mode != VM_SIM) o.mode = VM_SIM, o.lane = -1;
+        o.idle = 0;
+        const vec3 n = norm(o.at(c) - at + vec3{0, 1, 0});
+        o.v += n * (7 * k);
+        hurt(o.id, at, n, .5f * k, by);
+      }
+    }
+  std::vector<int> fell;
+  W.near(at.x, at.z, 4.5f, [&](int, const Solid &q) {
+    if (q.prop >= 0 && !W.props[q.prop].broken && PROPS[W.props[q.prop].kind].mass > 0) fell.push_back(q.prop);
+    return false;
+  });
+  for (int p : fell)
+    if (!W.props[p].broken) {
+      const vec3 b = W.props[p].p + vec3{0, .5f, 0}, n = norm(flat(b - at) + vec3{.01f, 0, 0});
+      topple(p, b, n * -1.f, 8, n * 5.f, by);
+    }
 }
 inline void Garage::explode(int i, int by) {
   Vehicle &c = v[i];
@@ -1827,6 +1885,7 @@ inline void Garage::write(Snap &s) const {
       o.susp[k] = c.susp[k];
       o.slide = k ? std::max(o.slide, c.slip[k]) : c.slip[k];
     }
+    if (c.kind == VK_TANK) o.ex[0] = c.aim, o.ex[1] = c.tilt, o.ex[2] = c.recoil, o.ex[3] = c.run[0], o.ex[4] = c.run[1];
     o.lean = c.lean;
     o.rpm = c.rpm;
     o.burn = c.burn;
@@ -4068,6 +4127,27 @@ static float inTheWay(vec3 p, quat q, vec3 mid, vec3 half, const View &v, bool l
     }
   return std::max(w, smooth(-.04f, .14f, -deep));
 }
+static void drawTank(const VehS &o, const mat4 &X) {  // what moves on it: turret, gun, wheels and every shoe of the tracks
+  const CarArt &A = carArt;
+  const mat4 T = X * mTrans(TANK_RING) * mQuat(qaxis({0, 1, 0}, -o.ex[0]));
+  R.inst(&A.tank[0], T);
+  R.inst(&A.tank[1], T * mTrans(TANK_GUN - vec3{o.ex[2] * .35f, 0, 0}) * mQuat(qaxis({0, 0, 1}, o.ex[1])));
+  const TankArt::Path &w = TankArt::path();
+  const int n = (int)(w.len / TANK_LINK);
+  for (int k = 0; k < 2; k++) {
+    const float z = k ? TANK_Z : -TANK_Z, run = o.ex[3 + k];
+    const float off = fmodf(run, w.len / n);
+    for (int i = 0; i < n; i++) {
+      vec2 d{1, 0};
+      const vec2 p = w.at(i * w.len / n + off, d);
+      R.inst(&A.tank[2], X * mTrans({p.x, p.y, z}) * mQuat(qaxis({0, 0, 1}, atan2f(d.y, d.x) + PI)));
+    }
+    for (float b : {-1.45f, 0.f, 1.45f})
+      for (float e : {-.36f, .36f}) R.inst(&A.tank[3], X * mTrans({b + e, .31f, z}) * mQuat(qaxis({0, 0, 1}, -fmodf(run / .255f, TAU))));
+    R.inst(&A.tank[4], X * mTrans({2.32f, .76f, z}) * mQuat(qaxis({0, 0, 1}, -fmodf(run / .32f, TAU))));
+    R.inst(&A.tank[3], X * mTrans({-2.36f, .66f, z}) * mQuat(qaxis({0, 0, 1}, -fmodf(run / .255f, TAU))));
+  }
+}
 inline void Garage::draw(const Snap &s, const View &vw) {
   static Hang hang[VEH_MAX + 1];
   // Which force a police car belongs to is settled when it is first seen and stays with it.
@@ -4252,10 +4332,14 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         if (l == 0 && (out || o.loose >> bit & 1)) R.inst(out ? &A.shard[k][i] : &A.crack[k][i], Y, {1, 1, 1, 0}, row);
       }
     }
+    if (k == VK_TANK) {
+      if (Z < 60) drawTank(o, X);
+      else R.inst(&A.tank[0], X * mTrans(TANK_RING) * mQuat(qaxis({0, 1, 0}, -o.ex[0])));
+    }
     // wheels: suspension, steering, spin, and pushed askew by a bent body
     const int ws = id % A.wheels[k];
     const float spd = len(hg.v);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < (k == VK_TANK ? 0 : 4); i++) {
       if (gone >> (VP_WHEEL_FL + i) & 1) continue;
       vec3 h = CarArt::hub(k, i, o.susp[i]);
       float camber = 0, toe = i < 2 ? -o.steer : 0;
@@ -4277,7 +4361,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
                  mQuat(qmul(qmul(qaxis({0, 1, 0}, toe), qaxis({1, 0, 0}, camber)),
                             qmul(qaxis({0, 0, 1}, -(i < 2 ? o.spinF : o.spinR)), i & 1 ? quat() : qaxis({0, 1, 0}, PI)))));
     }
-    if (l || !ahead) continue;
+    if (l || !ahead || k == VK_TANK) continue;
     const auto &f = A.info[k];
     auto in = [&](vec3 p) { return X * mTrans(dn ? p + latticeAt(sp, dn, p) : p); };  // things inside move with the shell around them
     if (Z < 32) {
