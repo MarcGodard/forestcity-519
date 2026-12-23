@@ -1342,7 +1342,7 @@ static void driveCar(Shell &b, float dt) {
   c.shiftT = std::max(0.f, c.shiftT - dt);
   // steering: as much lock as the tyres can use at this speed, quicker back to the middle, and into a slide by itself
   float wb = s.axF - s.axR, V = sqrtf(sp * sp + side * side), beta = V > 3 && c.gear > 0 ? atan2f(side, sp) * sat((V - 3) / 5) : 0,
-        lock = std::min(s.steer, atanf(wb * G_ * s.grip * s.hold * 1.12f / std::max(a * a, 1.f)) + .055f), want = c.in.steer * lock;
+        lock = std::min(s.steer, atanf(wb * G_ * s.grip * s.hold * c.slick * 1.12f / std::max(a * a, 1.f)) + .055f), want = c.in.steer * lock;
   if (sp > 3) want = clampf(want + clampf(beta * (real ? .30f : .62f), -.42f, .42f), -s.steer, s.steer);
   float quick = (fabsf(want) < fabsf(c.steer) || want * c.steer < 0 ? 11 : 6.5f) * f.turn;
   c.steer = damp(c.steer, want, quick, dt);
@@ -1393,6 +1393,9 @@ static void driveCar(Shell &b, float dt) {
   float comp[4], N0[4], N[4];
   Ground g[4];
   float mid[4];
+  const bool snow = Snow::lies();
+  Snow::Feel lie[4];
+  float heap[4] = {}, slick = 0;  // snow of the plough each wheel stands in
   int down = 0, wall = 0;  // wall: tracks on one, a bit for each wheel
   bool bent = c.dent >= 0;
   for (int w = 0; w < 4; w++) {
@@ -1414,10 +1417,15 @@ static void driveCar(Shell &b, float dt) {
       const float y = overWall(hub[w], b.X, b.Z * (w & 1 ? -s.track : s.track), w < 2, g[w].y);
       wall |= (y > g[w].y + .05f) << w, g[w].y = y;
     }
+    if (snow) {  // the bank gives way: it lifts him a little and slowly, the rest of it is drag
+      heap[w] = g[w].surf == SF_ASPHALT || g[w].id >= 0 ? 0 : Snow::bank(hub[w].x, hub[w].z);
+      c.heap[w] += clampf((c.kind == VK_TANK ? .15f : .35f) * heap[w] - c.heap[w], -1.5f * dt, .9f * dt);
+      g[w].y += c.heap[w];
+    }
     comp[w] = (g[w].y + s.wheelR - hub[w].y) / std::max(.35f, b.Y.y);
   }
   if (wall && a > 2.8f) c.v -= b.X * ((sp - sgn(sp) * 2.8f) * std::min(1.f, 9 * dt));  // it takes his speed before he is up
-  const float tc = c.in.hand ? 1.6f : real ? std::min(f.spin, .95f) : f.spin;  // traction control
+  const float tc = c.in.hand ? 1.6f : real ? c.slick < .5f && s.drive < .3f && s.mass < 4000 ? 1.25f : std::min(f.spin, .95f) : f.spin;  // traction control
   float wet = 1 - .26f * gEnv.wet, slide = 0, slam = 6;
   vec3 slamP;
   vec3 X = b.X, Z = b.Z;
@@ -1461,8 +1469,9 @@ static void driveCar(Shell &b, float dt) {
     bool front = w < 2;
     float st = (front ? c.steer : 0) + c.toe[w], cs = cosf(st), sn = sinf(st);
     vec3 u = norm(projPlane(X * cs + Z * sn, n)), r = cross(u, n);
+    if (snow) lie[w] = Snow::at(gp.x, gp.z, g[w].surf, surfaceGrip(g[w].surf), g[w].id >= 0, m), slick += lie[w].grip;
     float vx = dot(vc, u), vy = dot(vc, r), hold = N0[w] / G_ / dt, over = N[w] / N0[w],
-          mu = s.grip * (front ? f.front : f.rear) * surfaceGrip(g[w].surf) * wet * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .70f - .16f * gEnv.snow : .96f - .08f * gEnv.snow : 1.f) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
+          mu = s.grip * (front ? f.front : f.rear) * (snow ? lie[w].grip * (real ? .96f : 1.f) : surfaceGrip(g[w].surf) * wet * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .70f : .96f : 1.f)) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
           F = mu * N[w];
     hold4 += mu * s.hold;
     float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = brk * s.brake * N[w] + (real && !wing && c.gear > 0 && c.shiftT <= 0 ? (front ? s.drive : 1 - s.drive) * (1 - sat(c.thr * 4)) * .10f * sat(x) * N[w] : 0) + (c.thr < .05f ? .045f : .012f) * N[w], fx_, fy;
@@ -1496,31 +1505,39 @@ static void driveCar(Shell &b, float dt) {
       sl = sqrtf(vy * vy + (c.wv[w] * s.wheelR - vx) * (c.wv[w] * s.wheelR - vx));
     }
     c.spin[w] += c.wv[w] * dt;
+    if (snow) {  // ploughing through it, deeper the faster
+      const float v = sqrtf(vx * vx + vy * vy) + 1e-4f, bite = m > 25000 ? .1f : m > 4000 ? .5f : 1.f;
+      const float q = std::min((lie[w].drag * (1 + .09f * std::min(v, 15.f)) + bite * std::min(.9f, 2.f * heap[w]) * (.12f + .88f * sat(v / 5))) * N[w], v * hold * .5f) / v;
+      fx_ -= vx * q, fy -= vy * q;
+    }
     vec3 J = (u * fx_ + r * fy) * dt;
     b.push(gp + b.Y * (s.cgY * .9f * (1 - f.lean)), J);
     b.push(gp, n * (N[w] * dt));
     float mk = sat((sl - 2.4f) / 6) * sat(over * 1.2f);
     c.slip[w] = mk;
-    slide = std::max(slide, mk);
-    int sf = g[w].surf;
-    bool soft = sf == SF_GRASS || sf == SF_DIRT;
-    if (mk > .12f || (soft && a > 3)) {
+    const bool white = lie[w].white();
+    if (!white) slide = std::max(slide, mk);  // snow does not squeal
+    int sf = white ? lie[w].surf() : g[w].surf;
+    bool soft = sf == SF_GRASS || sf == SF_DIRT || sf == SF_SNOW;
+    const bool under = white && front && mk < .12f && fabsf(c.steer) < .06f;  // the rear wheel follows in the same track
+    if (mk > .12f || (soft && a > (white ? .4f : 3.f)) || (white && a > .4f && !under && lie[w].kind != Snow::GLAZED)) {
       vec3 q = gp + n * .012f;
       if (c.marking >> w & 1) {
         float L = len(q - c.mark[w]);
-        if (L > .24f) {
-          if (L < 2.5f) fx.skid(c.mark[w], q, s.wheelW * .92f, soft ? .35f + mk * .4f : mk, sf);
+        if (L > (white && mk < .2f && fabsf(c.steer) < .1f ? .9f : .24f)) {
+          if (L < 2.5f) fx.skid(c.mark[w], q, s.wheelW * .92f, white ? (soft ? .85f : lie[w].kind == Snow::GLAZED ? .2f : .45f) + mk * .1f : soft ? .35f + mk * .4f : mk, sf);
           c.mark[w] = q;
         }
       } else {
         c.marking |= 1 << w;
         c.mark[w] = q;
       }
-      if (debris.r.chance((soft ? .06f * sat(a / 12) + mk * .2f : mk * mk * .34f)) && len(gp - hero.p) < 90)
-        fx.tyre(gp, c.v * .25f + u * (vx - c.wv[w] * s.wheelR) * .12f, soft ? sat(a / 14) : mk, sf);
+      if (debris.r.chance(white ? (soft ? .16f : .04f) * sat(a / 9) + mk * .2f + heap[w] * .8f * sat(a / 4) : soft ? .06f * sat(a / 12) + mk * .2f : mk * mk * .34f) && len(gp - hero.p) < 90)
+        fx.tyre(gp, c.v * .25f + u * (vx - c.wv[w] * s.wheelR) * .12f, white ? sat((soft ? .2f : 0) + a / 22 + mk * .4f + heap[w]) : soft ? sat(a / 14) : mk, sf);
     } else
       c.marking &= ~(1 << w);
   }
+  c.slick = !snow ? 1.f : down ? slick / down : c.slick;
   if (slam > 6.3f && c.hitT > .15f) {  // down hard from a height: the springs go solid, the floor buckles, things shake loose
     float full = 0;
     const vec3 l = b.turnIn(slamP);
@@ -1547,7 +1564,7 @@ static void driveCar(Shell &b, float dt) {
       yaw(clampf(al, -.8f, .8f) * 4.2f * sat(V / 12) * dt);
       if (!past && turn * beta < 0) yaw(-turn * std::min(1.f, sat((fabsf(beta) - .38f) * 3) * 11 * dt));
     }
-    float mx = G_ * s.grip * 1.3f / std::max(a, 5.f) + (c.in.hand ? 1.3f : .15f);
+    float mx = G_ * s.grip * c.slick * 1.3f / std::max(a, 5.f) + (c.in.hand ? 1.3f : .15f);
     if (c.kind == VK_TANK) {  // one track faster than the other: turns on the spot too
       const float ask = c.in.steer * lerp(.85f, .55f, sat(a / 10)) * (sp < -.5f ? -1.f : 1.f);
       yaw(clampf(ask - turn, -1, 1) * 24 * dt);
@@ -2018,6 +2035,7 @@ inline void Garage::step(float dt) {
     if (!c.on) continue;
     upkeep(c, dt);
     if (c.mode != VM_SIM) {
+      if (c.mode == VM_RAIL && Snow::lies()) Snow::trail(c);
       if (c.soft && c.s().cls == VC_CAR) bendStep(c, {0, 0, 0}, dt);
       continue;
     }
@@ -2279,8 +2297,9 @@ static WheelHit wheelProbe(vec3 hub, vec3 f, float R) {  // a wheel is round, so
   }
   return o;
 }
-static float bikeGrip(int surf) {
+static float bikeGrip(int surf, vec3 p, bool on) {
   float k = surf == SF_GRASS ? .62f : surf == SF_DIRT ? .72f : surf == SF_METAL ? .85f : surf == SF_ICE ? .2f : 1.f;
+  if (Snow::lies()) return std::max(.2f, Snow::at(p.x, p.z, surf, k, on, 300).grip);
   return k * (1 - .28f * gEnv.wet * (surf == SF_WOOD ? 1.3f : 1));
 }
 static bool bikeNear(const Vehicle &c) { return len(c.p - hero.p) < 70; }  // close enough to hear and to see smoke
@@ -2577,10 +2596,11 @@ struct BikeSim {  // one tick of one bike
       tq += N * arm / k2;
       float nf = dot(w[i].n, f) * w[i].n.y, lo = std::min(N, BG * share * 1.2f);
       push += (lo + (N - lo) * .4f) * nf;
-      mu = std::max(mu, bikeGrip(w[i].surf));
+      mu = std::max(mu, bikeGrip(w[i].surf, hub, w[i].id >= 0));
       c.contact[i ? 2 : 0] = on[i];
     }
     bool gr = on[0] || on[1];
+    if (gr && Snow::lies()) c.slick = mu; else if (gr) c.slick = 1;
     if (!gr) mu = 0;
     b.vy = std::min(b.vy + (sumN - BG) * dt, .5f * fabsf(b.s) + 1.2f);
     if ((b.landT += dt) < .22f && w[0].n.y > .97f && w[1].n.y > .97f && gr) b.vy = std::min(b.vy, .7f);  // the rider soaks up a landing
@@ -2790,10 +2810,12 @@ struct BikeSim {  // one tick of one bike
       b.skidT = 0;
       bikeSfx(c, SX_SKID, bmx ? .12f : .30f, bmx ? 1.5f : 1.1f);
     }
-    if (!bmx && bikeNear(c) && (burn || (skid && surf != SF_GRASS)))
+    if (!bmx && bikeNear(c) && c.slick > .5f && (burn || (skid && surf != SF_GRASS)))
       for (int n = fx.rate(6, burn ? 55 : 34, dt); n > 0; n--)
         fx.smoke(rear, F() * (burn ? -1.6f : b.s * .2f) + vec3{0, .7f, 0}, burn ? 1.1f : .7f, .12f, burn ? 1.8f : 1.1f);
-    if (surf == SF_GRASS || surf == SF_DIRT) {
+    if (Snow::lies()) {
+      if (on[1]) Snow::trail(c);
+    } else if (surf == SF_GRASS || surf == SF_DIRT) {
       if (asp > 4 && bikeNear(c))
         for (int n = fx.rate(7, asp * 1.2f, dt); n > 0; n--) fx.burst(rear, F() * -1.f + vec3{0, 1.2f, 0}, 1, .8f, {.30f, .22f, .14f}, .7f, .035f, 2, 9, .7f);
     }
@@ -4547,7 +4569,14 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     }
     const int lv = id >> 4 & 3;
     const bool ambu = medic(k, o.col);
-    const GpuMesh *sign = k == VK_VAN && (ambu || (id >> 9 & 3) == 0) ? nullptr : A.livery[k][lv].n ? &A.livery[k][lv] : nullptr;
+    if (ploughs(k, o.col) && Z < 300) {
+      R.inst(&A.plough[0], X, tint, row);
+      if (const float beat = fmodf(s.t * 1.25f + (id & 7) / 8.f, 1.f); L & VL_HEAD && beat < .30f && fmodf(beat, .17f) < .10f) {
+        R.inst(&A.plough[1], X, {1, 1, 1, 0}, row);
+        if (D < 120) R.light(o.p + up * 3.1f + fwd * 2.35f, vec3{1, .55f, .08f} * lerp(1.f, 4.5f, night), 16);
+      }
+    }
+    const GpuMesh *sign = ploughs(k, o.col) || k == VK_VAN && (ambu || (id >> 9 & 3) == 0) ? nullptr : A.livery[k][lv].n ? &A.livery[k][lv] : nullptr;
     if (k == VK_MUSCLE && (gone | o.loose) >> VP_HOOD & 1) sign = nullptr;
     if (ambu) {
       R.inst(&A.medic[0], X, tint, row);

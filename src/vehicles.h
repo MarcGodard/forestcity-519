@@ -32,6 +32,9 @@ static inline float tankOf(int kind) {  // litres
 }
 // An ambulance is a van in this one paint: the box, the writing and the siren come with it (CarArt::medic), and go when it is sprayed over.
 static const vec3 MEDIC{231 / 255.f, 236 / 255.f, 233 / 255.f};
+// And a snowplough is a truck in this one: blade, sander and amber lamp come with it (CarArt::plough).
+static const vec3 PLOUGH{236 / 255.f, 121 / 255.f, 26 / 255.f};
+static inline bool ploughs(int kind, vec3 col) { return kind == VK_TRUCK && len(col - PLOUGH) < .004f; }
 static inline bool medic(int kind, vec3 col) { return kind == VK_VAN && len(col - MEDIC) < .004f; }
 static inline bool noCabin(int kind) { return kind >= VK_TANK && kind <= VK_PLANE; }  // nobody is seen inside, and nothing of the usual car is drawn
 enum VehClass { VC_CAR, VC_MOTO, VC_BICYCLE };
@@ -344,6 +347,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   float idle = 0;  // driver: -1 nobody, 0 the player, else a DriverKind; set: how far each node has bent for good; dent: newest shape in gDents, -1 when
                    // undamaged; door: driver's door, 0 shut .. 1 wide open, below 0 the same on the passenger side; idle: seconds at rest
   float wv[4] = {}, toe[4] = {}, hitV = 0, crushT = 0, shiftT = 0, flipT = 0, fireT = 0, wetT = 0, sndT[3] = {}, exh = 0;
+  float heap[4] = {}, slick = 1;  // how far snow lifts each wheel; share of a dry road's grip under them all, 1 outside winter
   float kerb[4] = {};  // height of the ground under the middle of each wheel at the last tick
   float aim = 0, tilt = 0, recoil = 0, loadT = 0, run[2] = {};  // a tank: turret and gun from straight ahead, how far the gun is thrown back, seconds until it is loaded, metres each track has run
   float jolt = 0;  // shake owed to the one at the wheel
@@ -356,7 +360,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
         stuck = 0;  // boil: seconds of steam left in a burst radiator, below 0 once it is empty; stuck: seconds a horn goes on by itself after a crash
   const VehSpec &s() const { return VEH[kind]; }
   bool wails() const { return kind == VK_POLICE || medic(kind, col); }
-  const char *name() const { return medic(kind, col) ? "Ambulance" : VEH[kind].name; }
+  const char *name() const { return medic(kind, col) ? "Ambulance" : ploughs(kind, col) ? "Snowplow" : VEH[kind].name; }
   vec3 dir(vec3 a) const { return qrot(q, a); }
   vec3 at(vec3 a) const { return p + qrot(q, a); }
   vec3 fwd() const { return qrot(q, {1, 0, 0}); }
@@ -4258,7 +4262,7 @@ struct CarArt {
     GpuMesh body, guts, wheel, part[VP_N];
   } husk[VK_N];  // burnt out: bare, rusting metal and ash
   Lod lod[VK_N][2];
-  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, gauge, tank[5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], crack[VK_N][8], shard[VK_N][8],
+  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, gauge, tank[5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], plough[2], crack[VK_N][8], shard[VK_N][8],
       sitter[2][CREW], crew;
   Mesh shape[VK_N];  // mids: the middle version with glass and wheels baked in, one draw per car. sitter[0] holds a steering wheel, [1] rides along; crack,
                      // shard: windscreen, rear, left, right, then the four door windows
@@ -4278,6 +4282,50 @@ struct CarArt {
     m.quad({-.18f, -.045f, 0}, {.8f, -.018f, 0}, {.8f, .018f, 0}, {-.18f, .045f, 0});
   }
   // What makes an ambulance of the van: the box with its writing; 1, 2: the lamps of the left and the right while they flash.
+  // The blade stands askew, its right end further back, so that the snow goes to the kerb. part 1: the lamp alight.
+  static vec3 blade(float u, float y) {  // u: -1 its left end .. 1 its right one
+    const float bow = 1.1f * (y - .5f) * (y - .5f);
+    return vec3{4.32f + bow, .05f + y, 0} + vec3{-.36f, 0, 1.42f} * u;
+  }
+  static void ploughGear(Mesh &d, int part) {
+    MB m(&d);
+    const float roof = 2.62f;
+    if (part) {
+      m.st = S(0xffa010, M_GLOW, .4f, .8f);
+      m.cyl({2.35f, roof + .05f, 0}, {2.35f, roof + .22f, 0}, .10f, .08f, 10, true);
+      return;
+    }
+    m.st = S(0xd8741c, M_PLAIN, .55f);
+    const int N = 6;
+    const float H = .98f;
+    for (int j = 0; j < N; j++) {
+      const float y0 = H * j / N, y1 = H * (j + 1) / N;
+      const vec3 a = blade(-1, y0), b = blade(1, y0), c = blade(1, y1), e = blade(-1, y1), back{-.05f, 0, -.012f};
+      m.st = j ? S(0xd8741c, M_PLAIN, .55f) : S(0x4a4c50, M_METAL, .5f);  // a steel edge below
+      m.quad(b, a, e, c);
+      m.quad(a + back, b + back, c + back, e + back);
+    }
+    m.st = S(0x2a2c30, M_PLAIN, .6f);
+    for (float u : {-.62f, 0.f, .62f}) {  // ribs behind it
+      const vec3 a = blade(u, .12f), b = blade(u, .9f);
+      m.cyl(a + vec3{-.07f, 0, 0}, b + vec3{-.07f, 0, 0}, .045f, .045f, 6, true);
+    }
+    for (float z : {-.45f, .45f}) m.cyl({3.6f, .52f, z}, {4.32f - .11f * z, .42f, z}, .06f, .06f, 6, true);  // push arms
+    m.cyl({3.7f, .95f, 0}, {4.25f, .60f, 0}, .05f, .05f, 6, true);
+    for (float u : {-1.f, 1.f}) {  // rods by which the driver sees where it ends
+      const vec3 a = blade(u * .97f, H);
+      m.st = S(0xe8501a, M_PLAIN, .5f);
+      m.cyl(a, a + vec3{0, .62f, 0}, .014f, .014f, 5, true);
+    }
+    m.st = S(0x1c1d20, M_PLAIN, .5f);
+    m.cyl({2.35f, roof - .02f, 0}, {2.35f, roof + .05f, 0}, .12f, .12f, 10, true);
+    m.st = S(0xa05808, M_PLAIN, .25f);  // the lamp at rest
+    m.cyl({2.35f, roof + .05f, 0}, {2.35f, roof + .21f, 0}, .09f, .07f, 10, true);
+    m.st = S(0x5a5c60, M_METAL, .5f);  // the sander
+    m.bbox({-4.02f, .62f, -.35f}, {-3.74f, 1.02f, .35f});
+    m.cyl({-3.95f, .40f, 0}, {-3.95f, .46f, 0}, .27f, .27f, 12, true);
+    m.cyl({-3.95f, .46f, 0}, {-3.95f, .64f, 0}, .04f, .04f, 6, true);
+  }
   static void ambulance(Mesh &d, int part) {
     MB m(&d);
     const float x0 = -2.77f, x1 = .24f, y0 = .98f, y1 = 2.74f, z = 1.075f;
@@ -4470,6 +4518,7 @@ struct CarArt {
       needle(m);
       gauge.upload(m);
       for (int i = 0; i < 3; i++) m.clear(), ambulance(m, i), medic[i].upload(m);
+      for (int i = 0; i < 2; i++) m.clear(), ploughGear(m, i), plough[i].upload(m);
       auto up = [&](int i, auto f) {
         Mesh t;
         f(t);
@@ -5009,8 +5058,8 @@ struct Fx {
   }
   void flash(vec3 p, vec3 d) { ask(A_FLASH, p, d); }  // gun muzzle
   void tyre(vec3 p, vec3 v, float k, int surf) {
-    ask(A_TYRE, p, v, k, surf == SF_GRASS || surf == SF_DIRT ? 1 : 0);
-  }  // smoke off a sliding tyre, or dirt thrown up
+    ask(A_TYRE, p, v, k, surf >= SF_SNOW ? 2 : surf == SF_GRASS || surf == SF_DIRT ? 1 : 0);
+  }  // smoke off a sliding tyre, dirt or snow thrown up
   void dust(vec3 p, vec3 v, float k) { ask(A_DUST, p, v, k); }
   void exhaust(vec3 p, vec3 v, float k) { ask(A_EXHAUST, p, v, k); }
   void wake(vec3 p, vec3 v, float half) {
@@ -5112,7 +5161,10 @@ struct Fx {
         shine(p + v * .2f, {2.4f, 1.5f, .6f}, 5, .06f);
         break;
       case A_TYRE:
-        if (q.y > .5f) {
+        if (q.y > 1.5f) {  // powder that hangs for a moment, and lumps
+          add(p + vec3{0, .1f, 0}, v + vec3{r.r(-.6f, .6f), r.r(.4f, 1.5f), r.r(-.6f, .6f)}, r.r(.5f, 1.3f), .14f, r.r(.5f, 1.1f) * (.6f + .7f * k), {.90f, .93f, .97f}, .12f + .30f * k, VAPOUR, .7f, 1.8f);
+          spray(p, v * 1.3f + vec3{0, 1.2f + 1.2f * k, 0}, 2 + (int)(5 * k), 1.2f, {.86f, .89f, .94f}, .95f, .012f + .014f * k, DROP, 9.8f, .7f);
+        } else if (q.y > .5f) {
           add(p + vec3{0, .1f, 0}, v + vec3{r.r(-.7f, .7f), r.r(.5f, 1.8f), r.r(-.7f, .7f)}, r.r(.7f, 1.6f), .16f, r.r(.7f, 1.5f), {.50f, .42f, .30f},
               .16f + .18f * k, VAPOUR, .2f, 1.6f);
           if (k > .4f) spray(p, v * 1.4f + vec3{0, 2, 0}, 3, 1.6f, {.16f, .12f, .07f}, 1, .018f, DROP, 9.8f, .8f);
@@ -5157,7 +5209,8 @@ struct Fx {
     int kind;
     bool disc;
   };
-  static const int MARKS = 5000;
+  static const int MARKS = 14000;  // in snow everything leaves tracks; elsewhere the last 5000 are looked at
+  long oldest() const { return std::max(0L, marked - (gEnv.snow > .5f ? MARKS : 5000)); }
   std::vector<Mark> marks;
   long marked = 0;
   struct Spout {
@@ -5173,7 +5226,7 @@ struct Fx {
     m.b = b;
     m.ka = m.kb = k;
     m.t = gTime;
-    m.kind = surf == SF_WATER ? 2 : surf == SF_GRASS || surf == SF_DIRT ? 1 : 0;
+    m.kind = surf == SF_SNOW ? 5 : surf == SF_PACKED ? 6 : surf == SF_WATER ? 2 : surf == SF_GRASS || surf == SF_DIRT ? 1 : 0;
     m.disc = disc > 0;
     if (m.disc) {
       float y = m.kind == 2 ? a.y : W.ground(a.x, a.z, a.y + .3f).y + .02f;
@@ -5184,7 +5237,7 @@ struct Fx {
     } else {
       vec3 d = norm(b - a), s = norm(cross(d, vec3{0, 1, 0})) * (w * .5f);
       m.sa = m.sb = s;
-      for (long i = marked - 1; i >= 0 && i > marked - 14; i--) {
+      for (long i = marked - 1; i >= 0 && i > marked - (m.kind > 4 ? 90 : 14); i--) {
         const Mark &o = marks[i % MARKS];
         if (len(o.b - a) < .004f && dot(o.sb, s) > 0) {
           m.sa = o.sb;
@@ -5554,13 +5607,13 @@ struct Fx {
       float k = 1 - g.t / g.life;
       R.light(g.p, g.c * (k * (.85f + .15f * sinf(gTime * 31 + g.p.x))), g.r);
     }
-    for (long i = std::max(0L, marked - MARKS); i < marked; i++) {  // marks lie under everything else, so they go first
+    for (long i = oldest(); i < marked; i++) {  // marks lie under everything else, so they go first
       const Mark &m = marks[i % MARKS];
       float age = gTime - m.t, last = m.kind == 2 ? 5.f : 150.f;
       vec3 c = (m.a + m.b) * .5f - v.eye;
       if (age < 0 || age > last || dot(c, c) > 95 * 95 || dot(c, f) < -4) continue;
       float k = std::min(1.f, 1.6f * (1 - age / last)), d = m.disc;
-      static const vec3 col[4] = {{.030f, .030f, .034f}, {.15f, .11f, .07f}, {.9f, .95f, 1}, {.022f, .020f, .018f}};
+      static const vec3 col[7] = {{.030f, .030f, .034f}, {.15f, .11f, .07f}, {.9f, .95f, 1}, {.022f, .020f, .018f}, {}, {.34f, .37f, .42f}, {.13f, .135f, .145f}};  // the last two: loose and driven snow
       const bool bits = m.kind == 4;
       if (bits && dot(c, c) > 45 * 45) continue;
       float lift = len(c) * .0006f;

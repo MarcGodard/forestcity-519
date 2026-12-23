@@ -501,7 +501,14 @@ inline bool Traffic::seen(vec3 p, float reach) {
 }
 // Puts a new driver on a lane. open: even where the player can see it, for filling the streets at the start.
 inline bool Traffic::put(int id, float s, bool open) {
-  const int kind = kindFor(id);
+  bool plough = false;  // one about, two while it snows, on roads worth it and high enough
+  if (Snow::lies() && gTown.on && gMap.lane[id].road >= 0 && gMap.lane[id].road < (int)gTown.road.size() && r.chance(.12f)) {
+    const TownRoad &q = gTown.road[gMap.lane[id].road];
+    int n = 0;
+    for (auto &o : ag) n += o.on && ploughs(o.kind, o.col);
+    plough = q.rank > 1 && !q.low && n < (gEnv.wet > .5f ? 2 : 1);
+  }
+  const int kind = plough ? VK_TRUCK : kindFor(id);
   const VehSpec &sp = VEH[kind];
   const Lane &l = gMap.lane[id];
   const float back = sp.axF + sp.half.x;
@@ -544,7 +551,7 @@ inline bool Traffic::put(int id, float s, bool open) {
   a.on = true;
   a.kind = (uint8_t)kind;
   a.gen = ++cars.gens;
-  a.col = gTown.on && kind == VK_VAN && r.chance(.03f) ? MEDIC : cars.paintFor(kind);
+  a.col = gTown.on && kind == VK_VAN && r.chance(.03f) ? MEDIC : plough ? PLOUGH : cars.paintFor(kind);
   a.drv = kind == VK_POLICE ? DR_COP : DR_CIVIL;
   a.at = tick;
   a.plan[0] = id;
@@ -558,6 +565,7 @@ inline bool Traffic::put(int id, float s, bool open) {
   a.off = r.r(.75f, 1.9f);
   a.vacant = kind == VK_CAB && r.chance(gEnv.hour > 16 && gEnv.hour < 19 ? .15f : .45f);
   if (kind == VK_BUS || kind == VK_TRUCK) a.A = 1.15f, a.pace *= .84f, a.s0 += .5f;
+  if (plough) a.rude = 0, a.s0 = 4.5f;
   if (kind == VK_BMX) a.pace = r.r(6.5f, 8.2f) / l.spd, a.A = 1.4f, a.head = .5f, a.s0 = 1;
   if (kind == VK_SCOOTER) a.pace = std::min(a.pace, 11 / l.spd);
   if (kind == VK_SPORTBIKE || kind == VK_CHOPPER) a.A = 3.6f, a.head = .7f, a.pace += .15f;
@@ -1169,9 +1177,11 @@ static inline float follow(float gap, float vl, float v, float A, float T, float
   const float s = s0 + std::max(0.f, v * T + v * (v - vl) / (2 * sqrtf(A * 2.6f)));
   return std::max(-8.f, A * (1 - (s / gap) * (s / gap)));
 }
+// How hard the driver who is being asked would brake and pull away, as a share of what he does on a dry road. Set by think(), 1 outside winter.
+static float gFoot = 1;
 static inline float eta(float d, float v, float A) { return (sqrtf(v * v + 2 * A * std::max(0.f, d)) - v) / A; }  // seconds for d metres, speeding up
 static inline float halt(float d, float v) {
-  return d < .12f ? (v > .05f ? -5.f : 0) : v * v / (2 * d) < 1.1f && d > v * 1.1f + 1 ? 99.f : std::max(-8.f, follow(d + 1, 0, v, 2, .55f, 1));
+  return d < .12f ? (v > .05f ? -5.f : 0) : v * v / (2 * d) < 1.1f * gFoot && d > v * 1.1f + 1 ? 99.f : std::max(-8.f, follow(d + 1, 0, v, 2 * gFoot, .55f, 1));
 }  // to come to rest d ahead
 
 // The junction in front: lights, room beyond it and whose turn it is. Returns the acceleration it allows; hold is set when something other than a light is the
@@ -1213,7 +1223,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
         return best;
       }
       if (sg == SG_YELLOW && (!a.run || v < 3)) {
-        if (hard < 3.8f - a.rude * .8f || (hard < 6 && line > v * 2.7f)) {
+        if (hard < (3.8f - a.rude * .8f) * gFoot || (hard < 6 && line > v * 2.7f)) {
           stop(true);
           return best;
         }
@@ -1280,7 +1290,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
       if (c.merge && in) {
         const float gap = base + c.a0 + (x.s - c.b0) * (c.a1 - c.a0) / (c.b1 - c.b0) - rearOf(x) - nose;
         if (gap > -.5f) {
-          best = std::min(best, follow(gap, x.v, v, a.A, a.head, a.s0));
+          best = std::min(best, follow(gap, x.v, v, a.A * gFoot, a.head * (2 - gFoot), a.s0));
           hold = std::min(hold, gap);
           continue;
         }
@@ -1340,12 +1350,27 @@ inline void Traffic::think(int i) {
   px_[1] = st;
   for (float d = 0; d < reach + nose && pn < 25; d += st) along(a, d, pp[pn], pd[pn]), pn++;
   gather_(a, reach);
+  // what lies on the road, here and as far as he looks. In snow he pulls away and brakes with a lighter foot, keeps further back and takes bends slower
+  float foot = 1;
+  if (Snow::lies()) {
+    float to = -a.s;
+    for (int k = 0; k < 4 && a.plan[k] >= 0 && to < 60; k++) {
+      const Lane &q = gMap.lane[a.plan[k]];
+      const bool white = gTown.on && q.road >= 0 && q.road < (int)gTown.road.size() && Kit::packedRoad(gTown.road[q.road]);
+      foot = std::min(foot, white ? lerp(.56f, .50f, sat(gEnv.wet)) : lerp(.80f, .60f, sat(gEnv.wet)));
+      to += q.len;
+    }
+  }
+  gFoot = foot;
+  const float A = a.A * foot;
   // the speed this stretch allows
   float top = l.spd * a.pace;
-  const float hands = HANDS[a.kind], bend = 1.9f + a.rude;
+  const float hands = HANDS[a.kind] * sqrtf(foot), bend = (1.9f + a.rude) * foot;
+  if (foot < 1) top *= .58f + .42f * foot;
   if (a.panic > 0) top = std::max(top * 1.5f, 14.f);
   if (a.way > 0 && a.clear <= 0) top *= .30f;
   if (a.limp) top = std::min(top, 5.f);
+  if (ploughs(a.kind, a.col)) top = std::min(top, 8.5f);
   if (gEnv.wet > .4f) top *= .88f;
   if (!g.line)
     for (size_t k = 0; k < l.d.size(); k++)
@@ -1358,7 +1383,7 @@ inline void Traffic::think(int i) {
       top = std::min(top, sqrtf(powf(gMap.lane[a.plan[k]].spd * a.pace, 2) + 2 * bend * std::max(0.f, at)));
     at += gMap.lane[a.plan[k]].len;
   }
-  float want = v <= top ? a.A * (1 - powf(v / std::max(.5f, top), 4)) : -std::min(3.f, (v - top) * 1.4f), head = a.panic > 0 ? .5f : a.head;
+  float want = v <= top ? A * (1 - powf(v / std::max(.5f, top), 4)) : -std::min(3.f, (v - top) * 1.4f), head = a.panic > 0 ? .5f : a.head * (2 - foot);
   int foe = -1;
   float hold = INF, gap = INF, vl = 0;
   // the car ahead on this lane and the next ones
@@ -1387,12 +1412,12 @@ inline void Traffic::think(int i) {
       off += gMap.lane[id].len;
     }
   }
-  if (gap < INF) want = std::min(want, follow(gap, vl, v, a.A, head, a.s0 + (vl < .1f && ag[foe].halt != H_NONE && !two ? 5.6f - a.s0 : 0)));
+  if (gap < INF) want = std::min(want, follow(gap, vl, v, A, head, a.s0 + (vl < .1f && ag[foe].halt != H_NONE && !two ? 5.6f - a.s0 : 0)));
   a.cd[0] = gap;
   for (const Ask &q : asks)
     if (q.lane == a.plan[0] && q.who != i && v < 6) {
       const float d = q.s - a.s - nose;
-      if (d > -.6f && d < 16) want = std::min(want, follow(d + 1.2f, 0, v, a.A, .8f, 1.4f));
+      if (d > -.6f && d < 16) want = std::min(want, follow(d + 1.2f, 0, v, A, .8f, 1.4f));
     }  // somebody is stuck and wants in: let him
   for (int id : g.over)
     for (int e = lo[id]; e < hi[id]; e++) {  // another road runs across this one at a flat angle: who is ahead goes first
@@ -1401,7 +1426,7 @@ inline void Traffic::think(int i) {
       const float x = dot(q, a.dir), z = dot(q, rt);
       if (x < 0 || x > 40 || fabsf(z) > sp.half.z + VEH[o.kind].half.z + 1 + std::max(0.f, x - 6) * .12f || z * dot(o.dir, rt) > 0) continue;
       const float d = x - rearOf(o) - nose;
-      want = std::min(want, d < .8f ? v > .6f * o.v ? -2.5f : 0 : follow(d, o.v, v, a.A, head, a.s0));
+      want = std::min(want, d < .8f ? v > .6f * o.v ? -2.5f : 0 : follow(d, o.v, v, A, head, a.s0));
     }
   float ahead = gap, aheadV = vl;
   // anything else in the way: people, wrecks, the player, somebody's tail across the lane
@@ -1437,7 +1462,7 @@ inline void Traffic::think(int i) {
   if (h.d < INF) {
     const bool person = h.who >= 2000;
     const float s0 = h.who >= 1000 ? fabsf(h.v) < .3f && !two ? a.age - a.lastBack < 15 ? swing(a) : 5.2f : person ? 1.5f : 1.f : a.s0 * .6f;
-    float f = follow(h.d, std::max(0.f, h.v), v, a.A, person ? .5f : head * .8f, s0);
+    float f = follow(h.d, std::max(0.f, h.v), v, A, person ? .5f : head * .8f, s0);
     if (f < want) want = f;
     if (h.d < gap - .5f) {
       gap = h.d;
@@ -1474,7 +1499,9 @@ inline void Traffic::think(int i) {
   const bool queue = foe >= 0 && foe < 1000 && gap < 12 && ag[foe].quiet > 0;
   a.quiet = light || queue ? .6f : a.halt != H_NONE && a.haltLane == a.plan[0] && a.haltS - a.s < 1 ? .6f : a.quiet;
   a.foe = gap < 14 ? foe : -1;
+  if (foot < 1 && gap > 1.5f) want = std::max(want, -8.5f * foot * foot);  // no more than the road gives
   a.want = want;
+  gFoot = 1;
 }
 
 inline void Traffic::move(int i, float dt) {
@@ -1608,7 +1635,7 @@ inline void Traffic::move(int i, float dt) {
   if (a.limp) s = VL_LEFT | VL_RIGHT;
   if (sp.cls == VC_BICYCLE) s = 0;
   a.late = a.late ? a.acc < -.25f || a.v < .25f : a.acc < -.9f || a.v < .02f;
-  const bool dark = gEnv.lamps() || gEnv.rain > .3f || sp.cls == VC_MOTO;
+  const bool dark = gEnv.lamps() || gEnv.rain > .3f || sp.cls == VC_MOTO || ploughs(a.kind, a.col);
   a.lights = s | (a.late && sp.cls != VC_BICYCLE ? VL_BRAKE : 0) | (dark && sp.cls != VC_BICYCLE ? VL_HEAD : 0) | (a.vacant ? VL_TAXI : 0) |
              (a.honk > 0 ? VL_HORN : 0);
 }
@@ -1759,7 +1786,7 @@ inline void Traffic::ponder(int i, float dt) {
         a.halt = H_NONE, a.haltLane = -1;
       else
         a.haltT = r.r(4, 9), a.haltLat = l.phase == 1 ? .32f : .9f, a.vacant = !a.vacant;
-    } else if ((a.kind == VK_VAN || a.kind == VK_TRUCK) && l.right < 0 && l.left >= 0 && l.spd < 16 && a.age > 5 && gEnv.hour > 6 && gEnv.hour < 21 &&
+    } else if ((a.kind == VK_VAN || (a.kind == VK_TRUCK && !ploughs(a.kind, a.col))) && l.right < 0 && l.left >= 0 && l.spd < 16 && a.age > 5 && gEnv.hour > 6 && gEnv.hour < 21 &&
                r.chance(.028f * dt / .27f)) {
       int n = 0;
       for (auto &o : ag)

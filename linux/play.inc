@@ -27,6 +27,9 @@
 //   cops  a line for every police car that moves, five times a second (give a span)
 //   officer=ahead,right  one on foot who is after the player    folk  where officers and the people in hospitals are, every second (give a span)
 //   junction  what every car near here waits for, every five seconds (give a span)
+//   flow  how the traffic within 250 m gets on, every ten seconds and in all (give a span)    snow  what lies under him or his wheels, five times a second (give a span)
+//   kerb=h,m  m before the nearest kerb with h m of ploughed snow on it, square to it    lawn=m  at the edge of so much open grass, facing east
+//   plow=m,r  m ahead of the nearest snowplow and r to its right, looking back at it (from behind when m is below 0)
 //   up  looks at the police helicopter and tells about it (give a span)
 //   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
 //   odds  what the casino pays back
@@ -74,7 +77,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -411,6 +414,50 @@ struct Take {
         const vec3 d = norm(flat(deeds.b - deeds.a));
         player.toFoot(onLand(deeds.a - d * 1.6f + vec3{0, 1, 0}), atan2f(d.z, d.x)), mcam.yaw = cam.yaw = hero.yaw;
       }
+    } else if (c.what == "kerb") {  // before the nearest bank the plough left that is so high, square to it, with room behind
+      float bd = 1e9f, yaw = 0;
+      vec3 to;
+      for (auto &e : Kit::banksOf(gTown.get(gTown.ix(hero.p.x), gTown.iz(hero.p.z)))) {
+        const vec2 m = (e.a + e.b) * .5f, a = m - e.n * std::max(3.f, n[1]), b = m + e.n * 9.f;
+        const auto up = [](vec2 q, float h) { return vec3{q.x, gTown.lift(q.x, q.y) + h, q.y}; };
+        const float d = len(m - vec2{hero.p.x, hero.p.z});
+        if (d > bd || len(e.b - e.a) < 5 || Kit::bankHigh(m, e.top) < n[0] || gTown.at(a.x, a.y) != TC_ROAD) continue;
+        bool ok = true;
+        for (float s : {-1.1f, 0.f, 1.1f})
+          for (float h : {.5f, 1.2f}) ok &= ::W.clear(up(a + vec2{-e.n.y, e.n.x} * s, h), up(b + vec2{-e.n.y, e.n.x} * s, h));
+        if (ok) bd = d, to = up(a, .3f), yaw = atan2f(e.n.y, e.n.x);
+      }
+      if (bd > 1e8f) return;
+      fprintf(stderr, "bank before him at %.0f %.0f yaw %.0f\n", to.x, to.z, yaw * 57.3f);
+      player.toFoot(to, yaw);
+      mcam.yaw = cam.yaw = yaw;
+    } else if (c.what == "lawn") {  // where the next n m to the east are open grass
+      for (float r = 0; r < 120; r += 4)
+        for (float a = 0; a < 6.2f; a += .4f) {
+          const float x = hero.p.x + cosf(a) * r, z = hero.p.z + sinf(a) * r;
+          bool ok = true;
+          for (float u = -4; u < n[0] && ok; u += 1.5f)
+            for (float w : {-1.2f, 1.2f}) ok &= ::W.groundTown(x + u, z + w, 1e9f).surf == SF_GRASS;
+          for (float w : {-1.2f, 0.f, 1.2f}) ok = ok && ::W.clear({x - 3, gTown.lift(x - 3, z + w) + .7f, z + w}, {x + n[0], gTown.lift(x + n[0], z + w) + .7f, z + w});
+          if (!ok) continue;
+          fprintf(stderr, "lawn at %.0f %.0f\n", x, z);
+          player.toFoot(gTown.up({x, .3f, z}), 0);
+          mcam.yaw = cam.yaw = 0;
+          return;
+        }
+      fprintf(stderr, "no lawn here\n");
+    } else if (c.what == "plow") {
+      const Traffic::Agent *b = nullptr;
+      for (auto &a : traffic.ag)
+        if (a.on && ploughs(a.kind, a.col) && (!b || len(a.p - hero.p) < len(b->p - hero.p))) b = &a;
+      if (!b) {
+        fprintf(stderr, "no snowplow about\n");
+        return;
+      }
+      const vec3 rt{-b->dir.z, 0, b->dir.x}, p = b->p + b->dir * n[0] + rt * n[1], d = b->p - p;
+      fprintf(stderr, "snowplow at %.0f %.0f, %.1f m/s, he at %.0f %.0f yaw %.0f\n", b->p.x, b->p.z, b->v, p.x, p.z, atan2f(d.z, d.x) * 57.3f);
+      player.toFoot(onLand(p + vec3{0, 1, 0}), atan2f(d.z, d.x));
+      mcam.yaw = cam.yaw = hero.yaw;
     } else if (c.what == "cash") {
       hero.cash = (long)n[0];
     } else if (c.what == "shop") {  // n[1] m from its door, in the car he drives or on foot
@@ -626,6 +673,26 @@ struct Take {
             for (auto &a : traffic.ag)
               if (a.on && len(flat(a.p - hero.p)) < 130)
                 fprintf(stderr, "t %.0f #%d car %d %s lane %d%s s %.0f/%.0f v %.1f wait %.0f halt %d foe %d why %c next %d,%d at %.0f %.0f\n", t, (int)(&a - &traffic.ag[0]), a.car, VEH[a.kind].name, a.plan[0], gMap.lane[a.plan[0]].link ? " link" : "", a.s, gMap.lane[a.plan[0]].len, a.v, a.wait, (int)a.halt, a.foe, a.why ? a.why : '-', a.plan[1], a.plan[2], a.p.x, a.p.z);
+          }
+        } else if (c.what == "flow") {
+          static double sum, cars_, still, hurt, km;
+          if (i == (int)(c.a * 60)) sum = cars_ = still = hurt = km = 0;
+          if (i % 30 == 0) {
+            int n_ = 0, slow = 0, hit = 0;
+            float v = 0;
+            for (auto &a : traffic.ag)
+              if (a.on && len(flat(a.p - hero.p)) < 250) n_++, v += a.st == Traffic::T_DRIVE ? a.v : 0, slow += a.wait > 15, hit += a.st == Traffic::T_HIT;
+            sum++, cars_ += n_, still += slow, hurt += hit, km += v;
+            if (i % 600 == 0 || t + .5f > c.b) fprintf(stderr, "flow t %.0f: %d cars, %.1f m/s, %d held up over 15 s, %d hit; so far %.1f cars at %.2f m/s, held %.2f, hit %.2f\n", t, n_, v / std::max(1, n_), slow, hit, cars_ / sum, km / std::max(1., cars_), still / sum, hurt / sum);
+          }
+        } else if (c.what == "snow") {
+          if (i % 12 == 0) {
+            const Ground g = W.ground(hero.p.x, hero.p.z, hero.p.y + .5f);
+            const Snow::Feel f = Snow::lies() ? Snow::at(hero.p.x, hero.p.z, g.surf, surfaceGrip(g.surf), g.id >= 0, 1500) : Snow::Feel();
+            const Vehicle *o = hero.veh >= 0 ? &cars.v[hero.veh] : nullptr;
+            fprintf(stderr, "snow t %.1f at %.1f %.1f up %.2f v %.2f kind %d surf %d grip %.2f drag %.3f bank %.2f", t, hero.p.x, hero.p.z, hero.p.y - g.y, len(hero.v), f.kind, g.surf, f.grip, f.drag, Snow::bank(hero.p.x, hero.p.z));
+            if (o) fprintf(stderr, " slick %.2f heap %.2f %.2f %.2f %.2f nose %.1f wheels %.1f %.1f %.1f %.1f", o->slick, o->heap[0], o->heap[1], o->heap[2], o->heap[3], asinf(clampf(o->fwd().y, -1, 1)) * 57.3f, o->wv[0] * o->s().wheelR, o->wv[1] * o->s().wheelR, o->wv[2] * o->s().wheelR, o->wv[3] * o->s().wheelR);
+            fprintf(stderr, "\n");
           }
         } else if (c.what == "odds") {
           casino.odds();
