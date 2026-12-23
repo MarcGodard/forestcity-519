@@ -288,7 +288,7 @@ struct Player {
         break;
       }
     }
-    o.over = thick < 1.1f && (thick < .55f || o.h < 1.35f);
+    o.over = thick < 1.1f && (thick < .55f || o.h < 1.5f);  // a hedge is thick
     if (o.over) {
       o.land = o.edge - o.n * (thick + .40f);
       gy = floorAt(o.land, top + .1f);

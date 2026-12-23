@@ -75,8 +75,9 @@ struct Game {
       R.lights.clear();
       R.statics.assign(1, &one[f]);
       R.glassy = R.statics;
-      R.fades.assign(1, {&one[f], .25f + k % 4 * .25f, false});
-      R.fades.push_back({&one[f], k % 4 * .25f, true});
+      R.fades.clear();
+      R.fades.push_back({{&one[f]}, .25f + k % 4 * .25f, false});
+      R.fades.push_back({{&one[f]}, k % 4 * .25f, true});
       R.inst(&one[f], mat4());
       for (R.thin = 1; R.thin < 4; R.thin++) R.inst(&one[f], mat4());
       R.thin = 0;

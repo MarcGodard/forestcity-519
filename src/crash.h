@@ -811,7 +811,7 @@ struct Debris {
         float kn = 1 / (1 + dot(ra, ra) / I), j = -v.y * (v.y < -1.2f ? 1.32f : 1) * kn;
         o.v.y += j;
         o.w += ra * (j / I);
-        if (v.y < -2.2f && o.m > 6) noiseAt(o.mesh >= 100 ? SX_CLANK : SX_THUD, p, sat(-v.y / 14) * .5f, o.mesh >= 100 ? .8f : 1.2f);
+        if (v.y < -2.2f && o.m > 6) noiseAt(o.mesh >= 100 && o.mesh < World::OWN0 ? SX_CLANK : SX_THUD, p, sat(-v.y / 14) * .5f, o.mesh >= 100 && o.mesh < World::OWN0 ? .8f : 1.2f);
         vec3 t = flat(o.v + cross(o.w, a));
         float tl = len(t);
         if (tl > .02f) {

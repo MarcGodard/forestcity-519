@@ -1819,7 +1819,7 @@ struct Renderer {
   GpuMesh dyn;
   std::vector<const GpuMesh *> statics, glassy;
   struct Fade {
-    const GpuMesh *m;
+    std::vector<const GpuMesh *> m;
     float k;
     bool rest;
   };
@@ -2981,7 +2981,8 @@ struct Renderer {
     all = statics;
     all.push_back(&dyn);
     for (auto &q : fades)
-      if (!q.rest) all.erase(std::find(all.begin(), all.end(), q.m));
+      if (!q.rest)
+        for (auto *m : q.m) all.erase(std::find(all.begin(), all.end(), m));
     if (mirror) {  // mirrored scene for the puddles; only the part of the screen that shows them is worth drawing
       full(refl);
       glEnable(GL_SCISSOR_TEST);
@@ -3033,7 +3034,7 @@ struct Renderer {
       for (auto &q : fades) {
         const GLbitfield b = some[(int)(q.k * 4 + .5f)];
         glSampleMaski(0, q.rest ? 15 & ~b : b);
-        see(view, {q.m}, v.eye, px, 0, 1e9f, &veil);
+        see(view, q.m, v.eye, px, 0, 1e9f, &veil);
         opaque(scene, VP, v.eye, fw, fh, {});
       }
       glDisable(GL_SAMPLE_MASK);

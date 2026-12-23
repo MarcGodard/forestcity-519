@@ -287,15 +287,17 @@ struct World {
     return cook(m, 64);
   }
   void clearFelled() {
-    for (int i : felled)
-      for (auto &t : tile)
-        if (t->state == Tile::LIVE && i >= t->prop0 && i < t->prop0 + t->nprop) {
-          const int c = woodAt(*t, props[i].p);
-          t->wood[c].m.commit(woodMesh(*t, &props[t->prop0], t->nprop, c));
-          version++;
-          break;
-        }
-    felled.clear();
+    if (felled.empty()) return;
+    const int i = felled.back();  // one square to a picture, with all that fell in it: a blast takes several panels
+    felled.pop_back();
+    for (auto &t : tile)
+      if (t->state == Tile::LIVE && i >= t->prop0 && i < t->prop0 + t->nprop) {
+        const int c = woodAt(*t, props[i].p);
+        felled.erase(std::remove_if(felled.begin(), felled.end(), [&](int k) { return k >= t->prop0 && k < t->prop0 + t->nprop && woodAt(*t, props[k].p) == c; }), felled.end());
+        t->wood[c].m.commit(woodMesh(*t, &props[t->prop0], t->nprop, c));
+        version++;
+        break;
+      }
   }
   static void place(const Kit &k, const Prop &q, std::vector<Solid> &so, std::vector<Rail> &ra,
                     std::vector<Emitter> *em) {  // a prototype's solids and edges, moved into place
@@ -792,10 +794,10 @@ struct World {
         }
         if (float k = (gTime - t->swap) / SWAP; k < 1 && t->far.n) {
           k = t->going ? 1 - sat(k) : sat(k);
-          R.fades.push_back({&t->mesh, k, false});
+          R.fades.push_back({{&t->mesh}, k, false});
           for (auto &w : t->wood)
-            if (w.m.n) R.fades.push_back({&w.m, k, false});
-          R.fades.push_back({&t->far, k, true});
+            if (w.m.n) R.fades.back().m.push_back(&w.m);
+          R.fades.push_back({{&t->far}, k, true});
         }
         if (t->glass.n) R.glassy.push_back(&t->glass);
       } else if (t->far.n)
