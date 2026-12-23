@@ -10,6 +10,7 @@ struct Sim {
   int shift = 0;                   // gears asked for since the last tick
   int blink = 0;                   // VL_LEFT or VL_RIGHT
   bool turned = false;             // the wheel has gone the way of the signal: coming back it cancels it
+  bool back = false;               // the gas is for going backwards
   float gas = 0, brake = 0, wheel = 0, clickT = 0;
   float limit = 0, limitT = 0;     // posted here, km/h; 0 unknown
   int veh = -1;
@@ -17,11 +18,12 @@ struct Sim {
   // A key is all or nothing, a foot and a pair of hands are not.
   void feet(VehCtl &k, float v, float dt) {
     auto to = [&](float &x, float w, float up, float down) { x = w > x ? std::min(w, x + up * dt) : std::max(w, x - down * dt); };
+    if (k.thr != 0) back = k.thr < 0;
     to(gas, fabsf(k.thr), 2.6f, 6);
     to(brake, k.brk, 3.4f, 8);
     const float hands = lerp(3.4f, 1.7f, sat(fabsf(v) / 28));  // full lock takes longer at speed
     wheel += clampf(k.steer - wheel, -hands * dt * (k.steer * wheel < 0 || fabsf(k.steer) < .05f ? 1.9f : 1), hands * dt * (k.steer * wheel < 0 || fabsf(k.steer) < .05f ? 1.9f : 1));
-    k.thr = sgn(k.thr) * gas;
+    k.thr = back ? -gas : gas;  // a foot coming off the pedal is still on the same pedal
     k.brk = brake;
     k.steer = wheel;
   }
@@ -32,7 +34,7 @@ struct Sim {
     snd.play(SX_CLICK, .2f, 0, 1.3f);
   }
   void tick(int car, float steer, float dt) {
-    if (car != veh) veh = car, blink = 0, gas = brake = wheel = 0, limitT = 0;
+    if (car != veh) veh = car, blink = 0, gas = brake = wheel = 0, limitT = 0, shift = 0;
     if (!blink) return;
     const float to = steer * (blink == VL_RIGHT ? 1 : -1);
     if (to > .30f) turned = true;

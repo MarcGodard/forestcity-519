@@ -1692,10 +1692,10 @@ struct Player {
     }
     sim.tick(hero.veh, c.in.steer, dt);
     if (!two) {
-      if (in.hit[K_Q]) sim.signal(VL_LEFT);
-      if (in.hit[K_ACT]) sim.signal(VL_RIGHT);
+      if (in.hit[K_FIRE]) sim.signal(VL_LEFT);
+      if (in.hit[K_AIM]) sim.signal(VL_RIGHT);
       c.lights = (c.lights & ~(VL_LEFT | VL_RIGHT)) | sim.blink;
-      if (sim.manual) sim.shift += (in.hit[K_MANUAL] ? 1 : 0) - (in.hit[K_X] ? 1 : 0);
+      if (sim.on && sim.manual) sim.shift += (in.hit[K_MANUAL] ? 1 : 0) - (in.hit[K_X] ? 1 : 0);
       if (sim.on) sim.feet(k, v, dt);
     }
     c.in = two ? bikeCtl(in, c) : k;

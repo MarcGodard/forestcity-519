@@ -344,6 +344,7 @@ struct Game {
         W.stream(shown.pos, {0, 0, 0});
         fx.step(shown, sdt);
         v = replay.view();
+        sim.seat = false;
       }
     }
     if (mode != REPLAY) {
@@ -371,9 +372,11 @@ struct Game {
         v = mcam.update(shown, cd);
         cam.yaw = mcam.yaw;
       }
-      if (mode == TITLE) v = front.fly(dt);
+      if (mode == TITLE) v = front.fly(dt), sim.seat = false;
       if (mode == PLAY) {
+        const vec3 e = v.eye;
         missions.film(v);
+        if (len(v.eye - e) > .05f) sim.seat = false;  // somebody else's camera
         saves.step(dt);
       }
     }

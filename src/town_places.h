@@ -39,6 +39,8 @@ static void seatPlaces() {
   WANTED.p = far;
   MOTORS.p = pavement(startAt() + vec3{-60, 0, 40}, &yaw);
   MOTORS.yaw = yaw + PI;
+  AT_RIDE = pavement(MOTORS.p + vec3{cosf(yaw + PI / 2) * 11, 0, sinf(yaw + PI / 2) * 11}, &yaw) + vec3{0, 1, 0};
+  YAW_RIDE = yaw + PI / 2;
   for (auto &t : TAPES) t = on(t, .9f);
   int k = 0;
   for (auto &q : RAMPS) {  // launch ramps stand on parking lots around the middle, each with a jump to its name
@@ -59,7 +61,7 @@ static void seatPlaces() {
     if (q.kind == 6 && used < SPOT_N - 1) SPOTS[++used].p = {q.p.x, 1, q.p.y}, SPOTS[used].name = *gTown.text(q.name) ? gTown.text(q.name) : "SKATE PARK";
   SPOTS[0].p = pavement(startAt() + vec3{12, 0, 14}) + vec3{0, .86f, 0};
   SPOTS[0].name = "THE SQUARE";
-  for (int i = used + 1; i < SPOT_N; i++) {
+  for (int i = used + 1; i < SPOT_N && !gTown.district.empty(); i++) {
     const auto &d = gTown.district[(i * 3) % gTown.district.size()];
     SPOTS[i].p = pavement({d.p.x, 0, d.p.y}) + vec3{0, .86f, 0};
     SPOTS[i].name = gTown.text(d.name);

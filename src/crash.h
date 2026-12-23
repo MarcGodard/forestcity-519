@@ -1376,7 +1376,7 @@ static void driveCar(Shell &b, float dt) {
     c.exh = 0;
     fx.exhaust(b.world({-s.half.x - .05f, s.cy - s.half.y + .16f, s.half.z * .55f}), c.v * .4f - b.X * .9f, .3f + .5f * c.thr);
   }
-  c.lights = (c.lights & ~(VL_BRAKE | VL_HEAD | VL_REVERSE | VL_HORN | VL_FIRE)) | (brk > .1f || c.in.hand ? VL_BRAKE : 0) |
+  c.lights = (c.lights & ~(VL_BRAKE | VL_HEAD | VL_REVERSE | VL_HORN | VL_FIRE | (c.driver == DR_NONE ? VL_LEFT | VL_RIGHT : 0))) | (brk > .1f || c.in.hand ? VL_BRAKE : 0) |
              (gEnv.lamps() && !dead && c.driver != DR_NONE ? VL_HEAD : 0) | (rev && sp < 0 ? VL_REVERSE : 0) | (c.in.horn || c.stuck > 0 ? VL_HORN : 0);
 }
 
@@ -1714,7 +1714,7 @@ inline void Garage::step(float dt) {
       if (c.driver == DR_NONE) c.mode = VM_PARKED;
       c.rpm = damp(c.rpm, c.engine ? 850.f : 0.f, 8, dt);
       c.thr = 0;
-      c.lights = (c.lights & ~(VL_BRAKE | VL_HORN | VL_HEAD)) | (c.in.brk > .1f ? VL_BRAKE : 0) | (c.in.horn || c.stuck > 0 ? VL_HORN : 0) |
+      c.lights = (c.lights & ~(VL_BRAKE | VL_HORN | VL_HEAD | (c.driver == DR_NONE ? VL_LEFT | VL_RIGHT : 0))) | (c.in.brk > .1f ? VL_BRAKE : 0) | (c.in.horn || c.stuck > 0 ? VL_HORN : 0) |
                  (gEnv.lamps() && c.engine ? VL_HEAD : 0);
       continue;
     }

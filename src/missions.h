@@ -455,6 +455,8 @@ static const Def DEF[] = {
 };
 static const int DEF_N = sizeof DEF / sizeof *DEF;
 // Places the jobs use.
+static vec3 AT_RIDE{74.5f, 1, -3.4f};  // where what he owns waits
+static float YAW_RIDE = -.35f;
 static const vec3 AT_POUND{-184, 1, 121}, AT_MURRAY{-82.6f, 1, 26}, AT_GT{301, 1, -299.3f}, AT_COINS{-174.5f, 1, 124}, AT_OFFICE{1131, 1, -90},
     AT_BINGO{-101.5f, 1, -300}, AT_LIMO{136, 1, 117}, AT_BUS{-1651, 41, 172}, DECK_END{-698, 19, 46}, AT_TURN{-1560, 41, -440}, AT_CLIFF{-1384, 44, -440},
     AT_RIVER{-1250, 3, -440};
@@ -2924,7 +2926,7 @@ void Missions::step(float dt) {
   }
   // something fast at the barricade, with the keys in it: somebody's at first, later whatever he owns
   if (!giftGone) {
-    static const vec3 at_{74.5f, 1, -3.4f};
+    const vec3 at_ = AT_RIDE;
     const float D = len(flat(at_ - hero.p));
     Vehicle *g = gift.i >= 0 && cars.v[gift.i].on && cars.v[gift.i].gen == gift.gen ? &cars.v[gift.i] : nullptr;
     if (gift.i >= 0 && (!g || g->driver >= 0 || len(g->p - at_) > 6)) {
@@ -2936,7 +2938,7 @@ void Missions::step(float dt) {
       const bool big = garage == VK_BUS || garage == VK_LIMO;
       for (auto &c : cars.v)
         if (c.on && c.driver < 0 && c.id != hero.veh && !c.mission && len(c.p - at_) < VEH[garage].half.x + 2.5f) cars.remove(c.id);
-      int i = cars.spawn(garage, onLand(at_), big ? PI / 2 : -.35f, VM_PARKED, rgb(garageCol));
+      int i = cars.spawn(garage, onLand(at_), big && !gTown.on ? PI / 2 : YAW_RIDE, VM_PARKED, rgb(garageCol));
       if (i >= 0) {
         cars.v[i].mission = true;
         gift = {i, cars.v[i].gen};

@@ -202,7 +202,7 @@ struct Front {
            : i == 3 ? G[gain]
            : i == 4 ? D[dayPart(title ? startHour : gEnv.hour)]
            : i == 6 ? sim.on ? "REALISTIC" : "ARCADE"
-           : i == 7 ? sim.manual ? "MANUAL" : "AUTOMATIC"
+           : i == 7 ? !sim.on ? "ARCADE: AUTOMATIC" : sim.manual ? "MANUAL" : "AUTOMATIC"
                     : S[sky];
   }
 

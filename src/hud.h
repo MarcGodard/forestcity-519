@@ -131,7 +131,7 @@ static const KeySheet &keySheet(int g) {
        IC_CAR,
        {{"W", "Gas"}, {"S", "Brake"}, {"A D", "Steer"}, {"SPACE", "Handbrake"}, {"F", "Get out"}, {"B", "Radio"}, {"M", "Map"}, {"H", "Horn"}},
        {{"DRIVE", {{"W", "Gas"}, {"S", "Brake, reverse"}, {"A D", "Steer"}, {"SPACE", "Handbrake"}, {"V", "Look back"}, {"MOUSE", "Look around"}}},
-        {"CAR", {{"F", "Get out, bail at speed"}, {"H", "Horn, siren in a patrol car"}, {"R", "Back on the wheels"}, {"C", "Chase, far, hood, driver"}, {"Q E", "Signal left, right"}, {"SHIFT X", "Gear up, down (manual)"}}},
+        {"CAR", {{"F", "Get out, bail at speed"}, {"H", "Horn, siren in a patrol car"}, {"R", "Back on the wheels"}, {"C", "Chase, far, hood, driver"}, {"CLICK", "Signal left, right"}, {"SHIFT X", "Gear up, down (manual)"}}},
         DIAL}},
       {"IN THE WATER",
        IC_SWIM,
@@ -581,7 +581,7 @@ struct Hud {
     if ((sim.limitT -= dt) <= 0) {
       sim.limitT = .4f;
       const int l = gMap.nearest(c.p, nullptr, c.fwd(), false, 14);
-      if (l >= 0) sim.limit = roundf(gMap.lane[l].spd / .97f * 3.6f / 10) * 10;
+      sim.limit = l >= 0 ? roundf(gMap.lane[l].spd / .97f * 3.6f / 10) * 10 : 0;
     }
     if (sim.limit <= 0) return;
     ink.box(x - 23, y - 31, 46, 62, 4, C(0xf4f3ee));

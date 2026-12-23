@@ -1015,6 +1015,9 @@ struct Chart {
         if (k < (r_ < 2 ? .02f : r_ < 3 ? .08f : r_ < 4 ? .16f : .27f)) break;
         for (auto &r : gTown.road) {
           if (r.rank != r_ || !*gTown.text(r.name)) continue;
+          if (r.p.size() < 2 || std::max(r.p[0].x, r.p.back().x) < look.x - hx || std::min(r.p[0].x, r.p.back().x) > look.x + hx ||
+              std::max(r.p[0].z, r.p.back().z) < look.y - hz || std::min(r.p[0].z, r.p.back().z) > look.y + hz)
+            continue;
           if (r.p.size() < 2 || len(r.p.back() - r.p[0]) * k < 26) continue;
           const std::string full = gTown.text(r.name), txt = k < .7f ? brief(full) : full;
           const int n = (int)r.p.size();
