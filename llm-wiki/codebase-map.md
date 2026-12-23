@@ -34,6 +34,7 @@ Trust the files over this table when they disagree.
 | `src/city_pack.h` | 4a | reading `cities/<name>.city`; picking the city (`GRIDLOCK_CITY`) |
 | `src/town_words.h` | — | every sign text and spoken line passes through `here()`; a city's `words` override New York's |
 | `src/map.h` | 4 | Midtown's real grid, 34th–60th Street, 12th Avenue to 1st |
+| `src/wreck.h` | — | which buildings of a city pack are broken into or have come down |
 | `src/world_kit.h` | 5 | tiles built on worker threads; `struct Kit`, assembled from the `kit_*.inc` files |
 | `src/world_stream.h` | — | the loaded city: streaming tiles, lawn trees and fences per 64 m square |
 | `src/characters.h` | 6 | people as 23 joints, posing and drawing |
@@ -76,6 +77,7 @@ Trust the files over this table when they disagree.
 | `kit_town.inc` | one tile of a city pack: roads, paint, lamps |
 | `kit_landmarks.inc` | known buildings in a city pack; its top comment lists the JSON keys that shape them |
 | `kit_shops.inc` | city-pack shop names over doors; plough banks in winter |
+| `kit_wreck.inc` | holes in walls and heaps of rubble |
 
 ## Platform layer
 
@@ -94,6 +96,7 @@ Trust the files over this table when they disagree.
 |---|---|
 | `tools/city_fetch.py` | download OpenStreetMap data into `citydata/<name>/` |
 | `tools/city_open.py` | fetch a city's own open-data layers (ArcGIS) |
+| `tools/city_hills.py` | heights of land and water from a city's contour lines, used by the baker |
 | `tools/city_shops.py` | shop names and invented chain names, used by the baker |
 | `tools/city_bake.py` | build `cities/<name>.city`; `VERSION` must match the reader |
 | `tools/city_info.py` | print what a pack holds |
