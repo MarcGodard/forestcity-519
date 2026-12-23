@@ -1264,7 +1264,7 @@ static void driveCar(Shell &b, float dt) {
     float st = (front ? c.steer : 0) + c.toe[w], cs = cosf(st), sn = sinf(st);
     vec3 u = norm(projPlane(X * cs + Z * sn, n)), r = cross(u, n);
     float vx = dot(vc, u), vy = dot(vc, r), hold = N0[w] / G_ / dt, over = N[w] / N0[w],
-          mu = s.grip * (front ? f.front : f.rear) * surfaceGrip(g[w].surf) * wet * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .70f : .96f : 1.f) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
+          mu = s.grip * (front ? f.front : f.rear) * surfaceGrip(g[w].surf) * wet * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .70f - .16f * gEnv.snow : .96f - .08f * gEnv.snow : 1.f) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
           F = mu * N[w];
     hold4 += mu;
     float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = brk * s.brake * N[w] + (real && c.gear > 0 && c.shiftT <= 0 ? (front ? s.drive : 1 - s.drive) * (1 - sat(c.thr * 4)) * .10f * sat(x) * N[w] : 0) + (c.thr < .05f ? .045f : .012f) * N[w], fx_, fy;

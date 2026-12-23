@@ -14,6 +14,13 @@ struct Tile {
   GpuMesh mesh, glass, far;
   Kit *kit = nullptr;
   Cooked cm, cg;
+  // The lawn trees and fences of one 64 m square in one mesh. Hundreds of them as things of their own cost milliseconds, most of it in the shadow maps; so they stand
+  // here, and a square is made anew when something in it is felled.
+  struct Wood {
+    GpuMesh m;
+    Cooked c;
+  } wood[16];
+  GpuMesh bank;  // ploughed snow, made when first wanted
   int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0, prop0 = 0, nprop = 0;
   std::vector<Emitter> emit;
   std::vector<Light> lights;
@@ -251,6 +258,7 @@ struct World {
     if (q.broken) return;
     q.broken = true;
     q.brokenAt = gTime;
+    if (inWood(q.kind)) felled.push_back(i);
     for (int k = 0; k < q.nsol; k++) {
       Solid &s = sol[q.sol0 + k];
       s.y0 = 1e6f;
@@ -258,6 +266,36 @@ struct World {
     }
     for (int k = 0; k < q.nrail; k++)
       for (auto &p : rails[q.rail0 + k].p) p.y = -1e6f;
+  }
+  static bool inWood(int kind) { return (kind >= PR_YARD && kind <= PR_BIG_END) || (kind >= PR_FENCE && kind <= PR_FENCE_END); }
+  std::vector<int> felled;  // since the last picture
+  static int woodAt(const Tile &t, vec3 p) { return std::max(0, std::min(3, (int)((p.x - t.x0) / 64))) + 4 * std::max(0, std::min(3, (int)((p.z - t.z0) / 64))); }
+  Cooked woodMesh(const Tile &t, const Prop *q, int n, int c) const {
+    Mesh m;
+    for (; n > 0; n--, q++) {
+      if (!inWood(q->kind) || q->broken || woodAt(t, q->p) != c) continue;
+      const Mesh &o = proto[q->kind].mesh;
+      const mat4 X = mAt(q->p, q->yaw);
+      const uint32_t b = (uint32_t)m.v.size();
+      for (Vtx v : o.v) {
+        v.p = xform(X, v.p);
+        v.n = xform(X, v.n) - q->p;
+        m.v.push_back(v);
+      }
+      for (uint32_t i : o.i) m.i.push_back(b + i);
+    }
+    return cook(m, 64);
+  }
+  void clearFelled() {
+    for (int i : felled)
+      for (auto &t : tile)
+        if (t->state == Tile::LIVE && i >= t->prop0 && i < t->prop0 + t->nprop) {
+          const int c = woodAt(*t, props[i].p);
+          t->wood[c].m.commit(woodMesh(*t, &props[t->prop0], t->nprop, c));
+          version++;
+          break;
+        }
+    felled.clear();
   }
   static void place(const Kit &k, const Prop &q, std::vector<Solid> &so, std::vector<Rail> &ra,
                     std::vector<Emitter> *em) {  // a prototype's solids and edges, moved into place
@@ -418,6 +456,8 @@ struct World {
     t.cg = cook(k->glass, 32);
     k->mesh = Mesh();
     k->glass = Mesh();
+    if (t.kind == TK_TOWN)
+      for (int c = 0; c < 16; c++) t.wood[c].c = woodMesh(t, k->props.data(), (int)k->props.size(), c);
     t.kit = k;
     t.state = Tile::BUILT;
   }
@@ -462,6 +502,10 @@ struct World {
     }
     t.mesh.commit(t.cm);
     t.glass.commit(t.cg);
+    for (auto &w : t.wood) {
+      if (!w.c.i.empty()) w.m.commit(w.c);
+      w.c = Cooked();
+    }
     t.cm = Cooked();
     t.cg = Cooked();
     delete t.kit;
@@ -509,6 +553,8 @@ struct World {
     t.nsol = t.nrail = t.nprop = 0;
     t.mesh.free();
     t.glass.free();
+    for (auto &w : t.wood) w.m.free();
+    t.bank.free();
     t.emit.clear();
     t.lights.clear();
     t.state = Tile::EMPTY;
@@ -726,15 +772,29 @@ struct World {
   }
   // Hands this frame's static geometry and props to the renderer.
   void draw(vec3 eye, vec3 fwd) {
+    clearFelled();
+    int shovel = 1;
     R.statics.clear();
     R.glassy.clear();
     R.fades.clear();
     for (auto &t : tile) {
       if (t->state == Tile::LIVE) {
         R.statics.push_back(&t->mesh);
+        for (auto &w : t->wood)
+          if (w.m.n) R.statics.push_back(&w.m);
+        if (gEnv.snow > .5f && t->kind == TK_TOWN) {
+          if (!t->bank.vb && shovel-- > 0) {  // a millisecond each, so one to a picture
+            Kit k;
+            k.townBanks(gTown.get(t->a, t->b));
+            t->bank.commit(cook(k.mesh, 32));
+          }
+          if (t->bank.n && gTime - t->swap > SWAP) R.statics.push_back(&t->bank);
+        }
         if (float k = (gTime - t->swap) / SWAP; k < 1 && t->far.n) {
           k = t->going ? 1 - sat(k) : sat(k);
           R.fades.push_back({&t->mesh, k, false});
+          for (auto &w : t->wood)
+            if (w.m.n) R.fades.push_back({&w.m, k, false});
           R.fades.push_back({&t->far, k, true});
         }
         if (t->glass.n) R.glassy.push_back(&t->glass);
@@ -746,12 +806,12 @@ struct World {
           if (len(l.p - eye) < l.r + 160) R.light(l.p, l.c * (gEnv.night() * .5f), l.r, l.d, l.cone);
       for (int i = t->prop0; i < t->prop0 + t->nprop; i++) {
         const Prop &q = props[i];
-        if (q.broken && gTime >= q.brokenAt) continue;
+        if (q.broken ? gTime >= q.brokenAt : inWood(q.kind)) continue;  // a felled tree stands again while the replay shows the time before
         vec3 d = q.p - eye;
         float L = len(d);
         if (L > 210 || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30 && !gBehind)) continue;
         mat4 X = mAt(q.p, q.yaw);
-        if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X);
+        if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X, {1, 1, 1, -1});
         if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);
         if (q.own >= 0 && L < 130)
           if (const GpuMesh *m = ownMesh(q.own)) R.inst(m, X);
@@ -761,7 +821,7 @@ struct World {
     if (gEnv.lamps())
       for (auto &e : emit)
         if (e.kind == 6) R.lamp(e.p);
-    R.statVer = version;
+    R.statVer = version * 4 + gEnv.season;  // bare trees throw other shadows
   }
 };
 static World W;
