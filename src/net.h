@@ -214,6 +214,8 @@ struct Net {
   Wire wire;
   std::string token;
   bool greeted = false;
+  bool placed = false;  // in this world others have had a place of his: the last is sent
+  vec3 sent;
   double sendT = 0, lookT = 0, statT = 0, saveT = 0, clock = 0, joinT = 0, retry = 0, skyT = 0;
   float hour = -1, rain = 0;
   int day = 0, want = 0, sentLook[3] = {-1, -1, -999}, last = -1;
@@ -383,7 +385,7 @@ struct Net {
     }
     if (!on()) return;
     if (clock - sendT > .05) sendT = clock, tell();
-    if (clock - lookT > 1) {
+    if (clock - lookT > 1 && !estate.veiled(hero.p)) {
       lookT = clock;
       const int l[3] = {shopping.outfit, shopping.hair, (int)karma.v};
       if (memcmp(l, sentLook, sizeof l)) memcpy(sentLook, l, sizeof l), say("{\"t\":\"look\",\"look\":" + wear() + "}");
@@ -415,6 +417,7 @@ struct Net {
     else if (t == "joined") {
       clear();
       phase = IN;
+      placed = false;
       back = again, again = thrown = false;
       statT = saveT = clock;  // the first report waits until the right game is loaded
       joinT = clock;
@@ -521,28 +524,31 @@ struct Net {
 
   // ---- positions ----
   void tell() {
-    if (game_ == nullptr) return;
+    if (game_ == nullptr || entered) return;  // entered: which game goes on here, and so where he lives, is not settled yet
     const Snap &s = *game_;
-    if (hero.dead) return;
+    // Near home nothing goes out, and what others had last is where he went in. Only if that has become a place near home, since he has moved or no longer wants to be seen, they get another one, on the rim.
+    const bool hide = estate.veiled(s.pos);
+    if (hide ? !placed || !estate.veiled(sent) : hero.dead) return;
     Packer o;
-    const vec3 p = s.pos;
-    o.u8(1), o.f32(p.x), o.f32(p.y), o.f32(p.z), o.u8(s.mode);
+    const vec3 p = hide ? estate.rim(5) : s.pos;
+    placed = true, sent = p;
+    o.u8(1), o.f32(p.x), o.f32(p.y), o.f32(p.z), o.u8(hide ? (int)PM_FOOT : s.mode);
     o.u32((uint32_t)(uint64_t)(clock * 1000));
     o.i16(wrapPi(s.heading) * 10000);
     o.u16((unsigned)s.flags & 0xffff);
     o.u8(s.item);
     o.i8(s.aim.x * 100), o.i8(s.aim.y * 100), o.i8(s.aim.z * 100);
-    o.v16(s.vel, 100);
-    const bool in = (s.mode == PM_CAR || s.mode == PM_BIKE) && s.veh >= 0;
+    o.v16(hide ? vec3{0, 0, 0} : s.vel, 100);
+    const bool in = !hide && (s.mode == PM_CAR || s.mode == PM_BIKE) && s.veh >= 0;
     if (in) last = s.veh, lastGen = cars.v[last].gen;
     if (last >= 0 && (!cars.v[last].on || cars.v[last].gen != lastGen || cars.v[last].wrecked || cars.v[last].guest || len(cars.v[last].p - p) > 120)) last = -1;
-    const int c = in ? s.veh : last;
-    const bool board = s.flags & SNF_BOARD, car = c >= 0 && s.veh_[c].kind >= 0;
+    const int c = in ? s.veh : hide || (last >= 0 && estate.veiled(cars.v[last].p)) ? -1 : last;  // nor the car he has left at the house
+    const bool board = !hide && s.flags & SNF_BOARD, car = c >= 0 && s.veh_[c].kind >= 0;
     float ex = 0;
     if (car)
       for (float q : s.veh_[c].ex) ex += fabsf(q);
     o.u8(board | car << 1 | in << 2 | (ex > 0) << 3);
-    for (auto &j : s.sk.j) o.v16(j - p, 1000);
+    for (auto &j : s.sk.j) o.v16(j - s.pos, 1000);
     if (board) o.v16(s.boardP - p, 1000), o.q16(s.boardQ);
     if (car) {
       const VehS &v = s.veh_[c];
@@ -740,6 +746,7 @@ struct Net {
   // Looks for what he has broken. A car counts once it has come to rest; a building at once.
   void watch(float dt) {
     static float t = 0;
+    if (!placed || len(flat(hero.p - sent)) > 300) return;  // the server takes it only from somebody it knows to be there: later
     if ((t += dt) < .5f) return;
     const float gone = t;
     t = 0;

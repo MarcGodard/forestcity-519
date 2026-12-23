@@ -19,6 +19,22 @@ struct Homes {
   int moved = 0;           // the first time is free
   bool asked = false, astray = false;  // astray: a new map has nothing where he lived
   static constexpr long VAN = 100;
+  // Around a home of his choice others lose sight of him, unless he wants to be seen. The middle of that circle lies off the door, by a secret of his save, so the places where he vanishes do not point to it.
+  static constexpr float VEIL = 120;
+  int veil = 0;
+  bool seen = false;
+  vec3 mid;
+  bool veiled(vec3 p) const { return !seen && (renting || home >= 0) && len(flat(p - mid)) < VEIL; }
+  vec3 rim(float out) const {  // a place so far outside it, for this home always in the same direction
+    const float a = Rng((uint32_t)veil ^ 0x5bd1e995u).r(0, TAU);
+    return gTown.up({mid.x + cosf(a) * (VEIL + out), CURB, mid.z + sinf(a) * (VEIL + out)});
+  }
+  void hide(vec2 door) {
+    while (!veil) veil = (int)(std::random_device{}() & 0x3fffffff);
+    Rng r((uint32_t)veil + (uint32_t)(int)roundf(door.x) * 73856093u + (uint32_t)(int)roundf(door.y) * 19349663u);
+    const float a = r.r(0, TAU), d = r.r(40, 80);
+    mid = {door.x + cosf(a) * d, 0, door.y + sinf(a) * d};
+  }
   int card = -1, first = -1;       // whose card is up; where theirs begin in chart.fixed
   float cardA = 0, signT = 0;
   long back = 0;  // down payments on houses a newer map no longer has
@@ -96,6 +112,7 @@ struct Homes {
       SAFE.p = renting ? doorstep(*h) : porch(*h);
       SAFE.yaw = h->yaw() + PI;
       at = kerb(*h, yaw);
+      hide(h->door);
       k = renting ? fmt("%.1f %.1f rent", h->door.x, h->door.y) : key(*h);
     }
     for (size_t q = 0; q < deeds.size(); q++)
@@ -185,7 +202,7 @@ struct Homes {
       ink.text(FN_STEN, 25, ink.W * .5f, y + 24, Ink::C(Ink::CAB), "WHERE DO YOU WANT TO LIVE?", 0);
       ink.text(FN_BODY, 16, ink.W * .5f, y + 47, Ink::C(Ink::PAPER), "Zoom in, point at a house and press H, or click the right button.", 0);
       ink.text(FN_BODY, 16, ink.W * .5f, y + 67, Ink::C(Ink::PAPER), "M keeps the flat you have. You can move later, here on the map.", 0);
-      ink.text(FN_BODY, 16, ink.W * .5f, y + 87, Ink::C(Ink::DUST), "Nobody is told which house it is, but others see you when you stand there.", 0);
+      ink.text(FN_BODY, 16, ink.W * .5f, y + 87, Ink::C(Ink::DUST), seen ? "Others can see you there: MULTIPLAYER, Seen near home, is on." : "Others lose sight of you around it. MULTIPLAYER, Seen near home, changes that.", 0);
     }
     if (aim.kind < Aim::FLAT) return;
     const bool home_ = here(aim), sale = aim.kind == Aim::OPEN && !owns(aim.i);

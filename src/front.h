@@ -499,6 +499,7 @@ struct Front {
         else if (k == 3) net.say("{\"t\":\"worlds\"}");
         else if (k == 4) net.signOut();
         else if (k == 5) net.leave(false);
+        else if (k == 6) estate.seen = !estate.seen;
       }
     }
     if (esc || (ck && at == 99) || (page != OPTIONS && page != ONLINE && ok)) {
@@ -514,18 +515,20 @@ struct Front {
   };
   static std::vector<Choice> online() {  // what can be done on this page now: id 100 and up a world
     std::vector<Choice> o;
+    const Choice near{"SEEN NEAR HOME", estate.seen ? "ON: others see you there, friends can visit" : "OFF: others lose sight of you around your home", 6};
     switch (net.phase) {
       case Net::OFF:
-        return {{net.token.empty() ? "SIGN IN" : "CONNECT", net.token.empty() ? "opens forestcity519.ca in the browser" : "", 0}};
+        return {{net.token.empty() ? "SIGN IN" : "CONNECT", net.token.empty() ? "opens forestcity519.ca in the browser" : "", 0}, near};
       case Net::SIGNIN:
         return {{"OPEN THE PAGE AGAIN", "", 2}, {"CANCEL", "", 1}};
       case Net::LOBBY:
         for (auto &w : net.worlds) o.push_back({w.name, w.players >= w.max ? "full" : fmt("%d of %d", w.players, w.max), 100 + w.id});
         o.push_back({"LOOK AGAIN", "", 3});
+        o.push_back(near);
         o.push_back({"SIGN OUT", "", 4});
         return o;
       case Net::IN:
-        return {{"LEAVE THIS WORLD", "", 5}, {"SIGN OUT", "", 4}};
+        return {near, {"LEAVE THIS WORLD", "", 5}, {"SIGN OUT", "", 4}};
       default:
         return {{"CANCEL", "", 1}};
     }
@@ -535,7 +538,7 @@ struct Front {
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     std::string s;
     switch (net.phase) {
-      case Net::OFF: s = net.token.empty() ? "You need an account on forestcity519.ca. It is free, and shows how far you have come. While you play, others see your name and where you are." : "You are signed in on this computer."; break;
+      case Net::OFF: s = net.token.empty() ? "You need an account on forestcity519.ca. It is free, and shows how far you have come. While you play, others see your name and where you are, but not around your home." : "You are signed in on this computer."; break;
       case Net::CALLING: s = "Calling the server ..."; break;
       case Net::SIGNIN: s = "Sign in on the page that has opened in your browser. It must show this code:"; break;
       case Net::LOBBY: s = "Hello, " + net.me + ". Choose a world."; break;
@@ -951,6 +954,7 @@ void Saves::keep(SaveData &d) const {
   d.view[1] = mcam.mode;
   d.arcade = !sim.on;
   d.stick = sim.manual;
+  d.seen = estate.seen;
 }
 void Saves::options() const {
   const SaveData &d = held;
@@ -965,6 +969,7 @@ void Saves::options() const {
   mcam.mode = d.view[1];
   sim.on = !d.arcade;
   sim.manual = d.stick;
+  estate.seen = d.seen;
   front.startHour = d.hour;
   front.startDay = d.day > 0 && (d.day > Env::dayOf(2010, 1, 1)) == gTown.on ? d.day : Front::today();  // New York lives in 2002
   hud.seeded = false;
@@ -985,7 +990,7 @@ std::array<long, 11> Saves::marks() const {
           places.tapes,
           places.jumps,
           places.spent,
-          estate.moved * 2 + estate.asked};
+          ((long)estate.veil << 20) + estate.moved * 2 + estate.asked};
 }
 SaveData Saves::take() const {
   SaveData d;
@@ -1006,7 +1011,7 @@ SaveData Saves::take() const {
   d.bought = M.bought;
   d.outfit = shopping.outfit, d.hair = shopping.hair;
   d.karma = karma.v, d.prayed = deeds.prayed, d.deeds = karma.deeds, d.food = karma.box;
-  d.homes = estate.deeds, d.moved = estate.moved, d.settled = estate.asked;
+  d.homes = estate.deeds, d.moved = estate.moved, d.settled = estate.asked, d.veil = estate.veil;
   d.gone = M.giftGone;
   d.asked = M.pitched;
   for (int k : M.wanted) d.list |= 1ull << k;
@@ -1147,6 +1152,7 @@ void Saves::apply(const SaveData &d) {
   hud.starsWas = 0;
   hud.seeded = false;
   estate.moved = d.moved, estate.asked = d.settled;
+  if (d.veil) estate.veil = d.veil;  // an old save has none: never a second circle beside the one of this game
   estate.restore(d.homes);
   estate.wake();
 }
