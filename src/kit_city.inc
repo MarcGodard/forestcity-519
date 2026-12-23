@@ -9,6 +9,7 @@
     const char *name, *sub;
     unsigned bg, fg, trim;
     int font, look;
+    int awn = 0;  // awning: 0 as it comes, -1 none, else its colour
   };  // look: 0 framed board, 1 raised letters on dark, 2 split colour, 3 stripes, 4 roundel, 5 plain with a rule
   static const std::vector<Fascia> &fascias() {
     static const std::vector<Fascia> f = {{'d', "MIKE & TONY'S DELI", "HEROS * SALADS * COLD BEER", 0x0d5c36, 0xffffff, 0xf5c518, 0, 0},
@@ -1601,13 +1602,13 @@
       float q = dx > c ? a + .3f : b - 1.6f;
       decal(m, {q, 2.1f, -.105f}, {1.2f, 0, 0}, {0, .46f, 0}, tNeon[s.trade == 'n' && strstr(s.name, "NAIL") ? 18 : neon[tr]], .30f);
     }
-    if (!blank && strchr("dgrylnc", s.trade) && r.chance(.62f)) {  // awning, striped or plain with a scalloped edge
-      bool stripe = r.chance(.4f);
+    if (!blank && s.awn >= 0 && (s.awn || (strchr("dgrylnc", s.trade) && r.chance(.62f)))) {  // awning, striped or plain with a scalloped edge
+      bool stripe = r.chance(.4f) && !s.awn;
       int n = stripe ? std::max(5, (int)(w / .55f)) : std::max(3, (int)(w / 1.6f));
       float d = r.r(.9f, 1.3f);
       for (int i = 0; i < n; i++) {
         float p = lerp(a, b, (float)i / n), q = lerp(a, b, (i + 1.f) / n), y = 2.42f;
-        m.st = S(stripe && !(i & 1) ? rgb(0xd8d2c4) : rgb(s.trade == 'r' || s.look == 5 ? s.trim : s.bg) * .9f, M_CLOTH, .9f);
+        m.st = S(stripe && !(i & 1) ? rgb(0xd8d2c4) : rgb(s.awn ? s.awn : s.trade == 'r' || s.look == 5 ? s.trim : s.bg) * .9f, M_CLOTH, .9f);
         m.quad({p, y, d}, {q, y, d}, {q, sg - .02f, .1f}, {p, sg - .02f, .1f});
         m.quad({p, y - .16f, d}, {q, y - .16f, d}, {q, y, d}, {p, y, d});
       }

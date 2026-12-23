@@ -207,7 +207,7 @@ def name_all(L, cfg):
 
 
 def seat(shops, B, roads, soft):
-    """shops: (x, z, building's own outline or None, street, kind, text, chain). Returns {index in B: [(wall, share along it, kind, text, chain)]} and how many found no place."""
+    """shops: (x, z, building's own outline or None, street, kind, text, chain, rank: 0 its front is known, 1 mapped by hand, 2 from a list that also has who is upstairs). Returns {index in B: [(wall, share along it, kind, text, chain)]} and how many found no place."""
     st = STRtree([b[0] for b in B])
     lines = [LineString(r["p"]) for r in roads]; rt = STRtree(lines)
     open_ = STRtree(soft) if soft else None
@@ -239,15 +239,15 @@ def seat(shops, B, roads, soft):
         want[i].append(q)
     for i, l in want.items():
         W = look(i); room = {w[0]: w[3] for w in W}
-        l.sort(key=lambda q: (q[4] not in ("civic", "fire"), q[6], q[5]))  # its own name before a chain's, where there is no room for all
-        for x, z, own, street, kind, text, chain in l:
+        l.sort(key=lambda q: (q[4] not in ("civic", "fire"), q[7], q[6], q[5]))  # its own name before a chain's, where there is no room for all
+        for x, z, own, street, kind, text, chain, rank in l:
             p = np.array([x, z]); best = None
             for e, a, b, L, pay, names in W:
                 t = float((p - a) @ (b - a)) / (L * L); u = min(1, max(0, t)); d = math.hypot(*(a + (b - a) * u - p))
                 if d > 16 and len(l) > 8 and B[i][0].area > 4000: continue  # deep inside a mall
                 c = pay + (d * .6 if not own else min(14, 90 / L))
                 if street and street in names: c -= 12
-                if room[e] < 3.4: c += 60
+                if room[e] < (6 if rank > 1 else 3.4): c += 60
                 if best is None or c < best[0]: best = (c, e, u if not own else .5)
             if best is None or best[0] > 58: lost["inside, or walls full"] += 1; continue
             _, e, u = best; room[e] -= 4.0

@@ -119,24 +119,30 @@
     const C &c = ch ? chain[h % 10] : own[h % 18];
     return {(char)(trade | 32), name, "", c.bg, c.fg, c.trim, (int)(h >> 8) % 4, 5};
   }
-  static Fascia shopLook(const Town::Shop &s) { return shopLook(gTown.text(s.name), s.trade); }
+  static Fascia shopLook(const Town::Shop &s) {
+    Fascia f = shopLook(gTown.text(s.name), s.trade);
+    if (const TownLook *k = gTown.front(s.name)) {  // as it is
+      f.bg = k->ink("bg", f.bg);
+      f.fg = k->ink("fg", f.fg);
+      f.trim = k->ink("trim", f.trim);
+      f.font = (int)k->num("font", f.font);
+      f.awn = k->has("awn") ? (int)k->ink("awn", 0) : -1;
+      if (k->has("say")) f.name = k->get("say");
+    }
+    return f;
+  }
   static std::vector<int> shopsOn(const TownHouse &h, int wall) {
     std::vector<int> o;
     for (size_t i = 0; i < h.shop.size(); i++)
       if (h.shop[i].wall == wall) o.push_back((int)i);
     return o;
   }
-  // Bays of about `unit` metres. The real ones stand where they are mapped, deal(k) fills the others: art below zero is shop -1 - art of the house.
+  // The bays Town::settle() has dealt out; deal(k) fills those nobody has: art below zero is shop -1 - art of the house.
   template <class F>
-  static std::vector<Module> shopBays(const TownHouse &h, std::vector<int> s, float w, float unit, F &&deal) {
-    const int most = std::max(1, (int)(w / 3.5f));
-    while ((int)s.size() > most) s.erase(s.begin() + s.size() / 2);
-    const int n = (int)s.size(), k = std::max(std::max(1, n), std::min(most, (int)roundf(w / unit)));
+  static std::vector<Module> shopBays(const TownHouse &h, const std::vector<int> &s, float w, F &&deal) {
+    const int k = std::max(1, h.shop[s[0]].bays);
     std::vector<int> art(k, 1 << 20);
-    for (int i = 0, last = -1; i < n; i++) {
-      last = std::min(k - (n - i), std::max(last + 1, (int)(h.shop[s[i]].x * k)));
-      art[last] = -1 - s[i];
-    }
+    for (int i : s) art[std::min(k - 1, h.shop[i].bay)] = -1 - i;
     std::vector<Module> o;
     for (int j = 0; j < k; j++) o.push_back({MD_SHOP, j * w / k, w / k, art[j] < 0 ? art[j] : deal(j)});
     return o;

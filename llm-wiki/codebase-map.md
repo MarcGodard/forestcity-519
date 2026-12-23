@@ -77,6 +77,7 @@ Trust the files over this table when they disagree.
 | `kit_river_bridge.inc` | the river, the bridge |
 | `kit_jersey.inc` | New Jersey terrain and roads |
 | `kit_town.inc` | one tile of a city pack: roads, paint, lamps |
+| `kit_fronts.inc` | known shop fronts in a city pack ("fronts" in its JSON, by name on the board); its top comment lists the keys |
 | `kit_landmarks.inc` | known buildings in a city pack; its top comment lists the JSON keys that shape them |
 | `kit_shops.inc` | city-pack shop names over doors; plough banks in winter |
 | `kit_wreck.inc` | holes in walls and heaps of rubble |

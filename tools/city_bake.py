@@ -1003,6 +1003,9 @@ def stalls(g):  # of one parking lot
 def tree(l, f=lambda g: g): return (STRtree([f(g) for g in l]) if l else None, l)
 
 
+def front(name, k): return f"{name}|" + ";".join(f"{a}={b}" for a, b in k.items() if a != "note")  # see kit_fronts.inc
+
+
 def main():
     global G
     name = sys.argv[1]; t0 = time.time()
@@ -1034,6 +1037,7 @@ def main():
         flat.append((Polygon([(p.x + o[0] * u + s[0] * v, p.y + o[1] * u + s[1] * v) for u, v in ((3, -q["left"]), (3, q["right"]), (-q["depth"], q["right"]), (-q["depth"], -q["left"]))]), q["up"]))
     c.land.level([g for g, _ in flat], [h for _, h in flat]); say("the lie of the land")
     at = []; bt0 = STRtree([b[0] for b in B])
+    fronts = c.cfg.get("fronts", {})
     for q, s in zip(biz, shown):
         if not s: continue
         g = Point(c.xy(q["lat"], q["lon"])) if q["type"] == "node" else geom(c, q)
@@ -1046,8 +1050,12 @@ def main():
             on = [i for i in bt0.query(g, predicate="intersects") if B[i][0].centroid.within(g)]
             if not on: continue
             p = B[max(on, key=lambda i: B[i][0].area)][0].representative_point()
-        at.append((p.x, p.y, q["type"] != "node", (q["tags"].get("addr:street") or "").upper(), *s))
+        at.append((p.x, p.y, q["type"] != "node", (q["tags"].get("addr:street") or "").upper(), *s, 0 if s[1] in fronts else 2 if str(q["id"])[0] == "o" else 1))
     seats, lost = shops.seat(at, B, roads, A["lot"])
+    if fronts: say("known fronts without a wall:", sorted(set(fronts) - {q[3] for v in seats.values() for q in v}))
+    for i, v in seats.items():  # known fronts say how many floors are over the shop
+        up = max((len(fronts[q[3]].get("rows", "x,x").split(",")) for q in v if q[3] in fronts), default=0)
+        if up and B[i][1] & 63 in (HOUSE, SHED, ROW, STORE, OFFICE, FLATS, CIVIC): B[i] = (B[i][0], B[i][1] & ~63 | ROW, 4.6 + 3.4 * up, up + 1, *B[i][4:])
     for i, v in seats.items():
         if any(q[2] in ("civic", "fire") for q in v) and B[i][1] & 63 in (HOUSE, SHED, STORE, PLANT, OFFICE, ROW, FLATS) and (len(v) == 1 or v[0][2] == "fire"): B[i] = (B[i][0], B[i][1] & ~63 | CIVIC, *B[i][2:])
     c.seats = {id(B[i]): v for i, v in seats.items()}
@@ -1160,7 +1168,7 @@ def main():
     st = lambda s: struct.pack("<H", len(s.encode())) + s.encode()
     h = bytearray()
     h += st(nm) + st(c.cfg.get("tag", "")) + st("Map data (c) OpenStreetMap contributors, ODbL. Places (c) Overture Maps Foundation")
-    h += st("".join(f"{k}={v}\n" for k, v in [*c.cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in c.cfg.get("palette", {}).items()), *(("word", f"{k}|{v}") for k, v in c.cfg.get("words", {}).items())]))
+    h += st("".join(f"{k}={v}\n" for k, v in [*c.cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in c.cfg.get("palette", {}).items()), *(("word", f"{k}|{v}") for k, v in c.cfg.get("words", {}).items()), *(("front", front(k, v)) for k, v in c.cfg.get("fronts", {}).items())]))
     h += struct.pack("<H", len(L)) + b"".join(st(s) for s in L)
     h += struct.pack("<H", len(things)) + b"".join(struct.pack("<Hfffff", *q) for q in things)
     h += struct.pack("<ddffIIff", *c.ll, c.x0, c.z0, c.nx, c.nz, sx, sz)
