@@ -7,6 +7,7 @@
 //   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   manual, arcade  the driving options    garage  to where the car he owns waits
+//   cop=ahead,right,speed  a patrol car
 //   me  the slip angle of his own car
 //   cops  a line for every police car that moves, five times a second (give a span)
 //   free  no story job (the first one keeps the police away)
@@ -79,6 +80,9 @@ struct Take {
       ::W.stream(p, {0, 0, 0}, true);
       player.toFoot(onLand(p + vec3{0, 1, 0}), n[2] * PI / 180);
       mcam.yaw = cam.yaw = n[2] * PI / 180;
+    } else if (c.what == "cop") {  // a patrol car so far ahead
+      const int i = cars.spawn(VK_POLICE, onLand(hero.p + yawDir(hero.yaw) * n[0] + vec3{-sinf(hero.yaw), 0, cosf(hero.yaw)} * n[1] + vec3{0, 1, 0}), hero.yaw, VM_SIM);
+      if (i >= 0) cars.v[i].driver = DR_COP, cars.v[i].v = yawDir(hero.yaw) * n[2];
     } else if (c.what == "garage") {
       player.toFoot(AT_RIDE + yawDir(YAW_RIDE + 2.2f) * 7.f, YAW_RIDE + 2.2f - PI);
       mcam.yaw = cam.yaw = hero.yaw;
@@ -144,7 +148,7 @@ struct Take {
           if (i % 12 == 0 && hero.veh >= 0) {
             const Vehicle &o = cars.v[hero.veh];
             const float f = dot(o.v, o.fwd()), z = dot(o.v, cross(o.fwd(), vec3{0, 1, 0}));
-            fprintf(stderr, "me t %.1f v %.1f slip %.0f surf %d turn %.2f\n", t, len(o.v), len(o.v) > 2 ? atan2f(z, f) * 57.3f : 0.f, W.ground(o.p.x, o.p.z, o.p.y + .5f).surf, o.w.y);
+            fprintf(stderr, "me t %.1f v %.1f slip %.0f surf %d turn %.2f at %.0f %.0f stars %d %s\n", t, len(o.v), len(o.v) > 2 ? atan2f(z, f) * 57.3f : 0.f, W.ground(o.p.x, o.p.z, o.p.y + .5f).surf, o.w.y, o.p.x, o.p.z, hero.stars(), police.why.c_str());
           }
         } else if (c.what == "cops") {  // how the police drive: slip angle in degrees, speed, pedals
           if (i % 12 == 0)

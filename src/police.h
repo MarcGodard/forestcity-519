@@ -28,7 +28,7 @@ struct Actor {  // slot k is person NPC_N + k for everybody else (life.npc, Snap
   bool gun() const { return weapon >= WP_PISTOL; }
 };
 struct Squad {  // a car with people in it who act together
-  enum Task { PATROL, CHASE, BLOCK, LEAVE, CROOK, ANSWER };
+  enum Task { PATROL, CHASE, BLOCK, LEAVE, CROOK, ANSWER, STOP };  // STOP: behind a driver who has broken the rules of the road, until he pulls over
   bool on = false, law = true, boots = false;
   int car = -1, crew = 2, task = CHASE, rank = 0, weapon = WP_PISTOL, foe = -1;
   uint32_t gen = 0;
@@ -148,6 +148,13 @@ struct Police {
   void crooks();
   void answer(vec3 p);
   void stroll(Actor &n, float d, float dt);
+  // Rules of the road, for whoever drives like in real life: what a patrol car sees gets a ticket.
+  void rules(float dt);
+  bool pull(const std::string &why, long fine);
+  std::string why;
+  long fine = 0;
+  int ruleLane = -1;
+  float fastT = 0, ruleT = 0, ruleS = 0;
   void duty();  // officers in the police stations of a city pack
   int dutyAt = -1;
   float dutyT = 0;
