@@ -51,7 +51,6 @@
         {9571, 4586, 45, 'c', {{"194", 0, {"VETERANS", "MEMORIAL PARKWAY"}, 'r'}}},
         {11421, 4238, 45, 'c', {{"195", 0, {"WESTCHESTER", "BOURNE"}, 'r'}}},
         // and from Toronto
-        {12312, 3688, 45, 'c', {{"195", 0, {"WESTCHESTER", "BOURNE"}, 'r'}}},
         {10688, 4408, 950, 'c', {{"194", 0, {"VETERANS", "MEMORIAL PARKWAY", "1 KM"}, 0}}},
         {10688, 4408, 45, 'c', {{"194", 0, {"VETERANS", "MEMORIAL PARKWAY"}, 'r'}}},
         {6223, 5081, 950, 'c', {{"189", 0, {"HIGHBURY AVENUE", "1 KM"}, 0}}},
@@ -128,8 +127,8 @@
           if (r.back || r.rank == 1 || r.rank > 2 || r.p.size() < 2 || !*gTown.text(r.name)) continue;
           if (const float d = len(vec2{r.p.back().x - s.x, r.p.back().z - s.z}); d < bd) bd = d, in = (int)i;
         }
-        if (in < 0) continue;
-        for (float more = 0; more < 90; more += 6) {
+        bool up = false;
+        for (float more = 0; in >= 0 && more < 90; more += 6) {
           RoadFrame f;
           int on;
           f.s = &s;
@@ -154,8 +153,11 @@
           }
           f.b = R, f.a = s.kind == 'c' ? std::min(0.f, f.hw - 6.4f) : f.post.back();
           o.frame.push_back(f);
+          up = true;
           break;
         }
+        if (!up && getenv("GRIDLOCK_SHOTS")) fprintf(stderr, "road sign for %.0f %.0f: %s\n", s.x, s.z, in < 0 ? "no road ends there" : "nowhere to stand");
+        if (in < 0) continue;
         const char *no = s.on[0].tab;
         if (!no || s.on[0].arrow != 'r') continue;
         const TownRoad *ramp = nullptr, *main = nullptr;
@@ -378,6 +380,24 @@
     std::set<std::array<int, 4>> has;    // the fences they stand in for
     static std::array<int, 4> key(vec2 a, vec2 b) { return {(int)lroundf(a.x * 64), (int)lroundf(a.y * 64), (int)lroundf(b.x * 64), (int)lroundf(b.y * 64)}; }
   };
+  static bool before(const TownHouse &h, vec2 a, vec2 b, float far_) {  // does that line cross the ground before the front of h, up to far_ from it?
+    const size_t n = h.p.size(), m = h.main % n;
+    const vec2 A = h.p[m], e = h.p[(m + 1) % n] - A;
+    const float w = len(e);
+    if (w < .1f) return false;
+    const vec2 t = e * (1 / w), o{t.y, -t.x};
+    const float s0 = dot(a - A, t), s1 = dot(b - A, t), d0 = dot(a - A, o), d1 = dot(b - A, o);
+    float lo = 0, hi = 1;  // the part of it as wide as the front
+    if (fabsf(s1 - s0) < 1e-3f) {
+      if (s0 < -1 || s0 > w + 1) return false;
+    } else {
+      const float p = (-1 - s0) / (s1 - s0), q = (w + 1 - s0) / (s1 - s0);
+      lo = std::max(lo, std::min(p, q)), hi = std::min(hi, std::max(p, q));
+      if (lo >= hi) return false;
+    }
+    const float u = lerp(d0, d1, lo), v = lerp(d0, d1, hi);
+    return std::max(u, v) > 0 && std::min(u, v) < far_;
+  }
   static const NoiseWalls &noiseWalls() {
     static const NoiseWalls all = [] {
       NoiseWalls o;
@@ -444,6 +464,16 @@
         for (int i : g.second)
           for (int j : g.second)
             if (c[j].off < c[i].off - 1 && fabsf(c[j].s - c[i].s) < c[j].len * .5f) out[i] = true;
+      for (size_t i = 0; i < c.size(); i++) {  // a door that looks at it: such walls stand behind yards, so there it stays the fence it is
+        const int tx = c[i].tile % gTown.nx, tz = c[i].tile / gTown.nx;
+        for (int z = std::max(0, tz - 1); z <= std::min(gTown.nz - 1, tz + 1) && !out[i]; z++)
+          for (int x = std::max(0, tx - 1); x <= std::min(gTown.nx - 1, tx + 1) && !out[i]; x++)
+            for (auto &h : gTown.get(x, z).house)
+              if (h.y0 <= 0 && (h.kind == TB_HOUSE || h.kind == TB_ROW || h.kind == TB_FLATS) && before(h, c[i].a, c[i].b, 25)) {
+                out[i] = true;
+                break;
+              }
+      }
       // joined into runs
       std::map<std::pair<int, int>, std::vector<int>> ends;
       const auto cell = [](vec2 q) { return std::pair<int, int>{(int)floorf(q.x / 3), (int)floorf(q.y / 3)}; };
@@ -504,11 +534,6 @@
           o.in[c[j].tile].push_back({c[j].a, c[j].b, kind, (int)i});
           o.has.insert(NoiseWalls::key(c[j].a, c[j].b));
         }
-        for (int j : run)  // the hand's breadth between two surveyed pieces
-          touching(j, 2.2f, [&](int k, vec2 to, vec2 from) {
-            const float g = len(to - from);
-            if (k > j && g > .1f && !Town::low(gTown.at((to.x + from.x) * .5f, (to.y + from.y) * .5f))) o.in[c[j].tile].push_back({from, to, kind, (int)i});
-          });
       }
       return o;
     }();
@@ -561,7 +586,7 @@
     }
   }
 
-  // ---- Wellington Road is dug up from 2026 to 2028. Drums stand where no lane runs: along the free strip at the kerb, else behind the kerb, and round the lane to turn from ----
+  // ---- Wellington Road is dug up from 2026 to 2028. Drums stand where no lane runs: along the free strip at the kerb, else behind the kerb ----
   static void drum(MB &m) {
     static const unsigned col[] = {0xf0641a, 0xf0641a, 0xecebe4, 0xf0641a, 0xecebe4, 0xf0641a};
     static const float y[] = {.08f, .34f, .48f, .62f, .76f, 1.0f};
@@ -614,13 +639,6 @@
           if (k % 26 == 9) worksSign(X);
         });
       }
-      if (r.back && r.mid > 2.4f)
-        townAlong(t, r.p, a + 6, b + 6, 6, [&](const TownRun &q, float, int k) {
-          if (q.p.z < Z0 || q.p.z > Z1) return;
-          const vec3 n{-q.d.z, 0, q.d.x};
-          const vec3 g = q.p + n * ((k & 1 ? 1.f : -1.f) * (r.mid * .5f - .4f));
-          prop(PR_DRUM, g + vec3{0, Town::low(gTown.at(g.x, g.z)) ? 0 : CURB, 0}, k * 1.7f);
-        });
     }
     drape(from);
     for (size_t k = from.s; k < sol.size(); k++) {
@@ -761,7 +779,11 @@
     TownHouse h = o;
     h.H = std::min(h.H, 6.2f);
     h.floors = 1;
-    const TownLook &k = looks[h.name % looks.size()];
+    TownLook k = looks[h.name % looks.size()];
+    for (auto &q : gTown.looks[h.look].kv) {  // what somebody has mapped of it goes first
+      const auto e = std::find_if(k.kv.begin(), k.kv.end(), [&](auto &v) { return v.first == q.first; });
+      e == k.kv.end() ? k.kv.push_back(q) : void(e->second = q.second);
+    }
     townVolume(h, k, fine);
     const Finish T = S(k.ink("trim", 0xd0c8b4), M_STONE, .85f, 0, .5f);
     townWalls(h, [&](MB &m, float w, int e, vec3, vec3) {
