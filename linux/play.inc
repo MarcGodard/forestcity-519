@@ -1,0 +1,172 @@
+// Scripted playing for GRIDLOCK_SHOTS, included by window.inc. One line of the list is one take:
+//   play name w h hour x y z yaw seconds fps script...
+// name.mp4 goes through ffmpeg, any other name becomes name0000.ppm and on, "-" draws nothing and only logs. The game always runs at 60 Hz.
+// script: words TIME:WHAT or FROM-TO:WHAT, in seconds. WHAT is keys (w+shift, f, space; a single time is a tap) or one of
+//   look=dx,dy  mouse, points a second        v=speed   pushes the player or his vehicle along its nose, m/s
+//   put=kind,ahead,right,yaw,speed  a vehicle beside the player; speed > 0 gives it a rider    ride=kind  a new vehicle under the player
+//   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m
+//   free  no story job (the first one keeps the police away)
+//   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
+//   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
+struct Take {
+  struct Cue {
+    float a, b;
+    bool span, done;
+    std::string what;
+    std::vector<int> keys;
+    float n[5];
+  };
+  std::vector<Cue> cue;
+  int put = -1;
+  static int key(const std::string &s) {
+    static const std::pair<const char *, int> k[] = {
+        {"w", K_UP},   {"s", K_DOWN},  {"a", K_LEFT}, {"d", K_RIGHT},     {"space", K_OLLIE}, {"j", K_KICK}, {"k", K_HEEL}, {"l", K_SHOVE},
+        {"u", K_TRE},  {"i", K_HARD},  {"o", K_IMP},  {"n", K_INDY},      {"m", K_METHOD},    {"z", K_REPLAY}, {"c", K_CAM}, {"r", K_RESET},
+        {"f", K_ENTER}, {"g", K_BOARD}, {"h", K_HORN}, {"e", K_ACT},      {"q", K_Q},         {"x", K_X},    {"v", K_V},    {"t", K_T},
+        {"1", K_1},    {"2", K_2},     {"3", K_3},    {"4", K_4},         {"5", K_5},         {"ok", K_OK},  {"shift", K_MANUAL},
+        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}};
+    for (auto &q : k)
+      if (s == q.first) return q.second;
+    return -1;
+  }
+  void parse(char *s) {
+    for (char *w = strtok(s, " \t\r\n"); w; w = strtok(nullptr, " \t\r\n")) {
+      Cue c = {};
+      char *e;
+      c.a = c.b = strtof(w, &e);
+      if ((c.span = *e == '-')) c.b = strtof(e + 1, &e);
+      if (*e != ':') {
+        fprintf(stderr, "play: cannot read %s\n", w);
+        continue;
+      }
+      c.what = e + 1;
+      if (const size_t q = c.what.find('='); q != std::string::npos) {
+        sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
+        c.what.resize(q);
+      } else if (c.what != "log" && c.what != "free")
+        for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
+          j = std::min(c.what.find('+', i), c.what.size());
+          const int k = key(c.what.substr(i, j - i));
+          if (k < 0) fprintf(stderr, "play: no key in %s\n", w);
+          else c.keys.push_back(k);
+        }
+      if (!c.span && !c.keys.empty()) c.b = c.a + .1f;
+      cue.push_back(c);
+    }
+  }
+  static void nudge(int id, float v) { cars.v[id].v = cars.v[id].fwd() * v; }
+  void act(const Cue &c) {
+    const float *n = c.n;
+    if (c.what == "v") {
+      if (hero.veh >= 0) nudge(hero.veh, n[0]);
+    } else if (c.what == "put") {
+      const float y = hero.veh >= 0 ? cars.v[hero.veh].yaw() : hero.yaw;
+      const vec3 f = yawDir(y), p = hero.p + f * n[1] + vec3{-f.z, 0, f.x} * n[2];
+      put = cars.spawn(std::min(VK_N - 1, (int)n[0]), onLand(p + vec3{0, .5f, 0}), y + n[3] * PI / 180, n[4] > 0 ? VM_SIM : VM_PARKED);
+      if (put >= 0 && n[4] > 0) {
+        cars.v[put].driver = DR_CIVIL;
+        nudge(put, n[4]);
+      }
+    } else if (c.what == "ride") {
+      const int i = cars.spawn(std::min(VK_N - 1, (int)n[0]), hero.p, hero.yaw);
+      if (i >= 0) player.enter(i);
+    } else if (c.what == "at") {
+      vec3 p{n[0], 0, n[1]};
+      ::W.stream(p, {0, 0, 0}, true);
+      player.toFoot(onLand(p + vec3{0, 1, 0}), n[2] * PI / 180);
+      mcam.yaw = cam.yaw = n[2] * PI / 180;
+    } else if (c.what == "clear") {
+      for (auto &o : cars.v)
+        if (o.on && o.id != hero.veh && len(o.p - hero.p) < n[0]) cars.remove(o.id);
+    } else if (c.what == "free") {
+      gStory = false;
+      if (missions.cur >= 0) missions.quit("");
+    } else if (c.what == "rain")
+      gEnv.rain = gEnv.wet = n[0];
+    else if (c.what == "heat")
+      n[0] > 0 ? police.crime(n[0], (int)n[0], hero.p, true) : police.clear();
+    else if (c.what == "hp")
+      hero.hp = n[0];
+    else
+      fprintf(stderr, "play: what is %s?\n", c.what.c_str());
+  }
+  void log(float t) const {
+    fprintf(stderr, "%6.2f mode %d p %.2f %.2f %.2f v %.2f hp %.2f heat %.1f", t, (int)hero.mode, hero.p.x, hero.p.y, hero.p.z, len(hero.v), hero.hp, hero.heat);
+    for (int i : {hero.veh, put})
+      if (i >= 0) {
+        const Vehicle &c = cars.v[i];
+        fprintf(stderr, " | %s p %.2f %.2f %.2f v %.2f %.2f %.2f = %.2f up %.2f health %.2f", c.s().name, c.p.x, c.p.y, c.p.z, c.v.x, c.v.y, c.v.z, len(c.v), c.up().y,
+                c.health);
+      }
+    fprintf(stderr, "\n");
+  }
+  void run(const std::string &name, int w, int h, float secs, int fps) {
+    const bool mp4 = name.size() > 4 && name.substr(name.size() - 4) == ".mp4", draw = name != "-";
+    FILE *o = nullptr;
+    if (mp4)
+      o = popen(fmt("ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s %dx%d -r %d -i - -vf vflip -c:v libx264 -crf 20 -pix_fmt yuv420p '%s'", w, h, fps,
+                    name.c_str()).c_str(), "w");
+    std::vector<uint8_t> px((size_t)w * h * 3);
+    const int each = std::max(1, 60 / fps);
+    game.in = Input();
+    for (int i = 0, shot = 0; i < secs * 60; i++) {
+      const float t = i / 60.f;
+      Input &in = game.in;
+      bool want[K_COUNT] = {};
+      std::vector<const Cue *> marks;
+      for (Cue &c : cue) {
+        if (t < c.a - 1e-4f || (c.done && t >= c.b)) continue;
+        if (c.what == "log") {
+          if (i % 6 == 0) log(t);
+        } else if (c.what == "mark") {
+          marks.push_back(&c);
+        } else if (c.what == "look") {
+          in.mx += c.n[0] / 60;
+          in.my += c.n[1] / 60;
+        } else if (!c.keys.empty())
+          for (int k : c.keys) want[k] = true;
+        else if (!c.done)
+          act(c);
+        c.done = true;
+      }
+      for (int k = 0; k < K_COUNT; k++) {
+        in.hit[k] = want[k] && !in.down[k];
+        in.down[k] = want[k];
+      }
+      const View v = game.advance(1 / 60.f, true);
+      if (!draw || i % each) continue;
+      for (const Cue *c : marks) beacons.add(onLand({c->n[0], hero.p.y + 1, c->n[1]}), c->n[2], 0xffc030);
+      game.draw(v, each / 60.f, 0, w, h, 1);
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+      glPixelStorei(GL_PACK_ALIGNMENT, 1);
+      glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
+      if (!mp4 && (o = fopen(fmt("%s%04d.ppm", name.c_str(), shot++).c_str(), "wb"))) {
+        fprintf(o, "P6 %d %d 255\n", w, h);
+        for (int r = h - 1; r >= 0; r--) fwrite(&px[(size_t)r * w * 3], 3, w, o);
+        fclose(o);
+      } else if (mp4 && o)
+        fwrite(px.data(), 1, px.size(), o);
+    }
+    if (mp4 && o) pclose(o);
+    game.in = Input();
+  }
+  // Runs the line if it is one of ours.
+  static bool line(const char *l) {
+    char name[300], rest[4000] = "";
+    int w, h, fps;
+    float hr, x, y, z, yaw, secs;
+    if (sscanf(l, "play %299s %d %d %f %f %f %f %f %f %d %3999[^\n]", name, &w, &h, &hr, &x, &y, &z, &yaw, &secs, &fps, rest) < 10) return false;
+    yaw *= PI / 180;
+    gEnv.hour = hr;
+    gEnv.rain = gEnv.wet = 0;
+    ::W.stream({x, y, z}, {0, 0, 0}, true);
+    player.toFoot({x, y, z}, yaw);
+    hero.hp = 1;
+    mcam.yaw = cam.yaw = yaw;
+    Take t;
+    t.parse(rest);
+    fprintf(stderr, "play %s\n", name);
+    t.run(name, w, h, secs, fps);
+    return true;
+  }
+};

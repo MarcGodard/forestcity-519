@@ -2294,8 +2294,8 @@ struct CarBuild {
     fascia(o.body, true, .40f, sh.L - sh.uOf(-2.26f), c.yR + .006f, {{r0, r1, v0, v1}}, paint);
     taillamp(r0, a, v0, lerp(v0, v1, .42f), 2, 0);
     taillamp(r0, a, lerp(v0, v1, .44f), v1, 0, 40);
-    taillamp(a + .004f, r1, v0, v1, 0, 40);
-    taillamp(a + .014f, r1 - .012f, v0 + .008f, lerp(v0, v1, .30f), 1, 0);
+    taillamp(a + .004f, r1, lerp(v0, v1, .31f), v1, 0, 40);
+    taillamp(a + .004f, r1, v0, lerp(v0, v1, .30f), 1, 0);  // below the red one: on top of it the two flickered through each other
     bumper(false, .255f, c.yF, .56f, .275f, .36f, paint);
     bumper(true, .27f, c.yR, 0, 0, 0, paint);
     chin(false, .185f, .259f, trim);
@@ -4260,7 +4260,7 @@ struct Particle {
   float grav, drag, rot;
 };
 struct Fx {
-  enum { DROP, VAPOUR, SPARK, LEAF, JET, SHEET, FLAME, MARK, SHADE, CRUMBS };  // matches the particle shader
+  enum { DROP, VAPOUR, SPARK, LEAF, JET, SHEET, FLAME, MARK, SHADE, CRUMBS, COLUMN };  // matches the particle shader
   std::vector<Particle> ps;
   Rng r{321};
   float acc[16] = {};
@@ -4568,7 +4568,7 @@ struct Fx {
       h = std::max(0.f, o.p.y - g.y);
       if (h > .10f || up.y < .85f || fabsf(o.p.y - g.y) < .10f) {
         c.y = g.y;
-        n = h > .10f || up.y < .85f ? g.n : up;
+        n = h > .10f || up.y < .85f || dot(g.n, up) > .985f ? g.n : up;  // a car that squats or dives must not push one end of its shadow under the road
         if (up.y < .5f) h = 0;
       }
     }
@@ -4868,16 +4868,6 @@ struct Fx {
       float k = 1 - g.t / g.life;
       R.light(g.p, g.c * (k * (.85f + .15f * sinf(gTime * 31 + g.p.x))), g.r);
     }
-    for (const Shade &q : shades) {
-      const vec3 e = q.c - v.eye;
-      const float L = len(e), A = len(q.a), B = len(q.b), ma = 1 + q.rim / A, mb = 1 + q.rim / B;
-      if (dot(e, f) < -(A + B + q.rim)) continue;
-      const vec3 a = q.a * ma, b = q.b * mb, m = q.c + vec3{0, L * .0006f, 0}, k[4] = {m - a - b, m + a - b, m + a + b, m - a + b};
-      const float x = A * ma, z = B * mb, u[4][2] = {{-x, -z}, {x, -z}, {x, z}, {-x, z}};
-      quad(0, k, u, {std::min(1.f, q.rim), 0, 0}, q.k, SHADE, B, A);
-      for (int i : {0, 1, 2, 0, 2, 3}) R.parts.push_back(qs.back().v[i]);
-    }
-    shades.clear();
     for (long i = std::max(0L, marked - MARKS); i < marked; i++) {  // marks lie under everything else, so they go first
       const Mark &m = marks[i % MARKS];
       float age = gTime - m.t, last = m.kind == 2 ? 5.f : 150.f;
@@ -4899,6 +4889,18 @@ struct Fx {
       o.v[1].c[3] = o.v[2].c[3] = MB::b8(kb);
       for (int n : {0, 1, 2, 0, 2, 3}) R.parts.push_back(o.v[n]);
     }
+    qs.clear();
+    // over the marks: a tyre mark drawn on top of it would shine in the dark under the car
+    for (const Shade &q : shades) {
+      const vec3 e = q.c - v.eye;
+      const float L = len(e), A = len(q.a), B = len(q.b), ma = 1 + q.rim / A, mb = 1 + q.rim / B;
+      if (dot(e, f) < -(A + B + q.rim)) continue;
+      const vec3 a = q.a * ma, b = q.b * mb, m = q.c + vec3{0, L * .0006f, 0}, k[4] = {m - a - b, m + a - b, m + a + b, m - a + b};
+      const float x = A * ma, z = B * mb, u[4][2] = {{-x, -z}, {x, -z}, {x, z}, {-x, z}};
+      quad(0, k, u, {std::min(1.f, q.rim), 0, 0}, q.k, SHADE, B, A);
+      for (int i : {0, 1, 2, 0, 2, 3}) R.parts.push_back(qs.back().v[i]);
+    }
+    shades.clear();
     qs.clear();
     streams(v, f);
     for (const Particle &p : ps) {
@@ -4933,6 +4935,10 @@ struct Fx {
           a = (rt * cosf(r1) + vec3{0, sinf(r1), 0}) * s;
           b = norm(cross(a, f) + f * sinf(r1 * 1.3f)) * s;
         }
+      } else if (p.kind == COLUMN) {  // upright, s0 half as wide, s1 half as high
+        al = p.a;
+        a = norm(vec3{rt.x, 0, rt.z}) * p.s0;
+        b = {0, p.s1, 0};
       } else if (p.kind == FLAME) {
         al = p.a * sat(t * 12) * (1 - t) * (1 + .4f * t);
         a = rt * s;
@@ -4948,7 +4954,7 @@ struct Fx {
            p.kind == SPARK   ? lerp(p.c, {6, 1.5f, .3f}, t) * .1f
            : p.kind == FLAME ? p.c * lerp(vec3{1, 1, 1}, {.42f, .20f, .12f}, t)
                              : p.c,
-           al, p.kind, p.rot, s);
+           al, p.kind, p.kind == VAPOUR ? floorf(terrainY(p.p.x, p.p.z) * 8 + .5f) * 8 + fmodf(fabsf(p.rot), 8) : p.rot, s);  // smoke fades out at the ground it is over
     }
     ord.clear();
     for (int i = 0; i < (int)qs.size(); i++) ord.push_back({-qs[i].d, i});
