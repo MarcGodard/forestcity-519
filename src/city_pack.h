@@ -10,7 +10,7 @@
 #undef FAR  // zlib leaves it behind
 
 static const float CURB = .14f;
-enum TownClass : uint8_t { TC_ROAD, TC_WALK, TC_GRASS, TC_LOT, TC_WATER, TC_WOOD, TC_FARM, TC_SAND, TC_YARD, TC_PITCH, TC_DECK, TC_PATH, TC_PAVED, TC_APRON, TC_GRAVEL, TC_BANK, TC_N };
+enum TownClass : uint8_t { TC_ROAD, TC_WALK, TC_GRASS, TC_LOT, TC_WATER, TC_WOOD, TC_FARM, TC_SAND, TC_YARD, TC_PITCH, TC_DECK, TC_PATH, TC_PAVED, TC_APRON, TC_GRAVEL, TC_BANK, TC_SETT, TC_N };
 enum TownBuilding { TB_HOUSE, TB_SHED, TB_ROW, TB_OFFICE, TB_FLATS, TB_STORE, TB_PLANT, TB_CIVIC, TB_CHURCH, TB_CANOPY, TB_GLASS, TB_PARKADE, TB_STATION, TB_POLICE };
 
 struct TownRoad {
@@ -477,7 +477,7 @@ struct Town {
     if (what) *what = k;
     return low(k) ? 0 : up;
   }
-  static bool low(TownClass k) { return k == TC_ROAD || k == TC_LOT || k == TC_DECK || k == TC_APRON || k == TC_GRAVEL; }  // level with the road; the rest is a kerb higher
+  static bool low(TownClass k) { return k == TC_ROAD || k == TC_LOT || k == TC_DECK || k == TC_APRON || k == TC_GRAVEL || k == TC_SETT; }  // level with the road; the rest is a kerb higher
   // Is the police station at or near a place the second force's? Told by its name.
   bool secondForce(vec2 q, float r, bool usual) const {
     float bd = r;

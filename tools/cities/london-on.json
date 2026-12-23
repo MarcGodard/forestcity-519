@@ -9,7 +9,8 @@
     "police_ink": "12306e", "police_stripe": "1c3f8f", "police_stripe2": "c8202c",
     "highway": "O.P.P.", "highway2": "ONTARIO PROVINCIAL POLICE", "highway3": "1-888-310-1122", "highway_badge": "OPP", "highway_unit": "O.P.P.  POLICE", "highway_no": "1-400",
     "highway_home": "OPP|REGION", "highway_ink": "14286a", "highway_stripe": "14286a", "highway_stripe2": "d8a51c",
-    "shirt": "519", "taxi": "LONDON TAXI", "taxi_lic": "CITY LIC. 0519"
+    "shirt": "519", "taxi": "LONDON TAXI", "taxi_lic": "CITY LIC. 0519",
+    "region": "ONTARIO", "area": "519", "plate": "AAAA 000", "plate_line": "YOURS TO DISCOVER", "bus_stripe": "1f4f9c", "bus_stripe2": "2f8a56"
   },
   "districts": [
     ["DOWNTOWN", 42.9836, -81.2497], ["RICHMOND ROW", 42.9905, -81.2524], ["OLD EAST VILLAGE", 42.9905, -81.2275],
@@ -22,6 +23,19 @@
     ["LONDON AIRPORT", 43.0330, -81.1510], ["SPRINGBANK PARK", 42.9630, -81.3120], ["CARLING", 43.0040, -81.2330],
     ["HAMILTON ROAD", 42.9780, -81.2170], ["WESTMINSTER", 42.9200, -81.2000], ["SUNNINGDALE", 43.0450, -81.2850]
   ],
+  "words": {
+    "M42  CROSSTOWN - PIERS": "2  DUNDAS - ARGYLE MALL", "M11  9 AV - ABINGDON SQ": "6  RICHMOND - UNIVERSITY HOSP", "M104  BROADWAY - 41 ST": "13  WELLINGTON - WHITE OAKS",
+    "METRO TRANSIT": "LONDON CITY BUS", "EMPIRE STATE": "FOREST CITY", "BIG APPLE": "FOREST CITY", "Hester St. Flowers": "Dundas St. Flowers",
+    "ARTHUR AVENUE": "HAMILTON ROAD", "MIDTOWN BEAN CO.": "WORTLEY BEAN CO.", "BIG CITY SOUVENIRS": "FOREST CITY GIFTS", "HELL'S KITCHEN PIE CO": "RICHMOND ROW PIZZA",
+    "Which way is Times Square?": "Which way is Victoria Park?", "Are we in Brooklyn?": "Is this the REAL London?", "Only in New York.": "Only in London. The other one.",
+    "That's it, I'm movin' to Jersey!": "That's it, I'm moving to St. Thomas!", "She moved to HOBOKEN.": "She moved to KITCHENER.",
+    "I walked thirty blocks today. Thirty!": "I walked from Masonville. MASONVILLE!", "Midtown! I'm going to Midtown!": "Masonville! I'm going to Masonville!",
+    "You can see Jersey from here. Sorry.": "You can see the brewery from here.", "In the HUDSON?! Oh, buddy, no.": "In the THAMES?! Oh, buddy, no.",
+    "Turnpike's a mess.": "The 401's a mess.", "Is this heaven? No... it's Midtown.": "Is this heaven? No... it's Dundas Street.", "Love this town.": "Love this town. Wish the trains stopped blocking it.",
+    "The seven train? Don't get me started.": "The number two bus? Don't get me started.", "Home team lost again.": "The hockey game was sold out again.",
+    "They're digging up the street AGAIN?": "They're digging up Dundas AGAIN?"
+  },
+  "setts": [{"name": "Dundas Street", "at": [42.98355, -81.2497], "km": 0.37}],
   "old": [[42.9836, -81.2497, 1.9], [42.9715, -81.2560, 1.1], [42.9990, -81.2560, 1.3], [42.9905, -81.2275, 1.3], [42.9780, -81.2230, 1.2]],
   "palette": {
     "brick": ["bfae88", "b8a880", "c6b896", "aea07c", "c2b28a"], "red": ["84483a", "783e34", "8e5244", "6e4238"],

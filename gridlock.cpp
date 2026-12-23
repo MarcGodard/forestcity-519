@@ -77,12 +77,14 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include "src/math.h"
 #include "src/renderer.h"
 #include "src/signage.h"
 #include "src/city_pack.h"
+#include "src/town_words.h"
 #include "src/map.h"
 #include "src/world_kit.h"
 #include "src/world_stream.h"

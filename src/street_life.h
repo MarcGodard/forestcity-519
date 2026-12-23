@@ -2030,7 +2030,7 @@ struct Life {
     if (near >= (loud ? 6 : 4)) return;
     const char *w = nullptr;
     for (int k = 0; k < 9; k++) {
-      const char *q = l.v[r.i(l.n)];
+      const char *q = here(l.v[r.i(l.n)]);
       bool old = false;
       for (const char *h : heard) old |= h == q;
       if (!old) {

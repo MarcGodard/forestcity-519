@@ -28,7 +28,7 @@ Q = 64.0           # vertex steps a metre
 SHOULDER, RISE = 1.3, 2.5  # metres of gravel beside a country road, and of slope up to the fields
 CELL = 8.0         # overview raster
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ROAD, WALK, GRASS, LOT, WATER, WOOD, FARM, SAND, YARD, PITCH, DECK, PATH, PAVED, APRON, GRAVEL, BANK, NCLS = range(17)
+ROAD, WALK, GRASS, LOT, WATER, WOOD, FARM, SAND, YARD, PITCH, DECK, PATH, PAVED, APRON, GRAVEL, BANK, SETT, NCLS = range(18)
 HOUSE, SHED, ROW, OFFICE, FLATS, STORE, PLANT, CIVIC, CHURCH, CANOPY, GLASS, PARKADE, STATION, POLICE = range(14)
 
 # class: half width of a lane-less road, lanes each way, speed m/s, rank
@@ -652,7 +652,7 @@ def tile(ij):
     dk = cut(unary_union([road, walk]), water)
     take(DECK, cut(cut(road, water), b)); 
     if not dk.is_empty: take(WALK, cut(cut(walk, water), b))
-    take(WATER, water); take(ROAD, road); take(APRON, apron); take(LOT, serv); take(WALK, walk); take(LOT, less(lot, blds)); take(GRAVEL, gravel); take(BANK, bank); take(PATH, path); take(PAVED, pave)
+    take(WATER, water); take(SETT, cut(road, U([LineString(r["p"]).buffer(r["hw"] + .1, cap_style=2) for r in low if r["sett"]]))) ; take(ROAD, road); take(APRON, apron); take(LOT, serv); take(WALK, walk); take(LOT, less(lot, blds)); take(GRAVEL, gravel); take(BANK, bank); take(PATH, path); take(PAVED, pave)
     take(SAND, U(pick("sand", M))); take(PITCH, U(pick("pitch", M))); take(SAND, dirt); take(WOOD, U(pick("wood", M))); take(GRASS, green)
     take(PAVED, less(hard, U(pick("wood", M)))); take(FARM, U(pick("farm", M))); take(YARD, home)
     lay.append((GRASS, left))
@@ -776,6 +776,9 @@ def main():
             r["spd"] = {"country": 80, "town": 50, "residential": 40, **c.cfg.get("limits", {})}["country" if not r["town"] else "residential" if r["cls"] == "residential" else "town"] / 3.6 * .97
     olds = [(*c.xy(q[0], q[1]), 1000 * q[2]) for q in c.cfg.get("old", [])] or [(0, 0, 3000 * c.cfg.get("core_km", .8))]
     for r in roads: m = r["p"][len(r["p"]) // 2]; r["old"] = any(math.hypot(m[0] - x, m[1] - z) < d for x, z, d in olds)
+    for r in roads:  # streets paved with stone: a name and a circle it applies in (place, km)
+        m = r["p"][len(r["p"]) // 2]
+        r["sett"] = any(r["name"] == q["name"].upper() and math.dist(m, c.xy(*q["at"])) < 1000 * q["km"] for q in c.cfg.get("setts", []))
     c.town = lambda r: r["town"]
     deg = defaultdict(int)
     for r in roads:
@@ -838,7 +841,7 @@ def main():
     st = lambda s: struct.pack("<H", len(s.encode())) + s.encode()
     h = bytearray()
     h += st(nm) + st(c.cfg.get("tag", "")) + st("Map data (c) OpenStreetMap contributors, ODbL")
-    h += st("".join(f"{k}={v}\n" for k, v in [*c.cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in c.cfg.get("palette", {}).items())]))
+    h += st("".join(f"{k}={v}\n" for k, v in [*c.cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in c.cfg.get("palette", {}).items()), *(("word", f"{k}|{v}") for k, v in c.cfg.get("words", {}).items())]))
     h += struct.pack("<H", len(L)) + b"".join(st(s) for s in L)
     h += struct.pack("<H", len(things)) + b"".join(struct.pack("<Hfffff", *q) for q in things)
     h += struct.pack("<ddffIIff", *c.ll, c.x0, c.z0, c.nx, c.nz, sx, sz)

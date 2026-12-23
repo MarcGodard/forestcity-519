@@ -145,7 +145,7 @@ struct World {
     }
   }
   Ground groundTown(float x, float z, float yMax) const {
-    static const uint8_t surf[] = {SF_ASPHALT, SF_CONCRETE, SF_GRASS, SF_ASPHALT, SF_WATER, SF_GRASS, SF_DIRT, SF_DIRT, SF_GRASS, SF_GRASS, SF_ASPHALT, SF_CONCRETE, SF_CONCRETE, SF_CONCRETE, SF_DIRT, SF_GRASS, SF_ASPHALT};
+    static const uint8_t surf[] = {SF_ASPHALT, SF_CONCRETE, SF_GRASS, SF_ASPHALT, SF_WATER, SF_GRASS, SF_DIRT, SF_DIRT, SF_GRASS, SF_GRASS, SF_ASPHALT, SF_CONCRETE, SF_CONCRETE, SF_CONCRETE, SF_DIRT, SF_GRASS, SF_CONCRETE, SF_ASPHALT};
     TownClass k;
     vec3 n{0, 1, 0};
     const float y = gTown.height(x, z, &k, &n);
@@ -556,6 +556,7 @@ struct World {
 
   void init(const std::function<void(float)> &show) {  // show: told now and then how far it has come
     gMap.build();
+    loadWords();
     gAtlas.begin();
     {
       Kit k;

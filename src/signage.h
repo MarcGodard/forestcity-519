@@ -8,6 +8,13 @@ static const char *F_COND = "HelveticaNeue-CondensedBlack", *F_HELV = "Helvetica
                   *F_FUTURA = "Futura-CondensedExtraBold", *F_COPPER = "Copperplate-Bold", *F_BRUSH = "BrushScriptMT", *F_ROCK = "Rockwell-Bold",
                   *F_CHALK = "Chalkduster", *F_VCR = "Menlo-Bold";
 
+static std::unordered_map<std::string, std::string> gWords;  // New York's words -> those of the town that is loaded (town_words.h); empty in New York
+static const char *here(const char *s) {
+  if (gWords.empty() || !s) return s;
+  auto i = gWords.find(s);
+  return i == gWords.end() ? s : i->second.c_str();
+}
+
 struct Paint {  // thin drawing helper around a CGContext, y up, pixels
   CGContextRef g;
   float w, h;
@@ -53,6 +60,7 @@ struct Paint {  // thin drawing helper around a CGContext, y up, pixels
   // Centred text, shrunk to fit maxW. align: -1 left, 0 centre, 1 right. outline > 0 draws a stroke behind the fill.
   void text(const char *s, const char *font, float size, float x, float y, unsigned c, float maxW = 1e9f, int align = 0, unsigned oc = 0, float outline = 0,
             float rot = 0) {
+    s = here(s);
     CFStringRef fs = CFStringCreateWithCString(nullptr, font, kCFStringEncodingUTF8), str = CFStringCreateWithCString(nullptr, s, kCFStringEncodingUTF8);
     for (int pass = 0; pass < 2; pass++) {
       CTFontRef f = CTFontCreateWithName(fs, size, nullptr);

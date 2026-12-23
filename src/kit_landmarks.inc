@@ -1134,7 +1134,91 @@
       }
     }
   }
+  // ---- names of streets, set from single letters: a town has thousands of names and the atlas no room for them ----
+  inline static vec4 tLetter[96];
+  static float letterW(char c) {  // of a bold grotesque, in heights of a line
+    static const char *const s = "I1.'-FJLTEZSPVXY0234567890&ABCDHKNRUGOQMW ";
+    static const float w[] = {.30f, .56f, .28f, .26f, .34f, .60f, .56f, .60f, .62f, .66f, .62f, .67f, .67f, .67f, .67f, .67f, .56f, .56f, .56f, .56f, .56f,
+                              .56f, .56f, .56f, .56f, .56f, .72f, .72f, .72f, .72f, .72f, .72f, .72f, .72f, .72f, .72f, .78f, .78f, .78f, .84f, .94f, .30f};
+    const char *p = strchr(s, c);
+    return p && *p ? w[p - s] : .6f;
+  }
+  static float nameW(const std::string &s, float h) {
+    float w = 0;
+    for (char c : s) w += letterW(c) * h;
+    return w;
+  }
+  // Green board with a white rim and a name on it, drawn on a wall frame: its middle at (x, y). Letters h high.
+  static float nameBoard(MB &m, const std::string &s, float x, float y, float z, float h) {
+    const float w = nameW(s, h) + h * .9f, H = h * 1.5f;
+    m.st = S(0xe8ece8, M_PLAIN, .5f);
+    m.bbox({x - w * .5f, y - H * .5f, z}, {x + w * .5f, y + H * .5f, z + .02f}, 0);
+    m.st = S(gTown.ink("street_sign", 0x0c5c3a), M_PLAIN, .5f);
+    m.bbox({x - w * .5f + h * .09f, y - H * .5f + h * .09f, z + .02f}, {x + w * .5f - h * .09f, y + H * .5f - h * .09f, z + .055f}, 16);
+    float at = x - nameW(s, h) * .5f;
+    for (char c : s) {
+      const float q = letterW(c) * h;
+      if (c > 32 && c < 127 && tLetter[c - 32].z > 0) decal(m, {at, y - h * .5f, z + .062f}, {q, 0, 0}, {0, h, 0}, tLetter[c - 32], .04f, {1, 1, 1});
+      at += q;
+    }
+    return w;
+  }
+  static std::string streetBrief(int name) {
+    std::string s = gTown.text(name);
+    static const char *const K[][2] = {{" STREET", " ST"}, {" AVENUE", " AVE"}, {" ROAD", " RD"}, {" DRIVE", " DR"}, {" BOULEVARD", " BLVD"}, {" CRESCENT", " CRES"}, {" COURT", " CT"}, {" PLACE", " PL"}, {" LANE", " LANE"},
+                                       {" NORTH", " N"}, {" SOUTH", " S"}, {" EAST", " E"}, {" WEST", " W"}};
+    for (auto &k : K)
+      if (const size_t i = s.find(k[0]); i != std::string::npos && (i + strlen(k[0]) == s.size() || s[i + strlen(k[0])] == ' ')) s.replace(i, strlen(k[0]), k[1]);
+    return s;
+  }
+  // The road that meets another one at a junction under a different name, or 0.
+  static int crossing(int node, int name) {
+    for (int l : gMap.node[node].in)
+      if (const int r = gMap.lane[l].road; r >= 0 && r < (int)gTown.road.size() && gTown.road[r].name && gTown.road[r].name != name) return gTown.road[r].name;
+    return 0;
+  }
+  void townCorners(const TownTile &t) {  // a post with both names where streets meet without lights
+    for (int id : gTown.roadsIn[(size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)]) {
+      const TownRoad &r = gTown.road[id];
+      if (!r.name || r.rank < 2 || r.high()) continue;
+      for (int e = 0; e < 2; e++) {
+        const int n = e ? r.n1 : r.n0;
+        const Junction &j = gMap.node[n];
+        if (j.signal || j.in.size() < 3 || j.p.x < t.x0 || j.p.z < t.z0 || j.p.x >= t.x0 + Town::T || j.p.z >= t.z0 + Town::T) continue;
+        if (std::find(cornerDone.begin(), cornerDone.end(), n) != cornerDone.end()) continue;
+        const int other = crossing(n, r.name);
+        if (!other) continue;
+        cornerDone.push_back(n);
+        const vec3 d = norm(flat(e ? r.p[r.p.size() - 2] - r.p.back() : r.p[1] - r.p[0])), s{-d.z, 0, d.x};
+        for (float o = 1; o < 7; o += .75f) {
+          const vec3 p = j.p + d * (j.rx + .8f) + s * (r.hw + o);
+          const TownClass k = gTown.at(p.x, p.z);
+          if (Town::low(k) || k == TC_WATER || k == TC_BANK) continue;
+          const vec3 q{p.x, CURB, p.z};
+          MB m = mb();
+          m.st = S(0x9aa0a2, M_METAL, .45f, 0, .6f);
+          m.cyl(q, q + vec3{0, 3.05f, 0}, .03f, .03f, 8);
+          solid(SOL_CYL, q, {.05f, 0, .05f}, 0, 0, 3.1f, 3.1f, SF_METAL, true);
+          const mat4 X = mAt(q, atan2f(d.z, d.x));
+          const std::string a = streetBrief(r.name), b = streetBrief(other);
+          for (float f : {-1.f, 1.f}) {
+            MB u = on(X, {0, 0, 0}, {0, 0, f});
+            nameBoard(u, a, 0, 2.86f, .0f, .13f);
+            MB v = on(X, {0, 0, 0}, {f, 0, 0});
+            nameBoard(v, b, 0, 2.62f, .0f, .13f);
+          }
+          break;
+        }
+      }
+    }
+  }
+  std::vector<int> cornerDone;
   static void townSigns() {  // while the atlas is being painted
+    if (gTown.on)
+      for (const char *c = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.'-&"; *c; c++) {
+        const char s[2] = {*c, 0};
+        tLetter[*c - 32] = gAtlas.add((int)(letterW(*c) * 56), 56, [&](Paint &p) { p.text(s, F_HELV, 54, p.w * .5f, 28, 0xffffff, p.w - 2); });
+      }
     for (auto &k : gTown.looks)
       if (k.has("sign"))
         k.sign = gAtlas.add(std::min(900, 40 + (int)strlen(k.get("sign")) * 54), 80, [&](Paint &p) {

@@ -12,6 +12,7 @@
       case TC_WOOD: return S(0x4c5a30, M_GRASS, .95f);
       case TC_FARM: return S(0x9a8c50, M_GRASS, .95f);
       case TC_GRAVEL: return S(0x7e7a72, M_ROCK, .95f);
+      case TC_SETT: return S(0x6e6e70, M_STONE, .8f);
       case TC_SAND: return S(0xb8a47c, M_PLAIN, .95f);
       case TC_PITCH: return S(0x5c8a3c, M_GRASS, .95f);
       case TC_YARD: return S(0x6a8240, M_GRASS, .95f);
@@ -26,7 +27,7 @@
       m.st = townGround(l.k);
       const float y = townY(l.k);
       const uint32_t i0 = (uint32_t)mesh.v.size();
-      for (size_t i = 0; i < l.v.size(); i++) m.vert({l.v[i].x, l.up.empty() ? y : l.up[i] * CURB / 255, l.v[i].y}, {0, 1, 0}, l.v[i]);
+      for (size_t i = 0; i < l.v.size(); i++) m.vert({l.v[i].x, l.up.empty() ? y : l.up[i] * CURB / 255, l.v[i].y}, {0, 1, 0}, l.v[i] * (l.k == TC_SETT ? 2.6f : 1.f));
       for (uint32_t i : l.i) mesh.i.push_back(i0 + i);
     }
     for (int c = 0; c < 32 * 32; c++)
@@ -120,13 +121,35 @@
         m.quad(o - h + v, o + h + v, o + h - v, o - h - v);
       };
       const unsigned W_ = 0xd8d8d2, Y_ = 0xd8a828;
+      // An unbroken line beside the middle of the road: one ribbon with mitred joints, in pieces short enough to belong to a tile.
+      auto line = [&](float off, float w, unsigned c) {
+        const size_t n = r.p.size();
+        auto side = [&](size_t i) {
+          const vec3 u = norm(flat(r.p[std::max<size_t>(i, 1)] - r.p[std::max<size_t>(i, 1) - 1])), v = norm(flat(r.p[std::min(i + 1, n - 1)] - r.p[std::min(i + 1, n - 1) - 1])), h = norm(u + v);
+          return vec3{-h.z, 0, h.x} / std::max(.5f, dot(h, u));
+        };
+        float L = 0, at = 0;
+        for (size_t i = 1; i < n; i++) L += len(r.p[i] - r.p[i - 1]);
+        m.st = S(c, M_PAINT, .7f);
+        for (size_t i = 1; i < n; at += len(r.p[i] - r.p[i - 1]), i++) {
+          const float l = len(r.p[i] - r.p[i - 1]), s0 = std::max(0.f, a - at), s1 = std::min(l, L - b - at);
+          if (s1 - s0 < .05f) continue;
+          const vec3 n0 = side(i - 1), n1 = side(i), P = r.p[i - 1], D = r.p[i] - P, up{0, Y, 0};
+          const int k = std::max(1, (int)ceilf((s1 - s0) / 9));
+          for (int j = 0; j < k; j++) {
+            const float t0 = lerp(s0, s1, (float)j / k) / l, t1 = lerp(s0, s1, (j + 1.f) / k) / l;
+            const vec3 q = P + D * ((t0 + t1) * .5f);
+            if (q.x < t.x0 || q.z < t.z0 || q.x >= t.x0 + Town::T || q.z >= t.z0 + Town::T) continue;
+            const vec3 A = P + D * t0 + up, B = P + D * t1 + up, u = lerp(n0, n1, t0), v = lerp(n0, n1, t1);
+            m.quad(A + u * (off + w * .5f), B + v * (off + w * .5f), B + v * (off - w * .5f), A + u * (off - w * .5f));
+          }
+        }
+      };
+      if (r.back && (r.rank <= 2 || r.core())) line(-.14f, .11f, Y_), line(.14f, .11f, Y_);
+      if (r.rank < 2) line(r.hw - .5f, .12f, W_), line(-r.hw + .5f, .12f, r.back ? W_ : Y_);
       townAlong(t, r.p, a, b, 9, [&](const TownRun &q, float st, int) {
         if (r.back) {
-          if (r.rank <= 2 || r.core()) {
-            bar(q, -.14f, .11f, st + .02f, Y_);
-            bar(q, .14f, .11f, st + .02f, Y_);
-          } else
-            bar(q, 0, .12f, 3, Y_);
+          if (r.rank > 2 && !r.core()) bar(q, 0, .12f, 3, Y_);
         }
         auto dash = [&](int n, bool both, float sg) {
           const float w = both ? std::min(3.5f, (r.hw - .25f) / std::max(1, n)) : std::min(3.5f, 2 * r.hw / std::max(1, n));
@@ -134,10 +157,6 @@
         };
         dash(r.fwd, r.back > 0, 1);
         dash(r.back, true, -1);
-        if (r.rank < 2) {
-          bar(q, r.hw - .5f, .12f, st + .02f, W_);
-          bar(q, -r.hw + .5f, .12f, st + .02f, r.back ? W_ : Y_);
-        }
       });
       for (int e = 0; e < 2; e++) {  // stop line and crossing
         const Junction &j = e ? B : A;
@@ -907,6 +926,7 @@
     if (fine) {
       townFurniture(t, ids);
       townSignals(t);
+      townCorners(t);
     }
     farView = false;
   }
@@ -950,7 +970,7 @@
     vec3 p;
     float yaw;
     bool mast;
-    int phase;
+    int phase, name;  // name: of the street he comes along
   };
   static std::vector<TownPost> townPosts(int node) {
     std::vector<TownPost> o;
@@ -978,7 +998,7 @@
         p.y = CURB;
         bool dup = false;
         for (auto &x : o) dup |= len(x.p - p) < 1.2f;
-        if (!dup) o.push_back({p, k ? atan2f(-d.z, -d.x) : atan2f(-r.z, -r.x), !k, q.phase});
+        if (!dup) o.push_back({p, k ? atan2f(-d.z, -d.x) : atan2f(-r.z, -r.x), !k, q.phase, q.road < (int)gTown.road.size() ? gTown.road[q.road].name : 0});
       }
     }
     return o;
@@ -1006,7 +1026,16 @@
         if (!gMap.node[n].signal || q.x < t.x0 || q.z < t.z0 || q.x >= t.x0 + Town::T || q.z >= t.z0 + Town::T) continue;
         if (std::find(townDone.begin(), townDone.end(), n) != townDone.end()) continue;
         townDone.push_back(n);
-        for (auto &c : townPosts(n)) prop(c.mast ? PR_SIGNAL : PR_SIGPOLE, c.p, c.yaw);
+        for (auto &c : townPosts(n)) {
+          prop(c.mast ? PR_SIGNAL : PR_SIGPOLE, c.p, c.yaw);
+          const int o = c.mast ? crossing(n, c.name) : 0;
+          if (!o) continue;
+          MB m = on(mAt(c.p, c.yaw), {0, 0, 0}, {0, 0, 1});  // the street ahead, on the arm
+          nameBoard(m, streetBrief(o), 1.75f, 5.95f, .12f, .24f);
+          m.st = S(0x2a3a34, M_METAL, .5f);
+          m.bbox({1.3f, 5.3f, .06f}, {1.36f, 5.8f, .11f});
+          m.bbox({2.14f, 5.3f, .06f}, {2.2f, 5.8f, .11f});
+        }
       }
   }
   std::vector<int> townDone;
