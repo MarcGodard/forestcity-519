@@ -494,7 +494,7 @@ struct Take {
         took.push_back((float)(t3 - t0) * 1000);
         R.spend();
         if (beat) {
-          pc.screen(120), pc.cost(std::max((float)std::max(t2 - t0, .001) * 1000, R.gpuMs)), pc.tell();
+          pc.screen(120), pc.cost((float)(t2 - t0) * 1000, R.gpuMs), pc.tell(true);
           sum[0] += R.scale, sum[1] += pc.each == 1, sum[2] += R.gpuMs;
         }
         if (t3 - t0 > .02) fprintf(stderr, "slow t %.2f: %.1f ms = game %.1f, draw %.1f, card %.1f at %.0f %.0f v %.0f\n", t, took.back(), (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000, hero.p.x, hero.p.z, len(hero.v));

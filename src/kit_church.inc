@@ -30,11 +30,11 @@
     const TownLook &k = gTown.looks[h.look];
     Rng r(h.seed * 3 + 11);
     Church c;
-    c.T = townFront(h, k);
+    c.T = townFront(h, k, true);
     const TownFront &T = c.T;
     float area = 0;
     for (size_t i = 0; i < h.p.size(); i++) area += h.p[i].x * h.p[(i + 1) % h.p.size()].y - h.p[(i + 1) % h.p.size()].x * h.p[i].y;
-    c.whole = fabsf(area) * .5f > T.a * T.b * 4 * .88f && h.p.size() < 7;
+    c.whole = fabsf(area) * .5f > T.a * T.b * 4 * .88f && fabsf(area) * .5f < T.a * T.b * 4 * 1.02f && h.p.size() < 7;
     c.wall = k.ink("wall", gTown.shade("pal_church", r.i(97), {0x9a5a42, 0xc4ae80, 0xa8a090, 0x8a7a68})), c.trim = k.ink("trim", 0xd0c4a8);
     c.roof = k.ink("roofcol", r.chance(.5f) ? 0x4a5250 : 0x54504a);
     c.b = k.num("nave", c.whole ? T.b : std::min(T.b * .62f, 9.f)), c.eave = k.num("eave", clampf(c.b * .9f, 4.2f, 10)), c.rise = k.num("rise", c.b * 1.05f);
@@ -51,7 +51,7 @@
       for (float z : {-c.ts, 0.f, c.ts})
         for (float t : {0.f, .33f, .67f, 1.f}) {
           const vec3 q = T.at(c.nx1 + lerp(x0, x1, t), 0, z0 + z);
-          if (gTown.at(q.x, q.z) == TC_ROAD) return true;
+          if (Town::low(gTown.at(q.x, q.z))) return true;
         }
       return false;
     };

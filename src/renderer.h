@@ -2828,7 +2828,7 @@ struct Renderer {
     if (gpuMs > budget) {
       if (scale > least)
         s = std::max(least, scale * .88f);
-      else if (!lite && gpuMs > std::max(13.5f, budget) * 1.1f) {
+      else if (!lite && least < .6f && gpuMs > budget * 1.1f) {
         lite = true;
         calm = 0;
       }

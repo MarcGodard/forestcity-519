@@ -101,9 +101,7 @@ struct Window {
     const float dt = pace.step(t0);
     place();
     game.frame(dt, 0, pw, ph, scale * R.scale);
-    pace.cost(std::max((float)(now() - t0) * 1000, R.gpuMs));
-    pace.smooth = !front.sharp;
-    pace.tell();
+    if (!R.dozing) pace.cost((float)(now() - t0) * 1000, R.gpuMs), pace.tell(!front.sharp);
     show();
   }
   void loading(float k) {

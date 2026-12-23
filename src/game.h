@@ -490,7 +490,9 @@ struct Pacer {
   double hz = 60, last = 0, owe = 0, flip = 0, off = 0, due = 0;
   int each = 1, good = 0, bad = 0, rest = 0, slip = 0;
   bool loose = false, smooth = true;  // smooth: every beat of a fast screen, at the price of a softer picture
-  int tried = 0;
+  int tried = 0, pause = 1800;  // pause: pictures until the next try, longer after each that failed
+  float cpu = 0;
+  int held = 0;
   void screen(double h) {
     if (!(h >= 24 && h <= 500)) h = 60;
     if (fabs(h - hz) < .5) return;
@@ -518,8 +520,10 @@ struct Pacer {
     owe -= fix;
     return (float)(n * P + fix);
   }
-  // ms: what the slower of processor and graphics needed for the picture.
-  void cost(float ms) {
+  // What processor and graphics needed for the picture, in ms: the slower one counts.
+  void cost(float cpu_, float gpu) {
+    const float ms = std::max(cpu_, gpu);
+    cpu += (cpu_ - cpu) * .05f;
     if (hz <= 90) return;
     if (rest > 0) rest--;
     const double P = 1000 / hz;
@@ -539,11 +543,13 @@ struct Pacer {
     }
   }
   // Tells the renderer how long it may take. A place too heavy for every beat even at the lowest sharpness gets the sharp picture back for half a minute.
-  void tell() {
+  void tell(bool smooth_) {
+    if (smooth_ != smooth) smooth = smooth_, rest = tried = 0, pause = 1800;
     const float P = (float)(1000 / hz);
-    const bool fast = hz > 90 && smooth && (each == 1 || rest <= 0);
+    const bool fast = hz > 90 && smooth && (each == 1 || (rest <= 0 && cpu < .65f * P));  // a processor too slow for it is not helped by fewer points
     tried = fast && each == 2 ? tried + 1 : 0;
-    if (tried > 480) rest = 1800, tried = 0;
+    if (tried > 480) rest = pause, tried = 0, pause = std::min(pause * 2, 14400);
+    if (each == 1 && ++held > 3600) held = 0, pause = 1800;
     R.least = fast ? .66f : .55f;
     R.budget = std::min(13.5f, P * (fast ? each == 1 ? .86f : .66f : hz > 90 ? 1.62f : .82f));
   }

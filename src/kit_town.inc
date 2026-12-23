@@ -554,6 +554,41 @@
     (void)along;
     return best;
   }
+  // The box around an outline; or, where the spare part of it would stand on asphalt, the largest box inside.
+  static TownBox townRoom(const std::vector<vec2> &p) {
+    const TownBox o = townBox(p, 0);
+    float area = 0;
+    for (size_t i = 0; i < p.size(); i++) area += cross2(p[i], p[(i + 1) % p.size()]);
+    if (fabsf(area) * .5f > o.a * o.b * 4 * .97f) return o;
+    const vec2 u = o.u, v{-u.y, u.x};
+    const int n = std::max(1, (int)(2 * o.a)), m = std::max(1, (int)(2 * o.b));  // cells of a metre
+    const float du = 2 * o.a / n, dv = 2 * o.b / m;
+    std::vector<int> up(m, 0);
+    bool road = false;
+    int best = 0, i1 = 0, h1 = 0, j0 = 0, j1 = 0;
+    for (int i = 0; i < n; i++) {
+      for (int j = 0; j < m; j++) {
+        const vec2 q = o.c + u * ((i + .5f) * du - o.a) + v * ((j + .5f) * dv - o.b);
+        bool in = false;
+        for (size_t a = 0, b = p.size() - 1; a < p.size(); b = a++)
+          if ((p[a].y > q.y) != (p[b].y > q.y) && q.x < (p[b].x - p[a].x) * (q.y - p[a].y) / (p[b].y - p[a].y) + p[a].x) in = !in;
+        up[j] = in ? up[j] + 1 : 0;
+        road |= !in && Town::low(gTown.at(q.x, q.y));
+      }
+      for (int j = 0; j < m; j++)
+        for (int k = j, h = up[j]; k < m && (h = std::min(h, up[k])) > 0; k++)
+          if (h * (k - j + 1) > best) best = h * (k - j + 1), i1 = i + 1, h1 = h, j0 = j, j1 = k + 1;
+    }
+    if (!road || !best) return o;
+    TownBox r{o.c + u * ((i1 - h1 * .5f) * du - o.a) + v * ((j0 + j1) * .5f * dv - o.b), u, h1 * du * .5f, (j1 - j0) * dv * .5f};
+    if (r.b > r.a) r = {r.c, {-u.y, u.x}, r.b, r.a};
+    return r;
+  }
+  // A flat roof for what the gable over that box leaves open.
+  void townSpare(const TownHouse &h, const TownBox &b, float y, Finish f) {
+    const TownBox all = townBox(h.p, 0);
+    if (b.a * b.b < all.a * all.b * .98f) townRoof(h, y, f);
+  }
   void townGable(const TownBox &b, float y, float rise, float ov, Finish roof, Finish end, bool hip) {
     const vec3 c{b.c.x, 0, b.c.y}, u{b.u.x, 0, b.u.y}, v{-b.u.y, 0, b.u.x}, Y{0, 1, 0};
     const float A = b.a + (hip ? ov : ov * .6f), B = b.b + ov, r = hip ? std::max(0.f, b.a - b.b * .9f) : A, e = y - ov * rise / b.b;
@@ -597,7 +632,7 @@
     const bool br = r.chance(.62f);
     const unsigned wall = br ? brick[r.i(7)] : side[r.i(7)], up = br && r.chance(.3f) ? side[r.i(7)] : wall, trim = r.chance(.75f) ? 0xf4f2ea : 0x4a3a30;
     const float H = std::max(2.6f, h.H - .4f), F = H / std::max(1, h.floors), b0 = .45f;
-    const TownBox bx = townBox(h.p, h.main);
+    const TownBox bx = townRoom(h.p);
     const unsigned rc = roof[r.i(6)];
     const bool hip = r.chance(.45f);
     const Mark from = mark();
@@ -651,6 +686,7 @@
     });
     const int home = fine ? homeOf(h) : -1;
     if (home >= 0) townHome(h, home, from);
+    townSpare(h, bx, CURB + H, S(rc, M_ROOF, .95f));
     townGable(bx, CURB + H, bx.b * r.r(.42f, .72f), .45f, S(rc, M_ROOF, .95f), S(up, up == wall && br ? M_BRICK : M_PLAIN, .85f, 0, .6f), hip);
     if (fine) {
       if (home < 0) townSolid(h, 0, CURB + H + bx.b * .3f);

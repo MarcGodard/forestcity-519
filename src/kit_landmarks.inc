@@ -10,8 +10,8 @@
     float a, b;  // half depth, half width
     vec3 at(float x, float y, float z) const { return xform(X, {x, y, z}); }
   };
-  static TownFront townFront(const TownHouse &h, const TownLook &k) {
-    const TownBox q = townBox(h.p, 0);
+  static TownFront townFront(const TownHouse &h, const TownLook &k, bool room = false) {  // room: keep off the street, see townRoom
+    const TownBox q = room ? townRoom(h.p) : townBox(h.p, 0);
     vec2 d;
     if (k.has("face")) {
       const float f = k.num("face", 0) * PI / 180;
@@ -764,17 +764,17 @@
     const TownFront T = townFront(h, k);
     const float H = h.H, b = T.b;
     const Finish W_ = townMat(k, k.ink("wall", 0x8a5038), "brick"), A = S(k.ink("accent", 0xd0281e), M_PLAIN, .5f), I = S(0x4a3a32, M_METAL, .5f);
-    townWalls(h, [&](MB &m, float w, int, vec3, vec3) {
-      m.st = W_;
-      flatWall(m, 0, w, 0, H);
-      m.st = I;
-      m.bbox({0, H - .3f, -.3f}, {w, H + .2f, .1f}, 0);
+    MB m = mb();
+    float w = 1;
+    townWalls(h, [&](MB &q, float ww, int e, vec3, vec3) {
+      q.st = W_;
+      flatWall(q, 0, ww, 0, H);
+      q.st = I;
+      q.bbox({0, H - .3f, -.3f}, {ww, H + .2f, .1f}, 0);
+      if (e == h.main) m.X = q.X, w = ww;  // the front is the wall on the street, not the side of the box around it all: that stands in Richmond Street
     });
     townRoof(h, CURB + H, S(0x5e5850, M_ROOF, .9f));
     lump(T.X, {-T.a + 6, H - 1, -b * .5f}, {T.a * .1f, H + k.num("fly", 8), b * .5f}, W_);  // fly tower
-    const vec3 o{T.a, 0, b};
-    MB m = on(T.X, o, {1, 0, 0});
-    const float w = 2 * b;
     m.st = W_;
     m.bbox({0, 0, -1}, {w, H + .1f, .3f}, 16);
     m.st = I;
@@ -908,7 +908,7 @@
   // A house of the old streets: brick, tall narrow windows, a steep gable or a hipped roof with a small gable, a porch along the front.
   void townOldHouse(const TownHouse &h, const TownLook &k, bool fine) {
     Rng r(h.seed * 13 + 3);
-    const TownFront T = townFront(h, TownLook());
+    const TownFront T = townFront(h, TownLook(), true);
     const bool brick = k.has("mat") ? k.is("mat", "brick") : r.chance(.78f), buff = r.chance(.62f), small = h.p.size() && T.a * T.b * 4 < 85;
     const unsigned wall = k.ink("wall", brick ? buff ? gTown.shade("pal_brick", r.i(97), {0xb8a884, 0xc0b08c, 0xaca07e}) : gTown.shade("pal_red", r.i(97), {0x84483a, 0x7a4436, 0x92564a})
                                                : gTown.shade("pal_siding", r.i(97), {0xdcdad4, 0x8c9ca8, 0x8a9684, 0xccc4a4, 0x6c7c8a, 0xb4a894, 0xa86a5a}));
@@ -985,6 +985,7 @@
       m.quadUV({b - ww * .5f, y0, .08f}, {b + ww * .5f, y0, .08f}, {b + ww * .5f, y1, .08f}, {b - ww * .5f, y1, .08f}, {h.seed * 3.1f + 1, 1, h.seed * 3.1f + 1 + ww, 1 + y1 - y0});
     };
     const float pitch = r.r(.85f, 1.1f);
+    townSpare(h, {{0, 0}, {1, 0}, A, B}, CURB + up, roof);
     if (form < 5 && B < 7.5f) {
       const float rise = std::min(5.f, B * pitch);
       ridge(T.X, -A, A, 0, B, up, rise, roof, G_, .45f);
@@ -998,7 +999,7 @@
       ridge(D, 0, A + .05f, 0, g, up, g * 1.15f, roof, G_, .3f);
       rake(D, A + .05f, g, up, g * 1.15f, .3f);
     } else {
-      const TownBox bx = townBox(h.p, h.main);
+      const TownBox bx = townRoom(h.p);
       const float rise = std::min(4.8f, bx.b * .85f), g = std::min(B * .5f, 2.7f);
       townGable(bx, CURB + up, rise, .5f, roof, G_, true);
       const mat4 D = T.X * mTrans({0, 0, -side * (B - g)});

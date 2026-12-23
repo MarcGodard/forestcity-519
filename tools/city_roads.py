@@ -24,7 +24,7 @@ def asphalt(rings):
     if not outer: return [], []
     t = STRtree(outer); of = defaultdict(list)
     for h in holes:
-        k = [i for i in t.query(h.representative_point(), predicate="within")]
+        k = [i for i in t.query(h.representative_point(), predicate="within") if outer[i].area > .9 * h.area]  # not a street inside the block
         if k: of[min(k, key=lambda i: outer[i].area)].append(h)
     whole = [shapely.make_valid(o.difference(unary_union(of[i])) if i in of else o) for i, o in enumerate(outer)]
     return whole, [h for h in holes if h.area < SMALL]

@@ -64,7 +64,7 @@ class City: pass
 
 
 # ---- looks: what the city file or a tag says about a building, as "key=value" lines the game reads (TownLook) ----
-KINDS = {"house": HOUSE, "row": ROW, "office": OFFICE, "flats": FLATS, "store": STORE, "plant": PLANT, "civic": CIVIC, "church": CHURCH, "glass": GLASS, "parkade": PARKADE}
+KINDS = {"house": HOUSE, "row": ROW, "office": OFFICE, "flats": FLATS, "store": STORE, "plant": PLANT, "civic": CIVIC, "church": CHURCH, "glass": GLASS, "parkade": PARKADE, "canopy": CANOPY}
 OWN = {"id", "at", "name", "h", "y", "floors", "kind", "parts", "m", "box", "inset", "poly", "outline", "note"}  # used here; the rest is passed on
 COLOURS = {"white": "e4e2da", "beige": "d0c4a4", "red": "9a4a3a", "brown": "7a5a44", "grey": "a4a4a0", "gray": "a4a4a0", "yellow": "d0b888", "black": "3a3a3c", "blue": "7a8ca0", "green": "7a8a70", "orange": "b87a4c", "tan": "c4ac84"}
 
@@ -414,11 +414,14 @@ def buildings(c, roads):
         bit = [shapely.ops.substring(l, 0, min(l.length, reach)).buffer(w, cap_style=2, quad_segs=2) for l, w in v]
         kerb.append(unary_union([bit[i].union(bit[j]).convex_hull for i in range(len(bit)) for j in range(i)]))
     kt = STRtree(kerb)
+    mid = [LineString(r["p"]) for r in street]; mt = STRtree(mid); wide = STRtree(c.asphalt)
     lane = [(l, w) for l, w in c.lanes if l.length > 12]
     lt = STRtree([l for l, _ in lane])
     def off(g, garage):
         k = kt.query(g, predicate="intersects")
         z = [kerb[i] for i in k]
+        for i in wide.query(g, predicate="intersects"):  # and the asphalt as surveyed, as far out as tile() draws it
+            z.append(c.asphalt[i].intersection(g).intersection(unary_union([mid[j].buffer(street[j]["hw"] + 9, cap_style=2) for j in mt.query(g.buffer(20)) if street[j]["rank"] >= 2])))
         if not garage:  # a lane that comes out again on the other side; one that ends inside is a loading dock or the way down to the cars
             for i in lt.query(g.buffer(3.2), predicate="intersects"):
                 l, w = lane[i]
@@ -451,7 +454,7 @@ def buildings(c, roads):
         B = []
         for q in some:
             t = q.get("tags", {})
-            if q["type"] == "node" or "building" not in t or t["building"] == "no": continue
+            if q["type"] == "node" or t.get("building", "no") in ("no", "bridge"): continue
             g = geom(c, q)
             if g is None: continue
             if "outline" in spec.get(q["id"], {}): g = Polygon(spec[q["id"]]["outline"])
@@ -463,7 +466,7 @@ def buildings(c, roads):
                 if g.area < 9: continue
                 s = g.simplify(.35)
                 if len(s.exterior.coords) > 41: s = g.simplify(1.0)
-                for e in (2.5, 4, 6):  # a mall: coarser, then clear of the street again
+                for e in (2.5, 4, 6, 9, 13):  # a mall: coarser, then clear of the street again
                     if len(s.exterior.coords) > 61: s = max(off(g.simplify(e), True)[0] or [g.minimum_rotated_rectangle], key=lambda p: p.area)
                 if len(s.exterior.coords) > 61: s = g.minimum_rotated_rectangle
                 if not s.is_valid or s.geom_type != "Polygon": continue
@@ -1142,8 +1145,9 @@ def main():
     pos = {}
     rnds = [Point(c.xy(q["lat"], q["lon"])) for q in c.el if q["type"] == "node" and q.get("tags", {}).get("highway") == "turning_circle"]
     trees = [Point(c.xy(q["lat"], q["lon"])) for q in c.el if q["type"] == "node" and q.get("tags", {}).get("natural") == "tree"]
+    lawn = [box(*q[1:]) for q in c.cfg.get("open_lawns", [])]  # name, x0, z0, x1, z1: no fences there. The survey does not tell a knee high chain from one to climb
     c.tree = {"road": tree(c.low, lambda r: LineString(r["p"])), "isle": tree(c.isles), "asphalt": tree(c.asphalt), "deck": tree([r for r in roads if max(r["h"]) >= .03], lambda r: LineString(r["p"])), "bld": tree(B, lambda q: q[0]), "round": tree(rnds), "cross": tree(cross), "tree": tree(trees),
-"fence": tree([(LineString([c.xy(*p) for p in l]), k == "hedge") for k in ("fence", "hedge") for _, l in opened(name, k) if len(l) > 1], lambda q: q[0]),
+"fence": tree([q for q in ((LineString([c.xy(*p) for p in l]), k == "hedge") for k in ("fence", "hedge") for _, l in opened(name, k) if len(l) > 1) if q[1] or not any(b.contains(q[0]) for b in lawn)], lambda q: q[0]),
               "lu": tree(c.lu, lambda q: q[0])}
     for k in ("service", "stream", "path", "dirt"): c.tree[k] = tree(A[k], lambda q: q[0])
     for k in ("water", "lot", "paved", "green", "park", "sand", "pitch", "wood", "farm", "aisle"): c.tree[k] = tree(A[k])
