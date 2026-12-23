@@ -1260,7 +1260,8 @@ static void aero(Shell &b, float G_, bool dead, float dt) {
   c.run[0] = fmodf(c.run[0] + (heli ? 33 : 71) * rot * dt, 1000 * TAU);
   const float V = len(c.v), pitch = asinf(clampf(b.X.y, -1, 1)), bank = asinf(clampf(-b.Z.y, -1, 1)), lean = alive ? c.in.lean : 0;
   float steer = alive ? c.in.steer : 0;
-  if (alive && !ground && (c.p.x < MAP_X0 + 350 || c.p.x > MAP_X1 - 350 || c.p.z < MAP_Z0 + 350 || c.p.z > MAP_Z1 - 350)) {  // there is no land beyond: round and back
+  const float in = gTown.on ? -(heli ? 640.f : 520.f) : 350;  // a city pack ends in a sight of its own: he comes to see it first
+  if (alive && !ground && (c.p.x < MAP_X0 + in || c.p.x > MAP_X1 - in || c.p.z < MAP_Z0 + in || c.p.z > MAP_Z1 - in)) {  // there is no land beyond: round and back
     const float home = wrapPi(atan2f((MAP_Z0 + MAP_Z1) * .5f - c.p.z, (MAP_X0 + MAP_X1) * .5f - c.p.x) - atan2f(b.X.z, b.X.x));
     if (fabsf(home) > .5f) {
       steer = sgn(home);

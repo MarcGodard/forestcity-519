@@ -1837,11 +1837,13 @@
         sheet(x, z, x + C, z + C);
       }
     m.st = S(0x747c48, M_PLAIN, .95f);
+    const size_t out = mesh.v.size();
     const float E = 5000;
     for (float x = gTown.x0; x < gTown.x1; x += C) sheet(x, gTown.z0 - E, x + C, gTown.z0), sheet(x, gTown.z1, x + C, gTown.z1 + E);
     for (float z = gTown.z0; z < gTown.z1; z += C) sheet(gTown.x0 - E, z, gTown.x0, z + C), sheet(gTown.x1, z, gTown.x1 + E, z + C);
     for (float x : {gTown.x0 - E, gTown.x1})
       for (float z : {gTown.z0 - E, gTown.z1}) sheet(x, z, x + E, z + E);
+    for (size_t i = out; i < mesh.v.size(); i++) mesh.v[i].p.y -= 10, mesh.v[i].c[3] = 0;  // under the hills of edge.h, and it goes out with them
   }
   void townTowers(const TownTile *) {
     MB m = mb();

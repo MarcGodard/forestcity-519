@@ -497,9 +497,31 @@ struct Town {
     level();
     tile = std::vector<std::atomic<TownTile *>>((size_t)nx * nz);
     for (auto &t : tile) t = nullptr;
-    return on = true;
+    on = true;
+    fringe();
+    return true;
   }
   void level();  // see water.h
+  // ---- past the last tile, see edge.h ----
+  struct Way {  // a road that leads out of the city, drawn on from where the pack ends
+    std::vector<vec2> p;
+    float hw;
+    int yellow;  // where its yellow line is: 0 in the middle, -1 on the left as he drives out, 1 on the right
+    vec2 lo, hi;
+  };
+  std::vector<Way> ways;
+  std::vector<float> rim;  // height of the border, smoothed, once round
+  bool past(float x, float z) const { return x < x0 || z < z0 || x > x1 || z > z1; }
+  float outside(float x, float z) const {  // metres past the border, 0 in the city and where there is no pack
+    if (!on || !past(x, z)) return 0;
+    const float a = std::max({x0 - x, 0.f, x - x1}), b = std::max({z0 - z, 0.f, z - z1});
+    return sqrtf(a * a + b * b);
+  }
+  float outside(vec3 p) const { return outside(p.x, p.z); }
+  void fringe();
+  float knoll(int a, int b) const;
+  float beyond(float x, float z, vec2 *slope) const;
+  float verge(float x, float z, bool *road) const;
   // ---- the lie of the land ----
   // Straight between the corners of the grid, on triangles cut from the north west corner of each square to the south east one. What is drawn is cut along the same
   // lines (drape() in kit_town.inc), so that nobody stands above or below what he sees. Everything a tile is built from is measured from here up.
@@ -511,8 +533,8 @@ struct Town {
     if (slope) *slope = vec2{dx, dz} * (.01f / G);
     return (h + dx * s + dz * t) * .01f;
   }
-  float lift(float x, float z, vec2 *slope = nullptr) const { return grid(hill, x, z, slope); }
-  float lift(vec3 p) const { return grid(hill, p.x, p.z); }
+  float lift(float x, float z, vec2 *slope = nullptr) const { return past(x, z) ? beyond(x, z, slope) : grid(hill, x, z, slope); }
+  float lift(vec3 p) const { return lift(p.x, p.z); }
   float waterAt(float x, float z) const { return grid(hill, x, z) - grid(deep, x, z); }
   vec3 up(vec3 p) const { return {p.x, p.y + lift(p), p.z}; }
   // Normal as light should see it: no creases.
@@ -725,7 +747,11 @@ struct Town {
     return t;
   }
   TownClass at(float x, float z) const {
-    if (!(x >= x0 && z >= z0 && x < x1 && z < z1)) return TC_GRASS;
+    if (!(x >= x0 && z >= z0 && x < x1 && z < z1)) {
+      bool road;
+      verge(x, z, &road);
+      return road ? TC_ROAD : TC_GRASS;
+    }
     return get(ix(x), iz(z)).at(x, z);
   }
   // Of the dry land, or the bed where there is water. y: whoever asks from below a deck is told of the bed under it.
@@ -736,6 +762,13 @@ struct Town {
     TownClass k = TC_GRASS;
     bool wet = false;
     vec3 bank{0, 1, 0};
+    if (past(x, z)) {
+      bool road;
+      up = verge(x, z, &road);
+      if (what) *what = road ? TC_ROAD : TC_GRASS;
+      if (n) *n = normal(s);
+      return H + up;
+    }
     if (x >= x0 && z >= z0 && x < x1 && z < z1) k = get(ix(x), iz(z)).at(x, z, &up, &bank, &wet);
     if (wet && y < H - .9f) k = TC_WATER;
     if (what) *what = k;

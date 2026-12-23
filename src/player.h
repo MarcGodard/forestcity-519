@@ -543,8 +543,12 @@ struct Player {
       p.z = p0.z;
       hv = {0, 0, 0};
     }
-    p.x = clampf(p.x, MAP_X0 - 5.4f, MAP_X1 - 3);
-    p.z = clampf(p.z, MAP_Z0 - 3.4f, MAP_Z1 + 3.4f);
+    if (gTown.on)
+      holdEdge(p, p0, EdgeAt::END - 3);
+    else {
+      p.x = clampf(p.x, MAP_X0 - 5.4f, MAP_X1 - 3);
+      p.z = clampf(p.z, MAP_Z0 - 3.4f, MAP_Z1 + 3.4f);
+    }
     for (auto &q : life.npc)
       if (q.on) {
         vec3 d = flat(p - q.p);
@@ -2830,6 +2834,7 @@ void Police::go(Actor &n, vec3 to, float sp, float dt, bool face) {
     }
   W.collide(q, .3f, .45f, 1.6f, nn);
   q = outOfCars(q, .3f);
+  holdEdge(q, n.p, EdgeAt::LAW);
   n.v = slower(flat(q - n.p) / dt, 9);
   q.y = n.p.y;
   float g = W.ground(q.x, q.z, n.p.y + .5f).y;
