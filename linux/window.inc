@@ -65,6 +65,7 @@ struct Window {
       if (e.type == PE_WHEEL) front.wheel += e.y;
       if (button || e.type == PE_MOVE) front.point(e.x / pw, e.y / ph);
       if (left && e.down) front.press = inside(e.x, e.y, 0);
+      if (button && !left && e.down) front.right = inside(e.x, e.y, 0);
       if (left && !e.down) {
         front.click = front.press;
         front.press = false;

@@ -288,6 +288,7 @@ struct Window {
       else
         front.point((float)(q.x / b.width), (float)(1 - q.y / b.height));
       if (ty == 1) front.press = inside(q, 0);
+      if (ty == 3) front.right = inside(q, 0);
       if (ty == 2) {
         front.click = front.press;
         front.press = false;

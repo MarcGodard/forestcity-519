@@ -278,6 +278,7 @@
       o.y = Y;
       m = facade(o, r, cross(r, vec3{0, 1, 0}));
       townSkin(m, w, H, G, floors, k, wall, h.seed + e, fine);
+      if (fine && e == h.main && w > 5 && Kit::dwelling(h)) flatsDoor(m, w * .5f, trim, h.seed, std::max(.2f, out_(k) + .12f));
       if (e == h.main && w > 6 && h.y0 <= 0) lettering(m, k, w * .5f, k.num("signy", G > 0 ? G + .2f : H * .6f), std::min(w * .7f, k.num("signw", 14)), out_(k) + .12f);
       if (peak > 0) {  // the skin goes on above the roof, lowest in the middle of each side
         glassWall(m, 0, w, H, H + .01f, 0, (int)k.num("glass", 2), G, H, h.seed % 60);
@@ -907,20 +908,45 @@
     return o;
   }
   static bool oldCottage(const TownHouse &h, const TownFront &T) { return h.seed % 97 < 10 && T.b > 3.2f; }  // of the twenties: one storey under a pyramid with a dormer, porch along the front
-  // A house of the old streets: brick, tall narrow windows, a steep gable or a hipped roof with a small gable, a porch along the front.
-  void townOldHouse(const TownHouse &h, const TownLook &k, bool fine) {
+  // What chance gives a house of the old streets. r: as it stands afterwards, for the rest.
+  struct OldHouse {
+    Rng r;
+    bool cottage, brick, buff;
+    unsigned wall, trim, gab;
+    Finish roof;
+    int floors;
+    float side;  // where its door is, 1: right end of the front as seen from the street, -1: left end
+    float door(float w) const {
+      const int n = std::max(1, (int)(w / 2.5f));
+      return ((side > 0 ? n - 1 : 0) + .5f) * w / n;
+    }
+  };
+  static OldHouse oldHouse(const TownHouse &h, const TownLook &k) {
     Rng r(h.seed * 13 + 3);
     const TownFront T = townFront(h, TownLook(), true);
     const bool cottage = oldCottage(h, T);
     const bool brick = cottage || (k.has("mat") ? k.is("mat", "brick") : r.chance(.74f)), buff = r.chance(h.p[0].y < -1000 ? .55f : .8f) && !cottage, small = h.p.size() && T.a * T.b * 4 < 85;
     const unsigned wall = k.ink("wall", brick ? buff ? gTown.shade("pal_brick", r.i(97), {0xb8a884, 0xc0b08c, 0xaca07e}) : gTown.shade("pal_red", r.i(97), {0x84483a, 0x7a4436, 0x92564a})
                                                : gTown.shade("pal_siding", r.i(97), {0xdcdad4, 0x8c9ca8, 0x8a9684, 0xccc4a4, 0x6c7c8a, 0xb4a894, 0xa86a5a}));
-    static const unsigned trims[] = {0xecebe4, 0xecebe4, 0xe4dfcc, 0x3a4a3e, 0x4c3a30, 0xecebe4}, doors[] = {0x6e2620, 0x24384e, 0x2a4434, 0x33271f, 0xd8d4c6};
+    static const unsigned trims[] = {0xecebe4, 0xecebe4, 0xe4dfcc, 0x3a4a3e, 0x4c3a30, 0xecebe4};
     const unsigned trim = trims[r.i(6)], gab = r.chance(.5f) ? wall : gTown.shade("pal_siding", r.i(97), {0xdcdad4, 0x8c9ca8, 0x8a9684, 0xccc4a4});
-    const Finish W_ = brick ? S(wall, M_BRICK, .9f, 0, .5f) : siding(wall), trimF = S(trim, M_PLAIN, .6f), roof = houseRoof(h, r.r(0, 1)), sill = S(buff || !brick ? 0xb0a890 : 0xb8ac90, M_STONE, .85f, 0, 1);
+    const Finish roof = houseRoof(h, r.r(0, 1));
     const int floors = cottage || (small && r.chance(.5f)) ? 1 : std::max(1, std::min(3, h.floors));
-    const float b0 = .55f, F = 3.05f, H = b0 + floors * F;
     const float side = r.chance(.5f) ? 1.f : -1.f;
+    return {r, cottage, brick, buff, wall, trim, gab, roof, floors, side};
+  }
+  // A house of the old streets: brick, tall narrow windows, a steep gable or a hipped roof with a small gable, a porch along the front.
+  void townOldHouse(const TownHouse &h, const TownLook &k, bool fine) {
+    const OldHouse q = oldHouse(h, k);
+    Rng r = q.r;
+    const TownFront T = townFront(h, TownLook(), true);
+    const bool cottage = q.cottage, brick = q.brick, buff = q.buff;
+    const unsigned wall = q.wall, trim = q.trim, gab = q.gab;
+    static const unsigned doors[] = {0x6e2620, 0x24384e, 0x2a4434, 0x33271f, 0xd8d4c6};
+    const Finish W_ = brick ? S(wall, M_BRICK, .9f, 0, .5f) : siding(wall), trimF = S(trim, M_PLAIN, .6f), roof = q.roof, sill = S(buff || !brick ? 0xb0a890 : 0xb8ac90, M_STONE, .85f, 0, 1);
+    const int floors = q.floors;
+    const float b0 = .55f, F = 3.05f, H = b0 + floors * F;
+    const float side = q.side;
     townWalls(h, [&](MB &m, float w, int e, vec3 o, vec3 rr) {
       const bool front = e == h.main;
       m.st = S(0x8c8a82, M_STONE, .9f, 0, .4f);

@@ -154,6 +154,85 @@
     }
     return false;
   }
+  // ---- any other dwelling of a city pack, for who wants to live there: a Home of which only the door, the street and the drive are known ----
+  static bool dwelling(const TownHouse &h) {
+    const TownLook &k = gTown.looks[h.look];
+    if (h.y0 > 0 || h.p.size() < 3 || k.has("home") || k.has("type")) return false;
+    const bool named = *gTown.text(h.name);
+    return h.kind == TB_HOUSE ? h.shop.empty() && !named : h.kind == TB_FLATS || (h.kind == TB_ROW && h.floors > 1 && !named);
+  }
+  static float houseOff(const TownHouse &h, vec2 q) {  // metres from its walls, 0 inside
+    float best = 1e9f;
+    bool in = false;
+    for (size_t a = 0, b = h.p.size() - 1; a < h.p.size(); b = a++) {
+      const vec2 A = h.p[b], B = h.p[a], e = B - A;
+      best = std::min(best, len(q - A - e * sat(dot(q - A, e) / std::max(.01f, dot(e, e)))));
+      if ((A.y > q.y) != (B.y > q.y) && q.x < e.x * (q.y - A.y) / e.y + A.x) in = !in;
+    }
+    return in ? 0 : best;
+  }
+  template <class F>
+  static void housesNear(vec2 q, float r, F &&fn) {
+    for (int b = gTown.iz(q.y - r); b <= gTown.iz(q.y + r); b++)
+      for (int a = gTown.ix(q.x - r); a <= gTown.ix(q.x + r); a++)
+        for (auto &h : gTown.get(a, b).house) fn(h);
+  }
+  // Where its front door is, as townHouse(), townOldHouse() and townBlock() draw it. False: nobody can live there, for want of a door, a street or dry ground before it.
+  static bool homeAt(const TownHouse &h, Home &o) {
+    const size_t n = h.p.size();
+    const vec2 a = h.p[(h.main + 1) % n], b = h.p[h.main % n];
+    const float w = len(b - a);
+    if (w < (h.kind == TB_FLATS ? 5.1f : 2.4f)) return false;
+    const vec2 r = (b - a) * (1 / w);
+    const TownLook &k = gTown.looks[h.look];
+    float x = w * .5f, car = 0;
+    if (h.kind == TB_HOUSE && !k.has("facade")) {
+      if (h.old())
+        x = oldHouse(h, k).door(w);
+      else {
+        const vec2 f = houseFront(h, w);
+        car = f.x, x = f.y;
+      }
+    } else if (h.kind == TB_ROW) {  // between two shops: at the door of one E is for what it sells
+      int bays = std::max(1, (int)roundf(w / 7.2f));
+      for (auto &s : h.shop)
+        if (s.wall == h.main && s.bays) bays = s.bays;
+      x = bays > 1 ? w * (bays / 2) / bays : std::min(1.f, w * .15f);
+    }
+    o = Home();
+    o.door = a + r * x, o.side = r, o.in = {r.y, -r.x};
+    o.N = o.R = 0, o.up = h.base, o.floors = h.floors, o.seed = h.seed;
+    o.garage = car > 0, o.L = x - .7f - car * .5f - HW + 3.15f;  // Homes::kerb() finds the middle of the drive by it
+    for (float d : {-1.1f, -2.6f}) {
+      const vec3 q = o.at(d, 0, 0);
+      const TownClass c = gTown.at(q.x, q.z);
+      if (gTown.wet(q.x, q.z) || c == TC_WATER || (c == TC_ROAD && d > -2)) return false;
+      bool in = false;
+      housesNear({q.x, q.z}, 40, [&](const TownHouse &e) { in |= &e != &h && e.y0 < 2.4f && houseOff(e, {q.x, q.z}) <= 0; });
+      if (in) return false;
+      for (auto &t : gTown.rail)
+        if (!t.bridge && q.x > t.lo.x - 4 && q.x < t.hi.x + 4 && q.z > t.lo.y - 4 && q.z < t.hi.y + 4)
+          for (size_t i = 1; i < t.p.size(); i++) {
+            const vec3 e = flat(t.p[i] - t.p[i - 1]), g = flat(q - t.p[i - 1]);
+            if (len(g - e * sat(dot(g, e) / std::max(.01f, dot(e, e)))) < 3.5f) return false;
+          }
+    }
+    float best = 150;  // the street it is on: the nearest with a name, those behind the house last. Far for the closes whose own lanes have none
+    for (int z = gTown.iz(o.door.y - 150); z <= gTown.iz(o.door.y + 150); z++)
+      for (int c = gTown.ix(o.door.x - 150); c <= gTown.ix(o.door.x + 150); c++)
+        for (int i : gTown.roadsIn[(size_t)z * gTown.nx + c]) {
+          const TownRoad &t = gTown.road[i];
+          if (t.rank < 1 || t.tunnel() || t.bridge() || !*gTown.text(t.name)) continue;
+          for (size_t j = 1; j < t.p.size(); j++) {
+            const vec2 A{t.p[j - 1].x, t.p[j - 1].z}, e = vec2{t.p[j].x, t.p[j].z} - A, q = A + e * sat(dot(o.door - A, e) / std::max(.01f, dot(e, e))) - o.door;
+            const float d = len(q) + (dot(q, o.in) > 0 ? 35 : 0);
+            if (d < best) best = d, o.street = gTown.text(t.name);
+          }
+        }
+    if (o.street.empty()) return false;
+    if (!gTown.district.empty()) o.area = gTown.text(gTown.district[gTown.districtOf(o.door.x, o.door.y)].name);
+    return true;
+  }
   inline static std::atomic<bool> homeSold[512];  // told by homes.h, read by the workers that build tiles
   static int homeOf(const TownHouse &h) {
     if (!gTown.looks[h.look].has("home")) return -1;

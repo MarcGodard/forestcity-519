@@ -67,7 +67,7 @@ Trust the files over this table when they disagree.
 | `src/ink.h` | 19 | flat drawing: lettering, icons, plates |
 | `src/hud.h` | 20 | everything drawn over the picture during play |
 | `src/city_plan.h` | 21 | the whole-city map drawing (M) |
-| `src/homes.h` | 21b | houses for sale: price, listing card, buying, sleeping there, sold signs, where his car waits |
+| `src/homes.h` | 21b | houses for sale: price, listing card, buying, sleeping there, sold signs, where his car waits; moving to any dwelling from the big map (H) |
 | `src/casino.h` | 11d | slots, blackjack and roulette in the casino hall, for the money in his pocket |
 | `src/carvings.h` | 11e | the line each carving and animal of `kit_odd.inc` says to a player on foot |
 | `src/saves.h` | 22 | the save file |

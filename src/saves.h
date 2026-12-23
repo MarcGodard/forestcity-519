@@ -12,10 +12,14 @@ struct SaveData {
   uint64_t jobs = 0, guns = 1, tapes = 0, jumps = 0, races = 0, spots = 0, list = 0, known = 0;
   long cash = 40, earned = 0, score = 0, combo = 0;  // sets of small numbers, a bit for each. list: what Lorraine still wants; known: lessons he needs no more
   int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, outfit = 0, hair = 0, prayed = 0, deeds = 0, stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0, told[Hud::L_N] = {}, coach[3] = {};
+  int moved = 0;  // how often he has moved, the first time is free
+  long veil[2] = {};  // see Homes::ring()
+  bool seen = false;  // an option: others see him near his home
+  bool settled = false;  // has been asked where he wants to live
   int kinds = VK_N;  // how many there were when it was written
   std::vector<std::pair<int, unsigned>> rides;
   std::vector<std::string>
-      skated, homes;  // homes: front doors of what he owns, see homes.h. rides: kind and colour of what is his; skated: rails and ledges that have counted as new; coach: how far the first steps on the board are
+      skated, homes;  // homes: front doors of what he owns or rents, where he lives last, see homes.h. rides: kind and colour of what is his; skated: rails and ledges that have counted as new; coach: how far the first steps on the board are
   float armor = 0, karma = 0, hour = 17.1f, lap = 0, air = 0, top = 0, pin[2] = {};
   double secs = 0, way[4] = {};
   bool food = false, gone = false, asked = false, pinned = false;  // gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
@@ -64,6 +68,10 @@ struct SaveData {
     v.num("wiped_out", wipes, 0, 9999999);
     v.names("skated", skated);
     v.names("home", homes);
+    v.num("moved", moved, 0, 9999);
+    v.num("settled", settled, 0, 1);
+    v.row("veil", veil, 2, 0, 4294967295.);
+    v.num("seen_home", seen, 0, 1);
     v.set("lessons", known, Hud::L_N);
     v.row("told", told, Hud::L_N, 0, 9);
     v.row("coach", coach, 3, 0, 99);
@@ -181,7 +189,7 @@ struct Saves {
   std::string dir, last, lastIdle;
   SaveData held;
   float hour = -1, t = 0, due = -1, markT = 9;
-  std::array<long, 10> seen{};  // off: nothing is read or written, as in every test that does not ask for it. on: a game is running. held: the last game that
+  std::array<long, 11> seen{};  // off: nothing is read or written, as in every test that does not ask for it. on: a game is running. held: the last game that
                                 // is safe. ours: that is this one, or there was none. lost: the last try to write has failed
   std::thread pen;
   std::atomic<bool> busy{false};
@@ -302,7 +310,7 @@ struct Saves {
   void keep(SaveData &d) const;
   void options() const;
   void apply(const SaveData &d);
-  std::array<long, 10> marks() const;  // 83_progress.inc, once the menus are known
+  std::array<long, 11> marks() const;  // 83_progress.inc, once the menus are known
   void resume() {
     apply(held);
     start(true);

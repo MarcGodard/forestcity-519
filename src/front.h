@@ -67,7 +67,8 @@ struct Front {
   int gain = 2, sky = 0, startDay = 0;
   float startHour = 17.1f;  // options
   vec2 mouse{-1, -1};
-  bool moved = false, press = false, click = false;
+  bool moved = false, press = false, click = false, right = false;  // right: the other button has gone down
+  int settle = 0;  // the map asks where he wants to live. 1: before he starts, 2: in the middle of a game
   float wheel = 0;  // from the window, in canvas units
   static std::string upper(std::string s) {
     for (char &c : s) c = (char)toupper((unsigned char)c);
@@ -324,6 +325,8 @@ struct Front {
     hud.book[Hud::L_MAP].done = true;
     title = false;
     direct = fromGame;
+    settle = 0;
+    estate.aim = Homes::Aim();
     go(CHART);
     chart.open(hero.p);
     mouse = {-1, -1};
@@ -335,9 +338,9 @@ struct Front {
   }
   Act steer(Input &in, float dt) {
     pageT += dt;
-    const bool mv = moved, ck = click;
+    const bool mv = moved, ck = click, rc = right;
     const float wh = wheel;
-    moved = click = false;
+    moved = click = right = false;
     wheel = 0;
     bool ok = in.hit[K_OK] || (in.hit[K_OLLIE] && page != CHART) || in.hit[K_ACT] * (page != CHART),
          esc = in.hit[K_PAUSE] || (page != HOME && page != CHART && in.hit[K_HELP]);
@@ -348,6 +351,7 @@ struct Front {
     if (page == CHART) {
       if (esc || in.hit[K_METHOD] || in.hit[K_HELP]) {
         tick_(1.3f);
+        if (settle) settle = 0, estate.asked = true;
         if (direct) return RESUME;
         go(HOME);
         return NOTHING;
@@ -359,6 +363,17 @@ struct Front {
       vec2 m{(float)(in.down[K_RIGHT] - in.down[K_LEFT]), (float)(in.down[K_DOWN] - in.down[K_UP])};
       int s = chart.steer(dt, m, (float)(in.down[K_ACT] - in.down[K_Q]), wh, mouse, mv, press, ck, in.hit[K_OK] || in.hit[K_OLLIE]);
       if (s) snd.play(SX_CLICK, .5f, 0, s == 1 ? 1.2f : .8f);
+      estate.point(chart.view().back(chart.cur), chart.mag);
+      if (gTown.on && (in.hit[K_HORN] || rc)) {
+        const bool done = estate.move(chart.flash);
+        chart.flashT = 0;
+        if (!done) snd.play(SX_CLICK, .6f, 0, .7f);
+        if (done && settle) {
+          if (settle == 1) estate.wake();
+          settle = 0;
+          return RESUME;
+        }
+      }
       return NOTHING;
     }
     if (page == HOME) {
@@ -484,6 +499,7 @@ struct Front {
         else if (k == 3) net.say("{\"t\":\"worlds\"}");
         else if (k == 4) net.signOut();
         else if (k == 5) net.leave(false);
+        else if (k == 6) estate.seen = !estate.seen;
       }
     }
     if (esc || (ck && at == 99) || (page != OPTIONS && page != ONLINE && ok)) {
@@ -499,18 +515,20 @@ struct Front {
   };
   static std::vector<Choice> online() {  // what can be done on this page now: id 100 and up a world
     std::vector<Choice> o;
+    const Choice near{"SEEN NEAR HOME", estate.seen ? "ON: others see you there, friends can visit" : "OFF: others do not see you within a few blocks of home", 6};
     switch (net.phase) {
       case Net::OFF:
-        return {{net.token.empty() ? "SIGN IN" : "CONNECT", net.token.empty() ? "opens forestcity519.ca in the browser" : "", 0}};
+        return {{net.token.empty() ? "SIGN IN" : "CONNECT", net.token.empty() ? "opens forestcity519.ca in the browser" : "", 0}, near};
       case Net::SIGNIN:
         return {{"OPEN THE PAGE AGAIN", "", 2}, {"CANCEL", "", 1}};
       case Net::LOBBY:
         for (auto &w : net.worlds) o.push_back({w.name, w.players >= w.max ? "full" : fmt("%d of %d", w.players, w.max), 100 + w.id});
         o.push_back({"LOOK AGAIN", "", 3});
+        o.push_back(near);
         o.push_back({"SIGN OUT", "", 4});
         return o;
       case Net::IN:
-        return {{"LEAVE THIS WORLD", "", 5}, {"SIGN OUT", "", 4}};
+        return {near, {"LEAVE THIS WORLD", "", 5}, {"SIGN OUT", "", 4}};
       default:
         return {{"CANCEL", "", 1}};
     }
@@ -520,7 +538,7 @@ struct Front {
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     std::string s;
     switch (net.phase) {
-      case Net::OFF: s = net.token.empty() ? "You need an account on forestcity519.ca. It is free, and shows how far you have come. While you play, others see your name and where you are." : "You are signed in on this computer."; break;
+      case Net::OFF: s = net.token.empty() ? "You need an account on forestcity519.ca. It is free, and shows how far you have come. While you play, others see your name and where you are, but not within a few blocks of home." : "You are signed in on this computer."; break;
       case Net::CALLING: s = "Calling the server ..."; break;
       case Net::SIGNIN: s = "Sign in on the page that has opened in your browser. It must show this code:"; break;
       case Net::LOBBY: s = "Hello, " + net.me + ". Choose a world."; break;
@@ -624,7 +642,9 @@ struct Front {
     const float W_ = ink.W, H = ink.H;
     spots.clear();
     if (page == CHART) {
+      chart.leave = settle ? "Keep the flat" : "Back";
       chart.big(s, dt);
+      estate.mapCard(chart.cur, settle);
       return;
     }
     if (title) {
@@ -934,6 +954,7 @@ void Saves::keep(SaveData &d) const {
   d.view[1] = mcam.mode;
   d.arcade = !sim.on;
   d.stick = sim.manual;
+  d.seen = estate.seen;
 }
 void Saves::options() const {
   const SaveData &d = held;
@@ -948,6 +969,7 @@ void Saves::options() const {
   mcam.mode = d.view[1];
   sim.on = !d.arcade;
   sim.manual = d.stick;
+  estate.seen = d.seen;
   front.startHour = d.hour;
   front.startDay = d.day > 0 && (d.day > Env::dayOf(2010, 1, 1)) == gTown.on ? d.day : Front::today();  // New York lives in 2002
   hud.seeded = false;
@@ -955,7 +977,7 @@ void Saves::options() const {
 void Saves::anew() {
   start(false);
 }
-std::array<long, 10> Saves::marks() const {
+std::array<long, 11> Saves::marks() const {
   long w = 0;
   for (int k : missions.wanted) w |= 1L << k;
   return {(long)missions.done,
@@ -967,7 +989,8 @@ std::array<long, 10> Saves::marks() const {
           w,
           places.tapes,
           places.jumps,
-          places.spent};
+          places.spent,
+          (estate.veil[0] << 20) + estate.moved * 2 + estate.asked};
 }
 SaveData Saves::take() const {
   SaveData d;
@@ -988,7 +1011,7 @@ SaveData Saves::take() const {
   d.bought = M.bought;
   d.outfit = shopping.outfit, d.hair = shopping.hair;
   d.karma = karma.v, d.prayed = deeds.prayed, d.deeds = karma.deeds, d.food = karma.box;
-  d.homes = estate.deeds;
+  d.homes = estate.deeds, d.moved = estate.moved, d.settled = estate.asked, std::copy(estate.veil, estate.veil + 2, d.veil);
   d.gone = M.giftGone;
   d.asked = M.pitched;
   for (int k : M.wanted) d.list |= 1ull << k;
@@ -1128,11 +1151,8 @@ void Saves::apply(const SaveData &d) {
   hud.weapWas = d.weapon;
   hud.starsWas = 0;
   hud.seeded = false;
+  estate.moved = d.moved, estate.asked = d.settled;
+  if (d.veil[0] && d.veil[1]) std::copy(d.veil, d.veil + 2, estate.veil);  // an old save has none: never a second circle beside the one of this game
   estate.restore(d.homes);
-  const vec3 p = SAFE.p + yawDir(SAFE.yaw) * 2.6f;
-  W.stream(p, {0, 0, 0}, true);
-  player.fadeT = 0;
-  player.toFoot(Player::freeNear(onLand(p), p.y + .5f), 0);
-  player.board = true;
-  mcam.yaw = cam.yaw = hero.yaw;
+  estate.wake();
 }
