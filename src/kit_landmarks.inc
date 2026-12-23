@@ -1115,6 +1115,7 @@
     const TownLook &k = gTown.looks[h.look];
     const std::string t = k.get("type");
     if (isChurch(h)) return townChurch(h, k, fine), true;
+    if (otherFaith(h)) return townPrayerHall(h, fine), true;
     if (h.kind == TB_HOUSE && h.old() && !k.has("facade")) return townOldHouse(h, k, fine), true;
     if (t == "arena") return townArena(h, k, fine), true;
     if (t == "market") return townMarket(h, k, fine), true;

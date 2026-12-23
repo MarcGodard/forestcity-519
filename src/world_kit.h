@@ -249,6 +249,7 @@ enum PropKind {
   PR_SPRUCE_S,
   PR_CEDAR,
   PR_LOTLIGHT,  // on parking lots
+  PR_DRUM,     // orange, of road works
   PR_COUNT
 };
 static inline bool isPole(int k) { return k == PR_POLE || k == PR_POLELAMP || (k >= PR_POLE_NEW && k <= PR_POLELAMP_MAIN); }
@@ -294,7 +295,7 @@ static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"S
                                         {"FENCE", 40, 1.2f, 3, true}, {"NET", 6, 1.28f, 1, true}, {"LAMP POST", 110, .12f, 9, true}, {"LAMP POST", 90, .12f, 9, true},
                                         {"BUS SHELTER", 320, 1.8f, 2.9f, true},
                                         {"HYDRO POLE", 420, .17f, 11.2f, true}, {"HYDRO POLE", 440, .17f, 11.2f, true}, {"HYDRO POLE", 520, .18f, 13, true}, {"HYDRO POLE", 540, .18f, 13, true},
-                                        {"TREE", 900, .2f, 13, true}, {"TREE", 110, .12f, 6, true}, {"TREE", 60, .1f, 4, true}, {"LIGHT POLE", 130, .3f, 9, true}};
+                                        {"TREE", 900, .2f, 13, true}, {"TREE", 110, .12f, 6, true}, {"TREE", 60, .1f, 4, true}, {"LIGHT POLE", 130, .3f, 9, true}, {"DRUM", 9, .29f, 1, true}};
 
 struct Kit {
   Mesh mesh, glass;
@@ -506,4 +507,5 @@ struct Kit {
 #include "kit_homes.inc"
 #include "kit_odd.inc"
 #include "kit_water.inc"
+#include "kit_roadside.inc"
 };
