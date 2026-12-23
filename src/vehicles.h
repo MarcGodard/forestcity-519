@@ -46,6 +46,7 @@ struct VehSpec {
   int seats;
   vec3 seat, door;
   int value;  // seat: driver's hips; door: where a person stands to get in (left side is -z). value in dollars
+  float hold = 1;  // side grip as a share of what the tyres have for braking
 };
 static VehSpec VEH[VK_N] = {
     {"Yellow Cab",      VC_CAR, {2.64f, .62f, .97f}, .80f, .33f, .22f, 1.56f, -1.42f, .80f, 1780, 157, 47, 1.00f, .95f, .60f, .52f, 0, 5, {.10f, .62f, -.38f},
@@ -191,12 +192,16 @@ static void fitCars() {
   VehSpec &p = CUT[VK_POLICE];
   const VehSpec &u = CUT[VK_SUV];
   p.half = u.half, p.cy = u.cy, p.wheelR = u.wheelR, p.wheelW = u.wheelW, p.axF = u.axF, p.axR = u.axR, p.track = u.track, p.seat = u.seat, p.door = u.door;
-  p.cgY = .54f;
+  p.brake = .93f;
+  // Weights, engines and grip of real cars of these sizes: 100 km/h after 8 to 9 s (police 7.5), 100 to 0 in 39 to 41 m, .80 to .88 g on a skid pad.
   static const struct {
     int kind;
-    float L, W, high, wheel;  // metres; share of the drawn height and wheel
-  } now[] = {{VK_SEDAN, 4.70f, 1.82f, .995f, .965f}, {VK_CAB, 4.70f, 1.82f, 1.003f, .965f}, {VK_COMPACT, 4.25f, 1.79f, 1.02f, 1.07f},
-             {VK_SUV, 4.62f, 1.86f, .915f, .92f},    {VK_POLICE, 5.05f, 2.00f, .96f, .97f}};
+    float L, W, high, wheel, kg, kW /* at the wheels */, vmax, cg, hold;  // metres; share of the drawn height and wheel; cg: height of the centre of gravity
+  } now[] = {{VK_SEDAN, 4.70f, 1.82f, .995f, .965f, 1500, 135, 57, .54f, .86f},
+             {VK_CAB, 4.70f, 1.82f, 1.003f, .965f, 1560, 132, 55, .55f, .84f},
+             {VK_COMPACT, 4.25f, 1.79f, 1.02f, 1.07f, 1300, 102, 54, .54f, .86f},
+             {VK_SUV, 4.62f, 1.86f, .915f, .92f, 1700, 131, 54, .65f, .89f},
+             {VK_POLICE, 5.05f, 2.00f, .96f, .97f, 2100, 220, 62, .67f, .78f}};
   for (auto &n : now) {
     VehSpec &s = VEH[n.kind] = CUT[n.kind];
     const vec3 k = gFit.k[n.kind] = {n.L * .5f / s.half.x, n.high, n.W * .5f / s.half.z};
@@ -204,16 +209,17 @@ static void fitCars() {
     s.door.x *= k.x;
     s.half = s.half * k;
     s.cy *= k.y;
-    s.cgY *= k.y;
     s.wheelR *= n.wheel;
     s.wheelW *= n.wheel;
     s.axF *= k.x;
     s.axR *= k.x;
     s.track *= k.z;
     s.seat = s.seat * k;
-    const float m = n.kind == VK_POLICE ? 1.1f : k.x * k.y * k.z;  // power goes with the weight: it pulls and stops as before
-    s.mass *= m;
-    s.power *= m;
+    s.mass = n.kg;
+    s.power = n.kW;
+    s.vmax = n.vmax;
+    s.cgY = n.cg;
+    s.hold = n.hold;
   }
 }
 
@@ -260,7 +266,7 @@ static vec3 latticeAt(const VehSpec &s, const vec3 *d, vec3 p) {  // displacemen
 static const float SUSP_REST = .42f;
 static float suspTravel(int kind) {
   static const float t[VK_N] = {.25f, .23f, .20f, .13f, .20f, .29f, .27f, .20f, .27f, .29f, .30f, .20f, .10f, .16f, .13f, .13f, .11f, .06f};
-  return t[kind];
+  return gFit[kind].x != 1 && cutOf(kind) == VK_SUV ? .24f : t[kind];  // a crossover is no truck
 }
 static vec3 wheelHub(int kind, int w, float susp, const vec3 *d) {
   const VehSpec &s = VEH[kind];
@@ -2245,7 +2251,7 @@ struct CarBuild {
     if (lm) return;
     side4(line(.955f, .965f), line(-.17f, -.19f), line(-.18f, -.20f), line(-.985f, -1.17f, .3f, .95f, .02f), 2.24f, -2.30f, paint);
     glasshouse({{{0, .055f, 0}, {2, -.145f, -.215f}, 0}, {{2, -.235f, -.285f}, {1, .30f, 0}, 1}}, .865f, .925f, frame, trim);
-    seats({s.seat, {-.82f, .60f, 0}}, .62f);
+    seats({s.seat, {-.82f, .60f, 0}}, .55f);
     shelf(-1.12f, .925f, .80f);
     cockpit(1.02f, -1.14f, .985f, .84f, inner);
     underside(.20f, 2.4f, -2.45f, .80f);
@@ -2471,7 +2477,7 @@ struct CarBuild {
     bumperStrip(true, .478f, .034f, .008f, paint);
     side4(line(1.03f, 1.045f), line(-.12f, -.15f), line(-.13f, -.16f), line(-.985f, -1.19f, .3f, .95f, .03f), 2.22f, -2.26f, paint);
     glasshouse({{{0, .055f, 0}, {2, -.105f, -.175f}, 0}, {{2, -.195f, -.245f}, {1, .34f, 0}, 1}}, .865f, .925f, trim, trim);
-    seats({s.seat, {-.82f, .60f, 0}}, .62f);
+    seats({s.seat, {-.82f, .60f, 0}}, .55f);
     shelf(-1.14f, .955f, .80f);
     cockpit(1.12f, -1.16f, .965f, .84f, inner);
     underside(.20f, 2.4f, -2.45f, .80f);
@@ -2844,8 +2850,10 @@ struct CarBuild {
     if (cop) {
       seats({s.seat, {-.72f, .90f, 0}}, .64f);
       cage(-.30f, 1.16f, 1.70f, .80f, .68f);
-    } else
-      seats({s.seat, {-.72f, .90f, 0}, {-1.62f, .92f, 0}}, .64f);
+    } else {
+      seats({s.seat, {-.72f, .90f, 0}}, .64f);
+      if (hi) bench(o.body, {-1.62f, .92f, 0}, .54f, seatF);  // fits between the wheel wells
+    }
     cockpit(1.08f, -2.30f, 1.17f, .88f, inner, .48f);
     underside(.36f, 2.25f, -2.3f, .84f);
     exhaust(-2.40f, .40f, .55f, .034f);

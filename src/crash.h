@@ -1310,7 +1310,7 @@ static void driveCar(Shell &b, float dt) {
   c.shiftT = std::max(0.f, c.shiftT - dt);
   // steering: as much lock as the tyres can use at this speed, quicker back to the middle, and into a slide by itself
   float wb = s.axF - s.axR, V = sqrtf(sp * sp + side * side), beta = V > 3 && c.gear > 0 ? atan2f(side, sp) * sat((V - 3) / 5) : 0,
-        lock = std::min(s.steer, atanf(wb * G_ * s.grip * 1.12f / std::max(a * a, 1.f)) + .055f), want = c.in.steer * lock;
+        lock = std::min(s.steer, atanf(wb * G_ * s.grip * s.hold * 1.12f / std::max(a * a, 1.f)) + .055f), want = c.in.steer * lock;
   if (sp > 3) want = clampf(want + clampf(beta * (real ? .30f : .62f), -.42f, .42f), -s.steer, s.steer);
   float quick = (fabsf(want) < fabsf(c.steer) || want * c.steer < 0 ? 11 : 6.5f) * f.turn;
   c.steer = damp(c.steer, want, quick, dt);
@@ -1431,7 +1431,7 @@ static void driveCar(Shell &b, float dt) {
       sl = v;
     } else {
       float at = vy / (fabsf(vx) + .9f), curve = sinf(1.45f * atanf(13.5f * at));
-      fy = -curve * F;
+      fy = -curve * F * s.hold;
       float slow = fabsf(vy) * hold * .42f;
       fy = clampf(fy, -slow, slow);
       float brakeF = std::min(std::min(stop, F * .95f), fabsf(vx) * hold * .8f);
