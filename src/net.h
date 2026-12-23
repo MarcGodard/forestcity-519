@@ -892,7 +892,7 @@ struct Net {
       const Pose &o = g.now;
       const vec3 d = o.p - v.eye;
       const float L = len(d);
-      if (L > 260 || (L > 6 && dot(d, f) < -3) || o.flags & SNF_HIDE) continue;
+      if (L > 260 || (L > 6 && dot(d, f) < -3 && !(gBehind && L < 90)) || o.flags & SNF_HIDE) continue;
       if (o.board) R.inst(&life.boardMesh, mTrans(o.boardP) * mQuat(o.boardQ));
       if (o.inside && noCabin(o.veh.kind)) continue;
       drawPerson(b, o.sk, g.look, lodFor(L));

@@ -4219,7 +4219,7 @@ static void drawRiders(MB &b, const Snap &s, const View &v) {
     if (o.kind < 0 || o.driver < 0 || i == s.veh || VEH[o.kind].cls == VC_CAR) continue;
     vec3 d = o.p - v.eye;
     float L = len(d);
-    if (L > 110 * std::min(2.f, 1.05f / v.fov) || (L > 5 && dot(d, f) < -2)) continue;
+    if (L > 110 * std::min(2.f, 1.05f / v.fov) || (L > 5 && dot(d, f) < -2 && !(gBehind && L < 70))) continue;
     bool lid = o.kind != VK_BMX;
     Look l = driverLook(o);
     Skel k = riderSkel(o, l, lid ? 0 : .5f);

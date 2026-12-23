@@ -1366,7 +1366,8 @@ struct Life {
     vec3 d = p - me;
     float L = len(d);
     if (L > 130) return false;
-    if (L > 13 && dot(flat(d) / L, norm(flat(hero.look))) < .05f) return false;
+    const float ahead = dot(flat(d) / L, norm(flat(hero.look)));
+    if (L > 13 && ahead < .05f && !(gBehind && ahead < -.6f && L < 100)) return false;  // or in the mirror
     return W.clear(me + vec3{0, 2.2f, 0}, p + vec3{0, 1.3f, 0});
   }
   bool crowded(vec3 p, float rad, int skip = -1) const {
@@ -4305,6 +4306,7 @@ struct Life {
       k.p = spot(l, o.s, o.lat / 16.f);
       vec3 d = k.p + vec3{0, .9f, 0} - v.eye;
       float L = len(d), z = dot(d, f);
+      if (gBehind && L < 110) z = fabsf(z);
       if (z < 0 || fabsf(dot(d, rt)) > z * tx + 1.5f || fabsf(dot(d, up)) > z * ty + 2) continue;
       k.yaw = toYaw(l.d);
       k.id = o.id;

@@ -1586,7 +1586,9 @@ struct ModeCam {
     side = damp(side, wantSide, 6, dt);
     roll = damp(roll, wantRoll, 5, dt);
     vec3 at;
+    const bool sat_ = sim.seat;
     sim.seat = hood && mode == 3 && !bike && !noCabin(vs->kind);
+    if (sat_ != sim.seat) blend = 1;  // a cut: the way there leads through the roof and his own head
     sim.glass = hood && !bike && !player.lookBack;
     if (sim.seat) {
       if (headIn != vs->kind) headIn = vs->kind, headAt = qrot(qconj(vs->q), s.sk.j[J_HEAD] - vs->p) + vec3{-.05f, .055f, 0} - seatPush(*vs), was_ = s.vel, nod = {};
@@ -1698,6 +1700,12 @@ struct ModeCam {
       ChaseCam::aside(eye, flat(d) * -1.f, rt);
       eye.y = std::max(eye.y, std::max(g, w));
       if (vs) eye.y = std::max(eye.y, overSignals(eye));
+      if (vs && !bike) {  // pushed up against his own car, by a wall or whoever stands behind: over it, not into it
+        const VehSpec &q = VEH[vs->kind];
+        const vec3 l = qrot(qconj(vs->q), eye - vs->p);
+        const float top = q.cy + q.half.y + .45f;
+        if (fabsf(l.x) < q.half.x + .3f && fabsf(l.z) < q.half.z + .3f && l.y > 0 && l.y < top) eye += qrot(vs->q, {0, top - l.y, 0});
+      }
       at = p0 + vec3{0, vs ? .12f + tall * .1f : .06f, 0} - d * .5f;
       v.roll = roll;
     }

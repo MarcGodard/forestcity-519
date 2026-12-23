@@ -3682,7 +3682,7 @@ struct CarBuild {
     both(o.body, [&](Pen &h) {
       h.in = true;
       h.m.st = S(0xb8bcbc, M_PLAIN, .8f);
-      h.grid(cols(-5.4f - N, 5.2f + N), {0, 1}, [&](float x, float v) {
+      h.grid(cols(-5.4f - N, (town ? 5.5f : 5.2f) + N), {0, 1}, [&](float x, float v) {
         vec3 p = sh.side(x, lerp(std::max(.45f, low(x) + .03f), 1.28f, v));
         p.z -= .07f;
         if (!town && (x > 4.2f || fabsf(x) < .7f)) p.z += .055f;
@@ -3723,6 +3723,17 @@ struct CarBuild {
       for (float q_ : {-1.f, 1.f}) m.cyl({x, x < xs ? ry : fy, q_ * .32f}, {x, 2.85f, q_ * .36f}, .017f, .017f, 7, false);
     for (float q_ : {-1.f, 1.f}) m.cyl({-5.0f - N, 2.52f, q_ * .42f}, {3.9f + N, 2.52f, q_ * .42f}, .016f, .016f, 6, false);
     seat(o.body, {s.seat.x, s.seat.y, s.seat.z}, .24f, S(0x26282c, M_CLOTH, .8f), .18f, .36f);
+    if (town) {  // from the foot of the windscreen a shelf, and its front down to the floor
+      k.m.st = S(0x25282c, M_PLAIN, .75f);
+      k.grid(lin(-.98f, .98f, 24), {0, 1, 2, 3}, [&](float b, float v) {
+        vec3 p = sh.screen(false, b, 0) - vec3{.03f, -.01f, 0};
+        const float in_ = lerp(.20f, .34f, smooth(.1f, -.25f, b));  // deeper before the driver
+        if (v > .5f) p.x -= in_, p.y -= .03f;
+        if (v > 1.5f) p.x += .03f, p.y -= .16f;
+        if (v > 2.5f) p.x += in_ - .08f, p.y = fy;
+        return p;
+      });
+    }
     m.st = S(0x2e3236, M_PLAIN, .7f);
     m.roundBox({5.28f + N, 1.22f, s.seat.z + .05f}, {.12f, .18f, .46f}, .06f);
     gauges(m, mTrans({5.155f + N, 1.32f, s.seat.z}) * mQuat(qbasis({0, 0, 1}, norm(vec3{.5f, 1, 0}))), .34f, .11f);
