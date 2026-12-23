@@ -254,7 +254,7 @@
   }
   static void owlFace(MB &m) {
     eyes(m, {.215f, .88f, .09f}, .042f);
-    m.st = S(0xe0a030, M_PLAIN, .4f);
+    m.st = S(0x9a7038, M_PLAIN, .45f);
     m.cyl({.19f, .83f, 0}, {.3f, .75f, 0}, .04f, .005f, 6);
   }
   static void letterL(MB &m, float x, float y, float h) {
@@ -355,22 +355,22 @@
         c.skin(m, .036f, V);
         eyes(m, {.33f, 1.62f, .13f}, .04f);
         m.ball({.51f, 1.51f, 0}, {.03f, .03f, .04f}, 8, 5);
-        m.st = S(0x3c4638, M_PLAIN, .8f);  // flat cap
+        m.st = S(0x553824, M_PLAIN, .5f);  // flat cap, of the same trunk
         m.ball({.1f, 1.76f, 0}, {.3f, .1f, .265f}, 16, 8);
         m.ball({.36f, 1.7f, 0}, {.2f, .025f, .2f}, 14, 6);
-        static const unsigned book[] = {0x6a2c22, 0xa07c4c, 0x35503a, 0x6e482c, 0x2c3c54};
+        static const unsigned book[] = {0x4a3022, 0x6e482c, 0x553824, 0x7a5434, 0x4a3022};
         for (int i = 0; i < 5; i++) {
           const float y = .12f + i * .155f, s = i & 1 ? .02f : -.02f;
           m.st = S(book[i], M_PLAIN, .6f);
           m.bbox({.45f + s, y, -.26f}, {.86f + s, y + .025f, .26f}), m.bbox({.45f + s, y + .125f, -.26f}, {.86f + s, y + .15f, .26f}), m.bbox({.84f + s, y, -.26f}, {.87f + s, y + .15f, .26f});
-          m.st = S(0xe4d8bc, M_PLAIN, .9f);
+          m.st = S(0x94714a, M_PLAIN, .7f);
           m.bbox({.46f + s, y + .025f, -.245f}, {.84f + s, y + .125f, .245f});
         }
         m.st = S(OAK_DARK, M_PLAIN, .5f);  // adding machine with a roll of paper
         m.bbox({.46f, .895f, -.2f}, {.84f, 1.0f, .16f});
         m.cyl({.8f, 1.04f, -.18f}, {.8f, 1.04f, .14f}, .05f, .05f, 10);
         m.cyl({.62f, .96f, .16f}, {.62f, .96f, .23f}, .02f, .02f, 6), m.cyl({.62f, .96f, .22f}, {.62f, 1.1f, .22f}, .018f, .018f, 6);
-        m.st = S(0xf0ead8, M_PLAIN, .9f);
+        m.st = S(0x94714a, M_PLAIN, .7f);
         m.quad({.86f, .95f, .1f}, {.86f, .95f, -.14f}, {.84f, 1.07f, -.14f}, {.84f, 1.07f, .1f});
         m.st = S(OAK_LIGHT, M_PLAIN, .5f);
         for (int i = 0; i < 9; i++) m.box({.53f + i % 3 * .075f, 1.01f, -.12f + i / 3 * .1f}, {.022f, .02f, .028f});
@@ -407,7 +407,7 @@
         }
         eyes(m, {.14f, 1.38f, .105f}, .024f);
         m.ball({.28f, 1.32f, 0}, {.025f, .025f, .035f}, 8, 5);
-        m.st = S(0xf0e6cc, M_PLAIN, .4f);
+        m.st = S(0xb09468, M_PLAIN, .5f);
         m.bbox({.25f, 1.15f, -.035f}, {.275f, 1.225f, .035f});
         m.st = S(0x3c5a48, M_PLAIN, .15f);  // the tile he measures
         m.bbox({.3f, .84f, -.2f}, {.335f, 1.14f, .2f});
@@ -467,7 +467,7 @@
         eyes(f, {.205f, 1.87f, .05f}, .02f);
         f.st = S(OAK_DARK, M_PLAIN, .6f);
         f.box({.2f, 1.905f, 0}, {.03f, .015f, .1f});
-        f.st = S(0xf0e6cc, M_PLAIN, .4f);
+        f.st = S(0xb09468, M_PLAIN, .5f);
         f.box({.215f, 1.745f, 0}, {.02f, .018f, .06f});
         // the saw he plays: a body like a flying V, the bar for a neck
         const vec3 a{.33f, .86f, .12f}, b{.36f, 1.2f, -.62f}, d = norm(b - a), n = norm(vec3{1, 0, .1f});
@@ -520,7 +520,7 @@
           m.X = X * mAt({-.12f, y, 0}, r.r(-.35f, .35f));
           m.st = S(book[i % 4], M_PLAIN, .5f);
           m.bbox({-a, 0, -b}, {a, .02f, b}), m.bbox({-a, t - .02f, -b}, {a, t, b}), m.bbox({-a, 0, -b}, {-a + .025f, t, b});
-          m.st = S(0xe4d8bc, M_PLAIN, .9f);
+          m.st = S(0x94714a, M_PLAIN, .7f);
           m.bbox({-a + .02f, .02f, -b + .02f}, {a - .02f, t - .02f, b - .02f});
           y += t;
         }
@@ -567,19 +567,19 @@
         c.ball({-.05f, 1.2f, 0}, {.27f, .36f, .33f});
         c.limb({{0, 1.38f, -.24f}, e0, lerp(e0, h0, .8f)}, {.14f, .12f, .1f}).limb({{0, 1.38f, .24f}, e1, lerp(e1, h1, .8f)}, {.14f, .12f, .1f});
         for (float s : {-1.f, 1.f}) c.limb({{-.18f, .98f, s * .13f}, {-.3f, .62f, s * .14f}, {-.33f, .34f, s * .12f}}, {.15f, .11f, .05f});
-        c.ink = rgb(0xe6d8b8);
+        c.ink = rgb(0xa88a60);
         c.k = .02f;
         c.ball({.13f, 1.22f, 0}, {.135f, .27f, .13f});
         c.skin(f, .034f, V);
         bearFace(f);
-        f.st = S(0x7a1e1c, M_PLAIN, .6f);
+        f.st = S(0x4e3022, M_PLAIN, .5f);
         for (float s : {-1.f, 1.f}) f.cyl({.25f, 1.47f, 0}, {.25f, 1.47f, s * .11f}, .02f, .055f, 8);
-        f.st = S(0x1e1614, M_PLAIN, .35f);  // the hat
+        f.st = S(0x2e201a, M_PLAIN, .4f);  // the hat
         f.cyl({.03f, 1.84f, 0}, {.03f, 1.865f, 0}, .29f, .29f, 20);
         f.cyl({.03f, 1.86f, 0}, {.02f, 2.2f, 0}, .175f, .2f, 18);
-        f.st = S(0x7a1e1c, M_PLAIN, .6f);
+        f.st = S(0x4e3022, M_PLAIN, .5f);
         f.cyl({.03f, 1.866f, 0}, {.028f, 1.92f, 0}, .182f, .188f, 18, false);
-        f.st = S(0xe8c060, M_PLAIN, .3f);
+        f.st = S(0x94714a, M_PLAIN, .4f);
         for (int i = 0; i < 3; i++) f.ball({.27f - i * .005f, 1.33f - i * .11f, 0}, {.016f, .016f, .016f}, 6, 4);
         lumpSolid(X, {-.6f, 0, -.55f}, {.75f, 2.6f, .6f}, SF_WOOD);
         break;
@@ -675,15 +675,15 @@
         }
         c.ink = rgb(0x4a2d1c);
         c.bone({-.36f, 1.0f, 0}, {-.86f, .84f, 0}, .14f, .1f).bone({-.36f, 1.0f, 0}, {-.82f, .86f, .14f}, .1f, .06f).bone({-.36f, 1.0f, 0}, {-.82f, .86f, -.14f}, .1f, .06f);
-        c.ink = rgb(0xe6d6b0);  // white head
+        c.ink = rgb(0x7a5638);  // paler wood, no paint
         c.k = .04f;
         c.ball({.14f, 2.08f, 0}, {.17f, .15f, .13f}).bone({.05f, 2.0f, 0}, {.08f, 1.82f, 0}, .13f, .15f);
-        c.ink = rgb(0xd89a30);
+        c.ink = rgb(0x94714a);
         c.k = .015f;
         c.limb({{.27f, 2.09f, 0}, {.38f, 2.07f, 0}, {.42f, 1.98f, 0}}, {.06f, .045f, .02f});
         c.skin(m, .034f, V);
         eyes(m, {.25f, 2.12f, .085f}, .02f);
-        m.st = S(0xe6d6b0, M_PLAIN, .5f);
+        m.st = S(0x5e4029, M_PLAIN, .5f);
         m.box({.24f, 2.155f, 0}, {.05f, .012f, .1f});
         // the motorcycle under him, its front wheel in the air
         const vec3 h{1.16f, 1.86f, 0};
@@ -749,8 +749,6 @@
             m.X = X * mTrans(p) * mQuat(qmul(qaxis({0, 1, 0}, -e * .42f), qaxis({1, 0, 0}, e * .5f)));
             m.st = S(0x1c1a1a, M_PLAIN, .4f);
             m.ball({0, 0, 0}, {.035f, .085f * k, .06f * k}, 12, 7);
-            m.st = S(0xf4efe4, M_PLAIN, .15f);
-            m.ball({.034f, .015f, 0}, {.01f, .014f, .014f}, 6, 4);
           }
           m.X = X;
           m.st = S(0x1c1a1a, M_PLAIN, .25f);
@@ -760,7 +758,7 @@
         for (int i = 0; i < 5; i++) {  // bamboo and one maple behind them
           const float z = -.62f + i * .3f, h = 1.75f - .16f * abs(i - 2);
           const bool maple = i == 3;
-          m.st = S(maple ? OAK_DARK : 0x8c8a3c, M_PLAIN, .45f);
+          m.st = S(maple ? OAK_DARK : 0x86683e, M_PLAIN, .45f);
           vec3 p{-.35f, .2f, z};
           for (int j = 0; j < 6; j++) {
             const vec3 q{-.35f + .06f * sinf(j * 1.3f + i), .2f + h * (j + 1) / 6, z + .07f * sinf(j * .9f + i * 2)};
@@ -768,7 +766,7 @@
             if (!maple) hoop(m, q, q - p, .042f, .01f, 8, 4);
             p = q;
           }
-          m.st = S(maple ? 0xa84a22 : 0x5a7034, M_PLAIN, .6f);
+          m.st = S(maple ? 0x6e3e22 : 0x6a5a34, M_PLAIN, .6f);
           for (int j = 0; j < 4; j++) {
             const float a = j * 1.7f + i;
             const vec3 al = norm(vec3{cosf(a), maple ? .1f : -.35f, sinf(a)});
@@ -912,9 +910,18 @@
         break;
       }
       case OD_BIKEROOF: {
-        const vec3 p = xform(X, {0, 0, 0});
-        busShelter(p.x, p.z, atan2f(X.m[2], X.m[0]) + PI / 2);  // its open side looks where the front does
-        m.X = X * mAt({0, 2.53f, 0}, PI / 2);  // x along the roof
+        const mat4 Y = X * mAt({0, 0, 0}, PI / 2);  // its open side, -z, looks where the front does; x along the roof
+        const Mark from = mark();
+        townShelter(false);  // built at the origin, as for the props
+        for (size_t i = from.v; i < mesh.v.size(); i++) mesh.v[i].p = xform(Y, mesh.v[i].p), mesh.v[i].n = xdir(Y, mesh.v[i].n);
+        for (size_t i = from.g; i < glass.v.size(); i++) glass.v[i].p = xform(Y, glass.v[i].p), glass.v[i].n = xdir(Y, glass.v[i].n);
+        for (size_t i = from.s; i < sol.size(); i++) {
+          Solid &q = sol[i];
+          const vec3 c = xform(Y, {q.cx, 0, q.cz});
+          q.cx = c.x, q.cz = c.z, q.cs = Y.m[0], q.sn = Y.m[2];
+          q.y0 += CURB, q.ya += CURB, q.yb += CURB;
+        }
+        m.X = Y * mTrans({0, 2.55f, 0});
         m.st = S(0x1d1c20, M_PLAIN, .4f);
         std::vector<vec3> a;
         for (int i = 0; i <= 8; i++) a.push_back({-1.5f + i * .375f, .22f - .22f * (i - 4) * (i - 4) / 16.f, 0});
