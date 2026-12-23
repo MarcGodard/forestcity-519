@@ -1,0 +1,101 @@
+---
+type: Codebase Map
+title: GRIDLOCK '02 Codebase Map
+description: Which source file owns which game system, in the order gridlock.cpp includes them, with the platform layer, city tools and data.
+tags: [gridlock, code, navigation]
+status: draft
+generated:
+  by: anthropic/claude-opus-5-5
+  at: "2026-12-22T22:00:00-05:00"
+sources:
+  - id: main
+    resource: https://github.com/MarcGodard/gridlock-02/blob/main/gridlock.cpp
+    title: gridlock.cpp (include order and section list)
+  - id: src
+    resource: https://github.com/MarcGodard/gridlock-02/tree/main/src
+    title: src/ headers, each opening with its section banner
+---
+
+# Codebase Map
+
+`gridlock.cpp` is the only translation unit on macOS. It includes the headers
+below in a fixed order, and later headers use earlier ones directly; there are
+no separate interfaces. The section numbers come from each file's opening
+banner. Line counts are approximate (2026-12-22, about 80,000 in `src/`).
+Trust the files over this table when they disagree.
+
+## Game sections, in include order
+
+| File | Section | Owns |
+|---|---|---|
+| `src/math.h` | 1 | vectors, matrices, core math |
+| `src/renderer.h` | 2 | one vertex format, the "uber" material shader, procedural surfaces, shadows (`GRIDLOCK_GLSL` hook) |
+| `src/signage.h` | 3 | shop signs, posters and tags painted into one atlas |
+| `src/city_pack.h` | 4a | reading `cities/<name>.city`; picking the city (`GRIDLOCK_CITY`) |
+| `src/town_words.h` | — | every sign text and spoken line passes through `here()`; a city's `words` override New York's |
+| `src/map.h` | 4 | Midtown's real grid, 34th–60th Street, 12th Avenue to 1st |
+| `src/world_kit.h` | 5 | tiles built on worker threads; `struct Kit`, assembled from the `kit_*.inc` files |
+| `src/world_stream.h` | — | the loaded city: streaming tiles, lawn trees and fences per 64 m square |
+| `src/characters.h` | 6 | people as 23 joints, posing and drawing |
+| `src/tank.h` | — | the Sherman in the park |
+| `src/vehicles.h` | 7 | cars, trucks, motorcycles, bicycles: one description and state (≈7,200 lines) |
+| `src/live_radio.h` | — | a city's real stations, beside its pack (`cities/<name>.radio`) |
+| `src/audio.h` | 8 | all synthesised sound and the music (≈6,300 lines) |
+| `src/sim.h` | — | driving-realism settings for the player's car |
+| `src/crash.h` | 9 | rigid bodies on sprung wheels with a deformable node lattice: driving and crashing |
+| `src/drivers.h` | 10 | computer drivers (`Pilot`) chasing, fleeing, racing |
+| `src/street_life.h` | 11 | the crowd: who is out, where they go, what they do |
+| `src/police.h` | 12 | wanted stars, officers, roadblocks, helicopter |
+| `src/skating.h` | 13 | 120 Hz skateboard simulation and tricks |
+| `src/player.h` | 14 | the player on foot, swimming, climbing, fighting, entering vehicles (≈5,200 lines) |
+| `src/replay.h` | 15 | every tick recorded; Z replays; cameras |
+| `src/traffic.h` | 16 | road traffic: who appears where, which are real cars, junctions |
+| `src/places.h` | 17 | pickups, lost tapes, stunt jumps, spray shops, stalls |
+| `src/missions.h` | 18 | the twelve jobs and their shared machinery |
+| `src/town_places.h` | — | New York's lists of places re-seated on a city pack's pavements |
+| `src/ink.h` | 19 | flat drawing: lettering, icons, plates |
+| `src/hud.h` | 20 | everything drawn over the picture during play |
+| `src/city_plan.h` | 21 | the whole-city map drawing (M) |
+| `src/saves.h` | 22 | the save file |
+| `src/front.h` | 23 | title flight, pause menu, options (`GRIDLOCK_SEASON`) |
+| `src/game.h` | 24 | game loop |
+| `src/window_mac.h` | — | Cocoa through the Objective-C runtime (macOS only) |
+
+## World kit pieces (`src/kit_*.inc`, included inside `struct Kit`)
+
+| File | Builds |
+|---|---|
+| `kit_props.inc` | street furniture |
+| `kit_vehicles.inc` | vehicle meshes, parked and moving |
+| `kit_buildings.inc` | façades and shop windows |
+| `kit_party_block.inc`, `kit_party_surroundings.inc` | the block-party street and its surroundings |
+| `kit_city.inc` | ordinary blocks: streets, sidewalks, lots, buildings, near and far versions |
+| `kit_west_side.inc`, `kit_east_side.inc` | Manhattan landmarks and Central Park |
+| `kit_river_bridge.inc` | the river, the bridge |
+| `kit_jersey.inc` | New Jersey terrain and roads |
+| `kit_town.inc` | one tile of a city pack: roads, paint, lamps |
+| `kit_landmarks.inc` | known buildings in a city pack; its top comment lists the JSON keys that shape them |
+| `kit_shops.inc` | city-pack shop names over doors; plough banks in winter |
+
+## Platform layer
+
+- macOS: system frameworks, included in `gridlock.cpp`; window in
+  `src/window_mac.h`.
+- Linux: `linux/port.h` declares stand-ins for the Apple calls the game makes;
+  `paint.cpp` (Core Graphics/Core Text on Cairo and FreeType), `sound.cpp`
+  (ALSA), `screen.cpp` (X11, GLX, XInput2), `window.inc` (replaces the Cocoa
+  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`). Fonts in
+  `linux/fonts`.
+- `GAME_TEST` leaves out the window layer entirely.
+
+## City tools and data
+
+| Path | Role |
+|---|---|
+| `tools/city_fetch.py` | download OpenStreetMap data into `citydata/<name>/` |
+| `tools/city_open.py` | fetch a city's own open-data layers (ArcGIS) |
+| `tools/city_shops.py` | shop names and invented chain names, used by the baker |
+| `tools/city_bake.py` | build `cities/<name>.city`; `VERSION` must match the reader |
+| `tools/city_info.py` | print what a pack holds |
+| `tools/cities/<name>.json` | per-city settings: title, start, districts, palette, words, landmarks |
+| `cities/` | baked packs and radio lists the game reads |

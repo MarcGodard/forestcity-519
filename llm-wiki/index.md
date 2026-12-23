@@ -1,0 +1,30 @@
+---
+okf_version: "0.3"
+title: GRIDLOCK '02 Agent Context
+description: Continuity and routing for agents working on this fork of GRIDLOCK '02, a single-program C++ open-world game with OpenStreetMap city packs.
+---
+
+# GRIDLOCK '02 Knowledge Bundle
+
+Lean agent navigation for this fork. The code in `gridlock.cpp`, `src/` and
+`linux/`, the README, the city tools and Git history remain authoritative. This
+bundle supplies continuity, provenance, and progressive discovery.
+
+## Start here
+
+- [Current project state](project-state.md) — fork lineage, branches, build
+  state and verification limits.
+- [Codebase map](codebase-map.md) — which file owns which system, in the
+  program's section order.
+- [Open questions](open-questions.md) — fork, licence and sharing matters
+  waiting on an owner.
+- [Maintenance log](log.md) — newest-first material bundle changes.
+
+Primary human and agent entry points are the
+[README](https://github.com/MarcGodard/gridlock-02/blob/main/README.md) and
+[agent router](https://github.com/MarcGodard/gridlock-02/blob/main/AGENTS.md).
+
+This bundle follows the
+[Open Knowledge Format v0.3 specification](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md).
+No licence is declared because the repository itself declares none; see
+[open questions](open-questions.md).
