@@ -884,11 +884,11 @@ struct World {
         if (q.own >= 0 && L < 130)
           if (const GpuMesh *m = ownMesh(q.own)) R.inst(m, X);
         if (gEnv.lamps()) {
-          if (q.kind == PR_LAMP || q.kind == PR_POLELAMP) R.lamp(xform(X, {2.32f, 7.7f, 0}));
-          if (q.kind == PR_LAMPG || q.kind == PR_LAMP2) R.lamp(xform(X, {2.32f, 8.7f, 0}));
+          if (q.kind == PR_LAMP || isPoleLamp(q.kind)) R.lamp(xform(X, {2.32f, 7.7f, 0}));
+          if (q.kind == PR_LAMPG || q.kind == PR_LAMP2 || (gTown.on && (q.kind == PR_SIGNAL || q.kind == PR_SIGNAL_B))) R.lamp(xform(X, {2.32f, 8.7f, 0}));
           if (q.kind == PR_LOTLIGHT) R.lamp(xform(X, {0, 8.8f, 0}));
           if (q.kind == PR_LAMP2) R.lamp(xform(X, {-2.32f, 8.7f, 0}));
-          if (q.kind == PR_POSTTOP) R.lamp(xform(X, {0, 4.55f, 0}));
+          if (q.kind == PR_POSTTOP) R.lamp(xform(X, {0, 5.7f, 0}));
         }
       }
     }

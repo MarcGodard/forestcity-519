@@ -1688,7 +1688,7 @@ struct Life {
             for (float x : {-.4f, .45f}) put(ST_COUNTER, q.p + f * x - s * 1.42f, wrapPi(q.yaw + PI / 2));
           } else if (q.kind == PR_NEWSSTAND)
             for (float z : {-1.f, .2f, 1.2f}) put(ST_NEWS, q.p + f * 1.15f + s * z, wrapPi(q.yaw + PI));
-          else if (q.kind == PR_SHELTER) {
+          else if (q.kind == PR_SHELTER || q.kind == PR_SHELTER_B) {
             for (float x : {-.6f, .5f}) put(ST_BUSSEAT, q.p + f * x + s * .33f + vec3{0, .53f, 0}, wrapPi(q.yaw - PI / 2));
             for (float x : {-1.5f, 1.3f}) put(ST_BUS, q.p + f * x - s * .15f, wrapPi(q.yaw - PI / 2));
           }
