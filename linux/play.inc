@@ -9,13 +9,14 @@
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car
-//   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence
+//   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump
 //   me  the slip angle of his own car
 //   cops  a line for every police car that moves, five times a second (give a span)
 //   junction  what every car near here waits for, every five seconds (give a span)
 //   up  looks at the police helicopter and tells about it (give a span)
 //   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
 //   free  no story job (the first one keeps the police away)
+//   bank=h  at the foot of the nearest raised road that is h m up, facing it
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 struct Take {
@@ -94,7 +95,7 @@ struct Take {
       if (n[0] < 3)
         for (size_t i = 0; i < ::W.props.size(); i++) {
           const Prop &q = ::W.props[i];
-          if (q.broken || !(n[0] < 0 ? q.kind == (n[0] < -5 ? PR_FENCE : n[0] < -4 ? PR_LAWNSIGN : n[0] < -3 ? PR_SIGNAL : n[0] < -2 ? PR_NAMEPOST : n[0] < -1 ? PR_SHELTER : PR_BUSPOLE) : n[0] < 1 ? q.kind >= PR_TREE_A && q.kind <= PR_TREE_C : n[0] < 2 ? q.kind >= PR_YARD && q.kind <= PR_YARD_END : q.kind >= PR_BIG && q.kind <= PR_BIG_END)) continue;
+          if (q.broken || !(n[0] < 0 ? q.kind == (n[0] < -6 ? PR_PUMP : n[0] < -5 ? PR_FENCE : n[0] < -4 ? PR_LAWNSIGN : n[0] < -3 ? PR_SIGNAL : n[0] < -2 ? PR_NAMEPOST : n[0] < -1 ? PR_SHELTER : PR_BUSPOLE) : n[0] < 1 ? q.kind >= PR_TREE_A && q.kind <= PR_TREE_C : n[0] < 2 ? q.kind >= PR_YARD && q.kind <= PR_YARD_END : q.kind >= PR_BIG && q.kind <= PR_BIG_END)) continue;
           if (const float d = len(q.p - hero.p); d < bd && d > 4) bd = d, best = (int)i;
         }
       if (best < 0 || hero.veh < 0) {
@@ -116,6 +117,21 @@ struct Take {
       v.v = yawDir(yaw) * n[2];
       v.w = {};
       fprintf(stderr, "tree: %s %.1f m tall, %s at %.0f km/h\n", PROPS[q.kind].name, PROPS[q.kind].h, v.s().name, n[2] * 3.6f);
+    } else if (c.what == "bank") {  // to the foot of the nearest raised road at least so high, facing it
+      float bd = 1e9f, yaw = 0;
+      vec3 to;
+      for (auto &r : gTown.road)
+        for (size_t i = 0; i + 1 < r.p.size(); i++) {
+          const vec3 m = (r.p[i] + r.p[i + 1]) * .5f, d = norm(flat(r.p[i + 1] - r.p[i])), o{-d.z, 0, d.x};
+          if (std::min(r.p[i].y, r.p[i + 1].y) < n[0] || (r.bridge() && m.y > 1.4f) || len(flat(m - hero.p)) >= bd) continue;
+          bd = len(flat(m - hero.p));
+          to = flat(m) + o * (r.hw + 1.6f * m.y + 3);
+          yaw = atan2f(-o.z, -o.x);
+        }
+      if (bd > 1e8f) return;
+      ::W.stream(to, {0, 0, 0}, true);
+      player.toFoot(gTown.up(to + vec3{0, .3f, 0}), yaw);
+      mcam.yaw = cam.yaw = yaw;
     } else if (c.what == "garage") {
       player.toFoot(AT_RIDE + yawDir(YAW_RIDE + 2.2f) * 7.f, YAW_RIDE + 2.2f - PI);
       mcam.yaw = cam.yaw = hero.yaw;

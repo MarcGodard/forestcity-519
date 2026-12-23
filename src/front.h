@@ -46,7 +46,7 @@ struct Tally {  // since the game was started
       up = sk8.st == SK_AIR;
     else if (hero.riding() && hero.veh >= 0) {
       const Vehicle &c = cars.v[hero.veh];
-      up = !(c.contact[0] || c.contact[1] || c.contact[2] || c.contact[3]) && len(c.v) > 3;
+      up = !(c.contact[0] || c.contact[1] || c.contact[2] || c.contact[3]) && len(c.v) > 3 && !flies(c.kind);
     }
     if (up) {
       airT += dt;
@@ -64,11 +64,15 @@ struct Front {
   bool quit = false, title = true, direct = false, asked = false;
   Tally tally;  // asked: QUIT in the middle of a game wants a second press. direct: the map was opened from the game and closes back into it
   bool shake = true, invert = false;
-  int gain = 2, sky = 0, season = 0;  // season: 0 by the calendar, else 1 + Env::Season
+  int gain = 2, sky = 0, startDay = 0;
   float startHour = 17.1f;  // options
   vec2 mouse{-1, -1};
   bool moved = false, press = false, click = false;
   float wheel = 0;  // from the window, in canvas units
+  static std::string upper(std::string s) {
+    for (char &c : s) c = (char)toupper((unsigned char)c);
+    return s;
+  }
   static float gainOf(int i) {
     static const float g[] = {.5f, .75f, 1, 1.4f, 2};
     return g[i];
@@ -122,7 +126,7 @@ struct Front {
       legT = 0;
       const Leg &l = L[leg];
       focus = {(l.e0.x + l.a0.x) * .5f, 0, (l.e0.z + l.a0.z) * .5f};
-      gEnv.hour = l.hour;
+      gEnv.hour = gTown.on ? startHour : l.hour;
       W.stream(focus, {0, 0, 0}, true);
     }
     const Leg &l = L[leg];
@@ -135,13 +139,14 @@ struct Front {
     v.fade = sat(legT * 1.5f) * sat((l.len - legT) * 1.8f);
     vec3 d = norm(flat(v.at - v.eye));
     focus = flat(v.eye) + d * std::min(70.f, len(flat(v.at - v.eye)) * .5f);
-    gEnv.hour = l.hour;
+    gEnv.hour = gTown.on ? startHour : l.hour;
     return v;
   }
   void leave() {
     title = false;
     leg = -1;
     gEnv.hour = startHour;
+    gEnv.day = startDay;
     W.stream(hero.p, {0, 0, 0}, true);
     hud.t = hud.playT = 0;
     hud.guideWas = -1;
@@ -150,7 +155,13 @@ struct Front {
   // ---- what the options do ----
   void apply(float dt) {
     t += dt;
-    gEnv.season = seasonNow();
+    static const char *const tell = getenv("GRIDLOCK_SEASON");  // 0 .. 3, for pictures
+    if (!startDay) startDay = today();
+    if (static bool once = tell; once) once = false, startDay = gEnv.day = dayIn(atoi(tell) & 3);
+    if (!gEnv.day) gEnv.day = startDay;
+    gEnv.real = gTown.on;
+    if (title) gEnv.day = startDay;
+    gEnv.season = Env::seasonOf(gEnv.day);
     gEnv.snow = gEnv.season == Env::WINTER;
     if (!sky) return;
     auto to = [&](float &v, float w, float k) { v = v < w ? std::min(w, v + k * dt) : std::max(w, v - k * dt); };
@@ -158,19 +169,23 @@ struct Front {
     to(gEnv.wet, sky == 2 ? 1.f : 0, sky == 2 ? .10f : .03f);
     to(gEnv.fog, sky == 3 ? .75f : 0, .15f);
   }
-  // New York stays in the October it was built for, unless told otherwise; a town goes by the date.
-  int seasonNow() const {
-    static const char *const tell = getenv("GRIDLOCK_SEASON");  // 0 .. 3, for pictures
-    if (tell) return atoi(tell) & 3;
-    if (season) return season - 1;
-    if (!gTown.on) return Env::AUTUMN;
+  // New York starts in the October it was built for, a town today; from there the days pass.
+  static int today() {
     static const int day = [] {
       const time_t now = time(nullptr);
       const tm *q = localtime(&now);
-      return (q->tm_mon + 1) * 100 + q->tm_mday;
+      return Env::dayOf(q->tm_year + 1900, q->tm_mon + 1, q->tm_mday);
     }();
-    return day < 316 || day >= 1201 ? Env::WINTER : day < 601 ? Env::SPRING : day < 916 ? Env::SUMMER : Env::AUTUMN;
+    return gTown.on ? day : Env::dayOf(2002, 10, 12);
   }
+  static int dayIn(int season) {  // the middle of it, or today when that is in it
+    static const int at[][2] = {{4, 28}, {7, 15}, {10, 14}, {1, 20}};
+    int y, m, d;
+    Env::dateOf(today(), y, m, d);
+    return Env::seasonOf(today()) == season ? today() : Env::dayOf(y, at[season][0], at[season][1]);
+  }
+  int &date() { return title ? startDay : gEnv.day; }
+  int dateNow() const { return title ? startDay : gEnv.day; }
   static float dusk() { return std::min(0.f, gEnv.late()) * .55f; }  // the golden hour comes sooner in winter
   static int dayPart(float h) {
     h = fmodf(h + 24, 24.f);
@@ -202,8 +217,7 @@ struct Front {
         sky = (sky + d + 4) % 4;
         break;
       case 6:
-        season = (season + d + 5) % 5;
-        gEnv.season = seasonNow();
+        date() = dayIn((Env::seasonOf(date()) + d + 4) % 4);
         break;
       case 7:
         sim.on = !sim.on;
@@ -222,7 +236,7 @@ struct Front {
            : i == 2 ? invert ? "ON" : "OFF"
            : i == 3 ? G[gain]
            : i == 4 ? D[dayPart(title ? startHour : gEnv.hour)]
-           : i == 6 ? season ? Y[season - 1] : fmt("CALENDAR: %s", Y[seasonNow()])
+           : i == 6 ? std::string(Y[Env::seasonOf(dateNow())]) + ", " + Env::date(dateNow(), false)
            : i == 7 ? sim.on ? "REALISTIC" : "ARCADE"
            : i == 8 ? !sim.on ? "ARCADE: AUTOMATIC" : sim.manual ? "MANUAL" : "AUTOMATIC"
            : sky == 2 && gEnv.snow > .5f ? "SNOW"
@@ -240,8 +254,8 @@ struct Front {
     if (!title)
       return {{"RESUME", 0}, {"MAP", 1},     {"CONTROLS", 2},
               {"STATS", 3},  {"OPTIONS", 4}, {!asked ? "QUIT" : saves.lost ? "QUIT AND LOSE IT?" : "SAVE AND QUIT?", 5}};
-    if (saves.held.begun()) return {{"CONTINUE", 6}, {asked && sel == 1 ? "START OVER?" : "NEW GAME", 7}, {"CITY", 8}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
-    return {{"PLAY", 0}, {"CITY", 8}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
+    if (saves.held.begun()) return {{"CONTINUE", 6}, {asked && sel == 1 ? "START OVER?" : "NEW GAME", 7}, {"CITY", 8}, {"SEASON", 9}, {"TIME OF DAY", 10}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
+    return {{"PLAY", 0}, {"CITY", 8}, {"SEASON", 9}, {"TIME OF DAY", 10}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
   }
   // New York and every pack in cities/. Another city means another world: the program starts itself anew with it.
   struct Cities {
@@ -268,6 +282,7 @@ struct Front {
       Cities &c = cities();
       return "<  " + c.name[c.at] + "  >" + (c.at == c.now ? c.file.size() < 2 ? "   Add one with tools/city_fetch.py" : "" : "   ENTER: go there");
     }
+    if (id == 9 || id == 10) return "<  " + optValue(id == 9 ? 6 : 4) + "  >";
     if (id == 6) return Saves::line(saves.held);
     if (!asked) return "";
     if (id == 7) return "The new game takes the place of the saved one.";
@@ -340,6 +355,7 @@ struct Front {
         c.at = (c.at + dx + (int)c.file.size()) % (int)c.file.size();
         tick_();
       }
+      if (const int k = it[std::min(sel, n - 1)].second; dx && (k == 9 || k == 10)) option(k == 9 ? 6 : 4, dx);
       if (dy) {
         sel = (sel + dy + n) % n;
         asked = false;
@@ -382,6 +398,12 @@ struct Front {
               c.at = (c.at + 1) % (int)c.file.size();
             else
               travel = true;
+            break;
+          case 9:
+            option(6, 1);
+            break;
+          case 10:
+            option(4, 1);
             break;
           case 6:
             saves.resume();
@@ -472,6 +494,7 @@ struct Front {
     Ink::Dim d(ink, a);
     auto it = items();
     float yy = y;
+    const float row = title ? std::min(50.f, (ink.H - 62 - y) / it.size()) : 50;  // all of it above the keys at the foot
     for (int i = 0; i < (int)it.size(); i++) {
       const std::string small = note(it[i].second);
       bool on = i == sel && page == HOME, here = i == sel && page != HOME;
@@ -483,12 +506,14 @@ struct Front {
         ink.text(FN_STEN, 38, xx, yy, C(Ink::NIGHT), it[i].first);
       } else
         ink.text(FN_STEN, 36, xx, yy, C(here ? Ink::CAB : Ink::PAPER, page == HOME || here ? 1 : .55f), it[i].first, -1, Hud::ol(2.6f, Ink::NIGHT, 2));
-      if (page == HOME) spots.push_back({x - 26, yy - 25, 260, 50, i});
-      if (!small.empty()) {
+      if (page == HOME) spots.push_back({x - 26, yy - row * .5f, title ? 640.f : 260.f, row, i});
+      if (!small.empty() && title) {  // beside it, all in one line
+        ink.fit(FN_BODY, 19, x + (it[i].second == 6 || it[i].second == 7 || it[i].second == 5 ? w + 110 : 272), yy + 2, C(on ? Ink::CAB : Ink::PAPER, .95f * in), small, ink.W - x - 292, -1, Hud::ol(2));
+      } else if (!small.empty()) {
         ink.fit(FN_BODY, 17, xx, yy + 38, C(Ink::PAPER, .92f), small, ink.W - x - 20, -1, Hud::ol(2));
         yy += 26;
       }
-      yy += 50;
+      yy += row;
     }
   }
   void header(const char *s, float x, float y) {
@@ -522,10 +547,10 @@ struct Front {
         logo(66, 152, z, t * .8f);
         Hud::Fx f = Hud::ol(2);
         f.track = .06f;
-        ink.text(FN_CAPS, 19, 70, 152 + z * .60f + 42, C(Ink::PAPER, smooth(.9f, 1.3f, t)), "MIDTOWN MANHATTAN.  ANY SET OF WHEELS.", -1, f);
+        ink.text(FN_CAPS, 19, 70, 152 + z * .60f + 42, C(Ink::PAPER, smooth(.9f, 1.3f, t)), gTown.on ? upper(cities().name[cities().now]) + ".  ANY SET OF WHEELS." : std::string("MIDTOWN MANHATTAN.  ANY SET OF WHEELS."), -1, f);
       } else
         logo(66, 104, z * .72f, 9);
-      column(74, page == HOME ? 356 : 300, 1);
+      column(74, page == HOME ? 330 : 300, 1);
     } else {
       header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : "OPTIONS", 66, 88);
       column(74, 200, 1);
@@ -537,7 +562,7 @@ struct Front {
         summary(W_ - 340, 200, 296);
       else {
         Hud::Fx f = Hud::ol(2, 0x101010, 1);
-        ink.text(FN_TAPE, 19, W_ - 44, H - 36, C(0xf4f4ee, .8f * smooth(1, 1.5f, t)), "OCT 12 2002", 1, f);
+        ink.text(FN_TAPE, 19, W_ - 44, H - 36, C(0xf4f4ee, .8f * smooth(1, 1.5f, t)), Env::date(dateNow(), false), 1, f);
       }
       return;
     }
@@ -789,7 +814,6 @@ void Saves::keep(SaveData &d) const {
   d.invert = front.invert;
   d.gain = front.gain;
   d.sky = front.sky;
-  d.season = front.season;
   d.mute = ears.mute;
   d.view[0] = cam.mode;
   d.view[1] = mcam.mode;
@@ -803,17 +827,16 @@ void Saves::options() const {
   front.invert = d.invert;
   front.gain = d.gain;
   front.sky = d.sky;
-  front.season = d.season;
   ears.mute = d.mute;
   cam.mode = std::min(d.view[0], 2);
   mcam.mode = d.view[1];
   sim.on = !d.arcade;
   sim.manual = d.stick;
   front.startHour = d.hour;
+  front.startDay = d.day > 0 && (d.day > Env::dayOf(2010, 1, 1)) == gTown.on ? d.day : Front::today();  // New York lives in 2002
   hud.seeded = false;
 }
 void Saves::anew() {
-  if (front.startHour == held.hour) front.startHour = SaveData().hour;
   start(false);
 }
 std::array<long, 10> Saves::marks() const {
@@ -859,6 +882,7 @@ SaveData Saves::take() const {
   d.combo = sk8.best;
   d.skated = sk8.spots;
   d.hour = replay.on && hour >= 0 ? hour : gEnv.hour;
+  d.day = gEnv.day;
   d.secs = q.secs;
   std::copy(q.way, q.way + 4, d.way);
   d.earned = q.earned;

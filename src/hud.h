@@ -7,7 +7,7 @@
 // ============================================================================
 
 // ---- what every key does, by what the player is doing ----
-enum Guide { GU_FOOT, GU_BOARD, GU_BMX, GU_MOTO, GU_CAR, GU_SWIM, GU_TAPE, GU_N };
+enum Guide { GU_FOOT, GU_BOARD, GU_BMX, GU_MOTO, GU_CAR, GU_FLY, GU_SWIM, GU_TAPE, GU_N };
 struct KeyRow {
   const char *k, *d;
 };
@@ -134,6 +134,11 @@ static const KeySheet &keySheet(int g) {
         {"CAR", {{"F", "Get out, bail at speed"}, {"H", "Horn, siren in a patrol car"}, {"R", "Back on the wheels"}, {"C", "Chase, far, hood, driver"}, {"CLICK", "Signal left, right"}, {"SHIFT X", "Gear up, down (manual)"}}},
         {"RADIO", {{"B N", "Next, previous station"}, {"1 - 5", "Straight to a station"}, {"Q", "Off and on"}}},
         DIAL}},
+      {"FLYING",
+       IC_CHEV,
+       {{"W", "Forward, throttle"}, {"S", "Back, slower"}, {"A D", "Turn"}, {"SPACE", "Up"}, {"SHIFT", "Down"}, {"F", "Get out"}, {"B", "Radio"}, {"M", "Map"}},
+       {{"PLANE", {{"W", "More throttle"}, {"S", "Less throttle, brake"}, {"A D", "Bank and turn"}, {"SPACE", "Pull up, from 100 km/h"}, {"SHIFT", "Nose down"}}},
+        {"HELICOPTER", {{"SPACE", "Climb, once the rotor is up to speed"}, {"SHIFT", "Sink"}, {"W S", "Tilt forward, back"}, {"A D", "Turn"}, {"MOUSE", "Look around"}}}}},
       {"IN THE WATER",
        IC_SWIM,
        {{"W A S D", "Swim"}, {"SHIFT", "Faster"}, {"SPACE", "Climb out"}, {"M", "Map"}},
@@ -175,7 +180,7 @@ struct Hud {
   static bool gun() { return hero.weapon >= WP_PISTOL; }
   static int guide(int mode, int veh) {
     return mode == PM_BOARD  ? GU_BOARD
-           : mode == PM_CAR  ? GU_CAR
+           : mode == PM_CAR  ? veh >= 0 && flies(cars.v[veh].kind) ? GU_FLY : GU_CAR
            : mode == PM_SWIM ? GU_SWIM
            : mode == PM_BIKE ? (veh >= 0 && cars.v[veh].s().cls == VC_BICYCLE ? GU_BMX : GU_MOTO)
                              : GU_FOOT;
@@ -441,6 +446,7 @@ struct Hud {
     {
       Ink::Dim d(ink, 1 - ga);
       ink.text(FN_DIN, 25, x, y + 11, C(Ink::PAPER), clk, 1, ol(2, Ink::NIGHT, 1));
+      ink.text(FN_DIN, 15, x, y - 8, C(Ink::PAPER, .9f), Env::date(gEnv.day), 1, ol(1.6f, Ink::NIGHT, 1));
       ink.icon(gEnv.rain > .1f ? IC_RAIN : gEnv.night() > .5f ? IC_MOON : IC_SUN, x - ink.width(FN_DIN, 25, clk) - 15, y + 10.5f, 18, C(Ink::PAPER), ol(1.8f));
     }  // what came in or went out takes the place of the clock for a moment
     bool up = gain > 0;
@@ -561,7 +567,16 @@ struct Hud {
       ink.box(cx - 10, cy + 65, 20, 18, 4, C(back < -.6f ? Ink::STOP : Ink::CAB));
       ink.text(FN_CAPS, 14, cx, cy + 74.5f, C(Ink::NIGHT), g, 0);
     }
-    if (q.cls == VC_CAR && c->driver == DR_PLAYER) {
+    if (!pedal) {  // the tank, in the gap of the dial: empty on the left
+      const float e0 = PI * .70f, e1 = PI * .30f;
+      const bool low = c->fuel < .15f;
+      ink.arc(cx, cy, r - 5, 5, e1, e0, C(0x3a3741));
+      if (!low || fmodf(t, 1.f) < .6f) ink.arc(cx, cy, r - 5, 5, lerp(e0, e1, std::max(.03f, c->fuel)), e0, C(low ? Ink::STOP : 0xe8a030));
+    }
+    if (flies(c->kind)) {
+      ink.text(FN_DIN, 19, cx, cy - r - 16, C(Ink::PAPER), fmt("%.0f M UP", std::max(0.f, c->p.y - W.ground(c->p.x, c->p.z, c->p.y + 1).y)), 0, ol(2, Ink::NIGHT, 1));
+      if (c->kind == VK_PLANE) ink.arc(cx, cy, r + 9, 4, a0, a0 + sp * std::max(.01f, c->aim), C(Ink::GO));
+    } else if (q.cls == VC_CAR && c->driver == DR_PLAYER) {
       if (sim.blink && sim.clickT < .2f) ink.icon(IC_CHEV, cx + (sim.blink == VL_LEFT ? -34 : 34), cy + 74.5f, 20, C(0x3fd06a), Ink::Fx(), sim.blink == VL_LEFT ? -PI / 2 : PI / 2);
       posted(*c, cx - r - 37, cy - 62, mph, dt);
     }

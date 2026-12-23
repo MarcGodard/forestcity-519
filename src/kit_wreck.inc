@@ -176,6 +176,26 @@
       }
     }
   }
+  void townAshes(const TownHouse &h) {  // the roof over the pumps, down and burnt
+    const TownBox b = townBox(h.p, 0);
+    Rng q(h.seed + 3);
+    for (int i = 0; i < 4; i++) {
+      MB m = mb();
+      const float x = ((i + .5f) / 2 - 1) * b.a;
+      const vec2 c = b.c + b.u * x + vec2{-b.u.y, b.u.x} * q.r(-.6f, .6f);
+      m.X = mAt({c.x, .10f, c.y}, atan2f(b.u.y, b.u.x) + q.r(-.12f, .12f)) * mQuat(qaxis({1, 0, 0}, q.r(-.03f, .03f)));
+      m.st = S(vec3{.10f, .095f, .09f} * q.r(.6f, 1.5f), M_ROCK, .95f);
+      m.bbox({-b.a * .24f, -.2f, -b.b * .9f}, {b.a * .24f, .09f, b.b * .9f});
+    }
+    MB m = mb();
+    for (int i = 0; i < 26; i++) {
+      const vec2 c = b.c + b.u * (q.r(-1.2f, 1.2f) * b.a) + vec2{-b.u.y, b.u.x} * (q.r(-1.3f, 1.3f) * b.b);
+      const float s = q.r(.06f, .3f);
+      m.X = mAt({c.x, .06f, c.y}, q.r(0, TAU));
+      m.st = S(i % 3 ? 0x1c1a18 : 0x5a4a40, M_ROCK, .95f);
+      m.bbox({-s, -.1f, -s * .5f}, {s, s * .4f, s * .5f});
+    }
+  }
   void townStands(const TownTile &t, int i, bool fine) {  // a building as it is now
     const TownHouse &h = t.house[i];
     const int id = Wrecks::id(t, i);
@@ -191,12 +211,16 @@
         if (const float A = len(x); A > big && fabsf(x.y) < .3f * A && a.m[0] != M_WINDOW) big = A, col = {a.c[0] / 255.f, a.c[1] / 255.f, a.c[2] / 255.f};
       }
       mesh.v.resize(m.v), mesh.i.resize(m.i), glass.v.resize(m.g), glass.i.resize(m.gi), sol.resize(m.s), rails.resize(m.r), lights.resize(m.l), emit.resize(m.e);
-      townRubble(h, col, fine);
-      if (fine) townSolid(h, 0, CURB + RUBBLE);
+      if (h.kind == TB_CANOPY)
+        townAshes(h), props.resize(m.p);
+      else
+        townRubble(h, col, fine);
+      if (fine && h.kind != TB_CANOPY) townSolid(h, 0, CURB + RUBBLE);
     } else
       for (auto &o : w.hole) townHole(h, o, m, fine);
     raise(m, h.base);
     townFoot(h);
-    if (h.kind != TB_POLICE && h.kind != TB_CANOPY)
-      for (size_t k = m.s; k < sol.size(); k++) sol[k].house = id;
+    if (h.kind != TB_POLICE)
+      for (size_t k = m.s; k < sol.size(); k++)
+        if (sol[k].house == -1) sol[k].house = id;
   }

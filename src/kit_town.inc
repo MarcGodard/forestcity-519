@@ -22,9 +22,9 @@
   static float townY(TownClass k) { return k == TC_WATER ? 0 : k == TC_SOFFIT ? -1.1f : Town::low(k) ? 0 : CURB; }
   // ---- putting it on the hills. Builders work as if the land were flat; what they added since a mark is moved afterwards ----
   struct Mark {
-    size_t v, i, g, s, r, l, e, gi;
+    size_t v, i, g, s, r, l, e, gi, p;
   };
-  Mark mark() const { return {mesh.v.size(), mesh.i.size(), glass.v.size(), sol.size(), rails.size(), lights.size(), emit.size(), glass.i.size()}; }
+  Mark mark() const { return {mesh.v.size(), mesh.i.size(), glass.v.size(), sol.size(), rails.size(), lights.size(), emit.size(), glass.i.size(), props.size()}; }
   void raise(const Mark &m, float y) {  // as one piece. Props find their own height, see townTile()
     for (size_t k = m.v; k < mesh.v.size(); k++) mesh.v[k].p.y += y;
     for (size_t k = m.g; k < glass.v.size(); k++) glass.v[k].p.y += y;
@@ -404,6 +404,19 @@
           m.quad(q[0], q[1], q[2], q[3]);
         else
           m.quad(q[1], q[0], q[3], q[2]);
+      }
+      if (fine && !span) {  // the banks bear him: short pieces, as high as the road is there
+        const int k = std::max(1, (int)ceilf(len(flat(b - a)) / 4));
+        for (int j = 0; j < k; j++) {
+          const float f = (j + .5f) / k, h = lerp(ha, hb, f);
+          if (h < .35f) continue;
+          const vec3 c = lerp(a, b, f), w = lerp(na, nb, f), out = norm(flat(w));
+          for (float s : {-1.f, 1.f}) {
+            const vec3 e = c + w * s, foot = e + out * (s * sl * h);
+            const vec3 mid = (e + foot) * .5f, in = out * -s;
+            solid(SOL_WEDGE, mid, {sl * h * .5f, 0, len(flat(b - a)) * .5f / k + .1f}, atan2f(in.z, in.x), gTown.lift(foot) - 3, gTown.lift(foot) - .1f, e.y, SF_GRASS);
+          }
+        }
       }
       for (int e = 0; e < 2 && !span; e++) {  // where the bank meets a bridge it ends in a wall
         const float h = e ? hb : ha;
@@ -991,6 +1004,68 @@
         if ((k + i) % 2 == 0) lights.push_back({{q.x, CURB + F - .5f, q.y}, vec3{.9f, .95f, 1} * 3.2f, 9, {0, 0, 0}, 0});
       }
   }
+  static bool townFuel(const TownHouse &h) {  // the roof of a petrol station, not just any roof on posts
+    if (h.p.empty()) return false;
+    for (auto &q : gTown.poi)
+      if (q.kind == 1 && len(q.p - h.p[0]) < 62) return true;
+    return false;
+  }
+  void townPumps(const TownHouse &h, const TownBox &b, float y, bool fine) {
+    const float yaw = atan2f(b.u.y, b.u.x);
+    const int na = std::max(1, std::min(4, (int)(2 * b.a / 6.2f))), nb = b.b > 5.6f ? 2 : 1;
+    MB m = mb();
+    m.X = mAt({b.c.x, 0, b.c.y}, yaw);
+    for (int i = 0; i < na; i++)
+      for (int j = 0; j < nb; j++) {
+        float x = (i + .5f) / na * 2 * b.a - b.a;
+        const float z = nb > 1 ? (j ? .5f : -.5f) * b.b : 0;
+        if (nb > 1 && fabsf(fabsf(x) - .6f * b.a) < 1) x += x > 0 ? -1.3f : 1.3f;  // beside the post
+        m.st = S(0xc0bcb0, M_STONE, .85f, 0, .5f);
+        m.bbox({x - 1.5f, -.6f, z - .55f}, {x + 1.5f, .15f, z + .55f});
+        if (!fine) continue;
+        const vec3 q = xform(m.X, {x, .14f, z});
+        solid(SOL_BOX, {q.x, 0, q.z}, {1.5f, 0, .55f}, yaw, 0, .15f, .15f, SF_CONCRETE);
+        Prop pr;
+        pr.kind = PR_PUMP, pr.p = q, pr.yaw = yaw;
+        props.push_back(pr);
+      }
+    if (fine)
+      for (float x : {-.6f, 0.f, .6f}) lights.push_back({xform(m.X, {x * b.a, y - .4f, 0}), vec3{1, .97f, .9f} * 4.f, 11, {0, -1, 0}, 0});
+    // what a litre costs, on a pole at the edge of the forecourt nearest to a street
+    float best = 1e9f, far_ = 0;
+    vec2 at, dir;
+    for (int k = 0; k < 8; k++) {
+      const float a = yaw + k * PI / 4;
+      const vec2 d{cosf(a), sinf(a)};
+      for (float s = std::max(b.a, b.b) * .8f + 3; s < 45; s += 1) {
+        const TownClass c = gTown.at(b.c.x + d.x * s, b.c.y + d.y * s);
+        if (c != TC_WALK && c != TC_ROAD) continue;
+        if (s < best) best = s, dir = d, at = b.c + d * (s - 1.6f), far_ = s;
+        break;
+      }
+    }
+    if (far_ <= 0) return;
+    const Fascia f = h.shop.empty() ? Fascia() : shopLook(h.shop[0]);
+    const float up = gTown.lift(at.x, at.y) - h.base;
+    MB s = mb();
+    s.X = mAt({at.x, up, at.y}, atan2f(dir.y, dir.x));
+    s.st = S(0x8c9094, M_METAL, .5f, 0, .4f);
+    for (float x : {-.8f, .8f}) s.bbox({x - .07f, -.5f, -.07f}, {x + .07f, 6.2f, .07f});
+    s.st = S(h.shop.empty() ? 0xb8281e : f.bg, M_PLAIN, .45f);
+    s.bbox({-1.05f, 4.9f, -.14f}, {1.05f, 6.3f, .14f});
+    s.st = S(0x17181c, M_PLAIN, .4f);
+    s.bbox({-1.0f, 3.3f, -.13f}, {1.0f, 4.85f, .13f});
+    if (!fine) return;
+    const vec3 r{dir.x, 0, dir.y}, n{-dir.y, 0, dir.x};
+    for (float k : {1.f, -1.f}) {
+      const vec3 o = vec3{at.x, up, at.y} - r * k;
+      MB w = facade(o, r * k, n * k);
+      shopName(w, h.shop.empty() ? "GAS" : gTown.text(h.shop[0].name), h.shop.empty() ? 0 : f.font, 1, 5.6f, .15f, 1.8f, .55f, h.shop.empty() ? 0xffffff : f.fg, .3f);
+      shopName(w, "142.9", 0, 1, 4.35f, .14f, 1.7f, .55f, 0xffb030, 1.2f);
+      shopName(w, "REGULAR", 0, 1, 3.7f, .14f, 1.5f, .30f, 0xf0f0ea, .3f);
+    }
+    sol[solid(SOL_BOX, {at.x, 0, at.y}, {.9f, 0, .1f}, atan2f(dir.y, dir.x), 0, up + 6.3f, up + 6.3f, SF_METAL, true)].house = -2;  // stands by itself, not part of the roof
+  }
   void townBuilding(const TownHouse &h, bool fine) {
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) shopLawn(h);
     if (h.kind != TB_POLICE && townKnown(h, fine)) return h.kind == TB_HOUSE ? void() : shopBoards(h, 3.25f);
@@ -1017,6 +1092,7 @@
         }
       }
     shopCanopy(h, b, y);
+    if (townFuel(h)) townPumps(h, b, y, fine);
   }
   // ---- what stands along the streets ----
   // The pole at the kerb, concrete to step out onto, and at the busier ones a shelter open to the road.
@@ -1143,6 +1219,46 @@
       }
     }
   }
+  void townStalls(const TownTile &t) {  // lines on the parking lots
+    const auto here = [&](vec2 p) { return p.x >= t.x0 && p.y >= t.z0 && p.x < t.x0 + Town::T && p.y < t.z0 + Town::T; };
+    MB m = mb();
+    const auto bar = [&](vec2 c, vec2 l, vec2 w) {  // l, w: half its length and width, w to the right of l
+      const auto at = [&](vec2 q) { return vec3{q.x, .008f, q.y}; };
+      m.quad(at(c - l + w), at(c + l + w), at(c + l - w), at(c - l - w));
+    };
+    for (auto &r : gTown.stalls) {
+      if (r.p.x < t.x0 - 70 || r.p.y < t.z0 - 70 || r.p.x > t.x0 + Town::T + 70 || r.p.y > t.z0 + Town::T + 70) continue;
+      const vec2 w{-r.v.y, r.v.x};
+      for (int i = 0; i <= r.n; i++) {
+        const vec2 e = r.p + r.u * (i * TownStalls::W), c = e + r.v * (TownStalls::D * .5f);
+        const bool blue = r.blue && i < 2;
+        if (here(c)) {
+          m.st = S(0xd4d4cc, M_PAINT, .7f);
+          bar(c, r.v * (TownStalls::D * .5f), w * .05f);
+        }
+        const vec2 q = e + r.u * (TownStalls::W * .5f) + r.v * 1.6f;
+        if (!blue || !here(q)) continue;
+        m.st = S(0x2458a8, M_PAINT, .7f);
+        bar(q, r.v * .75f, w * .75f);
+        m.st = S(0xe4e4e0, M_PAINT, .7f);  // the wheelchair, as far as one sees it from a car
+        const auto up = [&](float x, float y) { return q + w * x - r.v * y; };
+        const auto stroke = [&](vec2 a, vec2 b) {
+          const vec2 l = (b - a) * .5f;
+          const float k = .05f / std::max(.01f, len(l));
+          for (vec2 c : {(a + b) * .5f}) {
+            const auto P = [&](vec2 z) { return vec3{z.x, .016f, z.y}; };
+            const vec2 s{-l.y * k, l.x * k};
+            m.quad(P(c - l + s), P(c + l + s), P(c + l - s), P(c - l - s));
+          }
+        };
+        for (int j = 0; j < 7; j++) {
+          const float a0 = 2.3f + j * .6f, a1 = a0 + .6f;
+          stroke(up(-.06f + cosf(a0) * .32f, -.2f + sinf(a0) * .32f), up(-.06f + cosf(a1) * .32f, -.2f + sinf(a1) * .32f));
+        }
+        stroke(up(-.1f, .45f), up(-.05f, -.02f)), stroke(up(-.05f, -.02f), up(.22f, -.02f)), stroke(up(.22f, -.02f), up(.36f, -.42f)), stroke(up(-.08f, .2f), up(.18f, .2f));
+      }
+    }
+  }
   void townTile(int a, int b, bool fine) {
     const TownTile &t = gTown.get(a, b);
     const auto &ids = gTown.roadsIn[(size_t)b * gTown.nx + a];
@@ -1155,6 +1271,7 @@
     if (fine) {
       const Mark m = mark();
       townFurniture(t, ids);
+      townStalls(t);
       drape(m);
       townFences(t);
       townCorners(t);

@@ -20,7 +20,7 @@ struct SaveData {
   double secs = 0, way[4] = {};
   bool gone = false, asked = false, pinned = false;  // gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
   bool music = true, shake = true, invert = false, mute = false, arcade = false, stick = false;
-  int gain = 2, sky = 0, season = 0, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras
+  int gain = 2, sky = 0, day = 0, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras
   bool begun() const { return jobs || secs >= 1; }
   // Every line of the file: written, read and compared through this one list, what matters most first.
   template <class V>
@@ -67,7 +67,7 @@ struct SaveData {
     v.num("invert", invert, 0, 1);
     v.num("mouse", gain, 0, 4);
     v.num("weather", sky, 0, 3);
-    v.num("season", season, 0, 4);
+    v.num("day", day, 0, 99999);
     v.num("radio_off", mute, 0, 1);
     v.num("arcade", arcade, 0, 1);
     v.num("stick", stick, 0, 1);
@@ -224,10 +224,11 @@ struct Saves {
         known += in.hit;
       }
     }  // a last line without an end may be half a number
-    if (!d.kinds) {  // from before there was a tank: two wheels have moved up by one
-      for (auto &q : d.rides) q.first += q.first >= VK_TANK;
-      const uint64_t low = (1ull << VK_TANK) - 1;
-      d.list = (d.list & low) | (d.list & ~low) << 1;
+    if (d.kinds < VK_N) {  // from before there was a tank, or before anything flew: the four on two wheels have moved up
+      const int was = (d.kinds ? d.kinds : 15) - 4, by = VK_SPORTBIKE - was;
+      for (auto &q : d.rides) q.first += q.first >= was ? by : 0;
+      const uint64_t low = (1ull << was) - 1;
+      d.list = (d.list & low) | (d.list & ~low) << by;
       d.kinds = VK_N;
     }
     d.mend();
@@ -315,6 +316,7 @@ struct Saves {
     SaveData i = d;
     i.secs = 0;
     i.hour = 0;
+    i.day = 0;
     const std::string s = text(d), idle = text(i);
     if (s == last || (!loud_ && idle == lastIdle)) return true;
     if (pen.joinable()) pen.join();

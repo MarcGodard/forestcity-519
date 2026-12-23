@@ -25,6 +25,7 @@ struct Wrecks {
   // What it takes to bring it down, or 0 for what only loses pieces of its walls.
   static float strength(const TownHouse &h) {
     if (h.y0 > 0) return 0;
+    if (h.kind == TB_CANOPY) return 30;
     if (h.kind == TB_SHED) return 25;
     if (h.kind == TB_HOUSE) return 100;
     float a = 0;
@@ -41,7 +42,7 @@ struct Wrecks {
     k.hurt += power;
     if (w > 0) k.at = gTime;
     if (const float s = strength(h); s > 0 && k.hurt >= s) return k.down = down = true;
-    if (w <= 0) return false;
+    if (w <= 0 || h.kind == TB_CANOPY) return false;
     int wall = -1;
     float best = 1.5f, x = 0, L = 0;
     const size_t n = h.p.size();

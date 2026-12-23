@@ -1161,6 +1161,7 @@ struct Player {
       noiseAt(SX_RICO, at, .35f, r.r(.9f, 1.2f));
     } else if (t < range - .1f) {
       bool hard = sol >= 0 && W.sol[sol].surf == SF_METAL;
+      if (const int pi = sol >= 0 ? W.sol[sol].prop : -1; pi >= 0 && W.props[pi].kind == PR_PUMP && !W.props[pi].broken && r.chance(.4f)) topple(pi, at, d * -1.f, 4, d * 2.f, by);
       if (hard)
         fx.sparks(at, d * -4, 9);
       else
@@ -1646,6 +1647,51 @@ struct Player {
            i);
   }
 
+  // ---- petrol ----
+  float atPump = -9;  // when he last stood at one: E is for the pump then, not for a taxi shift
+  float litres = 0, owed = 0, pourT = 0;  // of this fill, what it comes to beyond whole dollars, till the next click of the pump
+  void refuel(Vehicle &c, const Input &in, float dt) {
+    const float size = tankOf(c.kind);
+    if (size <= 0) return;
+    if (c.fuel < .15f && gTown.on) {
+      float best = 1e9f;
+      vec2 at{0, 0};
+      for (auto &q : gTown.poi)
+        if (q.kind == 1 && len(q.p - vec2{c.p.x, c.p.z}) < best) best = len(q.p - vec2{c.p.x, c.p.z}), at = q.p;
+      if (best < 1e8f) gDash.blip(gTown.up({at.x, 1, at.y}), 0xff9a2a, BI_DOT, true, "GAS");
+      if (c.fuel <= 0) gDash.hint("Out of gas. Get another car, or push on to a station.", .2f);
+      else if (c.fuel < .08f) gDash.hint("Nearly out of gas: the orange dot on the map is a station.", .2f);
+    }
+    if (len(c.v) > .6f || c.fuel > .985f) {
+      litres = 0;
+      return;
+    }
+    bool pump = false;
+    const vec3 h = c.s().half;
+    W.near(c.p.x, c.p.z, h.x + 3, [&](int, const Solid &s) {
+      if (s.prop >= 0 && !W.props[s.prop].broken && W.props[s.prop].kind == PR_PUMP) {
+        const vec3 l = c.local(W.props[s.prop].p);
+        pump = fabsf(l.x) < h.x + 1.4f && fabsf(l.z) < h.z + 2.6f && fabsf(l.y) < 2;
+      }
+      return pump;
+    });
+    if (!pump) return;
+    atPump = gTime;
+    if (!in.down[K_ACT]) return gDash.hint(litres > 0 ? fmt("%.1f litres, $%.2f. Hold E for more.", litres, litres * 1.429f) : std::string("Hold E: fill up, $1.429 a litre"), .2f);
+    if (hero.cash <= 0) return gDash.hint("No money, no gas.", .2f);
+    const float q = std::min(size / 9 * dt, (1 - c.fuel) * size);
+    c.fuel += q / size;
+    litres += q;
+    owed += q * 1.429f;
+    if (owed >= 1) {
+      const long d = std::min((long)owed, hero.cash);
+      hero.cash -= d;
+      owed -= d;
+    }
+    if ((pourT -= dt) < 0) pourT = .28f, snd.play(SX_CLICK, .25f, 0, .8f);
+    gDash.hint(fmt("%.1f litres, $%.2f", litres, litres * 1.429f), .2f);
+  }
+
   // ---- the tank's gun: goes where the camera looks as fast as it can, left mouse fires ----
   void gunner(Vehicle &c, const Input &in, float dt) {
     const vec3 ring = c.at(TANK_RING + vec3{0, TANK_GUN.y, 0}), f = norm(hero.look);
@@ -1734,7 +1780,8 @@ struct Player {
     k.horn = in.down[K_HORN] && c.kind != VK_POLICE;
     if (in.hit[K_HORN] && c.kind == VK_POLICE) c.siren = !c.siren;
     if (k.horn && in.hit[K_HORN]) gEvents.push(EV_HORN, c.p, 1, c.id, 0);
-    k.lean = two ? (in.down[K_MANUAL] || in.down[K_X] ? 1.f : air ? -go_ : 0) : 0;
+    if (flies(c.kind)) k.hand = k.jump = false;
+    k.lean = flies(c.kind) ? (float)in.down[K_OLLIE] - (float)in.down[K_MANUAL] : two ? (in.down[K_MANUAL] || in.down[K_X] ? 1.f : air ? -go_ : 0) : 0;
     if (in.hit[K_RESET] && len(c.v) < 3 && c.up().y < .7f) {
       vec3 f = flat(c.fwd());
       if (len(f) < .1f) f = {1, 0, 0};
@@ -1742,6 +1789,7 @@ struct Player {
       c.p.y = floorAt(c.p, c.p.y + 1.5f) + .35f;
       c.v = c.w = {0, 0, 0};
     }
+    refuel(c, in, dt);
     if (c.jolt > 0) shake = std::max(shake, c.jolt), c.jolt = 0;
     sim.tick(hero.veh, c.in.steer, dt);
     if (!two) {
@@ -1756,8 +1804,11 @@ struct Player {
         if (in.hit[K_AIM]) sim.signal(VL_RIGHT);
       }
       c.lights = (c.lights & ~(VL_LEFT | VL_RIGHT)) | sim.blink;
-      if (sim.on && sim.manual) sim.shift += (in.hit[K_MANUAL] ? 1 : 0) - (in.hit[K_X] ? 1 : 0);
-      if (sim.on) sim.feet(k, v, dt);
+      if (sim.on && sim.manual && !flies(c.kind)) sim.shift += (in.hit[K_MANUAL] ? 1 : 0) - (in.hit[K_X] ? 1 : 0);
+      if (sim.on && !flies(c.kind)) sim.feet(k, v, dt);
+      if (flies(c.kind) && sinceMode < 14)
+        gDash.hint(c.kind == VK_HELI ? "SPACE climbs, SHIFT sinks. W and S tilt it forward and back, A and D turn. Let the rotor get up to speed first."
+                                     : "W opens the throttle, S closes it and brakes. Above 100 km/h pull up with SPACE; SHIFT pushes the nose down, A and D bank.", .2f);
     }
     c.in = two ? bikeCtl(in, c) : k;
     hero.p = two ? bikePos(c) : c.p;
@@ -2226,7 +2277,7 @@ struct Player {
     float v = sat(len(flat(hv)) / 1.2f), a = phase;
     if (act == A_CLIMB || act == A_FENCE) return BodyIn();
     PoseKey k = {};
-    float s = sinf(a), c = cosf(a), tread = clock * 4;
+    float s = sinf(a), c = -cosf(a), tread = clock * 4;
     float *q = k.v;
     q[KP_X] = -.10f * v;
     q[KP_Y] = lerp(.88f, 1.26f, v);
@@ -2246,7 +2297,7 @@ struct Player {
     q[KP_RP] = q[KP_LP];
     q[KP_LOOK] = lerp(.05f, -.25f, v);
     auto arm = [&](int o, float t) {
-      float up = sinf(t), fw = cosf(t);
+      float up = sinf(t), fw = -cosf(t);  // forward over the water, back through it
       q[o] = lerp(.26f + .06f * sinf(tread * 1.3f + o), up > 0 ? -.10f - .22f * up : .16f - .30f * up, v);
       q[o + 1] = lerp(-.16f, .12f + .42f * fw, v);
       q[o + 2] = lerp(.30f + .10f * cosf(tread * 1.3f), .10f + .12f * std::max(0.f, up), v);
@@ -2438,7 +2489,7 @@ struct Player {
       drawPerson(b, k, look, 0);
       return;
     }
-    if (s.mode == PM_CAR && s.veh >= 0 && s.veh_[s.veh].kind == VK_TANK) return;  // inside
+    if (s.mode == PM_CAR && s.veh >= 0 && noCabin(s.veh_[s.veh].kind)) return;  // inside
     if (hide || len(v.eye - s.sk.j[J_HEAD]) < .42f) return;
     drawPerson(b, s.sk, look, 0);
     drawItem(s.sk, s.item, s.aim);
@@ -3258,7 +3309,12 @@ void Police::hear() {
     } else if (e.type == EV_JACK && me) {
       crime(.9f, 1, e.p);
       if (c && c->kind == VK_POLICE) crime(.5f, 2, e.p, true);
-    } else if (e.type == EV_ENTER && me && c && c->kind == VK_POLICE && !c->stolen)
+    } else if (e.type == EV_ENTER && me && c && flies(c->kind)) {
+      static uint32_t mine = 0;  // back into the one he came in: nobody minds
+      if (mine != c->gen) raise(1.6f, 2);
+      mine = c->gen;
+    }
+    else if (e.type == EV_ENTER && me && c && c->kind == VK_POLICE && !c->stolen)
       crime(.5f, 2, e.p);
     else if (e.type == EV_CRASH && me && c && c->driver == DR_COP && c->id != hero.veh && e.mag > 3) {
       vec3 cv = c->v;

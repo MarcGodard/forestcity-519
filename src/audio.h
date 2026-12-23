@@ -1959,6 +1959,8 @@ static const MotorSpec MOTOR[VK_N] = {
      1.40f},
     {8,     {0, .125f, .25f, .375f, .5f, .625f, .75f, .875f}, 0x55, .16f, 520, 2400, 14.5f, .50f, 105, 390, 330, 980, 52, 1.7f, 120, .36f, .70f, 1050, .050f, 21.3f, .010f, 1.8f,
      1.60f},  // tank: two diesels and a lot of iron
+    {0, {}, 0, 0, 0, 1, 1, 0, 100, 100, 100, 100, 100, 0, 100, 0, 0, 100, 0, 1, 0, 1, 0},  // helicopter: all rotor, see overhead()
+    {4, {0, .25f, .5f, .75f}, 0, .20f, 650, 2700, 9.0f, .62f, 150, 620, 420, 1500, 90, 1.2f, 210, .60f, .10f, 1800, .010f, 8.3f, .012f, 2.2f, 1.35f},  // light plane: a big flat four and its propeller
     {4,   {0, .25f, .5f, .75f}, 0, .17f, 1250, 11500, 3.1f, .60f, 420, 3400, 1500, 7800, 250, .4f, 640, 1.0f, .03f, 3600, .030f, 7.9f, .010f, 2.8f,
      .92f},  // sport bike
     {2,  {0, .4375f}, 0,   .20f, 820,  5600, 8.8f,  .66f,  240,   1250, 900,  3100,
@@ -2056,7 +2058,7 @@ struct HornSpec {
 static const HornSpec HORN[VK_N] = {{{404, 511, 0, 0}, 2300, 90, .9f},       {{349, 440, 0, 0}, 2100, 90, .85f},  {{494, 0, 0, 0}, 2600, 110, .7f},
                                     {{440, 554, 659, 0}, 2600, 110, .85f},   {{311, 392, 0, 0}, 2300, 90, 1},     {{330, 415, 0, 0}, 2000, 90, .95f},
                                     {{294, 370, 440, 0}, 1900, 60, .9f},     {{392, 494, 0, 0}, 2400, 100, .95f}, {{370, 466, 0, 0}, 2000, 90, .85f},
-                                    {{147, 185, 220, 294}, 1500, 16, 1.25f}, {{233, 294, 0, 0}, 1500, 30, 1.1f},  {{116, 147, 0, 0}, 1200, 16, 1.2f}, {{523, 0, 0, 0}, 3000, 130, .6f},
+                                    {{147, 185, 220, 294}, 1500, 16, 1.25f}, {{233, 294, 0, 0}, 1500, 30, 1.1f},  {{116, 147, 0, 0}, 1200, 16, 1.2f}, {}, {}, {{523, 0, 0, 0}, 3000, 130, .6f},
                                     {{415, 0, 0, 0}, 2200, 100, .8f},        {{622, 0, 0, 0}, 3400, 140, .5f},    {{2480, 0, 0, 0}, 9000, 400, 0}};
 
 // What the audio thread is told about one vehicle, every frame.
@@ -6070,8 +6072,18 @@ struct Ears {
       o.rotorPan = pan(s.law.p) * .8f;
       o.rotorNear = sat(fall(L, 70) * (1 - .6f * airWall) * 1.4f);
       o.rotorDop = clampf(340 / (340 + dot(airV - (own ? s.vel : vec3{}), norm(d))), .8f, 1.25f) * slow;
-    } else
+    } else {
       airP = eye;
+      float best = 1e9f;
+      for (auto &q : s.veh_)
+        if (q.kind == VK_HELI && q.ex[4] > .03f && len(q.p - eye) < best) {
+          best = len(q.p - eye);
+          o.rotor = .34f * fall(best, 62) * smooth(0, .7f, q.ex[4]) * cold;
+          o.rotorPan = pan(q.p) * .5f;
+          o.rotorNear = sat(fall(best, 70) * q.ex[4] * 1.4f);
+          o.rotorDop = lerp(.45f, 1.f, q.ex[4]) * slow;
+        }
+    }
     int cop = -1;
     for (int i = 0; i < VEH_MAX; i++)
       if (const Track &t = tr[i]; t.seen) {
@@ -6237,7 +6249,7 @@ struct Ears {
           static const int8_t TASTE[VK_N][3] = {{ST_CANDELA, ST_CHATTER, ST_CRATE},  {ST_CHATTER, ST_BLUE, ST_MIRROR},    {ST_MIRROR, ST_GUTTER, ST_CANDELA},
                                                 {ST_MIRROR, ST_CRATE, ST_MIRROR},    {ST_GUTTER, ST_CRATE, ST_GUTTER},    {ST_CRATE, ST_CANDELA, ST_CHATTER},
                                                 {ST_BLUE, ST_MIRROR, ST_BLUE},       {ST_CHATTER, ST_BLUE, ST_CRATE},     {ST_CANDELA, ST_GUTTER, ST_CHATTER},
-                                                {ST_CHATTER, ST_CANDELA, ST_GUTTER}, {ST_BLUE, ST_CHATTER, ST_CANDELA},   {ST_BLUE, ST_CHATTER, ST_CRATE}, {ST_MIRROR, ST_GUTTER, ST_CRATE},
+                                                {ST_CHATTER, ST_CANDELA, ST_GUTTER}, {ST_BLUE, ST_CHATTER, ST_CANDELA},   {ST_BLUE, ST_CHATTER, ST_CRATE}, {ST_CHATTER, ST_BLUE, ST_CRATE}, {ST_CANDELA, ST_CHATTER, ST_MIRROR}, {ST_MIRROR, ST_GUTTER, ST_CRATE},
                                                 {ST_GUTTER, ST_GUTTER, ST_BLUE},     {ST_CANDELA, ST_MIRROR, ST_CANDELA}, {}};
           dialGen[in] = c.gen;
           dial[in] = mute ? (int)ST_OFF : !liveStations().empty() && snd.radio.air.reach ? ST_LIVE + (int)(c.gen % liveStations().size()) : rode ? TASTE[c.kind][c.gen % 3] : (int)ST_MIRROR;

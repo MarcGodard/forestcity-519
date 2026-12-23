@@ -452,7 +452,8 @@ struct Chart {
     if (gTown.on) {
       marks.clear();
       for (auto &d : gTown.poi)
-        if (d.kind == 4 && *gTown.text(d.name)) marks.push_back({gTown.text(d.name), d.p, 1});
+        if (d.kind == 1) fixed.push_back({gTown.up({d.p.x, 1, d.p.y}), 0xff9a2a, BI_DOT, false, "GAS"});
+        else if (d.kind == 4 && *gTown.text(d.name)) marks.push_back({gTown.text(d.name), d.p, 1});
     }
     for (int law = 0; law < 2; law++) {
       std::vector<const void *> seen;

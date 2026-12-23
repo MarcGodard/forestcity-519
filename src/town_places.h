@@ -10,7 +10,14 @@ static vec3 townLotNear(vec3 p, float r) {
   for (int k = 0; k < 6000; k++) {  // outwards in a spiral
     const float a = k * 2.399963f, d = 9 * sqrtf((float)k);
     const vec3 q{p.x + cosf(a) * d, 0, p.z + sinf(a) * d};
-    if (gTown.rough(q.x, q.z) == TC_LOT && townLot(q, r)) return gTown.up(q);
+    if (gTown.rough(q.x, q.z) != TC_LOT || !townLot(q, r)) continue;
+    bool stall = false;
+    for (auto &w : gTown.stalls) {
+      const vec2 l = vec2{q.x, q.z} - w.p;
+      const float x = dot(l, w.u), y = dot(l, w.v);
+      stall |= x > -3 && x < w.n * TownStalls::W + 3 && y > -2 && y < TownStalls::D + 2;
+    }
+    if (!stall) return gTown.up(q);
   }
   return pavement(p);
 }

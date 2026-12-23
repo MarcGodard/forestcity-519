@@ -817,7 +817,7 @@ struct Places {
           if (gKeys.act) {
             gKeys.act = false;
             dip([] {
-              gEnv.hour = fmodf(gEnv.hour + 6, 24.f);
+              gEnv.pass(360);
               hero.hp = 1;
               gDash.say(fmt("%d:%02d", (int)gEnv.hour % 12 ? (int)gEnv.hour % 12 : 12, (int)(fmodf(gEnv.hour, 1) * 60)) + (gEnv.hour < 12 ? " AM" : " PM"),
                         "You slept. The city did not.", 0x5fe07a, 3);

@@ -682,7 +682,7 @@ struct Missions {
   // Sees the keys before the player does. True while his hands are tied.
   bool keys(const Input &in) {
     if (awake < 0) awake = 0;
-    if (in.hit[K_ACT]) gKeys.act = true;
+    if (in.hit[K_ACT] && gTime - player.atPump > .3f) gKeys.act = true;
     if (in.hit[K_T]) gKeys.retry = true;
     if (in.hit[K_OK] || in.hit[K_OLLIE] || in.hit[K_ENTER]) gKeys.ok = true;
     if (talking() || places.busy() || own) return true;

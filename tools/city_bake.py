@@ -17,16 +17,22 @@ from multiprocessing import Pool
 
 import mapbox_earcut as earcut
 import numpy as np
-import shapely, shapely.affinity
+import shapely, shapely.affinity, shapely.ops
 from shapely import STRtree
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.polygon import orient
-from shapely.ops import polygonize, unary_union
+from shapely.ops import polygonize
 
 import city_hills as hills
+import city_lots as lots
 import city_shops as shops
 
-VERSION = 7
+def unary_union(l):
+    try: return shapely.ops.unary_union(l)
+    except shapely.errors.GEOSException: return shapely.union_all([g if g.is_valid else g.buffer(0) for g in l], grid_size=.001)  # now and then two outlines all but touch
+
+
+VERSION = 8
 T = 256.0          # tile
 Q = 64.0           # vertex steps a metre
 SHOULDER, RISE = 1.3, 2.5  # metres of gravel beside a country road, and of slope up to the fields
@@ -324,6 +330,7 @@ def areas(c):
                 g = geom(c, q)
                 if g: A["paved" if hw != "service" else "lot"].append(g)
                 continue
+            if t.get("service") == "parking_aisle": A["aisle"].append(LineString(p))
             if hw == "service": A["service"].append((LineString(p), 1.7 if t.get("service") == "driveway" else 3.0))
             elif hw == "track": A["dirt"].append((LineString(p), 1.5))
             elif t.get("footway") != "crossing": A["path"].append((LineString(p), 1.5 if hw in ("cycleway", "path") else .95, t.get("footway") == "sidewalk"))
@@ -354,6 +361,7 @@ def areas(c):
             lu.append((g, u))
         elif k == "green": A["green"].append(g); A["park" if le in ("park", "nature_reserve") else "lawn"].append(g)
         else: A[k].append(g)
+        if t.get("amenity") == "parking" and k == "lot": A["stalls"].append(g)
     c.lu = lu
     return A
 
@@ -765,6 +773,71 @@ def prepared(g):
     shapely.prepare(g); return g
 
 
+def forecourts(c, B, roads, A):
+    """Every petrol station gets a roof over its pumps where the map has none: on open ground beside it, along the road."""
+    say_ = [0, 0]; T_ = STRtree([b[0] for b in B]); R_ = STRtree([LineString(r["p"]) for r in roads]); L_ = STRtree(A["lot"]); S_ = STRtree([l for l, w in A["service"]]); new = []
+    for q in c.el:
+        t = q.get("tags", {})
+        if t.get("amenity") != "fuel": continue
+        g = None if q["type"] == "node" else geom(c, q)
+        p = Point(c.xy(q["lat"], q["lon"])) if g is None and q["type"] == "node" else g.centroid if g is not None else None
+        if p is None: continue
+        if any(B[i][1] & 63 == CANOPY for i in T_.query(p.buffer(45), predicate="intersects")) or any(b[0].distance(p) < 45 for b in new): say_[0] += 1; continue
+        M = p.buffer(48); near = [roads[i] for i in R_.query(M, predicate="intersects")]
+        room = M.difference(unary_union([B[i][0].buffer(3.5) for i in T_.query(M)] + [LineString(r["p"]).buffer(r["hw"] + 5.5) for r in near]))
+        hard = unary_union([A["lot"][i] for i in L_.query(M)] + [A["service"][i][0].buffer(7) for i in S_.query(M)] + ([g] if g is not None else []))
+        a = 0.0
+        if near:
+            l = LineString(min(near, key=lambda r: LineString(r["p"]).distance(p))["p"]); d = l.project(p); e, f = l.interpolate(max(0, d - 2)), l.interpolate(d + 2); a = math.atan2(f.y - e.y, f.x - e.x)
+        for ground in (room.intersection(hard), room):
+            shapely.prepare(ground); best = None
+            for i in range(-11, 12):
+                for j in range(-11, 12):
+                    for w, dp in ((15, 8.4), (10, 7)):
+                        s = shapely.affinity.translate(shapely.affinity.rotate(box(-w / 2, -dp / 2, w / 2, dp / 2), a, origin=(0, 0), use_radians=True), p.x + i * 4, p.y + j * 4)
+                        k = math.hypot(i, j) * 4 + (6 if w < 12 else 0)
+                        if (best is None or k < best[0]) and ground.contains(s.buffer(.8)): best = (k, s)
+            if best: break
+        if not best: continue
+        s = orient(best[1], 1); x, z = s.centroid.x, s.centroid.y
+        new.append((s, CANOPY, 6.0, 1, int(rnd(q["id"]) * 65535), 0, 0, "", x, z, 0.0, "")); say_[1] += 1
+    B += new; print("  petrol stations:", say_[0], "with a roof on the map,", say_[1], "given one,", len(new))
+
+
+def parked_planes(c):
+    """Kinds 10 and 11: light planes on the smaller aprons, helicopters on helipads and one beside the planes. The name says which way they face, in degrees."""
+    o = []; keep = []; ways = []; ap = []
+    for q in c.el:
+        t = q.get("tags", {}); k = t.get("aeroway")
+        if k == "helipad":
+            p = Point(c.xy(q["lat"], q["lon"])) if q["type"] == "node" else geom(c, q).centroid
+            if all(p.distance(e) > 30 for e in keep): keep.append(p); o.append((11, 90, p.x, p.y))
+        elif k in ("taxiway", "runway") and q["type"] == "way": ways.append(LineString([c.xy(g["lat"], g["lon"]) for g in q["geometry"]]).buffer(8 if k == "taxiway" else 30))
+        elif k == "apron" and (g := geom(c, q)) is not None and 500 < g.area < 14000: ap.append(g)
+    clear = unary_union(ways + [q[0].buffer(2) for g in ap for q in pick("bld", g.buffer(10))]) if ap else None
+    for g in sorted(ap, key=lambda g: -g.area):
+        free = g.difference(clear).buffer(-5.5); E = np.array(g.minimum_rotated_rectangle.exterior.coords)[:3]
+        e = max((E[1] - E[0], E[2] - E[1]), key=lambda v: math.hypot(*v)); u = e / math.hypot(*e); v = np.array([-u[1], u[0]])
+        if free.is_empty: continue
+        m = np.array(g.centroid.coords[0]); n = 0
+        for r in (-1, 0, 1):
+            for k in range(-6, 7):
+                p = Point(m + u * k * 13.5 + v * r * 19)
+                if n < 8 and free.contains(p) and all(p.distance(q) > 12 for q in keep):
+                    keep.append(p); n += 1; o.append((11 if len(o) == 6 else 10, int(math.degrees(math.atan2(v[1], v[0])) + (rnd(int(p.x), int(p.y)) - .5) * 12) % 360, p.x, p.y))
+    say_ = sum(q[0] == 10 for q in o); print("  parked at the airport:", say_, "planes; helicopters:", len(o) - say_, o[:9])
+    return o
+
+
+def stalls(g):  # of one parking lot
+    M = g.buffer(12)
+    solid = unary_union([q[0].buffer(.7) for q in pick("bld", M)] + [LineString(r["p"]).buffer(r["hw"] + ((4.8 if r["core"] else 3.6) if r["rank"] >= 2 and G.town(r) else .6)) for r in pick("road", M)] + pick("water", M) + [q[0].buffer(.35) for q in pick("fence", M)] + [p.buffer(.8) for p in pick("tree", M)])
+    ways = unary_union([l.buffer(w - .05 if w < 3 else lots.HALF - .5, cap_style=2) for l, w in pick("service", M)])
+    doors = [q[0] for q in pick("bld", g.buffer(30)) if q[0].area > 350]
+    try: return [r for p in polys(g) for r in lots.rows(p, [l for q in pick("aisle", p) for l in getattr(q.intersection(p.buffer(1)), "geoms", [q.intersection(p.buffer(1))]) if l.geom_type == "LineString" and l.length > 5], ways, solid, unary_union(doors) if doors else None)]
+    except shapely.errors.GEOSException: return []
+
+
 def tree(l, f=lambda g: g): return (STRtree([f(g) for g in l]) if l else None, l)
 
 
@@ -780,7 +853,7 @@ def main():
         for n, (k, m, real) in made.items(): print(f"{m:4} {k:12} {n:26}", " | ".join(real)[:150])
         print("own names:", " | ".join(sorted({s[1] for s in shown if s and not s[2]}))); return
     nodes, roads = graph(c); say(len(nodes), "junctions,", len(roads), "roads,", sum(n[3] for n in nodes), "with signals")
-    A = areas(c); c.lanes = A["service"]; B = buildings(c, roads); say(len(B), "buildings")
+    A = areas(c); c.lanes = A["service"]; B = buildings(c, roads); forecourts(c, B, roads, A); say(len(B), "buildings")
     c.land.level([b[0] for b in B if b[1] & 63 == POLICE]); c.land.water([q for g in A["water"] for q in polys(g)], A["stream"]); c.base = c.land.floors(B); say("the lie of the land")
     at = []; bt0 = STRtree([b[0] for b in B])
     for q, s in zip(biz, shown):
@@ -838,7 +911,12 @@ def main():
 "fence": tree([(LineString([c.xy(*p) for p in l]), k == "hedge") for k in ("fence", "hedge") for _, l in opened(name, k) if len(l) > 1], lambda q: q[0]),
               "lu": tree(c.lu, lambda q: q[0])}
     for k in ("service", "stream", "path", "dirt"): c.tree[k] = tree(A[k], lambda q: q[0])
-    for k in ("water", "lot", "paved", "green", "park", "sand", "pitch", "wood", "farm"): c.tree[k] = tree(A[k])
+    for k in ("water", "lot", "paved", "green", "park", "sand", "pitch", "wood", "farm", "aisle"): c.tree[k] = tree(A[k])
+    with Pool(max(1, (os.cpu_count() or 4) - 4)) as pool: found = [r for l in pool.imap(stalls, A["stalls"], 16) for r in l]
+    q = [lots.quads(*r[:5], [0], d1=lots.D, slim=.2)[0].union(lots.quads(*r[:5], [r[5] - 1], slim=.2)[0]).convex_hull for r in found]; t = STRtree(q); c.rows = []
+    for n, r in enumerate(found):  # lots drawn over each other
+        if not any(k < n for k in t.query(q[n], predicate="intersects")): c.rows.append(r)
+    say(len(A["stalls"]), "parking lots,", sum(r[5] for r in c.rows), "stalls in", len(c.rows), "rows")
     S = [""]; c.sid = {"": 0}
     def sid(s):
         s = s.encode("ascii", "ignore").decode()[:60]
@@ -879,6 +957,7 @@ def main():
             if g is None: continue
             p = (g.centroid.x, g.centroid.y)
         pois.append((k, sid(public(t.get("name", "")) if k == 1 else t.get("name", "").upper()), *p))
+    pois += parked_planes(c)
     sx, sz = c.xy(*c.cfg.get("spawn", c.ll))
     say("tiles")
     jobs = [(i, j) for j in range(c.nz) for i in range(c.nx)]
@@ -908,6 +987,7 @@ def main():
     h += struct.pack("<I", len(pois)) + b"".join(struct.pack("<BHff", *p) for p in pois)
     rail = [l.simplify(.3) for l in A["rail"]]
     h += struct.pack("<I", len(rail)) + b"".join(struct.pack("<H", len(l.coords)) + np.array(l.coords, "<f4").tobytes() for l in rail)
+    h += struct.pack("<I", len(c.rows)) + b"".join(struct.pack("<ffhbB", x, z, int(round(math.atan2(uz, ux) * 10000)), s * (2 if hc else 1), n) for x, z, ux, uz, s, n, hc in c.rows)
     big = [b for b in B if b[2] > 22 and "type=" not in b[11]]
     h += struct.pack("<I", len(big))
     for b in big:
