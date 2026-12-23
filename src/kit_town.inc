@@ -896,6 +896,17 @@
     for (auto &q : t.tree)
       if (q.size == 150) prop(tk[q.kind % 3], {q.p.x, CURB, q.p.y}, q.kind * 1.3f);
   }
+  void townFences(const TownTile &t) {
+    for (auto &q : t.fence) {
+      const vec2 d = q.b - q.a;
+      const float L = len(d), yaw = atan2f(d.y, d.x);
+      const int n = std::max(1, (int)lroundf(L / 2.4f));  // the last bit short or over: panels must not stand through each other
+      for (int i = 0; i < n; i++) {
+        const vec2 p = q.a + d * ((i + .5f) / n);
+        prop(PR_FENCE + q.kind % 4, {p.x, CURB, p.y}, yaw);
+      }
+    }
+  }
   void townTrees(const TownTile &t, bool fine) {
     static const unsigned leaf[] = {0xb8862a, 0x8a5a24, 0x6a7a30, 0xa84a22, 0x5a7034};  // October
     for (auto &q : t.tree) {
@@ -918,6 +929,7 @@
     townTrees(t, fine);
     if (fine) {
       townFurniture(t, ids);
+      townFences(t);
       townSignals(t);
       townCorners(t);
     }
