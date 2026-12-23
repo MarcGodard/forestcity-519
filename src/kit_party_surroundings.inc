@@ -301,6 +301,20 @@
       case PR_BENCH:
         bench(0, 0, 0);
         break;
+      case PR_NAMEPOST: {
+        MB m = mb();
+        m.st = S(0x9aa0a2, M_METAL, .45f, 0, .6f);
+        m.cyl({0, 0, 0}, {0, 3.05f, 0}, .03f, .03f, 8, false);
+        solid(SOL_CYL, {0, 0, 0}, {.05f, 0, .05f}, 0, 0, 3, 3, SF_METAL, true);
+        break;
+      }
+      case PR_LAWNSIGN: {
+        MB m = mb();
+        m.st = S(0xe4e2da, M_PLAIN, .6f);
+        for (float x : {-.8f, .8f}) m.bbox({x - .05f, 0, -.05f}, {x + .05f, 1.5f, .05f}, 4);
+        solid(SOL_BOX, {0, 0, 0}, {.85f, 0, .05f}, 0, 0, 1.45f, 1.45f, SF_WOOD, true);
+        break;
+      }
       case PR_BUSPOLE: {
         MB m = mb();
         m.st = S(0x9aa0a2, M_METAL, .45f, 0, .6f);

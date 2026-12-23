@@ -741,6 +741,7 @@ struct Debris {
     const PropDef &d = PROPS[q.kind];
     vec3 h{d.r, d.h * .5f, d.r}, off{0, d.h * .5f, 0};
     if (q.kind == PR_BENCH || q.kind == PR_SAWHORSE || q.kind == PR_HOTDOG || q.kind == PR_BIKERACK || q.kind == PR_SHELTER) h.z = d.r * .45f;
+    if (q.kind == PR_LAWNSIGN) h.z = .06f;
     if (q.kind == PR_SHED) {
       h = {1.9f, 1.75f, 1.5f};
       off.x = 1.95f;
@@ -753,7 +754,7 @@ struct Debris {
     vec3 c = q.p + qrot(face, off), arm = hitAt - c;
     vec3 ax = cross(arm, v);
     float k = d.h > 2.5f ? .55f : 1.f;
-    add(q.kind, q.p, face, off, h, d.mass, v * k, ax * (1.4f / (h.y * h.y + .15f)) * (d.h > 2.5f ? .8f : .35f) + r.dir() * (d.h > 2.5f ? .2f : 2.f), {1, 1, 1},
+    add(q.own >= 0 ? World::OWN0 + q.own : q.kind, q.p, face, off, h, d.mass, v * k, ax * (1.4f / (h.y * h.y + .15f)) * (d.h > 2.5f ? .8f : .35f) + r.dir() * (d.h > 2.5f ? .2f : 2.f), {1, 1, 1},
         -1);
   }
   void step(float dt) {
@@ -1034,7 +1035,7 @@ static void resolve(std::vector<Hit> &hits, float dt) {
 static bool gives(int kind, float v, float m, float *lim = nullptr) {
   static const float need[] = {5,  6,    4,    3,   1.4f, .7f, 3, 1.6f, 0,    .8f,  2.5f, 7,  7,  7,    7.5f, 5.5f,
                                99, 2.6f, 2.2f, .4f, .2f,  2,   6, 4.5f, 1.4f, 1.4f, 1.4f, 6,  99, 2.4f, 3,  .3f, 1.6f,
-                               4.5f, 4.5f, 6,  6,    8,    8,   28, 28,   28,   28,  28};
+                               4.5f, 4.5f, 6,  6,    8,    8,   28, 28,   28,   28,  28,  1.6f, 1.4f};
   static_assert(sizeof need / sizeof *need == PR_COUNT, "one per kind of prop");
   float l = need[kind] * sqrtf(1700 / m);
   if (m > 20000) l = std::min(l, .02f);  // a tank leans on it until it goes
@@ -4427,6 +4428,10 @@ inline void Garage::draw(const Snap &s, const View &vw) {
                          : d.mesh >= 100 && (d.mesh - 100) / VP_N < VK_SPORTBIKE ? &A.lod[(d.mesh - 100) / VP_N][0].part[(d.mesh - 100) % VP_N]
                                                                                  : nullptr;
       if (m && m->n && len(m->h) > .35f) R.thin = (int)(3 * inTheWay(d.p, d.q, m->c, m->h, vw, true, [&](float) { return m->c.y + m->h.y; }) + .5f);
+    }
+    if (d.mesh >= World::OWN0) {
+      if (const GpuMesh *m = W.ownMesh(d.mesh - World::OWN0)) R.inst(m, X), R.inst(&W.propMesh[W.own[d.mesh - World::OWN0].kind], X);
+      continue;
     }
     if (d.mesh < 100) {
       if (d.mesh < PR_COUNT) R.inst(&W.propMesh[d.mesh], X);

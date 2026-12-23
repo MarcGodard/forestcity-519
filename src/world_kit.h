@@ -222,6 +222,8 @@ enum PropKind {
   PR_YARD_END = PR_YARD + 5,
   PR_BIG,  // grown trees, five colours: only something heavy or very fast brings one down
   PR_BIG_END = PR_BIG + 4,
+  PR_NAMEPOST,  // street names at a corner; what is on it hangs on the prop's tag
+  PR_LAWNSIGN,
   PR_COUNT
 };
 static bool gBehind = false;  // there is a mirror to look into: what lies behind the camera is seen as well
@@ -232,6 +234,8 @@ struct Prop {
   bool broken = false;
   float brokenAt = 0;
   int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0;
+  uint32_t tag = 0;  // what is written on this one, see Kit::tagged(); it falls with it
+  int own = -1;      // mesh of that, in World::own
 };
 struct PropDef {
   const char *name;
@@ -252,7 +256,9 @@ static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"S
                                         {"TREE", 110, .12f, 6.5f, true},     {"TREE", 110, .12f, 6.5f, true},    {"TREE", 170, .14f, 8, true},
                                         {"TREE", 170, .14f, 8, true},        {"TREE", 260, .16f, 9.5f, true},    {"TREE", 260, .16f, 9.5f, true},
                                         {"TREE", 900, .28f, 12.5f, true},   {"TREE", 900, .28f, 12.5f, true},   {"TREE", 900, .28f, 12.5f, true},
-                                        {"TREE", 900, .28f, 12.5f, true},   {"TREE", 900, .28f, 12.5f, true}};
+                                        {"TREE", 900, .28f, 12.5f, true},   {"TREE", 900, .28f, 12.5f, true},
+                                        {"STREET SIGN", 15, .05f, 3.05f, true},
+                                        {"LAWN SIGN", 18, .85f, 1.5f, true}};
 
 struct Kit {
   Mesh mesh, glass;
@@ -429,12 +435,13 @@ struct Kit {
   }
 
   // A fixture that can be hit: drawn as an instance of its prototype. y is the ground it stands on.
-  void prop(int kind, vec3 p, float yaw = 0) {
+  void prop(int kind, vec3 p, float yaw = 0, uint32_t tag = 0) {
     if (underDeck(p, PROPS[kind].h)) return;
     Prop q;
     q.kind = kind;
     q.p = p;
     q.yaw = yaw;
+    q.tag = tag;
     props.push_back(q);
   }
 
@@ -450,4 +457,5 @@ struct Kit {
 #include "kit_jersey.inc"
 #include "kit_town.inc"
 #include "kit_landmarks.inc"
+#include "kit_shops.inc"
 };

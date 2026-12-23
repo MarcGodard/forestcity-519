@@ -71,6 +71,12 @@ struct TownHouse {
   bool old;     // stands in the old part of town
   std::vector<vec2> p;
   std::vector<std::vector<uint8_t>> part;
+  struct Shop {
+    int name, wall;  // wall: from this corner to the next
+    float x;         // where along it, 0..1 from its left as seen from the street
+    char trade;      // see kit_city.inc; a capital: branch of a chain
+  };
+  std::vector<Shop> shop;  // in order along each wall
 };
 struct TownLayer {
   TownClass k;
@@ -126,6 +132,7 @@ struct TownTile {
 
 struct Town {
   static constexpr float T = 256;
+  using Shop = TownHouse::Shop;
   bool on = false;
   std::string file, name, tag, credit, look;
   float x0 = 0, z0 = 0, x1 = 0, z1 = 0;
@@ -240,7 +247,7 @@ struct Town {
     fclose(f);
     uint32_t h[4] = {};
     if (ok && all.size() > 16) memcpy(h, all.data(), 16);
-    if (memcmp(h, "GRDC", 4) || h[1] != 4 || 16 + (size_t)h[3] > all.size()) {
+    if (memcmp(h, "GRDC", 4) || h[1] != 5 || 16 + (size_t)h[3] > all.size()) {
       fprintf(stderr, "%s is no city this version can read\n", path.c_str());
       return false;
     }
@@ -457,6 +464,10 @@ struct Town {
         q.resize(in.g<uint8_t>());
         for (auto &i : q) i = in.g<uint8_t>();
       }
+    }
+    for (int n = in.g<uint16_t>(); n > 0; n--) {
+      const int h = in.g<uint16_t>(), w = in.g<uint8_t>(), x = in.g<uint8_t>(), k = in.g<uint8_t>(), s = in.g<uint16_t>();
+      if (h < (int)t->house.size() && s > 0 && s < (int)str.size()) t->house[h].shop.push_back({s, w, x / 255.f, (char)k});
     }
     t->tree.resize(in.g<uint16_t>());
     for (auto &q : t->tree) {

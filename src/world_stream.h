@@ -80,6 +80,19 @@ struct World {
   int version = 0;
   GpuMesh propMesh[PR_COUNT], propGlass[PR_COUNT];
   Kit proto[PR_COUNT];
+  struct Own {  // the part of a prop that is its own: names on it
+    int kind;
+    uint32_t tag;
+    GpuMesh m;
+  };
+  std::deque<Own> own;
+  std::unordered_map<uint64_t, int> ownAt;
+  static constexpr int OWN0 = 10000;  // a flying piece from here on is own[mesh - OWN0] with the prop it hangs on
+  const GpuMesh *ownMesh(int i) {
+    if (i < 0 || i >= (int)own.size()) return nullptr;
+    if (!own[i].m.vb) own[i].m.upload(Kit::tagged(own[i].kind, own[i].tag));
+    return own[i].m.n ? &own[i].m : nullptr;
+  }
   int live = 0;  // version changes whenever the loaded set does
 
   // ---- queries. Indices into sol, rails and props stay valid while their tile is loaded ----
@@ -438,6 +451,10 @@ struct World {
       Prop &q = props[t.prop0 + i] = k.props[i];
       q.sol0 += t.sol0;
       q.rail0 += t.rail0;
+      if (!q.tag) continue;
+      const auto [at, fresh] = ownAt.try_emplace((uint64_t)q.kind << 32 | q.tag, (int)own.size());
+      if (fresh) own.push_back({q.kind, q.tag, {}});
+      q.own = at->second;
     }
     t.emit = k.emit;
     t.lights = k.lights;
@@ -736,6 +753,8 @@ struct World {
         mat4 X = mAt(q.p, q.yaw);
         if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X);
         if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);
+        if (q.own >= 0 && L < 130)
+          if (const GpuMesh *m = ownMesh(q.own)) R.inst(m, X);
         if (q.kind == PR_LAMP && gEnv.lamps()) R.lamp(xform(X, {2.32f, 7.7f, 0}));
       }
     }
