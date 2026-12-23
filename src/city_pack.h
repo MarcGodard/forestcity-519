@@ -503,10 +503,12 @@ struct Town {
       for (size_t i = 0; i < gn; i++) (*g)[i] = (int16_t)(in.g<int16_t>() + (i % gx ? (*g)[i - 1] : 0));
       for (size_t i = gx; i < gn; i++) (*g)[i] = (int16_t)((*g)[i] + (*g)[i - gx]);
     }
+    level();
     tile = std::vector<std::atomic<TownTile *>>((size_t)nx * nz);
     for (auto &t : tile) t = nullptr;
     return on = true;
   }
+  void level();  // see water.h
   // ---- the lie of the land ----
   // Straight between the corners of the grid, on triangles cut from the north west corner of each square to the south east one. What is drawn is cut along the same
   // lines (drape() in kit_town.inc), so that nobody stands above or below what he sees. Everything a tile is built from is measured from here up.

@@ -152,7 +152,8 @@
       m.st = townGround(l.k);
       const float y = townY(l.k);
       const uint32_t i0 = (uint32_t)mesh.v.size();
-      for (size_t i = 0; i < l.v.size(); i++) m.vert({l.v[i].x, l.up.empty() ? y : l.up[i] * CURB / 255, l.v[i].y}, {0, l.k == TC_SOFFIT ? -1.f : 1.f, 0}, l.v[i] * (l.k == TC_SETT ? 2.6f : 1.f));
+      const bool peat = l.k == TC_PATH && Waters::bog(t);  // no gravel under a boardwalk
+      for (size_t i = 0; i < l.v.size(); i++) m.st = peat ? townGround(Waters::offWalk(l.v[i]) < 4 ? TC_WOOD : l.k) : m.st, m.vert({l.v[i].x, l.up.empty() ? y : l.up[i] * CURB / 255, l.v[i].y}, {0, l.k == TC_SOFFIT ? -1.f : 1.f, 0}, l.v[i] * (l.k == TC_SETT ? 2.6f : 1.f));
       for (uint32_t i : l.i) mesh.i.push_back(i0 + i);
     };
     for (auto &l : t.layer)
@@ -198,7 +199,7 @@
       wall(e, -1.1f, CURB, 0);
       const vec2 a{e.x, e.y}, b{e.z, e.w};
       const float L = len(b - a);
-      if (L < .5f) continue;
+      if (L < .5f || Waters::onDam((a + b) * .5f)) continue;
       const vec3 c{(a.x + b.x) * .5f, .55f + CURB, (a.y + b.y) * .5f};  // parapet
       const float yaw = atan2f(b.y - a.y, b.x - a.x);
       MB q = mb();
@@ -1528,7 +1529,7 @@
     }
     static const int tk[] = {PR_TREE_A, PR_TREE_B, PR_TREE_C};
     for (auto &q : t.tree)
-      if (q.size == 150) prop(tk[q.kind % 3], {q.p.x, CURB, q.p.y}, q.kind * 1.3f);
+      if (q.size == 150 && !oddClear(q.p)) prop(tk[q.kind % 3], {q.p.x, CURB, q.p.y}, q.kind * 1.3f);
   }
   static constexpr float ARM_HI = 12.4f, ARM_LO = 11.3f;  // crossarms of a pole on a main road
   static bool mainPole(vec2 p) {
@@ -1567,7 +1568,7 @@
       const int n = std::max(1, (int)lroundf(L / 2.4f));  // the last bit short or over: panels must not stand through each other
       for (int i = 0; i < n; i++) {
         const vec2 p = q.a + d * ((i + .5f) / n);
-        if (doorstep(p)) continue;
+        if (doorstep(p) || oddClear(p)) continue;
         const vec2 u = d * (.5f / n);  // upright panels on a slope: down to the lower end
         prop(q.kind == 4 ? (int)PR_FENCE3 : PR_FENCE + q.kind % 4, {p.x, CURB + std::min(0.f, std::min(gTown.lift(p.x - u.x, p.y - u.y), gTown.lift(p.x + u.x, p.y + u.y)) - gTown.lift(p.x, p.y)), p.y}, yaw);
       }
@@ -1576,7 +1577,7 @@
   void townTrees(const TownTile &t, bool fine) {
     static const unsigned leaf[] = {0xb8862a, 0x8a5a24, 0x6a7a30, 0xa84a22, 0x5a7034};  // October
     for (auto &q : t.tree) {
-      if ((fine && q.size == 150) || doorstep(q.p)) continue;
+      if ((fine && q.size == 150) || doorstep(q.p) || oddClear(q.p)) continue;
       if (!fine && q.size < 110) continue;
       if (q.green()) {
         fine ? prop(q.kind == 5 ? PR_SPRUCE : q.kind == 6 ? PR_SPRUCE_S : PR_CEDAR, {q.p.x, CURB, q.p.y}, q.p.x) : farSpruce(gTown.up({q.p.x, CURB, q.p.y}));
@@ -1812,6 +1813,7 @@
     townRails(t, fine);
     for (size_t i = 0; i < t.house.size(); i++) townStands(t, (int)i, fine);
     townThings(t, fine);
+    townOdds(t, fine);
     townTrees(t, fine);
     if (fine) {
       const Mark m = mark();
@@ -1826,6 +1828,7 @@
       townBoards(t);
       townLedges(t);
     }
+    waterPlaces(t);
     farView = false;
   }
   // Seen beyond the tiles that are loaded: land by colour, and whatever is tall.
