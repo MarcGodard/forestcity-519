@@ -65,6 +65,9 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Shift | Sprint, manual or wheelie |
 | E | Talk, buy something or answer the phone |
 | Left, right mouse button in a car | Turn signals |
+| B, N in a car | Next and previous radio station |
+| 1 to 5 in a car | Straight to one of the first five stations |
+| Q in a car | Radio off and on |
 | C | Next camera; in a car the fourth one is the driver's seat |
 | Shift, X in a car | Gear up, gear down (with Options, Gearbox, Manual) |
 | M | Open the city map |

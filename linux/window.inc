@@ -197,6 +197,26 @@ struct Window {
         fprintf(stderr, "\n");
         continue;
       }
+      if (!strcmp(pit, "radio")) {  // 9 s of the real station number x as a WAV file, in real time
+        const int i = (int)x;
+        if (i >= (int)liveStations().size()) continue;
+        if (!snd.radio.live) snd.radio.start(0);
+        snd.tune(ST_LIVE + i);
+        std::vector<int16_t> out;
+        float l[441], r[441];
+        double sum = 0, first = -1;
+        const double t0 = now();
+        for (int k = 0; k < 900; k++) {
+          snd.radio.read(l, r, 441, 1);
+          if (first < 0 && !snd.radio.dry) first = now() - t0;
+          for (int q = 0; q < 441; q++)
+            for (float v : {l[q], r[q]}) sum += k > 450 ? v * v : 0, out.push_back((int16_t)(clampf(v, -1, 1) * 32767));
+          while (now() - t0 < (k + 1) * .01) usleep(1000);
+        }
+        if (FILE *o = fopen(name, "wb")) fwrite(out.data(), 2, out.size(), o), fclose(o);
+        fprintf(stderr, "radio %s: on the air after %.1f s, level %.1f dB, \"%s\"\n", snd.stationName().c_str(), first, 10 * log10(sum / (450 * 882) + 1e-9), snd.stationStyle().c_str());
+        continue;
+      }
       if (const bool roll = !strcmp(pit, "roll"); roll || !strcmp(pit, "hear")) {  // 20 s of sound from here as a WAV file, and what the ear was told
         ::W.stream(hero.p, {0, 0, 0}, true);
         std::vector<int16_t> out;

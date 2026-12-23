@@ -1692,6 +1692,10 @@ struct Player {
     }
     sim.tick(hero.veh, c.in.steer, dt);
     if (!two) {
+      for (int i = 0; i < 5; i++)
+        if (in.hit[K_1 + i]) snd.dialTo(i);
+      if (in.hit[K_INDY]) snd.dialTo(5);
+      if (in.hit[K_Q]) snd.dialTo(6);
       if (in.hit[K_FIRE]) sim.signal(VL_LEFT);
       if (in.hit[K_AIM]) sim.signal(VL_RIGHT);
       c.lights = (c.lights & ~(VL_LEFT | VL_RIGHT)) | sim.blink;

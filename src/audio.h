@@ -3050,7 +3050,7 @@ struct Studio {
 // ---- the stations ------------------------------------------------------------
 // Every station plays its own band live: a full arrangement of about two minutes, then the announcer, then the next version in another key with other riffs.
 // All tunes are original.
-enum Station { ST_OFF, ST_CRATE, ST_MIRROR, ST_GUTTER, ST_CANDELA, ST_BLUE, ST_CHATTER, ST_TAPE, ST_N };
+enum Station { ST_OFF, ST_CRATE, ST_MIRROR, ST_GUTTER, ST_CANDELA, ST_BLUE, ST_CHATTER, ST_TAPE, ST_N, ST_LIVE = 32 };  // from ST_LIVE on: what is really on the air, live_radio.h
 static const char *ST_NAME[ST_N] = {"RADIO OFF",       "CRATE 93.7",     "MIRRORBALL 99.1", "GUTTER RADIO 101",
                                     "LA CANDELA 97.3", "BLUE HOUR 88.5", "CHATTER 770 AM",  "SKATE TAPE"};
 static const char *ST_STYLE[ST_N] = {"",        "OLD-SCHOOL HIP-HOP", "FUNK AND DISCO HOUSE", "PUNK AND SKA", "SALSA AND REGGAETON", "LATE-NIGHT JAZZ", "TALK",
@@ -4181,12 +4181,30 @@ struct Radio {
   std::vector<float> bar;
   size_t at = 0;
   double spent = 0;
+  Receiver air;
+  std::atomic<double> heard{-99};
   // Studio side: makes and queues one block. Returns false when there is nothing to do.
   bool pump() {
     const int w = want.load(std::memory_order_acquire), st = w & 255;
+    if (st < ST_LIVE && air.pid) air.close_();
     if (st == ST_OFF || st == ST_TAPE) return false;
+    if (st >= ST_LIVE && (!live || Receiver::now() - heard > 8)) {  // nobody listens: no need to keep the line open
+      if (air.pid) air.close_();
+      have = 0;
+      return false;
+    }
     uint32_t h = head.load(std::memory_order_relaxed);
     if (h - tail.load(std::memory_order_acquire) >= QN) return false;
+    if (st >= ST_LIVE) {
+      if (st - ST_LIVE >= (int)liveStations().size()) return false;
+      if (w != have) have = w, air.close_(), air.next = 0, air.fails = 0, air.level = .02f;
+      Blk &o = q[h % QN];
+      o.serial = w;
+      o.n = air.read(liveStations()[st - ST_LIVE].url, o.s, BLK);
+      if (!o.n) return false;
+      head.store(h + 1, std::memory_order_release);
+      return true;
+    }
     if (w != have) {
       have = w;
       if (!band) band.reset(new Band);
@@ -4230,11 +4248,14 @@ struct Radio {
   void stop() {
     quit = true;
     if (th.joinable()) th.join();
+    air.close_();
   }
   // Listener side, audio thread only.
   int pos = 0;
   float c[2] = {}, p[2] = {}, fr = 0, on = 0;
   bool dry = true;
+  float hiss = 0;
+  uint32_t rnd = 1;
   bool fetch() {
     const int w = want.load(std::memory_order_relaxed);
     for (;;) {
@@ -4246,6 +4267,7 @@ struct Radio {
         tail.store(t + 1, std::memory_order_release);
         continue;
       }
+      if (dry && (w & 255) >= ST_LIVE && head.load(std::memory_order_acquire) - t < 26) return false;  // over the net: half a second in hand before it starts
       c[0] = k.s[pos * 2];
       c[1] = k.s[pos * 2 + 1];
       pos++;
@@ -4253,6 +4275,7 @@ struct Radio {
     }
   }
   void read(float *l, float *r, int n, float step) {
+    heard = Receiver::now();
     if (!live)
       while (pump()) {
       }
@@ -4274,6 +4297,12 @@ struct Radio {
       on += (1 - on) * .002f;
       l[i] = (p[0] + (c[0] - p[0]) * fr) * on;
       r[i] = (p[1] + (c[1] - p[1]) * fr) * on;
+      if (hiss += ((dry && (want.load(std::memory_order_relaxed) & 255) >= ST_LIVE ? .05f : 0) - hiss) * .0008f; hiss > 1e-4f) {  // between stations
+        rnd = rnd * 1664525u + 1013904223u;
+        const float w = hiss * ((int)(rnd >> 8 & 0xffff) / 32768.f - 1);
+        l[i] += w;
+        r[i] += w;
+      }
     }
   }
 };
@@ -5266,8 +5295,29 @@ struct Audio : Mixer {
   }
 
   // The dial. Station 0 is off, the last one is the skate tape.
-  const char *stationName() const { return ST_NAME[station]; }
-  const char *stationStyle() const { return ST_STYLE[station]; }
+  std::string stationName() const { return station >= ST_LIVE ? liveStations()[station - ST_LIVE].name : ST_NAME[station]; }
+  std::string stationStyle() const {
+    if (station < ST_LIVE) return ST_STYLE[station];
+    const std::string s = radio.air.title();
+    return s.empty() ? liveStations()[station - ST_LIVE].style : s;
+  }
+  int prevStation() const {
+    const int n = (int)liveStations().size(), s = station;
+    return !n ? (s + ST_N - 1) % ST_N : s == ST_OFF ? (int)ST_TAPE : s == ST_TAPE ? ST_LIVE + n - 1 : s > ST_LIVE ? s - 1 : (int)ST_OFF;
+  }
+  // At the wheel. k: 0..4 straight to one of the first five, 5 the one before, 6 off, or back on where it was.
+  void dialTo(int k) {
+    const int n = (int)liveStations().size();
+    if (k < 5 && k >= (n ? n : ST_N - 1)) return;
+    if (k == 6 && station != ST_OFF) lastOn = station;
+    tune(k == 5 ? prevStation() : k == 6 ? station == ST_OFF ? lastOn >= 0 ? lastOn : nextStation() : (int)ST_OFF : n ? ST_LIVE + k : k + 1);
+    play(SX_CLICK, .25f, 0, 1.3f);
+  }
+  int lastOn = -1;
+  int nextStation() const {  // where there is real radio, it takes the place of the made-up stations
+    const int n = (int)liveStations().size(), s = station;
+    return !n ? (s + 1) % ST_N : s == ST_OFF ? (int)ST_LIVE : s >= ST_LIVE ? s + 1 < ST_LIVE + n ? s + 1 : (int)ST_TAPE : (int)ST_OFF;
+  }
   void tune(int st) {
     station = st;
     tuned = gTime;
@@ -5276,7 +5326,7 @@ struct Audio : Mixer {
   // The B key: the next station at the wheel, the tape on or off anywhere else.
   void button() {
     if (hero.riding() && hero.veh >= 0 && cars.v[hero.veh].s().cls != VC_BICYCLE) {
-      tune((station + 1) % ST_N);
+      tune(nextStation());
       play(SX_CLICK, .25f, 0, 1.3f);
     } else
       music = !music;
@@ -6183,7 +6233,7 @@ struct Ears {
                                                 {ST_CHATTER, ST_CANDELA, ST_GUTTER}, {ST_BLUE, ST_CHATTER, ST_CANDELA},   {ST_MIRROR, ST_GUTTER, ST_CRATE},
                                                 {ST_GUTTER, ST_GUTTER, ST_BLUE},     {ST_CANDELA, ST_MIRROR, ST_CANDELA}, {}};
           dialGen[in] = c.gen;
-          dial[in] = mute ? (int)ST_OFF : rode ? TASTE[c.kind][c.gen % 3] : (int)ST_MIRROR;
+          dial[in] = mute ? (int)ST_OFF : !liveStations().empty() ? ST_LIVE + (int)(c.gen % liveStations().size()) : rode ? TASTE[c.kind][c.gen % 3] : (int)ST_MIRROR;
           rode = true;
         }
         snd.tune(dial[in]);

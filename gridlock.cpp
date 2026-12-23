@@ -88,6 +88,7 @@
 #include "src/world_stream.h"
 #include "src/characters.h"
 #include "src/vehicles.h"
+#include "src/live_radio.h"
 #include "src/audio.h"
 #include "src/sim.h"
 #include "src/crash.h"

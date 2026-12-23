@@ -132,6 +132,7 @@ static const KeySheet &keySheet(int g) {
        {{"W", "Gas"}, {"S", "Brake"}, {"A D", "Steer"}, {"SPACE", "Handbrake"}, {"F", "Get out"}, {"B", "Radio"}, {"M", "Map"}, {"H", "Horn"}},
        {{"DRIVE", {{"W", "Gas"}, {"S", "Brake, reverse"}, {"A D", "Steer"}, {"SPACE", "Handbrake"}, {"V", "Look back"}, {"MOUSE", "Look around"}}},
         {"CAR", {{"F", "Get out, bail at speed"}, {"H", "Horn, siren in a patrol car"}, {"R", "Back on the wheels"}, {"C", "Chase, far, hood, driver"}, {"CLICK", "Signal left, right"}, {"SHIFT X", "Gear up, down (manual)"}}},
+        {"RADIO", {{"B N", "Next, previous station"}, {"1 - 5", "Straight to a station"}, {"Q", "Off and on"}}},
         DIAL}},
       {"IN THE WATER",
        IC_SWIM,
