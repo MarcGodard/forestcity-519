@@ -437,7 +437,7 @@ float ns(vec2 p){return texture(uNoise,p).r;}
 
 float shadowTap(vec3 t,float c,mat2 R){
   const vec2 K[8]=vec2[8](vec2(-.32,-.94),vec2(.52,-.68),vec2(.96,-.1),vec2(.46,.52),vec2(-.15,.95),vec2(-.72,.45),vec2(-.85,-.32),vec2(.08,-.12));
-  float r=0.; const float px=1./2048.; for(int i=0;i<8;i++) r+=textureGrad(uShadow,vec4(t.xy+R*K[i]*px,c,t.z),vec2(0.),vec2(0.)); return r/8.;
+  float r=0.; const float px=1./2048.; for(int i=0;i<8;i++) r+=texture(uShadow,vec4(t.xy+R*K[i]*px,c,t.z)); return r/8.;
 }
 float shadowAt(vec3 p,vec3 n){                     // four cascades, each fading into the next near its edge
   float an=h21(gl_FragCoord.xy)*6.283,r=1.,k=1.; mat2 R=mat2(cos(an),sin(an),-sin(an),cos(an));
