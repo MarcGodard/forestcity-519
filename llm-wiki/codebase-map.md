@@ -32,6 +32,7 @@ Trust the files over this table when they disagree.
 | `src/renderer.h` | 2 | one vertex format, the "uber" material shader, procedural surfaces, shadows (`GRIDLOCK_GLSL` hook) |
 | `src/signage.h` | 3 | shop signs, posters and tags painted into one atlas |
 | `src/city_pack.h` | 4a | reading `cities/<name>.city`; picking the city (`GRIDLOCK_CITY`) |
+| `src/water.h` | - | London's water places: Fanshawe Dam, the rink, the jets, the bog's boardwalk; also levels the road over the dam as the pack is read |
 | `src/town_words.h` | — | every sign text and spoken line passes through `here()`; a city's `words` override New York's |
 | `src/map.h` | 4 | Midtown's real grid, 34th–60th Street, 12th Avenue to 1st |
 | `src/crossings.h` | — | where streets meet rails: tracks laid flat, how rough each crossing is (wheels, sounds) |
@@ -61,6 +62,7 @@ Trust the files over this table when they disagree.
 | `src/missions.h` | 18 | the twelve jobs and their shared machinery |
 | `src/shopping.h` | — | what the shops of a city pack sell at their doors: food, clothes, cars, repairs |
 | `src/deeds.h` | 11c | good deeds: churches, food for the kitchens, an old lady at a crosswalk |
+| `src/old86.h` | - | the bell of the old steam engine |
 | `src/town_places.h` | — | New York's lists of places re-seated on a city pack's pavements |
 | `src/ink.h` | 19 | flat drawing: lettering, icons, plates |
 | `src/hud.h` | 20 | everything drawn over the picture during play |
@@ -95,6 +97,7 @@ Trust the files over this table when they disagree.
 | `kit_shops.inc` | city-pack shop names over doors; plough banks in winter |
 | `kit_wreck.inc` | holes in walls and heaps of rubble |
 | `kit_homes.inc` | houses for sale to walk into: plan of the rooms, walls, stairs, furniture, the sign on the lawn |
+| `kit_water.inc` | the water places of `water.h` and Engine 86, in real heights; what moves on them is `src/fx_water.inc`, included inside `struct Fx` |
 
 ## Platform layer
 

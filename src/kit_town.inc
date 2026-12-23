@@ -152,7 +152,8 @@
       m.st = townGround(l.k);
       const float y = townY(l.k);
       const uint32_t i0 = (uint32_t)mesh.v.size();
-      for (size_t i = 0; i < l.v.size(); i++) m.vert({l.v[i].x, l.up.empty() ? y : l.up[i] * CURB / 255, l.v[i].y}, {0, l.k == TC_SOFFIT ? -1.f : 1.f, 0}, l.v[i] * (l.k == TC_SETT ? 2.6f : 1.f));
+      const bool peat = l.k == TC_PATH && Waters::bog(t);  // no gravel under a boardwalk
+      for (size_t i = 0; i < l.v.size(); i++) m.st = peat ? townGround(Waters::offWalk(l.v[i]) < 4 ? TC_WOOD : l.k) : m.st, m.vert({l.v[i].x, l.up.empty() ? y : l.up[i] * CURB / 255, l.v[i].y}, {0, l.k == TC_SOFFIT ? -1.f : 1.f, 0}, l.v[i] * (l.k == TC_SETT ? 2.6f : 1.f));
       for (uint32_t i : l.i) mesh.i.push_back(i0 + i);
     };
     for (auto &l : t.layer)
@@ -1806,6 +1807,7 @@
       townBoards(t);
       townLedges(t);
     }
+    waterPlaces(t);
     farView = false;
   }
   // Seen beyond the tiles that are loaded: land by colour, and whatever is tall.

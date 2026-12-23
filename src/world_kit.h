@@ -5,7 +5,7 @@
 //     the player loaded and answers every question about the ground and walls.
 // ============================================================================
 
-enum Surf { SF_ASPHALT, SF_CONCRETE, SF_WOOD, SF_METAL, SF_BRICK, SF_GRASS, SF_DIRT, SF_WATER };
+enum Surf { SF_ASPHALT, SF_CONCRETE, SF_WOOD, SF_METAL, SF_BRICK, SF_GRASS, SF_DIRT, SF_WATER, SF_ICE };
 enum SolidType { SOL_BOX, SOL_WEDGE, SOL_QUARTER, SOL_CYL, SOL_POLY };
 struct Solid {
   SolidType t;
@@ -173,7 +173,7 @@ struct Ground {
 struct Emitter {
   int kind;
   vec3 p;
-};  // 0 hydrant, 1 fountain, 2 steam, 3 food cart smoke, 4 plain fountain plume, 5 lantern, 6 street lamp bulb
+};  // 0 hydrant, 1 fountain, 2 steam, 3 food cart smoke, 4 plain fountain plume, 5 lantern, 6 street lamp bulb, 10 up: water.h
 struct Shop {
   const char *name, *sub;
   unsigned bg, fg, trim;
@@ -504,4 +504,5 @@ struct Kit {
 #include "kit_shops.inc"
 #include "kit_wreck.inc"
 #include "kit_homes.inc"
+#include "kit_water.inc"
 };
