@@ -64,7 +64,7 @@ struct Shopping {
           const TownHouse &h = t.house[n];
           for (auto &s : h.shop) {
             if (!s.sells || s.wall >= (int)h.p.size()) continue;
-            const vec2 a = h.p[(s.wall + 1) % h.p.size()], b = h.p[s.wall], q = a + (b - a) * s.x, d = norm(b - a);
+            const vec2 a = h.p[(s.wall + 1) % h.p.size()], b = h.p[s.wall], d = norm(b - a), q = a + (b - a) * s.x + d * Kit::doorOff(s, len(b - a));
             const vec3 p{q.x - d.y * .9f, gTown.lift(q.x - d.y * .9f, q.y + d.x * .9f) + 1, q.y + d.x * .9f};
             if (len(flat(p - c)) < 150 && !gWrecks.of(Wrecks::id(t, (int)n)).down) door.push_back({p, s.sells, s.name, (uint32_t)(s.name * 2654435761u + (uint32_t)(q.x * 3)), atan2f(d.x, -d.y)});
           }
