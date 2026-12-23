@@ -64,7 +64,7 @@ struct Front {
   bool quit = false, title = true, direct = false, asked = false;
   Tally tally;  // asked: QUIT in the middle of a game wants a second press. direct: the map was opened from the game and closes back into it
   bool shake = true, invert = false;
-  int gain = 2, sky = 0;
+  int gain = 2, sky = 0, season = 0;  // season: 0 by the calendar, else 1 + Env::Season
   float startHour = 17.1f;  // options
   vec2 mouse{-1, -1};
   bool moved = false, press = false, click = false;
@@ -150,18 +150,35 @@ struct Front {
   // ---- what the options do ----
   void apply(float dt) {
     t += dt;
+    gEnv.season = seasonNow();
+    gEnv.snow = gEnv.season == Env::WINTER;
     if (!sky) return;
     auto to = [&](float &v, float w, float k) { v = v < w ? std::min(w, v + k * dt) : std::max(w, v - k * dt); };
     to(gEnv.rain, sky == 2 ? .85f : 0, .25f);
     to(gEnv.wet, sky == 2 ? 1.f : 0, sky == 2 ? .10f : .03f);
     to(gEnv.fog, sky == 3 ? .75f : 0, .15f);
   }
+  // New York stays in the October it was built for, unless told otherwise; a town goes by the date.
+  int seasonNow() const {
+    static const char *const tell = getenv("GRIDLOCK_SEASON");  // 0 .. 3, for pictures
+    if (tell) return atoi(tell) & 3;
+    if (season) return season - 1;
+    if (!gTown.on) return Env::AUTUMN;
+    static const int day = [] {
+      const time_t now = time(nullptr);
+      const tm *q = localtime(&now);
+      return (q->tm_mon + 1) * 100 + q->tm_mday;
+    }();
+    return day < 316 || day >= 1201 ? Env::WINTER : day < 601 ? Env::SPRING : day < 916 ? Env::SUMMER : Env::AUTUMN;
+  }
+  static float dusk() { return std::min(0.f, gEnv.late()) * .55f; }  // the golden hour comes sooner in winter
   static int dayPart(float h) {
     h = fmodf(h + 24, 24.f);
-    return h < 5 ? 6 : h < 7.5f ? 0 : h < 11 ? 1 : h < 14 ? 2 : h < 17.6f ? 3 : h < 19.6f ? 4 : h < 23 ? 5 : 6;
+    const float d = dusk();
+    return h < 5 ? 6 : h < 7.5f - d ? 0 : h < 11 ? 1 : h < 14 ? 2 : h < 17.6f + d ? 3 : h < 19.6f + d ? 4 : h < 23 ? 5 : 6;
   }
   void option(int i, int d) {
-    static const float H[] = {6.2f, 9, 12.5f, 16, 18.4f, 21.3f, .5f};
+    const float H[] = {6.2f - dusk() * 1.2f, 9.2f, 12.5f, 16 + dusk() * .5f, 18.4f + dusk(), 21.3f, .5f};
     if (!d) d = 1;
     tick_(d > 0 ? 1.8f : 1.5f);
     switch (i) {
@@ -185,24 +202,30 @@ struct Front {
         sky = (sky + d + 4) % 4;
         break;
       case 6:
-        sim.on = !sim.on;
+        season = (season + d + 5) % 5;
+        gEnv.season = seasonNow();
         break;
       case 7:
+        sim.on = !sim.on;
+        break;
+      case 8:
         sim.manual = !sim.manual;
         break;
     }
   }
-  static const int OPT_N = 8;
+  static const int OPT_N = 9;
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
-                      *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
+                      *Y[] = {"SPRING", "SUMMER", "AUTUMN", "WINTER"}, *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
     return i == 0   ? snd.music ? "ON" : "OFF"
            : i == 1 ? shake ? "ON" : "OFF"
            : i == 2 ? invert ? "ON" : "OFF"
            : i == 3 ? G[gain]
            : i == 4 ? D[dayPart(title ? startHour : gEnv.hour)]
-           : i == 6 ? sim.on ? "REALISTIC" : "ARCADE"
-           : i == 7 ? !sim.on ? "ARCADE: AUTOMATIC" : sim.manual ? "MANUAL" : "AUTOMATIC"
+           : i == 6 ? season ? Y[season - 1] : fmt("CALENDAR: %s", Y[seasonNow()])
+           : i == 7 ? sim.on ? "REALISTIC" : "ARCADE"
+           : i == 8 ? !sim.on ? "ARCADE: AUTOMATIC" : sim.manual ? "MANUAL" : "AUTOMATIC"
+           : sky == 2 && gEnv.snow > .5f ? "SNOW"
                     : S[sky];
   }
 
@@ -490,7 +513,7 @@ struct Front {
       ink.side(0, 0, W_ * .75f, H, C(Ink::NIGHT, .72f), C(Ink::NIGHT, 0));
     }
     const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? 262 : 160,
-                bh = std::min(H - by - 74, page == OPTIONS ? 98 + OPT_N * 48 - 14.f
+                bh = std::min(H - by - 74, page == OPTIONS ? 98 + OPT_N * 43 - 10.f
                                            : page == STATS ? 404.f
                                                            : 999.f);
     if (title) {
@@ -551,22 +574,22 @@ struct Front {
     Hud::list(tab, x + 26, y + 84, w - 50, h - 92, z);
   }
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Driving", "Gearbox"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_CAR, IC_WRENCH};
+    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox"};
+    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;
     valueX = vx + vw * .5f;
     for (int i = 0; i < OPT_N; i++) {
-      float yy = y + 98 + i * 48;
+      float yy = y + 94 + i * 43;
       bool on = i == opt;
-      if (on) ink.box(x + 18, yy - 21, w - 36, 42, 8, C(0x34313b));
+      if (on) ink.box(x + 18, yy - 20, w - 36, 40, 8, C(0x34313b));
       ink.icon(I[i], x + 46, yy, 23, C(on ? Ink::CAB : Ink::PAPER));
       ink.text(FN_BODY, 21, x + 74, yy, C(Ink::PAPER), N[i]);
       ink.box(vx, yy - 15, vw, 30, 6, C(on ? Ink::CAB : 0x24222a));
       ink.text(FN_CAPS, 17, vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), optValue(i), 0);
       for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 12, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
-      spots.push_back({x + 18, yy - 23, w - 36, 46, 200 + i});
+      spots.push_back({x + 18, yy - 21, w - 36, 42, 200 + i});
     }
   }
   static std::string miles(double m) { return m * 6.2137e-4 < 10 ? fmt("%.2f mi", m * 6.2137e-4) : fmt("%.1f mi", m * 6.2137e-4); }
@@ -766,6 +789,7 @@ void Saves::keep(SaveData &d) const {
   d.invert = front.invert;
   d.gain = front.gain;
   d.sky = front.sky;
+  d.season = front.season;
   d.mute = ears.mute;
   d.view[0] = cam.mode;
   d.view[1] = mcam.mode;
@@ -779,6 +803,7 @@ void Saves::options() const {
   front.invert = d.invert;
   front.gain = d.gain;
   front.sky = d.sky;
+  front.season = d.season;
   ears.mute = d.mute;
   cam.mode = std::min(d.view[0], 2);
   mcam.mode = d.view[1];

@@ -20,6 +20,7 @@ struct Tile {
     GpuMesh m;
     Cooked c;
   } wood[16];
+  GpuMesh bank;  // ploughed snow, made when first wanted
   int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0, prop0 = 0, nprop = 0;
   std::vector<Emitter> emit;
   std::vector<Light> lights;
@@ -553,6 +554,7 @@ struct World {
     t.mesh.free();
     t.glass.free();
     for (auto &w : t.wood) w.m.free();
+    t.bank.free();
     t.emit.clear();
     t.lights.clear();
     t.state = Tile::EMPTY;
@@ -771,6 +773,7 @@ struct World {
   // Hands this frame's static geometry and props to the renderer.
   void draw(vec3 eye, vec3 fwd) {
     clearFelled();
+    int shovel = 1;
     R.statics.clear();
     R.glassy.clear();
     R.fades.clear();
@@ -779,6 +782,14 @@ struct World {
         R.statics.push_back(&t->mesh);
         for (auto &w : t->wood)
           if (w.m.n) R.statics.push_back(&w.m);
+        if (gEnv.snow > .5f && t->kind == TK_TOWN) {
+          if (!t->bank.vb && shovel-- > 0) {  // a millisecond each, so one to a picture
+            Kit k;
+            k.townBanks(gTown.get(t->a, t->b));
+            t->bank.commit(cook(k.mesh, 32));
+          }
+          if (t->bank.n && gTime - t->swap > SWAP) R.statics.push_back(&t->bank);
+        }
         if (float k = (gTime - t->swap) / SWAP; k < 1 && t->far.n) {
           k = t->going ? 1 - sat(k) : sat(k);
           R.fades.push_back({&t->mesh, k, false});
@@ -800,7 +811,7 @@ struct World {
         float L = len(d);
         if (L > 210 || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30 && !gBehind)) continue;
         mat4 X = mAt(q.p, q.yaw);
-        if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X);
+        if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X, {1, 1, 1, -1});
         if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);
         if (q.own >= 0 && L < 130)
           if (const GpuMesh *m = ownMesh(q.own)) R.inst(m, X);
@@ -810,7 +821,7 @@ struct World {
     if (gEnv.lamps())
       for (auto &e : emit)
         if (e.kind == 6) R.lamp(e.p);
-    R.statVer = version;
+    R.statVer = version * 4 + gEnv.season;  // bare trees throw other shadows
   }
 };
 static World W;
