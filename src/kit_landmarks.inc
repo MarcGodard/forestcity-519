@@ -330,6 +330,7 @@
   void townCyl(const TownHouse &h, const TownLook &k, bool fine) {
     const std::vector<float> c = k.nums("cyl");
     for (size_t i = 0; i + 5 < c.size(); i += 6) {
+      if (Waters::onDam({c[i], c[i + 1]})) continue;  // the piers are in kit_water.inc
       const vec3 p{c[i], CURB + c[i + 3], c[i + 1]}, q{c[i], CURB + c[i + 4], c[i + 1]};
       const float r = c[i + 2];
       const int kind = (int)c[i + 5];

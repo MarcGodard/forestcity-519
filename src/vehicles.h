@@ -5333,7 +5333,8 @@ struct Fx {
       }
     const vec3 water{.90f, .95f, 1.f}, steam{1.f, .985f, .965f};
     for (auto &e : W.emit) {
-      if (len(e.p - s.pos) > 95) continue;
+      if (e.kind >= Waters::E_JET) waterSpray(e, s.pos, dt);
+      if (e.kind >= Waters::E_JET || len(e.p - s.pos) > 95) continue;
       if (e.kind == 0) {  // open hydrant: loose drops around the jet, mist, and the splash on the road
         for (int i = rate(0, 420, dt); i > 0; i--) {
           vec3 v{r.r(-.50f, .50f), r.r(1.2f, 2.6f), r.r(4.4f, 6.1f)};
@@ -5482,8 +5483,13 @@ struct Fx {
       ta = t;
     }
   }
+#include "fx_water.inc"
   void streams(const View &v, vec3 f) {
     for (auto &e : W.emit) {
+      if (e.kind >= Waters::E_JET) {
+        waterStreams(e, v, f);
+        continue;
+      }
       vec3 d = e.p - v.eye;
       float L = len(d);
       if (L > 110 || dot(d, f) < -5) continue;
