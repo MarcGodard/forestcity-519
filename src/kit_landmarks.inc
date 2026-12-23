@@ -1198,7 +1198,7 @@
           MB m = mb();
           m.st = S(0x9aa0a2, M_METAL, .45f, 0, .6f);
           m.cyl(q, q + vec3{0, 3.05f, 0}, .03f, .03f, 8);
-          solid(SOL_CYL, q, {.05f, 0, .05f}, 0, 0, 3.1f, 3.1f, SF_METAL, true);
+          // no solid: it could not fall with its names baked in, and a post this thin must not stop a car
           const mat4 X = mAt(q, atan2f(d.z, d.x));
           const std::string a = streetBrief(r.name), b = streetBrief(other);
           for (float f : {-1.f, 1.f}) {
