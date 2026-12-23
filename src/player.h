@@ -14,6 +14,7 @@ static Look crewOf(const Vehicle &c) {
   o.col = c.col;
   return driverLook(o);
 }  // the person seen at the controls, for when he is pulled out
+static void nightInCells();  // game.h, once everything it tidies is known
 struct Player {
   // ---- state ----
   enum Act { A_MOVE, A_AIR, A_LAND, A_ROLL, A_CLIMB, A_VAULT, A_FENCE, A_HIT };
@@ -623,6 +624,7 @@ struct Player {
     }
     float k = !ground ? 3.5f : w > .1f ? 22 : 17;
     if (slope.y < .72f) k = 5;
+    if (ground && Waters::onIce(hero.p)) k = w > .1f ? 3.2f : .9f;
     vec3 dv = to - hv;
     float l = len(dv);
     hv += l > k * dt ? dv * (k * dt / l) : dv;
@@ -1341,7 +1343,8 @@ struct Player {
   vec3 handle(const Vehicle &c, float open) const {
     const VehSpec &s = c.s();
     float a = open * 1.12f * side;
-    vec3 hinge{s.door.x + .52f, s.cy + .10f, side * s.half.z}, h{-.92f, 0, .02f * side};
+    const float kx = gFit[c.kind].x;
+    vec3 hinge{s.door.x + .52f * kx, s.cy + .10f, side * s.half.z}, h{-.92f * kx, 0, .02f * side};
     return c.at(hinge + vec3{h.x * cosf(a) - h.z * sinf(a) * side, 0, h.z * cosf(a) - h.x * sinf(a)});
   }
   // Halfway in: bent under the roof with the inner leg already inside, or a leg over the saddle.
@@ -2000,10 +2003,7 @@ struct Player {
     vec3 p = freeNear(q.p, q.p.y + 1.2f);
     toFoot(p, q.yaw);
     board = true;
-    if (law) {  // a night in the cells, whatever the hour he was brought in
-      gEnv.pass((24 - gEnv.hour + 9) * 60);
-      gDash.say("RELEASED", "You spent the night in the cells. It is nine in the morning.", 0xe8e4da, 4);
-    }
+    if (law) nightInCells();
   }
   // What a crash does to him goes by the speed his car really loses in the moment after it, not by how fast it met whatever was in the way.
   struct Knock {
@@ -4652,7 +4652,8 @@ void Police::draw(MB &b, const Snap &s, const View &v) {
       MB m(&t);
       m.st = S(0xffffff, M_SIGN, .45f);
       const VehSpec &sp = VEH[van ? VK_VAN : VK_SUV];
-      const vec3 c{van ? -1.0f : -.15f, sp.cy + (van ? .22f : -.07f), sp.half.z + (van ? .05f : .02f)}, h{van ? 1.42f : .95f, van ? .345f : .23f, 0};
+      const vec3 fit = gFit[van ? VK_VAN : VK_SUV], c{(van ? -1.0f : -.15f) * fit.x, sp.cy + (van ? .22f : -.07f) * fit.y, sp.half.z + (van ? .05f : .02f)},
+          h{(van ? 1.42f : .95f) * fit.x, (van ? .345f : .23f) * fit.y, 0};
       const vec4 u = LawSigns::side;
       const int NX = 14, NY = 4;
       for (float z : {-1.f, 1.f})

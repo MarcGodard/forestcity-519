@@ -32,8 +32,10 @@ Trust the files over this table when they disagree.
 | `src/renderer.h` | 2 | one vertex format, the "uber" material shader, procedural surfaces, shadows (`GRIDLOCK_GLSL` hook) |
 | `src/signage.h` | 3 | shop signs, posters and tags painted into one atlas |
 | `src/city_pack.h` | 4a | reading `cities/<name>.city`; picking the city (`GRIDLOCK_CITY`) |
+| `src/water.h` | - | London's water places: Fanshawe Dam, the rink, the jets, the bog's boardwalk; also levels the road over the dam as the pack is read |
 | `src/town_words.h` | — | every sign text and spoken line passes through `here()`; a city's `words` override New York's |
 | `src/map.h` | 4 | Midtown's real grid, 34th–60th Street, 12th Avenue to 1st |
+| `src/crossings.h` | — | where streets meet rails: tracks laid flat, how rough each crossing is (wheels, sounds) |
 | `src/wreck.h` | — | which buildings of a city pack are broken into or have come down |
 | `src/world_kit.h` | 5 | tiles built on worker threads; `struct Kit`, assembled from the `kit_*.inc` files |
 | `src/world_stream.h` | — | the loaded city: streaming tiles, lawn trees and fences per 64 m square |
@@ -42,14 +44,17 @@ Trust the files over this table when they disagree.
 | `src/vehicles.h` | 7 | cars, trucks, motorcycles, bicycles: one description and state (≈7,200 lines) |
 | `src/live_radio.h` | — | a city's real stations, beside its pack (`cities/<name>.radio`) |
 | `src/audio.h` | 8 | all synthesised sound and the music (≈6,300 lines) |
+| `src/living_sounds.inc` | 8 | goose, hiss, train horn and wheels, inside `struct Foley` |
 | `src/sim.h` | — | driving-realism settings for the player's car |
 | `src/crash.h` | 9 | rigid bodies on sprung wheels with a deformable node lattice: driving and crashing |
+| `src/trains.h` | — | trains of a city pack by date and hour: timetable with its sources, lines traced along the tracks, consists, gates and bell of the level crossings, where traffic waits, the holiday train |
 | `src/drivers.h` | 10 | computer drivers (`Pilot`) chasing, fleeing, racing |
 | `src/street_life.h` | 11 | the crowd: who is out, where they go, what they do |
 | `src/street_talk.inc` | 11 | what people say in a city pack (polite Londoners), in place of the New York lines in `street_life.h` |
 | `src/police.h` | 12 | wanted stars, officers, roadblocks, helicopter |
 | `src/skating.h` | 13 | 120 Hz skateboard simulation and tricks |
 | `src/player.h` | 14 | the player on foot, swimming, climbing, fighting, entering vehicles (≈5,200 lines) |
+| `src/wildlife.h` | — | geese of the river parks, squirrels, the December lights in Victoria Park, the player and a train; the birds sit behind the pigeons in `Snap::bird` |
 | `src/replay.h` | 15 | every tick recorded; Z replays; cameras |
 | `src/traffic.h` | 16 | road traffic: who appears where, which are real cars, junctions |
 | `src/places.h` | 17 | pickups, lost tapes, stunt jumps, spray shops, stalls |
@@ -57,12 +62,14 @@ Trust the files over this table when they disagree.
 | `src/missions.h` | 18 | the twelve jobs and their shared machinery |
 | `src/shopping.h` | — | what the shops of a city pack sell at their doors: food, clothes, cars, repairs |
 | `src/deeds.h` | 11c | good deeds: churches, food for the kitchens, an old lady at a crosswalk |
+| `src/old86.h` | - | the bell of the old steam engine |
 | `src/town_places.h` | — | New York's lists of places re-seated on a city pack's pavements |
 | `src/ink.h` | 19 | flat drawing: lettering, icons, plates |
 | `src/hud.h` | 20 | everything drawn over the picture during play |
 | `src/city_plan.h` | 21 | the whole-city map drawing (M) |
 | `src/homes.h` | 21b | houses for sale: price, listing card, buying, sleeping there, sold signs, where his car waits |
 | `src/casino.h` | 11d | slots, blackjack and roulette in the casino hall, for the money in his pocket |
+| `src/carvings.h` | 11e | the line each carving and animal of `kit_odd.inc` says to a player on foot |
 | `src/saves.h` | 22 | the save file |
 | `src/wire.h` | 25 | WebSocket client on its own thread; TLS from the system's libssl by dlopen |
 | `src/net.h` | 26 | multiplayer: other players and their cars, shared wreckage, chat, sign-in. Bytes match `src/protocol.js` in forestcity-519-server; `GRIDLOCK_SERVER` names another server |
@@ -92,6 +99,8 @@ Trust the files over this table when they disagree.
 | `kit_wreck.inc` | holes in walls and heaps of rubble |
 | `kit_roadside.inc` | signs over the 401 and before it, high masts, noise walls out of surveyed fences, road works on Wellington, the signal bridge at Hale, bare walls of big stores, halls of other faiths |
 | `kit_homes.inc` | houses for sale to walk into: plan of the rooms, walls, stairs, furniture, the sign on the lawn |
+| `kit_odd.inc` | what only Londoners know: Hamilton Road tree trunk carvings, metal rhino, sea lion, metal trees, bicycle on a bus shelter, beaver fence; `Clay` skins smoothly joined lumps |
+| `kit_water.inc` | the water places of `water.h` and Engine 86, in real heights; what moves on them is `src/fx_water.inc`, included inside `struct Fx` |
 
 ## Platform layer
 

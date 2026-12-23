@@ -9,12 +9,12 @@ Pages already here are not asked for again; delete the .part folder of a layer t
 import concurrent.futures as F, json, os, sys, time, urllib.parse, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-KEEP = ("Elevation", "VolumeCount", "MaxSpeed", "WallType", "SignCode", "PublicCartoSymbolType", "SidewalkType", "Rotation", "PoleMaterial", "Year")
+KEEP = ("Elevation", "VolumeCount", "MaxSpeed", "WallType", "SignCode", "PublicCartoSymbolType", "SidewalkType", "Rotation", "PoleMaterial", "Year", "Diameter", "CommonName")
 
 
 def ask(url, tries=5, **q):
     q["f"] = "json"
-    r = urllib.request.Request(url + "/query?" + urllib.parse.urlencode(q), headers={"User-Agent": "gridlock-map-tool/1.0"})
+    r = urllib.request.Request(url + "/query?" + urllib.parse.urlencode(q), headers={"User-Agent": "Mozilla/5.0 (compatible; reference-viewer)"})
     for n in range(tries):
         try:
             d = json.load(urllib.request.urlopen(r, timeout=60))

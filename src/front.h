@@ -667,6 +667,7 @@ struct Front {
     Ink::Dim in(ink, smooth(0, .12f, pageT));
     ink.plate(bx, by, bw, bh, .88f, 12);
     if (page == KEYS) keys(bx, by, bw, bh);
+    optRow = std::min(43.f, (bh - 118) / (OPT_N - 1));
     if (page == OPTIONS) options(bx, by, bw);
     if (page == STATS) stats(bx, by, bw);
     if (page == ONLINE) lobby(bx, by, bw);
@@ -699,6 +700,7 @@ struct Front {
     while (z > 11 && Hud::list(tab, 0, 0, w - 50, h - 92, z, false) > h - 92) z -= .5f;
     Hud::list(tab, x + 26, y + 84, w - 50, h - 92, z);
   }
+  float optRow = 43;  // closer together where the plate is cut short by the picture
   void options(float x, float y, float w) {
     static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture"};
     static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE};
@@ -707,15 +709,15 @@ struct Front {
     const float vw = 236, vx = x + w - vw - 30;
     valueX = vx + vw * .5f;
     for (int i = 0; i < OPT_N; i++) {
-      float yy = y + 94 + i * 43;
+      float yy = y + 94 + i * optRow;
       bool on = i == opt;
-      if (on) ink.box(x + 18, yy - 20, w - 36, 40, 8, C(0x34313b));
+      if (on) ink.box(x + 18, yy - optRow * .5f + 1.5f, w - 36, optRow - 3, 8, C(0x34313b));
       ink.icon(I[i], x + 46, yy, 23, C(on ? Ink::CAB : Ink::PAPER));
       ink.text(FN_BODY, 21, x + 74, yy, C(Ink::PAPER), N[i]);
       ink.box(vx, yy - 15, vw, 30, 6, C(on ? Ink::CAB : 0x24222a));
       ink.text(FN_CAPS, 17, vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), optValue(i), 0);
       for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 12, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
-      spots.push_back({x + 18, yy - 21, w - 36, 42, 200 + i});
+      spots.push_back({x + 18, yy - optRow * .5f, w - 36, optRow, 200 + i});
     }
   }
   static std::string miles(double m) { return m * 6.2137e-4 < 10 ? fmt("%.2f mi", m * 6.2137e-4) : fmt("%.1f mi", m * 6.2137e-4); }

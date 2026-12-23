@@ -718,9 +718,9 @@
     });
   }
 
-  void greyLamp(int arms) {  // nine metres of galvanised steel, an arm over the road or one to each side
+  void greyLamp(int arms, unsigned col = 0xa8b0b4) {  // nine metres of galvanised steel, an arm over the road or one to each side
     MB m = mb();
-    const Finish G = S(0xa8b0b4, M_METAL, .5f, 0, .4f);
+    const Finish G = S(col, M_METAL, .5f, 0, .4f);
     m.st = G;
     m.cyl({0, 0, 0}, {0, 8.3f, 0}, .1f, .06f, 10);
     for (int k = 0; k < arms; k++) {
@@ -1150,6 +1150,67 @@
     vec3 f = yawDir(yaw), r{-f.z, 0, f.x}, c{x, 0, z};
     solid(SOL_BOX, c + r * .5f, {2.05f, 0, .12f}, yaw, 0, 2.6f, 2.6f, SF_METAL, true);
     solid(SOL_BOX, c + f * 2.f, {.08f, 0, .62f}, yaw, 0, 2.6f, 2.6f, SF_METAL, true);
+  }
+  // Those of a city pack, their open side -z like the one above. The poster of an end hangs on the prop's tag.
+  void townShelter(bool core) {
+    const float W = core ? 1.75f : 2, D = core ? .7f : .6f, H = core ? 2.25f : 2.1f;
+    MB m = mb();
+    const Finish frame = core ? S(0x1c1e20, M_METAL, .5f, 0, .3f) : S(0xa4aaac, M_METAL, .5f, 0, .4f);
+    m.st = frame;
+    for (float x : {-W, W})
+      for (float z : {-D, D}) core ? m.bbox({x - .05f, 0, z - .05f}, {x + .05f, H, z + .05f}, 12) : m.cyl({x, 0, z}, {x, H, z}, .05f, .05f, 7, false);
+    m.box({0, .5f, .35f}, {1.3f, .03f, .18f});
+    for (float x : {-1.f, 1.f}) m.box({x, .25f, .35f}, {.03f, .25f, .03f});
+    if (core) {
+      const float X = 2.1f, Z = 1.2f, y = H + .14f, r = .9f, t = y + .7f;
+      m.bbox({-X, H, -Z}, {X, y, Z}, 8);
+      const auto arch = [&](vec3 a, vec3 b) {  // bars in a pane: a sill, two uprights, a bow between them
+        const vec3 d = norm(b - a), Y{0, 1, 0};
+        const float w = len(b - a) * .5f - .1f;
+        const vec3 c = (a + b) * .5f;
+        m.cyl(a + Y * .75f, b + Y * .75f, .02f, .02f, 4, false);
+        for (float s : {-1.f, 1.f}) m.cyl(c + d * (s * w) + Y * .12f, c + d * (s * w) + Y * 1.6f, .018f, .018f, 4, false);
+        for (int i = 0; i < 5; i++) {
+          const float p = PI * i / 5, q = PI * (i + 1) / 5;
+          m.cyl(c + d * (cosf(p) * w) + Y * (1.6f + sinf(p) * .5f), c + d * (cosf(q) * w) + Y * (1.6f + sinf(q) * .5f), .018f, .018f, 4, false);
+        }
+      };
+      for (int i = 0; i < 3; i++) arch({-W + i * W / 1.5f, 0, D}, {-W + (i + 1) * W / 1.5f, 0, D});
+      for (float s : {-W / 3, W / 3}) m.bbox({s - .03f, 0, D - .03f}, {s + .03f, H, D + .03f}, 12);
+      arch({-W, 0, -D}, {-W, 0, D});
+      arch({W, 0, -D}, {W, 0, D});
+      m.st = S(0x6e7274, M_PLAIN, .5f);
+      m.quad({-X, y, Z}, {X, y, Z}, {r, t, 0}, {-r, t, 0});
+      m.quad({X, y, -Z}, {-X, y, -Z}, {-r, t, 0}, {r, t, 0});
+      for (float s : {-1.f, 1.f}) m.quad({s * X, y, s * Z}, {s * X, y, -s * Z}, {s * r, t, 0}, {s * r, t, 0});
+    } else {
+      const float X = W + .25f, Z = D + .25f;
+      const auto at = [&](int i, float x) { return vec3{x, H + sinf(PI * i / 6) * .45f, -cosf(PI * i / 6) * Z}; };
+      for (float z : {-Z, Z}) m.bbox({-X, H - .06f, z - .03f}, {X, H + .02f, z + .03f});
+      for (float x : {-X, X}) {
+        m.bbox({x - .03f, H - .06f, -Z}, {x + .03f, H, Z});
+        for (int i = 0; i < 6; i++) m.cyl(at(i, x), at(i + 1, x), .03f, .03f, 4, false);
+      }
+      m.st = S(0xc8ccca, M_PLAIN, .4f);
+      for (int i = 0; i < 6; i++) {
+        const vec3 a = at(i, -X), b = at(i, X), c = at(i + 1, X), d = at(i + 1, -X);
+        m.quad(d, c, b, a), m.quad(a, b, c, d);
+        for (vec3 p : {a, b}) {  // the ends
+          const vec3 q = p.x < 0 ? d : c, u{p.x, H, p.z}, v{p.x, H, q.z};
+          m.quad(u, v, q, p), m.quad(v, u, p, q);
+        }
+      }
+    }
+    const float t = .012f;
+    m.st = S(0x2458a8, M_PLAIN, .5f);  // tape, so that nobody walks into the glass
+    m.bbox({-W, 1.1f, D - t}, {W, 1.16f, D + t}, 3);
+    for (float x : {-W, W}) m.bbox({x - t, 1.1f, -D}, {x + t, 1.16f, D}, 48);
+    MB g(&glass);
+    g.st = S(0x8fb0a8, M_PANE, .1f);
+    g.quad({-W, .2f, D}, {W, .2f, D}, {W, H - .1f, D}, {-W, H - .1f, D});
+    for (float x : {-W, W}) g.quad({x, .2f, -D}, {x, .2f, D}, {x, H - .1f, D}, {x, H - .1f, -D});
+    solid(SOL_BOX, {0, 0, D - .05f}, {W + .05f, 0, .1f}, 0, 0, 2.6f, 2.6f, SF_METAL, true);
+    for (float x : {-W, W}) solid(SOL_BOX, {x, 0, 0}, {.08f, 0, D}, 0, 0, 2.6f, 2.6f, SF_METAL, true);
   }
   static void cartWheel(MB &m, vec3 h, float q) {  // pressed steel disc with holes and a red hub cap, on the outer face of a tyre; q is the side
     vec3 d{0, 0, q * .006f};

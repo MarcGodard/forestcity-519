@@ -7,6 +7,7 @@
 //      drives waits outside. Every offer is made up.
 // ============================================================================
 
+static void estate_wake();
 struct Homes {
   std::vector<std::string> deeds;  // "x z paid": front door and down payment, the one he lives in last. Not an index: a new bake deals them anew
   int card = -1, first = -1;       // whose card is up; where theirs begin in chart.fixed
@@ -112,7 +113,90 @@ struct Homes {
     paint();
     live(deeds.empty() ? -1 : find(deeds.back()));
   }
+  // ---- lying down and sitting down: he is seen from a corner of the room, any key gets him up ----
+  struct Pause {
+    int kind = 0;  // 1 a nap, 2 the night, 3 the toilet
+    float t = 0;
+    vec3 p, way, cam;
+  } idle;
+  bool keys(const Input &in) {
+    if (!idle.kind) return false;
+    if (idle.t > .6f && (in.hit[K_UP] || in.hit[K_DOWN] || in.hit[K_LEFT] || in.hit[K_RIGHT] || in.hit[K_ACT] || in.hit[K_OLLIE])) idle.kind = 0;
+    return true;
+  }
+  void lounge(float dt) {
+    if (idle.kind) {
+      idle.t += dt;
+      if (hero.dead || hero.busted || hero.mode != PM_FOOT || hero.heat > 0) idle.kind = 0;
+      if (idle.kind == 3 && idle.t > 4.5f) {
+        static const char *say[] = {"Much better.", "That was overdue.", "Seat down, please.", "Out of paper. Naturally."};
+        snd.play(SX_SPLASH, .7f, 0, .8f);
+        gDash.hint(say[(int)gTime % 4], 2.5f);
+        hero.stamina = 1, idle.kind = 0;
+      } else if (idle.kind && idle.kind < 3 && idle.t > 3 && idle.t - dt <= 3)
+        places.dip([this, night = idle.kind == 2] {
+          if (!idle.kind) return;  // got up, or was got at, before it was dark
+          if (!together()) gEnv.pass(night ? 360 : 60);  // with others about the clock is everybody's
+          hero.hp = night ? 1 : std::min(1.f, hero.hp + .4f), hero.stamina = 1;
+          estate_wake();
+          gDash.say(night ? "GOOD MORNING" : "A GOOD NAP", together() ? "The others did not wait." : fmt("It is %d:%02d.", (int)gEnv.hour % 12 ? (int)gEnv.hour % 12 : 12, (int)(fmodf(gEnv.hour, 1) * 60)), MINE, 3);
+        });
+      return;
+    }
+    if (hero.mode != PM_FOOT || hero.dead || hero.busted) return;
+    for (size_t i = 0; i < all().size(); i++) {
+      const Kit::Home &h = all()[i];
+      vec3 q, p, way;
+      if (len(h.door - vec2{hero.p.x, hero.p.z}) > 25) continue;
+      const int fl = h.inside(hero.p, q) - 1;
+      if (fl < 0) continue;
+      for (auto &r : h.room) {
+        if (r.fl != fl || !h.spot(r, p, way)) continue;
+        const bool bed = r.kind == Kit::HR_BED;
+        const vec3 mid = bed ? p - way * .9f : p;
+        if (len(flat(mid - hero.p)) > (bed ? 1.45f : 1.1f) || q.x < r.x0 || q.x > r.x1 || r.right() != (q.z > 0)) continue;
+        const bool night = bed && owns((int)i);
+        if (hero.heat > 0) return gDash.hint("Not with the police behind you.", .2f);
+        gDash.hint(night ? "E: sleep six hours in your own bed" : bed ? "E: try the bed, one hour" : "E: use the toilet", .2f);
+        if (!gKeys.act) return;
+        gKeys.act = false;
+        const vec3 head = mid + vec3{0, .9f, 0};
+        idle = {bed ? night ? 2 : 1 : 3, 0, p, way, head};
+        float best = 0;  // the corner that sees most
+        for (float x : {r.x0 + .3f, r.x1 - .3f})
+          for (float z : {r.z0 + .3f, r.z1 - .3f}) {
+            const vec3 d = h.at(x, Kit::Home::fy(fl) + 2.2f, z) - head;
+            const float l = len(d), k = std::min(l, W.ray(head, d / l, l + .2f) - .2f);
+            if (k > best) best = k, idle.cam = head + d / l * k;
+          }
+        return;
+      }
+    }
+  }
+  void write(Snap &s) const {
+    if (!idle.kind) return;
+    NpcS n;
+    n.id = 0;
+    n.pose = idle.kind == 3 ? PK_SIT : PK_NONE;
+    n.p = idle.p, n.yaw = atan2f(idle.way.z, idle.way.x);
+    Skel k = npcSkel(n, player.look, s);
+    if (idle.kind < 3) {  // the standing man laid on his back
+      const vec3 f = idle.way, o{-f.z, 0, f.x};
+      const float tall = k.j[J_HEAD].y - n.p.y;
+      for (vec3 &j : k.j) {
+        const vec3 d = j - n.p;
+        j = idle.p + f * (d.y - tall) + vec3{0, .13f + dot(d, f), 0} + o * dot(d, o);
+      }
+    }
+    s.sk = k;
+    s.flags &= ~SNF_BOARD, s.item = 0;
+  }
+  void film(View &v) const {
+    if (!idle.kind) return;
+    v.eye = idle.cam, v.at = (idle.kind < 3 ? idle.p - idle.way * .8f : idle.p + vec3{0, .7f, 0}), v.fov = 1.25f, v.roll = 0;
+  }
   void step(float dt) {
+    lounge(dt);
     if (back > 0) places.pay(back, "Your old house is off the map. Your down payment came back."), back = 0;
     int at = -1;
     if (hero.mode == PM_FOOT && !hero.dead && !hero.busted)
@@ -205,3 +289,4 @@ struct Homes {
   }
 };
 static Homes estate;
+static void estate_wake() { estate.idle.kind = 0; }

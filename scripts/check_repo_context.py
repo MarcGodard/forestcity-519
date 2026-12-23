@@ -332,7 +332,6 @@ def validate_wiki(bundle: Path = WIKI) -> None:
         index_data, _ = frontmatter(root_index)
         if index_data.get("okf_version") != "0.3":
             errors.append(f'{name}/index.md: expected okf_version: "0.3"')
-        # license is left out on purpose: the repository declares none (llm-wiki/open-questions.md Q3).
         for key in ("title", "description"):
             if not index_data.get(key):
                 errors.append(f"{name}/index.md: missing bundle metadata {key!r}")

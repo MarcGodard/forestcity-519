@@ -105,6 +105,7 @@
   }
   std::vector<Church> steps;  // in and round the tile being built
   bool doorstep(vec2 p) const {  // on the way into one of them: no hedge grows here, whatever the map says
+    if (Waters::keepOff(p)) return true;
     for (auto &c : steps) {
       const vec2 q = c.local({p.x, 0, p.y});
       if (c.inside(q)) return true;

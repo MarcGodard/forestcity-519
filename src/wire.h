@@ -9,6 +9,7 @@
 #include <netdb.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <signal.h>
 #include <sys/random.h>
 #include <sys/socket.h>
 
@@ -67,6 +68,8 @@ struct Wire {
     for (int f : wake) fcntl(f, F_SETFL, O_NONBLOCK), fcntl(f, F_SETFD, FD_CLOEXEC);
     state = CALLING;
     th = std::thread([this, url] {
+      sigset_t pipes;  // OpenSSL writes without MSG_NOSIGNAL
+      sigemptyset(&pipes), sigaddset(&pipes, SIGPIPE), pthread_sigmask(SIG_BLOCK, &pipes, nullptr);
       run(url);
       if (ssl) tls.free(ssl), ssl = nullptr;
       if (sock >= 0) ::close(sock), sock = -1;
@@ -157,9 +160,25 @@ struct Wire {
     return e == 2 || e == 3 ? 0 : -1;
   }
   bool reach(const std::string &host, const std::string &port) {
-    addrinfo want = {}, *all = nullptr;
-    want.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(host.c_str(), port.c_str(), &want, &all)) return fail("The server cannot be found. Is this computer online?"), false;
+    // Looking up a name cannot be interrupted and may take many seconds offline: a thread nobody waits for does it.
+    struct Look {
+      std::atomic<int> done{0};  // 1 found, 2 not
+      addrinfo *all = nullptr;
+      ~Look() {
+        if (all) freeaddrinfo(all);
+      }
+    };
+    const auto l = std::make_shared<Look>();
+    std::thread([l, host, port] {
+      addrinfo want = {};
+      want.ai_socktype = SOCK_STREAM;
+      const bool bad = getaddrinfo(host.c_str(), port.c_str(), &want, &l->all);
+      if (bad) l->all = nullptr;
+      l->done = bad ? 2 : 1;
+    }).detach();
+    while (!l->done && !stop) usleep(10000);
+    addrinfo *all = l->done ? l->all : nullptr;
+    if (!all) return fail("The server cannot be found. Is this computer online?"), false;
     for (addrinfo *a = all; a && !stop; a = a->ai_next) {
       sock = ::socket(a->ai_family, a->ai_socktype, a->ai_protocol);
       if (sock < 0) continue;
@@ -171,14 +190,11 @@ struct Wire {
       setsockopt(sock, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes);
 #endif
       socklen_t len = sizeof bad;
-      if (!::connect(sock, a->ai_addr, a->ai_addrlen) || (errno == EINPROGRESS && await(POLLOUT, 6000) && !getsockopt(sock, SOL_SOCKET, SO_ERROR, &bad, &len) && !bad)) {
-        freeaddrinfo(all);
+      if (!::connect(sock, a->ai_addr, a->ai_addrlen) || (errno == EINPROGRESS && await(POLLOUT, 6000) && !getsockopt(sock, SOL_SOCKET, SO_ERROR, &bad, &len) && !bad))
         return true;
-      }
       ::close(sock);
       sock = -1;
     }
-    freeaddrinfo(all);
     return fail("The server does not answer."), false;
   }
   bool secure(const std::string &host) {
@@ -187,6 +203,7 @@ struct Wire {
     if (!ssl) return false;
     tls.fd(ssl, sock);
     tls.ctrl(ssl, 55, 0, (void *)host.c_str());  // SSL_CTRL_SET_TLSEXT_HOSTNAME
+    tls.ctrl(ssl, 33, 3, nullptr);                // SSL_CTRL_MODE: a write may be part done, and be tried again from another place
     if (!tls.host(ssl, host.c_str())) return false;
     for (int i = 0; i < 200 && !stop; i++) {
       const int k = tls.connect(ssl);

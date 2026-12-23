@@ -1,6 +1,6 @@
   // ---- the roadside of a city pack as one knows it from driving: signs over the 401, high masts, noise walls, road works on Wellington, the signal bridge on
   // Dundas, big stores and halls of other faiths. Hooks: townTile, townFences, townBlock, townKnown. Heights here are of the world, not above the ground. ----
-  static bool offRoad(vec2 q, float room) {  // no road, whatever its height, within room of it
+  static bool clearOfRoads(vec2 q, float room) {  // no road, whatever its height, within room of it
     if (q.x < gTown.x0 || q.y < gTown.z0 || q.x >= gTown.x1 || q.y >= gTown.z1) return false;
     for (int id : gTown.roadsIn[(size_t)gTown.iz(q.y) * gTown.nx + gTown.ix(q.x)]) {
       const TownRoad &r = gTown.road[id];
@@ -11,7 +11,7 @@
     }
     return true;
   }
-  static bool offHouse(vec2 q, float room) {
+  static bool clearOfHouses(vec2 q, float room) {
     for (auto &h : gTown.get(gTown.ix(q.x), gTown.iz(q.y)).house) {
       bool in = false;
       for (size_t i = 0, n = h.p.size(); i < n; i++) {
@@ -113,7 +113,7 @@
       for (float o = from; o <= to; o += .25f) {
         const vec2 q{p.x + right.x * o, p.z + right.z * o};
         const TownClass k = gTown.at(q.x, q.y);
-        if (k != TC_WATER && (pass || !Town::low(k)) && offRoad(q, room) && offHouse(q, 1)) return o;
+        if (k != TC_WATER && (pass || !Town::low(k)) && clearOfRoads(q, room) && clearOfHouses(q, 1)) return o;
       }
     return 0;
   }
@@ -146,7 +146,7 @@
             if (s.kind == 'b') {
               float at = 0;  // over the other side
               for (float k = M; k < 50 && !at; k += .5f)
-                if (!offRoad({f.p.x + left.x * k, f.p.z + left.z * k}, 0)) at = k;
+                if (!clearOfRoads({f.p.x + left.x * k, f.p.z + left.z * k}, 0)) at = k;
               const float L = at > 0 ? postAt(f.p, left, at + 1, at + 26, .8f) : 0;
               if (L <= 0) continue;
               f.post.push_back(-L), f.left = -(at + f.hw);
@@ -176,7 +176,7 @@
             const float gap = bd - ramp->hw - main->hw;
             if (gap < 3 || gap > 12) continue;
             const vec3 c = flat(q) + norm(to - flat(q)) * (ramp->hw + gap * .5f);
-            if (!offRoad({c.x, c.z}, 1.1f)) continue;
+            if (!clearOfRoads({c.x, c.z}, 1.1f)) continue;
             o.gore.push_back({{c.x, gTown.lift(c), c.z}, d, no});
             set = true;
           }
@@ -196,7 +196,7 @@
             for (float off = r.hw + 8; off < r.hw + 26; off += 1.5f) {
               const vec2 c{q.x + right.x * off, q.z + right.z * off};
               const TownClass w = gTown.at(c.x, c.y);
-              if (Town::low(w) || w == TC_WATER || !offRoad(c, 3) || !offHouse(c, 4)) continue;
+              if (Town::low(w) || w == TC_WATER || !clearOfRoads(c, 3) || !clearOfHouses(c, 4)) continue;
               o.mast.push_back({c.x, gTown.lift(c.x, c.y), c.y});
               break;
             }
@@ -517,7 +517,7 @@
   static bool walled(const TownTile::Fence &q) { return !noiseWalls().has.empty() && noiseWalls().has.count(NoiseWalls::key(q.a, q.b)); }
   void townNoise(const TownTile &t, bool fine) {
     const int tile = gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1);
-    static const unsigned face[] = {0x8c4c38, 0xb6a68a, 0x7e837a, 0x5e463a}, trim[] = {0xb8ab98, 0xc4b8a0, 0x989c94, 0x74594a};
+    static const unsigned face[] = {0x74493a, 0xaa9c84, 0x7e837a, 0x58443a}, trim[] = {0xb8ab98, 0xc4b8a0, 0x989c94, 0x74594a};
     static const float high[] = {2.25f, 2.2f, 2.6f, 2.35f};
     for (auto &q : noiseWalls().in[tile]) {
       const vec2 d = q.b - q.a;
@@ -530,7 +530,7 @@
         for (vec2 g : {a + (b - a) * .1f, c, a + (b - a) * .9f})
           for (float s : {-1.f, 1.f}) {
             const TownClass k = gTown.at(g.x + w.x * s, g.y + w.y * s);
-            way |= Town::low(k) || k == TC_WALK || k == TC_PATH || k == TC_WATER || !offRoad(g, .5f);
+            way |= Town::low(k) || k == TC_WALK || k == TC_PATH || k == TC_WATER || !clearOfRoads(g, .5f);
           }
         if (way) continue;
         const float ya = gTown.lift(a.x, a.y), yb = gTown.lift(b.x, b.y), base = std::min(ya, yb), foot = -.4f, top = (ya + yb) * .5f - base + CURB + H, hl = L * .5f / n;
@@ -575,7 +575,7 @@
   static bool dugUp(const TownRoad &r) { return r.rank == 2 && !r.high() && named(r, "WELLINGTON ROAD") && r.p[0].z > 1700 && r.p[0].z < 3700 && fabsf(r.p[0].x - 1500) < 350; }
   void townWorks(const TownTile &t, const std::vector<int> &ids) {
     constexpr float Z0 = 1700, Z1 = 3330;  // from the river's hill to south of Commissioners
-    static const vec2 digger{1672, 3290}, news[] = {{1412, 1830}, {1674, 3300}};
+    static const vec2 news[] = {{1401, 1832}, {1686, 3297}};  // for those who come from the north, and from the south
     const Mark from = mark();
     for (int id : ids) {
       const TownRoad &r = gTown.road[id];
@@ -610,13 +610,8 @@
           }
           const vec3 v = at(0, kerb + 1.1f);
           const mat4 X = mAt({v.x, CURB, v.z}, atan2f(-d.z, -d.x));  // +x: to those who arrive
-          for (vec2 w : news)
-            if (len(vec2{v.x - w.x, v.z - w.y}) < st && s > 0 && !newsUp) newsUp = true, worksBoard(X);
+          if (const vec2 w = news[s < 0]; !newsUp && len(vec2{v.x - w.x, v.z - w.y}) < st) newsUp = true, worksBoard(X);
           if (k % 26 == 9) worksSign(X);
-          if (strip && room > 2.2f && len(vec2{q.p.x - digger.x, q.p.z - digger.y}) < st * .55f && s > 0) {
-            const vec3 g = at(0, edge + 2.55f);
-            digUp(mAt({g.x, .02f, g.z}, atan2f(d.z, d.x)));
-          }
         });
       }
       if (r.back && r.mid > 2.4f)
@@ -654,79 +649,82 @@
     m.st = S(0xf07818, M_PLAIN, .55f, .05f);
     m.bbox({-1.5f, 0, -.03f}, {1.5f, 1.7f, 0});
     solid(SOL_BOX, xform(X, {0, 0, 0}), {.1f, 0, 1.5f}, atan2f(X.m[2], X.m[0]), CURB, CURB + 2.8f, CURB + 2.8f, SF_WOOD, true);
-    typeSet(m, tType[0], "WELLINGTON ROAD", 0, 1.38f, .012f, .32f, 0x18181a, .02f);
-    typeSet(m, tType[0], "WORK 2026 TO 2028", 0, .92f, .012f, .28f, 0x18181a, .02f);
-    typeSet(m, tType[0], "EXPECT DELAYS", 0, .42f, .012f, .32f, 0x18181a, .02f);
+    typeSet(m, tType[0], "WELLINGTON ROAD", 0, 1.36f, .012f, .26f, 0x18181a, .02f);
+    typeSet(m, tType[0], "WORK 2026 TO 2028", 0, .9f, .012f, .24f, 0x18181a, .02f);
+    typeSet(m, tType[0], "EXPECT DELAYS", 0, .42f, .012f, .26f, 0x18181a, .02f);
   }
-  void digUp(const mat4 &X) {  // an excavator with nobody in it, its nose along +x. X lies on the road
-    const Finish Y = S(0xe0a01c, M_PLAIN, .5f), K = S(0x232426, M_RUBBER, .9f), G = S(0x2c343a, M_METAL, .15f, 0, .5f), I = S(0x55585a, M_METAL, .6f, 0, .4f);
-    for (float z : {-.95f, .95f}) {
-      lump(X, {-1.45f, .12f, z - .24f}, {1.45f, .72f, z + .24f}, K);
-      lump(X, {-1.75f, .28f, z - .23f}, {1.75f, .56f, z + .23f}, K);
-    }
-    lump(X, {-.6f, .5f, -.7f}, {.6f, .95f, .7f}, I);
-    lump(X, {-2.0f, .95f, -1.15f}, {1.1f, 1.35f, 1.15f}, Y, 0);
-    lump(X, {-2.0f, 1.35f, -1.15f}, {-.3f, 2.15f, 1.15f}, Y);
-    lump(X, {-.25f, 1.35f, -1.1f}, {1.05f, 2.75f, -.15f}, G);
-    lump(X, {-.32f, 2.75f, -1.17f}, {1.12f, 2.85f, -.08f}, Y, 0);
-    MB m = mb();
-    m.X = X;
-    m.st = Y;
-    const vec3 p[] = {{1.0f, 1.5f, .35f}, {2.7f, 3.9f, .35f}, {4.3f, 3.3f, .35f}, {4.7f, .95f, .35f}};
-    m.cyl(p[0], p[1], .24f, .2f, 6), m.cyl(p[1], p[2], .2f, .19f, 6), m.cyl(p[2], p[3], .2f, .13f, 6);
-    m.st = I;
-    m.cyl({1.1f, 1.9f, .35f}, {2.3f, 2.6f, .35f}, .07f, .07f, 6), m.cyl({2.9f, 4.2f, .35f}, {4.35f, 3.6f, .35f}, .06f, .06f, 6);
-    lump(X, {4.1f, .3f, -.1f}, {4.95f, .95f, .8f}, I, 0);
-    m.st = S(0x6a5238, M_ROCK, .95f);  // what it dug out
-    m.ball({6.6f, .05f, .1f}, {1.2f, .75f, .95f}, 9, 6);
-    const vec3 c = xform(X, {0, 0, 0});
-    const float yaw = atan2f(X.m[2], X.m[0]);
-    solid(SOL_BOX, xform(X, {-.2f, 0, 0}), {1.85f, 0, 1.2f}, yaw, c.y, c.y + 2.3f, c.y + 2.3f, SF_METAL);
-    solid(SOL_BOX, xform(X, {4.5f, 0, .35f}), {.5f, 0, .45f}, yaw, c.y, c.y + 1.2f, c.y + 1.2f, SF_METAL);
-    solid(SOL_CYL, xform(X, {6.6f, 0, .1f}), {.85f, 0, .85f}, 0, c.y - .3f, c.y + .6f, c.y + .6f, SF_DIRT);
-  }
-
   // ---- the arm with lights over Dundas before the tracks at Hale: it stands on the north side, for those who drive into town ----
-  void townSignalBridge(const TownTile &t, bool fine) {
-    for (auto &q : gTown.thing) {
-      if (fabsf(q.p.x - 4141) > 12 || fabsf(q.p.y + 1628) > 12 || !gTown.looks[q.look].is("type", "railcross")) continue;
-      const mat4 T = mAt({q.p.x, 0, q.p.y}, q.yaw + (cosf(q.yaw) < 0 ? PI : 0));  // +x: east
-      float z = -(q.hw + 1.4f);
-      vec3 p{};
-      for (int i = 0; i < 16; i++, z -= .5f)
-        if (p = xform(T, {30.2f, 0, z}); !Town::low(gTown.at(p.x, p.z)) && offRoad({p.x, p.z}, .7f)) break;
-      if (!hereIn(t, p)) continue;
-      p.y = gTown.lift(p);
-      const mat4 X = mAt(p, atan2f(T.m[2], T.m[0]));  // +x: to those who arrive, +z: over the road
-      const float A = -z - .9f, Y = 5.9f;             // as far as the middle of it
-      const Finish G = S(0xb0b4b4, M_METAL, .5f, 0, .4f), K = S(0x1a1a1c, M_PLAIN, .7f);
-      for (float x : {-.4f, .4f}) lump(X, {x - .11f, -.4f, -.11f}, {x + .11f, Y + 1.1f, .11f}, G);
-      latticeBeam(X, -.1f, A, Y, .9f, .8f, G, fine);
-      if (fine) {
-        lump(X, {-.7f, -.3f, -.45f}, {.7f, CURB + .3f, .45f}, S(0xa8a49a, M_STONE, .85f, 0, .5f));
-        for (float y = 1; y < Y; y += .9f) lump(X, {-.3f, y, -.04f}, {.3f, y + .06f, .04f}, G, 0);
-        const float yaw = atan2f(X.m[2], X.m[0]);
-        solid(SOL_BOX, p, {.55f, 0, .2f}, yaw, p.y - .4f, p.y + Y + 1.1f, p.y + Y + 1.1f, SF_METAL);
-        solid(SOL_BOX, xform(X, {0, 0, A * .5f}), {.45f, 0, A * .5f}, yaw, p.y + Y, p.y + Y + .95f, p.y + Y + .95f, SF_METAL);
-      }
-      MB m = mb();
-      m.X = X;
+  struct SignalBridge {
+    bool there = false;
+    mat4 X;      // its foot; +x: to those who arrive, +z: over the road
+    float A = 0; // how far it reaches
+    static constexpr float Y = 5.9f;
+    template <class F>
+    void lamps(F &&fn) const {  // fn(middle, which way it looks, left or right of a pair)
       for (float s : {1.f, -1.f})
         for (float c : {A - .7f, A * .55f, A * .2f})
-          for (float e : {-.4f, .4f}) {
-            const float x = s * .42f, y = Y + .42f;
-            m.st = K;
-            m.cyl({x, y, c + e}, {x + s * .05f, y, c + e}, .34f, .34f, fine ? 14 : 6);
-            m.st = S(0x7a1418, M_PLAIN, .3f, .12f);
-            m.cyl({x + s * .05f, y, c + e}, {x + s * .1f, y, c + e}, .16f, .16f, fine ? 12 : 5);
-            m.st = K;
-            if (fine) m.box({x + s * .18f, y + .19f, c + e}, {.14f, .015f, .17f});
-          }
+          for (float e : {-.4f, .4f}) fn(vec3{s * .42f, Y + .42f, c + e}, s, e > 0);
     }
+  };
+  static const SignalBridge &signalBridge() {
+    static const SignalBridge all = [] {
+      SignalBridge o;
+      for (auto &q : gTown.thing) {
+        if (fabsf(q.p.x - 4141) > 12 || fabsf(q.p.y + 1628) > 12 || !gTown.looks[q.look].is("type", "railcross")) continue;
+        const mat4 T = mAt({q.p.x, 0, q.p.y}, q.yaw + (cosf(q.yaw) < 0 ? PI : 0));  // +x: east
+        float z = -(q.hw + 1.4f);
+        vec3 p{};
+        for (int i = 0; i < 16 && !o.there; i++, z -= .5f) {
+          p = xform(T, {30.2f, 0, z});
+          if (!Town::low(gTown.at(p.x, p.z)) && clearOfRoads({p.x, p.z}, .7f)) o.there = true, o.A = -z - .9f;  // to the middle of the road
+        }
+        p.y = gTown.lift(p);
+        o.X = mAt(p, atan2f(T.m[2], T.m[0]));
+        break;
+      }
+      return o;
+    }();
+    return all;
+  }
+  static void bridgeLit(MB &b, vec3 cross, float t) {  // while a train keeps that crossing shut, see trains.h
+    const SignalBridge &q = signalBridge();
+    if (!q.there || len(flat(cross) - vec3{4141, 0, -1628}) > 15) return;
+    b.X = q.X;
+    b.st = S(0xff2018, M_GLOW, .3f, 1);
+    q.lamps([&](vec3 c, float s, bool right) {
+      if ((fmodf(t, 1.f) < .5f) == right) b.cyl({c.x + s * .1f, c.y, c.z}, {c.x + s * .13f, c.y, c.z}, .19f, .19f, 10);
+    });
+  }
+  void townSignalBridge(const TownTile &t, bool fine) {
+    const SignalBridge &q = signalBridge();
+    const vec3 p = xform(q.X, {0, 0, 0});
+    if (!q.there || !hereIn(t, p)) return;
+    const mat4 &X = q.X;
+    const float A = q.A, Y = q.Y;
+    const Finish G = S(0xa4a8a8, M_METAL, .55f, 0, .4f), K = S(0x1a1a1c, M_PLAIN, .7f);
+    for (float x : {-.4f, .4f}) lump(X, {x - .11f, -.4f, -.11f}, {x + .11f, Y + 1.1f, .11f}, G);
+    latticeBeam(X, -.1f, A, Y, .9f, .8f, G, fine);
+    if (fine) {
+      lump(X, {-.7f, -.3f, -.45f}, {.7f, CURB + .3f, .45f}, S(0xa8a49a, M_STONE, .85f, 0, .5f));
+      for (float y = 1; y < Y; y += .9f) lump(X, {-.3f, y, -.04f}, {.3f, y + .06f, .04f}, G, 0);
+      const float yaw = atan2f(X.m[2], X.m[0]);
+      solid(SOL_BOX, p, {.55f, 0, .2f}, yaw, p.y - .4f, p.y + Y + 1.1f, p.y + Y + 1.1f, SF_METAL);
+      solid(SOL_BOX, xform(X, {0, 0, A * .5f}), {.45f, 0, A * .5f}, yaw, p.y + Y, p.y + Y + .95f, p.y + Y + .95f, SF_METAL);
+    }
+    MB m = mb();
+    m.X = X;
+    q.lamps([&](vec3 c, float s, bool) {
+      m.st = K;
+      m.cyl(c, {c.x + s * .05f, c.y, c.z}, .34f, .34f, fine ? 14 : 6);
+      m.st = S(0x4c1216, M_PLAIN, .3f);
+      m.cyl({c.x + s * .05f, c.y, c.z}, {c.x + s * .1f, c.y, c.z}, .16f, .16f, fine ? 12 : 5);
+      m.st = K;
+      if (fine) m.box({c.x + s * .18f, c.y + .19f, c.z}, {.14f, .015f, .17f});
+    });
   }
 
-  // ---- a big store nobody described: brick or tan with piers and a band, and where a parking lot lies before it a way in ----
-  void storeWall(MB &m, const TownHouse &h, const Lot &l, vec2 a, vec2 b, float w, float H) {
+  // ---- the walls of a big store that nobody described and that have no shop on them: brick or tan with piers and a band ----
+  void storeWall(MB &m, const TownHouse &h, const Lot &l, float w, float H) {
     m.st = wallOf(l);
     flatWall(m, 0, w, 0, H);
     if (w < 9 || H < 4) return;
@@ -738,45 +736,12 @@
       m.st = wallOf(l, .72f);
       m.bbox({0, 0, 0}, {w, .85f, .06f}, 16);
     }
-    const vec2 d = (b - a) * (1 / w), out{-d.y, d.x};
-    const auto lot = [&](float x) {
-      for (float o : {4.f, 9.f, 14.f, 19.f})
-        if (const vec2 q = a + d * x + out * o; !Town::low(gTown.at(q.x, q.y))) return false;
-      return true;
-    };
-    const float p = std::min(5.5f, w * .24f), z = .7f;
-    float c = -1;
-    if (w > 18)
-      for (float x : {.5f, .35f, .65f})
-        if (c < 0 && lot(x * w)) c = x * w;
     const int n = std::max(2, (int)roundf(w / 8.5f));
     m.st = wallOf(l, .9f);
     for (int i = 0; i <= n; i++) {
       const float x = clampf(i * w / n, .35f, w - .35f);
-      if (c >= 0 && fabsf(x - c) < p + .6f) continue;
       m.bbox({x - .35f, 0, 0}, {x + .35f, H - .45f, .2f}, 16);
     }
-    if (c < 0) return;
-    const float y0 = shopDrop(h, a, b, (c - p) / w, (c + p) / w), door = y0 + std::min(3.2f, H * .6f), top = H + 1.3f;
-    m.st = A;
-    for (float s : {-1.f, 1.f}) {
-      const float x = s < 0 ? c - p : c + p - 1.2f;
-      m.bbox({x, y0 - 1, -.02f}, {x + 1.2f, door, z}, 16);
-      hold(m, {x, y0, 0}, {x + 1.2f, door, z}, SF_BRICK, false);
-    }
-    m.bbox({c - p, door, -.4f}, {c + p, top, z}, 0);
-    m.st = S(0x3a3e42, M_METAL, .5f, 0, .3f);
-    m.bbox({c - p - .1f, top, -.5f}, {c + p + .1f, top + .2f, z + .1f}, 0);
-    m.bbox({c - p + .6f, door - .05f, z}, {c + p - .6f, door + .22f, z + 1.3f}, 16);  // a roof over the doors
-    m.st = S(0xffffff, M_SHOPWIN, .1f);
-    const float x0 = c - p + 1.2f, x1 = c + p - 1.2f, u = 9 * 25.2f + 3;
-    m.quadUV({x0, y0, .06f}, {x1, y0, .06f}, {x1, door, .06f}, {x0, door, .06f}, {u, 0, u + x1 - x0, door - y0});
-    m.st = S(0x8fa4ac, M_WINDOW, .1f);
-    if (top - door > 2.6f) m.quadUV({x0, door + .8f, z + .02f}, {x1, door + .8f, z + .02f}, {x1, top - .7f, z + .02f}, {x0, top - .7f, z + .02f}, {u, 0, u + x1 - x0, top - door - 1.5f});
-    if (farView) return;
-    m.st = S(0x2a2c2e, M_METAL, .5f, 0, .4f);
-    for (int i = 0, k = std::max(2, (int)((x1 - x0) / 1.5f)); i <= k; i++) m.bbox({lerp(x0, x1, (float)i / k) - .035f, y0, .06f}, {lerp(x0, x1, (float)i / k) + .035f, door, .14f}, 28);
-    m.bbox({x0, y0 + 2.2f, .06f}, {x1, y0 + 2.28f, .13f}, 16);
   }
 
   // ---- synagogues, mosques, temples and kingdom halls are mapped as places of worship like the churches, and look nothing like them ----
@@ -805,7 +770,7 @@
       const int n = (int)((w - 1.5f) / 2.6f);
       for (int i = 0; i < n; i++) {
         const float x = (i + .5f) * w / n;
-        if (front && fabsf(x - c) < 2.7f) continue;
+        if (front && fabsf(x - c) < std::min(w - 1, 9.f) * .5f + .6f) continue;  // the doors, and the name over them
         m.st = S(0xffffff, M_WINDOW, .1f);
         const float u = (h.seed % 97 + i) * 3.1f + .9f;
         m.quadUV({x - .4f, 1.3f, .07f}, {x + .4f, 1.3f, .07f}, {x + .4f, 4.7f, .07f}, {x - .4f, 4.7f, .07f}, {u, .4f, u + .8f, 2.6f});
