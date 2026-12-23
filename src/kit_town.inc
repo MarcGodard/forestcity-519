@@ -317,7 +317,8 @@
         }
       };
       if (r.back && (r.rank <= 2 || r.core())) line(-.14f, .11f, Y_), line(.14f, .11f, Y_);
-      if (r.rank < 2) line(r.hw - .5f, .12f, W_), line(-r.hw + .5f, .12f, r.back ? W_ : Y_);
+      if (r.twin) line(-r.hw + .25f, .12f, Y_);  // against the traffic coming the other way
+      if (r.rank < 2) line(r.hw - .5f, .12f, W_), r.twin ? void() : line(-r.hw + .5f, .12f, r.back ? W_ : Y_);
       townAlong(t, r.p, a, b, 9, [&](const TownRun &q, float st, int) {
         if (r.back) {
           if (r.rank > 2 && !r.core()) bar(q, 0, .12f, 3, Y_);
@@ -677,7 +678,7 @@
       if (w < .06f) continue;
       const vec3 rr{(b.x - a.x) / w, 0, (b.y - a.y) / w};
       MB m = facade({a.x, CURB, a.y}, rr, cross(rr, vec3{0, 1, 0}));
-      const std::vector<int> own = shopsOn(h, (2 * n - 2 - i) % n);
+      const std::vector<int> own = h.kind == TB_CIVIC || h.kind == TB_STATION ? std::vector<int>() : shopsOn(h, (2 * n - 2 - i) % n);
       const bool front = l.face[i] >= FC_STREET, low = h.kind == TB_STORE || plain;
       if (low && own.size() == 1 && w > 17) {
         bigShop(m, h.shop[own[0]], l, w, total);
@@ -995,7 +996,11 @@
     if (h.kind != TB_POLICE && townKnown(h, fine)) return h.kind == TB_HOUSE ? void() : shopBoards(h, 3.25f);
     if (h.kind == TB_POLICE) return townPolice(h, fine);
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) return h.kind == TB_SHED && !fine ? void() : townHouse(h, fine);
-    if (h.kind != TB_CANOPY) return townBlock(h, fine);
+    if (h.kind != TB_CANOPY) {
+      townBlock(h, fine);
+      if (h.kind == TB_CIVIC || h.kind == TB_STATION) shopBoards(h, 3.6f);  // a library or fire hall has its name on the wall and no shop windows
+      return;
+    }
     const float y = 5.1f;
     MB m = mb();
     const TownBox b = townBox(h.p, 0);

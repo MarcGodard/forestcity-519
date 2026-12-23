@@ -364,7 +364,7 @@ struct Kit {
         continue;
       }
       const float h = PROPS[q.kind].h;
-      const bool tree = (q.kind >= PR_TREE_A && q.kind <= PR_TREE_C) || q.kind >= PR_YARD, tall = tree || q.kind == PR_LAMP;
+      const bool tree = (q.kind >= PR_TREE_A && q.kind <= PR_TREE_C) || (q.kind >= PR_YARD && q.kind <= PR_BIG_END), tall = tree || q.kind == PR_LAMP;
       bool bad = false;
       float u, v, y = terrainY(q.p.x, q.p.z);
       if (q.kind != PR_SHED && q.kind != PR_TOLLARM) {

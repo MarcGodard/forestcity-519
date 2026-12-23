@@ -337,6 +337,10 @@ struct WalkNet {
       End e[2];
       for (int s = 0; s < 2; s++) {
         std::vector<vec3> p;
+        if (s && r.twin) {  // the other half of the road is there, not a pavement
+          e[0].n[1] = e[1].n[0] = -1;
+          continue;
+        }
         const float sg = s ? -1.f : 1.f;
         for (float q = a;; q += 15) {
           vec3 d, c = way.at(std::min(q, b), &d);
@@ -367,8 +371,9 @@ struct WalkNet {
       const bool lit = gMap.node[k].signal;
       for (size_t i = 0; i < v.size(); i++) {
         const End &e = v[i], &f = v[(i + 1) % v.size()];
-        if (v.size() > 1 && len(node[e.n[0]].p - node[f.n[1]].p) < 26) join(e.n[0], f.n[1], TOWN, -.4f, .4f);
+        if (v.size() > 1 && e.n[0] >= 0 && f.n[1] >= 0 && len(node[e.n[0]].p - node[f.n[1]].p) < 26) join(e.n[0], f.n[1], TOWN, -.4f, .4f);
         if (v.size() == 2 && !lit) continue;
+        if (e.n[0] < 0 || e.n[1] < 0) continue;
         const int l = join(e.n[0], e.n[1], CROSS, -1.1f, 1.1f);
         if (l >= 0 && lit)
           for (int q : {l, l + 1}) link[q].nd = (int)k, link[q].ph = e.ph;
@@ -1268,6 +1273,13 @@ struct Life {
   static float bustle(vec3 p) {
     const float h = gEnv.hour;
     float a;
+    if (gTown.on) {  // down town people walk; further out they drive, and one meets somebody with a dog
+      const float k = smooth(2600, 500, len(vec2{p.x, p.z}));
+      a = lerp(.030f, .60f, k * k);
+      for (auto &q : gTown.district)
+        if (strstr(gTown.text(q.name), "UNIVERSITY")) a = std::max(a, .30f * smooth(700, 350, len(q.p - vec2{p.x, p.z})));
+      return hourly(h, a, a * (.35f + .65f * k), a * .15f) * (1 - .28f * gEnv.rain);
+    }
     if (p.x > 262 && p.x < 640 && p.z > -10 && p.z < 400)
       a = hourly(h, .97f, 1.1f, .55f);
     else if (p.x > -96 && p.x < 80 && fabsf(p.z) < 75)
@@ -4300,7 +4312,7 @@ struct Traffic {
     float pace = 1, head = 1.2f, s0 = 2, A = 2, off = 1,
           rude = 0;  // share of the speed limit, headway, standing gap, acceleration, distance kept from the stop line, 0 polite .. 1 cab driver on a bad day
     float wait = 0, slow = 0, clear = 0, give = 0, honk = 0, panic = 0, way = 0, haltT = 0, haltS = 0, haltLat = 0, mindT = 0, sigT = 0, dive = 0, diveV = 0,
-          roll = 0, tm = 0, age = 0, quiet = 0, back_ = 0, lastBack = 0, push = 0, asked = 0;
+          roll = 0, tm = 0, age = 0, quiet = 0, back_ = 0, lastBack = 0, push = 0, asked = 0, squeeze = 0;  // squeeze: seconds left to get past others in a crossing where everybody waits for everybody
     int askLane = -1, haltLane = -1, sig = 0,
         foe = -1;  // wait: seconds held up by something other than a light; slow: seconds in this queue, red lights included; clear: a siren is behind him and
                    // he makes room by going on over the crossing, give: he stops short of it because one is coming from the side; way: seconds left of making

@@ -52,6 +52,7 @@ enum Icon {
   IC_SWIM,
   IC_MAP,
   IC_KEY,
+  IC_TREE,
   IC_N
 };
 
@@ -514,6 +515,12 @@ struct Ink {
         p.disc(W_, 28, 36, 8);
         p.fill(K, 52, 42, 32, 10);
         p.fill(K, 52, 22, 32, 6);
+        break;
+      case IC_TREE:
+        p.fill(W_, 44, 8, 8, 30);
+        p.disc(W_, 48, 62, 22);
+        p.disc(W_, 32, 46, 15);
+        p.disc(W_, 64, 46, 15);
         break;
       case IC_SUN:
         p.disc(W_, 48, 48, 20);

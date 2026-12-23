@@ -29,7 +29,7 @@ KINDS = {
     "auto": ("o", "AUTO REPAIR", ["AUTO", "TIRE & LUBE", "AUTO GLASS"]), "cars": ("o", "CARS", ["MOTORS", "AUTO SALES"]), "rental": ("o", "RENTALS", ["RENTALS", "CAR RENTAL"]), "storage": ("o", "STORAGE", ["STORAGE"]),
     "gifts": ("s", "GIFTS", ["GIFTS", "CARDS & GIFTS"]), "thrift": ("c", "THRIFT STORE", ["THRIFT", "SECOND HAND"]), "music": ("v", "MUSIC", ["MUSIC"]), "travel": ("o", "TRAVEL", ["TRAVEL"]),
     "print": ("o", "PRINTING", ["PRINT & SHIP", "COPIES"]), "laundry": ("l", "CLEANERS", ["CLEANERS", "LAUNDRY"]), "health": ("x", "CLINIC", ["HEALTH", "WELLNESS"]), "gym": ("o", "GYM", ["FITNESS", "GYM"]),
-    "stage": ("v", "THEATRE", ["CINEMAS", "PICTURES"]), "tattoo": ("n", "TATTOO", ["TATTOO"]), "office": ("o", "OFFICES", ["GROUP", "SERVICES", "PARTNERS"]), "shop": ("s", "SHOP", ["TRADING CO.", "SUPPLY CO."])}
+    "stage": ("v", "THEATRE", ["CINEMAS", "PICTURES"]), "tattoo": ("n", "TATTOO", ["TATTOO"]), "civic": ("i", "CITY OF LONDON", []), "fire": ("m", "FIRE STATION", []), "office": ("o", "OFFICES", ["GROUP", "SERVICES", "PARTNERS"]), "shop": ("s", "SHOP", ["TRADING CO.", "SUPPLY CO."])}
 # one person's office, or as good as: only this is shown
 PRIVATE = {"dentist": "DENTIST", "doctors": "DOCTOR", "clinic": "CLINIC", "lawyer": "LAW OFFICE", "accountant": "ACCOUNTANT", "tax_advisor": "TAX OFFICE", "financial_advisor": "FINANCIAL ADVICE", "financial": "FINANCIAL ADVICE",
            "insurance": "INSURANCE", "estate_agent": "REAL ESTATE", "therapist": "THERAPY", "notary": "NOTARY", "physiotherapist": "PHYSIOTHERAPY", "massage": "MASSAGE", "architect": "ARCHITECT", "psychotherapist": "THERAPY",
@@ -54,6 +54,7 @@ AMENITY = {"cafe": "coffee", "bar": "bar", "pub": "bar", "nightclub": "bar", "ba
            "ice_cream": "icecream", "veterinary": "vet", "car_wash": "auto", "car_rental": "rental", "vehicle_inspection": "auto"}
 FOOD = [("pizza", r"pizz"), ("burger", r"burger"), ("chicken", r"chicken|wings"), ("sub", r"sandwich|sub\b|subs\b|deli|bagel"), ("tacos", r"mexic|taco|burrito|tex"), ("coffee", r"coffee|donut|doughnut|tea\b|bubble"), ("icecream", r"ice.?cream|frozen|gelato|dessert"),
         ("asian", r"chin|sushi|japan|thai|viet|korea|asian|noodle|ramen|pho\b|wok"), ("grill", r"steak|grill|bbq|barbe|american|rib")]
+PUBLIC = {"library", "fire_station", "school", "college", "university", "community_centre", "townhall", "courthouse", "post_office", "arts_centre", "bus_station", "police"}
 SKIP = {"vacant", "erotic", "yes;vacant", "funeral_directors", "weapons"}
 RUDE = re.compile(r"FUCK|SHIT|CUNT|BITCH|\bASS\b|ARSE|DICK'?S\b|COCK\b|\bTIT|BOOB|\bSEX|PORN|XXX|NUDE|STRIP CLUB|\bADULT|WHORE|SLUT|\bCUM\b|NAZI|\bKKK\b|STAG SHOP|MASSAGE PARL|MANURE")
 PLAIN = ["MAIN", "CENTRAL", "UNION", "PARK", "NORTHSIDE", "CORNER", "MAPLE", "GRAND", "RIVERSIDE", "HILLTOP", "STATION", "GARDEN", "LAKESIDE", "SUNRISE", "MEADOW", "OLD MILL", "BRIDGE", "WESTWAY", "ELM", "JUBILEE"]
@@ -89,6 +90,7 @@ def latin(s):
 
 def kind_of(t):
     a, s = t.get("amenity"), t.get("shop")
+    if public(t): return "fire" if a == "fire_station" else "civic"
     if a in ("restaurant", "fast_food", "food_court") or (a == "cafe" and t.get("cuisine")):
         for text in (t.get("cuisine", "").lower(), t.get("name", "").lower()):
             for k, r in FOOD:
@@ -102,6 +104,7 @@ def kind_of(t):
 
 
 def private(t):
+    if public(t): return None
     for k in (t.get("amenity"), t.get("healthcare"), t.get("office"), t.get("shop")):
         if k in PRIVATE: return PRIVATE[k]
     n = fold(t.get("name", ""))
@@ -112,7 +115,11 @@ def private(t):
     return None
 
 
+def public(t): return t.get("amenity") in PUBLIC and (t.get("name") or t.get("amenity") == "fire_station") and t.get("amenity") != "police"
+
+
 def wanted(t):
+    if public(t): return True
     if not t.get("name") or t.get("shop") in SKIP or t.get("amenity") in ("hospital", "stripclub", "brothel") or t.get("healthcare") == "hospital": return False
     if t.get("office") in ("government", "diplomatic", "vacant", "political_party", "religion"): return False
     return "shop" in t or "craft" in t or "office" in t or "healthcare" in t or t.get("leisure") == "fitness_centre" or t.get("amenity") in AMENITY or t.get("amenity") in ("restaurant", "fast_food", "dentist", "clinic", "doctors")
@@ -129,11 +136,11 @@ def name_all(L, cfg):
         return i
     key = []
     for t in L:
-        n = "n:" + flat(t["name"]); key.append(n); top(n)
-        for q in (t.get("brand:wikidata"), t.get("brand") and "n:" + flat(t["brand"])):
+        n = "n:" + flat(t.get("name", "")) + (str(len(key)) if public(t) else ""); key.append(n); top(n)  # five schools of one name are no chain
+        for q in () if public(t) else (t.get("brand:wikidata"), t.get("brand") and "n:" + flat(t["brand"])):
             if q: par[top(q)] = top(n)
     count = Counter(top(k) for k in key)
-    brand = {top(k) for k, t in zip(key, L) if t.get("brand") or t.get("brand:wikidata")}
+    brand = {top(k) for k, t in zip(key, L) if not public(t) and (t.get("brand") or t.get("brand:wikidata"))}
     chain = brand | {k for k, n in count.items() if n >= 3}
     # branches nobody tagged: "Name Wellington Road"
     stem = {}; sure = set(); kinds = defaultdict(set)
@@ -144,7 +151,7 @@ def name_all(L, cfg):
     group = []
     for t, k in zip(L, key):
         g = top(k)
-        if g not in chain:
+        if g not in chain and not public(t):
             f = words_of(t["name"])
             hit = [s for s in stem if s in f and (s in sure or kind_of(t) in kinds[stem[s]]) and (f.startswith(s) or len(s) > 9)]
             if hit: g = stem[max(hit, key=len)]
@@ -158,7 +165,7 @@ def name_all(L, cfg):
     words = cfg.get("chain_words", PLAIN)
     used, made, new = set(), {}, {}
     same = defaultdict(str)  # real names of a kind, run together: none of them may share the local word
-    for t in L: same[kind_of(t)] += " " + fold(t["name"])
+    for t in L: same[kind_of(t)] += " " + fold(t.get("name", ""))
     def good(n, k, w=None): return n not in used and len(n) <= 24 and not (w and re.search(rf"\b{re.escape(w)}\b", same[k])) and not any(near(flat(n), r) for r in real)
     for g, I in sorted(by.items(), key=lambda q: (-len(q[1]), q[0])):
         short = min((L[i]["name"] for i in I), key=len)  # what the shop itself is, not its petrol pumps
@@ -177,8 +184,9 @@ def name_all(L, cfg):
         k = kind_of(t); p = private(t)
         if g in new and not p: out.append((k, new[g][1], True)); continue
         if p: out.append((k, p, False)); continue
-        n = latin(t["name"])
-        if sum(c.isalpha() and ord(c) > 127 for c in fold(t["name"])) and len(n) < 4: n = latin(t.get("name:en", ""))
+        n = latin(t.get("name", ""))
+        if public(t) and (m := re.match(r"(?:LONDON )?(PUBLIC LIBRARY|LIBRARY)\s*-\s*(.+)", fold(t.get("name", "")))): n = latin(m[2] + " LIBRARY")
+        if sum(c.isalpha() and ord(c) > 127 for c in fold(t.get("name", ""))) and len(n) < 4: n = latin(t.get("name:en", ""))
         if n and RUDE.search(n): out.append(None); continue
         out.append((k, n or KINDS[k][1], False))
     return out, made
@@ -217,7 +225,7 @@ def seat(shops, B, roads, soft):
         want[i].append(q)
     for i, l in want.items():
         W = look(i); room = {w[0]: w[3] for w in W}
-        l.sort(key=lambda q: (q[6], q[5]))  # its own name before a chain's, where there is no room for all
+        l.sort(key=lambda q: (q[4] not in ("civic", "fire"), q[6], q[5]))  # its own name before a chain's, where there is no room for all
         for x, z, own, street, kind, text, chain in l:
             p = np.array([x, z]); best = None
             for e, a, b, L, pay, names in W:

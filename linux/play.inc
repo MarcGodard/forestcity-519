@@ -9,9 +9,11 @@
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car
-//   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign
+//   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence
 //   me  the slip angle of his own car
 //   cops  a line for every police car that moves, five times a second (give a span)
+//   junction  what every car near here waits for, every five seconds (give a span)
+//   up  looks at the police helicopter and tells about it (give a span)
 //   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
 //   free  no story job (the first one keeps the police away)
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
@@ -51,7 +53,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "cops" && c.what != "me" && c.what != "free" && c.what != "lane" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "me" && c.what != "free" && c.what != "lane" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -92,7 +94,7 @@ struct Take {
       if (n[0] < 3)
         for (size_t i = 0; i < ::W.props.size(); i++) {
           const Prop &q = ::W.props[i];
-          if (q.broken || !(n[0] < 0 ? q.kind == (n[0] < -4 ? PR_LAWNSIGN : n[0] < -3 ? PR_SIGNAL : n[0] < -2 ? PR_NAMEPOST : n[0] < -1 ? PR_SHELTER : PR_BUSPOLE) : n[0] < 1 ? q.kind >= PR_TREE_A && q.kind <= PR_TREE_C : n[0] < 2 ? q.kind >= PR_YARD && q.kind <= PR_YARD_END : q.kind >= PR_BIG && q.kind <= PR_BIG_END)) continue;
+          if (q.broken || !(n[0] < 0 ? q.kind == (n[0] < -5 ? PR_FENCE : n[0] < -4 ? PR_LAWNSIGN : n[0] < -3 ? PR_SIGNAL : n[0] < -2 ? PR_NAMEPOST : n[0] < -1 ? PR_SHELTER : PR_BUSPOLE) : n[0] < 1 ? q.kind >= PR_TREE_A && q.kind <= PR_TREE_C : n[0] < 2 ? q.kind >= PR_YARD && q.kind <= PR_YARD_END : q.kind >= PR_BIG && q.kind <= PR_BIG_END)) continue;
           if (const float d = len(q.p - hero.p); d < bd && d > 4) bd = d, best = (int)i;
         }
       if (best < 0 || hero.veh < 0) {
@@ -194,6 +196,23 @@ struct Take {
                 const float f = dot(o.v, o.fwd()), z = dot(o.v, cross(o.fwd(), vec3{0, 1, 0}));
                 fprintf(stderr, "cop %d t %.1f v %.1f slip %.0f thr %.2f brk %.2f steer %.2f hand %d d %.0f surf %d turn %.2f\n", o.id, t, len(o.v), atan2f(z, f) * 57.3f, o.in.thr, o.in.brk, o.in.steer, o.in.hand, len(o.p - hero.p), W.ground(o.p.x, o.p.z, o.p.y + .5f).surf, o.w.y);
               }
+        } else if (c.what == "up") {
+          const auto &h = police.heli;
+          const vec3 d = h.p - player.camEye;
+          if (h.on) mcam.yaw = atan2f(d.z, d.x), mcam.pitch = -asinf(clampf(d.y / std::max(1.f, len(d)), -1, 1)), mcam.freeT = 2;
+          if (i % 30 == 0) fprintf(stderr, "heli t %.1f on %d down %d hp %.2f at %.0f m, %.0f up; gun %.2f %.2f stars %d\n", t, h.on, h.down, h.hp, len(d), d.y, hero.veh >= 0 ? cars.v[hero.veh].aim : 0, hero.veh >= 0 ? cars.v[hero.veh].tilt : 0, hero.stars());
+        } else if (c.what == "junction") {
+          if (i % 300 == 0) {
+            for (size_t k = 0; k < gMap.node.size(); k++)
+              if (const Junction &j = gMap.node[k]; len(flat(j.p - hero.p)) < 130) {
+                fprintf(stderr, "node %zu at %.0f %.0f rx %.1f signal %d in", k, j.p.x, j.p.z, j.rx, (int)j.signal);
+                for (int l : j.in) fprintf(stderr, " %d/%d:%s", l, gMap.lane[l].phase, j.signal ? gMap.light((int)k, gMap.lane[l].phase, traffic.clock_) == SG_RED ? "red" : gMap.light((int)k, gMap.lane[l].phase, traffic.clock_) == SG_GREEN ? "green" : "amber" : "-");
+                fprintf(stderr, "\n");
+              }
+            for (auto &a : traffic.ag)
+              if (a.on && len(flat(a.p - hero.p)) < 130)
+                fprintf(stderr, "t %.0f #%d car %d %s lane %d%s s %.0f/%.0f v %.1f wait %.0f halt %d foe %d why %c next %d,%d at %.0f %.0f\n", t, (int)(&a - &traffic.ag[0]), a.car, VEH[a.kind].name, a.plan[0], gMap.lane[a.plan[0]].link ? " link" : "", a.s, gMap.lane[a.plan[0]].len, a.v, a.wait, (int)a.halt, a.foe, a.why ? a.why : '-', a.plan[1], a.plan[2], a.p.x, a.p.z);
+          }
         } else if (c.what == "pace") {
           paced = true;
         } else if (c.what == "log") {

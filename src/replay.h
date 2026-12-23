@@ -1521,7 +1521,7 @@ struct ModeCam {
       D = (bike ? 3.3f : 3.0f + big * 1.25f) * (mode == 1 ? 1.65f : 1);
       if (big > 3.5f) D += (big - 3.5f) * .6f;
       if (vs->kind == VK_TANK) D += 2.6f;  // over the turret
-      wantFov = 1.02f + .30f * smooth(8, 48, sp);
+      wantFov = 1.04f + .16f * smooth(4, 19, sp) + .20f * smooth(16, 48, sp);  // speed is felt at the edges of the picture, in town too
       D *= 1 - .10f * smooth(8, 48, sp);
       if (bike) wantRoll = vs->lean * .38f;
       vy = yaw;
@@ -1598,7 +1598,7 @@ struct ModeCam {
       at = eye + qrot(vs->q, vec3{cosf(a) * cosf(p), -sinf(p), sinf(a) * cosf(p)}) * 6.f;
       v.up = norm(lerp(vec3{0, 1, 0}, qrot(vs->q, {0, 1, 0}), .92f));
       if (freeT < 0) yaw = s.heading, pitch = .075f;
-      fov = damp(fov, .98f, 9, dt);
+      fov = damp(fov, 1.06f + .10f * smooth(4, 24, sp), 4, dt);
       dist = 2;
     } else if (hood) {  // on the bonnet, or over the bars; looks out of the back with V
       const VehSpec &q = VEH[vs->kind];

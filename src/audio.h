@@ -5749,9 +5749,9 @@ struct Ears {
     busy *= expf(-2.2f * dt);
     const float slow = rp ? clampf(powf(rate, .62f), .34f, 1) : 1, cold = paused ? 0.f : 1.f;
     o.slow = slow;
-    o.tape = rp ? .72f : paused ? .5f : 1;
-    o.master = away ? 0 : paused ? .36f : .85f;
-    const bool own = (s.mode == PM_CAR || s.mode == PM_BIKE) && s.veh >= 0 && s.veh_[s.veh].kind >= 0, brd = s.mode == PM_BOARD;
+    const bool own = (s.mode == PM_CAR || s.mode == PM_BIKE) && s.veh >= 0 && s.veh_[s.veh].kind >= 0, brd = s.mode == PM_BOARD, plays = own && !rp && snd.station != ST_OFF;
+    o.tape = rp ? .72f : paused && !plays ? .5f : 1;
+    o.master = away ? plays ? .26f : 0 : paused ? .36f : .85f;  // the radio plays on, softly, over the menu and behind other windows
     const float sp = len(s.vel);
 
     // vehicles
@@ -5896,6 +5896,7 @@ struct Ears {
         }
     }
     const float wet = gEnv.wet;
+    const bool radio = me >= 0 && !rp && VEH[s.veh_[me].kind].cls == VC_CAR && snd.station != ST_OFF;  // windows up
     for (int k = 0; k < Audio::RIDES; k++) {
       const int i = idx(slot[k]);
       if (i < 0) continue;
@@ -5917,14 +5918,15 @@ struct Ears {
       q.horn = t.horn > 0;
       q.beep = c.lights & VL_REVERSE;
       if (mine && !rp) {
-        q.gain = c.kind == VK_SPORTBIKE ? .44f : c.kind == VK_SPORT ? .50f : c.kind == VK_MUSCLE ? .60f : .85f;
+        q.gain = c.kind == VK_SPORTBIKE ? .44f : c.kind == VK_SPORT ? .42f : c.kind == VK_MUSCLE ? .46f : .56f;
+        if (radio) q.gain *= .55f;  // the music comes first
         q.dull = 0;
         if (tr[i].shift && VEH[c.kind].cls == VC_CAR && cold > 0) snd.push({SX_SHIFT, -1, .10f + .10f * t.load, r.r(-.15f, .15f), r.r(.8f, .95f), 0, 0, true});
       } else {
         float d = std::max(0.f, t.d - VEH[c.kind].half.x), big = c.kind == VK_TRUCK || c.kind == VK_BUS || c.kind == VK_TANK ? 11.f
                                                                  : c.kind == VK_MUSCLE || c.kind == VK_CHOPPER ? 10.f
                                                                                                                : 7.5f;
-        q.gain = .85f * fall(d, q.horn ? 16.f : big) * smooth(170, 110, d);
+        q.gain = (radio && !q.horn ? .55f : .85f) * fall(d, q.horn ? 16.f : big) * smooth(170, 110, d);
         q.pan = pan(c.p);
         q.dull = sat(sat((d - 10) / 200) * .7f + .28f * t.wall);
       }
@@ -6133,7 +6135,7 @@ struct Ears {
         std::max(1.4f * shore * smooth(75, 8, over > 0 ? 0 : dw) * smooth(26, 4, p.y), gTown.on ? 0.f : north * smooth(POND_R + 25, POND_R, len(vec2{p.x, p.z} - POND)) * .5f);
     o.crickets = (north + jersey * .9f) * smooth(.6f, 1, night) * dry;
     o.wind = .05f + .30f * over + (bridge ? .35f * smooth(5, 40, p.y) : 0) + .35f * smooth(12, 60, p.y) + .22f * gEnv.rain;
-    o.rain = gEnv.rain;
+    o.rain = gEnv.rain * (1 - gEnv.snow);  // snow falls without a sound
     o.wet = gEnv.wet;
     int pg = 0;
     for (const BirdS &b : s.bird) pg += dot(b.p - p, b.p - p) < 30 * 30 && b.p.y > -50 && len(b.p) > .1f;

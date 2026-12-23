@@ -1043,6 +1043,7 @@ inline Traffic::Hit Traffic::probe(const Agent &a, float lat, float margin) {
   };  // side: where move() will have brought the car after x metres
   for (int i : cand) {
     const Ob &o = ob[i];
+    if (a.squeeze > 0 && o.who >= 0 && o.who < 1000 && ag[o.who].v < .5f) continue;
     const bool walks = o.who >= 2000;
     const int n = walks ? 2 : std::max(1, std::min(5, (int)(o.hx / o.hz + .6f)));
     const float big = o.hx + hw + fabsf(lat) + 3.5f;
@@ -1122,6 +1123,8 @@ static inline float halt(float d, float v) {
 
 // The junction in front: lights, room beyond it and whose turn it is. Returns the acceleration it allows; hold is set when something other than a light is the
 // reason to wait.
+// Two divided roads cross at four nodes a few metres apart, each with its lights. Whoever is between them has passed the light already and clears the crossing.
+static bool inBox(const Lane &l) { return !l.link && l.len < 26 && l.n0 >= 0 && l.n1 >= 0 && gMap.node[l.n0].signal && gMap.node[l.n1].signal; }
 inline float Traffic::junction(Agent &a, float &hold) {
   const int now_ = a.plan[0];
   const Lane &l = gMap.lane[now_];
@@ -1150,7 +1153,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
       stop(false, 's');
       return best;
     }
-    if (j.signal && !out) {
+    if (j.signal && !out && !inBox(l)) {
       if (sg == SG_RED && (!a.run || hard < 5)) {
         stop(true);
         return best;
@@ -1171,6 +1174,18 @@ inline float Traffic::junction(Agent &a, float &hold) {
       const Agent &o = ag[ord[lo[ex]]];
       room = o.s - rearOf(o);
       vl = o.v;
+    }
+    if (inBox(gMap.lane[ex]) && room == INF && a.plan[2] == ex && a.plan[3] >= 0) {  // that is still inside a wide crossing: is there room behind all of it?
+      const int on = a.plan[3], ex2 = gMap.lane[on].next[0];
+      room = gMap.lane[ex].len + gMap.lane[on].len;
+      for (int i = lo[on]; i < hi[on]; i++)
+        if (ag[ord[i]].v < 1) room = 0;
+      if (lo[ex2] < hi[ex2]) {
+        const Agent &o = ag[ord[lo[ex2]]];
+        room += o.s - rearOf(o);
+        vl = o.v;
+      } else
+        room = room > 0 ? INF : 0;
     }
     if (room < 34) {
       float need = body + 1.2f;
@@ -1195,6 +1210,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
     cross_ |= geo[c.o].pr > geo[lk].pr - .5f;
     for (int i = lo[c.o]; i < hi[c.o]; i++) {
       const Agent &x = ag[ord[i]];
+      if (a.squeeze > 0 && x.v < .5f) continue;
       if (x.s - rearOf(x) > c.b1 || x.gen == a.gen || (x.v < .1f && x.wait > 1.5f && x.foe >= 0 && x.foe < 1000 && &ag[x.foe] == &a)) continue;
       const bool in = x.s + noseOf(x) > c.b0 - .3f;
       if (!in && gMap.lane[c.o].link && x.v < .1f && x.wait > 1.5f && x.foe >= 2000 && j.signal && sg == SG_GREEN && gMap.lane[c.o].phase != q.phase)
@@ -1371,7 +1387,7 @@ inline void Traffic::think(int i) {
     const int k = l.link ? 1 : 2, lk = a.plan[k + 1];
     float d = end - nose - a.off - (a.plan[k] >= 0 ? geo[a.plan[k]].early : 0);
     for (int e = 1; e <= k; e++) d += a.plan[e] >= 0 ? gMap.lane[a.plan[e]].len : 0;
-    if (lk >= 0 && a.panic <= 0 && gMap.lane[lk].link && d < v * v * .25f + v * 1.5f + 9 &&
+    if (lk >= 0 && a.panic <= 0 && gMap.lane[lk].link && !inBox(gMap.lane[a.plan[k]]) && d < v * v * .25f + v * 1.5f + 9 &&
         gMap.light(gMap.lane[lk].n0, gMap.lane[lk].phase, clock_) != SG_GREEN)
       want = std::min(want, halt(d, v));
   }  // the light after the next one, when it is close behind it
@@ -1405,12 +1421,15 @@ inline void Traffic::move(int i, float dt) {
   a.panic = std::max(0.f, a.panic - dt);
   a.way = std::max(0.f, a.way - dt);
   a.clear = std::max(0.f, a.clear - dt);
+  a.squeeze = std::max(0.f, a.squeeze - dt);
   a.give = std::max(0.f, a.give - dt);
   a.honk -= dt;
   a.sigT = std::max(0.f, a.sigT - dt);
   a.mindT -= dt;
   if (a.v < .4f && a.quiet <= 0)
     a.wait += dt;
+    if (const Lane &on = gMap.lane[a.plan[0]]; a.wait > 6 && a.squeeze <= 0 && a.foe >= 0 && a.foe < 1000 && ag[a.foe].v < .2f && ag[a.foe].wait > 2 && (inBox(on) || (on.link && gMap.node[on.n0].signal)))
+      a.squeeze = 5;  // left turns that face each other in a wide crossing would stand for good
   else if (a.v > 1.5f)
     a.wait = std::max(0.f, a.wait - dt * 6);
   a.slow = a.v < 1.5f ? a.slow + dt : std::max(0.f, a.slow - dt * (a.v > 5 ? 9 : 2));

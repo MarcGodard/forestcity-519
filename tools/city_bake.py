@@ -782,16 +782,23 @@ def main():
     nodes, roads = graph(c); say(len(nodes), "junctions,", len(roads), "roads,", sum(n[3] for n in nodes), "with signals")
     A = areas(c); c.lanes = A["service"]; B = buildings(c, roads); say(len(B), "buildings")
     c.land.level([b[0] for b in B if b[1] & 63 == POLICE]); c.land.water([q for g in A["water"] for q in polys(g)], A["stream"]); c.base = c.land.floors(B); say("the lie of the land")
-    at = []
+    at = []; bt0 = STRtree([b[0] for b in B])
     for q, s in zip(biz, shown):
         if not s: continue
         g = Point(c.xy(q["lat"], q["lon"])) if q["type"] == "node" else geom(c, q)
         if g is None: continue
         p = g if q["type"] == "node" else g.representative_point()
+        if shops.public(q["tags"]) and "building" not in q["tags"] and q["type"] != "node":  # a school is mapped as its grounds: the name goes on the largest house there
+            on = [i for i in bt0.query(g, predicate="intersects") if B[i][0].centroid.within(g)]
+            if not on: continue
+            p = B[max(on, key=lambda i: B[i][0].area)][0].representative_point()
         at.append((p.x, p.y, q["type"] != "node", (q["tags"].get("addr:street") or "").upper(), *s))
-    seats, lost = shops.seat(at, B, roads, A["lot"]); c.seats = {id(B[i]): v for i, v in seats.items()}
+    seats, lost = shops.seat(at, B, roads, A["lot"])
+    for i, v in seats.items():
+        if any(q[2] in ("civic", "fire") for q in v) and B[i][1] & 63 in (HOUSE, SHED, STORE, PLANT, OFFICE, ROW, FLATS) and (len(v) == 1 or v[0][2] == "fire"): B[i] = (B[i][0], B[i][1] & ~63 | CIVIC, *B[i][2:])
+    c.seats = {id(B[i]): v for i, v in seats.items()}
     say(sum(map(len, seats.values())), "shops on", len(seats), "buildings; without a place:", dict(lost))
-    as_shown = {(q["tags"]["name"][:40]).upper(): s[1] if s else "" for q, s in zip(biz, shown)}
+    as_shown = {(q["tags"]["name"][:40]).upper(): s[1] if s else "" for q, s in zip(biz, shown) if "name" in q["tags"]}
     real = {shops.words_of(n) for m in made.values() for n in m[2]}
     def public(n):  # a name as it may be shown: no chain goes into the pack
         n = n.upper(); f = shops.words_of(n)

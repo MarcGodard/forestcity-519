@@ -17,6 +17,7 @@ struct TownRoad {
   int name, rank, fwd, back, flags;
   float hw, spd;
   int n0, n1;
+  bool twin = false;  // one way, and the other way is another road right beside it on the left
   std::vector<vec3> p;  // y: above the ground, see Town::up()
   bool bridge() const { return flags & 1; }
   bool tunnel() const { return flags & 2; }
@@ -329,6 +330,23 @@ struct Town {
             auto &v = roadsIn[(size_t)c * nx + a];
             if (v.empty() || v.back() != (int)i) v.push_back((int)i);
           }
+    }
+    for (size_t i = 0; i < road.size(); i++) {
+      TownRoad &r = road[i];
+      if (r.back || r.ring() || r.p.size() < 2) continue;
+      const size_t k = r.p.size() / 2;
+      const vec3 m = (r.p[k] + r.p[k - 1]) * .5f, d = norm(flat(r.p[k] - r.p[k - 1])), left{d.z, 0, -d.x};
+      for (int j : roadsIn[(size_t)iz(m.z) * nx + ix(m.x)]) {
+        const TownRoad &o = road[j];
+        if (j == (int)i || o.back || r.twin) continue;
+        for (size_t q = 1; q < o.p.size(); q++) {
+          const vec3 e = flat(o.p[q] - o.p[q - 1]);
+          const float l = len(e), s = l > .01f ? dot(flat(m - o.p[q - 1]), e) / l : -1;
+          if (s < 0 || s > l || dot(e, d) > -.94f * l || fabsf(o.p[q].y - m.y) > 1) continue;
+          const float w = dot(o.p[q - 1] + e * (s / l) - m, left);
+          r.twin |= w > 2 && w < r.hw + o.hw + 3.2f;
+        }
+      }
     }
     district.resize(in.g<uint32_t>());
     for (auto &d : district) {
