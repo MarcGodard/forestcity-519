@@ -53,6 +53,7 @@ Trust the files over this table when they disagree.
 | `src/street_talk.inc` | 11 | what people say in a city pack (polite Londoners), in place of the New York lines in `street_life.h` |
 | `src/police.h` | 12 | wanted stars, officers, roadblocks, helicopter |
 | `src/skating.h` | 13 | 120 Hz skateboard simulation and tricks |
+| `src/edge.h` | 5b | what lies past the last tile of a city pack: hills and roads that run on, where they come apart into lines, the last line, who may go how far. Its shader half is in `GLSL_COMMON` of `renderer.h` |
 | `src/player.h` | 14 | the player on foot, swimming, climbing, fighting, entering vehicles (≈5,200 lines) |
 | `src/wildlife.h` | — | geese of the river parks, squirrels, the December lights in Victoria Park, the player and a train; the birds sit behind the pigeons in `Snap::bird` |
 | `src/replay.h` | 15 | every tick recorded; Z replays; cameras |
@@ -98,6 +99,7 @@ Trust the files over this table when they disagree.
 | `kit_shops.inc` | city-pack shop names over doors; plough banks in winter |
 | `kit_wreck.inc` | holes in walls and heaps of rubble |
 | `kit_roadside.inc` | signs over the 401 and before it, high masts, noise walls out of surveyed fences, road works on Wellington, the signal bridge at Hale, bare walls of big stores, halls of other faiths |
+| `kit_dead_end.inc` | dead end and road closed signs, drums and barricades where a road leaves the map |
 | `kit_homes.inc` | houses for sale to walk into: plan of the rooms, walls, stairs, furniture, the sign on the lawn |
 | `kit_odd.inc` | what only Londoners know: Hamilton Road tree trunk carvings, metal rhino, sea lion, metal trees, bicycle on a bus shelter, beaver fence; `Clay` skins smoothly joined lumps |
 | `kit_water.inc` | the water places of `water.h` and Engine 86, in real heights; what moves on them is `src/fx_water.inc`, included inside `struct Fx` |

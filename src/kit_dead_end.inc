@@ -50,7 +50,7 @@
       m.bbox({-.92f, 0, -.02f}, {.92f, 1.2f, 0});
       m.st = S(0xe6e4dc, M_PLAIN, .6f, .05f);
       m.bbox({-.88f, .04f, 0}, {.88f, 1.16f, .01f}, 16);
-      typeSet(m, tType[0], "ROAD CLOSED", 0, .84f, .02f, .27f, 0x18181a, .02f);
+      typeSet(m, tType[0], "ROAD CLOSED", 0, .84f, .02f, .21f, 0x18181a, .02f);
       typeSet(m, tType[0], "LOCAL TRAFFIC", 0, .5f, .02f, .17f, 0x18181a, .02f);
       typeSet(m, tType[0], "ONLY", 0, .24f, .02f, .17f, 0x18181a, .02f);
       solid(SOL_BOX, {0, 0, 0}, {.04f, 0, .64f}, 0, 0, 2.2f, 2.2f, SF_WOOD, true);
