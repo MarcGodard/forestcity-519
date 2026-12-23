@@ -118,7 +118,8 @@
     for (int j = 0; j < 5; j++) slope(foot[j], chute(foot[j]), foot[j + 1], chute(foot[j + 1]), -S_, S_, SF_WATER);  // his way out when he goes over the rail
     for (float q : Waters::piers()) {
       m.st = con;
-      m.bbox({5.3f, -14, q - 1.25f}, {12.3f, .72f, q + 1.25f}, 6);
+      m.bbox({5.3f, -14, q - 1.25f}, {G + .1f, top - .06f, q + 1.25f}, 6);  // under the sidewalk
+      m.bbox({G + .1f, -14, q - 1.25f}, {12.3f, .72f, q + 1.25f}, 6);
       for (float s : {-1.f, 1.f}) {  // pointed against the ice
         const vec3 a{12.3f, -14, q + s * 1.25f}, b{13.6f, -14, q}, u{0, 14.72f, 0};
         s > 0 ? m.quad(a, b, b + u, a + u) : m.quad(b, a, a + u, b + u);
@@ -126,7 +127,10 @@
       m.quad({12.3f, .72f, q + 1.25f}, {13.6f, .72f, q}, {12.3f, .72f, q - 1.25f}, {12.3f, .72f, q - 1.25f});
       m.st = S(0x6e6a60, M_STONE, .9f, 0, .5f);  // wet as high as the lake comes
       m.bbox({12.28f, -8, q - 1.27f}, {12.34f, -6.3f, q + 1.27f}, 0);
-      if (!farView) solidIn(X, {5.3f, -14, q - 1.25f}, {13, .72f, q + 1.25f}, SF_CONCRETE);
+      if (!farView) {
+        solidIn(X, {5.3f, -14, q - 1.25f}, {G + .1f, top - .06f, q + 1.25f}, SF_CONCRETE);
+        solidIn(X, {G + .1f, -14, q - 1.25f}, {13, .72f, q + 1.25f}, SF_CONCRETE);
+      }
       m.st = con;
       extrude(m, {{F, -15.6f}, {F, -3.4f}, {F - 1.6f, -3.6f}, {F - 7.2f, -10.6f}, {F - 8.6f, -13.6f}, {F - 8.6f, -15.6f}}, q - .75f, q + .75f);
       slope(F - 8.6f, -13.6f, F - 7.2f, -10.6f, q - .75f, q + .75f, SF_CONCRETE);
@@ -135,7 +139,7 @@
     }
     for (float s : {-1.f, 1.f}) {
       const float a = s > 0 ? S_ : -S_ - 3, b = s > 0 ? S_ + 3 : N_;
-      block(X, {5.3f, -14, a}, {15.5f, .3f, b}, con);
+      block(X, {5.3f, -14, a}, {15.5f, top - .01f, b}, con);
       block(X, {F - 13, -16, a}, {F, top - .01f, b}, con);
     }
     const auto map = [&](float x, float z) { const vec3 q = xform(X, {x, 0, z}); return vec2{q.x, q.z}; };
@@ -143,15 +147,13 @@
     riverWall({map(15, S_ + 1.5f), map(31, S_ + 8.5f)}, .5f, con, Waters::CREST + .3f, Waters::CREST - 6.3f);
     riverWall({map(F - 12.8f, N_ - .5f), {5462, -6471.4f}, {5440, -6470.6f}}, .45f, con);
     riverWall({map(F - 12.8f, S_ + .5f), {5462, -6400.8f}, {5448, -6395.8f}}, .45f, con);
-    // a kerb of concrete that stops a car, with the rail on it; open at the piers' heads
+    // a kerb of concrete that stops a car, with the rail on it
     const auto guard = [&](float x, float z0, float z1) {
       block(X, {x - .16f, top - .1f, z0}, {x + .16f, top + .55f, z1}, con);
       handrail(X, {x, top + .55f, z0}, {x, top + .55f, z1}, .55f, blue);
     };
     guard(F + .2f, -S_ - 3, S_ + 3);
-    float from = -S_ - 3;
-    for (float q : Waters::piers()) guard(G - .1f, from, q - 1.25f), from = q + 1.25f;
-    guard(G - .1f, from, S_ + 3);
+    guard(G - .1f, -S_ - 3, S_ + 3);
     if (!farView) emit.push_back({Waters::E_DAM, xform(X, {F - 6, -8, 0})});
   }
 
