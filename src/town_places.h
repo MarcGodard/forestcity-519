@@ -93,3 +93,23 @@ static void seatPlaces() {
     RACES[i].yaw = atan2f(d.z, d.x);
   }
 }
+// Things of the city's file that have something to say to whoever comes near, once each time he comes.
+static void greet(vec3 p) {
+  struct Here {
+    vec2 at;
+    float r;
+    const char *say;
+    bool in;
+  };
+  static std::vector<Here> all = [] {
+    std::vector<Here> o;
+    for (auto &t : gTown.thing)
+      if (const TownLook &k = gTown.looks[t.look]; k.has("say")) o.push_back({t.p, k.num("r", 30), k.get("say"), false});
+    return o;
+  }();
+  for (Here &h : all) {
+    const float d = len(vec2{p.x, p.z} - h.at);
+    if (!h.in && d < h.r) h.in = true, gDash.hint(h.say, 8);
+    if (h.in && d > h.r * 1.6f) h.in = false;
+  }
+}

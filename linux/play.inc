@@ -285,7 +285,7 @@ struct Take {
       for (int i = 0; i < (int)::W.sol.size(); i++) {
         const Solid &q = ::W.sol[i];
         const float d = len(vec2{q.cx, q.cz} - vec2{hero.p.x, hero.p.z}), up = q.yb - terrainY(q.cx, q.cz);
-        if (d < 200 && q.thin && q.t == SOL_WEDGE && q.house == -1 && q.prop < 0 && q.hx > 3 && q.hz < .2f && lowWall(q, 1e9f) == (n[1] != 1) && up < 1.3f) w.push_back({d, i});
+        if (d < 200 && q.thin && q.t == SOL_WEDGE && q.house == -1 && q.prop < 0 && q.hx > 3 && q.hz < .2f && lowWall(q, 1e9f, n[2] == VK_LAV ? .60f : .72f) == (n[1] != 1) && up < 1.3f) w.push_back({d, i});
       }
       std::sort(w.begin(), w.end());
       if (!w.empty()) {
@@ -294,7 +294,7 @@ struct Take {
         const vec2 to = end ? vec2{q.cs, q.sn} : vec2{-q.sn, q.cs}, at = vec2{q.cx, q.cz} - to * (end ? q.hx + 8 : 9.f);
         const float yaw = atan2f(to.y, to.x);
         fprintf(stderr, "wall: %zu, %.2f high at %.0f %.0f\n", w.size(), q.yb - terrainY(q.cx, q.cz), q.cx, q.cz);
-        const int i = cars.spawn(VK_TANK, onLand({at.x, terrainY(at.x, at.y) + 1, at.y}), yaw);
+        const int i = cars.spawn(n[2] > 0 ? (int)n[2] : VK_TANK, onLand({at.x, terrainY(at.x, at.y) + 1, at.y}), yaw);
         if (i >= 0) player.enter(i);
       }
     } else if (c.what == "gaps") {

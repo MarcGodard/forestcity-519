@@ -16,14 +16,15 @@ struct Feel {
   float red, pull;
 };  // tyre grip front and rear, share of cornering force that rolls the body, steering quickness, handbrake turn, wheelspin the engine may cause, gears, red
     // line, extra pull for the heavy ones
-static const Feel FEEL[VK_SPORTBIKE] = {{1.02f, 1.06f, .95f, 1.0f, 1.00f, .96f, 4, 5400, 1},      {1.02f, 1.08f, .92f, 1.0f, 1.00f, .94f, 4, 5600, 1},
+static const Feel FEEL[VK_N] = {{1.02f, 1.06f, .95f, 1.0f, 1.00f, .96f, 4, 5400, 1},      {1.02f, 1.08f, .92f, 1.0f, 1.00f, .94f, 4, 5600, 1},
                                         {1.04f, 1.08f, .85f, 1.25f, 1.05f, .95f, 5, 6400, 1.15f}, {1.06f, 1.10f, .45f, 1.45f, 1.05f, .96f, 6, 8000, 1},
                                         {1.05f, 1.00f, .80f, 1.15f, 1.20f, 1.35f, 4, 6200, 1},    {.98f, 1.08f, 1.0f, .85f, .85f, .93f, 5, 5400, 1},
                                         {.96f, 1.08f, .95f, .75f, .70f, .93f, 5, 5600, 1},        {1.05f, 1.07f, .70f, 1.2f, 1.10f, 1.02f, 5, 6000, 1},
                                         {.97f, 1.10f, 1.0f, .85f, .75f, .93f, 5, 4800, 1.3f},     {.95f, 1.12f, .95f, .7f, .50f, .92f, 5, 3400, 1.7f},
                                         {.95f, 1.14f, .95f, .62f, .40f, .92f, 5, 2700, 2.0f},
                                         {1.0f, 1.0f, .90f, .8f, .40f, .92f, 5, 2400, 2.6f},
-                                        {1.0f, 1.0f, .90f, 1, .40f, .92f, 2, 400, 1},             {1.0f, 1.05f, .90f, 1, .40f, .92f, 2, 2700, 1}};
+                                        {1.0f, 1.0f, .90f, 1, .40f, .92f, 2, 400, 1},             {1.0f, 1.05f, .90f, 1, .40f, .92f, 2, 2700, 1}, {}, {}, {}, {},
+                                        {1.0f, 1.05f, .95f, .55f, .25f, .92f, 6, 2300, 1.38f}};
 
 // What a kind of vehicle is like from outside: where its skin is, how far each node may move and what it takes to bend it.
 struct Hull {
@@ -49,7 +50,8 @@ struct Hull {
                                       {.8f, .9f, .75f, .8f, .9f, 1, .8f},
                                       {.6f, .7f, .6f, .7f, .8f, 1, .8f},
                                       {.7f, .9f, .8f, .6f, .8f, 1, .8f},
-                                      {.6f, .8f, .8f, .7f, .8f, 1, .8f}};
+                                      {.6f, .8f, .8f, .7f, .8f, 1, .8f},
+                                      {.72f, .72f, 1, 1, .72f, .62f, .40f}};
     const VehSpec &s = VEH[kind];
     vec3 h = s.half;
     float sx = 2 * h.x / (LX - 1), sy = 2 * h.y / (LY - 1), sz = 2 * h.z / (LZ - 1);
@@ -236,12 +238,13 @@ struct Hit {
     // not take; part: a's share of the crumple; level: two upright cars push each other, mid: half way up the height they share
 
 // ---- finding contacts --------------------------------------------------------
-// A garden wall or ledge low enough for a tank, up to the knee.
-static bool lowWall(const Solid &q, float y) {
+// A garden wall or ledge low enough for a tank, up to the knee, or for eight wheels.
+static float climbs(int kind) { return kind == VK_TANK ? .72f : kind == VK_LAV ? .60f : 0; }
+static bool lowWall(const Solid &q, float y, float most = .72f) {
   if (!q.thin || q.prop >= 0 || q.house != -1 || (q.t != SOL_BOX && q.t != SOL_WEDGE) || std::min(q.hx, q.hz) > .4f) return false;
   float up = 0;
   for (float u : {-q.hx, 0.f, q.hx}) up = std::max(up, q.top(u) - terrainY(q.cx + u * q.cs, q.cz + u * q.sn, y));
-  return up > .1f && up < .72f;
+  return up > .1f && up < most;
 }
 struct Contacts {
   std::vector<Hit> hit;
@@ -347,7 +350,7 @@ struct Contacts {
       const Solid &q = W.sol[id];
       vec2 r = q.reach();
       int from = (int)hit.size();
-      if (s.c->kind == VK_TANK && s.Y.y > .5f && lowWall(q, s.G.y)) continue;  // driveCar takes the tracks over it
+      if (armoured(s.c->kind) && s.Y.y > .5f && lowWall(q, s.G.y, climbs(s.c->kind))) continue;  // driveCar takes tracks and wheels over it
       if (q.prop < 0 && (q.thin || q.yb > s.hi.y) && (q.t == SOL_BOX || q.t == SOL_WEDGE) && std::min(q.hx, q.hz) < .2f &&
           std::max(q.hx, q.hz) > .5f) {  // a fence or a thin wall: at speed the nodes would step over it, so whatever is on the far side of it from the middle
                                          // of the body has hit it
@@ -478,7 +481,7 @@ static vec3 clampNode(const Hull &h, int n, vec3 d) {
 // Pushes the skin in by up to depth along m (body frame), at one node or spread around a point. Returns how much the metal took; full is how much of its travel
 // is used up.
 static float dent(Vehicle &c, int node, vec3 at, vec3 m, float depth, float &full) {
-  if (c.kind == VK_TANK) return 0;
+  if (armoured(c.kind)) return 0;
   const Hull &h = gHull[c.kind];
   if (depth <= 0) return 0;
   auto used = [&](int n) {
@@ -1243,6 +1246,40 @@ static float overWall(vec3 p, vec3 dir, vec3 in, bool front, float y) {  // in: 
   });
   return y;
 }
+// Ground as a round tyre finds it: how far up the lowest point of the wheel at `hub` is pushed. onWall: by a wall low enough to be driven over.
+static float underTyre(vec3 hub, vec3 dir, float R, float yMax, bool *onWall = nullptr) {
+  float y = -1e9f;
+  for (int i = -6; i <= 6; i++) {
+    const float d = R * .98f * i / 6;
+    const vec3 p = hub + dir * d;
+    const Ground g = W.ground(p.x, p.z, yMax);
+    if (const float h = g.y + gCross.up(p.x, p.z) - (R - sqrtf(R * R - d * d)); h > y) {
+      y = h;
+      if (onWall) *onWall = g.id >= 0 && lowWall(W.sol[g.id], p.y, climbs(VK_LAV));
+    }
+  }
+  return y;
+}
+// Four sprung wheels in a row share the load of one side: the line on which they balance, given at the outer two, whose contact points carry the body for all.
+static void fourInLine(const float *y, float T, float &front, float &back) {
+  const float droop = SUSP_REST * T;
+  float A = 0, B = 0, M = 0;
+  for (int i = 0; i < 4; i++) A += y[i] * .25f, M += LAV_AX[i];
+  for (int n = 0; n < 10; n++) {
+    float F = -4, Q = -M, k0 = 1e-3f, k1 = 0, k2 = 1e-3f;
+    for (int i = 0; i < 4; i++) {
+      const float x = LAV_AX[i], d = y[i] - (A + B * x);  // up from where it stands at rest
+      float f = 0, k = 0;
+      if (d > -droop) f = 1 + d / droop, k = 1 / droop;
+      if (d > LAV_BUMP) f += (d - LAV_BUMP) * 8 / droop, k += 8 / droop;
+      F += f, Q += f * x, k0 += k, k1 += k * x, k2 += k * x * x;
+    }
+    const float det = k0 * k2 - k1 * k1;
+    if (fabsf(F) + fabsf(Q) < .01f || det < 1e-6f) break;
+    A += clampf((F * k2 - Q * k1) / det, -.3f, .3f), B += clampf((Q * k0 - F * k1) / det, -.2f, .2f);
+  }
+  front = A + B * LAV_AX[0], back = A + B * LAV_AX[3];
+}
 static float gearTop(const VehSpec &s, const Feel &f, int g) {
   return s.vmax * 1.05f * powf(.27f, (float)(f.gears - g) / (f.gears - 1));
 }  // speed at the red line in gear g
@@ -1393,13 +1430,27 @@ static void driveCar(Shell &b, float dt) {
   float mid[4];
   int down = 0, wall = 0;  // wall: tracks on one, a bit for each wheel
   bool bent = c.dent >= 0;
+  float eight[4] = {};  // under the outer wheels of eight
+  int onWall = 0;
+  if (c.kind == VK_LAV && b.Y.y >= .3f)
+    for (int s_ = 0; s_ < 2; s_++) {
+      float y[4];
+      for (int i = 0; i < 4; i++) {
+        const vec3 h = b.world({LAV_AX[i], LAV_R - SUSP_REST * T, s_ ? LAV_TRACK : -LAV_TRACK});
+        bool low = false;
+        y[i] = underTyre(h, norm(flat(b.X)), LAV_R, h.y + T * b.Y.y + .08f, &low) - b.X.y * LAV_AX[i];  // above a line along the body
+        onWall |= low << (s_ + (i > 1 ? 2 : 0));
+      }
+      fourInLine(y, T, eight[s_], eight[s_ + 2]);
+      eight[s_] += b.X.y * LAV_AX[0], eight[s_ + 2] += b.X.y * LAV_AX[3];
+    }
   for (int w = 0; w < 4; w++) {
     N0[w] = m * G_ * (w < 2 ? -s.axR : s.axF) / wb * .5f;
     comp[w] = -1;
     c.contact[w] = false;
     if (c.broken >> (VP_WHEEL_FL + w) & 1 || b.Y.y < .3f) continue;
     hub[w] = b.world(wheelHub(c.kind, w, 0, bent ? c.d : nullptr));
-    if (c.kind == VK_TANK)  // fences, benches and signs do not carry thirty tons
+    if (armoured(c.kind))  // fences, benches and signs do not carry thirty tons
       for (float q : {.66f, 0.f, -.66f}) {
         const vec3 p = hub[w] + b.X * (s.wheelR * q);
         const Ground on = W.ground(p.x, p.z, hub[w].y + T * b.Y.y + .08f);
@@ -1412,9 +1463,10 @@ static void driveCar(Shell &b, float dt) {
       const float y = overWall(hub[w], b.X, b.Z * (w & 1 ? -s.track : s.track), w < 2, g[w].y);
       wall |= (y > g[w].y + .05f) << w, g[w].y = y;
     }
+    if (c.kind == VK_LAV) g[w].y = eight[w], wall |= onWall & 1 << w;
     comp[w] = (g[w].y + s.wheelR - hub[w].y) / std::max(.35f, b.Y.y);
   }
-  if (wall && a > 2.8f) c.v -= b.X * ((sp - sgn(sp) * 2.8f) * std::min(1.f, 9 * dt));  // it takes his speed before he is up
+  if (const float slow = c.kind == VK_LAV ? 2.f : 2.8f; wall && a > slow) c.v -= b.X * ((sp - sgn(sp) * slow) * std::min(1.f, 9 * dt));  // it takes his speed before he is up
   const float tc = c.in.hand ? 1.6f : real ? std::min(f.spin, .95f) : f.spin;  // traction control
   float wet = 1 - .26f * gEnv.wet, slide = 0, slam = 6;
   vec3 slamP;
@@ -1429,9 +1481,9 @@ static void driveCar(Shell &b, float dt) {
     c.rolled = comp[w] > 0 ? c.rolled | 1 << w : c.rolled & ~(1 << w);
     if (edge) {  // up a kerb: the tyre is stopped short and thrown up. Fast enough it bends the wheel
       const float hit = step / .14f * std::min(1.f, .33f / s.wheelR), v = std::min(a, 22.f);
-      b.push({hub[w].x, g[w].y, hub[w].z}, (b.X * (-sgn(sp) * (.10f + .022f * v)) + b.Y * (.05f + .020f * v)) * (hit * m));
+      if (c.kind != VK_LAV) b.push({hub[w].x, g[w].y, hub[w].z}, (b.X * (-sgn(sp) * (.10f + .022f * v)) + b.Y * (.05f + .020f * v)) * (hit * m));
       noiseAt(a > 7 ? SX_THUD : SX_CURB, hub[w], clampf(.15f + a * .045f, 0, .9f), s.mass > 4000 ? .7f : .85f);
-      if (a > 11) {
+      if (a > 11 && !armoured(c.kind)) {
         c.health = std::max(0.f, c.health - (v - 11) * .0011f * hit);
         if (a > 15 && w < 2) c.loose |= 1u << VP_BUMP_F;
       }
@@ -1563,7 +1615,7 @@ static void driveCar(Shell &b, float dt) {
     c.w += b.Z * (c.in.lean * -1.6f * dt);
   }
   // on its side or roof: whoever wants to drive on rocks it back over, sooner when he asks for it; everybody else gets out. Nobody rocks a tank, or a car in water
-  if (b.Y.y < .4f && c.kind != VK_TANK && !wing && b.G.y >= waterY(b.G.x, b.G.z) + .3f && len(c.v) < 3 && c.driver >= 0 && c.driver != DR_CIVIL && !dead) {
+  if (b.Y.y < .4f && !armoured(c.kind) && !wing && b.G.y >= waterY(b.G.x, b.G.z) + .3f && len(c.v) < 3 && c.driver >= 0 && c.driver != DR_CIVIL && !dead) {
     c.flipT += dt;
     if (c.flipT > (c.in.thr != 0 || c.in.steer != 0 ? .5f : 1.4f)) {
       float d = fabsf(b.Z.y) < .35f && fabsf(c.in.steer) > .1f ? c.in.steer : b.Z.y >= 0 ? 1.f : -1.f;
@@ -1578,7 +1630,7 @@ static void driveCar(Shell &b, float dt) {
   c.w *= 1 - .25f * dt;
   float wy = waterY(b.G.x, b.G.z);
   if (b.G.y < wy + .3f) {  // in the water: a car floats for a moment, then goes down by the nose. A tank goes straight to the bed
-    const bool tank = c.kind == VK_TANK;
+    const bool tank = armoured(c.kind);
     const vec3 top{b.G.x, wy, b.G.z};
     if (c.wetT == 0) {
       fx.splash(top, clampf(len(c.v) * .10f + fabsf(c.v.y) * .16f, .6f, 3), flat(c.v));
@@ -1693,7 +1745,7 @@ static void aftermath(Vehicle &c) {
 // After the contacts of a tick: health, parts, sound, sparks and the news.
 static void suffer(Shell &s, int by) {
   Vehicle &c = *s.c;
-  float hard = c.kind == VK_TANK ? .05f : c.kind == VK_BUS || c.kind == VK_TRUCK ? .55f : 1;
+  float hard = armoured(c.kind) ? .05f : c.kind == VK_BUS || c.kind == VK_TRUCK ? .55f : 1;
   if (s.work > .02f && !c.wrecked) {
     c.health = std::max(0.f, c.health - s.work / 760 * hard);
     c.blame = by;
@@ -1826,8 +1878,8 @@ inline void Garage::hurt(int i, vec3 p, vec3 dir, float amount, int by) {  // a 
   if (i < 0 || !v[i].on || v[i].wrecked) return;
   Vehicle &c = v[i];
   float full = 0;
-  c.health = std::max(0.f, c.health - amount * (c.kind == VK_TANK ? .03f : 1));
-  if (c.s().cls == VC_CAR && c.kind != VK_TANK) {
+  c.health = std::max(0.f, c.health - amount * (armoured(c.kind) ? .03f : 1));
+  if (c.s().cls == VC_CAR && !armoured(c.kind)) {
     vec3 l = c.local(p), m = qrot(qconj(c.q), dir);
     dent(c, -1, l, m, clampf(amount * .5f, .01f, .2f), full);
     if (l.y > c.s().cy) {
@@ -1902,7 +1954,7 @@ inline void Garage::leaks(float dt) {
       noiseAt(SX_BOOM, p, 1.3f, .7f);
       for (int i = 0; i < 7; i++) fx.smoke(p + vec3{q.r(-3, 3), q.r(1, 5), q.r(-3, 3)}, {q.r(-1, 1), q.r(2, 5), q.r(-1, 1)}, 3.4f, 1, 6);
       for (auto &o : v)
-        if (o.on && !o.wrecked && o.kind != VK_TANK && len(o.p - p) < 8 + o.s().half.x * .5f) explode(o.id, by);
+        if (o.on && !o.wrecked && !armoured(o.kind) && len(o.p - p) < 8 + o.s().half.x * .5f) explode(o.id, by);
       std::vector<int> next;
       int roof = -1;
       W.near(p.x, p.z, 17, [&](int, const Solid &s) {
@@ -2152,7 +2204,7 @@ inline void Garage::write(Snap &s) const {
       o.slide = k ? std::max(o.slide, c.slip[k]) : c.slip[k];
     }
     if (flies(c.kind)) o.ex[3] = c.run[0], o.ex[4] = c.tilt;
-    if (c.kind == VK_TANK) o.ex[0] = c.aim, o.ex[1] = c.tilt, o.ex[2] = c.recoil, o.ex[3] = c.run[0], o.ex[4] = c.run[1];
+    if (armoured(c.kind)) o.ex[0] = c.aim, o.ex[1] = c.tilt, o.ex[2] = c.recoil, o.ex[3] = c.run[0], o.ex[4] = c.run[1];
     o.lean = c.lean;
     o.rpm = c.rpm;
     o.burn = c.burn;
@@ -4415,6 +4467,38 @@ static void drawTank(const VehS &o, const mat4 &X) {  // what moves on it: turre
     R.inst(&A.tank[3], X * mTrans({-2.36f, .66f, z}) * mQuat(qaxis({0, 0, 1}, -fmodf(run / .255f, TAU))));
   }
 }
+// Turret, gun and eight wheels. Each wheel stands on the ground below it: with four numbers for the springs the middle ones would float over a dip and sink into a kerb.
+static void drawLav(const VehS &o, const mat4 &X, int at, float Z, bool burnt) {
+  const GpuMesh *A = carArt.lav[burnt];
+  const int far_ = Z > 35;
+  const mat4 T = X * mTrans(LAV_RING) * mQuat(qaxis({0, 1, 0}, -o.ex[0]));
+  R.inst(&A[far_], T);
+  R.inst(&A[2], T * mTrans(LAV_GUN - vec3{o.ex[2] * .10f, 0, 0}) * mQuat(qaxis({0, 0, 1}, o.ex[1])));
+  if (Z > 60) return;  // the wheels are part of the shape from there on
+  static struct Feet {
+    uint32_t gen = 0, solids = 0;
+    vec3 p;
+    quat q;
+    float up[8];
+  } feet[VEH_MAX + 1];
+  Feet &f = feet[std::min(at, VEH_MAX)];
+  const float T_ = suspTravel(VK_LAV), low = -SUSP_REST * T_;
+  const uint32_t now = (uint32_t)W.version + 1;
+  if (at >= VEH_MAX || f.gen != o.gen || f.solids != now || len(f.p - o.p) > .002f || fabsf(f.q.x - o.q.x) + fabsf(f.q.y - o.q.y) + fabsf(f.q.z - o.q.z) + fabsf(f.q.w - o.q.w) > .0004f) {
+    f.gen = o.gen, f.solids = now, f.p = o.p, f.q = o.q;
+    const vec3 up = qrot(o.q, {0, 1, 0}), dir = norm(flat(qrot(o.q, {1, 0, 0})) + vec3{1e-5f, 0, 0});
+    for (int i = 0; i < 8; i++) {
+      const vec3 h = o.p + qrot(o.q, {LAV_AX[i >> 1], LAV_R, i & 1 ? LAV_TRACK : -LAV_TRACK});
+      f.up[i] = up.y < .3f ? low : clampf((underTyre(h, dir, LAV_R, h.y + LAV_BUMP) + LAV_R - h.y) / up.y, low, LAV_BUMP + .06f);
+    }
+  }
+  static const float wb = LAV_AX[0] - LAV_AX[3], mid = (LAV_AX[2] + LAV_AX[3]) * .5f;
+  for (int i = 0; i < 8; i++) {
+    const int ax = i >> 1;
+    const float turn = ax < 2 ? atanf(tanf(o.steer) * (LAV_AX[ax] - mid) / wb) : 0;  // all axles go round one point between the rear two
+    R.inst(&A[Z > 22 ? 4 : 3], X * mTrans({LAV_AX[ax], LAV_R + f.up[i], i & 1 ? LAV_TRACK : -LAV_TRACK}) * mQuat(qmul(qaxis({0, 1, 0}, -turn), qaxis({0, 0, 1}, -(ax < 2 ? o.spinF : o.spinR)))));
+  }
+}
 inline void Garage::draw(const Snap &s, const View &vw) {
   static Hang hang[VEH_MAX + 1];
   // Which force a police car belongs to is settled when it is first seen and stays with it.
@@ -4536,6 +4620,10 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         const GpuMesh &h = i < 0 ? A.husk[k].body : A.husk[k].part[i];
         if (h.n && (i < 0 || !(gone >> i & 1))) R.inst(&h, i >= 0 && o.loose >> i & 1 ? X * hg.pose(o, i) : X, {1, 1, 1, 0}, row);
       }
+      if (k == VK_LAV) {
+        drawLav(o, X, at, Z, true);
+        continue;
+      }
       if (A.husk[k].guts.n && gone & (1u << VP_HOOD | 1u << VP_TRUNK)) R.inst(&A.husk[k].guts, X, {1, 1, 1, 0}, row);
       for (int i = 0; i < 4; i++)
         if (!(gone >> (VP_WHEEL_FL + i) & 1))
@@ -4557,6 +4645,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       R.inst(sign, X, {sc.x, sc.y, sc.z, 1}, row);
       if (k == VK_BUS && !gTown.line.empty() && Z < 140) R.inst(&BusSigns::of(o.gen), X, {1, 1, 1, 1}, row);
     }
+    if (k == VK_LAV) drawLav(o, X, at, Z, false);
     if (Z > 140) {
       R.inst(&A.far[k], X, tint);
       continue;
@@ -4702,7 +4791,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     mat4 X = mTrans(d.p) * mQuat(d.q);
     if (R.thin = 0; vw.live && len(d.p - vw.eye) < 16) {
       const GpuMesh *m = d.mesh < PR_COUNT                                       ? &W.propMesh[d.mesh]
-                         : d.mesh >= 100 && (d.mesh - 100) / VP_N < VK_SPORTBIKE ? &A.lod[(d.mesh - 100) / VP_N][0].part[(d.mesh - 100) % VP_N]
+                         : d.mesh >= 100 && shelled((d.mesh - 100) / VP_N) ? &A.lod[(d.mesh - 100) / VP_N][0].part[(d.mesh - 100) % VP_N]
                                                                                  : nullptr;
       if (m && m->n && len(m->h) > .35f) R.thin = (int)(3 * inTheWay(d.p, d.q, m->c, m->h, vw, true, [&](float) { return m->c.y + m->h.y; }) + .5f);
     }
@@ -4715,7 +4804,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       continue;
     }
     int k = (d.mesh - 100) / VP_N, i = (d.mesh - 100) % VP_N;
-    if (k >= VK_SPORTBIKE) continue;
+    if (!shelled(k)) continue;
     vec4 t{d.col.x, d.col.y, d.col.z, 1};
     const int row = d.dent >= 0 && len(d.p - vw.eye) < 45 ? R.defRow(VEH[k].half, VEH[k].cy, gDents.d[d.dent].d) : -1;
     if (i >= VP_WHEEL_FL && i <= VP_WHEEL_RR) {

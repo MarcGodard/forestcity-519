@@ -97,6 +97,7 @@
 #include "src/world_stream.h"
 #include "src/characters.h"
 #include "src/tank.h"
+#include "src/lav.h"
 #include "src/aircraft.h"
 #include "src/vehicles.h"
 #include "src/live_radio.h"
