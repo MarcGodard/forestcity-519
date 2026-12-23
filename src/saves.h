@@ -19,7 +19,7 @@ struct SaveData {
   float armor = 0, karma = 0, hour = 17.1f, lap = 0, air = 0, top = 0, pin[2] = {};
   double secs = 0, way[4] = {};
   bool food = false, gone = false, asked = false, pinned = false;  // gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
-  bool music = true, shake = true, invert = false, mute = false, arcade = false, stick = false;
+  bool music = true, shake = true, invert = false, mute = false, arcade = false, stick = false, sharp = false;
   int gain = 2, sky = 0, day = 0, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras
   bool begun() const { return jobs || secs >= 1; }
   // Every line of the file: written, read and compared through this one list, what matters most first.
@@ -77,6 +77,7 @@ struct SaveData {
     v.num("radio_off", mute, 0, 1);
     v.num("arcade", arcade, 0, 1);
     v.num("stick", stick, 0, 1);
+    v.num("sharp", sharp, 0, 1);
     v.row("camera", view, 2, 0, 3);
   }
   // What fits by itself but not together.

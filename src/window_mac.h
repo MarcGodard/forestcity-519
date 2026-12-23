@@ -319,7 +319,6 @@ struct Window {
       }
     }
     pace.screen(hz);
-    R.budget = (float)std::min(13.5, 1000 / pace.hz * (pace.hz > 90 ? 1.62 : .82));
   }
   void show() {
     double t = now();
@@ -341,6 +340,8 @@ struct Window {
     place();
     game.frame(dt, 0, pw, ph, scale * R.scale);
     pace.cost(std::max((float)(now() - t0) * 1000, R.gpuMs));
+    pace.smooth = !front.sharp;
+    pace.tell();
     show();
     msg<void>(fp, "drain");
     busy = false;

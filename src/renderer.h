@@ -2792,7 +2792,7 @@ struct Renderer {
   bool tqOn[4] = {};
   float gpuMs = 0;
   int calm = 0;
-  float budget = 13.5f;
+  float budget = 13.5f, least = .55f;  // ms, and how far down scale may go
   bool dozing = false;  // dozing: only a few pictures a second are made and the chip runs at its slowest, which says nothing about what it can do
   int tqTurn = 0;       // only one picture in four is timed: asking costs a break in the GPU's work
   void clockStart() {
@@ -2826,9 +2826,9 @@ struct Renderer {
     if (++calm < 12) return;
     float s = scale;
     if (gpuMs > budget) {
-      if (scale > .55f)
-        s = std::max(.55f, scale * .88f);
-      else if (!lite && gpuMs > budget * 1.1f) {
+      if (scale > least)
+        s = std::max(least, scale * .88f);
+      else if (!lite && gpuMs > std::max(13.5f, budget) * 1.1f) {
         lite = true;
         calm = 0;
       }
@@ -2847,8 +2847,32 @@ struct Renderer {
     }
   }
 
+  // What each step of the picture costs the card, for "pace" in linux/play.inc.
+  bool prof = false;
+  std::vector<std::pair<const char *, GLuint>> stamps;
+  std::map<std::string, std::pair<double, int>> spent;
+  void stamp(const char *name) {
+    if (!prof) return;
+    GLuint q;
+    glGenQueries(1, &q);
+    glQueryCounter(q, GL_TIMESTAMP);
+    stamps.push_back({name, q});
+  }
+  void spend() {
+    GLuint64 was = 0;
+    for (auto &q : stamps) {
+      GLuint64 t = 0;
+      glGetQueryObjectui64v(q.second, GL_QUERY_RESULT, &t);
+      if (was) spent[q.first].first += (t - was) * 1e-6, spent[q.first].second++;
+      was = t;
+      glDeleteQueries(1, &q.second);
+    }
+    stamps.clear();
+  }
+
   void render(const View &v, vec3 focus, GLuint outFb, int outW, int outH) {
     clockStart();
+    stamp("start");
     mat4 P = mPersp(v.fov, (float)W / H, nearZ, farZ);
     vec3 fwd = norm(v.at - v.eye), upv = v.up;
     if (v.roll != 0) upv = qrot(qaxis(fwd, v.roll), upv);
@@ -2981,6 +3005,7 @@ struct Renderer {
       glClear(GL_DEPTH_BUFFER_BIT);
       cast(fr.rainM, true, nullptr, .6f);
     }  // what shelters the ground from the rain
+    stamp("shadows");
     glDisable(GL_POLYGON_OFFSET_FILL);
     glDisable(GL_DEPTH_CLAMP);
     tex(TU_SHADOW, GL_TEXTURE_2D_ARRAY, smTex);
@@ -3026,6 +3051,8 @@ struct Renderer {
         solidSides(f, pr == low);
         play(f);
         play(b, f);
+        static const char *N[FM_N] = {"main: base", "main: ground", "main: wall", "main: rich", "main: cut", ""};
+        if (pr == scene) stamp(N[f]);
       }
       glDisable(GL_CULL_FACE);
       glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
@@ -3058,6 +3085,7 @@ struct Renderer {
       glDisable(GL_SCISSOR_TEST);
       tex(TU_REFL, GL_TEXTURE_2D, refl.tex);
     }
+    stamp("mirrored scene");
     if (back) {
       tex(TU_REAR, GL_TEXTURE_2D, 0);
       full(rearT);
@@ -3074,6 +3102,7 @@ struct Renderer {
       glDepthMask(GL_TRUE);
       glDisable(GL_BLEND);
     }
+    stamp("rear view");
     // main view
     const float fw = (float)W, fh = (float)H;
     glBindFramebuffer(GL_FRAMEBUFFER, msFb);
@@ -3084,7 +3113,21 @@ struct Renderer {
     if (back) tex(TU_REAR, GL_TEXTURE_2D, rearT.tex);
     if (rear.on && rear.seat) glEnable(GL_DEPTH_CLAMP);  // roof and pillar beside his head are nearer than the near plane where the picture is wide
     see(view, all, v.eye, px, 0, 1e9f, &veil);
+    {  // the city alone, depth only and a hair further off, walls first: what is hidden is not painted at all. A quarter less work downtown
+      glColorMask(0, 0, 0, 0);
+      glEnable(GL_POLYGON_OFFSET_FILL);
+      glPolygonOffset(1, 4);
+      depth.use();
+      depth.m("uVP", from(VP));
+      depth.v3("uFrom", v.eye);
+      depth.f("uGust", gTime);
+      for (int f : {(int)FM_WALL, (int)FM_GROUND, (int)FM_RICH, (int)FM_BASE}) solidSides(f, false), play(f);
+      glDisable(GL_POLYGON_OFFSET_FILL);
+      glColorMask(1, 1, 1, 1);
+      stamp("main: depth only");
+    }
     opaque(scene, VP, v.eye, fw, fh, inMain);
+    stamp("last of the solid things");
     if (!fades.empty()) {
       static const GLbitfield some[] = {0, 1, 9, 11, 15};
       glEnable(GL_SAMPLE_MASK);
@@ -3111,7 +3154,9 @@ struct Renderer {
       see(view, {}, v.eye, px);
       opaque(scene, VP, v.eye, fw, fh, b);
     });
+    stamp("fades and thin");
     drawSky(VP, v.eye, fw, fh);
+    stamp("sky");
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);
@@ -3130,6 +3175,7 @@ struct Renderer {
       glBindVertexArray(emptyVao);
       glDrawArrays(GL_TRIANGLES, 0, 6 * 14000);
     }
+    stamp("glass, particles, rain");
     glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, msFb);
@@ -3149,6 +3195,7 @@ struct Renderer {
     tex(TU_C, GL_TEXTURE_2D_MULTISAMPLE, msDep);
     linz.m("uP", P);
     tri();
+    stamp("resolve and depth");
     tex(TU_B, GL_TEXTURE_2D, zT.tex);
     tex(TU_A, GL_TEXTURE_2D, hdr.tex);
     const bool river = pack || v.eye.x < -150 || v.eye.x > 1500 || v.eye.y > 25;
@@ -3176,6 +3223,7 @@ struct Renderer {
       tri();
       glDisable(GL_BLEND);
     }
+    stamp("screen reflections");
     if (!air_.empty() && !lite) {
       full(airT);
       common(air, v.eye, (float)airT.w, (float)airT.h);
@@ -3212,6 +3260,7 @@ struct Renderer {
       glDisable(GL_BLEND);
       tex(TU_METER, GL_TEXTURE_2D, eyeT.tex);
     }
+    stamp("beams, meter");
     full(aoT);
     common(ao, v.eye, (float)aoT.w, (float)aoT.h);
     ao.m("uP", P);
@@ -3221,6 +3270,7 @@ struct Renderer {
     tex(TU_A, GL_TEXTURE_2D, aoT.tex);
     blur.v3("uSunS", ss);
     tri();
+    stamp("contact shade");
     down.use();
     for (int i = 0; i < BL; i++) {
       full(bloom[i]);
@@ -3237,6 +3287,7 @@ struct Renderer {
       tri();
     }
     glDisable(GL_BLEND);
+    stamp("bloom");
     glBindFramebuffer(GL_FRAMEBUFFER, outFb);
     glViewport(0, 0, outW, outH);
     glBindVertexArray(emptyVao);
@@ -3268,6 +3319,7 @@ struct Renderer {
       glDisable(GL_BLEND);
       glViewport(0, 0, outW, outH);
     }
+    stamp("last pass");
     rear.on = false;
     clockStop();
   }

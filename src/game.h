@@ -489,7 +489,8 @@ struct Held {
 struct Pacer {
   double hz = 60, last = 0, owe = 0, flip = 0, off = 0, due = 0;
   int each = 1, good = 0, bad = 0, rest = 0, slip = 0;
-  bool loose = false;
+  bool loose = false, smooth = true;  // smooth: every beat of a fast screen, at the price of a softer picture
+  int tried = 0;
   void screen(double h) {
     if (!(h >= 24 && h <= 500)) h = 60;
     if (fabs(h - hz) < .5) return;
@@ -536,6 +537,15 @@ struct Pacer {
         good = bad = 0;
       }
     }
+  }
+  // Tells the renderer how long it may take. A place too heavy for every beat even at the lowest sharpness gets the sharp picture back for half a minute.
+  void tell() {
+    const float P = (float)(1000 / hz);
+    const bool fast = hz > 90 && smooth && (each == 1 || rest <= 0);
+    tried = fast && each == 2 ? tried + 1 : 0;
+    if (tried > 480) rest = 1800, tried = 0;
+    R.least = fast ? .66f : .55f;
+    R.budget = std::min(13.5f, P * (fast ? each == 1 ? .86f : .66f : hz > 90 ? 1.62f : .82f));
   }
   // Seconds to hold a finished picture back so that it goes out on the right beat. Whether handing it over waits for the screen differs from system to system:
   // if it does, flip tells where the beat is, and if not, an even distance to the last one has to do; the hair less lets a delay that crept in wear off.

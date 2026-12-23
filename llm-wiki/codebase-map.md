@@ -46,6 +46,7 @@ Trust the files over this table when they disagree.
 | `src/crash.h` | 9 | rigid bodies on sprung wheels with a deformable node lattice: driving and crashing |
 | `src/drivers.h` | 10 | computer drivers (`Pilot`) chasing, fleeing, racing |
 | `src/street_life.h` | 11 | the crowd: who is out, where they go, what they do |
+| `src/street_talk.inc` | 11 | what people say in a city pack (polite Londoners), in place of the New York lines in `street_life.h` |
 | `src/police.h` | 12 | wanted stars, officers, roadblocks, helicopter |
 | `src/skating.h` | 13 | 120 Hz skateboard simulation and tricks |
 | `src/player.h` | 14 | the player on foot, swimming, climbing, fighting, entering vehicles (≈5,200 lines) |

@@ -10,10 +10,12 @@
 struct Lines {
   const char *const *v;
   int n;
+  const char *const *here = nullptr;  // in a city pack, see street_talk.inc
+  int nHere = 0;
 };
 #define SAY(name, ...)                                 \
   static const char *const name##_v[] = {__VA_ARGS__}; \
-  static const Lines name{name##_v, (int)(sizeof name##_v / sizeof *name##_v)};
+  static Lines name{name##_v, (int)(sizeof name##_v / sizeof *name##_v)};
 
 // the player on wheels
 SAY(L_NEAR, "Watch it!", "Yo!", "Hey, I'm walkin' here!", "Whoa!", "Slow down!", "Sidewalk's for walkin'!", "You crazy?!", "Easy, hotshot!",
@@ -118,6 +120,7 @@ SAY(L_STARE, "Can I help you?", "You want somethin'?", "Do I know you?", "What a
 SAY(L_THANKS, "Thanks, bub.", "Watch your step.", "'Scuse me.", "Pardon.", "Comin' through.")
 SAY(L_SPLASH, "He went IN!", "In the HUDSON?! Oh, buddy, no.", "Man overboard!", "You're gonna need shots for that.", "Hope he can swim!")
 #undef SAY
+#include "street_talk.inc"
 // ---- where people walk -------------------------------------------------------
 // Straight stretches of pavement, crosswalks, park paths, the bridge's walkways and the plaza, joined at nodes. Every link exists twice, once for each
 // direction. Built once from the map; what stands in the way is seen by the walkers themselves.
@@ -2066,7 +2069,7 @@ struct Life {
     if (near >= (loud ? 6 : 4)) return;
     const char *w = nullptr;
     for (int k = 0; k < 9; k++) {
-      const char *q = here(l.v[r.i(l.n)]);
+      const char *q = gTown.on && l.here ? l.here[r.i(l.nHere)] : here(l.v[r.i(l.n)]);
       bool old = false;
       for (const char *h : heard) old |= h == q;
       if (!old) {
@@ -2849,7 +2852,7 @@ struct Life {
         l = &L_ROAD;
       else if (kind == WalkNet::DECK)
         l = &L_BRIDGE;
-      else if (kind == WalkNet::TOWN)
+      else if (kind == WalkNet::TOWN && !gTown.on)
         l = &L_JERSEY;
       else if (kind == WalkNet::PATH || kind == WalkNet::DRIVE)
         l = &L_PARK;

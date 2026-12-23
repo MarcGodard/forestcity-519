@@ -24,11 +24,14 @@
 //   junction  what every car near here waits for, every five seconds (give a span)
 //   up  looks at the police helicopter and tells about it (give a span)
 //   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
+//   smooth  as pace, on a screen of 120 beats: the sharpness follows the card as in the window
+//   scale=k  draws pictures with that share of the points in either direction
 //   free  no story job (the first one keeps the police away)
 //   bank=h  at the foot of the nearest raised road that is h m up, facing it
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 struct Take {
+  float points = 1;
   struct Cue {
     float a, b;
     bool span, done;
@@ -63,7 +66,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -235,6 +238,8 @@ struct Take {
         }
       }
       fprintf(stderr, "churches: %d, %d built as such, %d to walk into by %d doors, %d of them no good\n", n_, built, open, doors, bad);
+    } else if (c.what == "scale") {
+      points = n[0];
     } else if (c.what == "karma") {
       karma.v = n[0];
     } else if (c.what == "church" || c.what == "kitchen") {
@@ -403,7 +408,9 @@ struct Take {
     game.in = Input();
     std::vector<float> took;  // pace: ms per picture, in real time as streaming threads get in a real drive
     const double began = now();
-    bool paced = false;
+    bool paced = false, beat = false;
+    static Pacer pc;
+    float sum[3] = {};
     for (int i = 0, shot = 0; i < secs * 60; i++) {
       const float t = i / 60.f;
       if (paced)
@@ -455,8 +462,9 @@ struct Take {
               if (a.on && len(flat(a.p - hero.p)) < 130)
                 fprintf(stderr, "t %.0f #%d car %d %s lane %d%s s %.0f/%.0f v %.1f wait %.0f halt %d foe %d why %c next %d,%d at %.0f %.0f\n", t, (int)(&a - &traffic.ag[0]), a.car, VEH[a.kind].name, a.plan[0], gMap.lane[a.plan[0]].link ? " link" : "", a.s, gMap.lane[a.plan[0]].len, a.v, a.wait, (int)a.halt, a.foe, a.why ? a.why : '-', a.plan[1], a.plan[2], a.p.x, a.p.z);
           }
-        } else if (c.what == "pace") {
+        } else if (c.what == "pace" || c.what == "smooth") {
           paced = true;
+          beat = c.what == "smooth";
         } else if (c.what == "log") {
           if (i % 6 == 0) log(t);
         } else if (c.what == "mark") {
@@ -478,17 +486,23 @@ struct Take {
       const View v = game.advance(1 / 60.f, true);
       if (paced) {
         const double t1 = now();
-        game.draw(v, 1 / 60.f, 0, w, h, 1);
+        R.prof = true;
+        game.draw(v, 1 / 60.f, 0, w, h, std::min(1.f, sqrtf(4.2e6f / ((float)w * h))) * R.scale);  // as Window::place
         const double t2 = now();
         glFinish();
         const double t3 = now();
         took.push_back((float)(t3 - t0) * 1000);
+        R.spend();
+        if (beat) {
+          pc.screen(120), pc.cost(std::max((float)std::max(t2 - t0, .001) * 1000, R.gpuMs)), pc.tell();
+          sum[0] += R.scale, sum[1] += pc.each == 1, sum[2] += R.gpuMs;
+        }
         if (t3 - t0 > .02) fprintf(stderr, "slow t %.2f: %.1f ms = game %.1f, draw %.1f, card %.1f at %.0f %.0f v %.0f\n", t, took.back(), (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000, hero.p.x, hero.p.z, len(hero.v));
         continue;
       }
       if (!draw || i % each) continue;
       for (const Cue *c : marks) beacons.add(onLand({c->n[0], hero.p.y + 1, c->n[1]}), c->n[2], 0xffc030);
-      game.draw(v, each / 60.f, 0, w, h, 1);
+      game.draw(v, each / 60.f, 0, w, h, points);
       glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
       glPixelStorei(GL_PACK_ALIGNMENT, 1);
       glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
@@ -501,9 +515,15 @@ struct Take {
     }
     if (mp4 && o) pclose(o);
     if (!took.empty()) {
+      if (beat) fprintf(stderr, "smooth: every beat %.0f%% of the time, sharpness %.2f, now %.2f, card %.1f ms, lite %d\n", sum[1] * 100 / took.size(), sum[0] / took.size(), R.scale, sum[2] / took.size(), R.lite);
       std::sort(took.begin(), took.end());
       auto q = [&](float k) { return took[std::min(took.size() - 1, (size_t)(took.size() * k))]; };
       fprintf(stderr, "pace: half under %.1f ms, 95%% under %.1f, 99%% under %.1f, worst %.1f\n", q(.5f), q(.95f), q(.99f), took.back());
+      std::vector<std::pair<double, std::string>> by;
+      for (auto &c : R.spent) by.push_back({c.second.first / took.size(), c.first});
+      std::sort(by.rbegin(), by.rend());
+      for (auto &c : by) fprintf(stderr, "  %6.2f ms  %s\n", c.first, c.second.c_str());
+      R.spent.clear(), R.prof = false;
     }
     game.in = Input();
   }

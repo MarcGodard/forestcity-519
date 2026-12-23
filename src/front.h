@@ -63,7 +63,7 @@ struct Front {
   bool travel = false;  // to cities().at
   bool quit = false, title = true, direct = false, asked = false;
   Tally tally;  // asked: QUIT in the middle of a game wants a second press. direct: the map was opened from the game and closes back into it
-  bool shake = true, invert = false;
+  bool shake = true, invert = false, sharp = false;
   int gain = 2, sky = 0, startDay = 0;
   float startHour = 17.1f;  // options
   vec2 mouse{-1, -1};
@@ -225,9 +225,12 @@ struct Front {
       case 8:
         sim.manual = !sim.manual;
         break;
+      case 9:
+        sharp = !sharp;
+        break;
     }
   }
-  static const int OPT_N = 9;
+  static const int OPT_N = 10;
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *Y[] = {"SPRING", "SUMMER", "AUTUMN", "WINTER"}, *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
@@ -238,6 +241,7 @@ struct Front {
            : i == 4 ? D[dayPart(title ? startHour : gEnv.hour)]
            : i == 6 ? std::string(Y[Env::seasonOf(dateNow())]) + ", " + Env::date(dateNow(), false)
            : i == 7 ? sim.on ? "REALISTIC" : "ARCADE"
+           : i == 9 ? sharp ? "SHARP" : "SMOOTH"
            : i == 8 ? !sim.on ? "ARCADE: AUTOMATIC" : sim.manual ? "MANUAL" : "AUTOMATIC"
            : sky == 2 && gEnv.snow > .5f ? "SNOW"
                     : S[sky];
@@ -607,8 +611,8 @@ struct Front {
     Hud::list(tab, x + 26, y + 84, w - 50, h - 92, z);
   }
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH};
+    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture"};
+    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;
@@ -821,6 +825,7 @@ void Saves::keep(SaveData &d) const {
   d.music = snd.music;
   d.shake = front.shake;
   d.invert = front.invert;
+  d.sharp = front.sharp;
   d.gain = front.gain;
   d.sky = front.sky;
   d.mute = ears.mute;
@@ -834,6 +839,7 @@ void Saves::options() const {
   snd.music = d.music;
   front.shake = d.shake;
   front.invert = d.invert;
+  front.sharp = d.sharp;
   front.gain = d.gain;
   front.sky = d.sky;
   ears.mute = d.mute;
