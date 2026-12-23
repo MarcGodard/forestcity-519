@@ -363,6 +363,18 @@
       }
     }
   }
+  static bool townOnRoad(const TownTile &t, const TownRoad &r, vec3 c) {  // on some other road than r, at its height
+    for (int id : gTown.roadsIn[(size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)]) {
+      const TownRoad &o = gTown.road[id];
+      if (o.n0 == r.n0 && o.n1 == r.n1 && o.p.size() == r.p.size()) continue;
+      for (size_t i = 1; i < o.p.size(); i++) {
+        const vec3 e = flat(o.p[i] - o.p[i - 1]), w = flat(c - o.p[i - 1]);
+        const float k = clampf(dot(w, e) / std::max(.01f, dot(e, e)), 0, 1);
+        if (len(w - e * k) < o.hw - .1f && fabsf(gTown.up(lerp(o.p[i - 1], o.p[i], k)).y - c.y) < 1.5f) return true;
+      }
+    }
+    return false;
+  }
   void townDeck(const TownTile &t, const TownRoad &r, bool fine) {
     MB m = mb();
     auto inTile = [&](vec3 q) { return q.x >= t.x0 && q.z >= t.z0 && q.x < t.x0 + Town::T && q.z < t.z0 + Town::T; };
@@ -392,6 +404,20 @@
         else
           m.quad(q[1], q[0], q[3], q[2]);
       }
+      for (int e = 0; e < 2 && !span; e++) {  // where the bank meets a bridge it ends in a wall
+        const float h = e ? hb : ha;
+        if ((e ? i + 2 != n : i != 0) || h < 1) continue;
+        const vec3 c = e ? b : a, w = e ? nb : na, o = norm(w) * (sl * h);
+        vec3 l = c - w - o, k = c + w + o;
+        l.y = gTown.lift(l) - .1f, k.y = gTown.lift(k) - .1f;
+        vec3 l1 = c - w, k1 = c + w;
+        l1.y = std::min(l1.y, gTown.lift(l1)) - .5f, k1.y = std::min(k1.y, gTown.lift(k1)) - .5f;
+        m.st = S(0xa8a49a, M_STONE, .85f, 0, .5f);
+        const vec3 t0 = c - w, t1 = c + w;
+        m.quad(l1, k1, t1, t0), m.quad(k1, l1, t0, t1);
+        m.quad(l, l1, t0, t0), m.quad(l1, l, t0, t0);
+        m.quad(k1, k, t1, t1), m.quad(k, k1, t1, t1);
+      }
       if (span) m.quad(vec3{a.x, da, a.z} - na, vec3{b.x, db, b.z} - nb, vec3{b.x, db, b.z} + nb, vec3{a.x, da, a.z} + na);
       const vec3 d = b - a;
       const float L = len(flat(d)), yaw = atan2f(d.z, d.x), lo = std::min(a.y, b.y), hi = std::max(a.y, b.y);
@@ -399,6 +425,7 @@
       if (std::max(ha, hb) > 1.4f)
         for (float s : {-1.f, 1.f}) {  // guard rail
           const vec3 p = a + na * s, q = b + nb * s, c = (p + q) * .5f;
+          if (townOnRoad(t, r, c)) continue;  // where two carriageways join
           m.st = span ? S(0xb4b0a6, M_STONE, .8f, 0, .5f) : S(0xa8acae, M_METAL, .5f, 0, .5f);
           const vec3 w = norm(na) * .12f, h{0, span ? .95f : .75f, 0}, g{0, span ? 0 : .42f, 0};
           m.quad(p + g + w, q + g + w, q + h + w, p + h + w);

@@ -723,11 +723,13 @@ def tile(ij):
     out += struct.pack("<H", len(fe)) + b"".join(struct.pack("<hhhhB", *f) for f in fe)
     # trees: mapped ones, woods, street trees and yards
     tr = []
-    full = unary_union([road, serv, walk, water, blds, lot]).buffer(1.2)
-    shapely.prepare(full); tight = unary_union([road.buffer(.5), unary_union([serv, water, walk, lot]).buffer(.35), blds.buffer(2.2)]); shapely.prepare(tight)
+    deck = U([LineString(r["p"]).buffer(r["hw"] + 1) for r in pick("deck", M)])  # nothing grows through a raised road
+    full = unary_union([road, serv, walk, water, blds, lot, deck]).buffer(1.2)
+    shapely.prepare(full); tight = unary_union([road.buffer(.5), unary_union([serv, water, walk, lot]).buffer(.35), deck, blds.buffer(2.2)]); shapely.prepare(tight)
     def add(x, z, k, s):
         if x0 <= x < x0 + T and z0 <= z < z0 + T and len(tr) < 1400: tr.append((*q16((x, z)), k, s))
-    for p in pick("tree", b): add(p.x, p.y, int(rnd(p.x, p.y) * 5), 150)
+    for p in pick("tree", b):
+        if deck.is_empty or not deck.contains(p): add(p.x, p.y, int(rnd(p.x, p.y) * 5), 150)
     def scatter(g, gap, kinds, keep, sz):
         if g.is_empty or g.area < 20: return
         n = int(T / gap); rng = np.random.default_rng(i * 9973 + j * 7 + int(gap * 10))
@@ -825,7 +827,7 @@ def main():
     pos = {}
     rnds = [Point(c.xy(q["lat"], q["lon"])) for q in c.el if q["type"] == "node" and q.get("tags", {}).get("highway") == "turning_circle"]
     trees = [Point(c.xy(q["lat"], q["lon"])) for q in c.el if q["type"] == "node" and q.get("tags", {}).get("natural") == "tree"]
-    c.tree = {"road": tree(c.low, lambda r: LineString(r["p"])), "bld": tree(B, lambda q: q[0]), "round": tree(rnds), "cross": tree(cross), "tree": tree(trees),
+    c.tree = {"road": tree(c.low, lambda r: LineString(r["p"])), "deck": tree([r for r in roads if max(r["h"]) >= .03], lambda r: LineString(r["p"])), "bld": tree(B, lambda q: q[0]), "round": tree(rnds), "cross": tree(cross), "tree": tree(trees),
 "fence": tree([(LineString([c.xy(*p) for p in l]), k == "hedge") for k in ("fence", "hedge") for _, l in opened(name, k) if len(l) > 1], lambda q: q[0]),
               "lu": tree(c.lu, lambda q: q[0])}
     for k in ("service", "stream", "path", "dirt"): c.tree[k] = tree(A[k], lambda q: q[0])
