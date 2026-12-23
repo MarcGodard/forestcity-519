@@ -957,7 +957,7 @@ struct Hud {
   }
   float topCentre(const Snap &s, float dt) {
     const float X = ink.W * .5f;
-    float y = 20;
+    float y = sim.glass ? 20 + ink.H * .135f : 20;  // under the mirror
     static const char *BM[] = {"CHASE CAMERA", "WIDE CAMERA", "LOW CAMERA"}, *CM[] = {"NORMAL CAMERA", "FAR CAMERA", "HOOD CAMERA", "DRIVER'S SEAT"},
                       *FM[] = {"NORMAL CAMERA", "FAR CAMERA", "SHOULDER CAMERA"};
     if (!seeded) {

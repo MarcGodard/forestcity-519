@@ -7,6 +7,8 @@
 //   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   manual, arcade  the driving options    garage  to where the car he owns waits
+//   me  the slip angle of his own car
+//   cops  a line for every police car that moves, five times a second (give a span)
 //   free  no story job (the first one keeps the police away)
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
@@ -45,7 +47,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "free" && c.what != "lane" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
+      } else if (c.what != "log" && c.what != "cops" && c.what != "me" && c.what != "free" && c.what != "lane" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -136,7 +138,22 @@ struct Take {
       std::vector<const Cue *> marks;
       for (Cue &c : cue) {
         if (t < c.a - 1e-4f || (c.done && t >= c.b)) continue;
-        if (c.what == "log") {
+        if (c.what == "clear" && c.span) {
+          act(c);
+        } else if (c.what == "me") {
+          if (i % 12 == 0 && hero.veh >= 0) {
+            const Vehicle &o = cars.v[hero.veh];
+            const float f = dot(o.v, o.fwd()), z = dot(o.v, cross(o.fwd(), vec3{0, 1, 0}));
+            fprintf(stderr, "me t %.1f v %.1f slip %.0f surf %d turn %.2f\n", t, len(o.v), len(o.v) > 2 ? atan2f(z, f) * 57.3f : 0.f, W.ground(o.p.x, o.p.z, o.p.y + .5f).surf, o.w.y);
+          }
+        } else if (c.what == "cops") {  // how the police drive: slip angle in degrees, speed, pedals
+          if (i % 12 == 0)
+            for (auto &o : cars.v)
+              if (o.on && o.driver == DR_COP && VEH[o.kind].cls == VC_CAR && o.mode == VM_SIM && len(o.v) > 4) {
+                const float f = dot(o.v, o.fwd()), z = dot(o.v, cross(o.fwd(), vec3{0, 1, 0}));
+                fprintf(stderr, "cop %d t %.1f v %.1f slip %.0f thr %.2f brk %.2f steer %.2f hand %d d %.0f surf %d turn %.2f\n", o.id, t, len(o.v), atan2f(z, f) * 57.3f, o.in.thr, o.in.brk, o.in.steer, o.in.hand, len(o.p - hero.p), W.ground(o.p.x, o.p.z, o.p.y + .5f).surf, o.w.y);
+              }
+        } else if (c.what == "log") {
           if (i % 6 == 0) log(t);
         } else if (c.what == "mark") {
           marks.push_back(&c);

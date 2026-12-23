@@ -1585,6 +1585,7 @@ struct ModeCam {
     roll = damp(roll, wantRoll, 5, dt);
     vec3 at;
     sim.seat = hood && mode == 3 && !bike;
+    sim.glass = hood && !bike && !player.lookBack;
     if (sim.seat) {
       if (headIn != vs->kind) headIn = vs->kind, headAt = qrot(qconj(vs->q), s.sk.j[J_HEAD] - vs->p) + vec3{.09f, .045f, 0}, was_ = s.vel, nod = {};
       const vec3 acc = qrot(qconj(vs->q), (s.vel - was_) / std::max(dt, 1e-3f));

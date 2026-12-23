@@ -1186,7 +1186,7 @@ static const std::vector<TownStop> &townStops() {
       }
       if (t.road < 0) continue;
       bool twice = false;
-      for (size_t i = o.size(); i-- > 0 && !twice;) twice = len(o[i].p - t.p) < 14;
+      for (size_t i = o.size(); i-- > 0 && !twice;) twice = len(o[i].p - t.p) < 14 && dot(o[i].d, t.d) > .5f;
       if (!twice) o.push_back(t);
     }
     return o;

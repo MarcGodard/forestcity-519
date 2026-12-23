@@ -50,6 +50,7 @@ struct Receiver {
   int pid = 0, out = -1, log = -1;
   double next = 0;  // no new try before this
   int fails = 0;
+  std::atomic<bool> reach{true};  // false: nothing came in lately. No network, most likely
   float level = .1f;
   std::string text;
   mutable std::mutex m;
@@ -69,7 +70,6 @@ struct Receiver {
       if (*f >= 0) ::close(*f), *f = -1;
     pid = 0;
     text.clear();
-    call("");
   }
   void open(const std::string &url) {
     close_();
@@ -144,7 +144,7 @@ struct Receiver {
         continue;
       }
       if (k == 0) {  // gone off the air, or never on it
-        fails++;
+        if (++fails > 1) reach = false;
         close_();
         return 0;
       }
@@ -153,7 +153,7 @@ struct Receiver {
       poll(&p, 1, 50);
     }
     n = have / 8;
-    if (n) fails = 0;
+    if (n) fails = 0, reach = true;
     for (int i = 0; i < n; i++) {  // stations differ in loudness by half: all are brought to about that of the game's own
       float &l = o[i * 2], &r = o[i * 2 + 1];
       if (!(fabsf(l) < 4 && fabsf(r) < 4)) l = r = 0;

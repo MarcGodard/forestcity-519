@@ -344,7 +344,7 @@ struct Game {
         W.stream(shown.pos, {0, 0, 0});
         fx.step(shown, sdt);
         v = replay.view();
-        sim.seat = false;
+        sim.seat = sim.glass = false;
       }
     }
     if (mode != REPLAY) {
@@ -372,11 +372,11 @@ struct Game {
         v = mcam.update(shown, cd);
         cam.yaw = mcam.yaw;
       }
-      if (mode == TITLE) v = front.fly(dt), sim.seat = false;
+      if (mode == TITLE) v = front.fly(dt), sim.seat = sim.glass = false;
       if (mode == PLAY) {
         const vec3 e = v.eye;
         missions.film(v);
-        if (len(v.eye - e) > .05f) sim.seat = false;  // somebody else's camera
+        if (len(v.eye - e) > .05f) sim.seat = sim.glass = false;  // somebody else's camera
         saves.step(dt);
       }
     }
@@ -424,6 +424,12 @@ struct Game {
     missions.draw(b, s, v);
     R.dyn.upload(m, true);
     fx.emitQuads(v);
+    if (sim.glass && s.mode == PM_CAR && s.veh >= 0) {
+      const VehS &c = s.veh_[s.veh];
+      const VehSpec &q = VEH[c.kind];
+      const vec3 e = c.p + qrot(c.q, {-q.half.x - .2f, q.cy + q.half.y * .7f, 0});  // from the tail: nothing of the own car in the way
+      R.rear = {true, e, e + qrot(c.q, {-10, -.55f, 0}), qrot(c.q, {0, 1, 0})};
+    }
     R.render(v, s.pos + vec3{0, .8f, 0}, fb, pw, ph);
     front.paint(mode == PLAY, mode == REPLAY, s, v, dt, fb, pw, ph);
   }

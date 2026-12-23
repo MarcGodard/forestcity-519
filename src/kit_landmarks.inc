@@ -823,8 +823,11 @@
       m.st = I;
       const vec3 c{x1 - 1 - L, y0, 0};
       m.quad(c, p(i + 1, K, 0), p(i, K, 0), p(i, K, 0));
-      m.st = C;
-      m.quad(c, p(i, K, .7f), p(i + 1, K, .7f), p(i + 1, K, .7f));
+      m.st = C;  // the outside of the back wall stands off from the inside, or the two shine through each other
+      const vec3 e{-.35f, 0, 0};
+      m.quad(c + e, p(i, K, .7f) + e, p(i + 1, K, .7f) + e, p(i + 1, K, .7f) + e);
+      m.quad(p(i, K, .7f), p(i + 1, K, .7f), p(i + 1, K, .7f) + e, p(i, K, .7f) + e);
+      m.quad(p(i + 1, K, .7f), p(i, K, .7f), p(i, K, .7f) + e, p(i + 1, K, .7f) + e);
     }
   }
   bool townKnown(const TownHouse &h, bool fine) {  // false: it looks like others of its kind

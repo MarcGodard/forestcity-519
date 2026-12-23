@@ -1211,7 +1211,7 @@ static void driveCar(Shell &b, float dt) {
     if (g[w].y < terrainY(hub[w].x, hub[w].z) - .5f) continue;
     comp[w] = (g[w].y + s.wheelR - hub[w].y) / std::max(.35f, b.Y.y);
   }
-  const float tc = c.in.hand ? 1.6f : f.spin;
+  const float tc = c.in.hand ? 1.6f : real ? std::min(f.spin, .95f) : f.spin;  // traction control
   float wet = 1 - .26f * gEnv.wet, slide = 0, slam = 6;
   vec3 slamP;
   vec3 X = b.X, Z = b.Z;
@@ -1240,7 +1240,7 @@ static void driveCar(Shell &b, float dt) {
     float st = (front ? c.steer : 0) + c.toe[w], cs = cosf(st), sn = sinf(st);
     vec3 u = norm(projPlane(X * cs + Z * sn, n)), r = cross(u, n);
     float vx = dot(vc, u), vy = dot(vc, r), hold = N0[w] / G_ / dt, over = N[w] / N0[w],
-          mu = s.grip * (front ? f.front : f.rear) * surfaceGrip(g[w].surf) * wet * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .62f : .82f : 1.f) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
+          mu = s.grip * (front ? f.front : f.rear) * surfaceGrip(g[w].surf) * wet * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .70f : .96f : 1.f) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
           F = mu * N[w];
     float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = brk * s.brake * N[w] + (real && c.gear > 0 && c.shiftT <= 0 ? (front ? s.drive : 1 - s.drive) * (1 - sat(c.thr * 4)) * .10f * sat(x) * N[w] : 0) + (c.thr < .05f ? .045f : .012f) * N[w], fx_, fy;
     bool lock4 = c.in.hand && !front;
@@ -1323,6 +1323,11 @@ static void driveCar(Shell &b, float dt) {
       if (!past && turn * beta < 0) yaw(-turn * std::min(1.f, sat((fabsf(beta) - .38f) * 3) * 11 * dt));
     }
     float mx = G_ * s.grip * 1.3f / std::max(a, 5.f) + (c.in.hand ? 1.3f : .15f);
+    if (real && !c.in.hand && V > 3) {  // stability control: brakes single wheels until the car turns as fast as the wheel asks and the road allows. The handbrake switches it off
+      const float most = .92f * G_ * s.grip * .96f * wet / std::max(a, 4.f), ask = clampf(sp * tanf(c.steer) / wb, -most, most);
+      yaw(clampf(ask - turn, -1.2f, 1.2f) * 6.5f * sat(V / 7) * dt);
+      if (fabsf(beta) < 1.6f) yaw(clampf(beta, -.5f, .5f) * 3.2f * sat(V / 10) * dt);
+    }
     if (!real && fabsf(turn) > mx) yaw(-sgn(turn) * std::min(fabsf(turn) - mx, 1.f) * 7 * dt);
     if (fabsf(c.in.steer) < .05f) yaw(-turn * (real ? .35f : std::min(1.f, .9f + a * .03f)) * dt);
   } else if (!down) {

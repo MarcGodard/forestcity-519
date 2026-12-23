@@ -975,6 +975,13 @@ void main(){ vec2 u=q; float t=uTime;
   c+=(h21(gl_FragCoord.xy+fract(t)*91.)-.5)*.012; o=vec4(c*uFade,1.); }
 )GLSL";
 
+// The mirror over the windscreen: what is behind the car, in a dark frame with round corners.
+static const char *FS_REAR = R"GLSL(
+in vec2 q; out vec4 o; uniform sampler2D uTex,uMeter; uniform float uFade; void main(){ vec2 p=abs(q-.5)*uRes,h=uRes*.5; float r=uRes.y*.24; vec2 e=max(p-h+r,0.); float d=length(e)-r,b=uRes.y*.045;
+  vec3 c=textureLod(uTex,(q-.5)*uRes/(uRes-2.*b)+.5,0.).rgb*uExp*texelFetch(uMeter,ivec2(0),0).r*.92; c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.); c=pow(c,vec3(1./2.2)); c=mix(c,c*vec3(.93,.98,1.03),.7);
+  c=mix(c,vec3(.030,.030,.034)+.05*smoothstep(.0,.9,q.y),smoothstep(-b-1.,-b,d)); o=vec4(c*uFade,1.-smoothstep(-1.,0.,d)); }
+)GLSL";
+
 static const char *VS_UI = R"GLSL(
 layout(location=0) in vec2 aP; layout(location=1) in vec2 aUV; layout(location=2) in vec4 aC; uniform vec2 uScr; out vec2 vU; out vec4 vC; void main(){ vU=aUV; vC=aC; gl_Position=vec4(aP.x/uScr.x*2.-1.,1.-aP.y/uScr.y*2.,0.,1.); }
 )GLSL";
@@ -1794,6 +1801,12 @@ struct Renderer {
   int W = 0, H = 0;
   GLuint msFb = 0, msCol = 0, msDep = 0;
   static const int BL = 5;
+  struct Rear {
+    bool on = false;
+    vec3 eye, at, up;
+  } rear;  // what the driver sees over his shoulder, asked for anew every picture
+  Target rearT;
+  Prog rearP;
   Target hdr, refl, zT, ssrT, aoT, aoB, airT, eyeT, bloom[BL];
   vec3 lastEye{1e9f, 0, 0};
   float lastHour = -9, lastT = 0;
@@ -1856,6 +1869,7 @@ struct Renderer {
     ssrMix = makeProg("reflection mix", VS_FULL, FS_SSRMIX);
     air = makeProg("air light", VS_FULL, FS_AIR);
     copy = makeProg("copy", VS_FULL, FS_COPY);
+    rearP = makeProg("rear", VS_FULL, FS_REAR);
     meter = makeProg("exposure meter", VS_FULL, FS_METER);
     ao = makeProg("ao", VS_FULL, FS_AO);
     blur = makeProg("blur", VS_FULL, FS_BLUR);
@@ -2795,6 +2809,18 @@ struct Renderer {
     for (auto &q : insts) any |= q.thin > 0;
     if (any)
       for (int k = 0; k < 3; k++) inThin[k] = pick(view, v.eye, px, 0, 1e9f, nullptr, k + 1);
+    const bool back = rear.on && !lite;
+    mat4 BVP;
+    std::vector<Batch> inRear;
+    float bpx = 0;
+    if (back) {
+      if (!rearT.fb) rearT = makeTarget(880, 200, GL_RGBA16F, true);
+      mat4 B = mPersp(.30f, (float)rearT.w / rearT.h, nearZ, farZ);
+      B.m[0] = -B.m[0];  // the way a mirror shows it; faces turn over with it, as in the puddles
+      BVP = B * mLook(rear.eye, rear.at, rear.up);
+      bpx = 2 * tanf(.15f) / rearT.h * 2.4f;
+      inRear = pick(Cull(BVP, true), rear.eye, bpx, 0, 320);
+    }
     if (mirror) inMirror = pick(Cull(RVP, true), rcam, px * 3, 0, 130);
     if (lit)
       for (int c = 0; c < 3; c++) inSh[c] = pick(Cull(fr.sh[c], false), v.eye, c ? .004f : 0.f, TX(c));
@@ -2925,6 +2951,21 @@ struct Renderer {
       glDisable(GL_BLEND);
       glDisable(GL_SCISSOR_TEST);
       tex(TU_REFL, GL_TEXTURE_2D, refl.tex);
+    }
+    if (back) {
+      full(rearT);
+      glClearColor(0, 0, 0, 0);
+      glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
+      see(Cull(BVP, true), all, rear.eye, bpx, 0, 900);
+      const float w = (float)rearT.w, h = (float)rearT.h;
+      opaque(low, BVP, rear.eye, w, h, inRear);
+      drawSky(BVP, rear.eye, w, h);
+      glEnable(GL_BLEND);
+      glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+      glDepthMask(GL_FALSE);
+      drawParts(BVP, rear.eye, w, h);
+      glDepthMask(GL_TRUE);
+      glDisable(GL_BLEND);
     }
     // main view
     const float fw = (float)W, fh = (float)H;
@@ -3102,6 +3143,19 @@ struct Renderer {
     post.f("uNear", nearZ);
     post.f("uFar", farZ);
     tri();
+    if (back) {
+      const int h = (int)(outH * .125f), w = h * rearT.w / rearT.h;
+      glViewport((outW - w) / 2, outH - h - (int)(outH * .016f), w, h);
+      common(rearP, v.eye, (float)w, (float)h);
+      tex(TU_A, GL_TEXTURE_2D, rearT.tex);
+      rearP.f("uFade", v.fade);
+      glEnable(GL_BLEND);
+      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+      tri();
+      glDisable(GL_BLEND);
+      glViewport(0, 0, outW, outH);
+    }
+    rear.on = false;
     clockStop();
   }
   vec3 roofAt{1e9f, 0, 0};

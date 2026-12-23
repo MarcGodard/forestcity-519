@@ -4197,7 +4197,7 @@ struct Radio {
     if (h - tail.load(std::memory_order_acquire) >= QN) return false;
     if (st >= ST_LIVE) {
       if (st - ST_LIVE >= (int)liveStations().size()) return false;
-      if (w != have) have = w, air.close_(), air.next = 0, air.fails = 0, air.level = .02f;
+      if (w != have) have = w, air.close_(), air.call(""), air.next = 0, air.fails = 0, air.level = .02f;
       Blk &o = q[h % QN];
       o.serial = w;
       o.n = air.read(liveStations()[st - ST_LIVE].url, o.s, BLK);
@@ -5298,11 +5298,13 @@ struct Audio : Mixer {
   std::string stationName() const { return station >= ST_LIVE ? liveStations()[station - ST_LIVE].name : ST_NAME[station]; }
   std::string stationStyle() const {
     if (station < ST_LIVE) return ST_STYLE[station];
+    if (!radio.air.reach) return "NO SIGNAL";
     const std::string s = radio.air.title();
     return s.empty() ? liveStations()[station - ST_LIVE].style : s;
   }
   int prevStation() const {
     const int n = (int)liveStations().size(), s = station;
+    if (n && !radio.air.reach) return s >= ST_LIVE ? (int)ST_TAPE : (s + ST_N - 1) % ST_N;
     return !n ? (s + ST_N - 1) % ST_N : s == ST_OFF ? (int)ST_TAPE : s == ST_TAPE ? ST_LIVE + n - 1 : s > ST_LIVE ? s - 1 : (int)ST_OFF;
   }
   // At the wheel. k: 0..4 straight to one of the first five, 5 the one before, 6 off, or back on where it was.
@@ -5316,6 +5318,7 @@ struct Audio : Mixer {
   int lastOn = -1;
   int nextStation() const {  // where there is real radio, it takes the place of the made-up stations
     const int n = (int)liveStations().size(), s = station;
+    if (n && !radio.air.reach) return s >= ST_LIVE ? (int)ST_CRATE : (s + 1) % ST_N;  // cut off from the world: the stations of the game itself. The number keys try the real ones again
     return !n ? (s + 1) % ST_N : s == ST_OFF ? (int)ST_LIVE : s >= ST_LIVE ? s + 1 < ST_LIVE + n ? s + 1 : (int)ST_TAPE : (int)ST_OFF;
   }
   void tune(int st) {
@@ -6233,10 +6236,10 @@ struct Ears {
                                                 {ST_CHATTER, ST_CANDELA, ST_GUTTER}, {ST_BLUE, ST_CHATTER, ST_CANDELA},   {ST_MIRROR, ST_GUTTER, ST_CRATE},
                                                 {ST_GUTTER, ST_GUTTER, ST_BLUE},     {ST_CANDELA, ST_MIRROR, ST_CANDELA}, {}};
           dialGen[in] = c.gen;
-          dial[in] = mute ? (int)ST_OFF : !liveStations().empty() ? ST_LIVE + (int)(c.gen % liveStations().size()) : rode ? TASTE[c.kind][c.gen % 3] : (int)ST_MIRROR;
+          dial[in] = mute ? (int)ST_OFF : !liveStations().empty() && snd.radio.air.reach ? ST_LIVE + (int)(c.gen % liveStations().size()) : rode ? TASTE[c.kind][c.gen % 3] : (int)ST_MIRROR;
           rode = true;
         }
-        snd.tune(dial[in]);
+        if (snd.station != dial[in]) snd.tune(dial[in]);  // the same one plays on: tuning anew would drop the line
       }
       wasIn = in;
     }
