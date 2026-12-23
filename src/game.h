@@ -46,6 +46,7 @@ static void showToys() {
     if (q.kind == VK_PLANE) put(q.p, 0x8fd0f0, BI_PLANE, "PLANES", 150);
     else if (q.kind == VK_HELI) put(q.p, 0xf2c14e, BI_HELI, "HELICOPTER", 60);
     else if (q.kind == VK_TANK) put(q.p, 0x7d9a58, BI_TANK, "HOLY ROLLER", 60);
+    else if (q.kind == VK_LAV) put(q.p, 0x7d9a58, BI_TANK, "ARMOURED VEHICLES", 150);
   if (gTown.file != "london-on") return;
   static const struct {
     const char *name;
@@ -264,6 +265,7 @@ struct Game {
     beacons.list.clear();
     shopping.step(DT);  // first: at the door of a shop E is for what it sells
     deeds.step(DT);
+    greet(hero.p);
     old86.step();
     casino.step(DT);
     carvings.step(DT);

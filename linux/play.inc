@@ -24,6 +24,7 @@
 //   resume  goes on with the game saved in $GRIDLOCK_SAVES
 //   tour  tries every way through every house for sale
 //   me  the slip angle of his own car    springs  how it lies on them, and its side grip (give a span)
+//   sight=1  where the gun of his tank points: how far off, how high, into which vehicle (give a span)    wreck=1  blows up the last thing put    refill=1  empty parking places fill again at once
 //   cops  a line for every police car that moves, five times a second (give a span)
 //   officer=ahead,right  one on foot who is after the player    folk  where officers and the people in hospitals are, every second (give a span)
 //   junction  what every car near here waits for, every five seconds (give a span)
@@ -340,7 +341,7 @@ struct Take {
       for (int i = 0; i < (int)::W.sol.size(); i++) {
         const Solid &q = ::W.sol[i];
         const float d = len(vec2{q.cx, q.cz} - vec2{hero.p.x, hero.p.z}), up = q.yb - terrainY(q.cx, q.cz);
-        if (d < 200 && q.thin && q.t == SOL_WEDGE && q.house == -1 && q.prop < 0 && q.hx > 3 && q.hz < .2f && lowWall(q, 1e9f) == (n[1] != 1) && up < 1.3f) w.push_back({d, i});
+        if (d < 200 && q.thin && q.t == SOL_WEDGE && q.house == -1 && q.prop < 0 && q.hx > 3 && q.hz < .2f && lowWall(q, 1e9f, n[2] == VK_LAV ? .60f : .72f) == (n[1] != 1) && up < 1.3f) w.push_back({d, i});
       }
       std::sort(w.begin(), w.end());
       if (!w.empty()) {
@@ -349,7 +350,7 @@ struct Take {
         const vec2 to = end ? vec2{q.cs, q.sn} : vec2{-q.sn, q.cs}, at = vec2{q.cx, q.cz} - to * (end ? q.hx + 8 : 9.f);
         const float yaw = atan2f(to.y, to.x);
         fprintf(stderr, "wall: %zu, %.2f high at %.0f %.0f\n", w.size(), q.yb - terrainY(q.cx, q.cz), q.cx, q.cz);
-        const int i = cars.spawn(VK_TANK, onLand({at.x, terrainY(at.x, at.y) + 1, at.y}), yaw);
+        const int i = cars.spawn(n[2] > 0 ? (int)n[2] : VK_TANK, onLand({at.x, terrainY(at.x, at.y) + 1, at.y}), yaw);
         if (i >= 0) player.enter(i);
       }
     } else if (c.what == "gaps") {
@@ -536,7 +537,11 @@ struct Take {
       gEnv.rain = gEnv.wet = n[0];
     else if (c.what == "heat")
       n[0] > 0 ? police.crime(n[0], (int)n[0], hero.p, true) : police.clear();
-    else if (c.what == "hp")
+    else if (c.what == "wreck") {
+      if (put >= 0) cars.explode(put, DR_NONE);
+    } else if (c.what == "refill") {
+      for (auto &q : traffic.spot) q.gone = -1e6f;
+    } else if (c.what == "hp")
       hero.hp = n[0];
     else
       fprintf(stderr, "play: what is %s?\n", c.what.c_str());
@@ -665,6 +670,13 @@ struct Take {
           beat = c.what == "smooth";
         } else if (c.what == "log") {
           if (i % 6 == 0) log(t);
+        } else if (c.what == "sight") {
+          if (i % 12 == 0 && hero.veh >= 0) {
+            const vec3 q = player.aimAt, m = cars.v[hero.veh].at({0, 2.5f, 0}), w = norm(q - m);
+            int who = -1;
+            const float far_ = carsRay(m, w, 300, &who, hero.veh);
+            fprintf(stderr, "sight t %.1f %.1f m off, %.2f up, vehicle %d %.1f m off, health %.3f\n", t, len(q - m), q.y - terrainY(q.x, q.z, q.y), who, far_, who >= 0 ? cars.v[who].health : 0);
+          }
         } else if (c.what == "mark") {
           marks.push_back(&c);
         } else if (c.what == "look") {

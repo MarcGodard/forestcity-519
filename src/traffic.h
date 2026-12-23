@@ -231,11 +231,6 @@ inline void Traffic::townSpots() {
         put(c + n * (o * .25f - 1.1f), atan2f(d.z, d.x));
         spot.back().kind = VK_POLICE;
       }
-  if (gTown.file == "london-on") {  // the Holy Roller, by its marker in Victoria Park
-    put({29.5f, 0, -752.2f}, 1.25f);
-    spot.back().kind = VK_TANK;
-    spot.back().locked = false;
-  }
   for (auto &p : gTown.poi)
     if (p.kind == 10 || p.kind == 11) {  // on the aprons and helipads; the way they face stands where a name would
       put({p.p.x, 0, p.p.y}, p.name * PI / 180);
@@ -250,6 +245,16 @@ inline void Traffic::townSpots() {
         put({c.x, 0, c.y}, atan2f(r.v.y, r.v.x) + (q.chance(.13f) ? PI : 0));  // a few have backed in
         spot.back().lot = (uint8_t)(1 + q.i(255));
       }
+  }
+  for (auto &t : gTown.thing) {  // whatever the city's file puts somewhere for good: the tank in the park, what stands in a yard
+    const TownLook &k = gTown.looks[t.look];
+    if (!k.is("type", "vehicle")) continue;
+    Spot o;
+    o.p = {t.p.x, gTown.lift(t.p.x, t.p.y), t.p.y};
+    o.yaw = t.yaw;
+    o.kind = k.is("kind", "tank") ? VK_TANK : k.is("kind", "lav") ? VK_LAV : -1;
+    o.locked = false;
+    if (o.kind >= 0) spot.push_back(o);
   }
   // Ambulances: in the bays of the hospitals that have them on the map, on the lot of the others.
   std::vector<vec2> bay;
@@ -457,10 +462,10 @@ inline int Traffic::kindFor(int id) {
   const float h = gEnv.hour;
   const bool night = h > 22 || h < 5.5f, work = h > 7 && h < 18, fast = l.spd > 16;
   //                          cab  sedan comp sport musc suv  limo police van truck bus tank heli plane sbike chop scoot bmx
-  static const float city[] = {45, 17, 5, .7f, 1.8f, 7, 1.6f, 1.7f, 6.5f, 3.4f, 0, 0, 0, 0, 1.4f, 1.0f, 1.4f, 2.6f},
-                     hell[] = {33, 22, 9, .5f, 4, 9, .8f, 1.7f, 9, 5, 0, 0, 0, 0, 1.4f, 2.0f, 1.0f, 1.6f},
-                     nj[] = {3, 36, 17, 1.2f, 6, 18, .8f, 1.6f, 9, 6, 0, 0, 0, 0, 1.4f, 2.2f, .6f, 0},
-                     town[] = {1.0f, 19, 14, .5f, 1.4f, 30, .15f, .3f, 6.5f, 3.4f, 0, 0, 0, 0, 1.2f, 1.0f, 1.2f, 2.6f};  // a city pack: people here drive themselves
+  static const float city[] = {45, 17, 5, .7f, 1.8f, 7, 1.6f, 1.7f, 6.5f, 3.4f, 0, 0, 0, 0, 1.4f, 1.0f, 1.4f, 2.6f, 0},
+                     hell[] = {33, 22, 9, .5f, 4, 9, .8f, 1.7f, 9, 5, 0, 0, 0, 0, 1.4f, 2.0f, 1.0f, 1.6f, 0},
+                     nj[] = {3, 36, 17, 1.2f, 6, 18, .8f, 1.6f, 9, 6, 0, 0, 0, 0, 1.4f, 2.2f, .6f, 0, 0},
+                     town[] = {1.0f, 19, 14, .5f, 1.4f, 30, .15f, .3f, 6.5f, 3.4f, 0, 0, 0, 0, 1.2f, 1.0f, 1.2f, 2.6f, 0};  // a city pack: people here drive themselves
   const float *t = gTown.on ? town : q.kind == RK_JERSEY ? nj : ds == DS_HELLS || ds == DS_PIERS || ds == DS_BRIDGE || ds == DS_TURTLE ? hell : city;
   float w[VK_N], sum = 0;
   for (int k = 0; k < VK_N; k++) w[k] = t[k];
@@ -1025,7 +1030,7 @@ inline void Traffic::parked(vec3 c) {
 // ---- how they drive ----------------------------------------------------------
 // think() looks at the road ahead and asks for an acceleration, move() carries it out, ponder() takes the slower decisions: lanes, stops, horns.
 
-static const float HANDS[VK_N] = {1, 1, 1.12f, 1, 1, 1, .8f, 1, .95f, .82f, .72f, .6f, .6f, .6f, 1.25f, 1.15f, 1.15f, 1.15f};  // how briskly each kind takes a bend
+static const float HANDS[VK_N] = {1, 1, 1.12f, 1, 1, 1, .8f, 1, .95f, .82f, .72f, .6f, .6f, .6f, 1.25f, 1.15f, 1.15f, 1.15f, .6f};  // how briskly each kind takes a bend
 
 inline int Traffic::pick(const Agent &a, int id) {  // the way across the next junction
   const auto &nx = gMap.lane[id].next;
@@ -1662,7 +1667,7 @@ inline void Traffic::blow(Agent &a, float loud) {
   if (gTown.on && r.chance(.6f)) return;  // Londoners would rather wait
   if (clock_ < gTime - .001f || (gTime - hornAt < .16f && gTime >= hornAt)) return;
   hornAt = gTime;
-  static const float P[VK_N] = {1, .94f, 1.22f, 1.05f, .86f, .9f, .92f, 1, .97f, .72f, .66f, .6f, 1, 1, 1.3f, 1.05f, 1.55f, 1};
+  static const float P[VK_N] = {1, .94f, 1.22f, 1.05f, .86f, .9f, .92f, 1, .97f, .72f, .66f, .6f, 1, 1, 1.3f, 1.05f, 1.55f, 1, .66f};
   noiseAt(a.kind == VK_BMX ? SX_BELL : SX_HORN, a.p + vec3{0, 1, 0}, loud, P[a.kind] * lerp(.96f, 1.04f, (a.gen & 31) / 31.f));
   if (a.kind != VK_BMX) gEvents.push(EV_HORN, a.p, 1, a.car, a.drv);
 }
@@ -2244,7 +2249,7 @@ static float overSignals(vec3 eye) {
 }
 inline void Traffic::drawSignals(MB &b, vec3 eye) {
   for (auto &o : extra)
-    if (o.kind >= VK_SPORTBIKE && o.driver >= 0)
+    if (VEH[o.kind].cls != VC_CAR && o.driver >= 0)
       if (float L = len(o.p - eye); L < 150) {
         bool lid = o.kind != VK_BMX;
         Look l = driverLook(o);

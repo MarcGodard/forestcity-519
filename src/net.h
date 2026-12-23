@@ -676,7 +676,9 @@ struct Net {
       x.steer = lerp(x.steer, y.steer, k), x.lean = lerp(x.lean, y.lean, k), x.rpm = lerp(x.rpm, y.rpm, k);
       x.spinF = lerpAng(x.spinF, y.spinF, k), x.spinR = lerpAng(x.spinR, y.spinR, k);
       for (int j = 0; j < 4; j++) x.susp[j] = lerp(x.susp[j], y.susp[j], k);
+      const float aim = lerpAng(x.ex[0], y.ex[0], k);
       for (int j = 0; j < 10; j++) x.ex[j] = lerp(x.ex[j], y.ex[j], k);
+      if (armoured(x.kind)) x.ex[0] = aim;  // the turret passes straight behind
     }
     return true;
   }
