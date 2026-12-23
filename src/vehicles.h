@@ -2293,8 +2293,8 @@ struct CarBuild {
     fascia(o.body, true, .40f, sh.L - sh.uOf(-2.26f), c.yR + .006f, {{r0, r1, v0, v1}}, paint);
     taillamp(r0, a, v0, lerp(v0, v1, .42f), 2, 0);
     taillamp(r0, a, lerp(v0, v1, .44f), v1, 0, 40);
-    taillamp(a + .004f, r1, v0, v1, 0, 40);
-    taillamp(a + .014f, r1 - .012f, v0 + .008f, lerp(v0, v1, .30f), 1, 0);
+    taillamp(a + .004f, r1, lerp(v0, v1, .31f), v1, 0, 40);
+    taillamp(a + .004f, r1, v0, lerp(v0, v1, .30f), 1, 0);  // below the red one: on top of it the two flickered through each other
     bumper(false, .255f, c.yF, .56f, .275f, .36f, paint);
     bumper(true, .27f, c.yR, 0, 0, 0, paint);
     chin(false, .185f, .259f, trim);

@@ -2075,6 +2075,16 @@ struct SignalArt {
   }
 };
 static SignalArt signalArt;
+// Behind a bus or a truck the camera rides at the height of the lights, and one of them could fill the whole picture.
+static float overSignals(vec3 eye) {
+  float y = -1e9f;
+  for (size_t i = 0; i < signalArt.head.size(); i++) {
+    if (signalArt.head[i].empty() || len(gMap.node[i].p - eye) > 60) continue;
+    for (auto &h : signalArt.head[i])
+      if (const float d = len(flat(h.p - eye)); d < 2.2f && fabsf(eye.y - h.p.y) < 2.2f && eye.y > h.p.y - 1) y = std::max(y, h.p.y + .1f + 1.4f * smooth(2.2f, 1.1f, d));
+  }
+  return y;
+}
 inline void Traffic::drawSignals(MB &b, vec3 eye) {
   for (auto &o : extra)
     if (o.kind >= VK_SPORTBIKE && o.driver >= 0)
