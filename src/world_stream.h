@@ -742,12 +742,20 @@ struct World {
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
   }
+  bool on(int id, vec3 p) const {  // does p stand on the tile of this building?
+    const TownTile &q = gTown.get(id / Wrecks::PER % gTown.nx, id / Wrecks::PER / gTown.nx);
+    for (auto &t : tile)
+      if (t->kind == TK_TOWN && t->x0 == q.x0 && t->z0 == q.z0) return t->dist(p) < 3;
+    return false;
+  }
   // A building of this number has changed: its tile is made anew, seen from near and from afar. What falls stops standing in the way at once.
-  void changed(int id, bool down) {
+  // up: it had fallen and stands again. Its walls and ledges are only made with the whole tile, so that goes and comes back.
+  void changed(int id, bool down, bool up = false) {
     const TownTile &q = gTown.get(id / Wrecks::PER % gTown.nx, id / Wrecks::PER / gTown.nx);
     for (auto &t : tile)
       if (t->kind == TK_TOWN && t->x0 == q.x0 && t->z0 == q.z0) {
         t->stale = t->staleFar = true;
+        if (up && t->state == Tile::LIVE) return drop(*t);
         if (!down || t->state != Tile::LIVE) return;
         const TownHouse &h = Wrecks::house(id);
         for (int i = t->sol0; i < t->sol0 + t->nsol; i++) {

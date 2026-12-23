@@ -73,7 +73,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -278,6 +278,8 @@ struct Take {
         }
     } else if (c.what == "jail") {
       hero.busted = true, hero.deadT = 0;
+    } else if (c.what == "mend") {
+      for (int id : gWrecks.hurt()) Net::mend(id);
     } else if (c.what == "gaps") {
       for (size_t i = 0; i < gTown.road.size(); i++) {
         const TownRoad &r = gTown.road[i];
@@ -556,11 +558,22 @@ struct Take {
           for (auto &t : ::W.tile)
             if (t->state == Tile::LIVE)
               for (int k = t->prop0; k < t->prop0 + t->nprop; k++) down += ::W.props[k].broken;
+          int flat = 0;  // walls that let people through though their house stands
+          for (auto &t : ::W.tile)
+            if (t->state == Tile::LIVE)
+              for (int k = t->sol0; k < t->sol0 + t->nsol; k++) if (const Solid &s = ::W.sol[k]; s.house >= 0 && !gWrecks.of(s.house).down)
+                  flat += s.y0 > 9e5f || (s.t == SOL_POLY && s.ya < Wrecks::house(s.house).base + CURB + RUBBLE + .01f);
+          fprintf(stderr, "ruins: %d walls missing, %d houses down\n", flat, [] { int n = 0; for (int id : gWrecks.hurt()) n += gWrecks.of(id).down; return n; }());
           for (auto &v : cars.v) wrecks += v.on && v.wrecked, old += v.on && v.stolen;
           fprintf(stderr, "ruins t %.0f: %zu houses, %d props down, %d wrecks, %d stolen, day %d hour %.1f, at %.0f %.0f mode %d\n", t, gWrecks.hurt().size(), down, wrecks, old, gEnv.day, gEnv.hour, hero.p.x, hero.p.z, hero.mode);
         } else if (c.what == "net") {
           if (i % 30) continue;
           fprintf(stderr, "net t %.1f phase %d %s hour %.2f day %d rain %.1f, he %.1f %.1f with $%ld, junk %zu, chat %s\n", t, net.phase, net.note.c_str(), gEnv.hour, gEnv.day, gEnv.rain, hero.p.x, hero.p.z, hero.cash, net.junk.size(), net.chat.empty() ? "" : net.chat.back().text.c_str());
+          if (net.on()) {
+            fprintf(stderr, "  clock %.6f off %.2f ms;", std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(), (net.hourNow() - gEnv.hour) * 60 / gEnv.rate * 1000);
+            for (int k = 0; k < trains.runs; k++) fprintf(stderr, " train %d %.2f v %.1f", trains.run[k].line, trains.run[k].head, trains.run[k].v);
+            fprintf(stderr, "\n");
+          }
           for (auto &q : net.guest)
             fprintf(stderr, "  %d %s here %d car %d mode %d at %.2f %.2f %.2f v %.1f late %.3f\n", q.first, q.second.name.c_str(), q.second.here, q.second.car, q.second.now.mode, q.second.now.p.x, q.second.now.p.y, q.second.now.p.z, len(q.second.now.v), q.second.was.empty() ? 0 : net.clock - q.second.off - q.second.was.back().t);
           for (auto &q : net.junk)

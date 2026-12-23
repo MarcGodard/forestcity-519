@@ -30,7 +30,7 @@ static void mendInTime() {
   for (int id : gWrecks.hurt()) {
     const float at = gWrecks.of(id).at;
     const vec2 p = Wrecks::house(id).p[0];
-    if (at >= 0 && gTime - at > 3600 && len(p - vec2{hero.p.x, hero.p.z}) > 200) Net::mend(id);
+    if (at >= 0 && gTime - at > 3600 && len(p - vec2{hero.p.x, hero.p.z}) > 200 && !W.on(id, hero.p)) Net::mend(id);
   }
 }
 
@@ -206,6 +206,7 @@ struct Game {
     clock += DT;
     gTime = (float)clock;
     gEnv.pass(gEnv.rate * DT);
+    net.tock(DT);
     gEvents.flip();
     gDash.blips.clear();
     hero.look = norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
@@ -440,6 +441,7 @@ struct Game {
         cam.yaw = mcam.yaw;
       }
       if (mode == TITLE) v = front.fly(dt), sim.seat = sim.glass = false;
+      if (mode == PAUSE) estate.film(v);
       if (mode == PLAY) {
         const vec3 e = v.eye;
         missions.film(v);

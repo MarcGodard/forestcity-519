@@ -214,7 +214,7 @@ struct Net {
   Wire wire;
   std::string token;
   bool greeted = false;
-  double sendT = 0, lookT = 0, statT = 0, saveT = 0, clock = 0, joinT = 0, retry = 0;
+  double sendT = 0, lookT = 0, statT = 0, saveT = 0, clock = 0, joinT = 0, retry = 0, skyT = 0;
   float hour = -1, rain = 0;
   int day = 0, want = 0, sentLook[3] = {-1, -1, -999}, last = -1;
   uint32_t lastGen = 0;
@@ -478,18 +478,31 @@ struct Net {
     for (auto &q : w.kids)
       if (worlds.size() < 12) worlds.push_back({q.second["id"].i(0, 9999), q.second["players"].i(0, 9999), q.second["max"].i(0, 9999), plain(q.second["name"].s, 32)});
   }
-  void sky() {  // the hour of this world, at once
-    gEnv.hour = hour, gEnv.rain = gEnv.wet = rain;
+  // The hour on the server's clock, now. Trains run by it, so everybody has to agree to a fraction of a second. The date is the real one: midnight in the game does
+  // not turn it.
+  double hourNow() const { return fmod(hour + (real() - skyT) * gEnv.rate / 60, 24); }
+  void toHour() {
+    gEnv.hour = std::min(23.9999f, (float)hourNow());
+    if (day) gEnv.day = day;
+  }
+  void sky() { toHour(), gEnv.rain = gEnv.wet = rain; }  // the hour and weather of this world, at once
+  // Every tick, after the game's own clock has moved on: drawn gently to the server's, for ticks come in bursts and a train must not jerk.
+  void tock(float dt) {
+    if (!on() || hour < 0) return;
+    double off = hourNow() - gEnv.hour;
+    off -= 24 * floor(off / 24 + .5);
+    if (fabs(off) > .02) return toHour();
+    gEnv.hour += (float)(off * std::min(1.f, dt * 1.5f));
+    if (gEnv.hour < 0) gEnv.hour += 24;
+    if (gEnv.hour >= 24) gEnv.hour -= 24;
     if (day) gEnv.day = day;
   }
   void sky(const Js &c, bool now) {
     hour = clampf((float)c["hour"].n, 0, 23.999f);
     rain = clampf((float)c["rain"].n, 0, 1);
     day = c["day"].i(0, 99999);
-    float off = fabsf(gEnv.hour - hour);
-    off = std::min(off, 24 - off);
-    if (now || off > .04f) gEnv.hour = hour;
-    if (day) gEnv.day = day;
+    skyT = real();
+    if (now) toHour();
   }
   void meet(const Js &p) {
     Guest &g = guest[p["id"].i(0, 65535)];
@@ -718,7 +731,8 @@ struct Net {
   static void mend(int id) {
     bool ok;
     houses(id, ok);
-    if (ok && gWrecks.mend(id)) W.changed(id, false);
+    const bool down = ok && gWrecks.of(id).down;
+    if (ok && gWrecks.mend(id)) W.changed(id, false, down);
   }
   void send(bool house, uint32_t ref, vec3 p, const std::string &body) {
     say(fmt("{\"t\":\"wreck\",\"kind\":\"%s\",\"key\":%u,\"x\":%.2f,\"z\":%.2f,\"body\":\"", house ? "house" : "car", ref, p.x, p.z) + Wire::pack64(body) + "\"}");
@@ -809,7 +823,7 @@ struct Net {
           bool ok;
           const int id = houses((int)std::min(j.ref, 0x7fffffffu), ok);
           const vec2 p = ok ? Wrecks::house(id).p[0] : vec2{1e9f, 0};
-          if (const float d = len(p - vec2{hero.p.x, hero.p.z}); ok && (d < 45 || (d < 160 && seen({p.x, 0, p.y})))) {
+          if (const float d = len(p - vec2{hero.p.x, hero.p.z}); ok && (d < 45 || (d < 160 && seen({p.x, 0, p.y})) || (gWrecks.of(id).down && W.on(id, hero.p)))) {
             ++i;
             continue;
           }

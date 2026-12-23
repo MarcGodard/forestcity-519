@@ -134,7 +134,8 @@ def load(name):
                 seen.add(k); c.el.append(q)
     p = f"{ROOT}/tools/cities/{name}.courts.json"  # tennis and pickleball as measured on the city's aerial
     d = json.load(open(p)) if os.path.exists(p) else {}
-    c.courts, gone = [q for q in d.get("courts", []) if not q.get("indoor") and q.get("pad")], set(d.get("no_courts", [])); c.el = [q for q in c.el if q["id"] not in gone or q["type"] != "way"]
+    c.courts, gone = [q for q in d.get("courts", []) if not q.get("indoor") and q.get("pad")], {*d.get("no_courts", []), *c.cfg.get("gone", [])}  # gone: mapped, but pulled down since
+    c.el = [q for q in c.el if q["id"] not in gone or q["type"] != "way"]
     for q in c.cfg.get("buildings", []):  # on no map: drawn from the outline given
         if not q.get("new"): continue
         g = [{"lat": lat0 - z / ky, "lon": lon0 + x / kx} for x, z in [*q["outline"], q["outline"][0]]]

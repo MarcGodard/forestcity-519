@@ -135,7 +135,8 @@ struct Homes {
         gDash.hint(say[(int)gTime % 4], 2.5f);
         hero.stamina = 1, idle.kind = 0;
       } else if (idle.kind && idle.kind < 3 && idle.t > 3 && idle.t - dt <= 3)
-        places.dip([night = idle.kind == 2] {
+        places.dip([this, night = idle.kind == 2] {
+          if (!idle.kind) return;  // got up, or was got at, before it was dark
           if (!together()) gEnv.pass(night ? 360 : 60);  // with others about the clock is everybody's
           hero.hp = night ? 1 : std::min(1.f, hero.hp + .4f), hero.stamina = 1;
           estate_wake();
