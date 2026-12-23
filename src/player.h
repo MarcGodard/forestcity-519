@@ -1820,8 +1820,8 @@ struct Player {
     k.steer = axis(in, K_RIGHT, K_LEFT);
     k.hand |= in.down[K_OLLIE];
     k.jump = in.down[K_OLLIE];
-    k.horn = in.down[K_HORN] && c.kind != VK_POLICE;
-    if (in.hit[K_HORN] && c.kind == VK_POLICE) c.siren = !c.siren;
+    k.horn = in.down[K_HORN] && !c.wails();
+    if (in.hit[K_HORN] && c.wails()) c.siren = !c.siren;
     if (k.horn && in.hit[K_HORN]) gEvents.push(EV_HORN, c.p, 1, c.id, 0);
     if (flies(c.kind)) k.hand = k.jump = false;
     k.lean = flies(c.kind) ? (float)in.down[K_OLLIE] - (float)in.down[K_MANUAL] : two ? (in.down[K_MANUAL] || in.down[K_X] ? 1.f : air ? -go_ : 0) : 0;
@@ -4214,7 +4214,12 @@ void Police::dispatch(float dt) {
     if (gTown.on) duty();
     int n = 0;
     for (auto &q : a) n += q.on && !q.out && q.role != AR_THUG && q.unit < 0 && len(q.p - hero.p) < 110;
-    if (n < (st < 2 ? 2 : 0) && !hero.busted) {
+    int want = st < 2 ? 2 : 0;
+    if (gTown.on) {  // on foot only downtown, and seldom: London has some fifty cars out for 420 square kilometres
+      if (gTime > strollT) strollT = gTime + 150, stroller = r.chance(len(flat(hero.p)) < 1100 ? .22f : .01f);
+      want = st < 2 && stroller;
+    }
+    if (n < want && !hero.busted) {
       vec3 c = hero.p + turned({1, 0, 0}, r.r(-PI, PI)) * r.r(45, 85);
       if (const int l = gTown.on ? life.net.find(c, 40) : -1; l >= 0) {
         const auto &w = life.net.link[l];
@@ -4233,7 +4238,7 @@ void Police::dispatch(float dt) {
     }
   }
   if ((crookT -= dt) <= 0) {
-    crookT = r.r(260, 480);
+    crookT = r.r(260, 480) * (gTown.on ? 4 : 1);
     if (st == 0 && !hero.busted) {
       crooks();
       bool ok = false;

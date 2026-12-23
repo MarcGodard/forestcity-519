@@ -24,6 +24,7 @@
 //   junction  what every car near here waits for, every five seconds (give a span)
 //   up  looks at the police helicopter and tells about it (give a span)
 //   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
+//   law  counts police cars and officers (give a span)    medic  makes an ambulance of the van he drives and tells where others wait
 //   smooth  as pace, on a screen of 120 beats: the sharpness follows the card as in the window
 //   scale=k  draws pictures with that share of the points in either direction
 //   free  no story job (the first one keeps the police away)
@@ -66,7 +67,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -238,6 +239,10 @@ struct Take {
         }
       }
       fprintf(stderr, "churches: %d, %d built as such, %d to walk into by %d doors, %d of them no good\n", n_, built, open, doors, bad);
+    } else if (c.what == "medic") {
+      if (hero.veh >= 0) cars.v[hero.veh].col = MEDIC;
+      for (auto &o : traffic.spot)
+        if (o.medic) fprintf(stderr, "ambulance waits at %.0f %.0f yaw %.0f\n", o.p.x, o.p.z, o.yaw * 57.3f);
     } else if (c.what == "scale") {
       points = n[0];
     } else if (c.what == "karma") {
@@ -462,6 +467,11 @@ struct Take {
               if (a.on && len(flat(a.p - hero.p)) < 130)
                 fprintf(stderr, "t %.0f #%d car %d %s lane %d%s s %.0f/%.0f v %.1f wait %.0f halt %d foe %d why %c next %d,%d at %.0f %.0f\n", t, (int)(&a - &traffic.ag[0]), a.car, VEH[a.kind].name, a.plan[0], gMap.lane[a.plan[0]].link ? " link" : "", a.s, gMap.lane[a.plan[0]].len, a.v, a.wait, (int)a.halt, a.foe, a.why ? a.why : '-', a.plan[1], a.plan[2], a.p.x, a.p.z);
           }
+        } else if (c.what == "law") {
+          int n = 0, o = 0, m = 0;
+          for (auto &v : cars.v) n += v.on && v.kind == VK_POLICE, m += v.on;
+          for (auto &q : police.a) o += q.on && q.role == AR_COP;
+          if (i % 120 == 0) fprintf(stderr, "law t %.0f: %d police cars of %d, %d officers on foot\n", t, n, m, o);
         } else if (c.what == "pace" || c.what == "smooth") {
           paced = true;
           beat = c.what == "smooth";

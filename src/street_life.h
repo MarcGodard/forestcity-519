@@ -64,6 +64,7 @@ SAY(L_JACKBUS, "HEY! That's a city BUS!", "There's people on there!", "You need 
     "I got a schedule to keep!", "Bring that back! BRING IT BACK!")
 SAY(L_JACKTRUCK, "HEY! THAT'S MY TRUCK!", "I got deliveries in there!", "The boss is gonna KILL me!", "Stop! THIEF!", "There's a piano in there!",
     "Bring that back! BRING IT BACK!")
+SAY(L_JACKAMBU, "HEY! That's an AMBULANCE!", "Somebody's waiting for that!", "Are you SICK?! No? Then get OUT!", "Bring that back! BRING IT BACK!")
 SAY(L_JACKCOP, "That's a POLICE car, genius!", "You are in SO much trouble!", "Officer needs assistance! And a ride!",
     "Bring back that car! My lunch is in it!", "Stop! That's city property!")
 SAY(L_YANK, "Outta the car! OUT!", "Gimme my car back!", "Got ya, ya punk!", "This is MY seat!")
@@ -2587,6 +2588,7 @@ struct Life {
   // What the owner has to say depends on what he has just lost.
   static const Lines &robbed(int car) {
     const int k = car >= 0 ? cars.v[car].kind : 0;
+    if (car >= 0 && medic(k, cars.v[car].col)) return L_JACKAMBU;
     return k >= VK_SPORTBIKE ? L_JACKBIKE : k == VK_BUS ? L_JACKBUS : k == VK_TRUCK || k == VK_VAN ? L_JACKTRUCK : k == VK_POLICE ? L_JACKCOP : L_JACKED;
   }
   // Puts somebody on the ground here who was somewhere else until now: a driver pulled out of his car. from: his pose this instant; car: what he fell out of.
@@ -4394,7 +4396,7 @@ struct Traffic {
     vec3 p;
     float yaw = 0;
     int8_t kind = -1;
-    bool locked = false;
+    bool locked = false, medic = false;
     uint8_t lot = 0;  // on a parking lot: how full it has to be for this one to be taken, of 255. 0: somebody lives here
     vec3 col;
     int car = -1;

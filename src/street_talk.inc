@@ -46,6 +46,7 @@ HERE(L_JACKBIKE, "Hey! That's my bike!", "Sorry, that one's mine!", "Please brin
 HERE(L_JACKBUS, "Hey! That's the city's bus!", "There are people on there, bud!", "Sorry, folks! He's got the bus!", "Mind the train at Richmond!", "Please stop at the stops!",
      "I've got a schedule to keep!")
 HERE(L_JACKTRUCK, "Hey! That's my truck!", "I've got deliveries in there!", "Excuse me! That's a load of eggs!", "The boss won't be happy, eh!", "Please bring it back!")
+HERE(L_JACKAMBU, "Hey! That's our ambulance!", "Somebody's waiting for that, bud!", "Please bring it back! People need it!", "Are you hurt? You could have just asked!")
 HERE(L_JACKCOP, "Sir, that's a police car!", "Sorry, you can't take that!", "I need a hand here. And a ride.", "Please bring that back, my lunch is in it!", "That's city property, bud!")
 HERE(L_YANK, "Sorry, out you get!", "I'd like my car back, please!", "That's my seat, bud!", "Come on, out. Mind your head.")
 HERE(L_COPS, "Hello, 911? Sorry to bother you.", "Hi, yes, police, please.", "Officer! Over here, please!", "Yes, I can hold. Thank you.", "He seemed nice, and then he wasn't.",

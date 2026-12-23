@@ -4460,10 +4460,10 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const float fl = fmodf(s.t * 2.1f + (id & 7) / 8.f, 1.f);
     const bool strobe = fmodf(fl * 6, 1.f) < .55f;
     if (L & VL_SIREN && strobe) lit(fl < .5f ? LT_RED : LT_BLUE, row);
-    if (L & VL_SIREN && k == VK_POLICE && flashes < 5) {
+    if (L & VL_SIREN && (k == VK_POLICE || medic(k, o.col)) && flashes < 5) {
       flashes++;
       if (strobe)
-        R.light(o.p + up * (sp.cy * 2 + .35f) + rt * (fl < .5f ? -.35f : .35f), (fl < .5f ? vec3{1, .08f, .06f} : vec3{.10f, .22f, 1}) * lerp(1.2f, 5.f, night),
+        R.light(o.p + up * (sp.cy * 2 + .35f) + rt * (fl < .5f ? -.35f : .35f), (fl < .5f || k != VK_POLICE ? vec3{1, .08f, .06f} : vec3{.10f, .22f, 1}) * lerp(1.2f, 5.f, night),
                 17);
     }
     if (night > .15f && D < 130 && beams < 12 && L & VL_HEAD && (lampL || lampR)) {
@@ -4498,8 +4498,13 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       continue;
     }
     const int lv = id >> 4 & 3;
-    const GpuMesh *sign = k == VK_VAN && (id >> 9 & 3) == 0 ? nullptr : A.livery[k][lv].n ? &A.livery[k][lv] : nullptr;
+    const bool ambu = medic(k, o.col);
+    const GpuMesh *sign = k == VK_VAN && (ambu || (id >> 9 & 3) == 0) ? nullptr : A.livery[k][lv].n ? &A.livery[k][lv] : nullptr;
     if (k == VK_MUSCLE && (gone | o.loose) >> VP_HOOD & 1) sign = nullptr;
+    if (ambu) {
+      R.inst(&A.medic[0], X, tint, row);
+      if (L & VL_SIREN && strobe) R.inst(&A.medic[fl < .5f ? 1 : 2], X, {1, 1, 1, 0}, row);
+    }
     if (sign && Z < 260) {
       vec3 sc = k == VK_MUSCLE ? lerp(lv ? vec3{.05f, .05f, .055f} : vec3{.85f, .85f, .83f}, {.03f, .026f, .024f}, char_) : c;
       if (k == VK_MUSCLE && lv == (o.col.x + o.col.y + o.col.z < 1.2f)) sc = vec3{.9f, .9f, .9f} - sc;

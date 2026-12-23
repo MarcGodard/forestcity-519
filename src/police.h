@@ -158,6 +158,8 @@ struct Police {
   void duty();  // officers in the police stations of a city pack
   int dutyAt = -1;
   float dutyT = 0;
+  float strollT = 0;
+  bool stroller = false;  // a policeman on foot is about, in a city pack
   void tyres(float dt);
   void fly(float dt);
   int insiders(int i) const {

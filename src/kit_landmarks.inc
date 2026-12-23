@@ -1468,7 +1468,7 @@
     }
   }
   // Free-standing things. m: where, face: compass bearing, of: a point inside the building whose floor it goes by.
-  // helipad: r. board: w h (of a letter) y (its foot) bg ink post rows (first sign of a row: ! white on red, + white on blue). entrance: w d y t wall doors (width) glass. ambulance.
+  // helipad: r. board: w h (of a letter) y (its foot) bg ink post rows (first sign of a row: ! white on red, + white on blue). entrance: w d y t wall doors (width) glass. ambulance: one to drive, see Traffic::townSpots.
   void townHelipad(const mat4 &X, const TownLook &k, bool fine) {
     const float r = k.num("r", 10), a = r * .62f, b = r * .2f;
     MB m = mb();
@@ -1575,40 +1575,6 @@
       if (i % 2 == 0) lights.push_back({xform(X, {d * .45f, y - .6f, z}), vec3{1, .93f, .8f} * 3.f, 11, {0, 0, 0}, 0});
     }
   }
-  void townAmbulance(const mat4 &X, const TownLook &k, bool fine) {  // stands with its nose along face
-    const Finish W_ = S(0xf0f0ec, M_METAL, .35f, 0, .1f), dark = S(0x15181a, M_PLAIN, .2f);
-    lump(X, {-3.1f, .45f, -1.1f}, {1.1f, 2.75f, 1.1f}, W_, 0);
-    lump(X, {1.1f, .45f, -1}, {3.1f, 1.25f, 1}, W_, 0);
-    MB m = mb();
-    m.X = X;
-    m.st = dark;  // windscreen and side windows, a roof over them
-    m.quad({2.35f, 1.25f, .95f}, {2.35f, 1.25f, -.95f}, {1.6f, 2.05f, -.85f}, {1.6f, 2.05f, .85f});
-    m.quad({1.1f, 1.25f, .95f}, {2.35f, 1.25f, .95f}, {1.6f, 2.05f, .85f}, {1.1f, 2.05f, .85f});
-    m.quad({2.35f, 1.25f, -.95f}, {1.1f, 1.25f, -.95f}, {1.1f, 2.05f, -.85f}, {1.6f, 2.05f, -.85f});
-    m.st = W_;
-    m.bbox({1.1f, 2.05f, -.87f}, {1.65f, 2.12f, .87f}, 0);
-    for (float x : {-2.f, 2.2f})
-      for (float z : {-.95f, .95f}) {
-        m.st = S(0x18181a, M_PLAIN, .9f);
-        m.cyl({x, .42f, z - .14f}, {x, .42f, z + .14f}, .42f, .42f, 14, true);
-      }
-    if (!fine) return;
-    for (float s : {-1.f, 1.f}) {
-      m.st = S(k.ink("stripe", 0xe06a1c), M_PLAIN, .5f);
-      m.bbox({-3.05f, 1.0f, std::min(s * 1.1f, s * 1.13f)}, {1.05f, 1.35f, std::max(s * 1.1f, s * 1.13f)}, 0);
-      MB q = on(X, {-1, 0, s * 1.1f}, {0, 0, s});
-      shopName(q, "AMBULANCE", 0, 0, 1.75f, .05f, 3, .42f, 0x1c4a94, .05f);
-    }
-    for (float z : {-.7f, .7f}) {
-      m.st = S(0xe01818, M_GLOW, .4f, .25f);
-      m.bbox({.75f, 2.75f, z - .28f}, {1.05f, 2.95f, z + .28f}, 0);
-    }
-    m.st = S(0xfff4d8, M_GLOW, .3f, .1f);
-    for (float z : {-.75f, .75f}) m.bbox({3.08f, .85f, z - .15f}, {3.13f, 1.05f, z + .15f}, 0);
-    lumpSolid(X, {-3.1f, 0, -1.1f}, {1.1f, 2.75f, 1.1f}, SF_METAL);
-    lumpSolid(X, {1.1f, 0, -1}, {2.3f, 2.1f, 1}, SF_METAL);
-    lumpSolid(X, {2.3f, 0, -1}, {3.1f, 1.25f, 1}, SF_METAL);
-  }
   void townThings(const TownTile &t, bool fine) {
     for (auto &q : gTown.thing) {
       if (q.p.x < t.x0 || q.p.y < t.z0 || q.p.x >= t.x0 + Town::T || q.p.y >= t.z0 + Town::T) continue;
@@ -1686,7 +1652,6 @@
       if (s == "helipad") townHelipad(X, k, fine);
       if (s == "board") townBoard(X, k, fine);
       if (s == "entrance") townEntrance(X, k, fine);
-      if (s == "ambulance") townAmbulance(X, k, fine);
       raise(from, k.has("up") ? k.num("up", 0) : gTown.lift(q.p.x, q.p.y));  // up: of the building it belongs to
     }
   }

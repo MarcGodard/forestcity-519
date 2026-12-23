@@ -532,7 +532,7 @@ struct Hud {
     if (on && (s.veh != dialVeh || c->gen != dialGen)) {
       dialVeh = s.veh;
       dialGen = c->gen;
-      dialName = c->s().name;
+      dialName = c->name();
       nameT = 0;
     }
     if (!on) {
@@ -1432,7 +1432,7 @@ struct Hud {
             if (gun()) row.insert(row.begin() + (long)i + 1, {"Q", "Aim"});
             break;
           }
-      if (g == GU_CAR && s.veh >= 0 && cars.v[s.veh].kind == VK_POLICE)
+      if (g == GU_CAR && s.veh >= 0 && cars.v[s.veh].wails())
         for (auto &r : row)
           if (!strcmp(r.d, "Horn")) r.d = "Siren";
       strip((x0 + x1) * .5f, yb - 15 + 20 * (1 - stripA), x1 - x0, row);
@@ -1444,7 +1444,7 @@ struct Hud {
       int nv = missions.pull >= 0 && missions.reach(missions.pull) ? missions.pull : player.nearVeh;
       bool ride = nv >= 0 && nv < VEH_MAX && cars.v[nv].on && (s.mode == PM_FOOT || s.mode == PM_BOARD || s.mode == PM_SWIM) && !over;
       if (ride) {
-        rideName = cars.v[nv].s().name;
+        rideName = cars.v[nv].name();
         stealing = cars.v[nv].driver > 0;
       }
       rideA = damp(rideA, ride ? 1.f : 0.f, 12, dt);

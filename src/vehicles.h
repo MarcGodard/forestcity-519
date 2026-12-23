@@ -30,6 +30,9 @@ static inline float tankOf(int kind) {  // litres
   static const float t[VK_N] = {70, 60, 42, 64, 75, 90, 95, 72, 100, 250, 300, 620, 540, 200, 17, 19, 7, 0};
   return t[kind];
 }
+// An ambulance is a van in this one paint: the box, the writing and the siren come with it (CarArt::medic), and go when it is sprayed over.
+static const vec3 MEDIC{231 / 255.f, 236 / 255.f, 233 / 255.f};
+static inline bool medic(int kind, vec3 col) { return kind == VK_VAN && len(col - MEDIC) < .004f; }
 static inline bool noCabin(int kind) { return kind >= VK_TANK && kind <= VK_PLANE; }  // nobody is seen inside, and nothing of the usual car is drawn
 enum VehClass { VC_CAR, VC_MOTO, VC_BICYCLE };
 struct VehSpec {
@@ -302,6 +305,8 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   float boil = 0,
         stuck = 0;  // boil: seconds of steam left in a burst radiator, below 0 once it is empty; stuck: seconds a horn goes on by itself after a crash
   const VehSpec &s() const { return VEH[kind]; }
+  bool wails() const { return kind == VK_POLICE || medic(kind, col); }
+  const char *name() const { return medic(kind, col) ? "Ambulance" : VEH[kind].name; }
   vec3 dir(vec3 a) const { return qrot(q, a); }
   vec3 at(vec3 a) const { return p + qrot(q, a); }
   vec3 fwd() const { return qrot(q, {1, 0, 0}); }
@@ -4132,7 +4137,7 @@ struct CarArt {
     GpuMesh body, guts, wheel, part[VP_N];
   } husk[VK_N];  // burnt out: bare, rusting metal and ash
   Lod lod[VK_N][2];
-  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, gauge, tank[5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], crack[VK_N][8], shard[VK_N][8],
+  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, gauge, tank[5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], crack[VK_N][8], shard[VK_N][8],
       sitter[2][CREW], crew;
   Mesh shape[VK_N];  // mids: the middle version with glass and wheels baked in, one draw per car. sitter[0] holds a steering wheel, [1] rides along; crack,
                      // shard: windscreen, rear, left, right, then the four door windows
@@ -4150,6 +4155,39 @@ struct CarArt {
     MB m(&d);
     m.st = S(0xff5a1c, M_PLAIN, .5f, .5f);
     m.quad({-.18f, -.045f, 0}, {.8f, -.018f, 0}, {.8f, .018f, 0}, {-.18f, .045f, 0});
+  }
+  // What makes an ambulance of the van: the box with its writing; 1, 2: the lamps of the left and the right while they flash.
+  static void ambulance(Mesh &d, int part) {
+    MB m(&d);
+    const float x0 = -2.77f, x1 = .24f, y0 = .98f, y1 = 2.74f, z = 1.075f;
+    if (part) {
+      const float s = part == 1 ? -1.f : 1.f;
+      m.st = S(0xff1c14, M_GLOW, .4f, .55f);
+      for (float x : {x0 - .035f, x1 + .035f}) m.bbox({x - .03f, y1 - .24f, std::min(s * .55f, s * .98f)}, {x + .03f, y1 - .08f, std::max(s * .55f, s * .98f)});
+      m.st = S(0xffffff, M_GLOW, .4f, .5f);
+      m.bbox({x1 + .005f, y1 - .24f, std::min(s * .1f, s * .45f)}, {x1 + .065f, y1 - .08f, std::max(s * .1f, s * .45f)});
+      for (float x : {-2.5f, -.1f}) m.bbox({x - .16f, y1 - .24f, std::min(s * z, s * (z + .03f))}, {x + .16f, y1 - .12f, std::max(s * z, s * (z + .03f))});
+      return;
+    }
+    m.st = S(0xffffff, M_CARPAINT, .35f);
+    m.roundBox({(x0 + x1) * .5f, (y0 + y1) * .5f, 0}, {(x1 - x0) * .5f, (y1 - y0) * .5f, z}, .05f);
+    m.st = S(0x8a1016, M_PLAIN, .2f);  // lamps at rest
+    for (float x : {x0 - .02f, x1 + .02f}) m.bbox({x - .03f, y1 - .24f, -.98f}, {x + .03f, y1 - .08f, .98f});
+    m.st = S(0x2a2c30, M_PLAIN, .3f);  // the windows of the back doors
+    for (float s : {-1.f, 1.f}) m.bbox({x0 - .04f, 1.75f, std::min(s * .12f, s * .85f)}, {x0 + .01f, 2.3f, std::max(s * .12f, s * .85f)});
+    m.st = S(0x9a9ca0, M_METAL, .4f, 0, .5f);
+    m.bbox({x0 - .03f, y0 + .05f, -.012f}, {x0 + .01f, 2.4f, .012f});
+    for (float s : {-1.f, 1.f}) {
+      const float a = s * (z + .002f), b = s * (z + .014f);
+      m.st = S(0xe0641a, M_PLAIN, .45f);
+      m.bbox({x0 + .06f, 1.28f, std::min(a, b)}, {x1 - .06f, 1.52f, std::max(a, b)});
+      m.st = S(0x1c3f8f, M_PLAIN, .45f);
+      m.bbox({x0 + .06f, 1.18f, std::min(a, b)}, {x1 - .06f, 1.25f, std::max(a, b)});
+      m.st = S(0xffffff, M_SIGN, .4f);
+      const vec4 u = CarSigns::medic;
+      const float l = s > 0 ? x0 + .25f : x1 - .25f, r = s > 0 ? x1 - .25f : x0 + .25f;
+      m.quadUV({l, 1.62f, b}, {r, 1.62f, b}, {r, 2.34f, b}, {l, 2.34f, b}, u);
+    }
   }
   int wheels[VK_N] = {};  // wheels: how many designs a kind comes with
   static void wheelsFor(int k, std::vector<int> &w) {
@@ -4308,6 +4346,7 @@ struct CarArt {
       m.clear();
       needle(m);
       gauge.upload(m);
+      for (int i = 0; i < 3; i++) m.clear(), ambulance(m, i), medic[i].upload(m);
       auto up = [&](int i, auto f) {
         Mesh t;
         f(t);

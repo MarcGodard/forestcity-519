@@ -251,6 +251,31 @@ inline void Traffic::townSpots() {
         spot.back().lot = (uint8_t)(1 + q.i(255));
       }
   }
+  // Ambulances: in the bays of the hospitals that have them on the map, on the lot of the others.
+  std::vector<vec2> bay;
+  auto ambulance = [&](vec3 p, float yaw) {
+    put(p, yaw);
+    spot.back().kind = VK_VAN, spot.back().medic = true, spot.back().locked = false;
+  };
+  for (auto &t : gTown.thing)
+    if (gTown.looks[t.look].is("type", "ambulance")) ambulance({t.p.x, 0, t.p.y}, t.yaw), bay.push_back(t.p);
+  for (auto &p : gTown.poi) {
+    if (p.kind != 2) continue;
+    bool has = false;
+    for (vec2 b : bay) has |= len(b - p.p) < 400;
+    const TownStalls *lot = nullptr;
+    float D = 170;
+    for (auto &r : gTown.stalls)
+      if (const float d = len(r.p - p.p); !has && r.n > 1 && d < D) D = d, lot = &r;
+    if (!lot) continue;
+    bay.push_back(p.p);
+    for (int i = 0; i < 2; i++) {
+      const vec2 c = lot->p + lot->u * ((i + .5f) * TownStalls::W) + lot->v * (TownStalls::D * .5f);
+      for (auto &o : spot)
+        if (len(flat(o.p) - vec3{c.x, 0, c.y}) < 1.6f) o.kind = -1;
+      ambulance({c.x, 0, c.y}, atan2f(lot->v.y, lot->v.x));
+    }
+  }
 }
 inline void Traffic::init() {
   survey();
@@ -365,7 +390,7 @@ inline void Traffic::init() {
   Rng keep = cars.r;
   cars.r = Rng(5150);
   for (auto &o : spot)
-    if (o.kind >= 0) o.col = cars.paintFor(o.kind);
+    if (o.kind >= 0) o.col = o.medic ? MEDIC : cars.paintFor(o.kind);
   cars.r = keep;
   spotBin.assign(64 * 64, {});
   for (int i = 0; i < (int)spot.size(); i++)
@@ -445,7 +470,7 @@ inline int Traffic::kindFor(int id) {
     w[VK_TRUCK] *= 1.3f;
   }
   if (!work) w[VK_VAN] *= .5f;
-  if (gTown.on) w[VK_CAB] *= .12f, w[VK_LIMO] *= .15f, w[VK_SUV] *= 1.8f, w[VK_SEDAN] *= 1.3f, w[VK_COMPACT] *= 1.5f;  // people here drive themselves
+  if (gTown.on) w[VK_POLICE] *= .12f, w[VK_CAB] *= .12f, w[VK_LIMO] *= .15f, w[VK_SUV] *= 1.8f, w[VK_SEDAN] *= 1.3f, w[VK_COMPACT] *= 1.5f;  // people here drive themselves
   if (ds == DS_THEATER) {
     w[VK_LIMO] *= h > 17 || h < 2 ? 5.f : 2.f;
     if (h > 17) w[VK_CAB] *= 1.25f;
@@ -517,7 +542,7 @@ inline bool Traffic::put(int id, float s, bool open) {
   a.on = true;
   a.kind = (uint8_t)kind;
   a.gen = ++cars.gens;
-  a.col = cars.paintFor(kind);
+  a.col = gTown.on && kind == VK_VAN && r.chance(.03f) ? MEDIC : cars.paintFor(kind);
   a.drv = kind == VK_POLICE ? DR_COP : DR_CIVIL;
   a.at = tick;
   a.plan[0] = id;

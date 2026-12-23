@@ -672,6 +672,7 @@ struct Places {
       if (freebie) hues = 0;
       mend(c);
       c.col = rgb(hue[hues].c);
+      c.siren = false;  // an ambulance no longer, see MEDIC
       c.p = s.p + f * -.2f;
       c.p.y = W.ground(c.p.x, c.p.z, c.p.y + .5f).y;
       c.q = qaxis({0, 1, 0}, -s.yaw);
