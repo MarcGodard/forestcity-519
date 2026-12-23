@@ -83,3 +83,14 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 The bar under your health is your name in town. Crime pulls it down. Sitting in at a church (press **E** anywhere near one and you walk in), walking an old lady over the road, bringing a box from the grocer (**T** at the door) to the food bank and honest work pull it up. You dress the part, from punk to a suit and tie.
 
 Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt` on macOS and `~/.local/share/gridlock-02/save.txt` on Linux.
+
+## Licence
+
+The code of Forest City is under the [MIT licence](LICENSE), © 2026 Marc Godard and Jon Kostyniuk.
+
+It grew out of [GRIDLOCK '02](https://github.com/OminousIndustries/gridlock-02) by Bijan Bowen, who [gave it to the public domain](https://github.com/OminousIndustries/gridlock-02/blob/main/LICENSE). His part stays there. Thank you, Bijan.
+
+Not covered by the MIT licence:
+
+- **City files** (`cities/`) hold OpenStreetMap data under the [Open Database License](https://www.openstreetmap.org/copyright), with open data of other sources named above and in `tools/cities/`. Keep the credit when you pass them on.
+- **Fonts** (`linux/fonts`) keep their own licences: SIL OFL, and Apache 2.0 for Permanent Marker.
