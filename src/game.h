@@ -34,6 +34,27 @@ static void mendInTime() {
   }
 }
 
+// What is worth a trip, on the map for good: what stands about to be flown or driven off with, and the odd things of the city. One sign for a whole row of planes.
+static void showToys() {
+  if (!gTown.on) return;
+  const auto put = [](vec3 p, unsigned col, int icon, const char *name, float apart) {
+    for (auto &b : chart.fixed)
+      if (b.icon == icon && len(flat(b.p - p)) < apart) return;
+    chart.fixed.push_back({p, col, icon, false, name});
+  };
+  for (auto &q : traffic.spot)
+    if (q.kind == VK_PLANE) put(q.p, 0x8fd0f0, BI_PLANE, "PLANES", 150);
+    else if (q.kind == VK_HELI) put(q.p, 0xf2c14e, BI_HELI, "HELICOPTER", 60);
+    else if (q.kind == VK_TANK) put(q.p, 0x7d9a58, BI_TANK, "HOLY ROLLER", 60);
+  if (gTown.file != "london-on") return;
+  static const struct {
+    const char *name;
+    float x, z;
+  } at[] = {{"FANSHAWE DAM", 5455, -6450}, {"WATER JETS", -622, 240}, {"MARKET RINK", -123.5f, 145}, {"SIFTON BOG BOARDWALK", -6058, 1155}, {"ENGINE 86", 2338, -903}};
+  for (auto &q : at) put(gTown.up({q.x, 1, q.z}), 0xe8b0ff, BI_SIGHT, q.name, 1);
+  for (auto &o : Kit::odds())
+    if (o.name) put(gTown.up({o.x, 1, o.z}), 0xe8b0ff, BI_SIGHT, Net::keep(Front::upper(o.name)), 1);
+}
 struct Game {
   enum Mode { TITLE, PLAY, REPLAY, PAUSE } mode = TITLE;
   Input in;
@@ -74,6 +95,7 @@ struct Game {
     show(.9f);
     life.init();
     traffic.init();
+    showToys();
     police.init();
     missions.init();
     show(.95f);
