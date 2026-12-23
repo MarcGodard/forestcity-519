@@ -198,7 +198,7 @@ inline void Traffic::survey() {
 inline void Traffic::townSpots() {
   Rng q(4711);
   auto put = [&](vec3 p, float yaw) {
-    static const int8_t kind[] = {VK_SEDAN, VK_SEDAN, VK_SEDAN, VK_SEDAN, VK_COMPACT, VK_COMPACT, VK_COMPACT, VK_SUV, VK_SUV, VK_SUV, VK_VAN, VK_VAN, VK_SEDAN, VK_COMPACT, VK_SUV, VK_MUSCLE};
+    static const int8_t kind[] = {VK_SEDAN, VK_SEDAN, VK_SUV, VK_SEDAN, VK_COMPACT, VK_COMPACT, VK_COMPACT, VK_SUV, VK_SUV, VK_SUV, VK_VAN, VK_SUV, VK_SEDAN, VK_COMPACT, VK_SUV, VK_MUSCLE};
     Spot o;
     o.p = {p.x, gTown.lift(p), p.z};
     o.yaw = yaw + q.r(-.02f, .02f);
@@ -459,8 +459,9 @@ inline int Traffic::kindFor(int id) {
   //                          cab  sedan comp sport musc suv  limo police van truck bus tank heli plane sbike chop scoot bmx
   static const float city[] = {45, 17, 5, .7f, 1.8f, 7, 1.6f, 1.7f, 6.5f, 3.4f, 0, 0, 0, 0, 1.4f, 1.0f, 1.4f, 2.6f},
                      hell[] = {33, 22, 9, .5f, 4, 9, .8f, 1.7f, 9, 5, 0, 0, 0, 0, 1.4f, 2.0f, 1.0f, 1.6f},
-                     nj[] = {3, 36, 17, 1.2f, 6, 18, .8f, 1.6f, 9, 6, 0, 0, 0, 0, 1.4f, 2.2f, .6f, 0};
-  const float *t = q.kind == RK_JERSEY ? nj : ds == DS_HELLS || ds == DS_PIERS || ds == DS_BRIDGE || ds == DS_TURTLE ? hell : city;
+                     nj[] = {3, 36, 17, 1.2f, 6, 18, .8f, 1.6f, 9, 6, 0, 0, 0, 0, 1.4f, 2.2f, .6f, 0},
+                     town[] = {1.0f, 19, 14, .5f, 1.4f, 30, .15f, .3f, 6.5f, 3.4f, 0, 0, 0, 0, 1.2f, 1.0f, 1.2f, 2.6f};  // a city pack: people here drive themselves
+  const float *t = gTown.on ? town : q.kind == RK_JERSEY ? nj : ds == DS_HELLS || ds == DS_PIERS || ds == DS_BRIDGE || ds == DS_TURTLE ? hell : city;
   float w[VK_N], sum = 0;
   for (int k = 0; k < VK_N; k++) w[k] = t[k];
   if (l.right < 0 && (q.kind == RK_AVENUE || q.hw > 8) && !fast && ds != DS_JERSEY) w[VK_BUS] = gTown.on && h > 1 && h < 5.5f ? 0 : night ? 3 : 11;
@@ -470,14 +471,13 @@ inline int Traffic::kindFor(int id) {
     w[VK_TRUCK] *= 1.3f;
   }
   if (!work) w[VK_VAN] *= .5f;
-  if (gTown.on) w[VK_POLICE] *= .12f, w[VK_CAB] *= .12f, w[VK_LIMO] *= .15f, w[VK_SUV] *= 1.8f, w[VK_SEDAN] *= 1.3f, w[VK_COMPACT] *= 1.5f;  // people here drive themselves
   if (ds == DS_THEATER) {
     w[VK_LIMO] *= h > 17 || h < 2 ? 5.f : 2.f;
     if (h > 17) w[VK_CAB] *= 1.25f;
   }
   if (ds == DS_MIDTOWN) w[VK_LIMO] *= 2.2f;
   if (ds == DS_GARMENT && work) w[VK_VAN] *= 2, w[VK_TRUCK] *= 2;
-  if (fast || q.kind == RK_BRIDGE) w[VK_BMX] = 0, w[VK_SCOOTER] = 0, w[VK_CAB] *= .7f, w[VK_SEDAN] *= 1.5f;
+  if (fast || q.kind == RK_BRIDGE) w[VK_BMX] = 0, w[VK_SCOOTER] = 0, w[VK_CAB] *= .7f, w[VK_SEDAN] *= gTown.on ? 1.f : 1.5f;
   if (std::string(q.name) == "EAST RIVER DR") w[VK_TRUCK] = w[VK_BUS] = 0;
   if (hero.heat > 0) w[VK_POLICE] = 0;
   const bool low = gTown.on && l.road >= 0 && l.road < (int)gTown.road.size() && gTown.road[l.road].low;

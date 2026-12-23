@@ -164,7 +164,6 @@ static VehSpec VEH[VK_N] = {
 // A city pack's bus is today's forty-foot one, longer at both ends than the one New York has. Before anything is built from the table.
 static constexpr float BUS_MORE = .55f;
 static void fitBus() {
-  if (!gTown.on) return;
   VehSpec &s = VEH[VK_BUS];
   s.half.x = 5.65f + BUS_MORE;
   s.axF = 4.0f;
@@ -172,6 +171,50 @@ static void fitBus() {
   s.mass = 13000;
   s.seat.x = 4.75f + BUS_MORE;
   s.door.x = 4.9f + BUS_MORE;
+}
+// The everyday cars of a city pack have the sizes of today. Bodies are drawn in the metres of CUT; CarArt::init brings the finished meshes, points and
+// pivots to VEH, each axis by its own share. Whatever carries metres of a drawn body elsewhere multiplies them by gFit.
+static VehSpec CUT[VK_N];
+struct Fits {
+  vec3 k[VK_N];
+  Fits() {
+    for (vec3 &a : k) a = {1, 1, 1};
+  }
+  const vec3 &operator[](int kind) const { return k[kind]; }
+};
+static Fits gFit;
+static int cutOf(int kind) { return gTown.on && kind == VK_POLICE ? VK_SUV : kind; }  // whose shell a kind is built on: today's police drive sport utilities
+static void fitCars() {
+  if (gTown.on) fitBus();
+  for (int k = 0; k < VK_N; k++) CUT[k] = VEH[k];
+  if (!gTown.on) return;
+  VehSpec &p = CUT[VK_POLICE];
+  const VehSpec &u = CUT[VK_SUV];
+  p.half = u.half, p.cy = u.cy, p.wheelR = u.wheelR, p.wheelW = u.wheelW, p.axF = u.axF, p.axR = u.axR, p.track = u.track, p.seat = u.seat, p.door = u.door;
+  p.cgY = .54f;
+  static const struct {
+    int kind;
+    float L, W, high, wheel;  // metres; share of the drawn height and wheel
+  } now[] = {{VK_SEDAN, 4.70f, 1.82f, .995f, .965f}, {VK_CAB, 4.70f, 1.82f, 1.003f, .965f}, {VK_COMPACT, 4.25f, 1.79f, 1.02f, 1.07f},
+             {VK_SUV, 4.62f, 1.86f, .915f, .92f},    {VK_POLICE, 5.05f, 2.00f, .96f, .97f}};
+  for (auto &n : now) {
+    VehSpec &s = VEH[n.kind] = CUT[n.kind];
+    const vec3 k = gFit.k[n.kind] = {n.L * .5f / s.half.x, n.high, n.W * .5f / s.half.z};
+    s.door.z -= s.half.z * (1 - k.z) * sgn(s.door.z);
+    s.door.x *= k.x;
+    s.half = s.half * k;
+    s.cy *= k.y;
+    s.cgY *= k.y;
+    s.wheelR *= n.wheel;
+    s.wheelW *= n.wheel;
+    s.axF *= k.x;
+    s.axR *= k.x;
+    s.track *= k.z;
+    s.seat = s.seat * k;
+    const float m = n.kind == VK_POLICE ? 1.1f : k.x * k.y * k.z;  // power goes with the weight: it pulls and stops as before
+    s.mass *= m;
+    s.power *= m;
+  }
 }
 
 // ---- the soft body: LX x LY x LZ nodes spread over the body box; d is how far each has moved, in the body frame ----
@@ -727,6 +770,29 @@ struct CarModel {  // everything one kind of vehicle is made of, at one level of
   mat4 dial;        // face of the gauges
   vec2 dialS;       // its size, 0: none
   float helmR = .185f, helmTilt = .42f, floorY = .27f, roofY = 1.4f;  // plateOn: the part each plate is screwed to
+  static void fit(Mesh &m, vec3 k) {
+    for (auto &v : m.v) v.p = v.p * k, v.n = norm(vec3{v.n.x / k.x, v.n.y / k.y, v.n.z / k.z});
+  }
+  static vec2 fit(mat4 &m, vec3 k) {  // a face with its x and y along two axes of the frame. Returns how much it has grown along them
+    const vec3 a = vec3{m.m[0], m.m[1], m.m[2]} * k, b = vec3{m.m[4], m.m[5], m.m[6]} * k, x = norm(a), z = norm(cross(x, b)), y = cross(z, x);
+    for (int i = 0; i < 3; i++) m.m[i] = (&x.x)[i], m.m[4 + i] = (&y.x)[i], m.m[8 + i] = (&z.x)[i], m.m[12 + i] *= (&k.x)[i];
+    return {len(a), len(b)};
+  }
+  void fit(vec3 k) {
+    if (k.x == 1 && k.y == 1 && k.z == 1) return;
+    fit(body, k), fit(guts, k);
+    for (Mesh &m : part) fit(m, k);
+    for (Mesh &m : pane) fit(m, k);
+    for (Mesh &m : dpane) fit(m, k);
+    for (Mesh &m : lit) fit(m, k);
+    for (Mesh &m : livery) fit(m, k);
+    for (vec3 &p : pivot) p = p * k;
+    for (mat4 &m : plate) fit(m, k);
+    const vec2 g = fit(dial, k);
+    dialS = {dialS.x * g.x, dialS.y * g.y};
+    helm = helm * k, head = head * k, tail = tail * k;
+    floorY *= k.y, roofY *= k.y;
+  }
 };
 struct Ln {
   int k;
@@ -748,7 +814,7 @@ struct CarBuild {
                chrome = S(0xced2d6, M_METAL, .16f, 0, .95f), alu = S(0xa9aeb2, M_METAL, .32f, 0, .85f), dark = S(0x08090a, M_PLAIN, .95f),
                pan = S(0x141516, M_PLAIN, .95f);
   Finish pane = S(0x4c5a56, M_PANE, .08f, 0, .14f);
-  CarBuild(int k, int lod, const CarDef &d, CarModel &m) : kind(k), q(lod), s(VEH[k]), sh(d), o(m), hi(lod == 0), step(lod == 0 ? .125f : .42f) {
+  CarBuild(int k, int lod, const CarDef &d, CarModel &m) : kind(k), q(lod), s(CUT[k]), sh(d), o(m), hi(lod == 0), step(lod == 0 ? .125f : .42f) {
     if (!hi) pane = S(0x10161a, M_METAL, .07f, 0, .30f);
   }
   int n(int a) const { return hi ? a : std::max(1, (a + 2) / 4); }
@@ -1694,7 +1760,7 @@ struct CarBuild {
 
   static CarDef defOf(int k) {
     CarDef d;
-    const VehSpec &s = VEH[k];
+    const VehSpec &s = CUT[k];
     d.axF = s.axF;
     d.axR = s.axR;
     d.wy = s.wheelR;
@@ -1709,7 +1775,7 @@ struct CarBuild {
     auto shift = [](Tab &t, float mid_, float f, float r) {
       for (auto &p : t) p.x += p.x > mid_ ? f : r;
     };
-    switch (k) {
+    switch (cutOf(k)) {
       case VK_SEDAN:  // mid-nineties family four-door: soft corners, low nose, arched roof
         d.plan = {{2.64f, 0},    {2.62f, .28f},  {2.545f, .56f}, {2.39f, .76f},  {2.10f, .885f},  {1.56f, .94f},   {.6f, .965f},
                   {-.5f, .967f}, {-1.42f, .95f}, {-2.1f, .905f}, {-2.43f, .80f}, {-2.575f, .58f}, {-2.625f, .28f}, {-2.64f, 0}};
@@ -2197,6 +2263,16 @@ struct CarBuild {
       g.quad({-.37f, .98f, -.68f}, {-.37f, .98f, .68f}, {-.385f, 1.34f, .58f}, {-.385f, 1.34f, -.58f});
     }
   }
+  void cage(float x, float y0, float y1, float w0, float w1) {  // steel and clear plastic between the seats
+    if (!hi) return;
+    MB m(&o.body);
+    m.st = S(0x3a3c3e, M_METAL, .5f, 0, .4f);
+    for (float q_ : {-1.f, 0.f, 1.f}) m.cyl({x, y0 - .46f, q_ * w0 * .92f}, {x - .02f, y1, q_ * w1}, .012f, .012f, 6);
+    m.cyl({x, y0 - .02f, -w0}, {x, y0 - .02f, w0}, .012f, .012f, 6);
+    MB g(&o.pane[VP_GLASS_L]);
+    g.st = pane;
+    g.quad({x - .01f, y0, -w0 * .94f}, {x - .01f, y0, w0 * .94f}, {x - .02f, y1, w1}, {x - .02f, y1, -w1});
+  }
   void doorStrips(float y, float h, float x0, float x1, float x2, float x3, Finish f) {
     pair(o.part[VP_DOOR_FL], o.part[VP_DOOR_FR], [&](Pen &k) { strip(k, x1 + .03f, x0 - .03f, y, h, .014f, f); });
     pair(o.part[VP_DOOR_RL], o.part[VP_DOOR_RR], [&](Pen &k) {
@@ -2237,12 +2313,18 @@ struct CarBuild {
       }
   }
   void police() {
-    seatF = S(0x22262e, M_CLOTH, .7f);
-    bigSedan(paint, trim, true);
-    mirrors(.80f, 1.02f, trim);
-    antenna({-1.98f, 1.01f, .30f}, .55f, {-.1f, 1, 0});
-    antenna({-1.98f, 1.01f, -.35f}, .30f, {0, 1, 0});
-    const float y = .535f;
+    const bool tall = cutOf(kind) == VK_SUV;
+    const float bx = tall ? 2.58f : 2.70f, by = tall ? .66f : .50f;  // the push bar
+    if (tall)
+      suv();
+    else {
+      seatF = S(0x22262e, M_CLOTH, .7f);
+      bigSedan(paint, trim, true);
+      mirrors(.80f, 1.02f, trim);
+      antenna({-1.98f, 1.01f, .30f}, .55f, {-.1f, 1, 0});
+      antenna({-1.98f, 1.01f, -.35f}, .30f, {0, 1, 0});
+    }
+    const float y = tall ? .665f : .535f, x0 = tall ? -.055f : -.16f, x1 = tall ? .97f : .945f, x2 = tall ? -.97f : -1.0f, x3 = tall ? -.105f : -.185f;
     int band_ = 0;
     auto band = [&](Pen &k, float a, float b, float yy, float h) {
       k.m.st = S(CarSigns::stripe[band_], M_METAL, .28f, 0, .0f);
@@ -2251,20 +2333,20 @@ struct CarBuild {
     for (float e : {0.f, 1.f}) {
       float yy = y - .055f * e, h = e > 0 ? gTown.on ? .018f : .012f : .032f;
       band_ = e > 0;
-      pair(o.part[VP_DOOR_FL], o.part[VP_DOOR_FR], [&](Pen &k) { band(k, -.16f, .945f, yy, h); });
-      pair(o.part[VP_DOOR_RL], o.part[VP_DOOR_RR], [&](Pen &k) { band(k, -1.0f, -.185f, yy, h); });
+      pair(o.part[VP_DOOR_FL], o.part[VP_DOOR_FR], [&](Pen &k) { band(k, x0, x1, yy, h); });
+      pair(o.part[VP_DOOR_RL], o.part[VP_DOOR_RR], [&](Pen &k) { band(k, x2, x3, yy, h); });
     }
     for (int q_ : {1, -1}) {
-      decal(o.part[q_ > 0 ? VP_DOOR_FR : VP_DOOR_FL], sh.uOf(.40f), .725f, .84f, .30f, CarSigns::copDoor, q_);
-      if (hi) decal(o.body, sh.L - (sh.L - sh.uOf(-1.95f)), .74f, .30f, .055f, CarSigns::copRear, q_);
+      decal(o.part[q_ > 0 ? VP_DOOR_FR : VP_DOOR_FL], sh.uOf(tall ? .46f : .40f), tall ? .88f : .725f, .84f, .30f, CarSigns::copDoor, q_);
+      if (hi) decal(o.body, sh.uOf(tall ? -1.56f : -1.95f), tall ? 1.0f : .74f, .30f, .055f, CarSigns::copRear, q_);
     }
     {
       MB m(&o.part[VP_TRUNK]);
-      flag(m, on(sh.L, .855f, .005f), .42f, .075f, CarSigns::copRear);
+      flag(m, on(sh.L, tall ? .95f : .855f, tall ? .008f : .005f), .42f, .075f, CarSigns::copRear);
       MB h(&o.body);
-      vec3 p = sh.roof(.82f, 0);
+      vec3 p = sh.roof(tall ? .60f : .82f, 0);
       if (hi) {
-        mat4 X = mTrans(p + vec3{0, .005f, 0}) * mQuat(qmul(qbasis({0, 0, 1}, {1, .02f, 0}), qaxis({1, 0, 0}, 0)));
+        mat4 X = mTrans(p + vec3{0, tall ? .010f : .005f, 0}) * mQuat(qmul(qbasis({0, 0, 1}, {1, .02f, 0}), qaxis({1, 0, 0}, 0)));
         flag(h, X, .52f, .22f, CarSigns::copRoof);
       }
     }
@@ -2288,19 +2370,19 @@ struct CarBuild {
     if (!hi) {
       MB m(&o.part[VP_BUMP_F]);
       m.st = S(0x101113, M_PLAIN, .5f);
-      for (float z : {-.30f, .30f}) m.box({2.70f, .50f, z}, {.022f, .24f, .035f});
+      for (float z : {-.30f, .30f}) m.box({bx, by, z}, {.022f, .24f, .035f});
     }
     if (hi) {
       Pen k(&o.part[VP_BUMP_F]);
       k.m.st = S(0x101113, M_PLAIN, .5f);
       for (float z : {-.30f, .30f}) {
-        k.m.roundBox({2.70f, .50f, z}, {.022f, .24f, .035f}, .012f);
+        k.m.roundBox({bx, by, z}, {.022f, .24f, .035f}, .012f);
         k.m.st = rubber;
-        k.m.roundBox({2.724f, .52f, z}, {.012f, .19f, .025f}, .008f);
+        k.m.roundBox({bx + .024f, by + .02f, z}, {.012f, .19f, .025f}, .008f);
         k.m.st = S(0x101113, M_PLAIN, .5f);
       }
-      k.m.tube({{2.70f, .66f, -.30f}, {2.70f, .66f, .30f}}, .022f, 8);
-      k.m.tube({{2.70f, .40f, -.30f}, {2.70f, .40f, .30f}}, .022f, 8);
+      k.m.tube({{bx, by + .16f, -.30f}, {bx, by + .16f, .30f}}, .022f, 8);
+      k.m.tube({{bx, by - .10f, -.30f}, {bx, by - .10f, .30f}}, .022f, 8);
       Pen d(&o.body);
       d.m.st = chrome;
       vec3 p = sh.G(.035f, .30f) * vec3{1, 1, -1} + vec3{.03f, .02f, -.03f};
@@ -2736,15 +2818,17 @@ struct CarBuild {
   void suv() {
     const CarDef &c = sh.d;
     hasLid[1] = false;
-    seatF = S(0x8a7a62, M_PLAIN, .55f);
-    inner = S(0x7a6e5e, M_PLAIN, .7f);
+    const bool cop = kind == VK_POLICE;  // no chrome, no third row, no roof rails; a cage behind the front seats
+    seatF = cop ? S(0x22262e, M_CLOTH, .7f) : S(0x8a7a62, M_PLAIN, .55f);
+    inner = cop ? S(0x3a3c40, M_PLAIN, .8f) : S(0x7a6e5e, M_PLAIN, .7f);
+    const Finish bright = cop ? trim : chrome;
     setHelm(.46f, .32f);
     hood(2.36f, 1.17f, c.bowF * .8f);
-    Finish clad = S(0x4a4d50, M_PLAIN, .6f);
+    Finish clad = S(cop ? 0x1c1e20 : 0x4a4d50, M_PLAIN, .6f);
     float w0 = .735f, w1 = .915f, l0 = .54f, l1 = sh.uOf(2.24f);
     fascia(o.body, false, 0, sh.uOf(2.16f), c.yF + .006f, {{0, .50f, w0, w1 + .01f}, {l0, l1, w0 + .02f, w1}}, paint);
-    grille(0, .50f, w0, w1 + .01f, 0, 4, chrome, .07f);
-    surround(o.body, false, 0, .50f, w0, w1 + .01f, .022f, chrome, .012f);
+    grille(0, .50f, w0, w1 + .01f, 0, 4, bright, .07f);
+    surround(o.body, false, 0, .50f, w0, w1 + .01f, .022f, bright, .012f);
     headlamp(l0, l1, w0 + .02f, w1, .09f, {{.65f, .835f, .066f}}, sh.uOf(2.40f), l1);
     float r0 = .80f, r1 = sh.L - sh.uOf(-2.27f), v0 = .74f, v1 = 1.07f;
     fascia(o.body, true, .785f, sh.L - sh.uOf(-2.18f), c.yR + .006f, {{r0, r1, v0, v1}}, paint);
@@ -2757,13 +2841,22 @@ struct CarBuild {
     glasshouse({{{0, .06f, 0}, {2, -.035f, -.095f}, 0}, {{2, -.125f, -.165f}, {2, -1.06f, -1.02f}, 1}, {{2, -1.16f, -1.12f}, {1, .13f, 0}, -1}}, .86f, .92f,
                trim, trim, false);
     tailgate(.785f, c.yR + .012f, .08f);
-    seats({s.seat, {-.72f, .90f, 0}, {-1.62f, .92f, 0}}, .64f);
+    if (cop) {
+      seats({s.seat, {-.72f, .90f, 0}}, .64f);
+      cage(-.30f, 1.16f, 1.70f, .80f, .68f);
+    } else
+      seats({s.seat, {-.72f, .90f, 0}, {-1.62f, .92f, 0}}, .64f);
     cockpit(1.08f, -2.30f, 1.17f, .88f, inner, .48f);
     underside(.36f, 2.25f, -2.3f, .84f);
     exhaust(-2.40f, .40f, .55f, .034f);
     engineBay(1.12f, 2.28f, .74f, .48f, 1.08f, 8, 0x3a3c40);
     plates(.585f, .585f, VP_BUMP_R, .022f, .022f);
     mirrors(.80f, 1.24f, trim, {.06f, .085f, .11f});
+    if (cop) {
+      antenna(sh.roof(.86f, .30f), .45f, {-.1f, 1, 0});
+      antenna(sh.roof(.86f, -.35f), .30f, {0, 1, 0});
+      return;
+    }
     doorStrips(.62f, .10f, .985f, -.07f, -.08f, -.985f, clad);
     moulding(o.body, -2.17f, -1.98f, .62f, .10f, .014f, clad);
     antenna({1.30f, 1.13f, .86f}, .70f, {-.3f, 1, 0});
@@ -4230,9 +4323,11 @@ struct CarArt {
       for (int l = 0; l < 2; l++) {
         CarBuild b(k, l, d, q.m[l]);
         b.build();
+        if (gTown.on) q.m[l].fit(gFit[k]);
       }
       CarModel f;
       CarBuild(k, 1, d, f).silhouette(q.far);
+      if (gTown.on) CarModel::fit(q.far, gFit[k]);
       std::vector<int> ws;
       wheelsFor(k, ws);
       for (size_t i = 0; i < ws.size(); i++)
@@ -7328,6 +7423,7 @@ static void drawBike(const VehS &o, const View &v, float dist) { bikeArt.draw(o,
 // ---- vehicles as things to bump into, stand on and shoot at ----------------------
 // A body is a box with a lower bonnet and boot. All of this works for cars on their side or roof as well.
 static float bodyTop(int kind, float x) {  // height of the outside at x along the body, body frame
+  const int cut = cutOf(kind);
   const VehSpec &s = VEH[kind];
   float u = x / s.half.x, hi = s.cy + s.half.y, lo = s.cy + s.half.y * .27f;
   if (s.cls != VC_CAR) return s.cy + s.half.y * .3f;
@@ -7338,7 +7434,7 @@ static float bodyTop(int kind, float x) {  // height of the outside at x along t
   if (kind == VK_VAN) return lerp(hi, lo, smooth(.62f, .84f, u));
   if (kind == VK_LIMO) return lerp(lerp(hi, lo, smooth(.48f, .66f, u)), lo, smooth(-.62f, -.78f, u));
   float f = lerp(hi, lo, smooth(.14f, .44f, u));
-  return kind == VK_SUV || kind == VK_COMPACT ? f : lerp(f, lo, smooth(-.46f, -.72f, u));
+  return cut == VK_SUV || cut == VK_COMPACT ? f : lerp(f, lo, smooth(-.46f, -.72f, u));
 }
 static bool carNear(const Vehicle &c, vec3 p, float r) {
   float R = c.s().half.x + r + .6f;

@@ -1453,6 +1453,7 @@ struct ModeCam {
     over = ended ? over + dt : 0;
     const float sp = len(flat(s.vel)), big = vs ? VEH[vs->kind].half.x : 0, tall = vs ? VEH[vs->kind].half.y : 0;
     const bool bike = vs && VEH[vs->kind].cls != VC_CAR;
+    const bool fitted = vs && gFit[vs->kind].x != 1;  // a car brought to its true size is seen from where the drawn one was and a step back, or it would fill as much of the road as ever
     vec3 o = vs                     ? vs->p + vec3{0, VEH[vs->kind].cy + tall * .55f + (bike ? .55f : .25f), 0}
              : s.mode == PM_RAGDOLL ? lerp(s.sk.j[J_PELVIS] + vec3{0, .55f, 0}, s.sk.j[J_HEAD] + vec3{0, .1f, 0}, .5f)
              : s.mode == PM_SWIM    ? s.pos + vec3{0, 1.75f, 0}
@@ -1516,9 +1517,9 @@ struct ModeCam {
                                                 : 0.f),
               d = wrapPi(a - yaw), q = 3.0f * dt;
         yaw = wrapPi(yaw + clampf(d * (1 - expf(-(tumble ? 1.8f : 2.2f + sp * .10f) * dt)), -q, q));
-        pitch = damp(pitch, bike ? .15f : .13f + big * .012f, 2, dt);
+        pitch = damp(pitch, bike ? .15f : .13f + big * .012f + (fitted ? .025f : 0), 2, dt);
       }
-      D = (bike ? 3.3f : 3.0f + big * 1.25f) * (mode == 1 ? 1.65f : 1);
+      D = (bike ? 3.3f : fitted ? 3.35f + CUT[vs->kind].half.x * 1.25f : 3.0f + big * 1.25f) * (mode == 1 ? 1.65f : 1);
       if (big > 3.5f) D += (big - 3.5f) * .6f;
       if (vs->kind == VK_TANK) D += 2.6f;  // over the turret
       if (flies(vs->kind)) D += 5.5f;

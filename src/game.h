@@ -46,8 +46,8 @@ struct Game {
   bool again = false;  // the weather to come back to; again: the same moment is shown once more
   // show is called between the stages with the share of the work that is done, so that the window can say something meanwhile.
   void init(const std::function<void(float)> &show = [](float) {}) {
-    fitBus();
-    (gHull.h[VK_BUS] = Hull()).make(VK_BUS);
+    fitCars();
+    for (int k = 0; k < VK_N; k++) (gHull.h[k] = Hull()).make(k);
     ink.init();
     R.makeNoise();
     show(.1f);

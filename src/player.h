@@ -4650,7 +4650,8 @@ void Police::draw(MB &b, const Snap &s, const View &v) {
       MB m(&t);
       m.st = S(0xffffff, M_SIGN, .45f);
       const VehSpec &sp = VEH[van ? VK_VAN : VK_SUV];
-      const vec3 c{van ? -1.0f : -.15f, sp.cy + (van ? .22f : -.07f), sp.half.z + (van ? .05f : .02f)}, h{van ? 1.42f : .95f, van ? .345f : .23f, 0};
+      const vec3 fit = gFit[van ? VK_VAN : VK_SUV], c{(van ? -1.0f : -.15f) * fit.x, sp.cy + (van ? .22f : -.07f) * fit.y, sp.half.z + (van ? .05f : .02f)},
+          h{(van ? 1.42f : .95f) * fit.x, (van ? .345f : .23f) * fit.y, 0};
       const vec4 u = LawSigns::side;
       const int NX = 14, NY = 4;
       for (float z : {-1.f, 1.f})
