@@ -1360,14 +1360,14 @@ static void driveCar(Shell &b, float dt) {
     }
     if (!real && fabsf(turn) > mx) yaw(-sgn(turn) * std::min(fabsf(turn) - mx, 1.f) * 7 * dt);
     if (c.kind != VK_TANK && fabsf(c.in.steer) < .05f) yaw(-turn * (real ? .35f : std::min(1.f, .9f + a * .03f)) * dt);
-  } else if (!down) {
+  } else if (!down && c.kind != VK_TANK) {
     c.w += cross(b.Y, up) * (2.2f * std::max(0.f, b.Y.y) * dt);
     c.w *= 1 - .9f * dt;
     yaw(c.in.steer * 1.3f * dt);
     c.w += b.Z * (c.in.lean * -1.6f * dt);
   }
-  // on its side or roof: whoever wants to drive on rocks it back over, sooner when he asks for it; everybody else gets out
-  if (b.Y.y < .4f && len(c.v) < 3 && c.driver >= 0 && c.driver != DR_CIVIL && !dead) {
+  // on its side or roof: whoever wants to drive on rocks it back over, sooner when he asks for it; everybody else gets out. Nobody rocks a tank, or a car in water
+  if (b.Y.y < .4f && c.kind != VK_TANK && c.wetT == 0 && len(c.v) < 3 && c.driver >= 0 && c.driver != DR_CIVIL && !dead) {
     c.flipT += dt;
     if (c.flipT > (c.in.thr != 0 || c.in.steer != 0 ? .5f : 1.4f)) {
       float d = fabsf(b.Z.y) < .35f && fabsf(c.in.steer) > .1f ? c.in.steer : b.Z.y >= 0 ? 1.f : -1.f;
@@ -1381,19 +1381,20 @@ static void driveCar(Shell &b, float dt) {
   if (down) c.v -= b.Y * (a * a * (c.kind == VK_SPORT ? .0016f : .0007f) * G_ * .5f * dt);
   c.w *= 1 - .25f * dt;
   float wy = waterY(b.G.x, b.G.z);
-  if (b.G.y < wy + .3f) {  // in the water: it floats for a moment, then goes down by the nose
+  if (b.G.y < wy + .3f) {  // in the water: a car floats for a moment, then goes down by the nose. A tank goes straight to the bed
+    const bool tank = c.kind == VK_TANK;
     const vec3 top{b.G.x, wy, b.G.z};
     if (c.wetT == 0) {
       fx.splash(top, clampf(len(c.v) * .10f + fabsf(c.v.y) * .16f, .6f, 3), flat(c.v));
       gEvents.push(EV_SPLASH, top, -c.v.y, c.id, c.driver);
       noiseAt(SX_SPLASH, b.G, 1, .8f);
     }
-    c.wetT += dt;
+    c.wetT = tank && b.G.y > wy - .3f ? std::max(c.wetT, .001f) : c.wetT + dt;  // it wades until the water is over the engine deck
     float deep = sat((wy + .35f - b.G.y) / (s.half.y * 1.6f)), full = sat((c.wetT - 2.5f) / 6);
-    c.v.y += (CAR_G * deep * lerp(1.75f, .74f, full) - c.v.y * (2.6f * deep)) * dt;
+    c.v.y += (tank ? G_ * .4f * deep - c.v.y * (.8f * deep) : CAR_G * deep * lerp(1.75f, .74f, full) - c.v.y * (2.6f * deep)) * dt;
     c.v *= 1 - (.9f * deep) * dt;
     c.w *= 1 - 1.8f * deep * dt;
-    c.w += cross(b.Y, up) * (1.8f * deep * (1 - .6f * full) * dt) - b.Z * (.42f * full * dt);
+    if (!tank) c.w += cross(b.Y, up) * (1.8f * deep * (1 - .6f * full) * dt) - b.Z * (.42f * full * dt);
     if (b.G.y > wy - .8f) {
       if (len(flat(c.v)) > 1.5f && debris.r.chance(.3f))
         fx.wake(top, flat(c.v), s.half.z);
