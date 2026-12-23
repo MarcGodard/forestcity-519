@@ -1196,6 +1196,8 @@ static float surfaceGrip(int sf) {
       return .95f;
     case SF_WATER:
       return .3f;
+    case SF_ICE:
+      return .13f;
     default:
       return 1;
   }
@@ -2233,7 +2235,7 @@ static WheelHit wheelProbe(vec3 hub, vec3 f, float R) {  // a wheel is round, so
   return o;
 }
 static float bikeGrip(int surf) {
-  float k = surf == SF_GRASS ? .62f : surf == SF_DIRT ? .72f : surf == SF_METAL ? .85f : 1.f;
+  float k = surf == SF_GRASS ? .62f : surf == SF_DIRT ? .72f : surf == SF_METAL ? .85f : surf == SF_ICE ? .2f : 1.f;
   return k * (1 - .28f * gEnv.wet * (surf == SF_WOOD ? 1.3f : 1));
 }
 static bool bikeNear(const Vehicle &c) { return len(c.p - hero.p) < 70; }  // close enough to hear and to see smoke

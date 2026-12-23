@@ -623,6 +623,7 @@ struct Player {
     }
     float k = !ground ? 3.5f : w > .1f ? 22 : 17;
     if (slope.y < .72f) k = 5;
+    if (ground && Waters::onIce(hero.p)) k = w > .1f ? 3.2f : .9f;
     vec3 dv = to - hv;
     float l = len(dv);
     hv += l > k * dt ? dv * (k * dt / l) : dv;
