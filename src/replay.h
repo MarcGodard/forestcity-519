@@ -1402,6 +1402,8 @@ static ChaseCam cam;
 // Everything hangs on a pivot near the body or the roof of the car. The mouse turns the camera around it; left alone, it swings in behind by itself.
 static float overSignals(vec3 eye);  // how high the camera has to be to look over a traffic light next to it, in traffic.h
 struct ModeCam {
+  bool indoor = false;  // in a house: seen through his own eyes
+  float lookT = 0;
   float climb = 0, tightT = 0, dodge = 0, dodgeTo = 0, hid = 0, yaw = 0, pitch = .14f, dist = 4, fov = 1.05f, freeT = 0, roll = 0, side = .34f, revT = 0,
         back = 0, over = 0, lift = 0, blend = 1, clock = 0;
   vec3 eye, piv, oldEye, oldAt, relEye, relAt;
@@ -1453,6 +1455,7 @@ struct ModeCam {
     over = ended ? over + dt : 0;
     const float sp = len(flat(s.vel)), big = vs ? VEH[vs->kind].half.x : 0, tall = vs ? VEH[vs->kind].half.y : 0;
     const bool bike = vs && VEH[vs->kind].cls != VC_CAR;
+    const bool fitted = vs && gFit[vs->kind].x != 1;  // a car brought to its true size is seen from where the drawn one was and a step back, or it would fill as much of the road as ever
     vec3 o = vs                     ? vs->p + vec3{0, VEH[vs->kind].cy + tall * .55f + (bike ? .55f : .25f), 0}
              : s.mode == PM_RAGDOLL ? lerp(s.sk.j[J_PELVIS] + vec3{0, .55f, 0}, s.sk.j[J_HEAD] + vec3{0, .1f, 0}, .5f)
              : s.mode == PM_SWIM    ? s.pos + vec3{0, 1.75f, 0}
@@ -1516,9 +1519,9 @@ struct ModeCam {
                                                 : 0.f),
               d = wrapPi(a - yaw), q = 3.0f * dt;
         yaw = wrapPi(yaw + clampf(d * (1 - expf(-(tumble ? 1.8f : 2.2f + sp * .10f) * dt)), -q, q));
-        pitch = damp(pitch, bike ? .15f : .13f + big * .012f, 2, dt);
+        pitch = damp(pitch, bike ? .15f : .13f + big * .012f + (fitted ? .025f : 0), 2, dt);
       }
-      D = (bike ? 3.3f : 3.0f + big * 1.25f) * (mode == 1 ? 1.65f : 1);
+      D = (bike ? 3.3f : fitted ? 3.35f + CUT[vs->kind].half.x * 1.25f : 3.0f + big * 1.25f) * (mode == 1 ? 1.65f : 1);
       if (big > 3.5f) D += (big - 3.5f) * .6f;
       if (vs->kind == VK_TANK) D += 2.6f;  // over the turret
       if (flies(vs->kind)) D += 5.5f;
@@ -1530,6 +1533,12 @@ struct ModeCam {
       hood = mode >= 2 && !ended;
     } else {
       seat = back = revT = 0;
+      if ((lookT -= dt) < 0) {  // a room of a house: walls all round
+        lookT = .12f;
+        indoor = false;
+        for (auto &h : Kit::homes())
+          if (vec3 q; len(h.door - vec2{s.pos.x, s.pos.z}) < 25 && h.inside(s.pos, q) && q.x > .35f) indoor = true;
+      }
       const bool aim = player.aiming && s.mode == PM_FOOT;
       D = mode == 1 ? 5.4f : mode == 2 ? 2.3f : 3.5f;
       wantSide = mode == 1 ? .1f : .32f;
@@ -1549,6 +1558,9 @@ struct ModeCam {
         D = 4.6f;
         wantSide = 0;
       }
+      if (indoor && !aim && !ended && (s.mode == PM_FOOT || s.mode == PM_RAGDOLL)) {  // no room to stand behind him: through his own eyes
+        D = 0, wantSide = 0, wantFov = 1.18f;
+      }
       if (aim) {
         D = player.gunOut() ? 1.9f : 2.9f;
         wantSide = .52f;
@@ -1563,7 +1575,7 @@ struct ModeCam {
       } else if (freeT < 0 && !ended && sp > .5f && s.mode != PM_RAGDOLL) {
         float d = wrapPi(atan2f(s.vel.z, s.vel.x) - yaw);
         yaw = wrapPi(yaw + sinf(d) * smooth(-.97f, -.3f, cosf(d)) * 1.45f * sat(sp / 3.5f) * dt);
-        pitch = damp(pitch, .15f, .8f, dt);
+        pitch = damp(pitch, D > 0 ? .15f : .04f, .8f, dt);
       }
       vy = yaw;
       if (player.lookBack) vy = s.heading + PI;
@@ -1586,7 +1598,9 @@ struct ModeCam {
     side = damp(side, wantSide, 6, dt);
     roll = damp(roll, wantRoll, 5, dt);
     vec3 at;
+    const bool sat_ = sim.seat;
     sim.seat = hood && mode == 3 && !bike && !noCabin(vs->kind);
+    if (sat_ != sim.seat) blend = 1;  // a cut: the way there leads through the roof and his own head
     sim.glass = hood && !bike && !player.lookBack;
     if (sim.seat) {
       if (headIn != vs->kind) headIn = vs->kind, headAt = qrot(qconj(vs->q), s.sk.j[J_HEAD] - vs->p) + vec3{-.05f, .055f, 0} - seatPush(*vs), was_ = s.vel, nod = {};
@@ -1643,7 +1657,9 @@ struct ModeCam {
         p0 += q * std::max(0.f, std::min(l, W.ray(piv, q, l + .3f) - .3f));
       }
       float R = room(p0, d, D);
-      if (!vs) {
+      if (!vs && D < .1f)
+        lift = 0;
+      else if (!vs) {
         lift = damp(lift, smooth(1.7f, .5f, R) * std::max(0.f, 1.05f - pitch), 6, dt);
         if (lift > .02f) {
           d = away(pitch + lift);
@@ -1698,6 +1714,12 @@ struct ModeCam {
       ChaseCam::aside(eye, flat(d) * -1.f, rt);
       eye.y = std::max(eye.y, std::max(g, w));
       if (vs) eye.y = std::max(eye.y, overSignals(eye));
+      if (vs && !bike) {  // pushed up against his own car, by a wall or whoever stands behind: over it, not into it
+        const VehSpec &q = VEH[vs->kind];
+        const vec3 l = qrot(qconj(vs->q), eye - vs->p);
+        const float top = q.cy + q.half.y + .45f;
+        if (fabsf(l.x) < q.half.x + .3f && fabsf(l.z) < q.half.z + .3f && l.y > 0 && l.y < top) eye += qrot(vs->q, {0, top - l.y, 0});
+      }
       at = p0 + vec3{0, vs ? .12f + tall * .1f : .06f, 0} - d * .5f;
       v.roll = roll;
     }

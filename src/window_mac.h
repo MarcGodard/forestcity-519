@@ -90,8 +90,8 @@ struct Window {
     static bool done = false;
     if (done) return;
     done = true;
+    saves.quit();  // first: the line may be slow
     net.bye();
-    saves.quit();
     grab(false);
     msg<void>(win, "orderOut:", (id) nullptr);
     snd.stop();

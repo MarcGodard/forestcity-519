@@ -3,11 +3,17 @@
     MB m = mb();
     auto high = [](vec3 p, float far) {  // broken here and there, where people have cut through
       const float n = sinf(p.x * .31f + sinf(p.z * .13f) * 2) + sinf(p.z * .37f + sinf(p.x * .11f) * 2) + .5f * sinf(p.x * 1.3f - p.z * 1.1f);
-      return smooth(-1.1f, .5f, n) * far;
+      return smooth(-1.1f, .5f, n) * far * (1 + .35f * sinf(p.x * 5.7f + p.z * 4.9f));  // and lumpy
     };
     auto snow = [&](vec3 p, vec3 n, float dirt) {
       m.st = S(lerp(vec3{.86f, .88f, .92f}, vec3{.58f, .57f, .56f}, dirt), M_PLAIN, .95f);
       m.vert(p, n, {p.x, p.z});
+    };
+    const auto &ids = gTown.roadsIn[(size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)];
+    const auto mainRoad = [&](vec2 p) {
+      for (int id : ids)
+        if (const TownRoad &r = gTown.road[id]; r.rank <= 3 && !r.tunnel() && offRoad(r, p) < r.hw + 3) return true;
+      return false;
     };
     for (vec4 e : t.edge[0]) {
       const vec2 a{e.x, e.y}, b{e.z, e.w}, d = norm(b - a), mid = (a + b) * .5f;
@@ -19,14 +25,15 @@
       if (!land(.15f)) n = n * -1.f;
       if (!land(.15f) || !land(.8f)) continue;
       const float L = len(b - a);
-      const int k = std::max(1, (int)(L / 1.6f));
+      const int k = std::max(1, (int)(L / .9f));
+      const float top = mainRoad(mid) ? .45f : .28f;
       const uint32_t v0 = (uint32_t)mesh.v.size();
       for (int i = 0; i <= k; i++) {
         const vec2 q = a + (b - a) * ((float)i / k);
         const vec3 p{q.x, CURB + gTown.lift(q.x, q.y), q.y}, o{n.x, 0, n.y}, Y{0, 1, 0};
-        const float h = high(p, .20f), w = .35f + h * 2.2f;
+        const float h = high(p, top), w = .5f + h * 1.8f;
         snow(p + o * .03f - Y * .02f, norm(o * -1.f + Y * .6f), 1);
-        snow(p + o * (.03f + w * .35f) + Y * h, norm(Y - o * .15f), .35f);
+        snow(p + o * (.03f + w * .35f) + Y * h, norm(Y - o * .15f), .12f);
         snow(p + o * (.03f + w) - Y * .02f, norm(Y + o * .5f), 0);
       }
       for (int i = 0; i < k; i++)
@@ -34,6 +41,41 @@
           const uint32_t q = v0 + i * 3 + j;
           for (uint32_t c : {q, q + 1, q + 4, q, q + 4, q + 3}) mesh.i.push_back(c);
         }
+    }
+    // What was pushed off a parking lot: a heap on the grass past the end of a row, one for some 2500 m2. Snow only, one drives through it
+    for (auto &r : gTown.stalls) {
+      if (r.p.x < t.x0 + 4 || r.p.y < t.z0 + 4 || r.p.x > t.x0 + Town::T - 4 || r.p.y > t.z0 + Town::T - 4) continue;
+      const int own = abs((int)(r.p.x * 7) * 31 + (int)(r.p.y * 7) * 17);
+      if (own % 100 >= r.n) continue;
+      const vec2 far = r.p + r.u * (r.n * TownStalls::W), in = r.v * 3.f, back = r.v * (TownStalls::D + 3.6f);
+      for (vec2 c : {r.p - r.u * 3.6f + in, far + r.u * 3.6f + in, r.p + r.u * 4.f + back, far - r.u * 4.f + back}) {
+        bool ok = true;
+        for (int i = 0; i < 9 && ok; i++) {
+          const vec2 q = i < 8 ? c + vec2{cosf(i * TAU / 8), sinf(i * TAU / 8)} * 2.9f : c;
+          const TownClass k = (TownClass)t.hit(q.x, q.y);
+          ok = k == TC_GRASS || k == TC_YARD;
+        }
+        for (auto &h : t.house)
+          for (size_t i = 0; i < h.p.size() && ok; i++) {
+            const vec2 a = h.p[i], e = h.p[(i + 1) % h.p.size()] - a, w = c - a;
+            ok = len(w - e * clampf(dot(w, e) / std::max(.01f, dot(e, e)), 0, 1)) > 3.4f;
+          }
+        if (!ok) continue;
+        const uint32_t v0 = (uint32_t)mesh.v.size();
+        const auto at = [&](float R, float y, int i) {
+          const float a = i * TAU / 10, f = R * (1 + .16f * sinf(i * 2.4f + own));
+          const vec2 q = c + vec2{cosf(a), sinf(a)} * f;
+          return vec3{q.x, CURB + gTown.lift(q.x, q.y) + y * (1 + .18f * sinf(i * 3.7f + own)), q.y};
+        };
+        for (int j = 0; j < 2; j++)
+          for (int i = 0; i < 10; i++) snow(at(j ? 1.5f : 2.9f, j ? 1.15f : -.05f, i), norm(vec3{cosf(i * TAU / 10), j ? 1.6f : 1, sinf(i * TAU / 10)}), j ? .1f : .5f);
+        snow(at(0, 1.8f, 0), {0, 1, 0}, 0);
+        for (uint32_t i = 0; i < 10; i++) {
+          const uint32_t n = (i + 1) % 10, a = v0 + i, b = v0 + n;
+          for (uint32_t q : {a, a + 10, b + 10, a, b + 10, b, a + 10, v0 + 20, b + 10}) mesh.i.push_back(q);
+        }
+        break;
+      }
     }
   }
   // ---- shops of a city pack: each has its name over its own door, in the order they stand in along the wall ----

@@ -34,12 +34,10 @@ sources:
 - **Answer:** yes. Marc merged it into `origin/main` (`8800834`) and has since
   updated the codebase map there (`3c5cb9d`).
 
-## Q3. No licence
+## Q3. Licence (answered 2026-12-23)
 
-- **Open:** neither upstream nor origin has a licence file, and the README
-  names none for the code. Only the Linux fonts (SIL OFL, Apache 2.0) and the
-  OpenStreetMap data (ODbL) state their terms.
-- **Why it matters:** without a licence, reuse and redistribution rights in
-  the code are unclear; this bundle declares no `license` for that reason.
-- **Who resolves:** the original author (upstream), then Marc.
-- **Until then:** do not add a licence or licence claims.
+- **Answer:** upstream is in the public domain since its commit `844c4c4`
+  (Unlicense). This fork's own code is MIT, © Marc Godard and Jon Kostyniuk,
+  see `LICENSE` and the README's Licence section.
+- **Not covered:** city packs (OpenStreetMap data, ODbL) and `linux/fonts`
+  (SIL OFL, Apache 2.0) keep their own terms.

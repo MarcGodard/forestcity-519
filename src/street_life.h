@@ -1225,7 +1225,7 @@ struct Life {
   Ragdoll rag[RAG_N];
   int ragOf[RAG_N];
   Npc npc[NPC_ALL];
-  Bird bird[BIRD_N];
+  Bird bird[PIGEONS];
   Rng r{4242};
   GpuMesh boardMesh;
   WalkNet net;
@@ -1366,7 +1366,8 @@ struct Life {
     vec3 d = p - me;
     float L = len(d);
     if (L > 130) return false;
-    if (L > 13 && dot(flat(d) / L, norm(flat(hero.look))) < .05f) return false;
+    const float ahead = dot(flat(d) / L, norm(flat(hero.look)));
+    if (L > 13 && ahead < .05f && !(gBehind && ahead < -.6f && L < 100)) return false;  // or in the mirror
     return W.clear(me + vec3{0, 2.2f, 0}, p + vec3{0, 1.3f, 0});
   }
   bool crowded(vec3 p, float rad, int skip = -1) const {
@@ -1688,7 +1689,7 @@ struct Life {
             for (float x : {-.4f, .45f}) put(ST_COUNTER, q.p + f * x - s * 1.42f, wrapPi(q.yaw + PI / 2));
           } else if (q.kind == PR_NEWSSTAND)
             for (float z : {-1.f, .2f, 1.2f}) put(ST_NEWS, q.p + f * 1.15f + s * z, wrapPi(q.yaw + PI));
-          else if (q.kind == PR_SHELTER) {
+          else if (q.kind == PR_SHELTER || q.kind == PR_SHELTER_B) {
             for (float x : {-.6f, .5f}) put(ST_BUSSEAT, q.p + f * x + s * .33f + vec3{0, .53f, 0}, wrapPi(q.yaw - PI / 2));
             for (float x : {-1.5f, 1.3f}) put(ST_BUS, q.p + f * x - s * .15f, wrapPi(q.yaw - PI / 2));
           }
@@ -3558,6 +3559,7 @@ struct Life {
 
     // ---- move
     if (n.stun > 0 || (n.cool > .6f && n.mode != M_FIGHT && n.mode != M_FLEE && n.mode != M_CHASE)) speed = 0;
+    if (n.mode == M_WALK && trains.bars(n.p, n.dir)) speed = 0;
     if (n.mode != M_DIVE) {
       if (speed > .05f && (n.think -= dt) <= 0) {
         n.think = (near ? .10f : .22f) + .04f * (i & 3) * .5f;
@@ -3719,7 +3721,7 @@ struct Life {
       for (int i = 0; i < n; i++) far &= len(h[i] - p) > 9;
       if (far) h[n++] = p;
     }
-    for (int i = 0; i < BIRD_N; i++) {
+    for (int i = 0; i < PIGEONS; i++) {
       Bird &b = bird[i];
       if (b.st > 0 && len(b.p - me) < 60) continue;
       if (!n || gEnv.night() > .7f || gEnv.rain > .6f) {
@@ -3746,7 +3748,7 @@ struct Life {
         loud = e.p;
         boom = 40;
       }
-    for (int i = 0; i < BIRD_N; i++) {
+    for (int i = 0; i < PIGEONS; i++) {
       Bird &b = bird[i];
       if (b.st < 0) continue;
       b.t -= dt;
@@ -4264,7 +4266,7 @@ struct Life {
       o.kit = (uint8_t)f.kit;
       o.s = f.s;
     }
-    for (int i = 0; i < BIRD_N; i++) {
+    for (int i = 0; i < PIGEONS; i++) {
       const Bird &b = bird[i];
       s.bird[i] = {b.st < 0 ? vec3{0, -50, 0} : b.p, b.yaw, b.flap, b.fly, b.peck};
     }
@@ -4305,6 +4307,7 @@ struct Life {
       k.p = spot(l, o.s, o.lat / 16.f);
       vec3 d = k.p + vec3{0, .9f, 0} - v.eye;
       float L = len(d), z = dot(d, f);
+      if (gBehind && L < 110) z = fabsf(z);
       if (z < 0 || fabsf(dot(d, rt)) > z * tx + 1.5f || fabsf(dot(d, up)) > z * ty + 2) continue;
       k.yaw = toYaw(l.d);
       k.id = o.id;
@@ -4322,7 +4325,7 @@ struct Life {
         drawFar(b, sk, w);
       if (k.kit && L * zoom < 80) carry(b, k, w, sk, s, false);
     }
-    for (int i = 0; i < BIRD_N; i++) {
+    for (int i = 0; i < PIGEONS; i++) {
       const BirdS &o = s.bird[i];
       vec3 d = o.p - v.eye;
       float L = len(d);

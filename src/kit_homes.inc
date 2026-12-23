@@ -80,6 +80,24 @@
       sqft = (int)roundf(m2 * 10.764f / 10) * 10;
       price = (long)roundf(sqft * foot / 1000) * 1000 - 100;
     }
+    // Where one lies or sits in a room, as homeRoom() furnishes it: head: 1 on the pillow, way: from the feet to it, or the way he looks from the toilet.
+    bool spot(const Room &r, vec3 &p, vec3 &way) const {
+      const float W_ = r.x1 - r.x0, D = r.z1 - r.z0 - .05f, d = r.d - r.x0;
+      const auto P = [&](float u, float h, float v) { return at(r.x0 + u, fy(r.fl) + h, r.right() ? r.z0 + .05f + v : r.z1 - .05f - v); };
+      if (r.kind == HR_BED) {
+        const bool far_ = d < W_ * .5f, big = D > 3.2f && W_ > 3;
+        const float bw = big ? 1.5f : 1.05f, bl = std::min(2.0f, D - .95f), b0 = far_ ? W_ - bw - (W_ > 2.9f ? .55f : .12f) : (W_ > 2.9f ? .55f : .12f);
+        if (bl < 1.7f) return false;
+        p = P(b0 + bw * .5f, .56f, D - .16f), way = norm(P(0, 0, 1) - P(0, 0, 0));
+        return true;
+      }
+      if (r.kind != HR_BATH && r.kind != HR_POWDER) return false;
+      const float tub = r.kind == HR_BATH && D > 2.3f ? .78f : 0;
+      if (D - tub <= 1.58f) return false;
+      const bool left = d > W_ * .5f;
+      p = P(left ? .42f : W_ - .42f, 0, 1.35f + (D - tub > 2.2f ? .1f : 0)), way = norm(P(1, 0, 0) - P(0, 0, 0)) * (left ? 1.f : -1.f);
+      return true;
+    }
     long down() const { return (price / 50 + 99) / 100 * 100; }
     // Where he is: 0 outside, else floor + 1. q: his place in its coordinates.
     int inside(vec3 p, vec3 &q) const {
@@ -146,10 +164,10 @@
       if (len(homes()[i].door - d) < .5f) return (int)i;
     return -1;
   }
-  // The windows of a house in the suburbs, as townHouse() draws them. fn(storey, which, middle, foot, width, height).
+  // The windows of a house in the suburbs, as townHouse() draws them. way: see houseFront(). fn(storey, which, middle, foot, width, height).
   template <class F>
-  static void houseWindows(float w, bool front, int floors, float F_, F &&fn) {
-    const float dx = front ? (w > 9 ? w * .62f : w * .5f) : -9, gw = front && w > 9 ? 4.9f : 0;
+  static void houseWindows(float w, bool front, vec2 way, int floors, float F_, F &&fn) {
+    const float dx = front ? way.y : -9, gw = front ? way.x : 0;
     for (int f = 0; f < floors; f++) {
       const float y = f * F_ + (f ? .95f : 1.2f), wh = std::min(1.35f, F_ - 1.35f);
       if (wh < .5f) continue;
@@ -203,7 +221,7 @@
       if (w < 2.4f) return;
       const vec2 d{r.x, r.z};
       const float u = dot(d, q.in), v = dot(d, q.side);
-      houseWindows(w, front, h.floors, HS, [&](int fl, int, float x, float y, float ww, float wh) {
+      houseWindows(w, front, houseFront(h, w), h.floors, HS, [&](int fl, int, float x, float y, float ww, float wh) {
         const auto local = [&](float s) {
           const vec2 p = vec2{o.x, o.z} + d * s - q.door;
           return vec2{dot(p, q.in), dot(p, q.side)};

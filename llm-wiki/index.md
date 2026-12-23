@@ -18,6 +18,8 @@ bundle supplies continuity, provenance, and progressive discovery.
   program's section order.
 - [Open questions](open-questions.md) — fork, licence and sharing matters
   waiting on an owner.
+- [Storefronts checked against street photos](storefronts.md): which real
+  shop fronts are confirmed, and how closely each matches, in percent.
 - [Maintenance log](log.md) — newest-first material bundle changes.
 
 Primary human and agent entry points are the
@@ -26,5 +28,5 @@ Primary human and agent entry points are the
 
 This bundle follows the
 [Open Knowledge Format v0.3 specification](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md).
-No licence is declared because the repository itself declares none; see
-[open questions](open-questions.md).
+The code is under the MIT licence, city data and fonts keep their own; see
+[open questions](open-questions.md), Q3.

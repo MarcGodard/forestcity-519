@@ -78,6 +78,10 @@ enum Sfx {
   SX_CHATTER,
   SX_SHUTTER,
   SX_PHONE,
+  SX_GOOSE,
+  SX_HISS,
+  SX_LOCO,
+  SX_WHEELS,
   SX_N
 };
 
@@ -209,7 +213,9 @@ struct Foley {
       for (size_t i = w.size() - 1; i >= (size_t)D[k]; i--) w[i] += w[i - D[k]] * amt * (1 - k * .18f);
   }
 
+#include "living_sounds.inc"
   std::vector<Wave> make(int kind) {
+    if (kind >= SX_GOOSE) return living(kind);
     std::vector<Wave> out;
     auto add = [&](Wave w, float pk) {
       level(w, pk);
@@ -5547,6 +5553,7 @@ struct Ears {
   static float reach(int s) {
     switch (s) {
       case SX_BOOM:
+      case SX_LOCO:
         return 65;
       case SX_SHOT:
         return 38;
@@ -6151,7 +6158,7 @@ struct Ears {
     o.rain = gEnv.rain * (1 - gEnv.snow);  // snow falls without a sound
     o.wet = gEnv.wet;
     int pg = 0;
-    for (const BirdS &b : s.bird) pg += dot(b.p - p, b.p - p) < 30 * 30 && b.p.y > -50 && len(b.p) > .1f;
+    for (int i = 0; i < PIGEONS; i++) pg += dot(s.bird[i].p - p, s.bird[i].p - p) < 30 * 30 && s.bird[i].p.y > -50 && len(s.bird[i].p) > .1f;
     o.pigeons = sat(pg / 7.f) * day * cold;
     o.hydrant = near_[0].g;
     o.hydrantPan = near_[0].pan;
@@ -6200,11 +6207,11 @@ struct Ears {
     float g[3] = {};
     vec3 at[3];
     for (const Emitter &e : W.emit) {
-      int k = e.kind == 0 ? 0 : e.kind == 1 || e.kind == 4 ? 1 : e.kind == 2 ? 2 : -1;
+      int k = e.kind == 0 ? 0 : e.kind == 1 || e.kind == 4 || e.kind == Waters::E_DAM || (e.kind == Waters::E_JET && Waters::jets()) ? 1 : e.kind == 2 ? 2 : -1;
       if (k < 0) continue;
       vec3 d = e.p - p;
       if (fabsf(d.x) + fabsf(d.z) > 90) continue;
-      float a = fall(len(d), k == 2 ? 3.2f : e.kind == 4 ? 4.f : 6.f);
+      float a = fall(len(d), k == 2 ? 3.2f : e.kind == 4 ? 4.f : e.kind == Waters::E_DAM ? 26.f : e.kind == Waters::E_JET ? 9.f : 6.f);
       if (a > g[k]) {
         g[k] = a;
         at[k] = e.p;

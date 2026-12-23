@@ -65,7 +65,7 @@ def pick(c, B, roads, busy, HOUSE, rnd, barriers, trees, count=150):
         # the kinds take turns: bungalow or two storeys, with and without a garage
         k, f, street, n = min(((*q, n) for q in l for n in (1, 2) if suits(q[1], n)), key=lambda q: (tally.get((q[3], q[1]["garage"]), 0), q[3] != B[q[0]][3], rnd(B[q[0]][4], 7)))  # how many storeys was a guess
         b = B[k]; tally[n, f["garage"]] = tally.get((n, f["garage"]), 0) + 1
-        B[k] = (b[0], b[1] & 63, n * STOREY + .4, n, *b[4:11], b[11] + "home=1\n")
+        B[k] = (b[0], b[1] & 63 if b[1] >> 6 == 1 else b[1], n * STOREY + .4, n, *b[4:11], b[11] + "home=1\n")
         d = min(di, key=lambda q: math.dist(q[1:], f["door"]))[0]
         foot = area.get(d, cfg["usual"]) * (.88 + .24 * rnd(b[4], 3))
         o.append({"type": "home", "m": list(f["door"]), "face": math.degrees(math.atan2(f["out"][1], f["out"][0])) + 90, "up": round(c.base[b[8], b[9]], 2), "depth": f["N"], "left": f["L"], "right": f["R"],

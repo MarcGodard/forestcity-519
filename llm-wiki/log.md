@@ -1,5 +1,10 @@
 # Knowledge Bundle Maintenance Log
 
+## 2026-12-23
+
+- Added [storefronts](storefronts.md): 57 shop fronts laid beside a real photo
+  and scored, 67% on average, with what is still off for each.
+
 ## 2026-12-22
 
 - Project state records the London bus, what was and was not checked, and the

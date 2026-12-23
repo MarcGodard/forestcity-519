@@ -905,17 +905,19 @@
     }
     return o;
   }
+  static bool oldCottage(const TownHouse &h, const TownFront &T) { return h.seed % 97 < 10 && T.b > 3.2f; }  // of the twenties: one storey under a pyramid with a dormer, porch along the front
   // A house of the old streets: brick, tall narrow windows, a steep gable or a hipped roof with a small gable, a porch along the front.
   void townOldHouse(const TownHouse &h, const TownLook &k, bool fine) {
     Rng r(h.seed * 13 + 3);
     const TownFront T = townFront(h, TownLook(), true);
-    const bool brick = k.has("mat") ? k.is("mat", "brick") : r.chance(.78f), buff = r.chance(.62f), small = h.p.size() && T.a * T.b * 4 < 85;
+    const bool cottage = oldCottage(h, T);
+    const bool brick = cottage || (k.has("mat") ? k.is("mat", "brick") : r.chance(.74f)), buff = r.chance(h.p[0].y < -1000 ? .55f : .8f) && !cottage, small = h.p.size() && T.a * T.b * 4 < 85;
     const unsigned wall = k.ink("wall", brick ? buff ? gTown.shade("pal_brick", r.i(97), {0xb8a884, 0xc0b08c, 0xaca07e}) : gTown.shade("pal_red", r.i(97), {0x84483a, 0x7a4436, 0x92564a})
                                                : gTown.shade("pal_siding", r.i(97), {0xdcdad4, 0x8c9ca8, 0x8a9684, 0xccc4a4, 0x6c7c8a, 0xb4a894, 0xa86a5a}));
-    static const unsigned trims[] = {0xecebe4, 0xecebe4, 0xe4dfcc, 0x3a4a3e, 0x4c3a30, 0xecebe4}, roofs[] = {0x44423f, 0x4e4a46, 0x3a3e42, 0x5a4c42, 0x50524e}, doors[] = {0x6e2620, 0x24384e, 0x2a4434, 0x33271f, 0xd8d4c6};
+    static const unsigned trims[] = {0xecebe4, 0xecebe4, 0xe4dfcc, 0x3a4a3e, 0x4c3a30, 0xecebe4}, doors[] = {0x6e2620, 0x24384e, 0x2a4434, 0x33271f, 0xd8d4c6};
     const unsigned trim = trims[r.i(6)], gab = r.chance(.5f) ? wall : gTown.shade("pal_siding", r.i(97), {0xdcdad4, 0x8c9ca8, 0x8a9684, 0xccc4a4});
-    const Finish W_ = brick ? S(wall, M_BRICK, .9f, 0, .5f) : S(wall, M_PLY, .8f), trimF = S(trim, M_PLAIN, .6f), roof = S(roofs[r.i(5)], M_ROOF, .95f), sill = S(buff || !brick ? 0xb0a890 : 0xb8ac90, M_STONE, .85f, 0, 1);
-    const int floors = small && r.chance(.5f) ? 1 : std::max(1, std::min(3, h.floors));
+    const Finish W_ = brick ? S(wall, M_BRICK, .9f, 0, .5f) : siding(wall), trimF = S(trim, M_PLAIN, .6f), roof = houseRoof(h, r.r(0, 1)), sill = S(buff || !brick ? 0xb0a890 : 0xb8ac90, M_STONE, .85f, 0, 1);
+    const int floors = cottage || (small && r.chance(.5f)) ? 1 : std::max(1, std::min(3, h.floors));
     const float b0 = .55f, F = 3.05f, H = b0 + floors * F;
     const float side = r.chance(.5f) ? 1.f : -1.f;
     townWalls(h, [&](MB &m, float w, int e, vec3 o, vec3 rr) {
@@ -965,7 +967,7 @@
     // ---- the roof
     const int form = r.i(10);  // 0..4 gable to the street, 5..6 gables at the sides, 7..9 hipped with a gable in front
     const float A = T.a, B = T.b, up = H;
-    const Finish G_ = gab == wall ? W_ : S(gab, M_PLY, .8f);
+    const Finish G_ = gab == wall ? W_ : siding(gab);
     auto rake = [&](const mat4 &X, float x, float b, float y, float rise, float ov) {  // painted boards along the slope, a window under the ridge
       MB m = on(X, {x, 0, b}, {1, 0, 0});
       m.st = trimF;
@@ -985,8 +987,19 @@
       m.quadUV({b - ww * .5f, y0, .08f}, {b + ww * .5f, y0, .08f}, {b + ww * .5f, y1, .08f}, {b - ww * .5f, y1, .08f}, {h.seed * 3.1f + 1, 1, h.seed * 3.1f + 1 + ww, 1 + y1 - y0});
     };
     const float pitch = r.r(.85f, 1.1f);
-    townSpare(h, {{0, 0}, {1, 0}, A, B}, CURB + up, roof);
-    if (form < 5 && B < 7.5f) {
+    townSpare(h, {{0, 0}, {1, 0}, A, B}, CURB + up, tarred(roof));
+    if (cottage) {
+      const TownBox bx = townRoom(h.p);
+      const float rise = std::min(4.4f, bx.b * .8f), d = 1.2f, y = up + std::min(rise - .5f, 1.9f);  // d: how far the dormer stands back
+      townGable(bx, CURB + up, rise, .6f, roof, G_, true);
+      if (A > 3.2f && rise > 2) {
+        lump(T.X, {0, up + .1f, -.9f}, {A - d, y, .9f}, siding(gab == wall ? 0xdcdad4 : gab), 12);
+        ridge(T.X, 0, A - d, 0, .9f, y, .5f, roof, siding(gab == wall ? 0xdcdad4 : gab), .25f);
+        MB m = on(T.X, {A - d, 0, .9f}, {1, 0, 0});
+        m.st = S(0xffffff, M_WINDOW, .1f);
+        m.quadUV({.3f, y - .85f, .05f}, {1.5f, y - .85f, .05f}, {1.5f, y - .1f, .05f}, {.3f, y - .1f, .05f}, {h.seed * 3.1f + 1, 1, h.seed * 3.1f + 2.2f, 1.75f});
+      }
+    } else if (form < 5 && B < 7.5f) {
       const float rise = std::min(5.f, B * pitch);
       ridge(T.X, -A, A, 0, B, up, rise, roof, G_, .45f);
       rake(T.X, A, B, up, rise, .45f);
@@ -1008,7 +1021,7 @@
       if (fine && brick) lump(D, {A - .2f, 0, -g + .1f}, {A + .28f, up + .05f, g - .1f}, W_);
     }
     // ---- the porch, where there is room for one in front
-    bool room = r.chance(.8f) && B > 2.4f;
+    bool room = (r.chance(.8f) || cottage) && B > 2.4f;
     for (float z : {-.8f, 0.f, .8f}) {
       const vec3 q = T.at(A + 2.7f, 0, z * B);
       const TownClass c = gTown.at(q.x, q.z);
@@ -1019,7 +1032,7 @@
     if (fabsf(dot(vec2{mid.x, mid.z} - (fa + fb) * .5f, vec2{T.X.m[0], T.X.m[2]})) > .8f) room = false;  // the front stands back from the rest
     if (room) {
       const float D = 2.1f, y = b0 - .05f, top = b0 + (floors > 1 ? 2.6f : 2.42f);  // clear of the eaves
-      const bool full = r.chance(.6f);
+      const bool full = r.chance(.6f) || cottage;
       const float z0 = full ? -B + .1f : side > 0 ? -B + .1f : 0, z1 = full ? B - .1f : side > 0 ? 0 : B - .1f;
       MB m = mb();
       m.X = T.X;
@@ -1031,11 +1044,11 @@
       m.bbox({A, top, z0 - .1f}, {A + D + .1f, top + .28f, z1 + .1f}, 1);
       m.st = roof;
       const float hi = std::min(top + 1.05f, b0 + F + .55f);
-      m.quad({A + D + .3f, top + .26f, z1 + .3f}, {A + D + .3f, top + .26f, z0 - .3f}, {A - .02f, hi, z0 - .1f}, {A - .02f, hi, z1 + .1f});
+      slope(m, {A + D + .3f, top + .26f, z1 + .3f}, {A + D + .3f, top + .26f, z0 - .3f}, {A - .02f, hi, z0 - .1f}, {A - .02f, hi, z1 + .1f});
       m.quad({A + D + .3f, top + .26f, z0 - .3f}, {A, top + .26f, z0 - .3f}, {A, hi, z0 - .1f}, {A, hi, z0 - .1f});
       m.quad({A, top + .26f, z1 + .3f}, {A + D + .3f, top + .26f, z1 + .3f}, {A, hi, z1 + .1f}, {A, hi, z1 + .1f});
       const int n = std::max(1, (int)roundf((z1 - z0) / 2.4f));
-      const bool stout = r.chance(.4f);  // brick piers under short posts
+      const bool stout = r.chance(.4f) || cottage;  // brick piers under short posts
       const float dz = side > 0 ? z0 + 1.1f : z1 - 1.1f;  // where the steps are: in line with the door
       for (int i = 0; i <= n; i++) {
         const float z = clampf(lerp(z0, z1, (float)i / n), z0 + .15f, z1 - .15f);
@@ -1075,7 +1088,7 @@
     const TownLook &k = gTown.looks[h.look];
     const std::string t = k.get("type");
     if (isChurch(h)) return townChurch(h, k, fine), true;
-    if (h.kind == TB_HOUSE && h.old && !k.has("facade")) return townOldHouse(h, k, fine), true;
+    if (h.kind == TB_HOUSE && h.old() && !k.has("facade")) return townOldHouse(h, k, fine), true;
     if (t == "arena") return townArena(h, k, fine), true;
     if (t == "market") return townMarket(h, k, fine), true;
     if (t == "station") return townStation(h, k, fine), true;
@@ -1793,12 +1806,27 @@
         nameBoard(u, streetBrief(a), 0, 2.86f, .0f, .13f);
         nameBoard(v, streetBrief(b), 0, 2.62f, .0f, .13f);
       }
-    if (kind == PR_SIGNAL) {  // the street ahead, on the arm
-      MB m = k.on(mAt({0, 0, 0}, 0), {0, 0, 0}, {0, 0, 1});
-      nameBoard(m, streetBrief(a), 1.75f, 5.95f, .12f, .24f);
-      m.st = S(0x2a3a34, M_METAL, .5f);
-      m.bbox({1.3f, 5.3f, .06f}, {1.36f, 5.8f, .11f});
-      m.bbox({2.14f, 5.3f, .06f}, {2.2f, 5.8f, .11f});
+    if (kind == PR_SIGNAL || kind == PR_SIGNAL_B) {  // the street ahead, on the arm beside the head at its end
+      const std::string s = streetBrief(a);
+      for (float f : {1.f, -1.f}) {
+        MB m = k.on(mAt({0, 0, 0}, 0), {0, 0, 0}, {0, 0, f});
+        nameBoard(m, s, f * (5.7f - (nameW(s, .2f) + .18f) * .5f), 5.5f, .055f, .2f);
+      }
+    }
+    if (isPole(kind)) {  // a transformer
+      MB m = k.mb();
+      m.st = S(0x9aa0a4, M_METAL, .5f, 0, .3f);
+      m.cyl({0, 9.3f, .44f}, {0, 10.3f, .44f}, .28f, .28f, 10);
+      m.cyl({.1f, 10.3f, .44f}, {.1f, 10.5f, .44f}, .04f, .03f, 5);
+      m.bbox({-.05f, 9.5f, .1f}, {.05f, 10.1f, .2f});
+    }
+    if (kind == PR_SHELTER || kind == PR_SHELTER_B) {  // the poster in one end
+      const float x = kind == PR_SHELTER ? 2 : 1.75f;
+      MB m = k.mb();
+      m.st = kind == PR_SHELTER ? S(0xa4aaac, M_METAL, .5f, 0, .4f) : S(0x1c1e20, M_METAL, .5f, 0, .3f);
+      m.bbox({x - .06f, .4f, -.62f}, {x + .06f, 2.1f, .62f});
+      k.sign({x + .065f, .47f, .55f}, {0, 0, -1.1f}, {0, 1.56f, 0}, tBus, .18f);
+      k.sign({x - .065f, .47f, -.55f}, {0, 0, 1.1f}, {0, 1.56f, 0}, tBus, .18f);
     }
     if (kind == PR_FORSALE) k.homeBoard((int)tag);
     if (kind == PR_LAWNSIGN) {
