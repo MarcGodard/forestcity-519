@@ -25,6 +25,7 @@ struct Game {
     W.init(show);
     seatPlaces();
     chart.init();
+    estate.init();
     if (!gTown.on) Kit().puddles();
     {
       Mesh m;
@@ -203,6 +204,7 @@ struct Game {
     else
       front.tally.step(DT);
     shopping.step(DT);  // first: at the door of a shop E is for what it sells
+    estate.step(DT);  // before the bed upstairs, which is at the same door
     missions.step(DT);
     nobodys();
     sane();

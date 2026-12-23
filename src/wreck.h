@@ -34,7 +34,7 @@ struct Wrecks {
     if (h.y0 > 0) return 0;
     if (h.kind == TB_CANOPY) return 30;
     if (h.kind == TB_SHED) return 25;
-    if (h.kind == TB_HOUSE) return 100;
+    if (h.kind == TB_HOUSE) return gTown.looks[h.look].has("home") ? 0 : 100;  // one he can buy loses pieces, but stays up
     float a = 0;
     for (size_t i = 0; i < h.p.size(); i++) a += cross2(h.p[i], h.p[(i + 1) % h.p.size()]) * .5f;
     a = fabsf(a);

@@ -314,6 +314,7 @@ struct Places {
   std::function<void()> dipDo;
   long spent = 0, earned = 0;
   int hues = 0;
+  bool rented = true;  // the place he sleeps at
   // the jump he is in the middle of
   int fly = -1;
   float airT = 0, landT = -1;
@@ -811,9 +812,9 @@ struct Places {
       beacons.add(p, .7f, 0x5fe07a, false);
       if (up && hero.veh < 0 && near2(p, hero.p, 1.5f)) {
         if (hero.heat > 0)
-          gDash.hint("Not with the police behind you. Your landlady has rules.", .2f);
+          gDash.hint(rented ? "Not with the police behind you. Your landlady has rules." : "Not with the police behind you.", .2f);
         else {
-          gDash.hint("E: go upstairs, sleep six hours", .2f);
+          gDash.hint(rented ? "E: go upstairs, sleep six hours" : "E: sleep six hours in your own bed", .2f);
           if (gKeys.act) {
             gKeys.act = false;
             dip([] {

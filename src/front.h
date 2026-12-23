@@ -789,6 +789,7 @@ struct Front {
       player.sight(v);
       ui.flush(fb, pw, ph);
       hud.live(sk8, s, v, dt);
+      estate.draw(hud.help);
       hud.take(20, ink.H - 206, 184, 206);
       Ink::Dim d(ink, (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA));
       chart.radar(s, v, dt, 28 + 84, ink.H - 28 - 84, 84, ink.dim);
@@ -871,6 +872,7 @@ SaveData Saves::take() const {
   d.pick = (int)M.pick;
   d.bought = M.bought;
   d.outfit = shopping.outfit, d.hair = shopping.hair;
+  d.homes = estate.deeds;
   d.gone = M.giftGone;
   d.asked = M.pitched;
   for (int k : M.wanted) d.list |= 1ull << k;
@@ -1007,6 +1009,7 @@ void Saves::apply(const SaveData &d) {
   hud.weapWas = d.weapon;
   hud.starsWas = 0;
   hud.seeded = false;
+  estate.restore(d.homes);
   const vec3 p = SAFE.p + yawDir(SAFE.yaw) * 2.6f;
   W.stream(p, {0, 0, 0}, true);
   player.fadeT = 0;

@@ -53,6 +53,7 @@ enum Icon {
   IC_MAP,
   IC_KEY,
   IC_TREE,
+  IC_HOME,
   IC_N
 };
 
@@ -463,6 +464,10 @@ struct Ink {
         bar(76, 24, 62, 68, 7);
         bar(62, 68, 50, 76, 7);
         p.fill(W_, 34, 22, 24, 16);
+        break;
+      case IC_HOME:
+        p.poly(W_, {{48, 88}, {92, 48}, {80, 48}, {80, 10}, {16, 10}, {16, 48}, {4, 48}});
+        p.fill(K, 40, 10, 16, 26);
         break;
       case IC_WALK:
         p.disc(W_, 56, 84, 10);

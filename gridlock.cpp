@@ -111,6 +111,7 @@
 #include "src/ink.h"
 #include "src/hud.h"
 #include "src/city_plan.h"
+#include "src/homes.h"
 #include "src/saves.h"
 #include "src/front.h"
 #include "src/game.h"

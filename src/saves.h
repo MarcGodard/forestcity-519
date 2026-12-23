@@ -15,7 +15,7 @@ struct SaveData {
   int kinds = VK_N;  // how many there were when it was written
   std::vector<std::pair<int, unsigned>> rides;
   std::vector<std::string>
-      skated;  // rides: kind and colour of what is his; skated: rails and ledges that have counted as new; coach: how far the first steps on the board are
+      skated, homes;  // homes: front doors of what he owns, see homes.h. rides: kind and colour of what is his; skated: rails and ledges that have counted as new; coach: how far the first steps on the board are
   float armor = 0, hour = 17.1f, lap = 0, air = 0, top = 0, pin[2] = {};
   double secs = 0, way[4] = {};
   bool gone = false, asked = false, pinned = false;  // gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
@@ -59,6 +59,7 @@ struct SaveData {
     v.num("busted", busts, 0, 9999999);
     v.num("wiped_out", wipes, 0, 9999999);
     v.names("skated", skated);
+    v.names("home", homes);
     v.set("lessons", known, Hud::L_N);
     v.row("told", told, Hud::L_N, 0, 9);
     v.row("coach", coach, 3, 0, 99);

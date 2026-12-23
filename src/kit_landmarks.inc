@@ -1158,7 +1158,7 @@
           to = x > 2.2f && fabsf(z) > .6f && x < desk - .7f ? w.floor(x, 0) : x > 2.2f && fabsf(z) > .6f ? w.floor(desk - 1.5f, z) : w.floor(-12, 0);
         return true;
       }
-    return false;
+    return gTown.on && homeOut(p, to);
   }
   static bool wardOn(const TownHouse &h, const Ward &w, int e, float *x) {  // its door is in this wall. x: how far along
     const vec2 a = h.p[(e + 1) % h.p.size()], d = h.p[e] - a;
@@ -1763,6 +1763,7 @@
       m.bbox({1.3f, 5.3f, .06f}, {1.36f, 5.8f, .11f});
       m.bbox({2.14f, 5.3f, .06f}, {2.2f, 5.8f, .11f});
     }
+    if (kind == PR_FORSALE) k.homeBoard((int)tag);
     if (kind == PR_LAWNSIGN) {
       const Fascia f = shopLook(gTown.text(a), (char)b);
       for (float s : {-1.f, 1.f}) {

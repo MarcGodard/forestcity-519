@@ -579,6 +579,7 @@
     const TownBox bx = townBox(h.p, h.main);
     const unsigned rc = roof[r.i(6)];
     const bool hip = r.chance(.45f);
+    const Mark from = mark();
     townWalls(h, [&](MB &m, float w, int e, vec3, vec3) {
       const bool front = e == h.main;
       m.st = S(0x8e8a82, M_STONE, .9f, 0, .5f);
@@ -590,7 +591,7 @@
         flatWall(m, 0, w, f ? b0 + f * F - b0 : 0, (f + 1) * F);
       }
       if (w < 2.4f) return;
-      const float dw = 1.05f, dx = front ? (w > 9 ? w * .62f : w * .5f) : -9, gw = front && w > 9 ? 4.9f : 0;
+      const float dw = 1.05f, dx = w > 9 ? w * .62f : w * .5f, gw = w > 9 ? 4.9f : 0;
       if (front) {
         if (gw > 0) {  // garage
           m.st = S(0xe8e6de, M_PLAIN, .6f);
@@ -609,15 +610,10 @@
           m.bbox({dx - .9f, -1.2f, 0}, {dx + .9f, .4f, 1.2f}, 16);  // stands deeper than it need: the ground may fall
           m.bbox({dx - .9f, -1.2f, 1.2f}, {dx + .9f, .2f, 1.55f}, 16);
           hold(m, {dx - .9f, 0, 0}, {dx + .9f, .4f, 1.2f}, SF_CONCRETE, false);
+          hold(m, {dx - .9f, 0, 1.2f}, {dx + .9f, .2f, 1.55f}, SF_CONCRETE, false);
         }
       }
-      for (int f = 0; f < h.floors; f++) {
-        const float y = f * F + (f ? .95f : 1.2f), wh = std::min(1.35f, F - 1.35f);
-        if (wh < .5f) continue;
-        const int n = std::max(1, (int)(w / (front ? 2.9f : 4.2f)));
-        for (int k = 0; k < n; k++) {
-          const float x = (k + .5f) * w / n, ww = front && !f ? 1.6f : 1.1f;
-          if (!f && front && (fabsf(x - dx) < 1.6f || (gw > 0 && x < gw + 1.7f))) continue;
+      houseWindows(w, front, h.floors, F, [&](int f, int k, float x, float y, float ww, float wh) {
           if (fine) {
             m.st = S(trim, M_PLAIN, .6f);
             const float a = x - ww * .5f, b = x + ww * .5f, t = .1f;  // four boards, not a plate: from afar glass and plate would share one plane
@@ -630,12 +626,13 @@
           m.st = S(0xffffff, M_WINDOW, .1f);
           const float u = k * 3.1f + (3.1f - ww) * .5f + (h.seed % 97 * 7 + e) * 31.f, v = y - f * F + f * 3;
           m.quadUV({x - ww * .5f, y, .045f}, {x + ww * .5f, y, .045f}, {x + ww * .5f, y + wh, .045f}, {x - ww * .5f, y + wh, .045f}, {u, v, u + ww, v + wh});
-        }
-      }
+      });
     });
+    const int home = fine ? homeOf(h) : -1;
+    if (home >= 0) townHome(h, home, from);
     townGable(bx, CURB + H, bx.b * r.r(.42f, .72f), .45f, S(rc, M_ROOF, .95f), S(up, up == wall && br ? M_BRICK : M_PLAIN, .85f, 0, .6f), hip);
     if (fine) {
-      townSolid(h, 0, CURB + H + bx.b * .3f);
+      if (home < 0) townSolid(h, 0, CURB + H + bx.b * .3f);
       if (r.chance(.5f)) {  // chimney
         MB m = mb();
         m.X = mAt({bx.c.x + bx.u.x * bx.a * .7f, CURB + H, bx.c.y + bx.u.y * bx.a * .7f}, atan2f(bx.u.y, bx.u.x));
