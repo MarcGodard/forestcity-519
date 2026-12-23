@@ -97,6 +97,12 @@ struct World {
   std::deque<Own> own;
   std::unordered_map<uint64_t, int> ownAt;
   static constexpr int OWN0 = 10000;  // a flying piece from here on is own[mesh - OWN0] with the prop it hangs on
+  void label(Prop &q) {  // finds or makes the mesh for what is written on it
+    if (!q.tag) return;
+    const auto [at, fresh] = ownAt.try_emplace((uint64_t)q.kind << 32 | q.tag, (int)own.size());
+    if (fresh) own.push_back({q.kind, q.tag, {}});
+    q.own = at->second;
+  }
   const GpuMesh *ownMesh(int i) {
     if (i < 0 || i >= (int)own.size()) return nullptr;
     if (!own[i].m.vb) own[i].m.upload(Kit::tagged(own[i].kind, own[i].tag));
@@ -495,10 +501,7 @@ struct World {
       Prop &q = props[t.prop0 + i] = k.props[i];
       q.sol0 += t.sol0;
       q.rail0 += t.rail0;
-      if (!q.tag) continue;
-      const auto [at, fresh] = ownAt.try_emplace((uint64_t)q.kind << 32 | q.tag, (int)own.size());
-      if (fresh) own.push_back({q.kind, q.tag, {}});
-      q.own = at->second;
+      label(q);
     }
     t.emit = k.emit;
     t.lights = k.lights;

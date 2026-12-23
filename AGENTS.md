@@ -52,7 +52,7 @@ Read this file, then [the knowledge bundle index](llm-wiki/index.md). Load only 
 | Section order and include order | `gridlock.cpp` (its header comment lists the sections) |
 | World geometry for New York districts and landmarks | `src/world_kit.h` and its `src/kit_*.inc` files |
 | City packs: fetch, bake, format | `tools/city_fetch.py`, `tools/city_bake.py`, `src/city_pack.h`, `tools/cities/london-on.json` |
-| Scripted runs and screenshots | `linux/play.inc` (`GRIDLOCK_SHOTS`); other hooks: `GRIDLOCK_CITY`, `GRIDLOCK_SEASON`, `GRIDLOCK_GLSL` |
+| Scripted runs and screenshots | `linux/play.inc` (`GRIDLOCK_SHOTS`); other hooks: `GRIDLOCK_CITY`, `GRIDLOCK_SEASON`, `GRIDLOCK_SAVES`, `GRIDLOCK_GLSL` |
 | Agent context structure and validation | This file, `llm-wiki/`, and `scripts/check_repo_context.py` |
 
 The large headers (`vehicles.h`, `audio.h`, `player.h`, `street_life.h`, `crash.h`) are thousands of lines each; search them for the function you need rather than reading them whole. Do not load the entire repository, Git history, or every continuity concept unless the task requires it.

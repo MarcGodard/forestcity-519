@@ -606,8 +606,8 @@ struct Chart {
   // ---- blips ----
   static int iconOf(int b) {
     static const int k[] = {IC_DOT,    IC_FLAG, IC_PHONE, IC_COP,  IC_CAR,   IC_SPRAY, IC_PISTOL, IC_CROSS,
-                            IC_SHIELD, IC_JOB,  IC_RAMP,  IC_CASH, IC_SKULL, IC_SMILE, IC_BOARD};
-    return b >= 0 && b < 15 ? k[b] : (int)IC_DOT;
+                            IC_SHIELD, IC_JOB,  IC_RAMP,  IC_CASH, IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME};
+    return b >= 0 && b < 16 ? k[b] : (int)IC_DOT;
   }
   static bool pale(unsigned c) {
     vec3 k = rgb(c);
@@ -944,9 +944,9 @@ struct Chart {
     std::vector<std::pair<int, std::string>> leg;
     std::vector<unsigned> lc;
     static const char *what[] = {"",         "Destination", "Phone job", "Police", "Vehicle", "Spray shop", "Weapons", "Hospital", "Police station",
-                                 "Side job", "Stunt",       "Money",     "Enemy",  "Friend",  "Skate spot"};
+                                 "Side job", "Stunt",       "Money",     "Enemy",  "Friend",  "Skate spot", "House for sale"};
     auto note = [&](const Blip &b) {
-      if (b.icon <= 0 || b.icon >= 15) return;
+      if (b.icon <= 0 || b.icon >= 16) return;
       for (auto &q : leg)
         if (q.first == b.icon) return;
       leg.push_back({b.icon, what[b.icon]});

@@ -416,6 +416,15 @@
       case PR_FENCE + 2:
         fence({-1.2f, 0, 0}, {1.2f, 0, 0}, 1.7f);
         break;
+      case PR_FORSALE: {  // a post with an arm the board hangs from
+        MB m = mb();
+        m.st = S(0xf2f0ea, M_PLAIN, .5f);
+        m.bbox({-.56f, 0, -.04f}, {-.48f, 1.6f, .04f}, 4);
+        m.bbox({-.56f, 1.42f, -.03f}, {.48f, 1.48f, .03f}, 0);
+        for (float x : {-.34f, .34f}) m.bbox({x - .01f, 1.36f, -.01f}, {x + .01f, 1.42f, .01f}, 0);
+        solid(SOL_BOX, {0, 0, 0}, {.54f, 0, .04f}, 0, 0, 1.5f, 1.5f, SF_WOOD, true);
+        break;
+      }
       case PR_LAWNSIGN: {
         MB m = mb();
         m.st = S(0xe4e2da, M_PLAIN, .6f);

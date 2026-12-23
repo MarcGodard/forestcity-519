@@ -5449,7 +5449,8 @@ enum BlipIcon {
   BI_MONEY,
   BI_ENEMY,
   BI_FRIEND,
-  BI_SKATE
+  BI_SKATE,
+  BI_HOME
 };
 struct Blip {
   vec3 p;

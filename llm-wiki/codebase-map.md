@@ -58,6 +58,7 @@ Trust the files over this table when they disagree.
 | `src/ink.h` | 19 | flat drawing: lettering, icons, plates |
 | `src/hud.h` | 20 | everything drawn over the picture during play |
 | `src/city_plan.h` | 21 | the whole-city map drawing (M) |
+| `src/homes.h` | 21b | houses for sale: price, listing card, buying, sleeping there, sold signs, where his car waits |
 | `src/saves.h` | 22 | the save file |
 | `src/front.h` | 23 | title flight, pause menu, options (`GRIDLOCK_SEASON`) |
 | `src/game.h` | 24 | game loop |
@@ -79,6 +80,7 @@ Trust the files over this table when they disagree.
 | `kit_landmarks.inc` | known buildings in a city pack; its top comment lists the JSON keys that shape them |
 | `kit_shops.inc` | city-pack shop names over doors; plough banks in winter |
 | `kit_wreck.inc` | holes in walls and heaps of rubble |
+| `kit_homes.inc` | houses for sale to walk into: plan of the rooms, walls, stairs, furniture, the sign on the lawn |
 
 ## Platform layer
 
@@ -101,6 +103,7 @@ Trust the files over this table when they disagree.
 | `tools/city_roads.py` | widths, lanes, medians and islands out of a city's own outline of the asphalt, used by the baker |
 | `tools/city_places.py` | businesses from Overture Maps that OpenStreetMap lacks, used by the baker |
 | `tools/city_shops.py` | shop names and invented chain names, used by the baker |
+| `tools/city_homes.py` | picks the houses that are for sale, used by the baker; prices per area in `tools/cities/<name>.json` |
 | `tools/city_bake.py` | build `cities/<name>.city`; `VERSION` must match the reader |
 | `tools/city_info.py` | print what a pack holds |
 | `tools/cities/<name>.json` | per-city settings: title, start, districts, palette, words, landmarks |

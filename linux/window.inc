@@ -125,7 +125,8 @@ struct Window {
       exit(1);
     }
     const double t0 = now();
-    saves.open("");
+    const char *keep = getenv("GRIDLOCK_SAVES");  // a folder to try saving in; none: nothing is kept
+    saves.open(keep ? keep : "");
     saves.told = true;  // no banner about it in the pictures
     game.init();
     fprintf(stderr, "ready after %.1f s\n", now() - t0);

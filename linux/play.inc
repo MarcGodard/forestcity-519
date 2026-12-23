@@ -11,6 +11,8 @@
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h)
 //   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it)
+//   resume  goes on with the game saved in $GRIDLOCK_SAVES
+//   tour  tries every way through every house for sale
 //   me  the slip angle of his own car
 //   cops  a line for every police car that moves, five times a second (give a span)
 //   officer=ahead,right  one on foot who is after the player    folk  where officers and the people in hospitals are, every second (give a span)
@@ -56,7 +58,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "lane" && c.what != "stall" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lane" && c.what != "stall" && c.what != "garage" && c.what != "manual" && c.what != "arcade")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -88,6 +90,38 @@ struct Take {
       ::W.stream(p, {0, 0, 0}, true);
       player.toFoot(onLand(p + vec3{0, 1, 0}), n[2] * PI / 180);
       mcam.yaw = cam.yaw = n[2] * PI / 180;
+    } else if (c.what == "tour") {  // every house for sale: in at the door, up the stairs, into every room
+      int bad = 0, rooms = 0;
+      for (auto &h : Homes::all()) {
+        W.stream(h.at(0, 0, 0), {0, 0, 0}, true);
+        const auto walk = [&](vec3 a, vec3 b, const char *what) {
+          vec3 p = a, n;
+          p.y = W.ground(p.x, p.z, p.y + .5f).y;
+          for (int k = 0; k < 400 && len(flat(b - p)) > .12f; k++) {
+            p += norm(flat(b - p)) * .05f;
+            W.collide(p, .27f, .42f, 1.6f, n);
+            p.y = W.ground(p.x, p.z, p.y + .45f).y;
+          }
+          if (len(b - p) < .45f) return;
+          bad++;
+          fprintf(stderr, "tour: %s %s, %s: ends %.2f m away, %.2f m too low\n", Homes::key(h).c_str(), h.street.c_str(), what, len(flat(b - p)), b.y - p.y);
+        };
+        walk(h.at(-2.2f, .1f, 0), h.at(h.N - .8f, Kit::HF, 0), "hall");
+        if (h.floors > 1) {
+          const float z = h.h0 + .05f + Kit::Home::SW * .5f, m = (h.h0 + Kit::Home::SW + h.h1) * .5f;
+          walk(h.at(h.s0 - .6f, Kit::HF, z), h.at(h.s1 + .5f, Kit::Home::fy(1), z), "stairs");
+          walk(h.at(h.s1 + .5f, Kit::Home::fy(1), z), h.at(h.s1 + .6f, Kit::Home::fy(1), m), "landing");
+          walk(h.at(h.s1 + .6f, Kit::Home::fy(1), m), h.at(.8f, Kit::Home::fy(1), m), "upper hall");
+          walk(h.at(h.s1 + .5f, Kit::Home::fy(1), z), h.at(h.s0 - .5f, Kit::HF, z), "stairs down");
+        }
+        static const char *const what[] = {"living room", "kitchen", "dining room", "bedroom", "bathroom", "powder room", "study"};
+        for (auto &r : h.room) {
+          rooms++;
+          const float y = Kit::Home::fy(r.fl);
+          walk(h.at(r.d, y, r.right() ? r.z0 - .5f : r.z1 + .5f), h.at(r.d, y, r.right() ? r.z0 + .6f : r.z1 - .6f), what[r.kind]);
+        }
+      }
+      fprintf(stderr, "tour: %zu houses, %d rooms, %d ways that are no good\n", Homes::all().size(), rooms, bad);
     } else if (c.what == "cash") {
       hero.cash = (long)n[0];
     } else if (c.what == "shop") {  // n[1] m from its door, in the car he drives or on foot
@@ -162,6 +196,9 @@ struct Take {
     } else if (c.what == "garage") {
       player.toFoot(AT_RIDE + yawDir(YAW_RIDE + 2.2f) * 7.f, YAW_RIDE + 2.2f - PI);
       mcam.yaw = cam.yaw = hero.yaw;
+      ::W.stream(hero.p, {0, 0, 0}, true);
+    } else if (c.what == "resume") {
+      saves.resume();
       ::W.stream(hero.p, {0, 0, 0}, true);
     } else if (c.what == "manual") {
       sim.manual = true;

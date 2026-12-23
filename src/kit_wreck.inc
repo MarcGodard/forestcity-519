@@ -69,6 +69,7 @@
       float x;
       if (fine && h.y0 <= 0 && gTown.looks[h.look].has("open") && wardOn(h, q, o.wall, &x) && o.y < q.H && o.x > x - q.L && o.x < x + q.R) return;
     }
+    if (fine && homeOf(h) >= 0) return;  // into its rooms
     float D = 3.4f;  // how deep one sees: not out through the wall across
     const vec2 c = a + (b - a) * (o.x / L), in{-out.x, -out.z};
     for (size_t i = 0; i < n; i++) {

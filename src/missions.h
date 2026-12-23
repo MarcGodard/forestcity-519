@@ -2944,7 +2944,7 @@ void Missions::step(float dt) {
         gift = {i, cars.v[i].gen};
       }
     }
-    if (owns.size() > 1 && cur < 0 && hero.mode == PM_FOOT && D < 7 && gift.i >= 0) {
+    if (owns.size() > 1 && cur < 0 && hero.mode == PM_FOOT && D < 7 && D < len(flat(SAFE.p - hero.p)) && gift.i >= 0) {  // nearer the bed E is for sleeping
       const size_t next = (pick + 1) % owns.size();
       gDash.hint(fmt("E: swap it for your %s", VEH[owns[next].first].name), .2f);
       if (gKeys.act) {
