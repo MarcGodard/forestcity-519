@@ -1148,10 +1148,14 @@
         const vec2 d = vec2{p.x, p.z} - w.door;
         const float x = dot(d, w.in), z = dot(d, w.side);
         if (x < -9 || (x < 0 && fabsf(z) > 3) || x > w.N || z < -w.L || z > w.R || fabsf(p.y - w.up) > 2) continue;
+        // round the end of the desk that stands across the hall
+        const float c = (w.R - w.L) * .5f, desk = w.er ? 11.35f : w.rooms == "lobby" ? 8.8f : 1e9f, lane = w.er ? w.gate : fabsf(c - 3.6f) < fabsf(c + 3.6f) ? c - 3.6f : c + 3.6f;
         if (w.er && x > WARD_P - .6f)
           to = fabsf(z - w.gate) > .8f && x < 18 ? w.floor(WARD_P + 1.6f, w.gate) : fabsf(z - w.gate) > .8f ? w.floor(x, w.gate) : w.floor(WARD_P - 2, w.gate);
+        else if (x > desk)
+          to = fabsf(z - lane) > .6f ? w.floor(std::max(x, desk + 1.3f), lane) : w.floor(desk - 1.5f, lane);
         else
-          to = x > 2.2f && fabsf(z) > .6f ? w.floor(std::min(x, 9.6f), 0) : w.floor(-12, 0);
+          to = x > 2.2f && fabsf(z) > .6f && x < desk - .7f ? w.floor(x, 0) : x > 2.2f && fabsf(z) > .6f ? w.floor(desk - 1.5f, z) : w.floor(-12, 0);
         return true;
       }
     return false;

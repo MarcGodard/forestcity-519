@@ -1692,7 +1692,7 @@ struct Life {
       }
     if (gTown.on)
       for (auto &w : Kit::wards()) {
-        if (len(w.floor(w.N * .5f, 0) - me) > 70) continue;
+        if (len(w.floor(w.N * .5f, 0) - me) > 170) continue;  // further than populate() keeps its people: a site that goes would leave them standing on their chairs
         for (size_t i = 0; i < w.chair.size(); i++)
           if ((i * 7 + 3) % (w.er ? 6 : 4) == 0) put(ST_WAIT, w.floor(w.chair[i].x, w.chair[i].z) + vec3{0, .47f, 0}, wrapPi(w.yaw() + w.chair[i].y));
         for (vec3 q : w.staff) put(ST_NURSE, w.floor(q.x, q.z), wrapPi(w.yaw() + q.y));

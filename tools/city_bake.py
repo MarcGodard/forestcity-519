@@ -972,7 +972,8 @@ def main():
     flat = []
     for q in c.cfg.get("things", []):
         if q["type"] != "hall": continue
-        p = Point(q["m"]); b = min((b for b in B if b[10] <= 0 and "open=1" in b[11]), key=lambda b: b[0].exterior.distance(p))  # square to its wall
+        p = Point(q["m"]); b = min((b for b in B if b[10] <= 0 and "open=1" in b[11]), key=lambda b: b[0].exterior.distance(p), default=None)  # square to its wall
+        if b is None or b[0].exterior.distance(p) > 5: sys.exit(f"hall {q.get('title')} at {q['m']}: no building with \"open\" there")
         E = list(b[0].exterior.coords); m, n = min(zip(E, E[1:]), key=lambda e: LineString(e).distance(p))
         p = LineString((m, n)).interpolate(LineString((m, n)).project(p)); L = math.dist(m, n); o = ((n[1] - m[1]) / L, (m[0] - n[0]) / L); s = (-o[1], o[0])
         if b[0].contains(Point(p.x + o[0], p.y + o[1])): o = (-o[0], -o[1])
