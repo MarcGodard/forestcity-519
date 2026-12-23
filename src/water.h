@@ -7,6 +7,7 @@ struct Waters {
   static constexpr float DAM_X = 5499.4f, DAM_Z = -6442, CREST = 18.8f, SPAN = 34.8f;
   static constexpr float FACE = -15.2f, TOE = FACE - 10.2f, GATE = 10.1f;  // x of the downstream face, of the foot of the chutes, of the gates
   static mat4 dam() { return mAt({DAM_X, CREST, DAM_Z}, atan2f(-7.7f, 73.4f)); }
+  static bool onDam(vec2 p) { return fabsf(p.x - DAM_X) < 22 && fabsf(p.y - DAM_Z) < 42 && here(); }  // it has its own parapets
   static const std::vector<float> &piers() {  // z of the five between the six gates
     static const std::vector<float> z{-23.65f, -11.65f, .38f, 12.95f, 25.05f};
     return z;

@@ -1164,12 +1164,20 @@ struct Skater {
     float rate = lerp(3.0f, 1.65f, sat(s / 9)) * (manual ? .6f : brake ? 1.35f : 1.f);
     if (!held) yaw += steer * rate * DT;
     F = fwd();
+    const bool ice = g.surf == SF_ICE && !held;
+    vec3 slip{0, 0, 0};
+    if (ice) {  // the wheels do not bite: he goes on the way he went, whichever way the board points
+      s = dot(vel, F);
+      slip = projPlane(vel, n) - F * s;
+      const float l = len(slip);
+      slip *= l > .5f * DT ? 1 - .5f * DT / l : 0;
+    }
     bool wantPush = in.down[K_UP] && !charging && !manual && !held;
     if (wantPush && s < PUSH_MAX && n.y > .8f) {
       if (pushT < 0 || pushT > .78f) pushT = pushT < 0 ? .10f : 0;
       float w = pushT > .18f && pushT < .48f ? 1.f : 0;
       if (pushT >= .18f && pushT - DT < .18f) snd.play(SX_PUSH, .35f, 0, r.r(.9f, 1.1f));
-      s += (1.6f + 13.f * w) * (1 - s / PUSH_MAX) * DT;
+      s += (1.6f + 13.f * w) * (ice ? .35f : 1.f) * (1 - s / PUSH_MAX) * DT;
     }
     if (pushT >= 0) {
       pushT += DT;
@@ -1181,10 +1189,11 @@ struct Skater {
       brakeT = .1f;
       pushT = -1;
     }
+    if (ice) drag *= brake ? .12f : .4f;
     brakeT -= DT;
     if (!held) {
       s = fabsf(s) > drag * DT ? s - sgn(s) * drag * DT : 0;
-      vel = F * s;
+      vel = F * s + slip;
     }
     // charge and pop
     if (in.down[K_OLLIE]) {
