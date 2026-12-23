@@ -25,7 +25,7 @@
         {OD_RHINO, -396, 109.3f, 80, 1.9f, .65f, 0, "The rhino", "This is horn number seven. Easy, please."},
         {OD_SEALION, -5452, 2871, 40, 1, .6f, 0, "Slippery", "Sandusky was nice. The fish were better."},
         {OD_WHITEOAK, 273, -474, 250, .25f, .25f, 3, nullptr, nullptr},
-        {OD_GROVE, 470, 66.5f, 250, 0, 0, 7, nullptr, nullptr},
+        {OD_GROVE, 470, 66.5f, 250, 0, 0, 9.5f, nullptr, nullptr},
         {OD_RED, 514.8f, -196.9f, 160, .1f, .1f, 0, nullptr, nullptr},
         {OD_GREEN, 522.2f, -200, 160, .1f, .1f, 0, nullptr, nullptr},
         {OD_YELLOW, 530.4f, -203, 160, .1f, .1f, 0, nullptr, nullptr},
@@ -713,6 +713,7 @@
         for (int i = 0; i < 6; i++) m.cyl({.24f, .8f, 0}, vec3{.24f, .8f, 0} + vec3{cosf(i * PI / 3), sinf(i * PI / 3), 0} * .19f, .012f, .012f, 4, false);
         for (float s : {-1.f, 1.f}) m.cyl({.24f, .8f, s * .11f}, {.46f, 1.7f, s * .08f}, .026f, .026f, 7), m.cyl({.24f, .8f, s * .11f}, {.1f, 1.35f, s * .1f}, .026f, .026f, 7);
         lumpSolid(X, {-.6f, 0, -.4f}, {.6f, 2.2f, .4f}, SF_WOOD);
+        lumpSolid(X, {.6f, 1.2f, -.14f}, {1.75f, 2.45f, .14f}, SF_WOOD);  // the wheel in the air
         lumpSolid(X, {-.95f, 0, -.58f}, {.95f, .2f, .58f}, SF_CONCRETE);
         break;
       }

@@ -199,7 +199,7 @@
       wall(e, -1.1f, CURB, 0);
       const vec2 a{e.x, e.y}, b{e.z, e.w};
       const float L = len(b - a);
-      if (L < .5f) continue;
+      if (L < .5f || Waters::onDam((a + b) * .5f)) continue;
       const vec3 c{(a.x + b.x) * .5f, .55f + CURB, (a.y + b.y) * .5f};  // parapet
       const float yaw = atan2f(b.y - a.y, b.x - a.x);
       MB q = mb();

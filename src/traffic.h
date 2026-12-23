@@ -232,7 +232,7 @@ inline void Traffic::townSpots() {
         spot.back().kind = VK_POLICE;
       }
   if (gTown.file == "london-on") {  // the Holy Roller, by its marker in Victoria Park
-    put({33, 0, -765}, 1.2f);
+    put({29.5f, 0, -752.2f}, 1.25f);
     spot.back().kind = VK_TANK;
     spot.back().locked = false;
   }
