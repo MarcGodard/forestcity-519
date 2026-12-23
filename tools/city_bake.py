@@ -36,7 +36,8 @@ def unary_union(l):
     except shapely.errors.GEOSException: return shapely.union_all([g if g.is_valid else g.buffer(0) for g in l], grid_size=.001)  # now and then two outlines all but touch
 
 
-VERSION = 12
+VERSION = 13
+CORES = max(1, min((os.cpu_count() or 4) - 4, len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else 99))  # no more than it was given (taskset)
 T = 256.0          # tile
 Q = 64.0           # vertex steps a metre
 SHOULDER, RISE = 1.3, 2.5  # metres of gravel beside a country road, and of slope up to the fields
@@ -156,6 +157,34 @@ def geom(c, q):
         g = o.difference(i)
     if not g.is_valid: g = g.buffer(0)
     return None if g.is_empty else g
+
+
+SUBURB, OLD, NEW, POSTWAR = range(4)  # how old a house is: about 1970 to 1999, before 1945, since 2000, 1945 to 1970. Top two bits of its kind
+
+
+def ages(c):
+    """Tells the age of a place. The city's lines round a house carry the year they were drawn, 1999 for all before 2000 and a later one also where an old house was drawn again: few of 1999 is a new
+    quarter. Between the older two its street lamps decide: arms on wooden poles came before the post tops. Checked in build/look/out/general2.md, item 1."""
+    from scipy.spatial import cKDTree
+    old = [(*c.xy(q[0], q[1]), 1000 * q[2]) for q in c.cfg.get("old", [])] or [(0, 0, 3000 * c.cfg.get("core_km", .8))]  # where the houses date from before the cars: middle and km
+    built = [(*c.xy(*l[0]), t.get("Year") or 0) for t, l in opened(c.name, "built")]; year = np.array([q[2] for q in built]); yt = cKDTree([q[:2] for q in built]) if built else None
+    lamp = [(*c.xy(*l[0]), 0 if k == "1" and t.get("PoleMaterial") == "Wood" else 2 if k == "P" and t.get("PoleMaterial") != "Concrete" else 1 if k == "P" else 3) for t, l in opened(c.name, "lamp") for k in ((t.get("PublicCartoSymbolType") or "?")[0],)]
+    kind = np.array([q[2] for q in lamp]); lt = cKDTree([q[:2] for q in lamp]) if lamp else None
+    def era(x, z):
+        if any(math.hypot(x - ox, z - oz) < r for ox, oz, r in old): return OLD
+        k = yt.query_ball_point((x, z), 100) if yt else []
+        if len(k) < 3: return NEW
+        share = (year[k] <= 1999).mean(); n = np.bincount(kind[lt.query_ball_point((x, z), 110)], minlength=4)[:3] if lt else np.zeros(3); wood = n.sum() > 0 and n.argmax() == 0
+        return (POSTWAR if wood else SUBURB) if share > .2 else POSTWAR if wood and share >= .02 else NEW
+    return era
+
+
+def garage(b):
+    """Width of the garage door in the front of a house, 0 for none; from .7 m off the left end of the wall. The same rule is in Kit::houseFront(), kit_town.inc."""
+    P = b[0].exterior.coords; w = math.dist(P[b[6]], P[b[6] + 1]) if b[6] + 1 < len(P) else 0; era = b[1] >> 6
+    if "home=1" in b[11]: return 4.9 if w > 9 else 0  # rooms are laid out for it
+    if w < (6 if era == NEW else 7) or (b[4] * 40503 & 0xffff) >= 65536 * (.6, 0, .95, .1)[era]: return 0
+    return 4.9 if w > (7.5 if era == NEW else 11) and era != POSTWAR else 2.6
 
 
 # ---- roads ----
@@ -394,12 +423,12 @@ def areas(c):
         else: A[k].append(g)
         if t.get("amenity") == "parking" and k == "lot": A["stalls"].append(g)
     for q in c.courts: A["paved"].append(Polygon(q["pad"]).buffer(0))
-    c.lu = lu
+    c.lu = lu; c.parking = A["stalls"]
     return A
 
 
 def driveways(B, roads, A):
-    """A strip from the street to each house: before its garage where the wall has one (townHouse() in kit_town.inc puts it at .7 to 5.6 m), else past its side."""
+    """A strip from the street to each house: before its garage where the wall has one, else past its side."""
     rt = STRtree([LineString(r["p"]) for r in roads]); bt = STRtree([b[0] for b in B]); paths = STRtree([l for l, _ in A["service"]]); n = 0; o = []
     for i, b in enumerate(B):
         if b[1] & 63 != HOUSE or b[10]: continue
@@ -409,7 +438,8 @@ def driveways(B, roads, A):
         if w < 3: continue
         u = (t - s) / w; out = np.array([-u[1], u[0]])
         if b[0].contains(Point((s + t) / 2 + out * .3)): out = -out
-        tries = [(s + u * 3.15, 2.45, .1)] if w > 9 else [(t + u * 1.9, 1.35, -6), (s - u * 1.9, 1.35, -6)]
+        g = garage(b)
+        tries = [(s + u * (.7 + g / 2), 2.6 if g > 3 and b[1] >> 6 == NEW else g / 2 + .05, .1)] if g else [(t + u * 1.9, 1.35, -6), (s - u * 1.9, 1.35, -6)]
         for at, half, back in tries:
             ray = LineString([at, at + out * 34]); best = None
             for k in rt.query(ray, predicate="intersects"):
@@ -439,7 +469,6 @@ def buildings(c, roads):
     lines = [LineString(r["p"]) for r in named]
     rt = STRtree(lines)
     core = 1000 * c.cfg.get("core_km", .8)
-    old = [(*c.xy(q[0], q[1]), 1000 * q[2]) for q in c.cfg.get("old", [])] or [(0, 0, 3 * core)]  # where the houses date from before the cars: middle and km
     # Nothing stands in the street: outlines and road widths are both a little off, and some buildings bridge a road. What lies on it is cut away.
     street = [r for r in c.low if not r["tunnel"] and not r["bridge"]]
     kerb = [LineString(r["p"]).buffer(r["hw"] + 1, cap_style=2, quad_segs=3) for r in street]
@@ -487,12 +516,6 @@ def buildings(c, roads):
         if near:
             k = min(near, key=lambda k: solid[k][1].distance(m) - min(solid[k][1].area, 3000) * .004)
             law[solid[k][0]["id"]] = q["tags"].get("name", ""); print("  police:", q["tags"].get("name"), f"{solid[k][1].area:.0f} m2, {solid[k][1].distance(m):.0f} m off")
-    built = [(*c.xy(*l[0]), t.get("Year") or 0) for t, l in opened(c.name, "built")]  # 1999: before 2000. Some old houses carry the year they were drawn again, so the neighbours decide
-    from scipy.spatial import cKDTree
-    yt = cKDTree([q[:2] for q in built]) if built else None; year = np.array([q[2] for q in built])
-    def postwar(x, z):
-        if yt is None or any(math.hypot(x - ox, z - oz) < or_ for ox, oz, or_ in old): return False
-        k = yt.query_ball_point((x, z), 60); return len(k) > 2 and (year[k] <= 1999).mean() > .5
     global ONE
     def one(some):
         B = []
@@ -546,8 +569,9 @@ def buildings(c, roads):
                 elif A < 700 and u == "residential": k = FLATS if r < .5 else HOUSE
                 else: k = FLATS if u == "residential" else CIVIC if A < 2500 else PLANT
                 if k == STORE and (fl or 0) > 4: k = OFFICE  # a tower with shops at its foot
+                era = c.era(x, z)
                 if fl is None:
-                    fl = {HOUSE: (1 if A > 80 and r < .72 else 2) if postwar(x, z) else 1 if A > 150 and r < .55 else 2, SHED: 1, ROW: 2 + (r < .45) + (r < .12) if D < core or any(math.hypot(x - ox, z - oz) < or_ for ox, oz, or_ in old) else 1 + (r < .12), OFFICE: 3 + int(r * r * 14), FLATS: 3 + int(r ** 3 * 14) if A > 650 else 3,
+                    fl = {HOUSE: 1 if (A > 80 and r < .45, A > 150 and r < .55, r < .12, A > 80 and r < .80)[era] else 2, SHED: 1, ROW: 2 + (r < .45) + (r < .12) if D < core or era == OLD else 1 + (r < .12), OFFICE: 3 + int(r * r * 14), FLATS: 3 + int(r ** 3 * 14) if A > 650 else 3,
                           STORE: 1, PLANT: 1, CIVIC: 2 if A > 900 else 1, CHURCH: 2, CANOPY: 1, PARKADE: 4, STATION: 2, POLICE: 2, GLASS: 20}[k]
                 f1 = {HOUSE: 2.8, FLATS: 2.95, OFFICE: 3.6, ROW: 3.5, STORE: 6.2, PLANT: 7.5, CIVIC: 3.8, SHED: 2.6, CHURCH: 4.5, CANOPY: 5, PARKADE: 3.1, STATION: 4.2, POLICE: 4, GLASS: 3.8}[k]
                 H = H or fl * f1 + (.9 if k in (ROW, OFFICE) else .4)
@@ -573,7 +597,7 @@ def buildings(c, roads):
                                 sc = cs * min(Ls, 14) / (L + 12)
                                 if sc > best[0]: best = (sc, L, i)
                     if best[2] >= 0 and best[2] < 32: front |= 1 << best[2]
-                B.append((s, k | (64 if any(math.hypot(x - ox, z - oz) < or_ for ox, oz, or_ in old) else 0), H, min(255, int(fl)), int(r * 65535), front, max(0, best[2]), (t.get("name") or "")[:40].upper(), x, z, 0.0, look(lk)))
+                B.append((s, k | era << 6, H, min(255, int(fl)), int(r * 65535), front, max(0, best[2]), (t.get("name") or "")[:40].upper(), x, z, 0.0, look(lk)))
                 for p in (sp or {}).get("parts", []):
                     g2 = part(c, s, sp, p)
                     if g2.geom_type != "Polygon" or g2.area < 1: print("  no such part:", sp.get("name"), p); continue
@@ -583,7 +607,7 @@ def buildings(c, roads):
         return B
     ONE = one
     el = [q for q in c.el if q["type"] != "node" and "building" in q.get("tags", {})]
-    with Pool(max(1, (os.cpu_count() or 4) - 4)) as pool:
+    with Pool(CORES) as pool:
         for r in pool.imap(work, [el[i:i + 1500] for i in range(0, len(el), 1500)]): B += r
     cut_ = [b for b in B if b[0] is None]; B = [b for b in B if b[0] is not None]
     print(f"  in the street: {len(cut_)} buildings, {sum(not b[3] for b in cut_)} taken out, the rest cut back; worst", [(b[4], round(b[1])) for b in sorted(cut_, key=lambda b: -b[1])[:8]])
@@ -834,6 +858,7 @@ def tile(ij):
         if x0 <= x < x0 + T and z0 <= z < z0 + T and len(tr) < 1400: tr.append((*q16((x, z)), k, s))
     known = ij in G.known; bad = unary_union([road.buffer(.3), serv, water, deck, blds.buffer(.8)]); shapely.prepare(bad); tread = unary_union([walk, path]).buffer(.45, quad_segs=2); shapely.prepare(tread)
     aged_ = U([LineString(r["p"]).buffer(45) for r in pick("road", M) if r["old"]]) if known else Polygon(); shapely.prepare(aged_)
+    street = U([LineString(r["p"]).buffer(r["hw"] + 4.8) for r in pick("road", M) if r["rank"] >= 2]) if known else Polygon(); shapely.prepare(street)
     for p in pick("tree", b):
         x, z = offroad(p.x, p.y, .7) if known else (p.x, p.y)
         if known and shapely.contains_xy(tread, x, z) and not (G.core(x, z) and 0 < road.distance(Point(x, z)) < 1.5):  # the pavements are laid by rule, the trees are not: off to its side
@@ -845,7 +870,14 @@ def tile(ij):
         if known and room_ < 2.2 and u < .5: continue
         grown = .62 if aged_.contains(Point(x, z)) else .34  # of those with room for it
         s = 150 if not known or G.core(x, z) and walk.contains(Point(x, z)) else int(74 + v * 20) if room_ < 3.6 else int(78 + v * 34) if room_ < 5.5 else 135 + int(v * 110) if u * 104729 % 1 < grown else int(88 + v * 42)
-        add(x, z, int(u * 5), s + (known and s == 150 and not G.core(x, z)))
+        k = int(u * 5)
+        if known and s != 150:
+            green, cm = G.kin.get((p.x, p.y), (-1, 0))
+            if cm: s = 80 if cm < 12 else 100 if cm < 22 else 120 if cm < 35 else 165 if cm < 50 else 210
+            if green < 0: green = 0 if rnd(int(x // 12), int(z // 12)) >= (.2, .1, .15, .16)[G.era(x, z)] or shapely.contains_xy(street, x, z) else 2 if v < .26 else 1  # in the yards, where nobody has written it down: so many are green on the spring aerial
+            if green: k = 7 if green == 2 else 5 if (cm >= 25 if cm else s >= 112) else 6; s = {5: 165, 6: 100, 7: 80}[k]  # evergreen: high, half grown, a column
+        elif known and not G.core(x, z): s = 151
+        add(x, z, k, s)
     def scatter(g, gap, kinds, keep, sz):
         if g.is_empty or g.area < 20: return
         n = int(T / gap); rng = np.random.default_rng(i * 9973 + j * 7 + int(gap * 10))
@@ -902,7 +934,7 @@ def offroad(x, z, d):  # out of the carriageway: the widths of the roads are a g
     return p.x, p.y
 
 
-LAMP, POSTTOP, HYDRANT, POLE, POLELAMP, STOP, YIELD, MAIL, RACK, BENCH, TRASH, PHONE, LAMP2 = range(13)
+LAMP, POSTTOP, HYDRANT, POLE, POLELAMP, STOP, YIELD, MAIL, RACK, BENCH, TRASH, PHONE, LAMP2, BOARD, BOARD2, LOTLIGHT = range(16)
 
 
 def fixtures(c, name, roads, nodes, B):
@@ -941,7 +973,8 @@ def fixtures(c, name, roads, nodes, B):
             at[i].append(j); at[j].append(i); mate[root(i)] = root(j)
         size = defaultdict(int)
         for i in list(at): size[root(i)] += i < nb
-        on = [i for i in at if at[i] and size[root(i)] > 2]; put = {}
+        lots_ = STRtree(c.parking); lot = {int(i): int(k) for i, k in zip(*lots_.query(shapely.points(bare), predicate="within"))}; full = Counter(root(i) for i in lot if i in at)
+        on = [i for i in at if at[i] and size[root(i)] > 2 and full[root(i)] <= size[root(i)] / 2]; put = {}  # a row of them on a parking lot are its lights
         for i in on:
             x, z = offroad(*V[i], .5); n = at[i]; e = V[n[-1]] - V[n[0]] if len(n) > 1 else V[n[0]] - V[i]; w = math.atan2(e[1], e[0]) + math.pi / 2  # its crossarm lies across the wires
             if i >= nb:
@@ -950,7 +983,23 @@ def fixtures(c, name, roads, nodes, B):
             put[i] = (x, z); o.append((POLE if i < nb else POLELAMP, x, z, w))
         wires = [(*put[i], *put[j]) for i in on for j in at[i] if i < j]
         hung = {tuple(V[i]) for i in on if i >= nb}
+        n = set(on)
+        for i, k in lot.items():  # one without wires on a parking lot lights it
+            q = Point(V[i])
+            if i in n or any(l.distance(q) < w + .2 for l, w in pick("service", q.buffer(4))): continue
+            E = np.array(c.parking[k].minimum_rotated_rectangle.exterior.coords)[:3]; e = max((E[1] - E[0], E[2] - E[1]), key=lambda v: math.hypot(*v)); o.append((LOTLIGHT, *V[i], math.atan2(e[1], e[0])))
     else: hung = set()
+    had = []; post = STRtree([Point(q[1:3]) for q in o]) if o else STRtree([Point(0, 0)])
+    for _, l in opened(name, "board"):  # signs that stand by themselves at the road, each a line as wide as it is: those of shops, offices and schools
+        P = np.array([c.xy(*p) for p in l]); m = Point((P[0] + P[-1]) / 2); d = P[-1] - P[0]; w = math.hypot(*d)
+        if not 1.5 <= w <= 7: continue
+        road = min((r for r in pick("road", m.buffer(32)) if r["rank"] in (2, 3)), key=lambda r: LineString(r["p"]).distance(m), default=None)
+        if road is None or not .5 < LineString(road["p"]).distance(m) < 32: continue
+        near = {B[i][1] & 63 for i in bt.query(m, predicate="dwithin", distance=60)}
+        if not near & {STORE, ROW, OFFICE, CIVIC} or any(B[i][1] & 63 == CANOPY for i in bt.query(m, predicate="dwithin", distance=30)) or any(math.dist(q, m.coords[0]) < 25 for q in had): continue  # a petrol station has its own
+        d /= w; w = min(1.5, w / 2) if w >= 2.4 else 1.0; l = LineString(road["p"]); q = l.interpolate(l.project(m)); v = np.array([m.x - q.x, m.y - q.y]); x, z = offroad(m.x, m.y, 3.6 + w * abs(float(d @ v)) / math.hypot(*v)); g = LineString([(x - d[0] * w, z - d[1] * w), (x + d[0] * w, z + d[1] * w)])
+        if len(bt.query(g.buffer(.5), predicate="intersects")) or len(post.query(g, predicate="dwithin", distance=.6)) or not all(stands(*q) for q in g.coords) or any(l.distance(g) < v + .4 for l, v in pick("service", g.buffer(5))): continue
+        had.append((x, z)); o.append((BOARD if w > 1.1 else BOARD2, x, z, math.atan2(d[1], d[0])))
     for x, z, t in lamps:
         if (x, z) in hung: continue
         k = t["PublicCartoSymbolType"]; o.append((POSTTOP if k[0] == "P" else LAMP2 if k[0] == "2" else POLELAMP if "ood" in (t.get("PoleMaterial") or "") and math.hypot(x, z) > c.corer else LAMP, *offroad(x, z, .5), math.radians(-(t.get("Rotation") or 0) - 90)))
@@ -989,8 +1038,37 @@ def fixtures(c, name, roads, nodes, B):
     n = len(o); o = [q for q in o if stands(q[1], q[2])]; print("  left out, in a road or a house:", n - len(o))
     c.tree["wall"] = tree([(LineString([c.xy(*p) for p in l]), t.get("WallType") or 0) for t, l in opened(name, "wall") if len(l) > 1], lambda q: q[0])
     c.tree["fixed"] = tree(o, lambda q: Point(q[1], q[2])); c.tree["wire"] = tree(wires, lambda q: Point((q[0] + q[2]) / 2, (q[1] + q[3]) / 2))
-    print("  from the city:", dict(Counter("lamp posttop hydrant pole polelamp stop yield mail rack bench trash phone lamp2".split()[q[0]] for q in o)), "wires", len(wires), "signs that belong to no road", lone, "trees", len(got["tree"]))
+    print("  from the city:", dict(Counter("lamp posttop hydrant pole polelamp stop yield mail rack bench trash phone lamp2 board board2 lotlight".split()[q[0]] for q in o)), "wires", len(wires), "signs that belong to no road", lone, "trees", len(got["tree"]))
     return [Point(q[:2]) for q in got["tree"]]
+
+
+def kin(c, name, trees):
+    """What the city's foresters say about a tree of the map: (0 leafy, 1 spruce, fir or pine, 2 cedar; centimetres through the trunk or 0)."""
+    l = opened(name, "tree2")
+    if not l: return {}
+    kind = lambda n: 1 if n.startswith(("Spruce", "Pine", "Fir", "Hemlock", "Douglas")) else 2 if n.startswith(("Cedar", "Juniper", "Yew", "Arbor")) else 0
+    i, k = STRtree([Point(c.xy(*q[1][0])) for q in l]).query_nearest(trees, max_distance=3, all_matches=False)
+    o = {(trees[a].x, trees[a].y): (kind(l[b][0].get("CommonName") or ""), l[b][0].get("Diameter") or 0) for a, b in zip(i, k)}
+    print("  trees with a kind and a size:", len(o), "of", len(trees), dict(Counter(q[0] for q in o.values()))); return o
+
+
+def unpainted(c, name, roads, B, bt):
+    """Collectors without a yellow line: up to 5000 cars a day; where nobody counted, as along the rest of the street, else among houses only. bt: middles of B."""
+    vol = [(LineString([c.xy(*p) for p in l]), t["VolumeCount"]) for t, l in opened(name, "volume") if t.get("VolumeCount") and len(l) > 1]; vt = STRtree([l for l, _ in vol]); many = {}
+    main = [i for i, r in enumerate(roads) if r["rank"] == 3 and r["b"]]; at = defaultdict(list)
+    for i in main:
+        r = roads[i]; m = LineString(r["p"]).interpolate(.5, normalized=True); k = vt.query(m.buffer(9), predicate="intersects")
+        if len(k): many[i] = max(vol[j][1] for j in k)
+        for n in (r["n0"], r["n1"]): at[n, r["name"]].append(i)
+    todo = list(many)
+    for i in todo:
+        for n in (roads[i]["n0"], roads[i]["n1"]):
+            for j in at[n, roads[i]["name"]] if roads[i]["name"] else ():
+                if j not in many: many[j] = many[i]; todo.append(j)
+    for i in main:
+        if i in many: roads[i]["plain"] = many[i] <= 5000; continue
+        k = [B[j][1] & 63 for j in bt.query(LineString(roads[i]["p"]).buffer(45), predicate="intersects")]; roads[i]["plain"] = len(k) > 3 and all(q in (HOUSE, SHED) for q in k)
+    print("  collectors:", len(main), "pieces, counted or beside a count", len(many), "without a line", sum(roads[i]["plain"] for i in main))
 
 
 def prepared(g):
@@ -1055,10 +1133,10 @@ def parked_planes(c):
 
 def stalls(g):  # of one parking lot
     M = g.buffer(12)
-    solid = unary_union([q[0].buffer(.7) for q in pick("bld", M)] + [LineString(r["p"]).buffer(r["hw"] + ((4.8 if r["core"] else 3.6) if r["rank"] >= 2 and G.town(r) else .6)) for r in pick("road", M)] + pick("water", M) + [q[0].buffer(.35) for q in pick("fence", M)] + [p.buffer(.8) for p in pick("tree", M)])
+    solid = unary_union([q[0].buffer(.7) for q in pick("bld", M)] + [LineString(r["p"]).buffer(r["hw"] + ((4.8 if r["core"] else 3.6) if r["rank"] >= 2 and G.town(r) else .6)) for r in pick("road", M)] + pick("water", M) + [q[0].buffer(.35) for q in pick("fence", M)] + [p.buffer(.8) for p in pick("tree", M)] + [Point(q[1:3]).buffer(.35) for q in pick("fixed", M) if q[0] in (BOARD, BOARD2, LOTLIGHT)]); yellow = 2 * (rnd(round(g.centroid.x), round(g.centroid.y)) < .5)  # half the lots
     ways = unary_union([l.buffer(w - .05 if w < 3 else lots.HALF - .5, cap_style=2) for l, w in pick("service", M)])
     doors = [q[0] for q in pick("bld", g.buffer(30)) if q[0].area > 350]
-    try: return [r for p in polys(g) for r in lots.rows(p, [l for q in pick("aisle", p) for l in getattr(q.intersection(p.buffer(1)), "geoms", [q.intersection(p.buffer(1))]) if l.geom_type == "LineString" and l.length > 5], ways, solid, unary_union(doors) if doors else None)]
+    try: return [[*r[:6], r[6] + yellow] for p in polys(g) for r in lots.rows(p, [l for q in pick("aisle", p) for l in getattr(q.intersection(p.buffer(1)), "geoms", [q.intersection(p.buffer(1))]) if l.geom_type == "LineString" and l.length > 5], ways, solid, unary_union(doors) if doors else None)]
     except shapely.errors.GEOSException: return []
 
 
@@ -1109,7 +1187,7 @@ def main():
         for n, (k, m, real) in made.items(): print(f"{m:4} {k:12} {n:26}", " | ".join(real)[:150])
         print("own names:", " | ".join(sorted({s[1] for s in shown if s and not s[2]}))); return
     nodes, roads = graph(c); say(len(nodes), "junctions,", len(roads), "roads,", sum(n[3] for n in nodes), "with signals")
-    A = areas(c); c.lanes = list(A["service"]); B = buildings(c, roads); forecourts(c, B, roads, A); say(len(B), "buildings"); driveways(B, roads, A); say("driveways")
+    A = areas(c); c.lanes = list(A["service"]); c.era = ages(c); B = buildings(c, roads); forecourts(c, B, roads, A); say(len(B), "buildings; houses by age:", dict(Counter("suburb old new postwar".split()[b[1] >> 6] for b in B if b[1] & 63 == HOUSE)))
     c.land.level([b[0] for b in B if b[1] & 63 in (POLICE, CHURCH) and b[10] <= 0]); c.land.water([q for g in A["water"] for q in polys(g)], A["stream"]); c.base = c.land.floors(B)
     flat = []
     for q in c.cfg.get("things", []):
@@ -1154,6 +1232,7 @@ def main():
     c.seats = {id(B[i]): v for i, v in seats.items()}
     say(sum(map(len, seats.values())), "shops on", len(seats), "buildings; without a place:", dict(lost))
     for_sale = homes.pick(c, B, roads, set(seats), HOUSE, rnd, [LineString([c.xy(*p) for p in l]) for k in ("fence", "hedge", "wall") for _, l in opened(name, k) if len(l) > 1], [Point(c.xy(*l[0])) for _, l in opened(name, "tree")])
+    driveways(B, roads, A); say("driveways")  # after the houses for sale: those have a garage of their own kind
     as_shown = {(q["tags"]["name"][:40]).upper(): s[1] if s else "" for q, s in zip(biz, shown) if "name" in q["tags"]}
     real = {shops.words_of(n) for m in made.values() for n in m[2]}
     def public(n):  # a name as it may be shown: no chain goes into the pack
@@ -1175,8 +1254,8 @@ def main():
         r["town"] = town(r)
         if not r["posted"] and r["rank"] >= 2 and r["cls"] != "living_street":  # nobody mapped a sign: the law's usual limit, km/h
             r["spd"] = {"country": 80, "town": 50, "residential": 40, **c.cfg.get("limits", {})}["country" if not r["town"] else "residential" if r["cls"] == "residential" else "town"] / 3.6 * .97
-    olds = [(*c.xy(q[0], q[1]), 1000 * q[2]) for q in c.cfg.get("old", [])] or [(0, 0, 3000 * c.cfg.get("core_km", .8))]
-    for r in roads: m = r["p"][len(r["p"]) // 2]; r["old"] = any(math.hypot(m[0] - x, m[1] - z) < d for x, z, d in olds)
+    for r in roads: r["old"] = c.era(*r["p"][len(r["p"]) // 2]) == OLD
+    unpainted(c, name, roads, B, bt)
     for r in roads:  # streets paved with stone: a name and a circle it applies in (place, km)
         m = r["p"][len(r["p"]) // 2]
         r["sett"] = any(r["name"] == q["name"].upper() and math.dist(m, c.xy(*q["at"])) < 1000 * q["km"] for q in c.cfg.get("setts", []))
@@ -1198,10 +1277,10 @@ def main():
     for k in ("water", "lot", "paved", "green", "park", "sand", "pitch", "wood", "farm", "aisle"): c.tree[k] = tree(A[k])
     trees = [p for p in trees if (int((p.x - c.x0) // T), int((p.y - c.z0) // T)) not in c.known] + own if (own := fixtures(c, name, roads, nodes, B)) else trees
     c.tree["tree"] = tree(trees); c.tree["rail"] = tree([LineString(c.rail.xy[w["n"]]) for w in c.rail.way if not w["tunnel"]])
-    if own: i, d = STRtree(trees).query_nearest(trees, exclusive=True, return_distance=True, all_matches=False); c.gap = {(trees[a].x, trees[a].y): float(e) for a, e in zip(i[0], d)}
-    else: c.gap = {}
+    if own: i, d = STRtree(trees).query_nearest(trees, exclusive=True, return_distance=True, all_matches=False); c.gap = {(trees[a].x, trees[a].y): float(e) for a, e in zip(i[0], d)}; c.kin = kin(c, name, trees)
+    else: c.gap = {}; c.kin = {}
     say("street furniture")
-    with Pool(max(1, (os.cpu_count() or 4) - 4)) as pool: found = [r for l in pool.imap(stalls, A["stalls"], 16) for r in l]
+    with Pool(CORES) as pool: found = [r for l in pool.imap(stalls, A["stalls"], 16) for r in l]
     q = [lots.quads(*r[:5], [0], d1=lots.D, slim=.2)[0].union(lots.quads(*r[:5], [r[5] - 1], slim=.2)[0]).convex_hull for r in found]; t = STRtree(q); c.rows = []
     for n, r in enumerate(found):  # lots drawn over each other
         if not any(k < n for k in t.query(q[n], predicate="intersects")): c.rows.append(r)
@@ -1264,7 +1343,7 @@ def main():
         r = int(sys.argv[2]); ci, cj = int(-c.x0 // T), int(-c.z0 // T); jobs = [q for q in jobs if abs(q[0] - ci) <= r and abs(q[1] - cj) <= r]
     data, ov = {}, np.full((c.nz * 32, c.nx * 32), GRASS, np.uint8)
     # fork: workers share what is loaded
-    with Pool(max(1, (os.cpu_count() or 4) - 4)) as pool:
+    with Pool(CORES) as pool:
         for n, (ij, z, ras) in enumerate(pool.imap_unordered(tile, jobs, 16)):
             data[ij] = z; ov[ij[1] * 32:ij[1] * 32 + 32, ij[0] * 32:ij[0] * 32 + 32] = ras
             if n % 2000 == 1999: say(n + 1, "of", len(jobs))
@@ -1279,13 +1358,13 @@ def main():
     h += struct.pack("<I", len(nodes)) + b"".join(struct.pack("<fffBff", *n) for n in nodes)
     h += struct.pack("<I", len(roads))
     for r in roads:
-        fl = r["bridge"] | r["tunnel"] << 1 | r["town"] << 2 | r["core"] << 3 | r["ring"] << 4 | r.get("halt", 0) << 5
+        fl = r["bridge"] | r["tunnel"] << 1 | r["town"] << 2 | r["core"] << 3 | r["ring"] << 4 | r.get("halt", 0) << 5 | r.get("plain", False) << 7
         h += struct.pack("<HBBBBfffIIH", r["sid"], r["rank"], r["f"], r["b"], fl, r["hw"], r["mid"], r["spd"], r["n0"], r["n1"], len(r["p"]))
         h += b"".join(struct.pack("<fff", p[0], y, p[1]) for p, y in zip(r["p"], r["h"]))
     h += struct.pack("<I", len(di)) + b"".join(struct.pack("<Hff", *d) for d in di)
     h += struct.pack("<I", len(pois)) + b"".join(struct.pack("<BHff", *p) for p in pois)
     h += struct.pack("<I", len(rail)) + b"".join(struct.pack("<BfHH", f, room, lk, len(p)) + np.array(p, "<f4").tobytes() for f, room, lk, p in rail)
-    h += struct.pack("<I", len(c.rows)) + b"".join(struct.pack("<ffhbB", x, z, int(round(math.atan2(uz, ux) * 10000)), s * (2 if hc else 1), n) for x, z, ux, uz, s, n, hc in c.rows)
+    h += struct.pack("<I", len(c.rows)) + b"".join(struct.pack("<ffhbB", x, z, int(round(math.atan2(uz, ux) * 10000)), s * (1 + hc), n) for x, z, ux, uz, s, n, hc in c.rows)
     big = [b for b in B if b[2] > 22 and "type=" not in b[11]]
     h += struct.pack("<I", len(big))
     for b in big:

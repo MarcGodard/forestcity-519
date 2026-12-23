@@ -245,6 +245,10 @@ enum PropKind {
   PR_POLELAMP_NEW,
   PR_POLE_MAIN,  // and of a main road: taller, two crossarms
   PR_POLELAMP_MAIN,
+  PR_SPRUCE,   // green all year: high, young, and a cedar like a column
+  PR_SPRUCE_S,
+  PR_CEDAR,
+  PR_LOTLIGHT,  // on parking lots
   PR_COUNT
 };
 static inline bool isPole(int k) { return k == PR_POLE || k == PR_POLELAMP || (k >= PR_POLE_NEW && k <= PR_POLELAMP_MAIN); }
@@ -289,7 +293,8 @@ static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"S
                                         {"BIKE RACK", 40, 1, .9f, true}, {"BIKE RACK", 40, 1, .9f, true}, {"FOR SALE SIGN", 11, .5f, 1.6f, true},
                                         {"FENCE", 40, 1.2f, 3, true}, {"NET", 6, 1.28f, 1, true}, {"LAMP POST", 110, .12f, 9, true}, {"LAMP POST", 90, .12f, 9, true},
                                         {"BUS SHELTER", 320, 1.8f, 2.9f, true},
-                                        {"HYDRO POLE", 420, .17f, 11.2f, true}, {"HYDRO POLE", 440, .17f, 11.2f, true}, {"HYDRO POLE", 520, .18f, 13, true}, {"HYDRO POLE", 540, .18f, 13, true}};
+                                        {"HYDRO POLE", 420, .17f, 11.2f, true}, {"HYDRO POLE", 440, .17f, 11.2f, true}, {"HYDRO POLE", 520, .18f, 13, true}, {"HYDRO POLE", 540, .18f, 13, true},
+                                        {"TREE", 900, .2f, 13, true}, {"TREE", 110, .12f, 6, true}, {"TREE", 60, .1f, 4, true}, {"LIGHT POLE", 130, .3f, 9, true}};
 
 struct Kit {
   Mesh mesh, glass;
@@ -391,7 +396,7 @@ struct Kit {
         continue;
       }
       const float h = PROPS[q.kind].h;
-      const bool tree = (q.kind >= PR_TREE_A && q.kind <= PR_TREE_C) || (q.kind >= PR_YARD && q.kind <= PR_BIG_END), tall = tree || q.kind == PR_LAMP || q.kind == PR_LAMP2 || q.kind == PR_LAMPG || q.kind == PR_POSTTOP || isPole(q.kind);
+      const bool tree = (q.kind >= PR_TREE_A && q.kind <= PR_TREE_C) || (q.kind >= PR_YARD && q.kind <= PR_BIG_END) || (q.kind >= PR_SPRUCE && q.kind <= PR_CEDAR), tall = tree || q.kind == PR_LOTLIGHT || q.kind == PR_LAMP || q.kind == PR_LAMP2 || q.kind == PR_LAMPG || q.kind == PR_POSTTOP || isPole(q.kind);
       bool bad = false;
       float u, v, y = terrainY(q.p.x, q.p.z);
       if (q.kind != PR_SHED && q.kind != PR_TOLLARM) {
