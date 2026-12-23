@@ -3106,12 +3106,13 @@ struct CarBuild {
       k.m.st = paint;
       k.grid(cols(a, b), hi ? Cuts{0, .2f, .4f, .6f, .8f, 1} : Cuts{0, .5f, 1}, [&](float x, float v) { return sh.side(x, lerp(low(x), topW(x), v)); });
     };
+    const float xp = (town ? 5.44f : 5.30f) + N;  // the corner post begins: slim, he has to see past it
     std::vector<float> e{xw};
     for (auto &g : gaps) {
       e.push_back(g.x);
       e.push_back(g.y);
     }
-    e.push_back(5.30f + N);
+    e.push_back(xp);
     auto G = [&](float x, float h, float d) {
       vec3 p = sh.G(sh.sX(x, x, h), h);
       p.z -= d;
@@ -3157,12 +3158,12 @@ struct CarBuild {
       }
     }
     k.m.st = S(0x101214, M_PLAIN, .35f);
-    k.grid(lin(5.30f + N, town ? 5.56f + N : 5.50f, 2), lin(0, h1, 4), [&](float x, float h) {
+    k.grid(lin(xp, town ? 5.56f + N : 5.50f, 2), lin(0, h1, 4), [&](float x, float h) {
       float st = clampf(sh.sX(x, x, h), 0, .999f);
       return sh.G(st, h);
     });
     k.m.st = paint;
-    k.grid(lin(5.30f + N, 5.45f + N, 2), {0, .5f, 1}, [&](float x, float v) { return sh.side(x, lerp(c.yF, topW(x), v)); });
+    k.grid(lin(xp, 5.45f + N, 2), {0, .5f, 1}, [&](float x, float v) { return sh.side(x, lerp(c.yF, topW(x), v)); });
     k.grid(lin(-5.56f - N, -5.44f - N, 2), lin(0, town ? 1 : h1, 4), [&](float x, float h) { return sh.G(clampf(sh.sX(x, x, h), 0, 1), h); });
     addMesh(o.body, t, q_ < 0);
   }
@@ -3735,8 +3736,15 @@ struct CarBuild {
       });
     }
     m.st = S(0x2e3236, M_PLAIN, .7f);
-    m.roundBox({5.28f + N, 1.22f, s.seat.z + .05f}, {.12f, .18f, .46f}, .06f);
-    gauges(m, mTrans({5.155f + N, 1.32f, s.seat.z}) * mQuat(qbasis({0, 0, 1}, norm(vec3{.5f, 1, 0}))), .34f, .11f);
+    if (town) {  // the instruments stand up behind the wheel, with a wing of switches to either side
+      const vec3 w = o.helm;
+      m.roundBox({w.x + .36f, w.y - .16f, w.z}, {.13f, .22f, .30f}, .05f);
+      for (float z : {-.42f, .42f}) m.roundBox({w.x + .30f, w.y - .24f, w.z + z}, {.16f, .16f, .16f}, .04f);
+      gauges(m, mTrans({w.x + .225f, w.y - .02f, w.z}) * mQuat(qbasis({0, 0, 1}, norm(vec3{.5f, 1, 0}))), .34f, .11f);
+    } else {
+      m.roundBox({5.28f + N, 1.22f, s.seat.z + .05f}, {.12f, .18f, .46f}, .06f);
+      gauges(m, mTrans({5.155f + N, 1.32f, s.seat.z}) * mQuat(qbasis({0, 0, 1}, norm(vec3{.5f, 1, 0}))), .34f, .11f);
+    }
     vec3 h = o.helm;
     m.cyl(h, {5.26f + N, 1.05f, h.z}, .035f, .045f, 8);
     m.st = S(0x8a8e92, M_METAL, .4f, 0, .7f);

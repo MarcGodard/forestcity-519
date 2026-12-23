@@ -8,6 +8,7 @@
 //   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m
 //   busstop  puts the bus he drives on a shift 24 m before its next stop, rolling; busstop=k the first in use from the k-th on
 //   stall  puts him in the middle of the nearest row of a parking lot, facing in
+//   home=i,k  into house i for sale, before its k-th bed or toilet
 //   jail  arrests him    ruins  counts what is broken, once a second (give a span)
 //   gaps  tells of raised roads that do not meet the next one
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
@@ -258,6 +259,18 @@ struct Take {
     } else if (c.what == "type") {
       net.type();
       for (int k : {128 + 256, 4, 128, 34, 49, 44, 51, 128 + 256, 18, 128, 36}) k > 255 ? net.key(k - 256, true, nullptr) : net.key(k, k != 128, nullptr);  // Hi !
+    } else if (c.what == "home") {
+      const auto &h = Homes::all()[(int)n[0] % Homes::all().size()];
+      int k = (int)n[1];
+      for (auto &r : h.room)
+        if (vec3 p, way; h.spot(r, p, way) && k-- == 0) {
+          const bool bed = r.kind == Kit::HR_BED;
+          const vec3 q = h.at(r.d, Kit::Home::fy(r.fl) + .1f, r.right() ? r.z0 + .55f : r.z1 - .55f), d = (bed ? p - way * .9f : p) - q;
+          ::W.stream(q, {0, 0, 0}, true);
+          player.toFoot(q, atan2f(d.z, d.x));
+          mcam.yaw = cam.yaw = hero.yaw;
+          fprintf(stderr, "home %s: %s, %.1f m away\n", h.street.c_str(), bed ? "bed" : "toilet", len(flat(d)));
+        }
     } else if (c.what == "jail") {
       hero.busted = true, hero.deadT = 0;
     } else if (c.what == "gaps") {

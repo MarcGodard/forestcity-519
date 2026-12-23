@@ -966,3 +966,4 @@ struct Net {
   void type() { typing = true, typed.clear(); }
 };
 static Net net;
+static bool together() { return net.on(); }

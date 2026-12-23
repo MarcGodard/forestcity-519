@@ -200,7 +200,7 @@ struct Game {
   // One 120 Hz step of the whole world.
   void tick(bool control) {
     Input none;
-    const Input &k = control && !missions.keys(in) && !casino.keys(in) ? in : none;
+    const Input &k = control && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) ? in : none;
     static double clock = 0;
     if ((float)clock != gTime) clock = gTime;
     clock += DT;
@@ -252,6 +252,7 @@ struct Game {
     cur.hour = gEnv.hour;
     if (hero.mode == PM_BOARD) sk8.write(cur);
     player.write(cur);
+    estate.write(cur);
     cars.write(cur);
     net.write(cur);
     life.write(cur);
@@ -439,6 +440,7 @@ struct Game {
       if (mode == PLAY) {
         const vec3 e = v.eye;
         missions.film(v);
+        estate.film(v);
         if (len(v.eye - e) > .05f) sim.seat = sim.glass = false;  // somebody else's camera
         saves.step(dt);
       }

@@ -1205,7 +1205,8 @@ struct ChaseCam {
   vec3 tgt, eye;
   int mode = 0;
   bool init = false;
-  float titleT = 0, blend = 0, boom = 9, lift = 0, dodge = 0, dodgeTo = 0, hid = 0, clear = 0;
+  bool indoor = false;
+  float lookT = 0, titleT = 0, blend = 0, boom = 9, lift = 0, dodge = 0, dodgeTo = 0, hid = 0, clear = 0;
   void snapTo(const Snap &s) {
     yaw = s.heading;
     init = false;
@@ -1530,6 +1531,12 @@ struct ModeCam {
       hood = mode >= 2 && !ended;
     } else {
       seat = back = revT = 0;
+      if ((lookT -= dt) < 0) {  // a room of a house: walls all round
+        lookT = .12f;
+        indoor = false;
+        for (auto &h : Kit::homes())
+          if (vec3 q; len(h.door - vec2{s.pos.x, s.pos.z}) < 25 && h.inside(s.pos, q) && q.x > .35f) indoor = true;
+      }
       const bool aim = player.aiming && s.mode == PM_FOOT;
       D = mode == 1 ? 5.4f : mode == 2 ? 2.3f : 3.5f;
       wantSide = mode == 1 ? .1f : .32f;
@@ -1549,6 +1556,9 @@ struct ModeCam {
         D = 4.6f;
         wantSide = 0;
       }
+      if (indoor && !aim && !ended && (s.mode == PM_FOOT || s.mode == PM_RAGDOLL)) {  // no room to stand behind him: through his own eyes
+        D = 0, wantSide = 0, wantFov = 1.18f;
+      }
       if (aim) {
         D = player.gunOut() ? 1.9f : 2.9f;
         wantSide = .52f;
@@ -1563,7 +1573,7 @@ struct ModeCam {
       } else if (freeT < 0 && !ended && sp > .5f && s.mode != PM_RAGDOLL) {
         float d = wrapPi(atan2f(s.vel.z, s.vel.x) - yaw);
         yaw = wrapPi(yaw + sinf(d) * smooth(-.97f, -.3f, cosf(d)) * 1.45f * sat(sp / 3.5f) * dt);
-        pitch = damp(pitch, .15f, .8f, dt);
+        pitch = damp(pitch, D > 0 ? .15f : .04f, .8f, dt);
       }
       vy = yaw;
       if (player.lookBack) vy = s.heading + PI;
@@ -1645,7 +1655,9 @@ struct ModeCam {
         p0 += q * std::max(0.f, std::min(l, W.ray(piv, q, l + .3f) - .3f));
       }
       float R = room(p0, d, D);
-      if (!vs) {
+      if (!vs && D < .1f)
+        lift = 0;
+      else if (!vs) {
         lift = damp(lift, smooth(1.7f, .5f, R) * std::max(0.f, 1.05f - pitch), 6, dt);
         if (lift > .02f) {
           d = away(pitch + lift);
