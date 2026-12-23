@@ -280,16 +280,15 @@ struct Game {
     acc = 0;
     hud.t = 0;
   }
-  // A world has opened: from the menu straight into its streets, with what the account has saved when this computer knows nothing of him.
+  // A world has opened: from the menu straight into its streets, or, after a broken line, unnoticed.
   void come() {
     net.entered = false;
-    if (mode == TITLE) {
-      if (SaveData d = saves.held; !d.begun() && !net.save.empty() && Saves::parse(net.save, d)) saves.held = d;
-      if (saves.held.begun()) saves.resume();
-      front.leave();
-      acc = DT;
+    if (!net.back) {
+      if (mode == REPLAY) endReplay();
+      net.choose(mode != TITLE);
+      if (mode == TITLE) front.leave(), acc = DT;
+      mode = PLAY;
     }
-    if (mode != REPLAY) mode = PLAY;
     net.sky();
   }
   // Keys that act on the game itself. Returns false when nothing below should see this frame's presses.
@@ -451,7 +450,7 @@ struct Game {
     life.draw(b, s, v);
     police.draw(b, s, v);
     drawRiders(b, s, v);
-    net.draw(b, s, v);
+    if (mode != REPLAY) net.draw(b, s, v);
     cars.draw(s, v);
     traffic.drawSignals(b, v.eye);
     if (!gTown.on) harbor.draw(b, v);

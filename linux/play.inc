@@ -249,7 +249,7 @@ struct Take {
       points = n[0];
     } else if (c.what == "online") {
       net.token = getenv("GRIDLOCK_TOKEN") ? getenv("GRIDLOCK_TOKEN") : "";
-      net.again = true, net.want = (int)n[0];
+      net.want = (int)n[0];
       net.call();
     } else if (c.what == "say") {
       net.say(fmt("{\"t\":\"say\",\"text\":\"Meet me at \\\"Dundas\\\" no. %d\"}", (int)n[0]));
@@ -487,7 +487,7 @@ struct Take {
           if (i % 120 == 0) fprintf(stderr, "law t %.0f: %d police cars of %d, %d officers on foot\n", t, n, m, o);
         } else if (c.what == "net") {
           if (i % 30) continue;
-          fprintf(stderr, "net t %.1f phase %d %s hour %.2f day %d rain %.1f, he %.1f %.1f, junk %zu, chat %s\n", t, net.phase, net.note.c_str(), gEnv.hour, gEnv.day, gEnv.rain, hero.p.x, hero.p.z, net.junk.size(), net.chat.empty() ? "" : net.chat.back().text.c_str());
+          fprintf(stderr, "net t %.1f phase %d %s hour %.2f day %d rain %.1f, he %.1f %.1f with $%ld, junk %zu, chat %s\n", t, net.phase, net.note.c_str(), gEnv.hour, gEnv.day, gEnv.rain, hero.p.x, hero.p.z, hero.cash, net.junk.size(), net.chat.empty() ? "" : net.chat.back().text.c_str());
           for (auto &q : net.guest)
             fprintf(stderr, "  %d %s here %d car %d mode %d at %.2f %.2f %.2f v %.1f late %.3f\n", q.first, q.second.name.c_str(), q.second.here, q.second.car, q.second.now.mode, q.second.now.p.x, q.second.now.p.y, q.second.now.p.z, len(q.second.now.v), q.second.was.empty() ? 0 : net.clock - q.second.off - q.second.was.back().t);
           for (auto &q : net.junk)
