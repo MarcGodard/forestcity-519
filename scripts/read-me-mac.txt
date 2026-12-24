@@ -3,13 +3,21 @@ FOREST CITY for Mac (test version)
 You need macOS 11 or newer. It runs on Intel and Apple chips.
 
 START
-1. Double-click "Forest City". The Mac refuses, because the game is not
-   signed. Click Done (not "Move to Trash").
-2. Open System Settings, then Privacy & Security, and scroll down.
-   Next to the line about Forest City, click "Open Anyway".
-3. Click "Open Anyway" once more. From then on a double-click is enough.
+1. Drag Forest City onto Applications, in the window that opened. From the
+   zip: move it into the Applications folder.
+2. Open Applications and double-click Forest City. The Mac refuses, because
+   the game is not signed yet. Click Done (not "Move to Trash").
+3. Open System Settings, then Privacy & Security, and scroll down to
+   Security. Click "Open Anyway". In the window that comes click
+   "Open Anyway" (or "Open") once more, and type your password.
+   The button is there for about an hour after step 2.
+4. From then on a double-click is enough. You can eject the disk image.
 
-On macOS 14 and older: hold CONTROL, click the game, choose Open, then Open.
+On macOS 14 and older: in Applications hold CONTROL, click the game, choose
+Open, then Open again.
+
+REMOVE
+Move Forest City from Applications to the Trash.
 
 KEYS
 W A S D walk and drive, mouse looks around, F gets in and out of a car,
@@ -18,7 +26,7 @@ M is the map, TAB shows all keys, CMD F full screen, ESC pause.
 NEW VERSIONS
 When there is one, the first page of the game offers it under UPDATE and puts
 it in if you say yes. It can be turned off in OPTIONS.
-Move Forest City into the Applications folder first, or it cannot do that.
+It must be in the Applications folder for that.
 
 ONLINE
 Pause, then Multiplayer. You need a free account.

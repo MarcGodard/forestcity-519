@@ -1,5 +1,6 @@
 #!/bin/bash
-# Forest-City-Windows.zip out of build/windows/ForestCity.exe, with every library it needs. Fedora with mingw64-*, see windows/Makefile.
+# Out of build/windows/ForestCity.exe, with every library it needs: Forest-City-Setup.exe for people, Forest-City-Windows.zip for the updater and for who wants no setup.
+# Fedora with mingw64-*, see windows/Makefile, and mingw32-nsis (NSIS, zlib licence: free for any use).
 set -e
 S=/usr/x86_64-w64-mingw32/sys-root/mingw/bin
 D=build/pack/Forest-City-Windows
@@ -17,4 +18,7 @@ cp /etc/pki/tls/certs/ca-bundle.crt "$D/certs.pem"; chmod 644 "$D/certs.pem"
 cp -r cities ads "$D/"; cp -r linux/fonts "$D/linux/"; cp LICENSE "$D/LICENSE.txt"
 sed 's/$/\r/' scripts/read-me-windows.txt > "$D/READ ME FIRST.txt"
 (cd build/pack && rm -f Forest-City-Windows.zip && zip -qr -9 Forest-City-Windows.zip Forest-City-Windows)
+V=0.0; [[ "$GAME" =~ ^[0-9]{1,5}(\.[0-9]{1,5}){1,3}$ ]] && V=$GAME
+F=$V; while [[ ! "$F" =~ ^([0-9]+\.){3}[0-9]+$ ]]; do F=$F.0; done
+makensis -V2 -DVERSION="$V" -DFOUR="$F" -DFROM="$PWD/$D" -DOUT="$PWD/build/pack/Forest-City-Setup.exe" -DSIZE="$(du -sk "$D" | cut -f1)" windows/setup.nsi
 ls -la build/pack

@@ -476,6 +476,7 @@ static void mapNeeds(bool settle) {
   if (hero.veh >= 0 && cars.v[hero.veh].fuel < .15f) n |= 1L << BI_GAS;
   if (hero.heat > 0) n |= 1L << BI_SPRAY;
   if (hero.hp < .35f) n |= 1L << BI_HOSPITAL;
+  if (hero.cash >= 2000 && !bank.has[0] && !bank.has[1]) n |= 1L << BI_BANK;  // much in his pocket and nowhere to put it
   chart.need = n;
 }
 static void estate_wake() { estate.idle.kind = 0; }

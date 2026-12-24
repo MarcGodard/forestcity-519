@@ -83,6 +83,7 @@ Trust the files over this table when they disagree.
 | `src/ink.h` | 19 | flat drawing: lettering, icons, plates |
 | `src/hud.h` | 20 | everything drawn over the picture during play |
 | `src/city_plan.h` | 21 | the whole-city map drawing (M) |
+| `src/bank.h` | 21a | the bank: savings and an investment, what a day of the bank is, its page (opened by `Shopping::teller` through `Front::openBank`). Its doors are the bank chains of the pack (`Shopping::bank`, sells `m`); the list in `Bank::all()` is only for the map, made with the script word `bank=-1` |
 | `src/homes.h` | 21b | houses for sale: price, listing card, buying, sleeping there, sold signs, where his car waits; moving to any dwelling from the big map (H) |
 | `src/work.h` | - | places that give work by the shift: where, open when, what they pay; two a day alone, one in 20 real minutes among others |
 | `src/casino.h` | 11d | slots, blackjack and roulette in the casino hall, for the money in his pocket |
@@ -155,6 +156,10 @@ Trust the files over this table when they disagree.
 - TLS: OpenSSL at run time on Linux and Windows, Secure Transport on a Mac
   (`src/wire.h`).
 - `GAME_TEST` leaves out the window layer entirely.
+
+- Installers: `windows/setup.nsi` (Windows setup, NSIS), `scripts/dmg.py` (window of the
+  Mac disk image), their pictures from `tools/setup_art.py`; tests `tools/setup_test.py`
+  (Windows, wine) and `tools/dmg_test.sh` (Mac).
 
 ## City tools and data
 

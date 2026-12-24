@@ -144,6 +144,8 @@ Shops keep their real hours where the map knows them, and the door says so: unti
 
 Places with a wrench on the map give work by the shift: stand at the green light and press **E**. Alone, four hours pass, as they do in church, in bed, in a cell and in hospital, and two shifts a day are the most. Online, date and hour are London's own and nobody can move them, so you are paid at once and can work again after 20 minutes.
 
+Banks are on the map too: **E** at the door opens your accounts. Savings grow by 1 percent a day. An investment brings about 2 percent a day, with days between 4 percent down and 8 percent up. Nobody takes money out of the bank: police and hospital only get what is in your pocket. A day counts when the date changes, in your own game or in real life (also while you are away, up to a week), and ten minutes of play have to pass for every day that was paid.
+
 Clips (Linux, needs `ffmpeg`) go to `Forest City` in your videos folder, upright for phones unless you choose wide, with the sounds of the street but never the real radio. Under **Pause, Clips** they can be cut, sent to a phone on the same wifi with a code on the screen, or deleted.
 
 Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt` on macOS and `~/.local/share/gridlock-02/save.txt` on Linux.

@@ -57,7 +57,7 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON, WHEEL } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON, WHEEL, BANK } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
   bool travel = false;  // to cities().at
@@ -330,6 +330,7 @@ struct Front {
   void go(Page p) {
     if (page == CLIPS) clipPage.close();
     if (page == WHEEL) wheelPage.close();
+    if (page == BANK) bank.close();
     if (p == WHEEL) wheelPage.open();
     if (p == CLIPS) clipPage.open();
     if (p == PERSON) personPage.open(), met = true;
@@ -360,6 +361,12 @@ struct Front {
       if (q.second == 12) break;
       else sel++;
     go(CLIPS);
+    direct = true;
+  }
+  void openBank(const std::string &name) {  // at its door
+    openPause();
+    go(BANK);
+    bank.open(name);
     direct = true;
   }
   void openMap(bool fromGame) {
@@ -544,6 +551,13 @@ struct Front {
       const bool out = clipPage.steer(dx, dy, (float)(in.down[K_RIGHT] - in.down[K_LEFT]), ok, esc || (ck && at == 99), ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1, dt);
       if (out) go(HOME), tick_(1.3f);
       return out && direct ? RESUME : NOTHING;
+    }
+    if (page == BANK) {
+      const long had = hero.cash;
+      const bool out = bank.steer(dx, dy, ok, esc || (ck && at == 99), ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1);
+      tally.cashWas += hero.cash - had;  // his own money, not earned again
+      if (out) go(HOME), tick_(1.3f);
+      return out ? RESUME : NOTHING;
     }
     if (page == WHEEL) {
       if (wh != 0) wheelPage.top -= (int)(sgn(wh) * std::max(1.f, fabsf(wh) / 30));  // draw() keeps it within the list
@@ -918,7 +932,7 @@ struct Front {
         column(74, 300, 1);
       }
     } else {
-      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == ONLINE ? "MULTIPLAYER" : page == CLIPS ? "CLIPS" : page == WHEEL ? "STEERING WHEEL" : "OPTIONS", 66, 88);
+      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == ONLINE ? "MULTIPLAYER" : page == CLIPS ? "CLIPS" : page == BANK ? "THE BANK" : page == WHEEL ? "STEERING WHEEL" : "OPTIONS", 66, 88);
       column(74, 200, 1);
     }
     if (page == HOME) {
@@ -930,6 +944,7 @@ struct Front {
         Hud::Fx f = Hud::ol(2, 0x101010, 1);
         f.track = .12f;
         ink.text(FN_CAPS, 17, W_ - 60, H - 36, C(SILVER), std::string("FOREST CITY  /  519  /  ") + (isdigit((unsigned char)*GAME_VERSION) ? "VERSION " : "") + GAME_VERSION, 1, f);
+        if (update.misplaced()) ink.fit(FN_BODY, 19, W_ - 60, H - 64, C(WHITE), Update::MOVE, W_ - 60 - titleX(), 1, Hud::ol(2, 0x101010, 1));
       }
       return;
     }
@@ -943,6 +958,7 @@ struct Front {
     if (page == UPDATE) renewing(bx, by, bw);
     if (page == CLIPS) clipPage.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
     if (page == WHEEL) wheelPage.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
+    if (page == BANK) bank.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
     const float ex = bx + bw - 96;
     ink.text(FN_BODY, 15, ex + 40, by + 24, C(Ink::PAPER, .8f), "Back");
     ink.key(ex, by + 24, "ESC", 11.5f);
@@ -957,6 +973,8 @@ struct Front {
       foot({{"ESC", "Back"}});
     else if (page == CLIPS)
       foot({{"A D", clipPage.mode == ClipPage::CUT ? "Earlier, later" : "Other clips"}, {"W S", "Choose"}, {"ENTER", "Do it"}, {"ESC", "Back"}});
+    else if (page == BANK)
+      foot({{"W S", "Choose"}, {"A D", bank.row == Bank::AMOUNT ? "Less, more" : "Other account"}, {"ENTER", "Do it"}, {"ESC", "Back to the street"}});
     else if (page == ONLINE && account.open())
       foot({{"TAB", "Next"}, {"ENTER", "Go on"}, {"ESC", "Back"}});
     else if (page == ONLINE || page == UPDATE)
@@ -1249,7 +1267,7 @@ void Saves::options() const {
 void Saves::anew() {
   start(false);
 }
-std::array<long, 12> Saves::marks() const {
+std::array<long, 13> Saves::marks() const {
   long w = 0;
   for (int k : missions.wanted) w |= 1L << k;
   return {(long)missions.done,
@@ -1263,7 +1281,8 @@ std::array<long, 12> Saves::marks() const {
           places.jumps,
           places.spent,
           gigs.rides + gigs.drops * 100000L,
-          (estate.veil[0] << 20) + estate.moved * 2 + estate.asked};
+          (estate.veil[0] << 20) + estate.moved * 2 + estate.asked,
+          bank.has[0] ^ bank.has[1] << 5 ^ bank.days};
 }
 SaveData Saves::take() const {
   SaveData d;
@@ -1285,6 +1304,8 @@ SaveData Saves::take() const {
   d.outfit = shopping.outfit, d.hair = shopping.hair, d.person = shopping.me;
   d.karma = karma.v, d.prayed = gEnv.live ? net.own.prayed : deeds.prayed, d.shiftDay = work.day, d.shifts = work.shifts, d.deeds = karma.deeds, d.food = karma.box;
   d.gigStars = gigs.rating, d.gigRides = gigs.rides, d.gigDrops = gigs.drops, d.gigPaid = gigs.earned;
+  std::copy(bank.has, bank.has + 2, d.bank), std::copy(bank.grown, bank.grown + 2, d.bankNew), std::copy(bank.week, bank.week + Bank::WEEK, d.bankWeek);
+  d.bankEver = bank.ever, d.bankOwn = bank.own, d.bankReal = bank.real, d.bankRest = bank.rest, d.bankLuck = bank.luck, d.bankDays = bank.days;
   d.homes = estate.deeds, d.moved = estate.moved, d.settled = estate.asked, std::copy(estate.veil, estate.veil + 2, d.veil);
   d.gone = M.giftGone;
   d.asked = M.pitched;
@@ -1350,6 +1371,8 @@ void Saves::apply(const SaveData &d) {
   karma.deeds = d.deeds;
   deeds.reset(d.prayed, d.food);
   work.day = d.shiftDay, work.shifts = d.shifts;
+  std::copy(d.bank, d.bank + 2, bank.has), std::copy(d.bankNew, d.bankNew + 2, bank.grown), std::copy(d.bankWeek, d.bankWeek + Bank::WEEK, bank.week);
+  bank.ever = d.bankEver, bank.own = d.bankOwn, bank.real = d.bankReal, bank.rest = d.bankRest, bank.luck = d.bankLuck, bank.days = d.bankDays, bank.seen = false;
   shopping.me = d.person;
   shopping.dress(d.outfit, d.hair);
   gigs.reset(d.gigStars, d.gigRides, d.gigDrops, d.gigPaid);

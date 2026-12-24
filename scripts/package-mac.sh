@@ -1,5 +1,5 @@
 #!/bin/bash
-# Forest-City-Mac.zip: one app for Intel and Apple chips, signed only for itself (Apple chips start nothing without that). On a Mac.
+# Forest-City.dmg for people and Forest-City-Mac.zip for the updater: one app for Intel and Apple chips, signed only for itself (Apple chips start nothing without that). On a Mac.
 set -e
 D=build/pack/Forest-City-Mac; A="$D/Forest City.app/Contents"
 rm -rf "$D"; mkdir -p "$A/MacOS" "$A/Resources"
@@ -27,4 +27,9 @@ codesign --force --deep -s - "$D/Forest City.app"
 codesign --verify --deep --strict "$D/Forest City.app"
 cp scripts/read-me-mac.txt "$D/READ ME FIRST.txt"
 (cd build/pack && rm -f Forest-City-Mac.zip && ditto -c -k --keepParent Forest-City-Mac Forest-City-Mac.zip)
+# The disk image, with its window laid out
+python3 -m venv build/dmg-tools
+build/dmg-tools/bin/pip install -q --disable-pip-version-check --require-hashes --no-deps -r scripts/dmg-tools.txt
+rm -f build/pack/Forest-City.dmg
+build/dmg-tools/bin/dmgbuild -s scripts/dmg.py -D settings=scripts/dmg.py -D pack="$D" "Forest City" build/pack/Forest-City.dmg
 ls -la build/pack

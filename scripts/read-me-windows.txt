@@ -4,14 +4,25 @@ You need Windows 10 or 11 and a graphics card with OpenGL 4.1.
 Get the newest graphics driver if the game says it cannot start.
 
 START
+With the setup (Forest-City-Setup.exe):
+1. Double-click it. Windows may show a blue box, "Windows protected your PC",
+   because the game is not signed yet. Click "More info", then "Run anyway".
+2. Click Install. The game is then in the Start menu.
+No administrator is needed, and it is there for you alone.
+
+With the zip (Forest-City-Windows.zip):
 1. Unzip the whole folder first. Do not start the game from inside the zip.
-2. Double-click ForestCity.
-3. Windows may show a blue box, because the game is not signed.
-   Click "More info", then "Run anyway".
+2. Double-click ForestCity. At the blue box click "More info", "Run anyway".
+
+Your browser may also say the file is not often downloaded. Choose to keep it.
 
 If Windows 11 blocks it without a "Run anyway" button, Smart App Control is
 on. The game cannot run on that computer unless you turn that off, and
 Windows may not let you turn it back on later. We suggest leaving it on.
+
+REMOVE
+Settings, Apps, Installed apps, Forest City, Uninstall. Your saved game stays
+unless you tick it. If you used the zip, delete the folder.
 
 KEYS
 W A S D walk and drive, mouse looks around, F gets in and out of a car,
