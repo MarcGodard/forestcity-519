@@ -1,5 +1,6 @@
 {
-  "bikes": ["https://maps.london.ca/server/rest/services/BikeRoutesAndWalkingTrails/MapServer/1", "https://maps.london.ca/server/rest/services/BikeRoutesAndWalkingTrails/MapServer/5"],
+  "credit": ". Bicycle lanes and signals: open data of the City of London, terms: https://london.maps.arcgis.com/sharing/rest/content/items/e31458fd0c7e41dd9f93144a9550781d/data",
+  "bikes": ["https://maps.london.ca/server/rest/services/OpenData/OpenData_Transportation/MapServer/20"],
   "open": {"tree2": "https://maps.london.ca/server/rest/services/OpenData/OpenData_Environment/MapServer/0", "board": "https://maps.london.ca/server/rest/services/OpenData/OpenData_BaseMaps/MapServer/0",
     "fence": "https://maps.london.ca/server/rest/services/OpenData/OpenData_BaseMaps/MapServer/13", "hedge": "https://maps.london.ca/server/rest/services/OpenData/OpenData_BaseMaps/MapServer/16", "contour": "https://maps.london.ca/server/rest/services/OpenData/OpenData_BaseMaps/MapServer/5",
            "wall": "https://maps.london.ca/server/rest/services/OpenData/OpenData_BaseMaps/MapServer/48", "steps": "https://maps.london.ca/server/rest/services/OpenData/OpenData_BaseMaps/MapServer/38",

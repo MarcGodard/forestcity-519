@@ -1475,6 +1475,8 @@ def main():
     pois += doors(c, B, roads, sid)
     pois += parked_planes(c)
     bl = bus.lines(ROOT, name); say(len(bl), "bus lines,", sum(len(l) for _, l in bl), "stops")
+    ways_ = [r for r in roads if r["rank"] >= 2 and not r["bridge"] and not r["tunnel"]]; near_ = STRtree([LineString(r["p"]) for r in ways_]); off_ = lambda a, b: (lambda p: (lambda v: v and min(v)[1])([(near_.geometries[i].distance(p) - ways_[i]["hw"], ways_[i]["cls"]) for i in near_.query(p, predicate="dwithin", distance=45)]))(Point(c.xy(a, b))) == "entrance"
+    bl = [(s, [q for q in l if not off_(*q[1:])]) for s, l in bl]; say(sum(len(l) for _, l in bl), "of them on a street: an entrance is a dead end for a bus")
     for s, l in bl: pois.append((20, sid(s), *c.xy(*l[0][1:]))); pois += [(21, sid(n), *c.xy(a, b)) for n, a, b in l]  # a sign, then its stops in order
     sx, sz = c.xy(*c.cfg.get("spawn", c.ll))
     say("tiles")
@@ -1489,7 +1491,7 @@ def main():
             if n % 2000 == 1999: say(n + 1, "of", len(jobs))
     st = lambda s: struct.pack("<H", len(s.encode())) + s.encode()
     h = bytearray()
-    h += st(nm) + st(c.cfg.get("tag", "")) + st("Map data (c) OpenStreetMap contributors, ODbL. Places (c) Overture Maps Foundation. Heights at railway bridges: Natural Resources Canada, contains information licensed under the Open Government Licence - Canada")
+    h += st(nm) + st(c.cfg.get("tag", "")) + st("Map data (c) OpenStreetMap contributors, ODbL. Places (c) Overture Maps Foundation. Heights at railway bridges: Natural Resources Canada, contains information licensed under the Open Government Licence - Canada" + c.cfg.get("credit", ""))
     t = (told(c.cfg) + bikes.text(roads)).encode(); h += struct.pack("<I", len(t)) + t  # grows with every front: more than 64 KB may come
     h += struct.pack("<H", len(L)) + b"".join(st(s) for s in L)
     h += struct.pack("<H", len(things)) + b"".join(struct.pack("<Hfffff", *q) for q in things)

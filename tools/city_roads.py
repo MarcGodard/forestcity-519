@@ -326,10 +326,10 @@ def strip(r, d, **how):
 
 
 def offsets(r, back):  # as in TownRoad::lane()
-    n = r["b"] if back else r["f"]; r = {**r, "hw": bikes.cars(r)} if "bike" in r else r
+    n = r["b"] if back else r["f"]; h, aside = bikes.cars(r); r = {**r, "hw": h}
     if r["b"] and r["f"] != r["b"]:  # the middle line lies off the middle of the asphalt then
         w = min(3.5, (2 * r["hw"] - abs(r["mid"]) - .5) / (r["f"] + r["b"])); o = (r["b"] - r["f"]) / 2 * w * (-1 if back else 1); return [o + abs(r["mid"]) / 2 + w * (i + .5) for i in range(n)]
-    if not r["b"]: w = min(3.5, 2 * r["hw"] / max(1, n)); return [w * (i - (n - 1) / 2) for i in range(n)]
+    if not r["b"]: w = min(3.5, 2 * r["hw"] / max(1, n)); return [aside + w * (i - (n - 1) / 2) for i in range(n)]
     m = abs(r["mid"]) / 2; w = min(3.5, (r["hw"] - m - .25) / max(1, n)); return [m + w * (i + .5) + (.1 if r["rank"] < 5 else 0) for i in range(n)]
 
 

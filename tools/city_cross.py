@@ -366,8 +366,8 @@ def exits(nodes, roads):
 
 
 def faults(nodes, roads, half, show=0):
-    """What must not be on any road: two halves, or a half and the whole road, whose lanes run through each other (more than they do in the last metres before they meet), and asphalt that gets wider in a step."""
-    ends = defaultdict(list); by = defaultdict(list); through = []; steps = []
+    """What must not be on any road: two halves, or a half and the whole road, whose lanes run through each other (more than they do in the last metres before they meet), and asphalt that gets wider in a step. Kerbs of two halves meet before every place where the halves join: that count only tells when it grows."""
+    ends = defaultdict(list); by = defaultdict(list); through = []; steps = []; kerbs = 0
     for i, r in enumerate(roads):
         if r["ring"] or r["bridge"] or r["tunnel"] or r.get("dip") or r["rank"] < 1: continue
         ends[r["n0"]].append((i, 0)); ends[r["n1"]].append((i, 1))
@@ -387,6 +387,7 @@ def faults(nodes, roads, half, show=0):
                     if (abs if q["b"] else float)(u[0] * v[0] + u[1] * v[1]) * (-1 if q["b"] else 1) > -.8 * math.hypot(*u) * math.hypot(*v): continue  # not one there and one back
                     if min(math.dist(m, q["p"][0]), math.dist(m, q["p"][-1])) < d + .5 and d > 1: continue  # past its end
                     o = lanes(r) + (q["hw"] if q["b"] else lanes(q)) - d
+                    if not q["b"] and r["hw"] + r.get("edge", 0) + q["hw"] + q.get("edge", 0) > d + .5: kerbs += 3
                     if o > .5: far += 3; worst = max(worst, o); at = m
                 if far > SWING: through.append((far, round(worst, 1), r["name"], *map(round, at)))
     for n, v in ends.items():
@@ -395,5 +396,5 @@ def faults(nodes, roads, half, show=0):
         if bool(a["b"]) != bool(b["b"]) or min(a["rank"], b["rank"]) < 2: continue
         d = abs(half(a, e * length(a["p"]), length(a["p"])) - half(b, f * length(b["p"]), length(b["p"])))
         if d > 1: steps.append((round(d, 1), a["name"], round(nodes[n][0]), round(nodes[n][2])))
-    print("  halves that run through each other:", len(through), "with", sum(q[0] for q in through), "m, steps in the asphalt:", len(steps))
+    print("  halves that run through each other:", len(through), "with", sum(q[0] for q in through), "m, their kerbs:", kerbs, "m, steps in the asphalt:", len(steps))
     for q in (*sorted(through, reverse=True)[:show], *sorted(steps, reverse=True)[:show]): print("   ", *q)
