@@ -99,12 +99,14 @@ struct Take {
     float sx, far_, u = 99, high = -9, was = 0;  // u: from the middle of the wagon when he was there
     int line = -1, car = -1;
     long cash = 0;
-    bool go = false, seen = false, told = false;
+    bool go = false, seen = false, told = false, hit = false;
+    float in = 0, most = 0;  // seconds on end within the outline of the train
   } ud;
   bool under(const Cue &c, float t) {  // true: he steps on it
     const float off = c.n[0], sp = c.n[1];
     if (!c.done) {
       ud = Under();
+      trains.table(gEnv.hour, gEnv.day);  // the take may just have set the clock
       const Trains::Cross *o = nullptr;
       for (auto &q : trains.cross)
         if (!q.on.empty() && (!o || Trains::gap(q.p, hero.p) < Trains::gap(o->p, hero.p))) o = &q;
@@ -140,7 +142,10 @@ struct Take {
       for (int j = b->locos + 1; j < b->n(); j++)
         if (const float e = ud.sx + off - (b->mid(j) + b->v * d / sp); e >= 0 && e < b->v / 60) ud.go = true;
     if (!ud.go) return false;
-    if (d > 7) nudge(ud.car, sp);
+    if (v.health < .9f || (d < 7 && len(v.v) < sp * .6f)) ud.hit = true;  // he lifts his foot
+    if (d > 7 && !ud.hit) nudge(ud.car, sp);
+    const vec3 g = trains.on(trains.line[ud.line], ud.sx + 1) - trains.on(trains.line[ud.line], ud.sx - 1), k = norm(vec3{-g.z, 0, g.x});  // the rails are straight at a crossing
+    ud.in = fabsf(dot(v.p - ud.x, k)) < 2.2f ? ud.in + 1 / 60.f : 0, ud.most = std::max(ud.most, ud.in);
     const vec3 n = ud.f;
     if (fabsf(d) < 4) {
       const float s = ud.sx, m = b->mid(Trains::nearest(*b, s));
@@ -149,10 +154,10 @@ struct Take {
     }
     if (!ud.told && t > c.b - .1f) {
       ud.told = true;
-      fprintf(stderr, "under RESULT off %.1f speed %.0f train %.1f %s: wagon %.2f v there %.1f, roof over floor %.3f, ends %.1f m past, off path %.1f, v %.1f, health %.2f, hp %.2f, broken %x, paid %ld\n", off, sp, b->v, v.s().name, ud.u, ud.was,
-              ud.high, -d, dot(flat(v.p - ud.x), vec3{-n.z, 0, n.x}), len(v.v), v.health, hero.hp, v.broken, hero.cash - ud.cash);
+      fprintf(stderr, "under RESULT off %.1f speed %.0f train %.1f %s: wagon %.2f v there %.1f, roof over floor %.3f, ends %.1f m past, off path %.1f, on the rails for %.2f s, v %.1f, in his car %d, health %.2f, hp %.2f, broken %x, paid %ld\n", off, sp, b->v, v.s().name, ud.u, ud.was,
+              ud.high, -d, dot(flat(v.p - ud.x), vec3{-n.z, 0, n.x}), ud.most, len(v.v), hero.veh == ud.car, v.health, hero.hp, v.broken, hero.cash - ud.cash);
     }
-    return true;
+    return !ud.hit;
   }
   static void nudge(int id, float v) { cars.v[id].v = cars.v[id].fwd() * v; }
   void act(const Cue &c) {
