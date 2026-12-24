@@ -267,7 +267,7 @@ def between(nodes, roads, data):
                 k = (A[0] + bool(A[2]), A[1] + (A[2] is not False)); of[i].append((s, k, (0, 0), False, 0, 0))
     for i, l in of.items():
         l.sort(key=lambda v: v[0]); r = roads[i]
-        if r.get("ask"): tell["read as an approach already"] += 1; continue
+        if r.get("ask") or r["told"] and any(r["turn"][k] for k in (1, 2, 4, 5)) and length(r["p"]) < 160 and nodes[r["n1"]][3]: tell["an approach already"] += 1; continue
         fits = lambda v, c: v[1][0] <= c[0] <= v[1][1] and v[2][0] <= c[1] <= v[2][1] and (v[3] is None or v[3] == c[2])
         def best(v, c): return (min(max(c[0], v[1][0]), v[1][1]), min(max(c[1], v[2][0]), v[2][1]), c[2] if v[3] is None else v[3])
         base = r["f"], r["b"], r["mid"] > 2.5; L = length(r["p"])
@@ -294,7 +294,7 @@ def between(nodes, roads, data):
         for j, c, vs in parts:
             q = roads[j]; was = q["f"], q["b"], q["mid"] > 2.5; W = sorted(v[1] for v in q.get("rows", [])); W = W[int(len(W) * .35)] if W else 2 * q["hw"]
             q["f"], q["b"] = c[:2]; gap = sorted(v[4] for v in vs)[(len(vs) - 1) // 2] if vs else 0; t = c[0] + c[1]
-            if c[1]: q["mid"] = max(2.6, min(3.6, W - t * 3.0)) if c[2] else q["mid"] if q["mid"] < 0 else -(gap + .7) if gap > 1.4 else 0.0
+            if c[1]: q["mid"] = max(2.6, min(3.6, W - t * 3.0)) if c[2] else 0.0 if vs and gap == 0 else q["mid"] if q["mid"] < 0 else -(gap + .7) if gap > 1.4 else 0.0
             if (*c[:2], c[2]) != was: q["turn"] = (c[0], 0, 0, c[1], 0, 0); tell["pieces with other lanes"] += 1
             q["hw"] = max(t * 2.8 + abs(q["mid"]), min(W, t * 3.7 + abs(q["mid"]) + 5)) / 2
             wide = sorted(v[5] for v in vs)[len(vs) // 2] / 2 - q["hw"] if vs and c[1] else 0
