@@ -149,6 +149,29 @@ static const KeySheet &keySheet(int g) {
        IC_TAPE,
        {{"Z", "New angles"}, {"Y", "Save as a clip"}, {"SPACE", "Back"}},
        {{"TAPE", {{"Z C", "New camera angles"}, {"Y", "Save it as a clip"}, {"SPACE P", "Back to the game"}, {"B", "Music on / off"}, {"TAB", "This list"}}}}}};
+  static const KeySheet LEGS = {  // the bicycle with real handling: SHIFT is needed for the legs, the manual is on X alone
+      "BICYCLE",
+      IC_BMX,
+      {{"W", "Pedal"}, {"S", "Brake"}, {"SHIFT", "Sprint"}, {"A D", "Steer"}, {"SPACE", "Hop"}, {"G", "Push it"}, {"F", "Get off"}, {"M", "Map"}},
+      {{"RIDE",
+        {{"W", "Pedal, let go to coast"},
+         {"SHIFT", "With W: sprint, it tires"},
+         {"S", "Both brakes, safely"},
+         {"S SHIFT", "Brake hard, may tip over"},
+         {"A D", "Lean and steer"},
+         {"SPACE", "Hold, let go: hop a curb"},
+         {"G", "Off and push, back on"},
+         {"H", "Bell"}}},
+       {"TRICKS",
+        {{"X", "Manual, W S balance"},
+         {"S W", "In the air: flips"},
+         {"J K", "Barspin, tailwhip"},
+         {"L U I O", "Hold: poses"},
+         {"N M", "Hold: x-up, no-footer"},
+         {"SPACE", "Hold at a wall: wall ride"}}},
+       {"BIKE", {{"F", "Get off"}, {"V", "Look back"}, {"C", "Behind, far, over the bars"}}},
+       GAME}};
+  if (g == GU_BMX && sim.on) return LEGS;
   return S[g];
 }
 
@@ -472,7 +495,7 @@ struct Hud {
     };
     bar(IC_HEART, hpA, 0xff5546, 11.5f, hero.hp < .28f || hurtT < .3f);
     if (hero.armor > .005f) bar(IC_SHIELD, hero.armor, 0x86c8ff, 11.5f, false);
-    if (hero.stamina < .97f && !hero.riding()) {
+    if (hero.stamina < .97f && (!hero.riding() || (hero.veh >= 0 && cars.v[hero.veh].s().cls == VC_BICYCLE && sim.on))) {
       ink.box(xr - bw, y - 2, bw, 4, 2, C(Ink::NIGHT, .7f));
       ink.box(xr - bw, y - 2, bw * hero.stamina, 4, 2, C(Ink::CAB));
       y += 9;

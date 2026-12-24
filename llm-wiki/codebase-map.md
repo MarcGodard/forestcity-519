@@ -52,6 +52,7 @@ Trust the files over this table when they disagree.
 | `src/living_sounds.inc` | 8 | goose, hiss, train horn and wheels, inside `struct Foley` |
 | `src/sim.h` | — | driving-realism settings for the player's car |
 | `src/snow.h` | — | winter under the wheels: grip and drag of salted road, packed side street, loose snow and ice; ploughed banks as felt; tracks of traffic and the snowplow |
+| `src/cycling.h` | — | the rider of the player's bicycle: power, tiredness, rolling and air drag, the wind over the streets; the wheels, lean, brakes and falls are `BikeSim` in `crash.h` |
 | `src/crash.h` | 9 | rigid bodies on sprung wheels with a deformable node lattice: driving and crashing |
 | `src/trains.h` | — | trains of a city pack by date and hour: timetable with its sources, lines traced along the tracks, consists, gates and bell of the level crossings, where traffic waits, the holiday train |
 | `src/play.h` | - | seats of the playground swings, moving in the wind |
