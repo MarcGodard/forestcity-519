@@ -33,7 +33,7 @@ import city_rail as railway
 import city_cross as crossings
 import city_roads as survey
 import city_under as under
-import city_bus as bus, city_fronts as fronted, city_shops as shops, city_signs as signs, city_wires as overhead
+import city_bikes as bikes, city_bus as bus, city_fronts as fronted, city_shops as shops, city_signs as signs, city_wires as overhead
 
 def unary_union(l):
     try: return shapely.ops.unary_union(l)
@@ -396,7 +396,7 @@ def graph(c):
     if whole:
         lim = [(LineString([c.xy(*p) for p in l]), t["MaxSpeed"]) for t, l in opened(c.name, "speed") if t.get("MaxSpeed") and len(l) > 1]
         survey.survey(nodes, roads, whole, [(LineString([c.xy(*p) for p in l]), t["VolumeCount"]) for t, l in opened(c.name, "volume") if t.get("VolumeCount") and len(l) > 1])
-        crossings.between(nodes, roads, crossings.read(f"{ROOT}/tools/cities/{c.name}.roads.json")); crossings.cuts(nodes, roads, survey.lay); crossings.exits(nodes, roads); survey.grows(nodes, roads); crossings.faults(nodes, roads, survey.half, 60 if os.environ.get("FAULTS") else 5)
+        crossings.between(nodes, roads, crossings.read(f"{ROOT}/tools/cities/{c.name}.roads.json")); crossings.cuts(nodes, roads, survey.lay); crossings.exits(nodes, roads); bikes.lay(nodes, roads, crossings.read(f"{ROOT}/tools/cities/{c.name}.bikes.json"), c.xy, [[c.xy(g["lat"], g["lon"]) for g in q["geometry"]] for q in c.el if q["type"] == "way" and (q.get("tags", {}).get("highway") == "cycleway" or q.get("tags", {}).get("bicycle") == "designated" and q["tags"].get("highway") in ("path", "footway"))], crossings.divide); survey.grows(nodes, roads); crossings.faults(nodes, roads, survey.half, 60 if os.environ.get("FAULTS") else 5)
         pads(c, roads); lt = STRtree([l for l, _ in lim])
         for r in roads:  # posted by the city where OpenStreetMap has no sign
             if r["posted"] or r["rank"] < 2: continue
@@ -870,7 +870,7 @@ def tile(ij):
     if not dip.is_empty: take(GRAVEL, U([q.gravel for q in pick("cut", M) if hasattr(q, "raise_")])); take(ROAD, U([q.area(q.R) for q in pick("cut", M) if not hasattr(q, "raise_")])); take(WALK, dip)
     if not isles.is_empty:
         for g in polys(cut(isles, kerbs)): take(PAVED if survey.width(g) < 2.3 else GRASS, g)
-    take(WATER, water); take(SETT, cut(road, U([LineString(r["p"]).buffer(r["hw"] + .1, cap_style=2) for r in low if r["sett"]]))) ; take(ROAD, road); take(APRON, apron); take(LOT, serv); take(SAND, pit); walk = unary_union([walk, slab]) if not slab.is_empty else walk; take(WALK, walk); take(LOT, less(lot, blds)); take(GRAVEL, gravel); take(BANK, bank); take(PATH, path); take(PAVED, pave)
+    take(WATER, water); take(SETT, cut(road, U([LineString(r["p"]).buffer(r["hw"] + .1, cap_style=2) for r in low if r["sett"]]))) ; take(ROAD, road); take(APRON, apron); take(LOT, serv); take(PATH, less(U([bikes.ground(r) for r in low if r.get("track")]), blds)); take(SAND, pit); walk = unary_union([walk, slab]) if not slab.is_empty else walk; take(WALK, walk); take(LOT, less(lot, blds)); take(GRAVEL, gravel); take(BANK, bank); take(PATH, path); take(PAVED, pave)
     take(SAND, U(pick("sand", M))); take(PITCH, U(pick("pitch", M))); take(SAND, dirt); take(WOOD, U(pick("wood", M))); take(GRASS, green)
     take(PAVED, less(hard, U(pick("wood", M)))); take(FARM, U(pick("farm", M))); take(YARD, home)
     lay.append((GRASS, left))
@@ -1282,7 +1282,7 @@ def retell(name):
     """Only that text anew, in a second: for colours, plans and signs. What "w", "h", "rows", "G" and "row" do to the houses needs a bake."""
     p = f"{ROOT}/cities/{name}.city"; al = open(p, "rb").read(); m, v, n, z = struct.unpack_from("<4sIII", al); h = zlib.decompress(al[16:16 + z]); q = 0
     for _ in range(3): q += 2 + struct.unpack_from("<H", h, q)[0]
-    k = struct.unpack_from("<I", h, q)[0]; t = told(json.load(open(f"{ROOT}/tools/cities/{name}.json"))).encode()
+    k = struct.unpack_from("<I", h, q)[0]; old = h[q + 4:q + 4 + k].decode(); t = (told(json.load(open(f"{ROOT}/tools/cities/{name}.json"))) + "".join(l + "\n" for l in old.split("\n") if l.startswith("bikes="))).encode()
     if v != VERSION: sys.exit("needs a bake")
     h = h[:q] + struct.pack("<I", len(t)) + t + h[q + 4 + k:]; y = zlib.compress(h, 9); at = 16 + z
     d = bytearray(al[at:]); by = len(y) - z; o = q + 4 + len(t)
@@ -1490,7 +1490,7 @@ def main():
     st = lambda s: struct.pack("<H", len(s.encode())) + s.encode()
     h = bytearray()
     h += st(nm) + st(c.cfg.get("tag", "")) + st("Map data (c) OpenStreetMap contributors, ODbL. Places (c) Overture Maps Foundation. Heights at railway bridges: Natural Resources Canada, contains information licensed under the Open Government Licence - Canada")
-    t = told(c.cfg).encode(); h += struct.pack("<I", len(t)) + t  # grows with every front: more than 64 KB may come
+    t = (told(c.cfg) + bikes.text(roads)).encode(); h += struct.pack("<I", len(t)) + t  # grows with every front: more than 64 KB may come
     h += struct.pack("<H", len(L)) + b"".join(st(s) for s in L)
     h += struct.pack("<H", len(things)) + b"".join(struct.pack("<Hfffff", *q) for q in things)
     h += struct.pack("<ddffIIff", *c.ll, c.x0, c.z0, c.nx, c.nz, sx, sz)

@@ -299,7 +299,7 @@ def between(nodes, roads, data):
                 k = (A[0] + bool(A[2]), A[1] + (A[2] is not False)); of[i].append((s, k, (0, 0), False, 0, 0, A[2] is not False))
     for i, l in of.items():
         l.sort(key=lambda v: v[0]); r = roads[i]
-        if r.get("ask") or r["told"] and any(r["turn"][k] for k in (1, 2, 4, 5)) and length(r["p"]) < 160 and nodes[r["n1"]][3]: tell["an approach already"] += 1; continue
+        if r.get("ask") or r["told"] and r["turn"][0] <= r["f"] + (r["mid"] > 2.5) and any(r["turn"][k] for k in (1, 2, 4, 5)) and length(r["p"]) < 160 and nodes[r["n1"]][3]: tell["an approach already"] += 1; continue
         fits = lambda v, c: v[1][0] <= c[0] <= v[1][1] and v[2][0] <= c[1] <= v[2][1] and (v[3] is None or v[3] == c[2])
         def best(v, c): return (min(max(c[0], v[1][0]), v[1][1]), min(max(c[1], v[2][0]), v[2][1]), c[2] if v[3] is None else v[3])
         base = r["f"], r["b"], r["mid"] > 2.5; L = length(r["p"])
