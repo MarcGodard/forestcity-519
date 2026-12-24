@@ -336,6 +336,11 @@ def graph(c):
         if a == b and LineString(q).length < 40: continue
         roads.append(dict(s, p=q, n0=a, n1=b, h=[0.0] * len(q)))
     roads = survey.join(roads)
+    at = defaultdict(set)
+    for r in roads: at[r["n0"]].add(r["name"]); at[r["n1"]].add(r["name"])
+    for r in roads:  # a half of a road where somebody forgot the name and only its number is left
+        k = sorted(n for n in at[r["n0"]] & at[r["n1"]] if not n.isdigit() and n)
+        if r["name"].isdigit() and not r["ring"] and len(k) == 1: r["name"] = k[0]
     # signals: OSM marks stop lines or crossing points; the junctions near one get it, and one clock for the group
     if sig:
         d = defaultdict(int)
@@ -357,7 +362,7 @@ def graph(c):
     if whole:
         lim = [(LineString([c.xy(*p) for p in l]), t["MaxSpeed"]) for t, l in opened(c.name, "speed") if t.get("MaxSpeed") and len(l) > 1]
         survey.survey(nodes, roads, whole, [(LineString([c.xy(*p) for p in l]), t["VolumeCount"]) for t, l in opened(c.name, "volume") if t.get("VolumeCount") and len(l) > 1])
-        crossings.cuts(nodes, roads, survey.lay); crossings.exits(nodes, roads); survey.grows(nodes, roads)
+        crossings.between(nodes, roads, crossings.read(f"{ROOT}/tools/cities/{c.name}.roads.json")); crossings.cuts(nodes, roads, survey.lay); crossings.exits(nodes, roads); survey.grows(nodes, roads)
         lt = STRtree([l for l, _ in lim])
         for r in roads:  # posted by the city where OpenStreetMap has no sign
             if r["posted"] or r["rank"] < 2: continue

@@ -135,6 +135,7 @@ def counted(r, W, gap):
         if own is a: f -= 1
         else: k -= 1
     elif gap: mid = -(gap + .7)
+    elif not q and f == k and not any((*a[1:], *b[1:])) and (r["n"] == total + 1 or r["rank"] == 2 and f == 2 and W > 16): mid = max(2.6, min(3.6, room - total * 3.0))  # one in the middle for both, counted with neither
     return min(f, 5), min(k, 5), round(mid, 2)
 
 
@@ -158,6 +159,7 @@ def lanes(r, W, gap, many):
     """f, b, mid from the width W between the kerbs, the usual gap in it (None or m) and the vehicles a day."""
     n = r["n"]; two = r["b"] > 0
     if not two:
+        if n >= 4 and n % 2 == 0 and W < n * 2.7 and r["rank"] < 4: n //= 2  # that was the count of both halves
         n = min(n, max(1, int((W + .5) / 2.7))) if n else max(1, min(4, round((W - .4) / 3.7)))
         return n, 0, 0.0
     if gap:  # each side by itself
@@ -168,6 +170,8 @@ def lanes(r, W, gap, many):
     if main and (not n or n <= 2 and many > 11000 and W > 12.4 and not r["sure"]):
         n = 5 if W > 16.6 else 4 if W > 12.4 else 3 if W > 10.6 and r["rank"] == 2 else 2
     if r["rank"] == 2 and n and n <= 3 and W > 17: n = 5  # nobody leaves a main road that wide to two lanes: widened since the map was drawn, as every photograph of one shows
+    if r["rank"] == 2 and n == 4 and W > 16: n = 5  # so have nearly all of that width on the photographs
+    if r["rank"] == 2 and n in (6, 8) and W < n * 3.65: n -= 1  # the one in the middle was counted with a side
     n = int(n or 2); e = max(1, min(4, n // 2)); mid = 0.0
     if n % 2 and n > 1 and W - 2 * e * 2.9 > 2.4: mid = min(3.6, W - 2 * e * 3.0)
     return e, e, round(mid, 2)

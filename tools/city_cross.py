@@ -147,12 +147,92 @@ def cuts(nodes, roads, lay):
             L = length(r["p"]); k = L / max(1, r.get("long", L)); rows = [q for q in r.get("rows", []) if 9 < (L - q[0] * k if e else q[0] * k) < bay]
             q = {**r, "ask": {d: list(v) for d, v in ask.items()}, "read": read}
             if not lay(q, rows) or (q["f"], q["b"], q["mid"], q["turn"]) == (r["f"], r["b"], r["mid"], r["turn"]): continue
-            j = split(nodes, roads, i, e, bay); n += 1
-            if j == i: continue
+            j = i if L < bay + 8 else split(nodes, roads, i, e, bay); n += 1
+            if j == i:  # hardly longer than that: all of it
+                for t in ("f", "b", "mid", "hw", "turn", "ask", "read"): r[t] = q[t]
+                continue
             for t in ("f", "b", "mid", "hw", "turn", "ask", "read"): roads[j][t] = q[t]
             if e and "rows" in r: r["long"] = r.get("long", L) * length(r["p"]) / L
             elif "rows" in r: r["rows"] = [(q[0] - bay / k, *q[1:]) for q in r["rows"]]; r["long"] = r.get("long", L) - bay / k
     print("  approaches cut off:", n)
+
+
+def divide(nodes, roads, i, s):
+    """Road i in two, s metres from its start, each with what was measured along it. The number of the second part."""
+    r = roads[i]; L = length(r["p"]); k = L / max(1, r.get("long", L)); rows = r.get("rows", []); todo = r.pop("cuts", []); j = split(nodes, roads, i, 1, L - s)
+    if j == i: r["cuts"] = todo; return i
+    q = roads[j]; r["rows"], q["rows"] = [v for v in rows if v[0] * k < s], [(v[0] - s / k, *v[1:]) for v in rows if v[0] * k >= s]; r["long"], q["long"] = s / k, r.get("long", L) - s / k
+    r["cuts"], q["cuts"] = [c for c in todo if not c[0]], [c for c in todo if c[0]]; return j
+
+
+def lanes_read(s):
+    """"3L", "2-3": fewest and most lanes that go on, and whether the innermost one is to turn left from (True), or may be (None)."""
+    l = "L" in s; v = [int(k) for k in s.replace("L", "").split("-")]
+    return (v[0] - l, v[0] - l, l) if len(v) == 1 else (v[0], max(v[0], v[-1] - l), None if l else False)
+
+
+REACH = 50  # metres to each side for which a reading speaks when the road is another one farther on
+
+
+def between(nodes, roads, data):
+    """What the photographs show between the crossings (tools/cities/<name>.roads.json, every 200 m) goes before the count of the map, for the stretch it was read on or from one reading to the next like it."""
+    tell = Counter(); by = defaultdict(list); of = defaultdict(list)
+    for i, r in enumerate(roads):
+        if r["name"] and 1 < r["rank"] < 5 and not r["ring"]: by[r["name"]].append(i)
+    for q in data.get("points", []):
+        g = math.radians(q["to"]); u = math.sin(g), -math.cos(g); hit = []
+        for name in by:
+            if not name.upper().startswith(q["road"]): continue
+            for i in by[name]:
+                r = roads[i]; at = 0
+                for a, b in zip(r["p"], r["p"][1:]):
+                    d = math.dist(a, b); x, y = ((v[0] - q["x"]) * u[0] + (v[1] - q["z"]) * u[1] for v in (a, b))
+                    if (x < 0) != (y < 0):
+                        t = x / (x - y); w = -(a[0] + (b[0] - a[0]) * t - q["x"]) * u[1] + (a[1] + (b[1] - a[1]) * t - q["z"]) * u[0]
+                        if abs(w) < 24: hit.append((i, at + d * t, y > x)); break
+                    at += d
+        if not hit: tell["no road there"] += 1
+        on, back = lanes_read(q["on"]), lanes_read(q["back"]); wide = q["right"] - q["left"]; gap = float(q["mid"][1:]) if q["mid"][0] == "m" else 0
+        for i, s, ahead in hit:
+            r = roads[i]; A, B = (on, back) if ahead else (back, on)
+            if r["b"]: of[i].append((s, A[:2], B[:2], True if q["mid"] == "t" or A[2] or B[2] else None if None in (A[2], B[2]) or q["mid"] == "m" else False, gap, wide))
+            elif len(hit) > 1:  # a half: the lane to turn from is one of its lanes
+                k = (A[0] + bool(A[2]), A[1] + (A[2] is not False)); of[i].append((s, k, (0, 0), False, 0, 0))
+    for i, l in of.items():
+        l.sort(key=lambda v: v[0]); r = roads[i]
+        if r.get("ask"): tell["read as an approach already"] += 1; continue
+        fits = lambda v, c: v[1][0] <= c[0] <= v[1][1] and v[2][0] <= c[1] <= v[2][1] and (v[3] is None or v[3] == c[2])
+        def best(v, c): return (min(max(c[0], v[1][0]), v[1][1]), min(max(c[1], v[2][0]), v[2][1]), c[2] if v[3] is None else v[3])
+        base = r["f"], r["b"], r["mid"] > 2.5; L = length(r["p"])
+        if not any(fits(v, base) for v in l): base = min((best(v, base) for v in l), key=lambda c: (c[0] + c[1], c[2]))
+        runs = []
+        for v in l:
+            c = best(v, base)
+            if c == base: continue
+            a, b = max(0, v[0] - REACH), min(L, v[0] + REACH); a, b = 0 if a < 45 else a, L if L - b < 45 else b
+            if runs and runs[-1][2] == c and not any(runs[-1][3] < q[0] < v[0] for q in l): runs[-1][1] = b; runs[-1][3] = v[0]; runs[-1][4].append(v)
+            else: runs.append([a, b, c, v[0], [v]])
+        cutat = []; at = 0
+        for a, b, c, _, vs in runs:
+            if a > at + 1: cutat.append((at, a, base, []))
+            cutat.append((max(a, at), b, c, vs)); at = b
+        if at < L - 1: cutat.append((at, L, base, []))
+        rest = [v for v in l if best(v, base) == base]; j = i; start = 0; parts = []
+        for k, (a, b, c, vs) in enumerate(cutat):
+            parts.append((j, c, vs or rest))
+            if k + 1 < len(cutat):
+                m = divide(nodes, roads, j, b - start); start = b
+                if m == j: break
+                j = m
+        for j, c, vs in parts:
+            q = roads[j]; was = q["f"], q["b"], q["mid"] > 2.5; W = sorted(v[1] for v in q.get("rows", [])); W = W[int(len(W) * .35)] if W else 2 * q["hw"]
+            if vs: W = max(W, min(sorted(v[5] for v in vs)[len(vs) // 2], (c[0] + c[1]) * 3.8 + 3.5 * c[2] + 1))  # not all of a paved shoulder: the white line lies at the edge of the asphalt
+            q["f"], q["b"] = c[:2]; gap = sorted(v[4] for v in vs)[(len(vs) - 1) // 2] if vs else 0; t = c[0] + c[1]
+            if c[1]: q["mid"] = max(2.6, min(3.6, W - t * 3.0)) if c[2] else q["mid"] if q["mid"] < 0 else -(gap + .7) if gap > 1.4 else 0.0
+            if (*c[:2], c[2]) != was: q["turn"] = (c[0], 0, 0, c[1], 0, 0); tell["pieces with other lanes"] += 1
+            q["hw"] = max(t * 2.8 + abs(q["mid"]), min(W, t * 3.7 + abs(q["mid"]) + 5)) / 2
+        tell["cut"] += len(parts) - 1
+    print("  between the crossings:", dict(tell))
 
 
 AFTER = 110  # metres from a crossing within which no lane ends as long as the asphalt has room for it

@@ -164,4 +164,5 @@ Trust the files over this table when they disagree.
 | `tools/cities/<name>.json` | per-city settings: title, start, districts, palette, words, landmarks |
 | `tools/cities/<name>.courts.json` | tennis and pickleball courts measured on aerial photos: place, direction, colours |
 | `tools/cities/<name>.crossings.json` | lanes, medians and crosswalks of crossings as read off the city's aerial photographs, with the year; places of signals from its open data |
+| `tools/cities/<name>.roads.json` | lanes, middle and kerbs of main roads every 200 m between the crossings, read off the same photographs; `between()` in city_cross.py uses it, `city_aerial.py <name> between` compares |
 | `cities/` | baked packs and radio lists the game reads |
