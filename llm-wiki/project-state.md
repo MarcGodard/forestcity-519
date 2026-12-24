@@ -155,6 +155,10 @@ as they are ready (branches `people`, `wheel`); the owner tries it, then friends
 Shop hours (2026-12-24): the real ones where known, and shown. Unknown: open 24 hours online
 until a shop tells us, by kind of shop when alone.
 
+Money (2026-12-24): the owner wants it easy enough to earn for the game to be fun. Nothing is
+made to pay less for the sake of real prices; what pays too little is raised. A bank to save and
+invest, growing by a percentage a day.
+
 ## Parked ideas
 
 "Real or game?" and "Guess the street", quizzes made to be shared: the owner wants

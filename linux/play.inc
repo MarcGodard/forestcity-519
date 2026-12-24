@@ -23,7 +23,7 @@
 //   course=k,v,n  rides on key presses alone, at most v m/s: k 1 round the block with n right turns, -1 with n left turns, 2 a slalom round 6 parked cars, 3 a U turn, 4 a lap of the nearest skate park (n: radius, 0 finds one); tells how far he got off the line (give a span)
 //   legs  his bicycle ten times a second: speed, grade, lean, circle it rides, what the legs do (give a span)    grades  the longest straight roads that are level, and the steepest
 //   manual, arcade  the driving options    garage  to where the car he owns waits
-//   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h)
+//   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h); shop=c,m,1 of those with known hours
 //   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it), -10 price of petrol, -11 plaza sign, -12 billboard on a frame, -13 on a mast, -14 a screen
 //   geese=m, squirrel=m  so far before the nearest one, facing it
 //   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
@@ -38,7 +38,7 @@
 //   spare  puts his vehicle on the nearest drive whose car is out    hour=h,d  sets the clock, d days later
 //   parked  tells of every parked car that appears or vanishes in the picture, and in all (give a span)
 //   me  the slip angle of his own car    springs  how it lies on them, and its side grip (give a span)
-//   sight=1  where the gun of his tank points: how far off, how high, into which vehicle (give a span)    wreck=1  blows up the last thing put    refill=1  empty parking places fill again at once
+//   sight=1  where the gun of his tank points: how far off, how high, into which vehicle (give a span)    wreck=1  blows up the last thing put, 2 his own    refill=1  empty parking places fill again at once
 //   cops  a line for every police car that moves, five times a second (give a span)
 //   officer=ahead,right  one on foot who is after the player    folk  where officers and the people in hospitals are, every second (give a span)
 //   junction  what every car near here waits for, every five seconds (give a span)
@@ -81,7 +81,7 @@
 //   stick=right,forward, wheel=turn,seconds  a stick or a steering wheel instead of the keys, -1 to 1; seconds: from side to side in that time. pedals=gas,brake,clutch,handbrake  with either (give spans)
 //   plug=1  plugs in a virtual pad, through the kernel where /dev/uinput lets us; 2 one of Sony's, 3 one of Nintendo's, 0 pulls it out. pad=lx,ly,rx,ry  its sticks, pull=left,right  its triggers, btn=a+rb  its buttons: a b x y lb rb view menu l3 r3 up down left right (give spans)
 //   hints  what the pad is taken to be doing and the line of advice on the screen (give a span)
-//   station  to the nearest gas station
+//   station  to the nearest gas station    hours=m  what is known of the shops within m, and whether they are open
 //   work=k  to the k-th place that gives work, -1 looks at them all    clock  time, date and what the save says of them; clock=n writes it to clockn.txt    kill  him    leave  goes out of the shared world; leave=1 the line breaks
 //   trace  where he is and what the car does, every bit of it, sixty times a second: two builds that drive alike write the same (give a span)
 //   rain=k,w  (w: how wet it is, else as it rains)  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
@@ -90,6 +90,9 @@
 //   floor=v  whoever walks nearest is hit as by a car at v m/s, seen from the side
 //   person=n  the n-th surprise is his character (0: tells who he is)    page  opens the page CHARACTER from the game
 //   guests=n,first  n other players made up on the spot, in a row on either side of him, each read as from the line (give a span)
+//   gig=as,how  goes online as 1 driver, 2 courier and lets the next offer come at once; how 1: with an order of two, 2: with a rating of 3    gigtwin=1  a second order to the one on offer    gigto=m,k  his vehicle m metres before the stop of the job on its lane, k 1: on foot before its door
+//   gigrun=v,k  takes his vehicle to the stop of the job at v m/s; k 1: with the keys, as a person would (give a span)    giglog=s  what the job is doing, every s seconds (give a span)
+//   gigtry=n  n offers all over the city, by car: is there a way, can one stand there, is the door open to the street    gigrow=h  the hour's offers: 40 of them at h o'clock, by kind and pay
 struct Take {
   static inline int clean = 0;  // from the line "clean k": nothing written over the picture; k: so many times the points in either direction, averaged down
   static void picture(const View &v, float dt, int w, int h, float points, bool over = false, bool last = true) {  // last: false while the eye still gets used to the light, one point is enough for that
@@ -244,6 +247,82 @@ struct Take {
               ud.high, -d, dot(flat(v.p - ud.x), vec3{-n.z, 0, n.x}), ud.most, len(v.v), hero.veh == ud.car, v.health, hero.hp, v.broken, hero.cash - ud.cash);
     }
     return !ud.hit;
+  }
+  static void tryGigs(int want) {
+    int got = 0, noStand = 0, noDoor = 0, shut = 0, hop = 0, calls = 0;
+    double most = 0, all = 0, slowPick = 0;
+    Rng q{77};
+    std::map<int, int> kinds;
+    const int as0 = gigs.as;
+    while (got < want && calls < 200000) {
+      const Lane &l = gMap.lane[q.i((int)gMap.lane.size())];
+      if (l.link || l.len < 40 || l.spd > 22) continue;
+      gEnv.hour = q.r(0, 24), gigs.as = 1 + got % 2;
+      const vec3 at = l.p[l.p.size() / 2];
+      if (hero.veh >= 0) cars.v[hero.veh].p = at + vec3{0, .3f, 0};
+      hero.p = at, gigs.find = Gigs::Find();
+      bool ok = false;
+      for (int k = 0; k < 3000 && !ok; k++, calls++) {
+        const double t0 = now();
+        const int step = gigs.find.step;
+        ok = gigs.seek();
+        const double dt = now() - t0;
+        if (gigs.job_.valid()) gigs.job_.wait();
+        all += dt, (step < 2 ? slowPick : most) = std::max(step < 2 ? slowPick : most, dt);
+      }
+      if (!ok) {
+        fprintf(stderr, "gigtry: nothing at %.0f %.0f by %.1f as %d\n", at.x, at.z, gEnv.hour, gigs.as);
+        got++;
+        continue;
+      }
+      const auto o = gigs.offer[0];
+      gigs.offer.clear(), got++, kinds[o.from.kind]++;
+      for (const auto *e : {&o.from, &o.to}) {
+        ::W.stream(e->road, {0, 0, 0}, true);
+        const char *bad = nullptr;
+        if (gigs.as == Gigs::DRIVER || !e->sells) {
+          const vec3 s = Gigs::stand(*e);
+          if (!Player::roomAt(s) || gTown.wet(s.x, s.z) || len(flat(s - e->road)) > 14 || fabsf(s.y - e->road.y) > 2.5f) bad = "nobody can wait at", noStand++;
+        }
+        if (gigs.as == Gigs::COURIER) {  // room before the door, within reach of E, and from there out to the street
+          const vec3 d = onLand(e->p), f = Player::freeNear(d, d.y + .5f);
+          if (!Player::roomAt(f) || len(flat(f - d)) > 2.6f || fabsf(f.y - d.y) > 2.4f || gTown.wet(f.x, f.z)) bad = "no room at the door", noDoor++;
+          else if (!walk(f, e->road, .6f)) walk(f, e->road, 1.3f) ? bad = "a jump on the way to", hop++ : (bad = "no way on foot to the door", shut++);
+        }
+        if (bad) fprintf(stderr, "gigtry: %s %s, kind %d, door %.1f %.1f road %.1f %.1f\n", bad, e->name.c_str(), e->kind, e->p.x, e->p.z, e->road.x, e->road.z);
+      }
+    }
+    std::string s;
+    for (auto &k : kinds) s += fmt(" %d:%d", k.first, k.second);
+    fprintf(stderr, "gigtry RESULT %d offers, %d nobody can wait, %d no room, %d with a jump, %d doors shut off; %d pieces, %.2f ms each, worst %.1f ms looking, %.1f ms for a way; from%s\n", got, noStand, noDoor, hop, shut, calls, all * 1000 / std::max(1, calls), slowPick * 1000, most * 1000, s.c_str());
+    gigs.as = as0;
+  }
+  static bool walk(vec3 a, vec3 b, float up) {  // half a metre at a time over free ground, no higher up at once than up
+    std::map<std::pair<int, int>, float> seen;
+    std::deque<std::pair<int, int>> q{{0, 0}};
+    seen[{0, 0}] = a.y;
+    while (!q.empty() && seen.size() < 60000) {
+      const auto [i, k] = q.front();
+      q.pop_front();
+      const vec3 p{a.x + i * .5f, seen[{i, k}], a.z + k * .5f};
+      if (len(flat(p - b)) < 4) return true;
+      for (auto [x, z] : {std::pair<int, int>{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+        if (seen.count({i + x, k + z})) continue;
+        vec3 n{a.x + (i + x) * .5f, 0, a.z + (k + z) * .5f};
+        n.y = W.ground(n.x, n.z, p.y + up).y;
+        if (n.y < p.y - 2 || !Player::roomAt(n) || len(flat(n - a)) > 120) continue;
+        seen[{i + x, k + z}] = n.y, q.push_back({i + x, k + z});
+      }
+    }
+    float best = 1e9f;
+    vec3 c = a;
+    for (auto &[k, y] : seen)
+      if (const vec3 q{a.x + k.first * .5f, y, a.z + k.second * .5f}; len(flat(q - b)) < best) best = len(flat(q - b)), c = q;
+    const vec3 on = c + norm(flat(b - c)) * .5f;
+    vec3 n, at{on.x, W.ground(on.x, on.z, c.y + up).y, on.z}, h = at;
+    const bool hit = W.collide(h, .27f, .42f, 1.6f, n);
+    fprintf(stderr, "gigtry: %zu steps, %.1f m short at %.1f %.1f; next %.2f up, solid %d, water %d, class %d\n", seen.size(), best, c.x, c.z, at.y - c.y, hit, waterY(at.x, at.z) > at.y, (int)gTown.at(at.x, at.z));
+    return false;
   }
   static void nudge(int id, float v) {
     cars.v[id].v = cars.v[id].fwd() * v;
@@ -950,7 +1029,7 @@ struct Take {
       const Shopping::Door *at = nullptr;
       shopping.mid.x = 1e9f, shopping.look_(hero.p);
       for (auto &d : shopping.door)
-        if (d.sells == (char)n[0] && (!at || len2(d.p - hero.p) < len2(at->p - hero.p))) at = &d;
+        if (d.sells == (char)n[0] && (n[2] <= 0 || d.week) && (!at || len2(d.p - hero.p) < len2(at->p - hero.p))) at = &d;
       if (!at) {
         printf("no such shop here\n");
         return;
@@ -990,6 +1069,12 @@ struct Take {
     } else if (c.what == "leave") {  // as LEAVE THIS WORLD; leave=1 cuts the line instead
       if (n[0] > 0) net.wire.hang(), net.wire.state = Wire::DOWN;
       else net.leave(false);
+    } else if (c.what == "hours") {  // of every shop about; n[0] m: only so near
+      shopping.mid.x = 1e9f, shopping.look_(hero.p);
+      int no;
+      for (auto &d : shopping.door)
+        if (const float l = len(flat(d.p - hero.p)); l < (n[0] > 0 ? n[0] : 150))
+          fprintf(stderr, "hours %.0f m %s %c: %s | %s\n", l, gTown.text(d.name), d.sells ? d.sells : '-', d.week ? d.week->now(gEnv.day, gEnv.hour).c_str() : gEnv.live || !Shopping::shut(d.sells, gEnv.hour, no) ? "not known, open" : "not known, closed", d.week ? d.week->all().c_str() : "");
     } else if (c.what == "cop") {  // a patrol car so far ahead
       const int i = cars.spawn(VK_POLICE, onLand(hero.p + yawDir(hero.yaw) * n[0] + vec3{-sinf(hero.yaw), 0, cosf(hero.yaw)} * n[1] + vec3{0, 1, 0}), hero.yaw, VM_SIM);
       if (i >= 0) put = i, cars.v[i].driver = DR_COP, cars.v[i].v = yawDir(hero.yaw) * n[2];
@@ -1151,14 +1236,57 @@ struct Take {
       gEnv.rain = n[0], gEnv.wet = n[1] > 0 ? n[1] : n[0];
     else if (c.what == "heat")
       n[0] > 0 ? police.crime(n[0], (int)n[0], hero.p, true) : police.clear();
-    else if (c.what == "raze") {  // as if shelled until nothing more falls: every building within n[0] m
+    else if (c.what == "gig") {
+      gigs.as = (int)n[0], gigs.nextT = 0, missions.restT = 0;
+      if (n[1] == 1) gigs.rating = 4.9f, gigs.drops = 20;
+      if (n[1] == 2) gigs.rating = 3;
+    } else if (c.what == "gigtwin") {
+      for (int k = 0; k < 9 && gigs.offer.size() == 1; k++) gigs.second();
+    } else if (c.what == "gigto" && gDash.goalOn && !gigs.job.empty()) {
+      const auto &o = gigs.job[gigs.job.size() > 1 && gigs.job[0].done];
+      const auto &q = gigs.aboard ? o.to : o.from;
+      ::W.stream(q.road, {0, 0, 0}, true);
+      if (n[1] > 0) {
+        player.toFoot(Player::freeNear(onLand(q.p + q.out * n[0]), q.p.y + 1), atan2f(-q.out.z, -q.out.x));
+        mcam.yaw = cam.yaw = hero.yaw;
+      } else if (hero.veh >= 0) {
+        Vehicle &v = cars.v[hero.veh];
+        float s;
+        const int l = gMap.nearest(q.road, &s, q.dir, false, 20);
+        vec3 d, p = l < 0 ? q.road : gMap.at(l, std::max(2.f, s - n[0]), &d);
+        if (l < 0) d = q.dir;
+        for (auto &e : cars.v)
+          if (e.on && e.id != v.id && len(e.p - p) < 9) cars.remove(e.id);
+        v.p = p + vec3{0, .3f, 0}, v.p.y = std::max(v.p.y, W.ground(p.x, p.z, p.y + 1).y + .2f), v.q = qaxis({0, 1, 0}, -atan2f(d.z, d.x)), v.v = v.w = {0, 0, 0};
+        mcam.yaw = cam.yaw = atan2f(d.z, d.x);
+      }
+    } else if (c.what == "gigtry") tryGigs((int)n[0]);
+    else if (c.what == "gigrow") {
+      std::map<std::string, int> k;
+      float pay = 0, way = 0;
+      gEnv.hour = n[0];
+      for (int i = 0; i < 40; i++) {
+        gigs.find = Gigs::Find();
+        for (int q = 0; q < 4000 && !gigs.seek(); q++)
+          if (gigs.job_.valid()) gigs.job_.wait();
+        if (gigs.offer.empty()) continue;
+        const auto &o = gigs.offer[0];
+        k[std::to_string(o.from.kind) + ">" + std::to_string(o.to.kind)]++, pay += o.pay, way += o.way;
+        if (i < 6) fprintf(stderr, "  %s, %s: %s > %s, %.1f km, $%ld, fetch %.0f m\n", o.who.c_str(), o.what.c_str(), o.from.name.c_str(), o.to.name.c_str(), o.way / 1000, o.pay, gigs.near_);
+      }
+      gigs.offer.clear();
+      std::string s;
+      for (auto &q : k) s += " " + q.first + ":" + std::to_string(q.second);
+      fprintf(stderr, "gigrow as %d by %d at %.1f: $%.1f, %.2f km each;%s\n", gigs.as, gigs.means(), n[0], pay / 40, way / 40000, s.c_str());
+    } else if (c.what == "raze") {  // as if shelled until nothing more falls: every building within n[0] m
       int fell = 0, stay = 0;
       std::set<int> ids;
       W.near(hero.p.x, hero.p.z, n[0], [&](int, const Solid &q) { return q.house >= 0 && (ids.insert(q.house), false); });
       for (int id : ids) (batter(id, hero.p, {1, 0, 0}, 0, 0, 1e4f, DR_NONE) ? fell : stay)++;
       fprintf(stderr, "raze: %d fell, %d stand\n", fell, stay);
     } else if (c.what == "wreck") {
-      if (put >= 0) cars.explode(put, DR_NONE);
+      if (n[0] == 2) cars.explode(hero.veh >= 0 ? hero.veh : gigs.last.i, DR_NONE);
+      else if (put >= 0) cars.explode(put, DR_NONE);
     } else if (c.what == "refill") {
       for (auto &q : traffic.spot) q.gone = -1e6f;
     } else if (c.what == "hp")
@@ -1245,6 +1373,39 @@ struct Take {
           v.v = d * c.n[0] + flat(p - v.p) * 4.f + vec3{0, v.v.y, 0}, v.health = 1;
           v.q = qbasis(norm(d), {0, 1, 0}), v.w = {0, 0, 0};
           mcam.yaw = atan2f(d.z, d.x);
+        } else if (c.what == "giglog") {
+          if (i % std::max(1, (int)(c.n[0] * 60)) == 0) {
+            fprintf(stderr, "gig t %.1f hp %.3f/%.3f soft %.1f as %d job %d phone %d offer %zu find %d/%d job %zu aboard %d clock %.0f stars %.2f rating %.2f trips %d+%d $%ld cash %ld act %d heat %.1f karma %.1f task %s", t, hero.veh >= 0 ? cars.v[hero.veh].health : 0, gigs.hp, gigs.soft, gigs.as, missions.cur == Missions::GIG, (int)gigs.row.size(), gigs.offer.size(), gigs.find.step, gigs.find.tries, gigs.job.size(), gigs.aboard, gigs.clock,
+                    gigs.stars, gigs.rating, gigs.rides, gigs.drops, gigs.earned, hero.cash, missions.act[0].on, hero.heat, karma.v, gDash.task.c_str());
+            for (auto &o : gigs.job) fprintf(stderr, " [%s $%ld heat %.2f shape %.2f done %d]", o.what.c_str(), o.pay, o.heat, o.shape, o.done);
+            for (auto &o : gigs.offer) fprintf(stderr, " (%s: %s > %s $%ld %.0f m)", o.who.c_str(), o.from.name.c_str(), o.to.name.c_str(), o.pay, o.way);
+            fprintf(stderr, " tip %s big %s line %s\n", gDash.tipT > 0 ? gDash.tip.c_str() : "", gDash.big.empty() ? "" : (gDash.big.front().a + ", " + gDash.big.front().b).c_str(), gDash.line.empty() ? "" : gDash.line.front().text.c_str());
+          }
+        } else if (c.what == "gigrun") {
+          if (hero.veh < 0 || !gDash.goalOn || missions.cur != Missions::GIG) continue;
+          Vehicle &v = cars.v[hero.veh];
+          static std::vector<vec3> w;
+          static vec3 to;
+          static size_t k = 0;
+          const vec3 end = gigs.job.empty() ? gDash.goal : gigs.aboard ? gigs.job[gigs.job.size() > 1 && gigs.job[0].done].to.road : gigs.job[0].from.road;
+          if (len(end - to) > 1 || w.empty() || !c.done) w = gMap.route(v.p, end, v.fwd()), to = end, k = 1;
+          const float left = len(flat(end - v.p)), hand = c.n[1] > 0 ? 9 + len(v.v) * .5f : 3;
+          while (k + 1 < w.size() && len(flat(w[k] - v.p)) < hand) k++;
+          if (k >= w.size()) continue;
+          const float top = std::min(c.n[0], sqrtf(std::max(0.f, 2 * 3.f * (left - 3))));
+          const vec3 d = norm(flat(w[k] - v.p) + vec3{1e-4f, 0, 0});
+          if (c.n[1] > 0) {
+            const vec3 f = norm(flat(v.fwd()));
+            const float off = f.x * d.z - f.z * d.x, slow = std::min(top, 5 + 9 * std::max(0.f, dot(f, d) - .55f) / .45f * 2);
+            want[K_RIGHT] = off > .05f + (i % 6) * .03f, want[K_LEFT] = off < -.05f - (i % 6) * .03f;
+            want[K_UP] = dot(v.v, f) < slow, want[K_DOWN] = dot(v.v, f) > slow + 1.2f || (left < 6 && dot(v.v, f) > .4f);
+          } else if (top > .5f) {
+            v.v = d * top + vec3{0, std::min(0.f, v.v.y), 0}, v.w = {0, 0, 0};
+            v.q = qlerp(v.q, qbasis(d, {0, 1, 0}), .2f);
+            if (Bike &b = gBikes[hero.veh]; v.s().cls != VC_CAR && b.gen == v.gen) b.s = top, b.lastV = v.v;
+          } else
+            v.v = {0, v.v.y, 0};
+          mcam.yaw = lerpAng(mcam.yaw, v.yaw(), .05f);
         } else if (c.what == "parked") {  // as gather() draws them
           struct Was {
             bool on;
