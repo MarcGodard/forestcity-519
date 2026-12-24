@@ -379,6 +379,7 @@ struct WalkNet {
         if (v.size() > 1 && e.n[0] >= 0 && f.n[1] >= 0 && len(node[e.n[0]].p - node[f.n[1]].p) < 26) join(e.n[0], f.n[1], TOWN, -.4f, .4f);
         if (v.size() == 2 && !lit) continue;
         if (e.n[0] < 0 || e.n[1] < 0) continue;
+        if (lit && gTown.uncrossed(gTown.road[e.road], Kit::Way(gTown.road[e.road].p).len_)) continue;  // nothing is painted there either
         const int l = join(e.n[0], e.n[1], CROSS, -1.1f, 1.1f);
         if (l >= 0 && lit)
           for (int q : {l, l + 1}) link[q].nd = (int)k, link[q].ph = e.ph;

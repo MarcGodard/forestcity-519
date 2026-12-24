@@ -661,8 +661,7 @@
         const Junction &j = e ? B : A;
         if (!j.signal && !(r.core() && j.in.size() > 2)) continue;
         if (L < j.rx + 10 || j.rx < 1) continue;  // where only two roads meet nobody crosses
-        if (A.signal && B.signal && L < 45 && len(gTown.node[r.n0].group - gTown.node[r.n1].group) < 26) continue;  // lies inside of one wide crossing
-        if (!r.back && r.fwd == 1 && r.rank == 3 && !*gTown.text(r.name)) continue;  // a right turn behind an island: nobody crosses at its ends
+        if (gTown.uncrossed(r, L)) continue;
         const TownRun z = spot(e ? L - j.rx - 2.6f : j.rx + 2.6f, 0);
         if (!here_(z.p)) continue;
         if (gTown.node[e ? r.n1 : r.n0].lines) {

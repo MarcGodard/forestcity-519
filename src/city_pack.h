@@ -622,6 +622,11 @@ struct Town {
   vec3 onLand(vec3 p) const { return {p.x, p.y + land(p.x, p.z), p.z}; }
   float lift(vec3 p) const { return lift(p.x, p.z); }
   float waterAt(float x, float z) const { return grid(hill, x, z) - grid(deep, x, z); }
+  // Of the crossings at its ends none is there: a short piece inside of one wide crossing, or a right turn behind an island. L: metres of road. Paint and people go by this.
+  bool uncrossed(const TownRoad &r, float L) const {
+    const Node &a = node[r.n0], &b = node[r.n1];
+    return (a.signal && b.signal && L < 45 && len(a.group - b.group) < 26) || (!r.back && r.fwd == 1 && r.rank == 3 && !*text(r.name));
+  }
   vec3 up(vec3 p) const { return {p.x, p.y + lift(p), p.z}; }
   // Normal as light should see it: no creases.
   vec3 shine(float x, float z) const {
