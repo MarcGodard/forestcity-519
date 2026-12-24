@@ -62,6 +62,7 @@ ok("silent install", r.returncode == 0 and holds("0.1") and os.path.exists(MENU)
 print("note: Apps shows", [listed(n) for n in ("DisplayName", "DisplayVersion", "Publisher", "UninstallString")])
 r = go(f"{M}/setup1.exe", "/S", "/DESKTOP"); ok("again, with an icon on the desktop", r.returncode == 0 and os.path.exists(ICON), ICON)
 s = play(UPDATE_YES="1")
+if os.path.exists(f"{AT}/.update"): time.sleep(4); print("note: the old files went only at the next start"); play()  # Windows still held them
 ok("update from its new home", s == ["running 0.1", "offer 0.2", "running 0.2", "no offer"] and holds("0.2") and os.path.exists(f"{AT}/Uninstall.exe") and os.path.exists(f"{AT}/new-in-0.2.txt") and not os.path.exists(f"{AT}/.update"), s)
 ok("Apps shows the new version", listed() == "0.2", listed())
 r = go(f"{M}/setup1.exe", "/S"); ok("an older setup does not go over it", r.returncode == 3 and holds("0.2"), r.returncode)
