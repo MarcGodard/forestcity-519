@@ -1519,7 +1519,7 @@ struct ModeCam {
                                        : sp > 4 ? .5f
                                                 : 0.f),
               d = wrapPi(a - yaw), q = 3.0f * dt;
-        yaw = wrapPi(yaw + clampf(d * (1 - expf(-(tumble ? 1.8f : 2.2f + sp * .10f) * dt)), -q, q));
+        yaw = wrapPi(yaw + clampf(d * (1 - expf(-(tumble ? 1.8f : cycle ? 1.9f : 2.2f + sp * .10f) * dt)), -q, q));
         pitch = damp(pitch, cycle ? .11f : bike ? .15f : .13f + big * .012f + (fitted ? .025f : 0), 2, dt);
       }
       D = (cycle ? 3.1f : bike ? 3.3f : fitted ? 3.35f + CUT[vs->kind].half.x * 1.25f : 3.0f + big * 1.25f) * (mode == 1 ? 1.65f : 1);
@@ -1528,7 +1528,7 @@ struct ModeCam {
       if (flies(vs->kind)) D += 5.5f;
       wantFov = 1.04f + .16f * smooth(4, 19, sp) + .20f * smooth(16, 48, sp);  // speed is felt at the edges of the picture, in town too
       D *= 1 - .10f * smooth(8, 48, sp);
-      if (bike) wantRoll = vs->lean * (cycle ? .16f : .38f);
+      if (bike && !cycle) wantRoll = vs->lean * .38f;
       vy = yaw;
       if (player.lookBack) vy = s.heading + (revT > .8f ? 0 : PI);
       hood = mode >= 2 && !ended;
