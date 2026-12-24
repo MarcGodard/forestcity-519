@@ -21,6 +21,9 @@ struct SaveData {
   float gigStars = Gigs::FIRST;  // the phone's work, see gigs.h
   int gigRides = 0, gigDrops = 0;
   long gigPaid = 0;
+  long bank[2] = {}, bankNew[2] = {}, bankEver = 0;  // see bank.h
+  int bankOwn = 0, bankReal = 0, bankLuck = 0, bankWeek[Bank::WEEK] = {}, bankDays = 0;
+  float bankRest = 0;
   bool settled = false;  // has been asked where he wants to live
   int kinds = VK_N;  // how many there were when it was written
   Person person;
@@ -39,6 +42,15 @@ struct SaveData {
   void each(V &v) {
     v.set("jobs", jobs, DEF_N);
     v.num("cash", cash, 0, 999999999);
+    v.row("bank", bank, 2, 0, Bank::MOST);
+    v.row("bank_new", bankNew, 2, -2. * Bank::MOST, 2. * Bank::MOST);
+    v.num("bank_ever", bankEver, -2. * Bank::MOST, 2. * Bank::MOST);
+    v.num("bank_date", bankOwn, 0, 99999);
+    v.num("bank_real_date", bankReal, 0, 99999);
+    v.num("bank_rest", bankRest, 0, Bank::PLAY * Bank::WEEK);
+    v.num("bank_luck", bankLuck, 0, 2147483647);
+    v.row("bank_week", bankWeek, Bank::WEEK, Bank::LOW, Bank::HIGH);
+    v.num("bank_days", bankDays, 0, 99999);
     v.num("seconds", secs, 0, 1e9);
     v.num("kinds", kinds, 0, 99);
     v.cars("rides", rides);
@@ -213,7 +225,7 @@ struct Saves {
   std::string dir, last, lastIdle;
   SaveData held;
   float hour = -1, t = 0, due = -1, markT = 9;
-  std::array<long, 12> seen{};  // off: nothing is read or written, as in every test that does not ask for it. on: a game is running. held: the last game that
+  std::array<long, 13> seen{};  // off: nothing is read or written, as in every test that does not ask for it. on: a game is running. held: the last game that
                                 // is safe. ours: that is this one, or there was none. lost: the last try to write has failed
   std::thread pen;
   std::atomic<bool> busy{false};
@@ -339,7 +351,7 @@ struct Saves {
   void keep(SaveData &d) const;
   void options() const;
   void apply(const SaveData &d);
-  std::array<long, 12> marks() const;  // 83_progress.inc, once the menus are known
+  std::array<long, 13> marks() const;  // 83_progress.inc, once the menus are known
   void resume() {
     apply(held);
     start(true);
@@ -362,6 +374,7 @@ struct Saves {
     i.secs = 0;
     i.hour = 0;
     i.day = 0;
+    i.bankRest = 0;
     const std::string s = text(d), idle = text(i);
     if (s == last || (!loud_ && idle == lastIdle)) return true;
     if (pen.joinable()) pen.join();

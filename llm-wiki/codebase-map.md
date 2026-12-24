@@ -69,6 +69,7 @@ Trust the files over this table when they disagree.
 | `src/player.h` | 14 | the player on foot, swimming, climbing, fighting, entering vehicles (≈5,200 lines) |
 | `src/wildlife.h` | — | geese of the river parks, squirrels, the December lights in Victoria Park, the player and a train; the birds sit behind the pigeons in `Snap::bird` |
 | `src/replay.h` | 15 | every tick recorded; Z replays; cameras |
+| `src/collection.h` | — | collection day: bags, green bins and blue boxes at the kerb, the two trucks that fetch them and their crews |
 | `src/traffic.h` | 16 | road traffic: who appears where, which are real cars, junctions |
 | `src/places.h` | 17 | pickups, lost tapes, stunt jumps, spray shops, stalls |
 | `src/karma.h` | 17b | what the town thinks of the player (-100..100, city packs only), the crimes that lower it, his clothes by it |
@@ -83,6 +84,7 @@ Trust the files over this table when they disagree.
 | `src/hud.h` | 20 | everything drawn over the picture during play |
 | `src/gps.h` | 20b | the next turn over the round map: read off the lanes of the route that `Chart::routing` finds |
 | `src/city_plan.h` | 21 | the whole-city map drawing (M) |
+| `src/bank.h` | 21a | the bank: savings and an investment, what a day of the bank is, its page (opened by `Shopping::teller` through `Front::openBank`). Its doors are the bank chains of the pack (`Shopping::bank`, sells `m`); the list in `Bank::all()` is only for the map, made with the script word `bank=-1` |
 | `src/homes.h` | 21b | houses for sale: price, listing card, buying, sleeping there, sold signs, where his car waits; moving to any dwelling from the big map (H) |
 | `src/work.h` | - | places that give work by the shift: where, open when, what they pay; two a day alone, one in 20 real minutes among others |
 | `src/casino.h` | 11d | slots, blackjack and roulette in the casino hall, for the money in his pocket |

@@ -847,7 +847,7 @@ struct Places {
     breakage(dt);
     flying(dt);
   }
-  // Parking meters and pay phones are full of quarters. Breaking a lot in a short time is an art form.
+  // A few quarters in parking meters and pay phones, and a bonus for wrecks in a row.
   void breakage(float dt) {
     rageT = std::max(0.f, rageT - dt);
     if (rageT <= 0 && rage) {
@@ -864,8 +864,8 @@ struct Places {
         int k = q.kind;
         bool his = e.by == 0 || len2(flat(e.p - hero.p)) < 100;
         if (!his) continue;
-        int n = k == PR_METER                                                        ? 3
-                : k == PR_PHONE                                                      ? 4
+        int n = k == PR_METER                                                        ? 1
+                : k == PR_PHONE                                                      ? 2
                 : k == PR_NEWSBOX || k == PR_NEWS2 || k == PR_NEWS3 || k == PR_NEWS4 ? 1
                 : k == PR_TOLLARM                                                    ? 2
                 : k == PR_HOTDOG || k == PR_CART                                     ? 3
@@ -873,7 +873,7 @@ struct Places {
         for (int i = 0; i < n && coins.size() < 60; i++)
           coins.push_back({q.p + vec3{0, .9f, 0}, vec3{r.r(-1.6f, 1.6f), r.r(2, 4), r.r(-1.6f, 1.6f)}, (long)r.i(6) + (k == PR_PHONE ? 4 : 2), 0});
         rage++;
-        rageSum += 15 + 5 * std::min(rage, 20);
+        rageSum += 3;  // a street of signs must not pay better than work
         rageT = 6;
       } else if (e.type == EV_WRECKED && e.by == 0) {
         rage++;

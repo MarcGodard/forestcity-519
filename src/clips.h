@@ -185,6 +185,7 @@ struct ClipTape {
   std::vector<std::pair<int, Fx::Mark>> mark;
   std::vector<Audio::Note> note;
   std::vector<Traffic::Spot> spot;
+  std::vector<Rounds::Set> bins;  // those further off than a Snap goes
   std::vector<float> recT;
   std::vector<std::vector<Traffic::FarS>> rec;
 
@@ -250,7 +251,7 @@ struct ClipTape {
     tvec(v, call), tpod(v, asked), tpod(v, marked), tpod(v, notes), tpod(v, recN), tpod(v, filling);
     mark.resize(v.count(mark.size(), sizeof(Fx::Mark)));
     for (auto &q : mark) tpod(v, q.first), tpod(v, q.second);
-    tvec(v, note), tvec(v, spot), tvec(v, recT);
+    tvec(v, note), tvec(v, spot), tvec(v, bins), tvec(v, recT);
     rec.resize(v.count(rec.size(), 8));
     for (auto &q : rec) tvec(v, q);
   }
@@ -281,6 +282,7 @@ struct ClipTape {
     for (auto &q : ads.board)
       if (q.down) hung.down.push_back(q.p), broken.push_back({PR_BB_FRAME + q.kind, -1e9f, q.p});
     spout = fx.spout;
+    bins = rounds.set;
     me = player.look;
     std::copy(police.faces, police.faces + 64, faces);
     asked = fx.asked, marked = fx.marked, notes = snd.notes, recN = traffic.recN, filling = fx.filling;
@@ -430,6 +432,7 @@ struct ClipTape {
     snd.notes = snd.told = (long)note.size();
     snd.music = music, snd.station = ST_OFF;  // the game's own tape at most, never a real station
     traffic.spot = spot;
+    rounds.set = bins;
     hang();
     traffic.rec.assign(Traffic::FAR_N, {}), traffic.recT.assign(Traffic::FAR_N, -1e9f);
     traffic.recN = (long)rec.size();

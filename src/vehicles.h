@@ -35,8 +35,12 @@ static inline float tankOf(int kind) {  // litres
 static const vec3 MEDIC{231 / 255.f, 236 / 255.f, 233 / 255.f};
 // And a snowplough is a truck in this one: blade, sander and amber lamp come with it (CarArt::plough).
 static const vec3 PLOUGH{236 / 255.f, 121 / 255.f, 26 / 255.f};
+// The two that come on collection days, see collection.h: a truck without its box (CarArt::bare) under a body that packs. White takes garbage and green bins, each through its own opening, the green one blue boxes.
+static const vec3 HAULER[2] = {{232 / 255.f, 235 / 255.f, 230 / 255.f}, {40 / 255.f, 107 / 255.f, 68 / 255.f}};
+static inline int hauls(int kind, vec3 col) { return kind != VK_TRUCK ? 0 : len(col - HAULER[0]) < .004f ? 1 : len(col - HAULER[1]) < .004f ? 2 : 0; }  // 0 neither
 static inline bool ploughs(int kind, vec3 col) { return kind == VK_TRUCK && len(col - PLOUGH) < .004f; }
 static inline bool medic(int kind, vec3 col) { return kind == VK_VAN && len(col - MEDIC) < .004f; }
+static const vec3 HAUL_AXIS{-3.02f, 2.42f, 0};  // where the blade of a garbage truck hangs
 static inline bool armoured(int kind) { return kind == VK_TANK || kind == VK_LAV; }
 static inline bool shelled(int kind) { return kind < VK_SPORTBIKE || kind == VK_LAV; }  // made of the meshes of CarArt, not of BikeArt
 static inline bool noCabin(int kind) { return (kind >= VK_TANK && kind <= VK_PLANE) || kind == VK_LAV; }  // nobody is seen inside, and nothing of the usual car is drawn
@@ -356,6 +360,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   float heap[4] = {}, slick = 1;  // how far snow lifts each wheel; share of a dry road's grip under them all, 1 outside winter
   float kerb[4] = {};  // height of the ground under the middle of each wheel at the last tick
   float aim = 0, tilt = 0, recoil = 0, loadT = 0, run[2] = {};  // a tank: turret and gun from straight ahead, how far the gun is thrown back, seconds until it is loaded, metres each track has run
+  int crew[2] = {};  // of a garbage truck: who rides on its steps, in gWardrobe and one more; 0 nobody
   float jolt = 0;  // shake owed to the one at the wheel
   uint8_t rolled = 0;  // wheels for which that is known
   vec3 mark[4];
@@ -366,7 +371,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
         stuck = 0;  // boil: seconds of steam left in a burst radiator, below 0 once it is empty; stuck: seconds a horn goes on by itself after a crash
   const VehSpec &s() const { return VEH[kind]; }
   bool wails() const { return kind == VK_POLICE || medic(kind, col); }
-  const char *name() const { return medic(kind, col) ? "Ambulance" : ploughs(kind, col) ? "Snowplow" : VEH[kind].name; }
+  const char *name() const { return medic(kind, col) ? "Ambulance" : ploughs(kind, col) ? "Snowplow" : hauls(kind, col) == 1 ? "Garbage truck" : hauls(kind, col) ? "Recycling truck" : VEH[kind].name; }
   vec3 dir(vec3 a) const { return qrot(q, a); }
   vec3 at(vec3 a) const { return p + qrot(q, a); }
   vec3 fwd() const { return qrot(q, {1, 0, 0}); }
@@ -1777,6 +1782,7 @@ struct CarBuild {
   // Part of CarBuild: each function dresses one shell. Dimensions in metres; axles, wheels and overall size come from VEH[].
   Finish inner = S(0x6a655c, M_CLOTH, .9f), seatF = S(0x3a3c40, M_CLOTH, .8f);
   bool hasLid[2] = {true, true};
+  bool bare = false;  // a truck with nothing on its frame, see CarArt::hauler
 
   static CarDef defOf(int k) {
     CarDef d;
@@ -3127,6 +3133,7 @@ struct CarBuild {
     }
     // the box: panels, corner posts, roll-up door, lights
     const float x0 = -3.72f, x1 = 1.12f, y0 = 1.02f, y1 = 3.16f, z1 = 1.13f;
+    if (!bare) {
     m.st = white;
     for (float q_ : {-1.f, 1.f}) {
       Pen k(&o.body);
@@ -3164,6 +3171,7 @@ struct CarBuild {
       }
       o.pivot[VP_TRUNK] = {x0, y1, 0};
     }
+    }
     Mesh &rb = o.part[VP_BUMP_R];
     MB b_(&rb);
     b_.st = steel;
@@ -3191,6 +3199,7 @@ struct CarBuild {
       lens(.83f, .05f, 0xc46a12, o.lit[q_ < 0 ? LT_IND_L : LT_IND_R], 0xff9a1e, .3f);
       lens(.72f, .045f, 0xc9ced0, o.lit[LT_REV], 0xf4f8ff, .25f);
       for (float x : {x0 - .055f, x1 + .055f}) {
+        if (bare) break;
         bool r = x < 0;
         m.st = S(r ? 0x9a1016 : 0xc46a12, M_PLAIN, .15f);
         m.box({x, y1 - .03f, q_ * .95f}, {.008f, .018f, .04f});
@@ -3891,7 +3900,7 @@ struct CarBuild {
     }
     if (kind == VK_TRUCK) {
       m.st = S(0xf6f4ee, M_CARPAINT, .5f);
-      m.bbox({-3.72f, 1.02f, -1.13f}, {1.12f, 3.16f, 1.13f});
+      if (!bare) m.bbox({-3.72f, 1.02f, -1.13f}, {1.12f, 3.16f, 1.13f});
       m.st = S(0x1a1b1d, M_PLAIN, .8f);
       m.bbox({-3.6f, .7f, -.45f}, {1.4f, 1.02f, .45f});
       for (float z : {-.95f, .95f}) m.box({s.axR, .44f, z}, {.38f, .4f, .2f});
@@ -4309,8 +4318,10 @@ struct CarArt {
     GpuMesh body, guts, wheel, part[VP_N];
   } husk[VK_N];  // burnt out: bare, rusting metal and ash
   Lod lod[VK_N][2];
-  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, gauge, tank[5], lav[2][5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], plough[2], crack[VK_N][8], shard[VK_N][8],
+  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, gauge, tank[5], lav[2][5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], plough[2], haul[2][3], crack[VK_N][8], shard[VK_N][8],
       sitter[2][CREW], crew;
+  Lod bareLod[2];
+  GpuMesh bareFar, bareMid;  // of a truck without its box
   Mesh shape[VK_N];  // mids: the middle version with glass and wheels baked in, one draw per car. sitter[0] holds a steering wheel, [1] rides along; crack,
                      // shard: windscreen, rear, left, right, then the four door windows
   vec3 pivot[VK_N][VP_N], mid[VK_N][VP_N],
@@ -4372,6 +4383,78 @@ struct CarArt {
     m.bbox({-4.02f, .62f, -.35f}, {-3.74f, 1.02f, .35f});
     m.cyl({-3.95f, .40f, 0}, {-3.95f, .46f, 0}, .27f, .27f, 12, true);
     m.cyl({-3.95f, .46f, 0}, {-3.95f, .64f, 0}, .04f, .04f, 6, true);
+  }
+  // The body of a rear loader: a smooth box, and behind it the hopper, open at the back, with two steps for the crew. part 1: the blade that sweeps through the hopper, about HAUL_AXIS; 2: the lamp alight.
+  static void hauler(Mesh &d, int type, int part) {
+    MB m(&d);
+    const float x1 = 1.12f, xt = -2.42f, y0 = .92f, y1 = 3.18f, z1 = 1.12f, lampX = .72f;
+    const auto both = [&](vec3 a, vec3 b, vec3 c, vec3 e) { m.quad(a, b, c, e), m.quad(e, c, b, a); };
+    if (part == 2) {
+      m.st = S(0xffa010, M_GLOW, .4f, .8f);
+      m.cyl({lampX, y1 + .06f, 0}, {lampX, y1 + .22f, 0}, .10f, .08f, 10, true);
+      return;
+    }
+    if (part == 1) {
+      m.st = S(0x4c4e50, M_METAL, .55f, 0, .4f);
+      m.box({-.05f, -.48f, 0}, {.035f, .50f, 1.02f});
+      m.box({-.13f, -.96f, 0}, {.09f, .03f, 1.02f});
+      for (float z : {-.7f, 0.f, .7f}) m.box({.03f, -.48f, z}, {.05f, .46f, .03f});
+      return;
+    }
+    const Finish coat = S(0xffffff, M_CARPAINT, .35f), worn = S(0x3c3d3e, M_PLAIN, .7f), steel = S(0x1a1b1d, M_PLAIN, .8f);
+    m.st = coat;
+    m.roundBox({(x1 + xt) * .5f, (y0 + y1) * .5f, 0}, {(x1 - xt) * .5f, (y1 - y0) * .5f, z1 - .03f}, .10f);
+    for (float x : {x1 - .06f, xt + .05f}) m.roundBox({x, (y0 + y1) * .5f, 0}, {.05f, (y1 - y0) * .5f + .015f, z1}, .02f);
+    for (float z : {-1.f, 1.f}) m.roundBox({(x1 + xt) * .5f, y0 + .08f, z * (z1 - .03f)}, {(x1 - xt) * .5f, .07f, .035f}, .015f);
+    // the hopper: two cheeks, a closed hood above, a sill below
+    static const vec2 side[] = {{-2.40f, .80f}, {-3.36f, .80f}, {-3.74f, 1.04f}, {-3.74f, 1.36f}, {-3.44f, 2.50f}, {-2.92f, 3.12f}, {-2.40f, 3.12f}};
+    const int n = 7;
+    for (float z : {-1.f, 1.f}) {
+      const float out = z * z1, in = z * (z1 - .07f);
+      const auto P = [&](int i, float w) { return vec3{side[i % n].x, side[i % n].y, w}; };
+      m.st = coat;
+      for (int i = 1; i + 1 < n; i += 2) {
+        const vec3 a = P(0, out), b = P(i, out), c = P(i + 1, out), e = P(std::min(i + 2, n - 1), out);
+        z > 0 ? m.quad(e, c, b, a) : m.quad(a, b, c, e);
+      }
+      m.st = worn;
+      for (int i = 1; i + 1 < n; i += 2) {
+        const vec3 a = P(0, in), b = P(i, in), c = P(i + 1, in), e = P(std::min(i + 2, n - 1), in);
+        z > 0 ? m.quad(a, b, c, e) : m.quad(e, c, b, a);
+      }
+      m.st = coat;
+      both(P(3, in), P(3, out), P(4, out), P(4, in));  // the edge of the cheek beside the opening
+      m.st = S(0xd8b016, M_PLAIN, .5f);
+      m.cyl({-3.80f, 1.50f, z * (z1 + .03f)}, {-3.56f, 2.32f, z * (z1 + .03f)}, .018f, .018f, 6, true);  // what they hold on to
+      for (float t : {0.f, 1.f}) m.cyl(lerp(vec3{-3.80f, 1.50f, z * (z1 + .03f)}, vec3{-3.56f, 2.32f, z * (z1 + .03f)}, t), lerp(vec3{-3.68f, 1.50f, z * (z1 - .02f)}, vec3{-3.46f, 2.32f, z * (z1 - .02f)}, t), .016f, .016f, 5, true);
+      m.st = steel;
+      m.bbox({-4.16f, .40f, std::min(z * .60f, z * 1.10f)}, {-3.76f, .44f, std::max(z * .60f, z * 1.10f)});  // the step
+      for (float w : {.66f, 1.04f}) m.cyl({-3.70f, .74f, z * w}, {-4.08f, .44f, z * w}, .02f, .02f, 5, true);
+      m.st = S(0x9a9ca0, M_METAL, .35f, 0, .7f);
+      m.cyl({-2.62f, 3.16f, z * .72f}, {-3.30f, 2.76f, z * .72f}, .055f, .055f, 8, true);  // rams
+      m.st = S(0xc02a20, M_PLAIN, .3f);
+      m.box({-3.18f, 2.93f, z * .92f}, {.05f, .05f, .07f});
+    }
+    const auto sill = [&](vec2 a, vec2 b, float w) { both({a.x, a.y, -w}, {a.x, a.y, w}, {b.x, b.y, w}, {b.x, b.y, -w}); };
+    m.st = coat;
+    sill(side[4], side[5], z1), sill(side[5], side[6], z1), sill(side[1], side[2], z1), sill(side[2], side[3], z1);
+    m.st = worn;
+    sill(side[3], {-3.30f, .98f}, z1 - .07f), sill({-3.30f, .98f}, {-2.62f, .94f}, z1 - .07f), sill({-2.62f, .94f}, {-2.62f, 2.52f}, z1 - .07f), sill({-2.62f, 2.52f}, side[4], z1 - .07f);
+    if (type == 0) {
+      m.st = S(0x2f7a3c, M_PLAIN, .6f);  // what is right of it goes to the compost
+      m.bbox({-3.70f, 1.34f, .40f}, {-3.36f, 2.44f, .45f});
+    }
+    m.st = S(0xe8c21a, M_PLAIN, .5f);
+    for (int i = -4; i < 5; i++) m.box({-3.745f, 1.20f, i * .24f}, {.004f, .05f, .06f});
+    m.st = S(0x1c1d20, M_PLAIN, .5f);
+    m.cyl({lampX, y1 - .02f, 0}, {lampX, y1 + .06f, 0}, .12f, .12f, 10, true);
+    m.st = S(0xa05808, M_PLAIN, .25f);
+    m.cyl({lampX, y1 + .06f, 0}, {lampX, y1 + .21f, 0}, .09f, .07f, 10, true);
+    m.st = S(0xffffff, M_SIGN, .4f);
+    for (float z : {-1.f, 1.f}) {
+      const float l = z > 0 ? -2.2f : .95f, r = z > 0 ? .95f : -2.2f, w = z * (z1 - .022f);
+      m.quadUV({l, 1.45f, w}, {r, 1.45f, w}, {r, 2.65f, w}, {l, 2.65f, w}, CarSigns::haul[type]);
+    }
   }
   static void ambulance(Mesh &d, int part) {
     MB m(&d);
@@ -4569,6 +4652,8 @@ struct CarArt {
       gauge.upload(m);
       for (int i = 0; i < 3; i++) m.clear(), ambulance(m, i), medic[i].upload(m);
       for (int i = 0; i < 2; i++) m.clear(), ploughGear(m, i), plough[i].upload(m);
+      for (int i = 0; i < 6; i++) m.clear(), hauler(m, i / 3, i % 3), haul[i / 3][i % 3].upload(m);
+      stripped();
       auto up = [&](int i, auto f) {
         Mesh t;
         f(t);
@@ -4607,6 +4692,49 @@ struct CarArt {
       CarBuild::flag(b, mTrans({0, 0, .0015f}), .305f, .152f, CarSigns::plate[i], .01f);
       plate[i].upload(m);
     }
+  }
+  void stripped() {  // the truck once more, as in init(), without its box
+    const int k = VK_TRUCK;
+    const CarDef d = CarBuild::defOf(k);
+    for (int l = 0; l < 2; l++) {
+      CarModel m;
+      CarBuild b(k, l, d, m);
+      b.bare = true;
+      b.build();
+      if (gTown.on) m.fit(gFit[k]);
+      m.body = road(m.body, VEH[k].wheelR);
+      Mesh w = m.body, p;
+      bareLod[l].body.upload(m.body);
+      for (int i = 0; i < VP_N; i++) {
+        if (Mesh a = road(m.part[i], VEH[k].wheelR); !a.i.empty()) bareLod[l].part[i].upload(a), addMesh(w, a);
+        if (!m.pane[i].i.empty()) bareLod[l].pane[i].upload(m.pane[i]), addMesh(p, m.pane[i]);
+      }
+      for (int i = 0; i < 4; i++)
+        if (!m.dpane[i].i.empty()) bareLod[l].dpane[i].upload(m.dpane[i]), addMesh(p, m.dpane[i]);
+      bareLod[l].whole.upload(w);
+      if (!p.i.empty()) bareLod[l].glass.upload(p);
+      if (!l) continue;
+      addMesh(w, p);
+      Mesh one;
+      buildWheel(one, VEH[k].wheelR, VEH[k].wheelW, WS_TRUCK, 1);
+      for (int i = 0; i < 4; i++) {
+        Mesh t = one;
+        const vec3 h = hub(k, i, SUSP_REST);
+        for (auto &v : t.v) {
+          if (!(i & 1)) v.p.x = -v.p.x, v.p.z = -v.p.z, v.n.x = -v.n.x, v.n.z = -v.n.z;
+          v.p += h;
+        }
+        addMesh(w, t);
+      }
+      bareMid.upload(w);
+    }
+    CarModel f;
+    CarBuild b(k, 1, d, f);
+    b.bare = true;
+    Mesh q;
+    b.silhouette(q);
+    if (gTown.on) CarModel::fit(q, gFit[k]);
+    bareFar.upload(q);
   }
   static Mesh printed(Mesh a, bool across, vec4 uv) {  // a pane as a carrier for printed cracks
     vec3 lo = a.v[0].p, hi = lo;
@@ -4931,6 +5059,16 @@ enum PoseKind {
   PK_FALLEN,
   PK_ENTER
 };  // NpcS::pose. RAGDOLL: a = index into Snap::rag
+struct BinS {
+  vec3 p;
+  float yaw = 0, tilt = 0;
+  int kind = -1;
+};  // something put out for collection: kind as Refuse in collection.h, -1 nothing
+struct HouseS {
+  uint32_t id = 0;
+  BinS it[6];
+};  // what stands before one house; id 0: no house
+static const int HOUSE_N = 40;
 struct Snap {
   float t = 0, hour = 17, rail = 17;  // rail: the hour trains go by, see Env
   Skel sk;
@@ -4945,6 +5083,7 @@ struct Snap {
   VehS veh_[VEH_MAX];
   DebS deb[DEB_N];
   RagS rag[RAG_ALL];
+  HouseS house[HOUSE_N];
   FarS far[FAR_N];
   LawS law;
 };
@@ -4991,6 +5130,13 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
       z.petPh = lerp(x.petPh, y.petPh, k);
     }
   }
+  for (int i = 0; i < HOUSE_N; i++) {
+    const HouseS &x = a.house[i], &y = b.house[i];
+    o.house[i] = n.house[i];
+    if (!x.id || x.id != y.id) continue;
+    for (int k = 0; k < 6; k++)
+      if (const BinS &p = x.it[k], &q = y.it[k]; p.kind >= 0 && q.kind >= 0 && len(p.p - q.p) < 3) o.house[i].it[k].p = lerp(p.p, q.p, t), o.house[i].it[k].tilt = lerp(p.tilt, q.tilt, t);
+  }
   for (int i = 0; i < FAR_N; i++) {
     const FarS &x = a.far[i], &y = b.far[i];
     o.far[i] = y;
@@ -5014,6 +5160,7 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
     for (int k = 0; k < 4; k++) z.susp[k] = lerp(x.susp[k], y.susp[k], t);
     z.lean = lerp(x.lean, y.lean, t);
     for (int k = 0; k < 10; k++) z.ex[k] = lerp(x.ex[k], y.ex[k], t);
+    if (hauls(z.kind, z.col)) z.ex[1] = (t < .5f ? x : y).ex[1], z.ex[2] = (t < .5f ? x : y).ex[2];  // names, not numbers
     if (armoured(z.kind)) z.ex[0] = lerpAng(x.ex[0], y.ex[0], t);  // the turret passes straight behind
     z.rpm = lerp(x.rpm, y.rpm, t);
     z.burn = lerp(x.burn, y.burn, t);
@@ -5828,6 +5975,7 @@ enum BlipIcon {
   BI_GAS,
   BI_WORK,
   BI_GARAGE,
+  BI_BANK,
   BI_N
 };
 struct Blip {

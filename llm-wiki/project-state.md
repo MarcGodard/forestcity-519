@@ -133,6 +133,13 @@ as they are ready (branches `people`, `wheel`); the owner tries it, then friends
    first (one ball, one player, no rules to explain), then tennis against somebody of the game,
    then both against a friend online. Baskets have to be built and placed first: the map has
    courts but no hoops.
+   With them, right after 0.2 (owner, 2026-12-24): Delaware Speedway, 1640 Gideon Drive, a paved
+   oval of half a mile (0.805 km), turns banked 5 to 7 degrees (estimated), stock cars on Friday
+   nights in summer. Its middle is at x -13706 z 5926, 1.5 km past the west edge of the pack
+   (longitude -81.40): fetch and bake to about -81.45 first. Then stands, pits, lights; race
+   nights with an entry fee and prize money, also against friends online; open laps on other
+   days. Drivers of the game have to learn an oval. Its name, but no logo or sponsors of the real
+   races without their yes.
 5. Three screens and driver's view, then 3D, a headset wanted ("3d vr").
 6. Jobs without an update (owner's idea, 2026-12-24; after 3 and 5 by their wish, nobody
    plays much over the holidays). The game knows a few kinds of job (deliver, pick up,
@@ -157,8 +164,9 @@ Shop hours (2026-12-24): the real ones where known, and shown. Unknown: open 24 
 until a shop tells us, by kind of shop when alone.
 
 Money (2026-12-24): the owner wants it easy enough to earn for the game to be fun. Nothing is
-made to pay less for the sake of real prices; what pays too little is raised. A bank to save and
-invest, growing by a percentage a day.
+made to pay less for the sake of real prices; what pays too little is raised. The bank is in
+(`src/bank.h`). A shift pays three times the real wage, a cab about double what it did, a bus
+five times; a cab fare no longer wants ten kilometres; every car lot also has a used compact.
 
 ## Parked ideas
 

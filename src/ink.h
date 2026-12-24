@@ -59,6 +59,7 @@ enum Icon {
   IC_TANK,
   IC_PUMP,
   IC_LIFT,
+  IC_BANK,
   IC_N
 };
 
@@ -502,6 +503,11 @@ struct Ink {
         p.poly(W_, {{24, 48}, {30, 68}, {58, 68}, {64, 48}});
         bar(58, 60, 94, 64, 7);
         for (float x : {26.f, 47.f, 68.f}) p.disc(K, x, 27, 7);
+        break;
+      case IC_BANK:  // a gable on columns
+        p.poly(W_, {{48, 92}, {92, 66}, {92, 60}, {4, 60}, {4, 66}});
+        for (float x : {14.f, 34.f, 54.f, 74.f}) p.fill(W_, x, 22, 10, 34);
+        p.fill(W_, 6, 6, 84, 11);
         break;
       case IC_WALK:
         p.disc(W_, 56, 84, 10);

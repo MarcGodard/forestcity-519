@@ -154,7 +154,8 @@ struct Net {
   std::string dir;
 
   bool on() const { return phase == IN; }
-  bool shared() const { return on() || (again && clock - lostT < 60); }  // a line that breaks for a moment does not throw the sun about
+  bool pretend = false;  // only the clock of others, for tests
+  bool shared() const { return pretend || (on() || (again && clock - lostT < 60)); }  // a line that breaks for a moment does not throw the sun about
   static double real() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
   static const char *server() {
     const char *s = getenv("GRIDLOCK_SERVER");
