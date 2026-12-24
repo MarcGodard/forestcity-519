@@ -42,6 +42,7 @@ struct TownLines {
     float L = 0;
     int next = -1, prev = -1, k = 0;  // what follows, what comes before; lane i goes on as lane i + k
     bool plain = false;               // to what follows: nothing else meets there
+    bool say = true;                  // long enough, or bent, so that the lanes go by its own middle: see say()
     std::vector<std::vector<vec3>> to[2];  // for its start and its end, by edge: the curve that leads there from the road before, or on
     std::vector<vec3> rim[2];
     bool known(int e, int j) const { return j < (int)to[e].size() && !to[e][j].empty(); }
@@ -241,8 +242,35 @@ struct TownLines {
     const bool other = first ? half[h].prev >= 0 : half[h].next >= 0;
     return std::min(d, half[h].L * (other ? .5f : .8f));
   }
-  bool shortOne(int h) const { return half[h].L < 36 && half[h].prev >= 0 && half[h].next >= 0; }
+  // Too short to have a say in where its lanes run, unless the street swings aside there: a curve from one neighbour with a say to the other would lead over the kerb.
+  bool shortOne(int h) const { return !half[h].say; }
+  void say() {
+    const auto off = [&](int h) {
+      int a = h, b = h;
+      for (int n = 0; n < 9 && (a == h || !half[a].say); n++) a = half[a].prev;
+      for (int n = 0; n < 9 && (b == h || !half[b].say); n++) b = half[b].next;
+      if (!half[a].say || !half[b].say) return 0.f;
+      const vec3 m = along(h, half[h].L * .5f);
+      const auto c = curve(along(a, half[a].L - std::min(20.f, half[a].L * .5f)), heading(a, 1), along(b, std::min(20.f, half[b].L * .5f)), heading(b, 0));
+      float d = 1e9f;
+      for (size_t i = 1; i < c.size(); i++) {
+        const vec3 u = flat(c[i] - c[i - 1]), w = flat(m - c[i - 1]);
+        d = std::min(d, len(w - u * clampf(dot(w, u) / std::max(1e-4f, dot(u, u)), 0, 1)));
+      }
+      return d;
+    };
+    for (auto &h : half) h.say = h.L >= 36 || h.prev < 0 || h.next < 0;
+    for (int h = 0; h < (int)half.size(); h++) {
+      if (half[h].say) continue;
+      int worst = h;
+      float d = off(h);
+      for (int q = half[h].next, n = 0; n < 9 && q != h && !half[q].say; q = half[q].next, n++)
+        if (const float e = off(q); e > d + .01f) d = e, worst = q;
+      if (d > 1.5f) half[worst].say = half[worst ^ 1].say = true;
+    }
+  }
   void lead() {
+    say();
     for (auto &h : half)
       for (auto &q : h.to) q.assign(h.n + 1, {});
     for (int k = 0; k < 2 * (int)half.size(); k++) {  // the long ones first; then what begins on a short one

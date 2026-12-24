@@ -173,10 +173,32 @@ def lanes(r, W, gap, many):
     return e, e, round(mid, 2)
 
 
+def rounds(roads, found):
+    """A roundabout is one road all the way round: {node: lanes} and {(piece, "ring"): (lanes, width, metres its middle is off)}."""
+    top = {}; o = {}; rows = defaultdict(list); tag = defaultdict(int); wide = defaultdict(int); M = [i for i, r in enumerate(roads) if r["ring"]]
+    def find(n):
+        while top.setdefault(n, n) != n: n = top[n]
+        return n
+    for i in M: top[find(roads[i]["n0"])] = find(roads[i]["n1"])
+    for i in M:
+        k = find(roads[i]["n0"]); tag[k] = max(tag[k], roads[i]["n"]); rows[k] += [runs[j] for _, runs, j in found.get(i, [])]
+    for r in roads:
+        for n in (r["n0"], r["n1"]):
+            if n in top and not r["ring"] and not r["b"]: wide[find(n)] = max(wide[find(n)], r["n"])
+    for k, v in rows.items():
+        v = [q for q in v if q[1] - q[0] < 14]; seen = bool(v); v = v or [[-2.5, 2.5]]; W = float(np.percentile([b - a for a, b in v], 35))
+        n = 2 if (wide[k] > 1 and W > 10.5 if seen else tag[k] == 2) else 1; W = W if seen else n * 3.7 + 4  # OpenStreetMap likes to count two where the city has painted one
+        v = [(a + b) / 2 for a, b in v if not seen or abs(b - a - W) < 1.5]
+        for i in M:
+            if find(roads[i]["n0"]) == k: o[i, "ring"] = n, W, float(np.clip(np.median(v), -3.5, 3.5)); o[roads[i]["n0"]] = o[roads[i]["n1"]] = n
+    return o
+
+
 def survey(nodes, roads, whole, volumes):
-    found = across(roads, whole)
+    found = across(roads, whole); near = rounds(roads, found)
     for i, r in enumerate(roads):
-        if i not in found and 1 < r["rank"] < 6 and not r["bridge"] and not r["tunnel"]: unmeasured(r)
+        if r["ring"]: found.setdefault(i, [(LineString(r["p"]).length / 2, [[-2.5, 2.5]], 0)])
+        elif i not in found and 1 < r["rank"] < 6 and not r["bridge"] and not r["tunnel"]: unmeasured(r)
     vt = STRtree([l for l, _ in volumes]) if volumes else None; tell = Counter(); shift = defaultdict(list); side = {}
     for i, v in found.items():
         r = roads[i]; l = LineString(r["p"]); two = r["b"] > 0; rows = []
@@ -191,9 +213,10 @@ def survey(nodes, roads, whole, volumes):
                         if hi - lo > .4: g.append((lo, hi))
                         a, b = min(a, runs[j][0]), max(b, runs[j][1]); j += d
             if b - a < 30 and a > -23.9 and b < 23.9: rows.append((s, a, b, g))
-        if len(rows) < 3 or len(rows) < .5 * len(v): tell["not measured"] += 1; unmeasured(r); continue
+        if r["ring"]: rows = rows or [(l.length / 2, -2.5, 2.5, [])]
+        elif len(rows) < 3 or len(rows) < .5 * len(v): tell["not measured"] += 1; unmeasured(r); continue
         W = float(np.percentile([q[2] - q[1] for q in rows], 35))
-        if r.get("read") and W < 2.05 * (sum(q[0] for q in r["ask"].values()) if r.get("ask") else r["turn"][0] + r["turn"][3]) and unmeasured(r): tell["one side measured"] += 1; continue
+        if r.get("read") and not r["ring"] and W < 2.05 * (sum(q[0] for q in r["ask"].values()) if r.get("ask") else r["turn"][0] + r["turn"][3]) and unmeasured(r): tell["one side measured"] += 1; continue
         mid = np.array([(q[1] + q[2]) / 2 for q in rows])
         # a gap in the middle third
         G = [max((h - o for o, h in q[3] if abs((o + h) / 2 - (q[1] + q[2]) / 2) < .2 * (q[2] - q[1])), default=0) for q in rows]; on = [x for x in G if x]
@@ -202,7 +225,11 @@ def survey(nodes, roads, whole, volumes):
         if vt is not None:
             m = l.interpolate(.5, normalized=True)
             many = max((volumes[k][1] for k in vt.query(m.buffer(9), predicate="intersects")), default=0)
-        was = r["f"], r["b"]; r["f"], r["b"], r["mid"] = counted(r, W, gap) or lanes(r, W, gap, many); need = (r["f"] + r["b"]) * 2.8 + abs(r["mid"])
+        was = r["f"], r["b"]; r["f"], r["b"], r["mid"] = counted(r, W, gap) or lanes(r, W, gap, many); leg = not two and min(near.get(r["n0"], 9), near.get(r["n1"], 9)) if not r["ring"] and l.length < 60 else 9
+        if r["ring"]: r["f"], W, m = near[i, "ring"]; mid[:] = m
+        elif not two and leg < 9:  # beside its splitter island one looks across both halves and the circle as well
+            r["f"] = min(r["f"], leg); W = min(W, r["f"] * 5.0)
+        need = (r["f"] + r["b"]) * 2.8 + abs(r["mid"])
         r["hw"] = max(need, min(W, (r["f"] + r["b"]) * 3.7 + abs(r["mid"]) + 5)) / 2
         r["rows"] = [(q[0], q[2] - q[1], g) for q, g in zip(rows, G)]; r["long"] = l.length
         L = l.length / 1000; tell["km measured"] += L
@@ -212,8 +239,9 @@ def survey(nodes, roads, whole, volumes):
         # into the middle of it
         s = np.array([q[0] for q in rows]); w = np.array([np.clip(np.median(mid[max(0, j - 9):j + 10]), -3.5, 3.5) for j in range(len(mid))])
         w = [float(w[max(0, j - 7):j + 8].mean()) for j in range(len(w))]  # lanes run on where the kerb swings out for a turning lane
-        side[i] = (s, w)
+        if leg == 9 or two: side[i] = (s, w)
         for n, e in ((r["n0"], 0), (r["n1"], -1)):
+            if n in near and not r["ring"]: continue  # the circle stays round
             p, q = (l.interpolate(0), l.interpolate(8)) if e == 0 else (l.interpolate(l.length - 8), l.interpolate(l.length)); d = math.dist((p.x, p.y), (q.x, q.y))
             if d > 1: shift[n].append((-(q.y - p.y) / d, (q.x - p.x) / d, w[e], l.length))
     for n, v in shift.items():  # a junction goes where the middles meet

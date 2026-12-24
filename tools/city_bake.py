@@ -222,6 +222,30 @@ def turns(t, d, n):
     return (0, 0) if l + r > n else (min(l, 3), min(r, 3))
 
 
+def circles(segs, pos):
+    """Roundabouts nobody has tagged as such: one way pieces that close to a circle, driven counterclockwise. Where two divided roads cross, the square between them is one way round as well, but far from round."""
+    out = defaultdict(list); n = 0
+    for s in segs:
+        if not s["b"]: out[s["ids"][0]].append(s)
+    ln = lambda s: sum(math.dist(pos[a], pos[b]) for a, b in zip(s["ids"], s["ids"][1:]))
+    for s in segs:
+        todo = [] if s["b"] or s["ring"] else [([s], ln(s))]
+        while todo:
+            p, l = todo.pop(); e = p[-1]["ids"][-1]
+            if e == s["ids"][0]:
+                q = Polygon([pos[i] for r in p for i in r["ids"][1:]]) if len(p) > 1 else None
+                if q and l > 45 and q.is_valid and not q.exterior.is_ccw and 4 * math.pi * q.area / l ** 2 > .9:
+                    n += 1; todo = []
+                    for r in p: r["ring"] = True
+            elif len(p) < 14: todo += [(p + [r], l + ln(r)) for r in out[e] if l + ln(r) < 200 and all(r is not k for k in p)]
+    print("  roundabouts by their shape:", n)
+
+
+def hubs(roads):
+    """What lies inside the roundabouts."""
+    return list(polygonize([LineString(r["p"]) for r in roads if r["ring"]]))
+
+
 def graph(c):
     use, pos, ways = defaultdict(int), {}, []
     c.dips, c.banks = under.dips(c.el, c.xy, WAYS, {i: q for q in c.cfg.get("rail_bridges", []) for i in q["ways"]})
@@ -255,9 +279,9 @@ def graph(c):
         if s["ids"][0] == s["ids"][-1]:
             m = len(s["ids"]) // 2; o += [dict(s, ids=s["ids"][:m + 1]), dict(s, ids=s["ids"][m:])]
         else: o.append(s)
-    segs = o
+    segs = o; circles(segs, pos)
     # join runs through nodes where nothing meets
-    key = lambda s: (round(s["hw"], 2), s["f"], s["b"], s["n"], s["name"], s["rank"], s["bridge"], s["tunnel"], s["turn"])
+    key = lambda s: (round(s["hw"], 2), s["f"], s["b"], s["n"], s["name"], s["rank"], s["bridge"], s["tunnel"], s["ring"], s["turn"])
     at = defaultdict(list)
     for s in segs:
         s["ok"] = True
@@ -780,7 +804,8 @@ def tile(ij):
     beside = U([survey.strip(r, 9, cap_style=2, quad_segs=3) for r in town])
     paths = pick("path", M)
     path = U([l.buffer(w, quad_segs=2) for l, w, s in paths if not s] + [less(l.buffer(w, quad_segs=2), beside) for l, w, s in paths if s])
-    path = less(less(path, road.buffer(3.6)), walk)
+    path = less(less(path, road.buffer(3.6)), walk); hub = pick("hub", M)
+    if hub: walk = less(walk, U(hub))  # nobody walks round the island of a roundabout
     if not path.is_empty: path = path.buffer(-.4, join_style=2).buffer(.4, join_style=2)
     slab = less(U(pick("slab", M)), unary_union([road, serv, water, blds])); pit = less(U(pick("pit", M)), unary_union([road, serv, walk, water, blds]))  # of playgrounds and skate parks, city_play.py
     # driveways: the pavement goes on across them, level with the road, and their mouths are rounded
@@ -1344,7 +1369,7 @@ def main():
     rnds = [Point(c.xy(q["lat"], q["lon"])) for q in c.el if q["type"] == "node" and q.get("tags", {}).get("highway") == "turning_circle"]
     trees = [Point(c.xy(q["lat"], q["lon"])) for q in c.el if q["type"] == "node" and q.get("tags", {}).get("natural") == "tree"]
     lawn = [box(*q[1:]) for q in c.cfg.get("open_lawns", [])]  # name, x0, z0, x1, z1: no fences there. The survey does not tell a knee high chain from one to climb
-    c.tree = {"road": tree(c.low, lambda r: LineString(r["p"])), "isle": tree(c.isles), "asphalt": tree(c.asphalt), "deck": tree([r for r in roads if max(r["h"]) >= .03], lambda r: LineString(r["p"])), "bld": tree(B, lambda q: q[0]), "round": tree(rnds), "cross": tree(cross), "tree": tree(trees),
+    c.tree = {"road": tree(c.low, lambda r: LineString(r["p"])), "isle": tree(c.isles), "hub": tree(hubs(roads)), "asphalt": tree(c.asphalt), "deck": tree([r for r in roads if max(r["h"]) >= .03], lambda r: LineString(r["p"])), "bld": tree(B, lambda q: q[0]), "round": tree(rnds), "cross": tree(cross), "tree": tree(trees),
 "fence": tree([q for q in ((LineString([c.xy(*p) for p in l]), k == "hedge") for k in ("fence", "hedge") for _, l in opened(name, k) if len(l) > 1) if q[1] or not any(b.contains(q[0]) for b in lawn)], lambda q: q[0]),
               "lu": tree(c.lu, lambda q: q[0])}
     for k in ("service", "stream", "path", "dirt"): c.tree[k] = tree(A[k], lambda q: q[0])
