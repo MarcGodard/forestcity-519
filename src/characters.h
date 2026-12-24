@@ -683,6 +683,128 @@ struct Skin {  // lofted cloth and limbs, plus trim laid on the last tube
   vec3 P[36 * 33], N[36 * 33], la[2], ld[2];
   uint8_t fab = 60;      // cloth of what is drawn next, for id 11 in FS_SCENE: 30 jersey 60 woven 90 denim 120 smooth
   float lr = 0, ll = 0;  // the first lap rows of a tube are kept off the thighs: start, direction, radius and length of each
+  // How cloth lies over what was drawn before it, seen from a line down the middle of trunk and thighs: h along the trunk, r away from the line, a round it in 0..B.
+  struct Hang {
+    enum { B = 32, R = 12 };
+    vec3 o, up, x, y, low;  // low: the way of the line below the hips, for 1 m of h
+    float h[R][B], r[R][B];
+    int n = 0;
+    static vec2 dir(int k) {
+      static vec2 T[B];
+      if (T[0].x == 0)
+        for (int i = 0; i < B; i++) {
+          const float q = i * 4.f / B;
+          const int s = (int)q;
+          const float t = q - s, c = s == 0 ? 1 - t : s == 1 ? -t : s == 2 ? t - 1 : t, d = s == 0 ? t : s == 1 ? 1 - t : s == 2 ? -t : t - 1;
+          T[i] = vec2{c, d} * (1 / hypotf(c, d));
+        }
+      return T[k];
+    }
+    vec3 mid(float q) const { return o + (q > 0 ? up * q : low * -q); }
+    vec3 polar(vec3 p, vec3 &d) const {  // h, r, a; d: the way out
+      const float q = dot(p - o, up);
+      const vec3 e = p - mid(q);
+      const float u = dot(e, x), v = dot(e, y), l = hypotf(u, v) + 1e-6f, t = v / (fabsf(u) + fabsf(v) + 1e-6f);
+      d = (x * u + y * v) * (1 / l);
+      return {q, l, (u < 0 ? 2 - t : t < 0 ? 4 + t : t) * (B / 4.f)};
+    }
+    void take(const vec3 *P, int rows, int seg, bool down) {  // the rings of a tube, down: the first is the highest
+      n = std::min(rows, (int)R);
+      for (int j = 0; j < n; j++) {
+        const vec3 *q = P + (down ? rows - 1 - j : j) * (seg + 1);
+        for (int k = 0; k < B; k++) r[j][k] = 0;
+        vec3 d, a = polar(q[0], d);
+        for (int i = 1; i <= seg; i++) {
+          const vec3 b = polar(q[i], d);
+          float w = b.z - a.z;
+          w -= B * roundf(w / B);
+          const float from = w > 0 ? a.z : a.z + w, to = from + fabsf(w);
+          const vec2 da = vec2{dot(q[i - 1] - mid(a.x), x), dot(q[i - 1] - mid(a.x), y)}, e = vec2{dot(q[i] - mid(b.x), x), dot(q[i] - mid(b.x), y)} - da;
+          for (int k = (int)ceilf(from - 1e-3f); k <= to + 1e-3f; k++) {
+            const vec2 u = dir(k & (B - 1));
+            const float det = u.x * e.y - u.y * e.x;
+            if (fabsf(det) < 1e-9f) continue;
+            const float t = (da.x * e.y - da.y * e.x) / det, s = clampf((da.x * u.y - da.y * u.x) / det, 0, 1);
+            if (t > r[j][k & (B - 1)]) r[j][k & (B - 1)] = t, h[j][k & (B - 1)] = lerp(a.x, b.x, s);
+          }
+          a = b;
+        }
+        for (int k = 0; k < B; k++)
+          if (r[j][k] <= 0) r[j][k] = 1, h[j][k] = -9;  // it does not go round here: out of play
+      }
+    }
+    // The cloth's distance at height q in direction k; j the row below, -1 under the hem.
+    float at(float q, int k, int &j) const {
+      if (q < h[0][k]) return j = -1, r[0][k];
+      for (j = 0; j + 1 < n; j++)
+        if (q < h[j + 1][k]) return lerp(r[j][k], r[j + 1][k], (q - h[j][k]) / std::max(1e-4f, h[j + 1][k] - h[j][k]));
+      return j = n, 9;
+    }
+  } hang;
+  uint32_t first = 0;  // of the corners that belong to this person
+  bool cover = false;  // the next tube is cloth over the parts drawn so far
+  struct Part { uint32_t at; int n, w; } part[6];
+  int parts = 0;
+  static constexpr float GAP = .005f;
+  // Moves the first rows of P out until they hold what is under them.
+  void spread(int rows, bool down) {
+    const int m = std::min(rows, (int)Hang::R), w = sg + 1;
+    const Vtx *V = mb->out->v.data();
+    vec3 *Q = P;
+    for (int turn = 0; turn < 3; turn++) {
+      hang.take(Q, m, sg, down);
+      float o[Hang::R][Hang::B] = {};
+      bool any = false;
+      const auto see = [&](vec3 p) {
+        vec3 d, q = hang.polar(p, d);
+        for (int e = 0; e < 2; e++) {
+          const int k = ((int)q.z + e) & (Hang::B - 1);
+          int j;
+          if (q.x < hang.h[0][k] - .03f) continue;
+          const float by = q.y + GAP - hang.at(q.x, k, j);
+          if (by <= 0 || j >= hang.n) continue;
+          any = true;
+          for (int i : {std::max(j, 0), std::min(j + 1, hang.n - 1)}) o[i][k] = std::max(o[i][k], j < 0 ? i ? 0 : by * (1 - (hang.h[0][k] - q.x) / .03f) : by);
+        }
+      };
+      for (int t = 0; t < parts; t++)
+        for (int j = 0; j + 1 < part[t].n; j++)
+          for (int i = 0; i + 1 < part[t].w; i++) {
+            const Vtx *a = V + part[t].at + j * part[t].w + i, *b = a + part[t].w;
+            const float ha = dot(a->p - hang.o, hang.up), hb = dot(b->p - hang.o, hang.up);
+            if (std::max(ha, hb) < -.62f || std::min(ha, hb) > .16f) continue;
+            const vec3 A = a->p, B_ = b->p, A1 = (a[0].p + a[1].p) * .5f, B1 = (b[0].p + b[1].p) * .5f;
+            const int c = 1 + (int)(fabsf(ha - hb) * 40);
+            for (int s = 0; s < c; s++) see(lerp(A, B_, (float)s / c)), see(lerp(A1, B1, (float)s / c));
+          }
+      if (!any) return;
+      for (int j = 0; j < m; j++) {
+        float e[Hang::B];
+        for (int k = 0; k < Hang::B; k++) e[k] = std::min(turn ? .03f : .09f, std::max(std::max(o[j][k], .6f * std::max(o[j][(k + 1) % Hang::B], o[j][(k + Hang::B - 1) % Hang::B])), j ? .5f * o[j - 1][k] : 0));
+        vec3 *q = Q + (down ? m - 1 - j : j) * w;
+        for (int i = 0; i <= sg; i++) {
+          vec3 d;
+          const float a = hang.polar(q[i], d).z;
+          const int k = (int)a & (Hang::B - 1);
+          q[i] += d * std::max(e[k], e[(k + 1) % Hang::B]);
+        }
+      }
+    }
+  }
+  // What still comes out is pulled in, it cannot be seen there. from, to: corners of the mesh.
+  void tuck(int rows, bool down, uint32_t from, uint32_t to) {
+    hang.take(P, std::min(rows, (int)Hang::R), sg, down);
+    Vtx *V = mb->out->v.data();
+    for (uint32_t i = from; i < to; i++) {
+      const float t = dot(V[i].p - hang.o, hang.up);
+      if (t < -.62f || t > .30f || (V[i].m[0] == M_WEAR && V[i].m[3] >= 150)) continue;  // not the shoes
+      vec3 d, q = hang.polar(V[i].p, d);
+      const int k = (int)q.z & (Hang::B - 1), l = (k + 1) & (Hang::B - 1);
+      int a, b;
+      const float ra = hang.at(q.x, k, a), rb = hang.at(q.x, l, b), r_ = lerp(ra, rb, q.z - (int)q.z) - GAP * .8f;
+      if (a >= 0 && b >= 0 && a < hang.n && b < hang.n && q.y > r_) V[i].p -= d * (q.y - std::max(.01f, r_));
+    }
+  }
   static const vec2 *circle(int seg, bool box) {
     static vec2 T[2][33][33];
     vec2 *t = T[box][seg];
@@ -718,7 +840,13 @@ struct Skin {  // lofted cloth and limbs, plus trim laid on the last tube
         float q = t[i].y > 0 ? s[j].sq : 0, k = s[j].rp > 0 ? 1 + s[j].rp * waves(seg, j)[i] : 1, x = lerp(t[i].x, t2[i].x, q) * k, y = lerp(t[i].y, t2[i].y, q) * k;
         P[j * w + i] = s[j].c + s[j].a * x + s[j].b * (y * (y > 0 ? s[j].f : s[j].k));
       }
-    for (int k = 0; k < lap * w; k++) {
+    if (cover) {
+      const bool down = dot(s[0].c - s[n - 1].c, hang.up) > 0;
+      const int rows = down ? n : std::min(n, lap + 1);
+      spread(rows, down);
+      tuck(rows, down, first, (uint32_t)mb->out->v.size());
+    }
+    for (int k = 0; k < (cover ? 0 : lap * w); k++) {
       const Sec &c = s[k / w];
       vec3 o = P[k] - c.c, u = norm(cross(c.b, c.a));
       for (int q = 0; q < 2; q++) {
@@ -734,6 +862,7 @@ struct Skin {  // lofted cloth and limbs, plus trim laid on the last tube
     auto &oi = mb->out->i;
     const uint32_t base = (uint32_t)ov.size();
     ov.resize(base + n * w);
+    if (parts < 6) part[parts++] = {base, n, w};
     Vtx *o = &ov[base];
     float along = 0;
     for (int j = 0; j < n; j++) {
@@ -961,6 +1090,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     return Sec{c, r * (w.x * lo * b + ex), f, w.y * lo * b + ex, w.z * lo * b + ex, col, mt};
   };
   float lift = .50f * sat(1 + dot(up, norm(j[J_KNL] + j[J_KNR] - j[J_HIPL] - j[J_HIPR])) - .15f);  // the front of a top rides up as the hips fold
+  const bool stands = lift < .12f;  // cloth is spread over his thighs; else they lie across, and it is only kept off them
   auto over = [&](Sec c, float v) {  // a hem below the hips hangs over the thighs instead of cutting into them
     if (tt == 3) return c;
     for (int q = 0; q < 2 && v < .03f; q++) {
@@ -992,6 +1122,12 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   for (int q = 0; q < 2; q++) {
     sk.la[q] = j[q ? J_HIPR : J_HIPL];
     sk.ld[q] = norm(j[q ? J_KNR : J_KNL] - sk.la[q]);
+  }
+
+  sk.parts = 0, sk.cover = false, sk.first = (uint32_t)m.out->v.size();
+  {
+    const vec3 d = (j[J_KNL] + j[J_KNR]) * .5f - pv;
+    sk.hang.o = pv, sk.hang.up = up, sk.hang.x = hr, sk.hang.y = hf, sk.hang.low = d * (1 / std::max(.15f, -dot(d, up)));
   }
 
   if (lod > 1) {  // a small figure: six tubes, a head and whatever has a strong outline
@@ -1108,8 +1244,9 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     uf = norm(projPlane(uf, f));
     vec3 sd = cross(f, uf);
     float b = L.baggy, w = sat((b - 1) / .55f), th = lerp(1.f, bk, .7f) * (L.fem ? 1.03f : 1.f);
-    vec3 c = bare ? L.trim : L.pants;
-    Mat mt = bare && L.trim.x == L.skin.x ? M_FLESH : M_CLOTH;
+    const bool skin = bare && (L.trim.x == L.skin.x || tt == 4 || L.stripes);  // there the trim is a tie or stripes
+    vec3 c = skin ? L.skin : bare ? L.trim : L.pants;
+    Mat mt = skin ? M_FLESH : M_CLOTH;
     float bend_ = 1 - dot(norm(kn - hp), leg);
     n = 0;
     auto sec = [&](float t, float r, float fr, float kr, float sh) {
@@ -1176,7 +1313,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     pal[C_SOLE] = S(L.sole * std::min(1.f, .74f / (L.sole.x + 1e-3f)), M_WEAR, .5f, 0, (L.shoeT ? 230 : 210) / 255.f);
     stamp(m, shoeMesh(L.shoeT, Q), frame(f, uf, sd, an, L.fem ? .90f : 1), pal);
   }
-  if (L.skirt) {
+  if (L.skirt && tt != 3) {  // under a coat there is nothing to see of it
     n = 0;
     g[n++] = ring(.08f, .98f, 0, L.pants);
     g[n++] = ring(.02f, 1.0f, .002f, L.pants);
@@ -1185,8 +1322,9 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     for (int i = 1; i < n; i++) g[i].fo = .5f - .10f * i, g[i].rp = Q ? .012f * i : 0;
     sk.lap = Q ? n : 0;
     sk.ll = .42f;
+    sk.cover = stands;
     sk.tube(g, n, sg + 2, 1, 2);
-    sk.lap = 0;
+    sk.lap = 0, sk.cover = false;
   }
 
   // ---- torso
@@ -1246,7 +1384,9 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   }
   const uint8_t cloth = tt == 0 || tt == 1 ? (L.wear & WR_TIE ? 60 : 30) : tt == 5 || tt == 6 ? 120 : tt == 2 && T.z > T.x * 1.25f && L.open ? 90 : 60;
   bod.fab = sk.fab = cloth;
-  bod.lap = Q ? 6 : 0;
+  bod.lap = Q || stands ? stands && tt == 5 ? 9 : stands && Q && (tt == 1 || tt == 6) ? 8 : 6 : 0;
+  bod.cover = stands, bod.hang = sk.hang, bod.first = sk.first, bod.parts = sk.parts;
+  std::copy(sk.part, sk.part + sk.parts, bod.part);
   bod.lr = sk.lr, bod.la[0] = sk.la[0], bod.la[1] = sk.la[1], bod.ld[0] = sk.ld[0], bod.ld[1] = sk.ld[1];
   bod.ll = tt == 3 ? .42f : .24f;
   bod.tube(g, n, sg + 2, tt == 1 || tt == 6 ? 1 : 2, 1);
