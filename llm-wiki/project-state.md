@@ -111,6 +111,10 @@ Re-check with `git fetch` before relying on these figures.
 "Real or game?" and "Guess the street", quizzes made to be shared: the owner wants
 the game to be more realistic first (2026-12-23). Not to be started before they say so.
 
+Construction sites at random places (2026-12-23): later. Until then real road works are
+left out of the map, which shows the finished road. Aerial photos of real ones are kept
+for inspiration in `citydata/london-on/construction/` (not in git), with an `index.txt`.
+
 ## The second city
 
 Far off: the owner wants London to be amazing before any other city is made, so no
