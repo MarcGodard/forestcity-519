@@ -1,8 +1,8 @@
-{"about": "Read by eye off the city's aerial photographs, about every 200 m between the crossings, looking along 'to' (degrees from north): lanes on that way (right hand side) and coming back, L: the innermost one is to turn left from, 2-3: one is just opening or ending there; mid: t a lane to turn left from both ways, m2.5 a median so many metres wide, 0 a line; left, right: the kerbs or the edges of the asphalt in metres from x, z. year: where that was not 2026, for road works. joined: from there to there it is one road, though the map has two halves. both ways: the map knows one direction only, the other was dug up.",
+{"about": "Read by eye off the city's aerial photographs, about every 200 m between the crossings, looking along 'to' (degrees from north): lanes on that way (right hand side) and coming back, L: the innermost one is to turn left from, 2-3: one is just opening or ending there; mid: t a lane to turn left from both ways, m2.5 a median so many metres wide, 0 a line; left, right: the kerbs or the edges of the asphalt in metres from x, z. year: where that was not 2026, for road works. joined: from there to there it is one road, though the map has two halves (works: because it is being rebuilt). both ways: the map knows one direction only, the other was dug up.",
 "joined": [
-{"road": "OXFORD STREET", "from": [3715, -2912], "to": [4476, -3212]},
+{"road": "OXFORD STREET", "from": [3715, -2912], "to": [4476, -3212], "works": true},
 {"road": "FANSHAWE PARK ROAD", "from": [-985, -5464], "to": [-600, -5620]},
-{"road": "WELLINGTON ROAD", "from": [1752, 3760], "to": [1822, 4110]},
+{"road": "WELLINGTON ROAD", "from": [1752, 3760], "to": [1822, 4110], "works": true},
 {"road": "WONDERLAND ROAD", "from": [-3588, 1800], "to": [-3558, 2095]},
 {"road": "WONDERLAND ROAD", "from": [-3302, 3490], "to": [-3282, 3590]},
 {"road": "WONDERLAND ROAD", "from": [-2606, 4815], "to": [-2590, 4905]}

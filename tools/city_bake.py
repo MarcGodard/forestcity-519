@@ -381,6 +381,8 @@ def graph(c):
         r["bits"] = bits
     heights(c, nodes, roads)
     c.isles = survey.islands(nodes, roads, small) if whole else []  # after the halves of a street in a cut were moved apart for its piers
+    dug = [LineString(r["p"]).buffer(r["hw"]) for r in roads if r.get("works")]
+    if dug: c.isles = [g for g in c.isles if not any(b.intersects(g) and b.intersection(g).area > .5 * g.area for b in dug)]  # the median they are building there
     return nodes, roads
 
 

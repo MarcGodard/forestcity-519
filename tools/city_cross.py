@@ -115,13 +115,21 @@ def one(nodes, roads, data):
         base = roads[way[0][0]]; back = roads[way[1][0]]; new = []
         for (x, n), (y, m) in zip(C, C[1:]):
             k = max(1, int((y - x) / 15)); p = [(nodes[n][0], nodes[n][2]), *(v for j in range(1, k) if (v := mid(x + (y - x) * j / k))), (nodes[m][0], nodes[m][2])]
-            new.append(dict(base, p=p, h=[0.0] * len(p), n0=n, n1=m, b=back["f"], n=base["f"] + back["f"], told=False, turn=(0, 0, 0, 0, 0, 0), hw=base["hw"] + back["hw"], mid=0.0))
+            new.append(dict(base, p=p, h=[0.0] * len(p), n0=n, n1=m, b=back["f"], n=base["f"] + back["f"], told=False, turn=(0, 0, 0, 0, 0, 0), hw=base["hw"] + back["hw"], mid=0.0, works=bool(q.get("works"))))
         gone = set(H)
         for i, r in enumerate(roads):
             if i in gone: continue
             if r["n0"] in to and r["n1"] in to and to[r["n0"]] == to[r["n1"]] and length(r["p"]) < 60: gone.add(i); continue  # from one half to the other
             for k, e in (("n0", 0), ("n1", -1)):
-                if r[k] in to: r[k] = to[r[k]]; r["p"] = list(r["p"]); r["p"][e] = (nodes[r[k]][0], nodes[r[k]][2])
+                if r[k] not in to: continue
+                r[k] = to[r[k]]; m = nodes[r[k]][0], nodes[r[k]][2]; p = list(r["p"]); L_ = length(p)
+                if r["name"].startswith(q["road"]) and L_ > 30:  # its last 70 m swing over to where the other half meets it
+                    if e: p = p[::-1]
+                    d = m[0] - p[0][0], m[1] - p[0][1]; reach = min(70, L_ * .9); o = []
+                    for j in range(int(reach / 8) + 1): v = p[0] if not j else cut(p, j * 8)[0][-1]; t = 1 - j * 8 / reach; t = t * t * (3 - 2 * t); o.append((v[0] + d[0] * t, v[1] + d[1] * t))
+                    p = o + cut(p, reach)[1]; r["h"] = [0.0] * len(p)
+                    if e: p = p[::-1]
+                p[e] = m; r["p"] = p
         roads[:] = [r for i, r in enumerate(roads) if i not in gone] + new; print("  joined:", q["road"], len(H), "halves are", len(new), "roads")
 
 
