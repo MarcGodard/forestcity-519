@@ -507,6 +507,24 @@ struct Game {
     mix();
     draw(v, dt, fb, pw, ph, scale);
   }
+  // Straight down like an aerial photograph, so many metres high, north up: ground, roads and paint alone. What stands over 5.5 m is in front of the near plane.
+  void chartOf(vec3 at, float metres, int pw, int ph) {
+    constexpr float H = 400;
+    View v;
+    v.eye = at + vec3{0, H, 0}, v.at = at, v.up = {0, 0, -1};
+    v.fov = 2 * atanf(metres * .5f / H);
+    const float was = R.nearZ;
+    R.nearZ = H - 5.5f, R.flatLight = true;
+    R.resize(pw, ph);
+    R.insts.clear(), R.lights.clear();
+    static Mesh none;
+    none.clear();
+    W.draw(v.eye, {0, -1, 0});
+    R.insts.clear();
+    R.dyn.upload(none, true);
+    R.render(v, at, 0, pw, ph);
+    R.nearZ = was, R.flatLight = false;
+  }
   void draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
     R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
     R.insts.clear();

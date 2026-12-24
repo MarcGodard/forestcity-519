@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Lays the city's own aerial photographs beside pictures of the game, crossing by crossing. The photographs are for looking only: never commit or paint from them.
+
+  python3 -I tools/city_aerial.py london-on places            build/cross/places.json: every crossing of a bigger road, the most important first
+  python3 -I tools/city_aerial.py london-on photos 1 100      photographs of places 1 to 100 into build/aerial/
+  python3 -I tools/city_aerial.py london-on shots 1 100       build/cross/shots.txt for GRIDLOCK_SHOTS, straight down onto the same ground ("top" in linux/window.inc)
+  python3 -I tools/city_aerial.py london-on sheets 1 100      pairs with number and name, two places to a sheet, into build/cross/sheets/
+  python3 -I tools/city_aerial.py london-on compare           what tools/cities/<name>.crossings.json knows against what the pack has
+"""
+import io, json, math, os, struct, sys, time, urllib.parse, urllib.request, zlib
+from collections import defaultdict
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WORK, AIR = ROOT + "/build/cross", ROOT + "/build/aerial"
+ACROSS, PX = 130, 1000  # metres and points of a picture
+FINE = 1500  # points of the photograph of a whole place, for the approaches
+YEAR = int(os.environ.get("AERIAL", 2026))  # road works in one year: look at an earlier one
+
+
+class Pack:
+    """Junctions and roads out of the head of a .city file, see Town::load in src/city_pack.h."""
+    def __init__(o, path):
+        with open(path, "rb") as f: m, v, n, z = struct.unpack("<4sIII", f.read(16)); h = zlib.decompress(f.read(z))
+        p = 0
+        def g(fmt):
+            nonlocal p
+            r = struct.unpack_from("<" + fmt, h, p); p += struct.calcsize("<" + fmt); return r
+        def st():
+            nonlocal p
+            k = g("H")[0]; p += k; return h[p - k:p].decode()
+        for _ in range(4): st()
+        for _ in range(g("H")[0]): st()
+        for _ in range(g("H")[0]): g("Hfffff")
+        o.lat, o.lon, o.x0, o.z0, o.nx, o.nz, _, _ = g("ddffIIff")
+        o.str = [st() for _ in range(g("I")[0])]; o.node = []; o.road = []
+        for _ in range(g("I")[0]): x, y, w, s, a, b = g("fffBff"); o.node.append(dict(x=x, z=w, signal=s, group=(a, b)))
+        for _ in range(g("I")[0]):
+            nm, rank, f, b, fl, hw, mid, spd, n0, n1, n = g("HBBBBfffIIH"); q = [g("fff") for _ in range(n)]
+            o.road.append(dict(name=o.str[nm] if nm < len(o.str) else "", rank=rank, f=f & 7, b=b & 7, turn=(f >> 3, b >> 3), flags=fl, hw=hw, mid=mid, spd=spd, n0=n0, n1=n1, p=[(a, c) for a, _, c in q], y=[y for _, y, _ in q]))
+        o.ends = defaultdict(list)
+        for i, r in enumerate(o.road): o.ends[r["n0"]].append((i, 0)); o.ends[r["n1"]].append((i, 1))
+    def ll(o, x, z): return o.lat - z / 111094, o.lon + x / (111320 * math.cos(math.radians(o.lat)))
+
+
+def length(p): return sum(math.dist(a, b) for a, b in zip(p, p[1:]))
+
+
+def arms(P, q):
+    """The roads that meet at a place, both halves of a divided one as one arm, clockwise from north: letter, name, bearing, lanes coming in and going out, mid."""
+    s = set(q["nodes"]); o = []
+    for i, e in {t for n in q["nodes"] for t in P.ends[n]}:
+        r = P.road[i]
+        if (r["n0"] in s and r["n1"] in s) or r["rank"] > 5: continue
+        p = r["p"][::-1] if e else r["p"]; at = 0; w = p[-1]
+        for a, b in zip(p, p[1:]):  # where it is 30 m on
+            d = math.dist(a, b)
+            if at + d >= 30: k = (30 - at) / d; w = (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k); break
+            at += d
+        g = math.degrees(math.atan2(w[0] - p[0][0], p[0][1] - w[1])) % 360; o.append(dict(name=r["name"], g=g, into=r["f"] if e else r["b"], out=r["b"] if e else r["f"], mid=r["mid"], hw=r["hw"], rank=r["rank"], roads=[i], ring=bool(r["flags"] & 16), at=p[0]))
+    o.sort(key=lambda a: a["g"]); m = []
+    for a in o:
+        for b in m:
+            t = abs((a["g"] - b["g"] + 180) % 360 - 180)
+            one = not (a["into"] and a["out"]) and not (b["into"] and b["out"])
+            if one and t < 32 and a["name"] == b["name"] and (not a["into"]) != (not b["into"]) or one and t < 22 and (not a["name"]) != (not b["name"]):
+                if not b["name"]: b["name"], b["at"], b["g"] = a["name"], a["at"], a["g"]
+                b["into"] += a["into"]; b["out"] += a["out"]; b["mid"] = -max(1, math.dist(a["at"], b["at"]) - a["hw"] - b["hw"]); b["roads"] += a["roads"]; break
+        else: m.append(a)
+    for k, a in enumerate(m): a["k"] = chr(65 + k)
+    return m
+
+
+def places(P):
+    """Crossings, the nodes of a divided one taken together. Each: number, x, z, names, kind, nodes."""
+    hot = set()
+    for n, e in P.ends.items():
+        R = [P.road[i] for i, _ in e]; q = {r["name"] for r in R if r["rank"] <= 4 and r["name"]}
+        if len(e) < 3: continue
+        top = any(r["rank"] <= 3 for r in R)
+        if P.node[n]["signal"] or top and (len(q) > 1 or sum(r["rank"] <= 4 for r in R) > 2 and any(r["flags"] & 16 or not r["name"] for r in R)): hot.add(n)
+    up = {n: n for n in hot}
+    def find(i):
+        while up[i] != i: i = up[i]
+        return i
+    for r in P.road:  # short pieces between them belong to the crossing
+        a, b = r["n0"], r["n1"]
+        if a in hot and b in hot and length(r["p"]) < (60 if r["flags"] & 16 else 38): up[find(a)] = find(b)
+    G = defaultdict(list)
+    for n in hot: G[find(n)].append(n)
+    o = []
+    for l in G.values():
+        s = set(l); R = {i for n in l for i, _ in P.ends[n]}; out = [P.road[i] for i in R if not (P.road[i]["n0"] in s and P.road[i]["n1"] in s)]
+        best = {}
+        for r in out:
+            if r["name"]: best[r["name"]] = min(best.get(r["name"], 9), r["rank"])
+        names = sorted(best, key=lambda k: (best[k], k)); ranks = sorted(best.values()); lanes = sum(r["f"] + r["b"] for r in out if r["rank"] <= 4)
+        ring = any(P.road[i]["flags"] & 16 for i in R); sig = any(P.node[n]["signal"] for n in l)
+        ramp = all(r["rank"] <= 1 or not r["name"] for r in out) and not sig
+        x, z = (sum(P.node[n][k] for n in l) / len(l) for k in "xz")
+        second = ranks[1] if len(ranks) > 1 else 5
+        kind = "ramp" if ramp else "roundabout" if ring else "signals" if sig else "stop"
+        o.append(dict(x=round(x, 1), z=round(z, 1), names=names, kind=kind, lanes=lanes, nodes=sorted(l), order=(ramp, max(second, 2), kind == "stop", -lanes)))
+    o.sort(key=lambda q: q["order"])
+    for i, q in enumerate(o): q["n"] = i + 1; del q["order"]
+    return o
+
+
+# ---- photographs ----
+def utm(lat, lon, lon0=-81.0):
+    """Metres in zone 17, NAD83, as the photographs are laid."""
+    a, f = 6378137.0, 1 / 298.257222101; n = f / (2 - f); A = a / (1 + n) * (1 + n * n / 4 + n ** 4 / 64); al = (n / 2 - 2 * n * n / 3 + 5 * n ** 3 / 16, 13 * n * n / 48 - 3 * n ** 3 / 5, 61 * n ** 3 / 240)
+    s = math.sin(math.radians(lat)); e = 2 * math.sqrt(n) / (1 + n); t = math.sinh(math.atanh(s) - e * math.atanh(e * s)); d = math.radians(lon - lon0)
+    x = math.atan2(t, math.cos(d)); y = math.atanh(math.sin(d) / math.hypot(1, t))
+    E = y + sum(c * math.cos(2 * (j + 1) * x) * math.sinh(2 * (j + 1) * y) for j, c in enumerate(al)); N = x + sum(c * math.sin(2 * (j + 1) * x) * math.cosh(2 * (j + 1) * y) for j, c in enumerate(al))
+    return 500000 + .9996 * A * E, .9996 * A * N
+
+
+def photo(P, x, z, across=ACROSS, px=FINE, year=YEAR):
+    """The ground round x, z as the game lies: north up, so many metres high and wide."""
+    from PIL import Image
+    p = f"{AIR}/{year}_{x:.0f}_{z:.0f}_{across}_{px}.jpg"
+    if not os.path.exists(p):
+        h = across / 2; C = [utm(*P.ll(x + a * h, z + b * h)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]  # corners from the upper left
+        X0, X1 = min(c[0] for c in C) - 1, max(c[0] for c in C) + 1; Y0, Y1 = min(c[1] for c in C) - 1, max(c[1] for c in C) + 1; n = int(px * (X1 - X0) / across); m = int(px * (Y1 - Y0) / across)
+        q = dict(bbox=f"{X0},{Y0},{X1},{Y1}", bboxSR=26917, imageSR=26917, size=f"{n},{m}", format="jpg", f="image")
+        r = urllib.request.Request(f"https://maps.london.ca/server/rest/services/Aerial{year}/MapServer/export?" + urllib.parse.urlencode(q), headers={"User-Agent": "Mozilla/5.0 (compatible; reference-viewer)"})
+        for k in range(4):
+            try: b = urllib.request.urlopen(r, timeout=60).read(); im = Image.open(io.BytesIO(b)).convert("RGB"); break
+            except Exception as e:
+                if k == 3: raise
+                time.sleep(3 + 5 * k)
+        at = lambda c: ((c[0] - X0) / (X1 - X0) * im.width, (Y1 - c[1]) / (Y1 - Y0) * im.height)
+        im = im.transform((px, px), Image.QUAD, [v for k in (0, 3, 2, 1) for v in at(C[k])], Image.BICUBIC); im.save(p + ".tmp", "JPEG", quality=92); os.rename(p + ".tmp", p); time.sleep(.25)
+    return p
+
+
+def lettered(P, q, im, font):
+    from PIL import ImageDraw
+    d = ImageDraw.Draw(im); h = PX / 2
+    def put(x, y, t): b = d.textbbox((x, y), t, font=font); d.rectangle((b[0] - 3, b[1] - 3, b[2] + 3, b[3] + 3), "black"); d.text((x, y), t, "yellow", font=font)
+    put(6, 6, f"{q['n']} {' / '.join(q['names'][:3])}")
+    for a in arms(P, q):
+        u, v = math.sin(math.radians(a["g"])), -math.cos(math.radians(a["g"])); ox, oy = ((a["at"][k] - q[c]) * PX / ACROSS for k, c in ((0, "x"), (1, "z"))); k = 0
+        while max(abs(ox + u * k), abs(oy + v * k)) < h - 40 and k < 2000: k += 10
+        put(h + ox + u * k - 8, min(h + oy + v * k, PX - 40), a["k"] + ("" if a["name"] else "?"))
+    return im
+
+
+def pictures(P, l, what):
+    from PIL import Image, ImageDraw, ImageFont
+    if what == "photos":
+        import concurrent.futures as F
+        with F.ThreadPoolExecutor(3) as ex: list(ex.map(lambda q: photo(P, q["x"], q["z"]), l))
+    elif what == "shots":
+        os.makedirs(WORK + "/game", exist_ok=True)
+        with open(WORK + "/shots.txt", "w") as f:
+            for q in l: f.write(f"build/cross/game/{q['x']:.0f}_{q['z']:.0f}.ppm {PX} {PX} 12 {q['x']} {ACROSS} {q['z']} 0 top\n")
+    elif what == "arms":  # every approach turned so that those who arrive drive up the picture: their lanes right of the middle, from left to right
+        os.makedirs(WORK + "/arms", exist_ok=True); font = ImageFont.truetype(ROOT + "/linux/fonts/" + sorted(f for f in os.listdir(ROOT + "/linux/fonts") if f.endswith("ttf"))[0], 24)
+        W, H, m = 400, 500, .1; T = [(q, a) for q in l for a in arms(P, q)]; index = {}
+        for n in range(0, len(T), 20):
+            im = Image.new("RGB", (5 * W + 16, 4 * H + 12)); first = T[n][0]["n"]
+            for j, (q, a) in enumerate(T[n:n + 20]):
+                k = FINE / ACROSS; u, v = math.sin(math.radians(a["g"])), -math.cos(math.radians(a["g"]))  # away from the crossing
+                ox, oy = FINE / 2 + (a["at"][0] - q["x"]) * k, FINE / 2 + (a["at"][1] - q["z"]) * k
+                if len(a["roads"]) > 1: r = P.road[a["roads"][1]]; e = r["p"][-1 if r["n1"] in q["nodes"] else 0]; ox, oy = (ox + FINE / 2 + (e[0] - q["x"]) * k) / 2, (oy + FINE / 2 + (e[1] - q["z"]) * k) / 2
+                at = lambda x, y: (ox + (v * (x - W * .38) * m + u * (y * m - 1)) * k, oy + (-u * (x - W * .38) * m + v * (y * m - 1)) * k)
+                t = Image.open(photo(P, q["x"], q["z"])).transform((W, H), Image.QUAD, [c for z in ((0, 0), (0, H), (W, H), (W, 0)) for c in at(*z)], Image.BICUBIC); d = ImageDraw.Draw(t); s = f"{q['n']}{a['k']} {a['name'][:16]}"
+                d.rectangle(d.textbbox((4, H - 32), s, font=font), "black"); d.text((4, H - 32), s, "yellow", font=font); im.paste(t, (j % 5 * (W + 4), j // 5 * (H + 4)))
+            im.save(f"{WORK}/arms/{first:04}_{n:04}.jpg", quality=90)
+    else:
+        os.makedirs(WORK + "/sheets", exist_ok=True); font = ImageFont.truetype(ROOT + "/linux/fonts/" + sorted(f for f in os.listdir(ROOT + "/linux/fonts") if f.endswith("ttf"))[0], 22)
+        for a in range(0, len(l), 2):
+            T = l[a:a + 2]; im = Image.new("RGB", (2 * PX + 10, len(T) * (PX + 34)), "black"); d = ImageDraw.Draw(im)
+            for j, q in enumerate(T):
+                y = j * (PX + 34); d.text((8, y + 3), f"{q['n']}  {' / '.join(q['names'][:4])}  ({q['kind']})  x {q['x']:.0f} z {q['z']:.0f}", "white", font=font)
+                im.paste(Image.open(photo(P, q["x"], q["z"])).resize((PX, PX), Image.LANCZOS), (0, y + 34)); g = f"{WORK}/game/{q['x']:.0f}_{q['z']:.0f}"
+                if os.path.exists(g + ".ppm"): im.paste(Image.open(g + ".ppm"), (PX + 10, y + 34))
+            im.save(f"{WORK}/sheets/{T[0]['n']:04}.jpg", quality=88)
+
+
+def main():
+    name, what = sys.argv[1:3]; P = Pack(f"{ROOT}/cities/{name}.city"); os.makedirs(WORK, exist_ok=True); os.makedirs(AIR, exist_ok=True)
+    if what == "places":
+        l = places(P); json.dump(l, open(WORK + "/places.json", "w"), indent=0); k = defaultdict(int)
+        for q in l: k[q["kind"]] += 1
+        print(len(l), "places:", dict(k)); return
+    l = json.load(open(WORK + "/places.json"))
+    a, b = (int(v) for v in sys.argv[3:5]) if len(sys.argv) > 4 else (1, len(l)); pictures(P, l[a - 1:b], what)
+
+
+if __name__ == "__main__": main()

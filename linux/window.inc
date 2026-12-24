@@ -118,8 +118,19 @@ struct Window {
       exit(0);
     }
   }
+  static void shot(const char *name, int w, int h) {
+    std::vector<uint8_t> px((size_t)w * h * 3);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
+    if (FILE *o = fopen(name, "wb")) {
+      fprintf(o, "P6 %d %d 255\n", w, h);
+      for (int r = h - 1; r >= 0; r--) fwrite(&px[(size_t)r * w * 3], 3, w, o);
+      fclose(o);
+    }
+  }
   // GRIDLOCK_SHOTS=file: no window, no save. Each line is one picture: name w h hour x y z yaw pitch (degrees, yaw 0 looks along +x), or
-  // "season k", or name w h hour x y z yaw - for the camera behind the player standing there. "play ..." plays a script: see play.inc.
+  // "season k", or name w h hour x metres z 0 top straight down, or name w h hour x y z yaw - for the camera behind the player standing there. "play ..." plays a script: see play.inc.
   void shots(const char *list) {
     int W0 = 1600, H0 = 900;
     if (!platHidden(5120, 2160)) {
@@ -173,6 +184,7 @@ struct Window {
                     break;
                   }
       }
+      const float high = y;
       if (gTown.on) y += gTown.lift(x, z);  // so far above the ground
       yaw *= PI / 180;
       const bool free = isdigit((unsigned char)pit[0]) || (pit[0] == '-' && pit[1]);  // else: "-" behind the player, "map" at yaw pixels a metre, "title"
@@ -267,6 +279,12 @@ struct Window {
         fprintf(stderr, " (kerb is %d)\n", (int)SX_CURB);
         continue;
       }
+      if (!strcmp(pit, "top")) {  // from above, y metres from its upper to its lower edge; tools/city_aerial.py lays the photograph beside it
+        ::W.stream(hero.p, {0, 0, 0}, true);
+        for (int i = 0; i < 6; i++) game.chartOf({x, gTown.on ? gTown.lift(x, z) : 0, z}, high, W0, H0);  // the exposure settles
+        shot(name, W0, H0);
+        continue;
+      }
       View v;
       double worst = 0, sum = 0;
       const double s0 = now();
@@ -291,15 +309,7 @@ struct Window {
         worst = std::max(worst, d);
         sum += d;
       }
-      std::vector<uint8_t> px((size_t)W0 * H0 * 3);
-      glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-      glPixelStorei(GL_PACK_ALIGNMENT, 1);
-      glReadPixels(0, 0, W0, H0, GL_RGB, GL_UNSIGNED_BYTE, px.data());
-      if (FILE *o = fopen(name, "wb")) {
-        fprintf(o, "P6 %d %d 255\n", W0, H0);
-        for (int r = H0 - 1; r >= 0; r--) fwrite(&px[(size_t)r * W0 * 3], 3, W0, o);
-        fclose(o);
-      }
+      shot(name, W0, H0);
       fprintf(stderr, "%s: load %.2f s, frame %.1f ms, worst %.1f ms\n", name, s1 - s0, sum / 60 * 1000, worst * 1000);
     }
     W.shut();
