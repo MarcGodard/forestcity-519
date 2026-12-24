@@ -1222,7 +1222,7 @@ static float surfaceGrip(int sf) {
 static float surfaceDrag(int sf, float kg) {
   if (Snow::lies()) return 0;
   const float wet = sat(gEnv.wet), k = (kg > 25000 ? .15f : kg < 150 ? .9f : 1.f) * (sim.on ? 1 : .5f);
-  return k * (sf == SF_GRASS ? lerp(.07f, .10f, wet) : sf == SF_DIRT ? lerp(.035f, .05f, wet) : sf == SF_BRICK || sf == SF_WOOD ? .004f : 0);
+  return k * (sf == SF_GRASS ? lerp(.07f, .08f, wet) : sf == SF_DIRT ? lerp(.035f, .05f, wet) : sf == SF_BRICK || sf == SF_WOOD ? .004f : 0);
 }
 // Height of the ground under a wheel: the tyre is round, so it meets a kerb a little early and climbs it.
 static Ground underWheel(vec3 p, vec3 dir, float r, float yMax, float *mid = nullptr) {
@@ -1541,7 +1541,7 @@ static void driveCar(Shell &b, float dt) {
     vec3 u = norm(projPlane(X * cs + Z * sn, n)), r = cross(u, n);
     if (snow) lie[w] = Snow::at(gp.x, gp.z, g[w].surf, surfaceGrip(g[w].surf), g[w].id >= 0, m, gp.y), slick += lie[w].grip;
     float vx = dot(vc, u), vy = dot(vc, r), hold = N0[w] / G_ / dt, over = N[w] / N0[w],
-          mu = s.grip * (front ? f.front : f.rear) * (snow ? lie[w].grip * (real ? .96f : 1.f) : surfaceGrip(g[w].surf) * wet * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .70f : .96f : 1.f)) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
+          mu = s.grip * (front ? f.front : f.rear) * (snow ? lie[w].grip * (real ? .96f : 1.f) : surfaceGrip(g[w].surf) * (g[w].surf == SF_GRASS ? lerp(1, wet, .3f) : wet) * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .70f : .96f : 1.f)) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
           F = mu * N[w];
     hold4 += mu * s.hold;
     float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = brk * s.brake * N[w] + (real && !wing && c.gear > 0 && c.shiftT <= 0 ? (front ? s.drive : 1 - s.drive) * (1 - sat(c.thr * 4)) * .10f * sat(x) * N[w] : 0) + (c.thr < .05f ? .045f : .012f) * N[w], fx_, fy;
@@ -1579,8 +1579,8 @@ static void driveCar(Shell &b, float dt) {
       const float v = sqrtf(vx * vx + vy * vy) + 1e-4f, bite = m > 25000 ? .1f : m > 4000 ? .5f : 1.f;
       const float q = std::min((lie[w].drag * (1 + .20f * std::min(v, 12.f)) + bite * std::min(.9f, 2.f * heap[w]) * (.12f + .88f * sat(v / 5))) * N[w], v * hold * .5f) / v;
       fx_ -= vx * q, fy -= vy * q;
-    } else if (const float soft = surfaceDrag(g[w].surf, m); soft > 0 && c.kind != VK_HELI)
-      fx_ -= sgn(vx) * std::min(soft * (wing ? .6f : .65f + .35f * sat(fabsf(vx) / 4)) * N[w],  /* easier at a crawl, or he would never leave a wet slope */ fabsf(vx) * hold * .5f);
+    } else if (const float soft = surfaceDrag(g[w].surf, m); soft > 0 && !wing)  // a plane has to get off a field
+      fx_ -= sgn(vx) * std::min(std::max(0.f, soft * (.65f + .35f * sat(fabsf(vx) / 4)) - .5f * std::max(0.f, u.y * sgn(vx))) * N[w],  /* easier at a crawl and uphill, or he would never leave a wet slope */ fabsf(vx) * hold * .5f);
     vec3 J = (u * fx_ + r * fy) * dt;
     b.push(gp + b.Y * (s.cgY * .9f * (1 - f.lean)), J);
     b.push(gp, n * (N[w] * dt));
