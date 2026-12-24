@@ -451,14 +451,15 @@ struct Trains {
     }
   }
   static constexpr float dt_ = 1 / 120.f;
-  void through(const Vehicle &c) {  // counts when he comes out on the other side
+  // He is out from under it. Counts on the far side of a moving train, once for each.
+  void through(const Vehicle &c) {
     for (int i = 0; i < runs; i++) {
-      if (!close[i]) continue;
       const Train &t = run[i];
+      if (t.id != over_ || !close[i]) continue;
       const Pose q = pose(t, std::max(0, std::min(t.n() - 1, nearest(t, nearS[t.line]))));
-      const vec3 f = norm(flat(q.f)), d = c.p - q.c;
-      const float w = dot(d, vec3{-f.z, 0, f.x});
-      if (fabsf(w) > 8 || w * side_ > 0) continue;
+      const vec3 f = norm(flat(q.f));
+      if (dot(c.p - q.c, vec3{-f.z, 0, f.x}) * side_ > 0 || fabsf(t.v) < 3 || paid == t.id || c.wrecked) return;
+      paid = t.id;
       hero.cash += 500;
       gDash.say("UNDER THE TRAIN", "+$500");
       return;
@@ -484,13 +485,15 @@ struct Trains {
         noiseAt(SX_WHEELS, on(line[t.line], clampf(nearS[t.line], t.tail(), t.head)) + vec3{0, .6f, 0}, .75f * sat(fabsf(t.v) / 8), lerp(.85f, 1.05f, fabsf(t.v) / 15));
       }
   }
-  // Between the wheels of a wagon a car lower than its floor fits through. A small bounce at the rails is let pass.
-  static constexpr float BOGIE = 4.1f, FLOOR = 1.17f;  // metres from the end of a wagon to where its wheels end; above the rails
-  static bool low(const Vehicle &c, float rail) {
-    const VehSpec &s = c.s();
-    return s.cls == VC_CAR && s.cy + s.half.y < FLOOR && c.p.y + s.cy + s.half.y < rail + FLOOR + .10f && c.up().y > .95f;
+  // Between the wheels of a wagon there is room for a car lower than its floor.
+  static constexpr float BOGIE = 4.3f, FLOOR = 1.17f;  // metres from the end of a wagon to where its wheels end; above the rails
+  static bool low(const Vehicle &c) { return c.s().cls == VC_CAR && c.s().cy + c.s().half.y < FLOOR && c.up().y > .9f; }
+  static float top(const Vehicle &c) {
+    float y = -NEVER;
+    for (float x : {-.7f, .2f}) for (float z : {-.5f, .5f}) y = std::max(y, c.at({x, c.s().cy + c.s().half.y, z}).y);
+    return y;
   }
-  int beneath = 0, side_ = 0;  // his car: ticks since it was last under a wagon, counted down; the side it came from
+  int beneath = 0, side_ = 0, over_ = -1, paid = -1;  // his car: ticks since it was last under a wagon, counted down; the side it came from; which train; the last one that paid
   // Whatever stands on the rails is thrown aside; whoever drives into the side of a train stops there.
   void shove(const Train &t, vec3 me) {
     const int k = nearest(t, nearS[t.line]);
@@ -505,23 +508,27 @@ struct Trains {
         const float u = dot(d, f), w = dot(d, n), eu = fabsf(dot(cf, f)) * h.x + fabsf(dot(cr, f)) * h.z, ew = fabsf(dot(cf, n)) * h.x + fabsf(dot(cr, n)) * h.z;
         const float pu = L + eu - fabsf(u), pw = 1.55f + ew - fabsf(w), s = sgn(w);
         if (pu <= 0 || pw <= 0) continue;
-        if (j >= t.locos && low(c, q.c.y)) {
-          const float free_ = L - BOGIE - eu - fabsf(u);
+        const float high = top(c) - q.c.y - FLOOR;
+        if (j >= t.locos && low(c) && (pw > .5f || high < .25f)) {  // deep under it he is not thrown back out for a bounce
+          const float room = L - BOGIE - eu - fabsf(u);
           const bool his = c.driver == DR_PLAYER;
-          if (free_ > 0) {
-            if (his && !beneath) side_ = w > 0 ? 1 : -1;
+          if (room > 0) {
+            if (his && (!beneath || over_ != t.id)) side_ = w > 0 ? 1 : -1, over_ = t.id;
             if (his) beneath = 60;
+            if (high > 0 && fabsf(w) < 1.3f) c.p.y -= std::min(high, .02f), c.v.y = std::min(c.v.y, 0.f);  // the floor holds him down
             continue;
           }
-          if (pw > .5f) {  // the wheels reach him under there: they take him along
-            const float bang = fabsf(t.v - dot(c.v, f));
+          if (pw > .5f) {  // the wheels reach him: they take him along, and he slides out to the nearer side
+            if (c.mode == VM_RAIL) c.lane = -1, c.in = VehCtl(), c.in.brk = 1;
             c.mode = VM_SIM, c.idle = 0;
-            c.p += f * (-sgn(u) * std::min(-free_, .15f));
-            if (u * t.v < 0) c.v += f * (t.v - dot(c.v, f));
+            const float a = sgn(u), bang = (dot(c.v, f) - t.v) * a;
+            c.p -= f * (a * std::min(-room, .15f));
+            if (bang > 0) c.v -= f * (bang * a);
+            if (const float o = 3 - dot(c.v, n) * s; o > 0 && fabsf(t.v) > 1) c.v += n * (s * o);
             if (his) beneath = 0;
             if (bang < 3) continue;
-            const vec3 at = c.p + vec3{0, .8f, 0};
-            cars.hurt(c.id, at, f, std::min(.8f, .2f + bang * .05f));
+            const vec3 at = c.p + f * (a * eu) + vec3{0, .6f, 0};
+            cars.hurt(c.id, at, f * -a, std::min(.6f, .2f + bang * .03f));
             gEvents.push(EV_CRASH, at, bang, c.id, -1);
             noiseAt(SX_CRASH, at, 1, .55f);
             continue;
@@ -565,7 +572,10 @@ struct Trains {
       for (float s : {-1.f, 1.f}) m.bbox({std::min(s * x, s * L), .95f, -1.3f}, {std::max(s * x, s * L), 1.2f, 1.3f});
       m.bbox({-x, 1.17f, -1.3f}, {x, 1.22f, 1.3f});
     }
-    m.bbox({-L - .5f, .85f, -.15f}, {L + .5f, 1.05f, .15f});
+    if (engine)
+      m.bbox({-L - .5f, .85f, -.15f}, {L + .5f, 1.05f, .15f});
+    else
+      for (float s : {-1.f, 1.f}) m.bbox({std::min(s * (L - 3), s * (L + .5f)), .85f, -.15f}, {std::max(s * (L - 3), s * (L + .5f)), 1.05f, .15f});
     for (float s : {-1.f, 1.f}) {
       const float x = s * (L - 2.3f);
       for (float z : {-.82f, .82f}) {
@@ -672,7 +682,7 @@ struct Trains {
       if (i == M_COACH) {
         under(m, 8.8f);
         m.st = S(0xc4c8ca, M_METAL, .35f, 0, .5f);
-        m.bbox({-8.8f, 1.1f, -1.48f}, {8.8f, 3.7f, 1.48f});
+        m.bbox({-8.8f, 1.2f, -1.48f}, {8.8f, 3.7f, 1.48f});
         m.cyl({-8.8f, 3.55f, 0}, {8.8f, 3.55f, 0}, 1.4f, 1.4f, 14);
         m.st = S(0x2a5a50, M_PLAIN, .5f);
         for (float z : {-1.5f, 1.5f}) m.bbox({-8.8f, 1.5f, z - .02f}, {8.8f, 1.9f, z + .02f});
