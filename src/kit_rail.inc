@@ -20,6 +20,10 @@
         if (mid.x < t.x0 || mid.z < t.z0 || mid.x >= t.x0 + Town::T || mid.z >= t.z0 + Town::T) continue;
         const vec3 na = side(i), nb = side(i + 1);
         const bool level = flush(mid);
+        float along_;
+        const Underpass *bore = gTown.bore(mid.x, mid.z, &along_);
+        const bool dry = bore && bore->lidded(along_);
+        const float par = dry ? .2f : 0;  // no snow falls there, see renderer.h
         auto foot = [&](vec3 q) {  // where the ties lie: on a street nothing sticks out, on a lawn the bed does
           q = gTown.onLand(q);
           q.y += level ? -.13f : r.p[i].y > .3f || r.bridge ? .1f : CURB + .06f;
@@ -40,20 +44,20 @@
           const Finish R = S(0x35353a, M_PLAIN, .9f);
           bar(-1.5f, -GAUGE - .1f, .1f, .16f, R, R), bar(-GAUGE + .12f, GAUGE - .12f, .1f, .16f, R, R), bar(GAUGE + .1f, 1.5f, .1f, .16f, R, R);
         } else if (!r.bridge) {
-          m.st = S(0x7c766e, M_ROCK, .95f);
+          m.st = S(0x7c766e, M_ROCK, .95f, 0, par);
           m.quad(a + na * 1.6f, b + nb * 1.6f, b - nb * 1.6f, a - na * 1.6f);
           const vec3 d{0, -.42f, 0};
           m.quad(a + na * 2.4f + d, b + nb * 2.4f + d, b + nb * 1.6f, a + na * 1.6f);
           m.quad(b - nb * 2.4f + d, a - na * 2.4f + d, a - na * 1.6f, b - nb * 1.6f);
         }
-        const Finish shine = S(0xa8a6a2, M_METAL, .35f, 0, .5f), rust = S(0x5c4234, M_METAL, .8f);
+        const Finish shine = S(0xa8a6a2, M_METAL, .35f, 0, .5f), rust = S(0x5c4234, M_METAL, dry ? .4f : .8f);
         for (float s : {-1.f, 1.f}) fine ? bar(s * GAUGE - .037f, s * GAUGE + .037f, .02f, .17f, shine, rust) : bar(s * GAUGE - .05f, s * GAUGE + .05f, .05f, .17f, rust, rust);
         if (fine && !level) {
           const float yaw = atan2f(b.z - a.z, b.x - a.x);
           for (float s = .6f - fmodf(along, .6f); s < L; s += .6f) {
             MB k = mb();
             k.X = mAt(lerp(a, b, s / L), yaw);
-            k.st = S(((int)((along + s) / .6f) * 7) % 5 ? 0x4a4038 : 0x5e5248, M_WOOD, .95f);
+            k.st = S(((int)((along + s) / .6f) * 7) % 5 ? 0x4a4038 : 0x5e5248, M_WOOD, .95f, 0, par);
             k.bbox({-.11f, -.1f, -1.3f}, {.11f, .035f, 1.3f}, 4);
           }
         }

@@ -318,7 +318,7 @@ struct Town {
     fclose(f);
     uint32_t h[4] = {};
     if (ok && all.size() > 16) memcpy(h, all.data(), 16);
-    if (memcmp(h, "GRDC", 4) || h[1] != 14 || 16 + (size_t)h[3] > all.size()) {
+    if (memcmp(h, "GRDC", 4) || h[1] != 15 || 16 + (size_t)h[3] > all.size()) {
       fprintf(stderr, "%s is no city this version can read\n", path.c_str());
       return false;
     }

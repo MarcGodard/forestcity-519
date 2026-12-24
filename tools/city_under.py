@@ -66,8 +66,8 @@ class Cut:
         return {**{k: v for k, v in s.known.items() if k not in ("ways", "note")}, **o}
 
 
-HEAD, RISE, ROOM = 5.6, .06, 5.0  # free height over a track, how fast a street comes down from the lid, and from the outer track to the wall
-APPROACH, FADE, OUT = 60, 14, 23  # metres of cutting before the lid; of these, how many it begins with gently; a square of the grid, corner to corner
+HEAD, RISE, ROOM = 5.6, .05, 5.0  # free height over a track, how fast a street comes down from the lid, and from the outer track to the wall
+APPROACH, FADE, OUT = 72, 14, 23  # metres of cutting before the lid; of these, how many it begins with gently; a square of the grid, corner to corner
 
 
 class Bore:
@@ -116,8 +116,8 @@ class Bore:
                 if y > H[b, a]: s.up = max(s.up, y - H[b, a]); H[b, a] = y
 
     def track(s, xy, h, g):
-        """Heights of points of the track against the land: down in the cutting, as they were outside it."""
-        t, o = s.where(xy); k = np.clip(np.minimum(t, s.t[-1] - t) / FADE, 0, 1) * (np.abs(o) < s.R); return h * (1 - k) + (np.interp(t, s.t, s.y) - g) * k
+        """Heights of points of the track against the land: at the floor from the first station of the cutting, as they were outside it. The land there may have been raised for a street."""
+        t, o = s.where(xy); return np.where((t >= 0) & (t <= s.t[-1]) & (np.abs(o) < s.R), np.interp(t, s.t, s.y) - g, h)
 
     def look(s):
         f = lambda *v: ",".join(f"{q:.2f}" for q in v)

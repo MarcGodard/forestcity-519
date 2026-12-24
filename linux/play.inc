@@ -1159,7 +1159,7 @@ struct Take {
         } else if (c.what == "snow") {
           if (i % 12 == 0) {
             const Ground g = W.ground(hero.p.x, hero.p.z, hero.p.y + .5f);
-            const Snow::Feel f = Snow::lies() ? Snow::at(hero.p.x, hero.p.z, g.surf, surfaceGrip(g.surf), g.id >= 0, 1500) : Snow::Feel();
+            const Snow::Feel f = Snow::lies() ? Snow::at(hero.p.x, hero.p.z, g.surf, surfaceGrip(g.surf), g.id >= 0, 1500, hero.p.y) : Snow::Feel();
             const Vehicle *o = hero.veh >= 0 ? &cars.v[hero.veh] : nullptr;
             fprintf(stderr, "snow t %.1f at %.1f %.1f up %.2f v %.2f kind %d surf %d grip %.2f drag %.3f bank %.2f", t, hero.p.x, hero.p.z, hero.p.y - g.y, len(hero.v), f.kind, g.surf, f.grip, f.drag, Snow::bank(hero.p.x, hero.p.z));
             if (o) fprintf(stderr, " slick %.2f heap %.2f %.2f %.2f %.2f nose %.1f wheels %.1f %.1f %.1f %.1f", o->slick, o->heap[0], o->heap[1], o->heap[2], o->heap[3], asinf(clampf(o->fwd().y, -1, 1)) * 57.3f, o->wv[0] * o->s().wheelR, o->wv[1] * o->s().wheelR, o->wv[2] * o->s().wheelR, o->wv[3] * o->s().wheelR);

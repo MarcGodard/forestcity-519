@@ -56,17 +56,19 @@
           continue;
         }
         const float ta = in ? low(a) + .05f : ga + CURB + .25f, tb = in ? low(b) + .05f : gb + CURB + .25f;
+        const bool railed = !in && std::max(ga - fa, gb - fb) > .9f;
         m.st = in ? DARK : WALL;
         face(pt(a, s * R, fa - .3f), pt(b, s * R, fb - .3f), pt(b, s * R, tb), pt(a, s * R, ta), side * -s);
         if (!in) {
           face(pt(a, s * X, ga - .3f), pt(b, s * X, gb - .3f), pt(b, s * X, tb), pt(a, s * X, ta), side * s);
           face(pt(a, s * R, ta), pt(b, s * R, tb), pt(b, s * X, tb), pt(a, s * X, ta), {0, 1, 0});
-          if (std::min(ga - fa, gb - fb) > 1) rail(pt(a, s * (R + .15f), ta), pt(b, s * (R + .15f), tb), 1.1f);
+          if (railed) rail(pt(a, s * (R + .15f), ta), pt(b, s * (R + .15f), tb), 1.1f);
         }
-        if (fine) solid(SOL_BOX, pt(mid, s * (R + .15f), 0), {L * .5f + .06f, 0, .15f}, yaw, std::min(fa, fb) - .5f, std::max(ta, tb), std::max(ta, tb), SF_CONCRETE);
+        const float top = std::max(ta, tb) + (railed ? 1.1f : 0);  // else he steps over it
+        if (fine) solid(SOL_BOX, pt(mid, s * (R + .15f), 0), {L * .5f + .06f, 0, .15f}, yaw, std::min(fa, fb) - .5f, top, top, SF_CONCRETE);
       }
       if (!in) continue;
-      m.st = S(0x5a5852, M_ROCK, .95f, 0, .5f);
+      m.st = S(0x5a5852, M_ROCK, .95f, 0, .2f);  // .2: no snow falls there, see renderer.h
       face(pt(a, -R, c.deep(a)), pt(b, -R, c.deep(b)), pt(b, R, c.deep(b)), pt(a, R, c.deep(a)), {0, 1, 0});
       const float ua = low(a), ub = low(b);
       m.st = DARK;

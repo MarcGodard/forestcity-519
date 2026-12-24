@@ -39,7 +39,7 @@ def unary_union(l):
     except shapely.errors.GEOSException: return shapely.union_all([g if g.is_valid else g.buffer(0) for g in l], grid_size=.001)  # now and then two outlines all but touch
 
 
-VERSION = 14
+VERSION = 15
 CORES = max(1, min((os.cpu_count() or 4) - 4, len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else 99))  # no more than it was given (taskset)
 T = 256.0          # tile
 Q = 64.0           # vertex steps a metre
@@ -1075,9 +1075,9 @@ def fixtures(c, name, roads, nodes, B):
         if k == STOP and stands(x, z): roads[best[1]]["halt"] = roads[best[1]].get("halt", 0) | (1 if best[2] else 2)
         o.append((k, x, z, best[3]))
     for i, (k, x, z, a) in enumerate(o):  # a light in a cut stands on its wall
-        for g in c.cuts:
+        for g in c.cuts + c.bores:
             t = g.axis.project(Point(x, z)); q = g.axis.interpolate(t); d = q.distance(Point(x, z))
-            if k in (LAMP, LAMP2, POLELAMP, POSTTOP) and .5 < t < g.axis.length - .5 and .1 < d < g.W + .9 and not g.lid[0] - 1 < t < g.lid[1] + 1: v = (g.W + 1) / d; o[i] = (k, q.x + (x - q.x) * v, q.y + (z - q.y) * v, a)
+            if k in ((LAMP, LAMP2, POLELAMP, POSTTOP) if g in c.cuts else (LAMP, LAMP2, POLELAMP, POSTTOP, POLE)) and .5 < t < g.axis.length - .5 and .1 < d < g.W + .9 and not g.lid[0] - 1 < t < g.lid[1] + 1: v = (g.W + 1) / d; o[i] = (k, q.x + (x - q.x) * v, q.y + (z - q.y) * v, a)
     n = len(o); o = [q for q in o if stands(q[1], q[2])]; print("  left out, in a road or a house:", n - len(o))
     c.tree["wall"] = tree([(LineString([c.xy(*p) for p in l]), t.get("WallType") or 0) for t, l in opened(name, "wall") if len(l) > 1], lambda q: q[0])
     c.tree["fixed"] = tree(o, lambda q: Point(q[1], q[2])); c.tree["wire"] = tree(wires, lambda q: Point((q[0] + q[2]) / 2, (q[1] + q[3]) / 2))
