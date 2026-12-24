@@ -768,7 +768,7 @@ struct Skin {  // lofted cloth and limbs, plus trim laid on the last tube
     for (int e = 0; e < 2; e++)
       if (int c = e ? c1 : c0) {
         int j = e ? n - 1 : 0;
-        vec3 nn = norm(s[j].c - s[e ? n - 2 : 1].c), col = c == 2 ? s[j].col * .34f : s[j].col;
+        vec3 nn = norm(s[j].c - s[e ? n - 2 : 1].c), col = c == 2 ? s[j].col * .46f : s[j].col;
         uint32_t k = put(s[j].c - nn * (c == 2 ? .03f : -.004f), nn, {0, 0}, col, s[j].mat);
         for (int i = 0; i <= seg; i++) put(P[j * w + i], nn, {0, 0}, col, s[j].mat);
         for (int i = 0; i < seg; i++) mb->tri(k, k + 1 + i, k + 2 + i);
@@ -1320,8 +1320,9 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
 
   // ---- arms and hands
   vec3 slv = tt == 0 ? (L.longS ? L.top2 : L.skin) : T;
+  const bool tee = tt == 0 && !(L.longS && len(L.top2 - L.top) < .02f);  // short sleeves, over bare arms or longer ones; else it is a shirt or a jersey
   Mat sm = tt == 0 && !L.longS ? M_FLESH : M_CLOTH;
-  float am = lerp(1.f, bk, .6f) * (L.fem ? .88f : 1.f), wide = tt == 0              ? (L.longS ? 1.06f : .94f)
+  float am = lerp(1.f, bk, .6f) * (L.fem ? .88f : 1.f), wide = tt == 0              ? (L.longS ? tee ? 1.06f : 1.14f : .94f)
                                                                : tt == 5            ? 1.34f
                                                                : tt == 1 || tt == 6 ? 1.20f
                                                                : tt == 4            ? 1.12f
@@ -1339,7 +1340,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     bool cuff = sm == M_CLOTH;
     auto sec = [&](float t, float r, float shd = 1, float x = 1) {
       const float fo = .56f + .14f * expf(-(t - .1f) * (t - .1f) * 20) + (.20f + .30f * bent) * expf(-(t - 1) * (t - 1) * 12) + .22f * smooth(1.6f, 1.9f, t);
-      l[n++] = {t, r * am * wide * x * (tt == 0 && t < .75f ? .90f : 1), 1, 1, slv * shd, sm, tt == 5 ? .5f : std::min(1.f, fo)};
+      l[n++] = {t, r * am * wide * x * (tee && t < .75f ? .90f : 1), 1, 1, slv * shd, sm, tt == 5 ? .5f : std::min(1.f, fo)};
     };
     sec(.13f, .0565f);
     if (Q) sec(.32f, .0570f);
@@ -1363,10 +1364,10 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
       sec(1.985f, .0290f, cuff ? .8f : 1, cuff ? 1.02f : .95f);
     }
     sk.fab = cloth;
-    limb(sk, a0, el, ha, s0, s0, l, n, Q == 2 ? 16 : Q ? 11 : 7, 1, cuff ? 2 : 1, pre, tt ? 2 : 0, Q && cuff && tt != 5 ? .022f : 0);
+    limb(sk, a0, el, ha, s0, s0, l, n, Q == 2 ? 16 : Q ? 11 : 7, 1, cuff ? 2 : 1, pre, tee ? 0 : 2, Q && cuff && tt != 5 ? .022f : 0);
     if (L.stripes && Q && tt != 0)
       for (float o : {-.03f, .03f}) sk.ribbon(1, n, o, o, .006f, .006f, L.trim);
-    if (tt == 0) {
+    if (tee) {
       n = 0;
       float z = L.baggy > 1.3f ? 1.f : .6f;
       for (vec2 v : {vec2{.13f, .0610f}, vec2{.34f, .0655f + .003f * z}, vec2{.56f, .0670f + .006f * z}, vec2{.70f + .1f * z, .0690f + .008f * z}})

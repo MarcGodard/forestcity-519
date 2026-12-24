@@ -667,12 +667,14 @@ vec3 screenCol(int ch,vec2 u,float a,float seed){
 #ifdef P_BODY
 // What people wear. uv: metres round and along a sleeve, a leg or the trunk. fab: see Skin::fab. f: folds, across the tube above .5, along it below.
 void wear(vec2 uv,int fab,float f,inout vec3 alb,inout vec3 N){
-  float w=max(fwidth(uv.x),fwidth(uv.y)),nr=1.-smoothstep(.0008,.004,w),md=1.-smoothstep(.012,.04,w),n1=nsl(uv*.85,2.6),n2=nsl(uv*vec2(.55,.7)+.37,2.6),n3=ns(uv*5.3);
+  float w=max(fwidth(uv.x),fwidth(uv.y)); if(w>.022){ alb=desat(alb,.80)*mix(1.,.93,smoothstep(.55,.9,f)); return; }      // farther off none of it can be seen
+  float nr=1.-smoothstep(.0008,.004,w),md=1.-smoothstep(.009,.022,w),n1=nsl(uv*.85,2.6),n2=nsl(uv*vec2(.55,.7)+.37,2.6),n3=nr>0.?ns(uv*5.3):.5;
   float x=smoothstep(.02,.62,f*2.-1.),l=smoothstep(.0,.7,1.-f*2.),stiff=fab>100?1.5:fab>80?1.15:fab<40?.8:1.;
   float a=uv.y*58.+7.*n1+1.7*sin(uv.x*15.+5.*n2),b=uv.y*34.-6.*n2+2.4*sin(uv.x*10.+4.*n1+2.),r1=.5+.5*sin(a),r2=.5+.5*sin(b); r1*=r1*r1; r2*=r2*r2;
   float h=(.75*r1*smoothstep(.42,.58,n2)+1.1*r2*smoothstep(.60,.44,n1))*x, d=uv.x*68.+4.*n1+2.*sin(uv.y*5.+4.*n2),r3=.5+.5*sin(d); h+=r3*r3*l*1.3;
   if(hi) N=bump(N,h*md,.0125*stiff); alb*=mix(1.,.76+.42*h/(.35+max(x,l)),md*max(x,l)*.8);      // light does not reach into a fold
   alb=desat(alb,.80)*(.92+.10*n1+.06*n3);
+  if(nr<=0.){ if(fab>80&&fab<100) alb*=.96; return; }
   if(fab>80&&fab<100){ float t=texture(uNoise,uv*vec2(9.,1.7)).b,k=fract((uv.x+uv.y*.6)*420.); alb*=.80+.26*t+.10*n3; alb=mix(alb,alb*1.35+.012,smoothstep(.45,.8,h)*.35*md); alb*=1.+.16*(k-.5)*(1.-smoothstep(.0003,.0012,w)); }      // denim: threads, pale on the crests
   else if(fab<40) alb*=1.+.07*(abs(fract(uv.x*300.)-.5)*4.-1.)*(1.-smoothstep(.0004,.0014,w));      // jersey
   else if(fab<80) alb*=1.+.12*(texture(uNoise,uv*13.).b-.5)*nr;
