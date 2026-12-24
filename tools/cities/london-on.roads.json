@@ -1,10 +1,9 @@
 {"about": "Read by eye off the city's aerial photographs, about every 200 m between the crossings, looking along 'to' (degrees from north): lanes on that way (right hand side) and coming back, L: the innermost one is to turn left from, 2-3: one is just opening or ending there; mid: t a lane to turn left from both ways, m2.5 a median so many metres wide, 0 a line; left, right: the kerbs or the edges of the asphalt in metres from x, z. year: where that was not 2026, for road works. joined: from there to there it is one road, though the map has two halves (works: because it is being rebuilt). both ways: the map knows one direction only, the other was dug up.",
 "joined": [
-{"road": "OXFORD STREET", "from": [3715, -2912], "to": [4476, -3212], "works": true},
+{"road": "OXFORD STREET", "from": [3598, -2862], "to": [4476, -3212], "works": true},
 {"road": "FANSHAWE PARK ROAD", "from": [-985, -5464], "to": [-560, -5637]},
 {"road": "WELLINGTON ROAD", "from": [1752, 3760], "to": [1822, 4110], "works": true},
-{"road": "WONDERLAND ROAD", "from": [-3588, 1800], "to": [-3558, 2095]},
-{"road": "WONDERLAND ROAD", "from": [-3302, 3490], "to": [-3287, 3578]}
+{"road": "WONDERLAND ROAD", "from": [-3588, 1800], "to": [-3558, 2095]}
 ],
 "named": [
 {"road": "WELLINGTON ROAD", "x": 966.5, "z": 1276.5},
@@ -59,7 +58,7 @@
 {"road": "WONDERLAND ROAD", "x": -3455.7, "z": 2953.0, "to": 143.6, "on": "2", "back": "2", "mid": "m1.7", "left": -8.0, "right": 8.6},
 {"road": "WONDERLAND ROAD", "x": -3368.0, "z": 3117.3, "to": 168.5, "on": "3L", "back": "2", "mid": "m1.2", "left": -8.8, "right": 9.8},
 {"road": "WONDERLAND ROAD", "x": -3325.6, "z": 3352.1, "to": 170.8, "on": "3L", "back": "2", "mid": "m1.2", "left": -11.0, "right": 10.0},
-{"road": "WONDERLAND ROAD", "x": -3293.3, "z": 3537.3, "to": 170.9, "on": "2", "back": "2", "mid": "t", "left": -10.8, "right": 10.4},
+{"road": "WONDERLAND ROAD", "x": -3293.3, "z": 3537.3, "to": 170.9, "on": "2", "back": "2-3L", "mid": "m1", "left": -10.8, "right": 10.4},
 {"road": "WONDERLAND ROAD", "x": -3260.3, "z": 3731.1, "to": 171.0, "on": "2-3", "back": "2", "mid": "t", "left": -10.8, "right": 12.4},
 {"road": "WONDERLAND ROAD", "x": -3228.7, "z": 3913.7, "to": 170.0, "on": "2", "back": "3L", "mid": "m1.5", "left": -10.5, "right": 10.0},
 {"road": "WONDERLAND ROAD", "x": -3187.6, "z": 4145.7, "to": 168.9, "on": "2", "back": "3-4L", "mid": "m1", "left": -11.5, "right": 10.2},
@@ -142,6 +141,7 @@
 {"road": "OXFORD STREET", "x": 3062.8, "z": -2650.5, "to": 67.4, "on": "4L", "back": "2", "mid": "0", "left": -9.4, "right": 12.1},
 {"road": "OXFORD STREET", "x": 3389.6, "z": -2781.0, "to": 64.9, "on": "2", "back": "4L", "mid": "m1.9", "left": -13.5, "right": 9.5, "year": 2024},
 {"road": "OXFORD STREET", "x": 3568.8, "z": -2850.9, "to": 68.7, "on": "3L", "back": "3", "mid": "m1.4", "left": -13.7, "right": 8.8, "year": 2024},
+{"road": "OXFORD STREET", "x": 3660.0, "z": -2882.0, "to": 69.0, "on": "2", "back": "2", "mid": "t", "left": -14.0, "right": 4.5, "year": 2022},
 {"road": "OXFORD STREET", "x": 3743.6, "z": -2919.2, "to": 68.3, "on": "3L", "back": "2", "mid": "0", "left": -9.9, "right": 8.0, "year": 2024},
 {"road": "OXFORD STREET", "x": 3914.5, "z": -2990.2, "to": 68.3, "on": "2", "back": "3L", "mid": "0", "left": -6.6, "right": 10.0, "year": 2024},
 {"road": "OXFORD STREET", "x": 4135.1, "z": -3077.2, "to": 68.9, "on": "2", "back": "2", "mid": "0", "left": -8.0, "right": 10.5, "year": 2024},

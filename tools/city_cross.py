@@ -88,7 +88,7 @@ def one(nodes, roads, data):
         if not l: print("  no such half of a road:", q)
     for q in data.get("joined", []):
         a, b = q["from"], q["to"]; L = math.dist(a, b); u = (b[0] - a[0]) / L, (b[1] - a[1]) / L; at = lambda p: (p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1]
-        def halves(): return [i for i, r in enumerate(roads) if r["name"].startswith(q["road"]) and not r["b"] and min(near((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t), r["p"]) for t in (.1, .3, .5, .7, .9)) < 30 and max(at(p) for p in r["p"]) > 8 and min(at(p) for p in r["p"]) < L - 8]
+        def halves(): return [i for i, r in enumerate(roads) if r["name"].startswith(q["road"]) and not r["b"] and min(near((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t), r["p"]) for t in ((k + .5) / max(5, int(L / 40)) for k in range(max(5, int(L / 40))))) < 30 and max(at(p) for p in r["p"]) > 8 and min(at(p) for p in r["p"]) < L - 8]
         for i in halves():  # nothing of them sticks out at the ends
             r = roads[i]; e = at(r["p"][-1]) > at(r["p"][0])  # runs from a to b
             for m in (0, L):
@@ -351,27 +351,27 @@ def exits(nodes, roads):
 
 
 def faults(nodes, roads, half, show=0):
-    """What must not be on any road: two halves whose lanes run through each other (more than they do in the last metres before they meet), and asphalt that gets wider in a step."""
+    """What must not be on any road: two halves, or a half and the whole road, whose lanes run through each other (more than they do in the last metres before they meet), and asphalt that gets wider in a step."""
     ends = defaultdict(list); by = defaultdict(list); through = []; steps = []
     for i, r in enumerate(roads):
         if r["ring"] or r["bridge"] or r["tunnel"] or r.get("dip") or r["rank"] < 1: continue
         ends[r["n0"]].append((i, 0)); ends[r["n1"]].append((i, 1))
-        if not r["b"] and r["name"] and r["rank"] < 5: by[r["name"]].append(i)
+        if r["name"] and 1 < r["rank"] < 5 or not r["b"] and r["rank"] < 2: by[r["name"]].append(i)
     lanes = lambda r: min(3.5, 2 * r["hw"] / r["f"]) * r["f"] / 2
     for l in by.values():
         for i in l:
             r = roads[i]; L = length(r["p"])
             for j in l:
                 q = roads[j]
-                if j <= i or min(near(p, q["p"]) for p in r["p"]) > 60: continue
+                if r["b"] or j <= i and not q["b"] or j == i or min(near(p, q["p"]) for p in r["p"]) > 60: continue
                 worst = far = 0
                 for s in range(2, int(L), 3):
                     a, b = cut(r["p"], s); m = a[-1]; d = near(m, q["p"]) if b else 99
                     if d > 14: continue
                     k = min(range(1, len(q["p"])), key=lambda k: near(m, q["p"][k - 1:k + 1])); u = [y - x for x, y in zip(a[-2], m)]; v = [y - x for x, y in zip(q["p"][k - 1], q["p"][k])]
-                    if (u[0] * v[0] + u[1] * v[1]) > -.8 * math.hypot(*u) * math.hypot(*v): continue  # not one there and one back
+                    if (abs if q["b"] else float)(u[0] * v[0] + u[1] * v[1]) * (-1 if q["b"] else 1) > -.8 * math.hypot(*u) * math.hypot(*v): continue  # not one there and one back
                     if min(math.dist(m, q["p"][0]), math.dist(m, q["p"][-1])) < d + .5 and d > 1: continue  # past its end
-                    o = lanes(r) + lanes(q) - d
+                    o = lanes(r) + (q["hw"] if q["b"] else lanes(q)) - d
                     if o > .5: far += 3; worst = max(worst, o); at = m
                 if far > SWING: through.append((far, round(worst, 1), r["name"], *map(round, at)))
     for n, v in ends.items():
