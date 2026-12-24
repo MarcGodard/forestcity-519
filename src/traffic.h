@@ -335,6 +335,10 @@ inline void Traffic::townSpots() {
   for (auto &t : gTown.thing) {  // whatever the city's file puts somewhere for good: the tank in the park, what stands in a yard
     const TownLook &k = gTown.looks[t.look];
     if (!k.is("type", "vehicle")) continue;
+    if (k.is("kind", "car")) {  // somebody's, on a yard without stalls
+      put({t.p.x, 0, t.p.y}, t.yaw);
+      continue;
+    }
     Spot o;
     o.p = {t.p.x, gTown.lift(t.p.x, t.p.y), t.p.y};
     o.yaw = t.yaw;
