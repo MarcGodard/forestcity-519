@@ -9,7 +9,7 @@ hdiutil verify -quiet "$D"; ok $? "image is whole"
 hdiutil attach -quiet "$D"; ok $? "opens"
 [ -d "$V/Forest City.app" ] && [ "$(readlink "$V/Applications")" = /Applications ] && [ -f "$V/READ ME FIRST.txt" ] && [ -f "$V/.DS_Store" ]; ok $? "holds app, link, words and layout"
 say "in it: $(ls -A "$V" | tr '\n' ' ')"
-sleep 5; screencapture -x window.png; sips -Z 900 -s format jpeg -s formatOptions 45 window.png --out window.jpg >/dev/null
+open "$V"; sleep 8; screencapture -x window.png
 rm -rf "$APP"; cp -R "$V/Forest City.app" /Applications/; ok $? "copy to Applications"
 codesign --verify --deep --strict "$APP"; ok $? "signature of the copy holds"
 say "Gatekeeper: $(spctl -a -vv "$APP" 2>&1 | tr '\n' ' ')"
@@ -19,5 +19,4 @@ sleep 60; kill -0 $p; ok $? "still runs after a minute"; kill -9 $p
 say "$(tail -5 dmg-log.txt | tr '\n%' ' .')"
 rm -rf "$APP"
 echo "::notice title=dmg::$said"
-[ -f window.jpg ] && [ "$GITHUB_REF_NAME" != ship ] && echo "::notice title=window::$(base64 -i window.jpg | tr -d '\n')"
 exit $bad
