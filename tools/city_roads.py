@@ -217,6 +217,39 @@ def survey(nodes, roads, whole, volumes):
     print("  roads:", {k: round(v, 1) for k, v in tell.items()})
 
 
+OPEN = 34  # metres in which a lane begins, as in TownLines (src/town_lines.h)
+
+
+def grows(nodes, roads):
+    """Where a road runs on into a wider piece of itself: r["grow"] = {end: (half its width there, metres until it has its own)}. The new lane opens over the same metres."""
+    ends = defaultdict(list)
+    for i, r in enumerate(roads): r["grow"] = {}; ends[r["n0"]].append((i, 0)); ends[r["n1"]].append((i, 1))
+    for n, v in ends.items():
+        if len(v) != 2 or nodes[n][3] or v[0][0] == v[1][0]: continue
+        (i, e), (j, f) = sorted(v, key=lambda q: roads[q[0]]["hw"]); a, b = roads[i], roads[j]
+        if b["hw"] - a["hw"] < .3 or bool(a["b"]) != bool(b["b"]) or any(r["bridge"] or r["tunnel"] or r["ring"] for r in (a, b)): continue
+        b["grow"][f] = (a["hw"], OPEN * (1.8 if b["rank"] < 2 else 1))
+    for r in roads:
+        L = LineString(r["p"]).length; r["grow"] = {e: (w, min(m, L * (.48 if len(r["grow"]) > 1 else .9))) for e, (w, m) in r["grow"].items()}
+
+
+def strip(r, d, **how):
+    """The ground a road takes, and d metres more to each side."""
+    l = LineString(r["p"]); g = r.get("grow")
+    if not g: return l.buffer(r["hw"] + d, **how)
+    L = l.length; a, b = g[0][1] if 0 in g else 0, L - g[1][1] if 1 in g else L; o = []
+    if b - a > .1: o.append(shapely.ops.substring(l, a, b).buffer(r["hw"] + d, **{**how, "cap_style": 2}))
+    if len(g) < 2 and how.get("cap_style") != 2: o.append(Point(l.coords[0 if 1 in g else -1]).buffer(r["hw"] + d, quad_segs=how.get("quad_segs", 6)))
+    for e, (w, m) in g.items():
+        left, right = [], []; n = max(4, int(m / 2.5))
+        for k in range(n + 1):
+            x = m * k / n; at = L - x if e else x; t = k / n; h = w + (r["hw"] - w) * t * t * (3 - 2 * t) + d
+            p, u, v = l.interpolate(at), l.interpolate(max(0, at - 2)), l.interpolate(min(L, at + 2)); q = math.dist((u.x, u.y), (v.x, v.y)) or 1; nx, nz = -(v.y - u.y) / q * h, (v.x - u.x) / q * h
+            left.append((p.x + nx, p.y + nz)); right.append((p.x - nx, p.y - nz))
+        o.append(shapely.Polygon(left + right[::-1]).buffer(.02))
+    return unary_union(o)
+
+
 def offsets(r, back):  # as in TownRoad::lane()
     n = r["b"] if back else r["f"]
     if r["b"] and r["f"] != r["b"]:  # the middle line lies off the middle of the asphalt then

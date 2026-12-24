@@ -353,7 +353,7 @@ def graph(c):
     if whole:
         lim = [(LineString([c.xy(*p) for p in l]), t["MaxSpeed"]) for t, l in opened(c.name, "speed") if t.get("MaxSpeed") and len(l) > 1]
         survey.survey(nodes, roads, whole, [(LineString([c.xy(*p) for p in l]), t["VolumeCount"]) for t, l in opened(c.name, "volume") if t.get("VolumeCount") and len(l) > 1])
-        crossings.cuts(nodes, roads, survey.lay)
+        crossings.cuts(nodes, roads, survey.lay); survey.grows(nodes, roads)
         lt = STRtree([l for l, _ in lim])
         for r in roads:  # posted by the city where OpenStreetMap has no sign
             if r["posted"] or r["rank"] < 2: continue
@@ -399,7 +399,7 @@ def heights(c, nodes, roads):
         run = []
         for p, h in [*zip(r["p"], r["h"]), (None, 9)]:
             if h < .3: run.append(p); continue
-            if len(run) > 1: c.low.append(dict(r, p=run, h=[0.0] * len(run)))
+            if len(run) > 1: c.low.append(dict(r, p=run, h=[0.0] * len(run), grow={}))
             run = []
 
 
@@ -739,12 +739,12 @@ def tile(ij):
     U = lambda l: cut(unary_union([g if g.is_valid else g.buffer(0) for g in l]), M) if l else Polygon()
     rd = pick("road", M)
     low = rd
-    def bufs(l, d=0): return [LineString(r["p"]).buffer(r["hw"] + d, quad_segs=6) for r in l]
+    def bufs(l, d=0): return [survey.strip(r, d, quad_segs=6) for r in l]
     road = U(bufs(low))
     road = road.buffer(3.2, quad_segs=4).buffer(-3.2, quad_segs=4)  # round kerbs where roads meet
     isles = U(pick("isle", M)); real = [shapely.make_valid(shapely.clip_by_rect(g, *M.bounds)) for g in pick("asphalt", M)]
     if real:  # as surveyed, wherever a road of ours is; what passes overhead is not on the ground
-        near = less(U([LineString(r["p"]).buffer(r["hw"] + 9, cap_style=2, quad_segs=3) for r in low if r["rank"] >= 2]), U([LineString(r["p"]).buffer(r["hw"] + 2) for r in pick("deck", M)]))
+        near = less(U([survey.strip(r, 9, cap_style=2, quad_segs=3) for r in low if r["rank"] >= 2]), U([survey.strip(r, 2) for r in pick("deck", M)]))
         road = unary_union([road, *polys(cut(U(real), near))])  # areas only: clipping leaves lines behind
         road = road.buffer(1.6, quad_segs=3).buffer(-1.6, quad_segs=3)  # between the two of them slivers are left, and would be pavement in the road
     circ = [Point(p).buffer(8.5) for p in pick("round", M)]
@@ -756,20 +756,20 @@ def tile(ij):
     # pavements: beside every town street, except along fast roads and out in the fields
     town = [r for r in low if r["rank"] >= 2 and not r["tunnel"] and G.town(r)]
     D = [r for r in town if r["core"]]
-    wk = [LineString(r["p"]).buffer(r["hw"] + (4.6 if r["core"] else 3.4), cap_style=2, quad_segs=4) for r in town]
+    wk = [survey.strip(r, 4.6 if r["core"] else 3.4, cap_style=2, quad_segs=4) for r in town]
     walk = U(wk)
     if real:  # along the kerb as it is, which swings out where there are turning lanes
-        band = lambda l, d: U([LineString(r["p"]).buffer(r["hw"] + d + 5, cap_style=2, quad_segs=4) for r in l])
+        band = lambda l, d: U([survey.strip(r, d + 5, cap_style=2, quad_segs=4) for r in l])
         out_ = [r for r in town if not r["core"]]
         walk = unary_union([cut(kerbs.buffer(3.4, quad_segs=3), band(out_, 3.4))] + ([cut(kerbs.buffer(4.6, quad_segs=3), band(D, 4.6))] if D else []))
     if not walk.is_empty: walk = walk.buffer(2, quad_segs=3).buffer(-2, quad_segs=3)
-    verge = U([LineString(r["p"]).buffer(r["hw"] + 1.7, cap_style=2, quad_segs=4) for r in town if not r["core"]])
-    if real: verge = unary_union([verge, less(cut(kerbs.buffer(1.7, quad_segs=3), band(out_, 1.7)), U([LineString(r["p"]).buffer(r["hw"] + 4.6, cap_style=2) for r in D]))])
+    verge = U([survey.strip(r, 1.7, cap_style=2, quad_segs=4) for r in town if not r["core"]])
+    if real: verge = unary_union([verge, less(cut(kerbs.buffer(1.7, quad_segs=3), band(out_, 1.7)), U([survey.strip(r, 4.6, cap_style=2) for r in D]))])
     corner = U([Point(p).buffer(11) for p in pick("cross", M)])
     verge = less(verge, corner)
     walk = less(less(walk, verge), kerbs)
     # mapped pavements run beside the ones laid here: two strips a hand apart
-    beside = U([LineString(r["p"]).buffer(r["hw"] + 9, cap_style=2, quad_segs=3) for r in town])
+    beside = U([survey.strip(r, 9, cap_style=2, quad_segs=3) for r in town])
     paths = pick("path", M)
     path = U([l.buffer(w, quad_segs=2) for l, w, s in paths if not s] + [less(l.buffer(w, quad_segs=2), beside) for l, w, s in paths if s])
     path = less(less(path, road.buffer(3.6)), walk)
@@ -781,7 +781,7 @@ def tile(ij):
     # a road without pavement has a gravel shoulder level with it, and then the land rises to its own height: no step to hit
     bare_ = [r for r in low if not r["tunnel"] and not (r["rank"] >= 2 and G.town(r))]
     keep_ = unary_union([road, serv, walk, verge, water, blds]) if bare_ else None
-    gravel = less(U([LineString(r["p"]).buffer(r["hw"] + SHOULDER, quad_segs=6) for r in bare_]), keep_) if bare_ else Polygon()
+    gravel = less(U([survey.strip(r, SHOULDER, quad_segs=6) for r in bare_]), keep_) if bare_ else Polygon()
     bank = less(less(gravel.buffer(RISE, join_style=2, mitre_limit=2), keep_), gravel) if bare_ else Polygon()
     dirt = U([l.buffer(w, quad_segs=2) for l, w in pick("dirt", M)])
     lot = U(pick("lot", M)); pave = U(pick("paved", M))
@@ -1317,7 +1317,7 @@ def main():
         m = r["p"][len(r["p"]) // 2]
         r["sett"] = any(r["name"] == q["name"].upper() and math.dist(m, c.xy(*q["at"])) < 1000 * q["km"] for q in c.cfg.get("setts", []))
     own = {(r["n0"], r["n1"], r["ids"][0], len(r["ids"])): r for r in roads}
-    for r in c.low: r.update({k: v for k, v in own[r["n0"], r["n1"], r["ids"][0], len(r["ids"])].items() if k not in ("p", "h")})
+    for r in c.low: r.update({k: v for k, v in own[r["n0"], r["n1"], r["ids"][0], len(r["ids"])].items() if k not in ("p", "h", "grow")})
     c.town = lambda r: r["town"]
     deg = defaultdict(int)
     for r in roads:

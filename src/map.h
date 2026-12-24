@@ -546,9 +546,9 @@ struct Lane {
   std::vector<float> d;
   float len = 0, spd = 12;
   int road = -1, idx = 0, n0 = -1, n1 = -1, phase = 0, left = -1, right = -1, turn = 0;
-  bool link = false;
+  bool link = false, bay = false;
   std::vector<int> next;
-};  // link: a path across a junction. turn: -1 left, 0 straight, 1 right, 2 U
+};  // link: a path across a junction. turn: -1 left, 0 straight, 1 right, 2 U. bay: the one in the middle of a town road, only to turn left from; `right` of it lies the inner lane, which knows nothing of it
 struct Junction {
   vec3 p;
   float rx = 8, rz = 6, off = 0;
@@ -563,6 +563,8 @@ struct RoadMap {
   std::vector<Lane> lane;
   std::vector<Block> block;
   int grid[AV_N][ST_HI + 1], join = -1;  // join: where the ramps meet the bridge
+  std::vector<int> bayOf;  // by town road * 2 + direction: its lane in the middle, or -1
+  std::vector<uint8_t> open;  // see bays()
   std::vector<std::vector<int>> bin;
   static constexpr float BIN = 48;
   int BX = 82, BZ = 54;  // lanes hashed by where they pass
@@ -663,7 +665,7 @@ struct RoadMap {
     return (int)node.size() - 1;
   }
   // Lays a stretch of road between two junctions and its lanes, trimmed back to the stop lines.
-  void addRoad(const char *name, RoadKind k, std::vector<vec3> p, float hw, std::vector<float> fwd, std::vector<float> back, float spd, int a, int b, const TownLine *lead = nullptr) {
+  void addRoad(const char *name, RoadKind k, std::vector<vec3> p, float hw, std::vector<float> fwd, std::vector<float> back, float spd, int a, int b, const TownLine *lead = nullptr, const uint8_t *bay = nullptr) {
     Road r{name, k, std::move(p), hw, std::move(fwd), std::move(back), spd, a, b};
     int id = (int)road.size();
     road.push_back(r);
@@ -701,21 +703,27 @@ struct RoadMap {
         std::swap(na, nb);
       }
       int first = (int)lane.size();
-      for (size_t k2 = 0; k2 < of.size(); k2++) {
+      const bool mid = lead && bay && bay[s] && !lead->cut[0].empty() && !lead->cut[1].empty();
+      for (size_t k2 = 0; k2 < of.size() + mid; k2++) {
         Lane l;
         l.road = id;
-        l.idx = (int)k2;
+        l.bay = k2 == of.size();
+        l.idx = l.bay ? 0 : (int)k2;
         l.n0 = na;
         l.n1 = nb;
         l.spd = spd;
         std::vector<vec3> v = c;
         for (size_t m = 0; m < c.size(); m++) {
           vec3 d = norm(flat(c[std::min(m + 1, c.size() - 1)] - c[m ? m - 1 : 0]));
-          v[m] = c[m] + vec3{-d.z, 0, d.x} * of[k2];
+          v[m] = c[m] + vec3{-d.z, 0, d.x} * of[l.idx];
         }
         if (lead) {  // as painted
           v = lead->c;
-          for (size_t m = 0; m < v.size(); m++) v[m] += lead->n[m] * lead->way[s][k2][m];
+          for (size_t m = 0; m < v.size(); m++) {
+            float o = lead->way[s][l.idx][m];
+            if (l.bay) o = lerp(o, (lead->cut[0][0][m] + lead->cut[1][0][m]) * .5f, bay[s] > 1 ? 1.f : smooth(2, std::min(30.f, lead->len() * .6f), s ? lead->len() - lead->s[m] : lead->s[m]));  // out of the inner lane as it opens
+            v[m] += lead->n[m] * o;
+          }
           if (s) std::reverse(v.begin(), v.end());
         }
         std::vector<vec3> t = trim(v, na, nb);
@@ -731,15 +739,53 @@ struct RoadMap {
         vec3 d = norm(flat(t.back() - t[t.size() - 2]));
         l.phase = fabsf(d.z) >= fabsf(d.x) ? 0 : 1;
         seal(l);
-        if (k2) {
+        if (l.bay)
+          l.right = first, bayOf[id * 2 + s] = (int)lane.size();
+        else if (k2) {
           l.left = first + (int)k2 - 1;
           lane[first + k2 - 1].right = first + (int)k2;
         }
-        node[na].out.push_back((int)lane.size());
+        if (!l.bay) node[na].out.push_back((int)lane.size());
         node[nb].in.push_back((int)lane.size());
         lane.push_back(l);
       }
     }
+  }
+  // Which roads of the pack get a lane of their own in the middle, by road * 2 + direction: 1 out of the inner lane, 2 it goes on from the road before. None where it would lead nowhere.
+  static std::vector<uint8_t> bays() {
+    std::vector<uint8_t> o(gTown.road.size() * 2, 0);
+    std::vector<std::vector<std::pair<int, int>>> ends(gTown.node.size());
+    for (size_t i = 0; i < gTown.road.size(); i++) ends[gTown.road[i].n0].push_back({(int)i, 0}), ends[gTown.road[i].n1].push_back({(int)i, 1});
+    const auto away = [&](int i, int e) {
+      const auto &p = gTown.road[i].p;
+      return norm(flat(e ? p[p.size() - 2] - p.back() : p[1] - p[0]));
+    };
+    const auto left = [&](int h) {  // may he turn left where it ends?
+      const TownRoad &r = gTown.road[h >> 1];
+      const int e = h & 1 ? 0 : 1;
+      const vec3 a = away(h >> 1, e) * -1.f;
+      for (auto &q : ends[e ? r.n1 : r.n0]) {
+        const TownRoad &t = gTown.road[q.first];
+        if (q.first == h >> 1 || !(q.second ? t.back : t.fwd)) continue;
+        const vec3 b = away(q.first, q.second);
+        if (const float g = atan2f(a.x * b.z - a.z * b.x, dot(a, b)); g < -.62f && g > -2.8f) return true;
+      }
+      return false;
+    };
+    const auto has = [&](int h) {
+      const TownRoad &r = gTown.road[h >> 1];
+      return r.bay[h & 1] && r.mid > 2.5f && r.fwd && r.back && r.line;
+    };
+    for (int h = 0; h < (int)o.size(); h++) o[h] = has(h) && left(h);
+    for (bool more = true; more;) {  // and those that lead into one
+      more = false;
+      for (int h = 0; h < (int)o.size(); h++)
+        if (!o[h] && has(h))
+          if (const int n = gTown.road[h >> 1].line->next[h & 1]; n >= 0 && o[n]) o[h] = more = true;
+    }
+    for (int h = 0; h < (int)o.size(); h++)
+      if (o[h] && !left(h)) o[gTown.road[h >> 1].line->next[h & 1]] = 2;
+    return o;
   }
   // Fastest way by car from a to b as points along the lanes, ends included. A few milliseconds: ask when the goal changes or every second or so, not every
   // tick. Empty when there is none.
@@ -914,6 +960,14 @@ struct RoadMap {
           c.push_back({b, t});
           turnsLeft |= t == -1, turnsRight |= t == 1;
         }
+        const int inner = on >= 0 ? bayOf[on] : -1;
+        if (lane[a].bay) {
+          for (auto &q : c)
+            if (q.turn == -1 && lane[q.b].left < 0) link(a, q.b, nd, -1);
+          if (lane[a].next.empty() && inner >= 0) link(a, inner, nd, 0);
+          continue;
+        }
+        const bool relieved = tr && i == 0 && bayOf[lane[a].road * 2 + side] >= 0 && turnsLeft;  // the one beside him turns left
         for (int pass = 0; pass < 3 && lane[a].next.empty(); pass++)
           for (auto &q : c) {
             const Lane &lb = lane[q.b];
@@ -943,9 +997,11 @@ struct RoadMap {
             }
             ok &= dot(lb.p[0] - pa, da) > (on >= 0 && lb.road == on >> 1 ? .4f : 1.5f);  // from Broadway to the avenue beside it, or back, by the lanes next to each other, so that nobody cuts across
             if (pass == 1) ok = q.turn != 2 && (q.turn == 1 ? lb.right < 0 : q.turn == -1 ? lb.left < 0 : lb.right < 0);
+            if (relieved && q.turn == -1 && pass == 0) ok = false;
             if (pass == 2) ok = q.turn == 2 && lb.left < 0;
             if (ok) link(a, q.b, nd, q.turn);
           }
+        if (inner >= 0 && i == 0 && open[on] == 1) link(a, inner, nd, 0);
       }
   }
   void hash() {
@@ -1003,6 +1059,7 @@ struct RoadMap {
           lead[a.second] = lead[b.second];
           node[a.second].off = node[b.second].off;
         }
+    open = bays(), bayOf.assign(gTown.road.size() * 2, -1);
     static const RoadKind kind[] = {RK_BRIDGE, RK_BRIDGE, RK_AVENUE, RK_STREET, RK_JERSEY, RK_JERSEY};
     for (auto &r : gTown.road) {
       auto offs = [&](int n, bool against = false) {
@@ -1011,7 +1068,7 @@ struct RoadMap {
         return o;
       };
       const size_t l0 = lane.size();
-      addRoad(gTown.text(r.name), kind[std::min(r.rank, 5)], r.p, r.hw, offs(r.fwd), offs(r.back, true), r.spd, r.n0, r.n1, r.line.get());
+      addRoad(gTown.text(r.name), kind[std::min(r.rank, 5)], r.p, r.hw, offs(r.fwd), offs(r.back, true), r.spd, r.n0, r.n1, r.line.get(), &open[(size_t)(&r - gTown.road.data()) * 2]);
       for (size_t i = l0; i < lane.size(); i++) {
         Lane &l = lane[i];
         const vec3 d = norm(flat(l.p.back() - l.p[l.p.size() - 2]));

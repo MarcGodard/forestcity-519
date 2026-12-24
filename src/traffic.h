@@ -690,7 +690,7 @@ inline void Traffic::coverage(vec3 c) {
     vec3 a = l.p[0], b = l.p.back();
     float d = INF;
     for (auto &q : l.p) d = std::min(d, len(flat(q - c)));
-    if (d > SIGHT + 20 || l.len < 16) continue;
+    if (d > SIGHT + 20 || l.len < 16 || l.bay) continue;
     const bool sight = fabsf(cross(norm(flat(b - a)), flat(c - a)).y) < 24 || d < 100;
     float w = density(id) * (sight ? 1.f : .5f);
     if (geo[id].out < INF) w *= smooth(60, 480, geo[id].out - l.len * .5f);
@@ -1077,6 +1077,7 @@ inline int Traffic::pick(const Agent &a, int id) {  // the way across the next j
     if (a.kind == VK_TRUCK && k.turn != 0) q *= .4f;
     if (gMap.road[l.road].kind == RK_STREET && k.turn != 0 && a.kind == VK_BUS) q *= .1f;
     q *= .25f + std::min(1.f, density(out) * 22);
+    if (l.bay) q *= .42f;  // it only leads to the left
     const float full = (hi[out] - lo[out]) * 8.f / l.len;
     q *= full > .8f ? .06f : full > .55f ? .45f : 1;
     if (gTown.on && (a.kind == VK_TRUCK || a.kind == VK_BUS) && l.road >= 0 && l.road < (int)gTown.road.size() && gTown.road[l.road].low) q *= 1e-4f;  // they know the sign. The player need not
@@ -1483,7 +1484,7 @@ inline void Traffic::think(int i) {
   if (h.d < std::min(need + 9, 26.f) && h.who != foe && (h.who >= 1000 || ag[h.who].halt || two || a.wait > 4)) {  // go round it?
     const Road &rd = gMap.road[l.road];
     const auto &of = rd.fwd.size() > (size_t)l.idx ? rd.fwd : rd.back;
-    const float mid_ = l.link || (size_t)l.idx >= of.size() ? 0 : of[l.idx], curb = rd.hw - (rd.kind == RK_BRIDGE || l.spd > 16 ? .5f : 2.35f),
+    const float mid_ = l.link || l.bay || (size_t)l.idx >= of.size() ? 0 : of[l.idx], curb = rd.hw - (rd.kind == RK_BRIDGE || l.spd > 16 ? .5f : 2.35f),
                 right = l.right >= 0 ? 2.1f : std::max(0.f, curb - mid_ - sp.half.z),
                 left = l.left >= 0       ? 2.1f
                        : rd.back.empty() ? std::max(0.f, curb + mid_ - sp.half.z)
@@ -1495,7 +1496,7 @@ inline void Traffic::think(int i) {
       Hit e = probe(a, q, a.wait > 8 ? .08f : .16f);
       if (e.d > bestD + fabsf(q) * 2) bestD = e.d, bl = q, h = e;
     }
-    if (!rd.back.empty() && l.left < 0 && a.wait > 6 && !l.link && end > 24 && l.phase >= 0) {
+    if (!rd.back.empty() && l.left < 0 && !l.bay && a.wait > 6 && !l.link && end > 24 && l.phase >= 0) {
       const float q = -2 * mid_;
       Hit e = probe(a, q, .2f);
       if (e.d > bestD + 14) bestD = e.d, bl = q, h = e;
@@ -1682,6 +1683,7 @@ inline void Traffic::move(int i, float dt) {
     const int tn = gMap.lane[nx].turn;
     s |= tn == 0 ? 0 : tn == 1 ? VL_RIGHT : VL_LEFT;
   }
+  if (a.rude < .9f && (l->bay || (nx >= 0 && gMap.lane[gMap.lane[nx].next[0]].bay))) s |= VL_LEFT;
   if (a.halt == H_BUS)
     s = VL_RIGHT;
   else if (a.halt != H_NONE && a.haltS - a.s < 16 && a.haltLane == a.plan[0])
@@ -1868,7 +1870,7 @@ inline void Traffic::ponder(int i, float dt) {
     }
   }
   // lanes: past somebody slow, out of a stuck queue, or simply where there is more room
-  if (!l.link && a.mindT <= 0 && a.halt == H_NONE && end > 15 && a.s > 6 && a.way <= 0 && (l.left >= 0 || l.right >= 0) && fabsf(a.lat - a.latT) < .5f) {
+  if (!l.link && !l.bay && a.mindT <= 0 && a.halt == H_NONE && end > 15 && a.s > 6 && a.way <= 0 && (l.left >= 0 || l.right >= 0) && fabsf(a.lat - a.latT) < .5f) {
     const bool stuck = a.foe >= 0 && (a.foe >= 1000 || ag[a.foe].halt != H_NONE);
     float g = stuck || a.wait > 4 ? .12f : a.kind == VK_BUS ? 3.f : lerp(1.5f, .5f, a.rude);
     int x = r.chance(.5f) ? l.left : l.right, y = x == l.left ? l.right : l.left;
