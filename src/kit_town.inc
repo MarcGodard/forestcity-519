@@ -167,12 +167,18 @@
     MB m = mb();
     const auto &ids = gTown.roadsIn[(size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)];
     bool wet[32 * 32] = {};
+    const auto pits = playPits(t);
     auto lay = [&](const TownLayer &l) {
       m.st = townGround(l.k);
       const float y = townY(l.k);
       const uint32_t i0 = (uint32_t)mesh.v.size();
       const bool peat = l.k == TC_PATH && Waters::bog(t);  // no gravel under a boardwalk
-      for (size_t i = 0; i < l.v.size(); i++) m.st = l.k == TC_ROAD ? townAsphalt(townWorn(ids, l.v[i])) : peat ? townGround(Waters::offWalk(l.v[i]) < 4 ? TC_WOOD : l.k) : m.st, m.vert({l.v[i].x, l.up.empty() ? y : l.up[i] * CURB / 255, l.v[i].y}, {0, l.k == TC_SOFFIT ? -1.f : 1.f, 0}, l.v[i] * (l.k == TC_SETT ? 2.6f : 1.f));
+      const auto soft = [&](vec2 v) {  // chips or sand of a playground
+        for (auto &q : pits)
+          if (inSoft(q, v)) return q.f;
+        return townGround(TC_SAND);
+      };
+      for (size_t i = 0; i < l.v.size(); i++) m.st = l.k == TC_ROAD ? townAsphalt(townWorn(ids, l.v[i])) : l.k == TC_SAND ? soft(l.v[i]) : peat ? townGround(Waters::offWalk(l.v[i]) < 4 ? TC_WOOD : l.k) : m.st, m.vert({l.v[i].x, l.up.empty() ? y : l.up[i] * CURB / 255, l.v[i].y}, {0, l.k == TC_SOFFIT ? -1.f : 1.f, 0}, l.v[i] * (l.k == TC_SETT ? 2.6f : 1.f));
       for (uint32_t i : l.i) mesh.i.push_back(i0 + i);
     };
     for (auto &l : t.layer)
@@ -332,7 +338,7 @@
       m.st = S(0x8f8b80, M_STONE, .85f, 0, 1);
       strip(.30f, .006f, 0, .006f, 0, .30f);
       if (q.land == TC_GRASS || q.land == TC_YARD) {
-        m.st = townGround(q.land), m.st.param = .6f;
+        m.st = townGround(q.land), m.st.param = .3f;
         strip(-.15f, CURB + .003f, -.60f, CURB + .003f, 0, 1);
       }
     }

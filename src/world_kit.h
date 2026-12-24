@@ -13,6 +13,7 @@ struct Solid {
   int surf;
   bool thin;
   int prop = -1, np = 0, house = -1;  // house: see wreck.h
+  int ring = 0;                       // pieces of one bowl: its platforms are no walls to whoever rides up beside them
   vec2 pt[6];  // wedge/quarter rise along local +x from ya to yb. poly: convex outline pt[0..np) around (cx, cz), wound so the inside is on the left of each
                // edge in (x, z). prop: index into World::prop, or -1
   float edge(float u, float v,
@@ -522,4 +523,5 @@ struct Kit {
 #include "kit_water.inc"
 #include "kit_roadside.inc"
 #include "kit_dead_end.inc"
+#include "kit_play.inc"
 };

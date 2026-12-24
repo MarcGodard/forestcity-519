@@ -20,6 +20,7 @@
 //   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
 //   deeds  what the good deeds are doing, twice a second (give a span)
 //   inroad=k,n  part k of n: drives every lane and tells of anything solid but a prop on it, or a wall of a building over it
+//   plays  rolls round every playground on its concrete and up its slide, and tells what would stop a board
 //   churches  walks in at every door of every church and up to the altar
 //   resume  goes on with the game saved in $GRIDLOCK_SAVES
 //   tour  tries every way through every house for sale
@@ -44,6 +45,7 @@
 //   bank=h  at the foot of the nearest raised road that is h m up, facing it
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   online=n  signs in with $GRIDLOCK_TOKEN and goes into world n; plays in real time    say=n, type  says something    net  who is about, twice a second (give a span)
+//   roll=v  he goes at v m/s on his board the way he faces    board  what the board does and lies on, ten times a second (give a span)
 //   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 struct Take {
   float points = 1;
@@ -81,7 +83,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -97,6 +99,8 @@ struct Take {
     const float *n = c.n;
     if (c.what == "v") {
       if (hero.veh >= 0) nudge(hero.veh, n[0]);
+    } else if (c.what == "roll") {
+      sk8.vel = yawDir(sk8.yaw) * n[0];
     } else if (c.what == "put") {
       const float y = hero.veh >= 0 ? cars.v[hero.veh].yaw() : hero.yaw;
       const vec3 f = yawDir(y), p = hero.p + f * n[1] + vec3{-f.z, 0, f.x} * n[2];
@@ -218,6 +222,64 @@ struct Take {
         }
       }
       fprintf(stderr, "inroad: part %d, %zu points, %zu in something, %.0f s\n", part, all, hit, now() - t0);
+    } else if (c.what == "plays") {  // round every playground on the concrete, and up its slide from there: nothing to stop a board
+      int pits = 0, bare = 0, bad = 0, slides = 0, steep = 0;
+      float run = 0, hard = 0;
+      for (auto &q : gTown.thing) {
+        const TownLook &k = gTown.looks[q.look];
+        if (!k.is("type", "playground") || k.has("wet")) continue;
+        ::W.stream(gTown.up({q.p.x, 0, q.p.y}), {0, 0, 0}, true);
+        pits++;
+        const auto p = Kit::playLine(k, "pit");
+        float area = 0;
+        for (size_t i = 0; i < p.size(); i++) area += p[i].x * p[(i + 1) % p.size()].y - p[(i + 1) % p.size()].x * p[i].y;
+        const float base = gTown.lift(q.p.x, q.p.y) + CURB;
+        int hits = 0;
+        float on = 0;
+        std::string by;
+        const auto step = [&](vec3 &at, vec3 to) {  // as wheels: false where a kerb or a wall stops them
+          vec3 b = to, n;
+          int who = -1;
+          b.y = at.y;
+          const bool wall = ::W.collide(b, .2f, .16f, 1.5f, n, -1, &who);
+          const Ground g = ::W.ground(to.x, to.z, at.y + .16f);
+          const bool ok = !wall && !(g.n.y > .985f && g.y - at.y > .09f);
+          if (!ok) {
+            const Solid *o = who >= 0 ? &::W.sol[who] : g.id >= 0 ? &::W.sol[g.id] : nullptr;
+            by = !o ? "land" : o->prop >= 0 ? PROPS[::W.props[o->prop].kind].name : fmt("solid %d of %.1f by %.1f, %.2f up, house %d", (int)o->t, o->hx * 2, o->hz * 2, std::max(o->ya, o->yb) - base, o->house);
+          }
+          at = {to.x, g.y, to.z};
+          return ok;
+        };
+        for (size_t i = 0; i < p.size(); i++) {
+          const vec2 a = p[i], e = p[(i + 1) % p.size()] - a, d = norm(e), o = vec2{d.y, -d.x} * (area > 0 ? 1.05f : -1.05f);
+          vec3 at{a.x + o.x, base, a.y + o.y};
+          for (float s = 0; s < len(e); s += .1f) {
+            const vec2 v = a + d * s + o;
+            run += .1f;
+            if (gTown.at(v.x, v.y) != TC_WALK && gTown.at(v.x, v.y) != TC_PATH) {
+              at = {v.x, base, v.y};
+              continue;
+            }
+            hard += .1f, on += .1f;
+            if (!step(at, {v.x, at.y, v.y})) hits++;
+          }
+        }
+        bare += on < 6;
+        if (hits) bad++, fprintf(stderr, "plays: %.0f %.0f stopped %d times on its way round by %s\n", q.p.x, q.p.y, hits, by.c_str());
+        const auto set = k.nums("set");
+        for (size_t i = 0; i + 8 < set.size(); i += 9) {
+          if ((int)set[i] != Kit::PK_FRAME) continue;
+          slides++;
+          const vec3 d = yawDir(set[i + 3] * PI / 180);
+          const float h = (int)set[i + 4] == 1 ? 1.2f : 1.5f;
+          vec3 at = vec3{set[i + 1], base, set[i + 2]} + d * (h * 1.9f + 3.2f);
+          bool ok = true;
+          for (float s = h * 1.9f + 3.2f; s > 0 && ok; s -= .05f) ok = step(at, vec3{set[i + 1], at.y, set[i + 2]} + d * s);
+          if (!ok || fabsf(at.y - base - h) > .05f) steep++, fprintf(stderr, "plays: %.0f %.0f slide stops %.2f up at %.1f %.1f, %s\n", q.p.x, q.p.y, at.y - base, at.x, at.z, by.c_str());
+        }
+      }
+      fprintf(stderr, "plays: %d pits, %.0f m round them, %.0f m of it concrete, %d with next to none, %d where something stops a board; %d slides, %d not to be ridden\n", pits, run, hard, bare, bad, slides, steep);
     } else if (c.what == "churches") {
       int n_ = 0, built = 0, open = 0, doors = 0, bad = 0;
       for (auto &q : gTown.poi) {
@@ -645,6 +707,12 @@ struct Take {
             const float f = dot(o.v, o.fwd()), z = dot(o.v, cross(o.fwd(), vec3{0, 1, 0}));
             fprintf(stderr, "me y %.2f pitch %.0f t %.1f v %.1f slip %.0f surf %d turn %.2f at %.0f %.0f stars %d %s\n", o.p.y - terrainY(o.p.x, o.p.z, o.p.y), asinf(clampf(o.fwd().y, -1, 1)) * 57.3f, t, len(o.v), len(o.v) > 2 ? atan2f(z, f) * 57.3f : 0.f, W.ground(o.p.x, o.p.z, o.p.y + .5f).surf, o.w.y, o.p.x, o.p.z, hero.stars(), police.why.c_str());
           }
+        } else if (c.what == "board") {
+          static const char *const st[] = {"roll", "air", "grind", "bail"};
+          const Ground g = ::W.ground(sk8.pos.x, sk8.pos.z, sk8.pos.y + .1f);
+          if (i % 6 == 0)
+            fprintf(stderr, "board t %.1f %s v %.1f at %.1f %.1f up %.2f surf %d solid %d %s\n", t, st[sk8.st], len(sk8.vel), sk8.pos.x, sk8.pos.z, sk8.pos.y - terrainY(sk8.pos.x, sk8.pos.z), g.surf, g.id >= 0 ? (int)::W.sol[g.id].t : -1,
+                    sk8.st == SK_GRIND && sk8.rail >= 0 && ::W.rails[sk8.rail].name ? ::W.rails[sk8.rail].name : sk8.banner.c_str());
         } else if (c.what == "springs") {  // how it lies on its springs, ten times a second: height, degrees, side grip in g, springs 0 hanging .. 1 at the stop, wheels down
           static vec3 v0;
           if (i % 6 == 0 && hero.veh >= 0) {

@@ -470,7 +470,10 @@ struct Chart {
         if (d.kind == 1) fixed.push_back({gTown.up({d.p.x, 1, d.p.y}), 0xff9a2a, BI_DOT, false, "GAS"});
         else if (d.kind == 4 && *gTown.text(d.name)) marks.push_back({gTown.text(d.name), d.p, 1});
       for (auto &t : gTown.thing)
-        if (const TownLook &l = gTown.looks[t.look]; l.has("map")) marks.push_back({l.get("map"), t.p, 0});
+        if (const TownLook &l = gTown.looks[t.look]; l.is("type", "skatepark"))
+          fixed.push_back({gTown.up({t.p.x, 1, t.p.y}), 0x62d884, BI_SKATE, false, l.get("map")});
+        else if (l.has("map"))
+          marks.push_back({l.get("map"), t.p, 0});
     }
     for (int law = 0; law < 2; law++) {
       std::vector<const void *> seen;

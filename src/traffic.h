@@ -586,6 +586,7 @@ inline bool Traffic::put(int id, float s, bool open) {
   a.off = r.r(.75f, 1.9f);
   a.vacant = kind == VK_CAB && r.chance(gEnv.hour > 16 && gEnv.hour < 19 ? .15f : .45f);
   if (kind == VK_BUS || kind == VK_TRUCK) a.A = 1.15f, a.pace *= .84f, a.s0 += .5f;
+  a.blind = VEH[kind].cls == VC_CAR && kind != VK_BUS && !plough && r.chance(.02f);
   if (plough) a.rude = 0, a.s0 = 4.5f;
   if (kind == VK_BMX) a.pace = r.r(6.5f, 8.2f) / l.spd, a.A = 1.4f, a.head = .5f, a.s0 = 1;
   if (kind == VK_SCOOTER) a.pace = std::min(a.pace, 11 / l.spd);
@@ -1182,7 +1183,7 @@ inline bool Traffic::beside(const Agent &a, float lat) {
   return false;
 }
 // Is the player, or a car that is not driven by the lanes, coming up on the side this car would move to? from, to: metres right of the middle of the lane, there s along it.
-inline bool Traffic::coming(const Agent &a, int lane, float s, float from, float to) const {
+inline bool Traffic::coming(const Agent &a, int lane, float s, float from, float to, float care) const {
   const VehSpec &sp = VEH[a.kind];
   const Lane &l = gMap.lane[lane];
   for (auto &o : ob) {
@@ -1194,7 +1195,7 @@ inline bool Traffic::coming(const Agent &a, int lane, float s, float from, float
     const vec3 q = o.p - p;
     const float z = dot(q, vec3{-d.z, 0, d.x}), v = std::max(0.f, dot(o.v, d));
     if (fabsf(q.y) > 3 || fabsf(z - to) > sp.half.z + o.hz + .3f || fabsf(z - to) > fabsf(z - from) || v < 1) continue;
-    if (-x - rearOf(a) - o.hx < 2 + v * .5f + std::max(0.f, v - a.v) * 1.7f) return true;
+    if (-x - rearOf(a) - o.hx < (2 + v * .5f + std::max(0.f, v - a.v) * 1.7f) * care) return true;
   }
   return false;
 }
@@ -1505,8 +1506,9 @@ inline void Traffic::think(int i) {
     else
       h = probe(a, a.latT, slim);  // he stays where he is, so what is there counts
     a.mindT = std::min(a.mindT, 0.f);
-  } else if (a.latT != 0 && a.halt == H_NONE && a.way <= 0 && a.mindT <= 0 && h.d > 9 && probe(a, 0, .2f).d > std::min(need + 9, 26.f))
+  } else if (a.latT != 0 && a.halt == H_NONE && a.way <= 0 && a.mindT <= 0 && h.d > 9 && probe(a, 0, .2f).d > std::min(need + 9, 26.f) && !coming(a, a.plan[0], a.s, a.lat, 0))
     a.latT = 0;
+  if (a.blind && a.latT == 0 && fabsf(a.lat) > 1.2f && fabsf(a.lat) < 2.4f && coming(a, a.plan[0], a.s, a.lat, 0)) a.latT = sgn(a.lat) * 2, blow(a, .5f);  // one who did not look sees him now, half way over
   a.shut = fabsf(a.latT - a.lat) > .12f && beside(a, a.latT);
   // (in front of something that will not move, room enough to steer round it is kept)
   if (h.d < INF) {
@@ -1763,7 +1765,7 @@ inline bool Traffic::change(int i, int to, float gain) {
   if (s < rear + 1 || s > l.len - 8) return false;
   eval(to, s, p, d);
   const float side = dot(a.F - p, vec3{-d.z, 0, d.x});
-  if (fabsf(side) > 5 || coming(a, to, s, side, 0)) return false;
+  if (fabsf(side) > 5 || coming(a, to, s, side, 0, a.blind ? .6f : 1)) return false;
   float ahead = INF, va = 0;
   for (int e = lo[to]; e < hi[to]; e++) {
     const Agent &o = ag[ord[e]];
