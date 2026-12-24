@@ -843,6 +843,7 @@ struct RoadMap {
         if (!lane[id].link) {
           relax(lane[id].left, 1.5f);
           relax(lane[id].right, 1.5f);
+          if (!bayOf.empty() && !lane[id].bay && lane[id].idx == 0) relax(bayOf[lane[id].road * 2 + lane[id].against], 1.5f);  // the lane to turn left from, of which this one knows nothing
         }
       }
       if (from[lb] < 0) return out;
@@ -857,7 +858,7 @@ struct RoadMap {
     out.push_back(a);
     for (size_t k = 0; k < ids.size(); k++) {
       const Lane &l = lane[ids[k]];
-      bool side = k + 1 < ids.size() && (ids[k + 1] == l.left || ids[k + 1] == l.right);
+      bool side = k + 1 < ids.size() && (ids[k + 1] == l.left || ids[k + 1] == l.right || (lane[ids[k + 1]].bay && lane[ids[k + 1]].right == ids[k]));
       float s0 = k ? 0 : sa, s1 = ids[k] == lb && k + 1 == ids.size() ? sb : l.len;
       if (side) s1 = std::max(s0, l.len * .4f);
       for (size_t j = 0; j < l.p.size(); j++)
@@ -1036,6 +1037,11 @@ struct RoadMap {
             if (ok) link(a, q.b, nd, q.turn);
           }
         if (inner >= 0 && i == 0 && open[on] == 1) link(a, inner, nd, 0);
+        if (tr)  // whoever turns into the inner lane of a road may want to turn left at its end too
+          for (int k : std::vector<int>(lane[a].next)) {
+            const Lane &to = lane[lane[k].next[0]];
+            if (const int h = to.road * 2 + to.against; lane[k].turn != 0 && lane[k].turn != 2 && to.idx == 0 && !to.bay && h != on && bayOf[h] >= 0 && open[h] == 1) link(a, bayOf[h], nd, lane[k].turn);
+          }
       }
   }
   void hash() {
