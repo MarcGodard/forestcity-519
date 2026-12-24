@@ -86,6 +86,7 @@
 //   trace  where he is and what the car does, every bit of it, sixty times a second: two builds that drive alike write the same (give a span)
 //   rain=k,w  (w: how wet it is, else as it rains)  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 //   stroll=v,side,ahead,up  the people of folk walk at v m/s and the camera goes with them, that far to their right and ahead; tells how far a planted foot slides (give a span)
+//   fit  puts every top over everything for the legs and tells where it shows through; the line "wear legs build tall fem x z yaw step walk turn" shows the nine tops side by side
 //   floor=v  whoever walks nearest is hit as by a car at v m/s, seen from the side
 //   person=n  the n-th surprise is his character (0: tells who he is)    page  opens the page CHARACTER from the game
 //   guests=n,first  n other players made up on the spot, in a row on either side of him, each read as from the line (give a span)
@@ -168,7 +169,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "shaken")
+      } else if (c.what != "log" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -670,7 +671,7 @@ struct Take {
           Rng r((uint32_t)(n[1] + i) * 7919);
           Person o;
           o.surprise(r);
-          const std::string s = "{\"outfit\":0,\"hair\":0,\"karma\":0,\"person\":" + o.text() + "}";
+          const std::string s = "{\"outfit\":0,\"hair\":0,\"karma\":0" + (i ? ",\"person\":" + o.text() : "") + "}";  // the first has never chosen anything
           Net::dress(g, Js::read(s));
           fprintf(stderr, "guest %d: %s\n", i, s.c_str());
         }
@@ -719,6 +720,8 @@ struct Take {
       mcam.yaw = cam.yaw = hero.yaw;
       life.hit(k, p + vec3{0, .6f, 0}, f * n[0], .3f);
       fprintf(stderr, "floor: %d at %.1f %.1f, limp %d\n", k, p.x, p.z, life.npc[k].rag);
+    } else if (c.what == "fit") {
+      fit();
     } else if (c.what == "quit") {
       saves.quit();
       fprintf(stderr, "quit: %d writes, page %d, mode %d\n", saves.writes, (int)front.page, (int)game.mode);
@@ -2167,7 +2170,115 @@ struct Take {
       h = (h ^ (uint32_t)(int)lroundf(v * 1000)) * 16777619u;
     return h;
   }
+  static Look worn(int top, int legs, int build, int tall, int fem) {
+    Person p;
+    p.v[Person::FORM] = p.v[Person::OWN] = 1;
+    p.v[Person::TOP] = top, p.v[Person::LEGS] = legs, p.v[Person::BUILD] = build, p.v[Person::TALL] = tall, p.v[Person::FEM] = fem;
+    p.v[Person::TOPC] = 4, p.v[Person::TOP2] = 9, p.v[Person::LEGSC] = 8;
+    Look l = p.own();
+    p.body(l);
+    return l;
+  }
+  // Every top over everything for the legs, every build and height, standing, walking and running: where what is under the top shows through it, and where an edge has a spike.
+  static void fit() {
+    static const char *N[] = {"shirt", "sleeves", "hoodie", "open", "jacket", "coat", "suit", "winter", "track"}, *G[] = {"straight", "baggy", "slim", "shorts", "skirt"};
+    struct Sum { int n = 0, of = 0; float deep = 0, kink = 0; char at[80] = "", kat[80] = ""; };
+    Sum all[2];
+    for (int top = 0; top < 9; top++)
+      for (int legs = 0; legs < 5; legs++) {
+        Sum by[2];
+        for (int c = 0; c < 7 * 3 * 2; c++)
+          for (int q = 0; q < 3; q++)  // the player, near, middle
+            for (int pose = 0; pose < 16; pose++) {
+              Look l = worn(top, legs, c % 7, c / 7 % 3 * 4, c / 21);
+              l.hero = q == 0, l.stripes = false, l.wear &= WR_SHORTS;
+              l.top = l.top2 = {.6f, 0, 0}, l.pants = {0, 0, .6f}, l.skin = l.trim = {0, .6f, 0};
+              const vec3 o = hero.p;
+              Skel s = walkSkel(o, 0, pose * TAU / 8, pose < 2 ? 0 : pose < 8 ? 1.4f : 4.5f, 0, 0, false, l, pose);
+              for (int h : {(int)J_SHR, (int)J_SHL}) {  // arms out of the way
+                const vec3 out = norm(s.j[h] - s.j[h == J_SHR ? J_SHL : J_SHR]);
+                s.j[h + 1] = s.j[h] + out * .3f, s.j[h + 2] = s.j[h] + out * .6f;
+              }
+              Mesh m;
+              MB b(&m);
+              drawPerson(b, s, l, q == 2);
+              const vec3 pv = s.j[J_PELVIS], kn = (s.j[J_KNL] + s.j[J_KNR]) * .5f, up = norm(s.j[J_CHEST] - pv);
+              const auto kind = [&](uint32_t v) { const uint8_t *c = m.v[v].c; return c[0] && !c[1] && !c[2] ? 0 : c[2] && !c[0] && !c[1] ? 1 : c[1] && !c[0] && !c[2] ? 2 : 3; };
+              const auto lid = [&](size_t i) { return !dot(m.v[m.i[i + 1]].uv, m.v[m.i[i + 1]].uv) && !dot(m.v[m.i[i + 2]].uv, m.v[m.i[i + 2]].uv); };  // the dark end of a tube, inside it
+              const auto mid = [&](float y) { return y > pv.y ? pv + up * ((y - pv.y) / up.y) : lerp(pv, kn, std::min(1.f, (pv.y - y) / std::max(.05f, pv.y - kn.y))); };
+              uint32_t top_ = 0;  // the top is drawn after all that is under it, some of which a coat gives its colour
+              for (uint32_t i = 0; i < m.v.size(); i++)
+                if (kind(i) == 1) top_ = i;
+              std::vector<uint32_t> bin[64];
+              for (size_t i = 0; i < m.i.size(); i += 3) {
+                if (kind(m.i[i]) || lid(i) || m.i[i] < top_) continue;
+                float a0 = 0, lo = 0, hi = 0;
+                for (int e = 0; e < 3; e++) {
+                  const vec3 p = m.v[m.i[i + e]].p, d = p - mid(p.y);
+                  const float a = atan2f(d.z, d.x);
+                  if (!e) a0 = a;
+                  else lo = std::min(lo, wrapPi(a - a0)), hi = std::max(hi, wrapPi(a - a0));
+                }
+                if (m.v[m.i[i]].p.y > pv.y + .2f) continue;
+                for (int k = (int)floorf((a0 + lo + 2 * TAU) / TAU * 64) - 1; k <= (int)floorf((a0 + hi + 2 * TAU) / TAU * 64) + 1; k++) bin[k & 63].push_back((uint32_t)i);
+              }
+              float deep = 0, kink = 0;
+              const float low = kn.y;
+              for (size_t i = 0; i < m.i.size(); i += 3) {
+                if (kind(m.i[i]) != 1 || lid(i)) continue;
+                const vec3 a = m.v[m.i[i]].p, e = m.v[m.i[i + 1]].p, f = m.v[m.i[i + 2]].p;
+                for (vec3 p : {a, (a + e + f) * (1 / 3.f), (a + e) * .5f, (e + f) * .5f, (a + f) * .5f}) {
+                  if (p.y > pv.y + .15f || p.y < low) continue;
+                  const vec3 o_ = mid(p.y), d = flat(p - o_);
+                  const float t = len(d);
+                  if (t < .02f) continue;
+                  float far_ = 0;
+                  for (uint32_t k : bin[(int)floorf((atan2f(d.z, d.x) + 2 * TAU) / TAU * 64) & 63]) {
+                    const vec3 A = m.v[m.i[k]].p, B = m.v[m.i[k + 1]].p - A, C = m.v[m.i[k + 2]].p - A, D = d * (1 / t), P = cross(D, C), T_ = o_ - A, Q_ = cross(T_, B);
+                    const float det = dot(B, P);
+                    if (fabsf(det) < 1e-10f) continue;
+                    const float u = dot(T_, P) / det, v = dot(D, Q_) / det;
+                    if (u >= 0 && v >= 0 && u + v <= 1) far_ = std::max(far_, dot(C, Q_) / det);
+                  }
+                  if (far_ > 0) deep = std::max(deep, t - far_);
+                }
+              }
+              for (size_t k = 1; k + 1 < m.v.size(); k++)
+                if (const Vtx &a = m.v[k - 1], &p = m.v[k], &e = m.v[k + 1]; p.p.y < pv.y + .1f && p.p.y > low && kind((uint32_t)k) < 2 && kind((uint32_t)k - 1) == kind((uint32_t)k) && kind((uint32_t)k + 1) == kind((uint32_t)k) && a.uv.y == p.uv.y && e.uv.y == p.uv.y && p.uv.y >= 0 && a.uv.x < p.uv.x && p.uv.x < e.uv.x)
+                  kink = std::max(kink, len(p.p - (a.p + e.p) * .5f) / std::max(.02f, len(e.p - a.p)));
+              Sum &z = by[pose >= 8];
+              z.of++, z.n += deep > .0015f;
+              char at[80];
+              snprintf(at, sizeof at, "%s build %d tall %d pose %d %s", c / 21 ? "woman" : "man", c % 7, c / 7 % 3 * 4, pose, q ? q == 1 ? "near" : "middle" : "player");
+              if (deep > z.deep) z.deep = deep, strcpy(z.at, at);
+              if (kink > z.kink) z.kink = kink, strcpy(z.kat, at);
+            }
+        for (int k = 0; k < 2; k++) {
+          const Sum &z = by[k];
+          fprintf(stderr, "fit %-7s %-8s %-4s %4d of %4d show through, worst %4.1f mm (%s), spike %.2f (%s)\n", N[top], G[legs], k ? "run" : "walk", z.n, z.of, z.deep * 1000, z.at, z.kink, z.kat);
+          all[k].n += z.n, all[k].of += z.of, all[k].deep = std::max(all[k].deep, z.deep), all[k].kink = std::max(all[k].kink, z.kink);
+        }
+      }
+    for (int k = 0; k < 2; k++) fprintf(stderr, "fit all %d: %d of %d, worst %.1f mm, spike %.2f\n", k, all[k].n, all[k].of, all[k].deep * 1000, all[k].kink);
+  }
   static bool folk(const char *l) {
+    if (int legs, build, tall, fem, walk; true) {
+      float x, z, yaw, step, turn;
+      if (sscanf(l, "wear %d %d %d %d %f %f %f %f %d %f", &legs, &build, &tall, &fem, &x, &z, &yaw, &step, &walk, &turn) == 10) {  // nine side by side, one in each top
+        ::W.stream({x, 0, z}, {0, 0, 0}, true);
+        gShown.clear();
+        yaw *= PI / 180;
+        for (int i = 0; i < 9; i++) {
+          Shown o;
+          o.l = worn(i, legs, build, tall, fem);
+          o.n.p = vec3{x, 0, z} + cross(yawDir(yaw), vec3{0, 1, 0}) * ((i - 4) * step);
+          o.n.p.y = ::W.ground(o.n.p.x, o.n.p.z, gTown.on ? gTown.lift(o.n.p.x, o.n.p.z) + .5f : 1).y;
+          o.n.yaw = yaw + turn * PI / 180, o.n.phase = i * .7f, o.n.speed = walk == 2 ? 4.5f : walk * 1.4f, o.n.id = (int16_t)(i * 5 + 3), o.n.pose = walk == 2 ? PK_RUN : PK_NONE;
+          gShown.push_back(o);
+        }
+        return true;
+      }
+    }
     int seed, n, pose, hat = -1, hold = 0, kit = 0, sex = -1;
     float x, z, yaw, step, turn;
     if (sscanf(l, "folk %d %d %f %f %f %f %d %f %d %d %d %d", &seed, &n, &x, &z, &yaw, &step, &pose, &turn, &hat, &hold, &kit, &sex) < 8) return false;
@@ -2182,6 +2293,7 @@ struct Take {
         o.l = randomLook(r);
       } while (sex >= 0 && o.l.fem != (sex > 0));
       if (hat >= 0) o.l.hatT = hat;
+      o.l = outside(o.l);
       const vec3 d = (step < 0 ? yawDir(yaw) : cross(yawDir(yaw), vec3{0, 1, 0})) * ((i - (n - 1) * .5f) * step);
       o.n.p = vec3{x, 0, z} + d;
       o.n.p.y = ::W.ground(o.n.p.x, o.n.p.z, gTown.on ? gTown.lift(o.n.p.x, o.n.p.z) + .5f : 1).y + (pose == 2 ? .46f : 0);

@@ -94,7 +94,7 @@ struct Net {
   struct Guest {
     std::string name;
     Look look;
-    bool dressed = false;
+    bool dressed = false, plain = false, shorn = false;  // plain: has never chosen anything; shorn: but his hair
     std::deque<Pose> was;
     double off = 1e9, heard = 0;
     int car = -1;
@@ -510,6 +510,7 @@ struct Net {
     Karma q;
     q.set((float)k);
     g.look = dressed(Person::read(l["person"]), l["outfit"].i(0, 9999), l["hair"].i(0, 9999), q.step_);
+    g.plain = !Person::read(l["person"]).made() && !l["outfit"].i(0, 9999), g.shorn = l["hair"].i(0, 9999);
     g.look.hero = false;
   }
 
@@ -921,7 +922,7 @@ struct Net {
       if (L > 260 || (L > 6 && dot(d, f) < -3 && !(gBehind && L < 90)) || o.flags & SNF_HIDE) continue;
       if (o.board) R.inst(&life.boardMesh, mTrans(o.boardP) * mQuat(o.boardQ));
       if (o.inside && noCabin(o.veh.kind)) continue;
-      drawPerson(b, o.sk, g.look, lodFor(L));
+      drawPerson(b, o.sk, g.plain ? wintered(g.look, g.shorn) : g.look, lodFor(L));
       if (!o.inside && L < 90) player.drawItem(o.sk, o.item, o.aim);
       if (o.inside && VEH[o.veh.kind].cls != VC_CAR && o.veh.kind != VK_BMX) drawHelmet(o.sk, o.veh.col, L > 14);
     }
