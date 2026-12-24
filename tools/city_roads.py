@@ -95,6 +95,26 @@ def across(roads, whole, far=24, step=6):
     return out
 
 
+def join(roads):
+    """The two halves of a divided road that begin and end at the same junctions, since those lie too close to be two each: one road with lanes both ways, else the directions would run through each other at its ends."""
+    by = defaultdict(list); n = 0; gone = set()
+    for i, r in enumerate(roads):
+        if not r["b"] and not r["ring"]: by[r["n0"], r["n1"]].append(i)
+    for (a, b), l in list(by.items()):
+        for i in l:
+            for j in by.get((b, a), []):
+                r, q = roads[i], roads[j]
+                if i >= j or i in gone or j in gone or (r["name"], r["bridge"], r["tunnel"]) != (q["name"], q["bridge"], q["tunnel"]): continue
+                A, B = LineString(r["p"]), LineString(q["p"][::-1]); wide = shapely.hausdorff_distance(A, B, densify=.1) if A.length > 0 and B.length > 0 else 99
+                if wide > 14 or abs(A.length - B.length) > .15 * A.length + 4: continue
+                k = max(2, int(A.length / 12) + 1); p = [((u.x + v.x) / 2, (u.y + v.y) / 2) for u, v in ((A.interpolate(t / k, normalized=True), B.interpolate(t / k, normalized=True)) for t in range(k + 1))]
+                p[0], p[-1] = r["p"][0], r["p"][-1]; p = list(LineString(p).simplify(.25).coords); free = wide - r["hw"] - q["hw"]
+                r.update(p=p, h=[0.0] * len(p), b=q["f"], turn=(*r["turn"][:3], *q["turn"][:3]), told=r["told"] and q["told"], n=r["n"] + q["n"] if r["n"] and q["n"] else 0, mid=-free if free > 1 else 0.0, hw=r["hw"] + q["hw"] + (free / 2 if free > 1 else 0), posted=r["posted"] or q["posted"])
+                gone.add(j); n += 1
+    print("  halves joined:", n)
+    return [r for j, r in enumerate(roads) if j not in gone]
+
+
 def counted(r, W, gap):
     """The same where each direction has a count of its own, from the map or from city_cross.py: one lane more on one side is the middle one, to turn left from."""
     q = r.get("ask"); t = r["turn"]

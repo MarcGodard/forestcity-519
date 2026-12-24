@@ -332,6 +332,7 @@ def graph(c):
         a, b = node(s["ids"][0]), node(s["ids"][-1])
         if a == b and LineString(q).length < 40: continue
         roads.append(dict(s, p=q, n0=a, n1=b, h=[0.0] * len(q)))
+    roads = survey.join(roads)
     # signals: OSM marks stop lines or crossing points; the junctions near one get it, and one clock for the group
     if sig:
         d = defaultdict(int)
