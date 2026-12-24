@@ -30,7 +30,7 @@ struct Pads {
     static const std::vector<Rule> S[CTX_N] = {
         with({{PB_A, K_OLLIE}, {PB_B, K_X}, {PB_X, K_ACT}, {PB_Y, K_ENTER}, {PB_LB, K_MANUAL}, {PB_RB, K_HEEL}, {PB_RT, K_FIRE, K_KICK}, {PB_LT, K_Q, K_AIM}, {PB_DOWN, K_BOARD}, {PB_LEFT, K_T}}, false, true),
         with({{PB_DOWN, K_BOARD}, {PB_LEFT, K_ACT}}, true, true),
-        with({{PB_L3, K_HORN}, {PB_LEFT, K_ACT}}, true, true),
+        with({{PB_L3, K_HORN}, {PB_LEFT, K_ACT}, {PB_DOWN, K_BOARD}, {LB | PB_RB, K_X}}, true, true),
         with({{PB_L3, K_HORN}, {PB_LEFT, K_ACT}, {PB_DOWN, K_MUSIC}}, true, true),
         with({{PB_A, K_OLLIE}, {PB_X, K_ACT}, {PB_Y, K_ENTER}, {PB_B, K_HORN}, {PB_LB, K_X}, {PB_RB, K_MANUAL}, {PB_LEFT, K_FIRE}, {PB_RIGHT, K_AIM}, {PB_DOWN, K_MUSIC}, {PB_RT, K_UP}, {PB_LT, K_DOWN}}, false, true),
         with({{PB_A, K_OLLIE}, {PB_X, K_ACT}, {PB_Y, K_ENTER}, {PB_B, K_HORN}, {PB_RB, K_FIRE}, {PB_DOWN, K_MUSIC}, {PB_RT, K_UP}, {PB_LT, K_DOWN}}, false, true),
@@ -207,7 +207,7 @@ struct Pads {
         if ((u.key == k || (u.also == k && c == FOOT)) && (!(u.b & AIR) || air)) {
           if (!o.empty() && o.back().b == (u.b & BTN)) return;  // P and ESC are one button
           if (u.b & VIEW) o.push_back({PB_VIEW});
-          if (u.b & LB) o.push_back({PB_LB});
+          if (u.b & LB && std::none_of(o.begin(), o.end(), [](const Cap &q) { return q.b == PB_LB; })) o.push_back({PB_LB});  // held once for the whole row
           return o.push_back({u.b & BTN});
         }
       if (k == K_HELP && c == MENU) return stick(STICK_L, 2);  // TAB: the next field

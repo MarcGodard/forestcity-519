@@ -14,8 +14,8 @@ struct Legs {
   static constexpr float HIGH = 1.02f, BEHIND = .60f;     // his weight with the bike's: metres above the road, and behind the front axle while braking
   float rpm = 0, watts = 0, turn = 0;                     // turn: of the crank, this tick, radians
 
-  // Newtons at the rear wheel. v forward m/s, grade rise over run, ask 0 rests, 1 rides, 2 all he has. fresh: share of STORE left.
-  float push(float v, float grade, float ask, float &fresh, float dt) {
+  // Newtons at the rear wheel. v forward m/s, grade rise over run, ask 0 rests, 1 rides, 2 all he has. foot: how much of it a trigger or a pedal asks for. fresh: share of STORE left.
+  float push(float v, float grade, float ask, float &fresh, float dt, float foot = 1) {
     const float cad = std::max(v, 0.f) * 60 / DEV;
     float w = 0;
     if (ask > 0) {
@@ -25,7 +25,7 @@ struct Legs {
       else w = lerp(std::min(w, KEEPS), w, smooth(0, .15f, fresh));
     }
     // legs give a torque, not a power: slowly turned cranks take no more than his weight
-    const float most = TAU * (ask > 1 ? 104 : 80) / DEV, f = std::min(w * .96f / std::max(v, .8f), most);
+    const float most = TAU * (ask > 1 ? 104 : 80) / DEV, f = std::min(w * .96f / std::max(v, .8f), most) * foot;
     watts = damp(watts, f * std::max(v, 0.f) / .96f, 5, dt);
     rpm = ask > 0 ? std::max(cad, 22.f) : 0;
     turn = rpm / 60 * TAU * dt;
