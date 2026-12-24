@@ -410,15 +410,20 @@
         for (float s : {-1.f, 1.f}) line(s * c, .11f, Y_);  // of a lane to turn from the outer line is unbroken, the inner one broken
         if (r.mid < 0)
           for (float s : {-1.f, 1.f}) line(s * (c + .26f), .11f, Y_);
+      } else if (r.back && !r.town() && r.fwd + r.back < 3 && r.rank > 1) {  // out in the country one may overtake: broken, see below
       } else if (r.back && (r.rank <= 2 || r.core()))
-        r.name % 4 && !r.core() ? line(0, .18f, Y_) : (line(-.14f, .11f, Y_), line(.14f, .11f, Y_));  // most have one broad line; the same all along a street
+        r.name % 4 || r.core() ? line(0, .18f, Y_) : (line(-.14f, .11f, Y_), line(.14f, .11f, Y_));  // most have one broad line; the same all along a street
       if (r.twin) line(-r.hw + .25f, .12f, Y_);  // against the traffic coming the other way
-      if (r.rank < 2) line(r.hw - .5f, .12f, W_), r.twin ? void() : line(-r.hw + .5f, .12f, r.back ? W_ : Y_);
+      const bool fast = r.town() && r.spd > 16 && r.fwd + r.back >= (r.twin ? 2 : 4);  // a wide road at 60 km/h has the white line along its kerb too
+      if (r.rank < 2 || fast || (!r.town() && (r.rank < 3 || r.spd > 16))) {
+        const float o = r.hw - (fast ? .68f : .5f);
+        line(o, .12f, W_), r.twin ? void() : line(-o, .12f, r.back ? W_ : Y_);
+      }
       townAlong(t, r.p, a, b, 9, [&](const TownRun &q, float st, int) {
         if (r.back) {
           if (r.mid > .5f)
             for (float s : {-1.f, 1.f}) bar(q, s * (c - .26f), .11f, 3, Y_);
-          else if (r.rank == 3 && !r.core() && !r.plain() && c < .5f)
+          else if (((r.rank == 3 && !r.core() && !r.plain()) || (!r.town() && r.rank == 2 && r.fwd + r.back < 3)) && c < .5f)
             bar(q, 0, .12f, 3, Y_);
         }
         auto dash = [&](int n, float sg) {
