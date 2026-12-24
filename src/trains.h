@@ -498,24 +498,24 @@ struct Trains {
   // There is a hand of air at best, and nobody comes over the rails that level: it always takes some roof along, and more when the springs lift him. He can drive on.
   void roof(Vehicle &c, float high) {
     const VehSpec &s = c.s();
-    const float want = clampf(.13f + (high + .09f) * .9f, .13f, .30f);
+    const float lift = std::max(0.f, high + .09f), want = std::min(.16f + lift * .6f, .20f);
     if (want > pressed + .015f) {
       float full = 0;
-      for (float x : {-.65f, -.2f, .25f}) for (float z : {-.4f, .4f}) {
-        const vec3 at{x, s.cy + s.half.y, z};
+      for (float x : {-.65f, -.2f, .25f}) {
+        const vec3 at{x, s.cy + s.half.y, .42f};  // the half beside him: over his own head there is no room, it would come through
         dent(c, -1, at, {0, -1, 0}, want + latticeAt(s, c.d, at).y, full);  // what the one beside it has not pushed in already
       }
       c.health = std::max(std::min(c.health, .45f), c.health - (want - pressed) * .5f);
-      if (want > .22f && pressed <= .22f) {  // crushed: the screens go with it
-        for (int g : {VP_GLASS_F, VP_GLASS_R}) tearOff(c, g, c.v * .1f + vec3{0, 1, 0});
-        noiseAt(SX_CRASH, c.p, .6f, .8f);
-      }
       pressed = want;
+    }
+    if (lift > .12f && !(c.broken >> VP_GLASS_F & 1)) {  // crushed: the screens go with it
+      for (int g : {VP_GLASS_F, VP_GLASS_R}) tearOff(c, g, c.v * .1f + vec3{0, 1, 0});
+      noiseAt(SX_CRASH, c.p, .6f, .8f);
     }
     if (c.sndT[2] > 0) return;
     c.sndT[2] = .035f;
     const vec3 at = c.at({debris.r.r(-.6f, .4f), s.cy + s.half.y, debris.r.r(-.5f, .5f)});
-    fx.sparks(at, c.v * .5f, 4 + (int)(want * 40));
+    fx.sparks(at, c.v * .5f, 6 + (int)(lift * 60));
     noiseAt(SX_SCRAPE_CAR, at, .4f + want, debris.r.r(.9f, 1.1f));
   }
   // Whatever stands on the rails is thrown aside; whoever drives into the side of a train stops there.
