@@ -533,7 +533,7 @@ struct Trains {
         const float pu = L + eu - fabsf(u), pw = 1.55f + ew - fabsf(w), s = sgn(w);
         if (pu <= 0 || pw <= 0) continue;
         const float high = top(c) - q.c.y - FLOOR;
-        if (j >= t.locos && low(c) && (pw > .5f || high < .25f)) {  // deep under it he is not thrown back out for a bounce
+        if (j >= t.locos && low(c) && high < (pw > .5f ? .6f : .25f)) {  // deep under it he is not thrown back out for a bounce
           const float room = L - BOGIE - eu - fabsf(u);
           const bool his = c.driver == DR_PLAYER;
           if (room > 0) {
@@ -759,8 +759,8 @@ struct Trains {
           if (d > 800) continue;
           const bool turn = t.locos == 2 && j == 1;  // the second engine faces back
           const mat4 X = mTrans(q.c) * mQuat(qbasis(turn ? -q.f : q.f, {0, 1, 0}));
-          // between him and the camera it is drawn thin, as a car would be, and round the camera of a replay
-          R.thin = d < 40 ? (int)(3 * inTheWay(q.c, qbasis(q.f, {0, 1, 0}), {0, 2.7f, 0}, {CAR * .5f, 1.7f, 1.5f}, v, v.live, [](float) { return 4.4f; }) + .5f) : 0;
+          // between him and the camera it is drawn thin, as a car would be; from the inside views it stays whole
+          R.thin = v.live && d < 40 ? (int)(3 * inTheWay(q.c, qbasis(q.f, {0, 1, 0}), {0, 2.7f, 0}, {CAR * .5f, 1.7f, 1.5f}, v, v.live, [](float) { return 4.4f; }) + .5f) : 0;
           Rng r((uint32_t)(t.id * 131 + j * 17 + t.line));
           if (j < t.locos)
             R.inst(&mesh[t.line == CP ? M_LOCO : M_LOCO2], X);
