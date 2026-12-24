@@ -547,6 +547,7 @@ struct Lane {
   float len = 0, spd = 12;
   int road = -1, idx = 0, n0 = -1, n1 = -1, phase = 0, left = -1, right = -1, turn = 0;
   bool link = false, bay = false;
+  bool against = false;  // runs against the points of its road
   std::vector<int> next;
 };  // link: a path across a junction. turn: -1 left, 0 straight, 1 right, 2 U. bay: the one in the middle of a town road, only to turn left from; `right` of it lies the inner lane, which knows nothing of it
 struct Junction {
@@ -709,6 +710,7 @@ struct RoadMap {
         l.road = id;
         l.bay = k2 == of.size();
         l.idx = l.bay ? 0 : (int)k2;
+        l.against = s;
         l.n0 = na;
         l.n1 = nb;
         l.spd = spd;
@@ -935,6 +937,24 @@ struct RoadMap {
     lane[a].next.push_back((int)lane.size());
     lane.push_back(l);
   }
+  // How far to the right of the middle of its road a lane runs s metres from its start, as he drives: in a city pack it shifts near the ends, see TownLine.
+  float aside(int id, float s) const {
+    const Lane &l = lane[id];
+    const Road &r = road[l.road];
+    if (l.link) return 0;
+    if (!gTown.on) {
+      const auto &of = r.fwd.size() > (size_t)l.idx ? r.fwd : r.back;
+      return (size_t)l.idx < of.size() ? of[l.idx] : 0;
+    }
+    vec3 d;
+    const vec3 p = flat(at(id, s, &d));
+    float best = 1e9f, o = 0;
+    for (size_t k = 1; k < r.p.size(); k++) {
+      const vec3 a = flat(r.p[k - 1]), e = flat(r.p[k]) - a, q = p - a - e * clampf(dot(p - a, e) / std::max(1e-4f, dot(e, e)), 0, 1);
+      if (const float w = dot(q, q); w < best) best = w, o = dot(q, norm(vec3{-d.z, 0, d.x}));
+    }
+    return o;
+  }
   int laneOf(int l) const {  // how many lanes run beside this one, itself included
     int n = 1;
     for (int a = lane[l].left; a >= 0; a = lane[a].left) n++;
@@ -953,7 +973,7 @@ struct RoadMap {
         int na = (int)(lane[a].right < 0), nl = (int)(lane[a].left < 0);
         // in a city pack: the road this one runs on into, and which of its lanes he comes to
         const TownRoad *tr = gTown.on ? &gTown.road[lane[a].road] : nullptr;
-        const int side = tr && dot(flat(lane[a].p.back() - lane[a].p[0]), flat(tr->p.back() - tr->p[0])) < 0 ? 1 : 0, i = lane[a].idx;
+        const int side = lane[a].against, i = lane[a].idx;
         const int on = tr && tr->line ? tr->line->next[side] : -1, shift = on >= 0 ? tr->line->shift[side] : 0;
         bool turnsLeft = false, turnsRight = false;
         for (int b : node[nd].out) {

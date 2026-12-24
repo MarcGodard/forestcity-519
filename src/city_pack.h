@@ -19,6 +19,7 @@ struct TownRoad {
   int n0, n1;
   bool low = false;   // passes a bridge that a truck does not fit under
   bool twin = false;  // one way, and the other way is another road right beside it on the left
+  bool yellow = false;  // painted so on its left: twin, and what runs on from it
   std::vector<vec3> p;  // y: above the ground, see Town::up()
   // What a direction (0 with p, 1 against it) has lanes for besides going on, where OpenStreetMap says so: how many from the left, from the right, and is the
   // one in the middle its own to turn left from? All 0: not known.
@@ -319,7 +320,7 @@ struct Town {
     fclose(f);
     uint32_t h[4] = {};
     if (ok && all.size() > 16) memcpy(h, all.data(), 16);
-    if (memcmp(h, "GRDC", 4) || h[1] != 13 || 16 + (size_t)h[3] > all.size()) {
+    if (memcmp(h, "GRDC", 4) || h[1] != 14 || 16 + (size_t)h[3] > all.size()) {
       fprintf(stderr, "%s is no city this version can read\n", path.c_str());
       return false;
     }

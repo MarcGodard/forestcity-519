@@ -547,10 +547,10 @@
             for (float s : {-1.f, 1.f}) broken(x0, x1, 9, .11f, Y_, [&](size_t k) { return s > 0 ? R[k] - .26f : Q[k] + .26f; }, wide);
         }
       }
-      if (r.twin && !l.rim[1].empty()) strip(x0, x1, .12f, Y_, [&](size_t k) { return l.rim[1][k]; });  // against the traffic coming the other way
+      if (r.yellow && !l.rim[1].empty()) strip(x0, x1, .12f, Y_, [&](size_t k) { return l.rim[1][k]; });  // against the traffic coming the other way
       if (r.rank < 2 || (!r.town() && (r.rank < 3 || r.spd > 16))) {
         if (!l.rim[0].empty()) strip(x0, x1, .12f, W_, [&](size_t k) { return l.rim[0][k]; });
-        if (!r.twin && !l.rim[1].empty()) strip(x0, x1, .12f, r.back ? W_ : Y_, [&](size_t k) { return l.rim[1][k]; });
+        if (!r.yellow && !l.rim[1].empty()) strip(x0, x1, .12f, r.back ? W_ : Y_, [&](size_t k) { return l.rim[1][k]; });
       }
       // ---- between lanes of one direction: white, unbroken for the last metres before a light ----
       for (int d = 0; d < 2; d++) {

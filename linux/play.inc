@@ -29,6 +29,7 @@
 //   officer=ahead,right  one on foot who is after the player    folk  where officers and the people in hospitals are, every second (give a span)
 //   junction  what every car near here waits for, every five seconds (give a span)
 //   turns  from which lanes the cars within 250 m turn at lights, who stands for long, who is hit, and how lights for people on foot are kept (give a span)
+//   squeeze=n  n times: he drives steadily beside a car whose lane is about to end, on Wonderland, Wellington and Oxford in turn; counts how often it touches him (give a span of 9 s for each)
 //   flow  how the traffic within 250 m gets on, every ten seconds and in all (give a span)    snow  what lies under him or his wheels, five times a second (give a span)
 //   kerb=h,m  m before the nearest kerb with h m of ploughed snow on it, square to it    lawn=m  at the edge of so much open grass, facing east
 //   plow=m,r  m ahead of the nearest snowplow and r to its right, looking back at it (from behind when m is below 0)
@@ -690,6 +691,71 @@ struct Take {
               if (a.on && len(flat(a.p - hero.p)) < 130)
                 fprintf(stderr, "t %.0f #%d car %d %s lane %d%s s %.0f/%.0f v %.1f wait %.0f halt %d foe %d why %c next %d,%d at %.0f %.0f\n", t, (int)(&a - &traffic.ag[0]), a.car, VEH[a.kind].name, a.plan[0], gMap.lane[a.plan[0]].link ? " link" : "", a.s, gMap.lane[a.plan[0]].len, a.v, a.wait, (int)a.halt, a.foe, a.why ? a.why : '-', a.plan[1], a.plan[2], a.p.x, a.p.z);
           }
+        } else if (c.what == "squeeze") {
+          static std::vector<std::array<int, 2>> l;
+          static int him, touched, passes, held, before;
+          static uint32_t gen;
+          static float at, go;
+          static bool hit, waited;
+          const int k = (int)((t - c.a) / 9), f = i - (int)(c.a * 60) - k * 540;
+          if (!k && !f) {
+            l.clear(), touched = passes = held = before = 0;
+            for (const char *want : {"WONDERLAND ROAD", "WELLINGTON ROAD", "OXFORD STREET", "FANSHAWE PARK"})
+              for (int id = 0; id < (int)gMap.lane.size(); id++) {
+                const Lane &q = gMap.lane[id];
+                if (q.link || q.len < 70 || !gTown.on || !strstr(gTown.text(gTown.road[q.road].name), want) || !gTown.road[q.road].line) continue;
+                const auto &e = *gTown.road[q.road].line;
+                const int d = dot(flat(q.p.back() - q.p[0]), flat(gTown.road[q.road].p.back() - gTown.road[q.road].p[0])) < 0, next = e.next[d];
+                if (next < 0) continue;
+                const int m = next & 1 ? gTown.road[next >> 1].back : gTown.road[next >> 1].fwd, mine = d ? gTown.road[q.road].back : gTown.road[q.road].fwd, first = std::max(0, -e.shift[d]), last = first + std::min(m, mine) - 1;
+                const int o = q.idx < first ? q.right : q.idx > last ? q.left : -1;
+                if (o >= 0 && len(q.p.back() - gMap.lane[o].p.back()) < 1.5f) l.push_back({id, o});
+              }
+            fprintf(stderr, "squeeze: %zu lanes that end\n", l.size());
+          }
+          if (l.empty() || k >= (int)c.n[0]) continue;
+          const auto &q = l[(size_t)k * std::max<size_t>(1, l.size() / (size_t)c.n[0]) % l.size()];
+          const Lane &own = gMap.lane[q[0]], &his = gMap.lane[q[1]];
+          const float from = std::max(12.f, own.len - 34 - 62);
+          if (f == 0) {
+            const vec3 p = gMap.at(q[1], std::max(0.f, from - 9));
+            ::W.stream(p, {0, 0, 0}, true);
+            player.toFoot(onLand(p + vec3{0, 1, 0}), 0);
+            him = -1, hit = waited = false;
+          }
+          if (f == 30) {
+            traffic.sweep(own.p.back(), 170);
+            traffic.sort();
+            vec3 d;
+            const vec3 p = gMap.at(q[1], from, &d);
+            hero.p += norm(d) * -8.f;
+            for (int n = 0; n < 40 && him < 0; n++)
+              if (traffic.put(q[0], from, true))
+                for (int e = 0; e < Traffic::AG; e++)
+                  if (traffic.ag[e].on && traffic.ag[e].plan[0] == q[0] && fabsf(traffic.ag[e].s - from) < .1f) him = e, gen = traffic.ag[e].gen;
+            const int v = cars.spawn(VK_SEDAN, onLand(p + vec3{0, .5f, 0}), atan2f(d.z, d.x));
+            if (v >= 0) player.enter(v);
+            at = from, go = him >= 0 ? traffic.ag[him].v : 10;
+            if (him >= 0) passes++;
+          }
+          if (f > 30 && him >= 0 && hero.veh >= 0) {
+            const auto &a = traffic.ag[him];
+            Vehicle &v = cars.v[hero.veh];
+            at += go / 60;
+            if (at < his.len) {
+              vec3 d;
+              const vec3 p = gMap.at(q[1], at - VEH[v.kind].axF, &d);
+              v.p.x = p.x, v.p.z = p.z, v.v = d * go, v.w = {0, 0, 0}, v.q = qaxis({0, 1, 0}, -atan2f(d.z, d.x));
+              if (a.on && a.gen == gen && !hit) {
+                const vec3 e = flat(a.p - v.p), u = norm(flat(d)), w{-u.z, 0, u.x};
+                hit = a.st == Traffic::T_HIT || (fabsf(dot(e, u)) < VEH[a.kind].half.x + v.s().half.x && fabsf(dot(e, w)) < VEH[a.kind].half.z + v.s().half.z);
+                if (hit) touched++, fprintf(stderr, "squeeze %d: %s touches him at %.0f %.0f, %.0f m before the end\n", k, VEH[a.kind].name, a.p.x, a.p.z, his.len - at);
+                waited |= a.v < go * .6f;
+              }
+            }
+            if (f == 539) held += waited;
+          }
+          if (f == 539 && k + 1 == (int)c.n[0]) fprintf(stderr, "squeeze: %d passes, touched in %d, let him by in %d\n", passes, touched, held);
         } else if (c.what == "flow") {
           static double sum, cars_, still, hurt, km;
           static int red, sign, over;  // noses that came over the line at a light, at a stop sign: all, and those who had no business there
@@ -722,7 +788,7 @@ struct Take {
             uint32_t gen;
             int lane;
             float still, foot;  // seconds without moving; since the light for people on foot gave him green again
-            bool hit, late, held;
+            bool hit, late, held, before;
           } was[Traffic::AG];
           static int own, none, other, astray, right, on, late, hit, held, went, slow, ran;
           if (i == (int)(c.a * 60)) memset(was, 0, sizeof was), own = none = other = astray = right = on = late = hit = held = went = slow = ran = 0;
@@ -733,7 +799,7 @@ struct Take {
               w.gen = 0;
               continue;
             }
-            if (w.gen != a.gen) w = {a.gen, a.plan[0], 0, -1, a.st == Traffic::T_HIT, false, false};
+            if (w.gen != a.gen) w = {a.gen, a.plan[0], 0, -1, a.st == Traffic::T_HIT, false, false, false};
             hit += a.st == Traffic::T_HIT && !w.hit, w.hit = a.st == Traffic::T_HIT;
             w.still = a.v < .1f && a.halt == Traffic::H_NONE ? w.still + 1 / 60.f : 0;
             if (w.still > 90 && !w.late) {
@@ -742,6 +808,14 @@ struct Take {
             }
             const Lane &l = gMap.lane[a.plan[0]];
             const int nx = l.link ? -1 : a.plan[1];
+            const bool before = !l.link && l.len - a.s - traffic.noseOf(a) > .15f;
+            if (w.before && !before && nx >= 0 && a.panic <= 0 && !(a.lights & VL_SIREN))
+              if (const Lane &q = gMap.lane[nx]; gMap.light(q.n0, q.phase, traffic.clock_) == SG_RED) {
+                float ago = 0;  // how long it has been red
+                while (ago < 60 && gMap.light(q.n0, q.phase, traffic.clock_ - ago) == SG_RED) ago += .1f;
+                fprintf(stderr, "turns: %s over the line at %.0f %.0f, red for %.1f s, %.1f m/s, wants %.1f, turn %d, node %d, lane %d%s of %.0f m\n", VEH[a.kind].name, a.p.x, a.p.z, ago, a.v, a.want, q.turn, q.n0, a.plan[0], l.bay ? " in the middle" : "", l.len);
+              }
+            w.before = before;
             if (nx >= 0 && gMap.node[gMap.lane[nx].n0].calm) {
               const Signal g = gMap.light(gMap.lane[nx].n0, gMap.lane[nx].phase, traffic.clock_);
               if (g == SG_RED && w.still > 1 && l.len - a.s < 40 && !w.held) held++, w.held = true, w.foot = -1;
@@ -752,7 +826,7 @@ struct Take {
             if (w.lane != a.plan[0] && l.link && w.lane >= 0 && !gMap.lane[w.lane].link && gMap.node[l.n0].signal && gTown.on) {
               const Lane &p = gMap.lane[w.lane];
               const TownRoad &r = gTown.road[p.road];
-              const int d = dot(flat(p.p.back() - p.p[0]), flat(r.p.back() - r.p[0])) < 0;
+              const int d = p.against;
               bool left = false;  // can anybody turn left there?
               for (int e : gMap.node[l.n0].in)
                 if (gMap.lane[e].road == p.road)
