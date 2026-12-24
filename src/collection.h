@@ -143,7 +143,7 @@ struct Rounds {
   Rng r{8642};
   long tick = 0;
   double was = -1;  // the time of the last look at it, and in which world
-  bool wasLive = false;
+  bool wasLive = false, more = false;  // more: tiles still to lay out
   vec3 at{1e6f, 0, 0};
   int stops = 0, taken = 0;  // for tests, and off: no trucks
   bool off = false;
@@ -271,8 +271,17 @@ struct Rounds {
     bool ready = true;
     round9(tile, [&](int k) {
       if (wish.count(k)) return;
-      if (work-- > 0) ask(k);
-      else ready = false;
+      const vec3 c{gTown.x0 + (k % gTown.nx) * Town::T, 0, gTown.z0 + (k / gTown.nx) * Town::T};
+      bool today = false;
+      for (float x : {0.f, Town::T - .1f})
+        for (float z : {0.f, Town::T - .1f}) today |= due(c + vec3{x, 0, z}, dayFor());
+      if (!today) return void(wish[k]);
+      round9(k, [&](int e) {
+        if (!drive.count(e) && work-- > 0) drives(e);
+        ready &= drive.count(e) > 0;
+      });
+      if (!ready || work-- <= 0) ready = false;
+      else ask(k);
     });
     if (!ready) return false;
     have[tile] = dayFor();
@@ -323,6 +332,12 @@ struct Rounds {
     return false;
   }
   static bool hidden(vec3 p) { return len(p - hero.p) > 150 || !Traffic::seen(p, 150); }
+  void layMore(int work) {  // the tiles round him, one small step after the other
+    for (int b = gTown.iz(hero.p.z - 260); b <= gTown.iz(hero.p.z + 260); b++)
+      for (int a = gTown.ix(hero.p.x - 260); a <= gTown.ix(hero.p.x + 260); a++)
+        if (const int k = b * gTown.nx + a; !have.count(k) && !lay(k, work)) return;
+    more = false;
+  }
   void keep() {  // which tiles are laid out, and what has come or gone while nobody looked
     const int day = dayFor();
     const bool leap = gEnv.live != wasLive || hours() < was - 1e-3 || hours() > was + .1;  // slept, worked, joined others or left them: all as it is at that hour
@@ -344,11 +359,8 @@ struct Rounds {
       for (auto &f : fetched)
         if (f.size() > 4000) f.clear();
     }
-    int work = leap ? 1000 : 2;  // a tile is some
-    if (!old || ok)
-      for (int b = gTown.iz(hero.p.z - 260); b <= gTown.iz(hero.p.z + 260) && work > 0; b++)
-        for (int a = gTown.ix(hero.p.x - 260); a <= gTown.ix(hero.p.x + 260) && work > 0; a++)
-          if (const int k = b * gTown.nx + a; !have.count(k)) lay(k, work), work -= !leap;
+    more = !old || ok;
+    if (more) layMore(leap ? 100000 : 1);
     const float h = gEnv.hour;
     for (auto &o : set) {
       const bool want = h >= 18 || h < 17;
@@ -485,7 +497,7 @@ struct Rounds {
     m = Man();
   }
   // All back on the truck at once, whatever they were at: when nobody can see it, or the clock has jumped.
-  void recall(Duty &d) {
+  void recall(Duty &d, bool go = true) {  // go: and off it drives
     for (auto &m : d.man) {
       if (Life::Npc *n = body(m)) {
         letGo(m, n->p);
@@ -494,7 +506,9 @@ struct Rounds {
         letGo(m, hero.p);
       m.npc = -1, m.st = Man::RIDE, m.t = 0, m.take = 0;
     }
-    if (d.stop && d.ag >= 0 && traffic.ag[d.ag].on && traffic.ag[d.ag].gen == d.gen) traffic.ag[d.ag].haltT = 0;
+    if (!go) return;
+    if (d.gen && traffic.ag[d.ag].on && traffic.ag[d.ag].gen == d.gen)
+      if (auto &a = traffic.ag[d.ag]; a.halt == Traffic::H_ROUND) a.halt = Traffic::H_NONE, a.haltLane = -1, a.latT = 0;
     d.stop = false;
   }
   static bool walk(Life::Npc &n, vec3 to, float dt, float sp) {
@@ -691,7 +705,7 @@ struct Rounds {
     }
     if (d.stop) {
       d.t += dt;
-      if (d.real && len(a->p - hero.p) > 160) recall(d), d.stop = true, d.real = false, d.t = std::max(d.t, 14.f);  // too far off to see who does it
+      if (d.real && len(a->p - hero.p) > 160) recall(d, false), d.real = false, d.t = std::max(d.t, 14.f);  // too far off to see who does it
       if (d.real) {
         for (int w = 0; w < 2; w++) act(d, k, w, c, d.t < 60, dt);
         if (!d.off() && d.t > .3f) a->haltT = 0;
@@ -757,6 +771,7 @@ struct Rounds {
     if (!gTown.on) return;
     tick++;
     if (tick % 30 == 1 || len(hero.p - at) > 60 || gEnv.live != wasLive) keep();
+    else if (more && tick % 4 == 0) layMore(1);
     at = hero.p;
     if (tick % 60 == 7) send();
     for (int k = 0; k < 2; k++) shift(k, dt);
