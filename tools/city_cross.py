@@ -119,6 +119,10 @@ def approaches(nodes, roads, data):
                 if two: was.setdefault(o, [out, 0, 0])
                 r["read"] = r.get("read", False) or bool(a)
             else: r.setdefault("cuts", []).append((e, {d: ask, o: [out, 0, 0]} if two else {0: ask}, bool(a)))
+    for n in ends:  # and where the map has counted the lanes
+        for i, e in ends[n]:
+            t = roads[i]["turn"]; d = 0 if e else 3
+            if nodes[n][3] and roads[i]["told"] and t[d + 1] and (roads[i]["b"] or e) and not left(i, e): asks.setdefault((i, e), list(t[d:d + 3]))
     for (i, e), (k, l, g) in asks.items():  # the left turn is only past the first half of a divided road: the piece between the halves has that lane as well
         m = over(i, e)
         if not m or not left(*m): continue

@@ -856,11 +856,14 @@ struct RoadMap {
       }
     std::reverse(ids.begin(), ids.end());
     out.push_back(a);
+    float over_ = -1;  // he changed lanes: how far along the road he was, 0 to 1
     for (size_t k = 0; k < ids.size(); k++) {
       const Lane &l = lane[ids[k]];
       bool side = k + 1 < ids.size() && (ids[k + 1] == l.left || ids[k + 1] == l.right || (lane[ids[k + 1]].bay && lane[ids[k + 1]].right == ids[k]));
       float s0 = k ? 0 : sa, s1 = ids[k] == lb && k + 1 == ids.size() ? sb : l.len;
+      if (over_ >= 0) s0 = std::min(l.len, over_ * l.len + 8);  // on from there, not back to where that lane begins
       if (side) s1 = std::max(s0, l.len * .4f);
+      over_ = side ? s1 / std::max(1.f, l.len) : -1;
       for (size_t j = 0; j < l.p.size(); j++)
         if (l.d[j] >= s0 && l.d[j] <= s1) out.push_back(l.p[j]);
     }
@@ -1019,6 +1022,7 @@ struct RoadMap {
             }
             if (tr) {
               const int n = side ? tr->back : tr->fwd, l = std::min((int)tr->left[side], n), rt = std::min((int)tr->right[side], n - l);
+              if (q.turn == 0 && i < l && n > l && turnsLeft) ok = false;  // only to turn from, whatever lies ahead
               if (q.turn == -1 && i < std::max(l, -shift)) ok = lb.idx == std::min(i, laneOf(q.b) - 1);
               if (on >= 0 && lb.road == on >> 1) {
                 const TownRoad &to = gTown.road[on >> 1];
@@ -1033,6 +1037,7 @@ struct RoadMap {
             ok &= dot(lb.p[0] - pa, da) > (on >= 0 && lb.road == on >> 1 ? .4f : 1.5f);  // from Broadway to the avenue beside it, or back, by the lanes next to each other, so that nobody cuts across
             if (pass == 1) ok = q.turn != 2 && (q.turn == 1 ? lb.right < 0 : q.turn == -1 ? lb.left < 0 : lb.right < 0);
             if (relieved && q.turn == -1 && pass == 0) ok = false;
+            if (tr && pass == 1 && q.turn == 0 && turnsLeft && i < tr->left[side] && laneOf(a) > tr->left[side]) ok = false;
             if (pass == 2) ok = q.turn == 2 && lb.left < 0;
             if (ok) link(a, q.b, nd, q.turn);
           }
@@ -1040,7 +1045,7 @@ struct RoadMap {
         if (tr)  // whoever turns into the inner lane of a road may want to turn left at its end too
           for (int k : std::vector<int>(lane[a].next)) {
             const Lane &to = lane[lane[k].next[0]];
-            if (const int h = to.road * 2 + to.against; lane[k].turn != 0 && lane[k].turn != 2 && to.idx == 0 && !to.bay && h != on && bayOf[h] >= 0 && open[h] == 1) link(a, bayOf[h], nd, lane[k].turn);
+            if (const int h = to.road * 2 + to.against; lane[k].turn != 0 && lane[k].turn != 2 && to.idx == 0 && !to.bay && h != on && bayOf[h] >= 0) link(a, bayOf[h], nd, lane[k].turn);
           }
       }
   }
