@@ -152,7 +152,8 @@ then when old London is back. Brands get made-up names.
 Rule of the owner, same day: build only what enough is known about; the rest becomes something people
 in the street say (`src/street_talk.inc`). Also named: the Ridout Tavern (King and Ridout, one photo
 caption of 1966), Olive Garden (place unknown), Old Victoria Hospital (South Street, 1899, closed
-2013, main building torn down 2015, bell tower; with respect, no ghosts and no jokes on patients).
+2013, main building torn down 2015, bell tower; with respect, no ghosts and no jokes on patients), an ice
+cream place at Highbury and Kilally (Shaw's, nothing found about that one).
 
 4. Sports to play at the real courts (before the screens by the owner's wish, 2026-12-24): hoops
    first (one ball, one player, no rules to explain), then tennis against somebody of the game,

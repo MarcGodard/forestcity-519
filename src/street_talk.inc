@@ -64,7 +64,7 @@ HERE(L_CHAT, "Did you catch the Knights game?", "Oh, for sure, for sure.", "They
      "I was born on South Street. It's condos now.", "Remember mini golf in the middle of the mall?", "I still dream about those endless breadsticks.",
      "We met at the Ridout. Don't tell your mother.", "The slides moved to East Park. The summers didn't.", "I saw the Knights at the Ice House. You could see your breath.",
      "The whole east end used to smell like cookies.", "You bought ice cream inside a giant cone. I'm not making that up.", "Forty of us in the dark with laser guns. Best birthday ever.",
-     "Attention shoppers! I miss that blue light.", "We played ball at Dreamers every summer.")
+     "Attention shoppers! I miss that blue light.", "We played ball at Dreamers every summer.", "Two scoops at Highbury and Kilally. That was summer.")
 HERE(L_TOURIST, "Excuse me, is this the big London?", "Where's Big Ben?", "Everybody keeps saying sorry to us.", "Look! A black squirrel!", "Is that really called the Thames?",
      "Say cheese!", "There are so many trees!", "One more picture. Just one more.", "He held the door from way over there!")
 HERE(L_BIZ, "Sorry, I'm a bit late.", "Excuse me, just getting by.", "I'll circle back after lunch.", "Sorry, could we do Tuesday?", "I got a parking spot right out front!",
