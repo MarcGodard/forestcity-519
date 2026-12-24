@@ -1039,6 +1039,19 @@ inline void Traffic::promote(vec3 c) {
     sync(e.second, DT);
   }
 }
+// Something else stands in this space: what the player left there, or the place his own car has.
+inline bool Traffic::occupied(const Spot &k) const {
+  if (len(flat(k.p - ride)) < 5 && !flies(k.kind)) return true;
+  const vec3 f = yawDir(k.yaw), r{-f.z, 0, f.x}, h = VEH[k.kind].half;
+  for (auto &v : cars.v) {
+    if (!v.on || v.id == k.car || slot[v.id] >= PARKED || v.mode == VM_RAIL || dot(v.v, v.v) > 1 || fabsf(v.p.y - k.p.y) > 3 || len(flat(v.p - k.p)) > 12) continue;
+    const vec3 g = norm(flat(v.fwd()) + vec3{1e-4f, 0, 0}), s{-g.z, 0, g.x}, d = flat(v.p - k.p), w = v.s().half;
+    bool apart = false;
+    for (vec3 a : {f, r, g, s}) apart |= fabsf(dot(d, a)) > h.x * fabsf(dot(f, a)) + h.z * fabsf(dot(r, a)) + w.x * fabsf(dot(g, a)) + w.z * fabsf(dot(s, a));
+    if (!apart) return true;
+  }
+  return false;
+}
 // The kerb. A space keeps its car; when somebody drives it away the space stays empty for a while.
 inline void Traffic::parked(vec3 c) {
   const bool leap = fabsf(wrapPi((gEnv.hour - fullAt) * PI / 12)) > .1f;  // slept, or started: everybody where he is at that hour
@@ -1050,9 +1063,9 @@ inline void Traffic::parked(vec3 c) {
     for (int a = -7; a <= 7; a++)
       for (int b = -7; b <= 7; b++)
         for (int i : spotBin[(((int)floorf(c.x / 40) + a) & 63) * 64 + (((int)floorf(c.z / 40) + b) & 63)])
-          if (len(flat(spot[i].p - c)) < 262) {
+          if (len(flat(spot[i].p - c)) < 270) {  // before gather() begins to draw it
             Spot &k = spot[i];
-            if (k.met + 1 != round) k.in = wanted(k);
+            if (k.met + 1 != round) k.in = wanted(k) && !occupied(k);
             k.met = round;
             near_.push_back(i);
           }
@@ -1071,7 +1084,10 @@ inline void Traffic::parked(vec3 c) {
   o.clear();
   for (int i : near_) {
     Spot &k = spot[i];
-    if (k.in != wanted(k) && (leap || !seen(k.p, 240))) k.in = !k.in;
+    if (k.in != wanted(k) && (leap || !seen(k.p, 262)) && (k.in || !occupied(k))) k.in = !k.in;
+    if (k.gone > 0 && gTime - k.gone > 890 && gTime - k.gone < 1e5f && seen(k.p, 262)) k.gone = gTime - 890;  // nor does one come back before his eyes
+    if (k.in && len(flat(k.p - ride)) < 5 && occupied(k)) k.in = false;
+    if (k.in && k.car < 0 && gTime - k.gone >= 900 && occupied(k)) k.gone = gTime;  // else it would be drawn right through what stands there
     if (k.car >= 0) {
       Vehicle &v = cars.v[k.car];
       if (!v.on || v.gen != k.id) {
@@ -1129,7 +1145,10 @@ inline void Traffic::parked(vec3 c) {
         vec3 l = v.local(p), h = v.s().half;
         taken |= fabsf(l.x) < h.x + R * .9f && fabsf(l.z) < h.z + VEH[k.kind].half.z * .8f;
       }
-    if (taken) continue;
+    if (taken) {
+      if (len(flat(hero.p - p)) < 1.2f && !hero.riding()) k.gone = gTime;
+      continue;
+    }
     const int i = cars.spawn(k.kind, p, k.yaw, VM_PARKED, k.col);
     if (i < 0) break;
     cars.v[i].gen = k.id;

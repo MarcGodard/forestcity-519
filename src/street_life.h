@@ -4448,6 +4448,8 @@ struct Traffic {
   static int8_t anyCar(Rng &q);
   void bin(int i) { spotBin[((int)floorf(spot[i].p.x / 40) & 63) * 64 + ((int)floorf(spot[i].p.z / 40) & 63)].push_back(i); }
   bool wanted(const Spot &k) const;
+  bool occupied(const Spot &k) const;
+  vec3 ride{1e9f, 0, 0};  // where what the player owns waits for him: nobody else parks there
   bool driveways(vec3 c);
   void homeCars(int a, int b, std::vector<Spot> &out);
   std::vector<Act> act;
