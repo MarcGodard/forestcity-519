@@ -148,7 +148,7 @@ Trust the files over this table when they disagree.
 | `tools/city_under.py` | streets mapped as tunnels under a track: the cut they go down in; tracks mapped as tunnels under a street (`Bore`): the cutting, and the street raised over it. Used by the baker |
 | `tools/city_roads.py` | widths, lanes, medians and islands out of a city's own outline of the asphalt, used by the baker |
 | `tools/city_cross.py` | lanes at crossings: cuts the approach to a signal off as a road of its own with the lane to turn left from, puts in what was read off photographs, signals only the city lists; used by the baker |
-| `tools/city_bikes.py` | bicycle lanes from the city's own list (`fetch` renews it): which roads have one, how wide, green or white, posts or kerb; tracks behind the kerb with their ground. Goes into the pack as the text line `bikes=`, which older readers pass over |
+| `tools/city_bikes.py` | bicycle lanes from the city's own list (`fetch` renews it): which roads have one, how wide, green or white, posts or kerb; tracks behind the kerb where the map has their path. Goes into the pack as the text line `bikes=`, which older readers pass over |
 | `tools/city_aerial.py` | lays the city's aerial photographs beside pictures of the game from above ("top" in `linux/window.inc`), and compares the readings with the pack |
 | `tools/city_bus.py` | bus lines and their stops from an open transit schedule (GTFS), used by the baker |
 | `tools/city_places.py` | businesses from Overture Maps that OpenStreetMap lacks, used by the baker |

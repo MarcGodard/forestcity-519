@@ -59,7 +59,7 @@ def match(roads, lines):
 
 
 def lay(nodes, roads, data, xy, paths, divide):
-    """r["bike"] = [[way, kind, s0, s1, off, w]] for every road that has some, and r["track"]: those of them whose ground nobody has mapped yet.
+    """r["bike"] = [[way, kind, s0, s1, off, w]] for every road that has some. A track behind the kerb only where the map has its path: laid by the list alone it lay beside the real one more often than on it.
     A lane on the asphalt runs along a whole road: roads are cut where one begins. hw is the kerb and stays it, what is left to the cars: cars().
     paths: lines of the map that bicycles have for themselves."""
     from shapely import STRtree
@@ -77,7 +77,7 @@ def lay(nodes, roads, data, xy, paths, divide):
             j, was = k, s; n += 1
     t = STRtree([LineString(p) for p in paths]); km = Counter(); moved = []; one = 0
     for i, l in match(roads, lines).items():
-        r = roads[i]; g = LineString(r["p"]); L = g.length; low = ((r["f"] + r["b"]) * 3.0 + abs(r["mid"])) / 2 + .15; bike = []; track = []
+        r = roads[i]; g = LineString(r["p"]); L = g.length; low = ((r["f"] + r["b"]) * 3.0 + abs(r["mid"])) / 2 + .15; bike = []
         on = [q for q in l if q[1] < 4]
         for q in on[:]:  # beside a lane to turn right from it lies between that and the others, dashed: none there
             if r["turn"][5 if q[0] else 2]: on.remove(q); km["ends before a right turn lane"] += L / 1000
@@ -92,12 +92,11 @@ def lay(nodes, roads, data, xy, paths, divide):
             w = wide or (3.0 if both else 1.5); o = r["hw"] + r.get("edge", 0); sd = -1 if way else 1; d = []; m = max(3, int((b - a) / 10))
             for j in range(m):
                 s = a + (b - a) * (j + .5) / m; p, u, v = g.interpolate(s), g.interpolate(max(0, s - 1)), g.interpolate(min(L, s + 1)); e = math.dist((u.x, u.y), (v.x, v.y)) or 1; nx, nz = -(v.y - u.y) / e * sd, (v.x - u.x) / e * sd
-                c = LineString([(p.x + nx * o, p.y + nz * o), (p.x + nx * (o + 13), p.y + nz * (o + 13))]); h = [p.distance(x) for x in (c.intersection(t.geometries[y]) for y in t.query(c, predicate="intersects")) if not x.is_empty]
+                c = LineString([(p.x + nx * o, p.y + nz * o), (p.x + nx * (o + 25), p.y + nz * (o + 25))]); h = [p.distance(x) for x in (c.intersection(t.geometries[y]) for y in t.query(c, predicate="intersects")) if not x.is_empty]
                 if h: d.append(min(h))
-            there = len(d) > .5 * m; off = sorted(d)[len(d) // 2] if there else o + .4 + w / 2; q = [way + 2 * both, 4, a, b, off, w]; bike.append(q); km["4, mapped" if there else "4, ground laid"] += (b - a) / 1000
-            if not there: track.append(q)
+            there = len(d) > .5 * m; km["4" if there else "4, not on the map"] += (b - a) / 1000
+            if there: bike.append([way + 2 * both, 4, a, b, sorted(d)[len(d) // 2], w])
         if bike: r["bike"] = bike
-        if track: r["track"] = track
     for r in roads:  # green where somebody saw it
         for q in r.get("bike", ()):
             if any(math.dist(p, spot(r, q, (q[2] + q[3]) / 2)) < 6 for p in data.get("green", ())): q[1] += 8
@@ -119,18 +118,6 @@ def cars(r):
 def text(roads):
     l = [f"{i} {q[0]} {q[1]} {q[2]:.0f} {q[3]:.0f} {q[4]:.2f} {q[5]:.2f};" for i, r in enumerate(roads) for q in r.get("bike", ())]
     return "bikes=" + "".join(l) + "\n" if l else ""
-
-
-def ground(r):
-    """Asphalt of the tracks behind the kerb."""
-    from shapely import union_all
-    from shapely.geometry import LineString
-    from shapely.ops import substring
-    g = LineString(r["p"]); o = []
-    for way, _, a, b, off, w in r.get("track", ()):
-        l = substring(g, a, b).offset_curve(-off if way & 1 else off)  # z runs south: what shapely calls left is on the right
-        if not l.is_empty: o.append(l.buffer(w / 2, cap_style=2, quad_segs=3))
-    return union_all(o)
 
 
 def fetch(name):
