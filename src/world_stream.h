@@ -104,10 +104,37 @@ struct World {
   std::unordered_map<uint64_t, int> ownAt;
   static constexpr int OWN0 = 10000;  // a flying piece from here on is own[mesh - OWN0] with the prop it hangs on
   void label(Prop &q) {  // finds or makes the mesh for what is written on it
-    if (!q.tag) return;
-    const auto [at, fresh] = ownAt.try_emplace((uint64_t)q.kind << 32 | q.tag, (int)own.size());
-    if (fresh) own.push_back({q.kind, q.tag, {}});
-    q.own = at->second;
+    if (q.tag) q.own = ownOf(q.kind, hasAd(q.kind) ? ads.tagOf(q.tag) : q.tag);
+  }
+  static bool hasAd(int kind) { return gTown.on && (kind == PR_SHELTER || kind == PR_SHELTER_B || Kit::isBoard(kind)); }  // their tag is a place, see Ads::spot
+  int ownOf(int kind, uint32_t tag) {
+    const auto [at, fresh] = ownAt.try_emplace((uint64_t)kind << 32 | tag, (int)own.size());
+    if (fresh) own.push_back({kind, tag, {}});
+    return at->second;
+  }
+  // Offers what an ad spot shows to the counting of views.
+  static void adSeen(int kind, uint32_t spot, const mat4 &X) {
+    if (!ads.online) return;
+    const uint32_t tag = ads.tagOf(spot);
+    const bool big = Kit::isBoard(kind), low = kind == PR_BB_FRAME;
+    for (int f = 0; f < 2; f++) {
+      const float s = f ? -1.f : 1.f;
+      const vec3 c = big ? vec3{.3f * s, low ? Kit::BY + Kit::BH * .5f : Kit::MY + Kit::MH * .5f, 0} : vec3{(kind == PR_SHELTER ? 2 : 1.75f) + .07f * s, 1.25f, 0};
+      ads.offer((uint64_t)spot << 1 | f, ads.of(tag, f), xform(X, c), norm(xdir(X, {s, 0, 0})), big ? low ? 4.3f : 5.2f : 1.3f);
+    }
+  }
+  // Billboards of a tile that is not built yet: they are seen from much farther off than anything else at the road.
+  void farBoards(const Tile &t, vec3 eye) {
+    const auto i = ads.boardIn.find({t.a, t.b});
+    if (i == ads.boardIn.end()) return;
+    for (int k : i->second) {
+      const Ads::Board &b = ads.board[k];
+      if (b.gone || len(b.p - eye) > Ads::FAR) continue;
+      const int kind = PR_BB_FRAME + b.kind;
+      const mat4 X = mTrans(b.p) * mQuat(qaxis({0, 1, 0}, -b.yaw));
+      R.inst(&propMesh[kind], X, {1, 1, 1, -1});
+      if (const GpuMesh *m = ownMesh(ownOf(kind, ads.tagOf(k + 1)))) R.inst(m, X);
+    }
   }
   const GpuMesh *ownMesh(int i) {
     if (i < 0 || i >= (int)own.size()) return nullptr;
@@ -581,6 +608,11 @@ struct World {
       q.rail0 += t.rail0;
       label(q);
     }
+    if (const auto b = ads.boardIn.find({t.a, t.b}); t.kind == TK_TOWN && b != ads.boardIn.end())
+      for (int i : b->second) {  // one that found no room is not to be seen from afar either
+        ads.board[i].gone = true;
+        for (auto &q : k.props) ads.board[i].gone &= !(Kit::isBoard(q.kind) && (int)q.tag == i + 1);
+      }
     t.emit = k.emit;
     t.lights = k.lights;
     if (len(vec3{k.fountain.x, 0, k.fountain.z}) > 0) {
@@ -738,6 +770,7 @@ struct World {
     if (gTown.on) R.bal = {.965f, 1, 1.065f};
     LawSigns::paint();
     Kit::townSigns();
+    ads.paint();
     paintBikes();
     paintPlaces();
     gAtlas.finish();
@@ -961,14 +994,15 @@ struct World {
   }
   void drawProps(const Tile &t, vec3 eye, vec3 fwd) {
     for (int i = t.prop0; i < t.prop0 + t.nprop; i++) {
-      const Prop &q = props[i];
+      Prop &q = props[i];
       if (q.broken ? gTime >= q.brokenAt : inWood(q.kind)) continue;  // a felled tree stands again while the replay shows the time before
       vec3 d = q.p - eye;
       float L = len(d);
-      if (L > 210 || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30 && !gBehind)) continue;
+      if (L > (Kit::isBoard(q.kind) ? Ads::FAR : 210) || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30 && !gBehind)) continue;
       mat4 X = Kit::stand(q);
       if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X, {1, 1, 1, -1});
       if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);
+      if (q.tag && hasAd(q.kind)) label(q), adSeen(q.kind, q.tag, X);
       if (q.own >= 0 && (L < 130 || q.kind >= PR_PRICE))
         if (const GpuMesh *m = ownMesh(q.own)) R.inst(m, X);
       if (gEnv.lamps()) {
@@ -1052,7 +1086,10 @@ struct World {
         if (t->glass.n) R.glassy.push_back(&t->glass);
       } else if (t->far.n)
         R.statics.push_back(&t->far);
-      if (t->state != Tile::LIVE) continue;
+      if (t->state != Tile::LIVE) {
+        if (t->kind == TK_TOWN) farBoards(*t, eye);
+        continue;
+      }
       if (gEnv.lamps())
         for (auto &l : t->lights)
           if (len(l.p - eye) < l.r + 160) R.light(l.p, l.c * (gEnv.night() * .5f), l.r, l.d, l.cone);

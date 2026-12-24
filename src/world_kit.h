@@ -261,6 +261,9 @@ enum PropKind {
   PR_PRICE,   // what a litre costs, on two steel posts: all of it hangs on the tag, as with the two below
   PR_BOARD,   // the shops of a plaza, on posts at the road
   PR_BOARD_S,
+  PR_BB_FRAME,  // billboards: low on wooden posts, on one steel mast, a screen on a mast. See kit_ads.inc
+  PR_BB_POLE,
+  PR_BB_DIGITAL,
   PR_COUNT
 };
 static inline bool isPole(int k) { return k == PR_POLE || k == PR_POLELAMP || (k >= PR_POLE_NEW && k <= PR_POLELAMP_MAIN); }
@@ -310,7 +313,8 @@ static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"S
                                         {"TREE", 900, .2f, 13, true}, {"TREE", 110, .12f, 6, true}, {"TREE", 60, .1f, 4, true}, {"LIGHT POLE", 130, .3f, 9, true}, {"DRUM", 9, .29f, 1, true},
                                         {"ROAD SIGN", 14, .05f, 2.8f, true}, {"ROAD SIGN", 14, .05f, 2.8f, true}, {"ROAD SIGN", 14, .05f, 2.8f, true}, {"ROAD SIGN", 14, .05f, 2.8f, true},
                                         {"ROAD SIGN", 16, .9f, 2.2f, true}, {"BARRICADE", 12, 1.2f, 1.7f, true}, {"BARRICADE", 10, 1.2f, 1.5f, true},
-                                        {"PRICE SIGN", 420, 1, 6.3f, true}, {"PLAZA SIGN", 520, 1.5f, 5.5f, true}, {"PLAZA SIGN", 260, .85f, 3, true}};
+                                        {"PRICE SIGN", 420, 1, 6.3f, true}, {"PLAZA SIGN", 520, 1.5f, 5.5f, true}, {"PLAZA SIGN", 260, .85f, 3, true},
+                                        {"BILLBOARD", 900, 2.6f, 5.9f, true}, {"BILLBOARD", 5200, .9f, 9.4f, true}, {"BILLBOARD", 6000, .9f, 9.4f, true}};
 
 struct Kit {
   Mesh mesh, glass;
@@ -528,4 +532,5 @@ struct Kit {
 #include "kit_roadside.inc"
 #include "kit_dead_end.inc"
 #include "kit_play.inc"
+#include "kit_ads.inc"
 };

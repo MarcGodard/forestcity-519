@@ -1859,9 +1859,13 @@
       MB m = k.mb();
       m.st = kind == PR_SHELTER ? S(0xa4aaac, M_METAL, .5f, 0, .4f) : S(0x1c1e20, M_METAL, .5f, 0, .3f);
       m.bbox({x - .06f, .4f, -.62f}, {x + .06f, 2.1f, .62f});
-      k.sign({x + .065f, .47f, .55f}, {0, 0, -1.1f}, {0, 1.56f, 0}, tBus, .18f);
-      k.sign({x - .065f, .47f, -.55f}, {0, 0, 1.1f}, {0, 1.56f, 0}, tBus, .18f);
+      for (int f = 0; f < 2; f++) {
+        const float s = f ? -1.f : 1.f;
+        if (const Ads::Ad *a = ads.of(tag, f)) k.sign({x + .065f * s, .47f, .55f * s}, {0, 0, -1.1f * s}, {0, 1.56f, 0}, a->uv, .18f, {1, 1, 1}, true);
+        else m.st = S(0xd8d6ce, M_PLAIN, .6f, .05f), m.quad({x + .065f * s, .47f, .55f * s}, {x + .065f * s, .47f, -.55f * s}, {x + .065f * s, 2.03f, -.55f * s}, {x + .065f * s, 2.03f, .55f * s});
+      }
     }
+    if (isBoard(kind)) k.boardFaces(kind, tag);
     if (kind == PR_FORSALE) k.homeBoard((int)tag);
     if (kind == PR_PRICE) k.priceSign(Wrecks::house((int)tag - 1), {0, 0, 0}, {1, 0}, true);
     if (kind == PR_BOARD || kind == PR_BOARD_S) {

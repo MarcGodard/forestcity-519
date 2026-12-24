@@ -3508,7 +3508,10 @@ struct CarBuild {
     vec3 a, b, up;
   };
   inline static Edge3 signs[4];
+  inline static Mesh adOn[3];  // where an ad goes on a bus, right, left and behind; its picture from 0 to 1. See BusAds
   void townLivery(Mesh &d, int i) {
+    if (!i)
+      for (Mesh &q : adOn) q.clear();
     MB m(&d);
     // name and number in the white over the windows
     for (int q_ : {1, -1}) {
@@ -3529,7 +3532,7 @@ struct CarBuild {
       print(2.6f, 1.70f, .735f, .865f, CarSigns::busName);
       print(5.10f, .34f, .755f, .835f, CarSigns::busNo[i]);
       print(-5.72f, .34f, .755f, .835f, CarSigns::busNo[i]);
-      if (i % 2) decal(d, sh.uOf(1.55f), .955f, 1.75f, .38f, CarSigns::busAd[(i + (q_ > 0)) % 4], q_, 0, {1, 1, 1}, .010f, 8);
+      if (!i) decal(adOn[q_ < 0], sh.uOf(q_ > 0 ? .95f : .5f), .80f, 2.77f, .60f, {0, 0, 1, 1}, q_, 0, {1, 1, 1}, .012f, 14);  // between the wheels
     }
     // black glass over the windscreen: where to, and the number on both sides
     auto glass = [&](float b0, float b1, float h0_, float h1_, vec4 uv, float em) {
@@ -3564,7 +3567,12 @@ struct CarBuild {
       }
     };
     if (!known) back(.14f, .52f, .745f, .895f, CarSigns::busRoute[i % 3], .22f);
-    if (i % 2) back(-.74f, .74f, .27f, .47f, CarSigns::busAd[(i + 2) % 4], 0);
+    if (!i) {
+      MB keep = m;
+      m.out = &adOn[2];
+      back(-.74f, .74f, .27f, .47f, {0, 0, 1, 1}, 0);
+      m.out = keep.out;
+    }
     {
       m.st = S(0xffffff, M_SIGN, .4f);
       const vec4 uv = CarSigns::busNoW[i];
@@ -4073,6 +4081,26 @@ struct BusSigns {
     }
     q.upload(o);
     return q;
+  }
+};
+struct BusAds {  // the pictures of ads.h on the three places of CarBuild::adOn
+  static const GpuMesh *of(int place, int ad) {
+    static std::map<std::pair<int, int>, GpuMesh> made;
+    if (ad < 0) return nullptr;
+    GpuMesh &g = made[{place, ad}];
+    if (!g.n) {
+      Mesh m = CarBuild::adOn[place];
+      const vec4 r = ads.all[ad].uv;
+      for (Vtx &v : m.v) v.uv = {lerp(r.x, r.z, v.uv.x), lerp(r.y, r.w, v.uv.y)}, v.m[3] = 255;
+      if (m.i.empty()) return nullptr;
+      g.upload(m);
+    }
+    return &g;
+  }
+  static vec3 middle(int place) {
+    vec3 lo{1e9f, 1e9f, 1e9f}, hi = lo * -1.f;
+    for (const Vtx &v : CarBuild::adOn[place].v) lo = {std::min(lo.x, v.p.x), std::min(lo.y, v.p.y), std::min(lo.z, v.p.z)}, hi = {std::max(hi.x, v.p.x), std::max(hi.y, v.p.y), std::max(hi.z, v.p.z)};
+    return (lo + hi) * .5f;
   }
 };
 // ---- wheels ----

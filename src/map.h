@@ -1162,6 +1162,7 @@ struct TownStop {
   vec3 p, n, d;
   int road;
   bool shelter;
+  int id = 0;  // its place in townStops()
 };
 static const std::vector<TownStop> &townStops() {
   static const std::vector<TownStop> all = [] {
@@ -1197,6 +1198,7 @@ static const std::vector<TownStop> &townStops() {
       for (size_t i = o.size(); i-- > 0 && !twice;) twice = len(o[i].p - t.p) < 14 && dot(o[i].d, t.d) > .5f;
       if (!twice) o.push_back(t);
     }
+    for (size_t i = 0; i < o.size(); i++) o[i].id = (int)i;
     return o;
   }();
   return all;
