@@ -96,7 +96,7 @@
   ],
   "open_lawns": [["Fanshawe Pioneer Village", 5600, -8010, 5850, -7840], ["Covent Garden Market square", -150, 86, -92, 176], ["St Peter's Cathedral Basilica", -95, -450, 45, -335]],
   "shops": [
-    ["CATHCART CONVENIENCE", "shop", "convenience", -319.5, 2162],
+    ["CATHCART CONVENIENCE", "shop", "convenience", -310, 2164.5],
     ["YOUR HIGHNESS ON RICHMOND", "shop", "tobacco", -280.0, -1269.1],
     ["KING STREET BURGERS", "amenity", "fast_food", -4, 151],
     ["NEWS DEPOT", "shop", "newsagent", 314, -140],
