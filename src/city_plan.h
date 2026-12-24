@@ -626,7 +626,7 @@ struct Chart {
   // ---- blips ----
   static int iconOf(int b) {
     static const int k[] = {IC_DOT,    IC_FLAG, IC_PHONE, IC_COP,  IC_CAR,   IC_SPRAY, IC_PISTOL, IC_CROSS,
-                            IC_SHIELD, IC_JOB,  IC_RAMP,  IC_CASH, IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME, IC_PLANE, IC_HELI, IC_TANK, IC_STAR, IC_PUMP};
+                            IC_SHIELD, IC_JOB,  IC_RAMP,  IC_CASH, IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME, IC_PLANE, IC_HELI, IC_TANK, IC_STAR, IC_PUMP, IC_WRENCH};
     static_assert(sizeof k / sizeof *k == BI_N, "one for every kind");
     return b >= 0 && b < BI_N ? k[b] : (int)IC_DOT;
   }
@@ -661,7 +661,7 @@ struct Chart {
   float zoom = 150, lead = 0;
   // ---- switches of the legend ----
   // One bit for each BlipIcon. off: what the player has switched off, kept in the save. need: what he looks for just now, see mapNeeds(): shown all the same.
-  static constexpr long CAN = 1L << BI_SPRAY | 1L << BI_GUN | 1L << BI_HOSPITAL | 1L << BI_PRECINCT | 1L << BI_JOB | 1L << BI_SKATE | 1L << BI_HOME | 1L << BI_PLANE | 1L << BI_HELI | 1L << BI_TANK | 1L << BI_SIGHT | 1L << BI_GAS,
+  static constexpr long CAN = 1L << BI_SPRAY | 1L << BI_GUN | 1L << BI_HOSPITAL | 1L << BI_PRECINCT | 1L << BI_JOB | 1L << BI_SKATE | 1L << BI_HOME | 1L << BI_PLANE | 1L << BI_HELI | 1L << BI_TANK | 1L << BI_SIGHT | 1L << BI_GAS | 1L << BI_WORK,
                         OFF0 = 1L << BI_HOME;
   static constexpr unsigned OWN = 0x5fe07a;  // his own houses, never hidden
   long off = OFF0, need = 0;
@@ -1032,7 +1032,7 @@ struct Chart {
     std::vector<std::pair<int, std::string>> leg;
     std::vector<unsigned> lc;
     static const char *what[] = {"",         "Destination", "Phone job", "Police", "Vehicle", "Spray shop", "Weapons", "Hospital", "Police station",
-                                 "Side job", "Stunt",       "Money",     "Enemy",  "Friend",  "Skate spot", "House for sale", "Plane", "Helicopter", "Tank", "Sight", "Gas station"};
+                                 "Side job", "Stunt",       "Money",     "Enemy",  "Friend",  "Skate spot", "House for sale", "Plane", "Helicopter", "Tank", "Sight", "Gas station", "Work by the shift"};
     auto note = [&](const Blip &b) {
       if (b.icon <= 0 || b.icon >= BI_N) return;
       for (auto &q : leg)

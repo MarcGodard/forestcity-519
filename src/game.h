@@ -5,10 +5,10 @@
 // He is let out the next morning at nine, and the city has had the night to clean up: walls stand again, wrecks, stolen cars and litter are gone. With others
 // about, the clock is everybody's and stays; what he wrecked himself is cleared for all of them.
 static void nightInCells() {
+  if (!gEnv.live) gEnv.pass(((gEnv.hour < 4 ? 9 : 33) - gEnv.hour) * 60);
   if (net.on())
     net.tidy();
   else {
-    gEnv.pass((24 - gEnv.hour + 9) * 60);
     for (int id : gWrecks.hurt()) Net::mend(id);
     gWrecks.news.clear();
   }
@@ -21,8 +21,18 @@ static void nightInCells() {
   W.restore();
   edge.restore();
   W.stream(hero.p, {0, 0, 0}, true);
-  if (net.on()) gDash.say("RELEASED", "While you sat, the city cleaned up after you.", 0xe8e4da, 4);
+  if (gEnv.live) gDash.say("RELEASED", "While you sat, the city cleaned up after you.", 0xe8e4da, 4);
   else gDash.say("RELEASED", "You spent the night in the cells. It is nine in the morning, and the city has cleaned up after you.", 0xe8e4da, 4);
+}
+// They keep him six to ten hours, until it is day if that will do.
+static void afterHospital() {
+  if (gEnv.live) return gDash.say("PATCHED UP", "Good as new. The others did not wait.", 0xe8e4da, 4);
+  int h = 6;
+  const auto light = [](float t) { return t = fmodf(t, 24), t >= 8 && t < 19; };
+  while (h < 10 && !light(gEnv.hour + h)) h++;
+  if (!light(gEnv.hour + h)) h = 8;
+  gEnv.pass(h * 60);
+  gDash.say("PATCHED UP", fmt("They kept you for %d hours. It is ", h) + Env::clock(gEnv.hour) + ".", 0xe8e4da, 4);
 }
 // Alone, a broken house is put up again an hour after the last blow, as the server does it for two.
 static void mendInTime() {
@@ -100,6 +110,7 @@ struct Game {
     life.init();
     traffic.init();
     showToys();
+    work.init();
     police.init();
     missions.init();
     show(.95f);
@@ -231,8 +242,8 @@ struct Game {
     if ((float)clock != gTime) clock = gTime;
     clock += DT;
     gTime = (float)clock;
-    gEnv.pass(gEnv.rate * DT);
-    net.tock(DT);
+    if (gEnv.live) net.tock(DT);
+    else gEnv.pass(gEnv.rate() * DT);
     gEvents.flip();
     gDash.blips.clear();
     hero.look = norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
@@ -268,6 +279,7 @@ struct Game {
     wild.step(DT);
     beacons.list.clear();
     shopping.step(DT);  // first: at the door of a shop E is for what it sells
+    work.step();
     deeds.step(DT);
     greet(hero.p);
     old86.step();
@@ -282,7 +294,7 @@ struct Game {
     prev = cur;
     cur = Snap();
     cur.t = gTime;
-    cur.hour = gEnv.hour;
+    cur.hour = gEnv.hour, cur.rail = gEnv.railHour();
     if (hero.mode == PM_BOARD) sk8.write(cur);
     player.write(cur);
     estate.write(cur);
@@ -352,6 +364,7 @@ struct Game {
   void come() {
     net.entered = false;
     if (!net.back) {
+      net.home();  // out of another world straight into this one
       if (mode == REPLAY) endReplay();
       const bool fresh = mode == TITLE;
       net.choose(!fresh);
@@ -365,6 +378,7 @@ struct Game {
         memset(in.hit, 0, sizeof in.hit);
       }
     }
+    if (mode == REPLAY && !gEnv.live) endReplay();  // his own hour first, or that of the replay would be kept for it
     net.sky();
   }
   // ---- a pad ----
@@ -493,6 +507,7 @@ struct Game {
     net.frame(dt);
     account.frame();
     menu(dt);
+    if (mode != REPLAY && !net.shared()) net.home();  // endReplay() has put back the hour of before
     if (mode == REPLAY) {
       float sdt = 0;
       if (!replay.step(dt, sdt))
@@ -600,7 +615,7 @@ struct Game {
     R.lights.clear();
     sim.over = sim.glass && !R.lite && !(sim.seat && pw > ph * 2.6f);  // on a wide screen he sees the mirror in the car itself
     gBehind = sim.glass && shown.mode == PM_CAR && !R.lite;
-    ads.frame(v, (float)pw / std::max(1, ph), net.on(), net.day);
+    ads.frame(v, (float)pw / std::max(1, ph), net.on(), gEnv.day);
     W.draw(v.eye, norm(v.at - v.eye));
     edge.draw(v.eye, norm(v.at - v.eye));
     lanternLights(v.eye);

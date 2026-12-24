@@ -1,5 +1,5 @@
 // ---- trains of a city pack -----------------------------------------------------
-// Where every train is follows from the date and the hour alone, so a replay, and everybody in a shared world, sees the same one. The lines are found by walking along the
+// Where every train is follows from the day and hour of Env::railHour() alone, so a replay, and everybody in a shared world, sees the same one. The lines are found by walking along the
 // tracks of the pack. The gates of the level crossings (kit_rail.inc builds the posts), the traffic in front of them, bell and horn follow from the trains.
 struct Trains {
   static constexpr float LOCO = 22, CAR = 18, NEVER = 1e9f;
@@ -12,7 +12,7 @@ struct Trains {
     float len() const { return d.empty() ? 0 : d.back(); }
   };
   // What runs. The clock of the game goes 20 times as fast as life (an hour is three minutes) and trains move in real seconds, so the table keeps the hour of a train and not its
-  // journey: passenger trains stand at the station from their arrival to their departure by the game's clock, which is 15 to 30 seconds. Freight has no public times; it is
+  // journey (among others, where the clock is that of life, trains keep this fast day for themselves: Env::rail): passenger trains stand at the station from their arrival to their departure by the game's clock, which is 15 to 30 seconds. Freight has no public times; it is
   // spread by hand so that trains on one track keep apart. As many as in life where that leaves room: ten a day over Richmond Street is one in seven minutes of play. The 52 a
   // day of the main line past the station would never open a gate, so 24 of them run.
   // Passenger times: the open schedule of VIA Rail (GTFS, November 2026 to March 2027). GO trains stopped coming in October 2023. Freight a day and speeds: Transport Canada,
@@ -273,15 +273,16 @@ struct Trains {
     t -= dw;
     return t < td ? .5f * a * t * t : half + v * (t - td);
   }
-  void table(float hour, int day) {
+  void table(float hour) {
+    const int day = gEnv.live ? gEnv.railDay : gEnv.day;
     runs = 0;
     int n;
     const Entry *e = plan(n);
-    const float sec = 60 / gEnv.rate;  // real seconds in a game hour
+    const float sec = 60 / Env::FAST;  // real seconds in a game hour
     for (int i = 0; i < n; i++)
       for (int k = -1; k < 2 && runs < MOST; k++) {  // no journey takes longer than a day
         const Line &l = line[e[i].way];
-        const bool feast = e[i].way == CP && e[i].at == 20.3f && feastDay(day + k);
+        const bool feast = e[i].way == CP && e[i].at == 20.3f && feastDay(gEnv.live ? gEnv.day : day + k);
         const float t = (hour - k * 24 - (feast ? FEAST : e[i].at)) * sec, dw = feast ? 70 : e[i].off < 0 ? -e[i].off : (e[i].off - e[i].at) * sec;
         Train q;
         q.line = e[i].way, q.id = (day + k) * n + i, q.entry = i;
@@ -401,7 +402,7 @@ struct Trains {
   void step(float dt) {
     if (!built) build();
     if (line.empty()) return;
-    table(gEnv.hour, gEnv.day);
+    table(gEnv.railHour());
     const vec3 me = hero.p;
     if (tick % 30 == 0)
       for (size_t i = 0; i < line.size(); i++) nearD[i] = dist(line[i], me, nearS[i]);
@@ -744,7 +745,7 @@ struct Trains {
   void draw(MB &b, const Snap &s, const View &v) {
     if (line.empty()) return;
     if (!shaped) shape();
-    table(s.hour, gEnv.day);
+    table(s.rail);
     const bool dark = gEnv.lamps() || gEnv.rain > .3f;
     for (size_t i = 0; i < line.size(); i++) {
       float at = 0;

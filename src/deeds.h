@@ -140,7 +140,7 @@ struct Deeds {
   void hour(const std::string &name) {
     prayed = gEnv.day;
     places.dip([name] {
-      if (!together()) gEnv.pass(60);
+      if (!gEnv.live) gEnv.pass(60);
       hero.hp = std::min(1.f, hero.hp + .3f);
       good(karma.v < 0 ? 10.f : 6.f, "An hour of peace", name);  // more for those who need it
     });
@@ -197,13 +197,14 @@ struct Deeds {
     if ((slowT += dt) > 1.6f || goT > 45) {  // a tree, a fence, another house: the rest of the way in the dark
       const vec3 to = way.back(), was = way.size() > 1 ? way[way.size() - 2] : way.back() - d;
       stop();
-      const bool s = sits;
-      places.dip([to, was] {
+      const bool sat = sits && prayed != gEnv.day;
+      places.dip([to, was, sat] {
+        if (sat && !gEnv.live) gEnv.pass(60);
         const vec3 f = flat(to - was);
         player.toFoot(onLand(to + vec3{0, .4f, 0}), atan2f(f.z, f.x));
         mcam.yaw = cam.yaw = hero.yaw;
       });
-      if (s && prayed != gEnv.day) prayed = gEnv.day, karma.add(karma.v < 0 ? 10.f : 6.f, "An hour of peace");
+      if (sat) prayed = gEnv.day, karma.add(karma.v < 0 ? 10.f : 6.f, "An hour of peace");
       return;
     }
     player.guide = norm(d) * (way.size() < 2 ? .6f : 1.f);

@@ -4,7 +4,6 @@
 //      and the safehouse, and the light that marks a spot in the street.
 // ============================================================================
 
-static bool together();  // net.h: others are in this world
 struct Keys {
   bool act = false, retry = false, ok = false;
 };  // E, T and Return, pressed since the last tick
@@ -821,10 +820,9 @@ struct Places {
             gKeys.act = false;
             dip([] {
               hero.hp = 1;
-              if (together()) return gDash.say("GOOD MORNING", "The others did not wait.", 0x5fe07a, 3);  // the clock is everybody's
+              if (gEnv.live) return gDash.say("GOOD MORNING", "The others did not wait.", 0x5fe07a, 3);  // the clock is everybody's
               gEnv.pass(360);
-              gDash.say(fmt("%d:%02d", (int)gEnv.hour % 12 ? (int)gEnv.hour % 12 : 12, (int)(fmodf(gEnv.hour, 1) * 60)) + (gEnv.hour < 12 ? " AM" : " PM"),
-                        "You slept. The city did not.", 0x5fe07a, 3);
+              gDash.say(Env::clock(gEnv.hour), "You slept. The city did not.", 0x5fe07a, 3);
             });
           }
         }

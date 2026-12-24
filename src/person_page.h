@@ -157,7 +157,7 @@ struct PersonPage {
   void scene(vec3 town, GLuint fb, int pw, int ph, float scale) {
     const Env env = gEnv;
     const float clock = gTime;
-    gEnv.hour = 10.5f, gEnv.rain = gEnv.wet = gEnv.fog = gEnv.snow = 0, gEnv.season = Env::SUMMER, gEnv.real = false;
+    gEnv.hour = 10.5f, gEnv.sun = 0, gEnv.rain = gEnv.wet = gEnv.fog = gEnv.snow = 0, gEnv.season = Env::SUMMER, gEnv.real = false;
     gTime = t;
     R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
     R.insts.clear(), R.lights.clear();
