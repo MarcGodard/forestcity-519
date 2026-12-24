@@ -177,13 +177,17 @@ class Known:
         o_ = []
         for f, g in zip(t, t[1:]):
             c, n = (f + g) / 2, g - f
-            if not 1.9 < n < 7.6: continue
+            if not 1.9 < n < 9: continue
             on = x0 + .7 < c < x1 - .7
-            if not on:  # beside it. Wide enough for two and it is the neighbour's as well: his half
-                if not x0 - 6 < c < x1 + 6: continue
-                if n > 4.6: c = (f + 1.5) if c > x1 else (g - 1.5); n = 2.8
-                if not (x0 - 4 < c < x0 - .6 or x1 + .6 < c < x1 + 4): continue
-            o_.append((not on, abs(n - 3.5) if not on else -n, c, n))
+            if on and n > 7.6: continue
+            if not on and n > 4.6: c = (f + 1.5) if c > (x0 + x1) / 2 else (g - 1.5); n = 2.8  # beside it, wide enough for two: the neighbour's as well, and this his half
+            if x0 - 4 < c < x1 + 4: o_.append((not on, abs(n - 3.5) if on else -n, c, n))
+        if not o_:  # one edge alone: the other is the wall of the house, or a fence nobody drew
+            for f in t:
+                for s_, e_ in ((1, x1), (-1, x0)):
+                    n = (f - e_) * s_
+                    if 1.6 < n < 4.6: o_.append((True, 0, (f + e_) / 2, min(n, 3)))
+                    elif -.8 < n <= 1.6: o_.append((True, 1, f + s_ * 1.45, 2.7))
         return min(o_)[2:] if o_ else None
 
     def house(k, P, main, kind, era, seed, base=0):
@@ -246,20 +250,28 @@ class Known:
                 if n + .5 > f[4]: n = 2.6
                 if n + .3 < f[4]: x = min(max(dr[0] - f[1] - n / 2, .25), f[4] - n - .25); gar = (f[0], x, n)
                 if gar and f[4] - n < 1.9 and len(W) < 2: gar = None  # no room left for a door
-        door = None
-        for f in sorted(W, key=lambda q: -(q[4] - (gar[2] + .6 if gar and gar[0] == q[0] else 0) + .15 * (q[3] - near))):
-            lo, hi = .8, f[4] - .8
-            if gar and gar[0] == f[0]: lo, hi = (gar[1] + gar[2] + .95, hi) if gar[1] < f[4] - gar[1] - gar[2] else (lo, gar[1] - .95)
-            if hi < lo: continue
-            t = own("door", .5); t = [.12, .88][seed >> 3 & 1] if t == "side" else .5
-            if gar and gar[0] == f[0]: t = .15 if gar[1] < f[4] / 2 else .85
-            door = (f[0], lo + (hi - lo) * t); break
-        if not door: return None
-        rec = [k.no[s], int(min(max(year, 1801), 2055)) - 1800, 255 if not gar else gar[0], 0 if not gar else round(gar[1] * 10), 0 if not gar else round(gar[2] * 10), door[0], min(255, round(door[1] * 10))]
         dx, dz, half = 0, 0, 0
         if dr:
-            front = max([q[3] for q in W if q[1] - .1 < dr[0] < q[2] + .1], default=None); half = min(dr[1] / 2, 3); dx = dr[0]; dz = front if front is not None else min(-3, z1 - 6)
-            if gar: dx = next(q[1] for q in W if q[0] == gar[0]) + gar[1] + gar[2] / 2; half = min(max(half, gar[2] / 2 + .05), gar[2] / 2 + (.25 if door[0] == gar[0] else .5))  # not over the lawn before the door
+            front = max([q[3] for q in W if q[1] - .9 < dr[0] < q[2] + .9], default=None); half = min(dr[1] / 2, 3); dx = dr[0]; dz = front if front is not None else min(-3, z1 - 6)
+            if gar: dx = next(q[1] for q in W if q[0] == gar[0]) + gar[1] + gar[2] / 2; half = min(max(half, gar[2] / 2 + .05), gar[2] / 2 + .4)
+        def room(f, clear):  # where along a wall a door may be: beside the garage, and with clear beside the drive
+            o = [(.8, f[4] - .8)]; no = [(gar[1] - .95, gar[1] + gar[2] + .95)] if gar and gar[0] == f[0] else []
+            if clear and dr and dx + half > f[1] and dx - half < f[2]: no.append((dx - f[1] - half - clear, dx - f[1] + half + clear))
+            for a_, b_ in no: o = [q for lo, hi in o for q in ((lo, min(hi, a_)), (max(lo, b_), hi)) if q[1] >= q[0]]
+            return max(o, key=lambda q: q[1] - q[0], default=None)
+        door = None
+        for clear in (.6, .15, 0):
+            for f in sorted(W, key=lambda q: -((lambda r: r[1] - r[0] if r else -9)(room(q, clear)) + .15 * (q[3] - near))):
+                r = room(f, clear)
+                if not r: continue
+                t = own("door", .5); t = [.12, .88][seed >> 3 & 1] if t == "side" else .5
+                if gar and gar[0] == f[0]: t = .15 if gar[1] < r[0] else .85
+                door = (f[0], r[0] + (r[1] - r[0]) * t, f[1]); break
+            if door: break
+        if not door: return None
+        if dr and not gar and abs(door[2] + door[1] - dx) < half + .15:  # the wall is too short for both: a narrow strip past the door
+            s_ = 1 if dx >= door[2] + door[1] else -1; half = min(half, 1.3); dx = door[2] + door[1] + s_ * (half + .75)
+        rec = [k.no[s], int(min(max(year, 1801), 2055)) - 1800, 255 if not gar else gar[0], 0 if not gar else round(gar[1] * 10), 0 if not gar else round(gar[2] * 10), door[0], min(255, round(door[1] * 10))]
         d = lambda v, m=32000: int(max(-m, min(m, round(v * 10))))
         out = struct.pack("<BBBBBBBhhBB", *rec, d(dx), d(dz), d(half, 255), len(B)) + b"".join(struct.pack("<hhhhBBB", d(b[0]), d(b[1]), d(b[2]), d(b[3]), d(b[4], 255), d(b[5], 255), b[6]) for b in B)
         return out, dict(style=s, year=year, sure=sure, quarter=q, eave=eave, drive=(dx, dz, half) if dr else None, garage=gar, lidar=measured, form=B[0][6], parts=len(B))
@@ -313,6 +325,23 @@ def plan(known, houses, cores=8):  # houses: (outline, front wall, kind, era, se
     with Pool(cores) as pool: return [r for l in pool.imap(work, [houses[i:i + n] for i in range(0, len(houses), n)]) for r in l]
 
 
+def moved(rec, x, z, half):
+    """The record with its drive somewhere else, where the baker could lay one."""
+    d = lambda v: int(round(v * 10)); return rec[:7] + struct.pack("<hhB", d(x), d(z), d(half)) + rec[12:]
+
+
+def drives(u, e, n):
+    """The drives the baker has laid, out of a block that is there already: by house, those without a garage."""
+    o = {}
+    if u[e:e + 4] != MAGIC: return o
+    e += 4
+    for i in range(n):
+        if not u[e]: e += 1; continue
+        if u[e + 2] == 255: o[i] = u[e + 7:e + 12]
+        e += 13 + 11 * u[e + 12]
+    return o
+
+
 def block(recs): return MAGIC + b"".join(r if r else b"\0" for r in recs)
 
 
@@ -347,7 +376,7 @@ def put(name, only_count=False):
     if not k.ready: return print("  no house styles for", name)
     T = signs.T; todo, at, tiles = [], [], {}
     for i, j, u in c.tiles():
-        H, e = within(u); tiles[i, j] = (len(H), e); X, Z = c.x0 + i * T, c.z0 + j * T
+        H, e = within(u); tiles[i, j] = (len(H), e, drives(u, e, len(H))); X, Z = c.x0 + i * T, c.z0 + j * T
         for n, (P, main, kind, era, seed, y0, lk) in enumerate(H):
             if y0 > 0 or kind not in (HOUSE, FLATS) or lk is None or not plain(c.looks[lk]): continue
             todo.append(([(X + x / 64, Z + z / 64) for x, z in P], main, kind, era, seed)); at.append((i, j, n))
@@ -357,7 +386,9 @@ def put(name, only_count=False):
     print(" ", len(todo), "houses"); tally(info)
     if only_count: return info, todo, out
     new = {}
-    for (i, j), (n, e) in tiles.items():
+    for (i, j), (n, e, laid) in tiles.items():
+        for m, d in laid.items():
+            if (i, j, m) in by and by[i, j, m][2] == 255: by[i, j, m] = by[i, j, m][:7] + d + by[i, j, m][12:]
         if n: new[i, j] = c.tile(i, j)[:e] + block([by.get((i, j, m)) for m in range(n)])
     p = f"{ROOT}/cities/{name}.city"; c.save(new, p); print(p, os.path.getsize(p) // 1000, "kB")
 

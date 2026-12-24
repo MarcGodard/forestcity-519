@@ -24,7 +24,8 @@
       if (gate || d.from == 0) d.from = .7f;
       const TownClass e = gTown.at(d.at(d.to + .8f, 0).x, d.at(d.to + .8f, 0).y);
       d.to -= e == TC_ROAD || e == TC_SETT ? 1.2f : .35f;
-      return d.to > d.from + 3 && d.to < 28;
+      d.to = std::min(d.to, 27.f);  // a long one: the cars stand near the house
+      return d.to > d.from + 3;
     }
     const float g = houseFront(h, w).x;
     for (int k = 0; k < (g > 0 ? 1 : 2); k++) {

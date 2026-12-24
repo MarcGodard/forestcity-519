@@ -510,8 +510,9 @@ def areas(c):
 
 
 def driveways(B, roads, A, plan={}):
-    """A strip from the street to each house: before its garage where the wall has one, else past its side."""
-    rt = STRtree([LineString(r["p"]) for r in roads]); bt = STRtree([b[0] for b in B]); paths = STRtree([l for l, _ in A["service"]]); n = 0; o = []; why = Counter()
+    """A strip from the street to each house: where the city's map has it (plan, from city_houses.py), else before its garage where the wall has one, else past its side. Returns where it had to put one of the known ones elsewhere: {i: (along the front, out of it, half its width)}."""
+    way = [r for r in roads if r["rank"] >= 2 and not r["bridge"] and not r["tunnel"]]; street = [LineString(r["p"]).buffer(r["hw"], quad_segs=4) for r in way]; st = STRtree(street)
+    over = STRtree([LineString(r["p"]) for r in roads if r["rank"] < 2 or r["bridge"] or r["tunnel"]]); bt = STRtree([b[0] for b in B]); paths = STRtree([l for l, _ in A["service"]]); o = []; other = {}; why = Counter()
     for i, b in enumerate(B):
         if b[1] & 63 != HOUSE or b[10]: continue
         P = b[0].exterior.coords; e = b[6]
@@ -520,22 +521,27 @@ def driveways(B, roads, A, plan={}):
         if w < 3: continue
         u = (t - s) / w; out = np.array([-u[1], u[0]])
         if b[0].contains(Point((s + t) / 2 + out * .3)): out = -out
-        g = garage(b)
-        known = plan.get(i)
-        if known and not known["drive"]: continue
-        tries = [(s + u * known["drive"][0] + out * known["drive"][1], known["drive"][2], b) for b in ((.1,) if known["garage"] else (-.2,) if 0 < known["drive"][0] < w else (0, 5.8))] if known else [(s + u * (.7 + g / 2), 2.6 if g > 3 and b[1] >> 6 == NEW else g / 2 + .05, .1)] if g else [(t + u * 1.9, 1.35, -6), (s - u * 1.9, 1.35, -6)]
-        for at, half, back in tries:
-            ray = LineString([at, at + out * 34]); best = None
-            for k in rt.query(ray, predicate="intersects"):
-                if roads[k]["rank"] < 3 or roads[k]["bridge"] or roads[k]["tunnel"]: best = None; break
-                p = ray.intersection(LineString(roads[k]["p"])).representative_point(); d = math.dist(at, (p.x, p.y))
-                if best is None or d < best[0]: best = (d, roads[k]["hw"])
-            if best is None or not 4 < best[0] - best[1] < (32 if known else 26): why["no street before it" if best is None else "too near or far"] += 1; continue
-            l = LineString([at + out * back, at + out * (best[0] - best[1] + .5)]); strip = l.buffer(half + .1, cap_style=2)
+        g = garage(b); known = plan.get(i); beside = [(w + 1.9, 0, 1.35, -6), (-1.9, 0, 1.35, -6)]
+        if known and not known["drive"]: why["none on the city's map"] += 1; continue
+        if known:  # x along the front, z out of it, half its width, from where on
+            x, z, h = known["drive"]; first = [(x, z, h, .1)] if known["garage"] else [(x, z, h, -.2)] if z > -3 else [(x, z, h, 0), (x, z, h, 5.8)]
+            tries = first + ([(x, z, known["garage"][2] / 2 + .05, .1)] if known["garage"] else [(x, z, min(h, 1.3), first[-1][3]), *beside])
+        else: tries = [(.7 + g / 2, 0, 2.6 if g > 3 and b[1] >> 6 == NEW else g / 2 + .05, .1)] if g else beside
+        for n, (x, z, half, back) in enumerate(tries):
+            at = s + u * x + out * z; ray = LineString([at, at + out * (56 if known else 34)]); far = 1e9
+            for k in st.query(ray, predicate="intersects"): far = min(far, ray.intersection(street[k]).distance(Point(at)))
+            if far > 1e8: bad = "no street before it"; continue
+            if not 4 < far < (56 if known else 26): bad = "too near or far"; continue
+            if len(over.query(LineString([at, at + out * far]), predicate="intersects")): bad = "a highway or a bridge between"; continue
+            l = LineString([at + out * back, at + out * (far + .5)]); strip = l.buffer(half + .1, cap_style=2)
             if known: strip = strip.buffer(-.55)  # as mapped, two of them may share a strip and run along a wall
-            if any(j != i for j in bt.query(strip, predicate="intersects")) or len(paths.query(strip, predicate="intersects")): why["a house or a lane in the way"] += 1; continue
-            o.append((l, half)); n += 1; break
-    A["service"] += o; print(f"  {n} driveways; tries that failed:", dict(why))
+            if any(j != i for j in bt.query(strip, predicate="intersects")): bad = "a house in the way"; continue
+            if len(paths.query(strip, predicate="intersects")): bad = "a lane is there already"; continue
+            o.append((l, half)); bad = "as mapped" if known and n < len(first) else "narrower" if known and x == known["drive"][0] else "beside the house instead" if known else "by the old rule"
+            if known and n >= len(first): other[i] = (x, z if x == known["drive"][0] else -6, half)
+            break
+        why[bad] += 1
+    A["service"] += o; print(f"  {len(o)} driveways;", dict(why.most_common())); return other
 
 
 # ---- buildings ----
@@ -1365,7 +1371,8 @@ def main():
         for i, r in zip(some, houses.plan(known, [(list(B[i][0].exterior.coords)[:-1], B[i][6], B[i][1] & 63, B[i][1] >> 6, B[i][4]) for i in some], CORES)):
             if r: c.plan[id(B[i])] = r[0]; plan[i] = r[1]
         houses.tally(list(plan.values())); say("kinds of houses")
-    driveways(B, roads, A, plan); say("driveways")  # after the houses for sale: those have a garage of their own kind
+    for i, d in driveways(B, roads, A, plan).items(): c.plan[id(B[i])] = houses.moved(c.plan[id(B[i])], *d)
+    say("driveways")  # after the houses for sale: those have a garage of their own kind
     as_shown = {(q["tags"]["name"][:40]).upper(): s[1] if s else "" for q, s in zip(biz, shown) if "name" in q["tags"]}
     real = {shops.words_of(n) for m in made.values() for n in m[2]}
     def public(n):  # a name as it may be shown: no chain goes into the pack

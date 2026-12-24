@@ -195,7 +195,7 @@
   float homeEntry(MB &m, const HomeStyle &q, std::string kind, float x, float w, float b0, float F, float lo, float hi, bool two, bool fine) {
     Rng r = q.r;
     const Finish trim = S(q.trim, M_PLAIN, .6f), stone = S(0x9c988e, M_STONE, .85f, 0, .5f), base = q.brick ? homeClad(q.wall) : stone;
-    float d = kind == "porch" || kind == "half" ? 2.0f : kind == "posts" || kind == "arch" ? 1.6f : kind == "over" ? 1.5f : kind == "gable" ? 1.25f : 1.15f;
+    float d = kind == "porch" || kind == "half" ? 2.3f : kind == "posts" || kind == "arch" ? 1.6f : kind == "over" ? 1.5f : kind == "gable" ? 1.25f : 1.15f;
     float a = kind == "porch" ? lo : kind == "half" ? (x < w * .5f ? lo : std::max(lo, w * .5f)) : x - (kind == "over" ? 2.2f : 1.45f), b = kind == "porch" ? hi : kind == "half" ? (x < w * .5f ? std::min(hi, w * .5f) : hi) : x + (kind == "over" ? 2.2f : 1.45f);
     a = std::max(a, lo), b = std::min(b, hi);
     const float need = kind == "steps" || kind == "rail" || kind == "hood" || kind == "belt" ? 0 : 2.1f;
@@ -356,7 +356,15 @@
       const int floors = T < 4.2f ? 1 : T < 7.3f ? 2 : 3;
       const bool gate = (int)e == P.gate, door = (int)e == P.door, front = door || gate || (front_ > .75f && z > (B.z0 + B.z1) * .5f - 1);
       const float b0 = floors == 1 && T - 2.62f > k.num("base", .45f) ? std::min(1.35f, T - 2.62f) : k.num("base", .45f), F = (T - b0) / floors;  // a raised bungalow stands on its cellar
-      const bool dressed = front || !face;
+      bool street = false;  // the side of a corner house is nobody's blind wall
+      if (!front && front_ > -.75f && w > 4)
+        for (float t = 3; t < 17 && !street; t += 2) {
+          const vec2 p = (a + b) * .5f + out * t;
+          const TownClass k_ = gTown.at(p.x, p.y);
+          street = k_ == TC_ROAD || k_ == TC_SETT;
+          if (k_ == TC_LOT && t > 5) break;
+        }
+      const bool dressed = front || street || !face;
       const Finish &lo = dressed ? wall : back;
       const Finish hi = dressed ? up : q.back == q.wall ? up : back;
       const float foot = std::min(b0, .55f);
@@ -494,7 +502,7 @@
             }
           }
         } else {
-          const bool rear = front_ < -.75f;
+          const bool rear = front_ < -.75f || street;
           const int c = std::max(1, (int)(w / (rear ? 3.4f : old ? 4.2f : face ? 6.5f : 4.8f)));
           for (int i = 0; i < c; i++) {
             const float x = (i + .5f) * w / c;
@@ -557,8 +565,19 @@
       }
       const float half = c.form == 1 ? (c.x1 - c.x0) * .5f : c.form == 0 ? (c.z1 - c.z0) * .5f : std::min(c.x1 - c.x0, c.z1 - c.z0) * .5f;
       const float rise = std::max(.35f, std::min(c.rise, half * 1.35f));
-      homeRoof(X, c.x0, c.x1, c.z0, c.z1, c.eave, rise, std::min(ov, half * .5f), c.form, q.roof, gable, q.trim, shut, fine);
+      homeRoof(X, c.x0, c.x1, c.z0, c.z1, c.eave, rise, std::min(ov, half * .5f), c.form, q.roof, c.form == 0 && old && q.brick && gablets < .85f ? up : gable, q.trim, shut, fine);
       const float pitch = rise / std::max(.4f, half);
+      if (c.form == 0 && rise > 1.9f && !rowed)  // a room under the roof has its light from the ends
+        for (int s = 0; s < 2; s++) {
+          if (shut & (s ? 2 : 1)) continue;
+          MB m = on(X, s ? vec3{c.x1, 0, c.z1} : vec3{c.x0, 0, c.z0}, {s ? 1.f : -1.f, 0, 0});
+          const float w = c.z1 - c.z0, y = std::max(c.eave + rise * .16f, c.eave < 4.2f ? 3.f : 0), t = std::min(1.35f, (c.eave + rise - y) * .5f), ww = std::min(1.f, w * .14f);
+          if (t < .5f) continue;
+          if (w > 7.5f && rise > 2.6f)
+            for (float f : {.4f, .6f}) homeWindow(m, q, w * f, y, ww, t, 4.2f, h.seed % 71 + 30 + s * 3 + (f > .5f), fine, false, false);
+          else
+            homeWindow(m, q, w * .5f, y, ww, t, 4.2f, h.seed % 71 + 30 + s, fine, false, false);
+        }
       const bool faces = c.z1 > B.z1 - .3f;
       if (c.form == 1 && faces && c.x1 - c.x0 > 3) {  // the gable over the street
         MB m = W;
@@ -661,7 +680,7 @@
       }
     } else if (st == "brick" && s < 0 ? B.x0 > -2 : st == "brick") {  // up a side wall, between the windows
       const float x = s < 0 ? B.x0 : B.x1, z = lerp(B.z0, B.z1, B.form == 0 ? .5f : .4f);
-      m.bbox({std::min(x, x + s * .38f), -.8f, z - .45f}, {std::max(x, x + s * .38f), B.eave + (B.form == 0 ? B.rise : B.rise * .5f) + .8f, z + .45f}, 4);
+      m.bbox({std::min(x, x + s * .38f), -.8f, z - .45f}, {std::max(x, x + s * .38f), B.eave + (B.form == 0 ? B.rise : B.rise * .5f) + (old ? 1.2f : .8f), z + .45f}, 4);
     } else
-      m.bbox({cx + s * (B.x1 - B.x0) * .3f - .33f, B.eave, cz - .33f}, {cx + s * (B.x1 - B.x0) * .3f + .33f, top + .75f, cz + .33f}, 4);
+      m.bbox({cx + s * (B.x1 - B.x0) * .3f - .33f, B.eave, cz - .33f}, {cx + s * (B.x1 - B.x0) * .3f + .33f, top + (old ? 1.15f : .75f), cz + .33f}, 4);
   }
