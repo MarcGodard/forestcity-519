@@ -69,7 +69,7 @@
       MB m = mb();
       m.X = X;
       m.st = S(0x55534f, M_ASPHALT, .92f);
-      const auto P = [&](size_t i) { return vec3{partNum(pad[i], 1, 0), .02f, -(float)atof(pad[i][0].c_str())}; };
+      const auto P = [&](size_t i) { return vec3{partNum(pad[i], 1, 0), .02f, (float)-atof(pad[i][0].c_str())}; };
       for (size_t i = 1; i + 1 < pad.size(); i++) {
         const vec3 a = P(0), b = P(i), c = P(i + 1);
         cross(b - a, c - a).y > 0 ? m.quad(a, b, c, c) : m.quad(a, c, b, b);

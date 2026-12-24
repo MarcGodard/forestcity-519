@@ -408,6 +408,9 @@ struct Update {
   // ---- the menu ----
   void title() {  // every picture of the title
     if (fresh) fresh = false, wipe();
+#ifdef _WIN32
+    if (static bool once = true; once && !root.empty()) once = false, winListed(root.c_str(), GAME_VERSION);
+#endif
     if (looked || !ask || !able() || (getenv("GRIDLOCK_SHOTS") && !Fetch::trial())) return;
     looked = true;
     line.start([this] {
@@ -422,6 +425,12 @@ struct Update {
       here = hindrance();
       phase = THERE;
     });
+  }
+  static constexpr const char *MOVE = "Close the game and move Forest City into your Applications folder, so that it can update itself.";
+  // A Mac runs what came from the web and was not moved by hand from a hidden place; straight from the disk image it cannot be replaced either.
+  bool misplaced() const {
+    static const bool so = root.find("/AppTranslocation/") != std::string::npos || (!root.compare(0, 9, "/Volumes/") && access(root.substr(0, root.rfind('/')).c_str(), W_OK));
+    return so;
   }
   bool looking() const { return line.state == Wire::CALLING; }
   bool offer() const { return phase != NONE; }
@@ -567,7 +576,7 @@ struct Update {
     return true;
   }
   std::string hindrance() {
-    if (root.find("/AppTranslocation/") != std::string::npos) return "The Mac runs the game from a hidden place, where it cannot be replaced. Close it, move Forest City into the Applications folder, start it there and look here again.";
+    if (misplaced()) return MOVE;
     const std::string by = "The game may not change the folder it is in. The new version is on the website.";
     if (!root.compare(0, 5, "/usr/") || !root.compare(0, 9, "/Volumes/")) return by;
     if (!hold()) return "";

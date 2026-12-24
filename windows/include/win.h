@@ -60,6 +60,7 @@ inline int link(const char *, const char *) { return -1; }
 inline int waitpid(int, int *, int) { return -1; }
 void *winHold(const char *what);        // a lock of that name for this program alone, or null
 void winRelease(void *);
+void winListed(const char *folder, const char *version);  // what Windows shows under Apps, when the setup has put the game there
 void winStart(const char *exe);         // another program, and out
 int winRestart(const char *arg);        // this program anew
 bool winShow(const char *url);          // in the player's browser

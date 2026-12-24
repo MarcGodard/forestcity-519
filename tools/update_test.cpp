@@ -75,6 +75,7 @@ int main(int argc, char **argv) {
   say("running " GAME_VERSION);
   if (const char *b = getenv("UPDATE_BAD"); b && !strcmp(b, GAME_VERSION)) say("falls over"), end(3);
   update.title();
+  if (getenv("UPDATE_STAY")) sleep(600);
   if (getenv("UPDATE_NO_LOOK")) end();
   while (update.looking() && !update.offer()) usleep(10000);
   if (!update.offer()) say("no offer"), end();
