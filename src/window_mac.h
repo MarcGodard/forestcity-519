@@ -295,6 +295,7 @@ struct Window {
       in.my += (float)msg<double>(ev, "deltaY");
       return false;
     }
+    if (ty == 22 && grabbed) return in.wheel += (float)msg<double>(ev, "deltaY"), false;
     if (msg<id>(ev, "window") != win || !msg<signed char>(app, "isActive")) return false;
     const CGPoint q = msg<CGPoint>(ev, "locationInWindow");
     const CGSize b = msgRect(view, "bounds").size;  // a click that only brings the window back does nothing else
@@ -375,6 +376,7 @@ struct Window {
     msg<void>(ctx, "flushBuffer");
     msg<void>(fp, "drain");
     if (quit) {
+      update.turned();
       leave();
       exit(0);
     }
@@ -460,9 +462,11 @@ unsigned long Window::onTerminate(id, SEL, id) {
 }
 
 int main(int argc, char **argv) {
+  update.first();
   chooseCity(argc, argv);
   id pool = msg<id>(cls("NSAutoreleasePool"), "new");
   window.run();
+  if (front.renew) update.leave();
   if (front.travel) goToCity(front.cities().file[front.cities().at]);
   msg<void>(pool, "drain");
   return 0;

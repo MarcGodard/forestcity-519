@@ -942,12 +942,20 @@ struct Player {
     vec3 h = sk.j[J_HAR];
     return h + aimDir * (hero.weapon == WP_SMG ? .46f : .24f) + vec3{0, .08f, 0};
   }
+  float turnedT = 0;  // until the wheel may change the weapon again
   void arms(const Input &in, float dt) {
     for (int k = 0; k < WP_N; k++)
       if (in.hit[K_1 + k] && hero.has[k] && hero.weapon != k) {
         hero.weapon = k;
         snd.play(k >= WP_PISTOL ? SX_RELOAD : SX_CATCH, .5f);
       }
+    turnedT -= dt;
+    if (fabsf(in.wheel) > .3f && turnedT <= 0) {  // one weapon a notch; a touchpad rolls in crumbs and long after the finger
+      int k = hero.weapon;
+      do k = (k + (in.wheel < 0 ? 1 : WP_N - 1)) % WP_N;
+      while (!hero.has[k] && k != hero.weapon);
+      if (k != hero.weapon) hero.weapon = k, turnedT = .18f, snd.play(k >= WP_PISTOL ? SX_RELOAD : SX_CATCH, .5f);
+    }
     fireT -= dt;
     holdT = std::max(0.f, holdT - dt);
     flashT = std::max(0.f, flashT - dt);
@@ -1710,9 +1718,9 @@ struct Player {
       const auto burnt = gWrecks.burnt();
       for (auto &q : gTown.poi)
         if (q.kind == 1 && len(q.p - vec2{c.p.x, c.p.z}) < best && std::none_of(burnt.begin(), burnt.end(), [&](vec2 b) { return len(b - q.p) < 50; })) best = len(q.p - vec2{c.p.x, c.p.z}), at = q.p;
-      if (best < 1e8f) gDash.blip(gTown.up({at.x, 1, at.y}), 0xff9a2a, BI_DOT, true, "GAS");
+      if (best < 1e8f) gDash.blip(gTown.up({at.x, 1, at.y}), 0xff9a2a, BI_GAS, true, "GAS");
       if (c.fuel <= 0) gDash.hint("Out of gas. Get another car, or push on to a station.", .2f);
-      else if (c.fuel < .08f) gDash.hint("Nearly out of gas: the orange dot on the map is a station.", .2f);
+      else if (c.fuel < .08f) gDash.hint("Nearly out of gas: the pump on the map is a station.", .2f);
     }
     if (len(c.v) > .6f || c.fuel > .985f) {
       litres = 0;
@@ -1768,7 +1776,7 @@ struct Player {
     aimAt = m + d * t;
     aimDir = d;
     if (light) {
-      if (!in.down[K_FIRE] || c.loadT > 0 || hero.dead || wire > 0) return;
+      if (!(in.down[K_FIRE] || in.down[K_KICK]) || c.loadT > 0 || hero.dead || wire > 0) return;
       c.loadT = .30f;
       c.recoil = 1;
       snd.play(SX_SHOT, .9f, 0, .62f);
@@ -1789,7 +1797,7 @@ struct Player {
       }
       return;
     }
-    if (!in.hit[K_FIRE] || c.loadT > 0 || hero.dead || wire > 0) return;
+    if (!(in.hit[K_FIRE] || in.hit[K_KICK]) || c.loadT > 0 || hero.dead || wire > 0) return;
     c.loadT = 2.6f;
     c.recoil = 1;
     c.v -= flat(d) * .7f;

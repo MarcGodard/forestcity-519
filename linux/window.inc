@@ -78,6 +78,7 @@ struct Window {
       }
       return;
     }
+    if (e.type == PE_WHEEL && grabbed) in.wheel += e.y;
     if (!button || !e.down) return;
     if (!grabbed) {
       if (left && game.mode == Game::PLAY && inside(e.x, e.y, 0)) grab(true);
@@ -120,6 +121,7 @@ struct Window {
     front.loading(k, 0, pw, ph);
     platSwap();
     if (quit) {
+      update.turned();
       leave();
       exit(0);
     }
@@ -375,8 +377,10 @@ struct Window {
 static Window window;
 
 int main(int argc, char **argv) {
+  update.first();
   chooseCity(argc, argv);
   window.run();
+  if (front.renew) update.leave();
   if (front.travel) goToCity(front.cities().file[front.cities().at]);
   return 0;
 }

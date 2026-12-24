@@ -7,7 +7,7 @@
 // ============================================================================
 
 // ---- what every key does, by what the player is doing ----
-enum Guide { GU_FOOT, GU_BOARD, GU_BMX, GU_MOTO, GU_CAR, GU_FLY, GU_SWIM, GU_TAPE, GU_N };
+enum Guide { GU_FOOT, GU_BOARD, GU_BMX, GU_MOTO, GU_CAR, GU_TANK, GU_FLY, GU_SWIM, GU_TAPE, GU_N };
 struct KeyRow {
   const char *k, *d;
 };
@@ -30,19 +30,21 @@ static const KeySheet &keySheet(int g) {
   static const KeyGroup GAME = {"GAME",
                                 {{"M", "City map"},
                                  {"TAB", "This list"},
-                                 {"P", "Pause, options"},
+                                 {"P ESC", "Pause, options"},
                                  {"Z", "Replay"},
                                  {"Y", "Save a clip, hold: all clips"},
                                  {"C", "Camera"},
+                                 {"ENTER", "Write to others, online"},
                                  {"B", "Music on / off"},
                                  {FULL_KEY, "Full screen"}}},
                         DIAL = {"GAME",
                                 {{"M", "City map"},
                                  {"TAB", "This list"},
-                                 {"P", "Pause, options"},
+                                 {"P ESC", "Pause, options"},
                                  {"Z", "Replay"},
                                  {"Y", "Save a clip, hold: all clips"},
                                  {"C", "Camera"},
+                                 {"ENTER", "Write to others, online"},
                                  {"B", "Next radio station"},
                                  {FULL_KEY, "Full screen"}}};
   static const KeySheet S[GU_N] = {
@@ -50,13 +52,14 @@ static const KeySheet &keySheet(int g) {
        IC_WALK,
        {{"W A S D", "Move"}, {"SHIFT", "Sprint"}, {"SPACE", "Jump"}, {"F", "Take a ride"}, {"G", "Skateboard"}, {"J", "Punch"}, {"M", "Map"}},
        {{"MOVE",
-         {{"W A S D", "Walk"}, {"SHIFT", "Sprint"}, {"SPACE", "Jump, climb, vault"}, {"X", "Crouch, sneak"}, {"MOUSE", "Look around"}, {"V", "Look back"}}},
+         {{"W A S D", "Walk"}, {"SHIFT", "Sprint"}, {"SPACE", "Jump, climb, vault"}, {"X CTRL", "Crouch, sneak"}, {"MOUSE", "Look around"}, {"V", "Look back"}}},
         {"RIDES, SHOPS", {{"F", "Get in, steal it"}, {"G", "Drop the skateboard"}, {"E", "Buy, answer, go in"}}},
         {"FIGHT",
          {{"J", "Punch, swing, fire"},
           {"K", "Kick"},
           {"Q", "Aim, tap: next target"},
           {"1 2 3 4", "Fists, bat, pistol, SMG"},
+          {"WHEEL", "Next weapon"},
           {"CLICK", "Left fires, right aims"}}},
         GAME}},
       {"SKATEBOARD",
@@ -136,11 +139,18 @@ static const KeySheet &keySheet(int g) {
         {"CAR", {{"F", "Get out, bail at speed"}, {"H", "Horn, siren in a patrol car"}, {"R", "Back on the wheels"}, {"C", "Chase, far, hood, driver"}, {"CLICK", "Signal left, right"}, {"SHIFT X", "Gear up, down (manual)"}}},
         {"RADIO", {{"B N", "Next, previous station"}, {"1 - 5", "Straight to a station"}, {"Q", "Off and on"}}},
         DIAL}},
+      {"TANK",
+       IC_TANK,
+       {{"W", "Gas"}, {"S", "Brake"}, {"A D", "Steer"}, {"MOUSE", "Aim"}, {"CLICK", "Fire"}, {"F", "Get out"}, {"M", "Map"}},
+       {{"DRIVE", {{"W", "Gas"}, {"S", "Brake, reverse"}, {"A D", "Steer, turn on the spot"}, {"SPACE", "Handbrake"}, {"V", "Look back"}}},
+        {"GUN", {{"MOUSE", "The gun follows your eye"}, {"CLICK J", "Fire"}}},
+        {"TANK", {{"F", "Get out"}, {"H", "Horn"}, {"B N", "Next, previous station"}, {"Q", "Radio off and on"}}},
+        DIAL}},
       {"FLYING",
        IC_CHEV,
        {{"W", "Forward, throttle"}, {"S", "Back, slower"}, {"A D", "Turn"}, {"SPACE", "Up"}, {"SHIFT", "Down"}, {"F", "Get out"}, {"B", "Radio"}, {"M", "Map"}},
        {{"PLANE", {{"W", "More throttle"}, {"S", "Less throttle, brake"}, {"A D", "Bank and turn"}, {"SPACE", "Pull up, from 100 km/h"}, {"SHIFT", "Nose down"}}},
-        {"HELICOPTER", {{"SPACE", "Climb, once the rotor is up to speed"}, {"SHIFT", "Sink"}, {"W S", "Tilt forward, back"}, {"A D", "Turn"}, {"MOUSE", "Look around"}}}}},
+        {"HELICOPTER", {{"SPACE", "Climb, once the rotor is up to speed"}, {"SHIFT", "Sink"}, {"W S", "Tilt forward, back"}, {"A D", "Turn"}, {"MOUSE", "Look around"}}}, DIAL}},
       {"IN THE WATER",
        IC_SWIM,
        {{"W A S D", "Swim"}, {"SHIFT", "Faster"}, {"SPACE", "Climb out"}, {"M", "Map"}},
@@ -205,7 +215,7 @@ struct Hud {
   static bool gun() { return hero.weapon >= WP_PISTOL; }
   static int guide(int mode, int veh) {
     return mode == PM_BOARD  ? GU_BOARD
-           : mode == PM_CAR  ? veh >= 0 && flies(cars.v[veh].kind) ? GU_FLY : GU_CAR
+           : mode == PM_CAR  ? veh >= 0 && flies(cars.v[veh].kind) ? GU_FLY : veh >= 0 && armoured(cars.v[veh].kind) ? GU_TANK : GU_CAR
            : mode == PM_SWIM ? GU_SWIM
            : mode == PM_BIKE ? (veh >= 0 && cars.v[veh].s().cls == VC_BICYCLE ? GU_BMX : GU_MOTO)
                              : GU_FOOT;

@@ -13,7 +13,7 @@ while [ "$again" ]; do  # what the libraries need themselves
     [ -e "$D/$n" ] || [ ! -e "$S/$n" ] || { cp "$S/$n" "$D/"; again=1; }
   done
 done
-cp /etc/pki/tls/certs/ca-bundle.crt "$D/certs.pem"
+cp /etc/pki/tls/certs/ca-bundle.crt "$D/certs.pem"; chmod 644 "$D/certs.pem"
 cp -r cities ads "$D/"; cp -r linux/fonts "$D/linux/"; cp LICENSE "$D/LICENSE.txt"
 sed 's/$/\r/' scripts/read-me-windows.txt > "$D/READ ME FIRST.txt"
 (cd build/pack && rm -f Forest-City-Windows.zip && zip -qr -9 Forest-City-Windows.zip Forest-City-Windows)

@@ -306,11 +306,11 @@ enum Key {
   K_AIM,
   K_CLIP,  // Y
   K_COUNT
-};  // F G H E Q X V T 1-5 RETURN, left mouse (or ctrl), right mouse
+};  // F G H E Q X (or ctrl) V T 1-5 RETURN, left mouse, right mouse
 struct Input {
   bool down[K_COUNT] = {}, hit[K_COUNT] = {}, rel[K_COUNT] = {};
   bool any = false;
-  float mx = 0, my = 0;
-};  // mx, my: mouse travel since the last tick, points
+  float mx = 0, my = 0, wheel = 0;
+};  // mx, my: mouse travel since the last tick, points; wheel: its notches, up is more
 
 static float gTime = 0;  // world time in seconds; drives water, signs and signals (rewinds during replay)

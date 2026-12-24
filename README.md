@@ -85,13 +85,20 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Shift | Sprint, manual or wheelie |
 | On a bicycle (with Options, Driving, Realistic) | W pedals, Shift with it sprints and tires, S brakes safely, S with Shift brakes hard, X is the manual, G gets off to push and back on |
 | E | Talk, buy something or answer the phone |
+| X or Ctrl | Crouch, sneak |
+| J or left mouse button, K | Punch or fire, kick |
+| Q or right mouse button | Aim |
+| 1 to 4 or mouse wheel, on foot | Change weapon |
+| H | Horn, bell or siren |
+| V | Look back |
+| Enter | Write to the others, online |
 | Left, right mouse button in a car | Turn signals |
 | B, N in a car | Next and previous radio station |
 | 1 to 5 in a car | Straight to one of the first five stations |
 | Q in a car | Radio off and on |
 | C | Next camera; in a car the fourth one is the driver's seat |
 | Shift, X in a car | Gear up, gear down (with Options, Gearbox, Manual) |
-| M | Open the city map. There, H or the right mouse button makes the house under the cursor your home |
+| M | Open the city map. There, H makes the house under the cursor your home |
 | Z | Replay the last trick, stunt or crash |
 | Y | Save the last seconds (or the replay on screen) as a video. Hold it: your clips |
 | Tab | Show all controls |
@@ -108,6 +115,8 @@ Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt` on mac
 The code of Forest City is under the [MIT licence](LICENSE), © 2026 Marc Godard and Jon Kostyniuk.
 
 It grew out of [GRIDLOCK '02](https://github.com/OminousIndustries/gridlock-02) by Bijan Bowen, who [gave it to the public domain](https://github.com/OminousIndustries/gridlock-02/blob/main/LICENSE). His part stays there. Thank you, Bijan.
+
+The check of update signatures uses [TweetNaCl](https://tweetnacl.cr.yp.to) by Daniel J. Bernstein and others and [BLAKE2b](https://github.com/mjosaarinen/blake2_mjosref) by Markku-Juhani O. Saarinen, both in the public domain.
 
 Not covered by the MIT licence:
 
