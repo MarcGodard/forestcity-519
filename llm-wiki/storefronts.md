@@ -59,6 +59,7 @@ was not used.
 | Cherry's Desserts | Dundas Street | Commons: Shops along Dundas Street, 2026 | 84% | Clover on the sign is cherries here; fourth pair of windows stands apart |
 | Commonwealth Coffee Co | Richmond Street | Commons: Commonwealth Coffee Co, 2026 | 84% | Windows upstairs too tall; landlord's large name missing |
 | Studio Coffee | Dundas Street | Commons: Studio Coffee, 2026 | 84% | Glass front has a flat arch in truth; parasol missing |
+| To Wheels | Dundas Street | Commons: To Wheels, 2026 | 84% | Diamonds flat; lines round the window groups missing |
 | Umiya Sushi | Richmond Street | Commons: Umiya Sushi and Roli Poli Ice Cream, 2026 | 84% | Round awning too wide, emblem on it missing |
 | A's Home Mart | Hamilton Road | KartaView, 2017 | 83% | Photo is dark; roof overhang and corner door not matched |
 | Dundas Pawnbrokers | Dundas Street | Commons: Dundas Pawnbrokers, 2026 | 83% | Roof crest plainer than the carved one; small print on the sign missing |
@@ -67,7 +68,6 @@ was not used.
 | Mana Lounge | Dundas Street | Commons: The Mana Lounge, 2026 | 83% | Carved window heads plain; middle windows wider in truth |
 | SK Jewellery | Dundas Street | Commons: Udupi Krishna, SK Jewellery, and London Rock, 2026 | 83% | Emblem of the second shop missing; letters differ |
 | Solid Gold | Dundas Street | Commons: Camera Canada, 2026 (edge) | 83% | Script letters plainer; the bar next door stands on the wrong side |
-| To Wheels | Dundas Street | Commons: To Wheels, 2026 | 83% | Diamond ornaments on the wall missing |
 | Val's | Richmond Street | Commons: Buzz Bagels, 2026 (right edge) | 83% | Stairs lead to the neighbour in truth; bricks lighter |
 | You Made It Cafe | Richmond Street at York | Commons: You Made It Cafe, 2026 | 83% | Bricks too yellow; red piers and carved crest missing |
 | Buzz Bagelz | Dundas Street at Richmond | Commons: Buzz Bagels, 2026 | 82% | Rounded picture sign is a disc; fire stairs beside it |
@@ -112,7 +112,7 @@ was not used.
 | Camera Canada | Dundas Street at Clarence | Commons: Camera Canada, 2026 | 78% | Not quite the corner; pictures in the windows and on the wall missing |
 | Delilah's | Richmond Street at John | Commons: Richmond Row London 02, 2015 | 78% | Building only, another bar was in it; door on the corner, stepped gables missing |
 | Forest City Surplus | Dundas Street, Argyle | KartaView, 2017 | 78% | Glass corner missing; name is on the wrong side |
-| Geri Fashions | Dundas Street at Rectory | KartaView, 2018 | 78% | Only its upper half is in the photo; navy piers missing |
+| Geri Fashions | Dundas Street at Rectory | KartaView, 2018 | 78% | Only its upper half is in the photo; middle pier missing |
 | Lucky Cat | Richmond Street at King | Commons: Lucky Cat Chinese Home-Style Cuisine, 2026 | 78% | Round corner and rough stone foot missing |
 | Mexican House | Richmond Street at Albert | Commons: Richmond Row London 012, 2016 | 78% | Building only, a diner was in it; round corner missing |
 | Richmond Diamonds | Richmond Street | KartaView, 2017 | 78% | One awning in truth; hanging sign seen edge on |
@@ -134,10 +134,10 @@ was not used.
 | Sure Seal | Wharncliffe Road South | KartaView, 2017 | 74% | Sign on the photo says auto sales; sign goes round the corner |
 | The Inkery | Dundas Street | Commons: Magic Mushroom Shop at 111 Dundas St, 2025 | 74% | Hangs over another shop in truth; iron stairs are balconies here |
 | Nova Vita | Richmond Street | KartaView, 2017 | 73% | Writing on the round awnings missing; bowed gable missing |
+| Palace Theatre | Dundas Street (Old East) | Commons: 710 Dundas Palace Theatre, 2013 | 72% | Upper sign seen edge on; gable is a plain bow, not curled |
 | Saga Board Games | King Street at Talbot | Commons: J. Burridge Block 01, 2026 | 72% | Round corner with gable missing; pillars stand elsewhere |
 | The Ceeps | Mill Street at Richmond | KartaView, 2017 | 72% | Front sits on the side street; low wing missing |
 | City Lights | Richmond Street | KartaView, 2017 | 71% | Tree hides much of it in the photo |
-| Palace Theatre | Dundas Street (Old East) | Commons: 710 Dundas Palace Theatre, 2013 | 71% | Upper sign stands square to the wall; curled gable, lamps missing |
 | Jas Shoes | Richmond Street | KartaView, 2017 | 70% | Wall over the awning far too high; photo dark |
 | Pawn Star | Hamilton Road | KartaView, 2017 | 70% | Photo shows its end only; ground arches differ |
 | Vice Supper Club | King Street | Commons: Vice Supper Club, 2026 (evening) | 70% | Middle tower and light lines missing; name behind a tree |

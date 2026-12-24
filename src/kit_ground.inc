@@ -476,6 +476,9 @@
             for (int i = 0; i < N; i++) m.quad(at(a, i), at(b, i), at(b, i + 1), at(a, i + 1));
             m.quad({a, y0 - .3f, d}, {b, y0 - .3f, d}, {b, y0, d}, {a, y0, d});
           }
+          m.st = S(rgb(c) * .7f, M_CLOTH, .95f);  // from below
+          for (int i = 0; i < N; i++) m.quad(at(q, i), at(p, i), at(p, i + 1), at(q, i + 1));
+          m.quad({q, y0 - .3f, d - .01f}, {p, y0 - .3f, d - .01f}, {p, y0, d - .01f}, {q, y0, d - .01f});
           m.st = S(rgb(c) * .8f, M_CLOTH, .9f);
           for (int i = 0; i < N; i++)
             for (float x : {p, q}) {

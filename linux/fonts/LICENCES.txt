@@ -5,14 +5,22 @@ File                         Licence      Copyright
 AbrilFatface-Regular         SIL OFL 1.1  (c) 2011 TypeTogether (www.type-together.com), Reserved Font Names "Abril" and "Abril Fatface"
 CrimsonText-SemiBold         SIL OFL 1.1  2010 The Crimson Text Project Authors (https://github.com/googlefonts/Crimson)
 LuckiestGuy-Regular          Apache 2.0   (c) 2010 Brian J. Bonislawsky DBA Astigmatic (AOETI)
-MedievalSharp                SIL OFL 1.1  (c) 2011 wmk69 (wmk69@o2.pl), Reserved Font Name MedievalSharp
+MedievalSharp                SIL OFL 1.1  "Copyright (c) 2011, wmk69, (wmk69@o2.pl), with Reserved Font Name NovaRound.", so the file itself;
+                                          the licence published beside it reserves MedievalSharp
 Pacifico-Regular             SIL OFL 1.1  2018 The Pacifico Project Authors (https://github.com/googlefonts/Pacifico)
 Poppins-Light, -SemiBold     SIL OFL 1.1  2020 The Poppins Project Authors (https://github.com/itfoundry/Poppins)
 StardosStencil-Bold          SIL OFL 1.1  (c) 2011 vernon adams (vern@newtypography.co.uk), Reserved Font Names "Stardos" and "Stardos Stencil"
 VarelaRound-Regular          SIL OFL 1.1  2023 The Varela Round Project Authors (https://github.com/alefalefalef/Varela-Round-Hebrew/), Reserved Font Names 'Varela' and 'Varela Round'
-PermanentMarker-Regular      Apache 2.0   see the name table of the file
-Anton, Arvo, BarlowCondensed, CabinSketch, KaushanScript, MarcellusSC
-                             SIL OFL 1.1  see the name table of each file
+PermanentMarker-Regular      Apache 2.0   (c) 2010 Font Diner, Inc.
+Anton-Regular                SIL OFL 1.1  2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git)
+Arvo-Bold                    SIL OFL 1.1  (c) 2010-2013 Anton Koovit (anton@korkork.com), Reserved Font Name 'Arvo'. The file itself names no
+                                          licence: this is the notice published beside the same file at github.com/google/fonts, ofl/arvo
+BarlowCondensed-Black, -Bold, -ExtraBold
+                             SIL OFL 1.1  2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+CabinSketch-Bold             SIL OFL 1.1  2011 The Cabin Project Authors (impallari@gmail.com), Reserved Font Name "Cabin", "Cabin Sketch"
+KaushanScript-Regular        SIL OFL 1.1  (c) 2011 Pablo Impallari (www.impallari.com|impallari@gmail.com), (c) 2011 Igino Marini
+                                          (www.ikern.com|mail@iginomarini.com), Reserved Font Name Kaushan Script
+MarcellusSC-Regular          SIL OFL 1.1  (c) 2012 Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), Reserved Font Name "Marcellus"
 
 -----------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007

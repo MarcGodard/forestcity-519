@@ -244,12 +244,13 @@ struct Town {
       p += sizeof v;
       return v;
     }
-    std::string s() {
-      const int n = g<uint16_t>();
-      std::string r((const char *)p, p + n <= e ? n : 0);
+    std::string s(size_t n) {
+      std::string r((const char *)p, p <= e && n <= size_t(e - p) ? n : 0);
       p += n;
       return r;
     }
+    std::string s() { return s(g<uint16_t>()); }
+    std::string text() { return s(g<uint32_t>()); }  // colours, words, fronts: may pass 64 KB
   };
   static std::vector<uint8_t> inflate_(const uint8_t *z, size_t n, size_t raw) {
     std::vector<uint8_t> o(raw);
@@ -331,7 +332,7 @@ struct Town {
     name = in.s();
     tag = in.s();
     credit = in.s();
-    look = "\n" + in.s();
+    look = "\n" + in.text();
     looks.clear();
     for (int n = in.g<uint16_t>(); n > 0; n--) looks.emplace_back(in.s());
     if (looks.empty()) looks.emplace_back();

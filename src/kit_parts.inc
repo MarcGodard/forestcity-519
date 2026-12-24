@@ -60,7 +60,7 @@
     if (k.has("pila")) {
       const unsigned c = k.ink("pilac", trim);
       for (auto &q : partList(k.get("pila"))) {
-        const float x = clampf(partNum(q, 0, 0) * w, .24f, w - .24f);
+        const float x = clampf(partNum(q, 0, 0) * w, .3f, w - .3f);
         stone(c);
         m.bbox({x - .2f, G + .05f, 0}, {x + .2f, top - .45f, .15f}, 16);
         if (!fine) continue;
@@ -118,7 +118,7 @@
         for (float q : {-1.f, 1.f}) disc(m, c + q * (r + .22f), top + .24f, .24f, .1f, m.st, 10), m.bbox({c + q * (r + .22f) - .2f, top, -.3f}, {c + q * (r + .22f) + .2f, top + .3f, .06f}, 0);
     }
     if (k.has("turret"))
-      for (float x : {.24f, w - .24f}) {
+      for (float x : {.36f, w - .36f}) {
         stone(k.ink("turret", 0));
         m.bbox({x - .26f, top - 1.1f, -.3f}, {x + .26f, top + .45f, .26f}, 0);
         m.bbox({x - .34f, top + .45f, -.38f}, {x + .34f, top + .6f, .34f}, 0), m.bbox({x - .17f, top + .6f, -.2f}, {x + .17f, top + .9f, .17f}, 4);
@@ -216,7 +216,7 @@
           hold(m, {a, y - .08f, 0}, {b, y, d}, SF_METAL);
         }
     for (auto &q : partList(k.get("stairs"))) {
-      const float a = partNum(q, 0, .1f) * w, b = partNum(q, 1, .9f) * w, d = 1.05f;
+      const float a = partNum(q, 0, .1f) * w, b = partNum(q, 1, .9f) * w, d = .75f;  // no deeper: holeCut takes what stands .8 m off a wall
       std::vector<float> y;  // of the landings, a hand under the windows
       for (auto &p : win)
         if (y.size() <= (size_t)p.row) y.push_back(p.y - .3f);
@@ -438,7 +438,7 @@
       side({a, 0, d}, {b, 0, d}), side({a, 0, .1f}, {a, 0, d}), side({b, 0, d}, {b, 0, .1f});
       hold(m, {a, 0, d - .04f}, {b, 1.02f, d + .04f}, SF_METAL), hold(m, {a - .04f, 0, 0}, {a + .04f, 1.02f, d}, SF_METAL), hold(m, {b - .04f, 0, 0}, {b + .04f, 1.02f, d}, SF_METAL);
       for (auto &p : partList(k.get("paras"))) {
-        const float x = x0 + partNum(p, 0, .5f) * w, z = d * .52f, R = std::min(1.15f, d * .8f);
+        const float x = x0 + partNum(p, 0, .5f) * w, z = d * .52f, R = std::min(1.15f, d * .48f);
         m.st = S(0x6a5a48, M_WOOD, .7f);
         m.bbox({x - .025f, 0, z - .025f}, {x + .025f, 2.35f, z + .025f}, 12), m.bbox({x - .36f, .7f, z - .36f}, {x + .36f, .74f, z + .36f}, 0);
         m.st = S(partInk(p, 1, 0x2a4a34), M_CLOTH, .9f);
