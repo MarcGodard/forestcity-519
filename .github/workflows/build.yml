@@ -71,6 +71,14 @@ jobs:
           rm -f out/*.png; cp log.txt out/; head -c 200000 stack.txt > out/stack.txt
           (cd out && git init -q -b ci-out && git add . && git -c user.name=build -c user.email=build@localhost commit -qm "pictures of a test run" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-out)
           exit $ok
+  linux:  # the oldest system and compiler a release is made with; newer ones forgive more
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    timeout-minutes: 60
+    steps:
+      - run: apt-get update -q && apt-get install -y -q --no-install-recommends git ca-certificates g++ clang make pkg-config zlib1g-dev libegl-dev libcairo2-dev libfreetype-dev libfontconfig-dev libasound2-dev libx11-dev libxi-dev libxfixes-dev libxrandr-dev libgl-dev
+      - uses: actions/checkout@v5
+      - run: CXX=clang++ bash scripts/package-linux.sh
   windows:
     runs-on: ubuntu-latest
     container: fedora:43
