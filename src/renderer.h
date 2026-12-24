@@ -447,7 +447,7 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
   vP=w.xyz; vUV=aUV; vId=m|int(aM.w*255.+.5)<<8|int(aM.z*255.+.5)<<16; if(m==17&&aTint.w>0.&&fract(sin(dot(floor(aTint.rgb*63.),vec3(1.,7.,31.)))*43.7)>.42) vId|=1<<24; if(aDef>.5) vId|=1<<25; if(aTint.w<-.5) vId|=1<<26; if(m!=12) vId|=(3-int(aC.a*3.+.5))<<27;      // bits 27 and 28: land past the border, see edge.h; bit 24: this colour of car paint carries flakes; 25: the body is bent; 26: stands outdoors for good, so that snow settles on it
 #endif
 #if defined(TOWN)&&defined(COLOUR)
-  if(m==12&&abs(aI0.w)+abs(aI2.w)>0.&&mod(floor(aI0.w)*7.+floor(aI2.w)*3.,15.)<.5) vId|=1<<30;      // one tree in fifteen, as redTree(): those that stand by themselves
+  if(m==12&&aTint.w<-.5&&abs(aI0.w)+abs(aI2.w)>0.&&mod(floor(aI0.w)*7.+floor(aI2.w)*3.,15.)<.5) vId|=1<<30;      // one tree in fifteen, as redTree(): those that stand by themselves
 #endif
 #ifdef MIRROR
   gl_ClipDistance[0]=w.y-uPlane-.012;
@@ -1047,7 +1047,7 @@ in float vS; in vec3 vC; out vec4 o; uniform float uK; void main(){ o=vec4(vC*(u
 // The four samples of a pixel become one, the bright ones held back: by plain light a lamp or a glint a hundred times brighter than white makes white every pixel
 // of which it covers a corner, and such edges flicker as one moves.
 static const char *FS_JOIN = R"GLSL(
-out vec4 o; uniform sampler2DMS uDepth; void main(){ vec3 c=vec3(0.); float a=0.,s=0.; for(int i=0;i<4;i++){ vec4 t=texelFetch(uDepth,ivec2(gl_FragCoord.xy),i); float w=1./(1.+max(t.r,max(t.g,t.b))*uExp); c+=t.rgb*w; a+=t.a; s+=w; } o=vec4(c/s,a*.25); }
+out vec4 o; uniform sampler2DMS uDepth; void main(){ vec3 c=vec3(0.); float a=0.,s=0.; for(int i=0;i<4;i++){ vec4 t=texelFetch(uDepth,ivec2(gl_FragCoord.xy),i); float w=1./(1.+min(max(t.r,max(t.g,t.b))*uExp,3.)); c+=t.rgb*w; a+=t.a; s+=w; } o=vec4(c/s,a*.25); }
 )GLSL";
 static const char *FS_LINZ = R"GLSL(
 out vec4 o; uniform sampler2DMS uDepth; uniform mat4 uP; void main(){ o=vec4(uP[3][2]/(texelFetch(uDepth,ivec2(gl_FragCoord.xy)*2,0).r*2.-1.+uP[2][2])); }        // half-size view depth

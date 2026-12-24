@@ -121,7 +121,9 @@ struct Snow {
     const Feel f = at(p.x, p.z, g.surf, 1, g.id >= 0, 80);
     if (!f.white() || f.kind == GLAZED) return false;
     const vec3 d = yawDir(yaw), q = vec3{p.x, g.y + .012f, p.z} + vec3{-d.z, 0, d.x} * ((right ? .10f : -.10f) * scale);
-    fx.skid(q - d * (.15f * scale), q + d * (.16f * scale), .125f * scale, f.kind == DEEP ? 1.f : .6f, f.surf());
+    vec3 a = q - d * (.15f * scale), b = q + d * (.16f * scale);
+    for (vec3 *e : {&a, &b}) e->y = W.ground(e->x, e->z, p.y + .1f).y + .012f;  // it lies along the slope
+    fx.skid(a, b, .125f * scale, f.kind == DEEP ? 1.f : .6f, f.surf());
     return true;
   }
 
