@@ -4005,7 +4005,7 @@ void Police::drive(int i, float dt) {
   }
   if (!hot) {  // searching: from one road inside the circle to the next
     if ((m.toT -= dt) <= 0 || len(flat(c.p - m.to)) < 14) {
-      m.toT = 11;
+      m.toT = unseen < 2.5f ? 1.3f : 11;  // until then `last` still moves with him
       static std::vector<int> ln;
       gMap.around(last, gDash.searchR * .8f, ln);
       m.to = last;
