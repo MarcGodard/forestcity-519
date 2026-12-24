@@ -1576,8 +1576,10 @@
                                                                   : u0)) *
                   25.2f +
               r.r(2.7f, 12);  // the same trade comes in four kinds: a bar has bottles, a restaurant tables or a kitchen
-    if (gTown.on)
-      if (const float q = windowRoom(of, (int)u0); q >= 0) u = q + fmodf(u, 25.2f);
+    if (gTown.on) {
+      const float q = windowRoom(of, (int)u0), in = fmodf(u, 25.2f);
+      u = (q >= 0 ? q : u - in) + std::min(in, std::max(.3f, 25 - w));  // a room is 25.2 wide, beyond it another trade begins
+    }
     if (gTown.on && (worn.own || worn.set)) return groundFloor(m, x0, w, G, shopNow ? wornLook(s, shopNow->trade < 'a') : s, !shopNow, trim, seed, u, s.trade == 'n' && strstr(s.name, "NAIL") ? 18 : neon[tr], worn, wornSide);
     if (farView) {
       m.st = S(0xffffff, M_SHOPWIN, .1f);
