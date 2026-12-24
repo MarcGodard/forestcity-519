@@ -252,6 +252,7 @@ struct Game {
     if (mode == TITLE) hero.p = front.focus;  // on the title the city lives where the camera flies
     traffic.step(DT, hero.p);
     lots.step(hero.p);
+    rounds.step(DT);
     police.step(DT);
     net.place();
     trains.step(DT);
@@ -618,6 +619,7 @@ struct Game {
     if (mode != REPLAY) net.draw(b, s, v);
     cars.draw(s, v);
     traffic.drawSignals(b, v.eye);
+    rounds.draw(v);
     if (mode == PLAY && net.on()) {
       static const double t0 = Net::real();
       ads.count((float)(Net::real() - t0), [](vec3 a, vec3 b) { return W.clear(a, b); });

@@ -82,6 +82,7 @@ enum Sfx {
   SX_HISS,
   SX_LOCO,
   SX_WHEELS,
+  SX_PACKER,
   SX_N
 };
 
@@ -1731,6 +1732,22 @@ struct Noises : Foley {
         room(w, .12f);
         add(w, .6f);
       } break;  // a payphone: one clapper between two gongs
+      case SX_PACKER: {  // the pump takes the load, the blade comes down, something gives, and back up
+        Wave w = len(3.6f);
+        Svf s;
+        float ph = 0, p2 = 0;
+        for (size_t i = 0; i < w.size(); i++) {
+          const float t = i / SR, e = smooth(0, .25f, t) * smooth(3.55f, 3.2f, t), work = smooth(.7f, 1.5f, t) * smooth(2.1f, 1.8f, t);
+          ph += (212 - 46 * work) / SR, p2 += (61 - 9 * work) / SR;
+          ph -= floorf(ph), p2 -= floorf(p2);
+          if (i % 32 == 0) s.set(520 + 500 * work, .8f);
+          w[i] = (.30f * osc(ph) + .16f * osc(ph * 2) + .5f * osc(p2) * (.5f + work) + s.bp(nz()) * (.35f + .5f * work)) * e * .5f;
+        }
+        for (int k = 0; k < 7; k++) burst(w, 1.05f + k * .13f + r.r(0, .06f), r.r(500, 2300), .8f, r.r(30, 80), r.r(.25f, .6f));
+        mode(w, 2.02f, 88, 16, .7f), mode(w, 3.18f, 131, 20, .5f), mode(w, 3.18f, 377, 34, .3f);
+        drive(w, 1.3f);
+        add(w, .6f);
+      } break;
       case SX_CHATTER:
         for (int v = 0; v < 6; v++) {  // the radio in a patrol car: key click, somebody reading numbers through a tin can, squelch
           static const char *said[] = {"s'EnTRi f'OR, t'EnfO",  "'EIt'Ad'Am, k'opi", "n'AIntin, n'O, Et f'if",

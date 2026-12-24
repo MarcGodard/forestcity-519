@@ -1442,6 +1442,7 @@ static void driveCar(Shell &b, float dt) {
   if (thr != 0 && c.shiftT <= 0 && x < 1.03f) {
     float q = std::max(x, .3f);
     push = s.power * f.pull * 1000 * (.72f + .9f * q - .75f * q * q) / (.87f * vg) * thr * fine * (rev ? .55f : 1);
+    if (hauls(c.kind, c.col)) push *= .72f;  // the packer and what is in it
     if (real) push *= .88f;  // what gearbox and accessories eat
     if (real && sim.manual) push *= .35f + .65f * sat(x / .3f);  // labours in too high a gear
   }
@@ -2280,6 +2281,7 @@ inline void Garage::write(Snap &s) const {
       o.slide = k ? std::max(o.slide, c.slip[k]) : c.slip[k];
     }
     if (flies(c.kind)) o.ex[3] = c.run[0], o.ex[4] = c.tilt;
+    if (hauls(c.kind, c.col)) o.ex[0] = c.run[0];
     if (armoured(c.kind)) o.ex[0] = c.aim, o.ex[1] = c.tilt, o.ex[2] = c.recoil, o.ex[3] = c.run[0], o.ex[4] = c.run[1];
     o.lean = c.lean;
     o.rpm = c.rpm;
@@ -4864,7 +4866,17 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         if (D < 120) R.light(o.p + up * 3.5f + fwd * 1.35f, vec3{1, .55f, .08f} * lerp(1.f, 4.5f, night), 16);
       }
     }
-    const GpuMesh *sign = ploughs(k, o.col) || k == VK_VAN && (ambu || (id >> 9 & 3) == 0) ? nullptr : A.livery[k][lv].n ? &A.livery[k][lv] : nullptr;
+    const int hauler = hauls(k, o.col);
+    if (hauler && Z < 300) {
+      const GpuMesh *H = A.haul[hauler - 1];
+      R.inst(&H[0], X, tint, row);
+      if (Z < 60) R.inst(&H[1], X * mTrans(HAUL_AXIS) * mQuat(qaxis({0, 0, 1}, -1.0f * sinf(PI * o.ex[0]) + .30f)), {1, 1, 1, 0}, row);  // out over what was tipped in, down and back with it
+      if (const float beat = fmodf(s.t * 1.1f + (id & 7) / 8.f, 1.f); L & VL_HEAD && beat < .32f) {
+        R.inst(&H[2], X, {1, 1, 1, 0}, row);
+        if (D < 120) R.light(o.p + up * 3.5f + fwd * .72f, vec3{1, .55f, .08f} * lerp(1.f, 4.5f, night), 16);
+      }
+    }
+    const GpuMesh *sign = hauler || ploughs(k, o.col) || k == VK_VAN && (ambu || (id >> 9 & 3) == 0) ? nullptr : A.livery[k][lv].n ? &A.livery[k][lv] : nullptr;
     if (k == VK_MUSCLE && (gone | o.loose) >> VP_HOOD & 1) sign = nullptr;
     if (ambu) {
       R.inst(&A.medic[0], X, tint, row);
@@ -4887,17 +4899,17 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     }
     if (k == VK_LAV) drawLav(o, X, at, Z, false);
     if (Z > 140) {
-      R.inst(&A.far[k], X, tint);
+      R.inst(hauler ? &A.bareFar : &A.far[k], X, tint);
       continue;
     }
 
     // body: whole, or piece by piece
     const uint32_t PARTS = 0xff | 1u << VP_LAMP_L | 1u << VP_LAMP_R, PANES = 15u << VP_GLASS_F;
-    const CarArt::Lod &g = A.lod[k][l];
+    const CarArt::Lod &g = hauler ? A.bareLod[l] : A.lod[k][l];
     const int odd = l == 0 && k <= VK_SUV && k != VK_CAB && (id >> 12 & 31) == 0 ? VP_DOOR_FL + (id >> 17 & 3) : -1;
     const bool apart = (gone | o.loose) & PARTS || odd >= 0 || fabsf(o.door) > .01f;  // odd: one door from the scrapyard in another colour
     if (l && Z > 60 && !apart && !(gone >> VP_WHEEL_FL & 15)) {
-      R.inst(&A.mids[k], X, tint, row);
+      R.inst(hauler ? &A.bareMid : &A.mids[k], X, tint, row);
       continue;
     }
     const bool rearInLid = Hang::hatch(k) || k == VK_VAN;

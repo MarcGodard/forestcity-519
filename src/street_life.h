@@ -622,8 +622,19 @@ enum Hold {
   HD_TONGS,
   HD_POINT,
   HD_FOLD,
-  HD_LIMP
-};                                                                       // DIVE: rolling out of the way, NpcS::a seconds into it. DANCE: b which dance
+  HD_LIMP,
+  HD_RIDE,   // from here on the crew of a garbage truck, see collection.h: on its step, b: which side; the others: a how far he stoops, b how high he throws or tips it
+  HD_REACH,  // nothing in the hands yet
+  HD_BAG,
+  HD_BAGS,
+  HD_CAN,  // and on in the order of Refuse
+  HD_GREEN,
+  HD_TINS,
+  HD_PAPERS,
+  HD_CAN0,
+  HD_BLUE0
+};
+static void refuse(MB &b, int kind);                                                                       // DIVE: rolling out of the way, NpcS::a seconds into it. DANCE: b which dance
 enum KitBits { KT_UMBRELLA = 1, KT_DOG = 2, KT_PRAM = 4, KT_LEFT = 8 };  // LEFT: the right hand is loaded, so gestures use the left
 
 // Everybody drawn lately, so that a snapshot can name its clothes even after its owner is gone.
@@ -791,6 +802,38 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
           j[q] += (F * .10f - U * (.05f + .03f * d) + out * .03f) * w;
         reach(fr, j[left ? J_HIPL : J_HIPR] + out * .11f + F * .06f + U * .06f, w, out - F * .4f, out * -.07f);
         lk = norm(lk - U * .35f);
+        break;
+      }
+      case HD_RIDE: {  // both hands on the bar beside the opening
+        const vec3 bar = n.p + F * .24f + Rt * (n.b * .23f);
+        for (int q = 0; q < 2; q++) reach(q, bar + U * (q == (n.b > 0) ? 1.52f : 1.22f), w, Rt * (q ? .8f : -.8f) - U, F * .06f);
+        break;
+      }
+      case HD_REACH:
+      case HD_BAG:
+      case HD_BAGS:
+      case HD_CAN:
+      case HD_GREEN:
+      case HD_TINS:
+      case HD_PAPERS:
+      case HD_CAN0:
+      case HD_BLUE0: {
+        const float stoop = sat(n.a), up = sat(n.b);
+        const vec3 c = j[J_PELVIS], sink = U * (-.20f * stoop) - F * (.10f * stoop);
+        const quat bend = qaxis(Rt, -.95f * stoop + .10f * up);
+        for (int q : {J_CHEST, J_NECK, J_HEAD, J_SHL, J_SHR, J_ELL, J_ELR, J_HAL, J_HAR, J_PML, J_PMR}) j[q] = c + qrot(bend, j[q] - c) + sink;
+        for (int q : {J_PELVIS, J_HIPL, J_HIPR}) j[q] += sink;
+        for (int h : {(int)J_HIPL, (int)J_HIPR}) j[h + 1] = ik2(j[h], j[h + 2], THIGH * sc, SHIN * sc, F + U * .2f);
+        lk = norm(lk - U * (.7f * stoop));
+        const bool sack = n.hold == HD_BAG || n.hold == HD_BAGS;
+        for (int q = 0; q < 2; q++) {
+          const float z = q ? 1.f : -1.f;
+          if (n.hold == HD_BAG && !q && up < .05f && stoop < .05f) continue;  // one in the right hand
+          const vec3 sh = j[q ? J_SHR : J_SHL];
+          const vec3 h = sack ? sh + Rt * (z * .10f) + F * (.04f + .46f * up + .12f * stoop) - U * (.50f - .42f * up)
+                              : (j[J_SHL] + j[J_SHR]) * .5f + Rt * (z * .24f) + F * (.34f + .14f * up) - U * (.34f + .16f * stoop - .26f * up);
+          reach(q, h, w, Rt * (z * .7f) - U, sack ? U * -.07f : Rt * (z * -.06f));
+        }
         break;
       }
       case HD_NOD: {
@@ -1042,6 +1085,27 @@ static void carry(MB &b, const NpcS &n, const Look &L, const Skel &k, const Snap
               }
           }
         }
+        break;
+      }
+      case HD_BAG:
+      case HD_BAGS:
+      case HD_CAN:
+      case HD_GREEN:
+      case HD_TINS:
+      case HD_PAPERS:
+      case HD_CAN0:
+      case HD_BLUE0: {
+        const mat4 X = b.X;
+        const quat face = qbasis(F, U);
+        if (n.hold <= HD_BAGS)
+          for (int q = n.hold == HD_BAGS ? 0 : 1; q < 2; q++) b.X = mTrans(j[q ? J_HAR : J_HAL] - U * .50f + Rt * (q ? .06f : -.06f)) * mQuat(face), refuse(b, 0);
+        else {
+          const int kind = n.hold - HD_CAN + 1;
+          const float deep = kind == 1 || kind == 5 ? .52f : kind == 2 ? .42f : .30f;  // from the grip to its foot
+          b.X = mTrans((j[J_HAL] + j[J_HAR]) * .5f) * mQuat(qmul(face, qaxis({0, 0, 1}, -2.0f * sat(n.b)))) * mTrans({.04f, -deep, 0});
+          refuse(b, kind);
+        }
+        b.X = X;
         break;
       }
       case HD_TONGS: {
@@ -4380,13 +4444,14 @@ static Life life;
 // of that border and the streets stay full as far as one can see. Parked cars work the same way: every legal space has its car for good, and only the nearest
 // ones are real. The code is in 73_traffic.inc.
 struct Take;
+struct Rounds;
 struct Traffic {
   static const int AG = 560, KEEP = 14,
                    FAR_N = 30 * 29;  // agents; slots of `cars` left to others; far records kept, 30 a second for as long as a replay can reach back
   static constexpr float SIGHT = 300, GONE = 330, INF = 1e9f;
   static const uint32_t PARKED = 0x40000000, HOMES = 0x20000000;               // agents appear in the open no nearer than SIGHT; from PARKED on it is the gen of a parked car, from PARKED + HOMES on of one at a house
   enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK };         // on the lane; knocked off it, physics has the car; steering back to it
-  enum Halt : uint8_t { H_NONE, H_BUS, H_FARE, H_GOODS, H_LEAVE };  // bus stop; a cab letting somebody in or out; a van double-parked with its hazards on
+  enum Halt : uint8_t { H_NONE, H_BUS, H_FARE, H_GOODS, H_LEAVE, H_ROUND };  // bus stop; a cab letting somebody in or out; a van double-parked with its hazards on; a garbage truck before the houses, see collection.h
   struct Agent {
     bool on = false;
     uint8_t kind = 0;
@@ -4567,7 +4632,7 @@ struct Traffic {
   void refill(vec3 c);
   float density(int lane) const;
   int kindFor(int lane);
-  bool put(int lane, float s, bool open);
+  bool put(int lane, float s, bool open, int haul = 0);  // haul: a truck of collection day, see hauls()
   void drop(Agent &a);
   int pick(const Agent &a, int lane);
   void extend(Agent &a, int from);
@@ -4599,6 +4664,7 @@ struct Traffic {
   float rearOf(const Agent &a) const { return VEH[a.kind].axF + VEH[a.kind].half.x; }
   float noseOf(const Agent &a) const { return VEH[a.kind].half.x - VEH[a.kind].axF; }
   int leaving = 0;  // how many have pulled over before a road that is closed
+  friend struct ::Rounds;
   friend struct ::Take;  // linux/play.inc counts who goes in plain sight
   static bool seen(vec3 p, float reach = INF);
   static uint8_t b8(float x) { return (uint8_t)clampf(x * 255 + .5f, 0, 255); }

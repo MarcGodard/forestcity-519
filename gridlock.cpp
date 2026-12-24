@@ -128,6 +128,7 @@
 #include "src/player.h"
 #include "src/wildlife.h"
 #include "src/replay.h"
+#include "src/collection.h"
 #include "src/traffic.h"
 #include "src/places.h"
 #include "src/karma.h"
