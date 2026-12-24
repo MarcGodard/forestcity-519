@@ -348,7 +348,12 @@ struct WalkNet {
         const float sg = s ? -1.f : 1.f;
         for (float q = a;; q += r.dips ? 5 : 15) {
           vec3 d, c = way.at(std::min(q, b), &d);
-          const vec3 at = flat(c) + vec3{-d.z, 0, d.x} * (o * sg) + vec3{0, CURB, 0};
+          vec3 at = flat(c) + vec3{-d.z, 0, d.x} * (o * sg) + vec3{0, CURB, 0};
+          if (float u, v; const Underpass *k = r.dips ? gTown.cutAt(at.x, at.z) : nullptr)  // behind the low wall, also where the cut is wider than this road
+            if (k->find(at.x, at.z, u, v) && fabsf(v) < k->W && k->zone(v) != Underpass::OUT) {
+              const vec2 m = k->at(u, (v < 0 ? -1 : 1) * (k->R + k->W) * .5f);
+              at.x = m.x, at.z = m.y;
+            }
           p.push_back(r.atop ? gTown.onLand(at) : gTown.up(at));
           if (q >= b) break;
         }
