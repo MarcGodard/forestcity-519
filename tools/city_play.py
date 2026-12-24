@@ -92,7 +92,7 @@ def lay(c, B, roads, A, geom, opened):
         g = whole(g.buffer(-1.2).buffer(1.2, quad_segs=5)).simplify(.06)
         if g.interiors: g = Polygon(g.exterior)
         if len(g.exterior.coords) > 9 and g.area > .96 * g.convex_hull.area:  # mapped as a circle of a dozen corners: rounder
-            P = np.array(g.exterior.coords); g = Polygon(np.stack([P[:-1] * .78 + P[1:] * .22, P[:-1] * .22 + P[1:] * .78], 1).reshape(-1, 2)).simplify(.03)
+            P = np.array(g.exterior.coords); g = Polygon(np.stack([P[:-1] * .71 + P[1:] * .29, P[:-1] * .29 + P[1:] * .71], 1).reshape(-1, 2)).simplify(.03)
         if g.area < 34: s.told[id_] = "no room between what stands there"; continue
         pits.append(g); place(s, id_, g, wet, surf, unary_union([off, *[o.buffer(.6) for o in pits[:-1]]]), ways, wt, trunk, [sw[i] for i in st.query(g.buffer(3), predicate="intersects")] if sw else [], len(city.query(g.buffer(4), predicate="intersects")) > 0)
         s.told[id_] = ""
@@ -198,8 +198,8 @@ def place(s, id_, g, wet, surf, off, ways, wt, trunk, swings, town):
         if g.contains(Point(p.x + nx * .3, p.y + nz * .3)): nx, nz = -nx, -nz
         if not band.intersects(Point(p.x + nx, p.y + nz)): continue
         ang = math.atan2(-nz, -nx); play_ = i > 1 and area > 140 and not extra and u(60 + i) < .8
-        h, dep = (3.0, 2.7) if play_ else (1.35, 1.3)
-        q = rect(p.x + nx * (2.2 + dep / 2), p.y + nz * (2.2 + dep / 2), ang, (-dep / 2, dep / 2, -h, h))
+        h, dep = (3.0, 3.1) if play_ else (1.35, 1.7)
+        q = rect(p.x + nx * (1.8 + dep / 2), p.y + nz * (1.8 + dep / 2), ang, (-dep / 2, dep / 2, -h, h))
         if off.intersects(q.buffer(.3)) or paths.intersects(q) or any(q.distance(o) < 1 for o in bays) or g.intersects(q): continue
         if play_:
             k = int(u(61) * 3); x, z = p.x + nx * 3.7, p.y + nz * 3.7; al = math.atan2(tz, tx); extra.append(q)

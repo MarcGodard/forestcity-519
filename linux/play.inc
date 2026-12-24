@@ -20,6 +20,7 @@
 //   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
 //   deeds  what the good deeds are doing, twice a second (give a span)
 //   inroad=k,n  part k of n: drives every lane and tells of anything solid but a prop on it, or a wall of a building over it
+//   plays  rolls round every playground on its concrete and up its slide, and tells what would stop a board
 //   churches  walks in at every door of every church and up to the altar
 //   resume  goes on with the game saved in $GRIDLOCK_SAVES
 //   tour  tries every way through every house for sale
@@ -221,6 +222,58 @@ struct Take {
         }
       }
       fprintf(stderr, "inroad: part %d, %zu points, %zu in something, %.0f s\n", part, all, hit, now() - t0);
+    } else if (c.what == "plays") {  // round every playground on the concrete, and up its slide from there: nothing to stop a board
+      int pits = 0, bare = 0, bad = 0, slides = 0, steep = 0;
+      float run = 0, hard = 0;
+      for (auto &q : gTown.thing) {
+        const TownLook &k = gTown.looks[q.look];
+        if (!k.is("type", "playground") || k.has("wet")) continue;
+        ::W.stream(gTown.up({q.p.x, 0, q.p.y}), {0, 0, 0}, true);
+        pits++;
+        const auto p = Kit::playLine(k, "pit");
+        float area = 0;
+        for (size_t i = 0; i < p.size(); i++) area += p[i].x * p[(i + 1) % p.size()].y - p[(i + 1) % p.size()].x * p[i].y;
+        const float base = gTown.lift(q.p.x, q.p.y) + CURB;
+        int hits = 0;
+        float on = 0;
+        const auto step = [&](vec3 &at, vec3 to) {  // as wheels: false where a kerb or a wall stops them
+          vec3 b = to, n;
+          b.y = at.y;
+          const bool wall = ::W.collide(b, .2f, .16f, 1.5f, n);
+          const Ground g = ::W.ground(to.x, to.z, at.y + .16f);
+          const bool ok = !wall && !(g.n.y > .985f && g.y - at.y > .09f);
+          at = {to.x, g.y, to.z};
+          return ok;
+        };
+        for (size_t i = 0; i < p.size(); i++) {
+          const vec2 a = p[i], e = p[(i + 1) % p.size()] - a, d = norm(e), o = vec2{d.y, -d.x} * (area > 0 ? 1.05f : -1.05f);
+          vec3 at{a.x + o.x, base, a.y + o.y};
+          for (float s = 0; s < len(e); s += .1f) {
+            const vec2 v = a + d * s + o;
+            run += .1f;
+            if (gTown.at(v.x, v.y) != TC_WALK && gTown.at(v.x, v.y) != TC_PATH) {
+              at = {v.x, base, v.y};
+              continue;
+            }
+            hard += .1f, on += .1f;
+            if (!step(at, {v.x, at.y, v.y})) hits++;
+          }
+        }
+        bare += on < 6;
+        if (hits) bad++, fprintf(stderr, "plays: %.0f %.0f stopped %d times on its way round\n", q.p.x, q.p.y, hits);
+        const auto set = k.nums("set");
+        for (size_t i = 0; i + 8 < set.size(); i += 9) {
+          if ((int)set[i] != Kit::PK_FRAME) continue;
+          slides++;
+          const vec3 d = yawDir(set[i + 3] * PI / 180);
+          const float h = (int)set[i + 4] == 1 ? 1.2f : 1.5f;
+          vec3 at = vec3{set[i + 1], base, set[i + 2]} + d * (h * 1.9f + 3.2f);
+          bool ok = true;
+          for (float s = h * 1.9f + 3.2f; s > 0 && ok; s -= .05f) ok = step(at, vec3{set[i + 1], at.y, set[i + 2]} + d * s);
+          if (!ok || fabsf(at.y - base - h) > .05f) steep++, fprintf(stderr, "plays: %.0f %.0f slide stops %.2f up at %.1f %.1f\n", q.p.x, q.p.y, at.y - base, at.x, at.z);
+        }
+      }
+      fprintf(stderr, "plays: %d pits, %.0f m round them, %.0f m of it concrete, %d with next to none, %d where something stops a board; %d slides, %d not to be ridden\n", pits, run, hard, bare, bad, slides, steep);
     } else if (c.what == "churches") {
       int n_ = 0, built = 0, open = 0, doors = 0, bad = 0;
       for (auto &q : gTown.poi) {

@@ -7,6 +7,11 @@
   struct PlayHue {
     unsigned post, slide, roof, trim;
   };
+  static vec3 faded(unsigned h) {  // by the sun
+    const vec3 c = rgb(h);
+    const float l = c.x * .3f + c.y * .59f + c.z * .11f;
+    return (vec3{l, l, l} * .26f + c * .74f) * .82f;
+  }
   static const PlayHue &playHue(int i) {  // coated steel and moulded plastic, some summers old
     static const PlayHue h[] = {{0x34486a, 0x2f7f8a, 0x2f6f7c, 0xb9a878}, {0x39563f, 0x3f7a48, 0x50603c, 0xb7a57c}, {0x5c4a38, 0x3c6650, 0x3c5c46, 0xa88a58},
                                 {0x6e322e, 0xb09868, 0x74352f, 0xb8ab8c}, {0x55595c, 0x3a5e92, 0x37547e, 0xb0793a}, {0x2c3d5c, 0xa85a34, 0x2f466c, 0xa6a89e}};
@@ -29,8 +34,8 @@
       if (q.p.x < t.x0 - 40 || q.p.y < t.z0 - 40 || q.p.x > t.x0 + Town::T + 40 || q.p.y > t.z0 + Town::T + 40) continue;
       const TownLook &k = gTown.looks[q.look];
       if (!k.is("type", "playground") || k.has("wet")) continue;
-      const unsigned chips[] = {0x8a6a4a, 0x7c5e42, 0x94765a};
-      o.push_back({playLine(k, "pit"), k.is("soft", "sand") ? S(0xb49f78, M_PLAIN, .95f) : k.is("soft", "gravel") ? S(0x8e8a80, M_ASPHALT, .95f, 0, 1) : k.is("soft", "rubber") ? S(0x5a4a42, M_PLAIN, .9f, 0, 1) : S(chips[abs((int)q.p.x) % 3], M_PLAIN, .97f, 0, 1)});
+      const unsigned chips[] = {0x9a7c5c, 0x8a6c50, 0x8f7e6a};
+      o.push_back({playLine(k, "pit"), k.is("soft", "sand") ? S(0xb8a688, M_GRASS, .95f, 0, .6f) : k.is("soft", "gravel") ? S(0x9a968c, M_GRASS, .95f, 0, .9f) : k.is("soft", "rubber") ? S(0x5a4e48, M_PLAIN, .9f) : S(chips[abs((int)q.p.x) % 3], M_GRASS, .97f, 0, 1)});
     }
     return o;
   }
@@ -68,7 +73,7 @@
       side[0].push_back({p[i].x - d.y * w, y, p[i].y + d.x * w}), side[1].push_back({p[i].x + d.y * w, y, p[i].y - d.x * w});
     }
     MB m = mb();
-    m.st = wood ? S(0x7a6248, M_WOOD, .9f) : S(0xaca79b, M_PLAIN, .88f);
+    m.st = wood ? S(0x7a6248, M_WOOD, .9f) : S(0x938e83, M_PLAIN, .9f);
     const vec3 g{0, h + .06f, 0};
     for (size_t i = 0; i + 1 < n; i++) {
       const vec3 a = side[1][i], b = side[1][i + 1], c = side[0][i + 1], d = side[0][i];
@@ -91,7 +96,7 @@
     MB m = mb();
     m.X = X;
     const int seg = fine ? 9 : 4;
-    const Finish post = S(c.post, M_PLAIN, .42f), slide = S(c.slide, M_PLAIN, .38f), roof = S(c.roof, M_PLAIN, .5f), trim = S(c.trim, M_PLAIN, .5f), deckF = S(0x57534d, M_PLAIN, .8f), bar = S(c.post, M_METAL, .5f, 0, .2f);
+    const Finish post = S(faded(c.post), M_PLAIN, .46f), slide = S(faded(c.slide), M_PLAIN, .46f), roof = S(faded(c.roof), M_PLAIN, .55f), trim = S(faded(c.trim), M_PLAIN, .55f), deckF = S(0x57534d, M_PLAIN, .8f), bar = S(faded(c.post), M_METAL, .5f, 0, .2f);
     const auto P = [&](float x, float y, float z) { return vec3{x, y, z * s}; };
     const auto pole = [&](vec3 a, vec3 b, float r, Finish f) {
       m.st = f;
@@ -267,7 +272,7 @@
           m.quad(prev[e], prev[j], ring[j], ring[e]), m.quad(ring[e], ring[j], prev[j], prev[e]);
         }
         if (fine && i && i % 4 == 0) {  // flanges where its pieces are bolted
-          m.st = S(rgb(c.slide) * .8f, M_PLAIN, .5f);
+          m.st = S(faded(c.slide) * .8f, M_PLAIN, .5f);
           m.cyl(q - d * .02f, q + d * .02f, r + .03f, r + .03f, sg, false);
         }
         prev = ring;
@@ -344,7 +349,7 @@
     MB m = mb();
     m.X = X;
     const float half = bays * SWING_BAY * .5f;
-    const Finish f = S(c.post, M_PLAIN, .45f);
+    const Finish f = S(faded(c.post), M_PLAIN, .48f);
     m.st = f;
     m.cyl({0, SWING_H + .03f, -half - .1f}, {0, SWING_H + .03f, half + .1f}, .044f, .044f, fine ? 9 : 4);
     for (int i = 0; i <= bays; i++) {
@@ -360,7 +365,7 @@
     MB m = mb();
     m.X = X;
     const int sg = fine ? 9 : 4;
-    const Finish post = S(c.post, M_PLAIN, .45f), slide = S(c.slide, M_PLAIN, .4f), trim = S(c.trim, M_PLAIN, .5f), steel = S(0x9a9ea0, M_METAL, .45f, 0, .4f), rope = S(0x3a3c40, M_PLAIN, .9f);
+    const Finish post = S(faded(c.post), M_PLAIN, .48f), slide = S(faded(c.slide), M_PLAIN, .48f), trim = S(faded(c.trim), M_PLAIN, .55f), steel = S(0x9a9ea0, M_METAL, .45f, 0, .4f), rope = S(0x3a3c40, M_PLAIN, .9f);
     const auto pole = [&](vec3 a, vec3 b, float r, Finish f) {
       m.st = f;
       m.cyl(a, b, r, r, sg, false);
@@ -376,7 +381,7 @@
         m.cyl(last, q, .012f, .012f, fine ? 5 : 3, false);
         last = q;
       }
-      m.st = S(b, M_PLAIN, .45f);
+      m.st = S(faded(b), M_PLAIN, .5f);
       m.box({0, .52f, 0}, {.36f, .13f, .018f}), m.box({.3f, .74f, 0}, {.13f, .14f, .018f}), m.box({.4f, .8f, 0}, {.1f, .06f, .018f}), m.box({-.34f, .64f, 0}, {.04f, .1f, .018f});
       m.st = S(0x2a2c2e, M_PLAIN, .6f);
       m.box({-.06f, .66f, 0}, {.17f, .015f, .12f});
@@ -497,7 +502,7 @@
       m.st = trim;
       sheet2(m, {.1f, .1f, .65f}, {.75f, .1f, .65f}, {.75f, .8f, .65f}, {.1f, .8f, .65f});
       m.box({0, .42f, -.42f}, {.6f, .02f, .16f});
-      m.st = S(c.roof, M_PLAIN, .5f);
+      m.st = S(faded(c.roof), M_PLAIN, .55f);
       for (float e : {-1.f, 1.f}) sheet2(m, {-.95f, 1.5f, .85f * e}, {.95f, 1.5f, .85f * e}, {.95f, 2.05f, 0}, {-.95f, 2.05f, 0});
       if (fine) playBox(X, {-.8f, 0, -.7f}, {.8f, .85f, -.6f}, SF_WOOD), playBox(X, {-.8f, 0, -.6f}, {-.7f, .85f, .7f}, SF_WOOD), playBox(X, {.1f, 0, .6f}, {.8f, .85f, .7f}, SF_WOOD);
     } else if (kind == PK_SPLASH) {  // hoops and posts that spray in summer; dry
@@ -530,7 +535,7 @@
     }
   }
   // ---- concrete to skate. x is the way up of banks, the way down of stairs; v: length, width, height, platform behind, own ----
-  static Finish skateStone(float shade = 1) { return S(rgb(0xb2ada0) * shade, M_PLAIN, .82f); }
+  static Finish skateStone(float shade = 1) { return S(rgb(0x979287) * shade, M_PLAIN, .86f); }
   void coping(vec3 a, vec3 b, const char *name, bool fine) {
     if (!fine) return;
     MB m = mb();
@@ -576,6 +581,15 @@
       }
     } else if (v[4] == 0)
       sheet2(m, {L, -.06f, W}, {L, -.06f, -W}, {L, H, -W}, {L, H, W});
+    if (fine && !ply && W > 1.6f) {  // painted over again and again
+      const uint32_t h = (uint32_t)(fabsf(q.x) * 13 + fabsf(q.z) * 7);
+      for (int i = 0, k = W > 4 ? 3 : 1; i < k; i++)
+        if ((h >> i * 3) % 5) {
+          const float w = std::min(1.9f, W * .8f), z = k == 1 ? -w * .5f : W - .5f - w - i * (2 * W - 1 - w) / (k - 1), u0 = .3f, u1 = .3f + std::min(.5f, w * .46f / std::max(.4f, sqrtf(4 * L * L + H * H)));
+          const auto at = [&](float u) { return round ? vec3{-L + R * sinf(am * u), R - R * cosf(am * u) + .012f, z} : vec3{-L + 2 * L * u, H * u + .012f, z}; };
+          decal(m, at(u0), {0, 0, w}, at(u1) - at(u0), tTags[(h + i * 3) & 7]);
+        }
+    }
     if (round || D > 0) coping(xform(X, {L, H, -W}), xform(X, {L, H, W}), name, fine);
   }
   void skateBox(const mat4 &X, float L, float W, float H, bool steel, const char *name, bool fine) {
@@ -765,7 +779,7 @@
         case PK_DISC: {
           MB m = mb();
           m.X = X;
-          m.st = S(0xb0a294, M_PLAIN, .8f);
+          m.st = S(0x9a8c80, M_PLAIN, .85f);
           m.cyl({0, -.06f, 0}, {0, v[2], 0}, v[0], v[0], fine ? 28 : 8);
           if (!fine) break;
           solid(SOL_CYL, {s[1], 0, s[2]}, {v[0], 0, v[0]}, 0, CURB - .1f, CURB + v[2], CURB + v[2], SF_CONCRETE, true);
