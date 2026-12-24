@@ -635,7 +635,7 @@ enum Hold {
   HD_BLUE0
 };
 static void refuse(MB &b, int kind);                                                                       // DIVE: rolling out of the way, NpcS::a seconds into it. DANCE: b which dance
-enum KitBits { KT_UMBRELLA = 1, KT_DOG = 2, KT_PRAM = 4, KT_LEFT = 8 };  // LEFT: the right hand is loaded, so gestures use the left
+enum KitBits { KT_UMBRELLA = 1, KT_DOG = 2, KT_LEFT = 8 };  // no children anywhere, no strollers either: people get run over here. LEFT: the right hand is loaded, so gestures use the left
 
 // Everybody drawn lately, so that a snapshot can name its clothes even after its owner is gone.
 struct Wardrobe {
@@ -906,12 +906,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
       reach(q, h, e, Rt * z + F * .3f - U * (kind == 2 ? -.3f : .4f), F * .06f);
     }
   }  // both arms up, one fist pumping, or hands on the head in disbelief
-  if (n.kit & KT_PRAM)
-    for (int q = 0; q < 2; q++) {
-      float z = q ? 1.f : -1.f;
-      reach(q, n.p + F * .46f + U * 1.0f + Rt * (z * .17f), 1, Rt * z * .6f - U, U * -.075f);
-    }
-  else if (n.kit & KT_UMBRELLA)
+  if (n.kit & KT_UMBRELLA)
     reach(fr, ch + F * .20f + out * .13f - U * .06f, 1, out * .6f - U, out * -.08f);
   if ((n.kit & KT_DOG) && !(n.kit & KT_UMBRELLA && left)) {
     vec3 d = norm(n.pet - n.p);
@@ -1145,29 +1140,6 @@ static void carry(MB &b, const NpcS &n, const Look &L, const Skel &k, const Snap
       b.tri(v, v + 2, v + 1);
       b.quad(a0, a1, c1, c0);
     }
-  }
-  if (n.kit & KT_PRAM && up) {
-    static const unsigned col[] = {0x24407a, 0x6a1a20, 0x2f4a3a, 0x26262c};
-    mat4 X = b.X;
-    b.X = mAt(n.p, n.yaw);
-    vec3 c = rgb(col[(unsigned)n.id % 4]);
-    b.st = S(c, M_CLOTH, .8f);
-    b.roundBox({.88f, .56f, 0}, {.34f, .13f, .20f}, .05f);
-    Ring hood[] = {{{.60f, .72f, 0}, {.04f, .26f, 0}, {0, 0, .21f}, c, M_CLOTH, .8f},
-                   {{.74f, .74f, 0}, {.10f, .24f, 0}, {0, 0, .21f}, c * .9f, M_CLOTH, .8f},
-                   {{.86f, .70f, 0}, {.12f, .14f, 0}, {0, 0, .21f}, c * .8f, M_CLOTH, .8f}};
-    b.loft(hood, 3, 8);
-    b.st = S(0xb8bcc0, M_METAL, .3f, 0, .8f);
-    for (float z : {-.17f, .17f}) {
-      b.cyl({.46f, 1.0f, z}, {.70f, .50f, z}, .010f, .010f, 5, false);
-      b.cyl({.70f, .46f, z}, {1.12f, .13f, z}, .009f, .009f, 5, false);
-      b.cyl({1.04f, .46f, z}, {.62f, .13f, z}, .009f, .009f, 5, false);
-    }
-    b.cyl({.46f, 1.0f, -.20f}, {.46f, 1.0f, .20f}, .013f, .013f, 6);
-    b.st = S(0x18181a, M_RUBBER, .8f);
-    for (float x : {.62f, 1.12f})
-      for (float z : {-.19f, .19f}) b.cyl({x, .12f, z - .015f}, {x, .12f, z + .015f}, .12f, .12f, fine ? 14 : 9);
-    b.X = X;
   }
   if (n.kit & KT_DOG && n.pose != PK_RAGDOLL && n.pose != PK_FALLEN) {
     dog(b, n, fine);
@@ -1665,11 +1637,6 @@ struct Life {
       n.pet = n.p + n.dir * .8f;
       n.petYaw = n.yaw;
       n.want = r.r(.95f, 1.2f);
-    } else if (u > (green || home ? .74f : .945f) && light) {
-      n.kit = KT_PRAM;
-      n.look = citizenLook(r);
-      n.look.bag = n.look.hold = 0;
-      n.want = r.r(.95f, 1.2f);
     }
     n.guts = r.f();
     n.jay = r.chance(.42f);
@@ -2060,7 +2027,7 @@ struct Life {
     static const float off[] = {0, .3f, -.3f, .6f, -.6f, .95f, -.95f, 1.35f, -1.35f, 1.9f, -1.9f}, T[] = {.35f, .7f, 1.1f, 1.6f, 2.2f};
     const Solid *sol[64];
     int ns = 0;
-    const float y = n.p.y, pad = n.kit & KT_PRAM ? .42f : .30f;
+    const float y = n.p.y, pad = .30f;
     W.near(n.p.x, n.p.z, 2.6f, [&](int, const Solid &s) {
       float u, v;
       if (ns < 64 && std::max(s.ya, s.yb) > y + .30f && s.y0 < y + 1.75f && s.local(n.p.x, n.p.z, u, v, 2.6f)) sol[ns++] = &s;
@@ -2113,7 +2080,7 @@ struct Life {
         if (k < 0 && !me_) continue;
         vec3 a = flat((k < 0 ? me : per[k]->p) - n.p), rel = d * speed - (k < 0 ? flat(mv) : per[k]->v);
         float ww = dot(rel, rel), t = ww > 1e-3f ? clampf(dot(a, rel) / ww, 0, 2.4f) : 0, md = len(a - rel * t),
-              R = k < 0 ? .8f : .66f + (per[k]->kit & (KT_PRAM | KT_DOG) ? .3f : 0) + (n.kit & KT_PRAM ? .2f : 0);
+              R = k < 0 ? .8f : .66f + (per[k]->kit & KT_DOG ? .3f : 0);
         if (md < R) c += (R - md) / R * 2.4f / (.35f + t);
       }
       if (c < bc) {
@@ -2311,7 +2278,7 @@ struct Life {
     n.fuss = t * r.r(.8f, 1.3f);
     n.next = -1;
     n.think = 0;
-    if (n.ward || (len(n.p - from) < 13 && n.guts < .26f && !(n.kit & KT_PRAM))) {
+    if (n.ward || (len(n.p - from) < 13 && n.guts < .26f)) {
       n.mode = M_COWER;
       n.fuss = t * r.r(.5f, .9f);
       return;
@@ -2679,7 +2646,7 @@ struct Life {
     Npc &n = npc[i];
     if (n.puppet) return;
     bool armed = hero.weapon >= WP_PISTOL;
-    if (n.guts > (armed ? .97f : .62f) && !(n.kit & (KT_PRAM | KT_DOG)) && hero.veh < 0) {
+    if (n.guts > (armed ? .97f : .62f) && !(n.kit & KT_DOG) && hero.veh < 0) {
       part(i);
       if (!n.vendor && !n.ward) leave(n);
       n.mode = M_FIGHT;
@@ -2877,7 +2844,7 @@ struct Life {
           startle(n, c.p, .8f);
           continue;
         }
-        if (on && t < .62f + .18f * n.guts && v > 3.6f && !(n.kit & KT_PRAM)) {
+        if (on && t < .62f + .18f * n.guts && v > 3.6f) {
           if (n.stun > 0 || (n.id * 7 + (int)c.gen) % 11 == 0) continue;
           float s = fabsf(o) > .1f ? sgn(o) : n.id & 1 ? 1.f : -1.f;
           vec3 a = n.p + vec3{0, .8f, 0};
@@ -3004,7 +2971,7 @@ struct Life {
     };
     const bool alone = n.mate < 0, hands = !n.kit && !n.look.hold;
     const vec3 rt = side(l.d);
-    if (alone && !(n.kit & (KT_PRAM | KT_DOG)))
+    if (alone && !(n.kit & KT_DOG))
       for (size_t k = 0; k < sites.size(); k++) {
         Site &q = sites[k];
         vec3 d = q.p - n.p;
@@ -3470,7 +3437,7 @@ struct Life {
       case M_FLEE: {
         if (n.link >= 0) {
           follow(n, 3.2f, true);
-          speed = n.limp > 0 ? 1.4f : n.kit & KT_PRAM ? 3 : lerp(3.6f, 5.3f, fmodf(n.id * .377f, 1.f)) * lerp(1.f, .72f, smooth(6, 14, n.t));
+          speed = n.limp > 0 ? 1.4f : lerp(3.6f, 5.3f, fmodf(n.id * .377f, 1.f)) * lerp(1.f, .72f, smooth(6, 14, n.t));
           keep = n.t > 1.2f;
         } else {
           n.goal = n.p + norm(flat(n.p - n.from)) * 5;
