@@ -52,7 +52,7 @@ struct Work {
       if (len(vec2{hero.p.x, hero.p.z} - j.at) > 60) continue;
       const vec3 p = at(j);
       beacons.add(p, .7f, 0x7af08a, false);
-      if (hero.mode != PM_FOOT || places.busy() || !near2(p, hero.p, 1.5f, 3)) continue;
+      if (hero.mode != PM_FOOT || places.dipT >= 0 || !near2(p, hero.p, 1.5f, 3)) continue;
       return offer(j);
     }
   }

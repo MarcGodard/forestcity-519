@@ -378,6 +378,7 @@ struct Game {
         memset(in.hit, 0, sizeof in.hit);
       }
     }
+    if (mode == REPLAY && !gEnv.live) endReplay();  // his own hour first, or that of the replay would be kept for it
     net.sky();
   }
   // ---- a pad ----

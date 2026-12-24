@@ -4,7 +4,6 @@
 //      and the safehouse, and the light that marks a spot in the street.
 // ============================================================================
 
-static bool together();  // net.h: others are in this world
 struct Keys {
   bool act = false, retry = false, ok = false;
 };  // E, T and Return, pressed since the last tick
