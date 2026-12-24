@@ -518,6 +518,7 @@ struct Kit {
 #include "kit_signs.inc"
 #include "kit_landmarks.inc"
 #include "kit_rail.inc"
+#include "kit_under.inc"
 #include "kit_plant.inc"
 #include "kit_casino.inc"
 #include "kit_church.inc"

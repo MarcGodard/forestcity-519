@@ -13,6 +13,8 @@
 //   jail  arrests him    ruins  counts what is broken, once a second (give a span)
 //   gaps  tells of raised roads that do not meet the next one
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
+//   dips  counts people and cars below and on top of the lids of underpasses (give a span)
+//   keep=v  steers his vehicle along its lane by the keys, at v m/s (give a span)
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h)
 //   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it), -10 price of petrol, -11 plaza sign
@@ -92,7 +94,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -937,8 +939,24 @@ struct Take {
             for (auto &o : cars.v)
               if (o.on && o.driver == DR_COP && VEH[o.kind].cls == VC_CAR && o.mode == VM_SIM && len(o.v) > 4) {
                 const float f = dot(o.v, o.fwd()), z = dot(o.v, cross(o.fwd(), vec3{0, 1, 0}));
-                fprintf(stderr, "cop %d t %.1f v %.1f slip %.0f thr %.2f brk %.2f steer %.2f hand %d d %.0f surf %d turn %.2f\n", o.id, t, len(o.v), atan2f(z, f) * 57.3f, o.in.thr, o.in.brk, o.in.steer, o.in.hand, len(o.p - hero.p), W.ground(o.p.x, o.p.z, o.p.y + .5f).surf, o.w.y);
+                fprintf(stderr, "cop %d t %.1f v %.1f slip %.0f thr %.2f brk %.2f steer %.2f hand %d d %.0f surf %d turn %.2f at %.1f %.1f %.1f\n", o.id, t, len(o.v), atan2f(z, f) * 57.3f, o.in.thr, o.in.brk, o.in.steer, o.in.hand, len(o.p - hero.p), W.ground(o.p.x, o.p.z, o.p.y + .5f).surf, o.w.y, o.p.x, o.p.y, o.p.z);
               }
+        } else if (c.what == "dips") {  // who walks and drives under the lids and on them, and who is at neither height
+          if (i % 60 == 0) {
+            int n[2][3] = {};
+            const auto count = [&](int k, vec3 p) {
+              if (!gTown.lidded(p.x, p.z)) return;
+              const float lo = p.y - gTown.lift(p), hi = p.y - gTown.land(p.x, p.z);
+              const int w = fabsf(lo) < 1.3f ? 0 : fabsf(hi) < 1.3f ? 1 : 2;
+              n[k][w]++;
+              if (w == 2) fprintf(stderr, "dips: %s at %.1f %.1f %.1f, %.2f over the floor, %.2f over the lid\n", k ? "car" : "somebody", p.x, p.y, p.z, lo, hi);
+            };
+            for (auto &o : life.folk())
+              if (o.on) count(0, o.p);
+            for (auto &o : cars.v)
+              if (o.on) count(1, o.p);
+            fprintf(stderr, "dips t %.0f people below %d above %d astray %d, cars below %d above %d astray %d\n", t, n[0][0], n[0][1], n[0][2], n[1][0], n[1][1], n[1][2]);
+          }
         } else if (c.what == "folk") {
           if (i % 60 == 0) {
             for (auto &o : police.a)
@@ -1079,6 +1097,22 @@ struct Take {
           }
         } else if (c.what == "mark") {
           marks.push_back(&c);
+        } else if (c.what == "keep") {
+          if (hero.veh < 0) continue;
+          const Vehicle &q = cars.v[hero.veh];
+          float s;
+          int l = gMap.nearest(q.p, &s, q.fwd());
+          if (l < 0) continue;
+          vec3 d, to = gMap.at(l, s + 14, &d);
+          to = to + d * std::max(0.f, s + 14 - gMap.lane[l].len);  // straight on where it ends
+          const vec3 f = norm(flat(q.fwd()));
+          to = norm(flat(to - q.p));
+          static vec3 was = f;
+          const float turn = was.x * f.z - was.z * f.x, off = f.x * to.z - f.z * to.x - clampf(turn, -.02f, .02f) * 18, now =
+               .008f + (i % 6) * .02f;  // a little: the key is down part of the time
+          was = f;
+          want[K_RIGHT] = off > now, want[K_LEFT] = off < -now;
+          want[K_UP] = dot(q.v, f) < c.n[0], want[K_DOWN] = dot(q.v, f) > c.n[0] + 1.5f;
         } else if (c.what == "look") {
           in.mx += c.n[0] / 60;
           in.my += c.n[1] / 60;

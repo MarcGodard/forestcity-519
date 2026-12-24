@@ -334,7 +334,7 @@ struct WalkNet {
     for (size_t i = 0; i < gTown.road.size(); i++) {
       const TownRoad &r = gTown.road[i];
       if (!r.town() || r.high() || r.tunnel()) continue;
-      const float o = r.hw + (r.core() ? 2.5f : 2.55f), w = r.core() ? 1.5f : .45f;
+      const float o = r.hw + (r.dips ? 1.4f : r.core() ? 2.5f : 2.55f), w = r.core() && !r.dips ? 1.5f : .45f;  // between the walls of an underpass it is narrow
       const Kit::Way way(r.p);
       const float a = std::max(gMap.node[r.n0].rx, .2f) + 2.8f, b = way.len_ - std::max(gMap.node[r.n1].rx, .2f) - 2.8f;
       if (b - a < 6) continue;
@@ -346,9 +346,10 @@ struct WalkNet {
           continue;
         }
         const float sg = s ? -1.f : 1.f;
-        for (float q = a;; q += 15) {
+        for (float q = a;; q += r.dips ? 5 : 15) {
           vec3 d, c = way.at(std::min(q, b), &d);
-          p.push_back(gTown.up(flat(c) + vec3{-d.z, 0, d.x} * (o * sg) + vec3{0, CURB, 0}));
+          const vec3 at = flat(c) + vec3{-d.z, 0, d.x} * (o * sg) + vec3{0, CURB, 0};
+          p.push_back(r.atop ? gTown.onLand(at) : gTown.up(at));
           if (q >= b) break;
         }
         const auto n = strip(p, r.core() ? SIDE : TOWN, -w, w);

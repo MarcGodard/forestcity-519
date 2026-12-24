@@ -137,8 +137,8 @@ struct Trains {
       const vec3 p = way[i];
       along += i ? gap(p, way[i - 1]) : 0;
       if (i == r) l.ref = along;
-      const bool flush = p.y < .3f && Town::low(gTown.at(p.x, p.z));  // as townRails() lays them
-      l.p.push_back(gTown.up(p) + vec3{0, flush ? .04f : p.y > .3f ? .27f : CURB + .23f, 0});
+      const bool flush = p.y < .3f && !gTown.lidded(p.x, p.z) && Town::low(gTown.at(p.x, p.z));  // as townRails() lays them
+      l.p.push_back(gTown.onLand(p) + vec3{0, flush ? .04f : p.y > .3f ? .27f : CURB + .23f, 0});
       l.d.push_back(along);
     }
     // the streets dip where they cross downtown and the rails with them: the train takes such a dip gently
@@ -163,6 +163,7 @@ struct Trains {
         if (a.x < gTown.x0 || a.z < gTown.z0 || a.x >= gTown.x1 || a.z >= gTown.z1) continue;
         for (int id : gTown.roadsIn[(size_t)gTown.iz(a.z) * gTown.nx + gTown.ix(a.x)]) {
           const TownRoad &r = gTown.road[id];
+          if (r.dips && gTown.lidded(a.x, a.z)) continue;
           for (size_t k = 1; k < r.p.size(); k++) {
             const vec3 b = r.p[k - 1], f = r.p[k] - b;
             const float q = e.x * f.z - e.z * f.x;

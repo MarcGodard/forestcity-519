@@ -59,6 +59,10 @@ struct Snow {
     const float now = sat(gEnv.wet);  // it is snowing, or has just stopped: the salt has not worked yet
     const bool soft = surf == SF_GRASS || surf == SF_DIRT;
     f.grip = dry;
+    if (gTown.on && gTown.lidded(x, z)) {  // under a lid it is dry, on top of it as anywhere
+      if (!on) return f;
+      on = false;
+    }
     if (surf == SF_ICE)
       f = {.14f, 0, GLAZED};
     else if (soft)

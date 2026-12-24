@@ -89,6 +89,7 @@
 #include "src/math.h"
 #include "src/renderer.h"
 #include "src/signage.h"
+#include "src/underpass.h"
 #include "src/city_pack.h"
 #include "src/water.h"
 #include "src/town_words.h"

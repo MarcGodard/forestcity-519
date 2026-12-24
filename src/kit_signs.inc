@@ -185,7 +185,7 @@
         const vec2 q = p + away * e;
         if (q.x < t.x0 || q.y < t.z0 || q.x >= t.x0 + Town::T || q.y >= t.z0 + Town::T) return false;
         const TownClass k = gTown.at(q.x, q.y);
-        if (Town::low(k) || k == TC_WATER || k == TC_BANK) continue;
+        if (Town::low(k) || k == TC_WATER || k == TC_BANK || gTown.sunk(q.x, q.y) > .05f) continue;
         if (!island && Town::low(gTown.at(q.x + n.x * .5f, q.y + n.y * .5f))) continue;
         bool ok = true;
         for (vec2 o : had) ok &= len(o - q) > (island ? .8f : 1.1f);

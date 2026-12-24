@@ -1,0 +1,121 @@
+"""Streets that dip below railway tracks: which ones, how deep and how far. The land stays as it is; the game (src/underpass.h) lowers the street out of it between two walls and lays a lid over it.
+Used by tools/city_bake.py."""
+import math
+from collections import defaultdict
+
+import numpy as np
+from shapely import STRtree
+from shapely.geometry import LineString, Point, Polygon
+
+STEP = 2.0             # metres between stations of the cut
+FREE, LID = 4.4, .8    # height below the lid where no sign tells, and how thick it is
+WALK, WALL = 2.2, .3   # width of the pavement in it, and of its walls; as in src/underpass.h
+GRADE = .055           # mean steepness of the ways down where there is room
+DOWN = 56              # and the least they get: the lid begins later than the map says, though before the first track
+APART = .4             # metres the two halves of a divided street are moved aside in it
+yes = lambda t, k: t.get(k) not in (None, "no", "building_passage")
+
+
+def dips(el, xy, drive, known):
+    """Ids of streets mapped as tunnels under a track, and the places where one keeps its height and runs through the bank of the track, which the city's file says with an "arch": {id of the rail way: [where]}"""
+    line = lambda q: LineString([xy(g["lat"], g["lon"]) for g in q["geometry"]])
+    W = [(q, line(q)) for q in el if q["type"] == "way" and len(q.get("geometry", [])) > 1 and "tags" in q]
+    rail = [(q, l) for q, l in W if q["tags"].get("railway") in ("rail", "light_rail") and not yes(q["tags"], "tunnel")]
+    t = STRtree([l for _, l in rail]); cut, bank = set(), defaultdict(list)
+    for q, l in W:
+        if q["tags"].get("highway") not in drive or not yes(q["tags"], "tunnel"): continue
+        for k in t.query(l, predicate="crosses"):
+            r, m = rail[k]; p = l.intersection(m).representative_point()
+            if known.get(q["id"], {}).get("kind") == "arch": bank[r["id"]].append((p.x, p.y))
+            else: cut.add(q["id"])
+    return cut, bank
+
+
+class Cut:
+    def __init__(s, axis, half, lid, roads, over, known):
+        """axis: line along the middle of the street. half: of its carriageway. lid: from and to, metres along. over: roads on the lid (index, from, to)."""
+        s.axis, s.R, s.lid, s.roads, s.over, s.known = axis, half, lid, roads, over, known; s.W = half + WALK
+        n = max(2, round(axis.length / STEP)); s.t = np.linspace(0, axis.length, n + 1); s.p = np.array([axis.interpolate(v).coords[0] for v in s.t])
+        d = np.gradient(s.p, axis=0); d /= np.hypot(*d.T)[:, None]; s.n = np.column_stack([-d[:, 1], d[:, 0]]); s.d = np.zeros(n + 1)
+
+    def side(s, o): return s.p + s.n * o
+    def area(s, w): return Polygon([*s.side(w), *s.side(-w)[::-1]]).buffer(0)
+
+    def sink(s, at, roads):
+        """How the street runs, once the land is final. at(x, z): the land. Where it comes from a bridge and still lies above the land it is raised, not dug."""
+        def up(p): r = roads[min(s.roads, key=lambda i: LineString(roads[i]["p"]).distance(p))]; l = LineString(r["p"]); return 0.0 if max(r["h"]) < .03 else float(np.interp(l.project(p), [l.project(Point(q)) for q in r["p"]], r["h"]))
+        g = np.array([at(*s.side(o).T) for o in (-s.W, 0, s.W)]); free = s.known.get("free", FREE); a, b = s.lid; on = (s.t >= a - STEP) & (s.t <= b + STEP); top = g.min(0) - LID - free
+        k = np.polyfit(s.t[on], top[on], 1) if on.sum() > 2 else (0, top[on].min()); k = (float(np.clip(k[0], -.02, .02)), 0); base = k[0] * s.t; base += (top - base)[on].min()
+        def ease(t, f=.25):  # down at an even slope, begun and ended gently
+            t = np.clip(t, 0, 1); q = 1 / (1 - f)
+            return np.where(t < f, q * t * t / (2 * f), np.where(t > 1 - f, 1 - q * (1 - t) ** 2 / (2 * f), q * (t - f / 2)))
+        w = np.minimum(ease(s.t / max(1, a - 1)), ease((s.t[-1] - s.t) / max(1, s.t[-1] - b - 1))); end = np.where(s.t < (a + b) / 2, g[1][0] + up(s.axis.interpolate(0)), g[1][-1] + up(s.axis.interpolate(s.axis.length)))
+        y = end + (base - end) * w; s.d = np.clip(g[1] - y, 0, None); s.d[[0, -1]] = 0; over = np.clip(y - g[1], 0, None); s.y = np.where(over > .05, y, g[1] - s.d)
+        for r in (roads[i] for i in s.roads):
+            if max(r["h"]) < .03: continue
+            t = [s.axis.project(Point(q)) for q in r["p"]]; r["h"] = [float(np.interp(v, s.t, np.where(over > .05, over, 0))) if .5 < v < s.axis.length - .5 else h for v, h in zip(t, r["h"])]
+        s.steep = float(np.abs(np.diff(s.y) / np.diff(s.t)).max())
+
+    def under(s, i, p): return i in s.roads and s.lid[0] <= s.axis.project(Point(p)) <= s.lid[1]
+
+    def look(s):
+        f = lambda *v: ",".join(f"{q:.2f}" for q in v)
+        o = {"type": "cut", "axis": ";".join(f(*p, d) for p, d in zip(s.p, s.d)), "half": f"{s.R:.2f}", "lid": f(*s.lid), "free": s.known.get("free", FREE)}
+        if s.over: o["over"] = ";".join(f(a, b) for _, a, b in s.over)
+        return {**{k: v for k, v in s.known.items() if k not in ("ways", "note")}, **o}
+
+
+def plan(nodes, roads, R, known):
+    """The cuts. A road that dips carries "dip": the way it comes from and where that begins and ends, which are the portals as mapped. R: the tracks. known(way): what is known of its look."""
+    at = defaultdict(list); L = [LineString(r["p"]) for r in roads]
+    for i, r in enumerate(roads): at[r["n0"]].append(i); at[r["n1"]].append(i)
+    def chain(i):  # the street as one line, on both sides as far as the next junction
+        p, own = list(roads[i]["p"]), [i]; stop = []
+        for _ in range(2):
+            p.reverse(); own.reverse(); e = roads[own[-1]]; n = min((e["n0"], e["n1"]), key=lambda n: math.dist((nodes[n][0], nodes[n][2]), p[-1]))
+            while len(at[n]) == 2:
+                j = next(k for k in at[n] if k != own[-1])
+                if j in own or roads[j]["bridge"]: break
+                q = roads[j]["p"]; f = roads[j]["n0"] == n; p += (q if f else q[::-1])[1:]; own.append(j); n = roads[j]["n1"] if f else roads[j]["n0"]
+            stop.append((max((roads[k]["hw"] for k in at[n] if k != own[-1]), default=0) + 6) if len(at[n]) > 2 else 4)
+        return LineString(p), own, stop  # after two turns it runs as it began; stop: [before its start, before its end]
+    tree = STRtree([LineString(R.xy[w["n"]]) for w in R.way]); done, o = set(), []
+    for i, r in enumerate(roads):
+        if i in done or not r.get("dip"): continue
+        A, own, stop = chain(i); twins = []
+        for j, q in enumerate(roads):  # the other half of the street in the same cut
+            if j == i or not q.get("dip") or j in own or q["name"] != r["name"] or L[j].distance(L[i]) > 16: continue
+            twins.append(chain(j))
+        if not twins and r["b"]:  # room for the piers
+            for k in own: roads[k]["mid"] = max(roads[k]["mid"], .5)
+        halves = [(A, own, stop), *twins[:1]]; done |= {k for _, w, _ in halves for k in w}
+        ends = sorted(A.project(Point(q)) for q in r["dip"][1:]); tr = [A.project(A.intersection(tree.geometries[k]).representative_point()) for k in tree.query(A, predicate="intersects")]
+        tr = [t for t in tr if ends[0] - 25 < t < ends[1] + 25]
+        if not tr: continue
+        lid = [min(min(tr) - 4, min(ends)), max(max(tr) + 4, max(ends))]
+        over = []
+        for k, q in enumerate(roads):
+            if any(k in w for _, w, _ in halves) or q["bridge"] or not L[k].crosses(A): continue
+            c = A.project(A.intersection(L[k]).representative_point())
+            if min(tr) - 60 < c < max(tr) + 60: over.append((k, c - q["hw"] - .2, c + q["hw"] + .2)); lid = [min(lid[0], c - q["hw"] - 2.6), max(lid[1], c + q["hw"] + 2.6)]
+        a, b = stop[0], A.length - stop[1]
+        lid[0] = min(max(lid[0], a + DOWN), min(tr) - 4); lid[1] = max(min(lid[1], b - DOWN), max(tr) + 4)
+        a, b = max(a, lid[0] - 5 / GRADE), min(b, lid[1] + 5 / GRADE)
+        P = []
+        for t in np.arange(a, b + STEP, STEP):  # half way between the halves
+            p = np.array(A.interpolate(min(t, b)).coords[0]); q = [p] + [np.array(B.interpolate(B.project(Point(p))).coords[0]) for B, _, _ in halves[1:]]; P.append(np.mean(q, 0))
+        P = LineString(P).simplify(.12); half = 0
+        for B, w, _ in halves if twins else ():  # and room for the piers between two halves
+            def out(p):
+                t = P.project(Point(p)); m = P.interpolate(t); v = APART * float(np.clip(min(t, P.length - t) / 20, 0, 1)) / max(.1, m.distance(Point(p)))
+                return p[0] + (p[0] - m.x) * v, p[1] + (p[1] - m.y) * v
+            for k in w: L[k] = LineString([out(p) for p in L[k].segmentize(20).coords]); roads[k].update(p=list(L[k].coords), h=[0.0] * len(L[k].coords))
+            for n in {roads[k][e] for k in w for e in ("n0", "n1")}: nodes[n][0], nodes[n][2] = out((nodes[n][0], nodes[n][2]))
+        for B, w, _ in halves:
+            for k in w:
+                for t in np.arange(0, L[k].length, 4):
+                    e = L[k].interpolate(t); s_ = P.project(e)
+                    if 2 < s_ < P.length - 2 and lid[0] - 30 < s_ + a < lid[1] + 30: half = max(half, P.distance(e) + roads[k]["hw"])
+        o.append(Cut(P, half + .15, (lid[0] - a, lid[1] - a), [k for _, w, _ in halves for k in w], [(k, u - a, v - a) for k, u, v in over], known(r["dip"][0])))
+        o[-1].tr = [t - a for t in tr]
+    return o
