@@ -82,6 +82,7 @@ Trust the files over this table when they disagree.
 | `src/town_places.h` | — | New York's lists of places re-seated on a city pack's pavements |
 | `src/ink.h` | 19 | flat drawing: lettering, icons, plates |
 | `src/hud.h` | 20 | everything drawn over the picture during play |
+| `src/gps.h` | 20b | the next turn over the round map: read off the lanes of the route that `Chart::routing` finds |
 | `src/city_plan.h` | 21 | the whole-city map drawing (M) |
 | `src/bank.h` | 21a | the bank: savings and an investment, what a day of the bank is, its page (opened by `Shopping::teller` through `Front::openBank`). Its doors are the bank chains of the pack (`Shopping::bank`, sells `m`); the list in `Bank::all()` is only for the map, made with the script word `bank=-1` |
 | `src/homes.h` | 21b | houses for sale: price, listing card, buying, sleeping there, sold signs, where his car waits; moving to any dwelling from the big map (H) |

@@ -171,6 +171,11 @@ struct CastMember {
     p = to = home = onLand(at);
     yaw = face = y;
   }
+  void step_out(vec3 at, float y) {  // the same who got in
+    const Look l = look;
+    put(who, at, y);
+    look = l;
+  }
   void walk(vec3 q, float v = 1.7f, bool gone = false) {
     to = q;
     pace = v;
@@ -800,6 +805,7 @@ struct Missions {
     return i;
   }  // one of Lott's Boot Boys, on guard until roused
   void clean() {
+    fareOut();
     police.callOff();
     goons.clear();
     for (auto &s : car) {
@@ -1050,6 +1056,7 @@ struct Missions {
   }
   vec3 kerb(vec3 c, float r0, float r1);
   void taxi(float dt);
+  void fareLeaves();
   struct BusRun {
     std::vector<std::pair<int, int>> near;  // line and the stop of it to begin at, best first
     size_t pick = 0;
@@ -2371,6 +2378,17 @@ void Missions::sideBegin(int kind, int n) {
   for (auto &d : drv) d = Driver();
 }
 
+// The shift ends with somebody in the back: he gets out where the cab stands.
+void Missions::fareLeaves() {
+  if (st != 1 || gFares.empty()) return;
+  for (auto &c : cars.v)
+    if (c.on && c.gen == gFares.back().gen) {
+      act[0].step_out(c.at({-.8f, .4f, c.s().half.z + .7f}), c.yaw());
+      act[0].walk(act[0].p + c.right() * 14, 1.6f, true);
+      snd.play(SX_DOOR);
+      return;
+    }
+}
 void Missions::taxi(float dt) {
   static const char *chat[] = {"Take the scenic route. No, the OTHER scenic route.",
                                "Is it always this fast, or am I having a stroke?",
@@ -2397,18 +2415,21 @@ void Missions::taxi(float dt) {
                                "I'd have walked, but it's a bit far out to White Oaks.",
                                "Sorry, was I talking? I'll stop. Nice weather, though."};
   Vehicle *c = mine();
-  if (!c || c->kind != VK_CAB || c->wrecked) {
+  const bool other = st == 1 && !gFares.empty() && c && c->gen != gFares.back().gen;  // the fare sits in the cab he left
+  if (!c || c->kind != VK_CAB || c->wrecked || other) {
     if ((num[7] += dt) > 6) {
+      fareLeaves();
       quit("END OF SHIFT");
       return;
     }
-    noGoal("Get back in a cab, or the shift is over");
+    noGoal(other ? "Your fare sits in the other cab" : "Get back in a cab, or the shift is over");
     return;
   }
   num[7] = 0;
   nurse(.6f);
   if (gKeys.act && t > .5f) {
     gKeys.act = false;
+    fareLeaves();
     quit("END OF SHIFT");
     return;
   }
@@ -2452,6 +2473,7 @@ void Missions::taxi(float dt) {
       a.walk(c->at({-.4f, 0, c->local(a.p).z > 0 ? 1.5f : -1.5f}), 2.4f);
       if (d < 2.6f) {
         a.on = false;
+        fareIn(c->gen, a.look, true);
         snd.play(SX_DOOR);
         next();
       }
@@ -2497,7 +2519,8 @@ void Missions::taxi(float dt) {
     }
     if (num[0] <= 0) {
       gDash.talk("FARE", gTown.on ? "Sorry, I'll just hop out here and walk. You did your best." : "I could have WALKED. I'm getting out. Here's nothing.");
-      a.put(C_FARE, hero.p + c->right() * 2 + vec3{0, .4f, 0}, c->yaw(), 1);
+      fareOut();
+      a.step_out(hero.p + c->right() * 2 + vec3{0, .4f, 0}, c->yaw());
       a.walk(a.p + c->right() * 14, 1.6f, true);
       streak = 0;
       next(2);
@@ -2509,7 +2532,8 @@ void Missions::taxi(float dt) {
       shift += d;
       karma.add(1, "Honest work");
       places.pay(d, streak > 1 ? fmt("%d fares in a row", streak).c_str() : "Keep the change");
-      a.put(C_FARE, hero.p + c->right() * 2.1f + vec3{0, .4f, 0}, c->yaw(), r.next());
+      fareOut();
+      a.step_out(hero.p + c->right() * 2.1f + vec3{0, .4f, 0}, c->yaw());
       a.walk(a.p + c->right() * 16, 1.6f, true);
       snd.play(SX_DOOR);
       next(2);

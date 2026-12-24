@@ -803,7 +803,11 @@ struct RoadMap {
   }
   // Fastest way by car from a to b as points along the lanes, ends included. A few milliseconds: ask when the goal changes or every second or so, not every
   // tick. Empty when there is none.
-  std::vector<vec3> route(vec3 a, vec3 b, vec3 heading = {0, 0, 0}) const {
+  struct Leg {
+    size_t at;  // the first of its points
+    int lane;
+  };
+  std::vector<vec3> route(vec3 a, vec3 b, vec3 heading = {0, 0, 0}, std::vector<Leg> *legs = nullptr) const {
     float sa = 0, sb = 0;
     int la = nearest(a, &sa, heading, true, 60), lb = nearest(b, &sb, {0, 0, 0}, false, 60);
     std::vector<vec3> out;
@@ -866,6 +870,7 @@ struct RoadMap {
       if (over_ >= 0) s0 = std::min(l.len, over_ * l.len + 8);  // on from there, not back to where that lane begins
       if (side) s1 = std::max(s0, l.len * .4f);
       over_ = side ? s1 / std::max(1.f, l.len) : -1;
+      if (legs) legs->push_back({out.size(), ids[k]});
       for (size_t j = 0; j < l.p.size(); j++)
         if (l.d[j] >= s0 && l.d[j] <= s1) out.push_back(l.p[j]);
     }

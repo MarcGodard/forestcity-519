@@ -548,22 +548,37 @@ struct Chart {
   }
 
   // ---- the way to go: worked out beside the frame, since it can take milliseconds ----
-  std::vector<vec3> way;
-  std::future<std::vector<vec3>> job;
+  Gps::Route route;
+  std::vector<vec3> &way = route.way, on2;  // on2: from the goal on to where the job goes after it, for the big map
+  std::future<Gps::Route> job;
+  std::future<std::vector<vec3>> job2;
+  vec3 from2{1e9f, 0, 0}, to2{1e9f, 0, 0};
   float wayT = 9;
   vec3 wayTo{1e9f, 0, 0}, wayAsk{1e9f, 0, 0};
   size_t wayAt = 0;
-  void routing(float dt, vec3 from, vec3 head) {
+  static vec3 facing(vec3 else_ = {0, 0, 0}) { return hero.riding() && hero.veh >= 0 ? norm(flat(cars.v[hero.veh].fwd()) + vec3{1e-4f, 0, 0}) : else_; }
+  void onward() {
+    if (job2.valid()) {
+      if (job2.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+      on2 = job2.get();
+    }
+    if (!gDash.goalOn || !gDash.thenOn) return on2.clear(), void(from2.x = 1e9f);
+    if (len(flat(gDash.goal - from2)) < 40 && len(gDash.then - to2) < 4) return;
+    from2 = gDash.goal, to2 = gDash.then, on2.clear();
+    job2 = std::async(std::launch::async, [a = from2, b = to2] { return gMap.route(a, b); });
+  }
+  void routing(float dt, vec3 from, vec3 head, bool whole = false) {
+    onward();
     bool on = gDash.goalOn || gDash.pinOn;
     vec3 to = gDash.goalOn ? gDash.goal : gDash.pin;
     wayT += dt;
     if (job.valid() && job.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-      way = job.get();
+      route = job.get();
       wayTo = wayAsk;
       wayAt = 0;
     }
     if (!on) {
-      way.clear();
+      route = Gps::Route();
       rn = 0;
       wayTo.x = 1e9f;
       wayT = 9;
@@ -588,8 +603,8 @@ struct Chart {
       wayT = 0;
       wayAsk = to;
       job = std::async(std::launch::async, [from, to, head] {
-        auto w = gMap.route(from, to, head);
-        if (!w.empty()) return w;
+        auto w = Gps::plan(from, to, head);
+        if (!w.way.empty()) return w;
         vec3 q = to;
         float d = 1e9f;
         for (auto &n : gMap.node)
@@ -597,7 +612,7 @@ struct Chart {
             d = len(flat(n.p - to));
             q = n.p;
           }
-        return gMap.route(from, q, head);
+        return Gps::plan(from, q, head);
       });
     }
     std::vector<vec2> p;
@@ -614,9 +629,15 @@ struct Chart {
       if (!hero.riding() && straight < 130 && L > 2 * straight) p = {me, {to.x, to.z}};
     }  // on foot nobody walks round the block for the traffic's sake
     vb.clear();
+    if (whole && on2.size() > 1) {
+      std::vector<vec2> q;
+      for (vec3 v : on2)
+        if (q.empty() || len(vec2{v.x, v.z} - q.back()) > 2.5f) q.push_back({v.x, v.z});
+      if (q.size() > 1) band(q, 3.2f, 5.2f, Ink::C(0x0c1c24)), band(q, 2.f, 3.f, Ink::C(0x6fc3dc));
+    }
     if (p.size() > 1) {
-      band(p, 3.4f, 3.1f, Ink::C(0x1b1403));
-      band(p, 2.2f, 1.9f, Ink::C(gDash.goalOn ? WAY : 0xff5fa8));
+      band(p, 3.4f, whole ? 5.6f : 3.1f, Ink::C(0x1b1403));
+      band(p, 2.2f, whole ? 3.4f : 1.9f, Ink::C(gDash.goalOn ? WAY : 0xff5fa8));
     }
     rn = (GLsizei)vb.size();
     if (rn) {
@@ -806,7 +827,7 @@ struct Chart {
     vec3 f = v.at - v.eye;
     float yaw = atan2f(f.z, f.x);
     vec3 to = flat(f);
-    routing(dt, s.pos, sp > 3 ? norm(flat(s.vel)) : norm(to));
+    routing(dt, s.pos, facing(sp > 3 ? norm(flat(s.vel)) : norm(to)));
     Eye e;
     e.k = r / zoom;
     e.a = -PI / 2 - yaw;
@@ -895,6 +916,12 @@ struct Chart {
     drag = false;
     cur = {ink.W * .5f, ink.H * .5f};
     pick = 0;
+    if (gDash.goalOn || gDash.pinOn) {  // all of the way in one view
+      vec2 lo = look, hi = look;
+      for (vec3 q : {gDash.goalOn ? gDash.goal : gDash.pin, gDash.goalOn && gDash.thenOn ? gDash.then : p}) lo = {std::min(lo.x, q.x), std::min(lo.y, q.z)}, hi = {std::max(hi.x, q.x), std::max(hi.y, q.z)};
+      magTo = std::max(least(), std::min(.62f, std::min((ink.W - 560) / (hi.x - lo.x + 1), (ink.H - 250) / (hi.y - lo.y + 1))));
+      mag = magTo * 1.25f, look = (lo + hi) * .5f;
+    }
   }
   // One frame of handling it. mv: held direction keys; zm: +1 in, -1 out; mouse in canvas units; press is held, click a finished press that did not drag.
   // Returns true when a sound should tick.
@@ -1023,7 +1050,7 @@ struct Chart {
     clock += dt;
     const float t = (float)clock, W_ = ink.W, H = ink.H, a = smooth(0, .22f, openT);
     eye = view();
-    routing(dt, s.pos, {0, 0, 0});
+    routing(dt, s.pos, facing(), true);
     ink.box(0, 0, W_, H, 0, Ink::C(WATER));
     render(eye, 0);
     if (gTown.on && mag > CLOSE) houses();
@@ -1170,6 +1197,7 @@ struct Chart {
       if (shown(b)) show(b, (b.icon == BI_GAS || b.icon == BI_HOME || b.icon == BI_BANK) && k < .2f ? 11 : 18);  // more than a hundred of each: small while the whole city is in sight
     for (auto &b : gDash.blips)
       if (shown(b)) show(b, 18);
+    if (gDash.goalOn && gDash.thenOn) show({gDash.then, 0x6fc3dc, BI_GOAL, true, nullptr}, 21);
     if (gDash.goalOn) show({gDash.goal, 0xffc531, BI_GOAL, true, nullptr}, 21);
     if (gDash.pinOn) {
       vec2 q = eye.to({gDash.pin.x, gDash.pin.z});

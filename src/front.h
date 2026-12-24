@@ -245,9 +245,12 @@ struct Front {
       case 12:
         go(WHEEL);
         break;
+      case 13:
+        Gps::on = !Gps::on;
+        break;
     }
   }
-  static const int OPT_N = 13;
+  static const int OPT_N = 14;
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *Y[] = {"SPRING", "SUMMER", "AUTUMN", "WINTER"}, *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
@@ -260,6 +263,7 @@ struct Front {
            : i == 6 ? std::string(Y[Env::seasonOf(dateNow())]) + ", " + Env::date(dateNow(), false)
            : i == 7 ? sim.on ? "REALISTIC" : "ARCADE"
            : i == 11 ? rims.shake ? "ON" : "OFF"
+           : i == 13 ? Gps::on ? "ON" : "OFF"
            : i == 12 ? rims.cur ? "SET IT UP" : rims.n ? "NEW: SET IT UP" : "NONE FOUND"
            : i == 10 ? !update.able() ? "NOT IN THIS BUILD" : update.ask ? "ON" : "OFF"
            : i == 9 ? sharp ? "SHARP" : "SMOOTH"
@@ -1002,8 +1006,8 @@ struct Front {
   }
   float optRow = 43;  // closer together where the plate is cut short by the picture
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates", "Vibration", "Steering wheel"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR};
+    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates", "Vibration", "Steering wheel", "Turn by turn"};
+    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR, IC_ARROW};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;
@@ -1014,7 +1018,7 @@ struct Front {
       if (on) ink.box(x + 18, yy - optRow * .5f + 1.5f, w - 36, optRow - 3, 8, C(0x34313b));
       ink.icon(I[i], x + 46, yy, 23, C(on ? Ink::CAB : Ink::PAPER));
       ink.text(FN_BODY, 21, x + 74, yy, C(Ink::PAPER), N[i]);
-      ink.box(vx, yy - 15, vw, 30, 6, C(on ? Ink::CAB : 0x24222a));
+      ink.box(vx, yy - std::min(15.f, optRow * .5f - 1), vw, std::min(30.f, optRow - 2), 6, C(on ? Ink::CAB : 0x24222a));
       ink.text(FN_CAPS, 17, vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), optValue(i), 0);
       for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 12, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
       spots.push_back({x + 18, yy - optRow * .5f, w - 36, optRow, 200 + i});
@@ -1199,6 +1203,7 @@ struct Front {
       Ink::Dim d(ink, (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA));
       mapNeeds(false);
       chart.radar(s, v, dt, 28 + 84, ink.H - 28 - 84, 84, ink.dim);
+      gps.draw(chart.route, chart.wayAt, s.pos, !hud.help && !missions.talking());
     }
     if (play && places.dark() > 0) ink.box(0, 0, ink.W, ink.H, 0, Ink::C(0x000000, places.dark()));
     if (play && missions.roll > 5 && !missions.talking()) credits(missions.roll - 5);
@@ -1233,6 +1238,7 @@ void Saves::keep(SaveData &d) const {
   d.sharp = front.sharp;
   d.hide = chart.off;
   d.updates = update.ask;
+  d.turns = Gps::on;
   d.gain = front.gain;
   d.sky = front.sky;
   d.mute = ears.mute;
@@ -1251,6 +1257,7 @@ void Saves::options() const {
   front.sharp = d.sharp;
   chart.off = d.hide & Chart::CAN;
   update.ask = d.updates;
+  Gps::on = d.turns;
   front.gain = d.gain;
   front.sky = d.sky;
   ears.mute = d.mute;

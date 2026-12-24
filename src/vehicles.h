@@ -4309,7 +4309,6 @@ static void buildWheel(Mesh &o, float R_, float W, int st, int lod) {
   }
 }
 
-static int gFare = -1;  // somebody rides beside the player: which of the people of CarArt. See gigs.h
 struct CarArt {
   static const int CREW = 7;  // seated stand-ins: six civilians and a police officer
   struct Lod {
@@ -4859,6 +4858,34 @@ static vec3 helmPush(const VehSpec &s, const vec3 *d, vec3 helm) {
 }
 static vec3 seatPush(const VehS &o) { return o.dent >= 0 ? latticeAt(VEH[o.kind], gDents.d[o.dent].d, VEH[o.kind].seat) : vec3{0, 0, 0}; }
 // Joints of a car's driver in the world, from the snapshot alone.
+// Who has got in with the player, from when to when, so that a replay has them in the car as well. They are the same people who stood at the kerb.
+struct Fare {
+  float t0, t1;
+  uint32_t gen;
+  int back;  // in the back, as in a cab
+  Look look;
+};
+static std::vector<Fare> gFares;
+static void fareOut() {
+  if (!gFares.empty()) gFares.back().t1 = std::min(gFares.back().t1, gTime);
+}
+static void fareIn(uint32_t gen, const Look &l, bool back) {
+  fareOut();
+  if (gFares.size() > 5) gFares.erase(gFares.begin());
+  gFares.push_back({gTime, 1e9f, gen, back, l});
+  Look &q = gFares.back().look;
+  q.bag = q.hold = 0;  // on the knees, out of sight
+}
+static Skel fareSkel(const VehS &o, bool back) {
+  const VehSpec &s = VEH[o.kind];
+  auto f = carArt.info[o.kind];
+  vec3 seat{s.seat.x, s.seat.y, -s.seat.z};
+  if (back) seat = vec3{-.84f, .60f, .40f} * gFit[o.kind];
+  if (o.dent >= 0) f.roofY += std::max(-.35f, std::min(0.f, latticeAt(s, gDents.d[o.dent].d, {seat.x - .2f, s.cy + s.half.y, seat.z}).y));
+  Skel k = CarArt::sit(f, seat, 0, true);
+  for (auto &j : k.j) j = o.p + qrot(o.q, j);
+  return k;
+}
 static Skel driverSkel(const VehS &o) {
   auto f = carArt.info[o.kind];
   vec3 seat = VEH[o.kind].seat;
@@ -5967,6 +5994,8 @@ struct Dash {
   vec3 goal;
   bool pinOn = false;
   vec3 pin;  // where the job wants the player, and the pin he put on the map himself: the route line leads to the first one that is on
+  bool thenOn = false;
+  vec3 then;  // where the job goes on to after the goal, for the big map
   bool search = false;
   vec3 searchAt;
   float searchR = 0, searchT = 0;  // the police have lost sight of the player and look for him in this circle; T: 0 just lost .. 1 given up
@@ -6004,7 +6033,7 @@ struct Dash {
     tipNow = dur < .5f;
   }  // "Press F to get in"
   void clearJob() {
-    goalOn = false;
+    goalOn = thenOn = false;
     task.clear();
     timer = -1;
     countName.clear();

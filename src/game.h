@@ -239,6 +239,9 @@ struct Game {
   void tick(bool control) {
     Input none;
     const Input &k = control && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) && !garages.busy() ? in : none;
+    Input mute;
+    if (missions.ask && &k != &none) mute = k, mute.hit[K_ACT] = mute.down[K_ACT] = false;  // E answers the phone, not a bumper or a pump
+    const Input &keys = missions.ask && &k != &none ? mute : k;
     static double clock = 0;
     if ((float)clock != gTime) clock = gTime;
     clock += DT;
@@ -249,9 +252,9 @@ struct Game {
     gDash.blips.clear();
     hero.look = norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
     stuntStep(DT);
-    player.step(k, DT);
+    player.step(keys, DT);
     if (hero.mode == PM_BOARD) {
-      sk8.step(k);
+      sk8.step(keys);
       hero.p = sk8.pos;
       hero.v = sk8.vel;
       hero.yaw = sk8.yaw;

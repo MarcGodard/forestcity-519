@@ -143,6 +143,7 @@
 #include "src/town_places.h"
 #include "src/ink.h"
 #include "src/hud.h"
+#include "src/gps.h"
 #include "src/city_plan.h"
 #include "src/bank.h"
 #include "src/homes.h"
