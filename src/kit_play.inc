@@ -34,8 +34,8 @@
       if (q.p.x < t.x0 - 40 || q.p.y < t.z0 - 40 || q.p.x > t.x0 + Town::T + 40 || q.p.y > t.z0 + Town::T + 40) continue;
       const TownLook &k = gTown.looks[q.look];
       if (!k.is("type", "playground") || k.has("wet")) continue;
-      const unsigned chips[] = {0x9a7c5c, 0x8a6c50, 0x8f7e6a};
-      o.push_back({playLine(k, "pit"), k.is("soft", "sand") ? S(0xb8a688, M_GRASS, .95f, 0, .6f) : k.is("soft", "gravel") ? S(0x9a968c, M_GRASS, .95f, 0, .9f) : k.is("soft", "rubber") ? S(0x5a4e48, M_PLAIN, .9f) : S(chips[abs((int)q.p.x) % 3], M_GRASS, .97f, 0, 1)});
+      const unsigned chips[] = {0x7d6047, 0x6e543e, 0x7c6a56};
+      o.push_back({playLine(k, "pit"), k.is("soft", "sand") ? S(0xb8a688, M_GRASS, .95f, 0, .6f) : k.is("soft", "gravel") ? S(0x9a968c, M_GRASS, .95f, 0, .9f) : k.is("soft", "rubber") ? S(0x4f4a48, M_GRASS, .9f, 0, .5f) : S(chips[abs((int)q.p.x) % 3], M_GRASS, .97f, 0, 1)});
     }
     return o;
   }

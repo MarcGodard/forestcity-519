@@ -96,7 +96,20 @@ def lay(c, B, roads, A, geom, opened):
         if g.area < 34: s.told[id_] = "no room between what stands there"; continue
         pits.append(g); place(s, id_, g, wet, surf, unary_union([off, *[o.buffer(.6) for o in pits[:-1]]]), ways, wt, trunk, [sw[i] for i in st.query(g.buffer(3), predicate="intersects")] if sw else [], len(city.query(g.buffer(4), predicate="intersects")) > 0)
         s.told[id_] = ""
+    s.flat = together(s.flat, [Polygon(q["pad"]) for q in c.courts])
     return s
+
+
+def together(flat, courts, d=33):
+    """Outlines so near each other that the grid of the land cannot give each a height of its own get one between them."""
+    n = len(flat); G = flat + courts; t = STRtree(G); mate = list(range(len(G)))
+    def root(i):
+        while mate[i] != i: i = mate[i]
+        return i
+    for i, j in zip(*t.query(G, predicate="dwithin", distance=d)): mate[root(i)] = root(j)
+    own = {}
+    for i in range(len(G)): own.setdefault(root(i), []).append(i)
+    return [shapely.MultiPolygon([q for i in l for q in getattr(G[i].buffer(0), "geoms", [G[i].buffer(0)])]) if len(l) > 1 else G[l[0]] for l in own.values() if min(l) < n]
 
 
 def skate(s, q, g):
@@ -221,7 +234,7 @@ def place(s, id_, g, wet, surf, off, ways, wt, trunk, swings, town):
     if k.geom_type == "MultiLineString": k = shapely.line_merge(k)
     lines = [q for q in getattr(k, "geoms", [k]) if q.length > .8]
     if not best: lines = [LineString(rim.exterior)]
-    wood = area < 200 and u(11) < .22; sort = "sand" if "sand" in surf else "gravel" if "gravel" in surf else "chips" if "wood" in surf or u(12) < .8 else "sand" if u(12) < .9 else "rubber"
+    wood = area < 200 and u(11) < .22; sort = "sand" if "sand" in surf else "gravel" if "gravel" in surf else "chips" if "wood" in surf or u(12) < .86 else "sand" if u(12) < .95 else "rubber"
     t = f"type=playground\nhue={int(u(13) * 6)}\nsoft={sort}\npit={ring(g)}\nwood={int(wood)}\nset={';'.join(put)}\n" + "".join(f"kerb{i}=" + ",".join(f"{x:.2f},{z:.2f}" for x, z in q.simplify(.04).coords) + "\n" for i, q in enumerate(lines[:4]))
     s.pit.append(g.difference(tongue)); s.flat.append(whole(unary_union([g, hard.buffer(.3)]).buffer(.4))); s.things.append((t, m.x, m.y))
     if not hard.is_empty: s.hard.append(hard)
