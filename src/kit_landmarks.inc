@@ -1604,6 +1604,10 @@
         const char c = row[i][0];
         const bool red = c == '!', box = red || c == '+';
         const float at = H - h * .15f - (i + .5f) * q;
+        if (box && row[i].size() == 1) {  // a mural: a band without words is painted, not lit
+          muralBand(m, w - .12f, at, q * .92f, red ? k.ink("red", 0xc81c22) : k.ink("blue", 0x1c5a9c), k.ink("bg", 0x1c1c20), (uint32_t)(w * 97 + i * 13), fine);
+          continue;
+        }
         if (box) {
           m.st = S(red ? k.ink("red", 0xc81c22) : k.ink("blue", 0x1c5a9c), M_PLAIN, .5f, .1f);
           m.bbox({-w * .5f + .06f, at - q * .46f, 0}, {w * .5f - .06f, at + q * .46f, .05f}, 16);

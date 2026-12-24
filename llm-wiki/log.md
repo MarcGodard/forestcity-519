@@ -1,5 +1,13 @@
 # Knowledge Bundle Maintenance Log
 
+## 2026-12-24
+
+- Fronts take ornament, emblems and lettering of their own by keys in their
+  description (`src/kit_parts.inc`). [Storefronts](storefronts.md) scored again:
+  the same 73, 78% before, 81% now. Fonts and licences: `linux/fonts/LICENCES.txt`.
+- 33 more storefronts from photos of 2026, 2025 and 2017: 106 on the list. Emblems
+  are own shapes that suit the trade, none after a real one.
+
 ## 2026-12-23
 
 - Added [storefronts](storefronts.md): 57 shop fronts laid beside a real photo

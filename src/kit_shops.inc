@@ -135,16 +135,22 @@
   struct Type {
     vec4 uv[96];
     float w[96];  // in heights of a line
+    float more;   // room in a line for what hangs under it, in heights
+    float pad;    // that a picture is wider than its letter, on each side, in heights
   };
-  inline static Type tType[4];
+  static const int TYPES = 15;
+  inline static Type tType[TYPES];
   static void paintTypes() {
-    static const char *const font[] = {F_HELV, F_ROCK, F_FUTURA, F_COPPER};
-    for (int k = 0; k < 4; k++) {
+    static const char *const font[] = {F_HELV, F_ROCK, F_FUTURA, F_COPPER, F_SCRIPT, F_BRUSH, F_COMIC, F_ROUND, F_GEO, F_THIN, F_BOOK, F_STENCIL, F_UNCIAL, F_FAT, F_MARK};
+    for (int k = 0; k < TYPES; k++) {
       Type &t = tType[k];
       for (auto &w : t.w) w = .3f;
-      for (const char *c = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.'-&"; *c; c++) {
+      const bool small = k > 3;
+      const float px = small ? 72 : k ? 44 : 56, rim = small ? 9 : 0;
+      if (small) t.more = 1.3f * 72 / 44 - 1, t.pad = rim / px, t.w[0] = .17f;  // small letters look smaller than capitals
+      t.w['~' - 32] = small ? .62f : 1;
+      for (const char *c = small ? "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.'-&!+" : "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.'-&"; *c; c++) {
         const char s[2] = {*c, 0};
-        const float px = k ? 44 : 56;
         if (k) {
           CFStringRef fn = CFStringCreateWithCString(nullptr, font[k], kCFStringEncodingUTF8), str = CFStringCreateWithCString(nullptr, s, kCFStringEncodingUTF8);
           CTFontRef f = CTFontCreateWithName(fn, 44, nullptr);
@@ -152,14 +158,14 @@
           CFDictionaryRef d = CFDictionaryCreate(nullptr, ks, vs, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
           CFAttributedStringRef a = CFAttributedStringCreate(nullptr, str, d);
           CTLineRef ln = CTLineCreateWithAttributedString(a);
-          t.w[*c - 32] = ((float)CTLineGetTypographicBounds(ln, nullptr, nullptr, nullptr) + 3) / px;
+          t.w[*c - 32] = ((float)CTLineGetTypographicBounds(ln, nullptr, nullptr, nullptr) + (small ? 0 : 3)) / px;
           CFRelease(ln);
           CFRelease(a);
           CFRelease(d);
           CFRelease(f);
           CFRelease(fn);
           CFRelease(str);
-          t.uv[*c - 32] = gAtlas.add((int)ceilf(t.w[*c - 32] * px), (int)px, [&](Paint &p) { p.text(s, font[k], 44, p.w * .5f, 22, 0xffffff, p.w - 1); });
+          t.uv[*c - 32] = gAtlas.add((int)ceilf(t.w[*c - 32] * px + 2 * rim), (int)px, [&](Paint &p) { p.text(s, font[k], 44, p.w * .5f, px * .5f, 0xffffff, p.w - 1); });
         } else
           t.w[*c - 32] = letterW(*c), t.uv[*c - 32] = tLetter[*c - 32];
       }
@@ -172,20 +178,25 @@
   }
   static void typeSet(MB &m, const Type &t, const std::string &s, float x, float y, float z, float h, unsigned ink, float emis) {  // its middle at (x, y)
     float at = x - typeW(t, s, h) * .5f;
+    int no = 0;
     for (char c : s) {
       if (c < 32 || c > 126) continue;
       const float q = t.w[c - 32] * h;
-      if (t.uv[c - 32].z > 0) decal(m, {at, y - h * .5f, z}, {q, 0, 0}, {0, h, 0}, t.uv[c - 32], emis, rgb(ink));
+      if (t.uv[c - 32].z > 0) decal(m, {at - t.pad * h, y - h * .5f, z + (t.pad > 0 ? .002f * (no++ & 1) : 0)}, {q + 2 * t.pad * h, 0, 0}, {0, h, 0}, t.uv[c - 32], emis, rgb(ink));
       at += q;
     }
   }
   // A name as large as fits w x h, on two lines where that makes it larger.
-  static void shopName(MB &m, const char *name, int type, float x, float y, float z, float w, float h, unsigned ink, float emis = .06f) {
+  static void shopName(MB &m, const char *name, int type, float x, float y, float z, float w, float h, unsigned ink, float emis = .06f, bool wrap = true) {
+    type = clampi(type, 0, TYPES - 1);
     const Type &t = tType[type];
-    const std::string s = name;
+    std::string s = name;
+    if (type < 4)
+      for (char &c : s) c = (char)toupper((unsigned char)c);  // these have capitals only
+    h *= 1 + t.more;
     float one = std::min(h, w / std::max(.1f, typeW(t, s, 1))), two = 0;
     size_t cut = 0;
-    for (size_t i = s.find(' '); i != std::string::npos; i = s.find(' ', i + 1))
+    for (size_t i = s.find(' '); wrap && i != std::string::npos; i = s.find(' ', i + 1))
       if (const float q = std::min(h * .55f, w / std::max(typeW(t, s.substr(0, i), 1), typeW(t, s.substr(i + 1), 1))); q > two) two = q, cut = i;
     if (two > one * 1.2f) {
       typeSet(m, t, s.substr(0, cut), x, y + two * .43f, z, two, ink, emis);
@@ -218,7 +229,7 @@
       f.bg = k->ink("bg", f.bg);
       f.fg = k->ink("fg", f.fg);
       f.trim = k->ink("trim", f.trim);
-      f.font = (int)k->num("font", f.font);
+      f.font = clampi((int)k->num("font", f.font), 0, TYPES - 1);
       f.awn = k->has("awn") ? (int)k->ink("awn", 0) : -1;
       if (k->has("say")) f.name = k->get("say");
     }

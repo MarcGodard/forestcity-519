@@ -94,6 +94,15 @@ static cairo_font_face_t *face(const std::string &name) {
            {"BrushScriptMT", "KaushanScript-Regular.ttf", 0},
            {"Rockwell-Bold", "Arvo-Bold.ttf", 0},
            {"Chalkduster", "CabinSketch-Bold.ttf", 0},
+           {"SnellRoundhand-Black", "Pacifico-Regular.ttf", 0},
+           {"ChalkboardSE-Bold", "LuckiestGuy-Regular.ttf", 0},
+           {"ArialRoundedMTBold", "VarelaRound-Regular.ttf", 0},
+           {"Avenir-Heavy", "Poppins-SemiBold.ttf", 0},
+           {"Avenir-Light", "Poppins-Light.ttf", 0},
+           {"Baskerville-SemiBold", "CrimsonText-SemiBold.ttf", 0},
+           {"Phosphate-Solid", "StardosStencil-Bold.ttf", 0},
+           {"Luminari-Regular", "MedievalSharp.ttf", 0},
+           {"Didot-Bold", "AbrilFatface-Regular.ttf", 0},
            {"Menlo-Bold", 0, "DejaVu Sans Mono:bold"},
            {"Helvetica-Bold", 0, "Liberation Sans,Nimbus Sans,Arial:bold"}};
   const char *file = nullptr, *fam = "sans:bold";

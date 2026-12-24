@@ -1273,10 +1273,10 @@ def retell(name):
     """Only that text anew, in a second: for colours, plans and signs. What "w", "h", "rows", "G" and "row" do to the houses needs a bake."""
     p = f"{ROOT}/cities/{name}.city"; al = open(p, "rb").read(); m, v, n, z = struct.unpack_from("<4sIII", al); h = zlib.decompress(al[16:16 + z]); q = 0
     for _ in range(3): q += 2 + struct.unpack_from("<H", h, q)[0]
-    k = struct.unpack_from("<H", h, q)[0]; t = told(json.load(open(f"{ROOT}/tools/cities/{name}.json"))).encode()
-    if v != VERSION or len(t) > 65535: sys.exit("needs a bake")
-    h = h[:q] + struct.pack("<H", len(t)) + t + h[q + 2 + k:]; y = zlib.compress(h, 9); at = 16 + z; N = struct.unpack_from("<II", h, q + 2 + len(t))
-    d = bytearray(al[at:]); by = len(y) - z; o = q + 2 + len(t)
+    k = struct.unpack_from("<I", h, q)[0]; t = told(json.load(open(f"{ROOT}/tools/cities/{name}.json"))).encode()
+    if v != VERSION: sys.exit("needs a bake")
+    h = h[:q] + struct.pack("<I", len(t)) + t + h[q + 4 + k:]; y = zlib.compress(h, 9); at = 16 + z
+    d = bytearray(al[at:]); by = len(y) - z; o = q + 4 + len(t)
     c = struct.unpack_from("<H", h, o)[0]; o += 2
     for _ in range(c): o += 2 + struct.unpack_from("<H", h, o)[0]
     c = struct.unpack_from("<H", h, o)[0]; o += 2 + 22 * c; nx, nz = struct.unpack_from("<II", h, o + 24)
@@ -1481,7 +1481,7 @@ def main():
     st = lambda s: struct.pack("<H", len(s.encode())) + s.encode()
     h = bytearray()
     h += st(nm) + st(c.cfg.get("tag", "")) + st("Map data (c) OpenStreetMap contributors, ODbL. Places (c) Overture Maps Foundation. Heights at railway bridges: Natural Resources Canada, contains information licensed under the Open Government Licence - Canada")
-    h += st(told(c.cfg))
+    t = told(c.cfg).encode(); h += struct.pack("<I", len(t)) + t  # grows with every front: more than 64 KB may come
     h += struct.pack("<H", len(L)) + b"".join(st(s) for s in L)
     h += struct.pack("<H", len(things)) + b"".join(struct.pack("<Hfffff", *q) for q in things)
     h += struct.pack("<ddffIIff", *c.ll, c.x0, c.z0, c.nx, c.nz, sx, sz)
