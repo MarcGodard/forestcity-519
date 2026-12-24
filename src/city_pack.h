@@ -27,6 +27,15 @@ struct TownRoad {
   // one in the middle its own to turn left from? All 0: not known.
   uint8_t left[2] = {0, 0}, right[2] = {0, 0};
   bool bay[2] = {false, false};
+  struct Bike {
+    float w = 0, gap = 0;  // of the lane, and of what lies between it and the cars
+    int kind = 0;          // 0 none, 1 a white line, 2 a painted buffer, 3 posts
+    bool green = false;
+  } bike[2];  // at the kerb: right and left of p
+  // Metres next to the kerb that are not for cars.
+  float taken(int side) const { return bike[side].kind ? bike[side].w + bike[side].gap : 0; }
+  // Half the width that cars have, as cars() in tools/city_bikes.py. Between two directions the line stays where it is and the narrower side counts for both; on a road one way they have all the rest, and its middle moves.
+  float cars() const { return hw - (back ? std::max(taken(0), taken(1)) : (taken(0) + taken(1)) * .5f); }
   std::shared_ptr<const struct TownLine> line;  // where it is painted, see town_lines.h
   std::string arrows[2];                        // on the asphalt where it ends, for those who arrive there that way: a letter for each lane from the left, L T R or B for buses
   struct Mark {
@@ -38,9 +47,9 @@ struct TownRoad {
   bool bridge() const { return flags & 1; }
   bool tunnel() const { return flags & 2; }
   // Lanes from the middle outwards: width of one, and how far out lane i lies. As in offsets() of tools/city_roads.py.
-  float laneW(int n) const { return std::min(3.5f, !back ? 2 * hw / std::max(1, n) : fwd != back ? (2 * hw - fabsf(mid) - .5f) / (fwd + back) : (hw - fabsf(mid) * .5f - .25f) / std::max(1, n)); }
-  // With more lanes one way than the other the line between them lies off the middle of the asphalt: so far to the right of those who drive that way.
-  float skew(bool against) const { return back && fwd != back ? (back - fwd) * .5f * laneW(fwd) * (against ? -1.f : 1.f) : 0; }
+  float laneW(int n) const { return std::min(3.5f, !back ? 2 * cars() / std::max(1, n) : fwd != back ? (2 * cars() - fabsf(mid) - .5f) / (fwd + back) : (cars() - fabsf(mid) * .5f - .25f) / std::max(1, n)); }
+  // With more lanes one way than the other the line between them lies off the middle of the asphalt: so far to the right of those who drive that way. The same for all lanes of a road one way beside a bicycle lane.
+  float skew(bool against) const { return !back ? (taken(1) - taken(0)) * .5f : fwd != back ? (back - fwd) * .5f * laneW(fwd) * (against ? -1.f : 1.f) : 0; }
   float lane(int i, int n) const { return back ? fabsf(mid) * .5f + laneW(n) * (i + .5f) + (rank < 5 ? .1f : 0) : laneW(n) * (i - (n - 1) * .5f); }
   bool town() const { return flags & 4; }   // has pavements
   bool core() const { return flags & 8; }   // down town
@@ -561,12 +570,26 @@ struct Town {
         for (float v = -cuts[i].W - 2; v < cuts[i].W + 6; v += 4)
           for (float u = -cuts[i].W - 2; u < cuts[i].W + 6; u += 4)
             if (!past(q.x + u, q.y + v)) dug[(size_t)((q.y + v - z0) / G) * gx + (size_t)((q.x + u - x0) / G)] = (uint8_t)(i + 1);
+    cycle();
     paint();
     tile = std::vector<std::atomic<TownTile *>>((size_t)nx * nz);
     for (auto &t : tile) t = nullptr;
     on = true;
     fringe();
     return true;
+  }
+  // Bicycle lanes from "bikes=road way kind s0 s1 off w;". way 1: left of the road. kind 4 lies behind the kerb and is no part of the road; 8 more: green.
+  void cycle() {
+    const size_t at = look.find("\nbikes=");
+    if (at == std::string::npos) return;
+    const char *q = look.c_str() + at + 7;
+    int id, way, kind, n;
+    float s0, s1, off, w;
+    for (; sscanf(q, "%d %d %d %f %f %f %f;%n", &id, &way, &kind, &s0, &s1, &off, &w, &(n = 0)) == 7 && n; q += n) {
+      if (id < 0 || id >= (int)road.size() || (kind & 7) < 1 || (kind & 7) > 3) continue;
+      TownRoad::Bike &b = road[id].bike[way & 1];
+      b.kind = kind & 7, b.green = kind & 8, b.w = w, b.gap = b.kind == 2 ? .6f : b.kind == 3 ? .5f : 0;
+    }
   }
   void level();  // see water.h
   void paint();  // see town_lines.h

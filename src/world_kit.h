@@ -265,6 +265,7 @@ enum PropKind {
   PR_BB_FRAME,  // billboards: low on wooden posts, on one steel mast, a screen on a mast. See kit_ads.inc
   PR_BB_POLE,
   PR_BB_DIGITAL,
+  PR_FLEX,  // white post of plastic beside a bicycle lane
   PR_COUNT
 };
 static inline bool isPole(int k) { return k == PR_POLE || k == PR_POLELAMP || (k >= PR_POLE_NEW && k <= PR_POLELAMP_MAIN); }
@@ -315,7 +316,7 @@ static constexpr PropDef PROPS[] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"SIGNA
                                         {"ROAD SIGN", 14, .05f, 2.8f, true}, {"ROAD SIGN", 14, .05f, 2.8f, true}, {"ROAD SIGN", 14, .05f, 2.8f, true}, {"ROAD SIGN", 14, .05f, 2.8f, true},
                                         {"ROAD SIGN", 16, .9f, 2.2f, true}, {"BARRICADE", 12, 1.2f, 1.7f, true}, {"BARRICADE", 10, 1.2f, 1.5f, true},
                                         {"ROAD SIGN", 14, .05f, 2.7f, true}, {"PRICE SIGN", 420, 1, 6.3f, true}, {"PLAZA SIGN", 520, 1.5f, 5.5f, true}, {"PLAZA SIGN", 260, .85f, 3, true},
-                                        {"BILLBOARD", 900, 2.6f, 5.9f, true}, {"BILLBOARD", 5200, .9f, 9.4f, true}, {"BILLBOARD", 6000, .9f, 9.4f, true}};
+                                        {"BILLBOARD", 900, 2.6f, 5.9f, true}, {"BILLBOARD", 5200, .9f, 9.4f, true}, {"BILLBOARD", 6000, .9f, 9.4f, true}, {"POST", 2, .05f, .9f, true}};
 
 static constexpr bool propIs(int kind, const char *name) {
   const char *a = PROPS[kind].name;
@@ -324,7 +325,7 @@ static constexpr bool propIs(int kind, const char *name) {
 }
 static_assert(sizeof PROPS / sizeof *PROPS == PR_COUNT, "one row for each kind of prop");
 static_assert(propIs(PR_TOLLARM, "TOLL ARM") && propIs(PR_BRICKS, "BRICKS") && propIs(PR_NET, "NET") && propIs(PR_DRUM, "DRUM") && propIs(PR_PRICE, "PRICE SIGN") && propIs(PR_BOARD_S, "PLAZA SIGN") &&
-                  propIs(PR_BB_FRAME, "BILLBOARD") && propIs(PR_BB_DIGITAL, "BILLBOARD"),
+                  propIs(PR_BB_FRAME, "BILLBOARD") && propIs(PR_BB_DIGITAL, "BILLBOARD") && propIs(PR_FLEX, "POST"),
               "PROPS goes in the order of PropKind");
 
 struct Kit {

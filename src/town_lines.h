@@ -56,7 +56,7 @@ struct TownLines {
   float base(int h, int j) const {  // edge j as if the road were alone, to the right of its middle as he drives
     const TownRoad &r = road(h);
     const int n = half[h].n;
-    return !r.back ? r.laneW(n) * (j - n * .5f) : r.skew(h & 1) + (j ? r.lane(j - 1, n) + r.laneW(n) * .5f : gap(h));
+    return !r.back ? r.skew(false) + r.laneW(n) * (j - n * .5f) : r.skew(h & 1) + (j ? r.lane(j - 1, n) + r.laneW(n) * .5f : gap(h));
   }
   static float length(const TownRoad &r) {
     float L = 0;
@@ -341,7 +341,7 @@ struct TownLines {
       if (const float m = grow[a >> 1][!(a & 1)], q = grow[b >> 1][b & 1]; m > 0 || q > 0) D = m > 0 ? m : .5f, E = q > 0 ? q : .5f;  // as the asphalt does
       vec3 u, v;
       const vec3 p = along(a, half[a].L - D, &u), q = along(b, E, &v);
-      half[a].rim[1] = half[b].rim[0] = curve(p + vec3{-u.z, 0, u.x} * (road(a).hw - margin(road(a))), u, q + vec3{-v.z, 0, v.x} * (road(b).hw - margin(road(b))), v);
+      half[a].rim[1] = half[b].rim[0] = curve(p + vec3{-u.z, 0, u.x} * verge(a), u, q + vec3{-v.z, 0, v.x} * verge(b), v);
       // the lane in the middle runs on as the first of this half: from the yellow line on its far side
       if (road(a).back && !road(b).back && road(a).mid > 2.5f && half[a].k > 0) {
         const float d = hold(a, a, b), e = hold(b, a, b);
@@ -363,10 +363,13 @@ struct TownLines {
     }
     return best < 12;
   }
-  float margin(const TownRoad &) const { return .5f; }  // of the line along the edge of the asphalt
+  float verge(int h) const {  // the line right of the outermost lane: along the edge of the asphalt, or of the bicycle lane
+    const TownRoad &r = road(h);
+    return r.hw - (r.bike[h & 1].kind ? r.taken(h & 1) : .5f);
+  }
   float room(int h, int side) const {  // from the outermost lane to the line along the kerb; side 0: his left, of a one way road
     const TownRoad &r = road(h);
-    const float w = side ? r.hw - margin(r) - base(h, half[h].n) : base(h, 0) + r.hw - (r.yellow ? .25f : margin(r));
+    const float w = side ? verge(h) - base(h, half[h].n) : base(h, 0) + (r.yellow && !r.bike[1].kind ? r.hw - .25f : verge(h ^ 1));
     return std::max(.02f, w);
   }
   void draw(size_t id) {
@@ -495,7 +498,7 @@ struct TownLines {
           o.rim[side][k] = o.cut[0][0][k] - m;
           continue;
         }
-        const float sg = side ? -1.f : 1.f, edge = r.hw - margin(r);
+        const float sg = side ? -1.f : 1.f, edge = verge(h);
         float off = edge;
         for (int e : {0, 1})
           if (const auto &c = half[h].rim[e]; !c.empty() && (e ? L - x : x) < 63) meet(c, o.c[k], o.n[k] * sg, edge, off);
@@ -682,6 +685,8 @@ struct TownLines {
         across[a >> 1][!(a & 1)] = a & 1 ? -n : n;
         across[b >> 1][b & 1] = b & 1 ? -n : n;
       }
+    for (auto &r : T.road)  // where the map has more lanes by now than fit beside it
+      if (r.bike[0].kind + r.bike[1].kind && r.laneW(std::max(r.fwd, r.back)) < 2.7f) r.bike[0] = r.bike[1] = {};
     lead();
     grows();
     rims();

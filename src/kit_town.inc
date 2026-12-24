@@ -527,8 +527,9 @@
         townDeck(t, r, fine);
         for (auto &q : r.p) q = gTown.up(q);
       }
-      if (!fine || r.rank > 4) return;
-      const float Y = high ? .03f : .008f;
+      const bool cycled = r.bike[0].kind || r.bike[1].kind;
+      if (!fine || (r.rank > 4 && !cycled)) return;
+      float Y = high ? .03f : .008f;
       auto bar = [&](const TownRun &q, float off, float w, float L, unsigned c) {
         const vec3 n{-q.d.z, 0, q.d.x}, o = q.p + n * off + vec3{0, Y, 0}, h = q.d * (L * .5f), v = n * (w * .5f);
         m.st = S(c, M_PAINT, .7f);
@@ -582,6 +583,77 @@
           if (const float x = from + (k + .5f) * st; ok(x)) strip(x - 1.5f, x + 1.5f, w, c, off);
       };
       const auto always = [](float) { return true; };
+      if (cycled) {
+        // ---- bicycle lanes ----
+        const float Y0 = Y;
+        const auto point = [&](float x, float o) { return spot(x, o).p + vec3{0, Y, 0}; };
+        const auto leaf = [&](vec3 a, vec3 b, vec3 c, vec3 d) { cross(b - a, c - a).y > 0 ? m.quad(a, b, c, d) : m.quad(d, c, b, a); };
+        const auto sign = [&](float x, float o, bool on) {  // on: ridden along p. A bicycle, and the diamond of a lane for some only, longer than wide for one who comes riding
+          const TownRun q = spot(x, o);
+          if (!here_(q.p)) return;
+          const vec3 f = on ? q.d : -q.d, n{-f.z, 0, f.x}, c = q.p + vec3{0, Y, 0};
+          const auto P = [&](vec2 v) { return c + n * v.x + f * (v.y * 1.8f); };
+          const auto line = [&](vec2 a, vec2 b, float w) {
+            const vec2 d = norm(b - a) * (w * .5f), s{-d.y, d.x};
+            leaf(P(a - d + s), P(b + d + s), P(b + d - s), P(a - d - s));
+          };
+          m.st = S(W_, M_PAINT, .7f);
+          const vec2 back{-.29f, 0}, fore{.29f, 0}, crank{-.05f, 0}, seat{-.14f, .33f}, head{.20f, .36f};
+          for (vec2 w : {back, fore})
+            for (int i = 0; i < 10; i++) {
+              const float t0 = i * PI / 5, t1 = t0 + PI / 5;
+              const vec2 u{cosf(t0), sinf(t0)}, v{cosf(t1), sinf(t1)};
+              leaf(P(w + u * .22f), P(w + v * .22f), P(w + v * .165f), P(w + u * .165f));
+            }
+          line(back, crank, .055f), line(back, seat, .055f), line(crank, seat, .055f), line(crank, head, .055f), line({-.115f, .28f}, {.18f, .28f}, .055f), line(fore, head, .055f);
+          line({-.23f, .36f}, {-.06f, .36f}, .06f), line(head, {.31f, .42f}, .055f);
+          const float h = .55f, y = 1.35f;
+          for (int i = 0; i < 4; i++) {
+            const vec2 e[] = {{0, h}, {.33f, 0}, {0, -h}, {-.33f, 0}}, a = e[i], b = e[(i + 1) % 4], u{0, y};
+            leaf(P(u + a), P(u + b), P(u + b * .72f), P(u + a * .72f));
+          }
+        };
+        for (int sd : {0, 1}) {
+          const TownRoad::Bike &k = r.bike[sd];
+          const auto &rim = l.rim[sd];
+          if (!k.kind || rim.empty()) continue;
+          const float sg = sd ? -1.f : 1.f;
+          const bool on = !r.back || !sd;  // those who ride there go along p
+          const auto line = [&](float o) { return [&rim, sg, o](size_t i) { return rim[i] + sg * o; }; };
+          const auto off = [&](float x, float o) { return l.at(rim, x) + sg * o; };
+          const Junction &J = on ? B : A;  // before a crossing cars may come over to turn right: the lines are broken there
+          const float hold = J.rx < 1 || J.in.size() < 3 ? 0 : std::min(18.f, (x1 - x0) * .4f), u0 = on ? x0 : x0 + hold, u1 = on ? x1 - hold : x1;
+          if (k.green) strip(x0, x1, k.w - .1f, 0x3f8a55, line(k.gap + k.w * .5f)), Y += .003f;
+          for (int i = 0; i < (k.gap > 0 ? 2 : 1); i++) {
+            strip(u0, u1, .11f, W_, line(i * k.gap));
+            for (float x = on ? u1 + 1 : x0; x + 1 < (on ? x1 : u0); x += 2) strip(x, x + 1, .11f, W_, line(i * k.gap));
+          }
+          if (k.kind == 2) {
+            m.st = S(W_, M_PAINT, .7f);
+            for (float x = u0 + 1; x + 1 < u1; x += 3) {
+              const float p = on ? 0 : k.gap, q = k.gap - p;
+              if (here_(spot(x, off(x, 0)).p)) leaf(point(x, off(x, p)), point(x + .16f, off(x + .16f, p)), point(x + k.gap + .16f, off(x + k.gap, q)), point(x + k.gap, off(x + k.gap, q)));
+            }
+          }
+          if (k.kind == 3)
+            for (float x = u0 + 2; x < u1 - 1; x += 5) {
+              bool way = false;  // room for a driveway
+              for (float e : {-3.f, 0.f, 3.f}) {
+                const vec3 g = spot(x + e, sg * (r.hw + 1.4f)).p;
+                way |= Town::low(gTown.at(g.x, g.z)) && gTown.at(g.x, g.z) != TC_DECK;
+              }
+              const TownRun q = spot(x, off(x, k.gap * .5f));
+              if (!way && here_(q.p)) prop(PR_FLEX, q.p, 0);
+            }
+          const float mid_ = k.gap + k.w * .5f;
+          for (float x = 9; x < x1 - x0 - 6; x += 80) {
+            const float y = on ? x0 + x : x1 - x;
+            sign(y, off(y, mid_), on);
+          }
+          Y = Y0;
+        }
+      }
+      if (r.rank > 4) return;
       // ---- between the two directions: yellow ----
       if (r.back && r.fwd) {
         const auto &R = l.cut[0][0], &Q = l.cut[1][0];  // where the lanes begin to the right and to the left of it
@@ -613,10 +685,10 @@
             for (float s : {-1.f, 1.f}) broken(x0, x1, 9, .11f, Y_, [&](size_t k) { return s > 0 ? R[k] - .26f : Q[k] + .26f; }, wide);
         }
       }
-      if (r.yellow && !l.rim[1].empty()) strip(x0, x1, .12f, Y_, [&](size_t k) { return l.rim[1][k]; });  // against the traffic coming the other way
+      if (r.yellow && !r.bike[1].kind && !l.rim[1].empty()) strip(x0, x1, .12f, Y_, [&](size_t k) { return l.rim[1][k]; });  // against the traffic coming the other way
       if (r.rank < 2 || (!r.town() && (r.rank <= 3 || r.spd > 16))) {
-        if (!l.rim[0].empty()) strip(x0, x1, .12f, W_, [&](size_t k) { return l.rim[0][k]; });
-        if (!r.yellow && !l.rim[1].empty()) strip(x0, x1, .12f, r.back ? W_ : Y_, [&](size_t k) { return l.rim[1][k]; });
+        if (!l.rim[0].empty() && !r.bike[0].kind) strip(x0, x1, .12f, W_, [&](size_t k) { return l.rim[0][k]; });
+        if (!r.yellow && !r.bike[1].kind && !l.rim[1].empty()) strip(x0, x1, .12f, r.back ? W_ : Y_, [&](size_t k) { return l.rim[1][k]; });
       }
       // ---- between lanes of one direction: white, unbroken for the last metres before a light ----
       for (int d = 0; d < 2; d++) {

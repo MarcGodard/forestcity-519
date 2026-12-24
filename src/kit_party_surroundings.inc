@@ -311,6 +311,18 @@
         solid(SOL_CYL, {0, 0, 0}, {.27f, 0, .27f}, 0, 0, 1, 1, SF_WOOD, true);
         break;
       }
+      case PR_FLEX: {
+        MB m = mb();
+        m.st = S(0x1c1c1e, M_RUBBER, .9f);
+        m.cyl({0, 0, 0}, {0, .04f, 0}, .11f, .1f, 8, true);
+        m.st = S(0xe8e8e2, M_PLAIN, .6f);
+        m.cyl({0, .04f, 0}, {0, .9f, 0}, .042f, .04f, 8, true);
+        m.st = S(0xf4f4f0, M_PLAIN, .2f, .05f);
+        m.cyl({0, .62f, 0}, {0, .7f, 0}, .046f, .046f, 8);
+        m.cyl({0, .76f, 0}, {0, .84f, 0}, .046f, .046f, 8);
+        solid(SOL_CYL, {0, 0, 0}, {.045f, 0, .045f}, 0, 0, .9f, .9f, SF_WOOD, true);
+        break;
+      }
       case PR_DEADEND:
       case PR_NOEXIT:
       case PR_SHUTAHEAD:

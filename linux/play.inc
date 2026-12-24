@@ -1236,6 +1236,24 @@ struct Take {
             was[k] = before;
           }
           if (i % 30 == 0) {
+            static int by, in_, rides, home, there;  // beside a bicycle lane, a wheel in it; on bicycles where there is one, those in it, and all of them
+            if (i == (int)(c.a * 60)) by = in_ = rides = home = there = 0;
+            for (const auto &a : traffic.ag) {
+              if (!a.on || a.st != Traffic::T_DRIVE || len(flat(a.p - hero.p)) > 250) continue;
+              there += a.kind == VK_BMX;
+              const Lane &l = gMap.lane[a.plan[0]];
+              const TownRoad *r = townOf(l);
+              if (!r || l.right >= 0 || !r->bike[l.against].kind) continue;
+              const float x = r->hw - gMap.aside(a.plan[0], a.s) - a.lat;  // from him to the kerb
+              if (a.kind == VK_BMX)
+                rides++, home += x < r->bike[l.against].w;
+              else {
+                const bool on = x - VEH[a.kind].half.z < r->taken(l.against) - .15f;
+                by++, in_ += on;
+                if (on && VEH[a.kind].cls == VC_CAR && i % 60 == 0) fprintf(stderr, "flow: t %.1f %s in the bicycle lane at %.0f %.0f, lat %.1f to %.1f, halt %d, s %.0f of %.0f, foe %d\n", t, VEH[a.kind].name, a.p.x, a.p.z, a.lat, a.latT, a.halt, a.s, l.len, a.foe);
+              }
+            }
+            if (i % 600 == 0) fprintf(stderr, "flow: beside a bicycle lane %d times, in it %d; on bicycles there %d, in it %d, everywhere %d\n", by, in_, rides, home, there);
             int n_ = 0, slow = 0, hit = 0;
             float v = 0;
             for (auto &a : traffic.ag)

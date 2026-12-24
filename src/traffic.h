@@ -291,12 +291,13 @@ inline void Traffic::townSpots() {
     spot.push_back(o);
   };
   for (auto &r : gTown.road) {
-    if (!r.town() || r.high() || r.rank < 5 || r.hw < 4 || r.fwd + r.back > 2) continue;
+    if (!r.town() || r.high() || r.rank < 5 || r.cars() < 4 || r.fwd + r.back > 2) continue;
     const Kit::Way w(r.p);
     for (float s = gMap.node[r.n0].rx + 14; s < w.len_ - gMap.node[r.n1].rx - 14; s += r.core() ? 7.f : 13.f)
       if (q.chance(r.core() ? .5f : .16f)) {
         vec3 d, c = w.at(s, &d);
         const float side = q.chance(.5f) ? 1.f : -1.f;
+        if (r.bike[side < 0].kind) continue;
         put(flat(c) + vec3{-d.z, 0, d.x} * (side * (r.hw - 1.05f)), atan2f(d.z * side, d.x * side));
       }
   }
@@ -638,6 +639,8 @@ inline float Traffic::density(int id) const {
   if (l.spd > 16) k = std::min(k, 3.4f);
   return k * day * .01f * geo[id].ease;
 }
+// Of the lane l: the road of the pack it runs along, or none.
+static const TownRoad *townOf(const Lane &l) { return gTown.on && !l.link && l.road >= 0 && l.road < (int)gTown.road.size() ? &gTown.road[l.road] : nullptr; }
 inline int Traffic::kindFor(int id) {
   const Lane &l = gMap.lane[id];
   const Road &q = gMap.road[l.road];
@@ -666,6 +669,7 @@ inline int Traffic::kindFor(int id) {
   if (ds == DS_MIDTOWN) w[VK_LIMO] *= 2.2f;
   if (ds == DS_GARMENT && work) w[VK_VAN] *= 2, w[VK_TRUCK] *= 2;
   if (fast || q.kind == RK_BRIDGE) w[VK_BMX] = 0, w[VK_SCOOTER] = 0, w[VK_CAB] *= .7f, w[VK_SEDAN] *= gTown.on ? 1.f : 1.5f;
+  if (const TownRoad *t = townOf(l); t && t->bike[l.against].kind) w[VK_BMX] = l.right >= 0 || night ? 0 : 7;  // the lane for them is beside the outermost one
   if (std::string(q.name) == "EAST RIVER DR") w[VK_TRUCK] = w[VK_BUS] = 0;
   if (hero.heat > 0) w[VK_POLICE] = 0;
   const bool low = gTown.on && l.road >= 0 && l.road < (int)gTown.road.size() && gTown.road[l.road].low;
@@ -760,6 +764,7 @@ inline bool Traffic::put(int id, float s, bool open) {
   if (kind == VK_SPORTBIKE || kind == VK_CHOPPER) a.A = 3.6f, a.head = .7f, a.pace += .15f;
   if (sp.cls != VC_CAR) a.s0 = 1.2f;
   a.v = std::min(go, l.spd * a.pace);
+  a.lat = a.latT = a.home = homeOf(a);
   a.odo = r.r(0, 50);
   a.mindT = r.f();
   stand(a);
@@ -1656,8 +1661,29 @@ inline int Traffic::bump(const Agent &a) const {
   }
   return -1;
 }
+// A bicycle keeps to the lane for those where there is one beside its own.
+inline float Traffic::homeOf(const Agent &a) const {
+  const bool on = !gMap.lane[a.plan[0]].link;
+  if (a.kind != VK_BMX || (!on && (a.plan[1] < 0 || !geo[a.plan[0]].line))) return 0;
+  const int id = a.plan[on ? 0 : 1];
+  const Lane &l = gMap.lane[id];
+  const TownRoad *r = townOf(l);
+  if (!r || l.right >= 0 || !r->bike[l.against].kind) return 0;
+  const TownRoad::Bike &b = r->bike[l.against];
+  return std::max(0.f, r->hw - b.w * .5f - gMap.aside(id, on ? a.s : 0));
+}
+// How far he pulls over to stop there: as he wants, but not into a bicycle lane.
+inline float Traffic::kerbRoom(const Agent &a, int lane, float s, float want) const {
+  const Lane &l = gMap.lane[lane];
+  const TownRoad *r = townOf(l);
+  return r && r->bike[l.against].kind ? clampf(r->hw - r->taken(l.against) - gMap.aside(lane, s) - VEH[a.kind].half.z - .1f, 0, want) : want;
+}
 inline void Traffic::think(int i) {
   Agent &a = ag[i];
+  if (const float to = homeOf(a); to != a.home) {
+    if (fabsf(a.latT - a.home) < .01f) a.latT = to;
+    a.home = to;
+  }
   const VehSpec &sp = VEH[a.kind];
   const Lane &l = gMap.lane[a.plan[0]];
   const Geo &g = geo[a.plan[0]];
@@ -1760,17 +1786,23 @@ inline void Traffic::think(int i) {
   const float need = v * v / 7 + 5;
   if (h.d < std::min(need + 9, 26.f) && h.who != foe && (h.who >= 1000 || ag[h.who].halt || two || a.wait > 4)) {  // go round it?
     const Road &rd = gMap.road[l.road];
-    const float mid_ = gMap.aside(a.plan[0], a.s), curb = rd.hw - (rd.kind == RK_BRIDGE || l.spd > 16 ? .5f : 2.35f),
+    const TownRoad *tr = townOf(l);
+    const auto edge = [&](int side) {  // how far out he may go: not among parked cars, nor into a bicycle lane unless he rides there
+      const float w = tr ? tr->taken(side) : 0;
+      return rd.hw - (a.home > 0 ? .25f : w > 0 ? w : rd.kind == RK_BRIDGE || l.spd > 16 ? .5f : 2.35f);
+    };
+    const float mid_ = gMap.aside(a.plan[0], a.s), curb = edge(l.against),
                 right = l.right >= 0 ? 2.1f : std::max(0.f, curb - mid_ - sp.half.z),
                 left = l.left >= 0       ? 2.1f
-                       : rd.back.empty() ? std::max(0.f, curb + mid_ - sp.half.z)
+                       : rd.back.empty() ? std::max(0.f, edge(1) + mid_ - sp.half.z)
                                          : std::max(0.f, mid_ - sp.half.z - .2f);
     float bestD = h.d + 5, bl = a.latT;
     const float wide = std::max(1.75f, sp.half.z + .9f);
     for (float q : {.55f, -.55f, 1.05f, -1.05f, wide, -wide}) {
-      if (q > right || -q > left || (!two && a.wait < 1.2f && v > 1 && fabsf(q) > 1.3f)) continue;
+      q += a.home;
+      if (q > right || -q > left || (!two && a.wait < 1.2f && v > 1 && fabsf(q - a.home) > 1.3f)) continue;
       Hit e = probe(a, q, a.wait > 8 ? .08f : .16f);
-      if (e.d > bestD + fabsf(q) * 2) bestD = e.d, bl = q, h = e;
+      if (e.d > bestD + fabsf(q - a.home) * 2) bestD = e.d, bl = q, h = e;
     }
     if (!rd.back.empty() && l.left < 0 && !l.bay && a.wait > 6 && !l.link && end > 24 && l.phase >= 0) {
       const float q = -2 * mid_;
@@ -1782,8 +1814,8 @@ inline void Traffic::think(int i) {
     else
       h = probe(a, a.latT, slim);  // he stays where he is, so what is there counts
     a.mindT = std::min(a.mindT, 0.f);
-  } else if (a.latT != 0 && a.halt == H_NONE && a.way <= 0 && a.mindT <= 0 && h.d > 9 && probe(a, 0, .2f).d > std::min(need + 9, 26.f) && !coming(a, a.plan[0], a.s, a.lat, 0))
-    a.latT = 0;
+  } else if (a.latT != a.home && a.halt == H_NONE && a.way <= 0 && a.mindT <= 0 && h.d > 9 && probe(a, a.home, .2f).d > std::min(need + 9, 26.f) && !coming(a, a.plan[0], a.s, a.lat, a.home))
+    a.latT = a.home;
   if (a.blind && a.latT == 0 && fabsf(a.lat) > 1.2f && fabsf(a.lat) < 2.4f && coming(a, a.plan[0], a.s, a.lat, 0)) a.latT = sgn(a.lat) * 2, blow(a, .5f);  // one who did not look sees him now, half way over
   a.shut = fabsf(a.latT - a.lat) > .12f && beside(a, a.latT) >= 0;
   // (in front of something that will not move, room enough to steer round it is kept)
@@ -2159,6 +2191,7 @@ inline void Traffic::ponder(int i, float dt) {
             a.haltS = std::min(s + VEH[a.kind].axF * .6f, q.len - (gMap.node[q.n1].rx < 1 ? .5f : 7));
             a.haltT = r.r(7, 13);
             a.haltLat = std::max(0.f, gMap.road[q.road].hw - gMap.aside(id, a.haltS) - 1.27f - .45f);
+            if (const TownRoad *t = townOf(q); t && t->bike[q.against].kind == 3) a.haltLat = kerbRoom(a, id, a.haltS, a.haltLat);  // over a painted line he does go to his stop
             break;
           }
       }
@@ -2170,7 +2203,7 @@ inline void Traffic::ponder(int i, float dt) {
       if (a.haltS > l.len - 15)
         a.halt = H_NONE, a.haltLane = -1;
       else
-        a.haltT = r.r(4, 9), a.haltLat = l.phase == 1 ? .32f : .9f, a.vacant = !a.vacant;
+        a.haltT = r.r(4, 9), a.haltLat = kerbRoom(a, a.plan[0], a.haltS, l.phase == 1 ? .32f : .9f), a.vacant = !a.vacant;
     } else if ((a.kind == VK_VAN || (a.kind == VK_TRUCK && !ploughs(a.kind, a.col))) && !walls && l.right < 0 && l.left >= 0 && l.spd < 16 && a.age > 5 && gEnv.hour > 6 && gEnv.hour < 21 &&
                r.chance(.028f * dt / .27f)) {
       int n = 0;
@@ -2181,7 +2214,7 @@ inline void Traffic::ponder(int i, float dt) {
         a.halt = H_GOODS;
         a.haltLane = a.plan[0];
         a.haltT = r.r(25, 80);
-        a.haltLat = a.kind == VK_TRUCK ? l.phase == 1 ? .05f : .75f : l.phase == 1 ? .3f : .85f;
+        a.haltLat = kerbRoom(a, a.plan[0], a.haltS, a.kind == VK_TRUCK ? l.phase == 1 ? .05f : .75f : l.phase == 1 ? .3f : .85f);
       }
     }
   }
@@ -2303,6 +2336,7 @@ inline void Traffic::hear(vec3) {
             const bool one = l.left < 0 && l.right < 0;
             a.latT = one || l.left >= 0 ? (l.right >= 0 ? .85f : 1.0f) : -.95f;
             if (l.left >= 0 && l.right >= 0) a.latT = z < 0 ? .85f : -.85f;
+            if (a.home > 0) a.latT = a.home;
           }
       }
 }

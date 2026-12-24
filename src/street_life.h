@@ -4367,6 +4367,7 @@ struct Traffic {
     int plan[4] = {-1, -1, -1, -1}, back[2] = {-1, -1};
     float s = 0, v = 0, acc = 0, want = 0;  // plan: this lane and the next three pieces of the way. s: front axle along plan[0]. want: acceleration asked for
     vec3 F, T, p, dir{1, 0, 0};
+    float home = 0;  // where across his lane he rides when nothing is in the way: on a bicycle in the lane for those
     float lat = 0, latV = 0, latT = 0, steer = 0, odo = 0;  // front and rear axle on the road, middle of the body, heading. lat: how far the front axle is
                                                             // right of the lane's middle, latT: where it should be
     float pace = 1, head = 1.2f, s0 = 2, A = 2, off = 1,
@@ -4541,6 +4542,8 @@ struct Traffic {
   void ponder(int i, float dt);
   void move(int i, float dt);
   void stand(Agent &a);
+  float homeOf(const Agent &a) const;
+  float kerbRoom(const Agent &a, int lane, float s, float want) const;
   int beside(const Agent &a, float lat, float slack = .5f) const;  // who it is, see Ob, or -1; slack: metres more than his own length
   bool knotted(int i) const;
   int blocker(const Agent &a, int n) const;
