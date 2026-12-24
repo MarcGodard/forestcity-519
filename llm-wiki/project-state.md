@@ -157,6 +157,8 @@ cream place at Highbury and Kilally (Shaw's, nothing found about that one).
 Labatt Park (stands and field are in the game): baseball since May 1877, called the oldest ground in
 steady use in the world, Tecumseh Park until about 1937. Enough known to build: a game on a summer
 evening, a home run to hit, an old time match in the clothes of 1877 on an old London night.
+The NAC, concert club at 60 Wharncliffe Road North, 1992 to 1998, later The Drink, then Cowboys
+Ranch: a queue, a bouncer and bass through the wall, own music, invented bands. No photo yet.
 
 4. Sports to play at the real courts (before the screens by the owner's wish, 2026-12-24): hoops
    first (one ball, one player, no rules to explain), then tennis against somebody of the game,
