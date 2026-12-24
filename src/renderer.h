@@ -411,9 +411,9 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
 #endif
 #if defined(COLOUR)||defined(CUTDEPTH)
   vP=w.xyz; vUV=aUV; vId=m|int(aM.w*255.+.5)<<8|int(aM.z*255.+.5)<<16; if(m==17&&aTint.w>0.&&fract(sin(dot(floor(aTint.rgb*63.),vec3(1.,7.,31.)))*43.7)>.42) vId|=1<<24; if(aDef>.5) vId|=1<<25; if(aTint.w<-.5) vId|=1<<26;      // bit 24: this colour of car paint carries flakes; 25: the body is bent; 26: stands outdoors for good, so that snow settles on it
-#ifdef TOWN
-  if(m==12&&abs(aI0.w)+abs(aI2.w)>0.&&mod(floor(aI0.w)*7.+floor(aI2.w)*3.,15.)<.5) vId|=1<<27;      // one tree in fifteen, as redTree(): those that stand by themselves
 #endif
+#if defined(TOWN)&&defined(COLOUR)
+  if(m==12&&abs(aI0.w)+abs(aI2.w)>0.&&mod(floor(aI0.w)*7.+floor(aI2.w)*3.,15.)<.5) vId|=1<<30;      // one tree in fifteen, as redTree(): those that stand by themselves
 #endif
 #ifdef MIRROR
   gl_ClipDistance[0]=w.y-uPlane-.012;
@@ -449,11 +449,6 @@ const bool hi=false;
 const bool hi=true;
 #endif
 #define ENV(d,r) envAt(d,r,vP.y)
-#ifdef TOWN
-#define THROUGH .26
-#else
-#define THROUGH .62
-#endif
 vec4 out_(vec3 c,float a){ c=c.r+c.g+c.b<1e20?min(c,vec3(48.)):vec3(0.); return vec4(fogged(c,vP),a); }      // what leaves the shader: neither a glint near infinity nor a sliver of a triangle with no direction may get into the smaller copies of the picture. The test comes first: min() turns no number into 48 on some drivers, and those pixels shone white
 float ns(vec2 p){return texture(uNoise,p).r;}
 
@@ -814,10 +809,15 @@ void main(){
     if(leafy&&uSeas.z>.5){ alb=mix(vec3(.125,.215,.040),vec3(.170,.235,.060),old_); if(old_>.80&&h21(floor(uv)*1.7+floor(t.g*5.))>.42) alb=mix(vec3(.72,.40,.47),vec3(.74,.68,.66),step(.5,t.g)); }      // the reddest ones flower
     if(leafy&&uSeas.w>.5) alb=vec3(.105,.082,.066);
 #ifdef TOWN
-    if(leafy&&((vId>>27&1)!=0||abs(par-.55)<.02||abs(par-.05)<.02)&&uSeas.w<.5) alb=vec3(.060,.018,.024),hue=0.;      // the dark red maple of every other street, see redTree()
+    if(leafy&&((vId>>30&1)!=0||abs(par-.55)<.02||abs(par-.05)<.02)&&uSeas.w<.5) alb=vec3(.060,.018,.024),hue=0.;      // the dark red maple of every other street, see redTree()
     if(par<.75) sh*=mix(.60,1.,smoothstep(.15,1.05,length(vN.xyz)))*mix(.66,1.,smoothstep(-.75,.45,vN.y));      // little light gets into a crown or under it
 #endif
     alb=desat(alb,.86)*mix(vec3(1.),vec3(1.22,.96,.62),hue*(1.-.6*max(uSeas.y,uSeas.z)))*sh*(.60+.62*t.b); if(uSeas.x>0.) alb=mix(alb,vec3(.62,.66,.72),uSeas.x*(leafy?.30*smoothstep(.45,.75,t.r)*smoothstep(-.2,.5,vN.y):.75*smoothstep(.45,.8,N.y))); N=normalize(vN.xyz+vec3(0,.25,0)+V*.6*max(1.-length(vN.xyz),0.)); wrap=.45; rough=.72; spec=.03; alb*=mix(1.,.8,uWet);
+#ifdef TOWN
+#define THROUGH .26
+#else
+#define THROUGH .62
+#endif
     float back=max(dot(-N,uSun),0.)*.55+pow(max(dot(-V,uSun),0.),4.)*.8; if(uSunCol.g>.002) emi+=alb*vec3(1.05,1.,.55)*uSunCol*back*shadowAt(vP+uSun*.35,uSun)*THROUGH;      // the sun shining through
   } else {                                         // chain link
     vec2 g=vec2(uv.x+uv.y,uv.x-uv.y)/.085; vec2 f=abs(fract(g)-.5); float d=.5-max(f.x,f.y); float k=fw/.085; alpha=mix(1.-smoothstep(.10,.10+k*1.4,d),.36,smoothstep(.5,1.4,k)); if(alpha<.06) discard; metal=.7; rough=.45;

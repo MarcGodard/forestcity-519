@@ -1748,9 +1748,9 @@
       }
     }
   }
-  static bool redTree(vec2 p) {  // a dark red maple: one in fifteen, by its place alone
+  static bool redTree(vec2 p) {  // a dark red maple: one in fifteen, by its place alone. People plant them: none in a wood
     const float k = floorf(p.x) * 7 + floorf(p.y) * 3;
-    return k - 15 * floorf(k / 15) < .5f;
+    return k - 15 * floorf(k / 15) < .5f && gTown.at(p.x, p.y) != TC_WOOD;
   }
   void townTrees(const TownTile &t, bool fine) {
     static const unsigned leaf[] = {0xb8862a, 0x8a5a24, 0x6a7a30, 0xa84a22, 0x5a7034};  // October
@@ -2042,11 +2042,14 @@
       for (float x = gTown.x0; x < gTown.x1; x += C) {
         vec3 c{0, 0, 0};
         for (int j = 2; j < k; j += 5)
-          for (int i = 2; i < k; i += 5) c += townGround(gTown.rough(x + i * 8, z + j * 8)).col;
+          for (int i = 2; i < k; i += 5) {
+            const Finish f = townGround(gTown.rough(x + i * 8, z + j * 8));
+            c += f.mat == M_GRASS ? f.col * vec3{.60f, .60f, .52f} : f.col;  // as dark as the shader makes a lawn near by
+          }
         m.st = S(c * (1 / 9.f), M_PLAIN, .95f);
         sheet(x, z, x + C, z + C);
       }
-    m.st = S(0x747c48, M_PLAIN, .95f);
+    m.st = S(0x464b26, M_PLAIN, .95f);
     const float E = 5000;
     for (float x = gTown.x0; x < gTown.x1; x += C) sheet(x, gTown.z0 - E, x + C, gTown.z0), sheet(x, gTown.z1, x + C, gTown.z1 + E);
     for (float z = gTown.z0; z < gTown.z1; z += C) sheet(gTown.x0 - E, z, gTown.x0, z + C), sheet(gTown.x1, z, gTown.x1 + E, z + C);
