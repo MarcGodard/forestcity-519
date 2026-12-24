@@ -1358,7 +1358,7 @@ void Saves::apply(const SaveData &d) {
     if (d.list >> q.kind & 1) M.wanted.push_back(q.kind);
   if (M.gift.i >= 0 && cars.v[M.gift.i].on && cars.v[M.gift.i].gen == M.gift.gen) cars.remove(M.gift.i);
   M.gift = Missions::Slot();
-  M.owns = d.rides;
+  M.owns = d.rides, M.bought_.clear();
   M.pick = d.rides.empty() ? 0 : (size_t)d.pick;
   M.garage = d.rides.empty() ? (int)VK_SPORT : d.rides[M.pick].first;
   M.garageCol = d.rides.empty() ? 0xd8201a : d.rides[M.pick].second;

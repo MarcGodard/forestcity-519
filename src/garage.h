@@ -11,6 +11,7 @@ struct Garages {
   std::vector<std::vector<float>> up;  // how far each door is open, 0..1
   int at = -1;                         // where a car is being seen to
   uint32_t gen = 0, done = 0;          // which one; the last that was
+  long due = 0;                        // paid when the work is done
   float t = 0, look = 0;
   int struck = 0;
   static constexpr float WORK = 6;  // seconds
@@ -28,14 +29,26 @@ struct Garages {
   static bool hurt(const Vehicle &c) { return c.health < .98f || c.dent >= 0 || c.broken; }
   static vec3 in(const Kit::Garage &g, const Kit::Garage::Bay &b, vec3 p) { return qrot(qaxis({0, 1, 0}, b.yaw), p - g.at(b.mid)); }  // x: out of the door
 
+  // Out of hours a door stays up while he is in there or under it, while his car is, and while any car stands in the doorway.
+  static bool held(const Kit::Garage &g, const Kit::Garage::Bay &b, bool up_) {
+    const vec3 l = in(g, b, hero.p);
+    if (l.x < (up_ ? 3 : -.2f) && l.x > -b.deep - 1 && fabsf(l.z) < b.w * .5f + .4f && fabsf(l.y) < 4) return true;
+    const vec3 out = yawDir(b.yaw), side{-out.z, 0, out.x};
+    for (auto &c : cars.v) {
+      if (!c.on) continue;
+      const vec3 q = in(g, b, c.p), h = c.s().half;
+      const float x = fabsf(dot(c.fwd(), out)) * h.x + fabsf(dot(c.right(), out)) * h.z, z = fabsf(dot(c.fwd(), side)) * h.x + fabsf(dot(c.right(), side)) * h.z;
+      if (fabsf(q.y) > 4 || fabsf(q.z) > b.w * .5f + z || q.x - x > .3f || q.x < -b.deep - 1) continue;
+      if (q.x + x > -.3f || c.his) return true;
+    }
+    return false;
+  }
   void doors(const Kit::Garage &g, std::vector<float> &u, float dt) {
     const bool day = open(g);
     look -= dt;
     for (size_t i = 0; i < g.bay.size(); i++) {
       const auto &b = g.bay[i];
-      const vec3 l = in(g, b, hero.p);
-      const bool inside = l.x < (u[i] > .5f ? 3 : -.2f) && l.x > -b.deep - 1 && fabsf(l.z) < b.w * .5f + 2 && fabsf(l.y) < 4;
-      const bool want = day || inside;
+      const bool want = day || held(g, b, u[i] > .5f);
       if (want != (u[i] > .5f) && len(flat(hero.p - g.p)) < 60 && (u[i] == 0 || u[i] == 1)) snd.play(SX_SHUTTER, .35f, 0, .9f);
       u[i] = clampf(u[i] + (want ? dt : -dt) / 1.6f, 0, 1);
     }
@@ -62,7 +75,7 @@ struct Garages {
     }
     for (size_t i = 0; i < all.size(); i++) {
       if (len2(flat(all[i].p - hero.p)) > 250 * 250) {
-        for (float &u : up[i]) u = open(all[i]);
+        for (size_t k = 0; k < up[i].size(); k++) up[i][k] = open(all[i]) || held(all[i], all[i].bay[k], true);
         continue;
       }
       doors(all[i], up[i], dt);
@@ -93,30 +106,34 @@ struct Garages {
     const vec3 l = in(g, *b, c->p);
     const bool inside = l.x < .4f && l.x > -b->deep - .5f && fabsf(l.z) < b->w * .5f, big = c->s().half.x > b->deep * .5f - .1f || c->s().half.z * 2 > b->w - .3f, wait = l.x > 0 && l.x < 9 && fabsf(l.z) < 3;
     if (hero.heat > 0) return say(name + ": sorry, not with the police behind you.");
-    if (c->gen == done) return;
-    if (c->stolen && !c->mission && !missions.his(*c)) return say(name + ": sorry, we only work on a customer's own car.");
-    if (big && !wait) return;
-    if (!big && !inside) return say(hurt(*c) ? name + ": drive into the open bay." : name + ": nothing to fix on that one.");
+    // Only what he has bought: whatever else he drives was somebody's, also under new paint. Nothing of the police.
+    if (c->wails() || !missions.his(*c)) return say(name + ": sorry, we only work on a customer's own car.");
     if (c->wrecked) return say(name + ": sorry, that one is past repair.");
-    if (!hurt(*c)) return say(name + ": nothing to fix on that one. No charge.");
+    if (c->fireT > 0 || c->burn > 0) return say(name + ": sorry, not while it is on fire. Please get out!");
+    if (!hurt(*c)) return c->gen == done ? void() : say(name + ": nothing to fix on that one. No charge.");
+    if (big && !wait) return say(name + ": too long for the bay. Stop right before the open door.");
+    if (!big && !inside) return say(name + ": drive into the open bay.");
     if (len(c->v) > 1) return;
     const long d = price(*c);
     say("E: repair the car, $" + commas(d) + " with tax  (" + name + ")");
     if (!gKeys.act) return;
     gKeys.act = false;
-    if (!places.spend(d)) return;
-    at = i, gen = c->gen, t = 0, struck = 0;
+    if (hero.cash < d) return void(places.spend(d));  // says what he lacks
+    at = i, due = d, gen = c->gen, t = 0, struck = 0;
   }
   void work(float dt) {
     Vehicle *c = hero.veh >= 0 ? &cars.v[hero.veh] : nullptr;
     const Kit::Garage &g = Kit::garages()[at];
     t += dt;
-    if (!c || c->gen != gen) return void(at = -1);  // he has got out: the money is paid, and he is a strange man
+    if (!c || c->gen != gen || hero.hp <= 0 || hero.busted || c->fireT > 0) return void(at = -1);  // nothing done, nothing paid
     c->v = c->w = {0, 0, 0};
     c->in = VehCtl(), c->in.brk = 1;
     if (const int k = (int)((t - 1.2f) / .55f); t > 1.2f && k != struck && t < WORK - 1.4f) struck = k, snd.play(k % 3 ? SX_CLANK : SX_HAMMER, .4f, 0, .9f + .1f * (k % 4)), k % 3 ? (void)0 : fx.sparks(c->at({(k & 1 ? 1.f : -1.f) * c->s().half.x, .35f, c->s().half.z}), {0, 1, 0}, 6);
     gDash.hint(std::string(g.k->get("map")) + ": working on it.", .2f);
-    if (t > WORK * .6f && hurt(*c)) Places::mend(*c);
+    if (t > WORK * .6f && due) {
+      if (!places.spend(due)) return void(at = -1);
+      Places::mend(*c), due = 0;
+    }
     if (t < WORK) return;
     snd.play(SX_BELL, .5f);
     gDash.say("READY TO GO", std::string(g.k->get("map")) + ": all fixed. Drive safely.", 0x6ab0ff, 3);

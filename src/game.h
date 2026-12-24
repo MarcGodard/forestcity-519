@@ -237,7 +237,7 @@ struct Game {
   // One 120 Hz step of the whole world.
   void tick(bool control) {
     Input none;
-    const Input &k = control && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) ? in : none;
+    const Input &k = control && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) && !garages.busy() ? in : none;
     static double clock = 0;
     if ((float)clock != gTime) clock = gTime;
     clock += DT;

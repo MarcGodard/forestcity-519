@@ -50,6 +50,11 @@
     }();
     return all;
   }
+  static bool honest(vec3 p) {  // so near a real garage nobody's crime begins
+    for (auto &g : garages())
+      if (const vec3 d = g.p - p; d.x * d.x + d.z * d.z < 150 * 150) return true;
+    return false;
+  }
   void townGarage(const mat4 &X, const TownLook &k, bool fine) {
     const float w = k.num("w", 17), d = k.num("d", 7), E = k.num("eave", 3.1f), rise = k.num("rise", 4), dh = k.num("doorh", 2.7f), t = .22f;
     const Finish W_ = S(k.ink("wall", 0xe8e6e0), M_PLAIN, .85f), dark = S(k.ink("trim", 0x24262a), M_PLAIN, .6f), roof = S(k.ink("roofcol", 0x6a2420), M_ROOF, .9f), in = S(0xd4d2ca, M_PLAIN, .9f),

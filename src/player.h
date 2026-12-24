@@ -4215,9 +4215,7 @@ void Police::crooks() {
   float yaw;
   if (room() < 6 || !spot(80, 135, 0, p, yaw)) return;
   vec3 f = yawDir(yaw), b = p - f * 17.f;
-  if (cars.nearest(b, 5) >= 0 || !tileReady(b) || !::unseen(b, 60)) return;
-  for (auto &g : Kit::garages())
-    if (len(flat(g.p - p)) < 150) return;  // not from the door of an honest business
+  if (cars.nearest(b, 5) >= 0 || !tileReady(b) || !::unseen(b, 60) || Kit::honest(p)) return;
   for (float s = 12; s < 60; s += 12)  // not into a queue
     if (const int q = cars.nearest(p + f * s, 7); q >= 0 && len(cars.v[q].v) < 3) return;
   static const int K[] = {VK_MUSCLE, VK_SEDAN, VK_SPORT, VK_VAN};

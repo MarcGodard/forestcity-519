@@ -35,7 +35,7 @@
 //   tour  tries every way through every house for sale
 //   drives  every car at every house of the city: how many, and how many of them touch a wall or each other
 //   cruise=v  takes the vehicle he sits in along the lanes at v m/s, straight on where it can (give a span)
-//   spare  puts his vehicle on the nearest drive whose car is out    hour=h  sets the clock
+//   spare  puts his vehicle on the nearest drive whose car is out    hour=h,d  sets the clock, d days later
 //   parked  tells of every parked car that appears or vanishes in the picture, and in all (give a span)
 //   me  the slip angle of his own car    springs  how it lies on them, and its side grip (give a span)
 //   sight=1  where the gun of his tank points: how far off, how high, into which vehicle (give a span)    wreck=1  blows up the last thing put    refill=1  empty parking places fill again at once
@@ -47,7 +47,7 @@
 //   flow  how the traffic within 250 m gets on, every ten seconds and in all (give a span)    snow  what lies under him or his wheels, five times a second (give a span)
 //   kerb=h,m  m before the nearest kerb with h m of ploughed snow on it, square to it    lawn=m  at the edge of so much open grass, facing east
 //   plow=m,r  m ahead of the nearest snowplow and r to its right, looking back at it (from behind when m is below 0)
-//   own=h  the car he sits in is his by right, h: how sound it is, 0 to 1
+//   own=h,s  the car he sits in is his by right, h: how sound it is, 0 to 1, s: seconds it has been on fire    honest=1  how near anything shady comes to a real garage
 //   up  looks at the police helicopter and tells about it (give a span)
 //   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
 //   odds  what the casino pays back
@@ -288,7 +288,7 @@ struct Take {
       player.toFoot(onLand(q + d * n[0] + vec3{0, 1, 0}), atan2f(-d.z, -d.x));
       mcam.yaw = cam.yaw = hero.yaw;
     } else if (c.what == "hour") {
-      gEnv.hour = n[0];
+      gEnv.hour = n[0], gEnv.day += (int)n[1];
     } else if (c.what == "spare") {
       const Traffic::Spot *b = nullptr;
       for (int i : traffic.near_)
@@ -916,9 +916,34 @@ struct Take {
       const int was = hero.weapon;
       game.in.wheel = n[0], player.turnedT = 0, player.arms(game.in, 0), game.in.wheel = 0;
       fprintf(stderr, "notch: weapon %d to %d\n", was, hero.weapon);
+    } else if (c.what == "honest") {  // what is shady, and how near it comes to a real garage
+      float best = 1e9f;
+      std::string who;
+      const auto see = [&](vec3 p, const std::string &s) {
+        for (auto &g : Kit::garages())
+          if (const float d = len(flat(p - g.p)); d < best) best = d, who = s;
+      };
+      const auto tell = [&](const char *what) { fprintf(stderr, "honest: nearest %s %s, %.0f m\n", what, who.c_str(), best), best = 1e9f, who.clear(); };
+      for (auto &q : SPRAY) see(q.p, q.name);
+      tell("spray shop");
+      for (auto &q : PICKS) see(q.p, std::to_string(q.kind));
+      see(STALL[0].p, STALL[0].name), see(MOTORS.p, MOTORS.name), see(WANTED.p, WANTED.name);
+      tell("weapon or dealer");
+      for (int m = 0; m < DEF_N; m++) see(DEF[m].at, DEF[m].name);
+      tell("story job");
+      for (auto &q : RACES)
+        if (!q.gate.empty()) see(q.gate[0], q.name);
+      tell("start of a race");
+      for (auto &q : RACES)
+        for (vec3 g : q.gate) see(g, q.name);
+      tell("gate of a race");
+      const Vehicle *v = missions.cur == Missions::VIGIL ? missions.veh(0) : nullptr;
+      if (v) see(v->p, v->name()), tell("suspect");
+      else fprintf(stderr, "honest: no suspect\n");
+      if (hero.veh >= 0) fprintf(stderr, "honest: the car he sits in is %s\n", missions.his(cars.v[hero.veh]) ? "his" : "somebody's");
     } else if (c.what == "own" && hero.veh >= 0) {
       Vehicle &v = cars.v[hero.veh];
-      missions.bought_.push_back(v.gen), v.health = n[0] > 0 ? n[0] : v.health;
+      missions.bought_.push_back(v.gen), v.health = n[0] > 0 ? n[0] : v.health, v.fireT = n[1];
     } else if (c.what == "cash") {
       hero.cash = (long)n[0];
     } else if (c.what == "shop") {  // n[1] m from its door, in the car he drives or on foot

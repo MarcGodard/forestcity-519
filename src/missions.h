@@ -2733,7 +2733,7 @@ void Missions::vigil(float dt) {
         if (gMap.lane[l].link || gMap.lane[l].len < 30) continue;
         vec3 d, p = gMap.at(l, gMap.lane[l].len * .5f, &d);
         float D = len(p - hero.p);
-        if (D < 60 || D > 135 || cars.nearest(p, 6) >= 0) continue;
+        if (D < 60 || D > 135 || cars.nearest(p, 6) >= 0 || Kit::honest(p)) continue;
         static const int kd[] = {VK_SEDAN, VK_COMPACT, VK_MUSCLE, VK_VAN, VK_SUV, VK_SPORT};
         if (Vehicle *q = need(0, kd[r.i(6)], p + vec3{0, .5f, 0}, atan2f(d.z, d.x))) {
           q->driver = DR_GANG;
