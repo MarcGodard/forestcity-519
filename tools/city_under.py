@@ -199,7 +199,7 @@ def plan(nodes, roads, R, known):
             for k in w:
                 for t in np.arange(0, L[k].length, 4):
                     e = L[k].interpolate(t); s_ = P.project(e)
-                    if 2 < s_ < P.length - 2 and lid[0] - 30 < s_ + a < lid[1] + 30: half = max(half, P.distance(e) + roads[k]["hw"])
+                    if 2 < s_ < P.length - 2 and (open_ or lid[0] - 30 < s_ + a < lid[1] + 30): half = max(half, P.distance(e) + roads[k]["hw"] + roads[k].get("edge", 0))
         o.append(Cut(P, half + .15, (lid[0] - a, lid[1] - a), [k for _, w, _ in halves for k in w], [(k, u - a, v - a) for k, u, v in over], known(r["dip"][0])))
         o[-1].tr = [t - a for t in tr]
     return o
