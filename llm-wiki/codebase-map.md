@@ -110,7 +110,7 @@ Trust the files over this table when they disagree.
 | `kit_plant.inc` | gate and water tower, and the keys of things a city's file can place: `vehicle` (tank, lav), `map` (name on the big map), `say` (a line on coming near) |
 | `kit_casino.inc` | the casino's hall: where each machine and table stands (also for `casino.h`), carpet, bar, lounge |
 | `kit_rail.inc` | railways: track, banks, plate bridges, level crossings, the low bridge on Talbot Street with its signs |
-| `kit_under.inc` | walls, railings, lid, piers and lamps of the cuts of `src/underpass.h`; `townBore()`: the cutting of a railway |
+| `kit_under.inc` | walls, railings, lid, piers and lamps of the cuts of `src/underpass.h`; `townBore()`: the cutting of a railway, and walls between two streets |
 | `kit_church.inc` | churches to walk into: plan (doors, room), cutting them out of the outside, benches, altar, glass; keeps hedges off their doors |
 | `kit_ground.inc` | ground floor and sign of any shop in a city pack: where doors and windows are, recess, arches, boards, letters, hanging signs, marquee; values come from the front or from a common look ("looks" in its JSON). Top comment lists the keys |
 | `kit_parts.inc` | parts one front may take by a key, wall, sign and pavement: window heads, corner stones, stairs, balconies, emblems, second lines, flags, tubs, patios, folding gates, painted murals. Top comment lists the keys and the typefaces |
@@ -142,10 +142,10 @@ Trust the files over this table when they disagree.
 |---|---|
 | `tools/city_fetch.py` | download OpenStreetMap data into `citydata/<name>/` |
 | `tools/city_open.py` | fetch a city's own open-data layers (ArcGIS) |
-| `tools/city_levels.py` | heights of street and track at railway bridges out of the federal lidar model, once, into `tools/cities/<name>.levels.json`; the baker takes both from there |
+| `tools/city_levels.py` | heights of street and track at railway bridges, and of walls between streets, out of the federal lidar model, once, into `tools/cities/<name>.levels.json`; the baker takes both from there |
 | `tools/city_hills.py` | heights of land and water from a city's contour lines, used by the baker |
 | `tools/city_rail.py` | heights of the railway tracks, their banks, bridges and crossings, used by the baker |
-| `tools/city_under.py` | streets mapped as tunnels under a track: the cut they go down in; tracks mapped as tunnels under a street (`Bore`): the cutting, and the street raised over it. Used by the baker |
+| `tools/city_under.py` | streets mapped as tunnels under a track: the cut they go down in; tracks mapped as tunnels under a street (`Bore`): the cutting, and the street raised over it; banks between two streets that a wall holds (`Wall`, "walls" in the city's file). Used by the baker |
 | `tools/city_roads.py` | widths, lanes, medians and islands out of a city's own outline of the asphalt, used by the baker |
 | `tools/city_cross.py` | lanes at crossings: cuts the approach to a signal off as a road of its own with the lane to turn left from, puts in what was read off photographs, signals only the city lists; used by the baker |
 | `tools/city_aerial.py` | lays the city's aerial photographs beside pictures of the game from above ("top" in `linux/window.inc`), and compares the readings with the pack |

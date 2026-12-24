@@ -39,6 +39,8 @@
       for (int i = 0, n = std::max(1, (int)roundf(len(b - a) / 2)); i < n; i++) m.cyl(lerp(a, b, (i + .5f) / n), lerp(a, b, (i + .5f) / n) + u, .035f, .035f, 5, false);
     };
     std::vector<float> cut{0, c.l0, c.l1, end};
+    for (vec2 q : c.over)
+      for (float a : {q.x, q.y}) cut.push_back(clampf(a, 0, end));
     for (float a = 4; a < end - 1; a += 4)
       if (fabsf(a - c.l0) > .5f && fabsf(a - c.l1) > .5f) cut.push_back(a);
     std::sort(cut.begin(), cut.end());
@@ -55,8 +57,10 @@
           face(pt(a, s * R, std::min(fa, ga) - .3f), pt(b, s * R, std::min(fb, gb) - .3f), pt(b, s * R, fb), pt(a, s * R, fa), side * s);
           continue;
         }
-        const float ta = in ? low(a) + .05f : ga + CURB + .25f, tb = in ? low(b) + .05f : gb + CURB + .25f;
-        const bool railed = !in && std::max(ga - fa, gb - fb) > .9f;
+        bool way = false;  // a bridge begins on top of it
+        for (vec2 q : c.over) way |= mid > q.x && mid < q.y;
+        const float up = way ? -.02f : CURB + .25f, ta = in ? low(a) + .05f : ga + up, tb = in ? low(b) + .05f : gb + up;
+        const bool railed = !in && !way && std::max(ga - fa, gb - fb) > .9f;
         m.st = in ? DARK : WALL;
         face(pt(a, s * R, fa - .3f), pt(b, s * R, fb - .3f), pt(b, s * R, tb), pt(a, s * R, ta), side * -s);
         if (!in) {
@@ -75,6 +79,7 @@
       face(pt(a, -X, ua), pt(b, -X, ub), pt(b, X, ub), pt(a, X, ua), {0, -1, 0});
       if (fine) solid(SOL_BOX, pt(mid, 0, 0), {L * .5f + .02f, 0, X}, yaw, std::min(ua, ub), std::min(ua, ub) + .4f, std::min(ua, ub) + .4f, SF_CONCRETE);  // its top stays below the street
     }
+    if (c.l1 - c.l0 < 1) return;  // a wall between two streets
     for (int e = 0; e < 2; e++) {  // over the two mouths
       const float a = e ? c.l1 : c.l0, s = e ? 1.f : -1.f;
       if (!here(a)) continue;

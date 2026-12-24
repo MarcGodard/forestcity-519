@@ -20,6 +20,7 @@ STEP = 16.0
 STEEP = .12   # no road climbs more than this
 FREE = 6.2    # from a road to the deck of the one above it
 RAIL = 7.6    # from a track to the road above it
+TILT = .15    # nor leans to a side by more, near what was measured
 USUAL = 2.2   # from the banks down to the water, where nothing else is known; WATER_Y in src/map.h
 
 
@@ -45,14 +46,15 @@ class Levels:
     """Streets and tracks as surveyed near railway bridges. l: what tools/city_levels.py wrote; zero: metres above the sea where the game has 0."""
     def __init__(s, l, zero):
         s.street, s.track = ([(q["name"].split(" (")[0].upper(), LineString([p[:2] for p in q[k]]), np.array([p[2] - zero for p in q[k]]), s.trust(q, k)) for q in l if q[k]] for k in ("street", "track"))
+        s.wall = [np.array(q["wall"], float) - (0, 0, zero, zero) for q in l if "wall" in q]
         s.house = [(Polygon(q["house"]), q["y"] - zero) for q in l if "house" in q]
 
     @staticmethod
     def trust(q, k):
         """By point: less towards an end that lies far from the place itself, so that it runs into what the contour lines say."""
-        l = LineString([p[:2] for p in q[k]]); m = Point(q["mid"]); t = np.linspace(0, l.length, len(q[k])); fade = 40 if k == "street" else 60; w = np.ones(len(t))
-        for e, d in ((l.coords[0], t), (l.coords[-1], l.length - t)):
-            if m.distance(Point(e)) > 100: w = np.minimum(w, d / fade)
+        l = LineString([p[:2] for p in q[k]]); m = Point(q["mid"]); t = np.linspace(0, l.length, len(q[k])); w = np.ones(len(t))
+        for e, d in ((l.coords[0], t), (l.coords[-1], l.length - t)) if k == "street" else ():  # a track: see Rails.profile()
+            if m.distance(Point(e)) > 100: w = np.minimum(w, d / 40)
         if "reach" in q: w = np.minimum(w, np.clip(1 - (np.abs(t - l.project(m)) - q["reach"]) / 60, 0, 1))
         return w
 
@@ -69,7 +71,7 @@ class Levels:
 class Land:
     def __init__(s, c, name, root):
         s.x0, s.z0, s.w, s.h = c.x0, c.z0, int(c.nx * 256 / STEP) + 1, int(c.nz * 256 / STEP) + 1
-        s.H = np.zeros((s.h, s.w), np.float32); s.depth = np.full((s.h, s.w), USUAL, np.float32); s.on = False
+        s.H = np.zeros((s.h, s.w), np.float32); s.depth = np.full((s.h, s.w), USUAL, np.float32); s.on = False; s.walls, s.levels = [], Levels([], 0)
         d = f"{root}/citydata/{name}"
         tiles = sorted(glob.glob(d + "/height/*.png"))
         lines = f"{d}/open/contour.json"
@@ -113,7 +115,13 @@ class Land:
         p, q, r, t = G[b, a], G[b, a + 1], G[b + 1, a], G[b + 1, a + 1]
         return np.where(u >= v, p + u * (q - p) + v * (t - q), p + v * (r - p) + u * (t - r))
 
-    def lay(s, nodes, roads, over, rail=None, cuts=(), bores=(), levels=Levels([], 0)):
+    def low(s, x, z):
+        """The ground, also below a wall."""
+        y = s.at(x, z)
+        for w in s.walls: y = w.floor(x, z, y)
+        return y
+
+    def lay(s, nodes, roads, over, rail=None, cuts=(), bores=(), levels=Levels([], 0), walls=()):
         """Fits the ground to the roads. over: bridges that cross another road, whose decks have nothing to do with the ground under them."""
         if not s.on: return
         L = [LineString(r["p"]) for r in roads]; N = len(nodes)
@@ -143,6 +151,9 @@ class Land:
             for k in l: below[k].append(L[k].project(L[i].intersection(L[k]).representative_point()))
         for g in cuts:
             for k, *_ in g.over: below[k].append(L[k].project(L[k].intersection(g.axis).representative_point()))  # the survey sags where a street dips
+        flat = defaultdict(list)
+        for x, z, i in rail.level if rail else ():
+            if (q := levels.at("track", Point(x, z), 9))[1] > .9: flat[i].append((L[i].project(Point(x, z)), q[0]))
         for i, r in enumerate(roads):
             l = L[i]; k = max(1, int(l.length / 6)); t = np.linspace(0, l.length, k + 1); q = shapely.get_coordinates(shapely.line_interpolate_point(l, t))
             a, b = Y[r["n0"]], Y[r["n1"]]
@@ -154,6 +165,8 @@ class Land:
                     if (~k).any(): v[k] = np.interp(t[k], t[~k], v[~k])
                 v = v + (a - v[0]) * np.clip(1 - t / 45, 0, 1) + (b - v[-1]) * np.clip(1 - (l.length - t) / 45, 0, 1)
                 if any(r["name"] == g[0] and l.distance(g[1]) < 14 for g in levels.street): m = np.array([levels.at("street", Point(p), 14, r["name"]) for p in q]); v = v * (1 - m[:, 1]) + m[:, 0] * m[:, 1]
+                for c, y in flat[i]:  # over a track that was measured, as high as that
+                    v = v + (y - np.interp(c, t, v)) * np.clip(1.15 - np.abs(t - c) / 60, 0, 1) * np.clip(np.minimum(t, l.length - t) / 12, 0, 1)
             T.append(t); V.append(v); Q.append(q)
         # nothing steeper than a road can be: half way between the lowest and the highest line of that grade through the whole net
         ends = []
@@ -198,9 +211,11 @@ class Land:
         v = (V[k] * w).sum(1) / w.sum(1); t = np.clip((d[:, 0] - D[k[:, 0]] - 13) / 28, 0, 1); t = t * t * (3 - 2 * t)
         h = s.H.ravel(); h[some] = h[some] * t + v * (1 - t); s.H = h.reshape(s.h, s.w)
         for g in bores: g.raise_(s, nodes, roads)
-        if levels.street: s.settle(roads, L, Q, over, tops, away, levels, rail)
+        if levels.street: s.settle(roads, L, Q, over, tops, away, levels, rail, walls)
+        for w in walls: w.settle(s.at)
+        s.walls, s.levels = list(walls), levels
 
-    def settle(s, roads, L, Q, over, tops, away, levels, rail):
+    def settle(s, roads, L, Q, over, tops, away, levels, rail, walls):
         """Around the places that were measured the corners of the grid are chosen so that it runs through every street there; elsewhere each corner is a mean of the streets near it,
         which between a street and one far below it is right for neither."""
         near = STRtree([l for _, l, _, _ in levels.street] + [h.exterior for h, _ in levels.house]); gx, gz = np.meshgrid(s.x0 + np.arange(s.w) * STEP, s.z0 + np.arange(s.h) * STEP); P = shapely.points(gx.ravel(), gz.ravel())
@@ -208,12 +223,19 @@ class Land:
         for i, r in enumerate(roads):
             if i in over or r["bridge"] or not len(near.query(L[i], predicate="dwithin", distance=70)): continue
             q, v = Q[i], s.V[i]
-            if r["n0"] in tops or r["n1"] in tops: k = np.ones(len(q), bool); k[np.unique(away.query(shapely.points(q), predicate="dwithin", distance=40)[0])] = False; q, v = q[k], v[k]  # decks() carries it there
+            if r["n0"] in tops or r["n1"] in tops:  # decks() carries it there, but for what lies on top of a wall
+                p = shapely.points(q); k = np.ones(len(q), bool); k[np.unique(away.query(p, predicate="dwithin", distance=40)[0])] = False
+                for w in walls: d = shapely.distance(w.line, p); k |= (d < 40) & (d < shapely.distance(w.axis, p))
+                q, v = q[k], v[k]
+            for w in walls:  # its floor follows its foot, not the land
+                if len(q) and L[i].intersects(w.box): k = ~shapely.contains(w.core, shapely.points(q)); q, v = q[k], v[k]
             if len(q) < 2: continue
             n = np.gradient(q, axis=0); n = np.column_stack([-n[:, 1], n[:, 0]]) / np.maximum(np.hypot(*n.T), .01)[:, None]
             for o, w in ((0, 1.0), (.8, .4), (-.8, .4)): X.append(q + n * o * r["hw"]); Y.append(v); W.append(np.full(len(q), w))
         for g, y in levels.house:
             b = g.buffer(3); a0, b0, a1, b1 = b.bounds; q = np.array([(x, z) for x in np.arange(a0, a1 + 6, 6) for z in np.arange(b0, b1 + 6, 6) if b.contains(Point(x, z))]); X.append(q); Y.append(np.full(len(q), y)); W.append(np.full(len(q), 1.5))
+        for g, w in zip(levels.wall, walls):
+            for p, y, k in w.told(g): X.append(p); Y.append(y); W.append(k)
         X, Y, W = np.concatenate(X), np.concatenate(Y), np.concatenate(W); T = rail.xy if rail else np.zeros((0, 2)); deep = np.zeros(len(T), bool)
 
         def rows(X):  # which three corners carry a point, and how much of it each
@@ -246,11 +268,25 @@ class Land:
             ring = nd.binary_dilation(on, iterations=4) & ~on & ~s.flat[b0 - 5:b1 + 6, a0 - 5:a1 + 6]
             for _ in range(60): q[ring] = nd.uniform_filter(q, 3)[ring]
 
+    def lean(s, roads, over):
+        """Streets near a place that was measured under which the grid still slopes sideways by more than TILT: raised to their upper edge. By road: how much, at metres along, points and heights of the ground."""
+        t = STRtree([l for _, l, _, _ in s.levels.street]); o = {}
+        for i, r in enumerate(roads):
+            l = LineString(r["p"])
+            if i in over or r["bridge"] or l.length < 30 or not len(t.query(l, predicate="dwithin", distance=70)): continue
+
+            def up(u, q, g, l=l, hw=r["hw"]):
+                n = np.gradient(np.array(q), axis=0); n = np.column_stack([-n[:, 1], n[:, 0]]) / np.maximum(np.hypot(*n.T), .01)[:, None] * hw; a, b = (s.low(*(np.array(q) + n * e).T) for e in (-1, 1))
+                h = np.where(np.abs(a - b) > 2 * hw * TILT, np.maximum(a, b) - g, 0); h = np.array([(h - .04 * np.abs(u - v)).max() for v in u]); return np.minimum(nd.gaussian_filter1d(np.maximum(h, 0), 1.5, mode="nearest"), .06 * np.minimum(u, l.length - u))
+            u = np.arange(0, l.length, 4); q = shapely.get_coordinates(shapely.line_interpolate_point(l, u))
+            if up(u, q, s.low(*q.T)).max() > .1: o[i] = up; print(f"  leans, so it is raised: {r['name'] or 'a way without a name'} at {q[len(q) // 2].round()}, rank {r['rank']}")
+        return o
+
     def decks(s, nodes, roads, over, rail=None):
         """Heights above the ground of what crosses other roads, and of the ways up to it. over: bridge -> the roads below it."""
         import heapq
         L = {}; line = lambda i: L.setdefault(i, LineString(roads[i]["p"])); G = .05
-        up, near, top, h, own = defaultdict(float), defaultdict(list), {}, [], lambda n: float(s.at(nodes[n][0], nodes[n][2]))
+        up, near, top, h, own = defaultdict(float), defaultdict(list), {}, [], lambda n: float(s.low(nodes[n][0], nodes[n][2]))
         Y = s.Y if s.on else [0.0] * len(nodes)
         for i, r in enumerate(roads):
             l = line(i).length; near[r["n0"]].append((r["n1"], l)); near[r["n1"]].append((r["n0"], l))
@@ -258,7 +294,7 @@ class Land:
             r = roads[i]; need = -1e9
             if s.on and {r["n0"], r["n1"]} <= s.sure: top[i] = [max(Y[n], own(n)) for n in (r["n0"], r["n1"])]; continue
             for k in over[i]:
-                p = line(i).intersection(line(k)).representative_point(); y = float(s.at(p.x, p.y))
+                p = line(i).intersection(line(k)).representative_point(); y = float(s.low(p.x, p.y))
                 if k in top: t = line(k).project(p) / line(k).length; y = top[k][0] * (1 - t) + top[k][1] * t
                 need = max(need, y + FREE)
             if rail and i in rail.over: need = max(need, rail.over_y(i) + RAIL)
@@ -275,20 +311,21 @@ class Land:
                     if q is not None and q * better < D.get(m, 0 if better < 0 else 1e9) * better - .01: D[m] = q; heapq.heappush(h, (q * better, m))
         h = [(-up[n], n) for n in list(up)]; spread(h, up, -1, lambda v, d: v - d * G if v > d * G else None)
         far = {n: 0.0 for i in over for n in (roads[i]["n0"], roads[i]["n1"])}; spread([(0.0, n) for n in far], far, 1, lambda v, d: v + d if v + d < 155 else None)
-        fade = lambda d: np.clip(1 - (d - 100) / 50, 0, 1)
+        fade = lambda d: np.clip(1 - (d - 100) / 50, 0, 1); lean = s.lean(roads, over) if s.on else {}
         n = 0
         for i, r in enumerate(roads):
             a, b = up.get(r["n0"], 0), up.get(r["n1"], 0); da, db = far.get(r["n0"], 1e9), far.get(r["n1"], 1e9)
-            if a <= .02 and b <= .02 and min(da, db) > 150: continue
+            if a <= .02 and b <= .02 and min(da, db) > 150 and i not in lean: continue
             l = line(i); D = l.length
             q = [l.interpolate(min(D, k * 4)) for k in range(int(D / 4) + 1)]; q = [(p.x, p.y) for p in q]
             if math.dist(q[-1], r["p"][-1]) > .5: q.append(r["p"][-1])
             else: q[-1] = r["p"][-1]
-            t = np.concatenate([[0], np.cumsum([math.dist(e, f) for e, f in zip(q, q[1:])])]); D = max(t[-1], .01); g = s.at([p[0] for p in q], [p[1] for p in q])
+            t = np.concatenate([[0], np.cumsum([math.dist(e, f) for e, f in zip(q, q[1:])])]); D = max(t[-1], .01); g = (s.at if r["bridge"] and any([w.cross(l, r["hw"]) for w in s.walls]) else s.low)([p[0] for p in q], [p[1] for p in q])  # one that goes over a wall: above the land, as the game has it
             if i in over: e = [max(Y[n], own(n)) + up[n] for n in (r["n0"], r["n1"])]; y = e[0] * (1 - t / D) + e[1] * t / D - g
             else:
                 y = np.maximum(np.maximum(a - t * G, b - (D - t) * G), 0)
                 if s.on: y = y + np.maximum(0, np.interp(t, s.T[i], s.V[i]) - g) * fade(np.minimum(da + t, db + D - t))
+                if i in lean: y = np.maximum(y, lean[i](t, q, g))
             y = np.maximum(0, y)
             for m, v in ((r["n0"], y[0]), (r["n1"], y[-1])): nodes[m][1] = max(nodes[m][1], float(v))
             if y.max() < .03: continue
@@ -322,12 +359,12 @@ class Land:
             q = shapely.get_coordinates(b[0].exterior.segmentize(8)); first.append(sum(map(len, P[-1:])) + (first[-1] if first else 0)); P.append(q)
             r = shapely.get_coordinates(b[0].exterior); a, e = r[min(b[6], len(r) - 2)], r[min(b[6], len(r) - 2) + 1]; door.append((a + e) / 2); face.append((a, e))
         if not M: return {}
-        P, door, face = np.concatenate(P), np.array(door), np.array(face); h = s.at(P[:, 0], P[:, 1]); top = np.maximum.reduceat(h, first)
-        d = s.at(door[:, 0], door[:, 1]); f = np.maximum(s.at(face[:, 0, 0], face[:, 0, 1]), s.at(face[:, 1, 0], face[:, 1, 1]))
+        P, door, face = np.concatenate(P), np.array(door), np.array(face); h = s.low(P[:, 0], P[:, 1]); top = np.maximum.reduceat(h, first)
+        d = s.low(door[:, 0], door[:, 1]); f = np.maximum(s.low(face[:, 0, 0], face[:, 0, 1]), s.low(face[:, 1, 0], face[:, 1, 1]))
         y = np.minimum(np.maximum(np.maximum(d, f - .35), top - .8), np.maximum(d, f - .35) + .5)
         o = {}
         for b, v in zip(M, y): o.setdefault((b[8], b[9]), float(v))  # the building itself comes before its wings
-        for b in B: o.setdefault((b[8], b[9]), float(s.at(b[8], b[9])))
+        for b in B: o.setdefault((b[8], b[9]), float(s.low(b[8], b[9])))
         return o
 
     def pack(s):
