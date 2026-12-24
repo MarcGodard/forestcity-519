@@ -44,6 +44,9 @@
 //   bank=h  at the foot of the nearest raised road that is h m up, facing it
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   online=n  signs in with $GRIDLOCK_TOKEN and goes into world n; plays in real time    say=n, type  says something    net  who is about, twice a second (give a span)
+//   y  saves a clip into $GRIDLOCK_CLIPS (without it none is made), as long as half a second opens the page CLIPS    clipset=wide,mark,seconds  how they are to be
+//   ramp=k,m  m before the k-th launch ramp, facing it
+//   clipwait  waits for them to be done and tells how long they took    clipquit  ends the program as the window does, while they are being made
 //   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 struct Take {
   float points = 1;
@@ -62,7 +65,7 @@ struct Take {
         {"u", K_TRE},  {"i", K_HARD},  {"o", K_IMP},  {"n", K_INDY},      {"m", K_METHOD},    {"z", K_REPLAY}, {"c", K_CAM}, {"r", K_RESET},
         {"f", K_ENTER}, {"g", K_BOARD}, {"h", K_HORN}, {"e", K_ACT},      {"q", K_Q},         {"x", K_X},    {"v", K_V},    {"t", K_T},
         {"1", K_1},    {"2", K_2},     {"3", K_3},    {"4", K_4},         {"5", K_5},         {"ok", K_OK},  {"shift", K_MANUAL},
-        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}};
+        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}, {"y", K_CLIP}};
     for (auto &q : k)
       if (s == q.first) return q.second;
     return -1;
@@ -81,7 +84,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "clipwait" && c.what != "clipquit" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -261,6 +264,24 @@ struct Take {
       if (hero.veh >= 0) cars.v[hero.veh].col = MEDIC;
       for (auto &o : traffic.spot)
         if (o.medic) fprintf(stderr, "ambulance waits at %.0f %.0f yaw %.0f\n", o.p.x, o.p.z, o.yaw * 57.3f);
+    } else if (c.what == "ramp") {
+      const auto &q = RAMPS[(int)n[0] % JUMP_N];
+      vec3 p = q.p - yawDir(q.yaw) * n[1];
+      ::W.stream(p, {0, 0, 0}, true);
+      player.toFoot(onLand(p + vec3{0, 1, 0}), q.yaw);
+      mcam.yaw = cam.yaw = q.yaw;
+    } else if (c.what == "clipset") {
+      clips.wide = n[0] > 0, clips.mark = n[1] > 0, clips.secs = std::max(3, (int)n[2]);
+    } else if (c.what == "clipwait") {
+      const double t0 = now();
+      fprintf(stderr, "clip: the game gave %.2f ms for the last one\n", clips.grabMs);
+      while (clips.left > 0) usleep(20000);
+      clips.step(0, false, false, false);
+      fprintf(stderr, "clip: %s %s, waited %.1f s; loading %.1f, filming %.1f (%.1f ms a picture), packing %.1f\n", clips.say == Clips::SAVED ? "saved" : "not saved,", clips.say == Clips::SAVED ? clips.last.c_str() : clips.news.c_str(), now() - t0, clips.took[0], clips.took[1], clips.took[3], clips.took[2]);
+    } else if (c.what == "clipquit") {
+      clips.leave();
+      fprintf(stderr, "quit with %d clips to be made\n", (int)clips.left);
+      fflush(stderr), _exit(0);
     } else if (c.what == "scale") {
       points = n[0];
     } else if (c.what == "online") {

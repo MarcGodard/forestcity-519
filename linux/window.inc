@@ -29,6 +29,7 @@ struct Window {
   }
   void leave() {
     saves.quit();  // first: the line may be slow
+    clips.leave();
     net.bye();
     grab(false);
     platClose();
@@ -308,6 +309,7 @@ struct Window {
     _exit(0);
   }
   void run() {
+    if (const char *l = getenv("GRIDLOCK_CLIP")) Film::run(l);
     if (const char *l = getenv("GRIDLOCK_SHOTS")) shots(l);
     if (!platOpen("Forest City")) exit(1);
     labels();

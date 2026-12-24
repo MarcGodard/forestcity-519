@@ -374,6 +374,7 @@ struct Game {
     front.apply(dt);
     if (mode != PLAY) net.typing = false;
     if (net.entered) come();
+    clips.step(dt, in.down[K_CLIP], mode == PLAY && !net.typing, mode == REPLAY);
     if (mode == TITLE || mode == PAUSE) {
       if (front.steer(in, dt) == Front::RESUME) {
         if (mode == TITLE) {
@@ -482,6 +483,7 @@ struct Game {
         missions.film(v);
         estate.film(v);
         if (len(v.eye - e) > .05f) sim.seat = sim.glass = false;  // somebody else's camera
+        clips.see(v, sim.seat || sim.glass);
         saves.step(dt);
       }
     }
@@ -508,6 +510,10 @@ struct Game {
     draw(v, dt, fb, pw, ph, scale);
   }
   void draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
+    scene(v, dt, fb, pw, ph, scale);
+    front.paint(mode == PLAY, mode == REPLAY, shown, v, dt, fb, pw, ph);
+  }
+  void scene(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {  // without anything written over it
     R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
     R.insts.clear();
     R.lights.clear();
@@ -544,7 +550,6 @@ struct Game {
       R.rear = {true, e, e + qrot(c.q, {-10, -.55f, 0}), qrot(c.q, {0, 1, 0}), sim.seat, sim.over};
     }
     R.render(v, s.pos + vec3{0, .8f, 0}, fb, pw, ph);
-    front.paint(mode == PLAY, mode == REPLAY, s, v, dt, fb, pw, ph);
   }
 };
 static Game game;
@@ -558,7 +563,7 @@ static int mapKey(int code) {
       {49, K_OLLIE},      {38, K_KICK},       {40, K_HEEL},      {37, K_SHOVE}, {32, K_TRE},   {34, K_HARD},  {31, K_IMP},   {45, K_INDY},
       {46, K_METHOD},     {6, K_REPLAY},      {8, K_CAM},        {15, K_RESET}, {11, K_MUSIC}, {35, K_PAUSE}, {53, K_PAUSE}, {48, K_HELP},
       {3, K_ENTER},       {5, K_BOARD},       {4, K_HORN},       {14, K_ACT},   {12, K_Q},     {7, K_X},      {9, K_V},      {17, K_T},
-      {18, K_1},          {19, K_2},          {20, K_3},         {21, K_4},     {23, K_5},     {36, K_OK},    {76, K_OK},    {SRC_SHIFT, K_MANUAL},
+      {18, K_1},          {19, K_2},          {20, K_3},         {21, K_4},     {23, K_5},     {16, K_CLIP},     {36, K_OK},    {76, K_OK},    {SRC_SHIFT, K_MANUAL},
       {SRC_CTRL, K_FIRE}, {SRC_LEFT, K_FIRE}, {SRC_RIGHT, K_AIM}};
   for (auto &q : k)
     if (q.first == code) return q.second;

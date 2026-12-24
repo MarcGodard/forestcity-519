@@ -593,9 +593,8 @@ struct Front {
   }
   static constexpr unsigned SILVER = 0xe0ebe6, FOREST = 0x062c23, WHITE = 0xf6faf7;
 
-  void logo(float x, float y, float room) {
-    // Pine emblem, drawn from the same shapes on the loading and title screens.
-    const float h = std::min(82.f, room * .15f), cy = y - h * .5f;
+  static void emblem(float x, float y, float h) {  // the pine, h high, y its middle
+    const float cy = y - h * .5f;
     ink.box(x, cy, h, h, h * .095f, C(SILVER));
     ink.box(x + h * .04f, cy + h * .04f, h * .92f, h * .92f, h * .07f, C(SILVER), C(SILVER), h * .03f, C(FOREST));
     const float cx = x + h * .5f;
@@ -605,6 +604,10 @@ struct Front {
     }
     ink.box(cx - h * .04f, y, h * .08f, h * .32f, 0, C(FOREST));
     ink.box(cx - h * .26f, cy + h * .79f, h * .52f, h * .05f, 0, C(FOREST));
+  }
+  void logo(float x, float y, float room) {
+    const float h = std::min(82.f, room * .15f);
+    emblem(x, y, h);
     Ink::Fx f;
     f.track = -.025f;
     ink.fit(FN_CAPS, 123, x + h * 1.2f, y, C(SILVER), "FOREST CITY", room - h * 1.2f, -1, f);
@@ -966,6 +969,7 @@ struct Front {
       hud.ending();
     }
     if (tape) hud.tape(replay, dt);
+    if (play || tape) clipPage.corner(dt, tape);
     if (!play && !tape) draw(s, dt);
     ink.flush();
   }
@@ -994,6 +998,7 @@ void Saves::keep(SaveData &d) const {
   d.arcade = !sim.on;
   d.stick = sim.manual;
   d.seen = estate.seen;
+  d.wide = clips.wide, d.unsigned_ = !clips.mark, d.clip = clips.secs;
 }
 void Saves::options() const {
   const SaveData &d = held;
@@ -1009,6 +1014,7 @@ void Saves::options() const {
   sim.on = !d.arcade;
   sim.manual = d.stick;
   estate.seen = d.seen;
+  clips.wide = d.wide, clips.mark = !d.unsigned_, clips.secs = d.clip;
   front.startHour = d.hour;
   front.startDay = d.day > 0 && (d.day > Env::dayOf(2010, 1, 1)) == gTown.on ? d.day : Front::today();  // New York lives in 2002
   hud.seeded = false;

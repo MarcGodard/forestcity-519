@@ -327,7 +327,7 @@ struct Net {
     if (u.compare(0, page.size(), page)) return false;
     for (char c : url)
       if (!isalnum((unsigned char)c) && !strchr(":/._-", c)) return false;
-    if (getenv("GRIDLOCK_SHOTS")) return true;
+    if (getenv("GRIDLOCK_SHOTS")) return fprintf(stderr, "would open: %s\n", url.c_str()), true;
     const pid_t p = fork();
     if (!p) {
       if (fork()) _exit(0);

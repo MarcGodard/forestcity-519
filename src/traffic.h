@@ -938,15 +938,17 @@ inline void Traffic::promote(vec3 c) {
   }
 }
 // The kerb. A space keeps its car; when somebody drives it away the space stays empty for a while.
+inline void Traffic::kerbs(vec3 c) {  // which spaces are near
+  if (len(flat(c - spotMid)) < 9) return;
+  spotMid = c;
+  near_.clear();
+  for (int a = -7; a <= 7; a++)
+    for (int b = -7; b <= 7; b++)
+      for (int i : spotBin[(((int)floorf(c.x / 40) + a) & 63) * 64 + (((int)floorf(c.z / 40) + b) & 63)])
+        if (len(flat(spot[i].p - c)) < 262) near_.push_back(i);
+}
 inline void Traffic::parked(vec3 c) {
-  if (len(flat(c - spotMid)) > 9) {
-    spotMid = c;
-    near_.clear();
-    for (int a = -7; a <= 7; a++)
-      for (int b = -7; b <= 7; b++)
-        for (int i : spotBin[(((int)floorf(c.x / 40) + a) & 63) * 64 + (((int)floorf(c.z / 40) + b) & 63)])
-          if (len(flat(spot[i].p - c)) < 262) near_.push_back(i);
-  }
+  kerbs(c);
   int other = 0, moving = 0;
   for (auto &v : cars.v)
     if (v.on) {

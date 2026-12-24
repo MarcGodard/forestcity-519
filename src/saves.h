@@ -12,6 +12,8 @@ struct SaveData {
   uint64_t jobs = 0, guns = 1, tapes = 0, jumps = 0, races = 0, spots = 0, list = 0, known = 0;
   long cash = 40, earned = 0, score = 0, combo = 0;  // sets of small numbers, a bit for each. list: what Lorraine still wants; known: lessons he needs no more
   int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, outfit = 0, hair = 0, prayed = 0, deeds = 0, stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0, told[Hud::L_N] = {}, coach[3] = {};
+  bool wide = false, unsigned_ = false;  // clips: wide ones, without the name in the corner
+  int clip = 15;         // how many seconds of them
   int moved = 0;  // how often he has moved, the first time is free
   long veil[2] = {};  // see Homes::ring()
   bool seen = false;  // an option: others see him near his home
@@ -88,6 +90,9 @@ struct SaveData {
     v.num("arcade", arcade, 0, 1);
     v.num("stick", stick, 0, 1);
     v.num("sharp", sharp, 0, 1);
+    v.num("clip_wide", wide, 0, 1);
+    v.num("clip_unsigned", unsigned_, 0, 1);
+    v.num("clip_seconds", clip, 10, 25);
     v.row("camera", view, 2, 0, 3);
   }
   // What fits by itself but not together.

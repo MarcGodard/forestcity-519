@@ -32,6 +32,7 @@ static const KeySheet &keySheet(int g) {
                                  {"TAB", "This list"},
                                  {"P", "Pause, options"},
                                  {"Z", "Replay"},
+                                 {"Y", "Save a clip"},
                                  {"C", "Camera"},
                                  {"B", "Music on / off"},
                                  {FULL_KEY, "Full screen"}}},
@@ -40,6 +41,7 @@ static const KeySheet &keySheet(int g) {
                                  {"TAB", "This list"},
                                  {"P", "Pause, options"},
                                  {"Z", "Replay"},
+                                 {"Y", "Save a clip"},
                                  {"C", "Camera"},
                                  {"B", "Next radio station"},
                                  {FULL_KEY, "Full screen"}}};
@@ -145,8 +147,8 @@ static const KeySheet &keySheet(int g) {
        {{"SWIM", {{"W A S D", "Swim"}, {"SHIFT", "Faster"}, {"SPACE", "Climb out at the bank"}}}, GAME}},
       {"REPLAY",
        IC_TAPE,
-       {{"Z", "New angles"}, {"SPACE", "Back"}},
-       {{"TAPE", {{"Z C", "New camera angles"}, {"SPACE P", "Back to the game"}, {"B", "Music on / off"}, {"TAB", "This list"}}}}}};
+       {{"Z", "New angles"}, {"Y", "Save as a clip"}, {"SPACE", "Back"}},
+       {{"TAPE", {{"Z C", "New camera angles"}, {"Y", "Save it as a clip"}, {"SPACE P", "Back to the game"}, {"B", "Music on / off"}, {"TAB", "This list"}}}}}};
   return S[g];
 }
 
@@ -1546,7 +1548,7 @@ struct Hud {
     std::string pts = !r.tag.empty() ? r.tag : r.rec.bail ? "SLAM" : r.rec.pts > 0 ? commas(r.rec.pts) + " PTS" : "REPLAY";
     ink.text(FN_STEN, 24, x, my, C(r.rec.bail ? 0xff6a4c : Ink::CAB), pts);
     float q = W_ - x;
-    for (auto &e : {KeyRow{"Z", "New angles"}, KeyRow{"SPACE", go_}}) {
+    for (auto &e : {KeyRow{"Z", "New angles"}, KeyRow{"Y", "Save clip"}, KeyRow{"SPACE", go_}}) {
       q -= ink.width(FN_BODY, 17, e.d);
       ink.text(FN_BODY, 17, q, my, C(Ink::PAPER), e.d);
       q -= 7 + ink.keyW(e.k, 13);

@@ -117,7 +117,7 @@ struct PlatEvent {
   float x, y;    // BUTTON, MOVE: pixels from top left. LOOK: travel. WHEEL: y
 };
 bool platOpen(const char *title);
-bool platHidden(int w, int h);  // draws into memory instead of a window
+bool platHidden(int w, int h, bool last = false);  // draws into memory instead of a window. last: behind every other program at the graphics card, where the driver can
 void platClose();
 bool platNext(PlatEvent &e);
 bool platActive();
