@@ -80,7 +80,7 @@ def approaches(nodes, roads, data):
                 for i, e in ends[n]:
                     r = roads[i]; o = r["n0"] if e else r["n1"]; t = abs((bearing(r, e) - a["to"] + 180) % 360 - 180)
                     if t > 28 or not (r["f"] if e else r["b"]) or far(o) < far(n) + 8: continue
-                    v = t + far(n) * .5 + (0 if r["name"] == a["road"] else 12)
+                    v = t + far(n) * .5 + (0 if r["name"] == a["road"] else 12) + (30 if not r["name"] and not r["b"] and r["f"] == 1 else 0)  # not the turn behind the island
                     if best is None or v < best[0]: best = (v, i, e)
             if best is None: tell["arms not found"] += 1
             else: want[best[1], best[2]] = a
@@ -95,8 +95,8 @@ def approaches(nodes, roads, data):
                 s = re.sub("[bs]", "", a["in"]); k = int(s[0]) if s[0].isdigit() else len(s); l = len(s) - len(s.lstrip("L")); g = len(s) - len(s.rstrip("R"))
                 if s[0].isdigit(): l, g = (t[d + 1], t[d + 2]) if t[d] == k else (int(k > 1 and two), 0)
                 if a.get("unsure") and r["told"]: continue
-                if r["told"] and t[d] == k and (two or t[d + 1:d + 3] == [l, g]): tell["as mapped"] += 1; continue
-                ask = [k, l, g]; out = a.get("out", t[o] or max(1, r["b"] if e else r["f"])); tell["as read"] += 1
+                if r["told"] and t[d] == k and (two or t[d + 1:d + 3] == [l, g]): tell["as mapped"] += 1; r["read"] = True; continue
+                ask = [k, l, g]; out = a.get("out", min(t[o] or (r["b"] if e else r["f"]) or 1, max(1, k - l - g))); tell["as read"] += 1  # as many go on as come from there
             else:
                 if r["told"] or not two or r["rank"] > 5: continue
                 k = max(1, r["f"] if e else r["b"])

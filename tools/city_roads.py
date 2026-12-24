@@ -118,6 +118,14 @@ def counted(r, W, gap):
     return min(f, 5), min(k, 5), round(mid, 2)
 
 
+def unmeasured(r):
+    """Lanes of a road whose asphalt could not be measured, or only one side of its median: as counted, and it stays where the map has it. False: nobody counted."""
+    n = sum(q[0] for q in r["ask"].values()) if r.get("ask") else r["turn"][0] + r["turn"][3] if r.get("told") and r["b"] else 0
+    v = n and (r.get("read") or r.get("told")) and counted(r, n * 3.1, None)
+    if v: r["f"], r["b"], r["mid"] = v; r["hw"] = (v[0] + v[1]) * 1.6 + abs(v[2]) / 2 + .3
+    return bool(v)
+
+
 def lanes(r, W, gap, many):
     """f, b, mid from the width W between the kerbs, the usual gap in it (None or m) and the vehicles a day."""
     n = r["n"]; two = r["b"] > 0
@@ -137,7 +145,10 @@ def lanes(r, W, gap, many):
 
 
 def survey(nodes, roads, whole, volumes):
-    found = across(roads, whole); vt = STRtree([l for l, _ in volumes]) if volumes else None; tell = Counter(); shift = defaultdict(list); side = {}
+    found = across(roads, whole)
+    for i, r in enumerate(roads):
+        if i not in found and 1 < r["rank"] < 6 and not r["bridge"] and not r["tunnel"]: unmeasured(r)
+    vt = STRtree([l for l, _ in volumes]) if volumes else None; tell = Counter(); shift = defaultdict(list); side = {}
     for i, v in found.items():
         r = roads[i]; l = LineString(r["p"]); two = r["b"] > 0; rows = []
         for s, runs, k in v:
@@ -151,8 +162,10 @@ def survey(nodes, roads, whole, volumes):
                         if hi - lo > .4: g.append((lo, hi))
                         a, b = min(a, runs[j][0]), max(b, runs[j][1]); j += d
             if b - a < 30 and a > -23.9 and b < 23.9: rows.append((s, a, b, g))
-        if len(rows) < 3 or len(rows) < .5 * len(v): tell["not measured"] += 1; continue
-        W = float(np.percentile([q[2] - q[1] for q in rows], 35)); mid = np.array([(q[1] + q[2]) / 2 for q in rows])
+        if len(rows) < 3 or len(rows) < .5 * len(v): tell["not measured"] += 1; unmeasured(r); continue
+        W = float(np.percentile([q[2] - q[1] for q in rows], 35))
+        if r.get("read") and W < 2.05 * (sum(q[0] for q in r["ask"].values()) if r.get("ask") else r["turn"][0] + r["turn"][3]) and unmeasured(r): tell["one side measured"] += 1; continue
+        mid = np.array([(q[1] + q[2]) / 2 for q in rows])
         # a gap in the middle third
         G = [max((h - o for o, h in q[3] if abs((o + h) / 2 - (q[1] + q[2]) / 2) < .2 * (q[2] - q[1])), default=0) for q in rows]; on = [x for x in G if x]
         gap = float(np.percentile(on, 70)) if len(on) >= .4 * len(rows) else None
