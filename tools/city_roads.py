@@ -99,7 +99,7 @@ def join(roads):
     """The two halves of a divided road that begin and end at the same junctions, since those lie too close to be two each: one road with lanes both ways, else the directions would run through each other at its ends."""
     by = defaultdict(list); n = 0; gone = set()
     for i, r in enumerate(roads):
-        if not r["b"] and not r["ring"]: by[r["n0"], r["n1"]].append(i)
+        if not r["b"] and not r["ring"] and not r.get("dip"): by[r["n0"], r["n1"]].append(i)  # in a cut they are moved apart for the piers, see city_under.py
     for (a, b), l in list(by.items()):
         for i in l:
             for j in by.get((b, a), []):
@@ -247,7 +247,7 @@ def grows(nodes, roads):
     for n, v in ends.items():
         if len(v) != 2 or nodes[n][3] or v[0][0] == v[1][0]: continue
         (i, e), (j, f) = sorted(v, key=lambda q: roads[q[0]]["hw"]); a, b = roads[i], roads[j]
-        if b["hw"] - a["hw"] < .3 or bool(a["b"]) != bool(b["b"]) or any(r["bridge"] or r["tunnel"] or r["ring"] for r in (a, b)): continue
+        if b["hw"] - a["hw"] < .3 or bool(a["b"]) != bool(b["b"]) or any(r["bridge"] or r["tunnel"] or r["ring"] or r.get("dip") for r in (a, b)): continue
         m = OPEN * (1.8 if b["rank"] < 2 else 1)
         if LineString(b["p"]).length < 30 < LineString(a["p"]).length: a["grow"][e] = (b["hw"], m)  # no room in so short a piece: before it then
         else: b["grow"][f] = (a["hw"], m)

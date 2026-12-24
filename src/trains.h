@@ -137,8 +137,8 @@ struct Trains {
       const vec3 p = way[i];
       along += i ? gap(p, way[i - 1]) : 0;
       if (i == r) l.ref = along;
-      const bool flush = p.y < .3f && Town::low(gTown.at(p.x, p.z));  // as townRails() lays them
-      l.p.push_back(gTown.up(p) + vec3{0, flush ? .04f : p.y > .3f ? .27f : CURB + .23f, 0});
+      const bool flush = p.y < .3f && !gTown.lidded(p.x, p.z) && Town::low(gTown.at(p.x, p.z));  // as townRails() lays them
+      l.p.push_back(gTown.onLand(p) + vec3{0, flush ? .04f : p.y > .3f ? .27f : CURB + .23f, 0});
       l.d.push_back(along);
     }
     // the streets dip where they cross downtown and the rails with them: the train takes such a dip gently
@@ -163,6 +163,7 @@ struct Trains {
         if (a.x < gTown.x0 || a.z < gTown.z0 || a.x >= gTown.x1 || a.z >= gTown.z1) continue;
         for (int id : gTown.roadsIn[(size_t)gTown.iz(a.z) * gTown.nx + gTown.ix(a.x)]) {
           const TownRoad &r = gTown.road[id];
+          if (r.dips && gTown.lidded(a.x, a.z)) continue;
           for (size_t k = 1; k < r.p.size(); k++) {
             const vec3 b = r.p[k - 1], f = r.p[k] - b;
             const float q = e.x * f.z - e.z * f.x;
@@ -419,8 +420,11 @@ struct Trains {
     }
     rattle(me);
     sounds(me, dt);
+    const int was = beneath;
+    if (beneath) beneath--;
     for (int i = 0; i < runs; i++)
       if (close[i]) shove(run[i], me);
+    if (was == 60 && beneath == 59 && hero.veh >= 0) through(cars.v[hero.veh]);  // out from under it just now
     tick++;
   }
   // Over the rails: a clunk and a small kick for every axle, by speed and by the state of the crossing. The rest is the springs' work, see underWheel(). For two wheels it is noise and a
@@ -448,6 +452,20 @@ struct Trains {
     }
   }
   static constexpr float dt_ = 1 / 120.f;
+  // He is out from under it. Counts on the far side of a moving train, once for each.
+  void through(const Vehicle &c) {
+    for (int i = 0; i < runs; i++) {
+      const Train &t = run[i];
+      if (t.id != over_ || !close[i]) continue;
+      const Pose q = pose(t, std::max(0, std::min(t.n() - 1, nearest(t, nearS[t.line]))));
+      const vec3 f = norm(flat(q.f));
+      if (dot(c.p - q.c, vec3{-f.z, 0, f.x}) * side_ > 0 || fabsf(t.v) < 3 || paid == t.id || c.wrecked) return;
+      paid = t.id;
+      hero.cash += 500;
+      gDash.say("UNDER THE TRAIN", "+$500");
+      return;
+    }
+  }
   void sounds(vec3 me, float dt) {
     for (size_t i = 0; i < line.size(); i++) {
       const Train *t = nullptr;
@@ -468,6 +486,39 @@ struct Trains {
         noiseAt(SX_WHEELS, on(line[t.line], clampf(nearS[t.line], t.tail(), t.head)) + vec3{0, .6f, 0}, .75f * sat(fabsf(t.v) / 8), lerp(.85f, 1.05f, fabsf(t.v) / 15));
       }
   }
+  // Between the wheels of a wagon there is room for a car lower than its floor.
+  static constexpr float BOGIE = 4.3f, FLOOR = 1.10f;  // metres from the end of a wagon to where its wheels end; above the rails, which lie 4 to 10 cm above the road
+  static bool low(const Vehicle &c) { return c.s().cls == VC_CAR && c.s().cy + c.s().half.y < 1.2f && c.up().y > .9f; }
+  static float top(const Vehicle &c) {
+    float y = -NEVER;
+    for (float x : {-.7f, .2f}) for (float z : {-.5f, .5f}) y = std::max(y, c.at({x, c.s().cy + c.s().half.y, z}).y);
+    return y;
+  }
+  int beneath = 0, side_ = 0, over_ = -1, paid = -1;  // his car: ticks since it was last under a wagon, counted down; the side it came from; which train; the last one that paid
+  float pressed = 0;  // how far the floor has pushed his roof in on this pass
+  // There is a hand of air at best, and nobody comes over the rails that level: it always takes some roof along, and more when the springs lift him. He can drive on.
+  void roof(Vehicle &c, float high) {
+    const VehSpec &s = c.s();
+    const float lift = std::max(0.f, high + .09f), want = std::min(.16f + lift * .6f, .20f);
+    if (want > pressed + .015f) {
+      float full = 0;
+      for (float x : {-.65f, -.2f, .25f}) {
+        const vec3 at{x, s.cy + s.half.y, .42f};  // the half beside him: over his own head there is no room, it would come through
+        dent(c, -1, at, {0, -1, 0}, want + latticeAt(s, c.d, at).y, full);  // what the one beside it has not pushed in already
+      }
+      c.health = std::max(std::min(c.health, .45f), c.health - (want - pressed) * .5f);
+      pressed = want;
+    }
+    if (lift > .12f && !(c.broken >> VP_GLASS_F & 1)) {  // crushed: the screens go with it
+      for (int g : {VP_GLASS_F, VP_GLASS_R}) tearOff(c, g, c.v * .1f + vec3{0, 1, 0});
+      noiseAt(SX_CRASH, c.p, .6f, .8f);
+    }
+    if (c.sndT[2] > 0) return;
+    c.sndT[2] = .035f;
+    const vec3 at = c.at({debris.r.r(-.6f, .4f), s.cy + s.half.y, debris.r.r(-.5f, .5f)});
+    fx.sparks(at, c.v * .5f, 6 + (int)(lift * 60));
+    noiseAt(SX_SCRAPE_CAR, at, .4f + want, debris.r.r(.9f, 1.1f));
+  }
   // Whatever stands on the rails is thrown aside; whoever drives into the side of a train stops there.
   void shove(const Train &t, vec3 me) {
     const int k = nearest(t, nearS[t.line]);
@@ -482,6 +533,37 @@ struct Trains {
         const float u = dot(d, f), w = dot(d, n), eu = fabsf(dot(cf, f)) * h.x + fabsf(dot(cr, f)) * h.z, ew = fabsf(dot(cf, n)) * h.x + fabsf(dot(cr, n)) * h.z;
         const float pu = L + eu - fabsf(u), pw = 1.55f + ew - fabsf(w), s = sgn(w);
         if (pu <= 0 || pw <= 0) continue;
+        const float high = top(c) - q.c.y - FLOOR;
+        if (j >= t.locos && low(c) && high < (pw > .5f ? .6f : .25f)) {  // deep under it he is not thrown back out for a bounce
+          const float room = L - BOGIE - eu - fabsf(u);
+          const bool his = c.driver == DR_PLAYER;
+          if (room > 0) {
+            if (his && (!beneath || over_ != t.id)) side_ = w > 0 ? 1 : -1, over_ = t.id;
+            if (his && !beneath) pressed = 0;
+            if (his) beneath = 60;
+            if (his && fabsf(w) < 1.5f && len(c.v) > 4) roof(c, high);
+            if (high > 0 && fabsf(w) < 1.3f) c.p.y -= std::min(high, .02f), c.v.y = std::min(c.v.y, 0.f);  // the floor holds him down
+            continue;
+          }
+          if (pw > .5f) {  // the wheels reach him: they take him along, and he slides out to the nearer side
+            if (c.mode == VM_RAIL) c.lane = -1, c.in = VehCtl(), c.in.brk = 1;
+            c.mode = VM_SIM, c.idle = 0;
+            const float a = sgn(u), bang = (dot(c.v, f) - t.v) * a;
+            c.p -= f * (a * std::min(-room, .15f));
+            if (bang > 0) c.v -= f * (bang * a);
+            if (const float o = 3 - dot(c.v, n) * s; o > 0 && fabsf(t.v) > 1) c.v += n * (s * o);
+            if (bang < 3) {  // a brush at the way out still counts
+              if (his && beneath) beneath = 60;
+              continue;
+            }
+            if (his) beneath = 0, paid = t.id;  // nothing for one it has hit
+            const vec3 at = c.p + f * (a * eu) + vec3{0, .6f, 0};
+            cars.hurt(c.id, at, f * -a, std::min(.6f, .2f + bang * .03f));
+            gEvents.push(EV_CRASH, at, bang, c.id, -1);
+            noiseAt(SX_CRASH, at, 1, .55f);
+            continue;
+          }
+        }
         if (c.mode != VM_SIM) {
           if (c.mode == VM_RAIL) c.lane = -1, c.in = VehCtl(), c.in.brk = 1;
           c.mode = VM_SIM;
@@ -500,6 +582,7 @@ struct Trains {
           c.v += f * ((t.v - dot(c.v, f)) * .01f);
         }
         if (bang < 3) continue;
+        if (c.driver == DR_PLAYER) paid = t.id;
         cars.hurt(c.id, at, f, std::min(.4f, bang * .025f));
         gEvents.push(EV_CRASH, at, bang, c.id, -1);
         noiseAt(SX_CRASH, at, sat(bang / 14), .7f);
@@ -511,10 +594,19 @@ struct Trains {
   enum { M_LOCO, M_LOCO2, M_BOX, M_TANK, M_HOPPER, M_FLAT, M_COACH, M_COACHLIT, M_LAMPS, M_LAMPS2, M_OPEN, M_ALL };
   GpuMesh mesh[M_ALL];
   bool shaped = false;
-  static void under(MB &m, float L) {  // floor, bogies, couplers
+  static void under(MB &m, float L, bool engine = false) {  // floor, bogies, couplers. Between the bogies of a wagon there is just room for a very low car, see low()
     m.st = S(0x26262a, M_METAL, .85f);
-    m.bbox({-L, .95f, -1.3f}, {L, 1.2f, 1.3f});
-    m.bbox({-L - .5f, .85f, -.15f}, {L + .5f, 1.05f, .15f});
+    if (engine)
+      m.bbox({-L, .95f, -1.3f}, {L, 1.2f, 1.3f});
+    else {
+      const float x = CAR * .5f - BOGIE;
+      for (float s : {-1.f, 1.f}) m.bbox({std::min(s * x, s * L), .95f, -1.3f}, {std::max(s * x, s * L), 1.2f, 1.3f});
+      m.bbox({-x, FLOOR, -1.3f}, {x, 1.22f, 1.3f});
+    }
+    if (engine)
+      m.bbox({-L - .5f, .85f, -.15f}, {L + .5f, 1.05f, .15f});
+    else
+      for (float s : {-1.f, 1.f}) m.bbox({std::min(s * (L - 3), s * (L + .5f)), .85f, -.15f}, {std::max(s * (L - 3), s * (L + .5f)), 1.05f, .15f});
     for (float s : {-1.f, 1.f}) {
       const float x = s * (L - 2.3f);
       for (float z : {-.82f, .82f}) {
@@ -536,7 +628,7 @@ struct Trains {
       MB m(&d);
       if (i == M_LOCO || i == M_LOCO2) {  // hood unit, invented colours
         const Finish A = S(i == M_LOCO ? 0x7a2420 : 0x3a4a5c, M_METAL, .5f, 0, .15f), B = S(0xd8c890, M_PLAIN, .5f), G = S(0x14181c, M_METAL, .15f, 0, .8f);
-        under(m, 10.4f);
+        under(m, 10.4f, true);
         m.st = A;
         m.bbox({-10.2f, 1.2f, -1.5f}, {10.2f, 1.75f, 1.5f});
         m.bbox({-9.6f, 1.75f, -.95f}, {5.2f, 4.15f, .95f});
@@ -621,7 +713,7 @@ struct Trains {
       if (i == M_COACH) {
         under(m, 8.8f);
         m.st = S(0xc4c8ca, M_METAL, .35f, 0, .5f);
-        m.bbox({-8.8f, 1.1f, -1.48f}, {8.8f, 3.7f, 1.48f});
+        m.bbox({-8.8f, 1.2f, -1.48f}, {8.8f, 3.7f, 1.48f});
         m.cyl({-8.8f, 3.55f, 0}, {8.8f, 3.55f, 0}, 1.4f, 1.4f, 14);
         m.st = S(0x2a5a50, M_PLAIN, .5f);
         for (float z : {-1.5f, 1.5f}) m.bbox({-8.8f, 1.5f, z - .02f}, {8.8f, 1.9f, z + .02f});
@@ -668,6 +760,8 @@ struct Trains {
           if (d > 800) continue;
           const bool turn = t.locos == 2 && j == 1;  // the second engine faces back
           const mat4 X = mTrans(q.c) * mQuat(qbasis(turn ? -q.f : q.f, {0, 1, 0}));
+          // between him and the camera it is drawn thin, as a car would be; from the inside views it stays whole
+          R.thin = v.live && d < 40 ? (int)(3 * inTheWay(q.c, qbasis(q.f, {0, 1, 0}), {0, 2.7f, 0}, {CAR * .5f, 1.7f, 1.5f}, v, v.live, [](float) { return 4.4f; }) + .5f) : 0;
           Rng r((uint32_t)(t.id * 131 + j * 17 + t.line));
           if (j < t.locos)
             R.inst(&mesh[t.line == CP ? M_LOCO : M_LOCO2], X);
@@ -688,6 +782,7 @@ struct Trains {
         }
       }
     }
+    R.thin = 0;
     for (auto &c : cross)
       if (gap(c.p, v.eye) < 260) gates(b, c, shutAt(c), s.t);
   }

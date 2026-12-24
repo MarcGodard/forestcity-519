@@ -320,6 +320,9 @@
       case PR_BARRIER_OLD:
         deadEndProp(k);
         break;
+      case PR_ROADSIGN:
+        signProto();
+        break;
       case PR_SAWHORSE:
         sawhorse(0, 0, 0);
         break;
@@ -333,6 +336,17 @@
         solid(SOL_CYL, {0, 0, 0}, {.05f, 0, .05f}, 0, 0, 3, 3, SF_METAL, true);
         break;
       }
+      case PR_PRICE:
+        for (float x : {-.8f, .8f}) solid(SOL_CYL, {x, 0, 0}, {.1f, 0, .1f}, 0, -.3f, 6.2f, 6.2f, SF_METAL, true);
+        solid(SOL_BOX, {0, 0, 0}, {1.05f, 0, .14f}, 0, 3.3f, 6.3f, 6.3f, SF_METAL, true);
+        break;
+      case PR_BOARD:
+        for (float x : {-1.2f, 1.2f}) solid(SOL_CYL, {x, 0, 0}, {.11f, 0, .11f}, 0, -.3f, 2.6f, 2.6f, SF_METAL, true);
+        solid(SOL_BOX, {0, 0, 0}, {1.5f, 0, .2f}, 0, 2.6f, 5.5f, 5.5f, SF_METAL, true);
+        break;
+      case PR_BOARD_S:
+        solid(SOL_BOX, {0, 0, 0}, {.85f, 0, .2f}, 0, -.3f, 3, 3, SF_METAL, true);
+        break;
       case PR_POSTTOP: {
         MB m = mb();
         m.st = S(0xb0b6b8, M_METAL, .5f, 0, .35f);

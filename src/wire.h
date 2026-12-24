@@ -1,6 +1,7 @@
 // ============================================================================
 //  25. THE WIRE
-//      One WebSocket to the server of shared worlds, on a thread of its own.
+//      One WebSocket to the server of shared worlds, on a thread of its own,
+//      and plain questions to the website, on another.
 //      TLS comes from the system's OpenSSL, looked up while the game runs, so
 //      it needs nothing to be built; without it only ws:// addresses work.
 // ============================================================================
@@ -48,6 +49,55 @@ struct Tls {
   }
 };
 
+// What nobody else may read: overwritten once it has served, so that it does not lie about in memory.
+static void wipe(std::string &s) {
+  s.resize(s.capacity());
+  for (volatile char *p = &s[0], *e = p + s.size(); p < e; p++) *p = 0;
+  s.clear();
+}
+static size_t letters(const char *p, size_t n) {  // of UTF-8
+  size_t k = 0;
+  for (size_t i = 0; i < n; i++) k += (p[i] & 0xc0) != 0x80;
+  return k;
+}
+// A password or a mailed code. It stays in one place, for a string that grows leaves copies behind.
+struct Secret {
+  static const size_t MOST = 512;  // 128 letters of four bytes
+  char b[MOST] = {};
+  size_t n = 0;
+  Secret() {}
+  Secret(const Secret &) = delete;
+  Secret &operator=(const Secret &) = delete;
+  ~Secret() { wipe(); }
+  void wipe() {
+    for (volatile char *p = b; p < b + MOST; p++) *p = 0;
+    n = 0;
+  }
+  void take(Secret &o) { memcpy(b, o.b, MOST), n = o.n, o.wipe(); }
+  bool add(const char *p, size_t k) { return n + k <= MOST && (memcpy(b + n, p, k), n += k, true); }
+  void rub() {  // the last letter, which may be two bytes
+    while (n && (b[--n] & 0xc0) == 0x80) b[n] = 0;
+    b[n] = 0;
+  }
+  size_t letters() const { return ::letters(b, n); }
+  void trim() {  // the website does the same to what is typed there
+    while (n && b[n - 1] == ' ') b[--n] = 0;
+    size_t k = 0;
+    while (k < n && b[k] == ' ') k++;
+    memmove(b, b + k, n - k), n -= k;
+    for (size_t i = n; i < n + k; i++) b[i] = 0;
+  }
+  // As a JSON string at the end of o, which has room enough not to move.
+  void quote(std::string &o) const {
+    o += '"';
+    for (size_t i = 0; i < n; i++) {
+      if (b[i] == '"' || b[i] == '\\') o += '\\';
+      o += b[i];
+    }
+    o += '"';
+  }
+};
+
 struct Wire {
   enum State { IDLE, CALLING, UP, DOWN };
   struct Msg {
@@ -56,7 +106,7 @@ struct Wire {
   };
   std::atomic<int> state{IDLE};
   std::string why;  // in words for the player, once DOWN
-  ~Wire() { hang(); }
+  virtual ~Wire() { hang(); }
 
   // ws://host:port/path or wss://...
   void call(const std::string &url) {
@@ -64,15 +114,14 @@ struct Wire {
     in.clear(), out.clear();
     why.clear();
     stop = false;
-    if (pipe(wake)) return;
+    if (pipe(wake)) return why = "This computer has no room for another connection right now.", state = DOWN, void();
     for (int f : wake) fcntl(f, F_SETFL, O_NONBLOCK), fcntl(f, F_SETFD, FD_CLOEXEC);
     state = CALLING;
     th = std::thread([this, url] {
       sigset_t pipes;  // OpenSSL writes without MSG_NOSIGNAL
       sigemptyset(&pipes), sigaddset(&pipes, SIGPIPE), pthread_sigmask(SIG_BLOCK, &pipes, nullptr);
       run(url);
-      if (ssl) tls.free(ssl), ssl = nullptr;
-      if (sock >= 0) ::close(sock), sock = -1;
+      shut();
       state = DOWN;
     });
   }
@@ -105,7 +154,7 @@ struct Wire {
     return true;
   }
 
- private:
+ protected:
   static const size_t MOST = 1 << 20;
   std::thread th;
   std::atomic<bool> stop{false};
@@ -117,6 +166,10 @@ struct Wire {
   std::string got, sending, part;
   bool partText = false;
 
+  void shut() {
+    if (ssl) tls.free(ssl), ssl = nullptr;
+    if (sock >= 0) ::close(sock), sock = -1;
+  }
   void nudge() {
     if (wake[1] >= 0 && ::write(wake[1], "", 1)) {}
   }
@@ -290,7 +343,7 @@ struct Wire {
       part.clear();
     }
   }
-  void run(const std::string &url) {
+  virtual void run(const std::string &url) {
     got.clear(), sending.clear(), part.clear();
     const bool safe = !url.compare(0, 6, "wss://");
     if (!safe && url.compare(0, 5, "ws://")) return fail("That is no address of a server.");
@@ -346,6 +399,100 @@ struct Wire {
       if (n < 0) return;
       sending.erase(0, n);
       if (!n) usleep(5000);
+    }
+  }
+};
+
+// Questions to the website that owns the accounts, straight from this computer: the server of the worlds never sees a password. One job at a time; its thread
+// may ask several things one after the other, on a fresh line each. Certificate and name are checked as for the game server, and a redirection is not followed.
+struct Web : Wire {
+  std::function<void()> job;
+  ~Web() { hang(); }
+  static const std::string &site() {
+    static const std::string s = [] {
+      const char *e = getenv("GRIDLOCK_SITE");
+      std::string u = e ? e : "https://forestcity519.ca";
+      while (!u.empty() && u.back() == '/') u.pop_back();
+      return u;
+    }();
+    return s;
+  }
+  static double clock() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+  void start(std::function<void()> f) {
+    hang();
+    job = std::move(f);
+    call(site());
+  }
+  bool busy() const { return state == CALLING; }
+  void run(const std::string &) override { job(); }
+  // From the job only. The status, 0 when there was no answer (why says it). The body is wiped.
+  int ask(const char *method, const std::string &path, const std::string &bearer, std::string &body, std::string &to) {
+    const int status = talk(method, path, bearer, body, to);
+    wipe(body), wipe(sending), wipe(got);
+    shut();
+    return status;  // also when he has just turned away: a session that came must be known, to be ended
+  }
+
+ private:
+  int talk(const char *method, const std::string &path, const std::string &bearer, const std::string &body, std::string &to) {
+    why.clear(), to.clear();
+    const std::string &url = site();
+    const bool safe = !url.compare(0, 8, "https://");
+    const std::string at = url.substr(std::min(url.size(), (size_t)(safe ? 8 : 7)));
+    const size_t c = at.rfind(':');
+    const std::string host = at.substr(0, c), port = c == std::string::npos ? (safe ? "443" : "80") : at.substr(c + 1);
+    if (!safe && (url.compare(0, 7, "http://") || host != "127.0.0.1")) return fail("That is no safe address of a website."), 0;  // only for trying things out on this computer
+    if (!reach(host, port) || (safe && !secure(host))) return 0;
+    sending = std::string(method) + " " + path + " HTTP/1.1\r\nHost: " + at + "\r\nConnection: close\r\nUser-Agent: forest-city\r\nAccept: application/json\r\nAccept-Language: en-CA\r\n";
+    sending.reserve(sending.size() + body.size() + bearer.size() + 200);  // it must not move with a password inside
+    if (!bearer.empty()) sending += "Authorization: Bearer ", sending += bearer, sending += "\r\n";
+    if (!body.empty()) sending += "Content-Type: application/json\r\n";
+    sending += fmt("Content-Length: %zu\r\n\r\n", body.size());
+    sending += body;
+    const double t0 = clock();
+    auto late = [&] { return stop || clock() - t0 > 40; };  // it may look up a mail server first
+    for (size_t k = 0; k < sending.size();) {
+      const int n = put(sending.data() + k, (int)std::min<size_t>(sending.size() - k, 16384));
+      if (n < 0 || late()) return fail("The website does not answer."), 0;
+      k += n;
+      if (!n) await(POLLOUT, 500);
+    }
+    char b[16384];
+    size_t head = 0, need = 0;
+    bool sized = false, parts = false, end = false;
+    got.clear();
+    while (!end) {
+      const int n = get(b, sizeof b);
+      if (n > 0) got.append(b, n);
+      if (n < 0) end = true;
+      if (late() || got.size() > 4 * MOST) return fail("The website does not answer."), 0;
+      if (!head && (head = got.find("\r\n\r\n") + 4) == 3) head = 0;
+      else if (head && !sized && !parts) {
+        std::string h = got.substr(0, head);
+        for (char &q : h) q = (char)tolower((unsigned char)q);
+        parts = h.find("\r\ntransfer-encoding: chunked") != std::string::npos;
+        const size_t l = h.find("\r\ncontent-length:");
+        if (!parts && l != std::string::npos) sized = true, need = (size_t)strtoul(h.c_str() + l + 17, nullptr, 10);
+      }
+      if (head && sized && got.size() - head >= need) break;
+      if (head && parts && unpack(head, to)) break;
+      if (end && (!head || sized || parts)) return fail("The website does not answer."), 0;
+      if (!n) await(POLLIN, 500);
+    }
+    if (!parts) to = got.substr(head, sized ? need : std::string::npos);
+    int status = 0;
+    return sscanf(got.c_str(), "HTTP/1.%*d %d", &status) == 1 ? status : (fail("The website does not answer."), 0);
+  }
+  bool unpack(size_t p, std::string &to) const {  // a body that came in numbered parts; false: not all here yet
+    to.clear();
+    for (;;) {
+      const size_t e = got.find("\r\n", p);
+      if (e == std::string::npos) return false;
+      const size_t n = (size_t)strtoul(got.c_str() + p, nullptr, 16);
+      if (!n) return true;
+      if (n > got.size() || got.size() < e + 2 + n + 2) return false;
+      to.append(got, e + 2, n);
+      p = e + 2 + n + 2;
     }
   }
 };

@@ -736,7 +736,7 @@ struct RoadMap {
           for (int z = 0; z < n; z++) fine.push_back(t[m] + e * ((float)z / n));
         }
         fine.push_back(t.back());
-        if (gTown.on) fine = gTown.draped(fine);
+        if (gTown.on) fine = gTown.draped(fine, id < (int)gTown.road.size() && gTown.road[id].atop);  // in a pack they have the same numbers
         l.p = fine;
         vec3 d = norm(flat(t.back() - t[t.size() - 2]));
         l.phase = fabsf(d.z) >= fabsf(d.x) ? 0 : 1;
@@ -1110,7 +1110,7 @@ struct RoadMap {
         l.phase = fabsf(d.x * q.x + d.z * q.y) > .7f ? 0 : 1;
       }
     }
-    for (auto &r : road) r.p = gTown.draped(r.p);
+    for (size_t i = 0; i < road.size(); i++) road[i].p = gTown.draped(road[i].p, i < gTown.road.size() && gTown.road[i].atop);
     connect();
     hash();
   }

@@ -143,7 +143,7 @@ struct TownLines {
     for (size_t i = 0; i < T.road.size(); i++) {
       TownRoad &r = T.road[i];
       const Half &h = half[i * 2];
-      if (h.L > 30 || h.prev < 0 || h.next < 0 || !half[h.prev].plain || !h.plain) continue;
+      if (r.dips || h.L > 30 || h.prev < 0 || h.next < 0 || !half[h.prev].plain || !h.plain) continue;
       const int a = h.prev, b = h.next;
       const TownRoad &A = road(a), &B = road(b);
       if (!A.back != !r.back || !B.back != !r.back || half[a].n != half[b].n || half[a ^ 1].n != half[b ^ 1].n) continue;
@@ -156,6 +156,7 @@ struct TownLines {
   void calm() {
     for (size_t i = 0; i < T.road.size(); i++) {
       TownRoad &r = T.road[i];
+      if (r.dips) continue;  // its walls are measured for the lanes it has
       for (int d : {0, 1}) {
         Half &h = half[i * 2 + d];
         if (!h.n || h.L > 110 || h.prev < 0 || h.next < 0 || !half[h.prev].plain || !h.plain) continue;
@@ -169,7 +170,7 @@ struct TownLines {
       std::vector<int> gone;
       float L = 0;
       int q = half[h].next;
-      while (q >= 0 && !turns(q) && road(q).back && road(q).fwd && fabsf(road(q).mid) < .1f && (L += half[q].L) < 60) gone.push_back(q), q = half[q].next;
+      while (q >= 0 && !turns(q) && road(q).back && road(q).fwd && fabsf(road(q).mid) < .1f && !road(q).dips && (L += half[q].L) < 60) gone.push_back(q), q = half[q].next;
       if (gone.empty() || q < 0 || !turns(q) || L >= 60) continue;
       for (int g : gone) {
         TownRoad &r = T.road[g >> 1];
@@ -293,7 +294,7 @@ struct TownLines {
       auto a = ends[n][0], b = ends[n][1];
       if (T.road[a.first].hw > T.road[b.first].hw) std::swap(a, b);
       const TownRoad &A = T.road[a.first], &B = T.road[b.first];
-      if (B.hw - A.hw < .3f || !A.back != !B.back || A.bridge() || B.bridge() || A.tunnel() || B.tunnel() || A.ring() || B.ring()) continue;
+      if (B.hw - A.hw < .3f || !A.back != !B.back || A.bridge() || B.bridge() || A.tunnel() || B.tunnel() || A.ring() || B.ring() || A.dips || B.dips) continue;
       const auto &c = half[b.first * 2].L < 30 && half[a.first * 2].L > 30 ? a : b;
       grow[c.first][c.second] = OPEN * (B.rank < 2 ? 1.8f : 1);
     }
