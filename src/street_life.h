@@ -4401,6 +4401,7 @@ struct Traffic {
     std::vector<int> over;
     float opens = 0, ends = INF;  // of a town: until here it still leaves the lane beside it, out of which it grew; from here on it runs into that one
     int grew = -1, into = -1;     // which lanes those are
+    bool lit = false;             // the same between two halves with lights: only that there has to be room beyond both
     bool tight = false;           // a short piece between two junctions, where a car hardly fits: they are driven as one
     std::vector<int> feed;        // of such a piece: the paths that lead into it
   };  // per lane: straight, flat, its direction, tangents and speed limits at its points, lowest limit, right of way, and for links the lane they leave. shut:

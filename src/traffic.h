@@ -129,8 +129,8 @@ inline void Traffic::survey() {
     }
   if (gTown.on)
     for (int i = 0; i < n; i++)
-      if (const Lane &l = gMap.lane[i]; !l.link && l.len < 26 && l.n0 >= 0 && l.n1 >= 0 && gMap.node[l.n0].rx > 1.5f && gMap.node[l.n1].rx > 1.5f && !(gMap.node[l.n0].signal && gMap.node[l.n1].signal)) {  // lights keep the two halves of a wide crossing apart as it is, see inBox()
-        geo[i].tight = true;
+      if (const Lane &l = gMap.lane[i]; !l.link && l.len < 26 && l.n0 >= 0 && l.n1 >= 0 && gMap.node[l.n0].rx > 1.5f && gMap.node[l.n1].rx > 1.5f ) {
+        (gMap.node[l.n0].signal && gMap.node[l.n1].signal ? geo[i].lit : geo[i].tight) = true;
         for (int e : gMap.node[l.n0].in)
           for (int k : gMap.lane[e].next)
             if (gMap.lane[k].next[0] == i) geo[i].feed.push_back(k);
@@ -1429,7 +1429,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
   if (!l.link && line > v * v * .25f + v * 1.5f + 9) return 99;
   const Lane &q = gMap.lane[lk];
   // The next junction is so close that he cannot stand between the two: whoever goes in has to come out on the far side, so both of them have to be free
-  const bool through = gTown.on && before && a.plan[2] >= 0 && a.plan[3] >= 0 && geo[a.plan[2]].tight && gMap.lane[a.plan[2]].len < body + 2.5f;
+  const bool through = gTown.on && before && a.plan[2] >= 0 && a.plan[3] >= 0 && (geo[a.plan[2]].tight || geo[a.plan[2]].lit) && gMap.lane[a.plan[2]].len < body + 2.5f;
   const bool inside = l.link || geo[now_].tight;
   float best = 99;
   const bool out = a.panic > 0 || a.lights & VL_SIREN || a.clear > 0;
@@ -1514,7 +1514,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
   }
   const bool minor = !j.signal && !l.link;
   bool cross_ = false;
-  for (int part = 0; part < (through ? 2 : 1); part++)
+  for (int part = 0; part < (through && geo[a.plan[2]].tight ? 2 : 1); part++)
   for (const Clash &c : clash[part ? a.plan[3] : lk]) {  // everybody whose path crosses this one
     const Lane &o = gMap.lane[c.o];
     const int lk_ = part ? a.plan[3] : lk;
