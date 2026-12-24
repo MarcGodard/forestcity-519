@@ -43,6 +43,7 @@ struct TownLines {
     int next = -1, prev = -1, k = 0;  // what follows, what comes before; lane i goes on as lane i + k
     bool plain = false;               // to what follows: nothing else meets there
     std::vector<std::vector<vec3>> to[2];  // for its start and its end, by edge: the curve that leads there from the road before, or on
+    std::vector<vec3> rim[2];
     bool known(int e, int j) const { return j < (int)to[e].size() && !to[e][j].empty(); }
   };
   std::vector<Half> half;
@@ -98,11 +99,13 @@ struct TownLines {
     for (size_t nd = 0; nd < ends.size(); nd++) {
       l.clear();
       const int deg = (int)ends[nd].size();
+      bool round = false;  // where a road meets a roundabout it ends: what lies across the circle is another
+      for (auto &x : ends[nd]) round |= T.road[x.first].ring();
       for (auto &x : ends[nd])
         for (auto &y : ends[nd]) {
           const int a = x.first * 2 + !x.second, b = y.first * 2 + y.second;  // comes in by x, leaves by y
           if (x.first == y.first || !half[a].n || !half[b].n || road(a).ring() != road(b).ring() || road(a).tunnel() != road(b).tunnel()) continue;
-          if (road(a).ring() && deg > 2) continue;
+          if (round && (!road(a).ring() || deg > 2)) continue;
           const bool part = !road(a).back != !road(b).back;  // the halves of a divided road leave the common middle at a flat angle, and only then run beside each other
           const float turn = acosf(clampf(dot(heading(a, 1, part ? 50 : 18), heading(b, 0, part ? 50 : 18)), -1, 1));
           if (turn > (part ? .7f : deg == 2 ? 2.2f : .6f)) continue;
@@ -149,6 +152,41 @@ struct TownLines {
       for (int d : {0, 1}) r.left[d] = r.right[d] = 0, r.bay[d] = false;
     }
   }
+  // What nobody would paint: a lane that begins and ends again within a hundred metres, and a middle that closes between two lanes to turn from just to open again.
+  void calm() {
+    for (size_t i = 0; i < T.road.size(); i++) {
+      TownRoad &r = T.road[i];
+      for (int d : {0, 1}) {
+        Half &h = half[i * 2 + d];
+        if (!h.n || h.L > 110 || h.prev < 0 || h.next < 0 || !half[h.prev].plain || !h.plain) continue;
+        const int m = std::max(half[h.prev].n, half[h.next].n);
+        if (h.n > m) (d ? r.back : r.fwd) = h.n = m, r.left[d] = r.right[d] = 0;
+      }
+    }
+    const auto turns = [&](int h) { return road(h).back && road(h).fwd && road(h).mid > 2.5f; };
+    for (int h = 0; h < (int)half.size(); h++) {
+      if (!half[h].n || !turns(h)) continue;
+      std::vector<int> gone;
+      float L = 0;
+      int q = half[h].next;
+      while (q >= 0 && !turns(q) && road(q).back && road(q).fwd && fabsf(road(q).mid) < .1f && (L += half[q].L) < 60) gone.push_back(q), q = half[q].next;
+      if (gone.empty() || q < 0 || !turns(q) || L >= 60) continue;
+      for (int g : gone) {
+        TownRoad &r = T.road[g >> 1];
+        r.mid = std::min(road(h).mid, road(q).mid);
+        r.hw = std::max(r.hw, std::max(r.fwd, r.back) * 3.f + r.mid * .5f + .25f);
+      }
+      // whose it is goes by the road it runs on from without a junction between
+      const auto same = [&](int from, int to) {
+        const TownRoad &a = road(from);
+        TownRoad &b = T.road[to >> 1];
+        for (int d : {0, 1}) b.bay[(to & 1) ^ d] = a.bay[(from & 1) ^ d];
+      };
+      for (int a = h; half[a].plain && a != q; a = half[a].next)
+        if (half[a].next != q) same(a, half[a].next);
+      for (int b = q, a = half[b].prev; a != h && half[a].plain; b = a, a = half[a].prev) same(b, a);
+    }
+  }
   // Which lane of the wider one goes on as the first of the other: as the map says, else those that lie most nearly ahead.
   int pick(int a, int b) const {
     const int na = half[a].n, nb = half[b].n, big = na > nb ? a : b, few = std::min(na, nb), more = abs(na - nb);
@@ -157,6 +195,8 @@ struct TownLines {
     int k = 0;
     if (const int l = r.left[big & 1], q = r.right[big & 1]; l + q > 0 && l <= more)
       k = std::max(l, more - q);
+    else if (nb > na && road(a).back && !road(b).back && road(a).mid > 2.5f)
+      k = 1;  // the lane in the middle, now with its own direction
     else if (!road(a).back == !road(b).back) {
       const vec3 m = norm(heading(a, 1) + heading(b, 0)), n{-m.z, 0, m.x};
       const vec3 o = along(a, half[a].L);
@@ -227,7 +267,7 @@ struct TownLines {
           way.push_back({h, e});
         } while (shortOne(h) && way.size() < 9);
         size_t stop = way.size();
-        if (!ok || turned > 2.2f || way.size() > 8) {  // it ends on the way: as far as the first short one then, or not at all
+        if (!ok || turned > 2.2f || (way.size() > 2 && turned > .7f) || way.size() > 8) {  // it ends on the way: as far as the first short one then, or not at all
           if (way.size() < 2) continue;
           stop = 2;
         }
@@ -244,10 +284,27 @@ struct TownLines {
       }
     }
   }
+  // Rims: the lines along the kerbs go by the kerbs, whatever the lanes do.
+  void rims() {
+    for (int a = 0; a < (int)half.size(); a++) {
+      const int b = half[a].n ? half[a].next : -1;
+      if (b < 0) continue;
+      const float D = std::min(25.f, half[a].L * .5f), E = std::min(25.f, half[b].L * .5f);
+      vec3 u, v;
+      const vec3 p = along(a, half[a].L - D, &u), q = along(b, E, &v);
+      half[a].rim[1] = half[b].rim[0] = curve(p + vec3{-u.z, 0, u.x} * (road(a).hw - margin(road(a))), u, q + vec3{-v.z, 0, v.x} * (road(b).hw - margin(road(b))), v);
+      // the lane in the middle runs on as the first of this half: from the yellow line on its far side
+      if (road(a).back && !road(b).back && road(a).mid > 2.5f && half[a].k > 0) {
+        const float d = hold(a, a, b), e = hold(b, a, b);
+        const vec3 p = along(a, half[a].L - d, &u), q = along(b, e, &v);
+        half[b].to[0][half[a].k - 1] = curve(p - vec3{-u.z, 0, u.x} * gap(a), u, q + vec3{-v.z, 0, v.x} * base(b, half[a].k - 1), v);
+      }
+    }
+  }
   // Where that curve crosses the line through c along n, nearest to `usual`.
   static bool meet(const std::vector<vec3> &q, vec3 c, vec3 n, float usual, float &off) {
     const vec3 d{n.z, 0, -n.x};
-    float best = 6;
+    float best = 12;
     for (size_t i = 1; i < q.size(); i++) {
       const float s = dot(flat(q[i - 1] - c), d), t = dot(flat(q[i] - c), d);
       if ((s > .02f && t > .02f) || (s < -.02f && t < -.02f)) continue;
@@ -255,12 +312,9 @@ struct TownLines {
       const float o = dot(flat(x - c), n) / dot(n, n);
       if (fabsf(o - usual) < best) best = fabsf(o - usual), off = o;
     }
-    return best < 6;
+    return best < 12;
   }
-  float margin(const TownRoad &r) const {  // of the line along the kerb, as townRoad() paints it
-    const bool fast = r.town() && r.spd > 16 && r.fwd + r.back >= (r.twin ? 2 : 4);
-    return fast ? .68f : .5f;
-  }
+  float margin(const TownRoad &) const { return .5f; }  // of the line along the edge of the asphalt
   float room(int h, int side) const {  // from the outermost lane to the line along the kerb; side 0: his left, of a one way road
     const TownRoad &r = road(h);
     const float w = side ? r.hw - margin(r) - base(h, half[h].n) : base(h, 0) + r.hw - (r.twin ? .25f : margin(r));
@@ -388,7 +442,15 @@ struct TownLines {
       }
       for (size_t k = 0; k < n; k++) {
         const float x = side && r.back ? L - s[k] : s[k], e0 = lerp(at[0], usual, smooth(0, std::min(30.f, L * .5f), x)), e1 = lerp(at[1], usual, smooth(0, std::min(30.f, L * .5f), L - x)), m = x < L * .5f ? e0 : e1;
-        o.rim[side][k] = q == 0 ? o.cut[0][0][k] - m : side ? o.cut[1].back()[k] - m : o.cut[0].back()[k] + m;
+        if (q == 0) {
+          o.rim[side][k] = o.cut[0][0][k] - m;
+          continue;
+        }
+        const float sg = side ? -1.f : 1.f, edge = r.hw - margin(r);
+        float off = edge;
+        for (int e : {0, 1})
+          if (const auto &c = half[h].rim[e]; !c.empty() && (e ? L - x : x) < 60) meet(c, o.c[k], o.n[k] * sg, edge, off);
+        o.rim[side][k] = std::max(off, o.cut[side].back()[k] * sg) * sg;
       }
     }
     for (int e : {0, 1}) {
@@ -454,6 +516,8 @@ struct TownLines {
     match();
     mend();
     match();
+    calm();
+    match();
     for (bool more = true; more;) {  // the yellow line on the left of a one way road that is half of a divided one goes on as far as that does
       more = false;
       for (int a = 0; a < (int)half.size(); a++) {
@@ -499,6 +563,7 @@ struct TownLines {
         across[b >> 1][b & 1] = b & 1 ? -n : n;
       }
     lead();
+    rims();
     for (size_t i = 0; i < T.road.size(); i++) draw(i);
   }
 };

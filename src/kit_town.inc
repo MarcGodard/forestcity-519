@@ -534,16 +534,6 @@
             strip(x, e, .11f, Y_, [&](size_t k) { return Q[k]; });
             if (r.mid < 0)
               for (float s : {.26f, -.26f}) strip(x, e, .11f, Y_, [&](size_t k) { const float w = std::min(.26f, (R[k] - Q[k]) * .25f); return s > 0 ? R[k] - w : Q[k] + w; });
-            for (float h = ceilf(x / 4) * 4 + 1; h < e - 1; h += 4) {  // hatched where nobody has any business: the lane to turn from has not begun, or there is none
-              const float w = room(h);
-              if (w < .9f || r.mid < 0 || (lane && w > r.mid - .5f)) continue;
-              const float u = std::min(w * .5f, 1.6f);
-              const TownRun p = spot(h - u * .5f, l.at(Q, h - u * .5f) + .06f), q = spot(h + u * .5f, l.at(R, h + u * .5f) - .06f);
-              if (!here_((p.p + q.p) * .5f)) continue;
-              const vec3 up{0, Y, 0}, z = q.d * .16f;
-              m.st = S(Y_, M_PAINT, .7f);
-              m.quad(q.p - z + up, q.p + z + up, p.p + z + up, p.p - z + up);
-            }
           } else if (line || (dashed && std::max(room(x), room(e)) > .3f && e - x < 14)) {
             const auto half = [&](size_t k) { return std::max(two ? .14f : .045f, (R[k] - Q[k]) * .5f); };
             for (float s : {-1.f, 1.f}) strip(x, e, .11f, Y_, [&](size_t k) { return (R[k] + Q[k]) * .5f + s * half(k); });
@@ -558,8 +548,7 @@
         }
       }
       if (r.twin && !l.rim[1].empty()) strip(x0, x1, .12f, Y_, [&](size_t k) { return l.rim[1][k]; });  // against the traffic coming the other way
-      const bool fast = r.town() && r.spd > 16 && r.fwd + r.back >= (r.twin ? 2 : 4);  // a wide road at 60 km/h has the white line along its kerb too
-      if (r.rank < 2 || fast || (!r.town() && (r.rank < 3 || r.spd > 16))) {
+      if (r.rank < 2 || (!r.town() && (r.rank < 3 || r.spd > 16))) {
         if (!l.rim[0].empty()) strip(x0, x1, .12f, W_, [&](size_t k) { return l.rim[0][k]; });
         if (!r.twin && !l.rim[1].empty()) strip(x0, x1, .12f, r.back ? W_ : Y_, [&](size_t k) { return l.rim[1][k]; });
       }
