@@ -1437,9 +1437,18 @@ struct Take {
           while (k + 1 < w.size() && len(flat(w[k] - v.p)) < hand) k++;
           if (k >= w.size()) continue;
           const float top = std::min(c.n[0], sqrtf(std::max(0.f, 2 * 3.f * (left - 3))));
-          const vec3 d = norm(flat(w[k] - v.p) + vec3{1e-4f, 0, 0});
+          vec3 d = norm(flat(w[k] - v.p) + vec3{1e-4f, 0, 0});
           if (c.n[1] > 0) {
             const vec3 f = norm(flat(v.fwd()));
+            static float moved = 1e9f, past = -99;  // stands behind somebody who never leaves: back a little, then by on the left
+            float at;
+            const int on = gMap.nearest(v.p, &at, f, false, 6);
+            const Lane *q = on >= 0 ? &gMap.lane[on] : nullptr;
+            const bool red = q && q->n1 >= 0 && gMap.node[q->n1].signal && gMap.light(q->n1, q->phase, gTime) != SG_GREEN && q->len - at < 45;
+            if (len(v.v) > .8f || moved > gTime || red) moved = gTime;
+            if (gTime - moved > 16) past = moved = gTime;
+            const float by = gTime - past;
+            if (by < 7) d = norm(d + vec3{f.z, 0, -f.x} * (by < 4.5f ? .45f : 0.f));
             const float off = f.x * d.z - f.z * d.x, slow = [&] {
               float o = top, run = 0;
               vec3 was_ = f;
@@ -1450,15 +1459,17 @@ struct Take {
                 const float g = 1 - dot(was_, norm(e));
                 if (g > .12f) o = std::min(o, sqrtf((g > .5f ? 21.f : 42.f) + 2 * 2.6f * std::max(0.f, run - 6)));
               }
-              float s;
-              const int l = gMap.nearest(v.p, &s, f, false, 6);
-              if (const Lane *q = l >= 0 ? &gMap.lane[l] : nullptr; q && q->n1 >= 0 && gMap.node[q->n1].signal && gMap.light(q->n1, q->phase, gTime) != SG_GREEN && q->len - s < 45) o = std::min(o, sqrtf(2 * 2.6f * std::max(0.f, q->len - s - 3.5f)));
+              if (red) o = std::min(o, sqrtf(2 * 2.6f * std::max(0.f, q->len - at - 3.5f)));
               for (auto &e : cars.v)
-                if (const vec3 r = flat(e.p - v.p); e.on && e.id != v.id && dot(r, f) > 0 && dot(r, f) < 32 && fabsf(f.x * r.z - f.z * r.x) < 2.1f) o = std::min(o, std::max(0.f, dot(e.v, f)) + sqrtf(2 * 2.4f * std::max(0.f, dot(r, f) - v.s().half.x - e.s().half.x - 2.5f)));
+                if (const vec3 r = flat(e.p - v.p); by > 5 && e.on && e.id != v.id && dot(r, f) > 0 && dot(r, f) < 32 && fabsf(f.x * r.z - f.z * r.x) < 2.1f) o = std::min(o, std::max(0.f, dot(e.v, f)) + sqrtf(2 * 2.4f * std::max(0.f, dot(r, f) - v.s().half.x - e.s().half.x - 2.5f)));
               return o;
             }();
             want[K_RIGHT] = off > .05f + (i % 6) * .03f, want[K_LEFT] = off < -.05f - (i % 6) * .03f;
-            want[K_UP] = dot(v.v, f) < slow, want[K_DOWN] = dot(v.v, f) > slow + 1.2f || (left < 6 && dot(v.v, f) > .4f);
+            if (by < 2) {
+              want[K_DOWN] = true, want[K_LEFT] = want[K_RIGHT] = want[K_UP] = false;
+              continue;
+            }
+            want[K_UP] = dot(v.v, f) < (by < 7 ? std::min(slow, 3.f) : slow), want[K_DOWN] = dot(v.v, f) > slow + 1.2f || (left < 6 && dot(v.v, f) > .4f);
           } else if (top > .5f) {
             v.v = d * top + vec3{0, std::min(0.f, v.v.y), 0}, v.w = {0, 0, 0};
             v.q = qlerp(v.q, qbasis(d, {0, 1, 0}), .2f);
