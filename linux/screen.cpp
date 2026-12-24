@@ -11,6 +11,7 @@
 #include <X11/extensions/Xfixes.h>
 #include <X11/extensions/Xrandr.h>
 #include <X11/keysym.h>
+#include <locale.h>
 #include <time.h>
 
 #include <algorithm>
@@ -22,7 +23,10 @@
 static Display *D;
 static Window W;
 static GLXContext C;
-static Atom aDelete, aState, aFull;
+static Atom aDelete, aState, aFull, aClip, aText, aHere;
+std::string platPasted;
+static XIC ic;
+static bool typing = false;
 static int W_ = 1, H_ = 1, xi = -1;
 static bool focus = false, visible = true, mapped = false, grabbed = false;
 static double back = -1;  // when focus came
@@ -89,6 +93,14 @@ bool platHidden(int w, int h) {
   }
   return false;
 }
+// Xlib's own composing, not the desktop's input method, which would sit between the keys and the game.
+static void context() {
+  setlocale(LC_CTYPE, "");
+  XSetLocaleModifiers("@im=none");
+  XIM im = XOpenIM(D, nullptr, nullptr, nullptr);
+  if (im) ic = XCreateIC(im, XNInputStyle, XIMPreeditNothing | XIMStatusNothing, XNClientWindow, W, XNFocusWindow, W, nullptr);
+  if (ic) XSetICFocus(ic);
+}
 bool platOpen(const char *title) {
   D = XOpenDisplay(nullptr);
   if (!D) {
@@ -135,6 +147,9 @@ bool platOpen(const char *title) {
   aDelete = XInternAtom(D, "WM_DELETE_WINDOW", False);
   aState = XInternAtom(D, "_NET_WM_STATE", False);
   aFull = XInternAtom(D, "_NET_WM_STATE_FULLSCREEN", False);
+  aClip = XInternAtom(D, "CLIPBOARD", False);
+  aText = XInternAtom(D, "UTF8_STRING", False);
+  aHere = XInternAtom(D, "FOREST_CITY_PASTE", False);
   XSetWMProtocols(D, W, &aDelete, 1);
   auto mk = (PFNGLXCREATECONTEXTATTRIBSARBPROC)glXGetProcAddressARB((const GLubyte *)"glXCreateContextAttribsARB");
   const int ca[] = {GLX_CONTEXT_MAJOR_VERSION_ARB, 4, GLX_CONTEXT_MINOR_VERSION_ARB, 1, GLX_CONTEXT_PROFILE_MASK_ARB, GLX_CONTEXT_CORE_PROFILE_BIT_ARB, 0};
@@ -160,6 +175,7 @@ bool platOpen(const char *title) {
     XISelectEvents(D, DefaultRootWindow(D), &em, 1);
   } else
     xi = -1;
+  context();
   XkbSetDetectableAutoRepeat(D, True, nullptr);  // held key sends no false releases
   XMapRaised(D, W);
   XFlush(D);
@@ -209,7 +225,31 @@ static void take(XEvent &e) {
         was = d;
         if (d) break;
       }
-      if (int k = macKey(c); k >= 0) put(PE_KEY, k, d);
+      char s[8] = "", u[8] = "";  // UTF-8 as the layout, Shift, AltGr, Caps Lock and Compose make it; without an input context Latin-1 only
+      Status st = 0;
+      if (d && ic) {
+        const int n = Xutf8LookupString(ic, &e.xkey, u, 7, nullptr, &st);
+        u[st == XLookupChars || st == XLookupBoth ? std::min(7, std::max(0, n)) : 0] = 0;
+      } else if (d && XLookupString(&e.xkey, s, 7, nullptr, nullptr) == 1) {
+        const unsigned char q = (unsigned char)s[0];
+        if (q < 128) u[0] = (char)q;
+        else u[0] = (char)(0xc0 | q >> 6), u[1] = (char)(0x80 | (q & 63));
+      }
+      const int k = macKey(c);
+      if (k < 0 && !u[0]) break;
+      put(PE_KEY, k, d);
+      std::copy(u, u + 8, Q.back().text);
+      break;
+    }
+    case SelectionNotify: {
+      Atom type;
+      int form;
+      unsigned long n = 0, more = 0;
+      unsigned char *p = nullptr;
+      if (e.xselection.property != aHere || XGetWindowProperty(D, W, aHere, 0, 1024, True, aText, &type, &form, &n, &more, &p) != Success) break;
+      if (type == aText && form == 8) platPasted.assign((const char *)p, n), put(PE_PASTE);
+      if (p) std::fill(p, p + n * (form / 8), 0), XFree(p);
+      if (more) XDeleteProperty(D, W, aHere);
       break;
     }
     case ButtonPress:
@@ -274,13 +314,20 @@ bool platNext(PlatEvent &o) {
   while (Q.empty() && XPending(D)) {
     XEvent e;
     XNextEvent(D, &e);
+    if (typing && XFilterEvent(&e, None)) continue;
     take(e);
   }
   if (Q.empty()) return false;
   o = Q.front();
+  for (volatile char &c : Q.front().text) c = 0;  // may have been a letter of a password
   Q.pop_front();
   return true;
 }
+void platType(bool on) {
+  if (ic && typing && !on) free(Xutf8ResetIC(ic));  // half a letter does not wait for the next field
+  typing = on;
+}
+void platPaste() { XConvertSelection(D, aClip, aText, aHere, W, CurrentTime); }
 bool platActive() { return focus; }
 bool platVisible() { return mapped && visible; }
 void platSize(int &w, int &h) { w = W_, h = H_; }

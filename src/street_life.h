@@ -348,7 +348,8 @@ struct WalkNet {
         const float sg = s ? -1.f : 1.f;
         for (float q = a;; q += r.dips ? 5 : 15) {
           vec3 d, c = way.at(std::min(q, b), &d);
-          p.push_back(gTown.up(flat(c) + vec3{-d.z, 0, d.x} * (o * sg) + vec3{0, CURB, 0}));
+          const vec3 at = flat(c) + vec3{-d.z, 0, d.x} * (o * sg) + vec3{0, CURB, 0};
+          p.push_back(r.atop ? gTown.onLand(at) : gTown.up(at));
           if (q >= b) break;
         }
         const auto n = strip(p, r.core() ? SIDE : TOWN, -w, w);
@@ -3056,8 +3057,9 @@ struct Life {
   }
   // The phase that keeps the feet where they are while the body moves on.
   static void stride(Npc &n, float dt) {
-    float v = n.sp;
+    const float v = n.sp, was = floorf(n.phase / PI);
     n.phase += v < 2.1f && (n.mode != M_FLEE || v < 2) ? v * dt * 4.75f / n.look.scale : v * dt * TAU / strideOf(v);
+    if (const float now = floorf(n.phase / PI); now != was && v > .3f && Snow::lies() && len(n.p - hero.p) < 32) Snow::foot(n.p, n.yaw, (int)now & 1, n.look.scale);
     if (n.phase > 1000 * TAU) n.phase -= 1000 * TAU;
   }
   void heel(Npc &n, float dt) {  // the dog: keeps to his left on a slack leash and stops to sniff
@@ -4344,7 +4346,7 @@ struct Traffic {
   static const int AG = 560, KEEP = 14,
                    FAR_N = 30 * 29;  // agents; slots of `cars` left to others; far records kept, 30 a second for as long as a replay can reach back
   static constexpr float SIGHT = 300, GONE = 330, INF = 1e9f;
-  static const uint32_t PARKED = 0x40000000;               // agents appear in the open no nearer than SIGHT; PARKED + index is the gen of a parked car
+  static const uint32_t PARKED = 0x40000000, HOMES = 0x20000000;               // agents appear in the open no nearer than SIGHT; from PARKED on it is the gen of a parked car, from PARKED + HOMES on of one at a house
   enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK };         // on the lane; knocked off it, physics has the car; steering back to it
   enum Halt : uint8_t { H_NONE, H_BUS, H_FARE, H_GOODS, H_LEAVE };  // bus stop; a cab letting somebody in or out; a van double-parked with its hazards on
   struct Agent {
@@ -4365,6 +4367,7 @@ struct Traffic {
           rude = 0;  // share of the speed limit, headway, standing gap, acceleration, distance kept from the stop line, 0 polite .. 1 cab driver on a bad day
     float wait = 0, slow = 0, clear = 0, give = 0, honk = 0, panic = 0, way = 0, haltT = 0, haltS = 0, haltLat = 0, mindT = 0, sigT = 0, dive = 0, diveV = 0,
           roll = 0, tm = 0, age = 0, quiet = 0, back_ = 0, lastBack = 0, push = 0, asked = 0, squeeze = 0;  // squeeze: seconds left to get past others in a crossing where everybody waits for everybody
+    bool blind = false;  // one in fifty does not look far behind him before he changes lanes
     int askLane = -1, haltLane = -1, sig = 0,
         foe = -1;  // wait: seconds held up by something other than a light; slow: seconds in this queue, red lights included; clear: a siren is behind him and
                    // he makes room by going on over the crossing, give: he stops short of it because one is coming from the side; way: seconds left of making
@@ -4406,9 +4409,12 @@ struct Traffic {
   struct Spot {
     vec3 p;
     float yaw = 0;
+    uint32_t id = 0;  // gen of its car: from PARKED on. The same in every game, as a wreck goes to the other players by it
     int8_t kind = -1;
     bool locked = false, medic = false;
     uint8_t lot = 0;  // on a parking lot: how full it has to be for this one to be taken, of 255. 0: somebody lives here
+    bool home = false, in = true;  // home: on a driveway, and lot goes by who is at home. in: whether it stands there now; changes only out of sight
+    uint32_t met = 0;              // the last round in which it was near
     vec3 col;
     int car = -1;
     float gone = -INF;
@@ -4439,6 +4445,16 @@ struct Traffic {
   std::vector<Spot> spot;
   std::vector<std::vector<int>> spotBin;
   void townSpots();
+  std::vector<uint8_t> drove;  // tiles whose driveways are in spot
+  uint32_t round = 0;
+  float fullAt = -1;  // hour of the last look at who is in
+  static int8_t anyCar(Rng &q);
+  void bin(int i) { spotBin[((int)floorf(spot[i].p.x / 40) & 63) * 64 + ((int)floorf(spot[i].p.z / 40) & 63)].push_back(i); }
+  bool wanted(const Spot &k) const;
+  bool occupied(const Spot &k) const;
+  vec3 ride{1e9f, 0, 0};  // where what the player owns waits for him: nobody else parks there
+  bool driveways(vec3 c);
+  void homeCars(int a, int b, std::vector<Spot> &out);
   std::vector<Act> act;
   std::vector<Ask> asks;
   std::vector<int> ord, near_;
@@ -4513,6 +4529,7 @@ struct Traffic {
   void move(int i, float dt);
   void stand(Agent &a);
   bool beside(const Agent &a, float lat);
+  bool coming(const Agent &a, int lane, float s, float from, float to, float care = 1) const;
   float space(const Agent &a, int me, float way, int *who = nullptr) const;
   Hit probe(const Agent &a, float lat, float margin);
   float junction(Agent &a, float &hold);

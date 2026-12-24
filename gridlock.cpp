@@ -109,6 +109,7 @@
 #include "src/snow.h"
 #include "src/crash.h"
 #include "src/trains.h"
+#include "src/play.h"
 #include "src/drivers.h"
 #include "src/street_life.h"
 #include "src/police.h"
@@ -134,6 +135,7 @@
 #include "src/saves.h"
 #include "src/wire.h"
 #include "src/net.h"
+#include "src/account.h"
 #include "src/front.h"
 #include "src/game.h"
 

@@ -41,15 +41,19 @@ class Cut:
     def side(s, o): return s.p + s.n * o
     def area(s, w): return Polygon([*s.side(w), *s.side(-w)[::-1]]).buffer(0)
 
-    def sink(s, at):
-        """How deep, once the land is final. at(x, z): the land."""
+    def sink(s, at, roads):
+        """How the street runs, once the land is final. at(x, z): the land. Where it comes from a bridge and still lies above the land it is raised, not dug."""
+        def up(p): r = roads[min(s.roads, key=lambda i: LineString(roads[i]["p"]).distance(p))]; l = LineString(r["p"]); return 0.0 if max(r["h"]) < .03 else float(np.interp(l.project(p), [l.project(Point(q)) for q in r["p"]], r["h"]))
         g = np.array([at(*s.side(o).T) for o in (-s.W, 0, s.W)]); free = s.known.get("free", FREE); a, b = s.lid; on = (s.t >= a - STEP) & (s.t <= b + STEP); top = g.min(0) - LID - free
         k = np.polyfit(s.t[on], top[on], 1) if on.sum() > 2 else (0, top[on].min()); k = (float(np.clip(k[0], -.02, .02)), 0); base = k[0] * s.t; base += (top - base)[on].min()
         def ease(t, f=.25):  # down at an even slope, begun and ended gently
             t = np.clip(t, 0, 1); q = 1 / (1 - f)
             return np.where(t < f, q * t * t / (2 * f), np.where(t > 1 - f, 1 - q * (1 - t) ** 2 / (2 * f), q * (t - f / 2)))
-        w = np.minimum(ease(s.t / max(1, a - 1)), ease((s.t[-1] - s.t) / max(1, s.t[-1] - b - 1))); end = np.where(s.t < (a + b) / 2, g[1][0], g[1][-1])
-        y = end + (base - end) * w; s.d = np.clip(g[1] - y, 0, None); s.d[[0, -1]] = 0; s.y = g[1] - s.d
+        w = np.minimum(ease(s.t / max(1, a - 1)), ease((s.t[-1] - s.t) / max(1, s.t[-1] - b - 1))); end = np.where(s.t < (a + b) / 2, g[1][0] + up(s.axis.interpolate(0)), g[1][-1] + up(s.axis.interpolate(s.axis.length)))
+        y = end + (base - end) * w; s.d = np.clip(g[1] - y, 0, None); s.d[[0, -1]] = 0; over = np.clip(y - g[1], 0, None); s.y = np.where(over > .05, y, g[1] - s.d)
+        for r in (roads[i] for i in s.roads):
+            if max(r["h"]) < .03: continue
+            t = [s.axis.project(Point(q)) for q in r["p"]]; r["h"] = [float(np.interp(v, s.t, np.where(over > .05, over, 0))) if .5 < v < s.axis.length - .5 else h for v, h in zip(t, r["h"])]
         s.steep = float(np.abs(np.diff(s.y) / np.diff(s.t)).max())
 
     def under(s, i, p): return i in s.roads and s.lid[0] <= s.axis.project(Point(p)) <= s.lid[1]

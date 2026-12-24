@@ -100,24 +100,38 @@
       }
       return TC_PAVED;
     };
+    float worn = .4f, bd = 1e9f;  // of the street up there
+    for (int id : gTown.roadsIn[(size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)])
+      if (const TownRoad &r = gTown.road[id]; r.atop)
+        if (const float d = offRoad(r, c.at((c.l0 + c.l1) * .5f, 0)); d < bd) bd = d, worn = townWorn(r);
+    const Mark top = mark();
     for (size_t i = 1; i < lid.size(); i++) {
       const float a = lid[i - 1], b = lid[i], mid = (a + b) * .5f;
       if (b - a < .02f || !here(mid)) continue;
       const int what = street(mid);
       const float y = what == 1 ? 0 : CURB;
-      m.st = what == 1 ? townGround(TC_ROAD) : what == 2 ? townGround(TC_WALK) : townGround(around(mid));
-      for (float s : {-1.f, 1.f}) {
-        face(pt(a, 0, land(a, 0) + y), pt(b, 0, land(b, 0) + y), pt(b, s * X, land(b, s * X) + y), pt(a, s * X, land(a, s * X) + y), {0, 1, 0});
-      }
+      m.st = what == 1 ? townAsphalt(worn) : what == 2 ? townGround(TC_WALK) : townGround(around(mid));
+      face(pt(a, -X, y), pt(b, -X, y), pt(b, X, y), pt(a, X, y), {0, 1, 0});
+    }
+    drape(top, false, true);
+    for (size_t i = 1; i < lid.size(); i++) {
+      const float a = lid[i - 1], b = lid[i], mid = (a + b) * .5f;
+      if (b - a < .02f || !here(mid)) continue;
+      const int what = street(mid);
+      const float y = what == 1 ? 0 : CURB;
       if (what != 1)
         for (float e : {a, b})
           if (street(e + (e == a ? -.05f : .05f)) == 1) face(pt(e, -X, land(e, -X)), pt(e, X, land(e, X)), pt(e, X, land(e, X) + CURB), pt(e, -X, land(e, -X) + CURB), pt(e, 0, 0) - pt(mid, 0, 0));
       m.st = DARK;
       face(pt(a, -X, low(a)), pt(b, -X, low(b)), pt(b, X, low(b)), pt(a, X, low(a)), {0, -1, 0});
-      if (fine) {
-        const vec3 p = pt(a, 0, 0), q = pt(b, 0, 0), d = q - p;
-        const float ya = land(a, 0) + y, yb = land(b, 0) + y;
-        solid(SOL_WEDGE, (p + q) * .5f, {len(d) * .5f + .02f, 0, X}, atan2f(d.z, d.x) + (yb < ya ? PI : 0), std::min(low(a), low(b)), std::min(ya, yb), std::max(ya, yb) + .001f, what == 1 ? SF_ASPHALT : SF_CONCRETE);
+      if (!fine) continue;
+      for (float s : {-1.f, 1.f}) {  // a wedge is level across, the land is not: as many as it takes
+        const int n = std::max(1, std::min(6, (int)ceilf(fabsf(land(mid, s * X) - land(mid, 0)) / .12f)));
+        for (int j = 0; j < n; j++) {
+          const float o = s * X * (j + .5f) / n, ya = land(a, o) + y, yb = land(b, o) + y;
+          const vec3 p = pt(a, o, 0), q = pt(b, o, 0), d = q - p;
+          solid(SOL_WEDGE, (p + q) * .5f, {len(d) * .5f + .02f, 0, X * .5f / n + .01f}, atan2f(d.z, d.x) + (yb < ya ? PI : 0), std::min(low(a), low(b)), std::min(ya, yb), std::max(ya, yb) + .001f, what == 1 ? SF_ASPHALT : SF_CONCRETE);
+        }
       }
     }
     // its two edges

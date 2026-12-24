@@ -3135,6 +3135,7 @@ void Missions::step(float dt) {
     }
   }
   // something fast at the barricade, with the keys in it: somebody's at first, later whatever he owns
+  traffic.ride = AT_RIDE;
   if (!giftGone) {
     const vec3 at_ = AT_RIDE;
     const float D = len(flat(at_ - hero.p));
