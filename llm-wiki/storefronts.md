@@ -26,13 +26,15 @@ does not show is left out and the rest is scaled up. 100% would mean the photo
 and the game could be mistaken for each other in shape and colour; read the
 numbers as good to about 5 points either way.
 
+Adult venues are left out.
+
 Date checked: 2026-12-24, every shop in the first table anew
 after ornament and own lettering came; the known buildings at the end were scored
 the day before. The photos are from Wikimedia Commons and KartaView, with
 their year in the table, and are not in the repository. Google Street View
 was not used.
 
-**107 storefronts confirmed, 80% match on average, 63 of them 80% or more.**
+**106 storefronts confirmed, 80% match on average, 62 of them 80% or more.**
 
 ## Confirmed
 
@@ -67,7 +69,6 @@ was not used.
 | Hassan Law | Dundas Street | Commons: Hassan Law, 2026 | 83% | Windows spread too wide; roof has no hump over the round window |
 | Mana Lounge | Dundas Street | Commons: The Mana Lounge, 2026 | 83% | Carved window heads plain; middle windows wider in truth |
 | SK Jewellery | Dundas Street | Commons: Udupi Krishna, SK Jewellery, and London Rock, 2026 | 83% | Emblem of the second shop missing; letters differ |
-| Solid Gold | Dundas Street | Commons: Camera Canada, 2026 (edge) | 83% | Script letters plainer; the bar next door stands on the wrong side |
 | Val's | Richmond Street | Commons: Buzz Bagels, 2026 (right edge) | 83% | Stairs lead to the neighbour in truth; bricks lighter |
 | You Made It Cafe | Richmond Street at York | Commons: You Made It Cafe, 2026 | 83% | Bricks too yellow; red piers and carved crest missing |
 | Buzz Bagelz | Dundas Street at Richmond | Commons: Buzz Bagels, 2026 | 82% | Rounded picture sign is a disc; fire stairs beside it |
