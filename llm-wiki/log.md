@@ -2,6 +2,8 @@
 
 ## 2026-12-24
 
+- The game updates itself (`src/update.h`, `scripts/README.md`): tag, try, then
+  offer it with `scripts/publish-update.sh`.
 - Fronts take ornament, emblems and lettering of their own by keys in their
   description (`src/kit_parts.inc`). [Storefronts](storefronts.md) scored again:
   the same 73, 78% before, 81% now. Fonts and licences: `linux/fonts/LICENCES.txt`.

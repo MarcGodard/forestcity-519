@@ -376,6 +376,7 @@ struct Window {
     msg<void>(ctx, "flushBuffer");
     msg<void>(fp, "drain");
     if (quit) {
+      update.turned();
       leave();
       exit(0);
     }
@@ -461,9 +462,11 @@ unsigned long Window::onTerminate(id, SEL, id) {
 }
 
 int main(int argc, char **argv) {
+  update.first();
   chooseCity(argc, argv);
   id pool = msg<id>(cls("NSAutoreleasePool"), "new");
   window.run();
+  if (front.renew) update.leave();
   if (front.travel) goToCity(front.cities().file[front.cities().at]);
   msg<void>(pool, "drain");
   return 0;
