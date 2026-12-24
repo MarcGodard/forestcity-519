@@ -386,7 +386,7 @@ struct ClipPage {
     float w = b_.empty() ? 0 : ink.width(FN_STEN, 20, b_);
     for (auto &l : set) w = std::max(w, hud.lineW(l, 17));
     w += 28;
-    const float h = (b_.empty() ? 8 : 34) + (s_.empty() ? 0 : set.size() * 23.f) + (sh >= 0 ? 10 : 0), x = ink.W - 28 - w, y = tape ? ink.H * .085f + 52 : hud.cornerY + 34;
+    const float h = (b_.empty() ? 8 : 34) + (s_.empty() ? 0 : set.size() * 23.f) + (sh >= 0 ? 10 : 0), x = ink.W - 28 - w, y = tape ? ink.H * .085f + 52 : hud.cornerY + 64;  // under the line of the phone, see Gigs
     ink.plate(x, y, w, h, .82f, 8);
     float yy = y + 18;
     if (!b_.empty()) ink.text(FN_STEN, 20, x + 14, yy, C(b_[0] == 'N' ? 0xff8a6a : Ink::CAB), b_), yy += 23;

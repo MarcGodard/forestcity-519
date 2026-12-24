@@ -1892,7 +1892,9 @@ struct Env {
   float snow = 0;       // how much of it lies about, 0 .. 1: the shaders draw it, and whatever slides may ask
   float late() const { return real ? (dec() - 15) * .06f : season == WINTER ? -2.1f : season == SUMMER ? .5f : season == SPRING ? -.4f : 0; }  // hours the sun sets later than in autumn, and rises earlier
   float dec() const { return real ? 23.44f * sinf(TAU * (yearDay(day) - 81) / 365) : season == WINTER ? -20.f : season == SUMMER ? 23.f : season == SPRING ? 8.f : 15.f; }
+  float slept = 0;  // minutes gone by at a stroke, until the phone has taken note
   void pass(float minutes) {
+    slept += minutes;
     hour += minutes / 60;
     if (hour >= 24) hour -= 24, day++;
   }

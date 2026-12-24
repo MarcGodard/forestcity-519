@@ -327,6 +327,7 @@ struct Front {
     if (id == 7) return "The new game takes the place of the saved one.";
     if (id == 5 && !title)
       return saves.lost          ? "The save file cannot be written on this computer."
+             : missions.cur == Missions::GIG ? "This trip ends here. Your money and your stars are saved."
              : missions.cur >= 0 ? "The job you are on starts over next time."
                                  : "Next time you start at home, with all you have.";
     return "";

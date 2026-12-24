@@ -324,11 +324,16 @@ struct Gigs {
   // Before the shops, beds and churches: while the phone asks, or at the door of an order, the keys are for that.
   void listen() {
     yes = no = false;
+    if (gEnv.slept > 0) {  // he slept with the supper beside him
+      for (auto &o : job) o.heat = std::max(0.f, o.heat - gEnv.slept / 40);
+      clock -= gEnv.slept * 60, gEnv.slept = 0;
+    }
     if (missions.cur >= 0 && missions.cur != Missions::GIG) offer.clear(), row.clear();  // he works for somebody else now
     missions.ask = false;
     if (!gTown.on || hero.dead || hero.busted || places.busy()) return;
     if (sitting()) return offer.clear(), row.clear();
     missions.ask = phone() || errand;
+    if (!offer.empty() && row.empty() && offerT > THINK - .8f) return;  // it has only just come up: that E was meant for something else
     if ((phone() || errand) && gKeys.act) yes = true, gKeys.act = false;
     if (phone() && gKeys.retry) no = true, gKeys.retry = false;
   }
@@ -395,7 +400,8 @@ struct Gigs {
     if (yes) accept();
   }
   static void quiet() {
-    if (gDash.tipNow) gDash.tipT = 0;  // E is for the phone just now, whatever the shop beside him says
+    if (gDash.tipNow) gDash.tipT = 0;  // E and T are for the phone just now, whatever the shop beside him says
+    shopping.restT = std::max(shopping.restT, .05f);
   }
   void rest() { nextT = r.r(5, 13) / rush(as).x * (rating < 4 ? 1.7f : 1.f); }
   void accept() {

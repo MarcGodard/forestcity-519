@@ -284,9 +284,9 @@ struct Game {
     wild.step(DT);
     beacons.list.clear();
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
-    shopping.step(DT);  // first: at the door of a shop E is for what it sells
+    work.step();        // in its ring E is for the shift, also with a shop door in reach
+    shopping.step(DT);  // at the door of a shop E is for what it sells
     garages.step(DT);
-    work.step();
     deeds.step(DT);
     greet(hero.p);
     old86.step();

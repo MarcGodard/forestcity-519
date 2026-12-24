@@ -948,7 +948,7 @@ struct Net {
   }
   void talk() const {  // the last lines, over the map in the corner
     if (!on()) return;
-    float y = ink.H - 250;
+    float y = ink.H - 250 - hud.gps;
     if (typing) {
       const std::string s = "Say: " + typed + (fmod(clock, 1) < .5 ? "_" : "");
       const float w = std::max(320.f, ink.width(FN_BODY, 18, s) + 28);
