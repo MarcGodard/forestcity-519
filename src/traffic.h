@@ -442,13 +442,13 @@ inline void Traffic::init() {
     for (vec3 p : v) {
       float s = 0;
       int l = gMap.nearest(p, &s, {0, 0, 0}, false, 12);
-      if (l >= 0 && gMap.lane[l].right < 0 && s > 14 && s < gMap.lane[l].len - 8) stops[l].push_back(s);
+      if (l >= 0 && gMap.lane[l].right < 0 && s > (gMap.node[gMap.lane[l].n0].rx < 1 ? .5f : 14) && s < gMap.lane[l].len - (gMap.node[gMap.lane[l].n1].rx < 1 ? .5f : 8)) stops[l].push_back(s);
     }
   if (gTown.on)
     for (auto &q : townStops()) {
       float s = 0;
       const int l = gMap.nearest(q.p + q.n * 1.7f, &s, q.d, false, 12);
-      if (l >= 0 && gMap.lane[l].right < 0 && s > 14 && s < gMap.lane[l].len - 8) stops[l].push_back(s);
+      if (l >= 0 && gMap.lane[l].right < 0 && s > (gMap.node[gMap.lane[l].n0].rx < 1 ? .5f : 14) && s < gMap.lane[l].len - (gMap.node[gMap.lane[l].n1].rx < 1 ? .5f : 8)) stops[l].push_back(s);
     }
   // the cars that stand at the kerbs: always the same ones, chosen by the place
   for (int i = 0; i < nb; i++) {
@@ -1727,6 +1727,9 @@ inline void Traffic::think(int i) {
   if (a.halt != H_NONE && a.haltLane == a.plan[0]) {
     const float d = a.haltS - a.s;
     if (d > -2) want = std::min(want, halt(std::max(d, 0.f), v));
+  } else if (a.halt == H_BUS && !l.link) {  // the stop lies behind the next joint
+    if (a.plan[2] == a.haltLane && a.plan[1] >= 0) want = std::min(want, halt(end + gMap.lane[a.plan[1]].len + a.haltS, v));
+    else a.halt = H_NONE, a.haltLane = -1;
   }
   if (a.way > 0 && v < 2.2f && gap > 7) want = std::max(want, .3f);
   // standing still: do not creep, and know why
@@ -2023,15 +2026,20 @@ inline void Traffic::ponder(int i, float dt) {
   const bool walls = gTown.on && l.road >= 0 && l.road < (int)gTown.road.size() && gTown.road[l.road].dips;  // nobody gets out in an underpass
   if (!l.link && a.halt == H_NONE && end > 26 && a.panic <= 0 && a.way <= 0) {  // reasons to stop at the kerb
     if (a.kind == VK_BUS) {
-      for (float s : stops[a.plan[0]])
-        if (s > a.s + 6 && s - a.s < 45 && r.chance(.55f)) {
-          a.halt = H_BUS;
-          a.haltLane = a.plan[0];
-          a.haltS = std::min(s + VEH[a.kind].axF * .6f, l.len - 7);
-          a.haltT = r.r(7, 13);
-          a.haltLat = std::max(0.f, gMap.road[l.road].hw - gMap.aside(a.plan[0], a.haltS) - 1.27f - .45f);
-          break;
-        }
+      const int on = a.plan[1] >= 0 && a.plan[2] >= 0 && gMap.node[l.n1].rx < 1 ? a.plan[2] : -1;  // the road runs on there in another piece, and the stop may lie just behind the joint
+      for (int k = 0; k < (on >= 0 ? 2 : 1) && a.halt == H_NONE; k++) {
+        const int id = k ? on : a.plan[0];
+        const Lane &q = gMap.lane[id];
+        for (float s : stops[id])
+          if (const float d = k ? end + gMap.lane[a.plan[1]].len + s : s - a.s; d > 6 && d < 45 && r.chance(.55f)) {
+            a.halt = H_BUS;
+            a.haltLane = id;
+            a.haltS = std::min(s + VEH[a.kind].axF * .6f, q.len - (gMap.node[q.n1].rx < 1 ? .5f : 7));
+            a.haltT = r.r(7, 13);
+            a.haltLat = std::max(0.f, gMap.road[q.road].hw - gMap.aside(id, a.haltS) - 1.27f - .45f);
+            break;
+          }
+      }
     } else if (a.kind == VK_CAB && !walls && l.right < 0 && a.s > 8 && end > 34 && a.age > 6 &&
                r.chance(.035f * dt / .27f * (gMap.road[l.road].kind == RK_BRIDGE || l.spd > 16 ? 0 : 1))) {
       a.halt = H_FARE;
