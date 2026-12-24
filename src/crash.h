@@ -4497,7 +4497,7 @@ static void drawHelmet(const Skel &s, vec3 col, bool far) {
 // Who is at the controls of a vehicle: the same person for as long as it exists.
 static Look driverLook(const VehS &o) {
   Rng r((int)(o.gen * 7919u % 1000003u));
-  Look l = outside(randomLook(r));
+  Look l = outsideAll(randomLook(r));
   if (o.driver == DR_COP) {
     l.wear &= WR_GLOVES;
     l.topT = 2;

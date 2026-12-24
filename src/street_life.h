@@ -664,9 +664,9 @@ static void drawFar(MB &b, const Skel &s, const Look &L) {
              T = L.top * std::min(1.f, .62f / std::max(L.top.x, std::max(L.top.y, L.top.z)));
   const float w = L.bulk * (L.topT == 0 ? 1 : 1.1f);
   const bool longs = L.topT == 3 || L.skirt, bare = L.wear & WR_SHORTS;
-  vec3 lo = j[J_PELVIS] - up * (longs ? .50f : .14f), c = L.wear & WR_VEST ? vec3{.80f, .30f, .04f} : T, leg = L.skirt ? L.trim : L.pants,
+  vec3 lo = j[J_PELVIS] - up * (longs ? .50f : .14f), c = L.wear & WR_VEST ? vec3{.80f, .30f, .04f} : T, leg = legColour(L),
        arm = L.topT == 0 && !L.longS ? L.skin : T;
-  Ring r[] = {{lo, f * (.13f * w), hr * (.185f * w), L.skirt ? L.pants : c * .85f, M_CLOTH},
+  Ring r[] = {{lo, f * (.13f * w), hr * (.185f * w), L.skirt && L.topT != 3 ? L.pants : c * .85f, M_CLOTH},
               {j[J_PELVIS] + up * .13f, f * (.115f * w), hr * (.165f * w), c, M_CLOTH},
               {j[J_CHEST] + up * .02f, f * (.125f * w), sr * (.20f * w), c, M_CLOTH},
               {j[J_NECK] - up * .01f, f * .055f, sr * .075f, c * .9f, M_CLOTH}};
@@ -1836,7 +1836,7 @@ struct Life {
             }
         }
         n.look.bag = n.look.hold = 0;
-        n.look.part = PART_INDOORS;
+        n.look.part = works ? PART_DRESSED : PART_INDOORS;
         n.ward = true;
         n.site = (int)k;
         s.who = i;

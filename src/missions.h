@@ -10,7 +10,7 @@ static Look castLook(int who, uint32_t seed = 0) {
   Rng r(100 + who);
   if (who == C_FARE) {
     Rng q(seed);
-    return randomLook(q);
+    return outside(randomLook(q));
   }
   Look l = citizenLook(r);
   l.bag = l.hold = l.hatT = l.beard = l.wear = 0;

@@ -36,7 +36,7 @@ struct Skel {
 };
 static const float THIGH = .43f, SHIN = .42f, UARM = .28f, FARM = .27f, ANKLE = .082f;
 
-enum Part { PART_STREET, PART_INDOORS, PART_RUNS, PART_GANG };  // how the season dresses him, see seasons.h: INDOORS as he is
+enum Part { PART_STREET, PART_INDOORS, PART_RUNS, PART_DRESSED };  // how the season dresses him, see seasons.h. INDOORS: only the summer does; DRESSED: as he is
 struct Look {
   vec3 skin, top, pants, shoe, hair, hat;
   int hatT = 0, topT = 0, hairT = 0, bag = 0;
@@ -1087,6 +1087,7 @@ static vec3 torso(float v, bool fem) {
     }
   return {t[10][1], t[10][2], t[10][3]};
 }
+static vec3 legColour(const Look &L) { return !L.skirt ? L.pants : L.topT == 4 || L.stripes ? L.skin : L.trim; }  // under a skirt; there the trim is a tie or stripes
 static int lodFor(float dist) { return dist < 12 ? 0 : dist < 34 ? 1 : 2; }  // which level of detail suits a person this far from the camera
 static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // lod 0 near, 1 middle, 2 far
   const vec3 *j = s.j;
@@ -1174,7 +1175,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
       vec3 hp = j[q ? J_HIPR : J_HIPL], kn = j[q ? J_KNR : J_KNL], an = j[q ? J_ANR : J_ANL], f = norm(j[q ? J_TOER : J_TOEL] - an),
            u = norm(projPlane(kn - an, f)), sd = cross(f, u);
       float w = sat((L.baggy - 1) / .55f), r = lerp(1.f, bk, .7f);
-      vec3 c = L.skirt ? L.trim : L.pants, c2 = bare_ ? (L.skirt ? L.trim : L.skin) : L.pants;
+      vec3 c = legColour(L), c2 = L.wear & WR_SHORTS && !L.skirt ? L.skin : c;
       const LSec e[] = {{0, .080f * r, 1, 1.2f, c, M_CLOTH},
                         {.5f, lerp(.077f, .098f, w) * r, 1, 1, c, M_CLOTH},
                         {1, lerp(.061f, .087f, w) * r * (bare_ ? .85f : 1), 1, 1, c2, M_CLOTH},
@@ -1261,8 +1262,8 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     uf = norm(projPlane(uf, f));
     vec3 sd = cross(f, uf);
     float b = L.baggy, w = sat((b - 1) / .55f), th = lerp(1.f, bk, .7f) * (L.fem ? 1.03f : 1.f);
-    const bool skin = bare && (L.trim.x == L.skin.x || tt == 4 || L.stripes);  // there the trim is a tie or stripes
-    vec3 c = skin ? L.skin : bare ? L.trim : L.pants;
+    vec3 c = legColour(L);
+    const bool skin = bare && c.x == L.skin.x;
     Mat mt = skin ? M_FLESH : M_CLOTH;
     float bend_ = 1 - dot(norm(kn - hp), leg);
     n = 0;
