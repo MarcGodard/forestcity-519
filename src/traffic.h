@@ -1181,6 +1181,23 @@ inline bool Traffic::beside(const Agent &a, float lat) {
   }
   return false;
 }
+// Is the player, or a car that is not driven by the lanes, coming up on the side this car would move to? from, to: metres right of the middle of the lane, there s along it.
+inline bool Traffic::coming(const Agent &a, int lane, float s, float from, float to) const {
+  const VehSpec &sp = VEH[a.kind];
+  const Lane &l = gMap.lane[lane];
+  for (auto &o : ob) {
+    if (o.who < 1000 || o.who >= 2000 || o.who == 1000 + a.car) continue;
+    const float x = dot(o.p - a.F, a.dir);
+    if (x > 0 || x < -90) continue;
+    vec3 p, d;
+    eval(lane, clampf(s + x, 0, l.len), p, d);  // the lane may bend back there
+    const vec3 q = o.p - p;
+    const float z = dot(q, vec3{-d.z, 0, d.x}), v = std::max(0.f, dot(o.v, d));
+    if (fabsf(q.y) > 3 || fabsf(z - to) > sp.half.z + o.hz + .3f || fabsf(z - to) > fabsf(z - from)) continue;
+    if (-x - rearOf(a) - o.hx < 2 + v * .5f + std::max(0.f, v - a.v) * 1.7f) return true;
+  }
+  return false;
+}
 // Room in front of the bumper (way 1) or behind the car (way -1), straight along the body.
 inline float Traffic::space(const Agent &a, int me, float way, int *who) const {
   const VehSpec &sp = VEH[a.kind];
@@ -1483,7 +1500,7 @@ inline void Traffic::think(int i) {
       Hit e = probe(a, q, .2f);
       if (e.d > bestD + 14) bestD = e.d, bl = q, h = e;
     }
-    if (!beside(a, bl)) a.latT = bl;
+    if (!beside(a, bl) && (fabsf(bl - a.lat) < .8f || !coming(a, a.plan[0], a.s, a.lat, bl))) a.latT = bl;
     a.mindT = std::min(a.mindT, 0.f);
   } else if (a.latT != 0 && a.halt == H_NONE && a.way <= 0 && a.mindT <= 0 && h.d > 9 && probe(a, 0, .2f).d > std::min(need + 9, 26.f))
     a.latT = 0;
@@ -1743,7 +1760,7 @@ inline bool Traffic::change(int i, int to, float gain) {
   if (s < rear + 1 || s > l.len - 8) return false;
   eval(to, s, p, d);
   const float side = dot(a.F - p, vec3{-d.z, 0, d.x});
-  if (fabsf(side) > 5) return false;
+  if (fabsf(side) > 5 || coming(a, to, s, side, 0)) return false;
   float ahead = INF, va = 0;
   for (int e = lo[to]; e < hi[to]; e++) {
     const Agent &o = ag[ord[e]];
@@ -1777,7 +1794,7 @@ inline bool Traffic::change(int i, int to, float gain) {
       const Ob &o = ob[e];
       vec3 q = o.p - p;
       const float x = dot(q, d), z = dot(q, vec3{-d.z, 0, d.x});
-      if (fabsf(z) < sp.half.z + o.hz + .2f && x > -rear - o.hx - 1.5f - std::max(0.f, dot(o.v, d) - a.v) * 1.5f && x < nose + o.hx + 1) return false;
+      if (fabsf(z) < sp.half.z + o.hz + .2f && x > -rear - o.hx - 1.5f && x < nose + o.hx + 1) return false;
     }
   const bool right = to == gMap.lane[a.plan[0]].right;
   a.plan[0] = to;

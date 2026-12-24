@@ -4514,6 +4514,7 @@ struct Traffic {
   void move(int i, float dt);
   void stand(Agent &a);
   bool beside(const Agent &a, float lat);
+  bool coming(const Agent &a, int lane, float s, float from, float to) const;
   float space(const Agent &a, int me, float way, int *who = nullptr) const;
   Hit probe(const Agent &a, float lat, float margin);
   float junction(Agent &a, float &hold);
