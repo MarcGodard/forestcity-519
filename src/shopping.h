@@ -61,6 +61,12 @@ struct Shopping {
     at = a;
     return !(h >= a && h < b) && !(h + 24 < b);
   }
+  static bool doorOf(const TownHouse &h, const Town::Shop &s, Door &o) {
+    if (!s.sells || s.wall >= (int)h.p.size()) return false;
+    const vec2 a = h.p[(s.wall + 1) % h.p.size()], b = h.p[s.wall], d = norm(b - a), q = a + (b - a) * s.x + d * Kit::doorOff(s, len(b - a));
+    o = {{q.x - d.y * .9f, gTown.lift(q.x - d.y * .9f, q.y + d.x * .9f) + 1, q.y + d.x * .9f}, s.sells, s.name, (uint32_t)(s.name * 2654435761u + (uint32_t)(q.x * 3)), atan2f(d.x, -d.y)};
+    return true;
+  }
   void look_(vec3 c) {
     if (len(flat(c - mid)) < 12) return;
     mid = c;
@@ -73,10 +79,8 @@ struct Shopping {
         for (size_t n = 0; n < t.house.size(); n++) {
           const TownHouse &h = t.house[n];
           for (auto &s : h.shop) {
-            if (!s.sells || s.wall >= (int)h.p.size()) continue;
-            const vec2 a = h.p[(s.wall + 1) % h.p.size()], b = h.p[s.wall], d = norm(b - a), q = a + (b - a) * s.x + d * Kit::doorOff(s, len(b - a));
-            const vec3 p{q.x - d.y * .9f, gTown.lift(q.x - d.y * .9f, q.y + d.x * .9f) + 1, q.y + d.x * .9f};
-            if (len(flat(p - c)) < 150 && !gWrecks.of(Wrecks::id(t, (int)n)).down) door.push_back({p, s.sells, s.name, (uint32_t)(s.name * 2654435761u + (uint32_t)(q.x * 3)), atan2f(d.x, -d.y)});
+            Door e;
+            if (doorOf(h, s, e) && len(flat(e.p - c)) < 150 && !gWrecks.of(Wrecks::id(t, (int)n)).down) door.push_back(e);
           }
         }
       }

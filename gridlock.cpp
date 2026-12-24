@@ -146,6 +146,7 @@
 #include "src/work.h"
 #include "src/casino.h"
 #include "src/carvings.h"
+#include "src/gigs.h"
 #include "src/saves.h"
 #include "src/wire.h"
 #include "src/net.h"
