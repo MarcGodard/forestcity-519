@@ -93,6 +93,7 @@
 #include "src/renderer.h"
 #include "src/signage.h"
 #include "src/underpass.h"
+#include "src/hours.h"
 #include "src/city_pack.h"
 #include "src/water.h"
 #include "src/town_lines.h"

@@ -385,7 +385,7 @@ def plain(look): return not re.search(r"^(home|facade|type|own|open|cyl)=", look
 
 
 def put(name, only_count=False):
-    sys.path.insert(0, ROOT + "/tools"); import city_signs as signs
+    sys.path.insert(0, ROOT + "/tools"); import city_hours as hours, city_signs as signs
     cfg = json.load(open(f"{ROOT}/tools/cities/{name}.json")); c = signs.Pack(name); k = Known(name, c.xy, cfg)
     if not k.ready: return print("  no house styles for", name)
     T = signs.T; todo, at, tiles, walls = [], [], {}, []
@@ -405,7 +405,7 @@ def put(name, only_count=False):
         for m, d in laid.items():
             r = by.get((i, j, m))
             if r: by[i, j, m] = r[:7] + d + r[12:] if r[2] == 255 else r if d[4] else bare(r)  # no garage where the bake could lay no drive
-        if n: new[i, j] = c.tile(i, j)[:e] + block([by.get((i, j, m)) for m in range(n)])
+        if n: u = c.tile(i, j); new[i, j] = u[:e] + block([by.get((i, j, m)) for m in range(n)]) + hours.tail(u, e)
     p = f"{ROOT}/cities/{name}.city"; c.retell("house", told(cfg)); c.save(new, p)  # tiles name a style by its number: list and tiles go together
     print(p, os.path.getsize(p) // 1000, "kB")
 

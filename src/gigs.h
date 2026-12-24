@@ -177,14 +177,13 @@ struct Gigs {
       return kerbside(o, 60) && !fenced(o);
     }
     const TownTile &t = gTown.get(gTown.ix(q.x), gTown.iz(q.y));
-    int opens;
     for (size_t i = 0; i < t.house.size(); i++) {
       if (t.house[i].shop.empty() || gWrecks.of(Wrecks::id(t, (int)i)).down) continue;
       for (auto &s : t.house[i].shop) {
         Shopping::Door e;
         if (!s.sells || !strchr(wares(kind), s.sells) || (goods && s.sells == 'h') || !*gTown.text(s.name) || !Shopping::doorOf(t.house[i], s, e)) continue;
         const float w = far_(e.p.x, e.p.z);
-        if (w < r0 || w > r1 || Shopping::shut(s.sells, gEnv.hour, opens) || r.i(++n)) continue;
+        if (w < r0 || w > r1 || !Shopping::open(e) || r.i(++n)) continue;
         o.p = e.p, o.out = yawDir(e.yaw), o.sells = s.sells, o.name = gTown.text(s.name);
       }
     }

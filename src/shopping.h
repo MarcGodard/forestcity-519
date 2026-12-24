@@ -32,12 +32,14 @@ struct Shopping {
     int name;
     uint32_t seed;
     float yaw;  // the way out
+    const Week *week;  // its real hours, or none
   };
   std::vector<Door> door;  // within reach of the player
   int outfit = 0, hair = 0;
   Person me;
   vec3 mid{1e9f, 0, 0};
-  float restT = 0;
+  float restT = 0, signT = 0;  // signT: he reads the hours on the door
+  uint32_t sign = 0;           // which one
   Rng luck{(uint32_t)time(nullptr)};
 
   void dress(int o, int h) {
@@ -62,10 +64,14 @@ struct Shopping {
     return !(h >= a && h < b) && !(h + 24 < b);
   }
   static bool doorOf(const TownHouse &h, const Town::Shop &s, Door &o) {
-    if (!s.sells || s.wall >= (int)h.p.size()) return false;
+    if ((!s.sells && s.week < 0) || s.wall >= (int)h.p.size()) return false;
     const vec2 a = h.p[(s.wall + 1) % h.p.size()], b = h.p[s.wall], d = norm(b - a), q = a + (b - a) * s.x + d * Kit::doorOff(s, len(b - a));
-    o = {{q.x - d.y * .9f, gTown.lift(q.x - d.y * .9f, q.y + d.x * .9f) + 1, q.y + d.x * .9f}, s.sells, s.name, (uint32_t)(s.name * 2654435761u + (uint32_t)(q.x * 3)), atan2f(d.x, -d.y)};
+    o = {{q.x - d.y * .9f, gTown.lift(q.x - d.y * .9f, q.y + d.x * .9f) + 1, q.y + d.x * .9f}, s.sells, s.name, (uint32_t)(s.name * 2654435761u + (uint32_t)(q.x * 3)), atan2f(d.x, -d.y), s.week < 0 ? nullptr : &gTown.weeks[s.week]};
     return true;
+  }
+  static bool open(const Door &d) {  // among others nobody shuts a shop whose hours are not known
+    int at;
+    return d.week ? d.week->till(gEnv.day, (int)(gEnv.hour * 60)) >= 0 : gEnv.live || !shut(d.sells, gEnv.hour, at);
   }
   void look_(vec3 c) {
     if (len(flat(c - mid)) < 12) return;
@@ -85,6 +91,13 @@ struct Shopping {
         }
       }
   }
+  const Week *weekAt(vec3 p, char sells) {  // the hours of the shop of that kind whose door is nearest, if they are known
+    look_(hero.p);
+    const Door *o = nullptr;
+    for (auto &d : door)
+      if (d.sells == sells && len(flat(d.p - p)) < (o ? len(flat(o->p - p)) : 12)) o = &d;
+    return o ? o->week : nullptr;
+  }
   void sold(const char *what, const std::string &line, unsigned col = 0xf5c22a) {
     gKeys.act = false;
     restT = .6f;
@@ -99,24 +112,31 @@ struct Shopping {
     const bool foot = hero.mode == PM_FOOT;
     const Door *at = nullptr;
     float best = 3.4f;
+    signT = std::max(0.f, signT - dt);
     for (auto &d : door) {
       const float l = len(flat(d.p - hero.p));
-      if (strchr("xaswhpk", d.sells) && l < 90) gDash.blip(d.p, d.sells == 'x' ? 0xf5c22a : d.sells == 'a' ? 0x6ab0ff : d.sells == 'p' ? 0x6ae08a : 0xe8e4da, d.sells == 'x' ? BI_CAR : d.sells == 'k' || d.sells == 's' ? BI_GUN : BI_DOT);
+      if (d.sells && strchr("xaswhpk", d.sells) && l < 90) gDash.blip(d.p, d.sells == 'x' ? 0xf5c22a : d.sells == 'a' ? 0x6ab0ff : d.sells == 'p' ? 0x6ae08a : 0xe8e4da, d.sells == 'x' ? BI_CAR : d.sells == 'k' || d.sells == 's' ? BI_GUN : BI_DOT);
       const bool drive = d.sells == 'a' && c && c->s().cls != VC_BICYCLE;
       if (!foot && !drive) continue;
       const float r = drive ? l - 9 : l;
-      if (r < best && fabsf(hero.p.y - d.p.y) < 3.5f) best = r, at = &d;
+      if ((r < best ? !at || !at->sells || d.sells : r < 3.4f && at && !at->sells && d.sells) && fabsf(hero.p.y - d.p.y) < 3.5f) best = r, at = &d;  // one that sells nothing only tells its hours: it stands back
     }
     if (!at || restT > 0 || (c && len(c->v) > 1.5f) || hero.heat > 1) return;
     const std::string name = gTown.text(at->name);
     const uint32_t s = at->seed;
-    int opens;
-    if (shut(at->sells, gEnv.hour, opens)) {
+    const std::string now = at->week ? at->week->now(gEnv.day, gEnv.hour) : "", label = at->week && now[0] == 'O' ? name + ", o" + now.substr(1) : name;
+    if (at->week && (now[0] == 'C' || !at->sells)) {
+      if (!foot) return;
+      if (gKeys.act) gKeys.act = false, signT = signT > 0 && sign == s ? 0 : 8, sign = s;
+      return gDash.hint(signT > 0 && sign == s ? name + ": " + at->week->all() : name + ": " + now + ".   E: all hours", .2f);
+    }
+    if (int opens; !open(*at)) {
+      shut(at->sells, gEnv.hour, opens);
       if (foot) gDash.hint(name + " is closed. It opens at " + std::to_string(opens) + (opens < 12 ? " AM." : " PM."), .2f);
       return;
     }
     const auto offer = [&](const std::string &what, long price, bool need = true, const char *not_ = "", const std::string &more = "") {
-      if (gDash.tipT <= 0 || gDash.tip.compare(0, 7, "That is")) gDash.hint(need ? "E: " + what + ", $" + commas(price) + more + "  (" + name + ")" : name + ": " + not_, .2f);
+      if (gDash.tipT <= 0 || gDash.tip.compare(0, 7, "That is")) gDash.hint(need ? "E: " + what + ", $" + commas(price) + more + "  (" + label + ")" : label + ": " + not_, .2f);
       return need && gKeys.act && places.spend(price);
     };
     const auto back = [&](bool changed) {  // his own again, for nothing
@@ -173,9 +193,9 @@ struct Shopping {
         break;
       case 'a':
         if (!c) {
-          gDash.hint(name + ": drive up in a car and it gets fixed", .2f);
+          gDash.hint(label + ": drive up in a car and it gets fixed", .2f);
         } else if (const float bad = 1 - c->health; c->wrecked)
-          gDash.hint(name + ": that one is past saving", .2f);
+          gDash.hint(label + ": that one is past saving", .2f);
         else if (offer("fix the " + std::string(c->s().name), 40 + (long)(bad * 360), bad > .02f || c->dent >= 0 || c->broken, "nothing to fix"))
           Places::mend(*c), sold("FIXED", name, 0x6ab0ff);
         break;
