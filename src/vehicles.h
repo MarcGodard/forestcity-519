@@ -4706,6 +4706,10 @@ static Skel driverSkel(const VehS &o) {
     const auto *d = gDents.d[o.dent].d;
     f.helm += helmPush(VEH[o.kind], d, f.helm);
     seat += seatPush(o);
+    const auto &s = VEH[o.kind];
+    float in = 0;
+    for (float x : {-.35f, -.1f}) in = std::min(in, latticeAt(s, d, {s.seat.x + x, s.cy + s.half.y, s.seat.z}).y);
+    f.roofY += std::max(in, -.35f);  // sit() leans him back and lets him sink under what is left of the roof
   }
   Skel k = CarArt::sit(f, seat, o.steer * 3, false);
   for (auto &j : k.j) j = o.p + qrot(o.q, j);

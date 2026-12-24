@@ -981,6 +981,15 @@ struct World {
       }
     }
   }
+  // Whether the streets within r of p stand, and the look from afar of everything within far. For films, which can wait.
+  bool whole(vec3 p, float r, float far) const {
+    for (auto &t : tile) {
+      if (t->kind == TK_WATER || t->kind == TK_LAND) continue;
+      const float d = t->dist(p);
+      if ((d < r && t->state != Tile::LIVE) || (t->kind == TK_TOWN && d < far && t->afar != Tile::LIVE)) return false;
+    }
+    return true;
+  }
   // Hands this frame's static geometry and props to the renderer.
   float horWant[32] = {}, horT = -1, horNow = 0;  // horT: when it was last looked at, from horAt
   vec3 horP{1e9f, 0, 0}, horAt{1e9f, 0, 0};

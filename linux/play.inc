@@ -52,6 +52,10 @@
 //   bank=h  at the foot of the nearest raised road that is h m up, facing it
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   online=n  signs in with $GRIDLOCK_TOKEN and goes into world n; plays in real time    say=n, type  says something    net  who is about, twice a second (give a span)
+//   y  saves a clip into $GRIDLOCK_CLIPS (without it none is made), as long as half a second opens the page CLIPS    clipset=wide,mark,seconds  how they are to be
+//   ramp=k,m  m before the k-th launch ramp, facing it
+//   crush=m  pushes the roof over the driver in so far
+//   clipwait  waits for them to be done and tells how long they took    clipnow  where he is, and the tick    clipquit  ends the program as the window does, while they are being made    lend=s  tells the address of the page for the phone and keeps it open for s seconds
 //   roll=v  he goes at v m/s on his board the way he faces    board  what the board does and lies on, ten times a second (give a span)
 //   press=k  a key by its place, text=me@example.test  types that, paste=...  the same in one go, click=k  the mouse on row k, 99 on Back: for the pages of the account    account  what they say, twice a second (give a span)
 //   under=off,speed,kind  puts him in a low car (or that kind) 45 m before the nearest crossing with a wagon coming and drives so that its middle is off metres past his path when he is there, on the pedal all the time; tells how it went (give a span, one per take)
@@ -75,7 +79,7 @@ struct Take {
         {"u", K_TRE},  {"i", K_HARD},  {"o", K_IMP},  {"n", K_INDY},      {"m", K_METHOD},    {"z", K_REPLAY}, {"c", K_CAM}, {"r", K_RESET},
         {"f", K_ENTER}, {"g", K_BOARD}, {"h", K_HORN}, {"e", K_ACT},      {"q", K_Q},         {"x", K_X},    {"v", K_V},    {"t", K_T},
         {"1", K_1},    {"2", K_2},     {"3", K_3},    {"4", K_4},         {"5", K_5},         {"ok", K_OK},  {"shift", K_MANUAL},
-        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}};
+        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}, {"y", K_CLIP}};
     for (auto &q : k)
       if (s == q.first) return q.second;
     return -1;
@@ -95,7 +99,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -457,6 +461,34 @@ struct Take {
       if (hero.veh >= 0) cars.v[hero.veh].col = MEDIC;
       for (auto &o : traffic.spot)
         if (o.medic) fprintf(stderr, "ambulance waits at %.0f %.0f yaw %.0f\n", o.p.x, o.p.z, o.yaw * 57.3f);
+    } else if (c.what == "ramp") {
+      const auto &q = RAMPS[(int)n[0] % JUMP_N];
+      vec3 p = q.p - yawDir(q.yaw) * n[1];
+      ::W.stream(p, {0, 0, 0}, true);
+      player.toFoot(onLand(p + vec3{0, 1, 0}), q.yaw);
+      mcam.yaw = cam.yaw = q.yaw;
+    } else if (c.what == "crush" && hero.veh >= 0) {
+      Vehicle &v = cars.v[hero.veh];
+      float full = 0;
+      for (float x : {-.35f, -.1f}) dent(v, -1, v.s().seat + vec3{x, v.s().cy + v.s().half.y - v.s().seat.y, 0}, {0, -1, 0}, n[0], full);
+    } else if (c.what == "clipset") {
+      clips.wide = n[0] > 0, clips.mark = n[1] > 0, clips.secs = std::max(3, (int)n[2]);
+    } else if (c.what == "clipnow") {
+      fprintf(stderr, "clipnow: tick %ld at %.0f %.0f, %s\n", recd.count - 1, hero.p.x, hero.p.z, ClipTape::standing(recd.now.pos).c_str());
+    } else if (c.what == "clipwait") {
+      const double t0 = now();
+      fprintf(stderr, "clip: the game gave %.2f ms for the last one\n", clips.grabMs);
+      while (clips.left > 0) usleep(20000);
+      clips.step(0, false, false, false);
+      fprintf(stderr, "clip: %s %s, waited %.1f s; loading %.1f, filming %.1f (%.1f ms a picture), packing %.1f\n", clips.say == Clips::SAVED ? "saved" : "not saved,", clips.say == Clips::SAVED ? clips.last.c_str() : clips.news.c_str(), now() - t0, clips.took[0], clips.took[1], clips.took[3], clips.took[2]);
+    } else if (c.what == "clipquit") {
+      clips.leave();
+      fprintf(stderr, "quit with %d clips to be made\n", (int)clips.left);
+      fflush(stderr), _exit(0);
+    } else if (c.what == "lend") {
+      fprintf(stderr, "lend: %s\n", clips.phone.url.empty() ? clipPage.note.c_str() : clips.phone.url.c_str());
+      usleep((useconds_t)(n[0] * 1e6));
+      fprintf(stderr, "lend: page %d times, clip %d times\n", (int)clips.phone.looked, (int)clips.phone.sent);
     } else if (c.what == "scale") {
       points = n[0];
     } else if (c.what == "online") {
