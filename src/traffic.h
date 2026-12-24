@@ -1135,10 +1135,10 @@ inline void Traffic::kerbs(vec3 c) {
   for (int i = 0; i < (int)spot.size(); i++)
     if (len(flat(spot[i].p - c)) < 270) near_.push_back(i);
 }
-// The kerb. A space keeps its car; when somebody drives it away the space stays empty for a while.
 // Nobody drives on in that.
 static bool broke(const Vehicle &c) { return c.health < .22f || c.fireT > 0 || c.wrecked || c.up().y < .5f || c.broken >> VP_WHEEL_FL & 15; }
 static bool inLane(const Vehicle &c) { return gMap.nearest(c.p, nullptr, {0, 0, 0}, true, 2.5f) >= 0; }
+// The kerb. A space keeps its car; when somebody drives it away the space stays empty for a while.
 inline void Traffic::parked(vec3 c) {
   const bool leap = fabsf(wrapPi((gEnv.hour - fullAt) * PI / 12)) > .1f;  // slept, or started: everybody where he is at that hour
   fullAt = gEnv.hour;
