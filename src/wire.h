@@ -55,9 +55,14 @@ static void wipe(std::string &s) {
   for (volatile char *p = &s[0], *e = p + s.size(); p < e; p++) *p = 0;
   s.clear();
 }
+static size_t letters(const char *p, size_t n) {  // of UTF-8
+  size_t k = 0;
+  for (size_t i = 0; i < n; i++) k += (p[i] & 0xc0) != 0x80;
+  return k;
+}
 // A password or a mailed code. It stays in one place, for a string that grows leaves copies behind.
 struct Secret {
-  static const size_t MOST = 256;
+  static const size_t MOST = 512;  // 128 letters of four bytes
   char b[MOST] = {};
   size_t n = 0;
   Secret() {}
@@ -74,11 +79,7 @@ struct Secret {
     while (n && (b[--n] & 0xc0) == 0x80) b[n] = 0;
     b[n] = 0;
   }
-  size_t letters() const {
-    size_t k = 0;
-    for (size_t i = 0; i < n; i++) k += (b[i] & 0xc0) != 0x80;
-    return k;
-  }
+  size_t letters() const { return ::letters(b, n); }
   void trim() {  // the website does the same to what is typed there
     while (n && b[n - 1] == ' ') b[--n] = 0;
     size_t k = 0;
@@ -113,7 +114,7 @@ struct Wire {
     in.clear(), out.clear();
     why.clear();
     stop = false;
-    if (pipe(wake)) return;
+    if (pipe(wake)) return why = "This computer has no room for another connection right now.", state = DOWN, void();
     for (int f : wake) fcntl(f, F_SETFL, O_NONBLOCK), fcntl(f, F_SETFD, FD_CLOEXEC);
     state = CALLING;
     th = std::thread([this, url] {
@@ -429,7 +430,7 @@ struct Web : Wire {
     const int status = talk(method, path, bearer, body, to);
     wipe(body), wipe(sending), wipe(got);
     shut();
-    return stop ? 0 : status;
+    return status;  // also when he has just turned away: a session that came must be known, to be ended
   }
 
  private:
@@ -442,8 +443,8 @@ struct Web : Wire {
     const std::string host = at.substr(0, c), port = c == std::string::npos ? (safe ? "443" : "80") : at.substr(c + 1);
     if (!safe && (url.compare(0, 7, "http://") || host != "127.0.0.1")) return fail("That is no safe address of a website."), 0;  // only for trying things out on this computer
     if (!reach(host, port) || (safe && !secure(host))) return 0;
-    sending.reserve(body.size() + bearer.size() + path.size() + at.size() + 400);
     sending = std::string(method) + " " + path + " HTTP/1.1\r\nHost: " + at + "\r\nConnection: close\r\nUser-Agent: forest-city\r\nAccept: application/json\r\nAccept-Language: en-CA\r\n";
+    sending.reserve(sending.size() + body.size() + bearer.size() + 200);  // it must not move with a password inside
     if (!bearer.empty()) sending += "Authorization: Bearer ", sending += bearer, sending += "\r\n";
     if (!body.empty()) sending += "Content-Type: application/json\r\n";
     sending += fmt("Content-Length: %zu\r\n\r\n", body.size());

@@ -30,6 +30,7 @@ struct Window {
   }
   void leave() {
     saves.quit();  // first: the line may be slow
+    account.quit();
     net.bye();
     grab(false);
     platClose();
@@ -44,7 +45,7 @@ struct Window {
   }
   void pump() {
     PlatEvent e;
-    while (platNext(e)) event(e);
+    while (platType(account.wants()), platNext(e)) event(e);
   }
   void event(const PlatEvent &e) {
     touched = now();

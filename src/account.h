@@ -65,7 +65,7 @@ struct Account {
     if (!email.empty()) at = 1;
   }
   void back() {
-    if (waiting) return web.hang(), waiting = false, note.clear();
+    if (waiting) return cancel(), note.clear();
     if (page == NAME) net.leave();
     if (page == CODE) {
       code.wipe();
@@ -75,11 +75,17 @@ struct Account {
     close();
   }
   void close() {  // nothing typed is kept but the address
-    if (waiting) web.hang(), waiting = false;
+    if (waiting) cancel();
     if (page == NAME && net.phase == Net::NAMING) net.leave();
     clean();
     turn(NONE);
     live = false;
+  }
+  void quit() {  // the program ends, and no thread may outlive what it writes to
+    close();
+    if (!session.empty()) giveBack();
+    for (int i = 0; i < 150 && bin.busy(); i++) usleep(10000);
+    bin.hang();
   }
 
   // ---- once a picture ----
@@ -158,31 +164,52 @@ struct Account {
   std::string *line(int id) { return id == EMAIL ? &email : id == CALLED ? &name : nullptr; }
 
  private:
-  Web web, bin;  // bin: gives a session back that nobody took
   bool waiting = false, shift = false, held[128] = {};
   std::string session;  // of the website, until the server of the worlds has it in hand
-  // What the job found, read once it is over.
-  enum End { FAILED, MAILED, CHOOSE, IN } end = FAILED;
+  // What the job found, read once it is over. KEPT: the code was his real password. SET: the new password is set, and yet he is not in.
+  enum End { FAILED, MAILED, CHOOSE, IN, KEPT, SET } end = FAILED;
   std::string said;
   bool sending = false;  // the job only sends a code
+  Web web, bin;          // bin: gives a session back that nobody took. Last, so that they end before what their jobs write to
+
+  void cancel() {
+    web.hang(), waiting = false;
+    if (end == IN || end == KEPT) session.swap(said);  // it had just come: frame() gives it back
+    said.clear();
+  }
 
   void clean() { pass.wipe(), code.wipe(), own = false; }
   void put(int id, const char *p, size_t n) {
     Secret *s = secret(id);
     std::string *l = line(id);
+    bool lost = false;
     for (size_t i = 0; i < n;) {
-      const unsigned char c = (unsigned char)p[i];
-      const size_t k = c < 128 ? 1 : (c == 0xc2 || c == 0xc3) && i + 1 < n ? 2 : 0;  // Latin-1 as two bytes. Arrow keys and the like come as letters of nobody's
+      unsigned c = 0;
+      const size_t k = letter(p + i, n - i, c);
       if (!k) {
-        for (i++; i < n && ((unsigned char)p[i] & 0xc0) == 0x80;) i++;
+        lost = true, i++;
         continue;
       }
-      const bool fits = k == 2 ? id == PASS || id == CALLED : c >= 32 && c < 127 && (c != ' ' || id == PASS || id == CALLED);
-      if (fits && s) s->add(p + i, k);
-      if (fits && l && l->size() + k <= (id == EMAIL ? 255 : 20)) l->append(p + i, k);
+      const bool plain = c >= 32 && (c < 127 || c > 159) && !(c >= 0xf700 && c < 0xf900);  // the last: how macOS writes arrow keys
+      if (plain && s) lost |= !s->add(p + i, k);
+      if (plain && id == EMAIL && c > 32 && c < 127 && l->size() < 255) l->append(p + i, k);
+      if (plain && id == CALLED && c < 256 && letters(l->data(), l->size()) < 20) l->append(p + i, k);
       i += k;
     }
     note.clear();
+    if (lost && s) note = "Not all of that could be read. Please type it again.", bad = true, s->wipe();  // never another password than he thinks
+  }
+  // One well formed UTF-8 letter: its length and number, or 0.
+  static size_t letter(const char *p, size_t n, unsigned &c) {
+    const unsigned char a = (unsigned char)p[0];
+    const size_t k = a < 0x80 ? 1 : a >= 0xc2 && a < 0xe0 ? 2 : (a & 0xf0) == 0xe0 ? 3 : a >= 0xf0 && a < 0xf5 ? 4 : 0;
+    if (!k || k > n) return 0;
+    c = k == 1 ? a : a & (0x7f >> k);
+    for (size_t i = 1; i < k; i++) {
+      if ((p[i] & 0xc0) != 0x80) return 0;
+      c = c << 6 | (p[i] & 0x3f);
+    }
+    return (k == 3 && c < 0x800) || (k == 4 && c < 0x10000) || (c >= 0xd800 && c < 0xe000) || c > 0x10ffff ? 0 : k;
   }
   bool no(const char *s, int id) {
     note = s, bad = true;
@@ -213,7 +240,7 @@ struct Account {
       if (address()) work(true, [this] { mail(); });
     } else if (page == NAME) {
       while (!name.empty() && name.back() == ' ') name.pop_back();
-      if (name.size() < 3) no("Three to twenty letters or numbers, please.", CALLED);
+      if (letters(name.data(), name.size()) < 3) no("Three to twenty letters or numbers, please.", CALLED);
       else note.clear(), net.christen(name, listed);
     } else if (page == CREATE) {
       if (!address() || !chosen()) return;
@@ -244,7 +271,7 @@ struct Account {
   }
   static std::string body() {
     std::string s;
-    s.reserve(3072);  // more than all of it, each letter escaped: it must not move with a password inside
+    s.reserve(4096);  // more than all of it, each letter escaped: it must not move with a password inside
     return s;
   }
   void sign() {
@@ -289,7 +316,14 @@ struct Account {
       Js c;
       const int t = post("PATCH", "/users-settings/" + id, may, b, c);
       s = local(pass, a);  // decides: the website may set the password and still fail at the mail about it
-      if (s / 100 != 2) return (void)(said = t / 100 != 2 ? why(t, c, true) : why(s, a));
+      if (s / 100 != 2 && t / 100 != 2) return (void)(said = why(t, c, true));
+      if (a["user"].kind != Js::MAP) {
+        said = std::string("Your new password is set. ") + (s / 100 != 2 ? why(s, a) : a["authentication"]["mfaRequired"].n ? "This account signs in with a second step, so go on in the browser." : why(500, a));
+        return (void)(end = SET);
+      }
+    } else if (coded && a["user"].kind == Js::MAP) {
+      said = a["accessToken"].s;
+      return (void)(end = KEPT);
     }
     if (a["user"].kind != Js::MAP) return (void)(said = a["authentication"]["mfaRequired"].n ? "This account signs in with a second step. Use the browser for that." : why(500, a));
     said = a["accessToken"].s;
@@ -338,8 +372,13 @@ struct Account {
       session.swap(said);
       wipe(said);
       net.enter(session);
-    } else
-      note = said, bad = true;
+    } else if (end == KEPT) {
+      session.swap(said);
+      entry("That is the password of this account already, and no code. Sign in with it.");
+    } else if (end == SET)
+      entry(said, true);
+    else
+      note = said.empty() ? why(0, Js()) : said, bad = true;
   }
   // The server of the worlds ends the session it was given. One it never took is ended here.
   void giveBack() {

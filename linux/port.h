@@ -130,6 +130,7 @@ void platGrab(bool on);
 void platFull();
 void platSwap();
 void platPointer(float &x, float &y);
+void platType(bool on);       // a text field is open: dead keys and Compose put letters together, which would swallow keys of the game
 void platPaste();            // asks for the clipboard; PE_PASTE when it has come
 extern std::string platPasted;
 char platLabel(int letter);  // 0..25 by US position, what keyboard prints there, 0: unknown

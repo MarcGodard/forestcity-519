@@ -11,6 +11,7 @@
 #include <X11/extensions/Xfixes.h>
 #include <X11/extensions/Xrandr.h>
 #include <X11/keysym.h>
+#include <locale.h>
 #include <time.h>
 
 #include <algorithm>
@@ -24,6 +25,8 @@ static Window W;
 static GLXContext C;
 static Atom aDelete, aState, aFull, aClip, aText, aHere;
 std::string platPasted;
+static XIC ic;
+static bool typing = false;
 static int W_ = 1, H_ = 1, xi = -1;
 static bool focus = false, visible = true, mapped = false, grabbed = false;
 static double back = -1;  // when focus came
@@ -89,6 +92,14 @@ bool platHidden(int w, int h) {
     if (x && f && eglMakeCurrent(d, f, f, x)) return true;
   }
   return false;
+}
+// Xlib's own composing, not the desktop's input method, which would sit between the keys and the game.
+static void context() {
+  setlocale(LC_CTYPE, "");
+  XSetLocaleModifiers("@im=none");
+  XIM im = XOpenIM(D, nullptr, nullptr, nullptr);
+  if (im) ic = XCreateIC(im, XNInputStyle, XIMPreeditNothing | XIMStatusNothing, XNClientWindow, W, XNFocusWindow, W, nullptr);
+  if (ic) XSetICFocus(ic);
 }
 bool platOpen(const char *title) {
   D = XOpenDisplay(nullptr);
@@ -164,6 +175,7 @@ bool platOpen(const char *title) {
     XISelectEvents(D, DefaultRootWindow(D), &em, 1);
   } else
     xi = -1;
+  context();
   XkbSetDetectableAutoRepeat(D, True, nullptr);  // held key sends no false releases
   XMapRaised(D, W);
   XFlush(D);
@@ -213,8 +225,12 @@ static void take(XEvent &e) {
         was = d;
         if (d) break;
       }
-      char s[8] = "", u[8] = "";  // Latin-1 as the layout, Shift, AltGr and Caps Lock make it, then UTF-8
-      if (d && XLookupString(&e.xkey, s, 7, nullptr, nullptr) == 1) {
+      char s[8] = "", u[8] = "";  // UTF-8 as the layout, Shift, AltGr, Caps Lock and Compose make it; without an input context Latin-1 only
+      Status st = 0;
+      if (d && ic) {
+        const int n = Xutf8LookupString(ic, &e.xkey, u, 7, nullptr, &st);
+        u[st == XLookupChars || st == XLookupBoth ? std::min(7, std::max(0, n)) : 0] = 0;
+      } else if (d && XLookupString(&e.xkey, s, 7, nullptr, nullptr) == 1) {
         const unsigned char q = (unsigned char)s[0];
         if (q < 128) u[0] = (char)q;
         else u[0] = (char)(0xc0 | q >> 6), u[1] = (char)(0x80 | (q & 63));
@@ -298,6 +314,7 @@ bool platNext(PlatEvent &o) {
   while (Q.empty() && XPending(D)) {
     XEvent e;
     XNextEvent(D, &e);
+    if (typing && XFilterEvent(&e, None)) continue;
     take(e);
   }
   if (Q.empty()) return false;
@@ -305,6 +322,10 @@ bool platNext(PlatEvent &o) {
   for (volatile char &c : Q.front().text) c = 0;  // may have been a letter of a password
   Q.pop_front();
   return true;
+}
+void platType(bool on) {
+  if (ic && typing && !on) free(Xutf8ResetIC(ic));  // half a letter does not wait for the next field
+  typing = on;
 }
 void platPaste() { XConvertSelection(D, aClip, aText, aHere, W, CurrentTime); }
 bool platActive() { return focus; }

@@ -92,6 +92,7 @@ struct Window {
     if (done) return;
     done = true;
     saves.quit();  // first: the line may be slow
+    account.quit();
     net.bye();
     grab(false);
     msg<void>(win, "orderOut:", (id) nullptr);

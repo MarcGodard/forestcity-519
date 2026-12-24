@@ -159,6 +159,7 @@ struct Net {
   std::string pass;                              // a session of the website, handed over once instead of a key
   bool knows = false, asks = false, listed = true, expired = false;  // the server knows that way; it wants a name (wrong: what is the matter with the last); the key has run out
   std::string wrong;
+  std::string farewell;  // a key that is to be ended: this computer has forgotten it already
   double greetT = 0;
 
   // ---- one instant of another player ----
@@ -292,7 +293,7 @@ struct Net {
   void leave(bool all = true) {  // out of the world; all: off the line too
     clear();
     want = 0;
-    if (all) wire.hang(), phase = OFF, again = false;
+    if (all) wire.hang(), phase = OFF, again = false, part();
     else if (phase == IN || phase == JOINING) say("{\"t\":\"leave\"}"), say("{\"t\":\"worlds\"}"), phase = LOBBY;
   }
   // Which game goes on here: the one on this computer, or the account's when that is further or this one is somebody else's. What gives way stays beside it.
@@ -317,10 +318,17 @@ struct Net {
     phase = OFF, again = false;
   }
   void signOut() {
-    say("{\"t\":\"signout\",\"token\":" + Js::quote(token) + "}");
+    const std::string key = token;
     token.clear();
     remember();
-    leave();
+    if (phase != OFF) return say(signout(key)), leave();
+    note.clear(), again = false;  // no line: call the server for this alone
+    farewell = key;
+    dial();
+  }
+  static std::string signout(const std::string &key) { return "{\"t\":\"signout\",\"token\":" + Js::quote(key) + "}"; }
+  void part() {  // the server has not said that the key is dead
+    if (!farewell.empty()) farewell.clear(), expired = false, note = "You are signed out on this computer only: the server could not be told.";
   }
   void join(int id) {
     want = id;
@@ -331,7 +339,8 @@ struct Net {
   std::string wear() const { return fmt("{\"outfit\":%d,\"hair\":%d,\"karma\":%d}", shopping.outfit, shopping.hair, (int)karma.v); }
   void greet() {
     const std::string head = fmt("\"v\":%d,\"look\":", VERSION) + wear();
-    if (!pass.empty()) say("{\"t\":\"account\"," + head + ",\"token\":" + Js::quote(pass) + "}"), wipe(pass), phase = CHECKING, knows = false, greetT = clock;
+    if (!farewell.empty()) say(signout(farewell));
+    else if (!pass.empty()) say("{\"t\":\"account\"," + head + ",\"token\":" + Js::quote(pass) + "}"), wipe(pass), phase = CHECKING, knows = false, greetT = clock;
     else if (token.empty()) say("{\"t\":\"signin\"," + head + "}");
     else say("{\"t\":\"hello\"," + head + ",\"token\":" + Js::quote(token) + "}");
   }
@@ -405,6 +414,7 @@ struct Net {
       const bool redial = !thrown && (phase == IN || (again && phase != SIGNIN));
       if (note.empty()) note = wire.why;
       wire.hang();
+      part();
       if (phase == IN) clear(), gDash.say(thrown ? "PLAYING ELSEWHERE" : "LOST THE LINE", thrown ? note : "Trying to get back to the others.", 0xffb02a, 5);
       phase = OFF;
       again = redial && !token.empty();
@@ -428,7 +438,9 @@ struct Net {
       phase = SIGNIN;
       url = m["url"].s, code = plain(m["code"].s, 8);
       if (!browse()) note = "The browser could not be opened.";
-    } else if (t == "wait")
+    } else if (t == "out" && !farewell.empty())
+      farewell.clear(), wire.hang(), phase = OFF;
+    else if (t == "wait")
       knows = true;
     else if (t == "name" && (phase == CHECKING || phase == NAMING || phase == CALLING)) {
       phase = NAMING;

@@ -275,7 +275,10 @@ struct Take {
     } else if (c.what == "press") {
       account.key((int)n[0], true, "") || net.key((int)n[0], true, nullptr), account.key((int)n[0], false, "");
     } else if (c.what == "text") {
-      for (char q : c.text) account.key(-1, true, std::string(1, q).c_str());
+      for (size_t i = 0, k; i < c.text.size(); i += k) {
+        for (k = 1; i + k < c.text.size() && (c.text[i + k] & 0xc0) == 0x80;) k++;
+        account.key(-1, true, c.text.substr(i, k).c_str());
+      }
     } else if (c.what == "paste") {
       account.paste(c.text);
     } else if (c.what == "click") {
@@ -318,6 +321,7 @@ struct Take {
     } else if (c.what == "lobby") {
       game.mode = Game::PAUSE, front.openPause(), front.go(Front::ONLINE);
     } else if (c.what == "bye") {
+      account.quit();
       net.bye();
     } else if (c.what == "census") {
       int n_[14] = {}, no[14] = {}, far_ = 0, step[5] = {};

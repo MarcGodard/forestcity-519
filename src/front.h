@@ -586,7 +586,7 @@ struct Front {
     const char *p = q ? q->b : account.line(id)->data();
     const size_t n = q ? q->n : account.line(id)->size();
     const bool dots = id == Account::PASS && !account.show;
-    const auto each = [&](size_t i) { return dots ? 11.f : ink.width(FN_BODY, 20, std::string(1, p[i])); };
+    const auto each = [&](size_t i) { return (p[i] & 0xc0) == 0x80 ? 0.f : dots ? 11.f : ink.width(FN_BODY, 20, std::string(1, p[i])); };
     size_t from = n;
     float w = 0;
     while (from && w + each(from - 1) <= room - 12) w += each(--from);  // the end of it, when it is too long
@@ -605,7 +605,7 @@ struct Front {
     std::string s;
     switch (net.phase) {
       case Net::OFF: s = net.token.empty() ? "You need an account. It is free, and shows how far you have come. While you play, others see your name and where you are, but not within a few blocks of home." : "You are signed in on this computer."; break;
-      case Net::CALLING: s = "Calling the server ..."; break;
+      case Net::CALLING: s = net.farewell.empty() ? "Calling the server ..." : "Signing out ..."; break;
       case Net::CHECKING: s = "One moment ..."; break;
       case Net::SIGNIN: s = "Sign in on the page that has opened in your browser. It must show this code:"; break;
       case Net::LOBBY: s = "Hello, " + net.me + ". Choose a world."; break;
