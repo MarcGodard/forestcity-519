@@ -260,7 +260,7 @@ def between(nodes, roads, data):
     """What the photographs show between the crossings (tools/cities/<name>.roads.json, every 200 m) goes before the count of the map, for the stretch it was read on or from one reading to the next like it."""
     tell = Counter(); by = defaultdict(list); of = defaultdict(list)
     for i, r in enumerate(roads):
-        if r["name"] and 0 < r["rank"] < 5 and not r["ring"]: by[r["name"]].append(i)
+        if r["name"] and r["rank"] < 5 and not r["ring"]: by[r["name"]].append(i)
     for q in data.get("points", []):
         g = math.radians(q["to"]); u = math.sin(g), -math.cos(g); hit = []
         for name in by:
@@ -310,7 +310,7 @@ def between(nodes, roads, data):
                 if m == j: break
                 j = m
         for j, c, vs in parts:
-            q = roads[j]; was = q["f"], q["b"], q["mid"] > 2.5; W = sorted(v[1] for v in q.get("rows", [])); W = W[int(len(W) * .35)] if W else 2 * q["hw"]
+            q = roads[j]; was = q["f"], q["b"], q["mid"] > 2.5; W = sorted(v[1] for v in q.get("rows", [])); W = W[int(len(W) * .35)] if W else 2 * q["hw"] if q["rank"] > 1 else max(2 * q["hw"], sum(c[:2]) * 3.5 + .6)  # nobody measures across a parkway
             q["f"], q["b"] = c[:2]; gap = sorted(v[4] for v in vs)[(len(vs) - 1) // 2] if vs else 0; t = c[0] + c[1]
             if c[1]: q["mid"] = max(2.6, min(3.6, W - t * 3.0)) if c[2] else 0.0 if vs and gap == 0 else q["mid"] if q["mid"] < 0 else -(gap + .7) if gap > 1.4 else 0.0
             if (*c[:2], c[2]) != was: q["turn"] = (c[0], 0, 0, c[1], 0, 0); tell["pieces with other lanes"] += 1
