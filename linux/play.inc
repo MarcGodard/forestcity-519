@@ -46,7 +46,7 @@
 //   online=n  signs in with $GRIDLOCK_TOKEN and goes into world n; plays in real time    say=n, type  says something    net  who is about, twice a second (give a span)
 //   y  saves a clip into $GRIDLOCK_CLIPS (without it none is made), as long as half a second opens the page CLIPS    clipset=wide,mark,seconds  how they are to be
 //   ramp=k,m  m before the k-th launch ramp, facing it
-//   clipwait  waits for them to be done and tells how long they took    clipquit  ends the program as the window does, while they are being made
+//   clipwait  waits for them to be done and tells how long they took    clipquit  ends the program as the window does, while they are being made    lend=s  tells the address of the page for the phone and keeps it open for s seconds
 //   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 struct Take {
   float points = 1;
@@ -282,6 +282,10 @@ struct Take {
       clips.leave();
       fprintf(stderr, "quit with %d clips to be made\n", (int)clips.left);
       fflush(stderr), _exit(0);
+    } else if (c.what == "lend") {
+      fprintf(stderr, "lend: %s\n", clips.phone.url.empty() ? clipPage.note.c_str() : clips.phone.url.c_str());
+      usleep((useconds_t)(n[0] * 1e6));
+      fprintf(stderr, "lend: page %d times, clip %d times\n", (int)clips.phone.looked, (int)clips.phone.sent);
     } else if (c.what == "scale") {
       points = n[0];
     } else if (c.what == "online") {

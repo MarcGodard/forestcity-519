@@ -5,11 +5,13 @@
 //      takes a millisecond or two, and starts itself a second time with the
 //      copy (film.h). That one draws the pictures off screen, last in line for
 //      processor and graphics, so that the street does not stutter. The page
-//      CLIPS of the menu shows, cuts and deletes what was saved.
+//      CLIPS of the menu shows, cuts, sends and deletes what was saved.
 // ============================================================================
 #include <dirent.h>
 #include <spawn.h>
 #include <sys/resource.h>
+#include "qr.h"
+#include "phone.h"
 extern char **environ;
 
 // ---- other programs, always as a list of words and never through a shell ----
@@ -677,6 +679,7 @@ struct Clips {
   }
   // The game closes. Whoever films goes on by himself, and gets what is still waiting.
   void leave() {
+    phone.stop();
     if (!hand.joinable()) return;
     std::deque<Task> rest;
     for (int i = 0; i < 300; i++) {  // the recording may be on its way to the disk
@@ -700,6 +703,8 @@ struct Clips {
     if (!jobs.empty()) second(jobs, cache() + "/film.log");
     hand.detach();
   }
+
+  Phone phone;
 
  private:
   std::thread hand;

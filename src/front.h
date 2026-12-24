@@ -758,6 +758,8 @@ struct Front {
     spots.push_back({ex - 8, by + 6, 84, 36, 99});
     if (page == KEYS)
       foot({{"A D", "Other vehicles"}, {"ESC", "Back"}});
+    else if (page == CLIPS && clipPage.mode == ClipPage::SEND)
+      foot({{"ESC", "Back"}});
     else if (page == CLIPS)
       foot({{"A D", clipPage.mode == ClipPage::CUT ? "Earlier, later" : "Other clips"}, {"W S", "Choose"}, {"ENTER", "Do it"}, {"ESC", "Back"}});
     else if (page == ONLINE)

@@ -3,7 +3,7 @@
 // lettering is on the screen.
 struct ClipPage {
   static const int PW = 180, PH = 320, RATE = 10;  // of the moving picture: size, pictures a second
-  enum Mode { LIST, CUT, ASK } mode = LIST;
+  enum Mode { LIST, CUT, ASK, SEND } mode = LIST;
   std::vector<std::string> file;
   int at = 0, row = 0, first = 0;
   bool on = false;
@@ -71,6 +71,8 @@ struct ClipPage {
   };
   std::vector<Pane> panes;
 
+  static const char *words() { return "London, Ontario is a video game now. Play it: forestcity519.ca #forestcity519 #ldnont"; }
+
   void list() {
     const std::string was = at < (int)file.size() ? file[at] : "", dir = Clips::folder();
     std::vector<std::pair<time_t, std::string>> all;
@@ -122,13 +124,14 @@ struct ClipPage {
   void close() {
     if (!on) return;
     on = false;
+    clips.phone.stop();
     halt = true;
     if (clerk.joinable()) clerk.join();
     reel.close();
     for (auto &q : stamp) glDeleteTextures(1, &q.second);
     stamp.clear(), small.clear(), panes.clear();
   }
-  enum { A_PLAY, A_CUT, A_FOLDER, A_DELETE, O_SHAPE, O_SECS, O_MARK };
+  enum { A_SEND, A_PLAY, A_CUT, A_FOLDER, A_DELETE, O_SHAPE, O_SECS, O_MARK };
   std::vector<std::array<std::string, 2>> rows(std::vector<int> &id) const {
     std::vector<std::array<std::string, 2>> o;
     auto put = [&](int i, const std::string &a, const std::string &b = "") { id.push_back(i), o.push_back({a, b}); };
@@ -139,7 +142,8 @@ struct ClipPage {
       return o;
     }
     if (mode == ASK) return put(0, "KEEP IT"), put(1, "DELETE IT"), o;
-    if (!file.empty()) put(A_PLAY, "WATCH WITH SOUND"), put(A_CUT, "CUT, CHANGE SHAPE"), put(A_FOLDER, "OPEN THE FOLDER"), put(A_DELETE, "DELETE");
+    if (mode == SEND) return o;
+    if (!file.empty()) put(A_SEND, "SEND TO PHONE"), put(A_PLAY, "WATCH WITH SOUND"), put(A_CUT, "CUT, CHANGE SHAPE"), put(A_FOLDER, "OPEN THE FOLDER"), put(A_DELETE, "DELETE");
     put(O_SHAPE, "New clips", clips.wide ? "WIDE" : "TALL, FOR PHONES"), put(O_SECS, "Length", fmt("LAST %d SECONDS", clips.secs));
     put(O_MARK, "Name in the corner", clips.mark ? "ON" : "OFF");
     return o;
@@ -159,7 +163,8 @@ struct ClipPage {
     else playT += dt;
     if (esc) {
       if (mode == LIST) return true;
-      row = mode == CUT ? 1 : 3, mode = LIST;
+      clips.phone.stop();
+      row = mode == CUT ? 2 : mode == ASK ? 4 : 0, mode = LIST;
       click(1.3f);
       return false;
     }
@@ -193,10 +198,15 @@ struct ClipPage {
       if (ok) mode = LIST, row = 0, click(1.3f);
       return false;
     }
+    if (mode == SEND) return false;
     if (dx && !file.empty()) at = (at + dx + (int)file.size()) % (int)file.size(), show(), note.clear(), click(1.6f);
     if (!ok || id.empty()) return false;
     note.clear(), click(1.8f);
     switch (id[row]) {
+      case A_SEND:
+        if (clips.phone.start(file[at], Clips::base(file[at]) + ".mp4", words())) mode = SEND;
+        else note = clips.phone.why;
+        break;
       case A_PLAY:
       case A_FOLDER:
         away(id[row] == A_PLAY ? file[at] : Clips::folder());
@@ -226,7 +236,7 @@ struct ClipPage {
   template <class F>
   void draw(float x, float y, float w, float h, F &&spot) {
     panes.clear();
-    ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), mode == CUT ? "CUT IT" : mode == ASK ? "DELETE THIS CLIP?" : "YOUR CLIPS");
+    ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), mode == CUT ? "CUT IT" : mode == SEND ? "SEND TO PHONE" : mode == ASK ? "DELETE THIS CLIP?" : "YOUR CLIPS");
     if (clips.left > 0) ink.text(FN_BODY, 17, x + w - 120, y + 32, C(Ink::PAPER), fmt("Saving, %d%%", (int)(clips.share() * 100)), 1);
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float ph = std::min(388.f, h - 92), pw = ph * PW / PH, px = x + 28, py = y + 76, rx = px + pw + 26, rw = x + w - 28 - rx;
@@ -242,6 +252,24 @@ struct ClipPage {
       panes.push_back({screen, px, py, pw, ph});
     }
     float yy = py;
+    if (mode == SEND) {
+      const QrCode q(clips.phone.url);
+      const float room = std::min(270.f, rw), z = room / (q.n + 8);
+      ink.box(rx, yy, room, room, 6, C(0xffffff));
+      for (int b = 0; b < q.n; b++)
+        for (int a = 0, e; a < q.n; a = e + 1) {
+          for (e = a; e < q.n && q.at(e, b);) e++;
+          if (e > a) ink.box(rx + (a + 4) * z, yy + (b + 4) * z, (e - a) * z + .05f, z + .05f, 0, C(0));
+        }
+      const float tx = rx + room + 22;
+      float ty = yy + 14;
+      for (const char *s : {"1. Put the phone on the same wifi as this computer.", "2. Point its camera at the code and tap the address.", "3. Tap Save the clip. The page tells the rest."})
+        for (auto &l : ink.wrap(FN_BODY, 19, s, x + w - 24 - tx)) ink.text(FN_BODY, 19, tx, ty, C(Ink::PAPER), l), ty += 26;
+      ink.text(FN_STEN, 22, rx, yy + room + 30, C(clips.phone.sent ? Ink::GO : Ink::CAB), clips.phone.sent ? "THE CLIP IS ON THE PHONE" : clips.phone.looked ? "THE PHONE IS HERE" : "WAITING FOR THE PHONE");
+      float ny = yy + room + 58;
+      for (auto &l : ink.wrap(FN_BODY, 16, "The address works only in your own network and only while this page is open.", rw)) ink.text(FN_BODY, 16, rx, ny, C(Ink::DUST), l), ny += 21;
+      return;
+    }
     if (mode == LIST && file.empty()) {
       for (auto &l : ink.wrap(FN_BODY, 20, fmt("No clips yet. Press Y while you play and the last %d seconds become a video for your phone. In a replay, Y saves the replay.", clips.secs), rw))
         ink.text(FN_BODY, 20, rx, yy + 12, C(Ink::PAPER), l), yy += 27;
@@ -340,7 +368,7 @@ struct ClipPage {
     const bool sorry = clips.say == Clips::SORRY && clips.sayT < 8, saved = clips.say == Clips::SAVED && clips.sayT < 9, busy = clips.left > 0;
     if (sorry) big = "NO CLIP", small_ = clips.news;
     else if (busy) big = clips.left > 1 ? fmt("SAVING %d CLIPS", (int)clips.left) : std::string("SAVING THE CLIP"), share = clips.share();
-    else if (saved) big = "CLIP SAVED", small_ = "Hold [Y] to see your clips";
+    else if (saved) big = "CLIP SAVED", small_ = "Hold [Y] to send it to your phone";
     const bool there = !big.empty() || !small_.empty();
     static std::string b_, s_;
     static float sh = -1;
