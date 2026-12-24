@@ -18,6 +18,8 @@ struct TownRoad {
   float hw, mid, spd;  // mid: metres between the two directions, a lane to turn from; below 0: a median with kerbs
   int n0, n1;
   bool low = false;   // passes a bridge that a truck does not fit under
+  bool dips = false;  // goes down into a cut, see underpass.h
+  bool atop = false;  // crosses one on its lid
   bool twin = false;  // one way, and the other way is another road right beside it on the left
   bool yellow = false;  // painted so on its left: twin, and what runs on from it
   std::vector<vec3> p;  // y: above the ground, see Town::up()
@@ -128,7 +130,7 @@ struct TownTile {
   };
   std::vector<Fence> fence;
   // From the city's own maps. known: it has drawn this piece of town, so nothing is to be made up here.
-  enum { FX_LAMP, FX_POSTTOP, FX_HYDRANT, FX_POLE, FX_POLELAMP, FX_STOP, FX_YIELD, FX_MAIL, FX_RACK, FX_BENCH, FX_TRASH, FX_PHONE, FX_LAMP2, FX_BOARD, FX_BOARD2, FX_LOTLIGHT, FX_N };
+  enum { FX_LAMP, FX_POSTTOP, FX_HYDRANT, FX_POLE, FX_POLELAMP, FX_STOP, FX_YIELD, FX_MAIL, FX_RACK, FX_BENCH, FX_TRASH, FX_PHONE, FX_LAMP2, FX_BOARD, FX_BOARD2, FX_LOTLIGHT, FX_N, FX_SIGN = 16, FX_SIGN_END = 31 };  // from FX_SIGN on: faces of Kit::SignFace, out of tools/city_signs.py
   struct Fixed {
     vec2 p;
     float yaw;
@@ -472,6 +474,29 @@ struct Town {
             const vec3 a = flat(road[i].p[k - 1]), e = flat(road[i].p[k]) - a, w = flat(r.mid()) - a;
             road[i].low |= len(w - e * clampf(dot(w, e) / std::max(.01f, dot(e, e)), 0, 1)) < 6;
           }
+    cuts.clear();
+    for (auto &q : thing)
+      if (const TownLook &k = looks[q.look]; k.is("type", "cut")) {
+        Underpass u;
+        const std::vector<float> l = k.nums("lid"), o = k.nums("over");
+        if (l.size() < 2) continue;
+        u.look = q.look, u.R = k.num("half", 7), u.W = u.R + Underpass::WALK, u.l0 = l[0], u.l1 = l[1];
+        for (size_t i = 0; i + 1 < o.size(); i += 2) u.over.push_back({o[i], o[i + 1]});
+        u.make(k.nums("axis"));
+        if (u.p.size() > 2) cuts.push_back(std::move(u));
+      }
+    for (auto &r : road)
+      for (auto &c : cuts)
+        for (size_t k = 1; k < r.p.size(); k++) {
+          const vec3 e = flat(r.p[k] - r.p[k - 1]);
+          const float L = std::max(.01f, len(e));
+          for (float t = 0; t < L; t += 2)
+            if (float a, o; c.find(r.p[k - 1].x + e.x * t / L, r.p[k - 1].z + e.z * t / L, a, o) && c.zone(o) == Underpass::ROAD) {
+              vec2 n;
+              c.at(a, 0, &n);
+              (fabsf(e.x * n.x + e.z * n.y) > .5f * L ? r.atop : r.dips) = true;
+            }
+        }
     std::map<int, std::vector<int>> ends;
     for (size_t i = 0; i < road.size(); i++) ends[road[i].n0].push_back((int)i), ends[road[i].n1].push_back((int)i);
     for (bool more = true; more;) {  // and what leads nowhere but there
@@ -517,6 +542,12 @@ struct Town {
       for (size_t i = gx; i < gn; i++) (*g)[i] = (int16_t)((*g)[i] + (*g)[i - gx]);
     }
     level();
+    dug.assign(cuts.empty() ? 0 : gn, 0);
+    for (size_t i = 0; i < cuts.size(); i++)
+      for (vec2 q : cuts[i].p)
+        for (float v = -cuts[i].W - 2; v < cuts[i].W + 6; v += 4)
+          for (float u = -cuts[i].W - 2; u < cuts[i].W + 6; u += 4)
+            if (!past(q.x + u, q.y + v)) dug[(size_t)((q.y + v - z0) / G) * gx + (size_t)((q.x + u - x0) / G)] = (uint8_t)(i + 1);
     paint();
     tile = std::vector<std::atomic<TownTile *>>((size_t)nx * nz);
     for (auto &t : tile) t = nullptr;
@@ -558,18 +589,44 @@ struct Town {
     if (slope) *slope = vec2{dx, dz} * (.01f / G);
     return (h + dx * s + dz * t) * .01f;
   }
-  float lift(float x, float z, vec2 *slope = nullptr) const { return past(x, z) ? beyond(x, z, slope) : grid(hill, x, z, slope); }
+  float land(float x, float z, vec2 *slope = nullptr) const { return past(x, z) ? beyond(x, z, slope) : grid(hill, x, z, slope); }  // as if no street were dug into it
+  std::vector<Underpass> cuts;
+  std::vector<uint8_t> dug;  // by square of the grid: which of them, from 1
+  const Underpass *cutAt(float x, float z) const {
+    if (dug.empty() || !(x >= x0 && z >= z0 && x < x1 && z < z1)) return nullptr;
+    const int k = dug[(size_t)((z - z0) / G) * gx + (size_t)((x - x0) / G)];
+    return k ? &cuts[k - 1] : nullptr;
+  }
+  float sunk(float x, float z, vec2 *slope = nullptr) const {
+    const Underpass *c = cutAt(x, z);
+    return c ? c->sunk(x, z, slope) : 0;
+  }
+  bool lidded(float x, float z) const {  // under one of them, or on top of it
+    float a, o;
+    const Underpass *c = cutAt(x, z);
+    return c && c->find(x, z, a, o) && fabsf(o) < c->W && c->lidded(a);
+  }
+  float lift(float x, float z, vec2 *slope = nullptr) const {  // the ground: the land, or the bottom of a cut
+    const float y = land(x, z, slope);
+    if (!cutAt(x, z)) return y;
+    vec2 g{0, 0};
+    const float d = sunk(x, z, &g);
+    if (slope) *slope = *slope - g;
+    return y - d;
+  }
+  vec3 onLand(vec3 p) const { return {p.x, p.y + land(p.x, p.z), p.z}; }
   float lift(vec3 p) const { return lift(p.x, p.z); }
   float waterAt(float x, float z) const { return grid(hill, x, z) - grid(deep, x, z); }
   vec3 up(vec3 p) const { return {p.x, p.y + lift(p), p.z}; }
   // Normal as light should see it: no creases.
   vec3 shine(float x, float z) const {
     const float e = 11;
-    return norm(vec3{lift(x - e, z) - lift(x + e, z), 2 * e, lift(x, z - e) - lift(x, z + e)});
+    return norm(vec3{land(x - e, z) - land(x + e, z), 2 * e, land(x, z - e) - land(x, z + e)});
   }
   static vec3 normal(vec2 slope) { return norm(vec3{-slope.x, 1, -slope.y}); }
   // A line over the ground, with a point wherever it would else leave it by more than a few centimetres.
-  std::vector<vec3> draped(const std::vector<vec3> &p) const {
+  std::vector<vec3> draped(const std::vector<vec3> &p, bool atop = false) const {  // atop: over the lid of a cut, not through it
+    const auto up = [&](vec3 q) { return atop ? onLand(q) : this->up(q); };
     std::vector<vec3> o;
     for (size_t i = 0; i < p.size(); i++) {
       const vec3 b = up(p[i]);

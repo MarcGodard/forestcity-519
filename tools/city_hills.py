@@ -86,7 +86,7 @@ class Land:
         p, q, r, t = G[b, a], G[b, a + 1], G[b + 1, a], G[b + 1, a + 1]
         return np.where(u >= v, p + u * (q - p) + v * (t - q), p + v * (r - p) + u * (t - r))
 
-    def lay(s, nodes, roads, over, rail=None):
+    def lay(s, nodes, roads, over, rail=None, cuts=()):
         """Fits the ground to the roads. over: bridges that cross another road, whose decks have nothing to do with the ground under them."""
         if not s.on: return
         L = [LineString(r["p"]) for r in roads]; N = len(nodes)
@@ -108,6 +108,8 @@ class Land:
         below = defaultdict(list); T, V, Q = [], [], []
         for i, l in over.items():
             for k in l: below[k].append(L[k].project(L[i].intersection(L[k]).representative_point()))
+        for g in cuts:
+            for k, *_ in g.over: below[k].append(L[k].project(L[k].intersection(g.axis).representative_point()))  # the survey sags where a street dips
         for i, r in enumerate(roads):
             l = L[i]; k = max(1, int(l.length / 6)); t = np.linspace(0, l.length, k + 1); q = shapely.get_coordinates(shapely.line_interpolate_point(l, t))
             a, b = Y[r["n0"]], Y[r["n1"]]
@@ -131,6 +133,12 @@ class Land:
             ends.append((sg * N_, [sg * v for v in W]))
         s.Y = (ends[0][0] + ends[1][0]) / 2; s.V = [(a + b) / 2 for a, b in zip(ends[0][1], ends[1][1])]; s.T = T
         away = STRtree([Point(nodes[n][0], nodes[n][2]) for i in over for n in (roads[i]["n0"], roads[i]["n1"])]); tops = {n for i in over for n in (roads[i]["n0"], roads[i]["n1"])}
+        if rail: rail.profile(s.raw, lambda i, x, z: float(np.interp(L[i].project(Point(x, z)), s.T[i], s.V[i])))
+        for g in cuts:  # the land goes on over a street that dips, at the height of what crosses it
+            on = lambda t: Point(g.axis.interpolate(t)); own = lambda t: min((L[i].distance(on(t)), i) for i in g.roads)[1]; lie = lambda i, p: float(np.interp(L[i].project(p), s.T[i], s.V[i]))
+            K = [(t, lie(own(t), on(t))) for t in (0, g.axis.length)] + [(t, float(rail.Y[rail.find(*on(t).coords[0])])) for t in g.tr] + [(t, float(rail.Y[rail.find(*on(u).coords[0])])) for t, u in ((g.lid[0], min(g.tr)), (g.lid[1], max(g.tr))) if not any(a - 3 < t < b + 3 for _, a, b in g.over)] + [((a + b) / 2, lie(k, on((a + b) / 2))) for k, a, b in g.over]; K = np.array(sorted(K))
+            for i in g.roads:
+                t = np.array([g.axis.project(Point(q)) for q in Q[i]]); k = (t > .5) & (t < g.axis.length - .5); s.V[i] = np.where(k, np.interp(t, *K.T), s.V[i])
         P, V, D = [], [], []
         for i, r in enumerate(roads):
             if i in over: continue
@@ -140,7 +148,6 @@ class Land:
             if len(q): P.append(q); V.append(v); D.append(np.full(len(q), r["hw"]))
         P, V, D = np.concatenate(P), np.concatenate(V), np.concatenate(D)
         if rail:
-            rail.profile(s.raw, lambda i, x, z: float(np.interp(L[i].project(Point(x, z)), s.T[i], s.V[i])))
             q, v = rail.xy[rail.free], rail.Y[rail.free]; d, j = cKDTree(P).query(q, k=12, distance_upper_bound=34)  # a street beside the track keeps its ground, the game banks up the track
             ok = ~(np.abs(np.append(V, 1e9)[j] - v[:, None]) > np.where(np.isfinite(d), .4 + .05 * d, 1e12)).any(1)
             P, V, D = np.concatenate([P, q[ok]]), np.concatenate([V, v[ok]]), np.concatenate([D, np.full(ok.sum(), 3.0)])
@@ -157,7 +164,8 @@ class Land:
         h = s.H.ravel(); h[some] = h[some] * t + v * (1 - t); s.H = h.reshape(s.h, s.w)
 
     def level(s, shapes, high=None):
-        """Flat under these outlines: they are floors one walks on. high: how high, else as the land lies."""
+        """Flat under these outlines: they are floors one walks on. high: how high, else as the land lies. What was made flat before stays as it is, also beside a later one."""
+        if not hasattr(s, "flat"): s.flat = np.zeros(s.H.shape, bool)
         for k, g in enumerate(shapes):
             x0, z0, x1, z1 = g.bounds; a0, b0 = int((x0 - s.x0) // STEP), int((z0 - s.z0) // STEP); a1, b1 = int((x1 - s.x0) // STEP) + 2, int((z1 - s.z0) // STEP) + 2
             if a0 < 0 or b0 < 0 or a1 >= s.w or b1 >= s.h: continue
@@ -168,10 +176,10 @@ class Land:
                     for t in (((0, 0), (1, 0), (1, 1)), ((0, 0), (0, 1), (1, 1))):
                         if g.intersects(shapely.Polygon([n(*q) for q in t])):
                             for i, j in t: on[b - b0 + j, a - a0 + i] = True
-            q = s.H[b0:b1 + 1, a0:a1 + 1]; q[on] = np.median(q[on]) if high is None else high[k]
+            q = s.H[b0:b1 + 1, a0:a1 + 1]; f = s.flat[b0:b1 + 1, a0:a1 + 1]; q[on] = high[k] if high is not None else np.median(q[on & f] if (on & f).any() else q[on]); f |= on
             on = np.pad(on, 5); q = s.H[b0 - 5:b1 + 6, a0 - 5:a1 + 6]  # and gently from there to the land around
             if q.shape != on.shape: continue
-            ring = nd.binary_dilation(on, iterations=4) & ~on
+            ring = nd.binary_dilation(on, iterations=4) & ~on & ~s.flat[b0 - 5:b1 + 6, a0 - 5:a1 + 6]
             for _ in range(60): q[ring] = nd.uniform_filter(q, 3)[ring]
 
     def decks(s, nodes, roads, over, rail=None):

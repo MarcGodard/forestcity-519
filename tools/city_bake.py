@@ -28,9 +28,11 @@ import city_hills as hills
 import city_homes as homes
 import city_lots as lots
 import city_places as places
+import city_play as play
 import city_rail as railway
 import city_roads as survey
-import city_bus as bus, city_fronts as fronted, city_shops as shops
+import city_under as under
+import city_bus as bus, city_fronts as fronted, city_shops as shops, city_signs as signs, city_wires as overhead
 
 def unary_union(l):
     try: return shapely.ops.unary_union(l)
@@ -221,6 +223,7 @@ def turns(t, d, n):
 
 def graph(c):
     use, pos, ways = defaultdict(int), {}, []
+    c.dips, c.banks = under.dips(c.el, c.xy, WAYS, {i: q for q in c.cfg.get("rail_bridges", []) for i in q["ways"]})
     sig = []
     for q in c.el:
         t = q.get("tags", {})
@@ -232,11 +235,11 @@ def graph(c):
         for i, p in zip(ids, pts): pos[i] = p; use[i] += 1
         use[ids[0]] += 1; use[ids[-1]] += 1
         level = int(num(t.get("layer"), 1 if t.get("bridge") not in (None, "no") else 0))
-        name = (t.get("name") or t.get("ref") or "").upper()
+        name = (t.get("name") or t.get("ref") or "").upper(); dip = q["id"] in c.dips
         n = int(num(t.get("lanes"), 0)); nf = int(num(t.get("lanes:forward"), n // 2)); nb = int(num(t.get("lanes:backward"), n // 2))
         turn = (nf, *turns(t, ":forward", nf), nb, *turns(t, ":backward", nb)) if b else (n, *turns(t, "", n), 0, 0, 0)
         ways.append(dict(n=n, turn=turn, mid=0.0, cls=t["highway"], posted=num(t.get("maxspeed")) is not None, ids=ids, hw=hw, f=f, b=b, spd=spd, rank=rank, name=name, bridge=t.get("bridge") not in (None, "no"), level=level,
-                         tunnel=t.get("tunnel") not in (None, "no"), ring=t.get("junction") == "roundabout"))
+                         tunnel=t.get("tunnel") not in (None, "no") and not dip, ring=t.get("junction") == "roundabout", dip=(q["id"], pts[0], pts[-1]) if dip else None))
     segs = []
     for w in ways:
         a = 0
@@ -272,7 +275,7 @@ def graph(c):
             s["ok"] = False
             for e in (s["ids"][0], s["ids"][-1]):
                 if s in at[e]: at[e].remove(s)
-        m = dict(a, ids=ids, ok=True)
+        m = dict(a, ids=ids, ok=True, dip=a["dip"] or b["dip"])
         at[ids[0]].append(m); at[ids[-1]].append(m); segs.append(m)
     segs = [s for s in segs if s["ok"]]
     # junctions closer together than a car is long are one
@@ -356,9 +359,8 @@ def graph(c):
             l = LineString(r["p"]); P = [l.interpolate(f, normalized=True).buffer(7) for f in (.3, .5, .7)]
             k = [set(lt.query(p, predicate="intersects")) for p in P]; k = k[0] & k[1] & k[2]
             if k: r["spd"] = max(8, lim[min(k)][1] / 3.6 * .97); r["posted"] = True
-        c.isles = survey.islands(nodes, roads, small)
         c.asphalt = survey.pieces([g.simplify(.08) for g in whole]) + [h for h in small if width_ok(h)]
-    else: c.isles, c.asphalt = [], []
+    else: c.asphalt = []
     for r in roads:  # what survives of it: high bits of the two counts in the pack
         nf, lf, rf, nb, lb, rb = r["turn"]; mine = r["mid"] > 2.5; bits = []
         for n, l, q, k in ((nf, lf, rf, r["f"]), (nb, lb, rb, r["b"])):
@@ -367,6 +369,7 @@ def graph(c):
             bits.append((0 if bay else l) << 3 | q << 5 | bay << 7)
         r["bits"] = bits
     heights(c, nodes, roads)
+    c.isles = survey.islands(nodes, roads, small) if whole else []  # after the halves of a street in a cut were moved apart for its piers
     return nodes, roads
 
 
@@ -383,11 +386,14 @@ def heights(c, nodes, roads):
         for k in tree.query(L[i], predicate="crosses"):
             o = roads[k]
             if k != i and {o["n0"], o["n1"]}.isdisjoint({r["n0"], r["n1"]}) and o["level"] < r["level"]: over[i].append(k)
-    c.rail = R = railway.Rails([(q["id"], [c.xy(g["lat"], g["lon"]) for g in q["geometry"]], q["tags"]) for q in c.el if q["type"] == "way" and q.get("tags", {}).get("railway") in ("rail", "light_rail") and len(q["geometry"]) > 1], {i: q for q in c.cfg.get("rail_bridges", []) for i in q["ways"]})
-    R.meet(roads, L)
+    c.rail = R = railway.Rails([(q["id"], [c.xy(g["lat"], g["lon"]) for g in q["geometry"]], q["tags"]) for q in c.el if q["type"] == "way" and q.get("tags", {}).get("railway") in ("rail", "light_rail") and len(q["geometry"]) > 1], {i: q for q in c.cfg.get("rail_bridges", []) for i in q["ways"]}, c.banks)
+    known = {i: q for q in c.cfg.get("rail_bridges", []) for i in q["ways"]}; c.cuts = under.plan(nodes, roads, R, lambda i: known.get(i, {}))
+    L = [LineString(r["p"]) for r in roads]  # some have moved aside
+    R.meet(roads, L, c.cuts)
     for i in R.over: over[i]  # these roads are raised as well
-    c.land.lay(nodes, roads, over, R)
+    c.land.lay(nodes, roads, over, R, c.cuts)
     c.land.decks(nodes, roads, over, R)
+    for q in c.cuts: q.sink(c.land.at, roads)
     R.lay(c.land.at)
     c.low = []  # what lies on the ground: of a raised road only its ends
     for r in roads:
@@ -746,7 +752,8 @@ def tile(ij):
     circ = [Point(p).buffer(8.5) for p in pick("round", M)]
     if circ: road = unary_union([road] + circ)
     kerbs = road; road = less(road, isles)  # kerbs: out to the sides, islands or not
-    serv = U([l.buffer(w, cap_style=2, quad_segs=3) for l, w in pick("service", M)])
+    dip = U([q.area(q.W) for q in pick("cut", M)])
+    serv = less(U([l.buffer(w, cap_style=2, quad_segs=3) for l, w in pick("service", M)]), dip)  # what led into the street ends at its wall
     water = U(pick("water", M) + [l.buffer(w / 2, quad_segs=3) for l, w in pick("stream", M)])
     blds = U([q[0] for q in pick("bld", M)])
     # pavements: beside every town street, except along fast roads and out in the fields
@@ -770,6 +777,7 @@ def tile(ij):
     path = U([l.buffer(w, quad_segs=2) for l, w, s in paths if not s] + [less(l.buffer(w, quad_segs=2), beside) for l, w, s in paths if s])
     path = less(less(path, road.buffer(3.6)), walk)
     if not path.is_empty: path = path.buffer(-.4, join_style=2).buffer(.4, join_style=2)
+    slab = less(U(pick("slab", M)), unary_union([road, serv, water, blds])); pit = less(U(pick("pit", M)), unary_union([road, serv, walk, water, blds]))  # of playgrounds and skate parks, city_play.py
     # driveways: the pavement goes on across them, level with the road, and their mouths are rounded
     apron = cut(walk, serv)
     both = unary_union([road, serv])
@@ -797,9 +805,10 @@ def tile(ij):
     dk = unary_union(list(polys(cut(unary_union([road, walk]), water))))
     take(DECK, cut(cut(road, water), b)); 
     if not dk.is_empty: take(WALK, cut(cut(walk, water), b))
+    if not dip.is_empty: take(ROAD, U([q.area(q.R) for q in pick("cut", M)])); take(WALK, dip)
     if not isles.is_empty:
         for g in polys(cut(isles, kerbs)): take(PAVED if survey.width(g) < 2.3 else GRASS, g)
-    take(WATER, water); take(SETT, cut(road, U([LineString(r["p"]).buffer(r["hw"] + .1, cap_style=2) for r in low if r["sett"]]))) ; take(ROAD, road); take(APRON, apron); take(LOT, serv); take(WALK, walk); take(LOT, less(lot, blds)); take(GRAVEL, gravel); take(BANK, bank); take(PATH, path); take(PAVED, pave)
+    take(WATER, water); take(SETT, cut(road, U([LineString(r["p"]).buffer(r["hw"] + .1, cap_style=2) for r in low if r["sett"]]))) ; take(ROAD, road); take(APRON, apron); take(LOT, serv); take(SAND, pit); walk = unary_union([walk, slab]) if not slab.is_empty else walk; take(WALK, walk); take(LOT, less(lot, blds)); take(GRAVEL, gravel); take(BANK, bank); take(PATH, path); take(PAVED, pave)
     take(SAND, U(pick("sand", M))); take(PITCH, U(pick("pitch", M))); take(SAND, dirt); take(WOOD, U(pick("wood", M))); take(GRASS, green)
     take(PAVED, less(hard, U(pick("wood", M)))); take(FARM, U(pick("farm", M))); take(YARD, home)
     lay.append((GRASS, left))
@@ -847,6 +856,7 @@ def tile(ij):
         return o
     hardroad = unary_union([road, serv])
     lots = unary_union([hardroad, less(less(lot, blds), walk)]); no_kerb = unary_union([gravel.buffer(.1) if not gravel.is_empty else gravel, dk.boundary.buffer(.1) if not dk.is_empty else dk])  # the side of a deck has its own wall
+    if not dip.is_empty: no_kerb = unary_union([no_kerb, dip.buffer(.12)])  # it has walls
     soft = None if no_kerb.is_empty else less(box(x0 - 41, z0 - 41, x0 + T + 41, z0 + T + 41), no_kerb)
     nb = box(x0 - 41, z0 - 41, x0 + T + 41, z0 + T + 41)
     # no bank under a deck, it would stick out of the asphalt; no parapet across the ends of a bridge
@@ -872,18 +882,18 @@ def tile(ij):
     out += struct.pack("<H", len(bl)) + b"".join(bl)
     out += struct.pack("<H", len(sh)) + b"".join(struct.pack("<HBBBHB", *q) for q in sorted(sh))
     tracks = unary_union([l.buffer(2.6) for l in pick("rail", M)])
-    fe = fences(b, unary_union([road.buffer(.3), serv, blds, tracks]), prepared(unary_union([q[0].buffer(24, quad_segs=2) for q in pick("bld", M) if q[1] & 63 in (HOUSE, ROW)] or [Polygon()])), q16)
+    fe = fences(b, unary_union([road.buffer(.3), serv, blds, tracks, dip.buffer(.8), pit.buffer(.5), slab.buffer(.2)]), prepared(unary_union([q[0].buffer(24, quad_segs=2) for q in pick("bld", M) if q[1] & 63 in (HOUSE, ROW)] or [Polygon()])), q16)
     out += struct.pack("<H", len(fe)) + b"".join(struct.pack("<hhhhB", *f) for f in fe)
     # trees: mapped ones, woods, street trees and yards
     tr = []
-    deck = U([LineString(r["p"]).buffer(r["hw"] + 1) for r in pick("deck", M)] + [tracks.buffer(.6)])  # nothing grows through a raised road or on a track
-    full = unary_union([road, serv, walk, water, blds, lot, deck]).buffer(1.2)
+    deck = U([LineString(r["p"]).buffer(r["hw"] + 1) for r in pick("deck", M)] + [tracks.buffer(.6), dip.buffer(.9)])  # nothing grows through a raised road or on a track
+    full = unary_union([road, serv, walk, water, blds, lot, deck, pit]).buffer(1.2)
     shapely.prepare(full); tight = unary_union([road.buffer(.5), unary_union([serv, water, walk, lot]).buffer(.35), deck, blds.buffer(2.2)]); shapely.prepare(tight)
     pads = [(*q["m"], q["r"] + 7) for q in G.cfg.get("things", []) if q["type"] == "helipad"]
     def add(x, z, k, s):
         if any(math.hypot(x - a, z - b) < r for a, b, r in pads): return  # rotors
         if x0 <= x < x0 + T and z0 <= z < z0 + T and len(tr) < 1400: tr.append((*q16((x, z)), k, s))
-    known = ij in G.known; bad = unary_union([road.buffer(.3), serv, water, deck, blds.buffer(.8)]); shapely.prepare(bad); tread = unary_union([walk, path]).buffer(.45, quad_segs=2); shapely.prepare(tread)
+    known = ij in G.known; bad = unary_union([road.buffer(.3), serv, water, deck, blds.buffer(.8)]); shapely.prepare(bad); tread = unary_union([walk, path, pit]).buffer(.45, quad_segs=2); shapely.prepare(tread)
     aged_ = U([LineString(r["p"]).buffer(45) for r in pick("road", M) if r["old"]]) if known else Polygon(); shapely.prepare(aged_)
     street = U([LineString(r["p"]).buffer(r["hw"] + 4.8) for r in pick("road", M) if r["rank"] >= 2]) if known else Polygon(); shapely.prepare(street)
     for p in pick("tree", b):
@@ -930,11 +940,12 @@ def tile(ij):
                 if not shapely.contains_xy(tight, x, z): add(x, z, int(u * 1000) % 5, (178 if aged else 118) + int(u * 7919) % (75 if aged else 60))
     out += struct.pack("<H", len(tr)) + b"".join(struct.pack("<hhBB", *t) for t in tr)
     here = lambda x, z: x0 <= x < x0 + T and z0 <= z < z0 + T
-    fx = [q for q in pick("fixed", b) if here(q[1], q[2]) and (deck.is_empty or not deck.contains(Point(q[1], q[2])))]
+    ours = unary_union([pit, slab])
+    fx = [q for q in pick("fixed", b) if here(q[1], q[2]) and (deck.is_empty or not deck.contains(Point(q[1], q[2]))) and not ours.contains(Point(q[1], q[2]))]
     out += struct.pack("<BH", ij in G.known, len(fx)) + b"".join(struct.pack("<BhhB", k, *q16((x, z)), int(a / math.tau * 256) % 256) for k, x, z, a in fx)
     wr = [q for q in pick("wire", b) if here((q[0] + q[2]) / 2, (q[1] + q[3]) / 2)]
     out += struct.pack("<H", len(wr)) + b"".join(struct.pack("<hhhh", *q16(q[:2]), *q16(q[2:])) for q in wr)
-    wl = []; clear = unary_union([road.buffer(.6), serv, water, blds.buffer(.25), deck])
+    wl = []; clear = unary_union([road.buffer(.6), serv, water, blds.buffer(.25), deck, dip.buffer(4), pit.buffer(.3), slab.buffer(.1)])
     for l, k in pick("wall", b):
         g = less(l.simplify(.12).intersection(b), clear)
         for q in getattr(g, "geoms", [g]):
@@ -1063,6 +1074,10 @@ def fixtures(c, name, roads, nodes, B):
         if not stands(x, z): x, z = best[4:]
         if k == STOP and stands(x, z): roads[best[1]]["halt"] = roads[best[1]].get("halt", 0) | (1 if best[2] else 2)
         o.append((k, x, z, best[3]))
+    for i, (k, x, z, a) in enumerate(o):  # a light in a cut stands on its wall
+        for g in c.cuts:
+            t = g.axis.project(Point(x, z)); q = g.axis.interpolate(t); d = q.distance(Point(x, z))
+            if k in (LAMP, LAMP2, POLELAMP, POSTTOP) and .5 < t < g.axis.length - .5 and .1 < d < g.W + .9 and not g.lid[0] - 1 < t < g.lid[1] + 1: v = (g.W + 1) / d; o[i] = (k, q.x + (x - q.x) * v, q.y + (z - q.y) * v, a)
     n = len(o); o = [q for q in o if stands(q[1], q[2])]; print("  left out, in a road or a house:", n - len(o))
     c.tree["wall"] = tree([(LineString([c.xy(*p) for p in l]), t.get("WallType") or 0) for t, l in opened(name, "wall") if len(l) > 1], lambda q: q[0])
     c.tree["fixed"] = tree(o, lambda q: Point(q[1], q[2])); c.tree["wire"] = tree(wires, lambda q: Point((q[0] + q[2]) / 2, (q[1] + q[3]) / 2))
@@ -1242,7 +1257,8 @@ def main():
         print("own names:", " | ".join(sorted({s[1] for s in shown if s and not s[2]}))); return
     nodes, roads = graph(c); say(len(nodes), "junctions,", len(roads), "roads,", sum(n[3] for n in nodes), "with signals")
     A = areas(c); c.lanes = list(A["service"]); c.era = ages(c); B = buildings(c, roads); forecourts(c, B, roads, A); say(len(B), "buildings; houses by age:", dict(Counter("suburb old new postwar".split()[b[1] >> 6] for b in B if b[1] & 63 == HOUSE)))
-    c.land.level([b[0] for b in B if b[1] & 63 in (POLICE, CHURCH) and b[10] <= 0]); c.land.water([q for g in A["water"] for q in polys(g)], A["stream"]); c.base = c.land.floors(B)
+    c.play = play.lay(c, B, roads, A, geom, opened); why = Counter(w or "built" for w in c.play.told.values()); say("playgrounds and skate parks:", dict(why))
+    c.land.level(c.play.flat); c.land.level([b[0] for b in B if b[1] & 63 in (POLICE, CHURCH) and b[10] <= 0]); c.land.water([q for g in A["water"] for q in polys(g)], A["stream"]); c.base = c.land.floors(B)
     flat = []
     for q in c.cfg.get("things", []):
         if q["type"] != "hall": continue
@@ -1329,6 +1345,8 @@ def main():
     for k in ("service", "stream", "path", "dirt"): c.tree[k] = tree(A[k], lambda q: q[0])
     for k in ("water", "lot", "paved", "green", "park", "sand", "pitch", "wood", "farm", "aisle"): c.tree[k] = tree(A[k])
     trees = [p for p in trees if (int((p.x - c.x0) // T), int((p.y - c.z0) // T)) not in c.known] + own if (own := fixtures(c, name, roads, nodes, B)) else trees
+    c.tree["cut"] = tree(c.cuts, lambda q: q.area(q.W + .1))
+    c.tree["pit"] = tree([g.buffer(0) for g in c.play.pit]); c.tree["slab"] = tree([g.buffer(0) for g in c.play.hard])
     c.tree["tree"] = tree(trees); c.tree["rail"] = tree([LineString(c.rail.xy[w["n"]]) for w in c.rail.way if not w["tunnel"]])
     if own: i, d = STRtree(trees).query_nearest(trees, exclusive=True, return_distance=True, all_matches=False); c.gap = {(trees[a].x, trees[a].y): float(e) for a, e in zip(i[0], d)}; c.kin = kin(c, name, trees)
     else: c.gap = {}; c.kin = {}
@@ -1336,7 +1354,7 @@ def main():
     with Pool(CORES) as pool: found = [r for l in pool.imap(stalls, A["stalls"], 16) for r in l]
     q = [lots.quads(*r[:5], [0], d1=lots.D, slim=.2)[0].union(lots.quads(*r[:5], [r[5] - 1], slim=.2)[0]).convex_hull for r in found]; t = STRtree(q); c.rows = []
     for n, r in enumerate(found):  # lots drawn over each other
-        if not any(k < n for k in t.query(q[n], predicate="intersects")): c.rows.append(r)
+        if not any(k < n for k in t.query(q[n], predicate="intersects")) and not any(g.area(g.W).intersects(q[n]) for g in c.cuts): c.rows.append(r)
     say(len(A["stalls"]), "parking lots,", sum(r[5] for r in c.rows), "stalls in", len(c.rows), "rows")
     S = [""]; c.sid = {"": 0}
     def sid(s):
@@ -1368,7 +1386,11 @@ def main():
         a = math.radians(q["face"] - 90); x, z = np.mean(q["pad"], axis=0);
         things.append((lid(look({"type": "pad", "col": q["around"], "lights": q.get("lights", 0), "pad": [round(v, 1) for p in q["pad"] for v in p]})), float(x), float(z), a, 0.0, 0.0))
         for p in q["at"]: things.append((lid(look({"type": "court", "sport": q["sport"], "col": q["court"]})), *p, a, 0.0, 0.0))
+    things += [(lid(t), x, z, 0.0, 0.0, 0.0) for t, x, z in c.play.things]
     things += [(lid("type=railcross\n"), *q) for q in c.rail.crossings(roads)]
+    for q in c.cuts:
+        m = q.axis.interpolate(.5, normalized=True); things.append((lid(look(q.look(), ())), m.x, m.y, 0.0, float(q.axis.length), float(q.W)))
+        print(f"  underpass: {roads[q.roads[0]]['name']} at {m.x:.0f} {m.y:.0f}, {q.axis.length:.0f} m long, {2 * q.R:.1f} wide, lid {q.lid[0]:.0f} to {q.lid[1]:.0f}, {q.d.max():.1f} m deep, steepest {q.steep:.1%}, roads on it {[roads[k]['name'] for k, *_ in q.over]}, houses in it {sum(b[0].intersects(q.area(q.W + under.WALL)) for b in B)}")
     rail = [(f, room, lid(look(kn, {"ways", "free", "name", "note"})) if kn else 0, p) for f, room, kn, p in c.rail.tracks(lambda x, z: c.x0 + 2 < x < c.x0 + c.nx * T - 2 and c.z0 + 2 < z < c.z0 + c.nz * T - 2)]
     nm = c.cfg.get("name", name)
     di = [(sid(d[0]), *c.xy(d[1], d[2])) for d in c.cfg.get("districts", [])]
@@ -1440,6 +1462,7 @@ def main():
                 dirb += struct.pack("<III", at, len(d), raw); at += len(d); body.append(d)
         f.write(dirb); f.writelines(body)
     os.rename(p + ".tmp", p)
+    signs.put(name); overhead.put(name)  # into the pack as it is now; both also work alone
     say(p, f"{os.path.getsize(p) / 1e6:.1f} MB, header {len(z) / 1e6:.1f} MB")
 
 

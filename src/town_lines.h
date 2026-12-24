@@ -143,7 +143,7 @@ struct TownLines {
     for (size_t i = 0; i < T.road.size(); i++) {
       TownRoad &r = T.road[i];
       const Half &h = half[i * 2];
-      if (h.L > 30 || h.prev < 0 || h.next < 0 || !half[h.prev].plain || !h.plain) continue;
+      if (r.dips || h.L > 30 || h.prev < 0 || h.next < 0 || !half[h.prev].plain || !h.plain) continue;
       const int a = h.prev, b = h.next;
       const TownRoad &A = road(a), &B = road(b);
       if (!A.back != !r.back || !B.back != !r.back || half[a].n != half[b].n || half[a ^ 1].n != half[b ^ 1].n) continue;
@@ -156,6 +156,7 @@ struct TownLines {
   void calm() {
     for (size_t i = 0; i < T.road.size(); i++) {
       TownRoad &r = T.road[i];
+      if (r.dips) continue;  // its walls are measured for the lanes it has
       for (int d : {0, 1}) {
         Half &h = half[i * 2 + d];
         if (!h.n || h.L > 110 || h.prev < 0 || h.next < 0 || !half[h.prev].plain || !h.plain) continue;
@@ -169,7 +170,7 @@ struct TownLines {
       std::vector<int> gone;
       float L = 0;
       int q = half[h].next;
-      while (q >= 0 && !turns(q) && road(q).back && road(q).fwd && fabsf(road(q).mid) < .1f && (L += half[q].L) < 60) gone.push_back(q), q = half[q].next;
+      while (q >= 0 && !turns(q) && road(q).back && road(q).fwd && fabsf(road(q).mid) < .1f && !road(q).dips && (L += half[q].L) < 60) gone.push_back(q), q = half[q].next;
       if (gone.empty() || q < 0 || !turns(q) || L >= 60) continue;
       for (int g : gone) {
         TownRoad &r = T.road[g >> 1];

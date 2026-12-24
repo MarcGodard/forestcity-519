@@ -5237,14 +5237,15 @@ struct Fx {
   // ---- marks on the ground: tyre rubber, ruts, scorched road and foam. They carry their time, so a replay of the past does not show marks made later ----
   struct Mark {
     vec3 a, b, sa, sb;
-    float ka, kb, t;
+    float ka, kb, t, fill;
     int kind;
     bool disc;
   };
-  static const int MARKS = 14000;  // in snow everything leaves tracks; elsewhere the last 5000 are looked at
+  static const int MARKS = 20000;  // in snow everything leaves tracks; elsewhere the last 5000 are looked at
   long oldest() const { return std::max(0L, marked - (gEnv.snow > .5f ? MARKS : 5000)); }
   std::vector<Mark> marks;
   long marked = 0;
+  float filling = 0;  // a clock for tracks in snow: three times as fast while it falls
   struct Spout {
     vec3 p;
     float t;
@@ -5258,6 +5259,7 @@ struct Fx {
     m.b = b;
     m.ka = m.kb = k;
     m.t = gTime;
+    m.fill = filling;
     m.kind = surf == SF_SNOW ? 5 : surf == SF_PACKED ? 6 : surf == SF_WATER ? 2 : surf == SF_GRASS || surf == SF_DIRT ? 1 : 0;
     m.disc = disc > 0;
     if (m.disc) {
@@ -5363,6 +5365,7 @@ struct Fx {
     }
     if (!past) {
       live = s.t;
+      filling += dt * (1 + 2 * sat(gEnv.wet));
       sim(s, dt);
       return;
     }
@@ -5641,11 +5644,11 @@ struct Fx {
     }
     for (long i = oldest(); i < marked; i++) {  // marks lie under everything else, so they go first
       const Mark &m = marks[i % MARKS];
-      float age = gTime - m.t, last = m.kind == 2 ? 5.f : 150.f;
+      const float age = gTime - m.t, last = m.kind == 2 ? 5.f : 150.f, left = m.kind > 4 ? 1 - (filling - m.fill) / 300 : 1 - age / last;
       vec3 c = (m.a + m.b) * .5f - v.eye;
-      if (age < 0 || age > last || dot(c, c) > 95 * 95 || dot(c, f) < -4) continue;
-      float k = std::min(1.f, 1.6f * (1 - age / last)), d = m.disc;
-      static const vec3 col[7] = {{.030f, .030f, .034f}, {.15f, .11f, .07f}, {.9f, .95f, 1}, {.022f, .020f, .018f}, {}, {.49f, .465f, .44f}, {.13f, .135f, .145f}};  // the last two: loose and driven snow
+      if (age < 0 || left <= 0 || dot(c, c) > 95 * 95 || dot(c, f) < -4) continue;
+      float k = m.kind > 4 ? left * (marked > MARKS ? sat((i - oldest()) / 2000.f) : 1) : std::min(1.f, 1.6f * left), d = m.disc;
+      static const vec3 col[7] = {{.030f, .030f, .034f}, {.15f, .11f, .07f}, {.9f, .95f, 1}, {.022f, .020f, .018f}, {}, {.15f, .175f, .23f}, {.13f, .135f, .145f}};  // the last two: loose snow, which is a hole in the shade, and driven snow
       const bool bits = m.kind == 4;
       if (bits && dot(c, c) > 45 * 45) continue;
       float lift = len(c) * .0006f;

@@ -89,6 +89,7 @@
 #include "src/math.h"
 #include "src/renderer.h"
 #include "src/signage.h"
+#include "src/underpass.h"
 #include "src/city_pack.h"
 #include "src/water.h"
 #include "src/town_lines.h"
@@ -109,6 +110,7 @@
 #include "src/snow.h"
 #include "src/crash.h"
 #include "src/trains.h"
+#include "src/play.h"
 #include "src/drivers.h"
 #include "src/street_life.h"
 #include "src/police.h"
@@ -134,6 +136,7 @@
 #include "src/saves.h"
 #include "src/wire.h"
 #include "src/net.h"
+#include "src/account.h"
 #include "src/front.h"
 #include "src/game.h"
 

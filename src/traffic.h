@@ -240,15 +240,18 @@ inline void Traffic::survey() {
               }
     }
 }
+inline int8_t Traffic::anyCar(Rng &q) {
+  static const int8_t kind[] = {VK_SEDAN, VK_SEDAN, VK_SUV, VK_SEDAN, VK_COMPACT, VK_COMPACT, VK_COMPACT, VK_SUV, VK_SUV, VK_SUV, VK_VAN, VK_SUV, VK_SEDAN, VK_COMPACT, VK_SUV, VK_MUSCLE};
+  return kind[q.i(16)];
+}
 // City packs: cars at the kerbs of quiet streets and in rows on every parking lot, always the same ones.
 inline void Traffic::townSpots() {
   Rng q(4711);
   auto put = [&](vec3 p, float yaw) {
-    static const int8_t kind[] = {VK_SEDAN, VK_SEDAN, VK_SUV, VK_SEDAN, VK_COMPACT, VK_COMPACT, VK_COMPACT, VK_SUV, VK_SUV, VK_SUV, VK_VAN, VK_SUV, VK_SEDAN, VK_COMPACT, VK_SUV, VK_MUSCLE};
     Spot o;
     o.p = {p.x, gTown.lift(p), p.z};
     o.yaw = yaw + q.r(-.02f, .02f);
-    o.kind = q.chance(.02f) ? (int8_t)(q.chance(.5f) ? VK_CHOPPER : VK_SPORTBIKE) : q.chance(.012f) ? (int8_t)VK_SPORT : kind[q.i(16)];
+    o.kind = q.chance(.02f) ? (int8_t)(q.chance(.5f) ? VK_CHOPPER : VK_SPORTBIKE) : q.chance(.012f) ? (int8_t)VK_SPORT : anyCar(q);
     o.locked = q.chance(.4f);
     spot.push_back(o);
   };
@@ -327,6 +330,98 @@ inline void Traffic::townSpots() {
       ambulance({c.x, 0, c.y}, atan2f(lot->v.y, lot->v.x));
     }
   }
+}
+// Cars on the driveways of one tile: always the same ones, whichever way the player came. So nothing here may ask what the tiles beside it were given.
+inline void Traffic::homeCars(int a, int b, std::vector<Spot> &out) {
+  const TownTile &t = gTown.get(a, b);
+  const Rng keep = cars.r;
+  struct Block {
+    const TownHouse *h;
+    vec2 lo, hi;
+  };
+  std::vector<Block> wall;  // what stands in this tile or reaches into it
+  for (int j = std::max(0, b - 1); j <= std::min(gTown.nz - 1, b + 1); j++)
+    for (int i = std::max(0, a - 1); i <= std::min(gTown.nx - 1, a + 1); i++)
+      for (auto &h : gTown.get(i, j).house) {
+        if (h.y0 > 0 || h.kind == TB_CANOPY) continue;
+        Block k{&h, {1e9f, 1e9f}, {-1e9f, -1e9f}};
+        for (vec2 q : h.p) k.lo = {std::min(k.lo.x, q.x), std::min(k.lo.y, q.y)}, k.hi = {std::max(k.hi.x, q.x), std::max(k.hi.y, q.y)};
+        if (k.hi.x > t.x0 && k.hi.y > t.z0 && k.lo.x < t.x0 + Town::T && k.lo.y < t.z0 + Town::T) wall.push_back(k);
+      }
+  for (size_t id = 0; id < t.house.size(); id++) {
+    const TownHouse &h = t.house[id];
+    Kit::Drive d;
+    if (!Kit::houseDrive(h, d)) continue;
+    Rng q((uint32_t)h.seed * 31 + (uint32_t)((int)floorf(h.p[0].x * 3) * 7919 + (int)floorf(h.p[0].y * 3)));
+    cars.r = Rng(q.next());
+    const float u = q.f();
+    const int own = u < .05f ? 0 : u < .36f ? 1 : u < .86f ? 2 : 3, wide = d.half > 2.2f ? 2 : 1, first = q.i(2);
+    float next = d.from + q.r(.1f, .7f);
+    for (int n = 0; n < own && next + 4.f < d.to;) {
+      float end = next;
+      for (int c = 0; c < wide && n < own; c++) {
+        Spot o;
+        o.kind = anyCar(q);
+        const float L = VEH[o.kind].half.x, W = VEH[o.kind].half.z, at = next + L + q.r(0, .35f);
+        if (at + L > d.to) continue;
+        const vec2 p = d.at(at, wide > 1 ? ((c + first) & 1 ? 1.24f : -1.24f) : q.r(-.12f, .12f)), v{-d.out.y, d.out.x};
+        end = std::max(end, at + L);
+        bool ok = true;
+        const auto hit = [&](vec2 e, float l, float w) { return fabsf(dot(e - p, d.out)) < L + l && fabsf(dot(e - p, v)) < W + w; };
+        for (float x : {-L, L})  // all of it on the strip, and in this tile
+          for (float z : {-W, W}) {
+            const vec2 e = p + d.out * x + v * z;
+            ok = ok && e.x > t.x0 && e.y > t.z0 && e.x < t.x0 + Town::T && e.y < t.z0 + Town::T && gTown.at(e.x, e.y) == TC_LOT;
+          }
+        for (auto &f : t.fixed) ok = ok && !hit(f.p, .3f, .3f);
+        for (auto &f : t.tree) ok = ok && !hit(f.p, .3f, .3f);
+        for (auto &k : wall)  // the strips run on under the houses
+          if (ok && p.x > k.lo.x - 5 && p.y > k.lo.y - 5 && p.x < k.hi.x + 5 && p.y < k.hi.y + 5) ok = !Kit::inWalls(p, d.out, {L + .2f, W + .2f}, k.h->p);
+        for (auto &k : out)  // neighbours share a drive now and then
+          if (ok && len(vec2{k.p.x, k.p.z} - p) < 7) {
+            const vec2 f = vec2{cosf(k.yaw), sinf(k.yaw)} * (VEH[k.kind].half.x + .15f), s = vec2{-sinf(k.yaw), cosf(k.yaw)} * (VEH[k.kind].half.z + .15f), m{k.p.x, k.p.z};
+            ok = !Kit::inWalls(p, d.out, {L + .15f, W + .15f}, {m + f + s, m + f - s, m - f - s, m - f + s});
+          }
+        for (int i = -1; i <= 1 && ok; i++)
+          for (int j = -1; j <= 1; j++)
+            for (int k : spotBin[(((int)floorf(p.x / 40) + i) & 63) * 64 + (((int)floorf(p.y / 40) + j) & 63)]) ok = ok && (spot[k].home || !hit({spot[k].p.x, spot[k].p.z}, L, L));
+        if (!ok) continue;
+        o.p = {p.x, gTown.lift(p.x, p.y), p.y};
+        o.yaw = atan2f(-d.out.y, -d.out.x) + (q.chance(.22f) ? PI : 0) + q.r(-.03f, .03f);  // some have backed in
+        o.locked = q.chance(.6f);
+        o.home = true;
+        o.lot = (uint8_t)(1 + q.i(255));
+        o.col = cars.paintFor(o.kind);
+        o.id = PARKED + HOMES + ((uint32_t)Wrecks::id(t, (int)id) * 4 + n) % HOMES;
+        out.push_back(o);
+        n++;
+      }
+      if (end <= next) break;
+      next = end + q.r(.5f, 1.1f);
+    }
+  }
+  cars.r = keep;
+}
+// Those of the tiles round c: near ones at once, the rest one at a time. True when there are new ones.
+inline bool Traffic::driveways(vec3 c) {
+  if (!gTown.on) return false;
+  if (drove.empty()) drove.assign((size_t)gTown.nx * gTown.nz, 0);
+  bool more = false;
+  int far_ = 0;
+  for (int b = gTown.iz(c.z - 300); b <= gTown.iz(c.z + 300); b++)
+    for (int a = gTown.ix(c.x - 300); a <= gTown.ix(c.x + 300); a++) {
+      uint8_t &k = drove[(size_t)b * gTown.nx + a];
+      if (k) continue;
+      const float x = gTown.x0 + a * Town::T, z = gTown.z0 + b * Town::T;
+      const float dx = std::max({x - c.x, 0.f, c.x - x - Town::T}), dz = std::max({z - c.z, 0.f, c.z - z - Town::T});
+      if (dx * dx + dz * dz > 200 * 200 && far_++) continue;
+      k = 1;
+      std::vector<Spot> mine;
+      homeCars(a, b, mine);
+      for (auto &o : mine) spot.push_back(o), bin((int)spot.size() - 1);
+      more = true;
+    }
+  return more;
 }
 inline void Traffic::init() {
   survey();
@@ -445,7 +540,7 @@ inline void Traffic::init() {
   cars.r = keep;
   spotBin.assign(64 * 64, {});
   for (int i = 0; i < (int)spot.size(); i++)
-    if (spot[i].kind >= 0) spotBin[((int)floorf(spot[i].p.x / 40) & 63) * 64 + ((int)floorf(spot[i].p.z / 40) & 63)].push_back(i);
+    if (spot[i].id = PARKED + i; spot[i].kind >= 0) bin(i);
   ag.assign(AG, Agent());
   cell.assign(1024, -1);
   rec.assign(FAR_N, {});
@@ -470,6 +565,13 @@ static float lotsFull(float h) {
   static const float k[24] = {.13f, .11f, .10f, .10f, .10f, .12f, .20f, .45f, .80f, .95f, 1, 1, 1, 1, 1, .98f, .92f, .85f, .78f, .68f, .52f, .36f, .24f, .17f};
   return byClock(k, h);
 }
+static float homesFull(float h, int day) {  // share of the cars of a street that stand before their houses
+  static const float work[24] = {.96f, .97f, .97f, .97f, .96f, .94f, .89f, .80f, .72f, .68f, .66f, .65f, .65f, .65f, .66f, .69f, .74f, .80f, .84f, .86f, .88f, .91f, .94f, .95f},
+                     rest[24] = {.95f, .96f, .97f, .97f, .97f, .96f, .95f, .94f, .90f, .84f, .78f, .74f, .72f, .71f, .70f, .71f, .73f, .76f, .78f, .80f, .82f, .86f, .90f, .93f};
+  const int w = Env::weekday(day);
+  return byClock(w == 0 || w == 6 ? rest : work, h);
+}
+inline bool Traffic::wanted(const Spot &k) const { return k.lot <= (k.home ? homesFull(gEnv.hour, gEnv.day) : lotsFull(gEnv.hour)) * 255; }
 // Cars per metre of lane at this hour. Midtown is slow all day and only thins out in the small hours; the theatres keep their streets busy until midnight.
 inline float Traffic::density(int id) const {
   if (geo[id].shut) return 0;
@@ -616,6 +718,7 @@ inline bool Traffic::put(int id, float s, bool open) {
   a.off = r.r(.75f, 1.9f);
   a.vacant = kind == VK_CAB && r.chance(gEnv.hour > 16 && gEnv.hour < 19 ? .15f : .45f);
   if (kind == VK_BUS || kind == VK_TRUCK) a.A = 1.15f, a.pace *= .84f, a.s0 += .5f;
+  a.blind = VEH[kind].cls == VC_CAR && kind != VK_BUS && !plough && r.chance(.02f);
   if (plough) a.rude = 0, a.s0 = 4.5f;
   if (kind == VK_BMX) a.pace = r.r(6.5f, 8.2f) / l.spd, a.A = 1.4f, a.head = .5f, a.s0 = 1;
   if (kind == VK_SCOOTER) a.pace = std::min(a.pace, 11 / l.spd);
@@ -967,15 +1070,36 @@ inline void Traffic::promote(vec3 c) {
     sync(e.second, DT);
   }
 }
+// Something else stands in this space: what the player left there, or the place his own car has.
+inline bool Traffic::occupied(const Spot &k) const {
+  if (len(flat(k.p - ride)) < 5 && !flies(k.kind)) return true;
+  const vec3 f = yawDir(k.yaw), r{-f.z, 0, f.x}, h = VEH[k.kind].half;
+  for (auto &v : cars.v) {
+    if (!v.on || v.id == k.car || slot[v.id] >= PARKED || v.mode == VM_RAIL || dot(v.v, v.v) > 1 || fabsf(v.p.y - k.p.y) > 3 || len(flat(v.p - k.p)) > 12) continue;
+    const vec3 g = norm(flat(v.fwd()) + vec3{1e-4f, 0, 0}), s{-g.z, 0, g.x}, d = flat(v.p - k.p), w = v.s().half;
+    bool apart = false;
+    for (vec3 a : {f, r, g, s}) apart |= fabsf(dot(d, a)) > h.x * fabsf(dot(f, a)) + h.z * fabsf(dot(r, a)) + w.x * fabsf(dot(g, a)) + w.z * fabsf(dot(s, a));
+    if (!apart) return true;
+  }
+  return false;
+}
 // The kerb. A space keeps its car; when somebody drives it away the space stays empty for a while.
 inline void Traffic::parked(vec3 c) {
-  if (len(flat(c - spotMid)) > 9) {
+  const bool leap = fabsf(wrapPi((gEnv.hour - fullAt) * PI / 12)) > .1f;  // slept, or started: everybody where he is at that hour
+  fullAt = gEnv.hour;
+  if (driveways(c) || len(flat(c - spotMid)) > 9) {
+    round++;
     spotMid = c;
     near_.clear();
     for (int a = -7; a <= 7; a++)
       for (int b = -7; b <= 7; b++)
         for (int i : spotBin[(((int)floorf(c.x / 40) + a) & 63) * 64 + (((int)floorf(c.z / 40) + b) & 63)])
-          if (len(flat(spot[i].p - c)) < 262) near_.push_back(i);
+          if (len(flat(spot[i].p - c)) < 270) {  // before gather() begins to draw it
+            Spot &k = spot[i];
+            if (k.met + 1 != round) k.in = wanted(k) && !occupied(k);
+            k.met = round;
+            near_.push_back(i);
+          }
   }
   int other = 0, moving = 0;
   for (auto &v : cars.v)
@@ -989,12 +1113,15 @@ inline void Traffic::parked(vec3 c) {
   const vec3 q = c + flat(hero.v) * .5f;
   static std::vector<std::pair<float, int>> o;
   o.clear();
-  const float full = lotsFull(gEnv.hour) * 255;
   for (int i : near_) {
     Spot &k = spot[i];
+    if (k.in != wanted(k) && (leap || !seen(k.p, 262)) && (k.in || !occupied(k))) k.in = !k.in;
+    if (k.gone > 0 && gTime - k.gone > 890 && gTime - k.gone < 1e5f && seen(k.p, 262)) k.gone = gTime - 890;  // nor does one come back before his eyes
+    if (k.in && len(flat(k.p - ride)) < 5 && occupied(k)) k.in = false;
+    if (k.in && k.car < 0 && gTime - k.gone >= 900 && occupied(k)) k.gone = gTime;  // else it would be drawn right through what stands there
     if (k.car >= 0) {
       Vehicle &v = cars.v[k.car];
-      if (!v.on || v.gen != PARKED + i) {
+      if (!v.on || v.gen != k.id) {
         slot[k.car] = 0;
         k.car = -1;
         k.gone = gTime;
@@ -1008,7 +1135,13 @@ inline void Traffic::parked(vec3 c) {
         k.gone = gTime;
         continue;
       }
-    } else if (gTime - k.gone < 900 || k.lot > full)
+      if (!k.in && player.target != k.car) {  // off to work
+        slot[k.car] = 0;
+        cars.remove(k.car);
+        k.car = -1;
+        continue;
+      }
+    } else if (gTime - k.gone < 900 || !k.in)
       continue;
     float d = len(flat(k.p - q));
     for (auto &v : cars.v)
@@ -1043,13 +1176,16 @@ inline void Traffic::parked(vec3 c) {
         vec3 l = v.local(p), h = v.s().half;
         taken |= fabsf(l.x) < h.x + R * .9f && fabsf(l.z) < h.z + VEH[k.kind].half.z * .8f;
       }
-    if (taken) continue;
+    if (taken) {
+      if (len(flat(hero.p - p)) < 1.2f && !hero.riding()) k.gone = gTime;
+      continue;
+    }
     const int i = cars.spawn(k.kind, p, k.yaw, VM_PARKED, k.col);
     if (i < 0) break;
-    cars.v[i].gen = PARKED + o[e].second;
+    cars.v[i].gen = k.id;
     cars.v[i].locked = k.locked;
     k.car = i;
-    slot[i] = PARKED + o[e].second;
+    slot[i] = k.id;
   }
   // what was ours once and stands about: taken away when nobody can see it any more
   for (size_t i = 0; i < stray.size();) {
@@ -1208,6 +1344,23 @@ inline bool Traffic::beside(const Agent &a, float lat) {
     if (fabsf(d.y) > 2.5f) continue;
     const float cx = fabsf(dot(o.f, a.dir)), cz = fabsf(dot(o.f, rt)), x = dot(d, a.dir), z = dot(d, rt);
     if (z > 0 && z - (o.hz * cx + o.hx * cz) < reach && fabsf(x) < nose + o.hx * cx + o.hz * cz) return true;
+  }
+  return false;
+}
+// Is the player, or a car that is not driven by the lanes, coming up on the side this car would move to? from, to: metres right of the middle of the lane, there s along it.
+inline bool Traffic::coming(const Agent &a, int lane, float s, float from, float to, float care) const {
+  const VehSpec &sp = VEH[a.kind];
+  const Lane &l = gMap.lane[lane];
+  for (auto &o : ob) {
+    if (o.who < 1000 || o.who >= 2000 || o.who == 1000 + a.car) continue;
+    const float x = dot(o.p - a.F, a.dir);
+    if (x > 0 || x < -90) continue;
+    vec3 p, d;
+    eval(lane, clampf(s + x, 0, l.len), p, d);  // the lane may bend back there
+    const vec3 q = o.p - p;
+    const float z = dot(q, vec3{-d.z, 0, d.x}), v = std::max(0.f, dot(o.v, d));
+    if (fabsf(q.y) > 3 || fabsf(z - to) > sp.half.z + o.hz + .3f || fabsf(z - to) > fabsf(z - from) || v < 1) continue;
+    if (-x - rearOf(a) - o.hx < (2 + v * .5f + std::max(0.f, v - a.v) * 1.7f) * care) return true;
   }
   return false;
 }
@@ -1514,10 +1667,14 @@ inline void Traffic::think(int i) {
       Hit e = probe(a, q, .2f);
       if (e.d > bestD + 14) bestD = e.d, bl = q, h = e;
     }
-    if (!beside(a, bl)) a.latT = bl;
+    if (!beside(a, bl) && (fabsf(bl - a.lat) < .8f || !coming(a, a.plan[0], a.s, a.lat, bl)))
+      a.latT = bl;
+    else
+      h = probe(a, a.latT, slim);  // he stays where he is, so what is there counts
     a.mindT = std::min(a.mindT, 0.f);
-  } else if (a.latT != 0 && a.halt == H_NONE && a.way <= 0 && a.mindT <= 0 && h.d > 9 && probe(a, 0, .2f).d > std::min(need + 9, 26.f))
+  } else if (a.latT != 0 && a.halt == H_NONE && a.way <= 0 && a.mindT <= 0 && h.d > 9 && probe(a, 0, .2f).d > std::min(need + 9, 26.f) && !coming(a, a.plan[0], a.s, a.lat, 0))
     a.latT = 0;
+  if (a.blind && a.latT == 0 && fabsf(a.lat) > 1.2f && fabsf(a.lat) < 2.4f && coming(a, a.plan[0], a.s, a.lat, 0)) a.latT = sgn(a.lat) * 2, blow(a, .5f);  // one who did not look sees him now, half way over
   a.shut = fabsf(a.latT - a.lat) > .12f && beside(a, a.latT);
   // (in front of something that will not move, room enough to steer round it is kept)
   if (h.d < INF) {
@@ -1664,7 +1821,7 @@ inline void Traffic::move(int i, float dt) {
   }
   if (a.halt != H_NONE && a.haltLane == a.plan[0]) {
     if (a.haltS - a.s < (a.halt == H_LEAVE ? 60 : 14)) a.latT = a.haltLat;
-    if (a.v < .05f && a.haltS - a.s < 1.2f && (a.haltT -= dt) <= 0) a.halt = H_NONE, a.haltLane = -1, a.latT = 0, a.sig = VL_LEFT, a.sigT = 2.5f;
+    if (a.v < .05f && a.haltS - a.s < 1.2f && (a.haltT -= dt) <= 0 && !coming(a, a.plan[0], a.s, a.lat, 0)) a.halt = H_NONE, a.haltLane = -1, a.latT = 0, a.sig = VL_LEFT, a.sigT = 2.5f;
   }
   float to = a.latT;
   if (l->link && !geo[a.plan[0]].line && sp.cls != VC_CAR) to = clampf(to, -.8f, .8f);
@@ -1785,7 +1942,7 @@ inline bool Traffic::change(int i, int to, float gain) {
   if (s < rear + 1 || s > l.len - 8) return false;
   eval(to, s, p, d);
   const float side = dot(a.F - p, vec3{-d.z, 0, d.x});
-  if (fabsf(side) > 5) return false;
+  if (fabsf(side) > 5 || coming(a, to, s, side, 0, a.blind ? .6f : 1)) return false;
   float ahead = INF, va = 0;
   for (int e = lo[to]; e < hi[to]; e++) {
     const Agent &o = ag[ord[e]];
@@ -1819,7 +1976,7 @@ inline bool Traffic::change(int i, int to, float gain) {
       const Ob &o = ob[e];
       vec3 q = o.p - p;
       const float x = dot(q, d), z = dot(q, vec3{-d.z, 0, d.x});
-      if (fabsf(z) < sp.half.z + o.hz + .2f && x > -rear - o.hx - 1.5f - std::max(0.f, dot(o.v, d) - a.v) * 1.5f && x < nose + o.hx + 1) return false;
+      if (fabsf(z) < sp.half.z + o.hz + .2f && x > -rear - o.hx - 1.5f && x < nose + o.hx + 1) return false;
     }
   const bool right = to == gMap.lane[a.plan[0]].right;
   a.plan[0] = to;
@@ -1855,6 +2012,7 @@ inline void Traffic::ponder(int i, float dt) {
   }
   const bool car = VEH[a.kind].cls == VC_CAR, real = clock_ >= gTime - .001f;
   const float end = l.len - a.s, near = len(a.p - hero.p);
+  const bool walls = gTown.on && l.road >= 0 && l.road < (int)gTown.road.size() && gTown.road[l.road].dips;  // nobody gets out in an underpass
   if (!l.link && a.halt == H_NONE && end > 26 && a.panic <= 0 && a.way <= 0) {  // reasons to stop at the kerb
     if (a.kind == VK_BUS) {
       for (float s : stops[a.plan[0]])
@@ -1866,7 +2024,7 @@ inline void Traffic::ponder(int i, float dt) {
           a.haltLat = std::max(0.f, gMap.road[l.road].hw - gMap.aside(a.plan[0], a.haltS) - 1.27f - .45f);
           break;
         }
-    } else if (a.kind == VK_CAB && l.right < 0 && a.s > 8 && end > 34 && a.age > 6 &&
+    } else if (a.kind == VK_CAB && !walls && l.right < 0 && a.s > 8 && end > 34 && a.age > 6 &&
                r.chance(.035f * dt / .27f * (gMap.road[l.road].kind == RK_BRIDGE || l.spd > 16 ? 0 : 1))) {
       a.halt = H_FARE;
       a.haltLane = a.plan[0];
@@ -1875,7 +2033,7 @@ inline void Traffic::ponder(int i, float dt) {
         a.halt = H_NONE, a.haltLane = -1;
       else
         a.haltT = r.r(4, 9), a.haltLat = l.phase == 1 ? .32f : .9f, a.vacant = !a.vacant;
-    } else if ((a.kind == VK_VAN || (a.kind == VK_TRUCK && !ploughs(a.kind, a.col))) && l.right < 0 && l.left >= 0 && l.spd < 16 && a.age > 5 && gEnv.hour > 6 && gEnv.hour < 21 &&
+    } else if ((a.kind == VK_VAN || (a.kind == VK_TRUCK && !ploughs(a.kind, a.col))) && !walls && l.right < 0 && l.left >= 0 && l.spd < 16 && a.age > 5 && gEnv.hour > 6 && gEnv.hour < 21 &&
                r.chance(.028f * dt / .27f)) {
       int n = 0;
       for (auto &o : ag)
@@ -1991,7 +2149,7 @@ inline void Traffic::hear(vec3) {
           if (a.on && a.st == T_DRIVE && a.car != v.id) {
             const vec3 d = a.p - v.p;
             const float x = dot(d, f), z = cross(f, d).y;
-            if (x < -4 || x > reach || fabsf(z) > 45 || fabsf(d.y) > 6 || a.halt == H_GOODS) continue;
+            if (x < -4 || x > reach || fabsf(z) > 45 || fabsf(d.y) > 4 || a.halt == H_GOODS) continue;
             const Lane &l = gMap.lane[a.plan[0]];
             const float end = l.len - a.s;
             if (l.link) continue;
@@ -2284,13 +2442,14 @@ inline void Traffic::gather(const Snap &s, const View &v) {
   }
   for (int i : near_) {
     const Spot &k = spot[i];
-    if (k.lot > lotsFull(gEnv.hour) * 255 || (s.t - k.gone < 900 && s.t > k.gone) || !inView(k.p, 4) || len(k.p - v.eye) > 250 || real(PARKED + i)) continue;
+    if (!k.in || (s.t - k.gone < 900 && s.t > k.gone) || !inView(k.p, 4) || len(k.p - v.eye) > 250 || real(k.id)) continue;
     VehS o;
     o.p = k.p;
     o.q = qaxis({0, 1, 0}, -k.yaw);
+    if (vec2 e; k.home && (gTown.lift(k.p.x, k.p.z, &e), true)) o.q = qbasis(norm(projPlane(yawDir(k.yaw), Town::normal(e))), Town::normal(e));  // as Garage::spawn()
     o.col = k.col;
     o.kind = k.kind;
-    o.gen = PARKED + i;
+    o.gen = k.id;
     for (float &q : o.susp) q = VEH[k.kind].cls == VC_CAR ? SUSP_REST : BIKE_SAG;
     if (VEH[k.kind].cls != VC_CAR) o.ex[BX_KICK] = 1, o.steer = .30f;
     extra.push_back(o);
