@@ -1929,8 +1929,8 @@
   // Main roads: three wires on each crossarm. Side streets: one, on top of the poles. Below them a thick bundle, and from it a line to the nearest house on either side.
   void townWires(const TownTile &t, int ta, int tb) {
     MB m = mb();
-    m.st = S(0x1c1e20, M_PLAIN, .7f);
     const auto hang = [&](vec3 a, vec3 b, float sag, float r, int n) {
+      m.st = S(0x1c1e20, M_PLAIN, r * 10, 0, 1);  // 1: a wire to the shader, which keeps it from falling between the pixels
       vec3 p = a;
       for (int i = 1; i <= n; i++) {
         const float f = (float)i / n;
@@ -1977,7 +1977,7 @@
           }
           best->y = h.base + CURB + H - .2f;
         }
-        hang({p.x, gTown.lift(p.x, p.y) + CURB + 6.75f, p.y}, {at.x, best->y, at.y}, .3f, .012f, 3);
+        hang({p.x, gTown.lift(p.x, p.y) + CURB + 6.75f, p.y}, {at.x, best->y, at.y}, .3f, .014f, 3);
       }
     };
     for (auto &q : t.wire) {
@@ -1990,10 +1990,10 @@
         hang(a + o + vec3{0, ya, 0}, b + o + vec3{0, yb, 0}, L * L * slack, r, 5);
       };
       if (ma && mb_)
-        for (float x : {-1.05f, .35f, 1.05f}) wire(x, ARM_HI + .25f, ARM_HI + .25f, .012f, .00025f), wire(x, ARM_LO + .25f, ARM_LO + .25f, .012f, .00025f);
+        for (float x : {-1.05f, .35f, 1.05f}) wire(x, ARM_HI + .25f, ARM_HI + .25f, .016f, .00025f), wire(x, ARM_LO + .25f, ARM_LO + .25f, .016f, .00025f);
       else
-        wire(0, ma ? ARM_HI + .3f : PROPS[PR_POLE].h + .18f, mb_ ? ARM_HI + .3f : PROPS[PR_POLE].h + .18f, .012f, .00025f);
-      wire(-.03f, 6.6f, 6.6f, .03f, .0004f), wire(.03f, 6.55f, 6.55f, .03f, .0004f);
+        wire(0, ma ? ARM_HI + .3f : PROPS[PR_POLE].h + .18f, mb_ ? ARM_HI + .3f : PROPS[PR_POLE].h + .18f, .016f, .00025f);
+      wire(-.05f, 6.62f, 6.62f, .036f, .0004f), wire(.05f, 6.50f, 6.50f, .026f, .00055f), wire(.02f, 6.22f, 6.22f, .022f, .0006f);  // telephone and cable
       drops(A, {n.x, n.z}), drops(B, {n.x, n.z});
     }
   }
