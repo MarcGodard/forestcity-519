@@ -5648,7 +5648,7 @@ struct Fx {
       vec3 c = (m.a + m.b) * .5f - v.eye;
       if (age < 0 || left <= 0 || dot(c, c) > 95 * 95 || dot(c, f) < -4) continue;
       float k = m.kind > 4 ? left * (marked > MARKS ? sat((i - oldest()) / 2000.f) : 1) : std::min(1.f, 1.6f * left), d = m.disc;
-      static const vec3 col[7] = {{.030f, .030f, .034f}, {.15f, .11f, .07f}, {.9f, .95f, 1}, {.022f, .020f, .018f}, {}, {.23f, .26f, .32f}, {.13f, .135f, .145f}};  // the last two: loose snow, which is a hole in the shade, and driven snow
+      static const vec3 col[7] = {{.030f, .030f, .034f}, {.15f, .11f, .07f}, {.9f, .95f, 1}, {.022f, .020f, .018f}, {}, {.15f, .175f, .23f}, {.13f, .135f, .145f}};  // the last two: loose snow, which is a hole in the shade, and driven snow
       const bool bits = m.kind == 4;
       if (bits && dot(c, c) > 45 * 45) continue;
       float lift = len(c) * .0006f;
