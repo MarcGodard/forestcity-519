@@ -662,7 +662,7 @@ struct RoadMap {
     return (int)node.size() - 1;
   }
   // Lays a stretch of road between two junctions and its lanes, trimmed back to the stop lines.
-  void addRoad(const char *name, RoadKind k, std::vector<vec3> p, float hw, std::vector<float> fwd, std::vector<float> back, float spd, int a, int b) {
+  void addRoad(const char *name, RoadKind k, std::vector<vec3> p, float hw, std::vector<float> fwd, std::vector<float> back, float spd, int a, int b, const TownLine *lead = nullptr) {
     Road r{name, k, std::move(p), hw, std::move(fwd), std::move(back), spd, a, b};
     int id = (int)road.size();
     road.push_back(r);
@@ -675,7 +675,7 @@ struct RoadMap {
           while (w.size() > 2 && len(flat(w[1] - j.p)) < R_ + 1) w.erase(w.begin());
           const vec3 e = w[1] - w[0];
           const float L = len(e);
-          w[0] += e / L * std::min(std::max(0.f, R_ - len(flat(w[0] - j.p))), L * .45f);
+          w[0] += e / L * std::min(j.rx < .5f ? .8f : std::max(0.f, R_ - len(flat(w[0] - j.p))), L * .45f);
           return;
         }
         while (w.size() > 2 && fabsf(w[1].x - j.p.x) < j.rx + 4 && fabsf(w[1].z - j.p.z) < j.rz + 4) w.erase(w.begin());
@@ -711,6 +711,11 @@ struct RoadMap {
         for (size_t m = 0; m < c.size(); m++) {
           vec3 d = norm(flat(c[std::min(m + 1, c.size() - 1)] - c[m ? m - 1 : 0]));
           v[m] = c[m] + vec3{-d.z, 0, d.x} * of[k2];
+        }
+        if (lead) {  // as painted
+          v = lead->c;
+          for (size_t m = 0; m < v.size(); m++) v[m] += lead->n[m] * lead->way[s][k2][m];
+          if (s) std::reverse(v.begin(), v.end());
         }
         std::vector<vec3> t = trim(v, na, nb);
         std::vector<vec3> fine;
@@ -873,6 +878,12 @@ struct RoadMap {
     lane[a].next.push_back((int)lane.size());
     lane.push_back(l);
   }
+  int laneOf(int l) const {  // how many lanes run beside this one, itself included
+    int n = 1;
+    for (int a = lane[l].left; a >= 0; a = lane[a].left) n++;
+    for (int a = lane[l].right; a >= 0; a = lane[a].right) n++;
+    return n;
+  }
   void connect() {  // allowed movements across every junction
     for (int nd = 0; nd < (int)node.size(); nd++)
       for (int a : std::vector<int>(node[nd].in)) {
@@ -883,6 +894,11 @@ struct RoadMap {
         vec3 da;
         at(a, lane[a].len, &da);
         int na = (int)(lane[a].right < 0), nl = (int)(lane[a].left < 0);
+        // in a city pack: the road this one runs on into, and which of its lanes he comes to
+        const TownRoad *tr = gTown.on ? &gTown.road[lane[a].road] : nullptr;
+        const int side = tr && dot(flat(lane[a].p.back() - lane[a].p[0]), flat(tr->p.back() - tr->p[0])) < 0 ? 1 : 0, i = lane[a].idx;
+        const int on = tr && tr->line ? tr->line->next[side] : -1, shift = on >= 0 ? tr->line->shift[side] : 0;
+        bool turnsLeft = false, turnsRight = false;
         for (int b : node[nd].out) {
           vec3 db;
           at(b, 0, &db);
@@ -895,6 +911,7 @@ struct RoadMap {
           if (fabsf(ang) > 2.8f) t = 2;
           if (nd == join && ((t != 0 && t != 1) || road[lane[a].road].hw + road[lane[b].road].hw < BR_HW)) continue;
           c.push_back({b, t});
+          turnsLeft |= t == -1, turnsRight |= t == 1;
         }
         for (int pass = 0; pass < 3 && lane[a].next.empty(); pass++)
           for (auto &q : c) {
@@ -911,7 +928,19 @@ struct RoadMap {
               const bool rt = dot(lb.p[0] - pa, vec3{-dv.z, 0, dv.x}) > 0;
               ok = kb == RK_BROADWAY ? (rt ? na : nl) : (rt ? lb.left : lb.right) < 0;
             }
-            ok &= dot(lb.p[0] - pa, da) > 1.5f;  // from Broadway to the avenue beside it, or back, by the lanes next to each other, so that nobody cuts across
+            if (tr) {
+              const int n = side ? tr->back : tr->fwd, l = std::min((int)tr->left[side], n), rt = std::min((int)tr->right[side], n - l);
+              if (q.turn == -1 && i < std::max(l, -shift)) ok = lb.idx == std::min(i, laneOf(q.b) - 1);
+              if (on >= 0 && lb.road == on >> 1) {
+                const TownRoad &to = gTown.road[on >> 1];
+                const int m = on & 1 ? to.back : to.fwd, few = std::min(n, m), first = std::max(0, -shift);  // lanes first .. first + few - 1 go on
+                const int e = std::min(std::max(i, first), first + few - 1) + shift;
+                ok = lb.idx == e || (i == 0 && lb.idx < e && shift > 0) || (i == n - 1 && lb.idx > e && m > n);
+                if (i < std::max(l, first) && turnsLeft) ok = false;  // only to turn from
+                if (i >= n - rt && turnsRight && n > 1) ok = false;
+              }
+            }
+            ok &= dot(lb.p[0] - pa, da) > (on >= 0 && lb.road == on >> 1 ? .4f : 1.5f);  // from Broadway to the avenue beside it, or back, by the lanes next to each other, so that nobody cuts across
             if (pass == 1) ok = q.turn != 2 && (q.turn == 1 ? lb.right < 0 : q.turn == -1 ? lb.left < 0 : lb.right < 0);
             if (pass == 2) ok = q.turn == 2 && lb.left < 0;
             if (ok) link(a, q.b, nd, q.turn);
@@ -980,7 +1009,7 @@ struct RoadMap {
         return o;
       };
       const size_t l0 = lane.size();
-      addRoad(gTown.text(r.name), kind[std::min(r.rank, 5)], r.p, r.hw, offs(r.fwd), offs(r.back), r.spd, r.n0, r.n1);
+      addRoad(gTown.text(r.name), kind[std::min(r.rank, 5)], r.p, r.hw, offs(r.fwd), offs(r.back), r.spd, r.n0, r.n1, r.line.get());
       for (size_t i = l0; i < lane.size(); i++) {
         Lane &l = lane[i];
         const vec3 d = norm(flat(l.p.back() - l.p[l.p.size() - 2]));

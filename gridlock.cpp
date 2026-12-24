@@ -91,6 +91,7 @@
 #include "src/signage.h"
 #include "src/city_pack.h"
 #include "src/water.h"
+#include "src/town_lines.h"
 #include "src/town_words.h"
 #include "src/map.h"
 #include "src/crossings.h"

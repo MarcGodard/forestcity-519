@@ -20,6 +20,11 @@ struct TownRoad {
   bool low = false;   // passes a bridge that a truck does not fit under
   bool twin = false;  // one way, and the other way is another road right beside it on the left
   std::vector<vec3> p;  // y: above the ground, see Town::up()
+  // What a direction (0 with p, 1 against it) has lanes for besides going on, where OpenStreetMap says so: how many from the left, from the right, and is the
+  // one in the middle its own to turn left from? All 0: not known.
+  uint8_t left[2] = {0, 0}, right[2] = {0, 0};
+  bool bay[2] = {false, false};
+  std::shared_ptr<const struct TownLine> line;  // where it is painted, see town_lines.h
   bool bridge() const { return flags & 1; }
   bool tunnel() const { return flags & 2; }
   // Lanes from the middle outwards: width of one, and how far out lane i lies. As in offsets() of tools/city_roads.py.
@@ -384,6 +389,11 @@ struct Town {
       r.rank = in.g<uint8_t>();
       r.fwd = in.g<uint8_t>();
       r.back = in.g<uint8_t>();
+      for (int d : {0, 1}) {  // lanes in the lowest three bits, then those to turn from
+        int &n = d ? r.back : r.fwd;
+        r.left[d] = n >> 3 & 3, r.right[d] = n >> 5 & 3, r.bay[d] = n >> 7;
+        n &= 7;
+      }
       r.flags = in.g<uint8_t>();
       r.hw = in.g<float>();
       r.mid = in.g<float>();
@@ -506,6 +516,7 @@ struct Town {
       for (size_t i = gx; i < gn; i++) (*g)[i] = (int16_t)((*g)[i] + (*g)[i - gx]);
     }
     level();
+    paint();
     tile = std::vector<std::atomic<TownTile *>>((size_t)nx * nz);
     for (auto &t : tile) t = nullptr;
     on = true;
@@ -513,6 +524,7 @@ struct Town {
     return true;
   }
   void level();  // see water.h
+  void paint();  // see town_lines.h
   // ---- past the last tile, see edge.h ----
   struct Way {  // a road that leads out of the city, drawn on from where the pack ends
     std::vector<vec2> p, back;  // back: from the same place into the city, some 300 m

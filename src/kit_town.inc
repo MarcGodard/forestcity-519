@@ -349,51 +349,51 @@
     m.st = townAsphalt(townWorn(r));
     m.st.rough = 1;
     if (!r.town()) m.st.param = 1;  // no sewer, no covers
-    const size_t n = r.p.size();
-    auto side = [&](size_t i) {
-      const vec3 u = norm(flat(r.p[std::max<size_t>(i, 1)] - r.p[std::max<size_t>(i, 1) - 1])), v = norm(flat(r.p[std::min(i + 1, n - 1)] - r.p[std::min(i + 1, n - 1) - 1])), h = norm(u + v);
-      return vec3{-h.z, 0, h.x} / std::max(.5f, dot(h, u));
-    };
-    float L = 0;
-    for (size_t i = 1; i < n; i++) L += len(flat(r.p[i] - r.p[i - 1]));
-    auto lane = [&](float o0, float o1, float mid, int k) {
-      if (o1 - o0 < .2f) return;
-      const float seed = (id % 13 * 11 + k) * 40.f;
+    if (!r.line) return;
+    const TownLine &l = *r.line;
+    const size_t n = l.s.size();
+    const float L = l.len();
+    std::vector<vec3> C(l.c);
+    if (high) {
+      size_t i = 1;
       float at = 0;
+      for (size_t k = 0; k < n; k++) {
+        while (i + 1 < r.p.size() && at + len(flat(r.p[i] - r.p[i - 1])) < l.s[k] - 1e-3f) at += len(flat(r.p[i] - r.p[i - 1])), i++;
+        C[k].y = lerp(r.p[i - 1].y, r.p[i].y, sat((l.s[k] - at) / std::max(1e-3f, len(flat(r.p[i] - r.p[i - 1])))));
+      }
+    }
+    // in and out: its edges at station i, mid: where he drives
+    auto lane = [&](int k, auto &&in, auto &&out, auto &&mid) {
+      const float seed = (id % 13 * 11 + k) * 40.f;
       for (size_t i = 1; i < n; i++) {
-        const float l = len(flat(r.p[i] - r.p[i - 1])), s0 = std::max(0.f, a - at), s1 = std::min(l, L - b - at);
-        if (s1 - s0 > .05f) {
-          const vec3 n0 = side(i - 1), n1 = side(i), P = r.p[i - 1], D = r.p[i] - P, up{0, Y, 0};
-          const int c = std::max(1, (int)ceilf((s1 - s0) / 16));
-          for (int j = 0; j < c; j++) {
-            const float t0 = lerp(s0, s1, (float)j / c), t1 = lerp(s0, s1, (j + 1.f) / c);
-            const vec3 A = P + D * (t0 / l) + up, B = P + D * (t1 / l) + up, q = (A + B) * .5f, u = lerp(n0, n1, t0 / l), v = lerp(n0, n1, t1 / l);
-            if (q.x < t.x0 || q.z < t.z0 || q.x >= t.x0 + Town::T || q.z >= t.z0 + Town::T) continue;
-            const uint32_t i0 = m.vert(A + u * o1, {0, 1, 0}, {seed + at + t0, o1 - mid});
-            m.vert(B + v * o1, {0, 1, 0}, {seed + at + t1, o1 - mid});
-            m.vert(B + v * o0, {0, 1, 0}, {seed + at + t1, o0 - mid});
-            m.vert(A + u * o0, {0, 1, 0}, {seed + at + t0, o0 - mid});
-            for (int e : {0, 1, 2, 0, 2, 3}) mesh.i.push_back(i0 + e);
-          }
+        const float at = l.s[i - 1], d = l.s[i] - at, s0 = std::max(a, at), s1 = std::min(l.s[i], L - b);
+        if (s1 - s0 < .05f || std::max(out(i) - in(i), out(i - 1) - in(i - 1)) < .2f) continue;
+        const int c = std::max(1, (int)ceilf((s1 - s0) / 16));
+        for (int j = 0; j < c; j++) {
+          const float t0 = (lerp(s0, s1, (float)j / c) - at) / d, t1 = (lerp(s0, s1, (j + 1.f) / c) - at) / d;
+          const vec3 up{0, Y, 0}, A = lerp(C[i - 1], C[i], t0) + up, B = lerp(C[i - 1], C[i], t1) + up, q = (A + B) * .5f, u = lerp(l.n[i - 1], l.n[i], t0), v = lerp(l.n[i - 1], l.n[i], t1);
+          if (q.x < t.x0 || q.z < t.z0 || q.x >= t.x0 + Town::T || q.z >= t.z0 + Town::T) continue;
+          const float i0_ = lerp(in(i - 1), in(i), t0), i1_ = lerp(in(i - 1), in(i), t1), o0 = lerp(out(i - 1), out(i), t0), o1 = lerp(out(i - 1), out(i), t1), m0 = lerp(mid(i - 1), mid(i), t0), m1 = lerp(mid(i - 1), mid(i), t1);
+          const uint32_t i0 = m.vert(A + u * o0, {0, 1, 0}, {seed + at + t0 * d, o0 - m0});
+          m.vert(B + v * o1, {0, 1, 0}, {seed + at + t1 * d, o1 - m1});
+          m.vert(B + v * i1_, {0, 1, 0}, {seed + at + t1 * d, i1_ - m1});
+          m.vert(A + u * i0_, {0, 1, 0}, {seed + at + t0 * d, i0_ - m0});
+          for (int e : {0, 1, 2, 0, 2, 3}) mesh.i.push_back(i0 + e);
         }
-        at += l;
       }
     };
     int k = 0;
-    if (r.back) {
-      const float c = fabsf(r.mid) * .5f;
-      if (r.mid > .5f) lane(-c, c, 0, k++);
-      for (int sg : {1, -1}) {
-        const int N = sg > 0 ? r.fwd : r.back;
-        for (int i = 0; i < N; i++) {
-          const float w = r.laneW(N) * .5f, x = r.lane(i, N), in = i ? x - w : c, out = i + 1 < N ? x + w : end;
-          sg > 0 ? lane(in, out, x, k++) : lane(-out, -in, -x, k++);
-        }
-      }
-    } else
-      for (int i = 0; i < r.fwd; i++) {
-        const float w = r.laneW(r.fwd) * .5f, x = r.lane(i, r.fwd);
-        lane(i ? x - w : -end, i + 1 < r.fwd ? x + w : end, x, k++);
+    if (r.back && r.fwd && r.mid >= 0) lane(k++, [&](size_t i) { return l.cut[1][0][i]; }, [&](size_t i) { return l.cut[0][0][i]; }, [&](size_t i) { return (l.cut[0][0][i] + l.cut[1][0][i]) * .5f; });
+    for (int d : {0, 1})
+      for (size_t j = 0; j + 1 < l.cut[d].size(); j++) {
+        const auto &I = l.cut[d][j], &O = l.cut[d][j + 1], &M = l.way[d][j];
+        const bool first = !r.back && !j, last = j + 2 == l.cut[d].size();  // the outer ones reach to the kerb
+        const auto in = [&](size_t i) { return first ? std::min(I[i], -end) : I[i]; };
+        const auto out = [&](size_t i) { return !last ? O[i] : d ? std::min(O[i], -end) : std::max(O[i], end); };
+        if (d)
+          lane(k++, out, in, [&](size_t i) { return M[i]; });
+        else
+          lane(k++, in, out, [&](size_t i) { return M[i]; });
       }
   }
   // Pillars in the water under a long bridge.
@@ -469,101 +469,158 @@
         m.quad(o - h + v, o + h + v, o + h - v, o - h - v);
       };
       const unsigned W_ = 0xd8d8d2, Y_ = 0xc87a18;
-      auto leftArrow = [&](vec3 at, vec3 f) {  // for those who come along f
-        const vec3 l{f.z, 0, -f.x}, c = at + vec3{0, Y, 0};
-        const auto P = [&](float a, float b) { return c + f * a + l * b; };
-        m.st = S(W_, M_PAINT, .7f);
-        m.quad(P(-1.5f, -.28f), P(.9f, -.28f), P(.9f, -.12f), P(-1.5f, -.12f));
-        m.quad(P(.72f, -.12f), P(.9f, -.12f), P(.9f, .35f), P(.72f, .35f));
-        m.quad(P(.36f, .35f), P(1.26f, .35f), P(.81f, .95f), P(.81f, .95f));
-      };
-      // An unbroken line beside the middle of the road: one ribbon with mitred joints, in pieces short enough to belong to a tile.
-      auto line = [&](float off, float w, unsigned c) {
-        const size_t n = r.p.size();
-        auto side = [&](size_t i) {
-          const vec3 u = norm(flat(r.p[std::max<size_t>(i, 1)] - r.p[std::max<size_t>(i, 1) - 1])), v = norm(flat(r.p[std::min(i + 1, n - 1)] - r.p[std::min(i + 1, n - 1) - 1])), h = norm(u + v);
-          return vec3{-h.z, 0, h.x} / std::max(.5f, dot(h, u));
-        };
-        float L = 0, at = 0;
-        for (size_t i = 1; i < n; i++) L += len(r.p[i] - r.p[i - 1]);
+      if (!r.line) return;
+      const TownLine &l = *r.line;
+      const float L = l.len();
+      const size_t N = l.s.size();
+      std::vector<vec3> mid(l.c);  // on what is raised: straight between the points of the road, as its deck is
+      if (high) {
+        size_t i = 1;
+        float at = 0;
+        for (size_t k = 0; k < N; k++) {
+          while (i + 1 < r.p.size() && at + len(flat(r.p[i] - r.p[i - 1])) < l.s[k] - 1e-3f) at += len(flat(r.p[i] - r.p[i - 1])), i++;
+          mid[k].y = lerp(r.p[i - 1].y, r.p[i].y, sat((l.s[k] - at) / std::max(1e-3f, len(flat(r.p[i] - r.p[i - 1])))));
+        }
+      }
+      const auto here_ = [&](vec3 q) { return q.x >= t.x0 && q.z >= t.z0 && q.x < t.x0 + Town::T && q.z < t.z0 + Town::T; };
+      // A piece of a line from x0 to x1 metres along the road, off(k) metres right of its middle at station k.
+      const auto strip = [&](float x0, float x1, float w, unsigned c, auto &&off) {
+        if (x1 - x0 < .05f) return;
         m.st = S(c, M_PAINT, .7f);
-        for (size_t i = 1; i < n; at += len(r.p[i] - r.p[i - 1]), i++) {
-          const float l = len(r.p[i] - r.p[i - 1]), s0 = std::max(0.f, a - at), s1 = std::min(l, L - b - at);
-          if (s1 - s0 < .05f) continue;
-          const vec3 n0 = side(i - 1), n1 = side(i), P = r.p[i - 1], D = r.p[i] - P, up{0, Y, 0};
-          const int k = std::max(1, (int)ceilf((s1 - s0) / 9));
-          for (int j = 0; j < k; j++) {
-            const float t0 = lerp(s0, s1, (float)j / k) / l, t1 = lerp(s0, s1, (j + 1.f) / k) / l;
-            const vec3 q = P + D * ((t0 + t1) * .5f);
-            if (q.x < t.x0 || q.z < t.z0 || q.x >= t.x0 + Town::T || q.z >= t.z0 + Town::T) continue;
-            const vec3 A = P + D * t0 + up, B = P + D * t1 + up, u = lerp(n0, n1, t0), v = lerp(n0, n1, t1);
-            m.quad(A + u * (off + w * .5f), B + v * (off + w * .5f), B + v * (off - w * .5f), A + u * (off - w * .5f));
+        for (size_t k = l.seg(x0); k < N && l.s[k - 1] < x1; k++) {
+          const float s0 = std::max(x0, l.s[k - 1]), s1 = std::min(x1, l.s[k]), d = l.s[k] - l.s[k - 1];
+          if (s1 - s0 < .01f) continue;
+          const float o0 = off(k - 1), o1 = off(k);
+          const int n = std::max(1, (int)ceilf((s1 - s0) / 9));
+          for (int j = 0; j < n; j++) {
+            const float t0 = (lerp(s0, s1, (float)j / n) - l.s[k - 1]) / d, t1 = (lerp(s0, s1, (j + 1.f) / n) - l.s[k - 1]) / d;
+            const vec3 up{0, Y, 0}, A = lerp(mid[k - 1], mid[k], t0) + up, B = lerp(mid[k - 1], mid[k], t1) + up, u = lerp(l.n[k - 1], l.n[k], t0), v = lerp(l.n[k - 1], l.n[k], t1);
+            const float a = lerp(o0, o1, t0), b = lerp(o0, o1, t1);
+            if (!here_(lerp(A + u * a, B + v * b, .5f))) continue;
+            m.quad(A + u * (a + w * .5f), B + v * (b + w * .5f), B + v * (b - w * .5f), A + u * (a - w * .5f));
           }
         }
       };
-      const float c = fabsf(r.mid) * .5f;
-      if (r.back && c > .5f) {
-        for (float s : {-1.f, 1.f}) line(s * c, .11f, Y_);  // of a lane to turn from the outer line is unbroken, the inner one broken
-        if (r.mid < 0)
-          for (float s : {-1.f, 1.f}) line(s * (c + .26f), .11f, Y_);
-      } else if (r.back && !r.town() && r.fwd + r.back < 3 && r.rank > 1) {  // out in the country one may overtake: broken, see below
-      } else if (r.back && (r.rank <= 2 || r.core()))
-        r.name % 4 || r.core() ? line(0, .18f, Y_) : (line(-.14f, .11f, Y_), line(.14f, .11f, Y_));  // most have one broad line; the same all along a street
-      if (r.twin) line(-r.hw + .25f, .12f, Y_);  // against the traffic coming the other way
+      const auto spot = [&](float x, float o) {
+        TownRun q;
+        const size_t k = l.seg(x);
+        const float f = sat((x - l.s[k - 1]) / std::max(1e-3f, l.s[k] - l.s[k - 1]));
+        q.p = lerp(mid[k - 1], mid[k], f) + lerp(l.n[k - 1], l.n[k], f) * o, q.d = norm(mid[k] - mid[k - 1]), q.s = x;
+        return q;
+      };
+      const float x0 = l.on[0] ? l.bare[0] : a, x1 = L - (l.on[1] ? l.bare[1] : b);
+      const auto broken = [&](float from, float to, float step, float w, unsigned c, auto &&off, auto &&ok) {
+        const int n = std::max(1, (int)roundf((to - from) / step));
+        const float st = (to - from) / n;
+        for (int k = 0; k < n && st > 3.5f; k++)
+          if (const float x = from + (k + .5f) * st; ok(x)) strip(x - 1.5f, x + 1.5f, w, c, off);
+      };
+      const auto always = [](float) { return true; };
+      // ---- between the two directions: yellow ----
+      if (r.back && r.fwd) {
+        const auto &R = l.cut[0][0], &Q = l.cut[1][0];  // where the lanes begin to the right and to the left of it
+        const bool lane = r.mid > 2.5f, solid_ = r.rank <= 2 || r.core(), country = !r.town() && r.fwd + r.back < 3 && r.rank > 1;
+        const bool two = !(r.name % 4 || r.core());  // most have one broad line; the same all along a street
+        const auto room = [&](float x) { return l.at(R, x) - l.at(Q, x); };
+        const float g = fabsf(r.mid);
+        const bool line = g > 1 || (solid_ && !country), dashed = !line && ((r.rank == 3 && !r.core() && !r.plain()) || (country && r.rank == 2));
+        // in pieces with room between the lanes and pieces without
+        for (float x = x0; x < x1 - .1f;) {
+          const bool open = room(x + .05f) > .5f;
+          float e = std::min(x1, x + 1);
+          while (e < x1 && (room(e) > .5f) == open) e = std::min(x1, e + 1);
+          if (open) {
+            strip(x, e, .11f, Y_, [&](size_t k) { return R[k]; });
+            strip(x, e, .11f, Y_, [&](size_t k) { return Q[k]; });
+            if (r.mid < 0)
+              for (float s : {.26f, -.26f}) strip(x, e, .11f, Y_, [&](size_t k) { const float w = std::min(.26f, (R[k] - Q[k]) * .25f); return s > 0 ? R[k] - w : Q[k] + w; });
+            for (float h = ceilf(x / 4) * 4 + 1; h < e - 1; h += 4) {  // hatched where nobody has any business: the lane to turn from has not begun, or there is none
+              const float w = room(h);
+              if (w < .9f || r.mid < 0 || (lane && w > r.mid - .5f)) continue;
+              const float u = std::min(w * .5f, 1.6f);
+              const TownRun p = spot(h - u * .5f, l.at(Q, h - u * .5f) + .06f), q = spot(h + u * .5f, l.at(R, h + u * .5f) - .06f);
+              if (!here_((p.p + q.p) * .5f)) continue;
+              const vec3 up{0, Y, 0}, z = q.d * .16f;
+              m.st = S(Y_, M_PAINT, .7f);
+              m.quad(q.p - z + up, q.p + z + up, p.p + z + up, p.p - z + up);
+            }
+          } else if (line || (dashed && std::max(room(x), room(e)) > .3f && e - x < 14)) {
+            const auto half = [&](size_t k) { return std::max(two ? .14f : .045f, (R[k] - Q[k]) * .5f); };
+            for (float s : {-1.f, 1.f}) strip(x, e, .11f, Y_, [&](size_t k) { return (R[k] + Q[k]) * .5f + s * half(k); });
+          } else if (dashed)
+            broken(x, e, 9, .12f, Y_, [&](size_t k) { return (R[k] + Q[k]) * .5f; }, always);
+          x = e;
+        }
+        if (lane) {  // of a lane to turn from the outer line is unbroken, the inner one broken, unless only one direction may use it
+          const auto wide = [&](float x) { return room(x) > r.mid - .5f; };
+          if (!r.bay[0] && !r.bay[1])
+            for (float s : {-1.f, 1.f}) broken(x0, x1, 9, .11f, Y_, [&](size_t k) { return s > 0 ? R[k] - .26f : Q[k] + .26f; }, wide);
+        }
+      }
+      if (r.twin && !l.rim[1].empty()) strip(x0, x1, .12f, Y_, [&](size_t k) { return l.rim[1][k]; });  // against the traffic coming the other way
       const bool fast = r.town() && r.spd > 16 && r.fwd + r.back >= (r.twin ? 2 : 4);  // a wide road at 60 km/h has the white line along its kerb too
       if (r.rank < 2 || fast || (!r.town() && (r.rank < 3 || r.spd > 16))) {
-        const float o = r.hw - (fast ? .68f : .5f);
-        line(o, .12f, W_), r.twin ? void() : line(-o, .12f, r.back ? W_ : Y_);
+        if (!l.rim[0].empty()) strip(x0, x1, .12f, W_, [&](size_t k) { return l.rim[0][k]; });
+        if (!r.twin && !l.rim[1].empty()) strip(x0, x1, .12f, r.back ? W_ : Y_, [&](size_t k) { return l.rim[1][k]; });
       }
-      townAlong(t, r.p, a, b, 9, [&](const TownRun &q, float st, int) {
-        if (r.back) {
-          if (r.mid > .5f)
-            for (float s : {-1.f, 1.f}) bar(q, s * (c - .26f), .11f, 3, Y_);
-          else if (((r.rank == 3 && !r.core() && !r.plain()) || (!r.town() && r.rank == 2 && r.fwd + r.back < 3)) && c < .5f)
-            bar(q, 0, .12f, 3, Y_);
+      // ---- between lanes of one direction: white, unbroken for the last metres before a light ----
+      for (int d = 0; d < 2; d++) {
+        const auto &C = l.cut[d];
+        const bool light = (d ? A : B).signal;
+        const float hold = light ? std::min(30.f, (x1 - x0) * .4f) : 0, u0 = d ? x0 + hold : x0, u1 = d ? x1 : x1 - hold;
+        for (size_t j = 1; j + 1 < C.size(); j++) {
+          const auto off = [&](size_t k) { return C[j][k]; };
+          const auto wide = [&](float x) { return std::min(fabsf(l.at(C[j + 1], x) - l.at(C[j], x)), fabsf(l.at(C[j], x) - l.at(C[j - 1], x))) > 1.7f; };  // both lanes are there
+          broken(u0, u1, 9, .11f, W_, off, wide);
+          if (hold > 3) d ? strip(x0, u0, .11f, W_, off) : strip(u1, x1, .11f, W_, off);
         }
-        auto dash = [&](int n, float sg) {
-          for (int i = 1; i < n; i++) bar(q, sg * (r.lane(i, n) + r.lane(i - 1, n)) * .5f, .11f, 3, W_);
-        };
-        dash(r.fwd, 1);
-        dash(r.back, -1);
-      });
-      if (r.back && r.mid > 2.5f)  // one lane for both directions to turn from
-        townAlong(t, r.p, a + 34, b + 34, 70, [&](const TownRun &q, float, int) { leftArrow(q.p - q.d * 3.2f, q.d), leftArrow(q.p + q.d * 3.2f, q.d * -1.f); });
+      }
+      // ---- arrows: along f, k -1 left, 1 right ----
+      const auto arrow = [&](vec3 at, vec3 f, float k) {
+        const vec3 q{f.z * -k, 0, f.x * k}, c = at + vec3{0, Y, 0};
+        const auto P = [&](float a, float b) { return c + f * a + q * b; };
+        const auto quad = [&](vec3 a, vec3 b, vec3 c, vec3 d) { k < 0 ? m.quad(a, b, c, d) : m.quad(d, c, b, a); };
+        m.st = S(W_, M_PAINT, .7f);
+        quad(P(-1.5f, -.28f), P(.9f, -.28f), P(.9f, -.12f), P(-1.5f, -.12f));
+        quad(P(.72f, -.12f), P(.9f, -.12f), P(.9f, .35f), P(.72f, .35f));
+        quad(P(.36f, .35f), P(1.26f, .35f), P(.81f, .95f), P(.81f, .95f));
+      };
+      const auto put = [&](float x, float o, int d, float k) {  // d: for those who drive that way
+        const TownRun q = spot(x, o);
+        if (here_(q.p)) arrow(q.p, d ? -q.d : q.d, k);
+      };
+      const auto middle = [&](float x) { return (l.at(l.cut[0][0], x) + l.at(l.cut[1][0], x)) * .5f; };
+      if (r.back && r.fwd && r.mid > 2.5f && !r.bay[0] && !r.bay[1])  // one lane for both directions to turn from
+        for (float x = a + 69; x < L - b - 34; x += 70) put(x - 3.2f, middle(x - 3.2f), 0, -1), put(x + 3.2f, middle(x + 3.2f), 1, -1);
+      for (int e = 0; e < 2; e++) {  // before a junction, for those who arrive there: at the end e, driving in direction d
+        const Junction &j = e ? B : A;
+        const int d = !e, n = d ? r.back : r.fwd;
+        const float back = j.rx < 1 ? 1e9f : j.rx + 4.5f;
+        if (!n || back > L) continue;
+        for (float w : {9.f, 24.f}) {
+          if (back + w + 6 > L * .7f) continue;
+          const float x = e ? L - back - w : back + w;
+          if (r.back && r.mid > 2.5f && l.at(l.cut[0][0], x) - l.at(l.cut[1][0], x) > 2.4f && (r.bay[d] || (j.signal && !r.bay[!d]))) put(x, middle(x), d, -1);
+          for (int i = 0; i < n; i++)
+            if (const float k = i < r.left[d] ? -1.f : i >= n - r.right[d] ? 1.f : 0.f; k && fabsf(l.at(l.cut[d][i + 1], x) - l.at(l.cut[d][i], x)) > 2.4f) put(x, (l.at(l.cut[d][i], x) + l.at(l.cut[d][i + 1], x)) * .5f, d, k);
+        }
+      }
       for (int e = 0; e < 2; e++) {  // stop line and crossing
         const Junction &j = e ? B : A;
         if (!j.signal && !(r.core() && j.in.size() > 2)) continue;
-        std::vector<vec3> p = r.p;
-        if (e) std::reverse(p.begin(), p.end());
-        float L = 0;
-        for (size_t i = 1; i < p.size(); i++) L += len(p[i] - p[i - 1]);
         if (L < j.rx + 10) continue;
-        TownRun q{p[0], {1, 0, 0}, 0};
-        float at = 0;
-        auto put = [&](float s) {
-          at = 0;
-          for (size_t i = 1; i < p.size(); i++) {
-            const float l = len(p[i] - p[i - 1]);
-            if (at + l >= s || i + 1 == p.size()) {
-              q.d = (p[i] - p[i - 1]) / std::max(l, .01f);
-              q.p = p[i - 1] + q.d * (s - at);
-              return;
-            }
-            at += l;
-          }
-        };
-        put(j.rx + 2.6f);
-        if (q.p.x < t.x0 || q.p.z < t.z0 || q.p.x >= t.x0 + Town::T || q.p.z >= t.z0 + Town::T) continue;
-        const vec3 n{-q.d.z, 0, q.d.x};
-        for (float o = -r.hw + .55f; o < r.hw - .3f; o += 1.1f) bar(q, o, .5f, 2.4f, W_);
-        const int in = e ? r.fwd : r.back;
-        if (!in || !j.signal) continue;
-        put(j.rx + 4.5f);
-        const float x0 = !r.back ? -r.hw + .3f : r.mid < 0 ? c + .3f : .3f - c, x1 = r.hw - .3f, sg = -1;  // those who arrive keep right: left of the way out
-        bar(q, sg * (x0 + x1) * .5f, x1 - x0, .4f, W_);
-        if (r.back && r.mid > 2.5f)
-          for (float d : {9.f, 24.f})
-            if (j.rx + d + 8 < L * .6f) put(j.rx + 4.5f + d), leftArrow(q.p, q.d * -1.f);
+        const TownRun z = spot(e ? L - j.rx - 2.6f : j.rx + 2.6f, 0);
+        if (!here_(z.p)) continue;
+        for (float o = -r.hw + .55f; o < r.hw - .3f; o += 1.1f) bar(z, o, .5f, 2.4f, W_);
+        const int d = !e, n = d ? r.back : r.fwd;
+        if (!n || !j.signal) continue;
+        const float x = e ? L - j.rx - 4.5f : j.rx + 4.5f, sg = d ? -1.f : 1.f;
+        const auto &C = l.cut[d];
+        float in = l.at(C[0], x) * sg, out = l.at(C.back(), x) * sg;  // only for those who arrive
+        if (r.back && r.mid > 2.5f && !r.bay[!d]) in = l.at(l.cut[!d][0], x) * sg + .1f;
+        if (!r.back) in = l.at(l.rim[1], x) + .1f;
+        if (r.hw - out < 2.4f) out = r.hw - .3f;
+        bar(spot(x, 0), sg * (in + out) * .5f, out - in, .4f, W_);
       }
     }
   }
@@ -616,14 +673,16 @@
     auto inTile = [&](vec3 q) { return q.x >= t.x0 && q.z >= t.z0 && q.x < t.x0 + Town::T && q.z < t.z0 + Town::T; };
     const size_t n = r.p.size();
     auto nrm = [&](size_t i) {
+      if (r.line && (!i || i + 1 == n)) return i ? r.line->n.back() : r.line->n[0];  // as the road it runs on into has it, else one deck juts out beside the other
       const vec3 d = norm(flat(r.p[std::min(i + 1, n - 1)] - r.p[i ? i - 1 : 0]));
       return vec3{-d.z, 0, d.x};
     };
+    auto half = [&](size_t i) { return r.line && (!i || i + 1 == n) ? r.line->half[i > 0] : r.hw; };
     for (size_t i = 0; i + 1 < n; i++) {
       const vec3 a = gTown.up(r.p[i]), b = gTown.up(r.p[i + 1]);
       const float ha = r.p[i].y, hb = r.p[i + 1].y;  // above the ground
       if ((ha < .02f && hb < .02f) || !inTile((a + b) * .5f)) continue;
-      const vec3 na = nrm(i) * r.hw, nb = nrm(i + 1) * r.hw, u{0, .012f, 0};
+      const vec3 na = nrm(i) * half(i), nb = nrm(i + 1) * half(i + 1), u{0, .012f, 0};
       m.st = tracks ? S(0x6c7e40, M_GRASS, .95f) : townAsphalt(townWorn(r));
       m.quad(a + na + u, b + nb + u, b - nb + u, a - na + u);
       const bool span = r.bridge() && std::min(ha, hb) > 1.4f;
@@ -690,7 +749,7 @@
       if (span) m.quad(vec3{a.x, da, a.z} - na, vec3{b.x, db, b.z} - nb, vec3{b.x, db, b.z} + nb, vec3{a.x, da, a.z} + na);
       const vec3 d = b - a;
       const float L = len(flat(d)), yaw = atan2f(d.z, d.x), lo = std::min(a.y, b.y), hi = std::max(a.y, b.y);
-      if (fine) solid(SOL_WEDGE, (a + b) * .5f, {L * .5f + .12f, 0, r.hw}, yaw + (b.y < a.y ? PI : 0), lo - (span ? 1.2f : std::max(ha, hb) + 1), lo, hi + .001f, tracks ? SF_CONCRETE : SF_ASPHALT);
+      if (fine) solid(SOL_WEDGE, (a + b) * .5f, {L * .5f + .12f, 0, (half(i) + half(i + 1)) * .5f}, yaw + (b.y < a.y ? PI : 0), lo - (span ? 1.2f : std::max(ha, hb) + 1), lo, hi + .001f, tracks ? SF_CONCRETE : SF_ASPHALT);
       if (std::max(ha, hb) > 1.4f && !tracks)
         for (float s : {-1.f, 1.f}) {  // guard rail
           const vec3 p = a + na * s, q = b + nb * s, c = (p + q) * .5f;
