@@ -419,8 +419,11 @@ struct Trains {
     }
     rattle(me);
     sounds(me, dt);
+    const int was = beneath;
+    if (beneath) beneath--;
     for (int i = 0; i < runs; i++)
       if (close[i]) shove(run[i], me);
+    if (was == 60 && beneath == 59 && hero.veh >= 0) through(cars.v[hero.veh]);  // out from under it just now
     tick++;
   }
   // Over the rails: a clunk and a small kick for every axle, by speed and by the state of the crossing. The rest is the springs' work, see underWheel(). For two wheels it is noise and a
@@ -448,6 +451,19 @@ struct Trains {
     }
   }
   static constexpr float dt_ = 1 / 120.f;
+  void through(const Vehicle &c) {  // counts when he comes out on the other side
+    for (int i = 0; i < runs; i++) {
+      if (!close[i]) continue;
+      const Train &t = run[i];
+      const Pose q = pose(t, std::max(0, std::min(t.n() - 1, nearest(t, nearS[t.line]))));
+      const vec3 f = norm(flat(q.f)), d = c.p - q.c;
+      const float w = dot(d, vec3{-f.z, 0, f.x});
+      if (fabsf(w) > 8 || w * side_ > 0) continue;
+      hero.cash += 500;
+      gDash.say("UNDER THE TRAIN", "+$500");
+      return;
+    }
+  }
   void sounds(vec3 me, float dt) {
     for (size_t i = 0; i < line.size(); i++) {
       const Train *t = nullptr;
@@ -468,6 +484,13 @@ struct Trains {
         noiseAt(SX_WHEELS, on(line[t.line], clampf(nearS[t.line], t.tail(), t.head)) + vec3{0, .6f, 0}, .75f * sat(fabsf(t.v) / 8), lerp(.85f, 1.05f, fabsf(t.v) / 15));
       }
   }
+  // Between the wheels of a wagon a car lower than its floor fits through. A small bounce at the rails is let pass.
+  static constexpr float BOGIE = 4.1f, FLOOR = 1.17f;  // metres from the end of a wagon to where its wheels end; above the rails
+  static bool low(const Vehicle &c, float rail) {
+    const VehSpec &s = c.s();
+    return s.cls == VC_CAR && s.cy + s.half.y < FLOOR && c.p.y + s.cy + s.half.y < rail + FLOOR + .10f && c.up().y > .95f;
+  }
+  int beneath = 0, side_ = 0;  // his car: ticks since it was last under a wagon, counted down; the side it came from
   // Whatever stands on the rails is thrown aside; whoever drives into the side of a train stops there.
   void shove(const Train &t, vec3 me) {
     const int k = nearest(t, nearS[t.line]);
@@ -482,6 +505,28 @@ struct Trains {
         const float u = dot(d, f), w = dot(d, n), eu = fabsf(dot(cf, f)) * h.x + fabsf(dot(cr, f)) * h.z, ew = fabsf(dot(cf, n)) * h.x + fabsf(dot(cr, n)) * h.z;
         const float pu = L + eu - fabsf(u), pw = 1.55f + ew - fabsf(w), s = sgn(w);
         if (pu <= 0 || pw <= 0) continue;
+        if (j >= t.locos && low(c, q.c.y)) {
+          const float free_ = L - BOGIE - eu - fabsf(u);
+          const bool his = c.driver == DR_PLAYER;
+          if (free_ > 0) {
+            if (his && !beneath) side_ = w > 0 ? 1 : -1;
+            if (his) beneath = 60;
+            continue;
+          }
+          if (pw > .5f) {  // the wheels reach him under there: they take him along
+            const float bang = fabsf(t.v - dot(c.v, f));
+            c.mode = VM_SIM, c.idle = 0;
+            c.p += f * (-sgn(u) * std::min(-free_, .15f));
+            if (u * t.v < 0) c.v += f * (t.v - dot(c.v, f));
+            if (his) beneath = 0;
+            if (bang < 3) continue;
+            const vec3 at = c.p + vec3{0, .8f, 0};
+            cars.hurt(c.id, at, f, std::min(.8f, .2f + bang * .05f));
+            gEvents.push(EV_CRASH, at, bang, c.id, -1);
+            noiseAt(SX_CRASH, at, 1, .55f);
+            continue;
+          }
+        }
         if (c.mode != VM_SIM) {
           if (c.mode == VM_RAIL) c.lane = -1, c.in = VehCtl(), c.in.brk = 1;
           c.mode = VM_SIM;
@@ -511,9 +556,15 @@ struct Trains {
   enum { M_LOCO, M_LOCO2, M_BOX, M_TANK, M_HOPPER, M_FLAT, M_COACH, M_COACHLIT, M_LAMPS, M_LAMPS2, M_OPEN, M_ALL };
   GpuMesh mesh[M_ALL];
   bool shaped = false;
-  static void under(MB &m, float L) {  // floor, bogies, couplers
+  static void under(MB &m, float L, bool engine = false) {  // floor, bogies, couplers. Between the bogies of a wagon there is just room for a very low car, see low()
     m.st = S(0x26262a, M_METAL, .85f);
-    m.bbox({-L, .95f, -1.3f}, {L, 1.2f, 1.3f});
+    if (engine)
+      m.bbox({-L, .95f, -1.3f}, {L, 1.2f, 1.3f});
+    else {
+      const float x = CAR * .5f - BOGIE;
+      for (float s : {-1.f, 1.f}) m.bbox({std::min(s * x, s * L), .95f, -1.3f}, {std::max(s * x, s * L), 1.2f, 1.3f});
+      m.bbox({-x, 1.17f, -1.3f}, {x, 1.22f, 1.3f});
+    }
     m.bbox({-L - .5f, .85f, -.15f}, {L + .5f, 1.05f, .15f});
     for (float s : {-1.f, 1.f}) {
       const float x = s * (L - 2.3f);
@@ -536,7 +587,7 @@ struct Trains {
       MB m(&d);
       if (i == M_LOCO || i == M_LOCO2) {  // hood unit, invented colours
         const Finish A = S(i == M_LOCO ? 0x7a2420 : 0x3a4a5c, M_METAL, .5f, 0, .15f), B = S(0xd8c890, M_PLAIN, .5f), G = S(0x14181c, M_METAL, .15f, 0, .8f);
-        under(m, 10.4f);
+        under(m, 10.4f, true);
         m.st = A;
         m.bbox({-10.2f, 1.2f, -1.5f}, {10.2f, 1.75f, 1.5f});
         m.bbox({-9.6f, 1.75f, -.95f}, {5.2f, 4.15f, .95f});
