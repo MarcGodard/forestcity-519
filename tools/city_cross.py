@@ -73,8 +73,15 @@ def near(m, p):  # metres from a point to a line
     return o
 
 
+SWING = 45
+
+
 def one(nodes, roads, data):
-    """Stretches where the photographs show one road and the map has two halves, or one half only while the other is dug up ("joined", "both ways" in <name>.roads.json): one road with lanes both ways."""
+    """Stretches where the photographs show one road and the map has two halves, or one half only while the other is dug up ("joined", "both ways", and "named", in <name>.roads.json): one road with lanes both ways."""
+    for q in data.get("named", []):  # a half whose name nobody wrote down
+        l = [r for r in roads if not r["name"] and r["rank"] < 5 and near((q["x"], q["z"]), r["p"]) < 4]
+        for r in l: r["name"] = q["road"]
+        if not l: print("  no road without a name:", q)
     for q in data.get("both ways", []):
         l = [r for r in roads if r["name"].startswith(q["road"]) and not r["b"] and near((q["x"], q["z"]), r["p"]) < 15]
         for r in l: r["f"], r["b"] = q["lanes"]; r["n"] = sum(q["lanes"]); r["told"] = False; r["turn"] = (0, 0, 0, 0, 0, 0); r["hw"] = r["n"] * 1.8
@@ -122,10 +129,10 @@ def one(nodes, roads, data):
             if r["n0"] in to and r["n1"] in to and to[r["n0"]] == to[r["n1"]] and length(r["p"]) < 60: gone.add(i); continue  # from one half to the other
             for k, e in (("n0", 0), ("n1", -1)):
                 if r[k] not in to: continue
-                r[k] = to[r[k]]; m = nodes[r[k]][0], nodes[r[k]][2]; p = list(r["p"]); L_ = length(p)
-                if r["name"].startswith(q["road"]) and L_ > 30:  # its last 70 m swing over to where the other half meets it
+                r["slim"] = bool(q.get("works")); r[k] = to[r[k]]; m = nodes[r[k]][0], nodes[r[k]][2]; p = list(r["p"]); L_ = length(p)
+                if r["name"].startswith(q["road"]) and L_ > 30:  # its last metres swing over to where the other half meets it, no more than the lanes take to blend (led() in city_roads.py)
                     if e: p = p[::-1]
-                    d = m[0] - p[0][0], m[1] - p[0][1]; reach = min(70, L_ * .9); o = []
+                    d = m[0] - p[0][0], m[1] - p[0][1]; reach = min(SWING, L_ * .9); o = []
                     for j in range(int(reach / 8) + 1): v = p[0] if not j else cut(p, j * 8)[0][-1]; t = 1 - j * 8 / reach; t = t * t * (3 - 2 * t); o.append((v[0] + d[0] * t, v[1] + d[1] * t))
                     p = o + cut(p, reach)[1]; r["h"] = [0.0] * len(p)
                     if e: p = p[::-1]
@@ -203,6 +210,12 @@ def approaches(nodes, roads, data):
     print("  approaches:", dict(tell))
 
 
+def less(r, wider):  # the lanes it gets more lie on its paved shoulders
+    if "edge" in r:
+        r["edge"] -= max(0, wider)
+        if r["edge"] < .5: del r["edge"]
+
+
 def cuts(nodes, roads, lay):
     """The approaches cut off, now that every road lies in the middle of its asphalt and is measured along its whole length ("rows": metres from its start, width, gap in the middle).
     lay: of city_roads.py, gives a road that asks for lanes its lanes, or says no."""
@@ -216,8 +229,10 @@ def cuts(nodes, roads, lay):
             if not lay(q, rows) or (q["f"], q["b"], q["mid"], q["turn"]) == (r["f"], r["b"], r["mid"], r["turn"]): continue
             j = i if L < bay + 8 else split(nodes, roads, i, e, bay); n += 1
             if j == i:  # hardly longer than that: all of it
+                less(r, q["hw"] - r["hw"])
                 for t in ("f", "b", "mid", "hw", "turn", "ask", "read"): r[t] = q[t]
                 continue
+            less(roads[j], q["hw"] - r["hw"])
             for t in ("f", "b", "mid", "hw", "turn", "ask", "read"): roads[j][t] = q[t]
             if e and "rows" in r: r["long"] = r.get("long", L) * length(r["p"]) / L
             elif "rows" in r: r["rows"] = [(q[0] - bay / k, *q[1:]) for q in r["rows"]]; r["long"] = r.get("long", L) - bay / k
@@ -245,7 +260,7 @@ def between(nodes, roads, data):
     """What the photographs show between the crossings (tools/cities/<name>.roads.json, every 200 m) goes before the count of the map, for the stretch it was read on or from one reading to the next like it."""
     tell = Counter(); by = defaultdict(list); of = defaultdict(list)
     for i, r in enumerate(roads):
-        if r["name"] and 1 < r["rank"] < 5 and not r["ring"]: by[r["name"]].append(i)
+        if r["name"] and 0 < r["rank"] < 5 and not r["ring"]: by[r["name"]].append(i)
     for q in data.get("points", []):
         g = math.radians(q["to"]); u = math.sin(g), -math.cos(g); hit = []
         for name in by:
@@ -262,21 +277,24 @@ def between(nodes, roads, data):
         on, back = lanes_read(q["on"]), lanes_read(q["back"]); wide = q["right"] - q["left"]; gap = float(q["mid"][1:]) if q["mid"][0] == "m" else 0
         for i, s, ahead in hit:
             r = roads[i]; A, B = (on, back) if ahead else (back, on)
-            if r["b"]: of[i].append((s, A[:2], B[:2], True if q["mid"] == "t" or A[2] or B[2] else None if None in (A[2], B[2]) or q["mid"] == "m" else False, gap, wide))
+            if r["b"]: of[i].append((s, A[:2], B[:2], True if q["mid"] == "t" or A[2] or B[2] else None if None in (A[2], B[2]) or q["mid"] == "m" else False, gap, wide, False))
             elif len(hit) > 1:  # a half: the lane to turn from is one of its lanes
-                k = (A[0] + bool(A[2]), A[1] + (A[2] is not False)); of[i].append((s, k, (0, 0), False, 0, 0))
+                k = (A[0] + bool(A[2]), A[1] + (A[2] is not False)); of[i].append((s, k, (0, 0), False, 0, 0, A[2] is not False))
     for i, l in of.items():
         l.sort(key=lambda v: v[0]); r = roads[i]
         if r.get("ask") or r["told"] and any(r["turn"][k] for k in (1, 2, 4, 5)) and length(r["p"]) < 160 and nodes[r["n1"]][3]: tell["an approach already"] += 1; continue
         fits = lambda v, c: v[1][0] <= c[0] <= v[1][1] and v[2][0] <= c[1] <= v[2][1] and (v[3] is None or v[3] == c[2])
         def best(v, c): return (min(max(c[0], v[1][0]), v[1][1]), min(max(c[1], v[2][0]), v[2][1]), c[2] if v[3] is None else v[3])
         base = r["f"], r["b"], r["mid"] > 2.5; L = length(r["p"])
-        if not any(fits(v, base) for v in l): base = min((best(v, base) for v in l), key=lambda c: (c[0] + c[1], c[2]))
+        # a lane to turn from is short: the one reading that saw it does not speak for the whole half
+        if not any(fits(v, base) for v in l) and not (len(l) == 1 and not r["b"] and l[0][6]): base = min((best(v, base) for v in l), key=lambda c: (c[0] + c[1], c[2]))
         runs = []
-        for v in l:
+        for n, v in enumerate(l):
             c = best(v, base)
             if c == base: continue
             a, b = max(0, v[0] - REACH), min(L, v[0] + REACH); a, b = 0 if a < 45 else a, L if L - b < 45 else b
+            if n and best(l[n - 1], base) != c: a = max(a, (l[n - 1][0] + v[0]) / 2)  # the next one knows better from halfway
+            if n + 1 < len(l) and best(l[n + 1], base) != c: b = min(b, (l[n + 1][0] + v[0]) / 2)
             if runs and runs[-1][2] == c and not any(runs[-1][3] < q[0] < v[0] for q in l): runs[-1][1] = b; runs[-1][3] = v[0]; runs[-1][4].append(v)
             else: runs.append([a, b, c, v[0], [v]])
         cutat = []; at = 0
@@ -309,6 +327,8 @@ AFTER = 110  # metres from a crossing within which no lane ends as long as the a
 def exits(nodes, roads):
     """A lane that ends a few steps behind a crossing backs the traffic up into it. Where the asphalt beyond is wide enough it goes on: the first metres of the next piece get as many lanes that way."""
     ends = defaultdict(list); n = 0
+    for r in roads:
+        if r.get("slim") and not r["b"]: r["hw"] = min(r["hw"], r["f"] * 1.85 + .5)  # the ground dug up beside it was measured with it
     for i, r in enumerate(roads): ends[r["n0"]].append((i, 0)); ends[r["n1"]].append((i, 1))
     for m, v in list(ends.items()):
         if len(v) != 2 or nodes[m][3] or v[0][0] == v[1][0]: continue
@@ -323,8 +343,42 @@ def exits(nodes, roads):
             if far < 25: continue
             q = split(nodes, roads, j, f, far)
             if q == j: continue
-            r = roads[q]; r["b" if f else "f"] = out; r["turn"] = (r["f"], 0, 0, r["b"], 0, 0) if r["b"] else (r["f"], 0, 0, 0, 0, 0); r["hw"] = max(r["hw"], need / 2 + .3); r["rows"] = []; n += 1
+            r = roads[q]; r["b" if f else "f"] = out; r["turn"] = (r["f"], 0, 0, r["b"], 0, 0) if r["b"] else (r["f"], 0, 0, 0, 0, 0); was = r["hw"]; r["hw"] = max(was, need / 2 + .3); less(r, r["hw"] - was); r["rows"] = []; n += 1
             if f: b["long"] = b.get("long", L) * length(b["p"]) / L
             else: b["rows"] = [(q_[0] - far / k, *q_[1:]) for q_ in b.get("rows", [])]; b["long"] = b.get("long", L) - far / k
             break
     print("  lanes led on behind a crossing:", n)
+
+
+def faults(nodes, roads, half, show=0):
+    """What must not be on any road: two halves whose lanes run through each other (more than they do in the last metres before they meet), and asphalt that gets wider in a step."""
+    ends = defaultdict(list); by = defaultdict(list); through = []; steps = []
+    for i, r in enumerate(roads):
+        if r["ring"] or r["bridge"] or r["tunnel"] or r.get("dip") or r["rank"] < 1: continue
+        ends[r["n0"]].append((i, 0)); ends[r["n1"]].append((i, 1))
+        if not r["b"] and r["name"] and r["rank"] < 5: by[r["name"]].append(i)
+    lanes = lambda r: min(3.5, 2 * r["hw"] / r["f"]) * r["f"] / 2
+    for l in by.values():
+        for i in l:
+            r = roads[i]; L = length(r["p"])
+            for j in l:
+                q = roads[j]
+                if j <= i or min(near(p, q["p"]) for p in r["p"]) > 60: continue
+                worst = far = 0
+                for s in range(2, int(L), 3):
+                    a, b = cut(r["p"], s); m = a[-1]; d = near(m, q["p"]) if b else 99
+                    if d > 14: continue
+                    k = min(range(1, len(q["p"])), key=lambda k: near(m, q["p"][k - 1:k + 1])); u = [y - x for x, y in zip(a[-2], m)]; v = [y - x for x, y in zip(q["p"][k - 1], q["p"][k])]
+                    if (u[0] * v[0] + u[1] * v[1]) > -.8 * math.hypot(*u) * math.hypot(*v): continue  # not one there and one back
+                    if min(math.dist(m, q["p"][0]), math.dist(m, q["p"][-1])) < d + .5 and d > 1: continue  # past its end
+                    o = lanes(r) + lanes(q) - d
+                    if o > .5: far += 3; worst = max(worst, o); at = m
+                if far > SWING: through.append((far, round(worst, 1), r["name"], *map(round, at)))
+    for n, v in ends.items():
+        if len(v) != 2 or v[0][0] == v[1][0]: continue
+        (a, e), (b, f) = ((roads[i], e) for i, e in v)
+        if bool(a["b"]) != bool(b["b"]) or min(a["rank"], b["rank"]) < 2: continue
+        d = abs(half(a, e * length(a["p"]), length(a["p"])) - half(b, f * length(b["p"]), length(b["p"])))
+        if d > 1: steps.append((round(d, 1), a["name"], round(nodes[n][0]), round(nodes[n][2])))
+    print("  halves that run through each other:", len(through), "with", sum(q[0] for q in through), "m, steps in the asphalt:", len(steps))
+    for q in (*sorted(through, reverse=True)[:show], *sorted(steps, reverse=True)[:show]): print("   ", *q)

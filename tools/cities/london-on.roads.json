@@ -1,12 +1,15 @@
 {"about": "Read by eye off the city's aerial photographs, about every 200 m between the crossings, looking along 'to' (degrees from north): lanes on that way (right hand side) and coming back, L: the innermost one is to turn left from, 2-3: one is just opening or ending there; mid: t a lane to turn left from both ways, m2.5 a median so many metres wide, 0 a line; left, right: the kerbs or the edges of the asphalt in metres from x, z. year: where that was not 2026, for road works. joined: from there to there it is one road, though the map has two halves (works: because it is being rebuilt). both ways: the map knows one direction only, the other was dug up.",
 "joined": [
 {"road": "OXFORD STREET", "from": [3715, -2912], "to": [4476, -3212], "works": true},
-{"road": "FANSHAWE PARK ROAD", "from": [-985, -5464], "to": [-600, -5620]},
+{"road": "FANSHAWE PARK ROAD", "from": [-985, -5464], "to": [-560, -5637]},
 {"road": "WELLINGTON ROAD", "from": [1752, 3760], "to": [1822, 4110], "works": true},
 {"road": "WONDERLAND ROAD", "from": [-3588, 1800], "to": [-3558, 2095]},
-{"road": "WONDERLAND ROAD", "from": [-3302, 3490], "to": [-3282, 3590]},
-{"road": "WONDERLAND ROAD", "from": [-2606, 4815], "to": [-2590, 4905]}
+{"road": "WONDERLAND ROAD", "from": [-3302, 3490], "to": [-3287, 3578]}
 ],
+"named": [
+{"road": "WELLINGTON ROAD", "x": 966.5, "z": 1276.5},
+{"road": "WELLINGTON ROAD", "x": 925.5, "z": 1199.5},
+{"road": "WELLINGTON ROAD", "x": 878.5, "z": 1125.5}],
 "both ways": [
 {"road": "RICHMOND STREET", "x": -3081, "z": -5806, "lanes": [2, 2]}],
 "points": [
@@ -278,7 +281,9 @@
 {"road": "FANSHAWE PARK ROAD", "x": -1076.8, "z": -5426.3, "to": 68.0, "on": "2", "back": "3L", "mid": "m1.7", "left": -10.4, "right": 9.3},
 {"road": "FANSHAWE PARK ROAD", "x": -902.8, "z": -5496.4, "to": 67.2, "on": "2", "back": "2", "mid": "t", "left": -11.0, "right": 9.0},
 {"road": "FANSHAWE PARK ROAD", "x": -704.4, "z": -5579.2, "to": 67.9, "on": "2", "back": "2", "mid": "t", "left": -9.6, "right": 9.0},
+{"road": "FANSHAWE PARK ROAD", "x": -575.0, "z": -5631.0, "to": 69.0, "on": "3L", "back": "2", "mid": "0", "left": -9.2, "right": 9.5},
 {"road": "FANSHAWE PARK ROAD", "x": -527.0, "z": -5649.9, "to": 70.2, "on": "3", "back": "4L", "mid": "m1.5", "left": -12.3, "right": 12.1},
+{"road": "FANSHAWE PARK ROAD", "x": -447.0, "z": -5681.0, "to": 69.0, "on": "4L", "back": "2", "mid": "m1.5", "left": -10.0, "right": 12.6},
 {"road": "FANSHAWE PARK ROAD", "x": -331.2, "z": -5729.0, "to": 68.2, "on": "2", "back": "2-3L", "mid": "m1.7", "left": -9.8, "right": 9.5},
 {"road": "FANSHAWE PARK ROAD", "x": -143.1, "z": -5808.6, "to": 67.2, "on": "2", "back": "2", "mid": "t", "left": -10.5, "right": 11.8},
 {"road": "FANSHAWE PARK ROAD", "x": 28.3, "z": -5879.9, "to": 67.9, "on": "2", "back": "3L", "mid": "m2", "left": -10.8, "right": 12.2},
@@ -315,6 +320,8 @@
 {"road": "WELLINGTON", "x": 681.3, "z": 721.7, "to": 160.1, "on": "2-3L", "back": "2-3", "mid": "m2", "left": -11.5, "right": 13.8, "year": 2022},
 {"road": "WELLINGTON", "x": 784.4, "z": 983.2, "to": 149.9, "on": "2", "back": "2-3L", "mid": "0", "left": -8.0, "right": 11.0, "year": 2022},
 {"road": "WELLINGTON", "x": 887.2, "z": 1161.2, "to": 149.4, "on": "2", "back": "2", "mid": "0", "left": -8.0, "right": 6.3, "year": 2022},
+{"road": "WELLINGTON", "x": 922.0, "z": 1207.0, "to": 150.0, "on": "2-3L", "back": "2", "mid": "m3", "left": -11.0, "right": 9.5},
+{"road": "WELLINGTON", "x": 973.0, "z": 1288.0, "to": 150.0, "on": "2", "back": "2-3L", "mid": "m4", "left": -10.5, "right": 13.0},
 {"road": "WELLINGTON", "x": 1018.5, "z": 1380.3, "to": 150.6, "on": "2", "back": "2", "mid": "0", "left": -7.2, "right": 7.4},
 {"road": "WELLINGTON", "x": 1109.7, "z": 1541.7, "to": 151.0, "on": "2", "back": "2", "mid": "0", "left": -8.0, "right": 5.9},
 {"road": "WELLINGTON", "x": 1266.7, "z": 1672.6, "to": 126.2, "on": "2", "back": "2", "mid": "0", "left": -6.7, "right": 7.7},
@@ -359,7 +366,7 @@
 {"road": "HIGHBURY AVENUE", "x": 1807.3, "z": -6735.6, "to": 159.7, "on": "2-3L", "back": "2", "mid": "m4.8", "left": -13.4, "right": 13.3},
 {"road": "HIGHBURY AVENUE", "x": 1887.7, "z": -6515.7, "to": 159.1, "on": "2", "back": "5L", "mid": "m1.6", "left": -15.7, "right": 13.5},
 {"road": "HIGHBURY AVENUE", "x": 1960.1, "z": -6320.4, "to": 160.6, "on": "2-3L", "back": "2", "mid": "m5", "left": -13.2, "right": 12.3},
-{"road": "HIGHBURY AVENUE", "x": 2030.9, "z": -6130.9, "to": 158.6, "on": "2", "back": "2-3L", "mid": "0", "left": -11.5, "right": 10.3},
+{"road": "HIGHBURY AVENUE", "x": 2030.9, "z": -6130.9, "to": 158.6, "on": "2", "back": "3L", "mid": "0", "left": -11.5, "right": 10.3},
 {"road": "HIGHBURY AVENUE", "x": 2100.4, "z": -5938.0, "to": 161.3, "on": "2-3L", "back": "2", "mid": "0", "left": -9.3, "right": 8.9},
 {"road": "HIGHBURY AVENUE", "x": 2167.7, "z": -5741.6, "to": 161.6, "on": "2-3L", "back": "2-3L", "mid": "0", "left": -9.2, "right": 8.7},
 {"road": "HIGHBURY AVENUE", "x": 2228.7, "z": -5559.5, "to": 160.8, "on": "3L", "back": "2", "mid": "0", "left": -8.8, "right": 9.2},

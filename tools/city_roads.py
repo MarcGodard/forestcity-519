@@ -81,11 +81,13 @@ def across(roads, whole, far=24, step=6):
     k2, e = STRtree(shapely.linestrings(C.reshape(-1, 2, 2))).query(shapely.linestrings(np.stack([X - N * far, X + N * far], 1)), predicate="intersects")
     m = own[e] != who[k2]; k2, e = k2[m], e[m]; d = C[e, 2:] - C[e, :2]; d /= np.maximum(np.hypot(*d.T), 1e-6)[:, None]; n = N[k2]; w = n[:, 0] * d[:, 1] - n[:, 1] * d[:, 0]
     a = C[e, :2] - X[k2]; ok = np.abs(w) > .94; t2 = ((a[:, 0] * d[:, 1] - a[:, 1] * d[:, 0]) / np.where(ok, w, 1))
-    for j, v in zip(k2[ok], t2[ok]):
+    half = np.array([not r["b"] and not r["ring"] for r in roads]); one = np.zeros(len(X), bool)
+    for j, v, q in zip(k2[ok], t2[ok], own[e[ok]]):
         if v > 3: room[j, 1] = min(room[j, 1], v / 2)
         elif v < -3: room[j, 0] = max(room[j, 0], v / 2)
+        elif half[q] and half[who[j]]: one[j] = True  # they run together here: that asphalt is no width of either
     out = defaultdict(list)
-    for j in range(len(X)):
+    for j in np.flatnonzero(~one):
         c = at[lo[j]:hi[j]]; z = int(np.searchsorted(c, 0)); first = on[j] ^ (z % 2 == 1)  # paved left of the first crossing?
         cuts = [-far, *c, far]; runs = [[cuts[m], cuts[m + 1]] for m in range(len(cuts) - 1) if first ^ (m % 2 == 1)]
         runs = [[max(q[0], room[j, 0]), min(q[1], room[j, 1])] for q in runs]; runs = [q for q in runs if q[1] - q[0] > .3]
@@ -245,31 +247,49 @@ OPEN = 34  # metres in which a lane begins, as in TownLines (src/town_lines.h)
 
 
 def grows(nodes, roads):
-    """Where a road runs on into a wider piece of itself: r["grow"] = {end: (half its width there, metres until it has its own)}. The new lane opens over the same metres. As grows() in src/town_lines.h."""
+    """Where a road runs on into a wider piece of itself: r["grow"] = {end: (half its width there, metres until it has its own)}. The new lane opens over the same metres. As grows() in src/town_lines.h.
+    r["soft"] = {end: (paved shoulder there, metres)}: the shoulders run out where the next piece has none."""
     ends = defaultdict(list)
-    for i, r in enumerate(roads): r["grow"] = {}; ends[r["n0"]].append((i, 0)); ends[r["n1"]].append((i, 1))
+    for i, r in enumerate(roads): r["grow"] = {}; r["soft"] = {}; ends[r["n0"]].append((i, 0)); ends[r["n1"]].append((i, 1))
     for n, v in ends.items():
         if len(v) != 2 or nodes[n][3] or v[0][0] == v[1][0]: continue
-        (i, e), (j, f) = sorted(v, key=lambda q: roads[q[0]]["hw"]); a, b = roads[i], roads[j]
+        (i, e), (j, f) = sorted(v, key=lambda q: roads[q[0]]["hw"]); a, b = roads[i], roads[j]; short = LineString(b["p"]).length < 30 < LineString(a["p"]).length
+        if a.get("edge") or b.get("edge"):
+            same = b["hw"] - a["hw"] < .3; to = min(a["hw"] + a.get("edge", 0), b["hw"] + b.get("edge", 0))
+            for r, k in ((a, e), (b, f)): r["soft"][k] = max(0, to - (r["hw"] if same else b["hw"] if short else a["hw"])), OPEN
         if b["hw"] - a["hw"] < .3 or bool(a["b"]) != bool(b["b"]) or any(r["bridge"] or r["tunnel"] or r["ring"] or r.get("dip") for r in (a, b)): continue
         m = OPEN * (1.8 if b["rank"] < 2 else 1)
-        if LineString(b["p"]).length < 30 < LineString(a["p"]).length: a["grow"][e] = (b["hw"], m)  # no room in so short a piece: before it then
+        if short: a["grow"][e] = (b["hw"], m)  # no room in so short a piece: before it then
         else: b["grow"][f] = (a["hw"], m)
     for r in roads:
-        L = LineString(r["p"]).length; r["grow"] = {e: (w, min(m, L * (.48 if len(r["grow"]) > 1 else .9))) for e, (w, m) in r["grow"].items()}
+        L = LineString(r["p"]).length
+        for k in ("grow", "soft"): r[k] = {e: (w, min(m, L * (.48 if len(r[k]) > 1 else .9))) for e, (w, m) in r[k].items()}
+
+
+def half(r, x, L):
+    """Half the asphalt of a road x metres from its start, shoulder and all."""
+    h, s = r["hw"], r.get("edge", 0); o = 0
+    for own, ends in ((h, r.get("grow")), (s, r.get("soft"))):
+        for e, (w, m) in (ends or {}).items():
+            t = (L - x if e else x) / m
+            if t < 1: own = w + (own - w) * t * t * (3 - 2 * t)
+        o += own
+    return o
 
 
 def strip(r, d, **how):
-    """The ground a road takes, and d metres more to each side."""
-    l = LineString(r["p"]); g = r.get("grow")
+    """The ground a road takes with its shoulders, and d metres more to each side."""
+    l = LineString(r["p"]); d += r.get("edge", 0); g = {}
+    for k in ("grow", "soft"):
+        for e, (_, m) in (r.get(k) or {}).items(): g[e] = max(m, g.get(e, 0))
     if not g: return l.buffer(r["hw"] + d, **how)
-    L = l.length; a, b = g[0][1] if 0 in g else 0, L - g[1][1] if 1 in g else L; o = []
-    if b - a > .1: o.append(shapely.ops.substring(l, a, b).buffer(r["hw"] + d, **{**how, "cap_style": 2}))
-    if len(g) < 2 and how.get("cap_style") != 2: o.append(Point(l.coords[0 if 1 in g else -1]).buffer(r["hw"] + d, quad_segs=how.get("quad_segs", 6)))
-    for e, (w, m) in g.items():
+    L = l.length; a, b = g.get(0, 0), L - g.get(1, 0); o = []; d -= r.get("edge", 0)
+    if b - a > .1: o.append(shapely.ops.substring(l, a, b).buffer(r["hw"] + r.get("edge", 0) + d, **{**how, "cap_style": 2}))
+    if len(g) < 2 and how.get("cap_style") != 2: o.append(Point(l.coords[0 if 1 in g else -1]).buffer(r["hw"] + r.get("edge", 0) + d, quad_segs=how.get("quad_segs", 6)))
+    for e, m in g.items():
         left, right = [], []; n = max(4, int(m / 2.5))
         for k in range(n + 1):
-            x = m * k / n; at = L - x if e else x; t = k / n; h = w + (r["hw"] - w) * t * t * (3 - 2 * t) + d
+            x = m * k / n; at = L - x if e else x; h = half(r, at, L) + d
             p, u, v = l.interpolate(at), l.interpolate(max(0, at - 2)), l.interpolate(min(L, at + 2)); q = math.dist((u.x, u.y), (v.x, v.y)) or 1; nx, nz = -(v.y - u.y) / q * h, (v.x - u.x) / q * h
             left.append((p.x + nx, p.y + nz)); right.append((p.x - nx, p.y - nz))
         o.append(shapely.Polygon(left + right[::-1]).buffer(.02))
