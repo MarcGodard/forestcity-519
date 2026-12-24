@@ -104,6 +104,7 @@ Trust the files over this table when they disagree.
 | `kit_jersey.inc` | New Jersey terrain and roads |
 | `kit_town.inc` | one tile of a city pack: roads, paint, lamps |
 | `kit_yards.inc` | before the houses of a city pack: finding the driveway each has (cars on them: `Traffic::driveways`), shrubs, hedges and beds along the front |
+| `kit_styles.inc` | houses by the part of town they stand in: kinds of houses are data ("houses" in the city's JSON, keys in its top comment), storeys, roofs, garage, door and drive are each house's own (`TownHouse::plan`). Without that a house is drawn by `townHouse()` and `townOldHouse()` as before |
 | `kit_signs.inc` | road signs of Ontario: faces, one kind of prop for all, where they stand; those on the city's own map come through `tools/city_signs.py` |
 | `kit_fronts.inc` | known shop fronts in a city pack ("fronts" in its JSON, by name on the board); its top comment lists the keys |
 | `kit_landmarks.inc` | known buildings in a city pack; its top comment lists the JSON keys that shape them |
@@ -164,6 +165,8 @@ Trust the files over this table when they disagree.
 | `tools/city_signs.py` | turns the city's own road signs to their roads; used by the baker, or alone to put them into the pack that is there |
 | `tools/city_wires.py` | wires between hydro poles that all carry a light; used by the baker, or alone on the pack that is there |
 | `tools/city_homes.py` | picks the houses that are for sale, used by the baker; prices per area in `tools/cities/<name>.json` |
+| `tools/city_heights.py` | heights of the houses out of the federal lidar, a patch of a metre a cell each, into `citydata/` |
+| `tools/city_houses.py` | year, kind, storeys, roof, garage, door and driveway of every house, out of the heritage register, the dates of the sewers, the lidar and the city's base map; used by the baker, or alone on the pack that is there |
 | `tools/city_bake.py` | build `cities/<name>.city`; `VERSION` must match the reader |
 | `tools/city_play.py` | lays out every playground and skate park inside its outline, used by the baker; what is known of a city's own in `tools/cities/<name>.play.json` |
 | `tools/ads.py` | checks, mends and previews the ads in `ads/`; its table of sizes is `Ads::form` in `src/ads.h` |

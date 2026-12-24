@@ -1828,6 +1828,7 @@
   }
   void townBuilding(const TownHouse &h, bool fine) {
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) shopLawn(h);
+    if (h.plan.style) return townStyled(h, fine);
     if (h.kind != TB_POLICE && townKnown(h, fine)) return h.kind == TB_HOUSE ? void() : shopBoards(h, 3.25f);
     if (h.kind == TB_POLICE) return townPolice(h, fine);
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) return h.kind == TB_SHED && !fine ? void() : townHouse(h, fine);
@@ -2188,7 +2189,7 @@
         if (!best->y) {
           const TownHouse &h = *best->h;
           float H = std::max(2.6f, h.H - .4f);
-          if (h.old()) {  // as townOldHouse(); of the small ones half are lower than the map says
+          if (h.old() && !h.plan.style) {  // as townOldHouse(); of the small ones half are lower than the map says
             const TownFront f = townFront(h, TownLook(), true);
             H = .55f + 3.05f * (f.a * f.b * 4 < 85 || oldCottage(h, f) ? 1 : std::max(1, std::min(3, h.floors)));
           }

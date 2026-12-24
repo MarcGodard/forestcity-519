@@ -26,6 +26,7 @@ from shapely.ops import polygonize
 
 import city_hills as hills
 import city_homes as homes
+import city_houses as houses
 import city_lots as lots
 import city_places as places
 import city_play as play
@@ -518,9 +519,10 @@ def areas(c):
     return A
 
 
-def driveways(B, roads, A):
-    """A strip from the street to each house: before its garage where the wall has one, else past its side."""
-    rt = STRtree([LineString(r["p"]) for r in roads]); bt = STRtree([b[0] for b in B]); paths = STRtree([l for l, _ in A["service"]]); n = 0; o = []
+def driveways(B, roads, A, plan={}):
+    """A strip from the street to each house: where the city's map has it (plan, from city_houses.py), else before its garage where the wall has one, else past its side. Returns where it had to put one of the known ones elsewhere: {i: (along the front, out of it, half its width)}."""
+    way = [r for r in roads if r["rank"] >= 2 and not r["bridge"] and not r["tunnel"]]; street = [LineString(r["p"]).buffer(r["hw"], quad_segs=4) for r in way]; st = STRtree(street)
+    over = STRtree([LineString(r["p"]) for r in roads if r["rank"] < 2 or r["bridge"] or r["tunnel"]]); bt = STRtree([b[0] for b in B]); paths = STRtree([l for l, _ in A["service"]]); o = []; other = {}; why = Counter()
     for i, b in enumerate(B):
         if b[1] & 63 != HOUSE or b[10]: continue
         P = b[0].exterior.coords; e = b[6]
@@ -529,19 +531,27 @@ def driveways(B, roads, A):
         if w < 3: continue
         u = (t - s) / w; out = np.array([-u[1], u[0]])
         if b[0].contains(Point((s + t) / 2 + out * .3)): out = -out
-        g = garage(b)
-        tries = [(s + u * (.7 + g / 2), 2.6 if g > 3 and b[1] >> 6 == NEW else g / 2 + .05, .1)] if g else [(t + u * 1.9, 1.35, -6), (s - u * 1.9, 1.35, -6)]
-        for at, half, back in tries:
-            ray = LineString([at, at + out * 34]); best = None
-            for k in rt.query(ray, predicate="intersects"):
-                if roads[k]["rank"] < 3 or roads[k]["bridge"] or roads[k]["tunnel"]: best = None; break
-                p = ray.intersection(LineString(roads[k]["p"])).representative_point(); d = math.dist(at, (p.x, p.y))
-                if best is None or d < best[0]: best = (d, roads[k]["hw"])
-            if best is None or not 4 < best[0] - best[1] < 26: continue
-            l = LineString([at + out * back, at + out * (best[0] - best[1] + .5)]); strip = l.buffer(half + .1, cap_style=2)
-            if any(j != i for j in bt.query(strip, predicate="intersects")) or len(paths.query(strip, predicate="intersects")): continue
-            o.append((l, half)); n += 1; break
-    A["service"] += o; print(f"  {n} driveways")
+        g = garage(b); known = plan.get(i); beside = [(w + 1.9, 0, 1.35, -6), (-1.9, 0, 1.35, -6)]
+        if known and not known["drive"]: why["none on the city's map"] += 1; continue
+        if known:  # x along the front, z out of it, half its width, from where on
+            x, z, h = known["drive"]; first = [(x, z, h, .1)] if known["garage"] else [(x, z, h, -.2)] if z > -3 else [(x, z, h, 0), (x, z, h, 5.8)]
+            tries = first + ([(x, z, known["garage"][2] / 2 + .05, .1)] if known["garage"] else [(x, z, min(h, 1.3), first[-1][3]), *beside])
+        else: tries = [(.7 + g / 2, 0, 2.6 if g > 3 and b[1] >> 6 == NEW else g / 2 + .05, .1)] if g else beside
+        for n, (x, z, half, back) in enumerate(tries):
+            at = s + u * x + out * z; ray = LineString([at, at + out * (56 if known else 34)]); far = 1e9
+            for k in st.query(ray, predicate="intersects"): far = min(far, ray.intersection(street[k]).distance(Point(at)))
+            if far > 1e8: bad = "no street before it"; continue
+            if not 4 < far < (56 if known else 26): bad = "too near or far"; continue
+            if len(over.query(LineString([at, at + out * far]), predicate="intersects")): bad = "a highway or a bridge between"; continue
+            l = LineString([at + out * back, at + out * (far + .5)]); strip = l.buffer(half + .1, cap_style=2)
+            if known: strip = strip.buffer(-.55)  # as mapped, two of them may share a strip and run along a wall
+            if any(j != i for j in bt.query(strip, predicate="intersects")): bad = "a house in the way"; continue
+            if len(paths.query(strip, predicate="intersects")): bad = "a lane is there already"; continue
+            o.append((l, half)); bad = "as mapped" if known and n < len(first) else "narrower" if known and x == known["drive"][0] else "beside the house instead" if known else "by the old rule"
+            if known and n >= len(first): other[i] = (x, z if x == known["drive"][0] else -6, half)
+            break
+        why[bad] += 1
+    A["service"] += o; print(f"  {len(o)} driveways;", dict(why.most_common())); return other
 
 
 # ---- buildings ----
@@ -928,7 +938,7 @@ def tile(ij):
          edge(cut(water, nb), dk.buffer(.05)) if not dk.is_empty else []]  # last: the banks a deck rests on
     for e in E: out += struct.pack("<I", len(e)) + np.array(e, "<i2").tobytes()
     # buildings that stand here
-    bl = []; sh = []
+    bl = []; sh = []; kinds = []
     for B_ in pick("bld", b):
         s, k, H, fl, seed, front, main, nm, x, z, y0, lk = B_
         o = s.representative_point()  # a wing goes with the tile it stands in, not with that of its building
@@ -936,7 +946,7 @@ def tile(ij):
         P = [q16(a) for a in list(s.exterior.coords)[:-1]]
         P = [p for n, p in enumerate(P) if p != P[n - 1]]
         if len(P) < 3 or max(max(map(abs, p)) for p in P) > 32000: continue
-        cp = convex(P)
+        cp = convex(P); kinds.append(G.plan.get(id(B_)) if len(P) == len(s.exterior.coords) - 1 else None)
         ends = np.array(s.exterior.coords); mid = [((P[n][0] + P[(n + 1) % len(P)][0]) / 2, (P[n][1] + P[(n + 1) % len(P)][1]) / 2) for n in range(len(P))]
         for e, u, k_, t_, ch_, *_ in G.seats.get(id(B_), []):  # corners may have been dropped: its wall is the one with the same middle
             m = q16((ends[e] + ends[e + 1]) / 2); w = min(range(len(P)), key=lambda n: math.dist(mid[n], m))
@@ -1016,6 +1026,7 @@ def tile(ij):
             if q.geom_type == "LineString" and q.length > 1.2:
                 P = [q16(a) for a in q.coords]; wl += [(k, P[n:n + 200]) for n in range(0, len(P) - 1, 199)]
     out += struct.pack("<H", len(wl)) + b"".join(struct.pack("<BB", k, len(P)) + np.array(P, "<i2").tobytes() for k, P in wl)
+    if G.plan and bl: out += houses.block(kinds)
     return ij, zlib.compress(bytes(out), 9), ras
 
 
@@ -1278,7 +1289,7 @@ def doors(c, B, roads, sid):
 
 def told(cfg, name):  # the text part of a pack: colours, words, fronts and looks of shops, arrows on the asphalt
     p = f"{ROOT}/tools/cities/{name}.arrows.json"; a = json.load(open(p))["arrows"] if os.path.exists(p) else []
-    return "arrows=" * bool(a) + "".join(f"{x:.0f} {z:.0f} {d} {w};" for x, z, d, w in a) + "\n" * bool(a) + "".join(f"{k}={v}\n" for k, v in [*cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in cfg.get("palette", {}).items()), *(("word", f"{k}|{v}") for k, v in cfg.get("words", {}).items()), *(("front", front(k, v)) for k, v in cfg.get("fronts", {}).items()), *(("style", front(k, v)) for k, v in cfg.get("looks", {}).items()), *(("street_" + k, v) for k, v in cfg.get("look_streets", {}).items())])
+    return "arrows=" * bool(a) + "".join(f"{x:.0f} {z:.0f} {d} {w};" for x, z, d, w in a) + "\n" * bool(a) + "".join(f"{k}={v}\n" for k, v in [*cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in cfg.get("palette", {}).items()), *(("word", f"{k}|{v}") for k, v in cfg.get("words", {}).items()), *(("front", front(k, v)) for k, v in cfg.get("fronts", {}).items()), *(("style", front(k, v)) for k, v in cfg.get("looks", {}).items()), *(("street_" + k, v) for k, v in cfg.get("look_streets", {}).items()), *houses.told(cfg)])
 
 
 def retell(name):
@@ -1366,7 +1377,14 @@ def main():
     c.seats = {id(B[i]): v for i, v in seats.items()}
     say(sum(map(len, seats.values())), "shops on", len(seats), "buildings; without a place:", dict(lost))
     for_sale = homes.pick(c, B, roads, set(seats), HOUSE, rnd, [LineString([c.xy(*p) for p in l]) for k in ("fence", "hedge", "wall") for _, l in opened(name, k) if len(l) > 1], [Point(c.xy(*l[0])) for _, l in opened(name, "tree")])
-    driveways(B, roads, A); say("driveways")  # after the houses for sale: those have a garage of their own kind
+    c.plan = {}; known = houses.Known(name, c.xy, c.cfg); plan = {}
+    if known.ready:
+        some = [i for i, b in enumerate(B) if b[1] & 63 in (HOUSE, FLATS) and b[10] <= 0 and not b[7] and i not in seats and houses.plain(b[11])]
+        for i, r in zip(some, houses.plan(known, [(list(B[i][0].exterior.coords)[:-1], B[i][6], B[i][1] & 63, B[i][1] >> 6, B[i][4]) for i in some], CORES)):
+            if r: c.plan[id(B[i])] = r[0]; plan[i] = r[1]
+        houses.tally(list(plan.values())); say("kinds of houses")
+    for i, d in driveways(B, roads, A, plan).items(): c.plan[id(B[i])] = houses.moved(c.plan[id(B[i])], *d)
+    say("driveways")  # after the houses for sale: those have a garage of their own kind
     as_shown = {(q["tags"]["name"][:40]).upper(): s[1] if s else "" for q, s in zip(biz, shown) if "name" in q["tags"]}
     real = {shops.words_of(n) for m in made.values() for n in m[2]}
     def public(n):  # a name as it may be shown: no chain goes into the pack
@@ -1498,7 +1516,7 @@ def main():
             if n % 2000 == 1999: say(n + 1, "of", len(jobs))
     st = lambda s: struct.pack("<H", len(s.encode())) + s.encode()
     h = bytearray()
-    h += st(nm) + st(c.cfg.get("tag", "")) + st("Map data (c) OpenStreetMap contributors, ODbL. Places (c) Overture Maps Foundation, CDLA Permissive 2.0. Heights at railway bridges: Natural Resources Canada, contains information licensed under the Open Government Licence - Canada" + c.cfg.get("credit", ""))
+    h += st(nm) + st(c.cfg.get("tag", "")) + st("Map data (c) OpenStreetMap contributors, ODbL. Places (c) Overture Maps Foundation, CDLA Permissive 2.0. Heights at railway bridges and of houses: Natural Resources Canada, contains information licensed under the Open Government Licence - Canada" + c.cfg.get("credit", ""))
     t = (told(c.cfg, name) + bikes.text(roads)).encode(); h += struct.pack("<I", len(t)) + t  # grows with every front: more than 64 KB may come
     h += struct.pack("<H", len(L)) + b"".join(st(s) for s in L)
     h += struct.pack("<H", len(things)) + b"".join(struct.pack("<Hfffff", *q) for q in things)

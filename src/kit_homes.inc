@@ -186,23 +186,31 @@
     const vec2 r = (b - a) * (1 / w);
     const TownLook &k = gTown.looks[h.look];
     float x = w * .5f, car = 0;
-    if (h.kind == TB_HOUSE && !k.has("facade")) {
-      if (h.old())
-        x = oldHouse(h, k).door(w);
-      else {
-        const vec2 f = houseFront(h, w);
-        car = f.x, x = f.y;
+    if (h.plan.style) {
+      const auto &p = h.plan;
+      o = Home();
+      o.door = homeDoor(h, &o.side), o.in = {o.side.y, -o.side.x};
+      o.garage = p.gate != 255;
+      o.L = dot(o.door - (a + r * p.driveX), o.side) - HW + 3.15f;  // Homes::kerb() finds the middle of the drive by it
+    } else {
+      if (h.kind == TB_HOUSE && !k.has("facade")) {
+        if (h.old())
+          x = oldHouse(h, k).door(w);
+        else {
+          const vec2 f = houseFront(h, w);
+          car = f.x, x = f.y;
+        }
+      } else if (h.kind == TB_ROW) {  // between two shops: at the door of one E is for what it sells
+        int bays = std::max(1, (int)roundf(w / 7.2f));
+        for (auto &s : h.shop)
+          if (s.wall == h.main && s.bays) bays = s.bays;
+        x = bays > 1 ? w * (bays / 2) / bays : std::min(1.f, w * .15f);
       }
-    } else if (h.kind == TB_ROW) {  // between two shops: at the door of one E is for what it sells
-      int bays = std::max(1, (int)roundf(w / 7.2f));
-      for (auto &s : h.shop)
-        if (s.wall == h.main && s.bays) bays = s.bays;
-      x = bays > 1 ? w * (bays / 2) / bays : std::min(1.f, w * .15f);
+      o = Home();
+      o.door = a + r * x, o.side = r, o.in = {r.y, -r.x};
+      o.garage = car > 0, o.L = x - .7f - car * .5f - HW + 3.15f;  // Homes::kerb() finds the middle of the drive by it
     }
-    o = Home();
-    o.door = a + r * x, o.side = r, o.in = {r.y, -r.x};
     o.N = o.R = 0, o.up = h.base, o.floors = h.floors, o.seed = h.seed;
-    o.garage = car > 0, o.L = x - .7f - car * .5f - HW + 3.15f;  // Homes::kerb() finds the middle of the drive by it
     for (float d : {-1.1f, -2.6f}) {
       const vec3 q = o.at(d, 0, 0);
       const TownClass c = gTown.at(q.x, q.z);
