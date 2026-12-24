@@ -73,9 +73,15 @@ Re-check with `git fetch` before relying on these figures.
 ## Building and running
 
 - macOS: the `clang++` line in the README (Cocoa, OpenGL, CoreText,
-  CoreGraphics, AudioToolbox, zlib). Produces `./forest-city`, which Git ignores.
+  CoreGraphics, AudioToolbox, Security, zlib). Produces `./forest-city`, which Git ignores.
 - Linux: `make` / `make run`; `make dev` is a quicker `-O1` build in
   `build/dev/`.
+- Windows: `make -f windows/Makefile` with MinGW (Fedora `mingw64-*`), system
+  calls in `windows/`. No clips and no real radio there.
+- Packages to hand out, unsigned: `scripts/package-*.sh`, each with its
+  `read-me-*.txt`. Mac on a Mac, Linux on Ubuntu 22.04 with `CXX=clang++`.
+- `.github/workflows/build.yml` compiles Mac and Windows on GitHub's machines and
+  writes errors into annotations, which need no login to read.
 - `make check` runs the agent-context check and needs only `python3`.
   `pkg-config` is only called by the Linux link recipe, so the target works on
   macOS.
@@ -103,8 +109,15 @@ Re-check with `git fetch` before relying on these figures.
 
 ## Next step
 
-1. Drive the London bus by hand, and have it built on Linux.
-2. Decide how it goes to origin; see [open questions](open-questions.md), Q1.
+A first test version for friends on Windows, Mac and Linux; nothing new goes in
+until it is out (owner, 2026-12-24). After it, in this order, agreed the same day:
+
+1. Pick your own look: page in the menu for body, face, skin, hair, beard, glasses
+   and clothes (`struct Look`), seen by others online. Needs a new network version.
+2. Controller, then steering wheel, pedals and shifter with force feedback.
+   Gas and brake are on or off until then.
+3. More realistic people, everybody on the street included, without losing frames.
+4. Three screens and driver's view, then 3D. A headset or a 3D screen: not answered.
 
 ## Parked ideas
 

@@ -3,7 +3,7 @@
 set -e
 D=build/pack/Forest-City-Linux
 rm -rf "$D"; mkdir -p "$D/linux"
-make -j4 O=build/pack-linux BIN=build/pack-linux/forest-city CXXFLAGS="-O2 -march=x86-64-v2 -mtune=generic" LDFLAGS="-static-libstdc++ -static-libgcc" build/pack-linux/forest-city
+make -j4 CXX="${CXX:-g++}" O=build/pack-linux BIN=build/pack-linux/forest-city CXXFLAGS="-O2 -march=x86-64-v2 -mtune=generic" LDFLAGS="-static-libstdc++ -static-libgcc" build/pack-linux/forest-city
 cp build/pack-linux/forest-city "$D/"; strip "$D/forest-city"
 cp -r cities ads "$D/"; cp -r linux/fonts "$D/linux/"; cp LICENSE "$D/LICENSE.txt"
 cp scripts/read-me-linux.txt "$D/READ ME FIRST.txt"
