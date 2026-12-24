@@ -1030,10 +1030,11 @@ void main(){ float r=length(vQ),a,k=vK.x,sd=vK.y; vec3 c=vC.rgb;      // vapour 
 )GLSL";
 
 // Falling rain: streaks in a box that travels with the camera, placed from their number alone. They catch the light of lamps they fall past.
+// dry looks at a streak's lower end (.0008 of the roof map = 37 cm), else tails hang out of ceilings.
 static const char *VS_RAIN = R"GLSL(
 uniform mat4 uVP; uniform sampler2D uRoof; out vec2 vQ; out vec3 vC; 
 void main(){ int i=gl_VertexID/6,c=gl_VertexID%6; vec2 q=vec2(c==1||c==2||c==4?1.:-1.,c>1&&c!=3?1.:0.); float s=float(i); vec3 h=vec3(h11(s*.717+1.),h11(s*1.313+7.),h11(s*.531+3.)); const vec3 B=vec3(30.,16.,30.); vec3 v=vec3(-1.1,-8.6-1.6*h.x,.7); bool sn=uSeas.x>.5; if(sn) v=vec3(-.55,-1.05-.55*h.x,.30);
-  vec3 p=uCam+mod(h*B+v*uTime-uCam,B)-B*.5; vec4 t=uRainM*vec4(p,1.); vec2 u=t.xy*.5+.5; bool dry=min(u.x,u.y)>0.&&max(u.x,u.y)<1.&&texture(uRoof,u).r<t.z*.5+.5-.0005;
+  vec3 p=uCam+mod(h*B+v*uTime-uCam,B)-B*.5; vec4 t=uRainM*vec4(p,1.); vec2 u=t.xy*.5+.5; bool dry=min(u.x,u.y)>0.&&max(u.x,u.y)<1.&&texture(uRoof,u).r<t.z*.5+.5+(sn?.0001:.0008);
   vec3 e=p-uCam; float d=length(e); vec3 dir=normalize(v),sd=normalize(cross(dir,e)); float w=max(.0018,d*1.1/uRes.y),al=min(.0018/w*2.,1.)*smoothstep(15.,8.,d)*smoothstep(.8,3.5,d); vec3 l=uPal[8].rgb*.50+uSunCol*.05,sp=vec3(0.); lamps(p,vec3(0,1,0),vec3(0,1,0),1.,3.,l,sp); vC=min(l,vec3(.8))*al; vQ=vec2(q.x,q.y);
   if(sn){ p+=vec3(sin(uTime*1.1+s),0.,cos(uTime*.9+s*1.7))*.16; e=p-uCam; vec3 rt=normalize(vec3(-e.z,0.,e.x)),ut=normalize(cross(rt,e)); float z=.010+.010*h.y,m=max(z,d*1.5/uRes.y); al=min(z*z/(m*m)*1.6,1.)*smoothstep(15.,9.,d)*smoothstep(.4,1.4,d)*2.6; vC=min(l+uSunCol*.05,vec3(1.))*al; p+=(rt*q.x+ut*(q.y*2.-1.))*m; }
   else p+=sd*q.x*w+dir*(q.y*(.22+.16*h.x));
@@ -2903,8 +2904,8 @@ struct Renderer {
     while (l + 1 < LODS && LOD_SIZE[l + 1] <= size) l++;
     return l;
   }  // the coarsest level whose losses stay below this size
-  static void solidSides(int f, bool mirrored) {
-    if (f == FM_WALL || f == FM_GROUND) {
+  static void solidSides(int f, bool mirrored, bool both = false) {
+    if (!both && (f == FM_WALL || f == FM_GROUND)) {
       glEnable(GL_CULL_FACE);
       glFrontFace(mirrored ? GL_CW : GL_CCW);
     } else
@@ -3029,7 +3030,7 @@ struct Renderer {
     L.m[13] -= fmodf(o.y, tx);
     return mOrtho(-r, r, -r, r, 1, D * 2 + 60) * L;
   }
-  void cast(const mat4 &vp, bool still_, const std::vector<Batch> *moving, float fine) {
+  void cast(const mat4 &vp, bool still_, const std::vector<Batch> *moving, float fine, bool under = false) {  // under: undersides count too
     Cull cu(vp, false);
     static std::vector<const GpuMesh *> dy;
     dy = {&dyn};
@@ -3045,7 +3046,7 @@ struct Renderer {
         if (cut) p.f("uBare", gEnv.season == Env::WINTER ? 1.f : 0.f);
         for (int f : {(int)FM_BASE, (int)FM_WALL, (int)FM_RICH, (int)FM_CUT})
           if ((f == FM_CUT) == (cut == 1)) {
-            solidSides(f, false);
+            solidSides(f, false, under);
             play(f);
             if (k) play(*moving, f);
           }
@@ -3274,8 +3275,8 @@ struct Renderer {
       glBindFramebuffer(GL_FRAMEBUFFER, roofFb);
       glViewport(0, 0, 512, 512);
       glClear(GL_DEPTH_BUFFER_BIT);
-      cast(fr.rainM, true, nullptr, .6f);
-    }  // what shelters the ground from the rain
+      cast(fr.rainM, true, nullptr, .6f, true);
+    }  // what shelters from the rain. Tops of decks and lids are ground, which casts nothing: their undersides stand in for them
     stamp("shadows");
     glDisable(GL_POLYGON_OFFSET_FILL);
     glDisable(GL_DEPTH_CLAMP);

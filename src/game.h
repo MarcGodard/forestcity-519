@@ -67,6 +67,7 @@ struct Game {
   Moment clip;
   float hour0 = 0, rain0 = 0, wet0 = 0, fog0 = 0;
   bool again = false;  // the weather to come back to; again: the same moment is shown once more
+  const vec3 *begin = nullptr;  // for a film: the streets to load first. Not gTown.spawn, the spray shops and ramps stand around that
   // show is called between the stages with the share of the work that is done, so that the window can say something meanwhile.
   void init(const std::function<void(float)> &show = [](float) {}) {
     fitCars();
@@ -88,7 +89,8 @@ struct Game {
       buildBoard(b, Kit::tBoard);
       life.boardMesh.upload(m);
     }
-    W.stream(startAt(), {0, 0, 0}, true);
+    const vec3 at = begin ? *begin : startAt();
+    W.stream(at, {0, 0, 0}, true);
     show(.75f);
     cars.init();
     show(.85f);
@@ -102,7 +104,7 @@ struct Game {
     missions.init();
     show(.95f);
     snd.prepare();
-    sk8.respawn(startAt(), 0);
+    sk8.respawn(at, 0);
     sk8.fade = 1;
     sk8.animate();
     for (int i = 0; i < 4; i++) tick(false);

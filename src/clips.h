@@ -121,6 +121,7 @@ struct Lens {
   long n = -1;
   bool inside = false;
   View v;
+  long wall = 0;  // the second on the clocks: digital billboards go by it
 };  // the camera of the player at tick n. inside: at the wheel, which is no picture for others
 static std::vector<Lens> gLens;
 
@@ -155,6 +156,20 @@ struct ClipTape {
   static CastMember *actor(int slot) {
     return slot == 200 ? &deeds.lady : slot >= 100 && slot < 100 + DEF_N ? &missions.host[slot - 100] : slot >= 0 && slot < 8 ? &missions.act[slot] : nullptr;
   }
+  // Which ads hung where when Y was pressed. The second program is never online and would put up others.
+  struct Hung {
+    bool online = false;
+    int today = 0, key = -1;
+    std::vector<std::string> ad;  // the numbers below mean these: the list may have changed before a twin is made
+    struct At {
+      vec3 p;
+      int shown[4];
+    };
+    std::vector<At> at;
+    std::vector<std::pair<uint32_t, Ads::Bus>> bus;
+    std::vector<vec3> down;  // boards that lay on the ground before it begins
+  } hung;
+  static std::string adName(const Ads::Ad &a) { return a.id + "/" + a.place + "/" + a.file; }
   std::vector<Lens> lens;
   Replay cut;
   bool edited = false;
@@ -210,6 +225,12 @@ struct ClipTape {
     for (auto &q : house) tpod(v, q.id), tpod(v, q.hurt), tpod(v, q.at), tpod(v, q.down), tvec(v, q.hole);
     cast.resize(v.count(cast.size(), sizeof(Look)));
     for (auto &q : cast) tpod(v, q.slot), tpod(v, q.who), tpod(v, q.look), tvec(v, q.past);
+    tpod(v, hung.online), tpod(v, hung.today), tpod(v, hung.key);
+    hung.ad.resize(v.count(hung.ad.size(), 8));
+    for (auto &q : hung.ad) tstr(v, q);
+    tvec(v, hung.at), tvec(v, hung.down);
+    hung.bus.resize(v.count(hung.bus.size(), sizeof(Ads::Bus)));
+    for (auto &q : hung.bus) tpod(v, q.first), tpod(v, q.second);
     tvec(v, spout), tpod(v, me), tpod(v, faces), tvec(v, lens), tpod(v, edited);
     if (edited) {
       cut.shots.resize(v.count(cut.shots.size(), 60));
@@ -250,6 +271,15 @@ struct ClipTape {
       const Wreck w = gWrecks.of(id);
       house.push_back({id, w.hurt, w.at, w.down, w.hole});
     }
+    hung.online = ads.online, hung.today = ads.today, hung.key = ads.key;
+    for (auto &q : ads.all) hung.ad.push_back(adName(q));
+    for (auto &q : ads.spot) {
+      hung.at.push_back({q.p, {}});
+      std::copy(q.shown, q.shown + 4, hung.at.back().shown);
+    }
+    hung.bus.assign(ads.bus.begin(), ads.bus.end());
+    for (auto &q : ads.board)
+      if (q.down) hung.down.push_back(q.p), broken.push_back({PR_BB_FRAME + q.kind, -1e9f, q.p});
     spout = fx.spout;
     me = player.look;
     std::copy(police.faces, police.faces + 64, faces);
@@ -346,7 +376,29 @@ struct ClipTape {
       W.own.push_back({q.first, q.second, {}});
     }
     for (auto &q : house) gWrecks.all[q.id] = {q.hurt, q.at, q.down, q.hole};
-    if (const vec3 p = ((const Snap *)&data[tick[0].head])->pos; gTown.on) gTown.spawn = {p.x, 0, p.z};  // the only streets needed are these
+  }
+  void hang() const {  // the ads, as he saw them
+    ads.film = true;
+    ads.online = hung.online, ads.today = hung.today, ads.key = hung.key;
+    std::vector<int> is;  // number then, number now
+    for (auto &n : hung.ad) {
+      is.push_back(-1);
+      for (size_t i = 0; i < ads.all.size() && is.back() < 0; i++)
+        if (adName(ads.all[i]) == n) is.back() = (int)i;
+    }
+    const auto now = [&](int i) { return i >= 0 && i < (int)is.size() ? is[i] : -1; };
+    ads.spots();
+    for (size_t i = 0; i < ads.spot.size() && i < hung.at.size(); i++)
+      if (len(ads.spot[i].p - hung.at[i].p) < 1)
+        for (int k = 0; k < 4; k++) ads.spot[i].shown[k] = now(hung.at[i].shown[k]);
+    for (auto &q : hung.bus) {
+      Ads::Bus b = q.second;
+      for (int &i : b.ad) i = now(i);
+      b.key = ads.key, b.seen = 0;
+      ads.bus[q.first] = b;
+    }
+    for (auto &q : ads.board)
+      for (auto &p : hung.down) q.down |= len(q.p - p) < .1f;
   }
   // And after it: the recording takes the place of what has just begun.
   void after() const {
@@ -378,16 +430,21 @@ struct ClipTape {
     snd.notes = snd.told = (long)note.size();
     snd.music = music, snd.station = ST_OFF;  // the game's own tape at most, never a real station
     traffic.spot = spot;
+    hang();
     traffic.rec.assign(Traffic::FAR_N, {}), traffic.recT.assign(Traffic::FAR_N, -1e9f);
     traffic.recN = (long)rec.size();
     std::copy(rec.begin(), rec.end(), traffic.rec.begin()), std::copy(recT.begin(), recT.end(), traffic.recT.begin());
   }
-  static std::string standing(vec3 c) {  // for tests: how many cars are parked round here, how many of them at houses, and their numbers added up
+  static std::string standing(vec3 c) {  // for tests: how many cars are parked round here, how many of them at houses, their numbers added up, and the ads
     int n = 0, home = 0;
     uint32_t sum = 0;
     for (auto &k : traffic.spot)
       if (k.kind >= 0 && k.in && gTime - k.gone > 900 && len(flat(k.p - c)) < 200) n++, home += k.home, sum += k.id * 2654435761u;
-    return fmt("%d parked, %d at houses, sum %08x", n, home, sum);
+    std::string hung;  // and which ads hang round here
+    for (size_t i = 0; i < ads.spot.size(); i++)
+      if (len(flat(ads.spot[i].p - c)) < 300)
+        for (int k = 0; k < ads.spot[i].n; k++) hung += " " + (ads.spot[i].shown[k] < 0 ? "-" : ads.all[ads.spot[i].shown[k]].id);
+    return fmt("%d parked, %d at houses, sum %08x, ads%s:", n, home, sum, ads.online ? " online" : "") + hung;
   }
   // Props that lay on the ground, as their tiles come in.
   void fell() const {
@@ -601,18 +658,18 @@ struct Clips {
   long trickSeen = -1;
   void see(const View &v, bool inside) {  // the player's own camera, kept as long as the recording
     static long at = -1;
-    const long n = recd.count - 1;
+    const long n = recd.count - 1, wall = (long)time(nullptr);
     if (n < 0) return;
     if (gLens.empty()) gLens.resize(Recorder::CAP);
     const Lens was = at >= 0 ? gLens[at % Recorder::CAP] : Lens();
     if (n - at > 8 || n < at) at = n - 1;
     for (long i = std::max(at + 1, 0L); i < n; i++) {
       const float k = (float)(i - at) / (n - at);
-      Lens l{i, inside, v};
+      Lens l{i, inside, v, wall};
       if (was.n == at && len(was.v.eye - v.eye) < 4) l.v.eye = lerp(was.v.eye, v.eye, k), l.v.at = lerp(was.v.at, v.at, k), l.v.fov = lerp(was.v.fov, v.fov, k), l.v.keep = lerp(was.v.keep, v.keep, k);
       gLens[i % Recorder::CAP] = l;
     }
-    gLens[n % Recorder::CAP] = {n, inside, v};
+    gLens[n % Recorder::CAP] = {n, inside, v, wall};
     at = n;
   }
   // Something others would want to see: what the replay scores highly, and getting away from three stars or more.
