@@ -218,6 +218,7 @@ struct Net {
     SaveData d;
     const SaveData mine = running ? saves.take() : saves.held;
     const bool his = owner.empty() || owner == me, has = !save.empty() && Saves::parse(save, d);
+    if (his && !d.person.made()) d.person = mine.person;  // uploaded by a game from before there were any
     if (has ? !his || d.secs > mine.secs : !his) {
       if (mine.begun()) Saves::write(dir, "save.before.txt", Saves::text(mine));
       saves.held = has ? d : SaveData();

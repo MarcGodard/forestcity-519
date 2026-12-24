@@ -13,7 +13,7 @@
 //   home=i,k  into house i for sale, before its k-th bed or toilet
 //   notch=n  all weapons in his pockets, and the mouse wheel turned by n
 //   legend=k  clicks the switch of BlipIcon k on the open map; legend=k,1  drags the map and lets go there
-//   live=x,z,k  opens the map with the cursor there, k pixels a metre (h moves in)    lives  tells where he lives    title  back to the title    load=n  goes on from $GRIDLOCK_SAVES/n.txt    bye  takes leave of the server    rim=m,a  so far outside, at angle a, the circle round his home in which others do not see him    seen=0/1  the switch for that    burn  the last thing put is a wreck    lobby  the page of the menu    census  counts the dwellings one can move to
+//   live=x,z,k  opens the map with the cursor there, k pixels a metre (h moves in)    lives  tells where he lives    title  back to the title    load=n  goes on from $GRIDLOCK_SAVES/n.txt, load=n,1 as if his account had sent it    quit  the last word of the save file, as on the way out    bye  takes leave of the server    rim=m,a  so far outside, at angle a, the circle round his home in which others do not see him    seen=0/1  the switch for that    burn  the last thing put is a wreck    lobby  the page of the menu    census  counts the dwellings one can move to
 //   jail  arrests him    ruins  counts what is broken, once a second (give a span)
 //   gaps  tells of raised roads that do not meet the next one    pairs  of two lanes that go side by side over a junction: which cross each other or come too close; and how many of the city's arrows have found their lane
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
@@ -69,7 +69,7 @@
 //   clipwait  waits for them to be done and tells how long they took    clipnow  where he is, and the tick    clipquit  ends the program as the window does, while they are being made    lend=s  tells the address of the page for the phone and keeps it open for s seconds
 //   roll=v  he goes at v m/s on his board the way he faces    board  what the board does and lies on, ten times a second (give a span)
 //   ads=k  as if online (1) or not (0); ads=2 tells what hangs where and what was counted, ads=3 which billboards stand in a road, in something or before a wall
-//   press=k  a key by its place, text=me@example.test  types that, paste=...  the same in one go, click=k  the mouse on row k, 99 on Back: for the pages of the account    account  what they say, twice a second (give a span)
+//   press=k  a key by its place, text=me@example.test  types that, paste=...  the same in one go, click=k  the mouse on row k, k,c on its colour c, 99 on Back: for the pages of the account    account  what they say, twice a second (give a span)
 //   under=off,speed,kind  puts him in a low car (or that kind) 45 m before the nearest crossing with a wagon coming and drives so that its middle is off metres past his path when he is there, on the pedal all the time; tells how it went (give a span, one per take)
 //   snap  one picture at that moment and no others in this take; several make name_0.ppm, name_1.ppm    eye=x,y,z,yaw,pitch  the picture is taken from there, y above the ground, traffic takes it for his eyes (give a span)    lens=f  how wide, 1 is usual, less is closer (give a span)
 //   train=x,z,m,s,k  the clock goes on to when the next train (k: of kind k - 1 only) is m past x, z in s seconds from now
@@ -84,6 +84,7 @@
 //   trace  where he is and what the car does, every bit of it, sixty times a second: two builds that drive alike write the same (give a span)
 //   rain=k,w  (w: how wet it is, else as it rains)  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 //   stroll=v,side,ahead,up  the people of folk walk at v m/s and the camera goes with them, that far to their right and ahead; tells how far a planted foot slides (give a span)
+//   floor=v  whoever walks nearest is hit as by a car at v m/s, seen from the side
 //   person=n  the n-th surprise is his character (0: tells who he is)    page  opens the page CHARACTER from the game
 //   guests=n,first  n other players made up on the spot, in a row on either side of him, each read as from the line (give a span)
 struct Take {
@@ -163,7 +164,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints")
+      } else if (c.what != "log" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -607,7 +608,7 @@ struct Take {
       account.paste(c.text);
     } else if (c.what == "click") {
       for (auto &q : front.spots)
-        if (q.id == ((int)n[0] == 99 ? 99 : 300 + (int)n[0])) front.mouse = {q.x + q.w * .5f, q.y + q.h * .5f}, front.moved = front.click = true;
+        if (q.id == ((int)n[0] == 99 ? 99 : c.text.find(',') + 1 ? 1000 + 32 * (int)n[0] + (int)n[1] : 300 + (int)n[0])) front.mouse = {q.x + q.w * .5f, q.y + q.h * .5f}, front.moved = front.click = true;
     } else if (c.what == "type") {
       net.type();
       for (int k : {128 + 256, 4, 128, 34, 49, 44, 51, 128 + 256, 18, 128, 36}) k > 255 ? net.key(k - 256, true, nullptr) : net.key(k, k != 128, nullptr);  // Hi !
@@ -630,7 +631,11 @@ struct Take {
       if (f) fclose(f);
       SaveData d;
       fprintf(stderr, "load: %s\n", Saves::parse(t, d) ? "read" : "no save");
-      saves.held = d, saves.resume();
+      if (n[1] > 0) {
+        net.save = t, net.owner = net.me, net.choose(false);
+        fprintf(stderr, "account: %.0f s played, person %s\n", saves.held.secs, shopping.me.text().c_str());
+      } else
+        saves.held = d, saves.resume();
     } else if (c.what == "rim") {
       if (estate.rings.empty()) return;
       const vec3 m = estate.rings.back(), p = gTown.up(m + yawDir(n[1]) * (Homes::VEIL + n[0]) + vec3{0, CURB, 0});
@@ -647,7 +652,7 @@ struct Take {
         Rng r((uint32_t)n[0] * 7919);
         shopping.me.surprise(r), shopping.dress(0, 0);
       }
-      fprintf(stderr, "looks %08x person: %s outfit %d hair %d, worn top %d legs %.2f %.2f %.2f, hair %d, tall %.2f\n", print(player.look), shopping.me.text().c_str(), shopping.outfit, shopping.hair, player.look.topT, player.look.pants.x, player.look.pants.y, player.look.pants.z, player.look.hairT, player.look.scale);
+      fprintf(stderr, "looks %08x person: %s outfit %d hair %d, worn top %d legs %.2f %.2f %.2f, hair %d, tall %.2f, skirt %d skin %.3f %.3f %.3f trim %.3f %.3f %.3f\n", print(player.look), shopping.me.text().c_str(), shopping.outfit, shopping.hair, player.look.topT, player.look.pants.x, player.look.pants.y, player.look.pants.z, player.look.hairT, player.look.scale, player.look.skirt, player.look.skin.x, player.look.skin.y, player.look.skin.z, player.look.trim.x, player.look.trim.y, player.look.trim.z);
     } else if (c.what == "page") {
       game.mode = Game::PAUSE, front.openPause(), front.go(Front::PERSON);
     } else if (c.what == "guests") {
@@ -700,6 +705,19 @@ struct Take {
       fprintf(stderr, "census: houses %d (%d not), rows %d (%d not), flats %d (%d not), %d with no lane near; wakes at the usual place %d, nearer %d %d %d, on asphalt %d\n", n_[TB_HOUSE], no[TB_HOUSE], n_[TB_ROW], no[TB_ROW], n_[TB_FLATS], no[TB_FLATS], far_, step[0], step[1], step[2], step[3], step[4]);
     } else if (c.what == "title") {
       game.mode = Game::TITLE, front.title = true;
+    } else if (c.what == "floor") {
+      int k = -1;
+      for (int i = 0; i < NPC_N; i++)
+        if (const auto &q = life.npc[i]; q.on && q.mode == Life::M_WALK && q.rag < 0 && len(q.p - hero.p) < 60 && (k < 0 || len(q.p - hero.p) < len(life.npc[k].p - hero.p))) k = i;
+      if (k < 0) return;
+      const vec3 p = life.npc[k].p, f = yawDir(life.npc[k].yaw), side{-f.z, 0, f.x};
+      player.toFoot(p + side * 4.5f, atan2f(-side.z, -side.x));
+      mcam.yaw = cam.yaw = hero.yaw;
+      life.hit(k, p + vec3{0, .6f, 0}, f * n[0], .3f);
+      fprintf(stderr, "floor: %d at %.1f %.1f, limp %d\n", k, p.x, p.z, life.npc[k].rag);
+    } else if (c.what == "quit") {
+      saves.quit();
+      fprintf(stderr, "quit: %d writes, page %d, mode %d\n", saves.writes, (int)front.page, (int)game.mode);
     } else if (c.what == "legend") {
       for (auto &r : chart.rows)
         if (r.icon == (int)n[0]) chart.cur = {chart.rowX + 60, r.y}, chart.steer(0, {0, 0}, 0, 0, chart.cur, true, false, true, false);
