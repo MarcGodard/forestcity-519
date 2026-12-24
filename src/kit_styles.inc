@@ -92,7 +92,7 @@
   }
   void homeWindow(MB &m, const HomeStyle &q, float x, float y, float ww, float wh, float v, int cell, bool fine, bool brick, bool grand) {
     const float a = x - ww * .5f, b = x + ww * .5f;
-    const int lights = std::max(1, (int)ceilf(ww / 1.45f));
+    const int lights = fine ? std::max(1, (int)ceilf(ww / 1.45f)) : 1;
     if (fine) {
       m.st = S(q.trim, M_PLAIN, .6f);
       const float t = brick ? .07f : .11f;
@@ -132,15 +132,15 @@
     m.quad({x - g, y, z0}, {x + g, y, z0}, {x, y + rise, z0}, {x, y + rise, z0});
     m.st = S(trim, M_PLAIN, .7f);
     m.quad({x - G, e - .01f, z1}, {x + G, e - .01f, z1}, {x, y + rise - .03f, f - .01f}, {x, y + rise - .03f, f - .01f});  // seen from below: the soffit of the overhang, near enough
+    if (!fine) return;
     const float t = rake ? .24f : .16f;  // the board along the edge
     for (float s : {-1.f, 1.f}) {
       const vec3 p{x + s * G, e - .02f, f + .012f}, q{x, y + rise - .02f, f + .012f}, d{0, t, 0};
       s < 0 ? m.quad(p - d, q - d, q, p) : m.quad(q - d, p - d, p, q);
     }
-    (void)fine;
   }
   // Plain and hipped roofs over a box; along: the ridge runs along x.
-  void homeRoof(const mat4 &X, float x0, float x1, float z0, float z1, float y, float rise, float ov, int form, Finish roof, Finish end, unsigned trim, int shut = 0) {  // shut: 1 the low end, 2 the high one lies in another roof
+  void homeRoof(const mat4 &X, float x0, float x1, float z0, float z1, float y, float rise, float ov, int form, Finish roof, Finish end, unsigned trim, int shut, bool fine) {  // shut: 1 the low end, 2 the high one lies in another roof
     MB m = mb();
     m.X = X;
     const bool across = form == 1 || (form == 2 && z1 - z0 > x1 - x0);
@@ -164,14 +164,14 @@
       m.st = S(trim, M_PLAIN, .7f);
       for (float s : {1.f, -1.f})  // boards along both edges
         for (float g : {1.f, -1.f}) {
-          if (shut & (s > 0 ? 2 : 1)) continue;
+          if (shut & (s > 0 ? 2 : 1) || (!fine && s * (across ? 1 : 0) < 0)) continue;
           const float p = s > 0 ? P1 + .012f : P0 - .012f;
           const vec3 a = v(p, e - .02f, c + g * (Q1 - c)), t = v(p, y + rise - .02f, c), d{0, .16f, 0};
           (s * g > 0) != across ? m.quad(a - d, t - d, t, a) : m.quad(t - d, a - d, a, t);
         }
     }
     m.st = S(trim, M_PLAIN, .8f);  // gutter boards, and what is under the eaves
-    for (int s = 0; s < 2; s++) {
+    for (int s = 0; s < 2 && fine; s++) {
       const float q = s ? Q0 : Q1;
       const vec3 a = v(P0, e - .15f, q), b = v(P1, e - .15f, q), u{0, .16f, 0};
       (s == 0) != across ? m.quad(a, b, b + u, a + u) : m.quad(b, a, a + u, b + u);
@@ -223,12 +223,12 @@
         const float p = lerp(a + .24f, b - .24f, (float)i / k);
         if (piers || stoneFoot) m.st = base, m.bbox({p - .22f, y, d - .46f}, {p + .22f, y + .95f, d - .02f}, 4);
         m.st = trim;
-        m.bbox({p - t, y + (piers || stoneFoot ? .95f : 0), d - .24f - t}, {p + t, top, d - .24f + t}, 12);
+        m.bbox({p - t, y + (piers || stoneFoot ? .95f : 0), d - .24f - t}, {p + t, top, d - .24f + t}, fine ? 12 : 12 | 16);
         if (fine && !(kind == "posts" || kind == "arch" || kind == "over") && i < k) {  // a rail, open where one comes up
           const float e = lerp(a + .24f, b - .24f, (i + 1.f) / k);
           if (x > p && x < e) continue;
           for (float h : {.16f, .82f}) m.bbox({p, y + h, d - .27f}, {e, y + h + .07f, d - .21f}, 0);
-          for (float z = p + .28f; z < e - .1f; z += .28f) m.bbox({z - .02f, y + .23f, d - .26f}, {z + .02f, y + .82f, d - .22f}, 12);
+          for (float z = p + .36f; z < e - .15f; z += .36f) m.quad({z - .025f, y + .23f, d - .23f}, {z + .025f, y + .23f, d - .23f}, {z + .025f, y + .82f, d - .23f}, {z - .025f, y + .82f, d - .23f});
         }
       }
       m.st = trim;
@@ -557,7 +557,7 @@
       }
       const float half = c.form == 1 ? (c.x1 - c.x0) * .5f : c.form == 0 ? (c.z1 - c.z0) * .5f : std::min(c.x1 - c.x0, c.z1 - c.z0) * .5f;
       const float rise = std::max(.35f, std::min(c.rise, half * 1.35f));
-      homeRoof(X, c.x0, c.x1, c.z0, c.z1, c.eave, rise, std::min(ov, half * .5f), c.form, q.roof, gable, q.trim, shut);
+      homeRoof(X, c.x0, c.x1, c.z0, c.z1, c.eave, rise, std::min(ov, half * .5f), c.form, q.roof, gable, q.trim, shut, fine);
       const float pitch = rise / std::max(.4f, half);
       const bool faces = c.z1 > B.z1 - .3f;
       if (c.form == 1 && faces && c.x1 - c.x0 > 3) {  // the gable over the street
