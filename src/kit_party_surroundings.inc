@@ -336,6 +336,11 @@
         solid(SOL_CYL, {0, 0, 0}, {.05f, 0, .05f}, 0, 0, 3, 3, SF_METAL, true);
         break;
       }
+      case PR_BB_FRAME:
+      case PR_BB_POLE:
+      case PR_BB_DIGITAL:
+        boardProp(k);
+        break;
       case PR_PRICE:
         for (float x : {-.8f, .8f}) solid(SOL_CYL, {x, 0, 0}, {.1f, 0, .1f}, 0, -.3f, 6.2f, 6.2f, SF_METAL, true);
         solid(SOL_BOX, {0, 0, 0}, {1.05f, 0, .14f}, 0, 3.3f, 6.3f, 6.3f, SF_METAL, true);

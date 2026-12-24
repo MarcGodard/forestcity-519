@@ -17,7 +17,7 @@
 //   keep=v  steers his vehicle along its lane by the keys, at v m/s (give a span)
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h)
-//   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it), -10 price of petrol, -11 plaza sign
+//   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it), -10 price of petrol, -11 plaza sign, -12 billboard on a frame, -13 on a mast, -14 a screen
 //   geese=m, squirrel=m  so far before the nearest one, facing it
 //   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
 //   deeds  what the good deeds are doing, twice a second (give a span)
@@ -58,6 +58,7 @@
 //   crush=m  pushes the roof over the driver in so far
 //   clipwait  waits for them to be done and tells how long they took    clipnow  where he is, and the tick    clipquit  ends the program as the window does, while they are being made    lend=s  tells the address of the page for the phone and keeps it open for s seconds
 //   roll=v  he goes at v m/s on his board the way he faces    board  what the board does and lies on, ten times a second (give a span)
+//   ads=k  as if online (1) or not (0); ads=2 tells what hangs where and what was counted, ads=3 which billboards stand in a road, in something or before a wall
 //   press=k  a key by its place, text=me@example.test  types that, paste=...  the same in one go, click=k  the mouse on row k, 99 on Back: for the pages of the account    account  what they say, twice a second (give a span)
 //   under=off,speed,kind  puts him in a low car (or that kind) 45 m before the nearest crossing with a wagon coming and drives so that its middle is off metres past his path when he is there, on the pedal all the time; tells how it went (give a span, one per take)
 //   from=ahead,right,up  the picture is taken from there, looking at him (give a span)
@@ -733,7 +734,7 @@ struct Take {
       if (n[0] < 3)
         for (size_t i = 0; i < ::W.props.size(); i++) {
           const Prop &q = ::W.props[i];
-          if (q.broken || !(n[0] < 0 ? q.kind == (n[0] < -10 ? (q.kind == PR_BOARD_S ? PR_BOARD_S : PR_BOARD) : n[0] < -9 ? PR_PRICE : n[0] < -8 ? PR_MAILBOX : n[0] < -7 ? PR_BIKERACK : n[0] < -6 ? PR_PUMP : n[0] < -5 ? PR_FENCE : n[0] < -4 ? PR_LAWNSIGN : n[0] < -3 ? PR_SIGNAL : n[0] < -2 ? PR_NAMEPOST : n[0] < -1 ? PR_SHELTER : PR_BUSPOLE) : n[0] < 1 ? q.kind >= PR_TREE_A && q.kind <= PR_TREE_C : n[0] < 2 ? q.kind >= PR_YARD && q.kind <= PR_YARD_END : q.kind >= PR_BIG && q.kind <= PR_BIG_END)) continue;
+          if (q.broken || !(n[0] < 0 ? q.kind == (n[0] < -13 ? PR_BB_DIGITAL : n[0] < -12 ? PR_BB_POLE : n[0] < -11 ? PR_BB_FRAME : n[0] < -10 ? (q.kind == PR_BOARD_S ? PR_BOARD_S : PR_BOARD) : n[0] < -9 ? PR_PRICE : n[0] < -8 ? PR_MAILBOX : n[0] < -7 ? PR_BIKERACK : n[0] < -6 ? PR_PUMP : n[0] < -5 ? PR_FENCE : n[0] < -4 ? PR_LAWNSIGN : n[0] < -3 ? PR_SIGNAL : n[0] < -2 ? PR_NAMEPOST : n[0] < -1 ? PR_SHELTER : PR_BUSPOLE) : n[0] < 1 ? q.kind >= PR_TREE_A && q.kind <= PR_TREE_C : n[0] < 2 ? q.kind >= PR_YARD && q.kind <= PR_YARD_END : q.kind >= PR_BIG && q.kind <= PR_BIG_END)) continue;
           if (const float d = len(q.p - hero.p); d < bd && d > 4) bd = d, best = (int)i;
         }
       if (best >= 0 && n[0] < -7 && n[0] > -9.5f) {
@@ -819,6 +820,30 @@ struct Take {
         const vec2 q = mid(*b);
         player.toFoot(onLand({q.x, gTown.lift(q.x, q.y) + 1, q.y}), atan2f(b->v.y, b->v.x));
         mcam.yaw = cam.yaw = hero.yaw;
+      }
+    } else if (c.what == "ads") {
+      if (n[0] == 2) ads.list();
+      if (n[0] < 2) ads.force = (int)n[0];
+      for (size_t i = 0; n[0] == 3 && i < ads.board.size(); i++) {
+        const Ads::Board &b = ads.board[i];
+        const vec3 f = yawDir(b.yaw), u{-f.z, 0, f.x};
+        const float w = (b.kind ? Kit::MW : Kit::BW) * .5f + .1f, y = b.kind ? Kit::MY : Kit::BY;
+        ::W.stream(b.p, {0, 0, 0}, true);
+        std::string bad;
+        for (float o : {-2.5f, -.85f, 0.f, .85f, 2.5f})
+          if (b.kind ? o == 0 : o != 0)
+            if (const vec3 p = b.p + u * o; Town::low(gTown.at(p.x, p.z)) ? gTown.at(p.x, p.z) != TC_LOT && gTown.at(p.x, p.z) != TC_GRAVEL : gTown.at(p.x, p.z) == TC_WATER) bad += fmt(" post %.1f on ground %d;", o, (int)gTown.at(p.x, p.z));
+        for (float o : {-w, w})
+          if (const vec3 p = b.p + u * o; gTown.at(p.x, p.z) == TC_ROAD) bad += fmt(" end %.1f over a road;", o);
+        for (int s = 0; s < b.faces; s++) {
+          float near_ = 99;
+          for (float o : {-w, -w * .5f, 0.f, w * .5f, w}) near_ = std::min(near_, ::W.ray(b.p + u * o + f * (s ? -.5f : .5f) + vec3{0, y + 1.5f, 0}, f * (s ? -1.f : 1.f), 30));
+          if (near_ < 12) bad += fmt(" face %d has a wall %.1f m before it;", s, near_ + .5f);
+        }
+        if (b.gone) bad += " NO ROOM;";
+        for (auto &q : ::W.props)
+          if (const vec3 d = flat(q.p - b.p); !q.broken && q.kind < PR_COUNT && PROPS[q.kind].h > y && !(Kit::isBoard(q.kind) && len(d) < .5f) && fabsf(dot(d, f)) < .9f && fabsf(dot(d, u)) < w + .2f) bad += fmt(" %s in it;", PROPS[q.kind].name);
+        if (!bad.empty()) fprintf(stderr, "board %s:%s\n", b.name.c_str(), bad.c_str());
       }
     } else if (c.what == "clear") {
       for (auto &o : cars.v)
