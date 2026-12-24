@@ -122,7 +122,7 @@ struct TownTile {
   };
   std::vector<Fence> fence;
   // From the city's own maps. known: it has drawn this piece of town, so nothing is to be made up here.
-  enum { FX_LAMP, FX_POSTTOP, FX_HYDRANT, FX_POLE, FX_POLELAMP, FX_STOP, FX_YIELD, FX_MAIL, FX_RACK, FX_BENCH, FX_TRASH, FX_PHONE, FX_LAMP2, FX_BOARD, FX_BOARD2, FX_LOTLIGHT, FX_N };
+  enum { FX_LAMP, FX_POSTTOP, FX_HYDRANT, FX_POLE, FX_POLELAMP, FX_STOP, FX_YIELD, FX_MAIL, FX_RACK, FX_BENCH, FX_TRASH, FX_PHONE, FX_LAMP2, FX_BOARD, FX_BOARD2, FX_LOTLIGHT, FX_N, FX_SIGN = 16, FX_SIGN_END = 31 };  // from FX_SIGN on: faces of Kit::SignFace, out of tools/city_signs.py
   struct Fixed {
     vec2 p;
     float yaw;

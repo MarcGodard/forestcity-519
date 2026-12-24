@@ -771,6 +771,7 @@ struct World {
     LawSigns::paint();
     Kit::townSigns();
     ads.paint();
+    if (gTown.on) Kit::paintSigns();
     paintBikes();
     paintPlaces();
     gAtlas.finish();

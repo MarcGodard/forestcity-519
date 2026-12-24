@@ -115,6 +115,12 @@ Construction sites at random places (2026-12-23): later. Until then real road wo
 left out of the map, which shows the finished road. Aerial photos of real ones are kept
 for inspiration in `citydata/london-on/construction/` (not in git), with an `index.txt`.
 
+## Accounts in the game
+
+MULTIPLAYER creates an account and signs in without the browser (`src/account.h`), tried
+only against a stand-in for the website. Needs the server with the message `account`; an
+older one sends the player to the browser. The macOS side (typing, CMD V) was never built.
+
 ## The second city
 
 Far off: the owner wants London to be amazing before any other city is made, so no

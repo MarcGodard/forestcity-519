@@ -258,6 +258,7 @@ enum PropKind {
   PR_SHUT,
   PR_BARRIER,
   PR_BARRIER_OLD,
+  PR_ROADSIGN,  // any of the signs of kit_signs.inc: which one is its tag
   PR_PRICE,   // what a litre costs, on two steel posts: all of it hangs on the tag, as with the two below
   PR_BOARD,   // the shops of a plaza, on posts at the road
   PR_BOARD_S,
@@ -285,7 +286,7 @@ struct PropDef {
   float mass, r, h;
   bool solid;
 };  // mass in kg; 0 = will not move. r, h: rough radius and height
-static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"SIGNAL", 120, .14f, 5, true},     {"HYDRANT", 80, .2f, .8f, true},
+static constexpr PropDef PROPS[] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"SIGNAL", 120, .14f, 5, true},     {"HYDRANT", 80, .2f, .8f, true},
                                         {"MAILBOX", 70, .3f, 1.3f, true},    {"NEWS BOX", 28, .28f, 1.1f, true}, {"TRASH CAN", 18, .33f, .95f, true},
                                         {"PAY PHONE", 60, .4f, 2.1f, true},  {"METER", 14, .08f, 1.4f, true},    {"CONE", 3, .18f, .7f, true},
                                         {"BARRICADE", 12, .6f, 1.1f, true},  {"BENCH", 55, .9f, .9f, true},      {"TREE", 170, .2f, 7, true},
@@ -313,8 +314,18 @@ static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"S
                                         {"TREE", 900, .2f, 13, true}, {"TREE", 110, .12f, 6, true}, {"TREE", 60, .1f, 4, true}, {"LIGHT POLE", 130, .3f, 9, true}, {"DRUM", 9, .29f, 1, true},
                                         {"ROAD SIGN", 14, .05f, 2.8f, true}, {"ROAD SIGN", 14, .05f, 2.8f, true}, {"ROAD SIGN", 14, .05f, 2.8f, true}, {"ROAD SIGN", 14, .05f, 2.8f, true},
                                         {"ROAD SIGN", 16, .9f, 2.2f, true}, {"BARRICADE", 12, 1.2f, 1.7f, true}, {"BARRICADE", 10, 1.2f, 1.5f, true},
-                                        {"PRICE SIGN", 420, 1, 6.3f, true}, {"PLAZA SIGN", 520, 1.5f, 5.5f, true}, {"PLAZA SIGN", 260, .85f, 3, true},
+                                        {"ROAD SIGN", 14, .05f, 2.7f, true}, {"PRICE SIGN", 420, 1, 6.3f, true}, {"PLAZA SIGN", 520, 1.5f, 5.5f, true}, {"PLAZA SIGN", 260, .85f, 3, true},
                                         {"BILLBOARD", 900, 2.6f, 5.9f, true}, {"BILLBOARD", 5200, .9f, 9.4f, true}, {"BILLBOARD", 6000, .9f, 9.4f, true}};
+
+static constexpr bool propIs(int kind, const char *name) {
+  const char *a = PROPS[kind].name;
+  while (*a && *a == *name) a++, name++;
+  return *a == *name;
+}
+static_assert(sizeof PROPS / sizeof *PROPS == PR_COUNT, "one row for each kind of prop");
+static_assert(propIs(PR_TOLLARM, "TOLL ARM") && propIs(PR_BRICKS, "BRICKS") && propIs(PR_NET, "NET") && propIs(PR_DRUM, "DRUM") && propIs(PR_PRICE, "PRICE SIGN") && propIs(PR_BOARD_S, "PLAZA SIGN") &&
+                  propIs(PR_BB_FRAME, "BILLBOARD") && propIs(PR_BB_DIGITAL, "BILLBOARD"),
+              "PROPS goes in the order of PropKind");
 
 struct Kit {
   Mesh mesh, glass;
@@ -517,6 +528,8 @@ struct Kit {
 #include "kit_river_bridge.inc"
 #include "kit_jersey.inc"
 #include "kit_town.inc"
+#include "kit_yards.inc"
+#include "kit_signs.inc"
 #include "kit_landmarks.inc"
 #include "kit_rail.inc"
 #include "kit_plant.inc"

@@ -320,6 +320,9 @@
       case PR_BARRIER_OLD:
         deadEndProp(k);
         break;
+      case PR_ROADSIGN:
+        signProto();
+        break;
       case PR_SAWHORSE:
         sawhorse(0, 0, 0);
         break;

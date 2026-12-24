@@ -251,12 +251,12 @@ struct Saves {
     d.mend();
     return known >= 3;
   }
-  static bool write(const std::string &dir, const char *name, const std::string &s) {
+  static bool write(const std::string &dir, const char *name, const std::string &s, int mode = 0644) {
     if (dir.empty()) return false;
     for (size_t i = 1; i <= dir.size(); i++)
       if (i == dir.size() || dir[i] == '/') mkdir(dir.substr(0, i).c_str(), 0755);
     const std::string to = dir + "/" + name, tmp = to + "." + std::to_string(getpid());
-    const int f = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    const int f = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, mode);
     if (f < 0) return false;
     size_t n = 0;
     while (n < s.size()) {

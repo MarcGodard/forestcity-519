@@ -4345,7 +4345,7 @@ struct Traffic {
   static const int AG = 560, KEEP = 14,
                    FAR_N = 30 * 29;  // agents; slots of `cars` left to others; far records kept, 30 a second for as long as a replay can reach back
   static constexpr float SIGHT = 300, GONE = 330, INF = 1e9f;
-  static const uint32_t PARKED = 0x40000000;               // agents appear in the open no nearer than SIGHT; PARKED + index is the gen of a parked car
+  static const uint32_t PARKED = 0x40000000, HOMES = 0x20000000;               // agents appear in the open no nearer than SIGHT; from PARKED on it is the gen of a parked car, from PARKED + HOMES on of one at a house
   enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK };         // on the lane; knocked off it, physics has the car; steering back to it
   enum Halt : uint8_t { H_NONE, H_BUS, H_FARE, H_GOODS, H_LEAVE };  // bus stop; a cab letting somebody in or out; a van double-parked with its hazards on
   struct Agent {
@@ -4408,9 +4408,12 @@ struct Traffic {
   struct Spot {
     vec3 p;
     float yaw = 0;
+    uint32_t id = 0;  // gen of its car: from PARKED on. The same in every game, as a wreck goes to the other players by it
     int8_t kind = -1;
     bool locked = false, medic = false;
     uint8_t lot = 0;  // on a parking lot: how full it has to be for this one to be taken, of 255. 0: somebody lives here
+    bool home = false, in = true;  // home: on a driveway, and lot goes by who is at home. in: whether it stands there now; changes only out of sight
+    uint32_t met = 0;              // the last round in which it was near
     vec3 col;
     int car = -1;
     float gone = -INF;
@@ -4441,6 +4444,16 @@ struct Traffic {
   std::vector<Spot> spot;
   std::vector<std::vector<int>> spotBin;
   void townSpots();
+  std::vector<uint8_t> drove;  // tiles whose driveways are in spot
+  uint32_t round = 0;
+  float fullAt = -1;  // hour of the last look at who is in
+  static int8_t anyCar(Rng &q);
+  void bin(int i) { spotBin[((int)floorf(spot[i].p.x / 40) & 63) * 64 + ((int)floorf(spot[i].p.z / 40) & 63)].push_back(i); }
+  bool wanted(const Spot &k) const;
+  bool occupied(const Spot &k) const;
+  vec3 ride{1e9f, 0, 0};  // where what the player owns waits for him: nobody else parks there
+  bool driveways(vec3 c);
+  void homeCars(int a, int b, std::vector<Spot> &out);
   std::vector<Act> act;
   std::vector<Ask> asks;
   std::vector<int> ord, near_;
