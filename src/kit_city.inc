@@ -1565,16 +1565,19 @@
                          room[] = {0,  2, 8, 8,  2, 2,  11, 4,  3, 10, 11,
                                    10, 0, 9, 13, 7, 12, 13, 11, 10};  // per trade: the neon word, and the interior M_SHOPWIN draws (0 4 10 11 shelves, 2 8
                                                                       // food, 3 screens, 7 washers, 9 13 desks, 12 barber)
-    const char *const kd = shopNow && strchr("im", s.trade) ? nullptr : strchr(kinds, s.trade);
+    const Town::Shop *const of = shopNow ? shopNow : wornOf;
+    const char trade = of && !shopNow ? shopLook(*of).trade : s.trade;
+    const char *const kd = of && strchr("im", trade) ? nullptr : strchr(kinds, trade);
     const int tr = (int)((kd ? kd : strchr(kinds, 'o')) - kinds);  // a library in a plaza, or a trade this version does not know
-    float sw = std::min(w - .5f, sh * 8), u0 = (float)r.i(4),
-          u = (room[tr] + 14 * (s.trade == 'b'                      ? 3
-                                : strchr("rpyg", s.trade) && u0 > 2 ? s.trade == 'r'
-                                                                    : u0)) *
+    float sw = std::min(w - .5f, sh * 8), u0 = (float)r.i(4);
+    if (of && worn.own && worn.own->has("all")) u0 = (float)(of->name * 7919u >> 5 & 3);  // seen from two streets, see round() in townBlock()
+    float u = (room[tr] + 14 * (trade == 'b'                      ? 3
+                                : strchr("rpyg", trade) && u0 > 2 ? trade == 'r'
+                                                                  : u0)) *
                   25.2f +
               r.r(2.7f, 12);  // the same trade comes in four kinds: a bar has bottles, a restaurant tables or a kitchen
     if (gTown.on)
-      if (const float q = windowRoom(shopNow, (int)u0); q >= 0) u = q + fmodf(u, 25.2f);
+      if (const float q = windowRoom(of, (int)u0); q >= 0) u = q + fmodf(u, 25.2f);
     if (gTown.on && (worn.own || worn.set)) return groundFloor(m, x0, w, G, shopNow ? wornLook(s, shopNow->trade < 'a') : s, !shopNow, trim, seed, u, s.trade == 'n' && strstr(s.name, "NAIL") ? 18 : neon[tr], worn, wornSide);
     if (farView) {
       m.st = S(0xffffff, M_SHOPWIN, .1f);

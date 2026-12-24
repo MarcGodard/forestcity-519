@@ -109,6 +109,7 @@
   }
   Dress worn{};  // of the shop front being built
   bool wornSide = false, wornBrick = false;
+  const Town::Shop *wornOf = nullptr;  // on such a side: whose shop is behind it
   unsigned wornWall = 0;  // of the house
   static Finish groundMat(const std::string &s, unsigned c) {
     return s == "brick" ? S(c, M_BRICK, .9f, 0, .5f) : s == "metal" ? S(c, M_METAL, .45f, 0, .25f) : s == "plain" ? S(c, M_PLAIN, .8f) : s == "wood" ? S(c, M_WOOD, .75f) : S(c, M_STONE, .85f, 0, .5f);

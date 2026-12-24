@@ -1411,9 +1411,12 @@
           wornBrick = wallOf(l).mat == M_BRICK;
           if (whole(i) && worn.set) lo.G = total;
           wornSide = corner != nullptr;
+          wornOf = nullptr;
+          for (auto &q : h.shop)
+            if (corner && !wornOf && gTown.front(q.name) == corner) wornOf = &q;
           if (farView && (mods[k].kind != MD_SHOP || (!worn.own && !worn.set))) m.st = wallOf(l), flatWall(m, x0, x1, dy, l.G + dy);
           module(low_, lo, mods[k], h.seed + (int)(i * 13 + k), 3.4f);
-          shopNow = nullptr;
+          shopNow = wornOf = nullptr;
           if (fine && !(whole(i) && worn.set))
             if (const std::string c = worn.get("gcor"); c != "none") {
               m.st = S(!c.empty() ? (unsigned)strtoul(c.c_str(), nullptr, 16) : own_ ? own_->ink("cor", l.trim) : l.trim, M_STONE, .7f, 0, 1);
