@@ -3787,7 +3787,7 @@ void Police::drive(int i, float dt) {
             : hv > 10 && m.law     ? 145
                                    : 215) ||
        !tileReady(c.p) ||
-       ((m.task == Squad::BLOCK ? m.t > 60 : m.crew == 0 || dead || m.task == Squad::LEAVE || (m.law && m.foe < 0 && m.task != Squad::STOP && !hero.stars())) && d > 70)) &&
+       ((m.task == Squad::BLOCK ? m.t > 60 : m.crew == 0 || dead || m.task == Squad::LEAVE || (m.law && m.foe < 0 && m.task != Squad::STOP && !hero.stars())) && d > (hero.stars() ? 70 : 30))) &&
       ::unseen(c.p, 60)) {
     for (auto &n : a)
       if (n.on && n.unit == i) n.unit = -1;
@@ -3943,11 +3943,11 @@ void Police::drive(int i, float dt) {
   }
   if (m.task == Squad::CROOK) {
     m.still = v < 1.5f ? m.still + dt : 0;
-    if (m.still > 4 || (m.t > 40 && m.still > .5f)) {
+    if (m.still > 7 || (m.t > 40 && m.still > 1)) {
       getOut(i);
       m.on = false;
       c.mission = false;
-      traffic.stray.push_back({m.car, m.gen, gTime});
+      traffic.stray.push_back({m.car, m.gen, gTime, true});
       return;
     }
     if ((m.toT -= dt) <= 0 || len(flat(c.p - m.to)) < 40) {
@@ -3960,13 +3960,20 @@ void Police::drive(int i, float dt) {
         m.to = gMap.at(l, gMap.lane[l].len * .5f);
       }
     }
+    m.pilot.care = Pilot::CLIPS;
     c.in = m.pilot.drive(c, m.to, {0, 0, 0}, 25, true, dt);
     return;
   }
   if (m.foe >= 0) {
     const Vehicle &f = cars.v[m.foe];
-    if (!f.on || (m.law && st > 0)) {
+    if (!f.on || (m.law && st > 0) || len(f.p - c.p) > 170) {  // the last: he has lost him
       m.foe = -1;
+      m.pilot.care = Pilot::SHOVES;
+      return;
+    }
+    if (f.driver == DR_GANG && len(f.v) < 2.5f && len(f.p - c.p) < 16 && v < 9) {  // has him: waits behind to see what he does
+      c.in = VehCtl();
+      c.in.brk = 1;
       return;
     }
     if (f.driver != DR_GANG) {
@@ -3982,6 +3989,7 @@ void Police::drive(int i, float dt) {
     }
     m.pilot.way = Pilot::BEHIND;
     m.pilot.prey = m.foe;
+    m.pilot.care = Pilot::MINDS;
     c.in = m.pilot.drive(c, f.p, f.v, 27, true, dt);
     return;
   }
@@ -4188,6 +4196,8 @@ void Police::crooks() {
   if (room() < 6 || !spot(80, 135, 0, p, yaw)) return;
   vec3 f = yawDir(yaw), b = p - f * 17.f;
   if (cars.nearest(b, 5) >= 0 || !tileReady(b) || !::unseen(b, 60)) return;
+  for (float s = 12; s < 60; s += 12)  // not into a queue
+    if (const int q = cars.nearest(p + f * s, 7); q >= 0 && len(cars.v[q].v) < 3) return;
   static const int K[] = {VK_MUSCLE, VK_SEDAN, VK_SPORT, VK_VAN};
   int i = unit(K[r.i(4)], p, yaw, 2, Squad::CROOK);
   if (i < 0) return;

@@ -251,7 +251,8 @@ struct Pilot {
   }  // again: seconds until it may look for another way; stuck: seconds without getting anywhere; back: seconds of reversing left
   std::vector<float> lim, lo, hi;
   vec3 to, from;
-  int way = GO, prey = -1, jams = 0, shape = 0;
+  enum Care { SHOVES, CLIPS, MINDS };  // one in a hurry and what is in his way: pushes through; brakes for it, though late and close; keeps clear of it and slows down for a red light
+  int way = GO, prey = -1, jams = 0, shape = 0, care = SHOVES;
   float side = 1, off = 0, frac = 0, hold = 99, think = 0, swerve = 0, vt = 0, stop = 1e9f, gone = 0, wall = 0;
   bool direct = false, warp = true, arrived = false, shut = false;
   vec3 fork;
@@ -515,13 +516,13 @@ struct Pilot {
     static vec3 bp[32], bn[32];
     int n = 0, m = 0;
     vec3 f = c.fwd();
-    const float far = clampf(v * (!rude ? 2.2f : q.two ? 2.1f : 1.6f) + 7, 10, 66), S = std::max(1.8f, far / 30), s0 = q.half * .6f;
+    const float far = clampf(v * (!rude ? 2.2f : q.two || care ? 2.1f : 1.6f) + 7, 10, 66), S = std::max(1.8f, far / 30), s0 = q.half * .6f;
     for (float s = s0; s < far && m < 32; s += S) {
       bp[m] = line(c, s, bn[m]);
       m++;
     }
     auto see = [&](vec3 p, vec3 w, float r, bool man) {
-      const float R = r + q.wide + (man ? .35f : q.two ? .55f : .28f);
+      const float R = r + q.wide + (man ? .35f : q.two ? .55f : care == MINDS ? .5f : .28f);
       for (int i = 0; i < m && n < 400; i++) {
         vec3 d = p + w * ((s0 + i * S) / std::max(v, 5.f)) - bp[i];
         if (fabsf(d.y) > 3) continue;
@@ -566,6 +567,7 @@ struct Pilot {
       size_t i = std::min(lo.size() - 1, at + (size_t)(clampf(v * .6f, 4, 16) / H));
       L = lo[i];
       R = hi[i];
+      if (care == CLIPS) L -= 3.2f;  // he takes the oncoming lane
     }
     bool man = false, bm = false;
     float ease = 99, best = 1e9f, bo = 0, bs = 99, D = clampf(v * .55f, 5, 16);
@@ -604,23 +606,31 @@ struct Pilot {
     // what cannot be passed is followed, stopped for, or shoved aside when the driver has no manners and it is barely moving
     hold = 99;
     if (bs < 98) {
-      float a = std::max(0.f, bw), gap = std::max(0.f, bs - q.half * .7f - (rude ? .8f : 2.4f));
+      float a = std::max(0.f, bw), gap = std::max(0.f, bs - q.half * .7f - (!rude ? 2.4f : care ? 4.f : .8f));  // whoever means to go round it needs room to pull out
       hold = sqrtf(a * a + 2 * q.brk * .8f * gap);
-      if (rude && !bm && !q.two) hold = std::max(hold, 4.5f);
+      if (rude && !bm && !q.two && !care) hold = std::max(hold, 4.5f);
       if (rude && bm) hold = std::max(hold, 6.f);
     }
+    if (care && fabsf(bo - e0) > .5f) {  // until he is over there, what stands ahead of him now still counts
+      float w = 0;
+      bool man = false;
+      if (const float s = sweep(e0, e0, w, man); s < 98) hold = std::min(hold, std::max(0.f, w) + std::max(3.f, (s - q.half * .7f - .8f) / (fabsf(bo - e0) * .33f + .3f)));
+    }
     hold = std::min(hold, ease);
-    if (q.two && rude)
+    if ((q.two || care) && rude)
       for (int i = 0; i < n; i++)
         if (bk[i].s < v * .9f + 4 && !bk[i].man) {
           float gap = fabsf(bk[i].lat - lerp(e0, bo, smooth(0, turnIn, bk[i].s))) - bk[i].half;
-          if (gap < .9f) hold = std::min(hold, std::max(4.5f, bk[i].w + 3.5f) + std::max(0.f, gap) * 7);
+          if (gap < .9f) hold = std::min(hold, std::max(care ? 3.f : 4.5f, bk[i].w + 3.5f) + std::max(0.f, gap) * 7);
         }  // a rider squeezes past, he does not fly past
     stop = 1e9f;
-    if (!rude) {
+    if (!rude || care == MINDS) {
       float s;
       int l = gMap.nearest(c.p, &s, norm(flat(f)), true, 9);
-      if (l >= 0 && !gMap.lane[l].link) {
+      if (l >= 0 && !gMap.lane[l].link && rude) {
+        const Lane &q2 = gMap.lane[l];
+        if (gMap.light(q2.n1, q2.phase, gTime) == SG_RED) hold = std::min(hold, sqrtf(64 + q.brk * std::max(0.f, q2.len - s - q.half)));
+      } else if (l >= 0 && !gMap.lane[l].link) {
         const Lane &q2 = gMap.lane[l];
         Signal g = gMap.light(q2.n1, q2.phase, gTime);
         float left = q2.len - s - q.half - .6f;
@@ -634,19 +644,21 @@ struct Pilot {
   // cuts corners, and may ram.
   VehCtl drive(const Vehicle &c, vec3 goal, vec3 goalV, float top, bool rude, float dt) {
     if (gen != c.gen) {
-      int w = way, p = prey;
+      int w = way, p = prey, ca = care;
       float s = side;
       bool wr = warp;
       reset();
       way = w;
       prey = p;
+      care = ca;
       side = s;
       warp = wr;
       gen = c.gen;
     }
     rude |= jams > 1;
     VehCtl k;
-    const Can q = can(c, rude);  // even a patient man goes round what blocks the road for good
+    Can q = can(c, rude);  // even a patient man goes round what blocks the road for good
+    if (care) q.brk *= .6f;  // begins to brake in time
     const VehSpec &s = c.s();
     vec3 f = flat(c.fwd());
     f = len(f) > .1f ? norm(f) : vec3{1, 0, 0};
@@ -763,7 +775,7 @@ struct Pilot {
         k.thr = q.two ? -1.f : -.75f;
       if (v < -1 || back < .5f) {
         vec3 r = -f;
-        if (W.ray(c.p + vec3{0, .6f, 0} + r * q.half, r, 1.6f, true) < 1.6f) back = std::min(back, .1f);
+        if (W.ray(c.p + vec3{0, .6f, 0} + r * q.half, r, 1.6f, true) < 1.6f || (care && cars.nearest(c.p + r * (q.half + 2.3f), 2.6f, [&](const Vehicle &o) { return o.id != c.id; }) >= 0)) back = std::min(back, .1f);
       }
       return k;
     }
