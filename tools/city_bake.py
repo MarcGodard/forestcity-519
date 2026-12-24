@@ -465,7 +465,7 @@ def areas(c):
         if n == "water" or t.get("waterway") == "riverbank" or l in ("reservoir", "basin"): k = "water"
         elif n in ("wood", "scrub") or l == "forest": k = "wood"
         elif n in ("sand", "beach"): k = "sand"
-        elif t.get("amenity") == "parking" and t.get("parking") not in ("underground", "multi-storey"): k = "lot"
+        elif t.get("amenity") == "parking" and t.get("parking") not in ("underground", "multi-storey"): k = "rough" if t.get("surface") in ("unpaved", "gravel", "fine_gravel", "compacted", "dirt", "earth", "ground", "grass") else "lot"  # no asphalt and no lines where the map says so
         elif t.get("aeroway") in ("apron", "runway", "taxiway"): k = "lot"
         elif le == "pitch" and set(t.get("sport", "").split(";")) & {"skateboard", "bmx", "basketball", "tennis", "pickleball"}: k = "paved"  # a pitch is grass underfoot
         elif le in ("pitch", "track"): k = "pitch"
@@ -482,7 +482,7 @@ def areas(c):
         else: A[k].append(g)
         if t.get("amenity") == "parking" and k == "lot": A["stalls"].append(g)
     for q in c.courts: A["paved"].append(Polygon(q["pad"]).buffer(0))
-    c.lu = lu; c.parking = A["stalls"]
+    c.lu = lu; c.parking = A["stalls"]; c.schools = [g for g in (geom(c, q) for q in c.el if q["type"] != "node" and q.get("tags", {}).get("amenity") in ("school", "kindergarten") and "building" not in q["tags"]) if g is not None]
     return A
 
 
@@ -523,7 +523,7 @@ def buildings(c, roads):
     B = []
     spec = {q["id"]: q for q in c.cfg.get("buildings", []) if "id" in q}
     placed = [(Point(c.xy(*q["at"])), q) for q in c.cfg.get("buildings", []) if "at" in q]
-    use = STRtree([g for g, _ in c.lu]) if c.lu else None
+    use = STRtree([g for g, _ in c.lu]) if c.lu else None; learn = STRtree(c.schools)
     named = [r for r in roads if r["rank"] >= 2]
     lines = [LineString(r["p"]) for r in named]
     rt = STRtree(lines)
@@ -629,14 +629,18 @@ def buildings(c, roads):
                 elif A < 700 and u == "residential": k = FLATS if r < .5 else HOUSE
                 else: k = FLATS if u == "residential" else CIVIC if A < 2500 else PLANT
                 if k == STORE and (fl or 0) > 4: k = OFFICE  # a tower with shops at its foot
-                era = c.era(x, z)
+                era = c.era(x, z); lk = {}
+                if k == CIVIC and "schools" in c.cfg and (b == "school" or len(learn.query(m, predicate="within"))):  # an ordinary school: low, of brick, single windows; what is tiny is a portable classroom
+                    kind_ = "portable" if A < 130 else "old" if era == OLD else "new"; l_ = c.cfg["schools"][kind_]; lk = dict(l_[int(r * 7919) % len(l_)])
+                    if fl is None: fl = 1 if A < 130 else 2 if A > 6500 or era == OLD or r < .2 else 1  # most are of one storey, as those we know
+                    if H is None and kind_ == "portable": H = 3.3
                 if fl is None:
                     fl = {HOUSE: 1 if (A > 80 and r < .45, A > 150 and r < .55, r < .12, A > 80 and r < .80)[era] else 2, SHED: 1, ROW: 2 + (r < .45) + (r < .12) if D < core or era == OLD else 1 + (r < .12), OFFICE: 3 + int(r * r * 14), FLATS: 3 + int(r ** 3 * 14) if A > 650 else 3,
                           STORE: 1, PLANT: 1, CIVIC: 2 if A > 900 else 1, CHURCH: 2, CANOPY: 1, PARKADE: 4, STATION: 2, POLICE: 2, GLASS: 20}[k]
                 f1 = {HOUSE: 2.8, FLATS: 2.95, OFFICE: 3.6, ROW: 3.5, STORE: 6.2, PLANT: 7.5, CIVIC: 3.8, SHED: 2.6, CHURCH: 4.5, CANOPY: 5, PARKADE: 3.1, STATION: 4.2, POLICE: 4, GLASS: 3.8}[k]
                 H = H or fl * f1 + (.9 if k in (ROW, OFFICE) else .4)
                 sp = spec.get(q["id"]) or next((v for p, v in placed if s.contains(p)), None)
-                lk = tagged(t)
+                lk = {**({} if sp else lk), **tagged(t)}
                 if sp:
                     k = KINDS.get(sp.get("kind"), k); H = sp.get("h", H); fl = sp.get("floors", fl); lk.update(sp)
                 # which walls look at a street
@@ -954,6 +958,7 @@ def tile(ij):
         for x, z in zip(X[m], Z[m]): add(x, z, int(rng.integers(kinds)), int(rng.integers(*sz)))
     def layer(*k): return unary_union([g for q, g in lay if q in k]) if any(q in k for q, _ in lay) else Polygon()
     scatter(layer(WOOD), 6.8, 5, .85, (120, 255))
+    for q in G.play.trees: add(*q)
     if not known:
         scatter(layer(YARD), 15, 5, .42, (70, 200)); scatter(layer(GRASS), 26, 5, .22, (90, 220))
         scatter(cut(layer(GRASS), U(pick("park", b))), 11, 5, .5, (150, 255))  # a park is mostly old trees
@@ -1416,7 +1421,7 @@ def main():
         a = math.radians(q["face"] - 90); x, z = np.mean(q["pad"], axis=0);
         things.append((lid(look({"type": "pad", "col": q["around"], "lights": q.get("lights", 0), "pad": [round(v, 1) for p in q["pad"] for v in p]})), float(x), float(z), a, 0.0, 0.0))
         for p in q["at"]: things.append((lid(look({"type": "court", "sport": q["sport"], "col": q["court"]})), *p, a, 0.0, 0.0))
-    things += [(lid(t), x, z, 0.0, 0.0, 0.0) for t, x, z in c.play.things]
+    things += [(lid(t), x, z, *(a or [0.0]), 0.0, 0.0) for t, x, z, *a in c.play.things]
     things += [(lid("type=railcross\n"), *q) for q in c.rail.crossings(roads)]
     for q in c.cuts:
         m = q.axis.interpolate(.5, normalized=True); things.append((lid(look(q.look(), ())), m.x, m.y, 0.0, float(q.axis.length), float(q.W)))

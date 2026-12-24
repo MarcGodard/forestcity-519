@@ -116,7 +116,7 @@ Trust the files over this table when they disagree.
 | `kit_parts.inc` | parts one front may take by a key, wall, sign and pavement: window heads, corner stones, stairs, balconies, emblems, second lines, flags, tubs, patios, folding gates, painted murals. Top comment lists the keys and the typefaces |
 | `kit_shops.inc` | city-pack shop names over doors; plough banks in winter |
 | `kit_shops.inc` | city-pack shop names over doors; in winter plough banks and the packed snow of side streets |
-| `kit_play.inc` | playgrounds (pit, kerb, tower with slides, swings and small things) and skate parks (banks, quarters, ledges, stairs, bowls), out of the lists `tools/city_play.py` leaves in the pack |
+| `kit_play.inc` | playgrounds (pit, kerb, tower with slides, swings and small things) and skate parks (banks, quarters, ledges, stairs, bowls), out of the lists `tools/city_play.py` leaves in the pack; things on measured grounds (`townYard`) |
 | `kit_ads.inc` | billboards: wooden frame, steel mast, screen; where they stand is `cities/<name>.boards.json` |
 | `kit_wreck.inc` | holes in walls and heaps of rubble |
 | `kit_roadside.inc` | signs over the 401 and before it, high masts, noise walls out of surveyed fences, road works on Wellington, the signal bridge at Hale, bare walls of big stores, halls of other faiths |
@@ -156,7 +156,7 @@ Trust the files over this table when they disagree.
 | `tools/city_wires.py` | wires between hydro poles that all carry a light; used by the baker, or alone on the pack that is there |
 | `tools/city_homes.py` | picks the houses that are for sale, used by the baker; prices per area in `tools/cities/<name>.json` |
 | `tools/city_bake.py` | build `cities/<name>.city`; `VERSION` must match the reader |
-| `tools/city_play.py` | lays out every playground and skate park inside its outline, used by the baker; what is known of a city's own in `tools/cities/<name>.play.json` |
+| `tools/city_play.py` | lays out every playground and skate park inside its outline, used by the baker; what is known of a city's own in `tools/cities/<name>.play.json`; its `grounds`: yards measured by hand, with wood, clearings, slabs, trees, parked cars, things of wood |
 | `tools/ads.py` | checks, mends and previews the ads in `ads/`; its table of sizes is `Ads::form` in `src/ads.h` |
 | `tools/ads_art.py` | draws the made-up ads and the game's own |
 | `ads/` | the ads: `ads.json`, pictures, and how to add one (`ads/README.md`) |

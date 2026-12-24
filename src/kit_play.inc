@@ -21,7 +21,16 @@
   struct Pit {
     std::vector<vec2> p;
     Finish f;
+    bool wood = false;  // colours the floor of a wood, not a pit of its own
   };
+  static Finish softly(const TownLook &k, const char *key) {
+    static const std::pair<const char *, Finish> f[] = {
+        {"sand", S(0x9c8d74, M_GRASS, .95f, 0, .6f)}, {"gravel", S(0x9a968c, M_GRASS, .95f, 0, .9f)}, {"rubber", S(0x4f4a48, M_GRASS, .9f, 0, .5f)},
+        {"earth", S(0x5f503c, M_GRASS, .95f, 0, .4f)}, {"litter", S(0x574934, M_GRASS, .95f, 0, .7f)}, {"mulch", S(0x4c3828, M_GRASS, .97f, 0, 1)}, {"dirt", S(0x73644e, M_GRASS, .95f, 0, .5f)}, {"oldcourt", S(0x566058, M_PLAIN, .95f)}, {"grit", S(0x6c6860, M_GRASS, .95f, 0, .9f)}};
+    for (auto &q : f)
+      if (k.is(key, q.first)) return q.second;
+    return f[3].second;
+  }
   static std::vector<vec2> playLine(const TownLook &k, const char *key) {
     const auto n = k.nums(key);
     std::vector<vec2> o;
@@ -33,6 +42,7 @@
     for (auto &q : gTown.thing) {
       if (q.p.x < t.x0 - 40 || q.p.y < t.z0 - 40 || q.p.x > t.x0 + Town::T + 40 || q.p.y > t.z0 + Town::T + 40) continue;
       const TownLook &k = gTown.looks[q.look];
+      if (k.is("type", "ground")) o.push_back({playLine(k, "p"), softly(k, "soft"), k.num("wood", 0) > 0});
       if (!k.is("type", "playground") || k.has("wet")) continue;
       const unsigned chips[] = {0x7d6047, 0x6e543e, 0x7c6a56};
       o.push_back({playLine(k, "pit"), k.is("soft", "sand") ? S(0x9c8d74, M_GRASS, .95f, 0, .6f) : k.is("soft", "gravel") ? S(0x9a968c, M_GRASS, .95f, 0, .9f) : k.is("soft", "rubber") ? S(0x4f4a48, M_GRASS, .9f, 0, .5f) : S(chips[abs((int)q.p.x) % 3], M_GRASS, .97f, 0, 1)});
@@ -738,6 +748,108 @@
     m.st = S(0x8f8c86, M_METAL, .42f, 0, .6f);
     for (size_t i = 0; i + 1 < lip.size(); i++) m.cyl(lip[i] - vec3{0, .026f, 0}, lip[i + 1] - vec3{0, .026f, 0}, .026f, .026f, 8);
     if (lip.size() > 1) rail(lip, SF_METAL, name);
+  }
+  // ---- what stands on grounds measured by hand ("grounds" in tools/cities/<name>.play.json): things of wood, each at the height of the land where it is ----
+  // hut: w d h, metal 1; shelter: w d h on posts; pile: branches leant together, r h; stumps: a ring of n, radius r; seat: a log, length r; hoop: height
+  static float fract(float v) { return v - floorf(v); }
+  void townYard(const mat4 &X, const TownLook &k, bool fine) {
+    MB m = mb();
+    m.X = X;
+    const std::string s = k.get("kind");
+    const float w = k.num("w", 3) * .5f, d = k.num("d", 3) * .5f, h = k.num("h", 2.2f), r = k.num("r", 2);
+    const unsigned col = k.ink("col", 0x7a6248);
+    const Finish wood = S(col, M_WOOD, .9f), bark = S(0x6a5844, M_WOOD, .95f), roof = S(k.ink("roofcol", 0x8a8478), M_ROOF, .9f);
+    const int seg = fine ? 9 : 5;
+    if (s == "hut" || s == "shelter") {
+      if (s == "hut") {
+        const Finish f = k.num("metal", 0) > 0 ? S(col, M_METAL, .6f, 0, .25f) : wood;
+        m.st = f;
+        m.bbox({-w, -.4f, -d}, {w, h, d}, 0);
+        m.st = S(rgb(col) * .55f, M_WOOD, .9f);
+        m.bbox({w - .02f, .05f, -.45f}, {w + .04f, std::min(h - .2f, 1.95f), .45f}, 0);
+        if (fine) playBox(X, {-w, 0, -d}, {w, h, d}, k.num("metal", 0) > 0 ? SF_METAL : SF_WOOD, false);
+      } else
+        for (float i : {-1.f, 1.f})
+          for (float j : {-1.f, 1.f}) {
+            const vec3 p{i * (w - .15f), 0, j * (d - .15f)};
+            m.st = wood;
+            m.cyl(p - vec3{0, .4f, 0}, p + vec3{0, h, 0}, .09f, .09f, seg, false);
+            if (fine) playBox(X, p - vec3{.09f, 0, .09f}, p + vec3{.09f, h, .09f}, SF_WOOD);
+          }
+      if (const float up = k.num("rise", 0); up > 0)
+        ridge(X * mTrans({0, 0, 0}), -w, w, 0, d, h, up, roof, wood, .2f);
+      else
+        m.st = roof, m.bbox({-w - .12f, h, -d - .12f}, {w + .12f, h + .08f, d + .12f}, 0);
+    } else if (s == "pile") {
+      m.st = bark;
+      for (int i = 0, n = fine ? 26 : 12; i < n; i++) {
+        const float a = TAU * i / n, q = r * (.85f + .3f * fract(i * .618f));
+        m.cyl({cosf(a) * q, -.1f, sinf(a) * q}, {cosf(a + 2.6f) * .25f, h * (.85f + .25f * fract(i * .37f)), sinf(a + 2.6f) * .25f}, .07f, .035f, fine ? 6 : 4, false);
+      }
+      if (fine) solid(SOL_CYL, xform(X, vec3{0, 0, 0}), {r * .7f, 0, r * .7f}, 0, CURB - .1f, CURB + h * .7f, CURB + h * .7f, SF_WOOD, true);
+    } else if (s == "stumps") {
+      for (int i = 0, n = (int)k.num("n", 7); i < n; i++) {
+        const float a = TAU * i / n + .3f, t = .3f + .16f * fract(i * .618f);
+        const vec3 p{cosf(a) * r, 0, sinf(a) * r};
+        m.st = bark;
+        m.cyl(p - vec3{0, .1f, 0}, p + vec3{0, t, 0}, .21f, .2f, seg);
+        if (fine) playBox(X, p - vec3{.17f, 0, .17f}, p + vec3{.17f, t, .17f}, SF_WOOD);
+      }
+    } else if (s == "seat") {
+      m.st = bark;
+      m.cyl({-r * .5f, .2f, 0}, {r * .5f, .2f, 0}, .22f, .2f, seg);
+      if (fine) playBox(X, {-r * .5f, 0, -.18f}, {r * .5f, .41f, .18f}, SF_WOOD);
+    } else if (s == "post") {
+      m.st = S(k.ink("col", 0x6a6e70), M_METAL, .6f);
+      m.cyl({0, -.3f, 0}, {0, h, 0}, .035f, .035f, seg, true);
+      if (fine) playBox(X, {-.04f, 0, -.04f}, {.04f, h, .04f}, SF_METAL);
+    } else if (s == "gate") {  // a field gate, open or shut as it is turned
+      m.st = S(k.ink("col", 0x2c2e30), M_METAL, .6f);
+      for (float i : {-w, w}) m.cyl({i, -.3f, 0}, {i, h, 0}, .06f, .06f, seg);
+      for (int i = 0; i < 5; i++) m.cyl({-w, .25f + i * (h - .4f) / 4, 0}, {w, .25f + i * (h - .4f) / 4, 0}, .025f, .025f, 5, false);
+      if (fine) playBox(X, {-w, 0, -.05f}, {w, h, .05f}, SF_METAL);
+    } else if (s == "rack") {  // for bicycles
+      m.st = S(0x6c7072, M_METAL, .5f, 0, .4f);
+      for (float y : {.12f, .75f}) m.cyl({-w, y, 0}, {w, y, 0}, .025f, .025f, 6);
+      for (int i = 0, n = (int)(w * 2 / .3f); i <= n; i++) m.cyl({-w + w * 2 * i / n, 0, 0}, {-w + w * 2 * i / n, .75f, 0}, .014f, .014f, 4, false);
+      if (fine) playBox(X, {-w, 0, -.05f}, {w, .78f, .05f}, SF_METAL);
+    } else if (s == "hoop") {
+      m.st = S(0x55595a, M_METAL, .6f);
+      m.cyl({0, -.4f, 0}, {0, h + .3f, 0}, .06f, .05f, seg, false);
+      m.cyl({0, h, 0}, {.8f, h + .2f, 0}, .035f, .035f, seg, false);
+      m.st = S(0xb8b8b2, M_PLAIN, .8f);
+      m.bbox({.78f, h - .1f, -.85f}, {.82f, h + .9f, .85f}, 0);
+      m.st = S(0xa04a2c, M_METAL, .6f);
+      vec3 l{};
+      for (int i = 0; i <= 12; i++) {
+        const vec3 p{1.05f + .23f * cosf(TAU * i / 12), h + .05f, .23f * sinf(TAU * i / 12)};
+        if (i) m.cyl(l, p, .012f, .012f, 5, false);
+        l = p;
+      }
+      if (fine) playBox(X, {-.07f, 0, -.07f}, {.07f, h, .07f}, SF_METAL);
+    }
+    // round logs or boulders along a line: rims of beds and of places to play
+    const auto line = playLine(k, "line");
+    const bool stone = k.num("stone", 0) > 0;
+    const vec2 o{X.m[12], X.m[14]};
+    for (size_t i = 0; i + 1 < line.size(); i++) {
+      const vec2 a = line[i] - o, b = line[i + 1] - o, e = b - a;
+      const float L = len(e), t = k.num("t", .17f), one = stone ? t * 2.1f : 2.6f;
+      if (L < .1f) continue;
+      const int n = std::max(1, (int)roundf(L / one));
+      for (int j = 0; j < n; j++) {
+        const vec2 p = a + e * ((j + .04f) / n), q = a + e * ((j + .96f) / n), c = (p + q) * .5f;
+        const float v = fract((i * 7 + j) * .618f), f = t * (.85f + .3f * v);
+        if (stone) {
+          m.st = S(rgb(0x6c675c) * (.85f + .3f * v), M_STONE, .95f);
+          m.ball({c.x, f * .35f, c.y}, {f * 1.15f, f * .9f, f}, fine ? 7 : 5, fine ? 5 : 3);
+        } else {
+          m.st = S(rgb(0x6c5840) * (.8f + .35f * v), M_WOOD, .95f);
+          m.cyl({p.x, f * .8f, p.y}, {q.x, f * .8f, q.y}, f, f * .93f, seg);
+        }
+      }
+      if (fine) solid(SOL_BOX, {o.x + (a.x + b.x) * .5f, 0, o.y + (a.y + b.y) * .5f}, {L * .5f, 0, t * .8f}, atan2f(e.y, e.x), CURB - .1f, CURB + t * 1.6f, CURB + t * 1.6f, stone ? SF_CONCRETE : SF_WOOD, true);
+    }
   }
   void townPlay(const TownThing &q, const TownLook &k, bool fine) {
     const Mark from = mark();
