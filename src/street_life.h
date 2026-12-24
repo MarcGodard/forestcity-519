@@ -4394,6 +4394,8 @@ struct Traffic {
     int from = -1;
     bool shut = false, halt = false;  // halt: a stop sign at its end
     std::vector<int> over;
+    float opens = 0, ends = INF;  // of a town: until here it still leaves the lane beside it, out of which it grew; from here on it runs into that one
+    int grew = -1, into = -1;     // which lanes those are
   };  // per lane: straight, flat, its direction, tangents and speed limits at its points, lowest limit, right of way, and for links the lane they leave. shut:
       // nobody drives there: it lies over another road's lane, or is a turn that would only hold others up; ease: how well the traffic gets away at the end of
       // it, 1 as usual; early: how much sooner than at its end one has to stop because a path across the junction cuts the corner; over: lanes of another road

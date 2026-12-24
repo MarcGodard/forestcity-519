@@ -28,6 +28,7 @@
 //   cops  a line for every police car that moves, five times a second (give a span)
 //   officer=ahead,right  one on foot who is after the player    folk  where officers and the people in hospitals are, every second (give a span)
 //   junction  what every car near here waits for, every five seconds (give a span)
+//   squeeze=n  n times: he drives steadily beside a car whose lane is about to end, on Wonderland, Wellington and Oxford in turn; counts how often it touches him (give a span of 9 s for each)
 //   flow  how the traffic within 250 m gets on, every ten seconds and in all (give a span)    snow  what lies under him or his wheels, five times a second (give a span)
 //   kerb=h,m  m before the nearest kerb with h m of ploughed snow on it, square to it    lawn=m  at the edge of so much open grass, facing east
 //   plow=m,r  m ahead of the nearest snowplow and r to its right, looking back at it (from behind when m is below 0)
@@ -689,6 +690,71 @@ struct Take {
               if (a.on && len(flat(a.p - hero.p)) < 130)
                 fprintf(stderr, "t %.0f #%d car %d %s lane %d%s s %.0f/%.0f v %.1f wait %.0f halt %d foe %d why %c next %d,%d at %.0f %.0f\n", t, (int)(&a - &traffic.ag[0]), a.car, VEH[a.kind].name, a.plan[0], gMap.lane[a.plan[0]].link ? " link" : "", a.s, gMap.lane[a.plan[0]].len, a.v, a.wait, (int)a.halt, a.foe, a.why ? a.why : '-', a.plan[1], a.plan[2], a.p.x, a.p.z);
           }
+        } else if (c.what == "squeeze") {
+          static std::vector<std::array<int, 2>> l;
+          static int him, touched, passes, held, before;
+          static uint32_t gen;
+          static float at, go;
+          static bool hit, waited;
+          const int k = (int)((t - c.a) / 9), f = i - (int)(c.a * 60) - k * 540;
+          if (!k && !f) {
+            l.clear(), touched = passes = held = before = 0;
+            for (const char *want : {"WONDERLAND ROAD", "WELLINGTON ROAD", "OXFORD STREET", "FANSHAWE PARK"})
+              for (int id = 0; id < (int)gMap.lane.size(); id++) {
+                const Lane &q = gMap.lane[id];
+                if (q.link || q.len < 70 || !gTown.on || !strstr(gTown.text(gTown.road[q.road].name), want) || !gTown.road[q.road].line) continue;
+                const auto &e = *gTown.road[q.road].line;
+                const int d = dot(flat(q.p.back() - q.p[0]), flat(gTown.road[q.road].p.back() - gTown.road[q.road].p[0])) < 0, next = e.next[d];
+                if (next < 0) continue;
+                const int m = next & 1 ? gTown.road[next >> 1].back : gTown.road[next >> 1].fwd, mine = d ? gTown.road[q.road].back : gTown.road[q.road].fwd, first = std::max(0, -e.shift[d]), last = first + std::min(m, mine) - 1;
+                const int o = q.idx < first ? q.right : q.idx > last ? q.left : -1;
+                if (o >= 0 && len(q.p.back() - gMap.lane[o].p.back()) < 1.5f) l.push_back({id, o});
+              }
+            fprintf(stderr, "squeeze: %zu lanes that end\n", l.size());
+          }
+          if (l.empty() || k >= (int)c.n[0]) continue;
+          const auto &q = l[(size_t)k * std::max<size_t>(1, l.size() / (size_t)c.n[0]) % l.size()];
+          const Lane &own = gMap.lane[q[0]], &his = gMap.lane[q[1]];
+          const float from = std::max(12.f, own.len - 34 - 62);
+          if (f == 0) {
+            const vec3 p = gMap.at(q[1], std::max(0.f, from - 9));
+            ::W.stream(p, {0, 0, 0}, true);
+            player.toFoot(onLand(p + vec3{0, 1, 0}), 0);
+            him = -1, hit = waited = false;
+          }
+          if (f == 30) {
+            traffic.sweep(own.p.back(), 170);
+            traffic.sort();
+            vec3 d;
+            const vec3 p = gMap.at(q[1], from, &d);
+            hero.p += norm(d) * -8.f;
+            for (int n = 0; n < 40 && him < 0; n++)
+              if (traffic.put(q[0], from, true))
+                for (int e = 0; e < Traffic::AG; e++)
+                  if (traffic.ag[e].on && traffic.ag[e].plan[0] == q[0] && fabsf(traffic.ag[e].s - from) < .1f) him = e, gen = traffic.ag[e].gen;
+            const int v = cars.spawn(VK_SEDAN, onLand(p + vec3{0, .5f, 0}), atan2f(d.z, d.x));
+            if (v >= 0) player.enter(v);
+            at = from, go = him >= 0 ? traffic.ag[him].v : 10;
+            if (him >= 0) passes++;
+          }
+          if (f > 30 && him >= 0 && hero.veh >= 0) {
+            const auto &a = traffic.ag[him];
+            Vehicle &v = cars.v[hero.veh];
+            at += go / 60;
+            if (at < his.len) {
+              vec3 d;
+              const vec3 p = gMap.at(q[1], at - VEH[v.kind].axF, &d);
+              v.p.x = p.x, v.p.z = p.z, v.v = d * go, v.w = {0, 0, 0}, v.q = qaxis({0, 1, 0}, -atan2f(d.z, d.x));
+              if (a.on && a.gen == gen && !hit) {
+                const vec3 e = flat(a.p - v.p), u = norm(flat(d)), w{-u.z, 0, u.x};
+                hit = a.st == Traffic::T_HIT || (fabsf(dot(e, u)) < VEH[a.kind].half.x + v.s().half.x && fabsf(dot(e, w)) < VEH[a.kind].half.z + v.s().half.z);
+                if (hit) touched++, fprintf(stderr, "squeeze %d: %s touches him at %.0f %.0f, %.0f m before the end\n", k, VEH[a.kind].name, a.p.x, a.p.z, his.len - at);
+                waited |= a.v < go * .6f;
+              }
+            }
+            if (f == 539) held += waited;
+          }
+          if (f == 539 && k + 1 == (int)c.n[0]) fprintf(stderr, "squeeze: %d passes, touched in %d, let him by in %d\n", passes, touched, held);
         } else if (c.what == "flow") {
           static double sum, cars_, still, hurt, km;
           static int red, sign, over;  // noses that came over the line at a light, at a stop sign: all, and those who had no business there
