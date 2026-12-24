@@ -41,7 +41,7 @@ def ring(g): return ",".join(f"{x:.2f},{z:.2f}" for x, z in list(g.exterior.coor
 
 class Play:
     """pit: soft ground. hard: smooth concrete. things: (text, x, z). flat: outlines to be level."""
-    def __init__(s): s.pit, s.hard, s.things, s.flat, s.told = [], [], [], [], {}
+    def __init__(s): s.pit, s.hard, s.things, s.flat, s.bays, s.told = [], [], [], [], [], {}
 
 
 def lay(c, B, roads, A, geom, opened):
@@ -76,9 +76,10 @@ def lay(c, B, roads, A, geom, opened):
         for x, z in d.get(k, []):
             if c.x0 < x < c.x0 + c.nx * 256 and c.z0 < z < c.z0 + c.nz * 256 and not len(have.query(Point(x, z), predicate="dwithin", distance=4 if wet else 14)): todo.append((int(abs(x) * 10 + abs(z)), Point(x, z).buffer(r), wet, ""))
     sw = [Point(q) for q in d.get("swings", [])]; st = STRtree(sw or [Point(0, 0)]); city = STRtree([Point(q) for q in d.get("structures", [])] or [Point(0, 0)])
-    pits = []
+    pits = []; laid = []
     for id_, g, wet, surf in todo:
         g = whole(g.buffer(0))
+        if not (c.x0 + 40 < g.centroid.x < c.x0 + c.nx * 256 - 40 and c.z0 + 40 < g.centroid.y < c.z0 + c.nz * 256 - 40): s.told[id_] = "past the last tile"; continue
         if g.area < 25 or g.area > 2000 and wet: s.told[id_] = "outline too small"; continue
         c0 = g.centroid
         if g.area > 750:  # a whole park or schoolyard drawn as playground: the pit is a part of it, round the city's structure or its widest place
@@ -94,8 +95,11 @@ def lay(c, B, roads, A, geom, opened):
         if len(g.exterior.coords) > 9 and g.area > .96 * g.convex_hull.area:  # mapped as a circle of a dozen corners: rounder
             P = np.array(g.exterior.coords); g = Polygon(np.stack([P[:-1] * .71 + P[1:] * .29, P[:-1] * .29 + P[1:] * .71], 1).reshape(-1, 2)).simplify(.03)
         if g.area < 34: s.told[id_] = "no room between what stands there"; continue
-        pits.append(g); place(s, id_, g, wet, surf, unary_union([off, *[o.buffer(.6) for o in pits[:-1]]]), ways, wt, trunk, [sw[i] for i in st.query(g.buffer(3), predicate="intersects")] if sw else [], len(city.query(g.buffer(4), predicate="intersects")) > 0)
-        s.told[id_] = ""
+        pits.append(g); laid.append((id_, g, wet, surf, off)); s.told[id_] = ""
+    pt = STRtree(pits or [Point(0, 0)])
+    for i, (id_, g, wet, surf, off) in enumerate(laid):  # each knows the pits round it, and the benches of those before it
+        near = g.buffer(9); off = unary_union([off, *[pits[j].buffer(.6) for j in pt.query(near, predicate="intersects") if j != i], *[q for q in s.bays if q.intersects(near)]])
+        place(s, id_, g, wet, surf, off, ways, wt, trunk, [sw[j] for j in st.query(g.buffer(3), predicate="intersects")] if sw else [], len(city.query(g.buffer(4), predicate="intersects")) > 0)
     s.flat = together(s.flat, [Polygon(q["pad"]) for q in c.courts])
     return s
 
@@ -203,7 +207,7 @@ def place(s, id_, g, wet, surf, off, ways, wt, trunk, swings, town):
     band = g.buffer(2.1, quad_segs=5)
     if area < 130 and u(10) < .6: band = band.intersection(Point(gp).buffer(9)).buffer(-.2).buffer(.2)
     # and beside it a bay with a bench or two, and at the larger ones something to grind
-    bays = []; extra = []; bench = 0
+    bays = []; extra = []; bench = 0; other = unary_union([h for h in s.hard if h.distance(g) < 9])
     spots = [(gt + 3.4) % L, (gt - 3.4) % L] + [(gt + L * f) % L for f in (.33, .62, .8, .47)]
     for i, t in enumerate(spots):
         p, a, b = E.interpolate(t), E.interpolate((t - .9) % L), E.interpolate((t + .9) % L); w = math.dist(a.coords[0], b.coords[0]) or 1
@@ -213,7 +217,7 @@ def place(s, id_, g, wet, surf, off, ways, wt, trunk, swings, town):
         ang = math.atan2(-nz, -nx); play_ = i > 1 and area > 140 and not extra and u(60 + i) < .8
         h, dep = (3.0, 3.1) if play_ else (1.35, 1.7)
         q = rect(p.x + nx * (1.8 + dep / 2), p.y + nz * (1.8 + dep / 2), ang, (-dep / 2, dep / 2, -h, h))
-        if off.intersects(q.buffer(.3)) or paths.intersects(q) or any(q.distance(o) < 1 for o in bays) or g.intersects(q): continue
+        if off.intersects(q.buffer(.3)) or other.intersects(q.buffer(.3)) or paths.intersects(q) or any(q.distance(o) < 1 for o in bays) or g.intersects(q): continue
         if play_:
             k = int(u(61) * 3); x, z = p.x + nx * 3.7, p.y + nz * 3.7; al = math.atan2(tz, tx); extra.append(q)
             put.append(item(SKATE["bar"], x, z, al, 3.6, .34) if k == 0 else item(SKATE["ledge"], x, z, al, 3.2, 1.3, .2) if k == 1 else item(SKATE["ledge"], x, z, al, 3.2, .45, .42))
@@ -221,7 +225,7 @@ def place(s, id_, g, wet, surf, off, ways, wt, trunk, swings, town):
             put.append(item(BENCH, p.x + nx * 2.95, p.y + nz * 2.95, ang)); bench += 1
             if bench == 1: put.append(item(BIN, p.x + nx * 2.85 + tx * 1.7 * (1 if u(62) < .5 else -1), p.y + nz * 2.85 + tz * 1.7 * (1 if u(62) < .5 else -1), ang)); q = q.union(rect(p.x + nx * 2.85, p.y + nz * 2.85, ang, (-.6, .6, -2.2, 2.2)))
         else: continue
-        bays.append(q)
+        bays.append(q); s.bays.append(q)
     link = Polygon()
     if way is not None and (d := way.distance(band)) < 34 and d > .1:
         a, b = nearest_points(way, band); l = LineString([a, b]); l = LineString([a, l.interpolate(l.length + 0)]).buffer(1.1, cap_style=3)

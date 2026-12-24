@@ -35,7 +35,7 @@
       const TownLook &k = gTown.looks[q.look];
       if (!k.is("type", "playground") || k.has("wet")) continue;
       const unsigned chips[] = {0x7d6047, 0x6e543e, 0x7c6a56};
-      o.push_back({playLine(k, "pit"), k.is("soft", "sand") ? S(0xb8a688, M_GRASS, .95f, 0, .6f) : k.is("soft", "gravel") ? S(0x9a968c, M_GRASS, .95f, 0, .9f) : k.is("soft", "rubber") ? S(0x4f4a48, M_GRASS, .9f, 0, .5f) : S(chips[abs((int)q.p.x) % 3], M_GRASS, .97f, 0, 1)});
+      o.push_back({playLine(k, "pit"), k.is("soft", "sand") ? S(0x9c8d74, M_GRASS, .95f, 0, .6f) : k.is("soft", "gravel") ? S(0x9a968c, M_GRASS, .95f, 0, .9f) : k.is("soft", "rubber") ? S(0x4f4a48, M_GRASS, .9f, 0, .5f) : S(chips[abs((int)q.p.x) % 3], M_GRASS, .97f, 0, 1)});
     }
     return o;
   }
@@ -114,7 +114,7 @@
     const auto deck = [&](float x, float z, float h, float hx = .6f) {
       m.st = deckF;
       m.box(P(x, h - .035f, z), {hx, .035f, .6f});
-      if (fine) playBox(X, P(x, h - .1f, z) - vec3{hx, 0, .6f}, P(x, h, z) + vec3{hx, 0, .6f}, SF_METAL);
+      if (fine) playBox(X, P(x, h - .1f, z) - vec3{hx + .01f, 0, .6f}, P(x, h, z) + vec3{hx + .01f, 0, .6f}, SF_METAL);  // a finger's breadth into the slide: no seam to fall through
     };
     // A side of a deck closed off: a plastic panel, or bars.
     const auto guard = [&](vec2 a, vec2 b, float h, int kind) {
@@ -571,7 +571,7 @@
       m.st = flank;
       for (float z : {-W, W}) sheet2(m, {L, -.06f, z}, {L + D, -.06f, z}, {L + D, H, z}, {L, H, z});
       sheet2(m, {L + D, -.06f, W}, {L + D, -.06f, -W}, {L + D, H, -W}, {L + D, H, W});
-      if (fine) playBox(X, {L, -.1f, -W}, {L + D, H, W}, surf, false);
+      if (fine) playBox(X, {L - .01f, -.1f, -W}, {L + D, H, W}, surf, false);
       if (H > 1.15f) {  // nobody falls off the back
         m.st = S(0x2c2f31, M_METAL, .55f, 0, .2f);
         const float x = L + D - .06f;

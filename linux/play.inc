@@ -236,12 +236,18 @@ struct Take {
         const float base = gTown.lift(q.p.x, q.p.y) + CURB;
         int hits = 0;
         float on = 0;
+        std::string by;
         const auto step = [&](vec3 &at, vec3 to) {  // as wheels: false where a kerb or a wall stops them
           vec3 b = to, n;
+          int who = -1;
           b.y = at.y;
-          const bool wall = ::W.collide(b, .2f, .16f, 1.5f, n);
+          const bool wall = ::W.collide(b, .2f, .16f, 1.5f, n, -1, &who);
           const Ground g = ::W.ground(to.x, to.z, at.y + .16f);
           const bool ok = !wall && !(g.n.y > .985f && g.y - at.y > .09f);
+          if (!ok) {
+            const Solid *o = who >= 0 ? &::W.sol[who] : g.id >= 0 ? &::W.sol[g.id] : nullptr;
+            by = !o ? "land" : o->prop >= 0 ? PROPS[::W.props[o->prop].kind].name : fmt("solid %d of %.1f by %.1f, %.2f up, house %d", (int)o->t, o->hx * 2, o->hz * 2, std::max(o->ya, o->yb) - base, o->house);
+          }
           at = {to.x, g.y, to.z};
           return ok;
         };
@@ -260,7 +266,7 @@ struct Take {
           }
         }
         bare += on < 6;
-        if (hits) bad++, fprintf(stderr, "plays: %.0f %.0f stopped %d times on its way round\n", q.p.x, q.p.y, hits);
+        if (hits) bad++, fprintf(stderr, "plays: %.0f %.0f stopped %d times on its way round by %s\n", q.p.x, q.p.y, hits, by.c_str());
         const auto set = k.nums("set");
         for (size_t i = 0; i + 8 < set.size(); i += 9) {
           if ((int)set[i] != Kit::PK_FRAME) continue;
@@ -270,7 +276,7 @@ struct Take {
           vec3 at = vec3{set[i + 1], base, set[i + 2]} + d * (h * 1.9f + 3.2f);
           bool ok = true;
           for (float s = h * 1.9f + 3.2f; s > 0 && ok; s -= .05f) ok = step(at, vec3{set[i + 1], at.y, set[i + 2]} + d * s);
-          if (!ok || fabsf(at.y - base - h) > .05f) steep++, fprintf(stderr, "plays: %.0f %.0f slide stops %.2f up at %.1f %.1f\n", q.p.x, q.p.y, at.y - base, at.x, at.z);
+          if (!ok || fabsf(at.y - base - h) > .05f) steep++, fprintf(stderr, "plays: %.0f %.0f slide stops %.2f up at %.1f %.1f, %s\n", q.p.x, q.p.y, at.y - base, at.x, at.z, by.c_str());
         }
       }
       fprintf(stderr, "plays: %d pits, %.0f m round them, %.0f m of it concrete, %d with next to none, %d where something stops a board; %d slides, %d not to be ridden\n", pits, run, hard, bare, bad, slides, steep);
