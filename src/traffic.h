@@ -1684,6 +1684,7 @@ inline void Traffic::think(int i) {
     if (fabsf(a.latT - a.home) < .01f) a.latT = to;
     a.home = to;
   }
+  if (a.latT > 0 && a.kind != VK_BMX && a.halt == H_NONE) a.latT = kerbRoom(a, a.plan[0], a.s, a.latT);  // he went round something, and now a bicycle lane begins
   const VehSpec &sp = VEH[a.kind];
   const Lane &l = gMap.lane[a.plan[0]];
   const Geo &g = geo[a.plan[0]];
