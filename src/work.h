@@ -1,12 +1,13 @@
 // ---- work by the shift: a door where he puts in four hours for honest money, see Env::live for what becomes of the time ----
 struct Work {
   static constexpr float HOURS = 4;
+  static constexpr long EASY = 3;  // times the real wage: money is to be fun to earn
   static constexpr int A_DAY = 2, REST = 20 * 60;  // shifts a day when he plays alone; seconds of real time between two among others
   struct Job {
     const char *map, *what;
     vec2 at;
     int from, to;  // hours it is open
-    long wage;     // an hour. Ontario, end of 2026: nobody gets less than 17.95
+    long wage;     // an hour, before EASY. Ontario, end of 2026: nobody gets less than 17.95
   };
   static const std::vector<Job> &jobs() {
     static const std::vector<Job> L = {
@@ -57,7 +58,7 @@ struct Work {
     }
   }
   void offer(const Job &j) {
-    const long pay = j.wage * (long)HOURS;
+    const long pay = j.wage * (long)HOURS * EASY;
     if (hero.heat > 0) return gDash.hint("Nobody hires a man with the police behind him.", .2f);
     if (gEnv.live) {
       const long long left = last + REST - (long long)time(nullptr);

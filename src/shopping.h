@@ -39,6 +39,7 @@ struct Shopping {
   vec3 mid{1e9f, 0, 0};
   float restT = 0;
   Rng luck{(uint32_t)time(nullptr)};
+  std::string teller;  // the bank whose door he has just gone through, see Game::menu
 
   void dress(int o, int h) {
     player.look = heroLook = dressed(me, outfit = o, hair = h, karma.step_);
@@ -61,10 +62,19 @@ struct Shopping {
     at = a;
     return !(h >= a && h < b) && !(h + 24 < b);
   }
+  static constexpr unsigned GOLD = 0xe6c34a;
+  static bool isBank(const char *name) {  // the names of the city's file and what tools/city_shops.py makes up
+    const std::string s = std::string(" ") + name + " ";
+    for (const char *w : {" BANK ", " TRUST ", " SAVINGS ", " CREDIT CO. ", " CREDIT UNION "})
+      if (s.find(w) != std::string::npos) return true;
+    return false;
+  }
+  static bool bank(const TownHouse::Shop &s) { return s.trade == 'O' && isBank(gTown.text(s.name)); }  // the pack has them as offices that sell nothing. A capital: a chain, and so an invented name
   static bool doorOf(const TownHouse &h, const Town::Shop &s, Door &o) {
-    if (!s.sells || s.wall >= (int)h.p.size()) return false;
+    const char k = s.sells ? s.sells : bank(s) ? 'm' : 0;
+    if (!k || s.wall >= (int)h.p.size()) return false;
     const vec2 a = h.p[(s.wall + 1) % h.p.size()], b = h.p[s.wall], d = norm(b - a), q = a + (b - a) * s.x + d * Kit::doorOff(s, len(b - a));
-    o = {{q.x - d.y * .9f, gTown.lift(q.x - d.y * .9f, q.y + d.x * .9f) + 1, q.y + d.x * .9f}, s.sells, s.name, (uint32_t)(s.name * 2654435761u + (uint32_t)(q.x * 3)), atan2f(d.x, -d.y)};
+    o = {{q.x - d.y * .9f, gTown.lift(q.x - d.y * .9f, q.y + d.x * .9f) + 1, q.y + d.x * .9f}, k, s.name, (uint32_t)(s.name * 2654435761u + (uint32_t)(q.x * 3)), atan2f(d.x, -d.y)};
     return true;
   }
   void look_(vec3 c) {
@@ -101,6 +111,7 @@ struct Shopping {
     float best = 3.4f;
     for (auto &d : door) {
       const float l = len(flat(d.p - hero.p));
+      if (d.sells == 'm' && l < 60) beacons.add(d.p, .7f, GOLD, false);
       if (strchr("xaswhpk", d.sells) && l < 90) gDash.blip(d.p, d.sells == 'x' ? 0xf5c22a : d.sells == 'a' ? 0x6ab0ff : d.sells == 'p' ? 0x6ae08a : 0xe8e4da, d.sells == 'x' ? BI_CAR : d.sells == 'k' || d.sells == 's' ? BI_GUN : BI_DOT);
       const bool drive = d.sells == 'a' && c && c->s().cls != VC_BICYCLE;
       if (!foot && !drive) continue;
@@ -111,7 +122,7 @@ struct Shopping {
     const std::string name = gTown.text(at->name);
     const uint32_t s = at->seed;
     int opens;
-    if (shut(at->sells, gEnv.hour, opens)) {
+    if (shut(at->sells, gEnv.hour, opens) && !(gEnv.live && at->sells == 'm')) {  // London's own evening would keep whoever plays after work from it for good
       if (foot) gDash.hint(name + " is closed. It opens at " + std::to_string(opens) + (opens < 12 ? " AM." : " PM."), .2f);
       return;
     }
@@ -127,6 +138,10 @@ struct Shopping {
     const auto heal = [&](float k) { hero.hp = std::min(1.f, hero.hp + k); };
     const bool hurt = hero.hp < .99f;
     switch (at->sells) {
+      case 'm':
+        gDash.hint("E: your money at the bank  (" + name + ")", .2f);
+        if (gKeys.act) gKeys.act = false, restT = .6f, teller = name;
+        break;
       case 'f': {
         static const char *dish[] = {"today's special", "a big plate", "lunch for one", "the house favourite"};
         if (offer(dish[s % 4], 11 + s / 7 % 12, hurt, "you are not hungry")) heal(.6f), sold("THAT HIT THE SPOT", name);
@@ -187,7 +202,12 @@ struct Shopping {
         static const unsigned paint[] = {0xc8ccd0, 0x17181c, 0x8a1c1c, 0x1c3f8a, 0x2a5a3a, 0xe8e6e0, 0xd8a51c, 0x5a5e64};
         const uint32_t today = (s ^ (uint32_t)gEnv.day * 40503u) >> 5;  // another one on the lot every day
         const auto &q = on[today % 11];
-        if (offer("buy the " + std::string(VEH[q.kind].name), q.price, missions.owns.size() < 32, "your street is full")) {
+        const bool room = missions.owns.size() < 32, used = q.price > on[1].price && room;  // every lot has a cheap one, or a first car would be luck
+        if (used && gKeys.retry && places.spend(on[1].price)) {
+          gKeys.retry = false;
+          missions.park(VK_COMPACT, paint[(s >> 3) % 8]);
+          sold("SOLD", std::string("Your used ") + VEH[VK_COMPACT].name + " waits outside your place");
+        } else if (offer("buy the " + std::string(VEH[q.kind].name), q.price, room, "your street is full", used ? "   T: a used " + std::string(VEH[VK_COMPACT].name) + ", $" + commas(on[1].price) : "")) {
           missions.park(q.kind, paint[today / 11 % 8]);
           sold("SOLD", std::string("Your ") + VEH[q.kind].name + " waits outside your place");
         }

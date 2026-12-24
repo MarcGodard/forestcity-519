@@ -111,6 +111,7 @@ struct Game {
     traffic.init();
     showToys();
     work.init();
+    bank.init();
     police.init();
     missions.init();
     show(.95f);
@@ -275,7 +276,7 @@ struct Game {
     if (mode == TITLE)
       hero.p = home;
     else
-      front.tally.step(DT);
+      front.tally.step(DT), bank.step(DT, gEnv.live ? net.own.day : gEnv.day, Bank::today());
     wild.step(DT);
     beacons.list.clear();
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
@@ -448,6 +449,13 @@ struct Game {
       if (mode == REPLAY) endReplay();
       mode = PAUSE;
       front.openClips();
+      memset(in.hit, 0, sizeof in.hit);
+      return;
+    }
+    if (!shopping.teller.empty() && mode == PLAY) {
+      mode = PAUSE;
+      front.openBank(shopping.teller);
+      shopping.teller.clear();
       memset(in.hit, 0, sizeof in.hit);
       return;
     }

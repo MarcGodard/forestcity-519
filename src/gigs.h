@@ -761,7 +761,7 @@ struct Gigs {
     Ink::Dim dim(ink, cardA);
     const bool ask = !row.empty();
     const Rush u = rush(as);
-    const float H = ask ? 92 + row.size() * 34 + (missions.cur < 0 ? 30 : 6) : 226 + (offer.size() > 1 ? 22 : 0), x = X - w, y = ink.H * .5f - 130 + 30 * (1 - cardA);
+    const float H = ask ? 92 + row.size() * 34 + (missions.cur < 0 ? bank.has[0] + bank.has[1] ? 50 : 30 : 6) : 226 + (offer.size() > 1 ? 22 : 0), x = X - w, y = ink.H * .5f - 130 + 30 * (1 - cardA);
     const unsigned col = ask && !as ? 0x3a4450 : colour(as);
     ink.shade(x - 6, y - 2, w + 12, H + 14, 20, 16, Ink::C(0, .5f));
     ink.box(x, y, w, H, 20, Ink::C(0x121417));
@@ -780,6 +780,7 @@ struct Gigs {
       }
       q += 2;
       if (missions.cur < 0) ink.text(FN_BODY, 14, x + 26, q, soft, fmt("%d rides, %d deliveries, $%s", rides, drops, commas(earned).c_str())), q += 28;
+      if (missions.cur < 0 && bank.has[0] + bank.has[1]) q -= 8, ink.text(FN_BODY, 14, x + 26, q, soft, "In the bank: $" + commas(bank.has[0] + bank.has[1])), q += 28;
       float k = x + 26;
       k += ink.key(k, q, "E", 14, Ink::CAB) + 7;
       ink.text(FN_BODY, 16, k, q, dark, "Choose");

@@ -2477,7 +2477,7 @@ void Missions::taxi(float dt) {
       const auto w = gMap.route(hero.p, mark[0], c->fwd());
       for (size_t i = 1; i < w.size(); i++) way += len(w[i] - w[i - 1]);
       num[0] = std::max(d * 1.25f, way) / 7 + 40;
-      num[1] = 8 + d * .045f;
+      num[1] = 16 + d * .09f;
       num[2] = c->health;
       gDash.talk("FARE", where + (gTown.on ? ", please. " : ". ") + (gTown.on ? here : chat)[r.i(12)]);
     }
@@ -2501,7 +2501,7 @@ void Missions::taxi(float dt) {
     }
     if (st == 1 && at(mark[0], 7) && len(hero.v) < 1.2f) {
       streak++;
-      long d = (long)(num[1] * (1 + .15f * std::min(streak, 10)) + num[0] * .6f);
+      long d = (long)(num[1] * (1 + .15f * std::min(streak, 10)) + num[0]);
       shift += d;
       karma.add(1, "Honest work");
       places.pay(d, streak > 1 ? fmt("%d fares in a row", streak).c_str() : "Keep the change");
@@ -2677,13 +2677,13 @@ void Missions::busShift(float dt) {
   snd.play(SX_DOOR, .7f, 0, .9f);
   bus.aboard += bus.on - bus.off;
   bus.served++;
-  const long pay = (long)((4 + 3 * bus.on) * bus.ease) + (num[0] > 0 ? 3 : 0);
+  const long pay = (long)((30 + 18 * bus.on) * bus.ease) + (num[0] > 0 ? 15 : 0);  // a stop takes a minute: about what a cab makes in one
   shift += pay;
   karma.add(1, "Honest work");
   places.pay(pay, num[0] > 0 ? "On time" : "Late");
   bus.ease = std::min(1.f, bus.ease + .03f);
   if (last || !busNext(bus.stop + 1)) {
-    const long d_ = (long)(bus.served * 6 * bus.ease);
+    const long d_ = (long)(bus.served * 25 * bus.ease);
     shift += d_;
     places.pay(d_, bus.ease > .9f ? "The whole line, and nobody spilled a coffee" : "The whole line");
     quit("END OF THE LINE");

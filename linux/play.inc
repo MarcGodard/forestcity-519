@@ -83,6 +83,7 @@
 //   hints  what the pad is taken to be doing and the line of advice on the screen (give a span)
 //   station  to the nearest gas station
 //   work=k  to the k-th place that gives work, -1 looks at them all    clock  time, date and what the save says of them; clock=n writes it to clockn.txt    kill  him    leave  goes out of the shared world; leave=1 the line breaks
+//   bank=k,m  m before the door of the k-th bank of bank.h, bank=-1 finds all there are in the pack, in the form of that list    bankset=s,f,r  what is in savings and fund, and seconds of rest    turn=d  the computer's clock, d days on from the real one    nights=h  passes h hours four times a second, as if he slept (give a span)    banklog=s  every s seconds (give a span)
 //   trace  where he is and what the car does, every bit of it, sixty times a second: two builds that drive alike write the same (give a span)
 //   rain=k,w  (w: how wet it is, else as it rains)  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 //   stroll=v,side,ahead,up  the people of folk walk at v m/s and the camera goes with them, that far to their right and ahead; tells how far a planted foot slides (give a span)
@@ -91,7 +92,7 @@
 //   person=n  the n-th surprise is his character (0: tells who he is)    page  opens the page CHARACTER from the game
 //   guests=n,first  n other players made up on the spot, in a row on either side of him, each read as from the line (give a span)
 //   gig=as,how  goes online as 1 driver, 2 courier and lets the next offer come at once; how 1: with an order of two, 2: with a rating of 3    gigtwin=1  a second order to the one on offer    gigto=m,k  his vehicle m metres before the stop of the job on its lane, k 1: on foot before its door
-//   gigrun=v,k  takes his vehicle to the stop of the job at v m/s; k 1: with the keys, as a person would (give a span)    giglog=s  what the job is doing, every s seconds (give a span)
+//   gigrun=v,k  takes his vehicle to the stop of the job (of the phone, a cab or a bus) at v m/s; k 1: with the keys, as a person would (give a span)    giglog=s  what the job is doing, every s seconds (give a span)
 //   gigtry=n  n offers all over the city, by car: is there a way, can one stand there, is the door open to the street    gigrow=h  the hour's offers: 40 of them at h o'clock, by kind and pay
 struct Take {
   static inline int clean = 0;  // from the line "clean k": nothing written over the picture; k: so many times the points in either direction, averaged down
@@ -1040,6 +1041,37 @@ struct Take {
         cars.v[hero.veh].p = onLand(p + vec3{0, 1, 0}) + vec3{0, .5f, 0}, cars.v[hero.veh].v = {0, 0, 0};
       else
         player.toFoot(onLand(p + vec3{0, 1, 0}), at->yaw + PI), mcam.yaw = at->yaw + PI;
+    } else if (c.what == "bank" && n[0] < 0) {
+      for (int j = 0; j < gTown.nz; j++)
+        for (int i = 0; i < gTown.nx; i++)
+          for (auto &h : gTown.get(i, j).house)
+            for (auto &s : h.shop) {
+              Shopping::Door o;
+              if (!Shopping::doorOf(h, s, o) || o.sells != 'm') continue;
+              const vec3 p = Player::freeNear(onLand(o.p), o.p.y + 1.2f);
+              fprintf(stderr, "      {%.1ff, %.1ff, \"%s\"},  // %c %d\n", o.p.x, o.p.z, gTown.text(s.name), s.trade, (int)gTown.at(p.x, p.z));
+            }
+    } else if (c.what == "bank") {
+      const auto &L = Bank::all();
+      for (int i = 0; i < (int)L.size(); i++) {
+        if ((int)n[0] != i && n[0] < 900) continue;
+        shopping.mid.x = 1e9f, shopping.look_({L[i].x, 0, L[i].z});
+        const Shopping::Door *at = nullptr;
+        for (auto &d : shopping.door)
+          if (d.sells == 'm' && (!at || len(vec2{d.p.x - L[i].x, d.p.z - L[i].z}) < len(vec2{at->p.x - L[i].x, at->p.z - L[i].z}))) at = &d;
+        if (!at) {
+          fprintf(stderr, "bank %d: no door\n", i);
+          continue;
+        }
+        const vec3 p = onLand(at->p + yawDir(at->yaw) * std::max(.6f, n[1]) + vec3{0, 1, 0});
+        ::W.stream(p, {0, 0, 0}, true);
+        fprintf(stderr, "bank %d %s: door %.1f off the list, moved %.2f, ground %d\n", i, gTown.text(at->name), len(vec2{at->p.x - L[i].x, at->p.z - L[i].z}), len(flat(Player::freeNear(p, p.y + 1.2f) - p)), (int)gTown.at(p.x, p.z));
+        player.toFoot(p, at->yaw + PI), mcam.yaw = cam.yaw = hero.yaw;
+      }
+    } else if (c.what == "bankset") {
+      bank.has[0] = (long)n[0], bank.has[1] = (long)n[1], bank.rest = n[2];
+    } else if (c.what == "turn") {
+      Bank::turned = (int)n[0];
     } else if (c.what == "work") {  // n[0] below 0: is each of them ground to stand on, and out of reach of a shop?
       const auto &L = Work::jobs();
       for (size_t i = 0; i < L.size(); i++) {
@@ -1376,13 +1408,16 @@ struct Take {
             fprintf(stderr, " tip %s big %s line %s\n", gDash.tipT > 0 ? gDash.tip.c_str() : "", gDash.big.empty() ? "" : (gDash.big.front().a + ", " + gDash.big.front().b).c_str(), gDash.line.empty() ? "" : gDash.line.front().text.c_str());
           }
         } else if (c.what == "gigrun") {
-          if (hero.veh < 0 || !gDash.goalOn || missions.cur != Missions::GIG) continue;
+          if (hero.veh < 0 || !gDash.goalOn || missions.cur < 0) continue;
           Vehicle &v = cars.v[hero.veh];
           static std::vector<vec3> w;
           static vec3 to;
           static size_t k = 0;
-          const vec3 end = gigs.job.empty() ? gDash.goal : gigs.aboard ? gigs.job[gigs.job.size() > 1 && gigs.job[0].done].to.road : gigs.job[0].from.road;
+          float gs;
+          const int gl = gigs.job.empty() ? gMap.nearest(gDash.goal, &gs, {0, 0, 0}, false, 60) : -1;  // a cab or a bus
+          const vec3 end = gigs.job.empty() ? gl < 0 ? gDash.goal : gMap.at(gl, gs) : gigs.aboard ? gigs.job[gigs.job.size() > 1 && gigs.job[0].done].to.road : gigs.job[0].from.road;
           if (len(end - to) > 1 || w.empty() || !c.done) w = gMap.route(v.p, end, v.fwd()), to = end, k = 1;
+          if (gigs.job.empty()) v.health = 1, v.broken = 0, v.wrecked = false;  // it goes through traffic without looking: only the time is wanted
           const float left = len(flat(end - v.p)), hand = c.n[1] > 0 ? 9 + len(v.v) * .5f : 3;
           while (k + 1 < w.size() && len(flat(w[k] - v.p)) < hand) k++;
           if (k >= w.size()) continue;
@@ -2018,6 +2053,13 @@ struct Take {
             fprintf(stderr, "snow t %.1f at %.1f %.1f up %.2f v %.2f kind %d surf %d grip %.2f drag %.3f bank %.2f", t, hero.p.x, hero.p.z, hero.p.y - g.y, len(hero.v), f.kind, g.surf, f.grip, f.drag, Snow::bank(hero.p.x, hero.p.z));
             if (o) fprintf(stderr, " slick %.2f heap %.2f %.2f %.2f %.2f nose %.1f wheels %.1f %.1f %.1f %.1f", o->slick, o->heap[0], o->heap[1], o->heap[2], o->heap[3], asinf(clampf(o->fwd().y, -1, 1)) * 57.3f, o->wv[0] * o->s().wheelR, o->wv[1] * o->s().wheelR, o->wv[2] * o->s().wheelR, o->wv[3] * o->s().wheelR);
             fprintf(stderr, "\n");
+          }
+        } else if (c.what == "nights") {
+          if (i % 15 == 0) gEnv.live ? void() : gEnv.pass(c.n[0] * 60);
+        } else if (c.what == "banklog") {
+          if (i % std::max(1, (int)(c.n[0] * 60)) == 0) {
+            fprintf(stderr, "bank t %.1f live %d day %d (own %d) today %d: pocket %ld savings %ld fund %ld, new %ld %ld, ever %ld, paid to %d %d, rest %.0f, days %d last %d; earned %ld page %d | %s\n", t, gEnv.live, gEnv.day, gEnv.live ? net.own.day : gEnv.day, Bank::today(), hero.cash, bank.has[0], bank.has[1],
+                    bank.grown[0], bank.grown[1], bank.ever, bank.own, bank.real, bank.rest, bank.days, bank.week[Bank::WEEK - 1], front.tally.earned, game.mode == Game::PAUSE && front.page == Front::BANK, gDash.big.empty() ? "" : (gDash.big.front().a + ": " + gDash.big.front().b).c_str()); gDash.big.clear();  // the screen would take them away, and "-" has none
           }
         } else if (c.what == "odds") {
           casino.odds();
