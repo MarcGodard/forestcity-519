@@ -664,6 +664,7 @@
         }
       if (r.marks.empty() && r.back && r.fwd && r.mid > 2.5f && !r.bay[0] && !r.bay[1])  // one lane for both directions to turn from
         for (float x = a + 69; x < L - b - 34; x += 70) put(x - 3.2f, middle(x - 3.2f), 0, -1), put(x + 3.2f, middle(x + 3.2f), 1, -1);
+      const auto free_ = [&](float x) { return std::none_of(r.marks.begin(), r.marks.end(), [&](const TownRoad::Mark &q) { return !q.inner && fabsf(q.s - x) < (q.d < 2 ? 5 : 8); }); };
       for (int e = 0; e < 2; e++) {  // before a junction, for those who arrive there: at the end e, driving in direction d
         const Junction &j = e ? B : A;
         const int d = !e, n = d ? r.back : r.fwd;
@@ -672,9 +673,9 @@
         const std::string &told = r.arrows[d];
         const bool own = r.back && r.mid > 2.5f && r.bay[d], fits = (int)told.size() == n + own;
         for (float w : {9.f, 25.f, 41.f}) {
-          if (back + w + 6 > L * (told.empty() ? .7f : .95f) || (told.empty() && w > 30)) continue;
+          if (back + w + 6 > L * .7f || (told.empty() && w > 30)) continue;
           const float x = e ? L - back - w : back + w;
-          if (r.back && r.mid > 2.5f && l.at(l.cut[0][0], x) - l.at(l.cut[1][0], x) > 2.4f && (r.bay[d] ? told.empty() || told[0] == 'L' : (j.signal && !r.bay[!d]))) put(x, middle(x), d, -1);
+          if (r.back && r.mid > 2.5f && l.at(l.cut[0][0], x) - l.at(l.cut[1][0], x) > 2.4f && (r.bay[d] ? told.empty() || told[0] == 'L' : (j.signal && !r.bay[!d])) && free_(x)) put(x, middle(x), d, -1);
           for (int i = 0; i < n; i++)
             if (const char k = fits ? told[i + own] : i < r.left[d] ? 'L' : i >= n - r.right[d] ? 'R' : 0; k && k != 'B' && fabsf(l.at(l.cut[d][i + 1], x) - l.at(l.cut[d][i], x)) > 2.4f) put(x, (l.at(l.cut[d][i], x) + l.at(l.cut[d][i + 1], x)) * .5f, d, k == 'L' ? -1.f : k == 'R' ? 1.f : 0.f);
         }

@@ -591,10 +591,38 @@ struct TownLines {
             }
       if (best < 0) continue;
       TownRoad &r = T.road[best >> 1];
-      if (w[0] == '-')
-        r.marks.push_back({bs, w[1] == 'B' ? 2 : best & 1, !(r.mid > 2.5f && r.back)});
-      else
+      if (w[0] == '-') {
+        const bool mid = r.mid > 2.5f && r.back;
+        const int both = r.bay[0] == r.bay[1] ? 2 : r.bay[1];
+        bool had = false;
+        for (auto &o : r.marks)
+          if (mid && fabsf(o.s - bs) < 7) o.d = both, had = true;  // one each way at the same place
+        if (!had) r.marks.push_back({bs, w[1] == 'B' ? both : best & 1, !mid});
+      } else
         r.arrows[best & 1] = w;
+    }
+    // One stays away where the road has it otherwise than the photograph: inside a crossing, against those whose lane it is, in a lane that never leads to the left.
+    const auto turns = [&](int h, float go) {
+      for (int k = 0; h >= 0; k += half[h].k, h = half[h].next, go += h < 0 ? 0 : half[h].L) {
+        const TownRoad &r = road(h);
+        const std::string &a = r.arrows[h & 1];
+        if (k < 0 || k < r.left[h & 1] || (k < (int)a.size() && a[k] == 'L')) return true;
+        if (go > 400) break;
+      }
+      return false;
+    };
+    const auto box = [&](int nd) {  // metres from its middle that belong to a crossing, stop line and all
+      float o = 0;
+      for (auto &x : ends[nd]) o = std::max(o, T.road[x.first].hw);
+      return ends[nd].size() < 3 ? 0 : o + 5;
+    };
+    for (size_t i = 0; i < T.road.size(); i++) {
+      TownRoad &r = T.road[i];
+      const float L = half[i * 2].L, a = box(r.n0) + 2, b = box(r.n1) + 2;
+      r.marks.erase(std::remove_if(r.marks.begin(), r.marks.end(), [&](const TownRoad::Mark &m) {
+        const float far_ = m.d < 2 ? 0 : 3.2f;
+        return m.s < a + far_ || m.s > L - b - far_ || (m.inner ? !turns((int)i * 2 + m.d, m.d ? m.s : L - m.s) : m.d < 2 && r.bay[!m.d] && !r.bay[m.d]);
+      }), r.marks.end());
     }
   }
   explicit TownLines(Town &t) : T(t) {
