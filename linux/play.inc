@@ -48,7 +48,7 @@
 //   law  counts police cars and officers (give a span)    medic  makes an ambulance of the van he drives and tells where others wait
 //   smooth  as pace, on a screen of 120 beats: the sharpness follows the card as in the window
 //   scale=k  draws pictures with that share of the points in either direction
-//   free  no story job (the first one keeps the police away)
+//   free  no story job (the first one keeps the police away); free=1 no chase of the police after others either
 //   bank=h  at the foot of the nearest raised road that is h m up, facing it
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   online=n  signs in with $GRIDLOCK_TOKEN and goes into world n; plays in real time    say=n, type  says something    net  who is about, twice a second (give a span)
@@ -849,6 +849,7 @@ struct Take {
         if (o.on && o.id != hero.veh && len(o.p - hero.p) < n[0]) cars.remove(o.id);
     } else if (c.what == "free") {
       gStory = false;
+      if (n[0] > 0) police.crookT = 1e9f;
       if (missions.cur >= 0) missions.quit("");
     } else if (c.what == "rain")
       gEnv.rain = gEnv.wet = n[0];
@@ -1040,7 +1041,7 @@ struct Take {
               }
             for (auto &a : traffic.ag)
               if (a.on && len(flat(a.p - hero.p)) < 130)
-                fprintf(stderr, "t %.0f #%d car %d %s lane %d%s s %.0f/%.0f v %.1f wait %.0f halt %d foe %d why %c next %d,%d at %.0f %.0f\n", t, (int)(&a - &traffic.ag[0]), a.car, VEH[a.kind].name, a.plan[0], gMap.lane[a.plan[0]].link ? " link" : "", a.s, gMap.lane[a.plan[0]].len, a.v, a.wait, (int)a.halt, a.foe, a.why ? a.why : '-', a.plan[1], a.plan[2], a.p.x, a.p.z);
+                fprintf(stderr, "t %.0f #%d car %d %s lane %d%s s %.0f/%.0f v %.1f wait %.0f halt %d foe %d why %c %d next %d,%d at %.0f %.0f, lat %.1f to %.1f squeeze %.0f knot %.0f back %.1f\n", t, (int)(&a - &traffic.ag[0]), a.car, VEH[a.kind].name, a.plan[0], gMap.lane[a.plan[0]].link ? " link" : "", a.s, gMap.lane[a.plan[0]].len, a.v, a.wait, (int)a.halt, a.foe, a.why ? a.why : '-', a.whom, a.plan[1], a.plan[2], a.p.x, a.p.z, a.lat, a.latT, a.squeeze, a.knot, a.back_);
           }
         } else if (c.what == "squeeze") {
           static std::vector<std::array<int, 2>> l;
@@ -1113,7 +1114,8 @@ struct Take {
           static bool was[Traffic::AG];
           static uint32_t late[Traffic::AG], hit_[Traffic::AG];  // whom of them it has counted
           static int stood, hits;
-          if (i == (int)(c.a * 60)) sum = cars_ = still = hurt = km = 0, red = sign = over = stood = hits = 0, memset(was, 0, sizeof was), memset(late, 0, sizeof late), memset(hit_, 0, sizeof hit_);
+          static std::map<std::pair<uint32_t, uint32_t>, float> in;  // pairs of cars that have been inside each other, and how deep
+          if (i == (int)(c.a * 60)) in.clear(), sum = cars_ = still = hurt = km = 0, red = sign = over = stood = hits = 0, memset(was, 0, sizeof was), memset(late, 0, sizeof late), memset(hit_, 0, sizeof hit_);
           for (int k = 0; k < Traffic::AG; k++) {
             const auto &a = traffic.ag[k];
             if (!a.on || len(flat(a.p - hero.p)) > 250) continue;
@@ -1132,6 +1134,22 @@ struct Take {
               fprintf(stderr, "flow: t %.1f %s hit at %.0f %.0f, %.1f m/s, lane %d%s s %.0f lat %.1f to %.1f squeeze %.0f; nearest %s, %.1f m\n", t, VEH[a.kind].name, a.p.x, a.p.z, a.v, a.plan[0], gMap.lane[a.plan[0]].link ? " link" : "", a.s, a.lat, a.latT, a.squeeze, who.c_str(), bd);
             }
           }
+          for (int k = 0; k < Traffic::AG; k++)
+            for (int e = k + 1; e < Traffic::AG; e++) {
+              const auto &a = traffic.ag[k], &b = traffic.ag[e];
+              const vec3 d = b.p - a.p;
+              if (!a.on || !b.on || a.st != Traffic::T_DRIVE || b.st != Traffic::T_DRIVE || len(d) > 14 || fabsf(d.y) > 2 || len(flat(a.p - hero.p)) > 250) continue;
+              const vec2 A{VEH[a.kind].half.x, VEH[a.kind].half.z}, B{VEH[b.kind].half.x, VEH[b.kind].half.z};
+              float deep = 9;
+              for (const vec3 &n : {a.dir, vec3{-a.dir.z, 0, a.dir.x}, b.dir, vec3{-b.dir.z, 0, b.dir.x}}) {
+                auto half = [&](const Traffic::Agent &q, vec2 h) { return h.x * fabsf(dot(q.dir, n)) + h.y * fabsf(dot(vec3{-q.dir.z, 0, q.dir.x}, n)); };
+                deep = std::min(deep, half(a, A) + half(b, B) - fabsf(dot(d, n)));
+              }
+              if (deep < .15f) continue;
+              float &was_ = in[{a.gen, b.gen}];
+              if (was_ == 0) fprintf(stderr, "flow: t %.1f %s and %s in each other at %.0f %.0f, %.1f and %.1f m/s, lanes %d%s %d%s, squeeze %.0f %.0f, lat %.1f %.1f\n", t, VEH[a.kind].name, VEH[b.kind].name, a.p.x, a.p.z, a.v, b.v, a.plan[0], gMap.lane[a.plan[0]].link ? " link" : "", b.plan[0], gMap.lane[b.plan[0]].link ? " link" : "", a.squeeze, b.squeeze, a.lat, b.lat);
+              was_ = std::max(was_, deep);
+            }
           for (int k = 0; k < Traffic::AG; k++) {
             const auto &a = traffic.ag[k];
             const bool on = a.on && a.st == Traffic::T_DRIVE && !(a.lights & VL_SIREN) && a.panic <= 0;
@@ -1152,7 +1170,7 @@ struct Take {
             for (auto &a : traffic.ag)
               if (a.on && len(flat(a.p - hero.p)) < 250) n_++, v += a.st == Traffic::T_DRIVE ? a.v : 0, slow += a.wait > 15, hit += a.st == Traffic::T_HIT;
             sum++, cars_ += n_, still += slow, hurt += hit, km += v;
-            if (i % 600 == 0 || t + .5f > c.b) fprintf(stderr, "flow t %.0f: %d cars, %.1f m/s, %d held up over 15 s, %d hit; so far %.1f cars at %.2f m/s, held %.2f, hit %.2f; over the line %d, at red %d, past a stop sign %d, stood over 90 s %d, knocked off their lane %d\n", t, n_, v / std::max(1, n_), slow, hit, cars_ / sum, km / std::max(1., cars_), still / sum, hurt / sum, over, red, sign, stood, hits);
+            if (i % 600 == 0 || t + .5f > c.b) fprintf(stderr, "flow t %.0f: %d cars, %.1f m/s, %d held up over 15 s, %d hit; so far %.1f cars at %.2f m/s, held %.2f, hit %.2f; over the line %d, at red %d, past a stop sign %d, stood over 90 s %d, knocked off their lane %d, in each other %zu, over .4 m %d\n", t, n_, v / std::max(1, n_), slow, hit, cars_ / sum, km / std::max(1., cars_), still / sum, hurt / sum, over, red, sign, stood, hits, in.size(), (int)std::count_if(in.begin(), in.end(), [](auto &q) { return q.second > .4f; }));
           }
         } else if (c.what == "snow") {
           if (i % 12 == 0) {
