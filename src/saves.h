@@ -206,13 +206,18 @@ struct Saves {
     if (pen.joinable()) pen.join();
   }  // result: 1 written, 2 not
 
-#ifdef __linux__
+#ifdef _WIN32
+  static constexpr const char *SAVE_DIR = "/AppData/Local/Forest City";
+#elif defined(__linux__)
   static constexpr const char *SAVE_DIR = "/.local/share/gridlock-02";
 #else
   static constexpr const char *SAVE_DIR = "/Library/Application Support/GRIDLOCK 02";
 #endif
   static std::string folder() {
     const char *h = getenv("HOME");
+#ifdef _WIN32
+    return h ? std::string(h) + SAVE_DIR + (gTown.on ? "/" + gTown.file : "") : "";
+#endif
     if (!h || *h != '/') {
       const passwd *w = getpwuid(getuid());
       h = w ? w->pw_dir : nullptr;

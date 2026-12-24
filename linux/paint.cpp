@@ -6,6 +6,9 @@
 #include <fontconfig/fontconfig.h>
 #include <limits.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include "win.h"
+#endif
 
 #include <cmath>
 #include <cstdio>

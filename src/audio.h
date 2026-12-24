@@ -4378,7 +4378,7 @@ struct Mixer {
   Radio radio;
   std::atomic<bool> music{true};
   std::atomic<int> station{0};
-#ifdef __linux__
+#ifdef PORTED
   PlatSound *unit = nullptr;
 #else
   AudioUnit unit = nullptr;
@@ -5462,7 +5462,7 @@ struct Audio : Mixer {
     while (!unit && !settled()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     Mixer::render(L, Rr, n);
   }  // offline: waits for the sounds to be made
-#ifndef __linux__
+#ifndef PORTED
   static OSStatus cb(void *self, AudioUnitRenderActionFlags *, const AudioTimeStamp *, UInt32, UInt32 n, AudioBufferList *io) {
     if (io->mNumberBuffers < 2) {
       for (UInt32 i = 0; i < io->mNumberBuffers; i++) memset(io->mBuffers[i].mData, 0, io->mBuffers[i].mDataByteSize);
@@ -5484,7 +5484,7 @@ struct Audio : Mixer {
   void start() {
     prepare();
     radio.start((double)(time(nullptr) % 90000));
-#ifdef __linux__
+#ifdef PORTED
     unit = platSoundOpen((int)SR, [](void *self, float *l, float *r, int n) { ((Audio *)self)->Mixer::render(l, r, n); }, this);
 #else
     AudioComponentDescription d = {kAudioUnitType_Output, kAudioUnitSubType_DefaultOutput, kAudioUnitManufacturer_Apple, 0, 0};
@@ -5501,7 +5501,7 @@ struct Audio : Mixer {
   }
   void stop() {
     if (unit) {
-#ifdef __linux__
+#ifdef PORTED
       platSoundClose(unit);
 #else
       AudioOutputUnitStop(unit);

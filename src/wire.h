@@ -2,8 +2,9 @@
 //  25. THE WIRE
 //      One WebSocket to the server of shared worlds, on a thread of its own,
 //      and plain questions to the website, on another.
-//      TLS comes from the system's OpenSSL, looked up while the game runs, so
-//      it needs nothing to be built; without it only ws:// addresses work.
+//      TLS comes from OpenSSL, looked up while the game runs, so it needs
+//      nothing to be built; without it only ws:// addresses work. A Mac has
+//      its own.
 // ============================================================================
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -14,6 +15,73 @@
 #include <sys/random.h>
 #include <sys/socket.h>
 
+#ifdef __APPLE__
+// Secure Transport under the names of OpenSSL the code below uses. Old, but on every Mac, and it knows the system's certificates.
+struct Tls {
+  struct Line {
+    SSLContextRef c;
+    int fd, last;
+    size_t kept;  // taken by SSLWrite but still on its way out
+  };
+  void *ctx = nullptr;
+  bool open() { return ctx = this, true; }
+  static OSStatus in(SSLConnectionRef l, void *b, size_t *n) {
+    const size_t want = *n;
+    size_t k = 0;
+    while (k < want) {
+      const ssize_t r = ::recv(((const Line *)l)->fd, (char *)b + k, want - k, 0);
+      if (r > 0) k += r;
+      else return *n = k, !r ? errSSLClosedGraceful : errno == EINTR || errno == EAGAIN ? errSSLWouldBlock : errSSLClosedAbort;
+    }
+    return *n = k, noErr;
+  }
+  static OSStatus out(SSLConnectionRef l, const void *b, size_t *n) {
+    const size_t want = *n;
+    size_t k = 0;
+    while (k < want) {
+      const ssize_t r = ::send(((const Line *)l)->fd, (const char *)b + k, want - k, 0);
+      if (r > 0) k += r;
+      else return *n = k, errno == EINTR || errno == EAGAIN ? errSSLWouldBlock : errSSLClosedAbort;
+    }
+    return *n = k, noErr;
+  }
+  static void *sslNew(void *) {
+    Line *l = new Line{SSLCreateContext(nullptr, kSSLClientSide, kSSLStreamType), -1, 0, 0};
+    if (l->c && !SSLSetIOFuncs(l->c, in, out) && !SSLSetConnection(l->c, l) && !SSLSetProtocolVersionMin(l->c, kTLSProtocol12)) return l;
+    return free(l), nullptr;
+  }
+  static void free(void *p) {
+    Line *l = (Line *)p;
+    if (l->c) CFRelease(l->c);
+    delete l;
+  }
+  static void fd(void *p, int f) { ((Line *)p)->fd = f; }
+  static void ctrl(void *, int, long, void *) {}
+  static int host(void *p, const char *n) { return !SSLSetPeerDomainName(((Line *)p)->c, n, strlen(n)); }  // checked against the certificate, and told to the server
+  // OpenSSL's answers: 2 wants to read, 3 to write, 1 the line is gone
+  static int told(Line *l, OSStatus e) { return l->last = e == errSSLWouldBlock ? 2 : 1, -1; }
+  static int connect(void *p) {
+    Line *l = (Line *)p;
+    const OSStatus e = SSLHandshake(l->c);
+    return e ? told(l, e) : 1;
+  }
+  static int read(void *p, void *b, int n) {
+    Line *l = (Line *)p;
+    size_t k = 0;
+    const OSStatus e = SSLRead(l->c, b, n, &k);
+    return k ? (int)k : told(l, e);
+  }
+  static int write(void *p, const void *b, int n) {  // "would block" means it has taken everything and wants to be called with nothing until that is out
+    Line *l = (Line *)p;
+    size_t k = 0;
+    const size_t had = l->kept;
+    const OSStatus e = had ? SSLWrite(l->c, nullptr, 0, &k) : SSLWrite(l->c, b, n, &k);
+    if (e) return l->kept = e == errSSLWouldBlock ? had ? had : n : 0, told(l, e);
+    return l->kept = 0, had ? (int)had : (int)k;  // the caller comes back with the same bytes in front
+  }
+  static int error(const void *p, int) { return ((const Line *)p)->last; }
+};
+#else
 struct Tls {
   void *lib = nullptr, *ctx = nullptr;
   const void *(*method)() = nullptr;
@@ -24,7 +92,7 @@ struct Tls {
   long (*ctrl)(void *, int, long, void *) = nullptr;
   bool open() {
     if (ctx) return true;
-    for (const char *n : {"libssl.so.3", "libssl.so.1.1", "/opt/homebrew/opt/openssl@3/lib/libssl.3.dylib", "/usr/local/opt/openssl@3/lib/libssl.3.dylib"})
+    for (const char *n : {"libssl.so.3", "libssl.so.1.1", "libssl-3-x64.dll"})
       if ((lib = dlopen(n, RTLD_NOW | RTLD_LOCAL))) break;
     if (!lib) return false;
     bool all = true;
@@ -43,11 +111,19 @@ struct Tls {
     get(free, "SSL_free");
     get(ctrl, "SSL_ctrl");
     if (!all || !(ctx = ctxNew(method()))) return ctx = nullptr, false;
+#ifdef _WIN32  // Windows fetches its own list only as it needs it: ours lies beside the program
+    int (*list)(void *, const char *, const char *) = nullptr;
+    get(list, "SSL_CTX_load_verify_locations");
+    const std::string f = Town::folder();
+    if (!list || !list(ctx, (f.substr(0, f.rfind('/')) + "/certs.pem").c_str(), nullptr)) return ctx = nullptr, false;
+#else
     paths(ctx);
+#endif
     verify(ctx, 1, nullptr);  // SSL_VERIFY_PEER: a server that is not who it says ends here
     return true;
   }
 };
+#endif
 
 // What nobody else may read: overwritten once it has served, so that it does not lie about in memory.
 static void wipe(std::string &s) {
@@ -254,7 +330,11 @@ struct Wire {
     if (!tls.open()) return fail("OpenSSL is missing on this computer."), false;
     ssl = tls.sslNew(tls.ctx);
     if (!ssl) return false;
+#ifdef _WIN32
+    tls.fd(ssl, winSocket(sock));
+#else
     tls.fd(ssl, sock);
+#endif
     tls.ctrl(ssl, 55, 0, (void *)host.c_str());  // SSL_CTRL_SET_TLSEXT_HOSTNAME
     tls.ctrl(ssl, 33, 3, nullptr);                // SSL_CTRL_MODE: a write may be part done, and be tried again from another place
     if (!tls.host(ssl, host.c_str())) return false;

@@ -11,16 +11,28 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Compile
         run: |
-          set -o pipefail
-          clang++ --version
-          for a in arm64 x86_64; do
-            if ! clang++ -std=c++17 -O2 -w -arch $a -mmacosx-version-min=11.0 -ferror-limit=60 gridlock.cpp -o forest-city-$a -framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox -lz 2> err-$a.txt; then
-              echo "::error title=$a::$(grep -E 'error:|Undefined|referenced from|ld:' err-$a.txt | head -80 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
-              exit 1
-            fi
-          done
-          lipo -create forest-city-arm64 forest-city-x86_64 -output forest-city
-          ls -la forest-city*
+          build() {
+            clang++ -std=c++17 -O2 -w -arch $1 -mmacosx-version-min=11.0 -ferror-limit=60 gridlock.cpp -o forest-city-$1 -framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox -framework Security -lz 2> err-$1.txt && return
+            echo "::error title=$1::$(grep -E 'error:|Undefined|referenced from|ld:|"_' err-$1.txt | head -80 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            return 1
+          }
+          build arm64 & a=$!
+          build x86_64 & b=$!
+          wait $a; x=$?; wait $b; y=$?
+          [ $x = 0 ] && [ $y = 0 ]
+  windows:
+    runs-on: ubuntu-latest
+    container: fedora:43
+    timeout-minutes: 60
+    steps:
+      - run: dnf -y -q install --setopt=install_weak_deps=False git mingw64-gcc-c++ mingw64-cairo mingw64-freetype mingw64-fontconfig mingw64-zlib mingw64-openssl mingw64-winpthreads-static make findutils
+      - uses: actions/checkout@v5
+      - name: Compile
+        shell: bash
+        run: |
+          make -j4 -k -f windows/Makefile 2> err.txt && exit 0
+          echo "::error title=windows::$(grep -E 'error|undefined|No rule' err.txt | head -80 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          exit 1

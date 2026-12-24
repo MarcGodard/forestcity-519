@@ -21,7 +21,7 @@ struct KeySheet {
   std::vector<KeyRow> brief;
   std::vector<KeyGroup> all;
 };  // brief: the strip at the foot of the screen, most important first
-#ifdef __linux__
+#ifdef PORTED
 static const char *const FULL_KEY = "F11";
 #else
 static const char *const FULL_KEY = "CMD F";

@@ -35,7 +35,7 @@ struct Homes {
   vec3 ring(vec2 door) {
     while (!veil[0] || !veil[1])
       for (long &v : veil) v = (long)(std::random_device{}() & 0xffffffffu);
-    uint64_t h = (uint64_t)veil[0] << 32 | (uint64_t)veil[1];
+    uint64_t h = (uint64_t)(uint32_t)veil[0] << 32 | (uint32_t)veil[1];
     for (int k : {(int)roundf(door.x), (int)roundf(door.y), 0}) {  // splitmix64
       h += 0x9e3779b97f4a7c15ull + (uint64_t)(uint32_t)k;
       h = (h ^ h >> 30) * 0xbf58476d1ce4e5b9ull, h = (h ^ h >> 27) * 0x94d049bb133111ebull, h ^= h >> 31;

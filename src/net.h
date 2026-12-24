@@ -277,6 +277,9 @@ struct Net {
   }
   static bool show(const std::string &url) {
     if (getenv("GRIDLOCK_SHOTS")) return fprintf(stderr, "would open: %s\n", url.c_str()), true;
+#ifdef _WIN32
+    return winShow(url.c_str());
+#endif
     const pid_t p = fork();
     if (!p) {
       if (fork()) _exit(0);
