@@ -117,7 +117,7 @@ struct Chart {
     auto quad = [&](float x0, float z0, float x1, float z1, vec4 c) {
       for (vec2 q : {vec2{x0, z0}, vec2{x1, z0}, vec2{x1, z1}, vec2{x0, z0}, vec2{x1, z1}, vec2{x0, z1}}) put(q, {0, 0}, 0, 0, 0, c);
     };
-    quad(gTown.x0 - 9000, gTown.z0 - 9000, gTown.x1 + 9000, gTown.z1 + 9000, C(0x38363e));
+    quad(gTown.x0 - 9000, gTown.z0 - 9000, gTown.x1 + 9000, gTown.z1 + 9000, C(0x2c3d37));
     quad(gTown.x0, gTown.z0, gTown.x1, gTown.z1, C(LAND));
     cut({0, 0}, 1e9f);
     const float K = 1024;
@@ -130,8 +130,8 @@ struct Chart {
         case TC_GRASS: return 0x46573c;
         case TC_PITCH: return 0x4c7a40;
         case TC_FARM: return 0x5e5a40;
-        case TC_PAVED: return 0x524f58;
-        case TC_LOT: return 0x5c5962;
+        case TC_PAVED: return 0x47564f;
+        case TC_LOT: return 0x51615a;
         default: return 0;
       }
     };
@@ -467,7 +467,7 @@ struct Chart {
     if (gTown.on) {
       marks.clear();
       for (auto &d : gTown.poi)
-        if (d.kind == 1) fixed.push_back({gTown.up({d.p.x, 1, d.p.y}), 0xff9a2a, BI_DOT, false, "GAS"});
+        if (d.kind == 1) fixed.push_back({gTown.up({d.p.x, 1, d.p.y}), 0xff9a2a, BI_GAS, false, "GAS"});
         else if (d.kind == 4 && *gTown.text(d.name)) marks.push_back({gTown.text(d.name), d.p, 1});
       for (auto &t : gTown.thing)
         if (const TownLook &l = gTown.looks[t.look]; l.is("type", "skatepark"))
@@ -626,7 +626,7 @@ struct Chart {
   // ---- blips ----
   static int iconOf(int b) {
     static const int k[] = {IC_DOT,    IC_FLAG, IC_PHONE, IC_COP,  IC_CAR,   IC_SPRAY, IC_PISTOL, IC_CROSS,
-                            IC_SHIELD, IC_JOB,  IC_RAMP,  IC_CASH, IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME, IC_PLANE, IC_HELI, IC_TANK, IC_STAR};
+                            IC_SHIELD, IC_JOB,  IC_RAMP,  IC_CASH, IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME, IC_PLANE, IC_HELI, IC_TANK, IC_STAR, IC_PUMP};
     static_assert(sizeof k / sizeof *k == BI_N, "one for every kind");
     return b >= 0 && b < BI_N ? k[b] : (int)IC_DOT;
   }
@@ -986,7 +986,7 @@ struct Chart {
     std::vector<std::pair<int, std::string>> leg;
     std::vector<unsigned> lc;
     static const char *what[] = {"",         "Destination", "Phone job", "Police", "Vehicle", "Spray shop", "Weapons", "Hospital", "Police station",
-                                 "Side job", "Stunt",       "Money",     "Enemy",  "Friend",  "Skate spot", "House for sale", "Plane", "Helicopter", "Tank", "Sight"};
+                                 "Side job", "Stunt",       "Money",     "Enemy",  "Friend",  "Skate spot", "House for sale", "Plane", "Helicopter", "Tank", "Sight", "Gas station"};
     auto note = [&](const Blip &b) {
       if (b.icon <= 0 || b.icon >= BI_N) return;
       for (auto &q : leg)
@@ -1116,7 +1116,7 @@ struct Chart {
         hover = &b;
       }
     };
-    for (auto &b : fixed) show(b, 18);
+    for (auto &b : fixed) show(b, (b.icon == BI_GAS || b.icon == BI_HOME) && k < .2f ? 11 : 18);  // more than a hundred of each: small while the whole city is in sight
     for (auto &b : gDash.blips) show(b, 18);
     if (gDash.goalOn) show({gDash.goal, 0xffc531, BI_GOAL, true, nullptr}, 21);
     if (gDash.pinOn) {

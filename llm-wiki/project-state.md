@@ -124,6 +124,13 @@ until it is out (owner, 2026-12-24). After it, in this order, agreed the same da
    Gas and brake are on or off until then.
 3. More realistic people, everybody on the street included, without losing frames.
 4. Three screens and driver's view, then 3D. A headset or a 3D screen: not answered.
+5. Jobs without an update (owner's idea, 2026-12-24; after 3 and 4 by their wish, nobody
+   plays much over the holidays). The game knows a few kinds of job (deliver, pick up,
+   drive somebody, find, beat the clock); the server hands out the list, the owner keeps
+   it on the website. First a phone with a few jobs a day, the same for everybody,
+   and something to earn, also together with friends. Then shops: a job that leads to
+   their door, marked "Sponsored", about one in four, only for shops the owner says have
+   agreed, words approved by the owner, only totals counted, never who.
 
 ## Parked ideas
 
