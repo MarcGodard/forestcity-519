@@ -1466,8 +1466,7 @@ inline void Traffic::think(int i) {
   const float need = v * v / 7 + 5;
   if (h.d < std::min(need + 9, 26.f) && h.who != foe && (h.who >= 1000 || ag[h.who].halt || two || a.wait > 4)) {  // go round it?
     const Road &rd = gMap.road[l.road];
-    const auto &of = rd.fwd.size() > (size_t)l.idx ? rd.fwd : rd.back;
-    const float mid_ = l.link || (size_t)l.idx >= of.size() ? 0 : of[l.idx], curb = rd.hw - (rd.kind == RK_BRIDGE || l.spd > 16 ? .5f : 2.35f),
+    const float mid_ = gMap.aside(a.plan[0], a.s), curb = rd.hw - (rd.kind == RK_BRIDGE || l.spd > 16 ? .5f : 2.35f),
                 right = l.right >= 0 ? 2.1f : std::max(0.f, curb - mid_ - sp.half.z),
                 left = l.left >= 0       ? 2.1f
                        : rd.back.empty() ? std::max(0.f, curb + mid_ - sp.half.z)
@@ -1801,7 +1800,7 @@ inline void Traffic::ponder(int i, float dt) {
   const Lane &l = gMap.lane[a.plan[0]];
   if (const float left = geo[a.plan[0]].out - a.s; left < 430 && !l.link && a.halt != H_LEAVE && seen(a.p, SIGHT)) {  // the road is closed ahead and somebody looks on: over to the nearer shoulder, one behind the other
     const Road &rd = gMap.road[l.road];
-    const float mid_ = rd.fwd[l.idx], right = rd.hw + 1.1f - mid_, wide = mid_ < -.5f ? -(rd.hw + 1.1f + mid_) : right;
+    const float mid_ = gMap.aside(a.plan[0], a.s), right = rd.hw + 1.1f - mid_, wide = mid_ < -.5f ? -(rd.hw + 1.1f + mid_) : right;
     for (float s = a.s + std::max(14.f, a.v * a.v / 4 + 12); s < l.len - 9; s += 4) {
       const vec3 at = gMap.at(a.plan[0], s);
       bool ok = true;
@@ -1822,7 +1821,7 @@ inline void Traffic::ponder(int i, float dt) {
           a.haltLane = a.plan[0];
           a.haltS = std::min(s + VEH[a.kind].axF * .6f, l.len - 7);
           a.haltT = r.r(7, 13);
-          a.haltLat = std::max(0.f, gMap.road[l.road].hw - gMap.road[l.road].fwd[l.idx] - 1.27f - .45f);
+          a.haltLat = std::max(0.f, gMap.road[l.road].hw - gMap.aside(a.plan[0], a.haltS) - 1.27f - .45f);
           break;
         }
     } else if (a.kind == VK_CAB && l.right < 0 && a.s > 8 && end > 34 && a.age > 6 &&

@@ -878,6 +878,24 @@ struct RoadMap {
     lane[a].next.push_back((int)lane.size());
     lane.push_back(l);
   }
+  // How far to the right of the middle of its road a lane runs s metres from its start, as he drives: in a city pack it shifts near the ends, see TownLine.
+  float aside(int id, float s) const {
+    const Lane &l = lane[id];
+    const Road &r = road[l.road];
+    if (l.link) return 0;
+    if (!gTown.on) {
+      const auto &of = r.fwd.size() > (size_t)l.idx ? r.fwd : r.back;
+      return (size_t)l.idx < of.size() ? of[l.idx] : 0;
+    }
+    vec3 d;
+    const vec3 p = flat(at(id, s, &d));
+    float best = 1e9f, o = 0;
+    for (size_t k = 1; k < r.p.size(); k++) {
+      const vec3 a = flat(r.p[k - 1]), e = flat(r.p[k]) - a, q = p - a - e * clampf(dot(p - a, e) / std::max(1e-4f, dot(e, e)), 0, 1);
+      if (const float w = dot(q, q); w < best) best = w, o = dot(q, norm(vec3{-d.z, 0, d.x}));
+    }
+    return o;
+  }
   int laneOf(int l) const {  // how many lanes run beside this one, itself included
     int n = 1;
     for (int a = lane[l].left; a >= 0; a = lane[a].left) n++;
