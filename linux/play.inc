@@ -805,14 +805,12 @@ struct Take {
           if (hero.veh < 0) continue;
           const Vehicle &q = cars.v[hero.veh];
           float s;
-          int l = gMap.nearest(q.p, &s, q.fwd(), true);
+          int l = gMap.nearest(q.p, &s, q.fwd());
           if (l < 0) continue;
-          s += 14;
-          if (const Lane &o = gMap.lane[l]; s > o.len && !o.next.empty()) {  // straight on
-            const auto k = std::find_if(o.next.begin(), o.next.end(), [](int k) { return gMap.lane[k].turn == 0; });
-            s -= o.len, l = k == o.next.end() ? o.next[0] : *k;
-          }
-          const vec3 to = norm(flat(gMap.at(l, s) - q.p)), f = norm(flat(q.fwd()));
+          vec3 d, to = gMap.at(l, s + 14, &d);
+          to = to + d * std::max(0.f, s + 14 - gMap.lane[l].len);  // straight on where it ends
+          const vec3 f = norm(flat(q.fwd()));
+          to = norm(flat(to - q.p));
           static vec3 was = f;
           const float turn = was.x * f.z - was.z * f.x, off = f.x * to.z - f.z * to.x - clampf(turn, -.02f, .02f) * 18, now =
                .008f + (i % 6) * .02f;  // a little: the key is down part of the time
