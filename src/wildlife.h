@@ -13,7 +13,7 @@ WILD_SAYS(L_LIGHTS, "They hung the lights in the park. I may have teared up a bi
 #undef WILD_SAYS
 
 struct Wildlife {
-  static const int GEESE = 24, SQ = 14;
+  static constexpr int GEESE = 24, SQ = 14;
   static_assert(PIGEONS + GEESE + SQ == BIRD_N, "the birds of a Snap: pigeons, geese, squirrels");
   enum { GONE = -1, GROUND, AIR, CHARGE };  // of a goose; a squirrel: GROUND, or TRUNK
   enum { RUN = 1, TRUNK };
