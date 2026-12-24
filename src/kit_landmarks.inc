@@ -1863,6 +1863,11 @@
       k.sign({x - .065f, .47f, -.55f}, {0, 0, 1.1f}, {0, 1.56f, 0}, tBus, .18f);
     }
     if (kind == PR_FORSALE) k.homeBoard((int)tag);
+    if (kind == PR_PRICE) k.priceSign(Wrecks::house((int)tag - 1), {0, 0, 0}, {1, 0}, true);
+    if (kind == PR_BOARD || kind == PR_BOARD_S) {
+      const int t = (int)((tag - 1) >> 12);
+      k.townBoard1(gTown.get(t % gTown.nx, t / gTown.nx).fixed[(tag - 1) & 4095]);
+    }
     if (kind == PR_LAWNSIGN) {
       const Fascia f = shopLook(gTown.text(a), (char)b);
       for (float s : {-1.f, 1.f}) {

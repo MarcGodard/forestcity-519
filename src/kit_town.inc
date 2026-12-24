@@ -1526,10 +1526,17 @@
       }
     }
     if (far_ <= 0) return;
+    if (fine) {
+      const TownTile &t = gTown.get(gTown.ix(b.c.x), gTown.iz(b.c.y));
+      for (size_t i = 0; i < t.house.size(); i++)
+        if (&t.house[i] == &h) return prop(PR_PRICE, {at.x, 0, at.y}, atan2f(dir.y, dir.x), (uint32_t)Wrecks::id(t, (int)i) + 1);
+    }
+    priceSign(h, {at.x, gTown.lift(at.x, at.y) - h.base, at.y}, dir, fine);
+  }
+  void priceSign(const TownHouse &h, vec3 at, vec2 dir, bool fine) {
     const Fascia f = h.shop.empty() ? Fascia() : shopLook(h.shop[0]);
-    const float up = gTown.lift(at.x, at.y) - h.base;
     MB s = mb();
-    s.X = mAt({at.x, up, at.y}, atan2f(dir.y, dir.x));
+    s.X = mAt(at, atan2f(dir.y, dir.x));
     s.st = S(0x8c9094, M_METAL, .5f, 0, .4f);
     for (float x : {-.8f, .8f}) s.bbox({x - .07f, -.5f, -.07f}, {x + .07f, 6.2f, .07f});
     s.st = S(h.shop.empty() ? 0xb8281e : f.bg, M_PLAIN, .45f);
@@ -1539,17 +1546,20 @@
     if (!fine) return;
     const vec3 r{dir.x, 0, dir.y}, n{-dir.y, 0, dir.x};
     for (float k : {1.f, -1.f}) {
-      const vec3 o = vec3{at.x, up, at.y} - r * k;
-      MB w = facade(o, r * k, n * k);
+      MB w = facade(at - r * k, r * k, n * k);
       shopName(w, h.shop.empty() ? "GAS" : gTown.text(h.shop[0].name), h.shop.empty() ? 0 : f.font, 1, 5.6f, .15f, 1.8f, .55f, h.shop.empty() ? 0xffffff : f.fg, .3f);
       shopName(w, "142.9", 0, 1, 4.35f, .14f, 1.7f, .55f, 0xffb030, 1.2f);
       shopName(w, "REGULAR", 0, 1, 3.7f, .14f, 1.5f, .30f, 0xf0f0ea, .3f);
     }
-    sol[solid(SOL_BOX, {at.x, 0, at.y}, {.9f, 0, .1f}, atan2f(dir.y, dir.x), 0, up + 6.3f, up + 6.3f, SF_METAL, true)].house = -2;  // stands by itself, not part of the roof
   }
   void townBoards(const TownTile &t) {  // what is there to shop, on posts at the road: by the places the city has on its map
-    for (auto &q : t.fixed) {
-      if (q.kind != TownTile::FX_BOARD && q.kind != TownTile::FX_BOARD2) continue;
+    const uint32_t tile = (uint32_t)(gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1));
+    for (size_t i = 0; i < t.fixed.size() && i < 4096; i++)
+      if (const auto &q = t.fixed[i]; q.kind == TownTile::FX_BOARD || q.kind == TownTile::FX_BOARD2)
+        prop(q.kind == TownTile::FX_BOARD ? PR_BOARD : PR_BOARD_S, {q.p.x, gTown.lift(q.p.x, q.p.y) + CURB, q.p.y}, q.yaw, (tile << 12 | (uint32_t)i) + 1);
+  }
+  void townBoard1(const TownTile::Fixed &q) {  // one of them, where it stands at the origin
+    {
       const bool big = q.kind == TownTile::FX_BOARD;
       const TownHouse *who = nullptr;
       float best = 60;
@@ -1563,7 +1573,7 @@
               if (const float d = len(q.p - a - e * clampf(dot(q.p - a, e) / std::max(.01f, dot(e, e)), 0, 1)) + worse; d < best) best = d, who = &h;
             }
           }
-      if (!who) continue;
+      if (!who) return;
       std::vector<std::pair<float, const Town::Shop *>> near_;
       for (auto &s : who->shop) {
         const vec2 a = who->p[(s.wall + 1) % who->p.size()], b = who->p[s.wall % who->p.size()];
@@ -1576,16 +1586,13 @@
         for (auto &s : near_)
           if ((s.second->trade < 'a') == chain) row.push_back(shopLook(*s.second));
       if (row.empty()) row.push_back({'i', gTown.text(who->name), "", 0xe8e6e0, 0x24303a, 0, 0, 5});
-      const vec2 d{cosf(q.yaw), sinf(q.yaw)};
-      const float dice = fabsf(sinf(q.p.x * 1.7f + q.p.y)), hw = big ? 1.35f + .3f * dice : .85f, top = 1.4f, y = gTown.lift(q.p.x, q.p.y) + CURB, lo = big ? 2.6f : 1.25f, hi = lo + top + .1f + .55f * (row.size() - 1);
+      const float dice = fabsf(sinf(q.p.x * 1.7f + q.p.y)), hw = big ? 1.35f + .3f * dice : .85f, top = 1.4f, lo = big ? 2.6f : 1.25f, hi = lo + top + .1f + .55f * (row.size() - 1);
       MB m = mb();
-      m.X = mAt({q.p.x, y, q.p.y}, q.yaw);
       if (big || dice < .5f) {
         m.st = S(0x4a4c4e, M_METAL, .5f, 0, .2f);
         for (float x : {-1.f, 1.f}) {
           const float u = x * (hw - .25f);
           m.bbox({u - .08f, -.6f, -.08f}, {u + .08f, lo, .08f}, 12);
-          solid(SOL_CYL, {q.p.x + d.x * u, 0, q.p.y + d.y * u}, {.11f, 0, .11f}, 0, y - .3f, y + lo, y + lo, SF_METAL, true);
         }
       } else {
         m.st = S(0x7a4636, M_BRICK, .9f, 0, .5f);
@@ -1593,7 +1600,6 @@
       }
       m.st = S(0xb0b0ac, M_PLAIN, .6f);
       m.bbox({-hw, lo, -.2f}, {hw, hi, .2f});
-      solid(SOL_BOX, {q.p.x, 0, q.p.y}, {hw, 0, .2f}, q.yaw, big || dice < .5f ? y + lo : y, y + hi, y + hi, SF_METAL, true);
       float at = hi - .06f;
       for (size_t i = 0; i < row.size(); i++) {
         const Fascia &f = row[i];
@@ -1601,8 +1607,8 @@
         m.st = S(f.bg, M_PLAIN, .5f);
         m.bbox({-hw + .07f, at - h, -.25f}, {hw - .07f, at, .25f}, 0);
         for (float k : {1.f, -1.f}) {
-          const vec3 r{d.x * k, 0, d.y * k};
-          MB w = facade(vec3{q.p.x, y, q.p.y} - r * hw, r, vec3{-r.z, 0, r.x});
+          const vec3 r{k, 0, 0};
+          MB w = facade(r * -hw, r, vec3{0, 0, k});
           shopName(w, f.name, f.font, hw, at - h * .5f, .28f, 2 * hw - .35f, i ? .34f : .8f, f.fg, .3f);
         }
         at -= h + .04f;
