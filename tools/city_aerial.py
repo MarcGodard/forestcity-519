@@ -7,6 +7,8 @@
   python3 -I tools/city_aerial.py london-on sheets 1 100      pairs with number and name, two places to a sheet, into build/cross/sheets/
   python3 -I tools/city_aerial.py london-on road "Oxford Street"   build/cross/along.txt for GRIDLOCK_SHOTS and photographs every 110 m along it
   python3 -I tools/city_aerial.py london-on strips "Oxford Street"  photograph over game, the road lying flat, into build/cross/strips/
+  python3 -I tools/city_aerial.py london-on mids "Oxford Street"    build/cross/mid_*.jpg: every 200 m between the crossings, metres on the side, to read lanes and kerbs from
+  python3 -I tools/city_aerial.py london-on between          what tools/cities/<name>.roads.json knows (read off those) against the lanes the pack has there
   python3 -I tools/city_aerial.py london-on compare           what tools/cities/<name>.crossings.json knows against what the pack has
 """
 import io, json, math, os, struct, sys, time, urllib.parse, urllib.request, zlib
@@ -255,6 +257,56 @@ def compare(P, name):
     for b in sorted(bad, reverse=True)[:14]: print(b)
 
 
+def mids(P, name):
+    """Points between the crossings of a road, 185 m or more apart, numbered as in build/cross/mids_*.json; right of the bearing is below."""
+    from PIL import Image, ImageDraw, ImageFont
+    import concurrent.futures as F
+    global STEP
+    STEP = 25; sig = [(n["x"], n["z"]) for n in P.node if n["signal"] & 1]; J = [(P.node[n]["x"], P.node[n]["z"]) for n, e in P.ends.items() if len({P.road[i]["name"] for i, _ in e if 2 <= P.road[i]["rank"] <= 4}) > 1]; l = []
+    for q in along(P, name):
+        if abs(q[0]) < 8500 and abs(q[1]) < 8500 and min(math.dist(q[:2], v) for v in sig) > 78 and min(math.dist(q[:2], v) for v in J) > 45 and all(math.dist(q[:2], v[:2]) > 185 for v in l): l.append(q)
+    n = name.upper().replace(" ", "_"); json.dump(l, open(f"{WORK}/mids_{n}.json", "w")); W, H, m = 760, 480, 15.2; k = 1000 / 72; font = ImageFont.load_default(20)
+    with F.ThreadPoolExecutor(3) as ex: pic = list(ex.map(lambda q: photo(P, q[0], q[1], across=72, px=1000), l))
+    for b in range(0, len(l), 6):
+        im = Image.new("RGB", (2 * W + 10, 3 * (H + 8))); d = ImageDraw.Draw(im)
+        for j, (x, z, a) in enumerate(l[b:b + 6]):
+            c, s = math.cos(a), math.sin(a); h, v = W / 2 / m * k, H / 2 / m * k; X, Y = j % 2 * (W + 10), j // 2 * (H + 8)
+            im.paste(Image.open(pic[b + j]).transform((W, H), Image.QUAD, [t for u, w in ((-h, -v), (-h, v), (h, v), (h, -v)) for t in (500 + c * u - s * w, 500 + s * u + c * w)], Image.BICUBIC), (X, Y))
+            for t in range(-15, 16):
+                y = Y + H / 2 + t * m; w = 10 if t % 5 else 26; d.line((X, y, X + w, y), "yellow", 1 if t % 5 else 2); d.line((X + W - w, y, X + W, y), "yellow", 1)
+                if t % 5 == 0 and t: d.text((X + 28, y - 11), str(t), font=font, fill="yellow")
+            d.rectangle((X + W / 2 - 70, Y, X + W / 2 + 90, Y + 24), "black"); d.text((X + W / 2 - 60, Y + 1), f"{b + j}  {x:.0f} {z:.0f}", font=font, fill="yellow")
+        im.save(f"{WORK}/mid_{n}_{b:03}.jpg", quality=88)
+    print(name, len(l), "points")
+
+
+def between(P, name):
+    """Lanes read off the photographs between the crossings against the pack. On two halves the lane to turn left from counts with its side."""
+    from collections import Counter
+    c = defaultdict(Counter)
+    for q in json.load(open(f"{ROOT}/tools/cities/{name}.roads.json"))["points"]:
+        g = math.radians(q["to"]); u = math.sin(g), -math.cos(g); n = [0, 0]; mid = []; say = []; d = c[q["road"]]; d["places"] += 1
+        for r in P.road:
+            if not r["name"].upper().startswith(q["road"]) or r["rank"] > 4: continue
+            for a, b in zip(r["p"], r["p"][1:]):
+                x, y = ((v[0] - q["x"]) * u[0] + (v[1] - q["z"]) * u[1] for v in (a, b))
+                if (x < 0) == (y < 0): continue
+                t = x / (x - y)
+                if abs((a[1] + (b[1] - a[1]) * t - q["z"]) * u[0] - (a[0] + (b[0] - a[0]) * t - q["x"]) * u[1]) < 24: k = y < x; n[k] += r["f"]; n[not k] += r["b"]; mid.append(r["mid"]); break
+        if not mid: d["road not there"] += 1; continue
+        halves = len(mid) > 1; bay = any(m > 2.5 for m in mid); left = q["mid"] == "t" or "L" in q["on"] + q["back"]; may = "-" in q["on"] + q["back"]
+        for k, w in enumerate((q["on"], q["back"])):
+            v = [int(t) for t in w.replace("L", "").split("-")]; l = "L" in w and not halves
+            if n[k] < v[0] - (l and len(v) == 1): say.append("lanes missing")
+            if n[k] > max(v[0] - (l and len(v) == 1), v[-1] - l): say.append("lanes too many")
+        if left and not bay and not may and (q["mid"] == "t" or not halves): say.append("lane in the middle missing")
+        if bay and not left: say.append("lane in the middle that is none")
+        if q["mid"] == "0" and (halves or min(mid) < 0): say.append("median that is none")
+        for t in say: d["  " + t] += 1
+        if say: d["wrong"] += 1; print(q["road"].title(), round(q["x"]), round(q["z"]), "photograph", q["on"], q["back"], q["mid"], "pack", *n, [round(m, 1) for m in mid])
+    for r, d in c.items(): print(r.title(), dict(d))
+
+
 def main():
     name, what = sys.argv[1:3]; P = Pack(f"{ROOT}/cities/{name}.city"); os.makedirs(WORK, exist_ok=True); os.makedirs(AIR, exist_ok=True)
     if what == "places":
@@ -262,6 +314,8 @@ def main():
         for q in l: k[q["kind"]] += 1
         print(len(l), "places:", dict(k)); return
     if what == "compare": return compare(P, name)
+    if what == "between": return between(P, name)
+    if what == "mids": return mids(P, sys.argv[3])
     if what in ("road", "strips"): return strips(P, sys.argv[3], what)
     l = json.load(open(WORK + "/places.json"))
     a, b = (int(v) for v in sys.argv[3:5]) if len(sys.argv) > 4 else (1, len(l)); pictures(P, l[a - 1:b], what)

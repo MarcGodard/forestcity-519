@@ -360,6 +360,12 @@ def graph(c):
         if a == b and LineString(q).length < 40: continue
         roads.append(dict(s, p=q, n0=a, n1=b, h=[0.0] * len(q)))
     roads = survey.join(roads)
+    at = defaultdict(set)
+    for r in roads: at[r["n0"]].add(r["name"]); at[r["n1"]].add(r["name"])
+    for r in roads:  # a half of a road where somebody forgot the name and only its number is left
+        k = sorted(n for n in at[r["n0"]] & at[r["n1"]] if not n.isdigit() and n)
+        if r["name"].isdigit() and not r["ring"] and len(k) == 1: r["name"] = k[0]
+    crossings.one(nodes, roads, crossings.read(f"{ROOT}/tools/cities/{c.name}.roads.json"))
     # signals: OSM marks stop lines or crossing points; the junctions near one get it, and one clock for the group
     if sig:
         d = defaultdict(int)
@@ -381,8 +387,8 @@ def graph(c):
     if whole:
         lim = [(LineString([c.xy(*p) for p in l]), t["MaxSpeed"]) for t, l in opened(c.name, "speed") if t.get("MaxSpeed") and len(l) > 1]
         survey.survey(nodes, roads, whole, [(LineString([c.xy(*p) for p in l]), t["VolumeCount"]) for t, l in opened(c.name, "volume") if t.get("VolumeCount") and len(l) > 1])
-        crossings.cuts(nodes, roads, survey.lay); crossings.exits(nodes, roads); survey.grows(nodes, roads)
-        lt = STRtree([l for l, _ in lim])
+        crossings.between(nodes, roads, crossings.read(f"{ROOT}/tools/cities/{c.name}.roads.json")); crossings.cuts(nodes, roads, survey.lay); crossings.exits(nodes, roads); survey.grows(nodes, roads); crossings.faults(nodes, roads, survey.half, 60 if os.environ.get("FAULTS") else 5)
+        pads(c, roads); lt = STRtree([l for l, _ in lim])
         for r in roads:  # posted by the city where OpenStreetMap has no sign
             if r["posted"] or r["rank"] < 2: continue
             l = LineString(r["p"]); P = [l.interpolate(f, normalized=True).buffer(7) for f in (.3, .5, .7)]
@@ -399,7 +405,22 @@ def graph(c):
         r["bits"] = bits
     heights(c, nodes, roads)
     c.isles = survey.islands(nodes, roads, small) if whole else []  # after the halves of a street in a cut were moved apart for its piers
+    dug = [LineString(r["p"]).buffer(r["hw"]) for r in roads if r.get("works")]
+    if dug: c.isles = [g for g in c.isles if not any(b.intersects(g) and b.intersection(g).area > .5 * g.area for b in dug)]  # the median they are building there
     return nodes, roads
+
+
+def pads(c, roads):
+    """Bus stops stand where the lanes end (townStops() in src/map.h), so where a road has a paved shoulder a piece of pavement takes its place there."""
+    l = [r for r in roads if r["rank"] >= 2 and not r["bridge"] and not r["tunnel"]]; L = [LineString(r["p"]) for r in l]; t = STRtree(L)
+    for q in c.el:
+        if q["type"] != "node" or q.get("tags", {}).get("highway") != "bus_stop": continue
+        p = Point(c.xy(q["lat"], q["lon"])); i = min(t.query(p.buffer(30)), key=lambda i: L[i].distance(p) - l[i]["hw"], default=None)
+        if i is None or not l[i].get("edge"): continue
+        r, g = l[i], L[i]; s = g.project(p); a, b = max(0, s - 9), min(g.length, s + 9)
+        if b - a < 4: continue
+        o = shapely.ops.substring(g, a, b).buffer(r["hw"] + r["edge"] + .4, cap_style=2); o = o.difference(g.buffer(r["hw"]))
+        r.setdefault("pads", []).extend(k for k in getattr(o, "geoms", [o]) if k.distance(p) < 5 and k.area > 1 and k.distance(p) == min(v.distance(p) for v in getattr(o, "geoms", [o])))
 
 
 def width_ok(h): return survey.width(h) < 9  # filled again where no island stays
@@ -781,6 +802,7 @@ def tile(ij):
         road = road.buffer(1.6, quad_segs=3).buffer(-1.6, quad_segs=3)  # between the two of them slivers are left, and would be pavement in the road
     circ = [Point(p).buffer(8.5) for p in pick("round", M)]
     if circ: road = unary_union([road] + circ)
+    pads = U([g for r in low for g in r.get("pads", ())]); road = less(road, pads)
     kerbs = road; road = less(road, isles)  # kerbs: out to the sides, islands or not
     dip = U([q.area(q.W) for q in pick("cut", M)])
     serv = less(U([l.buffer(w, cap_style=2, quad_segs=3) for l, w in pick("service", M)]), dip)  # what led into the street ends at its wall
@@ -800,7 +822,7 @@ def tile(ij):
     if real: verge = unary_union([verge, less(cut(kerbs.buffer(1.7, quad_segs=3), band(out_, 1.7)), U([survey.strip(r, 4.6, cap_style=2) for r in D]))])
     corner = U([Point(p).buffer(11) for p in pick("cross", M)])
     verge = less(verge, corner)
-    walk = less(less(walk, verge), kerbs)
+    walk = unary_union([less(less(walk, verge), kerbs), less(pads, kerbs)])
     # mapped pavements run beside the ones laid here: two strips a hand apart
     beside = U([survey.strip(r, 9, cap_style=2, quad_segs=3) for r in town])
     paths = pick("path", M)
@@ -997,7 +1019,7 @@ def offroad(x, z, d):  # out of the carriageway: the widths of the roads are a g
     if any(g.contains(p) for g in pick("isle", p)): return x, z
     for _ in range(2):
         for r in pick("road", p.buffer(12)):
-            l = LineString(r["p"]); e = l.distance(p); w = r["hw"] + d
+            l = LineString(r["p"]); e = l.distance(p); w = r["hw"] + r.get("edge", 0) + d
             if e < w and e > .05:
                 q = l.interpolate(l.project(p)); p = Point(q.x + (p.x - q.x) / e * w, q.y + (p.y - q.y) / e * w)
     return p.x, p.y
@@ -1019,7 +1041,7 @@ def fixtures(c, name, roads, nodes, B):
     def stands(x, z):
         p = Point(x, z)
         if any(g.contains(p) for g in pick("isle", p)): return True
-        return not any(LineString(r["p"]).distance(p) < r["hw"] + .15 for r in pick("road", p.buffer(12))) and not len(bt.query(p, predicate="intersects"))
+        return not any(LineString(r["p"]).distance(p) < r["hw"] + r.get("edge", 0) + .15 for r in pick("road", p.buffer(12))) and not len(bt.query(p, predicate="intersects"))
     lamps = [q for q in got["lamp"] if (q[2].get("PublicCartoSymbolType") or "?")[0] in "12P"]
     if got["pole"]:
         # a pole without a light carries wires if it stands in a line of its like. A light on an arm can hang on such a pole
@@ -1207,7 +1229,7 @@ def parked_planes(c):
 
 def stalls(g):  # of one parking lot
     M = g.buffer(12)
-    solid = unary_union([q[0].buffer(.7) for q in pick("bld", M)] + [LineString(r["p"]).buffer(r["hw"] + ((4.8 if r["core"] else 3.6) if r["rank"] >= 2 and G.town(r) else .6)) for r in pick("road", M)] + pick("water", M) + [q[0].buffer(.35) for q in pick("fence", M)] + [p.buffer(.8) for p in pick("tree", M)] + [Point(q[1:3]).buffer(.35) for q in pick("fixed", M) if q[0] in (BOARD, BOARD2, LOTLIGHT)]); yellow = 2 * (rnd(round(g.centroid.x), round(g.centroid.y)) < .5)  # half the lots
+    solid = unary_union([q[0].buffer(.7) for q in pick("bld", M)] + [LineString(r["p"]).buffer(r["hw"] + r.get("edge", 0) + ((4.8 if r["core"] else 3.6) if r["rank"] >= 2 and G.town(r) else .6)) for r in pick("road", M)] + pick("water", M) + [q[0].buffer(.35) for q in pick("fence", M)] + [p.buffer(.8) for p in pick("tree", M)] + [Point(q[1:3]).buffer(.35) for q in pick("fixed", M) if q[0] in (BOARD, BOARD2, LOTLIGHT)]); yellow = 2 * (rnd(round(g.centroid.x), round(g.centroid.y)) < .5)  # half the lots
     ways = unary_union([l.buffer(w - .05 if w < 3 else lots.HALF - .5, cap_style=2) for l, w in pick("service", M)])
     doors = [q[0] for q in pick("bld", g.buffer(30)) if q[0].area > 350]
     try: return [[*r[:6], r[6] + yellow] for p in polys(g) for r in lots.rows(p, [l for q in pick("aisle", p) for l in getattr(q.intersection(p.buffer(1)), "geoms", [q.intersection(p.buffer(1))]) if l.geom_type == "LineString" and l.length > 5], ways, solid, unary_union(doors) if doors else None)]
