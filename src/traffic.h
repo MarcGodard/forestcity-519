@@ -1193,7 +1193,7 @@ inline bool Traffic::coming(const Agent &a, int lane, float s, float from, float
     eval(lane, clampf(s + x, 0, l.len), p, d);  // the lane may bend back there
     const vec3 q = o.p - p;
     const float z = dot(q, vec3{-d.z, 0, d.x}), v = std::max(0.f, dot(o.v, d));
-    if (fabsf(q.y) > 3 || fabsf(z - to) > sp.half.z + o.hz + .3f || fabsf(z - to) > fabsf(z - from)) continue;
+    if (fabsf(q.y) > 3 || fabsf(z - to) > sp.half.z + o.hz + .3f || fabsf(z - to) > fabsf(z - from) || v < 1) continue;
     if (-x - rearOf(a) - o.hx < 2 + v * .5f + std::max(0.f, v - a.v) * 1.7f) return true;
   }
   return false;
@@ -1500,7 +1500,10 @@ inline void Traffic::think(int i) {
       Hit e = probe(a, q, .2f);
       if (e.d > bestD + 14) bestD = e.d, bl = q, h = e;
     }
-    if (!beside(a, bl) && (fabsf(bl - a.lat) < .8f || !coming(a, a.plan[0], a.s, a.lat, bl))) a.latT = bl;
+    if (!beside(a, bl) && (fabsf(bl - a.lat) < .8f || !coming(a, a.plan[0], a.s, a.lat, bl)))
+      a.latT = bl;
+    else
+      h = probe(a, a.latT, slim);  // he stays where he is, so what is there counts
     a.mindT = std::min(a.mindT, 0.f);
   } else if (a.latT != 0 && a.halt == H_NONE && a.way <= 0 && a.mindT <= 0 && h.d > 9 && probe(a, 0, .2f).d > std::min(need + 9, 26.f))
     a.latT = 0;
@@ -1639,7 +1642,7 @@ inline void Traffic::move(int i, float dt) {
   }
   if (a.halt != H_NONE && a.haltLane == a.plan[0]) {
     if (a.haltS - a.s < (a.halt == H_LEAVE ? 60 : 14)) a.latT = a.haltLat;
-    if (a.v < .05f && a.haltS - a.s < 1.2f && (a.haltT -= dt) <= 0) a.halt = H_NONE, a.haltLane = -1, a.latT = 0, a.sig = VL_LEFT, a.sigT = 2.5f;
+    if (a.v < .05f && a.haltS - a.s < 1.2f && (a.haltT -= dt) <= 0 && !coming(a, a.plan[0], a.s, a.lat, 0)) a.halt = H_NONE, a.haltLane = -1, a.latT = 0, a.sig = VL_LEFT, a.sigT = 2.5f;
   }
   float to = a.latT;
   if (l->link && !geo[a.plan[0]].line && sp.cls != VC_CAR) to = clampf(to, -.8f, .8f);
