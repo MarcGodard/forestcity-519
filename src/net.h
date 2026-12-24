@@ -140,7 +140,8 @@ struct Net {
   double hidT = 0;
   double sendT = 0, lookT = 0, statT = 0, saveT = 0, clock = 0, joinT = 0, retry = 0, skyT = 0, adT = 0;
   float hour = -1, rain = 0;
-  int day = 0, want = 0, sentLook[3] = {-1, -1, -999}, last = -1;
+  int day = 0, want = 0, last = -1;
+  std::string sentLook;
   uint32_t lastGen = 0;
   double statSent = 0;
   std::string dir;
@@ -255,7 +256,7 @@ struct Net {
     say(fmt("{\"t\":\"join\",\"world\":%d}", id));
   }
   void say(const std::string &s) { wire.send(true, s); }
-  std::string wear() const { return fmt("{\"outfit\":%d,\"hair\":%d,\"karma\":%d}", shopping.outfit, shopping.hair, (int)karma.v); }
+  std::string wear() const { return fmt("{\"outfit\":%d,\"hair\":%d,\"karma\":%d", shopping.outfit, shopping.hair, (int)karma.v) + (shopping.me.made() ? ",\"person\":" + shopping.me.text() : "") + "}"; }
   void greet() {
     const std::string head = fmt("\"v\":%d,\"look\":", VERSION) + wear();
     if (!farewell.empty()) say(signout(farewell));
@@ -347,8 +348,7 @@ struct Net {
     if (clock - sendT > .05) sendT = clock, tell();
     if (clock - lookT > 1 && !estate.veiled(hero.p)) {
       lookT = clock;
-      const int l[3] = {shopping.outfit, shopping.hair, (int)karma.v};
-      if (memcmp(l, sentLook, sizeof l)) memcpy(sentLook, l, sizeof l), say("{\"t\":\"look\",\"look\":" + wear() + "}");
+      if (const std::string l = wear(); l != sentLook) sentLook = l, say("{\"t\":\"look\",\"look\":" + l + "}");
     }
     if (clock - statT > 20) statT = clock, report(clock - saveT > 120);
     if (clock - adT > 60) adT = clock, seen();
@@ -391,7 +391,7 @@ struct Net {
       back = again, again = thrown = false;
       statT = saveT = clock;  // the first report waits until the right game is loaded
       joinT = clock;
-      memset(sentLook, 255, sizeof sentLook);
+      sentLook.clear();
       want = m["world"]["id"].i(0, 9999);
       world = plain(m["world"]["name"].s, 40);
       sky(m["clock"], true);
@@ -491,7 +491,7 @@ struct Net {
     const int k = l["karma"].i(-100, 100);
     Karma q;
     q.set((float)k);
-    g.look = dressed(l["outfit"].i(0, 9999), l["hair"].i(0, 9999), q.step_);
+    g.look = dressed(Person::read(l["person"]), l["outfit"].i(0, 9999), l["hair"].i(0, 9999), q.step_);
     g.look.hero = false;
   }
 

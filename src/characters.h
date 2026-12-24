@@ -42,7 +42,7 @@ struct Look {
   float baggy = 1, scale = 1, bulk = 1;
   vec3 bagC{.2f, .2f, .22f};
   vec3 top2{.80f, .78f, .72f}, sole{.86f, .84f, .78f}, trim{.8f, .8f, .8f};
-  float belly = 0;
+  float belly = 0, age = 0;  // age 0 young .. 1 old
   int shoeT = 0, beard = 0, hold = 0;
   int wear = 0;
   bool longS = false, fem = false, skirt = false, stripes = false, open = false, glasses = false, phones = false, capBack = false, hero = false;

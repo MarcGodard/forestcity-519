@@ -541,7 +541,8 @@ struct Game {
     R.nearZ = was, R.flatLight = false;
   }
   void draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
-    scene(v, dt, fb, pw, ph, scale);
+    if ((mode == TITLE || mode == PAUSE) && front.page == Front::PERSON) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale);
+    else scene(v, dt, fb, pw, ph, scale);
     front.paint(mode == PLAY, mode == REPLAY, shown, v, dt, fb, pw, ph);
   }
   void scene(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {  // without anything written over it

@@ -57,7 +57,7 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, PERSON } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
   bool travel = false;  // to cities().at
@@ -68,6 +68,7 @@ struct Front {
   float startHour = 17.1f;  // options
   vec2 mouse{-1, -1};
   bool moved = false, press = false, click = false, right = false;  // right: the other button has gone down
+  bool met = false;  // has been offered a character of his own
   int settle = 0;  // the map asks where he wants to live. 1: before he starts, 2: in the middle of a game
   float wheel = 0;  // from the window, in canvas units
   static std::string upper(std::string s) {
@@ -259,7 +260,7 @@ struct Front {
   std::vector<Spot> spots;  // spots: what the mouse can hit, as drawn last
   std::vector<std::pair<const char *, int>> items() const {
     if (!title)
-      return {{"RESUME", 0}, {"MAP", 1}, {"MULTIPLAYER", 11}, {"CLIPS", 12}, {"CONTROLS", 2},
+      return {{"RESUME", 0}, {"MAP", 1}, {"MULTIPLAYER", 11}, {"CLIPS", 12}, {"CHARACTER", 13}, {"CONTROLS", 2},
               {"STATS", 3},  {"OPTIONS", 4}, {!asked ? "QUIT" : saves.lost ? "QUIT AND LOSE IT?" : "SAVE AND QUIT?", 5}};
     std::vector<std::pair<const char *, int>> o{{"SEASON", 9}, {"TIME OF DAY", 10}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
     if (cities().file.size() > 1) o.insert(o.begin(), {"CITY", 8});
@@ -310,6 +311,7 @@ struct Front {
   void go(Page p) {
     if (page == CLIPS) clipPage.close();
     if (p == CLIPS) clipPage.open();
+    if (p == PERSON) personPage.open(), met = true;
     if (p != ONLINE) account.close();
     else if (!net.token.empty()) net.call();
     page = p;
@@ -317,6 +319,12 @@ struct Front {
     opt = 0;
     asked = false;
     if (p == KEYS) tab = title ? GU_FOOT : hud.guide(hero.mode, hero.veh) % GU_N;
+  }
+  bool meet() {  // once, before the first steps of a new game
+    if (met) return false;
+    go(PERSON);
+    personPage.open(true);
+    return true;
   }
   void openPause() {
     title = false;
@@ -365,7 +373,9 @@ struct Front {
     if (page == CHART) {
       if (esc || in.hit[K_METHOD] || in.hit[K_HELP]) {
         tick_(1.3f);
+        const int was = settle;
         if (settle) settle = 0, estate.asked = true;
+        if (was == 1 && meet()) return NOTHING;
         if (direct) return RESUME;
         go(HOME);
         return NOTHING;
@@ -383,9 +393,10 @@ struct Front {
         chart.flashT = 0;
         if (!done) snd.play(SX_CLICK, .6f, 0, .7f);
         if (done && settle) {
+          const int was = settle;
           if (settle == 1) estate.wake();
           settle = 0;
-          return RESUME;
+          return was == 1 && meet() ? NOTHING : RESUME;
         }
       }
       return NOTHING;
@@ -431,7 +442,10 @@ struct Front {
         snd.play(SX_TAPE, .35f, 0, 1.5f);
         switch (it[sel].second) {
           case 0:
-            act = RESUME;
+            if (!title || !meet()) act = RESUME;
+            break;
+          case 13:
+            go(PERSON);
             break;
           case 1:
             openMap(false);
@@ -469,8 +483,12 @@ struct Front {
             break;
           case 7:
             if (asked) {
+              const Person was = saves.held.person;  // the one he made goes on in the new game
               saves.anew();
-              act = RESUME;
+              shopping.me = was, shopping.dress(0, 0);
+              met = false;
+              if (!meet()) act = RESUME;
+              break;
             }
             asked = true;
             break;
@@ -480,6 +498,15 @@ struct Front {
         }
       }
       return act;
+    }
+    if (page == PERSON) {
+      if (!personPage.steer(dx, dy, ok, esc, ck, mv, press, mouse, at, dt)) return NOTHING;
+      tick_(1.3f);
+      in.down[K_OLLIE] = false;
+      if (saves.on) saves.due = .5f;
+      const bool out = personPage.first;
+      go(HOME);
+      return out ? RESUME : NOTHING;
     }
     if (page == CLIPS) {
       const bool out = clipPage.steer(dx, dy, (float)(in.down[K_RIGHT] - in.down[K_LEFT]), ok, esc || (ck && at == 99), ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1, dt);
@@ -763,6 +790,15 @@ struct Front {
       chart.leave = settle ? "Keep the flat" : "Back";
       chart.big(s, dt);
       estate.mapCard(chart.cur, settle);
+      return;
+    }
+    if (page == PERSON) {
+      const auto spot = [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, id}); };
+      ink.grad(0, H - 110, W_, 110, C(Ink::NIGHT, 0), C(Ink::NIGHT, .6f));
+      header("CHARACTER", 66, 74);
+      personPage.draw(60, 136, std::min(500.f, W_ * .5f), H - 136 - 70, spot);
+      ink.text(FN_BODY, 17, W_ - 40, 40, C(Ink::PAPER), personPage.note(), 1, Hud::ol(2));
+      foot({{"W S", "Choose"}, {"A D", "Change"}, {"ENTER", "Next"}, {"ESC", "Done"}});
       return;
     }
     if (title) {
@@ -1136,7 +1172,7 @@ SaveData Saves::take() const {
   d.rides = M.owns;
   d.pick = (int)M.pick;
   d.bought = M.bought;
-  d.outfit = shopping.outfit, d.hair = shopping.hair;
+  d.outfit = shopping.outfit, d.hair = shopping.hair, d.person = shopping.me;
   d.karma = karma.v, d.prayed = deeds.prayed, d.deeds = karma.deeds, d.food = karma.box;
   d.homes = estate.deeds, d.moved = estate.moved, d.settled = estate.asked, std::copy(estate.veil, estate.veil + 2, d.veil);
   d.gone = M.giftGone;
@@ -1202,6 +1238,7 @@ void Saves::apply(const SaveData &d) {
   karma.set(d.karma);
   karma.deeds = d.deeds;
   deeds.reset(d.prayed, d.food);
+  shopping.me = d.person;
   shopping.dress(d.outfit, d.hair);
   M.pitched = d.asked;
   M.raced = (uint32_t)d.races;

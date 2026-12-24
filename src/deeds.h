@@ -321,7 +321,8 @@ struct Deeds {
     if (const int s = karma.step(); s != karma.step_) {
       const bool up = s > karma.step_;
       karma.step_ = s;
-      shopping.dress(0, 0);
+      shopping.me.v[Person::OWN] = 0;
+      shopping.dress(0, shopping.me.made() ? shopping.hair : 0);  // his hair is his own once he has made himself
       gDash.say(Karma::title(s), up ? "People have noticed. So has your mirror" : "Word gets around, and you look the part", up ? GOOD : 0xff5a4a, 4);
     }
     if (ladySt == 2 && len(flat(lady.p - a)) > 1.2f && len(flat(lady.p - b)) > .8f) traffic.onCross = lady.p;

@@ -65,6 +65,8 @@
 //   press=k  a key by its place, text=me@example.test  types that, paste=...  the same in one go, click=k  the mouse on row k, 99 on Back: for the pages of the account    account  what they say, twice a second (give a span)
 //   under=off,speed,kind  puts him in a low car (or that kind) 45 m before the nearest crossing with a wagon coming and drives so that its middle is off metres past his path when he is there, on the pedal all the time; tells how it went (give a span, one per take)
 //   from=ahead,right,up  the picture is taken from there, looking at him (give a span)
+//   person=n  the n-th surprise is his character (0: tells who he is)    page  opens the page CHARACTER from the game
+//   guests=n,first  n other players made up on the spot, in a row on either side of him, each read as from the line (give a span)
 //   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 struct Take {
   float points = 1;
@@ -104,7 +106,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "page" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -548,6 +550,34 @@ struct Take {
       fprintf(stderr, "seen %d\n", estate.seen);
     } else if (c.what == "burn") {
       if (put >= 0) cars.v[put].wrecked = true, cars.v[put].health = 0;
+    } else if (c.what == "person") {
+      if (n[0] > 0) {
+        Rng r((uint32_t)n[0] * 7919);
+        shopping.me.surprise(r), shopping.dress(0, 0);
+      }
+      fprintf(stderr, "person: %s outfit %d hair %d, worn top %d legs %.2f %.2f %.2f, hair %d, tall %.2f\n", shopping.me.text().c_str(), shopping.outfit, shopping.hair, player.look.topT, player.look.pants.x, player.look.pants.y, player.look.pants.z, player.look.hairT, player.look.scale);
+    } else if (c.what == "page") {
+      game.mode = Game::PAUSE, front.openPause(), front.go(Front::PERSON);
+    } else if (c.what == "guests") {
+      const vec3 f = yawDir(hero.yaw), rt{-f.z, 0, f.x};
+      net.phase = Net::IN, net.entered = false;
+      for (int i = 0; i < (int)n[0]; i++) {
+        const bool fresh = !net.guest.count(i);
+        Net::Guest &g = net.guest[i];
+        const vec3 p = onLand(hero.p + vec3{0, 1, 0} + rt * ((i < n[0] / 2 ? i - n[0] / 2 : i - n[0] / 2 + 1) * .95f));
+        if (fresh) {
+          Rng r((uint32_t)(n[1] + i) * 7919);
+          Person o;
+          o.surprise(r);
+          const std::string s = "{\"outfit\":0,\"hair\":0,\"karma\":0,\"person\":" + o.text() + "}";
+          Net::dress(g, Js::read(s));
+          fprintf(stderr, "guest %d: %s\n", i, s.c_str());
+        }
+        Net::Pose q;
+        q.t = Net::real(), q.p = p, q.mode = PM_FOOT, q.yaw = hero.yaw;
+        q.sk = walkSkel(p, q.yaw + .15f * (2.5f - i), 0, 0, 0, 0, false, g.look, i * 7);
+        g.was.assign(1, q), g.off = 0, g.heard = Net::real();
+      }
     } else if (c.what == "lobby") {
       game.mode = Game::PAUSE, front.openPause(), front.go(Front::ONLINE);
     } else if (c.what == "bye") {
