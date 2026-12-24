@@ -119,7 +119,7 @@ struct Game {
     View v;
     v.eye = {at.x - 5, 1.6f, at.z};
     v.at = {at.x, 1.4f, at.z};
-    static const Mat mat[FM_N] = {M_METAL, M_ASPHALT, M_BRICK, M_SHOPWIN, M_SIGN, M_PANE};
+    static const Mat mat[FM_N] = {M_METAL, M_ASPHALT, M_BRICK, M_SHOPWIN, M_SIGN, M_PANE, M_WEAR};
     GpuMesh one[FM_N];
     for (int k = 0; k < 2 * FM_N; k++) {
       const int f = k % FM_N;
@@ -561,7 +561,8 @@ struct Game {
     R.nearZ = was, R.flatLight = false;
   }
   void draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
-    scene(v, dt, fb, pw, ph, scale);
+    if ((mode == TITLE || mode == PAUSE) && front.page == Front::PERSON) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale);
+    else scene(v, dt, fb, pw, ph, scale);
     front.paint(mode == PLAY, mode == REPLAY, shown, v, dt, fb, pw, ph);
   }
   void scene(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {  // without anything written over it

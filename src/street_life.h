@@ -644,6 +644,11 @@ struct Wardrobe {
   const Look &operator[](int i) const { return l[i & (N - 1)]; }
 };  // worn: when somebody last had it on, so that a replay finds it
 static Wardrobe gWardrobe;
+struct Shown {
+  NpcS n;
+  Look l;
+};
+static std::vector<Shown> gShown;  // a line-up for pictures, see "folk" in linux/play.inc; empty in play
 
 // Somebody a long way off: a coat, four sticks and a hat, a third of the work of drawPerson's coarsest level.
 static void drawFar(MB &b, const Skel &s, const Look &L) {
@@ -673,7 +678,7 @@ static void drawFar(MB &b, const Skel &s, const Look &L) {
     b.cyl(j[a + 1], j[a + 2], .048f, .036f, 3, false);
   }
   vec3 fw = norm(j[J_LOOK] - j[J_HEAD]);
-  b.st = S(L.skin, M_SKIN, .55f);
+  b.st = S(L.skin, M_FLESH, .55f);
   b.ball(j[J_HEAD] + fw * .012f, {.088f, .122f, .088f}, 5, 4);
   b.st = S(L.hatT ? L.hat : L.hair, M_CLOTH, .9f);
   b.ball(j[J_HEAD] - fw * .025f + vec3{0, .045f, 0}, {.098f, .100f, .098f}, 5, 3);
@@ -1555,6 +1560,7 @@ struct Life {
     n.want = r.r(1.05f, 1.62f);
     n.lat = clampf(n.lat, at(n.link).lo, at(n.link).hi);
     n.look = randomLook(r);
+    n.want *= 1 - .32f * smooth(.5f, 1.05f, n.look.age);
     const bool green = kind == WalkNet::PATH || kind == WalkNet::DRIVE || kind == WalkNet::PIER,
                home = kind == WalkNet::TOWN || ds == DS_HELLS || ds == DS_TURTLE || ds == DS_UPPER;
     if ((times || ds == DS_BRIDGE) && u < .34f) {
@@ -4326,6 +4332,13 @@ struct Life {
       drawPerson(b, sk, l, lod);
       fx.feet(sk, len(o.p - v.eye));
       if (q[k].d < 60 && (o.hold || o.kit)) carry(b, o, l, sk, s, lod == 0);
+    }
+    for (const Shown &o : gShown) {
+      Skel sk = personSkel(o.n, o.l, s);
+      const float d = len(o.n.p + vec3{0, .9f, 0} - v.eye) * zoom;
+      if (d < 58) drawPerson(b, sk, o.l, d < 8.5f ? 0 : d < 25 ? 1 : 2);
+      else drawFar(b, sk, o.l);
+      if (o.n.hold || o.n.kit) carry(b, o.n, o.l, sk, s, d < 8.5f);
     }
     for (const FarS &o : s.far) {
       if (o.link < 0) continue;

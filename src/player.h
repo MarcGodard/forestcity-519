@@ -5144,7 +5144,7 @@ void Skater::animate() {
   body = norm(body + rig.bodyV * DT);
   vec3 gp = bpos + qrot(dq, {(gi > gm ? -.03f : .05f) * sg, DECK_Y, gi > gm ? .103f : -.103f});
   if (gi + gm < .01f && towA > .01f) gp = towP;
-  sk = skaterSkel(pose, base, dq, body, look, gp);
+  sk = sized(skaterSkel(pose, base, dq, body, look, gp), base + qrot(dq, {0, DECK_Y, 0}), player.look.scale);
 }
 // ---- the harbour in motion ---------------------------------------------------
 // River traffic, buoys, gulls and the lights of the crossing. Everything here is a function of gTime and gEnv alone, so a replay shows it as it was.

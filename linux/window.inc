@@ -322,7 +322,7 @@ struct Window {
         }
         if (!strcmp(pit, "map") && !i) game.mode = Game::PAUSE, front.openMap(true), chart.magTo = chart.mag = yaw * 180 / PI;
         if (!strcmp(pit, "title") && !i) game.mode = Game::TITLE, front.title = true;
-        Take::picture(v, 1 / 60.f, W0, H0, 1, over, i > 57);
+        gShown.empty() ? Take::picture(v, 1 / 60.f, W0, H0, 1, over, i > 57) : game.scene(v, 1 / 60.f, 0, W0, H0, 1);  // a line-up without the display over it
         glFinish();
         const double d = now() - a;
         worst = std::max(worst, d);

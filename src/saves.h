@@ -19,6 +19,7 @@ struct SaveData {
   bool seen = false;  // an option: others see him near his home
   bool settled = false;  // has been asked where he wants to live
   int kinds = VK_N;  // how many there were when it was written
+  Person person;
   std::vector<std::pair<int, unsigned>> rides;
   std::vector<std::string>
       skated, homes;  // homes: front doors of what he owns or rents, where he lives last, see homes.h. rides: kind and colour of what is his; skated: rails and ledges that have counted as new; coach: how far the first steps on the board are
@@ -41,6 +42,7 @@ struct SaveData {
     v.num("murray", bought, 0, STOCK_N);
     v.num("outfit", outfit, 0, 9999);
     v.num("hair", hair, 0, 9999);
+    v.row("person", person.v, Person::N, 0, 99);
     v.num("karma", karma, -100, 100);
     v.num("prayed", prayed, 0, 99999);
     v.num("deeds", deeds, 0, 9999999);
@@ -101,6 +103,7 @@ struct SaveData {
   }
   // What fits by itself but not together.
   void mend() {
+    person.mend();
     guns |= 1;
     for (int i = 0; i < WP_N; i++)
       if (!(guns >> i & 1)) ammo[i] = 0;

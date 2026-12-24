@@ -143,6 +143,9 @@ static Look castLook(int who, uint32_t seed = 0) {
     default:
       break;
   }
+  const int cut = l.hairT;
+  someFace(l);
+  l.hairT = cut;
   return l;
 }
 
