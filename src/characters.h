@@ -133,19 +133,34 @@ static vec3 slot(int c, float shade = 1) { return {c / 255.f, shade * (180 / 255
 // swell: how far a full beard (template colour b) and a goatee (a) stand out from the face
 static void stamp(MB &m, const Mesh &t, const mat4 &X, const Finish *pal, vec2 swell = {0, 0}) {
   auto &o = *m.out;
-  uint32_t b = (uint32_t)o.v.size();
+  const uint32_t b = (uint32_t)o.v.size();
   o.v.resize(b + t.v.size());
   Vtx *d = &o.v[b];
   const bool sw = swell.x + swell.y > 0;
-  for (const Vtx &q : t.v) {
-    const Finish &f = pal[q.c[0]];
-    float s = q.c[1] / 180.f;
-    *d++ = {xform(X, sw ? q.p + q.n * ((q.c[2] * swell.x + q.c[3] * swell.y) / 255.f) : q.p), xdir(X, q.n), q.uv,
-            {MB::b8(f.col.x * s), MB::b8(f.col.y * s), MB::b8(f.col.z * s), 255}, {f.mat, MB::b8(f.rough), MB::b8(f.emis), MB::b8(f.param)}};
+  const float *M = X.m;
+  uint8_t cm[8] = {};
+  int was = -1;
+  for (const Vtx &q : t.v) {  // every person near by passes here each frame: colours are worked out once a run, nothing is made up and copied
+    if (const int key = q.c[0] << 8 | q.c[1]; key != was) {
+      const Finish &f = pal[q.c[0]];
+      const float s = q.c[1] / 180.f;
+      const uint8_t n[8] = {MB::b8(f.col.x * s), MB::b8(f.col.y * s), MB::b8(f.col.z * s), 255, f.mat, MB::b8(f.rough), MB::b8(f.emis), MB::b8(f.param)};
+      memcpy(cm, n, 8);
+      was = key;
+    }
+    vec3 p = q.p, n = q.n;
+    if (sw) p += n * ((q.c[2] * swell.x + q.c[3] * swell.y) / 255.f);
+    d->p = {M[0] * p.x + M[4] * p.y + M[8] * p.z + M[12], M[1] * p.x + M[5] * p.y + M[9] * p.z + M[13], M[2] * p.x + M[6] * p.y + M[10] * p.z + M[14]};
+    d->n = {M[0] * n.x + M[4] * n.y + M[8] * n.z, M[1] * n.x + M[5] * n.y + M[9] * n.z, M[2] * n.x + M[6] * n.y + M[10] * n.z};
+    d->uv = q.uv;
+    memcpy(d->c, cm, 4);
+    memcpy(d->m, cm + 4, 4);
+    d++;
   }
   size_t k = o.i.size();
   o.i.resize(k + t.i.size());
-  for (uint32_t i : t.i) o.i[k++] = b + i;
+  uint32_t *to = o.i.data() + k;
+  for (uint32_t i : t.i) *to++ = b + i;
 }
 static void sheet(Mesh &o, int nu, int nv, const std::function<vec3(float, float)> &P,
                   const std::function<vec3(float, float, vec3)> &C) {  // parametric surface over the unit square
@@ -255,8 +270,8 @@ static const Mesh &headMesh(int q, bool fem, int k) {
   static Mesh M[2][FACES][3];
   Mesh &o = M[fem][k][q];
   if (!o.v.empty()) return o;
-  static const float Y1[] = {-.122f, -.1185f, -.113f, -.105f, -.097f, -.0885f, -.0815f, -.0745f, -.070f, -.066f, -.0625f, -.0575f, -.052f, -.047f, -.0425f,
-                             -.0385f, -.034f, -.029f, -.022f, -.014f, -.006f, 0, .0045f, .009f, .0135f, .018f, .0225f, .028f, .034f, .040f, .048f, .062f, .080f, .102f, .122f, .134f},
+  static const float Y1[] = {-.122f, -.1175f, -.108f, -.098f, -.0885f, -.0800f, -.0730f, -.066f, -.0590f, -.052f, -.0465f, -.0425f,
+                             -.0385f, -.034f, -.028f, -.020f, -.010f, 0, .0050f, .0095f, .0140f, .0185f, .0230f, .029f, .036f, .044f, .062f, .088f, .116f, .134f},
                      Y0[] = {-.122f, -.112f, -.090f, -.074f, -.058f, -.044f, -.034f, -.018f, .0135f, .034f, .060f, .100f, .134f},
                      Z1[] = {0, .0042f, .0085f, .0128f, .0172f, .0215f, .0265f, .0315f, .0365f, .0415f, .047f, .053f, .060f, .0665f}, Z0[] = {0, .010f, .021f, .0315f, .046f, .062f};
   std::vector<float> ys, zs;
@@ -266,10 +281,10 @@ static const Mesh &headMesh(int q, bool fem, int k) {
       v.push_back(t[i]);
     }
   };
-  q ? fill(ys, Y1, 36) : fill(ys, Y0, 13);
+  q ? fill(ys, Y1, 30) : fill(ys, Y0, 13);
   q ? fill(zs, Z1, 14) : fill(zs, Z0, 6);
   for (float &z : zs) z = asinf(std::min(1.f, powf(z / .073f, 1 / .88f)));
-  if (q) for (float a : {1.38f, 1.62f, 1.95f, 2.35f, 2.75f, PI}) zs.push_back(a);
+  if (q) for (float a : {1.42f, 1.75f, 2.2f, 2.65f, PI}) zs.push_back(a);
   else for (float a : {1.7f, 2.35f, PI}) zs.push_back(a);
   std::vector<float> th;
   for (size_t i = zs.size(); i-- > 1;) th.push_back(-zs[i]);
@@ -300,7 +315,7 @@ static const Mesh &headMesh(int q, bool fem, int k) {
       for (uint32_t w : {b, b + u, b + u + 1, b, b + u + 1, b + 1}) o.i.push_back(w);
     }
   // ears: a shell with a rolled rim, a ridge inside it and a hollow; tilted back and standing off the head
-  const int na = q == 2 ? 26 : q ? 16 : 7, nr = q == 2 ? 9 : q ? 6 : 2;
+  const int na = q == 2 ? 26 : q ? 13 : 6, nr = q == 2 ? 9 : q ? 5 : 2;
   for (float sd : {-1.f, 1.f}) {
     const uint32_t b0 = (uint32_t)o.v.size();
     auto P = [&](float r, float a) {
