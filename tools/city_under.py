@@ -1,4 +1,5 @@
 """Streets that dip below railway tracks: which ones, how deep and how far. The land stays as it is; the game (src/underpass.h) lowers the street out of it between two walls and lays a lid over it.
+And railways below a street without a bridge on the map, as at Hale and Trafalgar Street: there the track is the one mapped as a tunnel (Bore).
 Used by tools/city_bake.py."""
 import math
 from collections import defaultdict
@@ -63,6 +64,76 @@ class Cut:
         o = {"type": "cut", "axis": ";".join(f(*p, d) for p, d in zip(s.p, s.d)), "half": f"{s.R:.2f}", "lid": f(*s.lid), "free": s.known.get("free", FREE)}
         if s.over: o["over"] = ";".join(f(a, b) for _, a, b in s.over)
         return {**{k: v for k, v in s.known.items() if k not in ("ways", "note")}, **o}
+
+
+HEAD, RISE, ROOM = 5.6, .06, 5.0  # free height over a track, how fast a street comes down from the lid, and from the outer track to the wall
+APPROACH, FADE, OUT = 60, 14, 23  # metres of cutting before the lid; of these, how many it begins with gently; a square of the grid, corner to corner
+
+
+class Bore:
+    """A railway in a cutting that runs below the land. The land over the lid is the street's, raised where the track needs it; "axis" carries the height of the floor, not a depth."""
+    def __init__(s, ways, R, known):
+        P = np.concatenate([R.xy[w["n"]] for w in ways]); m = P.mean(0); u = np.linalg.svd(P - m)[2][0]; u = u * np.sign(u[0] + 1e-9); v = np.array([-u[1], u[0]])
+        a, b = np.percentile((P - m) @ u, (0, 100)); a, b = a - APPROACH, b + APPROACH
+        near = R.xy[(((q := R.xy - m) @ u) > a) & (q @ u < b) & (np.abs(q @ v) < 14)]; o = (near - m) @ v; m = m + v * (o.min() + o.max()) / 2
+        n = round((b - a) / STEP); s.t = np.arange(n + 1) * STEP; s.p = m + u * a + np.outer(s.t, u); s.n = np.tile(v, (n + 1, 1)); s.known, s.u, s.v = known, u, v
+        s.R = s.W = known.get("half", float(np.ptp(o)) / 2 + ROOM); s.lid = (float(APPROACH), float(round((b - a - APPROACH) / STEP) * STEP)); s.axis = LineString(s.p); s.free = known.get("free", HEAD)
+
+    def where(s, q): d = np.atleast_2d(q) - s.p[0]; return d @ s.u, d @ s.v
+    def box(s, a, b, w): return Polygon([s.p[0] + s.u * t + s.v * o for t, o in ((a, -w), (b, -w), (b, w), (a, w))])
+    def area(s, w): return s.box(0, s.lid[0], w).union(s.box(s.lid[1], s.t[-1], w))
+    def top(s): return s.box(*s.lid, s.W + WALL)
+
+    def grade(s, R, raw):
+        """The track runs straight from before the cutting to behind it: the bank of the street above is no hill on it."""
+        e = np.array([float(np.median([raw(*(s.p[0] + s.u * t + s.v * o)) for o in (-4, 0, 4)])) for t in (-10, s.t[-1] + 10)]); s.y = np.interp(s.t, (-10, s.t[-1] + 10), e)
+        t, o = s.where(R.xy); k = (t > -10) & (t < s.t[-1] + 10) & (np.abs(o) < s.R); s.on = np.flatnonzero(k); s.to = np.interp(t[k], (-10, s.t[-1] + 10), e)
+
+    def raise_(s, land, nodes, roads):
+        """The streets on the lid, and the ways up to them."""
+        import heapq
+        need = s.y[(s.t >= s.lid[0]) & (s.t <= s.lid[1])].max() + s.free + LID; top = s.top(); L = {}; at = defaultdict(list)
+        for i, r in enumerate(roads):
+            at[r["n0"]].append((r["n1"], i)); at[r["n1"]].append((r["n0"], i))
+        far = {n: 0.0 for i, r in enumerate(roads) if LineString(r["p"]).intersects(top) for n in (r["n0"], r["n1"]) if top.distance(Point(nodes[n][0], nodes[n][2])) < 45}; h = [(0.0, n) for n in far]; s.roads = set()
+        for n in far: far[n] = max(0.0, top.distance(Point(nodes[n][0], nodes[n][2])) - OUT)
+        h = [(d, n) for n, d in far.items()]; heapq.heapify(h); P, D = [], []
+        while h:
+            d, n = heapq.heappop(h)
+            if d > far[n] or d > 120: continue
+            for m, i in at[n]:
+                l = LineString(roads[i]["p"]); s.roads.add(i)
+                if d + l.length < far.get(m, 1e9): far[m] = d + l.length; heapq.heappush(h, (far[m], m))
+        for i in s.roads:
+            l = LineString(roads[i]["p"])
+            for t in np.arange(0, l.length + 3, 4):
+                p = l.interpolate(t); P.append((p.x, p.y)); D.append(0.0 if top.distance(p) < OUT else min(far.get(roads[i]["n0"], 1e9) + t, far.get(roads[i]["n1"], 1e9) + l.length - t))
+        P, D = np.array(P), np.array(D); H = land.H; G = 16.0; x0, z0, x1, z1 = top.buffer(150).bounds; s.up = 0.0
+        for b in range(int((z0 - land.z0) // G), int((z1 - land.z0) // G) + 1):
+            for a in range(int((x0 - land.x0) // G), int((x1 - land.x0) // G) + 1):
+                q = np.array((land.x0 + a * G, land.z0 + b * G)); d = np.hypot(*(P - q).T); k = d < 20; e = max(0.0, top.distance(Point(q)) - OUT)
+                y = max(need - .4 * e, float((need - RISE * D[k] - .4 * np.maximum(0, d[k] - 14)).max()) if k.any() else -1e9)
+                if y > H[b, a]: s.up = max(s.up, y - H[b, a]); H[b, a] = y
+
+    def track(s, xy, h, g):
+        """Heights of points of the track against the land: down in the cutting, as they were outside it."""
+        t, o = s.where(xy); k = np.clip(np.minimum(t, s.t[-1] - t) / FADE, 0, 1) * (np.abs(o) < s.R); return h * (1 - k) + (np.interp(t, s.t, s.y) - g) * k
+
+    def look(s):
+        f = lambda *v: ",".join(f"{q:.2f}" for q in v)
+        return {**{k: v for k, v in s.known.items() if k not in ("ways", "note", "half", "kind", "free")}, "type": "cut", "rail": 1, "axis": ";".join(f(*p, y) for p, y in zip(s.p, s.y)), "half": f"{s.R:.2f}", "lid": f(*s.lid), "fade": FADE}
+
+
+def bores(R, roads, known):
+    """One for every place where tracks mapped as tunnels pass under a street that is no bridge."""
+    L = STRtree([LineString(r["p"]) for r in roads if not r["bridge"] and not r["tunnel"]]); left = [w for w in R.way if w["tunnel"] and len(L.query(w["line"], predicate="intersects"))]; o = []
+    while left:
+        g = [left.pop()]
+        for w in list(left):
+            if g[0]["line"].distance(w["line"]) < 20: g.append(w); left.remove(w)
+        for w in g: w["bore"] = True
+        o.append(Bore(g, R, next((w["known"] for w in g if w["known"]), {})))
+    return o
 
 
 def plan(nodes, roads, R, known):

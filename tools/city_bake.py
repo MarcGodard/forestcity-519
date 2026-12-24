@@ -389,12 +389,12 @@ def heights(c, nodes, roads):
     c.rail = R = railway.Rails([(q["id"], [c.xy(g["lat"], g["lon"]) for g in q["geometry"]], q["tags"]) for q in c.el if q["type"] == "way" and q.get("tags", {}).get("railway") in ("rail", "light_rail") and len(q["geometry"]) > 1], {i: q for q in c.cfg.get("rail_bridges", []) for i in q["ways"]}, c.banks)
     known = {i: q for q in c.cfg.get("rail_bridges", []) for i in q["ways"]}; c.cuts = under.plan(nodes, roads, R, lambda i: known.get(i, {}))
     L = [LineString(r["p"]) for r in roads]  # some have moved aside
-    R.meet(roads, L, c.cuts)
+    R.meet(roads, L, c.cuts); c.bores = under.bores(R, roads, known)
     for i in R.over: over[i]  # these roads are raised as well
-    c.land.lay(nodes, roads, over, R, c.cuts)
+    c.land.lay(nodes, roads, over, R, c.cuts, c.bores)
     c.land.decks(nodes, roads, over, R)
     for q in c.cuts: q.sink(c.land.at, roads)
-    R.lay(c.land.at)
+    R.lay(c.land.at, c.bores)
     c.low = []  # what lies on the ground: of a raised road only its ends
     for r in roads:
         if max(r["h"]) < .03: r["h"] = [0.0] * len(r["p"]); c.low.append(r); continue
@@ -805,7 +805,7 @@ def tile(ij):
     dk = unary_union(list(polys(cut(unary_union([road, walk]), water))))
     take(DECK, cut(cut(road, water), b)); 
     if not dk.is_empty: take(WALK, cut(cut(walk, water), b))
-    if not dip.is_empty: take(ROAD, U([q.area(q.R) for q in pick("cut", M)])); take(WALK, dip)
+    if not dip.is_empty: take(GRAVEL, U([q.area(q.R) for q in pick("cut", M) if hasattr(q, "raise_")])); take(ROAD, U([q.area(q.R) for q in pick("cut", M) if not hasattr(q, "raise_")])); take(WALK, dip)
     if not isles.is_empty:
         for g in polys(cut(isles, kerbs)): take(PAVED if survey.width(g) < 2.3 else GRASS, g)
     take(WATER, water); take(SETT, cut(road, U([LineString(r["p"]).buffer(r["hw"] + .1, cap_style=2) for r in low if r["sett"]]))) ; take(ROAD, road); take(APRON, apron); take(LOT, serv); take(SAND, pit); walk = unary_union([walk, slab]) if not slab.is_empty else walk; take(WALK, walk); take(LOT, less(lot, blds)); take(GRAVEL, gravel); take(BANK, bank); take(PATH, path); take(PAVED, pave)
@@ -1345,7 +1345,7 @@ def main():
     for k in ("service", "stream", "path", "dirt"): c.tree[k] = tree(A[k], lambda q: q[0])
     for k in ("water", "lot", "paved", "green", "park", "sand", "pitch", "wood", "farm", "aisle"): c.tree[k] = tree(A[k])
     trees = [p for p in trees if (int((p.x - c.x0) // T), int((p.y - c.z0) // T)) not in c.known] + own if (own := fixtures(c, name, roads, nodes, B)) else trees
-    c.tree["cut"] = tree(c.cuts, lambda q: q.area(q.W + .1))
+    c.tree["cut"] = tree(c.cuts + c.bores, lambda q: q.area(q.W + .1))
     c.tree["pit"] = tree([g.buffer(0) for g in c.play.pit]); c.tree["slab"] = tree([g.buffer(0) for g in c.play.hard])
     c.tree["tree"] = tree(trees); c.tree["rail"] = tree([LineString(c.rail.xy[w["n"]]) for w in c.rail.way if not w["tunnel"]])
     if own: i, d = STRtree(trees).query_nearest(trees, exclusive=True, return_distance=True, all_matches=False); c.gap = {(trees[a].x, trees[a].y): float(e) for a, e in zip(i[0], d)}; c.kin = kin(c, name, trees)
@@ -1354,7 +1354,7 @@ def main():
     with Pool(CORES) as pool: found = [r for l in pool.imap(stalls, A["stalls"], 16) for r in l]
     q = [lots.quads(*r[:5], [0], d1=lots.D, slim=.2)[0].union(lots.quads(*r[:5], [r[5] - 1], slim=.2)[0]).convex_hull for r in found]; t = STRtree(q); c.rows = []
     for n, r in enumerate(found):  # lots drawn over each other
-        if not any(k < n for k in t.query(q[n], predicate="intersects")) and not any(g.area(g.W).intersects(q[n]) for g in c.cuts): c.rows.append(r)
+        if not any(k < n for k in t.query(q[n], predicate="intersects")) and not any(g.area(g.W).intersects(q[n]) for g in c.cuts + c.bores): c.rows.append(r)
     say(len(A["stalls"]), "parking lots,", sum(r[5] for r in c.rows), "stalls in", len(c.rows), "rows")
     S = [""]; c.sid = {"": 0}
     def sid(s):
@@ -1391,6 +1391,9 @@ def main():
     for q in c.cuts:
         m = q.axis.interpolate(.5, normalized=True); things.append((lid(look(q.look(), ())), m.x, m.y, 0.0, float(q.axis.length), float(q.W)))
         print(f"  underpass: {roads[q.roads[0]]['name']} at {m.x:.0f} {m.y:.0f}, {q.axis.length:.0f} m long, {2 * q.R:.1f} wide, lid {q.lid[0]:.0f} to {q.lid[1]:.0f}, {q.d.max():.1f} m deep, steepest {q.steep:.1%}, roads on it {[roads[k]['name'] for k, *_ in q.over]}, houses in it {sum(b[0].intersects(q.area(q.W + under.WALL)) for b in B)}")
+    for q in c.bores:
+        m = q.axis.interpolate(.5, normalized=True); things.append((lid(look(q.look(), ())), m.x, m.y, 0.0, float(q.axis.length), float(q.W)))
+        print(f"  tracks below a street: at {m.x:.0f} {m.y:.0f}, {q.axis.length:.0f} m long, {2 * q.R:.1f} wide, lid {q.lid[0]:.0f} to {q.lid[1]:.0f}, floor {q.y[0]:.1f} to {q.y[-1]:.1f}, land raised by {q.up:.1f} m at most, streets {sorted({roads[i]['name'] for i in q.roads})}, houses in it {sum(b[0].intersects(q.area(q.W + under.WALL)) for b in B)}")
     rail = [(f, room, lid(look(kn, {"ways", "free", "name", "note"})) if kn else 0, p) for f, room, kn, p in c.rail.tracks(lambda x, z: c.x0 + 2 < x < c.x0 + c.nx * T - 2 and c.z0 + 2 < z < c.z0 + c.nz * T - 2)]
     nm = c.cfg.get("name", name)
     di = [(sid(d[0]), *c.xy(d[1], d[2])) for d in c.cfg.get("districts", [])]

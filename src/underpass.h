@@ -5,6 +5,8 @@
 //     street. Only the depth is kept here: Town::lift() takes it off the land,
 //     so whatever goes by the ground goes down with it, and Town::land() is
 //     what lies on top. Made by tools/city_under.py, built in kit_under.inc.
+//     A railway in a cutting (rail) is the other way round: under its lid lift()
+//     is the street on top, and only who asks from below it gets the floor.
 // ============================================================================
 struct Underpass {
   static constexpr float LID = .8f, WALK = 2.2f, WALL = .3f, BERM = .25f;  // LID, WALK, WALL as in tools/city_under.py; BERM: the wall between carriageway and pavement
@@ -15,6 +17,8 @@ struct Underpass {
   float R = 0, W = 0;       // half of the carriageway; to the wall
   float l0 = 0, l1 = 0;     // the lid: from and to, metres along
   int look = 0;
+  bool rail = false;        // d is then the height of its floor, no depth
+  float fade = 14;          // metres in which it leaves the land
   vec2 lo, hi;
   void make(const std::vector<float> &axis) {
     for (size_t i = 0; i + 2 < axis.size(); i += 3) p.push_back({axis[i], axis[i + 1]}), d.push_back(axis[i + 2]);
@@ -72,4 +76,5 @@ struct Underpass {
     return deep(a) * share(k);
   }
   bool lidded(float along) const { return along > l0 && along < l1; }
+  float share(float along) const { return clampf(std::min(along, s.back() - along) / fade, 0, 1); }  // of the way down, where it begins and ends
 };

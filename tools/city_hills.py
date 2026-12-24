@@ -86,7 +86,7 @@ class Land:
         p, q, r, t = G[b, a], G[b, a + 1], G[b + 1, a], G[b + 1, a + 1]
         return np.where(u >= v, p + u * (q - p) + v * (t - q), p + v * (r - p) + u * (t - r))
 
-    def lay(s, nodes, roads, over, rail=None, cuts=()):
+    def lay(s, nodes, roads, over, rail=None, cuts=(), bores=()):
         """Fits the ground to the roads. over: bridges that cross another road, whose decks have nothing to do with the ground under them."""
         if not s.on: return
         L = [LineString(r["p"]) for r in roads]; N = len(nodes)
@@ -133,7 +133,7 @@ class Land:
             ends.append((sg * N_, [sg * v for v in W]))
         s.Y = (ends[0][0] + ends[1][0]) / 2; s.V = [(a + b) / 2 for a, b in zip(ends[0][1], ends[1][1])]; s.T = T
         away = STRtree([Point(nodes[n][0], nodes[n][2]) for i in over for n in (roads[i]["n0"], roads[i]["n1"])]); tops = {n for i in over for n in (roads[i]["n0"], roads[i]["n1"])}
-        if rail: rail.profile(s.raw, lambda i, x, z: float(np.interp(L[i].project(Point(x, z)), s.T[i], s.V[i])))
+        if rail: rail.profile(s.raw, lambda i, x, z: float(np.interp(L[i].project(Point(x, z)), s.T[i], s.V[i])), bores)
         for g in cuts:  # the land goes on over a street that dips, at the height of what crosses it
             on = lambda t: Point(g.axis.interpolate(t)); own = lambda t: min((L[i].distance(on(t)), i) for i in g.roads)[1]; lie = lambda i, p: float(np.interp(L[i].project(p), s.T[i], s.V[i]))
             K = [(t, lie(own(t), on(t))) for t in (0, g.axis.length)] + [(t, float(rail.Y[rail.find(*on(t).coords[0])])) for t in g.tr] + [(t, float(rail.Y[rail.find(*on(u).coords[0])])) for t, u in ((g.lid[0], min(g.tr)), (g.lid[1], max(g.tr))) if not any(a - 3 < t < b + 3 for _, a, b in g.over)] + [((a + b) / 2, lie(k, on((a + b) / 2))) for k, a, b in g.over]; K = np.array(sorted(K))
@@ -162,6 +162,7 @@ class Land:
         w = 1 / (d * d + 12) ** 2; w[~np.isfinite(d)] = 0
         v = (V[k] * w).sum(1) / w.sum(1); t = np.clip((d[:, 0] - D[k[:, 0]] - 13) / 28, 0, 1); t = t * t * (3 - 2 * t)
         h = s.H.ravel(); h[some] = h[some] * t + v * (1 - t); s.H = h.reshape(s.h, s.w)
+        for g in bores: g.raise_(s, nodes, roads)
 
     def level(s, shapes, high=None):
         """Flat under these outlines: they are floors one walks on. high: how high, else as the land lies. What was made flat before stays as it is, also beside a later one."""

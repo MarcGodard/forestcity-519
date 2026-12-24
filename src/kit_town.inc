@@ -95,7 +95,7 @@
     std::vector<float> sunk;  // of the points added here, metres below the land
     const size_t own = mesh.v.size();
     auto emitCut = [&](const Cut &p, const Underpass *c = nullptr, Underpass::Zone zone = Underpass::OUT, size_t at = 0) {
-      const bool dry = zone != Underpass::OUT && c->lidded((c->s[at] + c->s[at + 1]) * .5f);  // neither snow nor rain falls there: the shader knows it by the last number
+      const bool dry = zone != Underpass::OUT && !c->rail && c->lidded((c->s[at] + c->s[at + 1]) * .5f);  // neither snow nor rain falls there: the shader knows it by the last number
       if (p.n < 3) return;
       uint32_t first = 0;
       for (int i = 0; i < p.n; i++) {
@@ -106,7 +106,10 @@
         if (c) {
           const vec2 q{p.v[i].p.x, p.v[i].p.z};
           const float a = c->past(at, q), b = c->past(at + 1, q);
-          y = lerp(c->d[at], c->d[at + 1], sat(a / std::max(1e-4f, a - b))) * Underpass::share(zone);
+          if (const float k = sat(a / std::max(1e-4f, a - b)), s = lerp(c->s[at], c->s[at + 1], k); c->rail)
+            y = zone != Underpass::ROAD || c->lidded((c->s[at] + c->s[at + 1]) * .5f) ? 0 : (gTown.land(q.x, q.y) - lerp(c->d[at], c->d[at + 1], k)) * c->share(s);
+          else
+            y = lerp(c->d[at], c->d[at + 1], sat(a / std::max(1e-4f, a - b))) * Underpass::share(zone);
         }
         sunk.push_back(y);
       }

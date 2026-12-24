@@ -100,7 +100,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -999,6 +999,28 @@ struct Take {
                 const float f = dot(o.v, o.fwd()), z = dot(o.v, cross(o.fwd(), vec3{0, 1, 0}));
                 fprintf(stderr, "cop %d t %.1f v %.1f slip %.0f thr %.2f brk %.2f steer %.2f hand %d d %.0f surf %d turn %.2f at %.1f %.1f %.1f\n", o.id, t, len(o.v), atan2f(z, f) * 57.3f, o.in.thr, o.in.brk, o.in.steer, o.in.hand, len(o.p - hero.p), W.ground(o.p.x, o.p.z, o.p.y + .5f).surf, o.w.y, o.p.x, o.p.y, o.p.z);
               }
+        } else if (c.what == "rails") {  // which cars and people a train runs into, and how many it passes under or over
+          static std::set<std::pair<int, int>> hit, clear;
+          if (!i) hit.clear(), clear.clear();
+          const auto look = [&](int kind, int id, vec3 p) {
+            vec3 out, vel;
+            bool front;
+            for (float up : {0.f, 7.f, -7.f})
+              if (trains.touch(p + vec3{0, .8f + up, 0}, .5f, out, front, vel)) {
+                if (up != 0) return (void)clear.insert({kind, id});
+                if (hit.insert({kind, id}).second) fprintf(stderr, "rails t %.1f: a train at %.0f m/s runs into %s %d at %.1f %.1f %.1f\n", t, len(vel), kind ? "car" : "somebody", id, p.x, p.y, p.z);
+                return;
+              }
+          };
+          for (auto &o : life.folk())
+            if (o.on) look(0, o.id, o.p);
+          for (auto &o : cars.v)
+            if (o.on) look(1, o.id, o.p);
+          if (i % 60 == 0) {
+            int near = 0;
+            for (int k = 0; k < trains.runs; k++) near += trains.close[k];
+            fprintf(stderr, "rails t %.0f hour %.2f trains near %d, run into %zu, passed under or over %zu\n", t, gEnv.hour, near, hit.size(), clear.size());
+          }
         } else if (c.what == "dips") {  // who walks and drives under the lids and on them, and who is at neither height
           if (i % 60 == 0) {
             int n[2][3] = {};

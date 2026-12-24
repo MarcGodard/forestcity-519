@@ -12,7 +12,7 @@
         const vec3 d = norm(flat(r.p[std::min(i + 1, n - 1)] - r.p[i ? i - 1 : 0]));
         return vec3{-d.z, 0, d.x};
       };
-      auto flush = [&](vec3 q) { return !r.bridge && q.y < .3f && !gTown.lidded(q.x, q.z) && Town::low(gTown.at(q.x, q.z)); };
+      auto flush = [&](vec3 q) { return !r.bridge && q.y < .3f && !gTown.bore(q.x, q.z) && !gTown.lidded(q.x, q.z) && Town::low(gTown.at(q.x, q.z)); };
       MB m = mb();
       float along = 0;
       for (size_t i = 0; i + 1 < n; along += len(flat(r.p[i + 1] - r.p[i])), i++) {

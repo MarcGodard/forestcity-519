@@ -28,6 +28,7 @@
     {"name": "South Thames River (Talbot Spur)", "ways": [38335991], "kind": "girder", "col": "4a2d22", "wall": "a49c8c", "deep": 2.0},
     {"name": "Platt's Lane", "ways": [23425521, 25838206], "kind": "arch", "col": "8b8676", "wall": "7f7a6a", "deep": 3.0, "free": 3.7, "note": "the lane runs through the bank; on the map it is a tunnel and the track (the second way) has no bridge"},
     {"name": "Richmond Street", "ways": [200628207], "col": "7c7a70", "wall": "aeaca2", "paint": "cdc294", "rail": "4e6a5c", "free": 4.1, "sign": "4.0 M", "note": "the street dips, see tools/city_under.py. Bathurst Street crosses on the lid"},
+    {"name": "Hale and Trafalgar Street", "ways": [436731028, 436731030, 1530493264, 436731037], "kind": "bore", "half": 11.5, "col": "a8a498", "wall": "b4afa2", "rail": "2a2c2e", "note": "Charley Fox Memorial Overpass, December 2010: a roundabout on a concrete rigid frame 86 m long over the tracks, which keep their height (TAC paper of 2011 by its designers; 23 m between the walls on the city's aerial of 2026)"},
     {"name": "Wellington Street", "ways": [147702353, 474344009], "col": "a8a498", "wall": "beb8a8", "paint": "d2c9ae", "rail": "8a8e8c", "banner": "9c2430", "free": 4.1, "sign": "4.0 M", "note": "the plate is blurred on every photo; as at Richmond Street"}
   ],
   "centre": [42.9836, -81.2497],

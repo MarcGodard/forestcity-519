@@ -137,7 +137,7 @@ struct Trains {
       const vec3 p = way[i];
       along += i ? gap(p, way[i - 1]) : 0;
       if (i == r) l.ref = along;
-      const bool flush = p.y < .3f && !gTown.lidded(p.x, p.z) && Town::low(gTown.at(p.x, p.z));  // as townRails() lays them
+      const bool flush = p.y < .3f && !gTown.bore(p.x, p.z) && !gTown.lidded(p.x, p.z) && Town::low(gTown.at(p.x, p.z));  // as townRails() lays them
       l.p.push_back(gTown.onLand(p) + vec3{0, flush ? .04f : p.y > .3f ? .27f : CURB + .23f, 0});
       l.d.push_back(along);
     }

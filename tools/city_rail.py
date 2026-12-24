@@ -68,7 +68,7 @@ class Rails:
                 if d + e < min(limit, o.get(m, (1e9,))[0] - 1e-6): o[m] = (d + e, i); heapq.heappush(h, (d + e, m, i))
         return o
 
-    def profile(s, raw, road):
+    def profile(s, raw, road, bores=()):
         """raw(x, z): the land as surveyed. road(i, x, z): height of road i there."""
         N = len(s.xy); Y = np.asarray(raw(s.xy[:, 0], s.xy[:, 1]), float); find = s.find
         def straight(w): a, b = Y[w["n"][0]], Y[w["n"][-1]]; Y[w["n"]] = np.linspace(a, b, len(w["n"]))
@@ -76,6 +76,7 @@ class Rails:
         for w in s.way:
             v = np.array([n not in cut for n in w["n"]])
             if v.any() and not v.all(): k = np.arange(len(v)); q = np.array(w["n"]); Y[q[~v]] = np.interp(k[~v], k[v], Y[q[v]])
+        for g in bores: g.grade(s, raw); Y[g.on] = g.to
         spans = [w for w in s.way if w["bridge"]]
         for w in spans: straight(w)
         pin = {find(x, z): road(i, x, z) for x, z, i in s.level}; pn, pv = np.array(list(pin), int), np.array(list(pin.values()))
@@ -84,6 +85,7 @@ class Rails:
             if len(pn): Y[pn] = pv
             Y = Y * .5 + .5 * np.bincount(a, Y[b], N) / np.maximum(deg, 1)
         if len(pn): Y[pn] = pv
+        for g in bores: Y[g.on] = g.to
         up = []
         for w in spans:
             straight(w); need = -1e9; w["clear"] = 0.0
@@ -103,14 +105,16 @@ class Rails:
         s.free = d > FAR
         for w in s.way:
             if w["bridge"] or w["tunnel"]: s.free[w["n"]] = False
+        for g in bores: s.free[g.on] = False
 
     def over_y(s, i): return max(float(s.Y[s.find(*p)]) for p in s.over[i])
 
-    def lay(s, at):
-        """Heights above the finished ground. at(x, z): the ground."""
+    def lay(s, at, bores=()):
+        """Heights above the finished ground, below it in a bore. at(x, z): the ground."""
         g = np.asarray(at(s.xy[:, 0], s.xy[:, 1]), float); h = s.Y - g; print(f"  {len(s.way)} tracks, {len(s.level)} level crossings, {sum(bool(v) for v in s.under.values())} bridges over streets, {len(s.over)} below; highest bank {h.max():.1f} m, buried {np.mean(h < -.5):.1%}")
         s.h = np.where(h < .03, 0, h)
         for x, z, _ in s.level: s.h[s.find(x, z)] = 0
+        for q in bores: s.h = q.track(s.xy, s.h, g)
 
     def crossings(s, roads):
         """Where a road crosses one track or several side by side: (x, z, its direction, metres from the first track to the last, half its width)"""
@@ -127,7 +131,7 @@ class Rails:
     def tracks(s, inside):
         """What the game reads of each: flags (1 bridge), metres free below it, what is known of its look, points with their heights above the ground"""
         for w in s.way:
-            if w["tunnel"]: continue
+            if w["tunnel"] and not w.get("bore"): continue
             p = [(s.xy[n][0], float(s.h[n]), s.xy[n][1]) for n in w["n"]]; keep = [inside(q[0], q[2]) for q in p]
             if w["bridge"] or all(keep): run = [p] if all(keep) else []
             else:
