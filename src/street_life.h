@@ -4339,13 +4339,14 @@ static Life life;
 // that they can be hit, stolen and heard; the rest exist only here and are handed to the vehicle renderer as extra VehS, so a car looks the same on both sides
 // of that border and the streets stay full as far as one can see. Parked cars work the same way: every legal space has its car for good, and only the nearest
 // ones are real. The code is in 73_traffic.inc.
+struct Take;
 struct Traffic {
   static const int AG = 560, KEEP = 14,
                    FAR_N = 30 * 29;  // agents; slots of `cars` left to others; far records kept, 30 a second for as long as a replay can reach back
   static constexpr float SIGHT = 300, GONE = 330, INF = 1e9f;
   static const uint32_t PARKED = 0x40000000;               // agents appear in the open no nearer than SIGHT; PARKED + index is the gen of a parked car
   enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK };         // on the lane; knocked off it, physics has the car; steering back to it
-  enum Halt : uint8_t { H_NONE, H_BUS, H_FARE, H_GOODS };  // bus stop; a cab letting somebody in or out; a van double-parked with its hazards on
+  enum Halt : uint8_t { H_NONE, H_BUS, H_FARE, H_GOODS, H_LEAVE };  // bus stop; a cab letting somebody in or out; a van double-parked with its hazards on
   struct Agent {
     bool on = false;
     uint8_t kind = 0;
@@ -4389,7 +4390,7 @@ struct Traffic {
     vec3 d;
     std::vector<vec3> t;
     std::vector<float> lim;
-    float vmin = 99, pr = 0, early = 0, ease = 1;
+    float vmin = 99, pr = 0, early = 0, ease = 1, out = INF;  // out: metres from its start to where it leaves the map, for lanes that lead nowhere else
     int from = -1;
     bool shut = false, halt = false;  // halt: a stop sign at its end
     std::vector<int> over;
@@ -4528,6 +4529,8 @@ struct Traffic {
   void record();
   float rearOf(const Agent &a) const { return VEH[a.kind].axF + VEH[a.kind].half.x; }
   float noseOf(const Agent &a) const { return VEH[a.kind].half.x - VEH[a.kind].axF; }
+  int leaving = 0;  // how many have pulled over before a road that is closed
+  friend struct ::Take;  // linux/play.inc counts who goes in plain sight
   static bool seen(vec3 p, float reach = INF);
   static uint8_t b8(float x) { return (uint8_t)clampf(x * 255 + .5f, 0, 255); }
 };

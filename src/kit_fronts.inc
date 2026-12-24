@@ -1,11 +1,14 @@
   // ---- one real shop front over its shop, as tools/cities/<name>.json has it under "fronts" by the name on the board ----
-  // wall mat    colour, brick (usual) stone plain metal           rows  from the first floor up, "kind:how many", kinds flat seg arch wide none; "seg:4,arch:4"
+  // wall mat    colour, brick (usual) stone plain metal           rows  from the first floor up, "kind:how many", kinds flat seg arch wide none; "seg:4,arch:2-2": in groups; "0": one floor
+  // h G         height of the roof and of the ground floor, else 4.1 m and what the rows need; the bake cuts a house of that size and "w" out of the block
   // ww wh       width of a window in metres, its share of a floor  trim  colour round the windows    frame  of the sashes    sill
   // row         how high a floor may be, 3.9 m if it does not say: for the one tall window of a theatre
-  // band pil    strips between floors, piers at both ends          cor   cornice, corn: flat bracket curve step mansard none; roof: of the mansard
+  // band pil    strips between floors, piers at both ends          cor   cornice, corn: flat bracket curve step gable mansard none; roof: of the mansard
   // up head     metres of wall over the roof, over the top row     panel  colour of a board over the top row
   // all          any value: the other walls on a street look the same
-  // bg fg trim font awn base say   board, letters, woodwork, type, awning, ground floor, what is on the board        w  how wide it is, over plain neighbours
+  // bg fg trim font awn base say   board, letters, woodwork, type, awning, ground floor, what is on the board        w  how wide it is, kept unless what is left beside it is too narrow for a shop
+  // shut wawn   colour of shutters beside the upper windows, of awnings over them
+  // The ground floor and the sign have keys of their own: kit_ground.inc
   void knownWindow(MB &m, const std::string &kind, float x, float y, float w, float h, const TownLook &k, int cell, bool fine) {
     const unsigned trim = k.ink("trim", 0xd8ccb4), frame = k.ink("frame", 0x2a2a2c);
     const bool arched = kind == "arch", seg = kind == "seg";
@@ -17,6 +20,17 @@
     m.st = S(0xffffff, M_WINDOW, .1f);
     const float u = cell * 3.1f + (3.1f - w) * .5f, v = 3.f * (cell % 7) + .4f;
     m.quadUV({a, y, .09f}, {b, y, .09f}, {b, up, .09f}, {a, up, .09f}, {u, v, u + w, v + (up - y)});
+    if (k.has("shut") && !arched && kind != "wide") {
+      m.st = S(k.ink("shut", 0), M_WOOD, .8f);
+      const float t = std::min(.42f, w * .36f);
+      for (float q : {a - t - .06f, b + .06f}) m.bbox({q, y, 0}, {q + t, up, fine ? .07f : .1f}, 16);
+    }
+    if (k.has("wawn")) {
+      m.st = S(k.ink("wawn", 0), M_CLOTH, .9f);
+      const float p = a - .15f, q = b + .15f, t = up + .15f, u_ = up - .5f, d = .75f;
+      m.quad({p, u_, d}, {q, u_, d}, {q, t, .03f}, {p, t, .03f}), m.quad({q, u_, d}, {p, u_, d}, {p, t, .03f}, {q, t, .03f});
+      m.quad({p, u_ - .14f, d}, {q, u_ - .14f, d}, {q, u_, d}, {p, u_, d});
+    }
     if (!fine) return;
     m.st = S(frame, M_PLAIN, .6f);
     for (float q : {a, b - .07f}) m.bbox({q, y, 0}, {q + .07f, up, .15f}, 28);
@@ -43,11 +57,18 @@
     m.quad({w, total, -.3f}, {0, total, -.3f}, {0, top, -.3f}, {w, top, -.3f});
     m.quad({0, top, .02f}, {w, top, .02f}, {w, top, -.3f}, {0, top, -.3f});
     for (float s : {.02f, w - .02f}) m.quad({s, total, -.3f}, {s, total, .02f}, {s, top, .02f}, {s, top, -.3f}), m.quad({s, total, .02f}, {s, total, -.3f}, {s, top, -.3f}, {s, top, .02f});
-    std::vector<std::pair<std::string, int>> rows;
+    struct Row {
+      std::string first;
+      int second;
+      std::vector<int> part;  // windows in each group
+    };
+    std::vector<Row> rows;
     for (const char *p = k.get("rows", "flat:3,flat:3"); *p;) {
       const char *c = strchr(p, ':'), *e = strchr(p, ',');
       if (!c || (e && c > e)) break;
-      rows.push_back({std::string(p, c), clampf(atoi(c + 1), 1, 24)});
+      Row q{std::string(p, c), 0, {}};
+      for (const char *d = c; d && (!e || d < e) && (*d == ':' || *d == '-'); d = strpbrk(d + 1, "-,")) q.part.push_back((int)clampf(atoi(d + 1), 1, 24)), q.second += q.part.back();
+      rows.push_back(q);
       if (!e) break;
       p = e + 1;
     }
@@ -56,13 +77,18 @@
     for (size_t r = 0; r < rows.size(); r++) {
       const std::string &kind = rows[r].first;
       const int n = std::max(1, std::min((int)roundf(rows[r].second * (kind == "wide" ? 1 : dens)), (int)((w - 2 * edge) / 1.3f)));
-      const float y = G + r * F, pitch = (w - 2 * edge) / n, wide = kind == "wide" ? pitch - .1f : std::min(k.num("ww", 1.15f), pitch - .35f), high = std::min(k.has("row") ? 6.f : 2.75f, F * k.num("wh", kind == "wide" ? .7f : .6f));
+      const auto &part = rows[r].part;
+      const float gap = n == rows[r].second ? .8f : 0;  // between groups, in windows
+      const float y = G + r * F, pitch = (w - 2 * edge) / (n + gap * (part.size() - 1)), wide = kind == "wide" ? pitch - .1f : std::min(k.num("ww", 1.15f), pitch - .35f), high = std::min(k.has("row") ? 6.f : 2.75f, F * k.num("wh", kind == "wide" ? .7f : .6f));
       if (r && k.has("band")) {
         m.st = S(k.ink("band", 0), M_STONE, .8f, 0, .5f);
         m.bbox({pil, y - .12f, 0}, {w - pil, y + .12f, .1f}, 16);
       }
       if (kind == "none" || wide < .3f) continue;
-      for (int i = 0; i < n; i++) knownWindow(m, kind, edge + (i + .5f) * pitch, y + (F - high) * .52f, wide, high, k, (seed * 13 + (int)r * 31 + i) % 600, fine);
+      for (int i = 0, g = 0, left = part[0]; i < n; i++, left--) {
+        if (gap > 0 && !left) left = part[++g];
+        knownWindow(m, kind, edge + (i + .5f + (gap > 0 ? g * gap : 0)) * pitch, y + (F - high) * .52f, wide, high, k, (seed * 13 + (int)r * 31 + i) % 600, fine);
+      }
     }
     if (k.has("panel")) {
       const float y = total - std::max(head, .9f) + .1f, e = std::min(1.2f, w * .16f);
@@ -82,7 +108,7 @@
     if (corn == "mansard") {
       const float h = k.num("tall", 2.3f);
       m.bbox({.03f, top - .3f, 0}, {w - .03f, top, .4f}, 16);
-      m.st = S(k.ink("roof", 0x3a3c40), M_METAL, .6f, 0, .3f);
+      m.st = S(k.ink("roof", 0x3a3c40), M_PLAIN, .7f);
       m.quad({.03f, top, .3f}, {w - .03f, top, .3f}, {w - .03f, top + h, -.7f}, {.03f, top + h, -.7f});
       m.quad({w - .03f, total, -2}, {.03f, total, -2}, {.03f, top + h, -.7f}, {w - .03f, top + h, -.7f});
       for (float s : {.03f, w - .03f}) m.quad({s, total, .3f}, {s, total, -2}, {s, top + h, -.7f}, {s, top + h, -.71f}), m.quad({s, total, -2}, {s, total, .3f}, {s, top + h, -.71f}, {s, top + h, -.7f});
@@ -110,6 +136,18 @@
         if (pil > 0)
           for (float x : {0.f, w - pil}) m.st = S(k.ink("pil", 0), M_BRICK, .85f, 0, .5f), m.bbox({x + .02f, top - .3f, -.3f}, {x + pil - .02f, top + h + .5f, .14f}, 0);
         return;
+      }
+    }
+    if (corn == "gable") {  // a pointed one in the middle
+      const float r = w * .24f, h = k.num("tall", 2), c = w * .5f;
+      m.st = wall;
+      m.quad({c - r, top, .02f}, {c + r, top, .02f}, {c, top + h, .02f}, {c, top + h, .02f});
+      m.quad({c + r, top, -.3f}, {c - r, top, -.3f}, {c, top + h, -.3f}, {c, top + h, -.3f});
+      m.st = S(cor, M_PLAIN, .7f);
+      for (float s : {-1.f, 1.f}) {
+        const vec3 A{c + s * (r + .15f), top, 0}, B{c, top + h, 0}, U{0, .28f, 0}, f{0, 0, .28f}, b{0, 0, -.32f};
+        const auto q = [&](vec3 a, vec3 b_, vec3 c_, vec3 d) { s < 0 ? m.quad(a, b_, c_, d) : m.quad(b_, a, d, c_); };
+        q(A + f, B + f, B + f + U, A + f + U), q(A + f + U, B + f + U, B + b + U, A + b + U), q(B + b, A + b, A + b + U, B + b + U), q(B + f, A + f, A + b, B + b);
       }
     }
     m.st = S(cor, M_PLAIN, .7f);

@@ -294,10 +294,10 @@ struct Front {
     if (page != HOME) return "";
     if (id == 8) {
       Cities &c = cities();
-      return "<  " + c.name[c.at] + "  >" + (c.at == c.now ? "" : "   ENTER: go there");
+      return c.name[c.at] + (c.at == c.now ? "" : "   ENTER: go there");
     }
     if (id == 11) return net.on() ? net.world + fmt(",  %d here", (int)net.guest.size() + 1) : "";
-    if (id == 9 || id == 10) return "<  " + optValue(id == 9 ? 6 : 4) + "  >";
+    if (id == 9 || id == 10) return optValue(id == 9 ? 6 : 4);
     if (id == 6) return Saves::line(saves.held);
     if (!asked) return "";
     if (id == 7) return "The new game takes the place of the saved one.";
@@ -336,9 +336,11 @@ struct Front {
       if (mouse.x >= s.x && mouse.x < s.x + s.w && mouse.y >= s.y && mouse.y < s.y + s.h) return s.id;
     return -1;
   }
+  static bool adjustable(int id) { return id == 8 || id == 9 || id == 10; }
   Act steer(Input &in, float dt) {
     pageT += dt;
-    const bool mv = moved, ck = click, rc = right;
+    const bool mv = moved, rc = right;
+    bool ck = click;
     const float wh = wheel;
     moved = click = right = false;
     wheel = 0;
@@ -379,6 +381,15 @@ struct Front {
     if (page == HOME) {
       auto it = items();
       int n = (int)it.size();
+      // A click on the end arrows is the same as A/D, even before a hover event.
+      if (ck && at >= 0 && at < n && adjustable(it[at].second)) {
+        const float u = mouse.x - stepLeft();
+        if ((u >= 0 && u < 34) || u >= stepWidth() - 34) {
+          sel = at;
+          asked = ck = false;
+          dx = u < 34 ? -1 : 1;
+        }
+      }
       if (dx && it[std::min(sel, n - 1)].second == 8) {
         Cities &c = cities();
         c.at = (c.at + dx + (int)c.file.size()) % (int)c.file.size();
@@ -580,37 +591,69 @@ struct Front {
       x += ink.width(FN_BODY, 16, e.d) + 22;
     }
   }
-  void logo(float x, float y, float z, float in) {  // the name of the game
-    static const char *NAME = "FOREST CITY";
-    z *= .8f;
-    Ink::Turn r(ink, x, y, -.045f);
-    const float w = ink.width(FN_STEN, z, NAME), a = sat(in * 2);
-    ink.spray(x + w + z * .72f, y - z * .02f, z * 1.30f, C(Ink::STOP, a), .35f);
-    ink.spray(x + w + z * 1.5f, y + z * .34f, z * .62f, C(Ink::STOP, .9f * a), .8f);
-    ink.brush(x - z * .28f, y - z * .60f, w + z * .62f, z * 1.16f, C(Ink::NIGHT, .88f * a), .58f, .99f * smooth(0, .45f, in));
-    Ink::Fx f;
-    f.ol = z * .052f;
-    f.oc = C(Ink::NIGHT);
-    f.drop = z * .055f;
-    f.wear = z * .011f;
-    f.low = C(0xf08c12);
-    ink.text(FN_STEN, z, x, y, C(0xffd23e, smooth(.12f, .5f, in)), NAME, -1, f);
-    {
-      Ink::Turn q(ink, x + w, y, -.09f, lerp(1.5f, 1, smooth(.4f, .7f, in)));
-      Ink::Fx g;
-      g.ol = z * .055f;
-      g.oc = C(Ink::NIGHT);
-      g.drop = z * .05f;
-      ink.text(FN_MARK, z * .90f, x + w * 1.03f, y + z * .10f, C(0xffffff, smooth(.4f, .6f, in)), "519", -1, g);
+  static constexpr unsigned SILVER = 0xe0ebe6, FOREST = 0x062c23, WHITE = 0xf6faf7;
+
+  void logo(float x, float y, float room) {
+    // Pine emblem, drawn from the same shapes on the loading and title screens.
+    const float h = std::min(82.f, room * .15f), cy = y - h * .5f;
+    ink.box(x, cy, h, h, h * .095f, C(SILVER));
+    ink.box(x + h * .04f, cy + h * .04f, h * .92f, h * .92f, h * .07f, C(SILVER), C(SILVER), h * .03f, C(FOREST));
+    const float cx = x + h * .5f;
+    for (int i = 0; i < 3; i++) {
+      float r = h * (.17f + i * .04f), top = cy + h * (.15f + i * .14f);
+      ink.poly({{cx, top}, {cx + r, top + h * .27f}, {cx - r, top + h * .27f}}, C(FOREST));
     }
-    float cw = (w + z * .1f) * smooth(.3f, .9f, in);
-    ink.checkRow(x - 2, y + z * .60f, std::max(2.f, cw), z * .058f, a);
+    ink.box(cx - h * .04f, y, h * .08f, h * .32f, 0, C(FOREST));
+    ink.box(cx - h * .26f, cy + h * .79f, h * .52f, h * .05f, 0, C(FOREST));
+    Ink::Fx f;
+    f.track = -.025f;
+    ink.fit(FN_CAPS, 123, x + h * 1.2f, y, C(SILVER), "FOREST CITY", room - h * 1.2f, -1, f);
+  }
+
+  static float titleX() { return std::min(60.f, ink.W * .07f); }
+  static float titleWidth() { return std::min(496.f, ink.W - 2 * titleX()); }
+  static float stepWidth() { return titleWidth() * .52f; }
+  static float stepLeft() { return titleX() + titleWidth() - stepWidth() - 9; }
+  void titleMenu() {
+    const auto it = items();
+    const float x = titleX(), w = titleWidth();
+    const float row = std::min(59.f, (ink.H - 308) / it.size());
+    {
+      Ink::Dim d(ink, smooth(0, .4f, t));
+      logo(x, 119, std::min(ink.W - 2 * x, 654.f));
+      ink.box(x, 196, 44, 3, 1, C(SILVER));
+      Ink::Fx f;
+      f.track = .115f;
+      ink.fit(FN_CAPS, 19, x + 57, 198, C(WHITE), gTown.on ? upper(cities().name[cities().now]) : "MIDTOWN MANHATTAN", w - 57, -1, f);
+    }
+    for (int i = 0; i < (int)it.size(); i++) {
+      const int id = it[i].second;
+      const bool on = i == sel;
+      const float y = 247 + row * i, mid = y + (row - 5) * .5f;
+      const vec4 fg = C(on ? FOREST : WHITE);
+      Ink::Dim d(ink, smooth(.22f + i * .04f, .46f + i * .04f, t));
+      ink.box(x, y, w, row - 5, 5, on ? C(SILVER) : C(FOREST, .86f));
+      const std::string detail = note(id);
+      const float label = std::min(w * .43f, ink.width(FN_CAPS, 26, it[i].first));
+      ink.fit(FN_CAPS, 26, x + 19, mid, fg, it[i].first, label);
+      if (adjustable(id)) {
+        const float l = stepLeft(), sw = stepWidth();
+        ink.box(l, mid - 17, sw, 34, 4, C(on ? FOREST : WHITE, on ? .10f : .09f));
+        ink.fit(FN_BODY, 18, l + sw * .5f, mid, fg, detail, sw - 66, 0);
+        for (float dir : {-1.f, 1.f})
+          ink.icon(IC_CHEV, l + sw * .5f + dir * (sw * .5f - 17), mid, 13, on ? fg : C(SILVER), Ink::Fx(), dir * PI / 2);
+      } else if (!detail.empty())
+        ink.fit(FN_BODY, 19, x + w - 19, mid, on ? fg : C(0xd1d8df), detail, w - label - 52, 1);
+      else if (on)
+        ink.icon(IC_CHEV, x + w - 27, mid, 17, fg, Ink::Fx(), PI / 2);
+      spots.push_back({x, y, w, row - 5, i});
+    }
   }
   void column(float x, float y, float a) {
     Ink::Dim d(ink, a);
     auto it = items();
     float yy = y;
-    const float row = title ? std::min(50.f, (ink.H - 62 - y) / it.size()) : 50;  // all of it above the keys at the foot
+    const float row = title ? std::min(50.f, (ink.H - 62 - y) / it.size()) : 50;
     for (int i = 0; i < (int)it.size(); i++) {
       const std::string small = note(it[i].second);
       bool on = i == sel && page == HOME, here = i == sel && page != HOME;
@@ -622,10 +665,8 @@ struct Front {
         ink.text(FN_STEN, 38, xx, yy, C(Ink::NIGHT), it[i].first);
       } else
         ink.text(FN_STEN, 36, xx, yy, C(here ? Ink::CAB : Ink::PAPER, page == HOME || here ? 1 : .55f), it[i].first, -1, Hud::ol(2.6f, Ink::NIGHT, 2));
-      if (page == HOME) spots.push_back({x - 26, yy - row * .5f, title ? 640.f : 260.f, row, i});
-      if (!small.empty() && title) {  // beside it, all in one line
-        ink.fit(FN_BODY, 19, x + (it[i].second == 6 || it[i].second == 7 || it[i].second == 5 ? w + 110 : 272), yy + 2, C(on ? Ink::CAB : Ink::PAPER, .95f * in), small, ink.W - x - 292, -1, Hud::ol(2));
-      } else if (!small.empty()) {
+      if (page == HOME) spots.push_back({x - 26, yy - row * .5f, 260.f, row, i});
+      if (!small.empty()) {
         ink.fit(FN_BODY, 17, xx, yy + 38, C(Ink::PAPER, .92f), small, ink.W - x - 20, -1, Hud::ol(2));
         yy += 26;
       }
@@ -649,38 +690,36 @@ struct Front {
     }
     if (title) {
       float a = smooth(0, .8f, t);
-      ink.side(0, 0, W_ * .62f, H, C(Ink::NIGHT, .66f * a), C(Ink::NIGHT, 0));
-      ink.grad(0, H - 150, W_, 150, C(Ink::NIGHT, 0), C(Ink::NIGHT, .7f * a));
+      ink.side(0, 0, std::max(W_ * .70f, 850.f), H, C(FOREST, .94f * a), C(FOREST, 0));
+      ink.grad(0, H - 150, W_, 150, C(FOREST, 0), C(FOREST, .88f * a));
     } else {
       ink.box(0, 0, W_, H, 0, C(Ink::NIGHT, .40f));
       ink.side(0, 0, W_ * .75f, H, C(Ink::NIGHT, .72f), C(Ink::NIGHT, 0));
     }
-    const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? 262 : 160,
+    const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? 128 : 160,
                 bh = std::min(H - by - 74, page == OPTIONS ? 98 + OPT_N * 43 - 10.f
                                            : page == STATS ? 404.f
                                                            : 999.f);
     if (title) {
-      float z = std::min(142.f, W_ * .105f);
-      if (page == HOME) {
-        logo(66, 152, z, t * .8f);
-        Hud::Fx f = Hud::ol(2);
-        f.track = .06f;
-        ink.text(FN_CAPS, 19, 70, 152 + z * .60f + 42, C(Ink::PAPER, smooth(.9f, 1.3f, t)), gTown.on ? upper(cities().name[cities().now]) + ".  ANY SET OF WHEELS." : std::string("MIDTOWN MANHATTAN.  ANY SET OF WHEELS."), -1, f);
-      } else
-        logo(66, 104, z * .72f, 9);
-      column(74, page == HOME ? 330 : 300, 1);
+      if (page == HOME)
+        titleMenu();
+      else {
+        logo(60, 70, std::min(ink.W - 120, 480.f));
+        column(74, 300, 1);
+      }
     } else {
       header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == ONLINE ? "MULTIPLAYER" : "OPTIONS", 66, 88);
       column(74, 200, 1);
     }
     if (page == HOME) {
-      foot({{"W S", "Choose"}, {"ENTER", "Select"}, title ? KeyRow{"MOUSE", "Works too"} : KeyRow{"ESC", "Back to the street"}});
+      foot({{"W S", "Choose"}, {"ENTER", "Select"}, title ? KeyRow{"A D", "Change"} : KeyRow{"ESC", "Back to the street"}});
       if (W_ < 660) return;
       if (!title)
         summary(W_ - 340, 200, 296);
       else {
         Hud::Fx f = Hud::ol(2, 0x101010, 1);
-        ink.text(FN_TAPE, 19, W_ - 44, H - 36, C(0xf4f4ee, .8f * smooth(1, 1.5f, t)), Env::date(dateNow(), false), 1, f);
+        f.track = .12f;
+        ink.text(FN_CAPS, 17, W_ - 60, H - 36, C(SILVER), "FOREST CITY  /  519", 1, f);
       }
       return;
     }
@@ -883,23 +922,23 @@ struct Front {
   void loading(float k, GLuint fb, int pw, int ph) {
     Renderer::tex(TU_NOISE, GL_TEXTURE_2D, R.noise);
     ink.begin(fb, pw, ph);
-    const float z = std::min(142.f, ink.W * .105f);
-    ink.box(0, 0, ink.W, ink.H, 0, C(0x14131a), C(0x2a2430));
-    ink.box(0, ink.H - 86, ink.W, 86, 0, C(0x0d0c11));
-    logo(66, 152, z, 1);
+    const float x = titleX();
+    ink.box(0, 0, ink.W, ink.H, 0, C(FOREST), C(0x12463a));
+    ink.box(0, ink.H - 86, ink.W, 86, 0, C(0x041f19));
+    logo(x, 119, std::min(ink.W - 2 * x, 654.f));
     Hud::Fx f;
     f.track = .06f;
-    ink.text(FN_CAPS, 19, 70, ink.H - 112, C(Ink::PAPER),
+    ink.text(FN_CAPS, 19, x, ink.H - 112, C(WHITE),
              k < .55f   ? "MIXING PAINT"
              : k < .76f ? "POURING ASPHALT"
              : k < .92f ? "WAXING CARS"
                         : "WAKING EVERYBODY UP",
              -1, f);
     const int n = 24;
-    const float w = (ink.W - 140) / n;
+    const float w = (ink.W - 2 * x) / n;
     for (int i = 0; i < n; i++) {
       const float a = sat(k * n - i);
-      ink.box(70 + i * w, ink.H - 50, w * .56f, 14, 2, C(Ink::CAB, .16f + .84f * a));
+      ink.box(x + i * w, ink.H - 50, w * .56f, 14, 2, C(SILVER, .16f + .84f * a));
     }
     ink.flush();  // the dashes of a road
   }
@@ -1043,6 +1082,7 @@ SaveData Saves::take() const {
   d.coach[1] = (int)hud.did;
   d.coach[2] = (int)std::min(99.f, hud.prompts);
   d.pinned = gDash.pinOn;
+  d.edge = edge.told;
   d.pin[0] = gDash.pin.x;
   d.pin[1] = gDash.pin.z;
   d.mend();
@@ -1134,6 +1174,7 @@ void Saves::apply(const SaveData &d) {
   gDash.line.clear();
   gDash.bigT = gDash.lineT = gDash.tipT = 0;
   gDash.pinOn = d.pinned;
+  edge.told = d.edge;
   gDash.pin = {d.pin[0], 0, d.pin[1]};
   for (int i = 0; i < Hud::L_N; i++) {
     hud.book[i].done = d.known >> i & 1;

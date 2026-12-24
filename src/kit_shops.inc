@@ -1,20 +1,15 @@
   // ---- what the plough leaves behind the kerbs in winter. Built only once snow lies ----
-  void townBanks(const TownTile &t) {
-    MB m = mb();
-    auto high = [](vec3 p, float far) {  // broken here and there, where people have cut through
-      const float n = sinf(p.x * .31f + sinf(p.z * .13f) * 2) + sinf(p.z * .37f + sinf(p.x * .11f) * 2) + .5f * sinf(p.x * 1.3f - p.z * 1.1f);
-      return smooth(-1.1f, .5f, n) * far * (1 + .35f * sinf(p.x * 5.7f + p.z * 4.9f));  // and lumpy
-    };
-    auto snow = [&](vec3 p, vec3 n, float dirt) {
-      m.st = S(lerp(vec3{.86f, .88f, .92f}, vec3{.58f, .57f, .56f}, dirt), M_PLAIN, .95f);
-      m.vert(p, n, {p.x, p.z});
-    };
-    const auto &ids = gTown.roadsIn[(size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)];
-    const auto mainRoad = [&](vec2 p) {
-      for (int id : ids)
-        if (const TownRoad &r = gTown.road[id]; r.rank <= 3 && !r.tunnel() && offRoad(r, p) < r.hw + 3) return true;
-      return false;
-    };
+  // The banks themselves are also what a wheel feels, see Snow::bank().
+  struct Bank {
+    vec2 a, b, n;  // along the kerb, and away from the road
+    float top;
+  };
+  static float bankHigh(vec2 p, float far) {  // broken here and there, where people have cut through
+    const float n = sinf(p.x * .31f + sinf(p.y * .13f) * 2) + sinf(p.y * .37f + sinf(p.x * .11f) * 2) + .5f * sinf(p.x * 1.3f - p.y * 1.1f);
+    return smooth(-1.1f, .5f, n) * far * (1 + .35f * sinf(p.x * 5.7f + p.y * 4.9f));  // and lumpy
+  }
+  static std::vector<Bank> banksOf(const TownTile &t) {
+    std::vector<Bank> o;
     for (vec4 e : t.edge[0]) {
       const vec2 a{e.x, e.y}, b{e.z, e.w}, d = norm(b - a), mid = (a + b) * .5f;
       vec2 n{-d.y, d.x};
@@ -24,14 +19,70 @@
       };
       if (!land(.15f)) n = n * -1.f;
       if (!land(.15f) || !land(.8f)) continue;
-      const float L = len(b - a);
+      bool main = false;
+      for (int id : gTown.roadsIn[(size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)])
+        if (const TownRoad &r = gTown.road[id]; r.rank <= 3 && !r.tunnel() && offRoad(r, mid) < r.hw + 3) {
+          main = true;
+          break;
+        }
+      o.push_back({a, b, n, main ? .45f : .28f});
+    }
+    return o;
+  }
+  static bool packedRoad(const TownRoad &r) { return r.rank > 4 && !r.tunnel() && !r.high(); }  // ploughed, never salted: driven hard and white
+  // A white skin over the side streets, worn thin where the wheels run. The shader knows it as paint of kind 1; uv: metres from the middle, metres to the nearer end;
+  // roughness: a tenth of its half width. Wider than the road, as asphalt often is; past the kerb the land hides it.
+  void townPacked(const TownTile &t) {
+    const Mark from = mark();
+    MB m = mb();
+    for (int id : gTown.roadsIn[(size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)]) {
+      const TownRoad &r = gTown.road[id];
+      if (!packedRoad(r)) continue;
+      const size_t n = r.p.size();
+      const auto side = [&](size_t i) {
+        const vec3 u = norm(flat(r.p[std::max<size_t>(i, 1)] - r.p[std::max<size_t>(i, 1) - 1])), v = norm(flat(r.p[std::min(i + 1, n - 1)] - r.p[std::min(i + 1, n - 1) - 1])), h = norm(u + v);
+        return vec3{-h.z, 0, h.x} / std::max(.5f, dot(h, u));
+      };
+      float L = 0, at = 0;
+      for (size_t i = 1; i < n; i++) L += len(flat(r.p[i] - r.p[i - 1]));
+      const float a = std::max(1.f, gMap.node[r.n0].rx * .8f), b = std::max(1.f, gMap.node[r.n1].rx * .8f), w = std::min(9.f, r.hw + 2.5f);
+      m.st = S(0x3c3c40, M_PAINT, w * .1f, 0, 1);
+      for (size_t i = 1; i < n; i++) {
+        const vec3 P = flat(r.p[i - 1]), D = flat(r.p[i]) - P, n0 = side(i - 1), n1 = side(i);
+        const float l = len(D), s0 = std::max(0.f, a - at), s1 = std::min(l, L - b - at);
+        const float was = at;
+        at += l;
+        if (s1 - s0 < .05f) continue;
+        const int k = std::max(1, (int)ceilf((s1 - s0) / 9));
+        for (int j = 0; j < k; j++) {
+          const float x0 = lerp(s0, s1, (float)j / k), x1 = lerp(s0, s1, (j + 1.f) / k);
+          const vec3 q = P + D * ((x0 + x1) * .5f / l);
+          if (q.x < t.x0 || q.z < t.z0 || q.x >= t.x0 + Town::T || q.z >= t.z0 + Town::T) continue;
+          const vec3 up{0, .012f, 0}, A = P + D * (x0 / l) + up, B = P + D * (x1 / l) + up, u = lerp(n0, n1, x0 / l) * w, v = lerp(n0, n1, x1 / l) * w;
+          const float e0 = std::min(was + x0 - a, L - b - was - x0), e1 = std::min(was + x1 - a, L - b - was - x1);
+          const uint32_t v0 = m.vert(A + u, {0, 1, 0}, {w, e0});
+          m.vert(B + v, {0, 1, 0}, {w, e1}), m.vert(B - v, {0, 1, 0}, {-w, e1}), m.vert(A - u, {0, 1, 0}, {-w, e0});
+          for (uint32_t c : {0u, 1u, 2u, 0u, 2u, 3u}) mesh.i.push_back(v0 + c);
+        }
+      }
+    }
+    drape(from);
+  }
+  void townBanks(const TownTile &t) {
+    townPacked(t);
+    MB m = mb();
+    auto snow = [&](vec3 p, vec3 n, float dirt) {
+      m.st = S(lerp(vec3{.86f, .88f, .92f}, vec3{.58f, .57f, .56f}, dirt), M_PLAIN, .95f);
+      m.vert(p, n, {p.x, p.z});
+    };
+    for (const Bank &e : banksOf(t)) {
+      const float L = len(e.b - e.a);
       const int k = std::max(1, (int)(L / .9f));
-      const float top = mainRoad(mid) ? .45f : .28f;
       const uint32_t v0 = (uint32_t)mesh.v.size();
       for (int i = 0; i <= k; i++) {
-        const vec2 q = a + (b - a) * ((float)i / k);
-        const vec3 p{q.x, CURB + gTown.lift(q.x, q.y), q.y}, o{n.x, 0, n.y}, Y{0, 1, 0};
-        const float h = high(p, top), w = .5f + h * 1.8f;
+        const vec2 q = e.a + (e.b - e.a) * ((float)i / k);
+        const vec3 p{q.x, CURB + gTown.lift(q.x, q.y), q.y}, o{e.n.x, 0, e.n.y}, Y{0, 1, 0};
+        const float h = bankHigh(q, e.top), w = .5f + h * 1.8f;
         snow(p + o * .03f - Y * .02f, norm(o * -1.f + Y * .6f), 1);
         snow(p + o * (.03f + w * .35f) + Y * h, norm(Y - o * .15f), .12f);
         snow(p + o * (.03f + w) - Y * .02f, norm(Y + o * .5f), 0);
@@ -186,13 +237,22 @@
     std::vector<int> art(k, 1 << 20);
     for (int i : s) art[std::min(k - 1, h.shop[i].bay)] = -1 - i;
     std::vector<Module> o;
+    if (h.shop[s[0]].share > 0) {
+      for (int i : s) o.push_back({MD_SHOP, (h.shop[i].x - h.shop[i].share * .5f) * w, h.shop[i].share * w, -1 - i});
+      return o;
+    }
     for (int j = 0; j < k; j++) o.push_back({MD_SHOP, j * w / k, w / k, art[j] < 0 ? art[j] : deal(j)});
     return o;
   }
   // One shop has the whole of a wide low wall: a portal in its colours with large letters, and doors under it.
   void bigShop(MB &m, const Town::Shop &s, const Lot &l, float w, float H, float y0) {  // y0: of the ground at the doors
-    const Fascia f = shopLook(s);
-    const float p = std::min(w * .42f, 8.f), c = clampf(s.x * w, p + .3f, w - p - .3f), top = H + 1.1f, door = y0 + std::min(3.f, H * .5f), z = .5f;
+    Fascia f = shopLook(s);
+    if (worn.set) {  // a plain wall round the doors, the colour is in the letters
+      const Fascia g = wornLook(f, s.trade < 'a');
+      f.bg = worn.ink("face", 0xd8d0c0), f.trim = worn.ink("crown", 0xe4dfd2);
+      f.fg = light(f.bg) > .5f ? light(g.bg) < .4f ? g.bg : 0x26262a : 0xf4f2ec;
+    }
+    const float p = std::min(w * .42f, worn.set ? worn.num("pw", 12) * .5f : 8.f), c = clampf(s.x * w, p + .3f, w - p - .3f), top = H + (worn.set ? worn.num("raise", 1.8f) : 1.1f), door = y0 + std::min(3.f, H * .5f), z = .5f;
     m.st = wallOf(l);
     flatWall(m, 0, w, 0, H);
     m.st = S(f.bg, M_PLAIN, .6f);

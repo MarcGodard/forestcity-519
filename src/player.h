@@ -543,8 +543,12 @@ struct Player {
       p.z = p0.z;
       hv = {0, 0, 0};
     }
-    p.x = clampf(p.x, MAP_X0 - 5.4f, MAP_X1 - 3);
-    p.z = clampf(p.z, MAP_Z0 - 3.4f, MAP_Z1 + 3.4f);
+    if (gTown.on)
+      holdEdge(p, p0, EdgeAt::END - 3);
+    else {
+      p.x = clampf(p.x, MAP_X0 - 5.4f, MAP_X1 - 3);
+      p.z = clampf(p.z, MAP_Z0 - 3.4f, MAP_Z1 + 3.4f);
+    }
     for (auto &q : life.npc)
       if (q.on) {
         vec3 d = flat(p - q.p);
@@ -766,7 +770,15 @@ struct Player {
     if (act == A_MOVE && v > .8f && floorf(a) != floorf(a - v * DT * 2 / strideOf(v))) {
       Ground g = W.ground(hero.p.x, hero.p.z, hero.p.y + .1f);
       float wet = waterY(hero.p.x, hero.p.z) > hero.p.y ? 1.f : 0;
-      snd.step(g.surf, wet > 0 || gEnv.wet > .6f, v);
+      bool white = false;
+      if (Snow::lies() && wet <= 0) {
+        const Snow::Feel f = Snow::at(hero.p.x, hero.p.z, g.surf, 1, g.id >= 0, 80);
+        if ((white = f.white() && f.kind != Snow::GLAZED)) {
+          const vec3 d = yawDir(hero.yaw), q = vec3{hero.p.x, g.y + .012f, hero.p.z} + vec3{-d.z, 0, d.x} * ((int)floorf(a) & 1 ? .10f : -.10f);
+          fx.skid(q - d * .14f, q + d * .15f, .11f, f.kind == Snow::DEEP ? .8f : .35f, f.surf());
+        }
+      }
+      snd.step(white ? (int)SF_GRASS : g.surf, !white && (wet > 0 || gEnv.wet > .6f), v);
       if (wet > 0) fx.splash({hero.p.x, waterY(hero.p.x, hero.p.z), hero.p.z}, .4f);
     }
   }  // a footfall every half cycle
@@ -2854,6 +2866,7 @@ void Police::go(Actor &n, vec3 to, float sp, float dt, bool face) {
     }
   W.collide(q, .3f, .45f, 1.6f, nn);
   q = outOfCars(q, .3f);
+  holdEdge(q, n.p, EdgeAt::LAW);
   n.v = slower(flat(q - n.p) / dt, 9);
   q.y = n.p.y;
   float g = W.ground(q.x, q.z, n.p.y + .5f).y;
@@ -3493,6 +3506,7 @@ void Police::watch(float dt) {
   // out of sight he is looked for in a circle that grows; when he has been gone long enough, or has another car, they give up
   unseen += dt;
   const bool odd = hero.riding() && hero.veh >= 0 && known != cars.v[hero.veh].gen + 1;
+  if (unseen < 2.5f && !odd) last = hero.p;  // they saw which way he turned
   if (unseen < 2.2f) known = hero.riding() && hero.veh >= 0 ? cars.v[hero.veh].gen + 1 : 0;
   const float R = std::min(230.f, 48 + 24.f * st + 1.5f * unseen);
   gDash.search = unseen > 1.2f;
@@ -3500,7 +3514,7 @@ void Police::watch(float dt) {
   gDash.searchR = R;
   gDash.searchT = evade;
   if (gDash.search) {
-    evade += dt / (6 + 1.5f * st) * (len(flat(hero.p - last)) > R ? 1.7f : .8f) * (odd ? 1.8f : 1.f);
+    evade += dt / (9 + 2.f * st) * (len(flat(hero.p - last)) > R ? 1.4f : .8f) * (odd ? 1.8f : 1.f);
     if (evade >= 1) {
       if (talkT <= 0) gDash.talk("DISPATCH", "We lost him. All units, resume patrol.");
       talkT = 6;
@@ -3980,18 +3994,18 @@ void Police::drive(int i, float dt) {
   }
 
   // after the player
-  static const float cap[] = {20, 21, 25, 29, 33, 42};
-  top = clampf(hv * (st > 4 ? 1.12f : 1.f) + 3 + std::min(d, 110.f) * (st > 4 ? .18f : .07f), 16, cap[st]);
+  static const float cap[] = {20, 26, 31, 35, 39, 44};
+  top = clampf(hv * (st > 4 ? 1.12f : 1.f) + 4 + std::min(d, 110.f) * (st > 4 ? .18f : .10f), 16, cap[st]);
   if (!m.law) top = clampf(hv + 5, 18, 34);
   const bool hot = !m.law || unseen < 1.2f;
-  const float vis = m.law ? 40.f + 4 * st : 200;
+  const float vis = m.law ? 60.f + 6 * st : 200;
   if ((i + tick) % 26 == 0 && d < vis) {
     const bool odd = car && known != cars.v[hero.veh].gen + 1;
     if (m.law && (!odd || d < 16) && W.clear(c.p + vec3{0, 1.3f, 0}, hero.p + vec3{0, 1.1f, 0})) spotted();
   }
   if (!hot) {  // searching: from one road inside the circle to the next
     if ((m.toT -= dt) <= 0 || len(flat(c.p - m.to)) < 14) {
-      m.toT = 11;
+      m.toT = unseen < 2.5f ? 1.3f : 11;  // until then `last` still moves with him
       static std::vector<int> ln;
       gMap.around(last, gDash.searchR * .8f, ln);
       m.to = last;
@@ -4005,7 +4019,7 @@ void Police::drive(int i, float dt) {
     }
     goal = m.to;
     gv = {0, 0, 0};
-    top = 17;
+    top = 21;
   } else
     m.toT = 0;
   const bool slow = !car || hv < 2.6f;
@@ -4314,7 +4328,7 @@ void Police::dispatch(float dt) {
           for (float &w : c.wv) w = len(c.v) / c.s().wheelR;
         }
         quick--;
-        spawnT = (quick > 0 ? 1.f : st > 4 ? 3.f : (float)(12 - st)) * r.r(.7f, 1.5f);
+        spawnT = (quick > 0 ? 1.f : st > 4 ? 3.f : (float)(10 - st)) * r.r(.7f, 1.5f);
       }
     }
   }
