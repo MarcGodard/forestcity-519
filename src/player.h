@@ -3498,6 +3498,7 @@ void Police::watch(float dt) {
   // out of sight he is looked for in a circle that grows; when he has been gone long enough, or has another car, they give up
   unseen += dt;
   const bool odd = hero.riding() && hero.veh >= 0 && known != cars.v[hero.veh].gen + 1;
+  if (unseen < 2.5f && !odd) last = hero.p;  // they saw which way he turned
   if (unseen < 2.2f) known = hero.riding() && hero.veh >= 0 ? cars.v[hero.veh].gen + 1 : 0;
   const float R = std::min(230.f, 48 + 24.f * st + 1.5f * unseen);
   gDash.search = unseen > 1.2f;
@@ -3505,7 +3506,7 @@ void Police::watch(float dt) {
   gDash.searchR = R;
   gDash.searchT = evade;
   if (gDash.search) {
-    evade += dt / (6 + 1.5f * st) * (len(flat(hero.p - last)) > R ? 1.7f : .8f) * (odd ? 1.8f : 1.f);
+    evade += dt / (9 + 2.f * st) * (len(flat(hero.p - last)) > R ? 1.4f : .8f) * (odd ? 1.8f : 1.f);
     if (evade >= 1) {
       if (talkT <= 0) gDash.talk("DISPATCH", "We lost him. All units, resume patrol.");
       talkT = 6;
@@ -3985,11 +3986,11 @@ void Police::drive(int i, float dt) {
   }
 
   // after the player
-  static const float cap[] = {20, 21, 25, 29, 33, 42};
-  top = clampf(hv * (st > 4 ? 1.12f : 1.f) + 3 + std::min(d, 110.f) * (st > 4 ? .18f : .07f), 16, cap[st]);
+  static const float cap[] = {20, 26, 31, 35, 39, 44};
+  top = clampf(hv * (st > 4 ? 1.12f : 1.f) + 4 + std::min(d, 110.f) * (st > 4 ? .18f : .10f), 16, cap[st]);
   if (!m.law) top = clampf(hv + 5, 18, 34);
   const bool hot = !m.law || unseen < 1.2f;
-  const float vis = m.law ? 40.f + 4 * st : 200;
+  const float vis = m.law ? 60.f + 6 * st : 200;
   if ((i + tick) % 26 == 0 && d < vis) {
     const bool odd = car && known != cars.v[hero.veh].gen + 1;
     if (m.law && (!odd || d < 16) && W.clear(c.p + vec3{0, 1.3f, 0}, hero.p + vec3{0, 1.1f, 0})) spotted();
@@ -4010,7 +4011,7 @@ void Police::drive(int i, float dt) {
     }
     goal = m.to;
     gv = {0, 0, 0};
-    top = 17;
+    top = 21;
   } else
     m.toT = 0;
   const bool slow = !car || hv < 2.6f;
@@ -4319,7 +4320,7 @@ void Police::dispatch(float dt) {
           for (float &w : c.wv) w = len(c.v) / c.s().wheelR;
         }
         quick--;
-        spawnT = (quick > 0 ? 1.f : st > 4 ? 3.f : (float)(12 - st)) * r.r(.7f, 1.5f);
+        spawnT = (quick > 0 ? 1.f : st > 4 ? 3.f : (float)(10 - st)) * r.r(.7f, 1.5f);
       }
     }
   }

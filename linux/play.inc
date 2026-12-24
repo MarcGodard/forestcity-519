@@ -32,6 +32,7 @@
 //   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
 //   odds  what the casino pays back
 //   exits  what becomes of the traffic where a highway leaves the map (give a span)
+//   chase  how close they are to him and to giving up, once a second (give a span)
 //   law  counts police cars and officers (give a span)    medic  makes an ambulance of the van he drives and tells where others wait
 //   smooth  as pace, on a screen of 120 beats: the sharpness follows the card as in the window
 //   scale=k  draws pictures with that share of the points in either direction
@@ -76,7 +77,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -635,6 +636,14 @@ struct Take {
           }
         } else if (c.what == "odds") {
           casino.odds();
+        } else if (c.what == "chase") {
+          if (i % 60 == 0) {
+            float near = 999;
+            int n = 0;
+            for (auto &q : police.u)
+              if (q.on && q.law && q.task != Squad::LEAVE) n++, near = std::min(near, len(cars.v[q.car].p - hero.p));
+            fprintf(stderr, "chase t %.0f stars %d unseen %.1f evade %.2f, %d cars, nearest %.0f m, he does %.0f at %.0f %.0f%s\n", t, hero.stars(), police.unseen, police.evade, n, near, len(hero.v) * 3.6f, hero.p.x, hero.p.z, hero.busted ? " BUSTED" : "");
+          }
         } else if (c.what == "law") {
           int n = 0, o = 0, m = 0;
           for (auto &v : cars.v) n += v.on && v.kind == VK_POLICE, m += v.on;
