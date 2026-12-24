@@ -12,7 +12,7 @@ struct Pads {
   enum { VIEW = 32, LB = 64, AIR = 128, BTN = 31 };  // with a rule: only while View or LB is held, only off the ground
   struct Where {
     int ctx = MENU;
-    bool air = false, loose = false, bumper = false, plane = false;  // loose: off the ground or on one wheel or a rail, where the stick balances. bumper: one to hold on to.
+    bool air = false, loose = false, bumper = false, plane = false, person = false;  // person: the page CHARACTER. loose: off the ground or on one wheel or a rail, where the stick balances. bumper: one to hold on to.
   };
   struct Rule {
     int b;
@@ -96,7 +96,7 @@ struct Pads {
       in.steer = sgn(l.x) * powf(fabsf(l.x), 1.4f);  // finer about the middle
       in.gas = sat((p.rt - .04f) / .94f), in.brake = sat((p.lt - .04f) / .94f);
     }
-    if (play) in.mx += r.x * fabsf(r.x) * 850 * dt, in.my -= r.y * fabsf(r.y) * 560 * dt;
+    if (play || w.person) in.mx += r.x * fabsf(r.x) * 850 * dt, in.my -= r.y * fabsf(r.y) * 560 * dt;
 
     // Buttons. What one means is settled when it goes down and stays so until it comes up, whatever happens to him in between.
     const bool view = p.down >> PB_VIEW & 1, mod = tricks && p.down >> PB_LB & 1;
@@ -108,6 +108,7 @@ struct Pads {
         if (c == FOOT && b == PB_RIGHT && !view) q.key = weapon();
         if ((c == FOOT || c == SWIM) && b == PB_L3) run = !run;
         if (c == BOARD && w.bumper && b == PB_X) q.key = K_ACT;
+        if (w.person && (b == PB_LB || b == PB_RB)) q.key = K_Q;
         const int layer = view && (c <= TAPE || c == CASINO) && b != PB_VIEW ? VIEW : mod && b != PB_LB ? LB : 0;
         for (int pass = layer == LB ? 0 : 1; pass < 2 && q.key < 0; pass++)  // a button without a second meaning keeps its first
           for (const Rule &u : rules(c))
@@ -210,6 +211,7 @@ struct Pads {
           if (u.b & LB && std::none_of(o.begin(), o.end(), [](const Cap &q) { return q.b == PB_LB; })) o.push_back({PB_LB});  // held once for the whole row
           return o.push_back({u.b & BTN});
         }
+      if (k == K_Q && c == MENU && at.person) return o.push_back({PB_LB}), o.push_back({PB_RB});
       if (k == K_HELP && c == MENU) return stick(STICK_L, 2);  // TAB: the next field
       if (k == K_OLLIE && c >= MENU) return o.push_back({PB_A});
     };

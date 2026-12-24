@@ -93,6 +93,7 @@ struct Window {
     static bool done = false;
     if (done) return;
     done = true;
+    platStill();
     saves.quit();  // first: the line may be slow
     account.quit();
     net.bye();
@@ -393,6 +394,7 @@ struct Window {
     open();
     saves.open(Saves::folder());
     net.open(Saves::folder());
+    rims.open(Saves::folder());
     game.init([this](float k) { loading(k); });
     game.warm(0, pw, ph, scale, [this](float k) { loading(.95f + .05f * k); });
     game.in = Input();

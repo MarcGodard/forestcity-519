@@ -1384,11 +1384,15 @@ static void driveCar(Shell &b, float dt) {
   vec3 up{0, 1, 0};
   const bool wing = flies(c.kind);
   float thr = dead || wing ? 0 : c.in.thr, brk = c.in.brk;
-  if (thr < 0 && sp > 1.2f) {
+  const bool stick = !wing && sim.sticks(c.driver);
+  float hold_ = 1;  // of the clutch
+  if (stick) {
+    const int g = sim.engage(sp, f.gears, c.shiftT, dt, [&](int k) { return gearTop(s, f, k); });
+    thr = fabsf(thr) * (g < 0 ? -1 : 1), hold_ = g ? sim.grip() : 0;
+  } else if (thr < 0 && sp > 1.2f) {
     brk = std::max(brk, -thr);
     thr = 0;
-  }
-  if (thr > 0 && sp < -1.2f) {
+  } else if (thr > 0 && sp < -1.2f) {
     brk = std::max(brk, thr);
     thr = 0;
   }
@@ -1412,13 +1416,16 @@ static void driveCar(Shell &b, float dt) {
     }
     fwd /= n;
   }
-  bool rev = thr < 0 || (thr == 0 && sp < -.6f && c.gear == 0);
+  bool rev = stick ? sim.engaged < 0 : thr < 0 || (thr == 0 && sp < -.6f && c.gear == 0);
   if (rev)
     c.gear = 0;
   else if (c.gear < 1)
     c.gear = 1;
   float vg = rev ? 9.5f : gearTop(s, f, c.gear), x = fabsf(fwd) / vg;
-  if (real && sim.manual) {
+  if (stick) {
+    c.gear = std::max(0, rev ? 0 : std::max(1, sim.engaged));
+    sim.shift = 0;
+  } else if (real && sim.manual) {
     const int g = clampf(c.gear + sim.shift, 1, f.gears);
     if (!rev && sim.shift && g != c.gear && a < gearTop(s, f, g) * 1.08f) c.gear = g, c.shiftT = .22f;  // no gear that would tear the engine apart
     if (c.driver == DR_PLAYER) sim.shift = 0;
@@ -1438,10 +1445,24 @@ static void driveCar(Shell &b, float dt) {
     if (real) push *= .88f;  // what gearbox and accessories eat
     if (real && sim.manual) push *= .35f + .65f * sat(x / .3f);  // labours in too high a gear
   }
+  if (stick && hold_ < 1) push *= hold_;
   float idle = c.kind == VK_BUS || c.kind == VK_TRUCK ? 620 : 850,
         rpm = dead || c.fuel <= 0 ? 0 : idle + (f.red - idle) * std::max(std::min(x, 1.08f), c.thr * .34f * (x < .35f));
+  if (stick && hold_ < 1) rpm = lerp(idle + (f.red - idle) * c.thr, rpm, hold_);  // runs free
+  if (stick) {  // too slow for the gear and no gas: it dies. Clutch down or gear out brings it back
+    const bool dying = sim.canStall && !sim.stalled && hold_ > .7f && x * f.red < 420 && c.thr < .22f && !dead;
+    sim.stallT = dying ? sim.stallT + dt : 0;
+    if (sim.stallT > .4f) sim.stalled = true, sim.stallT = 0, sim.startT = 0, noiseAt(SX_THUD, b.G, .3f, .8f);
+    if (sim.stalled) {
+      sim.startT = hold_ < .1f ? sim.startT + dt : 0;
+      if (sim.startT > .5f) sim.stalled = false, snd.play(SX_START, .5f);
+      push = rpm = 0;
+    }
+  } else
+    sim.stalled = c.driver == DR_PLAYER ? false : sim.stalled;
   c.rpm = damp(c.rpm, rpm, c.shiftT > 0 ? 9 : 16, dt);
   c.engine = !dead && c.driver != DR_NONE && c.fuel > 0 ? true : c.fuel <= 0 ? false : dead || wing ? false : c.engine;
+  if (stick && sim.stalled) c.engine = false;
   if (wing) aero(b, G_, dead, dt);
   // wheels
   vec3 hub[4];
@@ -1451,6 +1472,7 @@ static void driveCar(Shell &b, float dt) {
   const bool snow = Snow::lies();
   Snow::Feel lie[4];
   float heap[4] = {}, slick = 0;  // snow of the plough each wheel stands in
+  float pull = 0, rough = 0;  // for the hands at the wheel
   int down = 0, wall = 0;  // wall: tracks on one, a bit for each wheel
   bool bent = c.dent >= 0;
   float eight[4] = {};  // under the outer wheels of eight
@@ -1515,6 +1537,7 @@ static void driveCar(Shell &b, float dt) {
         c.health = std::max(0.f, c.health - (v - 11) * .0011f * hit);
         if (a > 15 && w < 2) c.loose |= 1u << VP_BUMP_F;
       }
+      if (c.driver == DR_PLAYER && w < 2) sim.kick += (w ? 1.f : -1.f) * std::min(.7f, .12f + a * .035f) * hit;  // the wheel that hits is held back and turns the others with it
       if (c.driver == DR_PLAYER) c.jolt = std::max(c.jolt, clampf(a * .018f * hit, .04f, .3f));
     }
     if (comp[w] <= 0) {
@@ -1544,7 +1567,7 @@ static void driveCar(Shell &b, float dt) {
           mu = s.grip * (front ? f.front : f.rear) * (snow ? lie[w].grip * (real ? .96f : 1.f) : surfaceGrip(g[w].surf) * (g[w].surf == SF_GRASS ? lerp(1, wet, .3f) : wet) * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .70f : .96f : 1.f)) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
           F = mu * N[w];
     hold4 += mu * s.hold;
-    float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = brk * s.brake * N[w] + (real && !wing && c.gear > 0 && c.shiftT <= 0 ? (front ? s.drive : 1 - s.drive) * (1 - sat(c.thr * 4)) * .10f * sat(x) * N[w] : 0) + (c.thr < .05f ? .045f : .012f) * N[w], fx_, fy;
+    float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = brk * s.brake * N[w] + (real && !wing && c.gear > 0 && c.shiftT <= 0 && hold_ > .5f ? (front ? s.drive : 1 - s.drive) * (1 - sat(c.thr * 4)) * .10f * sat(x) * N[w] : 0) + (c.thr < .05f ? .045f : .012f) * N[w], fx_, fy;
     bool lock4 = c.in.hand && !front;
     float sl;
     if (lock4) {
@@ -1581,6 +1604,11 @@ static void driveCar(Shell &b, float dt) {
       fx_ -= vx * q, fy -= vy * q;
     } else if (const float soft = surfaceDrag(g[w].surf, m); soft > 0 && !wing)  // a plane has to get off a field
       fx_ -= sgn(vx) * std::min(std::max(0.f, soft * (.65f + .35f * sat(fabsf(vx) / 4)) - .5f * std::max(0.f, u.y * sgn(vx))) * N[w],  /* easier at a crawl and uphill, or he would never leave a wet slope */ fabsf(vx) * hold * .5f);
+    if (front && c.driver == DR_PLAYER) {  // the force sits behind the middle of the tyre and turns the wheel back; as the tyre lets go it moves forward and the wheel gets light
+      const float at = fabsf(vy) / (fabsf(vx) + .9f);
+      pull -= fy / (N0[0] + N0[1]) * (.28f + .72f * std::max(0.f, 1 - at / .16f));
+      rough = std::max(rough, snow && lie[w].white() ? .05f : g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .16f : g[w].surf == SF_BRICK || g[w].surf == SF_WOOD ? .09f : .0f);
+    }
     vec3 J = (u * fx_ + r * fy) * dt;
     b.push(gp + b.Y * (s.cgY * .9f * (1 - f.lean)), J);
     b.push(gp, n * (N[w] * dt));
@@ -1607,6 +1635,14 @@ static void driveCar(Shell &b, float dt) {
         fx.tyre(gp, c.v * .25f + u * (vx - c.wv[w] * s.wheelR) * .12f, white ? sat((soft ? .2f : 0) + a / 22 + mk * .4f + heap[w]) : soft ? sat(a / 14) : mk, sf);
     } else
       c.marking &= ~(1 << w);
+  }
+  if (c.driver == DR_PLAYER) {
+    const float lean_ = c.susp[1] - c.susp[0], bump = lean_ - sim.sag;  // one side over a hole or a cover
+    sim.sag = lean_;
+    if (fabsf(bump) > .03f && a > 1) sim.kick += clampf(bump * 1.4f, -.25f, .25f);
+    sim.pull = pull, sim.rough = down ? rough * sat(a / 6) : 0;
+    sim.kick = clampf(sim.kick * (1 - 11 * dt), -1, 1);
+    if (c.hitT < dt * 1.5f && c.hitV > 1.5f) sim.kick = (lround(gTime * 60) & 1 ? 1.f : -1.f) * std::min(.9f, .15f + c.hitV * .05f);
   }
   c.slick = !snow ? 1.f : down ? slick / down : c.slick;
   if (slam > 6.3f && c.hitT > .15f) {  // down hard from a height: the springs go solid, the floor buckles, things shake loose
@@ -2112,6 +2148,7 @@ inline void Garage::step(float dt) {
     }
     bool asked = fabsf(c.in.thr) > .02f || (c.driver == DR_PLAYER && fabsf(c.in.steer) > .02f) || c.soft || c.in.jump;
     asked |= flies(c.kind) && c.driver == DR_PLAYER;
+    asked |= sim.sticks(c.driver) && (sim.lever != sim.engaged || sim.clutch > .05f || sim.stalled);  // his hand and foot work while the car stands
     if (gTown.on && c.driver == DR_PLAYER && tankOf(c.kind) > 0) {  // New York has no petrol stations  // a tank lasts 25 km or 20 minutes in the air: the clock runs twenty times as fast as well
       const float pull = fabsf(c.in.thr);
       c.fuel = std::max(0.f, c.fuel - dt * (flies(c.kind) ? (.4f + .6f * (c.kind == VK_PLANE ? c.aim : 1)) / 1200 : 1 / 3600.f + len(c.v) * (.65f + .7f * pull) / 25000));

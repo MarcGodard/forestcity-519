@@ -371,16 +371,45 @@ struct Game {
   Pads::Where doing() const {
     Pads::Where w;
     w.ctx = mode == TITLE || mode == PAUSE ? front.page == Front::CHART ? Pads::CHART : Pads::MENU : mode == REPLAY ? (int)Pads::TAPE : casino.at >= 0 ? (int)Pads::CASINO : Hud::guide(hero.mode, hero.veh);
+    w.person = w.ctx == Pads::MENU && front.page == Front::PERSON;
     if (w.ctx == Pads::BOARD) w.air = sk8.st == SK_AIR, w.loose = sk8.st != SK_GROUND || sk8.manual, w.bumper = sk8.tow >= 0 || sk8.towCan >= 0;
     if (hero.veh < 0) return w;
     if (w.ctx == Pads::BMX || w.ctx == Pads::MOTO) w.air = gBikes[hero.veh].mode == BM_AIR || gBikes[hero.veh].mode == BM_QUARTER, w.loose = gBikes[hero.veh].mode != BM_ROLL || gBikes[hero.veh].man;
     w.plane = cars.v[hero.veh].kind == VK_PLANE;
     return w;
   }
+  // What the hands feel: the motor of a wheel, those of a pad.
+  void hands(float dt, bool here) {
+    if (!here) rims.tryT = -1;
+    const bool play = mode == PLAY && here && !hero.dead, wheel = play && hero.veh >= 0 && hero.mode == PM_CAR;
+    float pull = 0, soft = 0, slide = 0, speed = 0;
+    if (wheel) {
+      const Vehicle &c = cars.v[hero.veh];
+      speed = len(flat(c.v));
+      const float at = c.in.steer, roll = sat(speed / 4);
+      pull = -at * .12f * (1 - roll);  // standing, the rubber only twists
+      if (!sim.on || flies(c.kind) || armoured(c.kind))
+        pull -= at * .4f * roll;
+      else
+        pull += sim.pull * .85f * roll + sim.kick + sim.rough * .6f * sinf(gTime * 130) * sinf(gTime * 41);
+      soft = .12f + .2f * sat(speed / 25);
+      if (speed > 4) slide = sat((fabsf(dot(c.v, norm(cross(c.fwd(), c.up())))) / speed - .12f) * 3);
+    }
+    rims.force(tanhf(pull * 1.7f), soft, wheel, dt);  // little pulls are to be felt, great ones have an end
+    if (!pads.p.id) return;
+    const bool on = play && pads.on && rims.shake;
+    const float low = std::max(player.shake, sk8.shake) * 1.5f, high = wheel ? slide * .35f + sim.rough * .8f + fabsf(sim.kick) * .4f : 0;
+    platRumble(pads.p.id, on && low > .04f ? sat(low) : 0, on ? sat(high) : 0);
+  }
   // Before every picture: reads the pad into in, and the keys it holds into want. True when it was touched.
   bool feed(bool *want, float dt, bool here) {
     bool lost = false;
-    const bool touched = pads.step(in, want, dt, doing(), here, &lost);
+    bool touched = pads.step(in, want, dt, doing(), here, &lost);
+    if (touched) rims.on = false;
+    touched |= rims.step(in, want, dt, doing(), here, &lost, hero.veh);
+    if (rims.on) pads.on = false;
+    if (rims.saidT > 0 && mode == PLAY) gDash.hint(rims.said, rims.saidT), rims.saidT = 0;
+    hands(dt, here);
     if (lost && mode == PLAY) mode = PAUSE, front.openPause();
     if (pads.saidT > 0 && mode == PLAY) gDash.hint(pads.said, pads.saidT), pads.saidT = 0;
     return touched;
@@ -636,6 +665,7 @@ struct Held {
     on[src] = d;
     if (d && src < SRC_PAD) pads.keys();
     const int k = mapKey(src);
+    if (d && src < SRC_PAD) rims.keys(k);
     if (d) in.any = true;
     if (k < 0) return;
     bool any = false;
@@ -653,6 +683,7 @@ struct Held {
     memset(on, 0, sizeof on);
     in.still();
     pads.letGo();
+    platStill();
     memset(in.down, 0, sizeof in.down);
     memset(in.hit, 0, sizeof in.hit);
     in.mx = in.my = in.wheel = 0;

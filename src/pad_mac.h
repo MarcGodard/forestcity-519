@@ -82,3 +82,12 @@ bool platPadTest(const PlatPad *p) {  // in memory only
   }
   return true;
 }
+int platRims(PlatRim *, int) { return 0; }  // wheels: not read here yet
+void platForce(int, float, float) {}
+bool platRimTest(const PlatRim *) { return false; }
+float platRimSeen(int *sent) {
+  if (sent) *sent = 0;
+  return 0;
+}
+void platRumble(int, float, float) {}
+void platStill() {}

@@ -127,7 +127,9 @@ struct Take {
   std::vector<Cue> cue;
   int put = -1, tree = -1;
   inline static PlatPad hold;  // the virtual pad as the script holds it now. Stays plugged in from one take to the next
-  inline static bool plugged = false, padded = false;  // padded: there has been one
+  inline static bool plugged = false, padded = false, rimmed = false;  // padded: there has been one
+  inline static float rfreeV = 0;
+  inline static PlatRim rhold;  // the same for a virtual wheel: rplug=1, rim=turn,seconds, rped=gas,brake,clutch, rbtn=index,index, rset=number,value, rlog=pictures
   static uint32_t buttons(const std::string &s) {
     static const char *N[PB_N] = {"a", "b", "x", "y", "lb", "rb", "lt", "rt", "view", "menu", "l3", "r3", "up", "down", "left", "right"};
     uint32_t o = 0;
@@ -164,7 +166,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit")
+      } else if (c.what != "log" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "shaken")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -1141,6 +1143,7 @@ struct Take {
       in.still();
       const int make = hold.make;
       hold = PlatPad(), hold.make = make;
+      memset(rhold.down, 0, sizeof rhold.down);
       std::vector<const Cue *> marks;
       const Cue *from = nullptr, *eye = nullptr, *strolls = nullptr;
       const Vehicle *filmed = nullptr;
@@ -1960,6 +1963,43 @@ struct Take {
           was = f;
           want[K_RIGHT] = off > now, want[K_LEFT] = off < -now;
           if (c.n[1] == 0) want[K_UP] = dot(q.v, f) < c.n[0], want[K_DOWN] = dot(q.v, f) > c.n[0] + 1.5f;
+        } else if (c.what == "rplug" && !c.done) {
+          rimmed = c.n[0] > 0;
+          const bool can = platRimTest(rimmed ? &rhold : nullptr);
+          PlatPad p;
+          PlatRim r;
+          for (int k = 0; can && rimmed && k < 300; k++, usleep(10000))
+            if (platPads(&p, 1), platRims(&r, 1)) break;
+          fprintf(stderr, "rplug: %s\n", !can ? "no virtual device here (/dev/uinput)" : !rimmed ? "pulled out" : *r.name ? r.name : platPadNote());
+        } else if (c.what == "rim") {  // turned so far, or to and fro in so many seconds
+          rhold.axis[0] = c.n[1] > 0 ? c.n[0] * sinf((t - c.a) * TAU / c.n[1]) : c.n[0];
+        } else if (c.what == "rfree") {  // nobody holds it: turned by its motor alone. n: how hard that one is, about 14 for a small wheel, 34 for a direct one
+          const float T = platRimSeen(nullptr) * (rims.cur ? rims.cur->sign : 1);
+          for (int k = 0; k < 8; k++) {
+            const float rub = .07f * c.n[0], go = T * c.n[0];
+            const float a = go - (fabsf(rfreeV) > .01f ? sgn(rfreeV) * rub : clampf(go, -rub, rub));
+            rfreeV += a / 480;
+            rhold.axis[0] = clampf(rhold.axis[0] + rfreeV / 480, -1, 1);
+            if (fabsf(rhold.axis[0]) >= 1) rfreeV = 0;
+          }
+        } else if (c.what == "rped") {  // gas, brake, clutch
+          rhold.axis[2] = 1 - 2 * c.n[0], rhold.axis[5] = 1 - 2 * c.n[1], rhold.axis[1] = 1 - 2 * c.n[2];
+        } else if (c.what == "rbtn") {
+          for (float b : {c.n[0], c.n[1]})
+            if (b > 0) rhold.down[(int)b / 32] |= 1u << (int)b % 32;
+        } else if (c.what == "rset" && rims.cur) {  // number of Rims::numbers, value
+          *Rims::numbers(*rims.cur)[(int)c.n[0]].v = (int)c.n[1], rims.cur->guess = false;
+        } else if (c.what == "shaken") {
+          fprintf(stderr, "shaken t %.2f %.3f\n", t, platRimSeen(nullptr));
+        } else if (c.what == "rlog") {
+          int sent = 0;
+          const float felt = platRimSeen(&sent);
+          if (i % std::max(1, (int)c.n[0]) == 0) {
+            const Vehicle *q = hero.veh >= 0 ? &cars.v[hero.veh] : nullptr;
+            fprintf(stderr, "rlog t %.2f %s page %d row %d on %d steer %.3f gas %.2f brake %.2f clutch %.2f lever %d in %d stalled %d kmh %.1f rpm %.0f thr %.2f brk %.2f | pull %.3f kick %.2f rough %.2f out %.3f felt %.3f sent %d | %s %s\n", t, game.mode == Game::PLAY ? "play" : "menu", front.page, front.page == Front::HOME ? front.sel : front.page == Front::WHEEL ? wheelPage.at : front.opt, rims.on,
+                    sim.wheel, in.gas, in.brake, sim.clutch, sim.lever, sim.engaged, sim.stalled, q ? len(q->v) * 3.6f : 0, q ? q->rpm : 0, q ? q->in.thr : 0, q ? q->in.brk : 0, sim.pull, sim.kick, sim.rough, rims.out * rims.gain, felt, sent,
+                    rims.listen >= 0 ? rims.ask().c_str() : rims.tryNote.c_str(), gDash.tipT > 0 ? gDash.tip.c_str() : "");
+          }
         } else if (c.what == "stick") {
           in.pad = true, in.lx = in.steer = c.n[0], in.ly = c.n[1];
         } else if (c.what == "pedals") {
@@ -1976,18 +2016,19 @@ struct Take {
           in.mx += c.n[0] / 60;
           in.my += c.n[1] / 60;
         } else if (!c.keys.empty())
-          for (int k : c.keys) want[k] = true, pads.keys();
+          for (int k : c.keys) want[k] = true, pads.keys(), rims.keys(k);
         else if (!c.done)
           act(c);
         c.done = true;
       }
       if (plugged) platPadTest(&hold);
-      if (padded || plugged) {
+      if (rimmed) platRimTest(&rhold);
+      if (padded || plugged || rimmed) {
         const Input was = in;
         game.feed(want, 1 / 60.f, true);
-        if (!in.pad) in = was;
+        if (!in.felt()) in = was;
       }
-      padded |= plugged;
+      padded |= plugged || rimmed;
       for (int k = 0; k < K_COUNT; k++) {
         in.hit[k] = want[k] && !in.down[k];
         in.down[k] = want[k];
