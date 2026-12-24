@@ -117,7 +117,7 @@ struct Chart {
     auto quad = [&](float x0, float z0, float x1, float z1, vec4 c) {
       for (vec2 q : {vec2{x0, z0}, vec2{x1, z0}, vec2{x1, z1}, vec2{x0, z0}, vec2{x1, z1}, vec2{x0, z1}}) put(q, {0, 0}, 0, 0, 0, c);
     };
-    quad(gTown.x0 - 9000, gTown.z0 - 9000, gTown.x1 + 9000, gTown.z1 + 9000, C(0x38363e));
+    quad(gTown.x0 - 9000, gTown.z0 - 9000, gTown.x1 + 9000, gTown.z1 + 9000, C(0x2c3d37));
     quad(gTown.x0, gTown.z0, gTown.x1, gTown.z1, C(LAND));
     cut({0, 0}, 1e9f);
     const float K = 1024;
@@ -130,8 +130,8 @@ struct Chart {
         case TC_GRASS: return 0x46573c;
         case TC_PITCH: return 0x4c7a40;
         case TC_FARM: return 0x5e5a40;
-        case TC_PAVED: return 0x524f58;
-        case TC_LOT: return 0x5c5962;
+        case TC_PAVED: return 0x47564f;
+        case TC_LOT: return 0x51615a;
         default: return 0;
       }
     };
