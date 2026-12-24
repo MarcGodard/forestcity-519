@@ -1,0 +1,26 @@
+# Builds the game on machines we do not have. Errors go into annotations: readable without a login.
+name: build
+on:
+  push:
+    branches: [ship]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile
+        run: |
+          set -o pipefail
+          clang++ --version
+          for a in arm64 x86_64; do
+            if ! clang++ -std=c++17 -O2 -w -arch $a -mmacosx-version-min=11.0 -ferror-limit=60 gridlock.cpp -o forest-city-$a -framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox -lz 2> err-$a.txt; then
+              echo "::error title=$a::$(grep -E 'error:|Undefined|referenced from|ld:' err-$a.txt | head -80 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+              exit 1
+            fi
+          done
+          lipo -create forest-city-arm64 forest-city-x86_64 -output forest-city
+          ls -la forest-city*
