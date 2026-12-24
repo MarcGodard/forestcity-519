@@ -5,7 +5,7 @@
 // script: words TIME:WHAT or FROM-TO:WHAT, in seconds. WHAT is keys (w+shift, f, space; a single time is a tap) or one of
 //   look=dx,dy  mouse, points a second        v=speed   pushes the player or his vehicle along its nose, m/s
 //   put=kind,ahead,right,yaw,speed  a vehicle beside the player; speed > 0 gives it a rider    ride=kind  a new vehicle under the player
-//   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m
+//   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m; clear=r,1 leaves those that are parked
 //   busstop  puts the bus he drives on a shift 24 m before its next stop, rolling; busstop=k the first in use from the k-th on
 //   stall  puts him in the middle of the nearest row of a parking lot, facing in
 //   home=i,k  into house i for sale, before its k-th bed or toilet
@@ -916,7 +916,7 @@ struct Take {
       }
     } else if (c.what == "clear") {
       for (auto &o : cars.v)
-        if (o.on && o.id != hero.veh && len(o.p - hero.p) < n[0]) cars.remove(o.id);
+        if (o.on && o.id != hero.veh && len(o.p - hero.p) < n[0] && (n[1] == 0 || o.mode != VM_PARKED)) cars.remove(o.id);
     } else if (c.what == "free") {
       gStory = false;
       if (n[0] > 0) police.crookT = 1e9f;
@@ -1161,7 +1161,7 @@ struct Take {
             } else if (k == 2) {
               for (float q = 0; q < 150; q += 1) {
                 const float u = q - 24;
-                way.push_back(p + d * q + r * (-2.5f * (u < 0 ? smooth(-18, 0, u) : u > 80 ? -smooth(98, 80, u) : cosf(u / 16 * PI))));
+                way.push_back(p + d * q + r * (-2.8f * (u < 0 ? smooth(-18, 0, u) : u > 80 ? -smooth(98, 80, u) : cosf(u / 16 * PI))));
               }
               for (int e = 0; e < 6; e++)
                 if (const int q = cars.spawn(e % 2 ? VK_COMPACT : VK_SEDAN, onLand(p + d * (24 + 16.f * e) + vec3{0, .5f, 0}), atan2f(d.z, d.x), VM_PARKED); q >= 0) fprintf(stderr, "course: car at %.1f %.1f, the line there %.1f %.1f\n", cars.v[q].p.x, cars.v[q].p.z, way[24 + 16 * e].x, way[24 + 16 * e].z);
@@ -1754,7 +1754,7 @@ struct Take {
         const vec3 f = hero.veh >= 0 ? norm(flat(cars.v[hero.veh].fwd())) : yawDir(hero.yaw);
         v = View();
         v.at = hero.p + vec3{0, .5f, 0}, v.eye = hero.p + f * from->n[0] + vec3{-f.z, 0, f.x} * from->n[1] + vec3{0, from->n[2], 0};
-        if (from->what == "stand") v.at = hero.p + vec3{0, .9f, 0}, v.eye = {from->n[0], (gTown.on ? gTown.lift(from->n[0], from->n[1]) : 0) + from->n[2], from->n[1]}, v.fov = clampf(3.4f / std::max(3.f, len(v.eye - v.at)), .24f, .9f);
+        if (from->what == "stand") v.at = hero.p + vec3{0, .9f, 0}, v.eye = {from->n[0], (gTown.on ? gTown.lift(from->n[0], from->n[1]) : 0) + from->n[2], from->n[1]}, v.fov = clampf(3.4f / std::max(3.f, len(v.eye - v.at)), .07f, .9f);
       }
       if (filmed) {
         static vec3 at, eye;

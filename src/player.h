@@ -688,8 +688,9 @@ struct Player {
     float wl = len(w);
     sneaking = in.down[K_X] && ground;
     bool sprint = in.down[K_MANUAL] && wl > .1f && !aiming && windedT <= 0;
+    const float lawn = ground && !Snow::lies() && W.ground(hero.p.x, hero.p.z, hero.p.y + .1f).surf == SF_GRASS ? (sim.on ? 1.f : .5f) * (1 + .5f * sat(gEnv.wet)) : 0;  // soft ground gives under every step
     if (sprint) {
-      hero.stamina -= dt / 14;
+      hero.stamina -= dt / 14 * (1 + .2f * lawn);
       if (hero.stamina <= 0) {
         hero.stamina = 0;
         windedT = 2.5f;
@@ -698,6 +699,7 @@ struct Player {
       hero.stamina = std::min(1.f, hero.stamina + dt / 9);
     windedT -= dt;
     float top = sneaking ? 1.6f : aiming ? 2.3f : sprint ? 7.1f : 4.0f;
+    top *= 1 - (sprint ? .12f : .05f) * lawn;
     if (slope.y < .9f) top *= lerp(.55f, 1.f, sat((slope.y - .6f) / .3f));
     actT += dt;
     if (act == A_ROLL) {
