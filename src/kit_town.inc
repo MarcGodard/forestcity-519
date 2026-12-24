@@ -1747,7 +1747,7 @@
     }
     static const int tk[] = {PR_TREE_A, PR_TREE_B, PR_TREE_C};
     for (auto &q : t.tree)
-      if (q.size == 150 && !oddClear(q.p)) prop(tk[q.kind % 3], {q.p.x, CURB, q.p.y}, q.kind * 1.3f);
+      if (q.size == 150 && !oddClear(q.p)) plant(tk[q.kind % 3], q);
   }
   static constexpr float ARM_HI = 12.4f, ARM_LO = 11.3f;  // crossarms of a pole on a main road
   static bool mainPole(vec2 p) {
@@ -1797,20 +1797,26 @@
     const float k = floorf(p.x) * 7 + floorf(p.y) * 3;
     return k - 15 * floorf(k / 15) < .5f && gTown.at(p.x, p.y) != TC_WOOD;
   }
+  void plant(int kind, const TownTile::Tree &q) {
+    const size_t n = props.size();
+    prop(kind, {q.p.x, CURB, q.p.y}, (abs((int)(q.p.x * 3) * 7 + (int)(q.p.y * 3) * 5) % 63) * .1f);
+    if (props.size() > n) props.back().size = treeSize(kind, q.p, q.size);
+  }
   void townTrees(const TownTile &t, bool fine) {
-    static const unsigned leaf[] = {0xb8862a, 0x8a5a24, 0x6a7a30, 0xa84a22, 0x5a7034};  // October
     for (auto &q : t.tree) {
       if ((fine && q.size == 150) || doorstep(q.p) || oddClear(q.p)) continue;
       if (!fine && q.size < 110) continue;
       const size_t v0 = mesh.v.size();
       if (q.green()) {
-        fine ? prop(q.kind == 5 ? PR_SPRUCE : q.kind == 6 ? PR_SPRUCE_S : PR_CEDAR, {q.p.x, CURB, q.p.y}, q.p.x) : farSpruce(gTown.up({q.p.x, CURB, q.p.y}));
+        const int k = q.kind == 5 ? PR_SPRUCE : q.kind == 6 ? PR_SPRUCE_S : PR_CEDAR;
+        fine ? plant(k, q) : farSpruce(gTown.up({q.p.x, CURB, q.p.y}), k, treeSize(k, q.p, q.size));
         continue;
       }
+      const int k = q.size < 132 ? PR_YARD + (q.size < 95 ? 0 : q.size < 114 ? 2 : 4) + ((q.kind + (int)q.p.x) & 1) : PR_BIG + (q.kind + ((int)q.p.x & 0xffff)) % 5;
       if (fine)  // a thing of its own, to be driven down: the grown ones only by something heavy
-        prop(q.size < 132 ? PR_YARD + (q.size < 95 ? 0 : q.size < 114 ? 2 : 4) + ((q.kind + (int)q.p.x) & 1) : PR_BIG + (q.kind + ((int)q.p.x & 0xffff)) % 5, {q.p.x, CURB, q.p.y}, q.kind * 1.3f);
+        plant(k, q);
       else
-        farTree(gTown.up({q.p.x, CURB, q.p.y}), leaf[(q.kind + ((int)q.p.x & 0xffff)) % 5]);
+        farGrown(gTown.up({q.p.x, CURB, q.p.y}), k, treeSize(k, q.p, q.size));
       if (!fine && redTree(q.p))
         for (size_t k = v0; k < mesh.v.size(); k++)
           if (mesh.v[k].m[0] == M_LEAF) mesh.v[k].m[3] += 13;  // as in World::woodMesh

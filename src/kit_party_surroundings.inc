@@ -451,16 +451,8 @@
       case PR_SPRUCE_S:
       case PR_CEDAR: {
         const float h = PROPS[k].h, t = PROPS[k].r;
-        MB m = mb();
-        const auto cone = [&](float y0, float r0, float y1, float r1) { m.cyl({0, y0 * h, 0}, {0, y1 * h, 0}, r0 * h, r1 * h, 7, false); };
-        m.st = S(0x5a5046, M_PLAIN, .95f);
-        m.cyl({0, 0, 0}, {0, h * .12f, 0}, t, t, 5, false);
+        grownFir(k);
         solid(SOL_CYL, {0, 0, 0}, {t + .02f, 0, t + .02f}, 0, 0, h * .5f, h * .5f, SF_WOOD, true);
-        m.st = S(k == PR_CEDAR ? 0x3a4a2a : k == PR_SPRUCE ? 0x2c4230 : 0x4a5f5c, M_LEAF, .9f, 0, 1);  // as a closed hedge: green all year
-        if (k == PR_CEDAR)
-          cone(.1f, .18f, 1, .05f);
-        else
-          cone(.08f, .21f, .52f, .05f), cone(.34f, .16f, .76f, .03f), cone(.6f, .1f, 1, 0);
         break;
       }
       case PR_LOTLIGHT: {
@@ -544,18 +536,9 @@
       case PR_BIG + 2:
       case PR_BIG + 3:
       case PR_BIG_END: {
-        static const unsigned leaf[] = {0xb8862a, 0x6a7a30, 0xa84a22, 0x5a7034, 0x8a5a24, 0xb8862a, 0xb8862a, 0x8a5a24, 0x6a7a30, 0xa84a22, 0x5a7034};
-        const int n = k - PR_YARD;
-        const float h = PROPS[k].h, w = h * .36f, t = PROPS[k].r;
-        MB m = mb();
-        m.st = S(0x5a5046, M_PLAIN, .95f);
-        m.cyl({0, 0, 0}, {0, h * .5f, 0}, t, t * .7f, 7, false);
+        const float h = PROPS[k].h, t = PROPS[k].r;
+        grownTree(k);
         solid(SOL_CYL, {0, 0, 0}, {t + .02f, 0, t + .02f}, 0, 0, h * .5f, h * .5f, SF_WOOD, true);
-        m.st = S(leaf[n], M_LEAF, .9f);
-        for (int j = 0; j < 4; j++) {
-          const float a = j * 1.7f + n, d = j ? w * .55f : 0;
-          m.crown({cosf(a) * d, h * (.43f + .115f * j), sinf(a) * d}, {w * .8f, h * .2f, w * .8f}, m.st.col, a);
-        }
         break;
       }
       case PR_TREE_A:
@@ -597,11 +580,6 @@
       default:
         break;
     }
-  }
-  void farSpruce(vec3 p) {
-    MB m = mb();
-    m.st = S(0x2c4230, M_LEAF, .9f, 0, 1);
-    m.cyl(p + vec3{0, 1, 0}, p + vec3{0, 13, 0}, 2.6f, 0, 5, false);
   }
   void farTree(vec3 p, unsigned leaf) {
     MB m = mb();

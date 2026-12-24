@@ -858,6 +858,8 @@ struct Take {
       for (auto &c : R.spent) by.push_back({c.second.first / took.size(), c.first});
       std::sort(by.rbegin(), by.rend());
       for (auto &c : by) fprintf(stderr, "  %6.2f ms  %s\n", c.first, c.second.c_str());
+      fprintf(stderr, "  thousand triangles: solid %.0f, ground %.0f, walls %.0f, rich %.0f, leaves %.0f\n", R.tris[FM_BASE] / took.size() / 1e3, R.tris[FM_GROUND] / took.size() / 1e3, R.tris[FM_WALL] / took.size() / 1e3, R.tris[FM_RICH] / took.size() / 1e3, R.tris[FM_CUT] / took.size() / 1e3);
+      for (double &q : R.tris) q = 0;
       R.spent.clear(), R.prof = false;
     }
     game.in = Input();

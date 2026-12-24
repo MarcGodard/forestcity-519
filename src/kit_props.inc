@@ -944,6 +944,11 @@
               .02f, 5);
       }
     }
+    if (gTown.on && seed > 30 && seed < 34) {  // the street trees of a city pack
+      grownTree(PR_TREE_A + seed - 31);
+      solid(SOL_CYL, {x, 0, z}, {.16f, 0, .16f}, 0, 0, by + 3, by + 3, SF_WOOD, true);
+      return;
+    }
     m.st = S(0x4a3a2c, M_WOOD, .9f, 0, 1);
     vec3 p{0, 0, 0};
     float rad = .13f;

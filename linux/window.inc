@@ -119,7 +119,7 @@ struct Window {
     }
   }
   // GRIDLOCK_SHOTS=file: no window, no save. Each line is one picture: name w h hour x y z yaw pitch (degrees, yaw 0 looks along +x), or
-  // name w h hour x y z yaw - for the camera behind the player standing there. "play ..." plays a script: see play.inc.
+  // "season k", or name w h hour x y z yaw - for the camera behind the player standing there. "play ..." plays a script: see play.inc.
   void shots(const char *list) {
     int W0 = 1600, H0 = 900;
     if (!platHidden(5120, 2160)) {
@@ -139,6 +139,10 @@ struct Window {
     char line[4400], name[200], pit[40];
     while (f && fgets(line, sizeof line, f)) {
       if (Take::line(line)) continue;
+      if (int k; sscanf(line, "season %d", &k) == 1) {  // from here on: 0 spring, 1 summer, 2 autumn, 3 winter
+        gEnv.day = front.dayIn(k & 3);
+        continue;
+      }
       float hr, x, y, z, yaw;
       if (sscanf(line, "%199s %d %d %f %f %f %f %f %39s", name, &W0, &H0, &hr, &x, &y, &z, &yaw, pit) != 9) continue;
       gEnv.hour = hr;

@@ -770,7 +770,7 @@ struct Debris {
     vec3 c = q.p + qrot(face, off), arm = hitAt - c;
     vec3 ax = cross(arm, v);
     float k = d.h > 2.5f ? .55f : 1.f;
-    add(q.own >= 0 ? World::OWN0 + q.own : q.kind, q.p, face, off, h, d.mass, v * k, ax * (1.4f / (h.y * h.y + .15f)) * (d.h > 2.5f ? .8f : .35f) + r.dir() * (d.h > 2.5f ? .2f : 2.f), {1, 1, 1},
+    add(q.own >= 0 ? World::OWN0 + q.own : q.kind, q.p, face, off, h, d.mass, v * k, ax * (1.4f / (h.y * h.y + .15f)) * (d.h > 2.5f ? .8f : .35f) + r.dir() * (d.h > 2.5f ? .2f : 2.f), {q.size.x, q.size.y, q.size.x},
         -1);
   }
   void step(float dt) {
@@ -4841,6 +4841,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       continue;
     }
     if (d.mesh < 100) {
+      for (int i = 0; i < 12; i++) X.m[i] *= i < 4 ? d.col.x : i < 8 ? d.col.y : d.col.z;  // trees are not all of one size
       if (d.mesh < PR_COUNT) R.inst(&W.propMesh[d.mesh], X);
       continue;
     }
