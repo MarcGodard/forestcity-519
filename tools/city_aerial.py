@@ -39,7 +39,8 @@ class Pack:
             o.road.append(dict(name=o.str[nm] if nm < len(o.str) else "", rank=rank, f=f & 7, b=b & 7, turn=(f >> 3, b >> 3), flags=fl, hw=hw, mid=mid, spd=spd, n0=n0, n1=n1, p=[(a, c) for a, _, c in q], y=[y for _, y, _ in q]))
         o.ends = defaultdict(list)
         for i, r in enumerate(o.road): o.ends[r["n0"]].append((i, 0)); o.ends[r["n1"]].append((i, 1))
-    def ll(o, x, z): return o.lat - z / 111094, o.lon + x / (111320 * math.cos(math.radians(o.lat)))
+    def ll(o, x, z):  # as load() in city_bake.py lays it out
+        a = math.radians(o.lat); return o.lat - z / (110574 + 1119.6 * math.sin(a) ** 2), o.lon + x / (111320 * math.cos(a) * (1 + .00335 * math.sin(a) ** 2))
 
 
 def length(p): return sum(math.dist(a, b) for a, b in zip(p, p[1:]))
@@ -118,7 +119,7 @@ def utm(lat, lon, lon0=-81.0):
 def photo(P, x, z, across=ACROSS, px=FINE, year=YEAR):
     """The ground round x, z as the game lies: north up, so many metres high and wide."""
     from PIL import Image
-    p = f"{AIR}/{year}_{x:.0f}_{z:.0f}_{across}_{px}.jpg"
+    p = f"{AIR}/{year}_{x:.0f}_{z:.0f}_{across}_{px}m.jpg"
     if not os.path.exists(p):
         h = across / 2; C = [utm(*P.ll(x + a * h, z + b * h)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]  # corners from the upper left
         X0, X1 = min(c[0] for c in C) - 1, max(c[0] for c in C) + 1; Y0, Y1 = min(c[1] for c in C) - 1, max(c[1] for c in C) + 1; n = int(px * (X1 - X0) / across); m = int(px * (Y1 - Y0) / across)
@@ -146,7 +147,7 @@ def lettered(P, q, im, font):
     return im
 
 
-def pictures(P, l, what):
+def pictures(P, l, what, only=None, grid=(5, 4, 500)):
     from PIL import Image, ImageDraw, ImageFont
     if what == "photos":
         import concurrent.futures as F
@@ -157,16 +158,16 @@ def pictures(P, l, what):
             for q in l: f.write(f"build/cross/game/{q['x']:.0f}_{q['z']:.0f}.ppm {PX} {PX} 12 {q['x']} {ACROSS} {q['z']} 0 top\n")
     elif what == "arms":  # every approach turned so that those who arrive drive up the picture: their lanes right of the middle, from left to right
         os.makedirs(WORK + "/arms", exist_ok=True); font = ImageFont.truetype(ROOT + "/linux/fonts/" + sorted(f for f in os.listdir(ROOT + "/linux/fonts") if f.endswith("ttf"))[0], 24)
-        W, H, m = 400, 500, .1; T = [(q, a) for q in l for a in arms(P, q)]; index = {}
-        for n in range(0, len(T), 20):
-            im = Image.new("RGB", (5 * W + 16, 4 * H + 12)); first = T[n][0]["n"]
-            for j, (q, a) in enumerate(T[n:n + 20]):
+        (nx, ny, H), W, m = grid, 400, .1; T = [(q, a) for q in l for a in arms(P, q) if not only or a["k"] in only[str(q["n"])]]
+        for n in range(0, len(T), nx * ny):
+            im = Image.new("RGB", (nx * (W + 4), ny * (H + 4))); first = T[n][0]["n"]
+            for j, (q, a) in enumerate(T[n:n + nx * ny]):
                 k = FINE / ACROSS; u, v = math.sin(math.radians(a["g"])), -math.cos(math.radians(a["g"]))  # away from the crossing
                 ox, oy = FINE / 2 + (a["at"][0] - q["x"]) * k, FINE / 2 + (a["at"][1] - q["z"]) * k
                 if len(a["roads"]) > 1: r = P.road[a["roads"][1]]; e = r["p"][-1 if r["n1"] in q["nodes"] else 0]; ox, oy = (ox + FINE / 2 + (e[0] - q["x"]) * k) / 2, (oy + FINE / 2 + (e[1] - q["z"]) * k) / 2
                 at = lambda x, y: (ox + (v * (x - W * .38) * m + u * (y * m - 1)) * k, oy + (-u * (x - W * .38) * m + v * (y * m - 1)) * k)
                 t = Image.open(photo(P, q["x"], q["z"])).transform((W, H), Image.QUAD, [c for z in ((0, 0), (0, H), (W, H), (W, 0)) for c in at(*z)], Image.BICUBIC); d = ImageDraw.Draw(t); s = f"{q['n']}{a['k']} {a['name'][:16]}"
-                d.rectangle(d.textbbox((4, H - 32), s, font=font), "black"); d.text((4, H - 32), s, "yellow", font=font); im.paste(t, (j % 5 * (W + 4), j // 5 * (H + 4)))
+                d.rectangle(d.textbbox((4, H - 32), s, font=font), "black"); d.text((4, H - 32), s, "yellow", font=font); im.paste(t, (j % nx * (W + 4), j // nx * (H + 4)))
             im.save(f"{WORK}/arms/{first:04}_{n:04}.jpg", quality=90)
     else:
         os.makedirs(WORK + "/sheets", exist_ok=True); font = ImageFont.truetype(ROOT + "/linux/fonts/" + sorted(f for f in os.listdir(ROOT + "/linux/fonts") if f.endswith("ttf"))[0], 22)
@@ -179,12 +180,42 @@ def pictures(P, l, what):
             im.save(f"{WORK}/sheets/{T[0]['n']:04}.jpg", quality=88)
 
 
+def compare(P, name):
+    """What was read off the photographs against the pack: a count of every kind of difference, then the worst places."""
+    import re
+    from collections import Counter
+    c = Counter(); bad = []; L = places(P); ladder = Counter()
+    for e in json.load(open(f"{ROOT}/tools/cities/{name}.crossings.json"))["places"]:
+        if not e["arms"]: continue
+        q = min(L, key=lambda q: math.dist((q["x"], q["z"]), (e["x"], e["z"]))); T = arms(P, q); w = 0; c["places"] += 1; say = []
+        for a in e["arms"]:
+            t = lambda b: abs((b["g"] - a["to"] + 180) % 360 - 180) + (0 if b["name"] == a["road"] else 10); l = [b for b in T if t(b) < 35]
+            if not any(b["into"] for b in l): l = [b for b in T if t(b) < 60 and b["into"]] or l  # the way in of a roundabout lies well off the way out
+            if not l: c["road not there"] += 1; w += 3; continue
+            m = [b for b in l if b["into"]]; b = min(m or l, key=t); s = re.sub("[bs]", "", a["in"]); c["approaches"] += 1
+            n = int(s[0]) if s[0].isdigit() else len(s); left = 0 if s[0].isdigit() else len(s) - len(s.lstrip("L"))
+            r = P.road[next((i for i in b["roads"] if (P.road[i]["b"] or P.road[i]["n1"] in q["nodes"])), b["roads"][0])]; bay = b["mid"] > 2.5; got = b["into"] + bay
+            if got < n: c["lanes missing"] += 1; w += n - got; say.append(f"{a['road'].title()} {got} of {n}")
+            if got > n: c["lanes too many"] += 1; w += got - n; say.append(f"{a['road'].title()} {got}, not {n}")
+            if got < n and left and not bay: c["  of these the left lane"] += 1
+            if a.get("out") and b["out"] and b["out"] != a["out"]: c["wrong number of lanes leaving"] += 1; w += .5
+            if a.get("median") == "raised" and b["mid"] >= 0 and r["b"]: c["raised median not there"] += 1; w += .5
+            if a.get("median") == "line" and b["mid"] < 0: c["median that is none"] += 1; w += .5
+            if a.get("cross") == "lines" and P.node[q["nodes"][0]]["signal"]: c["ladder painted where two lines are"] += 1
+            if "s" in a["in"]: c["right turn behind an island (have)"] += 1
+            if "b" in a["in"]: c["bicycle lane (none painted)"] += 1
+        bad.append((w, q["n"], " / ".join(e["names"][:2]).title(), "; ".join(say)))
+    for k, v in c.items(): print(f"{v:5}  {k}")
+    for b in sorted(bad, reverse=True)[:14]: print(b)
+
+
 def main():
     name, what = sys.argv[1:3]; P = Pack(f"{ROOT}/cities/{name}.city"); os.makedirs(WORK, exist_ok=True); os.makedirs(AIR, exist_ok=True)
     if what == "places":
         l = places(P); json.dump(l, open(WORK + "/places.json", "w"), indent=0); k = defaultdict(int)
         for q in l: k[q["kind"]] += 1
         print(len(l), "places:", dict(k)); return
+    if what == "compare": return compare(P, name)
     l = json.load(open(WORK + "/places.json"))
     a, b = (int(v) for v in sys.argv[3:5]) if len(sys.argv) > 4 else (1, len(l)); pictures(P, l[a - 1:b], what)
 
