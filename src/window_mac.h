@@ -182,6 +182,7 @@ struct Window {
   }
   // The picture in the Dock: a cab-yellow plate with the name on it.
   void icon() {
+    if (gTown.on) return;  // Forest City.app has its own
     const int N = 512;
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGContextRef g = CGBitmapContextCreate(nullptr, N, N, 8, N * 4, cs, kCGImageAlphaPremultipliedLast);
@@ -326,7 +327,7 @@ struct Window {
     pw = w;
     ph = h;
     msg<void>(ctx, "update");
-    scale = std::min(1.f, 1700.f / pw);
+    scale = getenv("GRIDLOCK_SOFT") ? .12f : std::min(1.f, 1700.f / pw);
     id s = msg<id>(win, "screen");
     double hz = 0;
     if (can(s, "maximumFramesPerSecond")) hz = (double)msg<long>(s, "maximumFramesPerSecond");
