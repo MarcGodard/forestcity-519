@@ -56,16 +56,21 @@ HERE(L_FLEE, "Aaah! Sorry!", "Help!", "Excuse me! Coming through!", "Go, go, go!
 // daily life
 HERE(L_PHONE, "I'm at Dundas and Richmond. Yeah, by the market.", "Can you hear me now? Sorry, now?", "I'm five minutes away. Unless there's a train.", "Mom. Mom. I ate.",
      "No, you hang up. Sorry. Okay, bye. Bye.", "No, the OTHER London.", "I'm on Oxford. It's all torn up again.", "Did you plug the car in?", "Sorry, you go. No, you go.",
-     "Tell him I said sorry.", "We're up at the lake this weekend.", "I'll pick up milk. How many bags?")
+     "Tell him I said sorry.", "Meet me at the rhino. Yes, THE rhino.", "We're up at the lake this weekend.", "I'll pick up milk. How many bags?")
 HERE(L_CHAT, "Did you catch the Knights game?", "Oh, for sure, for sure.", "They've got Wellington down to one lane.", "She's moving out to Byron.", "No, yeah. Yeah, no.",
      "It's not the cold, it's the wind.", "He's at Western now. Good for him.", "So I said sorry, and then HE said sorry.", "The trees are lovely this year, eh?", "Lakes got another foot of snow.",
-     "It took me two trains to get here.", "The market had good cheese today.", "Come for supper. Bring nothing. Well, a pie.")
+     "It took me two trains to get here.", "The market had good cheese today.", "Come for supper. Bring nothing. Well, a pie.",
+     // what is gone, for those who knew it. Brands are never named, whoever was there knows
+     "I was born on South Street. It's condos now.", "Remember mini golf in the middle of the mall?", "I still dream about those endless breadsticks.",
+     "We met at the Ridout. Don't tell your mother.", "The slides moved to East Park. The summers didn't.", "I saw the Knights at the Ice House. You could see your breath.",
+     "The whole east end used to smell like cookies.", "You bought ice cream inside a giant cone. I'm not making that up.", "Forty of us in the dark with laser guns. Best birthday ever.",
+     "Attention shoppers! I miss that blue light.", "We played ball at Dreamers every summer.")
 HERE(L_TOURIST, "Excuse me, is this the big London?", "Where's Big Ben?", "Everybody keeps saying sorry to us.", "Look! A black squirrel!", "Is that really called the Thames?",
      "Say cheese!", "There are so many trees!", "One more picture. Just one more.", "He held the door from way over there!")
 HERE(L_BIZ, "Sorry, I'm a bit late.", "Excuse me, just getting by.", "I'll circle back after lunch.", "Sorry, could we do Tuesday?", "I got a parking spot right out front!",
      "The Highbury meeting ran long.", "Let's take that offline, eh?")
 HERE(L_WALK, "Nice out, eh?", "Morning!", "How's it going?", "Bit nippy.", "Where did I park?", "They're digging up the street again.", "Those geese own this town.",
-     "Smells like snow.", "Coffee first.", "I should go by the market.", "That's a good looking tree.", "Sorry, just thinking out loud.")
+     "Smells like snow.", "Coffee first.", "I should go by the market.", "This used to be something else. What was it?", "That's a good looking tree.", "Sorry, just thinking out loud.")
 HERE(L_VEND, "Hot dogs! Street meat, folks!", "Sausage on a bun, my friend?", "Fried onions are free!", "How are ya today?", "Sorry about the wait!", "Cold pop! Ice cold!",
      "Take a napkin. Take two.", "Who's next? No, no, you go.")
 HERE(L_BUY, "One with everything, please.", "Thanks so much.", "Sorry, could I get extra onions?", "Keep the change, bud.", "Mmm. That's lovely.", "Oh, they were here first.", "Have a good one!")
@@ -75,7 +80,7 @@ HERE(L_PIC, "Say cheese!", "A little to the left, please!", "Lovely!", "Sorry, c
 HERE(L_JOG, "On your left! Sorry!", "Morning!", "Down to Springbank and back!", "Excuse me!", "Watch the goose!", "Why do I do this?")
 HERE(L_DOG, "Good boy!", "He's friendly!", "Sorry, he just loves people.", "Leave the goose alone, Gordie.", "Come on, do your business. It's cold.", "Can he say hi?")
 HERE(L_RAIN, "At least it's not snow.", "Would you like to share my umbrella?", "The river's up, eh?", "Good for the gardens.", "There goes my hair.", "Nice weather for ducks.")
-HERE(L_NIGHT, "Quiet tonight, eh?", "Is anything still open?", "One more, then home.", "Get home safe!", "When's the last bus?", "You can see the stars from here.")
+HERE(L_NIGHT, "Quiet tonight, eh?", "Is anything still open?", "Who's up for the drive-in?", "One more, then home.", "Get home safe!", "When's the last bus?", "You can see the stars from here.")
 HERE(L_PARK, "Nice spot, eh?", "Watch out for the geese.", "The leaves are something else this year.", "That squirrel's not scared of anybody.", "We should bring the kids.", "Smell that? Trees.")
 HERE(L_BRIDGE, "Lovely view of the river, eh?", "Don't lean, please.", "Water's high.", "Look, a heron!", "It's windy up here!")
 HERE(L_DANCE, "Love this one!", "Turn it up, please!", "Sorry, I can't dance!", "Whoo!", "That's a good tune, eh?", "This takes me back!")
