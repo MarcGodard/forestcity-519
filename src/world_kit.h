@@ -5,7 +5,7 @@
 //     the player loaded and answers every question about the ground and walls.
 // ============================================================================
 
-enum Surf { SF_ASPHALT, SF_CONCRETE, SF_WOOD, SF_METAL, SF_BRICK, SF_GRASS, SF_DIRT, SF_WATER, SF_ICE };
+enum Surf { SF_ASPHALT, SF_CONCRETE, SF_WOOD, SF_METAL, SF_BRICK, SF_GRASS, SF_DIRT, SF_WATER, SF_ICE, SF_SNOW, SF_PACKED };  // the last two only for marks and what is thrown up: loose and driven snow, see snow.h
 enum SolidType { SOL_BOX, SOL_WEDGE, SOL_QUARTER, SOL_CYL, SOL_POLY };
 struct Solid {
   SolidType t;
