@@ -1,0 +1,89 @@
+// ---- work by the shift: a door where he puts in four hours for honest money, see Env::live for what becomes of the time ----
+struct Work {
+  static constexpr float HOURS = 4;
+  static constexpr int A_DAY = 2, REST = 20 * 60;  // shifts a day when he plays alone; seconds of real time between two among others
+  struct Job {
+    const char *map, *what;
+    vec2 at;
+    int from, to;  // hours it is open
+    long wage;     // an hour. Ontario, end of 2026: nobody gets less than 17.95
+  };
+  static const std::vector<Job> &jobs() {
+    static const std::vector<Job> L = {
+        {"SUPERMARKET JOB", "supermarket", {781.5f, -2655.0f}, 7, 22, 18},
+        {"SUPERMARKET JOB", "supermarket", {-3435.5f, -446.5f}, 7, 22, 18},
+        {"SUPERMARKET JOB", "supermarket", {1496.9f, 3005.1f}, 7, 22, 18},
+        {"SUPERMARKET JOB", "supermarket", {6475.5f, -813.0f}, 7, 22, 18},
+        {"COFFEE SHOP JOB", "coffee shop", {47.4f, -34.4f}, 6, 22, 18},
+        {"COFFEE SHOP JOB", "coffee shop", {2853.8f, -1064.2f}, 6, 22, 18},
+        {"COFFEE SHOP JOB", "coffee shop", {-1566.9f, -2977.5f}, 6, 22, 18},
+        {"COFFEE SHOP JOB", "coffee shop", {-2586.3f, 1628.2f}, 6, 22, 18},
+        {"KITCHEN JOB", "restaurant kitchen", {1949.8f, -2187.9f}, 10, 23, 19},
+        {"KITCHEN JOB", "restaurant kitchen", {896.3f, -2576.5f}, 10, 23, 19},
+        {"GARAGE JOB", "garage", {-555.3f, 578.2f}, 8, 18, 26},
+        {"GARAGE JOB", "garage", {1403.5f, -864.7f}, 8, 18, 26},
+        {"GARAGE JOB", "garage", {6105.8f, -505.8f}, 8, 18, 26},
+        {"GARAGE JOB", "garage", {-47.8f, 5810.7f}, 8, 18, 26},
+        {"WAREHOUSE JOB", "warehouse", {6289.7f, -3746.7f}, 6, 22, 22},
+        {"WAREHOUSE JOB", "warehouse", {9028.1f, -76.5f}, 6, 22, 22},
+        {"WAREHOUSE JOB", "warehouse", {7128.1f, 5506.9f}, 6, 22, 22},
+        {"WAREHOUSE JOB", "warehouse", {3461.3f, 5718.8f}, 6, 22, 22},
+        {"FACTORY JOB", "factory", {6598.8f, 176.0f}, 6, 22, 27},
+        {"FACTORY JOB", "factory", {99.2f, 559.7f}, 6, 22, 27},
+        {"FACTORY JOB", "factory", {6828.9f, 6232.2f}, 6, 22, 27},
+        {"HOSPITAL JOB", "hospital porter", {1994.8f, 2604.1f}, 0, 24, 28},
+        {"HOSPITAL JOB", "hospital porter", {-2126.6f, -3256.9f}, 0, 24, 28},
+        {"HOSPITAL JOB", "hospital porter", {-397.7f, -1845.8f}, 0, 24, 28},
+        {"OFFICE JOB", "office", {256.0f, -249.4f}, 8, 18, 34},
+        {"OFFICE JOB", "office", {454.7f, -52.8f}, 8, 18, 34},
+        {"OFFICE JOB", "office", {-298.7f, -177.8f}, 8, 18, 34}};
+    static const std::vector<Job> none;
+    return gTown.on && gTown.file == "london-on" ? L : none;
+  }
+  int day = 0, shifts = 0;  // of his own game, in the save
+  long long last = 0;       // when he last worked among others, seconds since 1970. In the file of the account: a new start of the game must not pay again
+  static vec3 at(const Job &j) { return onLand({j.at.x, gTown.lift(j.at.x, j.at.y) + 1, j.at.y}); }
+  void init() const {
+    for (auto &j : jobs()) chart.fixed.push_back({at(j) + vec3{0, 1, 0}, 0x7af08a, BI_WORK, false, j.map});
+  }
+  void step() {
+    if (hero.dead || hero.busted || missions.cur >= 0) return;
+    for (auto &j : jobs()) {
+      if (len(vec2{hero.p.x, hero.p.z} - j.at) > 60) continue;
+      const vec3 p = at(j);
+      beacons.add(p, .7f, 0x7af08a, false);
+      if (hero.mode != PM_FOOT || places.dipT >= 0 || !near2(p, hero.p, 1.5f, 3)) continue;
+      return offer(j);
+    }
+  }
+  void offer(const Job &j) {
+    const long pay = j.wage * (long)HOURS;
+    if (hero.heat > 0) return gDash.hint("Nobody hires a man with the police behind him.", .2f);
+    if (gEnv.live) {
+      const long long left = last + REST - (long long)time(nullptr);
+      if (left > 0 && left <= REST) return gDash.hint(fmt("You have just worked. The next shift is in %d min", (int)(left + 59) / 60), .2f);
+    } else {
+      if (gEnv.hour < j.from || gEnv.hour + HOURS > j.to + (j.to - j.from == 24 ? 24 : 0))
+        return gDash.hint(fmt("Shifts begin here from %s to ", Env::clock((float)j.from).c_str()) + Env::clock(j.to - HOURS) + "  (" + j.what + ")", .2f);
+      if (day == gEnv.day && shifts >= A_DAY) return gDash.hint("Two shifts are enough for one day. Come back tomorrow.", .2f);
+    }
+    gDash.hint(fmt("E: work a shift, %d hours, $%s  (%s)", (int)HOURS, commas(pay).c_str(), j.what), .2f);
+    if (!gKeys.act) return;
+    gKeys.act = false;
+    if (gEnv.live) {
+      last = (long long)time(nullptr);
+      return paid(pay, fmt("$%s. The next one is in %d minutes.", commas(pay).c_str(), REST / 60));
+    }
+    shifts = day == gEnv.day ? shifts + 1 : 1, day = gEnv.day;
+    places.dip([this, pay] {
+      if (!gEnv.live) gEnv.pass(HOURS * 60);
+      paid(pay, "$" + commas(pay) + ". It is " + Env::clock(gEnv.hour) + ".");
+    });
+  }
+  static void paid(long pay, const std::string &line) {
+    places.pay(pay);
+    karma.add(2, "Honest work");
+    gDash.say("SHIFT DONE", line, 0x7af08a, 3);
+  }
+};
+static Work work;

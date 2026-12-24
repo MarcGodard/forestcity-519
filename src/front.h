@@ -169,7 +169,8 @@ struct Front {
     if (title && update.phase == Update::SET) quit = renew = true;
     gEnv.season = Env::seasonOf(gEnv.day);
     gEnv.snow = gEnv.season == Env::WINTER;
-    if (!sky || net.on()) return;  // with others there is one sky for all
+    shopping.weather();
+    if (!sky || gEnv.live) return;  // with others there is one sky for all
     auto to = [&](float &v, float w, float k) { v = v < w ? std::min(w, v + k * dt) : std::max(w, v - k * dt); };
     to(gEnv.rain, sky == 2 ? .85f : 0, .25f);
     to(gEnv.wet, sky == 2 ? 1.f : 0, sky == 2 ? .10f : .03f);
@@ -201,7 +202,7 @@ struct Front {
   void option(int i, int d) {
     const float H[] = {6.2f - dusk() * 1.2f, 9.2f, 12.5f, 16 + dusk() * .5f, 18.4f + dusk(), 21.3f, .5f};
     if (!d) d = 1;
-    if (net.on() && i >= 4 && i <= 6) return;
+    if (gEnv.live && i >= 4 && i <= 6) return;
     tick_(d > 0 ? 1.8f : 1.5f);
     switch (i) {
       case 0:
@@ -253,7 +254,7 @@ struct Front {
     return i == 0   ? snd.music ? "ON" : "OFF"
            : i == 1 ? shake ? "ON" : "OFF"
            : i == 2 ? invert ? "ON" : "OFF"
-           : i == 5 && net.on() ? "THE SAME FOR ALL"
+           : i == 5 && gEnv.live ? "THE SAME FOR ALL"
            : i == 3 ? G[gain]
            : i == 4 ? D[dayPart(title ? startHour : gEnv.hour)]
            : i == 6 ? std::string(Y[Env::seasonOf(dateNow())]) + ", " + Env::date(dateNow(), false)
@@ -1280,7 +1281,7 @@ SaveData Saves::take() const {
   d.pick = (int)M.pick;
   d.bought = M.bought;
   d.outfit = shopping.outfit, d.hair = shopping.hair, d.person = shopping.me;
-  d.karma = karma.v, d.prayed = deeds.prayed, d.deeds = karma.deeds, d.food = karma.box;
+  d.karma = karma.v, d.prayed = gEnv.live ? net.own.prayed : deeds.prayed, d.shiftDay = work.day, d.shifts = work.shifts, d.deeds = karma.deeds, d.food = karma.box;
   d.homes = estate.deeds, d.moved = estate.moved, d.settled = estate.asked, std::copy(estate.veil, estate.veil + 2, d.veil);
   d.gone = M.giftGone;
   d.asked = M.pitched;
@@ -1293,8 +1294,8 @@ SaveData Saves::take() const {
   d.score = sk8.score;
   d.combo = sk8.best;
   d.skated = sk8.spots;
-  d.hour = replay.on && hour >= 0 ? hour : gEnv.hour;
-  d.day = gEnv.day;
+  d.hour = gEnv.live ? net.own.hour : replay.on && hour >= 0 ? hour : gEnv.hour;
+  d.day = gEnv.live ? net.own.day : gEnv.day;
   d.secs = q.secs;
   std::copy(q.way, q.way + 4, d.way);
   d.earned = q.earned;
@@ -1345,6 +1346,7 @@ void Saves::apply(const SaveData &d) {
   karma.set(d.karma);
   karma.deeds = d.deeds;
   deeds.reset(d.prayed, d.food);
+  work.day = d.shiftDay, work.shifts = d.shifts;
   shopping.me = d.person;
   shopping.dress(d.outfit, d.hair);
   M.pitched = d.asked;

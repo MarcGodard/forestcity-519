@@ -15,6 +15,7 @@ static Look crewOf(const Vehicle &c) {
   return driverLook(o);
 }  // the person seen at the controls, for when he is pulled out
 static void nightInCells();  // game.h, once everything it tidies is known
+static void afterHospital();
 struct Player {
   // ---- state ----
   enum Act { A_MOVE, A_AIR, A_LAND, A_ROLL, A_CLIMB, A_VAULT, A_FENCE, A_HIT };
@@ -2051,6 +2052,7 @@ struct Player {
     toFoot(p, q.yaw);
     board = true;
     if (law) nightInCells();
+    else afterHospital();
   }
   // What a crash does to him goes by the speed his car really loses in the moment after it, not by how fast it met whatever was in the way.
   struct Knock {

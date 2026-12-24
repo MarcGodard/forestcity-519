@@ -281,7 +281,8 @@
     } else if (s == "racket") {  // leans to the right, a ball beside it
       const float c = .82f, n = .57f;
       const auto at = [&](float u, float v, float e) { return vec3{x + (u * c + v * n) * r, y + (v * c - u * n) * r, z + e}; };
-      for (auto [q, e] : {std::pair<float, const Finish *>{1.f, &f}, {.78f, &in}}) {
+      for (auto [size, e] : {std::pair<float, const Finish *>{1.f, &f}, {.78f, &in}}) {
+        const float q = size;  // clang 14 lets no lambda take a part of a pair
         const float o = q < 1 ? .004f : 0;
         m.st = *e;
         for (int i = 0; i < 14; i += 2) {

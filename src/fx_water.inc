@@ -1,8 +1,8 @@
   // ---- moving water at the places of water.h: strips that scroll in the shader, and a few drops and mist. Members of Fx; nothing here costs anything unless he is near ----
   static constexpr float RISE = 17.2f, REACH = 10.5f;  // the big jet: metres a second up and out
   static void bigJet(float &a, float &b) {             // which part of its flight has water in it, in seconds from the nozzle
-    const float s = fmodf(gEnv.hour * 60, 15) / std::max(.01f, gEnv.rate);
-    a = std::max(0.f, s - 5 / std::max(.01f, gEnv.rate));
+    const float s = fmodf(gEnv.hour * 60, 15) / gEnv.rate();
+    a = std::max(0.f, s - 5 / gEnv.rate());
     b = s;
   }
   // As jet(), for a big one: it holds together longer, and only its part from ta to tb is there.

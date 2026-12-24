@@ -303,10 +303,10 @@ struct Homes {
       } else if (idle.kind && idle.kind < 3 && idle.t > 3 && idle.t - dt <= 3)
         places.dip([this, night = idle.kind == 2] {
           if (!idle.kind) return;  // got up, or was got at, before it was dark
-          if (!together()) gEnv.pass(night ? 360 : 60);  // with others about the clock is everybody's
+          if (!gEnv.live) gEnv.pass(night ? 360 : 60);  // with others about the clock is everybody's
           hero.hp = night ? 1 : std::min(1.f, hero.hp + .4f), hero.stamina = 1;
           estate_wake();
-          gDash.say(night ? "GOOD MORNING" : "A GOOD NAP", together() ? "The others did not wait." : fmt("It is %d:%02d.", (int)gEnv.hour % 12 ? (int)gEnv.hour % 12 : 12, (int)(fmodf(gEnv.hour, 1) * 60)), MINE, 3);
+          gDash.say(night ? "GOOD MORNING" : "A GOOD NAP", gEnv.live ? "The others did not wait." : "It is " + Env::clock(gEnv.hour) + ".", MINE, 3);
         });
       return;
     }

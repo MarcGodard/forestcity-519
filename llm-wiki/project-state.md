@@ -128,8 +128,12 @@ as they are ready (branches `people`, `wheel`); the owner tries it, then friends
 2. Controller, then steering wheel, pedals and shifter with force feedback.
    Gas and brake are on or off until then.
 3. More realistic people, everybody on the street included, without losing frames.
-4. Three screens and driver's view, then 3D. A headset or a 3D screen: not answered.
-5. Jobs without an update (owner's idea, 2026-12-24; after 3 and 4 by their wish, nobody
+4. Sports to play at the real courts (before the screens by the owner's wish, 2026-12-24): hoops
+   first (one ball, one player, no rules to explain), then tennis against somebody of the game,
+   then both against a friend online. Baskets have to be built and placed first: the map has
+   courts but no hoops.
+5. Three screens and driver's view, then 3D, a headset wanted ("3d vr").
+6. Jobs without an update (owner's idea, 2026-12-24; after 3 and 5 by their wish, nobody
    plays much over the holidays). The game knows a few kinds of job (deliver, pick up,
    drive somebody, find, beat the clock); the server hands out the list, the owner keeps
    it on the website. First a phone with a few jobs a day, the same for everybody,
@@ -137,11 +141,8 @@ as they are ready (branches `people`, `wheel`); the owner tries it, then friends
    their door, marked "Sponsored", about one in four, only for shops the owner says have
    agreed, words approved by the owner, only totals counted, never who.
 
-Also asked for on 2026-12-24, place in the order not agreed: **sports to play**, a tennis match,
-hoops "and so on", at the real courts. Proposed: after 3 (the bodies and moves of the people are
-needed for it), hoops first (one ball, one player, no rules to explain), then tennis against
-somebody of the game, then both against a friend online. Hoops have to be built and placed first:
-the map has courts but no baskets.
+Shop hours (2026-12-24): the real ones where known, and shown. Unknown: open 24 hours online
+until a shop tells us, by kind of shop when alone.
 
 ## Parked ideas
 

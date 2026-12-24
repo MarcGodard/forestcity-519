@@ -11,7 +11,7 @@ struct PersonPage {
   static Person &me() { return shopping.me; }
   void open(bool first_ = false) {
     first = first_, sheet = row = 0, yaw = -.35f, zoom = 0, t = 0, still = 1.5f, was = {-1, -1};
-    if (!me().made()) me().hairOf(player.look);
+    if (!me().made()) me().hairOf(dressed(me(), shopping.outfit, shopping.hair, karma.step_));  // not of him in a toque
     else if (shopping.hair) me().hairOf(player.look), me().v[Person::HAT] = 0, wear();  // what the barber did is his now
   }
   static void wear() { shopping.dress(shopping.outfit, 0); }
@@ -157,7 +157,7 @@ struct PersonPage {
   void scene(vec3 town, GLuint fb, int pw, int ph, float scale) {
     const Env env = gEnv;
     const float clock = gTime;
-    gEnv.hour = 10.5f, gEnv.rain = gEnv.wet = gEnv.fog = gEnv.snow = 0, gEnv.season = Env::SUMMER, gEnv.real = false;
+    gEnv.hour = 10.5f, gEnv.sun = 0, gEnv.rain = gEnv.wet = gEnv.fog = gEnv.snow = 0, gEnv.season = Env::SUMMER, gEnv.real = false;
     gTime = t;
     R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
     R.insts.clear(), R.lights.clear();
@@ -177,7 +177,8 @@ struct PersonPage {
     Finish pal[C_N];
     pal[C_SKIN] = S(0x5f7a70, M_PLAIN, .95f);
     stamp(b, wall, frame(f, {0, 1, 0}, cross(f, vec3{0, 1, 0}), p), pal);
-    drawPerson(b, walkSkel(p, a + yaw, 0, 0, 0, 0, false, player.look, 0), player.look, 0);
+    const Look l = me().made() || shopping.outfit ? player.look : dressed(me(), 0, shopping.hair, karma.step_);  // without what only the winter put on him
+    drawPerson(b, walkSkel(p, a + yaw, 0, 0, 0, 0, false, l, 0), l, 0);
     R.dyn.upload(m, true);
     View v;
     const float s = player.look.scale, dist = lerp(5.2f, 1.75f, zoom), high = lerp(.93f, 1.55f * s, zoom);

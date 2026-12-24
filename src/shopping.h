@@ -40,7 +40,15 @@ struct Shopping {
   float restT = 0;
   Rng luck{(uint32_t)time(nullptr)};
 
-  void dress(int o, int h) { player.look = heroLook = dressed(me, outfit = o, hair = h, karma.step_); }
+  void dress(int o, int h) {
+    player.look = heroLook = dressed(me, outfit = o, hair = h, karma.step_);
+    season = gEnv.season;
+    if (!me.made() && !outfit) player.look = heroLook = wintered(heroLook, hair);
+  }
+  int season = -1;
+  void weather() {
+    if (season != gEnv.season) dress(outfit, hair);
+  }
 
   static bool shut(char k, float h, int &at) {  // at: the hour it opens
     int a = 9, b = 21;
