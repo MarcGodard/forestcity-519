@@ -106,7 +106,7 @@ def lanes(r, W, gap, many):
         if n: e = max(1, min(e, max(1, n // 2) + 1))
         return e, e, -(gap + .7)
     main = r["rank"] <= 3
-    if main and (not n or n <= 2 and many > 11000 and W > 12.4):
+    if main and (not n or n <= 2 and many > 11000 and W > 12.4 and not r["sure"]):
         n = 5 if W > 16.6 else 4 if W > 12.4 else 3 if W > 10.6 and r["rank"] == 2 else 2
     n = int(n or 2); e = max(1, min(4, n // 2)); mid = 0.0
     if n % 2 and n > 1 and W - 2 * e * 2.9 > 2.4: mid = min(3.6, W - 2 * e * 3.0)
@@ -177,6 +177,35 @@ def offsets(r, back):  # as in TownRoad::lane()
     m = abs(r["mid"]) / 2; w = min(3.5, (r["hw"] - m - .25) / max(1, n)); return [m + w * (i + .5) + (.1 if r["rank"] < 5 else 0) for i in range(n)]
 
 
+def led(nodes, roads):
+    """The lanes where a road runs on into the next, as TownLines (src/town_lines.h) leads them: near enough to tell which islands are in their way."""
+    L = [LineString(r["p"]) for r in roads]; ends = defaultdict(list); o = []
+    for i, r in enumerate(roads): ends[r["n0"]].append((i, 0)); ends[r["n1"]].append((i, 1))
+    def at(i, back, s):  # where he is after s metres, and his heading
+        l = L[i]; w = lambda v: l.interpolate(min(max(l.length - v if back else v, 0), l.length)); a, b, p = w(s - 6), w(s + 6), w(s); d = math.dist((a.x, a.y), (b.x, b.y)) or 1
+        return np.array([p.x, p.y]), np.array([b.x - a.x, b.y - a.y]) / d
+    for n, v in ends.items():
+        c = []
+        for i, e in v:
+            for j, f in v:
+                a, b = roads[i], roads[j]
+                if i == j or min(a["rank"], b["rank"]) < 2 or a["ring"] or b["ring"] or not (a["f"] if e else a["b"]) or not (b["b"] if f else b["f"]): continue
+                u, w = at(i, not e, L[i].length - 9)[1], at(j, f, 9)[1]; turn = math.acos(max(-1, min(1, float(u @ w))))
+                if turn < .6: c.append((turn + .25 * (a["name"] != b["name"]) + .1 * abs(a["rank"] - b["rank"]), i, not e, j, bool(f)))
+        A, B = set(), set()
+        for _, i, x, j, y in sorted(c):
+            if (i, x) in A or (j, y) in B: continue
+            A.add((i, x)); B.add((j, y)); a, b = roads[i], roads[j]; P, Q = offsets(a, x), offsets(b, y); part = (a["b"] > 0) != (b["b"] > 0)
+            D, E = (min(d, l.length / 2) for d, l in ((10 if part and a["b"] else 45 if part else 25, L[i]), (10 if part and b["b"] else 45 if part else 25, L[j])))
+            (p, u), (q, w) = at(i, x, L[i].length - D), at(j, y, E); m = min(len(P), len(Q)); ks = [0] if part else range(abs(len(P) - len(Q)) + 1)
+            for k in ks:  # which one goes on is found out later: room for either
+                for g in range(m):
+                    s, z = P[g + (k if len(P) > len(Q) else 0)], Q[g + (k if len(Q) > len(P) else 0)]; s, z = p + np.array([-u[1], u[0]]) * s, q + np.array([-w[1], w[0]]) * z
+                    t = np.linspace(0, 1, 13)[:, None]; h = math.dist(s, z)
+                    if h > 1: o.append(LineString(s * (2 * t ** 3 - 3 * t * t + 1) + u * h * (t ** 3 - 2 * t * t + t) + z * (3 * t * t - 2 * t ** 3) + w * h * (t ** 3 - t * t)))
+    return o
+
+
 def paths(nodes, roads):
     """Where wheels roll: the lanes, and the curves by which RoadMap::link() joins them."""
     rx = defaultdict(float); deg = Counter(); o = []; ins, outs = defaultdict(list), defaultdict(list)
@@ -204,7 +233,7 @@ def paths(nodes, roads):
 
 def islands(nodes, roads, small):
     """What may stay of the islands: list of polygons that keep clear of every wheel."""
-    o, turn = paths(nodes, roads); wheel = [l.buffer(1.2, quad_segs=2) for l in o] + [l.buffer(1.1, quad_segs=2) for l in turn]; t = STRtree(wheel); keep = []; full = 0
+    o, turn = paths(nodes, roads); wheel = [l.buffer(1.2, quad_segs=2) for l in o + led(nodes, roads)] + [l.buffer(1.1, quad_segs=2) for l in turn]; t = STRtree(wheel); keep = []; full = 0
     for g in small:
         k = t.query(g, predicate="intersects"); q = g.difference(unary_union([wheel[i] for i in k])) if len(k) else g
         q = q.buffer(-.28).buffer(.26, quad_segs=3)

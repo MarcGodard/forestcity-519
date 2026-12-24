@@ -210,6 +210,15 @@ def lanes(t, cls):
     return hw, f, b, spd, rank, t.get("oneway") == "-1"
 
 
+def turns(t, d, n):
+    """Of the n lanes of a direction ("", ":forward", ":backward"): how many from the left only turn left, how many from the right only turn right."""
+    q = [set(v.split(";")) for v in (t.get("turn:lanes" + d) or "").split("|")]
+    if len(q) != n: return 0, 0
+    only = lambda v, s: bool(v) and all(x.endswith(s) for x in v)
+    l = next((i for i, v in enumerate(q) if not only(v, "left")), n); r = next((i for i, v in enumerate(q[::-1]) if not only(v, "right")), n)
+    return (0, 0) if l + r > n else (min(l, 3), min(r, 3))
+
+
 def graph(c):
     use, pos, ways = defaultdict(int), {}, []
     sig = []
@@ -224,7 +233,9 @@ def graph(c):
         use[ids[0]] += 1; use[ids[-1]] += 1
         level = int(num(t.get("layer"), 1 if t.get("bridge") not in (None, "no") else 0))
         name = (t.get("name") or t.get("ref") or "").upper()
-        ways.append(dict(n=int(num(t.get("lanes"), 0)), mid=0.0, cls=t["highway"], posted=num(t.get("maxspeed")) is not None, ids=ids, hw=hw, f=f, b=b, spd=spd, rank=rank, name=name, bridge=t.get("bridge") not in (None, "no"), level=level,
+        n = int(num(t.get("lanes"), 0)); nf = int(num(t.get("lanes:forward"), n // 2)); nb = int(num(t.get("lanes:backward"), n // 2))
+        turn = (nf, *turns(t, ":forward", nf), nb, *turns(t, ":backward", nb)) if b else (n, *turns(t, "", n), 0, 0, 0)
+        ways.append(dict(n=n, turn=turn, mid=0.0, cls=t["highway"], posted=num(t.get("maxspeed")) is not None, ids=ids, hw=hw, f=f, b=b, spd=spd, rank=rank, name=name, bridge=t.get("bridge") not in (None, "no"), level=level,
                          tunnel=t.get("tunnel") not in (None, "no"), ring=t.get("junction") == "roundabout"))
     segs = []
     for w in ways:
@@ -241,7 +252,7 @@ def graph(c):
         else: o.append(s)
     segs = o
     # join runs through nodes where nothing meets
-    key = lambda s: (round(s["hw"], 2), s["f"], s["b"], s["n"], s["name"], s["rank"], s["bridge"], s["tunnel"])
+    key = lambda s: (round(s["hw"], 2), s["f"], s["b"], s["n"], s["name"], s["rank"], s["bridge"], s["tunnel"], s["turn"])
     at = defaultdict(list)
     for s in segs:
         s["ok"] = True
@@ -253,7 +264,7 @@ def graph(c):
         A, B = a["ids"], b["ids"]
         if A[-1] == n and B[0] == n: ids = A + B[1:]
         elif B[-1] == n and A[0] == n: ids = B + A[1:]
-        elif a["b"] == 0 or a["f"] != a["b"]: continue
+        elif a["b"] == 0 or a["f"] != a["b"] or any(a["turn"][k] for k in (1, 2, 4, 5)): continue
         elif A[-1] == n: ids = A + B[::-1][1:]
         else: ids = A[::-1] + B[1:]
         if ids[0] == ids[-1]: continue
@@ -331,6 +342,10 @@ def graph(c):
             g = [hot[k] for k in ht.query(Point(nodes[i][0], nodes[i][2]).buffer(38), predicate="intersects")]
             nodes[i][3] = 1
             nodes[i][4] = sum(nodes[k][0] for k in g) / len(g); nodes[i][5] = sum(nodes[k][2] for k in g) / len(g)
+    # where somebody mapped the lanes to turn from, the count of lanes beside them is no guess either
+    mapped = {(r["name"], n) for r in roads if any(r["turn"][k] for k in (1, 2, 4, 5)) for n in (r["n0"], r["n1"])}
+    for _ in range(3): mapped |= {(r["name"], n) for r in roads if r["n"] and ((r["name"], r["n0"]) in mapped or (r["name"], r["n1"]) in mapped) for n in (r["n0"], r["n1"])}
+    for r in roads: r["sure"] = bool(r["n"] and r["name"] and (r["name"], r["n0"]) in mapped and (r["name"], r["n1"]) in mapped)
     whole, small = survey.asphalt([[c.xy(*p) for p in l] for _, l in opened(c.name, "road")])
     if whole:
         lim = [(LineString([c.xy(*p) for p in l]), t["MaxSpeed"]) for t, l in opened(c.name, "speed") if t.get("MaxSpeed") and len(l) > 1]
@@ -344,6 +359,13 @@ def graph(c):
         c.isles = survey.islands(nodes, roads, small)
         c.asphalt = survey.pieces([g.simplify(.08) for g in whole]) + [h for h in small if width_ok(h)]
     else: c.isles, c.asphalt = [], []
+    for r in roads:  # what survives of it: high bits of the two counts in the pack
+        nf, lf, rf, nb, lb, rb = r["turn"]; mine = r["mid"] > 2.5; bits = []
+        for n, l, q, k in ((nf, lf, rf, r["f"]), (nb, lb, rb, r["b"])):
+            bay = mine and l == 1 and n == k + 1
+            if not bay and n != k: l = q = 0
+            bits.append((0 if bay else l) << 3 | q << 5 | bay << 7)
+        r["bits"] = bits
     heights(c, nodes, roads)
     return nodes, roads
 
@@ -720,6 +742,7 @@ def tile(ij):
     if real:  # as surveyed, wherever a road of ours is; what passes overhead is not on the ground
         near = less(U([LineString(r["p"]).buffer(r["hw"] + 9, cap_style=2, quad_segs=3) for r in low if r["rank"] >= 2]), U([LineString(r["p"]).buffer(r["hw"] + 2) for r in pick("deck", M)]))
         road = unary_union([road, *polys(cut(U(real), near))])  # areas only: clipping leaves lines behind
+        road = road.buffer(1.6, quad_segs=3).buffer(-1.6, quad_segs=3)  # between the two of them slivers are left, and would be pavement in the road
     circ = [Point(p).buffer(8.5) for p in pick("round", M)]
     if circ: road = unary_union([road] + circ)
     kerbs = road; road = less(road, isles)  # kerbs: out to the sides, islands or not
@@ -1389,7 +1412,7 @@ def main():
     h += struct.pack("<I", len(roads))
     for r in roads:
         fl = r["bridge"] | r["tunnel"] << 1 | r["town"] << 2 | r["core"] << 3 | r["ring"] << 4 | r.get("halt", 0) << 5 | r.get("plain", False) << 7
-        h += struct.pack("<HBBBBfffIIH", r["sid"], r["rank"], r["f"], r["b"], fl, r["hw"], r["mid"], r["spd"], r["n0"], r["n1"], len(r["p"]))
+        h += struct.pack("<HBBBBfffIIH", r["sid"], r["rank"], r["f"] | r["bits"][0], r["b"] | r["bits"][1], fl, r["hw"], r["mid"], r["spd"], r["n0"], r["n1"], len(r["p"]))
         h += b"".join(struct.pack("<fff", p[0], y, p[1]) for p, y in zip(r["p"], r["h"]))
     h += struct.pack("<I", len(di)) + b"".join(struct.pack("<Hff", *d) for d in di)
     h += struct.pack("<I", len(pois)) + b"".join(struct.pack("<BHff", *p) for p in pois)

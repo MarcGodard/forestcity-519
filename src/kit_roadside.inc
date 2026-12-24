@@ -621,7 +621,7 @@
           while (kerb < r.hw + 2.6f && low(0, kerb)) kerb += .2f;
           for (float u : {-2.4f, 0.f, 2.4f})  // a driveway or a side street
             if (low(u, kerb + .7f)) return;
-          const float edge = r.lane(lanes - 1, lanes) + r.laneW(lanes) * .5f, room = kerb - edge;
+          const float edge = r.line ? r.line->at(r.line->cut[s < 0].back(), q.s) * s : r.lane(lanes - 1, lanes) + r.laneW(lanes) * .5f, room = kerb - edge;
           const bool strip = room > 1.5f;
           const float o = strip ? edge + .7f : std::max(kerb + .45f, edge + .5f);
           for (auto &w : townStops())
