@@ -4374,6 +4374,7 @@ struct Traffic {
                    // way; back_: metres still to reverse; push: somebody in front needs him to back up; askLane: stuck and asking to be let into that lane;
                    // shut: somebody is in the way of moving over; foe: what is in front, see Ob
     uint32_t ticket = 0;
+    float knot = 0;  // seconds he has stood inside a junction, with somebody else in his way
     int halted = -1;  // the lane at whose stop sign he has stood
     long at = 0;
     int lights = 0;
@@ -4399,6 +4400,8 @@ struct Traffic {
     std::vector<int> over;
     float opens = 0, ends = INF;  // of a town: until here it still leaves the lane beside it, out of which it grew; from here on it runs into that one
     int grew = -1, into = -1;     // which lanes those are
+    bool tight = false;           // a short piece between two junctions, where a car hardly fits: they are driven as one
+    std::vector<int> feed;        // of such a piece: the paths that lead into it
   };  // per lane: straight, flat, its direction, tangents and speed limits at its points, lowest limit, right of way, and for links the lane they leave. shut:
       // nobody drives there: it lies over another road's lane, or is a turn that would only hold others up; ease: how well the traffic gets away at the end of
       // it, 1 as usual; early: how much sooner than at its end one has to stop because a path across the junction cuts the corner; over: lanes of another road
@@ -4530,7 +4533,7 @@ struct Traffic {
   void ponder(int i, float dt);
   void move(int i, float dt);
   void stand(Agent &a);
-  bool beside(const Agent &a, float lat);
+  bool beside(const Agent &a, float lat, bool alive = false);  // alive: not counting what nobody sits in, nor other drivers who stand and wait for him
   bool coming(const Agent &a, int lane, float s, float from, float to, float care = 1) const;
   float space(const Agent &a, int me, float way, int *who = nullptr) const;
   Hit probe(const Agent &a, float lat, float margin);
