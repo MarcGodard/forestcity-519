@@ -38,9 +38,9 @@ struct Gigs {
   float offerT = 0, nextT = 0, near_ = 0;  // near_: metres to the first stop
   static constexpr float THINK = 16;       // seconds to accept
   bool aboard = false, errand = false;     // aboard: a passenger, or the goods. errand: he stands at a door where E is for the job
-  Missions::Slot ride, last;               // the car the passenger sits in; what he drove last
+  Missions::Slot ride, last, hpOf;         // the car the passenger sits in; what he drove last; whose health hp is
   float clock = 0, out = 0, bye = 0, waitT = 0;
-  float stars = 5, soft = 0, sayT = 0, knockT = 0, fastT = 0, limitT = 0, hp = 1;
+  float stars = 5, soft = 0, sayT = 0, knockT = 0, rodeT = 99, fastT = 0, limitT = 0, hp = 1;
   bool chased = false;
   vec3 was, wasP;
   Rng r{(uint32_t)time(nullptr) * 17u + 5};
@@ -303,11 +303,15 @@ struct Gigs {
   bool yes = false, no = false;
   static const char *app(int as_) { return as_ == COURIER ? "CHIPMUNK" : "CANOE"; }
   bool phone() const { return !row.empty() || !offer.empty(); }
+  static bool sitting() { return casino.at >= 0 || estate.idle.kind; }  // at a table or in bed the keys mean something else
   // Before the shops, beds and churches: while the phone asks, or at the door of an order, the keys are for that.
   void listen() {
     yes = no = false;
     if (missions.cur >= 0 && missions.cur != Missions::GIG) offer.clear(), row.clear();  // he works for somebody else now
+    missions.ask = false;
     if (!gTown.on || hero.dead || hero.busted || places.busy()) return;
+    if (sitting()) return offer.clear(), row.clear();
+    missions.ask = phone();
     if ((phone() || errand) && gKeys.act) yes = true, gKeys.act = false;
     if (phone() && gKeys.retry) no = true, gKeys.retry = false;
   }
@@ -349,7 +353,7 @@ struct Gigs {
   // Every tick while no job is running.
   void idle(float dt) {
     if (!gTown.on) return;
-    track();
+    track(dt);
     if (bye > 0 && (bye -= dt) <= 0) missions.act[0].on = false;
     if (hero.dead || hero.busted) return offer.clear(), row.clear();
     if (!as && rides + drops == 0 && hero.riding() && !missions.restT) {
@@ -359,8 +363,8 @@ struct Gigs {
     }
     if (!row.empty()) return quiet(), page(dt);
     if (offer.empty()) {
-      if (gKeys.retry && missions.failT <= 0 && casino.at < 0 && !missions.talking()) return gKeys.retry = false, open(false);
-      if (!as || missions.restT > 0 || hero.heat > 0 || bar(as) || (nextT -= dt) > 0) return;
+      if (gKeys.retry && missions.failT <= 0 && !sitting() && !missions.talking()) return gKeys.retry = false, open(false);
+      if (!as || sitting() || missions.restT > 0 || hero.heat > 0 || bar(as) || (nextT -= dt) > 0) return;
       if (seek()) offerT = THINK, snd.play(SX_PAGER, .6f);
       return;
     }
@@ -389,8 +393,9 @@ struct Gigs {
     feelStart();
     snd.play(SX_CATCH, .6f, 0, 1.3f);
   }
-  void track() {
-    if (hero.riding() && hero.veh >= 0) last = {hero.veh, cars.v[hero.veh].gen};
+  void track(float dt) {
+    rodeT += dt;
+    if (hero.riding() && hero.veh >= 0) last = {hero.veh, cars.v[hero.veh].gen}, rodeT = 0;
   }
 
   // ---- how he drives ----
@@ -406,6 +411,7 @@ struct Gigs {
     int o = 0;
     hard = 0;
     const Vehicle *c = missions.mine();
+    if (c && (hpOf.i != c->id || hpOf.gen != c->gen)) hpOf = {c->id, c->gen}, hp = c->health;  // old dents are no news
     if (c) {
       if (hp - c->health > .015f) o |= 1, hard = std::max(.12f, hp - c->health);
       if (c->health != hp && (o || c->health > hp)) hp = c->health;
@@ -429,7 +435,8 @@ struct Gigs {
 
   // ---- on a trip ----
   void trip(float dt) {
-    track();
+    track(dt);
+    if (bye > 0 && (bye -= dt) <= 0) missions.act[0].on = false;
     errand = false;
     if (job.empty()) return missions.quit("");
     if (!row.empty()) {
@@ -452,14 +459,16 @@ struct Gigs {
     const int n = std::min(rides + drops + 5, 30);
     rating = clampf(rating + (s - rating) / n, 1, 5);
   }
+  const Order &now_() const { return job[job.size() > 1 && job[0].done]; }  // the one he is busy with
   void giveUp() {
     const bool had = aboard;
-    if (!had) rating = std::max(1.f, rating - .05f), gDash.say("CANCELLED", as == DRIVER ? job[0].who + " will find somebody else" : "The kitchen sighs", 0xe8e4da, 2.5f);
-    else if (as == DRIVER) step_out(job[0]), rate(1), gDash.say("ONE STAR", job[0].who + " walks the rest", 0xff5a4a, 3);
+    const Order o = now_();
+    if (!had) rating = std::max(1.f, rating - .05f), gDash.say("CANCELLED", as == DRIVER ? o.who + " will find somebody else" : "The kitchen sighs", 0xe8e4da, 2.5f);
+    else if (as == DRIVER) step_out(o), rate(1), gDash.say("ONE STAR", o.who + " walks the rest", 0xff5a4a, 3);
     else {
       rate(1);
-      if (job[0].food) hero.hp = std::min(1.f, hero.hp + .2f), karma.add(-2, "Ate somebody's order");
-      gDash.say("ONE STAR", job[0].food ? "You had " + job[0].what + ". It was good" : "Returned to the sender", 0xff5a4a, 3);
+      if (o.food) hero.hp = std::min(1.f, hero.hp + .2f), karma.add(-2, "Ate somebody's order");
+      gDash.say("ONE STAR", o.food ? "You had " + o.what + ". It was good" : "Returned to the sender", 0xff5a4a, 3);
     }
     finish();
   }
@@ -472,7 +481,7 @@ struct Gigs {
   // Knocked out or arrested: Missions::step() asks for this in place of its own words.
   void over(bool dead) {
     if (missions.cur != Missions::GIG || job.empty()) return;
-    const Order o = job[0];
+    const Order o = now_();
     if (aboard && !dead) rate(1);
     gDash.say("TRIP OVER", dead ? as == DRIVER ? aboard ? o.who + " is shaken but fine, and sends flowers" : o.who + " has called another car" : "Someone else brings " + o.who + " something to eat"
                            : as == DRIVER && aboard ? o.who + " told the officer you seemed nice" : aboard ? "The police kept " + o.what : o.who + " has seen it on the news", 0xff5a4a, 4);
@@ -506,8 +515,7 @@ struct Gigs {
   static float speed() { return len(flat(hero.v)); }
   void step_out(const Order &o) {
     CastMember &a = missions.act[0];
-    const Vehicle *c = missions.mine();
-    if (!c && ride.i >= 0 && cars.v[ride.i].on && cars.v[ride.i].gen == ride.gen) c = &cars.v[ride.i];
+    const Vehicle *c = ride.i >= 0 && cars.v[ride.i].on && cars.v[ride.i].gen == ride.gen ? &cars.v[ride.i] : nullptr;
     if (!c) return;
     a.put(C_FARE, c->at({-.2f, 0, c->s().half.z + .7f}) + vec3{0, .4f, 0}, c->yaw(), seed);
     const bool home = o.to.kind == HOUSE && len(flat(o.to.p - a.p)) < 45;
@@ -561,13 +569,14 @@ struct Gigs {
       ride = {c->id, c->gen};
       gFare = (int)(seed >> 8);
       snd.play(SX_DOOR);
+      const bool slow = clock < 0;
       stars -= clampf(-clock / 45, 0, 1.2f);
       if (c->health < .6f) stars -= .7f;
       if (hero.heat > 0) stars -= .5f;
       clock = eta(o.way) * 1.15f + 45;
       feelStart(), waitT = 0;
       gDash.line.clear(), gDash.lineT = 0;
-      say(o, c->health < .6f ? "Hi. Is the car supposed to look like that? It has character." : clock < 0 ? "There you are! I was about to walk." : hi[r.i(6)]);
+      say(o, c->health < .6f ? "Hi. Is the car supposed to look like that? It has character." : slow ? "There you are! I was about to walk." : hi[r.i(6)]);
       return;
     }
     // ---- with somebody beside him ----
@@ -632,9 +641,9 @@ struct Gigs {
     clock -= dt;
     if (len(flat(job[0].from.p - hero.p)) < 6) errand = true, quiet();  // on this job the shop sells him nothing, or a second tap of E would buy a bat
     const Vehicle *l = last.i >= 0 ? &cars.v[last.i] : nullptr;
-    if (l && l->on && l->gen == last.gen && l->wrecked && aboard && len(l->p - hero.p) < 40) {
+    if (l && l->on && l->gen == last.gen && l->wrecked && aboard && rodeT < 3) {  // with him and the bag in it, or just thrown out
       rate(2);
-      gDash.say("TRIP OVER", "Nothing left of " + job[0].what + " but the receipt", 0xff5a4a, 4);
+      gDash.say("TRIP OVER", "Nothing left of " + now_().what + " but the receipt", 0xff5a4a, 4);
       return finish();
     }
     if (!aboard) {
@@ -645,7 +654,7 @@ struct Gigs {
       if (!atDoor(onLand(o.from.p))) return;
       gDash.hint("E: pick up " + std::string(job.size() > 1 ? "both orders" : o.what), .2f);
       if (!yes) return;
-      aboard = true;
+      aboard = true, rodeT = 99;
       snd.play(SX_CATCH, .7f);
       static const char *hand[] = {"There you go. Mind the bumps, eh?", "Careful, that one leans.", "Tell them sorry about the wait. And you, sorry about the wait.", "Two napkins or nine? Nine. Good choice."};
       gDash.talk(o.from.name, o.hot ? r.chance(.5f) ? "Hot out of the kitchen. Go, go. Drive safe, but go." : hand[r.i(4)] : hand[r.i(4)]);
@@ -656,7 +665,7 @@ struct Gigs {
       return;
     }
     if (hero.mode == PM_SWIM) {
-      if ((out += dt) > 1.5f) return rate(1), gDash.say("TRIP OVER", "The geese are having " + job[0].what, 0xff5a4a, 4), finish();
+      if ((out += dt) > 1.5f) return rate(1), gDash.say("TRIP OVER", "The geese are having " + now_().what, 0xff5a4a, 4), finish();
     } else
       out = 0;
     float bad;

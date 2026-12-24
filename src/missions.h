@@ -519,6 +519,7 @@ struct Missions {
   float beatT = 0, beatD = 0;
   int with = 0;
   std::function<void()> after;
+  bool ask = false;  // the phone waits for an answer: E is for it, also at a pump
   bool own = false, rerun = false, face = false;  // rerun: a second try, which skips the opening scene. face: the camera is about to turn to the next goal
   struct Call {
     float t;
@@ -685,7 +686,7 @@ struct Missions {
   // Sees the keys before the player does. True while his hands are tied.
   bool keys(const Input &in) {
     if (awake < 0) awake = 0;
-    if (in.hit[K_ACT] && gTime - player.atPump > .3f) gKeys.act = true;
+    if (in.hit[K_ACT] && (ask || gTime - player.atPump > .3f)) gKeys.act = true;
     if (in.hit[K_T]) gKeys.retry = true;
     if (in.hit[K_OK] || in.hit[K_OLLIE] || in.hit[K_ENTER]) gKeys.ok = true;
     if (talking() || places.busy() || own) return true;
