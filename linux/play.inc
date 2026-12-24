@@ -51,8 +51,9 @@
 //   up  looks at the police helicopter and tells about it (give a span)
 //   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
 //   odds  what the casino pays back
-//   ram=k,m,r,v  as soon as the crew of truck k is at a bin his vehicle comes from m behind it, r to the right, at v m/s; v 0: a shot falls; below 0: he stands there on foot and looks away (give a span)
+//   ram=k,m,r,v  as soon as the crew of truck k is at a bin his vehicle comes from m behind it, r to the right, at v m/s; v 0: a shot falls; below 0: he stands there on foot and looks away; -2: he turns to it while it stands and he had not seen it (give a span)
 //   day=n  n days on
+//   shove=k,x,z  at the next stop of truck k one of the things stands at x, z in the frame of the truck; wedge=k  truck k can go neither on nor back (give spans)
 //   world=h,d  the clock of a world with others, at hour h, d days from his own; world=-1  home again
 //   heap=m,v  his vehicle m before what the nearest house has put out for collection, going at it with v m/s
 //   swipe=k  beside the door of garbage truck k, see trash
@@ -2090,17 +2091,67 @@ struct Take {
               fprintf(stderr, "trash: held by a %s, mode %d driver %d, %.1f m ahead and %.1f right of it; its lat %.1f to %.1f, clear %.1f %.1f %.1f, waits %.0f\n", o.name(), (int)o.mode, o.driver, dot(e, a->dir), dot(e, vec3{-a->dir.z, 0, a->dir.x}), a->lat, a->latT, a->cd[0], a->cd[1], a->cd[2], a->wait);
             }
           }
+          static std::map<uint32_t, int> last;  // what is full before a house, bit by bit
+          static int vanish;
+          if (!c.done) last.clear(), vanish = 0;
+          for (auto &o : rounds.set) {
+            int full = 0;
+            for (int q = 0; q < o.n; q++) full |= (o.it[q].st == Rounds::OUT) << q;
+            const auto w = last.find(o.id);
+            if (w != last.end() && w->second & ~full && o.shown && !Rounds::hidden(o.p)) {
+              bool near_ = false;
+              for (auto &q : rounds.duty)
+                for (auto &m : q.man) near_ |= m.npc >= 0 && len(life.npc[m.npc].p - o.p) < 30;
+              for (int q = 0; q < o.n; q++) near_ |= o.it[q].st == Rounds::FLY;
+              if (!near_) vanish++, fprintf(stderr, "trash: t %.1f something changes before his eyes at %.0f %.0f, %.0f m off\n", t, o.p.x, o.p.z, len(o.p - hero.p));
+            }
+            last[o.id] = full;
+          }
           int alone = 0;  // people in vests who belong to no truck
           for (auto &n : life.folk()) alone += n.on && n.look.wear & WR_VEST && len(n.p - hero.p) < 200 && !n.puppet;
           int out = 0;
           uint32_t sum = 0;  // of what stands within 150 m of him: the same whichever way he came
           for (auto &o : rounds.set)
             if (out += o.shown; len(flat(o.p - hero.p)) < 150) sum += (o.id ^ (uint32_t)(int)(o.s * 100) * 2654435761u) + o.n;
-          if (i % 60 == 0) fprintf(stderr, "trash: %d in vests by themselves, %d houses have something out, sum %08x\n", alone, out, sum);
+          if (i % 60 == 0) fprintf(stderr, "trash: %d in vests by themselves, %d houses have something out, sum %08x, stop for %.0f s, changes seen %d\n", alone, out, sum, rounds.duty[k].stop ? rounds.duty[k].t : 0.f, vanish);
+        } else if (c.what == "shove") {  // a thing of the stop stands beside the truck, before anybody has taken it
+          static bool went;
+          if (i == (int)(c.a * 60)) went = false;
+          c.done = true;
+          const auto &d = rounds.duty[c.n[0] > 0];
+          if (went || !d.stop || !d.off() || d.t > 3) continue;
+          const Rounds::Pose at = Rounds::Pose::of(traffic.ag[d.ag]);
+          for (auto &o : rounds.set)
+            if (o.lane == d.lane && o.s >= d.s0 && o.s <= d.s1)
+              for (int q = 0; q < o.n && !went; q++)
+                if (auto &m = o.it[q]; Rounds::waits(m, o, c.n[0] > 0) || (m.st == Rounds::OUT && m.his)) {
+                  m.p = m.home = at.at({c.n[1], 0, c.n[2]}), m.p.y = m.home.y = Rounds::floorAt(m.p), went = true;
+                  fprintf(stderr, "shove: t %.1f kind %d now at %.1f, %.1f of the truck\n", t, m.kind, c.n[1], c.n[2]);
+                }
+        } else if (c.what == "wedge") {  // buses across the road before and behind the truck
+          c.done = true;
+          const auto &d = rounds.duty[c.n[0] > 0];
+          if (d.ag < 0 || !traffic.ag[d.ag].on || traffic.ag[d.ag].gen != d.gen) continue;
+          const auto &a = traffic.ag[d.ag];
+          for (float x : {-13.f, 13.f}) {
+            const vec3 p = a.p + a.dir * x + vec3{-a.dir.z, 0, a.dir.x} * -2.f;
+            const int e = cars.spawn(VK_BUS, p, atan2f(a.dir.z, a.dir.x) + PI / 2, VM_PARKED, {.5f, .5f, .5f});
+            if (e >= 0) cars.v[e].mission = true;
+          }
+          c.b = t;
+          fprintf(stderr, "wedge: t %.1f at %.0f %.0f\n", t, a.p.x, a.p.z);
         } else if (c.what == "ram") {  // once, as soon as somebody of the crew bends over a bin
           static bool went;
           if (i == (int)(c.a * 60)) went = false;
           const auto &d = rounds.duty[c.n[0] > 0];
+          if (!went && c.n[3] == -2 && d.stop && !d.seen && d.t > 5 && d.t < 13) {
+            went = true, hero.yaw = Life::toYaw(traffic.ag[d.ag].p - hero.p), mcam.yaw = cam.yaw = hero.yaw;
+            fprintf(stderr, "ram: t %.1f he turns to the truck, %.0f m off, %.0f s after it stopped\n", t, len(traffic.ag[d.ag].p - hero.p), d.t);
+          }
+          if (c.n[3] == -2) {
+            c.done = true;
+            continue;
+          }
           if (went || d.ag < 0 || !traffic.ag[d.ag].on || traffic.ag[d.ag].gen != d.gen || (d.man[0].st != Rounds::Man::LIFT && d.man[1].st != Rounds::Man::LIFT)) {
             c.done = true;
             continue;

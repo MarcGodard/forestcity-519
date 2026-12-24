@@ -2823,6 +2823,7 @@ struct Life {
   void release(int i) {
     Npc &n = npc[i];
     n.puppet = false;
+    n.gy = n.p.y;
     n.link = net.find(n.p, 34);
     n.guts = r.f();
     if (n.mode == M_PUPPET) resume(n);

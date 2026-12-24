@@ -9,12 +9,12 @@
 // body is stored on its own, when it has changed, in one ring of bytes; a tick is a table saying where the newest version of each lies. Whatever is far from
 // the player is stored every fourth tick only. Everything in Snap before npc[] and after far[] is kept as it is, so new fields there need nothing here.
 struct Recorder {
-  static const int CAP = 120 * 30, CLUMP = 32, SLOTS = NPC_ALL + BIRD_N + VEH_MAX + DEB_N + RAG_ALL + FAR_N / CLUMP, FAR = 4;
+  static const int CAP = 120 * 30, CLUMP = 32, SLOTS = NPC_ALL + BIRD_N + VEH_MAX + DEB_N + RAG_ALL + HOUSE_N + FAR_N / CLUMP, FAR = 4;
   static const size_t BYTES = 30u << 20, HEAD = offsetof(Snap, npc), TAIL = offsetof(Snap, far) + sizeof(FarS) * FAR_N;
   static_assert(offsetof(Snap, bird) == HEAD + sizeof(NpcS) * NPC_ALL && offsetof(Snap, veh_) == offsetof(Snap, bird) + sizeof(BirdS) * BIRD_N &&
                     offsetof(Snap, deb) == offsetof(Snap, veh_) + sizeof(VehS) * VEH_MAX && offsetof(Snap, rag) == offsetof(Snap, deb) + sizeof(DebS) * DEB_N &&
-                    offsetof(Snap, far) == offsetof(Snap, rag) + sizeof(RagS) * RAG_ALL,
-                "the lists of a Snap must follow each other: npc, bird, veh_, deb, rag, far");
+                    offsetof(Snap, house) == offsetof(Snap, rag) + sizeof(RagS) * RAG_ALL && offsetof(Snap, far) == offsetof(Snap, house) + sizeof(HouseS) * HOUSE_N,
+                "the lists of a Snap must follow each other: npc, bird, veh_, deb, rag, house, far");
   struct Tick {
     uint64_t from;
     uint32_t head;
@@ -40,6 +40,7 @@ struct Recorder {
     run(offsetof(Snap, veh_), sizeof(VehS), VEH_MAX);
     run(offsetof(Snap, deb), sizeof(DebS), DEB_N);
     run(offsetof(Snap, rag), sizeof(RagS), RAG_ALL);
+    run(offsetof(Snap, house), sizeof(HouseS), HOUSE_N);
     run(offsetof(Snap, far), sizeof(FarS) * CLUMP, FAR_N / CLUMP);
   }
   static bool away(const Snap &s, int k, int i) {

@@ -5032,6 +5032,16 @@ enum PoseKind {
   PK_FALLEN,
   PK_ENTER
 };  // NpcS::pose. RAGDOLL: a = index into Snap::rag
+struct BinS {
+  vec3 p;
+  float yaw = 0, tilt = 0;
+  int kind = -1;
+};  // something put out for collection: kind as Refuse in collection.h, -1 nothing
+struct HouseS {
+  uint32_t id = 0;
+  BinS it[6];
+};  // what stands before one house; id 0: no house
+static const int HOUSE_N = 40;
 struct Snap {
   float t = 0, hour = 17, rail = 17;  // rail: the hour trains go by, see Env
   Skel sk;
@@ -5046,6 +5056,7 @@ struct Snap {
   VehS veh_[VEH_MAX];
   DebS deb[DEB_N];
   RagS rag[RAG_ALL];
+  HouseS house[HOUSE_N];
   FarS far[FAR_N];
   LawS law;
 };
@@ -5091,6 +5102,13 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
       z.petYaw = lerpAng(x.petYaw, y.petYaw, k);
       z.petPh = lerp(x.petPh, y.petPh, k);
     }
+  }
+  for (int i = 0; i < HOUSE_N; i++) {
+    const HouseS &x = a.house[i], &y = b.house[i];
+    o.house[i] = n.house[i];
+    if (!x.id || x.id != y.id) continue;
+    for (int k = 0; k < 6; k++)
+      if (const BinS &p = x.it[k], &q = y.it[k]; p.kind >= 0 && q.kind >= 0 && len(p.p - q.p) < 3) o.house[i].it[k].p = lerp(p.p, q.p, t), o.house[i].it[k].tilt = lerp(p.tilt, q.tilt, t);
   }
   for (int i = 0; i < FAR_N; i++) {
     const FarS &x = a.far[i], &y = b.far[i];

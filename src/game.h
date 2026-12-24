@@ -305,6 +305,7 @@ struct Game {
     net.write(cur);
     life.write(cur);
     wild.write(cur);
+    rounds.write(cur);
     police.write(cur);
     recd.push(cur);
     fx.step(cur, DT);
