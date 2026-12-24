@@ -511,7 +511,7 @@
         r.name % 4 || r.core() ? line(0, .18f, Y_) : (line(-.14f, .11f, Y_), line(.14f, .11f, Y_));  // most have one broad line; the same all along a street
       if (r.twin) line(-r.hw + .25f, .12f, Y_);  // against the traffic coming the other way
       const bool fast = r.town() && r.spd > 16 && r.fwd + r.back >= (r.twin ? 2 : 4);  // a wide road at 60 km/h has the white line along its kerb too
-      if (r.rank < 2 || fast || (!r.town() && (r.rank < 3 || r.spd > 16))) {
+      if (r.rank < 2 || fast || (!r.town() && (r.rank <= 3 || r.spd > 16))) {
         const float o = r.hw - (fast ? .68f : .5f);
         line(o, .12f, W_), r.twin ? void() : line(-o, .12f, r.back ? W_ : Y_);
       }
