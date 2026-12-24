@@ -154,6 +154,9 @@ in the street say (`src/street_talk.inc`). Also named: the Ridout Tavern (King a
 caption of 1966), Olive Garden (place unknown), Old Victoria Hospital (South Street, 1899, closed
 2013, main building torn down 2015, bell tower; with respect, no ghosts and no jokes on patients), an ice
 cream place at Highbury and Kilally (Shaw's, nothing found about that one).
+Labatt Park (stands and field are in the game): baseball since May 1877, called the oldest ground in
+steady use in the world, Tecumseh Park until about 1937. Enough known to build: a game on a summer
+evening, a home run to hit, an old time match in the clothes of 1877 on an old London night.
 
 4. Sports to play at the real courts (before the screens by the owner's wish, 2026-12-24): hoops
    first (one ball, one player, no rules to explain), then tennis against somebody of the game,
