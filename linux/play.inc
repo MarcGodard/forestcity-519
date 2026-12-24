@@ -64,6 +64,8 @@
 //   under=off,speed,kind  puts him in a low car (or that kind) 45 m before the nearest crossing with a wagon coming and drives so that its middle is off metres past his path when he is there, on the pedal all the time; tells how it went (give a span, one per take)
 //   from=ahead,right,up  the picture is taken from there, looking at him (give a span)
 //   stick=right,forward, wheel=turn,seconds  a stick or a steering wheel instead of the keys, -1 to 1; seconds: from side to side in that time. pedals=gas,brake,clutch,handbrake  with either (give spans)
+//   plug=1  plugs in a virtual pad, through the kernel where /dev/uinput lets us; 2 one of Sony's, 0 pulls it out. pad=lx,ly,rx,ry  its sticks, pull=left,right  its triggers, btn=a+rb  its buttons: a b x y lb rb view menu l3 r3 up down left right (give spans)
+//   hints  what the pad is taken to be doing and the line of advice on the screen (give a span)
 //   trace  where he is and what the car does, every bit of it, sixty times a second: two builds that drive alike write the same (give a span)
 //   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 struct Take {
@@ -78,6 +80,18 @@ struct Take {
   };
   std::vector<Cue> cue;
   int put = -1, tree = -1;
+  inline static PlatPad hold;  // the virtual pad as the script holds it now. Stays plugged in from one take to the next
+  inline static bool plugged = false, padded = false;  // padded: there has been one
+  static uint32_t buttons(const std::string &s) {
+    static const char *N[PB_N] = {"a", "b", "x", "y", "lb", "rb", "lt", "rt", "view", "menu", "l3", "r3", "up", "down", "left", "right"};
+    uint32_t o = 0;
+    for (size_t i = 0, j; i <= s.size(); i = j + 1) {
+      j = std::min(s.find('+', i), s.size());
+      for (int b = 0; b < PB_N; b++)
+        if (s.substr(i, j - i) == N[b]) o |= 1u << b;
+    }
+    return o;
+  }
   static int key(const std::string &s) {
     static const std::pair<const char *, int> k[] = {
         {"w", K_UP},   {"s", K_DOWN},  {"a", K_LEFT}, {"d", K_RIGHT},     {"space", K_OLLIE}, {"j", K_KICK}, {"k", K_HEEL}, {"l", K_SHOVE},
@@ -104,14 +118,14 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "trace" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "trace" && c.what != "hints" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
           if (k < 0) fprintf(stderr, "play: no key in %s\n", w);
           else c.keys.push_back(k);
         }
-      if (!c.span && !c.keys.empty()) c.b = c.a + .1f;
+      if (!c.span && (!c.keys.empty() || c.what == "btn" || c.what == "pull" || c.what == "pad")) c.b = c.a + .1f;
       cue.push_back(c);
     }
   }
@@ -935,11 +949,27 @@ struct Take {
       Input &in = game.in;
       bool want[K_COUNT] = {};
       in.still();
+      const bool sony = hold.sony;
+      hold = PlatPad(), hold.sony = sony;
       std::vector<const Cue *> marks;
       const Cue *from = nullptr;
       for (Cue &c : cue) {
         if (t < c.a - 1e-4f || (c.done && t >= c.b)) continue;
-        if (c.what == "cruise") {
+        if (c.what == "pad") {
+          hold.lx = c.n[0], hold.ly = c.n[1], hold.rx = c.n[2], hold.ry = c.n[3];
+        } else if (c.what == "pull") {
+          hold.lt = c.n[0], hold.rt = c.n[1];
+        } else if (c.what == "btn") {
+          hold.down |= buttons(c.text);
+        } else if (c.what == "plug" && !c.done) {
+          plugged = c.n[0] > 0, hold.sony = c.n[0] > 1;
+          PlatPad one;
+          bool can = platPadTest(plugged ? &hold : nullptr);
+          for (int k = 0; can && plugged && k < 300 && !platPads(&one, 1); k++) usleep(10000);  // the system takes a moment to let us read it
+          fprintf(stderr, "plug: %s\n", !can ? "no virtual device here (/dev/uinput)" : !plugged ? "pulled out" : *one.name ? one.name : platPadNote());
+        } else if (c.what == "hints") {
+          if (i % 30 == 0) fprintf(stderr, "hints t %.1f ctx %d pad %d %s | %s\n", t, pads.at.ctx, pads.on, game.mode == Game::PLAY ? "play" : game.mode == Game::PAUSE ? "pause" : "other", gDash.tipT > 0 ? gDash.tip.c_str() : "");
+        } else if (c.what == "cruise") {
           static int l = -1;
           static float s = 0;
           if (!c.done) l = gMap.nearest(hero.p, &s, yawDir(hero.yaw), false, 60);
@@ -1486,11 +1516,18 @@ struct Take {
           in.mx += c.n[0] / 60;
           in.my += c.n[1] / 60;
         } else if (!c.keys.empty())
-          for (int k : c.keys) want[k] = true;
+          for (int k : c.keys) want[k] = true, pads.keys();
         else if (!c.done)
           act(c);
         c.done = true;
       }
+      if (plugged) platPadTest(&hold);
+      if (padded || plugged) {
+        const Input was = in;
+        game.feed(want, 1 / 60.f, true);
+        if (!in.pad) in = was;
+      }
+      padded |= plugged;
       for (int k = 0; k < K_COUNT; k++) {
         in.hit[k] = want[k] && !in.down[k];
         in.down[k] = want[k];

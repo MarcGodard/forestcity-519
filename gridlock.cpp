@@ -121,6 +121,8 @@
 #include "src/police.h"
 #include "src/skating.h"
 #include "src/edge.h"
+#include "src/plat_pad.h"
+#include "src/pads.h"
 #include "src/player.h"
 #include "src/wildlife.h"
 #include "src/replay.h"

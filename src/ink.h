@@ -878,8 +878,71 @@ struct Ink {
         if (c >= 'A' && c <= 'Z') c = label[c - 'A'];
     return k;
   }  // label: what the letter keys of this keyboard have printed on them (90_main asks the system)
-  float keyW(const std::string &k, float s) const { return std::max(s * 1.72f, width(FN_CAPS, s, mark(k)) + s * .95f); }
+  float keyW(const std::string &k, float s) const {
+    if (const auto o = padCaps(k); !o.empty()) return capsW(o, s);
+    return std::max(s * 1.72f, width(FN_CAPS, s, mark(k)) + s * .95f);
+  }
+  // With a pad in his hands its buttons stand where the keys would.
+  static std::vector<Pads::Cap> padCaps(const std::string &l) { return pads.on ? pads.caps(l) : std::vector<Pads::Cap>(); }
+  static const char *capName(int b) {
+    static const char *X[] = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "VIEW", "MENU", "LS", "RS"}, *S[] = {"", "", "", "", "L1", "R1", "L2", "R2", "SHARE", "OPTIONS", "L3", "R3"};
+    return b > PB_R3 ? "" : (pads.sony ? S : X)[b];
+  }
+  float capW(const Pads::Cap &q, float s) const { return q.b >= PB_LB && q.b <= PB_MENU ? std::max(s * 2.1f, width(FN_CAPS, s * .86f, capName(q.b)) + s * .95f) : s * (q.b < PB_LB || q.b == PB_L3 || q.b == PB_R3 ? 1.72f : 1.95f); }
+  float padCap(float x, float y, const Pads::Cap &q, float s, unsigned face) {
+    const float w = capW(q, s), cx = x + w * .5f, r = s * .86f;
+    const vec4 dark = C(0x26242c), pale = C(face), dim_ = C(0x8b8678);
+    auto tip = [&](float a, float from, float half, vec4 c) {  // a small triangle that points along a
+      const vec2 d{cosf(a), sinf(a)}, n{-d.y, d.x}, m{cx, y};
+      poly({m + d * (from + half * 1.1f), m + d * from + n * half, m + d * from - n * half}, c);
+    };
+    static const float WAY[4] = {-PI / 2, PI / 2, PI, 0};
+    if (q.b < PB_LB) {
+      static const unsigned X[] = {0x5fc34a, 0xe2483a, 0x3f86e0, 0xf0b92a}, S[] = {0x8fb0f0, 0xf0706a, 0xe88ac0, 0x58c8a8};
+      disc(cx, y, r, dark, s * .10f, pale);
+      const vec4 c = C((pads.sony ? S : X)[q.b]);
+      const float k = r * .46f, t = s * .15f;
+      if (!pads.sony) text(FN_CAPS, s * .98f, cx, y, c, capName(q.b), 0);
+      else if (q.b == PB_A) line({cx - k, y - k}, {cx + k, y + k}, t, c), line({cx - k, y + k}, {cx + k, y - k}, t, c);
+      else if (q.b == PB_B) ring(cx, y, k * 1.12f, t, c);
+      else if (q.b == PB_X) box(cx - k, y - k, 2 * k, 2 * k, 0, {0, 0, 0, 0}, {0, 0, 0, -1}, t, c);
+      else {
+        const vec2 a{cx, y - k * 1.2f}, b{cx + k * 1.15f, y + k * .75f}, e{cx - k * 1.15f, y + k * .75f};
+        line(a, b, t, c), line(b, e, t, c), line(e, a, t, c);
+      }
+    } else if (q.b <= PB_MENU) {
+      const float h = s * 1.5f;
+      box(x, y - h * .5f, w, h, q.b == PB_LT || q.b == PB_RT ? s * .62f : s * .34f, dark, {0, 0, 0, -1}, s * .10f, pale);
+      text(FN_CAPS, s * .86f, cx, y, pale, capName(q.b), 0);
+    } else if (q.b <= PB_R3) {
+      disc(cx, y, r, pale);
+      text(FN_CAPS, s * .8f, cx, y, dark, capName(q.b), 0);
+    } else if (q.b < PB_N) {  // the cross, one arm lit
+      const float a = s * .86f, t = s * .56f;
+      box(cx - a, y - t * .5f, 2 * a, t, s * .1f, dim_), box(cx - t * .5f, y - a, t, 2 * a, s * .1f, dim_);
+      const int i = q.b - PB_UP;
+      const vec2 d{cosf(WAY[i]), sinf(WAY[i])}, m{cx + d.x * a * .62f, y + d.y * a * .62f};
+      box(m.x - s * .32f, m.y - s * .32f, s * .64f, s * .64f, s * .1f, C(CAB));
+    } else {
+      disc(cx, y, s * .58f, dark, s * .10f, pale);
+      text(FN_CAPS, s * .72f, cx, y, pale, q.b == Pads::STICK_L ? "L" : "R", 0);
+      for (int i = 0; i < 4; i++)
+        if (q.dirs >> i & 1) tip(WAY[i], s * .68f, s * .26f, pale);
+    }
+    return w;
+  }
+  float capsW(const std::vector<Pads::Cap> &l, float s) const {
+    float w = -s * .22f;
+    for (auto &q : l) w += capW(q, s) + s * .22f;
+    return std::max(0.f, w);
+  }
+  float caps(float x, float y, const std::vector<Pads::Cap> &l, float s, unsigned face) {
+    const float x0 = x;
+    for (auto &q : l) x += padCap(x, y, q, s, face) + s * .22f;
+    return std::max(0.f, x - x0 - s * .22f);
+  }
   float key(float x, float y, const std::string &k, float s = 13, unsigned face = PAPER) {
+    if (const auto o = padCaps(k); !o.empty()) return caps(x, y, o, s, face);
     float w = keyW(k, s), h = s * 1.62f;
     box(x, y - h * .5f + s * .16f, w, h, s * .34f, C(0x6e6757));
     box(x, y - h * .5f, w, h, s * .34f, C(face), {0, 0, 0, -1}, s * .07f, C(0xffffff));
@@ -887,6 +950,7 @@ struct Ink {
     return w;
   }  // a keycap; returns its width
   float keysW(const std::string &l, float s) const {
+    if (const auto o = padCaps(l); !o.empty()) return capsW(o, s);
     float w = 0;
     std::string k;
     for (char c : l + " ") {
@@ -899,6 +963,7 @@ struct Ink {
     return w - s * .22f;
   }
   float keys(float x, float y, const std::string &l, float s = 13, unsigned face = PAPER) {
+    if (const auto o = padCaps(l); !o.empty()) return caps(x, y, o, s, face);
     float x0 = x;
     std::string k;
     for (char c : l + " ") {

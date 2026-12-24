@@ -33,6 +33,11 @@ static double now() {
   return (double)mach_absolute_time() * tb.numer / tb.denom * 1e-9;
 }
 
+// Controllers are not read on the Mac yet: GameController through the runtime comes here.
+int platPads(PlatPad *, int) { return 0; }
+const char *platPadNote() { return ""; }
+bool platPadTest(const PlatPad *) { return false; }
+
 struct Window {
   id app = nullptr, win = nullptr, view = nullptr, ctx = nullptr;
   Held held;
@@ -290,6 +295,7 @@ struct Window {
     if (move && grabbed) {
       in.mx += (float)msg<double>(ev, "deltaX");
       in.my += (float)msg<double>(ev, "deltaY");
+      pads.mouse((float)(fabs(msg<double>(ev, "deltaX")) + fabs(msg<double>(ev, "deltaY"))));
       return false;
     }
     if (msg<id>(ev, "window") != win || !msg<signed char>(app, "isActive")) return false;
@@ -355,6 +361,7 @@ struct Window {
     const double t0 = now();
     const float dt = pace.step(t0);
     place();
+    if (held.pad(dt, active())) touched = t0;
     game.frame(dt, 0, pw, ph, scale * R.scale);
     if (!R.dozing) pace.cost((float)(now() - t0) * 1000, R.gpuMs), pace.tell(!front.sharp);
     show();

@@ -152,6 +152,29 @@ static const KeySheet &keySheet(int g) {
   return S[g];
 }
 
+// The same list for whoever holds a pad: without what a pad has no button for.
+static KeySheet keySheetNow(int g) {
+  KeySheet k = keySheet(g);
+  if (!pads.on) return k;
+  const int as0 = pads.as;
+  pads.as = g;
+  auto thin = [](std::vector<KeyRow> &r) {
+    std::vector<KeyRow> o;
+    for (auto &q : r)
+      if (!pads.caps(q.k).empty()) o.push_back(q);
+    r = o;
+  };
+  std::vector<KeyGroup> all;
+  for (auto &q : k.all) {
+    pads.asAir = strstr(q.name, "AIR"), pads.asPlane = !strcmp(q.name, "PLANE");
+    thin(q.row);
+    if (!q.row.empty()) all.push_back(q);
+  }
+  k.all = all;
+  pads.as = as0;
+  return k;
+}
+
 struct Hud {
   typedef Ink::Fx Fx;
   bool help = false;
@@ -333,6 +356,7 @@ struct Hud {
     float w = wide(last) - gap;
     std::vector<KeyRow> show;
     for (auto &r : row) {
+      if (pads.on && pads.caps(r.k).empty()) continue;
       float q = wide(r);
       if (w + q > room - 28) break;
       w += q;
@@ -351,7 +375,9 @@ struct Hud {
   }
   // Fills a box with a mode's keys in columns; returns the height used.
   static float list(int g, float x, float y, float w, float h, float z = 16, bool draw = true) {
-    const KeySheet &k = keySheet(g);
+    const KeySheet k = keySheetNow(g);
+    const int as0 = pads.as;
+    pads.as = g;
     const float rh = z * 1.5f, hh = z * 1.75f;
     size_t rows = 0;
     for (auto &q : k.all) rows += q.row.size();
@@ -362,6 +388,7 @@ struct Hud {
     for (auto &q : k.all) total += hh + q.row.size() * rh + 8;
     float want = total / cols + rh;
     for (auto &q : k.all) {
+      pads.asAir = strstr(q.name, "AIR"), pads.asPlane = !strcmp(q.name, "PLANE");
       float need = hh + q.row.size() * rh;
       if (Y > y && col < cols - 1 && (Y + need * .62f > y + want || Y + need > y + h)) {
         col++;
@@ -378,13 +405,14 @@ struct Hud {
       for (auto &r : q.row) {
         if (draw) {
           ink.keys(X, Y + rh * .42f, r.k, z * .74f);
-          ink.fit(FN_BODY, z, X + kw + 10, Y + rh * .42f, C(Ink::PAPER), r.d, cw - kw - 26);
+          ink.fit(FN_BODY, z, X + kw + 10, Y + rh * .42f, C(Ink::PAPER), pads.on && strstr(r.d, ", W S balance") ? "Manual, stick balances" : r.d, cw - kw - 26);
         }
         Y += rh;
       }
       Y += 8;
       low = std::max(low, Y);
     }
+    pads.as = as0;
     return low - y;
   }
   void sheet(int g, float a) {  // the panel behind TAB

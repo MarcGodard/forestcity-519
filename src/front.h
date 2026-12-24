@@ -82,6 +82,7 @@ struct Front {
   void point(float x, float y) {
     vec2 q{x * ink.H * ink.pw / std::max(1, ink.ph), y * ink.H};
     if (len(q - mouse) > .3f) {
+      pads.mouse(len(q - mouse));
       mouse = q;
       moved = true;
     }
@@ -374,7 +375,8 @@ struct Front {
         chart.look = {hero.p.x, hero.p.z};
         chart.cur = {ink.W * .5f, ink.H * .5f};
       }
-      vec2 m{(float)(in.down[K_RIGHT] - in.down[K_LEFT]), (float)(in.down[K_DOWN] - in.down[K_UP])};
+      const vec2 m{in.across(), -in.along()};
+      if (in.pad) chart.cur = {ink.W * .5f, ink.H * .5f};
       int s = chart.steer(dt, m, (float)(in.down[K_ACT] - in.down[K_Q]), wh, mouse, mv, press, ck, in.hit[K_OK] || in.hit[K_OLLIE]);
       if (s) snd.play(SX_CLICK, .5f, 0, s == 1 ? 1.2f : .8f);
       estate.point(chart.view().back(chart.cur), chart.mag);
@@ -759,6 +761,7 @@ struct Front {
   void draw(const Snap &s, float dt) {
     const float W_ = ink.W, H = ink.H;
     spots.clear();
+    if (pads.saidT > 0 || *platPadNote()) ink.fit(FN_BODY, 16, W_ - 30, 22, C(Ink::PAPER, .9f), pads.saidT > 0 ? pads.said : platPadNote(), W_ * .8f, 1, Hud::ol(1.6f));
     if (page == CHART) {
       chart.leave = settle ? "Keep the flat" : "Back";
       chart.big(s, dt);

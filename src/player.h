@@ -1881,7 +1881,9 @@ struct Player {
       if (sim.on && sim.manual && !flies(c.kind)) sim.shift += (in.hit[K_MANUAL] ? 1 : 0) - (in.hit[K_X] ? 1 : 0);
       if (sim.on && !flies(c.kind)) sim.feet(k, v, dt, in);
       if (flies(c.kind) && sinceMode < 14)
-        gDash.hint(c.kind == VK_HELI ? "SPACE climbs, SHIFT sinks. W and S tilt it forward and back, A and D turn. Let the rotor get up to speed first."
+        gDash.hint(pads.on ? c.kind == VK_HELI ? "The right trigger climbs, the left one sinks. The left stick tilts it and turns. Let the rotor get up to speed first."
+                                               : "The right trigger opens the throttle, the left one closes it and brakes. Above 100 km/h pull the left stick back to climb; to the side it banks."
+                   : c.kind == VK_HELI ? "SPACE climbs, SHIFT sinks. W and S tilt it forward and back, A and D turn. Let the rotor get up to speed first."
                                      : "W opens the throttle, S closes it and brakes. Above 100 km/h pull up with SPACE; SHIFT pushes the nose down, A and D bank.", .2f);
     }
     c.in = two ? bikeCtl(in, c) : k;

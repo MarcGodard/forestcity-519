@@ -65,6 +65,7 @@ struct Window {
     if (e.type == PE_LOOK && grabbed) {
       in.mx += e.x;
       in.my += e.y;
+      pads.mouse(fabsf(e.x) + fabsf(e.y));
     }
     const bool button = e.type == PE_BUTTON, left = button && e.code == 1;
     if (game.mode == Game::TITLE || game.mode == Game::PAUSE) {
@@ -109,6 +110,7 @@ struct Window {
     const double t0 = now();
     const float dt = pace.step(t0);
     place();
+    if (held.pad(dt, platActive())) touched = t0;
     game.frame(dt, 0, pw, ph, scale * R.scale);
     if (!R.dozing) pace.cost((float)(now() - t0) * 1000, R.gpuMs), pace.tell(!front.sharp);
     show();
