@@ -1523,7 +1523,7 @@ struct ModeCam {
       }
       D = (bike ? 3.3f : fitted ? 3.35f + CUT[vs->kind].half.x * 1.25f : 3.0f + big * 1.25f) * (mode == 1 ? 1.65f : 1);
       if (big > 3.5f) D += (big - 3.5f) * .6f;
-      if (vs->kind == VK_TANK) D += 2.6f;  // over the turret
+      if (armoured(vs->kind)) D += vs->kind == VK_LAV ? 1.8f : 2.6f;  // over the turret
       if (flies(vs->kind)) D += 5.5f;
       wantFov = 1.04f + .16f * smooth(4, 19, sp) + .20f * smooth(16, 48, sp);  // speed is felt at the edges of the picture, in town too
       D *= 1 - .10f * smooth(8, 48, sp);
@@ -1972,7 +1972,7 @@ struct Moments {
   static std::string money(long v) { return "$" + commas(v); }
   static std::string a_(int kind) {
     static const char *n[VK_N] = {"A CAB", "A SEDAN", "A COMPACT", "A SPORTS CAR", "A MUSCLE CAR", "AN SUV",    "A LIMO",   "A POLICE CAR",
-                                  "A VAN", "A TRUCK", "A BUS",     "A TANK", "A HELICOPTER", "A PLANE", "A MOTORCYCLE", "A CHOPPER",    "A SCOOTER", "A BICYCLE"};
+                                  "A VAN", "A TRUCK", "A BUS",     "A TANK", "A HELICOPTER", "A PLANE", "A MOTORCYCLE", "A CHOPPER",    "A SCOOTER", "A BICYCLE", "A LAV"};
     return n[kind];
   }
   void close() {

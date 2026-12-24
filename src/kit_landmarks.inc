@@ -1754,6 +1754,8 @@
       if (s == "helipad") townHelipad(X, k, fine);
       if (s == "board") townBoard(X, k, fine);
       if (s == "entrance") townEntrance(X, k, fine);
+      if (s == "gate") townGate(X, k, fine);
+      if (s == "watertower") townWaterTower(X, k, fine);
       raise(from, k.has("up") ? k.num("up", 0) : gTown.lift(q.p.x, q.p.y));  // up: of the building it belongs to
     }
   }

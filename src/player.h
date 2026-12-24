@@ -543,8 +543,12 @@ struct Player {
       p.z = p0.z;
       hv = {0, 0, 0};
     }
-    p.x = clampf(p.x, MAP_X0 - 5.4f, MAP_X1 - 3);
-    p.z = clampf(p.z, MAP_Z0 - 3.4f, MAP_Z1 + 3.4f);
+    if (gTown.on)
+      holdEdge(p, p0, EdgeAt::END - 3);
+    else {
+      p.x = clampf(p.x, MAP_X0 - 5.4f, MAP_X1 - 3);
+      p.z = clampf(p.z, MAP_Z0 - 3.4f, MAP_Z1 + 3.4f);
+    }
     for (auto &q : life.npc)
       if (q.on) {
         vec3 d = flat(p - q.p);
@@ -1118,7 +1122,7 @@ struct Player {
   void softSpot(int i, vec3 at, vec3 d) {
     Vehicle &c = cars.v[i];
     const VehSpec &s = c.s();
-    if (s.cls != VC_CAR || c.wrecked) return;
+    if (s.cls != VC_CAR || c.wrecked || armoured(c.kind)) return;
     for (int w = 0; w < 4; w++) {
       const vec3 h = c.at(wheelHub(c.kind, w, .4f, nullptr)) - at;
       if (len(h - d * clampf(dot(h, d), 0, .5f)) < s.wheelR * .95f) {
@@ -1136,7 +1140,7 @@ struct Player {
 
   // One bullet from anybody's gun. by is a DriverKind (0 the player), self the pedestrian who fired it, or -1. Returns how far it went.
   // Goes past people on the shooter's own side, who know to keep out of the line of fire.
-  float bullet(vec3 o, vec3 d, float range, float dmg, int by, int self) {
+  float bullet(vec3 o, vec3 d, float range, float dmg, int by, int self, int *struck = nullptr) {  // struck: the vehicle it went into, or -1
     int sol = -1, car = -1, npc = -1;
     float t = W.sight(o, d, range, true);
     t = std::min(t, W.ray(o, d, t, true, &sol));
@@ -1168,6 +1172,7 @@ struct Player {
       hero.hurt(dmg * .3f);
       shake = std::max(shake, .25f);
     }
+    if (struck) *struck = car;
     vec3 at = o + d * t;
     float L = std::max(1.f, t);
     fx.add(o + d * .6f, d * 260, std::min(L / 260, .3f), .0045f, .003f, {8, 6, 3}, .9f, Fx::SPARK, 0);
@@ -1748,18 +1753,19 @@ struct Player {
 
   // ---- the tank's gun: goes where the camera looks as fast as it can, left mouse fires ----
   void gunner(Vehicle &c, const Input &in, float dt) {
-    const vec3 ring = c.at(TANK_RING + vec3{0, TANK_GUN.y, 0}), f = norm(hero.look);
+    const bool light = c.kind == VK_LAV;  // 25 mm, 200 rounds a minute, instead of a shell now and then
+    const vec3 RING = light ? LAV_RING : TANK_RING, GUN = light ? LAV_GUN : TANK_GUN, ring = c.at(RING + vec3{0, GUN.y, 0}), f = norm(hero.look);
     float far_ = std::min(W.ray(camEye, f, 260, true), carsRay(camEye, f, 260, nullptr, c.id));
     if (f.y < -.01f) far_ = std::min(far_, landRay(camEye, f, far_));
     if (const vec3 h = police.heli.p - camEye; police.heli.on && !police.heli.down && dot(h, f) > 5 && len(h - f * dot(h, f)) < 7) far_ = std::min(far_, dot(h, f));  // near enough in the sight: the gun goes for it
     const vec3 want = c.local(camEye + f * std::max(far_, 14.f)) - c.local(ring), at{want.x, want.y, want.z};
-    const float turn = clampf(wrapPi(atan2f(at.z, at.x) - c.aim), -1.1f * dt, 1.1f * dt), rise = clampf(atan2f(at.y, len(vec2{at.x, at.z})), -.17f, 1.1f);  // steeper than the real one, or no helicopter would be in reach
+    const float turn = clampf(wrapPi(atan2f(at.z, at.x) - c.aim), -1.1f * dt, 1.1f * dt), rise = clampf(atan2f(at.y, len(vec2{at.x, at.z})), light ? -.14f : -.17f, 1.1f);  // steeper than the real one, or no helicopter would be in reach
     c.aim = wrapPi(c.aim + turn);
     c.tilt += clampf(rise - c.tilt, -.5f * dt, .5f * dt);
-    c.recoil = damp(c.recoil, 0, 5, dt);
+    c.recoil = damp(c.recoil, 0, light ? 18 : 5, dt);
     c.loadT = std::max(0.f, c.loadT - dt);
     const quat q = qmul(qaxis({0, 1, 0}, -c.aim), qaxis({0, 0, 1}, c.tilt));
-    const vec3 d = c.dir(qrot(q, {1, 0, 0})), m = c.at(TANK_RING + qrot(qaxis({0, 1, 0}, -c.aim), TANK_GUN) + qrot(q, {TANK_BARREL, 0, 0}));
+    const vec3 d = c.dir(qrot(q, {1, 0, 0})), m = c.at(RING + qrot(qaxis({0, 1, 0}, -c.aim), GUN) + qrot(q, {light ? LAV_BARREL : TANK_BARREL, 0, 0}));
     float t = std::min(W.ray(m, d, 300, true), carsRay(m, d, 300, nullptr, c.id));
     t = std::min(t, landRay(m, d, t));
     auto &air = police.heli;
@@ -1768,6 +1774,28 @@ struct Player {
     if (bird) t = up;
     aimAt = m + d * t;
     aimDir = d;
+    if (light) {
+      if (!in.down[K_FIRE] || c.loadT > 0 || hero.dead || wire > 0) return;
+      c.loadT = .30f;
+      c.recoil = 1;
+      snd.play(SX_SHOT, .9f, 0, .62f);
+      fx.flash(m, d);
+      fx.smoke(m + d * .3f, d * 2.f + vec3{0, .4f, 0}, .28f, .22f, .8f);
+      gEvents.push(EV_SHOT, m, 1, -1, 0);
+      shake = std::max(shake, .07f);
+      const vec3 way = norm(d + r.dir() * .0018f);
+      int hit = -1;
+      const float got = bullet(m, way, std::min(300.f, t + 1), .8f, DR_PLAYER, -1, &hit);
+      const vec3 p = m + way * got;
+      if (bird) {
+        air.hp -= .12f, fx.sparks(air.p, way * -3.f, 10);
+      } else if (got < 299) {  // the round bursts: sparks and dust, no crater
+        if (hit >= 0) cars.hurt(hit, p, way, .13f, DR_PLAYER);
+        fx.sparks(p, way * -3.f, 12);
+        fx.dust(p - way * .15f, way * -1.2f + vec3{0, .6f, 0}, .35f);
+      }
+      return;
+    }
     if (!in.hit[K_FIRE] || c.loadT > 0 || hero.dead || wire > 0) return;
     c.loadT = 2.6f;
     c.recoil = 1;
@@ -1851,7 +1879,7 @@ struct Player {
         if (in.hit[K_1 + i]) snd.dialTo(i);
       if (in.hit[K_INDY]) snd.dialTo(5);
       if (in.hit[K_Q]) snd.dialTo(6);
-      if (c.kind == VK_TANK)
+      if (armoured(c.kind))
         gunner(c, in, dt);
       else {
         if (in.hit[K_FIRE]) sim.signal(VL_LEFT);
@@ -2578,9 +2606,9 @@ struct Player {
   }
   // Cross hairs, or brackets round whoever is locked on. Drawn over the finished picture.
   void sight(const View &v, float a = 1) const {
-    if (hero.mode == PM_CAR && hero.veh >= 0 && cars.v[hero.veh].kind == VK_TANK) {  // where the shell would go: a ring that closes as the gun is loaded
+    if (hero.mode == PM_CAR && hero.veh >= 0 && armoured(cars.v[hero.veh].kind)) {  // where the shell would go: a ring that closes as the gun is loaded
       const vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f), d = aimAt - v.eye;
-      const float z = dot(d, f), k = ui.H * .5f / tanf(v.fov * .5f), wait = cars.v[hero.veh].loadT / 2.6f;
+      const float z = dot(d, f), k = ui.H * .5f / tanf(v.fov * .5f), wait = cars.v[hero.veh].kind == VK_LAV ? 0 : cars.v[hero.veh].loadT / 2.6f;
       if (z < 1) return;
       const float x = ui.W * .5f + dot(d, rt) / z * k, y = ui.H * .5f - dot(d, up) / z * k, g = 9 + 22 * wait;
       for (int p = 0; p < 2; p++) {
@@ -2838,6 +2866,7 @@ void Police::go(Actor &n, vec3 to, float sp, float dt, bool face) {
     }
   W.collide(q, .3f, .45f, 1.6f, nn);
   q = outOfCars(q, .3f);
+  holdEdge(q, n.p, EdgeAt::LAW);
   n.v = slower(flat(q - n.p) / dt, 9);
   q.y = n.p.y;
   float g = W.ground(q.x, q.z, n.p.y + .5f).y;
@@ -3392,10 +3421,8 @@ void Police::hear() {
     } else if (e.type == EV_JACK && me) {
       crime(.9f, 1, e.p);
       if (c && c->kind == VK_POLICE) crime(.5f, 2, e.p, true);
-    } else if (e.type == EV_ENTER && me && c && flies(c->kind)) {
-      static uint32_t mine = 0;  // back into the one he came in: nobody minds
-      if (mine != c->gen) raise(1.6f, 2);
-      mine = c->gen;
+    } else if (e.type == EV_ENTER && me && c && (flies(c->kind) || c->kind == VK_LAV)) {
+      if (e.mag == 2) c->kind == VK_LAV ? raise(3.2f, 4), gDash.hint("This belongs to the army. The army has noticed.", 6) : raise(1.6f, 2);  // 2: a theft. Back into one he has stolen before: nobody minds
     }
     else if (e.type == EV_ENTER && me && c && c->kind == VK_POLICE && !c->stolen)
       crime(.5f, 2, e.p);
@@ -4426,6 +4453,7 @@ void Police::fly(float dt) {
 // ---- tyres ----
 void Police::puncture(int car, int w) {
   Vehicle &c = cars.v[car];
+  if (armoured(c.kind)) return;  // tracks, or tyres that run flat
   if (holesGen[car] != c.gen) {
     holesGen[car] = c.gen;
     holes[car] = 0;

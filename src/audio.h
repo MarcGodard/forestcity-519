@@ -1973,7 +1973,8 @@ static const MotorSpec MOTOR[VK_N] = {
     {2,  {0, .4375f}, 0,   .20f, 820,  5600, 8.8f,  .66f,  240,   1250, 900,  3100,
      74, 1.2f,        180, .40f, .16f, 2300, .006f, 11.2f, .045f, 2.6f, 1.45f},  // chopper: potato, potato
     {2, {0, .5f}, 0, .05f, 1300, 8200, 2.7f, .70f, 520, 2300, 1700, 4600, 310, .5f, 540, .50f, .30f, 3100, .040f, 5.3f, .020f, 2.6f, 1.00f},
-    {0, {}, 0, 0, 0, 1, 1, 0, 100, 100, 100, 100, 100, 0, 100, 0, 0, 100, 0, 1, 0, 1, 0}};
+    {0, {}, 0, 0, 0, 1, 1, 0, 100, 100, 100, 100, 100, 0, 100, 0, 0, 100, 0, 1, 0, 1, 0},
+    {6, {0, .1667f, .3333f, .5f, .6667f, .8333f}, 0, .10f, 640, 2300, 12.0f, .46f, 125, 480, 400, 1250, 62, 1.5f, 140, .40f, .55f, 1300, .040f, 19.1f, .006f, 1.4f, 1.45f}};  // LAV: one big turbo diesel, a long way down
 struct Motor {
   enum { CAP = 1024 };
   float ph = 0, carry[2] = {}, p1[2] = {}, p2[2] = {}, ret[2] = {}, line[2][CAP] = {}, tilt[8] = {}, env = 0, kn = 0, s1 = 0, s2 = 0, dc = 0, walk = 0, wob = 0;
@@ -2066,7 +2067,7 @@ static const HornSpec HORN[VK_N] = {{{404, 511, 0, 0}, 2300, 90, .9f},       {{3
                                     {{440, 554, 659, 0}, 2600, 110, .85f},   {{311, 392, 0, 0}, 2300, 90, 1},     {{330, 415, 0, 0}, 2000, 90, .95f},
                                     {{294, 370, 440, 0}, 1900, 60, .9f},     {{392, 494, 0, 0}, 2400, 100, .95f}, {{370, 466, 0, 0}, 2000, 90, .85f},
                                     {{147, 185, 220, 294}, 1500, 16, 1.25f}, {{233, 294, 0, 0}, 1500, 30, 1.1f},  {{116, 147, 0, 0}, 1200, 16, 1.2f}, {}, {}, {{523, 0, 0, 0}, 3000, 130, .6f},
-                                    {{415, 0, 0, 0}, 2200, 100, .8f},        {{622, 0, 0, 0}, 3400, 140, .5f},    {{2480, 0, 0, 0}, 9000, 400, 0}};
+                                    {{415, 0, 0, 0}, 2200, 100, .8f},        {{622, 0, 0, 0}, 3400, 140, .5f},    {{2480, 0, 0, 0}, 9000, 400, 0}, {{185, 233, 0, 0}, 1500, 20, 1.15f}};
 
 // What the audio thread is told about one vehicle, every frame.
 struct RideIn {
@@ -2131,7 +2132,7 @@ struct Ride {
     const RideIn t = in.key == key ? in : RideIn{key, in.kind};
     const int kind = std::max(0, std::min((int)VK_N - 1, t.kind));
     const MotorSpec &m = MOTOR[kind];
-    const bool two = VEH[kind].cls != VC_CAR, heavy = kind == VK_TRUCK || kind == VK_BUS || kind == VK_TANK;
+    const bool two = VEH[kind].cls != VC_CAR, heavy = kind == VK_TRUCK || kind == VK_BUS || armoured(kind);
     e(gain, in.key == key ? t.gain : 0, 14);
     e(dop, t.dop, 12);
     float r0 = e(rpm, t.engine ? std::max(t.rpm, m.idle * .92f) : 0, t.own ? 26 : 12), run0 = e(run, t.engine ? 1.f : 0.f, 9),
@@ -4341,6 +4342,7 @@ struct Scene {
   float wall[6] = {60, 60, 60, 60, 60, 60}, street = .8f;  // metres to the facades around the listener; how much of the sky line is closed
   float inside = 0, radio = 0, radioPan = 0, radioDull = 0,
         theme = 0;  // inside: 1 in a shut car. radio: how loud the car's set is from here. theme: the tape as music of the title, from no place at all
+  float fuzz = 0, deep = 0;  // past the border of a city pack: how much of the radio is static, a hum from below
   float slow = 1, tape = 1, master = .85f;  // pitch of the world in slow motion, speed of the music
 };
 struct Post {
@@ -4400,7 +4402,7 @@ struct Mixer {
   Siren siren[3];
   struct Amb {
     float hum = 0, crowd = 0, crowdPan = 0, leaves = 0, water = 0, crickets = 0, wind = 0, fall = 0, rain = 0, roof = 0, steam = 0, steamPan = 0, inside = 0,
-          street = .5f, sub = 0, heli = 0, hydPan = 0, founPan = 0, radio = 0, radioPan = 0, radioDull = 0;
+          street = .5f, sub = 0, fuzz = 0, deep = 0, heli = 0, hydPan = 0, founPan = 0, radio = 0, radioPan = 0, radioDull = 0;
   } am;
   float talk[2] = {}, talkPan[2] = {};
   uint32_t talkKey[2] = {};
@@ -4408,7 +4410,7 @@ struct Mixer {
   Svf fa[16], fb[8], fh[3], ff[3];
   float gust = 0, gustT = 0, bug[3] = {}, bugT[3] = {}, bugG[3] = {}, roll2 = 0, subT = 20, subE = 0, rail = 0, heliT = 70, heliE = 0, heliP = 0, blade = 0,
         tailR = 0, turb = 0, rotG = 0, rotP = 0, rotD = 1, rotN = 0, fireG = 0, fireP = 0, spark = 0, themeG = 0, birdT[3] = {2, 3, 4}, workT = 3, barkT = 25,
-        ferryT = 30, thunT = 20, farT = 12, farE = 0, farP = 0, inL[2] = {}, inR[2] = {}, tuneE = 0, tuneP = 0, rl1[2] = {}, rr1[2] = {}, mGain = 0,
+        ferryT = 30, thunT = 20, farT = 12, farE = 0, farP = 0, inL[2] = {}, inR[2] = {}, tuneE = 0, tuneP = 0, fuzzT = 0, fuzzG = 0, fuzzW = 0, deepP[3] = {}, rl1[2] = {}, rr1[2] = {}, mGain = 0,
         was[2] = {}, gone[2] = {};
   int heard = 0, workKind = 0;
   std::vector<float> echo = std::vector<float>(ECHO, 0.f);
@@ -4875,6 +4877,7 @@ struct Mixer {
         bugG[k] += ((osc(lfo[4 - k] * (1.3f + k) + k * .4f) > -.35f ? 1.f : 0.f) - bugG[k]) * (1 - expf(-3 * dt));
       }
     }
+    const float dp0 = ease(a.deep, in.deep, .7f);
     const float lap = powf(.5f + .5f * osc(lfo[2]), 2) * .7f + powf(.5f + .5f * osc(lfo[3] * .6f + .2f), 3) * .6f;
     if (wt && uni() < a.water * 5 * lap * dt) spawn(SX_DROP, .12f * a.water * uni(), nz() * .8f, .28f + .3f * uni());
     for (int i = 0; i < n; i++) {
@@ -4889,6 +4892,14 @@ struct Mixer {
       r += lo + f1 - f2 + cx * swr;
       if (sub) {
         float s = (fa[2].bp(brown) * .40f + fa[3].bp(brown) * .16f) * R2(whole, am.sub);
+        l += s;
+        r += s;
+      }
+      if (a.deep + dp0 > .001f) {  // two tones that are not quite one, and their octave
+        static const float hz[] = {55, 55.4f, 110.3f}, g_[] = {.5f, .42f, .16f};
+        float s = 0;
+        for (int k = 0; k < 3; k++) deepP[k] += hz[k] / SR, deepP[k] -= floorf(deepP[k]), s += osc(deepP[k]) * g_[k];
+        s *= R2(dp0, a.deep) * .075f;
         l += s;
         r += s;
       }
@@ -5131,6 +5142,15 @@ struct Mixer {
     ease(am.radioPan, in.radioPan, 8);
     ease(am.radioDull, in.radioDull, 6);
     const bool set = am.radio > .001f || r0 > .001f;
+    if (in.fuzz > 0 || am.fuzz > .001f) {  // the station comes and goes, each time for less long
+      ease(am.fuzz, in.fuzz, 4);
+      if ((fuzzT -= n / SR) < 0) {
+        const bool lost = fuzzW < .5f && uni() < .15f + am.fuzz;
+        fuzzW = lost ? .55f + .45f * uni() : .35f * am.fuzz * uni();
+        fuzzT = lost ? .04f + .9f * am.fuzz * uni() : .03f + .8f * (1 - am.fuzz) * uni();
+      }
+    } else
+      fuzzW = fuzzG = am.fuzz = 0;
     float bl[CH], br[CH];
     if (box || (set && st == ST_TAPE)) {
       fm[0].set((themeG > .01f || (st == ST_TAPE && set) ? .72f : sCut) * 14000 + 700, .6f);
@@ -5190,6 +5210,12 @@ struct Mixer {
         float s = (fb[3].bp(nz()) * .5f + .10f * osc(tuneP)) * e;
         l = l * (1 - e) + s;
         r = r * (1 - e) + s;
+      }
+      if (fuzzW + fuzzG > .001f) {
+        fuzzG += (fuzzW - fuzzG) * .01f;
+        const float s = fb[3].bp(nz()) * .22f * fuzzG + (uni() < .0012f * fuzzG ? nz() * .5f : 0);
+        l = l * (1 - fuzzG) + s;
+        r = r * (1 - fuzzG) + s;
       }
       l = fb[1].hp(l);
       r = fb[2].hp(r);
@@ -5808,6 +5834,17 @@ struct Ears {
       o.crowd *= .5f;
     }  // at the wheel the engine and the radio come first
 
+    if (const float d = gTown.outside(eye); d > 0 && !title) {  // past the border the city falls silent, then the radio; engine and wind are left, and what hums under it all
+      const float k = 1 - smooth(20, 280, d);
+      for (float *q : {&o.hum, &o.crowd, &o.birds, &o.pigeons, &o.gulls, &o.crickets, &o.water, &o.subway, &o.works}) *q *= k;
+      o.leaves *= 1 - smooth(120, 460, d);
+      for (float *q : {&o.rain, &o.roof}) *q *= 1 - smooth(150, 420, d);
+      o.fuzz = smooth(110, 300, d) * cold;
+      o.radio *= 1 - smooth(320, 400, d);
+      o.boom *= 1 - smooth(320, 400, d);
+      o.wind += .10f * smooth(150, 400, d) * cold;
+      o.deep = smooth(380, 700, d) * cold;
+    }
     // the board, as it always sounded: speed, ground and grinding
     if (brd && !paused) {
       const bool gr = s.flags & SNF_GROUND;
@@ -5849,7 +5886,7 @@ struct Ears {
         continue;
       }
       const VehS &c = s.veh_[i];
-      const bool big = c.kind == VK_TRUCK || c.kind == VK_BUS || c.kind == VK_TANK;
+      const bool big = c.kind == VK_TRUCK || c.kind == VK_BUS || armoured(c.kind);
       t.d = len(c.p + vec3{0, .8f, 0} - eye);
       const float d = std::max(0.f, t.d - VEH[c.kind].half.x), a = fall(d, big                                           ? 11.f
                                                                            : c.kind == VK_MUSCLE || c.kind == VK_CHOPPER ? 10.f
@@ -5933,7 +5970,7 @@ struct Ears {
         q.dull = 0;
         if (tr[i].shift && VEH[c.kind].cls == VC_CAR && cold > 0) snd.push({SX_SHIFT, -1, .10f + .10f * t.load, r.r(-.15f, .15f), r.r(.8f, .95f), 0, 0, true});
       } else {
-        float d = std::max(0.f, t.d - VEH[c.kind].half.x), big = c.kind == VK_TRUCK || c.kind == VK_BUS || c.kind == VK_TANK ? 11.f
+        float d = std::max(0.f, t.d - VEH[c.kind].half.x), big = c.kind == VK_TRUCK || c.kind == VK_BUS || armoured(c.kind) ? 11.f
                                                                  : c.kind == VK_MUSCLE || c.kind == VK_CHOPPER ? 10.f
                                                                                                                : 7.5f;
         q.gain = (radio && !q.horn ? .55f : .85f) * fall(d, q.horn ? 16.f : big) * smooth(170, 110, d);
@@ -6258,7 +6295,7 @@ struct Ears {
                                                 {ST_MIRROR, ST_CRATE, ST_MIRROR},    {ST_GUTTER, ST_CRATE, ST_GUTTER},    {ST_CRATE, ST_CANDELA, ST_CHATTER},
                                                 {ST_BLUE, ST_MIRROR, ST_BLUE},       {ST_CHATTER, ST_BLUE, ST_CRATE},     {ST_CANDELA, ST_GUTTER, ST_CHATTER},
                                                 {ST_CHATTER, ST_CANDELA, ST_GUTTER}, {ST_BLUE, ST_CHATTER, ST_CANDELA},   {ST_BLUE, ST_CHATTER, ST_CRATE}, {ST_CHATTER, ST_BLUE, ST_CRATE}, {ST_CANDELA, ST_CHATTER, ST_MIRROR}, {ST_MIRROR, ST_GUTTER, ST_CRATE},
-                                                {ST_GUTTER, ST_GUTTER, ST_BLUE},     {ST_CANDELA, ST_MIRROR, ST_CANDELA}, {}};
+                                                {ST_GUTTER, ST_GUTTER, ST_BLUE},     {ST_CANDELA, ST_MIRROR, ST_CANDELA}, {}, {ST_CHATTER, ST_BLUE, ST_CRATE}};
           dialGen[in] = c.gen;
           dial[in] = mute ? (int)ST_OFF : !liveStations().empty() && snd.radio.air.reach ? ST_LIVE + (int)(c.gen % liveStations().size()) : rode ? TASTE[c.kind][c.gen % 3] : (int)ST_MIRROR;
           rode = true;

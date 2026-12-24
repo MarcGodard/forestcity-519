@@ -296,7 +296,7 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
 
 // Shared by every stage that needs light, sky or weather. The Frame block is filled once per frame by Renderer::environment().
 static const char *GLSL_COMMON = R"GLSL(
-layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas; };
+layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas,uEdge,uEdgeK,uHor[8]; };
 #define PACK (uRainP.y>.5)      // a city pack: heights above the sea say nothing there
       // uSeas: snow on the ground, then 1 in summer, in spring, in winter; nothing of these in autumn
 #define uSun uSunT.xyz
@@ -319,17 +319,29 @@ vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yz
 float nsl(vec2 p,float l){return textureLod(uNoise,p,l).r;}
 float lum(vec3 c){return dot(c,vec3(.25,.66,.09));}
 float toSun(vec3 d){ return dot(normalize(d.xz+1e-5),normalize(uSky.xz+1e-5))*.5+.5; }      // 1 towards the sun's side of the horizon, 0 away from it
-vec3 hazeCol(vec3 d){ float az=toSun(d); return mix(uPal[7].rgb,uPal[6].rgb,az*az*az); }
+// Past the border of a city pack, see edge.h. uEdge: the border, x0 z0 x1 z1. uEdgeK, nothing but 0 in the city: x how far the ground may give way, y the sky, z how bright a line is, w how little it rains
+float outOf(vec2 p){ return length(max(max(uEdge.xy-p,p-uEdge.zw),0.)); }
+float gloomAt(vec3 d){ return uEdgeK.y>0.?uEdgeK.y*smoothstep(60.,760.,outOf(uCam.xz+normalize(d).xz*700.))*.998:0.; }      // the sky goes out where it stands over nothing, and stays over the city behind
+#ifdef RAWSKY
+#define LEFT(d) 1.
+#else
+#define LEFT(d) (1.-gloomAt(d))
+#endif
+vec3 hazeCol(vec3 d){ float az=toSun(d); return mix(uPal[7].rgb,uPal[6].rgb,az*az*az)*LEFT(d); }
 vec3 skyCol(vec3 d){
   float h=clamp(d.y,0.,1.), s=max(dot(d,uSky.xyz),0.), az=toSun(d), a3=az*az*az;
   vec3 c=mix(mix(uPal[1].rgb,uPal[0].rgb,a3),mix(uPal[3].rgb,uPal[2].rgb,a3*az),smoothstep(0.,.26,h)); c=mix(c,uPal[4].rgb,smoothstep(.12,.80,h));
-  return c+uPal[5].rgb*(pow(s,7.)*.42+pow(s,80.)*1.1);
+  return (c+uPal[5].rgb*(pow(s,7.)*.42+pow(s,80.)*1.1))*LEFT(d);
 }
-// What a shiny surface at height y sees: sky, plus a believable street canyon near the horizon with its windows lit at night.
+// What a shiny surface at height y sees: sky, and the buildings that stand round the camera, see World::horizon, their windows lit at night. Open country shows its trees only.
+float horAt(int i){ i&=31; return uHor[i>>2][i&3]; }
 vec3 envAt(vec3 d,float rough,float y){
   vec3 c=skyCol(vec3(d.x,abs(d.y),d.z));
   float az=atan(d.z,d.x)*9.; float id=floor(az); float top=(.16+.34*h11(id+3.))/(1.+max(y-6.,0.)*.016);
-  float w=mix(.004,.25,rough), b=1.-smoothstep(top-w,top+w,d.y);
+  if(PACK){ az=atan(d.z,d.x)*(16./PI)+32.; id=floor(az); int i=int(id); float f=az-id,k=.06+rough;
+    top=mix(horAt(i),horAt(f<.5?i-1:i+1),.5*smoothstep(.5-k,.5,abs(f-.5)))-max(y-uCam.y-4.,0.)*.012;
+    c=mix(vec3(.052,.060,.038)*uPal[16].w*LEFT(d),c,smoothstep(.02-rough*.2,.07+rough*.4,abs(d.y)+.02*sin(az*1.5*PI))); }
+  float w=mix(.004,.25,rough), b=(1.-smoothstep(top-w,top+w,d.y))*(PACK?smoothstep(.02,.05,top):1.);
   vec2 g=vec2(fract(az)*5.,d.y*34.); vec2 f=abs(fract(g)-.5);
   float win=smoothstep(.36+rough*.5,.30-rough*.8,max(f.x,f.y))*(1.-smoothstep(.05,.4,rough)), lit=step(1.-uHomes*.45,h21(floor(g)+id));
   vec3 bc=mix(vec3(.15,.11,.09),vec3(.22,.19,.17),h11(id))*uPal[16].w; bc=mix(bc,vec3(.07,.09,.13)*uPal[16].w,win*.7);
@@ -352,6 +364,23 @@ void lamps(vec3 p,vec3 n,vec3 v,float rough,float wrap,inout vec3 dif,inout vec3
     float nl=dot(n,L); if(B.w>0.) nl=mix(nl,1.,gz*step(0.,nl)); dif+=B.rgb*(at*max((nl+wrap)/(1.+wrap),0.));
     if(rough<.8){ vec3 H=normalize(L+v); float nh=clamp(dot(n,H),0.,1.),dd=nh*nh*(a2-1.)+1.; spe+=B.rgb*(at*min(a2/(dd*dd),hi)*.25*clamp(nl,0.,1.)*(.04+.96*pow(1.-clamp(dot(v,H),0.,1.),5.))); } }
 }
+#ifdef COLOUR
+// Has the ground at p lost its surface? By squares of the grid it is built on, each at its own distance. kind: 3 land, 2 road, 1 its paint
+float gone1(vec2 p){ vec2 c=floor((p-uEdge.xy)/16.)+.5; float a=uEdgeK.x*smoothstep(170.,470.,outOf(uEdge.xy+c*16.)),t=.04+.9*h21(c); return a>0.?smoothstep(t-.03,t+.03,a):0.; }
+float gone(vec2 p,vec2 f){ f=min(f,vec2(24.))*.36; return .25*(gone1(p+f)+gone1(p-f)+gone1(p+vec2(f.x,-f.y))+gone1(p+vec2(-f.x,f.y))); }      // f: a pixel on the ground, so that squares far off do not flicker
+// A line every per metres, w to either side of it, over a pixel f metres wide: never narrower than the pixel but paler, and an even tone where they run together.
+float ruled(float x,float per,float f,float w){ float q=abs(fract(x/per+.5)-.5)*per,u=max(w,f*.75); return mix((1.-smoothstep(u-f*.75,u+f*.75,q))*min(w/u,1.),min(2.*w/per,1.),smoothstep(.22,.55,f/per)); }
+vec3 wire(vec3 p,vec3 e,int kind,vec2 uv){
+  vec2 f=vec2(length(vec2(dFdx(e.x),dFdy(e.x))),length(vec2(dFdx(e.z),dFdy(e.z)))),g=vec2(length(vec2(dFdx(uv.x),dFdy(uv.x))),length(vec2(dFdx(uv.y),dFdy(uv.y))))+1e-5; f+=1e-5;
+  float d=outOf(p.xz),D=length(e),left=1.-smoothstep(560.,890.,d),w=(.022+D*.0007)*mix(.35,1.,left),l; if(d>902.) return vec3(0.);
+  if(kind==3){ vec2 q=(p.xz-uEdge.xy); float a=ruled(q.x,16.,f.x,w),b=ruled(q.y,16.,f.y,w); l=(a+b-a*b)*mix(.3,1.,left)*(1.-smoothstep(-.05,.05,smoothstep(610.,880.,d)-h21(floor(q/16.)+7.5))); }
+  else if(kind==2){ float a=ruled(uv.x-.06,64.,g.x,w*1.5),b=ruled(uv.y,8.,g.y,w)*.5; l=(a+b-a*b)*mix(.45,1.2,left); }
+  else l=.24*mix(.3,1.,left);
+  float m=max(f.x,f.y); l=max(l,(1.-smoothstep(m*.5,m*1.5+.05,abs(d-899.)))*min(1.,.08/m+.3));      // the last line
+  if(l<.002) return vec3(0.); vec3 dl=vec3(0.),sl=dl; lamps(p,vec3(0.,1.,0.),normalize(-e),1.,1.,dl,sl);
+  return l*(vec3(.13,1.,.36)*uEdgeK.z+dl*vec3(.45,1.,.62)*.6);
+}
+#endif
 // The city's street lamps beyond the reach of real lights: pools along the kerbs, seen from afar as strings of orange. x: strength at p
 float lampGlow(vec3 p){ float d=length(p.xz-uCam.xz),f=smoothstep(120.,175.,d); if(f<=0.||uNight<=.01) return 0.; vec2 q=p.xz; float in_=PACK?1.:step(-478.,q.x)*step(q.x,1908.),lo=PACK?0.:in_>0.?p.y:q.x<-1370.?p.y-40.:p.y-2.; f*=mix(.14,1.,in_); float r=(.55+.45*cos(q.x*.2417))*(.55+.45*cos(q.y*.2417)); return f*uNight*exp(-max(lo-1.,0.)*.13)*mix(.45,.35+r,exp(-d*.0018)); }
 // ---- rain lying on the ground. x: damp, y: standing water, z: depth ----
@@ -407,7 +436,7 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
   vB=aP; vK=sq;
 #endif
 #if defined(COLOUR)||defined(CUTDEPTH)
-  vP=w.xyz; vUV=aUV; vId=m|int(aM.w*255.+.5)<<8|int(aM.z*255.+.5)<<16; if(m==17&&aTint.w>0.&&fract(sin(dot(floor(aTint.rgb*63.),vec3(1.,7.,31.)))*43.7)>.42) vId|=1<<24; if(aDef>.5) vId|=1<<25; if(aTint.w<-.5) vId|=1<<26;      // bit 24: this colour of car paint carries flakes; 25: the body is bent; 26: stands outdoors for good, so that snow settles on it
+  vP=w.xyz; vUV=aUV; vId=m|int(aM.w*255.+.5)<<8|int(aM.z*255.+.5)<<16; if(m==17&&aTint.w>0.&&fract(sin(dot(floor(aTint.rgb*63.),vec3(1.,7.,31.)))*43.7)>.42) vId|=1<<24; if(aDef>.5) vId|=1<<25; if(aTint.w<-.5) vId|=1<<26; vId|=(3-int(aC.a*3.+.5))<<27;      // bits 27 and 28: land past the border, see edge.h; bit 24: this colour of car paint carries flakes; 25: the body is bent; 26: stands outdoors for good, so that snow settles on it
 #endif
 #ifdef MIRROR
   gl_ClipDistance[0]=w.y-uPlane-.012;
@@ -443,7 +472,7 @@ const bool hi=false;
 const bool hi=true;
 #endif
 #define ENV(d,r) envAt(d,r,vP.y)
-vec4 out_(vec3 c,float a){ c=c.r+c.g+c.b<1e20?min(c,vec3(48.)):vec3(0.); return vec4(fogged(c,vP),a); }      // what leaves the shader: neither a glint near infinity nor a sliver of a triangle with no direction may get into the smaller copies of the picture. The test comes first: min() turns no number into 48 on some drivers, and those pixels shone white
+vec4 out_(vec3 c,float a){ c=c.r+c.g+c.b<1e20?min(c,vec3(48.)):vec3(0.); if(uEdgeK.x>0.){ int e=(vId>>27)&3; float g=e>0?gone(vP.xz,max(abs(dFdx(vE.xz)),abs(dFdy(vE.xz)))):0.; if(g>0.){ c=mix(c,wire(vP,vE,e,vUV),g); return vec4(mix(fogged(c,vP),c,g*uEdgeK.y*.8),a*(1.-g)); } } return vec4(fogged(c,vP),a); }      // what leaves the shader: neither a glint near infinity nor a sliver of a triangle with no direction may get into the smaller copies of the picture. The test comes first: min() turns no number into 48 on some drivers, and those pixels shone white
 float ns(vec2 p){return texture(uNoise,p).r;}
 
 float shadowTap(vec3 t,float c,mat2 R){
@@ -888,7 +917,9 @@ void main(){ vec4 f=uIVP*vec4(q*2.-1.,1.,1.); vec3 d=normalize(f.xyz/f.w-uCam); 
     float ci=texture(uNoise,vec2(dot(p,vec2(.8,.6))*.012,dot(p,vec2(-.6,.8))*.060)+uTime*.0002).r; c=mix(c,uPal[12].rgb*.74+uPal[14].rgb*.53*mu*mu,smoothstep(.52,.80,ci)*.34*smoothstep(.05,.3,d.y));                          // high streaks
     vec2 u=p*.046+vec2(uTime*.0006,.17); float n=dens(u)+uCloud*.32,n2=dens(u+e*.011)+uCloud*.32; float cl=smoothstep(.515,.625,n)*smoothstep(.015,.13,d.y); float lit=clamp(.5+(n-n2)*5.5,0.,1.)*mix(1.,.62,smoothstep(.60,.80,n))*(1.-.55*uCloud);       // fair-weather heaps, lit from the sun side
     vec3 cc=mix(uPal[13].rgb,uPal[12].rgb,lit)+uPal[14].rgb*pow(mu,6.)*(1.-.6*cl)*(1.-uCloud)+uMoon.w*vec3(.10,.12,.17)*pow(ms,24.)*(1.-cl*.7); c=mix(c,mix(cc,hazeCol(d),smoothstep(.22,.03,d.y)*.7),cl*.90); }
-  c+=uPal[15].rgb*smoothstep(.99955,.99985,s)*(1.-uCloud); if(d.y<0.) c=mix(c,hazeCol(d),smoothstep(0.,-.03,d.y)); o=vec4(mix(c,hazeCol(d),uFog.w*exp(-max(d.y,0.)*5.)),0.); }
+  c+=uPal[15].rgb*smoothstep(.99955,.99985,s)*(1.-uCloud); if(d.y<0.) c=mix(c,hazeCol(d),smoothstep(0.,-.03,d.y)); o=vec4(mix(c,hazeCol(d),uFog.w*exp(-max(d.y,0.)*5.)),0.);
+  if(uEdgeK.y>0.){ float g=gloomAt(d); o.rgb*=(1.-g)*(1.-g); const float S=PI/18.; vec2 a=vec2(atan(d.z,d.x),asin(clamp(d.y,-1.,1.)))/S; vec2 m=abs(fract(a+.5)-.5)*S*vec2(cos(a.y*S),1.); float px=1.1/uRes.y,late=smoothstep(520.,800.,outOf(uCam.xz));      // where it was, for a while, the lines it hung on
+    vec2 l=1.-smoothstep(vec2(0.),vec2(px*1.8),m); o.rgb+=vec3(.13,1.,.36)*uEdgeK.z*.10*g*g*max(l.x,l.y)*smoothstep(.0,.06,d.y)*smoothstep(1.25,.3,a.y*S)*(1.-smoothstep(-.06,.06,.35+late*.7-h21(floor(a)+31.5))); } }
 )GLSL";
 
 static const char *VS_PART = R"GLSL(
@@ -915,7 +946,7 @@ void main(){ float r=length(vQ),a,k=vK.x,sd=vK.y; vec3 c=vC.rgb;      // vapour 
   else { float t=vQ.y,e=k<4.5?abs(vQ.x):0.; vec2 u=k<4.5?vec2(vQ.x*.035+sd,(t-uTime)*.42):vec2(vQ.x*.16,(t*.55-uTime)*.30);      // moving water: long streaks that travel with the flow and tear apart as it falls
     float n=nsl(u*vec2(1.,.55),0.)*.55+nsl(u*vec2(3.1,1.4)+.37,0.)*.45,br=k<4.5?smoothstep(.10,vK.y<0.?.6:.8,t):smoothstep(.05,.5,t)*.75; a=smoothstep(.30+br*.30,.44+br*.36,n+(1.-br)*.22)*smoothstep(1.,.35,e+(n-.5)*.9*br);
     a*=k<4.5?.70+.45*n:mix(.60,1.,smoothstep(.02,.40,t)); float gl=smoothstep(.60,.74,n); c=c*(sky*1.05+uSunCol*sh*(.12+.55*pow(mu,5.)))*(.78+.5*n)+(uSunCol*sh+vL)*gl*.30; }
-  a*=vC.a; if(a<.004) discard; o=vec4(fogged(c,vP)*a,a); }
+  a*=vC.a; if(uEdgeK.x>0.&&(k>6.5||(k>.5&&k<1.5))) a*=1.-smoothstep(280.,430.,outOf(vP.xz)); if(a<.004) discard; o=vec4(fogged(c,vP)*a,a); }      // no dust and no tyre marks where there is no ground, see edge.h
 )GLSL";
 
 // Falling rain: streaks in a box that travels with the camera, placed from their number alone. They catch the light of lamps they fall past.
@@ -926,12 +957,23 @@ void main(){ int i=gl_VertexID/6,c=gl_VertexID%6; vec2 q=vec2(c==1||c==2||c==4?1
   vec3 e=p-uCam; float d=length(e); vec3 dir=normalize(v),sd=normalize(cross(dir,e)); float w=max(.0018,d*1.1/uRes.y),al=min(.0018/w*2.,1.)*smoothstep(15.,8.,d)*smoothstep(.8,3.5,d); vec3 l=uPal[8].rgb*.50+uSunCol*.05,sp=vec3(0.); lamps(p,vec3(0,1,0),vec3(0,1,0),1.,3.,l,sp); vC=min(l,vec3(.8))*al; vQ=vec2(q.x,q.y);
   if(sn){ p+=vec3(sin(uTime*1.1+s),0.,cos(uTime*.9+s*1.7))*.16; e=p-uCam; vec3 rt=normalize(vec3(-e.z,0.,e.x)),ut=normalize(cross(rt,e)); float z=.010+.010*h.y,m=max(z,d*1.5/uRes.y); al=min(z*z/(m*m)*1.6,1.)*smoothstep(15.,9.,d)*smoothstep(.4,1.4,d)*2.6; vC=min(l+uSunCol*.05,vec3(1.))*al; p+=(rt*q.x+ut*(q.y*2.-1.))*m; }
   else p+=sd*q.x*w+dir*(q.y*(.22+.16*h.x));
-  gl_Position=dry||h.z>uRain*1.05?vec4(0.,0.,2.,1.):uVP*vec4(p,1.); }
+  gl_Position=dry||h.z>uRain*1.05*(1.-uEdgeK.w)-uEdgeK.w*.001?vec4(0.,0.,2.,1.):uVP*vec4(p,1.); }
 )GLSL";
 static const char *FS_RAIN = R"GLSL(
 in vec2 vQ; in vec3 vC; out vec4 o; void main(){ if(uSeas.x>.5){ float r=length(vec2(vQ.x,vQ.y*2.-1.)),b=smoothstep(1.,.35,r)*.62; o=vec4(vC*b,b*min(lum(vC),1.)*.7); return; } float a=(1.-abs(vQ.x))*smoothstep(0.,.25,vQ.y)*smoothstep(1.,.6,vQ.y)*.62; o=vec4(vC*a,a*.16); }
 )GLSL";
 
+// Trees out there once their surface is gone: lines of even width on the screen. aA to aB is one of them, aQ: which side of it, which end.
+static const char *VS_WIRE = R"GLSL(
+layout(location=0) in vec3 aA; layout(location=1) in vec3 aB; layout(location=2) in vec2 aQ;
+uniform mat4 uVP; uniform vec4 uAt; mat3 turned(){ float t=fract(uAt.x*.137)*6.283,c=cos(t),s=sin(t); return mat3(c,0.,s,0.,1.,0.,-s,0.,c); } out float vS; out vec3 vC;
+void main(){ vec3 A=turned()*aA,B=turned()*aB,p=mix(A,B,aQ.y)*uAt.w+uAt.xyz; vec4 a=uVP*vec4(A*uAt.w+(uAt.xyz-uCam),1.),b=uVP*vec4(B*uAt.w+(uAt.xyz-uCam),1.); const float N=.2; if(a.w<N&&b.w<N){ gl_Position=vec4(0.,0.,2.,1.); vS=0.; vC=vec3(0.); return; }
+  if(a.w<N) a=mix(a,b,(N-a.w)/(b.w-a.w)); else if(b.w<N) b=mix(b,a,(N-b.w)/(a.w-b.w)); vec2 t=(b.xy/b.w-a.xy/a.w)*uRes; t=length(t)>1e-3?normalize(t):vec2(1.,0.); vec4 c=aQ.y>.5?b:a; vS=aQ.x*2.; c.xy+=vec2(-t.y,t.x)*aQ.x*4./uRes*c.w; gl_Position=c;
+  vec3 dl=vec3(0.),sl=dl; lamps(p,vec3(0.,1.,0.),vec3(0.,1.,0.),1.,3.,dl,sl); vC=vec3(.13,1.,.36)*uEdgeK.z+dl*vec3(.45,1.,.62)*.4; }
+)GLSL";
+static const char *FS_WIRE = R"GLSL(
+in float vS; in vec3 vC; out vec4 o; uniform float uK; void main(){ o=vec4(vC*(uK*(1.-smoothstep(.2,1.3,abs(vS)))),0.); }
+)GLSL";
 static const char *FS_LINZ = R"GLSL(
 out vec4 o; uniform sampler2DMS uDepth; uniform mat4 uP; void main(){ o=vec4(uP[3][2]/(texelFetch(uDepth,ivec2(gl_FragCoord.xy)*2,0).r*2.-1.+uP[2][2])); }        // half-size view depth
 )GLSL";
@@ -1863,13 +1905,14 @@ struct FrameU {
   vec4 pal[18], pud[16], rip[8];
   vec4 sunT, sunC, sky, moon, envA, envB, grid, fog, rainP;
   mat4 rainM;
-  vec4 seas;
+  vec4 seas, edge, edgeK, hor[8];
 };  // the shaders' Frame block, std140
 
 struct Renderer {
   static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 80;
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
   bool pack = false;
+  float hor[32] = {};  // how high the buildings stand round the camera, see World::horizon
   Prog scene[FM_N], low[FM_N], depth, depthCut, sky, part, rainP, linz, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, ui;
   GpuMesh dyn;
   std::vector<const GpuMesh *> statics, glassy;
@@ -1892,6 +1935,64 @@ struct Renderer {
     bool seat = false, over = false;  // shown in the mirrors of his car, laid over the picture
   } rear;  // what the driver sees over his shoulder, asked for anew every picture
   Target rearT;
+  struct {  // past the border of a city pack, set by edge.h for every picture. k: uEdgeK
+    vec4 box{0, 0, 0, 0}, k{0, 0, 0, 0};
+    struct Wire {
+      vec3 p;
+      float h;
+      bool cone;
+      float a;
+    };
+    std::vector<Wire> wire;  // trees: foot, height, spruce or crown, how bright
+    GLuint vao = 0, vb = 0;
+    GLsizei n[2] = {};
+  } edge;
+  Prog wireP;
+  void wires(const mat4 &vp, vec3 eye, float w, float h) {
+    if (edge.wire.empty()) return;
+    if (!edge.vao) {
+      std::vector<float> v;
+      const auto line = [&](vec3 a, vec3 b) {
+        for (int c : {0, 1, 2, 2, 1, 3}) v.insert(v.end(), {a.x, a.y, a.z, b.x, b.y, b.z, c & 1 ? 1.f : -1.f, c & 2 ? 1.f : 0.f});
+      };
+      const auto round = [](float r, float y, int k, int n) { return vec3{r * cosf(k * TAU / n), y, r * sinf(k * TAU / n)}; };
+      for (int cone = 0; cone < 2; cone++) {
+        const GLsizei was = (GLsizei)v.size() / 8;
+        const int n = cone ? 6 : 7, m = cone ? 6 : 5;
+        const auto at = [&](int k, int j) {  // ring j of m from below
+          const float t = (float)j / m;
+          const float u = fabsf(fmodf(sinf((k % n) * 12.9898f + j * 78.233f) * 43.758f, 1));  // no two sides alike
+          return cone ? round(.19f * (1 - t) * (j % 2 ? .72f : 1) * (.85f + .3f * u), .10f + .90f * t - (j % 2 ? 0 : .02f * u), k, n)
+                      : round(.34f * powf(sinf(PI * t), .7f) * (.68f + .42f * u), .62f - .36f * cosf(PI * t) + (j && j < m ? .05f * (u - .5f) : 0), k, n);
+        };
+        line({0, 0, 0}, {0, cone ? .12f : .30f, 0});
+        for (int j = 0; j < m; j++)
+          for (int k = 0; k < n; k++) {
+            line(at(k, j), at(k, j + 1));
+            if (j) line(at(k, j), at(k + 1, j));
+            if (j && j < m - 1 && (!cone || j % 2)) line(at(k, j), at(k + 1, j + 1));
+          }
+        edge.n[cone] = (GLsizei)v.size() / 8 - was;
+      }
+      glGenVertexArrays(1, &edge.vao);
+      glGenBuffers(1, &edge.vb);
+      glBindVertexArray(edge.vao);
+      glBindBuffer(GL_ARRAY_BUFFER, edge.vb);
+      glBufferData(GL_ARRAY_BUFFER, v.size() * 4, v.data(), GL_STATIC_DRAW);
+      for (int k = 0; k < 3; k++) {
+        glEnableVertexAttribArray(k);
+        glVertexAttribPointer(k, k < 2 ? 3 : 2, GL_FLOAT, 0, 32, (void *)(size_t)(k * 12));
+      }
+    }
+    common(wireP, eye, w, h);
+    wireP.m("uVP", vp);
+    glBindVertexArray(edge.vao);
+    for (auto &q : edge.wire) {
+      glUniform4f(wireP.u("uAt"), q.p.x, q.p.y, q.p.z, q.h);
+      wireP.f("uK", q.a);
+      glDrawArrays(GL_TRIANGLES, q.cone ? edge.n[0] : 0, edge.n[q.cone]);
+    }
+  }
   Prog rearP;
   Target hdr, refl, zT, ssrT, aoT, aoB, airT, eyeT, bloom[BL];
   vec3 lastEye{1e9f, 0, 0};
@@ -1947,7 +2048,8 @@ struct Renderer {
     }
     depth = makeProg("depth", VS_SCENE, "void main(){}", "", false, false);
     depthCut = makeProg("depth cut-out", VS_SCENE, FS_DEPTH, std::string("#define CUTDEPTH\n") + LEAF_GLSL, false, false);
-    sky = makeProg("sky", VS_FULL, FS_SKY);
+    sky = makeProg("sky", VS_FULL, FS_SKY, "#define RAWSKY\n");
+    wireP = makeProg("wire", VS_WIRE, FS_WIRE, "", true);
     part = makeProg("particles", VS_PART, FS_PART, "", true);
     rainP = makeProg("rain", VS_RAIN, FS_RAIN, "", true);
     linz = makeProg("depth resolve", VS_FULL, FS_LINZ);
@@ -2492,6 +2594,9 @@ struct Renderer {
     fr.moon = {mo.x, mo.y, mo.z, smooth(-1, -9, e) * smooth(-.01f, .06f, mo.y) * (1 - .97f * grey)};
     fr.envA = {nt, sat(gEnv.wet) * (1 - .45f * gEnv.snow), rain, byHour(HM, 11, hr)};
     fr.seas = {gEnv.snow, gEnv.season == Env::SUMMER ? 1.f : 0, gEnv.season == Env::SPRING ? 1.f : 0, gEnv.season == Env::WINTER ? 1.f : 0};
+    fr.edge = edge.box;
+    fr.edgeK = {edge.k.x, edge.k.y, .34f / ex, edge.k.w};
+    if (edge.k.x <= 0) fr.edgeK.z = 0;
     fr.envB = {byHour(OF, 9, hr), gain, grey, (float)std::min<int>(16, (int)pud.size())};
     fr.fog = {.00017f + .00005f * smooth(35, 8, fabsf(e)) + .0010f * rain * rain + .009f * fog * fog, 200,
               .05f + .05f * smooth(45, 10, fabsf(e)) + .15f * rain + .3f * fog, sat(.35f * rain + fog)};
@@ -2923,6 +3028,7 @@ struct Renderer {
     const bool raining = gEnv.rain > .02f || gEnv.wet > .02f;
     vec3 ra{floorf(v.eye.x / 10) * 10, 0, floorf(v.eye.z / 10) * 10};
     fr.rainM = mOrtho(-45, 45, -45, 45, 1, 460) * mLook(ra + vec3{0, 420, 0}, ra, {0, 0, -1});
+    for (int i = 0; i < 8; i++) fr.hor[i] = {hor[i * 4], hor[i * 4 + 1], hor[i * 4 + 2], hor[i * 4 + 3]};
     fr.rainP = {fr.envA.x * smooth(.2f, .45f, v.vhs) * .9f, pack ? 1.f : 0.f, 0, 0};
     const float plane = mirrorPlane(v.eye, fwd);
     int rc[4];
@@ -3178,6 +3284,7 @@ struct Renderer {
     thinly([&](const std::vector<Batch> &b) { play(b, FM_PANE); });
     glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
     drawParts(VP, v.eye, fw, fh);
+    wires(from(VP), v.eye, fw, fh);
     if (gEnv.rain > .02f) {
       common(rainP, v.eye, fw, fh);
       rainP.m("uVP", VP);
