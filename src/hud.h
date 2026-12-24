@@ -165,7 +165,7 @@ static const KeySheet &keySheet(int g) {
       {{"W", "Pedal"}, {"S", "Brake"}, {"SHIFT", "Sprint"}, {"A D", "Steer"}, {"SPACE", "Hop"}, {"G", "Push it"}, {"F", "Get off"}, {"M", "Map"}},
       {{"RIDE",
         {{"W", "Pedal, let go to coast"},
-         {"SHIFT", "With W: sprint, it tires"},
+         {"SHIFT", "While pedalling: sprint"},
          {"S", "Both brakes, safely"},
          {"S SHIFT", "Brake hard, may tip over"},
          {"A D", "Lean and steer"},

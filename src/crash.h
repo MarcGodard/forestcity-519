@@ -2339,8 +2339,9 @@ static struct {
 // Turns the player's keys into controls. Call once per tick for the bike being ridden.
 static VehCtl bikeCtl(const Input &in, const Vehicle &c) {
   VehCtl k;
-  const float w = in.felt() ? in.gas : in.down[K_UP], s = in.felt() ? in.brake : in.down[K_DOWN];
+  float w = in.felt() ? in.gas : in.down[K_UP], s = in.felt() ? in.brake : in.down[K_DOWN];
   float sp = c.speed();
+  if (in.pad && gBikes[c.id].walk) w = std::max(w, in.ly > .25f ? in.ly : 0), s = std::max(s, in.ly < -.25f ? -in.ly : 0);  // on foot beside it the stick walks
   k.thr = w;
   if (s > 0) {
     if (sp > .8f || w > 0)
@@ -2716,15 +2717,15 @@ struct BikeSim {  // one tick of one bike
       const float soft = Snow::lies() ? sn.drag : surfaceDrag(w[1].surf, s.mass);
       if (b.walk) {  // beside it at a walk, trotting with SHIFT; he carries what the wheels do not climb
         push = 0;
-        const float to = !gr ? sp : in.thr > 0 ? (in.hand ? 2.5f : 1.4f) * (1 - .45f * sat(fabsf(b.grade) * 2.5f)) : in.thr < 0 || in.brk > 0 ? sp > .1f && in.brk > 0 ? 0 : -.7f : 0;
+        const float to = !gr ? sp : in.thr > 0 ? (in.hand ? 2.5f : 1.4f) * in.thr * (1 - .45f * sat(fabsf(b.grade) * 2.5f)) : in.thr < 0 || in.brk > 0 ? sp > .1f && in.brk > 0 ? 0 : -.7f : 0;
         a = clampf((to - sp) * 8, -5, 5);
         b.legs.rpm = b.legs.watts = 0;
         hero.stamina = std::min(1.f, hero.stamina + dt / 80);
       } else {
         b.free = fabsf(b.ln) > (b.free ? .26f : .33f);  // the inner pedal has to clear the road: he holds it up and rolls
         const float ask = drive && in.thr > 0 && b.crouch <= 0 && !b.man && !b.free ? in.hand ? 2 : 1 : 0;
-        float N_ = b.legs.push(sp, b.grade, ask, hero.stamina, dt);
-        if (ask > 0 && sp < 1.2f) N_ = std::max(N_, 250 * (1 - std::max(sp, 0.f) / 1.2f));  // a foot on the ground helps
+        float N_ = b.legs.push(sp, b.grade, ask, hero.stamina, dt, in.thr);
+        if (ask > 0 && sp < 1.2f) N_ = std::max(N_, 250 * in.thr * (1 - std::max(sp, 0.f) / 1.2f));  // a foot on the ground helps
         a = std::min(N_ / s.mass, mu * Legs::G * .6f);
         if (drive && in.thr < 0 && sp < .3f && sp > -.9f) a = -1.6f;
         const float head = -dot(breeze(gEnv.hour, gEnv.day, gTime), f) * (gTown.on ? 1.f : 0.f);
@@ -2736,7 +2737,7 @@ struct BikeSim {  // one tick of one bike
         if (b.man) hold *= .4f;
         dec += hold;
         b.stuckT = ask > 0 && sp < 1 && b.grade > .06f ? b.stuckT + dt : 0;
-        if (b.stuckT > 1.2f) gDash.hint("Too steep? Press G to get off and push", .2f);
+        if (b.stuckT > 1.2f) gDash.hint(gBikeIn.in.felt() ? "Too steep? Down on the cross: get off and push" : "Too steep? Press G to get off and push", .2f);
       }
     } else
     if (drive && in.thr > 0) {
@@ -2775,11 +2776,17 @@ struct BikeSim {  // one tick of one bike
       // A key asks for a lean, not for a turn. It grows while the key is down: 17 degrees after two thirds of a second, more only when held on or with SHIFT.
       const bool on_ = in.steer != 0 && c.driver >= 0 && !b.walk;
       b.heldT = on_ && in.steer * b.ask >= 0 ? b.heldT + dt : 0;
-      const float top = std::min(b.heldT > .9f || in.hand ? most : std::min(.30f, most * .8f), atanf(sp * sp / (Legs::G * 1.6f)));  // and never a circle under 1.6 m
-      if (on_ && in.steer * b.ask >= 0) {
-        const float now = fabsf(b.ask), up = (now < .28f ? .60f : .22f) * (in.hand ? 1.3f : 1);
-        b.ask = in.steer * (now > top ? std::max(top, now - .9f * dt) : std::min(top, now + up * dt));
-      } else b.ask -= sgn(b.ask) * std::min(fabsf(b.ask), .8f * dt);
+      const float ring = atanf(sp * sp / (Legs::G * 1.6f));
+      if (gBikeIn.in.felt()) {  // a stick says how far, and his body follows
+        const float to = on_ ? in.steer * std::min(most, ring) : 0, go = (in.hand ? 1.2f : .9f) * dt;
+        b.ask += clampf(to - b.ask, -go, go), b.heldT = 0;
+      } else {
+        const float top = std::min(b.heldT > .9f || in.hand ? most : std::min(.30f, most * .8f), ring);  // and never a circle under 1.6 m
+        if (on_ && in.steer * b.ask >= 0) {
+          const float now = fabsf(b.ask), up = (now < .28f ? .60f : .22f) * (in.hand ? 1.3f : 1);
+          b.ask = in.steer * (now > top ? std::max(top, now - .9f * dt) : std::min(top, now + up * dt));
+        } else b.ask -= sgn(b.ask) * std::min(fabsf(b.ask), .8f * dt);
+      }
     }
     float lim = std::min(most, atanf(sp * sp * lock / (L() * gl)));
     float want = real ? b.ask * dir : in.steer * lim * dir;
