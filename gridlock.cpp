@@ -134,6 +134,7 @@
 #include "src/person.h"
 #include "src/missions.h"
 #include "src/shopping.h"
+#include "src/garage.h"
 #include "src/deeds.h"
 #include "src/old86.h"
 #include "src/town_places.h"

@@ -268,6 +268,7 @@ struct Game {
     wild.step(DT);
     beacons.list.clear();
     shopping.step(DT);  // first: at the door of a shop E is for what it sells
+    garages.step(DT);
     deeds.step(DT);
     greet(hero.p);
     old86.step();
@@ -627,6 +628,7 @@ struct Game {
     wild.draw(b, s, v);
     if (!gTown.on) harbor.draw(b, v);
     missions.draw(b, s, v);
+    garages.draw(v);
     deeds.draw(b, s, v);
     R.dyn.upload(m, true);
     fx.emitQuads(v);

@@ -47,6 +47,7 @@
 //   flow  how the traffic within 250 m gets on, every ten seconds and in all (give a span)    snow  what lies under him or his wheels, five times a second (give a span)
 //   kerb=h,m  m before the nearest kerb with h m of ploughed snow on it, square to it    lawn=m  at the edge of so much open grass, facing east
 //   plow=m,r  m ahead of the nearest snowplow and r to its right, looking back at it (from behind when m is below 0)
+//   own=h  the car he sits in is his by right, h: how sound it is, 0 to 1
 //   up  looks at the police helicopter and tells about it (give a span)
 //   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
 //   odds  what the casino pays back
@@ -911,6 +912,9 @@ struct Take {
       const int was = hero.weapon;
       game.in.wheel = n[0], player.turnedT = 0, player.arms(game.in, 0), game.in.wheel = 0;
       fprintf(stderr, "notch: weapon %d to %d\n", was, hero.weapon);
+    } else if (c.what == "own" && hero.veh >= 0) {
+      Vehicle &v = cars.v[hero.veh];
+      missions.bought_.push_back(v.gen), v.health = n[0] > 0 ? n[0] : v.health;
     } else if (c.what == "cash") {
       hero.cash = (long)n[0];
     } else if (c.what == "shop") {  // n[1] m from its door, in the car he drives or on foot

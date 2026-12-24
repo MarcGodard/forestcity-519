@@ -2668,6 +2668,22 @@ inline void Traffic::gather(const Snap &s, const View &v) {
     if (VEH[k.kind].cls != VC_CAR) o.ex[BX_KICK] = 1, o.steer = .30f;
     extra.push_back(o);
   }
+  for (auto &g : Kit::garages()) {  // customers' cars on the lifts, another one every day
+    if (len(flat(g.p - v.eye)) > 160) continue;
+    for (size_t i = 0; i < g.bay.size(); i++) {
+      const auto &b = g.bay[i];
+      if (!b.lift) continue;
+      Rng r((uint32_t)(gEnv.day * 7919 + i * 31 + 5));
+      VehS o;
+      o.p = xform(g.X * mTrans(b.mid) * mYaw(b.yaw - g.yaw), {-std::min(b.deep * .5f, 3.2f), Kit::LIFT + .1f, 0});
+      o.q = qaxis({0, 1, 0}, -b.yaw);
+      static const int8_t kind[] = {VK_COMPACT, VK_SEDAN, VK_SUV};
+      static const unsigned paint[] = {0x9a2a24, 0xc8ccd0, 0x24344e, 0x2c4a38, 0x6a6e74, 0xe4e2dc};
+      o.kind = kind[r.i(3)], o.col = rgb(paint[r.i(6)]), o.gen = 0x7a000000u + (uint32_t)(&g - Kit::garages().data()) * 16 + (uint32_t)i;
+      for (float &q : o.susp) q = 0;  // the wheels hang
+      extra.push_back(o);
+    }
+  }
 }
 static const std::vector<VehS> &farTraffic(const Snap &s, const View &v) {
   traffic.gather(s, v);

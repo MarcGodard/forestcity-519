@@ -1018,6 +1018,8 @@ struct Missions {
   uint32_t told = 0;
   float callT = 0, awake = -1, bell = 0, rangT = -9, giftT = 0;
   Slot gift;
+  std::vector<uint32_t> bought_;  // the cars he owns, as they have stood outside his place
+  bool his(const Vehicle &c) const { return std::find(bought_.begin(), bought_.end(), c.gen) != bought_.end(); }
   bool giftGone = false;
   int bought = 0, garage = VK_SPORT;
   unsigned garageCol = 0xd8201a;
@@ -3157,6 +3159,7 @@ void Missions::step(float dt) {
       if (i >= 0) {
         cars.v[i].mission = true;
         gift = {i, cars.v[i].gen};
+        if (!owns.empty()) bought_.push_back(gift.gen);
       }
     }
     if (owns.size() > 1 && cur < 0 && hero.mode == PM_FOOT && D < 7 && D < len(flat(SAFE.p - hero.p)) && gift.i >= 0) {  // nearer the bed E is for sleeping
