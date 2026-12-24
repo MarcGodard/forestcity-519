@@ -16,6 +16,7 @@
   // shared: keys that are the same for all shops of a house. "looks_everywhere": 1 under "look" gives every shop without a front one of them
   // fascia      colour of a band over the windows up to the roof, "sign": that of the board
   // tidy        any value: no posters or neon in the windows    lamps  any value: small lamps over the board
+  // More keys, for what is on the wall, the sign, the pavement: kit_parts.inc
   struct Dress {
     const TownLook *own, *set;
     uint32_t seed, block;  // of the shop, and of the house: what stands under "shared" is the same for all shops of it
@@ -123,7 +124,7 @@
   }
   void groundFloor(MB &m, float x0, float w, float G, const Fascia &s, bool blank, unsigned trim, int seed, float u, int neon, const Dress &k, bool side) {
     Rng r(seed * 31 + 7);
-    const std::string sign = blank ? k.part("sign", "none") || k.part("sign", "letters") ? "none" : "board" : side ? "none" : k.get("sign", "board");
+    const std::string sign = blank ? k.part("sign", "none") || k.part("sign", "letters") ? "none" : "board" : side && !k.has("sidesign") ? "none" : side ? k.part("sign", "letters") ? "letters" : "board" : k.get("sign", "board");
     const auto has = [&](const char *q) { return ("," + sign + ",").find("," + std::string(q) + ",") != std::string::npos; };
     const bool house = k.get("base") == "wall";
     const unsigned base = house ? wornWall : k.ink("base", trim);
@@ -175,6 +176,7 @@
     const auto right = [&](float x, float z, float y0, float y1) { m.quad({x, y0, z}, {x, y0, 0}, {x, y1, 0}, {x, y1, z}); };
     const float mid = x0 + w * .5f;
     float doorA = mid, doorB = mid;
+    int openNo = 0;
     for (size_t n = 0; n < bay.size(); n++) {
       const Bay_ &q = bay[n];
       if (!q.open()) continue;
@@ -200,6 +202,13 @@
         }
       }
       const float up = H - rise;  // where the sides end
+      if (!blank && !side && k.has("flowers")) {
+        std::vector<vec2> way{{q.a, 0}, {q.a, up}};
+        for (int i = 1; i < 10 && rise > 0; i++) way.push_back({lerp(q.a, q.b, i / 10.f), curve(lerp(q.a, q.b, i / 10.f))});
+        way.push_back({q.b, up}), way.push_back({q.b, 0});
+        flowersRound(m, k, openNo, way, (uint32_t)seed);
+      }
+      openNo++;
       if (q.k == 'g') {
         m.st = wall;
         left(q.a, -.2f, 0, H), right(q.b, -.2f, 0, H);
@@ -368,18 +377,36 @@
     const std::string mark = blank || side ? "" : k.get("mark");
     float tx = sx, tw = sw - .5f;
     const bool words = board || has("letters");
-    if (!mark.empty()) {
-      const float R_ = sh * k.num("marks", .42f), px = k.has("markx") ? x0 + k.num("markx", .5f) * w : l + R_ + .15f, py = k.num("marky", sy + sh * .5f), z = proud + .03f;
-      const Finish f = S(k.ink("markc", s.fg), M_PLAIN, .5f, .04f), in = S(k.ink("marki", board ? s.bg : base), M_PLAIN, .5f);
-      if (mark == "diamond") disc(m, px, py, R_, z, f, 4);
-      else if (mark == "leaf") m.st = f, m.quad({px, py - R_, z}, {px + R_ * .6f, py - R_ * .1f, z}, {px, py + R_, z}, {px - R_ * .6f, py - R_ * .1f, z});
-      else {
-        disc(m, px, py, R_, z, f, 20);
-        if (mark == "ring") disc(m, px, py, R_ * .78f, z + .02f, in, 20), disc(m, px, py, R_ * .5f, z + .04f, f, 16);
-      }
-      if (!k.has("markx")) tx += R_ + .05f, tw -= 2 * R_ + .1f;
+    vec2 inName{};  // where the emblem stands that is part of the name, and its size
+    const std::string sub = blank ? "" : k.get("sub");
+    const float cy = sy + sh * (sub.empty() ? .5f : .62f), hi = sh * (board ? .7f : .95f) * (sub.empty() ? 1 : (board ? .8f : .62f) * (s.font > 3 ? .85f : 1));
+    if (const char *at = strchr(s.name, '~'); at && !mark.empty()) {
+      const Type &t = tType[s.font];
+      const float q = std::min(hi * (1 + t.more), tw / typeW(t, s.name, 1)), gap = t.w['~' - 32] * q;
+      inName = {tx - typeW(t, s.name, q) * .5f + typeW(t, std::string(s.name, at - s.name), q) + gap * .5f, gap * .4f};
     }
-    if (!blank && !side && words) shopName(m, s.name, s.font, tx, sy + sh * .5f, k.num("sz", proud + .05f), tw, sh * (board ? .7f : .95f), s.fg, has("box") ? .18f : .05f);
+    if (!mark.empty()) {
+      const float R_ = inName.y > 0 ? std::min(inName.y, sh * .42f) : sh * k.num("marks", .42f), px = k.has("markx") ? x0 + k.num("markx", .5f) * w : l + R_ + .15f, py = k.num("marky", inName.y > 0 ? cy : sy + sh * .5f), z = proud + .03f;
+      emblem(m, mark, inName.y > 0 ? inName.x : px, py, R_, z, S(k.ink("markc", s.fg), M_PLAIN, .5f, .04f), S(k.ink("marki", board ? s.bg : base), M_PLAIN, .5f));
+      if (!k.has("markx") && inName.y <= 0) tx += R_ + .05f, tw -= 2 * R_ + .1f;
+    }
+    if (!blank && words) {
+      const float z = k.num("sz", proud + .05f), em = has("box") ? .18f : .05f;
+      if (k.has("rim") && board) {
+        m.st = S(k.ink("rim", 0), M_PLAIN, .5f, .06f);
+        for (float y : {sy - .03f, sy + sh - .05f}) m.bbox({l - .03f, y, 0}, {e + .03f, y + .08f, proud + .05f}, 16);
+        for (float x : {l - .03f, e - .05f}) m.bbox({x, sy, 0}, {x + .08f, sy + sh, proud + .05f}, 16 | 12);
+      }
+      MB o = m;
+      if (k.has("tilt")) {
+        const float a = k.num("tilt", 0) * PI / 180, c = cosf(a), n = sinf(a);
+        mat4 t;
+        t.m[0] = c, t.m[1] = n, t.m[4] = -n, t.m[5] = c, t.m[12] = tx - tx * c + cy * n, t.m[13] = cy - tx * n - cy * c;
+        o.X = m.X * t;
+      }
+      shopName(o, s.name, s.font, tx, cy, z, tw, hi, s.fg, em, sub.empty());
+      if (!sub.empty()) shopName(m, sub.c_str(), (int)k.num("subf", 2), sx, sy + sh * .15f, z, sw - .4f, sh * (k.num("subf", 2) > 3 ? .19f : .25f), k.ink("subc", s.fg), em);
+    }
     const std::string bs = k.get("bsay", s.name);
     if (!blank && !side && has("blade")) {  // two sided, on an arm
       const float bw = k.num("bw", .85f), bh = k.num("bh", .6f), by = k.num("by", 2.75f), bx = x0 + clampf(k.num("bx", .12f) * w, .15f, w - .15f);
@@ -431,12 +458,40 @@
         }
         m.quad({q, y0, d - .01f}, {p, y0, d - .01f}, {p, y1 - .02f, .02f}, {q, y1 - .02f, .02f});
       };
-      const bool each = k.part("awnings", "each");
-      if (each || k.part("awnings", "win")) {
+      const bool each = k.part("awnings", "each"), only = k.part("awnings", "door");
+      const std::string kind = k.get("awnk");
+      const auto roof = [&](float p, float q) {
+        if (kind == "flat") {  // a slab on two rods
+          m.st = S(c, M_PLAIN, .55f);
+          m.bbox({p, y1 - .3f, 0}, {q, y1 - .08f, d}, 16);
+          m.st = S(0x2a2b2d, M_METAL, .5f, 0, .4f);
+          for (float x : {p + .1f, q - .12f}) m.quad({x, y1 - .08f, d - .08f}, {x + .025f, y1 - .08f, d - .08f}, {x + .025f, y1 + .6f, .02f}, {x, y1 + .6f, .02f});
+        } else if (kind == "round") {
+          const int N = 5, R = std::max(3, (int)((q - p) / .5f));
+          const float h = y1 - y0 + .1f;
+          const auto at = [&](float x, int i) { const float a = PI * .5f * i / N; return vec3{x, y0 + h * sinf(a), .02f + (d - .02f) * cosf(a)}; };
+          for (int j = 0; j < (stripe ? R : 1); j++) {
+            const float a = lerp(p, q, stripe ? (float)j / R : 0), b = lerp(p, q, stripe ? (j + 1.f) / R : 1);
+            m.st = S(stripe && j & 1 ? k.ink("stripe", 0xe0dccf) : c, M_CLOTH, .85f);
+            for (int i = 0; i < N; i++) m.quad(at(a, i), at(b, i), at(b, i + 1), at(a, i + 1));
+            m.quad({a, y0 - .3f, d}, {b, y0 - .3f, d}, {b, y0, d}, {a, y0, d});
+          }
+          m.st = S(rgb(c) * .8f, M_CLOTH, .9f);
+          for (int i = 0; i < N; i++)
+            for (float x : {p, q}) {
+              const vec3 o{x, y0, .02f};
+              m.quad(o, at(x, i), at(x, i + 1), at(x, i + 1)), m.quad(at(x, i), o, at(x, i + 1), at(x, i + 1));
+            }
+          for (float x : {p, q}) m.quad({x, y0 - .3f, .02f}, {x, y0 - .3f, d}, {x, y0, d}, {x, y0, .02f}), m.quad({x, y0 - .3f, d}, {x, y0 - .3f, .02f}, {x, y0, .02f}, {x, y0, d});
+        } else
+          cloth(p, q);
+        if (const std::string t = k.get("awnsay"); !t.empty()) shopName(m, t.c_str(), s.font, (p + q) * .5f, kind == "round" ? y0 - .03f : y0 - .09f, d + .03f, q - p - .2f, kind == "round" ? .34f : .2f, k.ink("awnfg", s.fg));
+      };
+      if (each || only || k.part("awnings", "win")) {
         for (auto &q : bay)
-          if (each ? q.open() : q.k == 'w') cloth(q.a - .08f, q.b + .08f);
+          if (each ? q.open() : only ? q.open() && q.k != 'w' && q.k != 'g' : q.k == 'w') roof(q.a - .08f, q.b + .08f);
       } else
-        cloth(x0 + .1f, x0 + w - .1f);
+        roof(x0 + .1f, x0 + w - .1f);
     } else if (k.has("lamps") && board)
       for (float q : {.25f, .75f}) {
         const float t = lerp(l, e, q);
@@ -445,4 +500,5 @@
         m.st = S(0xffd9a0, M_GLOW, .5f, .16f);
         m.box({t, sy + sh + .09f, .5f}, {.08f, .025f, .06f});
       }
+    if (!blank && !side) groundParts(m, k, bay, x0, w, H, proud, s.font, (uint32_t)seed);
   }

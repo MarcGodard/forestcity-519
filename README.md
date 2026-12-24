@@ -34,7 +34,7 @@ sudo apt install g++ make pkg-config zlib1g-dev libegl-dev libcairo2-dev libfree
 make run
 ```
 
-The first build takes a few minutes. The `linux/` folder stands in for the Apple frameworks, and `linux/fonts` holds openly licensed fonts (SIL OFL, and Apache 2.0 for Permanent Marker) in place of the macOS ones. **F11** switches to full screen.
+The first build takes a few minutes. The `linux/` folder stands in for the Apple frameworks, and `linux/fonts` holds openly licensed fonts (SIL OFL, and Apache 2.0 for Permanent Marker and Luckiest Guy; listed in `linux/fonts/LICENCES.txt`) in place of the macOS ones. **F11** switches to full screen.
 
 ## Cities
 
@@ -100,4 +100,4 @@ It grew out of [GRIDLOCK '02](https://github.com/OminousIndustries/gridlock-02) 
 Not covered by the MIT licence:
 
 - **City files** (`cities/`) hold OpenStreetMap data under the [Open Database License](https://www.openstreetmap.org/copyright), with open data of other sources named above and in `tools/cities/`. Keep the credit when you pass them on.
-- **Fonts** (`linux/fonts`) keep their own licences: SIL OFL, and Apache 2.0 for Permanent Marker.
+- **Fonts** (`linux/fonts`) keep their own licences: SIL OFL, and Apache 2.0 for Permanent Marker and Luckiest Guy. All of them, with the texts: `linux/fonts/LICENCES.txt`.
