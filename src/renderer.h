@@ -863,11 +863,11 @@ void main(){
   vec3 H=normalize(V+uSun); float a=max(rough*rough,.012),nh=max(dot(N,H),0.),vh=clamp(dot(V,H),0.,1.),nv=clamp(dot(N,V),.03,1.); float dd=nh*nh*(a*a-1.)+1.; float D=a*a/(PI*dd*dd); float k=(rough+1.)*(rough+1.)/8.; float nl=max(ndl,0.); float G=1./((nv*(1.-k)+k)*(nl*(1.-k)+k)); vec3 F=F0+(1.-F0)*pow(1.-vh,5.);
   vec3 c=dcol*(uSunCol*dif+amb+ld)+uSunCol*F*min(D*G*.25,16.)*nl*sn+ls*mix(vec3(1.),alb*14.,metal);
   vec3 R=reflect(-V,N); vec3 Fe=F0+(max(vec3(1.-rough),F0)-F0)*pow(1.-nv,5.);
+  float shine=PACK&&Ng.y>.6&&metal<.3?1.-smoothstep(.45,.6,rough):rough<.86||metal>.3?1.:0.;      // what lies flat and dry out of doors shows no sky: tar lines, oil and gutters glinted like ice
 #ifdef P_GROUND
   if(film.x>0.&&Ng.y>.6){ mw=(.04+.96*pow(1.-clamp(dot(normalize(mix(N,vec3(0,1,0),film.y)),V),0.,1.),mix(3.6,5.,film.y)))*mix(film.x*.95,1.,film.y)*(1.-wet.y); c*=1.-.35*film.y*film.z; }      // the reflection itself is added by the screen-space pass. Dry ground mirrors nothing, by day or night: it reads as rain or ice
   if(!hi||mw==0.||film.x<=0.)
 #endif
-  float shine=PACK&&Ng.y>.6&&metal<.3?1.-smoothstep(.45,.6,rough):rough<.86||metal>.3?1.:0.;      // what lies flat and dry out of doors shows no sky: tar lines, oil and gutters glinted like ice
   if(shine>0.) c+=shine*ENV(R,rough)*Fe*mix(.55,1.,metal)*(1.-rough*.55);
 #ifdef P_BASE
   if(clear>0.){ float Fc=.04+.96*pow(1.-nv,5.); vec3 dl=vec3(0.),sl=dl; if(uGridP.w>.5) lamps(vP,N,V,.12,0.,dl,sl); c=mix(c,ENV(R,id==17?.21:mix(.05,.20,uNight)),Fc*clear); c+=(uSunCol*pow(max(dot(R,uSun),0.),420.)*5.*sn+sl)*clear; }
@@ -974,6 +974,11 @@ void main(){ vec3 A=turned()*aA,B=turned()*aB,p=mix(A,B,aQ.y)*uAt.w+uAt.xyz; vec
 )GLSL";
 static const char *FS_WIRE = R"GLSL(
 in float vS; in vec3 vC; out vec4 o; uniform float uK; void main(){ o=vec4(vC*(uK*(1.-smoothstep(.2,1.3,abs(vS)))),0.); }
+)GLSL";
+// The four samples of a pixel become one, the bright ones held back: by plain light a lamp or a glint a hundred times brighter than white makes white every pixel
+// of which it covers a corner, and such edges flicker as one moves.
+static const char *FS_JOIN = R"GLSL(
+out vec4 o; uniform sampler2DMS uDepth; void main(){ vec3 c=vec3(0.); float a=0.,s=0.; for(int i=0;i<4;i++){ vec4 t=texelFetch(uDepth,ivec2(gl_FragCoord.xy),i); float w=1./(1.+max(t.r,max(t.g,t.b))*uExp); c+=t.rgb*w; a+=t.a; s+=w; } o=vec4(c/s,a*.25); }
 )GLSL";
 static const char *FS_LINZ = R"GLSL(
 out vec4 o; uniform sampler2DMS uDepth; uniform mat4 uP; void main(){ o=vec4(uP[3][2]/(texelFetch(uDepth,ivec2(gl_FragCoord.xy)*2,0).r*2.-1.+uP[2][2])); }        // half-size view depth
@@ -1914,7 +1919,7 @@ struct Renderer {
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
   bool pack = false;
   float hor[32] = {};  // how high the buildings stand round the camera, see World::horizon
-  Prog scene[FM_N], low[FM_N], depth, depthCut, sky, part, rainP, linz, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, ui;
+  Prog scene[FM_N], low[FM_N], depth, depthCut, sky, part, rainP, linz, joinP, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, ui;
   GpuMesh dyn;
   std::vector<const GpuMesh *> statics, glassy;
   struct Fade {
@@ -2054,6 +2059,7 @@ struct Renderer {
     part = makeProg("particles", VS_PART, FS_PART, "", true);
     rainP = makeProg("rain", VS_RAIN, FS_RAIN, "", true);
     linz = makeProg("depth resolve", VS_FULL, FS_LINZ);
+    joinP = makeProg("sample resolve", VS_FULL, FS_JOIN);
     ssr = makeProg("reflections", VS_FULL, FS_SSR);
     ssrMix = makeProg("reflection mix", VS_FULL, FS_SSRMIX);
     air = makeProg("air light", VS_FULL, FS_AIR);
@@ -2492,15 +2498,15 @@ struct Renderer {
     H = h;
     if (msFb) {
       glDeleteFramebuffers(1, &msFb);
-      glDeleteRenderbuffers(1, &msCol);
+      glDeleteTextures(1, &msCol);
       glDeleteTextures(1, &msDep);
     }
     glGenFramebuffers(1, &msFb);
     glBindFramebuffer(GL_FRAMEBUFFER, msFb);
-    glGenRenderbuffers(1, &msCol);
-    glBindRenderbuffer(GL_RENDERBUFFER, msCol);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA16F, w, h);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msCol);
+    glGenTextures(1, &msCol);
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, msCol);
+    glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, 4, GL_RGBA16F, w, h, GL_TRUE);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE, msCol, 0);
     glGenTextures(1, &msDep);
     glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, msDep);
     glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, 4, GL_DEPTH_COMPONENT32F, w, h, GL_TRUE);
@@ -3295,9 +3301,11 @@ struct Renderer {
     stamp("glass, particles, rain");
     glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, msFb);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, hdr.fb);
-    glBlitFramebuffer(0, 0, W, H, 0, 0, W, H, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glDisable(GL_DEPTH_TEST);
+    full(hdr);
+    joinP.use();
+    tex(TU_C, GL_TEXTURE_2D_MULTISAMPLE, msCol);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
     // post
     vec3 sp = v.eye + sun * 100.f;
     const float *m = VP.m;
@@ -3305,7 +3313,6 @@ struct Renderer {
     vec3 c = xform(VP, sp);
     vec3 ss{0, 0, 0};
     if (cw > 0 && sunCol.x > .3f) ss = {c.x / cw * .5f + .5f, c.y / cw * .5f + .5f, sat(dot(fwd, sun) * 2.f - .4f) * sat(sunCol.x)};
-    glDisable(GL_DEPTH_TEST);
     auto tri = [] { glDrawArrays(GL_TRIANGLES, 0, 3); };
     full(zT);
     linz.use();
