@@ -365,6 +365,7 @@ def heights(c, nodes, roads):
             if k != i and {o["n0"], o["n1"]}.isdisjoint({r["n0"], r["n1"]}) and o["level"] < r["level"]: over[i].append(k)
     c.rail = R = railway.Rails([(q["id"], [c.xy(g["lat"], g["lon"]) for g in q["geometry"]], q["tags"]) for q in c.el if q["type"] == "way" and q.get("tags", {}).get("railway") in ("rail", "light_rail") and len(q["geometry"]) > 1], {i: q for q in c.cfg.get("rail_bridges", []) for i in q["ways"]}, c.banks)
     known = {i: q for q in c.cfg.get("rail_bridges", []) for i in q["ways"]}; c.cuts = under.plan(nodes, roads, R, lambda i: known.get(i, {}))
+    L = [LineString(r["p"]) for r in roads]  # some have moved aside
     R.meet(roads, L, c.cuts)
     for i in R.over: over[i]  # these roads are raised as well
     c.land.lay(nodes, roads, over, R, c.cuts)

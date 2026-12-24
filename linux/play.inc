@@ -13,6 +13,7 @@
 //   jail  arrests him    ruins  counts what is broken, once a second (give a span)
 //   gaps  tells of raised roads that do not meet the next one
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
+//   keep=v  steers his vehicle along its lane by the keys, at v m/s (give a span)
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h)
 //   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it)
@@ -800,6 +801,24 @@ struct Take {
           }
         } else if (c.what == "mark") {
           marks.push_back(&c);
+        } else if (c.what == "keep") {
+          if (hero.veh < 0) continue;
+          const Vehicle &q = cars.v[hero.veh];
+          float s;
+          int l = gMap.nearest(q.p, &s, q.fwd(), true);
+          if (l < 0) continue;
+          s += 14;
+          if (const Lane &o = gMap.lane[l]; s > o.len && !o.next.empty()) {  // straight on
+            const auto k = std::find_if(o.next.begin(), o.next.end(), [](int k) { return gMap.lane[k].turn == 0; });
+            s -= o.len, l = k == o.next.end() ? o.next[0] : *k;
+          }
+          const vec3 to = norm(flat(gMap.at(l, s) - q.p)), f = norm(flat(q.fwd()));
+          static vec3 was = f;
+          const float turn = was.x * f.z - was.z * f.x, off = f.x * to.z - f.z * to.x - clampf(turn, -.02f, .02f) * 18, now =
+               .008f + (i % 6) * .02f;  // a little: the key is down part of the time
+          was = f;
+          want[K_RIGHT] = off > now, want[K_LEFT] = off < -now;
+          want[K_UP] = dot(q.v, f) < c.n[0], want[K_DOWN] = dot(q.v, f) > c.n[0] + 1.5f;
         } else if (c.what == "look") {
           in.mx += c.n[0] / 60;
           in.my += c.n[1] / 60;

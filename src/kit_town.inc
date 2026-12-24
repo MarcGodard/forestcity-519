@@ -77,11 +77,13 @@
     std::vector<float> sunk;  // of the points added here, metres below the land
     const size_t own = mesh.v.size();
     auto emitCut = [&](const Cut &p, const Underpass *c = nullptr, Underpass::Zone zone = Underpass::OUT, size_t at = 0) {
+      const bool dry = zone != Underpass::OUT && c->lidded((c->s[at] + c->s[at + 1]) * .5f);  // no snow falls there
       if (p.n < 3) return;
       uint32_t first = 0;
       for (int i = 0; i < p.n; i++) {
         const uint32_t k = put(p.v[i]);
         if (!i) first = k;
+        if (uint8_t *m = mesh.v[k].m; dry && (m[0] == M_ASPHALT || m[0] == M_SIDEWALK)) m[3] = 255;
         float y = 0;
         if (c) {
           const vec2 q{p.v[i].p.x, p.v[i].p.z};
@@ -1561,7 +1563,7 @@
       }
     auto free = [&](vec3 p) {
       const TownClass k = t.at(p.x, p.z);
-      if (Town::low(k) || k == TC_WATER) return false;
+      if (Town::low(k) || k == TC_WATER || gTown.sunk(p.x, p.z) > .05f) return false;  // the pavement of an underpass is narrow
       for (auto &q : mine)
         if (len(flat(p - q.p)) < 5) return false;
       return true;

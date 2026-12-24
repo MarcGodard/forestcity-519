@@ -12,6 +12,7 @@ FREE, LID = 4.4, .8    # height below the lid where no sign tells, and how thick
 WALK, WALL = 2.2, .3   # width of the pavement in it, and of its walls; as in src/underpass.h
 GRADE = .055           # mean steepness of the ways down where there is room
 DOWN = 56              # and the least they get: the lid begins later than the map says, though before the first track
+APART = .4             # metres the two halves of a divided street are moved aside in it
 yes = lambda t, k: t.get(k) not in (None, "no", "building_passage")
 
 
@@ -81,6 +82,8 @@ def plan(nodes, roads, R, known):
         for j, q in enumerate(roads):  # the other half of the street in the same cut
             if j == i or not q.get("dip") or j in own or q["name"] != r["name"] or L[j].distance(L[i]) > 16: continue
             twins.append(chain(j))
+        if not twins and r["b"]:  # room for the piers
+            for k in own: roads[k]["mid"] = max(roads[k]["mid"], .5)
         halves = [(A, own, stop), *twins[:1]]; done |= {k for _, w, _ in halves for k in w}
         ends = sorted(A.project(Point(q)) for q in r["dip"][1:]); tr = [A.project(A.intersection(tree.geometries[k]).representative_point()) for k in tree.query(A, predicate="intersects")]
         tr = [t for t in tr if ends[0] - 25 < t < ends[1] + 25]
@@ -98,6 +101,12 @@ def plan(nodes, roads, R, known):
         for t in np.arange(a, b + STEP, STEP):  # half way between the halves
             p = np.array(A.interpolate(min(t, b)).coords[0]); q = [p] + [np.array(B.interpolate(B.project(Point(p))).coords[0]) for B, _, _ in halves[1:]]; P.append(np.mean(q, 0))
         P = LineString(P).simplify(.12); half = 0
+        for B, w, _ in halves if twins else ():  # and room for the piers between two halves
+            def out(p):
+                t = P.project(Point(p)); m = P.interpolate(t); v = APART * float(np.clip(min(t, P.length - t) / 20, 0, 1)) / max(.1, m.distance(Point(p)))
+                return p[0] + (p[0] - m.x) * v, p[1] + (p[1] - m.y) * v
+            for k in w: L[k] = LineString([out(p) for p in L[k].segmentize(20).coords]); roads[k].update(p=list(L[k].coords), h=[0.0] * len(L[k].coords))
+            for n in {roads[k][e] for k in w for e in ("n0", "n1")}: nodes[n][0], nodes[n][2] = out((nodes[n][0], nodes[n][2]))
         for B, w, _ in halves:
             for k in w:
                 for t in np.arange(0, L[k].length, 4):

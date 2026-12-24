@@ -1813,6 +1813,7 @@ inline void Traffic::ponder(int i, float dt) {
   }
   const bool car = VEH[a.kind].cls == VC_CAR, real = clock_ >= gTime - .001f;
   const float end = l.len - a.s, near = len(a.p - hero.p);
+  const bool walls = gTown.on && l.road >= 0 && l.road < (int)gTown.road.size() && gTown.road[l.road].dips;  // nobody gets out in an underpass
   if (!l.link && a.halt == H_NONE && end > 26 && a.panic <= 0 && a.way <= 0) {  // reasons to stop at the kerb
     if (a.kind == VK_BUS) {
       for (float s : stops[a.plan[0]])
@@ -1824,7 +1825,7 @@ inline void Traffic::ponder(int i, float dt) {
           a.haltLat = std::max(0.f, gMap.road[l.road].hw - gMap.road[l.road].fwd[l.idx] - 1.27f - .45f);
           break;
         }
-    } else if (a.kind == VK_CAB && l.right < 0 && a.s > 8 && end > 34 && a.age > 6 &&
+    } else if (a.kind == VK_CAB && !walls && l.right < 0 && a.s > 8 && end > 34 && a.age > 6 &&
                r.chance(.035f * dt / .27f * (gMap.road[l.road].kind == RK_BRIDGE || l.spd > 16 ? 0 : 1))) {
       a.halt = H_FARE;
       a.haltLane = a.plan[0];
@@ -1833,7 +1834,7 @@ inline void Traffic::ponder(int i, float dt) {
         a.halt = H_NONE, a.haltLane = -1;
       else
         a.haltT = r.r(4, 9), a.haltLat = l.phase == 1 ? .32f : .9f, a.vacant = !a.vacant;
-    } else if ((a.kind == VK_VAN || (a.kind == VK_TRUCK && !ploughs(a.kind, a.col))) && l.right < 0 && l.left >= 0 && l.spd < 16 && a.age > 5 && gEnv.hour > 6 && gEnv.hour < 21 &&
+    } else if ((a.kind == VK_VAN || (a.kind == VK_TRUCK && !ploughs(a.kind, a.col))) && !walls && l.right < 0 && l.left >= 0 && l.spd < 16 && a.age > 5 && gEnv.hour > 6 && gEnv.hour < 21 &&
                r.chance(.028f * dt / .27f)) {
       int n = 0;
       for (auto &o : ag)

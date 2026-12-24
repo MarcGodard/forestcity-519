@@ -13,7 +13,7 @@ struct Underpass {
   std::vector<float> d, s;  // how deep the street lies there, and metres along
   std::vector<vec2> over;   // streets on the lid: from, to
   float R = 0, W = 0;       // half of the carriageway; to the wall
-  float l0 = 0, l1 = 0, free = 4.4f;
+  float l0 = 0, l1 = 0;     // the lid: from and to, metres along
   int look = 0;
   vec2 lo, hi;
   void make(const std::vector<float> &axis) {

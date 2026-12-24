@@ -1,6 +1,6 @@
   // ---- a street below the tracks (underpass.h): the walls it goes down between, the pavements halfway up with a railing, the lid with its row of piers, lamps and the plate that says how high.
   // Its look comes from "rail_bridges" in the city's file: wall, col (the edge of the lid), paint (the walls below it), rail (the railing on it), banner (a coloured band along the edge),
-  // free (height), sign (what the plate says).
+  // sign (what the plate says).
   void townUnder(const TownTile &t, bool fine) {
     for (const Underpass &c : gTown.cuts)
       if (c.hi.x > t.x0 && c.hi.y > t.z0 && c.lo.x < t.x0 + Town::T && c.lo.y < t.z0 + Town::T) townCut(t, c, fine);
@@ -93,12 +93,19 @@
         if (a > q.x - 2.4f && a < q.y + 2.4f) return a > q.x && a < q.y ? 1 : 2;
       return 0;
     };
+    const auto around = [&](float a) {  // it goes on as what lies beside it
+      for (float s : {-1.f, 1.f}) {
+        const vec2 q = c.at(a, s * (X + 1.5f));
+        if (const TownClass k = gTown.at(q.x, q.y); !Town::low(k) && k != TC_WATER) return k;
+      }
+      return TC_PAVED;
+    };
     for (size_t i = 1; i < lid.size(); i++) {
       const float a = lid[i - 1], b = lid[i], mid = (a + b) * .5f;
       if (b - a < .02f || !here(mid)) continue;
       const int what = street(mid);
       const float y = what == 1 ? 0 : CURB;
-      m.st = what == 1 ? townGround(TC_ROAD) : what == 2 ? townGround(TC_WALK) : townGround(TC_GRAVEL);
+      m.st = what == 1 ? townGround(TC_ROAD) : what == 2 ? townGround(TC_WALK) : townGround(around(mid));
       for (float s : {-1.f, 1.f}) {
         face(pt(a, 0, land(a, 0) + y), pt(b, 0, land(b, 0) + y), pt(b, s * X, land(b, s * X) + y), pt(a, s * X, land(a, s * X) + y), {0, 1, 0});
       }
@@ -143,8 +150,8 @@
       const mat4 Y = mAt(p, atan2f(d.z, d.x));
       const float g = land(a, 0) - c.deep(a), h = low(a);
       const Finish P = i && i < n ? PAINT : EDGE;
-      lump(Y, {-.38f, g - .2f, -.22f}, {.38f, h - .4f, .22f}, P, 12);
-      lump(Y, {-.46f, g - .2f, -.28f}, {.46f, g + .55f, .28f}, P);
+      lump(Y, {-.38f, g - .2f, -.18f}, {.38f, h - .4f, .18f}, P, 12);
+      lump(Y, {-.46f, g - .2f, -.23f}, {.46f, g + .55f, .23f}, P);
       lump(Y, {-.7f, h - .62f, -.26f}, {.7f, h - .38f, .26f}, P, 0);
       if (i < n) {
         const vec3 q = pt(next, 0, 0);
@@ -160,7 +167,7 @@
         m.st = P;
         face(pt(a, -.26f, h - .42f), pt(next, -.26f, h2 - .42f), pt(next, .26f, h2 - .42f), pt(a, .26f, h - .42f), {0, -1, 0});
       }
-      if (fine) solid(SOL_BOX, p, {.42f, 0, .25f}, atan2f(d.z, d.x), g - .3f, h, h, SF_CONCRETE);
+      if (fine) solid(SOL_BOX, p, {.42f, 0, .2f}, atan2f(d.z, d.x), g - .3f, h, h, SF_CONCRETE);
       if (fine && (i == 0 || i == n)) {  // what the first one says to those who come: keep right
         MB q = on(Y, {i ? .47f : -.47f, g, 0}, {i ? 1.f : -1.f, 0, 0});
         for (int j = 0; j < 6; j++) q.st = S(j % 2 ? 0x18181a : 0xe8b818, M_PLAIN, .6f), q.quad({-.2f, .75f + j * .15f, .02f}, {.2f, .75f + j * .15f, .02f}, {.2f, .90f + j * .15f, .02f}, {-.2f, .90f + j * .15f, .02f});
