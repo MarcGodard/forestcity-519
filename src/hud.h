@@ -32,7 +32,7 @@ static const KeySheet &keySheet(int g) {
                                  {"TAB", "This list"},
                                  {"P", "Pause, options"},
                                  {"Z", "Replay"},
-                                 {"Y", "Save a clip"},
+                                 {"Y", "Save a clip, hold: all clips"},
                                  {"C", "Camera"},
                                  {"B", "Music on / off"},
                                  {FULL_KEY, "Full screen"}}},
@@ -41,7 +41,7 @@ static const KeySheet &keySheet(int g) {
                                  {"TAB", "This list"},
                                  {"P", "Pause, options"},
                                  {"Z", "Replay"},
-                                 {"Y", "Save a clip"},
+                                 {"Y", "Save a clip, hold: all clips"},
                                  {"C", "Camera"},
                                  {"B", "Next radio station"},
                                  {FULL_KEY, "Full screen"}}};

@@ -77,7 +77,7 @@ Trust the files over this table when they disagree.
 | `src/wire.h` | 25 | WebSocket client on its own thread; TLS from the system's libssl by dlopen |
 | `src/net.h` | 26 | multiplayer: other players and their cars, shared wreckage, chat, sign-in. Bytes match `src/protocol.js` in forestcity-519-server; `GRIDLOCK_SERVER` names another server |
 | `src/clips.h` | 27 | saving clips: copying the recording (`ClipTape`), the job for the second program, its queue. |
-| `src/clip_page.h` | 27 | the note in the corner about clips |
+| `src/clip_page.h` | 27 | the page CLIPS: list, cut, delete, and the note in the corner |
 | `src/front.h` | 23 | title flight, pause menu, options (`GRIDLOCK_SEASON`) |
 | `src/game.h` | 24 | game loop |
 | `src/film.h` | 28 | the game started a second time (`GRIDLOCK_CLIP`, a job file) to film a `ClipTape` off screen, sound included, through ffmpeg; framing for upright pictures. Linux only. A new field that a replay reads from outside the `Snap` has to go into `ClipTape` too |

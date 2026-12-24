@@ -57,7 +57,7 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
   bool travel = false;  // to cities().at
@@ -259,7 +259,7 @@ struct Front {
   std::vector<Spot> spots;  // spots: what the mouse can hit, as drawn last
   std::vector<std::pair<const char *, int>> items() const {
     if (!title)
-      return {{"RESUME", 0}, {"MAP", 1}, {"MULTIPLAYER", 11}, {"CONTROLS", 2},
+      return {{"RESUME", 0}, {"MAP", 1}, {"MULTIPLAYER", 11}, {"CLIPS", 12}, {"CONTROLS", 2},
               {"STATS", 3},  {"OPTIONS", 4}, {!asked ? "QUIT" : saves.lost ? "QUIT AND LOSE IT?" : "SAVE AND QUIT?", 5}};
     std::vector<std::pair<const char *, int>> o{{"SEASON", 9}, {"TIME OF DAY", 10}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
     if (cities().file.size() > 1) o.insert(o.begin(), {"CITY", 8});
@@ -308,6 +308,8 @@ struct Front {
     return "";
   }
   void go(Page p) {
+    if (page == CLIPS) clipPage.close();
+    if (p == CLIPS) clipPage.open();
     page = p;
     pageT = 0;
     opt = 0;
@@ -320,6 +322,14 @@ struct Front {
     sel = 0;
     go(HOME);
     hud.help = false;
+  }
+  void openClips() {  // from the game, and back into it
+    openPause();
+    for (auto &q : items())
+      if (q.second == 12) break;
+      else sel++;
+    go(CLIPS);
+    direct = true;
   }
   void openMap(bool fromGame) {
     hud.book[Hud::L_MAP].done = true;
@@ -433,6 +443,9 @@ struct Front {
           case 4:
             go(OPTIONS);
             break;
+          case 12:
+            go(CLIPS);
+            break;
           case 11:
             go(ONLINE);
             if (!net.token.empty()) net.call();
@@ -466,6 +479,11 @@ struct Front {
         }
       }
       return act;
+    }
+    if (page == CLIPS) {
+      const bool out = clipPage.steer(dx, dy, (float)(in.down[K_RIGHT] - in.down[K_LEFT]), ok, esc || (ck && at == 99), ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1, dt);
+      if (out) go(HOME), tick_(1.3f);
+      return out && direct ? RESUME : NOTHING;
     }
     if (page == KEYS) {
       if (dx) {
@@ -711,7 +729,7 @@ struct Front {
         column(74, 300, 1);
       }
     } else {
-      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == ONLINE ? "MULTIPLAYER" : "OPTIONS", 66, 88);
+      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == ONLINE ? "MULTIPLAYER" : page == CLIPS ? "CLIPS" : "OPTIONS", 66, 88);
       column(74, 200, 1);
     }
     if (page == HOME) {
@@ -733,12 +751,15 @@ struct Front {
     if (page == OPTIONS) options(bx, by, bw);
     if (page == STATS) stats(bx, by, bw);
     if (page == ONLINE) lobby(bx, by, bw);
+    if (page == CLIPS) clipPage.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
     const float ex = bx + bw - 96;
     ink.text(FN_BODY, 15, ex + 40, by + 24, C(Ink::PAPER, .8f), "Back");
     ink.key(ex, by + 24, "ESC", 11.5f);
     spots.push_back({ex - 8, by + 6, 84, 36, 99});
     if (page == KEYS)
       foot({{"A D", "Other vehicles"}, {"ESC", "Back"}});
+    else if (page == CLIPS)
+      foot({{"A D", clipPage.mode == ClipPage::CUT ? "Earlier, later" : "Other clips"}, {"W S", "Choose"}, {"ENTER", "Do it"}, {"ESC", "Back"}});
     else if (page == ONLINE)
       foot({{"W S", "Choose"}, {"ENTER", "Select"}, {"ESC", "Back"}});
     else if (page == OPTIONS)
@@ -972,6 +993,7 @@ struct Front {
     if (play || tape) clipPage.corner(dt, tape);
     if (!play && !tape) draw(s, dt);
     ink.flush();
+    clipPage.paint(fb, pw, ph);
   }
 };
 static Front front;

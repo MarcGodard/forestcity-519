@@ -375,6 +375,14 @@ struct Game {
     if (mode != PLAY) net.typing = false;
     if (net.entered) come();
     clips.step(dt, in.down[K_CLIP], mode == PLAY && !net.typing, mode == REPLAY);
+    if (clips.wants) {
+      clips.wants = false;
+      if (mode == REPLAY) endReplay();
+      mode = PAUSE;
+      front.openClips();
+      memset(in.hit, 0, sizeof in.hit);
+      return;
+    }
     if (mode == TITLE || mode == PAUSE) {
       if (front.steer(in, dt) == Front::RESUME) {
         if (mode == TITLE) {

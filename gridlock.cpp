@@ -26,7 +26,7 @@
 //    1 2 3 4 ......... fists, bat, pistol, SMG       X ....... crouch
 //    E ............... talk, buy, answer the phone, grab a bumper on the board
 //    Z ............... cinematic replay of the last trick, stunt or crash
-//    Y ............... save the last seconds as a video
+//    Y ............... save the last seconds as a video, held: your clips
 //    H horn, siren     B radio, music     V look back     C camera     R back on the wheels
 //    M city map        P or ESC pause     CMD F full screen
 //
