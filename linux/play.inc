@@ -14,7 +14,9 @@
 //   gaps  tells of raised roads that do not meet the next one    pairs  of two lanes that go side by side over a junction: which cross each other or come too close; and how many of the city's arrows have found their lane
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   dips  counts people and cars below and on top of the lids of underpasses (give a span)
-//   keep=v  steers his vehicle along its lane by the keys, at v m/s (give a span)
+//   keep=v  steers his vehicle along its lane by the keys, at v m/s (give a span); keep=v,1 only steers
+//   ramble=k  rides kind k all over the place on keys drawn by lot, 25 s at every playground, skate park, church, school, rail crossing and bridge in turn, and tells what no bicycle does: under the ground, thrown up, spinning, stuck (give a span); ramble=k,n begins at the n-th
+//   legs  his bicycle ten times a second: speed, grade, lean, circle it rides, what the legs do (give a span)    grades  the longest straight roads that are level, and the steepest
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h)
 //   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it), -10 price of petrol, -11 plaza sign, -12 billboard on a frame, -13 on a mast, -14 a screen
@@ -101,7 +103,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -177,7 +179,10 @@ struct Take {
     }
     return !ud.hit;
   }
-  static void nudge(int id, float v) { cars.v[id].v = cars.v[id].fwd() * v; }
+  static void nudge(int id, float v) {
+    cars.v[id].v = cars.v[id].fwd() * v;
+    if (Bike &b = gBikes[id]; cars.v[id].s().cls != VC_CAR && b.gen == cars.v[id].gen) b.s = v, b.lastV = cars.v[id].v;  // or it is taken for a blow
+  }
   void act(const Cue &c) {
     const float *n = c.n;
     if (c.what == "v") {
@@ -813,6 +818,27 @@ struct Take {
     } else if (c.what == "resume") {
       saves.resume();
       ::W.stream(hero.p, {0, 0, 0}, true);
+    } else if (c.what == "grades") {
+      struct Hill { float len, pct, worst; vec3 p; float yaw; int road; };
+      std::vector<Hill> h;
+      for (auto &l : gMap.lane) {
+        if (l.link || l.idx || l.len < 150 || l.road < 0) continue;
+        const vec3 a = l.p[0], e = l.p.back(), d = norm(flat(e - a));
+        const float L = len(flat(e - a));
+        if (L < l.len * .995f) continue;
+        const float up = gTown.lift(e.x, e.z) - gTown.lift(a.x, a.z);
+        float worst = 0;
+        for (float s = 0; s < L; s += 10) {
+          const vec3 q = a + d * s;
+          worst = std::max(worst, fabsf(gTown.lift(q.x, q.z) - gTown.lift(a.x, a.z) - up * s / L));
+        }
+        h.push_back({L, up / L * 100, worst, a, atan2f(d.z, d.x) * 57.3f, l.road});
+      }
+      const auto tell = [&](const char *w) {
+        for (int k = 0; k < 8 && k < (int)h.size(); k++) fprintf(stderr, "grades %s: %s %.0f m at %.1f %%, off a line by %.1f m, from %.0f %.0f yaw %.0f\n", w, gTown.road[h[k].road].name >= 0 ? gTown.text(gTown.road[h[k].road].name) : "?", h[k].len, h[k].pct, h[k].worst, h[k].p.x, h[k].p.z, h[k].yaw);
+      };
+      std::sort(h.begin(), h.end(), [](auto &a, auto &b) { return a.len / (1 + 6 * fabsf(a.pct) + 6 * a.worst) > b.len / (1 + 6 * fabsf(b.pct) + 6 * b.worst); }), tell("level");
+      std::sort(h.begin(), h.end(), [](auto &a, auto &b) { return a.pct > b.pct; }), tell("steep");
     } else if (c.what == "manual") {
       sim.manual = true;
     } else if (c.what == "arcade") {
@@ -1013,6 +1039,79 @@ struct Take {
           if (i % 6 == 0)
             fprintf(stderr, "board t %.1f %s v %.1f at %.1f %.1f up %.2f surf %d solid %d %s\n", t, st[sk8.st], len(sk8.vel), sk8.pos.x, sk8.pos.z, sk8.pos.y - terrainY(sk8.pos.x, sk8.pos.z), g.surf, g.id >= 0 ? (int)::W.sol[g.id].t : -1,
                     sk8.st == SK_GRIND && sk8.rail >= 0 && ::W.rails[sk8.rail].name ? ::W.rails[sk8.rail].name : sk8.banner.c_str());
+        } else if (c.what == "ramble") {
+          static std::vector<vec3> at;
+          static Rng r(7);
+          static int f, sunk, flung, spun, stuck, falls, bad, place_, was;
+          static float held_, idle;
+          static bool k_[K_COUNT];
+          static vec3 v0, p0;
+          static double way;
+          if (i == (int)(c.a * 60)) {
+            at.clear(), f = sunk = flung = spun = stuck = falls = bad = was = 0, idle = 0, place_ = (int)c.n[1] - 1, r = Rng(7 + (int)c.n[1]), way = 0;
+            std::vector<vec3> kind[5];
+            for (auto &q : gTown.thing)
+              if (gTown.looks[q.look].is("type", "playground")) kind[0].push_back({q.p.x, 0, q.p.y});
+            for (auto &q : gTown.poi) if (q.kind == 6 || q.kind == 12 || q.kind == 4) kind[q.kind == 6 ? 0 : 1].push_back({q.p.x, 0, q.p.y});
+            for (auto &q : gCross.strip) kind[2].push_back(q.p);
+            for (auto &q : gTown.road) if (q.bridge() || q.tunnel()) kind[q.bridge() ? 3 : 4].push_back(q.p[0]);
+            for (size_t e = 0; e < 60; e++)
+              for (auto &q : kind) if (!q.empty()) at.push_back(q[(e * 7 + 3) % q.size()]);
+          }
+          const auto tell = [&](const char *w) {
+            const Vehicle &o = cars.v[std::max(0, hero.veh)];
+            const Bike &b = gBikes[o.id];
+            bad++;
+            fprintf(stderr, "ramble: %s t %.2f place %d mode %d at %.1f %.1f, %.2f over the ground, v %.1f %.1f %.1f before %.1f %.1f %.1f, turn %.1f pitch %.0f lean %.0f, walk %d %s\n", w, t, place_, b.mode, o.p.x, o.p.z, o.p.y - ::W.ground(o.p.x, o.p.z, o.p.y + .6f).y, o.v.x, o.v.y, o.v.z, v0.x, v0.y, v0.z, b.yawV, b.th * 57.3f, b.ln * 57.3f, b.walk, sk8.banner.c_str());
+          };
+          if (f % 1500 == 0 || (f % 1500 < 1380 && hero.mode != PM_BIKE && (idle += 1 / 60.f) > 3)) {
+            const bool next = f % 1500 == 0;
+            if (next) {
+              place_++;
+              const vec3 q = at[place_ % at.size()];
+              ::W.stream(gTown.up(q), {0, 0, 0}, true);
+              traffic.sweep(q, 60);
+              p0 = player.freeNear(gTown.up(q) + vec3{r.r(-9, 9), .5f, r.r(-9, 9)}, gTown.lift(q.x, q.z) + 2);
+            } else p0 = player.freeNear(hero.p, hero.p.y + 1);
+            idle = 0;
+            hero.hp = 1, hero.dead = false, police.clear();
+            for (auto &o : cars.v) if (o.on && VEH[o.kind].cls == VC_BICYCLE) cars.remove(o.id);
+            hero.veh = -1;
+            player.toFoot(onLand(p0), r.r(-PI, PI));
+            if (const int e = cars.spawn((int)c.n[0], hero.p, hero.yaw); e >= 0) player.enter(e);
+            v0 = {0, 0, 0}, held_ = 0;
+          }
+          f++;
+          if (f % 1500 > 1380) k_[K_UP] = false;
+          if (f % 45 == 0) {
+            k_[K_UP] = r.chance(.9f), k_[K_DOWN] = !k_[K_UP] && r.chance(.7f), k_[K_MANUAL] = r.chance(.4f);
+            k_[K_LEFT] = r.chance(.16f), k_[K_RIGHT] = !k_[K_LEFT] && r.chance(.18f), k_[K_OLLIE] = r.chance(.06f), k_[K_X] = r.chance(.04f), k_[K_BOARD] = r.chance(.03f);
+          }
+          for (int e : {K_UP, K_DOWN, K_LEFT, K_RIGHT, K_MANUAL, K_OLLIE, K_X, K_BOARD}) want[e] = k_[e] && (e != K_BOARD || f % 45 == 0);
+          if (hero.mode == PM_BIKE && hero.veh >= 0) {
+            const Vehicle &o = cars.v[hero.veh];
+            const Bike &b = gBikes[o.id];
+            idle = 0, way += len(o.v) / 60;
+            const float g = ::W.ground(o.p.x, o.p.z, o.p.y + .6f).y;
+            const vec3 d = o.v - v0;
+            if (o.p.y < g - .22f && b.mode != BM_TUMBLE && !b.man && fabsf(b.th) < .5f) { if (held_++ == 12) sunk++, tell("sunk"); } else held_ = 0;
+            if (b.mode != BM_TUMBLE) if (d.y > 5.5f || len(flat(o.v)) > len(flat(v0)) + 3.f || len(o.v) > 24) flung++, tell("flung");
+            if (b.mode == BM_ROLL && fabsf(b.yawV) > 7 && b.landT > .1f && b.rev == 0 && fabsf(fabsf(b.yawV) - 8.5f) > .2f) spun++, tell("spun");
+            if (!(fabsf(o.p.x) < 1e6f) || o.p.y < gTown.lift(o.p.x, o.p.z) - 9) tell("lost");
+            v0 = o.v;
+            if (f % 600 == 0) { if (len(o.p - p0) < .5f && k_[K_UP]) stuck++, tell("stuck"); p0 = o.p; }
+            was = 1;
+          } else if (was) was = 0, falls++;
+          if (t + .02f > c.b || i % 3600 == 0) fprintf(stderr, "ramble t %.0f: %s, %d places, %.1f km, falls %d, under the ground %d, flung %d, spun %d, stuck %d, %s\n", t, VEH[(int)c.n[0]].name, place_ + 1, way / 1000, falls, sunk, flung, spun, stuck, sk8.banner.c_str());
+        } else if (c.what == "legs") {
+          if (i % 6 == 0 && hero.veh >= 0) {
+            const Vehicle &o = cars.v[hero.veh];
+            const Bike &b = gBikes[o.id];
+            const vec3 f = yawDir(b.yaw);
+            const Ground g = ::W.ground(o.p.x, o.p.z, o.p.y + .3f);
+            fprintf(stderr, "legs t %.1f kmh %.1f grade %.1f lean %.1f yaw %.1f radius %.1f slip %.1f pitch %.1f up %.2f off %.3f mode %d hero %d surf %d at %.1f %.1f %s | rpm %.0f W %.0f fresh %.2f wash %.2f nose %.2f walk %d v %.2f\n", t, b.s * 3.6f, -dot(g.n, f) / g.n.y * 100, b.ln * 57.3f, b.yaw * 57.3f,
+                    fabsf(b.yawV) > .01f ? fabsf(b.s / b.yawV) : 0.f, b.slip * 57.3f, b.th * 57.3f, o.p.y, o.p.y - g.y, b.mode, (int)hero.mode, g.surf, o.p.x, o.p.z, sk8.banner.c_str(), b.legs.rpm, b.legs.watts, hero.stamina, b.wash, b.nose, b.walk, len(o.v));
+          }
         } else if (c.what == "springs") {  // how it lies on its springs, ten times a second: height, degrees, side grip in g, springs 0 hanging .. 1 at the stop, wheels down
           static vec3 v0;
           if (i % 6 == 0 && hero.veh >= 0) {
@@ -1420,7 +1519,7 @@ struct Take {
                .008f + (i % 6) * .02f;  // a little: the key is down part of the time
           was = f;
           want[K_RIGHT] = off > now, want[K_LEFT] = off < -now;
-          want[K_UP] = dot(q.v, f) < c.n[0], want[K_DOWN] = dot(q.v, f) > c.n[0] + 1.5f;
+          if (c.n[1] == 0) want[K_UP] = dot(q.v, f) < c.n[0], want[K_DOWN] = dot(q.v, f) > c.n[0] + 1.5f;
         } else if (c.what == "look") {
           in.mx += c.n[0] / 60;
           in.my += c.n[1] / 60;
@@ -1502,7 +1601,7 @@ struct Take {
     gEnv.rain = gEnv.wet = 0;
     ::W.stream({x, y, z}, {0, 0, 0}, true);
     player.toFoot({x, y, z}, yaw);
-    hero.hp = 1;
+    hero.hp = hero.stamina = 1;
     mcam.yaw = cam.yaw = yaw;
     Take t;
     t.parse(rest);

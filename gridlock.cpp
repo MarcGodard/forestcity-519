@@ -111,6 +111,7 @@
 #include "src/audio.h"
 #include "src/sim.h"
 #include "src/snow.h"
+#include "src/cycling.h"
 #include "src/crash.h"
 #include "src/trains.h"
 #include "src/play.h"

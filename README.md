@@ -83,6 +83,7 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | G | Get on or off the skateboard |
 | Space | Jump, ollie, hop or use the handbrake |
 | Shift | Sprint, manual or wheelie |
+| On a bicycle (with Options, Driving, Realistic) | W pedals, Shift with it sprints and tires, S brakes safely, S with Shift brakes hard, X is the manual, G gets off to push and back on |
 | E | Talk, buy something or answer the phone |
 | Left, right mouse button in a car | Turn signals |
 | B, N in a car | Next and previous radio station |
