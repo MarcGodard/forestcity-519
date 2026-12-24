@@ -147,6 +147,7 @@ def lanes(r, W, gap, many):
     main = r["rank"] <= 3
     if main and (not n or n <= 2 and many > 11000 and W > 12.4 and not r["sure"]):
         n = 5 if W > 16.6 else 4 if W > 12.4 else 3 if W > 10.6 and r["rank"] == 2 else 2
+    if r["rank"] == 2 and n and n <= 3 and W > 17: n = 5  # nobody leaves a main road that wide to two lanes: widened since the map was drawn, as every photograph of one shows
     n = int(n or 2); e = max(1, min(4, n // 2)); mid = 0.0
     if n % 2 and n > 1 and W - 2 * e * 2.9 > 2.4: mid = min(3.6, W - 2 * e * 3.0)
     return e, e, round(mid, 2)
