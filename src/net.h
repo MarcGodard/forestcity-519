@@ -69,7 +69,9 @@ struct Net {
   bool again = false;                            // the line broke in the middle of a game: try to come back
   bool back = false;                             // that world is the one he was in a moment ago
   bool thrown = false;                           // his account plays somewhere else now
-  std::string owner;                             // whose game the save file on this computer is
+  std::string sid;                               // the id of that save, see mine()
+  bool has = false, broken = false, bring = false;  // there is one; it cannot be read here; he brings the game he plays alone as his first one online
+  std::deque<std::pair<std::string, std::string>> sent;  // saves on their way: id and text
 
   std::string pass;                              // a session of the website, handed over once instead of a key
   bool knows = false, asks = false, listed = true, expired = false;  // the server knows that way; it wants a name (wrong: what is the matter with the last); the key has run out
@@ -141,12 +143,6 @@ struct Net {
   double sendT = 0, lookT = 0, statT = 0, saveT = 0, clock = 0, joinT = 0, retry = 0, skyT = 0, adT = 0, lostT = 0;
   double wall = 0, rail = 0, railT = 0;  // hours since 1970 at skyT, on the clocks of London and in the timetable of the trains; railT: the latter as shown
   float rain = 0, sun = 0;
-  struct Own {  // what his own game has instead, put back when he leaves; only this gets into the save
-    float hour, rain, wet, fog;
-    int day, prayed;
-  } own;
-  int prayed = 0;           // the day he last sat in a church here
-  long long worked = 0;     // see Work::last, as the file has it
   int want = 0, last = -1;
   std::string sentLook;
   uint32_t lastGen = 0;
@@ -181,17 +177,14 @@ struct Net {
     if (FILE *f = dir.empty() ? nullptr : fopen((dir + "/online.txt").c_str(), "r")) {
       char b[128] = "";
       if (fgets(b, sizeof b, f)) token = b;
-      if (fgets(b, sizeof b, f)) owner = b;
-      if (fgets(b, sizeof b, f)) worked = work.last = atoll(b);
-      for (std::string *q : {&token, &owner})
-        while (!q->empty() && isspace((unsigned char)q->back())) q->pop_back();
+      while (!token.empty() && isspace((unsigned char)token.back())) token.pop_back();
       fclose(f);
     }
   }
   void remember() {
     if (dir.empty()) return;
-    if (token.empty() && owner.empty() && access((dir + "/online.txt").c_str(), F_OK)) return;  // a key that is there has to go
-    Saves::write(dir, "online.txt", token + "\n" + owner + "\n" + std::to_string(work.last) + "\n", 0600);
+    if (token.empty() && access((dir + "/online.txt").c_str(), F_OK)) return;  // a key that is there has to go
+    Saves::write(dir, "online.txt", token + "\n", 0600);
   }
   void call() {
     if (phase != OFF) return;
@@ -217,34 +210,18 @@ struct Net {
     wire.call(server());
   }
   void leave(bool all = true) {  // out of the world; all: off the line too
-    if (on()) seen();
+    if (on()) report(true, true), seen();
     clear();
     want = 0;
     if (all) wire.hang(), phase = OFF, again = false, part();
     else if (phase == IN || phase == JOINING) say("{\"t\":\"leave\"}"), say("{\"t\":\"worlds\"}"), phase = LOBBY;
-  }
-  // Which game goes on here: the one on this computer, or the account's when that is further or this one is somebody else's. What gives way stays beside it.
-  void choose(bool running) {
-    SaveData d;
-    const SaveData mine = running ? saves.take() : saves.held;
-    const bool his = owner.empty() || owner == me, has = !save.empty() && Saves::parse(save, d);
-    if (his && !d.person.made()) d.person = mine.person;  // uploaded by a game from before there were any
-    if (has ? !his || d.secs > mine.secs : !his) {
-      if (mine.begun()) Saves::write(dir, "save.before.txt", Saves::text(mine));
-      saves.held = has ? d : SaveData();
-      saves.resume();
-      if (has && mine.begun()) line("", "Your account was further than this computer: you go on from there.");
-    } else if (!running && mine.begun())
-      saves.resume();
-    owner = me;
-    remember();
   }
   void tidy() { say("{\"t\":\"tidy\"}"); }  // what he has wrecked goes, for everybody
   void seen() {
     if (const std::string s = ads.report(); !s.empty()) say(s);  // totals only: which ad, how often
   }
   void bye() {  // the program ends: the account gets the last word, if the line takes it within a moment
-    if (on()) report(true), seen(), say("{\"t\":\"leave\"}");
+    if (on()) report(true, true), seen(), say("{\"t\":\"leave\"}");
     wire.hang();
     phase = OFF, again = false;
   }
@@ -252,6 +229,7 @@ struct Net {
     const std::string key = token;
     token.clear();
     remember();
+    if (on()) leave(false);  // his game goes first: the key is dead after this
     if (phase != OFF) return say(signout(key)), leave();
     note.clear(), again = false;  // no line: call the server for this alone
     farewell = key;
@@ -262,6 +240,8 @@ struct Net {
     if (!farewell.empty()) farewell.clear(), expired = false, note = "You are signed out on this computer only: the server could not be told.";
   }
   void join(int id) {
+    if (broken) return void(note = "Your online game cannot be read here. Is there a newer version of the game?");
+    note.clear();
     want = id;
     phase = JOINING;
     say(fmt("{\"t\":\"join\",\"world\":%d}", id));
@@ -354,17 +334,69 @@ struct Net {
       retry = clock + 5;
       return;
     }
-    if (work.last != worked) worked = work.last, remember();
-    if (!on()) return;
+    if (!on()) return out.clear();
+    if (!out.empty() && !saves.busy) say(out), out.clear();
     if (clock - sendT > .05) sendT = clock, tell();
     if (clock - lookT > 1 && !estate.veiled(hero.p)) {
       lookT = clock;
       if (const std::string l = wear(); l != sentLook) sentLook = l, say("{\"t\":\"look\",\"look\":" + l + "}");
     }
-    if (clock - statT > 20) statT = clock, report(clock - saveT > 120);
+    if (clock - statT > 20) statT = clock, report(clock - saveT > 60);
     if (clock - adT > 60) adT = clock, seen();
   }
-  void report(bool file);  // below, once the tally is known
+  void report(bool file, bool now = false);  // front.h, once the tally is known. file: with his game, on the disk first. now: he is about to be gone
+  std::string out;         // that message, while the pen writes the same to the disk
+
+  // ---- his game online ----
+  // Every save has an id of its own, and goes to the server with those it grew out of. The server takes it only if what it has is one of them, so nothing old ever
+  // goes over something newer. Here the same: the copy on this computer counts only while the server's id is one of its own, then it is that one or later.
+  static std::string id() {
+    std::random_device r;
+    return fmt("%08x%08x", (unsigned)r(), (unsigned)r());
+  }
+  static bool known(const std::string &s) { return s.size() == 16 && s.find_first_not_of("0123456789abcdef") == std::string::npos; }
+  static std::string tagged(const std::string &s) { return s.empty() ? "none" : s; }  // none: the account has never had one. old: from before there were ids
+  std::string bases() const {
+    std::string o;
+    for (auto &q : saves.tag.ids) o += (o.empty() ? "\"" : ",\"") + (q == "none" ? "" : q) + "\"";
+    return "[" + o + "]";
+  }
+  // The copy on this computer, if it is of this account and nothing newer is on the server.
+  bool mine(SaveData &d, Tag &t, std::string &text) const {
+    if (saves.read(Saves::ONLINE, text) != Saves::READ || !Saves::parse(text, d)) return false;
+    Saves::lines(text, t);
+    const auto q = std::find(t.ids.begin(), t.ids.end(), tagged(sid));
+    if (q == t.ids.end() || (!known(sid) && t.account != me)) return false;
+    t.ids.erase(t.ids.begin(), q);
+    return true;
+  }
+  bool first() const {  // his account has no game online yet, and there is one here that could go along
+    SaveData d;
+    Tag t;
+    std::string s;
+    return sid.empty() && save.empty() && saves.held.begun() && !mine(d, t, s);
+  }
+  // Which game he has here, before it is loaded. alone: the one he could bring along. True: a new one begins.
+  bool choose(SaveData &d, const SaveData &alone) {
+    Tag t;
+    std::string s;
+    if (mine(d, t, s)) return saves.tag = t, saves.tag.account = me, false;
+    if (!s.empty()) saves.keep(s, "online");  // it gives way, or belongs to somebody else
+    t = Tag();
+    t.account = me, t.ids = {tagged(sid)};
+    saves.tag = t;
+    d = SaveData();
+    if (!save.empty() && Saves::parse(save, d)) {
+      if (!d.person.made()) d.person = alone.person;  // uploaded by a game from before there were any
+      return false;
+    }
+    if (bring && sid.empty()) return d = alone, d.title.clear(), false;
+    d = SaveData();
+    d.born = (double)time(nullptr);
+    return true;
+  }
+  // He begins again. Told to the server with the id he has seen, so that a message that comes twice or late does nothing.
+  void restart() { say("{\"t\":\"reset\",\"id\":\"" + id() + "\",\"base\":\"" + sid + "\"}"); }
 
   void hear(const Js &m) {
     const std::string &t = m["t"].s;
@@ -389,10 +421,34 @@ struct Net {
     } else if (t == "welcome") {
       me = plain(m["name"].s, 40);
       save = m["save"].s;
+      sid = m["id"].s;
+      if (sid != "old" && !known(sid)) sid.clear();
+      SaveData d;
+      has = !save.empty(), broken = has && !Saves::parse(save, d);
       list(m["worlds"]);
       phase = LOBBY;
       note.clear();
+      if (saves.away) {  // back after a break: is it still the same game?
+        auto &t = saves.tag.ids;
+        const auto q = std::find(t.begin(), t.end(), tagged(sid));
+        if (q == t.end()) return elsewhere();
+        t.erase(t.begin(), q);
+      }
       if (want) join(want);
+    } else if (t == "saved") {
+      auto &l = saves.tag.ids;
+      const auto q = std::find(l.begin(), l.end(), m["id"].s);
+      if (q == l.end() || !known(*q)) return;
+      l.erase(l.begin(), q);
+      sid = l.front(), has = true, broken = false;
+      while (!sent.empty() && sent.front().first != sid) sent.pop_front();  // what the server has now, in case he goes in again from the list of worlds
+      if (!sent.empty()) save = sent.front().second;
+    } else if (t == "stale") {
+      if (saves.away) elsewhere();
+    } else if (t == "reset") {
+      if (!known(m["id"].s)) return;
+      sid = m["id"].s, save.clear(), has = broken = false;
+      note = "Done. Your next game online starts from the beginning.";
     } else if (t == "worlds")
       list(m["worlds"]);
     else if (t == "joined") {
@@ -456,6 +512,10 @@ struct Net {
       for (auto &q : m["ids"].kids)
         if (const auto j = junk.find(q.second.i(0, 1 << 30)); j != junk.end()) j->second.gone = true;
   }
+  void elsewhere() {  // the server has something that did not grow out of what is played here. The next time he goes in that one is loaded, and this one is kept
+    leave();
+    note = "Your online game has gone on somewhere else. Go in again to load it. What you just did is in the folder \"kept\" beside your saved games.";
+  }
   void line(const std::string &who, const std::string &s) {
     if (s.empty()) return;
     chat.push_back({who, s, 0});
@@ -470,18 +530,12 @@ struct Net {
   double wallNow() const { return wall + (real() - skyT) / 3600; }
   double railNow() const { return rail + (real() - skyT) * Env::FAST / 60; }
   static void split(double t, int &day, float &hour) { day = (int)floor(t / 24), hour = std::min(23.9999f, (float)(t - 24. * day)); }
+  void home() { gEnv.live = false, gEnv.sun = 0; }  // whoever calls this puts the hour of his own game back
   void sky() {  // the hour and weather of this world, at once
-    if (!gEnv.live) own = {gEnv.hour, gEnv.rain, gEnv.wet, gEnv.fog, gEnv.day, deeds.prayed}, deeds.prayed = prayed;
     gEnv.live = true;
     railT = railNow();
     tock(0);
     gEnv.rain = gEnv.wet = rain, gEnv.fog = 0;
-  }
-  void home() {  // his own again, as he left them
-    if (!gEnv.live) return;
-    gEnv.live = false, gEnv.sun = 0;
-    gEnv.hour = own.hour, gEnv.day = own.day, gEnv.rain = own.rain, gEnv.wet = own.wet, gEnv.fog = own.fog;
-    prayed = deeds.prayed, deeds.prayed = own.prayed;
   }
   // Every tick, in place of the game's own clock. That of the trains is drawn gently to the server's: ticks come in bursts, and a train must not jerk.
   void tock(float dt) {

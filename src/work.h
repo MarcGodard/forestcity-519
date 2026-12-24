@@ -42,7 +42,7 @@ struct Work {
     return gTown.on && gTown.file == "london-on" ? L : none;
   }
   int day = 0, shifts = 0;  // of his own game, in the save
-  long long last = 0;       // when he last worked among others, seconds since 1970. In the file of the account: a new start of the game must not pay again
+  long long last = 0;       // when he last worked among others, seconds since 1970. In the save: a new start of the game must not pay again
   static vec3 at(const Job &j) { return onLand({j.at.x, gTown.lift(j.at.x, j.at.y) + 1, j.at.y}); }
   void init() const {
     for (auto &j : jobs()) chart.fixed.push_back({at(j) + vec3{0, 1, 0}, 0x7af08a, BI_WORK, false, j.map});

@@ -57,7 +57,7 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON, WHEEL, BANK } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON, WHEEL, BANK, GAMES } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
   bool travel = false;  // to cities().at
@@ -67,6 +67,10 @@ struct Front {
   bool shake = true, invert = false, sharp = false;
   int gain = 2, sky = 0, startDay = 0;
   float startHour = 17.1f;  // options
+  bool hourHis = false, dayHis = false;  // he has set those himself on the title: they hold for whatever he starts
+  int play = -1;            // the place of the game to be loaded, by Game::menu
+  bool fresh = false;       // a new one there
+  int ask = 0, going = 0;   // questions of the page MULTIPLAYER: 1 which game comes along, 2 and 3 whether he means to start over. going: the world he has chosen
   vec2 mouse{-1, -1};
   bool moved = false, press = false, click = false, right = false;  // right: the other button has gone down
   bool met = false;  // has been offered a character of his own
@@ -148,7 +152,7 @@ struct Front {
   }
   void leave() {
     update.cancel();
-    title = false;
+    title = hourHis = dayHis = false;
     leg = -1;
     gEnv.hour = startHour;
     gEnv.day = startDay;
@@ -156,6 +160,13 @@ struct Front {
     hud.t = hud.playT = 0;
     hud.guideWas = -1;
   }  // from the title into the game
+
+  // The hour and date a game goes on with. New York lives in 2002.
+  static int dayOf(const SaveData &d) { return d.day > 0 && (d.day > Env::dayOf(2010, 1, 1)) == gTown.on ? d.day : today(); }
+  void sun(const SaveData &d) {
+    if (!hourHis) startHour = d.hour;
+    if (!dayHis) startDay = dayOf(d);
+  }
 
   // ---- what the options do ----
   void apply(float dt) {
@@ -220,12 +231,14 @@ struct Front {
       case 4: {
         float &h = title ? startHour : gEnv.hour;
         h = H[(dayPart(h) + d + 7) % 7];
+        hourHis |= title;
       } break;
       case 5:
         sky = (sky + d + 4) % 4;
         break;
       case 6:
         date() = dayIn((Env::seasonOf(date()) + d + 4) % 4);
+        dayHis |= title;
         break;
       case 7:
         sim.on = !sim.on;
@@ -280,16 +293,19 @@ struct Front {
   };
   std::vector<Spot> spots;  // spots: what the mouse can hit, as drawn last
   std::vector<std::pair<const char *, int>> items() const {
-    if (!title)
-      return {{"RESUME", 0}, {"MAP", 1}, {"MULTIPLAYER", 11}, {"CLIPS", 12}, {"CHARACTER", 14}, {"CONTROLS", 2},
+    if (!title) {
+      std::vector<std::pair<const char *, int>> o{{"RESUME", 0}, {"MAP", 1}, {"MULTIPLAYER", 11}, {"CLIPS", 12}, {"CHARACTER", 14}, {"CONTROLS", 2},
               {"STATS", 3},  {"OPTIONS", 4}, {!asked ? "QUIT" : saves.lost ? "QUIT AND LOSE IT?" : "SAVE AND QUIT?", 5}};
+      if (!saves.away) o.insert(o.begin() + 2, {"SAVED GAMES", 15});
+      return o;
+    }
     std::vector<std::pair<const char *, int>> o{{"SEASON", 9}, {"TIME OF DAY", 10}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
     if (cities().file.size() > 1) o.insert(o.begin(), {"CITY", 8});
     o.insert(o.begin(), {"MULTIPLAYER", 11});
-    if (saves.held.begun())
-      o.insert(o.begin(), {{"CONTINUE", 6}, {asked && sel == 1 ? "START OVER?" : "NEW GAME", 7}});
+    if (saves.newest() >= 0)
+      o.insert(o.begin(), {{"CONTINUE", 6}, {"NEW GAME", 7}, {"SAVED GAMES", 15}});
     else
-      o.insert(o.begin(), {"PLAY", 0});
+      o.insert(o.begin(), {"PLAY", 7});
     if (update.offer()) o.push_back({"UPDATE", 13});  // last: it comes while he is choosing, and nothing may move under his hand
     return o;
   }
@@ -323,12 +339,17 @@ struct Front {
     if (id == 13) return update.brief();
     if (id == 9 || id == 10) return optValue(id == 9 ? 6 : 4);
     if (id == 6) return Saves::line(saves.held);
+    if (id == 15 && title) {
+      int n = 0;
+      for (auto &q : saves.place) n += q.has;
+      return fmt("%d of %d places", n, Saves::PLACES);
+    }
     if (!asked) return "";
-    if (id == 7) return "The new game takes the place of the saved one.";
     if (id == 5 && !title)
       return saves.lost          ? "The save file cannot be written on this computer."
              : missions.cur == Missions::GIG ? "This trip ends here. Your money and your stars are saved."
              : missions.cur >= 0 ? "The job you are on starts over next time."
+             : saves.away ? "Your online game is kept in your account."
                                  : "Next time you start at home, with all you have.";
     return "";
   }
@@ -336,6 +357,8 @@ struct Front {
     if (page == CLIPS) clipPage.close();
     if (page == WHEEL) wheelPage.close();
     if (page == BANK) bank.close();
+    if (page == GAMES) gamesPage.close();
+    ask = 0;
     if (p == WHEEL) wheelPage.open();
     if (p == CLIPS) clipPage.open();
     if (p == PERSON) personPage.open(), met = true;
@@ -352,6 +375,16 @@ struct Front {
     go(PERSON);
     personPage.open(true);
     return true;
+  }
+  void openGames(bool full = false) {
+    go(GAMES);
+    const int j = missions.cur;
+    gamesPage.open(!title, full, title || j < 0 ? "" : j == Missions::GIG ? " The trip you are on ends." : " The job you are on starts over.");
+  }
+  void anew() {  // a new game alone: in a place that is free, or else he says which one goes
+    const int i = saves.vacant();
+    if (i < 0) return openGames(true);
+    play = i, fresh = true;
   }
   void openPause() {
     title = false;
@@ -481,7 +514,10 @@ struct Front {
         snd.play(SX_TAPE, .35f, 0, 1.5f);
         switch (it[sel].second) {
           case 0:
-            if (!title || !meet()) act = RESUME;
+            act = RESUME;
+            break;
+          case 15:
+            openGames();
             break;
           case 14:
             go(PERSON);
@@ -520,19 +556,10 @@ struct Front {
             option(4, 1);
             break;
           case 6:
-            saves.resume();
-            act = RESUME;
+            play = saves.newest(), fresh = false;
             break;
           case 7:
-            if (asked) {
-              const Person was = saves.held.person;  // the one he made goes on in the new game
-              saves.anew();
-              shopping.me = was, shopping.dress(0, 0);
-              met = false;
-              if (!meet()) act = RESUME;
-              break;
-            }
-            asked = true;
+            anew();
             break;
           default:
             quit = title || asked;
@@ -563,6 +590,17 @@ struct Front {
       tally.cashWas += hero.cash - had;  // his own money, not earned again
       if (out) go(HOME), tick_(1.3f);
       return out ? RESUME : NOTHING;
+    }
+    if (page == GAMES) {
+      const int o = gamesPage.steer(dx, dy, ok, esc || (ck && at == 99), ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1);
+      personPage.t += dt, personPage.yaw = wrapPi(personPage.yaw + dt * .35f);
+      if (o == GamesPage::STAY) return NOTHING;
+      tick_(1.3f);
+      in.down[K_OLLIE] = false;
+      if (o == GamesPage::GO && saves.runs(gamesPage.row) && !gamesPage.fresh) return go(HOME), RESUME;
+      if (o == GamesPage::GO) play = gamesPage.row, fresh = gamesPage.fresh;
+      go(HOME);
+      return NOTHING;
     }
     if (page == WHEEL) {
       if (wh != 0) wheelPage.top -= (int)(sgn(wh) * std::max(1.f, fabsf(wh) / 30));  // draw() keeps it within the list
@@ -622,6 +660,8 @@ struct Front {
       return NOTHING;
     }
     if (page == ONLINE) {
+      if (net.phase != Net::LOBBY) ask = 0;
+      if (ask && (esc || (ck && at == 99))) return ask = opt = 0, tick_(1.3f), NOTHING;
       const auto r = online();
       const int n = (int)r.size();
       opt = std::min(opt, std::max(0, n - 1));
@@ -632,7 +672,14 @@ struct Front {
       if (n && (hit || ok)) {
         tick_(1.8f);
         const int k = r[opt].id;
-        if (k >= 100) net.join(k - 100);
+        if (k >= 100) {
+          going = k - 100, net.bring = false;
+          if (net.first()) ask = 1, opt = 0;
+          else net.join(going);
+        } else if (k == 10 || k == 11) ask = opt = 0, net.bring = k == 10, net.join(going);
+        else if (k == 12) ask = opt = 0;
+        else if (k == 13 || k == 9) ask = k == 9 ? 2 : 3, opt = 0;
+        else if (k == 14) ask = opt = 0, net.restart();
         else if (k == 0) net.call();
         else if (k == 1) net.leave();
         else if (k == 2) net.browse();
@@ -655,7 +702,7 @@ struct Front {
     std::string name, more;
     int id;
   };
-  static std::vector<Choice> online() {  // what can be done on this page now: id 100 and up a world
+  std::vector<Choice> online() const {  // what can be done on this page now: id 100 and up a world
     std::vector<Choice> o;
     const Choice near{"SEEN NEAR HOME", estate.seen ? "ON: others see you there, friends can visit" : "OFF: others do not see you within a few blocks of home", 6};
     switch (net.phase) {
@@ -665,13 +712,17 @@ struct Front {
       case Net::SIGNIN:
         return {{"OPEN THE PAGE AGAIN", "", 2}, {"CANCEL", "", 1}};
       case Net::LOBBY:
+        if (ask == 1) return {{"BRING IT ALONG", "a copy goes online", 10}, {"START FRESH", "a new character", 11}, {"BACK", "", 12}};
+        if (ask == 2) return {{"KEEP MY GAME", "", 12}, {"START OVER", "", 13}};
+        if (ask == 3) return {{"NO, KEEP IT", "", 12}, {"YES, START OVER", "", 14}};
         for (auto &w : net.worlds) o.push_back({w.name, w.players >= w.max ? "full" : fmt("%d of %d", w.players, w.max), 100 + w.id});
         o.push_back({"LOOK AGAIN", "", 3});
         o.push_back(near);
+        if (net.has) o.push_back({"START OVER", "your online game from the beginning", 9});
         o.push_back({"SIGN OUT", "", 4});
         return o;
       case Net::IN:
-        return {near, {"LEAVE THIS WORLD", "", 5}, {"SIGN OUT", "", 4}};
+        return {near, {"LEAVE THIS WORLD", game_() ? "back to your game alone" : "", 5}, {"SIGN OUT", "", 4}};
       default:
         return {{"CANCEL", "", 1}};
     }
@@ -692,7 +743,7 @@ struct Front {
     const std::string s = p == Update::SORRY ? update.word
                           : p == Update::LOADING ? fmt("Loading version %s: %.0f of %.0f MB.", update.version.c_str(), update.share() * update.megabytes(), update.megabytes())
                           : p != Update::THERE ? "Unpacking. The game starts again by itself in a moment."
-                                               : "New version " + update.version + " is ready. " + (update.here.empty() ? "Update now? You have " GAME_VERSION ". The game closes and starts again by itself. Your saved game stays." : update.here);
+                                               : "New version " + update.version + " is ready. " + (update.here.empty() ? "Update now? You have " GAME_VERSION ". The game closes and starts again by itself. Your saved games stay." : update.here);
     float yy = y + 88;
     for (auto &l : ink.wrap(FN_BODY, 19, s, w - 60)) ink.text(FN_BODY, 19, x + 28, yy, C(Ink::PAPER), l), yy += 26;
     if (p == Update::LOADING) {
@@ -755,6 +806,17 @@ struct Front {
     }
     if (on && fmod(Net::real(), 1) < .55) ink.box(x + 1, y - 12, 2, 24, 0, C(Ink::CAB));
   }
+  static bool game_();  // one alone waits for him, see Game::park()
+  std::string asking() const {
+    SaveData d;
+    if (net.has) Saves::parse(net.save, d);
+    const std::string it = GamesPage::lines(d, net.has ? Saves::where(d) : "");
+    if (ask == 1) return "Your account has no online game yet. Do you want to bring \"" + Saves::called(saves.held) + "\" along, or start fresh? The game you play alone stays as it is, whatever you choose.";
+    if (ask == 2) return "Start over online? Gone would be: " + it + ". Your numbers in the list of players go back to zero. Your account, your player name and your sign-in stay, and so do the games you play alone.";
+    if (ask == 3) return "Really start over? You cannot get your online game back.";
+    return "Hello, " + net.me + ". Choose a world." + (net.has && !net.broken ? " Your online game: " + it + "." : "") +
+           (title || missions.cur < 0 ? "" : missions.cur == Missions::GIG ? " Your trip waits until you are back." : " The job you are on starts over when you are back.");
+  }
   void lobby(float x, float y, float w) {
     if (account.open()) return form(x, y, w);
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "THE SAME STREETS, WITH OTHERS");
@@ -765,7 +827,7 @@ struct Front {
       case Net::CALLING: s = net.farewell.empty() ? "Calling the server ..." : "Signing out ..."; break;
       case Net::CHECKING: s = "One moment ..."; break;
       case Net::SIGNIN: s = "Sign in on the page that has opened in your browser. It must show this code:"; break;
-      case Net::LOBBY: s = "Hello, " + net.me + ". Choose a world."; break;
+      case Net::LOBBY: s = asking(); break;
       case Net::JOINING: s = "Going there ..."; break;
       case Net::IN: {
         s = "You are in " + net.world + (net.guest.empty() ? ", alone so far." : " with ");
@@ -781,7 +843,7 @@ struct Front {
     for (auto &l : ink.wrap(FN_BODY, 19, s, w - 60)) ink.text(FN_BODY, 19, x + 28, yy, C(Ink::PAPER), l), yy += 26;
     if (net.phase == Net::SIGNIN) ink.text(FN_STEN, 62, x + 28, yy + 30, C(Ink::CAB), net.code), yy += 84;
     if (!net.note.empty())
-      for (auto &l : ink.wrap(FN_BODY, 18, net.note, w - 60)) ink.text(FN_BODY, 18, x + 28, yy, C(0xff8a6a), l), yy += 25;
+      for (auto &l : ink.wrap(FN_BODY, 18, net.note, w - 60)) ink.text(FN_BODY, 18, x + 28, yy, C(net.note.compare(0, 5, "Done.") ? 0xff8a6a : 0x7af08a), l), yy += 25;
     yy += 22;
     int i = 0;
     for (auto &q : online()) {
@@ -869,7 +931,7 @@ struct Front {
     Ink::Dim d(ink, a);
     auto it = items();
     float yy = y;
-    const float row = title ? std::min(50.f, (ink.H - 62 - y) / it.size()) : 50;
+    const float row = std::min(50.f, (ink.H - 62 - y) / it.size());
     for (int i = 0; i < (int)it.size(); i++) {
       const std::string small = note(it[i].second);
       bool on = i == sel && page == HOME, here = i == sel && page != HOME;
@@ -914,6 +976,14 @@ struct Front {
       personPage.draw(60, 136, std::min(500.f, W_ * .5f), H - 136 - 70, spot);
       ink.text(FN_BODY, 17, W_ - 40, 40, C(Ink::PAPER), personPage.note(), 1, Hud::ol(2));
       foot({{"W S", "Choose"}, {"A D", "Change"}, {"Q", "Person, clothes"}, {"MOUSE", "Turn"}, {"ESC", "Done"}});
+      return;
+    }
+    if (page == GAMES) {
+      ink.grad(0, H - 110, W_, 110, C(Ink::NIGHT, 0), C(Ink::NIGHT, .6f));
+      header("SAVED GAMES", 66, 74);
+      const float w = std::min(560.f, W_ * .56f);
+      gamesPage.draw(60, 136, w, std::min(H - 136 - 70, 470.f), [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
+      foot(gamesPage.mode == GamesPage::TYPE ? std::vector<KeyRow>{{"ENTER", "Done"}, {"ESC", "Leave it as it was"}} : std::vector<KeyRow>{{"W S", "Choose"}, {"ENTER", "Select"}, {"ESC", "Back"}});
       return;
     }
     if (title) {
@@ -1222,17 +1292,28 @@ struct Front {
   }
 };
 static Front front;
-void Net::report(bool file) {
+void Net::report(bool file, bool now) {
   const Tally &q = front.tally;
   say(fmt("{\"t\":\"stats\",\"stats\":{\"cash\":%ld,\"karma\":%d,\"earned\":%ld,\"jobs\":%d,\"combo\":%ld,\"crashes\":%d,\"deeds\":%d}}", hero.cash, (int)karma.v, q.earned, __builtin_popcountll(missions.done), (long)sk8.best, q.crashes, karma.deeds));
-  if (!file) return;
+  if (!file || !saves.away || (saves.busy && !now)) return;
   saveT = clock;
-  say("{\"t\":\"save\",\"text\":" + Js::quote(Saves::text(saves.take())) + "}");
+  auto &l = saves.tag.ids;
+  const std::string base = bases(), to = id();
+  if (l.size() > 7) l.erase(l.begin() + 1);  // the first is what the server has for certain
+  l.push_back(to);
+  if (now) saves.flush(true);
+  else saves.put(true, true);
+  sent.push_back({to, Saves::text(saves.held)});
+  if (sent.size() > 8) sent.pop_front();
+  const std::string m = "{\"t\":\"save\",\"id\":\"" + to + "\",\"base\":" + base + ",\"text\":" + Js::quote(sent.back().second) + "}";
+  if (now) say(m);
+  else out = m;
 }
 // ---- between the running game and the file ------------------------------------
 // take() reads everything SaveData knows out of the modules, apply() puts it back: he stands outside home, healthy and unknown to the police, and the phone is
 // about to ring. What a job was in the middle of is not kept.
-void Saves::keep(SaveData &d) const {
+Options Saves::wishes() {
+  Options d;
   d.music = snd.music;
   d.shake = front.shake;
   d.invert = front.invert;
@@ -1249,9 +1330,9 @@ void Saves::keep(SaveData &d) const {
   d.stick = sim.manual;
   d.seen = estate.seen;
   d.wide = clips.wide, d.unsigned_ = !clips.mark, d.uncued = !clips.cue, d.clip = clips.secs;
+  return d;
 }
-void Saves::options() const {
-  const SaveData &d = held;
+void Saves::options(const Options &d) {
   snd.music = d.music;
   front.shake = d.shake;
   front.invert = d.invert;
@@ -1268,14 +1349,10 @@ void Saves::options() const {
   sim.manual = d.stick;
   estate.seen = d.seen;
   clips.wide = d.wide, clips.mark = !d.unsigned_, clips.cue = !d.uncued, clips.secs = d.clip;
-  front.startHour = d.hour;
-  front.startDay = d.day > 0 && (d.day > Env::dayOf(2010, 1, 1)) == gTown.on ? d.day : Front::today();  // New York lives in 2002
   hud.seeded = false;
 }
-void Saves::anew() {
-  start(false);
-}
-std::array<long, 13> Saves::marks() const {
+void Saves::front_(const SaveData &d) { front.sun(d); }
+std::array<long, 14> Saves::marks() const {
   long w = 0;
   for (int k : missions.wanted) w |= 1L << k;
   return {(long)missions.done,
@@ -1290,11 +1367,12 @@ std::array<long, 13> Saves::marks() const {
           places.spent,
           gigs.rides + gigs.drops * 100000L,
           (estate.veil[0] << 20) + estate.moved * 2 + estate.asked,
-          bank.has[0] ^ bank.has[1] << 5 ^ bank.days};
+          bank.has[0] ^ bank.has[1] << 5 ^ bank.days,
+          (long)(work.last & 0xffffff)};
 }
 SaveData Saves::take() const {
   SaveData d;
-  keep(d);
+  d.title = held.title, d.born = held.born;
   const Missions &M = missions;
   const Tally &q = front.tally;
   d.jobs = M.done;
@@ -1310,7 +1388,7 @@ SaveData Saves::take() const {
   d.pick = (int)M.pick;
   d.bought = M.bought;
   d.outfit = shopping.outfit, d.hair = shopping.hair, d.person = shopping.me;
-  d.karma = karma.v, d.prayed = gEnv.live ? net.own.prayed : deeds.prayed, d.shiftDay = work.day, d.shifts = work.shifts, d.deeds = karma.deeds, d.food = karma.box;
+  d.karma = karma.v, d.prayed = deeds.prayed, d.shiftDay = work.day, d.shifts = work.shifts, d.shiftLast = (double)work.last, d.deeds = karma.deeds, d.food = karma.box;
   d.gigStars = gigs.rating, d.gigRides = gigs.rides, d.gigDrops = gigs.drops, d.gigPaid = gigs.earned;
   std::copy(bank.has, bank.has + 2, d.bank), std::copy(bank.grown, bank.grown + 2, d.bankNew), std::copy(bank.week, bank.week + Bank::WEEK, d.bankWeek);
   d.bankEver = bank.ever, d.bankOwn = bank.own, d.bankReal = bank.real, d.bankRest = bank.rest, d.bankLuck = bank.luck, d.bankDays = bank.days;
@@ -1326,8 +1404,8 @@ SaveData Saves::take() const {
   d.score = sk8.score;
   d.combo = sk8.best;
   d.skated = sk8.spots;
-  d.hour = gEnv.live ? net.own.hour : replay.on && hour >= 0 ? hour : gEnv.hour;
-  d.day = gEnv.live ? net.own.day : gEnv.day;
+  d.hour = gEnv.live ? held.hour : replay.on && hour >= 0 ? hour : gEnv.hour;  // among others the clock is everybody's
+  d.day = gEnv.live ? held.day : gEnv.day;
   d.secs = q.secs;
   std::copy(q.way, q.way + 4, d.way);
   d.earned = q.earned;
@@ -1378,7 +1456,7 @@ void Saves::apply(const SaveData &d) {
   karma.set(d.karma);
   karma.deeds = d.deeds;
   deeds.reset(d.prayed, d.food);
-  work.day = d.shiftDay, work.shifts = d.shifts;
+  work.day = d.shiftDay, work.shifts = d.shifts, work.last = (long long)d.shiftLast;
   std::copy(d.bank, d.bank + 2, bank.has), std::copy(d.bankNew, d.bankNew + 2, bank.grown), std::copy(d.bankWeek, d.bankWeek + Bank::WEEK, bank.week);
   bank.ever = d.bankEver, bank.own = d.bankOwn, bank.real = d.bankReal, bank.rest = d.bankRest, bank.luck = d.bankLuck, bank.days = d.bankDays, bank.seen = false;
   shopping.me = d.person;
@@ -1462,7 +1540,7 @@ void Saves::apply(const SaveData &d) {
   hud.starsWas = 0;
   hud.seeded = false;
   estate.moved = d.moved, estate.asked = d.settled;
-  if (d.veil[0] && d.veil[1]) std::copy(d.veil, d.veil + 2, estate.veil);  // an old save has none: never a second circle beside the one of this game
+  std::copy(d.veil, d.veil + 2, estate.veil);  // none yet: ring() makes one
   estate.restore(d.homes);
   estate.wake();
 }

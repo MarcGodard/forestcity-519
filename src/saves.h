@@ -1,10 +1,10 @@
 // ============================================================================
 //  22. SAVED PROGRESS
-//      What a player would hate to lose, in one small text file a person can
-//      read. The text is put together between two pictures, which takes
-//      microseconds, and a thread of its own takes it to the disk: first
-//      under another name, then moved into place, so that there is always a
-//      whole one. Whatever a file says, every number is brought back into its
+//      What a player would hate to lose, in a small text file a person can
+//      read, one for each game. The text is put together between two
+//      pictures, which takes microseconds, and a thread of its own takes it
+//      to the disk: first under another name, then moved into place, so that
+//      there is always a whole one. Whatever a file says, every number is brought back into its
 //      range on the way in, and what makes no sense is left out.
 // ============================================================================
 
@@ -12,12 +12,9 @@ struct SaveData {
   uint64_t jobs = 0, guns = 1, tapes = 0, jumps = 0, races = 0, spots = 0, list = 0, known = 0;
   long cash = 40, earned = 0, score = 0, combo = 0;  // sets of small numbers, a bit for each. list: what Lorraine still wants; known: lessons he needs no more
   int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, outfit = 0, hair = 0, prayed = 0, deeds = 0, stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0, told[Hud::L_N] = {}, coach[3] = {};
-  bool wide = false, unsigned_ = false, uncued = false;  // clips: wide ones, without the name in the corner, without the hint that one is worth it
-  int clip = 15;         // how many seconds of them
   int shiftDay = 0, shifts = 0;  // see work.h
   int moved = 0;  // how often he has moved, the first time is free
   long veil[2] = {};  // see Homes::ring()
-  bool seen = false;  // an option: others see him near his home
   float gigStars = Gigs::FIRST;  // the phone's work, see gigs.h
   int gigRides = 0, gigDrops = 0;
   long gigPaid = 0;
@@ -25,6 +22,8 @@ struct SaveData {
   int bankOwn = 0, bankReal = 0, bankLuck = 0, bankWeek[Bank::WEEK] = {}, bankDays = 0;
   float bankRest = 0;
   bool settled = false;  // has been asked where he wants to live
+  std::string title;     // what he calls this game himself
+  double born = 0, played = 0, shiftLast = 0;  // when it was begun, last written, and when he last worked among others: seconds since 1970
   int kinds = VK_N;  // how many there were when it was written
   Person person;
   std::vector<std::pair<int, unsigned>> rides;
@@ -33,13 +32,14 @@ struct SaveData {
   float armor = 0, karma = 0, hour = 17.1f, lap = 0, air = 0, top = 0, pin[2] = {};
   double secs = 0, way[4] = {};
   bool food = false, gone = false, asked = false, pinned = false, edge = false;  // edge: has read how far the city goes; gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
-  bool music = true, shake = true, invert = false, mute = false, arcade = false, stick = false, sharp = false, updates = true, turns = true;
-  long hide = Chart::OFF0;  // what the map does not show, see Chart::off
-  int gain = 2, sky = 0, day = 0, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras
+  int day = 0;
   bool begun() const { return jobs || secs >= 1; }
   // Every line of the file: written, read and compared through this one list, what matters most first.
   template <class V>
   void each(V &v) {
+    v.name("title", title);
+    v.num("played", played, 0, 1e11);
+    v.num("born", born, 0, 1e11);
     v.set("jobs", jobs, DEF_N);
     v.num("cash", cash, 0, 999999999);
     v.row("bank", bank, 2, 0, Bank::MOST);
@@ -64,6 +64,7 @@ struct SaveData {
     v.num("deeds", deeds, 0, 9999999);
     v.num("shift_day", shiftDay, 0, 99999);
     v.num("shifts", shifts, 0, 9);
+    v.num("shift_last", shiftLast, 0, 1e11);
     v.num("food", food, 0, 1);
     v.num("gig_rating", gigStars, 1, 5);
     v.num("gig_rides", gigRides, 0, 9999999);
@@ -98,31 +99,13 @@ struct SaveData {
     v.num("moved", moved, 0, 9999);
     v.num("settled", settled, 0, 1);
     v.row("veil", veil, 2, 0, 4294967295.);
-    v.num("seen_home", seen, 0, 1);
     v.set("lessons", known, Hud::L_N);
     v.row("told", told, Hud::L_N, 0, 9);
     v.row("coach", coach, 3, 0, 99);
     v.num("pinned", pinned, 0, 1);
     v.num("edge", edge, 0, 1);
     v.row("pin", pin, 2, -9999, 9999);
-    v.num("music", music, 0, 1);
-    v.num("shake", shake, 0, 1);
-    v.num("invert", invert, 0, 1);
-    v.num("mouse", gain, 0, 4);
-    v.num("weather", sky, 0, 3);
     v.num("day", day, 0, 99999);
-    v.num("radio_off", mute, 0, 1);
-    v.num("arcade", arcade, 0, 1);
-    v.num("stick", stick, 0, 1);
-    v.num("sharp", sharp, 0, 1);
-    v.num("map_off", hide, 0, 2147483647);
-    v.num("updates", updates, 0, 1);
-    v.num("turns", turns, 0, 1);
-    v.num("clip_wide", wide, 0, 1);
-    v.num("clip_unsigned", unsigned_, 0, 1);
-    v.num("clip_uncued", uncued, 0, 1);
-    v.num("clip_seconds", clip, 10, 25);
-    v.row("camera", view, 2, 0, 3);
   }
   // What fits by itself but not together.
   void mend() {
@@ -132,6 +115,46 @@ struct SaveData {
       if (!(guns >> i & 1)) ammo[i] = 0;
     if (!(guns >> weapon & 1)) weapon = WP_FISTS;
     if (pick >= (int)rides.size()) pick = 0;
+  }
+};
+// How he likes it, whichever game he plays. Saves of version 0.1 have the same lines among their own.
+struct Options {
+  bool music = true, shake = true, invert = false, mute = false, arcade = false, stick = false, sharp = false, updates = true, turns = true;
+  long hide = Chart::OFF0;  // what the map does not show, see Chart::off
+  int gain = 2, sky = 0, view[2] = {};  // mute: car radios stay off; view: the cameras
+  bool wide = false, unsigned_ = false, uncued = false;  // clips: wide ones, without the name in the corner, without the hint that one is worth it
+  int clip = 15;         // how many seconds of them
+  bool seen = false;  // others see him near his home
+  template <class V>
+  void each(V &v) {
+    v.num("music", music, 0, 1);
+    v.num("shake", shake, 0, 1);
+    v.num("invert", invert, 0, 1);
+    v.num("mouse", gain, 0, 4);
+    v.num("weather", sky, 0, 3);
+    v.num("radio_off", mute, 0, 1);
+    v.num("arcade", arcade, 0, 1);
+    v.num("stick", stick, 0, 1);
+    v.num("sharp", sharp, 0, 1);
+    v.num("map_off", hide, 0, 2147483647);
+    v.num("updates", updates, 0, 1);
+    v.num("turns", turns, 0, 1);
+    v.num("seen_home", seen, 0, 1);
+    v.num("clip_wide", wide, 0, 1);
+    v.num("clip_unsigned", unsigned_, 0, 1);
+    v.num("clip_uncued", uncued, 0, 1);
+    v.num("clip_seconds", clip, 10, 25);
+    v.row("camera", view, 2, 0, 3);
+  }
+};
+// Of the game online: whose it is, and the ids of every save of it that the server may have, the newest last. See Net::choose().
+struct Tag {
+  std::string account;
+  std::vector<std::string> ids;
+  template <class V>
+  void each(V &v) {
+    v.name("account", account);
+    v.names("server", ids);
   }
 };
 static_assert(TAPE_N <= 64 && JUMP_N <= 64, "a set has 64 places");
@@ -171,6 +194,9 @@ struct SaveOut {
   }
   void names(const char *k, std::vector<std::string> &v) {
     for (auto &q : v) put(k, " " + q);
+  }
+  void name(const char *k, std::string &v) {
+    if (!v.empty()) put(k, " " + v);
   }
 };
 // One line of the file. Only the field with its name looks at it.
@@ -217,16 +243,36 @@ struct SaveIn {
       if (*p >= 32 && *p < 127) o += *p;
     if (!o.empty() && v.size() < 200 && std::find(v.begin(), v.end(), o) == v.end()) v.push_back(o);
   }
+  void name(const char *k, std::string &v) {  // letters above 127 as well
+    if (!mine(k)) return;
+    v = p;
+    v.erase(0, std::min(v.size(), v.find_first_not_of(" \t")));
+    v.erase(std::remove_if(v.begin(), v.end(), [](char c) { return (unsigned char)c < 32 || c == 127; }), v.end());
+    if (v.size() > 80) v.resize(80);
+  }
 };
 
+// The folder of a city:
+//   game1.txt .. game5.txt   the games he plays alone, one a place
+//   online.game.txt          the game online of the account that was here last. The server has it as well: this is the copy that may be ahead of it.
+//   options.txt              the same for all of them
+//   kept/                    what has been deleted, replaced, or gave way to something newer
+//   save.txt                 the one save of version 0.1. It has become game1.txt, and stays as it was
 struct Saves {
-  static const int VERSION = 1;
+  static const int VERSION = 1, PLACES = 5;
+  struct Place {
+    bool has = false, bad = false;  // bad: there is a file that cannot be read or moved away. Nothing is written over it
+    SaveData d;
+  } place[PLACES];
+  int slot = 0;       // where the game alone belongs that runs or ran last
+  bool away = false;  // the game online is loaded in place of it
+  Tag tag;            // of that one
   bool off = true, on = false, ours = false, lost = false, told = false, loud = false;
-  std::string dir, last, lastIdle;
+  std::string dir, last, lastIdle, lastOpt;
   SaveData held;
   float hour = -1, t = 0, due = -1, markT = 9;
-  std::array<long, 13> seen{};  // off: nothing is read or written, as in every test that does not ask for it. on: a game is running. held: the last game that
-                                // is safe. ours: that is this one, or there was none. lost: the last try to write has failed
+  std::array<long, 14> seen{};  // off: nothing is read or written, as in every test that does not ask for it. on: a game is running. held: that one as it was last written.
+                                // ours: its place holds nothing else. lost: the last try to write has failed
   std::thread pen;
   std::atomic<bool> busy{false};
   std::atomic<int> result{0};
@@ -242,6 +288,9 @@ struct Saves {
 #else
   static constexpr const char *SAVE_DIR = "/Library/Application Support/GRIDLOCK 02";
 #endif
+  static constexpr const char *ONLINE = "online.game.txt", *OPTIONS = "options.txt", *MOVED = "games.txt";
+  static std::string name(int i) { return fmt("game%d.txt", i + 1); }
+  std::string file() const { return away ? std::string(ONLINE) : name(slot); }
   static std::string folder() {
     const char *h = getenv("HOME");
 #ifdef _WIN32
@@ -253,16 +302,23 @@ struct Saves {
     }
     return h && *h == '/' ? std::string(h) + SAVE_DIR + (gTown.on ? "/" + gTown.file : "") : "";
   }
-  static std::string text(SaveData d) {
+  static std::string text(SaveData d, Tag t = Tag()) {
     SaveOut o;
     o.s = fmt("GRIDLOCK 02 SAVE %d\n# Written by the game while it runs. Lines it does not know are skipped; without this file it starts from the beginning.\n",
               VERSION);
+    t.each(o);
     d.each(o);
     return o.s + "end\n";
   }
-  // False when this is no save at all.
-  static bool parse(const std::string &s, SaveData &d) {
-    d.kinds = 0;
+  static std::string text(Options q) {
+    SaveOut o;
+    o.s = "# How you like it, for all your games. Written by the game.\n";
+    q.each(o);
+    return o.s + "end\n";
+  }
+  // How many lines said something to d.
+  template <class T>
+  static int lines(const std::string &s, T &d) {
     int known = 0;
     bool end = false;
     for (size_t i = s.compare(0, 3, "\xef\xbb\xbf") ? 0 : 3; i < s.size() && !end;) {
@@ -281,6 +337,12 @@ struct Saves {
         known += in.hit;
       }
     }  // a last line without an end may be half a number
+    return known;
+  }
+  // False when this is no save at all.
+  static bool parse(const std::string &s, SaveData &d) {
+    d.kinds = 0;
+    const int known = lines(s, d);
     if (d.kinds < VK_N) {  // from before there was a tank, or before anything flew: the four on two wheels have moved up
       const int was = (d.kinds ? d.kinds : 15) - 4, by = VK_SPORTBIKE - was;
       for (auto &q : d.rides) q.first += q.first >= was ? by : 0;
@@ -291,7 +353,7 @@ struct Saves {
     d.mend();
     return known >= 3;
   }
-  static bool write(const std::string &dir, const char *name, const std::string &s, int mode = 0644) {
+  static bool write(const std::string &dir, const std::string &name, const std::string &s, int mode = 0644) {
     if (dir.empty()) return false;
     for (size_t i = 1; i <= dir.size(); i++)
       if (i == dir.size() || dir[i] == '/') mkdir(dir.substr(0, i).c_str(), 0755);
@@ -311,52 +373,105 @@ struct Saves {
     if (!ok) unlink(tmp.c_str());
     return ok;
   }
-  // At the start: looks for a game to go on with and takes over its options. A file that is no save is put aside, and of one that does not come back word for
-  // word (damaged, edited, from another version) there is a copy.
+  enum { NONE, READ, SEALED };  // SEALED: there is one, and it does not open
+  int read(const std::string &name, std::string &s, double *when = nullptr) const {
+    s.clear();
+    struct stat st;
+    const std::string f = dir + "/" + name;
+    if (dir.empty() || stat(f.c_str(), &st)) return dir.empty() || errno == ENOENT || errno == ENOTDIR ? NONE : SEALED;
+    if (when) *when = (double)st.st_mtime;
+    FILE *q = S_ISREG(st.st_mode) && st.st_size < 1 << 18 ? fopen(f.c_str(), "rb") : nullptr;
+    if (!q) return SEALED;
+    s.resize((size_t)st.st_size);
+    s.resize(fread(&s[0], 1, s.size(), q));
+    const bool ok = !ferror(q);
+    fclose(q);
+    return ok ? READ : SEALED;
+  }
+  // A copy of something that is about to give way. Of each kind the last twenty stay.
+  bool keep(const std::string &s, const std::string &kind) const {
+    if (dir.empty()) return true;
+    const std::string in = dir + "/kept";
+    std::string to;
+    for (int k = 0; k < 100; k++)
+      if (to = fmt("%s-%lld-%02d.txt", kind.c_str(), (long long)time(nullptr), k); access((in + "/" + to).c_str(), F_OK)) break;
+    if (!write(in, to, s)) return false;
+    std::vector<std::string> all;
+    if (DIR *q = opendir(in.c_str())) {
+      while (dirent *e = readdir(q))
+        if (const std::string n = e->d_name; !n.compare(0, kind.size() + 1, kind + "-") && n.size() > 4 && !n.compare(n.size() - 4, 4, ".txt")) all.push_back(n);
+      closedir(q);
+    }
+    std::sort(all.begin(), all.end());
+    for (size_t i = 0; i + 20 < all.size(); i++) unlink((in + "/" + all[i]).c_str());
+    return true;
+  }
+  // At the start: looks for the games to go on with, and takes over the options.
   void open(const std::string &d) {
     off = false;
     dir = d;
-    held = SaveData();
-    const std::string f = dir + "/save.txt", aside = dir + "/save.bad.txt";
-    struct stat st;
-    if (!dir.empty() && !stat(f.c_str(), &st)) {
-      std::string s;
-      bool ok = S_ISREG(st.st_mode) && st.st_size < 1 << 18;
-      if (ok) {
-        if (FILE *q = fopen(f.c_str(), "rb")) {
-          s.resize((size_t)st.st_size);
-          s.resize(fread(&s[0], 1, s.size(), q));
-          fclose(q);
-        } else
-          ok = false;
-      }
+    away = false;
+    std::string s, old;
+    double when = 0;
+    const int was = read("save.txt", old, &when);
+    if (read(MOVED, s) == NONE && was != SEALED) {
       SaveData q;
-      const bool blank = ok && s.find_first_not_of(" \t\r\n") == std::string::npos;
-      if (!ok || (!blank && !parse(s, q)))
-        rename(f.c_str(), aside.c_str());
-      else if (!blank) {
-        held = q;
-        if (text(q) != s) write(dir, "save.bad.txt", s);
-      }
+      bool ok = true;
+      if (struct stat st; was == READ && stat((dir + "/" + name(0)).c_str(), &st) && parse(old, q)) q.played = when, ok = write(dir, name(0), text(q));
+      if (ok && !dir.empty()) write(dir, MOVED, "The game that was in save.txt has moved to game1.txt. The game does not touch save.txt any more: it is a copy from before.\n");
     }
-    ours = !held.begun();
-    on = lost = told = false;
-    due = -1;
-    t = 0;
-    last = text(held);
-    lastIdle.clear();
-    options();
+    for (int i = 0; i < PLACES; i++) look(i);
+    Options o;
+    if (read(OPTIONS, s) == READ) lines(s, o), lastOpt = s;
+    else lines(old, o), lastOpt.clear();
+    options(o);
+    lost = told = false;
+    rest();
   }
+  void look(int i) {
+    Place &p = place[i];
+    p = Place();
+    std::string s;
+    double when = 0;
+    const int r = read(name(i), s, &when);
+    if (r == NONE) return;
+    p.bad = true;
+    if (r == SEALED) return;
+    if (!parse(s, p.d)) return void(p.bad = !keep(s, "unreadable") || unlink((dir + "/" + name(i)).c_str()));
+    if (text(p.d) != s) write(dir + "/kept", fmt("as-found-%d.txt", i + 1), s);  // damaged, edited, or from another version: some of it may not come back
+    if (p.d.played <= 0) p.d.played = when;
+    p.has = true, p.bad = false;
+  }
+  int newest() const {
+    int o = -1;
+    for (int i = 0; i < PLACES; i++)
+      if (place[i].has && (o < 0 || place[i].d.played > place[o].d.played)) o = i;
+    return o;
+  }
+  int vacant() const {
+    for (int i = 0; i < PLACES; i++)
+      if (!place[i].has && !place[i].bad) return i;
+    return -1;
+  }
+  void rest() {  // no game runs
+    on = away = false;
+    slot = std::max(0, newest());
+    held = place[slot].d;
+    front_(held);
+  }
+  static void front_(const SaveData &d);  // the title takes over its hour and date
   SaveData take() const;
-  void keep(SaveData &d) const;
-  void options() const;
+  static Options wishes();
+  static void options(const Options &o);
   void apply(const SaveData &d);
-  std::array<long, 13> marks() const;  // 83_progress.inc, once the menus are known
-  void resume() {
-    apply(held);
-    start(true);
+  std::array<long, 14> marks() const;  // front.h, once the menus are known
+  // d is loaded: from here on it is what is written. ours_: false for a new game in a place where another one lies until this one is worth it.
+  void begin(const SaveData &d, int slot_, bool ours_) {
+    held = d;
+    slot = slot_;
+    last.clear(), lastIdle.clear();
+    start(ours_);
   }
-  void anew();
   void start(bool o) {
     on = true;
     ours = o;
@@ -366,44 +481,85 @@ struct Saves {
     t = 0;
   }
 
-  // Hands a new text to the pen unless nothing has changed; false while the pen is still busy. Time that passes is no change.
-  bool put(bool loud_) {
-    if (busy) return false;
-    const SaveData d = take();
+  // What there is to write, by file name; empty when nothing has changed. Time that passes is no change.
+  typedef std::vector<std::pair<std::string, std::string>> Work_;
+  bool gather(bool must, bool loud_, Work_ &o, bool game = true) {
+    const std::string q = text(wishes());
+    if (q != lastOpt) o.push_back({OPTIONS, q});
+    if (!on || !game) return true;
+    SaveData d = take();
     SaveData i = d;
     i.secs = 0;
     i.hour = 0;
     i.day = 0;
     i.bankRest = 0;
-    const std::string s = text(d), idle = text(i);
-    if (s == last || (!loud_ && idle == lastIdle)) return true;
-    if (pen.joinable()) pen.join();
-    last = s;
-    lastIdle = idle;
-    loud = loud_;
+    const std::string s = text(d, away ? tag : Tag()), idle = text(i);
+    if (!must && (s == last || (!loud_ && idle == lastIdle))) return true;
+    if (!away && !ours) {
+      std::string was;
+      const int r = read(name(slot), was);
+      if (r == SEALED || (r == READ && !keep(was, "replaced"))) return false;
+    }
+    last = s, lastIdle = idle;
+    d.played = (double)time(nullptr);
+    ours = true;
     held = d;
-    ours = busy = true;
+    if (!away) place[slot].has = true, place[slot].bad = false, place[slot].d = d;
+    o.push_back({file(), text(d, away ? tag : Tag())});
+    return true;
+  }
+  void missed() {
+    lost = true;
+    last.clear(), lastIdle.clear(), lastOpt.clear();
+    if (!told) gDash.say("NOT SAVED", "Your progress is not being kept.", 0xff5a4a, 6);
+    told = true;
+  }
+  // Hands it to the pen; false while the pen is still busy.
+  bool put(bool loud_, bool must = false) {
+    if (busy) return false;
+    Work_ o;
+    if (!gather(must, loud_, o)) return missed(), true;
+    if (o.empty()) return true;
+    if (pen.joinable()) pen.join();
+    loud = loud_;
+    busy = true;
     writes++;
-    pen = std::thread([this, s, to = dir] {
-      result = write(to, "save.txt", s) ? 1 : 2;
+    for (auto &q : o)
+      if (q.first == OPTIONS) lastOpt = q.second;
+    pen = std::thread([this, o, to = dir] {
+      bool ok = true;
+      for (auto &q : o) ok &= write(to, q.first, q.second);
+      result = ok ? 1 : 2;
       busy = false;
     });
     return true;
   }
+  // The same at once, before anything takes the place of this game. A new game that has hardly begun leaves the old one alone.
+  bool flush(bool must = false) {
+    if (dir.empty()) return true;
+    if (pen.joinable()) pen.join();
+    if (result.exchange(0) == 2) last.clear(), lastOpt.clear();
+    Work_ o;
+    bool ok = gather(must, true, o, must || away || !on || (ours ? place[slot].has || take().begun() : take().secs > 60));
+    for (auto &q : o) {
+      const bool well = write(dir, q.first, q.second);
+      if (q.first == OPTIONS) lastOpt = well ? q.second : "";
+      else ok &= well;
+    }
+    if (!ok) missed();
+    else lost = false;
+    return ok;
+  }
   // Once a picture while he plays: anything worth telling is written half a second later, the rest once a minute.
   void step(float dt) {
     if (off) return;
-    if (!on) start(ours);
+    if (!on) slot = std::max(0, vacant()), start(!place[slot].has);  // a script has gone straight into the streets
     markT += dt;
     if (const int r = result.exchange(0)) {
-      lost = r == 2;
-      if (!lost) {
+      if (r == 2) missed();
+      else {
+        lost = false;
         if (loud) markT = 0;
-      } else {
-        last.clear();
-        lastIdle.clear();
-        if (!told) gDash.say("NOT SAVED", "Your progress is not being kept.", 0xff5a4a, 6);
-        told = true;
       }
     }
     const float h = hour < 0 ? 0 : fabsf(gEnv.hour - hour);
@@ -417,26 +573,68 @@ struct Saves {
     } else if ((t += dt) > 60)
       t = put(false) ? 0 : 59;
   }
-  // The last word, on every way out. A new game that has hardly begun leaves the old one alone.
+  // The last word, on every way out.
   void quit() {
     if (off) return;
-    if (pen.joinable()) pen.join();
-    if (result.exchange(0) == 2) last.clear();
-    SaveData d = held;
-    if (on && (ours || take().secs > 60)) d = take();
-    keep(d);
-    const std::string s = text(d);
-    if (s != last && write(dir, "save.txt", s)) last = s;
+    flush();
     off = true;
   }
+
+  // ---- the page of the saved games ----
+  bool runs(int i) const { return on && !away && i == slot; }
+  bool drop(int i) {
+    std::string s;
+    if (runs(i)) return false;
+    if (pen.joinable()) pen.join();
+    const int r = read(name(i), s);
+    if (r == SEALED || (r == READ && (!keep(s, "deleted") || unlink((dir + "/" + name(i)).c_str())))) return false;
+    place[i] = Place();
+    if (!on) rest();
+    return true;
+  }
+  bool copy(int i, const std::string &title) {
+    const int to = vacant();
+    if (to < 0 || !place[i].has || (runs(i) && !flush())) return false;
+    SaveData d = place[i].d;
+    d.title = title, d.played = std::max(1., d.played - 1);  // CONTINUE stays with the one it was made from
+    if (!write(dir, name(to), text(d))) return false;
+    place[to].has = true, place[to].d = d;
+    return true;
+  }
+  bool rename_(int i, const std::string &title) {
+    if (runs(i)) return held.title = title, flush(true);
+    SaveData d = place[i].d;
+    d.title = title;
+    if (!place[i].has || !write(dir, name(i), text(d))) return false;
+    place[i].d = d;
+    return true;
+  }
+  static std::string time_(double secs) {
+    const int s = (int)secs;
+    return s < 3600 ? fmt("%d min", std::max(1, s / 60)) : fmt("%d h %d min", s / 3600, s / 60 % 60);
+  }
+  static std::string date(double at) {
+    const time_t w = (time_t)at;
+    char b[32] = "";
+    if (const tm *q = at > 0 ? localtime(&w) : nullptr) strftime(b, sizeof b, "%b %d", q);
+    return b;
+  }
+  // Where he lives in it, without loading it.
+  static std::string where(const SaveData &d) {
+    Kit::Home h;
+    if (d.homes.empty() || d.homes.back() == "flat") return "The first flat";
+    if (Homes::rental(d.homes.back())) return Homes::near(d.homes.back(), h) ? h.street : "The first flat";
+    const int i = Homes::find(d.homes.back());
+    return i < 0 ? "The first flat" : Homes::all()[i].street;
+  }
+  static std::string called(const SaveData &d) { return !d.title.empty() ? d.title : where(d) + (d.born > 0 ? ", since " + date(d.born) : ""); }
 
   // ---- what the player sees of it ----
   static std::string line(const SaveData &d) {
     int m = 0;
     while (m < DEF_N && d.jobs >> m & 1) m++;
-    const int s = (int)d.secs, n = __builtin_popcountll(d.jobs);
-    return (gTown.on ? std::string("Free roam") : m == DEF_N ? std::string("All jobs done") : fmt("Job %d of %d: ", n + 1, DEF_N) + DEF[m].name) + ",  $" + commas(d.cash) +
-           (s < 3600 ? fmt(",  %d min", std::max(1, s / 60)) : fmt(",  %d h %d min", s / 3600, s / 60 % 60));
+    const int n = __builtin_popcountll(d.jobs);
+    return (gTown.on ? std::string("Free roam") : m == DEF_N ? std::string("All jobs done") : fmt("Job %d of %d: ", n + 1, DEF_N) + DEF[m].name) + ",  $" + commas(d.cash) + ",  " + time_(d.secs);
   }
   void mark() const {  // a small tape under the bars at the upper right
     if (markT > 1.9f || missions.talking()) return;

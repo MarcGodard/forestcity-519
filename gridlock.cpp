@@ -158,6 +158,7 @@
 #include "src/clip_page.h"
 #include "src/person_page.h"
 #include "src/wheel_page.h"
+#include "src/games_page.h"
 #include "src/account.h"
 #include "src/update.h"
 #include "src/front.h"
