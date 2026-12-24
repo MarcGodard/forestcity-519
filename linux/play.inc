@@ -16,6 +16,7 @@
 //   dips  counts people and cars below and on top of the lids of underpasses (give a span)
 //   keep=v  steers his vehicle along its lane by the keys, at v m/s (give a span); keep=v,1 only steers
 //   ramble=k  rides kind k all over the place on keys drawn by lot, 25 s at every playground, skate park, church, school, rail crossing and bridge in turn, and tells what no bicycle does: under the ground, thrown up, spinning, stuck (give a span); ramble=k,n begins at the n-th
+//   course=k,v,n  rides on key presses alone, at most v m/s: k 1 round the block with n right turns, -1 with n left turns, 2 a slalom round 6 parked cars, 3 a U turn, 4 a lap of the nearest skate park (n: radius, 0 finds one); tells how far he got off the line (give a span)
 //   legs  his bicycle ten times a second: speed, grade, lean, circle it rides, what the legs do (give a span)    grades  the longest straight roads that are level, and the steepest
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h)
@@ -64,6 +65,7 @@
 //   ads=k  as if online (1) or not (0); ads=2 tells what hangs where and what was counted, ads=3 which billboards stand in a road, in something or before a wall
 //   press=k  a key by its place, text=me@example.test  types that, paste=...  the same in one go, click=k  the mouse on row k, 99 on Back: for the pages of the account    account  what they say, twice a second (give a span)
 //   under=off,speed,kind  puts him in a low car (or that kind) 45 m before the nearest crossing with a wagon coming and drives so that its middle is off metres past his path when he is there, on the pedal all the time; tells how it went (give a span, one per take)
+//   stand=x,z,up  the picture is taken from that place, so high over the ground, and follows him (give a span)
 //   from=ahead,right,up  the picture is taken from there, looking at him (give a span)
 //   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 struct Take {
@@ -1026,7 +1028,7 @@ struct Take {
           act(c);
         } else if (c.what == "under") {
           want[K_UP] = under(c, t);
-        } else if (c.what == "from") {
+        } else if (c.what == "from" || c.what == "stand") {
           from = &c;
         } else if (c.what == "me") {
           if (i % 12 == 0 && hero.veh >= 0) {
@@ -1104,6 +1106,135 @@ struct Take {
             was = 1;
           } else if (was) was = 0, falls++;
           if (t + .02f > c.b || i % 3600 == 0) fprintf(stderr, "ramble t %.0f: %s, %d places, %.1f km, falls %d, under the ground %d, flung %d, spun %d, stuck %d, %s\n", t, VEH[(int)c.n[0]].name, place_ + 1, way / 1000, falls, sunk, flung, spun, stuck, sk8.banner.c_str());
+        } else if (c.what == "course") {
+          static std::vector<vec3> way;
+          static float at, off, spd, taps, began_, sumOff;
+          static int n_, fell, key_;
+          static bool told;
+          if (!c.done) {
+            way.clear(), at = off = taps = sumOff = 0, n_ = fell = key_ = 0, began_ = t, told = false;
+            const int k = (int)c.n[0];
+            float s = 0;
+            int l = gMap.nearest(hero.p, &s, yawDir(hero.yaw), false, 60);
+            const auto line = [&](int id, float a, float b, vec3 shift, float fade) {
+              for (float q = a; q < b; q += 1) way.push_back(gMap.at(id, q) + shift * (1 - smooth(0, fade, q - a)));
+            };
+            vec3 d, p = l >= 0 ? gMap.at(l, s, &d) : hero.p;
+            const vec3 r{-d.z, 0, d.x};
+            if (k == 1 || k == -1) {
+              vec3 shift{0, 0, 0};
+              for (int turns = 0, guard = 0; l >= 0 && guard < 30; guard++) {
+                int to = -1, on = l;
+                const bool wants = turns < (int)c.n[2];
+                fprintf(stderr, "course: lane %d of %s, %.0f m, %zu ways on, turns %d\n", l, gTown.on && gMap.lane[l].road >= 0 ? gTown.text(gTown.road[gMap.lane[l].road].name) : "?", gMap.lane[l].len, gMap.lane[l].next.size(), turns);
+                for (int side = 0; side < 2 && wants && to < 0; side++)
+                  for (int e = l, m = 0; e >= 0 && m < 5 && to < 0; m++, e = side ? gMap.lane[e].left : gMap.lane[e].right)
+                    for (int o : gMap.lane[e].next)
+                      if (gMap.lane[o].link && gMap.lane[o].turn == k && gMap.lane[gMap.lane[o].next.empty() ? o : gMap.lane[o].next[0]].len > 40) to = o, on = e;
+                if (to >= 0 && gMap.lane[l].len - s < 25 && on != l) to = -1;
+                if (to < 0) on = l;
+                if (to < 0)
+                  for (int o : gMap.lane[l].next)
+                    if (gMap.lane[o].turn == 0) to = o;
+                if (to < 0 && !gMap.lane[l].next.empty()) to = gMap.lane[l].next[0];
+                if (on != l && gMap.lane[on].n1 == gMap.lane[l].n1) shift = shift + gMap.at(l, s) - gMap.at(on, s);
+                line(on, s, gMap.lane[on].len, shift, 22);
+                shift = {0, 0, 0};
+                if (to < 0) break;
+                if (gMap.lane[to].link) line(to, 0, gMap.lane[to].len, shift, 1);
+                turns += gMap.lane[to].link && gMap.lane[to].turn == k;
+                l = !gMap.lane[to].link ? to : gMap.lane[to].next.empty() ? -1 : gMap.lane[to].next[0], s = 0;
+                if (!wants) break;
+              }
+            } else if (k == 2) {
+              for (float q = 0; q < 150; q += 1) {
+                const float u = q - 24;
+                way.push_back(p + d * q + r * (-2.5f * (u < 0 ? smooth(-18, 0, u) : u > 80 ? -smooth(98, 80, u) : cosf(u / 16 * PI))));
+              }
+              for (int e = 0; e < 6; e++)
+                if (const int q = cars.spawn(e % 2 ? VK_COMPACT : VK_SEDAN, onLand(p + d * (24 + 16.f * e) + vec3{0, .5f, 0}), atan2f(d.z, d.x), VM_PARKED); q >= 0) fprintf(stderr, "course: car at %.1f %.1f, the line there %.1f %.1f\n", cars.v[q].p.x, cars.v[q].p.z, way[24 + 16 * e].x, way[24 + 16 * e].z);
+            } else if (k == 3) {
+              for (float q = 0; q < 14; q += .5f) way.push_back(p + d * q + r * (1.2f * smooth(0, 10, q)));
+              const vec3 m = p + d * 14.f + r * (1.2f - 2.5f);
+              for (float a = 0; a < PI; a += .2f) way.push_back(m + r * (2.5f * cosf(a)) + d * (2.5f * sinf(a)));
+              for (float q = 0; q < 25; q += .5f) way.push_back(m - r * 2.5f - d * q);
+            } else {
+              vec3 m = hero.p;
+              float best = 1e9f, R = c.n[2];
+              for (auto &q : gTown.poi)
+                if (q.kind == 6)
+                  if (const float e = len(flat(vec3{q.p.x, 0, q.p.y} - hero.p)); e < best) best = e, m = {q.p.x, 0, q.p.y};
+              ::W.stream(gTown.up(m), {0, 0, 0}, true);
+              const auto open = [&](vec3 o, float R) {
+                float was = -1e9f;
+                for (float a = 0; a < TAU; a += .5f / R) {
+                  vec3 q = o + vec3{cosf(a), 0, sinf(a)} * R, w;
+                  q.y = gTown.lift(q.x, q.z) + .1f;
+                  const Ground g = ::W.ground(q.x, q.z, q.y + 1.5f);
+                  vec3 e = {q.x, g.y, q.z};
+                  if (::W.collide(e, .45f, .22f, 1.6f, w) || g.surf == SF_GRASS || (was > -1e8f && fabsf(g.y - was) > .12f)) return false;
+                  was = g.y;
+                }
+                return true;
+              };
+              bool ok = false;
+              if (R <= 0)
+                for (R = 11; R > 3.4f && !ok; R -= .5f)
+                  for (float x = -20; x <= 20 && !ok; x += 1.5f)
+                    for (float z = -20; z <= 20 && !ok; z += 1.5f)
+                      if (open(m + vec3{x, 0, z}, R)) ok = true, m = m + vec3{x, 0, z}, R += .5f;
+              fprintf(stderr, "course: skate park, circle of %.1f m at %.0f %.0f, %s\n", R, m.x, m.z, ok ? "open" : "none found");
+              for (float a = 0; a < TAU * 1.15f; a += 1 / R) way.push_back(m + vec3{cosf(a), 0, sinf(a)} * R);
+              player.toFoot(onLand(way[0] + vec3{0, .5f, 0}), PI / 2);
+              const int e = cars.spawn(VK_BMX, hero.p, hero.yaw);
+              if (e >= 0) player.enter(e);
+              mcam.yaw = cam.yaw = hero.yaw;
+            }
+            for (int e = 0; e < 3 && (k == 1 || k == -1); e++) {
+              auto o = way;
+              for (size_t q = 1; q + 1 < way.size(); q++) way[q] = (o[q - 1] + o[q] * 2.f + o[q + 1]) * .25f;
+            }
+            float L = 0;
+            for (size_t q = 1; q < way.size(); q++) L += len(flat(way[q] - way[q - 1]));
+            fprintf(stderr, "course %d: %zu points, %.0f m\n", k, way.size(), L);
+          }
+          if (way.size() < 5 || hero.veh < 0 || hero.mode != PM_BIKE) {
+            if (!fell && way.size() > 4 && t > began_ + 1) fell = 1, fprintf(stderr, "course: FELL at %.1f %.1f, point %d, %s\n", hero.p.x, hero.p.z, n_, sk8.banner.c_str());
+            continue;
+          }
+          const Vehicle &o = cars.v[hero.veh];
+          const Bike &b = gBikes[o.id];
+          for (int e = 0; e < 6 && n_ + 1 < (int)way.size(); e++)
+            if (len(flat(way[n_ + 1] - o.p)) < len(flat(way[n_] - o.p))) n_++;
+          const vec3 a_ = way[std::max(0, n_ - 1)], z_ = way[std::min((int)way.size() - 1, n_ + 1)], u = norm(flat(z_ - a_)), e_ = flat(o.p - way[n_]);
+          const float side = fabsf(e_.x * -u.z + e_.z * u.x), v = std::max(.5f, b.s);
+          off = std::max(off, side), sumOff += side;
+          at += 1;
+          if (n_ + 3 >= (int)way.size()) {
+            if (!told) told = true, fprintf(stderr, "course %.0f RESULT: there after %.1f s, at most %.2f m off the line, %.2f on average, %.0f key presses to steer, %s\n", c.n[0], t - began_, off, sumOff / at, taps, fell ? "FELL" : "no fall");
+            want[K_DOWN] = b.s > .8f;
+            continue;
+          }
+          const auto ahead = [&](float m) {
+            int q = n_;
+            for (; q + 1 < (int)way.size() && m > 0; q++) m -= len(flat(way[q + 1] - way[q]));
+            return way[q];
+          };
+          float bend = 0;  // the sharpest curve within the way he needs to slow down
+          for (float m = 0; m < 3 + v * 1.9f; m += 1.5f) {
+            const vec3 x = flat(ahead(m + 1.5f) - ahead(m)), y = flat(ahead(m + 3) - ahead(m + 1.5f));
+            if (len(x) > .3f && len(y) > .3f) bend = std::max(bend, fabsf(wrapPi(atan2f(y.z, y.x) - atan2f(x.z, x.x))) / 1.5f);
+          }
+          spd = std::min(c.n[1], sqrtf(.24f * 9.81f / std::max(.002f, bend)));
+          want[K_UP] = b.s < spd - .2f, want[K_DOWN] = b.s > spd + .7f;
+          const vec3 to = flat(ahead(1.3f + v * .75f) - o.p), f = yawDir(b.yaw);
+          const float al = atan2f(f.x * to.z - f.z * to.x, dot(f, to)), lean = atanf(clampf(v * v * 2 * sinf(al) / std::max(1.f, len(to)) / 9.81f, -.5f, .5f)), now = b.ln + b.lnV * .30f;
+          if (i % 5 == 0) {  // twelve times a second: a finger, not a machine
+            const float dead = clampf(.045f * v * v / 16, .012f, .045f);
+            const int k = lean - now > dead ? 1 : lean - now < -dead ? -1 : 0;
+            taps += k && k != key_, key_ = k;
+          }
+          want[K_RIGHT] = key_ > 0, want[K_LEFT] = key_ < 0;
         } else if (c.what == "legs") {
           if (i % 6 == 0 && hero.veh >= 0) {
             const Vehicle &o = cars.v[hero.veh];
@@ -1589,6 +1720,7 @@ struct Take {
         const vec3 f = hero.veh >= 0 ? norm(flat(cars.v[hero.veh].fwd())) : yawDir(hero.yaw);
         v = View();
         v.at = hero.p + vec3{0, .5f, 0}, v.eye = hero.p + f * from->n[0] + vec3{-f.z, 0, f.x} * from->n[1] + vec3{0, from->n[2], 0};
+        if (from->what == "stand") v.at = hero.p + vec3{0, .9f, 0}, v.eye = {from->n[0], (gTown.on ? gTown.lift(from->n[0], from->n[1]) : 0) + from->n[2], from->n[1]}, v.fov = clampf(3.4f / std::max(3.f, len(v.eye - v.at)), .24f, .9f);
       }
       if (paced) {
         const double t1 = now();
