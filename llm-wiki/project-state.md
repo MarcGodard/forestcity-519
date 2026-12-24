@@ -161,6 +161,8 @@ The NAC, concert club at 60 Wharncliffe Road North, 1992 to 1998, later The Drin
 Ranch: a queue, a bouncer and bass through the wall, own music, invented bands. No photo yet.
 Monopoly, nightclub at Richmond and Queens by the old post office (one photo, about 2001): only talk
 so far, and never by that name.
+Old Chicago, 153 Carling Street: only the address known, so only talk. Idea for a task: a round of
+the old night spots on foot, a story at every door, a long line for a taxi at the end.
 
 4. Sports to play at the real courts (before the screens by the owner's wish, 2026-12-24): hoops
    first (one ball, one player, no rules to explain), then tennis against somebody of the game,
