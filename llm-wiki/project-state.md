@@ -82,6 +82,9 @@ Re-check with `git fetch` before relying on these figures.
   `read-me-*.txt`. Mac on a Mac, Linux on Ubuntu 22.04 with `CXX=clang++`.
 - `.github/workflows/build.yml` compiles Mac and Windows on GitHub's machines and
   writes errors into annotations, which need no login to read.
+- Release: tag `v<number>` on `main` and push the tag. `.github/workflows/release.yml`
+  builds all three packages and publishes them; the website links to
+  `releases/latest/download/<name>`. Server first when the network version changed.
 - `make check` runs the agent-context check and needs only `python3`.
   `pkg-config` is only called by the Linux link recipe, so the target works on
   macOS.

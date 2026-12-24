@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: build
+  cancel-in-progress: true
 jobs:
   macos:
     runs-on: macos-15-intel  # those with Apple chips are often not to be had; both kinds are compiled all the same
@@ -25,16 +28,39 @@ jobs:
           [ $x = 0 ] && [ $y = 0 ]
       - name: Pack
         run: bash scripts/package-mac.sh forest-city-arm64 forest-city-x86_64
+      - name: Secure line to the website, and none to a false one
+        run: |
+          cat > line.cpp <<'C'
+          #define GAME_TEST
+          #include "gridlock.cpp"
+          int main() {
+            Web w;
+            std::atomic<int> got{-1};
+            w.start([&] { std::string none, to; got = w.ask("GET", "/", "", none, to); fprintf(stderr, "%s: %d, %zu letters\n", Web::site().c_str(), (int)got, to.size()); });
+            while (got < 0) usleep(10000);
+            fprintf(stderr, "said: %s\n", w.why.c_str());
+            _exit(got == atoi(getenv("WANT")) ? 0 : 1);
+          }
+          C
+          clang++ -std=c++17 -O0 -w line.cpp -o line -framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox -framework Security -lz
+          set +e  # the reasons are told below
+          WANT=200 ./line 2> l1.txt; a=$?
+          WANT=0 GRIDLOCK_SITE=https://wrong.host.badssl.com ./line 2> l2.txt; b=$?
+          WANT=0 GRIDLOCK_SITE=https://expired.badssl.com ./line 2> l3.txt; c=$?
+          echo "::notice title=line::$a $b $c $(cat l1.txt l2.txt l3.txt | awk '{printf "%s%%0A", $0}')"
+          [ $a = 0 ] && [ $b = 0 ] && [ $c = 0 ]
       - name: Start it as a player would and look at it
         run: |
-          "build/pack/Forest-City-Mac/Forest City.app/Contents/MacOS/forest-city" > log.txt 2>&1 & p=$!
+          set +e  # the reasons are told below
+          GRIDLOCK_SOFT=1 "build/pack/Forest-City-Mac/Forest City.app/Contents/MacOS/forest-city" > log.txt 2>&1 & p=$!
           mkdir out
-          for i in 1 2 3 4; do sleep 40; screencapture -x out/mac$i.png || true; sips -Z 1280 -s format jpeg out/mac$i.png --out out/mac$i.jpg >/dev/null || true; done
-          kill -0 $p && echo "still running" >> log.txt || echo "has ended" >> log.txt
-          ls ~/Library/Logs/DiagnosticReports 2>/dev/null >> log.txt || true
-          echo "::notice title=run::$(tail -40 log.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
-          rm -f out/*.png; cp log.txt out/
-          cd out && git init -q -b ci-out && git add . && git -c user.name=build -c user.email=build@localhost commit -qm "pictures of a test run" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-out
+          for i in 1 2 3 4 5 6 7 8; do sleep 75; [ $i = 3 ] && sample $p 5 -file stack.txt >/dev/null 2>&1; screencapture -x out/mac$i.png || true; sips -Z 1280 -s format jpeg out/mac$i.png --out out/mac$i.jpg >/dev/null || true; done
+          kill -0 $p; ok=$?
+          [ $ok = 0 ] && echo "still running" >> log.txt || { echo "has ended" >> log.txt; cat ~/Library/Logs/DiagnosticReports/*orest* 2>/dev/null | head -c 6000 >> log.txt; }
+          echo "::notice title=run::$(tail -60 log.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          rm -f out/*.png; cp log.txt out/; head -c 200000 stack.txt > out/stack.txt
+          (cd out && git init -q -b ci-out && git add . && git -c user.name=build -c user.email=build@localhost commit -qm "pictures of a test run" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-out)
+          exit $ok
   windows:
     runs-on: ubuntu-latest
     container: fedora:43

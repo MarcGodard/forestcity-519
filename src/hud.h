@@ -454,7 +454,7 @@ struct Hud {
       Ink::Turn r(ink, xr - 32, y + 32, .075f, pop);
       ink.shade(xr - 65, y, 66, 68, 13, 6, C(0, .45f));
       ink.box(xr - 64, y, 64, 64, 13, C(0xffffff));
-      ink.box(xr - 60.5f, y + 3.5f, 57, 57, 10, C(Ink::CAB), C(0xf09a12), 2.2f, C(Ink::NIGHT));
+      ink.box(xr - 60.5f, y + 3.5f, 57, 57, 10, C(Ink::CAB), C(Ink::pine ? 0x7cc49c : 0xf09a12), 2.2f, C(Ink::NIGHT));
       static const int ic[] = {IC_FIST, IC_BAT, IC_PISTOL, IC_SMG};
       ink.icon(ic[hero.weapon], xr - 32, y + 32, 43, C(Ink::NIGHT));
     }
