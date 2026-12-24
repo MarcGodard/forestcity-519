@@ -71,7 +71,7 @@ class Levels:
 class Land:
     def __init__(s, c, name, root):
         s.x0, s.z0, s.w, s.h = c.x0, c.z0, int(c.nx * 256 / STEP) + 1, int(c.nz * 256 / STEP) + 1
-        s.H = np.zeros((s.h, s.w), np.float32); s.depth = np.full((s.h, s.w), USUAL, np.float32); s.on = False; s.walls, s.levels = [], Levels([], 0)
+        s.H = np.zeros((s.h, s.w), np.float32); s.depth = np.full((s.h, s.w), USUAL, np.float32); s.on = False; s.walls, s.levels, s.track = [], Levels([], 0), np.zeros(s.H.shape, bool)
         d = f"{root}/citydata/{name}"
         tiles = sorted(glob.glob(d + "/height/*.png"))
         lines = f"{d}/open/contour.json"
@@ -214,6 +214,7 @@ class Land:
         if levels.street: s.settle(roads, L, Q, over, tops, away, levels, rail, walls)
         for w in walls: w.settle(s.at)
         s.walls, s.levels = list(walls), levels
+        if rail: s.track = (cKDTree(rail.xy).query(np.column_stack([gx.ravel(), gz.ravel()]), distance_upper_bound=23)[0] < 23).reshape(s.h, s.w)
 
     def settle(s, roads, L, Q, over, tops, away, levels, rail, walls):
         """Around the places that were measured the corners of the grid are chosen so that it runs through every street there; elsewhere each corner is a mean of the streets near it,
@@ -266,7 +267,7 @@ class Land:
             q = s.H[b0:b1 + 1, a0:a1 + 1]; f = s.flat[b0:b1 + 1, a0:a1 + 1]; q[on] = high[k] if high is not None else np.median(q[on & f] if (on & f).any() else q[on]); f |= on
             on = np.pad(on, 5); q = s.H[b0 - 5:b1 + 6, a0 - 5:a1 + 6]  # and gently from there to the land around
             if q.shape != on.shape: continue
-            ring = nd.binary_dilation(on, iterations=4) & ~on & ~s.flat[b0 - 5:b1 + 6, a0 - 5:a1 + 6]
+            ring = nd.binary_dilation(on, iterations=4) & ~on & ~s.flat[b0 - 5:b1 + 6, a0 - 5:a1 + 6] & ~s.track[b0 - 5:b1 + 6, a0 - 5:a1 + 6]  # but no hump under a railway
             for _ in range(60): q[ring] = nd.uniform_filter(q, 3)[ring]
 
     def lean(s, roads, over):
