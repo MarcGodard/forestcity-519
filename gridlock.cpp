@@ -143,6 +143,7 @@
 #include "src/ink.h"
 #include "src/hud.h"
 #include "src/city_plan.h"
+#include "src/bank.h"
 #include "src/homes.h"
 #include "src/work.h"
 #include "src/casino.h"

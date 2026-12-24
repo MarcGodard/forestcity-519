@@ -164,8 +164,9 @@ Shop hours (2026-12-24): the real ones where known, and shown. Unknown: open 24 
 until a shop tells us, by kind of shop when alone.
 
 Money (2026-12-24): the owner wants it easy enough to earn for the game to be fun. Nothing is
-made to pay less for the sake of real prices; what pays too little is raised. A bank to save and
-invest, growing by a percentage a day.
+made to pay less for the sake of real prices; what pays too little is raised. The bank is in
+(`src/bank.h`). A shift pays three times the real wage, a cab about double what it did, a bus
+five times; a cab fare no longer wants ten kilometres; every car lot also has a used compact.
 
 ## Parked ideas
 
