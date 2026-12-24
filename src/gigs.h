@@ -136,6 +136,21 @@ struct Gigs {
     q.road = gMap.at(l, clampf(s, 12, a.len - 12), &q.dir);
     return fabsf(q.road.y - gTown.lift(q.road.x, q.road.z)) < 2 && !gTown.wet(q.road.x, q.road.z);
   }
+  // Its back to the street and a fence between: he could climb it, but nobody has his supper brought that way.
+  static bool fenced(const Place &q) {
+    const vec2 a{q.p.x, q.p.z}, b{q.road.x, q.road.z}, d = b - a;
+    const auto over = [](vec2 u, vec2 v) { return u.x * v.y - u.y * v.x; };
+    for (int k = gTown.iz(std::min(a.y, b.y) - 20); k <= gTown.iz(std::max(a.y, b.y) + 20); k++)
+      for (int i = gTown.ix(std::min(a.x, b.x) - 20); i <= gTown.ix(std::max(a.x, b.x) + 20); i++)
+        for (auto &f : gTown.get(i, k).fence) {
+          const vec2 e = f.b - f.a;
+          const float w = over(d, e);
+          if (fabsf(w) < 1e-6f) continue;
+          const float t = over(f.a - a, e) / w, u = over(f.a - a, d) / w;
+          if (t > 0 && t < 1 && u > 0 && u < 1) return true;
+        }
+    return false;
+  }
   static const char *wares(int kind) { return kind == FOOD ? "f" : kind == BAR ? "b" : kind == CAFE ? "c" : kind == CORNER ? "l" : "gpwsh"; }
   bool pick(int kind, vec3 c, float r0, float r1, Place &o, bool goods = false) {
     o = Place(), o.kind = kind;
@@ -159,7 +174,7 @@ struct Gigs {
       o.p = Homes::doorstep(h);
       o.out = {-h.in.x, 0, -h.in.y};
       o.name = h.street + (h.area.empty() ? "" : ", " + h.area);
-      return kerbside(o, 60);
+      return kerbside(o, 60) && !fenced(o);
     }
     const TownTile &t = gTown.get(gTown.ix(q.x), gTown.iz(q.y));
     int opens;
@@ -495,7 +510,7 @@ struct Gigs {
     (as == DRIVER ? rides : drops)++;
     earned += o.pay + tip;
     places.pay(o.pay + tip, (fmt("%d of 5 stars, ", k) + (tip ? fmt("$%ld tip. ", tip) : std::string("no tip. ")) + word).c_str());
-    if (k > 3) karma.add(k > 4 ? 1.f : .5f, as == DRIVER ? "A good ride" : "Supper is saved");
+    if (k > 3) karma.add(k > 4 ? 1.f : .5f, as == DRIVER ? "A good ride" : "Right to the door");
   }
   static vec3 stand(const Place &q) {  // where somebody waits: up on the pavement beside the lane
     const vec3 sd{-q.dir.z, 0, q.dir.x};
@@ -698,11 +713,16 @@ struct Gigs {
     if (!yes) return;
     errand = false, o.done = true;
     const vec3 p = onLand(o.to.p);
-    vec3 d = flat(p - hero.p);
-    if (dot(d, o.to.out) > 0) d = d - o.to.out * dot(d, o.to.out);  // never behind him: the door is the other way
+    const vec3 side{-o.to.out.z, 0, o.to.out.x};
+    const vec3 in = onLand(p - o.to.out * .65f + vec3{0, .3f, 0});  // in the doorway, or beside him on the step if he stands there himself
+    vec3 at_ = in;
+    if (len(flat(in - hero.p)) < .8f) {
+      const vec3 l = onLand(in + side * .8f + vec3{0, .3f, 0}), k = onLand(in - side * .8f + vec3{0, .3f, 0});
+      at_ = fabsf(l.y - k.y) > .1f ? l.y > k.y ? l : k : len(flat(l - hero.p)) > len(flat(k - hero.p)) ? l : k;
+    }
     CastMember &a = missions.act[0];
     seed = r.next();
-    a.put(C_FARE, len(flat(hero.p - p)) > .9f ? p : hero.p - o.to.out * .9f + d * .5f, atan2f(o.to.out.z, o.to.out.x), seed);
+    a.put(C_FARE, at_ + vec3{0, .3f, 0}, atan2f(o.to.out.z, o.to.out.x), seed);
     a.face = atan2f(hero.p.z - a.p.z, hero.p.x - a.p.x);
     bye = 5;
     snd.play(SX_BELL, .5f), snd.play(SX_DOOR, .5f);
