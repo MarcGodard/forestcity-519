@@ -2281,7 +2281,7 @@ inline void Garage::write(Snap &s) const {
       o.slide = k ? std::max(o.slide, c.slip[k]) : c.slip[k];
     }
     if (flies(c.kind)) o.ex[3] = c.run[0], o.ex[4] = c.tilt;
-    if (hauls(c.kind, c.col)) o.ex[0] = c.run[0];
+    if (hauls(c.kind, c.col)) o.ex[0] = c.run[0], o.ex[1] = (float)c.crew[0], o.ex[2] = (float)c.crew[1];
     if (armoured(c.kind)) o.ex[0] = c.aim, o.ex[1] = c.tilt, o.ex[2] = c.recoil, o.ex[3] = c.run[0], o.ex[4] = c.run[1];
     o.lean = c.lean;
     o.rpm = c.rpm;

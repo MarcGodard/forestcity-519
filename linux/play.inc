@@ -50,9 +50,12 @@
 //   up  looks at the police helicopter and tells about it (give a span)
 //   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
 //   odds  what the casino pays back
+//   ram=k,m,r,v  as soon as the crew of truck k is at a bin his vehicle comes from m behind it, r to the right, at v m/s; v 0: a shot falls; below 0: he stands there on foot and looks away (give a span)
+//   day=n  n days on
+//   world=h,d  the clock of a world with others, at hour h, d days from his own; world=-1  home again
 //   heap=m,v  his vehicle m before what the nearest house has put out for collection, going at it with v m/s
 //   swipe=k  beside the door of garbage truck k, see trash
-//   trash=-1  no trucks on collection days; trash=k,d,h,r,g  the next collection day where he is, g 1: one with garbage; tells of truck k, 0 garbage and green bins, 1 blue boxes, and films it from d m behind, h up and r to its right (give a span)
+//   trash=-1  no trucks on collection days; trash=k,d,h,r,g  the next collection day where he is, g 1: one with garbage, 2: the day stays as it is; tells of truck k, 0 garbage and green bins, 1 blue boxes, and films it from d m behind, h up and r to its right (give a span)
 //   exits  what becomes of the traffic where a highway leaves the map (give a span)
 //   raze=r  brings down every building within r m that can fall
 //   chase  how close they are to him and to giving up, once a second (give a span)
@@ -922,6 +925,13 @@ struct Take {
       player.toFoot(onLand(v.at(v.s().door + vec3{0, 1, 0})), v.yaw() + PI / 2);
       mcam.yaw = cam.yaw = hero.yaw;
       traffic.last = hero.p;
+    } else if (c.what == "day") {
+      gEnv.day += (int)n[0];
+    } else if (c.what == "world") {  // as if he had joined others, whose clock says so; below 0: back home
+      if (n[0] < 0) return net.pretend = false, net.home();
+      net.pretend = true;
+      net.wall = ((gEnv.live ? net.own.day : gEnv.day) + n[1]) * 24. + n[0], net.skyT = net.real(), net.sky();
+      fprintf(stderr, "world: day %d hour %.2f\n", gEnv.day, gEnv.hour);
     } else if (c.what == "heap" && hero.veh >= 0) {
       const Rounds::Set *o = nullptr;
       for (auto &q : rounds.set)
@@ -1865,14 +1875,14 @@ struct Take {
           if (!c.done) rounds.stops = rounds.taken = 0;
           if (c.n[0] < 0) {  // none today, to compare with
             rounds.off = true;
-          } else if (i % 60 == 0 && (!Rounds::due(hero.p, gEnv.day) || (c.n[4] > 0 && !Rounds::garbageWeek(hero.p, gEnv.day)))) {  // the start of a take sets the day too
+          } else if (c.n[4] < 2 && i % 60 == 0 && (!Rounds::due(hero.p, gEnv.day) || (c.n[4] > 0 && !Rounds::garbageWeek(hero.p, gEnv.day)))) {  // the start of a take sets the day too
             while (!Rounds::due(hero.p, gEnv.day) || (c.n[4] > 0 && !Rounds::garbageWeek(hero.p, gEnv.day))) gEnv.day++;
-            rounds.hourAt = -9;
+            rounds.was = -1;
           }
           const auto &d = rounds.duty[k];
           const Traffic::Agent *a = d.ag >= 0 && traffic.ag[d.ag].on && traffic.ag[d.ag].gen == d.gen ? &traffic.ag[d.ag] : nullptr;
           if (a && a->car >= 0 && c.n[1] > 0) filmed = &cars.v[a->car], filmD = c.n[1], filmH = c.n[2], filmR = c.n[3];
-          if (a && c.n[1] > 0 && len(a->p - hero.p) > 40 && !gMap.lane[a->plan[0]].link) {  // stays with it, in the front yards
+          if (a && c.n[1] > 0 && hero.veh < 0 && len(a->p - hero.p) > 40 && !gMap.lane[a->plan[0]].link) {  // stays with it, in the front yards
             player.toFoot(onLand(a->p + vec3{-a->dir.z, 0, a->dir.x} * 13.f + a->dir * 6.f + vec3{0, 1, 0}), hero.yaw);
             traffic.last = hero.p;
           }
@@ -1882,7 +1892,7 @@ struct Take {
             if (a)
               for (auto &o : traffic.ag) wait += o.on && &o != a && o.wait > 10 && len(o.p - a->p) < 60;
             fprintf(stderr, "trash: t %.0f day %d hour %.2f, %zu houses here, %d wait; stops %d, taken %d; ", t, gEnv.day, gEnv.hour, rounds.set.size(), houses, rounds.stops, rounds.taken);
-            if (a) fprintf(stderr, "truck %.0f m off at %.0f %.0f, %.1f m/s, halt %d in %.0f m, %.0f s, crew %d.%d %d.%d, %d cars stand near it, foe %d why %c\n", len(a->p - hero.p), a->p.x, a->p.z, a->v, (int)a->halt, a->haltS - a->s, d.t, d.man[0].npc >= 0, d.man[0].st, d.man[1].npc >= 0, d.man[1].st, wait, a->foe, a->why ? a->why : '-');
+            if (a) fprintf(stderr, "truck %.0f m off at %.0f %.0f, %.1f m/s, halt %d in %.0f m, %.0f s, crew %d%d.%d %d%d.%d, %d cars stand near it, foe %d why %c\n", len(a->p - hero.p), a->p.x, a->p.z, a->v, (int)a->halt, a->haltS - a->s, d.t, d.man[0].on, d.man[0].npc >= 0, d.man[0].st, d.man[1].on, d.man[1].npc >= 0, d.man[1].st, wait, a->foe, a->why ? a->why : '-');
             else fprintf(stderr, "no truck\n");
             if (a && a->v < .1f && a->halt == Traffic::H_NONE && a->foe >= 1000 && a->foe < 2000) {
               const Vehicle &o = cars.v[a->foe - 1000];
@@ -1890,6 +1900,40 @@ struct Take {
               fprintf(stderr, "trash: held by a %s, mode %d driver %d, %.1f m ahead and %.1f right of it; its lat %.1f to %.1f, clear %.1f %.1f %.1f, waits %.0f\n", o.name(), (int)o.mode, o.driver, dot(e, a->dir), dot(e, vec3{-a->dir.z, 0, a->dir.x}), a->lat, a->latT, a->cd[0], a->cd[1], a->cd[2], a->wait);
             }
           }
+          int alone = 0;  // people in vests who belong to no truck
+          for (auto &n : life.folk()) alone += n.on && n.look.wear & WR_VEST && len(n.p - hero.p) < 200 && !n.puppet;
+          int out = 0;
+          uint32_t sum = 0;  // of what stands within 150 m of him: the same whichever way he came
+          for (auto &o : rounds.set)
+            if (out += o.shown; len(flat(o.p - hero.p)) < 150) sum += (o.id ^ (uint32_t)(int)(o.s * 100) * 2654435761u) + o.n;
+          if (i % 60 == 0) fprintf(stderr, "trash: %d in vests by themselves, %d houses have something out, sum %08x\n", alone, out, sum);
+        } else if (c.what == "ram") {  // once, as soon as somebody of the crew bends over a bin
+          static bool went;
+          if (i == (int)(c.a * 60)) went = false;
+          const auto &d = rounds.duty[c.n[0] > 0];
+          if (went || d.ag < 0 || !traffic.ag[d.ag].on || traffic.ag[d.ag].gen != d.gen || (d.man[0].st != Rounds::Man::LIFT && d.man[1].st != Rounds::Man::LIFT)) {
+            c.done = true;
+            continue;
+          }
+          went = true;
+          const auto &a = traffic.ag[d.ag];
+          if (c.n[3] < 0) {
+            const vec3 p = a.p - a.dir * c.n[1] + vec3{-a.dir.z, 0, a.dir.x} * c.n[2];
+            player.toFoot(onLand(p + vec3{0, 1, 0}), atan2f(-a.dir.z, -a.dir.x));
+            mcam.yaw = cam.yaw = hero.yaw, traffic.last = hero.p;
+            fprintf(stderr, "ram: t %.1f he stands %.0f m behind and looks the other way\n", t, c.n[1]);
+            continue;
+          }
+          if (c.n[3] <= 0) {
+            gEvents.push(EV_SHOT, a.p, 1, -1, DR_PLAYER);
+            fprintf(stderr, "ram: t %.1f a shot beside the truck\n", t);
+            continue;
+          }
+          if (hero.veh < 0) continue;
+          Vehicle &v = cars.v[hero.veh];
+          v.p = onLand(a.p - a.dir * c.n[1] + vec3{-a.dir.z, 0, a.dir.x} * c.n[2] + vec3{0, 1, 0}), v.q = qaxis({0, 1, 0}, -atan2f(a.dir.z, a.dir.x)), v.v = a.dir * c.n[3], v.w = {0, 0, 0};
+          hero.p = v.p, traffic.last = hero.p;
+          fprintf(stderr, "ram: t %.1f he comes from %.0f m behind at %.0f m/s\n", t, c.n[1], c.n[3]);
         } else if (c.what == "odds") {
           casino.odds();
         } else if (c.what == "crooks") {

@@ -2867,6 +2867,10 @@ struct Life {
         if (ah < -.6f || ah > v * 1.5f + 2 || fabsf(o) > w + 2.2f) continue;
         float t = std::max(0.f, ah) / v;
         const bool on = fabsf(o) < w;
+        if (n.puppet) {  // does what he is told until he has to jump for it: from then on he is his own man
+          if (!on || t > .8f || v < 3.6f) continue;
+          release(i);
+        }
         if (!wild && (!on || t > .45f)) continue;
         if (n.mode == M_SIT && t > .5f) {
           startle(n, c.p, .8f);

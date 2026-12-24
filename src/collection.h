@@ -100,32 +100,57 @@ struct Rounds {
     uint32_t id = 0;
     bool shown = false, laid = false;
     Item it[6];
+    float long_() const { return n * .34f + .1f; }  // half the row
   };
+  // A truck and its crew are one thing. On the step a man is part of the truck, drawn with it (Vehicle::crew) and in nobody's way; he is one of the people of
+  // street_life.h only from step to step. What parts him from the truck for good makes him somebody on the pavement, and the truck goes on without him.
   struct Man {
     enum { RIDE, OFF, GO, LIFT, HAUL, TIP, BACK, SET, HOME, UP };
-    int npc = -1, id = 0, st = RIDE, set = -1, a = -1, b = -1, take = 0;  // a, b: what he carries, items of that set
+    bool on = false;  // still of the crew
+    Look look;
+    int lk = 0, npc = -1, id = 0, st = RIDE, set = -1, a = -1, b = -1, take = 0;  // a, b: what he carries, items of that set
     float t = 0;
     vec3 from;
   };
-  struct Duty {  // one truck: 0 garbage and green bins, 1 blue boxes
+  struct Duty {  // one truck: 0 garbage and green bins, 1 blue boxes. A truck that is none of the two has no crew and makes no stops
     uint32_t gen = 0;
     int ag = -1, lane = -1;
-    float s0 = 0, s1 = 0, t = 0, pack = 0, quit = 0;  // the houses it has stopped for; pack: how far the blade is, 0 at rest; quit: no more stops for so many seconds
-    bool load = false;
+    float s0 = 0, s1 = 0, t = 0, pack = 0;  // the houses it has stopped for; pack: how far the blade is, 0 at rest
+    bool load = false, stop = false, real = false;  // stop: it stands before them; real: near enough for people to get off
     Man man[2];
+    int crew() const { return man[0].on + man[1].on; }
+    bool off() const { return man[0].npc >= 0 || man[1].npc >= 0; }
   } duty[2];
+  struct Pose {  // where the truck is, with or without a slot in `cars`
+    vec3 p;
+    quat q;
+    vec3 at(vec3 a) const { return p + qrot(q, a); }
+    vec3 local(vec3 a) const { return qrot(qconj(q), a - p); }
+    float yaw() const {
+      const vec3 f = qrot(q, {1, 0, 0});
+      return atan2f(f.z, f.x);
+    }
+    static Pose of(const Traffic::Agent &a) {
+      if (a.car >= 0) return {cars.v[a.car].p, cars.v[a.car].q};
+      return {a.p, qbasis(a.dir, {0, 1, 0})};
+    }
+  };
   std::vector<Set> set;
-  std::map<int, int> have;           // tiles, and the day for which they were laid out
-  std::map<uint32_t, int> fetched;   // house * 2 + truck: the day
+  std::map<int, int> have;                  // tiles, and the day for which they were laid out
+  std::map<int, std::vector<Set>> wish;     // by tile: what would stand there if no neighbour were in the way
+  std::map<int, std::vector<Kit::Drive>> drive;
+  std::map<uint32_t, double> fetched[2];    // house * 2 + truck: when, in hours. His own world and that with others: two calendars
   Rng r{8642};
   long tick = 0;
-  float hourAt = -1;
+  double was = -1;  // the time of the last look at it, and in which world
+  bool wasLive = false;
   vec3 at{1e6f, 0, 0};
   int stops = 0, taken = 0;  // for tests, and off: no trucks
   bool off = false;
 
   // ---- the calendar ----
   // The day whose collection concerns this hour: from six in the evening on it is tomorrow's.
+  static double hours() { return gEnv.day * 24. + gEnv.hour; }
   static int dayFor() { return gEnv.day + (gEnv.hour >= 18); }
   static bool due(vec3 p, int day) {
     const int w = Env::weekday(day), a = (int)floorf(p.x / 900), b = (int)floorf(p.z / 900);
@@ -146,9 +171,30 @@ struct Rounds {
   static int truckOf(int kind) { return kind == RF_TINS || kind == RF_PAPER || kind == RF_BLUE0; }
 
   // ---- what stands there ----
-  void lay(int a, int b) {
-    const TownTile &t = gTown.get(a, b);
+  // Where each house would put its things follows from the map and the day alone. Where two are in each other's way the one with the lower number has it, so
+  // all players see the same, whichever way they came.
+  const std::vector<Kit::Drive> &drives(int k) {
+    const auto f = drive.find(k);
+    if (f != drive.end()) return f->second;
+    auto &o = drive[k];
+    Kit::Drive d;
+    for (const TownHouse &h : gTown.get(k % gTown.nx, k / gTown.nx).house)
+      if (Kit::houseDrive(h, d)) o.push_back(d);
+    return o;
+  }
+  template <class F>
+  static void round9(int k, F f) {  // the tile and those about it
+    const int a = k % gTown.nx, b = k / gTown.nx;
+    for (int j = std::max(0, b - 1); j <= std::min(gTown.nz - 1, b + 1); j++)
+      for (int i = std::max(0, a - 1); i <= std::min(gTown.nx - 1, a + 1); i++) f(j * gTown.nx + i);
+  }
+  void ask(int tile) {
+    auto &all = wish[tile];
+    const TownTile &t = gTown.get(tile % gTown.nx, tile / gTown.nx);
     const int day = dayFor();
+    std::vector<const Kit::Drive *> way;
+    std::vector<vec3> post;  // x, z and how far off to stay
+    bool looked = false;
     for (const TownHouse &h : t.house) {
       if (h.kind != TB_HOUSE || h.y0 > 0 || h.p.size() < 3 || h.main >= (int)h.p.size()) continue;
       const vec2 u = h.p[(h.main + 1) % h.p.size()], w = h.p[h.main], e = w - u;
@@ -156,43 +202,24 @@ struct Rounds {
       if (L < 3) continue;
       const vec2 out{-e.y / L, e.x / L}, mid = (u + w) * .5f;
       if (!due({mid.x, 0, mid.y}, day)) continue;
-      Rng q((uint32_t)h.seed * 7919u + (uint32_t)((int)floorf(mid.x * 3) * 31 + (int)floorf(mid.y * 3)));
-      const uint32_t id = q.next() >> 1;
-      q = Rng(id + (uint32_t)day * 40503u);
-      if (q.chance(.12f)) continue;  // away, or forgot
-      Kit::Drive d;
-      const vec2 b0 = Kit::houseDrive(h, d) ? d.at(d.to, d.half + .7f) : mid + out * 7.f;
-      Set o;
-      o.id = id;
-      float s = 0;
-      o.lane = gMap.nearest({b0.x, 0, b0.y}, &s, {0, 0, 0}, false, 26);
-      if (o.lane < 0 || !sideStreet(o.lane)) continue;
-      const Lane &l = gMap.lane[o.lane];
-      const float hw = gMap.road[l.road].hw;
-      bool ok = false;
-      for (float by : {0.f, 1.6f, -1.6f, 3.2f, -3.2f, 5.f}) {
-        const float x = s + by;
-        if (x < 7 || x > l.len - 7) continue;
-        vec3 dir;
-        const vec3 c = gMap.at(o.lane, x, &dir), rt{-dir.z, 0, dir.x};
-        o.p = c + rt * (hw - gMap.aside(o.lane, x) + .72f), o.along = dir, o.s = x;
-        if (dot(vec3{b0.x, 0, b0.y} - flat(c), rt) < 0) break;  // on the left of a street one way: not from this side
-        ok = true;
-        for (float y : {-.9f, 0.f, .9f}) {
-          const vec3 g = o.p + dir * y;
-          const TownClass k = gTown.at(g.x, g.z);
-          ok = ok && k != TC_ROAD && k != TC_SETT && k != TC_LOT;
-        }
-        for (auto &f : t.fixed) ok = ok && len(f.p - vec2{o.p.x, o.p.z}) > 1.5f;
-        for (auto &f : t.tree) ok = ok && len(f.p - vec2{o.p.x, o.p.z}) > 1.1f;
-        for (auto &z : set) ok = ok && (z.lane != o.lane || fabsf(z.s - x) > 2.6f);
-        if (ok) break;
+      if (!looked) {
+        looked = true;
+        round9(tile, [&](int k) {
+          for (auto &d : drives(k)) way.push_back(&d);
+          const TownTile &o = gTown.get(k % gTown.nx, k / gTown.nx);
+          for (auto &f : o.fixed) post.push_back({f.p.x, .45f, f.p.y});
+          for (auto &f : o.tree) post.push_back({f.p.x, .35f, f.p.y});
+        });
       }
-      if (!ok) continue;
+      Rng q((uint32_t)h.seed * 7919u + (uint32_t)((int)floorf(mid.x * 3) * 31 + (int)floorf(mid.y * 3)));
+      Set o;
+      o.id = q.next() >> 1;
+      q = Rng(o.id + (uint32_t)day * 40503u);
+      if (q.chance(.12f)) continue;  // away, or forgot
       const auto put = [&](int kind) {
         if (o.n < 6) o.it[o.n++].kind = (uint8_t)kind;
       };
-      if (garbageWeek(o.p, day)) {
+      if (garbageWeek({mid.x, 0, mid.y}, day)) {
         if (q.chance(.3f)) put(RF_CAN);
         for (int k = q.i(3) + (o.n == 0); k > 0; k--) put(RF_BAG);
       }
@@ -200,15 +227,68 @@ struct Rounds {
       if (q.chance(.86f)) put(RF_TINS);
       if (q.chance(.62f)) put(RF_PAPER);
       if (!o.n) continue;
+      const float half = o.long_();
+      Kit::Drive d;
+      const vec2 b0 = Kit::houseDrive(h, d) ? d.at(d.to, d.half + half + .5f) : mid + out * 7.f;
+      float s = 0;
+      o.lane = gMap.nearest({b0.x, 0, b0.y}, &s, {0, 0, 0}, false, 26);
+      if (o.lane < 0 || !sideStreet(o.lane)) continue;
+      const Lane &l = gMap.lane[o.lane];
+      const float hw = gMap.road[l.road].hw;
+      bool ok = false;
+      for (float by : {0.f, 1.6f, -1.6f, 3.2f, -3.2f, 5.f, -5.f, 7.f, -7.f}) {
+        const float x = s + by;
+        if (x < 6 + half || x > l.len - 6 - half) continue;
+        vec3 dir;
+        const vec3 c = gMap.at(o.lane, x, &dir), rt{-dir.z, 0, dir.x};
+        o.p = c + rt * (hw - gMap.aside(o.lane, x) + .72f), o.along = dir, o.s = x;
+        if (dot(vec3{b0.x, 0, b0.y} - flat(c), rt) < 0) break;  // on the left of a street one way: not from this side
+        ok = true;
+        for (float y = -half; ok && y < half + .4f; y += .4f) {
+          const vec3 g = o.p + dir * std::min(y, half);
+          const TownClass k = gTown.at(g.x, g.z);
+          ok = k != TC_ROAD && k != TC_SETT && k != TC_LOT;
+          for (auto &f : post) ok = ok && len(vec2{f.x - g.x, f.z - g.z}) > f.y + .3f;
+          for (auto *f : way) {  // a drive reaches to the street, whatever the map says lies there
+            const vec2 v = vec2{g.x, g.z} - f->a;
+            const float far_ = dot(v, f->out);
+            ok = ok && (far_ < 0 || far_ > f->to + 12 || fabsf(dot(v, vec2{-f->out.y, f->out.x})) > f->half + .25f);
+          }
+        }
+        if (ok) break;
+      }
+      if (!ok) continue;
       for (int i = 0; i < o.n; i++) {
         Item &m = o.it[i];
         const vec3 rt{-o.along.z, 0, o.along.x};
         m.home = o.p + o.along * ((i - (o.n - 1) * .5f) * .68f + q.r(-.05f, .05f)) + rt * q.r(-.10f, .16f);
         m.yaw = atan2f(-rt.z, -rt.x) + q.r(-.35f, .35f);
-        if (const auto f = fetched.find(id * 2 + truckOf(m.kind)); f != fetched.end() && f->second == day) empty(m);
+      }
+      all.push_back(o);
+    }
+  }
+  bool lay(int tile, int &work) {  // false: more to do before, next time
+    bool ready = true;
+    round9(tile, [&](int k) {
+      if (wish.count(k)) return;
+      if (work-- > 0) ask(k);
+      else ready = false;
+    });
+    if (!ready) return false;
+    have[tile] = dayFor();
+    for (Set o : wish[tile]) {
+      bool ok = true;
+      round9(tile, [&](int k) {
+        for (auto &z : wish[k]) ok = ok && (z.lane != o.lane || z.id >= o.id || fabsf(z.s - o.s) > z.long_() + o.long_() + .3f);
+      });
+      if (!ok) continue;
+      for (int i = 0; i < o.n; i++) {
+        const auto &f = fetched[gEnv.live];
+        if (const auto e = f.find(o.id * 2 + truckOf(o.it[i].kind)); e != f.end() && e->second <= hours() && e->second > hours() - 24) empty(o.it[i]);
       }
       set.push_back(o);
     }
+    return true;
   }
   static void empty(Item &m) {
     m.st = m.kind == RF_BAG ? GONE : DONE;
@@ -217,7 +297,7 @@ struct Rounds {
   }
   void fetch_(Set &o, Item &m) {
     if (m.st == GONE || m.st == DONE) return;
-    fetched[o.id * 2 + truckOf(m.kind)] = dayFor();
+    fetched[gEnv.live][o.id * 2 + truckOf(m.kind)] = hours();
     taken++;
     empty(m);
   }
@@ -245,52 +325,51 @@ struct Rounds {
   static bool hidden(vec3 p) { return len(p - hero.p) > 150 || !Traffic::seen(p, 150); }
   void keep() {  // which tiles are laid out, and what has come or gone while nobody looked
     const int day = dayFor();
-    const bool leap = fabsf(wrapPi((gEnv.hour - hourAt) * PI / 12)) > .1f;
-    hourAt = gEnv.hour;
-    bool idle = true;
-    for (auto &d : duty)
-      for (auto &m : d.man) idle &= m.set < 0;
-    if (idle && (have.size() > 60 || std::any_of(have.begin(), have.end(), [&](const std::pair<const int, int> &h) { return h.second != day; }))) {
-      bool ok = true;
-      if (!leap)
-        for (auto &o : set) ok &= !o.shown || hidden(o.p);
-      if (ok) have.clear(), set.clear();
-      if (ok && fetched.size() > 4000) fetched.clear();
-    }
-    for (int b = gTown.iz(hero.p.z - 260); b <= gTown.iz(hero.p.z + 260); b++)
-      for (int a = gTown.ix(hero.p.x - 260); a <= gTown.ix(hero.p.x + 260); a++) {
-        const int k = b * gTown.nx + a;
-        if (have.count(k)) continue;
-        have[k] = day;
-        lay(a, b);
-        if (!leap) goto one;  // the rest later: a tile is some work
+    const bool leap = gEnv.live != wasLive || hours() < was - 1e-3 || hours() > was + .1;  // slept, worked, joined others or left them: all as it is at that hour
+    was = hours(), wasLive = gEnv.live;
+    if (leap)
+      for (auto &d : duty) {
+        recall(d);
+        if (d.gen && (gEnv.hour < 7 || gEnv.hour > 15) && traffic.ag[d.ag].on && traffic.ag[d.ag].gen == d.gen) traffic.drop(traffic.ag[d.ag]);  // home at this hour
       }
-  one:
+    bool old = leap || have.size() > 60;
+    for (auto &h : have) old |= h.second != day;
+    bool ok = true;
+    for (auto &d : duty) ok &= !d.off() && !d.stop;
+    if (old && !leap)
+      for (auto &o : set) ok &= !o.shown || hidden(o.p);
+    if (old && ok) {
+      have.clear(), set.clear(), wish.clear();
+      if (drive.size() > 200) drive.clear();
+      for (auto &f : fetched)
+        if (f.size() > 4000) f.clear();
+    }
+    int work = leap ? 1000 : 2;  // a tile is some
+    if (!old || ok)
+      for (int b = gTown.iz(hero.p.z - 260); b <= gTown.iz(hero.p.z + 260) && work > 0; b++)
+        for (int a = gTown.ix(hero.p.x - 260); a <= gTown.ix(hero.p.x + 260) && work > 0; a++)
+          if (const int k = b * gTown.nx + a; !have.count(k)) lay(k, work), work -= !leap;
     const float h = gEnv.hour;
     for (auto &o : set) {
-      const bool today = h >= 18 || h < 17;
-      bool want = today;
+      const bool want = h >= 18 || h < 17;
       if (h > 7 && h < 18)
         for (int k = 0; k < 2; k++)
           if (h > when(o.lane, k) || h > 15.2f) {
-            bool open = false;
-            for (int i = 0; i < o.n; i++) open |= truckOf(o.it[i].kind) == k && o.it[i].st == OUT;
-            if (!open || busy(o) || (o.shown && !leap && !hidden(o.p))) continue;
+            if (!open(o, k) || busy(o) || (o.shown && !leap && !hidden(o.p))) continue;
             for (int i = 0; i < o.n; i++)
-              if (truckOf(o.it[i].kind) == k && o.it[i].st == OUT && !o.it[i].his) empty(o.it[i]);
+              if (truckOf(o.it[i].kind) == k && o.it[i].st == OUT) empty(o.it[i]);
           }
       if (want != o.shown && !busy(o) && (leap || hidden(o.p))) o.shown = want;
     }
   }
   bool open(const Set &o, int truck) const {
-    if (!o.shown) return false;
     for (int i = 0; i < o.n; i++)
       if (truckOf(o.it[i].kind) == truck && o.it[i].st == OUT && !o.it[i].his) return true;
     return false;
   }
   int left(int lane, int truck) const {  // houses still waiting along a lane
     int n = 0;
-    for (auto &o : set) n += o.lane == lane && open(o, truck);
+    for (auto &o : set) n += o.shown && o.lane == lane && open(o, truck);
     return n;
   }
 
@@ -306,31 +385,40 @@ struct Rounds {
       for (int i = 0; i < 6; i++) {
         const Set &o = set[r.i((int)set.size())];
         const float d = len(flat(o.p - hero.p));
-        if (d < 45 || d > 270 || !open(o, k) || left(o.lane, k) < 3) continue;
-        if (traffic.put(o.lane, r.r(8, std::max(9.f, gMap.lane[o.lane].len * .5f)), false, k + 1)) {
-          traffic.sort();
-          break;
-        }
+        if (d < 45 || d > 270 || !o.shown || !open(o, k) || left(o.lane, k) < 3) continue;
+        if (!traffic.put(o.lane, r.r(8, std::max(9.f, gMap.lane[o.lane].len * .5f)), false, k + 1)) continue;
+        traffic.sort();
+        recall(duty[k]);
+        Duty &q = duty[k] = Duty();
+        for (int e = 0; e < Traffic::AG; e++)
+          if (auto &a = traffic.ag[e]; a.on && hauls(a.kind, a.col) == k + 1) q.ag = e, q.gen = a.gen;
+        for (auto &m : q.man) m.on = true, m.look = clothes(), m.lk = gWardrobe.put(m.look);
+        break;
       }
     }
   }
+  bool on(const Traffic::Agent &a) const {  // on its round: with a crew
+    const int k = hauls(a.kind, a.col) - 1;
+    return k >= 0 && duty[k].gen == a.gen && duty[k].crew() > 0;
+  }
+  bool keeps(const Traffic::Agent &a) const { return on(a) && (working() || duty[hauls(a.kind, a.col) - 1].off()); }  // not to be taken away just because nobody looks
   bool slow(const Traffic::Agent &a) const {  // he looks for the next house
     const int k = hauls(a.kind, a.col) - 1;
-    return working() && duty[k].quit <= 0 && sideStreet(a.plan[0]) && left(a.plan[0], k) > 0;
+    return working() && on(a) && sideStreet(a.plan[0]) && left(a.plan[0], k) > 0;
   }
   // Asked now and then while it drives: where to stop next. It pulls up just past the last of two or three houses, their things behind it.
   void next(Traffic::Agent &a) {
     const int k = hauls(a.kind, a.col) - 1;
     Duty &d = duty[k];
-    if (!working() || d.gen != a.gen || d.quit > 0 || !sideStreet(a.plan[0]) || d.man[0].st != Man::RIDE || d.man[1].st != Man::RIDE) return;
+    if (!working() || !on(a) || d.off() || !sideStreet(a.plan[0])) return;
     const Lane &l = gMap.lane[a.plan[0]];
     const float tail = VEH[VK_TRUCK].half.x + VEH[VK_TRUCK].axF + .35f, brake = a.s + a.v * a.v / 2.6f + 1.5f, most = l.len - traffic.noseOf(a) - 1.6f;
     float s0 = 1e9f, s1 = 0;
     for (auto &o : set)
-      if (o.lane == a.plan[0] && o.s > brake - tail - 3 && open(o, k)) s0 = std::min(s0, o.s);
+      if (o.lane == a.plan[0] && o.s > brake - tail - 3 && o.shown && open(o, k)) s0 = std::min(s0, o.s);
     if (s0 > a.s + 45) return;
     for (auto &o : set)
-      if (o.lane == a.plan[0] && o.s >= s0 && o.s < s0 + 13 && open(o, k)) s1 = std::max(s1, o.s);
+      if (o.lane == a.plan[0] && o.s >= s0 && o.s < s0 + 13 && o.shown && open(o, k)) s1 = std::max(s1, o.s);
     float s = std::min(most, std::max(brake, s1 + tail + .6f));
     for (auto &c : cars.v) {  // with room to pull out again before whatever stands at the kerb
       if (!c.on || c.mode == VM_RAIL || len(c.p - a.p) > 80) continue;
@@ -340,13 +428,13 @@ struct Rounds {
       if (dot(vec3{-a.dir.z, 0, a.dir.x}, e) > -2.4f && x - c.s().half.x < s + traffic.noseOf(a) + 13) s = std::min(s, x - c.s().half.x - traffic.noseOf(a) - 13);
     }
     if (s < brake || s + 14 < s1) return;
-    d.lane = a.plan[0], d.s0 = s0 - .1f, d.s1 = s1 + .1f, d.t = 0, d.load = false;
+    d.lane = a.plan[0], d.s0 = s0 - .1f, d.s1 = s1 + .1f, d.t = 0, d.load = d.stop = false;
     a.halt = Traffic::H_ROUND, a.haltLane = a.plan[0], a.haltS = s, a.haltT = 1e9f;
     a.haltLat = traffic.kerbRoom(a, a.plan[0], s, std::max(0.f, gMap.road[l.road].hw - gMap.aside(a.plan[0], s) - VEH[VK_TRUCK].half.z - .30f));
   }
 
   // ---- the crew ----
-  static vec3 stepAt(const Vehicle &c, int k) { return c.at({-3.98f, .45f, k ? .90f : -.90f}); }
+  static vec3 stepAt(const Pose &c, int k) { return c.at({-3.98f, .45f, k ? .90f : -.90f}); }
   Look clothes() {
     Look l = randomLook(r);
     l.topT = gEnv.season == 3 ? 5 : gEnv.season == 1 ? 0 : 1;
@@ -357,6 +445,9 @@ struct Rounds {
     l.hatT = gEnv.season == 3 ? 1 : 2, l.hat = rgb(0x23272c);
     l.wear = WR_VEST;
     l.bag = l.hold = 0;
+    l.longS = gEnv.season != 1;
+    if (gEnv.season == 3) l.wear |= WR_GLOVES, l.glove = rgb(0x2a2c30);
+    l.part = PART_DRESSED;  // for the season already
     l.baggy = 1.25f;
     if (l.hairT == 1 || l.hairT == 5 || l.hairT == 14) l.hairT = 4;
     return l;
@@ -375,16 +466,36 @@ struct Rounds {
       }
     m.set = m.a = m.b = -1;
   }
-  void dismiss(Man &m, bool away) {  // away: out of the world; else he is somebody on the pavement from now on
+  // He is of the crew no longer: from now on somebody on the pavement, who minds himself. angry: his truck has just been taken.
+  void part(Man &m, const Pose &c, int w, bool scared, bool angry) {
+    if (m.npc < 0) {  // was on the step
+      const vec3 p = c.at({-4.6f, .2f, w ? .9f : -.9f});
+      m.npc = life.hire(m.look, {p.x, floorAt(p), p.z}, c.yaw());
+      if (m.npc >= 0) m.id = life.npc[m.npc].id;
+    }
     if (Life::Npc *n = body(m)) {
       letGo(m, n->p);
-      n->hold = HD_NONE, n->phone = n->a = n->b = 0;
-      if (away) life.drop(m.npc);
-      else if (n->rag >= 0) n->puppet = false, n->hold = HD_NONE;
-      else n->p.y = floorAt(n->p), life.release(m.npc);
-    } else
-      letGo(m, hero.p);
+      n->phone = 0;
+      if (n->rag >= 0) n->puppet = false;
+      else if (n->puppet) life.release(m.npc);
+      if (scared) n->dread = .1f, n->from = c.p, n->fuss = r.r(7, 12);
+      if (angry) life.speak(*n, L_CREW, true);
+    }
+    letGo(m, c.p);
     m = Man();
+  }
+  // All back on the truck at once, whatever they were at: when nobody can see it, or the clock has jumped.
+  void recall(Duty &d) {
+    for (auto &m : d.man) {
+      if (Life::Npc *n = body(m)) {
+        letGo(m, n->p);
+        life.drop(m.npc);
+      } else
+        letGo(m, hero.p);
+      m.npc = -1, m.st = Man::RIDE, m.t = 0, m.take = 0;
+    }
+    if (d.stop && d.ag >= 0 && traffic.ag[d.ag].on && traffic.ag[d.ag].gen == d.gen) traffic.ag[d.ag].haltT = 0;
+    d.stop = false;
   }
   static bool walk(Life::Npc &n, vec3 to, float dt, float sp) {
     const vec3 e = flat(to - n.p);
@@ -398,16 +509,16 @@ struct Rounds {
     return false;
   }
   // Round the corner of the truck, not through it.
-  static vec3 round(const Vehicle &c, vec3 p, vec3 to) {
+  static vec3 round(const Pose &c, vec3 p, vec3 to) {
     const vec3 a = c.local(p), b = c.local(to);
     const bool out = b.x > -4.35f && b.z > 1.1f && a.z < 1.5f, in = b.z < 1.1f && a.x > -4.4f && a.z > 1.15f;
     return out || in ? c.at({-4.85f, 0, 2.0f}) : to;
   }
-  bool choose(Duty &d, int k, Man &m, const Vehicle &c) {
+  bool choose(Duty &d, int k, Man &m, const Pose &c) {
     float bd = 1e9f;
     for (size_t i = 0; i < set.size(); i++) {
       Set &o = set[i];
-      if (o.lane != d.lane || o.s < d.s0 || o.s > d.s1 || !open(o, k)) continue;
+      if (o.lane != d.lane || o.s < d.s0 || o.s > d.s1 || !o.shown || !open(o, k)) continue;
       if (!o.laid) lie(o);
       for (int e = 0; e < o.n; e++)
         if (Item &t = o.it[e]; t.st == OUT && !t.his && truckOf(t.kind) == k && len(t.p - o.p) < 9)
@@ -430,15 +541,19 @@ struct Rounds {
   static int grip(const Item &i, bool two) {
     return i.kind == RF_BAG ? (two ? HD_BAGS : HD_BAG) : HD_CAN + (i.kind - RF_CAN);
   }
-  void act(Duty &d, int k, int w, const Vehicle &c, bool halted, float dt) {
+  void act(Duty &d, int k, int w, const Pose &c, bool halted, float dt) {
     Man &m = d.man[w];
-    Life::Npc *n = body(m);
-    if (!n) return;
-    if (n->rag >= 0) {  // run over
-      dismiss(m, false);
-      d.quit = 40;
-      return;
+    if (!m.on) return;
+    if (m.st == Man::RIDE) {
+      if (!halted || !working() || !choose(d, k, m, c)) return;
+      m.npc = life.hire(m.look, stepAt(c, w), c.yaw());
+      if (m.npc < 0) return letGo(m, c.p);
+      m.id = life.npc[m.npc].id, m.st = Man::OFF, m.t = 0;
+      life.npc[m.npc].hold = HD_RIDE, life.npc[m.npc].phone = 1, life.npc[m.npc].b = w ? 1.f : -1.f;
     }
+    Life::Npc *n = body(m);
+    if (!n) return letGo(m, c.p), m.npc = -1, m.st = Man::RIDE, void();  // taken out of the world by somebody else, so nobody saw it
+    if (!n->puppet || n->rag >= 0) return part(m, c, w, false, false);  // run over, knocked down, or he had to jump for it
     m.t += dt;
     const float yaw = c.yaw();
     const auto go = [&](int st) { m.st = st, m.t = 0; };
@@ -446,11 +561,6 @@ struct Rounds {
     Item *i = held(m, m.a), *j = held(m, m.b);
     const vec3 mouth = c.at({-4.28f, 0, k ? (w ? .45f : -.45f) : i && i->kind == RF_GREEN ? .78f : -.25f});  // each into its own side
     switch (m.st) {
-      case Man::RIDE:
-        n->p = stepAt(c, w), n->yaw = yaw, n->v = {0, 0, 0};
-        n->hold = HD_RIDE, n->phone = 1, n->a = 0, n->b = w ? 1.f : -1.f;
-        if (halted && working() && choose(d, k, m, c)) go(Man::OFF);
-        break;
       case Man::OFF: {
         const vec3 to = c.at({-4.65f, 0, w ? .9f : -.7f});
         n->phone = damp(n->phone, 0, 12, dt);
@@ -550,65 +660,60 @@ struct Rounds {
         n->v = {0, 0, 0};
         n->hold = HD_RIDE, n->phone = sat(m.t * 3), n->b = w ? 1.f : -1.f;
         n->p = lerp(m.from, stepAt(c, w), smooth(0, 1, m.t / .5f));
-        if (m.t > .5f) go(Man::RIDE);
+        if (m.t > .5f) life.drop(m.npc), m.npc = -1, go(Man::RIDE);
         break;
     }
   }
   void shift(int k, float dt) {
     Duty &d = duty[k];
-    d.quit -= dt;
-    Traffic::Agent *a = d.ag >= 0 && traffic.ag[d.ag].on && traffic.ag[d.ag].gen == d.gen ? &traffic.ag[d.ag] : nullptr;
-    if (!a) {
-      const bool his = d.gen && hero.veh >= 0 && cars.v[hero.veh].gen == d.gen;
-      if (d.man[0].npc >= 0 || d.man[1].npc >= 0)
-        for (auto &m : d.man) {
-          Life::Npc *n = body(m);
-          const int i = m.npc;
-          dismiss(m, false);
-          if (n && his && life.npc[i].rag < 0) life.speak(life.npc[i], L_CREW, true);
-        }
+    if (!d.gen) return;
+    Traffic::Agent *a = traffic.ag[d.ag].on && traffic.ag[d.ag].gen == d.gen ? &traffic.ag[d.ag] : nullptr;
+    if (!a) {  // taken, left by its driver, or gone with everything else
+      const Vehicle *v = nullptr;
+      for (auto &c : cars.v)
+        if (c.on && c.gen == d.gen) v = &c;
+      if (v) {
+        for (int w = 0; w < 2; w++)
+          if (d.man[w].on) part(d.man[w], {v->p, v->q}, w, v->fireT > 0 || v->wrecked, v->driver == DR_PLAYER);
+        cars.v[v->id].crew[0] = cars.v[v->id].crew[1] = 0;
+      }
+      recall(d);
       d = Duty();
-      for (int i = 0; i < Traffic::AG; i++)
-        if (auto &o = traffic.ag[i]; o.on && hauls(o.kind, o.col) == k + 1) d.ag = i, d.gen = o.gen;
       return;
     }
-    const float far_ = len(a->p - hero.p);
-    const bool real = a->car >= 0 && a->st == Traffic::T_DRIVE;
-    const bool halted = a->halt == Traffic::H_ROUND && a->haltLane == a->plan[0] && a->v < .05f && a->haltS - a->s < 1.2f;
-    bool manned = d.man[0].npc >= 0 || d.man[1].npc >= 0;
-    if (manned && (far_ > 125 || (!real && far_ > 90))) {
-      for (auto &m : d.man) dismiss(m, true);
-      manned = false;
+    const Pose c = Pose::of(*a);
+    const bool drives = a->st == Traffic::T_DRIVE, halted = drives && a->halt == Traffic::H_ROUND && a->haltLane == a->plan[0] && a->v < .05f && a->haltS - a->s < 1.2f;
+    if (halted && !d.stop) d.stop = true, d.t = 0, d.real = len(a->p - hero.p) < 130;
+    if (d.stop && !halted) {  // hit, shot at, or it had to make way: who is on the ground stays behind
+      for (int w = 0; w < 2; w++)
+        if (d.man[w].npc >= 0) part(d.man[w], c, w, a->panic > 0, false);
+      d.stop = false;
     }
-    if (real && !manned && far_ < 105 && d.quit <= 0 && a->halt != Traffic::H_ROUND)
-      for (int w = 0; w < 2; w++) {
-        const vec3 p = stepAt(cars.v[a->car], w);
-        if (const int i = life.hire(clothes(), p, cars.v[a->car].yaw()); i >= 0) d.man[w].npc = i, d.man[w].id = life.npc[i].id, manned = true;
+    if (d.stop) {
+      d.t += dt;
+      if (d.real && len(a->p - hero.p) > 160) recall(d), d.stop = true, d.real = false, d.t = std::max(d.t, 14.f);  // too far off to see who does it
+      if (d.real) {
+        for (int w = 0; w < 2; w++) act(d, k, w, c, d.t < 60, dt);
+        if (!d.off() && d.t > .3f) a->haltT = 0;
+      } else if (d.t > 14) {
+        for (auto &o : set)
+          if (o.lane == d.lane && o.s >= d.s0 && o.s <= d.s1)
+            for (int i = 0; i < o.n; i++)
+              if (truckOf(o.it[i].kind) == k && o.it[i].st == OUT && !o.it[i].his) fetch_(o, o.it[i]), d.load = true;
+        a->haltT = 0;
       }
-    if (manned && a->car >= 0) {
-      const Vehicle &c = cars.v[a->car];
-      bool aboard = true;
-      for (int w = 0; w < 2; w++) {
-        act(d, k, w, c, halted, dt);
-        aboard &= d.man[w].npc < 0 || d.man[w].st == Man::RIDE;
-        if (Life::Npc *n = body(d.man[w]); n && len(n->p - c.p) > 32) dismiss(d.man[w], false);  // it has gone without him
+      if (a->haltT <= 0) {
+        if (d.load) d.pack = .0001f, d.load = false, noiseAt(SX_PACKER, c.at({-3, 1.8f, 0}), .55f, k ? 1.06f : 1), stops++;
       }
-      if (halted) {
-        d.t += dt;
-        if (aboard && d.t > .3f) {
-          if (d.load) d.pack = .0001f, d.load = false, noiseAt(SX_PACKER, c.at({-3, 1.8f, 0}), .55f, k ? 1.06f : 1), stops++;
-          a->haltT = 0;
-        }
-      }
-    } else if (halted && (d.t += dt) > 14 && a->haltT > 0) {  // too far off to see who does it
-      for (auto &o : set)
-        if (o.lane == d.lane && o.s >= d.s0 && o.s <= d.s1)
-          for (int i = 0; i < o.n; i++)
-            if (truckOf(o.it[i].kind) == k && o.it[i].st == OUT && !o.it[i].his) fetch_(o, o.it[i]);
-      a->haltT = 0, stops++;
     }
     if (d.pack > 0 && (d.pack += dt / 3.4f) >= 1) d.pack = 0;
-    if (a->car >= 0) cars.v[a->car].run[0] = d.pack;
+    for (auto &m : d.man)
+      if (m.on) gWardrobe.worn[m.lk] = gTime;
+    if (a->car >= 0) {
+      Vehicle &v = cars.v[a->car];
+      v.run[0] = d.pack;
+      for (int w = 0; w < 2; w++) v.crew[w] = d.man[w].on && d.man[w].npc < 0 ? d.man[w].lk + 1 : 0;
+    }
   }
 
   // ---- when a car goes through it ----
@@ -651,13 +756,34 @@ struct Rounds {
   void step(float dt) {
     if (!gTown.on) return;
     tick++;
-    if (tick % 30 == 1 || len(hero.p - at) > 60) keep();
+    if (tick % 30 == 1 || len(hero.p - at) > 60 || gEnv.live != wasLive) keep();
     at = hero.p;
     if (tick % 60 == 7) send();
     for (int k = 0; k < 2; k++) shift(k, dt);
     hit(dt);
   }
-  void draw(const View &v) {
+  // Who stands on the steps. From the picture itself, so a replay shows them too.
+  void riders(MB &b, const VehS &o, const Snap &s, const View &v, const vec3 &f) const {
+    const int k = hauls(o.kind, o.col) - 1;
+    if (k < 0) return;
+    const Pose c{o.p, o.q};
+    for (int w = 0; w < 2; w++) {
+      int lk = (int)roundf(o.ex[1 + w]) - 1;
+      if (lk < 0 && o.gen == duty[k].gen && &o >= traffic.extra.data() && &o < traffic.extra.data() + traffic.extra.size() && duty[k].man[w].on && duty[k].man[w].npc < 0) lk = duty[k].man[w].lk;  // without a slot
+      if (lk < 0) continue;
+      NpcS n;
+      n.p = stepAt(c, w), n.yaw = c.yaw(), n.id = (int16_t)(lk + w), n.hold = HD_RIDE, n.phone = 1, n.b = w ? 1.f : -1.f;
+      const vec3 e = n.p + vec3{0, .9f, 0} - v.eye;
+      const float L = len(e) * tanf(v.fov * .5f) / tanf(.5f);
+      if (L > 170 || (dot(e, f) < -2 && !gBehind)) continue;
+      const Look &l = gWardrobe.out(lk);
+      const Skel sk = personSkel(n, l, s);
+      if (L < 60) drawPerson(b, sk, l, L < 8.5f ? 0 : L < 25 ? 1 : 2);
+      else drawFar(b, sk, l);
+    }
+  }
+  void draw(MB &b, const Snap &s, const View &v) {
+    if (!gTown.on) return;
     static GpuMesh mesh[RF_N];
     if (!mesh[0].n)
       for (int i = 0; i < RF_N; i++) {
@@ -667,6 +793,10 @@ struct Rounds {
         mesh[i].upload(m);
       }
     const vec3 f = norm(v.at - v.eye);
+    for (auto &o : s.veh_)
+      if (o.kind == VK_TRUCK) riders(b, o, s, v, f);
+    for (auto &o : traffic.extra)
+      if (o.kind == VK_TRUCK) riders(b, o, s, v, f);
     for (auto &o : set) {
       if (!o.shown) continue;
       const vec3 e = o.p - v.eye;

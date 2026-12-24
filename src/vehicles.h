@@ -360,6 +360,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   float heap[4] = {}, slick = 1;  // how far snow lifts each wheel; share of a dry road's grip under them all, 1 outside winter
   float kerb[4] = {};  // height of the ground under the middle of each wheel at the last tick
   float aim = 0, tilt = 0, recoil = 0, loadT = 0, run[2] = {};  // a tank: turret and gun from straight ahead, how far the gun is thrown back, seconds until it is loaded, metres each track has run
+  int crew[2] = {};  // of a garbage truck: who rides on its steps, in gWardrobe and one more; 0 nobody
   float jolt = 0;  // shake owed to the one at the wheel
   uint8_t rolled = 0;  // wheels for which that is known
   vec3 mark[4];
@@ -5113,6 +5114,7 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
     for (int k = 0; k < 4; k++) z.susp[k] = lerp(x.susp[k], y.susp[k], t);
     z.lean = lerp(x.lean, y.lean, t);
     for (int k = 0; k < 10; k++) z.ex[k] = lerp(x.ex[k], y.ex[k], t);
+    if (hauls(z.kind, z.col)) z.ex[1] = (t < .5f ? x : y).ex[1], z.ex[2] = (t < .5f ? x : y).ex[2];  // names, not numbers
     if (armoured(z.kind)) z.ex[0] = lerpAng(x.ex[0], y.ex[0], t);  // the turret passes straight behind
     z.rpm = lerp(x.rpm, y.rpm, t);
     z.burn = lerp(x.burn, y.burn, t);

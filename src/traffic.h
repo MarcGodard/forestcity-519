@@ -915,6 +915,7 @@ inline void Traffic::refill(vec3 c) {
   const bool clean = a.car < 0 || (!cars.v[a.car].mission && !cars.v[a.car].stolen);
   if (!clean) return;
   if (const float left = geo[a.plan[0]].out - a.s; left < (leaving > 3 ? 1200 : 480) && (leaving > 3 || a.halt == H_LEAVE || r.f() > smooth(60, 480, left)) && !seen(a.p, SIGHT)) return drop(a);
+  if (rounds.keeps(a) && d < GONE) return;  // it and its crew go together, and out of sight for good
   const float w = a.wait * soon;
   jam += ((a.wait > 12) - jam) * .0015f;
   if (d > GONE || (d > (hero.heat > 1 ? 60 : 110) && ord.size() > all * 1.06f && !seen(a.p)) || (d > 120 && w > 10 && !seen(a.p)) ||
@@ -984,7 +985,7 @@ inline void Traffic::obstacles() {
     const Snap &s = recd.at(recd.count - 1);
     for (int i = 0; i < NPC_N; i++) {
       const NpcS &n = s.npc[i];
-      if (n.id < 0 || n.pose == PK_DRIVE || n.pose == PK_ENTER || n.hold == HD_RIDE) continue;  // on the step of a garbage truck they are part of it, or it could never back up
+      if (n.id < 0 || n.pose == PK_DRIVE || n.pose == PK_ENTER) continue;
       vec3 f = yawDir(n.yaw);
       ob.push_back({n.p, f, f * n.speed, .3f, .3f, 2000 + i, -1});
     }
@@ -1327,7 +1328,7 @@ inline int Traffic::pick(const Agent &a, int id) {  // the way across the next j
     if (l.next.empty()) q *= .01f;
     q *= geo[out].ease;
     if (k.turn == 0 && gMap.road[l.road].kind != gMap.road[gMap.lane[id].road].kind) q *= .2f;
-    if (const int h = hauls(a.kind, a.col); h && Rounds::working()) q *= Rounds::sideStreet(out) ? 1 + 4 * std::min(6, rounds.left(out, h - 1)) : .3f;  // where bins are still out, and off the big roads
+    if (const int h = hauls(a.kind, a.col); h && Rounds::working() && rounds.on(a)) q *= Rounds::sideStreet(out) ? 1 + 4 * std::min(6, rounds.left(out, h - 1)) : .3f;  // where bins are still out, and off the big roads
     if (geo[out].out < 1200) q *= .15f;  // who can leaves by the last ramp before the road is closed
     if (geo[nx[i]].shut || geo[out].shut) q = 1e-9f;
     w[i] = q;
