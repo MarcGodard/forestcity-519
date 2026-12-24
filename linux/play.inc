@@ -15,7 +15,7 @@
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h)
-//   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it)
+//   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it), -10 price of petrol, -11 plaza sign
 //   geese=m, squirrel=m  so far before the nearest one, facing it
 //   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
 //   deeds  what the good deeds are doing, twice a second (give a span)
@@ -553,10 +553,10 @@ struct Take {
       if (n[0] < 3)
         for (size_t i = 0; i < ::W.props.size(); i++) {
           const Prop &q = ::W.props[i];
-          if (q.broken || !(n[0] < 0 ? q.kind == (n[0] < -8 ? PR_MAILBOX : n[0] < -7 ? PR_BIKERACK : n[0] < -6 ? PR_PUMP : n[0] < -5 ? PR_FENCE : n[0] < -4 ? PR_LAWNSIGN : n[0] < -3 ? PR_SIGNAL : n[0] < -2 ? PR_NAMEPOST : n[0] < -1 ? PR_SHELTER : PR_BUSPOLE) : n[0] < 1 ? q.kind >= PR_TREE_A && q.kind <= PR_TREE_C : n[0] < 2 ? q.kind >= PR_YARD && q.kind <= PR_YARD_END : q.kind >= PR_BIG && q.kind <= PR_BIG_END)) continue;
+          if (q.broken || !(n[0] < 0 ? q.kind == (n[0] < -10 ? PR_BOARD : n[0] < -9 ? PR_PRICE : n[0] < -8 ? PR_MAILBOX : n[0] < -7 ? PR_BIKERACK : n[0] < -6 ? PR_PUMP : n[0] < -5 ? PR_FENCE : n[0] < -4 ? PR_LAWNSIGN : n[0] < -3 ? PR_SIGNAL : n[0] < -2 ? PR_NAMEPOST : n[0] < -1 ? PR_SHELTER : PR_BUSPOLE) : n[0] < 1 ? q.kind >= PR_TREE_A && q.kind <= PR_TREE_C : n[0] < 2 ? q.kind >= PR_YARD && q.kind <= PR_YARD_END : q.kind >= PR_BIG && q.kind <= PR_BIG_END)) continue;
           if (const float d = len(q.p - hero.p); d < bd && d > 4) bd = d, best = (int)i;
         }
-      if (best >= 0 && n[0] < -7) {
+      if (best >= 0 && n[0] < -7 && n[0] > -9.5f) {
         const Prop &q = ::W.props[best];
         const vec3 o{-sinf(q.yaw), 0, cosf(q.yaw)};
         player.toFoot(q.p + o * 1.6f + vec3{0, .1f, 0}, atan2f(-o.z, -o.x));
