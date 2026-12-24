@@ -10,7 +10,7 @@
 //   stall  puts him in the middle of the nearest row of a parking lot, facing in
 //   home=i,k  into house i for sale, before its k-th bed or toilet
 //   notch=n  all weapons in his pockets, and the mouse wheel turned by n
-//   legend=k  clicks the switch of BlipIcon k on the open map
+//   legend=k  clicks the switch of BlipIcon k on the open map; legend=k,1  drags the map and lets go there
 //   live=x,z,k  opens the map with the cursor there, k pixels a metre (h moves in)    lives  tells where he lives    title  back to the title    load=n  goes on from $GRIDLOCK_SAVES/n.txt    bye  takes leave of the server    rim=m,a  so far outside, at angle a, the circle round his home in which others do not see him    seen=0/1  the switch for that    burn  the last thing put is a wreck    lobby  the page of the menu    census  counts the dwellings one can move to
 //   jail  arrests him    ruins  counts what is broken, once a second (give a span)
 //   gaps  tells of raised roads that do not meet the next one    pairs  of two lanes that go side by side over a junction: which cross each other or come too close; and how many of the city's arrows have found their lane
@@ -589,6 +589,11 @@ struct Take {
     } else if (c.what == "legend") {
       for (auto &r : chart.rows)
         if (r.icon == (int)n[0]) chart.cur = {chart.rowX + 60, r.y}, chart.steer(0, {0, 0}, 0, 0, chart.cur, true, false, true, false);
+      if (n[1] > 0) {  // the map dragged, let go over that switch
+        const vec2 to = chart.cur, at{300, 300};
+        chart.off ^= 1L << (int)n[0];  // as it was before the click above
+        chart.steer(0, {0, 0}, 0, 0, at, true, true, false, false), chart.steer(0, {0, 0}, 0, 0, to, true, true, false, false), chart.steer(0, {0, 0}, 0, 0, to, true, false, true, false);
+      }
       fprintf(stderr, "map: off %lx need %lx\n", chart.off, chart.need);
     } else if (c.what == "live") {
       if (game.mode != Game::PAUSE) game.mode = Game::PAUSE, front.openMap(true);

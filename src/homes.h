@@ -22,7 +22,7 @@ struct Homes {
   // Within a circle round each home of his others do not see him, unless he wants them to. Its middle lies off the door, by a secret of his save: where he vanishes tells the blocks,
   // not the house. Who watches long enough can still guess.
   static constexpr float VEIL = 200;
-  long veil[2] = {};  // the secret, 32 bits each
+  long veil[2] = {};  // the secret, 31 bits each, 32 in saves of old
   bool seen = false;
   std::vector<vec3> rings, old;  // middles: round the houses he owns or rents, and round those he has given up while he stood there, until he has left
   bool veiled(vec3 p, float more = 0) const {
@@ -34,7 +34,7 @@ struct Homes {
   }
   vec3 ring(vec2 door) {
     while (!veil[0] || !veil[1])
-      for (long &v : veil) v = (long)(std::random_device{}() & 0xffffffffu);
+      for (long &v : veil) v = (long)(std::random_device{}() & 0x7fffffffu);  // a long of Windows holds no more, and the save takes no negative one
     uint64_t h = (uint64_t)(uint32_t)veil[0] << 32 | (uint32_t)veil[1];
     for (int k : {(int)roundf(door.x), (int)roundf(door.y), 0}) {  // splitmix64
       h += 0x9e3779b97f4a7c15ull + (uint64_t)(uint32_t)k;

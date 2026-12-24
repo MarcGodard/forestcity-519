@@ -10,6 +10,7 @@ Unpack the folder, then double-click forest-city, or in a terminal:
 If it says a library is missing, on Ubuntu, Mint or Debian:
 
 sudo apt install libcairo2 libfontconfig1 libfreetype6 libasound2 libxi6 libxfixes3 libxrandr2 libegl1 libgl1
+(on Ubuntu 24.04, Mint 22 and newer write libasound2t64 instead of libasound2)
 
 KEYS
 W A S D walk and drive, mouse looks around, F gets in and out of a car,
