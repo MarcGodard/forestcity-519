@@ -32,6 +32,7 @@ Trust the files over this table when they disagree.
 | `src/renderer.h` | 2 | one vertex format, the "uber" material shader, procedural surfaces, shadows (`GRIDLOCK_GLSL` hook) |
 | `src/signage.h` | 3 | shop signs, posters and tags painted into one atlas |
 | `src/underpass.h` | - | streets that dip below the tracks (Richmond, Wellington, Frank's Lane): where a cut runs and how deep; `Town::lift()` is the ground with it, `Town::land()` without. Also the railway in its cutting below the roundabout at Hale and Trafalgar Street (`rail`), where it is the other way round: under the lid `lift()` is the street, and `Town::height()` gives the floor to who asks from below |
+| `src/hours.h` | - | real opening hours of shops: open until when, next opening, the week in words, public holidays of Ontario; the pack has them from `tools/city_hours.py` |
 | `src/city_pack.h` | 4a | reading `cities/<name>.city`; picking the city (`GRIDLOCK_CITY`) |
 | `src/water.h` | - | London's water places: Fanshawe Dam, the rink, the jets, the bog's boardwalk; also levels the road over the dam as the pack is read |
 | `src/town_lines.h` | 4c | where the lanes of a city pack's roads are painted and driven: which piece runs on into which, tapers, splits, lanes to turn from (`TownRoad::line`); paint, wheel tracks and traffic all read it |
@@ -173,6 +174,7 @@ Trust the files over this table when they disagree.
 | `tools/city_places.py` | businesses from Overture Maps that OpenStreetMap lacks, used by the baker |
 | `tools/city_fronts.py` | cuts a house of its own, as wide and high as it says, out of the block for every described front |
 | `tools/city_shops.py` | shop names and invented chain names, used by the baker |
+| `tools/city_hours.py` | opening hours of shops: reads `opening_hours` of the map into the weeks of the pack, the last part of a tile; run alone it tests itself |
 | `tools/city_signs.py` | turns the city's own road signs to their roads; used by the baker, or alone to put them into the pack that is there |
 | `tools/city_wires.py` | wires between hydro poles that all carry a light; used by the baker, or alone on the pack that is there |
 | `tools/city_homes.py` | picks the houses that are for sale, used by the baker; prices per area in `tools/cities/<name>.json` |

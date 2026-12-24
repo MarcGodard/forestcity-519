@@ -34,7 +34,7 @@ import city_rail as railway
 import city_cross as crossings
 import city_roads as survey
 import city_under as under
-import city_bikes as bikes, city_bus as bus, city_fronts as fronted, city_shops as shops, city_signs as signs, city_wires as overhead
+import city_bikes as bikes, city_bus as bus, city_fronts as fronted, city_hours as hours, city_shops as shops, city_signs as signs, city_wires as overhead
 
 def unary_union(l):
     try: return shapely.ops.unary_union(l)
@@ -956,13 +956,13 @@ def tile(ij):
         if len(P) < 3 or max(max(map(abs, p)) for p in P) > 32000: continue
         cp = convex(P); kinds.append(G.plan.get(id(B_)) if len(P) == len(s.exterior.coords) - 1 else None)
         ends = np.array(s.exterior.coords); mid = [((P[n][0] + P[(n + 1) % len(P)][0]) / 2, (P[n][1] + P[(n + 1) % len(P)][1]) / 2) for n in range(len(P))]
-        for e, u, k_, t_, ch_, *_ in G.seats.get(id(B_), []):  # corners may have been dropped: its wall is the one with the same middle
+        for e, u, k_, t_, ch_, *at_ in G.seats.get(id(B_), []):  # corners may have been dropped: its wall is the one with the same middle
             m = q16((ends[e] + ends[e + 1]) / 2); w = min(range(len(P)), key=lambda n: math.dist(mid[n], m))
-            sh.append((len(bl), w, 255 - int(u * 255), ord(shops.KINDS[k_][0].upper() if ch_ else shops.KINDS[k_][0]), G.sid.get(t_, 0), shops.SELLS.get(k_, 0)))
+            sh.append((len(bl), w, 255 - int(u * 255), ord(shops.KINDS[k_][0].upper() if ch_ else shops.KINDS[k_][0]), G.sid.get(t_, 0), shops.SELLS.get(k_, 0), G.week.get(tuple(at_), -1)))
         bl.append(struct.pack("<BBHHhHHIBHB", k, fl, min(65535, int(H * 100)), int(y0 * 100), int(round(G.base[x, z] * 100)), G.lid[lk], seed, front, main, G.sid.get(nm, 0), len(P)) + np.array(P, "<i2").tobytes() +
                   struct.pack("<B", len(cp)) + b"".join(struct.pack("<B", len(q)) + bytes(q) for q in cp))
     out += struct.pack("<H", len(bl)) + b"".join(bl)
-    out += struct.pack("<H", len(sh)) + b"".join(struct.pack("<HBBBHB", *q) for q in sorted(sh))
+    out += struct.pack("<H", len(sh)) + b"".join(struct.pack("<HBBBHB", *q[:6]) for q in sorted(sh))
     tracks = unary_union([l.buffer(2.6) for l in pick("rail", M)])
     fe = fences(b, unary_union([road.buffer(.3), serv, blds, tracks, dip.buffer(.8), held, pit.buffer(.5), slab.buffer(.2)]), prepared(unary_union([q[0].buffer(24, quad_segs=2) for q in pick("bld", M) if q[1] & 63 in (HOUSE, ROW)] or [Polygon()])), q16)
     out += struct.pack("<H", len(fe)) + b"".join(struct.pack("<hhhhB", *f) for f in fe)
@@ -1036,6 +1036,7 @@ def tile(ij):
                 P = [q16(a) for a in q.coords]; wl += [(k, P[n:n + 200]) for n in range(0, len(P) - 1, 199)]
     out += struct.pack("<H", len(wl)) + b"".join(struct.pack("<BB", k, len(P)) + np.array(P, "<i2").tobytes() for k, P in wl)
     if G.plan and bl: out += houses.block(kinds)
+    out += hours.block([q[6] for q in sorted(sh)])
     return ij, zlib.compress(bytes(out), 9), ras
 
 
@@ -1305,7 +1306,7 @@ def retell(name):
     """Only that text anew, in a second: for colours, plans and signs. What "w", "h", "rows", "G" and "row" do to the houses needs a bake."""
     p = f"{ROOT}/cities/{name}.city"; al = open(p, "rb").read(); m, v, n, z = struct.unpack_from("<4sIII", al); h = zlib.decompress(al[16:16 + z]); q = 0
     for _ in range(3): q += 2 + struct.unpack_from("<H", h, q)[0]
-    k = struct.unpack_from("<I", h, q)[0]; old = h[q + 4:q + 4 + k].decode(); t = (told(json.load(open(f"{ROOT}/tools/cities/{name}.json")), name) + "".join(l + "\n" for l in old.split("\n") if l.startswith("bikes="))).encode()
+    k = struct.unpack_from("<I", h, q)[0]; old = h[q + 4:q + 4 + k].decode(); t = (told(json.load(open(f"{ROOT}/tools/cities/{name}.json")), name) + "".join(l + "\n" for l in old.split("\n") if l.startswith(("bikes=", "week=")))).encode()
     kinds = lambda b: re.findall(rb"^house=([^|]*)", b, re.M)
     if kinds(h[q + 4:q + 4 + k]) != kinds(t)[:len(kinds(h[q + 4:q + 4 + k]))]: sys.exit("the kinds of houses are others or in another order, and the tiles know them by number: uv run tools/city_houses.py " + name)
     if v != VERSION: sys.exit("needs a bake")
@@ -1359,7 +1360,14 @@ def main():
         print("  hall:", q["title"], q["rooms"], f"floor {q['up']}, land at the door {float(c.land.at(p.x + o[0] * 3, p.y + o[1] * 3)):.2f}")
         flat.append((Polygon([(p.x + o[0] * u + s[0] * v, p.y + o[1] * u + s[1] * v) for u, v in ((3, -q["left"]), (3, q["right"]), (-q["depth"], q["right"]), (-q["depth"], -q["left"]))]), q["up"]))
     c.land.level([g for g, _ in flat], [h for _, h in flat]); c.land.level([Polygon(q["pad"]) for q in c.courts] + [Polygon(q["level"]) for q in c.cfg.get("things", []) if "level" in q]); c.rail.lay(c.land.at, roads, c.bores); say("the lie of the land")  # again: some of it is level now
-    at = []; bt0 = STRtree([b[0] for b in B])
+    at = []; bt0 = STRtree([b[0] for b in B]); when = {}; c.week = {}; set_ = c.cfg.get("hours", []); used = set(); count = Counter()  # when: place of a shop -> its week
+    def opens(names, x, z, text):
+        for n, (m, X, Z, own) in enumerate(set_):  # what somebody has told us goes before the map
+            if shops.flat(m) in names and math.dist((x, z), (X, Z)) < 60: used.add(n); text = own; count["set by hand"] += 1
+        if text and not (w := hours.week(text)): count["not to be read"] += 1; print("    hours not to be read:", *names, "|", text)
+        elif text: count["read"] += 1; when[x, z] = w
+    for n, X, Z, own in set_:
+        if own and not hours.week(own): sys.exit(f"hours of {n}: cannot read {own!r}")
     fronts = c.cfg.get("fronts", {})
     for q, s in zip(biz, shown):
         if not s: continue
@@ -1373,8 +1381,11 @@ def main():
             on = [i for i in bt0.query(g, predicate="intersects") if B[i][0].centroid.within(g)]
             if not on: continue
             p = B[max(on, key=lambda i: B[i][0].area)][0].representative_point()
+        opens([shops.flat(q["tags"].get("name", "")), shops.flat(s[1])], p.x, p.y, q["tags"].get("opening_hours"))
         at.append((p.x, p.y, q["type"] != "node", (q["tags"].get("addr:street") or "").upper(), *s, 0 if s[1] in fronts else 2 if str(q["id"])[0] == "o" else 1))
     at += [(x, z, False, "", shops.kind_of({k: v}), n, False, 0) for n, k, v, x, z in c.cfg.get("shops", [])]  # seen on a photograph, on no map
+    for n, k, v, x, z in c.cfg.get("shops", []): opens([shops.flat(n)], x, z, None)
+    if len(used) < len(set_): sys.exit(f"hours of shops that are not there: {[q[0] for n, q in enumerate(set_) if n not in used]}")
     seats, lost = shops.seat(at, B, roads, A["lot"])
     if fronts: say("known fronts without a wall:", sorted(set(fronts) - {q[3] for v in seats.values() for q in v}))
     fronted.HOUSE, fronted.SHED, fronted.ROW = HOUSE, SHED, ROW
@@ -1386,6 +1397,8 @@ def main():
         if b[1] & 63 in (ROW, STORE, OFFICE, FLATS) and i not in seats and b[10] <= 0 and "type=" not in b[11] and len(ct.query(b[0], predicate="dwithin", distance=1.5)): B[i] = (b[0], b[1] & ~63 | CIVIC, *b[2:]); halls += 1
     say(halls, "church halls")
     c.seats = {id(B[i]): v for i, v in seats.items()}
+    weeks = sorted({when[tuple(q[5:7])] for v in seats.values() for q in v if tuple(q[5:7]) in when}); c.week = {p: weeks.index(w) for p, w in when.items() if w in weeks}
+    say("opening hours:", dict(count), "on", sum(tuple(q[5:7]) in when for v in seats.values() for q in v), "shops,", len(weeks), "different weeks")
     say(sum(map(len, seats.values())), "shops on", len(seats), "buildings; without a place:", dict(lost))
     for_sale = homes.pick(c, B, roads, set(seats), HOUSE, rnd, [LineString([c.xy(*p) for p in l]) for k in ("fence", "hedge", "wall") for _, l in opened(name, k) if len(l) > 1], [Point(c.xy(*l[0])) for _, l in opened(name, "tree")])
     c.plan = {}; known = houses.Known(name, c.xy, c.cfg); plan = {}
@@ -1528,7 +1541,7 @@ def main():
     st = lambda s: struct.pack("<H", len(s.encode())) + s.encode()
     h = bytearray()
     h += st(nm) + st(c.cfg.get("tag", "")) + st("Map data (c) OpenStreetMap contributors, ODbL. Places (c) Overture Maps Foundation, CDLA Permissive 2.0. Heights at railway bridges and of houses: Natural Resources Canada, contains information licensed under the Open Government Licence - Canada" + c.cfg.get("credit", ""))
-    t = (told(c.cfg, name) + bikes.text(roads)).encode(); h += struct.pack("<I", len(t)) + t  # grows with every front: more than 64 KB may come
+    t = (told(c.cfg, name) + bikes.text(roads) + "".join(f"week={w}\n" for w in weeks)).encode(); h += struct.pack("<I", len(t)) + t  # grows with every front: more than 64 KB may come
     h += struct.pack("<H", len(L)) + b"".join(st(s) for s in L)
     h += struct.pack("<H", len(things)) + b"".join(struct.pack("<Hfffff", *q) for q in things)
     h += struct.pack("<ddffIIff", *c.ll, c.x0, c.z0, c.nx, c.nz, sx, sz)

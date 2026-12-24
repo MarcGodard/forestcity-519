@@ -23,7 +23,7 @@
 //   course=k,v,n  rides on key presses alone, at most v m/s: k 1 round the block with n right turns, -1 with n left turns, 2 a slalom round 6 parked cars, 3 a U turn, 4 a lap of the nearest skate park (n: radius, 0 finds one); tells how far he got off the line (give a span)
 //   legs  his bicycle ten times a second: speed, grade, lean, circle it rides, what the legs do (give a span)    grades  the longest straight roads that are level, and the steepest
 //   manual, arcade  the driving options    garage  to where the car he owns waits
-//   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h)
+//   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h); shop=c,m,1 of those with known hours
 //   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it), -10 price of petrol, -11 plaza sign, -12 billboard on a frame, -13 on a mast, -14 a screen
 //   geese=m, squirrel=m  so far before the nearest one, facing it
 //   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
@@ -81,7 +81,7 @@
 //   stick=right,forward, wheel=turn,seconds  a stick or a steering wheel instead of the keys, -1 to 1; seconds: from side to side in that time. pedals=gas,brake,clutch,handbrake  with either (give spans)
 //   plug=1  plugs in a virtual pad, through the kernel where /dev/uinput lets us; 2 one of Sony's, 3 one of Nintendo's, 0 pulls it out. pad=lx,ly,rx,ry  its sticks, pull=left,right  its triggers, btn=a+rb  its buttons: a b x y lb rb view menu l3 r3 up down left right (give spans)
 //   hints  what the pad is taken to be doing and the line of advice on the screen (give a span)
-//   station  to the nearest gas station
+//   station  to the nearest gas station    hours=m  what is known of the shops within m, and whether they are open
 //   work=k  to the k-th place that gives work, -1 looks at them all    clock  time, date and what the save says of them; clock=n writes it to clockn.txt    kill  him    leave  goes out of the shared world; leave=1 the line breaks
 //   trace  where he is and what the car does, every bit of it, sixty times a second: two builds that drive alike write the same (give a span)
 //   rain=k,w  (w: how wet it is, else as it rains)  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
@@ -1029,7 +1029,7 @@ struct Take {
       const Shopping::Door *at = nullptr;
       shopping.mid.x = 1e9f, shopping.look_(hero.p);
       for (auto &d : shopping.door)
-        if (d.sells == (char)n[0] && (!at || len2(d.p - hero.p) < len2(at->p - hero.p))) at = &d;
+        if (d.sells == (char)n[0] && (n[2] <= 0 || d.week) && (!at || len2(d.p - hero.p) < len2(at->p - hero.p))) at = &d;
       if (!at) {
         printf("no such shop here\n");
         return;
@@ -1069,6 +1069,12 @@ struct Take {
     } else if (c.what == "leave") {  // as LEAVE THIS WORLD; leave=1 cuts the line instead
       if (n[0] > 0) net.wire.hang(), net.wire.state = Wire::DOWN;
       else net.leave(false);
+    } else if (c.what == "hours") {  // of every shop about; n[0] m: only so near
+      shopping.mid.x = 1e9f, shopping.look_(hero.p);
+      int no;
+      for (auto &d : shopping.door)
+        if (const float l = len(flat(d.p - hero.p)); l < (n[0] > 0 ? n[0] : 150))
+          fprintf(stderr, "hours %.0f m %s %c: %s | %s\n", l, gTown.text(d.name), d.sells ? d.sells : '-', d.week ? d.week->now(gEnv.day, gEnv.hour).c_str() : gEnv.live || !Shopping::shut(d.sells, gEnv.hour, no) ? "not known, open" : "not known, closed", d.week ? d.week->all().c_str() : "");
     } else if (c.what == "cop") {  // a patrol car so far ahead
       const int i = cars.spawn(VK_POLICE, onLand(hero.p + yawDir(hero.yaw) * n[0] + vec3{-sinf(hero.yaw), 0, cosf(hero.yaw)} * n[1] + vec3{0, 1, 0}), hero.yaw, VM_SIM);
       if (i >= 0) put = i, cars.v[i].driver = DR_COP, cars.v[i].v = yawDir(hero.yaw) * n[2];

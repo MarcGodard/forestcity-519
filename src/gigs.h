@@ -152,10 +152,6 @@ struct Gigs {
         }
     return false;
   }
-  static bool open_(const Shopping::Door &d) {  // the one place that asks
-    int at;
-    return !Shopping::shut(d.sells, gEnv.hour, at);
-  }
   static const char *wares(int kind) { return kind == FOOD ? "f" : kind == BAR ? "b" : kind == CAFE ? "c" : kind == CORNER ? "l" : "gpwsh"; }
   bool pick(int kind, vec3 c, float r0, float r1, Place &o, bool goods = false) {
     o = Place(), o.kind = kind;
@@ -188,7 +184,7 @@ struct Gigs {
         Shopping::Door e;
         if (!s.sells || !strchr(wares(kind), s.sells) || (goods && s.sells == 'h') || !*gTown.text(s.name) || !Shopping::doorOf(t.house[i], s, e)) continue;
         const float w = far_(e.p.x, e.p.z);
-        if (w < r0 || w > r1 || !open_(e) || r.i(++n)) continue;
+        if (w < r0 || w > r1 || !Shopping::open(e) || r.i(++n)) continue;
         o.p = e.p, o.out = yawDir(e.yaw), o.sells = s.sells, o.name = gTown.text(s.name);
       }
     }
