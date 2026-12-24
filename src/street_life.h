@@ -678,7 +678,7 @@ static void drawFar(MB &b, const Skel &s, const Look &L) {
     b.cyl(j[a + 1], j[a + 2], .048f, .036f, 3, false);
   }
   vec3 fw = norm(j[J_LOOK] - j[J_HEAD]);
-  b.st = S(L.skin, M_SKIN, .55f);
+  b.st = S(L.skin, M_FLESH, .55f);
   b.ball(j[J_HEAD] + fw * .012f, {.088f, .122f, .088f}, 5, 4);
   b.st = S(L.hatT ? L.hat : L.hair, M_CLOTH, .9f);
   b.ball(j[J_HEAD] - fw * .025f + vec3{0, .045f, 0}, {.098f, .100f, .098f}, 5, 3);

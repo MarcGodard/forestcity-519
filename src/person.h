@@ -91,7 +91,7 @@ struct Person {
     v[FACE] = r.i(8), v[EYES] = v[SKIN] > 4 ? 0 : r.i(4), v[MAKEUP] = v[FEM] ? r.i(4) : 0, v[FRECKLES] = v[SKIN] < 3 && r.chance(.3f), v[SEED] = r.i(100);
     v[TOP] = r.i(9), v[TOPC] = cloth(), v[TOP2] = r.i(18);
     v[LEGS] = v[FEM] && r.chance(.3f) ? 4 : v[TOP] == 5 || v[TOP] == 6 ? 0 : r.i(4);
-    v[LEGSC] = v[TOP] == 6 ? v[TOPC] : cloth();
+    v[LEGSC] = v[TOP] == 6 ? v[TOPC] : plain[r.i(11)];
     v[SHOE] = v[TOP] == 6 ? 1 : r.i(3), v[SHOEC] = r.i(5);
     v[HAT] = r.chance(.6f) ? 0 : 1 + r.i(5), v[HATC] = r.i(18);
   }
