@@ -320,7 +320,7 @@ enum VehMode { VM_PARKED, VM_RAIL, VM_SIM };  // asleep at the kerb; placed by t
 enum VehLight { VL_HEAD = 1, VL_BRAKE = 2, VL_LEFT = 4, VL_RIGHT = 8, VL_REVERSE = 16, VL_SIREN = 32, VL_HORN = 64, VL_FIRE = 128, VL_TAXI = 256 };
 struct VehCtl {
   float thr = 0, brk = 0, steer = 0, lean = 0;
-  bool hand = false, horn = false, jump = false;
+  bool hand = false, horn = false, jump = false, direct = false;  // direct: steer comes from a real steering wheel, 1 is the full lock of this car
 };  // thr -1..1 (negative reverses), steer -1..1 (positive turns right), lean -1..1 forward/back on two wheels
 enum DriverKind { DR_NONE = -1, DR_PLAYER = 0, DR_CIVIL = 1, DR_COP = 2, DR_RACER = 3, DR_GANG = 4 };
 struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits them, and a driverless SIM car that has come to rest goes back to PARKED

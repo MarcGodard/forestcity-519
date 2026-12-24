@@ -1393,7 +1393,7 @@ static void driveCar(Shell &b, float dt) {
         lock = std::min(s.steer, atanf(wb * G_ * s.grip * s.hold * c.slick * 1.12f / std::max(a * a, 1.f)) + .055f), want = c.in.steer * lock;
   if (sp > 3) want = clampf(want + clampf(beta * (real ? .30f : .62f), -.42f, .42f), -s.steer, s.steer);
   float quick = (fabsf(want) < fabsf(c.steer) || want * c.steer < 0 ? 11 : 6.5f) * f.turn;
-  c.steer = damp(c.steer, want, quick, dt);
+  c.steer = c.in.direct ? clampf(c.in.steer, -1, 1) * s.steer : damp(c.steer, want, quick, dt);
   // engine and automatic gearbox
   float fwd = 0;
   {
@@ -1637,7 +1637,7 @@ static void driveCar(Shell &b, float dt) {
       if (fabsf(beta) < 1.6f) yaw(clampf(beta, -.5f, .5f) * 3.2f * sat(V / 10) * dt);
     }
     if (!real && fabsf(turn) > mx) yaw(-sgn(turn) * std::min(fabsf(turn) - mx, 1.f) * 7 * dt);
-    if (c.kind != VK_TANK && fabsf(c.in.steer) < .05f) yaw(-turn * (real ? .35f : std::min(1.f, .9f + a * .03f)) * dt);
+    if (c.kind != VK_TANK && !c.in.direct && fabsf(c.in.steer) < .05f) yaw(-turn * (real ? .35f : std::min(1.f, .9f + a * .03f)) * dt);
   } else if (!down && c.kind != VK_TANK && !wing) {
     c.w += cross(b.Y, up) * (2.2f * std::max(0.f, b.Y.y) * dt);
     c.w *= 1 - .9f * dt;
@@ -2323,16 +2323,16 @@ static struct {
 // Turns the player's keys into controls. Call once per tick for the bike being ridden.
 static VehCtl bikeCtl(const Input &in, const Vehicle &c) {
   VehCtl k;
-  bool w = in.down[K_UP], s = in.down[K_DOWN];
+  const float w = in.felt() ? in.gas : in.down[K_UP], s = in.felt() ? in.brake : in.down[K_DOWN];
   float sp = c.speed();
-  k.thr = w ? 1.f : 0;
-  if (s) {
-    if (sp > .8f || w)
-      k.brk = c.s().cls == VC_BICYCLE && gBikes[c.id].man > 0 ? 0 : 1;
+  k.thr = w;
+  if (s > 0) {
+    if (sp > .8f || w > 0)
+      k.brk = c.s().cls == VC_BICYCLE && gBikes[c.id].man > 0 ? 0 : s;
     else
-      k.thr = -.6f;
+      k.thr = -.6f * s;
   }
-  k.steer = (in.down[K_RIGHT] ? 1.f : 0) - (in.down[K_LEFT] ? 1.f : 0);
+  k.steer = in.felt() ? in.steer : in.across();
   k.horn = in.down[K_HORN];
   k.lean = in.down[K_MANUAL] || in.down[K_X] ? 1.f : 0;
   if (c.s().cls == VC_BICYCLE)
@@ -3425,7 +3425,7 @@ struct BikeSim {  // one tick of one bike
     b.balV = 0;
     b.snap = c.p;
     ease();
-    int st = (int)c.in.steer;
+    const int st = c.in.steer > .5f ? 1 : c.in.steer < -.5f ? -1 : 0;
     bool fw = down(K_UP) && !b.wOld, bk = down(K_DOWN);
     b.gType = fabsf(a) > .8f ? 5 : bk ? 1 : fw ? 2 : st && st * b.gSide < 0 ? 3 : st ? 4 : 0;
     static const char *N[] = {"Double Peg", "Icepick", "Toothpick", "Feeble", "Smith", "Sprocket Slide"};

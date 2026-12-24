@@ -1507,7 +1507,7 @@ struct Skater {
   }
   void step(const Input &in) {
     tick++;
-    float want = (in.down[K_RIGHT] ? 1.f : 0) - (in.down[K_LEFT] ? 1.f : 0);
+    const float want = in.across();
     steer = damp(steer, want, 13, DT);
     landT += DT;
     bannerT += DT;
