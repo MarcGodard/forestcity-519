@@ -650,7 +650,10 @@
       };
       const auto middle = [&](float x) { return (l.at(l.cut[0][0], x) + l.at(l.cut[1][0], x)) * .5f; };
       for (auto &q : r.marks)
-        if (r.mid > 2.5f && l.at(l.cut[0][0], q.s) - l.at(l.cut[1][0], q.s) > 2.4f) {
+        if (q.inner) {
+          const float in = l.at(l.cut[q.d][0], q.s), out = l.at(l.cut[q.d][1], q.s);
+          if (fabsf(out - in) > 2.4f) put(q.s, (in + out) * .5f, q.d, -1);
+        } else if (r.mid > 2.5f && l.at(l.cut[0][0], q.s) - l.at(l.cut[1][0], q.s) > 2.4f) {
           if (q.d < 2)
             put(q.s, middle(q.s), q.d, -1);
           else if (!r.bay[0] && !r.bay[1])

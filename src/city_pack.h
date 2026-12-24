@@ -32,8 +32,9 @@ struct TownRoad {
   struct Mark {
     float s;  // metres from its start
     int d;    // for those who drive that way, 2: for either
+    bool inner;  // beside a median: in the first of his lanes, not between the two directions
   };
-  std::vector<Mark> marks;  // single ones in the middle lane, on the way
+  std::vector<Mark> marks;  // single ones to turn left, on the way
   bool bridge() const { return flags & 1; }
   bool tunnel() const { return flags & 2; }
   // Lanes from the middle outwards: width of one, and how far out lane i lies. As in offsets() of tools/city_roads.py.
