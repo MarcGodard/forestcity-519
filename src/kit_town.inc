@@ -663,10 +663,14 @@
       for (int e = 0; e < 2; e++) {  // stop line and crossing
         const Junction &j = e ? B : A;
         if (!j.signal && !(r.core() && j.in.size() > 2)) continue;
-        if (L < j.rx + 10) continue;
+        if (L < j.rx + 10 || j.rx < 1) continue;  // where only two roads meet nobody crosses
+        if (gTown.uncrossed(r, L)) continue;
         const TownRun z = spot(e ? L - j.rx - 2.6f : j.rx + 2.6f, 0);
         if (!here_(z.p)) continue;
-        for (float o = -r.hw + .55f; o < r.hw - .3f; o += 1.1f) bar(z, o, .5f, 2.4f, W_);
+        if (gTown.node[e ? r.n1 : r.n0].lines) {
+          for (float s : {-1.35f, 1.35f}) bar(spot((e ? L - j.rx - 2.6f : j.rx + 2.6f) + s, 0), 0, 2 * r.hw - .5f, .2f, W_);
+        } else
+          for (float o = -r.hw + .55f; o < r.hw - .3f; o += 1.1f) bar(z, o, .5f, 2.4f, W_);
         const int d = !e, n = d ? r.back : r.fwd;
         if (!n || !j.signal) continue;
         const float x = e ? L - j.rx - 4.5f : j.rx + 4.5f, sg = d ? -1.f : 1.f;

@@ -2100,7 +2100,9 @@ struct Renderer {
   float exposure = .94f, scale = 1;
   std::vector<Puddle> pud;
   vec4 rip[8];
-  const float nearZ = .16f, farZ = 6000;
+  float nearZ = .16f;  // farther only in a picture from above, see Game::chartOf
+  static constexpr float farZ = 6000;
+  bool flatLight = false;  // no shadows, for the same
   FrameU fr;
   std::vector<PartV> parts;
   struct Inst {
@@ -3157,7 +3159,7 @@ struct Renderer {
     static const int WAIT[CASC] = {0, 0, 14, 45};
     vec3 ls = norm(vec3{sun.x, std::max(sun.y, .055f), sun.z});
     if (len(ls - shSun) > .0005f) shSun = ls;
-    const bool lit = sunCol.y > .002f;
+    const bool lit = sunCol.y > .002f && !flatLight;
     bool redo[CASC] = {true, false, false, false};
     int budget = 1;
     for (int c = 0; c < CASC; c++) {
