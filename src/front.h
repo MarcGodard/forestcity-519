@@ -169,6 +169,7 @@ struct Front {
     if (title && update.phase == Update::SET) quit = renew = true;
     gEnv.season = Env::seasonOf(gEnv.day);
     gEnv.snow = gEnv.season == Env::WINTER;
+    shopping.weather();
     if (!sky || gEnv.live) return;  // with others there is one sky for all
     auto to = [&](float &v, float w, float k) { v = v < w ? std::min(w, v + k * dt) : std::max(w, v - k * dt); };
     to(gEnv.rain, sky == 2 ? .85f : 0, .25f);

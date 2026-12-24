@@ -4684,6 +4684,8 @@ struct CarArt {
   static Look crewLook(uint32_t gen, int driver) {  // who drives this one: nothing that would not fit under a roof
     Rng r(gen * 7 + 3);
     Look l = randomLook(r);
+    l.part = PART_INDOORS;  // it is warm in there
+    l = outsideAll(l);
     l.bag = l.hold = 0;
     l.skirt = false;
     if (l.topT == 3) l.topT = 2;

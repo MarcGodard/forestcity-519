@@ -413,7 +413,7 @@ struct ClipTape {
     recd.pos = data.size(), recd.count = b + 1, recd.low = a;
     recd.load(recd.now, b, b, &recd.tab[b % Recorder::CAP * Recorder::SLOTS]);
     for (auto &q : dent) gDents.d[q.first] = q.second;
-    for (auto &q : look) gWardrobe.l[q.first & (Wardrobe::N - 1)] = q.second;
+    for (auto &q : look) gWardrobe.set(q.first, q.second);
     for (auto &q : cast)
       if (CastMember *m = actor(q.slot)) m->who = q.who, m->look = q.look, m->past = q.past;
     player.look = me;

@@ -1,0 +1,158 @@
+// ============================================================================
+//  WHAT PEOPLE WEAR OUTSIDE, BY SEASON
+//     A Look is who somebody is and what he would wear on a day like any
+//     other. outside() turns that into what the weather asks for: a pure function of the look, the season and
+//     the day's usual temperature, so it draws no random number of anybody
+//     else's and only the clothes change with the season. The wardrobe
+//     (street_life.h) keeps the result while he is about.
+// ============================================================================
+
+// How warm a day usually is in London, Ontario, kept within what its season stands for.
+static float usualWarmth() {
+  const float t = 8 - 13.5f * cosf(TAU * (Env::yearDay(gEnv.day) - 20) / 365.f);
+  return gEnv.season == Env::WINTER ? clampf(t, -8, 2) : gEnv.season == Env::SUMMER ? 22 : clampf(t, 4, 14);
+}
+// Something over what he has on: 1 hoodie, 2 jacket, 3 coat, 5 puffer. What lay on the old top is gone.
+static void over(Look &l, int topT) {
+  l.topT = topT, l.longS = true, l.open = l.stripes = false;
+  l.wear &= ~(WR_TIE | WR_PATCH | WR_POUCH | WR_BADGE);
+}
+static void toque(Look &l, vec3 col) {
+  l.hatT = 1, l.hat = col, l.capBack = false;
+  if (l.hairT == 10) l.hairT = 3;  // no crest fits under it
+}
+static vec3 pickOf(std::initializer_list<unsigned> c, float k) { return rgb(c.begin()[std::min((int)c.size() - 1, (int)(k * c.size()))]); }
+// July: what is thick stays at home, the uniforms are the light ones.
+static Look summery(Look l, const float *u, bool runs) {
+  l.wear &= ~(WR_SCARF | WR_GLOVES | WR_HOOD);
+  if (l.wear & WR_BRASS) {  // a doorman's jacket instead of his coat
+    l.topT = 2, l.open = false;
+    return l;
+  }
+  const bool thick = l.topT == 3 || l.topT == 5, job = l.wear & (WR_VEST | WR_APRON | WR_TIE | WR_BADGE), office = l.topT == 4;
+  if (l.hatT == 1 || l.hatT == 5 || (l.hatT == 4 && u[2] < .8f)) l.hatT = 0;
+  if (!l.hatT && !job && !office && u[3] < (l.fem ? .08f : .30f)) {
+    l.hatT = u[3] < .05f ? 3 : 2;
+    l.hat = pickOf({0x33456a, 0xb8b4aa, 0x2a2c30, 0x7c1a24, 0x3d5a3f, 0x8a7a5a}, u[0]);
+  }
+  l.capBack = false;  // without its peak it looks like a toque
+  if (!l.glasses && u[5] < .16f) l.glasses = u[5] < .10f ? 4 : 5;
+  if (l.shoeT == 2 && !(l.wear & WR_VEST)) l.shoeT = 0, l.sole = rgb(0xc8c4ba), l.shoe = pickOf({0xc8c4ba, 0x6a6c70, 0x33415c, 0x2a2b30, 0x8c8478}, u[9]);
+  if (office && u[10] < .30f) return l;  // some have to wear the suit
+
+  // ---- the top: a T-shirt, a shirt or blouse, now and then something with sleeves for the evening
+  if (l.wear & WR_APRON) {
+    l.topT = 0, l.longS = u[10] < .3f, l.top2 = l.top;
+    return l;
+  }
+  const bool keeps = l.topT == 0 || ((l.topT == 1 || l.topT == 2 || l.topT == 6) && !runs && u[10] < .10f);
+  if (!keeps) {
+    if (!(l.wear & WR_VEST) && (thick || office || u[12] < .5f))
+      l.top = worn(l.fem ? pickOf({0xc8c4ba, 0x8aa0b8, 0xb86a6a, 0xc09a5a, 0x7a9a86, 0x9a86a8, 0xb0a890, 0x4a6a8a}, u[14]) : pickOf({0xc0bcb2, 0x8aa0b8, 0x4a6a8a, 0x6a7a5a, 0xa8906a, 0x8a4a42, 0x74777c, 0x33456a}, u[14]), .6f);
+    l.topT = 0, l.open = l.stripes = false;
+    l.longS = !runs && (office || u[11] < .16f);
+    l.top2 = l.top;
+    if (office && !l.fem && u[13] < .6f) l.wear |= WR_TIE;
+  } else if (l.topT == 0 && l.longS && !job && u[11] > .20f) l.longS = false;
+  if (l.wear & WR_VEST) l.longS = false;
+
+  // ---- legs
+  const float bare = runs ? .85f : l.wear & WR_VEST ? .15f : office || job || l.shoeT == 1 ? .04f : l.fem ? .34f : .46f;
+  if (l.skirt) {
+    if (u[7] < .85f) l.trim = l.skin;
+  } else if (l.fem && !runs && !(l.wear & (WR_VEST | WR_BADGE | WR_SHORTS)) && u[8] < .30f)
+    l.skirt = true, l.trim = l.skin, l.pants = worn(pickOf({0x33456a, 0x8a4a5a, 0xa8926a, 0x5a7a6a, 0xb0aca2, 0x2a2c34}, u[4]), .6f);
+  else if (!(l.wear & WR_SHORTS) && u[6] < bare)
+    l.wear |= WR_SHORTS, l.pants = worn(pickOf({0xa8946a, 0x5a6d8e, 0x3a3d44, 0x6a6f58, 0x8f8778, 0x33456a}, u[4]), .6f);
+  else if (!(l.wear & WR_SHORTS) && (thick || office) && u[4] < .75f)
+    l.pants = worn(pickOf({0xa8946a, 0x8f8778, 0x5a6d8e, 0x74777c, 0x47597a}, u[4] / .75f), .5f);
+  return l;
+}
+static Look outside(Look l, float t) {
+  const bool hot = t > 16;
+  if (l.part == PART_DRESSED || (l.part == PART_INDOORS && !hot)) return l;
+  uint32_t h = 2166136261u;
+  for (float v : {l.scale, l.bulk, l.skin.x, l.hair.x, l.top.x, l.top.z, l.pants.y, (float)l.seed, (float)l.face, (float)l.hairT}) h = (h ^ (uint32_t)(int)lroundf(v * 4000)) * 16777619u;
+  Rng r(h);
+  float u[24];
+  for (float &v : u) v = r.f();
+  const bool cold = t < 3, runs = l.part == PART_RUNS;
+  l.part = PART_DRESSED;  // not once more
+  const auto gloves = [&](float p) {
+    if (u[0] < p) l.wear |= WR_GLOVES, l.glove = pickOf({0x1c1d21, 0x3a2a20, 0x4a4d55, 0x6a2028, 0x2a3348}, u[1]);
+  };
+  const auto warmHat = [&](float p) {
+    if (l.hatT <= 3 && l.hatT != 1 && u[2] < p) toque(l, pickOf({0x23262e, 0x7c1a24, 0x33456a, 0x5a5e66, 0xb8b4aa, 0x3d5a3f, 0x8a4a24, 0x1c1d21, 0x9a7a3a, 0x5a3a5a}, u[3]));
+  };
+  const auto trousers = [&] {
+    if (l.wear & WR_SHORTS || l.skirt) l.pants = pickOf({0x23262e, 0x2f3a4e, 0x3b4d6e, 0x4a4434, 0x343841, 0x1c1d21}, u[4]);
+    l.wear &= ~WR_SHORTS, l.skirt = false;
+  };
+  if (hot) return summery(l, u, runs);
+  if (runs) {
+    if (cold ? u[5] < .06f : u[5] < (t - 4) * .08f) return l;  // the hardy ones
+    if (l.topT == 0) l.topT = 6, l.stripes = true, l.trim = l.top.x + l.top.y + l.top.z > .5f ? rgb(0x2a2c34) : rgb(0xb8b4aa);
+    l.longS = true;
+    trousers();
+    if (cold) l.phones = false, warmHat(.75f), gloves(.7f);
+    return l;
+  }
+
+  // ---- legs and feet
+  if (l.skirt && u[6] < (cold ? .45f : .75f)) l.trim = pickOf({0x1c1a1e, 0x23262e, 0x3a2c2c}, u[7]);
+  else if (l.skirt || cold || u[6] > (t - 9) * .08f) trousers();
+  if (cold && l.shoeT != 2 && u[8] < .72f) {
+    l.shoeT = 2, l.sole = rgb(0x1a1816);
+    l.shoe = pickOf({0x2a1c14, 0x1c1c20, 0x6a4a2a, 0x4a4d52, 0x3a2a20, 0x8a6a44}, u[9]);
+  }
+
+  // ---- the top
+  const bool thin = l.topT == 0, jacket = l.topT == 1 || l.topT == 2 || l.topT == 6;
+  const vec3 was = l.top;
+  const float raw = sat((14 - t) * .1f);  // 0 on a mild day, 1 on a cold one
+  const float k = u[10];
+  enum { AS_IS, PUFFER, COAT, JACKET, HOODIE, SWEATER } on = AS_IS;
+  if (cold) {
+    if (l.wear & (WR_APRON | WR_VEST)) on = l.wear & WR_APRON ? HOODIE : JACKET;
+    else if (l.topT == 4) on = k < .8f ? COAT : AS_IS;
+    else if (thin || l.topT == 6 || (jacket && k < .75f)) on = u[11] < (l.fem ? .38f : .42f) ? PUFFER : u[11] < (l.fem ? .72f : .60f) ? COAT : JACKET;
+  } else if (thin && !(l.wear & WR_APRON)) {
+    on = k < .06f * raw ? PUFFER : k < .13f * raw ? COAT : k < .22f + .30f * raw ? JACKET : k < .46f + .28f * raw ? HOODIE : k < .78f + .22f * raw ? SWEATER : l.longS ? AS_IS : t > 11 ? AS_IS : SWEATER;
+    if (l.wear & (WR_VEST | WR_TIE)) on = on == PUFFER || on == HOODIE ? JACKET : on;
+  } else if (!cold && !(l.wear & WR_BRASS) && (l.topT == 5 || l.topT == 3) && u[16] > .15f + .30f * raw)
+    on = k < .55f ? JACKET : k < .80f ? HOODIE : SWEATER;  // the warm things stay at home most days
+  if (!cold && (l.hatT == 1 || l.wear & WR_SCARF) && u[17] > .15f + .40f * raw) l.hatT = l.hatT == 1 ? 0 : l.hatT, l.wear &= ~WR_SCARF;
+  if (on != AS_IS && on != SWEATER) over(l, on == PUFFER ? 5 : on == COAT ? 3 : on == JACKET ? 2 : 1);
+  if (on == PUFFER || on == COAT || (on == JACKET && cold))
+    if (u[12] > .22f)
+      l.top = worn(on == PUFFER && u[13] < .28f ? pickOf({0xa83226, 0x2f6a9a, 0xb07a24, 0x5a3a7a, 0x2f6a4a}, u[14]) : pickOf({0x23262e, 0x3a3d44, 0x2a3348, 0x5c5546, 0x3f4638, 0x4c2a2e, 0x1c1d21, 0x4a5868, 0x6a5a48, 0x857c6a}, u[14]), .6f);
+  if (on == COAT) l.skirt = l.skirt && l.fem;
+  if (on == JACKET) l.open = !cold && u[13] < .5f, l.top2 = was;
+  if (on == SWEATER) l.topT = 0;
+  if (on == SWEATER || (thin && on == AS_IS && cold)) l.top2 = l.top;
+  if (on != AS_IS || cold) l.longS = true;
+  if (cold && (l.topT == 2 || l.topT == 3 || l.topT == 5) && !(l.wear & (WR_VEST | WR_BRASS)) && u[15] < (l.topT == 5 ? .5f : .38f)) {  // a hoodie under it, or the hood of a parka
+    l.wear |= WR_HOOD;
+    l.hood = l.topT == 2 ? was : l.top * .85f;
+  } else if (cold && (l.topT == 2 || l.topT == 3) && !(l.wear & (WR_BRASS | WR_VEST)) && u[13] > .35f) {
+    if (!(l.wear & WR_SCARF)) l.top2 = pickOf({0x9c3040, 0xb0a890, 0x34507a, 0x6a6f3a, 0x8a5a86, 0xb07a24, 0x3a3d44}, u[7]);
+    l.wear |= WR_SCARF, l.open = false;
+  }
+  if (l.hatT == 5) l.hat = l.top;  // his hood is up
+  if (l.wear & WR_APRON) l.hatT = l.hatT == 2 ? 0 : l.hatT;
+  warmHat(cold ? .74f : .30f * (14 - t) * .1f);
+  if (cold) gloves(.68f);
+  return l;
+}
+static Look outside(const Look &l) { return outside(l, usualWarmth()); }
+// For who is dressed anew in every picture: the same all season, whatever the date.
+static Look outsideAll(const Look &l) { return outside(l, gEnv.season == Env::WINTER ? -3.f : gEnv.season == Env::SUMMER ? 22.f : 9.f); }
+// He who has never chosen anything gets a jacket and a toque in winter, but a haircut he paid for stays in sight. Only drawn: the save and the wire know nothing of it.
+static Look wintered(Look l, bool haircut) {
+  if (gEnv.season != Env::WINTER) return l;
+  over(l, 2);
+  l.top2 = l.top;
+  if (!haircut) toque(l, l.hatT ? l.hat : rgb(0x7c1a24));
+  l.wear = (l.wear & ~WR_SHORTS) | WR_GLOVES, l.glove = rgb(0x1c1d21);
+  return l;
+}

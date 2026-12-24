@@ -629,7 +629,8 @@ enum KitBits { KT_UMBRELLA = 1, KT_DOG = 2, KT_PRAM = 4, KT_LEFT = 8 };  // LEFT
 // Everybody drawn lately, so that a snapshot can name its clothes even after its owner is gone.
 struct Wardrobe {
   static const int N = 4096;
-  std::vector<Look> l = std::vector<Look>(N);
+  std::vector<Look> l = std::vector<Look>(N), o = std::vector<Look>(N);
+  std::vector<int8_t> dressed = std::vector<int8_t>(N, -1);
   std::vector<float> worn = std::vector<float>(N, -100.f);
   int at = 0;
   int put(const Look &k) {
@@ -637,9 +638,15 @@ struct Wardrobe {
       at = (at + 1) % N;
       if (gTime - worn[at] > 30 || gTime < worn[at]) break;
     }
-    l[at] = k;
+    set(at, k);
     worn[at] = gTime;
     return at;
+  }
+  void set(int i, const Look &k) { l[i & (N - 1)] = k, dressed[i & (N - 1)] = -1; }
+  const Look &out(int i) {  // as he is seen: dressed once for a season
+    i &= N - 1;
+    if (dressed[i] != gEnv.season) dressed[i] = (int8_t)gEnv.season, o[i] = outside(l[i]);
+    return o[i];
   }
   const Look &operator[](int i) const { return l[i & (N - 1)]; }
 };  // worn: when somebody last had it on, so that a replay finds it
@@ -657,9 +664,9 @@ static void drawFar(MB &b, const Skel &s, const Look &L) {
              T = L.top * std::min(1.f, .62f / std::max(L.top.x, std::max(L.top.y, L.top.z)));
   const float w = L.bulk * (L.topT == 0 ? 1 : 1.1f);
   const bool longs = L.topT == 3 || L.skirt, bare = L.wear & WR_SHORTS;
-  vec3 lo = j[J_PELVIS] - up * (longs ? .50f : .14f), c = L.wear & WR_VEST ? vec3{.80f, .30f, .04f} : T, leg = L.skirt ? L.trim : L.pants,
+  vec3 lo = j[J_PELVIS] - up * (longs ? .50f : .14f), c = L.wear & WR_VEST ? vec3{.80f, .30f, .04f} : T, leg = legColour(L),
        arm = L.topT == 0 && !L.longS ? L.skin : T;
-  Ring r[] = {{lo, f * (.13f * w), hr * (.185f * w), L.skirt ? L.pants : c * .85f, M_CLOTH},
+  Ring r[] = {{lo, f * (.13f * w), hr * (.185f * w), L.skirt && L.topT != 3 ? L.pants : c * .85f, M_CLOTH},
               {j[J_PELVIS] + up * .13f, f * (.115f * w), hr * (.165f * w), c, M_CLOTH},
               {j[J_CHEST] + up * .02f, f * (.125f * w), sr * (.20f * w), c, M_CLOTH},
               {j[J_NECK] - up * .01f, f * .055f, sr * .075f, c * .9f, M_CLOTH}};
@@ -1584,6 +1591,7 @@ struct Life {
       l.phones = !l.hatT && r.chance(.6f);
       l.belly = 0;
       l.bulk = std::min(l.bulk, 1.02f);
+      l.part = PART_RUNS;
       n.jog = true;
       n.want = r.r(2.7f, 3.5f);
     } else if (u > (green || home ? .84f : .965f) && light) {
@@ -1828,6 +1836,7 @@ struct Life {
             }
         }
         n.look.bag = n.look.hold = 0;
+        n.look.part = works ? PART_DRESSED : PART_INDOORS;
         n.ward = true;
         n.site = (int)k;
         s.who = i;
@@ -4326,7 +4335,7 @@ struct Life {
     std::sort(q, q + n, [](const D &a, const D &c) { return a.d < c.d; });
     for (int k = 0; k < n; k++) {
       const NpcS &o = s.npc[q[k].i];
-      const Look &l = gWardrobe[o.look];
+      const Look &l = gWardrobe.out(o.look);
       int lod = q[k].d < 8.5f && k < 7 ? 0 : q[k].d < 25 && k < 30 ? 1 : 2;
       Skel sk = personSkel(o, l, s);
       drawPerson(b, sk, l, lod);
@@ -4352,7 +4361,7 @@ struct Life {
       k.yaw = toYaw(l.d);
       k.id = o.id;
       k.kit = o.kit & 15;
-      const Look &w = gWardrobe[o.look];
+      const Look &w = gWardrobe.out(o.look);
       k.phase = figPhase(o.kit, o.s, w.scale);
       k.speed = o.kit & FG_STILL ? 0 : o.kit & FG_RUN ? 4.5f : o.kit & FG_JOG ? 3.1f : 1.4f;
       k.pet = k.p + l.d * .9f - side(l.d) * .5f;
