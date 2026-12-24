@@ -114,8 +114,9 @@ def split(p, h, b):
 class Known:
     def __init__(k, name, xy, cfg):
         d = f"{ROOT}/citydata/{name}/"; k.cfg = cfg.get("houses", {}); k.names = [n for n in k.cfg.get("styles", {})]; k.off = k.cfg.get("lidar_off", [0, 0]); k.no = {n: i + 1 for i, n in enumerate(k.names)}
-        def opened(l):
-            p = d + f"open/{l}.json"; return json.load(open(p)) if os.path.exists(p) else []
+        gone = [p for p in (*(f"open/{l}.json" for l in ("sewer", "heritage", "quarter", "drive")), "height/houses.npz") if not os.path.exists(d + p)]
+        if k.names and gone: sys.exit(f"houses: {', '.join(gone)} missing in citydata/{name}. Without them every house would be a guess, nothing is written. First: uv run tools/city_open.py {name}, uv run tools/city_heights.py {name}")
+        def opened(l): return json.load(open(d + f"open/{l}.json")) if k.names else []
         k.quarter = [(t.get("GIS_FeatureKey"), Polygon([xy(*p) for p in l]).buffer(0)) for t, l in opened("quarter") if len(l) > 3]; k.qt = STRtree([g for _, g in k.quarter])
         pipe = [(*np.mean([xy(*p) for p in l], axis=0), 1970 + t["ConstructionDate"] / 3.15576e10) for t, l in opened("sewer") if t.get("FlowType") == "SAN" and t.get("ConstructionDate") is not None]
         pipe = np.array([q for q in pipe if 1855 < q[2] < 2027]).reshape(-1, 3); k.pipe, k.pt = pipe[:, 2], cKDTree(pipe[:, :2]) if len(pipe) else None
@@ -260,14 +261,22 @@ class Known:
             for a_, b_ in no: o = [q for lo, hi in o for q in ((lo, min(hi, a_)), (max(lo, b_), hi)) if q[1] >= q[0]]
             return max(o, key=lambda q: q[1] - q[0], default=None)
         door = None
+        def shut(x, z):  # the wall of a neighbour right before it
+            l = LineString([a + u * x + o * (z + .3), a + u * x + o * (z + 1.2)]); return any(not k.walls[i].contains(c) for i in k.wt.query(l, predicate="intersects"))
+        blind = None  # a door with a neighbour before it, if there is no other
         for clear in (.6, .15, 0):
             for f in sorted(W, key=lambda q: -((lambda r: r[1] - r[0] if r else -9)(room(q, clear)) + .15 * (q[3] - near))):
                 r = room(f, clear)
                 if not r: continue
                 t = own("door", .5); t = [.12, .88][seed >> 3 & 1] if t == "side" else .5
                 if gar and gar[0] == f[0]: t = .15 if gar[1] < r[0] else .85
-                door = (f[0], r[0] + (r[1] - r[0]) * t, f[1]); break
+                for t in (t, .1, .9, .5):
+                    door = (f[0], r[0] + (r[1] - r[0]) * t, f[1])
+                    if not shut(door[1] + f[1], f[3]): break
+                    blind, door = blind or door, None
+                if door: break
             if door: break
+        door = door or blind
         if not door: return None
         if dr and not gar and abs(door[2] + door[1] - dx) < half + .15:  # the wall is too short for both: a narrow strip past the door
             s_ = 1 if dx >= door[2] + door[1] else -1; half = min(half, 1.3); dx = door[2] + door[1] + s_ * (half + .75)
@@ -319,15 +328,20 @@ def told(cfg):
 def work(l): return [ME.house(*q) for q in l]
 
 
-def plan(known, houses, cores=8):  # houses: (outline, front wall, kind, era, seed)
+def plan(known, houses, walls, cores=8):  # houses: (outline, front wall, kind, era, seed); walls: outlines of all that stands on the ground
     global ME
-    ME = known; n = 1500
+    ME = known; n = 1500; known.walls = walls; known.wt = STRtree(walls)
     with Pool(cores) as pool: return [r for l in pool.imap(work, [houses[i:i + n] for i in range(0, len(houses), n)]) for r in l]
 
 
 def moved(rec, x, z, half):
     """The record with its drive somewhere else, where the baker could lay one."""
     d = lambda v: int(round(v * 10)); return rec[:7] + struct.pack("<hhB", d(x), d(z), d(half)) + rec[12:]
+
+
+def bare(rec):
+    """The record without garage and drive: no way leads to that door, so there is a window."""
+    return rec[:2] + bytes([255, 0, 0]) + rec[5:7] + struct.pack("<hhB", 0, 0, 0) + rec[12:]
 
 
 def drives(u, e, n):
@@ -374,13 +388,14 @@ def put(name, only_count=False):
     sys.path.insert(0, ROOT + "/tools"); import city_signs as signs
     cfg = json.load(open(f"{ROOT}/tools/cities/{name}.json")); c = signs.Pack(name); k = Known(name, c.xy, cfg)
     if not k.ready: return print("  no house styles for", name)
-    T = signs.T; todo, at, tiles = [], [], {}
+    T = signs.T; todo, at, tiles, walls = [], [], {}, []
     for i, j, u in c.tiles():
         H, e = within(u); tiles[i, j] = (len(H), e, drives(u, e, len(H))); X, Z = c.x0 + i * T, c.z0 + j * T
         for n, (P, main, kind, era, seed, y0, lk) in enumerate(H):
+            if y0 <= 0: walls.append(Polygon([(X + x / 64, Z + z / 64) for x, z in P]).buffer(0))
             if y0 > 0 or kind not in (HOUSE, FLATS) or lk is None or not plain(c.looks[lk]): continue
             todo.append(([(X + x / 64, Z + z / 64) for x, z in P], main, kind, era, seed)); at.append((i, j, n))
-    out = plan(k, todo); by = {}; info = []
+    out = plan(k, todo, walls); by = {}; info = []
     for q, r in zip(at, out):
         if r: by[q] = r[0]; info.append(r[1])
     print(" ", len(todo), "houses"); tally(info)
@@ -388,9 +403,11 @@ def put(name, only_count=False):
     new = {}
     for (i, j), (n, e, laid) in tiles.items():
         for m, d in laid.items():
-            if (i, j, m) in by and by[i, j, m][2] == 255: by[i, j, m] = by[i, j, m][:7] + d + by[i, j, m][12:]
+            r = by.get((i, j, m))
+            if r: by[i, j, m] = r[:7] + d + r[12:] if r[2] == 255 else r if d[4] else bare(r)  # no garage where the bake could lay no drive
         if n: new[i, j] = c.tile(i, j)[:e] + block([by.get((i, j, m)) for m in range(n)])
-    p = f"{ROOT}/cities/{name}.city"; c.save(new, p); print(p, os.path.getsize(p) // 1000, "kB")
+    p = f"{ROOT}/cities/{name}.city"; c.retell("house", told(cfg)); c.save(new, p)  # tiles name a style by its number: list and tiles go together
+    print(p, os.path.getsize(p) // 1000, "kB")
 
 
 if __name__ == "__main__": put(sys.argv[1], "--count" in sys.argv)
