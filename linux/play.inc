@@ -683,14 +683,30 @@ struct Take {
           }
         } else if (c.what == "flow") {
           static double sum, cars_, still, hurt, km;
-          if (i == (int)(c.a * 60)) sum = cars_ = still = hurt = km = 0;
+          static int red, sign, over;  // noses that came over the line at a light, at a stop sign: all, and those who had no business there
+          static bool was[Traffic::AG];
+          if (i == (int)(c.a * 60)) sum = cars_ = still = hurt = km = 0, red = sign = over = 0, memset(was, 0, sizeof was);
+          for (int k = 0; k < Traffic::AG; k++) {
+            const auto &a = traffic.ag[k];
+            const bool on = a.on && a.st == Traffic::T_DRIVE && !(a.lights & VL_SIREN) && a.panic <= 0;
+            const Lane *l = on ? &gMap.lane[a.plan[0]] : nullptr;
+            const bool before = on && !l->link && l->len - a.s - traffic.noseOf(a) > .15f;
+            if (was[k] && !before && on && !l->link && a.plan[1] >= 0) {
+              const Lane &q = gMap.lane[a.plan[1]];
+              const Junction &j = gMap.node[q.n0];
+              over++;
+              if (j.signal && gMap.light(q.n0, q.phase, traffic.clock_) == SG_RED) red++;
+              if (!j.signal && traffic.geo[a.plan[0]].halt && a.halted != a.plan[0]) sign++;
+            }
+            was[k] = before;
+          }
           if (i % 30 == 0) {
             int n_ = 0, slow = 0, hit = 0;
             float v = 0;
             for (auto &a : traffic.ag)
               if (a.on && len(flat(a.p - hero.p)) < 250) n_++, v += a.st == Traffic::T_DRIVE ? a.v : 0, slow += a.wait > 15, hit += a.st == Traffic::T_HIT;
             sum++, cars_ += n_, still += slow, hurt += hit, km += v;
-            if (i % 600 == 0 || t + .5f > c.b) fprintf(stderr, "flow t %.0f: %d cars, %.1f m/s, %d held up over 15 s, %d hit; so far %.1f cars at %.2f m/s, held %.2f, hit %.2f\n", t, n_, v / std::max(1, n_), slow, hit, cars_ / sum, km / std::max(1., cars_), still / sum, hurt / sum);
+            if (i % 600 == 0 || t + .5f > c.b) fprintf(stderr, "flow t %.0f: %d cars, %.1f m/s, %d held up over 15 s, %d hit; so far %.1f cars at %.2f m/s, held %.2f, hit %.2f; over the line %d, at red %d, past a stop sign %d\n", t, n_, v / std::max(1, n_), slow, hit, cars_ / sum, km / std::max(1., cars_), still / sum, hurt / sum, over, red, sign);
           }
         } else if (c.what == "snow") {
           if (i % 12 == 0) {
