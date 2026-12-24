@@ -82,7 +82,7 @@
     }
     MB m = facade(A, r, out);
     Rng q(o.seed);
-    const float x0 = std::max(.05f, o.x - o.w * .5f - .5f), x1 = std::min(L - .05f, o.x + o.w * .5f + .5f), y0 = o.y, y1 = std::min(o.y + o.h + .5f, h.H - .1f);
+    const float x0 = std::max(.05f, o.x - o.w * .5f - .5f), x1 = std::min(L - .05f, o.x + o.w * .5f + .5f), y0 = o.y, y1 = std::min(o.y + o.h + .5f, h.top(o.wall) + .3f);
     static const unsigned paint[] = {0x5c574c, 0x524f46, 0x48504e, 0x5e5144};
     m.st = S(paint[q.i(4)], M_PLAIN, .95f);
     m.quad({x0, y0, -D}, {x1, y0, -D}, {x1, y1, -D}, {x0, y1, -D});

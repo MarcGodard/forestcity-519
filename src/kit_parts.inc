@@ -13,7 +13,7 @@
   // At the ground:
   // more        more boards x:y:w:h:back:ink:TEXT[:font], w under 0 a share of the width; TEXT "*" a picture of bright shapes, "=" lines of small print
   // sub subc    a second line under the name, its colour        rim    colour of a thick edge round the board        tilt  degrees the letters climb        "~" in say: the emblem stands there
-  // mark        also: cherry cards flame cup star sun clover           sidesign  any value: the name round the corner too
+  // mark        also: cherry cards flame cup star sun clover racket           sidesign  any value: the name round the corner too
   // awnk        round (a dome, awnsay on its front) or flat (a slab); awnt: awnsay that tall on the slope of a plain one     awnings=door only over the doors          wlamp  lamps on bent arms x:y
   // flag        Canadian ones x:y     tubs  planters x:colour   fold  folding gate over openings i,i or all          flowers  painted round opening i:colour:colour...
   // patio       iron fence x0:x1:depth, before windows only     paras  parasols x:colour, on the patio
@@ -278,6 +278,22 @@
       disc(m, x + r * .6f, y - r * .1f, r * .32f, z - .004f, f, 12), disc(m, x + r * .6f, y - r * .1f, r * .16f, z - .002f, in, 10);
       m.st = f;
       for (float q : {-.35f, .05f}) m.quad({x + r * q, y + r * .45f, z}, {x + r * (q + .1f), y + r * .45f, z}, {x + r * (q + .22f), y + r * .95f, z}, {x + r * (q + .12f), y + r * .95f, z});
+    } else if (s == "racket") {  // leans to the right, a ball beside it
+      const float c = .82f, n = .57f;
+      const auto at = [&](float u, float v, float e) { return vec3{x + (u * c + v * n) * r, y + (v * c - u * n) * r, z + e}; };
+      for (auto [q, e] : {std::pair<float, const Finish *>{1.f, &f}, {.78f, &in}}) {
+        const float o = q < 1 ? .004f : 0;
+        m.st = *e;
+        for (int i = 0; i < 14; i += 2) {
+          const auto rim = [&](int j) { return at(.44f * q * sinf(TAU * j / 14), .48f + .6f * q * cosf(TAU * j / 14), o); };
+          m.quad(at(0, .48f, o), rim(i + 2), rim(i + 1), rim(i));
+        }
+      }
+      m.st = f;
+      for (float q : {-.2f, 0.f, .2f}) m.quad(at(q - .015f, .04f, .008f), at(q + .015f, .04f, .008f), at(q + .015f, .92f, .008f), at(q - .015f, .92f, .008f));
+      for (float q : {.2f, .4f, .6f, .8f}) m.quad(at(-.32f, q - .015f, .008f), at(.32f, q - .015f, .008f), at(.32f, q + .015f, .008f), at(-.32f, q + .015f, .008f));
+      m.quad(at(-.07f, -1.15f, 0), at(.07f, -1.15f, 0), at(.07f, -.08f, 0), at(-.07f, -.08f, 0));
+      disc(m, x + r * .62f, y - r * .5f, r * .16f, z, f, 10);
     } else if (s == "star" || s == "sun") {
       const int n = s == "star" ? 5 : 10;
       for (int i = 0; i < n; i++) {

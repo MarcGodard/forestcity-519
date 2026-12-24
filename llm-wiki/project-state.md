@@ -82,12 +82,18 @@ Re-check with `git fetch` before relying on these figures.
   `read-me-*.txt`. Mac on a Mac, Linux on Ubuntu 22.04 with `CXX=clang++`.
 - `.github/workflows/build.yml` compiles Mac and Windows on GitHub's machines and
   writes errors into annotations, which need no login to read.
+- Release: tag `v<number>` on `main` and push the tag. `.github/workflows/release.yml`
+  builds all three packages and publishes them; the website links to
+  `releases/latest/download/<name>`. Server first when the network version changed.
 - `make check` runs the agent-context check and needs only `python3`.
   `pkg-config` is only called by the Linux link recipe, so the target works on
   macOS.
 - City pipeline: `tools/city_fetch.py`, optional `tools/city_open.py`, then
   `uv run tools/city_bake.py <name>` (needs `uv`). Raw downloads go in the
   ignored `citydata/`.
+
+- Updates: `scripts/README.md`. A release is offered to players only once
+  `updates/stable.json` on `main` says so.
 
 ## Verification limits
 
@@ -118,6 +124,13 @@ until it is out (owner, 2026-12-24). After it, in this order, agreed the same da
    Gas and brake are on or off until then.
 3. More realistic people, everybody on the street included, without losing frames.
 4. Three screens and driver's view, then 3D. A headset or a 3D screen: not answered.
+5. Jobs without an update (owner's idea, 2026-12-24; after 3 and 4 by their wish, nobody
+   plays much over the holidays). The game knows a few kinds of job (deliver, pick up,
+   drive somebody, find, beat the clock); the server hands out the list, the owner keeps
+   it on the website. First a phone with a few jobs a day, the same for everybody,
+   and something to earn, also together with friends. Then shops: a job that leads to
+   their door, marked "Sponsored", about one in four, only for shops the owner says have
+   agreed, words approved by the owner, only totals counted, never who.
 
 ## Parked ideas
 

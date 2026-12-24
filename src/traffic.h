@@ -335,6 +335,10 @@ inline void Traffic::townSpots() {
   for (auto &t : gTown.thing) {  // whatever the city's file puts somewhere for good: the tank in the park, what stands in a yard
     const TownLook &k = gTown.looks[t.look];
     if (!k.is("type", "vehicle")) continue;
+    if (k.is("kind", "car")) {  // somebody's, on a yard without stalls
+      put({t.p.x, 0, t.p.y}, t.yaw);
+      continue;
+    }
     Spot o;
     o.p = {t.p.x, gTown.lift(t.p.x, t.p.y), t.p.y};
     o.yaw = t.yaw;
@@ -1253,11 +1257,27 @@ inline void Traffic::parked(vec3 c) {
       continue;
     }
     const float d = len(flat(v.p - c)), t = gTime - stray[i].t;
+    if (stray[i].soon && v.driver == DR_NONE && !v.stolen && t > 25 && d > 22 && !seen(v.p)) {
+      cars.remove(stray[i].car);
+      stray[i] = stray.back();
+      stray.pop_back();
+      continue;
+    }
     if (v.driver == DR_NONE && !v.stolen && !v.wrecked && t > 14 && d < 120 && hero.heat <= 0 && dot(v.v, v.v) < .1f && v.health > .35f &&
         (v.s().cls != VC_CAR || v.up().y > .6f) && len(v.p - hero.p) > 4 && fetch(v.id)) {
       stray[i] = stray.back();
       stray.pop_back();
       continue;
+    }
+    if (v.driver == DR_NONE && !v.stolen && !v.wrecked && t > (stray[i].soon ? 40 : 75) && len(v.p - hero.p) > 9 && hero.heat <= 0 && dot(v.v, v.v) < .1f && gMap.nearest(v.p, nullptr, {0, 0, 0}, true, 2.5f) >= 0) {
+      v.driver = DR_CIVIL;  // nobody came by to fetch it and it blocks a lane: whoever left it is back
+      if (adopt(v.id, true)) {
+        v.in = VehCtl();
+        stray[i] = stray.back();
+        stray.pop_back();
+        continue;
+      }
+      v.driver = DR_NONE;
     }
     const bool own = v.stolen && !v.wrecked, many = stray.size() > (own ? 14u : v.wrecked ? 4u : 8u);
     if (v.driver <= DR_CIVIL &&

@@ -1,8 +1,9 @@
   // ---- known buildings of a city pack: what tools/cities/<name>.json says about them, or a mapper's tags ----
   // Any volume:   facade  curtain (all glass) | bands (rows of windows) | piers (upright ribs) | grid (single windows, "style" of M_FACADE) | columns | gothic | blank
-  //               wall trim (colours) mat (brick stone plain metal) glass (tint of M_CURTAIN 0..6: teal bronze grey black green blue steel) pier pw pd (spacing, width, depth of ribs) sp out (share
+  //               wall trim (colours) mat (brick stone plain metal ribbed) glass (tint of M_CURTAIN 0..6: teal bronze grey black green blue steel) pier pw pd (spacing, width, depth of ribs) sp out (share
   //               and depth of the wall between two floors) bal (0 none, 1 in pairs, 2 all round) rail slab (colours) G base (height, finish of the ground floor)
   //               roof (flat, peaks: "peak" metres up at the corners) cornice crenel parapet pyr (height of a pointed roof) sign signcol cyl (x,z,radius,foot,top,colour from the centre)
+  //               gable (a pitched roof so high over the outline, parapet 0) seams (strips along a flat roof: how many) seamcol
   //               band (second colour, lower half of the wall between two floors) slot (blank only: width of one strip of glass up the middle of each wall)
   // type:         church arena market station theatre shell cenotaph statue bowstring, each explained at its builder. face: compass bearing of the front.
   struct TownFront {
@@ -46,7 +47,7 @@
   }
   static Finish townMat(const TownLook &k, unsigned col, const char *usual = "stone") {
     const std::string s = k.get("mat", usual);
-    return s == "brick" ? S(col, M_BRICK, .9f, 0, .5f) : s == "metal" ? S(col, M_METAL, .45f, 0, .25f) : s == "plain" ? S(col, M_PLAIN, .8f) : S(col, M_STONE, .85f, 0, .6f);
+    return s == "brick" ? S(col, M_BRICK, .9f, 0, .5f) : s == "metal" ? S(col, M_METAL, .45f, 0, .25f) : s == "ribbed" ? S(col, M_CORRUGATE, .6f) : s == "plain" ? S(col, M_PLAIN, .8f) : S(col, M_STONE, .85f, 0, .6f);
   }
   // Glass wall with floors f metres high from y = g up.
   static void glassWall(MB &m, float x0, float x1, float y0, float y1, float z, int tint, float g, float f, int seed) {
@@ -313,6 +314,17 @@
     townRoof(h, Y + H, S(k.ink("roofcol", 0x5e5a54), M_ROOF, .9f));
     const float hollow = open ? townOpen(h, from) : 0;
     if (fine) townSolid(h, h.y0 > 0 ? Y - .3f : hollow > 0 ? Y + hollow : 0, Y + H);
+    if (const float up = k.num("gable", 0); up > 0) {  // a pitched roof over the outline, its ridge the long way
+      const TownBox q = townBox(h.p, 0);
+      ridge(mAt({q.c.x, CURB, q.c.y}, atan2f(q.u.y, q.u.x)), -q.a, q.a, 0, q.b, h.H, up, S(k.ink("roofcol", 0x5e5a54), M_ROOF, .9f), townMat(k, wall), .25f);
+    }
+    if (const int n = (int)k.num("seams", 0); n > 0) {  // strips along a low roof, where the pieces of the building meet
+      const TownBox q = townBox(h.p, 0);
+      MB m = mb();
+      m.X = mAt({q.c.x, Y + H, q.c.y}, atan2f(q.u.y, q.u.x));
+      m.st = S(k.ink("seamcol", 0x5a4438), M_ROOF, .9f);
+      for (int i = 0; i < n; i++) m.bbox({-q.a + .3f, 0, lerp(-q.b, q.b, (i + 1.f) / (n + 1)) - .16f}, {q.a - .3f, .16f, lerp(-q.b, q.b, (i + 1.f) / (n + 1)) + .16f}, 0);
+    }
     if (const float up = k.num("pyr", 0); up > 0) {
       const TownBox q = townBox(h.p, 0);
       const vec3 t{q.c.x, Y + H + up, q.c.y};
@@ -1616,6 +1628,83 @@
       }
     }
   }
+  // ---- a wall made up piece by piece: x out of it, "m" its foot, "of" a place in the building whose floor counts ----
+  // panes: n windows w x h, step apart, sill y, rows of them "next" apart; trim: raised surround so wide "tw", frame, bar (height of the crossbar, share), curtain (rows that have one)
+  void townPanes(const mat4 &X, const TownLook &k, bool fine) {
+    const int n = (int)k.num("n", 1), rows = (int)k.num("rows", 1);
+    const float w = k.num("w", 1), h = k.num("h", 1), step = k.num("step", 2), y = k.num("y", 1), up = k.num("next", 3), t = k.num("tw", .1f), bar = k.num("bar", 0);
+    const Finish trim = S(k.ink("trim", 0xe0d8c0), M_PLAIN, .85f), frame = S(k.ink("frame", 0xd8d4c8), M_PLAIN, .6f), glass = S(0x262c30, M_PLAIN, .12f), cloth = S(0xa8a49a, M_PLAIN, .8f);
+    MB m = on(X, {0, 0, 0}, {1, 0, 0});
+    for (int r = 0; r < rows; r++)
+      for (int i = 0; i < n; i++) {
+        const float c = (i - (n - 1) * .5f) * step, y0 = y + r * up;
+        m.st = trim;
+        m.bbox({c - w * .5f - t, y0 - t, -.05f}, {c + w * .5f + t, y0 + h + t, .05f}, 0);
+        m.st = glass;
+        m.quad({c - w * .5f, y0, .06f}, {c + w * .5f, y0, .06f}, {c + w * .5f, y0 + h, .06f}, {c - w * .5f, y0 + h, .06f});
+        if (!fine) continue;
+        if (r < k.num("curtain", 0)) {
+          m.st = cloth;
+          for (float s : {-1.f, 1.f}) m.quad({c + s * w * .34f - w * .14f, y0, .064f}, {c + s * w * .34f + w * .14f, y0, .064f}, {c + s * w * .34f + w * .14f, y0 + h, .064f}, {c + s * w * .34f - w * .14f, y0 + h, .064f});
+        }
+        m.st = frame;
+        for (float s : {-1.f, 1.f}) m.bbox({c + s * (w * .5f - .03f) - .03f, y0, .05f}, {c + s * (w * .5f - .03f) + .03f, y0 + h, .09f}, 16);
+        for (float q : {0.f, h - .06f, bar * h})
+          if (q > 0 || !bar || q == 0) m.bbox({c - w * .5f, y0 + q, .05f}, {c + w * .5f, y0 + q + .06f, .09f}, 16);
+      }
+  }
+  // band: a flat strip of another colour, w x h at y; arch: of an arch so high over its feet, h then its breadth
+  void townBand(const mat4 &X, const TownLook &k, bool fine) {
+    const float w = k.num("w", 1), h = k.num("h", 1), y = k.num("y", 0), d = k.num("d", .06f), a = k.num("arch", 0);
+    MB m = on(X, {0, 0, 0}, {1, 0, 0});
+    m.st = S(k.ink("col", 0xd8ccaa), M_PLAIN, .85f);
+    if (a <= 0) return m.bbox({-w * .5f, y, -.05f}, {w * .5f, y + h, d}, 0);
+    const int n = fine ? 14 : 6;
+    for (int i = 0; i < n; i++) {
+      const float u = -1 + 2.f * i / n, v = -1 + 2.f * (i + 1) / n, p = y + a * (1 - u * u), q = y + a * (1 - v * v), x0 = u * w * .5f, x1 = v * w * .5f;
+      m.quad({x0, p, d}, {x1, q, d}, {x1, q + h, d}, {x0, p + h, d});
+      m.quad({x0, p + h, d}, {x1, q + h, d}, {x1, q + h, 0}, {x0, p + h, 0});
+      m.quad({x0, p, 0}, {x1, q, 0}, {x1, q, d}, {x0, p, d});
+    }
+  }
+  // porch: a steep roof of beams on heavy posts, w wide, d deep, eave h, rise; behind it a glazed double door between coloured panels. No roof (rise 0): the door alone, in a dark recess
+  void townPorch(const mat4 &X, const TownLook &k, bool fine) {
+    const float w = k.num("w", 4), d = k.num("d", 3), h = k.num("h", 2.7f), rise = k.num("rise", 0), dw = k.num("doors", 1.9f), dh = 2.2f;
+    const Finish beam = S(k.ink("col", 0x3c2c22), M_WOOD, .85f), roof = S(k.ink("roofcol", 0x3a3634), M_ROOF, .9f);
+    MB m = on(X, {0, 0, 0}, {1, 0, 0});
+    m.st = S(k.ink("panel", 0x2c2826), M_PLAIN, .85f);
+    m.bbox({-w * .5f + .2f, 0, -.05f}, {w * .5f - .2f, h, .05f}, 0);
+    m.st = S(0x20262a, M_PLAIN, .12f);
+    m.quad({-dw * .5f, .05f, .07f}, {dw * .5f, .05f, .07f}, {dw * .5f, dh, .07f}, {-dw * .5f, dh, .07f});
+    m.st = S(k.ink("frame", 0xd8d4c8), M_PLAIN, .6f);
+    for (float x : {-dw * .5f, -.05f, dw * .5f - .1f}) m.bbox({x, 0, .05f}, {x + .1f, dh, .12f}, 0);
+    for (float y : {.02f, .95f, dh - .1f}) m.bbox({-dw * .5f, y, .05f}, {dw * .5f, y + .1f, .11f}, 0);
+    if (rise <= 0) return;
+    MB b = mb();
+    b.X = X;
+    const float z = w * .5f - .2f;
+    const auto stick = [&](vec3 p, vec3 q, float r) {
+      b.st = beam;
+      b.cyl(p, q, r, r, 4, true);
+    };
+    for (float s : {-1.f, 1.f}) {
+      for (float x : {d - .25f, .25f}) {
+        lump(X, {x - .13f, -.3f, s * z - .13f}, {x + .13f, h, s * z + .13f}, beam, 0);
+        if (fine) lumpSolid(X, {x - .13f, 0, s * z - .13f}, {x + .13f, h, s * z + .13f}, SF_WOOD);
+      }
+      lump(X, {0, h - .26f, s * z - .11f}, {d, h, s * z + .11f}, beam, 0);
+      for (float x : {d - .1f, d - 1.6f})
+        if (x > .3f) stick({x, h, s * (z + .3f)}, {x, h + rise, 0}, .13f), stick({x, h, s * z * .5f}, {x, h + rise * .5f, 0}, .08f);
+    }
+    lump(X, {d - .24f, h - .26f, -z}, {d, h, z}, beam, 0);                     // tie beam
+    lump(X, {d - .22f, h, -.11f}, {d - .02f, h + rise - .1f, .11f}, beam, 0);  // king post
+    b.st = roof;
+    for (float s : {-1.f, 1.f}) {
+      const vec3 p{0, h - .1f, s * (z + .42f)}, q{d + .3f, h - .1f, s * (z + .42f)}, u{d + .3f, h + rise + .12f, 0}, v{0, h + rise + .12f, 0}, t{0, .14f, 0};
+      for (vec3 o : {vec3{}, t}) b.quad(p + o, q + o, u + o, v + o), b.quad(v + o, u + o, q + o, p + o);
+      b.quad(p, q, q + t, p + t), b.quad(p + t, q + t, q, p), b.quad(q, u, u + t, q + t), b.quad(q + t, u + t, u, q);
+    }
+  }
   void townEntrance(const mat4 &X, const TownLook &k, bool fine) {
     const float w = k.num("w", 12), d = k.num("d", 7), y = k.num("y", 3.6f), t = k.num("t", .7f), dw = k.num("doors", std::min(w * .6f, 9.f));
     const Finish F = townMat(k, k.ink("wall", 0xe4e2da), "plain");
@@ -1773,6 +1862,11 @@
         townPlay(q, k, fine);
         continue;
       }
+      if (s == "ground") continue;  // only colours the land, see playPits
+      if (s == "yard") townYard(X, k, fine);
+      if (s == "panes") townPanes(X, k, fine);
+      if (s == "band") townBand(X, k, fine);
+      if (s == "porch") townPorch(X, k, fine);
       if (s == "railcross") townRailCross(X, q, fine);
       if (s == "pad") townPad(k, fine);
       if (s == "court") townCourt(X, k, fine);

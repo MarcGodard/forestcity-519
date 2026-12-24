@@ -22,7 +22,7 @@ struct Homes {
   // Within a circle round each home of his others do not see him, unless he wants them to. Its middle lies off the door, by a secret of his save: where he vanishes tells the blocks,
   // not the house. Who watches long enough can still guess.
   static constexpr float VEIL = 200;
-  long veil[2] = {};  // the secret, 32 bits each
+  long veil[2] = {};  // the secret, 31 bits each, 32 in saves of old
   bool seen = false;
   std::vector<vec3> rings, old;  // middles: round the houses he owns or rents, and round those he has given up while he stood there, until he has left
   bool veiled(vec3 p, float more = 0) const {
@@ -34,7 +34,7 @@ struct Homes {
   }
   vec3 ring(vec2 door) {
     while (!veil[0] || !veil[1])
-      for (long &v : veil) v = (long)(std::random_device{}() & 0xffffffffu);
+      for (long &v : veil) v = (long)(std::random_device{}() & 0x7fffffffu);  // a long of Windows holds no more, and the save takes no negative one
     uint64_t h = (uint64_t)(uint32_t)veil[0] << 32 | (uint32_t)veil[1];
     for (int k : {(int)roundf(door.x), (int)roundf(door.y), 0}) {  // splitmix64
       h += 0x9e3779b97f4a7c15ull + (uint64_t)(uint32_t)k;
@@ -49,7 +49,7 @@ struct Homes {
   Booth flat0{};  // what New York or the pack gave him to begin with
   vec3 ride0;
   float rideYaw0 = 0;
-  static constexpr unsigned SALE = 0xf0785a, MINE = 0x5fe07a;
+  static constexpr unsigned SALE = 0xf0785a, MINE = Chart::OWN;
 
   static const std::vector<Kit::Home> &all() { return Kit::homes(); }
   static std::string key(const Kit::Home &h) { return fmt("%d %d %ld", (int)roundf(h.door.x), (int)roundf(h.door.y), h.down()); }
@@ -173,9 +173,10 @@ struct Homes {
       aim.h.street = gMap.nameAt(flat0.p), aim.h.area = districtName(districtAt(flat0.p));
       return;
     }
+    const bool sales = !((chart.off & ~chart.need) >> BI_HOME & 1);  // switched off on the map: then only the house itself tells, from close by
     float best = 13 / k;
     for (size_t i = 0; i < all().size(); i++)
-      if (const float d = len(all()[i].door - w); d < best) best = d, aim.i = (int)i;
+      if (const float d = len(all()[i].door - w); d < best && (sales || owns((int)i))) best = d, aim.i = (int)i;
     const TownHouse *t = nullptr;
     if (aim.i < 0 && k <= Chart::CLOSE) return void(aim.kind = Aim::FAR_OFF);
     if (aim.i < 0) {
@@ -273,8 +274,9 @@ struct Homes {
     float best = 80;
     Kit::housesNear(p, best, [&](const TownHouse &t) {
       Kit::Home q;
-      if (!Kit::dwelling(t) || Kit::houseOff(t, p) > best || !Kit::homeAt(t, q)) return;
-      if (const float d = len(q.door - p); d < best) best = d, h = q;
+      const float off = Kit::houseOff(t, p);
+      if (!Kit::dwelling(t) || off > best || !Kit::homeAt(t, q)) return;
+      if (const float d = off + len(q.door - p) * .1f; d < best) best = d, h = q;  // the walls first: its door may have moved since, and the neighbour's be nearer
     });
     return best < 80;
   }
@@ -464,4 +466,16 @@ struct Homes {
   }
 };
 static Homes estate;
+// What the player is after at this moment comes onto the map by itself, whatever the switches say.
+static void mapNeeds(bool settle) {
+  static long least = 0;
+  if (!least)
+    for (auto &h : Homes::all()) least = least ? std::min(least, (long)h.down()) : (long)h.down();
+  long n = 0;
+  if (settle || (least && hero.cash >= least && estate.deeds.empty())) n |= 1L << BI_HOME;  // he looks for a place, or could buy his first one now
+  if (hero.veh >= 0 && cars.v[hero.veh].fuel < .15f) n |= 1L << BI_GAS;
+  if (hero.heat > 0) n |= 1L << BI_SPRAY;
+  if (hero.hp < .35f) n |= 1L << BI_HOSPITAL;
+  chart.need = n;
+}
 static void estate_wake() { estate.idle.kind = 0; }

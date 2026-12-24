@@ -182,6 +182,7 @@ struct Window {
   }
   // The picture in the Dock: a cab-yellow plate with the name on it.
   void icon() {
+    if (gTown.on) return;  // Forest City.app has its own
     const int N = 512;
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGContextRef g = CGBitmapContextCreate(nullptr, N, N, 8, N * 4, cs, kCGImageAlphaPremultipliedLast);
@@ -294,6 +295,11 @@ struct Window {
       in.my += (float)msg<double>(ev, "deltaY");
       return false;
     }
+    if (ty == 22 && grabbed) {  // a slow notch of a mouse says .1 only, a fast one 10
+      const float y = (float)msg<double>(ev, "deltaY");
+      in.wheel += msg<signed char>(ev, "hasPreciseScrollingDeltas") ? y : sgn(y) * (y != 0);
+      return false;
+    }
     if (msg<id>(ev, "window") != win || !msg<signed char>(app, "isActive")) return false;
     const CGPoint q = msg<CGPoint>(ev, "locationInWindow");
     const CGSize b = msgRect(view, "bounds").size;  // a click that only brings the window back does nothing else
@@ -326,7 +332,7 @@ struct Window {
     pw = w;
     ph = h;
     msg<void>(ctx, "update");
-    scale = std::min(1.f, 1700.f / pw);
+    scale = getenv("GRIDLOCK_SOFT") ? .12f : std::min(1.f, 1700.f / pw);
     id s = msg<id>(win, "screen");
     double hz = 0;
     if (can(s, "maximumFramesPerSecond")) hz = (double)msg<long>(s, "maximumFramesPerSecond");
@@ -374,6 +380,7 @@ struct Window {
     msg<void>(ctx, "flushBuffer");
     msg<void>(fp, "drain");
     if (quit) {
+      update.turned();
       leave();
       exit(0);
     }
@@ -459,9 +466,11 @@ unsigned long Window::onTerminate(id, SEL, id) {
 }
 
 int main(int argc, char **argv) {
+  update.first();
   chooseCity(argc, argv);
   id pool = msg<id>(cls("NSAutoreleasePool"), "new");
   window.run();
+  if (front.renew) update.leave();
   if (front.travel) goToCity(front.cities().file[front.cities().at]);
   msg<void>(pool, "drain");
   return 0;

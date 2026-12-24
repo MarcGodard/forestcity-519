@@ -224,8 +224,9 @@ def seat(shops, B, roads, soft):
             for j in rt.query(LineString([m + o * 2, m + o * 45]).buffer(12)):
                 w = lines[j].interpolate(lines[j].project(Point(m))); v = np.array([w.x, w.y]) - m; d = math.hypot(*v)
                 if d < 60 and float(v @ o) > .7 * d: far = min(far, d); names[roads[j]["name"]] = min(d, names.get(roads[j]["name"], 99))
-            if open_ is not None and len(open_.query(Point(m + o * 9), predicate="intersects", distance=None)): far = min(far, 22)
-            W.append((e, a, b, L, pay + far * .25 - (4 if B[i][5] >> e & 1 and e < 32 else 0), names))
+            lot = open_ is not None and len(open_.query(Point(m + o * 9), predicate="intersects", distance=None)) > 0
+            if lot: far = min(far, 22)
+            W.append((e, a, b, L, pay + far * .25 - (4 if B[i][5] >> e & 1 and e < 32 else 0), names, lot and not pay))
         walls[i] = W
         return W
     want = defaultdict(list)
@@ -241,12 +242,12 @@ def seat(shops, B, roads, soft):
         W = look(i); room = {w[0]: w[3] for w in W}
         l.sort(key=lambda q: (q[4] not in ("civic", "fire"), q[7], q[6], q[5]))  # its own name before a chain's, where there is no room for all
         for x, z, own, street, kind, text, chain, rank in l:
-            p = np.array([x, z]); best = None
-            for e, a, b, L, pay, names in W:
+            p = np.array([x, z]); best = None; door = min((LineString((a, b)).distance(Point(p)) for _, a, b, _, _, _, lot in W if lot), default=99) if not own else 99  # mapped at a wall on the parking lot: entered from there, whatever street the address says
+            for e, a, b, L, pay, names, lot in W:
                 t = float((p - a) @ (b - a)) / (L * L); u = min(1, max(0, t)); d = math.hypot(*(a + (b - a) * u - p))
                 if d > 16 and len(l) > 8 and B[i][0].area > 4000: continue  # deep inside a mall
                 c = pay + (d * .6 if not own else min(14, 90 / L))
-                if street and street in names: c -= 12
+                if street and street in names and not (door < 6 and d > door + 8): c -= 12
                 if room[e] < (6 if rank > 1 else 3.4): c += 60
                 if best is None or c < best[0]: best = (c, e, u if not own else .5)
             if best is None or best[0] > 58: lost["inside, or walls full"] += 1; continue

@@ -52,17 +52,17 @@ python3 tools/city_fetch.py kingston-on 44.20 -76.62 44.30 -76.42
 uv run tools/city_bake.py kingston-on
 ```
 
-`tools/cities/<name>.json` is optional. It sets the title, where the game starts, district names, how known buildings look, the colours of brick and trim (`palette`), where the old streets are (`old`), what is said and written there instead of the New York words (`words`), streets paved with stone (`setts`), memorials and bridge trusses, and what is printed on police cars, taxis and shirts; see `london-on.json`. Layers a city publishes itself (fences, hedges) are fetched with `python3 -I tools/city_open.py <name>` from the addresses under `open`; London: City of London Open Data. A building is named by its OpenStreetMap way `id` or a point `at` in it; the keys that shape it are listed at the top of `src/kit_landmarks.inc`. The builder needs [uv](https://docs.astral.sh/uv/). Shops stand where they are mapped, under their own names; a chain gets an invented one, the same for all its branches, from `chains` (by kind) or `chain_words`, and `chain_names` lists chains the map does not mark as such. `uv run tools/city_bake.py <name> --chains` prints them. `shops` adds shops seen on a photograph but on no map: name, map tag, its value, x, z in metres east and south of the origin. `fronts` says how a known shop front looks, by the name on its board; its keys are listed at the top of `src/kit_fronts.inc`. `kitchens` adds places that feed people (name, latitude, longitude) to those on the map.
+`tools/cities/<name>.json` is optional. It sets the title, where the game starts, district names, how known buildings look, the colours of brick and trim (`palette`), where the old streets are (`old`), what is said and written there instead of the New York words (`words`), streets paved with stone (`setts`), memorials and bridge trusses, and what is printed on police cars, taxis and shirts; see `london-on.json`. Layers a city publishes itself (fences, hedges) are fetched with `python3 -I tools/city_open.py <name>` from the addresses under `open`; London: City of London Open Data. A building is named by its OpenStreetMap way `id` or a point `at` in it; the keys that shape it are listed at the top of `src/kit_landmarks.inc`. The builder needs [uv](https://docs.astral.sh/uv/). Shops stand where they are mapped, under their own names; a chain gets an invented one, the same for all its branches, from `chains` (by kind) or `chain_words`, and `chain_names` lists chains the map does not mark as such. `uv run tools/city_bake.py <name> --chains` prints them. `shops` adds shops seen on a photograph but on no map: name, map tag, its value, x, z in metres east and south of the origin. `fronts` says how a known shop front looks, by the name on its board; its keys are listed at the top of `src/kit_fronts.inc`. `houses` holds the kinds of houses by age, size and quarter: `uv run tools/city_heights.py <name>` measures roofs once, `uv run tools/city_houses.py <name>` puts new kinds into the pack that is there (with `--text` of the builder for the colours). `kitchens` adds places that feed people (name, latitude, longitude) to those on the map.
 
 Map data © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright).
 
-City of London, Ontario: these data sets are publicly available from the City under its [Terms of Use](https://london.maps.arcgis.com/sharing/rest/content/items/e31458fd0c7e41dd9f93144a9550781d/data): Bike Routes - On Street, Billboards, Building Outlines, Contours, Fences, Fire Hydrants, Forestry, Hedges, Roads (topo), Signalized Intersections, Speed Limits, Steps, Street Lighting, Traffic Signs, Traffic Volumes, Trees, Utility Poles and Walls, all from [opendata.london.ca](https://opendata.london.ca). The city files hold them in modified form. Whoever distributes them or provides access to them, in original or modified form, includes a copy of these Terms of Use or their address (https://london.maps.arcgis.com/sharing/rest/content/items/e31458fd0c7e41dd9f93144a9550781d/data), and ensures that the recipients agree to and are bound by them, without any further restrictions. The City does not sponsor, approve or endorse this game. The lanes, crossings and arrows were read by eye from the City's aerial photographs; the photographs are not part of the game.
+City of London, Ontario: these data sets are publicly available from the City under its [Terms of Use](https://london.maps.arcgis.com/sharing/rest/content/items/e31458fd0c7e41dd9f93144a9550781d/data): Bike Routes - On Street, Billboards, Building Outlines, Contours, Fences, Driveways (topo), Fire Hydrants, Forestry, Hedges, Heritage Properties (year and style only), Planning Districts, Roads (topo), Sanitary Sewers (with their dates), Signalized Intersections, Speed Limits, Steps, Street Lighting, Traffic Signs, Traffic Volumes, Trees, Utility Poles and Walls, all from [opendata.london.ca](https://opendata.london.ca). The city files hold them in modified form. Whoever distributes them or provides access to them, in original or modified form, includes a copy of these Terms of Use or their address (https://london.maps.arcgis.com/sharing/rest/content/items/e31458fd0c7e41dd9f93144a9550781d/data), and ensures that the recipients agree to and are bound by them, without any further restrictions. The City does not sponsor, approve or endorse this game. The lanes, crossings and arrows were read by eye from the City's aerial photographs; the photographs are not part of the game.
 
 Other sources of the city files:
 
 - More businesses: [Overture Maps Foundation](https://overturemaps.org), places, under [CDLA Permissive 2.0](https://cdla.dev/permissive-2-0/); some of them from Foursquare, Copyright 2024 Foursquare Labs, Inc., under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) and changed here, and from AllThePlaces (CC0 1.0).
 - Bus lines of London: available from London Transit under its [Terms of Use](https://www.londontransit.ca/open-data/ltcs-open-data-terms-of-use/), on its [Open Data page](https://www.londontransit.ca/open-data/).
-- Heights of streets and tracks at railway bridges: High Resolution Digital Elevation Model of Natural Resources Canada. Contains information licensed under the [Open Government Licence - Canada](https://open.canada.ca/en/open-government-licence-canada).
+- Heights of streets and tracks at railway bridges, and of houses and their roofs: High Resolution Digital Elevation Model of Natural Resources Canada. Contains information licensed under the [Open Government Licence - Canada](https://open.canada.ca/en/open-government-licence-canada).
 - Heights beyond the City's contour lines: [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). Canada terrain data contains information licensed under the Open Government Licence - Canada; global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey; ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration.
 
 The passenger trains keep the times of the schedule of [VIA Rail](https://www.viarail.ca/en/developer-resources): contains information licensed under the [Open Government Licence - Canada](https://open.canada.ca/en/open-government-licence-canada). Photographs from Wikimedia Commons and KartaView served only to look at, how a shop front or a street appears; none is part of the game.
@@ -83,14 +83,22 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | G | Get on or off the skateboard |
 | Space | Jump, ollie, hop or use the handbrake |
 | Shift | Sprint, manual or wheelie |
+| On a bicycle (with Options, Driving, Realistic) | W pedals, Shift with it sprints and tires, S brakes safely, S with Shift brakes hard, X is the manual, G gets off to push and back on |
 | E | Talk, buy something or answer the phone |
+| X or Ctrl | Crouch, sneak |
+| J or left mouse button, K | Punch or fire, kick |
+| Q or right mouse button | Aim |
+| 1 to 4 or mouse wheel, on foot | Change weapon |
+| H | Horn, bell or siren |
+| V | Look back |
+| Enter | Write to the others, online |
 | Left, right mouse button in a car | Turn signals |
 | B, N in a car | Next and previous radio station |
 | 1 to 5 in a car | Straight to one of the first five stations |
 | Q in a car | Radio off and on |
 | C | Next camera; in a car the fourth one is the driver's seat |
 | Shift, X in a car | Gear up, gear down (with Options, Gearbox, Manual) |
-| M | Open the city map. There, H or the right mouse button makes the house under the cursor your home |
+| M | Open the city map. There, H makes the house under the cursor your home |
 | Z | Replay the last trick, stunt or crash |
 | Y | Save the last seconds (or the replay on screen) as a video. Hold it: your clips |
 | Tab | Show all controls |
@@ -107,6 +115,8 @@ Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt` on mac
 The code of Forest City is under the [MIT licence](LICENSE), © 2026 Marc Godard and Jon Kostyniuk.
 
 It grew out of [GRIDLOCK '02](https://github.com/OminousIndustries/gridlock-02) by Bijan Bowen, who [gave it to the public domain](https://github.com/OminousIndustries/gridlock-02/blob/main/LICENSE). His part stays there. Thank you, Bijan.
+
+The check of update signatures uses [TweetNaCl](https://tweetnacl.cr.yp.to) by Daniel J. Bernstein and others and [BLAKE2b](https://github.com/mjosaarinen/blake2_mjosref) by Markku-Juhani O. Saarinen, both in the public domain.
 
 Not covered by the MIT licence:
 

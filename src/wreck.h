@@ -129,7 +129,7 @@ struct Wrecks {
     if (h.y0 > 0 && o.y < h.y0 + .2f) o.y = h.y0 + .2f;
     o.w = std::min(o.w, L - .5f);
     o.x = clampf(o.x, o.w * .5f + .25f, L - o.w * .5f - .25f);
-    o.h = std::min(o.h, h.H - .5f - o.y);
+    o.h = std::min(o.h, h.top(o.wall) - .1f - o.y);
     return o.w > .8f && o.h > .7f;
   }
 };
