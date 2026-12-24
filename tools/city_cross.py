@@ -30,6 +30,22 @@ def bearing(r, e, reach=30):  # away from its end e, as the arms of a place are 
     return math.degrees(math.atan2(q[0] - p[0][0], p[0][1] - q[1])) % 360
 
 
+def halt(nodes, roads, p):
+    """A place to stop on the road that passes there, or on both of its halves: the numbers of the new nodes."""
+    l = sorted((near(p, r["p"]), i) for i, r in enumerate(roads) if 1 < r["rank"] < 6 and not r["ring"] and not r["bridge"] and not r["tunnel"]); o = []
+    for d, i in l[:4]:
+        r = roads[i]
+        if d > 16 or r["name"] != roads[l[0][1]]["name"] or o and (r["b"] or roads[l[0][1]]["b"]): continue
+        at = best = 0; m = 1e9
+        for a, b in zip(r["p"], r["p"][1:]):
+            L = math.dist(a, b); t = max(0, min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / max(1e-9, L * L))); q = math.dist(p, (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+            if q < m: m, best = q, at + L * t
+            at += L
+        if not 12 < best < at - 12: continue
+        split(nodes, roads, i, 1, at - best); o.append(len(nodes) - 1)
+    return o
+
+
 def signals(nodes, roads, data):
     """Signals on the city's list that the map lacks. The byte that says signal: 1, 2 more where a crossing is two lines instead of a ladder, 4 more where only people on foot call it."""
     deg = Counter(n for r in roads for n in (r["n0"], r["n1"])); J = [i for i in range(len(nodes)) if deg[i] >= 3]; tell = Counter()
@@ -38,8 +54,9 @@ def signals(nodes, roads, data):
         for x, z in data.get(key, []):
             if any(math.dist((x, z), q) < 40 for q in have): tell[key + " as mapped"] += 1; continue
             g = [i for i in J if math.dist((x, z), (nodes[i][0], nodes[i][2])) < reach]
+            if not g and more: g = halt(nodes, roads, (x, z)); tell["for_walkers between two junctions"] += bool(g)
             if not g: tell[key + " with no junction there"] += 1; continue
-            if more: g = [min(g, key=lambda i: math.dist((x, z), (nodes[i][0], nodes[i][2])))]
+            if more and len(g) > 1 and deg[g[0]] >= 3: g = [min(g, key=lambda i: math.dist((x, z), (nodes[i][0], nodes[i][2])))]
             m = [sum(nodes[i][k] for i in g) / len(g) for k in (0, 2)]; tell[key + " added"] += 1
             for i in g: nodes[i][3:6] = [1 | more, *m]
     for q in data.get("places", []):

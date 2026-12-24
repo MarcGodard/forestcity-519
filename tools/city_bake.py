@@ -266,6 +266,15 @@ def graph(c):
         told = any(k.startswith(("lanes:forward", "lanes:backward", "turn:lanes")) for k in t)  # somebody has counted each direction
         ways.append(dict(n=n, turn=turn, told=told, mid=0.0, cls=t["highway"], posted=num(t.get("maxspeed")) is not None, ids=ids, hw=hw, f=f, b=b, spd=spd, rank=rank, name=name, bridge=t.get("bridge") not in (None, "no"), level=level,
                          tunnel=t.get("tunnel") not in (None, "no") and not dip, ring=t.get("junction") == "roundabout", dip=(q["id"], pts[0], pts[-1]) if dip else None))
+    enter = crossings.read(f"{ROOT}/tools/cities/{c.name}.roads.json").get("entrances", [])  # of plazas and schools, where the city has signals: the first metres are a street with two lanes
+    if enter:
+        want = {i for q in enter for i in q["nodes"]}; at_ = {i: c.xy(g["lat"], g["lon"]) for q in c.el if q["type"] == "way" and "highway" in q.get("tags", {}) for i, g in zip(q["nodes"], q["geometry"]) if i in want}
+        for q in enter:
+            ids = [i for i in q["nodes"] if i in at_]
+            if len(ids) < len(q["nodes"]) or not any(i in pos for i in ids): print("  no such entrance in the map:", q["x"], q["z"]); continue
+            for i in ids: pos[i] = at_[i]; use[i] += 1
+            use[ids[0]] += 1; use[ids[-1]] += 1
+            ways.append(dict(n=2, turn=(1, 0, 0, 1, 0, 0), told=False, mid=0.0, cls="entrance", posted=True, ids=ids, hw=3.7, f=1, b=1, spd=7, rank=5, name="", bridge=False, level=0, tunnel=False, ring=False, dip=None))
     segs = []
     for w in ways:
         a = 0
@@ -836,7 +845,7 @@ def tile(ij):
     both = unary_union([road, serv])
     if not verge.is_empty and not serv.is_empty: serv = unary_union([serv, cut(less(both.buffer(1.6, quad_segs=4).buffer(-1.6, quad_segs=4), both), verge)])
     # a road without pavement has a gravel shoulder level with it, and then the land rises to its own height: no step to hit
-    bare_ = [r for r in low if not r["tunnel"] and not (r["rank"] >= 2 and G.town(r))]
+    bare_ = [r for r in low if not r["tunnel"] and r["cls"] != "entrance" and not (r["rank"] >= 2 and G.town(r))]
     keep_ = unary_union([road, serv, walk, verge, water, blds]) if bare_ else None
     gravel = less(U([survey.strip(r, SHOULDER, quad_segs=6) for r in bare_]), keep_) if bare_ else Polygon()
     bank = less(less(gravel.buffer(RISE, join_style=2, mitre_limit=2), keep_), gravel) if bare_ else Polygon()
@@ -1373,7 +1382,7 @@ def main():
         if k not in dens: dens[k] = r["core"] or len(bt.query(LineString(r["p"]).buffer(45), predicate="intersects")) * 60 > LineString(r["p"]).length
         return dens[k]
     for r in roads:
-        r["town"] = town(r)
+        r["town"] = town(r) and r["cls"] != "entrance"
         if not r["posted"] and r["rank"] >= 2 and r["cls"] != "living_street":  # nobody mapped a sign: the law's usual limit, km/h
             r["spd"] = {"country": 80, "town": 50, "residential": 40, **c.cfg.get("limits", {})}["country" if not r["town"] else "residential" if r["cls"] == "residential" else "town"] / 3.6 * .97
     for r in roads: r["old"] = c.era(*r["p"][len(r["p"]) // 2]) == OLD
