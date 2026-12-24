@@ -317,7 +317,7 @@ struct TownLines {
   float margin(const TownRoad &) const { return .5f; }  // of the line along the edge of the asphalt
   float room(int h, int side) const {  // from the outermost lane to the line along the kerb; side 0: his left, of a one way road
     const TownRoad &r = road(h);
-    const float w = side ? r.hw - margin(r) - base(h, half[h].n) : base(h, 0) + r.hw - (r.twin ? .25f : margin(r));
+    const float w = side ? r.hw - margin(r) - base(h, half[h].n) : base(h, 0) + r.hw - (r.yellow ? .25f : margin(r));
     return std::max(.02f, w);
   }
   void draw(size_t id) {
@@ -518,6 +518,7 @@ struct TownLines {
     match();
     calm();
     match();
+    for (auto &r : T.road) r.yellow = r.twin;
     for (bool more = true; more;) {  // the yellow line on the left of a one way road that is half of a divided one goes on as far as that does
       more = false;
       for (int a = 0; a < (int)half.size(); a++) {
@@ -525,10 +526,12 @@ struct TownLines {
         if (b < 0) continue;
         TownRoad &A = T.road[a >> 1], &B = T.road[b >> 1];
         if (A.back && B.back) continue;
-        const bool two = A.back || B.back;
+        // a two way road that parts into halves, not one that only goes on one way
+        const int other = A.back ? half[a ^ 1].prev : B.back ? half[b ^ 1].next : -1;
+        const bool two = other >= 0 && !road(other).back;
         if (!half[a].plain && !two) continue;
         for (TownRoad *q : {&A, &B})
-          if (!q->back && !q->twin && !q->ring() && (two || A.twin || B.twin)) q->twin = more = true;
+          if (!q->back && !q->yellow && !q->ring() && (two || A.yellow || B.yellow)) q->yellow = more = true;
       }
     }
     // a bridge is not surveyed: as wide as what leads up to it
