@@ -101,6 +101,27 @@ struct TownHouse {
     float part() const { return share > 0 ? share : 1.f / std::max(1, bays); }
   };
   std::vector<Shop> shop;  // in order along each wall
+  // What tools/city_houses.py knows of a house, for kit_styles.inc. In metres from the left end of its front wall as seen from the street: x along it, z out of it.
+  struct Box {
+    float x0, x1, z0, z1, eave, rise;
+    int form;  // 0 ridge along the front, 1 gable to the street, 2 hipped, 3 flat
+  };
+  struct Plan {
+    int style = 0, year = 0;  // style: from 1 on, 0: nothing is known, as in packs without it
+    int gate = 255, door = 255;       // walls of garage and front door
+    float gx = 0, gw = 0, dx = 0;     // left end and width of the garage door, middle of the front door, along their walls
+    float driveX = 0, driveZ = 0, driveHalf = 0;
+    std::vector<Box> box;  // the main one first
+  } plan;
+  float top(int wall) const {  // height of a wall above the pavement
+    if (plan.box.size() < 2 || !plan.style) return H - .4f;
+    const vec2 a = p[(main + 1) % p.size()], b = p[main % p.size()], u = norm(b - a), o{-u.y, u.x}, m = (p[wall % p.size()] + p[(wall + 1) % p.size()]) * .5f - a;
+    const float x = dot(m, u), z = dot(m, o);
+    float t = 0;
+    for (auto &q : plan.box)
+      if (x > q.x0 - .5f && x < q.x1 + .5f && z > q.z0 - .5f && z < q.z1 + .5f && (std::min(fabsf(x - q.x0), fabsf(x - q.x1)) < .6f || std::min(fabsf(z - q.z0), fabsf(z - q.z1)) < .6f)) t = std::max(t, q.eave);
+    return t > 0 ? t : H - .4f;
+  }
 };
 struct TownStalls {  // a row on a parking lot: from its corner p at the aisle along u, n places reaching along v
   static constexpr float W = 2.8f, D = 5.5f;
@@ -225,6 +246,7 @@ struct Town {
   std::vector<TownLook> looks;
   std::map<int, TownLook> fronts;  // by the name of the shop: what the real front over it looks like, see kit_fronts.inc
   std::vector<TownLook> styles;    // common looks of shop fronts, see kit_ground.inc
+  std::vector<TownLook> homely;    // kinds of houses, see kit_styles.inc
   std::vector<TownThing> thing;
   struct Tower {
     float h, y0;
@@ -369,6 +391,14 @@ struct Town {
       std::string v = "name=" + look.substr(a + 7, b - a - 7) + ";" + look.substr(b + 1, e - b - 1) + ";";
       std::replace(v.begin(), v.end(), ';', '\n');
       styles.push_back(TownLook(v));
+    }
+    homely.clear();
+    for (size_t a = 0; (a = look.find("\nhouse=", a)) != std::string::npos; a++) {  // house=name|key=value;key=value;
+      const size_t b = look.find('|', a), e = look.find('\n', a + 1);
+      if (b >= e) continue;
+      std::string v = "name=" + look.substr(a + 7, b - a - 7) + ";" + look.substr(b + 1, e - b - 1) + ";";
+      std::replace(v.begin(), v.end(), ';', '\n');
+      homely.push_back(TownLook(v));
     }
     for (size_t a = 0; (a = look.find("\nfront=", a)) != std::string::npos; a++) {  // front=NAME|key=value;key=value;
       const size_t b = look.find('|', a), e = look.find('\n', a + 1);
@@ -884,6 +914,26 @@ struct Town {
       q.kind = in.g<uint8_t>();
       q.p.resize(in.g<uint8_t>());
       for (auto &v : q.p) v = xy();
+    }
+    if (in.p + 4 <= in.e && !memcmp(in.p, "HOU1", 4)) {  // what tools/city_houses.py knows; older packs end here
+      in.p += 4;
+      for (auto &h : t->house) {
+        TownHouse::Plan q;
+        if (!(q.style = in.g<uint8_t>())) continue;
+        q.year = 1800 + in.g<uint8_t>();
+        q.gate = in.g<uint8_t>(), q.gx = in.g<uint8_t>() * .1f, q.gw = in.g<uint8_t>() * .1f, q.door = in.g<uint8_t>(), q.dx = in.g<uint8_t>() * .1f;
+        q.driveX = in.g<int16_t>() * .1f, q.driveZ = in.g<int16_t>() * .1f, q.driveHalf = in.g<uint8_t>() * .1f;
+        q.box.resize(in.g<uint8_t>());
+        float top = 0;
+        for (auto &b : q.box) {
+          for (float *v : {&b.x0, &b.x1, &b.z0, &b.z1}) *v = in.g<int16_t>() * .1f;
+          b.eave = in.g<uint8_t>() * .1f, b.rise = in.g<uint8_t>() * .1f, b.form = in.g<uint8_t>();
+          top = std::max(top, b.eave);
+        }
+        if (in.p > in.e || q.style > (int)homely.size() || q.box.empty() || h.main >= (int)h.p.size() || q.door >= (int)h.p.size() || (q.gate != 255 && q.gate >= (int)h.p.size())) continue;
+        h.H = top + .4f, h.floors = top < 4.2f ? 1 : top < 7.3f ? 2 : 3;
+        h.plan = std::move(q);
+      }
     }
     return t;
   }

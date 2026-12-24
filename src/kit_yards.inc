@@ -12,8 +12,20 @@
     const float w = len(t - s);
     if (w < 3) return false;
     const vec2 u = (t - s) * (1 / w), out{-u.y, u.x};
-    const float g = houseFront(h, w).x;
     const auto lot = [&](vec2 p) { return gTown.at(p.x, p.y) == TC_LOT; };
+    if (const auto &p = h.plan; p.style) {  // where the city's map has it
+      if (p.driveHalf <= 0) return false;
+      const bool gate = p.gate != 255;
+      d = {s + u * p.driveX + out * p.driveZ, out, p.driveHalf, 0, 0, p.driveX};
+      if (!lot(d.at(1.2f, 0)) || !lot(d.at(3, 0)) || !lot(d.at(1.6f, std::min(.9f, d.half - .3f))) || !lot(d.at(1.6f, -std::min(.9f, d.half - .3f)))) return false;
+      while (d.to < 32 && lot(d.at(d.to + .5f, 0))) d.to += .5f;
+      while (d.from > -6 && !gate && lot(d.at(d.from - .5f, 0))) d.from -= .5f;
+      if (gate || d.from == 0) d.from = .7f;
+      const TownClass e = gTown.at(d.at(d.to + .8f, 0).x, d.at(d.to + .8f, 0).y);
+      d.to -= e == TC_ROAD || e == TC_SETT ? 1.2f : .35f;
+      return d.to > d.from + 3 && d.to < 28;
+    }
+    const float g = houseFront(h, w).x;
     for (int k = 0; k < (g > 0 ? 1 : 2); k++) {
       const float x = g > 0 ? .7f + g / 2 : k ? -1.9f : w + 1.9f, half = g > 3 && h.era == TA_NEW ? 2.6f : g > 0 ? g / 2 + .05f : 1.35f, back = g > 0 ? .7f : -5.4f;
       d = {s + u * x, out, half, 0, 0, x};

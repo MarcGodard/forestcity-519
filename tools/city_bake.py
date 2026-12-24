@@ -26,6 +26,7 @@ from shapely.ops import polygonize
 
 import city_hills as hills
 import city_homes as homes
+import city_houses as houses
 import city_lots as lots
 import city_places as places
 import city_play as play
@@ -486,7 +487,7 @@ def areas(c):
     return A
 
 
-def driveways(B, roads, A):
+def driveways(B, roads, A, plan={}):
     """A strip from the street to each house: before its garage where the wall has one, else past its side."""
     rt = STRtree([LineString(r["p"]) for r in roads]); bt = STRtree([b[0] for b in B]); paths = STRtree([l for l, _ in A["service"]]); n = 0; o = []
     for i, b in enumerate(B):
@@ -498,7 +499,9 @@ def driveways(B, roads, A):
         u = (t - s) / w; out = np.array([-u[1], u[0]])
         if b[0].contains(Point((s + t) / 2 + out * .3)): out = -out
         g = garage(b)
-        tries = [(s + u * (.7 + g / 2), 2.6 if g > 3 and b[1] >> 6 == NEW else g / 2 + .05, .1)] if g else [(t + u * 1.9, 1.35, -6), (s - u * 1.9, 1.35, -6)]
+        known = plan.get(i)
+        if known and not known["drive"]: continue
+        tries = [(s + u * known["drive"][0] + out * known["drive"][1], known["drive"][2], .1 if known["garage"] else -.2 if 0 < known["drive"][0] < w else -5)] if known else [(s + u * (.7 + g / 2), 2.6 if g > 3 and b[1] >> 6 == NEW else g / 2 + .05, .1)] if g else [(t + u * 1.9, 1.35, -6), (s - u * 1.9, 1.35, -6)]
         for at, half, back in tries:
             ray = LineString([at, at + out * 34]); best = None
             for k in rt.query(ray, predicate="intersects"):
@@ -507,6 +510,7 @@ def driveways(B, roads, A):
                 if best is None or d < best[0]: best = (d, roads[k]["hw"])
             if best is None or not 4 < best[0] - best[1] < 26: continue
             l = LineString([at + out * back, at + out * (best[0] - best[1] + .5)]); strip = l.buffer(half + .1, cap_style=2)
+            if known: strip = strip.buffer(-.55)  # as mapped, two of them may share a strip and run along a wall
             if any(j != i for j in bt.query(strip, predicate="intersects")) or len(paths.query(strip, predicate="intersects")): continue
             o.append((l, half)); n += 1; break
     A["service"] += o; print(f"  {n} driveways")
@@ -894,7 +898,7 @@ def tile(ij):
          edge(cut(water, nb), dk.buffer(.05)) if not dk.is_empty else []]  # last: the banks a deck rests on
     for e in E: out += struct.pack("<I", len(e)) + np.array(e, "<i2").tobytes()
     # buildings that stand here
-    bl = []; sh = []
+    bl = []; sh = []; kinds = []
     for B_ in pick("bld", b):
         s, k, H, fl, seed, front, main, nm, x, z, y0, lk = B_
         o = s.representative_point()  # a wing goes with the tile it stands in, not with that of its building
@@ -902,7 +906,7 @@ def tile(ij):
         P = [q16(a) for a in list(s.exterior.coords)[:-1]]
         P = [p for n, p in enumerate(P) if p != P[n - 1]]
         if len(P) < 3 or max(max(map(abs, p)) for p in P) > 32000: continue
-        cp = convex(P)
+        cp = convex(P); kinds.append(G.plan.get(id(B_)) if len(P) == len(s.exterior.coords) - 1 else None)
         ends = np.array(s.exterior.coords); mid = [((P[n][0] + P[(n + 1) % len(P)][0]) / 2, (P[n][1] + P[(n + 1) % len(P)][1]) / 2) for n in range(len(P))]
         for e, u, k_, t_, ch_, *_ in G.seats.get(id(B_), []):  # corners may have been dropped: its wall is the one with the same middle
             m = q16((ends[e] + ends[e + 1]) / 2); w = min(range(len(P)), key=lambda n: math.dist(mid[n], m))
@@ -982,6 +986,7 @@ def tile(ij):
             if q.geom_type == "LineString" and q.length > 1.2:
                 P = [q16(a) for a in q.coords]; wl += [(k, P[n:n + 200]) for n in range(0, len(P) - 1, 199)]
     out += struct.pack("<H", len(wl)) + b"".join(struct.pack("<BB", k, len(P)) + np.array(P, "<i2").tobytes() for k, P in wl)
+    if G.plan and bl: out += houses.block(kinds)
     return ij, zlib.compress(bytes(out), 9), ras
 
 
@@ -1243,7 +1248,7 @@ def doors(c, B, roads, sid):
 
 
 def told(cfg):  # the text part of a pack: colours, words, fronts and looks of shops
-    return "".join(f"{k}={v}\n" for k, v in [*cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in cfg.get("palette", {}).items()), *(("word", f"{k}|{v}") for k, v in cfg.get("words", {}).items()), *(("front", front(k, v)) for k, v in cfg.get("fronts", {}).items()), *(("style", front(k, v)) for k, v in cfg.get("looks", {}).items()), *(("street_" + k, v) for k, v in cfg.get("look_streets", {}).items())])
+    return "".join(f"{k}={v}\n" for k, v in [*cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in cfg.get("palette", {}).items()), *(("word", f"{k}|{v}") for k, v in cfg.get("words", {}).items()), *(("front", front(k, v)) for k, v in cfg.get("fronts", {}).items()), *(("style", front(k, v)) for k, v in cfg.get("looks", {}).items()), *(("street_" + k, v) for k, v in cfg.get("look_streets", {}).items()), *houses.told(cfg)])
 
 
 def retell(name):
@@ -1331,7 +1336,13 @@ def main():
     c.seats = {id(B[i]): v for i, v in seats.items()}
     say(sum(map(len, seats.values())), "shops on", len(seats), "buildings; without a place:", dict(lost))
     for_sale = homes.pick(c, B, roads, set(seats), HOUSE, rnd, [LineString([c.xy(*p) for p in l]) for k in ("fence", "hedge", "wall") for _, l in opened(name, k) if len(l) > 1], [Point(c.xy(*l[0])) for _, l in opened(name, "tree")])
-    driveways(B, roads, A); say("driveways")  # after the houses for sale: those have a garage of their own kind
+    c.plan = {}; known = houses.Known(name, c.xy, c.cfg); plan = {}
+    if known.ready:
+        some = [i for i, b in enumerate(B) if b[1] & 63 in (HOUSE, FLATS) and b[10] <= 0 and not b[7] and i not in seats and houses.plain(b[11])]
+        for i, r in zip(some, houses.plan(known, [(list(B[i][0].exterior.coords)[:-1], B[i][6], B[i][1] & 63, B[i][1] >> 6, B[i][4]) for i in some], CORES)):
+            if r: c.plan[id(B[i])] = r[0]; plan[i] = r[1]
+        houses.tally(list(plan.values())); say("kinds of houses")
+    driveways(B, roads, A, plan); say("driveways")  # after the houses for sale: those have a garage of their own kind
     as_shown = {(q["tags"]["name"][:40]).upper(): s[1] if s else "" for q, s in zip(biz, shown) if "name" in q["tags"]}
     real = {shops.words_of(n) for m in made.values() for n in m[2]}
     def public(n):  # a name as it may be shown: no chain goes into the pack
