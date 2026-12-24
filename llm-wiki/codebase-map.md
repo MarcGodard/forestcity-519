@@ -94,7 +94,7 @@ Trust the files over this table when they disagree.
 | `kit_river_bridge.inc` | the river, the bridge |
 | `kit_jersey.inc` | New Jersey terrain and roads |
 | `kit_town.inc` | one tile of a city pack: roads, paint, lamps |
-| `kit_yards.inc` | before the houses of a city pack: finding the driveway each has (cars on them: `Traffic::driveways`) |
+| `kit_yards.inc` | before the houses of a city pack: finding the driveway each has (cars on them: `Traffic::driveways`), shrubs, hedges and beds along the front |
 | `kit_fronts.inc` | known shop fronts in a city pack ("fronts" in its JSON, by name on the board); its top comment lists the keys |
 | `kit_landmarks.inc` | known buildings in a city pack; its top comment lists the JSON keys that shape them |
 | `kit_plant.inc` | gate and water tower, and the keys of things a city's file can place: `vehicle` (tank, lav), `map` (name on the big map), `say` (a line on coming near) |

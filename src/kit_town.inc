@@ -949,7 +949,13 @@
           m.bbox({dx - .9f, -1.2f, 1.2f}, {dx + .9f, .2f, 1.55f}, 16);
           hold(m, {dx - .9f, 0, 0}, {dx + .9f, .4f, 1.2f}, SF_CONCRETE, false);
           hold(m, {dx - .9f, 0, 1.2f}, {dx + .9f, .2f, 1.55f}, SF_CONCRETE, false);
-          if (h.kind == TB_HOUSE && !gTown.looks[h.look].has("home")) townEntrance(m, h, w, F, way, trim, roof);
+          if (h.kind == TB_HOUSE && !gTown.looks[h.look].has("home")) {
+            townEntrance(m, h, w, F, way, trim, roof);
+            const vec2 a = h.p[(e + 1) % h.p.size()], b = h.p[e], d = (b - a) * (1 / w);
+            const float s = late_ ? 1.75f : 1.15f;
+            bed.push_back({&h, a, b, {-d.y, d.x}, .1f, w - .1f, {{dx - s, dx + s}}});
+            if (gw > 0) bed.back().gap.push_back({-1, gw + 1.0f});
+          }
         }
       }
       houseWindows(w, front, way, h.floors, F, [&](int f, int k, float x, float y, float ww, float wh) {
@@ -2059,6 +2065,7 @@
       const Mark m = mark();
       townFurniture(t, ids);
       townStalls(t);
+      townYards(t);
       drape(m);
       townWorks(t, ids);
       townFences(t);
