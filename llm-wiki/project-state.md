@@ -129,6 +129,11 @@ as they are ready (branches `people`, `wheel`); the owner tries it, then friends
 2. Controller, then steering wheel, pedals and shifter with force feedback.
    Gas and brake are on or off until then.
 3. More realistic people, everybody on the street included, without losing frames.
+Order since 2026-12-24, evening (owner): 0.2, Delaware Speedway, tasks and jobs that make people
+explore the city (point 6, moved up), sports, screens and VR, stunt of the day. The numbers below
+are older than that. For exploring: jobs that lead to every part of town, places to find with
+something true to tell about them, small and shops' own ones later, the same list for friends online.
+
 4. Sports to play at the real courts (before the screens by the owner's wish, 2026-12-24): hoops
    first (one ball, one player, no rules to explain), then tennis against somebody of the game,
    then both against a friend online. Baskets have to be built and placed first: the map has
