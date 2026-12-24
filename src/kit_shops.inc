@@ -132,6 +132,7 @@
   // ---- shops of a city pack: each has its name over its own door, in the order they stand in along the wall ----
   // Two thousand names would fill the atlas many times over: all are set from four alphabets.
   const Town::Shop *shopNow = nullptr;  // the one shopLite() is building; else a made-up one from fascias()
+  const Town::Shop *shopSide = nullptr;  // the one whose side wall it is, round the corner from its door
   struct Type {
     vec4 uv[96];
     float w[96];  // in heights of a line
@@ -280,7 +281,7 @@
     m.st = S(f.trim, M_PLAIN, .6f);
     m.bbox({c - p - .1f, top, -.5f}, {c + p + .1f, top + .18f, z + .1f}, 0);
     m.st = S(0xffffff, M_SHOPWIN, .1f);
-    const float a = c - p + 1.1f, b = c + p - 1.1f, own_ = windowRoom(&s, abs((int)(l.seed * 4)) & 3), u = (own_ < 0 ? 9 * 25.2f : own_) + 3;
+    const float a = c - p + 1.1f, b = c + p - 1.1f, u = windowRoom(&s, abs((int)(l.seed * 4)) & 3) + 3;
     m.quadUV({a, y0, .06f}, {b, y0, .06f}, {b, door, .06f}, {a, door, .06f}, {u, 0, u + b - a, door - y0});
     if (!farView) {
       m.st = S(0x2a2c2e, M_METAL, .5f, 0, .4f);
