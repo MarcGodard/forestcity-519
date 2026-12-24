@@ -30,7 +30,7 @@ import city_lots as lots
 import city_places as places
 import city_rail as railway
 import city_roads as survey
-import city_bus as bus, city_fronts as fronted, city_shops as shops
+import city_bus as bus, city_fronts as fronted, city_shops as shops, city_signs as signs
 
 def unary_union(l):
     try: return shapely.ops.unary_union(l)
@@ -1417,6 +1417,7 @@ def main():
                 dirb += struct.pack("<III", at, len(d), raw); at += len(d); body.append(d)
         f.write(dirb); f.writelines(body)
     os.rename(p + ".tmp", p)
+    signs.put(name)  # into the pack as it is now; also works alone
     say(p, f"{os.path.getsize(p) / 1e6:.1f} MB, header {len(z) / 1e6:.1f} MB")
 
 

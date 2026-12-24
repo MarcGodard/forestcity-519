@@ -1876,6 +1876,7 @@
       k.sign({x - .065f, .47f, -.55f}, {0, 0, 1.1f}, {0, 1.56f, 0}, tBus, .18f);
     }
     if (kind == PR_FORSALE) k.homeBoard((int)tag);
+    if (kind == PR_ROADSIGN) k.signFace((int)tag - 1);
     if (kind == PR_LAWNSIGN) {
       const Fascia f = shopLook(gTown.text(a), (char)b);
       for (float s : {-1.f, 1.f}) {

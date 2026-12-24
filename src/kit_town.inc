@@ -2071,6 +2071,7 @@
       townFences(t);
       townCorners(t);
       deadEndsIn(t.x0, t.z0);
+      townSignposts(t, ids);
       for (auto &q : props) q.p.y += gTown.lift(q.p);
       townSignals(t);  // knows its heights, as do the others
       townWires(t, a, b);
