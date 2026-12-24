@@ -35,6 +35,7 @@
 //   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
 //   odds  what the casino pays back
 //   exits  what becomes of the traffic where a highway leaves the map (give a span)
+//   raze=r  brings down every building within r m that can fall
 //   chase  how close they are to him and to giving up, once a second (give a span)
 //   law  counts police cars and officers (give a span)    medic  makes an ambulance of the van he drives and tells where others wait
 //   smooth  as pace, on a screen of 120 beats: the sharpness follows the card as in the window
@@ -587,7 +588,13 @@ struct Take {
       gEnv.rain = gEnv.wet = n[0];
     else if (c.what == "heat")
       n[0] > 0 ? police.crime(n[0], (int)n[0], hero.p, true) : police.clear();
-    else if (c.what == "wreck") {
+    else if (c.what == "raze") {  // as if shelled until nothing more falls: every building within n[0] m
+      int fell = 0, stay = 0;
+      std::set<int> ids;
+      W.near(hero.p.x, hero.p.z, n[0], [&](int, const Solid &q) { return q.house >= 0 && (ids.insert(q.house), false); });
+      for (int id : ids) (batter(id, hero.p, {1, 0, 0}, 0, 0, 1e4f, DR_NONE) ? fell : stay)++;
+      fprintf(stderr, "raze: %d fell, %d stand\n", fell, stay);
+    } else if (c.what == "wreck") {
       if (put >= 0) cars.explode(put, DR_NONE);
     } else if (c.what == "refill") {
       for (auto &q : traffic.spot) q.gone = -1e6f;

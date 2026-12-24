@@ -99,6 +99,8 @@ Trust the files over this table when they disagree.
 | `kit_casino.inc` | the casino's hall: where each machine and table stands (also for `casino.h`), carpet, bar, lounge |
 | `kit_rail.inc` | railways: track, banks, plate bridges, level crossings, the low bridge on Talbot Street with its signs |
 | `kit_church.inc` | churches to walk into: plan (doors, room), cutting them out of the outside, benches, altar, glass; keeps hedges off their doors |
+| `kit_ground.inc` | ground floor and sign of any shop in a city pack: where doors and windows are, recess, arches, boards, letters, hanging signs, marquee; values come from the front or from a common look ("looks" in its JSON). Top comment lists the keys |
+| `kit_shops.inc` | city-pack shop names over doors; plough banks in winter |
 | `kit_shops.inc` | city-pack shop names over doors; in winter plough banks and the packed snow of side streets |
 | `kit_wreck.inc` | holes in walls and heaps of rubble |
 | `kit_roadside.inc` | signs over the 401 and before it, high masts, noise walls out of surveyed fences, road works on Wellington, the signal bridge at Hale, bare walls of big stores, halls of other faiths |
@@ -129,6 +131,7 @@ Trust the files over this table when they disagree.
 | `tools/city_roads.py` | widths, lanes, medians and islands out of a city's own outline of the asphalt, used by the baker |
 | `tools/city_bus.py` | bus lines and their stops from an open transit schedule (GTFS), used by the baker |
 | `tools/city_places.py` | businesses from Overture Maps that OpenStreetMap lacks, used by the baker |
+| `tools/city_fronts.py` | cuts a house of its own, as wide and high as it says, out of the block for every described front |
 | `tools/city_shops.py` | shop names and invented chain names, used by the baker |
 | `tools/city_homes.py` | picks the houses that are for sale, used by the baker; prices per area in `tools/cities/<name>.json` |
 | `tools/city_bake.py` | build `cities/<name>.city`; `VERSION` must match the reader |

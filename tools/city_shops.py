@@ -251,5 +251,5 @@ def seat(shops, B, roads, soft):
                 if best is None or c < best[0]: best = (c, e, u if not own else .5)
             if best is None or best[0] > 58: lost["inside, or walls full"] += 1; continue
             _, e, u = best; room[e] -= 4.0
-            seats[i].append((e, u, kind, text, chain))
+            seats[i].append((e, u, kind, text, chain, x, z))
     return seats, lost

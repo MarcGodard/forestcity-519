@@ -7,6 +7,7 @@
 
   uv run tools/city_bake.py london-on
   uv run tools/city_bake.py london-on --chains   only lists the names invented for chains
+  uv run tools/city_bake.py london-on --text     only colours, words, shop fronts and looks anew, in the pack that is there
 
 Optional tools/cities/<name>.json: name, tag, centre, core_km, spawn, districts, heights, chains (see city_shops.py). All coordinates lat, lon.
 Format: see src/city_pack.h, which reads it. Game metres: x east, z south, origin at centre.
@@ -29,7 +30,7 @@ import city_lots as lots
 import city_places as places
 import city_rail as railway
 import city_roads as survey
-import city_bus as bus, city_shops as shops
+import city_bus as bus, city_fronts as fronted, city_shops as shops
 
 def unary_union(l):
     try: return shapely.ops.unary_union(l)
@@ -840,7 +841,7 @@ def tile(ij):
         if len(P) < 3 or max(max(map(abs, p)) for p in P) > 32000: continue
         cp = convex(P)
         ends = np.array(s.exterior.coords); mid = [((P[n][0] + P[(n + 1) % len(P)][0]) / 2, (P[n][1] + P[(n + 1) % len(P)][1]) / 2) for n in range(len(P))]
-        for e, u, k_, t_, ch_ in G.seats.get(id(B_), []):  # corners may have been dropped: its wall is the one with the same middle
+        for e, u, k_, t_, ch_, *_ in G.seats.get(id(B_), []):  # corners may have been dropped: its wall is the one with the same middle
             m = q16((ends[e] + ends[e + 1]) / 2); w = min(range(len(P)), key=lambda n: math.dist(mid[n], m))
             sh.append((len(bl), w, 255 - int(u * 255), ord(shops.KINDS[k_][0].upper() if ch_ else shops.KINDS[k_][0]), G.sid.get(t_, 0), shops.SELLS.get(k_, 0)))
         bl.append(struct.pack("<BBHHhHHIBHB", k, fl, min(65535, int(H * 100)), int(y0 * 100), int(round(G.base[x, z] * 100)), G.lid[lk], seed, front, main, G.sid.get(nm, 0), len(P)) + np.array(P, "<i2").tobytes() +
@@ -1173,12 +1174,33 @@ def doors(c, B, roads, sid):
     return o
 
 
+def told(cfg):  # the text part of a pack: colours, words, fronts and looks of shops
+    return "".join(f"{k}={v}\n" for k, v in [*cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in cfg.get("palette", {}).items()), *(("word", f"{k}|{v}") for k, v in cfg.get("words", {}).items()), *(("front", front(k, v)) for k, v in cfg.get("fronts", {}).items()), *(("style", front(k, v)) for k, v in cfg.get("looks", {}).items()), *(("street_" + k, v) for k, v in cfg.get("look_streets", {}).items())])
+
+
+def retell(name):
+    """Only that text anew, in a second: for colours, plans and signs. What "w", "h", "rows", "G" and "row" do to the houses needs a bake."""
+    p = f"{ROOT}/cities/{name}.city"; al = open(p, "rb").read(); m, v, n, z = struct.unpack_from("<4sIII", al); h = zlib.decompress(al[16:16 + z]); q = 0
+    for _ in range(3): q += 2 + struct.unpack_from("<H", h, q)[0]
+    k = struct.unpack_from("<H", h, q)[0]; t = told(json.load(open(f"{ROOT}/tools/cities/{name}.json"))).encode()
+    if v != VERSION or len(t) > 65535: sys.exit("needs a bake")
+    h = h[:q] + struct.pack("<H", len(t)) + t + h[q + 2 + k:]; y = zlib.compress(h, 9); at = 16 + z; N = struct.unpack_from("<II", h, q + 2 + len(t))
+    d = bytearray(al[at:]); by = len(y) - z; o = q + 2 + len(t)
+    c = struct.unpack_from("<H", h, o)[0]; o += 2
+    for _ in range(c): o += 2 + struct.unpack_from("<H", h, o)[0]
+    c = struct.unpack_from("<H", h, o)[0]; o += 2 + 22 * c; nx, nz = struct.unpack_from("<II", h, o + 24)
+    for i in range(nx * nz): struct.pack_into("<I", d, 12 * i, struct.unpack_from("<I", d, 12 * i)[0] + by)
+    with open(p + ".tmp", "wb") as f: f.write(struct.pack("<4sIII", m, v, len(h), len(y)) + y); f.write(d)
+    os.rename(p + ".tmp", p); print(p, len(t), "bytes of text")
+
+
 def front(name, k): return f"{name}|" + ";".join(f"{a}={b}" for a, b in k.items() if a != "note")  # see kit_fronts.inc
 
 
 def main():
     global G
     name = sys.argv[1]; t0 = time.time()
+    if "--text" in sys.argv: return retell(name)
     say = lambda *a: print(f"[{time.time() - t0:5.1f}s]", *a, flush=True)
     c = G = load(name); c.land = hills.Land(c, name, ROOT); say(len(c.el), "elements,", c.nx, "x", c.nz, "tiles")
     more = places.load(ROOT, name, c.el)
@@ -1229,11 +1251,10 @@ def main():
     at += [(x, z, False, "", shops.kind_of({k: v}), n, False, 0) for n, k, v, x, z in c.cfg.get("shops", [])]  # seen on a photograph, on no map
     seats, lost = shops.seat(at, B, roads, A["lot"])
     if fronts: say("known fronts without a wall:", sorted(set(fronts) - {q[3] for v in seats.values() for q in v}))
-    for i, v in seats.items():  # known fronts say how many floors are over the shop
-        up = max((len(fronts[q[3]].get("rows", "x,x").split(",")) for q in v if q[3] in fronts), default=0)
-        if up and B[i][1] & 63 in (HOUSE, SHED, ROW, STORE, OFFICE, FLATS, CIVIC): B[i] = (B[i][0], B[i][1] & ~63 | ROW, 4.6 + 3.4 * up, up + 1, *B[i][4:])
+    fronted.HOUSE, fronted.SHED, fronted.ROW = HOUSE, SHED, ROW
+    seats, own, away = fronted.cut(B, seats, fronts, (HOUSE, SHED, ROW, STORE, OFFICE, FLATS, CIVIC)); say(own, "known fronts have a house of their own;", dict(away))
     for i, v in seats.items():
-        if any(q[2] in ("civic", "fire") for q in v) and B[i][1] & 63 in (HOUSE, SHED, STORE, PLANT, OFFICE, ROW, FLATS) and (len(v) == 1 or v[0][2] == "fire"): B[i] = (B[i][0], B[i][1] & ~63 | CIVIC, *B[i][2:])
+        if "own=1" not in B[i][11] and any(q[2] in ("civic", "fire") for q in v) and B[i][1] & 63 in (HOUSE, SHED, STORE, PLANT, OFFICE, ROW, FLATS) and (len(v) == 1 or v[0][2] == "fire"): B[i] = (B[i][0], B[i][1] & ~63 | CIVIC, *B[i][2:])
     halls = 0; pews = [b[0] for b in B if b[1] & 63 == CHURCH and b[10] <= 0]; ct = STRtree(pews)
     for i, b in enumerate(B):  # what is built onto a church belongs to it: a hall, not a row of shops
         if b[1] & 63 in (ROW, STORE, OFFICE, FLATS) and i not in seats and b[10] <= 0 and "type=" not in b[11] and len(ct.query(b[0], predicate="dwithin", distance=1.5)): B[i] = (b[0], b[1] & ~63 | CIVIC, *b[2:]); halls += 1
@@ -1359,7 +1380,7 @@ def main():
     st = lambda s: struct.pack("<H", len(s.encode())) + s.encode()
     h = bytearray()
     h += st(nm) + st(c.cfg.get("tag", "")) + st("Map data (c) OpenStreetMap contributors, ODbL. Places (c) Overture Maps Foundation")
-    h += st("".join(f"{k}={v}\n" for k, v in [*c.cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in c.cfg.get("palette", {}).items()), *(("word", f"{k}|{v}") for k, v in c.cfg.get("words", {}).items()), *(("front", front(k, v)) for k, v in c.cfg.get("fronts", {}).items())]))
+    h += st(told(c.cfg))
     h += struct.pack("<H", len(L)) + b"".join(st(s) for s in L)
     h += struct.pack("<H", len(things)) + b"".join(struct.pack("<Hfffff", *q) for q in things)
     h += struct.pack("<ddffIIff", *c.ll, c.x0, c.z0, c.nx, c.nz, sx, sz)

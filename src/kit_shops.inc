@@ -237,13 +237,22 @@
     std::vector<int> art(k, 1 << 20);
     for (int i : s) art[std::min(k - 1, h.shop[i].bay)] = -1 - i;
     std::vector<Module> o;
+    if (h.shop[s[0]].share > 0) {
+      for (int i : s) o.push_back({MD_SHOP, (h.shop[i].x - h.shop[i].share * .5f) * w, h.shop[i].share * w, -1 - i});
+      return o;
+    }
     for (int j = 0; j < k; j++) o.push_back({MD_SHOP, j * w / k, w / k, art[j] < 0 ? art[j] : deal(j)});
     return o;
   }
   // One shop has the whole of a wide low wall: a portal in its colours with large letters, and doors under it.
   void bigShop(MB &m, const Town::Shop &s, const Lot &l, float w, float H, float y0) {  // y0: of the ground at the doors
-    const Fascia f = shopLook(s);
-    const float p = std::min(w * .42f, 8.f), c = clampf(s.x * w, p + .3f, w - p - .3f), top = H + 1.1f, door = y0 + std::min(3.f, H * .5f), z = .5f;
+    Fascia f = shopLook(s);
+    if (worn.set) {  // a plain wall round the doors, the colour is in the letters
+      const Fascia g = wornLook(f, s.trade < 'a');
+      f.bg = worn.ink("face", 0xd8d0c0), f.trim = worn.ink("crown", 0xe4dfd2);
+      f.fg = light(f.bg) > .5f ? light(g.bg) < .4f ? g.bg : 0x26262a : 0xf4f2ec;
+    }
+    const float p = std::min(w * .42f, worn.set ? worn.num("pw", 12) * .5f : 8.f), c = clampf(s.x * w, p + .3f, w - p - .3f), top = H + (worn.set ? worn.num("raise", 1.8f) : 1.1f), door = y0 + std::min(3.f, H * .5f), z = .5f;
     m.st = wallOf(l);
     flatWall(m, 0, w, 0, H);
     m.st = S(f.bg, M_PLAIN, .6f);

@@ -881,6 +881,17 @@
         l.wall = pick({0xc8ccd0, 0xb8b4a8, 0xa8b0b4, 0xd4d0c0, 0x8c9498});
         plain = true;
     }
+    const TownLook &look = gTown.looks[h.look];
+    const bool lone = look.has("own");  // one house of a row, cut out of it by the bake: it is all that front's
+    const std::vector<float> blind = look.nums("blind");  // walls against the house next door, by the corner they start from
+    if (lone)
+      for (auto &s : h.shop)
+        if (const TownLook *q = gTown.front(s.name)) {
+          l.G = q->num("G", l.G);
+          l.wall = q->ink("wall", l.wall);
+          l.trim = q->ink("base", l.trim);
+          l.style = q->is("mat", "") || q->is("mat", "brick") ? 7 : 5;
+        }
     if (h.floors < 1 || total < l.G + 1.5f) l.G = std::min(l.G, total - .4f), l.floors = total > l.G + 2.4f ? 1 : 0;
     l.F = l.floors ? (total - l.G) / l.floors : 3.4f;
     l.H = total;
@@ -891,6 +902,26 @@
     }
     const bool wasFar = farView;
     farView = !fine;
+    float area = 0;
+    for (int i = 0; i < n; i++) area += cross2(l.p[i], l.p[(i + 1) % n]) * .5f;
+    area = fabsf(area);
+    const auto lot = [&](vec2 a, vec2 b) {  // cars stand in front of that wall
+      const vec2 d = norm(b - a), o{-d.y, d.x}, c = (a + b) * .5f;
+      int k = 0;
+      for (float q : {7.f, 11.f, 15.f})
+        if (const TownClass t = gTown.at(c.x + o.x * q, c.y + o.y * q); t == TC_LOT) k++;
+      return k > 1;
+    };
+    const auto place = [&](vec2 a, vec2 b) {
+      if (h.kind == TB_OFFICE || h.kind == TB_GLASS || h.kind == TB_FLATS) return "office";
+      if (h.shop.size() == 1 && (h.kind == TB_STORE || lot(a, b))) return area > 1200 ? "big" : "box";
+      return h.kind == TB_STORE || lot(a, b) ? "plaza" : "row";
+    };
+    const auto shut = [&](int i) {
+      for (float q : blind)
+        if ((int)q == (2 * n - 2 - i) % n) return true;
+      return false;
+    };
     const auto round = [&](int i) -> const TownLook * {  // a known front that comes round the corner onto this wall, if the wall is short and nobody else's
       const vec2 a = l.p[i], b = l.p[(i + 1) % n], d = b - a;
       const float w = len(d);
@@ -898,12 +929,13 @@
       for (auto &s : h.shop)
         if (const TownLook *q = gTown.front(s.name); q && q->has("all")) {
           const vec2 A = h.p[(s.wall + 1) % n], B = h.p[s.wall % n], c = A + (B - A) * s.x;
+          if (lone) return q;
           if (w < 1.7f * q->num("w", 8) && len(c - (a + d * sat(dot(c - a, d) / (w * w)))) < 14) return q;
         }
       return nullptr;
     };
     const auto rowed = [&](int i) {  // a wall made of fronts of their own
-      if (!l.floors || h.kind == TB_CIVIC || h.kind == TB_STATION) return false;
+      if ((!l.floors && !lone) || h.kind == TB_CIVIC || h.kind == TB_STATION) return false;
       const auto s = shopsOn(h, (2 * n - 2 - i) % n);
       if (s.size() == 1 && !h.shop[s[0]].bays) return false;
       for (int q : s)
@@ -919,16 +951,15 @@
       MB m = facade({a.x, CURB, a.y}, rr, cross(rr, vec3{0, 1, 0}));
       const std::vector<int> own = h.kind == TB_CIVIC || h.kind == TB_STATION ? std::vector<int>() : shopsOn(h, (2 * n - 2 - i) % n);
       const bool front = l.face[i] >= FC_STREET, low = h.kind == TB_STORE || plain;
-      if (low && own.size() == 1 && w > 17) {
+      const auto whole = [&](int i) { return !rowed(i) && (low || !l.floors); };  // one floor: shop and wall are one
+      const TownLook *const alone = low && own.size() == 1 && w > 17 ? gTown.style(place(a, b), (a + b) * .5f, h.shop[own[0]].name * 7919u + h.seed) : nullptr;
+      if (low && own.size() == 1 && w > 17 && !(alone && alone->is("kind", "box"))) {
+        worn = {nullptr, alone, h.shop[own[0]].name * 7919u + h.seed, h.seed * 31u + 7};
         bigShop(m, h.shop[own[0]], l, w, total, shopDrop(h, a, b, clampf(h.shop[own[0]].x - 7 / w, 0, 1), clampf(h.shop[own[0]].x + 7 / w, 0, 1)));
         continue;
       }
       if (((front && shops) || !own.empty()) && w > 2.6f) {
-        if (farView) {
-          m.st = wallOf(l);
-          flatWall(m, 0, w, 0, l.G);
-        }
-        const TownLook *const corner = l.floors ? round(i) : nullptr;
+        const TownLook *const corner = l.floors || lone ? round(i) : nullptr;
         std::vector<Module> mods;
         if (h.kind == TB_ROW && own.empty()) {  // shop beside shop, whatever New York would do in a side street
           Rng q(h.seed * 17 + i);
@@ -955,27 +986,35 @@
           low_.X = mTrans({0, dy, 0}) * m.X;
           Lot lo = l;
           if (const TownLook *q = shopNow && gTown.front(shopNow->name) ? gTown.front(shopNow->name) : corner) lo.trim = q->ink("base", q->ink("wall", l.trim));
+          const TownLook *const own_ = shopNow ? gTown.front(shopNow->name) : corner;
+          const uint32_t no = shopNow ? (uint32_t)shopNow->name * 7919u + h.seed : h.seed * 31u + i * 13u + (uint32_t)k;
+          worn = {own_, own_ ? own_->has("look") ? gTown.style(own_->get("look")) : nullptr : gTown.style(place(a, b), (a + b) * .5f, no), no, h.seed * 31u + 7};
+          wornWall = l.wall;
+          wornBrick = wallOf(l).mat == M_BRICK;
+          if (whole(i) && worn.set) lo.G = total;
+          wornSide = corner != nullptr;
+          if (farView && (mods[k].kind != MD_SHOP || (!worn.own && !worn.set))) m.st = wallOf(l), flatWall(m, x0, x1, dy, l.G + dy);
           module(low_, lo, mods[k], h.seed + (int)(i * 13 + k), 3.4f);
           shopNow = nullptr;
-          if (dy < 0) m.st = wallOf(l), flatWall(m, x0, x1, l.G + dy, l.G);
-        }
-        if (fine) {
-          m.st = S(l.trim, M_STONE, .7f, 0, 1);
-          m.bbox({0, l.G - .08f, 0}, {w, l.G + .16f, .2f}, 16);
+          if (fine && !(whole(i) && worn.set))
+            if (const std::string c = worn.get("gcor"); c != "none") {
+              m.st = S(!c.empty() ? (unsigned)strtoul(c.c_str(), nullptr, 16) : own_ ? own_->ink("cor", l.trim) : l.trim, M_STONE, .7f, 0, 1);
+              m.bbox({x0, l.G - .08f, 0}, {x1, l.G + .16f, .2f}, 16);
+            }
+          if (dy < 0) m.st = wallOf(l), flatWall(m, x0, x1, lo.G + dy, lo.G);
+          if (whole(i) && lo.G < total) m.st = wallOf(l), flatWall(m, x0, x1, lo.G, total);
         }
         std::vector<const TownLook *> known(mods.size());
         for (size_t k = 0; k < mods.size(); k++)
           if (mods[k].art < 0 && !own.empty()) known[k] = gTown.front(h.shop[-1 - mods[k].art].name);
         if (corner)
           knownFront(m, *corner, w, l.G, total, h.seed + i, fine);
+        else if (const auto f = std::find_if(known.begin(), known.end(), [](const TownLook *q) { return q; }); lone && f != known.end())
+          knownFront(m, **f, w, l.G, total, h.seed + i, fine);  // also over its guests
         else if (rowed(i))
           townRow(m, l, mods, known, w, total, h.seed + i, fine);
         else if (l.floors && !low)
           townWindows(m, l, w, l.G, total);
-        else {
-          m.st = wallOf(l);
-          flatWall(m, 0, w, l.G, total);
-        }
         continue;
       }
       if (plain || h.kind == TB_STORE) {
@@ -997,6 +1036,11 @@
       }
       if (h.kind == TB_FLATS && front && fine && w > 5) {  // way in
         flatsDoor(m, w * .5f, l.trim, h.seed, .05f);
+      }
+      if (shut(i)) {
+        m.st = S(rgb(l.wall) * .85f, M_BRICK, .9f, 0, .5f);
+        flatWall(m, 0, w, 0, total);
+        continue;
       }
       m.st = wallOf(l);
       flatWall(m, 0, w, 0, l.floors ? .5f : total);

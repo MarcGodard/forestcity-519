@@ -87,6 +87,8 @@ struct TownHouse {
     char trade;      // see kit_city.inc; a capital: branch of a chain
     char sells = 0;  // see shopping.h, 0 nothing
     int bay = 0, bays = 0;  // its place among the bays of the wall, x is the middle of it; bays 0: a wall that is not divided
+    float share = 0;        // of the wall, where bays are not alike: a described front and its guests
+    float part() const { return share > 0 ? share : 1.f / std::max(1, bays); }
   };
   std::vector<Shop> shop;  // in order along each wall
 };
@@ -210,6 +212,7 @@ struct Town {
   std::vector<Track> rail;
   std::vector<TownLook> looks;
   std::map<int, TownLook> fronts;  // by the name of the shop: what the real front over it looks like, see kit_fronts.inc
+  std::vector<TownLook> styles;    // common looks of shop fronts, see kit_ground.inc
   std::vector<TownThing> thing;
   struct Tower {
     float h, y0;
@@ -347,6 +350,14 @@ struct Town {
     str.resize(in.g<uint32_t>());
     for (auto &s : str) s = in.s();
     fronts.clear();
+    styles.clear();
+    for (size_t a = 0; (a = look.find("\nstyle=", a)) != std::string::npos; a++) {  // style=name|key=value;key=value;
+      const size_t b = look.find('|', a), e = look.find('\n', a + 1);
+      if (b >= e) continue;
+      std::string v = "name=" + look.substr(a + 7, b - a - 7) + ";" + look.substr(b + 1, e - b - 1) + ";";
+      std::replace(v.begin(), v.end(), ';', '\n');
+      styles.push_back(TownLook(v));
+    }
     for (size_t a = 0; (a = look.find("\nfront=", a)) != std::string::npos; a++) {  // front=NAME|key=value;key=value;
       const size_t b = look.find('|', a), e = look.find('\n', a + 1);
       if (b >= e) continue;
@@ -570,6 +581,7 @@ struct Town {
   void settle(TownHouse &h) const {
     if (h.kind == TB_CIVIC || h.kind == TB_STATION) return;
     const int c = (int)h.p.size();
+    const bool own = looks[h.look].has("own");  // cut to the width of its front
     for (int e = 0; e < c; e++) {
       std::vector<int> s;
       for (size_t i = 0; i < h.shop.size(); i++)
@@ -577,7 +589,7 @@ struct Town {
       const vec2 d = h.p[(e + 1) % c] - h.p[e];
       const float w = sqrtf(d.x * d.x + d.y * d.y);
       if (s.empty() || (s.size() == 1 && w > 17 && h.kind != TB_ROW && h.kind != TB_OFFICE && h.kind != TB_FLATS && h.kind != TB_GLASS)) continue;  // one shop with the whole of a low wall
-      const int most = std::max(1, (int)(w / 3.5f));
+      const int most = std::max(1, (int)(w / 3.2f));  // as SLOT in tools/city_fronts.py
       while ((int)s.size() > most) {  // no room: out goes one from the middle that nobody knows by sight
         size_t o = s.size() / 2;
         for (size_t q = 0; q < s.size(); q++)
@@ -588,7 +600,24 @@ struct Town {
         h.shop[s[o]].wall = 255;
         s.erase(s.begin() + o);
       }
-      const int n = (int)s.size(), k = std::max(n, std::min(most, (int)roundf(w / (h.kind == TB_ROW ? 7.2f : 8.5f))));
+      const int n = (int)s.size();
+      if (own && n > 1) {  // others under the same front: they have a narrow bay each, it has the rest
+        int f = -1;
+        for (int i = 0; i < n; i++)
+          if (front(h.shop[s[i]].name)) f = i;
+        if (f >= 0) {
+          const float g = std::min(3.4f / w, .45f / (n - 1));
+          float at = 0;
+          for (int i = 0; i < n; i++) {
+            TownHouse::Shop &o = h.shop[s[i]];
+            o.bays = n, o.bay = i, o.share = i == f ? 1 - g * (n - 1) : g;
+            o.x = at + o.share * .5f;
+            at += o.share;
+          }
+          continue;
+        }
+      }
+      const int k = own && n == 1 && front(h.shop[s[0]].name) ? 1 : std::max(n, std::min(most, (int)roundf(w / (h.kind == TB_ROW ? 7.2f : 8.5f))));
       struct Run {
         float at, w;  // bays from the left less the shops before it: the same for a run of neighbours, weighed
         int n;
@@ -617,6 +646,37 @@ struct Town {
   const TownLook *front(int nm) const {
     const auto i = fronts.find(nm);
     return i == fronts.end() ? nullptr : &i->second;
+  }
+  bool central(vec2 p) const {  // down town
+    for (int i : roadsIn[(size_t)iz(p.y) * nx + ix(p.x)])
+      if (road[i].core()) return true;
+    return false;
+  }
+  const TownLook *style(const char *name) const {
+    for (auto &q : styles)
+      if (q.is("name", name)) return &q;
+    return nullptr;
+  }
+  // One of them for a shop nobody has described: made for such a building (row plaza box big office), as often as it is seen in such a part of town. None while "looks_everywhere" is off.
+  const TownLook *style(const char *kind, vec2 p, uint32_t seed) const {
+    if (styles.empty() || say("looks_everywhere", "0") != "1") return nullptr;
+    std::string place = "main_road";
+    float best = 900, all_ = 0;
+    for (auto &q : district) {
+      const vec2 d = q.p - p;
+      const float l = sqrtf(d.x * d.x + d.y * d.y);
+      if (l < best) best = l, place = say(("street_" + std::string(text(q.name))).c_str(), "main_road");
+    }
+    if (place == "main_road" && central(p)) place = "downtown";
+    const auto weight = [&](const TownLook &q) { return q.is("kind", kind) ? q.num(place.c_str(), strcmp(kind, "row") ? 1.f : 0.f) : 0.f; };
+    for (int again = 0; again < 2 && all_ <= 0; again++) {  // a row on a main road is one of a village
+      for (auto &q : styles) all_ += weight(q);
+      if (all_ <= 0) place = "village";
+    }
+    float at = (seed * 2654435761u >> 12) / 1048576.f * all_;
+    for (auto &q : styles)
+      if (const float w = weight(q); w > 0 && (at -= w) <= 0) return &q;
+    return nullptr;
   }
   // Local colour from the pack's "look": what is printed on police cars, shirts and so on; or, where it says nothing, the usual.
   std::string say(const char *key, const char *usual) const {
