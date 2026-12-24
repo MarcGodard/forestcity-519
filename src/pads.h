@@ -39,7 +39,7 @@ struct Pads {
         {{PB_Y, K_REPLAY}, {PB_X, K_CLIP}, {PB_A, K_OLLIE}, {PB_B, K_PAUSE}, {PB_MENU, K_PAUSE}, {PB_DOWN, K_MUSIC}, {VIEW | PB_A, K_HELP}},
         {{PB_A, K_OK}, {PB_B, K_PAUSE}, {PB_MENU, K_PAUSE}, {PB_VIEW, K_PAUSE}, {PB_UP, K_UP}, {PB_DOWN, K_DOWN}, {PB_LEFT, K_LEFT}, {PB_RIGHT, K_RIGHT}, {PB_LB, K_LEFT}, {PB_RB, K_RIGHT}},
         {{PB_A, K_OK}, {PB_B, K_METHOD}, {PB_MENU, K_METHOD}, {PB_VIEW, K_METHOD}, {PB_X, K_HORN}, {PB_Y, K_RESET}, {PB_RT, K_ACT}, {PB_LT, K_Q}, {PB_UP, K_UP}, {PB_DOWN, K_DOWN}, {PB_LEFT, K_LEFT}, {PB_RIGHT, K_RIGHT}},
-        {{PB_A, K_ACT}, {PB_B, K_ENTER}, {PB_X, K_T}, {PB_Y, K_Q}, {PB_UP, K_UP}, {PB_DOWN, K_DOWN}, {PB_LEFT, K_LEFT}, {PB_RIGHT, K_RIGHT}, {PB_MENU, K_PAUSE}}};
+        {{PB_A, K_ACT}, {PB_B, K_ENTER}, {PB_X, K_T}, {PB_Y, K_Q}, {PB_UP, K_UP}, {PB_DOWN, K_DOWN}, {PB_LEFT, K_LEFT}, {PB_RIGHT, K_RIGHT}, {PB_MENU, K_PAUSE}, {VIEW | PB_A, K_HELP}}};
     return S[ctx];
   }
   static bool arrow(int k) { return k >= K_UP && k <= K_RIGHT; }
@@ -107,7 +107,7 @@ struct Pads {
         if (c == FOOT && b == PB_RIGHT && !view) q.key = weapon();
         if ((c == FOOT || c == SWIM) && b == PB_L3) run = !run;
         if (c == BOARD && w.bumper && b == PB_X) q.key = K_ACT;
-        const int layer = view && c <= TAPE && b != PB_VIEW ? VIEW : mod && b != PB_LB ? LB : 0;
+        const int layer = view && (c <= TAPE || c == CASINO) && b != PB_VIEW ? VIEW : mod && b != PB_LB ? LB : 0;
         for (int pass = layer == LB ? 0 : 1; pass < 2 && q.key < 0; pass++)  // a button without a second meaning keeps its first
           for (const Rule &u : rules(c))
             if ((u.b & BTN) == b && (u.b & (VIEW | LB)) == (pass ? layer & VIEW : LB) && (!(u.b & AIR) || w.air) && !(arrow(u.key) && (b == PB_LT || b == PB_RT))) {
@@ -204,6 +204,7 @@ struct Pads {
       if (arrow(k) && c != TAPE && (k >= K_LEFT || c == FOOT || c == BOARD || c >= SWIM || c == FLY || loose)) return stick(STICK_L, 1 << k);
       for (const Rule &u : rules(c))
         if ((u.key == k || (u.also == k && c == FOOT)) && (!(u.b & AIR) || air)) {
+          if (!o.empty() && o.back().b == (u.b & BTN)) return;  // P and ESC are one button
           if (u.b & VIEW) o.push_back({PB_VIEW});
           if (u.b & LB) o.push_back({PB_LB});
           return o.push_back({u.b & BTN});

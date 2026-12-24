@@ -68,6 +68,7 @@
 //   stick=right,forward, wheel=turn,seconds  a stick or a steering wheel instead of the keys, -1 to 1; seconds: from side to side in that time. pedals=gas,brake,clutch,handbrake  with either (give spans)
 //   plug=1  plugs in a virtual pad, through the kernel where /dev/uinput lets us; 2 one of Sony's, 3 one of Nintendo's, 0 pulls it out. pad=lx,ly,rx,ry  its sticks, pull=left,right  its triggers, btn=a+rb  its buttons: a b x y lb rb view menu l3 r3 up down left right (give spans)
 //   hints  what the pad is taken to be doing and the line of advice on the screen (give a span)
+//   station  to the nearest gas station
 //   trace  where he is and what the car does, every bit of it, sixty times a second: two builds that drive alike write the same (give a span)
 //   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 struct Take {
@@ -120,7 +121,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "trace" && c.what != "hints" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -759,6 +760,7 @@ struct Take {
       mcam.yaw = cam.yaw = hero.yaw;
       traffic.last = hero.p;  // or it starts all over
     } else if (c.what == "notch") {
+      for (int &q : hero.ammo) q = std::max(q, 60);
       std::fill(hero.has, hero.has + WP_N, true);
       const int was = hero.weapon;
       game.in.wheel = n[0], player.turnedT = 0, player.arms(game.in, 0), game.in.wheel = 0;
@@ -834,6 +836,13 @@ struct Take {
       ::W.stream(to, {0, 0, 0}, true);
       player.toFoot(gTown.up(to + vec3{0, .3f, 0}), yaw);
       mcam.yaw = cam.yaw = yaw;
+    } else if (c.what == "station") {
+      vec2 to{1e9f, 1e9f};
+      const auto far_ = [&](vec2 q) { return len(q - vec2{hero.p.x, hero.p.z}); };
+      for (auto &q : gTown.poi)
+        if (q.kind == 1 && far_(q.p) < far_(to)) to = q.p;
+      ::W.stream({to.x, 0, to.y}, {0, 0, 0}, true);
+      player.toFoot(gTown.up({to.x, 1, to.y}), 0);
     } else if (c.what == "garage") {
       player.toFoot(AT_RIDE + yawDir(YAW_RIDE + 2.2f) * 7.f, YAW_RIDE + 2.2f - PI);
       mcam.yaw = cam.yaw = hero.yaw;

@@ -1458,7 +1458,7 @@ struct Hud {
     }
     // from the foot of the screen upwards
     float yb = H - 14;
-    bool strips = (playT < 240 || modeT < 20 || stillT > 6) && !over;
+    bool strips = (playT < 240 || modeT < 20 || stillT > 6) && !over && !(pads.on && pads.at.ctx == Pads::CASINO);  // the table says itself which buttons it takes
     stripA = damp(stripA, strips ? 1.f : 0.f, 6, dt);
     const float side = 28 + 168 + 14, dialSide = dialA > .5f ? side + (s.mode == PM_CAR ? 58 : 0) : 28;
     float x0 = side, x1 = ink.W - dialSide;
