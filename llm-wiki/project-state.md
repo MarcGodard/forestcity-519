@@ -133,6 +133,14 @@ Order since 2026-12-24, evening (owner): 0.2, Delaware Speedway, tasks and jobs 
 explore the city (point 6, moved up), sports, screens and VR, stunt of the day. The numbers below
 are older than that. For exploring: jobs that lead to every part of town, places to find with
 something true to tell about them, small and shops' own ones later, the same list for friends online.
+With them as many London easter eggs as possible (owner, 2026-12-24): things people who have lived
+here all their life love and others barely notice. Never pointed out by the game. Check every one
+with a source first, no real person made fun of, no logos. First ideas, all to be checked:
+Slippery the seal who got away from Storybook Gardens (1958), the proposal on stage at the London
+Gardens (1968), the light left on at Banting's window, metal trees downtown, the smell of cereal
+in the east end, old names people still say for the arena, Wonderland Gardens, Guy Lombardo on an
+old radio, Flat Stanley, mail and tourists meant for the other London, a count of trucks at the
+Talbot Street bridge, geese that own the river path.
 
 4. Sports to play at the real courts (before the screens by the owner's wish, 2026-12-24): hoops
    first (one ball, one player, no rules to explain), then tennis against somebody of the game,
