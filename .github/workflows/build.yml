@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: build
+  cancel-in-progress: true
 jobs:
   macos:
     runs-on: macos-15-intel  # those with Apple chips are often not to be had; both kinds are compiled all the same
@@ -40,6 +43,7 @@ jobs:
           }
           C
           clang++ -std=c++17 -O0 -w line.cpp -o line -framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox -framework Security -lz
+          set +e  # the reasons are told below
           WANT=200 ./line 2> l1.txt; a=$?
           WANT=0 GRIDLOCK_SITE=https://wrong.host.badssl.com ./line 2> l2.txt; b=$?
           WANT=0 GRIDLOCK_SITE=https://expired.badssl.com ./line 2> l3.txt; c=$?
@@ -47,6 +51,7 @@ jobs:
           [ $a = 0 ] && [ $b = 0 ] && [ $c = 0 ]
       - name: Start it as a player would and look at it
         run: |
+          set +e  # the reasons are told below
           GRIDLOCK_SOFT=1 "build/pack/Forest-City-Mac/Forest City.app/Contents/MacOS/forest-city" > log.txt 2>&1 & p=$!
           mkdir out
           for i in 1 2 3 4 5 6; do sleep 60; screencapture -x out/mac$i.png || true; sips -Z 1280 -s format jpeg out/mac$i.png --out out/mac$i.jpg >/dev/null || true; done
