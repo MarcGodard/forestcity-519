@@ -140,7 +140,7 @@ struct Deeds {
   void hour(const std::string &name) {
     prayed = gEnv.day;
     places.dip([name] {
-      if (!together()) gEnv.pass(60);
+      if (!gEnv.live) gEnv.pass(60);
       hero.hp = std::min(1.f, hero.hp + .3f);
       good(karma.v < 0 ? 10.f : 6.f, "An hour of peace", name);  // more for those who need it
     });

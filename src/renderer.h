@@ -1876,7 +1876,15 @@ struct PartV {
 
 // Time of day and weather. hour runs 0..24; everything that changes with it reads it here.
 struct Env {
-  float hour = 17.1f, rain = 0, wet = 0, fog = 0, rate = 1 / 3.f;  // rate: game minutes per real second, twenty times as fast as life
+  static constexpr float FAST = 1 / 3.f;  // game minutes per real second when he plays alone: twenty times as fast as life
+  float hour = 17.1f, rain = 0, wet = 0, fog = 0;
+  bool live = false;  // in a shared world hour and day are those on the clocks of London, and nothing he does moves them, see Net::tock
+  float sun = 0;      // then: hours from the clock to the sun of orb(), which knows no daylight saving
+  float rail = 0;     // then: hour and number of the trains' own day, which goes on at FAST, or one would come by every two hours
+  int railDay = 0;
+  float rate() const { return live ? 1 / 60.f : FAST; }
+  float sunHour() const { return hour + sun; }
+  float railHour() const { return live ? rail : hour; }
   enum Season { SPRING, SUMMER, AUTUMN, WINTER };
   int day = 0;          // the date, in days since 1970
   int season = AUTUMN;  // follows from it, see Front::apply
@@ -1887,6 +1895,10 @@ struct Env {
   void pass(float minutes) {
     hour += minutes / 60;
     if (hour >= 24) hour -= 24, day++;
+  }
+  static std::string clock(float h) {
+    const int m = (int)(fmodf(h + 24, 24.f) * 60);
+    return std::to_string((m / 60 + 11) % 12 + 1) + (m % 60 < 10 ? ":0" : ":") + std::to_string(m % 60) + (m < 720 ? " AM" : " PM");
   }
   static int dayOf(int y, int m, int d) {  // Howard Hinnant's way through the calendar
     y -= m <= 2;
@@ -1919,7 +1931,7 @@ struct Env {
   }
   static int weekday(int day) { return ((day + 4) % 7 + 7) % 7; }  // 0 is Sunday
   float night() const {
-    float h = fmodf(hour + 24, 24.f);
+    float h = fmodf(sunHour() + 24, 24.f);
     return h > 12 ? smooth(18.6f, 20.4f, h - late()) : 1 - smooth(5.2f, 6.8f, h + late());
   }
   bool lamps() const { return night() > .25f; }
@@ -2809,7 +2821,7 @@ struct Renderer {
     return k[n - 1][1];
   }
   void environment() {
-    const float hr = fmodf(gEnv.hour + 48, 24.f), rain = sat(gEnv.rain), fog = sat(gEnv.fog), nt = gEnv.night(), grey = sat(rain * 1.4f);
+    const float hr = fmodf(gEnv.sunHour() + 48, 24.f), rain = sat(gEnv.rain), fog = sat(gEnv.fog), nt = gEnv.night(), grey = sat(rain * 1.4f);
     vec3 s = Env::orb(hr, gEnv.dec()), mo = Env::orb(hr + 11, -8), c[PA_N];
     float e = asinf(s.y) * 180 / PI, ex;
     const int NK = (int)(sizeof SKY / sizeof *SKY);
@@ -3653,10 +3665,10 @@ struct Renderer {
       tex(TU_A, GL_TEXTURE_2D, hdr.tex);
     }
     {
-      const bool cut = len(v.eye - lastEye) > 12 || fabsf(gEnv.hour - lastHour) > .2f;
+      const bool cut = len(v.eye - lastEye) > 12 || fabsf(gEnv.sunHour() - lastHour) > .2f;
       const float dt = clampf(gTime - lastT, 0, .1f);
       lastEye = v.eye;
-      lastHour = gEnv.hour;
+      lastHour = gEnv.sunHour();
       lastT = gTime;
       full(eyeT);
       common(meter, v.eye, 1, 1);
