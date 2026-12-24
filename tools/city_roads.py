@@ -95,11 +95,70 @@ def across(roads, whole, far=24, step=6):
     return out
 
 
+def join(roads):
+    """The two halves of a divided road that begin and end at the same junctions, since those lie too close to be two each: one road with lanes both ways, else the directions would run through each other at its ends."""
+    by = defaultdict(list); n = 0; gone = set()
+    for i, r in enumerate(roads):
+        if not r["b"] and not r["ring"] and not r.get("dip"): by[r["n0"], r["n1"]].append(i)  # in a cut they are moved apart for the piers, see city_under.py
+    for (a, b), l in list(by.items()):
+        for i in l:
+            for j in by.get((b, a), []):
+                r, q = roads[i], roads[j]
+                if i >= j or i in gone or j in gone or (r["name"], r["bridge"], r["tunnel"]) != (q["name"], q["bridge"], q["tunnel"]): continue
+                A, B = LineString(r["p"]), LineString(q["p"][::-1]); wide = shapely.hausdorff_distance(A, B, densify=.1) if A.length > 0 and B.length > 0 else 99
+                if wide > 14 or abs(A.length - B.length) > .15 * A.length + 4: continue
+                k = max(2, int(A.length / 12) + 1); p = [((u.x + v.x) / 2, (u.y + v.y) / 2) for u, v in ((A.interpolate(t / k, normalized=True), B.interpolate(t / k, normalized=True)) for t in range(k + 1))]
+                p[0], p[-1] = r["p"][0], r["p"][-1]; p = list(LineString(p).simplify(.25).coords); free = wide - r["hw"] - q["hw"]
+                r.update(p=p, h=[0.0] * len(p), b=q["f"], turn=(*r["turn"][:3], *q["turn"][:3]), told=r["told"] and q["told"], n=r["n"] + q["n"] if r["n"] and q["n"] else 0, mid=-free if free > 1 else 0.0, hw=r["hw"] + q["hw"] + (free / 2 if free > 1 else 0), posted=r["posted"] or q["posted"])
+                gone.add(j); n += 1
+    print("  halves joined:", n)
+    return [r for j, r in enumerate(roads) if j not in gone]
+
+
+def counted(r, W, gap):
+    """The same where each direction has a count of its own, from the map or from city_cross.py: one lane more on one side is the middle one, to turn left from."""
+    q = r.get("ask"); t = r["turn"]
+    if not q and not (r.get("told") and t[0] and t[3] and r["b"]): return None
+    a, b = (q.get(0), q.get(3)) if q else (list(t[:3]), list(t[3:]))
+    if not r["b"]:  # one way: the photograph knows best
+        n = a[0]
+        if W < n * (2.2 if r.get("read") else 2.5): return None
+        r["turn"] = (n, a[1], a[2], 0, 0, 0); return min(n, 5), 0, 0.0
+    room = W - (gap or 0); total = a[0] + b[0]
+    if q and not r.get("read") and r["rank"] < 4 and total == 3 and room > 14.5: a[0] += 1; b[0] += 1; total = 5  # widened since the map was drawn
+    if room < total * (2.05 if r.get("read") else 3.0 if q else 2.4): return None
+    r["turn"] = (*a, *b); f, k = a[0], b[0]; mid = 0.0
+    if not a[1] and not b[1] and abs(f - k) == 1 and max(f, k) > 1 and not a[2] and not b[2]: (a if f > k else b)[1] = 1; r["turn"] = (*a, *b)  # nobody says which: the left one
+    own = a if a[1] == 1 and not b[1] and f > 1 else b if b[1] == 1 and not a[1] and k > 1 else None
+    if own:  # a narrow median beside it stays inside of that lane
+        w = min(3.5, room / total); mid = max(2.6, w + min(gap or 0, 1.2))
+        if own is a: f -= 1
+        else: k -= 1
+    elif gap: mid = -(gap + .7)
+    return min(f, 5), min(k, 5), round(mid, 2)
+
+
+def unmeasured(r):
+    """Lanes of a road whose asphalt could not be measured, or only one side of its median: as counted, and it stays where the map has it. False: nobody counted."""
+    n = sum(q[0] for q in r["ask"].values()) if r.get("ask") else r["turn"][0] + r["turn"][3] if r.get("told") and r["b"] else 0
+    v = n and (r.get("read") or r.get("told")) and counted(r, n * 3.1, None)
+    if v: r["f"], r["b"], r["mid"] = v; r["hw"] = (v[0] + v[1]) * 1.6 + abs(v[2]) / 2 + .3
+    return bool(v)
+
+
+def lay(r, rows):
+    """Its lanes for a road that asks for them: from what was measured there, else as counted on the photograph."""
+    if len(rows) > 1:
+        W = float(np.percentile([q[1] for q in rows], 35)); g = [q[2] for q in rows if q[2]]; v = counted(r, W, float(np.percentile(g, 70)) if len(g) >= .4 * len(rows) else None)
+        if v: r["f"], r["b"], r["mid"] = v; r["hw"] = max((v[0] + v[1]) * 2.8 + abs(v[2]), min(W, (v[0] + v[1]) * 3.7 + abs(v[2]) + 5)) / 2; return True
+    return unmeasured(r)
+
+
 def lanes(r, W, gap, many):
     """f, b, mid from the width W between the kerbs, the usual gap in it (None or m) and the vehicles a day."""
     n = r["n"]; two = r["b"] > 0
     if not two:
-        n = min(n, max(1, int((W + .5) / 3))) if n else max(1, min(4, round((W - .4) / 3.7)))
+        n = min(n, max(1, int((W + .5) / 2.7))) if n else max(1, min(4, round((W - .4) / 3.7)))
         return n, 0, 0.0
     if gap:  # each side by itself
         e = max(1, min(4, round((W - gap) / 2 / 3.7)))
@@ -108,13 +167,17 @@ def lanes(r, W, gap, many):
     main = r["rank"] <= 3
     if main and (not n or n <= 2 and many > 11000 and W > 12.4 and not r["sure"]):
         n = 5 if W > 16.6 else 4 if W > 12.4 else 3 if W > 10.6 and r["rank"] == 2 else 2
+    if r["rank"] == 2 and n and n <= 3 and W > 17: n = 5  # nobody leaves a main road that wide to two lanes: widened since the map was drawn, as every photograph of one shows
     n = int(n or 2); e = max(1, min(4, n // 2)); mid = 0.0
     if n % 2 and n > 1 and W - 2 * e * 2.9 > 2.4: mid = min(3.6, W - 2 * e * 3.0)
     return e, e, round(mid, 2)
 
 
 def survey(nodes, roads, whole, volumes):
-    found = across(roads, whole); vt = STRtree([l for l, _ in volumes]) if volumes else None; tell = Counter(); shift = defaultdict(list); side = {}
+    found = across(roads, whole)
+    for i, r in enumerate(roads):
+        if i not in found and 1 < r["rank"] < 6 and not r["bridge"] and not r["tunnel"]: unmeasured(r)
+    vt = STRtree([l for l, _ in volumes]) if volumes else None; tell = Counter(); shift = defaultdict(list); side = {}
     for i, v in found.items():
         r = roads[i]; l = LineString(r["p"]); two = r["b"] > 0; rows = []
         for s, runs, k in v:
@@ -128,8 +191,10 @@ def survey(nodes, roads, whole, volumes):
                         if hi - lo > .4: g.append((lo, hi))
                         a, b = min(a, runs[j][0]), max(b, runs[j][1]); j += d
             if b - a < 30 and a > -23.9 and b < 23.9: rows.append((s, a, b, g))
-        if len(rows) < 3 or len(rows) < .5 * len(v): tell["not measured"] += 1; continue
-        W = float(np.percentile([q[2] - q[1] for q in rows], 35)); mid = np.array([(q[1] + q[2]) / 2 for q in rows])
+        if len(rows) < 3 or len(rows) < .5 * len(v): tell["not measured"] += 1; unmeasured(r); continue
+        W = float(np.percentile([q[2] - q[1] for q in rows], 35))
+        if r.get("read") and W < 2.05 * (sum(q[0] for q in r["ask"].values()) if r.get("ask") else r["turn"][0] + r["turn"][3]) and unmeasured(r): tell["one side measured"] += 1; continue
+        mid = np.array([(q[1] + q[2]) / 2 for q in rows])
         # a gap in the middle third
         G = [max((h - o for o, h in q[3] if abs((o + h) / 2 - (q[1] + q[2]) / 2) < .2 * (q[2] - q[1])), default=0) for q in rows]; on = [x for x in G if x]
         gap = float(np.percentile(on, 70)) if len(on) >= .4 * len(rows) else None
@@ -137,8 +202,9 @@ def survey(nodes, roads, whole, volumes):
         if vt is not None:
             m = l.interpolate(.5, normalized=True)
             many = max((volumes[k][1] for k in vt.query(m.buffer(9), predicate="intersects")), default=0)
-        was = r["f"], r["b"]; r["f"], r["b"], r["mid"] = lanes(r, W, gap, many); need = (r["f"] + r["b"]) * 2.8 + abs(r["mid"])
+        was = r["f"], r["b"]; r["f"], r["b"], r["mid"] = counted(r, W, gap) or lanes(r, W, gap, many); need = (r["f"] + r["b"]) * 2.8 + abs(r["mid"])
         r["hw"] = max(need, min(W, (r["f"] + r["b"]) * 3.7 + abs(r["mid"]) + 5)) / 2
+        r["rows"] = [(q[0], q[2] - q[1], g) for q, g in zip(rows, G)]; r["long"] = l.length
         L = l.length / 1000; tell["km measured"] += L
         if (r["f"], r["b"]) != was: tell["km with other lanes"] += L
         if r["mid"] > 0: tell["km with a turning lane"] += L
@@ -171,8 +237,45 @@ def survey(nodes, roads, whole, volumes):
     print("  roads:", {k: round(v, 1) for k, v in tell.items()})
 
 
+OPEN = 34  # metres in which a lane begins, as in TownLines (src/town_lines.h)
+
+
+def grows(nodes, roads):
+    """Where a road runs on into a wider piece of itself: r["grow"] = {end: (half its width there, metres until it has its own)}. The new lane opens over the same metres. As grows() in src/town_lines.h."""
+    ends = defaultdict(list)
+    for i, r in enumerate(roads): r["grow"] = {}; ends[r["n0"]].append((i, 0)); ends[r["n1"]].append((i, 1))
+    for n, v in ends.items():
+        if len(v) != 2 or nodes[n][3] or v[0][0] == v[1][0]: continue
+        (i, e), (j, f) = sorted(v, key=lambda q: roads[q[0]]["hw"]); a, b = roads[i], roads[j]
+        if b["hw"] - a["hw"] < .3 or bool(a["b"]) != bool(b["b"]) or any(r["bridge"] or r["tunnel"] or r["ring"] or r.get("dip") for r in (a, b)): continue
+        m = OPEN * (1.8 if b["rank"] < 2 else 1)
+        if LineString(b["p"]).length < 30 < LineString(a["p"]).length: a["grow"][e] = (b["hw"], m)  # no room in so short a piece: before it then
+        else: b["grow"][f] = (a["hw"], m)
+    for r in roads:
+        L = LineString(r["p"]).length; r["grow"] = {e: (w, min(m, L * (.48 if len(r["grow"]) > 1 else .9))) for e, (w, m) in r["grow"].items()}
+
+
+def strip(r, d, **how):
+    """The ground a road takes, and d metres more to each side."""
+    l = LineString(r["p"]); g = r.get("grow")
+    if not g: return l.buffer(r["hw"] + d, **how)
+    L = l.length; a, b = g[0][1] if 0 in g else 0, L - g[1][1] if 1 in g else L; o = []
+    if b - a > .1: o.append(shapely.ops.substring(l, a, b).buffer(r["hw"] + d, **{**how, "cap_style": 2}))
+    if len(g) < 2 and how.get("cap_style") != 2: o.append(Point(l.coords[0 if 1 in g else -1]).buffer(r["hw"] + d, quad_segs=how.get("quad_segs", 6)))
+    for e, (w, m) in g.items():
+        left, right = [], []; n = max(4, int(m / 2.5))
+        for k in range(n + 1):
+            x = m * k / n; at = L - x if e else x; t = k / n; h = w + (r["hw"] - w) * t * t * (3 - 2 * t) + d
+            p, u, v = l.interpolate(at), l.interpolate(max(0, at - 2)), l.interpolate(min(L, at + 2)); q = math.dist((u.x, u.y), (v.x, v.y)) or 1; nx, nz = -(v.y - u.y) / q * h, (v.x - u.x) / q * h
+            left.append((p.x + nx, p.y + nz)); right.append((p.x - nx, p.y - nz))
+        o.append(shapely.Polygon(left + right[::-1]).buffer(.02))
+    return unary_union(o)
+
+
 def offsets(r, back):  # as in TownRoad::lane()
     n = r["b"] if back else r["f"]
+    if r["b"] and r["f"] != r["b"]:  # the middle line lies off the middle of the asphalt then
+        w = min(3.5, (2 * r["hw"] - abs(r["mid"]) - .5) / (r["f"] + r["b"])); o = (r["b"] - r["f"]) / 2 * w * (-1 if back else 1); return [o + abs(r["mid"]) / 2 + w * (i + .5) for i in range(n)]
     if not r["b"]: w = min(3.5, 2 * r["hw"] / max(1, n)); return [w * (i - (n - 1) / 2) for i in range(n)]
     m = abs(r["mid"]) / 2; w = min(3.5, (r["hw"] - m - .25) / max(1, n)); return [m + w * (i + .5) + (.1 if r["rank"] < 5 else 0) for i in range(n)]
 

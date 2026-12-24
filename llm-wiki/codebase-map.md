@@ -145,6 +145,8 @@ Trust the files over this table when they disagree.
 | `tools/city_rail.py` | heights of the railway tracks, their banks, bridges and crossings, used by the baker |
 | `tools/city_under.py` | streets mapped as tunnels under a track: the cut they go down in, used by the baker |
 | `tools/city_roads.py` | widths, lanes, medians and islands out of a city's own outline of the asphalt, used by the baker |
+| `tools/city_cross.py` | lanes at crossings: cuts the approach to a signal off as a road of its own with the lane to turn left from, puts in what was read off photographs, signals only the city lists; used by the baker |
+| `tools/city_aerial.py` | lays the city's aerial photographs beside pictures of the game from above ("top" in `linux/window.inc`), and compares the readings with the pack |
 | `tools/city_bus.py` | bus lines and their stops from an open transit schedule (GTFS), used by the baker |
 | `tools/city_places.py` | businesses from Overture Maps that OpenStreetMap lacks, used by the baker |
 | `tools/city_fronts.py` | cuts a house of its own, as wide and high as it says, out of the block for every described front |
@@ -161,4 +163,5 @@ Trust the files over this table when they disagree.
 | `tools/city_info.py` | print what a pack holds |
 | `tools/cities/<name>.json` | per-city settings: title, start, districts, palette, words, landmarks |
 | `tools/cities/<name>.courts.json` | tennis and pickleball courts measured on aerial photos: place, direction, colours |
+| `tools/cities/<name>.crossings.json` | lanes, medians and crosswalks of crossings as read off the city's aerial photographs, with the year; places of signals from its open data |
 | `cities/` | baked packs and radio lists the game reads |

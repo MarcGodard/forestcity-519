@@ -55,7 +55,7 @@ struct TownLines {
   float base(int h, int j) const {  // edge j as if the road were alone, to the right of its middle as he drives
     const TownRoad &r = road(h);
     const int n = half[h].n;
-    return !r.back ? r.laneW(n) * (j - n * .5f) : j ? r.lane(j - 1, n) + r.laneW(n) * .5f : gap(h);
+    return !r.back ? r.laneW(n) * (j - n * .5f) : r.skew(h & 1) + (j ? r.lane(j - 1, n) + r.laneW(n) * .5f : gap(h));
   }
   static float length(const TownRoad &r) {
     float L = 0;
@@ -285,12 +285,32 @@ struct TownLines {
       }
     }
   }
+  // By road and end: the metres in which it gets as wide, or as narrow, as what it runs on into. As grows() in tools/city_roads.py lays the asphalt.
+  std::vector<std::array<float, 2>> grow;
+  void grows() {
+    grow.assign(T.road.size(), {0, 0});
+    for (size_t n = 0; n < ends.size(); n++) {
+      if (ends[n].size() != 2 || T.node[n].signal || ends[n][0].first == ends[n][1].first) continue;
+      auto a = ends[n][0], b = ends[n][1];
+      if (T.road[a.first].hw > T.road[b.first].hw) std::swap(a, b);
+      const TownRoad &A = T.road[a.first], &B = T.road[b.first];
+      if (B.hw - A.hw < .3f || !A.back != !B.back || A.bridge() || B.bridge() || A.tunnel() || B.tunnel() || A.ring() || B.ring() || A.dips || B.dips) continue;
+      const auto &c = half[b.first * 2].L < 30 && half[a.first * 2].L > 30 ? a : b;
+      grow[c.first][c.second] = OPEN * (B.rank < 2 ? 1.8f : 1);
+    }
+    for (size_t i = 0; i < grow.size(); i++) {
+      auto &g = grow[i];
+      const float most = half[i * 2].L * (g[0] > 0 && g[1] > 0 ? .48f : .9f);
+      for (float &m : g) m = std::min(m, most);
+    }
+  }
   // Rims: the lines along the kerbs go by the kerbs, whatever the lanes do.
   void rims() {
     for (int a = 0; a < (int)half.size(); a++) {
       const int b = half[a].n ? half[a].next : -1;
       if (b < 0) continue;
-      const float D = std::min(25.f, half[a].L * .5f), E = std::min(25.f, half[b].L * .5f);
+      float D = std::min(25.f, half[a].L * .5f), E = std::min(25.f, half[b].L * .5f);
+      if (const float m = grow[a >> 1][!(a & 1)], q = grow[b >> 1][b & 1]; m > 0 || q > 0) D = m > 0 ? m : .5f, E = q > 0 ? q : .5f;  // as the asphalt does
       vec3 u, v;
       const vec3 p = along(a, half[a].L - D, &u), q = along(b, E, &v);
       half[a].rim[1] = half[b].rim[0] = curve(p + vec3{-u.z, 0, u.x} * (road(a).hw - margin(road(a))), u, q + vec3{-v.z, 0, v.x} * (road(b).hw - margin(road(b))), v);
@@ -450,7 +470,7 @@ struct TownLines {
         const float sg = side ? -1.f : 1.f, edge = r.hw - margin(r);
         float off = edge;
         for (int e : {0, 1})
-          if (const auto &c = half[h].rim[e]; !c.empty() && (e ? L - x : x) < 60) meet(c, o.c[k], o.n[k] * sg, edge, off);
+          if (const auto &c = half[h].rim[e]; !c.empty() && (e ? L - x : x) < 63) meet(c, o.c[k], o.n[k] * sg, edge, off);
         o.rim[side][k] = std::max(off, o.cut[side].back()[k] * sg) * sg;
       }
     }
@@ -567,6 +587,7 @@ struct TownLines {
         across[b >> 1][b & 1] = b & 1 ? -n : n;
       }
     lead();
+    grows();
     rims();
     for (size_t i = 0; i < T.road.size(); i++) draw(i);
   }

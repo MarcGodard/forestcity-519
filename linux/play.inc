@@ -35,6 +35,7 @@
 //   cops  a line for every police car that moves, five times a second (give a span)
 //   officer=ahead,right  one on foot who is after the player    folk  where officers and the people in hospitals are, every second (give a span)
 //   junction  what every car near here waits for, every five seconds (give a span)
+//   turns  from which lanes the cars within 250 m turn at lights, who stands for long, who is hit, and how lights for people on foot are kept (give a span)
 //   squeeze=n  n times: he drives steadily beside a car whose lane is about to end, on Wonderland, Wellington and Oxford in turn; counts how often it touches him (give a span of 9 s for each)
 //   flow  how the traffic within 250 m gets on, every ten seconds and in all (give a span)    snow  what lies under him or his wheels, five times a second (give a span)
 //   kerb=h,m  m before the nearest kerb with h m of ploughed snow on it, square to it    lawn=m  at the edge of so much open grass, facing east
@@ -100,7 +101,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -1172,6 +1173,64 @@ struct Take {
             sum++, cars_ += n_, still += slow, hurt += hit, km += v;
             if (i % 600 == 0 || t + .5f > c.b) fprintf(stderr, "flow t %.0f: %d cars, %.1f m/s, %d held up over 15 s, %d hit; so far %.1f cars at %.2f m/s, held %.2f, hit %.2f; over the line %d, at red %d, past a stop sign %d, stood over 90 s %d, knocked off their lane %d, in each other %zu, over .4 m %d\n", t, n_, v / std::max(1, n_), slow, hit, cars_ / sum, km / std::max(1., cars_), still / sum, hurt / sum, over, red, sign, stood, hits, in.size(), (int)std::count_if(in.begin(), in.end(), [](auto &q) { return q.second > .4f; }));
           }
+        } else if (c.what == "turns") {
+          static struct Seen {
+            uint32_t gen;
+            int lane;
+            float still, foot;  // seconds without moving; since the light for people on foot gave him green again
+            bool hit, late, held, before;
+          } was[Traffic::AG];
+          static int own, none, other, astray, right, on, late, hit, held, went, slow, ran;
+          if (i == (int)(c.a * 60)) memset(was, 0, sizeof was), own = none = other = astray = right = on = late = hit = held = went = slow = ran = 0;
+          for (int k = 0; k < Traffic::AG; k++) {
+            const auto &a = traffic.ag[k];
+            Seen &w = was[k];
+            if (!a.on || len(flat(a.p - hero.p)) > 250) {
+              w.gen = 0;
+              continue;
+            }
+            if (w.gen != a.gen) w = {a.gen, a.plan[0], 0, -1, a.st == Traffic::T_HIT, false, false, false};
+            hit += a.st == Traffic::T_HIT && !w.hit, w.hit = a.st == Traffic::T_HIT;
+            w.still = a.v < .1f && a.halt == Traffic::H_NONE ? w.still + 1 / 60.f : 0;
+            if (w.still > 90 && !w.late) {
+              w.late = true, late++;
+              fprintf(stderr, "turns: %s stands since 90 s at %.0f %.0f, lane %d%s, why %c, foe %d\n", VEH[a.kind].name, a.p.x, a.p.z, a.plan[0], gMap.lane[a.plan[0]].bay ? " in the middle" : "", a.why ? a.why : '-', a.foe);
+            }
+            const Lane &l = gMap.lane[a.plan[0]];
+            const int nx = l.link ? -1 : a.plan[1];
+            const bool before = !l.link && l.len - a.s - traffic.noseOf(a) > .15f;
+            if (w.before && !before && nx >= 0 && a.panic <= 0 && !(a.lights & VL_SIREN))
+              if (const Lane &q = gMap.lane[nx]; gMap.light(q.n0, q.phase, traffic.clock_) == SG_RED) {
+                float ago = 0;  // how long it has been red
+                while (ago < 60 && gMap.light(q.n0, q.phase, traffic.clock_ - ago) == SG_RED) ago += .1f;
+                fprintf(stderr, "turns: %s over the line at %.0f %.0f, red for %.1f s, %.1f m/s, wants %.1f, turn %d, node %d, lane %d%s of %.0f m%s\n", VEH[a.kind].name, a.p.x, a.p.z, ago, a.v, a.want, q.turn, q.n0, a.plan[0], l.bay ? " in the middle" : "", l.len, a.clear > 0 || a.way > 0 ? ", making way for a siren" : inBox(l) ? ", inside the crossing" : "");
+              }
+            w.before = before;
+            if (nx >= 0 && gMap.node[gMap.lane[nx].n0].calm) {
+              const Signal g = gMap.light(gMap.lane[nx].n0, gMap.lane[nx].phase, traffic.clock_);
+              if (g == SG_RED && w.still > 1 && l.len - a.s < 40 && !w.held) held++, w.held = true, w.foot = -1;
+              if (w.held && g == SG_GREEN && w.foot < 0) w.foot = 0;
+              if (w.held && w.foot >= 0 && (w.foot += 1 / 60.f) > 15 && w.still > 10) slow++, w.held = false;
+              if (w.held && w.foot >= 0 && a.v > 2) went++, w.held = false;
+            }
+            if (w.lane != a.plan[0] && l.link && w.lane >= 0 && !gMap.lane[w.lane].link && gMap.node[l.n0].signal && gTown.on) {
+              const Lane &p = gMap.lane[w.lane];
+              const TownRoad &r = gTown.road[p.road];
+              const int d = p.against;
+              bool left = false;  // can anybody turn left there?
+              for (int e : gMap.node[l.n0].in)
+                if (gMap.lane[e].road == p.road)
+                  for (int q : gMap.lane[e].next) left |= gMap.lane[q].turn == -1;
+              const bool mine = p.bay || p.idx < r.left[d], any = r.bay[d] || r.left[d];
+              if (l.turn == -1) (mine ? own : any ? other : none)++;
+              if (l.turn == 0) (mine && left && !gMap.lane[l.next[0]].bay ? astray : on)++;
+              right += l.turn == 1;
+              if (gMap.node[l.n0].calm && gMap.light(l.n0, l.phase, traffic.clock_) == SG_RED && a.s + traffic.noseOf(a) < 3) ran++;
+            }
+            w.lane = a.plan[0];
+          }
+          if (i % 1800 == 0 || t + .02f > c.b)
+            fprintf(stderr, "turns t %.0f: left from the lane for it %d, left beside it %d, left where there is none %d, straight from a turning lane %d, straight %d, right %d; standing over 90 s %d, hit %d; at lights for people on foot: stopped %d, went on %d, too late %d, ran the red %d\n", t, own, other, none, astray, on, right, late, hit, held, went, slow, ran);
         } else if (c.what == "snow") {
           if (i % 12 == 0) {
             const Ground g = W.ground(hero.p.x, hero.p.z, hero.p.y + .5f);
