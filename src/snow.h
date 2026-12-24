@@ -54,11 +54,13 @@ struct Snow {
 
   // surf: what the map says lies there, dry: how that holds in summer, on: it was built there (Ground::id), kg: weight of the vehicle.
   // Friction on winter tyres: wet and salted .6, packed .33, loose .3, ice .13, against .95 dry.
-  static Feel at(float x, float z, int surf, float dry, bool on, float kg) {
+  static Feel at(float x, float z, int surf, float dry, bool on, float kg, float y = 1e9f) {  // y: of the wheel or foot
     Feel f;
     const float now = sat(gEnv.wet);  // it is snowing, or has just stopped: the salt has not worked yet
     const bool soft = surf == SF_GRASS || surf == SF_DIRT;
     f.grip = dry;
+    if (float a; const Underpass *c = gTown.on ? gTown.bore(x, z, &a) : nullptr)
+      if (c->lidded(a) && y < gTown.land(x, z) - 1) return f;
     if (gTown.on && gTown.lidded(x, z)) {  // under a lid it is dry, on top of it as anywhere
       if (!on) return f;
       on = false;

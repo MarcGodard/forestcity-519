@@ -7,6 +7,7 @@ from shapely import STRtree
 
 GRADE, STEP = .015, 4.0      # steepest way up to a bridge, unless a level crossing leaves no room; metres between points
 ROOM, DECK = 4.4, 1.0        # free height below a bridge where no sign tells, and how thick it is
+BEAM = 2.5                   # and no girder is deeper than this below its track
 HALF = 6                     # half a bridge the map does not have
 FAR = 45                     # from a street that dips below the track the ground is the track's; nearer the game builds the bank
 
@@ -68,14 +69,16 @@ class Rails:
                 if d + e < min(limit, o.get(m, (1e9,))[0] - 1e-6): o[m] = (d + e, i); heapq.heappush(h, (d + e, m, i))
         return o
 
-    def profile(s, raw, road):
-        """raw(x, z): the land as surveyed. road(i, x, z): height of road i there."""
+    def profile(s, raw, road, bores=(), levels=None, dug=()):
+        """raw(x, z): the land as surveyed. road(i, x, z): height of road i there. levels: tracks measured near bridges (city_hills.Levels). dug: streets that dip under a bridge."""
         N = len(s.xy); Y = np.asarray(raw(s.xy[:, 0], s.xy[:, 1]), float); find = s.find
         def straight(w): a, b = Y[w["n"][0]], Y[w["n"][-1]]; Y[w["n"]] = np.linspace(a, b, len(w["n"]))
         cut = s.walk([(find(*p), 0.0) for l in [*s.over.values(), s.dip] for p in l], 60)  # the bank of the road above is no hill on the track, and the street that dips no hollow
         for w in s.way:
             v = np.array([n not in cut for n in w["n"]])
             if v.any() and not v.all(): k = np.arange(len(v)); q = np.array(w["n"]); Y[q[~v]] = np.interp(k[~v], k[v], Y[q[v]])
+        for g in bores: g.grade(s, raw); Y[g.on] = g.to
+        m = np.array([levels.at("track", Point(p), 9) for p in s.xy]) if levels and levels.track else np.zeros((N, 2)); known = m[:, 1] > 0; Y[known] = m[known, 0]
         spans = [w for w in s.way if w["bridge"]]
         for w in spans: straight(w)
         pin = {find(x, z): road(i, x, z) for x, z, i in s.level}; pn, pv = np.array(list(pin), int), np.array(list(pin.values()))
@@ -84,9 +87,14 @@ class Rails:
             if len(pn): Y[pn] = pv
             Y = Y * .5 + .5 * np.bincount(a, Y[b], N) / np.maximum(deg, 1)
         if len(pn): Y[pn] = pv
+        for g in bores: Y[g.on] = g.to
+        Y = Y * (1 - m[:, 1]) + m[:, 0] * m[:, 1]
         up = []
         for w in spans:
             straight(w); need = -1e9; w["clear"] = 0.0
+            if s.under[id(w)] and m[w["n"], 1].min() > .9:  # nothing to guess: low bridges and arches keep the height their signs tell, others as far as a beam can be deep
+                free = w["known"].get("free", ROOM); gap = min(float(Y[find(x, z)]) - road(i, x, z) for i, x, z in s.under[id(w)]) if s.under[id(w)][0][0] not in dug else free + DECK
+                deck = max(DECK, gap - free) if free < 3.2 or w["known"].get("kind") == "arch" else min(max(DECK, gap - free), BEAM); w["clear"] = gap - deck; w["known"] = {**w["known"], "deck": round(deck, 2)}; continue
             for i, x, z in s.under[id(w)]:
                 w["clear"] = w["known"].get("free", ROOM)
                 need = max(need, road(i, x, z) + w["clear"] + DECK)
@@ -97,20 +105,22 @@ class Rails:
             for n, (d, _) in s.walk(src, 500).items():
                 v = lift - d * GRADE
                 if n not in hold and n in stay: v = min(v, Y[n] + .06 * stay[n][0])
-                Y[n] = max(Y[n], v)
+                if m[n, 1] < .5: Y[n] = max(Y[n], v)
         s.Y = Y; dip = [(x, z) for l in s.under.values() for _, x, z in l]
         d = STRtree([Point(p) for p in dip]).query_nearest(shapely.points(s.xy), return_distance=True, all_matches=False)[1] if dip else np.full(N, 1e9)
         s.free = d > FAR
         for w in s.way:
             if w["bridge"] or w["tunnel"]: s.free[w["n"]] = False
+        for g in bores: s.free[g.on] = False
 
     def over_y(s, i): return max(float(s.Y[s.find(*p)]) for p in s.over[i])
 
-    def lay(s, at):
-        """Heights above the finished ground. at(x, z): the ground."""
+    def lay(s, at, bores=()):
+        """Heights above the finished ground, below it in a bore. at(x, z): the ground."""
         g = np.asarray(at(s.xy[:, 0], s.xy[:, 1]), float); h = s.Y - g; print(f"  {len(s.way)} tracks, {len(s.level)} level crossings, {sum(bool(v) for v in s.under.values())} bridges over streets, {len(s.over)} below; highest bank {h.max():.1f} m, buried {np.mean(h < -.5):.1%}")
         s.h = np.where(h < .03, 0, h)
         for x, z, _ in s.level: s.h[s.find(x, z)] = 0
+        for q in bores: s.h = q.track(s.xy, s.h, g)
 
     def crossings(s, roads):
         """Where a road crosses one track or several side by side: (x, z, its direction, metres from the first track to the last, half its width)"""
@@ -127,7 +137,7 @@ class Rails:
     def tracks(s, inside):
         """What the game reads of each: flags (1 bridge), metres free below it, what is known of its look, points with their heights above the ground"""
         for w in s.way:
-            if w["tunnel"]: continue
+            if w["tunnel"] and not w.get("bore"): continue
             p = [(s.xy[n][0], float(s.h[n]), s.xy[n][1]) for n in w["n"]]; keep = [inside(q[0], q[2]) for q in p]
             if w["bridge"] or all(keep): run = [p] if all(keep) else []
             else:

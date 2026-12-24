@@ -5,7 +5,100 @@
     for (const Underpass &c : gTown.cuts)
       if (c.hi.x > t.x0 && c.hi.y > t.z0 && c.lo.x < t.x0 + Town::T && c.lo.y < t.z0 + Town::T) townCut(t, c, fine);
   }
+  // The tracks below a street: the walls of the cutting, the floor under the lid, its underside and the wall over each mouth. The land goes on over it, see underpass.h.
+  void townBore(const TownTile &t, const Underpass &c, bool fine) {
+    const TownLook &k = gTown.looks[c.look];
+    const Finish WALL = S(k.ink("wall", 0xb4b0a4), M_STONE, .9f, 0, .7f), EDGE = S(k.ink("col", 0xa8a498), M_STONE, .9f, 0, .6f), DARK = S(0x6a675e, M_STONE, .55f, 0, .6f), BAR = S(k.ink("rail", 0x9aa0a0), M_METAL, .6f, 0, .4f);
+    MB m = mb();
+    const float R = c.R, X = R + Underpass::WALL, end = c.s.back();
+    const auto here = [&](float a) {
+      const vec2 q = c.at(a, 0);
+      return q.x >= t.x0 && q.y >= t.z0 && q.x < t.x0 + Town::T && q.y < t.z0 + Town::T;
+    };
+    const auto land = [&](float a, float o) {
+      const vec2 q = c.at(a, o);
+      return gTown.land(q.x, q.y);
+    };
+    const auto pt = [&](float a, float o, float y) {
+      const vec2 q = c.at(a, o);
+      return vec3{q.x, y, q.y};
+    };
+    const auto face = [&](vec3 a, vec3 b, vec3 d, vec3 e, vec3 want) { dot(cross(b - a, d - a), want) + dot(cross(d - a, e - a), want) > 0 ? m.quad(a, b, d, e) : m.quad(b, a, e, d); };
+    const auto low = [&](float a) {  // underside of the lid
+      float y = 1e9f;
+      for (float o = -R; o <= R + .1f; o += R / 4) y = std::min(y, land(a, o));
+      return y - Underpass::LID;
+    };
+    const auto floor_ = [&](float a, float o) { return lerp(land(a, o), c.deep(a), c.lidded(a) ? 1 : c.share(a)); };
+    const auto rail = [&](vec3 a, vec3 b, float h) {
+      const vec3 u{0, h, 0};
+      m.st = BAR;
+      m.cyl(a + u, b + u, .035f, .035f, fine ? 6 : 3, false);
+      if (!fine) return;
+      for (float f : {.12f, .56f}) m.cyl(a + u * f, b + u * f, .025f, .025f, 4, false);
+      for (int i = 0, n = std::max(1, (int)roundf(len(b - a) / 2)); i < n; i++) m.cyl(lerp(a, b, (i + .5f) / n), lerp(a, b, (i + .5f) / n) + u, .035f, .035f, 5, false);
+    };
+    std::vector<float> cut{0, c.l0, c.l1, end};
+    for (float a = 4; a < end - 1; a += 4)
+      if (fabsf(a - c.l0) > .5f && fabsf(a - c.l1) > .5f) cut.push_back(a);
+    std::sort(cut.begin(), cut.end());
+    for (size_t i = 1; i < cut.size(); i++) {
+      const float a = cut[i - 1], b = cut[i], mid = (a + b) * .5f;
+      if (!here(mid) || b - a < .01f) continue;
+      const bool in = c.lidded(mid);
+      const vec3 A = pt(a, 0, 0), D = pt(b, 0, 0) - A, side = norm(vec3{-D.z, 0, D.x});
+      const float yaw = atan2f(D.z, D.x), L = len(D);
+      for (float s : {-1.f, 1.f}) {
+        const float ga = land(a, s * R), gb = land(b, s * R), fa = in ? c.deep(a) : floor_(a, s * (R - .01f)), fb = in ? c.deep(b) : floor_(b, s * (R - .01f));
+        if (!in && std::max(ga - fa, gb - fb) < .3f) {  // no wall: the bed of the track lies as high as the land or higher
+          m.st = S(0x5a5852, M_ROCK, .95f, 0, .5f);
+          face(pt(a, s * R, std::min(fa, ga) - .3f), pt(b, s * R, std::min(fb, gb) - .3f), pt(b, s * R, fb), pt(a, s * R, fa), side * s);
+          continue;
+        }
+        const float ta = in ? low(a) + .05f : ga + CURB + .25f, tb = in ? low(b) + .05f : gb + CURB + .25f;
+        const bool railed = !in && std::max(ga - fa, gb - fb) > .9f;
+        m.st = in ? DARK : WALL;
+        face(pt(a, s * R, fa - .3f), pt(b, s * R, fb - .3f), pt(b, s * R, tb), pt(a, s * R, ta), side * -s);
+        if (!in) {
+          face(pt(a, s * X, ga - .3f), pt(b, s * X, gb - .3f), pt(b, s * X, tb), pt(a, s * X, ta), side * s);
+          face(pt(a, s * R, ta), pt(b, s * R, tb), pt(b, s * X, tb), pt(a, s * X, ta), {0, 1, 0});
+          if (railed) rail(pt(a, s * (R + .15f), ta), pt(b, s * (R + .15f), tb), 1.1f);
+        }
+        const float top = std::max(ta, tb) + (railed ? 1.1f : 0);  // else he steps over it
+        if (fine) solid(SOL_BOX, pt(mid, s * (R + .15f), 0), {L * .5f + .06f, 0, .15f}, yaw, std::min(fa, fb) - .5f, top, top, SF_CONCRETE);
+      }
+      if (!in) continue;
+      m.st = S(0x5a5852, M_ROCK, .95f, 0, .2f);  // .2: no snow falls there, see renderer.h
+      face(pt(a, -R, c.deep(a)), pt(b, -R, c.deep(b)), pt(b, R, c.deep(b)), pt(a, R, c.deep(a)), {0, 1, 0});
+      const float ua = low(a), ub = low(b);
+      m.st = DARK;
+      face(pt(a, -X, ua), pt(b, -X, ub), pt(b, X, ub), pt(a, X, ua), {0, -1, 0});
+      if (fine) solid(SOL_BOX, pt(mid, 0, 0), {L * .5f + .02f, 0, X}, yaw, std::min(ua, ub), std::min(ua, ub) + .4f, std::min(ua, ub) + .4f, SF_CONCRETE);  // its top stays below the street
+    }
+    for (int e = 0; e < 2; e++) {  // over the two mouths
+      const float a = e ? c.l1 : c.l0, s = e ? 1.f : -1.f;
+      if (!here(a)) continue;
+      const vec3 out = norm(pt(a + s, 0, 0) - pt(a, 0, 0));
+      const float y0 = low(a) - .15f;
+      const int n = std::max(1, (int)ceilf(2 * X / 3));
+      for (int i = 0; i < n; i++) {
+        const float o0 = lerp(-X, X, (float)i / n), o1 = lerp(-X, X, (i + 1.f) / n), t0 = land(a, o0) + CURB + .35f, t1 = land(a, o1) + CURB + .35f;
+        const vec3 w = out * .35f, u0 = pt(a, o0, 0), u1 = pt(a, o1, 0), Y{0, 1, 0};
+        m.st = EDGE;
+        face(u0 + Y * y0, u1 + Y * y0, u1 + Y * t1, u0 + Y * t0, out);
+        face(u0 - w + Y * y0, u1 - w + Y * y0, u1 - w + Y * t1, u0 - w + Y * t0, out * -1.f);
+        face(u0 + Y * t0, u1 + Y * t1, u1 - w + Y * t1, u0 - w + Y * t0, Y);
+        face(u0 + Y * y0, u1 + Y * y0, u1 - w + Y * y0, u0 - w + Y * y0, Y * -1.f);
+        const vec3 p0 = u0 - w * .5f + Y * t0, e = u1 - w * .5f + Y * t1 - p0;  // a tall fence of dark pickets
+        m.st = BAR;
+        for (float h : {.15f, 1.35f}) m.cyl(p0 + Y * h, p0 + e + Y * h, .025f, .025f, 4, false);
+        for (int j = 0, k = fine ? (int)roundf(len(e) / .16f) : 0; j < k; j++) m.cyl(p0 + e * ((j + .5f) / k), p0 + e * ((j + .5f) / k) + Y * 1.6f, j % 16 ? .011f : .03f, j % 16 ? .011f : .03f, 3, false);
+        if (fine) solid(SOL_BOX, (u0 + u1) * .5f - w * .5f, {.18f, 0, (o1 - o0) * .5f + .02f}, atan2f(out.z, out.x), y0, std::max(t0, t1) + 1.6f, std::max(t0, t1) + 1.6f, SF_CONCRETE);
+      }
+    }
+  }
   void townCut(const TownTile &t, const Underpass &c, bool fine) {
+    if (c.rail) return townBore(t, c, fine);
     const TownLook &k = gTown.looks[c.look];
     const Finish WALL = S(k.ink("wall", 0xb4b0a4), M_STONE, .9f, 0, .7f), PAINT = S(k.ink("paint", 0xcfc6a0), M_STONE, .55f, 0, .8f), EDGE = S(k.ink("col", 0x8a867a), M_STONE, .9f, 0, .6f), BAR = S(0xb8bcbc, M_METAL, .5f, 0, .4f),
                  DARK = S(0x6a675e, M_STONE, .55f, 0, .6f), TOPRAIL = S(k.ink("rail", 0x9aa0a0), M_METAL, .6f, 0, .4f);
@@ -82,6 +175,7 @@
         if (std::max(ha, hb) > .12f) block(a, b, s * (R + .125f), .125f, std::min(ra, rb) - .3f, std::max(ua, ub) + (tall ? .8f : 0));
       }
     }
+    if (c.l1 - c.l0 < 1) return;  // the tracks cross on a bridge, see townRailBridge()
     // the lid
     std::vector<float> lid{c.l0, c.l1};
     for (float a = c.l0 + 4; a < c.l1 - 1; a += 4) lid.push_back(a);

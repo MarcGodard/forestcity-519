@@ -132,7 +132,7 @@
   }
   static const char *face(int k) {
     const char *f[] = {F_COND, F_FUTURA, F_IMPACT, F_ROCK, F_BRUSH, F_COPPER};
-    return f[k];
+    return f[clampi(k, 0, 5)];
   }
 
   inline static std::vector<vec4> tFascia, tShow, tHouse, tInn, tInnUp, tAvName;

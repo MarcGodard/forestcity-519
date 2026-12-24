@@ -255,12 +255,13 @@ struct Town {
       p += sizeof v;
       return v;
     }
-    std::string s() {
-      const int n = g<uint16_t>();
-      std::string r((const char *)p, p + n <= e ? n : 0);
+    std::string s(size_t n) {
+      std::string r((const char *)p, p <= e && n <= size_t(e - p) ? n : 0);
       p += n;
       return r;
     }
+    std::string s() { return s(g<uint16_t>()); }
+    std::string text() { return s(g<uint32_t>()); }  // colours, words, fronts: may pass 64 KB
   };
   static std::vector<uint8_t> inflate_(const uint8_t *z, size_t n, size_t raw) {
     std::vector<uint8_t> o(raw);
@@ -329,7 +330,7 @@ struct Town {
     fclose(f);
     uint32_t h[4] = {};
     if (ok && all.size() > 16) memcpy(h, all.data(), 16);
-    if (memcmp(h, "GRDC", 4) || h[1] != 14 || 16 + (size_t)h[3] > all.size()) {
+    if (memcmp(h, "GRDC", 4) || h[1] != 15 || 16 + (size_t)h[3] > all.size()) {
       fprintf(stderr, "%s is no city this version can read\n", path.c_str());
       return false;
     }
@@ -342,7 +343,7 @@ struct Town {
     name = in.s();
     tag = in.s();
     credit = in.s();
-    look = "\n" + in.s();
+    look = "\n" + in.text();
     looks.clear();
     for (int n = in.g<uint16_t>(); n > 0; n--) looks.emplace_back(in.s());
     if (looks.empty()) looks.emplace_back();
@@ -492,7 +493,7 @@ struct Town {
         Underpass u;
         const std::vector<float> l = k.nums("lid"), o = k.nums("over");
         if (l.size() < 2) continue;
-        u.look = q.look, u.R = k.num("half", 7), u.W = u.R + Underpass::WALK, u.l0 = l[0], u.l1 = l[1];
+        u.look = q.look, u.rail = k.has("bore"), u.fade = k.num("fade", 14), u.R = k.num("half", 7), u.W = u.R + (u.rail ? 0 : Underpass::WALK), u.l0 = l[0], u.l1 = l[1];
         for (size_t i = 0; i + 1 < o.size(); i += 2) u.over.push_back({o[i], o[i + 1]});
         u.make(k.nums("axis"));
         if (u.p.size() > 2) cuts.push_back(std::move(u));
@@ -503,7 +504,7 @@ struct Town {
           const vec3 e = flat(r.p[k] - r.p[k - 1]);
           const float L = std::max(.01f, len(e));
           for (float t = 0; t < L; t += 2)
-            if (float a, o; c.find(r.p[k - 1].x + e.x * t / L, r.p[k - 1].z + e.z * t / L, a, o) && c.zone(o) == Underpass::ROAD) {
+            if (float a, o; !c.rail && c.find(r.p[k - 1].x + e.x * t / L, r.p[k - 1].z + e.z * t / L, a, o) && c.zone(o) == Underpass::ROAD) {
               vec2 n;
               c.at(a, 0, &n);
               (fabsf(e.x * n.x + e.z * n.y) > .5f * L ? r.atop : r.dips) = true;
@@ -611,12 +612,26 @@ struct Town {
   }
   float sunk(float x, float z, vec2 *slope = nullptr) const {
     const Underpass *c = cutAt(x, z);
-    return c ? c->sunk(x, z, slope) : 0;
+    if (!c || !c->rail) return c ? c->sunk(x, z, slope) : 0;
+    float a, o;
+    size_t i;
+    if (!c->find(x, z, a, o, &i) || fabsf(o) >= c->R || c->lidded(a)) return 0;
+    vec2 g;
+    const float k = c->share(a), deep = land(x, z, &g) - c->deep(a), end = c->s.back(), dk = k <= 0 || k >= 1 ? 0 : (a < end * .5f ? 1 : -1) / c->fade;
+    if (slope) *slope = g * k + vec2{c->n[i].y, -c->n[i].x} * (deep * dk - (c->d[i + 1] - c->d[i]) / (c->s[i + 1] - c->s[i]) * k);
+    return deep * k;
+  }
+  const Underpass *bore(float x, float z, float *along = nullptr) const {  // the cutting of a railway, also below its lid
+    float a, o;
+    const Underpass *c = cutAt(x, z);
+    if (!c || !c->rail || !c->find(x, z, a, o) || fabsf(o) >= c->R) return nullptr;
+    if (along) *along = a;
+    return c;
   }
   bool lidded(float x, float z) const {  // under one of them, or on top of it
     float a, o;
     const Underpass *c = cutAt(x, z);
-    return c && c->find(x, z, a, o) && fabsf(o) < c->W && c->lidded(a);
+    return c && !c->rail && c->find(x, z, a, o) && fabsf(o) < c->W && c->lidded(a);
   }
   float lift(float x, float z, vec2 *slope = nullptr) const {  // the ground: the land, or the bottom of a cut
     const float y = land(x, z, slope);
@@ -906,6 +921,12 @@ struct Town {
   float height(float x, float z, float y = 1e9f, TownClass *what = nullptr, vec3 *n = nullptr) const {
     vec2 s;
     const float H = lift(x, z, &s);
+    if (float a; y < H - .9f && !dug.empty())  // on the tracks below a street
+      if (const Underpass *c = bore(x, z, &a); c && c->lidded(a)) {
+        if (what) *what = TC_GRAVEL;
+        if (n) *n = {0, 1, 0};
+        return c->deep(a);
+      }
     float up = CURB;
     TownClass k = TC_GRASS;
     bool wet = false;

@@ -9,7 +9,7 @@
   // bg fg trim font awn base say   board, letters, woodwork, type, awning, ground floor, what is on the board        w  how wide it is, kept unless what is left beside it is too narrow for a shop
   // in          metres of bare wall beside the upper windows, for each row from below: "0,1.4"          dorm  how many dormers in the mansard
   // shut wawn   colour of shutters beside the upper windows, of awnings over them
-  // The ground floor and the sign have keys of their own: kit_ground.inc
+  // The ground floor and the sign have keys of their own: kit_ground.inc. Ornament, stairs, flags and the like: kit_parts.inc
   void knownWindow(MB &m, const std::string &kind, float x, float y, float w, float h, const TownLook &k, int cell, bool fine) {
     const unsigned trim = k.ink("trim", 0xd8ccb4), frame = k.ink("frame", 0x2a2a2c);
     const bool arched = kind == "arch", seg = kind == "seg";
@@ -29,7 +29,13 @@
     if (k.has("wawn")) {
       m.st = S(k.ink("wawn", 0), M_CLOTH, .9f);
       const float p = a - .15f, q = b + .15f, t = up + .15f, u_ = up - .5f, d = .75f;
-      m.quad({p, u_, d}, {q, u_, d}, {q, t, .03f}, {p, t, .03f}), m.quad({q, u_, d}, {p, u_, d}, {p, t, .03f}, {q, t, .03f});
+      m.quad({q, u_, d}, {p, u_, d}, {p, t, .03f}, {q, t, .03f});
+      for (int i = 0, n = fine && k.has("wstripe") ? std::max(4, (int)(w / .18f)) : 1; i < n; i++) {
+        const float e = lerp(p, q, (float)i / n), g = lerp(p, q, (i + 1.f) / n);
+        m.st = S(i & 1 ? k.ink("wstripe", 0) : k.ink("wawn", 0), M_CLOTH, .9f);
+        m.quad({e, u_, d}, {g, u_, d}, {g, t, .03f}, {e, t, .03f});
+      }
+      m.st = S(k.ink("wawn", 0), M_CLOTH, .9f);
       m.quad({p, u_ - .14f, d}, {q, u_ - .14f, d}, {q, u_, d}, {p, u_, d});
     }
     if (!fine) return;
@@ -73,6 +79,7 @@
       if (!e) break;
       p = e + 1;
     }
+    std::vector<Pane_> win;
     const float dens = k.has("all") ? w / std::max(1.f, k.num("w", w)) : 1;
     const float pil = k.has("pil") ? .5f : 0, rim = pil + .25f, F = std::min(k.num("row", 3.9f), (total - head - G) / std::max<size_t>(1, rows.size()));  // lower than its neighbours: bare wall over it
     for (size_t r = 0; r < rows.size(); r++) {
@@ -91,6 +98,7 @@
       if (kind == "none" || wide < .3f) continue;
       for (int i = 0, g = 0, left = part[0]; i < n; i++, left--) {
         if (gap > 0 && !left) left = part[++g];
+        win.push_back({(int)r, i, edge + (i + .5f + (gap > 0 ? g * gap : 0)) * pitch, y + (F - high) * .52f, wide, high, kind == "arch"});
         knownWindow(m, kind, edge + (i + .5f + (gap > 0 ? g * gap : 0)) * pitch, y + (F - high) * .52f, wide, high, k, (seed * 13 + (int)r * 31 + i) % 600, fine);
       }
     }
@@ -103,6 +111,7 @@
       m.st = S(k.ink("pil", 0), k.is("mat", "stone") ? M_STONE : M_BRICK, .85f, 0, .5f);
       for (float x : {0.f, w - pil}) m.bbox({x + .02f, G, 0}, {x + pil - .02f, top - .3f, .14f}, 16 | 4);
     }
+    frontParts(m, k, w, G, total, top, win, fine);
     if (corn == "none") {
       m.st = S(cor, M_PLAIN, .7f);
       m.bbox({.03f, top, -.33f}, {w - .03f, top + .1f, .1f}, 0);

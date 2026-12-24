@@ -12,7 +12,7 @@
         const vec3 d = norm(flat(r.p[std::min(i + 1, n - 1)] - r.p[i ? i - 1 : 0]));
         return vec3{-d.z, 0, d.x};
       };
-      auto flush = [&](vec3 q) { return !r.bridge && q.y < .3f && !gTown.lidded(q.x, q.z) && Town::low(gTown.at(q.x, q.z)); };
+      auto flush = [&](vec3 q) { return !r.bridge && q.y < .3f && !gTown.bore(q.x, q.z) && !gTown.lidded(q.x, q.z) && Town::low(gTown.at(q.x, q.z)); };
       MB m = mb();
       float along = 0;
       for (size_t i = 0; i + 1 < n; along += len(flat(r.p[i + 1] - r.p[i])), i++) {
@@ -20,6 +20,10 @@
         if (mid.x < t.x0 || mid.z < t.z0 || mid.x >= t.x0 + Town::T || mid.z >= t.z0 + Town::T) continue;
         const vec3 na = side(i), nb = side(i + 1);
         const bool level = flush(mid);
+        float along_;
+        const Underpass *bore = gTown.bore(mid.x, mid.z, &along_);
+        const bool dry = bore && bore->lidded(along_);
+        const float par = dry ? .2f : 0;  // no snow falls there, see renderer.h
         auto foot = [&](vec3 q) {  // where the ties lie: on a street nothing sticks out, on a lawn the bed does
           q = gTown.onLand(q);
           q.y += level ? -.13f : r.p[i].y > .3f || r.bridge ? .1f : CURB + .06f;
@@ -40,20 +44,20 @@
           const Finish R = S(0x35353a, M_PLAIN, .9f);
           bar(-1.5f, -GAUGE - .1f, .1f, .16f, R, R), bar(-GAUGE + .12f, GAUGE - .12f, .1f, .16f, R, R), bar(GAUGE + .1f, 1.5f, .1f, .16f, R, R);
         } else if (!r.bridge) {
-          m.st = S(0x7c766e, M_ROCK, .95f);
+          m.st = S(0x7c766e, M_ROCK, .95f, 0, par);
           m.quad(a + na * 1.6f, b + nb * 1.6f, b - nb * 1.6f, a - na * 1.6f);
           const vec3 d{0, -.42f, 0};
           m.quad(a + na * 2.4f + d, b + nb * 2.4f + d, b + nb * 1.6f, a + na * 1.6f);
           m.quad(b - nb * 2.4f + d, a - na * 2.4f + d, a - na * 1.6f, b - nb * 1.6f);
         }
-        const Finish shine = S(0xa8a6a2, M_METAL, .35f, 0, .5f), rust = S(0x5c4234, M_METAL, .8f);
+        const Finish shine = S(0xa8a6a2, M_METAL, .35f, 0, .5f), rust = S(0x5c4234, M_METAL, dry ? .4f : .8f);
         for (float s : {-1.f, 1.f}) fine ? bar(s * GAUGE - .037f, s * GAUGE + .037f, .02f, .17f, shine, rust) : bar(s * GAUGE - .05f, s * GAUGE + .05f, .05f, .17f, rust, rust);
         if (fine && !level) {
           const float yaw = atan2f(b.z - a.z, b.x - a.x);
           for (float s = .6f - fmodf(along, .6f); s < L; s += .6f) {
             MB k = mb();
             k.X = mAt(lerp(a, b, s / L), yaw);
-            k.st = S(((int)((along + s) / .6f) * 7) % 5 ? 0x4a4038 : 0x5e5248, M_WOOD, .95f);
+            k.st = S(((int)((along + s) / .6f) * 7) % 5 ? 0x4a4038 : 0x5e5248, M_WOOD, .95f, 0, par);
             k.bbox({-.11f, -.1f, -1.3f}, {.11f, .035f, 1.3f}, 4);
           }
         }
@@ -67,13 +71,14 @@
     auto in = [&](vec3 q) { return q.x >= t.x0 && q.z >= t.z0 && q.x < t.x0 + Town::T && q.z < t.z0 + Town::T; };
     const TownLook &k = gTown.looks[r.look];
     const std::string kind = k.get("kind", "girder");
+    const float H = k.num("deck", GIRDER);  // from its track down to where there is room to pass
     const bool stone = kind == "slab" || kind == "arch";
     const unsigned col = k.ink("col", 0x4c4a46);
     const Finish F = stone ? S(k.ink(kind == "arch" ? "wall" : "col", 0xa8a08e), M_STONE, .9f, 0, .6f) : S(col, M_METAL, .75f, 0, .35f), R = stone ? F : S(rgb(col) * 1.25f, M_METAL, .8f, 0, .5f);
     const float W = 2.35f, up = stone ? .35f : clampf(k.num("deep", 1.5f) - GIRDER, .25f, 1.3f);
-    const vec3 A = gTown.up(r.p.front()), B = gTown.up(r.p.back());
+    const vec3 A = gTown.onLand(r.p.front()), B = gTown.onLand(r.p.back());
     for (size_t i = 0; i + 1 < r.p.size(); i++) {
-      const vec3 a = gTown.up(r.p[i]), b = gTown.up(r.p[i + 1]), c = (a + b) * .5f, d = b - a;
+      const vec3 a = gTown.onLand(r.p[i]), b = gTown.onLand(r.p[i + 1]), c = (a + b) * .5f, d = b - a;
       if (!in(c)) continue;
       const float L = len(flat(d)), yaw = atan2f(d.z, d.x), tilt = d.y / std::max(.1f, L);
       MB m = mb();
@@ -83,34 +88,34 @@
       for (float s : {-1.f, 1.f}) {
         const float z = s * W;
         m.st = F;
-        m.bbox({-l, -GIRDER, z - (stone ? .2f : .05f)}, {l, up, z + (stone ? .2f : .05f)});
+        m.bbox({-l, -H, z - (stone ? .2f : .05f)}, {l, up, z + (stone ? .2f : .05f)});
         if (!stone) {
           m.st = R;
           m.bbox({-l, up, z - .2f}, {l, up + .06f, z + .2f});
-          m.bbox({-l, -GIRDER - .001f, z - .2f}, {l, -GIRDER + .06f, z + .2f});
+          m.bbox({-l, -H - .001f, z - .2f}, {l, -H + .06f, z + .2f});
           if (fine)
-            for (int j = 0; j < 2; j++) m.bbox({-l + (j + .5f) * l, -GIRDER + .05f, z - .14f}, {-l + (j + .5f) * l + .05f, up, z + .14f}, 12);
+            for (int j = 0; j < 2; j++) m.bbox({-l + (j + .5f) * l, -H + .05f, z - .14f}, {-l + (j + .5f) * l + .05f, up, z + .14f}, 12);
         } else if (fine && kind == "slab") {  // a railing of upright bars
           m.st = S(0x9aa0a4, M_METAL, .5f, 0, .4f);
           m.bbox({-l, up + 1.0f, z - .03f}, {l, up + 1.06f, z + .03f});
           for (float x = -l + .1f; x < l; x += .3f) m.bbox({x - .015f, up, z - .015f}, {x + .015f, up + 1.0f, z + .015f}, 12);
         }
         if (kind == "decktruss") {
-          const float y = -GIRDER - 3.6f;
+          const float y = -H - 3.6f;
           m.st = F;
           m.bbox({-l, y - .15f, z - .15f}, {l, y + .15f, z + .15f});
-          m.cyl({-l, y, z}, {-l, -GIRDER, z}, .1f, .1f, 5, false);
-          m.cyl({-l, i % 2 ? y : -GIRDER, z}, {l, i % 2 ? -GIRDER : y, z}, .09f, .09f, 5, false);
+          m.cyl({-l, y, z}, {-l, -H, z}, .1f, .1f, 5, false);
+          m.cyl({-l, i % 2 ? y : -H, z}, {l, i % 2 ? -H : y, z}, .09f, .09f, 5, false);
           if (s > 0) m.cyl({-l, y, -W}, {-l, y, W}, .08f, .08f, 5, false);
         }
       }
       m.st = F;
       m.bbox({-l, -.55f, -W}, {l, -.02f, W});  // the floor
       if (fine) {
-        solid(SOL_WEDGE, {c.x, 0, c.z}, {l, 0, W + .1f}, yaw + (b.y < a.y ? PI : 0), std::min(a.y, b.y) - GIRDER, std::min(a.y, b.y), std::max(a.y, b.y) + .001f, SF_METAL);
+        solid(SOL_WEDGE, {c.x, 0, c.z}, {l, 0, W + .1f}, yaw + (b.y < a.y ? PI : 0), std::min(a.y, b.y) - H, std::min(a.y, b.y), std::max(a.y, b.y) + .001f, SF_METAL);
         for (float s : {-1.f, 1.f}) {
           const vec3 q = xform(mAt({c.x, 0, c.z}, yaw), {0, 0, s * W});
-          solid(SOL_BOX, q, {l, 0, .1f}, yaw, std::min(a.y, b.y) - GIRDER, std::max(a.y, b.y) + up, std::max(a.y, b.y) + up, SF_METAL);
+          solid(SOL_BOX, q, {l, 0, .1f}, yaw, std::min(a.y, b.y) - H, std::max(a.y, b.y) + up, std::max(a.y, b.y) + up, SF_METAL);
         }
       }
     }
@@ -123,9 +128,9 @@
       const int n = 10;
       for (int i = 0; i < n; i++) {
         const float x0 = -L * .5f + L * i / n, x1 = x0 + L / n;
-        auto y = [&](float x) { return -GIRDER - rise * (1 - sqrtf(std::max(0.f, 1 - 4 * x * x / (L * L)))); };
+        auto y = [&](float x) { return -H - rise * (1 - sqrtf(std::max(0.f, 1 - 4 * x * x / (L * L)))); };
         const float yb = std::min(y(x0), y(x1)) * .5f + std::max(y(x0), y(x1)) * .5f;
-        m.bbox({x0, yb, -W - .2f}, {x1, -GIRDER, W + .2f});
+        m.bbox({x0, yb, -W - .2f}, {x1, -H, W + .2f});
       }
     }
     if (r.low()) lowSigns(t, r, fine);
@@ -135,7 +140,7 @@
         for (float s : {-1.f, 0.f, 1.f})
           if (Town::low(gTown.at(q.p.x + n.x * s * 2 + q.d.x * o, q.p.z + n.z * s * 2 + q.d.z * o))) return;
       const bool wet = gTown.wet(q.p.x, q.p.z);
-      const float g = wet ? gTown.waterAt(q.p.x, q.p.z) - 7 : gTown.lift(q.p) - .6f, y1 = gTown.up(q.p).y - GIRDER;
+      const float g = wet ? gTown.waterAt(q.p.x, q.p.z) - 7 : gTown.lift(q.p) - .6f, y1 = gTown.onLand(q.p).y - H;
       if (y1 - g < 2.2f) return;
       const mat4 X = mAt({q.p.x, 0, q.p.z}, atan2f(q.d.z, q.d.x));
       const Finish P = S(0x9c968a, M_STONE, .9f, 0, .6f);
@@ -146,18 +151,18 @@
   }
   // Talbot Street as it is: a free beam with stripes and the height before either face, which takes the blow, and on the way there a mast whose arm holds three loose boards.
   void lowSigns(const TownTile &t, const Town::Track &r, bool fine) {
-    const vec3 a = gTown.up(r.p.front()), b = gTown.up(r.p.back()), c = gTown.up(r.mid());
+    const vec3 a = gTown.onLand(r.p.front()), b = gTown.onLand(r.p.back()), c = gTown.onLand(r.mid());
     if (c.x < t.x0 || c.z < t.z0 || c.x >= t.x0 + Town::T || c.z >= t.z0 + Town::T) return;
-    const float L = len(flat(b - a)) + 2, yaw = atan2f(b.z - a.z, b.x - a.x);
+    const float H = gTown.looks[r.look].num("deck", GIRDER), L = len(flat(b - a)) + 2, yaw = atan2f(b.z - a.z, b.x - a.x);
     const std::string high = fmt("%.1f M", r.room + .42f);  // what the sign says and what is there differ, as at the real one
     const Finish Y = S(0xe8b818, M_PLAIN, .6f), K = S(0x18181a, M_PLAIN, .7f), G = S(0x8a9094, M_METAL, .5f, 0, .4f), I = S(0x4a3e38, M_METAL, .7f);
     for (float s : {-1.f, 1.f}) {
       const mat4 X = mAt(c, yaw);
       const float z = s * 4.9f;
-      lump(X, {-L * .5f, -GIRDER, z - .15f}, {L * .5f, -GIRDER + .6f, z + .15f}, I, 0);
-      for (float e : {-1.f, 1.f}) lump(X, {e * L * .5f - .15f, -GIRDER - r.room - .4f, z - .15f}, {e * L * .5f + .15f, -GIRDER + .6f, z + .15f}, I);
-      if (fine) solid(SOL_BOX, xform(X, {0, 0, z}), {L * .5f, 0, .15f}, yaw, c.y - GIRDER, c.y - GIRDER + .6f, c.y - GIRDER + .6f, SF_METAL);
-      MB m = on(X, {0, -GIRDER, z + s * .15f}, {0, 0, s});
+      lump(X, {-L * .5f, -H, z - .15f}, {L * .5f, -H + .6f, z + .15f}, I, 0);
+      for (float e : {-1.f, 1.f}) lump(X, {e * L * .5f - .15f, -H - r.room - .4f, z - .15f}, {e * L * .5f + .15f, -H + .6f, z + .15f}, I);
+      if (fine) solid(SOL_BOX, xform(X, {0, 0, z}), {L * .5f, 0, .15f}, yaw, c.y - H, c.y - H + .6f, c.y - H + .6f, SF_METAL);
+      MB m = on(X, {0, -H, z + s * .15f}, {0, 0, s});
       for (int i = 0, n = (int)(L / .3f); i < n; i++) {
         m.st = i % 2 ? Y : K;
         m.quad({-L * .5f + i * .3f, .03f, .02f}, {-L * .5f + (i + 1) * .3f, .03f, .02f}, {-L * .5f + (i + 1) * .3f, .57f, .02f}, {-L * .5f + i * .3f, .57f, .02f});

@@ -89,7 +89,8 @@ class Pack:
         def st():
             nonlocal p
             k = struct.unpack_from("<H", h, p)[0]; p += 2 + k
-        for _ in range(4): st()
+        for _ in range(3): st()
+        k = g("I")[0]; p += k
         for _ in range(g("H")[0]): st()
         k = g("H")[0]; p += 22 * k
         self.lat, self.lon, self.x0, self.z0, self.nx, self.nz, _, _ = g("ddffIIff"); self.at = 16 + z
