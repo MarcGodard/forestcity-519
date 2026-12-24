@@ -934,6 +934,7 @@ struct Front {
         Hud::Fx f = Hud::ol(2, 0x101010, 1);
         f.track = .12f;
         ink.text(FN_CAPS, 17, W_ - 60, H - 36, C(SILVER), std::string("FOREST CITY  /  519  /  ") + (isdigit((unsigned char)*GAME_VERSION) ? "VERSION " : "") + GAME_VERSION, 1, f);
+        if (update.misplaced()) ink.fit(FN_BODY, 19, W_ - 60, H - 64, C(WHITE), Update::MOVE, W_ - 60 - titleX(), 1, Hud::ol(2, 0x101010, 1));
       }
       return;
     }

@@ -78,7 +78,8 @@ Re-check with `git fetch` before relying on these figures.
   `build/dev/`.
 - Windows: `make -f windows/Makefile` with MinGW (Fedora `mingw64-*`), system
   calls in `windows/`. No clips and no real radio there.
-- Packages to hand out, unsigned: `scripts/package-*.sh`, each with its
+- Packages to hand out, unsigned: `scripts/package-*.sh` (Windows setup, Mac disk
+  image, Linux tar.gz, and the zips the updater loads), each with its
   `read-me-*.txt`. Mac on a Mac, Linux on Ubuntu 22.04 with `CXX=clang++`.
 - `.github/workflows/build.yml` compiles Mac and Windows on GitHub's machines and
   writes errors into annotations, which need no login to read.
@@ -146,8 +147,9 @@ as they are ready (branches `people`, `wheel`); the owner tries it, then friends
    none below a minimum score, approved by hand at first. No chat, nobody hurt, no police chase.
    Missing: clips as video on Windows and Mac, a score for cars, video posts in Sitetra (posts
    pictures only today). The terms and privacy pages on the website promise these rules already.
-   With it, also the owner's idea: a made-up photo app on the phone in the game (own name and
-   look, not Instagram's) to watch these clips and like them. Same phone as the ride, delivery
+   With it, also the owner's idea: a made-up photo app on the phone in the game, called
+   Squirrel (chosen by the owner, 2026-12-24, after London's black squirrels: a clip is stashed,
+   the best of the day is the Golden Acorn; own look, not Instagram's) to watch these clips and like them. Same phone as the ride, delivery
    and job apps. To try first: send the recording (`ClipTape`) and let each game replay it,
    instead of a video, which would need a decoder on three systems.
 

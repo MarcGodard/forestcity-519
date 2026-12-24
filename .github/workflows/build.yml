@@ -7,7 +7,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: build
+  group: build-${{ github.ref_name }}
   cancel-in-progress: true
 jobs:
   macos:
@@ -59,6 +59,8 @@ jobs:
           grep -q "^loaded [1-9]" ut.txt || ok=1
           echo "::notice title=updater::$({ grep -v '^ok' ut.txt | tail -60; grep -c '^ok' ut.txt; } | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
           exit $ok
+      - name: The disk image, opened and used as a player would
+        run: bash tools/dmg_test.sh
       - name: Start it as a player would and look at it
         run: |
           set +e  # the reasons are told below
@@ -69,7 +71,7 @@ jobs:
           [ $ok = 0 ] && echo "still running" >> log.txt || { echo "has ended" >> log.txt; cat ~/Library/Logs/DiagnosticReports/*orest* 2>/dev/null | head -c 6000 >> log.txt; }
           echo "::notice title=run::$(tail -60 log.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
           rm -f out/*.png; cp log.txt out/; head -c 200000 stack.txt > out/stack.txt
-          (cd out && git init -q -b ci-out && git add . && git -c user.name=build -c user.email=build@localhost commit -qm "pictures of a test run" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-out)
+          [ "$GITHUB_REF_NAME" != ship ] || (cd out && git init -q -b ci-out && git add . && git -c user.name=build -c user.email=build@localhost commit -qm "pictures of a test run" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-out)
           exit $ok
   linux:  # the oldest system and compiler a release is made with; newer ones forgive more
     runs-on: ubuntu-latest
@@ -84,11 +86,50 @@ jobs:
     container: fedora:43
     timeout-minutes: 60
     steps:
-      - run: dnf -y -q install --setopt=install_weak_deps=False git mingw64-gcc-c++ mingw64-cairo mingw64-freetype mingw64-fontconfig mingw64-zlib mingw64-openssl mingw64-winpthreads-static make findutils zip
+      - run: dnf -y -q install --setopt=install_weak_deps=False git mingw64-gcc-c++ mingw64-cairo mingw64-freetype mingw64-fontconfig mingw64-zlib mingw64-openssl mingw64-winpthreads-static make findutils zip mingw32-nsis
       - uses: actions/checkout@v5
       - name: Compile
         shell: bash
         run: |
-          make -j4 -k -f windows/Makefile 2> err.txt && bash scripts/package-windows.sh && exit 0
-          echo "::error title=windows::$(grep -E 'error|undefined|No rule' err.txt | head -80 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          make -j4 -k -f windows/Makefile 2> err.txt && bash scripts/package-windows.sh 2>> err.txt && bash tools/setup_test.sh 2>> err.txt && exit 0
+          echo "::error title=windows::$({ grep -E 'error|undefined|No rule' err.txt | head -80; tail -5 err.txt; } | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
           exit 1
+      - uses: actions/upload-artifact@v5
+        with:
+          name: setup
+          path: |
+            build/setup-test
+            build/pack/Forest-City-Setup.exe
+          retention-days: 3
+          compression-level: 0
+  windows-try:  # on the real thing
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: setup, path: build}
+      - name: The setup and the updater, with small programs made for the test
+        run: |
+          set +e; export PYTHONUTF8=1; T=build/setup-test
+          python tools/setup_test.py $T > a.txt 2>&1; a=$?
+          mkdir ut; cp $T/fc?.exe $T/dll/*.dll ut/
+          python tools/update_test.py windows ut/fc1.exe ut/fc2.exe "$RUNNER_TEMP/ut" --dlls ut > b.txt 2>&1; b=$?
+          tell() { { grep -v '^ok' $1 | tail -40; grep -c '^ok' $1; } | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}'; }
+          echo "::notice title=setup::$a $(tell a.txt)"; echo "::notice title=updater::$b $(tell b.txt)"
+          [ $a = 0 ] && [ $b = 0 ]
+      - name: The real one, put in and started; without a graphics card it can only say so
+        if: always()
+        shell: pwsh
+        run: |
+          $p = Start-Process build/pack/Forest-City-Setup.exe -ArgumentList /S -PassThru -Wait; $said = "setup ended with $($p.ExitCode)"
+          $g = Start-Process "$env:LOCALAPPDATA/Programs/Forest City/ForestCity.exe" -PassThru; Start-Sleep 40
+          $said += "; game " + $(if ($g.HasExited) { "ended with $($g.ExitCode)" } else { "is up, window: $($g.MainWindowTitle)" })
+          $log = (Get-Content "$env:TEMP/forest-city-log.txt" -Tail 8 -ErrorAction SilentlyContinue) -join ' | '
+          Stop-Process -Id $g.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 2
+          Start-Process "$env:LOCALAPPDATA/Programs/Forest City/Uninstall.exe" -ArgumentList /S -Wait; Start-Sleep 8
+          $left = Test-Path "$env:LOCALAPPDATA/Programs/Forest City"
+          Write-Output "::notice title=real::$said; log: $log; after uninstall the folder is there: $left"
+          if ($p.ExitCode -ne 0 -or $left) { exit 1 }
