@@ -17,8 +17,17 @@ struct Sim {
   float limit = 0, limitT = 0;     // posted here, km/h; 0 unknown
   int veh = -1;
   bool drives(int driver) const { return on && driver == 0; }  // DR_PLAYER
-  // A key is all or nothing, a foot and a pair of hands are not.
-  void feet(VehCtl &k, float v, float dt) {
+  // A key is all or nothing, a foot and a pair of hands are not. Pedals and sticks bring their own feet: only a stick, which is thrown over in no time, still
+  // gets hands, quicker ones. A steering wheel gets nothing: the wheels of the car are where it says.
+  void feet(VehCtl &k, float v, float dt, const Input &in) {
+    if (in.felt()) {
+      if (k.thr != 0) back = k.thr < 0;
+      gas = fabsf(k.thr), brake = k.brk;
+      const float home = k.steer * wheel < 0 || fabsf(k.steer) < fabsf(wheel) ? 1.9f : 1, hands = lerp(6.f, 3.f, sat(fabsf(v) / 28)) * home * dt;
+      wheel = in.rim ? k.steer : wheel + clampf(k.steer - wheel, -hands, hands);
+      k.steer = wheel;
+      return;
+    }
     auto to = [&](float &x, float w, float up, float down) { x = w > x ? std::min(w, x + up * dt) : std::max(w, x - down * dt); };
     if (k.thr != 0) back = k.thr < 0;
     to(gas, fabsf(k.thr), back && v < 1 ? .22f : 2.6f, 6);  // backing up starts at a crawl: out of a parking spot

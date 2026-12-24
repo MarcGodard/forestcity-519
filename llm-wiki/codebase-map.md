@@ -50,7 +50,8 @@ Trust the files over this table when they disagree.
 | `src/live_radio.h` | — | a city's real stations, beside its pack (`cities/<name>.radio`) |
 | `src/audio.h` | 8 | all synthesised sound and the music (≈6,300 lines) |
 | `src/living_sounds.inc` | 8 | goose, hiss, train horn and wheels, inside `struct Foley` |
-| `src/sim.h` | — | driving-realism settings for the player's car |
+| `src/sim.h` | — | driving-realism settings for the player's car; `feet()` eases keys, lets pedals and wheels through |
+| `src/plat_pad.h`, `src/pads.h` | — | controllers: what the platform hands over (`linux/pad.cpp` reads evdev and makes the virtual pad for scripts; `windows/pad.cpp` XInput and raw input, whose reports `windows/pad_hid.h` reads; `src/pad_mac.h` the GameController framework); what each button does by situation, and which button stands for a key in hints (`Pads::caps`, drawn by `Ink::padCap`) |
 | `src/snow.h` | — | winter under the wheels: grip and drag of salted road, packed side street, loose snow and ice; ploughed banks as felt; tracks of traffic and the snowplow |
 | `src/cycling.h` | — | the rider of the player's bicycle: power, tiredness, rolling and air drag, the wind over the streets; the wheels, lean, brakes and falls are `BikeSim` in `crash.h` |
 | `src/crash.h` | 9 | rigid bodies on sprung wheels with a deformable node lattice: driving and crashing |

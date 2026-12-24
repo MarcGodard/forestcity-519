@@ -311,6 +311,15 @@ struct Input {
   bool down[K_COUNT] = {}, hit[K_COUNT] = {}, rel[K_COUNT] = {};
   bool any = false;
   float mx = 0, my = 0, wheel = 0;
+  // Sticks, pedals and wheels, beside the keys. With neither pad nor rim, a steering wheel, in use only the keys count, and all of this is 0.
+  bool pad = false, rim = false;
+  float lx = 0, ly = 0;                                 // left stick -1..1: right, forward
+  float steer = 0;                                      // -1..1, positive right. rim: 1 is full lock
+  float gas = 0, brake = 0, clutch = 0, hand = 0;       // 0..1, pressed
+  float across() const { return pad && lx != 0 ? lx : (down[K_RIGHT] ? 1.f : 0) - (down[K_LEFT] ? 1.f : 0); }
+  float along() const { return pad && ly != 0 ? ly : (down[K_UP] ? 1.f : 0) - (down[K_DOWN] ? 1.f : 0); }
+  bool felt() const { return pad || rim; }
+  void still() { pad = rim = false, lx = ly = steer = gas = brake = clutch = hand = 0; }
 };  // mx, my: mouse travel since the last tick, points; wheel: its notches, up is more
 
 static float gTime = 0;  // world time in seconds; drives water, signs and signals (rewinds during replay)

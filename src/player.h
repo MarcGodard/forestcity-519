@@ -57,12 +57,11 @@ struct Player {
   int nearVeh = -1;  // nearVeh: something he could get into from here, for the HUD. sitD: how long climbing in takes
   int lockNpc = -1, lockCar = -1;
   vec3 aimDir{1, 0, 0}, aimAt, camEye;
-  bool aiming = false, lookBack = false;
+  bool aiming = false, lookBack = false, stickUp = false;  // stickUp: the stick of a pad has been let go since he set out for a car
   GpuMesh gun[WP_N];
   float turn = 0,
         mouseT = 0;  // aimAt: the point being aimed at; camEye: written by the camera; turn: aiming with the keys alone, left and right turn the camera
 
-  static float axis(const Input &in, Key a, Key b) { return (in.down[a] ? 1.f : 0) - (in.down[b] ? 1.f : 0); }
   vec3 base() const { return hero.p + vec3{0, visY, 0}; }
   Skel world(const Skel &l) const { return moved(l, {0, 0, 0}, 0, base() + slide, hero.yaw); }
   void blend(float d) {
@@ -640,7 +639,7 @@ struct Player {
   vec3 guide{0, 0, 0};  // he walks by himself, this way, see deeds.h. Any key of his own ends it
   vec3 wish(const Input &in) const {
     if (dot(guide, guide) > 0) return guide;
-    vec3 c = norm(flat(hero.look)), w = c * axis(in, K_UP, K_DOWN) + vec3{-c.z, 0, c.x} * axis(in, K_RIGHT, K_LEFT);
+    vec3 c = norm(flat(hero.look)), w = c * in.along() + vec3{-c.z, 0, c.x} * in.across();
     float l = len(w);
     return l > 1 ? w / l : w;
   }
@@ -679,8 +678,8 @@ struct Player {
     vec3 w = wish(in);
     arms(in, dt);
     if (hero.mode != PM_FOOT) return;
-    mouseT = in.mx != 0 || in.my != 0 ? 3 : mouseT - dt;
-    turn = aiming && in.down[K_Q] && lockNpc < 0 && lockCar < 0 && mouseT < 0 ? axis(in, K_RIGHT, K_LEFT) : 0;
+    mouseT = in.mx != 0 || in.my != 0 || in.pad ? 3 : mouseT - dt;
+    turn = aiming && in.down[K_Q] && lockNpc < 0 && lockCar < 0 && mouseT < 0 ? in.across() : 0;
     if (turn != 0) {
       vec3 c = norm(flat(hero.look));
       w = c * dot(w, c);
@@ -700,6 +699,7 @@ struct Player {
     windedT -= dt;
     float top = sneaking ? 1.6f : aiming ? 2.3f : sprint ? 7.1f : 4.0f;
     top *= 1 - (sprint ? .12f : .05f) * lawn;
+    if (in.pad && !aiming && !sprint) top *= lerp(.3f, 1.f, sat(wl));  // a stick pushed a little: a stroll
     if (slope.y < .9f) top *= lerp(.55f, 1.f, sat((slope.y - .6f) / .3f));
     actT += dt;
     if (act == A_ROLL) {
@@ -1276,6 +1276,7 @@ struct Player {
     else if (fb && len(b - hero.p) + (twoWheels(c) ? 0 : 1) < len(a - hero.p))
       side = -h;
     target = i;
+    stickUp = false;
     stage = S_WALK;
     stT = 0;
     sitD = twoWheels(c) ? .40f : side == h ? .48f : .74f;  // from the other side he has to slide across
@@ -1398,7 +1399,9 @@ struct Player {
       vec3 in_ = c.right() * -side;
       face = atan2f(in_.z, in_.x);
     }
-    bool cancel = in.hit[K_ENTER] || in.hit[K_UP] || in.hit[K_DOWN] || in.hit[K_LEFT] || in.hit[K_RIGHT] || in.hit[K_OLLIE];
+    const bool push = in.lx != 0 || in.ly != 0;
+    if (!push) stickUp = true;  // a stick still held from the way there is no change of mind
+    bool cancel = in.hit[K_ENTER] || in.hit[K_OLLIE] || (in.pad ? push && stickUp : in.hit[K_UP] || in.hit[K_DOWN] || in.hit[K_LEFT] || in.hit[K_RIGHT]);
     hero.v = c.v;
     if (stage != S_OUT && stage != S_IN && stage != S_WALK && len(c.v) > 4.5f) {
       giveUp();
@@ -1844,29 +1847,28 @@ struct Player {
     if (c.door != 0) c.door = sgn(c.door) * std::max(0.f, fabsf(c.door) - dt * 3.6f);
     const bool two = c.s().cls != VC_CAR, air = !(c.contact[0] || c.contact[1] || c.contact[2] || c.contact[3]);
     VehCtl k;
-    float v = c.speed(), go_ = axis(in, K_UP, K_DOWN);
+    const float v = c.speed(), go_ = in.along(), up = !in.pad ? 0 : c.kind == VK_HELI ? in.gas - in.brake : -in.ly;  // up: the stick is pulled to climb, in a helicopter the triggers do it
+    const bool sticks = !in.felt() || (in.pad && c.kind == VK_HELI);
+    const float gas = sticks ? std::max(0.f, go_) : in.gas, stop = sticks ? std::max(0.f, -go_) : in.brake;
     if (wire <= 0 && !hero.dead) {
-      if (go_ > 0) {
-        if (v < -1.5f)
-          k.brk = 1;
+      if (gas > 0) (v < -1.5f ? k.brk : k.thr) = gas;
+      if (stop > 0) {
+        if (v > 1.2f || gas > 0)
+          k.brk = std::max(k.brk, stop);
         else
-          k.thr = 1;
-      } else if (go_ < 0) {
-        if (v > 1.2f)
-          k.brk = 1;
-        else
-          k.thr = -1;
+          k.thr = -stop;
       }
     } else
       k.hand = true;
-    k.steer = axis(in, K_RIGHT, K_LEFT);
-    k.hand |= in.down[K_OLLIE];
+    k.steer = in.felt() ? in.steer : in.across();
+    k.direct = in.rim;
+    k.hand |= in.down[K_OLLIE] || in.hand > .3f;
     k.jump = in.down[K_OLLIE];
     k.horn = in.down[K_HORN] && !c.wails();
     if (in.hit[K_HORN] && c.wails()) c.siren = !c.siren;
     if (k.horn && in.hit[K_HORN]) gEvents.push(EV_HORN, c.p, 1, c.id, 0);
     if (flies(c.kind)) k.hand = k.jump = false;
-    k.lean = flies(c.kind) ? (float)in.down[K_OLLIE] - (float)in.down[K_MANUAL] : two ? (in.down[K_MANUAL] || in.down[K_X] ? 1.f : air ? -go_ : 0) : 0;
+    k.lean = flies(c.kind) ? clampf((float)in.down[K_OLLIE] - (float)in.down[K_MANUAL] + up, -1, 1) : two ? (in.down[K_MANUAL] || in.down[K_X] ? 1.f : air ? -go_ : 0) : 0;
     if (in.hit[K_RESET] && len(c.v) < 3 && c.up().y < .7f) {
       vec3 f = flat(c.fwd());
       if (len(f) < .1f) f = {1, 0, 0};
@@ -1890,9 +1892,11 @@ struct Player {
       }
       c.lights = (c.lights & ~(VL_LEFT | VL_RIGHT)) | sim.blink;
       if (sim.on && sim.manual && !flies(c.kind)) sim.shift += (in.hit[K_MANUAL] ? 1 : 0) - (in.hit[K_X] ? 1 : 0);
-      if (sim.on && !flies(c.kind)) sim.feet(k, v, dt);
+      if (sim.on && !flies(c.kind)) sim.feet(k, v, dt, in);
       if (flies(c.kind) && sinceMode < 14)
-        gDash.hint(c.kind == VK_HELI ? "SPACE climbs, SHIFT sinks. W and S tilt it forward and back, A and D turn. Let the rotor get up to speed first."
+        gDash.hint(pads.on ? c.kind == VK_HELI ? "The right trigger climbs, the left one sinks. The left stick tilts it and turns. Let the rotor get up to speed first."
+                                               : "The right trigger opens the throttle, the left one closes it and brakes. Above 100 km/h pull the left stick back to climb; to the side it banks."
+                   : c.kind == VK_HELI ? "SPACE climbs, SHIFT sinks. W and S tilt it forward and back, A and D turn. Let the rotor get up to speed first."
                                      : "W opens the throttle, S closes it and brakes. Above 100 km/h pull up with SPACE; SHIFT pushes the nose down, A and D bank.", .2f);
     }
     c.in = two ? bikeCtl(in, c) : k;

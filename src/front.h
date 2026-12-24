@@ -83,6 +83,7 @@ struct Front {
   void point(float x, float y) {
     vec2 q{x * ink.H * ink.pw / std::max(1, ink.ph), y * ink.H};
     if (len(q - mouse) > .3f) {
+      if (mouse.x >= 0) pads.mouse(len(q - mouse));
       mouse = q;
       moved = true;
     }
@@ -383,7 +384,13 @@ struct Front {
         chart.look = {hero.p.x, hero.p.z};
         chart.cur = {ink.W * .5f, ink.H * .5f};
       }
-      vec2 m{(float)(in.down[K_RIGHT] - in.down[K_LEFT]), (float)(in.down[K_DOWN] - in.down[K_UP])};
+      vec2 m{in.across(), -in.along()};
+      if (in.pad) {  // the stick moves the land under a cursor in the middle, up and down on the cross send it to the switches of the legend
+        m = {in.lx, -in.ly};
+        if (len(m) > 0 || dx || in.down[K_ACT] || in.down[K_Q] || in.hit[K_RESET]) chart.pick = 0;
+        if (dy) chart.next(dy), tick_();
+        chart.cur = chart.picked();
+      }
       int s = chart.steer(dt, m, (float)(in.down[K_ACT] - in.down[K_Q]), wh, mouse, mv, press, ck, in.hit[K_OK] || in.hit[K_OLLIE]);
       if (s) snd.play(SX_CLICK, .5f, 0, s == 1 ? 1.2f : .8f);
       chart.rowAt(chart.cur) ? void(estate.aim = {}) : estate.point(chart.view().back(chart.cur), chart.mag);
@@ -544,6 +551,8 @@ struct Front {
     if (page == ONLINE && account.open()) {  // typed keys go straight there
       if (ck && at >= 300) account.click(at - 300);
       if (ck && at == 99) account.back(), tick_(1.3f);
+      if (pads.on)  // letters need a keyboard, everything else goes with a pad too
+        if (const int k = in.hit[K_PAUSE] ? 53 : in.hit[K_OK] ? 36 : dy > 0 ? 125 : dy < 0 ? 126 : 0) account.key(k, true, nullptr), account.key(k, false, nullptr), tick_(1.3f);
       opt = 0;
       return NOTHING;
     }
@@ -824,6 +833,7 @@ struct Front {
   void draw(const Snap &s, float dt) {
     const float W_ = ink.W, H = ink.H;
     spots.clear();
+    if (pads.saidT > 0 || *platPadNote()) ink.fit(FN_BODY, 16, W_ - 30, 22, C(Ink::PAPER, .9f), pads.saidT > 0 ? pads.said : platPadNote(), W_ * .8f, 1, Hud::ol(1.6f));
     if (page == CHART) {
       mapNeeds(settle);
       chart.leave = settle ? "Keep the flat" : "Back";

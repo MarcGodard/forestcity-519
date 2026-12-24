@@ -367,6 +367,24 @@ struct Game {
     }
     net.sky();
   }
+  // ---- a pad ----
+  Pads::Where doing() const {
+    Pads::Where w;
+    w.ctx = mode == TITLE || mode == PAUSE ? front.page == Front::CHART ? Pads::CHART : Pads::MENU : mode == REPLAY ? (int)Pads::TAPE : casino.at >= 0 ? (int)Pads::CASINO : Hud::guide(hero.mode, hero.veh);
+    if (w.ctx == Pads::BOARD) w.air = sk8.st == SK_AIR, w.loose = sk8.st != SK_GROUND || sk8.manual, w.bumper = sk8.tow >= 0 || sk8.towCan >= 0;
+    if (hero.veh < 0) return w;
+    if (w.ctx == Pads::BMX || w.ctx == Pads::MOTO) w.air = gBikes[hero.veh].mode == BM_AIR || gBikes[hero.veh].mode == BM_QUARTER, w.loose = gBikes[hero.veh].mode != BM_ROLL || gBikes[hero.veh].man;
+    w.plane = cars.v[hero.veh].kind == VK_PLANE;
+    return w;
+  }
+  // Before every picture: reads the pad into in, and the keys it holds into want. True when it was touched.
+  bool feed(bool *want, float dt, bool here) {
+    bool lost = false;
+    const bool touched = pads.step(in, want, dt, doing(), here, &lost);
+    if (lost && mode == PLAY) mode = PAUSE, front.openPause();
+    if (pads.saidT > 0 && mode == PLAY) gDash.hint(pads.said, pads.saidT), pads.saidT = 0;
+    return touched;
+  }
   // Keys that act on the game itself. Returns false when nothing below should see this frame's presses.
   void menu(float dt) {
     auto pressed = [&](Key k) {
@@ -513,6 +531,7 @@ struct Game {
     if (mode == REPLAY || mode == PAUSE) memset(in.hit, 0, sizeof in.hit), in.wheel = 0;
     in.any = false;
     in.mx = in.my = 0;
+    pads.at = doing();  // a menu may have closed since: the hints are for what is on the screen now
     if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
     edge.stream(v.eye);
     return v;
@@ -594,8 +613,9 @@ static Game game;
 
 // ---- what the window needs besides Cocoa, kept apart so that it can be tried without one ----
 // Everything that can be held down: key codes 0-127, then shift, control and the two mouse buttons.
-enum { SRC_SHIFT = 128, SRC_CTRL, SRC_LEFT, SRC_RIGHT, SRC_N };
+enum { SRC_SHIFT = 128, SRC_CTRL, SRC_LEFT, SRC_RIGHT, SRC_PAD, SRC_N = SRC_PAD + K_COUNT };  // PAD: one for each key, pressed by a controller
 static int mapKey(int code) {
+  if (code >= SRC_PAD) return code - SRC_PAD;
   static const std::pair<int, int> k[] = {
       {13, K_UP},         {126, K_UP},        {1, K_DOWN},       {125, K_DOWN}, {0, K_LEFT},   {123, K_LEFT}, {2, K_RIGHT},  {124, K_RIGHT},
       {49, K_OLLIE},      {38, K_KICK},       {40, K_HEEL},      {37, K_SHOVE}, {32, K_TRE},   {34, K_HARD},  {31, K_IMP},   {45, K_INDY},
@@ -613,6 +633,7 @@ struct Held {
   void set(int src, bool d, Input &in) {
     if (src < 0 || src >= SRC_N || on[src] == d) return;
     on[src] = d;
+    if (d && src < SRC_PAD) pads.keys();
     const int k = mapKey(src);
     if (d) in.any = true;
     if (k < 0) return;
@@ -621,8 +642,16 @@ struct Held {
     if (any && !in.down[k]) in.hit[k] = true;
     in.down[k] = any;
   }
+  bool pad(float dt, bool here) {
+    bool want[K_COUNT] = {};
+    const bool touched = game.feed(want, dt, here);
+    for (int k = 0; k < K_COUNT; k++) set(SRC_PAD + k, want[k], game.in);
+    return touched;
+  }
   void none(Input &in) {
     memset(on, 0, sizeof on);
+    in.still();
+    pads.letGo();
     memset(in.down, 0, sizeof in.down);
     memset(in.hit, 0, sizeof in.hit);
     in.mx = in.my = in.wheel = 0;

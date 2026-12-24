@@ -672,6 +672,21 @@ struct Chart {
   };
   std::vector<Row> rows;  // of the legend as drawn last
   float rowX = 1e9f;
+  int pick = 0;  // the switch a pad has gone to, 0: its cursor is over the land
+  void next(int d) {
+    std::vector<int> can;
+    for (auto &r : rows)
+      if (CAN >> r.icon & 1) can.push_back(r.icon);
+    const int n = (int)can.size();
+    if (!n) return;
+    const int i = (int)(std::find(can.begin(), can.end(), pick) - can.begin());
+    pick = can[i == n ? d > 0 ? 0 : n - 1 : (i + d + n) % n];
+  }
+  vec2 picked() const {
+    for (auto &r : rows)
+      if (pick && r.icon == pick) return {rowX + 27, r.y};
+    return {ink.W * .5f, ink.H * .5f};
+  }
   int row0 = 0;       // the row on which the button went down
   bool held = false;
   int rowAt(vec2 c) const {  // the icon of the row under the cursor, 0 none, -1 the legend beside a row
@@ -877,6 +892,7 @@ struct Chart {
     mag = .9f;
     drag = false;
     cur = {ink.W * .5f, ink.H * .5f};
+    pick = 0;
   }
   // One frame of handling it. mv: held direction keys; zm: +1 in, -1 out; mouse in canvas units; press is held, click a finished press that did not drag.
   // Returns true when a sound should tick.
@@ -1226,9 +1242,10 @@ struct Chart {
       const char *k, *d;
     };
     for (auto &e :
-         {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"ENTER", gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
-          K{"H", "Live here"}, K{"R", "Find me"}, K{"M", leave}}) {
+         {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"ENTER", over > 0 ? "On, off" : gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
+          K{"H", "Live here"}, K{"R", "Find me"}, K{"ROWS", "Switches"}, K{"M", leave}}) {
       if (*e.k == 'H' && !gTown.on) continue;
+      if (!strcmp(e.k, "ROWS") && !pads.on) continue;
       x += ink.keys(x, y, e.k, 13) + 8;
       ink.text(FN_BODY, 16, x, y, Ink::C(Ink::PAPER), e.d);
       x += ink.width(FN_BODY, 16, e.d) + 24;
