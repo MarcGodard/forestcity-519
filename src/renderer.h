@@ -444,7 +444,7 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
   vE=gl_Position.w>0.?vec3(dot(aI0.xyz,p),dot(aI1.xyz,p),dot(aI2.xyz,p))+(vec3(aI0.w,aI1.w,aI2.w)-uFrom):vec3(0.);
 #endif
 #if defined(COLOUR)||defined(CUTDEPTH)
-  vP=w.xyz; vUV=aUV; vId=m|int(aM.w*255.+.5)<<8|int(aM.z*255.+.5)<<16; if(m==17&&aTint.w>0.&&fract(sin(dot(floor(aTint.rgb*63.),vec3(1.,7.,31.)))*43.7)>.42) vId|=1<<24; if(aDef>.5) vId|=1<<25; if(aTint.w<-.5) vId|=1<<26; vId|=(3-int(aC.a*3.+.5))<<27;      // bits 27 and 28: land past the border, see edge.h; bit 24: this colour of car paint carries flakes; 25: the body is bent; 26: stands outdoors for good, so that snow settles on it
+  vP=w.xyz; vUV=aUV; vId=m|int(aM.w*255.+.5)<<8|int(aM.z*255.+.5)<<16; if(m==17&&aTint.w>0.&&fract(sin(dot(floor(aTint.rgb*63.),vec3(1.,7.,31.)))*43.7)>.42) vId|=1<<24; if(aDef>.5) vId|=1<<25; if(aTint.w<-.5) vId|=1<<26; if(m!=12) vId|=(3-int(aC.a*3.+.5))<<27;      // bits 27 and 28: land past the border, see edge.h; bit 24: this colour of car paint carries flakes; 25: the body is bent; 26: stands outdoors for good, so that snow settles on it
 #endif
 #if defined(TOWN)&&defined(COLOUR)
   if(m==12&&abs(aI0.w)+abs(aI2.w)>0.&&mod(floor(aI0.w)*7.+floor(aI2.w)*3.,15.)<.5) vId|=1<<30;      // one tree in fifteen, as redTree(): those that stand by themselves
@@ -958,7 +958,7 @@ in vec3 vP; in vec2 vUV; flat in int vId; in vec3 vE; uniform float uBare,uFull;
 uniform sampler2DArray uAtlas;
 void main(){ int id=vId&255; if(uFull>.5&&(id!=12||uBare>.5)) discard; if(id==13){ vec2 g=vec2(vUV.x+vUV.y,vUV.x-vUV.y)/.085; vec2 f=abs(fract(g)-.5); if(.5-max(f.x,f.y)>.13) discard; }
   if(id==12){ float par=float((vId>>8)&255)/255.; vec2 dx=dFdx(vUV),dy=dFdy(vUV); float a=textureGrad(uLeaf,vec3(leafUV(vUV,par),leafLayer(par,length(dFdx(vP))/max(length(dx),1e-7),uBare)),dx,dy).a; bool bough=par>.6&&par<.96; float f=fwidth(a),e=abs(dot(normalize(cross(dFdx(vE),dFdy(vE))),normalize(vE)));
-    if(a<(uFull>.5?.56+.5*f:uBare>.5&&bough&&par<.75?.2:.5)) discard;
+    if(uFull>.5&&par>.15&&par<.4) discard; if(a<(uFull>.5?.66+.5*f:uBare>.5&&bough&&par<.75?.2:.5)) discard;
     if(uFull>.5&&bough&&e<.26) discard; }
   if(id==6&&texture(uAtlas,vec3(fract(vUV.x),vUV.y,floor(vUV.x))).a<.4) discard; }
 )GLSL";
@@ -1456,7 +1456,7 @@ static std::vector<uint8_t> partLevels(const Mesh &m) {
 }
 // Sorts triangles by family and cell, turns them to face along their normals, and adds the coarser levels, which use the same vertices. grain: cell size in
 // metres, 0 for a single cell; lod: false for meshes that are rebuilt every frame.
-static Cooked cook(const Mesh &m, float grain, bool lod = true) {
+static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vector<uint32_t> *own = nullptr) {  // own: which thing a point belongs to, when each can be taken away by itself
   Cooked o;
   size_t nt = m.i.size() / 3;
   o.i.resize(nt * 3);
@@ -1527,6 +1527,7 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true) {
   const std::vector<uint32_t> full = o.i;
   o.i.reserve(nt * 6);
   auto near_ = [&](uint32_t a, uint32_t b) {  // two house fronts share a corner but not their windows: there the texture coordinates have to agree too
+    if (own && (*own)[a] != (*own)[b]) return false;
     const uint8_t k = m.v[a].m[0];
     if (k == M_SIGN) return m.v[a].uv.x == m.v[b].uv.x && m.v[a].uv.y == m.v[b].uv.y;  // letters side by side: a corner taken from the next one tears both
     if (k == M_ASPHALT && m.v[a].m[1] == 255) return m.v[b].m[1] == 255 && fabsf(m.v[a].uv.x - m.v[b].uv.x) + fabsf(m.v[a].uv.y - m.v[b].uv.y) < .8f;  // lanes side by side, see townWear
@@ -1557,6 +1558,12 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true) {
                  ((m.v[q[0]].m[3] > 155 && m.v[q[0]].m[3] < 190) || m.v[q[0]].m[1] == 255 ? m.v[q[0]].m[1] < (l == 1 ? 95 : l == 2 ? 138 : 172)  // the boughs of a tree: those deep inside go first
                                                                  : l > 1 && (uint32_t)key[k / 3] / 2 * 2654435761u >> 24 > (l == 2 ? 190u : 130u)))
           continue;
+        if (const Vtx &a = m.v[q[0]]; l > 1 && a.m[0] == M_LEAF && a.m[3] > 155 && a.m[3] < 230) {  // a bough is no longer folded: its outer corners alone, see Kit::leafCard
+          bool half = false;
+          for (uint32_t i : q) half |= m.v[i].uv.x == 1;
+          if (half) continue;
+          for (uint32_t &i : q) i += m.v[i].uv.x == .5f;
+        }
         if (q[0] == q[1] || q[1] == q[2] || q[0] == q[2]) continue;
         o.i.insert(o.i.end(), q, q + 3);
       }
@@ -2871,7 +2878,7 @@ struct Renderer {
           r.push_back({m->vao, at, n, gap(q.c, q.h)});
       }
     }
-    if (veil) std::sort(runs[FM_CUT].begin(), runs[FM_CUT].end(), [](const Run &a, const Run &b) { return a.d < b.d; });  // near trees first: they hide much of the others
+    if (veil) std::stable_sort(runs[FM_CUT].begin(), runs[FM_CUT].end(), [](const Run &a, const Run &b) { return a.d < b.d; });  // near trees first: they hide much of the others
   }
   static int level(float size) {
     int l = 0;

@@ -1812,7 +1812,7 @@
         fine ? plant(k, q) : farSpruce(gTown.up({q.p.x, CURB, q.p.y}), k, treeSize(k, q.p, q.size));
         continue;
       }
-      const int k = q.size < 132 ? PR_YARD + (q.size < 95 ? 0 : q.size < 114 ? 2 : 4) + ((q.kind + (int)q.p.x) & 1) : PR_BIG + (q.kind + ((int)q.p.x & 0xffff)) % 5;
+      const int k = q.size == 150 ? PR_TREE_A + q.kind % 3 : q.size < 132 ? PR_YARD + (q.size < 95 ? 0 : q.size < 114 ? 2 : 4) + ((q.kind + (int)q.p.x) & 1) : PR_BIG + (q.kind + ((int)q.p.x & 0xffff)) % 5;
       if (fine)  // a thing of its own, to be driven down: the grown ones only by something heavy
         plant(k, q);
       else

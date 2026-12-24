@@ -336,11 +336,13 @@ struct World {
     const vec2 lo{t.x0 + 64.f * (c & 3), t.z0 + 64.f * (c >> 2)};
     const InWay stop(t, lo, lo + vec2{64, 64});
     std::vector<uint8_t> gone;
+    std::vector<uint32_t> own;
     for (int id = 0; id < n; id++, q++) {
       if (!inWood(q->kind) || q->broken || woodAt(t, q->p) != c) continue;
       const Kit &k = proto[q->kind];
       const mat4 X = Kit::stand(*q);
       const uint32_t b = (uint32_t)m.v.size();
+      own.resize(b + k.mesh.v.size(), (uint32_t)id);
       const bool red = gTown.on && q->kind <= PR_BIG_END && q->kind >= PR_YARD && Kit::redTree({q->p.x, q->p.z});
       at.push_back({id, (int)b, (int)k.mesh.v.size()});
       for (Vtx v : k.mesh.v) {
@@ -362,7 +364,7 @@ struct World {
       }
       copy((uint32_t)k.mesh.i.size());
     }
-    return cook(m, 64);
+    return cook(m, 32, true, &own);
   }
   void clearFelled() {
     for (int i : felled)
@@ -370,7 +372,7 @@ struct World {
         if (t->state == Tile::LIVE && i >= t->prop0 && i < t->prop0 + t->nprop) {
           Tile::Wood &w = t->wood[woodAt(*t, props[i].p)];
           for (auto &o : w.at)
-            if (o[0] == i - t->prop0 && w.m.vb) {
+            if (o[0] == i - t->prop0 && w.m.vb && props[i].broken) {
               const std::vector<GVtx> none(o[2], GVtx{});  // all its corners in one point: nothing of it is drawn
               glBindBuffer(GL_ARRAY_BUFFER, w.m.vb);
               glBufferSubData(GL_ARRAY_BUFFER, o[1] * sizeof(GVtx), none.size() * sizeof(GVtx), none.data());
