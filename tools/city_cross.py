@@ -30,6 +30,22 @@ def bearing(r, e, reach=30):  # away from its end e, as the arms of a place are 
     return math.degrees(math.atan2(q[0] - p[0][0], p[0][1] - q[1])) % 360
 
 
+def halt(nodes, roads, p):
+    """A place to stop on the road that passes there, or on both of its halves: the numbers of the new nodes."""
+    l = sorted((near(p, r["p"]), i) for i, r in enumerate(roads) if 1 < r["rank"] < 6 and not r["ring"] and not r["bridge"] and not r["tunnel"]); o = []
+    for d, i in l[:4]:
+        r = roads[i]
+        if d > 16 or r["name"] != roads[l[0][1]]["name"] or o and (r["b"] or roads[l[0][1]]["b"]): continue
+        at = best = 0; m = 1e9
+        for a, b in zip(r["p"], r["p"][1:]):
+            L = math.dist(a, b); t = max(0, min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / max(1e-9, L * L))); q = math.dist(p, (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+            if q < m: m, best = q, at + L * t
+            at += L
+        if not 12 < best < at - 12: continue
+        split(nodes, roads, i, 1, at - best); o.append(len(nodes) - 1)
+    return o
+
+
 def signals(nodes, roads, data):
     """Signals on the city's list that the map lacks. The byte that says signal: 1, 2 more where a crossing is two lines instead of a ladder, 4 more where only people on foot call it."""
     deg = Counter(n for r in roads for n in (r["n0"], r["n1"])); J = [i for i in range(len(nodes)) if deg[i] >= 3]; tell = Counter()
@@ -38,15 +54,14 @@ def signals(nodes, roads, data):
         for x, z in data.get(key, []):
             if any(math.dist((x, z), q) < 40 for q in have): tell[key + " as mapped"] += 1; continue
             g = [i for i in J if math.dist((x, z), (nodes[i][0], nodes[i][2])) < reach]
+            if not g and more: g = halt(nodes, roads, (x, z)); tell["for_walkers between two junctions"] += bool(g)
             if not g: tell[key + " with no junction there"] += 1; continue
-            if more: g = [min(g, key=lambda i: math.dist((x, z), (nodes[i][0], nodes[i][2])))]
+            if more and len(g) > 1 and deg[g[0]] >= 3: g = [min(g, key=lambda i: math.dist((x, z), (nodes[i][0], nodes[i][2])))]
             m = [sum(nodes[i][k] for i in g) / len(g) for k in (0, 2)]; tell[key + " added"] += 1
             for i in g: nodes[i][3:6] = [1 | more, *m]
-    for q in data.get("places", []):
-        l = [a.get("cross") for a in q["arms"]]
-        if l.count("lines") > l.count("ladder"):
-            for n in nodes:
-                if n[3] and math.dist((n[0], n[2]), (q["x"], q["z"])) < 40: n[3] |= 2
+    two = data.get("two_lines", []) + [(q["x"], q["z"]) for q in data.get("places", []) for l in [[a.get("cross") for a in q["arms"]]] if l.count("lines") > l.count("ladder")]
+    for n in nodes:
+        if n[3] and any(math.dist((n[0], n[2]), p) < 40 for p in two): n[3] |= 2
     print("  signals:", dict(tell))
 
 
@@ -282,7 +297,7 @@ def between(nodes, roads, data):
                 k = (A[0] + bool(A[2]), A[1] + (A[2] is not False)); of[i].append((s, k, (0, 0), False, 0, 0, A[2] is not False))
     for i, l in of.items():
         l.sort(key=lambda v: v[0]); r = roads[i]
-        if r.get("ask") or r["told"] and any(r["turn"][k] for k in (1, 2, 4, 5)) and length(r["p"]) < 160 and nodes[r["n1"]][3]: tell["an approach already"] += 1; continue
+        if r.get("ask") or r["told"] and r["turn"][0] <= r["f"] + (r["mid"] > 2.5) and any(r["turn"][k] for k in (1, 2, 4, 5)) and length(r["p"]) < 160 and nodes[r["n1"]][3]: tell["an approach already"] += 1; continue
         fits = lambda v, c: v[1][0] <= c[0] <= v[1][1] and v[2][0] <= c[1] <= v[2][1] and (v[3] is None or v[3] == c[2])
         def best(v, c): return (min(max(c[0], v[1][0]), v[1][1]), min(max(c[1], v[2][0]), v[2][1]), c[2] if v[3] is None else v[3])
         base = r["f"], r["b"], r["mid"] > 2.5; L = length(r["p"])
@@ -351,8 +366,8 @@ def exits(nodes, roads):
 
 
 def faults(nodes, roads, half, show=0):
-    """What must not be on any road: two halves, or a half and the whole road, whose lanes run through each other (more than they do in the last metres before they meet), and asphalt that gets wider in a step."""
-    ends = defaultdict(list); by = defaultdict(list); through = []; steps = []
+    """What must not be on any road: two halves, or a half and the whole road, whose lanes run through each other (more than they do in the last metres before they meet), and asphalt that gets wider in a step. Kerbs of two halves meet before every place where the halves join: that count only tells when it grows."""
+    ends = defaultdict(list); by = defaultdict(list); through = []; steps = []; kerbs = 0
     for i, r in enumerate(roads):
         if r["ring"] or r["bridge"] or r["tunnel"] or r.get("dip") or r["rank"] < 1: continue
         ends[r["n0"]].append((i, 0)); ends[r["n1"]].append((i, 1))
@@ -372,6 +387,7 @@ def faults(nodes, roads, half, show=0):
                     if (abs if q["b"] else float)(u[0] * v[0] + u[1] * v[1]) * (-1 if q["b"] else 1) > -.8 * math.hypot(*u) * math.hypot(*v): continue  # not one there and one back
                     if min(math.dist(m, q["p"][0]), math.dist(m, q["p"][-1])) < d + .5 and d > 1: continue  # past its end
                     o = lanes(r) + (q["hw"] if q["b"] else lanes(q)) - d
+                    if not q["b"] and r["hw"] + r.get("edge", 0) + q["hw"] + q.get("edge", 0) > d + .5: kerbs += 3
                     if o > .5: far += 3; worst = max(worst, o); at = m
                 if far > SWING: through.append((far, round(worst, 1), r["name"], *map(round, at)))
     for n, v in ends.items():
@@ -380,5 +396,5 @@ def faults(nodes, roads, half, show=0):
         if bool(a["b"]) != bool(b["b"]) or min(a["rank"], b["rank"]) < 2: continue
         d = abs(half(a, e * length(a["p"]), length(a["p"])) - half(b, f * length(b["p"]), length(b["p"])))
         if d > 1: steps.append((round(d, 1), a["name"], round(nodes[n][0]), round(nodes[n][2])))
-    print("  halves that run through each other:", len(through), "with", sum(q[0] for q in through), "m, steps in the asphalt:", len(steps))
+    print("  halves that run through each other:", len(through), "with", sum(q[0] for q in through), "m, their kerbs:", kerbs, "m, steps in the asphalt:", len(steps))
     for q in (*sorted(through, reverse=True)[:show], *sorted(steps, reverse=True)[:show]): print("   ", *q)

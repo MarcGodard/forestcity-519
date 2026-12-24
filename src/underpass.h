@@ -7,6 +7,8 @@
 //     what lies on top. Made by tools/city_under.py, built in kit_under.inc.
 //     A railway in a cutting (rail) is the other way round: under its lid lift()
 //     is the street on top, and only who asks from below it gets the floor.
+//     Without a lid it also makes a wall between two streets: on one side it is
+//     cut into the land, on the other it lies as high as that.
 // ============================================================================
 struct Underpass {
   static constexpr float LID = .8f, WALK = 2.2f, WALL = .3f, BERM = .25f;  // LID, WALK, WALL as in tools/city_under.py; BERM: the wall between carriageway and pavement

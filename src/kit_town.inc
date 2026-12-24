@@ -406,7 +406,7 @@
     TownRoad r = r0;
     const bool high = r.high();
     if (high)
-      for (auto &q : r.p) q = gTown.up(q);
+      for (auto &q : r.p) q = gTown.up(q, r.atop);
     const float a = gMap.node[r.n0].rx < 1 ? 0 : gMap.node[r.n0].rx, b = gMap.node[r.n1].rx < 1 ? 0 : gMap.node[r.n1].rx, Y = high ? .020f : .002f + .0006f * (id % 5), end = r.hw - .31f;
     m.st = townAsphalt(townWorn(r));
     m.st.rough = 1;
@@ -464,7 +464,7 @@
     const bool up = r.high();  // clear of what passes below
     townAlong(t, r.p, 9, 9, 24, [&](const TownRun &q, float, int) {
       const vec3 n{-q.d.z, 0, q.d.x};
-      const float hw = r.hw * .8f, yaw = atan2f(n.z, n.x), g = up ? gTown.lift(q.p) : gTown.waterAt(q.p.x, q.p.z) - 7, y0 = up && t.at(q.p.x, q.p.z) == TC_WATER ? gTown.waterAt(q.p.x, q.p.z) - 7 : g - .5f, y1 = q.p.y + gTown.lift(q.p) - 1.05f;
+      const float hw = r.hw * .8f, yaw = atan2f(n.z, n.x), g = up ? gTown.lift(q.p) : gTown.waterAt(q.p.x, q.p.z) - 7, y0 = up && t.at(q.p.x, q.p.z) == TC_WATER ? gTown.waterAt(q.p.x, q.p.z) - 7 : g - .5f, y1 = gTown.up(q.p, r.atop).y - 1.05f;
       for (float s : {-1.f, 0.f, 1.f})
         if (const TownClass k = t.at(q.p.x + n.x * s * hw, q.p.z + n.z * s * hw); up ? Town::low(k) : k != TC_DECK) return;
       if (y1 - y0 < (up ? 3 : 8.4f)) return;  // hardly above the water
@@ -525,7 +525,7 @@
       const bool high = r.high();
       if (high) {
         townDeck(t, r, fine);
-        for (auto &q : r.p) q = gTown.up(q);
+        for (auto &q : r.p) q = gTown.up(q, r.atop);
       }
       const bool cycled = r.bike[0].kind || r.bike[1].kind;
       if (!fine || (r.rank > 4 && !cycled)) return;
@@ -782,7 +782,7 @@
       for (size_t i = 1; i < o.p.size(); i++) {
         const vec3 e = flat(o.p[i] - o.p[i - 1]), w = flat(c - o.p[i - 1]);
         const float k = clampf(dot(w, e) / std::max(.01f, dot(e, e)), 0, 1);
-        if (len(w - e * k) < o.hw - .1f && fabsf(gTown.up(lerp(o.p[i - 1], o.p[i], k)).y - c.y) < 1.5f) return true;
+        if (len(w - e * k) < o.hw - .1f && fabsf(gTown.up(lerp(o.p[i - 1], o.p[i], k), o.atop).y - c.y) < 1.5f) return true;
       }
     }
     return false;
@@ -813,7 +813,7 @@
         for (size_t i = 1; i < q.p.size(); i++) {
           const vec3 d = flat(q.p[i] - q.p[i - 1]), w = flat(p - q.p[i - 1]);
           const float k = clampf(dot(w, d) / std::max(.01f, dot(d, d)), 0, 1);
-          if (len(w - d * k) < q.hw + .9f && gTown.up(lerp(q.p[i - 1], q.p[i], k)).y < y + 2.5f) return std::max(0.f, o - .4f);
+          if (len(w - d * k) < q.hw + .9f && gTown.up(lerp(q.p[i - 1], q.p[i], k), q.atop).y < y + 2.5f) return std::max(0.f, o - .4f);
         }
       }
     }
@@ -830,13 +830,13 @@
     };
     auto half = [&](size_t i) { return r.line && (!i || i + 1 == n) ? r.line->half[i > 0] : r.hw; };
     for (size_t i = 0; i + 1 < n; i++) {
-      const vec3 a = gTown.up(r.p[i]), b = gTown.up(r.p[i + 1]);
+      const vec3 a = gTown.up(r.p[i], r.atop), b = gTown.up(r.p[i + 1], r.atop);
       const float ha = r.p[i].y, hb = r.p[i + 1].y;  // above the ground
-      if ((ha < .02f && hb < .02f) || !inTile((a + b) * .5f)) continue;
+      if ((ha < .02f && hb < .02f && !(r.atop && r.bridge())) || !inTile((a + b) * .5f)) continue;
       const vec3 na = nrm(i) * half(i), nb = nrm(i + 1) * half(i + 1), u{0, .012f, 0};
       m.st = tracks ? S(0x6c7e40, M_GRASS, .95f) : townAsphalt(townWorn(r));
       m.quad(a + na + u, b + nb + u, b - nb + u, a - na + u);
-      const bool span = r.bridge() && std::min(ha, hb) > 1.4f;
+      const bool span = r.bridge() && (r.atop || std::min(ha, hb) > 1.4f);  // atop: it begins on top of a wall, see underpass.h
       const float da = a.y - 1.2f, db = b.y - 1.2f;
       m.st = span ? S(0xa8a49a, M_STONE, .85f, 0, .5f) : S(0x6c7e40, M_GRASS, .95f);
       const float sl = span ? 0 : 1.6f;  // banks slope away
@@ -901,7 +901,7 @@
       const vec3 d = b - a;
       const float L = len(flat(d)), yaw = atan2f(d.z, d.x), lo = std::min(a.y, b.y), hi = std::max(a.y, b.y);
       if (fine) solid(SOL_WEDGE, (a + b) * .5f, {L * .5f + .12f, 0, (half(i) + half(i + 1)) * .5f}, yaw + (b.y < a.y ? PI : 0), lo - (span ? 1.2f : std::max(ha, hb) + 1), lo, hi + .001f, tracks ? SF_CONCRETE : SF_ASPHALT);
-      if (std::max(ha, hb) > 1.4f && !tracks)
+      if ((std::max(ha, hb) > 1.4f || (span && r.atop)) && !tracks)
         for (float s : {-1.f, 1.f}) {  // guard rail
           const vec3 p = a + na * s, q = b + nb * s, c = (p + q) * .5f;
           if (townOnRoad(t, r, c)) continue;  // where two carriageways join

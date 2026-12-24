@@ -19,7 +19,7 @@ struct TownRoad {
   int n0, n1;
   bool low = false;   // passes a bridge that a truck does not fit under
   bool dips = false;  // goes down into a cut, see underpass.h
-  bool atop = false;  // crosses one on its lid
+  bool atop = false;  // crosses one on its lid, or on a bridge that begins on top of a wall
   bool twin = false;  // one way, and the other way is another road right beside it on the left
   bool yellow = false;  // painted so on its left: twin, and what runs on from it
   std::vector<vec3> p;  // y: above the ground, see Town::up()
@@ -513,11 +513,12 @@ struct Town {
           const vec3 e = flat(r.p[k] - r.p[k - 1]);
           const float L = std::max(.01f, len(e));
           for (float t = 0; t < L; t += 2)
-            if (float a, o; !c.rail && c.find(r.p[k - 1].x + e.x * t / L, r.p[k - 1].z + e.z * t / L, a, o) && c.zone(o) == Underpass::ROAD) {
+            if (float a = 0, o = 0; !c.rail && c.find(r.p[k - 1].x + e.x * t / L, r.p[k - 1].z + e.z * t / L, a, o) && c.zone(o) == Underpass::ROAD) {
               vec2 n;
               c.at(a, 0, &n);
               (fabsf(e.x * n.x + e.z * n.y) > .5f * L ? r.atop : r.dips) = true;
-            }
+            } else if (c.rail && c.l1 <= c.l0 && r.bridge() && r.high() && c.find(r.p[k].x, r.p[k].z, a, o) && fabsf(o) < c.R)
+              r.atop = true;
         }
     std::map<int, std::vector<int>> ends;
     for (size_t i = 0; i < road.size(); i++) ends[road[i].n0].push_back((int)i), ends[road[i].n1].push_back((int)i);
@@ -672,7 +673,7 @@ struct Town {
     const Node &a = node[r.n0], &b = node[r.n1];
     return (a.signal && b.signal && L < 45 && len(a.group - b.group) < 26) || (!r.back && r.fwd == 1 && r.rank == 3 && !*text(r.name));
   }
-  vec3 up(vec3 p) const { return {p.x, p.y + lift(p), p.z}; }
+  vec3 up(vec3 p, bool atop = false) const { return atop ? onLand(p) : vec3{p.x, p.y + lift(p), p.z}; }  // atop: of a road that goes over a cut, its heights are above the land
   // Normal as light should see it: no creases.
   vec3 shine(float x, float z) const {
     const float e = 11;
@@ -681,7 +682,7 @@ struct Town {
   static vec3 normal(vec2 slope) { return norm(vec3{-slope.x, 1, -slope.y}); }
   // A line over the ground, with a point wherever it would else leave it by more than a few centimetres.
   std::vector<vec3> draped(const std::vector<vec3> &p, bool atop = false) const {  // atop: over the lid of a cut, not through it
-    const auto up = [&](vec3 q) { return atop ? onLand(q) : this->up(q); };
+    const auto up = [&](vec3 q) { return this->up(q, atop); };
     std::vector<vec3> o;
     for (size_t i = 0; i < p.size(); i++) {
       const vec3 b = up(p[i]);

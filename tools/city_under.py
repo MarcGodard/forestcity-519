@@ -132,6 +132,40 @@ class Bore:
         return {**{k: v for k, v in s.known.items() if k not in ("ways", "note", "half", "kind", "free")}, "type": "cut", "bore": 1, "axis": ";".join(f(*p, y) for p, y in zip(s.p, s.y)), "half": f"{s.R:.2f}", "lid": f(*s.lid), "fade": FADE}
 
 
+class Wall:
+    """A bank between two streets that a wall holds, too steep for the grid of the land. The land slopes from its top to a line behind the lower street; from there to the wall the ground is level across,
+    as high as it is on that line. In the game it is a cutting without a lid (Bore), whose other side has no wall as it lies as high as the land.
+    line: the wall. wide: metres from it to that line, to the right of its direction (east of south), below 0 to the left."""
+    def __init__(s, q):
+        l = LineString(q["line"]); s.known = q; s.R = s.W = abs(q["wide"]) / 2; n = max(2, round(l.length / STEP)); g = math.copysign(1, q["wide"])
+        p = np.array([l.interpolate(t).coords[0] for t in np.linspace(0, l.length, n + 1)])
+        for _ in range(8): p[1:-1] = (p[:-2] + 2 * p[1:-1] + p[2:]) / 4  # its bends
+        def side(p, o): d = np.gradient(p, axis=0); d /= np.hypot(*d.T)[:, None]; return p + np.column_stack([-d[:, 1], d[:, 0]]) * o
+        s.line, s.p, s.foot = LineString(p), side(p, g * s.R), side(p, g * 2 * s.R); s.axis = LineString(s.p); s.t = np.array([s.axis.project(Point(v)) for v in s.p]); s.box = Polygon([*p, *s.foot[::-1]]).buffer(0); s.core = Polygon([*p[7:-7], *s.foot[-8:6:-1]]).buffer(0); s.y = np.zeros(n + 1); s.over = []
+
+    def told(s, g):
+        """What was measured, by points: where and how high the land has to lie, and how much that counts. g: a row of "wall" out of city_levels.py each."""
+        a, u = LineString(g[:, :2]), np.linspace(0, 1, len(s.p)); t = np.array([a.project(Point(p), normalized=True) for p in g[:, :2]]); up = lambda k: np.interp(u, t, g[:, k]); top = np.array([s.line.interpolate(v, normalized=True).coords[0] for v in u]); d = (top - s.foot) / (2 * s.R)
+        w = np.clip(np.minimum(s.t, s.t[-1] - s.t) / 20, .1, 1); return [(p, up(k), w) for p, k in ((top, 2), (top + d * 4, 2), (s.foot, 3), (s.foot + d * 2, 3))]
+
+    def settle(s, at): s.y = np.asarray(at(*s.foot.T), float)
+
+    def floor(s, x, z, y):
+        """The ground at points, where the land is y."""
+        p = shapely.points(np.column_stack([np.ravel(x), np.ravel(z)])); k = shapely.contains(s.box, p); o = np.array(np.ravel(y), float)
+        if k.any(): t = shapely.line_locate_point(s.axis, p[k]); f = np.clip(np.minimum(t, s.axis.length - t) / FADE, 0, 1); o[k] += (np.interp(t, s.t, s.y) - o[k]) * f
+        return o.reshape(np.shape(y))
+
+    def cross(s, l, hw):
+        """Whether the line of a road leaves it: there it has no railing."""
+        if not l.intersects(s.line): return False
+        a = s.axis.project(l.intersection(s.line).representative_point()); s.over.append((a - hw - .4, a + hw + .4)); return True
+
+    def look(s):
+        f = lambda *v: ",".join(f"{q:.2f}" for q in v)
+        return {**{k: v for k, v in s.known.items() if k not in ("name", "line", "wide", "note")}, "type": "cut", "bore": 1, "axis": ";".join(f(*p, y) for p, y in zip(s.p, s.y)), "half": f"{s.R:.2f}", "lid": "0,0", "fade": FADE, **({"over": ";".join(f(*q) for q in s.over)} if s.over else {})}
+
+
 def bores(R, roads, known):
     """One for every place where tracks mapped as tunnels pass under a street that is no bridge."""
     L = STRtree([LineString(r["p"]) for r in roads if not r["bridge"] and not r["tunnel"]]); left = [w for w in R.way if w["tunnel"] and len(L.query(w["line"], predicate="intersects"))]; o = []

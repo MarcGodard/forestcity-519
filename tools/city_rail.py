@@ -8,6 +8,7 @@ from shapely import STRtree
 GRADE, STEP = .015, 4.0      # steepest way up to a bridge, unless a level crossing leaves no room; metres between points
 ROOM, DECK = 4.4, 1.0        # free height below a bridge where no sign tells, and how thick it is
 BEAM = 2.5                   # and no girder is deeper than this below its track
+FADE = 250                   # how far along the track the land is corrected beyond what was measured
 HALF = 6                     # half a bridge the map does not have
 FAR = 45                     # from a street that dips below the track the ground is the track's; nearer the game builds the bank
 
@@ -69,6 +70,14 @@ class Rails:
                 if d + e < min(limit, o.get(m, (1e9,))[0] - 1e-6): o[m] = (d + e, i); heapq.heappush(h, (d + e, m, i))
         return o
 
+    def spread(s, known, d):
+        """What the land is wrong by at the tracks that were measured, d, carried on along the others: less and less, over some FADE metres."""
+        import scipy.sparse as sp
+        from scipy.sparse.linalg import spsolve
+        a, b, e = np.array([(a, b, e) for a, m in s.near.items() for b, e in m.items()]).T; a, b = a.astype(int), b.astype(int); k = 1 / np.maximum(e, .5); N = len(s.xy)
+        own = np.bincount(a, e, N) / 2 / FADE ** 2; A = sp.diags(np.bincount(a, k, N) + own + 1e-9) - sp.coo_matrix((k, (a, b)), (N, N)); A = A.tocsr(); f = ~known; o = np.where(known, d, 0.0)
+        o[f] = spsolve(A[f][:, f].tocsc(), -A[f][:, known] @ d[known]); return o
+
     def profile(s, raw, road, bores=(), levels=None, dug=()):
         """raw(x, z): the land as surveyed. road(i, x, z): height of road i there. levels: tracks measured near bridges (city_hills.Levels). dug: streets that dip under a bridge."""
         N = len(s.xy); Y = np.asarray(raw(s.xy[:, 0], s.xy[:, 1]), float); find = s.find
@@ -78,17 +87,18 @@ class Rails:
             v = np.array([n not in cut for n in w["n"]])
             if v.any() and not v.all(): k = np.arange(len(v)); q = np.array(w["n"]); Y[q[~v]] = np.interp(k[~v], k[v], Y[q[v]])
         for g in bores: g.grade(s, raw); Y[g.on] = g.to
-        m = np.array([levels.at("track", Point(p), 9) for p in s.xy]) if levels and levels.track else np.zeros((N, 2)); known = m[:, 1] > 0; Y[known] = m[known, 0]
+        m = np.array([levels.at("track", Point(p), 9) for p in s.xy]) if levels and levels.track else np.zeros((N, 2)); known = m[:, 1] > .9
         spans = [w for w in s.way if w["bridge"]]
-        for w in spans: straight(w)
         pin = {find(x, z): road(i, x, z) for x, z, i in s.level}; pn, pv = np.array(list(pin), int), np.array(list(pin.values()))
+        if known.any(): Y += s.spread(known, m[:, 0] - Y)
+        for w in spans: straight(w)
         a, b = np.array([(a, b) for a, m in s.near.items() for b in m]).T; deg = np.bincount(a, minlength=N)
         for _ in range(160):  # about 40 m each way
             if len(pn): Y[pn] = pv
             Y = Y * .5 + .5 * np.bincount(a, Y[b], N) / np.maximum(deg, 1)
         if len(pn): Y[pn] = pv
         for g in bores: Y[g.on] = g.to
-        Y = Y * (1 - m[:, 1]) + m[:, 0] * m[:, 1]
+        Y[known] = m[known, 0]
         up = []
         for w in spans:
             straight(w); need = -1e9; w["clear"] = 0.0
