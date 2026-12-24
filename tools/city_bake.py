@@ -391,7 +391,8 @@ def heights(c, nodes, roads):
     L = [LineString(r["p"]) for r in roads]  # some have moved aside
     R.meet(roads, L, c.cuts); c.bores = under.bores(R, roads, known)
     for i in R.over: over[i]  # these roads are raised as well
-    c.land.lay(nodes, roads, over, R, c.cuts, c.bores)
+    p = f"{ROOT}/tools/cities/{c.name}.levels.json"; q = json.load(open(p)) if os.path.exists(p) else []  # surveyed where tracks cross on a bridge, see tools/city_levels.py
+    c.land.lay(nodes, roads, over, R, c.cuts, c.bores, hills.Levels(q, c.cfg.get("levels_zero", 0)))
     c.land.decks(nodes, roads, over, R)
     for q in c.cuts: q.sink(c.land.at, roads)
     R.lay(c.land.at, c.bores)
@@ -805,7 +806,7 @@ def tile(ij):
     dk = unary_union(list(polys(cut(unary_union([road, walk]), water))))
     take(DECK, cut(cut(road, water), b)); 
     if not dk.is_empty: take(WALK, cut(cut(walk, water), b))
-    if not dip.is_empty: take(GRAVEL, U([q.area(q.R) for q in pick("cut", M) if hasattr(q, "raise_")])); take(ROAD, U([q.area(q.R) for q in pick("cut", M) if not hasattr(q, "raise_")])); take(WALK, dip)
+    if not dip.is_empty: take(GRAVEL, U([q.gravel for q in pick("cut", M) if hasattr(q, "raise_")])); take(ROAD, U([q.area(q.R) for q in pick("cut", M) if not hasattr(q, "raise_")])); take(WALK, dip)
     if not isles.is_empty:
         for g in polys(cut(isles, kerbs)): take(PAVED if survey.width(g) < 2.3 else GRASS, g)
     take(WATER, water); take(SETT, cut(road, U([LineString(r["p"]).buffer(r["hw"] + .1, cap_style=2) for r in low if r["sett"]]))) ; take(ROAD, road); take(APRON, apron); take(LOT, serv); take(SAND, pit); walk = unary_union([walk, slab]) if not slab.is_empty else walk; take(WALK, walk); take(LOT, less(lot, blds)); take(GRAVEL, gravel); take(BANK, bank); take(PATH, path); take(PAVED, pave)
@@ -1345,7 +1346,7 @@ def main():
     for k in ("service", "stream", "path", "dirt"): c.tree[k] = tree(A[k], lambda q: q[0])
     for k in ("water", "lot", "paved", "green", "park", "sand", "pitch", "wood", "farm", "aisle"): c.tree[k] = tree(A[k])
     trees = [p for p in trees if (int((p.x - c.x0) // T), int((p.y - c.z0) // T)) not in c.known] + own if (own := fixtures(c, name, roads, nodes, B)) else trees
-    c.tree["cut"] = tree(c.cuts + c.bores, lambda q: q.area(q.W + .1))
+    c.tree["cut"] = tree(c.cuts + c.bores, lambda q: q.gravel if q in c.bores else q.area(q.W + .1))
     c.tree["pit"] = tree([g.buffer(0) for g in c.play.pit]); c.tree["slab"] = tree([g.buffer(0) for g in c.play.hard])
     c.tree["tree"] = tree(trees); c.tree["rail"] = tree([LineString(c.rail.xy[w["n"]]) for w in c.rail.way if not w["tunnel"]])
     if own: i, d = STRtree(trees).query_nearest(trees, exclusive=True, return_distance=True, all_matches=False); c.gap = {(trees[a].x, trees[a].y): float(e) for a, e in zip(i[0], d)}; c.kin = kin(c, name, trees)

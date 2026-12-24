@@ -10,6 +10,8 @@
     "speed": "https://maps.london.ca/server/rest/services/OpenData/OpenData_Transportation/MapServer/15"},
   "name": "London, Ontario",
   "tag": "THE FOREST CITY",
+  "levels_zero": 246.4,
+  "levels": [["Adelaide Street North (CP)", 1275138606, 1279050505], ["Gunn Street", 1557946771, 992329758], ["Hyde Park Road (CP)", 123815863, 23897747], ["Oxford Street East", 706084363, 140559609], ["Oxford Street West", 505423609, 396816451], ["Talbot Street", 637644009, 26774962], ["Thames Street", 731994099, 237319395], ["Veterans Memorial Parkway", 316003568, 23365194], ["Wharncliffe Road North", 1173571952, 25838205], ["Wharncliffe Road South", 1311054856, 396815690], ["Wonderland Road North", 474843227, 396816448], ["Wortley Road", 737397905, 396815686], ["Platt's Lane", 23425521, 25838206], ["Hale Street (north)", 184470714, 436731028, 1], ["Hale Street (south)", 184475664, 436731028, 1], ["Trafalgar Street (west)", 184470708, 436731028, 1], ["Trafalgar Street (east)", 184472443, 436731028, 1]],
   "rail_bridges": [
     {"name": "Talbot Street", "ways": [26774962], "kind": "girder", "col": "3a2a26", "wall": "8f897c", "deep": 1.2, "free": 2.88, "note": "signed 3.3 m: the box of our truck is 3.16 high and must not fit"},
     {"name": "Oxford Street East", "ways": [140559609], "kind": "girder", "col": "4a2d22", "wall": "a39a86", "deep": 1.0, "free": 4.3},
@@ -20,7 +22,7 @@
     {"name": "Thames Street", "ways": [138201580, 237319395], "kind": "arch", "col": "8b8676", "wall": "7f7a6a", "deep": 3.5, "free": 3.7},
     {"name": "Oxford Street West", "ways": [23365156, 396816451], "kind": "girder", "col": "8f9aa0", "wall": "b0a996", "deep": 2.1, "free": 5.0},
     {"name": "Wonderland Road North", "ways": [23365161, 396816448], "kind": "girder", "col": "4b423a", "wall": "a49c8c", "deep": 2.2, "free": 6.0},
-    {"name": "Adelaide Street North", "ways": [1279050505, 1279050506], "kind": "girder", "col": "7a1f2b", "wall": "b9b4a8", "deep": 1.9, "free": 5.0},
+    {"name": "Adelaide Street North", "ways": [1279050505, 1279050506, 1275138606, 1333751998], "kind": "girder", "open": true, "col": "7a1f2b", "wall": "b9b4a8", "rail": "8a8e8c", "deep": 1.9, "free": 5.0, "note": "the street (the last two ways) dips under two bridges since 2024, the tracks lie as they did; the survey is older. 5.0 is assumed, no document at hand tells"},
     {"name": "Hyde Park Road", "ways": [23897747], "kind": "slab", "col": "a8a08e", "wall": "9c9585", "deep": 1.5, "free": 4.9},
     {"name": "Veterans Memorial Parkway", "ways": [23365194, 137614369], "kind": "slab", "col": "aca593", "wall": "a09886", "deep": 1.5, "free": 5.2},
     {"name": "Thames River at Horton Street (CN)", "ways": [38335988, 396815688], "kind": "decktruss", "col": "25282a", "wall": "a49c8c", "deep": 5.0},

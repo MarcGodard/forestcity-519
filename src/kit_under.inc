@@ -175,6 +175,7 @@
         if (std::max(ha, hb) > .12f) block(a, b, s * (R + .125f), .125f, std::min(ra, rb) - .3f, std::max(ua, ub) + (tall ? .8f : 0));
       }
     }
+    if (c.l1 - c.l0 < 1) return;  // the tracks cross on a bridge, see townRailBridge()
     // the lid
     std::vector<float> lid{c.l0, c.l1};
     for (float a = c.l0 + 4; a < c.l1 - 1; a += 4) lid.push_back(a);

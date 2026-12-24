@@ -5,6 +5,7 @@ import math
 from collections import defaultdict
 
 import numpy as np
+import shapely
 from shapely import STRtree
 from shapely.geometry import LineString, Point, Polygon
 
@@ -24,6 +25,7 @@ def dips(el, xy, drive, known):
     rail = [(q, l) for q, l in W if q["tags"].get("railway") in ("rail", "light_rail") and not yes(q["tags"], "tunnel")]
     t = STRtree([l for _, l in rail]); cut, bank = set(), defaultdict(list)
     for q, l in W:
+        if q["tags"].get("highway") in drive and known.get(q["id"], {}).get("open"): cut.add(q["id"])
         if q["tags"].get("highway") not in drive or not yes(q["tags"], "tunnel"): continue
         for k in t.query(l, predicate="crosses"):
             r, m = rail[k]; p = l.intersection(m).representative_point()
@@ -35,7 +37,8 @@ def dips(el, xy, drive, known):
 class Cut:
     def __init__(s, axis, half, lid, roads, over, known):
         """axis: line along the middle of the street. half: of its carriageway. lid: from and to, metres along. over: roads on the lid (index, from, to)."""
-        s.axis, s.R, s.lid, s.roads, s.over, s.known = axis, half, lid, roads, over, known; s.W = half + WALK
+        s.axis, s.R, s.lid, s.roads, s.over, s.known = axis, half, lid, roads, over, known; s.open = bool(known.get("open"));  # open: no lid, the tracks cross on a bridge
+        s.W = half + WALK
         n = max(2, round(axis.length / STEP)); s.t = np.linspace(0, axis.length, n + 1); s.p = np.array([axis.interpolate(v).coords[0] for v in s.t])
         d = np.gradient(s.p, axis=0); d /= np.hypot(*d.T)[:, None]; s.n = np.column_stack([-d[:, 1], d[:, 0]]); s.d = np.zeros(n + 1)
 
@@ -47,23 +50,24 @@ class Cut:
         def up(p): r = roads[min(s.roads, key=lambda i: LineString(roads[i]["p"]).distance(p))]; l = LineString(r["p"]); return 0.0 if max(r["h"]) < .03 else float(np.interp(l.project(p), [l.project(Point(q)) for q in r["p"]], r["h"]))
         g = np.array([at(*s.side(o).T) for o in (-s.W, 0, s.W)]); free = s.known.get("free", FREE); a, b = s.lid; on = (s.t >= a - STEP) & (s.t <= b + STEP); top = g.min(0) - LID - free
         k = np.polyfit(s.t[on], top[on], 1) if on.sum() > 2 else (0, top[on].min()); k = (float(np.clip(k[0], -.02, .02)), 0); base = k[0] * s.t; base += (top - base)[on].min()
+        if s.open: base = np.full(len(s.t), min(s.ty) - 1.0 - free)  # 1: DECK in city_rail.py
         def ease(t, f=.25):  # down at an even slope, begun and ended gently
             t = np.clip(t, 0, 1); q = 1 / (1 - f)
             return np.where(t < f, q * t * t / (2 * f), np.where(t > 1 - f, 1 - q * (1 - t) ** 2 / (2 * f), q * (t - f / 2)))
-        w = np.minimum(ease(s.t / max(1, a - 1)), ease((s.t[-1] - s.t) / max(1, s.t[-1] - b - 1))); end = np.where(s.t < (a + b) / 2, g[1][0] + up(s.axis.interpolate(0)), g[1][-1] + up(s.axis.interpolate(s.axis.length)))
+        f = .15 if s.open else .25; w = np.minimum(ease(s.t / max(1, a - 1), f), ease((s.t[-1] - s.t) / max(1, s.t[-1] - b - 1), f)); end = np.where(s.t < (a + b) / 2, g[1][0] + up(s.axis.interpolate(0)), g[1][-1] + up(s.axis.interpolate(s.axis.length)))
         y = end + (base - end) * w; s.d = np.clip(g[1] - y, 0, None); s.d[[0, -1]] = 0; over = np.clip(y - g[1], 0, None); s.y = np.where(over > .05, y, g[1] - s.d)
         for r in (roads[i] for i in s.roads):
             if max(r["h"]) < .03: continue
             t = [s.axis.project(Point(q)) for q in r["p"]]; r["h"] = [float(np.interp(v, s.t, np.where(over > .05, over, 0))) if .5 < v < s.axis.length - .5 else h for v, h in zip(t, r["h"])]
         s.steep = float(np.abs(np.diff(s.y) / np.diff(s.t)).max())
 
-    def under(s, i, p): return i in s.roads and s.lid[0] <= s.axis.project(Point(p)) <= s.lid[1]
+    def under(s, i, p): return not s.open and i in s.roads and s.lid[0] <= s.axis.project(Point(p)) <= s.lid[1]
 
     def look(s):
         f = lambda *v: ",".join(f"{q:.2f}" for q in v)
-        o = {"type": "cut", "axis": ";".join(f(*p, d) for p, d in zip(s.p, s.d)), "half": f"{s.R:.2f}", "lid": f(*s.lid), "free": s.known.get("free", FREE)}
+        o = {"type": "cut", "axis": ";".join(f(*p, d) for p, d in zip(s.p, s.d)), "half": f"{s.R:.2f}", "lid": f(*s.lid) if not s.open else "0,0", "free": s.known.get("free", FREE)}
         if s.over: o["over"] = ";".join(f(a, b) for _, a, b in s.over)
-        return {**{k: v for k, v in s.known.items() if k not in ("ways", "note")}, **o}
+        return {**{k: v for k, v in s.known.items() if k not in ("ways", "note", "kind", "open", "deep")}, **o}
 
 
 HEAD, RISE, ROOM = 5.6, .05, 5.0  # free height over a track, how fast a street comes down from the lid, and from the outer track to the wall
@@ -119,6 +123,10 @@ class Bore:
         """Heights of points of the track against the land: at the floor from the first station of the cutting, as they were outside it. The land there may have been raised for a street."""
         t, o = s.where(xy); return np.where((t >= 0) & (t <= s.t[-1]) & (np.abs(o) < s.R), np.interp(t, s.t, s.y) - g, h)
 
+    def bed(s, lines):
+        """Gravel lies between the tracks, some way past the ends of the cutting as well."""
+        b = s.box(-60, s.t[-1] + 60, s.R + 3); g = shapely.unary_union([l.intersection(b).buffer(4.4, cap_style=2) for l in lines if l.intersects(b)]).buffer(-2.4).difference(s.top()); return s.area(s.R).union(g)
+
     def look(s):
         f = lambda *v: ",".join(f"{q:.2f}" for q in v)
         return {**{k: v for k, v in s.known.items() if k not in ("ways", "note", "half", "kind", "free")}, "type": "cut", "bore": 1, "axis": ";".join(f(*p, y) for p, y in zip(s.p, s.y)), "half": f"{s.R:.2f}", "lid": f(*s.lid), "fade": FADE}
@@ -132,7 +140,7 @@ def bores(R, roads, known):
         for w in list(left):
             if g[0]["line"].distance(w["line"]) < 20: g.append(w); left.remove(w)
         for w in g: w["bore"] = True
-        o.append(Bore(g, R, next((w["known"] for w in g if w["known"]), {})))
+        o.append(Bore(g, R, next((w["known"] for w in g if w["known"]), {}))); o[-1].gravel = o[-1].bed([w["line"] for w in R.way])
     return o
 
 
@@ -153,16 +161,21 @@ def plan(nodes, roads, R, known):
     tree = STRtree([LineString(R.xy[w["n"]]) for w in R.way]); done, o = set(), []
     for i, r in enumerate(roads):
         if i in done or not r.get("dip"): continue
-        A, own, stop = chain(i); twins = []
+        A, own, stop = chain(i); twins = []; open_ = bool(known(r["dip"][0]).get("open"))
         for j, q in enumerate(roads):  # the other half of the street in the same cut
             if j == i or not q.get("dip") or j in own or q["name"] != r["name"] or L[j].distance(L[i]) > 16: continue
             twins.append(chain(j))
-        if not twins and r["b"]:  # room for the piers
+        if open_:  # of its pieces the one the tracks cross; and the cut ends before the junctions of either half
+            twins.sort(key=lambda q: -sum(q[0].intersects(l) for l in tree.geometries)); ends_ = []
+            for B, _, st in twins[:1]: ends_ = sorted((A.project(Point(p)), v) for p, v in ((B.coords[0], st[0]), (B.coords[-1], st[1])))
+            if ends_: stop = [max(stop[0], ends_[0][0] + ends_[0][1]), max(stop[1], A.length - ends_[1][0] + ends_[1][1])]
+        if not twins and r["b"] and not open_:  # room for the piers
             for k in own: roads[k]["mid"] = max(roads[k]["mid"], .5)
         halves = [(A, own, stop), *twins[:1]]; done |= {k for _, w, _ in halves for k in w}
         ends = sorted(A.project(Point(q)) for q in r["dip"][1:]); tr = [A.project(A.intersection(tree.geometries[k]).representative_point()) for k in tree.query(A, predicate="intersects")]
         tr = [t for t in tr if ends[0] - 25 < t < ends[1] + 25]
         if not tr: continue
+        if open_: ends = [min(tr), max(tr)]
         lid = [min(min(tr) - 4, min(ends)), max(max(tr) + 4, max(ends))]
         over = []
         for k, q in enumerate(roads):
@@ -170,13 +183,13 @@ def plan(nodes, roads, R, known):
             c = A.project(A.intersection(L[k]).representative_point())
             if min(tr) - 60 < c < max(tr) + 60: over.append((k, c - q["hw"] - .2, c + q["hw"] + .2)); lid = [min(lid[0], c - q["hw"] - 2.6), max(lid[1], c + q["hw"] + 2.6)]
         a, b = stop[0], A.length - stop[1]
-        lid[0] = min(max(lid[0], a + DOWN), min(tr) - 4); lid[1] = max(min(lid[1], b - DOWN), max(tr) + 4)
+        if not open_: lid[0] = min(max(lid[0], a + DOWN), min(tr) - 4); lid[1] = max(min(lid[1], b - DOWN), max(tr) + 4)
         a, b = max(a, lid[0] - 5 / GRADE), min(b, lid[1] + 5 / GRADE)
         P = []
         for t in np.arange(a, b + STEP, STEP):  # half way between the halves
             p = np.array(A.interpolate(min(t, b)).coords[0]); q = [p] + [np.array(B.interpolate(B.project(Point(p))).coords[0]) for B, _, _ in halves[1:]]; P.append(np.mean(q, 0))
         P = LineString(P).simplify(.12); half = 0
-        for B, w, _ in halves if twins else ():  # and room for the piers between two halves
+        for B, w, _ in halves if twins and not open_ else ():  # and room for the piers between two halves
             def out(p):
                 t = P.project(Point(p)); m = P.interpolate(t); v = APART * float(np.clip(min(t, P.length - t) / 20, 0, 1)) / max(.1, m.distance(Point(p)))
                 return p[0] + (p[0] - m.x) * v, p[1] + (p[1] - m.y) * v

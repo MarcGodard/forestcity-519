@@ -39,6 +39,21 @@ def fill(val, w):
     return o
 
 
+class Levels:
+    """Streets and tracks as surveyed near railway bridges. l: what tools/city_levels.py wrote; zero: metres above the sea where the game has 0."""
+    def __init__(s, l, zero):
+        s.street, s.track = ([(q["name"].split(" (")[0].upper(), LineString([p[:2] for p in q[k]]), np.array([p[2] - zero for p in q[k]])) for q in l if q[k]] for k in ("street", "track"))
+
+    def at(s, kind, p, near, fade, name=None):
+        """Height there and how far to trust it: 0 where none was measured, and less towards the ends of what was."""
+        o = (0.0, 0.0)
+        for n, l, y in s.street if kind == "street" else s.track:
+            if name is not None and n != name or l.distance(p) > near: continue
+            t = l.project(p); w = min(1.0, min(t, l.length - t) / fade)
+            if w > o[1]: o = (float(np.interp(t, np.linspace(0, l.length, len(y)), y)), w)
+        return o
+
+
 class Land:
     def __init__(s, c, name, root):
         s.x0, s.z0, s.w, s.h = c.x0, c.z0, int(c.nx * 256 / STEP) + 1, int(c.nz * 256 / STEP) + 1
@@ -86,13 +101,17 @@ class Land:
         p, q, r, t = G[b, a], G[b, a + 1], G[b + 1, a], G[b + 1, a + 1]
         return np.where(u >= v, p + u * (q - p) + v * (t - q), p + v * (r - p) + u * (t - r))
 
-    def lay(s, nodes, roads, over, rail=None, cuts=(), bores=()):
+    def lay(s, nodes, roads, over, rail=None, cuts=(), bores=(), levels=Levels([], 0)):
         """Fits the ground to the roads. over: bridges that cross another road, whose decks have nothing to do with the ground under them."""
         if not s.on: return
         L = [LineString(r["p"]) for r in roads]; N = len(nodes)
         Y = np.array([s.raw(n[0], n[2]) for n in nodes], float); meets = defaultdict(list)
         for i, r in enumerate(roads):
             for e, n in ((0, r["n0"]), (1, r["n1"])): meets[n].append((i, e))
+        told = {}
+        for n in {n for r in roads if not r["bridge"] and any(r["name"] == q[0] for q in levels.street) for n in (r["n0"], r["n1"])}:
+            v = [levels.at("street", Point(nodes[n][0], nodes[n][2]), 14, 40, roads[i]["name"]) for i, _ in meets[n]]; y, w = max(v, key=lambda q: q[1])
+            if w: told[n] = Y[n] = Y[n] * (1 - w) + y * w
         # a bridge begins on top of the bank, which the smoothing has worn down; between two spans the deck runs on
         span = [i for i, r in enumerate(roads) if r["bridge"]]; free = set()
         for n in {n for i in span for n in (roads[i]["n0"], roads[i]["n1"])}:
@@ -120,6 +139,7 @@ class Land:
                     k = np.abs(t - c) < 50
                     if (~k).any(): v[k] = np.interp(t[k], t[~k], v[~k])
                 v = v + (a - v[0]) * np.clip(1 - t / 45, 0, 1) + (b - v[-1]) * np.clip(1 - (l.length - t) / 45, 0, 1)
+                if any(r["name"] == g[0] and l.distance(g[1]) < 14 for g in levels.street): m = np.array([levels.at("street", Point(p), 14, 40, r["name"]) for p in q]); v = v * (1 - m[:, 1]) + m[:, 0] * m[:, 1]
             T.append(t); V.append(v); Q.append(q)
         # nothing steeper than a road can be: half way between the lowest and the highest line of that grade through the whole net
         ends = []
@@ -133,7 +153,8 @@ class Land:
             ends.append((sg * N_, [sg * v for v in W]))
         s.Y = (ends[0][0] + ends[1][0]) / 2; s.V = [(a + b) / 2 for a, b in zip(ends[0][1], ends[1][1])]; s.T = T
         away = STRtree([Point(nodes[n][0], nodes[n][2]) for i in over for n in (roads[i]["n0"], roads[i]["n1"])]); tops = {n for i in over for n in (roads[i]["n0"], roads[i]["n1"])}
-        if rail: rail.profile(s.raw, lambda i, x, z: float(np.interp(L[i].project(Point(x, z)), s.T[i], s.V[i])), bores)
+        if rail: rail.profile(s.raw, lambda i, x, z: float(np.interp(L[i].project(Point(x, z)), s.T[i], s.V[i])), bores, levels, {i for g in cuts if g.open for i in g.roads})
+        for g in cuts: g.ty = [float(rail.Y[rail.find(*g.axis.interpolate(t).coords[0])]) for t in g.tr]
         for g in cuts:  # the land goes on over a street that dips, at the height of what crosses it
             on = lambda t: Point(g.axis.interpolate(t)); own = lambda t: min((L[i].distance(on(t)), i) for i in g.roads)[1]; lie = lambda i, p: float(np.interp(L[i].project(p), s.T[i], s.V[i]))
             K = [(t, lie(own(t), on(t))) for t in (0, g.axis.length)] + [(t, float(rail.Y[rail.find(*on(t).coords[0])])) for t in g.tr] + [(t, float(rail.Y[rail.find(*on(u).coords[0])])) for t, u in ((g.lid[0], min(g.tr)), (g.lid[1], max(g.tr))) if not any(a - 3 < t < b + 3 for _, a, b in g.over)] + [((a + b) / 2, lie(k, on((a + b) / 2))) for k, a, b in g.over]; K = np.array(sorted(K))

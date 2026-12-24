@@ -141,6 +141,7 @@ Trust the files over this table when they disagree.
 |---|---|
 | `tools/city_fetch.py` | download OpenStreetMap data into `citydata/<name>/` |
 | `tools/city_open.py` | fetch a city's own open-data layers (ArcGIS) |
+| `tools/city_levels.py` | heights of street and track at railway bridges out of the federal lidar model, once, into `tools/cities/<name>.levels.json`; the baker takes both from there |
 | `tools/city_hills.py` | heights of land and water from a city's contour lines, used by the baker |
 | `tools/city_rail.py` | heights of the railway tracks, their banks, bridges and crossings, used by the baker |
 | `tools/city_under.py` | streets mapped as tunnels under a track: the cut they go down in; tracks mapped as tunnels under a street (`Bore`): the cutting, and the street raised over it. Used by the baker |
