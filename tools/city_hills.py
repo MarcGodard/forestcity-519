@@ -218,7 +218,8 @@ class Land:
     def settle(s, roads, L, Q, over, tops, away, levels, rail, walls):
         """Around the places that were measured the corners of the grid are chosen so that it runs through every street there; elsewhere each corner is a mean of the streets near it,
         which between a street and one far below it is right for neither."""
-        near = STRtree([l for _, l, _, _ in levels.street] + [h.exterior for h, _ in levels.house]); gx, gz = np.meshgrid(s.x0 + np.arange(s.w) * STEP, s.z0 + np.arange(s.h) * STEP); P = shapely.points(gx.ravel(), gz.ravel())
+        T = rail.xy if rail else np.zeros((0, 2)); deep = np.zeros(len(T), bool); hid = shapely.points(T[rail.free & (s.at(T[:, 0], T[:, 1]) > rail.Y + .3)]) if rail else []  # tracks in a cutting the land does not show
+        near = STRtree([l for _, l, _, _ in levels.street] + [h.exterior for h, _ in levels.house] + list(hid)); gx, gz = np.meshgrid(s.x0 + np.arange(s.w) * STEP, s.z0 + np.arange(s.h) * STEP); P = shapely.points(gx.ravel(), gz.ravel())
         mine = np.unique(near.query(P, predicate="dwithin", distance=80)[0]); idx = np.full(s.H.size, -1); idx[mine] = np.arange(len(mine)); h0 = s.H.ravel().astype(float); X, Y, W = [], [], []
         for i, r in enumerate(roads):
             if i in over or r["bridge"] or not len(near.query(L[i], predicate="dwithin", distance=70)): continue
@@ -236,7 +237,7 @@ class Land:
             b = g.buffer(3); a0, b0, a1, b1 = b.bounds; q = np.array([(x, z) for x in np.arange(a0, a1 + 6, 6) for z in np.arange(b0, b1 + 6, 6) if b.contains(Point(x, z))]); X.append(q); Y.append(np.full(len(q), y)); W.append(np.full(len(q), 1.5))
         for g, w in zip(levels.wall, walls):
             for p, y, k in w.told(g): X.append(p); Y.append(y); W.append(k)
-        X, Y, W = np.concatenate(X), np.concatenate(Y), np.concatenate(W); T = rail.xy if rail else np.zeros((0, 2)); deep = np.zeros(len(T), bool)
+        X, Y, W = np.concatenate(X), np.concatenate(Y), np.concatenate(W)
 
         def rows(X):  # which three corners carry a point, and how much of it each
             u, v = (X[:, 0] - s.x0) / STEP, (X[:, 1] - s.z0) / STEP; a, b = np.floor(u).astype(int), np.floor(v).astype(int); u, v = u - a, v - b; k = b * s.w + a; e = u >= v
