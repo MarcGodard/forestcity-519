@@ -33,10 +33,7 @@ static double now() {
   return (double)mach_absolute_time() * tb.numer / tb.denom * 1e-9;
 }
 
-// Controllers are not read on the Mac yet: GameController through the runtime comes here.
-int platPads(PlatPad *, int) { return 0; }
-const char *platPadNote() { return ""; }
-bool platPadTest(const PlatPad *) { return false; }
+#include "pad_mac.h"
 
 struct Window {
   id app = nullptr, win = nullptr, view = nullptr, ctx = nullptr;

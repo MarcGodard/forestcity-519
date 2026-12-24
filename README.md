@@ -98,7 +98,7 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 
 ### With a controller
 
-On Linux so far. Xbox and PlayStation pads work when they are plugged in or paired, also in the middle of a game, and the screen shows their buttons while you use them. Touch a key and it shows keys again. PlayStation: A is cross, B circle, X square, Y triangle. Nintendo Switch: buttons go by their place, so A here is the lower one, printed B.
+Xbox, PlayStation and Switch Pro pads work when they are plugged in or paired, also in the middle of a game, and the screen shows their buttons while you use them. Touch a key and it shows keys again. PlayStation: A is cross, B circle, X square, Y triangle. Nintendo Switch: buttons go by their place, so A here is the lower one, printed B.
 
 | Button | On foot | Car | Board, BMX, motorcycle |
 | --- | --- | --- | --- |

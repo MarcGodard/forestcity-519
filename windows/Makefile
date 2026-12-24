@@ -19,6 +19,6 @@ $(O)/paint.o: linux/paint.cpp linux/port.h
 $(O)/app.o: windows/app.rc windows/app.manifest windows/icon.ico
 	@mkdir -p $(O)
 	$(CROSS)windres -Iwindows $< $@
-$(O)/%.o: windows/%.cpp linux/port.h windows/gl.h
+$(O)/%.o: windows/%.cpp linux/port.h windows/gl.h src/plat_pad.h windows/pad_hid.h
 	@mkdir -p $(O)
 	$(CROSS)g++ $(CXXFLAGS) -std=c++17 -w -c $< -o $@
