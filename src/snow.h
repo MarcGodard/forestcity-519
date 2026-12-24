@@ -31,6 +31,7 @@ struct Snow {
   }
   static int survey(vec2 p) {
     if (!(p.x >= gTown.x0 && p.y >= gTown.z0 && p.x < gTown.x1 && p.y < gTown.z1)) return PACKED;
+    if (gTown.lidded(p.x, p.y)) return BARE;
     int rank = 99, more = 0;
     bool under = false;
     for (int id : gTown.roadsIn[(size_t)gTown.iz(p.y) * gTown.nx + gTown.ix(p.x)]) {

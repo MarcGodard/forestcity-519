@@ -39,7 +39,8 @@
     }
   }
   // Every point by the height of the ground under it, triangles cut where the ground bends. water: by the surface of the water instead.
-  void drape(const Mark &m, bool water = false) {
+  // atop: over the lids of cuts; else what lies in one goes down with it, cut along its walls (underpass.h).
+  void drape(const Mark &m, bool water = false, bool atop = false) {
     constexpr float G = Town::G;
     const std::vector<uint32_t> in(mesh.i.begin() + m.i, mesh.i.end());
     mesh.i.resize(m.i);
@@ -73,14 +74,57 @@
         }
       }
     };
-    auto emitCut = [&](const Cut &p) {
+    std::vector<float> sunk;  // of the points added here, metres below the land
+    const size_t own = mesh.v.size();
+    auto emitCut = [&](const Cut &p, const Underpass *c = nullptr, Underpass::Zone zone = Underpass::OUT, size_t at = 0) {
       if (p.n < 3) return;
       uint32_t first = 0;
       for (int i = 0; i < p.n; i++) {
         const uint32_t k = put(p.v[i]);
         if (!i) first = k;
+        float y = 0;
+        if (c) {
+          const vec2 q{p.v[i].p.x, p.v[i].p.z};
+          const float a = c->past(at, q), b = c->past(at + 1, q);
+          y = lerp(c->d[at], c->d[at + 1], sat(a / std::max(1e-4f, a - b))) * Underpass::share(zone);
+        }
+        sunk.push_back(y);
       }
       for (uint32_t i = 1; i + 1 < (uint32_t)p.n; i++) mesh.i.insert(mesh.i.end(), {first, first + i, first + i + 1});
+    };
+    auto carve = [&](const Cut &p, const Underpass &c) {
+      size_t i0 = 0, i1 = c.p.size() - 1;  // the stations before and behind it
+      const auto beside = [&](size_t i, float sign) {
+        for (int k = 0; k < p.n; k++)
+          if (c.past(i, {p.v[k].p.x, p.v[k].p.z}) * sign < 0) return false;
+        return true;
+      };
+      while (i0 + 1 < i1 && beside(i0 + 1, 1)) i0++;
+      while (i1 > i0 + 1 && beside(i1 - 1, -1)) i1--;
+      Cut rest = p, lo, hi;
+      for (size_t i = i0; i <= i1 && rest.n > 2; i++) {
+        split(rest, [&](vec3 q) { return c.past(i, {q.x, q.z}); }, lo, hi);
+        rest = hi;
+        if (i == i0) {
+          emitCut(lo);
+          continue;
+        }
+        for (float o : {-c.W, -c.R, c.R, c.W}) {
+          const vec2 a = c.p[i - 1] + c.n[i - 1] * o, e = c.p[i] + c.n[i] * o - a;
+          Cut in, out;
+          split(lo, [&](vec3 q) { return e.x * (q.z - a.y) - e.y * (q.x - a.x); }, in, out);
+          emitCut(in, &c, o < -c.R ? Underpass::OUT : o == c.R ? Underpass::ROAD : Underpass::PATH, i - 1);
+          lo = out;
+        }
+        emitCut(lo);
+      }
+      emitCut(rest);
+    };
+    auto pit = [&](const Cut &p) -> const Underpass * {  // of the square it lies in
+      if (water || atop || gTown.cuts.empty()) return nullptr;
+      vec3 m{0, 0, 0};
+      for (int i = 0; i < p.n; i++) m += p.v[i].p / (float)p.n;
+      return gTown.cutAt(m.x, m.z);
     };
     for (size_t t = 0; t + 2 < in.size(); t += 3) {
       Cut c;
@@ -95,6 +139,10 @@
       bool whole = true;
       for (int k = 0; k < 3; k++) whole &= floorf(lo[k] + E) >= ceilf(hi[k] - E) - 1;
       if (whole) {
+        if (const Underpass *q = pit(c)) {
+          carve(c, *q);
+          continue;
+        }
         mesh.i.insert(mesh.i.end(), {in[t], in[t + 1], in[t + 2]});
         continue;
       }
@@ -114,8 +162,11 @@
           if (d.n < 3) continue;
           const float w = (x - z) * G + X0 - Z0;  // of this square
           split(d, [&](vec3 p) { return p.x - p.z - w; }, b, e);
-          emitCut(b);
-          emitCut(e);
+          for (const Cut *q : {&b, &e})
+            if (const Underpass *c = q->n > 2 ? pit(*q) : nullptr)
+              carve(*q, *c);
+            else
+              emitCut(*q);
         }
         if (last) break;
       }
@@ -126,7 +177,7 @@
         q.p.y += gTown.waterAt(q.p.x, q.p.z);
         continue;
       }
-      q.p.y += gTown.lift(q.p);
+      q.p.y += gTown.land(q.p.x, q.p.z) - (k >= own ? sunk[k - own] : 0);
       if (fabsf(q.n.y) < .01f) continue;
       const vec3 s = gTown.shine(q.p.x, q.p.z);
       q.n = norm(vec3{q.n.x + s.x / s.y * q.n.y, q.n.y, q.n.z + s.z / s.y * q.n.y});
@@ -271,8 +322,12 @@
     const Mark from = mark();
     for (int pass = 0; pass < 2; pass++) {  // on the ground, and then what is raised above it, which follows its own line
       for (int id : ids)
-        if (gTown.road[id].high() == (pass == 1)) townRoad(t, gTown.road[id], fine);
+        if (gTown.road[id].high() == (pass == 1) && !(gTown.road[id].atop && !pass)) townRoad(t, gTown.road[id], fine);
       if (!pass) drape(from);
+      const Mark top = mark();
+      for (int id : ids)
+        if (!pass && gTown.road[id].atop && !gTown.road[id].high()) townRoad(t, gTown.road[id], fine);
+      if (!pass) drape(top, false, true);
     }
     for (int id : ids) townPiers(t, gTown.road[id], fine);
   }
@@ -1850,6 +1905,7 @@
     townLand(t, fine);
     townRoads(t, ids, fine);
     townRails(t, fine);
+    townUnder(t, fine);
     for (size_t i = 0; i < t.house.size(); i++) townStands(t, (int)i, fine);
     townThings(t, fine);
     townRoadside(t, fine);

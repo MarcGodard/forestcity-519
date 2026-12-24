@@ -7,14 +7,25 @@ from shapely import STRtree
 
 GRADE, STEP = .015, 4.0      # steepest way up to a bridge, unless a level crossing leaves no room; metres between points
 ROOM, DECK = 4.4, 1.0        # free height below a bridge where no sign tells, and how thick it is
+HALF = 6                     # half a bridge the map does not have
 FAR = 45                     # from a street that dips below the track the ground is the track's; nearer the game builds the bank
 
 
+def split(i, p, t, at):
+    """The way, or its pieces with a short bridge at each of these places."""
+    from shapely.ops import substring
+    if not at: yield i, p, t; return
+    l = LineString(p); a = 0; q = lambda g: [tuple(v) for v in g.coords]
+    for d in sorted(l.project(Point(v)) for v in at):
+        yield i, q(substring(l, a, d - HALF)), t; yield i, q(substring(l, d - HALF, d + HALF)), {**t, "bridge": "made"}; a = d + HALF
+    yield i, q(substring(l, a, l.length)), t
+
+
 class Rails:
-    def __init__(s, ways, known):
-        """ways: (id, points, tags). known: what is known of a bridge, by the id of its way."""
+    def __init__(s, ways, known, banks={}):
+        """ways: (id, points, tags). known: what is known of a bridge, by the id of its way. banks: places by way where a street runs through its bank and the map has no bridge: one is cut out there."""
         s.at, s.xy, s.way, s.near = {}, [], [], defaultdict(dict)
-        for i, p, t in ways:
+        for i, p, t in (q for w in ways for q in split(*w, banks.get(w[0]))):
             l = LineString(p); D = [0.0]
             for a, b in zip(p, p[1:]):
                 d = math.dist(a, b); k = max(1, math.ceil(d / STEP)); D += [D[-1] + d * (i + 1) / k for i in range(k)]
@@ -22,7 +33,7 @@ class Rails:
             ids = [n for i, n in enumerate(ids) if not i or n != ids[i - 1]]
             if len(ids) < 2: continue
             yes = lambda k: t.get(k) not in (None, "no")
-            s.way.append(dict(n=ids, line=l, bridge=yes("bridge"), tunnel=yes("tunnel"), tags=t, clear=0.0, known=known.get(i, {})))
+            s.way.append(dict(n=ids, line=l, bridge=yes("bridge"), tunnel=yes("tunnel"), made=t.get("bridge") == "made", tags=t, clear=0.0, known=known.get(i, {})))
             for a, b in zip(ids, ids[1:]): d = math.dist(s.xy[a], s.xy[b]); s.near[a][b] = s.near[b][a] = d
         s.xy = np.array(s.xy); s.tree = STRtree(shapely.points(s.xy)); s.over, s.level = defaultdict(list), []
 
@@ -33,14 +44,15 @@ class Rails:
 
     def find(s, x, z): return int(s.tree.nearest(Point(x, z)))
 
-    def meet(s, roads, L):
+    def meet(s, roads, L, cuts=()):
         """What passes above, below and level. L: lines of the roads."""
-        t = STRtree(L); s.under = defaultdict(list)
+        t = STRtree(L); s.under = defaultdict(list); s.dip = []
         for w in s.way:
             if w["tunnel"]: continue
             for i in t.query(w["line"], predicate="intersects"):
                 r, p = roads[i], w["line"].intersection(L[i]).representative_point()
-                if r["tunnel"]: continue
+                if any(q.under(i, (p.x, p.y)) for q in cuts): s.dip.append((p.x, p.y)); w["bridge"] = False; continue  # it lies on the lid
+                if r["tunnel"] and not w.get("made"): continue
                 if w["bridge"]: s.under[id(w)].append((i, p.x, p.y))
                 elif r["bridge"]: s.over[i].append((p.x, p.y))
                 else: s.level.append((p.x, p.y, i))
@@ -60,7 +72,7 @@ class Rails:
         """raw(x, z): the land as surveyed. road(i, x, z): height of road i there."""
         N = len(s.xy); Y = np.asarray(raw(s.xy[:, 0], s.xy[:, 1]), float); find = s.find
         def straight(w): a, b = Y[w["n"][0]], Y[w["n"][-1]]; Y[w["n"]] = np.linspace(a, b, len(w["n"]))
-        cut = s.walk([(find(*p), 0.0) for l in s.over.values() for p in l], 60)  # the bank of the road above is no hill on the track
+        cut = s.walk([(find(*p), 0.0) for l in [*s.over.values(), s.dip] for p in l], 60)  # the bank of the road above is no hill on the track, and the street that dips no hollow
         for w in s.way:
             v = np.array([n not in cut for n in w["n"]])
             if v.any() and not v.all(): k = np.arange(len(v)); q = np.array(w["n"]); Y[q[~v]] = np.interp(k[~v], k[v], Y[q[v]])

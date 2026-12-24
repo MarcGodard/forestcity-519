@@ -25,7 +25,10 @@
     {"name": "Veterans Memorial Parkway", "ways": [23365194, 137614369], "kind": "slab", "col": "aca593", "wall": "a09886", "deep": 1.5, "free": 5.2},
     {"name": "Thames River at Horton Street (CN)", "ways": [38335988, 396815688], "kind": "decktruss", "col": "25282a", "wall": "a49c8c", "deep": 5.0},
     {"name": "Thames River west of Greenway (CN)", "ways": [34314482, 396816041], "kind": "girder", "col": "2f332f", "wall": "a49c8c", "deep": 2.5},
-    {"name": "South Thames River (Talbot Spur)", "ways": [38335991], "kind": "girder", "col": "4a2d22", "wall": "a49c8c", "deep": 2.0}
+    {"name": "South Thames River (Talbot Spur)", "ways": [38335991], "kind": "girder", "col": "4a2d22", "wall": "a49c8c", "deep": 2.0},
+    {"name": "Platt's Lane", "ways": [23425521, 25838206], "kind": "arch", "col": "8b8676", "wall": "7f7a6a", "deep": 3.0, "free": 3.7, "note": "the lane runs through the bank; on the map it is a tunnel and the track (the second way) has no bridge"},
+    {"name": "Richmond Street", "ways": [200628207], "col": "7c7a70", "wall": "aeaca2", "paint": "cdc294", "rail": "4e6a5c", "free": 4.1, "sign": "4.0 M", "note": "the street dips, see tools/city_under.py. Bathurst Street crosses on the lid"},
+    {"name": "Wellington Street", "ways": [147702353, 474344009], "col": "a8a498", "wall": "beb8a8", "paint": "d2c9ae", "rail": "8a8e8c", "banner": "9c2430", "free": 4.1, "sign": "4.0 M", "note": "the plate is blurred on every photo; as at Richmond Street"}
   ],
   "centre": [42.9836, -81.2497],
   "core_km": 0.75,

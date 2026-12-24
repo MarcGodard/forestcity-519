@@ -61,6 +61,7 @@ struct Crossings {
             if (s < 0 || s > 1 || u < 0 || u > 1) continue;
             Strip o;
             o.p = flat(a + e * s), o.d = norm(flat(e));
+            if (gTown.lidded(o.p.x, o.p.z) && !r.atop) continue;
             const float sine = fabsf(q) / std::max(.01f, len(flat(e)) * len(flat(f)));
             o.half = (r.hw + 1) / std::max(.35f, sine);
             const float h = hash(r.name * 31 + (int)floorf(o.p.x / 200) * 7 + (int)floorf(o.p.z / 200));
