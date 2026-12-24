@@ -150,7 +150,7 @@ struct Player {
   void takeWheel() {
     Vehicle &c = cars.v[target];
     const bool theft = !c.stolen && !c.mission;
-    c.stolen = true;
+    c.stolen = c.his = true;
     c.driver = DR_PLAYER;
     c.mode = VM_SIM;
     c.lane = -1;

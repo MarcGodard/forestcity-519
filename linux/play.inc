@@ -47,6 +47,7 @@
 //   raze=r  brings down every building within r m that can fall
 //   chase  how close they are to him and to giving up, once a second (give a span)
 //   crooks=s  sends a getaway car with a cruiser behind it past him, s seconds after the last one is over, and tells what the two run into (give a span); crooks=s,1 films them from behind
+//   left=kind,ahead,right,how  leaves a vehicle standing beside him as traffic does: how 0 sound, 1 on its roof, 2 a wheel off, 3 after a chase    paint  a new colour for the one he sits in, as at the shop    strays  tells what becomes of all that was left (give a span)
 //   law  counts police cars and officers (give a span)    medic  makes an ambulance of the van he drives and tells where others wait
 //   smooth  as pace, on a screen of 120 beats: the sharpness follows the card as in the window
 //   scale=k  draws pictures with that share of the points in either direction
@@ -102,7 +103,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "paint" && c.what != "strays" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -193,6 +194,16 @@ struct Take {
         cars.v[put].driver = DR_CIVIL;
         nudge(put, n[4]);
       }
+    } else if (c.what == "left") {
+      const vec3 f = yawDir(hero.yaw), p = hero.p + f * n[1] + vec3{-f.z, 0, f.x} * n[2];
+      const int i = cars.spawn(std::min(VK_N - 1, (int)n[0]), onLand(p + vec3{0, .5f, 0}), hero.yaw, VM_SIM);
+      if (i < 0) return;
+      Vehicle &v = cars.v[i];
+      if (n[3] == 1) v.q = qmul(v.q, qaxis({1, 0, 0}, PI)), v.p.y += 1.6f;
+      if (n[3] == 2) v.broken |= 1u << VP_WHEEL_FL;
+      traffic.stray.push_back({i, v.gen, gTime, n[3] == 3});
+    } else if (c.what == "paint") {
+      if (hero.veh >= 0) cars.v[hero.veh].stolen = false;
     } else if (c.what == "ride") {
       const int i = cars.spawn(std::min(VK_N - 1, (int)n[0]), hero.p, hero.yaw);
       if (i >= 0) player.enter(i);
@@ -1407,6 +1418,22 @@ struct Take {
               if (q.on && q.law && q.task != Squad::LEAVE) n++, near = std::min(near, len(cars.v[q.car].p - hero.p));
             fprintf(stderr, "chase t %.0f stars %d unseen %.1f evade %.2f, %d cars, nearest %.0f m, he does %.0f at %.0f %.0f%s\n", t, hero.stars(), police.unseen, police.evade, n, near, len(hero.v) * 3.6f, hero.p.x, hero.p.z, hero.busted ? " BUSTED" : "");
           }
+        } else if (c.what == "strays") {
+          static std::map<uint32_t, std::pair<int, int>> was;  // by gen: slot and driver
+          if (i == (int)(c.a * 60)) was.clear();
+          for (auto &q : traffic.stray) was.emplace(q.gen, std::make_pair(q.car, (int)DR_NONE));
+          for (auto k = was.begin(); k != was.end();) {
+            const Vehicle &v = cars.v[k->second.first];
+            const bool gone = !v.on || v.gen != k->first;
+            if (gone || v.driver != k->second.second)
+              fprintf(stderr, "strays: t %.0f %s number %u %s, %.0f m from him, up %.1f, wheels off %d, seen %d\n", t, gone ? "the vehicle" : v.s().name, k->first, gone ? "is gone" : v.driver == DR_NONE ? "stands empty" : v.driver == DR_PLAYER ? "has him at the wheel" : "is driven", gone ? 0 : len(v.p - hero.p), gone ? 0 : v.up().y, gone ? 0 : (int)(v.broken >> VP_WHEEL_FL & 15), !gone && traffic.seen(v.p));
+            if (gone)
+              k = was.erase(k);
+            else
+              k->second.second = v.driver, ++k;
+          }
+          if (t + .05f > c.b)
+            for (auto &q : was) fprintf(stderr, "strays: at the end %s number %u stands, driver %d, %.0f m from him\n", cars.v[q.second.first].s().name, q.first, q.second.second, len(cars.v[q.second.first].p - hero.p));
         } else if (c.what == "law") {
           int n = 0, o = 0, m = 0;
           for (auto &v : cars.v) n += v.on && v.kind == VK_POLICE, m += v.on;
