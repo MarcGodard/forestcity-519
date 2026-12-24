@@ -6,18 +6,19 @@
 // ============================================================================
 
 // Clothes and hair by the number of the outfit he bought, 0 what his karma gives him. Kept in the save.
-static Look dressed(int outfit, int hair, int step) {
-  Look l = karmaLook(step);
+static Look dressed(const Person &me, int outfit, int hair, int step) {
+  Look l = !me.made() ? karmaLook(step) : outfit ? skaterLook() : me.v[Person::OWN] || !step ? me.own() : karmaLook(step);
   if (outfit) {
     Rng r(outfit * 7919);
     const Look c = citizenLook(r);
     l.top = c.top, l.top2 = c.top2, l.pants = c.pants, l.shoe = c.shoe, l.sole = c.sole, l.trim = c.trim, l.topT = c.topT, l.longS = c.longS, l.stripes = c.stripes, l.open = c.open, l.shoeT = c.shoeT;
     l.hatT = c.hatT, l.hat = c.hat, l.hairT = l.hatT && l.hairT == 10 ? 3 : l.hairT, l.glasses = c.glasses, l.baggy = r.r(1.f, 1.5f);
   }
+  if (me.made()) me.body(l);
   if (hair) {
     Rng r(hair * 104729);
     static const unsigned col[] = {0x2c1c12, 0x14100e, 0x5a3a20, 0xa8783c, 0x8a2c1c, 0x3a6ad8, 0xd84a9a, 0xd8d4cc};
-    l.hatT = 0, l.hair = rgb(col[r.i(8)]), l.beard = r.i(4);
+    l.hatT = 0, l.hair = rgb(col[r.i(8)]), l.beard = l.fem ? 0 : r.i(4);
     static const int cut[] = {0, 1, 2, 3, 4, 6, 7, 9};
     l.hairT = cut[r.i(8)];
   }
@@ -34,11 +35,12 @@ struct Shopping {
   };
   std::vector<Door> door;  // within reach of the player
   int outfit = 0, hair = 0;
+  Person me;
   vec3 mid{1e9f, 0, 0};
   float restT = 0;
   Rng luck{(uint32_t)time(nullptr)};
 
-  void dress(int o, int h) { player.look = heroLook = dressed(outfit = o, hair = h, karma.step_); }
+  void dress(int o, int h) { player.look = heroLook = dressed(me, outfit = o, hair = h, karma.step_); }
 
   static bool shut(char k, float h, int &at) {  // at: the hour it opens
     int a = 9, b = 21;
