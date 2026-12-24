@@ -217,7 +217,7 @@ struct Gigs {
                        TO[6][KINDS] = {{2, 0, 0, 0, 0, 0, 0, 2, 2, 4, 0},         {2, 0, 0, 2, 1, 0, 4, 2, 2, 1, 0},     {4, 3, 0, 1, 3, 0, 2, 1, 1, 1, .5f},
                                        {5, 0, 0, 1, 3, 0, 1, 1, 1, 1, .5f},       {5, 3, 1.5f, 0, 1, 0, .5f, 1, 1, 1, 3}, {9, 0, 1, 0, 0, 0, .3f, .3f, .3f, .3f, 0}},
                        BRING[6][KINDS] = {{0, .5f, 0, 2, 0, 4}, {0, .7f, 0, 7, 2, .3f}, {0, 8, 0, 2, 2, .5f}, {0, 2, 0, 3, 6, .5f}, {0, 9, 0, .7f, 2, .5f}, {0, 6, 0, 0, 0, 3}};
-    static const float REACH[2][3] = {{170, 700, 700}, {420, 1500, 1900}};  // how far to fetch, how far to bring, by what he goes with
+    static const float REACH[2][3] = {{150, 350, 420}, {350, 1000, 1300}};  // how far to fetch, how far to bring, by what he goes with
     Order &o = find.o;
     const int m = means(), h = part();
     if (find.step == 0 && job_.valid()) {  // of an offer nobody wants any more
@@ -226,13 +226,13 @@ struct Gigs {
     }
     find.tries++;
     if (find.step == 0) {
-      const float far_ = REACH[0][m] * (1 + std::min(find.tries, 1500) * .005f);  // out in the fields the next kitchen is a long way off
+      const float far_ = REACH[0][m] * (1 + std::min(find.tries, 3000) * .0025f);  // out in the fields the next kitchen is a long way off
       if (find.kind < 0 || find.tries % 12 == 0) find.kind = deal(as == DRIVER ? FROM[h] : BRING[h]);
       if (pick(find.kind, hero.p, 25, far_, o.from, as == COURIER)) find.step = 1, find.kind = -1;
     } else if (find.step == 1) {
       if (find.kind < 0 || find.tries % 6 == 0) find.kind = as == DRIVER ? deal(TO[h]) : (int)HOUSE;
       const bool trip = find.kind >= CAMPUS;
-      if (pick(find.kind, o.from.p, as == DRIVER ? 700.f : m == LEGS ? 90.f : 250.f, as == DRIVER ? trip && rating > 4.8f && r.chance(.1f) ? 14000.f : trip ? 4500.f : 2200.f : REACH[1][m], o.to) && o.to.name != o.from.name) find.step = 2;
+      if (pick(find.kind, o.from.p, as == DRIVER ? 500.f : m == LEGS ? 90.f : 250.f, as == DRIVER ? trip && rating > 4.8f && r.chance(.1f) ? 14000.f : trip ? 2800.f : 1500.f : REACH[1][m], o.to) && o.to.name != o.from.name) find.step = 2;
     } else if (find.step == 2) {
       const Vehicle *c = missions.mine();
       const vec3 head = c ? c->fwd() : vec3{0, 0, 0};
