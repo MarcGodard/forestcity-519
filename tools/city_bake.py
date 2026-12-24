@@ -841,7 +841,7 @@ def tile(ij):
         if len(P) < 3 or max(max(map(abs, p)) for p in P) > 32000: continue
         cp = convex(P)
         ends = np.array(s.exterior.coords); mid = [((P[n][0] + P[(n + 1) % len(P)][0]) / 2, (P[n][1] + P[(n + 1) % len(P)][1]) / 2) for n in range(len(P))]
-        for e, u, k_, t_, ch_ in G.seats.get(id(B_), []):  # corners may have been dropped: its wall is the one with the same middle
+        for e, u, k_, t_, ch_, *_ in G.seats.get(id(B_), []):  # corners may have been dropped: its wall is the one with the same middle
             m = q16((ends[e] + ends[e + 1]) / 2); w = min(range(len(P)), key=lambda n: math.dist(mid[n], m))
             sh.append((len(bl), w, 255 - int(u * 255), ord(shops.KINDS[k_][0].upper() if ch_ else shops.KINDS[k_][0]), G.sid.get(t_, 0), shops.SELLS.get(k_, 0)))
         bl.append(struct.pack("<BBHHhHHIBHB", k, fl, min(65535, int(H * 100)), int(y0 * 100), int(round(G.base[x, z] * 100)), G.lid[lk], seed, front, main, G.sid.get(nm, 0), len(P)) + np.array(P, "<i2").tobytes() +

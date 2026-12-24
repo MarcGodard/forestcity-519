@@ -886,7 +886,12 @@
     const std::vector<float> blind = look.nums("blind");  // walls against the house next door, by the corner they start from
     if (lone)
       for (auto &s : h.shop)
-        if (const TownLook *q = gTown.front(s.name)) l.G = q->num("G", l.G);
+        if (const TownLook *q = gTown.front(s.name)) {
+          l.G = q->num("G", l.G);
+          l.wall = q->ink("wall", l.wall);
+          l.trim = q->ink("base", l.trim);
+          l.style = q->is("mat", "") || q->is("mat", "brick") ? 7 : 5;
+        }
     if (h.floors < 1 || total < l.G + 1.5f) l.G = std::min(l.G, total - .4f), l.floors = total > l.G + 2.4f ? 1 : 0;
     l.F = l.floors ? (total - l.G) / l.floors : 3.4f;
     l.H = total;
@@ -1004,6 +1009,8 @@
           if (mods[k].art < 0 && !own.empty()) known[k] = gTown.front(h.shop[-1 - mods[k].art].name);
         if (corner)
           knownFront(m, *corner, w, l.G, total, h.seed + i, fine);
+        else if (const auto f = std::find_if(known.begin(), known.end(), [](const TownLook *q) { return q; }); lone && f != known.end())
+          knownFront(m, **f, w, l.G, total, h.seed + i, fine);  // also over its guests
         else if (rowed(i))
           townRow(m, l, mods, known, w, total, h.seed + i, fine);
         else if (l.floors && !low)

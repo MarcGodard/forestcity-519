@@ -79,7 +79,7 @@
   static float doorOff(const Town::Shop &s, float wall) {  // from the middle of a shop to its door, where a described front has it elsewhere
     const TownLook *k = gTown.front(s.name);
     if (!k || !k->has("plan") || !s.bays) return 0;
-    const float w = wall / s.bays;
+    const float w = wall * s.part();
     float best = 1e9f;
     for (auto &q : groundPlan(k->get("plan"), 0, w, false, true))
       if (const float c = (q.a + q.b - w) * .5f; strchr("dta", q.k) && fabsf(c) < fabsf(best)) best = c;

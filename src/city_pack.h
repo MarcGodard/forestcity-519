@@ -87,6 +87,8 @@ struct TownHouse {
     char trade;      // see kit_city.inc; a capital: branch of a chain
     char sells = 0;  // see shopping.h, 0 nothing
     int bay = 0, bays = 0;  // its place among the bays of the wall, x is the middle of it; bays 0: a wall that is not divided
+    float share = 0;        // of the wall, where bays are not alike: a described front and its guests
+    float part() const { return share > 0 ? share : 1.f / std::max(1, bays); }
   };
   std::vector<Shop> shop;  // in order along each wall
 };
@@ -587,7 +589,7 @@ struct Town {
       const vec2 d = h.p[(e + 1) % c] - h.p[e];
       const float w = sqrtf(d.x * d.x + d.y * d.y);
       if (s.empty() || (s.size() == 1 && w > 17 && h.kind != TB_ROW && h.kind != TB_OFFICE && h.kind != TB_FLATS && h.kind != TB_GLASS)) continue;  // one shop with the whole of a low wall
-      const int most = std::max(1, (int)(w / 3.5f));
+      const int most = std::max(1, (int)(w / 3.2f));  // as SLOT in tools/city_fronts.py
       while ((int)s.size() > most) {  // no room: out goes one from the middle that nobody knows by sight
         size_t o = s.size() / 2;
         for (size_t q = 0; q < s.size(); q++)
@@ -598,7 +600,24 @@ struct Town {
         h.shop[s[o]].wall = 255;
         s.erase(s.begin() + o);
       }
-      const int n = (int)s.size(), k = own ? n : std::max(n, std::min(most, (int)roundf(w / (h.kind == TB_ROW ? 7.2f : 8.5f))));
+      const int n = (int)s.size();
+      if (own && n > 1) {  // others under the same front: they have a narrow bay each, it has the rest
+        int f = -1;
+        for (int i = 0; i < n; i++)
+          if (front(h.shop[s[i]].name)) f = i;
+        if (f >= 0) {
+          const float g = std::min(3.4f / w, .45f / (n - 1));
+          float at = 0;
+          for (int i = 0; i < n; i++) {
+            TownHouse::Shop &o = h.shop[s[i]];
+            o.bays = n, o.bay = i, o.share = i == f ? 1 - g * (n - 1) : g;
+            o.x = at + o.share * .5f;
+            at += o.share;
+          }
+          continue;
+        }
+      }
+      const int k = own && n == 1 && front(h.shop[s[0]].name) ? 1 : std::max(n, std::min(most, (int)roundf(w / (h.kind == TB_ROW ? 7.2f : 8.5f))));
       struct Run {
         float at, w;  // bays from the left less the shops before it: the same for a run of neighbours, weighed
         int n;

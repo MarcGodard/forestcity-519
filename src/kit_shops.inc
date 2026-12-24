@@ -186,6 +186,10 @@
     std::vector<int> art(k, 1 << 20);
     for (int i : s) art[std::min(k - 1, h.shop[i].bay)] = -1 - i;
     std::vector<Module> o;
+    if (h.shop[s[0]].share > 0) {
+      for (int i : s) o.push_back({MD_SHOP, (h.shop[i].x - h.shop[i].share * .5f) * w, h.shop[i].share * w, -1 - i});
+      return o;
+    }
     for (int j = 0; j < k; j++) o.push_back({MD_SHOP, j * w / k, w / k, art[j] < 0 ? art[j] : deal(j)});
     return o;
   }
