@@ -669,7 +669,7 @@ struct Take {
           Rng r((uint32_t)(n[1] + i) * 7919);
           Person o;
           o.surprise(r);
-          const std::string s = "{\"outfit\":0,\"hair\":0,\"karma\":0,\"person\":" + o.text() + "}";
+          const std::string s = "{\"outfit\":0,\"hair\":0,\"karma\":0" + (i ? ",\"person\":" + o.text() : "") + "}";  // the first has never chosen anything
           Net::dress(g, Js::read(s));
           fprintf(stderr, "guest %d: %s\n", i, s.c_str());
         }
@@ -2259,6 +2259,7 @@ struct Take {
         o.l = randomLook(r);
       } while (sex >= 0 && o.l.fem != (sex > 0));
       if (hat >= 0) o.l.hatT = hat;
+      o.l = outside(o.l);
       const vec3 d = (step < 0 ? yawDir(yaw) : cross(yawDir(yaw), vec3{0, 1, 0})) * ((i - (n - 1) * .5f) * step);
       o.n.p = vec3{x, 0, z} + d;
       o.n.p.y = ::W.ground(o.n.p.x, o.n.p.z, gTown.on ? gTown.lift(o.n.p.x, o.n.p.z) + .5f : 1).y + (pose == 2 ? .46f : 0);

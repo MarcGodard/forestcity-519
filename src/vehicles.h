@@ -4686,6 +4686,7 @@ struct CarArt {
     Look l = randomLook(r);
     l.bag = l.hold = 0;
     l.skirt = false;
+    l.part = PART_INDOORS;  // it is warm in there
     if (l.topT == 3) l.topT = 2;
     if (l.hatT > 2) l.hatT = 0;
     if (driver == DR_PLAYER) {

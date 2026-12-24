@@ -44,6 +44,7 @@ Trust the files over this table when they disagree.
 | `src/world_kit.h` | 5 | tiles built on worker threads; `struct Kit`, assembled from the `kit_*.inc` files |
 | `src/world_stream.h` | — | the loaded city: streaming tiles, lawn trees and fences per 64 m square |
 | `src/characters.h` | 6 | people as 23 joints, posing and drawing; heads by shape, their faces are painted in the scene shader (`face()` in `renderer.h`) |
+| `src/seasons.h` | 6 | what people wear outside by season: `outside()` dresses a look, the wardrobe in `street_life.h` keeps the result |
 | `src/tank.h` | — | the Sherman in the park |
 | `src/lav.h` | - | the eight wheeled LAV from the works on Oxford Street East: shape and measures; `crash.h` balances eight wheels on four contact points |
 | `src/vehicles.h` | 7 | cars, trucks, motorcycles, bicycles: one description and state (≈7,200 lines) |

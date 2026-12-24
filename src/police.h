@@ -190,6 +190,7 @@ static Look thugLook(Rng &r, int gang = 0) {
   l.belly = 0;
   l.bulk = r.r(1.0f, 1.16f);
   l.glasses = r.chance(.2f);
+  l.part = PART_GANG;
   return l;
 }
 // Lott's men: helmet, reflective vest, big yellow boots.

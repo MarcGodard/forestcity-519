@@ -36,6 +36,7 @@ struct Skel {
 };
 static const float THIGH = .43f, SHIN = .42f, UARM = .28f, FARM = .27f, ANKLE = .082f;
 
+enum Part { PART_STREET, PART_INDOORS, PART_RUNS, PART_GANG };  // how the season dresses him, see seasons.h: INDOORS as he is
 struct Look {
   vec3 skin, top, pants, shoe, hair, hat;
   int hatT = 0, topT = 0, hairT = 0, bag = 0;
@@ -46,6 +47,8 @@ struct Look {
   int shoeT = 0, beard = 0, hold = 0;
   int wear = 0;
   int glasses = 0, face = 0, eyes = 0, makeup = 0, seed = 0;
+  int part = PART_STREET;
+  vec3 glove, hood;  // with WR_GLOVES, WR_HOOD
   bool freckles = false;
   bool longS = false, fem = false, skirt = false, stripes = false, open = false, phones = false, capBack = false, hero = false;
 };  // topT 0 tee 1 hoodie 2 jacket 3 long coat 4 suit 5 puffer 6 track top   hatT 1 beanie 2 cap 3 bucket 4 fedora 5 hood up 6 peaked service cap 7 hard hat 8
@@ -64,9 +67,11 @@ enum Wear {
   WR_BRASS = 128,
   WR_POUCH = 256,
   WR_PATCH = 512,
-  WR_TIE = 1024
+  WR_TIE = 1024,
+  WR_GLOVES = 2048,
+  WR_HOOD = 4096
 };  // Look::wear, extras worn on top: duty belt with holster, badge, reflective vest, apron, camera round the neck, scarf, short trousers, two rows of brass
-    // buttons, waist pouch, shoulder patches, collar and tie
+    // buttons, waist pouch, shoulder patches, collar and tie, gloves, a hood hanging over a jacket or coat
 
 static vec3 ik2(vec3 a, vec3 &c, float l1, float l2, vec3 pole) {  // middle joint of a two-bone limb; clamps the target to reach
   vec3 d = c - a;
@@ -1182,15 +1187,16 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     for (int q = 0; q < 2; q++) {
       vec3 sh = j[q ? J_SHR : J_SHL] - nu * .02f, el = j[q ? J_ELR : J_ELL], ha = j[q ? J_HAR : J_HAL], in = sr * (q ? -1.f : 1.f);
       float r = (tt == 0 ? 1.05f : tt == 5 ? 1.4f : 1.2f) * (L.fem ? .88f : 1.f);
-      vec3 c = tt == 0 ? (L.longS ? L.top2 : L.skin) : T;
+      vec3 c = tt == 0 ? (L.longS ? L.top2 : L.skin) : T, hand = L.wear & WR_GLOVES ? L.glove : L.skin;
+      const Mat hm = L.wear & WR_GLOVES ? M_CLOTH : M_FLESH;
       const LSec e[] = {{0, .050f * r, 1, 1, T, M_CLOTH},
                         {.6f, .054f * r, 1, 1, T, M_CLOTH},
                         {1, .044f * r, 1, 1, c, M_CLOTH},
                         {1.7f, .036f * r, 1, 1, c, M_CLOTH},
-                        {1.76f, .034f, 1, 1, L.skin, M_FLESH}};
+                        {1.76f, .034f, 1, 1, hand, hm}};
       limb(sk, sh + in * .03f, el, ha, nu, nu, e, 5, 4, 1, 0);
       vec3 d = norm(ha - el);
-      Sec h[] = {{ha - d * .05f, nu * .030f, sf * .028f, 1, 1, L.skin, M_FLESH}, {ha + d * .11f, nu * .030f, sf * .022f, 1, 1, L.skin * .95f, M_FLESH}};
+      Sec h[] = {{ha - d * .05f, nu * .030f, sf * .028f, 1, 1, hand, hm}, {ha + d * .11f, nu * .030f, sf * .022f, 1, 1, hand * .95f, hm}};
       for (Sec &x : h) {
         x.a = norm(projPlane(sf, d)) * .036f;
         x.b = norm(cross(d, x.a)) * .026f;
@@ -1441,7 +1447,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     if (tt == 3)
       for (float o : {.13f, .37f}) bod.ribbon(4, 5, o, o, .034f, .034f, T * .8f, .006f);
   }
-  if (tt == 1 && L.hatT != 5) {  // hood lying on the shoulders
+  if ((tt == 1 || L.wear & WR_HOOD) && L.hatT != 5) {  // hood lying on the shoulders
     static const float H[][4] = {
         {.012f, .452f, .104f, .018f}, {.060f, .474f, .080f, .024f}, {.092f, .498f, .012f, .028f}, {.074f, .498f, -.060f, .040f}, {0, .474f, -.108f, .052f}};
     n = 0;
@@ -1450,7 +1456,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
       float sx = i < 4 ? 1.f : i > 4 ? -1.f : 0;
       vec3 c = ch + sr * (H[k][0] * sx) + nu * (H[k][1] - .36f) + sf * H[k][2];
       g[n].c = c;
-      g[n].col = T * (i == 4 ? .92f : 1);
+      g[n].col = (L.wear & WR_HOOD ? L.hood : T) * (i == 4 ? .92f : 1);
       g[n].a = {H[k][3], 0, 0};
       n++;
     }
@@ -1461,7 +1467,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
       g[i].b = o * r * .85f;
     }
     sk.tube(g, 9, Q ? 9 : 6);
-    if (Q)
+    if (Q && tt == 1)
       for (float o : {-1.f, 1.f}) {
         vec3 nn = sf;
         m.st = S(0xdedace, M_CLOTH);
@@ -1479,7 +1485,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
                                                                : tt == 4            ? 1.12f
                                                                                     : 1.17f;
   Finish pal[C_N];
-  pal[C_SKIN] = S(L.skin, M_FLESH, .55f);
+  pal[C_SKIN] = L.wear & WR_GLOVES ? S(L.glove, M_WEAR, .5f, 0, 60 / 255.f) : S(L.skin, M_FLESH, .55f);
   for (int q = 0; q < 2; q++) {
     vec3 sh = j[q ? J_SHR : J_SHL] - nu * .020f, el = j[q ? J_ELR : J_ELL], ha = j[q ? J_HAR : J_HAL], in = sr * (q ? -1.f : 1.f), a0 = sh + in * .040f;
     vec3 fd = norm(ha - el);

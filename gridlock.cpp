@@ -105,6 +105,7 @@
 #include "src/world_kit.h"
 #include "src/world_stream.h"
 #include "src/characters.h"
+#include "src/seasons.h"
 #include "src/tank.h"
 #include "src/lav.h"
 #include "src/aircraft.h"
