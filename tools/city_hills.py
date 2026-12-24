@@ -12,7 +12,9 @@ from PIL import Image
 from scipy import ndimage as nd
 from scipy.spatial import cKDTree
 from shapely import STRtree
-from shapely.geometry import LineString, Point
+from scipy import sparse
+from scipy.sparse import linalg as splinalg
+from shapely.geometry import LineString, Point, Polygon
 
 STEP = 16.0
 STEEP = .12   # no road climbs more than this
@@ -42,15 +44,25 @@ def fill(val, w):
 class Levels:
     """Streets and tracks as surveyed near railway bridges. l: what tools/city_levels.py wrote; zero: metres above the sea where the game has 0."""
     def __init__(s, l, zero):
-        s.street, s.track = ([(q["name"].split(" (")[0].upper(), LineString([p[:2] for p in q[k]]), np.array([p[2] - zero for p in q[k]])) for q in l if q[k]] for k in ("street", "track"))
+        s.street, s.track = ([(q["name"].split(" (")[0].upper(), LineString([p[:2] for p in q[k]]), np.array([p[2] - zero for p in q[k]]), s.trust(q, k)) for q in l if q[k]] for k in ("street", "track"))
+        s.house = [(Polygon(q["house"]), q["y"] - zero) for q in l if "house" in q]
 
-    def at(s, kind, p, near, fade, name=None):
-        """Height there and how far to trust it: 0 where none was measured, and less towards the ends of what was."""
+    @staticmethod
+    def trust(q, k):
+        """By point: less towards an end that lies far from the place itself, so that it runs into what the contour lines say."""
+        l = LineString([p[:2] for p in q[k]]); m = Point(q["mid"]); t = np.linspace(0, l.length, len(q[k])); fade = 40 if k == "street" else 60; w = np.ones(len(t))
+        for e, d in ((l.coords[0], t), (l.coords[-1], l.length - t)):
+            if m.distance(Point(e)) > 100: w = np.minimum(w, d / fade)
+        if "reach" in q: w = np.minimum(w, np.clip(1 - (np.abs(t - l.project(m)) - q["reach"]) / 60, 0, 1))
+        return w
+
+    def at(s, kind, p, near, name=None):
+        """Height there and how far to trust it: 0 where none was measured."""
         o = (0.0, 0.0)
-        for n, l, y in s.street if kind == "street" else s.track:
+        for n, l, y, trust in s.street if kind == "street" else s.track:
             if name is not None and n != name or l.distance(p) > near: continue
-            t = l.project(p); w = min(1.0, min(t, l.length - t) / fade)
-            if w > o[1]: o = (float(np.interp(t, np.linspace(0, l.length, len(y)), y)), w)
+            t = l.project(p); n = np.linspace(0, l.length, len(y)); w = float(np.interp(t, n, trust))
+            if w > o[1]: o = (float(np.interp(t, n, y)), w)
         return o
 
 
@@ -110,7 +122,7 @@ class Land:
             for e, n in ((0, r["n0"]), (1, r["n1"])): meets[n].append((i, e))
         told = {}
         for n in {n for r in roads if not r["bridge"] and any(r["name"] == q[0] for q in levels.street) for n in (r["n0"], r["n1"])}:
-            v = [levels.at("street", Point(nodes[n][0], nodes[n][2]), 14, 40, roads[i]["name"]) for i, _ in meets[n]]; y, w = max(v, key=lambda q: q[1])
+            v = [levels.at("street", Point(nodes[n][0], nodes[n][2]), 14, roads[i]["name"]) for i, _ in meets[n]]; y, w = max(v, key=lambda q: q[1])
             if w: told[n] = Y[n] * (1 - w) + y * w, w
         # a bridge begins on top of the bank, which the smoothing has worn down; between two spans the deck runs on
         span = [i for i, r in enumerate(roads) if r["bridge"]]; free = set()
@@ -141,7 +153,7 @@ class Land:
                     k = np.abs(t - c) < 50
                     if (~k).any(): v[k] = np.interp(t[k], t[~k], v[~k])
                 v = v + (a - v[0]) * np.clip(1 - t / 45, 0, 1) + (b - v[-1]) * np.clip(1 - (l.length - t) / 45, 0, 1)
-                if any(r["name"] == g[0] and l.distance(g[1]) < 14 for g in levels.street): m = np.array([levels.at("street", Point(p), 14, 40, r["name"]) for p in q]); v = v * (1 - m[:, 1]) + m[:, 0] * m[:, 1]
+                if any(r["name"] == g[0] and l.distance(g[1]) < 14 for g in levels.street): m = np.array([levels.at("street", Point(p), 14, r["name"]) for p in q]); v = v * (1 - m[:, 1]) + m[:, 0] * m[:, 1]
             T.append(t); V.append(v); Q.append(q)
         # nothing steeper than a road can be: half way between the lowest and the highest line of that grade through the whole net
         ends = []
@@ -186,6 +198,34 @@ class Land:
         v = (V[k] * w).sum(1) / w.sum(1); t = np.clip((d[:, 0] - D[k[:, 0]] - 13) / 28, 0, 1); t = t * t * (3 - 2 * t)
         h = s.H.ravel(); h[some] = h[some] * t + v * (1 - t); s.H = h.reshape(s.h, s.w)
         for g in bores: g.raise_(s, nodes, roads)
+        if levels.street: s.settle(roads, L, Q, over, tops, away, levels, rail)
+
+    def settle(s, roads, L, Q, over, tops, away, levels, rail):
+        """Around the places that were measured the corners of the grid are chosen so that it runs through every street there; elsewhere each corner is a mean of the streets near it,
+        which between a street and one far below it is right for neither."""
+        near = STRtree([l for _, l, _, _ in levels.street] + [h.exterior for h, _ in levels.house]); gx, gz = np.meshgrid(s.x0 + np.arange(s.w) * STEP, s.z0 + np.arange(s.h) * STEP); P = shapely.points(gx.ravel(), gz.ravel())
+        mine = np.unique(near.query(P, predicate="dwithin", distance=80)[0]); idx = np.full(s.H.size, -1); idx[mine] = np.arange(len(mine)); h0 = s.H.ravel().astype(float); X, Y, W = [], [], []
+        for i, r in enumerate(roads):
+            if i in over or r["bridge"] or not len(near.query(L[i], predicate="dwithin", distance=70)): continue
+            q, v = Q[i], s.V[i]
+            if r["n0"] in tops or r["n1"] in tops: k = np.ones(len(q), bool); k[np.unique(away.query(shapely.points(q), predicate="dwithin", distance=40)[0])] = False; q, v = q[k], v[k]  # decks() carries it there
+            if len(q) < 2: continue
+            n = np.gradient(q, axis=0); n = np.column_stack([-n[:, 1], n[:, 0]]) / np.maximum(np.hypot(*n.T), .01)[:, None]
+            for o, w in ((0, 1.0), (.8, .4), (-.8, .4)): X.append(q + n * o * r["hw"]); Y.append(v); W.append(np.full(len(q), w))
+        for g, y in levels.house:
+            b = g.buffer(3); a0, b0, a1, b1 = b.bounds; q = np.array([(x, z) for x in np.arange(a0, a1 + 6, 6) for z in np.arange(b0, b1 + 6, 6) if b.contains(Point(x, z))]); X.append(q); Y.append(np.full(len(q), y)); W.append(np.full(len(q), 1.5))
+        X, Y, W = np.concatenate(X), np.concatenate(Y), np.concatenate(W); T = rail.xy if rail else np.zeros((0, 2)); deep = np.zeros(len(T), bool)
+
+        def rows(X):  # which three corners carry a point, and how much of it each
+            u, v = (X[:, 0] - s.x0) / STEP, (X[:, 1] - s.z0) / STEP; a, b = np.floor(u).astype(int), np.floor(v).astype(int); u, v = u - a, v - b; k = b * s.w + a; e = u >= v
+            return np.column_stack([k, np.where(e, k + 1, k + s.w), k + s.w + 1]), np.column_stack([1 - np.maximum(u, v), np.abs(u - v), np.minimum(u, v)])
+        for _ in range(3):
+            x, y, w = np.concatenate([X, T[deep]]), np.concatenate([Y, rail.Y[deep] if rail else []]), np.concatenate([W, np.ones(deep.sum())]); c, f = rows(x); on = (idx[c] >= 0).any(1); c, f, y, w = c[on], f[on], y[on], w[on]
+            y = y - np.where(idx[c] < 0, f * h0[c], 0).sum(1); m = np.arange(len(c)); A = sparse.coo_matrix((np.where(idx[c] >= 0, f, 0).ravel() * np.repeat(w, 3), (np.repeat(m, 3), np.maximum(idx[c], 0).ravel())), (len(c), len(mine))).tocsr()
+            e = [(idx[k], idx[k + d]) for d in (1, s.w) for k in mine if idx[min(k + d, len(idx) - 1)] >= 0]; e = np.array(e); m = np.arange(len(e)); D = sparse.coo_matrix((np.concatenate([np.ones(len(e)), -np.ones(len(e))]) * .10, (np.concatenate([m, m]), e.T.ravel())), (len(e), len(mine))).tocsr()  # what changes, changes gently
+            I = sparse.identity(len(mine), format="csr") * .06; M = sparse.vstack([A, D, I]).tocsr(); b = np.concatenate([y * w, D @ h0[mine], .06 * h0[mine]]); h = s.H.ravel(); h[mine] = splinalg.spsolve((M.T @ M).tocsc(), M.T @ b); s.H = h.reshape(s.h, s.w)
+            if not rail: break
+            g = s.at(T[:, 0], T[:, 1]); deep |= rail.free & (g > rail.Y + .1)  # and no track is buried
 
     def level(s, shapes, high=None):
         """Flat under these outlines: they are floors one walks on. high: how high, else as the land lies. What was made flat before stays as it is, also beside a later one."""

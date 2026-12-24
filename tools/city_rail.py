@@ -7,6 +7,7 @@ from shapely import STRtree
 
 GRADE, STEP = .015, 4.0      # steepest way up to a bridge, unless a level crossing leaves no room; metres between points
 ROOM, DECK = 4.4, 1.0        # free height below a bridge where no sign tells, and how thick it is
+BEAM = 2.5                   # and no girder is deeper than this below its track
 HALF = 6                     # half a bridge the map does not have
 FAR = 45                     # from a street that dips below the track the ground is the track's; nearer the game builds the bank
 
@@ -77,7 +78,7 @@ class Rails:
             v = np.array([n not in cut for n in w["n"]])
             if v.any() and not v.all(): k = np.arange(len(v)); q = np.array(w["n"]); Y[q[~v]] = np.interp(k[~v], k[v], Y[q[v]])
         for g in bores: g.grade(s, raw); Y[g.on] = g.to
-        m = np.array([levels.at("track", Point(p), 9, 60) for p in s.xy]) if levels and levels.track else np.zeros((N, 2)); known = m[:, 1] > 0; Y[known] = m[known, 0]
+        m = np.array([levels.at("track", Point(p), 9) for p in s.xy]) if levels and levels.track else np.zeros((N, 2)); known = m[:, 1] > 0; Y[known] = m[known, 0]
         spans = [w for w in s.way if w["bridge"]]
         for w in spans: straight(w)
         pin = {find(x, z): road(i, x, z) for x, z, i in s.level}; pn, pv = np.array(list(pin), int), np.array(list(pin.values()))
@@ -91,9 +92,9 @@ class Rails:
         up = []
         for w in spans:
             straight(w); need = -1e9; w["clear"] = 0.0
-            if s.under[id(w)] and m[w["n"], 1].min() > .9:  # nothing to guess: low bridges and arches keep the height their signs tell, the rest of the way up to the track is beam or bank
+            if s.under[id(w)] and m[w["n"], 1].min() > .9:  # nothing to guess: low bridges and arches keep the height their signs tell, others as far as a beam can be deep
                 free = w["known"].get("free", ROOM); gap = min(float(Y[find(x, z)]) - road(i, x, z) for i, x, z in s.under[id(w)]) if s.under[id(w)][0][0] not in dug else free + DECK
-                deck = max(DECK, gap - free) if free < 3.2 or w["known"].get("kind") == "arch" else DECK; w["clear"] = gap - deck; w["known"] = {**w["known"], "deck": round(deck, 2)}; continue
+                deck = max(DECK, gap - free) if free < 3.2 or w["known"].get("kind") == "arch" else min(max(DECK, gap - free), BEAM); w["clear"] = gap - deck; w["known"] = {**w["known"], "deck": round(deck, 2)}; continue
             for i, x, z in s.under[id(w)]:
                 w["clear"] = w["known"].get("free", ROOM)
                 need = max(need, road(i, x, z) + w["clear"] + DECK)
