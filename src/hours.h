@@ -62,7 +62,7 @@ struct Week {
   }
   static std::string times(const std::vector<std::array<int, 2>> &d) {
     std::string o = d.empty() ? " closed" : "";
-    for (size_t k = 0; k < d.size(); k++) o += k ? " and " : " ", o += d[k][1] - d[k][0] == 1440 ? std::string("24 hours") : clock(d[k][0]) + " to " + clock(d[k][1]);
+    for (size_t k = 0; k < d.size(); k++) o += k ? " / " : " ", o += d[k][1] - d[k][0] == 1440 ? std::string("24 hours") : clock(d[k][0]) + " to " + clock(d[k][1]);
     return o;
   }
   std::string all() const {  // "Mon to Fri 9 AM to 9 PM, Sat 9 AM to 6 PM, Sun closed", as on the door
