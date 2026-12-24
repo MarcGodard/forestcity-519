@@ -197,21 +197,7 @@
       m.quad(vec3{e.z, y0, e.w} + o, vec3{e.x, y0, e.y} + o, {e.x, y1, e.y}, {e.z, y1, e.w});
     };
     if (fine) {
-      m.st = S(0xa8a49a, M_STONE, .85f, 0, 1);
-      for (vec4 e : t.edge[0]) {
-        const vec2 a{e.x, e.y}, b{e.z, e.w}, d = norm(b - a), n{-d.y * .08f, d.x * .08f};
-        float up[2] = {CURB, CURB};  // beside the slope along a country road it grows with the slope
-        for (int i = 0; i < 2; i++)
-          for (float s : {-1.f, 1.f}) {
-            const vec2 q = (i ? b - d * .1f : a + d * .1f) + n * s;
-            float y = CURB;
-            if (t.hit(q.x, q.y, &y) == TC_BANK) up[i] = y;
-          }
-        for (float s : {0.f, 1.f}) {
-          const vec3 A{s ? b.x : a.x, -.02f, s ? b.y : a.y}, B{s ? a.x : b.x, -.02f, s ? a.y : b.y};
-          m.quad(A, B, {B.x, up[s ? 0 : 1], B.z}, {A.x, up[s ? 1 : 0], A.z});
-        }
-      }
+      townKerbs(t);
     }
     for (vec4 e : t.edge[2]) {
       m.st = S(0xa09c92, M_STONE, .85f, 0, .5f);
@@ -241,6 +227,115 @@
           m.quad({b.x, b0, b.y}, {a.x, a0, a.y}, {a.x, a1, a.y}, {b.x, b1, b.y});
         });
     }
+  }
+  // Kerbs. Along a street a concrete gutter lies before them, their edge is rounded and their top shows; none of it is more than looks, feet and wheels meet the
+  // same step as ever. Beside a parking lot, a drive or a country road there is the bare face only.
+  void townKerbs(const TownTile &t) {
+    MB m = mb();
+    struct Kerb {
+      vec2 a, b, n;  // n: towards the street, 0 where there is none
+      float up[2];
+      TownClass land;
+    };
+    std::vector<Kerb> k;
+    std::unordered_map<uint64_t, std::vector<int>> at;
+    auto key = [&](vec2 p) { return (uint64_t)(uint32_t)lrintf((p.x - t.x0) * 64) << 32 | (uint32_t)lrintf((p.y - t.z0) * 64); };
+    for (vec4 e : t.edge[0]) {
+      const vec2 a{e.x, e.y}, b{e.z, e.w}, d = norm(b - a), n{-d.y, d.x}, c = (a + b) * .5f;
+      Kerb q{a, b, {0, 0}, {CURB, CURB}, TC_ROAD};
+      bool bank = false;
+      for (int i = 0; i < 2; i++)
+        for (float s : {-.08f, .08f}) {
+          const vec2 p = (i ? b - d * .1f : a + d * .1f) + n * s;
+          float y = CURB;
+          if (t.hit(p.x, p.y, &y) == TC_BANK) q.up[i] = y, bank = true;  // beside the slope along a country road it grows with the slope
+        }
+      if (len(b - a) > .05f)
+        for (float s : {-1.f, 1.f}) {
+          const TownClass road = (TownClass)t.hit(c.x + n.x * s * .16f, c.y + n.y * s * .16f), land = (TownClass)t.hit(c.x - n.x * s * .16f, c.y - n.y * s * .16f);
+          if (!bank && road == TC_ROAD && !Town::low(land) && land != TC_WATER && land != TC_N) q.land = land, q.n = n * s;
+        }
+      if (q.n.x || q.n.y) at[key(a)].push_back((int)k.size()), at[key(b)].push_back((int)k.size());
+      k.push_back(q);
+    }
+    // Sides of triangles that no other one shares: the outer edge of a gravel shoulder, and islands near one, whose kerbs the pack leaves out
+    bool gravel = false;
+    for (auto &l : t.layer) gravel |= l.k == TC_GRAVEL;
+    const size_t given = k.size();
+    for (auto &l : t.layer) {
+      if (l.k != TC_GRAVEL && (l.k != TC_ROAD || !gravel)) continue;
+      std::unordered_map<uint64_t, int> side;
+      auto two = [](uint32_t a, uint32_t b) { return (uint64_t)std::min(a, b) << 32 | std::max(a, b); };
+      for (size_t i = 0; i + 2 < l.i.size(); i += 3)
+        for (int c = 0; c < 3; c++) side[two(l.i[i + c], l.i[i + (c + 1) % 3])]++;
+      for (size_t i = 0; i + 2 < l.i.size(); i += 3)
+        for (int c = 0; c < 3; c++) {
+          const uint32_t u = l.i[i + c], v = l.i[i + (c + 1) % 3];
+          if (side[two(u, v)] > 1) continue;
+          const vec2 a = l.v[u], b = l.v[v], w = l.v[l.i[i + (c + 2) % 3]], h = (a + b) * .5f;
+          if (len(b - a) < .05f) continue;
+          vec2 n = norm(vec2{-(b - a).y, (b - a).x});
+          if (dot(w - a, n) < 0) n = n * -1.f;
+          const TownClass out = (TownClass)t.hit(h.x - n.x * .1f, h.y - n.y * .1f);
+          const bool stone = l.k == TC_ROAD;
+          if (out != TC_GRASS && out != TC_YARD && out != (stone ? TC_PAVED : TC_BANK)) continue;
+          if (stone) {
+            bool had = false;
+            for (size_t j = 0; j < given && !had; j++) {
+              const vec2 d = k[j].b - k[j].a, w = h - k[j].a;
+              had = len(w - d * clampf(dot(w, d) / std::max(1e-4f, dot(d, d)), 0, 1)) < .12f;
+            }
+            if (had) continue;
+          }
+          at[key(a)].push_back((int)k.size()), at[key(b)].push_back((int)k.size());
+          k.push_back({a, b, n, {CURB, CURB}, stone ? out : TC_BANK});
+        }
+    }
+    const Finish face = S(0x99958b, M_STONE, .85f, 0, 1);
+    for (size_t i = 0; i < k.size(); i++) {
+      const Kerb &q = k[i];
+      m.st = face;
+      for (float s : {0.f, 1.f}) {
+        const vec3 A{s ? q.b.x : q.a.x, -.02f, s ? q.b.y : q.a.y}, B{s ? q.a.x : q.b.x, -.02f, s ? q.a.y : q.b.y};
+        if (q.land == TC_ROAD) m.quad(A, B, {B.x, q.up[s ? 0 : 1], B.z}, {A.x, q.up[s ? 1 : 0], A.z});
+      }
+      if (q.land == TC_ROAD) continue;
+      vec2 out[2];  // mitred with the next one round a corner
+      for (int e = 0; e < 2; e++) {
+        out[e] = q.n;
+        for (int o : at[key(e ? q.b : q.a)])
+          if (o != (int)i && (k[o].land == TC_BANK) == (q.land == TC_BANK))
+            if (const vec2 h = q.n + k[o].n; dot(h, h) > .5f) out[e] = h * (1 / std::max(.5f, dot(h, q.n)));
+      }
+      const float L = len(q.b - q.a), s0 = dot(q.a, norm(q.b - q.a));
+      auto strip = [&](float o0, float y0, float o1, float y1, float v0, float v1) {  // from o0 to o1 metres into the street
+        const auto P = [&](int e, float o, float y) { const vec2 c = (e ? q.b : q.a) + out[e] * o; return vec3{c.x, y, c.y}; };
+        const vec3 p[4] = {P(0, o0, y0), P(1, o0, y0), P(1, o1, y1), P(0, o1, y1)};
+        const vec2 uv[4] = {{s0, v0}, {s0 + L, v0}, {s0 + L, v1}, {s0, v1}};
+        vec3 u = norm(cross(p[1] - p[0], p[3] - p[0]));
+        const bool turn = u.y > 0;
+        if (!turn) u = u * -1.f;
+        const uint32_t i0 = m.vert(p[0], u, uv[0]);
+        for (int c = 1; c < 4; c++) m.vert(p[c], u, uv[c]);
+        for (int c : turn ? std::initializer_list<int>{0, 1, 2, 0, 2, 3} : std::initializer_list<int>{0, 2, 1, 0, 3, 2}) mesh.i.push_back(i0 + c);
+      };
+      if (q.land == TC_BANK) {  // grass creeps over the outer edge of the stones
+        m.st = townGround(TC_GRAVEL), m.st.param = .8f;
+        strip(0, .004f, .75f, .004f, 0, 1);
+        continue;
+      }
+      const vec3 a0{q.a.x + out[0].x * .04f, 0, q.a.y + out[0].y * .04f}, b0{q.b.x + out[1].x * .04f, 0, q.b.y + out[1].y * .04f}, lo{0, -.02f, 0}, hi{0, CURB - .035f, 0};
+      m.quad(a0 + lo, b0 + lo, b0 + hi, a0 + hi), m.quad(b0 + lo, a0 + lo, a0 + hi, b0 + hi);
+      strip(.04f, CURB - .035f, 0, CURB + .006f, 0, .05f);  // the round of it, four centimetres into the street: the grass lies as high as the kerb and would show through
+      strip(0, CURB + .006f, -.15f, CURB + .006f, .05f, .20f);
+      m.st = S(0x8f8b80, M_STONE, .85f, 0, 1);
+      strip(.30f, .006f, 0, .006f, 0, .30f);
+      if (q.land == TC_GRASS || q.land == TC_YARD) {
+        m.st = townGround(q.land), m.st.param = .6f;
+        strip(-.15f, CURB + .003f, -.60f, CURB + .003f, 0, 1);
+      }
+    }
+  }
   // The lanes, a hand's breadth of nothing above their road: the shader learns from them where wheels run, see M_ASPHALT there.
   void townWear(const TownTile &t, const TownRoad &r0, int id) {
     if (r0.tunnel() || r0.p.size() < 2) return;
