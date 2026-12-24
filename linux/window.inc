@@ -136,10 +136,10 @@ struct Window {
     }
   }
   // GRIDLOCK_SHOTS=file: no window, no save. Each line is one picture: name w h hour x y z yaw pitch (degrees, yaw 0 looks along +x), or
-  // "season k", or name w h hour x metres z 0 top straight down, or name w h hour x y z yaw - for the camera behind the player standing there. "play ..." plays a script: see play.inc.
+  // "season k", "day 2027 1 20", "clean k" (see Take::clean), or name w h hour x metres z 0 top straight down, or name w h hour x y z yaw - for the camera behind the player standing there. "play ..." plays a script: see play.inc.
   void shots(const char *list) {
     int W0 = 1600, H0 = 900;
-    if (!platHidden(5120, 2160)) {
+    if (!platHidden(5120, 2400)) {
       fprintf(stderr, "no hidden OpenGL\n");
       exit(1);
     }
@@ -158,6 +158,14 @@ struct Window {
       if (Take::line(line)) continue;
       if (int k; sscanf(line, "season %d", &k) == 1) {  // from here on: 0 spring, 1 summer, 2 autumn, 3 winter
         gEnv.day = front.dayIn(k & 3);
+        continue;
+      }
+      if (int k; sscanf(line, "clean %d", &k) == 1) {
+        Take::clean = k;
+        continue;
+      }
+      if (int a, b, c; sscanf(line, "day %d %d %d", &a, &b, &c) == 3) {
+        gEnv.day = Env::dayOf(a, b, c);
         continue;
       }
       float hr, x, y, z, yaw;
@@ -291,6 +299,7 @@ struct Window {
         shot(name, W0, H0);
         continue;
       }
+      const bool over = !strcmp(pit, "map") || !strcmp(pit, "title");
       View v;
       double worst = 0, sum = 0;
       const double s0 = now();
@@ -309,13 +318,13 @@ struct Window {
         }
         if (!strcmp(pit, "map") && !i) game.mode = Game::PAUSE, front.openMap(true), chart.magTo = chart.mag = yaw * 180 / PI;
         if (!strcmp(pit, "title") && !i) game.mode = Game::TITLE, front.title = true;
-        game.draw(v, 1 / 60.f, 0, W0, H0, 1);
+        Take::picture(v, 1 / 60.f, W0, H0, 1, over, i > 57);
         glFinish();
         const double d = now() - a;
         worst = std::max(worst, d);
         sum += d;
       }
-      shot(name, W0, H0);
+      Take::save(name, W0, H0, over);
       fprintf(stderr, "%s: load %.2f s, frame %.1f ms, worst %.1f ms\n", name, s1 - s0, sum / 60 * 1000, worst * 1000);
     }
     W.shut();

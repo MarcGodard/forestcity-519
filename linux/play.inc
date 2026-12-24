@@ -4,7 +4,7 @@
 // In a city pack y counts from the ground at x, z, here and for pictures.
 // script: words TIME:WHAT or FROM-TO:WHAT, in seconds. WHAT is keys (w+shift, f, space; a single time is a tap) or one of
 //   look=dx,dy  mouse, points a second        v=speed   pushes the player or his vehicle along its nose, m/s
-//   put=kind,ahead,right,yaw,speed  a vehicle beside the player; speed > 0 gives it a rider    ride=kind  a new vehicle under the player
+//   put=kind,ahead,right,yaw,speed  a vehicle beside the player; speed > 0 gives it a rider    ride=kind,w  a new vehicle under the player, w: which writing a truck has, 1 to 4, 2 the movers
 //   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m
 //   busstop  puts the bus he drives on a shift 24 m before its next stop, rolling; busstop=k the first in use from the k-th on
 //   stall  puts him in the middle of the nearest row of a parking lot, facing in
@@ -14,7 +14,7 @@
 //   gaps  tells of raised roads that do not meet the next one    pairs  of two lanes that go side by side over a junction: which cross each other or come too close; and how many of the city's arrows have found their lane
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   dips  counts people and cars below and on top of the lids of underpasses (give a span)
-//   keep=v  steers his vehicle along its lane by the keys, at v m/s (give a span)
+//   keep=v,r  steers his vehicle along its lane by the keys, at v m/s, r metres to the right of its middle (give a span)
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h)
 //   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it), -10 price of petrol, -11 plaza sign, -12 billboard on a frame, -13 on a mast, -14 a screen
@@ -47,7 +47,7 @@
 //   raze=r  brings down every building within r m that can fall
 //   chase  how close they are to him and to giving up, once a second (give a span)
 //   crooks=s  sends a getaway car with a cruiser behind it past him, s seconds after the last one is over, and tells what the two run into (give a span)
-//   law  counts police cars and officers (give a span)    medic  makes an ambulance of the van he drives and tells where others wait
+//   law  counts police cars and officers (give a span)    medic  makes an ambulance of the van he drives, or on foot of the last one put, and tells where others wait
 //   smooth  as pace, on a screen of 120 beats: the sharpness follows the card as in the window
 //   scale=k  draws pictures with that share of the points in either direction
 //   free  no story job (the first one keeps the police away); free=1 no chase of the police after others either
@@ -62,9 +62,40 @@
 //   ads=k  as if online (1) or not (0); ads=2 tells what hangs where and what was counted, ads=3 which billboards stand in a road, in something or before a wall
 //   press=k  a key by its place, text=me@example.test  types that, paste=...  the same in one go, click=k  the mouse on row k, 99 on Back: for the pages of the account    account  what they say, twice a second (give a span)
 //   under=off,speed,kind  puts him in a low car (or that kind) 45 m before the nearest crossing with a wagon coming and drives so that its middle is off metres past his path when he is there, on the pedal all the time; tells how it went (give a span, one per take)
+//   snap  one picture at that moment and no others in this take; several make name_0.ppm, name_1.ppm    eye=x,y,z,yaw,pitch  the picture is taken from there, y above the ground, traffic takes it for his eyes (give a span)    lens=f  how wide, 1 is usual, less is closer (give a span)
+//   train=x,z,m,s,k  the clock goes on to when the next train (k: of kind k - 1 only) is m past x, z in s seconds from now
+//   siren  the last car put, or patrol car, turns it on
+//   hide  he himself is not in the picture, from then on
 //   from=ahead,right,up  the picture is taken from there, looking at him (give a span)
-//   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
+//   rain=k,w  (w: how wet it is, else as it rains)  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 struct Take {
+  static inline int clean = 0;  // from the line "clean k": nothing written over the picture; k: so many times the points in either direction, averaged down
+  static void picture(const View &v, float dt, int w, int h, float points, bool over = false, bool last = true) {  // last: false while the eye still gets used to the light, one point is enough for that
+    const int k = last ? clean : 1;
+    if (clean && !over) beacons.list.clear(), game.scene(v, dt, 0, w * k, h * k, points);
+    else game.draw(v, dt, 0, w, h, points);
+  }
+  static void save(const char *name, int w, int h, bool over = false) {
+    const int k = clean && !over ? clean : 1;
+    std::vector<uint8_t> px((size_t)w * h * 3 * k * k), row((size_t)w * 3);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, w * k, h * k, GL_RGB, GL_UNSIGNED_BYTE, px.data());
+    FILE *o = fopen(name, "wb");
+    if (!o) return;
+    fprintf(o, "P6 %d %d 255\n", w, h);
+    for (int r = h - 1; r >= 0; r--) {
+      for (int x = 0; x < w; x++)
+        for (int c = 0; c < 3; c++) {
+          int n = 0;
+          for (int j = 0; j < k; j++)
+            for (int i = 0; i < k; i++) n += px[((size_t)(r * k + j) * w * k + x * k + i) * 3 + c];
+          row[x * 3 + c] = (uint8_t)((n + k * k / 2) / (k * k));
+        }
+      fwrite(row.data(), 1, row.size(), o);
+    }
+    fclose(o);
+  }
   float points = 1;
   struct Cue {
     float a, b;
@@ -102,7 +133,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -195,6 +226,8 @@ struct Take {
       }
     } else if (c.what == "ride") {
       const int i = cars.spawn(std::min(VK_N - 1, (int)n[0]), hero.p, hero.yaw);
+      if (i >= 0 && n[1] > 0)
+        while ((cars.v[i].gen * 2654435761u >> 12 & 3) != (unsigned)n[1] - 1) cars.v[i].gen += 4096;  // as crash.h picks the writing
       if (i >= 0) player.enter(i);
     } else if (c.what == "at") {
       vec3 p{n[0], gTown.on ? gTown.lift(n[0], n[1]) : 0, n[1]};
@@ -460,8 +493,28 @@ struct Take {
         }
       }
       fprintf(stderr, "churches: %d, %d built as such, %d to walk into by %d doors, %d of them no good\n", n_, built, open, doors, bad);
+    } else if (c.what == "train") {
+      if (!trains.built) trains.build();
+      const float h0 = gEnv.hour, lead = n[3] * gEnv.rate / 60;
+      const vec3 p{n[0], gTown.lift(n[0], n[1]), n[1]};
+      float h = -1;
+      for (float k = lead; k < 24 && h < 0; k += .0003f) {
+        trains.table(fmodf(h0 + k, 24.f), gEnv.day);
+        for (int i = 0; i < trains.runs && h < 0; i++) {
+          const auto &r = trains.run[i];
+          float s = 0;
+          if (n[4] > 0 && r.kind != (int)n[4] - 1) continue;
+          if (fabsf(r.head - n[2]) > 1e5f || trains.dist(trains.line[r.line], p, s) > 25 || fabsf(r.head - s - n[2]) > 1) continue;
+          h = fmodf(h0 + k - lead, 24.f);
+          fprintf(stderr, "train: at %.3f, kind %d, %d cars, %.1f m/s, line %d\n", h, (int)r.kind, r.cars, r.v, r.line);
+        }
+      }
+      gEnv.hour = h < 0 ? h0 : h;
+      if (h < 0) fprintf(stderr, "train: none today\n");
+    } else if (c.what == "siren") {
+      if (put >= 0) cars.v[put].siren = true;
     } else if (c.what == "medic") {
-      if (hero.veh >= 0) cars.v[hero.veh].col = MEDIC;
+      if (const int i = hero.veh >= 0 ? hero.veh : put; i >= 0) cars.v[i].col = MEDIC;
       for (auto &o : traffic.spot)
         if (o.medic) fprintf(stderr, "ambulance waits at %.0f %.0f yaw %.0f\n", o.p.x, o.p.z, o.yaw * 57.3f);
     } else if (c.what == "ramp") {
@@ -755,7 +808,7 @@ struct Take {
         player.toFoot(onLand(p + vec3{0, 1, 0}), at->yaw + PI), mcam.yaw = at->yaw + PI;
     } else if (c.what == "cop") {  // a patrol car so far ahead
       const int i = cars.spawn(VK_POLICE, onLand(hero.p + yawDir(hero.yaw) * n[0] + vec3{-sinf(hero.yaw), 0, cosf(hero.yaw)} * n[1] + vec3{0, 1, 0}), hero.yaw, VM_SIM);
-      if (i >= 0) cars.v[i].driver = DR_COP, cars.v[i].v = yawDir(hero.yaw) * n[2];
+      if (i >= 0) put = i, cars.v[i].driver = DR_COP, cars.v[i].v = yawDir(hero.yaw) * n[2];
     } else if (c.what == "officer") {  // on foot
       police.person(AR_COP, hero.p + yawDir(hero.yaw) * n[0] + vec3{-sinf(hero.yaw), 0, cosf(hero.yaw)} * n[1], hero.yaw + PI, WP_PISTOL);
     } else if (c.what == "tree") {  // his vehicle before the nearest tree of a kind, 0 street, 1 young, 2 grown; so far off, so fast
@@ -883,7 +936,7 @@ struct Take {
       if (n[0] > 0) police.crookT = 1e9f;
       if (missions.cur >= 0) missions.quit("");
     } else if (c.what == "rain")
-      gEnv.rain = gEnv.wet = n[0];
+      gEnv.rain = n[0], gEnv.wet = n[1] > 0 ? n[1] : n[0];
     else if (c.what == "heat")
       n[0] > 0 ? police.crime(n[0], (int)n[0], hero.p, true) : police.clear();
     else if (c.what == "raze") {  // as if shelled until nothing more falls: every building within n[0] m
@@ -921,11 +974,16 @@ struct Take {
     std::vector<uint8_t> px((size_t)w * h * 3);
     const int each = std::max(1, 60 / fps);
     game.in = Input();
+    if (clean) mcam.mode = 0;
     std::vector<float> took;  // pace: ms per picture, in real time as streaming threads get in a real drive
     double began = now();
     bool paced = false, beat = false;
     static Pacer pc;
     float sum[3] = {};
+    float lens = 0;
+    bool hide = false;
+    int snaps = 0;
+    for (auto &c : cue) snaps += c.what == "snap";
     for (int i = 0, shot = 0; i < secs * 60; i++) {
       const float t = i / 60.f;
       if (paced)
@@ -933,7 +991,7 @@ struct Take {
       Input &in = game.in;
       bool want[K_COUNT] = {};
       std::vector<const Cue *> marks;
-      const Cue *from = nullptr;
+      const Cue *from = nullptr, *eye = nullptr;
       for (Cue &c : cue) {
         if (t < c.a - 1e-4f || (c.done && t >= c.b)) continue;
         if (c.what == "cruise") {
@@ -1002,6 +1060,13 @@ struct Take {
           want[K_UP] = under(c, t);
         } else if (c.what == "from") {
           from = &c;
+        } else if (c.what == "eye") {
+          eye = &c;
+        } else if (c.what == "lens") {
+          lens = c.n[0];
+        } else if (c.what == "hide") {
+          hide = true;
+        } else if (c.what == "snap") {
         } else if (c.what == "me") {
           if (i % 12 == 0 && hero.veh >= 0) {
             const Vehicle &o = cars.v[hero.veh];
@@ -1460,7 +1525,7 @@ struct Take {
           vec3 d, to = gMap.at(l, s + 14, &d);
           to = to + d * std::max(0.f, s + 14 - gMap.lane[l].len);  // straight on where it ends
           const vec3 f = norm(flat(q.fwd()));
-          to = norm(flat(to - q.p));
+          to = norm(flat(to + vec3{-d.z, 0, d.x} * c.n[1] - q.p));
           static vec3 was = f;
           const float turn = was.x * f.z - was.z * f.x, off = f.x * to.z - f.z * to.x - clampf(turn, -.02f, .02f) * 18, now =
                .008f + (i % 6) * .02f;  // a little: the key is down part of the time
@@ -1491,6 +1556,25 @@ struct Take {
         v = View();
         v.at = hero.p + vec3{0, .5f, 0}, v.eye = hero.p + f * from->n[0] + vec3{-f.z, 0, f.x} * from->n[1] + vec3{0, from->n[2], 0};
       }
+      if (eye) {
+        const float *n = eye->n, a = n[3] * PI / 180, p = n[4] * PI / 180;
+        v = View();
+        v.eye = {n[0], n[1] + (gTown.on ? gTown.lift(n[0], n[2]) : 0), n[2]};
+        v.at = v.eye + vec3{cosf(a) * cosf(p), sinf(p), sinf(a) * cosf(p)} * 10.f;
+        player.camEye = mcam.eye = cam.eye = v.eye, mcam.yaw = cam.yaw = a, hero.look = norm(v.at - v.eye);
+      }
+      if (lens > 0) v.fov = lens;
+      if (from || eye) sim.glass = false;  // no mirror of the car he sits in
+      if (hide) game.shown.flags = (game.shown.flags | SNF_HIDE) & ~SNF_BOARD;
+      if (snaps) {
+        float left = 9;
+        for (auto &c : cue)
+          if (c.what == "snap" && c.a >= t - 1e-4f) left = std::min(left, c.a - t);
+        if (left > 1) continue;  // a second for the eye to get used to the light
+        picture(v, 1 / 60.f, w, h, points, false, left < .04f);
+        if (left < 1 / 120.f) save(snaps > 1 ? fmt("%s_%d.ppm", name.c_str(), shot++).c_str() : name.c_str(), w, h);
+        continue;
+      }
       if (paced) {
         const double t1 = now();
         R.prof = true;
@@ -1509,7 +1593,7 @@ struct Take {
       }
       if (!draw || i % each) continue;
       for (const Cue *c : marks) beacons.add(onLand({c->n[0], hero.p.y + 1, c->n[1]}), c->n[2], 0xffc030);
-      game.draw(v, each / 60.f, 0, w, h, points);
+      picture(v, each / 60.f, w, h, points);
       glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
       glPixelStorei(GL_PACK_ALIGNMENT, 1);
       glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
