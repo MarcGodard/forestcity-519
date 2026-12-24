@@ -17,6 +17,10 @@ KEYS
 W A S D walk and drive, mouse looks around, F gets in and out of a car,
 M is the map, TAB shows all keys, F11 full screen, ESC pause.
 
+NEW VERSIONS
+When there is one, the first page of the game offers it under UPDATE and puts
+it in if you say yes. It can be turned off in OPTIONS.
+
 ONLINE
 Pause, then Multiplayer. You need a free account.
 

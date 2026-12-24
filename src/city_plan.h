@@ -117,7 +117,7 @@ struct Chart {
     auto quad = [&](float x0, float z0, float x1, float z1, vec4 c) {
       for (vec2 q : {vec2{x0, z0}, vec2{x1, z0}, vec2{x1, z1}, vec2{x0, z0}, vec2{x1, z1}, vec2{x0, z1}}) put(q, {0, 0}, 0, 0, 0, c);
     };
-    quad(gTown.x0 - 9000, gTown.z0 - 9000, gTown.x1 + 9000, gTown.z1 + 9000, C(0x38363e));
+    quad(gTown.x0 - 9000, gTown.z0 - 9000, gTown.x1 + 9000, gTown.z1 + 9000, C(0x2c3d37));
     quad(gTown.x0, gTown.z0, gTown.x1, gTown.z1, C(LAND));
     cut({0, 0}, 1e9f);
     const float K = 1024;
@@ -130,8 +130,8 @@ struct Chart {
         case TC_GRASS: return 0x46573c;
         case TC_PITCH: return 0x4c7a40;
         case TC_FARM: return 0x5e5a40;
-        case TC_PAVED: return 0x524f58;
-        case TC_LOT: return 0x5c5962;
+        case TC_PAVED: return 0x47564f;
+        case TC_LOT: return 0x51615a;
         default: return 0;
       }
     };
@@ -467,7 +467,7 @@ struct Chart {
     if (gTown.on) {
       marks.clear();
       for (auto &d : gTown.poi)
-        if (d.kind == 1) fixed.push_back({gTown.up({d.p.x, 1, d.p.y}), 0xff9a2a, BI_DOT, false, "GAS"});
+        if (d.kind == 1) fixed.push_back({gTown.up({d.p.x, 1, d.p.y}), 0xff9a2a, BI_GAS, false, "GAS"});
         else if (d.kind == 4 && *gTown.text(d.name)) marks.push_back({gTown.text(d.name), d.p, 1});
       for (auto &t : gTown.thing)
         if (const TownLook &l = gTown.looks[t.look]; l.is("type", "skatepark"))
@@ -626,7 +626,7 @@ struct Chart {
   // ---- blips ----
   static int iconOf(int b) {
     static const int k[] = {IC_DOT,    IC_FLAG, IC_PHONE, IC_COP,  IC_CAR,   IC_SPRAY, IC_PISTOL, IC_CROSS,
-                            IC_SHIELD, IC_JOB,  IC_RAMP,  IC_CASH, IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME, IC_PLANE, IC_HELI, IC_TANK, IC_STAR};
+                            IC_SHIELD, IC_JOB,  IC_RAMP,  IC_CASH, IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME, IC_PLANE, IC_HELI, IC_TANK, IC_STAR, IC_PUMP};
     static_assert(sizeof k / sizeof *k == BI_N, "one for every kind");
     return b >= 0 && b < BI_N ? k[b] : (int)IC_DOT;
   }
@@ -659,6 +659,40 @@ struct Chart {
     }
   }
   float zoom = 150, lead = 0;
+  // ---- switches of the legend ----
+  // One bit for each BlipIcon. off: what the player has switched off, kept in the save. need: what he looks for just now, see mapNeeds(): shown all the same.
+  static constexpr long CAN = 1L << BI_SPRAY | 1L << BI_GUN | 1L << BI_HOSPITAL | 1L << BI_PRECINCT | 1L << BI_JOB | 1L << BI_SKATE | 1L << BI_HOME | 1L << BI_PLANE | 1L << BI_HELI | 1L << BI_TANK | 1L << BI_SIGHT | 1L << BI_GAS,
+                        OFF0 = 1L << BI_HOME;
+  static constexpr unsigned OWN = 0x5fe07a;  // his own houses, never hidden
+  long off = OFF0, need = 0;
+  bool shown(const Blip &b) const { return b.col == OWN || !((off & ~need) >> b.icon & 1); }
+  struct Row {
+    int icon;
+    float y;
+  };
+  std::vector<Row> rows;  // of the legend as drawn last
+  float rowX = 1e9f;
+  int pick = 0;  // the switch a pad has gone to, 0: its cursor is over the land
+  void next(int d) {
+    std::vector<int> can;
+    for (auto &r : rows)
+      if (CAN >> r.icon & 1) can.push_back(r.icon);
+    const int n = (int)can.size();
+    if (!n) return;
+    const int i = (int)(std::find(can.begin(), can.end(), pick) - can.begin());
+    pick = can[i == n ? d > 0 ? 0 : n - 1 : (i + d + n) % n];
+  }
+  vec2 picked() const {
+    for (auto &r : rows)
+      if (pick && r.icon == pick) return {rowX + 27, r.y};
+    return {ink.W * .5f, ink.H * .5f};
+  }
+  int rowAt(vec2 c) const {  // the icon of the row under the cursor, 0 none, -1 the legend beside a row
+    if (c.x < rowX || rows.empty() || c.y > rows.back().y + 12) return 0;
+    for (auto &r : rows)
+      if (fabsf(c.y - r.y) < 11.5f && CAN >> r.icon & 1) return r.icon;
+    return -1;
+  }
   // Names of the streets in the round window of a town. One stays at its place on the road for as long as that is in sight, or they would jump about.
   struct Said {
     int road, seg;
@@ -806,9 +840,9 @@ struct Chart {
       blip(q.x, q.y, b, t, sz * (L > R_ ? .88f : 1), L > R_ ? 0 : b.p.y - s.pos.y);
     };
     for (auto &b : fixed)
-      if (len(flat(b.p - s.pos)) < zoom * 1.5f) show(b, b.edge, 15);
+      if (len(flat(b.p - s.pos)) < zoom * 1.5f && shown(b)) show(b, b.edge, 15);
     for (auto &b : gDash.blips)
-      if (b.icon != BI_COP) show(b, b.edge, b.icon == BI_DOT ? 13 : 16);
+      if (b.icon != BI_COP && shown(b)) show(b, b.edge, b.icon == BI_DOT ? 13 : 16);
     for (auto &b : gDash.blips)
       if (b.icon == BI_COP) show(b, b.edge, 14);
     if (gDash.pinOn) {
@@ -856,6 +890,7 @@ struct Chart {
     mag = .9f;
     drag = false;
     cur = {ink.W * .5f, ink.H * .5f};
+    pick = 0;
   }
   // One frame of handling it. mv: held direction keys; zm: +1 in, -1 out; mouse in canvas units; press is held, click a finished press that did not drag.
   // Returns true when a sound should tick.
@@ -872,7 +907,8 @@ struct Chart {
     if (len(mv) > 0) {
       look = look + mv * (dt * 620 / mag);
     }
-    if (press && !drag) {
+    const int row = rowAt(cur);
+    if (press && !drag && !row) {
       drag = true;
       moved = false;
       grabAt = cur;
@@ -886,7 +922,11 @@ struct Chart {
     float hx = ink.W * .5f / mag, hz = ink.H * .5f / mag, x0 = MAP_X0 - 130, x1 = MAP_X1 + 130, z0 = MAP_Z0 - 30, z1 = MAP_Z1 + 30;
     look.x = x1 - x0 < 2 * hx ? (x0 + x1) * .5f : clampf(look.x, x0 + hx, x1 - hx);
     look.y = z1 - z0 < 2 * hz ? (z0 + z1) * .5f : clampf(look.y, z0 + hz, z1 - hz);
-    if ((click && !moved) || ok) {
+    if (row > 0 && (click || ok)) {
+      off ^= 1L << row;
+      return off >> row & 1 ? 2 : 1;
+    }
+    if ((click && !moved && !row) || (ok && !row)) {
       vec2 w = view().back(cur);
       if (gDash.pinOn && len(view().to({gDash.pin.x, gDash.pin.z}) - cur) < 16) {
         gDash.pinOn = false;
@@ -902,9 +942,10 @@ struct Chart {
             p = b.p;
           }
         };
-        for (auto &b : fixed) near(b);
+        for (auto &b : fixed)
+          if (shown(b)) near(b);
         for (auto &b : gDash.blips)
-          if (b.icon != BI_COP) near(b);
+          if (b.icon != BI_COP && shown(b)) near(b);
         p.y = std::max(0.f, W.ground(p.x, p.z, 200).y);
         gDash.pin = p;
         gDash.pinOn = true;
@@ -982,11 +1023,11 @@ struct Chart {
     used.clear();
     const float k = mag;
     // panels first, so that names keep clear of them
-    const float lw = 196, lx = W_ - lw - 24;
+    const float lw = 214, lx = W_ - lw - 24;
     std::vector<std::pair<int, std::string>> leg;
     std::vector<unsigned> lc;
     static const char *what[] = {"",         "Destination", "Phone job", "Police", "Vehicle", "Spray shop", "Weapons", "Hospital", "Police station",
-                                 "Side job", "Stunt",       "Money",     "Enemy",  "Friend",  "Skate spot", "House for sale", "Plane", "Helicopter", "Tank", "Sight"};
+                                 "Side job", "Stunt",       "Money",     "Enemy",  "Friend",  "Skate spot", "House for sale", "Plane", "Helicopter", "Tank", "Sight", "Gas station"};
     auto note = [&](const Blip &b) {
       if (b.icon <= 0 || b.icon >= BI_N) return;
       for (auto &q : leg)
@@ -1002,10 +1043,12 @@ struct Chart {
     used.push_back({0, 0, 330, 104});
     used.push_back({0, H - 62, W_, 62});
     for (auto &b : fixed) {
+      if (!shown(b)) continue;
       vec2 q = eye.to({b.p.x, b.p.z});
       used.push_back({q.x - 11, q.y - 11, 22, 22});
     }
     for (auto &b : gDash.blips) {
+      if (!shown(b)) continue;
       vec2 q = eye.to({b.p.x, b.p.z});
       used.push_back({q.x - 11, q.y - 11, 22, 22});
     }
@@ -1116,8 +1159,10 @@ struct Chart {
         hover = &b;
       }
     };
-    for (auto &b : fixed) show(b, 18);
-    for (auto &b : gDash.blips) show(b, 18);
+    for (auto &b : fixed)
+      if (shown(b)) show(b, (b.icon == BI_GAS || b.icon == BI_HOME) && k < .2f ? 11 : 18);  // more than a hundred of each: small while the whole city is in sight
+    for (auto &b : gDash.blips)
+      if (shown(b)) show(b, 18);
     if (gDash.goalOn) show({gDash.goal, 0xffc531, BI_GOAL, true, nullptr}, 21);
     if (gDash.pinOn) {
       vec2 q = eye.to({gDash.pin.x, gDash.pin.z});
@@ -1164,24 +1209,38 @@ struct Chart {
     sh.ol = 1.6f;
     ink.text(FN_BODY, 17, 36, 92, Ink::C(Ink::PAPER), here, -1, sh);
     ink.plate(lx, ly, lw, lh, .84f);
-    ink.text(FN_STEN, 19, lx + 16, ly + 22, Ink::C(Ink::CAB), "LEGEND", -1);
+    ink.text(FN_STEN, 19, lx + 16, ly + 22, Ink::C(Ink::CAB), "SHOW ON THE MAP", -1);
     ink.checkRow(lx + 16, ly + 37, lw - 32, 3.4f, .8f);
     float yy = ly + 62;
     ink.icon(IC_ARROW, lx + 27, yy, 18, Ink::C(Ink::CAB));
     ink.text(FN_BODY, 15.5f, lx + 48, yy, Ink::C(Ink::PAPER), "You");
+    const int over = rowAt(cur);
+    rows.clear();
+    rowX = lx;
     for (size_t i = 0; i < leg.size(); i++) {
       yy += 23;
+      const int ic = leg[i].first;
+      rows.push_back({ic, yy});
+      const bool can = CAN >> ic & 1, on = !(off >> ic & 1), now_ = !on && need >> ic & 1;
+      if (can && over == ic) ink.box(lx + 10, yy - 11, lw - 20, 22, 5, Ink::C(0x34313b));
+      Ink::Dim dim(ink, on || now_ ? 1 : .5f);
       blip(lx + 27, yy, {{0, 0, 0}, lc[i], leg[i].first, false, nullptr}, t, 15);
       ink.text(FN_BODY, 15.5f, lx + 48, yy, Ink::C(Ink::PAPER), leg[i].second);
+      if (now_) ink.text(FN_CAPS, 11.5f, lx + lw - 16, yy, Ink::C(Ink::CAB), "NOW", 1);  // comes by itself while he needs it
+      else if (can) {
+        ink.box(lx + lw - 42, yy - 6.5f, 26, 13, 6.5f, Ink::C(on ? Ink::CAB : 0x34313b));
+        ink.disc(lx + lw - (on ? 22.5f : 35.5f), yy, 4.6f, Ink::C(on ? Ink::NIGHT : Ink::PAPER));
+      }
     }
     float x = 28, y = H - 27;
     struct K {
       const char *k, *d;
     };
     for (auto &e :
-         {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"ENTER", gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
-          K{"H", "Live here"}, K{"R", "Find me"}, K{"M", leave}}) {
+         {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"ENTER", over > 0 ? "On, off" : gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
+          K{"H", "Live here"}, K{"R", "Find me"}, K{"ROWS", "Switches"}, K{"M", leave}}) {
       if (*e.k == 'H' && !gTown.on) continue;
+      if (!strcmp(e.k, "ROWS") && !pads.on) continue;
       x += ink.keys(x, y, e.k, 13) + 8;
       ink.text(FN_BODY, 16, x, y, Ink::C(Ink::PAPER), e.d);
       x += ink.width(FN_BODY, 16, e.d) + 24;
@@ -1193,7 +1252,7 @@ struct Chart {
       for (float q : {x, x + L}) ink.line({q, y}, {q, y + 6}, 2.2f, Ink::C(Ink::PAPER));
       ink.text(FN_DIN, 15, x + L * .5f, y - 6, Ink::C(Ink::PAPER), gTown.on ? fmt("%.0f M", m) : fmt("%.0f FT", m / .3048f), 0);
     }
-    for (int i = 0; i < 4; i++) quarter(i, at[i], 15);
+    for (int i = 0; i < 4; i++) quarter(i, i == 1 && at[i].y < ly + lh + 18 ? vec2{lx - 22, at[i].y} : at[i], 15);  // E beside the legend, not on it
     if (flashT < 1.5f) {
       float q = sat(flashT * 9) * sat((1.5f - flashT) * 4);
       ink.text(FN_STEN, 30, W_ * .5f, H - 92, Ink::C(flash == "PIN SET" ? 0xff8cc2 : Ink::PAPER, q), flash, 0, [] {

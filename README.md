@@ -84,13 +84,20 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Space | Jump, ollie, hop or use the handbrake |
 | Shift | Sprint, manual or wheelie |
 | E | Talk, buy something or answer the phone |
+| X or Ctrl | Crouch, sneak |
+| J or left mouse button, K | Punch or fire, kick |
+| Q or right mouse button | Aim |
+| 1 to 4 or mouse wheel, on foot | Change weapon |
+| H | Horn, bell or siren |
+| V | Look back |
+| Enter | Write to the others, online |
 | Left, right mouse button in a car | Turn signals |
 | B, N in a car | Next and previous radio station |
 | 1 to 5 in a car | Straight to one of the first five stations |
 | Q in a car | Radio off and on |
 | C | Next camera; in a car the fourth one is the driver's seat |
 | Shift, X in a car | Gear up, gear down (with Options, Gearbox, Manual) |
-| M | Open the city map. There, H or the right mouse button makes the house under the cursor your home |
+| M | Open the city map. There, H makes the house under the cursor your home |
 | Z | Replay the last trick, stunt or crash |
 | Y | Save the last seconds (or the replay on screen) as a video. Hold it: your clips |
 | Tab | Show all controls |
@@ -109,12 +116,12 @@ Xbox, PlayStation and Switch Pro pads work when they are plugged in or paired, a
 | B | Crouch | Horn, siren | Heelflip, tailwhip |
 | X | Talk, buy, answer | Hold to fill up | Kickflip, barspin; at a bumper: hold on to it. |
 | Y | Get in | Get out | Get off, get in |
-| LB, RB | Sprint, kick | Gear down, up (Gearbox, Manual) | LB with A, B, X, Y: four more tricks. RB: manual, wheelie |
+| LB, RB | Sprint, kick | Gear down, up (Gearbox, Manual). RB in a tank: fire | LB with A, B, X, Y: four more tricks. RB: manual, wheelie |
 | Down on the cross | Skateboard | Next radio station | Step off the board; radio on a motorcycle |
 | Left, right on the cross | Try again, next weapon | Turn signals | Left: talk, fill up, start a race or a contest |
 | Up on the cross | Camera | Camera | Camera |
 
-Menu pauses. View opens the map, and held it makes other buttons mean: A all controls, B back on the wheels, X save a clip, Y replay, LB try again. In a helicopter the triggers climb and sink; in a plane the left stick pulls up and pushes down.
+Menu pauses. View opens the map: there up and down on the cross go to the switches of the legend, A turns one on or off. View held makes other buttons mean: A all controls, B back on the wheels, X save a clip, Y replay, LB try again. In a helicopter the triggers climb and sink; in a plane the left stick pulls up and pushes down.
 
 The bar under your health is your name in town. Crime pulls it down. Sitting in at a church (press **E** anywhere near one and you walk in), walking an old lady over the road, bringing a box from the grocer (**T** at the door) to the food bank and honest work pull it up. You dress the part, from punk to a suit and tie.
 
@@ -127,6 +134,8 @@ Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt` on mac
 The code of Forest City is under the [MIT licence](LICENSE), © 2026 Marc Godard and Jon Kostyniuk.
 
 It grew out of [GRIDLOCK '02](https://github.com/OminousIndustries/gridlock-02) by Bijan Bowen, who [gave it to the public domain](https://github.com/OminousIndustries/gridlock-02/blob/main/LICENSE). His part stays there. Thank you, Bijan.
+
+The check of update signatures uses [TweetNaCl](https://tweetnacl.cr.yp.to) by Daniel J. Bernstein and others and [BLAKE2b](https://github.com/mjosaarinen/blake2_mjosref) by Markku-Juhani O. Saarinen, both in the public domain.
 
 Not covered by the MIT licence:
 

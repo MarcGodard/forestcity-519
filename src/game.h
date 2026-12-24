@@ -374,7 +374,7 @@ struct Game {
     if (w.ctx == Pads::BOARD) w.air = sk8.st == SK_AIR, w.loose = sk8.st != SK_GROUND || sk8.manual, w.bumper = sk8.tow >= 0 || sk8.towCan >= 0;
     if (hero.veh < 0) return w;
     if (w.ctx == Pads::BMX || w.ctx == Pads::MOTO) w.air = gBikes[hero.veh].mode == BM_AIR || gBikes[hero.veh].mode == BM_QUARTER, w.loose = gBikes[hero.veh].mode != BM_ROLL || gBikes[hero.veh].man;
-    w.armed = armoured(cars.v[hero.veh].kind), w.plane = cars.v[hero.veh].kind == VK_PLANE;
+    w.plane = cars.v[hero.veh].kind == VK_PLANE;
     return w;
   }
   // Before every picture: reads the pad into in, and the keys it holds into want. True when it was touched.
@@ -416,8 +416,8 @@ struct Game {
       memset(in.hit, 0, sizeof in.hit);
       return;
     }  // the title, the pause menu and the big map
-    const bool stunt = in.down[K_OLLIE] || (hero.mode == PM_BOARD ? sk8.st != SK_GROUND || sk8.charging
-                                                                  : hero.mode == PM_BIKE && hero.veh >= 0 && gBikes[hero.veh].mode != BM_ROLL);
+    const bool stunt = (hero.mode == PM_BOARD ? in.down[K_OLLIE] || sk8.st != SK_GROUND || sk8.charging
+                                                                  : hero.mode == PM_BIKE && hero.veh >= 0 && (in.down[K_OLLIE] || gBikes[hero.veh].mode != BM_ROLL));
     if (mode == PLAY && in.hit[K_METHOD] && !stunt && !hero.dead && !hero.busted) {
       in.hit[K_METHOD] = false;
       mode = PAUSE;
@@ -529,7 +529,7 @@ struct Game {
     }
     if (mode == REPLAY || mode == PAUSE) memset(in.hit, 0, sizeof in.hit);
     in.any = false;
-    in.mx = in.my = 0;
+    in.mx = in.my = in.wheel = 0;
     pads.at = doing();  // a menu may have closed since: the hints are for what is on the screen now
     if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
     edge.stream(v.eye);
@@ -621,14 +621,14 @@ static int mapKey(int code) {
       {46, K_METHOD},     {6, K_REPLAY},      {8, K_CAM},        {15, K_RESET}, {11, K_MUSIC}, {35, K_PAUSE}, {53, K_PAUSE}, {48, K_HELP},
       {3, K_ENTER},       {5, K_BOARD},       {4, K_HORN},       {14, K_ACT},   {12, K_Q},     {7, K_X},      {9, K_V},      {17, K_T},
       {18, K_1},          {19, K_2},          {20, K_3},         {21, K_4},     {23, K_5},     {16, K_CLIP},     {36, K_OK},    {76, K_OK},    {SRC_SHIFT, K_MANUAL},
-      {SRC_CTRL, K_FIRE}, {SRC_LEFT, K_FIRE}, {SRC_RIGHT, K_AIM}};
+      {SRC_CTRL, K_X}, {SRC_LEFT, K_FIRE}, {SRC_RIGHT, K_AIM}};
   for (auto &q : k)
     if (q.first == code) return q.second;
   return -1;
 }
 struct Held {
   bool on[SRC_N] = {};
-  // An action stays down as long as one of its sources is: letting go of the mouse does not stop the fire that CTRL holds.
+  // An action stays down as long as one of its sources is: letting go of W does not stop who holds the up arrow too.
   void set(int src, bool d, Input &in) {
     if (src < 0 || src >= SRC_N || on[src] == d) return;
     on[src] = d;
@@ -653,7 +653,7 @@ struct Held {
     pads.letGo();
     memset(in.down, 0, sizeof in.down);
     memset(in.hit, 0, sizeof in.hit);
-    in.mx = in.my = 0;
+    in.mx = in.my = in.wheel = 0;
   }
 };
 // The time between two pictures as the game should see it, and how often to show one. The clock is read at odd moments, but pictures appear on the beat of the

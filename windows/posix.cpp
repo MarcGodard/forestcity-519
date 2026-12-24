@@ -83,6 +83,26 @@ int winRestart(const char *arg) {
   if (!CreateProcessW(me, &line[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s, &p)) return -1;
   ExitProcess(0);
 }
+void *winHold(const char *what) {
+  uint64_t h = 14695981039346656037ull;
+  for (const char *c = what; *c; c++) h = (h ^ (uint64_t)tolower((unsigned char)*c)) * 1099511628211ull;
+  wchar_t n[64];
+  swprintf(n, 64, L"Local\\ForestCity-%08x%08x", (unsigned)(h >> 32), (unsigned)h);
+  HANDLE m = CreateMutexW(nullptr, FALSE, n);
+  if (m && GetLastError() == ERROR_ALREADY_EXISTS) CloseHandle(m), m = nullptr;
+  return m;
+}
+void winRelease(void *m) { CloseHandle((HANDLE)m); }
+void winStart(const char *exe) {
+  wchar_t w[4096];
+  if (!MultiByteToWideChar(CP_UTF8, 0, exe, -1, w, 4096)) return;
+  for (wchar_t *c = w; *c; c++)
+    if (*c == L'/') *c = L'\\';
+  std::wstring line = L"\"" + std::wstring(w) + L"\"";
+  STARTUPINFOW s{sizeof s};
+  PROCESS_INFORMATION p{};
+  if (CreateProcessW(w, &line[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s, &p)) ExitProcess(0);
+}
 bool winShow(const char *url) {
   if (strncmp(url, "https://", 8) && strncmp(url, "http://", 7)) return false;
   return (intptr_t)ShellExecuteA(nullptr, "open", url, nullptr, nullptr, SW_SHOWNORMAL) > 32;

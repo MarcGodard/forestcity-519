@@ -97,6 +97,28 @@ static void clip() {  // the pointer stays in the middle of the window while the
   const RECT one{p.x, p.y, p.x + 1, p.y + 1};
   ClipCursor(&one);
 }
+// Shift five times, or held for eight seconds, brings up a question of Windows about sticky keys: here that is sprinting. Off while the window has the keys.
+static void shiftAsks(bool on) {
+  static STICKYKEYS s{sizeof s};
+  static FILTERKEYS f{sizeof f};
+  static TOGGLEKEYS t{sizeof t};
+  static bool off = false;
+  if (on != off) return;
+  if (!on) {
+    if (!SystemParametersInfoW(SPI_GETSTICKYKEYS, sizeof s, &s, 0) || !SystemParametersInfoW(SPI_GETFILTERKEYS, sizeof f, &f, 0) || !SystemParametersInfoW(SPI_GETTOGGLEKEYS, sizeof t, &t, 0)) return;
+  }
+  off = !on;
+  STICKYKEYS s1 = s;
+  FILTERKEYS f1 = f;
+  TOGGLEKEYS t1 = t;
+  // who uses them keeps them
+  if (off && !(s.dwFlags & SKF_STICKYKEYSON)) s1.dwFlags &= ~(SKF_HOTKEYACTIVE | SKF_CONFIRMHOTKEY);
+  if (off && !(f.dwFlags & FKF_FILTERKEYSON)) f1.dwFlags &= ~(FKF_HOTKEYACTIVE | FKF_CONFIRMHOTKEY);
+  if (off && !(t.dwFlags & TKF_TOGGLEKEYSON)) t1.dwFlags &= ~(TKF_HOTKEYACTIVE | TKF_CONFIRMHOTKEY);
+  SystemParametersInfoW(SPI_SETSTICKYKEYS, sizeof s1, &s1, 0);
+  SystemParametersInfoW(SPI_SETFILTERKEYS, sizeof f1, &f1, 0);
+  SystemParametersInfoW(SPI_SETTOGGLEKEYS, sizeof t1, &t1, 0);
+}
 static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b) {
   switch (m) {
     case WM_CLOSE: return put(PE_CLOSE), 0;
@@ -110,8 +132,8 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b) {
       return put(PE_PLACE), 0;
     case WM_GETMINMAXINFO: return ((MINMAXINFO *)b)->ptMinTrackSize = {640, 360}, 0;
     case WM_ERASEBKGND: return 1;
-    case WM_SETFOCUS: return focus = true, back = platNow(), 0;
-    case WM_KILLFOCUS: return focus = false, put(PE_AWAY), 0;
+    case WM_SETFOCUS: return focus = true, back = platNow(), shiftAsks(false), 0;
+    case WM_KILLFOCUS: return focus = false, shiftAsks(true), put(PE_AWAY), 0;
     case WM_SETCURSOR:
       if (LOWORD(b) == HTCLIENT) return SetCursor(grabbed ? nullptr : LoadCursorW(nullptr, IDC_ARROW)), TRUE;
       break;
@@ -221,6 +243,7 @@ void platGrab(bool on) {
 void platClose() {
   if (!W) return;
   platGrab(false);
+  shiftAsks(true);
   ShowWindow(W, SW_HIDE);  // context stays: game's GL objects may still go away after this
 }
 void platFull() {

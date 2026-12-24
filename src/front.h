@@ -57,10 +57,11 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
   bool travel = false;  // to cities().at
+  bool renew = false;   // closes to put in the new version
   bool quit = false, title = true, direct = false, asked = false;
   Tally tally;  // asked: QUIT in the middle of a game wants a second press. direct: the map was opened from the game and closes back into it
   bool shake = true, invert = false, sharp = false;
@@ -145,6 +146,7 @@ struct Front {
     return v;
   }
   void leave() {
+    update.cancel();
     title = false;
     leg = -1;
     gEnv.hour = startHour;
@@ -162,7 +164,8 @@ struct Front {
     if (static bool once = tell; once) once = false, startDay = gEnv.day = dayIn(atoi(tell) & 3);
     if (!gEnv.day) gEnv.day = startDay;
     gEnv.real = gTown.on;
-    if (title) gEnv.day = startDay;
+    if (title) gEnv.day = startDay, update.title();
+    if (title && update.phase == Update::SET) quit = renew = true;
     gEnv.season = Env::seasonOf(gEnv.day);
     gEnv.snow = gEnv.season == Env::WINTER;
     if (!sky || net.on()) return;  // with others there is one sky for all
@@ -231,9 +234,12 @@ struct Front {
       case 9:
         sharp = !sharp;
         break;
+      case 10:
+        update.ask = !update.ask;
+        break;
     }
   }
-  static const int OPT_N = 10;
+  static const int OPT_N = 11;
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *Y[] = {"SPRING", "SUMMER", "AUTUMN", "WINTER"}, *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
@@ -245,6 +251,7 @@ struct Front {
            : i == 4 ? D[dayPart(title ? startHour : gEnv.hour)]
            : i == 6 ? std::string(Y[Env::seasonOf(dateNow())]) + ", " + Env::date(dateNow(), false)
            : i == 7 ? sim.on ? "REALISTIC" : "ARCADE"
+           : i == 10 ? !update.able() ? "NOT IN THIS BUILD" : update.ask ? "ON" : "OFF"
            : i == 9 ? sharp ? "SHARP" : "SMOOTH"
            : i == 8 ? !sim.on ? "ARCADE: AUTOMATIC" : sim.manual ? "MANUAL" : "AUTOMATIC"
            : sky == 2 && gEnv.snow > .5f ? "SNOW"
@@ -269,6 +276,7 @@ struct Front {
       o.insert(o.begin(), {{"CONTINUE", 6}, {asked && sel == 1 ? "START OVER?" : "NEW GAME", 7}});
     else
       o.insert(o.begin(), {"PLAY", 0});
+    if (update.offer()) o.push_back({"UPDATE", 13});  // last: it comes while he is choosing, and nothing may move under his hand
     return o;
   }
   // Every pack in cities/, and New York for whoever started there: it is kept for later work and only opens by name (see chooseCity). Another city means another world: the program starts itself anew with it.
@@ -298,6 +306,7 @@ struct Front {
       return c.name[c.at] + (c.at == c.now ? "" : "   ENTER: go there");
     }
     if (id == 11) return net.on() ? net.world + fmt(",  %d here", (int)net.guest.size() + 1) : "";
+    if (id == 13) return update.brief();
     if (id == 9 || id == 10) return optValue(id == 9 ? 6 : 4);
     if (id == 6) return Saves::line(saves.held);
     if (!asked) return "";
@@ -375,12 +384,17 @@ struct Front {
         chart.look = {hero.p.x, hero.p.z};
         chart.cur = {ink.W * .5f, ink.H * .5f};
       }
-      const vec2 m{in.across(), -in.along()};
-      if (in.pad) chart.cur = {ink.W * .5f, ink.H * .5f};
+      vec2 m{in.across(), -in.along()};
+      if (in.pad) {  // the stick moves the land under a cursor in the middle, up and down on the cross send it to the switches of the legend
+        m = {in.lx, -in.ly};
+        if (len(m) > 0 || dx || in.down[K_ACT] || in.down[K_Q] || in.hit[K_RESET]) chart.pick = 0;
+        if (dy) chart.next(dy), tick_();
+        chart.cur = chart.picked();
+      }
       int s = chart.steer(dt, m, (float)(in.down[K_ACT] - in.down[K_Q]), wh, mouse, mv, press, ck, in.hit[K_OK] || in.hit[K_OLLIE]);
       if (s) snd.play(SX_CLICK, .5f, 0, s == 1 ? 1.2f : .8f);
-      estate.point(chart.view().back(chart.cur), chart.mag);
-      if (gTown.on && (in.hit[K_HORN] || rc)) {
+      chart.rowAt(chart.cur) ? void(estate.aim = {}) : estate.point(chart.view().back(chart.cur), chart.mag);
+      if (gTown.on && (in.hit[K_HORN] || (rc && settle))) {
         const bool done = estate.move(chart.flash);
         chart.flashT = 0;
         if (!done) snd.play(SX_CLICK, .6f, 0, .7f);
@@ -453,6 +467,9 @@ struct Front {
           case 11:
             go(ONLINE);
             break;
+          case 13:
+            go(UPDATE);
+            break;
           case 8:
             if (Cities &c = cities(); c.at == c.now)
               c.at = (c.at + 1) % (int)c.file.size();
@@ -513,6 +530,24 @@ struct Front {
         option(opt, mouse.x < valueX ? -1 : 1);
       }
     }
+    if (page == UPDATE) {
+      const auto r = renewal();
+      const int n = (int)r.size();
+      opt = std::min(opt, std::max(0, n - 1));
+      if (dy && n) opt = (opt + dy + n) % n, tick_();
+      if (mv && at >= 300 && at < 300 + n) opt = at - 300;
+      const bool hit = ck && at >= 300 && at < 300 + n;
+      if (hit) opt = at - 300;
+      if (n && (hit || ok)) {
+        tick_(1.8f);
+        const int k = r[opt].id;
+        opt = 0;
+        if (k == 0) update.take();
+        else if (k == 1) update.cancel();
+        else if (k == 2) Net::show(Update::SITE);
+        else go(HOME);
+      }
+    }
     if (page == ONLINE && account.open()) {  // typed keys go straight there
       if (ck && at >= 300) account.click(at - 300);
       if (ck && at == 99) account.back(), tick_(1.3f);
@@ -544,7 +579,7 @@ struct Front {
         else if (k == 8) net.note.clear(), account.entry();
       }
     }
-    if (esc || (ck && at == 99) || (page != OPTIONS && page != ONLINE && ok)) {
+    if (esc || (ck && at == 99) || (page != OPTIONS && page != ONLINE && page != UPDATE && page != HOME && ok)) {
       go(HOME);
       tick_(1.3f);
     }
@@ -574,6 +609,41 @@ struct Front {
         return {near, {"LEAVE THIS WORLD", "", 5}, {"SIGN OUT", "", 4}};
       default:
         return {{"CANCEL", "", 1}};
+    }
+  }
+  static std::vector<Choice> renewal() {
+    const Choice site{"OPEN THE WEBSITE", "forestcity519.ca", 2}, no{"NOT NOW", "", 3};
+    switch (update.phase) {
+      case Update::THERE: return update.here.empty() ? std::vector<Choice>{{"UPDATE NOW", "", 0}, no} : std::vector<Choice>{site, no};
+      case Update::LOADING: return {{"CANCEL", "", 1}};
+      case Update::SORRY: return {{"TRY AGAIN", "", 0}, site, no};
+      default: return {};
+    }
+  }
+  void renewing(float x, float y, float w) {
+    ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "NEW VERSION");
+    ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
+    const int p = update.phase;
+    const std::string s = p == Update::SORRY ? update.word
+                          : p == Update::LOADING ? fmt("Loading version %s: %.0f of %.0f MB.", update.version.c_str(), update.share() * update.megabytes(), update.megabytes())
+                          : p != Update::THERE ? "Unpacking. The game starts again by itself in a moment."
+                                               : "New version " + update.version + " is ready. " + (update.here.empty() ? "Update now? You have " GAME_VERSION ". The game closes and starts again by itself. Your saved game stays." : update.here);
+    float yy = y + 88;
+    for (auto &l : ink.wrap(FN_BODY, 19, s, w - 60)) ink.text(FN_BODY, 19, x + 28, yy, C(Ink::PAPER), l), yy += 26;
+    if (p == Update::LOADING) {
+      ink.box(x + 28, yy, w - 56, 14, 7, C(0x24222a));
+      ink.box(x + 28, yy, std::max(14.f, (w - 56) * update.share()), 14, 7, C(Ink::CAB));
+      yy += 28;
+    }
+    yy += 22;
+    int i = 0;
+    for (auto &q : renewal()) {
+      const bool on = i == opt;
+      ink.box(x + 18, yy - 20, w - 36, 40, 8, C(on ? Ink::CAB : 0x24222a));
+      ink.text(FN_CAPS, 19, x + 34, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), q.name);
+      ink.text(FN_BODY, 17, x + w - 34, yy, C(on ? Ink::NIGHT : Ink::DUST), q.more, 1);
+      spots.push_back({x + 18, yy - 21, w - 36, 42, 300 + i++});
+      yy += 46;
     }
   }
   // A page of the account: fields, ticks and buttons under each other.
@@ -765,6 +835,7 @@ struct Front {
     spots.clear();
     if (pads.saidT > 0 || *platPadNote()) ink.fit(FN_BODY, 16, W_ - 30, 22, C(Ink::PAPER, .9f), pads.saidT > 0 ? pads.said : platPadNote(), W_ * .8f, 1, Hud::ol(1.6f));
     if (page == CHART) {
+      mapNeeds(settle);
       chart.leave = settle ? "Keep the flat" : "Back";
       chart.big(s, dt);
       estate.mapCard(chart.cur, settle);
@@ -781,6 +852,7 @@ struct Front {
     const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? 128 : 160,
                 bh = std::min(H - by - 74, page == OPTIONS ? 98 + OPT_N * 43 - 10.f
                                            : page == STATS ? 404.f
+                                           : page == UPDATE ? 330.f
                                                            : 999.f);
     if (title) {
       if (page == HOME)
@@ -801,7 +873,7 @@ struct Front {
       else {
         Hud::Fx f = Hud::ol(2, 0x101010, 1);
         f.track = .12f;
-        ink.text(FN_CAPS, 17, W_ - 60, H - 36, C(SILVER), "FOREST CITY  /  519", 1, f);
+        ink.text(FN_CAPS, 17, W_ - 60, H - 36, C(SILVER), std::string("FOREST CITY  /  519  /  ") + (isdigit((unsigned char)*GAME_VERSION) ? "VERSION " : "") + GAME_VERSION, 1, f);
       }
       return;
     }
@@ -812,6 +884,7 @@ struct Front {
     if (page == OPTIONS) options(bx, by, bw);
     if (page == STATS) stats(bx, by, bw);
     if (page == ONLINE) lobby(bx, by, bw);
+    if (page == UPDATE) renewing(bx, by, bw);
     if (page == CLIPS) clipPage.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
     const float ex = bx + bw - 96;
     ink.text(FN_BODY, 15, ex + 40, by + 24, C(Ink::PAPER, .8f), "Back");
@@ -825,7 +898,7 @@ struct Front {
       foot({{"A D", clipPage.mode == ClipPage::CUT ? "Earlier, later" : "Other clips"}, {"W S", "Choose"}, {"ENTER", "Do it"}, {"ESC", "Back"}});
     else if (page == ONLINE && account.open())
       foot({{"TAB", "Next"}, {"ENTER", "Go on"}, {"ESC", "Back"}});
-    else if (page == ONLINE)
+    else if (page == ONLINE || page == UPDATE)
       foot({{"W S", "Choose"}, {"ENTER", "Select"}, {"ESC", "Back"}});
     else if (page == OPTIONS)
       foot({{"W S", "Choose"}, {"A D", "Change"}, {"ESC", "Back"}});
@@ -850,8 +923,8 @@ struct Front {
   }
   float optRow = 43;  // closer together where the plate is cut short by the picture
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE};
+    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates"};
+    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;
@@ -1044,6 +1117,7 @@ struct Front {
       casino.draw(hud.help);
       hud.take(20, ink.H - 206, 184, 206);
       Ink::Dim d(ink, (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA));
+      mapNeeds(false);
       chart.radar(s, v, dt, 28 + 84, ink.H - 28 - 84, 84, ink.dim);
     }
     if (play && places.dark() > 0) ink.box(0, 0, ink.W, ink.H, 0, Ink::C(0x000000, places.dark()));
@@ -1077,6 +1151,8 @@ void Saves::keep(SaveData &d) const {
   d.shake = front.shake;
   d.invert = front.invert;
   d.sharp = front.sharp;
+  d.hide = chart.off;
+  d.updates = update.ask;
   d.gain = front.gain;
   d.sky = front.sky;
   d.mute = ears.mute;
@@ -1093,6 +1169,8 @@ void Saves::options() const {
   front.shake = d.shake;
   front.invert = d.invert;
   front.sharp = d.sharp;
+  chart.off = d.hide & Chart::CAN;
+  update.ask = d.updates;
   front.gain = d.gain;
   front.sky = d.sky;
   ears.mute = d.mute;

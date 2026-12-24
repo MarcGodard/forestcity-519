@@ -24,7 +24,7 @@ struct Sim {
       if (k.thr != 0) back = k.thr < 0;
       gas = fabsf(k.thr), brake = k.brk;
       const float home = k.steer * wheel < 0 || fabsf(k.steer) < fabsf(wheel) ? 1.9f : 1, hands = lerp(6.f, 3.f, sat(fabsf(v) / 28)) * home * dt;
-      wheel = in.wheel ? k.steer : wheel + clampf(k.steer - wheel, -hands, hands);
+      wheel = in.rim ? k.steer : wheel + clampf(k.steer - wheel, -hands, hands);
       k.steer = wheel;
       return;
     }

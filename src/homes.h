@@ -49,7 +49,7 @@ struct Homes {
   Booth flat0{};  // what New York or the pack gave him to begin with
   vec3 ride0;
   float rideYaw0 = 0;
-  static constexpr unsigned SALE = 0xf0785a, MINE = 0x5fe07a;
+  static constexpr unsigned SALE = 0xf0785a, MINE = Chart::OWN;
 
   static const std::vector<Kit::Home> &all() { return Kit::homes(); }
   static std::string key(const Kit::Home &h) { return fmt("%d %d %ld", (int)roundf(h.door.x), (int)roundf(h.door.y), h.down()); }
@@ -173,9 +173,10 @@ struct Homes {
       aim.h.street = gMap.nameAt(flat0.p), aim.h.area = districtName(districtAt(flat0.p));
       return;
     }
+    const bool sales = !((chart.off & ~chart.need) >> BI_HOME & 1);  // switched off on the map: then only the house itself tells, from close by
     float best = 13 / k;
     for (size_t i = 0; i < all().size(); i++)
-      if (const float d = len(all()[i].door - w); d < best) best = d, aim.i = (int)i;
+      if (const float d = len(all()[i].door - w); d < best && (sales || owns((int)i))) best = d, aim.i = (int)i;
     const TownHouse *t = nullptr;
     if (aim.i < 0 && k <= Chart::CLOSE) return void(aim.kind = Aim::FAR_OFF);
     if (aim.i < 0) {
@@ -464,4 +465,16 @@ struct Homes {
   }
 };
 static Homes estate;
+// What the player is after at this moment comes onto the map by itself, whatever the switches say.
+static void mapNeeds(bool settle) {
+  static long least = 0;
+  if (!least)
+    for (auto &h : Homes::all()) least = least ? std::min(least, (long)h.down()) : (long)h.down();
+  long n = 0;
+  if (settle || (least && hero.cash >= least && estate.deeds.empty())) n |= 1L << BI_HOME;  // he looks for a place, or could buy his first one now
+  if (hero.veh >= 0 && cars.v[hero.veh].fuel < .15f) n |= 1L << BI_GAS;
+  if (hero.heat > 0) n |= 1L << BI_SPRAY;
+  if (hero.hp < .35f) n |= 1L << BI_HOSPITAL;
+  chart.need = n;
+}
 static void estate_wake() { estate.idle.kind = 0; }
