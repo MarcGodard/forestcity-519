@@ -19,14 +19,4 @@ sleep 60; kill -0 $p; ok $? "still runs after a minute"; kill -9 $p
 say "$(tail -5 dmg-log.txt | tr '\n%' ' .')"
 rm -rf "$APP"
 echo "::notice title=dmg::$said"
-sips -Z 1000 -s format jpeg -s formatOptions 35 window.png --out window.jpg >/dev/null
-python3 -c "
-import re
-b=open('window.jpg','rb').read(); o=b[:2]; i=2
-while b[i+1]!=0xda:  # without its colour profile and other notes
-    n=int.from_bytes(b[i+2:i+4],'big')+2
-    if not 0xe1<=b[i+1]<=0xef: o+=b[i:i+n]
-    i+=n
-import base64; t=base64.b64encode(o+b[i:]).decode()
-for k in range(0,len(t),3900): print('::notice title=pic%02d::%s'%(k//3900,t[k:k+3900]))"
 exit $bad
