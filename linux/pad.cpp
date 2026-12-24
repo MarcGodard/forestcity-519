@@ -31,7 +31,10 @@ struct Pad {
   bool analog = false; // triggers have an axis
   int val[ABS_CNT] = {}, lo[ABS_CNT] = {}, hi[ABS_CNT] = {};
   float axis(int a) const { return hi[a] > lo[a] ? std::clamp((val[a] - lo[a]) * 2.f / (hi[a] - lo[a]) - 1, -1.f, 1.f) : 0; }
+  bool old = false;    // first Xbox One pad over Bluetooth: ten buttons counted up without the kernel's gaps
   int button(int code) const {
+    static const int ROW[] = {PB_A, PB_B, PB_X, PB_Y, PB_LB, PB_RB, PB_VIEW, PB_MENU, PB_L3, PB_R3};
+    if (old) return code >= BTN_SOUTH && code < BTN_SOUTH + 10 ? ROW[code - BTN_SOUTH] : -1;
     switch (code) {
       case BTN_SOUTH: return PB_A;
       case BTN_EAST: return PB_B;
@@ -56,6 +59,8 @@ struct Pad {
     if (b < 0) return;
     if (on && !(p.down >> b & 1)) p.hit |= 1u << b;
     p.down = on ? p.down | 1u << b : p.down & ~(1u << b);
+    if (!analog && b == PB_LT) p.lt = on;
+    if (!analog && b == PB_RT) p.rt = on;
   }
   void moved(int a, int v) {
     if (a < 0 || a >= ABS_CNT) return;
@@ -146,7 +151,8 @@ static void look() {
     q.p.id = ++count;
     snprintf(q.p.name, sizeof q.p.name, "%s", name.c_str());
     const long maker = strtol(line(node, "id/vendor").c_str(), nullptr, 16);
-    q.p.sony = maker == 0x054c;
+    q.p.make = maker == 0x054c ? PAD_SONY : maker == 0x057e ? PAD_NINTENDO : PAD_XBOX;
+    q.old = maker == 0x045e && strtol(line(node, "id/product").c_str(), nullptr, 16) == 0x02e0;
     q.spec = maker == 0x054c || maker == 0x057e;
     q.gas = has(abs, ABS_GAS) && has(abs, ABS_BRAKE) && !has(abs, ABS_RX);
     q.analog = q.gas || (has(abs, ABS_Z) && has(abs, ABS_RZ) && has(abs, ABS_RX));
@@ -187,26 +193,28 @@ int platPads(PlatPad *out, int most) {
 }
 const char *platPadNote() { return note.c_str(); }
 
-// A virtual device through /dev/uinput, laid out as xpad or hid-playstation do it, so that a script goes the whole way through the kernel.
+// A virtual device through /dev/uinput, laid out as xpad, hid-playstation or hid-nintendo do it, so that a script goes the whole way through the kernel.
 bool platPadTest(const PlatPad *p) {
   static int fd = -1;
-  static bool sony;
+  static int make;
   testing = true;
-  if (fd >= 0 && (!p || p->sony != sony)) ioctl(fd, UI_DEV_DESTROY), close(fd), fd = -1;
+  if (fd >= 0 && (!p || p->make != make)) ioctl(fd, UI_DEV_DESTROY), close(fd), fd = -1;
   if (!p) return true;
-  const int west = p->sony ? BTN_WEST : BTN_NORTH, north = p->sony ? BTN_NORTH : BTN_WEST;
+  const bool sony = p->make == PAD_SONY, keys = p->make != PAD_XBOX, pulls = p->make != PAD_NINTENDO;  // keys: triggers are buttons too. pulls: they have an axis
+  const int west = keys ? BTN_WEST : BTN_NORTH, north = keys ? BTN_NORTH : BTN_WEST;
   const int KEY[] = {BTN_SOUTH, BTN_EAST, west, north, BTN_TL, BTN_TR, BTN_TL2, BTN_TR2, BTN_SELECT, BTN_START, BTN_THUMBL, BTN_THUMBR};
-  const int top = p->sony ? 255 : 32767, low = p->sony ? 0 : -32768, pull = p->sony ? 255 : 1023;
+  const int top = sony ? 255 : 32767, low = sony ? 0 : -32768, pull = sony ? 255 : 1023;
   if (fd < 0) {
-    sony = p->sony;
+    make = p->make;
     fd = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) return false;
     ioctl(fd, UI_SET_EVBIT, EV_KEY), ioctl(fd, UI_SET_EVBIT, EV_ABS);
     for (int i = 0; i < 12; i++)
-      if (sony || (i != PB_LT && i != PB_RT)) ioctl(fd, UI_SET_KEYBIT, KEY[i]);
+      if (keys || (i != PB_LT && i != PB_RT)) ioctl(fd, UI_SET_KEYBIT, KEY[i]);
     for (int a : {ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ, ABS_HAT0X, ABS_HAT0Y}) {
       uinput_abs_setup s{};
       const bool hat = a >= ABS_HAT0X, trig = a == ABS_Z || a == ABS_RZ;
+      if (trig && !pulls) continue;
       s.code = a;
       s.absinfo.minimum = hat ? -1 : trig ? 0 : low;
       s.absinfo.maximum = hat ? 1 : trig ? pull : top;
@@ -214,7 +222,7 @@ bool platPadTest(const PlatPad *p) {
       ioctl(fd, UI_ABS_SETUP, &s);
     }
     uinput_setup s{};
-    s.id.bustype = BUS_USB, s.id.vendor = sony ? 0x054c : 0x045e, s.id.product = sony ? 0x0ce6 : 0x028e;
+    s.id.bustype = BUS_USB, s.id.vendor = sony ? 0x054c : keys ? 0x057e : 0x045e, s.id.product = sony ? 0x0ce6 : keys ? 0x2009 : 0x028e;
     snprintf(s.name, sizeof s.name, "%s", TEST);
     if (ioctl(fd, UI_DEV_SETUP, &s) < 0 || ioctl(fd, UI_DEV_CREATE) < 0) {
       close(fd), fd = -1;
@@ -229,9 +237,9 @@ bool platPadTest(const PlatPad *p) {
   };
   auto stick = [&](float v) { return (int)lroundf(low + (std::clamp(v, -1.f, 1.f) * .5f + .5f) * (top - low)); };
   put(EV_ABS, ABS_X, stick(p->lx)), put(EV_ABS, ABS_Y, stick(-p->ly)), put(EV_ABS, ABS_RX, stick(p->rx)), put(EV_ABS, ABS_RY, stick(-p->ry));
-  put(EV_ABS, ABS_Z, (int)(p->lt * pull)), put(EV_ABS, ABS_RZ, (int)(p->rt * pull));
+  if (pulls) put(EV_ABS, ABS_Z, (int)(p->lt * pull)), put(EV_ABS, ABS_RZ, (int)(p->rt * pull));
   for (int i = 0; i < 12; i++)
-    if (sony || (i != PB_LT && i != PB_RT)) put(EV_KEY, KEY[i], p->down >> i & 1);
+    if (keys || (i != PB_LT && i != PB_RT)) put(EV_KEY, KEY[i], (p->down >> i & 1) || (i == PB_LT && p->lt > .1f) || (i == PB_RT && p->rt > .1f));
   put(EV_ABS, ABS_HAT0X, (p->down >> PB_RIGHT & 1) - (p->down >> PB_LEFT & 1)), put(EV_ABS, ABS_HAT0Y, (p->down >> PB_DOWN & 1) - (p->down >> PB_UP & 1));
   put(EV_SYN, SYN_REPORT, 0);
   return write(fd, e.data(), e.size() * sizeof e[0]) == (ssize_t)(e.size() * sizeof e[0]);

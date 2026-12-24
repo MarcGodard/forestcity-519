@@ -29,9 +29,9 @@ struct Pads {
     };
     static const std::vector<Rule> S[CTX_N] = {
         with({{PB_A, K_OLLIE}, {PB_B, K_X}, {PB_X, K_ACT}, {PB_Y, K_ENTER}, {PB_LB, K_MANUAL}, {PB_RB, K_HEEL}, {PB_RT, K_FIRE, K_KICK}, {PB_LT, K_Q, K_AIM}, {PB_DOWN, K_BOARD}, {PB_LEFT, K_T}}, false, true),
-        with({{PB_DOWN, K_BOARD}}, true, true),
-        with({{PB_L3, K_HORN}}, true, true),
-        with({{PB_L3, K_HORN}, {PB_DOWN, K_MUSIC}}, true, true),
+        with({{PB_DOWN, K_BOARD}, {PB_LEFT, K_ACT}}, true, true),
+        with({{PB_L3, K_HORN}, {PB_LEFT, K_ACT}}, true, true),
+        with({{PB_L3, K_HORN}, {PB_LEFT, K_ACT}, {PB_DOWN, K_MUSIC}}, true, true),
         with({{PB_A, K_OLLIE}, {PB_X, K_ACT}, {PB_Y, K_ENTER}, {PB_B, K_HORN}, {PB_LB, K_X}, {PB_RB, K_MANUAL}, {PB_LEFT, K_FIRE}, {PB_RIGHT, K_AIM}, {PB_DOWN, K_MUSIC}, {PB_RT, K_UP}, {PB_LT, K_DOWN}}, false, true),
         with({{PB_A, K_OLLIE}, {PB_B, K_MANUAL}, {PB_X, K_ACT}, {PB_Y, K_ENTER}, {PB_DOWN, K_MUSIC}}, false, true),
         with({{PB_A, K_OLLIE}, {PB_LB, K_MANUAL}, {PB_Y, K_ENTER}}, false, true),
@@ -45,7 +45,7 @@ struct Pads {
   static bool stickKeys(int ctx) { return ctx != CAR && ctx != FLY && ctx != TAPE; }  // the left stick presses W A S D as well: there it steers and nothing else
 
   bool on = false;     // a pad was touched last: the screen shows its buttons
-  bool sony = false;
+  int make = PAD_XBOX;
   Where at;            // what he is doing
   std::string said;    // plugged in, pulled out, for the screen
   float saidT = 0;
@@ -59,22 +59,21 @@ struct Pads {
     in.still();
     at = w;
     bool mine = false;
-    for (int i = 0; i < n; i++) {
-      if (all[i].id > newest) newest = all[i].id, tell(std::string(all[i].name) + " is ready");
-      mine |= all[i].id == p.id;
-    }
+    for (int i = 0; i < n; i++) mine |= all[i].id == p.id;
     if (p.id && !mine) {
       tell(std::string(p.name) + " is gone");
       *lost = on;
       p = PlatPad(), on = false, letGo();
     }
+    for (int i = 0; i < n; i++)
+      if (all[i].id > newest) newest = all[i].id, tell(std::string(all[i].name) + " is ready");
     bool touched = false;
     for (int i = 0; i < n; i++) {
       const PlatPad &q = all[i];
       const bool busy = q.hit || len(vec2{q.lx, q.ly}) > .4f || len(vec2{q.rx, q.ry}) > .4f || q.lt > .3f || q.rt > .3f;
       if (q.id != p.id && !(busy && here)) continue;
       if (q.id != p.id) letGo();
-      p = q, sony = q.sony, touched = busy;
+      p = q, make = q.make, touched = busy;
       if (busy) break;
     }
     if (!here) {
@@ -99,7 +98,7 @@ struct Pads {
 
     // Buttons. What one means is settled when it goes down and stays so until it comes up, whatever happens to him in between.
     const bool view = p.down >> PB_VIEW & 1, mod = tricks && p.down >> PB_LB & 1;
-    if (p.hit) alone = play && p.hit == 1u << PB_VIEW && !(p.down & ~(1u << PB_VIEW));
+    if (p.hit) alone = play && p.hit == 1u << PB_VIEW;
     for (int b = 0; b < PB_N; b++) {
       Latch &q = latch[b];
       if (p.hit >> b & 1) {
@@ -128,16 +127,15 @@ struct Pads {
     }
     if (len(l) < .3f || (c != FOOT && c != SWIM)) run = false;
     if (run) want[K_MANUAL] = true;
-    if (!w.air && !view)  // pedals work by how far they are down, not by when they were pressed
+    if (!w.loose && !view)  // pedals work by how far they are down, not by when they were pressed. Off balance W and S belong to the stick alone
       for (const Rule &u : rules(c))
         if (arrow(u.key) && !(u.b & ~BTN) && ((u.b == PB_RT && p.rt > .3f) || (u.b == PB_LT && p.lt > .3f))) want[u.key] = true;
     if (stickKeys(c)) {
-      const float T = .5f;
-      if (l.x > T) want[K_RIGHT] = true;
-      if (l.x < -T) want[K_LEFT] = true;
-      if ((c != BMX && c != MOTO) || w.loose) {
-        if (l.y > T) want[K_UP] = true;
-        if (l.y < -T) want[K_DOWN] = true;
+      const bool ways = (c != BMX && c != MOTO) || w.loose;
+      const float v[4] = {ways ? l.y : 0, ways ? -l.y : 0, -l.x, l.x};
+      for (int k = 0; k < 4; k++) {
+        leans[k] = v[k] > (leans[k] ? .35f : .5f);
+        if (leans[k]) want[K_UP + k] = true;
       }
     }
     if (c == MENU || c == CASINO) {  // held: one step after the other
@@ -154,6 +152,7 @@ struct Pads {
   void letGo() {
     for (Latch &q : latch) q = Latch();
     alone = run = false, heldT = 0;
+    for (bool &q : leans) q = false;
   }
 
   // ---- which button stands for a key ----
@@ -176,8 +175,9 @@ struct Pads {
   std::vector<Cap> caps(const std::string &row) const {
     std::vector<Cap> o;
     const int c = as >= 0 ? as : at.ctx;
-    const bool air = as >= 0 ? asAir : at.air, loose = as >= 0 ? asAir : at.loose, plane = as >= 0 ? asPlane : at.plane;
+    const bool air = (as >= 0 ? asAir : at.air) || row == "N M", loose = as >= 0 ? asAir : at.loose, plane = as >= 0 ? asPlane : at.plane;
     std::string w;
+    if (row == "B N") return o;  // stations one way only, which the row for B says already
     auto stick = [&](int s, int d) {
       for (Cap &q : o)
         if (q.b == s) return void(q.dirs |= d);
@@ -188,14 +188,13 @@ struct Pads {
       if (s == "MOUSE") return stick(STICK_R, 15);
       if (s == "CLICK") {
         if (c == CAR) o.push_back({PB_LEFT}), o.push_back({PB_RIGHT});
-        else o.push_back({PB_RT}), o.push_back({PB_LT});
         return;
       }
       const int k = keyOf(s);
       if (k < 0) return;
       if (k == K_1 && c == FOOT) return o.push_back({PB_RIGHT});
       if (k == K_METHOD && c <= SWIM && !air) return o.push_back({PB_VIEW});
-      if (k == K_ACT && c == BOARD) return o.push_back({PB_X});
+      if (k == K_ACT && c == BOARD && (at.bumper || as >= 0)) return o.push_back({PB_X});
       if (c == FLY) {
         if (k == K_OLLIE || k == K_MANUAL) return plane ? stick(STICK_L, k == K_OLLIE ? 2 : 1) : o.push_back({k == K_OLLIE ? PB_RT : PB_LT});
         if (plane && (k == K_UP || k == K_DOWN)) return o.push_back({k == K_UP ? PB_RT : PB_LT});
@@ -207,6 +206,7 @@ struct Pads {
           if (u.b & LB) o.push_back({PB_LB});
           return o.push_back({u.b & BTN});
         }
+      if (k == K_HELP && c == MENU) return stick(STICK_L, 2);  // TAB: the next field
       if (k == K_OLLIE && c >= MENU) return o.push_back({PB_A});
       if (k == K_OK && c <= SWIM) return o.push_back({PB_A});
     };
@@ -222,7 +222,7 @@ struct Pads {
   } latch[PB_N];
   uint32_t stale = 0;
   int newest = 0;
-  bool alone = false, run = false;  // alone: View went down and nothing with it yet. run: pressed the stick to sprint
+  bool alone = false, run = false, leans[4] = {};  // alone: View went down and nothing with it yet. run: pressed the stick to sprint
   float heldT = 0, mouseD = 0;
   void tell(const std::string &s) { said = s, saidT = 5; }
   static vec2 zone(float x, float y) {  // round, so that slanted pushes are not drawn to the straight ones

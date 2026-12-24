@@ -371,7 +371,7 @@ struct Game {
   Pads::Where doing() const {
     Pads::Where w;
     w.ctx = mode == TITLE || mode == PAUSE ? front.page == Front::CHART ? Pads::CHART : Pads::MENU : mode == REPLAY ? (int)Pads::TAPE : casino.at >= 0 ? (int)Pads::CASINO : Hud::guide(hero.mode, hero.veh);
-    if (w.ctx == Pads::BOARD) w.air = sk8.st == SK_AIR, w.loose = true, w.bumper = sk8.tow >= 0 || sk8.towCan >= 0;
+    if (w.ctx == Pads::BOARD) w.air = sk8.st == SK_AIR, w.loose = sk8.st != SK_GROUND || sk8.manual, w.bumper = sk8.tow >= 0 || sk8.towCan >= 0;
     if (hero.veh < 0) return w;
     if (w.ctx == Pads::BMX || w.ctx == Pads::MOTO) w.air = gBikes[hero.veh].mode == BM_AIR || gBikes[hero.veh].mode == BM_QUARTER, w.loose = gBikes[hero.veh].mode != BM_ROLL || gBikes[hero.veh].man;
     w.armed = armoured(cars.v[hero.veh].kind), w.plane = cars.v[hero.veh].kind == VK_PLANE;

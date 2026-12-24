@@ -82,7 +82,7 @@ struct Front {
   void point(float x, float y) {
     vec2 q{x * ink.H * ink.pw / std::max(1, ink.ph), y * ink.H};
     if (len(q - mouse) > .3f) {
-      pads.mouse(len(q - mouse));
+      if (mouse.x >= 0) pads.mouse(len(q - mouse));
       mouse = q;
       moved = true;
     }
@@ -516,6 +516,8 @@ struct Front {
     if (page == ONLINE && account.open()) {  // typed keys go straight there
       if (ck && at >= 300) account.click(at - 300);
       if (ck && at == 99) account.back(), tick_(1.3f);
+      if (pads.on)  // letters need a keyboard, everything else goes with a pad too
+        if (const int k = in.hit[K_PAUSE] ? 53 : in.hit[K_OK] ? 36 : dy > 0 ? 125 : dy < 0 ? 126 : 0) account.key(k, true, nullptr), account.key(k, false, nullptr), tick_(1.3f);
       opt = 0;
       return NOTHING;
     }

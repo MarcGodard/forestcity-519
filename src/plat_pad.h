@@ -3,9 +3,10 @@
 #pragma once
 #include <cstdint>
 enum PadBtn { PB_A, PB_B, PB_X, PB_Y, PB_LB, PB_RB, PB_LT, PB_RT, PB_VIEW, PB_MENU, PB_L3, PB_R3, PB_UP, PB_DOWN, PB_LEFT, PB_RIGHT, PB_N };  // by place on the pad, under their Xbox names
+enum PadMake { PAD_XBOX, PAD_SONY, PAD_NINTENDO };  // what is printed on the buttons
 struct PlatPad {
   int id = 0;  // a new number each time one is plugged in
-  bool sony = false;
+  int make = 0;
   char name[80] = "";
   float lx = 0, ly = 0, rx = 0, ry = 0;  // sticks as they lie, -1..1, right and forward positive. No dead zone taken off
   float lt = 0, rt = 0;                  // triggers 0..1

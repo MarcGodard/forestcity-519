@@ -885,8 +885,8 @@ struct Ink {
   // With a pad in his hands its buttons stand where the keys would.
   static std::vector<Pads::Cap> padCaps(const std::string &l) { return pads.on ? pads.caps(l) : std::vector<Pads::Cap>(); }
   static const char *capName(int b) {
-    static const char *X[] = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "VIEW", "MENU", "LS", "RS"}, *S[] = {"", "", "", "", "L1", "R1", "L2", "R2", "SHARE", "OPTIONS", "L3", "R3"};
-    return b > PB_R3 ? "" : (pads.sony ? S : X)[b];
+    static const char *X[] = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "VIEW", "MENU", "LS", "RS"}, *S[] = {"", "", "", "", "L1", "R1", "L2", "R2", "SHARE", "OPTIONS", "L3", "R3"}, *N[] = {"B", "A", "Y", "X", "L", "R", "ZL", "ZR", "-", "+", "LS", "RS"};
+    return b > PB_R3 ? "" : (pads.make == PAD_SONY ? S : pads.make == PAD_NINTENDO ? N : X)[b];
   }
   float capW(const Pads::Cap &q, float s) const { return q.b >= PB_LB && q.b <= PB_MENU ? std::max(s * 2.1f, width(FN_CAPS, s * .86f, capName(q.b)) + s * .95f) : s * (q.b < PB_LB || q.b == PB_L3 || q.b == PB_R3 ? 1.72f : 1.95f); }
   float padCap(float x, float y, const Pads::Cap &q, float s, unsigned face) {
@@ -900,12 +900,13 @@ struct Ink {
     if (q.b < PB_LB) {
       static const unsigned X[] = {0x5fc34a, 0xe2483a, 0x3f86e0, 0xf0b92a}, S[] = {0x8fb0f0, 0xf0706a, 0xe88ac0, 0x58c8a8};
       disc(cx, y, r, dark, s * .10f, pale);
-      const vec4 c = C((pads.sony ? S : X)[q.b]);
+      const bool sony = pads.make == PAD_SONY;
+      const vec4 c = pads.make == PAD_NINTENDO ? pale : C((sony ? S : X)[q.b]);
       const float k = r * .46f, t = s * .15f;
-      if (!pads.sony) text(FN_CAPS, s * .98f, cx, y, c, capName(q.b), 0);
+      if (!sony) text(FN_CAPS, s * .98f, cx, y, c, capName(q.b), 0);
       else if (q.b == PB_A) line({cx - k, y - k}, {cx + k, y + k}, t, c), line({cx - k, y + k}, {cx + k, y - k}, t, c);
       else if (q.b == PB_B) ring(cx, y, k * 1.12f, t, c);
-      else if (q.b == PB_X) box(cx - k, y - k, 2 * k, 2 * k, 0, {0, 0, 0, 0}, {0, 0, 0, -1}, t, c);
+      else if (q.b == PB_X) box(cx - k, y - k, 2 * k, 2 * k, 0, dark, {0, 0, 0, -1}, t, c);
       else {
         const vec2 a{cx, y - k * 1.2f}, b{cx + k * 1.15f, y + k * .75f}, e{cx - k * 1.15f, y + k * .75f};
         line(a, b, t, c), line(b, e, t, c), line(e, a, t, c);

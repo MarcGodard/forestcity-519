@@ -98,7 +98,7 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 
 ### With a controller
 
-On Linux so far. Xbox and PlayStation pads work when they are plugged in or paired, also in the middle of a game, and the screen shows their buttons while you use them. Touch a key and it shows keys again. PlayStation: A is cross, B circle, X square, Y triangle.
+On Linux so far. Xbox and PlayStation pads work when they are plugged in or paired, also in the middle of a game, and the screen shows their buttons while you use them. Touch a key and it shows keys again. PlayStation: A is cross, B circle, X square, Y triangle. Nintendo Switch: buttons go by their place, so A here is the lower one, printed B.
 
 | Button | On foot | Car | Board, BMX, motorcycle |
 | --- | --- | --- | --- |
@@ -107,11 +107,11 @@ On Linux so far. Xbox and PlayStation pads work when they are plugged in or pair
 | RT, LT | Punch or fire, aim | Gas, brake and reverse | Go, brake; in the air the two grabs |
 | A | Jump, climb | Handbrake | Ollie, hop, slide |
 | B | Crouch | Horn, siren | Heelflip, tailwhip |
-| X | Talk, buy, answer | Hold to fill up | Kickflip, barspin; at a bumper: hold on to it |
+| X | Talk, buy, answer | Hold to fill up | Kickflip, barspin; at a bumper: hold on to it. |
 | Y | Get in | Get out | Get off, get in |
 | LB, RB | Sprint, kick | Gear down, up (Gearbox, Manual) | LB with A, B, X, Y: four more tricks. RB: manual, wheelie |
 | Down on the cross | Skateboard | Next radio station | Step off the board; radio on a motorcycle |
-| Left, right on the cross | Try again, next weapon | Turn signals | |
+| Left, right on the cross | Try again, next weapon | Turn signals | Left: talk, fill up, start a race or a contest |
 | Up on the cross | Camera | Camera | Camera |
 
 Menu pauses. View opens the map, and held it makes other buttons mean: A all controls, B back on the wheels, X save a clip, Y replay, LB try again. In a helicopter the triggers climb and sink; in a plane the left stick pulls up and pushes down.

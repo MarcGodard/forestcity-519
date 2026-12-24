@@ -405,7 +405,7 @@ struct Hud {
       for (auto &r : q.row) {
         if (draw) {
           ink.keys(X, Y + rh * .42f, r.k, z * .74f);
-          ink.fit(FN_BODY, z, X + kw + 10, Y + rh * .42f, C(Ink::PAPER), pads.on && strstr(r.d, ", W S balance") ? "Manual, stick balances" : r.d, cw - kw - 26);
+          ink.fit(FN_BODY, z, X + kw + 10, Y + rh * .42f, C(Ink::PAPER), pads.on && strstr(r.d, ", W S balance") ? *r.d == 'W' ? "Wheelie, stick balances" : "Manual, stick balances" : r.d, cw - kw - 26);
         }
         Y += rh;
       }
@@ -1436,11 +1436,11 @@ struct Hud {
       promptT = damp(promptT, show ? 1.f : 0.f, 10, dt);
       if (promptT > .02f) {
         const char *m = k.last.bail ? "Watch the slam" : "Watch it again";
-        float x = 28 - 40 * (1 - promptT), w = 58 + ink.width(FN_BODY, 18, m);
+        float x = 28 - 40 * (1 - promptT), kw = ink.keyW("Z", 15), w = kw + 32 + ink.width(FN_BODY, 18, m);
         Ink::Dim d(ink, promptT);
         ink.plate(x, y, w, 34, .80f, 8);
         ink.key(x + 12, y + 17, "Z", 15, fmodf(t, 1.f) < .5f ? Ink::PAPER : Ink::CAB);
-        ink.text(FN_BODY, 18, x + 46, y + 17.5f, C(0xffffff), m);
+        ink.text(FN_BODY, 18, x + kw + 20, y + 17.5f, C(0xffffff), m);
         take(x, y, w, 34);
         y += 43;
       }
@@ -1481,10 +1481,11 @@ struct Hud {
       if (rideA > .02f) {
         Ink::Dim d(ink, rideA);
         std::string m = std::string(stealing ? "Steal the " : "Take the ") + rideName;
-        float w = ink.width(FN_BODY, 19, m) + 58;
+        const float kw = ink.keyW("F", 15.5f);
+        float w = ink.width(FN_BODY, 19, m) + kw + 31;
         ink.plate(X - w * .5f, yb - 36, w, 34, .82f, 8);
         ink.key(X - w * .5f + 12, yb - 19, "F", 15.5f, Ink::CAB);
-        ink.text(FN_BODY, 19, X - w * .5f + 46, yb - 18.5f, C(0xffffff), m);
+        ink.text(FN_BODY, 19, X - w * .5f + kw + 19.5f, yb - 18.5f, C(0xffffff), m);
         take(X - w * .5f, yb - 36, w, 34);
         yb -= 42 * rideA;
       }

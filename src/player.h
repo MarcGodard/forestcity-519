@@ -57,7 +57,7 @@ struct Player {
   int nearVeh = -1;  // nearVeh: something he could get into from here, for the HUD. sitD: how long climbing in takes
   int lockNpc = -1, lockCar = -1;
   vec3 aimDir{1, 0, 0}, aimAt, camEye;
-  bool aiming = false, lookBack = false;
+  bool aiming = false, lookBack = false, stickUp = false;  // stickUp: the stick of a pad has been let go since he set out for a car
   GpuMesh gun[WP_N];
   float turn = 0,
         mouseT = 0;  // aimAt: the point being aimed at; camEye: written by the camera; turn: aiming with the keys alone, left and right turn the camera
@@ -1266,6 +1266,7 @@ struct Player {
     else if (fb && len(b - hero.p) + (twoWheels(c) ? 0 : 1) < len(a - hero.p))
       side = -h;
     target = i;
+    stickUp = false;
     stage = S_WALK;
     stT = 0;
     sitD = twoWheels(c) ? .40f : side == h ? .48f : .74f;  // from the other side he has to slide across
@@ -1388,7 +1389,9 @@ struct Player {
       vec3 in_ = c.right() * -side;
       face = atan2f(in_.z, in_.x);
     }
-    bool cancel = in.hit[K_ENTER] || in.hit[K_UP] || in.hit[K_DOWN] || in.hit[K_LEFT] || in.hit[K_RIGHT] || in.hit[K_OLLIE];
+    const bool push = in.lx != 0 || in.ly != 0;
+    if (!push) stickUp = true;  // a stick still held from the way there is no change of mind
+    bool cancel = in.hit[K_ENTER] || in.hit[K_OLLIE] || (in.pad ? push && stickUp : in.hit[K_UP] || in.hit[K_DOWN] || in.hit[K_LEFT] || in.hit[K_RIGHT]);
     hero.v = c.v;
     if (stage != S_OUT && stage != S_IN && stage != S_WALK && len(c.v) > 4.5f) {
       giveUp();

@@ -64,7 +64,7 @@
 //   under=off,speed,kind  puts him in a low car (or that kind) 45 m before the nearest crossing with a wagon coming and drives so that its middle is off metres past his path when he is there, on the pedal all the time; tells how it went (give a span, one per take)
 //   from=ahead,right,up  the picture is taken from there, looking at him (give a span)
 //   stick=right,forward, wheel=turn,seconds  a stick or a steering wheel instead of the keys, -1 to 1; seconds: from side to side in that time. pedals=gas,brake,clutch,handbrake  with either (give spans)
-//   plug=1  plugs in a virtual pad, through the kernel where /dev/uinput lets us; 2 one of Sony's, 0 pulls it out. pad=lx,ly,rx,ry  its sticks, pull=left,right  its triggers, btn=a+rb  its buttons: a b x y lb rb view menu l3 r3 up down left right (give spans)
+//   plug=1  plugs in a virtual pad, through the kernel where /dev/uinput lets us; 2 one of Sony's, 3 one of Nintendo's, 0 pulls it out. pad=lx,ly,rx,ry  its sticks, pull=left,right  its triggers, btn=a+rb  its buttons: a b x y lb rb view menu l3 r3 up down left right (give spans)
 //   hints  what the pad is taken to be doing and the line of advice on the screen (give a span)
 //   trace  where he is and what the car does, every bit of it, sixty times a second: two builds that drive alike write the same (give a span)
 //   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
@@ -949,8 +949,8 @@ struct Take {
       Input &in = game.in;
       bool want[K_COUNT] = {};
       in.still();
-      const bool sony = hold.sony;
-      hold = PlatPad(), hold.sony = sony;
+      const int make = hold.make;
+      hold = PlatPad(), hold.make = make;
       std::vector<const Cue *> marks;
       const Cue *from = nullptr;
       for (Cue &c : cue) {
@@ -962,7 +962,7 @@ struct Take {
         } else if (c.what == "btn") {
           hold.down |= buttons(c.text);
         } else if (c.what == "plug" && !c.done) {
-          plugged = c.n[0] > 0, hold.sony = c.n[0] > 1;
+          plugged = c.n[0] > 0, hold.make = std::max(0, (int)c.n[0] - 1);
           PlatPad one;
           bool can = platPadTest(plugged ? &hold : nullptr);
           for (int k = 0; can && plugged && k < 300 && !platPads(&one, 1); k++) usleep(10000);  // the system takes a moment to let us read it
