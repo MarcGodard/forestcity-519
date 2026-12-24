@@ -8,7 +8,7 @@ permissions:
   contents: write
 jobs:
   macos:
-    runs-on: macos-15
+    runs-on: macos-15-intel  # those with Apple chips are often not to be had; both kinds are compiled all the same
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
