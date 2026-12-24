@@ -793,7 +793,7 @@ void main(){
 #endif
 
 #ifdef P_CUT
-  float edge=smoothstep(.06,.30,abs(dot(normalize(cross(dFdx(vE),dFdy(vE))),V)));      // before the first discard: a neighbour that is gone has no slope to give
+  float edge=smoothstep(.10,.22,abs(dot(normalize(cross(dFdx(vE),dFdy(vE))),V)));      // before the first discard: a neighbour that is gone has no slope to give
   if(id==6&&rough<.02){                            // glass of a mirror: his own show what is behind him
     if(uRearOn>.5&&length(vP-uCam)<3.2){ vec2 x=dFdx(uv),y=dFdy(uv); alb=vec3(0.); rough=1.; spec=0.;
       emi=.23*(textureLod(uRear,uv+x*.12+y*.38,0.).rgb+textureLod(uRear,uv-x*.38+y*.12,0.).rgb+textureLod(uRear,uv-x*.12-y*.38,0.).rgb+textureLod(uRear,uv+x*.38-y*.12,0.).rgb); }
@@ -801,7 +801,7 @@ void main(){
   } else if(id==6){                                // printed signage
     vec4 t=texture(uAtlas,vec3(fract(uv.x),uv.y,floor(uv.x))); alpha=t.a; if(alpha<.35) discard; alb=desat(t.rgb,.90)*vC.rgb*.90; emi=alb*em; alb*=.80+.3*ns(vP.xz*.4+vP.y*.3); if(par>.5) alpha=1.; if(rough<.68&&dot(vN.xyz,V)<0.){ alb=vec3(.115,.118,.122)*(.7+.6*ns(vP.xz*.9+vP.y*1.7)); emi=vec3(0.); } rough=.55;      // from behind: plain sheet metal; cloth (rough) shows through
   } else if(id==12){                               // foliage: cards cut out by a picture of twigs, lit as one soft crown
-    vec2 dx=dFdx(uv),dy=dFdy(uv); float lay=leafLayer(par,length(dFdx(vP))/max(length(dx),1e-7),uSeas.w); bool leafy=par<.75&&alb.b<alb.g*.95; if(par>.15&&par<.4&&uSeas.y+uSeas.z+uSeas.w>.5) discard; vec4 t=textureGrad(uLeaf,vec3(leafUV(uv,par),lay),dx,dy); if(uSeas.z>.5&&leafy) t.a-=.10; alpha=clamp((t.a-.5)/max(fwidth(t.a),.02)+.5,0.,1.); if(lay==8.) alpha=mix(alpha,min(t.a*1.15,1.),smoothstep(.5,1.1,length(dx)*512.)); if(alpha<.02) discard;
+    vec2 dx=dFdx(uv),dy=dFdy(uv); float lay=leafLayer(par,length(dFdx(vP))/max(length(dx),1e-7),uSeas.w); bool leafy=par<.75&&alb.b<alb.g*.95; if(par>.15&&par<.4&&uSeas.y+uSeas.z+uSeas.w>.5) discard; vec4 t=textureGrad(uLeaf,vec3(leafUV(uv,par),lay),dx,dy); if(uSeas.z>.5&&leafy) t.a-=.10; alpha=clamp((t.a-.5)/max(fwidth(t.a),.02)+.5,0.,1.); if(lay==8.) alpha=mix(alpha,min(t.a*1.6,1.),smoothstep(.5,1.1,length(dx)*512.)); if(alpha<.02) discard;
     float sh=t.r*1.35+.10,hue=t.g-.5; float old_=clamp((alb.r/max(alb.g,1e-3)-.6)*.55,0.,1.);      // old_: how far it had turned, which tells one tree from the next
     if(leafy&&uSeas.y>.5) alb=mix(vec3(.050,.112,.022),vec3(.088,.145,.026),old_);
     if(leafy&&uSeas.z>.5){ alb=mix(vec3(.125,.215,.040),vec3(.170,.235,.060),old_); if(old_>.80&&h21(floor(uv)*1.7+floor(t.g*5.))>.42) alb=mix(vec3(.72,.40,.47),vec3(.74,.68,.66),step(.5,t.g)); }      // the reddest ones flower
@@ -911,7 +911,7 @@ uniform sampler2DArray uAtlas;
 void main(){ int id=vId&255; if(uFull>.5&&(id!=12||uBare>.5)) discard; if(id==13){ vec2 g=vec2(vUV.x+vUV.y,vUV.x-vUV.y)/.085; vec2 f=abs(fract(g)-.5); if(.5-max(f.x,f.y)>.13) discard; }
   if(id==12){ float par=float((vId>>8)&255)/255.; vec2 dx=dFdx(vUV),dy=dFdy(vUV); float a=textureGrad(uLeaf,vec3(leafUV(vUV,par),leafLayer(par,length(dFdx(vP))/max(length(dx),1e-7),uBare)),dx,dy).a; bool bough=par>.6&&par<.96; float f=fwidth(a),e=abs(dot(normalize(cross(dFdx(vE),dFdy(vE))),normalize(vE)));
     if(a<(uFull>.5?.56+.5*f:uBare>.5&&bough&&par<.75?.2:.5)) discard;
-    if(uFull>.5&&bough&&e<.34) discard; }
+    if(uFull>.5&&bough&&e<.26) discard; }
   if(id==6&&texture(uAtlas,vec3(fract(vUV.x),vUV.y,floor(vUV.x))).a<.4) discard; }
 )GLSL";
 
@@ -1361,6 +1361,7 @@ static std::vector<Cell3> cellsOf(const Mesh &m, float k) {
   }
   return o;
 }
+static const uint8_t TWIG = 240;  // the roughness that marks them, see Kit::grownTree()
 // Coarsest level at which each triangle still shows, judged by the whole connected piece it belongs to: a small box counts as small, a sliver of a wall does
 // not.
 static std::vector<uint8_t> partLevels(const Mesh &m) {
@@ -1391,6 +1392,7 @@ static std::vector<uint8_t> partLevels(const Mesh &m) {
     int k = LODS - 1;
     while (k > 0 && s < LOD_SIZE[k] * 1.5f) k--;
     o[t] = famOf(m.v[m.i[t * 3]].m[0]) == FM_CUT ? LODS - 1 : (uint8_t)k;
+    if (const Vtx &v = m.v[m.i[t * 3]]; v.m[0] == M_WOOD && v.m[1] == TWIG) o[t] = std::min<uint8_t>(o[t], 1);  // the lesser limbs of a tree: from 70 m on the crown alone
   }
   return o;  // leaves are small but make up a tree
 }
@@ -1492,9 +1494,9 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true) {
         uint32_t q[3] = {full[k], full[k + 1], full[k + 2]};
         if (c.fam != FM_CUT)
           for (uint32_t &i : q) i = rep[i];
-        else if (l > 1 && m.v[q[0]].m[0] == M_LEAF && m.v[q[0]].m[3] < 200 &&
-                 ((m.v[q[0]].m[3] > 155 && m.v[q[0]].m[3] < 190) || m.v[q[0]].m[1] == 255 ? m.v[q[0]].m[1] < (l == 2 ? 128 : 158)  // the boughs of a tree: those deep inside go first
-                                                                 : (uint32_t)key[k / 3] / 2 * 2654435761u >> 24 > (l == 2 ? 190u : 130u)))
+        else if (m.v[q[0]].m[0] == M_LEAF && m.v[q[0]].m[3] < 200 &&
+                 ((m.v[q[0]].m[3] > 155 && m.v[q[0]].m[3] < 190) || m.v[q[0]].m[1] == 255 ? m.v[q[0]].m[1] < (l == 1 ? 95 : l == 2 ? 138 : 172)  // the boughs of a tree: those deep inside go first
+                                                                 : l > 1 && (uint32_t)key[k / 3] / 2 * 2654435761u >> 24 > (l == 2 ? 190u : 130u)))
           continue;
         if (q[0] == q[1] || q[1] == q[2] || q[0] == q[2]) continue;
         o.i.insert(o.i.end(), q, q + 3);
@@ -2374,8 +2376,7 @@ struct Renderer {
                 c / 46.f);
           }
         }  // y runs up a crown, so its top is lit and its underside dark
-      else if (k == 7) {  // clumps of maple leaves on a fan of twigs
-        for (int i = 0; i < 5; i++) one(.5f, .03f, PI / 2 + (i - 2) * .30f, r.r(.25f, .42f), .0035f, .55f, .5f, 0);
+      else if (k == 7) {  // clumps of maple leaves, spread like a fan
         for (int c = 0; c < 18; c++) {
           const float a = PI / 2 + (c * .618f - floorf(c * .618f) - .5f) * 2.3f, L = .12f + .70f * sqrtf((c + .5f) / 18), R0 = r.r(.095f, .14f), h = r.f();
           const float x = clampf(.5f + cosf(a) * L, .15f, .85f), y = clampf(.05f + sinf(a) * L, .14f, .85f);
@@ -2414,13 +2415,13 @@ struct Renderer {
             w *= .86f;
             if (deep && x > .03f && x < .97f && y > .03f && y < .97f)
               for (float s : {-1.f, 1.f})
-                if (r.chance(.72f)) grow(x, y, a + s * r.r(.35f, .85f), L * r.r(.42f, .66f), w * .72f, deep - 1);
+                if (r.chance(k == 8 ? .58f : .72f)) grow(x, y, a + s * r.r(.35f, .85f), L * r.r(.42f, .66f), w * .72f, deep - 1);
           }
         };
         if (k == 5)
           for (int i = 0; i < 6; i++) grow(.5f, .5f, i * TAU / 6 + r.r(-.3f, .3f), .40f, .0046f, 2);
         else if (k == 8)
-          for (int i = 0; i < 3; i++) grow(.5f, .03f, PI / 2 + (i - 1) * .40f + r.r(-.08f, .08f), .74f, .0058f, 3);
+          for (int i = 0; i < 3; i++) grow(.5f, .03f, PI / 2 + (i - 1) * .40f + r.r(-.08f, .08f), .74f, .0052f, 3);
         else
           for (int i = 0; i < 5; i++) grow(.5f + (i - 2) * .02f, .06f, PI / 2 + (i - 2) * .42f + r.r(-.1f, .1f), .66f, .0062f, 3);
       } else
@@ -2777,6 +2778,7 @@ struct Renderer {
   struct Run {
     GLuint vao;
     uint32_t first, n;
+    float d;  // metres from the eye
   };
   std::vector<Run> runs[FM_N];
   // Collects the index ranges of whatever a view can see, one list per family, neighbours joined. Detail finer than fine metres, or than small times its
@@ -2798,9 +2800,10 @@ struct Renderer {
         if (!r.empty() && r.back().vao == m->vao && r.back().first + r.back().n == at)
           r.back().n += n;
         else
-          r.push_back({m->vao, at, n});
+          r.push_back({m->vao, at, n, gap(q.c, q.h)});
       }
     }
+    if (veil) std::sort(runs[FM_CUT].begin(), runs[FM_CUT].end(), [](const Run &a, const Run &b) { return a.d < b.d; });  // near trees first: they hide much of the others
   }
   static int level(float size) {
     int l = 0;
@@ -3311,7 +3314,12 @@ struct Renderer {
         depthCut.f("uBare", 0);
         depthCut.f("uFull", 1);
         solidSides(FM_CUT, false);
+        auto &cut = runs[FM_CUT];
+        const size_t n = std::partition_point(cut.begin(), cut.end(), [](const Run &q) { return q.d < 30; }) - cut.begin();  // further off it costs more than it saves
+        const std::vector<Run> rest(cut.begin() + n, cut.end());
+        cut.resize(n);
         play(FM_CUT);
+        cut.insert(cut.end(), rest.begin(), rest.end());
         depthCut.f("uFull", 0);
       }
       glDisable(GL_POLYGON_OFFSET_FILL);

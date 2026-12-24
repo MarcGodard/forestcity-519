@@ -85,6 +85,7 @@ Trust the files over this table when they disagree.
 | File | Builds |
 |---|---|
 | `kit_props.inc` | street furniture |
+| `kit_trees.inc` | trees of a city pack, near and far: a form for each kind of prop, limbs, boughs; `World::woodMesh` leaves out boughs in walls, wires and over roads; their pictures are layers 7 to 10 of `Renderer::makeLeaves` |
 | `kit_vehicles.inc` | vehicle meshes, parked and moving |
 | `kit_buildings.inc` | façades and shop windows |
 | `kit_party_block.inc`, `kit_party_surroundings.inc` | the block-party street and its surroundings |

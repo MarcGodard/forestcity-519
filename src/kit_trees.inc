@@ -144,8 +144,9 @@
           b = {{a, a + d * .30f + e * .6f + vec3{0, .05f * len(flat(d)), 0}, a + d * .64f + e + vec3{0, .07f * len(flat(d)), 0}, c}, {ra, ra * .72f, ra * .44f, .014f}};
         m.st = bark;
         m.st.col = bark.col * .86f;
+        if (pass) m.st.rough = TWIG / 255.f;
         const uint32_t i0 = (uint32_t)mesh.i.size();
-        limb(m, b, pass ? 4 : 6);
+        limb(m, b, pass ? 3 : 5);
         bough.push_back({i0, (uint32_t)mesh.i.size(), c, on - 1});  // limb k is bough k - 1: nothing else is in the list yet
         bone.push_back(b);
         has.push_back(i);
