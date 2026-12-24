@@ -2155,7 +2155,7 @@ struct Take {
         Sum by[2];
         for (int c = 0; c < 7 * 3 * 2; c++)
           for (int q = 0; q < 3; q++)  // the player, near, middle
-            for (int pose = 0; pose < 10; pose++) {
+            for (int pose = 0; pose < 16; pose++) {
               Look l = worn(top, legs, c % 7, c / 7 % 3 * 4, c / 21);
               l.hero = q == 0, l.stripes = false, l.wear &= WR_SHORTS;
               l.top = l.top2 = {.6f, 0, 0}, l.pants = {0, 0, .6f}, l.skin = l.trim = {0, .6f, 0};
