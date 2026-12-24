@@ -50,7 +50,7 @@
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   online=n  signs in with $GRIDLOCK_TOKEN and goes into world n; plays in real time    say=n, type  says something    net  who is about, twice a second (give a span)
 //   roll=v  he goes at v m/s on his board the way he faces    board  what the board does and lies on, ten times a second (give a span)
-//   ads=k  as if online (1) or not (0); ads=2 tells what hangs where and what was counted
+//   ads=k  as if online (1) or not (0); ads=2 tells what hangs where and what was counted, ads=3 which billboards stand in a road, in something or before a wall
 //   press=k  a key by its place, text=me@example.test  types that, paste=...  the same in one go, click=k  the mouse on row k, 99 on Back: for the pages of the account    account  what they say, twice a second (give a span)
 //   under=off,speed,kind  puts him in a low car (or that kind) 45 m before the nearest crossing with a wagon coming and drives so that its middle is off metres past his path when he is there, on the pedal all the time; tells how it went (give a span, one per take)
 //   from=ahead,right,up  the picture is taken from there, looking at him (give a span)
@@ -786,7 +786,29 @@ struct Take {
         mcam.yaw = cam.yaw = hero.yaw;
       }
     } else if (c.what == "ads") {
-      n[0] > 1 ? ads.list() : (void)(ads.force = (int)n[0]);
+      if (n[0] == 2) ads.list();
+      if (n[0] < 2) ads.force = (int)n[0];
+      for (size_t i = 0; n[0] == 3 && i < ads.board.size(); i++) {
+        const Ads::Board &b = ads.board[i];
+        const vec3 f = yawDir(b.yaw), u{-f.z, 0, f.x};
+        const float w = (b.kind ? Kit::MW : Kit::BW) * .5f + .1f, y = b.kind ? Kit::MY : Kit::BY;
+        ::W.stream(b.p, {0, 0, 0}, true);
+        std::string bad;
+        for (float o : {-2.5f, -.85f, 0.f, .85f, 2.5f})
+          if (b.kind ? o == 0 : o != 0)
+            if (const vec3 p = b.p + u * o; Town::low(gTown.at(p.x, p.z)) ? gTown.at(p.x, p.z) != TC_LOT && gTown.at(p.x, p.z) != TC_GRAVEL : gTown.at(p.x, p.z) == TC_WATER) bad += fmt(" post %.1f on ground %d;", o, (int)gTown.at(p.x, p.z));
+        for (float o : {-w, w})
+          if (const vec3 p = b.p + u * o; gTown.at(p.x, p.z) == TC_ROAD) bad += fmt(" end %.1f over a road;", o);
+        for (int s = 0; s < b.faces; s++) {
+          float near_ = 99;
+          for (float o : {-w, -w * .5f, 0.f, w * .5f, w}) near_ = std::min(near_, ::W.ray(b.p + u * o + f * (s ? -.5f : .5f) + vec3{0, y + 1.5f, 0}, f * (s ? -1.f : 1.f), 30));
+          if (near_ < 12) bad += fmt(" face %d has a wall %.1f m before it;", s, near_ + .5f);
+        }
+        if (b.gone) bad += " NO ROOM;";
+        for (auto &q : ::W.props)
+          if (const vec3 d = flat(q.p - b.p); !q.broken && q.kind < PR_COUNT && PROPS[q.kind].h > y && !(Kit::isBoard(q.kind) && len(d) < .5f) && fabsf(dot(d, f)) < .9f && fabsf(dot(d, u)) < w + .2f) bad += fmt(" %s in it;", PROPS[q.kind].name);
+        if (!bad.empty()) fprintf(stderr, "board %s:%s\n", b.name.c_str(), bad.c_str());
+      }
     } else if (c.what == "clear") {
       for (auto &o : cars.v)
         if (o.on && o.id != hero.veh && len(o.p - hero.p) < n[0]) cars.remove(o.id);

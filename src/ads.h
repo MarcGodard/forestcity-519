@@ -92,6 +92,7 @@ struct Ads {
     float yaw;
     int kind, faces;  // kind: 0 frame, 1 mast, 2 digital
     bool gone = false;  // no room for it here
+    bool down = false;  // knocked over, and still in reach of the eye: see World::farBoards
   };
   std::vector<Board> board;
   std::map<std::pair<int, int>, std::vector<int>> boardIn;  // by tile
@@ -146,7 +147,9 @@ struct Ads {
     for (auto &q : townStops())
       if (q.shelter) where.push_back({q.p.x, q.p.z});
     const std::string t = text(folder() + "/ads.json");
-    const Js file = Js::read(t);
+    int line = 0;
+    const Js file = Js::read(t, &line);
+    if (line) grumble(fmt("ads.json has a typing mistake at or just before line %d, and ads after it may be missing. See python3 tools/ads.py check", line));
     if (file["ads"].kind != Js::LIST) return grumble(t.empty() ? "no ads/ads.json, every spot stays empty" : "ads.json cannot be read, every spot stays empty");
     float area = 0;
     for (int form_ = 0; form_ < WHERE_N; form_++)  // like beside like: packs best
@@ -170,6 +173,9 @@ struct Ads {
         if (j["share"].kind == Js::NUM) a.share = clampf((float)j["share"].n, 0, 100) / 100;
         std::string bad;
         if (slug(a.name).empty()) bad = "it needs a name";
+        if (a.share <= 0 && a.owner != MADE_UP) bad = "with a share of 0 it never shows";
+        for (const char *k : {"name", "picture", "where", "owner", "from", "until", "place"})
+          if (j[k].kind != Js::NIL && j[k].kind != Js::STR) bad = std::string("\"") + k + "\" must be words in quotes";
         for (const char *k : {"from", "until"})
           if (const std::string d = j[k].s; !d.empty()) {
             const int n = date(d);
@@ -392,11 +398,7 @@ struct Ads {
     float t = 0, last = -1e9f, counted = -1e9f;
   };
   std::map<std::pair<uint64_t, const Ad *>, Look> looks;
-  struct Sum {
-    int n = 0;
-    std::set<uint64_t> spots;
-  };
-  std::map<std::string, Sum> sums;
+  std::map<std::string, int> sums;  // by ad
   static constexpr float LONG = 1, AGAIN = 300;  // seconds to read it; until the same one counts again
   void offer(uint64_t where, const Ad *a, vec3 p, vec3 n, float size) {
     if (!online || !a || a->owner != BUSINESS) return;
@@ -417,8 +419,7 @@ struct Ads {
       k.last = t;
       if (k.t < LONG) continue;
       k.t = 0, k.counted = t;
-      Sum &s = sums[o.ad->id];
-      s.n++, s.spots.insert(o.spot);
+      sums[o.ad->id]++;
     }
     if (looks.size() > 2000) looks.clear();
   }
@@ -438,13 +439,13 @@ struct Ads {
         for (int k = 0; k < spot[i].n; k++) fprintf(stderr, " %s/%s", spot[i].shown[k] < 0 ? "-" : all[spot[i].shown[k]].id.c_str(), spot[i].want[k] == spot[i].shown[k] ? "" : "changing");
         fputc('\n', stderr);
       }
-    for (auto &q : sums) fprintf(stderr, "seen %s: %d times on %zu spots\n", q.first.c_str(), q.second.n, q.second.spots.size());
+    for (auto &q : sums) fprintf(stderr, "seen %s: %d times\n", q.first.c_str(), q.second);
   }
   std::string report() {  // what there is to tell since the last time, as a message to the server
     std::string o;
     int n = 0;
     for (auto &q : sums)
-      if (n++ < 40) o += (o.empty() ? "" : ",") + ("[" + Js::quote(q.first)) + fmt(",%d,%d]", (int)q.second.spots.size(), q.second.n);
+      if (n++ < 40) o += (o.empty() ? "" : ",") + ("[" + Js::quote(q.first)) + fmt(",%d]", q.second);
     sums.clear();
     return o.empty() ? o : "{\"t\":\"ads\",\"seen\":[" + o + "]}";
   }

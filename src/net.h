@@ -229,7 +229,7 @@ struct Net {
   }
   void tidy() { say("{\"t\":\"tidy\"}"); }  // what he has wrecked goes, for everybody
   void seen() {
-    if (const std::string s = ads.report(); !s.empty()) say(s);  // totals only: which ad, how many spots, how often
+    if (const std::string s = ads.report(); !s.empty()) say(s);  // totals only: which ad, how often
   }
   void bye() {  // the program ends: the account gets the last word, if the line takes it within a moment
     if (on()) report(true), seen(), say("{\"t\":\"leave\"}");

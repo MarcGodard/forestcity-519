@@ -18,6 +18,8 @@ Every ad on a billboard, a bus or a bus shelter comes from this folder.
 3. Run `python3 tools/ads.py check`. It says in plain words what is wrong. If the picture is a JPEG or too large, run `python3 tools/ads.py fix` and it is saved in the right way.
 4. Run `python3 tools/ads.py preview` and look at `build/ads-preview.png`: every ad in its frame.
 
+5. For an ad of a business, `check` also prints a line for `ads.txt` in the server's folder (forestcity-519-server). Add it there, or its views are not counted.
+
 The ad is in the next version of the game you build. To take one down, delete its lines.
 
 An ad for two kinds of spot needs two pictures, so it is there twice: same name, other `where`.
@@ -42,7 +44,7 @@ Larger is fine in the same shape, `fix` makes it smaller. Few words and large le
 
 Spots change on Mondays. The same ad never hangs twice side by side if there are enough others.
 
-A broken ad is left out and the game says so once where it was started from. The others show.
+A broken ad is left out and the game says so once where it was started from. The others show. After a typing mistake in `ads.json` itself, such as a missing quote, the ads below it can be missing too; the game then names the line.
 
 ## Whose ads
 

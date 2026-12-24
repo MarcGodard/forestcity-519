@@ -11,9 +11,15 @@ struct Js {
     return none;
   }
   int i(int lo, int hi) const { return kind == NUM && n == n ? (int)std::max<double>(lo, std::min<double>(hi, n)) : lo; }
-  static Js read(const std::string &t) {
-    const char *p = t.c_str();
-    return value(p, 0);
+  // line: where a typing mistake made it stop, from 1, or 0. What was read until there is still in it.
+  static Js read(const std::string &t, int *line = nullptr) {
+    const char *p = t.c_str(), *bad = nullptr;
+    if (!t.compare(0, 3, "\xef\xbb\xbf")) p += 3;  // the mark some editors put first
+    const Js v = value(p, 0, bad);
+    skip(p);
+    if (!bad && (*p || v.kind == NIL)) bad = p;
+    if (line) *line = bad ? 1 + (int)std::count(t.c_str(), bad, '\n') : 0;
+    return v;
   }
   static std::string quote(const std::string &s) {
     std::string o = "\"";
@@ -28,7 +34,8 @@ struct Js {
   static void skip(const char *&p) {
     while (*p && isspace((unsigned char)*p)) p++;
   }
-  static std::string text(const char *&p) {
+  static std::string text(const char *&p, const char *&bad) {
+    const char *const from = p;
     std::string o;
     for (p++; *p && *p != '"'; p++) {
       if (*p != '\\') {
@@ -47,12 +54,13 @@ struct Js {
       } else o += *p;
     }
     if (*p) p++;
+    else if (!bad) bad = from;
     return o;
   }
-  static Js value(const char *&p, int deep) {
+  static Js value(const char *&p, int deep, const char *&bad) {
     Js v;
     skip(p);
-    if (*p == '"') v.kind = STR, v.s = text(p);
+    if (*p == '"') v.kind = STR, v.s = text(p, bad);
     else if ((*p == '{' || *p == '[') && deep < 8) {
       const bool map = *p == '{';
       const char end = map ? '}' : ']';
@@ -61,19 +69,21 @@ struct Js {
       for (skip(p); *p && *p != end; skip(p)) {
         std::string k;
         if (map) {
-          if (*p != '"') return v;
-          k = text(p);
+          if (*p != '"') return bad = bad ? bad : p, v;
+          k = text(p, bad);
           skip(p);
-          if (*p != ':') return v;
+          if (*p != ':') return bad = bad ? bad : p, v;
           p++;
         }
         const char *was = p;
-        v.kids.push_back({k, value(p, deep + 1)});
+        v.kids.push_back({k, value(p, deep + 1, bad)});
         skip(p);
         if (*p == ',') p++;
-        else if (p == was) return v;
+        else if (p == was) return bad = bad ? bad : p, v;
+        else if (*p != end && !bad) bad = p;  // no comma: reads on all the same
       }
       if (*p) p++;
+      else if (!bad) bad = p;
     } else if (*p == '-' || isdigit((unsigned char)*p)) {
       char *e;
       v.kind = NUM, v.n = strtod(p, &e), p = e;

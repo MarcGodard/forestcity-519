@@ -128,8 +128,9 @@ struct World {
     const auto i = ads.boardIn.find({t.a, t.b});
     if (i == ads.boardIn.end()) return;
     for (int k : i->second) {
-      const Ads::Board &b = ads.board[k];
-      if (b.gone || len(b.p - eye) > Ads::FAR) continue;
+      Ads::Board &b = ads.board[k];
+      if (len(b.p - eye) > Ads::FAR) b.down = false;  // put up again where nobody sees it
+      if (b.gone || b.down || len(b.p - eye) > Ads::FAR) continue;
       const int kind = PR_BB_FRAME + b.kind;
       const mat4 X = mTrans(b.p) * mQuat(qaxis({0, 1, 0}, -b.yaw));
       R.inst(&propMesh[kind], X, {1, 1, 1, -1});
@@ -612,6 +613,8 @@ struct World {
       for (int i : b->second) {  // one that found no room is not to be seen from afar either
         ads.board[i].gone = true;
         for (auto &q : k.props) ads.board[i].gone &= !(Kit::isBoard(q.kind) && (int)q.tag == i + 1);
+        for (int n = t.prop0; ads.board[i].down && n < t.prop0 + t.nprop; n++)
+          if (Kit::isBoard(props[n].kind) && (int)props[n].tag == i + 1) breakProp(n);
       }
     t.emit = k.emit;
     t.lights = k.lights;
@@ -650,6 +653,8 @@ struct World {
     eachCellOf(r, rcell, f);
   }
   void drop(Tile &t) {
+    for (int i = t.prop0; i < t.prop0 + t.nprop; i++)
+      if (const Prop &q = props[i]; q.broken && q.tag && gTown.on && Kit::isBoard(q.kind)) ads.board[q.tag - 1].down = true;
     for (int i = t.sol0; i < t.sol0 + t.nsol; i++) {
       Solid &s = sol[i];
       vec2 r = s.reach();
@@ -686,7 +691,10 @@ struct World {
       if (t->state != Tile::LIVE) continue;
       bool any = false;
       for (int i = t->prop0; i < t->prop0 + t->nprop && !any; i++) any = props[i].broken;
-      if (any) drop(*t);
+      if (!any) continue;
+      drop(*t);
+      if (const auto b = ads.boardIn.find({t->a, t->b}); b != ads.boardIn.end())
+        for (int k : b->second) ads.board[k].down = false;
     }
   }
   void relist() {

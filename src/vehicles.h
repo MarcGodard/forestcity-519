@@ -3532,7 +3532,7 @@ struct CarBuild {
       print(2.6f, 1.70f, .735f, .865f, CarSigns::busName);
       print(5.10f, .34f, .755f, .835f, CarSigns::busNo[i]);
       print(-5.72f, .34f, .755f, .835f, CarSigns::busNo[i]);
-      if (!i) decal(adOn[q_ < 0], sh.uOf(q_ > 0 ? .95f : .5f), .80f, 2.77f, .60f, {0, 0, 1, 1}, q_, 0, {1, 1, 1}, .012f, 14);  // between the wheels
+      if (!i) decal(adOn[q_ < 0], sh.uOf(q_ > 0 ? .95f : .5f), .80f, 2.77f, .60f, {0, 0, 1, 1}, q_, .05f, {1, 1, 1}, .012f, 14);  // between the wheels
     }
     // black glass over the windscreen: where to, and the number on both sides
     auto glass = [&](float b0, float b1, float h0_, float h1_, vec4 uv, float em) {
@@ -3570,7 +3570,7 @@ struct CarBuild {
     if (!i) {
       MB keep = m;
       m.out = &adOn[2];
-      back(-.74f, .74f, .27f, .47f, {0, 0, 1, 1}, 0);
+      back(-.74f, .74f, .27f, .47f, {0, 0, 1, 1}, .05f);
       m.out = keep.out;
     }
     {

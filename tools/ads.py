@@ -17,13 +17,24 @@ WHO = {"mine": "yours", "business": "a business, online only", "made-up": "made 
 
 
 def load():
-    try: text = open(ADS + "ads.json", encoding="utf-8").read()
+    """Every ad with its number in the file, and the text. What is no ad, or has a value of the wrong kind, is told here and left out, so the rest can rely on it."""
+    try: raw = open(ADS + "ads.json", "rb").read()
     except OSError: sys.exit("There is no ads/ads.json.")
-    try: return json.loads(text)["ads"], text
+    try: text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as e: sys.exit(f"ads.json is not saved as UTF-8: line {raw[:e.start].count(10) + 1} has a letter that cannot be read. Save it again as UTF-8, most editors ask for it under Save as.")
+    try: l = json.loads(text)
     except json.JSONDecodeError as e:
         line = text.splitlines()[e.lineno - 1] if e.lineno <= len(text.splitlines()) else ""
         sys.exit(f"ads.json has a typing mistake at or just before line {e.lineno}: {line.strip()}\nMost often a comma is missing between two ads, or there is one too many after the last.")
-    except (KeyError, TypeError): sys.exit('ads.json must begin with { "ads": [ and list the ads in there.')
+    if not isinstance(l, dict) or not isinstance(l.get("ads"), list): sys.exit('ads.json must begin with { "ads": [ and list the ads in there.')
+    good, bad = [], 0
+    for n, a in enumerate(l["ads"], 1):
+        if not isinstance(a, dict): print(f"WRONG  {n}.: this is no ad, it must be {{ ... }}."); bad += 1; continue
+        kind = [k for k in KNOWN - {"share"} if k in a and not isinstance(a[k], str)]
+        for k in sorted(kind): print(f'WRONG  {n}.: "{k}" must be words in quotes, not {json.dumps(a[k])}.')
+        if kind: bad += 1
+        else: good.append((n, a))
+    return good, bad, text
 
 
 def boards():
@@ -44,10 +55,9 @@ def rare(path):  # what Picture::load in src/ads.h does not read
 
 def look(a):  # wrong: left out by the game. hint: shown all the same
     wrong, hint = [], []
-    if not isinstance(a, dict): return ["this is no ad: it must be { ... }"], []
     for k in a:
         if k not in KNOWN: hint.append(f'"{k}" is not a word the game knows')
-    if not slug(str(a.get("name", ""))): wrong.append('it needs a "name"')
+    if not slug(a.get("name", "")): wrong.append('it needs a "name"')
     w, p, who = a.get("where"), a.get("picture"), a.get("owner", "business")
     if w not in FORM: wrong.append('"where" must be one of: ' + ", ".join(FORM))
     if who not in WHO: hint.append('"owner" must be mine, business or made-up. It is taken as business')
@@ -57,15 +67,17 @@ def look(a):  # wrong: left out by the game. hint: shown all the same
             try:
                 if len(a[k]) != 10: raise ValueError
                 day[k] = datetime.date.fromisoformat(a[k])
-            except (ValueError, TypeError): wrong.append(f'"{k}" must be a date like 2027-01-31')
+            except ValueError: wrong.append(f'"{k}" must be a date like 2027-01-31')
     if len(day) == 2 and day["from"] > day["until"]: wrong.append('"from" is after "until", so it would never show')
     elif day.get("until") and day["until"] < datetime.date.today(): hint.append(f"it ended on {day['until']} and does not show any more")
     elif day.get("from") and day["from"] > datetime.date.today(): hint.append(f"it starts on {day['from']}")
     s = a.get("share", 10)
-    if not isinstance(s, (int, float)) or isinstance(s, bool) or not 0 < s <= 100: hint.append('"share" is a number from 1 to 100: so many of every 100 spots')
+    if not isinstance(s, (int, float)) or isinstance(s, bool): hint.append('"share" must be a number without quotes. It is taken as 10')
+    elif s <= 0 and who != "made-up": wrong.append('with a "share" of 0 it never shows. Leave "share" out for 10 of every 100 spots')
+    elif s > 100: hint.append('"share" is so many of every 100 spots, more than 100 is taken as 100')
     elif who == "made-up" and "share" in a: hint.append('"share" does nothing on a made-up ad: those take what is left')
     if a.get("place"):
-        q = str(a["place"]).upper()
+        q = a["place"].upper()
         if w in ("bus-side", "bus-back"): hint.append('a bus drives everywhere, "place" does nothing')
         elif q not in districts() and not (w == "billboard" and any(q in b.upper() for b in boards())): wrong.append(f'there is no place "{a["place"]}". See: python3 tools/ads.py places')
     if not p or "/" in p: wrong.append('"picture" must be the name of a file in the folder ads'); return wrong, hint
@@ -84,27 +96,28 @@ def look(a):  # wrong: left out by the game. hint: shown all the same
     return wrong, hint
 
 
-def check(quiet=False):
-    l, _ = load(); bad = 0; seen = {}; pages = 0
-    for i, a in enumerate(l):
-        wrong, hint = look(a); t = f'{i + 1}. {a.get("name", "(no name)")} ({a.get("where", "nowhere")})' if isinstance(a, dict) else f"{i + 1}."
-        if isinstance(a, dict):
-            k = (slug(str(a.get("name", ""))), a.get("where"))
-            if k in seen: hint.append(f"number {seen[k]} has the same name and spot: their views are counted together")
-            seen.setdefault(k, i + 1)
-            if a.get("where") in FORM and not wrong: pages += (FORM[a["where"]][0] + 8) * (FORM[a["where"]][1] + 8)
+def check():
+    l, bad, _ = load(); total = len(l) + bad; seen = {}; pages = 0; count = []
+    for n, a in l:
+        wrong, hint = look(a); w = a.get("where"); t = f'{n}. {a.get("name", "(no name)")} ({a.get("where", "nowhere")})'; k = (slug(a.get("name", "")), w)
+        if k in seen: hint.append(f"number {seen[k]} has the same name and spot: their views are counted together")
+        seen.setdefault(k, n)
+        if w in FORM and not wrong:
+            pages += (FORM[w][0] + 8) * (FORM[w][1] + 8)
+            if a.get("owner", "business") not in ("mine", "made-up") and "/".join(k) not in count: count.append("/".join(k))
         for m in wrong: print(f"WRONG  {t}: {m}.")
         for m in hint: print(f"note   {t}: {m}.")
         bad += bool(wrong)
     if pages > 8 * 2048 ** 2: print("WRONG  too many pictures: the last ones will be left out."); bad += 1
-    if not quiet: print(f"{len(l)} ads, " + ("all good." if not bad else f"{bad} with something wrong. The game leaves those out and shows the others."))
+    print(f"{total} ads, " + ("all good." if not bad else f"{bad} with something wrong. The game leaves those out and shows the others."))
+    if count: print("\nSo that their views are counted, these lines must be in ads.txt of the server (forestcity-519-server):"); [print("  " + c) for c in count]
     return bad
 
 
 def fix():
     from PIL import Image, ImageOps
-    l, text = load(); n = 0
-    for a in l:
+    l, _, text = load(); n = 0
+    for _, a in l:
         p, w = a.get("picture"), a.get("where")
         if w not in FORM or not p or "/" in p or not os.path.isfile(ADS + p): continue
         try: im = ImageOps.exif_transpose(Image.open(ADS + p)); im.load()
@@ -124,9 +137,9 @@ def fix():
 
 def preview():
     from PIL import Image, ImageDraw, ImageFont
-    l, _ = load(); font = ImageFont.truetype(ROOT + "/linux/fonts/BarlowCondensed-Bold.ttf", 22); cells = {w: [] for w in FORM}; size = {"billboard": (480, 240), "bus-side": (480, 104), "bus-back": (320, 96), "shelter": (200, 288)}
-    for a in l:
-        if not isinstance(a, dict) or a.get("where") not in FORM: continue
+    l, _, _ = load(); font = ImageFont.truetype(ROOT + "/linux/fonts/BarlowCondensed-Bold.ttf", 22); cells = {w: [] for w in FORM}; size = {"billboard": (480, 240), "bus-side": (480, 104), "bus-back": (320, 96), "shelter": (200, 288)}
+    for _, a in l:
+        if a.get("where") not in FORM: continue
         w = a["where"]; pw, ph = size[w]; wrong, _ = look(a); c = Image.new("RGB", (pw + 40, ph + 78), 0xD8DCE0); d = ImageDraw.Draw(c); x, y = 20, 14
         if w == "billboard": d.rectangle((x - 6, y - 6, x + pw + 5, y + ph + 5), "#2f3538"); d.rectangle((x - 6, y + ph + 6, x + pw + 5, y + ph + 11), "#5a6266"); [d.rectangle((x + k, y + ph + 12, x + k + 9, y + ph + 26), "#4a3d30") for k in (30, 170, 310, 440)]
         elif w == "shelter": d.rectangle((x - 9, y - 9, x + pw + 8, y + ph + 20), "#8b9296")
@@ -134,7 +147,7 @@ def preview():
         try: c.paste(Image.open(ADS + a["picture"]).convert("RGB").resize((pw, ph), Image.LANCZOS), (x, y))
         except Exception: d.rectangle((x, y, x + pw, y + ph), "#b9b6ac")
         if wrong: d.line((x, y, x + pw, y + ph), "red", 6); d.line((x, y + ph, x + pw, y), "red", 6)
-        d.text((x - 8, ph + 38), str(a.get("name", ""))[:int(pw / 9)], "#101418", font=font); d.text((x - 8, ph + 57), "WRONG, see check" if wrong else WHO.get(a.get("owner", "business"), WHO["business"]), "red" if wrong else "#50585e", font=font); cells[w].append(c)
+        d.text((x - 8, ph + 38), a.get("name", "")[:int(pw / 9)], "#101418", font=font); d.text((x - 8, ph + 57), "WRONG, see check" if wrong else WHO.get(a.get("owner", "business"), WHO["business"]), "red" if wrong else "#50585e", font=font); cells[w].append(c)
     rows, W = [], 1680
     for w, q in cells.items():
         if not q: continue
