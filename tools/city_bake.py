@@ -12,7 +12,7 @@
 Optional tools/cities/<name>.json: name, tag, centre, core_km, spawn, districts, heights, chains (see city_shops.py). All coordinates lat, lon.
 Format: see src/city_pack.h, which reads it. Game metres: x east, z south, origin at centre.
 """
-import glob, hashlib, json, math, os, struct, sys, time, zlib
+import glob, hashlib, json, math, os, re, struct, sys, time, zlib
 from collections import Counter, defaultdict
 from multiprocessing import Pool
 
@@ -510,7 +510,7 @@ def areas(c):
 
 
 def driveways(B, roads, A, plan={}):
-    """A strip from the street to each house: where the city's map has it (plan, from city_houses.py), else before its garage where the wall has one, else past its side. Returns where it had to put one of the known ones elsewhere: {i: (along the front, out of it, half its width)}."""
+    """A strip from the street to each house: where the city's map has it (plan, from city_houses.py), else before its garage where the wall has one, else past its side. Returns where it had to put one of the known ones elsewhere: {i: (along the front, out of it, half its width)}, None: nowhere, and there is a garage."""
     way = [r for r in roads if r["rank"] >= 2 and not r["bridge"] and not r["tunnel"]]; street = [LineString(r["p"]).buffer(r["hw"], quad_segs=4) for r in way]; st = STRtree(street)
     over = STRtree([LineString(r["p"]) for r in roads if r["rank"] < 2 or r["bridge"] or r["tunnel"]]); bt = STRtree([b[0] for b in B]); paths = STRtree([l for l, _ in A["service"]]); o = []; other = {}; why = Counter()
     for i, b in enumerate(B):
@@ -518,7 +518,9 @@ def driveways(B, roads, A, plan={}):
         P = b[0].exterior.coords; e = b[6]
         if e + 1 >= len(P): continue
         s, t = np.array(P[e + 1]), np.array(P[e]); w = math.dist(s, t)  # seen from the street the wall goes from s to t
-        if w < 3: continue
+        if w < 3:
+            if plan.get(i, {}).get("garage"): other[i] = None
+            continue
         u = (t - s) / w; out = np.array([-u[1], u[0]])
         if b[0].contains(Point((s + t) / 2 + out * .3)): out = -out
         g = garage(b); known = plan.get(i); beside = [(w + 1.9, 0, 1.35, -6), (-1.9, 0, 1.35, -6)]
@@ -540,6 +542,8 @@ def driveways(B, roads, A, plan={}):
             o.append((l, half)); bad = "as mapped" if known and n < len(first) else "narrower" if known and x == known["drive"][0] else "beside the house instead" if known else "by the old rule"
             if known and n >= len(first): other[i] = (x, z if x == known["drive"][0] else -6, half)
             break
+        else:
+            if known and known["garage"] and bad != "a lane is there already": other[i] = None
         why[bad] += 1
     A["service"] += o; print(f"  {len(o)} driveways;", dict(why.most_common())); return other
 
@@ -1285,6 +1289,8 @@ def retell(name):
     p = f"{ROOT}/cities/{name}.city"; al = open(p, "rb").read(); m, v, n, z = struct.unpack_from("<4sIII", al); h = zlib.decompress(al[16:16 + z]); q = 0
     for _ in range(3): q += 2 + struct.unpack_from("<H", h, q)[0]
     k = struct.unpack_from("<I", h, q)[0]; t = told(json.load(open(f"{ROOT}/tools/cities/{name}.json"))).encode()
+    kinds = lambda b: re.findall(rb"^house=([^|]*)", b, re.M)
+    if kinds(h[q + 4:q + 4 + k]) != kinds(t)[:len(kinds(h[q + 4:q + 4 + k]))]: sys.exit("the kinds of houses are others or in another order, and the tiles know them by number: uv run tools/city_houses.py " + name)
     if v != VERSION: sys.exit("needs a bake")
     h = h[:q] + struct.pack("<I", len(t)) + t + h[q + 4 + k:]; y = zlib.compress(h, 9); at = 16 + z
     d = bytearray(al[at:]); by = len(y) - z; o = q + 4 + len(t)
@@ -1368,10 +1374,10 @@ def main():
     c.plan = {}; known = houses.Known(name, c.xy, c.cfg); plan = {}
     if known.ready:
         some = [i for i, b in enumerate(B) if b[1] & 63 in (HOUSE, FLATS) and b[10] <= 0 and not b[7] and i not in seats and houses.plain(b[11])]
-        for i, r in zip(some, houses.plan(known, [(list(B[i][0].exterior.coords)[:-1], B[i][6], B[i][1] & 63, B[i][1] >> 6, B[i][4]) for i in some], CORES)):
+        for i, r in zip(some, houses.plan(known, [(list(B[i][0].exterior.coords)[:-1], B[i][6], B[i][1] & 63, B[i][1] >> 6, B[i][4]) for i in some], [b[0] for b in B if b[10] <= 0], CORES)):
             if r: c.plan[id(B[i])] = r[0]; plan[i] = r[1]
         houses.tally(list(plan.values())); say("kinds of houses")
-    for i, d in driveways(B, roads, A, plan).items(): c.plan[id(B[i])] = houses.moved(c.plan[id(B[i])], *d)
+    for i, d in driveways(B, roads, A, plan).items(): c.plan[id(B[i])] = houses.moved(c.plan[id(B[i])], *d) if d else houses.bare(c.plan[id(B[i])])
     say("driveways")  # after the houses for sale: those have a garage of their own kind
     as_shown = {(q["tags"]["name"][:40]).upper(): s[1] if s else "" for q, s in zip(biz, shown) if "name" in q["tags"]}
     real = {shops.words_of(n) for m in made.values() for n in m[2]}

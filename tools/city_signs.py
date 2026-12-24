@@ -90,7 +90,7 @@ class Pack:
             nonlocal p
             k = struct.unpack_from("<H", h, p)[0]; p += 2 + k; return h[p - k:p].decode()
         for _ in range(3): st()
-        k = g("I")[0]; p += k
+        k = g("I")[0]; self.head, self.text = h, (p, k); p += k
         self.looks = [st() for _ in range(g("H")[0])]
         k = g("H")[0]; p += 22 * k
         self.lat, self.lon, self.x0, self.z0, self.nx, self.nz, _, _ = g("ddffIIff"); self.at = 16 + z
@@ -113,13 +113,16 @@ class Pack:
                 if u: yield i, j, u
     def where(self, x, z): return int((x - self.x0) // T), int((z - self.z0) // T)
     def q16(self, i, j, x, z): return int(round((x - self.x0 - i * T) * 64)), int(round((z - self.z0 - j * T) * 64))
+    def retell(self, key, lines):  # other lines for one key of the text part
+        p, k = self.text; o = [l for l in self.head[p:p + k].decode().splitlines() if not l.startswith(key + "=")] + [f"{a}={b}" for a, b in lines]
+        t = "".join(l + "\n" for l in o).encode(); self.head = self.head[:p - 4] + struct.pack("<I", len(t)) + t + self.head[p + k:]; self.text = p, len(t)
     def save(self, new, path):  # new: (i, j): unpacked tile
-        at = self.at; dirb = bytearray(self.al[at:at + 12 * self.nx * self.nz]); body = []; pos = at + len(dirb)
+        at = self.at; dirb = bytearray(self.al[at:at + 12 * self.nx * self.nz]); body = []; z = zlib.compress(self.head, 9); top = self.al[:8] + struct.pack("<II", len(self.head), len(z)) + z; pos = len(top) + len(dirb)
         for k in range(self.nx * self.nz):
             a, l, raw = struct.unpack_from("<III", dirb, 12 * k); d = self.al[a:a + l]; u = new.get((k % self.nx, k // self.nx))
             if u is not None: d = zlib.compress(u, 9); raw = len(u)
             struct.pack_into("<III", dirb, 12 * k, pos, len(d), raw); pos += len(d); body.append(d)
-        with open(path + ".tmp", "wb") as f: f.write(self.al[:at] + dirb); f.writelines(body)
+        with open(path + ".tmp", "wb") as f: f.write(top + dirb); f.writelines(body)
         os.replace(path + ".tmp", path)
 
 

@@ -118,11 +118,16 @@ struct TownHouse {
     if (plan.box.size() < 2 || !plan.style) return H - .4f;
     const size_t n = p.size();
     const vec2 a = p[(main + 1) % n], b = p[main % n], u = norm(b - a), o{-u.y, u.x}, l = p[(wall + 1) % n], e = p[wall % n] - l, in = norm(vec2{e.y, -e.x}), m = l + e * f + in * .35f - a;
-    const float x = dot(m, u), z = dot(m, o);
-    float t = 0;
+    const float x = dot(m, u), z = dot(m, o), by = .1f;
+    float t = low();
     for (auto &q : plan.box)
-      if (x > q.x0 - .1f && x < q.x1 + .1f && z > q.z0 - .1f && z < q.z1 + .1f) t = std::max(t, q.eave);
-    return t > 0 ? t : H - .4f;
+      if (x > q.x0 - by && x < q.x1 + by && z > q.z0 - by && z < q.z1 + by) t = std::max(t, q.eave);
+    return t;
+  }
+  float low() const {  // the lowest eaves: up to there the outline is closed, whatever its parts leave out
+    float t = H - .4f;
+    for (auto &q : plan.box) t = std::min(t, q.eave);
+    return t;
   }
 };
 struct TownStalls {  // a row on a parking lot: from its corner p at the aisle along u, n places reaching along v

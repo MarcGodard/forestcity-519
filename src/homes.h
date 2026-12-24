@@ -273,8 +273,9 @@ struct Homes {
     float best = 80;
     Kit::housesNear(p, best, [&](const TownHouse &t) {
       Kit::Home q;
-      if (!Kit::dwelling(t) || Kit::houseOff(t, p) > best || !Kit::homeAt(t, q)) return;
-      if (const float d = len(q.door - p); d < best) best = d, h = q;
+      const float off = Kit::houseOff(t, p);
+      if (!Kit::dwelling(t) || off > best || !Kit::homeAt(t, q)) return;
+      if (const float d = off + len(q.door - p) * .1f; d < best) best = d, h = q;  // the walls first: its door may have moved since, and the neighbour's be nearer
     });
     return best < 80;
   }
