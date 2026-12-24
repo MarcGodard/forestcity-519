@@ -121,7 +121,7 @@ class Bore:
 
     def look(s):
         f = lambda *v: ",".join(f"{q:.2f}" for q in v)
-        return {**{k: v for k, v in s.known.items() if k not in ("ways", "note", "half", "kind", "free")}, "type": "cut", "rail": 1, "axis": ";".join(f(*p, y) for p, y in zip(s.p, s.y)), "half": f"{s.R:.2f}", "lid": f(*s.lid), "fade": FADE}
+        return {**{k: v for k, v in s.known.items() if k not in ("ways", "note", "half", "kind", "free")}, "type": "cut", "bore": 1, "axis": ";".join(f(*p, y) for p, y in zip(s.p, s.y)), "half": f"{s.R:.2f}", "lid": f(*s.lid), "fade": FADE}
 
 
 def bores(R, roads, known):

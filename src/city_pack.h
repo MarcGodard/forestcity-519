@@ -480,7 +480,7 @@ struct Town {
         Underpass u;
         const std::vector<float> l = k.nums("lid"), o = k.nums("over");
         if (l.size() < 2) continue;
-        u.look = q.look, u.rail = k.has("rail"), u.fade = k.num("fade", 14), u.R = k.num("half", 7), u.W = u.R + (u.rail ? 0 : Underpass::WALK), u.l0 = l[0], u.l1 = l[1];
+        u.look = q.look, u.rail = k.has("bore"), u.fade = k.num("fade", 14), u.R = k.num("half", 7), u.W = u.R + (u.rail ? 0 : Underpass::WALK), u.l0 = l[0], u.l1 = l[1];
         for (size_t i = 0; i + 1 < o.size(); i += 2) u.over.push_back({o[i], o[i + 1]});
         u.make(k.nums("axis"));
         if (u.p.size() > 2) cuts.push_back(std::move(u));
