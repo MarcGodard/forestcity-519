@@ -202,7 +202,7 @@ struct World {
     nOut = {0, 0, 0};
     for (int i : cell[slotOf(cx(p.x), cz(p.z))]) {
       const Solid &s = sol[i];
-      if (i == ignore || s.y0 > p.y + height || cone(s)) continue;
+      if (i == ignore || s.y0 > p.y + height || cone(s) || (s.ring && ignore >= 0 && sol[ignore].ring == s.ring)) continue;
       float u, v;
       if (!s.local(p.x, p.z, u, v, r) || s.top(clampf(u, -s.hx, s.hx)) <= p.y + step) continue;
       vec2 w;

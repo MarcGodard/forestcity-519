@@ -44,6 +44,7 @@
 //   bank=h  at the foot of the nearest raised road that is h m up, facing it
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   online=n  signs in with $GRIDLOCK_TOKEN and goes into world n; plays in real time    say=n, type  says something    net  who is about, twice a second (give a span)
+//   roll=v  he goes at v m/s on his board the way he faces    board  what the board does and lies on, ten times a second (give a span)
 //   rain=k  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 struct Take {
   float points = 1;
@@ -81,7 +82,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -97,6 +98,8 @@ struct Take {
     const float *n = c.n;
     if (c.what == "v") {
       if (hero.veh >= 0) nudge(hero.veh, n[0]);
+    } else if (c.what == "roll") {
+      sk8.vel = yawDir(sk8.yaw) * n[0];
     } else if (c.what == "put") {
       const float y = hero.veh >= 0 ? cars.v[hero.veh].yaw() : hero.yaw;
       const vec3 f = yawDir(y), p = hero.p + f * n[1] + vec3{-f.z, 0, f.x} * n[2];
@@ -645,6 +648,12 @@ struct Take {
             const float f = dot(o.v, o.fwd()), z = dot(o.v, cross(o.fwd(), vec3{0, 1, 0}));
             fprintf(stderr, "me y %.2f pitch %.0f t %.1f v %.1f slip %.0f surf %d turn %.2f at %.0f %.0f stars %d %s\n", o.p.y - terrainY(o.p.x, o.p.z, o.p.y), asinf(clampf(o.fwd().y, -1, 1)) * 57.3f, t, len(o.v), len(o.v) > 2 ? atan2f(z, f) * 57.3f : 0.f, W.ground(o.p.x, o.p.z, o.p.y + .5f).surf, o.w.y, o.p.x, o.p.z, hero.stars(), police.why.c_str());
           }
+        } else if (c.what == "board") {
+          static const char *const st[] = {"roll", "air", "grind", "bail"};
+          const Ground g = ::W.ground(sk8.pos.x, sk8.pos.z, sk8.pos.y + .1f);
+          if (i % 6 == 0)
+            fprintf(stderr, "board t %.1f %s v %.1f at %.1f %.1f up %.2f surf %d solid %d %s\n", t, st[sk8.st], len(sk8.vel), sk8.pos.x, sk8.pos.z, sk8.pos.y - terrainY(sk8.pos.x, sk8.pos.z), g.surf, g.id >= 0 ? (int)::W.sol[g.id].t : -1,
+                    sk8.st == SK_GRIND && sk8.rail >= 0 && ::W.rails[sk8.rail].name ? ::W.rails[sk8.rail].name : sk8.banner.c_str());
         } else if (c.what == "springs") {  // how it lies on its springs, ten times a second: height, degrees, side grip in g, springs 0 hanging .. 1 at the stop, wheels down
           static vec3 v0;
           if (i % 6 == 0 && hero.veh >= 0) {

@@ -1748,6 +1748,10 @@
             if (i + 1 < n && y(i + 1) > 4.6f) bar({x(i), y(i), -z0}, {x(i + 1), y(i + 1), z0}, .04f), bar({x(i), y(i), z0}, {x(i + 1), y(i + 1), -z0}, .04f);
           }
       }
+      if (s == "playground" || s == "skatepark") {
+        townPlay(q, k, fine);
+        continue;
+      }
       if (s == "railcross") townRailCross(X, q, fine);
       if (s == "pad") townPad(k, fine);
       if (s == "court") townCourt(X, k, fine);

@@ -531,6 +531,7 @@ struct Game {
     cars.draw(s, v);
     traffic.drawSignals(b, v.eye);
     trains.draw(b, s, v);
+    swings.draw(b, s, v);
     wild.draw(b, s, v);
     if (!gTown.on) harbor.draw(b, v);
     missions.draw(b, s, v);

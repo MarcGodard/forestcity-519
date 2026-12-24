@@ -108,6 +108,7 @@
 #include "src/snow.h"
 #include "src/crash.h"
 #include "src/trains.h"
+#include "src/play.h"
 #include "src/drivers.h"
 #include "src/street_life.h"
 #include "src/police.h"
