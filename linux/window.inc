@@ -324,7 +324,9 @@ struct Window {
     _exit(0);
   }
   void run() {
+#ifdef __linux__
     if (const char *l = getenv("GRIDLOCK_CLIP")) Film::run(l);
+#endif
     if (const char *l = getenv("GRIDLOCK_SHOTS")) shots(l);
     if (!platOpen("Forest City")) exit(1);
     labels();

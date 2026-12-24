@@ -56,6 +56,7 @@ inline passwd *getpwuid(unsigned) { return nullptr; }
 #define WEXITSTATUS(s) (s)
 inline int fork() { return -1; }
 inline int kill(int, int) { return -1; }
+inline int link(const char *, const char *) { return -1; }
 inline int waitpid(int, int *, int) { return -1; }
 int winRestart(const char *arg);        // this program anew
 bool winShow(const char *url);          // in the player's browser
@@ -64,7 +65,7 @@ inline int posix_spawn_file_actions_init(int *) { return 0; }
 inline int posix_spawn_file_actions_destroy(int *) { return 0; }
 inline int posix_spawn_file_actions_adddup2(int *, int, int) { return 0; }
 inline int posix_spawn_file_actions_addopen(int *, int, const char *, int, int) { return 0; }
-inline int posix_spawnp(int *, const char *, const int *, const void *, char *const *, char *const *) { return -1; }
+inline int posix_spawnp(pid_t *, const char *, const int *, const void *, char *const *, char *const *) { return -1; }
 typedef uint64_t winSigset;
 #define sigset_t winSigset
 inline int sigemptyset(sigset_t *s) { return *s = 0, 0; }
@@ -140,6 +141,8 @@ inline int getifaddrs(ifaddrs **) { return -1; }
 inline void freeifaddrs(ifaddrs *) {}
 inline int bind(int, const sockaddr *, int) { return -1; }
 inline int listen(int, int) { return -1; }
+enum { SHUT_WR = 1, SO_NOSIGPIPE = 0 };
+inline int shutdown(int, int) { return -1; }
 inline int accept(int, sockaddr *, socklen_t *) { return -1; }
 inline int getsockname(int, sockaddr *, socklen_t *) { return -1; }
 inline uint32_t htonl(uint32_t v) { return __builtin_bswap32(v); }

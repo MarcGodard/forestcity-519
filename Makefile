@@ -8,7 +8,7 @@ BIN = forest-city
 OBJ = $(O)/gridlock.o $(O)/paint.o $(O)/sound.o $(O)/screen.o
 
 $(BIN): $(OBJ)
-	$(CXX) $(OBJ) -o $@ $(shell pkg-config --libs $(PKG)) -pthread
+	$(CXX) $(LDFLAGS) $(OBJ) -o $@ $(shell pkg-config --libs $(PKG)) -pthread
 $(O)/gridlock.o: gridlock.cpp linux/port.h $(wildcard linux/*.inc) $(wildcard src/*) | $(O)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 $(O)/%.o: linux/%.cpp linux/port.h | $(O)

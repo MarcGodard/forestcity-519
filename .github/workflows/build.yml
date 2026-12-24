@@ -5,7 +5,7 @@ on:
     branches: [ship]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   macos:
     runs-on: macos-15
@@ -23,16 +23,28 @@ jobs:
           build x86_64 & b=$!
           wait $a; x=$?; wait $b; y=$?
           [ $x = 0 ] && [ $y = 0 ]
+      - name: Pack
+        run: bash scripts/package-mac.sh forest-city-arm64 forest-city-x86_64
+      - name: Start it as a player would and look at it
+        run: |
+          "build/pack/Forest-City-Mac/Forest City.app/Contents/MacOS/forest-city" > log.txt 2>&1 & p=$!
+          mkdir out
+          for i in 1 2 3 4; do sleep 40; screencapture -x out/mac$i.png || true; sips -Z 1280 -s format jpeg out/mac$i.png --out out/mac$i.jpg >/dev/null || true; done
+          kill -0 $p && echo "still running" >> log.txt || echo "has ended" >> log.txt
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null >> log.txt || true
+          echo "::notice title=run::$(tail -40 log.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          rm -f out/*.png; cp log.txt out/
+          cd out && git init -q -b ci-out && git add . && git -c user.name=build -c user.email=build@localhost commit -qm "pictures of a test run" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-out
   windows:
     runs-on: ubuntu-latest
     container: fedora:43
     timeout-minutes: 60
     steps:
-      - run: dnf -y -q install --setopt=install_weak_deps=False git mingw64-gcc-c++ mingw64-cairo mingw64-freetype mingw64-fontconfig mingw64-zlib mingw64-openssl mingw64-winpthreads-static make findutils
+      - run: dnf -y -q install --setopt=install_weak_deps=False git mingw64-gcc-c++ mingw64-cairo mingw64-freetype mingw64-fontconfig mingw64-zlib mingw64-openssl mingw64-winpthreads-static make findutils zip
       - uses: actions/checkout@v5
       - name: Compile
         shell: bash
         run: |
-          make -j4 -k -f windows/Makefile 2> err.txt && exit 0
+          make -j4 -k -f windows/Makefile 2> err.txt && bash scripts/package-windows.sh && exit 0
           echo "::error title=windows::$(grep -E 'error|undefined|No rule' err.txt | head -80 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
           exit 1
