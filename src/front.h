@@ -1022,7 +1022,7 @@ void Saves::keep(SaveData &d) const {
   d.arcade = !sim.on;
   d.stick = sim.manual;
   d.seen = estate.seen;
-  d.wide = clips.wide, d.unsigned_ = !clips.mark, d.clip = clips.secs;
+  d.wide = clips.wide, d.unsigned_ = !clips.mark, d.uncued = !clips.cue, d.clip = clips.secs;
 }
 void Saves::options() const {
   const SaveData &d = held;
@@ -1038,7 +1038,7 @@ void Saves::options() const {
   sim.on = !d.arcade;
   sim.manual = d.stick;
   estate.seen = d.seen;
-  clips.wide = d.wide, clips.mark = !d.unsigned_, clips.secs = d.clip;
+  clips.wide = d.wide, clips.mark = !d.unsigned_, clips.cue = !d.uncued, clips.secs = d.clip;
   front.startHour = d.hour;
   front.startDay = d.day > 0 && (d.day > Env::dayOf(2010, 1, 1)) == gTown.on ? d.day : Front::today();  // New York lives in 2002
   hud.seeded = false;

@@ -76,7 +76,7 @@ Trust the files over this table when they disagree.
 | `src/saves.h` | 22 | the save file |
 | `src/wire.h` | 25 | WebSocket client on its own thread; TLS from the system's libssl by dlopen |
 | `src/net.h` | 26 | multiplayer: other players and their cars, shared wreckage, chat, sign-in. Bytes match `src/protocol.js` in forestcity-519-server; `GRIDLOCK_SERVER` names another server |
-| `src/clips.h` | 27 | saving clips: copying the recording (`ClipTape`), the job for the second program, its queue. With `src/qr.h` (QR codes) and `src/phone.h` (the page a phone on the wifi gets) |
+| `src/clips.h` | 27 | saving clips: copying the recording (`ClipTape`), the job for the second program, its queue, when to hint. With `src/qr.h` (QR codes) and `src/phone.h` (the page a phone on the wifi gets) |
 | `src/clip_page.h` | 27 | the page CLIPS: list, cut, send, delete, and the note in the corner |
 | `src/front.h` | 23 | title flight, pause menu, options (`GRIDLOCK_SEASON`) |
 | `src/game.h` | 24 | game loop |

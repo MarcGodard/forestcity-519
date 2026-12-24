@@ -131,7 +131,7 @@ struct ClipPage {
     for (auto &q : stamp) glDeleteTextures(1, &q.second);
     stamp.clear(), small.clear(), panes.clear();
   }
-  enum { A_SEND, A_PLAY, A_CUT, A_FOLDER, A_DELETE, O_SHAPE, O_SECS, O_MARK };
+  enum { A_SEND, A_PLAY, A_CUT, A_FOLDER, A_DELETE, O_SHAPE, O_SECS, O_MARK, O_CUE };
   std::vector<std::array<std::string, 2>> rows(std::vector<int> &id) const {
     std::vector<std::array<std::string, 2>> o;
     auto put = [&](int i, const std::string &a, const std::string &b = "") { id.push_back(i), o.push_back({a, b}); };
@@ -145,7 +145,7 @@ struct ClipPage {
     if (mode == SEND) return o;
     if (!file.empty()) put(A_SEND, "SEND TO PHONE"), put(A_PLAY, "WATCH WITH SOUND"), put(A_CUT, "CUT, CHANGE SHAPE"), put(A_FOLDER, "OPEN THE FOLDER"), put(A_DELETE, "DELETE");
     put(O_SHAPE, "New clips", clips.wide ? "WIDE" : "TALL, FOR PHONES"), put(O_SECS, "Length", fmt("LAST %d SECONDS", clips.secs));
-    put(O_MARK, "Name in the corner", clips.mark ? "ON" : "OFF");
+    put(O_MARK, "Name in the corner", clips.mark ? "ON" : "OFF"), put(O_CUE, "Tell me when to save", clips.cue ? "ON" : "OFF");
     return o;
   }
   // True: leave the page.
@@ -218,6 +218,7 @@ struct ClipPage {
       case O_SHAPE: clips.wide = !clips.wide; break;
       case O_SECS: clips.secs = clips.secs == 10 ? 15 : clips.secs == 15 ? 25 : 10; break;
       case O_MARK: clips.mark = !clips.mark; break;
+      case O_CUE: clips.cue = !clips.cue; break;
     }
     return false;
   }
@@ -369,6 +370,7 @@ struct ClipPage {
     if (sorry) big = "NO CLIP", small_ = clips.news;
     else if (busy) big = clips.left > 1 ? fmt("SAVING %d CLIPS", (int)clips.left) : std::string("SAVING THE CLIP"), share = clips.share();
     else if (saved) big = "CLIP SAVED", small_ = "Hold [Y] to send it to your phone";
+    else if (clips.cueT > 0 && !tape && !missions.talking()) small_ = "[Y] saves that as a clip";
     const bool there = !big.empty() || !small_.empty();
     static std::string b_, s_;
     static float sh = -1;

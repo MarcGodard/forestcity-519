@@ -429,7 +429,7 @@ struct ClipCtl {
 
 // ---- saving ------------------------------------------------------------------
 struct Clips {
-  bool mark = true, wide = false;  // options: the name in the corner, the shape of new clips
+  bool mark = true, cue = true, wide = false;  // options: the name in the corner, the hint after something big, the shape of new clips
   int secs = 15;
   enum Say { QUIET, SAVED, SORRY };
   Say say = QUIET;
@@ -516,6 +516,7 @@ struct Clips {
       t.tape->grab((long)a - 60, (long)b + 60, &replay);
     } else {
       long a = recd.count - 1 - secs * 120;
+      if (cueT > 0 && cueA > 0) a = std::min(a, cueA);
       t.tape->grab(a, recd.count - 1, nullptr);
     }
     if (t.tape->b - t.tape->start < 240) return tell(SORRY, "Nothing on tape yet. Play for a few seconds first.");
@@ -528,6 +529,7 @@ struct Clips {
     t.job.out = folder() + "/" + name + (wide ? " wide" : "");
     t.job.wide = wide, t.job.mark = mark;
     push(t);
+    cueT = 0;
     snd.play(SX_TAPE, .5f, 0, 1.4f);
     grabMs = (float)(clock() - t0) * 1000;
   }
@@ -559,6 +561,10 @@ struct Clips {
   float share() const { return ctl ? ctl.load()->done.load() : 0; }
 
   // ---- once a picture ----
+  float cueT = 0, restT = 0, starsT = 0;  // cueT: seconds the hint still stands; restT: until the next one may come
+  long cueA = 0;
+  int cueSeen = -1, stars = 0;
+  long trickSeen = -1;
   void see(const View &v, bool inside) {  // the player's own camera, kept as long as the recording
     static long at = -1;
     const long n = recd.count - 1;
@@ -575,9 +581,31 @@ struct Clips {
     gLens[n % Recorder::CAP] = {n, inside, v};
     at = n;
   }
+  // Something others would want to see: what the replay scores highly, and getting away from three stars or more.
+  void watch(float dt) {
+    restT = std::max(0.f, restT - dt), cueT = std::max(0.f, cueT - dt);
+    long a = 0;
+    const auto big = [](const Moment &m) {  // a jump of thirty metres, a line of some 1200 points, a crash at 70 km/h
+      bool leap = false;
+      for (auto &q : m.beat) leap |= q.kind == BT_LEAP;
+      return m.worth >= (m.trick ? .6f : leap ? .48f : .75f);
+    };
+    if (const Moment *m = moments.best(); m && m->id != cueSeen && big(*m) && recd.count - m->t1 > 100 && recd.count - m->t1 < 900) {
+      cueSeen = m->id;
+      a = (m->trick ? m->rec.t0 : m->beat.empty() ? recd.count : m->beat[0].a) - 300;
+    }
+    if (hero.heat > 0) stars = std::max(stars, hero.stars());
+    else {
+      if (stars >= 3 && !hero.dead && !hero.busted) a = recd.count - 15 * 120;
+      stars = 0;
+    }
+    if (hero.dead || hero.busted) stars = 0;
+    if (a && cue && restT <= 0 && !folder().empty()) cueT = 8, restT = 200, cueA = a;
+  }
   // down: the key; tape: the replay is on. Short: save. Long: the page.
   void step(float dt, bool down, bool playing, bool tape) {
     sayT += dt;
+    if (playing) watch(dt);
     if (!playing && !tape) down = false, held = 0;
     if (down) {
       held += dt;
