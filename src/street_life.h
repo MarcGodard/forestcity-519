@@ -1560,6 +1560,7 @@ struct Life {
     n.want = r.r(1.05f, 1.62f);
     n.lat = clampf(n.lat, at(n.link).lo, at(n.link).hi);
     n.look = randomLook(r);
+    n.want *= 1 - .32f * smooth(.5f, 1.05f, n.look.age);
     const bool green = kind == WalkNet::PATH || kind == WalkNet::DRIVE || kind == WalkNet::PIER,
                home = kind == WalkNet::TOWN || ds == DS_HELLS || ds == DS_TURTLE || ds == DS_UPPER;
     if ((times || ds == DS_BRIDGE) && u < .34f) {

@@ -678,6 +678,23 @@ void wear(vec2 uv,int fab,float f,inout vec3 alb,inout vec3 N){
   else if(fab<80) alb*=1.+.12*(texture(uNoise,uv*13.).b-.5)*nr;
   float s=min(uv.x,1.); alb*=1.-.38*(1.-smoothstep(.0008,.0018+w,abs(s-.0015)))*step(fab,110)*nr;                 // the seam down the side
 }
+// Shoes of shoeMesh(). fab 150 sneaker, 170 leather, 190 boot, 210 and 230 their soles.
+void shoe(vec2 uv,int fab,inout vec3 alb,inout float rough,inout float spec,inout vec3 N){
+  float w=max(max(fwidth(uv.x),fwidth(uv.y)),.0004),nr=1.-smoothstep(.003,.014,w),n=ns(uv*3.1),t=texture(uNoise,uv*11.).b;
+  if(fab>200){ float v=uv.y*2.; alb*=.80+.20*n; if(fab<220){ alb*=mix(1.,.55,smoothstep(.38,.34,v)); alb*=1.-.45*nr*(1.-smoothstep(.0,.03+w*2.,abs(v-.62))); alb*=mix(1.,.80,nr*smoothstep(.2,.8,fract(uv.x*42.))*step(v,.60)*step(.40,v)); } else alb*=mix(.7,1.,smoothstep(.3,.7,v)); return; }
+  float x=uv.y*.552-.078,s=sin(uv.x*7.854),L=lum(alb); vec3 dark=alb*.55;
+  #define SEAM(d) (1.-smoothstep(.0,.0016+w*.6,abs(d)))
+  if(fab<160){
+    vec3 other=L>.14?alb*.42:mix(alb,vec3(.42),.45); float toe=x-.128-.022*(1.-s)*.5,heel=-.036-.012*s-x,eye=max(abs(x-.062)-.050,.52+.10*smoothstep(.03,.11,x)-s);
+    alb*=.86+.22*t*nr+.05*n; alb=mix(alb,mix(alb,other,.50),smoothstep(-.002,.002,toe)); alb=mix(alb,other,.75*smoothstep(-.002,.002,heel));
+    float bars=min(abs(x+s*.022-.045)-.0055,abs(x+s*.022-.068)-.0055); alb=mix(alb,other,.95*smoothstep(.0015+w*.4,-.0015-w*.4,bars)*step(s,.50)*step(-.80,s)); alb=mix(alb,other,.55*step(s,-.62)*step(x,.128));
+    float tongue=smoothstep(.02,-.02,eye); alb=mix(alb,dark,tongue*.8); float b=smoothstep(.30,.16,abs(fract((x-.012)/.0165+.35*sign(cos(uv.x*7.854))*(1.-s))-.5)); alb=mix(alb,vec3(.34),tongue*b*smoothstep(.58,.70,s)*mix(.35,.9,nr)*step(.012,x)*step(x,.108));
+    float sm=max(max(SEAM(toe),SEAM(heel)),SEAM(eye*.03)); alb*=1.-.40*sm*nr; if(hi) N=bump(N,(tongue*b-sm*.6)*nr,.0022); rough=.8;
+  } else {
+    bool boot=fab>180; float cap=x-.112,back=-.020-x,lc=smoothstep(.62,.78,s)*step(.004,x)*step(x,boot?.095:.066),b=smoothstep(.30,.14,abs(fract((x-.006)/.0155)-.5));
+    alb*=boot?.80+.24*n+.10*t*nr:.90+.12*n; float sm=max(max(SEAM(cap+.010*s*s),SEAM(back)*step(s,.6)),SEAM((s-.60)*.03)*step(-.01,x)*step(x,.10)); alb*=1.-.45*sm*nr; alb=mix(alb,boot?vec3(.16,.12,.07):alb*.45,lc*b*mix(.4,.9,nr));
+    float crease=smoothstep(.5,1.,sin((x-.080)*420.+n*3.))*smoothstep(.030,.012,abs(x-.090))*smoothstep(.1,.6,s); if(hi) N=bump(N,(lc*b-sm*.5+crease*.5)*nr,.0022); rough=boot?.80:.34; spec=boot?.03:.055; }
+}
 // A face, painted on the bare head of headMesh(). q: metres from its middle line and height above the middle of the head, the same place on every face. The bits come from faceFinish().
 void face(vec2 uv,int f1,int f2,int f3,inout vec3 alb,inout float rough,inout float clear,inout vec3 N){
   vec2 q=vec2(abs(uv.x),uv.y); float side=uv.x<0.?-1.:1.,w=clamp(fwidth(uv.y)+fwidth(q.x),.0003,.02)*.6,x=q.x,y=q.y,nr=1.-smoothstep(.0012,.006,w); int beard=(f1>>1)&7,age=(f1>>5)&3,scalp=(f2>>6)&3; bool fem=(f1&16)!=0;
@@ -934,10 +951,10 @@ void main(){
 
 #if defined(P_BODY)
   emi=vec3(0.);
-  if(id==31){ float f=vC.a; int fab=(vId>>8)&255; wear(uv,fab,f,alb,N); wrap=.26; rough=fab>110?.62:.95; spec=fab>110?.04:.028; }
+  if(id==31){ float f=vC.a; int fab=(vId>>8)&255; wrap=.26; if(fab>130){ rough=.85; spec=.03; wrap=.1; shoe(uv,fab,alb,rough,spec,N); } else { wear(uv,fab,f,alb,N); rough=fab>110?.62:.95; spec=fab>110?.04:.028; } }
   else if(id==32){                                 // hair: strands along uv.y, shining across them
     float s1=texture(uNoise,vec2(uv.x*2.3,uv.y*.055)).b,s2=ns(vec2(uv.x*1.6+uv.y*.10,uv.y*.11)); alb*=mix(1.,.50+.62*s1+.42*s2,close); wrap=.18; hairT=dFdx(vE)*dFdy(uv.x)-dFdy(vE)*dFdx(uv.x); hairT=dot(hairT,hairT)>1e-20?normalize(hairT):vec3(0.,1.,0.); hairT=normalize(hairT+N*(s1-.5)*.7); if(hi) N=bump(N,s1*close,.0014);  rough=.6; spec=.03; }
-  else { int f1=(vId>>8)&255; wrap=.22; float l=smoothstep(.03,.40,alb.g); alb=desat(alb,mix(.78,.96,l))*mix(1.02,.62,l); int f3=int(vC.a*255.+.5); rough=.52; spec=.028; if((f1&1)!=0) face(uv,f1,(vId>>16)&255,f3,alb,rough,clear,N); else alb*=.92+.16*ns(uv*.9); }
+  else { int f1=(vId>>8)&255; wrap=.22; float l=smoothstep(.03,.40,alb.g); alb=desat(alb,mix(.78,.96,l))*mix(1.02,.54,l); int f3=int(vC.a*255.+.5); rough=.52; spec=.028; if((f1&1)!=0) face(uv,f1,(vId>>16)&255,f3,alb,rough,clear,N); else alb*=.92+.16*ns(uv*.9); }
 #elif defined(P_BASE)
   if(id==7){                                // metal; param = bare metal amount
     metal=par; float s=ns(uv*vec2(.7,3.)); rough=clamp(rough*(.75+.5*s),.05,1.); alb*=.82+.3*s; float rust=smoothstep(.60,.86,ns(uv*vec2(.37,.21)+vP.zx*.043)*.65+ns(uv*vec2(1.9,.55))*.45)*(1.-par); alb=mix(desat(alb,.82)*mix(.92,1.,par),vec3(.16,.075,.035),rust*.40); clear=(1.-par)*.35*(1.-rust);

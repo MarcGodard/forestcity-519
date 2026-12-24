@@ -267,7 +267,7 @@ struct Front {
   std::vector<Spot> spots;  // spots: what the mouse can hit, as drawn last
   std::vector<std::pair<const char *, int>> items() const {
     if (!title)
-      return {{"RESUME", 0}, {"MAP", 1}, {"MULTIPLAYER", 11}, {"CLIPS", 12}, {"CHARACTER", 13}, {"CONTROLS", 2},
+      return {{"RESUME", 0}, {"MAP", 1}, {"MULTIPLAYER", 11}, {"CLIPS", 12}, {"CHARACTER", 14}, {"CONTROLS", 2},
               {"STATS", 3},  {"OPTIONS", 4}, {!asked ? "QUIT" : saves.lost ? "QUIT AND LOSE IT?" : "SAVE AND QUIT?", 5}};
     std::vector<std::pair<const char *, int>> o{{"SEASON", 9}, {"TIME OF DAY", 10}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
     if (cities().file.size() > 1) o.insert(o.begin(), {"CITY", 8});
@@ -453,7 +453,7 @@ struct Front {
           case 0:
             if (!title || !meet()) act = RESUME;
             break;
-          case 13:
+          case 14:
             go(PERSON);
             break;
           case 1:

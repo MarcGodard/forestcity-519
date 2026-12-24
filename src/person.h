@@ -89,11 +89,11 @@ struct Person {
     v[BEARD] = v[FEM] || r.chance(.4f) ? 0 : 1 + r.i(3);
     v[GLASSES] = r.chance(.3f) ? 1 + r.i(5) : 0;
     v[FACE] = r.i(8), v[EYES] = v[SKIN] > 4 ? 0 : r.i(4), v[MAKEUP] = v[FEM] ? r.i(4) : 0, v[FRECKLES] = v[SKIN] < 3 && r.chance(.3f), v[SEED] = r.i(100);
-    v[TOP] = r.i(9), v[TOPC] = cloth(), v[TOP2] = r.i(18);
+    v[TOP] = r.i(9), v[TOPC] = cloth(), v[TOP2] = v[TOP] == 6 ? r.i(18) : v[TOP] == 8 || r.chance(.5f) ? 4 : v[TOPC] < 4 || r.chance(.5f) ? 3 : 1;
     v[LEGS] = v[FEM] && r.chance(.3f) ? 4 : v[TOP] == 5 || v[TOP] == 6 ? 0 : r.i(4);
     v[LEGSC] = v[TOP] == 6 ? v[TOPC] : plain[r.i(11)];
     v[SHOE] = v[TOP] == 6 ? 1 : r.i(3), v[SHOEC] = r.i(5);
-    v[HAT] = r.chance(.6f) ? 0 : 1 + r.i(5), v[HATC] = r.i(18);
+    v[HAT] = r.chance(.6f) ? 0 : 1 + r.i(5), v[HATC] = r.chance(.5f) ? plain[r.i(11)] : v[TOPC];
   }
 
   std::string text() const {
