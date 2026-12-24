@@ -1307,7 +1307,7 @@ struct Take {
           mcam.yaw = atan2f(d.z, d.x);
         } else if (c.what == "giglog") {
           if (i % std::max(1, (int)(c.n[0] * 60)) == 0) {
-            fprintf(stderr, "gig t %.1f as %d job %d phone %d offer %zu find %d/%d job %zu aboard %d clock %.0f stars %.2f rating %.2f trips %d+%d $%ld cash %ld act %d heat %.1f karma %.1f task %s", t, gigs.as, missions.cur == Missions::GIG, (int)gigs.row.size(), gigs.offer.size(), gigs.find.step, gigs.find.tries, gigs.job.size(), gigs.aboard, gigs.clock,
+            fprintf(stderr, "gig t %.1f hp %.3f/%.3f soft %.1f as %d job %d phone %d offer %zu find %d/%d job %zu aboard %d clock %.0f stars %.2f rating %.2f trips %d+%d $%ld cash %ld act %d heat %.1f karma %.1f task %s", t, hero.veh >= 0 ? cars.v[hero.veh].health : 0, gigs.hp, gigs.soft, gigs.as, missions.cur == Missions::GIG, (int)gigs.row.size(), gigs.offer.size(), gigs.find.step, gigs.find.tries, gigs.job.size(), gigs.aboard, gigs.clock,
                     gigs.stars, gigs.rating, gigs.rides, gigs.drops, gigs.earned, hero.cash, missions.act[0].on, hero.heat, karma.v, gDash.task.c_str());
             for (auto &o : gigs.job) fprintf(stderr, " [%s $%ld heat %.2f shape %.2f done %d]", o.what.c_str(), o.pay, o.heat, o.shape, o.done);
             for (auto &o : gigs.offer) fprintf(stderr, " (%s: %s > %s $%ld %.0f m)", o.who.c_str(), o.from.name.c_str(), o.to.name.c_str(), o.pay, o.way);

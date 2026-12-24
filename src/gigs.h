@@ -621,8 +621,8 @@ struct Gigs {
     if (f & 1 && knockT <= 0) {  // one crash is one crash, however often it rattles
       stars -= .35f + std::min(1.f, bad * 2), knockT = 1;
       if (sayT <= 0) say(o, knock[r.i(3)]), sayT = 4;
-    } else if (f & 2 && knockT <= 0) {
-      stars -= .12f, knockT = .5f;
+    } else if (f & 2 && knockT <= 0) {  // does not hold back a knock: every crash begins like hard braking
+      stars -= .12f;
       if (sayT <= 0) say(o, hard[r.i(3)]), sayT = 7;
     } else if (f & 4) {
       stars -= .03f;
