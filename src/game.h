@@ -19,6 +19,7 @@ static void nightInCells() {
   police.clear();
   life.reset();
   W.restore();
+  edge.restore();
   W.stream(hero.p, {0, 0, 0}, true);
   if (net.on()) gDash.say("RELEASED", "While you sat, the city cleaned up after you.", 0xe8e4da, 4);
   else gDash.say("RELEASED", "You spent the night in the cells. It is nine in the morning, and the city has cleaned up after you.", 0xe8e4da, 4);
@@ -168,7 +169,7 @@ struct Game {
   }
   // A number that is none spreads to everything it touches. A car or a passer-by who has caught one is gone; the player is put back where he was well a moment
   // ago.
-  static bool fine(vec3 p) { return fabsf(p.x) + fabsf(p.y) + fabsf(p.z) < 2e4f; }  // false for NaN as well
+  static bool fine(vec3 p) { return fabsf(p.x) + fabsf(p.y) + fabsf(p.z) < 9e4f; }  // false for NaN as well
   void sane() {
     static vec3 well = startAt();
     static int n = 0;
@@ -252,6 +253,7 @@ struct Game {
     police.step(DT);
     net.place();
     trains.step(DT);
+    edge.step();
     cars.step(DT);
     int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
     if (h >= 0 && hero.mode == PM_BOARD) {
@@ -496,6 +498,7 @@ struct Game {
     in.any = false;
     in.mx = in.my = 0;
     if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
+    edge.stream(v.eye);
     return v;
   }
   void frame(float dt, GLuint fb, int pw, int ph, float scale) {
@@ -511,6 +514,7 @@ struct Game {
     sim.over = sim.glass && !R.lite && !(sim.seat && pw > ph * 2.6f);  // on a wide screen he sees the mirror in the car itself
     gBehind = sim.glass && shown.mode == PM_CAR && !R.lite;
     W.draw(v.eye, norm(v.at - v.eye));
+    edge.draw(v.eye, norm(v.at - v.eye));
     lanternLights(v.eye);
     static Mesh m;
     m.clear();

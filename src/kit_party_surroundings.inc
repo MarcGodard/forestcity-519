@@ -311,6 +311,15 @@
         solid(SOL_CYL, {0, 0, 0}, {.27f, 0, .27f}, 0, 0, 1, 1, SF_WOOD, true);
         break;
       }
+      case PR_DEADEND:
+      case PR_NOEXIT:
+      case PR_SHUTAHEAD:
+      case PR_MAX40:
+      case PR_SHUT:
+      case PR_BARRIER:
+      case PR_BARRIER_OLD:
+        deadEndProp(k);
+        break;
       case PR_SAWHORSE:
         sawhorse(0, 0, 0);
         break;

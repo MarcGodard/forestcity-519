@@ -4342,6 +4342,7 @@ struct Scene {
   float wall[6] = {60, 60, 60, 60, 60, 60}, street = .8f;  // metres to the facades around the listener; how much of the sky line is closed
   float inside = 0, radio = 0, radioPan = 0, radioDull = 0,
         theme = 0;  // inside: 1 in a shut car. radio: how loud the car's set is from here. theme: the tape as music of the title, from no place at all
+  float fuzz = 0, deep = 0;  // past the border of a city pack: how much of the radio is static, a hum from below
   float slow = 1, tape = 1, master = .85f;  // pitch of the world in slow motion, speed of the music
 };
 struct Post {
@@ -4401,7 +4402,7 @@ struct Mixer {
   Siren siren[3];
   struct Amb {
     float hum = 0, crowd = 0, crowdPan = 0, leaves = 0, water = 0, crickets = 0, wind = 0, fall = 0, rain = 0, roof = 0, steam = 0, steamPan = 0, inside = 0,
-          street = .5f, sub = 0, heli = 0, hydPan = 0, founPan = 0, radio = 0, radioPan = 0, radioDull = 0;
+          street = .5f, sub = 0, fuzz = 0, deep = 0, heli = 0, hydPan = 0, founPan = 0, radio = 0, radioPan = 0, radioDull = 0;
   } am;
   float talk[2] = {}, talkPan[2] = {};
   uint32_t talkKey[2] = {};
@@ -4409,7 +4410,7 @@ struct Mixer {
   Svf fa[16], fb[8], fh[3], ff[3];
   float gust = 0, gustT = 0, bug[3] = {}, bugT[3] = {}, bugG[3] = {}, roll2 = 0, subT = 20, subE = 0, rail = 0, heliT = 70, heliE = 0, heliP = 0, blade = 0,
         tailR = 0, turb = 0, rotG = 0, rotP = 0, rotD = 1, rotN = 0, fireG = 0, fireP = 0, spark = 0, themeG = 0, birdT[3] = {2, 3, 4}, workT = 3, barkT = 25,
-        ferryT = 30, thunT = 20, farT = 12, farE = 0, farP = 0, inL[2] = {}, inR[2] = {}, tuneE = 0, tuneP = 0, rl1[2] = {}, rr1[2] = {}, mGain = 0,
+        ferryT = 30, thunT = 20, farT = 12, farE = 0, farP = 0, inL[2] = {}, inR[2] = {}, tuneE = 0, tuneP = 0, fuzzT = 0, fuzzG = 0, fuzzW = 0, deepP[3] = {}, rl1[2] = {}, rr1[2] = {}, mGain = 0,
         was[2] = {}, gone[2] = {};
   int heard = 0, workKind = 0;
   std::vector<float> echo = std::vector<float>(ECHO, 0.f);
@@ -4876,6 +4877,7 @@ struct Mixer {
         bugG[k] += ((osc(lfo[4 - k] * (1.3f + k) + k * .4f) > -.35f ? 1.f : 0.f) - bugG[k]) * (1 - expf(-3 * dt));
       }
     }
+    const float dp0 = ease(a.deep, in.deep, .7f);
     const float lap = powf(.5f + .5f * osc(lfo[2]), 2) * .7f + powf(.5f + .5f * osc(lfo[3] * .6f + .2f), 3) * .6f;
     if (wt && uni() < a.water * 5 * lap * dt) spawn(SX_DROP, .12f * a.water * uni(), nz() * .8f, .28f + .3f * uni());
     for (int i = 0; i < n; i++) {
@@ -4890,6 +4892,14 @@ struct Mixer {
       r += lo + f1 - f2 + cx * swr;
       if (sub) {
         float s = (fa[2].bp(brown) * .40f + fa[3].bp(brown) * .16f) * R2(whole, am.sub);
+        l += s;
+        r += s;
+      }
+      if (a.deep + dp0 > .001f) {  // two tones that are not quite one, and their octave
+        static const float hz[] = {55, 55.4f, 110.3f}, g_[] = {.5f, .42f, .16f};
+        float s = 0;
+        for (int k = 0; k < 3; k++) deepP[k] += hz[k] / SR, deepP[k] -= floorf(deepP[k]), s += osc(deepP[k]) * g_[k];
+        s *= R2(dp0, a.deep) * .075f;
         l += s;
         r += s;
       }
@@ -5132,6 +5142,15 @@ struct Mixer {
     ease(am.radioPan, in.radioPan, 8);
     ease(am.radioDull, in.radioDull, 6);
     const bool set = am.radio > .001f || r0 > .001f;
+    if (in.fuzz > 0 || am.fuzz > .001f) {  // the station comes and goes, each time for less long
+      ease(am.fuzz, in.fuzz, 4);
+      if ((fuzzT -= n / SR) < 0) {
+        const bool lost = fuzzW < .5f && uni() < .15f + am.fuzz;
+        fuzzW = lost ? .55f + .45f * uni() : .35f * am.fuzz * uni();
+        fuzzT = lost ? .04f + .9f * am.fuzz * uni() : .03f + .8f * (1 - am.fuzz) * uni();
+      }
+    } else
+      fuzzW = fuzzG = am.fuzz = 0;
     float bl[CH], br[CH];
     if (box || (set && st == ST_TAPE)) {
       fm[0].set((themeG > .01f || (st == ST_TAPE && set) ? .72f : sCut) * 14000 + 700, .6f);
@@ -5191,6 +5210,12 @@ struct Mixer {
         float s = (fb[3].bp(nz()) * .5f + .10f * osc(tuneP)) * e;
         l = l * (1 - e) + s;
         r = r * (1 - e) + s;
+      }
+      if (fuzzW + fuzzG > .001f) {
+        fuzzG += (fuzzW - fuzzG) * .01f;
+        const float s = fb[3].bp(nz()) * .22f * fuzzG + (uni() < .0012f * fuzzG ? nz() * .5f : 0);
+        l = l * (1 - fuzzG) + s;
+        r = r * (1 - fuzzG) + s;
       }
       l = fb[1].hp(l);
       r = fb[2].hp(r);
@@ -5809,6 +5834,17 @@ struct Ears {
       o.crowd *= .5f;
     }  // at the wheel the engine and the radio come first
 
+    if (const float d = gTown.outside(eye); d > 0 && !title) {  // past the border the city falls silent, then the radio; engine and wind are left, and what hums under it all
+      const float k = 1 - smooth(20, 280, d);
+      for (float *q : {&o.hum, &o.crowd, &o.birds, &o.pigeons, &o.gulls, &o.crickets, &o.water, &o.subway, &o.works}) *q *= k;
+      o.leaves *= 1 - smooth(120, 460, d);
+      for (float *q : {&o.rain, &o.roof}) *q *= 1 - smooth(150, 420, d);
+      o.fuzz = smooth(110, 300, d) * cold;
+      o.radio *= 1 - smooth(320, 400, d);
+      o.boom *= 1 - smooth(320, 400, d);
+      o.wind += .10f * smooth(150, 400, d) * cold;
+      o.deep = smooth(380, 700, d) * cold;
+    }
     // the board, as it always sounded: speed, ground and grinding
     if (brd && !paused) {
       const bool gr = s.flags & SNF_GROUND;
@@ -5947,7 +5983,7 @@ struct Ears {
       q.dop = clampf(340 / (340 + away), .75f, 1.35f) * slow;
       if (mine || t.d < 25) {
         Ground g = W.ground(c.p.x, c.p.z, c.p.y + .4f);
-        q.soft = g.surf == SF_GRASS || g.surf == SF_DIRT ? 1.f : 0.f;
+        q.soft = g.surf == SF_GRASS || g.surf == SF_DIRT || (mine && hero.veh >= 0 && cars.v[hero.veh].slick < .6f) ? 1.f : 0.f;
       }
       q.deck = onBridge(c.p) ? 1.f : 0.f;
     }

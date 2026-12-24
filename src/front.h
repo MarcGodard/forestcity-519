@@ -1043,6 +1043,7 @@ SaveData Saves::take() const {
   d.coach[1] = (int)hud.did;
   d.coach[2] = (int)std::min(99.f, hud.prompts);
   d.pinned = gDash.pinOn;
+  d.edge = edge.told;
   d.pin[0] = gDash.pin.x;
   d.pin[1] = gDash.pin.z;
   d.mend();
@@ -1134,6 +1135,7 @@ void Saves::apply(const SaveData &d) {
   gDash.line.clear();
   gDash.bigT = gDash.lineT = gDash.tipT = 0;
   gDash.pinOn = d.pinned;
+  edge.told = d.edge;
   gDash.pin = {d.pin[0], 0, d.pin[1]};
   for (int i = 0; i < Hud::L_N; i++) {
     hud.book[i].done = d.known >> i & 1;
