@@ -784,6 +784,11 @@ void main(){
       float bare=smoothstep(.60,.74,ns(p*.083+.37)*.7+q*.3)*.45; if(par>.5) bare=max(bare,.62*smoothstep(.9,.05,uv.y+(texture(uNoise,p*.35).r-.5)*1.3)); alb=mix(alb,vec3(.088,.074,.034)*(.6+.8*g),bare*(green>.5?.75*uSeas.y+.25:.3)); }      // straw in July, first of all along the hot kerb
 #endif
     alb=mix(alb,mix(vec3(.36,.20,.03),vec3(.30,.09,.02),h21(li+9.)),lf*.9); rough=.92; wrap=.25; if(hi) N=bump(N,(b+g)*bl*.5+q*.5,.02*bl+.004); alb*=mix(1.,mix(.72,.88,uNight),uWet)*(1.+.8*uNight);
+#ifdef TOWN
+  } else if(id==26&&par>.4){                       // crushed stone beside a country road; the strip along its outer edge is half grown over
+    vec2 p=vP.xz; float g=texture(uNoise,p*2.3).b,m=ns(p*.19),w=texture(uNoise,p*.47+.3).r; alb*=(.34+.24*m+.40*g)*mix(vec3(1.05,1.,.93),vec3(.96,1.,1.04),w); float weed=smoothstep(.60,.72,w*.6+m*.4)*.45; if(par>.7) weed=max(weed,smoothstep(.75,.30,uv.y+(w-.5)*1.1+(m-.5)*.6));
+    vec3 gr=uSeas.y+uSeas.z>.5?LAWN*.105+vec3(.022,.024,.013):vec3(.066,.060,.036); alb=mix(alb,gr*(.55+.9*g),weed); rough=.95; if(hi) N=bump(N,g*close,.006);
+#endif
   } else if(id==26){                               // rock: weathered beds that tilt a little, broken by joints, with stains running down and lichen on the ledges
     vec3 an=pow(abs(N),vec3(6.)); an/=an.x+an.y+an.z; vec2 h=vec2(ns(vP.xz*.013),ns(vP.zy*.017+.4))-.5; float bed=vP.y+dot(vP.xz,vec2(.07,-.05))+h.x*3.5+h.y*1.5,along=vP.x*.75-vP.z*.66,b1=floor(bed/1.35+.35*h.y),s1=h11(b1*1.7+3.),fy=fract(bed/1.35+.35*h.y);
     float g=an.x*texture(uNoise,vP.zy*.75).b+an.y*texture(uNoise,vP.xz*.75).b+an.z*texture(uNoise,vP.xy*.75).b,m=an.x*ns(vP.zy*vec2(.11,.17))+an.y*ns(vP.xz*.12)+an.z*ns(vP.xy*vec2(.11,.17)),f=an.x*ns(vP.zy*vec2(.62,.85)+.3)+an.y*ns(vP.xz*.66+.3)+an.z*ns(vP.xy*vec2(.62,.85)+.3); float wd=2.2+3.*h11(b1+9.),jx=along/wd+s1*7.+(m-.5)*.5,jt=smoothstep(.030+fg*.3,.0,abs(fract(jx)-.5)*step(.35,h21(vec2(floor(jx+.5),b1)))+.0)*(1.-an.y),lb=smoothstep(.10,.0,min(fy,1.-fy)*1.35)*(1.-an.y),blk=h21(vec2(floor(jx+.5),b1+5.));

@@ -11,7 +11,7 @@
       case TC_WATER: return S(0x2f4a44, M_RIVER, .05f, 0, .3f);
       case TC_WOOD: return S(0x4c5a30, M_GRASS, .95f);
       case TC_FARM: return S(0x9a8c50, M_GRASS, .95f);
-      case TC_GRAVEL: return S(0x7e7a72, M_ROCK, .95f);
+      case TC_GRAVEL: return S(0x5a5852, M_ROCK, .95f, 0, .5f);
       case TC_SETT: return S(0x6e6e70, M_STONE, .8f);
       case TC_SAND: return S(0xb8a47c, M_PLAIN, .95f);
       case TC_PITCH: return S(0x5c8a3c, M_GRASS, .95f);
