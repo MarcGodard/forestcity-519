@@ -2630,6 +2630,8 @@ struct BikeSim {  // one tick of one bike
 
   // Too much front brake: the road holds the wheel, he goes on. g: braking, m/s2. True: he has gone over.
   bool over_(float g, bool held) {
+    if (b.s < .4f) held = false;  // levers pulled on a bike that stands: nothing carries him on
+    if (!held && b.nose <= 0) return false;
     if (b.nose <= 0 && g * Legs::HIGH <= Legs::G * Legs::BEHIND) return false;
     if (!held) g = 0;
     b.noseV += ((g * Legs::HIGH - Legs::G * Legs::BEHIND) + (g * Legs::BEHIND + Legs::G * Legs::HIGH) * sinf(b.nose)) / 1.2f * dt;
@@ -2719,6 +2721,7 @@ struct BikeSim {  // one tick of one bike
         dec = Legs::drag(s.mass, asp, head * (sp < 0 ? -1 : 1), soft, in.hand && in.thr > 0) / s.mass + .8f * b.ln * b.ln * sat(asp / 3);
         const bool hard = in.hand && b.lever > .5f && on[0];
         hold = std::min(b.lever * (hard ? .60f : .46f) * (1 - .22f * sat(gEnv.wet)), (hard ? 1.f : .85f) * mu) * Legs::G;  // both levers, as much as keeps the rear wheel down; with SHIFT all he can
+        if (!hard) hold = std::min(hold, Legs::G * sqrtf(std::max(.004f, .81f * mu * mu - tanf(b.ln) * tanf(b.ln))));  // in a bend he pulls only what the tyres have left
         if (in.thr < 0 && sp > 0) hold = std::max(hold, .3f * mu * Legs::G);  // S held at a stop on a slope
         if (b.man) hold *= .4f;
         dec += hold;
@@ -3395,7 +3398,7 @@ struct BikeSim {  // one tick of one bike
         why = "Sideways!";
       else if (fakie && !bmx && sp > 3)
         why = "Backwards!";
-      else if (b.ex[BX_POSE] > .62f && b.hold != BZ_XUP)
+      else if (b.ex[BX_POSE] > .62f && !b.walk && b.hold != BZ_XUP)
         why = "Hands on the bars!";
       else if (trickOpen())
         why = "Didn't catch it!";
