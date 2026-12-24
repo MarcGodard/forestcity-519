@@ -89,11 +89,14 @@ def walls(u, ox, oz):  # of the houses of an unpacked tile
         for _ in range(k): q += 1 + u[q]
 
 
-def asphalt(u, ox, oz):  # triangles of drives and parking lots
+HARD = {0, 1, 3, 4, 10, 11, 13, 14, 16}  # TownClass: roads, pavements, paths, lots and drives, water, decks, gravel
+
+
+def ground(u, ox, oz):  # triangles of what no pole stands in
     q = 1; o = []
     for _ in range(u[0]):
         k, nv, ni = struct.unpack_from("<BII", u, q); q += 9
-        if k == 3:
+        if k in HARD:
             v = struct.unpack_from(f"<{2 * nv}h", u, q); i = struct.unpack_from(f"<{ni}{'H' if nv < 65536 else 'I'}", u, q + 4 * nv); P = [(ox + a / 64, oz + b / 64) for a, b in zip(v[::2], v[1::2])]
             o += [(P[a], P[b], P[c]) for a, b, c in zip(i[::3], i[1::3], i[2::3])]
         q += 4 * nv + (nv if k == 15 else 0) + ni * (2 if nv < 65536 else 4)
@@ -110,12 +113,17 @@ def country(c, poles, walls):
         for a, b in zip(r["p"], r["p"][1:]):
             for i in range(int((min(a[0], b[0]) - 20) // CELL), int((max(a[0], b[0]) + 20) // CELL) + 1):
                 for j in range(int((min(a[1], b[1]) - 20) // CELL), int((max(a[1], b[1]) + 20) // CELL) + 1): segs[i, j].append((*a, *b, r["hw"]))
+    tg = defaultdict(list)  # railway tracks
+    for l in c.rails:
+        for a, b in zip(l, l[1:]):
+            for i in range(int((min(a[0], b[0]) - 8) // CELL), int((max(a[0], b[0]) + 8) // CELL) + 1):
+                for j in range(int((min(a[1], b[1]) - 8) // CELL), int((max(a[1], b[1]) + 8) // CELL) + 1): tg[i, j].append((*a, *b))
     for w in walls: wg[int(w[0] // CELL), int(w[1] // CELL)].append(w)
     def off(x, z, s):
         ax, az, bx, bz = s[:4]; l = (bx - ax) ** 2 + (bz - az) ** 2 or 1; t = max(0, min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / l)); return math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t)
-    def drive(x, z):
+    def hard(x, z):
         k = c.where(x, z)
-        if k not in lots: u = c.tile(*k); lots[k] = asphalt(u, c.x0 + k[0] * 256, c.z0 + k[1] * 256) if u else []
+        if k not in lots: u = c.tile(*k); lots[k] = ground(u, c.x0 + k[0] * 256, c.z0 + k[1] * 256) if u else []
         for a, b, d in lots[k]:
             if min(a[0], b[0], d[0]) - 1.5 > x or max(a[0], b[0], d[0]) + 1.5 < x or min(a[1], b[1], d[1]) - 1.5 > z or max(a[1], b[1], d[1]) + 1.5 < z: continue
             if any(off(x, z, (*p, *q)) < 1 for p, q in ((a, b), (b, d), (d, a))): return True
@@ -138,7 +146,7 @@ def country(c, poles, walls):
                     x, z = p[0] + ux * (t + d) - uz * s * (r["hw"] + 4.6), p[1] + uz * (t + d) + ux * s * (r["hw"] + 4.6)
                     if not (4 < x - c.x0 < W - 4 and 4 < z - c.z0 < H - 4) or near(x, z, 110): break  # the city knows of poles here
                     k = (int(x // CELL), int(z // CELL))
-                    if any(off(x, z, g_) < g_[4] + 2 for g_ in segs.get(k, ())) or any(off(x, z, w) < 3 for i in (-1, 0, 1) for j in (-1, 0, 1) for w in wg.get((k[0] + i, k[1] + j), ())) or drive(x, z): continue
+                    if any(off(x, z, g_) < g_[4] + 2 for g_ in segs.get(k, ())) or any(off(x, z, w) < 3 for i in (-1, 0, 1) for j in (-1, 0, 1) for w in wg.get((k[0] + i, k[1] + j), ())) or hard(x, z) or any(off(x, z, t) < 7 for t in tg.get(k, ())): continue
                     out.append((x, z, math.atan2(uz, ux) + math.pi / 2)); break
             at += l
     return out
