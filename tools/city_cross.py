@@ -59,11 +59,9 @@ def signals(nodes, roads, data):
             if more and len(g) > 1 and deg[g[0]] >= 3: g = [min(g, key=lambda i: math.dist((x, z), (nodes[i][0], nodes[i][2])))]
             m = [sum(nodes[i][k] for i in g) / len(g) for k in (0, 2)]; tell[key + " added"] += 1
             for i in g: nodes[i][3:6] = [1 | more, *m]
-    for q in data.get("places", []):
-        l = [a.get("cross") for a in q["arms"]]
-        if l.count("lines") > l.count("ladder"):
-            for n in nodes:
-                if n[3] and math.dist((n[0], n[2]), (q["x"], q["z"])) < 40: n[3] |= 2
+    two = data.get("two_lines", []) + [(q["x"], q["z"]) for q in data.get("places", []) for l in [[a.get("cross") for a in q["arms"]]] if l.count("lines") > l.count("ladder")]
+    for n in nodes:
+        if n[3] and any(math.dist((n[0], n[2]), p) < 40 for p in two): n[3] |= 2
     print("  signals:", dict(tell))
 
 
