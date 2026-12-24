@@ -373,6 +373,7 @@ struct Game {
     };  // consumed here, so a frame without a sim tick cannot toggle twice
     front.apply(dt);
     if (mode != PLAY) net.typing = false;
+    account.live = (mode == TITLE || mode == PAUSE) && front.page == Front::ONLINE;
     if (net.entered) come();
     if (mode == TITLE || mode == PAUSE) {
       if (front.steer(in, dt) == Front::RESUME) {
@@ -431,6 +432,7 @@ struct Game {
     View v;
     bool was = mode == REPLAY;
     net.frame(dt);
+    account.frame();
     menu(dt);
     if (mode == REPLAY) {
       float sdt = 0;

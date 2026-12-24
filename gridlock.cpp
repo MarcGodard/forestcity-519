@@ -134,6 +134,7 @@
 #include "src/saves.h"
 #include "src/wire.h"
 #include "src/net.h"
+#include "src/account.h"
 #include "src/front.h"
 #include "src/game.h"
 
