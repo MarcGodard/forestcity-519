@@ -335,7 +335,7 @@ struct Replay {
   std::vector<Ramp> slow;
   std::deque<Motion> cast;
   std::vector<std::pair<long, float>> bump;
-  bool wide = false;
+  bool wide = false, whole = false;  // whole: for a clip, whose first picture must not be black
   float worn[12][9] = {};  // worn: how often each move was used on this moment already, so that asking again shows it anew
 
   // ---- time ----
@@ -1192,7 +1192,7 @@ struct Replay {
     v.focus = dot(c - e, f);
     if (w != 0) v.dof = std::max(v.dof, fabsf(w) * 1.4f), v.focus = lerp(v.focus, .35f, sat(fabsf(w) * 3));
     v.sat = film ? 1.08f : 1.04f;
-    v.fade = smooth(0, .16f, total) * (cur + 1 == shots.size() ? smooth(0, .24f, (float)(s.b - t) / (120 * s.speed)) : 1);
+    v.fade = whole ? 1 : smooth(0, .16f, total) * (cur + 1 == shots.size() ? smooth(0, .24f, (float)(s.b - t) / (120 * s.speed)) : 1);
     if (s.flash) v.fade *= 1 + 1.6f * expf(-shotT * 26);
     return v;
   }

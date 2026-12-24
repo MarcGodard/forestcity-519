@@ -141,7 +141,7 @@ struct Unpacker {
 };
 
 struct Net {
-  static const int VERSION = 2;
+  static const int VERSION = 3;
   static constexpr float LATE = .13f;  // seconds others are shown behind the time: two of their pictures and a little
   enum Phase { OFF, CALLING, SIGNIN, LOBBY, JOINING, IN, CHECKING, NAMING } phase = OFF;  // CHECKING, NAMING: signing in without the browser, see account.h
   struct World {
@@ -357,7 +357,7 @@ struct Net {
     return show(url);
   }
   static bool show(const std::string &url) {
-    if (getenv("GRIDLOCK_SHOTS")) return true;
+    if (getenv("GRIDLOCK_SHOTS")) return fprintf(stderr, "would open: %s\n", url.c_str()), true;
     const pid_t p = fork();
     if (!p) {
       if (fork()) _exit(0);
