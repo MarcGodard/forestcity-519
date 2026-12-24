@@ -168,6 +168,13 @@ made to pay less for the sake of real prices; what pays too little is raised. Th
 (`src/bank.h`). A shift pays three times the real wage, a cab about double what it did, a bus
 five times; a cab fare no longer wants ten kilometres; every car lot also has a used compact.
 
+Steam, free to play (owner, 2026-12-24: doable, but wait): after the speedway and after friends
+have played on real Windows and Mac computers. By Valve's pages of that day: US$100 a game, the
+owner's legal name, bank and tax form; 21 days after paying, a "coming soon" page for two weeks,
+review about a week. No advertising that earns money (real shops as part of the place are fine,
+paid billboards and sponsored jobs stay out of that version), AI made content is declared, own
+updater off, credits of the map data in the game, a yes from Jon, who shares the copyright.
+
 ## Parked ideas
 
 "Real or game?" and "Guess the street", quizzes made to be shared: the owner wants
