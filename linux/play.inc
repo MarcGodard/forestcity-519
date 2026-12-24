@@ -1380,8 +1380,10 @@ struct Take {
       float pay[3] = {}, secs = 0;
       int n_ = 0;
       const vec3 c0 = hero.p;
-      for (int i = 0; i < 4000 && n_ < 60; i++) {
-        const Lane &l = gMap.lane[q.i((int)gMap.lane.size())];
+      std::vector<int> ln;
+      gMap.around(c0, 800, ln);
+      for (int i = 0; i < 4000 && n_ < 60 && !ln.empty(); i++) {
+        const Lane &l = gMap.lane[ln[q.i((int)ln.size())]];
         const vec3 to = l.p[l.p.size() / 2];
         const float d = len(flat(to - c0));
         if (l.link || l.len < 40 || d < 260 || d > 800) continue;
@@ -1389,7 +1391,7 @@ struct Take {
         if (w <= 0) continue;
         const float limit = std::max(d * 1.25f, w) / 7 + 40, go = w / 8.5f + 6;
         n_++, secs += go + 3 + 85 * 1.6f / 8.5f + 12;
-        for (int k = 0; k < 3; k++) pay[k] += (8 + d * .045f) * (1 + .15f * (k == 0 ? 1 : k == 1 ? 4 : 10)) + std::max(0.f, limit - go) * .6f;
+        for (int k = 0; k < 3; k++) pay[k] += (16 + d * .09f) * (1 + .15f * (k == 0 ? 1 : k == 1 ? 4 : 10)) + std::max(0.f, limit - go);
       }
       fprintf(stderr, "taxirow: %d fares, %.0f s each, $ a minute: first %.1f, fourth in a row %.1f, tenth %.1f\n", n_, secs / n_, pay[0] / secs * 60, pay[1] / secs * 60, pay[2] / secs * 60);
     } else if (c.what == "raze") {  // as if shelled until nothing more falls: every building within n[0] m

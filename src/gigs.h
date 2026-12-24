@@ -268,8 +268,8 @@ struct Gigs {
       }
   }
   // What it pays: the minutes it takes by what he goes with, the way there and the stops included, at a little under what a minute of a taxi shift earns. Rush hours, snow,
-  // stars and tips bring it past that. Marc wants money to come easily; a real fare in Ontario would be a fifth of it.
-  static constexpr float MINUTE = 27;
+  // stars and tips bring it past that. Marc wants money to come easily; a real fare in Ontario would be a tenth of it.
+  static constexpr float MINUTE = 50;
   void price(Order &o, float fetch, float stops) {
     const float x = rush(as).x * (rating >= 4.8f ? 1.15f : rating < 4 ? .9f : 1.f);
     o.pay = std::max(10L, lroundf((eta(o.way) + eta(fetch) + stops) / 60 * MINUTE * x));
