@@ -46,6 +46,7 @@
 //   exits  what becomes of the traffic where a highway leaves the map (give a span)
 //   raze=r  brings down every building within r m that can fall
 //   chase  how close they are to him and to giving up, once a second (give a span)
+//   crooks=s  sends a getaway car with a cruiser behind it past him, s seconds after the last one is over, and tells what the two run into (give a span)
 //   law  counts police cars and officers (give a span)    medic  makes an ambulance of the van he drives and tells where others wait
 //   smooth  as pace, on a screen of 120 beats: the sharpness follows the card as in the window
 //   scale=k  draws pictures with that share of the points in either direction
@@ -1236,24 +1237,26 @@ struct Take {
             was[k] = before;
           }
           if (i % 30 == 0) {
-            static int by, in_, rides, home, there;  // beside a bicycle lane, a wheel in it; on bicycles where there is one, those in it, and all of them
-            if (i == (int)(c.a * 60)) by = in_ = rides = home = there = 0;
+            static int by, in_, rides, home, there, over_, kept;  // beside a bicycle lane, a wheel in it; on bicycles where there is one, those in it, and all of them; straight over a junction from one to the next, and those who keep their line
+            if (i == (int)(c.a * 60)) by = in_ = rides = home = there = over_ = kept = 0;
             for (const auto &a : traffic.ag) {
               if (!a.on || a.st != Traffic::T_DRIVE || len(flat(a.p - hero.p)) > 250) continue;
               there += a.kind == VK_BMX;
               const Lane &l = gMap.lane[a.plan[0]];
+              if (a.kind == VK_BMX && l.link && l.turn == 0 && a.back[0] >= 0 && bikeSide(gMap.lane[a.back[0]]) >= 0 && bikeSide(gMap.lane[l.next[0]]) >= 0) over_++, kept += fabsf(a.lat - a.home) < .5f;
               const TownRoad *r = townOf(l);
-              if (!r || l.right >= 0 || !r->bike[l.against].kind) continue;
-              const float x = r->hw - gMap.aside(a.plan[0], a.s) - a.lat;  // from him to the kerb
+              const int side = bikeSide(l);
+              if (side < 0) continue;
+              const float x = r->hw - (gMap.aside(a.plan[0], a.s) + a.lat) * (side == (int)l.against ? 1 : -1);  // from him to the kerb
               if (a.kind == VK_BMX)
-                rides++, home += x < r->bike[l.against].w;
+                rides++, home += x < r->bike[side].w;
               else {
-                const bool on = x - VEH[a.kind].half.z < r->taken(l.against) - .15f;
+                const bool on = x - VEH[a.kind].half.z < r->taken(side) - .15f;
                 by++, in_ += on;
                 if (on && VEH[a.kind].cls == VC_CAR && i % 60 == 0) fprintf(stderr, "flow: t %.1f %s in the bicycle lane at %.0f %.0f, lat %.1f to %.1f, halt %d, s %.0f of %.0f, foe %d\n", t, VEH[a.kind].name, a.p.x, a.p.z, a.lat, a.latT, a.halt, a.s, l.len, a.foe);
               }
             }
-            if (i % 600 == 0) fprintf(stderr, "flow: beside a bicycle lane %d times, in it %d; on bicycles there %d, in it %d, everywhere %d\n", by, in_, rides, home, there);
+            if (i % 600 == 0) fprintf(stderr, "flow: beside a bicycle lane %d times, in it %d; on bicycles there %d, in it %d, everywhere %d; straight over a junction %d, on their line %d\n", by, in_, rides, home, there, over_, kept);
             int n_ = 0, slow = 0, hit = 0;
             float v = 0;
             for (auto &a : traffic.ag)
@@ -1330,6 +1333,49 @@ struct Take {
           }
         } else if (c.what == "odds") {
           casino.odds();
+        } else if (c.what == "crooks") {
+          struct Two {
+            float t0, way, rest, hitT;
+            vec3 v;
+            uint32_t gen;
+          };
+          static Two was[Police::UNITS];
+          static float next, run, far_, span;
+          static int n[2][3], runs;  // the cruiser, the fugitive: into what stands, into what drives, into anything else
+          if (i == (int)(c.a * 60)) memset(was, 0, sizeof was), memset(n, 0, sizeof n), next = t, runs = 0, run = far_ = span = 0;
+          bool on = false;
+          for (int k = 0; k < Police::UNITS; k++) {
+            const Squad &q = police.u[k];
+            const bool flees = q.task == Squad::CROOK, after = q.task == Squad::CHASE && q.foe >= 0;
+            Two &w = was[k];
+            if (!q.on || (!flees && !after)) {
+              w.gen = 0;
+              continue;
+            }
+            on = true;
+            const Vehicle &v = cars.v[q.car];
+            if (w.gen != v.gen) w = {t, 0, 0, -9, v.v, v.gen}, runs += flees;
+            if (flees) run += len(v.v) / 60, span += 1 / 60.f;
+            if (len(flat(v.v - w.v)) > 1.2f && t - w.hitT > 1) {
+              float bd = 1.2f;
+              const Vehicle *o = nullptr;
+              for (auto &x : cars.v)
+                if (x.on && x.id != v.id)
+                  if (const vec3 e = x.p - v.p; len(e) < 14) {
+                    const float ax = fabsf(dot(e, v.fwd())) - v.s().half.x, az = fabsf(dot(e, v.right())) - v.s().half.z, a = fabsf(dot(v.fwd(), x.fwd())), b = 1 - a, g = std::max(ax - x.s().half.x * a - x.s().half.z * b, az - x.s().half.z * a - x.s().half.x * b);
+                    if (g < bd) bd = g, o = &x;
+                  }
+              w.hitT = t;
+              const bool own = o && ((after && o->id == q.foe) || (o->driver == DR_COP && o->mission));
+              const int what = !o ? 2 : len(o->v) < 1.5f ? 0 : 1;
+              if (!own) n[flees][what]++;
+              fprintf(stderr, "crooks: t %.1f the %s at %.1f m/s, %.1f before, into %s%s at %.0f %.0f, %.0f m from him\n", t, flees ? "fugitive" : "cruiser", len(v.v), len(w.v), o ? o->s().name : "something", !o ? "" : own ? ", one of the two" : what ? " that drives" : " that stands", v.p.x, v.p.z, len(v.p - hero.p));
+            }
+            w.v = v.v;
+          }
+          if (on) next = t + std::max(1.f, c.n[0]);
+          if (!on && t > next && i % 30 == 0) police.crooks();
+          if (i % 3600 == 0 || t + .05f > c.b) fprintf(stderr, "crooks t %.0f: %d chases of %.0f s and %.0f m each; cruiser into %d standing, %d driving, %d other; fugitive into %d standing, %d driving, %d other\n", t, runs, span / std::max(1, runs), run / std::max(1, runs), n[0][0], n[0][1], n[0][2], n[1][0], n[1][1], n[1][2]);
         } else if (c.what == "chase") {
           if (i % 60 == 0) {
             float near = 999;

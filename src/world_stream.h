@@ -223,8 +223,8 @@ struct World {
     return g;
   }
   bool cone(const Solid &s) const {
-    return s.prop >= 0 && props[s.prop].kind == PR_CONE;
-  }  // only cars feel traffic cones; whoever walks or rolls into one kicks it over
+    return s.prop >= 0 && (props[s.prop].kind == PR_CONE || props[s.prop].kind == PR_FLEX);
+  }  // only cars feel traffic cones and the posts of bicycle lanes; whoever walks or rolls into one kicks it over
   // Push a vertical capsule out of anything taller than a step. Returns the summed push direction. r up to 1.3 m.
   bool collide(vec3 &p, float r, float step, float height, vec3 &nOut, int ignore = -1, int *who = nullptr) const {
     bool hit = false;

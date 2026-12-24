@@ -521,14 +521,15 @@
     MB m = mb();
     {
       const Junction &A = gMap.node[r.n0], &B = gMap.node[r.n1];
-      const float a = A.rx < 1 ? 0 : A.rx + 4.2f, b = B.rx < 1 ? 0 : B.rx + 4.2f;
+      const auto bare = [](int nd, const Junction &j) { return gMap.crossed(nd) >= 0 ? 2.5f : j.rx < 1 ? 0 : j.rx + 4.2f; };
+      const float a = bare(r.n0, A), b = bare(r.n1, B);
       const bool high = r.high();
       if (high) {
         townDeck(t, r, fine);
         for (auto &q : r.p) q = gTown.up(q, r.atop);
       }
-      const bool cycled = r.bike[0].kind || r.bike[1].kind;
-      if (!fine || (r.rank > 4 && !cycled)) return;
+      const bool cycled = r.bike[0].kind || r.bike[1].kind, minor = r.rank > 4;
+      if (!fine || (minor && !cycled && !A.signal && !B.signal)) return;
       float Y = high ? .03f : .008f;
       auto bar = [&](const TownRun &q, float off, float w, float L, unsigned c) {
         const vec3 n{-q.d.z, 0, q.d.x}, o = q.p + n * off + vec3{0, Y, 0}, h = q.d * (L * .5f), v = n * (w * .5f);
@@ -623,7 +624,13 @@
           const auto off = [&](float x, float o) { return l.at(rim, x) + sg * o; };
           const Junction &J = on ? B : A;  // before a crossing cars may come over to turn right: the lines are broken there
           const float hold = J.rx < 1 || J.in.size() < 3 ? 0 : std::min(18.f, (x1 - x0) * .4f), u0 = on ? x0 : x0 + hold, u1 = on ? x1 - hold : x1;
-          if (k.green) strip(x0, x1, k.w - .1f, 0x3f8a55, line(k.gap + k.w * .5f)), Y += .003f;
+          const auto fits = [&](float x) { return fabsf(off(x, k.gap + k.w)) < r.hw + .15f; };  // where it runs out the line swings to the kerb
+          if (k.green) {
+            float g0 = x0, g1 = x1;
+            while (g0 < g1 && !fits(g0)) g0 += .5f;
+            while (g0 < g1 && !fits(g1)) g1 -= .5f;
+            strip(g0, g1, k.w - .1f, 0x3f8a55, line(k.gap + k.w * .5f)), Y += .003f;
+          }
           for (int i = 0; i < (k.gap > 0 ? 2 : 1); i++) {
             strip(u0, u1, .11f, W_, line(i * k.gap));
             for (float x = on ? u1 + 1 : x0; x + 1 < (on ? x1 : u0); x += 2) strip(x, x + 1, .11f, W_, line(i * k.gap));
@@ -642,18 +649,46 @@
                 const vec3 g = spot(x + e, sg * (r.hw + 1.4f)).p;
                 way |= Town::low(gTown.at(g.x, g.z)) && gTown.at(g.x, g.z) != TC_DECK;
               }
-              const TownRun q = spot(x, off(x, k.gap * .5f));
-              if (!way && here_(q.p)) prop(PR_FLEX, q.p, 0);
+              TownRun q = spot(x, off(x, k.gap * .5f));
+              for (auto &s : townStops()) way |= len(flat(s.p - q.p)) < r.hw + 9 && fabsf(dot(s.p - q.p, q.d)) < 9 && dot(s.p - q.p, l.n[l.seg(x)]) * sg > 0;
+              if (way || !here_(q.p)) continue;
+              q.p.y = (high ? q.p.y : gTown.up(q.p, r.atop).y) - gTown.lift(q.p);  // townTile() puts all that stands about on the land
+              prop(PR_FLEX, q.p, 0);
             }
           const float mid_ = k.gap + k.w * .5f;
           for (float x = 9; x < x1 - x0 - 6; x += 80) {
             const float y = on ? x0 + x : x1 - x;
-            sign(y, off(y, mid_), on);
+            if (fits(y)) sign(y, off(y, mid_), on);
           }
           Y = Y0;
         }
       }
-      if (r.rank > 4) return;
+      for (int e = 0; e < 2; e++) {  // stop line and crossing
+        const Junction &j = e ? B : A;
+        if (!j.signal && !(!minor && r.core() && j.in.size() > 2)) continue;
+        const int nd = e ? r.n1 : r.n0, own = gMap.crossed(nd);
+        if (L < j.rx + 10 || (j.rx < 1 && own < 0)) continue;  // where only two roads meet nobody crosses
+        if (own < 0 && gTown.uncrossed(r, L)) continue;
+        const float mid_ = own < 0 ? j.rx + 2.6f : 0;
+        const TownRun z = spot(e ? L - mid_ : mid_, 0);
+        if (!here_(z.p)) continue;
+        if (own >= 0 && (gTown.road[own].n0 != r.n0 || gTown.road[own].n1 != r.n1))
+          ;  // the other road has it
+        else if (gTown.node[nd].lines) {
+          for (float s : {-1.35f, 1.35f}) bar(spot((e ? L - mid_ : mid_) + s, 0), 0, 2 * r.hw - .5f, .2f, W_);
+        } else
+          for (float o = -r.hw + .55f; o < r.hw - .3f; o += 1.1f) bar(z, o, .5f, 2.4f, W_);
+        const int d = !e, n = d ? r.back : r.fwd;
+        if (!n || !j.signal) continue;
+        const float stop = own < 0 ? j.rx + 4.5f : 2.4f, x = e ? L - stop : stop, sg = d ? -1.f : 1.f;
+        const auto &C = l.cut[d];
+        float in = l.at(C[0], x) * sg, out = l.at(C.back(), x) * sg;  // only for those who arrive
+        if (r.back && r.mid > 2.5f && !r.bay[!d]) in = l.at(l.cut[!d][0], x) * sg + .1f;
+        if (!r.back) in = l.at(l.rim[1], x) + .1f;
+        if (r.hw - out < 2.4f) out = r.hw - .3f;
+        bar(spot(x, 0), sg * (in + out) * .5f, out - in, .4f, W_);
+      }
+      if (minor) return;
       // ---- between the two directions: yellow ----
       if (r.back && r.fwd) {
         const auto &R = l.cut[0][0], &Q = l.cut[1][0];  // where the lanes begin to the right and to the left of it
@@ -751,27 +786,6 @@
           for (int i = 0; i < n; i++)
             if (const char k = fits ? told[i + own] : i < r.left[d] ? 'L' : i >= n - r.right[d] ? 'R' : 0; k && k != 'B' && fabsf(l.at(l.cut[d][i + 1], x) - l.at(l.cut[d][i], x)) > 2.4f) put(x, (l.at(l.cut[d][i], x) + l.at(l.cut[d][i + 1], x)) * .5f, d, k == 'L' ? -1.f : k == 'R' ? 1.f : 0.f);
         }
-      }
-      for (int e = 0; e < 2; e++) {  // stop line and crossing
-        const Junction &j = e ? B : A;
-        if (!j.signal && !(r.core() && j.in.size() > 2)) continue;
-        if (L < j.rx + 10 || j.rx < 1) continue;  // where only two roads meet nobody crosses
-        if (gTown.uncrossed(r, L)) continue;
-        const TownRun z = spot(e ? L - j.rx - 2.6f : j.rx + 2.6f, 0);
-        if (!here_(z.p)) continue;
-        if (gTown.node[e ? r.n1 : r.n0].lines) {
-          for (float s : {-1.35f, 1.35f}) bar(spot((e ? L - j.rx - 2.6f : j.rx + 2.6f) + s, 0), 0, 2 * r.hw - .5f, .2f, W_);
-        } else
-          for (float o = -r.hw + .55f; o < r.hw - .3f; o += 1.1f) bar(z, o, .5f, 2.4f, W_);
-        const int d = !e, n = d ? r.back : r.fwd;
-        if (!n || !j.signal) continue;
-        const float x = e ? L - j.rx - 4.5f : j.rx + 4.5f, sg = d ? -1.f : 1.f;
-        const auto &C = l.cut[d];
-        float in = l.at(C[0], x) * sg, out = l.at(C.back(), x) * sg;  // only for those who arrive
-        if (r.back && r.mid > 2.5f && !r.bay[!d]) in = l.at(l.cut[!d][0], x) * sg + .1f;
-        if (!r.back) in = l.at(l.rim[1], x) + .1f;
-        if (r.hw - out < 2.4f) out = r.hw - .3f;
-        bar(spot(x, 0), sg * (in + out) * .5f, out - in, .4f, W_);
       }
     }
   }

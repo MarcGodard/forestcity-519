@@ -262,6 +262,7 @@ inline void Traffic::survey() {
   for (auto &nd : gMap.node)
     for (int i : nd.in) {
       const Lane &l = gMap.lane[i];
+      if (gTown.on && gMap.crossed(l.n1) >= 0) geo[i].early = 2;  // the crosswalk lies over the end of his lane
       for (int j : nd.in)
         if (j != i)
           for (int k : gMap.lane[j].next)
@@ -641,6 +642,11 @@ inline float Traffic::density(int id) const {
 }
 // Of the lane l: the road of the pack it runs along, or none.
 static const TownRoad *townOf(const Lane &l) { return gTown.on && !l.link && l.road >= 0 && l.road < (int)gTown.road.size() ? &gTown.road[l.road] : nullptr; }
+// The side of its road with a bicycle lane right beside it, 0 right of the road, 1 left; or -1.
+static int bikeSide(const Lane &l) {
+  const TownRoad *r = townOf(l);
+  return !r ? -1 : l.right < 0 && r->bike[l.against].kind ? l.against : !r->back && l.left < 0 && r->bike[1].kind ? 1 : -1;
+}
 inline int Traffic::kindFor(int id) {
   const Lane &l = gMap.lane[id];
   const Road &q = gMap.road[l.road];
@@ -669,7 +675,7 @@ inline int Traffic::kindFor(int id) {
   if (ds == DS_MIDTOWN) w[VK_LIMO] *= 2.2f;
   if (ds == DS_GARMENT && work) w[VK_VAN] *= 2, w[VK_TRUCK] *= 2;
   if (fast || q.kind == RK_BRIDGE) w[VK_BMX] = 0, w[VK_SCOOTER] = 0, w[VK_CAB] *= .7f, w[VK_SEDAN] *= gTown.on ? 1.f : 1.5f;
-  if (const TownRoad *t = townOf(l); t && t->bike[l.against].kind) w[VK_BMX] = l.right >= 0 || night ? 0 : 7;  // the lane for them is beside the outermost one
+  if (const TownRoad *t = townOf(l); t && (t->bike[0].kind || t->bike[1].kind)) w[VK_BMX] = bikeSide(l) < 0 || night ? 0 : 7;  // only from the lane beside the one for them
   if (std::string(q.name) == "EAST RIVER DR") w[VK_TRUCK] = w[VK_BUS] = 0;
   if (hero.heat > 0) w[VK_POLICE] = 0;
   const bool low = gTown.on && l.road >= 0 && l.road < (int)gTown.road.size() && gTown.road[l.road].low;
@@ -1492,6 +1498,16 @@ inline float Traffic::junction(Agent &a, float &hold) {
       }
       if (sg == SG_GREEN) a.run = false;
     }
+    if (q.turn == 1 || q.turn == -1)  // across the bicycle lane beside his own: whoever rides straight on there goes first
+      if (const int sd = bikeSide(l); sd >= 0 && (sd == (int)l.against) == (q.turn == 1) && !out && a.kind != VK_BMX && a.squeeze <= 0 && hard < 6) {
+        const float soon = std::max(line, 0.f) / std::max(v, 3.f) + 2.5f;
+        const auto rides = [&](const Agent &x) { return x.kind == VK_BMX && x.home * q.turn > 1 && x.wait < 3; };
+        for (int i = lo[now_]; i < hi[now_]; i++)
+          if (const Agent &x = ag[ord[i]]; rides(x) && x.plan[1] >= 0 && gMap.lane[x.plan[1]].turn == 0 && l.len - x.s < 4 + x.v * soon) return stop(false, 'c', ord[i]), best;
+        for (int k : l.next)
+          for (int i = lo[k]; i < hi[k]; i++)
+            if (const Agent &x = ag[ord[i]]; gMap.lane[k].turn == 0 && rides(x) && x.s < 9) return stop(false, 'c', ord[i]), best;
+      }
     // room on the far side? Most drivers keep the crossing clear
     const int ex = q.next[0];
     if (through && !out && a.squeeze <= 0) {  // nobody stops between two junctions that belong together, nor goes in while somebody stands there or the light behind it is red
@@ -1664,13 +1680,14 @@ inline int Traffic::bump(const Agent &a) const {
 // A bicycle keeps to the lane for those where there is one beside its own.
 inline float Traffic::homeOf(const Agent &a) const {
   const bool on = !gMap.lane[a.plan[0]].link;
-  if (a.kind != VK_BMX || (!on && (a.plan[1] < 0 || !geo[a.plan[0]].line))) return 0;
+  if (a.kind != VK_BMX || (!on && (a.plan[1] < 0 || gMap.lane[a.plan[0]].turn != 0))) return 0;
   const int id = a.plan[on ? 0 : 1];
   const Lane &l = gMap.lane[id];
-  const TownRoad *r = townOf(l);
-  if (!r || l.right >= 0 || !r->bike[l.against].kind) return 0;
-  const TownRoad::Bike &b = r->bike[l.against];
-  return std::max(0.f, r->hw - b.w * .5f - gMap.aside(id, on ? a.s : 0));
+  const int side = bikeSide(l);
+  if (side < 0) return 0;
+  const TownRoad &r = *townOf(l);
+  const float out = r.hw - r.bike[side].w * .5f, at = gMap.aside(id, on ? a.s : 0);
+  return side == (int)l.against ? std::max(0.f, out - at) : std::min(0.f, -out - at);
 }
 // How far he pulls over to stop there: as he wants, but not into a bicycle lane.
 inline float Traffic::kerbRoom(const Agent &a, int lane, float s, float want) const {
@@ -1684,7 +1701,7 @@ inline void Traffic::think(int i) {
     if (fabsf(a.latT - a.home) < .01f) a.latT = to;
     a.home = to;
   }
-  if (a.latT > 0 && a.kind != VK_BMX && a.halt == H_NONE) a.latT = kerbRoom(a, a.plan[0], a.s, a.latT);  // he went round something, and now a bicycle lane begins
+  if (a.latT > 0 && a.kind != VK_BMX && a.halt == H_NONE && a.way <= 0) a.latT = kerbRoom(a, a.plan[0], a.s, a.latT);  // he went round something, and now a bicycle lane begins
   const VehSpec &sp = VEH[a.kind];
   const Lane &l = gMap.lane[a.plan[0]];
   const Geo &g = geo[a.plan[0]];
@@ -1790,7 +1807,7 @@ inline void Traffic::think(int i) {
     const TownRoad *tr = townOf(l);
     const auto edge = [&](int side) {  // how far out he may go: not among parked cars, nor into a bicycle lane unless he rides there
       const float w = tr ? tr->taken(side) : 0;
-      return rd.hw - (a.home > 0 ? .25f : w > 0 ? w : rd.kind == RK_BRIDGE || l.spd > 16 ? .5f : 2.35f);
+      return rd.hw - (a.home != 0 ? .25f : w > 0 ? w : rd.kind == RK_BRIDGE || l.spd > 16 ? .5f : 2.35f);
     };
     const float mid_ = gMap.aside(a.plan[0], a.s), curb = edge(l.against),
                 right = l.right >= 0 ? 2.1f : std::max(0.f, curb - mid_ - sp.half.z),
@@ -1989,7 +2006,7 @@ inline void Traffic::move(int i, float dt) {
     if (a.v < .05f && a.haltS - a.s < 1.2f && (a.haltT -= dt) <= 0 && !coming(a, a.plan[0], a.s, a.lat, 0)) a.halt = H_NONE, a.haltLane = -1, a.latT = 0, a.sig = VL_LEFT, a.sigT = 2.5f;
   }
   float to = a.latT;
-  if (l->link && !geo[a.plan[0]].line && sp.cls != VC_CAR) to = clampf(to, -.8f, .8f);
+  if (l->link && l->turn != 0 && sp.cls != VC_CAR) to = clampf(to, -.8f, .8f);
   if (l->link && l->turn != 0 && l->turn != 2 && sp.axF - sp.axR > 4) to = -(float)l->turn * std::min(1.6f, (sp.axF - sp.axR - 3) * .5f);
   const float side = std::min(2.2f, slope(a) * a.v), lv = a.shut ? 0 : clampf((to - a.lat) * (sp.cls == VC_CAR ? 2.f : 3.f), -side, side);
   a.latV += (lv - a.latV) * std::min(1.f, 5.5f * dt);
@@ -2337,7 +2354,7 @@ inline void Traffic::hear(vec3) {
             const bool one = l.left < 0 && l.right < 0;
             a.latT = one || l.left >= 0 ? (l.right >= 0 ? .85f : 1.0f) : -.95f;
             if (l.left >= 0 && l.right >= 0) a.latT = z < 0 ? .85f : -.85f;
-            if (a.home > 0) a.latT = a.home;
+            if (a.home != 0) a.latT = a.home;
           }
       }
 }
