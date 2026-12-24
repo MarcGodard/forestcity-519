@@ -141,7 +141,7 @@ struct Unpacker {
 };
 
 struct Net {
-  static const int VERSION = 1;
+  static const int VERSION = 2;
   static constexpr float LATE = .13f;  // seconds others are shown behind the time: two of their pictures and a little
   enum Phase { OFF, CALLING, SIGNIN, LOBBY, JOINING, IN } phase = OFF;
   struct World {
@@ -214,6 +214,9 @@ struct Net {
   Wire wire;
   std::string token;
   bool greeted = false;
+  bool placed = false, hid = false;  // the server knows where he is in this world; and that nobody else may
+  int hidX = 0, hidZ = 0;
+  double hidT = 0;
   double sendT = 0, lookT = 0, statT = 0, saveT = 0, clock = 0, joinT = 0, retry = 0, skyT = 0;
   float hour = -1, rain = 0;
   int day = 0, want = 0, sentLook[3] = {-1, -1, -999}, last = -1;
@@ -383,7 +386,7 @@ struct Net {
     }
     if (!on()) return;
     if (clock - sendT > .05) sendT = clock, tell();
-    if (clock - lookT > 1) {
+    if (clock - lookT > 1 && !estate.veiled(hero.p)) {
       lookT = clock;
       const int l[3] = {shopping.outfit, shopping.hair, (int)karma.v};
       if (memcmp(l, sentLook, sizeof l)) memcpy(sentLook, l, sizeof l), say("{\"t\":\"look\",\"look\":" + wear() + "}");
@@ -415,6 +418,7 @@ struct Net {
     else if (t == "joined") {
       clear();
       phase = IN;
+      placed = hid = false;
       back = again, again = thrown = false;
       statT = saveT = clock;  // the first report waits until the right game is loaded
       joinT = clock;
@@ -445,6 +449,9 @@ struct Net {
       line("", q->second.name + " has left.");
       drop(q->second);
       guest.erase(q);
+    } else if (t == "gone") {  // still in this world, but where is his own affair
+      const auto q = guest.find(m["id"].i(0, 65535));
+      if (q != guest.end()) drop(q->second), q->second.was.clear(), q->second.off = 1e9, q->second.here = q->second.dot = false;
     } else if (t == "look") {
       const auto q = guest.find(m["id"].i(0, 65535));
       if (q != guest.end()) dress(q->second, m["look"]);
@@ -521,9 +528,18 @@ struct Net {
 
   // ---- positions ----
   void tell() {
-    if (game_ == nullptr) return;
+    if (game_ == nullptr || entered) return;  // entered: which game goes on here, and so where he lives, is not settled yet
     const Snap &s = *game_;
+    // Near home nobody hears of him. The server alone learns about where he looks from, so that he sees the others; again now and then, since it may let a message fall.
+    if (estate.veiled(s.pos, hid ? 8 : 0)) {
+      last = -1;  // the car at the kerb is forgotten for good: the ring of a house he has left goes while that car still stands there
+      const int x = (int)roundf(s.pos.x / 200) * 200, z = (int)roundf(s.pos.z / 200) * 200;
+      if (hid && x == hidX && z == hidZ && clock - hidT < 2) return;
+      placed = hid = true, hidX = x, hidZ = z, hidT = clock;
+      return say(fmt("{\"t\":\"hide\",\"x\":%d,\"z\":%d}", x, z));
+    }
     if (hero.dead) return;
+    placed = true, hid = false;
     Packer o;
     const vec3 p = s.pos;
     o.u8(1), o.f32(p.x), o.f32(p.y), o.f32(p.z), o.u8(s.mode);
@@ -536,7 +552,7 @@ struct Net {
     const bool in = (s.mode == PM_CAR || s.mode == PM_BIKE) && s.veh >= 0;
     if (in) last = s.veh, lastGen = cars.v[last].gen;
     if (last >= 0 && (!cars.v[last].on || cars.v[last].gen != lastGen || cars.v[last].wrecked || cars.v[last].guest || len(cars.v[last].p - p) > 120)) last = -1;
-    const int c = in ? s.veh : last;
+    const int c = in ? s.veh : last >= 0 && estate.veiled(cars.v[last].p) ? -1 : last;  // nor the car he has left at the house
     const bool board = s.flags & SNF_BOARD, car = c >= 0 && s.veh_[c].kind >= 0;
     float ex = 0;
     if (car)
@@ -660,7 +676,9 @@ struct Net {
       x.steer = lerp(x.steer, y.steer, k), x.lean = lerp(x.lean, y.lean, k), x.rpm = lerp(x.rpm, y.rpm, k);
       x.spinF = lerpAng(x.spinF, y.spinF, k), x.spinR = lerpAng(x.spinR, y.spinR, k);
       for (int j = 0; j < 4; j++) x.susp[j] = lerp(x.susp[j], y.susp[j], k);
+      const float aim = lerpAng(x.ex[0], y.ex[0], k);
       for (int j = 0; j < 10; j++) x.ex[j] = lerp(x.ex[j], y.ex[j], k);
+      if (armoured(x.kind)) x.ex[0] = aim;  // the turret passes straight behind
     }
     return true;
   }
@@ -743,8 +761,12 @@ struct Net {
     if ((t += dt) < .5f) return;
     const float gone = t;
     t = 0;
-    for (int id : gWrecks.news) struck.insert(id);
+    for (int id : gWrecks.news) {
+      const vec2 p = Wrecks::house(id).p[0];
+      if (!estate.veiled({p.x, 0, p.y})) struck.insert(id);  // what he breaks near home stays between him and his neighbours, for good
+    }
     gWrecks.news.clear();
+    if (!placed) return;  // the server takes it only from somebody it knows to be there: later
     int n = 0;
     while (!struck.empty() && n++ < 1) {  // the server takes 40 in ten seconds
       const int id = *struck.begin();
@@ -769,6 +791,7 @@ struct Net {
       if ((q.second += gone) < 1.5f || told.count(c.gen)) continue;
       told.insert(c.gen);
       if (c.id == last) last = -1;
+      if (estate.veiled(c.p)) continue;
       Packer o;
       o.u8(c.kind), o.u8(c.wrecked), o.f32(c.p.y), o.q16(c.q);
       o.u8((int)(c.col.x * 255)), o.u8((int)(c.col.y * 255)), o.u8((int)(c.col.z * 255));

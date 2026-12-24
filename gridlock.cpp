@@ -79,6 +79,7 @@
 #include <memory>
 #include <mutex>
 #include <map>
+#include <random>
 #include <set>
 #include <string>
 #include <thread>
@@ -98,6 +99,7 @@
 #include "src/world_stream.h"
 #include "src/characters.h"
 #include "src/tank.h"
+#include "src/lav.h"
 #include "src/aircraft.h"
 #include "src/vehicles.h"
 #include "src/live_radio.h"
@@ -109,6 +111,7 @@
 #include "src/street_life.h"
 #include "src/police.h"
 #include "src/skating.h"
+#include "src/edge.h"
 #include "src/player.h"
 #include "src/wildlife.h"
 #include "src/replay.h"

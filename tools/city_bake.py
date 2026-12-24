@@ -486,6 +486,7 @@ def buildings(c, roads):
     mid = [LineString(r["p"]) for r in street]; mt = STRtree(mid); wide = STRtree(c.asphalt)
     lane = [(l, w) for l, w in c.lanes if l.length > 12]
     lt = STRtree([l for l, _ in lane])
+    yard = [LineString([c.xy(*p) for p in l]) for w in ("fence", "wall") for _, l in opened(c.name, w) if len(l) > 1]; yt = STRtree(yard)
     def off(g, garage):
         k = kt.query(g, predicate="intersects")
         z = [kerb[i] for i in k]
@@ -597,6 +598,7 @@ def buildings(c, roads):
                             if cs > .8:
                                 if i < 32 and L < named[j]["hw"] + 14 and k in (ROW, OFFICE, GLASS): front |= 1 << i
                                 sc = cs * min(Ls, 14) / (L + 12)
+                                if k == HOUSE and len(yt.query(LineString([mid + o * .5, mid + v * (1 - (named[j]["hw"] + .5) / L)]) if L > named[j]["hw"] + 1.5 else Point(mid), predicate="intersects")): sc *= .3  # its back yard: many houses turn their backs to a main road
                                 if sc > best[0]: best = (sc, L, i)
                     if best[2] >= 0 and best[2] < 32: front |= 1 << best[2]
                 B.append((s, k | era << 6, H, min(255, int(fl)), int(r * 65535), front, max(0, best[2]), (t.get("name") or "")[:40].upper(), x, z, 0.0, look(lk)))

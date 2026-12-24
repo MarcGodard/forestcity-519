@@ -448,20 +448,23 @@ struct World {
         break;
     }
   }
+  void seat(Kit &k) const {  // gives the fixtures of a finished tile their solids and edges
+    for (auto &q : k.props) {
+      q.sol0 = (int)k.sol.size();
+      q.rail0 = (int)k.rails.size();
+      place(proto[q.kind], q, k.sol, k.rails, &k.emit);
+      q.nsol = (int)k.sol.size() - q.sol0;
+      q.nrail = (int)k.rails.size() - q.rail0;
+      for (int i = 0; i < q.nrail; i++) k.rails[q.rail0 + i].finish();
+      int id = (int)(&q - k.props.data());
+      for (int i = 0; i < q.nsol; i++) k.sol[q.sol0 + i].prop = id;
+    }
+  }
   // A finished tile with the solids and edges of its props.
   Kit *assemble(const Tile &t) const {
     Kit *k = new Kit;
     buildNear(t, *k);
-    for (auto &q : k->props) {
-      q.sol0 = (int)k->sol.size();
-      q.rail0 = (int)k->rails.size();
-      place(proto[q.kind], q, k->sol, k->rails, &k->emit);
-      q.nsol = (int)k->sol.size() - q.sol0;
-      q.nrail = (int)k->rails.size() - q.rail0;
-      for (int i = 0; i < q.nrail; i++) k->rails[q.rail0 + i].finish();
-      int id = (int)(&q - k->props.data());
-      for (int i = 0; i < q.nsol; i++) k->sol[q.sol0 + i].prop = id;
-    }
+    seat(*k);
     return k;
   }
   // Everything a worker can do for a tile without touching the World.
@@ -886,8 +889,70 @@ struct World {
       std::this_thread::sleep_for(std::chrono::milliseconds(1));  // the ground under the player must exist before the next step
     }
   }
+  void drawProps(const Tile &t, vec3 eye, vec3 fwd) {
+    for (int i = t.prop0; i < t.prop0 + t.nprop; i++) {
+      const Prop &q = props[i];
+      if (q.broken ? gTime >= q.brokenAt : inWood(q.kind)) continue;  // a felled tree stands again while the replay shows the time before
+      vec3 d = q.p - eye;
+      float L = len(d);
+      if (L > 210 || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30 && !gBehind)) continue;
+      mat4 X = mAt(q.p, q.yaw);
+      if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X, {1, 1, 1, -1});
+      if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);
+      if (q.own >= 0 && L < 130)
+        if (const GpuMesh *m = ownMesh(q.own)) R.inst(m, X);
+      if (gEnv.lamps()) {
+        if (q.kind == PR_LAMP || isPoleLamp(q.kind)) R.lamp(xform(X, {2.32f, 7.7f, 0}));
+        if (q.kind == PR_LAMPG || q.kind == PR_LAMP2 || (gTown.on && (q.kind == PR_SIGNAL || q.kind == PR_SIGNAL_B))) R.lamp(xform(X, {2.32f, 8.7f, 0}));
+        if (q.kind == PR_LOTLIGHT) R.lamp(xform(X, {0, 8.8f, 0}));
+        if (q.kind == PR_LAMP2) R.lamp(xform(X, {-2.32f, 8.7f, 0}));
+        if (q.kind == PR_POSTTOP) R.lamp(xform(X, {0, 5.7f, 0}));
+      }
+    }
+  }
   // Hands this frame's static geometry and props to the renderer.
+  float horWant[32] = {}, horT = -1, horNow = 0;  // horT: when it was last looked at, from horAt
+  vec3 horP{1e9f, 0, 0}, horAt{1e9f, 0, 0};
+  // For the shaders' envAt: in 32 directions, the sine of the angle up to the highest roof within 200 m of the eye.
+  void horizon(vec3 eye) {
+    if (!gTown.on) return;
+    const bool jump = len(eye - horP) > 40;
+    if (jump || fabsf(gTime - horT) > .2f || len(eye - horAt) > 8) {
+      std::fill(horWant, horWant + 32, 0.f);
+      near(eye.x, eye.z, 200, [&](int, const Solid &s) {
+        const float up = std::max(s.ya, s.yb) - eye.y;
+        if (s.house < 0 || up < .5f || s.y0 > eye.y + 1) return false;  // buildings only: a mast or a sign over the highway would fill its whole direction
+        vec2 c[6];
+        const int n = s.t == SOL_POLY ? s.np : 4;
+        for (int i = 0; i < n; i++) {
+          if (s.t == SOL_POLY) {
+            c[i] = vec2{s.cx, s.cz} + s.pt[i];
+            continue;
+          }
+          const float u = i == 0 || i == 3 ? -s.hx : s.hx, v = i < 2 ? -s.hz : s.hz;
+          c[i] = {s.cx + u * s.cs - v * s.sn, s.cz + u * s.sn + v * s.cs};
+        }
+        for (int i = 0; i < n; i++) {
+          const vec2 a = c[i] - vec2{eye.x, eye.z}, e = c[(i + 1) % n] - c[i];
+          const float L = len(e);
+          for (float t = 0; t <= L;) {  // along the wall, in steps that skip no direction
+            const vec2 q = a + e * (t / std::max(L, .01f));
+            const float d = std::max(len(q), 1.f);
+            float &h = horWant[(int)floorf(atan2f(q.y, q.x) * (16 / PI) + 32) & 31];
+            h = std::max(h, up / sqrtf(d * d + up * up));
+            t += std::max(d * .15f, .3f);
+          }
+        }
+        return false;
+      });
+      horT = gTime, horAt = eye;
+    }
+    const float k = 1 - expf(-4 * clampf(fabsf(gTime - horNow), 0, .1f));
+    for (int i = 0; i < 32; i++) R.hor[i] = jump ? horWant[i] : R.hor[i] + (horWant[i] - R.hor[i]) * k;  // roofs come up, they do not jump
+    horP = eye, horNow = gTime;
+  }
   void draw(vec3 eye, vec3 fwd) {
+    horizon(eye);
     clearFelled();
     int shovel = 1;
     R.statics.clear();
@@ -921,25 +986,7 @@ struct World {
       if (gEnv.lamps())
         for (auto &l : t->lights)
           if (len(l.p - eye) < l.r + 160) R.light(l.p, l.c * (gEnv.night() * .5f), l.r, l.d, l.cone);
-      for (int i = t->prop0; i < t->prop0 + t->nprop; i++) {
-        const Prop &q = props[i];
-        if (q.broken ? gTime >= q.brokenAt : inWood(q.kind)) continue;  // a felled tree stands again while the replay shows the time before
-        vec3 d = q.p - eye;
-        float L = len(d);
-        if (L > 210 || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30 && !gBehind)) continue;
-        mat4 X = mAt(q.p, q.yaw);
-        if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X, {1, 1, 1, -1});
-        if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);
-        if (q.own >= 0 && L < 130)
-          if (const GpuMesh *m = ownMesh(q.own)) R.inst(m, X);
-        if (gEnv.lamps()) {
-          if (q.kind == PR_LAMP || isPoleLamp(q.kind)) R.lamp(xform(X, {2.32f, 7.7f, 0}));
-          if (q.kind == PR_LAMPG || q.kind == PR_LAMP2 || (gTown.on && (q.kind == PR_SIGNAL || q.kind == PR_SIGNAL_B))) R.lamp(xform(X, {2.32f, 8.7f, 0}));
-          if (q.kind == PR_LOTLIGHT) R.lamp(xform(X, {0, 8.8f, 0}));
-          if (q.kind == PR_LAMP2) R.lamp(xform(X, {-2.32f, 8.7f, 0}));
-          if (q.kind == PR_POSTTOP) R.lamp(xform(X, {0, 5.7f, 0}));
-        }
-      }
+      drawProps(*t, eye, fwd);
     }
     if (gEnv.lamps())
       for (auto &e : emit)

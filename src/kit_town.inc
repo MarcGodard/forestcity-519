@@ -200,6 +200,7 @@
       const vec2 a{e.x, e.y}, b{e.z, e.w};
       const float L = len(b - a);
       if (L < .5f || Waters::onDam((a + b) * .5f)) continue;
+      if (L < 3 && std::min({a.x - gTown.x0, gTown.x1 - a.x, a.y - gTown.z0, gTown.z1 - a.y}) < 60) continue;  // a ditch under the last stretch of a road: two blocks at the kerb look like the end of a bridge
       const vec3 c{(a.x + b.x) * .5f, .55f + CURB, (a.y + b.y) * .5f};  // parapet
       const float yaw = atan2f(b.y - a.y, b.x - a.x);
       MB q = mb();
@@ -676,6 +677,18 @@
     const float g = w > (h.era == TA_NEW ? 7.5f : 11) && h.era != TA_POSTWAR ? 4.9f : 2.6f;
     return {g, std::max(w * .62f, g + 1.45f)};
   }
+  // The way into a block of flats: glass under a slab. z: how far before the wall the glass is; well before it, a frame hides what is behind.
+  void flatsDoor(MB &m, float x, unsigned trim, int seed, float z) {
+    if (z > .1f) m.st = S(rgb(trim) * .8f, M_STONE, .7f, 0, 1), m.bbox({x - 1.55f, 0, 0}, {x + 1.55f, 2.7f, z - .03f}, 16);
+    m.st = S(seed & 1 ? 0x2c3a42 : 0x34403c, M_PLAIN, .12f);
+    m.quad({x - 1.4f, 0, z}, {x + 1.4f, 0, z}, {x + 1.4f, 2.6f, z}, {x - 1.4f, 2.6f, z});
+    m.st = S(0xb4b8ba, M_METAL, .4f);  // two leaves, a pane on either side, a light above
+    for (float a : {-1.4f, -.86f, -.04f, .78f, 1.32f}) m.bbox({x + a, 0, z}, {x + a + .08f, 2.6f, z + .06f}, 16);
+    m.bbox({x - 1.4f, 2.12f, z}, {x + 1.4f, 2.2f, z + .05f}, 16);
+    for (float a : {-.16f, .16f}) m.bbox({x + a - .02f, .85f, z + .02f}, {x + a + .02f, 1.35f, z + .1f}, 16);
+    m.st = S(trim, M_STONE, .7f, 0, 1);
+    m.bbox({x - 2, 2.7f, 0}, {x + 2, 2.95f, 1.8f}, 16);
+  }
   static Finish siding(unsigned c) { return S(c, M_CORRUGATE, .8f, 0, 1); }
   // What is before the door, by age: a small roof on two posts, a porch beside the garage, a skirt of roof between the storeys.
   void townEntrance(MB &m, const TownHouse &h, float w, float F, vec2 g, unsigned trim, Finish roof) {
@@ -854,8 +867,8 @@
         break;
       case TB_STORE:
         l.use = US_RETAIL;
-        l.style = 5;
-        l.wall = pick({0xccc8bc, 0xbcb8ae, 0xa49e92, 0x8c6a58, 0xd8d6ce, 0xa8a088});
+        l.style = 7;  // bricks, tan more often than red
+        l.wall = pick({0xc0a684, 0xb49a7a, 0xa8886a, 0x8c5644, 0xd0bc9c, 0x9a7058});
         shops = true;
         break;
       case TB_STATION:
@@ -998,7 +1011,11 @@
         continue;
       }
       if (plain || h.kind == TB_STORE) {
-        m.st = plain ? S(l.wall, M_CORRUGATE, .6f, 0, .5f) : wallOf(l);
+        if (!plain) {
+          storeWall(m, h, l, w, total);
+          continue;
+        }
+        m.st = S(l.wall, M_CORRUGATE, .6f, 0, .5f);
         flatWall(m, 0, w, 0, total);
         if (plain && fine && w > 9 && (front || e_(h.seed, i) < .35f)) {  // loading doors
           const int k = std::min(6, (int)(w / 9));
@@ -1011,10 +1028,7 @@
         continue;
       }
       if (h.kind == TB_FLATS && front && fine && w > 5) {  // way in
-        m.st = S(0xffffff, M_WINDOW, .1f);
-        m.quadUV({w * .5f - 1.4f, 0, .05f}, {w * .5f + 1.4f, 0, .05f}, {w * .5f + 1.4f, 2.6f, .05f}, {w * .5f - 1.4f, 2.6f, .05f}, {h.seed * 3.1f, 0, h.seed * 3.1f + 2.8f, 2.6f});
-        m.st = S(l.trim, M_STONE, .7f, 0, 1);
-        m.bbox({w * .5f - 2, 2.7f, 0}, {w * .5f + 2, 2.95f, 1.8f}, 16);
+        flatsDoor(m, w * .5f, l.trim, h.seed, .05f);
       }
       if (shut(i)) {
         m.st = S(rgb(l.wall) * .85f, M_BRICK, .9f, 0, .5f);
@@ -1580,6 +1594,7 @@
   }
   void townFences(const TownTile &t) {
     for (auto &q : t.fence) {
+      if (walled(q)) continue;
       const vec2 d = q.b - q.a;
       const float L = len(d), yaw = atan2f(d.y, d.x);
       const int n = std::max(1, (int)lroundf(L / 2.4f));  // the last bit short or over: panels must not stand through each other
@@ -1830,6 +1845,7 @@
     townRails(t, fine);
     for (size_t i = 0; i < t.house.size(); i++) townStands(t, (int)i, fine);
     townThings(t, fine);
+    townRoadside(t, fine);
     townOdds(t, fine);
     townTrees(t, fine);
     if (fine) {
@@ -1837,8 +1853,10 @@
       townFurniture(t, ids);
       townStalls(t);
       drape(m);
+      townWorks(t, ids);
       townFences(t);
       townCorners(t);
+      deadEndsIn(t.x0, t.z0);
       for (auto &q : props) q.p.y += gTown.lift(q.p);
       townSignals(t);  // knows its heights, as do the others
       townWires(t, a, b);
@@ -1874,11 +1892,13 @@
         sheet(x, z, x + C, z + C);
       }
     m.st = S(0x747c48, M_PLAIN, .95f);
+    const size_t out = mesh.v.size();
     const float E = 5000;
     for (float x = gTown.x0; x < gTown.x1; x += C) sheet(x, gTown.z0 - E, x + C, gTown.z0), sheet(x, gTown.z1, x + C, gTown.z1 + E);
     for (float z = gTown.z0; z < gTown.z1; z += C) sheet(gTown.x0 - E, z, gTown.x0, z + C), sheet(gTown.x1, z, gTown.x1 + E, z + C);
     for (float x : {gTown.x0 - E, gTown.x1})
       for (float z : {gTown.z0 - E, gTown.z1}) sheet(x, z, x + E, z + E);
+    for (size_t i = out; i < mesh.v.size(); i++) mesh.v[i].p.y -= 10, mesh.v[i].c[3] = 0;  // under the hills of edge.h, and it goes out with them
   }
   void townTowers(const TownTile *) {
     MB m = mb();

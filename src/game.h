@@ -19,6 +19,7 @@ static void nightInCells() {
   police.clear();
   life.reset();
   W.restore();
+  edge.restore();
   W.stream(hero.p, {0, 0, 0}, true);
   if (net.on()) gDash.say("RELEASED", "While you sat, the city cleaned up after you.", 0xe8e4da, 4);
   else gDash.say("RELEASED", "You spent the night in the cells. It is nine in the morning, and the city has cleaned up after you.", 0xe8e4da, 4);
@@ -34,6 +35,28 @@ static void mendInTime() {
   }
 }
 
+// What is worth a trip, on the map for good: what stands about to be flown or driven off with, and the odd things of the city. One sign for a whole row of planes.
+static void showToys() {
+  if (!gTown.on) return;
+  const auto put = [](vec3 p, unsigned col, int icon, const char *name, float apart) {
+    for (auto &b : chart.fixed)
+      if (b.icon == icon && len(flat(b.p - p)) < apart) return;
+    chart.fixed.push_back({p, col, icon, false, name});
+  };
+  for (auto &q : traffic.spot)
+    if (q.kind == VK_PLANE) put(q.p, 0x8fd0f0, BI_PLANE, "PLANES", 150);
+    else if (q.kind == VK_HELI) put(q.p, 0xf2c14e, BI_HELI, "HELICOPTER", 60);
+    else if (q.kind == VK_TANK) put(q.p, 0x7d9a58, BI_TANK, "HOLY ROLLER", 60);
+    else if (q.kind == VK_LAV) put(q.p, 0x7d9a58, BI_TANK, "ARMOURED VEHICLES", 150);
+  if (gTown.file != "london-on") return;
+  static const struct {
+    const char *name;
+    float x, z;
+  } at[] = {{"FANSHAWE DAM", 5455, -6450}, {"WATER JETS", -622, 240}, {"MARKET RINK", -123.5f, 145}, {"SIFTON BOG BOARDWALK", -6058, 1155}, {"ENGINE 86", 2338, -903}};
+  for (auto &q : at) put(gTown.up({q.x, 1, q.z}), 0xe8b0ff, BI_SIGHT, q.name, 1);
+  for (auto &o : Kit::odds())
+    if (o.name) put(gTown.up({o.x, 1, o.z}), 0xe8b0ff, BI_SIGHT, Net::keep(Front::upper(o.name)), 1);
+}
 struct Game {
   enum Mode { TITLE, PLAY, REPLAY, PAUSE } mode = TITLE;
   Input in;
@@ -74,6 +97,7 @@ struct Game {
     show(.9f);
     life.init();
     traffic.init();
+    showToys();
     police.init();
     missions.init();
     show(.95f);
@@ -145,7 +169,7 @@ struct Game {
   }
   // A number that is none spreads to everything it touches. A car or a passer-by who has caught one is gone; the player is put back where he was well a moment
   // ago.
-  static bool fine(vec3 p) { return fabsf(p.x) + fabsf(p.y) + fabsf(p.z) < 2e4f; }  // false for NaN as well
+  static bool fine(vec3 p) { return fabsf(p.x) + fabsf(p.y) + fabsf(p.z) < 9e4f; }  // false for NaN as well
   void sane() {
     static vec3 well = startAt();
     static int n = 0;
@@ -229,6 +253,7 @@ struct Game {
     police.step(DT);
     net.place();
     trains.step(DT);
+    edge.step();
     cars.step(DT);
     int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
     if (h >= 0 && hero.mode == PM_BOARD) {
@@ -242,6 +267,7 @@ struct Game {
     beacons.list.clear();
     shopping.step(DT);  // first: at the door of a shop E is for what it sells
     deeds.step(DT);
+    greet(hero.p);
     old86.step();
     casino.step(DT);
     carvings.step(DT);
@@ -325,9 +351,16 @@ struct Game {
     net.entered = false;
     if (!net.back) {
       if (mode == REPLAY) endReplay();
-      net.choose(mode != TITLE);
-      if (mode == TITLE) front.leave(), acc = DT;
+      const bool fresh = mode == TITLE;
+      net.choose(!fresh);
+      if (fresh) front.leave(), acc = DT;
       mode = PLAY;
+      if (gTown.on && !estate.asked && !estate.moved && estate.deeds.empty() && !estate.bar()) {  // his first time among others: where does he want to live?
+        mode = PAUSE;
+        front.openMap(true);
+        front.settle = fresh ? 1 : 2;
+        memset(in.hit, 0, sizeof in.hit);
+      }
     }
     net.sky();
   }
@@ -465,6 +498,7 @@ struct Game {
     in.any = false;
     in.mx = in.my = 0;
     if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
+    edge.stream(v.eye);
     return v;
   }
   void frame(float dt, GLuint fb, int pw, int ph, float scale) {
@@ -480,6 +514,7 @@ struct Game {
     sim.over = sim.glass && !R.lite && !(sim.seat && pw > ph * 2.6f);  // on a wide screen he sees the mirror in the car itself
     gBehind = sim.glass && shown.mode == PM_CAR && !R.lite;
     W.draw(v.eye, norm(v.at - v.eye));
+    edge.draw(v.eye, norm(v.at - v.eye));
     lanternLights(v.eye);
     static Mesh m;
     m.clear();
