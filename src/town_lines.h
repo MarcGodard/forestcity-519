@@ -42,6 +42,7 @@ struct TownLines {
     float L = 0;
     int next = -1, prev = -1, k = 0;  // what follows, what comes before; lane i goes on as lane i + k
     bool plain = false;               // to what follows: nothing else meets there
+    bool say = true;                  // long enough, or bent, so that the lanes go by its own middle: see say()
     std::vector<std::vector<vec3>> to[2];  // for its start and its end, by edge: the curve that leads there from the road before, or on
     std::vector<vec3> rim[2];
     bool known(int e, int j) const { return j < (int)to[e].size() && !to[e][j].empty(); }
@@ -55,7 +56,7 @@ struct TownLines {
   float base(int h, int j) const {  // edge j as if the road were alone, to the right of its middle as he drives
     const TownRoad &r = road(h);
     const int n = half[h].n;
-    return !r.back ? r.laneW(n) * (j - n * .5f) : j ? r.lane(j - 1, n) + r.laneW(n) * .5f : gap(h);
+    return !r.back ? r.laneW(n) * (j - n * .5f) : r.skew(h & 1) + (j ? r.lane(j - 1, n) + r.laneW(n) * .5f : gap(h));
   }
   static float length(const TownRoad &r) {
     float L = 0;
@@ -241,8 +242,35 @@ struct TownLines {
     const bool other = first ? half[h].prev >= 0 : half[h].next >= 0;
     return std::min(d, half[h].L * (other ? .5f : .8f));
   }
-  bool shortOne(int h) const { return half[h].L < 36 && half[h].prev >= 0 && half[h].next >= 0; }
+  // Too short to have a say in where its lanes run, unless the street swings aside there: a curve from one neighbour with a say to the other would lead over the kerb.
+  bool shortOne(int h) const { return !half[h].say; }
+  void say() {
+    const auto off = [&](int h) {
+      int a = h, b = h;
+      for (int n = 0; n < 9 && (a == h || !half[a].say); n++) a = half[a].prev;
+      for (int n = 0; n < 9 && (b == h || !half[b].say); n++) b = half[b].next;
+      if (!half[a].say || !half[b].say) return 0.f;
+      const vec3 m = along(h, half[h].L * .5f);
+      const auto c = curve(along(a, half[a].L - std::min(20.f, half[a].L * .5f)), heading(a, 1), along(b, std::min(20.f, half[b].L * .5f)), heading(b, 0));
+      float d = 1e9f;
+      for (size_t i = 1; i < c.size(); i++) {
+        const vec3 u = flat(c[i] - c[i - 1]), w = flat(m - c[i - 1]);
+        d = std::min(d, len(w - u * clampf(dot(w, u) / std::max(1e-4f, dot(u, u)), 0, 1)));
+      }
+      return d;
+    };
+    for (auto &h : half) h.say = h.L >= 36 || h.prev < 0 || h.next < 0;
+    for (int h = 0; h < (int)half.size(); h++) {
+      if (half[h].say) continue;
+      int worst = h;
+      float d = off(h);
+      for (int q = half[h].next, n = 0; n < 9 && q != h && !half[q].say; q = half[q].next, n++)
+        if (const float e = off(q); e > d + .01f) d = e, worst = q;
+      if (d > 1.5f) half[worst].say = half[worst ^ 1].say = true;
+    }
+  }
   void lead() {
+    say();
     for (auto &h : half)
       for (auto &q : h.to) q.assign(h.n + 1, {});
     for (int k = 0; k < 2 * (int)half.size(); k++) {  // the long ones first; then what begins on a short one
@@ -285,12 +313,32 @@ struct TownLines {
       }
     }
   }
+  // By road and end: the metres in which it gets as wide, or as narrow, as what it runs on into. As grows() in tools/city_roads.py lays the asphalt.
+  std::vector<std::array<float, 2>> grow;
+  void grows() {
+    grow.assign(T.road.size(), {0, 0});
+    for (size_t n = 0; n < ends.size(); n++) {
+      if (ends[n].size() != 2 || T.node[n].signal || ends[n][0].first == ends[n][1].first) continue;
+      auto a = ends[n][0], b = ends[n][1];
+      if (T.road[a.first].hw > T.road[b.first].hw) std::swap(a, b);
+      const TownRoad &A = T.road[a.first], &B = T.road[b.first];
+      if (B.hw - A.hw < .3f || !A.back != !B.back || A.bridge() || B.bridge() || A.tunnel() || B.tunnel() || A.ring() || B.ring() || A.dips || B.dips) continue;
+      const auto &c = half[b.first * 2].L < 30 && half[a.first * 2].L > 30 ? a : b;
+      grow[c.first][c.second] = OPEN * (B.rank < 2 ? 1.8f : 1);
+    }
+    for (size_t i = 0; i < grow.size(); i++) {
+      auto &g = grow[i];
+      const float most = half[i * 2].L * (g[0] > 0 && g[1] > 0 ? .48f : .9f);
+      for (float &m : g) m = std::min(m, most);
+    }
+  }
   // Rims: the lines along the kerbs go by the kerbs, whatever the lanes do.
   void rims() {
     for (int a = 0; a < (int)half.size(); a++) {
       const int b = half[a].n ? half[a].next : -1;
       if (b < 0) continue;
-      const float D = std::min(25.f, half[a].L * .5f), E = std::min(25.f, half[b].L * .5f);
+      float D = std::min(25.f, half[a].L * .5f), E = std::min(25.f, half[b].L * .5f);
+      if (const float m = grow[a >> 1][!(a & 1)], q = grow[b >> 1][b & 1]; m > 0 || q > 0) D = m > 0 ? m : .5f, E = q > 0 ? q : .5f;  // as the asphalt does
       vec3 u, v;
       const vec3 p = along(a, half[a].L - D, &u), q = along(b, E, &v);
       half[a].rim[1] = half[b].rim[0] = curve(p + vec3{-u.z, 0, u.x} * (road(a).hw - margin(road(a))), u, q + vec3{-v.z, 0, v.x} * (road(b).hw - margin(road(b))), v);
@@ -450,7 +498,7 @@ struct TownLines {
         const float sg = side ? -1.f : 1.f, edge = r.hw - margin(r);
         float off = edge;
         for (int e : {0, 1})
-          if (const auto &c = half[h].rim[e]; !c.empty() && (e ? L - x : x) < 60) meet(c, o.c[k], o.n[k] * sg, edge, off);
+          if (const auto &c = half[h].rim[e]; !c.empty() && (e ? L - x : x) < 63) meet(c, o.c[k], o.n[k] * sg, edge, off);
         o.rim[side][k] = std::max(off, o.cut[side].back()[k] * sg) * sg;
       }
     }
@@ -567,6 +615,7 @@ struct TownLines {
         across[b >> 1][b & 1] = b & 1 ? -n : n;
       }
     lead();
+    grows();
     rims();
     for (size_t i = 0; i < T.road.size(); i++) draw(i);
   }

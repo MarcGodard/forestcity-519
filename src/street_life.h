@@ -379,6 +379,7 @@ struct WalkNet {
         if (v.size() > 1 && e.n[0] >= 0 && f.n[1] >= 0 && len(node[e.n[0]].p - node[f.n[1]].p) < 26) join(e.n[0], f.n[1], TOWN, -.4f, .4f);
         if (v.size() == 2 && !lit) continue;
         if (e.n[0] < 0 || e.n[1] < 0) continue;
+        if (lit && gTown.uncrossed(gTown.road[e.road], Kit::Way(gTown.road[e.road].p).len_)) continue;  // nothing is painted there either
         const int l = join(e.n[0], e.n[1], CROSS, -1.1f, 1.1f);
         if (l >= 0 && lit)
           for (int q : {l, l + 1}) link[q].nd = (int)k, link[q].ph = e.ph;
@@ -4366,7 +4367,7 @@ struct Traffic {
     float pace = 1, head = 1.2f, s0 = 2, A = 2, off = 1,
           rude = 0;  // share of the speed limit, headway, standing gap, acceleration, distance kept from the stop line, 0 polite .. 1 cab driver on a bad day
     float wait = 0, slow = 0, clear = 0, give = 0, honk = 0, panic = 0, way = 0, haltT = 0, haltS = 0, haltLat = 0, mindT = 0, sigT = 0, dive = 0, diveV = 0,
-          roll = 0, tm = 0, age = 0, quiet = 0, back_ = 0, lastBack = 0, push = 0, asked = 0, squeeze = 0;  // squeeze: seconds left to get past others in a crossing where everybody waits for everybody
+          roll = 0, tm = 0, age = 0, quiet = 0, back_ = 0, lastBack = 0, push = 0, asked = 0, squeeze = 0;  // squeeze: seconds left to go out of turn, where everybody waits for everybody
     bool blind = false;  // one in fifty does not look far behind him before he changes lanes
     int askLane = -1, haltLane = -1, sig = 0,
         foe = -1;  // wait: seconds held up by something other than a light; slow: seconds in this queue, red lights included; clear: a siren is behind him and
@@ -4374,6 +4375,8 @@ struct Traffic {
                    // way; back_: metres still to reverse; push: somebody in front needs him to back up; askLane: stuck and asking to be let into that lane;
                    // shut: somebody is in the way of moving over; foe: what is in front, see Ob
     uint32_t ticket = 0;
+    float knot = 0;  // seconds he has stood in a ring of cars who all wait for each other, below 0: it was his turn a moment ago
+    int whom = -1;   // the driver he lets go at the junction
     int halted = -1;  // the lane at whose stop sign he has stood
     long at = 0;
     int lights = 0;
@@ -4397,8 +4400,10 @@ struct Traffic {
     int from = -1;
     bool shut = false, halt = false;  // halt: a stop sign at its end
     std::vector<int> over;
-    float opens = 0, ends = INF;  // of a town: until here it still leaves the lane beside it, out of which it grew; from here on it runs into that one
-    int grew = -1, into = -1;     // which lanes those are
+    float ends = INF;             // of a town: from here on it runs into the lane beside it
+    int into = -1;                // which one that is
+    bool tight = false;           // a short piece between two junctions, where a car hardly fits: they are driven as one
+    std::vector<int> feed;        // of such a piece: the paths that lead into it
   };  // per lane: straight, flat, its direction, tangents and speed limits at its points, lowest limit, right of way, and for links the lane they leave. shut:
       // nobody drives there: it lies over another road's lane, or is a turn that would only hold others up; ease: how well the traffic gets away at the end of
       // it, 1 as usual; early: how much sooner than at its end one has to stop because a path across the junction cuts the corner; over: lanes of another road
@@ -4531,7 +4536,10 @@ struct Traffic {
   void ponder(int i, float dt);
   void move(int i, float dt);
   void stand(Agent &a);
-  bool beside(const Agent &a, float lat);
+  int beside(const Agent &a, float lat, float slack = .5f) const;  // who it is, see Ob, or -1; slack: metres more than his own length
+  bool knotted(int i) const;
+  int blocker(const Agent &a, int n) const;
+  int bump(const Agent &a) const;  // whom he would run into before he can stop, see Ob, or -1
   bool coming(const Agent &a, int lane, float s, float from, float to, float care = 1) const;
   float space(const Agent &a, int me, float way, int *who = nullptr) const;
   Hit probe(const Agent &a, float lat, float margin);

@@ -31,7 +31,9 @@ struct TownRoad {
   bool bridge() const { return flags & 1; }
   bool tunnel() const { return flags & 2; }
   // Lanes from the middle outwards: width of one, and how far out lane i lies. As in offsets() of tools/city_roads.py.
-  float laneW(int n) const { return std::min(3.5f, back ? (hw - fabsf(mid) * .5f - .25f) / std::max(1, n) : 2 * hw / std::max(1, n)); }
+  float laneW(int n) const { return std::min(3.5f, !back ? 2 * hw / std::max(1, n) : fwd != back ? (2 * hw - fabsf(mid) - .5f) / (fwd + back) : (hw - fabsf(mid) * .5f - .25f) / std::max(1, n)); }
+  // With more lanes one way than the other the line between them lies off the middle of the asphalt: so far to the right of those who drive that way.
+  float skew(bool against) const { return back && fwd != back ? (back - fwd) * .5f * laneW(fwd) * (against ? -1.f : 1.f) : 0; }
   float lane(int i, int n) const { return back ? fabsf(mid) * .5f + laneW(n) * (i + .5f) + (rank < 5 ? .1f : 0) : laneW(n) * (i - (n - 1) * .5f); }
   bool town() const { return flags & 4; }   // has pavements
   bool core() const { return flags & 8; }   // down town
@@ -194,6 +196,8 @@ struct Town {
   struct Node {
     vec3 p;
     bool signal;
+    bool lines = false;  // its crossings are two lines, no ladder
+    bool calm = false;   // a light for people on foot: the road has green three quarters of the time
     vec2 group;
   };
   std::vector<Node> node;
@@ -381,7 +385,8 @@ struct Town {
       n.p.x = in.g<float>();
       n.p.y = in.g<float>();
       n.p.z = in.g<float>();
-      n.signal = in.g<uint8_t>();
+      const int k = in.g<uint8_t>();
+      n.signal = k & 1, n.lines = k & 2, n.calm = k & 4;
       n.group.x = in.g<float>();
       n.group.y = in.g<float>();
     }
@@ -618,6 +623,11 @@ struct Town {
   vec3 onLand(vec3 p) const { return {p.x, p.y + land(p.x, p.z), p.z}; }
   float lift(vec3 p) const { return lift(p.x, p.z); }
   float waterAt(float x, float z) const { return grid(hill, x, z) - grid(deep, x, z); }
+  // Of the crossings at its ends none is there: a short piece inside of one wide crossing, or a right turn behind an island. L: metres of road. Paint and people go by this.
+  bool uncrossed(const TownRoad &r, float L) const {
+    const Node &a = node[r.n0], &b = node[r.n1];
+    return (a.signal && b.signal && L < 45 && len(a.group - b.group) < 26) || (!r.back && r.fwd == 1 && r.rank == 3 && !*text(r.name));
+  }
   vec3 up(vec3 p) const { return {p.x, p.y + lift(p), p.z}; }
   // Normal as light should see it: no creases.
   vec3 shine(float x, float z) const {
