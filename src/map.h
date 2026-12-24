@@ -650,6 +650,8 @@ struct RoadMap {
     float g = phase ? G_ST : G_AV + more;
     return q < g ? SG_GREEN : q < g + YEL ? SG_YELLOW : SG_RED;
   }
+  // A light between two junctions, for people on foot alone: they cross right at the node, and one of the two roads that meet there has it all to itself. Else -1.
+  int crossed(int nd) const { return node[nd].signal && node[nd].rx < 1 && !node[nd].in.empty() ? lane[node[nd].in[0]].road : -1; }
   // May people cross in front of traffic of this phase, and will they make it? (the other phase has the green)
   bool walk(int nd, int phase, float t, float need = 7) const {
     return light(nd, phase, t) == SG_RED && light(nd, 1 - phase, t) == SG_GREEN && light(nd, 1 - phase, t + need) != SG_RED;

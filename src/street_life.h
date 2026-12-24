@@ -331,12 +331,22 @@ struct WalkNet {
       int n[2], road, ph;
     };  // a leg of a junction: its heading, and the pavement on its right and left, seen from the middle
     std::vector<std::vector<End>> leg(gTown.node.size());
+    std::vector<std::vector<vec2>> gate(gTown.node.size());  // of a plaza or a school, with a light and no pavement: its heading and phase
     for (size_t i = 0; i < gTown.road.size(); i++) {
       const TownRoad &r = gTown.road[i];
+      if (r.rank > 4 && !r.town())
+        for (int s = 0; s < 2; s++)
+          if (const int nd = s ? r.n1 : r.n0; gMap.node[nd].signal && gMap.node[nd].rx >= 1)
+            for (int l : gMap.node[nd].in)
+              if (gMap.lane[l].road == (int)i && gMap.lane[l].left < 0) {
+                const vec3 d = s ? r.p[r.p.size() - 2] - r.p.back() : r.p[1] - r.p[0];
+                gate[nd].push_back({atan2f(d.z, d.x), (float)gMap.lane[l].phase});
+              }
       if (!r.town() || r.high() || r.tunnel()) continue;
       const float o = r.hw + (r.dips ? 1.4f : r.core() ? 2.5f : 2.55f), w = r.core() && !r.dips ? 1.5f : .45f;  // between the walls of an underpass it is narrow
       const Kit::Way way(r.p);
-      const float a = std::max(gMap.node[r.n0].rx, .2f) + 2.8f, b = way.len_ - std::max(gMap.node[r.n1].rx, .2f) - 2.8f;
+      const auto back = [&](int nd) { return gMap.crossed(nd) == (int)i ? 0 : std::max(gMap.node[nd].rx, .2f) + 2.8f; };
+      const float a = back(r.n0), b = way.len_ - back(r.n1);
       if (b - a < 6) continue;
       End e[2];
       for (int s = 0; s < 2; s++) {
@@ -381,8 +391,17 @@ struct WalkNet {
       const bool lit = gMap.node[k].signal;
       for (size_t i = 0; i < v.size(); i++) {
         const End &e = v[i], &f = v[(i + 1) % v.size()];
-        if (v.size() > 1 && e.n[0] >= 0 && f.n[1] >= 0 && len(node[e.n[0]].p - node[f.n[1]].p) < 26) join(e.n[0], f.n[1], TOWN, -.4f, .4f);
+        if (v.size() > 1 && e.n[0] >= 0 && f.n[1] >= 0 && len(node[e.n[0]].p - node[f.n[1]].p) < 26) {
+          const vec2 *g = nullptr;  // they go over an entrance: with its light
+          const auto turn = [&](float to) { return fmodf(to - e.a + 2 * TAU, TAU); };
+          for (auto &q : gate[k])
+            if (turn(q.x) < turn(f.a)) g = &q;
+          const int l = join(e.n[0], f.n[1], g ? CROSS : TOWN, g ? -1.1f : -.4f, g ? 1.1f : .4f);
+          if (g && l >= 0)
+            for (int q : {l, l + 1}) link[q].nd = (int)k, link[q].ph = (int)g->y;
+        }
         if (v.size() == 2 && !lit) continue;
+        if (const int own = gMap.crossed((int)k); own >= 0 && own != e.road) continue;
         if (e.n[0] < 0 || e.n[1] < 0) continue;
         if (lit && gTown.uncrossed(gTown.road[e.road], Kit::Way(gTown.road[e.road].p).len_)) continue;  // nothing is painted there either
         const int l = join(e.n[0], e.n[1], CROSS, -1.1f, 1.1f);

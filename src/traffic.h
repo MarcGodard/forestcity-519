@@ -262,6 +262,7 @@ inline void Traffic::survey() {
   for (auto &nd : gMap.node)
     for (int i : nd.in) {
       const Lane &l = gMap.lane[i];
+      if (gTown.on && gMap.crossed(l.n1) >= 0) geo[i].early = 2;  // the crosswalk lies over the end of his lane
       for (int j : nd.in)
         if (j != i)
           for (int k : gMap.lane[j].next)
