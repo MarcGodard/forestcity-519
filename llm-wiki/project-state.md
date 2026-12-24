@@ -105,3 +105,18 @@ Re-check with `git fetch` before relying on these figures.
 
 1. Drive the London bus by hand, and have it built on Linux.
 2. Decide how it goes to origin; see [open questions](open-questions.md), Q1.
+
+## The second city
+
+Decided by the owner on 2026-12-23: Pachuca, Hidalgo, Mexico. Not started; no
+date set. Known so far, from the code only:
+
+- A city is `tools/cities/<name>.json` plus the baked `cities/<name>.city`.
+  Code that belongs to London alone asks for `gTown.file` "london-on"
+  (`src/trains.h`, `water.h`, `kit_odd.inc`, `carvings.h`, `game.h`); a start
+  without a city chosen also goes there (`src/city_pack.h`).
+- What stands behind `gTown.on` was written for London and is not neutral: house
+  types, police and bus paint, speech, seasons with snow, road signs, plates.
+  Each needs a choice per city before a second one can look like itself.
+- To find out first: how complete OpenStreetMap is there (buildings above all),
+  a height model fine enough for steep streets, and free street photos.
