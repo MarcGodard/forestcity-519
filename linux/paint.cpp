@@ -5,10 +5,8 @@
 #include <cairo/cairo.h>
 #include <fontconfig/fontconfig.h>
 #include <limits.h>
+#include <sys/mman.h>  // on Windows this is where readlink comes from
 #include <unistd.h>
-#ifdef _WIN32
-#include "win.h"
-#endif
 
 #include <cmath>
 #include <cstdio>
