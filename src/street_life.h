@@ -4456,7 +4456,7 @@ struct Traffic {
     float yaw = 0;
     uint32_t id = 0;  // gen of its car: from PARKED on. The same in every game, as a wreck goes to the other players by it
     int8_t kind = -1;
-    bool locked = false, medic = false;
+    bool locked = false, medic = false, kept = false;
     uint8_t lot = 0;  // on a parking lot: how full it has to be for this one to be taken, of 255. 0: somebody lives here
     bool home = false, in = true;  // home: on a driveway, and lot goes by who is at home. in: whether it stands there now; changes only out of sight
     uint32_t met = 0;              // the last round in which it was near

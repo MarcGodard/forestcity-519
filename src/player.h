@@ -15,6 +15,7 @@ static Look crewOf(const Vehicle &c) {
   return driverLook(o);
 }  // the person seen at the controls, for when he is pulled out
 static void nightInCells();  // game.h, once everything it tidies is known
+static void afterHospital();
 struct Player {
   // ---- state ----
   enum Act { A_MOVE, A_AIR, A_LAND, A_ROLL, A_CLIMB, A_VAULT, A_FENCE, A_HIT };
@@ -1220,7 +1221,7 @@ struct Player {
     int best = -1;
     float bd = 1e9f;
     for (auto &c : cars.v) {
-      if (c.guest || !carNear(c, hero.p, 4)) continue;
+      if (c.guest || c.kept || !carNear(c, hero.p, 4)) continue;
       if ((c.up().y < .35f && !twoWheels(c)) || c.wrecked || len(c.v) > 7.5f || (c.driver > 0 && c.kind == VK_BUS && len(c.v) > 5.5f)) continue;
       vec3 l = c.local(hero.p + vec3{0, .5f, 0}), h = c.s().half;
       float d = len(vec3{std::max(0.f, fabsf(l.x) - h.x), std::max(0.f, fabsf(l.y - c.s().cy) - h.y), std::max(0.f, fabsf(l.z) - h.z)});
@@ -2051,6 +2052,7 @@ struct Player {
     toFoot(p, q.yaw);
     board = true;
     if (law) nightInCells();
+    else afterHospital();
   }
   // What a crash does to him goes by the speed his car really loses in the moment after it, not by how fast it met whatever was in the way.
   struct Knock {

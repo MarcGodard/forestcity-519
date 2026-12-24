@@ -142,6 +142,7 @@
 #include "src/hud.h"
 #include "src/city_plan.h"
 #include "src/homes.h"
+#include "src/work.h"
 #include "src/casino.h"
 #include "src/carvings.h"
 #include "src/saves.h"

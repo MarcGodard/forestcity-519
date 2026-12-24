@@ -341,7 +341,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   uint32_t broken = 0, loose = 0;
   int lights = 0;
   bool his = false;  // the player has been at its wheel: his to come back to, whatever the paint shop has done to it
-  bool engine = false, siren = false, wrecked = false, locked = false, stolen = false, mission = false, guest = false;  // guest: another player's, or what he left behind, see net.h
+  bool engine = false, siren = false, wrecked = false, locked = false, stolen = false, mission = false, guest = false, kept = false;  // guest: another player's, or what he left behind, see net.h. kept: nobody gets in, a customer's car at an honest garage
    // broken: bit per VehPart gone; loose: hanging on
   vec3 d[LN], dv[LN], set[LN];
   bool soft = false;
@@ -4902,7 +4902,7 @@ enum PoseKind {
   PK_ENTER
 };  // NpcS::pose. RAGDOLL: a = index into Snap::rag
 struct Snap {
-  float t = 0, hour = 17;
+  float t = 0, hour = 17, rail = 17;  // rail: the hour trains go by, see Env
   Skel sk;
   vec3 boardP;
   quat boardQ;
@@ -4923,7 +4923,8 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
   const Snap &n = t < .5f ? a : b;
   float jump = len(a.pos - b.pos) > 6 ? 1.f : t;
   o.t = lerp(a.t, b.t, t);
-  o.hour = fabsf(a.hour - b.hour) < 1 ? lerp(a.hour, b.hour, t) : n.hour;  // trains go by it
+  o.hour = fabsf(a.hour - b.hour) < 1 ? lerp(a.hour, b.hour, t) : n.hour;
+  o.rail = fabsf(a.rail - b.rail) < 1 ? lerp(a.rail, b.rail, t) : n.rail;
   for (int i = 0; i < J_N; i++) o.sk.j[i] = lerp(a.sk.j[i], b.sk.j[i], jump);
   o.boardP = lerp(a.boardP, b.boardP, jump);
   o.boardQ = qlerp(a.boardQ, b.boardQ, t);
@@ -5795,6 +5796,7 @@ enum BlipIcon {
   BI_TANK,
   BI_SIGHT,
   BI_GAS,
+  BI_WORK,
   BI_GARAGE,
   BI_N
 };

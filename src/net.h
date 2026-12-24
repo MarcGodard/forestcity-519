@@ -56,7 +56,7 @@ struct Unpacker {
 };
 
 struct Net {
-  static const int VERSION = 6;
+  static const int VERSION = 7;
   static constexpr float LATE = .13f;  // seconds others are shown behind the time: two of their pictures and a little
   enum Phase { OFF, CALLING, SIGNIN, LOBBY, JOINING, IN, CHECKING, NAMING } phase = OFF;  // CHECKING, NAMING: signing in without the browser, see account.h
   struct World {
@@ -138,15 +138,23 @@ struct Net {
   bool placed = false, hid = false;  // the server knows where he is in this world; and that nobody else may
   int hidX = 0, hidZ = 0;
   double hidT = 0;
-  double sendT = 0, lookT = 0, statT = 0, saveT = 0, clock = 0, joinT = 0, retry = 0, skyT = 0, adT = 0;
-  float hour = -1, rain = 0;
-  int day = 0, want = 0, last = -1;
+  double sendT = 0, lookT = 0, statT = 0, saveT = 0, clock = 0, joinT = 0, retry = 0, skyT = 0, adT = 0, lostT = 0;
+  double wall = 0, rail = 0, railT = 0;  // hours since 1970 at skyT, on the clocks of London and in the timetable of the trains; railT: the latter as shown
+  float rain = 0, sun = 0;
+  struct Own {  // what his own game has instead, put back when he leaves; only this gets into the save
+    float hour, rain, wet, fog;
+    int day, prayed;
+  } own;
+  int prayed = 0;           // the day he last sat in a church here
+  long long worked = 0;     // see Work::last, as the file has it
+  int want = 0, last = -1;
   std::string sentLook;
   uint32_t lastGen = 0;
   double statSent = 0;
   std::string dir;
 
   bool on() const { return phase == IN; }
+  bool shared() const { return on() || (again && clock - lostT < 60); }  // a line that breaks for a moment does not throw the sun about
   static double real() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
   static const char *server() {
     const char *s = getenv("GRIDLOCK_SERVER");
@@ -173,6 +181,7 @@ struct Net {
       char b[128] = "";
       if (fgets(b, sizeof b, f)) token = b;
       if (fgets(b, sizeof b, f)) owner = b;
+      if (fgets(b, sizeof b, f)) worked = work.last = atoll(b);
       for (std::string *q : {&token, &owner})
         while (!q->empty() && isspace((unsigned char)q->back())) q->pop_back();
       fclose(f);
@@ -181,7 +190,7 @@ struct Net {
   void remember() {
     if (dir.empty()) return;
     if (token.empty() && owner.empty() && access((dir + "/online.txt").c_str(), F_OK)) return;  // a key that is there has to go
-    Saves::write(dir, "online.txt", token + "\n" + owner + "\n", 0600);
+    Saves::write(dir, "online.txt", token + "\n" + owner + "\n" + std::to_string(work.last) + "\n", 0600);
   }
   void call() {
     if (phase != OFF) return;
@@ -310,18 +319,17 @@ struct Net {
     junk.clear();
     for (int id : gWrecks.hurt()) mend(id);  // every world has its own ruins
     gWrecks.news.clear(), struck.clear(), smashed.clear();
-    hour = -1;
     typing = false;
     entered = false;
   }
 
   // ---- once a picture, whether the game stands still or not ----
   void frame(float dt) {
+    clock = real();
     if (phase == OFF) {
-      if (again && real() > retry) dial();
+      if (again && clock > retry) dial();
       return;
     }
-    clock = real();
     for (auto &l : chat) l.t += dt;
     while (!chat.empty() && chat.front().t > 30) chat.pop_front();
     for (auto &q : guest) q.second.sayT += dt;
@@ -339,12 +347,13 @@ struct Net {
       if (note.empty()) note = wire.why;
       wire.hang();
       part();
-      if (phase == IN) clear(), gDash.say(thrown ? "PLAYING ELSEWHERE" : "LOST THE LINE", thrown ? note : "Trying to get back to the others.", 0xffb02a, 5);
+      if (phase == IN) lostT = clock, clear(), gDash.say(thrown ? "PLAYING ELSEWHERE" : "LOST THE LINE", thrown ? note : "Trying to get back to the others.", 0xffb02a, 5);
       phase = OFF;
       again = redial && !token.empty();
       retry = clock + 5;
       return;
     }
+    if (work.last != worked) worked = work.last, remember();
     if (!on()) return;
     if (clock - sendT > .05) sendT = clock, tell();
     if (clock - lookT > 1 && !estate.veiled(hero.p)) {
@@ -395,7 +404,7 @@ struct Net {
       sentLook.clear();
       want = m["world"]["id"].i(0, 9999);
       world = plain(m["world"]["name"].s, 40);
-      sky(m["clock"], true);
+      sky(m["clock"]);
       for (auto &q : m["players"].kids) meet(q.second);
       entered = true;
       gDash.big.clear();
@@ -406,6 +415,7 @@ struct Net {
       note = plain(m["text"].s, 120);
       if (c == "signin") token.clear(), remember(), expired = true;
       if (c == "elsewhere") thrown = true;
+      if (c == "version" && again) again = false, gDash.say("NEW VERSION", note, 0xffb02a, 8);  // it came out while he played: calling again changes nothing
       if (c == "full" && phase == JOINING) phase = LOBBY, say("{\"t\":\"worlds\"}");
       if (c == "slow") line("", note);
     }
@@ -432,7 +442,7 @@ struct Net {
       line(q == guest.end() ? me : q->second.name, s);
       if (q != guest.end()) q->second.says = s, q->second.sayT = 0, snd.play(SX_CLICK, .4f, 0, 1.4f);
     } else if (t == "clock")
-      sky(m["clock"], false);
+      sky(m["clock"]);
     else if (t == "wreck")
       lie(m["w"]);
     else if (t == "wrecked") {  // one of his own, under the server's number
@@ -455,31 +465,38 @@ struct Net {
     for (auto &q : w.kids)
       if (worlds.size() < 12) worlds.push_back({q.second["id"].i(0, 9999), q.second["players"].i(0, 9999), q.second["max"].i(0, 9999), plain(q.second["name"].s, 32)});
   }
-  // The hour on the server's clock, now. Trains run by it, so everybody has to agree to a fraction of a second. The date is the real one: midnight in the game does
-  // not turn it.
-  double hourNow() const { return fmod(hour + (real() - skyT) * gEnv.rate / 60, 24); }
-  void toHour() {
-    gEnv.hour = std::min(23.9999f, (float)hourNow());
-    if (day) gEnv.day = day;
+  // The clocks of this world, now. Everybody has to agree on that of the trains to a fraction of a second.
+  double wallNow() const { return wall + (real() - skyT) / 3600; }
+  double railNow() const { return rail + (real() - skyT) * Env::FAST / 60; }
+  static void split(double t, int &day, float &hour) { day = (int)floor(t / 24), hour = std::min(23.9999f, (float)(t - 24. * day)); }
+  void sky() {  // the hour and weather of this world, at once
+    if (!gEnv.live) own = {gEnv.hour, gEnv.rain, gEnv.wet, gEnv.fog, gEnv.day, deeds.prayed}, deeds.prayed = prayed;
+    gEnv.live = true;
+    railT = railNow();
+    tock(0);
+    gEnv.rain = gEnv.wet = rain, gEnv.fog = 0;
   }
-  void sky() { toHour(), gEnv.rain = gEnv.wet = rain; }  // the hour and weather of this world, at once
-  // Every tick, after the game's own clock has moved on: drawn gently to the server's, for ticks come in bursts and a train must not jerk.
+  void home() {  // his own again, as he left them
+    if (!gEnv.live) return;
+    gEnv.live = false, gEnv.sun = 0;
+    gEnv.hour = own.hour, gEnv.day = own.day, gEnv.rain = own.rain, gEnv.wet = own.wet, gEnv.fog = own.fog;
+    prayed = deeds.prayed, deeds.prayed = own.prayed;
+  }
+  // Every tick, in place of the game's own clock. That of the trains is drawn gently to the server's: ticks come in bursts, and a train must not jerk.
   void tock(float dt) {
-    if (!on() || hour < 0) return;
-    double off = hourNow() - gEnv.hour;
-    off -= 24 * floor(off / 24 + .5);
-    if (fabs(off) > .02) return toHour();
-    gEnv.hour += (float)(off * std::min(1.f, dt * 1.5f));
-    if (gEnv.hour < 0) gEnv.hour += 24;
-    if (gEnv.hour >= 24) gEnv.hour -= 24;
-    if (day) gEnv.day = day;
+    split(wallNow(), gEnv.day, gEnv.hour), gEnv.sun = sun;
+    railT += Env::FAST * dt / 60;
+    const double off = railNow() - railT;
+    railT = fabs(off) > .02 ? railNow() : railT + off * std::min(1.f, dt * 1.5f);
+    split(railT, gEnv.railDay, gEnv.rail);
   }
-  void sky(const Js &c, bool now) {
-    hour = clampf((float)c["hour"].n, 0, 23.999f);
+  void sky(const Js &c) {
+    const auto hour = [&](const char *k) { return std::max(0., std::min(23.999999, c[k].n)); };
+    wall = c["day"].i(0, 99999) * 24. + hour("hour");
+    rail = c["run"].i(0, 9999999) * 24. + hour("rail");
     rain = clampf((float)c["rain"].n, 0, 1);
-    day = c["day"].i(0, 99999);
+    sun = 12.9f - (12 + 81.25f / 15) - clampf((float)c["utc"].n, -12, 14);  // noon of orb(), and of London at 81.25 degrees west
     skyT = real();
-    if (now) toHour();
   }
   void meet(const Js &p) {
     Guest &g = guest[p["id"].i(0, 65535)];
@@ -975,4 +992,3 @@ struct Net {
   void type() { typing = true, typed.clear(); }
 };
 static Net net;
-static bool together() { return net.on(); }

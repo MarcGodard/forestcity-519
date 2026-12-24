@@ -337,6 +337,7 @@ inline void Traffic::townSpots() {
     if (!k.is("type", "vehicle")) continue;
     if (k.is("kind", "car")) {  // somebody's, on a yard without stalls
       put({t.p.x, 0, t.p.y}, t.yaw);
+      if (k.has("kept")) spot.back().locked = spot.back().kept = true;
       continue;
     }
     Spot o;
@@ -1242,7 +1243,7 @@ inline void Traffic::parked(vec3 c) {
     const int i = cars.spawn(k.kind, p, k.yaw, VM_PARKED, k.col);
     if (i < 0) break;
     cars.v[i].gen = k.id;
-    cars.v[i].locked = k.locked;
+    cars.v[i].locked = k.locked, cars.v[i].kept = k.kept;
     k.car = i;
     slot[i] = k.id;
   }

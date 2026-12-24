@@ -82,6 +82,7 @@
 //   plug=1  plugs in a virtual pad, through the kernel where /dev/uinput lets us; 2 one of Sony's, 3 one of Nintendo's, 0 pulls it out. pad=lx,ly,rx,ry  its sticks, pull=left,right  its triggers, btn=a+rb  its buttons: a b x y lb rb view menu l3 r3 up down left right (give spans)
 //   hints  what the pad is taken to be doing and the line of advice on the screen (give a span)
 //   station  to the nearest gas station
+//   work=k  to the k-th place that gives work, -1 looks at them all    clock  time, date and what the save says of them; clock=n writes it to clockn.txt    kill  him    leave  goes out of the shared world; leave=1 the line breaks
 //   trace  where he is and what the car does, every bit of it, sixty times a second: two builds that drive alike write the same (give a span)
 //   rain=k,w  (w: how wet it is, else as it rains)  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 //   stroll=v,side,ahead,up  the people of folk walk at v m/s and the camera goes with them, that far to their right and ahead; tells how far a planted foot slides (give a span)
@@ -190,7 +191,7 @@ struct Take {
     const float off = c.n[0], sp = c.n[1];
     if (!c.done) {
       ud = Under();
-      trains.table(gEnv.hour, gEnv.day);  // the take may just have set the clock
+      trains.table(gEnv.railHour());  // the take may just have set the clock
       const Trains::Cross *o = nullptr;
       for (auto &q : trains.cross)
         if (!q.on.empty() && (!o || Trains::gap(q.p, hero.p) < Trains::gap(o->p, hero.p))) o = &q;
@@ -542,11 +543,11 @@ struct Take {
       fprintf(stderr, "churches: %d, %d built as such, %d to walk into by %d doors, %d of them no good\n", n_, built, open, doors, bad);
     } else if (c.what == "train") {
       if (!trains.built) trains.build();
-      const float h0 = gEnv.hour, lead = n[3] * gEnv.rate / 60;
+      const float h0 = gEnv.hour, lead = n[3] * Env::FAST / 60;
       const vec3 p{n[0], gTown.lift(n[0], n[1]), n[1]};
       float h = -1;
       for (float k = lead; k < 24 && h < 0; k += .0003f) {
-        trains.table(fmodf(h0 + k, 24.f), gEnv.day);
+        trains.table(fmodf(h0 + k, 24.f));
         for (int i = 0; i < trains.runs && h < 0; i++) {
           const auto &r = trains.run[i];
           float s = 0;
@@ -932,6 +933,35 @@ struct Take {
         cars.v[hero.veh].p = onLand(p + vec3{0, 1, 0}) + vec3{0, .5f, 0}, cars.v[hero.veh].v = {0, 0, 0};
       else
         player.toFoot(onLand(p + vec3{0, 1, 0}), at->yaw + PI), mcam.yaw = at->yaw + PI;
+    } else if (c.what == "work") {  // n[0] below 0: is each of them ground to stand on, and out of reach of a shop?
+      const auto &L = Work::jobs();
+      for (size_t i = 0; i < L.size(); i++) {
+        if (n[0] >= 0 && (int)n[0] != (int)i) continue;
+        const vec3 p = Work::at(L[i]);
+        ::W.stream(p, {0, 0, 0}, true);
+        shopping.mid.x = 1e9f, shopping.look_(p);
+        float shop = 1e9f;
+        for (auto &d : shopping.door) shop = std::min(shop, len(flat(d.p - p)));
+        fprintf(stderr, "work %zu %s at %.1f %.1f: moved %.2f, ground %d, a shop at %.1f\n", i, L[i].what, p.x, p.z, len(flat(Player::freeNear(p, p.y + 1.2f) - p)), (int)gTown.at(p.x, p.z), shop);
+        if (n[0] >= 0) player.toFoot(p + vec3{0, .1f, 0}, 0);
+      }
+    } else if (c.what == "clock") {
+      fprintf(stderr, "clock: live %d, %s of %s, hour %.5f day %d sun %.3f, trains %.4f of %d, rain %.2f fog %.2f, $%ld, shifts %d on %d, prayed %d\n", gEnv.live, Env::clock(gEnv.hour).c_str(), Env::date(gEnv.day).c_str(), gEnv.hour, gEnv.day, gEnv.sun,
+              gEnv.railHour(), gEnv.railDay, gEnv.rain, gEnv.fog, hero.cash, work.shifts, work.day, deeds.prayed);
+      const std::string all = Saves::text(saves.take());
+      if (n[0] > 0) {
+        FILE *f = fopen((net.dir + fmt("/clock%d.txt", (int)n[0])).c_str(), "w");
+        if (f) fputs(all.c_str(), f), fclose(f);
+      }
+      fprintf(stderr, "  save:");
+      for (size_t a = 0, b; (b = all.find('\n', a)) != std::string::npos; a = b + 1)
+        if (const std::string s = all.substr(a, b - a); !s.find("hour ") || !s.find("day ") || !s.find("prayed ") || !s.find("shift") || !s.find("weather ") || !s.find("cash ")) fprintf(stderr, " %s,", s.c_str());
+      fprintf(stderr, "\n");
+    } else if (c.what == "kill") {
+      hero.hp = 0, hero.dead = true, hero.deadT = 0;
+    } else if (c.what == "leave") {  // as LEAVE THIS WORLD; leave=1 cuts the line instead
+      if (n[0] > 0) net.wire.hang(), net.wire.state = Wire::DOWN;
+      else net.leave(false);
     } else if (c.what == "cop") {  // a patrol car so far ahead
       const int i = cars.spawn(VK_POLICE, onLand(hero.p + yawDir(hero.yaw) * n[0] + vec3{-sinf(hero.yaw), 0, cosf(hero.yaw)} * n[1] + vec3{0, 1, 0}), hero.yaw, VM_SIM);
       if (i >= 0) put = i, cars.v[i].driver = DR_COP, cars.v[i].v = yawDir(hero.yaw) * n[2];
@@ -1929,7 +1959,7 @@ struct Take {
           for (auto &q : net.guest) fprintf(stderr, ", %s %08x", q.second.name.c_str(), print(q.second.look));
           fprintf(stderr, "\n");
           if (net.on()) {
-            fprintf(stderr, "  clock %.6f off %.2f ms;", std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(), (net.hourNow() - gEnv.hour) * 60 / gEnv.rate * 1000);
+            fprintf(stderr, "  clock %.6f off %.2f ms;", std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(), (net.railNow() - net.railT) * 60 / Env::FAST * 1000);
             for (int k = 0; k < trains.runs; k++) fprintf(stderr, " train %d %.2f v %.1f", trains.run[k].line, trains.run[k].head, trains.run[k].v);
             fprintf(stderr, "\n");
           }

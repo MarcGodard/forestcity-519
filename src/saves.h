@@ -14,6 +14,7 @@ struct SaveData {
   int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, outfit = 0, hair = 0, prayed = 0, deeds = 0, stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0, told[Hud::L_N] = {}, coach[3] = {};
   bool wide = false, unsigned_ = false, uncued = false;  // clips: wide ones, without the name in the corner, without the hint that one is worth it
   int clip = 15;         // how many seconds of them
+  int shiftDay = 0, shifts = 0;  // see work.h
   int moved = 0;  // how often he has moved, the first time is free
   long veil[2] = {};  // see Homes::ring()
   bool seen = false;  // an option: others see him near his home
@@ -46,6 +47,8 @@ struct SaveData {
     v.num("karma", karma, -100, 100);
     v.num("prayed", prayed, 0, 99999);
     v.num("deeds", deeds, 0, 9999999);
+    v.num("shift_day", shiftDay, 0, 99999);
+    v.num("shifts", shifts, 0, 9);
     v.num("food", food, 0, 1);
     v.num("vesper_gone", gone, 0, 1);
     v.num("murray_rang", asked, 0, 1);
