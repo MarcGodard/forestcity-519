@@ -5,6 +5,8 @@
   python3 -I tools/city_aerial.py london-on photos 1 100      photographs of places 1 to 100 into build/aerial/
   python3 -I tools/city_aerial.py london-on shots 1 100       build/cross/shots.txt for GRIDLOCK_SHOTS, straight down onto the same ground ("top" in linux/window.inc)
   python3 -I tools/city_aerial.py london-on sheets 1 100      pairs with number and name, two places to a sheet, into build/cross/sheets/
+  python3 -I tools/city_aerial.py london-on road "Oxford Street"   build/cross/along.txt for GRIDLOCK_SHOTS and photographs every 110 m along it
+  python3 -I tools/city_aerial.py london-on strips "Oxford Street"  photograph over game, the road lying flat, into build/cross/strips/
   python3 -I tools/city_aerial.py london-on compare           what tools/cities/<name>.crossings.json knows against what the pack has
 """
 import io, json, math, os, struct, sys, time, urllib.parse, urllib.request, zlib
@@ -180,6 +182,50 @@ def pictures(P, l, what, only=None, grid=(5, 4, 500)):
             im.save(f"{WORK}/sheets/{T[0]['n']:04}.jpg", quality=88)
 
 
+STEP = 110
+
+
+def along(P, name):
+    """Points on a road from end to end, the two halves of a divided one taken together. Each: x, z, bearing."""
+    want = name.upper(); l = []; R = [r for r in P.road if r["name"].upper().startswith(want) and r["rank"] <= 4]
+    def at(p, s):
+        for a, b in zip(p, p[1:]):
+            d = math.dist(a, b)
+            if s <= d and d > 0: return a[0] + (b[0] - a[0]) * s / d, a[1] + (b[1] - a[1]) * s / d, math.atan2(b[1] - a[1], b[0] - a[0])
+            s -= d
+    fine = [(*q, i) for i, r in enumerate(R) for s in range(2, int(length(r["p"])), 8) if (q := at(r["p"], s))]
+    if not fine: return []
+    mx, mz = (sum(q[k] for q in fine) / len(fine) for k in (0, 1)); t = .5 * math.atan2(2 * sum((q[0] - mx) * (q[1] - mz) for q in fine), sum((q[0] - mx) ** 2 - (q[1] - mz) ** 2 for q in fine))
+    fine.sort(key=lambda q: q[0] * math.cos(t) + q[1] * math.sin(t))
+    for x, z, a, i in fine:
+        twin = [q for q in fine if not R[i]["b"] and q[3] != i and not R[q[3]]["b"] and math.cos(q[2] - a) < -.9 and 5 < math.dist(q[:2], (x, z)) < 40]
+        if twin: q = min(twin, key=lambda q: math.dist(q[:2], (x, z))); x, z = (x + q[0]) / 2, (z + q[1]) / 2
+        if math.cos(a - t) < 0: a += math.pi
+        if all(math.dist((x, z), q[:2]) > STEP - 8 for q in l): l.append((round(x, 1), round(z, 1), a))
+    return l
+
+
+def strips(P, name, what):
+    from PIL import Image, ImageDraw, ImageFont
+    l = along(P, name); G = WORK + "/along/"; O = WORK + "/strips/"; os.makedirs(G, exist_ok=True); os.makedirs(O, exist_ok=True); print(name, len(l), "points")
+    if what == "road":
+        import concurrent.futures as F
+        with open(WORK + "/along.txt", "a") as f:
+            for x, z, _ in l: f.write(f"build/cross/along/{x:.0f}_{z:.0f}.ppm {PX} {PX} 12 {x} {ACROSS} {z} 0 top\n")
+        with F.ThreadPoolExecutor(3) as ex: list(ex.map(lambda q: photo(P, q[0], q[1], px=PX), l))
+        return
+    font = ImageFont.truetype(ROOT + "/linux/fonts/" + sorted(f for f in os.listdir(ROOT + "/linux/fonts") if f.endswith("ttf"))[0], 20); W, H = 960, 330; k = PX / ACROSS; h, v = STEP / 2 * k, STEP / 2 * k * H / W
+    for n in range(0, len(l), 10):
+        im = Image.new("RGB", (2 * W + 10, 5 * (2 * H + 12)), "black"); d = ImageDraw.Draw(im)
+        for j, (x, z, a) in enumerate(l[n:n + 10]):
+            c, s = math.cos(a), math.sin(a); Q = [t for u, w in ((-h, -v), (-h, v), (h, v), (h, -v)) for t in (PX / 2 + c * u - s * w, PX / 2 + s * u + c * w)]
+            X, Y = j % 2 * (W + 10), j // 2 * (2 * H + 12); g = f"{G}{x:.0f}_{z:.0f}.ppm"
+            im.paste(Image.open(photo(P, x, z, px=PX)).transform((W, H), Image.QUAD, Q, Image.BICUBIC), (X, Y))
+            if os.path.exists(g): im.paste(Image.open(g).transform((W, H), Image.QUAD, Q, Image.BICUBIC), (X, Y + H + 2))
+            t = f"{n + j} x {x:.0f} z {z:.0f}"; d.rectangle(d.textbbox((X + 4, Y + 4), t, font=font), "black"); d.text((X + 4, Y + 4), t, "yellow", font=font)
+        im.save(f"{O}{name.replace(' ', '_')}_{n:03}.jpg", quality=88)
+
+
 def compare(P, name):
     """What was read off the photographs against the pack: a count of every kind of difference, then the worst places."""
     import re
@@ -216,6 +262,7 @@ def main():
         for q in l: k[q["kind"]] += 1
         print(len(l), "places:", dict(k)); return
     if what == "compare": return compare(P, name)
+    if what in ("road", "strips"): return strips(P, sys.argv[3], what)
     l = json.load(open(WORK + "/places.json"))
     a, b = (int(v) for v in sys.argv[3:5]) if len(sys.argv) > 4 else (1, len(l)); pictures(P, l[a - 1:b], what)
 

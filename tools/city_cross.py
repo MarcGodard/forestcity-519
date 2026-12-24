@@ -70,7 +70,9 @@ def approaches(nodes, roads, data):
     signals(nodes, roads, data); places = [q for q in data.get("places", []) if q["arms"]]
     tell = Counter(); ends = defaultdict(list)
     for i, r in enumerate(roads):
-        if not (r["tunnel"] or r["bridge"] or r["ring"]) and 1 < r["rank"] < 6: ends[r["n0"]].append((i, 0)); ends[r["n1"]].append((i, 1))
+        if r["tunnel"] or r["bridge"] or r["ring"]: continue
+        for e, n in enumerate((r["n0"], r["n1"])):
+            if 1 < r["rank"] < 6 or r["rank"] < 2 and nodes[n][3]: ends[n].append((i, e))  # a parkway has its lanes to turn from too, a ramp has not
     want = {}
     for q in places:
         near = [n for n in ends if abs(nodes[n][0] - q["x"]) < 45 and abs(nodes[n][2] - q["z"]) < 45]; far = lambda n: math.dist((nodes[n][0], nodes[n][2]), (q["x"], q["z"]))
@@ -85,8 +87,7 @@ def approaches(nodes, roads, data):
             if best is None: tell["arms not found"] += 1
             else: want[best[1], best[2]] = a
     for n in list(ends):
-        for m in range(len(ends[n])):
-            i, e = ends[n][m]
+        for i, e in ends[n]:
             a = want.get((i, e)); r = roads[i]
             if a is None and (not nodes[n][3] or nodes[n][3] & 4): continue
             two = r["b"] > 0; t = list(r["turn"]); d = 0 if e else 3; o = 3 - d
@@ -102,10 +103,27 @@ def approaches(nodes, roads, data):
                 k = max(1, r["f"] if e else r["b"])
                 if r["n"] % 2 and r["n"] > 1: continue  # an odd count has that lane in it
                 ask = [k + 1, 1, 0]; out = max(1, r["b"] if e else r["f"]); tell["supposed"] += 1
-            L = length(r["p"]); short = L < 1.7 * BAY; j = i if short else split(nodes, roads, i, e, BAY)
-            if j != i: ends[n][m] = (j, e)  # the rest keeps the number, and its other end
-            q = roads[j]
-            if two:
-                was = q.get("ask", {}); was[d] = ask; was.setdefault(o, [out, 0, 0]); q["ask"] = was; q["read"] = q.get("read", False) or bool(a)
-            else: q["ask"] = {0: ask}; q["read"] = True
+            if length(r["p"]) < 1.7 * BAY:  # too short to cut: all of it
+                was = r.setdefault("ask", {}); was[d] = ask
+                if two: was.setdefault(o, [out, 0, 0])
+                r["read"] = r.get("read", False) or bool(a)
+            else: r.setdefault("cuts", []).append((e, {d: ask, o: [out, 0, 0]} if two else {0: ask}, bool(a)))
     print("  approaches:", dict(tell))
+
+
+def cuts(nodes, roads, lay):
+    """The approaches cut off, now that every road lies in the middle of its asphalt and is measured along its whole length ("rows": metres from its start, width, gap in the middle).
+    lay: of city_roads.py, gives a road that asks for lanes its lanes, or says no."""
+    n = 0
+    for i in range(len(roads)):
+        r = roads[i]
+        for e, ask, read in r.pop("cuts", []):
+            L = length(r["p"]); k = L / max(1, r.get("long", L)); rows = [q for q in r.get("rows", []) if 9 < (L - q[0] * k if e else q[0] * k) < BAY]
+            q = {**r, "ask": {d: list(v) for d, v in ask.items()}, "read": read}
+            if not lay(q, rows) or (q["f"], q["b"], q["mid"], q["turn"]) == (r["f"], r["b"], r["mid"], r["turn"]): continue
+            j = split(nodes, roads, i, e, BAY); n += 1
+            if j == i: continue
+            for t in ("f", "b", "mid", "hw", "turn", "ask", "read"): roads[j][t] = q[t]
+            if e and "rows" in r: r["long"] = r.get("long", L) * length(r["p"]) / L
+            elif "rows" in r: r["rows"] = [(q[0] - BAY / k, *q[1:]) for q in r["rows"]]; r["long"] = r.get("long", L) - BAY / k
+    print("  approaches cut off:", n)

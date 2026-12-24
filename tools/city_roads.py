@@ -102,7 +102,7 @@ def counted(r, W, gap):
     a, b = (q.get(0), q.get(3)) if q else (list(t[:3]), list(t[3:]))
     if not r["b"]:  # one way: the photograph knows best
         n = a[0]
-        if W < n * 2.5: return None
+        if W < n * (2.2 if r.get("read") else 2.5): return None
         r["turn"] = (n, a[1], a[2], 0, 0, 0); return min(n, 5), 0, 0.0
     room = W - (gap or 0); total = a[0] + b[0]
     if q and not r.get("read") and r["rank"] < 4 and total == 3 and room > 14.5: a[0] += 1; b[0] += 1; total = 5  # widened since the map was drawn
@@ -124,6 +124,14 @@ def unmeasured(r):
     v = n and (r.get("read") or r.get("told")) and counted(r, n * 3.1, None)
     if v: r["f"], r["b"], r["mid"] = v; r["hw"] = (v[0] + v[1]) * 1.6 + abs(v[2]) / 2 + .3
     return bool(v)
+
+
+def lay(r, rows):
+    """Its lanes for a road that asks for them: from what was measured there, else as counted on the photograph."""
+    if len(rows) > 1:
+        W = float(np.percentile([q[1] for q in rows], 35)); g = [q[2] for q in rows if q[2]]; v = counted(r, W, float(np.percentile(g, 70)) if len(g) >= .4 * len(rows) else None)
+        if v: r["f"], r["b"], r["mid"] = v; r["hw"] = max((v[0] + v[1]) * 2.8 + abs(v[2]), min(W, (v[0] + v[1]) * 3.7 + abs(v[2]) + 5)) / 2; return True
+    return unmeasured(r)
 
 
 def lanes(r, W, gap, many):
@@ -175,6 +183,7 @@ def survey(nodes, roads, whole, volumes):
             many = max((volumes[k][1] for k in vt.query(m.buffer(9), predicate="intersects")), default=0)
         was = r["f"], r["b"]; r["f"], r["b"], r["mid"] = counted(r, W, gap) or lanes(r, W, gap, many); need = (r["f"] + r["b"]) * 2.8 + abs(r["mid"])
         r["hw"] = max(need, min(W, (r["f"] + r["b"]) * 3.7 + abs(r["mid"]) + 5)) / 2
+        r["rows"] = [(q[0], q[2] - q[1], g) for q, g in zip(rows, G)]; r["long"] = l.length
         L = l.length / 1000; tell["km measured"] += L
         if (r["f"], r["b"]) != was: tell["km with other lanes"] += L
         if r["mid"] > 0: tell["km with a turning lane"] += L
