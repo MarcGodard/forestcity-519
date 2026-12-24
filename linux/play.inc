@@ -31,6 +31,7 @@
 //   up  looks at the police helicopter and tells about it (give a span)
 //   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
 //   odds  what the casino pays back
+//   exits  what becomes of the traffic where a highway leaves the map (give a span)
 //   law  counts police cars and officers (give a span)    medic  makes an ambulance of the van he drives and tells where others wait
 //   smooth  as pace, on a screen of 120 beats: the sharpness follows the card as in the window
 //   scale=k  draws pictures with that share of the points in either direction
@@ -75,7 +76,7 @@ struct Take {
       if (const size_t q = c.what.find('='); q != std::string::npos) {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "pace" && c.what != "law" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -639,6 +640,26 @@ struct Take {
           for (auto &v : cars.v) n += v.on && v.kind == VK_POLICE, m += v.on;
           for (auto &q : police.a) o += q.on && q.role == AR_COP;
           if (i % 120 == 0) fprintf(stderr, "law t %.0f: %d police cars of %d, %d officers on foot\n", t, n, m, o);
+        } else if (c.what == "exits") {
+          static uint32_t saw[Traffic::AG] = {};
+          static int had[Traffic::AG];  // the car it had: still there, it only drives for somebody else now or lies in a ditch
+          static int lost = 0;
+          if (i < c.a * 60 + 2) memset(saw, 0, sizeof saw), lost = 0;
+          for (int k = 0; k < Traffic::AG; k++) {
+            const auto &a = traffic.ag[k];
+            if (saw[k] && (!a.on || a.gen != saw[k])) {
+              const bool stays = had[k] >= 0 && cars.v[had[k]].on && cars.v[had[k]].gen == saw[k];
+              if (!stays) lost++, fprintf(stderr, "exits: one gone in sight, he is at %.0f %.0f\n", hero.p.x, hero.p.z);
+            }
+            had[k] = a.car;
+            saw[k] = a.on && Traffic::seen(a.p, 290) ? a.gen : 0;
+          }
+          if (i % 120 == 0) {
+            int out = 0, over = 0, real = 0, still = 0;
+            for (auto &a : traffic.ag)
+              if (a.on && len(flat(a.p - hero.p)) < 300) real++, out += traffic.geo[a.plan[0]].out - a.s < 700, over += a.halt == Traffic::H_LEAVE, still += a.v < .3f && a.halt != Traffic::H_LEAVE;
+            fprintf(stderr, "exits t %.0f: %d drivers near, %d on their way out, %d pulling over, %d standing otherwise; %d went in plain sight\n", t, real, out, over, still, lost);
+          }
         } else if (c.what == "ruins") {
           if (i % 60) continue;
           int down = 0, wrecks = 0, old = 0;
