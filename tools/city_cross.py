@@ -73,7 +73,15 @@ def approaches(nodes, roads, data):
         if r["tunnel"] or r["bridge"] or r["ring"]: continue
         for e, n in enumerate((r["n0"], r["n1"])):
             if 1 < r["rank"] < 6 or r["rank"] < 2 and nodes[n][3]: ends[n].append((i, e))  # a parkway has its lanes to turn from too, a ramp has not
-    want = {}
+    def left(i, e):  # can he turn left where he comes to the end e of road i?
+        r = roads[i]; h = bearing(r, e) + 180
+        return any(-160 < (bearing(roads[j], f) - h + 180) % 360 - 180 < -35 and (roads[j]["b"] if f else roads[j]["f"]) for j, f in ends[r["n1"] if e else r["n0"]] if j != i)
+    def over(i, e):  # the short piece straight on from there to the second half of a divided road, and its far end
+        r = roads[i]; h = bearing(r, e) + 180
+        for j, f in ends[r["n1"] if e else r["n0"]]:
+            q = roads[j]
+            if j != i and abs((bearing(q, f) - h + 180) % 360 - 180) < 35 and length(q["p"]) < 45 and (q["b"] if f else q["f"]) and nodes[q["n0"] if f else q["n1"]][3]: return j, 1 - f
+    want = {}; asks = {}
     for q in places:
         near = [n for n in ends if abs(nodes[n][0] - q["x"]) < 45 and abs(nodes[n][2] - q["z"]) < 45]; far = lambda n: math.dist((nodes[n][0], nodes[n][2]), (q["x"], q["z"]))
         for a in q["arms"]:
@@ -102,12 +110,24 @@ def approaches(nodes, roads, data):
                 if r["told"] or not two or r["rank"] > 5: continue
                 k = max(1, r["f"] if e else r["b"])
                 if r["n"] % 2 and r["n"] > 1: continue  # an odd count has that lane in it
+                m = None if left(i, e) else over(i, e)
+                if not left(i, e) and not (m and left(*m)): tell["nowhere to the left"] += 1; continue
                 ask = [k + 1, 1, 0]; out = max(1, r["b"] if e else r["f"]); tell["supposed"] += 1
+            if ask[1] and not left(i, e): asks[i, e] = ask
             if length(r["p"]) < 1.7 * BAY:  # too short to cut: all of it
                 was = r.setdefault("ask", {}); was[d] = ask
                 if two: was.setdefault(o, [out, 0, 0])
                 r["read"] = r.get("read", False) or bool(a)
             else: r.setdefault("cuts", []).append((e, {d: ask, o: [out, 0, 0]} if two else {0: ask}, bool(a)))
+    for (i, e), (k, l, g) in asks.items():  # the left turn is only past the first half of a divided road: the piece between the halves has that lane as well
+        m = over(i, e)
+        if not m or not left(*m): continue
+        j, f = m; r = roads[j]; d = 0 if f else 3
+        if not r["b"]: continue
+        was = r.setdefault("ask", {})
+        if not (r.get("read") and d in was and was[d][0] >= k - g): was[d] = [k - g, 1, 0]
+        if was.get(3 - d, [0, 0, 0])[1] == 0: was[3 - d] = [max(1, r["b"] if f else r["f"]), 0, 0]
+        r["read"] = True; tell["pieces between"] += 1
     print("  approaches:", dict(tell))
 
 
@@ -117,13 +137,14 @@ def cuts(nodes, roads, lay):
     n = 0
     for i in range(len(roads)):
         r = roads[i]
-        for e, ask, read in r.pop("cuts", []):
-            L = length(r["p"]); k = L / max(1, r.get("long", L)); rows = [q for q in r.get("rows", []) if 9 < (L - q[0] * k if e else q[0] * k) < BAY]
+        todo = r.pop("cuts", []); bay = min(BAY, length(r["p"]) * .45) if len(todo) > 1 else BAY  # both ends need theirs
+        for e, ask, read in todo:
+            L = length(r["p"]); k = L / max(1, r.get("long", L)); rows = [q for q in r.get("rows", []) if 9 < (L - q[0] * k if e else q[0] * k) < bay]
             q = {**r, "ask": {d: list(v) for d, v in ask.items()}, "read": read}
             if not lay(q, rows) or (q["f"], q["b"], q["mid"], q["turn"]) == (r["f"], r["b"], r["mid"], r["turn"]): continue
-            j = split(nodes, roads, i, e, BAY); n += 1
+            j = split(nodes, roads, i, e, bay); n += 1
             if j == i: continue
             for t in ("f", "b", "mid", "hw", "turn", "ask", "read"): roads[j][t] = q[t]
             if e and "rows" in r: r["long"] = r.get("long", L) * length(r["p"]) / L
-            elif "rows" in r: r["rows"] = [(q[0] - BAY / k, *q[1:]) for q in r["rows"]]; r["long"] = r.get("long", L) - BAY / k
+            elif "rows" in r: r["rows"] = [(q[0] - bay / k, *q[1:]) for q in r["rows"]]; r["long"] = r.get("long", L) - bay / k
     print("  approaches cut off:", n)
