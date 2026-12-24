@@ -1,4 +1,4 @@
-# A tag v<number> builds the three packages and publishes them. No key is here: games learn of a version through scripts/publish-update.sh. The website links to releases/latest/download/<name>, so the names stay as they are.
+# A tag v<number> builds the packages and publishes them: a setup for Windows, a disk image for the Mac, a tar.gz for Linux, and the two zips the updater loads. No key is here: games learn of a version through scripts/publish-update.sh. The website links to releases/latest/download/<name>, so the names stay as they are.
 name: release
 on:
   push:
@@ -17,17 +17,17 @@ jobs:
           for i in $p; do wait $i; done
           GAME=${GITHUB_REF_NAME#v} bash scripts/package-mac.sh forest-city-arm64 forest-city-x86_64
       - uses: actions/upload-artifact@v5
-        with: {name: mac, path: build/pack/*.zip, if-no-files-found: error, compression-level: 0}
+        with: {name: mac, path: "build/pack/*.*", if-no-files-found: error, compression-level: 0}
   windows:
     runs-on: ubuntu-latest
     container: fedora:43
     timeout-minutes: 60
     steps:
-      - run: dnf -y -q install --setopt=install_weak_deps=False git mingw64-gcc-c++ mingw64-cairo mingw64-freetype mingw64-fontconfig mingw64-zlib mingw64-openssl mingw64-winpthreads-static make findutils zip
+      - run: dnf -y -q install --setopt=install_weak_deps=False git mingw64-gcc-c++ mingw64-cairo mingw64-freetype mingw64-fontconfig mingw64-zlib mingw64-openssl mingw64-winpthreads-static make findutils zip mingw32-nsis
       - uses: actions/checkout@v5
       - run: export GAME=${GITHUB_REF_NAME#v}; make -j4 -f windows/Makefile && bash scripts/package-windows.sh
       - uses: actions/upload-artifact@v5
-        with: {name: windows, path: build/pack/*.zip, if-no-files-found: error, compression-level: 0}
+        with: {name: windows, path: "build/pack/*.*", if-no-files-found: error, compression-level: 0}
   linux:
     runs-on: ubuntu-latest
     container: ubuntu:22.04

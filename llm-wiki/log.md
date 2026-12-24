@@ -2,6 +2,8 @@
 
 ## 2026-12-24
 
+- A setup for Windows and a disk image for the Mac (`scripts/README.md`), unsigned; the
+  zips stay for the updater.
 - Hartman's Automotive Repair, Dundas Street, stands as in life and repairs cars in
   opening hours: `src/garage.h`, a thing of type `garage` in `london-on.json`. The
   owner's rule: legit only, nothing shady beside it or under its name.

@@ -155,6 +155,10 @@ Trust the files over this table when they disagree.
   (`src/wire.h`).
 - `GAME_TEST` leaves out the window layer entirely.
 
+- Installers: `windows/setup.nsi` (Windows setup, NSIS), `scripts/dmg.py` (window of the
+  Mac disk image), their pictures from `tools/setup_art.py`; tests `tools/setup_test.py`
+  (Windows, wine) and `tools/dmg_test.sh` (Mac).
+
 ## City tools and data
 
 | Path | Role |
