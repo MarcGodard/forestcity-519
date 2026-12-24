@@ -736,11 +736,11 @@ void main(){
         a*=1.-.26*smoothstep(.62,.05,d+(q-.5)*.35)*smoothstep(.05,.95,ns(vec2(s*.021,t*.02+.6)));            // what drips between them
         a*=1.-.13*smoothstep(1.7,2.4,d+(q-.5)*.8);
         float c=floor(s/31.),h=h21(vec2(c,3.)),in_=0.;
-        if(h<.10+.42*age){ vec2 hs=vec2(.6+6.*h21(vec2(c,5.))*h21(vec2(c,6.)),.40+.75*h21(vec2(c,7.))),e2=abs(vec2(s-(c+.5)*31.,t)-(h22(vec2(c,9.))-.5)*2.*(vec2(15.,1.65)-hs))-hs; float bd=max(e2.x,e2.y)+(q-.5)*.08; in_=smoothstep(.02+f2.y,-.02,bd); a=mix(a,mix(vec3(.055,.055,.057),vec3(.125,.122,.115),h21(vec2(c,8.)))*(.80+.25*l+.3*g),in_*.85); seal=max(seal*(1.-in_),.75*smoothstep(.045+f2.y,.015,abs(bd))*(1.-smoothstep(.04,.2,f2.y))); }      // cut open and filled again
+        if(h<.10+.42*age){ vec2 hs=vec2(.6+6.*h21(vec2(c,5.))*h21(vec2(c,6.)),.40+.75*h21(vec2(c,7.))),e2=abs(vec2(s-(c+.5)*31.,t)-(h22(vec2(c,9.))-.5)*2.*(vec2(15.,1.65)-hs))-hs; e2+=(q-.5)*.08; in_=smoothstep(.02+f2.x,-.02,e2.x)*smoothstep(.02+f2.y,-.02,e2.y); a=mix(a,mix(vec3(.055,.055,.057),vec3(.125,.122,.115),h21(vec2(c,8.)))*(.80+.25*l+.3*g),in_*.85); seal=max(seal*(1.-in_),.75*max(smoothstep(.045+f2.x,.015,abs(e2.x))*step(e2.y,.03)*(1.-smoothstep(.04,.2,f2.x)),smoothstep(.045+f2.y,.015,abs(e2.y))*step(e2.x,.03)*(1.-smoothstep(.04,.2,f2.y)))); }      // cut open and filled again
         c=floor(s/8.); h=h21(vec2(c,11.)); if(h<.10+.60*age){ float x=(c+.5)*8.+(fract(h*57.)-.5)*5.+(ns(vec2(t*.10,c*.37))-.5)*.7+(q-.5)*.5; bool tar=fract(h*91.)<.6; float b=bar(s,x,tar?.030:.008,f2.x)*(1.-in_); if(tar) seal=max(seal,b*.9); else ck=max(ck,b); }      // cracks across, six in ten filled with tar
         c=floor(s/47.); h=h21(vec2(c,13.)); if(h<.55*age){ float x=(fract(h*37.)<.5?-1.25:1.25)+(ns(vec2(s*.045,c*.21))-.5)*.7; seal=max(seal,bar(t,x,.025,f2.y)*.85*(1.-in_)*smoothstep(.5,.42,abs(fract(s/47.)-.5))); }      // and along
-        c=floor(s/80.); h=h21(vec2(c,17.)); if(h<.5&&par<.5){ vec2 m=vec2(s-(c+.2+.6*fract(h*29.))*80.,t-(fract(h*83.)-.5)*1.1); float r=length(m); if(r<.6){ float ff=max(f2.x,f2.y),mk=max(abs(fract(m.x/.075)-.5),abs(fract(m.y/.075)-.5)),st=mix(smoothstep(.34,.24,mk),.45,smoothstep(.012,.04,ff));
-          a=mix(a,mix(a*.72,vec3(.052,.046,.040)*(.6+.9*st),smoothstep(.335+ff,.325,r)),smoothstep(.45+ff,.40,r)); if(r<.45) seal*=.2,ck*=.2; } }      // iron covers in their collar of newer asphalt
+        c=floor(s/80.); h=h21(vec2(c,17.)); if(h<.5&&par<.5){ vec2 m=vec2(s-(c+.2+.6*fract(h*29.))*80.,t-(fract(h*83.)-.5)*1.1); float r=length(m); if(r<.6){ float ff=max(f2.x,f2.y),mk=max(abs(fract(m.x/.075)-.5),abs(fract(m.y/.075)-.5)),st=mix(smoothstep(.34,.24,mk),.45,smoothstep(.005,.025,ff));
+          a=mix(a,mix(a*.72,vec3(.052,.046,.040)*(.6+.9*st),smoothstep(.335+ff,.325,r)),smoothstep(.45+ff,.40,r)*smoothstep(.6,.5,r)*(1.-smoothstep(.10,.30,ff))); if(r<.45) seal*=.2,ck*=.2; } }      // iron covers in their collar of newer asphalt
       }
 #else
       bool isl=!PACK&&p.x>-478.&&p.x<1908.&&vP.y<2.; float ax=mod(p.x+528.,176.)-88.,sz=mod(p.y+38.,76.)-38.; bool av=isl&&abs(ax)<13.; float s=av?p.y:p.x,t=av?ax:sz,e=isl?(av?abs(ax)-8.:abs(sz)-6.):-9.; if(isl&&e>4.) t=p.x*.96-p.y*.19,s=p.y,e=-9.; vec2 blk=isl?floor(vec2((p.x+(av?528.:440.))/176.,(p.y+38.)/(av?152.:76.))):floor(p/90.); float age=h21(blk+(av?31.:0.)),big=ns(p*.0063+.2),mid=ns(p*.017+.7);
@@ -910,11 +910,12 @@ void main(){
   vec3 H=normalize(V+uSun); float a=max(rough*rough,.012),nh=max(dot(N,H),0.),vh=clamp(dot(V,H),0.,1.),nv=clamp(dot(N,V),.03,1.); float dd=nh*nh*(a*a-1.)+1.; float D=a*a/(PI*dd*dd); float k=(rough+1.)*(rough+1.)/8.; float nl=max(ndl,0.); float G=1./((nv*(1.-k)+k)*(nl*(1.-k)+k)); vec3 F=F0+(1.-F0)*pow(1.-vh,5.);
   vec3 c=dcol*(uSunCol*dif+amb+ld)+uSunCol*F*min(D*G*.25,16.)*nl*sn+ls*mix(vec3(1.),alb*14.,metal);
   vec3 R=reflect(-V,N); vec3 Fe=F0+(max(vec3(1.-rough),F0)-F0)*pow(1.-nv,5.);
+  float shine=PACK&&Ng.y>.6&&metal<.3?1.-smoothstep(.45,.6,rough):rough<.86||metal>.3?1.:0.;      // what lies flat and dry out of doors shows no sky: tar lines, oil and gutters glinted like ice
 #ifdef P_GROUND
   if(film.x>0.&&Ng.y>.6){ mw=(.04+.96*pow(1.-clamp(dot(normalize(mix(N,vec3(0,1,0),film.y)),V),0.,1.),mix(3.6,5.,film.y)))*mix(film.x*.95,1.,film.y)*(1.-wet.y); c*=1.-.35*film.y*film.z; }      // the reflection itself is added by the screen-space pass. Dry ground mirrors nothing, by day or night: it reads as rain or ice
   if(!hi||mw==0.||film.x<=0.)
 #endif
-  if(rough<.86||metal>.3) c+=ENV(R,rough)*Fe*mix(.55,1.,metal)*(1.-rough*.55);
+  if(shine>0.) c+=shine*ENV(R,rough)*Fe*mix(.55,1.,metal)*(1.-rough*.55);
 #ifdef P_BASE
   if(clear>0.){ float Fc=.04+.96*pow(1.-nv,5.); vec3 dl=vec3(0.),sl=dl; if(uGridP.w>.5) lamps(vP,N,V,.12,0.,dl,sl); c=mix(c,ENV(R,id==17?.21:mix(.05,.20,uNight)),Fc*clear); c+=(uSunCol*pow(max(dot(R,uSun),0.),420.)*5.*sn+sl)*clear; }
   if(id==18) c+=vec3(.5,.13,.06)*dcol*uSunCol*smoothstep(-.35,.15,ndl)*smoothstep(.45,.05,ndl)*sn*.5;
