@@ -16,8 +16,12 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <zlib.h>
+#ifndef _WIN32
+#include <sys/file.h>
+#endif
 #ifdef __APPLE__
 #include <sys/stdio.h>
+#define UPDATE_APP  // the game is an app; also set by the test, to try that way on Linux
 #endif
 #ifndef O_BINARY
 #define O_BINARY 0
@@ -245,6 +249,10 @@ struct Shelf {
     drop(p + ".tmp");
     return write(p + ".tmp", s) && move(p + ".tmp", p);
   }
+  static bool same(const std::string &a, const std::string &b) {
+    std::string x, y;
+    return read(a, x) && read(b, y) && x == y;
+  }
   static void settle() {
 #ifndef _WIN32
     ::sync();  // names, too
@@ -364,7 +372,7 @@ struct Unpack {
 struct Update {
 #ifdef _WIN32
   static constexpr const char *PACK = "Forest-City-Windows.zip", *EXE = "ForestCity.exe", *SYSTEM = "windows";
-#elif defined(__linux__)
+#elif !defined(UPDATE_APP)
   static constexpr const char *PACK = "Forest-City-Linux.tar.gz", *EXE = "forest-city", *SYSTEM = "linux";
 #else
   static constexpr const char *PACK = "Forest-City-Mac.zip", *EXE = "forest-city", *SYSTEM = "mac";
@@ -399,7 +407,7 @@ struct Update {
 
   // ---- the menu ----
   void title() {  // every picture of the title
-    if (fresh) fresh = false, clear();
+    if (fresh) fresh = false, wipe();
     if (looked || !ask || !able() || (getenv("GRIDLOCK_SHOTS") && !Fetch::trial())) return;
     looked = true;
     line.start([this] {
@@ -428,8 +436,9 @@ struct Update {
     line.hang();
     phase = LOADING;
     line.start([this] {
-      const char *s = fetch();
-      if (s) clear(), word = s;
+      const char *s = hold() ? fetch() : "Another copy of the game is doing this already.";
+      if (s && held) clear();
+      if (s) release(), word = s;
       phase = s ? line.stopped() ? THERE : SORRY : SET;
     });
   }
@@ -441,40 +450,15 @@ struct Update {
 
   // ---- the first thing the program does ----
   void first() {
+    if (const char *h = getenv("GRIDLOCK_HELLO")) _exit(strcmp(h, GAME_VERSION) != 0);  // whether this version can run here at all, see fetch()
     std::array<int, 4> v;
     if (!parse(GAME_VERSION, v) || getenv("GRIDLOCK_CLIP") || !locate()) return;
-    std::string s;
-#ifdef __APPLE__
-    if (Shelf::read(U + "/ready", s)) {  // the new one changed places with the old, or it did not come to that
-      if (s != GAME_VERSION) return clear();
-      if (!Shelf::move(U + "/new", U + "/old") || !Shelf::move(U + "/ready", U + "/done")) return clear();
+    for (int i = 0; !hold(); i++) {  // another copy is at it. Putting in takes seconds, and until then this folder is no game; loading takes longer and does no harm
+      if (i > 600 || (!Shelf::kind(U + "/ready") && !Shelf::kind(U + "/done"))) return staged.empty() ? void() : exit(1);
+      usleep(100000);
     }
-#else
-    if (!staged.empty()) {
-      if (Shelf::read(U + "/ready", s) && s == staged) install();
-      return root.clear();  // somebody opened that folder and plays from there
-    }
-    if (Shelf::read(U + "/ready", s)) {
-      if (s == "new" || s == "old") hand(s);  // comes back only when that one does not start
-      return giveUp(s);
-    }
-#endif
-    if (!Shelf::read(U + "/done", s) || s != GAME_VERSION) return clear();  // what a cut load left, or the player has put another one there
-    if (size("begun") < 2 || !old()) return tick("begun"), fresh = true, void();
-    // twice it has not come as far as the title: the old one again
-    Shelf::note(U + "/bad", GAME_VERSION);
-#ifdef __APPLE__
-    if (swap(U + "/old/" + app(U + "/old"))) start();
-    clear();
-#else
-    Shelf::drop(U + "/new"), Shelf::drop(U + "/put");
-    if (mkdir((U + "/put").c_str(), 0755)) return;
-    for (auto &f : Shelf::list(U + "/old"))
-      if (Shelf::kind(U + "/old/" + f) == 1 && !Shelf::copy(U + "/old/" + f, U + "/put/" + f)) return;
-    if (!Shelf::note(U + "/ready", "old")) return;
-    Shelf::drop(U + "/done");
-    hand("old");
-#endif
+    begin();
+    release();
   }
   void turned() {  // he closed the window while it was loading, which says nothing against this version
     if (fresh) Shelf::drop(U + "/begun");
@@ -482,7 +466,7 @@ struct Update {
   // After everything is saved and closed. Does not come back when there is something to put in.
   void leave() {
     if (phase != SET) return;
-#ifdef __APPLE__
+#ifdef UPDATE_APP
     start();
 #else
     hand("new");
@@ -504,10 +488,65 @@ struct Update {
  private:
   std::string root, U, staged;  // root: the folder of the game, on a Mac the app itself. staged: "new" or "old" when this is the program in there
   bool looked = false, fresh = false;
+#ifdef _WIN32
+  void *held = nullptr;
+  bool hold() { return held || (held = winHold(root.c_str())); }
+  void release() {
+    if (held) winRelease(held), held = nullptr;
+  }
+#else
+  int held = 0;  // a lock on the folder itself; gone with the program
+  bool hold() {
+    if (held) return true;
+    const int f = ::open(root.c_str(), O_RDONLY | O_CLOEXEC);
+    if (f <= 0 || flock(f, LOCK_EX | LOCK_NB)) return f > 0 && ::close(f), false;
+    return held = f, true;
+  }
+  void release() {
+    if (held) ::close(held), held = 0;
+  }
+#endif
+  void wipe() {  // clear(), but not under the hands of another copy
+    if (hold()) clear(), release();
+  }
   Fetch line;  // last, so that its thread ends before the rest is gone
 
+  void begin() {
+    std::string s;
+#ifdef UPDATE_APP
+    if (Shelf::read(U + "/ready", s)) {  // the new one changed places with the old, or it did not come to that
+      if (s != GAME_VERSION) return clear();
+      if (!Shelf::move(U + "/new", U + "/old") || !Shelf::move(U + "/ready", U + "/done")) return clear();
+    }
+#else
+    if (!staged.empty()) {
+      if (Shelf::read(U + "/ready", s) && s == staged) install();
+      return root.clear();  // somebody opened that folder and plays from there
+    }
+    if (Shelf::read(U + "/ready", s)) {
+      if (s == "new" || s == "old") hand(s);  // comes back only when that one does not start
+      return giveUp(s);
+    }
+#endif
+    if (!Shelf::read(U + "/done", s) || s != GAME_VERSION) return clear();  // what a cut load left, or the player has put another one there
+    if (size("begun") < 2 || !old()) return tick("begun"), fresh = true, void();
+    // twice it has not come as far as the title: the old one again
+    Shelf::note(U + "/bad", GAME_VERSION);
+#ifdef UPDATE_APP
+    if (swap(U + "/old/" + app(U + "/old"))) start();
+    clear();
+#else
+    Shelf::drop(U + "/new"), Shelf::drop(U + "/put");
+    if (mkdir((U + "/put").c_str(), 0755)) return;
+    for (auto &f : Shelf::list(U + "/old"))
+      if (Shelf::kind(U + "/old/" + f) == 1 && !Shelf::copy(U + "/old/" + f, U + "/put/" + f)) return;
+    if (!Shelf::note(U + "/ready", "old")) return;
+    Shelf::drop(U + "/done");
+    hand("old");
+#endif
+  }
   bool locate() {
-#ifdef __APPLE__
+#ifdef UPDATE_APP
     char b[4096], r[PATH_MAX];
     uint32_t n = sizeof b;
     if (_NSGetExecutablePath(b, &n) || !realpath(b, r)) return false;
@@ -527,14 +566,15 @@ struct Update {
 #endif
     return true;
   }
-  std::string hindrance() const {
+  std::string hindrance() {
     if (root.find("/AppTranslocation/") != std::string::npos) return "The Mac runs the game from a hidden place, where it cannot be replaced. Close it, move Forest City into the Applications folder, start it there and look here again.";
     const std::string by = "The game may not change the folder it is in. The new version is on the website.";
     if (!root.compare(0, 5, "/usr/") || !root.compare(0, 9, "/Volumes/")) return by;
+    if (!hold()) return "";
     mkdir(U.c_str(), 0755);
     Shelf::drop(U + "/try");
     const bool ok = Shelf::write(U + "/try", "");
-    clear();
+    clear(), release();
     return ok ? "" : by;
   }
   void clear() const {  // all but the note about a version that did not start. "ready" and "done" first: half a folder must not look like a whole one
@@ -551,7 +591,7 @@ struct Update {
   void tick(const char *n) const {
     if (FILE *f = fopen((U + "/" + n).c_str(), "ab")) fputc('.', f), fclose(f);
   }
-#ifdef __APPLE__
+#ifdef UPDATE_APP
   static std::string app(const std::string &in) {
     for (auto &f : Shelf::list(in))
       if (f.size() > 4 && !f.compare(f.size() - 4, 4, ".app") && Shelf::kind(in + "/" + f + "/Contents/MacOS/" + EXE) == 1) return f;
@@ -572,9 +612,10 @@ struct Update {
     execl(exe.c_str(), exe.c_str(), (char *)nullptr);
 #endif
   }
-  void hand(const std::string &which) const {  // to the program in that folder. A count, for one that cannot even be started
+  void hand(const std::string &which) {  // to the program in that folder. A count, for one that cannot even be started
     if (size("tries") > 2) return;
     tick("tries");
+    release();
     start(U + "/" + which + "/" + EXE);
   }
   void giveUp(const std::string &which) {
@@ -589,9 +630,9 @@ struct Update {
     for (auto &f : Shelf::list(aside)) {
       if (in || Shelf::kind(aside + "/" + f) != 2) continue;
       if (Shelf::kind(root + "/" + f)) Shelf::move(root + "/" + f, U + "/" + which + "/" + f);
-      Shelf::move(aside + "/" + f, root + "/" + f);
+      if (!Shelf::move(aside + "/" + f, root + "/" + f)) return;  // it is the only one there is: kept, for the next start
     }
-    if (which == "new" && !v.empty()) Shelf::note(U + "/bad", v);
+    if (which == "new" && !v.empty() && !Shelf::kind(U + "/ran")) Shelf::note(U + "/bad", v);  // when it ran, a file was only held by something else
     clear();
   }
   // Runs in new/ or old/. Every step may be the last one before the light goes out, and be done again.
@@ -606,8 +647,11 @@ struct Update {
       else usleep(100000);
     }
 #endif
-    if (!ok) Shelf::drop(U + "/ready"), start(root + "/" + EXE), exit(1);  // a second one runs. Nothing has been touched yet
+    if (!ok) Shelf::drop(U + "/ready"), release(), start(root + "/" + EXE), exit(1);  // a second one runs. Nothing has been touched yet
     mkdir(aside.c_str(), 0755);
+    if (!Shelf::kind(U + "/ran")) tick("ran");
+    for (auto &f : Shelf::list(from))  // what is missing in put/ is in already, or a virus scanner has taken it
+      if (Shelf::kind(from + "/" + f) == 1 && !Shelf::kind(U + "/put/" + f) && !Shelf::same(from + "/" + f, root + "/" + f)) ok &= Shelf::copy(from + "/" + f, U + "/put/" + f);
     step("install");
     for (auto &f : Shelf::list(from)) {
       if (Shelf::kind(from + "/" + f) != 2) continue;
@@ -618,20 +662,29 @@ struct Update {
     auto files = Shelf::list(U + "/put");
     std::stable_partition(files.begin(), files.end(), [](const std::string &f) { return f != EXE; });
     for (auto &f : files) ok = ok && Shelf::move(U + "/put/" + f, root + "/" + f), step("install");
-    if (!ok) start(root + "/" + EXE), exit(1);  // it sends me here again, three times at most
+    for (auto &f : Shelf::list(from))
+      if (Shelf::kind(from + "/" + f) == 1) ok = ok && Shelf::same(from + "/" + f, root + "/" + f);
+    if (!ok) release(), start(root + "/" + EXE), exit(1);  // it sends me here again, three times at most
     Shelf::settle();
     step("install");
     Shelf::drop(U + "/tries");
     if (staged == "new") Shelf::note(U + "/done", GAME_VERSION), step("install");
     Shelf::drop(U + "/ready");
     step("install");
+    release();
     start(root + "/" + EXE);
     exit(1);
+  }
+#endif
+#ifndef _WIN32
+  bool runs(const std::string &exe) const {  // Windows finds out by starting it to put itself in, see hand()
+    return Tool::wait(Tool::run({exe}, -1, -1, "", {"GRIDLOCK_HELLO=" + version}), 60);
   }
 #endif
   // The thread: null when all is ready, else what to tell him.
   const char *fetch() {
     static const char *const FULL = "There is not enough room on this computer for the new version, or its folder cannot be written to. Nothing has changed.";
+    static const char *const CANNOT = "The new version does not run on this computer. Nothing has changed.";
     std::string z;
     if (!line.load(url, 400u << 20, z)) return "The new version could not be loaded. Nothing has changed.";
     phase = OPENING;
@@ -643,17 +696,14 @@ struct Update {
     Unpack u;
     u.to = U + "/new";
     u.stop = [this] { return line.stopped(); };
-#ifdef __linux__
-    const bool ok = u.tar(z);
-#else
-    const bool ok = u.zip(z);
-#endif
+    const bool ok = strstr(PACK, ".zip") ? u.zip(z) : u.tar(z);
     if (!ok) return u.full ? FULL : "The new version could not be unpacked. Nothing has changed.";
     std::string().swap(z);
     step("fetch");
-#ifdef __APPLE__
+#ifdef UPDATE_APP
     const std::string a = app(U + "/new");
     if (a.empty()) return "The new version could not be unpacked. Nothing has changed.";
+    if (!runs(U + "/new/" + a + "/Contents/MacOS/" + EXE)) return CANNOT;
     if (!Shelf::note(U + "/ready", version)) return FULL;
     Shelf::settle();
     step("fetch");
@@ -661,6 +711,9 @@ struct Update {
     step("fetch");
 #else
     if (Shelf::kind(U + "/new/" + EXE) != 1 || Shelf::kind(U + "/new/cities") != 2) return "The new version could not be unpacked. Nothing has changed.";
+#ifndef _WIN32
+    if (!runs(U + "/new/" + EXE)) return CANNOT;
+#endif
     if (mkdir((U + "/put").c_str(), 0755) || mkdir((U + "/old").c_str(), 0755)) return FULL;
     for (auto &f : Shelf::list(U + "/new"))
       if (Shelf::kind(U + "/new/" + f) == 1 && !Shelf::copy(U + "/new/" + f, U + "/put/" + f)) return FULL;

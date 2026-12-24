@@ -92,6 +92,9 @@ Re-check with `git fetch` before relying on these figures.
   `uv run tools/city_bake.py <name>` (needs `uv`). Raw downloads go in the
   ignored `citydata/`.
 
+- Updates: `scripts/README.md`. A release is offered to players only once
+  `updates/stable.json` on `main` says so.
+
 ## Verification limits
 
 - There is no automated test suite. A successful build only shows that the code

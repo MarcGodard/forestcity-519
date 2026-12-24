@@ -108,6 +108,8 @@ The code of Forest City is under the [MIT licence](LICENSE), © 2026 Marc Godard
 
 It grew out of [GRIDLOCK '02](https://github.com/OminousIndustries/gridlock-02) by Bijan Bowen, who [gave it to the public domain](https://github.com/OminousIndustries/gridlock-02/blob/main/LICENSE). His part stays there. Thank you, Bijan.
 
+The check of update signatures uses [TweetNaCl](https://tweetnacl.cr.yp.to) by Daniel J. Bernstein and others and [BLAKE2b](https://github.com/mjosaarinen/blake2_mjosref) by Markku-Juhani O. Saarinen, both in the public domain.
+
 Not covered by the MIT licence:
 
 - **City files** (`cities/`) hold OpenStreetMap data under the [Open Database License](https://www.openstreetmap.org/copyright), with open data of other sources named above and in `tools/cities/`. Keep the credit when you pass them on, and the City of London's Terms of Use with them.

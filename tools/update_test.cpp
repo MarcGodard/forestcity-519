@@ -4,6 +4,19 @@
 #define UPDATE_KEY testKey().c_str()
 #include <string>
 static std::string testKey();
+#if defined(UPDATE_APP) && defined(__linux__)  // the way of a Mac, tried on Linux: the same exchange of two folders under its other name
+#include <fcntl.h>
+#include <limits.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <unistd.h>
+#define RENAME_SWAP RENAME_EXCHANGE
+static int renamex_np(const char *a, const char *b, unsigned f) { return renameat2(AT_FDCWD, a, AT_FDCWD, b, f); }
+static int _NSGetExecutablePath(char *b, uint32_t *n) {
+  const ssize_t k = readlink("/proc/self/exe", b, *n - 1);
+  return k > 0 ? b[k] = 0 : -1;
+}
+#endif
 #include "../gridlock.cpp"
 static const std::string SEED(32, '\7'), ID = "forestci";
 static std::string secret(std::string *pub = nullptr) {  // as crypto_sign_keypair, from the seed
@@ -51,6 +64,12 @@ int main(int argc, char **argv) {
     u.to = argv[3], u.stop = [] { return false; };
     Shelf::read(argv[2], z);
     return printf("%s\n", (std::string(argv[2]).find(".zip") != std::string::npos ? u.zip(z) : u.tar(z)) ? "unpacked" : "refused"), 0;
+  }
+  if (argc == 3 && !strcmp(argv[1], "load")) {  // address: over the real line
+    static Fetch f;
+    f.start([&] { const bool ok = f.load(argv[2], 50 << 20, z); printf(ok ? "loaded %zu\n" : "nothing\n", z.size()); });
+    while (f.state == Wire::CALLING) usleep(10000);
+    return printf("%s\n", f.why.c_str()), 0;
   }
   update.first();
   say("running " GAME_VERSION);
