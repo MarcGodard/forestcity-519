@@ -733,6 +733,7 @@ struct Hud {
     if (!s.empty() && isdigit((unsigned char)s[0]) && s.find("ST") != std::string::npos) s = (p.x < avX(A5) ? "W " : "E ") + s;
     return s;
   }
+  float gps = 0;  // room the next turn takes over the round map, see gps.h
   void place(const Snap &s, float dt) {
     askT -= dt;
     if (askT <= 0) {
@@ -754,7 +755,7 @@ struct Hud {
     }
     distT += dt;
     streetT += dt;
-    float y = ink.H - 28 - 168 - 26;
+    float y = ink.H - 28 - 168 - 26 - gps;
     float a = sat(distT * 3) * sat((5.2f - distT) * 1.5f), b = sat(streetT * 4) * sat((4 - streetT) * 1.8f);
     if (b > .01f && !street.empty()) {
       Ink::Dim d(ink, b);

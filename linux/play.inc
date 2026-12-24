@@ -1257,7 +1257,7 @@ struct Take {
     } else if (c.what == "gigtry") tryGigs((int)n[0]);
     else if (c.what == "gigrow") {
       std::map<std::string, int> k;
-      float pay = 0, way = 0;
+      float pay = 0, way = 0, secs = 0;
       gEnv.hour = n[0];
       for (int i = 0; i < 40; i++) {
         gigs.find = Gigs::Find();
@@ -1265,13 +1265,54 @@ struct Take {
           if (gigs.job_.valid()) gigs.job_.wait();
         if (gigs.offer.empty()) continue;
         const auto &o = gigs.offer[0];
-        k[std::to_string(o.from.kind) + ">" + std::to_string(o.to.kind)]++, pay += o.pay, way += o.way;
+        k[std::to_string(o.from.kind) + ">" + std::to_string(o.to.kind)]++, pay += o.pay, way += o.way, secs += 12 + gigs.eta(gigs.near_) + gigs.eta(o.way) + (gigs.as == Gigs::DRIVER ? 18 : 50);
         if (i < 6) fprintf(stderr, "  %s, %s: %s > %s, %.1f km, $%ld, fetch %.0f m\n", o.who.c_str(), o.what.c_str(), o.from.name.c_str(), o.to.name.c_str(), o.way / 1000, o.pay, gigs.near_);
       }
       gigs.offer.clear();
       std::string s;
       for (auto &q : k) s += " " + q.first + ":" + std::to_string(q.second);
-      fprintf(stderr, "gigrow as %d by %d at %.1f: $%.1f, %.2f km each;%s\n", gigs.as, gigs.means(), n[0], pay / 40, way / 40000, s.c_str());
+      fprintf(stderr, "gigrow as %d by %d at %.1f: $%.0f, %.2f km each, $%.1f a minute, $%.1f with tips at 5 stars;%s\n", gigs.as, gigs.means(), n[0], pay / 40, way / 40000, pay / secs * 60, pay * 1.238f / secs * 60, s.c_str());
+    } else if (c.what == "gpsread") {  // the turns to x, z as the dash would say them, and how many of 200 ways to anywhere say something odd
+      for (auto &q : Gps::plan(hero.p, {n[0], gTown.lift(n[0], n[1]), n[1]}, Chart::facing()).turn) fprintf(stderr, "  at %.0f m: %s %s (%.0f degrees)\n", q.at, (const char *[]){"on", "keep left", "keep right", "left", "right", "roundabout", "turn round"}[q.way], Gps::call(q.onto).c_str(), q.ang * 57.3f);
+      Rng q{9};
+      int ways = 0, turns = 0, none = 0, round = 0, back = 0, close = 0;
+      float km = 0;
+      double t0 = now();
+      for (int i = 0; i < 200; i++) {
+        const Lane &a = gMap.lane[q.i((int)gMap.lane.size())], &b = gMap.lane[q.i((int)gMap.lane.size())];
+        const auto r = Gps::plan(a.p[0], b.p[0], norm(flat(a.p[1] - a.p[0])));
+        if (r.way.size() < 3) continue;
+        ways++, km += r.d.back() / 1000, turns += (int)r.turn.size();
+        float last = -99;
+        for (auto &e : r.turn) none += e.onto.empty(), round += e.way == Gps::ROUND, back += e.way == Gps::BACK, close += e.at - last < 12, last = e.at;
+      }
+      fprintf(stderr, "gpsread: %d ways, %.0f km, %d turns, %d into streets without a name, %d roundabouts, %d turning round, %d within 12 m of the last, %.1f ms each\n", ways, km, turns, none, round, back, close, (now() - t0) * 1000 / 200);
+    } else if (c.what == "beside") {  // beside another player, n[0] m to his right and n[1] ahead, looking at him
+      for (auto &q : net.guest) {
+        if (!q.second.here) continue;
+        const vec3 g = q.second.now.p, f = yawDir(q.second.now.yaw), p = g + vec3{-f.z, 0, f.x} * n[0] + f * n[1];
+        ::W.stream(p, {0, 0, 0}, true);
+        player.toFoot(Player::freeNear(onLand(p + vec3{0, 1, 0}), p.y + 2), atan2f(g.z - p.z, g.x - p.x));
+        mcam.yaw = cam.yaw = hero.yaw;
+        break;
+      }
+    } else if (c.what == "taxirow") {  // the same for the shift in a cab, by its own rules: a fare 45 to 125 m off, a goal 260 to 800 m off
+      Rng q{5};
+      float pay[3] = {}, secs = 0;
+      int n_ = 0;
+      const vec3 c0 = hero.p;
+      for (int i = 0; i < 4000 && n_ < 60; i++) {
+        const Lane &l = gMap.lane[q.i((int)gMap.lane.size())];
+        const vec3 to = l.p[l.p.size() / 2];
+        const float d = len(flat(to - c0));
+        if (l.link || l.len < 40 || d < 260 || d > 800) continue;
+        const float w = Gigs::length(gMap.route(c0, to));
+        if (w <= 0) continue;
+        const float limit = std::max(d * 1.25f, w) / 7 + 40, go = w / 8.5f + 6;
+        n_++, secs += go + 3 + 85 * 1.6f / 8.5f + 12;
+        for (int k = 0; k < 3; k++) pay[k] += (8 + d * .045f) * (1 + .15f * (k == 0 ? 1 : k == 1 ? 4 : 10)) + std::max(0.f, limit - go) * .6f;
+      }
+      fprintf(stderr, "taxirow: %d fares, %.0f s each, $ a minute: first %.1f, fourth in a row %.1f, tenth %.1f\n", n_, secs / n_, pay[0] / secs * 60, pay[1] / secs * 60, pay[2] / secs * 60);
     } else if (c.what == "raze") {  // as if shelled until nothing more falls: every building within n[0] m
       int fell = 0, stay = 0;
       std::set<int> ids;
@@ -1369,28 +1410,48 @@ struct Take {
           mcam.yaw = atan2f(d.z, d.x);
         } else if (c.what == "giglog") {
           if (i % std::max(1, (int)(c.n[0] * 60)) == 0) {
-            fprintf(stderr, "gig t %.1f hp %.3f/%.3f soft %.1f as %d job %d phone %d offer %zu find %d/%d job %zu aboard %d clock %.0f stars %.2f rating %.2f trips %d+%d $%ld cash %ld act %d heat %.1f karma %.1f task %s", t, hero.veh >= 0 ? cars.v[hero.veh].health : 0, gigs.hp, gigs.soft, gigs.as, missions.cur == Missions::GIG, (int)gigs.row.size(), gigs.offer.size(), gigs.find.step, gigs.find.tries, gigs.job.size(), gigs.aboard, gigs.clock,
+            fprintf(stderr, "gig t %.1f at %.0f %.0f hp %.3f/%.3f soft %.1f as %d job %d phone %d offer %zu find %d/%d job %zu aboard %d clock %.0f stars %.2f rating %.2f trips %d+%d $%ld cash %ld act %d heat %.1f karma %.1f task %s", t, hero.p.x, hero.p.z, hero.veh >= 0 ? cars.v[hero.veh].health : 0, gigs.hp, gigs.soft, gigs.as, missions.cur == Missions::GIG, (int)gigs.row.size(), gigs.offer.size(), gigs.find.step, gigs.find.tries, gigs.job.size(), gigs.aboard, gigs.clock,
                     gigs.stars, gigs.rating, gigs.rides, gigs.drops, gigs.earned, hero.cash, missions.act[0].on, hero.heat, karma.v, gDash.task.c_str());
             for (auto &o : gigs.job) fprintf(stderr, " [%s $%ld heat %.2f shape %.2f done %d]", o.what.c_str(), o.pay, o.heat, o.shape, o.done);
             for (auto &o : gigs.offer) fprintf(stderr, " (%s: %s > %s $%ld %.0f m)", o.who.c_str(), o.from.name.c_str(), o.to.name.c_str(), o.pay, o.way);
-            fprintf(stderr, " tip %s big %s line %s\n", gDash.tipT > 0 ? gDash.tip.c_str() : "", gDash.big.empty() ? "" : (gDash.big.front().a + ", " + gDash.big.front().b).c_str(), gDash.line.empty() ? "" : gDash.line.front().text.c_str());
+            fprintf(stderr, " gps %s at %zu of %zu tip %s big %s line %s\n", [] {
+              std::string s;
+              for (auto &q : chart.route.turn) s += fmt(" %.0f:%d:%.2f:%s", q.at, q.way, q.ang, q.onto.c_str());
+              return s;
+            }().c_str(), chart.wayAt, chart.way.size(), gDash.tipT > 0 ? gDash.tip.c_str() : "", gDash.big.empty() ? "" : (gDash.big.front().a + ", " + gDash.big.front().b).c_str(), gDash.line.empty() ? "" : gDash.line.front().text.c_str());
           }
         } else if (c.what == "gigrun") {
-          if (hero.veh < 0 || !gDash.goalOn || missions.cur != Missions::GIG) continue;
+          if (hero.veh < 0 || !gDash.goalOn) continue;
           Vehicle &v = cars.v[hero.veh];
           static std::vector<vec3> w;
           static vec3 to;
           static size_t k = 0;
           const vec3 end = gigs.job.empty() ? gDash.goal : gigs.aboard ? gigs.job[gigs.job.size() > 1 && gigs.job[0].done].to.road : gigs.job[0].from.road;
           if (len(end - to) > 1 || w.empty() || !c.done) w = gMap.route(v.p, end, v.fwd()), to = end, k = 1;
-          const float left = len(flat(end - v.p)), hand = c.n[1] > 0 ? 9 + len(v.v) * .5f : 3;
+          const float left = len(flat(end - v.p)), hand = c.n[1] > 0 ? 5 + len(v.v) * .42f : 3;
           while (k + 1 < w.size() && len(flat(w[k] - v.p)) < hand) k++;
           if (k >= w.size()) continue;
           const float top = std::min(c.n[0], sqrtf(std::max(0.f, 2 * 3.f * (left - 3))));
           const vec3 d = norm(flat(w[k] - v.p) + vec3{1e-4f, 0, 0});
           if (c.n[1] > 0) {
             const vec3 f = norm(flat(v.fwd()));
-            const float off = f.x * d.z - f.z * d.x, slow = std::min(top, 5 + 9 * std::max(0.f, dot(f, d) - .55f) / .45f * 2);
+            const float off = f.x * d.z - f.z * d.x, slow = [&] {
+              float o = top, run = 0;
+              vec3 was_ = f;
+              for (size_t i = k; i + 1 < w.size() && run < 10 + len(v.v) * 2.4f; i++) {  // what lies ahead: bends, a red light, somebody else
+                const vec3 e = flat(w[i + 1] - w[i]);
+                if (len(e) < .2f) continue;
+                run += len(e);
+                const float g = 1 - dot(was_, norm(e));
+                if (g > .12f) o = std::min(o, sqrtf((g > .5f ? 21.f : 42.f) + 2 * 2.6f * std::max(0.f, run - 6)));
+              }
+              float s;
+              const int l = gMap.nearest(v.p, &s, f, false, 6);
+              if (const Lane *q = l >= 0 ? &gMap.lane[l] : nullptr; q && q->n1 >= 0 && gMap.node[q->n1].signal && gMap.light(q->n1, q->phase, gTime) != SG_GREEN && q->len - s < 45) o = std::min(o, sqrtf(2 * 2.6f * std::max(0.f, q->len - s - 3.5f)));
+              for (auto &e : cars.v)
+                if (const vec3 r = flat(e.p - v.p); e.on && e.id != v.id && dot(r, f) > 0 && dot(r, f) < 32 && fabsf(f.x * r.z - f.z * r.x) < 2.1f) o = std::min(o, std::max(0.f, dot(e.v, f)) + sqrtf(2 * 2.4f * std::max(0.f, dot(r, f) - v.s().half.x - e.s().half.x - 2.5f)));
+              return o;
+            }();
             want[K_RIGHT] = off > .05f + (i % 6) * .03f, want[K_LEFT] = off < -.05f - (i % 6) * .03f;
             want[K_UP] = dot(v.v, f) < slow, want[K_DOWN] = dot(v.v, f) > slow + 1.2f || (left < 6 && dot(v.v, f) > .4f);
           } else if (top > .5f) {

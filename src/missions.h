@@ -171,6 +171,11 @@ struct CastMember {
     p = to = home = onLand(at);
     yaw = face = y;
   }
+  void step_out(vec3 at, float y) {  // the same who got in
+    const Look l = look;
+    put(who, at, y);
+    look = l;
+  }
   void walk(vec3 q, float v = 1.7f, bool gone = false) {
     to = q;
     pace = v;
@@ -800,6 +805,7 @@ struct Missions {
     return i;
   }  // one of Lott's Boot Boys, on guard until roused
   void clean() {
+    fareOut();
     police.callOff();
     goons.clear();
     for (auto &s : car) {
@@ -2452,6 +2458,7 @@ void Missions::taxi(float dt) {
       a.walk(c->at({-.4f, 0, c->local(a.p).z > 0 ? 1.5f : -1.5f}), 2.4f);
       if (d < 2.6f) {
         a.on = false;
+        fareIn(c->gen, a.look, true);
         snd.play(SX_DOOR);
         next();
       }
@@ -2493,7 +2500,8 @@ void Missions::taxi(float dt) {
     }
     if (num[0] <= 0) {
       gDash.talk("FARE", gTown.on ? "Sorry, I'll just hop out here and walk. You did your best." : "I could have WALKED. I'm getting out. Here's nothing.");
-      a.put(C_FARE, hero.p + c->right() * 2 + vec3{0, .4f, 0}, c->yaw(), 1);
+      fareOut();
+      a.step_out(hero.p + c->right() * 2 + vec3{0, .4f, 0}, c->yaw());
       a.walk(a.p + c->right() * 14, 1.6f, true);
       streak = 0;
       next(2);
@@ -2505,7 +2513,8 @@ void Missions::taxi(float dt) {
       shift += d;
       karma.add(1, "Honest work");
       places.pay(d, streak > 1 ? fmt("%d fares in a row", streak).c_str() : "Keep the change");
-      a.put(C_FARE, hero.p + c->right() * 2.1f + vec3{0, .4f, 0}, c->yaw(), r.next());
+      fareOut();
+      a.step_out(hero.p + c->right() * 2.1f + vec3{0, .4f, 0}, c->yaw());
       a.walk(a.p + c->right() * 16, 1.6f, true);
       snd.play(SX_DOOR);
       next(2);
