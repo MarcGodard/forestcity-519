@@ -497,6 +497,7 @@ struct Wildlife {
     vec3 p;
     float yaw;
     int kind;
+    mat4 X;
   };
   std::vector<Lit> lit;
   int litVer = -1;
@@ -506,23 +507,23 @@ struct Wildlife {
     return c[h];
   }
   template <class F>
-  static void along(int kind, float step, F &&f) {  // f(place, on the trunk): round it, then out along eight branches, for a tree of this kind
-    const int k = kind < 11 ? PR_YARD + kind : PR_TREE_A + kind - 11;
-    const float H = kind < 11 ? PROPS[k].h : 7.5f, t = kind < 11 ? PROPS[k].r : .13f, top = H * (kind < 11 ? .46f : .5f), w = H * (kind < 11 ? .30f : .22f);
-    const float pitch = .30f, once = sqrtf((TAU * (t + .04f)) * (TAU * (t + .04f)) + pitch * pitch);
-    for (float s = 0; s < top / pitch * once; s += step) {
-      const float a = s / once * TAU, y = .25f + s / once * pitch;
-      if (y > top) break;
-      const float R = lerp(t, t * .7f, y / top) + .035f;
-      f(vec3{cosf(a) * R, y, sinf(a) * R}, true);
-    }
-    Rng r(kind * 7 + 3);
-    for (int b = 0; b < 8; b++) {
-      const float a = b * TAU / 8 + r.r(-.3f, .3f), y0 = lerp(top * .8f, top * 1.02f, r.f()), rise = H * r.r(.12f, .36f), L = sqrtf(w * w + rise * rise);
-      for (float s = .2f; s < L; s += step * 1.25f) {
-        const float u = s / L, R = t + w * u;
-        f(vec3{cosf(a + u * .25f) * R, y0 + rise * u + .16f * sinf(u * 9), sinf(a + u * .25f) * R}, false);
+  static void along(int kind, float step, F &&f) {  // f(place, on the trunk): round it, then out along its nine thickest limbs, for a tree of this kind
+    const auto &bone = W.proto[kind < 11 ? PR_YARD + kind : PR_TREE_A + kind - 11].bone;
+    const float pitch = .30f;
+    for (size_t b = 0, out = 0; b < bone.size() && out < 9; b++) {
+      const auto &o = bone[b];
+      float s = 0, next = b ? .2f : .55f;  // the trunk starts below the ground
+      for (size_t i = 0; i + 1 < o.p.size(); i++) {
+        const vec3 d = o.p[i + 1] - o.p[i], e = norm(d), u = norm(cross(e, vec3{0, .02f, 1})), w = cross(u, e);
+        const float L = len(d);
+        for (; next < s + L; ) {
+          const float k = (next - s) / L, R = lerp(o.r[i], o.r[i + 1], k) + .035f, a = next / pitch * TAU;
+          f(o.p[i] + d * k + (u * cosf(a) + w * sinf(a)) * R, !b);
+          next += b ? step * 1.25f : step * pitch / sqrtf(TAU * R * TAU * R + pitch * pitch);
+        }
+        s += L;
       }
+      out += b > 0;
     }
   }
   static unsigned second(int h, int kind) { return hue(h ? 0 : 3 - kind % 3); }  // of the branches
@@ -548,7 +549,7 @@ struct Wildlife {
         if (t->state == Tile::LIVE)
           for (int i = t->prop0; i < t->prop0 + t->nprop; i++) {
             const Prop &o = W.props[i];
-            if (!o.broken && kindOf(o.kind) >= 0 && park(o.p, 2) && ((int)floorf(o.p.x * 5) + (int)floorf(o.p.z * 7)) % 3 == 0) lit.push_back({o.p, o.yaw, kindOf(o.kind)});
+            if (!o.broken && kindOf(o.kind) >= 0 && park(o.p, 2) && ((int)floorf(o.p.x * 5) + (int)floorf(o.p.z * 7)) % 3 == 0) lit.push_back({o.p, o.yaw, kindOf(o.kind), Kit::stand(o)});
           }
     }
     float bd[6];
@@ -557,7 +558,7 @@ struct Wildlife {
       const Lit &l = lit[i];
       const float d = len(l.p - eye);
       if (d > 500) continue;
-      const mat4 X = mAt(l.p, l.yaw);
+      const mat4 &X = l.X;
       const int h = hueOf(l);
       if (d < 20)
         R.inst(strings(l.kind, h), X);

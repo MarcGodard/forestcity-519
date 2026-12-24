@@ -264,6 +264,7 @@ struct Prop {
   int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0;
   uint32_t tag = 0;  // what is written on this one, see Kit::tagged(); it falls with it
   int own = -1;      // mesh of that, in World::own
+  vec2 size{1, 1};   // trees: stretched so much across and up, see Kit::stand()
 };
 struct PropDef {
   const char *name;
@@ -486,6 +487,7 @@ struct Kit {
     props.push_back(q);
   }
 
+#include "kit_trees.inc"
 #include "kit_props.inc"
 #include "kit_vehicles.inc"
 #include "kit_buildings.inc"

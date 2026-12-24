@@ -17,10 +17,11 @@ struct Tile {
   std::atomic<int> again{EMPTY};  // rm, rg: the look of a loaded tile after damage to a building, on its way
   bool stale = false, staleFar = false;
   // The lawn trees and fences of one 64 m square in one mesh. Hundreds of them as things of their own cost milliseconds, most of it in the shadow maps; so they stand
-  // here, and a square is made anew when something in it is felled.
+  // here, and what is felled is wiped out of its square.
   struct Wood {
     GpuMesh m;
     Cooked c;
+    std::vector<std::array<int, 3>> at;  // of each thing in it: its place among the props of the tile, first corner, how many
   } wood[16];
   GpuMesh bank;  // ploughed snow, made when first wanted
   int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0, prop0 = 0, nprop = 0;
@@ -283,34 +284,99 @@ struct World {
   static bool inWood(int kind) { return (kind >= PR_YARD && kind <= PR_BIG_END) || (kind >= PR_FENCE && kind <= PR_FENCE_END) || (kind >= PR_SPRUCE && kind <= PR_CEDAR); }
   std::vector<int> felled;  // since the last picture
   static int woodAt(const Tile &t, vec3 p) { return std::max(0, std::min(3, (int)((p.x - t.x0) / 64))) + 4 * std::max(0, std::min(3, (int)((p.z - t.z0) / 64))); }
-  Cooked woodMesh(const Tile &t, const Prop *q, int n, int c) const {
+  // What a bough must not grow into: walls, wires, and the room buses need over a road.
+  struct InWay {
+    std::vector<const TownHouse *> house;
+    struct Wire {
+      vec2 a, b;
+      float top;
+    };
+    std::vector<Wire> wire;
+    InWay(const Tile &t, vec2 lo, vec2 hi) {
+      const float M = 9;
+      for (int j = std::max(0, t.b - 1); j <= std::min(gTown.nz - 1, t.b + 1); j++)
+        for (int i = std::max(0, t.a - 1); i <= std::min(gTown.nx - 1, t.a + 1); i++) {
+          const TownTile &o = gTown.get(i, j);
+          const auto off = [&](vec2 p, vec2 q) { return p.x > hi.x + M || p.y > hi.y + M || q.x < lo.x - M || q.y < lo.y - M; };
+          for (auto &h : o.house) {
+            vec2 p{1e9f, 1e9f}, q{-1e9f, -1e9f};
+            for (vec2 v : h.p) p = {std::min(p.x, v.x), std::min(p.y, v.y)}, q = {std::max(q.x, v.x), std::max(q.y, v.y)};
+            if (!off(p, q)) house.push_back(&h);
+          }
+          for (auto &w : o.wire)
+            if (!off({std::min(w.x, w.z), std::min(w.y, w.w)}, {std::max(w.x, w.z), std::max(w.y, w.w)})) wire.push_back({{w.x, w.y}, {w.z, w.w}, Kit::mainPole({w.x, w.y}) ? 13.f : 11.3f});
+        }
+    }
+    static float off(vec2 p, vec2 a, vec2 b) {
+      const vec2 e = b - a, w = p - a;
+      return len(w - e * clampf(dot(w, e) / std::max(.01f, dot(e, e)), 0, 1));
+    }
+    bool operator()(vec3 p, float foot, bool leaves) const {  // foot: of the tree
+      const vec2 q{p.x, p.z};
+      if (leaves && p.y < foot + 4.6f && Town::low(gTown.at(p.x, p.z))) return true;
+      for (const TownHouse *h : house) {
+        if (p.y > h->base + h->H + (h->kind == TB_HOUSE ? 2.2f : .8f) || p.y < h->base + h->y0 - 1) continue;
+        bool in = false;
+        float d = 1e9f;
+        for (size_t i = 0, n = h->p.size(); i < n; i++) {
+          const vec2 a = h->p[i], b = h->p[(i + 1) % n];
+          if ((a.y > q.y) != (b.y > q.y) && q.x < a.x + (b.x - a.x) * (q.y - a.y) / (b.y - a.y)) in = !in;
+          d = std::min(d, off(q, a, b));
+        }
+        if (in || d < .75f) return true;
+      }
+      for (auto &w : wire)
+        if (p.y > foot + 5.9f && p.y < foot + w.top && off(q, w.a, w.b) < 1.2f) return true;
+      return false;
+    }
+  };
+  Cooked woodMesh(const Tile &t, const Prop *q, int n, int c, std::vector<std::array<int, 3>> &at) const {
     Mesh m;
-    for (; n > 0; n--, q++) {
+    at.clear();
+    const vec2 lo{t.x0 + 64.f * (c & 3), t.z0 + 64.f * (c >> 2)};
+    const InWay stop(t, lo, lo + vec2{64, 64});
+    std::vector<uint8_t> gone;
+    for (int id = 0; id < n; id++, q++) {
       if (!inWood(q->kind) || q->broken || woodAt(t, q->p) != c) continue;
-      const Mesh &o = proto[q->kind].mesh;
-      const mat4 X = mAt(q->p, q->yaw);
+      const Kit &k = proto[q->kind];
+      const mat4 X = Kit::stand(*q);
       const uint32_t b = (uint32_t)m.v.size();
-      for (Vtx v : o.v) {
+      at.push_back({id, (int)b, (int)k.mesh.v.size()});
+      for (Vtx v : k.mesh.v) {
         v.p = xform(X, v.p);
-        v.n = xform(X, v.n) - q->p;
+        v.n = norm(xform(X, v.n) - q->p);
         m.v.push_back(v);
       }
-      for (uint32_t i : o.i) m.i.push_back(b + i);
+      uint32_t i = 0;
+      const auto copy = [&](uint32_t e) {
+        for (; i < e; i++) m.i.push_back(b + k.mesh.i[i]);
+      };
+      gone.assign(k.bough.size(), 0);
+      for (size_t j = 0; j < k.bough.size(); j++) {
+        const Kit::Bough &o = k.bough[j];
+        if (!(gone[j] = (o.on >= 0 && gone[o.on]) || stop(xform(X, o.at), q->p.y, m.v[b + k.mesh.i[o.a]].m[0] == M_LEAF))) continue;
+        copy(o.a);
+        i = o.b;
+      }
+      copy((uint32_t)k.mesh.i.size());
     }
     return cook(m, 64);
   }
   void clearFelled() {
-    if (felled.empty()) return;
-    const int i = felled.back();  // one square to a picture, with all that fell in it: a blast takes several panels
-    felled.pop_back();
-    for (auto &t : tile)
-      if (t->state == Tile::LIVE && i >= t->prop0 && i < t->prop0 + t->nprop) {
-        const int c = woodAt(*t, props[i].p);
-        felled.erase(std::remove_if(felled.begin(), felled.end(), [&](int k) { return k >= t->prop0 && k < t->prop0 + t->nprop && woodAt(*t, props[k].p) == c; }), felled.end());
-        t->wood[c].m.commit(woodMesh(*t, &props[t->prop0], t->nprop, c));
-        version++;
-        break;
-      }
+    for (int i : felled)
+      for (auto &t : tile)
+        if (t->state == Tile::LIVE && i >= t->prop0 && i < t->prop0 + t->nprop) {
+          Tile::Wood &w = t->wood[woodAt(*t, props[i].p)];
+          for (auto &o : w.at)
+            if (o[0] == i - t->prop0 && w.m.vb) {
+              const std::vector<GVtx> none(o[2], GVtx{});  // all its corners in one point: nothing of it is drawn
+              glBindBuffer(GL_ARRAY_BUFFER, w.m.vb);
+              glBufferSubData(GL_ARRAY_BUFFER, o[1] * sizeof(GVtx), none.size() * sizeof(GVtx), none.data());
+            }
+          version++;
+          break;
+        }
+    felled.clear();
   }
   static void place(const Kit &k, const Prop &q, std::vector<Solid> &so, std::vector<Rail> &ra,
                     std::vector<Emitter> *em) {  // a prototype's solids and edges, moved into place
@@ -472,7 +538,7 @@ struct World {
     k->mesh = Mesh();
     k->glass = Mesh();
     if (t.kind == TK_TOWN)
-      for (int c = 0; c < 16; c++) t.wood[c].c = woodMesh(t, k->props.data(), (int)k->props.size(), c);
+      for (int c = 0; c < 16; c++) t.wood[c].c = woodMesh(t, k->props.data(), (int)k->props.size(), c, t.wood[c].at);
     t.kit = k;
     t.state = Tile::BUILT;
   }
@@ -927,7 +993,7 @@ struct World {
         vec3 d = q.p - eye;
         float L = len(d);
         if (L > 210 || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30 && !gBehind)) continue;
-        mat4 X = mAt(q.p, q.yaw);
+        mat4 X = Kit::stand(q);
         if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X, {1, 1, 1, -1});
         if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);
         if (q.own >= 0 && L < 130)
