@@ -5,14 +5,14 @@ PKG = zlib cairo cairo-ft freetype2 fontconfig alsa x11 xi xfixes xrandr egl gl
 override CXXFLAGS += -std=c++17 -w $(shell pkg-config --cflags $(PKG))
 O = build
 BIN = forest-city
-OBJ = $(O)/gridlock.o $(O)/paint.o $(O)/sound.o $(O)/screen.o
+OBJ = $(O)/gridlock.o $(O)/paint.o $(O)/sound.o $(O)/screen.o $(O)/pad.o
 
 $(BIN): $(OBJ)
 	$(CXX) $(LDFLAGS) $(OBJ) -o $@ $(shell pkg-config --libs $(PKG)) -pthread
 NAMED := $(shell bash scripts/build-flags.sh)
 $(O)/gridlock.o: gridlock.cpp linux/port.h $(wildcard linux/*.inc) $(wildcard src/*) build/version.h | $(O)
 	$(CXX) $(CXXFLAGS) $(NAMED) -c $< -o $@
-$(O)/%.o: linux/%.cpp linux/port.h | $(O)
+$(O)/%.o: linux/%.cpp linux/port.h src/plat_pad.h | $(O)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 $(O):
 	mkdir -p $@

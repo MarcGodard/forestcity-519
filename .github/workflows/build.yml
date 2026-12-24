@@ -57,7 +57,7 @@ jobs:
           ./ut1 load https://github.com/jedisct1/minisign/releases/download/0.11/minisign-0.11.tar.gz >> ut.txt  # a real line, and sent on to another host
           python3 tools/update_test.py mac ut1 ut2 "$RUNNER_TEMP/ut" >> ut.txt 2>&1; ok=$?
           grep -q "^loaded [1-9]" ut.txt || ok=1
-          echo "::notice title=updater::$(grep -v '^ok' ut.txt | tail -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          echo "::notice title=updater::$({ grep -v '^ok' ut.txt | tail -60; grep -c '^ok' ut.txt; } | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
           exit $ok
       - name: Start it as a player would and look at it
         run: |

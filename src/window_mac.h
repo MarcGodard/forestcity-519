@@ -33,6 +33,8 @@ static double now() {
   return (double)mach_absolute_time() * tb.numer / tb.denom * 1e-9;
 }
 
+#include "pad_mac.h"
+
 struct Window {
   id app = nullptr, win = nullptr, view = nullptr, ctx = nullptr;
   Held held;
@@ -91,6 +93,7 @@ struct Window {
     static bool done = false;
     if (done) return;
     done = true;
+    platStill();
     saves.quit();  // first: the line may be slow
     account.quit();
     net.bye();
@@ -293,6 +296,7 @@ struct Window {
     if (move && grabbed) {
       in.mx += (float)msg<double>(ev, "deltaX");
       in.my += (float)msg<double>(ev, "deltaY");
+      pads.mouse((float)(fabs(msg<double>(ev, "deltaX")) + fabs(msg<double>(ev, "deltaY"))));
       return false;
     }
     if (ty == 22 && grabbed) {  // a slow notch of a mouse says .1 only, a fast one 10
@@ -363,6 +367,7 @@ struct Window {
     const double t0 = now();
     const float dt = pace.step(t0);
     place();
+    if (held.pad(dt, active())) touched = t0;
     game.frame(dt, 0, pw, ph, scale * R.scale);
     if (!R.dozing) pace.cost((float)(now() - t0) * 1000, R.gpuMs), pace.tell(!front.sharp);
     show();
@@ -389,6 +394,7 @@ struct Window {
     open();
     saves.open(Saves::folder());
     net.open(Saves::folder());
+    rims.open(Saves::folder());
     game.init([this](float k) { loading(k); });
     game.warm(0, pw, ph, scale, [this](float k) { loading(.95f + .05f * k); });
     game.in = Input();

@@ -367,6 +367,53 @@ struct Game {
     }
     net.sky();
   }
+  // ---- a pad ----
+  Pads::Where doing() const {
+    Pads::Where w;
+    w.ctx = mode == TITLE || mode == PAUSE ? front.page == Front::CHART ? Pads::CHART : Pads::MENU : mode == REPLAY ? (int)Pads::TAPE : casino.at >= 0 ? (int)Pads::CASINO : Hud::guide(hero.mode, hero.veh);
+    w.person = w.ctx == Pads::MENU && front.page == Front::PERSON;
+    if (w.ctx == Pads::BOARD) w.air = sk8.st == SK_AIR, w.loose = sk8.st != SK_GROUND || sk8.manual, w.bumper = sk8.tow >= 0 || sk8.towCan >= 0;
+    if (hero.veh < 0) return w;
+    if (w.ctx == Pads::BMX || w.ctx == Pads::MOTO) w.air = gBikes[hero.veh].mode == BM_AIR || gBikes[hero.veh].mode == BM_QUARTER, w.loose = gBikes[hero.veh].mode != BM_ROLL || gBikes[hero.veh].man;
+    w.plane = cars.v[hero.veh].kind == VK_PLANE;
+    return w;
+  }
+  // What the hands feel: the motor of a wheel, those of a pad.
+  void hands(float dt, bool here) {
+    if (!here) rims.tryT = -1;
+    const bool play = mode == PLAY && here && !hero.dead, wheel = play && hero.veh >= 0 && hero.mode == PM_CAR;
+    float pull = 0, soft = 0, slide = 0, speed = 0;
+    if (wheel) {
+      const Vehicle &c = cars.v[hero.veh];
+      speed = len(flat(c.v));
+      const float at = c.in.steer, roll = sat(speed / 4);
+      pull = -at * .12f * (1 - roll);  // standing, the rubber only twists
+      if (!sim.on || flies(c.kind) || armoured(c.kind))
+        pull -= at * .4f * roll;
+      else
+        pull += sim.pull * .85f * roll + sim.kick + sim.rough * .6f * sinf(gTime * 130) * sinf(gTime * 41);
+      soft = .12f + .2f * sat(speed / 25);
+      if (speed > 4) slide = sat((fabsf(dot(c.v, norm(cross(c.fwd(), c.up())))) / speed - .12f) * 3);
+    }
+    rims.force(tanhf(pull * 1.7f), soft, wheel, dt);  // little pulls are to be felt, great ones have an end
+    if (!pads.p.id) return;
+    const bool on = play && pads.on && rims.shake;
+    const float low = std::max(player.shake, sk8.shake) * 1.5f, high = wheel ? slide * .35f + sim.rough * .8f + fabsf(sim.kick) * .4f : 0;
+    platRumble(pads.p.id, on && low > .04f ? sat(low) : 0, on ? sat(high) : 0);
+  }
+  // Before every picture: reads the pad into in, and the keys it holds into want. True when it was touched.
+  bool feed(bool *want, float dt, bool here) {
+    bool lost = false;
+    bool touched = pads.step(in, want, dt, doing(), here, &lost);
+    if (touched) rims.on = false;
+    touched |= rims.step(in, want, dt, doing(), here, &lost, hero.veh);
+    if (rims.on) pads.on = false;
+    if (rims.saidT > 0 && mode == PLAY) gDash.hint(rims.said, rims.saidT), rims.saidT = 0;
+    hands(dt, here);
+    if (lost && mode == PLAY) mode = PAUSE, front.openPause();
+    if (pads.saidT > 0 && mode == PLAY) gDash.hint(pads.said, pads.saidT), pads.saidT = 0;
+    return touched;
+  }
   // Keys that act on the game itself. Returns false when nothing below should see this frame's presses.
   void menu(float dt) {
     auto pressed = [&](Key k) {
@@ -513,6 +560,7 @@ struct Game {
     if (mode == REPLAY || mode == PAUSE) memset(in.hit, 0, sizeof in.hit), in.wheel = 0;
     in.any = false;
     in.mx = in.my = 0;
+    pads.at = doing();  // a menu may have closed since: the hints are for what is on the screen now
     if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
     edge.stream(v.eye);
     return v;
@@ -595,8 +643,9 @@ static Game game;
 
 // ---- what the window needs besides Cocoa, kept apart so that it can be tried without one ----
 // Everything that can be held down: key codes 0-127, then shift, control and the two mouse buttons.
-enum { SRC_SHIFT = 128, SRC_CTRL, SRC_LEFT, SRC_RIGHT, SRC_N };
+enum { SRC_SHIFT = 128, SRC_CTRL, SRC_LEFT, SRC_RIGHT, SRC_PAD, SRC_N = SRC_PAD + K_COUNT };  // PAD: one for each key, pressed by a controller
 static int mapKey(int code) {
+  if (code >= SRC_PAD) return code - SRC_PAD;
   static const std::pair<int, int> k[] = {
       {13, K_UP},         {126, K_UP},        {1, K_DOWN},       {125, K_DOWN}, {0, K_LEFT},   {123, K_LEFT}, {2, K_RIGHT},  {124, K_RIGHT},
       {49, K_OLLIE},      {38, K_KICK},       {40, K_HEEL},      {37, K_SHOVE}, {32, K_TRE},   {34, K_HARD},  {31, K_IMP},   {45, K_INDY},
@@ -614,7 +663,9 @@ struct Held {
   void set(int src, bool d, Input &in) {
     if (src < 0 || src >= SRC_N || on[src] == d) return;
     on[src] = d;
+    if (d && src < SRC_PAD) pads.keys();
     const int k = mapKey(src);
+    if (d && src < SRC_PAD) rims.keys(k);
     if (d) in.any = true;
     if (k < 0) return;
     bool any = false;
@@ -622,8 +673,17 @@ struct Held {
     if (any && !in.down[k]) in.hit[k] = true;
     in.down[k] = any;
   }
+  bool pad(float dt, bool here) {
+    bool want[K_COUNT] = {};
+    const bool touched = game.feed(want, dt, here);
+    for (int k = 0; k < K_COUNT; k++) set(SRC_PAD + k, want[k], game.in);
+    return touched;
+  }
   void none(Input &in) {
     memset(on, 0, sizeof on);
+    in.still();
+    pads.letGo();
+    platStill();
     memset(in.down, 0, sizeof in.down);
     memset(in.hit, 0, sizeof in.hit);
     in.mx = in.my = in.wheel = 0;

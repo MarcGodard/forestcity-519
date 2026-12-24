@@ -57,7 +57,7 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON, WHEEL } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
   bool travel = false;  // to cities().at
@@ -84,6 +84,7 @@ struct Front {
   void point(float x, float y) {
     vec2 q{x * ink.H * ink.pw / std::max(1, ink.ph), y * ink.H};
     if (len(q - mouse) > .3f) {
+      if (mouse.x >= 0) pads.mouse(len(q - mouse));
       mouse = q;
       moved = true;
     }
@@ -237,9 +238,15 @@ struct Front {
       case 10:
         update.ask = !update.ask;
         break;
+      case 11:
+        rims.shake = !rims.shake, rims.save();
+        break;
+      case 12:
+        go(WHEEL);
+        break;
     }
   }
-  static const int OPT_N = 11;
+  static const int OPT_N = 13;
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *Y[] = {"SPRING", "SUMMER", "AUTUMN", "WINTER"}, *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
@@ -251,6 +258,8 @@ struct Front {
            : i == 4 ? D[dayPart(title ? startHour : gEnv.hour)]
            : i == 6 ? std::string(Y[Env::seasonOf(dateNow())]) + ", " + Env::date(dateNow(), false)
            : i == 7 ? sim.on ? "REALISTIC" : "ARCADE"
+           : i == 11 ? rims.shake ? "ON" : "OFF"
+           : i == 12 ? rims.cur ? "SET IT UP" : rims.n ? "NEW: SET IT UP" : "NONE FOUND"
            : i == 10 ? !update.able() ? "NOT IN THIS BUILD" : update.ask ? "ON" : "OFF"
            : i == 9 ? sharp ? "SHARP" : "SMOOTH"
            : i == 8 ? !sim.on ? "ARCADE: AUTOMATIC" : sim.manual ? "MANUAL" : "AUTOMATIC"
@@ -319,6 +328,8 @@ struct Front {
   }
   void go(Page p) {
     if (page == CLIPS) clipPage.close();
+    if (page == WHEEL) wheelPage.close();
+    if (p == WHEEL) wheelPage.open();
     if (p == CLIPS) clipPage.open();
     if (p == PERSON) personPage.open(), met = true;
     if (p != ONLINE) account.close();
@@ -393,7 +404,13 @@ struct Front {
         chart.look = {hero.p.x, hero.p.z};
         chart.cur = {ink.W * .5f, ink.H * .5f};
       }
-      vec2 m{(float)(in.down[K_RIGHT] - in.down[K_LEFT]), (float)(in.down[K_DOWN] - in.down[K_UP])};
+      vec2 m{in.across(), -in.along()};
+      if (in.pad) {  // the stick moves the land under a cursor in the middle, up and down on the cross send it to the switches of the legend
+        m = {in.lx, -in.ly};
+        if (len(m) > 0 || dx || in.down[K_ACT] || in.down[K_Q] || in.hit[K_RESET]) chart.pick = 0;
+        if (dy) chart.next(dy), tick_();
+        chart.cur = chart.picked();
+      }
       int s = chart.steer(dt, m, (float)(in.down[K_ACT] - in.down[K_Q]), wh, mouse, mv, press, ck, in.hit[K_OK] || in.hit[K_OLLIE]);
       if (s) snd.play(SX_CLICK, .5f, 0, s == 1 ? 1.2f : .8f);
       chart.rowAt(chart.cur) ? void(estate.aim = {}) : estate.point(chart.view().back(chart.cur), chart.mag);
@@ -512,6 +529,8 @@ struct Front {
       return act;
     }
     if (page == PERSON) {
+      if (in.hit[K_Q]) dx = 0, dy = 0, personPage.sheet ^= 1, personPage.row = 0, tick_();
+      if (in.pad && in.mx != 0) personPage.yaw += in.mx * .0035f, personPage.still = 3;  // the right stick turns him as the mouse does
       if (!personPage.steer(dx, dy, ok, esc, ck, mv, press, mouse, at, dt)) return NOTHING;
       tick_(1.3f);
       in.down[K_OLLIE] = false;
@@ -524,6 +543,11 @@ struct Front {
       const bool out = clipPage.steer(dx, dy, (float)(in.down[K_RIGHT] - in.down[K_LEFT]), ok, esc || (ck && at == 99), ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1, dt);
       if (out) go(HOME), tick_(1.3f);
       return out && direct ? RESUME : NOTHING;
+    }
+    if (page == WHEEL) {
+      if (wh != 0) wheelPage.top -= (int)(sgn(wh) * std::max(1.f, fabsf(wh) / 30));  // draw() keeps it within the list
+      if (wheelPage.steer(dx, dy, ok, esc || (ck && at == 99), ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1, mouse.x < wheelPage.half)) go(OPTIONS), opt = 12, tick_(1.3f);
+      return NOTHING;
     }
     if (page == KEYS) {
       if (dx) {
@@ -549,6 +573,7 @@ struct Front {
         opt = at - 200;
         option(opt, mouse.x < valueX ? -1 : 1);
       }
+      if (page != OPTIONS) return NOTHING;  // the ENTER that opened a page does not close it
     }
     if (page == UPDATE) {
       const auto r = renewal();
@@ -571,6 +596,8 @@ struct Front {
     if (page == ONLINE && account.open()) {  // typed keys go straight there
       if (ck && at >= 300) account.click(at - 300);
       if (ck && at == 99) account.back(), tick_(1.3f);
+      if (pads.on)  // letters need a keyboard, everything else goes with a pad too
+        if (const int k = in.hit[K_PAUSE] ? 53 : in.hit[K_OK] ? 36 : dy > 0 ? 125 : dy < 0 ? 126 : 0) account.key(k, true, nullptr), account.key(k, false, nullptr), tick_(1.3f);
       opt = 0;
       return NOTHING;
     }
@@ -851,6 +878,8 @@ struct Front {
   void draw(const Snap &s, float dt) {
     const float W_ = ink.W, H = ink.H;
     spots.clear();
+    if (rims.saidT > 0 && page != WHEEL) ink.fit(FN_BODY, 16, W_ - 30, 44, C(Ink::PAPER, .9f), rims.said, W_ * .8f, 1, Hud::ol(1.6f));
+    if (pads.saidT > 0 || *platPadNote()) ink.fit(FN_BODY, 16, W_ - 30, 22, C(Ink::PAPER, .9f), pads.saidT > 0 ? pads.said : platPadNote(), W_ * .8f, 1, Hud::ol(1.6f));
     if (page == CHART) {
       mapNeeds(settle);
       chart.leave = settle ? "Keep the flat" : "Back";
@@ -864,7 +893,7 @@ struct Front {
       header("CHARACTER", 66, 74);
       personPage.draw(60, 136, std::min(500.f, W_ * .5f), H - 136 - 70, spot);
       ink.text(FN_BODY, 17, W_ - 40, 40, C(Ink::PAPER), personPage.note(), 1, Hud::ol(2));
-      foot({{"W S", "Choose"}, {"A D", "Change"}, {"ENTER", "Next"}, {"ESC", "Done"}});
+      foot({{"W S", "Choose"}, {"A D", "Change"}, {"Q", "Person, clothes"}, {"MOUSE", "Turn"}, {"ESC", "Done"}});
       return;
     }
     if (title) {
@@ -888,7 +917,7 @@ struct Front {
         column(74, 300, 1);
       }
     } else {
-      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == ONLINE ? "MULTIPLAYER" : page == CLIPS ? "CLIPS" : "OPTIONS", 66, 88);
+      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == ONLINE ? "MULTIPLAYER" : page == CLIPS ? "CLIPS" : page == WHEEL ? "STEERING WHEEL" : "OPTIONS", 66, 88);
       column(74, 200, 1);
     }
     if (page == HOME) {
@@ -912,12 +941,17 @@ struct Front {
     if (page == ONLINE) lobby(bx, by, bw);
     if (page == UPDATE) renewing(bx, by, bw);
     if (page == CLIPS) clipPage.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
+    if (page == WHEEL) wheelPage.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
     const float ex = bx + bw - 96;
     ink.text(FN_BODY, 15, ex + 40, by + 24, C(Ink::PAPER, .8f), "Back");
     ink.key(ex, by + 24, "ESC", 11.5f);
     spots.push_back({ex - 8, by + 6, 84, 36, 99});
     if (page == KEYS)
       foot({{"A D", "Other vehicles"}, {"ESC", "Back"}});
+    else if (page == WHEEL && rims.listen >= 0)
+      foot(rims.listen == Rims::RF_STEER ? std::vector<KeyRow>{{"ESC", "Stop"}} : std::vector<KeyRow>{{"ENTER", "There is none"}, {"ESC", "Stop"}});
+    else if (page == WHEEL)
+      foot({{"W S", "Choose"}, {"A D", "Change"}, {"ENTER", "Do it"}, {"ESC", "Back"}});
     else if (page == CLIPS && clipPage.mode == ClipPage::SEND)
       foot({{"ESC", "Back"}});
     else if (page == CLIPS)
@@ -949,8 +983,8 @@ struct Front {
   }
   float optRow = 43;  // closer together where the plate is cut short by the picture
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW};
+    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates", "Vibration", "Steering wheel"};
+    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;

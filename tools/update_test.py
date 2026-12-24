@@ -31,7 +31,16 @@ def tree(d, v):  # what a player unpacks; returns the game's folder, on a Mac th
         for f in os.listdir(A.dlls):
             if f.endswith(".dll"): shutil.copy(f"{A.dlls}/{f}", d)
     if A.system == "windows": open(f"{d}/certs.pem", "w").write(v); os.chmod(f"{d}/certs.pem", 0o444)
-    if REAL: subprocess.run(["codesign", "--force", "--deep", "-s", "-", r], check=True, capture_output=True)
+    if MAC:  # codesign takes no app without this list
+        open(f"{r}/Contents/Info.plist", "w").write(f'''<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>CFBundleExecutable</key><string>{EXE}</string><key>CFBundleIdentifier</key><string>ca.forestcity519.updatetest</string>
+<key>CFBundleName</key><string>Forest City</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>{v}</string>
+<key>CFBundleVersion</key><string>1</string><key>LSMinimumSystemVersion</key><string>11.0</string></dict></plist>
+''')
+    if REAL:
+        q = subprocess.run(["codesign", "--force", "--deep", "-s", "-", r], capture_output=True, text=True)
+        if q.returncode: sys.exit(f"codesign: {q.stderr}")
     return r
 def exe(r): return f"{r}/Contents/MacOS/{EXE}" if MAC else f"{r}/{EXE}"
 def inside(r): return f"{r}/Contents/Resources" if MAC else r
@@ -81,11 +90,12 @@ server = ThreadingHTTPServer(("127.0.0.1", 0), Web); PORT = server.server_addres
 threading.Thread(target=server.serve_forever, daemon=True).start()
 
 LOG = f"{A.work}/log"
-def start(r, **env):  # as a double click; waits until the last program in the row has said "end" or was killed
+def start(r, finder=False, **env):  # as a double click; waits until the last program in the row has said "end" or was killed
     if os.path.exists(LOG): os.remove(LOG)
     e = {**os.environ, "GRIDLOCK_UPDATES": f"http://127.0.0.1:{PORT}/stable.json", "UPDATE_LOG": LOG, **env}
     if not os.path.exists(exe(r)): return ["no program there"]
-    q = subprocess.Popen([*RUN, exe(r)], env=e, cwd=A.work, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    how = ["open", "-n", "-W", *(x for k in ("GRIDLOCK_UPDATES", *env, "UPDATE_LOG") for x in ("--env", f"{k}={e[k]}")), r] if finder else [*RUN, exe(r)]
+    q = subprocess.Popen(how, env=e, cwd=A.work, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     t = time.time()
     while time.time() - t < 90:
         s = open(LOG).read().splitlines() if os.path.exists(LOG) else []
@@ -200,6 +210,15 @@ ok("two copies of the game at once", s[0] == ["running 0.1"] and s[1][-1].starts
 if os.name == "posix" and not RUN and os.getuid():
     r = fresh(); offer(); d = os.path.dirname(r) if MAC else r; os.chmod(d, 0o555); s = start(r, UPDATE_YES="1"); os.chmod(d, 0o755)
     ok("folder that may not be written: only says where", s[-1].startswith("but: ") and whole(r, "0.1"), s)
+if REAL:  # as a player has it: from a browser, let through once, in Applications, started by the Finder and not by a terminal with rights of its own
+    print("note: macOS", subprocess.run(["sw_vers", "-productVersion"], capture_output=True, text=True).stdout.strip(), subprocess.run(["csrutil", "status"], capture_output=True, text=True).stdout.strip())
+    for flag in ("", "01c3"):
+        d = "/Applications/Forest City.app"; shutil.rmtree(d, ignore_errors=True); shutil.copytree(fresh(), d)
+        if flag: subprocess.run(["xattr", "-r", "-w", "com.apple.quarantine", f"{flag};676b0000;Safari;", d], check=True)
+        offer(); s = start(d, finder=True, UPDATE_YES="1"); left = os.path.exists(work(d))
+        print(f"note: in Applications{', from a browser' if flag else ''}: {s}, old one {'still there' if left else 'gone'}")
+        ok("in Applications" + (", from a browser" if flag else ""), not left and (whole(d, "0.2") if "running 0.2" in s else whole(d, "0.1") and s[-1].startswith(("sorry: The Mac", "but:"))), s)
+        shutil.rmtree(d, ignore_errors=True)
 if MAC:
     d = f"{A.work}/AppTranslocation/x/d"; os.makedirs(d); r = tree(d, "0.1"); offer(); s = start(r, UPDATE_YES="1"); ok("hidden place of a quarantined app", "Applications folder" in s[-1], s)
 if A.small:

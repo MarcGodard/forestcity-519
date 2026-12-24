@@ -7,7 +7,7 @@ BIN = $(O)/ForestCity.exe
 PKG = zlib cairo cairo-ft freetype2
 F = -std=c++17 -D_USE_MATH_DEFINES -w -Iwindows/include $(shell $(PKGCONF) --cflags $(PKG))
 WRAP = -Wl,--wrap=close,--wrap=read,--wrap=write,--wrap=rename,--wrap=usleep
-OBJ = $(O)/gridlock.o $(O)/paint.o $(O)/screen.o $(O)/sound.o $(O)/posix.o $(O)/app.o
+OBJ = $(O)/gridlock.o $(O)/paint.o $(O)/screen.o $(O)/sound.o $(O)/posix.o $(O)/pad.o $(O)/app.o
 $(BIN): $(OBJ)
 	$(CROSS)g++ $(OBJ) -o $@ $(WRAP) -mwindows -Wl,--stack,16777216 -static-libgcc -static-libstdc++ $(shell $(PKGCONF) --libs $(PKG)) -lopengl32 -lgdi32 -lws2_32 -lbcrypt -lwinmm -lole32 -lavrt -lshell32 -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic
 NAMED := $(shell bash scripts/build-flags.sh)
@@ -20,6 +20,6 @@ $(O)/paint.o: linux/paint.cpp linux/port.h
 $(O)/app.o: windows/app.rc windows/app.manifest windows/icon.ico
 	@mkdir -p $(O)
 	$(CROSS)windres -Iwindows $< $@
-$(O)/%.o: windows/%.cpp linux/port.h windows/gl.h
+$(O)/%.o: windows/%.cpp linux/port.h windows/gl.h src/plat_pad.h windows/pad_hid.h
 	@mkdir -p $(O)
 	$(CROSS)g++ $(CXXFLAGS) -std=c++17 -w -c $< -o $@

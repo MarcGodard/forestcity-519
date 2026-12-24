@@ -961,8 +961,11 @@
   };
   static TownBox townBox(const std::vector<vec2> &p, int along) {
     TownBox best{{0, 0}, {1, 0}, 1e9f, 1e9f};
+    float side = 0;
+    for (size_t e = 0; e < p.size(); e++) side = std::max(side, len(p[(e + 1) % p.size()] - p[e]));
+    side = std::min(1.5f, side * .99f);  // a chimney has none so long; its box was at 0, 0 and its roof a beam all the way there
     for (size_t e = 0; e < p.size(); e++) {
-      if (len(p[(e + 1) % p.size()] - p[e]) < 1.5f) continue;
+      if (len(p[(e + 1) % p.size()] - p[e]) < side) continue;
       const vec2 d = norm(p[(e + 1) % p.size()] - p[e]), n{-d.y, d.x};
       float u0 = 1e9f, u1 = -1e9f, v0 = 1e9f, v1 = -1e9f;
       for (vec2 q : p) {
@@ -1408,9 +1411,12 @@
           wornBrick = wallOf(l).mat == M_BRICK;
           if (whole(i) && worn.set) lo.G = total;
           wornSide = corner != nullptr;
+          wornOf = nullptr;
+          for (auto &q : h.shop)
+            if (corner && !wornOf && gTown.front(q.name) == corner) wornOf = &q;
           if (farView && (mods[k].kind != MD_SHOP || (!worn.own && !worn.set))) m.st = wallOf(l), flatWall(m, x0, x1, dy, l.G + dy);
           module(low_, lo, mods[k], h.seed + (int)(i * 13 + k), 3.4f);
-          shopNow = nullptr;
+          shopNow = wornOf = nullptr;
           if (fine && !(whole(i) && worn.set))
             if (const std::string c = worn.get("gcor"); c != "none") {
               m.st = S(!c.empty() ? (unsigned)strtoul(c.c_str(), nullptr, 16) : own_ ? own_->ink("cor", l.trim) : l.trim, M_STONE, .7f, 0, 1);

@@ -104,6 +104,39 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Tab | Show all controls |
 | Esc | Pause |
 
+### With a controller
+
+Xbox, PlayStation and Switch Pro pads work when they are plugged in or paired, also in the middle of a game, and the screen shows their buttons while you use them. Touch a key and it shows keys again. PlayStation: A is cross, B circle, X square, Y triangle. Nintendo Switch: buttons go by their place, so A here is the lower one, printed B.
+
+| Button | On foot | Car | Board, BMX, motorcycle |
+| --- | --- | --- | --- |
+| Left stick | Walk, all the way: run (press it or hold LB: sprint) | Steer | Steer, balance |
+| Right stick | Look around | Look around | Look around |
+| RT, LT | Punch or fire, aim | Gas, brake and reverse | Go, brake; in the air the two grabs |
+| A | Jump, climb | Handbrake | Ollie, hop, slide |
+| B | Crouch | Horn, siren | Heelflip, tailwhip |
+| X | Talk, buy, answer | Hold to fill up | Kickflip, barspin; at a bumper: hold on to it. |
+| Y | Get in | Get out | Get off, get in |
+| LB, RB | Sprint, kick | Gear down, up (Gearbox, Manual). RB in a tank: fire | LB with A, B, X, Y: four more tricks. RB: manual, wheelie. Bicycle: RB sprints and brakes hard, LB with RB is the manual |
+| Down on the cross | Skateboard | Next radio station | Step off the board; get off the bicycle and push it; radio on a motorcycle |
+| Left, right on the cross | Try again, next weapon | Turn signals | Left: talk, fill up, start a race or a contest |
+| Up on the cross | Camera | Camera | Camera |
+
+Menu pauses. View opens the map: there up and down on the cross go to the switches of the legend, A turns one on or off. On the page CHARACTER LB and RB change between person and clothes, and the right stick turns him. View held makes other buttons mean: A all controls, B back on the wheels, X save a clip, Y replay, LB try again. In a helicopter the triggers climb and sink; in a plane the left stick pulls up and pushes down.
+
+Pads shake with kerbs, slides and crashes. Options, Vibration turns it off. On the Mac they do not shake yet.
+
+### With a steering wheel
+
+Linux only so far. Plug it in, then Options, Steering wheel, **Set up step by step**: turn the wheel to both ends, press each pedal, the handbrake and the paddles when asked. Pedals, shifter and wheel may be different devices, and pedals may share one axis or run backwards. Known Logitech and Thrustmaster wheels steer, go and brake before any setting up. The same page has:
+
+- how far the wheel turns and at how many degrees the car is at full lock, play around the middle, where pedals begin, a curve for each pedal;
+- **Gear lever**: reverse and up to seven gears, one after the other. With Gearbox on manual the lever or the paddles choose the gear, reverse too, and the brake only brakes. The clutch works by degrees; whether the lever needs it and whether the engine can stall are up to you, both off at first;
+- **Force** and **Try the force**. The wheel pulls only after it was tried once: the game pulls gently and sees which way it goes. It feels the front tyres, kerbs, holes, rough ground and crashes, goes light when they slide or on ice, and lets go when you pause, leave the window or quit;
+- a button for each thing on the wheel.
+
+On foot use the keyboard. Settings are kept in `controllers.txt` beside the saved game. If the game says it may not read the wheel, your user needs access to `/dev/input`.
+
 The bar under your health is your name in town. Crime pulls it down. Sitting in at a church (press **E** anywhere near one and you walk in), walking an old lady over the road, bringing a box from the grocer (**T** at the door) to the food bank and honest work pull it up. You dress the part, from punk to a suit and tie.
 
 Clips (Linux, needs `ffmpeg`) go to `Forest City` in your videos folder, upright for phones unless you choose wide, with the sounds of the street but never the real radio. Under **Pause, Clips** they can be cut, sent to a phone on the same wifi with a code on the screen, or deleted.
