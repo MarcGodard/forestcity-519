@@ -728,7 +728,7 @@ void main(){
       vec2 r2=mat2(.8,.6,-.6,.8)*p; oil=max(smoothstep(.60,.74,ns(r2*.057+.7)*.55+ns(p*.0127+.2)*.45),texture(uWear,r2/23.+.2).a*smoothstep(.55,.70,ns(p*.0091+.5)))*.7;
     }
     a*=1.-.80*ck; a=mix(a,vec3(.020,.020,.022),seal*.88); a*=1.-.36*oil; rough=.94-.20*oil-.14*seal;
-    if(id==19){ float w=smoothstep(.26,.50,texture(uNoise,p*.9+.3).r*.6+ns(p*.17)*.55); w*=1.-.85*ck; a=mix(a,desat(alb,.82)*(.55+.30*q+.16*g),mix(w*.90,.72,smoothstep(.05,.3,fg))); rough=.75; }
+    if(id==19&&par<.5){ float w=smoothstep(.26,.50,texture(uNoise,p*.9+.3).r*.6+ns(p*.17)*.55); w*=1.-.85*ck; a=mix(a,desat(alb,.82)*(.55+.30*q+.16*g),mix(w*.90,.72,smoothstep(.05,.3,fg))); rough=.75; }
     alb=a; if(vP.y<3.&&p.y>-7.) wet=puddle(p); film=pools(p); if(hi) N=bump(N,g*.55*close*(1.-seal)+l*.3,.0042*(1.-smoothstep(.01,.05,fg)));
   } else if(id==3){                                // sidewalk flags with joints, gum, stains and the odd hairline crack
     vec2 p=vP.xz; vec2 c=p/1.52; float j=max(pline(c.x,.0065,fp.x/1.52),pline(c.y,.0065,fp.y/1.52)),ff=smoothstep(.4,1.1,fg/1.52); vec2 ci=floor(c); float t=mix(h21(ci),.5,ff);
@@ -840,7 +840,8 @@ void main(){
   if(uSeas.x>.01&&(vId>>26&1)!=0&&Ng.y>.40&&(rough>(id==7?.65:.56)||id==2||id==19)){      // snow: deep on lawns and roofs, trodden on pavements, ploughed off the roads. Smooth floors are indoors
     vec2 p=vP.xz; float a=ns(p*.047),b=ns(p*.21+.3),c=texture(uNoise,p*1.1).b,n=a*.5+b*.35+c*.15,k,dirt=0.;
 #ifdef P_GROUND
-    if(id==2||id==19){ float lot=smoothstep(.055,.064,lum(vC.rgb))*step(1.5,float(id==2?2:0)); k=mix(smoothstep(.64,.74,n)*.22,smoothstep(.46,.60,n)*.78,lot); dirt=.45; alb=mix(alb,vec3(.078,.084,.094)*(.70+.6*b),uSeas.x*(id==19?.35:.60)); film.x=max(film.x,uSeas.x*.55*smoothstep(.62,.36,a)); }      // salt, and here and there it is wet
+    if(id==2||id==19){ float lot=smoothstep(.055,.064,lum(vC.rgb))*step(1.5,float(id==2?2:0)); k=mix(smoothstep(.64,.74,n)*.22,smoothstep(.46,.60,n)*.78,lot); dirt=.45; alb=mix(alb,vec3(.078,.084,.094)*(.70+.6*b),uSeas.x*(id==19&&par<.5?.35:.60)); film.x=max(film.x,uSeas.x*.55*smoothstep(.62,.36,a));       // salt, and here and there it is wet
+      if(id==19&&par>.5){ float t=abs(abs(abs(vUV.x)-2.05)-.78)+(b-.5)*.30,w=smoothstep(.52,.12,t)*smoothstep(.72,.40,a*.5+b*.3+c*.2); k=max(k,mix(.95,.34,w)*(.86+.14*c)*smoothstep(-.5,5.,vUV.y+(b-.5)*7.)*smoothstep(0.,1.5,vC.a*10.-abs(vUV.x)+(b-.5)*1.6)); dirt=mix(.30,.75,w); } }      // a side street: driven hard, thin where the wheels run
     else { k=smoothstep(.44,.58,n)*.85; dirt=.12; alb=mix(alb,alb*.80+vec3(.022),uSeas.x); film.x=max(film.x,uSeas.x*.22*(1.-k)); }
 #else
     bool flat_=Ng.y>.97&&(vP.y<.6||PACK)&&(id==14||id==26); k=id==25?.965-.5*smoothstep(.60,.72,b*.6+c*.4)*smoothstep(.55,.40,a):flat_&&id==14?(par<.25?smoothstep(.60,.72,n)*.35:smoothstep(.40,.54,n)*.90):smoothstep(.42,.68,Ng.y)*.96; if(id==0&&vC.r>.62) k=max(k,.6);

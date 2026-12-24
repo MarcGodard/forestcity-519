@@ -105,6 +105,7 @@
 #include "src/live_radio.h"
 #include "src/audio.h"
 #include "src/sim.h"
+#include "src/snow.h"
 #include "src/crash.h"
 #include "src/trains.h"
 #include "src/drivers.h"

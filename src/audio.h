@@ -5983,7 +5983,7 @@ struct Ears {
       q.dop = clampf(340 / (340 + away), .75f, 1.35f) * slow;
       if (mine || t.d < 25) {
         Ground g = W.ground(c.p.x, c.p.z, c.p.y + .4f);
-        q.soft = g.surf == SF_GRASS || g.surf == SF_DIRT ? 1.f : 0.f;
+        q.soft = g.surf == SF_GRASS || g.surf == SF_DIRT || (mine && hero.veh >= 0 && cars.v[hero.veh].slick < .6f) ? 1.f : 0.f;
       }
       q.deck = onBridge(c.p) ? 1.f : 0.f;
     }

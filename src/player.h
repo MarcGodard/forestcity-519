@@ -770,7 +770,15 @@ struct Player {
     if (act == A_MOVE && v > .8f && floorf(a) != floorf(a - v * DT * 2 / strideOf(v))) {
       Ground g = W.ground(hero.p.x, hero.p.z, hero.p.y + .1f);
       float wet = waterY(hero.p.x, hero.p.z) > hero.p.y ? 1.f : 0;
-      snd.step(g.surf, wet > 0 || gEnv.wet > .6f, v);
+      bool white = false;
+      if (Snow::lies() && wet <= 0) {
+        const Snow::Feel f = Snow::at(hero.p.x, hero.p.z, g.surf, 1, g.id >= 0, 80);
+        if ((white = f.white() && f.kind != Snow::GLAZED)) {
+          const vec3 d = yawDir(hero.yaw), q = vec3{hero.p.x, g.y + .012f, hero.p.z} + vec3{-d.z, 0, d.x} * ((int)floorf(a) & 1 ? .10f : -.10f);
+          fx.skid(q - d * .14f, q + d * .15f, .11f, f.kind == Snow::DEEP ? .8f : .35f, f.surf());
+        }
+      }
+      snd.step(white ? (int)SF_GRASS : g.surf, !white && (wet > 0 || gEnv.wet > .6f), v);
       if (wet > 0) fx.splash({hero.p.x, waterY(hero.p.x, hero.p.z), hero.p.z}, .4f);
     }
   }  // a footfall every half cycle
