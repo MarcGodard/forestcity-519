@@ -7,7 +7,7 @@ BIN = $(O)/ForestCity.exe
 PKG = zlib cairo cairo-ft freetype2
 F = -std=c++17 -D_USE_MATH_DEFINES -w -Iwindows/include $(shell $(PKGCONF) --cflags $(PKG))
 WRAP = -Wl,--wrap=close,--wrap=read,--wrap=write,--wrap=rename,--wrap=usleep
-OBJ = $(O)/gridlock.o $(O)/paint.o $(O)/screen.o $(O)/sound.o $(O)/posix.o $(O)/app.o
+OBJ = $(O)/gridlock.o $(O)/paint.o $(O)/screen.o $(O)/sound.o $(O)/posix.o $(O)/pad.o $(O)/app.o
 $(BIN): $(OBJ)
 	$(CROSS)g++ $(OBJ) -o $@ $(WRAP) -mwindows -Wl,--stack,16777216 -static-libgcc -static-libstdc++ $(shell $(PKGCONF) --libs $(PKG)) -lopengl32 -lgdi32 -lws2_32 -lbcrypt -lwinmm -lole32 -lavrt -lshell32 -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic
 $(O)/gridlock.o: gridlock.cpp $(wildcard src/*) $(wildcard linux/*.inc) linux/port.h windows/gl.h $(wildcard windows/include/*.h)
