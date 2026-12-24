@@ -812,7 +812,7 @@ void main(){
     vec2 p=vP.xz; float a=ns(p*.047),b=ns(p*.21+.3),c=texture(uNoise,p*1.1).b,n=a*.5+b*.35+c*.15,k,dirt=0.;
 #ifdef P_GROUND
     if(id==2||id==19){ float lot=smoothstep(.055,.064,lum(vC.rgb))*step(1.5,float(id==2?2:0)); k=mix(smoothstep(.64,.74,n)*.22,smoothstep(.46,.60,n)*.78,lot); dirt=.45; alb=mix(alb,vec3(.078,.084,.094)*(.70+.6*b),uSeas.x*(id==19&&par<.5?.35:.60)); film.x=max(film.x,uSeas.x*.55*smoothstep(.62,.36,a));       // salt, and here and there it is wet
-      if(id==19&&par>.5){ float t=abs(abs(abs(vUV.x)-2.05)-.78)+(b-.5)*.30,w=smoothstep(.52,.12,t)*smoothstep(.72,.40,a*.5+b*.3+c*.2); k=max(k,mix(.95,.34,w)*(.86+.14*c)*smoothstep(-.5,5.,vUV.y+(b-.5)*7.)); dirt=mix(.30,.75,w); } }      // a side street: driven hard, thin where the wheels run
+      if(id==19&&par>.5){ float t=abs(abs(abs(vUV.x)-2.05)-.78)+(b-.5)*.30,w=smoothstep(.52,.12,t)*smoothstep(.72,.40,a*.5+b*.3+c*.2); k=max(k,mix(.95,.34,w)*(.86+.14*c)*smoothstep(-.5,5.,vUV.y+(b-.5)*7.)*smoothstep(0.,1.5,vC.a*10.-abs(vUV.x)+(b-.5)*1.6)); dirt=mix(.30,.75,w); } }      // a side street: driven hard, thin where the wheels run
     else { k=smoothstep(.44,.58,n)*.85; dirt=.12; alb=mix(alb,alb*.80+vec3(.022),uSeas.x); film.x=max(film.x,uSeas.x*.22*(1.-k)); }
 #else
     bool flat_=Ng.y>.97&&(vP.y<.6||PACK)&&(id==14||id==26); k=id==25?.965-.5*smoothstep(.60,.72,b*.6+c*.4)*smoothstep(.55,.40,a):flat_&&id==14?(par<.25?smoothstep(.60,.72,n)*.35:smoothstep(.40,.54,n)*.90):smoothstep(.42,.68,Ng.y)*.96; if(id==0&&vC.r>.62) k=max(k,.6);

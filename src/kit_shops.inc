@@ -30,11 +30,11 @@
     return o;
   }
   static bool packedRoad(const TownRoad &r) { return r.rank > 4 && !r.tunnel() && !r.high(); }  // ploughed, never salted: driven hard and white
-  // A white skin over the side streets, worn thin where the wheels run. The shader knows it as paint of kind 1; uv: metres from the middle, metres to the nearer end.
+  // A white skin over the side streets, worn thin where the wheels run. The shader knows it as paint of kind 1; uv: metres from the middle, metres to the nearer end;
+  // roughness: a tenth of its half width. Wider than the road, as asphalt often is; past the kerb the land hides it.
   void townPacked(const TownTile &t) {
     const Mark from = mark();
     MB m = mb();
-    m.st = S(0x3c3c40, M_PAINT, .9f, 0, 1);
     for (int id : gTown.roadsIn[(size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)]) {
       const TownRoad &r = gTown.road[id];
       if (!packedRoad(r)) continue;
@@ -45,7 +45,8 @@
       };
       float L = 0, at = 0;
       for (size_t i = 1; i < n; i++) L += len(flat(r.p[i] - r.p[i - 1]));
-      const float a = std::max(1.f, gMap.node[r.n0].rx * .8f), b = std::max(1.f, gMap.node[r.n1].rx * .8f), w = r.hw - .1f;
+      const float a = std::max(1.f, gMap.node[r.n0].rx * .8f), b = std::max(1.f, gMap.node[r.n1].rx * .8f), w = std::min(9.f, r.hw + 2.5f);
+      m.st = S(0x3c3c40, M_PAINT, w * .1f, 0, 1);
       for (size_t i = 1; i < n; i++) {
         const vec3 P = flat(r.p[i - 1]), D = flat(r.p[i]) - P, n0 = side(i - 1), n1 = side(i);
         const float l = len(D), s0 = std::max(0.f, a - at), s1 = std::min(l, L - b - at);

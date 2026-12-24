@@ -458,6 +458,7 @@ struct Take {
       fprintf(stderr, "snowplow at %.0f %.0f, %.1f m/s, he at %.0f %.0f yaw %.0f\n", b->p.x, b->p.z, b->v, p.x, p.z, atan2f(d.z, d.x) * 57.3f);
       player.toFoot(onLand(p + vec3{0, 1, 0}), atan2f(d.z, d.x));
       mcam.yaw = cam.yaw = hero.yaw;
+      traffic.last = hero.p;  // or it starts all over
     } else if (c.what == "cash") {
       hero.cash = (long)n[0];
     } else if (c.what == "shop") {  // n[1] m from its door, in the car he drives or on foot

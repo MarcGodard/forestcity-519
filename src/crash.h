@@ -1507,7 +1507,7 @@ static void driveCar(Shell &b, float dt) {
     c.spin[w] += c.wv[w] * dt;
     if (snow) {  // ploughing through it, deeper the faster
       const float v = sqrtf(vx * vx + vy * vy) + 1e-4f, bite = m > 25000 ? .1f : m > 4000 ? .5f : 1.f;
-      const float q = std::min((lie[w].drag * (1 + .09f * std::min(v, 15.f)) + bite * std::min(.9f, 2.f * heap[w]) * (.12f + .88f * sat(v / 5))) * N[w], v * hold * .5f) / v;
+      const float q = std::min((lie[w].drag * (1 + .20f * std::min(v, 12.f)) + bite * std::min(.9f, 2.f * heap[w]) * (.12f + .88f * sat(v / 5))) * N[w], v * hold * .5f) / v;
       fx_ -= vx * q, fy -= vy * q;
     }
     vec3 J = (u * fx_ + r * fy) * dt;
@@ -4573,7 +4573,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       R.inst(&A.plough[0], X, tint, row);
       if (const float beat = fmodf(s.t * 1.25f + (id & 7) / 8.f, 1.f); L & VL_HEAD && beat < .30f && fmodf(beat, .17f) < .10f) {
         R.inst(&A.plough[1], X, {1, 1, 1, 0}, row);
-        if (D < 120) R.light(o.p + up * 3.1f + fwd * 2.35f, vec3{1, .55f, .08f} * lerp(1.f, 4.5f, night), 16);
+        if (D < 120) R.light(o.p + up * 3.5f + fwd * 1.35f, vec3{1, .55f, .08f} * lerp(1.f, 4.5f, night), 16);
       }
     }
     const GpuMesh *sign = ploughs(k, o.col) || k == VK_VAN && (ambu || (id >> 9 & 3) == 0) ? nullptr : A.livery[k][lv].n ? &A.livery[k][lv] : nullptr;

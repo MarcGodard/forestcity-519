@@ -4289,10 +4289,10 @@ struct CarArt {
   }
   static void ploughGear(Mesh &d, int part) {
     MB m(&d);
-    const float roof = 2.62f;
+    const float roof = 3.20f, at = 1.35f;  // on the box, where it is seen from all sides
     if (part) {
       m.st = S(0xffa010, M_GLOW, .4f, .8f);
-      m.cyl({2.35f, roof + .05f, 0}, {2.35f, roof + .22f, 0}, .10f, .08f, 10, true);
+      m.cyl({at, roof + .05f, 0}, {at, roof + .22f, 0}, .10f, .08f, 10, true);
       return;
     }
     m.st = S(0xd8741c, M_PLAIN, .55f);
@@ -4318,9 +4318,9 @@ struct CarArt {
       m.cyl(a, a + vec3{0, .62f, 0}, .014f, .014f, 5, true);
     }
     m.st = S(0x1c1d20, M_PLAIN, .5f);
-    m.cyl({2.35f, roof - .02f, 0}, {2.35f, roof + .05f, 0}, .12f, .12f, 10, true);
+    m.cyl({at, roof - .02f, 0}, {at, roof + .05f, 0}, .12f, .12f, 10, true);
     m.st = S(0xa05808, M_PLAIN, .25f);  // the lamp at rest
-    m.cyl({2.35f, roof + .05f, 0}, {2.35f, roof + .21f, 0}, .09f, .07f, 10, true);
+    m.cyl({at, roof + .05f, 0}, {at, roof + .21f, 0}, .09f, .07f, 10, true);
     m.st = S(0x5a5c60, M_METAL, .5f);  // the sander
     m.bbox({-4.02f, .62f, -.35f}, {-3.74f, 1.02f, .35f});
     m.cyl({-3.95f, .40f, 0}, {-3.95f, .46f, 0}, .27f, .27f, 12, true);
@@ -5162,8 +5162,8 @@ struct Fx {
         break;
       case A_TYRE:
         if (q.y > 1.5f) {  // powder that hangs for a moment, and lumps
-          add(p + vec3{0, .1f, 0}, v + vec3{r.r(-.6f, .6f), r.r(.4f, 1.5f), r.r(-.6f, .6f)}, r.r(.5f, 1.3f), .14f, r.r(.5f, 1.1f) * (.6f + .7f * k), {.90f, .93f, .97f}, .12f + .30f * k, VAPOUR, .7f, 1.8f);
-          spray(p, v * 1.3f + vec3{0, 1.2f + 1.2f * k, 0}, 2 + (int)(5 * k), 1.2f, {.86f, .89f, .94f}, .95f, .012f + .014f * k, DROP, 9.8f, .7f);
+          add(p + vec3{0, .1f, 0}, v + vec3{r.r(-.6f, .6f), r.r(.4f, 1.5f), r.r(-.6f, .6f)}, r.r(.5f, 1.3f), .14f, r.r(.5f, 1.1f) * (.6f + .7f * k), {.95f, .92f, .89f}, .10f + .22f * k, VAPOUR, .7f, 1.8f);
+          spray(p, v * 1.3f + vec3{0, 1.2f + 1.2f * k, 0}, 2 + (int)(5 * k), 1.2f, {.90f, .88f, .86f}, .95f, .012f + .014f * k, DROP, 9.8f, .7f);
         } else if (q.y > .5f) {
           add(p + vec3{0, .1f, 0}, v + vec3{r.r(-.7f, .7f), r.r(.5f, 1.8f), r.r(-.7f, .7f)}, r.r(.7f, 1.6f), .16f, r.r(.7f, 1.5f), {.50f, .42f, .30f},
               .16f + .18f * k, VAPOUR, .2f, 1.6f);
@@ -5613,7 +5613,7 @@ struct Fx {
       vec3 c = (m.a + m.b) * .5f - v.eye;
       if (age < 0 || age > last || dot(c, c) > 95 * 95 || dot(c, f) < -4) continue;
       float k = std::min(1.f, 1.6f * (1 - age / last)), d = m.disc;
-      static const vec3 col[7] = {{.030f, .030f, .034f}, {.15f, .11f, .07f}, {.9f, .95f, 1}, {.022f, .020f, .018f}, {}, {.34f, .37f, .42f}, {.13f, .135f, .145f}};  // the last two: loose and driven snow
+      static const vec3 col[7] = {{.030f, .030f, .034f}, {.15f, .11f, .07f}, {.9f, .95f, 1}, {.022f, .020f, .018f}, {}, {.49f, .465f, .44f}, {.13f, .135f, .145f}};  // the last two: loose and driven snow
       const bool bits = m.kind == 4;
       if (bits && dot(c, c) > 45 * 45) continue;
       float lift = len(c) * .0006f;

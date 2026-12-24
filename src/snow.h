@@ -53,7 +53,7 @@ struct Snow {
   static bool glaze(float x, float z) { return sinf(x * .83f + sinf(z * .47f) * 2) + sinf(z * 1.07f + sinf(x * .39f) * 2) > .55f; }  // patches of some metres, a third of the ground
 
   // surf: what the map says lies there, dry: how that holds in summer, on: it was built there (Ground::id), kg: weight of the vehicle.
-  // Friction on winter tyres: wet and salted .6, packed .33, loose .28, ice .13, against .95 dry.
+  // Friction on winter tyres: wet and salted .6, packed .33, loose .3, ice .13, against .95 dry.
   static Feel at(float x, float z, int surf, float dry, bool on, float kg) {
     Feel f;
     const float now = sat(gEnv.wet);  // it is snowing, or has just stopped: the salt has not worked yet
@@ -62,7 +62,7 @@ struct Snow {
     if (surf == SF_ICE)
       f = {.14f, 0, GLAZED};
     else if (soft)
-      f = {.30f, .07f + .02f * now, DEEP};
+      f = {.32f, .045f + .015f * now, DEEP};
     else if (surf == SF_ASPHALT) {
       const int r = road(x, z), k = r & 15;
       if (k == SALTED)
