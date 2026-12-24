@@ -671,7 +671,7 @@ struct TownLines {
         for (size_t k = 1; k < o.p.size(); k++) {
           const vec3 a = flat(o.p[k - 1]), e = flat(o.p[k]) - a;
           const float t = clampf(dot(m - a, e) / std::max(.01f, dot(e, e)), 0, 1);
-          if (fabsf(T.up(lerp(o.p[k - 1], o.p[k], t)).y - T.up(r.p[r.p.size() / 2]).y) < 3) w = std::min(w, len(m - a - e * t) * .5f - .15f);
+          if (fabsf(T.up(lerp(o.p[k - 1], o.p[k], t), o.atop).y - T.up(r.p[r.p.size() / 2], r.atop).y) < 3) w = std::min(w, len(m - a - e * t) * .5f - .15f);
         }
       }
       r.hw = std::max(r.hw, w);
