@@ -280,7 +280,7 @@
     m.st = S(f.trim, M_PLAIN, .6f);
     m.bbox({c - p - .1f, top, -.5f}, {c + p + .1f, top + .18f, z + .1f}, 0);
     m.st = S(0xffffff, M_SHOPWIN, .1f);
-    const float a = c - p + 1.1f, b = c + p - 1.1f, u = 9 * 25.2f + 3;
+    const float a = c - p + 1.1f, b = c + p - 1.1f, own_ = windowRoom(&s, abs((int)(l.seed * 4)) & 3), u = (own_ < 0 ? 9 * 25.2f : own_) + 3;
     m.quadUV({a, y0, .06f}, {b, y0, .06f}, {b, door, .06f}, {a, door, .06f}, {u, 0, u + b - a, door - y0});
     if (!farView) {
       m.st = S(0x2a2c2e, M_METAL, .5f, 0, .4f);
