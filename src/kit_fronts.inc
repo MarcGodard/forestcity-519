@@ -7,6 +7,7 @@
   // up head     metres of wall over the roof, over the top row     panel  colour of a board over the top row
   // all          any value: the other walls on a street look the same
   // bg fg trim font awn base say   board, letters, woodwork, type, awning, ground floor, what is on the board        w  how wide it is, kept unless what is left beside it is too narrow for a shop
+  // in          metres of bare wall beside the upper windows, for each row from below: "0,1.4"          dorm  how many dormers in the mansard
   // shut wawn   colour of shutters beside the upper windows, of awnings over them
   // The ground floor and the sign have keys of their own: kit_ground.inc
   void knownWindow(MB &m, const std::string &kind, float x, float y, float w, float h, const TownLook &k, int cell, bool fine) {
@@ -73,9 +74,12 @@
       p = e + 1;
     }
     const float dens = k.has("all") ? w / std::max(1.f, k.num("w", w)) : 1;
-    const float pil = k.has("pil") ? .5f : 0, edge = pil + .25f, F = std::min(k.num("row", 3.9f), (total - head - G) / std::max<size_t>(1, rows.size()));  // lower than its neighbours: bare wall over it
+    const float pil = k.has("pil") ? .5f : 0, rim = pil + .25f, F = std::min(k.num("row", 3.9f), (total - head - G) / std::max<size_t>(1, rows.size()));  // lower than its neighbours: bare wall over it
     for (size_t r = 0; r < rows.size(); r++) {
       const std::string &kind = rows[r].first;
+      const char *in = k.get("in", "0");
+      for (size_t i = 0; i < r && strchr(in, ','); i++) in = strchr(in, ',') + 1;
+      const float edge = rim + clampf((float)atof(in), 0, w * .35f);
       const int n = std::max(1, std::min((int)roundf(rows[r].second * (kind == "wide" ? 1 : dens)), (int)((w - 2 * edge) / 1.3f)));
       const auto &part = rows[r].part;
       const float gap = n == rows[r].second ? .8f : 0;  // between groups, in windows
@@ -112,6 +116,17 @@
       m.quad({.03f, top, .3f}, {w - .03f, top, .3f}, {w - .03f, top + h, -.7f}, {.03f, top + h, -.7f});
       m.quad({w - .03f, total, -2}, {.03f, total, -2}, {.03f, top + h, -.7f}, {w - .03f, top + h, -.7f});
       for (float s : {.03f, w - .03f}) m.quad({s, total, .3f}, {s, total, -2}, {s, top + h, -.7f}, {s, top + h, -.71f}), m.quad({s, total, -2}, {s, total, .3f}, {s, top + h, -.71f}, {s, top + h, -.7f});
+      const int dorm = h > 1.7f ? atoi(k.get("dorm", "0")) : 0;
+      const float e = std::min(.62f, w / std::max(1, dorm) * .36f), y0 = top + .3f, y1 = top + h * .74f;
+      for (int i = 0; i < dorm; i++) {  // little houses in the slope, a window in each
+        const float x = w * (i + .5f) / dorm;
+        m.st = S(k.ink("cor", 0x3c3632), M_PLAIN, .7f);
+        m.bbox({x - e, y0, -.65f}, {x + e, y1, .26f}, 0);
+        m.bbox({x - e - .1f, y1, -.65f}, {x + e + .1f, y1 + .14f, .36f}, 0);
+        m.st = S(0xffffff, M_WINDOW, .1f);
+        const float a = x - e + .14f, b = x + e - .14f, u = ((seed * 7 + i) % 600) * 3.1f + .9f;
+        m.quadUV({a, y0 + .12f, .27f}, {b, y0 + .12f, .27f}, {b, y1 - .1f, .27f}, {a, y1 - .1f, .27f}, {u, .4f, u + b - a, .4f + y1 - y0 - .22f});
+      }
       return;
     }
     const float d = corn == "flat" ? .3f : .5f;
