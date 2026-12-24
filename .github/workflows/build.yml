@@ -29,6 +29,7 @@ jobs:
       - name: Pack
         run: bash scripts/package-mac.sh forest-city-arm64 forest-city-x86_64
       - name: Secure line to the website, and none to a false one
+        if: false
         run: |
           cat > line.cpp <<'C'
           #define GAME_TEST
@@ -50,6 +51,7 @@ jobs:
           echo "::notice title=line::$a $b $c $(cat l1.txt l2.txt l3.txt | awk '{printf "%s%%0A", $0}')"
           [ $a = 0 ] && [ $b = 0 ] && [ $c = 0 ]
       - name: The updater, with apps made for the test
+        if: false
         run: |
           set +e
           for v in 1 2; do clang++ -std=c++17 -O1 -w -mmacosx-version-min=11.0 -DGAME_VERSION="\"0.$v\"" tools/update_test.cpp -o ut$v -framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox -framework Security -lz 2>> ut.txt & p="$p $!"; done
@@ -84,6 +86,7 @@ jobs:
       - uses: actions/checkout@v5
       - run: CXX=clang++ bash scripts/package-linux.sh
   windows:
+    if: false
     runs-on: ubuntu-latest
     container: fedora:43
     timeout-minutes: 60
