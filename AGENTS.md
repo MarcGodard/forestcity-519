@@ -53,13 +53,14 @@ Read this file, then [the knowledge bundle index](llm-wiki/index.md). Load only 
 | World geometry for New York districts and landmarks | `src/world_kit.h` and its `src/kit_*.inc` files |
 | City packs: fetch, bake, format | `tools/city_fetch.py`, `tools/city_bake.py`, `src/city_pack.h`, `tools/cities/london-on.json` |
 | Scripted runs and screenshots | `linux/play.inc` (`GRIDLOCK_SHOTS`); other hooks: `GRIDLOCK_CITY`, `GRIDLOCK_SEASON`, `GRIDLOCK_SAVES`, `GRIDLOCK_GLSL` |
+| Ads on billboards, buses and shelters | `ads/README.md`, `src/ads.h` |
 | Agent context structure and validation | This file, `llm-wiki/`, and `scripts/check_repo_context.py` |
 
 The large headers (`vehicles.h`, `audio.h`, `player.h`, `street_life.h`, `crash.h`) are thousands of lines each; search them for the function you need rather than reading them whole. Do not load the entire repository, Git history, or every continuity concept unless the task requires it.
 
 ## Universal boundaries
 
-- **One program, no assets.** Keep the game buildable as the single unit `gridlock.cpp` with only the system frameworks or the Linux packages the README lists. Do not add asset files, third-party libraries or downloads at run time without the owner's approval. Fonts in `linux/fonts` are the exception already in place.
+- **One program, no assets.** Keep the game buildable as the single unit `gridlock.cpp` with only the system frameworks or the Linux packages the README lists. Do not add asset files, third-party libraries or downloads at run time without the owner's approval. The exceptions already in place: fonts in `linux/fonts`, and the pictures of ads in `ads/`, which only the owner adds for real businesses.
 - **Both platforms.** A change to platform calls must keep macOS and Linux building. `linux/` implements only the Apple calls the game makes; add to it when the game starts using a new one.
 - **Generated and local output.** `forest-city`, `build/`, `citydata/` and `shots/` are local and ignored. `cities/*.city` files are baked output from `tools/city_bake.py`, tracked because the game reads them; rebake them rather than editing them, and say when a change to the bake or to `city_pack.h` needs a rebake.
 - **Map data attribution.** City packs carry OpenStreetMap data under the ODbL; keep the README attribution. City open data comes from each city's own published licence; record its source in the city's JSON.

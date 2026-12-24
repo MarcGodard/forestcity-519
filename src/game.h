@@ -530,6 +530,7 @@ struct Game {
     R.lights.clear();
     sim.over = sim.glass && !R.lite && !(sim.seat && pw > ph * 2.6f);  // on a wide screen he sees the mirror in the car itself
     gBehind = sim.glass && shown.mode == PM_CAR && !R.lite;
+    ads.frame(v, (float)pw / std::max(1, ph), net.on(), net.day);
     W.draw(v.eye, norm(v.at - v.eye));
     edge.draw(v.eye, norm(v.at - v.eye));
     lanternLights(v.eye);
@@ -547,6 +548,10 @@ struct Game {
     if (mode != REPLAY) net.draw(b, s, v);
     cars.draw(s, v);
     traffic.drawSignals(b, v.eye);
+    if (mode == PLAY && net.on()) {
+      static const double t0 = Net::real();
+      ads.count((float)(Net::real() - t0), [](vec3 a, vec3 b) { return W.clear(a, b); });
+    }
     trains.draw(b, s, v);
     swings.draw(b, s, v);
     wild.draw(b, s, v);

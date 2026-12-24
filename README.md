@@ -56,6 +56,10 @@ uv run tools/city_bake.py kingston-on
 
 Map data © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright). More businesses from the places of the [Overture Maps Foundation](https://overturemaps.org). Bus lines of London from the open schedule of [London Transit](https://www.londontransit.ca).
 
+## Ads
+
+Billboards, buses and bus shelters show what lies in [`ads/`](ads). [How to add one](ads/README.md). The billboards stand where the City of London's open base map and its photographs from the air have them (contains information licensed under the Open Government Licence, The Corporation of the City of London).
+
 ## First ride
 
 Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land a trick or wreck a car, then hit **Z** to watch the replay.
