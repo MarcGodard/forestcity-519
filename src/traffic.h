@@ -129,7 +129,7 @@ inline void Traffic::survey() {
     }
   if (gTown.on)
     for (int i = 0; i < n; i++)
-      if (const Lane &l = gMap.lane[i]; !l.link && l.len < 26 && l.n0 >= 0 && l.n1 >= 0 && gMap.node[l.n0].rx > 1.5f && gMap.node[l.n1].rx > 1.5f) {
+      if (const Lane &l = gMap.lane[i]; !l.link && l.len < 26 && l.n0 >= 0 && l.n1 >= 0 && gMap.node[l.n0].rx > 1.5f && gMap.node[l.n1].rx > 1.5f && !(gMap.node[l.n0].signal && gMap.node[l.n1].signal)) {  // lights keep the two halves of a wide crossing apart as it is, see inBox()
         geo[i].tight = true;
         for (int e : gMap.node[l.n0].in)
           for (int k : gMap.lane[e].next)
@@ -1794,7 +1794,7 @@ inline void Traffic::move(int i, float dt) {
   else if (a.v > 1.5f)
     a.wait = std::max(0.f, a.wait - dt * 6);
   if (gTown.on) {  // a knot all the same: the one who has been in it longest goes, slowly, and the others let him. Two who wait for each other are one anywhere
-    const bool in = l->link || geo[a.plan[0]].tight, each = a.foe >= 0 && a.foe < 1000 && a.v < .3f && ag[a.foe].v < .3f && ag[a.foe].foe == i;
+    const bool in = l->link || geo[a.plan[0]].tight || inBox(*l), each = a.foe >= 0 && a.foe < 1000 && a.v < .3f && ag[a.foe].v < .3f && ag[a.foe].foe == i;
     a.knot = each || (in && a.v < .3f && (a.why == 'c' || a.why == 'y' || (a.foe >= 0 && a.foe < 1000))) ? a.knot + dt : a.v > 2 || !in ? 0 : a.knot;
     if (a.knot > 8 && a.squeeze <= 0) {
       bool first = true;

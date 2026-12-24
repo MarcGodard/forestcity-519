@@ -995,9 +995,16 @@ struct RoadMap {
           turnsLeft |= t == -1, turnsRight |= t == 1;
         }
         const int inner = on >= 0 ? bayOf[on] : -1;
+        // the lane somebody comes into who turns left: the inner one, but on a short piece between the halves of a divided road that one only turns left again
+        const auto entry = [&](const Lane &o) {
+          if (!tr) return 0;
+          const TownRoad &t = gTown.road[o.road];
+          const int k = t.left[o.against];
+          return k > 0 && k < (o.against ? t.back : t.fwd) && t.line && t.line->len() < 45 ? k : 0;
+        };
         if (lane[a].bay) {
           for (auto &q : c)
-            if (q.turn == -1 && lane[q.b].left < 0) link(a, q.b, nd, -1);
+            if (q.turn == -1 && lane[q.b].idx == entry(lane[q.b])) link(a, q.b, nd, -1);
           if (lane[a].next.empty() && inner >= 0) link(a, inner, nd, 0);
           if (lane[a].next.empty())
             for (auto &q : c)
@@ -1010,7 +1017,7 @@ struct RoadMap {
             const Lane &lb = lane[q.b];
             bool ok = q.turn == 0    ? (lb.idx == lane[a].idx || (lane[a].idx > lb.idx && lb.right < 0))
                       : q.turn == 1  ? na && lb.right < 0
-                      : q.turn == -1 ? nl && lb.left < 0
+                      : q.turn == -1 ? nl && lb.idx == entry(lb)
                                      : false;
             vec3 pa = lane[a].p.back();
             const RoadKind ka = road[lane[a].road].kind, kb = road[lb.road].kind;
@@ -1023,7 +1030,7 @@ struct RoadMap {
             if (tr) {
               const int n = side ? tr->back : tr->fwd, l = std::min((int)tr->left[side], n), rt = std::min((int)tr->right[side], n - l);
               if (q.turn == 0 && i < l && n > l && turnsLeft) ok = false;  // only to turn from, whatever lies ahead
-              if (q.turn == -1 && i < std::max(l, -shift)) ok = lb.idx == std::min(i, laneOf(q.b) - 1);
+              if (q.turn == -1 && i < std::max(l, -shift)) ok = lb.idx == std::min(i + entry(lb), laneOf(q.b) - 1);
               if (on >= 0 && lb.road == on >> 1) {
                 const TownRoad &to = gTown.road[on >> 1];
                 const int m = on & 1 ? to.back : to.fwd, few = std::min(n, m), first = std::max(0, -shift);  // lanes first .. first + few - 1 go on
@@ -1035,7 +1042,7 @@ struct RoadMap {
               }
             }
             ok &= dot(lb.p[0] - pa, da) > (on >= 0 && lb.road == on >> 1 ? .4f : 1.5f);  // from Broadway to the avenue beside it, or back, by the lanes next to each other, so that nobody cuts across
-            if (pass == 1) ok = q.turn != 2 && (q.turn == 1 ? lb.right < 0 : q.turn == -1 ? lb.left < 0 : lb.right < 0);
+            if (pass == 1) ok = q.turn != 2 && (q.turn == 1 ? lb.right < 0 : q.turn == -1 ? lb.idx == entry(lb) : lb.right < 0);
             if (relieved && q.turn == -1 && pass == 0) ok = false;
             if (tr && pass == 1 && q.turn == 0 && turnsLeft && i < tr->left[side] && laneOf(a) > tr->left[side]) ok = false;
             if (pass == 2) ok = q.turn == 2 && lb.left < 0;

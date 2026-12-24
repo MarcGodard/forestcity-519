@@ -91,6 +91,7 @@ def approaches(nodes, roads, data):
                     r = roads[i]; o = r["n0"] if e else r["n1"]; t = abs((bearing(r, e) - a["to"] + 180) % 360 - 180)
                     if t > 28 or not (r["f"] if e else r["b"]) or far(o) < far(n) + 8: continue
                     v = t + far(n) * .5 + (0 if r["name"] == a["road"] else 12) + (30 if not r["name"] and not r["b"] and r["f"] == 1 else 0)  # not the turn behind the island
+                    if nodes[n][3] and nodes[o][3] and length(r["p"]) < 45 and math.dist(nodes[n][4:6], nodes[o][4:6]) < 26: v += 30  # between the halves: no arm, unless there is no other
                     if best is None or v < best[0]: best = (v, i, e)
             if best is None: tell["arms not found"] += 1
             else: want[best[1], best[2]] = a
@@ -129,7 +130,7 @@ def approaches(nodes, roads, data):
         j, f = m; r = roads[j]; d = 0 if f else 3
         if not r["b"]: continue
         was = r.setdefault("ask", {})
-        if not (r.get("read") and d in was and was[d][0] >= k - g): was[d] = [k - g, 1, 0]
+        was[d] = [k - g, 1, 0]
         if was.get(3 - d, [0, 0, 0])[1] == 0: was[3 - d] = [max(1, r["b"] if f else r["f"]), 0, 0]
         r["read"] = True; tell["pieces between"] += 1
     print("  approaches:", dict(tell))
