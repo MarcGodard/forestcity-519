@@ -1204,20 +1204,7 @@
         continue;
       }
       if (plain || h.kind == TB_STORE) {
-        if (!plain) {
-          storeWall(m, h, l, w, total);
-          continue;
-        }
-        m.st = S(l.wall, M_CORRUGATE, .6f, 0, .5f);
-        flatWall(m, 0, w, 0, total);
-        if (plain && fine && w > 9 && (front || e_(h.seed, i) < .35f)) {  // loading doors
-          const int k = std::min(6, (int)(w / 9));
-          for (int q = 0; q < k; q++) {
-            const float x = (q + .5f) * w / k;
-            m.st = S(0xd8d8d0, M_CORRUGATE, .6f, 0, .5f);
-            m.bbox({x - 1.8f, .1f, 0}, {x + 1.8f, 3.6f, .2f}, 20);
-          }
-        }
+        boxWall(m, h, l, w, total, front, w > 9 && lot(a, b));
         continue;
       }
       if (h.kind == TB_FLATS && front && fine && w > 5) {  // way in
@@ -1241,7 +1228,7 @@
       if (w < .3f || (rowed(i) && (l.face[i] >= FC_STREET || !shopsOn(h, (2 * n - 2 - i) % n).empty()))) continue;  // townRow has put up its own
       const vec3 rr{(b.x - a.x) / w, 0, (b.y - a.y) / w};
       MB m = facade({a.x, CURB + total, a.y}, rr, cross(rr, vec3{0, 1, 0}));
-      m.st = S(rgb(h.kind == TB_ROW ? l.wall : l.trim) * .95f, M_STONE, .9f, 0, .5f);
+      m.st = plain || h.kind == TB_STORE ? S(boxEdge(h), M_METAL, .6f, 0, .2f) : S(rgb(h.kind == TB_ROW ? l.wall : l.trim) * .95f, M_STONE, .9f, 0, .5f);
       flatWall(m, 0, w, 0, ph);
       m.quad({w, 0, -.25f}, {0, 0, -.25f}, {0, ph, -.25f}, {w, ph, -.25f});
       if (fine) m.bbox({0, ph, -.3f}, {w, ph + .08f, .06f}, 3);
