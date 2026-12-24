@@ -44,7 +44,9 @@ struct Person {
     l.bulk = bulk[v[BUILD]] * (l.fem ? .97f : 1.f);
     l.belly = belly[v[BUILD]] * (l.fem ? .5f : 1.f);
     l.age = v[AGE] * .25f;
+    const bool bare = l.skirt && l.trim.x == l.skin.x;  // no tights, as in drawPerson
     l.skin = rgb(skins()[v[SKIN]]);
+    if (bare) l.trim = l.skin;
     l.hairT = l.hatT && v[HAIR] == 10 ? 3 : v[HAIR];
     l.hair = lerp(rgb(hairs()[v[HAIRC]]), rgb(0xa8a49c), .85f * smooth(.35f, 1, l.age));
     l.beard = l.fem ? 0 : v[BEARD];

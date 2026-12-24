@@ -2293,7 +2293,8 @@ static Look randomLook(Rng &r) {
   if (l.shoeT == 0) l.shoe = rgb(feet[l.seed / 3 % 8]);
   if (l.shoeT == 2 && l.seed % 3) l.shoe = rgb(l.seed % 3 == 1 ? 0x4a3020 : 0x1c1a1a);
   if (l.shoeT == 1 && l.fem && l.seed % 4) l.shoe = rgb(0x1a1718);
-  for (vec3 *c : {&l.top, &l.top2, &l.pants, &l.hat, &l.bagC, &l.shoe, &l.trim}) *c = worn(*c, loud ? .66f : .42f);
+  for (vec3 *c : {&l.top, &l.top2, &l.pants, &l.hat, &l.bagC, &l.shoe}) *c = worn(*c, loud ? .66f : .42f);
+  if (!l.skirt || l.trim.x != l.skin.x) l.trim = worn(l.trim, loud ? .66f : .42f);  // else: bare legs
   return l;
 }
 static Look citizenLook(Rng &r) {

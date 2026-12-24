@@ -111,6 +111,10 @@ struct PersonPage {
       const int id = r[i];
       const float yy = y + 12 + rh * (i + .5f), bh = rh - 6;
       const bool on = i == row;
+      if (id < Person::N && Person::paints(id)) {  // before the row they lie on: the first that is hit counts
+        const int n = Person::most(id) + 1;
+        for (int k = 0; k < n; k++) spot(vx + k * vw / n, yy - rh * .5f, vw / n, rh, 1000 + i * 32 + k);
+      }
       spot(x + 12, yy - rh * .5f, w - 24, rh, 300 + i);
       if (id == SHEET) {
         static const char *n[] = {"PERSON", "CLOTHES"};
@@ -137,7 +141,6 @@ struct PersonPage {
           if (his) ink.box(vx + k * s - 1, yy - bh * .5f - 1, s + 2, bh + 2, 4, C(on ? Ink::CAB : Ink::PAPER));
           else ink.box(vx + k * s + .5f, yy - bh * .5f + 3, s - 1, bh - 6, 4, C(0x55525e));
           ink.box(vx + k * s + 1.5f, yy - bh * .5f + (his ? 2 : 4), s - 3, bh - (his ? 4 : 8), 3, C(c[k]));
-          spot(vx + k * s, yy - rh * .5f, s, rh, 1000 + i * 32 + k);
         }
         continue;
       }

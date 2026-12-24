@@ -515,7 +515,7 @@ struct Front {
       if (!personPage.steer(dx, dy, ok, esc, ck, mv, press, mouse, at, dt)) return NOTHING;
       tick_(1.3f);
       in.down[K_OLLIE] = false;
-      if (saves.on) saves.due = .5f;
+      if (saves.on && saves.ours) saves.due = .5f;  // before that the older game on the disk stays, see Saves::quit()
       const bool out = personPage.first;
       go(HOME);
       return out ? RESUME : NOTHING;
