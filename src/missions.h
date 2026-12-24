@@ -1056,6 +1056,7 @@ struct Missions {
   }
   vec3 kerb(vec3 c, float r0, float r1);
   void taxi(float dt);
+  void fareLeaves();
   struct BusRun {
     std::vector<std::pair<int, int>> near;  // line and the stop of it to begin at, best first
     size_t pick = 0;
@@ -2377,6 +2378,17 @@ void Missions::sideBegin(int kind, int n) {
   for (auto &d : drv) d = Driver();
 }
 
+// The shift ends with somebody in the back: he gets out where the cab stands.
+void Missions::fareLeaves() {
+  if (st != 1 || gFares.empty()) return;
+  for (auto &c : cars.v)
+    if (c.on && c.gen == gFares.back().gen) {
+      act[0].step_out(c.at({-.8f, .4f, c.s().half.z + .7f}), c.yaw());
+      act[0].walk(act[0].p + c.right() * 14, 1.6f, true);
+      snd.play(SX_DOOR);
+      return;
+    }
+}
 void Missions::taxi(float dt) {
   static const char *chat[] = {"Take the scenic route. No, the OTHER scenic route.",
                                "Is it always this fast, or am I having a stroke?",
@@ -2403,18 +2415,21 @@ void Missions::taxi(float dt) {
                                "I'd have walked, but it's a bit far out to White Oaks.",
                                "Sorry, was I talking? I'll stop. Nice weather, though."};
   Vehicle *c = mine();
-  if (!c || c->kind != VK_CAB || c->wrecked) {
+  const bool other = st == 1 && !gFares.empty() && c && c->gen != gFares.back().gen;  // the fare sits in the cab he left
+  if (!c || c->kind != VK_CAB || c->wrecked || other) {
     if ((num[7] += dt) > 6) {
+      fareLeaves();
       quit("END OF SHIFT");
       return;
     }
-    noGoal("Get back in a cab, or the shift is over");
+    noGoal(other ? "Your fare sits in the other cab" : "Get back in a cab, or the shift is over");
     return;
   }
   num[7] = 0;
   nurse(.6f);
   if (gKeys.act && t > .5f) {
     gKeys.act = false;
+    fareLeaves();
     quit("END OF SHIFT");
     return;
   }

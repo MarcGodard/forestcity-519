@@ -457,7 +457,7 @@ struct Gigs {
     errand = false;
     if (job.empty()) return missions.quit("");
     if (!row.empty()) {
-      quiet(), page(dt);
+      quiet(), page(dt), yes = false;  // that E was for the phone, not for the door as well
       if (missions.cur != Missions::GIG) return;
     } else if (gKeys.retry && !missions.talking())
       gKeys.retry = false, open(true);

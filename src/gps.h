@@ -9,7 +9,7 @@
 struct Gps {
   enum Way { STRAIGHT, KEEP_L, KEEP_R, LEFT, RIGHT, ROUND, BACK };
   struct Turn {
-    float at;  // metres from the start of the route
+    float at, till;  // metres from the start of the route: where it begins, and where the street after it does
     int way;
     float ang;  // to the right of straight on, for the arrow
     std::string onto;
@@ -56,7 +56,7 @@ struct Gps {
     };
     const auto start = [](int lane) {
       const Lane &l = gMap.lane[lane];
-      return norm(flat(gMap.at(lane, std::min(l.len, 14.f)) - l.p[0]) + vec3{1e-4f, 0, 0});
+      return norm(flat(gMap.at(lane, std::min(l.len, 24.f)) - l.p[0]) + vec3{1e-4f, 0, 0});
     };
     const auto bend = [](vec3 a, vec3 b) { return atan2f(a.x * b.z - a.z * b.x, dot(a, b)); };
     for (size_t i = 1; i < road.size(); i++) {
@@ -65,28 +65,30 @@ struct Gps {
       size_t k = i;
       while (k + 1 < road.size() && ring(road[k].lane)) k++;
       const int b = road[k].lane;
-      const float g = bend(end(a), start(b)), at = o.d[std::min(gate[i], o.d.size() - 1)];
-      if (k > i && !ring(a)) {
-        o.turn.push_back({at, ROUND, g, name(b)});
+      const float g = bend(end(a), start(b)), at = o.d[std::min(gate[i], o.d.size() - 1)], till = o.d[std::min(road[k].at, o.d.size() - 1)];
+      if (ring(a) || k > i) {  // in one go from before the circle to the way out of it, also when the route begins inside
+        if (!ring(b)) o.turn.push_back({ring(a) ? 0 : at, till, ROUND, g, name(b)});
         i = k;
         continue;
       }
-      if (ring(a)) continue;
-      float least = 9;  // how straight on he could go instead
+      float least = 9, beside = 0;  // how straight on he could go instead, and to which side that is
       int ways = 0;
       std::vector<int> seen;
       for (int q : gMap.node[gMap.lane[a].n1].out) {
         const int r = gMap.lane[q].road;
         if (r == gMap.lane[a].road || std::find(seen.begin(), seen.end(), r) != seen.end()) continue;
         seen.push_back(r), ways++;
-        if (r != gMap.lane[b].road) least = std::min(least, fabsf(bend(end(a), start(q))));
+        if (r != gMap.lane[b].road) {
+          const float e = bend(end(a), start(q));
+          if (fabsf(e) < least) least = fabsf(e), beside = e;
+        }
       }
       const std::string n = name(b);
       const bool same = n == name(a), other = least < fabsf(g) + .25f;
-      if (fabsf(g) > 2.7f) o.turn.push_back({at, BACK, g, n});
+      if (fabsf(g) > 2.7f) o.turn.push_back({at, till, BACK, g, n});
       else if (ways < 2) continue;  // a corner without a choice is no turn
-      else if (fabsf(g) > .6f && !(same && !other)) o.turn.push_back({at, g < 0 ? LEFT : RIGHT, g, n});
-      else if (fabsf(g) > .12f && !same && least < .6f) o.turn.push_back({at, g < 0 ? KEEP_L : KEEP_R, g, n});
+      else if (fabsf(g) > .6f && !(same && !other)) o.turn.push_back({at, till, g < 0 ? LEFT : RIGHT, g, n});
+      else if (!same && least < .6f && fabsf(g - beside) > .05f && (fabsf(g) > .12f || fabsf(g) > least)) o.turn.push_back({at, till, g < beside ? KEEP_L : KEEP_R, g, n});  // a slip road leaves gently
     }
     return o;
   }
@@ -131,12 +133,12 @@ struct Gps {
     if (a < .03f || !go) return;
     const Turn *t = nullptr, *then = nullptr;
     for (auto &q : r.turn)
-      if (q.at > p - 4) {
+      if (q.way == ROUND ? q.till > p : q.at + (q.till - q.at) * .6f > p) {
         if (!t) t = &q;
         else if (q.at - t->at < 90) then = &q;
         if (t != &q) break;
       }
-    const float m = t ? std::max(0.f, t->at - p) : left;
+    const float m = t ? std::max(0.f, (t->way == ROUND && p > t->at ? t->till : t->at) - p) : left;
     const std::string big = t && m < 22 ? "Now" : far_(m), street = t && !t->onto.empty() ? call(t->onto) : t ? t->way == ROUND ? "Through the roundabout" : "Next street" : "Straight on to the goal";
     Ink::Dim dim(ink, a);
     const float h = 50, x = 28, y = ink.H - 28 - 168 - 10 - h, tx = x + 50, w = clampf(std::max(ink.width(FN_BODY, 16, street), ink.width(FN_DIN, 23, big) + (then ? 44 : 0)) + 66, 168, 268);
