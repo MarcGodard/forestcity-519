@@ -54,7 +54,7 @@ struct TownLines {
   float base(int h, int j) const {  // edge j as if the road were alone, to the right of its middle as he drives
     const TownRoad &r = road(h);
     const int n = half[h].n;
-    return !r.back ? r.laneW(n) * (j - n * .5f) : j ? r.lane(j - 1, n) + r.laneW(n) * .5f : gap(h);
+    return !r.back ? r.laneW(n) * (j - n * .5f) : r.skew(h & 1) + (j ? r.lane(j - 1, n) + r.laneW(n) * .5f : gap(h));
   }
   static float length(const TownRoad &r) {
     float L = 0;

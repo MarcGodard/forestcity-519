@@ -29,6 +29,7 @@ import city_homes as homes
 import city_lots as lots
 import city_places as places
 import city_rail as railway
+import city_cross as crossings
 import city_roads as survey
 import city_bus as bus, city_fronts as fronted, city_shops as shops
 
@@ -235,7 +236,8 @@ def graph(c):
         name = (t.get("name") or t.get("ref") or "").upper()
         n = int(num(t.get("lanes"), 0)); nf = int(num(t.get("lanes:forward"), n // 2)); nb = int(num(t.get("lanes:backward"), n // 2))
         turn = (nf, *turns(t, ":forward", nf), nb, *turns(t, ":backward", nb)) if b else (n, *turns(t, "", n), 0, 0, 0)
-        ways.append(dict(n=n, turn=turn, mid=0.0, cls=t["highway"], posted=num(t.get("maxspeed")) is not None, ids=ids, hw=hw, f=f, b=b, spd=spd, rank=rank, name=name, bridge=t.get("bridge") not in (None, "no"), level=level,
+        told = any(k.startswith(("lanes:forward", "lanes:backward", "turn:lanes")) for k in t)  # somebody has counted each direction
+        ways.append(dict(n=n, turn=turn, told=told, mid=0.0, cls=t["highway"], posted=num(t.get("maxspeed")) is not None, ids=ids, hw=hw, f=f, b=b, spd=spd, rank=rank, name=name, bridge=t.get("bridge") not in (None, "no"), level=level,
                          tunnel=t.get("tunnel") not in (None, "no"), ring=t.get("junction") == "roundabout"))
     segs = []
     for w in ways:
@@ -342,6 +344,7 @@ def graph(c):
             g = [hot[k] for k in ht.query(Point(nodes[i][0], nodes[i][2]).buffer(38), predicate="intersects")]
             nodes[i][3] = 1
             nodes[i][4] = sum(nodes[k][0] for k in g) / len(g); nodes[i][5] = sum(nodes[k][2] for k in g) / len(g)
+    crossings.approaches(nodes, roads, crossings.read(f"{ROOT}/tools/cities/{c.name}.crossings.json"))
     # where somebody mapped the lanes to turn from, the count of lanes beside them is no guess either
     mapped = {(r["name"], n) for r in roads if any(r["turn"][k] for k in (1, 2, 4, 5)) for n in (r["n0"], r["n1"])}
     for _ in range(3): mapped |= {(r["name"], n) for r in roads if r["n"] and ((r["name"], r["n0"]) in mapped or (r["name"], r["n1"]) in mapped) for n in (r["n0"], r["n1"])}
@@ -1240,7 +1243,7 @@ def main():
     if "--chains" in sys.argv:
         for n, (k, m, real) in made.items(): print(f"{m:4} {k:12} {n:26}", " | ".join(real)[:150])
         print("own names:", " | ".join(sorted({s[1] for s in shown if s and not s[2]}))); return
-    nodes, roads = graph(c); say(len(nodes), "junctions,", len(roads), "roads,", sum(n[3] for n in nodes), "with signals")
+    nodes, roads = graph(c); say(len(nodes), "junctions,", len(roads), "roads,", sum(n[3] > 0 for n in nodes), "with signals")
     A = areas(c); c.lanes = list(A["service"]); c.era = ages(c); B = buildings(c, roads); forecourts(c, B, roads, A); say(len(B), "buildings; houses by age:", dict(Counter("suburb old new postwar".split()[b[1] >> 6] for b in B if b[1] & 63 == HOUSE)))
     c.land.level([b[0] for b in B if b[1] & 63 in (POLICE, CHURCH) and b[10] <= 0]); c.land.water([q for g in A["water"] for q in polys(g)], A["stream"]); c.base = c.land.floors(B)
     flat = []

@@ -1,0 +1,111 @@
+"""Lanes where roads meet. Used by city_bake.py, before city_roads.py measures the asphalt.
+
+OpenStreetMap often gives a road one count of lanes from end to end; the lane to turn left from that nearly every approach to a signal has is then nowhere. On the
+city's aerial photographs 9 of 10 such approaches have one, and where the map does count each direction it is right 9 times of 10. So approaches() cuts the last
+metres before a signal off as a road of their own and asks for that lane ("ask"); city_roads.py grants it if the asphalt is wide enough. What was read off the photographs
+(tools/cities/<name>.crossings.json, made with tools/city_aerial.py) goes before both.
+"""
+import json, math, os, re
+from collections import Counter, defaultdict
+
+BAY = 46  # metres of an approach with lanes of its own, where nobody has measured it
+
+
+def length(p): return sum(math.dist(a, b) for a, b in zip(p, p[1:]))
+
+
+def cut(p, s):
+    """The line in two, s metres from its start."""
+    at = 0
+    for i, (a, b) in enumerate(zip(p, p[1:])):
+        d = math.dist(a, b)
+        if at + d >= s and d > 0:
+            q = tuple(a[k] + (b[k] - a[k]) * (s - at) / d for k in (0, 1)); return [*p[:i + 1], q], [q, *p[i + 1:]]
+        at += d
+    return p, []
+
+
+def bearing(r, e, reach=30):  # away from its end e, as the arms of a place are given
+    p = r["p"][::-1] if e else r["p"]; q = cut(p, min(reach, length(p) * .9))[0][-1]
+    return math.degrees(math.atan2(q[0] - p[0][0], p[0][1] - q[1])) % 360
+
+
+def signals(nodes, roads, data):
+    """Signals on the city's list that the map lacks. The byte that says signal: 1, 2 more where a crossing is two lines instead of a ladder, 4 more where only people on foot call it."""
+    deg = Counter(n for r in roads for n in (r["n0"], r["n1"])); J = [i for i in range(len(nodes)) if deg[i] >= 3]; tell = Counter()
+    for key, more, reach in (("signals", 0, 24), ("for_walkers", 4, 16)):
+        have = [(n[0], n[2]) for n in nodes if n[3]]
+        for x, z in data.get(key, []):
+            if any(math.dist((x, z), q) < 40 for q in have): tell[key + " as mapped"] += 1; continue
+            g = [i for i in J if math.dist((x, z), (nodes[i][0], nodes[i][2])) < reach]
+            if not g: tell[key + " with no junction there"] += 1; continue
+            if more: g = [min(g, key=lambda i: math.dist((x, z), (nodes[i][0], nodes[i][2])))]
+            m = [sum(nodes[i][k] for i in g) / len(g) for k in (0, 2)]; tell[key + " added"] += 1
+            for i in g: nodes[i][3:6] = [1 | more, *m]
+    for q in data.get("places", []):
+        l = [a.get("cross") for a in q["arms"]]
+        if l.count("lines") > l.count("ladder"):
+            for n in nodes:
+                if n[3] and math.dist((n[0], n[2]), (q["x"], q["z"])) < 40: n[3] |= 2
+    print("  signals:", dict(tell))
+
+
+def read(path):
+    if not os.path.exists(path): return {}
+    with open(path) as f: return json.load(f)
+
+
+def split(nodes, roads, i, e, s):
+    """Cuts the last s metres before its end e off road i; the number of the piece there."""
+    r = roads[i]; near, rest = cut(r["p"][::-1] if e else r["p"], s)
+    if len(rest) < 2: return i
+    q = near[-1]; n = len(nodes); nodes.append([q[0], 0.0, q[1], 0, 0.0, 0.0])
+    a = dict(r, p=near[::-1] if e else near, h=[0.0] * len(near)); r["p"], r["h"] = rest[::-1] if e else rest, [0.0] * len(rest)
+    if e: a["n0"], r["n1"] = n, n
+    else: a["n1"], r["n0"] = n, n
+    roads.append(a); return len(roads) - 1
+
+
+def approaches(nodes, roads, data):
+    signals(nodes, roads, data); places = [q for q in data.get("places", []) if q["arms"]]
+    tell = Counter(); ends = defaultdict(list)
+    for i, r in enumerate(roads):
+        if not (r["tunnel"] or r["bridge"] or r["ring"]) and 1 < r["rank"] < 6: ends[r["n0"]].append((i, 0)); ends[r["n1"]].append((i, 1))
+    want = {}
+    for q in places:
+        near = [n for n in ends if abs(nodes[n][0] - q["x"]) < 45 and abs(nodes[n][2] - q["z"]) < 45]; far = lambda n: math.dist((nodes[n][0], nodes[n][2]), (q["x"], q["z"]))
+        for a in q["arms"]:
+            best = None
+            for n in near:
+                for i, e in ends[n]:
+                    r = roads[i]; o = r["n0"] if e else r["n1"]; t = abs((bearing(r, e) - a["to"] + 180) % 360 - 180)
+                    if t > 28 or not (r["f"] if e else r["b"]) or far(o) < far(n) + 8: continue
+                    v = t + far(n) * .5 + (0 if r["name"] == a["road"] else 12)
+                    if best is None or v < best[0]: best = (v, i, e)
+            if best is None: tell["arms not found"] += 1
+            else: want[best[1], best[2]] = a
+    for n in list(ends):
+        for m in range(len(ends[n])):
+            i, e = ends[n][m]
+            a = want.get((i, e)); r = roads[i]
+            if a is None and (not nodes[n][3] or nodes[n][3] & 4): continue
+            two = r["b"] > 0; t = list(r["turn"]); d = 0 if e else 3; o = 3 - d
+            if not two and not e: continue  # leads away
+            if a:
+                s = re.sub("[bs]", "", a["in"]); k = int(s[0]) if s[0].isdigit() else len(s); l = len(s) - len(s.lstrip("L")); g = len(s) - len(s.rstrip("R"))
+                if s[0].isdigit(): l, g = (t[d + 1], t[d + 2]) if t[d] == k else (int(k > 1 and two), 0)
+                if a.get("unsure") and r["told"]: continue
+                if r["told"] and t[d] == k and (two or t[d + 1:d + 3] == [l, g]): tell["as mapped"] += 1; continue
+                ask = [k, l, g]; out = a.get("out", t[o] or max(1, r["b"] if e else r["f"])); tell["as read"] += 1
+            else:
+                if r["told"] or not two or r["rank"] > 5: continue
+                k = max(1, r["f"] if e else r["b"])
+                if r["n"] % 2 and r["n"] > 1: continue  # an odd count has that lane in it
+                ask = [k + 1, 1, 0]; out = max(1, r["b"] if e else r["f"]); tell["supposed"] += 1
+            L = length(r["p"]); short = L < 1.7 * BAY; j = i if short else split(nodes, roads, i, e, BAY)
+            if j != i: ends[n][m] = (j, e)  # the rest keeps the number, and its other end
+            q = roads[j]
+            if two:
+                was = q.get("ask", {}); was[d] = ask; was.setdefault(o, [out, 0, 0]); q["ask"] = was; q["read"] = q.get("read", False) or bool(a)
+            else: q["ask"] = {0: ask}; q["read"] = True
+    print("  approaches:", dict(tell))

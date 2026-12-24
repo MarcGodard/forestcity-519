@@ -609,9 +609,14 @@
         const Junction &j = e ? B : A;
         if (!j.signal && !(r.core() && j.in.size() > 2)) continue;
         if (L < j.rx + 10) continue;
+        if (A.signal && B.signal && L < 45 && len(gTown.node[r.n0].group - gTown.node[r.n1].group) < 26) continue;  // lies inside of one wide crossing
+        if (!r.back && r.fwd == 1 && r.rank == 3 && !*gTown.text(r.name)) continue;  // a right turn behind an island: nobody crosses at its ends
         const TownRun z = spot(e ? L - j.rx - 2.6f : j.rx + 2.6f, 0);
         if (!here_(z.p)) continue;
-        for (float o = -r.hw + .55f; o < r.hw - .3f; o += 1.1f) bar(z, o, .5f, 2.4f, W_);
+        if (gTown.node[e ? r.n1 : r.n0].lines) {
+          for (float s : {-1.35f, 1.35f}) bar(spot((e ? L - j.rx - 2.6f : j.rx + 2.6f) + s, 0), 0, 2 * r.hw - .5f, .2f, W_);
+        } else
+          for (float o = -r.hw + .55f; o < r.hw - .3f; o += 1.1f) bar(z, o, .5f, 2.4f, W_);
         const int d = !e, n = d ? r.back : r.fwd;
         if (!n || !j.signal) continue;
         const float x = e ? L - j.rx - 4.5f : j.rx + 4.5f, sg = d ? -1.f : 1.f;

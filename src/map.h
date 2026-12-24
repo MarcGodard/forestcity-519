@@ -552,7 +552,7 @@ struct Lane {
 struct Junction {
   vec3 p;
   float rx = 8, rz = 6, off = 0;
-  bool signal = false;
+  bool signal = false, calm = false;  // calm: one that only people on foot call, see Town::Node
   std::vector<int> in, out;
 };
 enum Signal { SG_GREEN, SG_YELLOW, SG_RED };
@@ -639,11 +639,12 @@ struct RoadMap {
   Signal light(int nd, int phase, float t) const {
     const Junction &j = node[nd];
     if (!j.signal) return SG_GREEN;
-    float q = fmodf(t + j.off, CYCLE);
-    if (q < 0) q += CYCLE;
-    if (phase == 1) q -= G_AV + YEL + ALLRED;
+    const float more = j.calm ? CYCLE : 0;  // longer green for the road
+    float q = fmodf(t + j.off, CYCLE + more);
+    if (q < 0) q += CYCLE + more;
+    if (phase == 1) q -= G_AV + more + YEL + ALLRED;
     if (q < 0) return SG_RED;
-    float g = phase ? G_ST : G_AV;
+    float g = phase ? G_ST : G_AV + more;
     return q < g ? SG_GREEN : q < g + YEL ? SG_YELLOW : SG_RED;
   }
   // May people cross in front of traffic of this phase, and will they make it? (the other phase has the green)
@@ -991,6 +992,7 @@ struct RoadMap {
       addNode(gTown.up(n.p), r, r, n.signal);
       if (n.signal) {
         node.back().off = (n.group.x + n.group.y) / 13.f;
+        node.back().calm = n.calm;
         grp.push_back({n.group, (int)i});
       }
     }
@@ -1003,13 +1005,13 @@ struct RoadMap {
         }
     static const RoadKind kind[] = {RK_BRIDGE, RK_BRIDGE, RK_AVENUE, RK_STREET, RK_JERSEY, RK_JERSEY};
     for (auto &r : gTown.road) {
-      auto offs = [&](int n) {
+      auto offs = [&](int n, bool against = false) {
         std::vector<float> o;
-        for (int i = 0; i < n; i++) o.push_back(r.lane(i, n));
+        for (int i = 0; i < n; i++) o.push_back(r.skew(against) + r.lane(i, n));
         return o;
       };
       const size_t l0 = lane.size();
-      addRoad(gTown.text(r.name), kind[std::min(r.rank, 5)], r.p, r.hw, offs(r.fwd), offs(r.back), r.spd, r.n0, r.n1, r.line.get());
+      addRoad(gTown.text(r.name), kind[std::min(r.rank, 5)], r.p, r.hw, offs(r.fwd), offs(r.back, true), r.spd, r.n0, r.n1, r.line.get());
       for (size_t i = l0; i < lane.size(); i++) {
         Lane &l = lane[i];
         const vec3 d = norm(flat(l.p.back() - l.p[l.p.size() - 2]));

@@ -95,11 +95,34 @@ def across(roads, whole, far=24, step=6):
     return out
 
 
+def counted(r, W, gap):
+    """The same where each direction has a count of its own, from the map or from city_cross.py: one lane more on one side is the middle one, to turn left from."""
+    q = r.get("ask"); t = r["turn"]
+    if not q and not (r.get("told") and t[0] and t[3] and r["b"]): return None
+    a, b = (q.get(0), q.get(3)) if q else (list(t[:3]), list(t[3:]))
+    if not r["b"]:  # one way: the photograph knows best
+        n = a[0]
+        if W < n * 2.5: return None
+        r["turn"] = (n, a[1], a[2], 0, 0, 0); return min(n, 5), 0, 0.0
+    room = W - (gap or 0); total = a[0] + b[0]
+    if q and not r.get("read") and r["rank"] < 4 and total == 3 and room > 14.5: a[0] += 1; b[0] += 1; total = 5  # widened since the map was drawn
+    if room < total * (2.05 if r.get("read") else 3.0 if q else 2.4): return None
+    r["turn"] = (*a, *b); f, k = a[0], b[0]; mid = 0.0
+    if not a[1] and not b[1] and abs(f - k) == 1 and max(f, k) > 1 and not a[2] and not b[2]: (a if f > k else b)[1] = 1; r["turn"] = (*a, *b)  # nobody says which: the left one
+    own = a if a[1] == 1 and not b[1] and f > 1 else b if b[1] == 1 and not a[1] and k > 1 else None
+    if own:  # a narrow median beside it stays inside of that lane
+        w = min(3.5, room / total); mid = max(2.6, w + min(gap or 0, 1.2))
+        if own is a: f -= 1
+        else: k -= 1
+    elif gap: mid = -(gap + .7)
+    return min(f, 5), min(k, 5), round(mid, 2)
+
+
 def lanes(r, W, gap, many):
     """f, b, mid from the width W between the kerbs, the usual gap in it (None or m) and the vehicles a day."""
     n = r["n"]; two = r["b"] > 0
     if not two:
-        n = min(n, max(1, int((W + .5) / 3))) if n else max(1, min(4, round((W - .4) / 3.7)))
+        n = min(n, max(1, int((W + .5) / 2.7))) if n else max(1, min(4, round((W - .4) / 3.7)))
         return n, 0, 0.0
     if gap:  # each side by itself
         e = max(1, min(4, round((W - gap) / 2 / 3.7)))
@@ -137,7 +160,7 @@ def survey(nodes, roads, whole, volumes):
         if vt is not None:
             m = l.interpolate(.5, normalized=True)
             many = max((volumes[k][1] for k in vt.query(m.buffer(9), predicate="intersects")), default=0)
-        was = r["f"], r["b"]; r["f"], r["b"], r["mid"] = lanes(r, W, gap, many); need = (r["f"] + r["b"]) * 2.8 + abs(r["mid"])
+        was = r["f"], r["b"]; r["f"], r["b"], r["mid"] = counted(r, W, gap) or lanes(r, W, gap, many); need = (r["f"] + r["b"]) * 2.8 + abs(r["mid"])
         r["hw"] = max(need, min(W, (r["f"] + r["b"]) * 3.7 + abs(r["mid"]) + 5)) / 2
         L = l.length / 1000; tell["km measured"] += L
         if (r["f"], r["b"]) != was: tell["km with other lanes"] += L
@@ -173,6 +196,8 @@ def survey(nodes, roads, whole, volumes):
 
 def offsets(r, back):  # as in TownRoad::lane()
     n = r["b"] if back else r["f"]
+    if r["b"] and r["f"] != r["b"]:  # the middle line lies off the middle of the asphalt then
+        w = min(3.5, (2 * r["hw"] - abs(r["mid"]) - .5) / (r["f"] + r["b"])); o = (r["b"] - r["f"]) / 2 * w * (-1 if back else 1); return [o + abs(r["mid"]) / 2 + w * (i + .5) for i in range(n)]
     if not r["b"]: w = min(3.5, 2 * r["hw"] / max(1, n)); return [w * (i - (n - 1) / 2) for i in range(n)]
     m = abs(r["mid"]) / 2; w = min(3.5, (r["hw"] - m - .25) / max(1, n)); return [m + w * (i + .5) + (.1 if r["rank"] < 5 else 0) for i in range(n)]
 
