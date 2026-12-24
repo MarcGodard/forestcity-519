@@ -357,7 +357,7 @@ def graph(c):
     if whole:
         lim = [(LineString([c.xy(*p) for p in l]), t["MaxSpeed"]) for t, l in opened(c.name, "speed") if t.get("MaxSpeed") and len(l) > 1]
         survey.survey(nodes, roads, whole, [(LineString([c.xy(*p) for p in l]), t["VolumeCount"]) for t, l in opened(c.name, "volume") if t.get("VolumeCount") and len(l) > 1])
-        crossings.cuts(nodes, roads, survey.lay); survey.grows(nodes, roads)
+        crossings.cuts(nodes, roads, survey.lay); crossings.exits(nodes, roads); survey.grows(nodes, roads)
         lt = STRtree([l for l, _ in lim])
         for r in roads:  # posted by the city where OpenStreetMap has no sign
             if r["posted"] or r["rank"] < 2: continue

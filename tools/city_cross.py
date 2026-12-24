@@ -153,3 +153,30 @@ def cuts(nodes, roads, lay):
             if e and "rows" in r: r["long"] = r.get("long", L) * length(r["p"]) / L
             elif "rows" in r: r["rows"] = [(q[0] - bay / k, *q[1:]) for q in r["rows"]]; r["long"] = r.get("long", L) - bay / k
     print("  approaches cut off:", n)
+
+
+AFTER = 110  # metres from a crossing within which no lane ends as long as the asphalt has room for it
+
+
+def exits(nodes, roads):
+    """A lane that ends a few steps behind a crossing backs the traffic up into it. Where the asphalt beyond is wide enough it goes on: the first metres of the next piece get as many lanes that way."""
+    ends = defaultdict(list); n = 0
+    for i, r in enumerate(roads): ends[r["n0"]].append((i, 0)); ends[r["n1"]].append((i, 1))
+    for m, v in list(ends.items()):
+        if len(v) != 2 or nodes[m][3] or v[0][0] == v[1][0]: continue
+        for (i, e), (j, f) in (v, v[::-1]):
+            a, b = roads[i], roads[j]; out, on = a["f"] if e else a["b"], b["b"] if f else b["f"]
+            if not on or out <= on or a["rank"] > 3 or length(a["p"]) > 60 or any(r["bridge"] or r["tunnel"] or r["ring"] or r.get("dip") for r in (a, b)) or bool(a["b"]) != bool(b["b"]): continue
+            L = length(b["p"]); k = L / max(1, b.get("long", L)); need = (b["f"] + b["b"] + out - on) * 2.9 + max(0, b["mid"]); far = 0
+            for s, W, gap in sorted((L - q[0] * k if f else q[0] * k, q[1], q[2]) for q in b.get("rows", [])):
+                if W - (gap or 0) < need: break
+                far = s
+            far = min(far, AFTER - length(a["p"]), L * .7)
+            if far < 25: continue
+            q = split(nodes, roads, j, f, far)
+            if q == j: continue
+            r = roads[q]; r["b" if f else "f"] = out; r["turn"] = (r["f"], 0, 0, r["b"], 0, 0) if r["b"] else (r["f"], 0, 0, 0, 0, 0); r["hw"] = max(r["hw"], need / 2 + .3); r["rows"] = []; n += 1
+            if f: b["long"] = b.get("long", L) * length(b["p"]) / L
+            else: b["rows"] = [(q_[0] - far / k, *q_[1:]) for q_ in b.get("rows", [])]; b["long"] = b.get("long", L) - far / k
+            break
+    print("  lanes led on behind a crossing:", n)
