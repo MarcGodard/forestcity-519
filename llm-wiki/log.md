@@ -6,6 +6,8 @@
   and scored, 67% on average, with what is still off for each.
 - Described fronts got a house, a ground floor and a sign of their own; the
   same list scored again by whoever built them: 56 fronts, 79% on average.
+- Storefronts scored a third time by someone else, photo beside game picture: 17
+  more confirmed, some flattering scores lowered, the rest listed with the reason.
 
 ## 2026-12-22
 
