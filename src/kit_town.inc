@@ -961,8 +961,11 @@
   };
   static TownBox townBox(const std::vector<vec2> &p, int along) {
     TownBox best{{0, 0}, {1, 0}, 1e9f, 1e9f};
+    float side = 0;
+    for (size_t e = 0; e < p.size(); e++) side = std::max(side, len(p[(e + 1) % p.size()] - p[e]));
+    side = std::min(1.5f, side * .99f);  // a chimney has none so long; its box was at 0, 0 and its roof a beam all the way there
     for (size_t e = 0; e < p.size(); e++) {
-      if (len(p[(e + 1) % p.size()] - p[e]) < 1.5f) continue;
+      if (len(p[(e + 1) % p.size()] - p[e]) < side) continue;
       const vec2 d = norm(p[(e + 1) % p.size()] - p[e]), n{-d.y, d.x};
       float u0 = 1e9f, u1 = -1e9f, v0 = 1e9f, v1 = -1e9f;
       for (vec2 q : p) {
