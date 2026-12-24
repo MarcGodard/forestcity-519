@@ -225,13 +225,18 @@
   // A through truss: the train runs between two lattices tied across the top. w long, h high, over the track nearest to it.
   void townRailTruss(const mat4 &X, const TownLook &k, bool fine) {
     const vec3 c = xform(X, {0, 0, 0});
-    float y = 0, bd = 1e9f;
+    vec3 at{0, 0, 0}, d{1, 0, 0};  // it stands square on the nearest track, whatever its own place and direction say
+    float bd = 12;
     for (auto &r : gTown.rail)
       if (r.bridge)
-        for (auto &q : r.p)
-          if (const float d = len(flat(q) - flat(c)); d < bd) bd = d, y = gTown.up(q).y;
-    if (bd > 12) return;
-    const mat4 Y = mAt({c.x, y, c.z}, atan2f(X.m[2], X.m[0]) + PI * .5f);  // x along the track
+        for (size_t i = 1; i < r.p.size(); i++) {
+          const vec3 a = r.p[i - 1], e = r.p[i] - a;
+          const float u = clampf(dot(flat(c - a), flat(e)) / std::max(.01f, dot(flat(e), flat(e))), 0, 1);
+          if (const float o = len(flat(a + e * u - c)); o < bd) bd = o, at = gTown.onLand(a + e * u), d = gTown.onLand(r.p[i]) - gTown.onLand(a);
+        }
+    if (bd >= 12) return;
+    mat4 Y = mAt(at, atan2f(d.z, d.x));  // x along the track
+    Y.m[1] = d.y / std::max(.1f, len(flat(d)));  // and with its slope, as townRailBridge()
     const float L = k.num("w", 50) * .5f, H = k.num("h", 8), W = 2.9f;
     const int n = std::max(3, (int)k.num("panels", 7));
     MB m = mb();
