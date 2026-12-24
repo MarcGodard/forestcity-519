@@ -345,7 +345,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   uint32_t broken = 0, loose = 0;
   int lights = 0;
   bool his = false;  // the player has been at its wheel: his to come back to, whatever the paint shop has done to it
-  bool engine = false, siren = false, wrecked = false, locked = false, stolen = false, mission = false, guest = false;  // guest: another player's, or what he left behind, see net.h
+  bool engine = false, siren = false, wrecked = false, locked = false, stolen = false, mission = false, guest = false, kept = false;  // guest: another player's, or what he left behind, see net.h. kept: nobody gets in, a customer's car at an honest garage
    // broken: bit per VehPart gone; loose: hanging on
   vec3 d[LN], dv[LN], set[LN];
   bool soft = false;
@@ -4309,6 +4309,7 @@ static void buildWheel(Mesh &o, float R_, float W, int st, int lod) {
   }
 }
 
+static int gFare = -1;  // somebody rides beside the player: which of the people of CarArt. See gigs.h
 struct CarArt {
   static const int CREW = 7;  // seated stand-ins: six civilians and a police officer
   struct Lod {
@@ -5928,6 +5929,7 @@ enum BlipIcon {
   BI_SIGHT,
   BI_GAS,
   BI_WORK,
+  BI_GARAGE,
   BI_N
 };
 struct Blip {

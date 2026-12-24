@@ -486,7 +486,7 @@ static const std::vector<vec3> RUN_CARS = {{1804, 1, -763}, {1584, 1, -765}, {12
                                            {792, 1, 330},   {704, 1, 375},   {352, 1, 375},   {0, 1, 375},    {-350, 1, 375}, {-434, 1, 260}, {-434, 1, 86}};
 
 struct Missions {
-  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, BUS };
+  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, BUS, GIG = 40 };  // GIG: an order of the phone, see gigs.h
   int cur = -1, st = 0;
   float t = 0, total = 0;
   bool fresh = false, enter = false;
@@ -519,6 +519,7 @@ struct Missions {
   float beatT = 0, beatD = 0;
   int with = 0;
   std::function<void()> after;
+  bool ask = false;  // the phone waits for an answer: E is for it, also at a pump
   bool own = false, rerun = false, face = false;  // rerun: a second try, which skips the opening scene. face: the camera is about to turn to the next goal
   struct Call {
     float t;
@@ -685,7 +686,7 @@ struct Missions {
   // Sees the keys before the player does. True while his hands are tied.
   bool keys(const Input &in) {
     if (awake < 0) awake = 0;
-    if (in.hit[K_ACT] && gTime - player.atPump > .3f) gKeys.act = true;
+    if (in.hit[K_ACT] && (ask || gTime - player.atPump > .3f)) gKeys.act = true;
     if (in.hit[K_T]) gKeys.retry = true;
     if (in.hit[K_OK] || in.hit[K_OLLIE] || in.hit[K_ENTER]) gKeys.ok = true;
     if (talking() || places.busy() || own) return true;
@@ -1018,6 +1019,8 @@ struct Missions {
   uint32_t told = 0;
   float callT = 0, awake = -1, bell = 0, rangT = -9, giftT = 0;
   Slot gift;
+  std::vector<uint32_t> bought_;  // the cars he owns, as they have stood outside his place
+  bool his(const Vehicle &c) const { return std::find(bought_.begin(), bought_.end(), c.gen) != bought_.end(); }
   bool giftGone = false;
   int bought = 0, garage = VK_SPORT;
   unsigned garageCol = 0xd8201a;
@@ -1058,6 +1061,9 @@ struct Missions {
   bool busNext(int from);
   void busShift(float dt);
   void vigil(float dt);
+  void gig(float dt);
+  void gigIdle(float dt);
+  void gigOver(bool dead);
   void street(float dt);
   void cross(float dt);
   void tricks(float dt);
@@ -2731,7 +2737,7 @@ void Missions::vigil(float dt) {
         if (gMap.lane[l].link || gMap.lane[l].len < 30) continue;
         vec3 d, p = gMap.at(l, gMap.lane[l].len * .5f, &d);
         float D = len(p - hero.p);
-        if (D < 60 || D > 135 || cars.nearest(p, 6) >= 0) continue;
+        if (D < 60 || D > 135 || cars.nearest(p, 6) >= 0 || Kit::honest(p)) continue;
         static const int kd[] = {VK_SEDAN, VK_COMPACT, VK_MUSCLE, VK_VAN, VK_SUV, VK_SPORT};
         if (Vehicle *q = need(0, kd[r.i(6)], p + vec3{0, .5f, 0}, atan2f(d.z, d.x))) {
           q->driver = DR_GANG;
@@ -2986,6 +2992,9 @@ void Missions::side(float dt) {
     case BUS:
       busShift(dt);
       break;
+    case GIG:
+      gig(dt);
+      break;
     default:
       break;
   }
@@ -3157,6 +3166,7 @@ void Missions::step(float dt) {
       if (i >= 0) {
         cars.v[i].mission = true;
         gift = {i, cars.v[i].gen};
+        if (!owns.empty()) bought_.push_back(gift.gen);
       }
     }
     if (owns.size() > 1 && cur < 0 && hero.mode == PM_FOOT && D < 7 && D < len(flat(SAFE.p - hero.p)) && gift.i >= 0) {  // nearer the bed E is for sleeping
@@ -3179,6 +3189,7 @@ void Missions::step(float dt) {
     if (h >= 8 && dawn < 8) places.pay(500, "Rent. Four parking spaces, honest work");
     dawn = h;
   }
+  if (cur == GIG && (hero.dead || hero.busted)) gigOver(hero.dead);
   if (cur >= 0 && (hero.dead || hero.busted)) {
     fail(hero.dead ? "You got flattened. Clean the sidewalk later." : "You got arrested. The trial took four minutes.");
   }
@@ -3190,7 +3201,7 @@ void Missions::step(float dt) {
       begin(failed, true, true);
     }
   }
-  police.cap = cur < 0 || cur == BUS ? 5.f : 0.f;
+  police.cap = cur < 0 || cur == BUS || cur == GIG ? 5.f : 0.f;
   police.grip = 1;
   traffic.ease = cur == STREET ? .2f : cur == TAXI || cur == VIGIL ? .45f : 1.f;
   fresh = enter;
@@ -3201,8 +3212,10 @@ void Missions::step(float dt) {
     script(dt);
   else if (cur >= TAXI)
     side(dt);
-  else
-    idle(dt);
+  else {
+    gigIdle(dt);
+    if (cur < 0) idle(dt);
+  }
   if (police.cap <= 0 && hero.heat > 0) police.clear();
   if (face && gDash.goalOn && !talking()) {
     face = false;

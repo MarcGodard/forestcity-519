@@ -2,6 +2,9 @@
 
 ## 2026-12-24
 
+- Hartman's Automotive Repair, Dundas Street, stands as in life and repairs cars in
+  opening hours: `src/garage.h`, a thing of type `garage` in `london-on.json`. The
+  owner's rule: legit only, nothing shady beside it or under its name.
 - The game updates itself (`src/update.h`, `scripts/README.md`): tag, try, then
   offer it with `scripts/publish-update.sh`.
 - Fronts take ornament, emblems and lettering of their own by keys in their

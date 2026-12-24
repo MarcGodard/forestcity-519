@@ -1221,7 +1221,7 @@ struct Player {
     int best = -1;
     float bd = 1e9f;
     for (auto &c : cars.v) {
-      if (c.guest || !carNear(c, hero.p, 4)) continue;
+      if (c.guest || c.kept || !carNear(c, hero.p, 4)) continue;
       if ((c.up().y < .35f && !twoWheels(c)) || c.wrecked || len(c.v) > 7.5f || (c.driver > 0 && c.kind == VK_BUS && len(c.v) > 5.5f)) continue;
       vec3 l = c.local(hero.p + vec3{0, .5f, 0}), h = c.s().half;
       float d = len(vec3{std::max(0.f, fabsf(l.x) - h.x), std::max(0.f, fabsf(l.y - c.s().cy) - h.y), std::max(0.f, fabsf(l.z) - h.z)});
@@ -4215,7 +4215,7 @@ void Police::crooks() {
   float yaw;
   if (room() < 6 || !spot(80, 135, 0, p, yaw)) return;
   vec3 f = yawDir(yaw), b = p - f * 17.f;
-  if (cars.nearest(b, 5) >= 0 || !tileReady(b) || !::unseen(b, 60)) return;
+  if (cars.nearest(b, 5) >= 0 || !tileReady(b) || !::unseen(b, 60) || Kit::honest(p)) return;
   for (float s = 12; s < 60; s += 12)  // not into a queue
     if (const int q = cars.nearest(p + f * s, 7); q >= 0 && len(cars.v[q].v) < 3) return;
   static const int K[] = {VK_MUSCLE, VK_SEDAN, VK_SPORT, VK_VAN};

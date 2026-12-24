@@ -18,6 +18,9 @@ struct SaveData {
   int moved = 0;  // how often he has moved, the first time is free
   long veil[2] = {};  // see Homes::ring()
   bool seen = false;  // an option: others see him near his home
+  float gigStars = Gigs::FIRST;  // the phone's work, see gigs.h
+  int gigRides = 0, gigDrops = 0;
+  long gigPaid = 0;
   bool settled = false;  // has been asked where he wants to live
   int kinds = VK_N;  // how many there were when it was written
   Person person;
@@ -50,6 +53,10 @@ struct SaveData {
     v.num("shift_day", shiftDay, 0, 99999);
     v.num("shifts", shifts, 0, 9);
     v.num("food", food, 0, 1);
+    v.num("gig_rating", gigStars, 1, 5);
+    v.num("gig_rides", gigRides, 0, 9999999);
+    v.num("gig_deliveries", gigDrops, 0, 9999999);
+    v.num("gig_earned", gigPaid, 0, 999999999);
     v.num("vesper_gone", gone, 0, 1);
     v.num("murray_rang", asked, 0, 1);
     v.set("guns", guns, WP_N);
@@ -205,7 +212,7 @@ struct Saves {
   std::string dir, last, lastIdle;
   SaveData held;
   float hour = -1, t = 0, due = -1, markT = 9;
-  std::array<long, 11> seen{};  // off: nothing is read or written, as in every test that does not ask for it. on: a game is running. held: the last game that
+  std::array<long, 12> seen{};  // off: nothing is read or written, as in every test that does not ask for it. on: a game is running. held: the last game that
                                 // is safe. ours: that is this one, or there was none. lost: the last try to write has failed
   std::thread pen;
   std::atomic<bool> busy{false};
@@ -331,7 +338,7 @@ struct Saves {
   void keep(SaveData &d) const;
   void options() const;
   void apply(const SaveData &d);
-  std::array<long, 11> marks() const;  // 83_progress.inc, once the menus are known
+  std::array<long, 12> marks() const;  // 83_progress.inc, once the menus are known
   void resume() {
     apply(held);
     start(true);

@@ -112,6 +112,8 @@ struct TownHouse {
     float x;         // where along it, 0..1 from its left as seen from the street
     char trade;      // see kit_city.inc; a capital: branch of a chain
     char sells = 0;  // see shopping.h, 0 nothing
+    int week = -1;   // its opening hours in Town::weeks, -1: nobody knows
+    int nth = -1;    // its place in the list of the tile
     int bay = 0, bays = 0;  // its place among the bays of the wall, x is the middle of it; bays 0: a wall that is not divided
     float share = 0;        // of the wall, where bays are not alike: a described front and its guests
     float part() const { return share > 0 ? share : 1.f / std::max(1, bays); }
@@ -271,6 +273,7 @@ struct Town {
   std::vector<TownLook> styles;    // common looks of shop fronts, see kit_ground.inc
   std::vector<TownLook> homely;    // kinds of houses, see kit_styles.inc
   std::vector<TownThing> thing;
+  std::vector<Week> weeks;         // opening hours, see hours.h
   struct Tower {
     float h, y0;
     int seed, look;
@@ -424,6 +427,8 @@ struct Town {
       std::replace(v.begin(), v.end(), ';', '\n');
       styles.push_back(TownLook(v));
     }
+    weeks.clear();
+    for (size_t a = 0; (a = look.find("\nweek=", a)) != std::string::npos; a++) weeks.emplace_back(look.substr(a + 6, look.find('\n', a + 1) - a - 6));
     homely.clear();
     for (size_t a = 0; (a = look.find("\nhouse=", a)) != std::string::npos; a++) {  // house=name|key=value;key=value;
       const size_t b = look.find('|', a), e = look.find('\n', a + 1);
@@ -949,9 +954,9 @@ struct Town {
         for (auto &i : q) i = in.g<uint8_t>();
       }
     }
-    for (int n = in.g<uint16_t>(); n > 0; n--) {
+    for (int n = in.g<uint16_t>(), i = 0; i < n; i++) {
       const int h = in.g<uint16_t>(), w = in.g<uint8_t>(), x = in.g<uint8_t>(), k = in.g<uint8_t>(), s = in.g<uint16_t>(), sells = in.g<uint8_t>();
-      if (h < (int)t->house.size() && s > 0 && s < (int)str.size()) t->house[h].shop.push_back({s, w, x / 255.f, (char)k, (char)sells});
+      if (h < (int)t->house.size() && s > 0 && s < (int)str.size()) t->house[h].shop.push_back({s, w, x / 255.f, (char)k, (char)sells, -1, i});
     }
     for (auto &h : t->house) settle(h);
     t->fence.resize(in.g<uint16_t>());
@@ -995,6 +1000,17 @@ struct Town {
         h.H = top + .4f, h.floors = top < 4.2f ? 1 : top < 7.3f ? 2 : 3;
         h.plan = std::move(q);
       }
+    }
+    if (in.p + 6 <= in.e && !memcmp(in.p, "OPN1", 4)) {  // opening hours, tools/city_hours.py
+      in.p += 4;
+      std::map<int, int> of;
+      for (int n = in.g<uint16_t>(); n > 0; n--) {
+        const int i = in.g<uint16_t>();
+        of[i] = in.g<uint16_t>();
+      }
+      for (auto &h : t->house)
+        for (auto &s : h.shop)
+          if (const auto q = of.find(s.nth); q != of.end() && q->second < (int)weeks.size()) s.week = q->second;
     }
     return t;
   }
