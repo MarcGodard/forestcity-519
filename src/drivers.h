@@ -548,7 +548,7 @@ struct Pilot {
       see(p, w, r, true);
     }
     // The distance to the first thing in the way when it moves over to o (99 when free), and in w how fast that is going the same way.
-    const float turnIn = clampf(v * .9f, 7, 26);
+    const float turnIn = clampf(v * .9f, care ? 5 : 7, 26);
     auto sweep = [&](float o, float e0, float &w, bool &man) {
       float s = 99;
       w = 0;
@@ -606,7 +606,7 @@ struct Pilot {
     // what cannot be passed is followed, stopped for, or shoved aside when the driver has no manners and it is barely moving
     hold = 99;
     if (bs < 98) {
-      float a = std::max(0.f, bw), gap = std::max(0.f, bs - q.half * .7f - (!rude ? 2.4f : care ? 4.f : .8f));  // whoever means to go round it needs room to pull out
+      float a = std::max(0.f, bw), gap = std::max(0.f, bs - q.half * .7f - (!rude ? 2.4f : care == CLIPS ? 5.f : care ? 3.f : .8f));  // whoever means to go round it needs room to pull out
       hold = sqrtf(a * a + 2 * q.brk * .8f * gap);
       if (rude && !bm && !q.two && !care) hold = std::max(hold, 4.5f);
       if (rude && bm) hold = std::max(hold, 6.f);
@@ -614,9 +614,15 @@ struct Pilot {
     if (care && fabsf(bo - e0) > .5f) {  // until he is over there, what stands ahead of him now still counts
       float w = 0;
       bool man = false;
-      if (const float s = sweep(e0, e0, w, man); s < 98) hold = std::min(hold, std::max(0.f, w) + std::max(3.f, (s - q.half * .7f - .8f) / (fabsf(bo - e0) * .33f + .3f)));
+      if (const float s = sweep(e0, e0, w, man); s < 98) hold = std::min(hold, std::max(0.f, w) + std::max(s > q.half + 4 ? 2.f : 0.f, (s - q.half * .7f - 2.5f) / (fabsf(bo - e0) * .33f + .3f)));
     }
+    if (care == CLIPS && bs < q.half + 4.5f && !bm) hold = std::min(hold, std::max(0.f, bw - 2));  // too close to get out from behind it: lets it draw ahead
     hold = std::min(hold, ease);
+    if (care)  // bumper to bumper the two stick together and no wheel helps: back off first
+      for (auto &o : cars.v)
+        if (o.on && o.id != c.id && len(o.p - c.p) < 14)
+          if (const vec3 e = c.local(o.p); e.x > 0 && fabsf(e.y) < 2 && fabsf(dot(o.fwd(), f)) > .7f && e.x - q.half - o.s().half.x < 1.3f && fabsf(e.z) < q.wide + o.s().half.z - .1f)
+            hold = std::min(hold, std::max(0.f, dot(o.v, f) - 2.5f));
     if ((q.two || care) && rude)
       for (int i = 0; i < n; i++)
         if (bk[i].s < v * .9f + 4 && !bk[i].man) {
@@ -629,7 +635,7 @@ struct Pilot {
       int l = gMap.nearest(c.p, &s, norm(flat(f)), true, 9);
       if (l >= 0 && !gMap.lane[l].link && rude) {
         const Lane &q2 = gMap.lane[l];
-        if (gMap.light(q2.n1, q2.phase, gTime) == SG_RED) hold = std::min(hold, sqrtf(64 + q.brk * std::max(0.f, q2.len - s - q.half)));
+        if (gMap.light(q2.n1, q2.phase, gTime) == SG_RED) hold = std::min(hold, sqrtf(121 + q.brk * std::max(0.f, q2.len - s - q.half)));
       } else if (l >= 0 && !gMap.lane[l].link) {
         const Lane &q2 = gMap.lane[l];
         Signal g = gMap.light(q2.n1, q2.phase, gTime);
@@ -779,8 +785,8 @@ struct Pilot {
       }
       return k;
     }
-    if (a < 1.1f && (want > 1.5f || (hold < 1.5f && stop > 1e8f && way == GO)))
-      stuck += want > 1.5f || shut || (q.two && rude) ? dt : dt * .3f;
+    if (a < 1.1f && (want > 1.5f || (hold < 1.5f && stop > 1e8f && (way == GO || care))))
+      stuck += want > 1.5f || shut || (q.two && rude) || care == CLIPS ? dt : dt * (care ? .45f : .3f);
     else
       stuck = std::max(0.f, stuck - dt * 2);
     if ((gone += a * dt) > 40) {
@@ -790,7 +796,7 @@ struct Pilot {
     if (stuck > (rude ? .9f : 2.2f)) {
       stuck = 0;
       gone = 0;
-      back = (.9f + .35f * std::min(jams, 4)) * (q.two ? 2.4f : 1.f);
+      back = (.9f + .35f * std::min(jams, 4)) * (q.two ? 2.4f : care ? 2.f : 1.f);
       jams++;
       again = 0;
       swerve = off = 0;
