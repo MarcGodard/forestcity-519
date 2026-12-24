@@ -335,6 +335,10 @@ inline void Traffic::townSpots() {
   for (auto &t : gTown.thing) {  // whatever the city's file puts somewhere for good: the tank in the park, what stands in a yard
     const TownLook &k = gTown.looks[t.look];
     if (!k.is("type", "vehicle")) continue;
+    if (k.is("kind", "car")) {  // somebody's, on a yard without stalls
+      put({t.p.x, 0, t.p.y}, t.yaw);
+      continue;
+    }
     Spot o;
     o.p = {t.p.x, gTown.lift(t.p.x, t.p.y), t.p.y};
     o.yaw = t.yaw;
@@ -1135,6 +1139,9 @@ inline void Traffic::kerbs(vec3 c) {
   for (int i = 0; i < (int)spot.size(); i++)
     if (len(flat(spot[i].p - c)) < 270) near_.push_back(i);
 }
+// Nobody drives on in that.
+static bool broke(const Vehicle &c) { return c.health < .22f || c.fireT > 0 || c.wrecked || c.up().y < .5f || c.broken >> VP_WHEEL_FL & 15; }
+static bool inLane(const Vehicle &c) { return gMap.nearest(c.p, nullptr, {0, 0, 0}, true, 2.5f) >= 0; }
 // The kerb. A space keeps its car; when somebody drives it away the space stays empty for a while.
 inline void Traffic::parked(vec3 c) {
   const bool leap = fabsf(wrapPi((gEnv.hour - fullAt) * PI / 12)) > .1f;  // slept, or started: everybody where he is at that hour
@@ -1253,13 +1260,30 @@ inline void Traffic::parked(vec3 c) {
       continue;
     }
     const float d = len(flat(v.p - c)), t = gTime - stray[i].t;
-    if (v.driver == DR_NONE && !v.stolen && !v.wrecked && t > 14 && d < 120 && hero.heat <= 0 && dot(v.v, v.v) < .1f && v.health > .35f &&
-        (v.s().cls != VC_CAR || v.up().y > .6f) && len(v.p - hero.p) > 4 && fetch(v.id)) {
+    const bool alone = v.driver == DR_NONE && !v.stolen && !v.his, still = dot(v.v, v.v) < .1f, car = v.s().cls == VC_CAR, bad = broke(v);
+    // left after a chase, not fit to drive, or a motorcycle without its rider, on the road: towed away
+    if (alone && t > 25 && d > 22 && (stray[i].soon || ((bad || !car) && inLane(v))) && !seen(v.p)) {
+      cars.remove(stray[i].car);
       stray[i] = stray.back();
       stray.pop_back();
       continue;
     }
-    const bool own = v.stolen && !v.wrecked, many = stray.size() > (own ? 14u : v.wrecked ? 4u : 8u);
+    if (alone && !v.wrecked && !(v.broken >> VP_WHEEL_FL & 15) && t > 14 && d < 120 && hero.heat <= 0 && still && v.health > .35f && (!car || v.up().y > .6f) && len(v.p - hero.p) > 4 && fetch(v.id)) {
+      stray[i] = stray.back();
+      stray.pop_back();
+      continue;
+    }
+    if (alone && car && !bad && v.health > .35f && t > (stray[i].soon ? 40 : 75) && len(v.p - hero.p) > 9 && hero.heat <= 0 && still && inLane(v)) {
+      v.driver = DR_CIVIL;  // nobody came by to fetch it: whoever left it is back
+      if (adopt(v.id, true)) {
+        v.in = VehCtl();
+        stray[i] = stray.back();
+        stray.pop_back();
+        continue;
+      }
+      v.driver = DR_NONE;
+    }
+    const bool own = (v.stolen || v.his) && !v.wrecked, many = stray.size() > (own ? 14u : v.wrecked ? 4u : 8u);
     if (v.driver <= DR_CIVIL &&
         ((own ? d > 260 && t > 90 : d > 110 && t > 6) || (many && (own ? d > 110 : d > 22) &&
                                                           t > (own         ? 90
@@ -2407,7 +2431,7 @@ inline void Traffic::crashed(int i, float dt) {
   c.in = VehCtl();
   c.in.brk = shoved ? .10f : 1;
   c.lights |= a.limp ? VL_LEFT | VL_RIGHT : 0;
-  const bool bad = c.health < .22f || c.fireT > 0 || c.wrecked || c.up().y < .5f || c.broken >> VP_WHEEL_FL & 15, still = len(c.v) < .4f;
+  const bool bad = broke(c), still = len(c.v) < .4f;
   if (bad && (still || c.fireT > 1.2f) && a.tm > .8f) {
     getOut(a, c.fireT > 0 || c.health < .1f || (a.gen & 3) ? 1 : 0);
     return;

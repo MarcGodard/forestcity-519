@@ -118,6 +118,11 @@ Re-check with `git fetch` before relying on these figures.
 A first test version for friends on Windows, Mac and Linux; nothing new goes in
 until it is out (owner, 2026-12-24). After it, in this order, agreed the same day:
 
+Later that day: the version of 4a3cd6b is on main and on the server (network version 6), but the
+owner waits for "the next big version" before trying. That one takes in points 1 to 3 below as far
+as they are ready (branches `people`, `wheel`); the owner tries it, then friends get it.
+
+
 1. Pick your own look: page in the menu for body, face, skin, hair, beard, glasses
    and clothes (`struct Look`), seen by others online. Needs a new network version.
 2. Controller, then steering wheel, pedals and shifter with force feedback.

@@ -154,6 +154,10 @@ class Land:
         flat = defaultdict(list)
         for x, z, i in rail.level if rail else ():
             if (q := levels.at("track", Point(x, z), 9))[1] > .9: flat[i].append((L[i].project(Point(x, z)), q[0]))
+        for i, l in flat.items():
+            for c, y in l:
+                for n, d in ((roads[i]["n0"], c), (roads[i]["n1"], L[i].length - c)):
+                    if d < 14: Y[n] = y  # a junction right beside it lies level with it
         for i, r in enumerate(roads):
             l = L[i]; k = max(1, int(l.length / 6)); t = np.linspace(0, l.length, k + 1); q = shapely.get_coordinates(shapely.line_interpolate_point(l, t))
             a, b = Y[r["n0"]], Y[r["n1"]]
@@ -264,7 +268,7 @@ class Land:
                     for t in (((0, 0), (1, 0), (1, 1)), ((0, 0), (0, 1), (1, 1))):
                         if g.intersects(shapely.Polygon([n(*q) for q in t])):
                             for i, j in t: on[b - b0 + j, a - a0 + i] = True
-            q = s.H[b0:b1 + 1, a0:a1 + 1]; f = s.flat[b0:b1 + 1, a0:a1 + 1]; q[on] = high[k] if high is not None else np.median(q[on & f] if (on & f).any() else q[on]); f |= on
+            q = s.H[b0:b1 + 1, a0:a1 + 1]; f = s.flat[b0:b1 + 1, a0:a1 + 1]; r = s.track[b0:b1 + 1, a0:a1 + 1]; q[on] = high[k] if high is not None else np.median(q[on & f] if (on & f).any() else q[on & r] if (on & r).any() else q[on]); f |= on  # beside a railway as high as that
             on = np.pad(on, 5); q = s.H[b0 - 5:b1 + 6, a0 - 5:a1 + 6]  # and gently from there to the land around
             if q.shape != on.shape: continue
             ring = nd.binary_dilation(on, iterations=4) & ~on & ~s.flat[b0 - 5:b1 + 6, a0 - 5:a1 + 6] & ~s.track[b0 - 5:b1 + 6, a0 - 5:a1 + 6]  # but no hump under a railway

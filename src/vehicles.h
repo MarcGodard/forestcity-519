@@ -340,6 +340,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   float health = 1, fuel = 1 /* share of a full tank */, burn = 0, hitT = 9;
   uint32_t broken = 0, loose = 0;
   int lights = 0;
+  bool his = false;  // the player has been at its wheel: his to come back to, whatever the paint shop has done to it
   bool engine = false, siren = false, wrecked = false, locked = false, stolen = false, mission = false, guest = false;  // guest: another player's, or what he left behind, see net.h
    // broken: bit per VehPart gone; loose: hanging on
   vec3 d[LN], dv[LN], set[LN];

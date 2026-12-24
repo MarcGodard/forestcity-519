@@ -1217,6 +1217,13 @@ static float surfaceGrip(int sf) {
       return 1;
   }
 }
+// What the ground takes from a rolling wheel, as a share of the load on it, over what a road takes: lawns and gravel give way under it. Used by every wheel but the skateboard's.
+// Under snow only Snow::Feel::drag counts. kg: tracks and many wheels spread the weight.
+static float surfaceDrag(int sf, float kg) {
+  if (Snow::lies()) return 0;
+  const float wet = sat(gEnv.wet), k = (kg > 25000 ? .15f : kg < 150 ? .9f : 1.f) * (sim.on ? 1 : .5f);
+  return k * (sf == SF_GRASS ? lerp(.07f, .08f, wet) : sf == SF_DIRT ? lerp(.035f, .05f, wet) : sf == SF_BRICK || sf == SF_WOOD ? .004f : 0);
+}
 // Height of the ground under a wheel: the tyre is round, so it meets a kerb a little early and climbs it.
 static Ground underWheel(vec3 p, vec3 dir, float r, float yMax, float *mid = nullptr) {
   Ground g = W.ground(p.x, p.z, yMax);
@@ -1534,7 +1541,7 @@ static void driveCar(Shell &b, float dt) {
     vec3 u = norm(projPlane(X * cs + Z * sn, n)), r = cross(u, n);
     if (snow) lie[w] = Snow::at(gp.x, gp.z, g[w].surf, surfaceGrip(g[w].surf), g[w].id >= 0, m, gp.y), slick += lie[w].grip;
     float vx = dot(vc, u), vy = dot(vc, r), hold = N0[w] / G_ / dt, over = N[w] / N0[w],
-          mu = s.grip * (front ? f.front : f.rear) * (snow ? lie[w].grip * (real ? .96f : 1.f) : surfaceGrip(g[w].surf) * wet * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .70f : .96f : 1.f)) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
+          mu = s.grip * (front ? f.front : f.rear) * (snow ? lie[w].grip * (real ? .96f : 1.f) : surfaceGrip(g[w].surf) * (g[w].surf == SF_GRASS ? lerp(1, wet, .3f) : wet) * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .70f : .96f : 1.f)) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
           F = mu * N[w];
     hold4 += mu * s.hold;
     float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = brk * s.brake * N[w] + (real && !wing && c.gear > 0 && c.shiftT <= 0 ? (front ? s.drive : 1 - s.drive) * (1 - sat(c.thr * 4)) * .10f * sat(x) * N[w] : 0) + (c.thr < .05f ? .045f : .012f) * N[w], fx_, fy;
@@ -1572,7 +1579,8 @@ static void driveCar(Shell &b, float dt) {
       const float v = sqrtf(vx * vx + vy * vy) + 1e-4f, bite = m > 25000 ? .1f : m > 4000 ? .5f : 1.f;
       const float q = std::min((lie[w].drag * (1 + .20f * std::min(v, 12.f)) + bite * std::min(.9f, 2.f * heap[w]) * (.12f + .88f * sat(v / 5))) * N[w], v * hold * .5f) / v;
       fx_ -= vx * q, fy -= vy * q;
-    }
+    } else if (const float soft = surfaceDrag(g[w].surf, m); soft > 0 && !wing)  // a plane has to get off a field
+      fx_ -= sgn(vx) * std::min(std::max(0.f, soft * (.65f + .35f * sat(fabsf(vx) / 4)) - .5f * std::max(0.f, u.y * sgn(vx))) * N[w],  /* easier at a crawl and uphill, or he would never leave a wet slope */ fabsf(vx) * hold * .5f);
     vec3 J = (u * fx_ + r * fy) * dt;
     b.push(gp + b.Y * (s.cgY * .9f * (1 - f.lean)), J);
     b.push(gp, n * (N[w] * dt));
@@ -2273,7 +2281,7 @@ static void bikeNote(const char *s);  // a small message that scores nothing
 
 static const float BG = 11.2f;  // gravity, the same as the skateboard's
 enum BikeMode { BM_ROLL, BM_QUARTER, BM_AIR, BM_GRIND, BM_WALL, BM_TUMBLE };
-enum BikePose { BZ_NONE, BZ_SUPERMAN, BZ_CANCAN, BZ_NOHAND, BZ_NOFOOT, BZ_XUP, BZ_HEEL, BZ_NACNAC, BZ_CLIFF, BZ_LAZY, BZ_TABLE, BZ_BARSPIN, BZ_WHIP };
+enum BikePose { BZ_NONE, BZ_SUPERMAN, BZ_CANCAN, BZ_NOHAND, BZ_NOFOOT, BZ_XUP, BZ_HEEL, BZ_NACNAC, BZ_CLIFF, BZ_LAZY, BZ_TABLE, BZ_BARSPIN, BZ_WHIP, BZ_WALK };  // WALK: he pushes it, standing on its left
 struct BikeTune {
   float lean, leanK, steer, accel, turn, balance, spin, flip, wall, drop;
 };  // steepest lean, how fast it leans, steering lock, best acceleration, cornering bonus, wheelie angle, air spin and flip speed, wall and landing speeds that
@@ -2313,6 +2321,14 @@ struct Bike {
   int over = -1;
   quat lastQ;  // fling: how fast the rider leaves the bike when he is thrown; he keeps most of his speed when it stops dead. over: the car he goes over, or -1
   float railYaw = 0, railLean = 0, sleep = 0, cam = 0;
+  // the player's bicycle, see cycling.h
+  Legs legs;
+  bool walk = false;                      // he is off it and pushes
+  float grade = 0, lever = 0, trust = 1;  // rise over run under the wheels; how far the brakes are pulled; grip he has felt lately and rides by
+  float wash = 0, nose = 0, noseV = 0;    // how far the front wheel has gone from under him, 1 is a fall; how far he has gone up over it, radians
+  float ask = 0, heldT = 0, tip = 0;      // the lean his hands ask for, how long the key is down, how hard he tips over or stands up, rad/s2
+  bool free = false;                      // leaned too far to pedal
+  float rock = 0, weave = 0, stuckT = 0;
 };
 static Bike gBikes[VEH_MAX];
 static struct {
@@ -2334,9 +2350,10 @@ static VehCtl bikeCtl(const Input &in, const Vehicle &c) {
   }
   k.steer = (in.down[K_RIGHT] ? 1.f : 0) - (in.down[K_LEFT] ? 1.f : 0);
   k.horn = in.down[K_HORN];
-  k.lean = in.down[K_MANUAL] || in.down[K_X] ? 1.f : 0;
+  const bool legs = c.s().cls == VC_BICYCLE && sim.on;
+  k.lean = (in.down[K_MANUAL] && !legs) || in.down[K_X] ? 1.f : 0;
   if (c.s().cls == VC_BICYCLE)
-    k.jump = in.down[K_OLLIE];
+    k.jump = in.down[K_OLLIE], k.hand = legs && in.down[K_MANUAL];  // all he has: at the pedals, or at the brakes
   else
     k.hand = in.down[K_OLLIE];
   gBikeIn.in = in;
@@ -2383,13 +2400,13 @@ struct BikeSim {  // one tick of one bike
   const BikeGeo &g;
   const BikeTune &t;
   const int k;
-  const bool bmx, me;
+  const bool bmx, me, real;  // real: ridden as cycling.h has it
   const float dt;
   float lost = 0;
   int over = -1;
   vec3 pushed;  // lost: speed that knocking things over cost this tick; over: the vehicle it hit hardest, pushed: what that did to its own speed
   BikeSim(Vehicle &v, Bike &bb, float d)
-      : c(v), b(bb), s(v.s()), g(BIKE[bikeIdx(v.kind)]), t(BTUNE[bikeIdx(v.kind)]), k(bikeIdx(v.kind)), bmx(k == 3), me(v.driver == DR_PLAYER), dt(d) {}
+      : c(v), b(bb), s(v.s()), g(BIKE[bikeIdx(v.kind)]), t(BTUNE[bikeIdx(v.kind)]), k(bikeIdx(v.kind)), bmx(k == 3), me(v.driver == DR_PLAYER), real(bmx && sim.drives(v.driver)), dt(d) {}
   bool hit(int key) const { return me && gBikeIn.id == c.id && gBikeIn.in.hit[key]; }
   bool down(int key) const { return me && gBikeIn.id == c.id && gBikeIn.in.down[key]; }
   vec3 F() const { return yawDir(b.yaw); }
@@ -2397,7 +2414,7 @@ struct BikeSim {  // one tick of one bike
   float L() const { return s.axF - s.axR; }
   quat rot(float roll) const { return qmul(qmul(qaxis({0, 1, 0}, -b.yaw), qaxis({0, 0, 1}, b.th)), qaxis({1, 0, 0}, roll)); }
   void pose() {
-    quat q = rot(b.ln + b.bank);
+    quat q = rot(b.ln + b.bank + b.rock);
     b.blend = std::min(1.f, b.blend + dt * 4.5f);
     c.q = b.blend < 1 ? qlerp(b.q0, q, smooth(0, 1, b.blend)) : q;
   }
@@ -2591,7 +2608,8 @@ struct BikeSim {  // one tick of one bike
     predict();
   }
   void hop(float ch) {
-    float up = 2.9f + 2.4f * ch;
+    float up = real ? lerp(2.1f, 5.0f, ch) : 2.9f + 2.4f * ch;
+    if (real) hero.stamina = std::max(0.f, hero.stamina - .02f * ch);
     c.v = F() * b.s + Rt() * b.vl + vec3{0, std::max(b.vy, 0.f) * .55f + up, 0};
     b.thV = 1.7f;
     toAir(true);
@@ -2618,6 +2636,23 @@ struct BikeSim {  // one tick of one bike
       }
       p = q;
     }
+  }
+
+  // Too much front brake: the road holds the wheel, he goes on. g: braking, m/s2. True: he has gone over.
+  bool over_(float g, bool held) {
+    if (b.s < .4f) held = false;  // levers pulled on a bike that stands: nothing carries him on
+    if (!held && b.nose <= 0) return false;
+    if (b.nose <= 0 && g * Legs::HIGH <= Legs::G * Legs::BEHIND) return false;
+    if (!held) g = 0;
+    b.noseV += ((g * Legs::HIGH - Legs::G * Legs::BEHIND) + (g * Legs::BEHIND + Legs::G * Legs::HIGH) * sinf(b.nose)) / 1.2f * dt;
+    if (!held && fabsf(b.s) < 1.2f && b.noseV > -1) b.noseV = -1;
+    b.nose = std::max(0.f, b.nose + b.noseV * dt);
+    if (b.nose <= 0) b.noseV = 0;
+    if (b.nose < .75f) return false;
+    c.v = F() * b.s;
+    b.nose = b.noseV = 0;
+    thrown(2 + fabsf(b.s) * .7f, "Over the bars!", {0, 1.2f, 0}, Rt() * -3.5f);
+    return true;
   }
 
   // ---- both wheels (or one) on the road ----
@@ -2669,27 +2704,61 @@ struct BikeSim {  // one tick of one bike
     if ((b.landT += dt) < .22f && w[0].n.y > .97f && w[1].n.y > .97f && gr) b.vy = std::min(b.vy, .7f);  // the rider soaks up a landing
     // engine, brakes and drag
     const VehCtl &in = c.in;
-    float sp = b.s, asp = fabsf(sp), a = 0, dec = 0;
+    float sp = b.s, asp = fabsf(sp), a = 0, dec = 0, hold = 0;  // hold: m/s2 of the brakes
     bool drive = on[1] && c.driver >= 0;
+    const bool hand = in.hand && !bmx;
+    if (real) {
+      if (hit(K_BOARD) && (b.walk || asp < 3) && b.crouch <= 0) b.walk = !b.walk, b.man = 0, b.stuckT = 0;
+      if (gr) b.grade = damp(b.grade, clampf(-dot(w[0].n + w[1].n, f) / std::max(.3f, w[0].n.y + w[1].n.y), -.6f, .6f), 7, dt);
+      b.lever = in.brk > b.lever ? std::min(in.brk, b.lever + 5 * dt) : std::max(in.brk, b.lever - 9 * dt);
+      push *= Legs::G / BG;
+      const Snow::Feel sn = Snow::lies() ? Snow::at(c.p.x, c.p.z, w[1].surf, 1, w[1].id >= 0, s.mass, c.p.y) : Snow::Feel();
+      const float soft = Snow::lies() ? sn.drag : surfaceDrag(w[1].surf, s.mass);
+      if (b.walk) {  // beside it at a walk, trotting with SHIFT; he carries what the wheels do not climb
+        push = 0;
+        const float to = !gr ? sp : in.thr > 0 ? (in.hand ? 2.5f : 1.4f) * (1 - .45f * sat(fabsf(b.grade) * 2.5f)) : in.thr < 0 || in.brk > 0 ? sp > .1f && in.brk > 0 ? 0 : -.7f : 0;
+        a = clampf((to - sp) * 8, -5, 5);
+        b.legs.rpm = b.legs.watts = 0;
+        hero.stamina = std::min(1.f, hero.stamina + dt / 80);
+      } else {
+        b.free = fabsf(b.ln) > (b.free ? .26f : .33f);  // the inner pedal has to clear the road: he holds it up and rolls
+        const float ask = drive && in.thr > 0 && b.crouch <= 0 && !b.man && !b.free ? in.hand ? 2 : 1 : 0;
+        float N_ = b.legs.push(sp, b.grade, ask, hero.stamina, dt);
+        if (ask > 0 && sp < 1.2f) N_ = std::max(N_, 250 * (1 - std::max(sp, 0.f) / 1.2f));  // a foot on the ground helps
+        a = std::min(N_ / s.mass, mu * Legs::G * .6f);
+        if (drive && in.thr < 0 && sp < .3f && sp > -.9f) a = -1.6f;
+        const float head = -dot(breeze(gEnv.hour, gEnv.day, gTime), f) * (gTown.on ? 1.f : 0.f);
+        dec = Legs::drag(s.mass, asp, head * (sp < 0 ? -1 : 1), soft, in.hand && in.thr > 0) / s.mass + 1.1f * b.ln * b.ln * sat(asp / 3);  // tyres that go round a bend scrub
+        const bool hard = in.hand && b.lever > .5f && on[0];
+        hold = std::min(b.lever * (hard ? .60f : .46f) * (1 - .22f * sat(gEnv.wet)), (hard ? 1.f : .85f) * mu) * Legs::G;  // both levers, as much as keeps the rear wheel down; with SHIFT all he can
+        if (!hard) hold = std::min(hold, Legs::G * sqrtf(std::max(.004f, .81f * mu * mu - tanf(b.ln) * tanf(b.ln))));  // in a bend he pulls only what the tyres have left
+        if (in.thr < 0 && sp > 0) hold = std::max(hold, .3f * mu * Legs::G);  // S held at a stop on a slope
+        if (b.man) hold *= .4f;
+        dec += hold;
+        b.stuckT = ask > 0 && sp < 1 && b.grade > .06f ? b.stuckT + dt : 0;
+        if (b.stuckT > 1.2f) gDash.hint("Too steep? Press G to get off and push", .2f);
+      }
+    } else
     if (drive && in.thr > 0) {
       a = std::min(s.power * 1000 / s.mass / std::max(asp, bmx ? 3.f : 5.f), t.accel) * in.thr * std::min(1.f, mu * 1.1f);
       if (sp > s.vmax) a = 0;
       if (b.man > 0) a *= .45f;
     } else if (drive && in.thr < 0 && sp > -1.6f)
       a = sp > .3f ? 0 : -2.5f;
-    bool burn = !bmx && c.driver >= 0 && in.thr > .5f && (in.brk > .3f || in.hand) && asp < 2.2f && on[1];
+    bool burn = !bmx && c.driver >= 0 && in.thr > .5f && (in.brk > .3f || hand) && asp < 2.2f && on[1];
     if (burn) {
       a = 0;
       sp = damp(sp, .4f, 6, dt);
     }
-    dec += (bmx ? .18f : in.thr > 0 ? .1f : .9f) + (s.power * 1000 / s.mass / (s.vmax * s.vmax * s.vmax)) * asp * asp;
-    if (!burn)
+    if (!real) dec += (bmx ? .18f : in.thr > 0 ? .1f : .9f) + (s.power * 1000 / s.mass / (s.vmax * s.vmax * s.vmax)) * asp * asp;
+    if (!burn && !real)
       dec += (in.thr < 0 && sp > .3f ? .5f * s.brake * BG : 0) +
              in.brk * s.brake * BG * mu *
                  (b.man < 0   ? .55f
                   : b.man > 0 ? .30f
                               : .92f) +
-             (in.hand ? .42f * BG * mu : 0);
+             (hand ? .42f * BG * mu : 0);
+    if (!real) dec += surfaceDrag(w[1].surf, s.mass) * BG;
     if (c.driver < 0) dec += 2.5f;
     if (!gr) dec = 0;
     sp += (a + push) * dt;
@@ -2699,20 +2768,59 @@ struct BikeSim {  // one tick of one bike
     bool still = fabsf(sp) < .30f && in.thr == 0 && fabsf(push) < 5;
     if (still) sp = 0, b.vl *= .8f;
     // lean first, then the turn follows
-    float dir = sgn(sp), lock = tanf(t.steer), gl = BG * t.turn, lim = std::min(t.lean * std::min(1.f, .45f + .55f * mu), atanf(sp * sp * lock / (L() * gl)));
-    float want = in.steer * lim * dir;
-    if (in.hand && asp > 4) want *= .8f;
+    float dir = sgn(sp), lock = tanf(real ? .60f : t.steer), gl = real ? Legs::G : BG * t.turn, most = t.lean * std::min(1.f, .45f + .55f * mu);
+    if (real) {  // he leans as far as he trusts the road: a patch he has not felt yet can still take the wheel away
+      if (gr) b.trust = damp(b.trust, mu, mu < b.trust ? 2.4f : 3.5f, dt);
+      most = std::min(.47f, atanf(b.trust * (Snow::lies() ? .50f : .55f)));
+      // A key asks for a lean, not for a turn. It grows while the key is down: 17 degrees after two thirds of a second, more only when held on or with SHIFT.
+      const bool on_ = in.steer != 0 && c.driver >= 0 && !b.walk;
+      b.heldT = on_ && in.steer * b.ask >= 0 ? b.heldT + dt : 0;
+      const float top = std::min(b.heldT > .9f || in.hand ? most : std::min(.30f, most * .8f), atanf(sp * sp / (Legs::G * 1.6f)));  // and never a circle under 1.6 m
+      if (on_ && in.steer * b.ask >= 0) {
+        const float now = fabsf(b.ask), up = (now < .28f ? .60f : .22f) * (in.hand ? 1.3f : 1);
+        b.ask = in.steer * (now > top ? std::max(top, now - .9f * dt) : std::min(top, now + up * dt));
+      } else b.ask -= sgn(b.ask) * std::min(fabsf(b.ask), .8f * dt);
+    }
+    float lim = std::min(most, atanf(sp * sp * lock / (L() * gl)));
+    float want = real ? b.ask * dir : in.steer * lim * dir;
+    if (hand && asp > 4) want *= .8f;
     if (c.driver < 0) want = 0;
     if (b.man) want *= .55f;
     want -= b.slip * .25f;
-    b.lnV += (t.leanK * t.leanK * (want - b.ln) - 1.7f * t.leanK * b.lnV) * dt;
+    if (real && c.driver >= 0 && !b.walk) {  // too slow to stay up by itself: he saws at the bars
+      const float k_ = sat((2.7f - asp) / 1.9f) * sat(asp * 1.5f);
+      b.weave += dt * (4.1f + sinf(gTime * .9f));
+      want += k_ * (.030f + (in.thr > 0 ? .012f : 0)) * sinf(b.weave);
+    }
+    if (real) {
+      const float K = 6.5f, tip = K * K * (want - b.ln) - 2 * K * b.lnV;
+      b.lnV += tip * dt;
+      b.tip = damp(b.tip, clampf(tip, -4, 4), 9, dt);  // arms and hips give: key by key the bars would twitch
+    } else
+      b.lnV += (t.leanK * t.leanK * (want - b.ln) - 1.7f * t.leanK * b.lnV) * dt;
     b.ln += b.lnV * dt;
     float om = gl * tanf(b.ln) / std::max(asp, .6f) * dir, cap = asp * lock / L() * 1.1f;
-    om = clampf(om, -cap, cap) * (1 + .22f * in.brk * sat(asp / 8 - .3f));
+    // The road under the tyres is what tips him: to fall to the right they first go a touch to the left, and to stand up they turn in under him. What is left over bends the path.
+    if (real) om = (gl * tanf(b.ln) - .45f * b.tip * sat((asp - 1.2f) / 2) * sat(b.landT * 4 - .5f)) / std::max(asp, .6f) * dir, cap = asp / 1.5f;
+    om = clampf(om, -cap, cap) * (real ? 1 : 1 + .22f * in.brk * sat(asp / 8 - .3f));
+    if (real && b.walk) om = in.steer * 1.7f * (sp < -.1f ? -1 : 1), b.ln = damp(b.ln, 0, 8, dt), b.lnV = 0;
+    else if (real && gr && c.driver >= 0) {
+      const float need = fabsf(asp * om), has = sqrtf(std::max(.02f, mu * mu * Legs::G * Legs::G - hold * hold));
+      if (need > has) om *= has / need, b.wash += (1.5f + 2.5f * (need / has - 1)) * dt;
+      else b.wash = std::max(0.f, b.wash - 1.6f * dt);
+      if (b.wash > 1) {
+        b.wash = 0;
+        if (asp > 2.4f) {
+          c.v = f * sp;
+          fall(asp * .55f, "The front wheel slid away!");
+          return;
+        }
+      }
+    }
     if (!on[0] && !b.man) om *= .3f;
     if (!gr) om = b.yawV;
     // tyres: enough grip for any lean, unless the rear is locked or spinning; a slide settles at an angle that can be held
-    bool lock2 = gr && asp > 3 && in.hand && !b.man;
+    bool lock2 = gr && asp > 3 && hand && !b.man;
     b.slid = lock2;
     if (lock2) {
       float k3 = in.steer * b.slip < 0 ? 1 - sat((fabsf(b.slip) - .45f) / .45f) : 1.f;
@@ -2773,6 +2881,11 @@ struct BikeSim {  // one tick of one bike
       b.thV *= expf(-9 * dt);
     }
     b.thV *= expf(-(gr ? 1.6f : .1f) * dt);
+    if (real && !b.man) {
+      b.s = sp;
+      if (over_(hold, on[0] && b.lever > .3f)) return;
+      if (b.nose > .02f) b.thV += (320 * (atanf(b.grade) - b.nose - b.th) - 34 * b.thV) * dt;
+    }
     // the body moves about its centre of mass
     float cy = c.p.y + h * cosf(b.th) + b.vy * dt, st0 = sinf(b.th);
     b.th += clampf(b.thV, -12, 12) * dt;
@@ -2802,7 +2915,7 @@ struct BikeSim {  // one tick of one bike
     if (b.mode == BM_ROLL) quarterEntry(w);
   }
   void balance(float &sp, const bool *on) {
-    bool key = c.in.lean > .5f && c.driver >= 0;
+    bool key = c.in.lean > .5f && c.driver >= 0 && !b.walk;
     if (!key) b.manKey = false;
     float asp = fabsf(sp);
     if (key && !b.manKey && !b.man && on[1] && sp > (bmx ? 1.5f : 2.5f) && b.rev == 0) {
@@ -2855,7 +2968,7 @@ struct BikeSim {  // one tick of one bike
   void rollExtras(bool burn, bool lock2, int surf, const bool *on) {
     float asp = fabsf(b.s);
     if (bmx) {
-      bool h = c.in.jump && c.driver >= 0;
+      bool h = c.in.jump && c.driver >= 0 && !b.walk;
       if (h)
         b.crouch = std::min(1.f, b.crouch + dt / .32f);
       else if (b.crouch > 0) {
@@ -3136,7 +3249,7 @@ struct BikeSim {  // one tick of one bike
     if (!down(K_UP)) b.wOld = false;
     if (!down(K_DOWN)) b.sOld = false;
     int want = down(K_DOWN) && !b.sOld ? 1 : down(K_UP) && !b.wOld ? -1 : 0;
-    if (b.railNear && b.airT < 1.2f && fabsf(b.thV) < 3) want = 0;
+    if (b.walk || (b.railNear && b.airT < 1.2f && fabsf(b.thV) < 3)) want = 0;
     if (want && b.airT > .06f)
       b.thV = damp(b.thV, want * t.flip, 9, dt);
     else {
@@ -3146,6 +3259,7 @@ struct BikeSim {  // one tick of one bike
   }
   bool trickOpen() const { return fabsf(b.barGo - b.ex[BX_BARS]) > .7f || fabsf(b.whipGo - b.ex[BX_WHIP]) > .7f; }
   void airTricks() {
+    if (b.walk) return;
     if (!me || b.airT < .04f) return;
     auto pace = [&](float left, float full) { return TAU / full * clampf(left / TAU * full / std::max(.05f, b.tl - .04f), 1, 1.4f); };
     if (bmx) {  // spins hurry a little to be done before the wheels touch, and do not start when they cannot be
@@ -3226,7 +3340,7 @@ struct BikeSim {  // one tick of one bike
     vec3 cgL{0, s.cgY, 0}, cg = c.p + qrot(rot(b.ln + b.bank), cgL);
     c.v.y -= BG * dt;
     cg += c.v * dt;
-    float st = c.driver >= 0 ? c.in.steer : 0, ty = trackYaw(b, c.v), per = bmx ? PI : TAU, back = bmx ? 1 : 1.7f;
+    float st = c.driver >= 0 && !b.walk ? c.in.steer : 0, ty = trackYaw(b, c.v), per = bmx ? PI : TAU, back = bmx ? 1 : 1.7f;
     if (b.railNear && c.v.y < 1.5f && fabsf(b.yawV) < 2 && b.airT < 1.2f) st = 0;  // steering towards a rail picks the grind instead of a spin
     if (st != 0 && b.airT > .05f)
       b.yawV = damp(b.yawV, st * t.spin, bmx ? 7 : 4, dt);
@@ -3304,7 +3418,7 @@ struct BikeSim {  // one tick of one bike
         why = "Sideways!";
       else if (fakie && !bmx && sp > 3)
         why = "Backwards!";
-      else if (b.ex[BX_POSE] > .62f && b.hold != BZ_XUP)
+      else if (b.ex[BX_POSE] > .62f && !b.walk && b.hold != BZ_XUP)
         why = "Hands on the bars!";
       else if (trickOpen())
         why = "Didn't catch it!";
@@ -3692,15 +3806,18 @@ struct BikeSim {  // one tick of one bike
 
   // ---- everything the drawing needs that is not physics ----
   void dress() {
-    float asp = fabsf(b.s), still = c.driver >= 0 && asp < .9f && b.mode == BM_ROLL ? 1.f : 0;
+    float asp = fabsf(b.s), still = c.driver >= 0 && !b.walk && asp < (real ? c.in.thr > 0 ? .35f : .8f : .9f) && b.mode == BM_ROLL ? 1.f : 0;
     bool air_ = b.mode == BM_AIR;
     auto &e = b.ex;
     e[BX_KICK] = damp(e[BX_KICK], b.mode == BM_TUMBLE ? 0 : c.driver < 0 ? 1.f : still * -1.f, 9, dt);
     e[BX_CROUCH] = damp(e[BX_CROUCH], air_ ? .12f + .5f * sat(1 - b.tl * 3) : std::max(b.crouch, sat((b.comp[1] / g.susR - .45f) * 1.3f) * .6f), 14, dt);
-    e[BX_BACK] = damp(e[BX_BACK], b.man > 0 ? 1.f : b.man < 0 ? -.8f : c.in.brk > .5f && asp > 3 ? .25f : 0, 8, dt);
-    bool pedal = bmx && b.mode == BM_ROLL && c.in.thr > 0 && c.driver >= 0 && !b.man && b.crouch <= 0;
+    e[BX_BACK] = damp(e[BX_BACK], b.man > 0 ? 1.f : b.man < 0 ? -.8f : real ? sat(b.lever * (c.in.hand ? .55f : .28f) * sat(asp / 3) - std::min(0.f, b.grade) * 1.5f) : c.in.brk > .5f && asp > 3 ? .25f : 0, 8, dt);
+    bool pedal = bmx && b.mode == BM_ROLL && c.in.thr > 0 && c.driver >= 0 && !b.man && b.crouch <= 0 && (!real || (b.legs.rpm > 0 && !b.walk));
+    const bool stand = pedal && real && ((c.in.hand && hero.stamina > .04f) || (b.grade > .045f && asp < 5.5f));  // out of the saddle: his weight on the pedals, the bike swings under him
+    b.rock = damp(b.rock, stand && asp > 1 ? -.075f * sinf(b.crank) : 0, 14, dt);
     e[BX_RISE] = damp(e[BX_RISE],
-                      bmx                                      ? (pedal && asp > 8.5f           ? .85f
+                      real && b.mode == BM_ROLL                ? (stand ? 1.f : pedal || asp < 1.2f ? 0 : asp > 4 ? .22f : .08f)
+                      : bmx                                    ? (pedal && asp > 8.5f           ? .85f
                                                                   : b.mode != BM_ROLL || !pedal ? (asp > 1.2f || b.mode != BM_ROLL ? 1.f : 0)
                                                                   : asp < 4                     ? 1.f
                                                                                                 : .45f)
@@ -3708,10 +3825,15 @@ struct BikeSim {  // one tick of one bike
                       : b.mode == BM_ROLL && fabsf(b.vy) > .7f ? .5f
                                                                : 0,
                       7, dt);
-    e[BX_TUCK] = damp(e[BX_TUCK], bmx || b.man ? 0 : sat((asp - 16) / 18) * (c.in.brk > 0 ? 0 : 1.f), 3, dt);
+    e[BX_TUCK] = damp(e[BX_TUCK], real && !b.man ? stand && asp > 6 ? .45f : pedal ? 0 : sat((asp - 8) / 6) * .6f * (1 - b.lever) : bmx || b.man ? 0 : sat((asp - 16) / 18) * (c.in.brk > 0 ? 0 : 1.f), 3, dt);
     if (bmx) {
       float level = PI * roundf(b.crank / PI);
-      if (pedal)
+      if (real && fabsf(b.ln) > .22f) level = (b.ln > 0 ? -.5f : .5f) * PI + TAU * roundf((b.crank - (b.ln > 0 ? -.5f : .5f) * PI) / TAU);  // inner pedal up
+      if (real && b.walk)
+        b.crank += b.s / .25f * dt;  // his steps
+      else if (pedal && real)
+        b.crank += b.legs.turn;
+      else if (pedal)
         b.crank += std::max(3.5f, asp / s.wheelR / 2.5f) * dt;
       else
         b.crank = damp(b.crank, level, 9, dt);
@@ -3722,12 +3844,16 @@ struct BikeSim {  // one tick of one bike
     else
       e[BX_TABLE] = damp(e[BX_TABLE], 0, 12, dt);
     if (b.pose == BZ_XUP) e[BX_BARS] = smooth(0, 1, e[BX_POSE]) * 2.5f;
-    if (!air_) {
-      e[BX_POSE] = std::max(0.f, e[BX_POSE] - dt / .15f);
+    if (b.walk) {
+      b.pose = BZ_WALK;
+      e[BX_POSE] = std::min(1.f, e[BX_POSE] + dt / .4f);
+    } else if (!air_) {
+      e[BX_POSE] = std::max(0.f, e[BX_POSE] - dt / (b.pose == BZ_WALK ? .4f : .15f));
       if (b.pose == BZ_XUP && e[BX_POSE] <= 0) e[BX_BARS] = 0;
     }
     if (e[BX_POSE] <= 0) b.pose = b.barGo - e[BX_BARS] > .1f ? BZ_BARSPIN : b.whipGo - e[BX_WHIP] > .1f ? BZ_WHIP : 0;
     float vis = c.driver < 0 ? .28f
+                : real && asp > .5f && !b.walk ? atanf(b.yawV * L() / asp * sgn(b.s))  // the wheel points along the circle: some degrees at speed, a lot at a crawl
                 : asp > .8f  ? atanf(b.yawV * L() / std::max(asp, 1.2f) * sgn(b.s)) - b.lnV * .05f * sat(asp / 6) - b.slip * .5f
                              : c.in.steer * .45f;
     if (air_ || b.mode == BM_GRIND) vis = c.in.steer * .15f;
@@ -3822,6 +3948,8 @@ struct BikeSim {  // one tick of one bike
         ease();
       }
     }  // picked up again
+    if (!real || (b.mode != BM_ROLL && b.mode != BM_AIR)) b.walk = false;  // down a kerb it is off the ground for a moment
+    if (!real || b.mode != BM_ROLL) b.nose = b.noseV = b.wash = b.rock = 0;
     if (c.driver < 0 && b.mode != BM_TUMBLE) {
       b.rest += dt;
       if (b.rest > .30f && (len(c.v) > 2.2f || b.mode != BM_ROLL)) {
@@ -4020,17 +4148,18 @@ static Skel bikeSkel(const VehS &o, const Look &L, float effort) {
     P.back += -back * .12f;
   }
   float lean = o.lean, side = sgn(lean) * std::min(fabsf(lean) / .9f, 1.f), hang = bmx ? .03f : k == 0 ? .13f : .05f;
-  P.hip.z += side * hang;
-  float roll = bmx ? -side * .18f : side * (k == 0 ? .28f : .08f);  // sports riders hang off the inside; on a BMX the bike leans under the body
+  const bool city = bmx && sim.on && o.pose != BZ_WALK;  // ridden with a weight and a lean, see cycling.h: the bike goes over more than he does
+  P.hip.z += city ? -lean * .07f : side * hang;
+  float roll = city ? -lean * .42f : bmx ? -side * .18f : side * (k == 0 ? .28f : .08f);  // sports riders hang off the inside; on a BMX the bike leans under the body
   vec3 grip[2] = {g.grip(0), g.grip(1)}, foot[2] = {g.foot(0), g.foot(1)};
   bool onBar[2] = {true, true}, onPeg[2] = {true, true};
   float toeUp = 0;
   vec3 look{1, -.10f + P.look - .10f * P.back, -o.steer * .5f + side * .35f};
-  look.z = o.steer * .55f + side * .30f;
+  look.z = city ? o.steer * .5f + lean * 1.15f : o.steer * .55f + side * .30f;
   const float ped = bmx ? sinf(e[BX_CRANK]) * (1 - sat(e[BX_RISE])) * .015f : 0;
   P.hip.z += ped;
   auto at = [&](vec3 a) { return R0.at(a); };
-  vec3 kneeL{P.knee.x, P.knee.y, -P.knee.z}, kneeR = P.knee, elbow{-.35f, -.55f, .75f};
+  vec3 kneeL{P.knee.x, P.knee.y, -P.knee.z - (city ? std::max(0.f, -lean) * 1.1f : 0)}, kneeR = P.knee + vec3{0, 0, city ? std::max(0.f, lean) * 1.1f : 0}, elbow{-.35f, -.55f, .75f};
   if (k == 1) elbow = {-.2f, -.75f, .5f};
   if (k == 2) elbow = {-.35f, -.8f, .45f};
   auto put = [&](int q, vec3 a) {
@@ -4042,7 +4171,7 @@ static Skel bikeSkel(const VehS &o, const Look &L, float effort) {
     if (t > .3f) onBar[q] = false;
   };
   float arch = sinf(std::min(1.f, w) * PI * .5f);
-  switch (w > 0 ? z : z >= BZ_BARSPIN ? z : 0) {
+  switch (w > 0 ? z : z == BZ_BARSPIN || z == BZ_WHIP ? z : 0) {
     case BZ_SUPERMAN:
       P = mixPose(P, {{-.62f, 1.22f, 0}, 1.42f, {-.1f, -1, .1f}, .25f}, w);
       put(0, {-1.42f, 1.30f, -.12f});
@@ -4112,6 +4241,17 @@ static Skel bikeSkel(const VehS &o, const Look &L, float effort) {
       foot[1] = lerp(R0.at(qrot(qaxis({0, 0, 1}, -e[BX_CRANK]), {g.g->crankR, 0, 0}) + g.g->bb + vec3{0, 0, .135f}), r, a);
       break;
     }
+    case BZ_WALK: {  // beside it: left hand on the bar, right hand on the stem, steps by the crank
+      P = mixPose(P, {{-.10f, .93f, -.47f}, .10f, {1, .1f, 0}, .05f}, w);
+      for (int q = 0; q < 2; q++) {
+        const float a = e[BX_CRANK] + (q ? 0 : PI);
+        put(q, {-.06f + .25f * cosf(a), .075f + .11f * std::max(0.f, -sinf(a)), -.47f + (q ? .085f : -.085f)});
+      }
+      kneeL = lerp(kneeL, {1, .1f, -.08f}, w);
+      kneeR = lerp(kneeR, {1, .1f, .08f}, w);
+      grip[1] = lerp(grip[1], g.bars.at({g.g->grip.x - .02f, g.g->grip.y, -.06f}), w);
+      break;
+    }
     default:
       break;
   }
@@ -4136,8 +4276,13 @@ static Skel bikeSkel(const VehS &o, const Look &L, float effort) {
   b.spine = dv(sp);
   b.up = norm(dv({sinf(P.back * .55f), cosf(P.back * .55f), roll * .5f}));
   b.hipR = b.shR = rt;
-  b.shR = norm(rt + fw * (-o.steer * .30f - (z == BZ_XUP ? w * .35f : 0)));
+  if (city) {  // the head stays level, shoulders and hips turn a little into the bend
+    b.up = norm(lerp(b.up, vec3{0, 1, 0}, .85f));
+    b.hipR = norm(rt - fw * (lean * .22f));
+  }
+  b.shR = norm(rt + fw * (-o.steer * .30f - (city ? lean * .40f : 0) - (z == BZ_XUP ? w * .35f : 0)));
   b.look = norm(dv(look));
+  if (city) b.look = norm(flat(b.look) + vec3{0, -.12f, 0});
   if (L.fem) b.shW = .165f;
   b.kneeL = dv(kneeL);
   b.kneeR = dv(kneeR);

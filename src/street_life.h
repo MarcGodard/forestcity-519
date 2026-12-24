@@ -4501,6 +4501,7 @@ struct Traffic {
     int car;
     uint32_t gen;
     float t;
+    bool soon = false;  // left after a chase: gone as soon as nobody sees it
   };
   std::vector<Stray> stray;
   uint32_t slot[VEH_MAX] = {};  // gen of the car this module put in each slot of `cars`, 0 for other people's

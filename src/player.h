@@ -150,7 +150,7 @@ struct Player {
   void takeWheel() {
     Vehicle &c = cars.v[target];
     const bool theft = !c.stolen && !c.mission;
-    c.stolen = true;
+    c.stolen = c.his = true;
     c.driver = DR_PLAYER;
     c.mode = VM_SIM;
     c.lane = -1;
@@ -688,8 +688,9 @@ struct Player {
     float wl = len(w);
     sneaking = in.down[K_X] && ground;
     bool sprint = in.down[K_MANUAL] && wl > .1f && !aiming && windedT <= 0;
+    const float lawn = ground && !Snow::lies() && W.ground(hero.p.x, hero.p.z, hero.p.y + .1f).surf == SF_GRASS ? (sim.on ? 1.f : .5f) * (1 + .5f * sat(gEnv.wet)) : 0;  // soft ground gives under every step
     if (sprint) {
-      hero.stamina -= dt / 14;
+      hero.stamina -= dt / 14 * (1 + .2f * lawn);
       if (hero.stamina <= 0) {
         hero.stamina = 0;
         windedT = 2.5f;
@@ -698,6 +699,7 @@ struct Player {
       hero.stamina = std::min(1.f, hero.stamina + dt / 9);
     windedT -= dt;
     float top = sneaking ? 1.6f : aiming ? 2.3f : sprint ? 7.1f : 4.0f;
+    top *= 1 - (sprint ? .12f : .05f) * lawn;
     if (slope.y < .9f) top *= lerp(.55f, 1.f, sat((slope.y - .6f) / .3f));
     actT += dt;
     if (act == A_ROLL) {
@@ -3795,7 +3797,7 @@ void Police::drive(int i, float dt) {
             : hv > 10 && m.law     ? 145
                                    : 215) ||
        !tileReady(c.p) ||
-       ((m.task == Squad::BLOCK ? m.t > 60 : m.crew == 0 || dead || m.task == Squad::LEAVE || (m.law && m.foe < 0 && m.task != Squad::STOP && !hero.stars())) && d > 70)) &&
+       ((m.task == Squad::BLOCK ? m.t > 60 : m.crew == 0 || dead || m.task == Squad::LEAVE || (m.law && m.foe < 0 && m.task != Squad::STOP && !hero.stars())) && d > (hero.stars() ? 70 : 30))) &&
       ::unseen(c.p, 60)) {
     for (auto &n : a)
       if (n.on && n.unit == i) n.unit = -1;
@@ -3950,12 +3952,12 @@ void Police::drive(int i, float dt) {
     return;
   }
   if (m.task == Squad::CROOK) {
-    m.still = v < 1.5f ? m.still + dt : 0;
-    if (m.still > 4 || (m.t > 40 && m.still > .5f)) {
+    m.still = v < 3 ? m.still + dt : std::max(0.f, m.still - dt);
+    if (m.still > 6 || m.pilot.jams > 2 || (m.t > 40 && m.still > 1)) {  // hemmed in: he runs for it
       getOut(i);
       m.on = false;
       c.mission = false;
-      traffic.stray.push_back({m.car, m.gen, gTime});
+      traffic.stray.push_back({m.car, m.gen, gTime, true});
       return;
     }
     if ((m.toT -= dt) <= 0 || len(flat(c.p - m.to)) < 40) {
@@ -3968,13 +3970,20 @@ void Police::drive(int i, float dt) {
         m.to = gMap.at(l, gMap.lane[l].len * .5f);
       }
     }
+    m.pilot.care = Pilot::CLIPS;
     c.in = m.pilot.drive(c, m.to, {0, 0, 0}, 25, true, dt);
     return;
   }
   if (m.foe >= 0) {
     const Vehicle &f = cars.v[m.foe];
-    if (!f.on || (m.law && st > 0)) {
+    if (!f.on || (m.law && st > 0) || len(f.p - c.p) > 170) {  // the last: he has lost him
       m.foe = -1;
+      m.pilot.care = Pilot::SHOVES;
+      return;
+    }
+    if (f.driver == DR_GANG && len(f.v) < 2.5f && len(f.p - c.p) < 16 && v < 9) {  // has him: waits behind to see what he does
+      c.in = VehCtl();
+      c.in.brk = 1;
       return;
     }
     if (f.driver != DR_GANG) {
@@ -3990,7 +3999,8 @@ void Police::drive(int i, float dt) {
     }
     m.pilot.way = Pilot::BEHIND;
     m.pilot.prey = m.foe;
-    c.in = m.pilot.drive(c, f.p, f.v, 27, true, dt);
+    m.pilot.care = Pilot::MINDS;
+    c.in = m.pilot.drive(c, f.p, f.v, 32, true, dt);
     return;
   }
 
@@ -4196,6 +4206,8 @@ void Police::crooks() {
   if (room() < 6 || !spot(80, 135, 0, p, yaw)) return;
   vec3 f = yawDir(yaw), b = p - f * 17.f;
   if (cars.nearest(b, 5) >= 0 || !tileReady(b) || !::unseen(b, 60)) return;
+  for (float s = 12; s < 60; s += 12)  // not into a queue
+    if (const int q = cars.nearest(p + f * s, 7); q >= 0 && len(cars.v[q].v) < 3) return;
   static const int K[] = {VK_MUSCLE, VK_SEDAN, VK_SPORT, VK_VAN};
   int i = unit(K[r.i(4)], p, yaw, 2, Squad::CROOK);
   if (i < 0) return;

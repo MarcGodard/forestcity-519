@@ -40,8 +40,8 @@ def ring(g): return ",".join(f"{x:.2f},{z:.2f}" for x, z in list(g.exterior.coor
 
 
 class Play:
-    """pit: soft ground. hard: smooth concrete. things: (text, x, z). flat: outlines to be level."""
-    def __init__(s): s.pit, s.hard, s.things, s.flat, s.bays, s.told = [], [], [], [], [], {}
+    """pit: soft ground. hard: smooth concrete. things: (text, x, z) or (text, x, z, yaw). flat: outlines to be level. trees: (x, z, kind, size) as in a tile."""
+    def __init__(s): s.pit, s.hard, s.things, s.flat, s.bays, s.trees, s.stand, s.told = [], [], [], [], [], [], [], {}
 
 
 def lay(c, B, roads, A, geom, opened):
@@ -63,7 +63,8 @@ def lay(c, B, roads, A, geom, opened):
         skate(s, m[1], whole(g)); done.append(m[1]["name"])
     for _, q in parks:
         if q["name"] not in done and "outline" in q: skate(s, q, Polygon([(x + q["at"][0], z + q["at"][1]) for x, z in q["outline"]]))
-    taken = unary_union(s.hard) if s.hard else Polygon()
+    grounds(s, d.get("grounds", []), A)
+    taken = unary_union(s.hard + s.pit) if s.hard or s.pit else Polygon()
     # playgrounds: outlines first, then lone points of the map and of the city that belong to none
     todo = []; soft = lambda q: q.get("tags", {}).get("surface", "")
     for q in c.el:
@@ -102,6 +103,35 @@ def lay(c, B, roads, A, geom, opened):
         place(s, id_, g, wet, surf, off, ways, wt, trunk, [sw[j] for j in st.query(g.buffer(3), predicate="intersects")] if sw else [], len(city.query(g.buffer(4), predicate="intersects")) > 0)
     s.flat = together(s.flat, [Polygon(q["pad"]) for q in c.courts])
     return s
+
+
+def grounds(s, l, A):
+    """Grounds measured by hand on the city's photographs. wood: outline under trees, "floor" what lies there; open: clearings, the first on top, each {"soft": earth dirt gravel grit sand mulch oldcourt, "p": outline};
+    hard: outlines of slabs; trees: [x, z, "leafy" or "green", size .. 255]; cars: [x, z, bearing] standing there; set: things, see townYard() in src/kit_play.inc, "at" or a "line". Lots nobody has paved, by the map, are clearings of gravel as well."""
+    say = lambda g, soft, wood=0: s.things.append((f"type=ground\nsoft={soft}\nwood={wood}\np={ring(g)}\n", *whole(g).representative_point().coords[0]))
+    for q in l:
+        if "wood" in q: g = Polygon(q["wood"]).buffer(0); A["wood"].append(g); say(whole(g), q.get("floor", "litter"), 1)
+        over = Polygon()
+        for o in q.get("open", []):
+            g = Polygon(o["p"]); d = min(1.5, math.sqrt(g.area) / 12); g = g.buffer(-d, quad_segs=3).buffer(d, quad_segs=3).difference(over.buffer(.3))
+            for g in getattr(g, "geoms", [g]):  # a hand of wood between two: they do not run into each other's colour
+                if g.area > 4: s.pit.append(g); say(g, o["soft"]); over = over.union(g)
+        s.hard += [Polygon(p).buffer(0) for p in q.get("hard", [])]
+        s.trees += [(x, z, {"leafy": int(rnd(x * 10, z * 10) * 5), "green": 5, "young": 6, "cedar": 7}[k], v) for x, z, k, v in q.get("trees", [])]
+        s.things += [("type=vehicle\nkind=car\n", x, z, math.radians(a - 90)) for x, z, a in q.get("cars", [])]
+        for t in q.get("set", []):
+            n = t.get("line"); x, z = t.get("at") or np.mean(n[:-1] if n[0] == n[-1] else n, axis=0)
+            s.things.append(("type=yard\n" + "".join(f"{k}={','.join(f'{a:.2f},{b:.2f}' for a, b in v) if k == 'line' else v}\n" for k, v in t.items() if k not in ("at", "face", "note")), float(x), float(z), math.radians(t.get("face", 90) - 90)))
+    here = [(x, z) for q in l for x, z, _ in q.get("cars", [])]
+    for g in A["rough"]:
+        g = whole(g); s.pit.append(g); say(g, "gravel")
+        if any(g.distance(Point(p)) < 15 for p in here): continue
+        way = unary_union([w.buffer(b + .5) for w, b in A["service"] if w.distance(g) < 1]); r = g.buffer(-3.2)  # no lines tell where to stand: with the nose to the edge, here and there
+        for e in ([whole(r).exterior] if r.area > 1 else []):
+            for t in np.arange(2, e.length - 2, 3.3):
+                p, a, b = e.interpolate(t), e.interpolate(t - 1), e.interpolate(t + 1); y = math.atan2(b.y - a.y, b.x - a.x) + math.pi / 2
+                f = LineString([(p.x + math.cos(y) * v, p.y + math.sin(y) * v) for v in (-2.4, 2.4)]).buffer(1, cap_style=2)
+                if rnd(p.x * 10, p.y * 10) < .4 and g.contains(f) and not f.intersects(way) and not any(f.distance(o) < .5 for o in s.stand): s.stand.append(f); s.things.append(("type=vehicle\nkind=car\n", p.x, p.y, y))
 
 
 def together(flat, courts, d=33):
