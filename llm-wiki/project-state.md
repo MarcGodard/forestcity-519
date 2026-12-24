@@ -106,6 +106,12 @@ Re-check with `git fetch` before relying on these figures.
 1. Drive the London bus by hand, and have it built on Linux.
 2. Decide how it goes to origin; see [open questions](open-questions.md), Q1.
 
+## Accounts in the game
+
+MULTIPLAYER creates an account and signs in without the browser (`src/account.h`), tried
+only against a stand-in for the website. Needs the server with the message `account`; an
+older one sends the player to the browser. The macOS side (typing, CMD V) was never built.
+
 ## The second city
 
 Far off: the owner wants London to be amazing before any other city is made, so no

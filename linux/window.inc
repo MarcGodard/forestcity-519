@@ -20,6 +20,7 @@ struct Window {
   bool inside(float x, float y, float edge) const { return x >= edge && y >= 0 && x < pw - edge && y < ph - edge; }
   void away() {
     held.none(game.in);
+    account.let();
     front.press = false;
     grab(false);
     if (ready && game.mode == Game::PLAY) {
@@ -53,6 +54,9 @@ struct Window {
     if (!ready) return;
     Input &in = game.in;
     if (e.type == PE_AWAY) away();
+    if (e.type == PE_PASTE) account.paste(platPasted), wipe(platPasted);
+    if (e.type == PE_KEY && e.down && e.text[0] == 0x16 && account.wants()) return platPaste();
+    if (e.type == PE_KEY && account.key(e.code, e.down, e.text)) return;
     if (e.type == PE_KEY && net.key(e.code, e.down, platLabel)) return;
     if (e.type == PE_KEY) held.set(e.code, e.down, in);
     if (e.type == PE_BUTTON && !e.down) held.set(e.code == 1 ? SRC_LEFT : SRC_RIGHT, false, in);

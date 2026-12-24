@@ -74,8 +74,9 @@ Trust the files over this table when they disagree.
 | `src/casino.h` | 11d | slots, blackjack and roulette in the casino hall, for the money in his pocket |
 | `src/carvings.h` | 11e | the line each carving and animal of `kit_odd.inc` says to a player on foot |
 | `src/saves.h` | 22 | the save file |
-| `src/wire.h` | 25 | WebSocket client on its own thread; TLS from the system's libssl by dlopen |
+| `src/wire.h` | 25 | WebSocket client on its own thread; TLS from the system's libssl by dlopen; `Web`, plain HTTPS questions to the website (`GRIDLOCK_SITE` names another, plain http only on 127.0.0.1); `Secret` for passwords |
 | `src/net.h` | 26 | multiplayer: other players and their cars, shared wreckage, chat, sign-in. Bytes match `src/protocol.js` in forestcity-519-server; `GRIDLOCK_SERVER` names another server |
+| `src/account.h` | 26b | creating an account and signing in inside the game: pages, typing, the website's API; hands its session to the server of the worlds. To try it: `test/site.js` in forestcity-519-server |
 | `src/front.h` | 23 | title flight, pause menu, options (`GRIDLOCK_SEASON`) |
 | `src/game.h` | 24 | game loop |
 | `src/window_mac.h` | — | Cocoa through the Objective-C runtime (macOS only) |

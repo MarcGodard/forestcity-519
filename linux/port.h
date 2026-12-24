@@ -6,6 +6,7 @@
 #include <GL/glext.h>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #ifndef GL_TEXTURE_MAX_ANISOTROPY_EXT
 #define GL_TEXTURE_MAX_ANISOTROPY_EXT 0x84FE
 #endif
@@ -109,12 +110,13 @@ PlatSound *platSoundOpen(int rate, void (*fill)(void *self, float *l, float *r, 
 void platSoundClose(PlatSound *);
 
 // ---- window ----
-enum PlatEv { PE_KEY, PE_BUTTON, PE_MOVE, PE_LOOK, PE_WHEEL, PE_CLOSE, PE_AWAY, PE_PLACE, PE_FULL };
+enum PlatEv { PE_KEY, PE_BUTTON, PE_MOVE, PE_LOOK, PE_WHEEL, PE_CLOSE, PE_AWAY, PE_PLACE, PE_FULL, PE_PASTE };
 struct PlatEvent {
   PlatEv type;
   int code;      // KEY: macOS key code (game's own numbering), 128 shift, 129 ctrl. BUTTON: 1 left, 3 right
   bool down;
   float x, y;    // BUTTON, MOVE: pixels from top left. LOOK: travel. WHEEL: y
+  char text[8];  // KEY down: what it types, UTF-8, "\x16" for Ctrl+V. code is -1 for a key the game has no number for
 };
 bool platOpen(const char *title);
 bool platHidden(int w, int h);  // draws into memory instead of a window
@@ -128,5 +130,7 @@ void platGrab(bool on);
 void platFull();
 void platSwap();
 void platPointer(float &x, float &y);
+void platPaste();            // asks for the clipboard; PE_PASTE when it has come
+extern std::string platPasted;
 char platLabel(int letter);  // 0..25 by US position, what keyboard prints there, 0: unknown
 double platNow();
