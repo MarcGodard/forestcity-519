@@ -221,14 +221,16 @@ OPEN = 34  # metres in which a lane begins, as in TownLines (src/town_lines.h)
 
 
 def grows(nodes, roads):
-    """Where a road runs on into a wider piece of itself: r["grow"] = {end: (half its width there, metres until it has its own)}. The new lane opens over the same metres."""
+    """Where a road runs on into a wider piece of itself: r["grow"] = {end: (half its width there, metres until it has its own)}. The new lane opens over the same metres. As grows() in src/town_lines.h."""
     ends = defaultdict(list)
     for i, r in enumerate(roads): r["grow"] = {}; ends[r["n0"]].append((i, 0)); ends[r["n1"]].append((i, 1))
     for n, v in ends.items():
         if len(v) != 2 or nodes[n][3] or v[0][0] == v[1][0]: continue
         (i, e), (j, f) = sorted(v, key=lambda q: roads[q[0]]["hw"]); a, b = roads[i], roads[j]
         if b["hw"] - a["hw"] < .3 or bool(a["b"]) != bool(b["b"]) or any(r["bridge"] or r["tunnel"] or r["ring"] for r in (a, b)): continue
-        b["grow"][f] = (a["hw"], OPEN * (1.8 if b["rank"] < 2 else 1))
+        m = OPEN * (1.8 if b["rank"] < 2 else 1)
+        if LineString(b["p"]).length < 30 < LineString(a["p"]).length: a["grow"][e] = (b["hw"], m)  # no room in so short a piece: before it then
+        else: b["grow"][f] = (a["hw"], m)
     for r in roads:
         L = LineString(r["p"]).length; r["grow"] = {e: (w, min(m, L * (.48 if len(r["grow"]) > 1 else .9))) for e, (w, m) in r["grow"].items()}
 

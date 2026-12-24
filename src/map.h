@@ -564,7 +564,7 @@ struct RoadMap {
   std::vector<Block> block;
   int grid[AV_N][ST_HI + 1], join = -1;  // join: where the ramps meet the bridge
   std::vector<int> bayOf;  // by town road * 2 + direction: its lane in the middle, or -1
-  std::vector<uint8_t> open;  // see bays()
+  std::vector<uint8_t> open, over;  // see bays()
   std::vector<std::vector<int>> bin;
   static constexpr float BIN = 48;
   int BX = 82, BZ = 54;  // lanes hashed by where they pass
@@ -752,8 +752,10 @@ struct RoadMap {
     }
   }
   // Which roads of the pack get a lane of their own in the middle, by road * 2 + direction: 1 out of the inner lane, 2 it goes on from the road before. None where it would lead nowhere.
-  static std::vector<uint8_t> bays() {
-    std::vector<uint8_t> o(gTown.road.size() * 2, 0);
+  // over: he turns left only past the first half of a divided road, so the lane leads into the inner one of the short piece between the halves, and the others move over by one.
+  void bays() {
+    auto &o = open;
+    o.assign(gTown.road.size() * 2, 0), over = o, bayOf.assign(o.size(), -1);
     std::vector<std::vector<std::pair<int, int>>> ends(gTown.node.size());
     for (size_t i = 0; i < gTown.road.size(); i++) ends[gTown.road[i].n0].push_back({(int)i, 0}), ends[gTown.road[i].n1].push_back({(int)i, 1});
     const auto away = [&](int i, int e) {
@@ -785,7 +787,15 @@ struct RoadMap {
     }
     for (int h = 0; h < (int)o.size(); h++)
       if (o[h] && !left(h)) o[gTown.road[h >> 1].line->next[h & 1]] = 2;
-    return o;
+    for (int h = 0; h < (int)o.size(); h++) {
+      const int n = !o[h] && has(h) ? gTown.road[h >> 1].line->next[h & 1] : -1;
+      if (n < 0 || has(n) || gTown.road[n >> 1].line->len() > 45 || !left(n)) continue;
+      const TownRoad &r = gTown.road[h >> 1];
+      TownRoad &q = gTown.road[n >> 1];
+      const int on = (h & 1 ? r.back : r.fwd) - r.right[h & 1], m = n & 1 ? q.back : q.fwd;
+      if (m <= on || q.left[n & 1] > 1) continue;
+      o[h] = over[h] = 1, q.left[n & 1] = 1;
+    }
   }
   // Fastest way by car from a to b as points along the lanes, ends included. A few milliseconds: ask when the goal changes or every second or so, not every
   // tick. Empty when there is none.
@@ -965,6 +975,9 @@ struct RoadMap {
           for (auto &q : c)
             if (q.turn == -1 && lane[q.b].left < 0) link(a, q.b, nd, -1);
           if (lane[a].next.empty() && inner >= 0) link(a, inner, nd, 0);
+          if (lane[a].next.empty())
+            for (auto &q : c)
+              if (on >= 0 && lane[q.b].road == on >> 1 && lane[q.b].idx == 0) link(a, q.b, nd, 0);
           continue;
         }
         const bool relieved = tr && i == 0 && bayOf[lane[a].road * 2 + side] >= 0 && turnsLeft;  // the one beside him turns left
@@ -992,6 +1005,7 @@ struct RoadMap {
                 const int e = std::min(std::max(i, first), first + few - 1) + shift;
                 ok = lb.idx == e || (i == 0 && lb.idx < e && shift > 0) || (i == n - 1 && lb.idx > e && m > n);
                 if (i < std::max(l, first) && turnsLeft) ok = false;  // only to turn from
+                if (over[lane[a].road * 2 + side]) ok = lb.idx == std::min(i + 1, m - 1);
                 if (i >= n - rt && turnsRight && n > 1) ok = false;
               }
             }
@@ -1059,7 +1073,7 @@ struct RoadMap {
           lead[a.second] = lead[b.second];
           node[a.second].off = node[b.second].off;
         }
-    open = bays(), bayOf.assign(gTown.road.size() * 2, -1);
+    bays();
     static const RoadKind kind[] = {RK_BRIDGE, RK_BRIDGE, RK_AVENUE, RK_STREET, RK_JERSEY, RK_JERSEY};
     for (auto &r : gTown.road) {
       auto offs = [&](int n, bool against = false) {
