@@ -758,6 +758,7 @@ struct Debris {
     if (q.kind == PR_BENCH || q.kind == PR_SAWHORSE || q.kind == PR_HOTDOG || q.kind == PR_BIKERACK || q.kind == PR_RACK1 || q.kind == PR_RACK0 || q.kind == PR_SHELTER || q.kind == PR_SHELTER_B) h.z = d.r * .45f;
     if (q.kind == PR_LAWNSIGN || q.kind == PR_FORSALE || (q.kind >= PR_FENCE && q.kind <= PR_FENCE_END) || q.kind == PR_FENCE3 || q.kind == PR_NET || q.kind == PR_BARRIER || q.kind == PR_BARRIER_OLD) h.z = .06f;
     if (q.kind == PR_SHUT) h.x = .06f;
+    if (Kit::isBoard(q.kind)) h = {.3f, d.h * .5f, q.kind == PR_BB_FRAME ? Kit::BW * .5f : Kit::MW * .5f};
     if (q.kind == PR_SHED) {
       h = {1.9f, 1.75f, 1.5f};
       off.x = 1.95f;
@@ -1052,7 +1053,7 @@ static bool gives(int kind, float v, float m, float *lim = nullptr) {
   static const float need[] = {5,  6,    4,    3,   1.4f, .7f, 3, 1.6f, 0,    .8f,  2.5f, 7,  7,  7,    7.5f, 5.5f,
                                99, 2.6f, 2.2f, .4f, .2f,  2,   6, 4.5f, 1.4f, 1.4f, 1.4f, 6,  99, 2.4f, 3,  .3f, 1.6f,
                                4.5f, 4.5f, 6,  6,    8,    8,   28, 28,   28,   28,  28,  1.6f, 1.4f, 2.4f, 2.4f, 2.8f, 2.6f, 1, 3.2f, 4, 12, 12, 1.6f, 1.6f, 2.6f, 2.6f, 1, 2.8f, .4f, 6, 5,
-                               7.5f, 12, 12, 13, 13, 28, 5, 4, 7, .4f, 1.6f, 1.6f, 1.6f, 1.6f, 1.4f, .5f, .5f, 1.6f, 11, 12, 9};
+                               7.5f, 12, 12, 13, 13, 28, 5, 4, 7, .4f, 1.6f, 1.6f, 1.6f, 1.6f, 1.4f, .5f, .5f, 1.6f, 11, 12, 9, 26, 99, 99};
   static_assert(sizeof need / sizeof *need == PR_COUNT, "one per kind of prop");
   float l = need[kind] * sqrtf(1700 / m);
   if (m > 20000) l = std::min(l, .02f);  // a tank leans on it until it goes
@@ -1079,7 +1080,7 @@ static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
   if (q.kind == PR_HYDRANT) fx.geyser(q.p);
   if (q.kind == PR_PUMP) gLeaks.push_back({q.p, debris.r.r(-.5f, .2f), by});
   if (q.kind == PR_PHONE || q.kind == PR_NEWSBOX || (q.kind >= PR_NEWS2 && q.kind <= PR_NEWS4) || q.kind == PR_CART) fx.shards(at, vc * .4f, 14);
-  if (q.kind == PR_LAMP || q.kind == PR_LAMP2 || q.kind == PR_LAMPG || q.kind == PR_LOTLIGHT || q.kind == PR_POSTTOP || isPole(q.kind) || q.kind == PR_SIGNAL || q.kind == PR_SIGNAL_B || q.kind == PR_SIGPOLE) fx.sparks(q.p + vec3{0, d.h * .7f, 0}, vc * .2f, 16);
+  if (q.kind == PR_LAMP || q.kind == PR_LAMP2 || q.kind == PR_LAMPG || q.kind == PR_LOTLIGHT || q.kind == PR_POSTTOP || isPole(q.kind) || q.kind == PR_BB_DIGITAL || q.kind == PR_SIGNAL || q.kind == PR_SIGNAL_B || q.kind == PR_SIGPOLE) fx.sparks(q.p + vec3{0, d.h * .7f, 0}, vc * .2f, 16);
 }
 // Feet, boards and bicycle wheels kick traffic cones over.
 static void kickCones(vec3 p, vec3 v, int by) {
@@ -4684,6 +4685,15 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       vec3 sc = k == VK_MUSCLE ? lerp(lv ? vec3{.05f, .05f, .055f} : vec3{.85f, .85f, .83f}, {.03f, .026f, .024f}, char_) : c;
       if (k == VK_MUSCLE && lv == (o.col.x + o.col.y + o.col.z < 1.2f)) sc = vec3{.9f, .9f, .9f} - sc;
       R.inst(sign, X, {sc.x, sc.y, sc.z, 1}, row);
+      if (k == VK_BUS && gTown.on) {
+        static const vec3 at[3] = {BusAds::middle(0), BusAds::middle(1), BusAds::middle(2)};
+        const int *ad = ads.onBus(o.gen, o.p);
+        for (int q = 0; q < 3; q++)
+          if (const GpuMesh *m = BusAds::of(q, ad[q])) {
+            R.inst(m, X, {1, 1, 1, 1}, row);
+            ads.offer(1ull << 40 | (uint64_t)o.gen << 2 | q, &ads.all[ad[q]], xform(X, at[q]), norm(xdir(X, q == 2 ? vec3{-1, 0, 0} : vec3{0, 0, q ? -1.f : 1.f})), q == 2 ? .8f : 1.05f);
+          }
+      }
       if (k == VK_BUS && !gTown.line.empty() && Z < 140) R.inst(&BusSigns::of(o.gen), X, {1, 1, 1, 1}, row);
     }
     if (k == VK_LAV) drawLav(o, X, at, Z, false);

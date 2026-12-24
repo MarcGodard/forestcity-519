@@ -7,91 +7,6 @@
 //      somebody else's program, so every number is brought into its range.
 // ============================================================================
 
-// Just enough JSON: what is missing or of another kind reads as nothing.
-struct Js {
-  enum Kind { NIL, NUM, STR, LIST, MAP } kind = NIL;
-  double n = 0;
-  std::string s;
-  std::vector<std::pair<std::string, Js>> kids;
-  const Js &operator[](const char *k) const {
-    static const Js none;
-    for (auto &q : kids)
-      if (kind == MAP && q.first == k) return q.second;
-    return none;
-  }
-  int i(int lo, int hi) const { return kind == NUM && n == n ? (int)std::max<double>(lo, std::min<double>(hi, n)) : lo; }
-  static Js read(const std::string &t) {
-    const char *p = t.c_str();
-    return value(p, 0);
-  }
-  static std::string quote(const std::string &s) {
-    std::string o = "\"";
-    for (unsigned char c : s)
-      if (c == '"' || c == '\\') o += '\\', o += (char)c;
-      else if (c < 32) o += fmt("\\u%04x", c);
-      else o += (char)c;
-    return o + "\"";
-  }
-
- private:
-  static void skip(const char *&p) {
-    while (*p && isspace((unsigned char)*p)) p++;
-  }
-  static std::string text(const char *&p) {
-    std::string o;
-    for (p++; *p && *p != '"'; p++) {
-      if (*p != '\\') {
-        o += *p;
-        continue;
-      }
-      if (!*++p) break;
-      if (*p == 'n') o += '\n';
-      else if (*p == 't') o += '\t';
-      else if (*p == 'u') {
-        unsigned v = 0;
-        for (int k = 0; k < 4 && isxdigit((unsigned char)p[1]); k++) v = v * 16 + (unsigned)(isdigit((unsigned char)p[1]) ? p[1] - '0' : (p[1] | 32) - 'a' + 10), p++;
-        if (v < 128) o += (char)v;
-        else if (v < 2048) o += (char)(192 | v >> 6), o += (char)(128 | (v & 63));
-        else o += '?';
-      } else o += *p;
-    }
-    if (*p) p++;
-    return o;
-  }
-  static Js value(const char *&p, int deep) {
-    Js v;
-    skip(p);
-    if (*p == '"') v.kind = STR, v.s = text(p);
-    else if ((*p == '{' || *p == '[') && deep < 8) {
-      const bool map = *p == '{';
-      const char end = map ? '}' : ']';
-      v.kind = map ? MAP : LIST;
-      p++;
-      for (skip(p); *p && *p != end; skip(p)) {
-        std::string k;
-        if (map) {
-          if (*p != '"') return v;
-          k = text(p);
-          skip(p);
-          if (*p != ':') return v;
-          p++;
-        }
-        const char *was = p;
-        v.kids.push_back({k, value(p, deep + 1)});
-        skip(p);
-        if (*p == ',') p++;
-        else if (p == was) return v;
-      }
-      if (*p) p++;
-    } else if (*p == '-' || isdigit((unsigned char)*p)) {
-      char *e;
-      v.kind = NUM, v.n = strtod(p, &e), p = e;
-    } else
-      while (isalpha((unsigned char)*p)) v.n = v.n || *p == 't', v.kind = NUM, p++;  // true, false, null
-    return v;
-  }
-};
-
 // Numbers into bytes and back, little endian. A reader past the end gives zeros and says so in bad.
 struct Packer {
   std::string s;
@@ -141,7 +56,7 @@ struct Unpacker {
 };
 
 struct Net {
-  static const int VERSION = 2;
+  static const int VERSION = 3;
   static constexpr float LATE = .13f;  // seconds others are shown behind the time: two of their pictures and a little
   enum Phase { OFF, CALLING, SIGNIN, LOBBY, JOINING, IN, CHECKING, NAMING } phase = OFF;  // CHECKING, NAMING: signing in without the browser, see account.h
   struct World {
@@ -223,7 +138,7 @@ struct Net {
   bool placed = false, hid = false;  // the server knows where he is in this world; and that nobody else may
   int hidX = 0, hidZ = 0;
   double hidT = 0;
-  double sendT = 0, lookT = 0, statT = 0, saveT = 0, clock = 0, joinT = 0, retry = 0, skyT = 0;
+  double sendT = 0, lookT = 0, statT = 0, saveT = 0, clock = 0, joinT = 0, retry = 0, skyT = 0, adT = 0;
   float hour = -1, rain = 0;
   int day = 0, want = 0, sentLook[3] = {-1, -1, -999}, last = -1;
   uint32_t lastGen = 0;
@@ -291,6 +206,7 @@ struct Net {
     wire.call(server());
   }
   void leave(bool all = true) {  // out of the world; all: off the line too
+    if (on()) seen();
     clear();
     want = 0;
     if (all) wire.hang(), phase = OFF, again = false, part();
@@ -312,8 +228,11 @@ struct Net {
     remember();
   }
   void tidy() { say("{\"t\":\"tidy\"}"); }  // what he has wrecked goes, for everybody
+  void seen() {
+    if (const std::string s = ads.report(); !s.empty()) say(s);  // totals only: which ad, how often
+  }
   void bye() {  // the program ends: the account gets the last word, if the line takes it within a moment
-    if (on()) report(true), say("{\"t\":\"leave\"}");
+    if (on()) report(true), seen(), say("{\"t\":\"leave\"}");
     wire.hang();
     phase = OFF, again = false;
   }
@@ -357,7 +276,7 @@ struct Net {
     return show(url);
   }
   static bool show(const std::string &url) {
-    if (getenv("GRIDLOCK_SHOTS")) return true;
+    if (getenv("GRIDLOCK_SHOTS")) return fprintf(stderr, "would open: %s\n", url.c_str()), true;
     const pid_t p = fork();
     if (!p) {
       if (fork()) _exit(0);
@@ -429,6 +348,7 @@ struct Net {
       if (memcmp(l, sentLook, sizeof l)) memcpy(sentLook, l, sizeof l), say("{\"t\":\"look\",\"look\":" + wear() + "}");
     }
     if (clock - statT > 20) statT = clock, report(clock - saveT > 120);
+    if (clock - adT > 60) adT = clock, seen();
   }
   void report(bool file);  // below, once the tally is known
 

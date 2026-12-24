@@ -1091,6 +1091,12 @@ inline bool Traffic::occupied(const Spot &k) const {
   }
   return false;
 }
+// For a film: only the spaces its recording brought along, each as it was then.
+inline void Traffic::kerbs(vec3 c) {
+  near_.clear();
+  for (int i = 0; i < (int)spot.size(); i++)
+    if (len(flat(spot[i].p - c)) < 270) near_.push_back(i);
+}
 // The kerb. A space keeps its car; when somebody drives it away the space stays empty for a while.
 inline void Traffic::parked(vec3 c) {
   const bool leap = fabsf(wrapPi((gEnv.hour - fullAt) * PI / 12)) > .1f;  // slept, or started: everybody where he is at that hour

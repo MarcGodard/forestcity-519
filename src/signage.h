@@ -139,6 +139,18 @@ struct Atlas {  // pages of a texture array. A UV's page is the whole part of it
     rowH = std::max(rowH, h);
     return r;
   }
+  // The same for a picture that is there already: RGB, top row first. Its rim goes on a little, so that nothing shines through from afar.
+  vec4 add(int w, int h, const uint8_t *rgb) {
+    const vec4 r = add(w, h, [](Paint &) {});
+    const int x0 = cx - w - 8, top = N - cy - h;
+    for (int y = -4; y < h + 4; y++)
+      for (int x = -4; x < w + 4; x++) {
+        const uint8_t *s = rgb + ((size_t)std::max(0, std::min(h - 1, y)) * w + std::max(0, std::min(w - 1, x))) * 3;
+        uint8_t *o = page.back() + ((size_t)(top + y) * N + x0 + x) * 4;
+        o[0] = s[0], o[1] = s[1], o[2] = s[2], o[3] = 255;
+      }
+    return r;
+  }
   void finish() {
     glGenTextures(1, &R.atlas);
     glBindTexture(GL_TEXTURE_2D_ARRAY, R.atlas);

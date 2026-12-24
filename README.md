@@ -56,6 +56,10 @@ uv run tools/city_bake.py kingston-on
 
 Map data © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright). More businesses from the places of the [Overture Maps Foundation](https://overturemaps.org). Bus lines of London from the open schedule of [London Transit](https://www.londontransit.ca).
 
+## Ads
+
+Billboards, buses and bus shelters show what lies in [`ads/`](ads). [How to add one](ads/README.md). The billboards stand where the City of London's open base map and its photographs from the air have them (contains information licensed under the Open Government Licence, The Corporation of the City of London).
+
 ## First ride
 
 Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land a trick or wreck a car, then hit **Z** to watch the replay.
@@ -77,10 +81,13 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Shift, X in a car | Gear up, gear down (with Options, Gearbox, Manual) |
 | M | Open the city map. There, H or the right mouse button makes the house under the cursor your home |
 | Z | Replay the last trick, stunt or crash |
+| Y | Save the last seconds (or the replay on screen) as a video. Hold it: your clips |
 | Tab | Show all controls |
 | Esc | Pause |
 
 The bar under your health is your name in town. Crime pulls it down. Sitting in at a church (press **E** anywhere near one and you walk in), walking an old lady over the road, bringing a box from the grocer (**T** at the door) to the food bank and honest work pull it up. You dress the part, from punk to a suit and tie.
+
+Clips (Linux, needs `ffmpeg`) go to `Forest City` in your videos folder, upright for phones unless you choose wide, with the sounds of the street but never the real radio. Under **Pause, Clips** they can be cut, sent to a phone on the same wifi with a code on the screen, or deleted.
 
 Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt` on macOS and `~/.local/share/gridlock-02/save.txt` on Linux.
 

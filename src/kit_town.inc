@@ -1778,7 +1778,7 @@
       return;
     }
     if (!core) pad(2.6f, walk ? 3.4f : 4, back + .95f, CURB);
-    prop(core ? PR_SHELTER_B : PR_SHELTER, c, atan2f(q.n.x, -q.n.z), r.rank <= 3);  // its open side is -z
+    prop(core ? PR_SHELTER_B : PR_SHELTER, c, atan2f(q.n.x, -q.n.z), r.rank <= 3 ? (uint32_t)(ads.board.size() + q.id + 1) : 0);  // its open side is -z
   }
   void townFurniture(const TownTile &t, const std::vector<int> &ids) {
     std::vector<TownStop> mine;
@@ -2185,6 +2185,7 @@
       townSignals(t);  // knows its heights, as do the others
       townWires(t, a, b);
       townBoards(t);
+      adBoards(t);
       townLedges(t);
     }
     waterPlaces(t);

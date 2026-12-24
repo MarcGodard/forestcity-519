@@ -17,7 +17,7 @@
 //   keep=v  steers his vehicle along its lane by the keys, at v m/s (give a span)
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h)
-//   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it), -10 price of petrol, -11 plaza sign
+//   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it), -10 price of petrol, -11 plaza sign, -12 billboard on a frame, -13 on a mast, -14 a screen
 //   geese=m, squirrel=m  so far before the nearest one, facing it
 //   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
 //   deeds  what the good deeds are doing, twice a second (give a span)
@@ -52,7 +52,12 @@
 //   bank=h  at the foot of the nearest raised road that is h m up, facing it
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   online=n  signs in with $GRIDLOCK_TOKEN and goes into world n; plays in real time    say=n, type  says something    net  who is about, twice a second (give a span)
+//   y  saves a clip into $GRIDLOCK_CLIPS (without it none is made), as long as half a second opens the page CLIPS    clipset=wide,mark,seconds  how they are to be
+//   ramp=k,m  m before the k-th launch ramp, facing it
+//   crush=m  pushes the roof over the driver in so far
+//   clipwait  waits for them to be done and tells how long they took    clipnow  where he is, and the tick    clipquit  ends the program as the window does, while they are being made    lend=s  tells the address of the page for the phone and keeps it open for s seconds
 //   roll=v  he goes at v m/s on his board the way he faces    board  what the board does and lies on, ten times a second (give a span)
+//   ads=k  as if online (1) or not (0); ads=2 tells what hangs where and what was counted, ads=3 which billboards stand in a road, in something or before a wall
 //   press=k  a key by its place, text=me@example.test  types that, paste=...  the same in one go, click=k  the mouse on row k, 99 on Back: for the pages of the account    account  what they say, twice a second (give a span)
 //   under=off,speed,kind  puts him in a low car (or that kind) 45 m before the nearest crossing with a wagon coming and drives so that its middle is off metres past his path when he is there, on the pedal all the time; tells how it went (give a span, one per take)
 //   from=ahead,right,up  the picture is taken from there, looking at him (give a span)
@@ -75,7 +80,7 @@ struct Take {
         {"u", K_TRE},  {"i", K_HARD},  {"o", K_IMP},  {"n", K_INDY},      {"m", K_METHOD},    {"z", K_REPLAY}, {"c", K_CAM}, {"r", K_RESET},
         {"f", K_ENTER}, {"g", K_BOARD}, {"h", K_HORN}, {"e", K_ACT},      {"q", K_Q},         {"x", K_X},    {"v", K_V},    {"t", K_T},
         {"1", K_1},    {"2", K_2},     {"3", K_3},    {"4", K_4},         {"5", K_5},         {"ok", K_OK},  {"shift", K_MANUAL},
-        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}};
+        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}, {"y", K_CLIP}};
     for (auto &q : k)
       if (s == q.first) return q.second;
     return -1;
@@ -95,7 +100,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -457,6 +462,34 @@ struct Take {
       if (hero.veh >= 0) cars.v[hero.veh].col = MEDIC;
       for (auto &o : traffic.spot)
         if (o.medic) fprintf(stderr, "ambulance waits at %.0f %.0f yaw %.0f\n", o.p.x, o.p.z, o.yaw * 57.3f);
+    } else if (c.what == "ramp") {
+      const auto &q = RAMPS[(int)n[0] % JUMP_N];
+      vec3 p = q.p - yawDir(q.yaw) * n[1];
+      ::W.stream(p, {0, 0, 0}, true);
+      player.toFoot(onLand(p + vec3{0, 1, 0}), q.yaw);
+      mcam.yaw = cam.yaw = q.yaw;
+    } else if (c.what == "crush" && hero.veh >= 0) {
+      Vehicle &v = cars.v[hero.veh];
+      float full = 0;
+      for (float x : {-.35f, -.1f}) dent(v, -1, v.s().seat + vec3{x, v.s().cy + v.s().half.y - v.s().seat.y, 0}, {0, -1, 0}, n[0], full);
+    } else if (c.what == "clipset") {
+      clips.wide = n[0] > 0, clips.mark = n[1] > 0, clips.secs = std::max(3, (int)n[2]);
+    } else if (c.what == "clipnow") {
+      fprintf(stderr, "clipnow: tick %ld at %.0f %.0f, %s\n", recd.count - 1, hero.p.x, hero.p.z, ClipTape::standing(recd.now.pos).c_str());
+    } else if (c.what == "clipwait") {
+      const double t0 = now();
+      fprintf(stderr, "clip: the game gave %.2f ms for the last one\n", clips.grabMs);
+      while (clips.left > 0) usleep(20000);
+      clips.step(0, false, false, false);
+      fprintf(stderr, "clip: %s %s, waited %.1f s; loading %.1f, filming %.1f (%.1f ms a picture), packing %.1f\n", clips.say == Clips::SAVED ? "saved" : "not saved,", clips.say == Clips::SAVED ? clips.last.c_str() : clips.news.c_str(), now() - t0, clips.took[0], clips.took[1], clips.took[3], clips.took[2]);
+    } else if (c.what == "clipquit") {
+      clips.leave();
+      fprintf(stderr, "quit with %d clips to be made\n", (int)clips.left);
+      fflush(stderr), _exit(0);
+    } else if (c.what == "lend") {
+      fprintf(stderr, "lend: %s\n", clips.phone.url.empty() ? clipPage.note.c_str() : clips.phone.url.c_str());
+      usleep((useconds_t)(n[0] * 1e6));
+      fprintf(stderr, "lend: page %d times, clip %d times\n", (int)clips.phone.looked, (int)clips.phone.sent);
     } else if (c.what == "scale") {
       points = n[0];
     } else if (c.what == "online") {
@@ -700,7 +733,7 @@ struct Take {
       if (n[0] < 3)
         for (size_t i = 0; i < ::W.props.size(); i++) {
           const Prop &q = ::W.props[i];
-          if (q.broken || !(n[0] < 0 ? q.kind == (n[0] < -10 ? (q.kind == PR_BOARD_S ? PR_BOARD_S : PR_BOARD) : n[0] < -9 ? PR_PRICE : n[0] < -8 ? PR_MAILBOX : n[0] < -7 ? PR_BIKERACK : n[0] < -6 ? PR_PUMP : n[0] < -5 ? PR_FENCE : n[0] < -4 ? PR_LAWNSIGN : n[0] < -3 ? PR_SIGNAL : n[0] < -2 ? PR_NAMEPOST : n[0] < -1 ? PR_SHELTER : PR_BUSPOLE) : n[0] < 1 ? q.kind >= PR_TREE_A && q.kind <= PR_TREE_C : n[0] < 2 ? q.kind >= PR_YARD && q.kind <= PR_YARD_END : q.kind >= PR_BIG && q.kind <= PR_BIG_END)) continue;
+          if (q.broken || !(n[0] < 0 ? q.kind == (n[0] < -13 ? PR_BB_DIGITAL : n[0] < -12 ? PR_BB_POLE : n[0] < -11 ? PR_BB_FRAME : n[0] < -10 ? (q.kind == PR_BOARD_S ? PR_BOARD_S : PR_BOARD) : n[0] < -9 ? PR_PRICE : n[0] < -8 ? PR_MAILBOX : n[0] < -7 ? PR_BIKERACK : n[0] < -6 ? PR_PUMP : n[0] < -5 ? PR_FENCE : n[0] < -4 ? PR_LAWNSIGN : n[0] < -3 ? PR_SIGNAL : n[0] < -2 ? PR_NAMEPOST : n[0] < -1 ? PR_SHELTER : PR_BUSPOLE) : n[0] < 1 ? q.kind >= PR_TREE_A && q.kind <= PR_TREE_C : n[0] < 2 ? q.kind >= PR_YARD && q.kind <= PR_YARD_END : q.kind >= PR_BIG && q.kind <= PR_BIG_END)) continue;
           if (const float d = len(q.p - hero.p); d < bd && d > 4) bd = d, best = (int)i;
         }
       if (best >= 0 && n[0] < -7 && n[0] > -9.5f) {
@@ -786,6 +819,30 @@ struct Take {
         const vec2 q = mid(*b);
         player.toFoot(onLand({q.x, gTown.lift(q.x, q.y) + 1, q.y}), atan2f(b->v.y, b->v.x));
         mcam.yaw = cam.yaw = hero.yaw;
+      }
+    } else if (c.what == "ads") {
+      if (n[0] == 2) ads.list();
+      if (n[0] < 2) ads.force = (int)n[0];
+      for (size_t i = 0; n[0] == 3 && i < ads.board.size(); i++) {
+        const Ads::Board &b = ads.board[i];
+        const vec3 f = yawDir(b.yaw), u{-f.z, 0, f.x};
+        const float w = (b.kind ? Kit::MW : Kit::BW) * .5f + .1f, y = b.kind ? Kit::MY : Kit::BY;
+        ::W.stream(b.p, {0, 0, 0}, true);
+        std::string bad;
+        for (float o : {-2.5f, -.85f, 0.f, .85f, 2.5f})
+          if (b.kind ? o == 0 : o != 0)
+            if (const vec3 p = b.p + u * o; Town::low(gTown.at(p.x, p.z)) ? gTown.at(p.x, p.z) != TC_LOT && gTown.at(p.x, p.z) != TC_GRAVEL : gTown.at(p.x, p.z) == TC_WATER) bad += fmt(" post %.1f on ground %d;", o, (int)gTown.at(p.x, p.z));
+        for (float o : {-w, w})
+          if (const vec3 p = b.p + u * o; gTown.at(p.x, p.z) == TC_ROAD) bad += fmt(" end %.1f over a road;", o);
+        for (int s = 0; s < b.faces; s++) {
+          float near_ = 99;
+          for (float o : {-w, -w * .5f, 0.f, w * .5f, w}) near_ = std::min(near_, ::W.ray(b.p + u * o + f * (s ? -.5f : .5f) + vec3{0, y + 1.5f, 0}, f * (s ? -1.f : 1.f), 30));
+          if (near_ < 12) bad += fmt(" face %d has a wall %.1f m before it;", s, near_ + .5f);
+        }
+        if (b.gone) bad += " NO ROOM;";
+        for (auto &q : ::W.props)
+          if (const vec3 d = flat(q.p - b.p); !q.broken && q.kind < PR_COUNT && PROPS[q.kind].h > y && !(Kit::isBoard(q.kind) && len(d) < .5f) && fabsf(dot(d, f)) < .9f && fabsf(dot(d, u)) < w + .2f) bad += fmt(" %s in it;", PROPS[q.kind].name);
+        if (!bad.empty()) fprintf(stderr, "board %s:%s\n", b.name.c_str(), bad.c_str());
       }
     } else if (c.what == "clear") {
       for (auto &o : cars.v)

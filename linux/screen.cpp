@@ -18,6 +18,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <deque>
 
 static Display *D;
@@ -71,7 +72,7 @@ double platHz() {
   return hz;
 }
 // No window at all: draws into memory, for tools/shot.sh. Needs no display.
-bool platHidden(int w, int h) {
+bool platHidden(int w, int h, bool last) {
   W_ = w;
   H_ = h;
   auto list = (PFNEGLQUERYDEVICESEXTPROC)eglGetProcAddress("eglQueryDevicesEXT");
@@ -84,7 +85,9 @@ bool platHidden(int w, int h) {
     if (!d || !eglInitialize(d, nullptr, nullptr) || !eglBindAPI(EGL_OPENGL_API)) continue;
     const EGLint fa[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_NONE};
     const EGLint sa[] = {EGL_WIDTH, w, EGL_HEIGHT, h, EGL_NONE};
-    const EGLint ca[] = {EGL_CONTEXT_MAJOR_VERSION, 4, EGL_CONTEXT_MINOR_VERSION, 1, EGL_CONTEXT_OPENGL_PROFILE_MASK, EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT, EGL_NONE};
+    const char *can = eglQueryString(d, EGL_EXTENSIONS);
+    const bool low = last && can && strstr(can, "EGL_IMG_context_priority");
+    const EGLint ca[] = {EGL_CONTEXT_MAJOR_VERSION, 4, EGL_CONTEXT_MINOR_VERSION, 1, EGL_CONTEXT_OPENGL_PROFILE_MASK, EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT, low ? EGL_CONTEXT_PRIORITY_LEVEL_IMG : EGL_NONE, EGL_CONTEXT_PRIORITY_LOW_IMG, EGL_NONE};
     EGLConfig c;
     if (!eglChooseConfig(d, fa, &c, 1, &k) || !k) continue;
     EGLSurface f = eglCreatePbufferSurface(d, c, sa);

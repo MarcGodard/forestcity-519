@@ -41,3 +41,10 @@ sources:
   see `LICENSE` and the README's Licence section.
 - **Not covered:** city packs (OpenStreetMap data, ODbL) and `linux/fonts`
   (SIL OFL, Apache 2.0) keep their own terms.
+
+## Q4. A page on forestcity519.ca for a shared clip
+
+- **Open:** whether to build one; the game keeps clips on the player's computer and lends them to his phone, nothing is uploaded.
+- **It would need:** an upload tied to the signed-in account, with limits on size and number and a video check on the server; storage with a date of expiry, and a page per clip with a preview picture for messengers; a way to report and delete, and a word in the privacy notice.
+- **What it would give:** https, so that the phone's own share sheet (`navigator.share` with the file) opens Instagram in one tap.
+- **Who resolves:** the owner.

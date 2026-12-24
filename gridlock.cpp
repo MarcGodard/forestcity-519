@@ -26,6 +26,7 @@
 //    1 2 3 4 ......... fists, bat, pistol, SMG       X ....... crouch
 //    E ............... talk, buy, answer the phone, grab a bumper on the board
 //    Z ............... cinematic replay of the last trick, stunt or crash
+//    Y ............... save the last seconds as a video, held: your clips
 //    H horn, siren     B radio, music     V look back     C camera     R back on the wheels
 //    M city map        P or ESC pause     CMD F full screen
 //
@@ -94,7 +95,9 @@
 #include "src/water.h"
 #include "src/town_lines.h"
 #include "src/town_words.h"
+#include "src/json.h"
 #include "src/map.h"
+#include "src/ads.h"
 #include "src/crossings.h"
 #include "src/wreck.h"
 #include "src/world_kit.h"
@@ -136,9 +139,12 @@
 #include "src/saves.h"
 #include "src/wire.h"
 #include "src/net.h"
+#include "src/clips.h"
+#include "src/clip_page.h"
 #include "src/account.h"
 #include "src/front.h"
 #include "src/game.h"
+#include "src/film.h"
 
 #if defined(__linux__) && !defined(GAME_TEST)
 #include "linux/window.inc"

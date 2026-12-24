@@ -119,7 +119,7 @@ struct PlatEvent {
   char text[8];  // KEY down: what it types, UTF-8, "\x16" for Ctrl+V. code is -1 for a key the game has no number for
 };
 bool platOpen(const char *title);
-bool platHidden(int w, int h);  // draws into memory instead of a window
+bool platHidden(int w, int h, bool last = false);  // draws into memory instead of a window. last: behind every other program at the graphics card, where the driver can
 void platClose();
 bool platNext(PlatEvent &e);
 bool platActive();

@@ -4494,6 +4494,7 @@ struct Traffic {
   void init();
   void step(float dt, vec3 c);
   void drawSignals(MB &b, vec3 eye);
+  void kerbs(vec3 c);
   void gather(const Snap &s, const View &v);  // gather fills `extra` for the renderer
   // For the police and the missions: take a car out of traffic for good (it keeps its driver and becomes VM_SIM), or give a VM_SIM car with a driver back to
   // it. The second returns false when it does not stand on a lane.
