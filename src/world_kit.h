@@ -550,4 +550,5 @@ struct Kit {
 #include "kit_dead_end.inc"
 #include "kit_play.inc"
 #include "kit_ads.inc"
+#include "kit_garage.inc"
 };

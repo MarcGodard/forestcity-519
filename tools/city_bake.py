@@ -1358,7 +1358,7 @@ def main():
         q["m"] = [p.x, p.y]; q["face"] = math.degrees(math.atan2(o[1], o[0])) + 90; q["up"] = round(c.base[b[8], b[9]], 2)
         print("  hall:", q["title"], q["rooms"], f"floor {q['up']}, land at the door {float(c.land.at(p.x + o[0] * 3, p.y + o[1] * 3)):.2f}")
         flat.append((Polygon([(p.x + o[0] * u + s[0] * v, p.y + o[1] * u + s[1] * v) for u, v in ((3, -q["left"]), (3, q["right"]), (-q["depth"], q["right"]), (-q["depth"], -q["left"]))]), q["up"]))
-    c.land.level([g for g, _ in flat], [h for _, h in flat]); c.land.level([Polygon(q["pad"]) for q in c.courts]); c.rail.lay(c.land.at, roads, c.bores); say("the lie of the land")  # again: some of it is level now
+    c.land.level([g for g, _ in flat], [h for _, h in flat]); c.land.level([Polygon(q["pad"]) for q in c.courts] + [Polygon(q["level"]) for q in c.cfg.get("things", []) if "level" in q]); c.rail.lay(c.land.at, roads, c.bores); say("the lie of the land")  # again: some of it is level now
     at = []; bt0 = STRtree([b[0] for b in B])
     fronts = c.cfg.get("fronts", {})
     for q, s in zip(biz, shown):
@@ -1476,7 +1476,7 @@ def main():
         if "of" in q:  # goes by the floor of that building, not by the ground it stands on
             b = min((b for b in B if b[10] <= 0), key=lambda b: b[0].distance(Point(*q["of"]))); q = {**q, "up": round(c.base[b[8], b[9]], 2)}
         if "by" in q: q = {**q, "up": round(float(c.land.at(*q["by"])), 2)}  # by the ground at another place: a sign on a canopy
-        things.append((lid(look({k: v for k, v in q.items() if k not in ("face", "on", "of", "by")}, {"at", "m", "name", "note"})), x, z, a, ln, wd))
+        things.append((lid(look({k: v for k, v in q.items() if k not in ("face", "on", "of", "by")}, {"at", "m", "name", "note", "level"})), x, z, a, ln, wd))
     for q in c.courts:  # the coloured ground once, then each court on it
         a = math.radians(q["face"] - 90); x, z = np.mean(q["pad"], axis=0);
         things.append((lid(look({"type": "pad", "col": q["around"], "lights": q.get("lights", 0), "pad": [round(v, 1) for p in q["pad"] for v in p]})), float(x), float(z), a, 0.0, 0.0))

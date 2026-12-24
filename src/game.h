@@ -237,7 +237,7 @@ struct Game {
   // One 120 Hz step of the whole world.
   void tick(bool control) {
     Input none;
-    const Input &k = control && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) ? in : none;
+    const Input &k = control && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) && !garages.busy() ? in : none;
     static double clock = 0;
     if ((float)clock != gTime) clock = gTime;
     clock += DT;
@@ -279,6 +279,7 @@ struct Game {
     wild.step(DT);
     beacons.list.clear();
     shopping.step(DT);  // first: at the door of a shop E is for what it sells
+    garages.step(DT);
     work.step();
     deeds.step(DT);
     greet(hero.p);
@@ -642,6 +643,7 @@ struct Game {
     wild.draw(b, s, v);
     if (!gTown.on) harbor.draw(b, v);
     missions.draw(b, s, v);
+    garages.draw(v);
     deeds.draw(b, s, v);
     R.dyn.upload(m, true);
     fx.emitQuads(v);
