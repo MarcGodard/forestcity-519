@@ -144,6 +144,7 @@
 #include "src/clips.h"
 #include "src/clip_page.h"
 #include "src/account.h"
+#include "src/update.h"
 #include "src/front.h"
 #include "src/game.h"
 #include "src/film.h"

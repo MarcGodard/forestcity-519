@@ -120,6 +120,7 @@ struct Window {
     front.loading(k, 0, pw, ph);
     platSwap();
     if (quit) {
+      update.turned();
       leave();
       exit(0);
     }
@@ -375,8 +376,10 @@ struct Window {
 static Window window;
 
 int main(int argc, char **argv) {
+  update.first();
   chooseCity(argc, argv);
   window.run();
+  if (front.renew) update.leave();
   if (front.travel) goToCity(front.cities().file[front.cities().at]);
   return 0;
 }

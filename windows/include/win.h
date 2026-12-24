@@ -58,6 +58,7 @@ inline int fork() { return -1; }
 inline int kill(int, int) { return -1; }
 inline int link(const char *, const char *) { return -1; }
 inline int waitpid(int, int *, int) { return -1; }
+void winStart(const char *exe);         // another program, and out
 int winRestart(const char *arg);        // this program anew
 bool winShow(const char *url);          // in the player's browser
 typedef int posix_spawn_file_actions_t;

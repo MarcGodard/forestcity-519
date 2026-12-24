@@ -83,6 +83,16 @@ int winRestart(const char *arg) {
   if (!CreateProcessW(me, &line[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s, &p)) return -1;
   ExitProcess(0);
 }
+void winStart(const char *exe) {
+  wchar_t w[4096];
+  if (!MultiByteToWideChar(CP_UTF8, 0, exe, -1, w, 4096)) return;
+  for (wchar_t *c = w; *c; c++)
+    if (*c == L'/') *c = L'\\';
+  std::wstring line = L"\"" + std::wstring(w) + L"\"";
+  STARTUPINFOW s{sizeof s};
+  PROCESS_INFORMATION p{};
+  if (CreateProcessW(w, &line[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s, &p)) ExitProcess(0);
+}
 bool winShow(const char *url) {
   if (strncmp(url, "https://", 8) && strncmp(url, "http://", 7)) return false;
   return (intptr_t)ShellExecuteA(nullptr, "open", url, nullptr, nullptr, SW_SHOWNORMAL) > 32;
