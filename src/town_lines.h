@@ -557,6 +557,45 @@ struct TownLines {
     each([&](std::vector<float> &q) { thin(q); });
     r.line = out;
   }
+  // The arrows of the city's file, "arrows=x z to lanes;": to the road they were read off. Which lane each of them goes into is settled where they are drawn.
+  void arrows() {
+    for (auto &r : T.road) r.arrows[0].clear(), r.arrows[1].clear(), r.marks.clear();
+    const size_t at = T.look.find("\narrows=");
+    if (at == std::string::npos) return;
+    const char *p = T.look.c_str() + at + 8;
+    float x, z, to;
+    char w[16];
+    for (int n = 0; sscanf(p, "%f %f %f %15[^;];%n", &x, &z, &to, w, &n) == 4; p += n) {
+      const vec3 c{x, 0, z}, f{sinf(to * PI / 180), 0, -cosf(to * PI / 180)};
+      int best = -1;
+      float bd = 1e9f, bs = 0;
+      for (int dx = -1; dx < 2; dx++)
+        for (int dz = -1; dz < 2; dz++)
+          for (int id : T.roadsIn[(size_t)std::max(0, std::min(T.nz - 1, T.iz(z + dz * 20))) * T.nx + std::max(0, std::min(T.nx - 1, T.ix(x + dx * 20)))])
+            for (int h : {id * 2, id * 2 + 1}) {
+              if (!half[h].n) continue;
+              if (w[0] == '-') {
+                float s = 0;
+                const TownRoad &r = T.road[id];
+                for (size_t k = 1; k < r.p.size(); k++) {
+                  const vec3 a = flat(r.p[k - 1]), e = flat(r.p[k]) - a;
+                  const float L = len(e), t = clampf(dot(c - a, e) / std::max(.01f, dot(e, e)), 0, 1), d = len(c - a - e * t);
+                  if (d < std::min(bd, 12.f) && r.mid > 2.5f && r.back && dot(e, f) * (h & 1 ? -1.f : 1.f) > .8f * L) bd = d, best = h, bs = s + t * L;
+                  s += L;
+                }
+              } else if (const vec3 e = flat(along(h, half[h].L)) - c; len(e) < 32 && half[h].L > 12 && dot(heading(h, 1), f) > .85f) {
+                const float d = dot(e, f) + len(e) * .1f;  // where two halves are crossed: before the first
+                if (d < bd) bd = d, best = h;
+              }
+            }
+      if (best < 0) continue;
+      TownRoad &r = T.road[best >> 1];
+      if (w[0] == '-')
+        r.marks.push_back({bs, w[1] == 'B' ? 2 : best & 1});
+      else
+        r.arrows[best & 1] = w;
+    }
+  }
   explicit TownLines(Town &t) : T(t) {
     half.resize(T.road.size() * 2), ends.resize(T.node.size()), across.resize(T.road.size());
     for (size_t i = 0; i < T.road.size(); i++)
@@ -618,6 +657,7 @@ struct TownLines {
     grows();
     rims();
     for (size_t i = 0; i < T.road.size(); i++) draw(i);
+    arrows();
   }
 };
 void Town::paint() { TownLines{*this}; }

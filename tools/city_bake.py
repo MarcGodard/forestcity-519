@@ -1242,15 +1242,16 @@ def doors(c, B, roads, sid):
     return o
 
 
-def told(cfg):  # the text part of a pack: colours, words, fronts and looks of shops
-    return "".join(f"{k}={v}\n" for k, v in [*cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in cfg.get("palette", {}).items()), *(("word", f"{k}|{v}") for k, v in cfg.get("words", {}).items()), *(("front", front(k, v)) for k, v in cfg.get("fronts", {}).items()), *(("style", front(k, v)) for k, v in cfg.get("looks", {}).items()), *(("street_" + k, v) for k, v in cfg.get("look_streets", {}).items())])
+def told(cfg, name):  # the text part of a pack: colours, words, fronts and looks of shops, arrows on the asphalt
+    p = f"{ROOT}/tools/cities/{name}.arrows.json"; a = json.load(open(p))["arrows"] if os.path.exists(p) else []
+    return "arrows=" * bool(a) + "".join(f"{x:.0f} {z:.0f} {d} {w};" for x, z, d, w in a) + "\n" * bool(a) + "".join(f"{k}={v}\n" for k, v in [*cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in cfg.get("palette", {}).items()), *(("word", f"{k}|{v}") for k, v in cfg.get("words", {}).items()), *(("front", front(k, v)) for k, v in cfg.get("fronts", {}).items()), *(("style", front(k, v)) for k, v in cfg.get("looks", {}).items()), *(("street_" + k, v) for k, v in cfg.get("look_streets", {}).items())])
 
 
 def retell(name):
     """Only that text anew, in a second: for colours, plans and signs. What "w", "h", "rows", "G" and "row" do to the houses needs a bake."""
     p = f"{ROOT}/cities/{name}.city"; al = open(p, "rb").read(); m, v, n, z = struct.unpack_from("<4sIII", al); h = zlib.decompress(al[16:16 + z]); q = 0
     for _ in range(3): q += 2 + struct.unpack_from("<H", h, q)[0]
-    k = struct.unpack_from("<H", h, q)[0]; t = told(json.load(open(f"{ROOT}/tools/cities/{name}.json"))).encode()
+    k = struct.unpack_from("<H", h, q)[0]; t = told(json.load(open(f"{ROOT}/tools/cities/{name}.json")), name).encode()
     if v != VERSION or len(t) > 65535: sys.exit("needs a bake")
     h = h[:q] + struct.pack("<H", len(t)) + t + h[q + 2 + k:]; y = zlib.compress(h, 9); at = 16 + z; N = struct.unpack_from("<II", h, q + 2 + len(t))
     d = bytearray(al[at:]); by = len(y) - z; o = q + 2 + len(t)
@@ -1455,7 +1456,7 @@ def main():
     st = lambda s: struct.pack("<H", len(s.encode())) + s.encode()
     h = bytearray()
     h += st(nm) + st(c.cfg.get("tag", "")) + st("Map data (c) OpenStreetMap contributors, ODbL. Places (c) Overture Maps Foundation")
-    h += st(told(c.cfg))
+    h += st(told(c.cfg, name))
     h += struct.pack("<H", len(L)) + b"".join(st(s) for s in L)
     h += struct.pack("<H", len(things)) + b"".join(struct.pack("<Hfffff", *q) for q in things)
     h += struct.pack("<ddffIIff", *c.ll, c.x0, c.z0, c.nx, c.nz, sx, sz)
