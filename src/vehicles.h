@@ -5241,7 +5241,7 @@ struct Fx {
     int kind;
     bool disc;
   };
-  static const int MARKS = 14000;  // in snow everything leaves tracks; elsewhere the last 5000 are looked at
+  static const int MARKS = 20000;  // in snow everything leaves tracks; elsewhere the last 5000 are looked at
   long oldest() const { return std::max(0L, marked - (gEnv.snow > .5f ? MARKS : 5000)); }
   std::vector<Mark> marks;
   long marked = 0;
@@ -5641,10 +5641,10 @@ struct Fx {
     }
     for (long i = oldest(); i < marked; i++) {  // marks lie under everything else, so they go first
       const Mark &m = marks[i % MARKS];
-      float age = gTime - m.t, last = m.kind == 2 ? 5.f : 150.f;
+      float age = gTime - m.t, last = m.kind == 2 ? 5.f : m.kind > 4 ? lerp(300.f, 100.f, sat(gEnv.wet)) : 150.f;  // tracks in snow fill in, sooner while it falls
       vec3 c = (m.a + m.b) * .5f - v.eye;
       if (age < 0 || age > last || dot(c, c) > 95 * 95 || dot(c, f) < -4) continue;
-      float k = std::min(1.f, 1.6f * (1 - age / last)), d = m.disc;
+      float k = m.kind > 4 ? 1 - age / last : std::min(1.f, 1.6f * (1 - age / last)), d = m.disc;
       static const vec3 col[7] = {{.030f, .030f, .034f}, {.15f, .11f, .07f}, {.9f, .95f, 1}, {.022f, .020f, .018f}, {}, {.49f, .465f, .44f}, {.13f, .135f, .145f}};  // the last two: loose and driven snow
       const bool bits = m.kind == 4;
       if (bits && dot(c, c) > 45 * 45) continue;

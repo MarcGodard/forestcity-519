@@ -114,6 +114,17 @@ struct Snow {
     return up;
   }
 
+  // ---- a footprint. right: which foot; scale: of the walker ----
+  static bool foot(vec3 p, float yaw, bool right, float scale) {
+    const Ground g = W.ground(p.x, p.z, p.y + .1f);
+    if (waterY(p.x, p.z) > g.y) return false;
+    const Feel f = at(p.x, p.z, g.surf, 1, g.id >= 0, 80);
+    if (!f.white() || f.kind == GLAZED) return false;
+    const vec3 d = yawDir(yaw), q = vec3{p.x, g.y + .012f, p.z} + vec3{-d.z, 0, d.x} * ((right ? .10f : -.10f) * scale);
+    fx.skid(q - d * (.15f * scale), q + d * (.16f * scale), .125f * scale, f.kind == DEEP ? 1.f : .6f, f.surf());
+    return true;
+  }
+
   // ---- those who are only moved along: traffic, other players. Two tracks behind the rear wheels, and what the wheels throw up ----
   static void trail(Vehicle &c) {
     if (len(c.p - hero.p) > 55 || flies(c.kind)) {
@@ -142,7 +153,7 @@ struct Snow {
       p.y = g.y + .012f;
       if (f.white() && f.kind != GLAZED) {
         if (L > 0 && L < 3.5f) {
-          fx.skid(c.mark[w], p, s.wheelW * .92f, f.kind == DEEP ? .85f : .45f, f.surf());
+          fx.skid(c.mark[w], p, std::max(.07f, s.wheelW * .92f), f.kind == DEEP ? 1.f : two ? .6f : .45f, f.surf());
           if (const float v = len(c.v); v > 5 && fx.r.chance(.10f + .02f * v)) fx.tyre(p, c.v * .3f, .5f * sat(v / 14), f.surf());
         }
         c.mark[w] = p, c.marking |= 1 << w;

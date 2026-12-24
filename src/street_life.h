@@ -3056,8 +3056,9 @@ struct Life {
   }
   // The phase that keeps the feet where they are while the body moves on.
   static void stride(Npc &n, float dt) {
-    float v = n.sp;
+    const float v = n.sp, was = floorf(n.phase / PI);
     n.phase += v < 2.1f && (n.mode != M_FLEE || v < 2) ? v * dt * 4.75f / n.look.scale : v * dt * TAU / strideOf(v);
+    if (const float now = floorf(n.phase / PI); now != was && v > .3f && Snow::lies() && len(n.p - hero.p) < 32) Snow::foot(n.p, n.yaw, (int)now & 1, n.look.scale);
     if (n.phase > 1000 * TAU) n.phase -= 1000 * TAU;
   }
   void heel(Npc &n, float dt) {  // the dog: keeps to his left on a slack leash and stops to sniff
