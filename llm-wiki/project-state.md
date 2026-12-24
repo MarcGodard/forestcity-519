@@ -141,6 +141,14 @@ Gardens (1968), the light left on at Banting's window, metal trees downtown, the
 in the east end, old names people still say for the arena, Wonderland Gardens, Guy Lombardo on an
 old radio, Flat Stanley, mail and tourists meant for the other London, a count of trucks at the
 Talbot Street bridge, geese that own the river path.
+Already in the game (`src/kit_odd.inc`): the rhino, Slippery, the carvings of Hamilton Road, metal
+trees, the bicycle on a shelter. The owner wants it nostalgic. Told by people from here, with what
+a search found: the Ice House (arena, London Gardens before; the Knights until 2002), Wally World
+(water park in the south, closed 2005, two slides went to East Park), McCormick's (cookies and
+candy, 1156 Dundas, 1914 to 2008), Kellogg's (Dundas, until 2014), mini golf down the middle of
+Masonville mall (1991), Mustang Drive-In (2551 Wilton Grove Road, since 1950). Not found yet:
+Marla Mae, Twistee Treat, Kmart, Laser Quest, the Dreamers ball diamonds. Idea: a night now and
+then when old London is back. Brands get made-up names.
 
 4. Sports to play at the real courts (before the screens by the owner's wish, 2026-12-24): hoops
    first (one ball, one player, no rules to explain), then tennis against somebody of the game,
