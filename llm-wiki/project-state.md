@@ -147,8 +147,9 @@ as they are ready (branches `people`, `wheel`); the owner tries it, then friends
    none below a minimum score, approved by hand at first. No chat, nobody hurt, no police chase.
    Missing: clips as video on Windows and Mac, a score for cars, video posts in Sitetra (posts
    pictures only today). The terms and privacy pages on the website promise these rules already.
-   With it, also the owner's idea: a made-up photo app on the phone in the game (own name and
-   look, not Instagram's) to watch these clips and like them. Same phone as the ride, delivery
+   With it, also the owner's idea: a made-up photo app on the phone in the game, called
+   Squirrel (chosen by the owner, 2026-12-24, after London's black squirrels: a clip is stashed,
+   the best of the day is the Golden Acorn; own look, not Instagram's) to watch these clips and like them. Same phone as the ride, delivery
    and job apps. To try first: send the recording (`ClipTape`) and let each game replay it,
    instead of a video, which would need a decoder on three systems.
 
