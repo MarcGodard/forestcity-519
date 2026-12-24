@@ -1,0 +1,179 @@
+// The system calls of include/win.h on Windows.
+#define _WIN32_WINNT 0x0A00
+#define NOMINMAX
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <bcrypt.h>
+#include <direct.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <io.h>
+#include <mmsystem.h>
+#include <shellapi.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string>
+
+extern "C" {  // laptops with two graphics chips: the strong one
+__declspec(dllexport) DWORD NvOptimusEnablement = 1;
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+
+static const int SOCK_BIT = 0x40000000;
+static SOCKET so(int fd) { return (SOCKET)(fd & ~SOCK_BIT); }
+static int bad() {
+  const int e = WSAGetLastError();
+  errno = e == WSAEWOULDBLOCK ? EAGAIN : e == WSAEINTR ? EINTR : EIO;
+  return -1;
+}
+
+// Before anything else runs: exact files, a home folder, short sleeps, the network, words of the game into a file.
+static struct Start {
+  Start() {
+    _fmode = _O_BINARY;
+    if (const wchar_t *h = _wgetenv(L"USERPROFILE"); h && !_wgetenv(L"HOME")) {
+      std::wstring s = h;
+      for (wchar_t &c : s)
+        if (c == L'\\') c = L'/';
+      _wputenv_s(L"HOME", s.c_str());
+    }
+    timeBeginPeriod(1);
+    WSADATA d;
+    WSAStartup(MAKEWORD(2, 2), &d);
+    if (!getenv("GRIDLOCK_SHOTS") && _fileno(stderr) < 0) {
+      wchar_t t[MAX_PATH + 40];
+      const DWORD n = GetTempPathW(MAX_PATH, t);
+      wcscpy(t + n, L"forest-city-log.txt");
+      if (_wfreopen(t, L"w", stderr)) setvbuf(stderr, nullptr, _IONBF, 0);
+    }
+  }
+} start;
+
+void *mmap(void *, size_t n, int, int, int fd, long long) {
+  void *p = fd < 0 ? VirtualAlloc(nullptr, n, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) : nullptr;
+  return p ? p : (void *)-1;
+}
+int munmap(void *p, size_t) { return VirtualFree(p, 0, MEM_RELEASE) ? 0 : -1; }
+int mkdir(const char *p, int) { return _mkdir(p); }
+int fsync(int f) { return _commit(f); }
+ssize_t readlink(const char *p, char *b, size_t n) {
+  if (strcmp(p, "/proc/self/exe")) return -1;
+  wchar_t w[4096];
+  const DWORD k = GetModuleFileNameW(nullptr, w, 4096);
+  const int m = k && k < 4096 ? WideCharToMultiByte(CP_ACP, 0, w, (int)k, b, (int)n, nullptr, nullptr) : 0;  // CP_ACP is UTF-8, see app.manifest
+  for (int i = 0; i < m; i++)
+    if (b[i] == '\\') b[i] = '/';
+  return m > 0 ? m : -1;
+}
+ssize_t pread(int f, void *b, size_t n, long long at) { return _lseeki64(f, at, SEEK_SET) < 0 ? -1 : _read(f, b, (unsigned)n); }
+int setenv(const char *k, const char *v, int) { return _putenv_s(k, v); }
+int unsetenv(const char *k) { return _putenv_s(k, ""); }
+int getentropy(void *p, size_t n) { return BCryptGenRandom(nullptr, (PUCHAR)p, (ULONG)n, BCRYPT_USE_SYSTEM_PREFERRED_RNG) < 0 ? -1 : 0; }
+void *dlopen(const char *n, int) { return (void *)LoadLibraryExA(n, nullptr, LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32); }  // never from the folder somebody happens to be in
+void *dlsym(void *l, const char *n) { return (void *)GetProcAddress((HMODULE)l, n); }
+int winRestart(const char *arg) {
+  wchar_t me[4096], a[300];
+  GetModuleFileNameW(nullptr, me, 4096);
+  MultiByteToWideChar(CP_UTF8, 0, arg, -1, a, 300);
+  std::wstring line = L"\"" + std::wstring(me) + L"\" \"" + a + L"\"";
+  STARTUPINFOW s{sizeof s};
+  PROCESS_INFORMATION p{};
+  if (!CreateProcessW(me, &line[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s, &p)) return -1;
+  ExitProcess(0);
+}
+bool winShow(const char *url) {
+  if (strncmp(url, "https://", 8) && strncmp(url, "http://", 7)) return false;
+  return (intptr_t)ShellExecuteA(nullptr, "open", url, nullptr, nullptr, SW_SHOWNORMAL) > 32;
+}
+
+// ---- sockets ----
+struct Poll {
+  int fd;
+  short events, revents;
+};
+int winPollRaw(void *q, unsigned n, int ms) {
+  Poll *p = (Poll *)q;
+  WSAPOLLFD f[16];
+  if (n > 16) return -1;
+  for (unsigned i = 0; i < n; i++) f[i] = {so(p[i].fd), (SHORT)((p[i].events & 1 ? POLLRDNORM : 0) | (p[i].events & 4 ? POLLWRNORM : 0)), 0};
+  const int k = WSAPoll(f, n, ms);
+  for (unsigned i = 0; i < n; i++) {
+    const SHORT r = f[i].revents;
+    p[i].revents = (short)((r & POLLRDNORM ? 1 : 0) | (r & POLLWRNORM ? 4 : 0) | (r & POLLERR ? 8 : 0) | (r & POLLHUP ? 16 : 0) | (r & POLLNVAL ? 32 : 0));
+  }
+  return k < 0 ? bad() : k;
+}
+static int keep(SOCKET s) {
+  if (s == INVALID_SOCKET) return bad();
+  if (s >= (SOCKET)SOCK_BIT) return closesocket(s), errno = EMFILE, -1;
+  return (int)s | SOCK_BIT;
+}
+int winSocketNew(int a, int b, int c) { return keep(WSASocketW(a, b, c, nullptr, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT)); }
+int winConnect(int s, const struct sockaddr *a, size_t n) {
+  if (!connect(so(s), a, (int)n)) return 0;
+  const int e = WSAGetLastError();
+  errno = e == WSAEWOULDBLOCK || e == WSAEINPROGRESS ? EINPROGRESS : EIO;
+  return -1;
+}
+int winGetaddrinfo(const char *h, const char *p, const struct addrinfo *w, struct addrinfo **o) { return getaddrinfo(h, p, w, o); }
+void winFreeaddrinfo(struct addrinfo *a) { freeaddrinfo(a); }
+int winSetsockopt(int s, int l, int o, const void *v, int n) { return setsockopt(so(s), l, o, (const char *)v, n) ? bad() : 0; }
+int winGetsockopt(int s, int l, int o, void *v, int *n) { return getsockopt(so(s), l, o, (char *)v, n) ? bad() : 0; }
+ssize_t winRecv(int s, void *b, size_t n, int f) {
+  const int k = recv(so(s), (char *)b, (int)n, f);
+  return k < 0 ? bad() : k;
+}
+ssize_t winSend(int s, const void *b, size_t n, int f) {
+  const int k = send(so(s), (const char *)b, (int)n, f);
+  return k < 0 ? bad() : k;
+}
+int fcntl(int f, int what, int v) {
+  if (f & SOCK_BIT && what == 4) {
+    u_long on = (v & 0x4000) != 0;
+    return ioctlsocket(so(f), FIONBIO, &on) ? bad() : 0;
+  }
+  return 0;
+}
+int pipe(int p[2]) {  // connected through this computer's own address, and only with each other
+  SOCKET l = socket(AF_INET, SOCK_STREAM, 0), a = INVALID_SOCKET, b = INVALID_SOCKET;
+  sockaddr_in at{}, who{};
+  int n = sizeof at, m = sizeof who, me = sizeof at;
+  at.sin_family = AF_INET;
+  at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  bool ok = l != INVALID_SOCKET && !bind(l, (sockaddr *)&at, sizeof at) && !listen(l, 1) && !getsockname(l, (sockaddr *)&at, &n);
+  ok = ok && (b = socket(AF_INET, SOCK_STREAM, 0)) != INVALID_SOCKET && !connect(b, (sockaddr *)&at, sizeof at);
+  ok = ok && (a = accept(l, (sockaddr *)&who, &m)) != INVALID_SOCKET && !getsockname(b, (sockaddr *)&at, &me) && at.sin_port == who.sin_port;
+  if (l != INVALID_SOCKET) closesocket(l);
+  if (!ok) {
+    if (a != INVALID_SOCKET) closesocket(a);
+    if (b != INVALID_SOCKET) closesocket(b);
+    errno = EMFILE;
+    return -1;
+  }
+  p[0] = keep(a), p[1] = keep(b);
+  return p[0] < 0 || p[1] < 0 ? -1 : 0;
+}
+
+extern "C" {
+int __real_close(int);
+int __real_read(int, void *, unsigned);
+int __real_write(int, const void *, unsigned);
+int __real_rename(const char *, const char *);
+int __wrap_close(int f) { return f & SOCK_BIT && f > 0 ? closesocket(so(f)) : __real_close(f); }
+int __wrap_read(int f, void *b, unsigned n) { return f & SOCK_BIT && f > 0 ? (int)winRecv(f, b, n, 0) : __real_read(f, b, n); }
+int __wrap_write(int f, const void *b, unsigned n) { return f & SOCK_BIT && f > 0 ? (int)winSend(f, b, n, 0) : __real_write(f, b, n); }
+int __wrap_rename(const char *a, const char *b) { return MoveFileExA(a, b, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ? 0 : (errno = EACCES, -1); }  // over an old save, too
+int __wrap_usleep(unsigned us) {  // Sleep() alone is too coarse for even pictures
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 2
+#endif
+  static thread_local HANDLE t = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+  LARGE_INTEGER d;
+  d.QuadPart = -(LONGLONG)us * 10;
+  if (t && SetWaitableTimer(t, &d, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(t, INFINITE);
+  else Sleep((us + 999) / 1000);
+  return 0;
+}
+}

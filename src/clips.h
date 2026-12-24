@@ -577,7 +577,7 @@ struct Clips {
   // Whether there is anything to make one with. Says so when not.
   bool able() {
 #ifndef __linux__
-    return tell(SORRY, "Saving clips works on Linux for now."), false;
+    return tell(SORRY, "Saving clips works only on Linux for now."), false;
 #endif
     static double at = -9;
     static bool have = false;

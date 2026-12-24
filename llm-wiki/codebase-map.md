@@ -134,6 +134,13 @@ Trust the files over this table when they disagree.
   (ALSA), `screen.cpp` (X11, GLX, XInput2), `window.inc` (replaces the Cocoa
   window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`). Fonts in
   `linux/fonts`.
+- Windows: `linux/port.h`, `paint.cpp`, `window.inc` and `play.inc` as well, with
+  `windows/screen.cpp` (Win32, WGL, raw mouse), `sound.cpp` (WASAPI), `posix.cpp`
+  and `include/` (the POSIX calls the game makes; files and sockets told apart by
+  linker `--wrap`), `gl.h` (list of newer OpenGL calls: add one here when the
+  linker misses it). `PORTED` is defined on Linux and Windows.
+- TLS: OpenSSL at run time on Linux and Windows, Secure Transport on a Mac
+  (`src/wire.h`).
 - `GAME_TEST` leaves out the window layer entirely.
 
 ## City tools and data

@@ -305,12 +305,20 @@ struct Town {
   }
   static std::string folder() {
     char b[4096];
-#ifdef __linux__
+#ifdef PORTED
     const ssize_t n = readlink("/proc/self/exe", b, sizeof b - 1);
     std::string d = n > 0 ? std::string(b, n) : "";
     for (int up = 0; up < 3; up++) {  // beside the program, or above build/dev
       d = d.substr(0, d.rfind('/'));
       if (!access((d + "/cities").c_str(), R_OK)) return d + "/cities";
+    }
+#elif defined(__APPLE__)
+    uint32_t n = sizeof b;
+    char r[PATH_MAX];
+    if (!_NSGetExecutablePath(b, &n) && realpath(b, r)) {  // beside the program, or in the bundle of Forest City.app
+      const std::string d = std::string(r).substr(0, std::string(r).rfind('/'));
+      for (const char *s : {"/cities", "/../Resources/cities"})
+        if (!access((d + s).c_str(), R_OK)) return d + s;
     }
 #endif
     return getcwd(b, sizeof b) ? std::string(b) + "/cities" : "cities";
@@ -1008,7 +1016,9 @@ static vec3 startAt() { return gTown.on ? gTown.up({gTown.spawn.x, .2f, gTown.sp
 static char **gArgv = nullptr;
 static std::string cityNote() {
   const char *h = getenv("HOME");
-#ifdef __linux__
+#ifdef _WIN32
+  return h ? std::string(h) + "/AppData/Local/Forest City/city.txt" : "";
+#elif defined(__linux__)
   return h ? std::string(h) + "/.local/share/gridlock-02/city.txt" : "";
 #else
   return h ? std::string(h) + "/Library/Application Support/GRIDLOCK 02/city.txt" : "";
@@ -1039,10 +1049,15 @@ static void goToCity(const std::string &file) {  // after everything is saved an
     fclose(f);
   }
   unsetenv("GRIDLOCK_CITY");
+#ifdef _WIN32
+  winRestart(c.c_str());
+  exit(1);
+#else
 #ifdef __linux__
   const char *self = "/proc/self/exe";
 #else
   const char *self = gArgv[0];
 #endif
   execl(self, gArgv[0], c.c_str(), (char *)nullptr);
+#endif
 }

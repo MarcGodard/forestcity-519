@@ -1,9 +1,14 @@
 // Linux stand-in for Apple frameworks gridlock.cpp uses. Only calls game makes. Impl: paint.cpp, sound.cpp, screen.cpp.
 // X11 headers stay out of here: X11 `Window`, `Font` clash with game types.
 #pragma once
+#define PORTED
+#ifdef _WIN32
+#include "../windows/gl.h"
+#else
 #define GL_GLEXT_PROTOTYPES
 #include <GL/gl.h>
 #include <GL/glext.h>
+#endif
 #include <cstddef>
 #include <cstdint>
 #include <string>

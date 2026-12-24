@@ -9,7 +9,7 @@
 //
 //  Build & run (macOS, nothing to install beyond Apple's compiler):
 //
-//    clang++ -std=c++17 -O2 gridlock.cpp -o forest-city -framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox
+//    clang++ -std=c++17 -O2 gridlock.cpp -o forest-city -framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox -framework Security -lz
 //    ./forest-city
 //
 //  No external assets or libraries: every street, car, person, sign, sound and
@@ -37,11 +37,11 @@
 //    replays - pickups - jobs - screens and saved progress - game loop and window
 // ============================================================================
 
-#if !defined(__APPLE__) && !defined(__linux__)
-#error "This build targets macOS (system frameworks) and Linux (linux/)."
+#if !defined(__APPLE__) && !defined(__linux__) && !defined(_WIN32)
+#error "This build targets macOS (system frameworks), Linux (linux/) and Windows (linux/ with windows/)."
 #endif
 
-#ifdef __linux__
+#ifndef __APPLE__
 #include "linux/port.h"
 #else
 #define GL_SILENCE_DEPRECATION
@@ -49,9 +49,11 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreGraphics/CoreGraphics.h>
 #include <CoreText/CoreText.h>
+#include <Security/SecureTransport.h>
 #include <OpenGL/OpenGL.h>
 #include <OpenGL/gl3.h>
 #include <OpenGL/gl3ext.h>
+#include <mach-o/dyld.h>
 #include <mach/mach_time.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
@@ -146,7 +148,7 @@
 #include "src/game.h"
 #include "src/film.h"
 
-#if defined(__linux__) && !defined(GAME_TEST)
+#if defined(PORTED) && !defined(GAME_TEST)
 #include "linux/window.inc"
 #elif !defined(GAME_TEST)
 #include "src/window_mac.h"

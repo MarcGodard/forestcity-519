@@ -18,7 +18,7 @@ Choose **Code → Download ZIP**, unzip the folder, then open Terminal in the fo
 ```sh
 clang++ -std=c++17 -O2 gridlock.cpp -o forest-city \
   -framework Cocoa -framework OpenGL -framework CoreText \
-  -framework CoreGraphics -framework AudioToolbox -lz
+  -framework CoreGraphics -framework AudioToolbox -framework Security -lz
 ./forest-city
 ```
 

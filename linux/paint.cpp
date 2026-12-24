@@ -3,8 +3,11 @@
 
 #include <cairo/cairo-ft.h>
 #include <cairo/cairo.h>
+#ifndef _WIN32
 #include <fontconfig/fontconfig.h>
+#endif
 #include <limits.h>
+#include <sys/mman.h>  // on Windows this is where readlink comes from
 #include <unistd.h>
 
 #include <cmath>
@@ -117,6 +120,9 @@ static cairo_font_face_t *face(const std::string &name) {
     file = nullptr;
   }
   int index = 0;
+#ifdef _WIN32
+  if (!file) path = std::string(getenv("SystemRoot") ? getenv("SystemRoot") : "C:/Windows") + (name == "Menlo-Bold" ? "/Fonts/consolab.ttf" : "/Fonts/arialbd.ttf");
+#else
   if (!file) {
     FcPattern *p = FcNameParse((const FcChar8 *)fam);
     FcConfigSubstitute(nullptr, p, FcMatchPattern);
@@ -129,6 +135,7 @@ static cairo_font_face_t *face(const std::string &name) {
     if (q) FcPatternDestroy(q);
     FcPatternDestroy(p);
   }
+#endif
   static FT_Library lib;
   if (!lib) FT_Init_FreeType(&lib);
   FT_Face ft = nullptr;

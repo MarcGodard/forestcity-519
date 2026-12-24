@@ -1,0 +1,30 @@
+FOREST CITY for Windows (test version)
+
+You need Windows 10 or 11 and a graphics card with OpenGL 4.1.
+Get the newest graphics driver if the game says it cannot start.
+
+START
+1. Unzip the whole folder first. Do not start the game from inside the zip.
+2. Double-click ForestCity.
+3. Windows may show a blue box, because the game is not signed.
+   Click "More info", then "Run anyway".
+
+If Windows 11 blocks it without a "Run anyway" button, Smart App Control is
+on. The game cannot run on that computer unless you turn that off, and
+Windows may not let you turn it back on later. We suggest leaving it on.
+
+KEYS
+W A S D walk and drive, mouse looks around, F gets in and out of a car,
+M is the map, TAB shows all keys, F11 full screen, ESC pause.
+
+ONLINE
+Pause, then Multiplayer. You need a free account.
+
+NOT IN THIS VERSION
+Saving video clips, and the real London radio stations.
+
+If something goes wrong, please send us the file forest-city-log.txt.
+Type %TEMP% in the address bar of a folder window to find it.
+Your progress is kept in %LOCALAPPDATA%\Forest City.
+
+forestcity519.ca
