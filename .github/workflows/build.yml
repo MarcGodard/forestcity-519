@@ -2,7 +2,7 @@
 name: build
 on:
   push:
-    branches: [ship, setup]
+    branches: [ship]
   workflow_dispatch:
 permissions:
   contents: write
@@ -62,7 +62,6 @@ jobs:
       - name: The disk image, opened and used as a player would
         run: bash tools/dmg_test.sh
       - name: Start it as a player would and look at it
-        if: github.ref_name != 'setup'
         run: |
           set +e  # the reasons are told below
           GRIDLOCK_SOFT=1 "build/pack/Forest-City-Mac/Forest City.app/Contents/MacOS/forest-city" > log.txt 2>&1 & p=$!
@@ -75,7 +74,6 @@ jobs:
           [ "$GITHUB_REF_NAME" != ship ] || (cd out && git init -q -b ci-out && git add . && git -c user.name=build -c user.email=build@localhost commit -qm "pictures of a test run" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-out)
           exit $ok
   linux:  # the oldest system and compiler a release is made with; newer ones forgive more
-    if: github.ref_name != 'setup'
     runs-on: ubuntu-latest
     container: ubuntu:22.04
     timeout-minutes: 60

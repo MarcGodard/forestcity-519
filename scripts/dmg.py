@@ -12,4 +12,4 @@ default_view = "icon-view"
 show_status_bar = show_tab_view = show_toolbar = show_pathbar = show_sidebar = False
 icon_size = 104
 text_size = 13
-icon_locations = {"Forest City.app": (200, 145), "Applications": (520, 145), "READ ME FIRST.txt": (360, 445)}
+icon_locations = {"Forest City.app": (200, 145), "Applications": (520, 145), "READ ME FIRST.txt": (360, 432)}
