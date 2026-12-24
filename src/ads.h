@@ -256,11 +256,13 @@ struct Ads {
     return o;
   }
   int week() const { return (today + 3) / 7; }  // paper is changed on Mondays
+  void spots() {
+    if (!spot.empty()) return;
+    for (auto &b : board) spot.push_back({b.p, b.kind == 2 ? 4 : b.faces});
+    for (auto &q : townStops()) spot.push_back({q.p, q.shelter ? 2 : 0});
+  }
   void plan() {
-    if (spot.empty()) {
-      for (auto &b : board) spot.push_back({b.p, b.kind == 2 ? 4 : b.faces});
-      for (auto &q : townStops()) spot.push_back({q.p, q.shelter ? 2 : 0});
-    }
+    spots();
     std::vector<float> due(all.size());
     for (size_t i = 0; i < all.size(); i++) due[i] = (mix(week(), (uint32_t)i + 7) & 1023) / 1024.f;  // so that others come first every week
     for (size_t s = 0; s < spot.size(); s++) {
@@ -302,7 +304,7 @@ struct Ads {
     eye = v.eye, fwd = norm(v.at - v.eye);
     high = tanf(v.fov * .5f), wide = high * aspect;
     offers.clear();
-    if (!gTown.on) return;
+    if (!gTown.on || film) return;
     if (force >= 0) on = force;
     online = on;
     today = on && day ? day : now();
@@ -326,6 +328,8 @@ struct Ads {
   }
   static constexpr float FAR = 900;  // billboards show this far
   bool changing = false;
+  bool film = false;  // the program that films a clip: everything hangs as recorded, nothing changes and nothing is counted, see ClipTape::Hung
+  long wall = 0;  // the second on the clocks of that time, 0: now
   int force = -1;  // for scripted takes: 1 as if online, 0 as if not
   long frames = 0;
   // Two pictures and whether there is a second face, as Kit::tagged() reads it. A digital one goes on by the clock on everybody's wall.
@@ -337,7 +341,7 @@ struct Ads {
     if (i < board.size()) {
       two = board[i].faces == 2;
       if (board[i].kind == 2) {
-        const long t = (long)(time(nullptr) / 10);
+        const long t = (wall ? wall : (long)time(nullptr)) / 10;
         a = s.shown[t % 4], b = s.shown[(t + 2) % 4];
       }
       if (!two) b = -1;
@@ -401,7 +405,7 @@ struct Ads {
   std::map<std::string, int> sums;  // by ad
   static constexpr float LONG = 1, AGAIN = 300;  // seconds to read it; until the same one counts again
   void offer(uint64_t where, const Ad *a, vec3 p, vec3 n, float size) {
-    if (!online || !a || a->owner != BUSINESS) return;
+    if (!online || film || !a || a->owner != BUSINESS) return;
     const vec3 d = eye - p;
     const float l = std::max(.5f, len(d)), c = dot(d, n) / l;
     if (c < .35f || size * c / l < .045f) return;

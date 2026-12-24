@@ -141,7 +141,10 @@ struct Film {
     saves.open("");
     net.open("");
     saves.told = true;
+    const vec3 begin = ((const Snap *)&tape.data[tape.tick[0].head])->pos;
+    game.begin = &begin;
     game.init();
+    game.begin = nullptr;
     tape.after();
     front.title = false;
     gStory = false;
@@ -186,6 +189,7 @@ struct Film {
       const auto &x = recd.extra((long)t);
       gEnv.rain = x.rain, gEnv.wet = x.wet, gEnv.fog = x.fog;
       hero.p = s.pos, hero.v = s.vel, hero.yaw = s.heading;
+      if (!tape.lens.empty()) ads.wall = tape.lens[lensAt((long)t)].wall;
       settle(s.pos, s.vel, 1000);
       tape.fell();
       traffic.kerbs(s.pos);
