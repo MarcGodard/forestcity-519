@@ -81,7 +81,7 @@ HERE(L_PIC, "Say cheese!", "A little to the left, please!", "Lovely!", "Sorry, c
 HERE(L_JOG, "On your left! Sorry!", "Morning!", "Down to Springbank and back!", "Excuse me!", "Watch the goose!", "Why do I do this?")
 HERE(L_DOG, "Good boy!", "He's friendly!", "Sorry, he just loves people.", "Leave the goose alone, Gordie.", "Come on, do your business. It's cold.", "Can he say hi?")
 HERE(L_RAIN, "At least it's not snow.", "Would you like to share my umbrella?", "The river's up, eh?", "Good for the gardens.", "There goes my hair.", "Nice weather for ducks.")
-HERE(L_NIGHT, "Quiet tonight, eh?", "Is anything still open?", "Who's up for the drive-in?", "One more, then home.", "Get home safe!", "When's the last bus?", "You can see the stars from here.")
+HERE(L_NIGHT, "Quiet tonight, eh?", "Is anything still open?", "Who's up for the drive-in?", "We danced by the old post office till they turned the lights on.", "One more, then home.", "Get home safe!", "When's the last bus?", "You can see the stars from here.")
 HERE(L_PARK, "Nice spot, eh?", "Watch out for the geese.", "The leaves are something else this year.", "That squirrel's not scared of anybody.", "We should bring the kids.", "Smell that? Trees.")
 HERE(L_BRIDGE, "Lovely view of the river, eh?", "Don't lean, please.", "Water's high.", "Look, a heron!", "It's windy up here!")
 HERE(L_DANCE, "Love this one!", "Turn it up, please!", "Sorry, I can't dance!", "Whoo!", "That's a good tune, eh?", "This takes me back!")
