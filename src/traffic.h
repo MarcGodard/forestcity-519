@@ -1412,7 +1412,7 @@ inline void Traffic::think(int i) {
     else if (gMap.lane[a.plan[k]].spd < l.spd)
       top = std::min(top, sqrtf(powf(gMap.lane[a.plan[k]].spd * a.pace, 2) + 2 * bend * std::max(0.f, at)));
     at += gMap.lane[a.plan[k]].len;
-    if (geo[a.plan[k]].halt && at < 60) top = std::min(top, sqrtf(2 * bend * std::max(0.f, at - 2)));  // a stop sign at the end of a short piece: he must know of it before he is on it
+    if (geo[a.plan[k]].halt && at < 60) top = std::min(top, sqrtf(2 * bend * std::max(1.f, at - 2)));  // a stop sign at the end of a short piece: he must know of it before he is on it
   }
   float want = v <= top ? A * (1 - powf(v / std::max(.5f, top), 4)) : -std::min(3.f, (v - top) * 1.4f), head = a.panic > 0 ? .5f : a.head * (2 - foot);
   int foe = -1;
