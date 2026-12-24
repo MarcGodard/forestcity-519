@@ -203,7 +203,7 @@ struct World {
     nOut = {0, 0, 0};
     for (int i : cell[slotOf(cx(p.x), cz(p.z))]) {
       const Solid &s = sol[i];
-      if (i == ignore || s.y0 > p.y + height || cone(s)) continue;
+      if (i == ignore || s.y0 > p.y + height || cone(s) || (s.ring && ignore >= 0 && sol[ignore].ring == s.ring)) continue;
       float u, v;
       if (!s.local(p.x, p.z, u, v, r) || s.top(clampf(u, -s.hx, s.hx)) <= p.y + step) continue;
       vec2 w;
@@ -738,6 +738,7 @@ struct World {
     if (gTown.on) R.bal = {.965f, 1, 1.065f};
     LawSigns::paint();
     Kit::townSigns();
+    if (gTown.on) Kit::paintSigns();
     paintBikes();
     paintPlaces();
     gAtlas.finish();
@@ -969,7 +970,7 @@ struct World {
       mat4 X = Kit::stand(q);
       if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X, {1, 1, 1, -1});
       if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);
-      if (q.own >= 0 && L < 130)
+      if (q.own >= 0 && (L < 130 || q.kind >= PR_PRICE))
         if (const GpuMesh *m = ownMesh(q.own)) R.inst(m, X);
       if (gEnv.lamps()) {
         if (q.kind == PR_LAMP || isPoleLamp(q.kind)) R.lamp(xform(X, {2.32f, 7.7f, 0}));

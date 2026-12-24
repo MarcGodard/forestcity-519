@@ -143,7 +143,7 @@ struct Unpacker {
 struct Net {
   static const int VERSION = 2;
   static constexpr float LATE = .13f;  // seconds others are shown behind the time: two of their pictures and a little
-  enum Phase { OFF, CALLING, SIGNIN, LOBBY, JOINING, IN } phase = OFF;
+  enum Phase { OFF, CALLING, SIGNIN, LOBBY, JOINING, IN, CHECKING, NAMING } phase = OFF;  // CHECKING, NAMING: signing in without the browser, see account.h
   struct World {
     int id, players, max;
     std::string name;
@@ -155,6 +155,12 @@ struct Net {
   bool back = false;                             // that world is the one he was in a moment ago
   bool thrown = false;                           // his account plays somewhere else now
   std::string owner;                             // whose game the save file on this computer is
+
+  std::string pass;                              // a session of the website, handed over once instead of a key
+  bool knows = false, asks = false, listed = true, expired = false;  // the server knows that way; it wants a name (wrong: what is the matter with the last); the key has run out
+  std::string wrong;
+  std::string farewell;  // a key that is to be ended: this computer has forgotten it already
+  double greetT = 0;
 
   // ---- one instant of another player ----
   struct Pose {
@@ -258,15 +264,27 @@ struct Net {
   }
   void remember() {
     if (dir.empty()) return;
-    const std::string f = dir + "/online.txt";
-    if (token.empty() && owner.empty()) return;
-    if (Saves::write(dir, "online.txt", token + "\n" + owner + "\n")) chmod(f.c_str(), 0600);
+    if (token.empty() && owner.empty() && access((dir + "/online.txt").c_str(), F_OK)) return;  // a key that is there has to go
+    Saves::write(dir, "online.txt", token + "\n" + owner + "\n", 0600);
   }
   void call() {
     if (phase != OFF) return;
     note.clear(), code.clear();
     dial();
   }
+  // With a session of the website, in place of the key he does not have yet.
+  bool enter(const std::string &session) {
+    if (phase != OFF) return false;
+    const std::string s = server();
+    note.clear(), code.clear();
+    if (s.compare(0, 6, "wss://") && s.compare(0, 15, "ws://127.0.0.1:") && s.compare(0, 15, "ws://127.0.0.1/")) return note = "The line to this server is not safe enough to sign in on.", false;
+    pass = session;
+    token.clear();
+    again = false;
+    dial();
+    return true;
+  }
+  void christen(const std::string &name, bool list) { say("{\"t\":\"name\",\"name\":" + Js::quote(name) + ",\"listed\":" + (list ? "true}" : "false}")); }
   void dial() {
     phase = CALLING;
     greeted = thrown = false;
@@ -275,7 +293,7 @@ struct Net {
   void leave(bool all = true) {  // out of the world; all: off the line too
     clear();
     want = 0;
-    if (all) wire.hang(), phase = OFF, again = false;
+    if (all) wire.hang(), phase = OFF, again = false, part();
     else if (phase == IN || phase == JOINING) say("{\"t\":\"leave\"}"), say("{\"t\":\"worlds\"}"), phase = LOBBY;
   }
   // Which game goes on here: the one on this computer, or the account's when that is further or this one is somebody else's. What gives way stays beside it.
@@ -300,10 +318,17 @@ struct Net {
     phase = OFF, again = false;
   }
   void signOut() {
-    say("{\"t\":\"signout\",\"token\":" + Js::quote(token) + "}");
+    const std::string key = token;
     token.clear();
     remember();
-    leave();
+    if (phase != OFF) return say(signout(key)), leave();
+    note.clear(), again = false;  // no line: call the server for this alone
+    farewell = key;
+    dial();
+  }
+  static std::string signout(const std::string &key) { return "{\"t\":\"signout\",\"token\":" + Js::quote(key) + "}"; }
+  void part() {  // the server has not said that the key is dead
+    if (!farewell.empty()) farewell.clear(), expired = false, note = "You are signed out on this computer only: the server could not be told.";
   }
   void join(int id) {
     want = id;
@@ -314,7 +339,9 @@ struct Net {
   std::string wear() const { return fmt("{\"outfit\":%d,\"hair\":%d,\"karma\":%d}", shopping.outfit, shopping.hair, (int)karma.v); }
   void greet() {
     const std::string head = fmt("\"v\":%d,\"look\":", VERSION) + wear();
-    if (token.empty()) say("{\"t\":\"signin\"," + head + "}");
+    if (!farewell.empty()) say(signout(farewell));
+    else if (!pass.empty()) say("{\"t\":\"account\"," + head + ",\"token\":" + Js::quote(pass) + "}"), wipe(pass), phase = CHECKING, knows = false, greetT = clock;
+    else if (token.empty()) say("{\"t\":\"signin\"," + head + "}");
     else say("{\"t\":\"hello\"," + head + ",\"token\":" + Js::quote(token) + "}");
   }
   // Only a page of the server the game itself has called, so nobody can send him anywhere else.
@@ -327,6 +354,9 @@ struct Net {
     if (u.compare(0, page.size(), page)) return false;
     for (char c : url)
       if (!isalnum((unsigned char)c) && !strchr(":/._-", c)) return false;
+    return show(url);
+  }
+  static bool show(const std::string &url) {
     if (getenv("GRIDLOCK_SHOTS")) return fprintf(stderr, "would open: %s\n", url.c_str()), true;
     const pid_t p = fork();
     if (!p) {
@@ -374,10 +404,17 @@ struct Net {
     if (phase == CALLING && wire.state == Wire::UP && !greeted) greeted = true, greet();
     Wire::Msg m;
     for (int k = 0; k < 400 && wire.next(m); k++) m.text ? hear(Js::read(m.s)) : m.s.empty() ? void() : m.s[0] == 2 ? near(m.s) : far(m.s);
+    if (phase == CHECKING && !knows && clock - greetT > 5) {  // an older server passes over what it does not know, and waits 10 s for something it does
+      note = "This server cannot sign you in from here yet, so do it once in the browser.";
+      phase = CALLING;
+      greet();
+    }
     if (wire.state == Wire::DOWN) {
+      wipe(pass);
       const bool redial = !thrown && (phase == IN || (again && phase != SIGNIN));
       if (note.empty()) note = wire.why;
       wire.hang();
+      part();
       if (phase == IN) clear(), gDash.say(thrown ? "PLAYING ELSEWHERE" : "LOST THE LINE", thrown ? note : "Trying to get back to the others.", 0xffb02a, 5);
       phase = OFF;
       again = redial && !token.empty();
@@ -401,6 +438,15 @@ struct Net {
       phase = SIGNIN;
       url = m["url"].s, code = plain(m["code"].s, 8);
       if (!browse()) note = "The browser could not be opened.";
+    } else if (t == "out" && !farewell.empty())
+      farewell.clear(), wire.hang(), phase = OFF;
+    else if (t == "wait")
+      knows = true;
+    else if (t == "name" && (phase == CHECKING || phase == NAMING || phase == CALLING)) {
+      phase = NAMING;
+      knows = asks = true;
+      listed = m["listed"].n;
+      wrong = plain(m["wrong"].s, 120);
     } else if (t == "session") {
       token = m["token"].s;
       for (char c : token)
@@ -434,7 +480,7 @@ struct Net {
     } else if (t == "error") {
       const std::string &c = m["code"].s;
       note = plain(m["text"].s, 120);
-      if (c == "signin") token.clear(), remember();
+      if (c == "signin") token.clear(), remember(), expired = true;
       if (c == "elsewhere") thrown = true;
       if (c == "full" && phase == JOINING) phase = LOBBY, say("{\"t\":\"worlds\"}");
       if (c == "slow") line("", note);

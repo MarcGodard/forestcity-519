@@ -183,6 +183,21 @@ struct Chart {
           cut({gTown.x0 + (a + .5f) * K, gTown.z0 + (b + .5f) * K}, r);
         }
     }
+    for (auto &t : gTown.rail) {  // railways: a dark line with pale dashes, over the streets, where the crossings are
+      const std::vector<vec2> p = flatten(t.p, 1);
+      band(p, 3.4f, 1.5f, C(0x17161b));
+      float at = 0;
+      for (size_t i = 1; i < p.size(); i++) {
+        const vec2 d = p[i] - p[i - 1];
+        const float L = len(d);
+        for (float s = std::ceil((at - 13) / 26) * 26; s < at + L; s += 26) {
+          const float s0 = std::max(s, at) - at, s1 = std::min(s + 13, at + L) - at;
+          if (s1 - s0 > .5f) band({p[i - 1] + d * (s0 / L), p[i - 1] + d * (s1 / L)}, 1.9f, .75f, C(0xe6e0d2));
+        }
+        at += L;
+      }
+      cut((t.lo + t.hi) * .5f, len(t.hi - t.lo) * .5f + 6);
+    }
   }
   void build() {
     if (gTown.on) return buildTown();
@@ -455,7 +470,10 @@ struct Chart {
         if (d.kind == 1) fixed.push_back({gTown.up({d.p.x, 1, d.p.y}), 0xff9a2a, BI_DOT, false, "GAS"});
         else if (d.kind == 4 && *gTown.text(d.name)) marks.push_back({gTown.text(d.name), d.p, 1});
       for (auto &t : gTown.thing)
-        if (const TownLook &l = gTown.looks[t.look]; l.has("map")) marks.push_back({l.get("map"), t.p, 0});
+        if (const TownLook &l = gTown.looks[t.look]; l.is("type", "skatepark"))
+          fixed.push_back({gTown.up({t.p.x, 1, t.p.y}), 0x62d884, BI_SKATE, false, l.get("map")});
+        else if (l.has("map"))
+          marks.push_back({l.get("map"), t.p, 0});
     }
     for (int law = 0; law < 2; law++) {
       std::vector<const void *> seen;

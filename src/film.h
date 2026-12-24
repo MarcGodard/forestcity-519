@@ -124,9 +124,10 @@ struct Film {
     return false;
   }
   static void settle(vec3 p, vec3 v, float far) {  // the streets round here, as they melt in while one drives, but waited for
-    for (int i = 0; i < 20000; i++) {
+    static int patience = 60000;  // half a minute in all: better a clip with a gap than none
+    for (;;) {
       W.stream(p, v);
-      if (W.whole(p, 118, far)) return;
+      if (W.whole(p, 118, far) || --patience < 0) return;
       usleep(500);
     }
   }
@@ -205,6 +206,8 @@ struct Film {
       r.eye = v.eye, r.at = v.at;
       return v;
     };
+    const vec3 p0 = recd.head(cut ? (long)t : tape.start).pos, p1 = recd.head(tape.b).pos;
+    fprintf(stderr, "film: ticks %ld to %ld, from %.0f %.0f to %.0f %.0f, %zu parked cars, %zu characters\n", tape.start, tape.b, p0.x, p0.z, p1.x, p1.z, tape.spot.size(), tape.cast.size());
     recd.sample(t, s);
     r.snap = s;  // a camera bolted to a car asks where it is before the first step
     W.stream(s.pos, {0, 0, 0}, true);
@@ -295,6 +298,7 @@ struct Film {
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     ::close(pipe_[1]);
     good = Tool::wait(enc) && good;
+    fprintf(stderr, "film: at the end %s\n", ClipTape::standing(s.pos).c_str());
     ctl->took[1] = (float)(now() - t1), ctl->took[3] = (float)(work / std::max(1, n) * 1000);
     const double t2 = now();
     if (good) good = sound(pcm, wav);
@@ -308,6 +312,18 @@ struct Film {
     snprintf(ctl->text, sizeof ctl->text, "%s", name.c_str());
     ctl->state = 2;
     fprintf(stderr, "film: %s, %d pictures, loading %.1f s, filming %.1f s (%.1f ms of work each), packing %.1f s\n", name.c_str(), n, ctl->took[0], ctl->took[1], ctl->took[3], ctl->took[2]);
+    return true;
+  }
+  bool shorten() {
+    const std::string part = job.out + fmt(".%d.part", (int)getpid());
+    std::vector<std::string> a{"ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", fmt("%.3f", job.from), "-to", fmt("%.3f", job.to), "-i", job.cut, "-map_metadata", "-1"};
+    for (auto &s : Tool::h264()) a.push_back(s);
+    for (const char *s : {"-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-f", "mp4"}) a.push_back(s);
+    a.push_back(part);
+    const std::string name = Tool::wait(Tool::run(a, -1, -1, Clips::cache() + "/ffmpeg.log")) ? ClipJob::settle(part, job.out) : "";
+    if (name.empty()) return unlink(part.c_str()), fail(("The cut could not be saved. " + Clips::cache() + "/ffmpeg.log says why.").c_str());
+    snprintf(ctl->text, sizeof ctl->text, "%s", name.c_str());
+    ctl->state = 2;
     return true;
   }
   static float rest() {
@@ -348,18 +364,19 @@ struct Film {
   [[noreturn]] static void run(const std::string &list) {
     setpriority(PRIO_PROCESS, 0, 19);
     signal(SIGPIPE, SIG_IGN);
+    alarm(900);  // nobody may be left to end one that hangs
     const size_t e = list.find('\n');
     const std::string file = list.substr(0, e);
     static Film f;
     bool ok = f.job.read(file) && (f.ctl = ClipCtl::open(f.job.ctl, false));
-    if (ok) ok = f.make();
+    if (ok) ok = f.job.cut.empty() ? f.make() : f.shorten();
     if (e != std::string::npos) {
       unlink(file.c_str()), unlink(f.job.ctl.c_str());
       setenv("GRIDLOCK_CLIP", list.substr(e + 1).c_str(), 1);
       execl("/proc/self/exe", "forest-city", gTown.on ? gTown.file.c_str() : "new-york", (char *)nullptr);
     }
     fflush(stderr);
-    if (f.ctl && f.ctl->play && f.ctl->state == 2) quietly();
+    if (f.ctl && f.ctl->play && f.ctl->state == 2 && f.job.cut.empty()) quietly();
     _exit(ok ? 0 : 1);  // threads that build streets are still at it
   }
 };

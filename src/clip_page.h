@@ -65,6 +65,7 @@ struct ClipPage {
   int onScreen = -1;
   float playT = 0, stayT = 0, from = 0, to = 0, moveT = 0;
   bool shape = false;
+  float waitT = 0;  // seconds without a phone
   struct Pane {
     GLuint tex;
     float x, y, w, h;
@@ -187,7 +188,9 @@ struct ClipPage {
     }
     if (mode == ASK) {
       if (ok && row == 1) {
-        unlink(Clips::tapeOf(file[at]).c_str());
+        bool twin = false;  // the same moments in the other shape are made from the same recording
+        for (auto &f : file) twin |= f != file[at] && Clips::tapeOf(f) == Clips::tapeOf(file[at]);
+        if (!twin) unlink(Clips::tapeOf(file[at]).c_str());
         if (unlink(file[at].c_str())) note = "It could not be deleted.";
         reel.close();
         clips.fresh = false;
@@ -198,13 +201,13 @@ struct ClipPage {
       if (ok) mode = LIST, row = 0, click(1.3f);
       return false;
     }
-    if (mode == SEND) return false;
+    if (mode == SEND) return waitT = clips.phone.looked ? 0 : waitT + dt, false;
     if (dx && !file.empty()) at = (at + dx + (int)file.size()) % (int)file.size(), show(), note.clear(), click(1.6f);
     if (!ok || id.empty()) return false;
     note.clear(), click(1.8f);
     switch (id[row]) {
       case A_SEND:
-        if (clips.phone.start(file[at], Clips::base(file[at]) + ".mp4", words())) mode = SEND;
+        if (clips.phone.start(file[at], Clips::base(file[at]) + ".mp4", words())) mode = SEND, waitT = 0;
         else note = clips.phone.why;
         break;
       case A_PLAY:
@@ -239,6 +242,7 @@ struct ClipPage {
     panes.clear();
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), mode == CUT ? "CUT IT" : mode == SEND ? "SEND TO PHONE" : mode == ASK ? "DELETE THIS CLIP?" : "YOUR CLIPS");
     if (clips.left > 0) ink.text(FN_BODY, 17, x + w - 120, y + 32, C(Ink::PAPER), fmt("Saving, %d%%", (int)(clips.share() * 100)), 1);
+    else if (mode == LIST && net.on()) ink.text(FN_BODY, 16, x + w - 120, y + 32, C(Ink::DUST), "Friends you play with online are not in clips yet.", 1);
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float ph = std::min(388.f, h - 92), pw = ph * PW / PH, px = x + 28, py = y + 76, rx = px + pw + 26, rw = x + w - 28 - rx;
     ink.box(px, py, pw, ph, 0, C(0x15131a));
@@ -268,7 +272,7 @@ struct ClipPage {
         for (auto &l : ink.wrap(FN_BODY, 19, s, x + w - 24 - tx)) ink.text(FN_BODY, 19, tx, ty, C(Ink::PAPER), l), ty += 26;
       ink.text(FN_STEN, 22, rx, yy + room + 30, C(clips.phone.sent ? Ink::GO : Ink::CAB), clips.phone.sent ? "THE CLIP IS ON THE PHONE" : clips.phone.looked ? "THE PHONE IS HERE" : "WAITING FOR THE PHONE");
       float ny = yy + room + 58;
-      for (auto &l : ink.wrap(FN_BODY, 16, "The address works only in your own network and only while this page is open.", rw)) ink.text(FN_BODY, 16, rx, ny, C(Ink::DUST), l), ny += 21;
+      for (auto &l : ink.wrap(FN_BODY, 16, waitT > 20 ? "Nothing arrives? A firewall on this computer may be in the way." : "The address works only in your own network and only while this page is open.", rw)) ink.text(FN_BODY, 16, rx, ny, C(Ink::DUST), l), ny += 21;
       return;
     }
     if (mode == LIST && file.empty()) {

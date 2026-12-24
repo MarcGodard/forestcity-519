@@ -310,6 +310,8 @@ struct Front {
   void go(Page p) {
     if (page == CLIPS) clipPage.close();
     if (p == CLIPS) clipPage.open();
+    if (p != ONLINE) account.close();
+    else if (!net.token.empty()) net.call();
     page = p;
     pageT = 0;
     opt = 0;
@@ -448,7 +450,6 @@ struct Front {
             break;
           case 11:
             go(ONLINE);
-            if (!net.token.empty()) net.call();
             break;
           case 8:
             if (Cities &c = cities(); c.at == c.now)
@@ -510,6 +511,12 @@ struct Front {
         option(opt, mouse.x < valueX ? -1 : 1);
       }
     }
+    if (page == ONLINE && account.open()) {  // typed keys go straight there
+      if (ck && at >= 300) account.click(at - 300);
+      if (ck && at == 99) account.back(), tick_(1.3f);
+      opt = 0;
+      return NOTHING;
+    }
     if (page == ONLINE) {
       const auto r = online();
       const int n = (int)r.size();
@@ -526,9 +533,11 @@ struct Front {
         else if (k == 1) net.leave();
         else if (k == 2) net.browse();
         else if (k == 3) net.say("{\"t\":\"worlds\"}");
-        else if (k == 4) net.signOut();
+        else if (k == 4) net.signOut(), opt = 0;
         else if (k == 5) net.leave(false);
         else if (k == 6) estate.seen = !estate.seen;
+        else if (k == 7) net.note.clear(), account.create();
+        else if (k == 8) net.note.clear(), account.entry();
       }
     }
     if (esc || (ck && at == 99) || (page != OPTIONS && page != ONLINE && ok)) {
@@ -547,7 +556,8 @@ struct Front {
     const Choice near{"SEEN NEAR HOME", estate.seen ? "ON: others see you there, friends can visit" : "OFF: others do not see you within a few blocks of home", 6};
     switch (net.phase) {
       case Net::OFF:
-        return {{net.token.empty() ? "SIGN IN" : "CONNECT", net.token.empty() ? "opens forestcity519.ca in the browser" : "", 0}, near};
+        if (net.token.empty()) return {{"CREATE ACCOUNT", "", 7}, {"SIGN IN", "", 8}, near, {"SIGN IN WITH THE BROWSER", "opens forestcity519.ca", 0}};
+        return {{"CONNECT", "", 0}, near, {"SIGN OUT", "", 4}};
       case Net::SIGNIN:
         return {{"OPEN THE PAGE AGAIN", "", 2}, {"CANCEL", "", 1}};
       case Net::LOBBY:
@@ -562,13 +572,59 @@ struct Front {
         return {{"CANCEL", "", 1}};
     }
   }
+  // A page of the account: fields, ticks and buttons under each other.
+  void form(float x, float y, float w) {
+    ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), account.title());
+    ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
+    float yy = y + 88;
+    for (auto &l : ink.wrap(FN_BODY, 19, account.text(), w - 60)) ink.text(FN_BODY, 19, x + 28, yy, C(Ink::PAPER), l), yy += 26;
+    for (auto &l : ink.wrap(FN_BODY, 18, account.note, w - 60)) ink.text(FN_BODY, 18, x + 28, yy, C(account.bad ? 0xff8a6a : Ink::CAB), l), yy += 25;
+    yy += 22;
+    Ink::Dim dim(ink, account.busy() ? .45f : 1);
+    int i = 0;
+    for (auto &r : account.rows()) {
+      const bool on = i == account.at, field = Account::field(r.id), tick = Account::tick(r.id);
+      const vec4 fg = C(on && !field ? Ink::NIGHT : Ink::PAPER);
+      if (field) ink.box(x + 18, yy - 20, w - 36, 40, 8, C(0x121016), {0, 0, 0, -1}, on ? 2 : 1, C(on ? Ink::CAB : 0x5a5548));
+      else ink.box(x + 18, yy - 20, w - 36, 40, 8, C(on ? Ink::CAB : 0x24222a, tick && !on ? 0 : 1));
+      spots.push_back({x + 18, yy - 21, w - 36, 42, 300 + i++});
+      if (tick) {
+        ink.box(x + 34, yy - 10, 20, 20, 4, C(on ? Ink::CAB : 0x121016), {0, 0, 0, -1}, 2, fg);
+        if (account.ticked(r.id)) ink.box(x + 39, yy - 5, 10, 10, 2, fg);
+        ink.text(FN_BODY, 19, x + 66, yy, fg, r.name);
+      } else
+        ink.text(FN_CAPS, field ? 16 : 19, x + 34, yy + .5f, field ? C(Ink::DUST) : fg, r.name);
+      if (field) typed(r.id, x + 190, yy, w - 36 - 190, on && !account.busy());
+      yy += 46;
+    }
+  }
+  // What is in a field. A password goes to the screen letter by letter, never as a string.
+  void typed(int id, float x, float y, float room, bool on) {
+    const Secret *q = account.secret(id);
+    const char *p = q ? q->b : account.line(id)->data();
+    const size_t n = q ? q->n : account.line(id)->size();
+    const bool dots = id == Account::PASS && !account.show;
+    const auto each = [&](size_t i) { return (p[i] & 0xc0) == 0x80 ? 0.f : dots ? 11.f : ink.width(FN_BODY, 20, std::string(1, p[i])); };
+    size_t from = n;
+    float w = 0;
+    while (from && w + each(from - 1) <= room - 12) w += each(--from);  // the end of it, when it is too long
+    for (size_t i = from; i < n; i++) {
+      if ((p[i] & 0xc0) == 0x80) continue;
+      if (dots) ink.disc(x + 4.5f, y, 4, C(Ink::PAPER));
+      else ink.text(FN_BODY, 20, x, y, C(Ink::PAPER), std::string(1, p[i]));
+      x += each(i);
+    }
+    if (on && fmod(Net::real(), 1) < .55) ink.box(x + 1, y - 12, 2, 24, 0, C(Ink::CAB));
+  }
   void lobby(float x, float y, float w) {
+    if (account.open()) return form(x, y, w);
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "THE SAME STREETS, WITH OTHERS");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     std::string s;
     switch (net.phase) {
-      case Net::OFF: s = net.token.empty() ? "You need an account on forestcity519.ca. It is free, and shows how far you have come. While you play, others see your name and where you are, but not within a few blocks of home." : "You are signed in on this computer."; break;
-      case Net::CALLING: s = "Calling the server ..."; break;
+      case Net::OFF: s = net.token.empty() ? "You need an account. It is free, and shows how far you have come. While you play, others see your name and where you are, but not within a few blocks of home." : "You are signed in on this computer."; break;
+      case Net::CALLING: s = net.farewell.empty() ? "Calling the server ..." : "Signing out ..."; break;
+      case Net::CHECKING: s = "One moment ..."; break;
       case Net::SIGNIN: s = "Sign in on the page that has opened in your browser. It must show this code:"; break;
       case Net::LOBBY: s = "Hello, " + net.me + ". Choose a world."; break;
       case Net::JOINING: s = "Going there ..."; break;
@@ -762,6 +818,8 @@ struct Front {
       foot({{"ESC", "Back"}});
     else if (page == CLIPS)
       foot({{"A D", clipPage.mode == ClipPage::CUT ? "Earlier, later" : "Other clips"}, {"W S", "Choose"}, {"ENTER", "Do it"}, {"ESC", "Back"}});
+    else if (page == ONLINE && account.open())
+      foot({{"TAB", "Next"}, {"ENTER", "Go on"}, {"ESC", "Back"}});
     else if (page == ONLINE)
       foot({{"W S", "Choose"}, {"ENTER", "Select"}, {"ESC", "Back"}});
     else if (page == OPTIONS)

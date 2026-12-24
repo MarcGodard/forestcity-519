@@ -10,6 +10,7 @@
 #include <dirent.h>
 #include <spawn.h>
 #include <sys/resource.h>
+#include <future>
 #include "qr.h"
 #include "phone.h"
 extern char **environ;
@@ -50,11 +51,13 @@ struct Tool {
     posix_spawn_file_actions_destroy(&f);
     return p;
   }
-  static bool wait(pid_t p) {
+  static bool wait(pid_t p, int most = 300) {  // most: seconds. What hangs is ended, or everything behind it would wait for ever
     int st = 0;
     if (p <= 0) return false;
-    while (waitpid(p, &st, 0) < 0)
-      if (errno != EINTR) return false;
+    for (int i = 0; !waitpid(p, &st, WNOHANG); i++) {
+      if (i == most * 100) kill(p, SIGKILL);
+      usleep(10000);
+    }
     return WIFEXITED(st) && !WEXITSTATUS(st);
   }
   static bool pair(int p[2]) {
@@ -143,6 +146,15 @@ struct ClipTape {
   std::vector<House> house;
   std::vector<Fx::Spout> spout;
   Look me, faces[64];
+  struct Actor {
+    int slot, who;  // slot: 0 on in Missions::act, 100 on in host, 200 the old lady at the crosswalk
+    Look look;
+    std::vector<CastMember::Past> past;
+  };
+  std::vector<Actor> cast;
+  static CastMember *actor(int slot) {
+    return slot == 200 ? &deeds.lady : slot >= 100 && slot < 100 + DEF_N ? &missions.host[slot - 100] : slot >= 0 && slot < 8 ? &missions.act[slot] : nullptr;
+  }
   std::vector<Lens> lens;
   Replay cut;
   bool edited = false;
@@ -196,6 +208,8 @@ struct ClipTape {
     tvec(v, broken);
     house.resize(v.count(house.size(), 13));
     for (auto &q : house) tpod(v, q.id), tpod(v, q.hurt), tpod(v, q.at), tpod(v, q.down), tvec(v, q.hole);
+    cast.resize(v.count(cast.size(), sizeof(Look)));
+    for (auto &q : cast) tpod(v, q.slot), tpod(v, q.who), tpod(v, q.look), tvec(v, q.past);
     tvec(v, spout), tpod(v, me), tpod(v, faces), tvec(v, lens), tpod(v, edited);
     if (edited) {
       cut.shots.resize(v.count(cut.shots.size(), 60));
@@ -241,10 +255,19 @@ struct ClipTape {
     std::copy(police.faces, police.faces + 64, faces);
     asked = fx.asked, marked = fx.marked, notes = snd.notes, recN = traffic.recN, filling = fx.filling;
     if ((edited = r != nullptr)) cut.shots = r->shots, cut.cast = r->cast, cut.bump = r->bump, cut.film = r->film, cut.seed = r->seed;
+    for (int i = 0; i <= 200; i++)
+      if (const CastMember *q = actor(i); q && !q->past.empty() && q->past.back().t > recd.head(a).t) cast.push_back({i, q->who, q->look, q->past});
+    vec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f};  // parked cars along his way. Here and not on the thread: the list grows and moves in memory as he drives
+    for (long i = a; i <= b; i += 30) {
+      const vec3 p = recd.head(i).pos;
+      lo = {std::min(lo.x, p.x), std::min(lo.y, p.z)}, hi = {std::max(hi.x, p.x), std::max(hi.y, p.z)};
+    }
+    for (auto &q : traffic.spot)
+      if (q.p.x > lo.x - 330 && q.p.x < hi.x + 330 && q.p.z > lo.y - 330 && q.p.z < hi.y + 330 && q.kind >= 0) spot.push_back(q);
     for (long i = a; i <= b && !gLens.empty(); i++)
       if (const Lens &l = gLens[i % Recorder::CAP]; l.n == i) lens.push_back(l);
   }
-  // On a thread: the rest.
+  // On a thread, at once: the rest. The oldest of it is written over a second from now.
   void gather() {
     std::vector<uint32_t> was(Recorder::SLOTS, ~0u), at(Recorder::SLOTS);
     std::set<int> bent, worn;
@@ -281,8 +304,7 @@ struct ClipTape {
     for (long i = std::max(0L, marked - (env.snow > .5f ? Fx::MARKS : 5000)); i < marked; i++) mark.push_back({(int)(i % Fx::MARKS), fx.marks[i % Fx::MARKS]});
     for (long i = std::max(0L, notes - Audio::NOTES); i < notes; i++)
       if (const auto &q = snd.note[i % Audio::NOTES]; q.t > t0) note.push_back(q);
-    spot = traffic.spot;
-    for (long i = std::max(0L, recN - Traffic::FAR_N + 8); i < recN; i++)
+    for (long i = std::max(0L, recN - Traffic::FAR_N + 30); i < recN; i++)
       if (traffic.recT[i % Traffic::FAR_N] > t0) recT.push_back(traffic.recT[i % Traffic::FAR_N]), rec.push_back(traffic.rec[i % Traffic::FAR_N]);
   }
   bool write(const std::string &file) {
@@ -340,6 +362,8 @@ struct ClipTape {
     recd.load(recd.now, b, b, &recd.tab[b % Recorder::CAP * Recorder::SLOTS]);
     for (auto &q : dent) gDents.d[q.first] = q.second;
     for (auto &q : look) gWardrobe.l[q.first & (Wardrobe::N - 1)] = q.second;
+    for (auto &q : cast)
+      if (CastMember *m = actor(q.slot)) m->who = q.who, m->look = q.look, m->past = q.past;
     player.look = me;
     std::copy(faces, faces + 64, police.faces);
     fx.log.assign(Fx::LOG, {});
@@ -353,10 +377,17 @@ struct ClipTape {
     std::copy(note.begin(), note.end(), snd.note.begin());
     snd.notes = snd.told = (long)note.size();
     snd.music = music, snd.station = ST_OFF;  // the game's own tape at most, never a real station
-    if (spot.size() == traffic.spot.size()) traffic.spot = spot;
+    traffic.spot = spot;
     traffic.rec.assign(Traffic::FAR_N, {}), traffic.recT.assign(Traffic::FAR_N, -1e9f);
     traffic.recN = (long)rec.size();
     std::copy(rec.begin(), rec.end(), traffic.rec.begin()), std::copy(recT.begin(), recT.end(), traffic.recT.begin());
+  }
+  static std::string standing(vec3 c) {  // for tests: how many cars are parked round here, how many of them at houses, and their numbers added up
+    int n = 0, home = 0;
+    uint32_t sum = 0;
+    for (auto &k : traffic.spot)
+      if (k.kind >= 0 && k.in && gTime - k.gone > 900 && len(flat(k.p - c)) < 200) n++, home += k.home, sum += k.id * 2654435761u;
+    return fmt("%d parked, %d at houses, sum %08x", n, home, sum);
   }
   // Props that lay on the ground, as their tiles come in.
   void fell() const {
@@ -377,14 +408,14 @@ struct ClipTape {
 
 // ---- a job for the second program ----
 struct ClipJob {
-  std::string tape, out, ctl;  // out: without the ending
+  std::string tape, out, ctl, cut;  // out: without the ending. cut: a video to shorten; without it the tape is filmed
   bool wide = false, mark = true;
   float from = 0, to = 1e6f;  // seconds of the finished clip
   int fps = 30;
   bool write(const std::string &file) const {
     FILE *f = fopen(file.c_str(), "w");
     if (!f) return false;
-    fprintf(f, "%s\n%s\n%s\n%d %d %g %g %d\n", tape.c_str(), out.c_str(), ctl.c_str(), wide, mark, from, to, fps);
+    fprintf(f, "%s\n%s\n%s\n%s\n%d %d %g %g %d\n", tape.c_str(), out.c_str(), ctl.c_str(), cut.c_str(), wide, mark, from, to, fps);
     return !fclose(f);
   }
   bool read(const std::string &file) {
@@ -392,9 +423,9 @@ struct ClipJob {
     if (!f) return false;
     char l[4096];
     int n = 0, w = 0, m = 0;
-    for (std::string *s : {&tape, &out, &ctl})
+    for (std::string *s : {&tape, &out, &ctl, &cut})
       if (fgets(l, sizeof l, f)) *s = std::string(l, strcspn(l, "\n")), n++;
-    const bool ok = n == 3 && fscanf(f, "%d %d %f %f %d", &w, &m, &from, &to, &fps) == 5 && fps >= 10 && fps <= 60;
+    const bool ok = n == 4 && fscanf(f, "%d %d %f %f %d", &w, &m, &from, &to, &fps) == 5 && fps >= 10 && fps <= 60;
     fclose(f);
     wide = w, mark = m;
     return ok;
@@ -500,26 +531,25 @@ struct Clips {
   }
   static double clock() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
   struct Task {
-    std::shared_ptr<ClipTape> tape;
     ClipJob job;
-    std::string cut;  // a video to shorten instead of filming
+    std::shared_future<bool> tape;  // its recording, on its way to the disk since Y was pressed. Only the filming waits its turn
   };
   void save(bool replaying) {
     if (!able()) return;
     if (left >= 5) return tell(SORRY, "Five clips are being made. Try again in a moment.");
     const double t0 = clock();
     Task t;
-    t.tape = std::make_shared<ClipTape>();
+    const auto tape = std::make_shared<ClipTape>();
     if (replaying) {
       double a = 1e18, b = 0;
       for (auto &s : replay.shots) a = std::min(a, s.a), b = std::max(b, s.b);
-      t.tape->grab((long)a - 60, (long)b + 60, &replay);
+      tape->grab((long)a - 60, (long)b + 60, &replay);
     } else {
       long a = recd.count - 1 - secs * 120;
       if (cueT > 0 && cueA > 0) a = std::min(a, cueA);
-      t.tape->grab(a, recd.count - 1, nullptr);
+      tape->grab(a, recd.count - 1, nullptr);
     }
-    if (t.tape->b - t.tape->start < 240) return tell(SORRY, "Nothing on tape yet. Play for a few seconds first.");
+    if (tape->b - tape->start < 240) return tell(SORRY, "Nothing on tape yet. Play for a few seconds first.");
     char when[80];
     const time_t now = time(nullptr);
     strftime(when, sizeof when, "Forest City %Y-%m-%d %H.%M.%S", localtime(&now));
@@ -528,6 +558,7 @@ struct Clips {
     t.job.tape = cache() + "/" + name + ".tape";
     t.job.out = folder() + "/" + name + (wide ? " wide" : "");
     t.job.wide = wide, t.job.mark = mark;
+    t.tape = std::async(std::launch::async, [tape, to = t.job.tape] { return tape->gather(), tape->write(to); }).share();
     push(t);
     cueT = 0;
     snd.play(SX_TAPE, .5f, 0, 1.4f);
@@ -540,7 +571,7 @@ struct Clips {
     t.job.wide = shape, t.job.mark = mark, t.job.from = from, t.job.to = to;
     std::string n = base(file);
     if (shape == isWide(file)) {
-      t.cut = file, t.job.out = folder() + "/" + n + (n.find(" cut") == std::string::npos ? " cut" : "");
+      t.job.cut = file, t.job.out = folder() + "/" + n + (n.find(" cut") == std::string::npos ? " cut" : "");
     } else {
       t.job.tape = tapeOf(file);
       if (const size_t k = n.find(" wide"); k != std::string::npos) n = n.substr(0, k);
@@ -558,7 +589,10 @@ struct Clips {
     if (!hand.joinable()) hand = std::thread([this] { work(); });
     if (say != SORRY || sayT > 1) say = QUIET;
   }
-  float share() const { return ctl ? ctl.load()->done.load() : 0; }
+  float share() const {
+    const ClipCtl *c = ctl;
+    return c ? c->done.load() : 0;
+  }
 
   // ---- once a picture ----
   float cueT = 0, restT = 0, starsT = 0;  // cueT: seconds the hint still stands; restT: until the next one may come
@@ -614,7 +648,7 @@ struct Clips {
       if (held > 0 && held < 90) save(tape);
       held = 0;
     }
-    if (ctl) ctl.load()->play = playing || tape;
+    if (ClipCtl *c = ctl) c->play = playing || tape;
     std::lock_guard<std::mutex> l(mx);
     if (!result.empty()) {
       const bool ok = result[0] == '/' || result[0] == '.';
@@ -636,18 +670,14 @@ struct Clips {
         t = todo.front(), todo.pop_front();
         busy = true;
       }
-      std::string r = t.cut.empty() ? film(t) : shorten(t);
+      const std::string r = film(t);
       std::lock_guard<std::mutex> l(mx);
       if (r[0] != '/' && r[0] != '.') fprintf(stderr, "clip: %s\n", r.c_str());
       result = r, busy = false;
       left--;
     }
   }
-  bool keep(Task &t) {  // the recording goes to the disk; the newest eight stay, so that a clip can be made again in another shape
-    if (!t.tape) return true;
-    t.tape->gather();
-    const bool ok = t.tape->write(t.job.tape);
-    t.tape.reset();
+  void tidy() const {  // the newest eight recordings stay, so that a clip can be made again in another shape
     std::vector<std::pair<time_t, std::string>> all;
     const auto each = [](const std::string &in, const std::function<void(const std::string &, const std::string &, time_t)> &f) {
       DIR *d = opendir(in.c_str());
@@ -667,7 +697,6 @@ struct Clips {
     });
     std::sort(all.rbegin(), all.rend());
     for (size_t i = 8 + left; i < all.size(); i++) unlink(all[i].second.c_str());
-    return ok;
   }
   static pid_t second(const std::string &jobs, const std::string &log) {  // this program once more, filming
 #ifdef __linux__
@@ -676,35 +705,32 @@ struct Clips {
     return 0;
 #endif
   }
-  std::string film(Task &t) {
-    if (!keep(t)) return "The disk is full: the clip could not be saved.";
-    const std::string id = cache() + fmt("/%d-%d", (int)getpid(), ++serial), bad = "The clip could not be made. " + id + ".log may say why.";
+  // Puts what the second program has to know on the disk. The name of the file, or nothing.
+  std::string order(Task &t, ClipCtl *&c) {
+    const std::string id = cache() + fmt("/%d-%d", (int)getpid(), ++serial);
     t.job.ctl = id + ".ctl";
-    ClipCtl *c = ClipCtl::open(t.job.ctl, true);
-    if (!c || !t.job.write(id + ".job")) return bad;
+    c = ClipCtl::open(t.job.ctl, true);
+    return c && t.job.write(id + ".job") ? id : "";
+  }
+  std::string film(Task &t) {
+    if (t.tape.valid() && !t.tape.get()) return "The disk is full: the clip could not be saved.";
+    tidy();
+    ClipCtl *c = nullptr;
+    const std::string id = order(t, c), bad = "The clip could not be made. " + id + ".log may say why.";
+    if (id.empty()) return "The disk is full: the clip could not be saved.";
     c->play = 1;
     ctl = c;
     pid = second(id + ".job", id + ".log");
-    const bool ok = Tool::wait(pid) && c->state == 2;
+    const bool ok = Tool::wait(pid, 900) && c->state == 2;
     pid = 0;
     const std::string r = ok || (c->state == 3 && c->text[0]) ? std::string(c->text) : bad;
     std::copy(c->took, c->took + 4, took);
     ctl = nullptr;  // the page of memory stays: a thread may be looking at it
     unlink(t.job.ctl.c_str()), unlink((id + ".job").c_str());
-    if (ok) unlink((id + ".log").c_str());
+    if (ok && !getenv("GRIDLOCK_SHOTS")) unlink((id + ".log").c_str());
     return r;
   }
   float took[4] = {};
-  std::string shorten(const Task &t) {
-    const std::string part = t.job.out + fmt(".%d.part", (int)getpid());
-    std::vector<std::string> a{"nice", "-n", "19", "ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", fmt("%.3f", t.job.from), "-to", fmt("%.3f", t.job.to), "-i", t.cut, "-map_metadata", "-1"};
-    for (auto &s : Tool::h264()) a.push_back(s);
-    for (const char *s : {"-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-f", "mp4"}) a.push_back(s);
-    a.push_back(part);
-    const std::string r = Tool::wait(Tool::run(a, -1, -1, cache() + "/film.log")) ? ClipJob::settle(part, t.job.out) : "";
-    if (r.empty()) unlink(part.c_str());
-    return r.empty() ? "The cut could not be saved. " + cache() + "/film.log says why." : r;
-  }
   // The game closes. Whoever films goes on by himself, and gets what is still waiting.
   void leave() {
     phone.stop();
@@ -720,14 +746,13 @@ struct Clips {
       usleep(10000);
     }
     cv.notify_all();
-    if (ctl) ctl.load()->play = 0;
+    if (ClipCtl *c = ctl) c->play = 0;
     std::string jobs;
-    for (auto &t : rest)
-      if (t.cut.empty() && keep(t)) {
-        const std::string id = cache() + fmt("/%d-%d", (int)getpid(), ++serial);
-        t.job.ctl = id + ".ctl";
-        if (ClipCtl::open(t.job.ctl, true) && t.job.write(id + ".job")) jobs += (jobs.empty() ? "" : "\n") + id + ".job";
-      }
+    for (auto &t : rest) {
+      ClipCtl *c = nullptr;
+      if (t.tape.valid() && !t.tape.get()) continue;
+      if (const std::string id = order(t, c); !id.empty()) jobs += (jobs.empty() ? "" : "\n") + id + ".job";
+    }
     if (!jobs.empty()) second(jobs, cache() + "/film.log");
     hand.detach();
   }

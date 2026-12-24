@@ -25,27 +25,33 @@ struct Phone {
   }
   // The address of the network that leads out of the house: bridges of containers and the like have private addresses too, and no phone on them.
   static uint32_t address() {
-    std::string way;
+    std::multimap<unsigned, std::string> way;  // the default routes, best first. The first may lead into a tunnel, where there is no phone either
 #ifdef __linux__
     if (FILE *f = fopen("/proc/net/route", "r")) {
       char l[300], name[64];
-      unsigned to, by, flags, metric, best = ~0u;
+      unsigned to, by, flags, metric, mask;
       int a, b;
       while (fgets(l, sizeof l, f))
-        if (sscanf(l, "%63s %x %x %x %d %d %u", name, &to, &by, &flags, &a, &b, &metric) == 7 && !to && metric < best) best = metric, way = name;
+        if (sscanf(l, "%63s %x %x %x %d %d %u %x", name, &to, &by, &flags, &a, &b, &metric, &mask) == 8 && !to && !mask) way.insert({metric, name});
       fclose(f);
     }
 #endif
-    uint32_t got = 0;
+    std::vector<std::pair<std::string, uint32_t>> mine;
     ifaddrs *all = nullptr;
     if (getifaddrs(&all)) return 0;
     for (ifaddrs *q = all; q; q = q->ifa_next) {
       if (!q->ifa_addr || q->ifa_addr->sa_family != AF_INET || !(q->ifa_flags & IFF_UP) || q->ifa_flags & (IFF_LOOPBACK | IFF_POINTOPOINT)) continue;
       const uint32_t a = ntohl(((sockaddr_in *)q->ifa_addr)->sin_addr.s_addr);
-      if (home(a) && (way.empty() ? !got : way == q->ifa_name)) got = a;
+      if (home(a)) mine.push_back({q->ifa_name, a});
     }
     freeifaddrs(all);
-    return got;
+#ifndef __linux__
+    return mine.empty() ? 0 : mine[0].second;
+#endif
+    for (auto &w : way)
+      for (auto &m : mine)
+        if (m.first == w.second) return m.second;
+    return 0;
   }
   // file: the clip; name: what it is called on the phone; words: ready to paste under it.
   bool start(const std::string &file, const std::string &name, const std::string &words) {
@@ -68,8 +74,14 @@ struct Phone {
     s.sin_family = AF_INET;
     s.sin_addr.s_addr = htonl(a);
     socklen_t l = sizeof s;
+#ifdef __linux__  // closed to other programs from the first moment: ffmpeg may be started by another thread just now
+    door = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    const int rung = pipe2(bell, O_CLOEXEC);
+#else
     door = socket(AF_INET, SOCK_STREAM, 0);
-    if (door < 0 || bind(door, (sockaddr *)&s, sizeof s) || listen(door, GUESTS) || getsockname(door, (sockaddr *)&s, &l) || pipe(bell))
+    const int rung = pipe(bell);
+#endif
+    if (door < 0 || rung || bind(door, (sockaddr *)&s, sizeof s) || listen(door, GUESTS) || getsockname(door, (sockaddr *)&s, &l))
       return stop(), why = "The network of this computer does not let the game in.", false;
     for (int f : {door, bell[0], bell[1]}) fcntl(f, F_SETFD, FD_CLOEXEC), fcntl(f, F_SETFL, O_NONBLOCK);
     called.clear();
@@ -101,6 +113,8 @@ struct Phone {
     off_t at = 0, end = 0;  // of the clip
     double till = 0;        // patience
     bool all = false;       // the end of the clip goes to him
+    bool knows = false;     // had the key
+    double wait() const { return now() + (knows ? 600 : 30); }  // a phone that asks "Download?" holds still until somebody answers
   };
   static double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
   static std::string plain(const std::string &s) {
@@ -141,6 +155,7 @@ $('copy').onclick=function(){var t=$('t'),b=this;t.readOnly=false;t.focus();t.se
     const int n = sscanf(g.ask.c_str(), "%7s %199s", how, path);
     const bool peek = !strcmp(how, "HEAD"), ok = n == 2 && (peek || !strcmp(how, "GET"));
     const std::string p = path, me = "/" + key;
+    g.knows = ok && !p.compare(0, me.size(), me);
     if (ok && p == me) {
       g.out = head("200 OK", "Content-Type: text/html; charset=utf-8\r\n", (off_t)page.size()) + (peek ? "" : page);
       looked++;
@@ -159,7 +174,9 @@ $('copy').onclick=function(){var t=$('t'),b=this;t.readOnly=false;t.focus();t.se
     if (const size_t r = low.find("\r\nrange: bytes="); r != std::string::npos) {
       const char *q = low.c_str() + r + 15;
       char *e;
-      if (*q == '-')
+      if (!isdigit((unsigned char)q[*q == '-']))
+        a = -1;
+      else if (*q == '-')
         a = std::max(0ll, (long long)size - strtoll(q + 1, nullptr, 10));
       else {
         a = strtoll(q, &e, 10);
@@ -204,7 +221,7 @@ $('copy').onclick=function(){var t=$('t'),b=this;t.readOnly=false;t.focus();t.se
             g.out = head("431 Request Header Fields Too Large", "", 0);
           else if (g.ask.find("\r\n\r\n") != std::string::npos)
             answer(g);
-          if (!g.out.empty()) g.till = now() + 30;
+          if (!g.out.empty()) g.till = g.wait();
         } else if (ev & POLLOUT) {
           if (g.out.empty()) {
             const ssize_t n = pread(film, buf.data(), (size_t)std::min<off_t>((off_t)buf.size(), g.end - g.at), g.at);
@@ -219,7 +236,7 @@ $('copy').onclick=function(){var t=$('t'),b=this;t.readOnly=false;t.focus();t.se
             leave(g);
             continue;
           }
-          if (n > 0) g.out.erase(0, (size_t)n), g.till = now() + 30;
+          if (n > 0) g.out.erase(0, (size_t)n), g.till = g.wait();
           if (g.out.empty() && g.at >= g.end) {
             if (g.all) sent++;
             shutdown(g.s, SHUT_WR), leave(g);
@@ -230,8 +247,15 @@ $('copy').onclick=function(){var t=$('t'),b=this;t.readOnly=false;t.focus();t.se
       if (p[1].revents & POLLIN) {
         sockaddr_in who = {};
         socklen_t l = sizeof who;
+#ifdef __linux__
+        const int s = accept4(door, (sockaddr *)&who, &l, SOCK_CLOEXEC);
+#else
         const int s = accept(door, (sockaddr *)&who, &l);
-        if (s < 0) continue;
+#endif
+        if (s < 0) {
+          usleep(50000);  // too many files open, perhaps: he would knock on without a pause
+          continue;
+        }
         if (who.sin_family != AF_INET || !home(ntohl(who.sin_addr.s_addr))) {
           ::close(s);
           continue;

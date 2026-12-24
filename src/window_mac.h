@@ -61,6 +61,7 @@ struct Window {
   // The player has gone elsewhere: nothing stays pressed, the pointer is free and the street waits.
   void away() {
     held.none(game.in);
+    account.let();
     front.press = false;
     if (turning) return;
     grab(false);
@@ -91,6 +92,7 @@ struct Window {
     if (done) return;
     done = true;
     saves.quit();  // first: the line may be slow
+    account.quit();
     net.bye();
     grab(false);
     msg<void>(win, "orderOut:", (id) nullptr);
@@ -255,16 +257,27 @@ struct Window {
     if (ty == 10) {
       const int c = msg<unsigned short>(ev, "keyCode");
       const bool again = msg<signed char>(ev, "isARepeat") || (c < SRC_SHIFT && held.on[c]);
-      if (cmd && !again) return false;
+      if (cmd && !again) {
+        const char *v = msg<const char *>(msg<id>(ev, "charactersIgnoringModifiers"), "UTF8String");
+        if (!v || (*v != 'v' && *v != 'V') || !account.wants()) return false;
+        const id s = msg<id>(msg<id>(cls("NSPasteboard"), "generalPasteboard"), "stringForType:", nsstr("public.utf8-plain-text"));
+        std::string t = s ? msg<const char *>(s, "UTF8String") : "";
+        account.paste(t);
+        wipe(t);
+        return true;
+      }
+      const id typed = msg<id>(ev, "characters");
+      if (account.key(c, true, typed && !cmd ? msg<const char *>(typed, "UTF8String") : "")) return true;
       if (net.key(c, true, nullptr)) return true;
       if (!again && c < SRC_SHIFT) held.set(c, true, in);
       return true;
     }  // kept from the system, which would beep. A key that is held when CMD goes down is no shortcut
     if (ty == 11) {
-      if (const int c = msg<unsigned short>(ev, "keyCode"); c < SRC_SHIFT) held.set(c, false, in);
+      if (const int c = msg<unsigned short>(ev, "keyCode"); c < SRC_SHIFT) account.key(c, false, ""), held.set(c, false, in);
       return !cmd;
     }
     if (ty == 12) {
+      account.key(SRC_SHIFT, mods & (1UL << 17), "");
       net.key(SRC_SHIFT, mods & (1UL << 17), nullptr);
       held.set(SRC_SHIFT, mods & (1UL << 17), in);
       held.set(SRC_CTRL, mods & (1UL << 18), in);

@@ -1048,6 +1048,7 @@
       if (fine && brick) lump(D, {A - .2f, 0, -g + .1f}, {A + .28f, up + .05f, g - .1f}, W_);
     }
     // ---- the porch, where there is room for one in front
+    vec4 porch{0, 0, 0, 0};  // from, to, how deep, and where its steps are
     bool room = (r.chance(.8f) || cottage) && B > 2.4f;
     for (float z : {-.8f, 0.f, .8f}) {
       const vec3 q = T.at(A + 2.7f, 0, z * B);
@@ -1077,6 +1078,7 @@
       const int n = std::max(1, (int)roundf((z1 - z0) / 2.4f));
       const bool stout = r.chance(.4f) || cottage;  // brick piers under short posts
       const float dz = side > 0 ? z0 + 1.1f : z1 - 1.1f;  // where the steps are: in line with the door
+      porch = {z0, z1, D, dz};
       for (int i = 0; i <= n; i++) {
         const float z = clampf(lerp(z0, z1, (float)i / n), z0 + .15f, z1 - .15f);
         if (stout) {
@@ -1099,6 +1101,21 @@
         lumpSolid(T.X, {A, 0, z0}, {A + D, y, z1}, SF_WOOD);
         lumpSolid(T.X, {A + D, 0, dz - .8f}, {A + D + .35f, y * .5f, dz + .8f}, SF_CONCRETE);
       }
+    }
+    if (fine) {  // what to plant: along the porch, and along the wall where there is none
+      const vec3 o = T.at(A, 0, 0), x = T.at(A + 1, 0, 0), l = T.at(A, 0, 1);
+      const vec2 out = vec2{x.x, x.z} - vec2{o.x, o.z}, z{l.x - o.x, l.z - o.z}, a = h.p[(h.main + 1) % h.p.size()], b = h.p[h.main % h.p.size()], c{o.x, o.z};
+      const float w = len(b - a);
+      const vec2 u = (b - a) * (1 / std::max(.1f, w));
+      const int n = std::max(1, (int)(w / 2.5f));
+      const float dx = ((side > 0 ? n - 1 : 0) + .5f) * w / n;
+      if (room) {
+        const vec2 p = c + out * porch.z + z * porch.x, q_ = c + out * porch.z + z * porch.y;
+        const bool turn = dot(q_ - p, u) < 0;
+        const float L = len(q_ - p), s = turn ? porch.y - porch.w : porch.w - porch.x;
+        bed.push_back({&h, turn ? q_ : p, turn ? p : q_, out, 0, L, {{s - 1.05f, s + 1.05f}}});
+      } else if (w > 2.4f)
+        bed.push_back({&h, a, b, {-u.y, u.x}, .1f, w - .1f, {{dx - 1, dx + 1}}});
     }
     if (fine) {
       townSolid(h, 0, CURB + H + std::min(A, B) * .35f);
@@ -1748,6 +1765,10 @@
             if (i + 1 < n && y(i + 1) > 4.6f) bar({x(i), y(i), -z0}, {x(i + 1), y(i + 1), z0}, .04f), bar({x(i), y(i), z0}, {x(i + 1), y(i + 1), -z0}, .04f);
           }
       }
+      if (s == "playground" || s == "skatepark") {
+        townPlay(q, k, fine);
+        continue;
+      }
       if (s == "railcross") townRailCross(X, q, fine);
       if (s == "pad") townPad(k, fine);
       if (s == "court") townCourt(X, k, fine);
@@ -1859,6 +1880,12 @@
       k.sign({x - .065f, .47f, -.55f}, {0, 0, 1.1f}, {0, 1.56f, 0}, tBus, .18f);
     }
     if (kind == PR_FORSALE) k.homeBoard((int)tag);
+    if (kind == PR_PRICE) k.priceSign(Wrecks::house((int)tag - 1), {0, 0, 0}, {1, 0}, true);
+    if (kind == PR_BOARD || kind == PR_BOARD_S) {
+      const int t = (int)((tag - 1) >> 12);
+      k.townBoard1(gTown.get(t % gTown.nx, t / gTown.nx).fixed[(tag - 1) & 4095]);
+    }
+    if (kind == PR_ROADSIGN) k.signFace((int)tag - 1);
     if (kind == PR_LAWNSIGN) {
       const Fascia f = shopLook(gTown.text(a), (char)b);
       for (float s : {-1.f, 1.f}) {
