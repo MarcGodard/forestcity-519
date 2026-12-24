@@ -57,6 +57,7 @@
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   online=n  signs in with $GRIDLOCK_TOKEN and goes into world n; plays in real time    say=n, type  says something    net  who is about, twice a second (give a span)
 //   y  saves a clip into $GRIDLOCK_CLIPS (without it none is made), as long as half a second opens the page CLIPS    clipset=wide,mark,seconds  how they are to be
+//   slope=p  at the foot of grass that climbs p in a hundred, facing up it
 //   ramp=k,m  m before the k-th launch ramp, facing it
 //   crush=m  pushes the roof over the driver in so far
 //   clipwait  waits for them to be done and tells how long they took    clipnow  where he is, and the tick    clipquit  ends the program as the window does, while they are being made    lend=s  tells the address of the page for the phone and keeps it open for s seconds
@@ -729,6 +730,22 @@ struct Take {
           return;
         }
       fprintf(stderr, "no lawn here\n");
+    } else if (c.what == "slope") {  // where grass climbs by n[0] in a hundred over 14 m, facing up it
+      for (float r = 0; r < 900; r += 6)
+        for (float a = 0; a < 6.2f; a += 6 / std::max(6.f, r)) {
+          const float x = hero.p.x + cosf(a) * r, z = hero.p.z + sinf(a) * r;
+          const vec3 g = gTown.on && ::W.groundTown(x, z, 1e9f).surf == SF_GRASS ? ::W.groundTown(x, z, 1e9f).n : vec3{0, 1, 0}, u = norm(flat(g) * -1.f + vec3{1e-6f, 0, 0});
+          if (len(flat(g)) < n[0] * .009f || len(flat(g)) > n[0] * .013f) continue;
+          bool ok = true;
+          for (float s = -3; s < 14 && ok; s += 1) ok = ::W.groundTown(x + u.x * s, z + u.z * s, 1e9f).surf == SF_GRASS;
+          const float up = gTown.lift(x + u.x * 14, z + u.z * 14) - gTown.lift(x, z);
+          if (!ok || up < n[0] * .125f || up > n[0] * .16f) continue;
+          fprintf(stderr, "slope at %.0f %.0f, %.1f m up over 14 m\n", x, z, up);
+          player.toFoot(gTown.up({x, .3f, z}), atan2f(u.z, u.x));
+          mcam.yaw = cam.yaw = hero.yaw;
+          return;
+        }
+      fprintf(stderr, "no slope here\n");
     } else if (c.what == "plow") {
       const Traffic::Agent *b = nullptr;
       for (auto &a : traffic.ag)
