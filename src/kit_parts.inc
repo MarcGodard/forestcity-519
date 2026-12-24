@@ -8,12 +8,13 @@
   // orn ornc    diamonds x:y:r        oculus  round windows x:y:r                    frieze  y:h:colour, plain bands
   // corn=steps  a gable of steps, how many: steps, tall         corn=crest  a round headed crest in the middle, tall, crestw its share of the width
   // bal         balconies row:i in iron, balc its colour        stairs  fire stairs x0:x1:colour       pipe  x:colour:width, a flue up the wall
+  // arcade      how many blind bows side by side under the roof: n:colour
   // paint       letters painted down the wall: TEXT:x:y of its middle:length:size:colour
   // At the ground:
   // more        more boards x:y:w:h:back:ink:TEXT[:font], w under 0 a share of the width; TEXT "*" a picture of bright shapes, "=" lines of small print
   // sub subc    a second line under the name, its colour        rim    colour of a thick edge round the board        tilt  degrees the letters climb        "~" in say: the emblem stands there
-  // mark        also: clover cards flame cup star sun           sidesign  any value: the name round the corner too
-  // awnk        round (a dome, awnsay on its front) or flat (a slab)     awnings=door only over the doors          wlamp  lamps on bent arms x:y
+  // mark        also: cherry cards flame cup star sun clover           sidesign  any value: the name round the corner too
+  // awnk        round (a dome, awnsay on its front) or flat (a slab); awnt: awnsay that tall on the slope of a plain one     awnings=door only over the doors          wlamp  lamps on bent arms x:y
   // flag        Canadian ones x:y     tubs  planters x:colour   fold  folding gate over openings i,i or all          flowers  painted round opening i:colour:colour...
   // patio       iron fence x0:x1:depth, before windows only     paras  parasols x:colour, on the patio
   // font        0 grotesque 1 slab 2 condensed 3 roman capitals; with small letters, so say wants them as they are: 4 round script 5 brush 6 comic 7 round 8 geometric 9 thin
@@ -183,6 +184,17 @@
         for (float x = .18f; x < w - .3f; x += .5f) m.bbox({x, y, 0}, {x + .2f, y + .42f, .16f}, 16);
       }
     }
+    for (auto &q : partList(k.get("arcade"))) {
+      const int n = std::max(1, (int)partNum(q, 0, 4));
+      const float p = (w - .3f) / n, r = p * .5f - .2f, y = top - r - .75f;
+      stone(partInk(q, 1, trim));
+      for (int i = 0; i < n; i++) {
+        const float x = .15f + (i + .5f) * p;
+        bow(m, x, y, 2 * r, r, .2f, .14f);
+        m.bbox({x - p * .5f, y - r * .7f, 0}, {x - r, y, .18f}, 16), m.bbox({x + r, y - r * .7f, 0}, {x + p * .5f, y, .18f}, 16);
+      }
+      m.bbox({.05f, top - .5f, 0}, {w - .05f, top - .3f, .16f}, 16);
+    }
     for (auto &q : partList(k.get("orn"))) stone(k.ink("ornc", trim)), lozenge(m, partNum(q, 0, .5f) * w, partNum(q, 1, G + 3), partNum(q, 2, .2f), partNum(q, 2, .2f), .1f);
     for (auto &q : partList(k.get("oculus"))) {
       const float x = partNum(q, 0, .5f) * w, y = partNum(q, 1, top - .5f), r = partNum(q, 2, .45f), z = partNum(q, 3, .1f);
@@ -239,6 +251,13 @@
     else if (s == "clover") {
       for (vec2 q : {vec2{0, .45f}, vec2{-.48f, -.18f}, vec2{.48f, -.18f}}) disc(m, x + q.x * r, y + q.y * r, r * .5f, z, f, 12);
       m.quad({x - r * .28f, y - r, z}, {x + r * .28f, y - r, z}, {x + r * .06f, y + r * .1f, z}, {x - r * .06f, y + r * .1f, z});
+    } else if (s == "cherry") {
+      for (float q : {-.46f, .42f}) {
+        const float v = q < 0 ? -.42f : -.55f;
+        disc(m, x + q * r, y + v * r, r * .42f, z, f, 14);
+        m.st = f, m.quad({x + r * (q - .05f), y + r * (v + .3f), z}, {x + r * (q + .06f), y + r * (v + .3f), z}, {x + r * .2f, y + r * .95f, z}, {x + r * .08f, y + r * .95f, z});
+      }
+      m.quad({x + r * .14f, y + r * .95f, z}, {x + r * .4f, y + r * .5f, z}, {x + r * .95f, y + r * .6f, z}, {x + r * .6f, y + r * .95f, z});
     } else if (s == "cards") {
       for (int i = 0; i < 3; i++) {
         const float a = (i - 1) * -.32f, c = cosf(a), n = sinf(a), q = z + i * .006f;

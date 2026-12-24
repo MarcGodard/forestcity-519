@@ -485,7 +485,15 @@
           for (float x : {p, q}) m.quad({x, y0 - .3f, .02f}, {x, y0 - .3f, d}, {x, y0, d}, {x, y0, .02f}), m.quad({x, y0 - .3f, d}, {x, y0 - .3f, .02f}, {x, y0, .02f}, {x, y0, d});
         } else
           cloth(p, q);
-        if (const std::string t = k.get("awnsay"); !t.empty()) shopName(m, t.c_str(), s.font, (p + q) * .5f, kind == "round" ? y0 - .03f : y0 - .09f, d + .03f, q - p - .2f, kind == "round" ? .34f : .2f, k.ink("awnfg", s.fg));
+        if (const std::string t = k.get("awnsay"); !t.empty() && kind.empty() && k.has("awnt")) {  // large, on the slope
+          const vec3 r{1, 0, 0}, u = norm(vec3{0, y1 - y0, .02f - d}), n = norm(cross(r, u)), c = vec3{(p + q) * .5f, (y0 + y1) * .5f, (d + .02f) * .5f} + n * .03f;
+          MB o = m;
+          mat4 M = mTrans(c);
+          for (int i = 0; i < 3; i++) M.m[i] = (&r.x)[i], M.m[4 + i] = (&u.x)[i], M.m[8 + i] = (&n.x)[i];
+          o.X = m.X * M;
+          shopName(o, t.c_str(), s.font, 0, 0, 0, q - p - .5f, k.num("awnt", .6f), k.ink("awnfg", s.fg));
+        } else if (!t.empty())
+          shopName(m, t.c_str(), s.font, (p + q) * .5f, kind == "round" ? y0 - .03f : y0 - .09f, d + .03f, q - p - .2f, kind == "round" ? .34f : .2f, k.ink("awnfg", s.fg));
       };
       if (each || only || k.part("awnings", "win")) {
         for (auto &q : bay)
