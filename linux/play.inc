@@ -813,7 +813,7 @@ struct Take {
               if (const Lane &q = gMap.lane[nx]; gMap.light(q.n0, q.phase, traffic.clock_) == SG_RED) {
                 float ago = 0;  // how long it has been red
                 while (ago < 60 && gMap.light(q.n0, q.phase, traffic.clock_ - ago) == SG_RED) ago += .1f;
-                fprintf(stderr, "turns: %s over the line at %.0f %.0f, red for %.1f s, %.1f m/s, wants %.1f, turn %d, node %d, lane %d%s of %.0f m\n", VEH[a.kind].name, a.p.x, a.p.z, ago, a.v, a.want, q.turn, q.n0, a.plan[0], l.bay ? " in the middle" : "", l.len);
+                fprintf(stderr, "turns: %s over the line at %.0f %.0f, red for %.1f s, %.1f m/s, wants %.1f, turn %d, node %d, lane %d%s of %.0f m%s\n", VEH[a.kind].name, a.p.x, a.p.z, ago, a.v, a.want, q.turn, q.n0, a.plan[0], l.bay ? " in the middle" : "", l.len, a.clear > 0 || a.way > 0 ? ", making way for a siren" : inBox(l) ? ", inside the crossing" : "");
               }
             w.before = before;
             if (nx >= 0 && gMap.node[gMap.lane[nx].n0].calm) {
