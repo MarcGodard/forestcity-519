@@ -494,6 +494,7 @@ struct Game {
         acc -= DT;
         n++;
         memset(in.hit, 0, sizeof in.hit);
+        in.wheel = 0;  // like hit it waits for a tick: a fast screen has pictures without one
       }
       if (n == 8 || fixed) acc = 0;
       mixSnap(shown, prev, cur, fixed ? 1.f : (float)(acc / DT));
@@ -527,9 +528,9 @@ struct Game {
       v.at = hero.p + vec3{0, 1.2f, 0};
       v.eye = v.at + vec3{-3, 1, 0};
     }
-    if (mode == REPLAY || mode == PAUSE) memset(in.hit, 0, sizeof in.hit);
+    if (mode == REPLAY || mode == PAUSE) memset(in.hit, 0, sizeof in.hit), in.wheel = 0;
     in.any = false;
-    in.mx = in.my = in.wheel = 0;
+    in.mx = in.my = 0;
     pads.at = doing();  // a menu may have closed since: the hints are for what is on the screen now
     if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
     edge.stream(v.eye);

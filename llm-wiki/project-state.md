@@ -132,6 +132,12 @@ until it is out (owner, 2026-12-24). After it, in this order, agreed the same da
    their door, marked "Sponsored", about one in four, only for shops the owner says have
    agreed, words approved by the owner, only totals counted, never who.
 
+Also asked for on 2026-12-24, place in the order not agreed: **sports to play**, a tennis match,
+hoops "and so on", at the real courts. Proposed: after 3 (the bodies and moves of the people are
+needed for it), hoops first (one ball, one player, no rules to explain), then tennis against
+somebody of the game, then both against a friend online. Hoops have to be built and placed first:
+the map has courts but no baskets.
+
 ## Parked ideas
 
 "Real or game?" and "Guess the street", quizzes made to be shared: the owner wants
