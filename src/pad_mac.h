@@ -57,6 +57,10 @@ int platPads(PlatPad *out, int most) {
     for (auto &q : B) button(part(g, q.first), q.second);
     static const std::pair<const char *, int> D[] = {{"up", PB_UP}, {"down", PB_DOWN}, {"left", PB_LEFT}, {"right", PB_RIGHT}};
     for (auto &q : D) button(part(cross, q.first), q.second);
+    if (p.make == PAD_NINTENDO) {  // the framework goes by the letters here, we by the place
+      const uint32_t a = down >> PB_A & 1, b = down >> PB_B & 1, x = down >> PB_X & 1, y = down >> PB_Y & 1;
+      down = (down & ~(1u << PB_A | 1u << PB_B | 1u << PB_X | 1u << PB_Y)) | b << PB_A | a << PB_B | y << PB_X | x << PB_Y;
+    }
     padPress(p, down);
     if (fresh) p.hit = 0;
     if (n < most) out[n++] = p, p.hit = 0;

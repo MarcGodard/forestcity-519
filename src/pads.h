@@ -69,6 +69,7 @@ struct Pads {
     for (int i = 0; i < n; i++)
       if (all[i].id > newest) newest = all[i].id, tell(std::string(all[i].name) + " is ready");
     bool touched = false;
+    std::stable_sort(all, all + n, [&](const PlatPad &a, const PlatPad &b) { return a.id == p.id && b.id != p.id; });  // the one in use first: a tool may show the same pad twice
     for (int i = 0; i < n; i++) {
       const PlatPad &q = all[i];
       const bool busy = q.hit || len(vec2{q.lx, q.ly}) > .4f || len(vec2{q.rx, q.ry}) > .4f || q.lt > .3f || q.rt > .3f;

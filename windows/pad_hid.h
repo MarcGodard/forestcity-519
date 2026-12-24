@@ -10,6 +10,8 @@ static PadHid padHidOf(int maker, int model) {
   if (maker == 0x054c) return model == 0x05c4 || model == 0x09cc || model == 0x0ba0 ? PH_DS4 : model == 0x0ce6 || model == 0x0df2 ? PH_DS5 : PH_NONE;
   return maker == 0x057e && model == 0x2009 ? PH_SWITCH : PH_NONE;
 }
+// Sony's radio stick for the DualShock 4 is there without a pad too, and sends zeros then, which would be sticks pushed into a corner.
+static bool padHidEmpty(int model, const uint8_t *d, int n) { return model == 0x0ba0 && n > 31 && d[0] == 0x01 && d[31] & 4; }
 // Reads one report into p, the axes and down only. usb: came over the cable. False: not a report about buttons.
 static bool padHidRead(PadHid kind, bool usb, const uint8_t *d, int n, PlatPad &p) {
   uint32_t b = 0;

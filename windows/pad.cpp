@@ -7,6 +7,7 @@
 
 #include <xinput.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <cwctype>
@@ -74,10 +75,12 @@ struct Hid {
   HANDLE h;
   PadHid kind;
   bool usb;
+  int model;
   bool seen = false;  // it has sent something that could be read
   PlatPad p;
 };
 static std::vector<Hid> hids;
+static std::vector<HANDLE> strange;  // controllers nobody here can read
 static HWND ear;
 // A Switch pad on the cable says nothing until it is spoken to. In a thread of its own: writing may hang on a pad that does not answer.
 static void wake(std::wstring path) {
@@ -102,12 +105,18 @@ static void come(HANDLE h) {
   UINT n = i.cbSize = sizeof i;
   if (GetRawInputDeviceInfoW(h, RIDI_DEVICEINFO, &i, &n) == (UINT)-1 || i.dwType != RIM_TYPEHID) return;
   const PadHid kind = padHidOf(i.hid.dwVendorId, i.hid.dwProductId);
-  if (!kind) return;
   wchar_t path[512] = L"";
   n = 511;
   if (GetRawInputDeviceInfoW(h, RIDI_DEVICENAME, path, &n) == (UINT)-1 || wcsstr(path, L"IG_") || wcsstr(path, L"ig_")) return;  // IG_: XInput has it
+  if (!kind) {
+    if (i.hid.usUsagePage == 1 && (i.hid.usUsage == 4 || i.hid.usUsage == 5) && std::find(strange.begin(), strange.end(), h) == strange.end()) {
+      strange.push_back(h);
+      fprintf(stderr, "controller not known: %04lx:%04lx\n", i.hid.dwVendorId, i.hid.dwProductId);
+    }
+    return;
+  }
   for (wchar_t *c = path; *c; c++) *c = towlower(*c);
-  Hid q{h, kind, !wcsstr(path, L"{00001124")};  // the Bluetooth service for input devices is part of the name then
+  Hid q{h, kind, !wcsstr(path, L"{00001124"), (int)i.hid.dwProductId};  // the Bluetooth service for input devices is part of the name then
   snprintf(q.p.name, sizeof q.p.name, "%s", kind == PH_DS4 ? "DualShock 4" : kind == PH_DS5 ? "DualSense" : "Switch Pro Controller");
   q.p.make = kind == PH_SWITCH ? PAD_NINTENDO : PAD_SONY;
   hids.push_back(q);
@@ -123,13 +132,20 @@ static void heard(HRAWINPUT in) {
     if (q.h == r.header.hDevice)
       for (DWORD i = 0; i < r.data.hid.dwCount; i++) {
         PlatPad now = q.p;
-        if (!padHidRead(q.kind, q.usb, r.data.hid.bRawData + i * r.data.hid.dwSizeHid, (int)r.data.hid.dwSizeHid, now)) continue;
+        const BYTE *d = r.data.hid.bRawData + i * r.data.hid.dwSizeHid;
+        const int size = (int)r.data.hid.dwSizeHid;
+        if (padHidEmpty(q.model, d, size)) {
+          if (q.seen) fprintf(stderr, "controller gone: %s\n", q.p.name);
+          q.seen = false, q.p.down = q.p.hit = 0;
+          continue;
+        }
+        if (!padHidRead(q.kind, q.usb, d, size, now)) continue;
         const uint32_t down = now.down;
         now.down = q.p.down;
         press(now, down);
         q.p = now;
         if (q.seen) continue;
-        q.seen = true, q.p.id = ++count, q.p.hit = 0;
+        q.seen = true, q.p.id = ++count;  // a Switch pad over Bluetooth only speaks when something is pressed: that press counts
         fprintf(stderr, "controller: %s, %s\n", q.p.name, q.usb ? "cable" : "Bluetooth");
       }
 }
@@ -137,13 +153,15 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b) {
   if (m == WM_INPUT) heard((HRAWINPUT)b);
   if (m == WM_INPUT_DEVICE_CHANGE) {
     if (a == GIDC_ARRIVAL) come((HANDLE)b);
-    else
+    else {
+      strange.erase(std::remove(strange.begin(), strange.end(), (HANDLE)b), strange.end());
       for (size_t i = 0; i < hids.size(); i++)
         if (hids[i].h == (HANDLE)b) {
           fprintf(stderr, "controller gone: %s\n", hids[i].p.name);
           hids.erase(hids.begin() + i);
           break;
         }
+    }
     return 0;
   }
   return DefWindowProcW(w, m, a, b);
@@ -177,7 +195,10 @@ int platPads(PlatPad *out, int most) {
     if (q.seen && n < most) out[n++] = q.p, q.p.hit = 0;
   return n;
 }
-const char *platPadNote() { return ""; }
+const char *platPadNote() {
+  if (strange.empty() || !hids.empty() || box[0].on || box[1].on || box[2].on || box[3].on) return "";
+  return "This controller is one the game cannot read. It knows Xbox, PlayStation 4 and 5 and Switch Pro pads, and those with a switch for Xbox or XInput.";
+}
 bool platPadTest(const PlatPad *p) {  // in memory only: a script tries the game here, not the driver
   testing = true;
   if (p) {
