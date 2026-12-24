@@ -11,7 +11,7 @@
 //   home=i,k  into house i for sale, before its k-th bed or toilet
 //   live=x,z,k  opens the map with the cursor there, k pixels a metre (h moves in)    lives  tells where he lives    title  back to the title    load=n  goes on from $GRIDLOCK_SAVES/n.txt    bye  takes leave of the server    rim=m,a  so far outside, at angle a, the circle round his home in which others do not see him    seen=0/1  the switch for that    burn  the last thing put is a wreck    lobby  the page of the menu    census  counts the dwellings one can move to
 //   jail  arrests him    ruins  counts what is broken, once a second (give a span)
-//   gaps  tells of raised roads that do not meet the next one
+//   gaps  tells of raised roads that do not meet the next one    pairs  of two lanes that go side by side over a junction: which cross each other or come too close; and how many of the city's arrows have found their lane
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   dips  counts people and cars below and on top of the lids of underpasses (give a span)
 //   keep=v  steers his vehicle along its lane by the keys, at v m/s (give a span)
@@ -602,6 +602,35 @@ struct Take {
         const int i = cars.spawn(n[2] > 0 ? (int)n[2] : VK_TANK, onLand({at.x, terrainY(at.x, at.y) + 1, at.y}), yaw);
         if (i >= 0) player.enter(i);
       }
+    } else if (c.what == "pairs") {
+      int all[3] = {}, across[3] = {}, close[3] = {}, tight[3] = {};
+      for (auto &j : gMap.node)
+        for (int a : j.in)
+          for (int b : j.in) {
+            const Lane &A = gMap.lane[a], &B = gMap.lane[b];
+            if (a == b || A.road != B.road || A.against != B.against || !(A.bay ? !B.bay : !B.bay && A.idx < B.idx)) continue;  // b lies to the right of a
+            for (int k : A.next)
+              for (int q : B.next) {
+                const Lane &K = gMap.lane[k], &Q = gMap.lane[q], &X = gMap.lane[K.next[0]], &Y = gMap.lane[Q.next[0]];
+                if (&X == &Y || K.turn == 2 || K.turn != Q.turn || X.road != Y.road || X.against != Y.against) continue;
+                float d = 99;
+                for (float s = 0; s <= K.len; s += .5f)
+                  for (float u = 0; u <= Q.len; u += .5f) d = std::min(d, len(flat(gMap.at(k, s) - gMap.at(q, u))));
+                const float e = std::min(len(flat(A.p.back() - B.p.back())), len(flat(X.p[0] - Y.p[0])));  // what the roads give them
+                const bool cut = Y.bay ? !X.bay : !X.bay && X.idx > Y.idx;
+                const int t = K.turn + 1;
+                all[t]++, across[t] += cut, close[t] += !cut && d < 2.8f, tight[t] += !cut && d < e - .3f;
+                if (cut || d < 2.8f) fprintf(stderr, "pair: %s at %.0f %.0f, turn %d, lanes %d%s and %d%s of %d go on as %d%s and %d%s of %d, %.2f m apart, %.2f at the ends%s%s\n", gTown.text(gTown.road[A.road].name), j.p.x, j.p.z, K.turn, A.idx, A.bay ? "b" : "", B.idx, B.bay ? "b" : "", gMap.laneOf(a), X.idx, X.bay ? "b" : "", Y.idx, Y.bay ? "b" : "", gMap.laneOf(K.next[0]), d, e, cut ? ", ACROSS" : "", gMap.over[A.road * 2 + A.against] ? ", over" : "");
+              }
+          }
+      int told = 0, fit = 0, single = 0;
+      for (auto &r : gTown.road) {
+        single += (int)r.marks.size();
+        for (int d : {0, 1})
+          if (const int n = (int)r.arrows[d].size()) told++, fit += n == (d ? r.back : r.fwd) + (r.back && r.mid > 2.5f && r.bay[d]);
+      }
+      fprintf(stderr, "arrows: %d approaches, on %d of them there are as many lanes as arrows; %d on the way\n", told, fit, single);
+      for (int t : {0, 1, 2}) fprintf(stderr, "pairs, turn %d: %d side by side, %d cross each other, %d under 2.8 m, %d closer than at their ends\n", t - 1, all[t], across[t], close[t], tight[t]);
     } else if (c.what == "gaps") {
       for (size_t i = 0; i < gTown.road.size(); i++) {
         const TownRoad &r = gTown.road[i];

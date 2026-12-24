@@ -28,6 +28,13 @@ struct TownRoad {
   uint8_t left[2] = {0, 0}, right[2] = {0, 0};
   bool bay[2] = {false, false};
   std::shared_ptr<const struct TownLine> line;  // where it is painted, see town_lines.h
+  std::string arrows[2];                        // on the asphalt where it ends, for those who arrive there that way: a letter for each lane from the left, L T R or B for buses
+  struct Mark {
+    float s;  // metres from its start
+    int d;    // for those who drive that way, 2: for either
+    bool inner;  // beside a median: in the first of his lanes, not between the two directions
+  };
+  std::vector<Mark> marks;  // single ones to turn left, on the way
   bool bridge() const { return flags & 1; }
   bool tunnel() const { return flags & 2; }
   // Lanes from the middle outwards: width of one, and how far out lane i lies. As in offsets() of tools/city_roads.py.

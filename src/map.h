@@ -1019,6 +1019,7 @@ struct RoadMap {
                       : q.turn == 1  ? na && lb.right < 0
                       : q.turn == -1 ? nl && lb.idx == entry(lb)
                                      : false;
+            int straight = -1;  // which lane of the road he runs on into
             vec3 pa = lane[a].p.back();
             const RoadKind ka = road[lane[a].road].kind, kb = road[lb.road].kind;
             if (q.turn == 0 && ka != kb && (ka == RK_BROADWAY || kb == RK_BROADWAY)) {
@@ -1035,6 +1036,7 @@ struct RoadMap {
                 const TownRoad &to = gTown.road[on >> 1];
                 const int m = on & 1 ? to.back : to.fwd, few = std::min(n, m), first = std::max(0, -shift);  // lanes first .. first + few - 1 go on
                 const int e = std::min(std::max(i, first), first + few - 1) + shift;
+                straight = e;
                 ok = lb.idx == e || (i == 0 && lb.idx < e && shift > 0) || (i == n - 1 && lb.idx > e && m > n);
                 if (i < std::max(l, first) && turnsLeft) ok = false;  // only to turn from
                 if (over[lane[a].road * 2 + side]) ok = lb.idx == std::min(i + 1, m - 1);
@@ -1042,7 +1044,7 @@ struct RoadMap {
               }
             }
             ok &= dot(lb.p[0] - pa, da) > (on >= 0 && lb.road == on >> 1 ? .4f : 1.5f);  // from Broadway to the avenue beside it, or back, by the lanes next to each other, so that nobody cuts across
-            if (pass == 1) ok = q.turn != 2 && (q.turn == 1 ? lb.right < 0 : q.turn == -1 ? lb.idx == entry(lb) : lb.right < 0);
+            if (pass == 1) ok = q.turn != 2 && (q.turn == 1 ? lb.right < 0 : q.turn == -1 ? lb.idx == entry(lb) : straight >= 0 ? lb.idx == straight : lb.right < 0);
             if (relieved && q.turn == -1 && pass == 0) ok = false;
             if (tr && pass == 1 && q.turn == 0 && turnsLeft && i < tr->left[side] && laneOf(a) > tr->left[side]) ok = false;
             if (pass == 2) ok = q.turn == 2 && lb.left < 0;
@@ -1055,6 +1057,43 @@ struct RoadMap {
             if (const int h = to.road * 2 + to.against; lane[k].turn != 0 && lane[k].turn != 2 && to.idx == 0 && !to.bay && h != on && bayOf[h] >= 0) link(a, bayOf[h], nd, lane[k].turn);
           }
       }
+  }
+  // Two lanes that go over a crossing side by side keep the room between them that they have before and behind it: where it would shrink, the right one is led by the left one.
+  void abreast() {
+    for (int a = 0; a < (int)lane.size(); a++) {
+      const int b = lane[a].right;
+      if (lane[a].link || b < 0) continue;
+      for (int k : lane[a].next)
+        for (int q : lane[b].next) {
+          const Lane &K = lane[k];
+          Lane &Q = lane[q];
+          if (K.turn != Q.turn || K.turn == 2 || lane[K.next[0]].right != Q.next[0]) continue;
+          vec3 d0, d1;
+          const vec3 s0 = at(k, 0, &d0), s1 = at(k, K.len, &d1), p0 = Q.p[0], p1 = Q.p.back();
+          const auto right = [](vec3 d) { return norm(vec3{-d.z, 0, d.x}); };
+          const float w0 = dot(p0 - s0, right(d0)), w1 = dot(p1 - s1, right(d1)), w = std::min({w0, w1, 3.2f});
+          const auto near_ = [&] {
+            float d = 99;
+            for (float s = 0; s <= K.len; s += .5f)
+              for (float u = 0; u <= Q.len; u += .5f) d = std::min(d, len(flat(at(k, s) - at(q, u))));
+            return d;
+          };
+          const float d = near_();
+          if (w < 1.5f || d > w - .2f) continue;
+          const vec3 e0 = p0 - s0 - right(d0) * w0, e1 = p1 - s1 - right(d1) * w1;  // one stops a little before the other
+          const Lane was = Q;
+          Q.p.clear();
+          for (int i = 0, n = 10; i <= n; i++) {
+            const float t = (float)i / n, u = 1 - t;
+            vec3 f;
+            const vec3 c = at(k, K.len * t, &f);
+            Q.p.push_back(c + right(f) * lerp(w0, w1, t) + e0 * (u * u) + e1 * (t * t));
+          }
+          Q.p[0] = p0, Q.p.back() = p1;
+          seal(Q);
+          if (near_() < d) Q = was;
+        }
+    }
   }
   void hash() {
     bin.assign((size_t)BX * BZ, {});
@@ -1130,6 +1169,7 @@ struct RoadMap {
     }
     for (size_t i = 0; i < road.size(); i++) road[i].p = gTown.draped(road[i].p, i < gTown.road.size() && gTown.road[i].atop);
     connect();
+    abreast();
     hash();
   }
   void build() {

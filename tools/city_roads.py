@@ -234,7 +234,7 @@ def survey(nodes, roads, whole, volumes):
         was = r["f"], r["b"]; r["f"], r["b"], r["mid"] = counted(r, W, gap) or lanes(r, W, gap, many); leg = not two and min(near.get(r["n0"], 9), near.get(r["n1"], 9)) if not r["ring"] and l.length < 60 else 9
         if r["ring"]: r["f"], W, m = near[i, "ring"]; mid[:] = m
         elif not two and leg < 9:  # beside its splitter island one looks across both halves and the circle as well
-            r["f"] = min(r["f"], leg); W = min(W, r["f"] * 5.0)
+            r["f"] = min(r["f"], leg); W = min(W, r["f"] * 3.7 + 3.5)
         need = (r["f"] + r["b"]) * 2.8 + abs(r["mid"])
         r["hw"] = max(need, min(W, (r["f"] + r["b"]) * 3.7 + abs(r["mid"]) + 5)) / 2
         r["rows"] = [(q[0], q[2] - q[1], g) for q, g in zip(rows, G)]; r["long"] = l.length

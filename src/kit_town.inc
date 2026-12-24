@@ -632,32 +632,52 @@
       }
       // ---- arrows: along f, k -1 left, 1 right ----
       const auto arrow = [&](vec3 at, vec3 f, float k) {
-        const vec3 q{f.z * -k, 0, f.x * k}, c = at + vec3{0, Y, 0};
-        const auto P = [&](float a, float b) { return c + f * a + q * b; };
+        const float s = k < 0 ? -1.f : 1.f;
+        const vec3 q{f.z * -s, 0, f.x * s}, c = at + vec3{0, Y, 0};
+        const auto P = [&](float a, float b) { return c + f * (a * 1.2f) + q * (b * 1.2f); };
         const auto quad = [&](vec3 a, vec3 b, vec3 c, vec3 d) { k < 0 ? m.quad(a, b, c, d) : m.quad(d, c, b, a); };
         m.st = S(W_, M_PAINT, .7f);
-        quad(P(-1.5f, -.28f), P(.9f, -.28f), P(.9f, -.12f), P(-1.5f, -.12f));
-        quad(P(.72f, -.12f), P(.9f, -.12f), P(.9f, .35f), P(.72f, .35f));
-        quad(P(.36f, .35f), P(1.26f, .35f), P(.81f, .95f), P(.81f, .95f));
+        if (k == 0) {
+          quad(P(-1.9f, -.11f), P(.7f, -.11f), P(.7f, .11f), P(-1.9f, .11f));
+          quad(P(.7f, -.46f), P(1.9f, 0), P(1.9f, 0), P(.7f, .46f));
+          return;
+        }
+        quad(P(-1.9f, -.47f), P(.75f, -.47f), P(.75f, -.25f), P(-1.9f, -.25f));
+        quad(P(.75f, -.47f), P(1.25f, -.1f), P(1.03f, -.02f), P(.75f, -.25f));  // round the bend
+        quad(P(1.25f, -.1f), P(1.25f, .3f), P(1.03f, .3f), P(1.03f, -.02f));
+        quad(P(.6f, .3f), P(1.68f, .3f), P(1.14f, 1.1f), P(1.14f, 1.1f));
       };
       const auto put = [&](float x, float o, int d, float k) {  // d: for those who drive that way
         const TownRun q = spot(x, o);
         if (here_(q.p)) arrow(q.p, d ? -q.d : q.d, k);
       };
       const auto middle = [&](float x) { return (l.at(l.cut[0][0], x) + l.at(l.cut[1][0], x)) * .5f; };
-      if (r.back && r.fwd && r.mid > 2.5f && !r.bay[0] && !r.bay[1])  // one lane for both directions to turn from
+      for (auto &q : r.marks)
+        if (q.inner) {
+          const float in = l.at(l.cut[q.d][0], q.s), out = l.at(l.cut[q.d][1], q.s);
+          if (fabsf(out - in) > 2.4f) put(q.s, (in + out) * .5f, q.d, -1);
+        } else if (r.mid > 2.5f && l.at(l.cut[0][0], q.s) - l.at(l.cut[1][0], q.s) > 2.4f) {
+          if (q.d < 2)
+            put(q.s, middle(q.s), q.d, -1);
+          else if (!r.bay[0] && !r.bay[1])
+            put(q.s - 3.2f, middle(q.s - 3.2f), 0, -1), put(q.s + 3.2f, middle(q.s + 3.2f), 1, -1);
+        }
+      if (r.marks.empty() && r.back && r.fwd && r.mid > 2.5f && !r.bay[0] && !r.bay[1])  // one lane for both directions to turn from
         for (float x = a + 69; x < L - b - 34; x += 70) put(x - 3.2f, middle(x - 3.2f), 0, -1), put(x + 3.2f, middle(x + 3.2f), 1, -1);
+      const auto free_ = [&](float x) { return std::none_of(r.marks.begin(), r.marks.end(), [&](const TownRoad::Mark &q) { return !q.inner && fabsf(q.s - x) < (q.d < 2 ? 5 : 8); }); };
       for (int e = 0; e < 2; e++) {  // before a junction, for those who arrive there: at the end e, driving in direction d
         const Junction &j = e ? B : A;
         const int d = !e, n = d ? r.back : r.fwd;
         const float back = j.rx < 1 ? 1e9f : j.rx + 4.5f;
         if (!n || back > L) continue;
-        for (float w : {9.f, 24.f}) {
-          if (back + w + 6 > L * .7f) continue;
+        const std::string &told = r.arrows[d];
+        const bool own = r.back && r.mid > 2.5f && r.bay[d], fits = (int)told.size() == n + own;
+        for (float w : {9.f, 25.f, 41.f}) {
+          if (back + w + 6 > L * .7f || (told.empty() && w > 30)) continue;
           const float x = e ? L - back - w : back + w;
-          if (r.back && r.mid > 2.5f && l.at(l.cut[0][0], x) - l.at(l.cut[1][0], x) > 2.4f && (r.bay[d] || (j.signal && !r.bay[!d]))) put(x, middle(x), d, -1);
+          if (r.back && r.mid > 2.5f && l.at(l.cut[0][0], x) - l.at(l.cut[1][0], x) > 2.4f && (r.bay[d] ? told.empty() || told[0] == 'L' : (j.signal && !r.bay[!d])) && free_(x)) put(x, middle(x), d, -1);
           for (int i = 0; i < n; i++)
-            if (const float k = i < r.left[d] ? -1.f : i >= n - r.right[d] ? 1.f : 0.f; k && fabsf(l.at(l.cut[d][i + 1], x) - l.at(l.cut[d][i], x)) > 2.4f) put(x, (l.at(l.cut[d][i], x) + l.at(l.cut[d][i + 1], x)) * .5f, d, k);
+            if (const char k = fits ? told[i + own] : i < r.left[d] ? 'L' : i >= n - r.right[d] ? 'R' : 0; k && k != 'B' && fabsf(l.at(l.cut[d][i + 1], x) - l.at(l.cut[d][i], x)) > 2.4f) put(x, (l.at(l.cut[d][i], x) + l.at(l.cut[d][i + 1], x)) * .5f, d, k == 'L' ? -1.f : k == 'R' ? 1.f : 0.f);
         }
       }
       for (int e = 0; e < 2; e++) {  // stop line and crossing
