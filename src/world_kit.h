@@ -508,6 +508,7 @@ struct Kit {
 #include "kit_river_bridge.inc"
 #include "kit_jersey.inc"
 #include "kit_town.inc"
+#include "kit_yards.inc"
 #include "kit_landmarks.inc"
 #include "kit_rail.inc"
 #include "kit_plant.inc"

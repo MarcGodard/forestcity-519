@@ -4409,6 +4409,8 @@ struct Traffic {
     int8_t kind = -1;
     bool locked = false, medic = false;
     uint8_t lot = 0;  // on a parking lot: how full it has to be for this one to be taken, of 255. 0: somebody lives here
+    bool home = false, in = true;  // home: on a driveway, and lot goes by who is at home. in: whether it stands there now; changes only out of sight
+    uint32_t met = 0;              // the last round in which it was near
     vec3 col;
     int car = -1;
     float gone = -INF;
@@ -4439,6 +4441,14 @@ struct Traffic {
   std::vector<Spot> spot;
   std::vector<std::vector<int>> spotBin;
   void townSpots();
+  std::vector<uint8_t> drove;  // tiles whose driveways are in spot
+  uint32_t round = 0;
+  float fullAt = -1;  // hour of the last look at who is in
+  static int8_t anyCar(Rng &q);
+  void bin(int i) { spotBin[((int)floorf(spot[i].p.x / 40) & 63) * 64 + ((int)floorf(spot[i].p.z / 40) & 63)].push_back(i); }
+  bool wanted(const Spot &k) const;
+  bool driveways(vec3 c);
+  void driveways(int a, int b);
   std::vector<Act> act;
   std::vector<Ask> asks;
   std::vector<int> ord, near_;
