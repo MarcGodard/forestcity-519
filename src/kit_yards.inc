@@ -29,6 +29,31 @@
     return false;
   }
 
+  // Whether a car at p, nose or tail along f, half as long and wide as h, touches a building.
+  static bool inWalls(vec2 p, vec2 f, vec2 h, const std::vector<vec2> &wall) {
+    bool in = false;  // the car altogether inside
+    vec2 a;
+    for (size_t i = 0, n = wall.size(); i <= n; i++) {
+      const vec2 e = wall[i % n] - p, b{dot(e, f), dot(e, vec2{-f.y, f.x})};
+      if (i) {
+        float t0 = 0, t1 = 1;
+        for (int k = 0; k < 2; k++) {
+          const float o = k ? a.y : a.x, d = (k ? b.y : b.x) - o, w = k ? h.y : h.x;
+          if (fabsf(d) < 1e-5f) {
+            if (fabsf(o) > w) t1 = -1;
+            continue;
+          }
+          const float x = (-w - o) / d, y = (w - o) / d;
+          t0 = std::max(t0, std::min(x, y)), t1 = std::min(t1, std::max(x, y));
+        }
+        if (t0 <= t1) return true;
+        if ((a.y > 0) != (b.y > 0) && a.x + (b.x - a.x) * -a.y / (b.y - a.y) > 0) in = !in;
+      }
+      a = b;
+    }
+    return in;
+  }
+
   // ---- planting along the front ----
   struct Bed {  // from a to b along the wall (or the porch), the street on the side of out
     const TownHouse *h;

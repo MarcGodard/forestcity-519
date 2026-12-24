@@ -301,41 +301,60 @@ inline void Traffic::townSpots() {
     }
   }
 }
-// Cars on the driveways of one tile, once, when the player comes that way: always the same ones.
-inline void Traffic::driveways(int a, int b) {
+// Cars on the driveways of one tile: always the same ones, whichever way the player came. So nothing here may ask what the tiles beside it were given.
+inline void Traffic::homeCars(int a, int b, std::vector<Spot> &out) {
   const TownTile &t = gTown.get(a, b);
   const Rng keep = cars.r;
-  for (auto &h : t.house) {
+  struct Block {
+    const TownHouse *h;
+    vec2 lo, hi;
+  };
+  std::vector<Block> wall;  // what stands in this tile or reaches into it
+  for (int j = std::max(0, b - 1); j <= std::min(gTown.nz - 1, b + 1); j++)
+    for (int i = std::max(0, a - 1); i <= std::min(gTown.nx - 1, a + 1); i++)
+      for (auto &h : gTown.get(i, j).house) {
+        if (h.y0 > 0 || h.kind == TB_CANOPY) continue;
+        Block k{&h, {1e9f, 1e9f}, {-1e9f, -1e9f}};
+        for (vec2 q : h.p) k.lo = {std::min(k.lo.x, q.x), std::min(k.lo.y, q.y)}, k.hi = {std::max(k.hi.x, q.x), std::max(k.hi.y, q.y)};
+        if (k.hi.x > t.x0 && k.hi.y > t.z0 && k.lo.x < t.x0 + Town::T && k.lo.y < t.z0 + Town::T) wall.push_back(k);
+      }
+  for (size_t id = 0; id < t.house.size(); id++) {
+    const TownHouse &h = t.house[id];
     Kit::Drive d;
     if (!Kit::houseDrive(h, d)) continue;
     Rng q((uint32_t)h.seed * 31 + (uint32_t)((int)floorf(h.p[0].x * 3) * 7919 + (int)floorf(h.p[0].y * 3)));
     cars.r = Rng(q.next());
-    const float u = q.f(), room = d.to - d.from;
+    const float u = q.f();
     const int own = u < .05f ? 0 : u < .36f ? 1 : u < .86f ? 2 : 3, wide = d.half > 2.2f ? 2 : 1, first = q.i(2);
     float next = d.from + q.r(.1f, .7f);
-    for (int n = 0, r = 0; n < own && next + 4.9f < d.from + room; r++) {
+    for (int n = 0; n < own && next + 4.f < d.to;) {
       float end = next;
-      for (int c = 0; c < wide && n < own; c++, n++) {
+      for (int c = 0; c < wide && n < own; c++) {
         Spot o;
         o.kind = anyCar(q);
         const float L = VEH[o.kind].half.x, W = VEH[o.kind].half.z, at = next + L + q.r(0, .35f);
         if (at + L > d.to) continue;
-        const vec2 p = d.at(at, wide > 1 ? ((c + first) & 1 ? 1.24f : -1.24f) : q.r(-.12f, .12f));
+        const vec2 p = d.at(at, wide > 1 ? ((c + first) & 1 ? 1.24f : -1.24f) : q.r(-.12f, .12f)), v{-d.out.y, d.out.x};
         end = std::max(end, at + L);
         bool ok = true;
-        const vec2 v{-d.out.y, d.out.x};
         const auto hit = [&](vec2 e, float l, float w) { return fabsf(dot(e - p, d.out)) < L + l && fabsf(dot(e - p, v)) < W + w; };
-        for (float x : {-L, L})  // all of it on the strip: these are cut off by lanes and by each other
+        for (float x : {-L, L})  // all of it on the strip, and in this tile
           for (float z : {-W, W}) {
             const vec2 e = p + d.out * x + v * z;
-            const TownClass k = gTown.at(e.x, e.y);
-            ok &= k == TC_LOT;
+            ok = ok && e.x > t.x0 && e.y > t.z0 && e.x < t.x0 + Town::T && e.y < t.z0 + Town::T && gTown.at(e.x, e.y) == TC_LOT;
           }
-        for (auto &f : t.fixed) ok &= !hit(f.p, .3f, .3f);
-        for (auto &f : t.tree) ok &= !hit(f.p, .3f, .3f);
-        for (int i = -1; i <= 1 && ok; i++)  // neighbours share a drive now and then
+        for (auto &f : t.fixed) ok = ok && !hit(f.p, .3f, .3f);
+        for (auto &f : t.tree) ok = ok && !hit(f.p, .3f, .3f);
+        for (auto &k : wall)  // the strips run on under the houses
+          if (ok && p.x > k.lo.x - 5 && p.y > k.lo.y - 5 && p.x < k.hi.x + 5 && p.y < k.hi.y + 5) ok = !Kit::inWalls(p, d.out, {L + .2f, W + .2f}, k.h->p);
+        for (auto &k : out)  // neighbours share a drive now and then
+          if (ok && len(vec2{k.p.x, k.p.z} - p) < 7) {
+            const vec2 f = vec2{cosf(k.yaw), sinf(k.yaw)} * (VEH[k.kind].half.x + .15f), s = vec2{-sinf(k.yaw), cosf(k.yaw)} * (VEH[k.kind].half.z + .15f), m{k.p.x, k.p.z};
+            ok = !Kit::inWalls(p, d.out, {L + .15f, W + .15f}, {m + f + s, m + f - s, m - f - s, m - f + s});
+          }
+        for (int i = -1; i <= 1 && ok; i++)
           for (int j = -1; j <= 1; j++)
-            for (int k : spotBin[(((int)floorf(p.x / 40) + i) & 63) * 64 + (((int)floorf(p.y / 40) + j) & 63)]) ok &= !hit({spot[k].p.x, spot[k].p.z}, L, W);
+            for (int k : spotBin[(((int)floorf(p.x / 40) + i) & 63) * 64 + (((int)floorf(p.y / 40) + j) & 63)]) ok = ok && (spot[k].home || !hit({spot[k].p.x, spot[k].p.z}, L, L));
         if (!ok) continue;
         o.p = {p.x, gTown.lift(p.x, p.y), p.y};
         o.yaw = atan2f(-d.out.y, -d.out.x) + (q.chance(.22f) ? PI : 0) + q.r(-.03f, .03f);  // some have backed in
@@ -343,8 +362,8 @@ inline void Traffic::driveways(int a, int b) {
         o.home = true;
         o.lot = (uint8_t)(1 + q.i(255));
         o.col = cars.paintFor(o.kind);
-        spot.push_back(o);
-        bin((int)spot.size() - 1);
+        out.push_back(o);
+        n++;
       }
       if (end <= next) break;
       next = end + q.r(.5f, 1.1f);
@@ -366,7 +385,9 @@ inline bool Traffic::driveways(vec3 c) {
       const float dx = std::max({x - c.x, 0.f, c.x - x - Town::T}), dz = std::max({z - c.z, 0.f, c.z - z - Town::T});
       if (dx * dx + dz * dz > 200 * 200 && far_++) continue;
       k = 1;
-      driveways(a, b);
+      std::vector<Spot> mine;
+      homeCars(a, b, mine);
+      for (auto &o : mine) spot.push_back(o), bin((int)spot.size() - 1);
       more = true;
     }
   return more;
