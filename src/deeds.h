@@ -46,6 +46,7 @@ struct Deeds {
     l.bagC = rgb(0x8a3a3a);
     l.glasses = true;
     l.belly = 0;
+    l.age = 1;
     l.scale = .92f;
     l.bulk = .98f;
     return l;

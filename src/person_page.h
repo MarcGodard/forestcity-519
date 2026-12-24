@@ -21,9 +21,7 @@ struct PersonPage {
     const int *v = me().v;
     std::vector<int> o{SHEET};
     if (!sheet) {
-      o.insert(o.end(), {P::FEM, P::TALL, P::BUILD, P::AGE, P::SKIN, P::HAIR, P::HAIRC});
-      if (!v[P::FEM]) o.push_back(P::BEARD);
-      o.push_back(P::GLASSES);
+      o.insert(o.end(), {P::FEM, P::TALL, P::BUILD, P::AGE, P::SKIN, P::FACE, P::EYES, P::FRECKLES, P::HAIR, P::HAIRC, v[P::FEM] ? P::MAKEUP : P::BEARD, P::GLASSES});
     } else {
       if (!own()) o.push_back(MINE);
       o.insert(o.end(), {P::TOP, P::TOPC});
@@ -39,13 +37,14 @@ struct PersonPage {
     return n[me().v[Person::TOP]];
   }
   static const char *name(int id) {
-    static const char *n[Person::N] = {"", "", "Body", "Height", "Build", "Age", "Skin", "Hair", "Hair colour", "Beard", "Glasses", "Top", "Colour", "", "Trousers", "Colour", "Shoes", "Colour", "Hat", "Colour"};
+    static const char *n[Person::N] = {"", "", "Body", "Height", "Build", "Age", "Skin", "Hair", "Hair colour", "Beard", "Glasses", "Top", "Colour", "", "Trousers", "Colour", "Shoes", "Colour", "Hat", "Colour", "Face", "Eyes", "Make-up", "Freckles", ""};
     return id == Person::TOP2 ? second() : id == SHEET ? "" : id == MINE ? "PUT MY OWN CLOTHES ON" : id == SURPRISE ? "SURPRISE ME" : id == DONE ? "THAT IS ME" : n[id];
   }
   static std::string value(int id) {
-    static const std::vector<const char *> n[Person::N] = {{}, {}, {"MAN", "WOMAN"}, {}, {"SLIGHT", "SLIM", "AVERAGE", "STURDY", "BROAD", "HEAVY", "VERY HEAVY"}, {"TWENTIES", "THIRTIES", "FORTIES", "FIFTIES", "SEVENTIES"}, {}, {"SHORT", "LONG", "AFRO", "SHAVED", "PONYTAIL", "BOB", "SPIKY", "CORNROWS", "RECEDING", "BUN", "MOHAWK"}, {},
-      {"NONE", "GOATEE", "FULL", "STUBBLE"}, {"NONE", "DARK FRAMES"}, {"T-SHIRT", "LONG SLEEVES", "HOODIE", "OPEN JACKET", "JACKET", "LONG COAT", "SUIT", "WINTER JACKET", "TRACK TOP"}, {}, {}, {"STRAIGHT", "BAGGY", "SLIM", "SHORTS", "SKIRT"}, {}, {"SKATE SHOES", "LEATHER SHOES", "BOOTS"}, {}, {"NONE", "BEANIE", "CAP", "CAP BACKWARDS", "BUCKET HAT", "FEDORA"}, {}};
+    static const std::vector<const char *> n[Person::N] = {{}, {}, {"MAN", "WOMAN"}, {}, {"SLIGHT", "SLIM", "AVERAGE", "STURDY", "BROAD", "HEAVY", "VERY HEAVY"}, {"TWENTIES", "THIRTIES", "FORTIES", "FIFTIES", "SEVENTIES"}, {}, {"SHORT", "LONG", "AFRO", "SHAVED", "PONYTAIL", "BOB", "SPIKY", "CORNROWS", "RECEDING", "BUN", "MOHAWK", "SIDE PARTING", "BRUSHED UP", "SHORT CURLS", "WAVY"}, {},
+      {"NONE", "GOATEE", "FULL", "STUBBLE"}, {"NONE", "THIN FRAMES", "DARK FRAMES", "BROWN FRAMES", "SUNGLASSES", "THIN SUNGLASSES"}, {"T-SHIRT", "LONG SLEEVES", "HOODIE", "OPEN JACKET", "JACKET", "LONG COAT", "SUIT", "WINTER JACKET", "TRACK TOP"}, {}, {}, {"STRAIGHT", "BAGGY", "SLIM", "SHORTS", "SKIRT"}, {}, {"SKATE SHOES", "LEATHER SHOES", "BOOTS"}, {}, {"NONE", "BEANIE", "CAP", "CAP BACKWARDS", "BUCKET HAT", "FEDORA"}, {}, {}, {"BROWN", "HAZEL", "BLUE", "GREEN"}, {"NONE", "A LITTLE", "EVENING", "RED LIPS"}, {"NONE", "SOME"}, {}};
     if (id == Person::TALL) return fmt("%.0f CM", roundf(177 * me().scale()));
+    if (id == Person::FACE) return fmt("%d OF %d", me().v[id] + 1, FACES);
     return n[id].empty() ? "" : n[id][me().v[id]];
   }
   void change(int id, int to) {
@@ -62,7 +61,7 @@ struct PersonPage {
     const auto r = rows();  // a row above may have come or gone
     if (const auto q = std::find(r.begin(), r.end(), id); q != r.end()) row = (int)(q - r.begin());
   }
-  bool face(int id) const { return id == Person::AGE || (id >= Person::SKIN && id <= Person::GLASSES) || id == Person::HAT || id == Person::HATC; }
+  bool face(int id) const { return id == Person::AGE || (id >= Person::SKIN && id <= Person::GLASSES) || (id >= Person::FACE && id < Person::N) || id == Person::HAT || id == Person::HATC; }
 
   // True when he is done. at: 300 + row, 1000 + 32 * row + colour, or 99.
   bool steer(int dx, int dy, bool ok, bool esc, bool ck, bool mv, bool held, vec2 mouse, int at, float dt) {

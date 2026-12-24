@@ -45,10 +45,14 @@ struct Look {
   float belly = 0, age = 0;  // age 0 young .. 1 old
   int shoeT = 0, beard = 0, hold = 0;
   int wear = 0;
-  bool longS = false, fem = false, skirt = false, stripes = false, open = false, glasses = false, phones = false, capBack = false, hero = false;
+  int glasses = 0, face = 0, eyes = 0, makeup = 0, seed = 0;
+  bool freckles = false;
+  bool longS = false, fem = false, skirt = false, stripes = false, open = false, phones = false, capBack = false, hero = false;
 };  // topT 0 tee 1 hoodie 2 jacket 3 long coat 4 suit 5 puffer 6 track top   hatT 1 beanie 2 cap 3 bucket 4 fedora 5 hood up 6 peaked service cap 7 hard hat 8
     // cook's hat   bag 1 backpack 2 shopping 3 briefcase 4 shoulder bag hairT 0 short 1 long 2 afro 3 shaved 4 ponytail 5 bob 6 spiky 7 cornrows 8 receding 9
-    // bun 10 mohawk   shoeT 0 skate shoe 1 leather 2 boot   beard 1 goatee 2 full 3 stubble   hold 1 phone 2 coffee
+    // bun 10 mohawk 11 side parting 12 brushed up 13 short curls 14 wavy to the shoulders   shoeT 0 skate shoe 1 leather 2 boot   beard 1 goatee 2 full 3 stubble   hold 1 phone 2 coffee
+    // glasses 1 thin 2 dark 3 brown 4 sunglasses 5 thin sunglasses   face 0..7 a shape, see faceOf   eyes 0 brown 1 hazel 2 blue 3 green   makeup 0..3
+    // seed 0..99: small differences between two of the same, and when they blink
 enum Wear {
   WR_BELT = 1,
   WR_BADGE = 2,
@@ -213,14 +217,14 @@ static const FaceK &faceOf(int k, bool fem) {
        {.12f, 0, .003f, 1.1f, .95f, .9f, .0065f, .5f, 1.f, -.02f},
        {.02f, .001f, .001f, 1.32f, .80f, 1.55f, 0, 1.1f, 1.1f, .01f},
        {-.06f, -.001f, 0, 1.24f, .88f, 1.40f, -.002f, 1.2f, .8f, .02f}},
-      {{-.13f, -.002f, .002f, .84f, .78f, 1.25f, .001f, 1, .25f, -.02f},
-       {-.18f, -.001f, .003f, .80f, .74f, 1.1f, -.001f, 1.3f, .2f, 0},
-       {-.09f, -.002f, .001f, .90f, .85f, 1.05f, .0040f, .7f, .3f, -.05f},
-       {-.16f, .001f, -.002f, .82f, .95f, 1.0f, -.002f, 1.2f, .35f, .03f},
-       {-.11f, -.003f, .004f, .88f, .70f, 1.4f, .0025f, .9f, .1f, -.04f},
-       {-.06f, 0, 0, .92f, .88f, .95f, .0055f, .5f, .4f, -.01f},
-       {-.12f, -.001f, .002f, 1.18f, .68f, 1.75f, .001f, 1.2f, .2f, -.01f},
-       {-.15f, 0, .001f, 1.08f, .74f, 1.55f, -.001f, 1.3f, .2f, .01f}}};
+      {{-.19f, -.003f, .003f, .80f, .70f, 1.30f, .0015f, 1, .10f, -.03f},
+       {-.23f, -.002f, .004f, .76f, .66f, 1.15f, 0, 1.3f, .05f, -.01f},
+       {-.15f, -.003f, .002f, .84f, .74f, 1.15f, .0040f, .7f, .15f, -.05f},
+       {-.21f, -.001f, .001f, .78f, .80f, 1.10f, 0, 1.2f, .15f, .01f},
+       {-.17f, -.004f, .005f, .82f, .62f, 1.45f, .0030f, .9f, 0, -.05f},
+       {-.12f, -.002f, .002f, .86f, .74f, 1.05f, .0055f, .6f, .20f, -.03f},
+       {-.18f, -.002f, .003f, 1.08f, .62f, 1.70f, .0015f, 1.2f, .05f, -.03f},
+       {-.20f, -.002f, .002f, 1.00f, .68f, 1.55f, .0005f, 1.3f, .05f, -.01f}}};
   return T[fem][k];
 }
 static vec3 headP(float th, float y, bool face, const FaceK &K = FaceK()) {
@@ -238,7 +242,7 @@ static vec3 headP(float th, float y, bool face, const FaceK &K = FaceK()) {
   float dx = 0, dy = 0;
   if (c > 0) {
     dx += (.0050f * K.ridge * g(az - .026f, .022f) + .002f * K.ridge * g(az, .012f)) * g(y - .036f, .0085f);                // brow
-    dx -= .0120f * g(y - .0145f, .0150f) * g(az - .0315f, .0185f) + .0035f * g(y - .013f, .02f) * g(az - .052f, .012f);     // socket, open to the side
+    dx -= lerp(.0088f, .0120f, sat(K.ridge * 1.5f)) * g(y - .0145f, .0150f) * g(az - .0315f, .0185f) + .0035f * g(y - .013f, .02f) * g(az - .052f, .012f);     // socket, open to the side
     const float ex = (az - .0315f) / .0185f, ey = (y - .0135f) / .0130f, e = 1 - ex * ex - ey * ey;
     if (e > 0) dx += .0085f * sqrtf(e) * smooth(0, .3f, e);  // the ball under its lids
     const float down = sat((.020f - y) / .049f), tip = smooth(-.0465f, -.0385f, y), wd = lerp(.0068f, .0098f, down) * K.noseW;
@@ -349,7 +353,6 @@ static const Mesh &headMesh(int q, bool fem, int k) {
   return o;
 }
 static vec3 headOff(vec3 p, float t) { return p + norm(p - vec3{-.008f, std::min(p.y, .02f), 0}) * t; }
-// Types above 10 are ways to wear hairT 0 and 1, picked per person in drawPerson: 11 parted at the side, 12 brushed up, 13 short curls, 14 wavy to the shoulders.
 static const int HAIRS = 15;
 static const Mesh &hairMesh(int type, bool hat, bool lo) {
   static Mesh M[HAIRS][2][2];
@@ -853,22 +856,15 @@ static void limb(Skin &sk, vec3 a, vec3 k, vec3 c, vec3 s0, vec3 s1, const LSec 
   }
   sk.tube(g, n, seg, c0, c1);
 }
-static uint32_t personSeed(const Look &L) {  // the same on every screen: from what is sent anyway. A field of its own in Look would let a player choose
-  uint32_t h = 2166136261u;
-  for (float f : {L.skin.x, L.skin.y, L.hair.x, L.hair.z, L.scale * .5f, L.bulk * .5f, L.pants.y}) h = (h ^ (uint32_t)(sat(f) * 255 + .5f)) * 16777619u;
-  return h ^ h >> 15;
-}
-static Finish faceFinish(const Look &L, uint32_t h, int age) {  // everything FS_SCENE paints on a face, in the three spare bytes of its corners
+static Finish faceFinish(const Look &L) {  // everything FS_SCENE paints on a face, in the three spare bytes of its corners
   const vec3 c = L.hair * std::min(1.f, .60f / (std::max(L.hair.x, std::max(L.hair.y, L.hair.z)) + 1e-4f));
-  const float v = std::max(c.x, std::max(c.y, c.z)) + 1e-4f, g = c.y / v, b = c.z / v, skin = L.skin.y;
+  const float v = std::max(c.x, std::max(c.y, c.z)) + 1e-4f, g = c.y / v, b = c.z / v;
   const int tint = b > .80f ? 0 : g < .60f ? 2 : g > .72f ? 3 : 1;  // grey or black, brown, ginger, blond
   const int scalp = L.hairT == 3 || L.hairT == 10 ? 1 : L.hairT == 8 ? 2 : 0;
-  const int iris = skin < .52f || (v < .25f && h % 4) ? 0 : 1 + h % 3;  // brown, hazel, blue, green
-  const int makeup = L.fem ? h >> 4 & 3 : 0, marks = skin > .60f && v > .3f && tint ? h >> 6 & 3 : 0;
   Finish f = S(L.skin, M_SKIN);
-  f.param = (1 | L.beard << 1 | L.fem << 4 | age << 5) / 255.f;
+  f.param = (1 | L.beard << 1 | L.fem << 4 | (int)(sat(L.age) * 3 + .5f) << 5) / 255.f;
   f.emis = ((int)(sat(v) * 15 + .5f) | tint << 4 | scalp << 6) / 255.f;
-  f.rough = (iris | marks << 2 | makeup << 4 | (h >> 8 & 3) << 6) / 255.f;
+  f.rough = (L.eyes | L.freckles << 2 | L.makeup << 4 | (L.seed & 3) << 6) / 255.f;
   return f;
 }
 static mat4 frame(vec3 x, vec3 y, vec3 z, vec3 p, float s = 1) {
@@ -1031,7 +1027,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     if (!L.hatT || L.fem) {
       m.st = S(L.hair, M_CLOTH, .9f);
       m.ball({-.026f, .030f, 0}, {.088f * th, .108f * th, .082f * th}, 6, 4);
-      if (L.hairT == 1 || L.hairT == 5) m.ball({-.050f, -.09f, 0}, {.050f, .13f, .078f}, 5, 3);
+      if (L.hairT == 1 || L.hairT == 5 || L.hairT == 14) m.ball({-.050f, -.09f, 0}, {.050f, .13f, .078f}, 5, 3);
     }
     m.X = mat4();
     if (L.bag == 1) {
@@ -1374,14 +1370,12 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
                {hd - hu * .025f - fw * .010f, nx * (nr * .9f), nz * (nr * .9f), 1, 1.1f, L.skin * .95f, M_SKIN}};
     sk.tube(c, 5, Q ? 14 : 7, 0, 0);
   }
-  const uint32_t id = personSeed(L);
+  const uint32_t id = (L.seed + 1) * 2654435761u;
   auto some = [&](int bit, float r) { return ((id >> bit & 15) / 7.5f - 1) * r; };
   const float hc = std::max(L.hair.x, std::max(L.hair.y, L.hair.z));
-  const int age = hc > .25f && L.hair.z > hc * .82f ? 2 + (id >> 3 & 1) : L.belly > .4f ? 1 : id >> 3 & 1;  // grey hair
-  const int shape = id % 10 < (L.skin.y < .42f ? 5 : 1) ? 6 + (id >> 9 & 1) : (id >> 9) % 6;
   // the templates are a little tall; real heads go seven and a half times into the body
   mat4 X = frame(fw * ((L.fem ? .925f : .97f) + some(12, .018f)), hu * ((L.fem ? .885f : .93f) + some(16, .022f)), rt * ((L.fem ? .935f : .985f) + some(20, .025f)), hd);
-  pal[C_FACE] = faceFinish(L, id, age);
+  pal[C_FACE] = faceFinish(L);
   pal[C_EAR] = S(lerp(L.skin, vec3{L.skin.x, L.skin.y * .80f, L.skin.z * .78f}, .5f), M_SKIN, .55f);
   pal[C_WHITE] = S(0xe6e0d8, M_PLAIN, .4f);
   const vec3 hair = L.hair * std::min(1.f, .60f / (hc + 1e-4f));  // white hair would burn out in the sun
@@ -1391,10 +1385,8 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   pal[C_TRIM] = L.hatT == 6 ? S(0xc9a24a, M_METAL, .3f, 0, .9f) : S(L.hat, M_CLOTH, .9f);
   if (L.hatT == 7) pal[C_HAT] = S(L.hat, M_PLAIN, .35f);
   pal[C_TIP] = S(lerp(L.hair, vec3{.62f, .48f, .30f}, .30f), M_CLOTH, .6f, 0, 1);
-  stamp(m, headMesh(Q, L.fem, shape), X, pal, {L.beard == 2 ? .010f : 0, L.beard == 1 ? .006f : 0});
-  static const int HM[] = {0, 11, 12, 0, 13, 11, 12, 0}, HL_[] = {1, 14, 1, 14};
-  const int ht = L.hairT == 0 ? HM[id >> 24 & 7] : L.hairT == 1 && !L.hatT ? HL_[id >> 24 & 3] : L.hairT;
-  if (L.hatT != 5 && !(L.hairT == 3)) stamp(m, hairMesh(ht, L.hatT > 0, !Q), X, pal);
+  stamp(m, headMesh(Q, L.fem, L.face & 7), X, pal, {L.beard == 2 ? .010f : 0, L.beard == 1 ? .006f : 0});
+  if (L.hatT != 5 && L.hairT != 3) stamp(m, hairMesh(L.hairT, L.hatT > 0, !Q), X, pal);
   if (L.hatT == 2 && L.capBack)
     stamp(m, hatMesh(2, Q), X * frame({-1, 0, 0}, {0, 1, 0}, {0, 0, -1}, {.004f, .008f, 0}), pal);
   else if (L.hatT)
@@ -1402,8 +1394,8 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   if (Q) {
     m.X = X;
     if (L.glasses) {
-      const bool dark = id >> 28 & 1, wire = id >> 29 & 1;
-      const vec3 rim = wire ? vec3{.42f, .40f, .38f} : id >> 30 & 1 ? vec3{.20f, .11f, .06f} : vec3{.07f, .07f, .08f};
+      const bool dark = L.glasses > 3, wire = L.glasses == 1 || L.glasses == 5;
+      const vec3 rim = wire ? vec3{.42f, .40f, .38f} : L.glasses == 3 ? vec3{.20f, .11f, .06f} : vec3{.07f, .07f, .08f};
       const float w = wire ? .0009f : .0017f;
       m.st = S(rim, M_PLAIN, .3f);
       for (float o : {-1.f, 1.f}) {
@@ -2044,6 +2036,23 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
 enum Role { RL_ANY, RL_COP, RL_WORKER, RL_TOURIST, RL_COOK, RL_NURSE, RL_DOORMAN, RL_COURIER, RL_CLERK, RL_N };
 static Look citizenLook(Rng &r);
 // Someone dressed for a job. Police wear a uniform of our own: dark blue, peaked cap, brass shield, blue and gold shoulder patch.
+// Gives somebody a face that suits skin and hair, without touching the numbers the rest of him comes from.
+static void someFace(Look &l) {
+  uint32_t h = 2166136261u;
+  for (float f : {l.skin.x, l.hair.x, l.hair.z, l.scale * .5f, l.bulk * .5f, l.pants.y, l.top.x}) h = (h ^ (uint32_t)(sat(f) * 255 + .5f)) * 16777619u;
+  Rng r(h ^ h >> 15);
+  const float hv = std::max(l.hair.x, l.hair.y);
+  const bool grey = hv > .25f && l.hair.z > hv * .82f, fair = l.skin.y > .56f;
+  l.seed = r.i(100);
+  l.face = r.chance(l.skin.y < .42f ? .5f : .1f) ? 6 + r.i(2) : r.i(6);
+  l.age = grey ? .7f + .3f * r.i(2) : r.f() * r.f() * .8f;
+  l.eyes = !fair || (hv < .25f && !r.chance(.3f)) ? 0 : 1 + r.i(3);
+  l.makeup = l.fem ? r.i(4) : 0;
+  l.freckles = fair && hv > .3f && !grey && r.chance(.3f);
+  if (l.hairT == 0 && !l.fem) l.hairT = std::vector<int>{0, 0, 0, 11, 11, 12, 12, 13}[r.i(8)];
+  if (l.hairT == 1 && !l.hatT && r.chance(.5f)) l.hairT = 14;
+  if (l.glasses) l.glasses = 1 + r.i(5);
+}
 static Look roleLook(int role, Rng &r) {
   Look l = citizenLook(r);
   auto pk = [&](std::initializer_list<unsigned> c) { return rgb(c.begin()[r.i((int)c.size())]); };
@@ -2068,7 +2077,7 @@ static Look roleLook(int role, Rng &r) {
       l.wear = WR_BELT | WR_BADGE | WR_PATCH;
       l.beard = l.beard == 2 ? 0 : l.beard;
       l.hairT = hair;
-      l.glasses = r.chance(.25f);
+      l.glasses = r.chance(.25f) ? 1 + 3 * (l.seed & 1) : 0;
       l.belly = man && r.chance(.3f) ? r.r(.3f, .8f) : 0;
       break;
     case RL_WORKER:
@@ -2097,7 +2106,7 @@ static Look roleLook(int role, Rng &r) {
       l.hatT = r.chance(.4f) ? 3 : r.chance(.5f) ? 2 : 0;
       l.hat = pk({0xb8ac8a, 0xb84a52, 0x3f6a9a});
       l.bag = r.chance(.4f) ? 1 : 0;
-      l.glasses = r.chance(.4f);
+      l.glasses = r.chance(.4f) ? 1 + l.seed % 5 : 0;
       if (man) {
         l.belly = r.r(.2f, .9f);
         l.bulk = r.r(1, 1.15f);
@@ -2341,6 +2350,7 @@ static Look citizenLook(Rng &r) {
     l.wear |= WR_SCARF;
     l.top2 = pk({0x9c3040, 0xb0a890, 0x34507a, 0x6a6f3a, 0x8a5a86, 0xb07a24});
   }
+  someFace(l);
   return l;
 }
 static Look skaterLook() {

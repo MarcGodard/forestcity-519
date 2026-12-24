@@ -19,8 +19,8 @@ static Look dressed(const Person &me, int outfit, int hair, int step) {
     Rng r(hair * 104729);
     static const unsigned col[] = {0x2c1c12, 0x14100e, 0x5a3a20, 0xa8783c, 0x8a2c1c, 0x3a6ad8, 0xd84a9a, 0xd8d4cc};
     l.hatT = 0, l.hair = rgb(col[r.i(8)]), l.beard = l.fem ? 0 : r.i(4);
-    static const int cut[] = {0, 1, 2, 3, 4, 6, 7, 9};
-    l.hairT = cut[r.i(8)];
+    static const int cut[] = {0, 1, 2, 3, 4, 6, 7, 9, 11, 12, 13, 14};
+    l.hairT = cut[r.i(12)];
   }
   return l;
 }

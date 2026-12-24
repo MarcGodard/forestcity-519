@@ -185,7 +185,7 @@ static Look thugLook(Rng &r, int gang = 0) {
   l.shoe = rgb(0xd8d8d4);
   l.hatT = l.topT == 1 && r.chance(.5f) ? 5 : r.chance(.6f) ? 1 : 0;
   l.hat = l.hatT == 5 ? l.top : rgb(C[gang & 3]);
-  if (l.hairT == 1 || l.hairT == 4 || l.hairT == 5 || l.hairT == 9) l.hairT = 3;
+  if (l.hairT == 1 || l.hairT == 4 || l.hairT == 5 || l.hairT == 9 || l.hairT == 14) l.hairT = 3;
   l.beard = r.i(4);
   l.belly = 0;
   l.bulk = r.r(1.0f, 1.16f);

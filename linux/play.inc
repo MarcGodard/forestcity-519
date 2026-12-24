@@ -1,8 +1,8 @@
 // Scripted playing for GRIDLOCK_SHOTS, included by window.inc. One line of the list is one take:
 //   play name w h hour x y z yaw seconds fps script...
 // name.mp4 goes through ffmpeg, any other name becomes name0000.ppm and on, "-" draws nothing and only logs. The game always runs at 60 Hz.
-//   folk seed n x z yaw step pose turn [hat hold kit]  from here on n people of the wardrobe stand in a row through x, z that looks along yaw, step metres apart,
-//   each turned by turn degrees more or less; pose 0 stands, 1 in mid stride, 2 sits, 3 runs, 4 cowers, 5 hands up, 6 lies; n 0: nobody. hat, hold, kit: see Look, Hold, KitBits; -1 as they come
+//   folk seed n x z yaw step pose turn [hat hold kit sex]  from here on n people of the wardrobe stand in a row through x, z that looks along yaw, step metres apart,
+//   each turned by turn degrees more or less; pose 0 stands, 1 in mid stride, 2 sits, 3 runs, 4 cowers, 5 hands up, 6 lies; n 0: nobody. hat, hold, kit: see Look, Hold, KitBits; -1 as they come. sex 1: women, 0: men
 // In a city pack y counts from the ground at x, z, here and for pictures.
 // script: words TIME:WHAT or FROM-TO:WHAT, in seconds. WHAT is keys (w+shift, f, space; a single time is a tap) or one of
 //   look=dx,dy  mouse, points a second        v=speed   pushes the player or his vehicle along its nose, m/s
@@ -1570,17 +1570,19 @@ struct Take {
   }
   // Runs the line if it is one of ours.
   static bool folk(const char *l) {
-    int seed, n, pose, hat = -1, hold = 0, kit = 0;
+    int seed, n, pose, hat = -1, hold = 0, kit = 0, sex = -1;
     float x, z, yaw, step, turn;
-    if (sscanf(l, "folk %d %d %f %f %f %f %d %f %d %d %d", &seed, &n, &x, &z, &yaw, &step, &pose, &turn, &hat, &hold, &kit) < 8) return false;
+    if (sscanf(l, "folk %d %d %f %f %f %f %d %f %d %d %d %d", &seed, &n, &x, &z, &yaw, &step, &pose, &turn, &hat, &hold, &kit, &sex) < 8) return false;
     ::W.stream({x, 0, z}, {0, 0, 0}, true);
     gShown.clear();
     yaw *= PI / 180;
     static const float A[] = {0, .55f, -1, .2f, -.6f, 1};
     for (int i = 0; i < n; i++) {
       Shown o;
-      Rng r(seed + i);
-      o.l = randomLook(r);
+      do {
+        Rng r(seed++);
+        o.l = randomLook(r);
+      } while (sex >= 0 && o.l.fem != (sex > 0));
       if (hat >= 0) o.l.hatT = hat;
       const vec3 d = cross(yawDir(yaw), vec3{0, 1, 0}) * ((i - (n - 1) * .5f) * step);
       o.n.p = vec3{x, 0, z} + d;
@@ -1588,7 +1590,7 @@ struct Take {
       o.n.yaw = yaw + A[i % 6] * turn * PI / 180;
       o.n.phase = i * 1.37f;
       o.n.speed = pose == 1 ? 1.4f : pose == 3 ? 4.5f : 0;
-      o.n.id = (int16_t)(seed + i);
+      o.n.id = (int16_t)seed;
       o.n.a = pose == 2 ? 1 : .5f;
       o.n.pose = pose == 2 ? PK_SIT : pose == 3 ? PK_RUN : pose == 4 ? PK_COWER : pose == 5 ? PK_HANDSUP : pose == 6 ? PK_FALLEN : PK_NONE;
       o.n.hold = (int8_t)hold, o.n.kit = (int8_t)kit, o.n.phone = hold > 0;

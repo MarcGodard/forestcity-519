@@ -1,6 +1,6 @@
 // ============================================================================
 //  17c. THE PLAYER'S OWN CHARACTER
-//     Twenty small numbers: they go into the save and to other players as they
+//     Twenty-five small numbers: they go into the save and to other players as they
 //     are. What he is (body, face, hair) only he changes; what he wears is
 //     whatever was put on last, by himself, by a shop or by his karma.
 //     The server checks against the same table: PERSON in src/player.js of
@@ -8,11 +8,11 @@
 // ============================================================================
 
 struct Person {
-  enum { FORM, OWN, FEM, TALL, BUILD, AGE, SKIN, HAIR, HAIRC, BEARD, GLASSES, TOP, TOPC, TOP2, LEGS, LEGSC, SHOE, SHOEC, HAT, HATC, N };
-  // FORM 0: never made one, all is as in a game without this. OWN: wears his own clothes whatever his karma
-  int v[N] = {0, 0, 0, 4, 2, 0, 3, 0, 1, 3, 0, 1, 7, 12, 1, 5, 0, 1, 1, 9};
+  enum { FORM, OWN, FEM, TALL, BUILD, AGE, SKIN, HAIR, HAIRC, BEARD, GLASSES, TOP, TOPC, TOP2, LEGS, LEGSC, SHOE, SHOEC, HAT, HATC, FACE, EYES, MAKEUP, FRECKLES, SEED, N };
+  // FORM 0: never made one, all is as in a game without this. OWN: wears his own clothes whatever his karma. SEED: what else sets two alike apart, rolled by surprise()
+  int v[N] = {0, 0, 0, 4, 2, 0, 3, 0, 1, 3, 0, 1, 7, 12, 1, 5, 0, 1, 1, 9, 0, 0, 0, 0, 7};
   static int most(int i) {
-    static const int m[N] = {1, 1, 1, 8, 6, 4, 9, 10, 13, 3, 1, 8, 17, 17, 4, 17, 2, 17, 5, 17};
+    static const int m[N] = {1, 1, 1, 8, 6, 4, 9, 14, 13, 3, 5, 8, 17, 17, 4, 17, 2, 17, 5, 17, 7, 3, 3, 1, 99};
     return m[i];
   }
   bool made() const { return v[FORM]; }
@@ -21,7 +21,7 @@ struct Person {
   }
 
   static const unsigned *skins() {
-    static const unsigned c[] = {0xd0a488, 0xbd8f70, 0xb08062, 0xb67f5a, 0xa2714f, 0x8a5c3d, 0x744a2f, 0x6a4128, 0x503020, 0x432a1c};
+    static const unsigned c[] = {0xd9b29e, 0xcda08a, 0xc4987c, 0xb67f5a, 0xa2714f, 0x8a5c3d, 0x744a2f, 0x6a4128, 0x503020, 0x432a1c};
     return c;
   }
   static const unsigned *hairs() {
@@ -49,6 +49,7 @@ struct Person {
     l.hair = lerp(rgb(hairs()[v[HAIRC]]), rgb(0xa8a49c), .85f * smooth(.35f, 1, l.age));
     l.beard = l.fem ? 0 : v[BEARD];
     l.glasses = v[GLASSES];
+    l.face = v[FACE], l.eyes = v[EYES], l.makeup = l.fem ? v[MAKEUP] : 0, l.freckles = v[FRECKLES], l.seed = v[SEED];
   }
   // His own clothes.
   Look own() const {
@@ -77,16 +78,17 @@ struct Person {
       if (const float d = len(rgb(hairs()[i]) - l.hair); d < best) best = d, v[HAIRC] = i;
   }
   void surprise(Rng &r) {
-    static const int plain[] = {0, 1, 2, 3, 5, 6, 7, 12, 13, 14, 15}, cut[2][8] = {{0, 0, 2, 3, 6, 7, 8, 4}, {1, 1, 4, 5, 5, 9, 2, 6}};
+    static const int plain[] = {0, 1, 2, 3, 5, 6, 7, 12, 13, 14, 15}, cut[2][12] = {{0, 0, 2, 3, 6, 7, 8, 4, 11, 11, 12, 13}, {1, 1, 4, 5, 5, 9, 2, 12, 14, 14, 13, 4}};
     const auto cloth = [&] { return r.chance(.88f) ? plain[r.i(11)] : r.i(18); };
     v[FORM] = v[OWN] = 1;
     v[FEM] = r.i(2);
     v[TALL] = r.i(5) + r.i(5), v[BUILD] = std::min(6, r.i(4) + r.i(4)), v[AGE] = std::min(r.i(5), r.i(5));
     v[SKIN] = r.i(10);
-    v[HAIR] = r.chance(.05f) ? 10 : cut[v[FEM]][r.i(8)];
+    v[HAIR] = r.chance(.05f) ? 10 : cut[v[FEM]][r.i(12)];
     v[HAIRC] = v[SKIN] > 5 ? r.i(2) : r.chance(.9f) ? r.i(7) : 9 + r.i(5);
     v[BEARD] = v[FEM] || r.chance(.4f) ? 0 : 1 + r.i(3);
-    v[GLASSES] = r.chance(.3f);
+    v[GLASSES] = r.chance(.3f) ? 1 + r.i(5) : 0;
+    v[FACE] = r.i(8), v[EYES] = v[SKIN] > 4 ? 0 : r.i(4), v[MAKEUP] = v[FEM] ? r.i(4) : 0, v[FRECKLES] = v[SKIN] < 3 && r.chance(.3f), v[SEED] = r.i(100);
     v[TOP] = r.i(9), v[TOPC] = cloth(), v[TOP2] = r.i(18);
     v[LEGS] = v[FEM] && r.chance(.3f) ? 4 : v[TOP] == 5 || v[TOP] == 6 ? 0 : r.i(4);
     v[LEGSC] = v[TOP] == 6 ? v[TOPC] : cloth();
