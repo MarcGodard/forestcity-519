@@ -231,10 +231,15 @@
       const bool peat = l.k == TC_PATH && Waters::bog(t);  // no gravel under a boardwalk
       const auto soft = [&](vec2 v) {  // chips or sand of a playground
         for (auto &q : pits)
-          if (inSoft(q, v)) return q.f;
+          if (!q.wood && inSoft(q, v)) return q.f;
         return townGround(TC_SAND);
       };
-      for (size_t i = 0; i < l.v.size(); i++) m.st = l.k == TC_ROAD ? townAsphalt(townWorn(ids, l.v[i])) : l.k == TC_SAND ? soft(l.v[i]) : peat ? townGround(Waters::offWalk(l.v[i]) < 4 ? TC_WOOD : l.k) : m.st, m.vert({l.v[i].x, l.up.empty() ? y : l.up[i] * CURB / 255, l.v[i].y}, {0, l.k == TC_SOFFIT ? -1.f : 1.f, 0}, l.v[i] * (l.k == TC_SETT ? 2.6f : 1.f));
+      const auto floor = [&](vec2 v) {  // of a wood somebody has looked at
+        for (auto &q : pits)
+          if (q.wood && inSoft(q, v)) return q.f;
+        return townGround(TC_WOOD);
+      };
+      for (size_t i = 0; i < l.v.size(); i++) m.st = l.k == TC_ROAD ? townAsphalt(townWorn(ids, l.v[i])) : l.k == TC_SAND ? soft(l.v[i]) : l.k == TC_WOOD && !pits.empty() ? floor(l.v[i]) : peat ? townGround(Waters::offWalk(l.v[i]) < 4 ? TC_WOOD : l.k) : m.st, m.vert({l.v[i].x, l.up.empty() ? y : l.up[i] * CURB / 255, l.v[i].y}, {0, l.k == TC_SOFFIT ? -1.f : 1.f, 0}, l.v[i] * (l.k == TC_SETT ? 2.6f : 1.f));
       for (uint32_t i : l.i) mesh.i.push_back(i0 + i);
     };
     for (auto &l : t.layer)
@@ -1828,6 +1833,7 @@
   }
   void townBuilding(const TownHouse &h, bool fine) {
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) shopLawn(h);
+    if (h.plan.style) return townStyled(h, fine);
     if (h.kind != TB_POLICE && townKnown(h, fine)) return h.kind == TB_HOUSE ? void() : shopBoards(h, 3.25f);
     if (h.kind == TB_POLICE) return townPolice(h, fine);
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) return h.kind == TB_SHED && !fine ? void() : townHouse(h, fine);
@@ -2188,7 +2194,7 @@
         if (!best->y) {
           const TownHouse &h = *best->h;
           float H = std::max(2.6f, h.H - .4f);
-          if (h.old()) {  // as townOldHouse(); of the small ones half are lower than the map says
+          if (h.old() && !h.plan.style) {  // as townOldHouse(); of the small ones half are lower than the map says
             const TownFront f = townFront(h, TownLook(), true);
             H = .55f + 3.05f * (f.a * f.b * 4 < 85 || oldCottage(h, f) ? 1 : std::max(1, std::min(3, h.floors)));
           }

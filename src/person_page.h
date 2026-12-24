@@ -117,7 +117,7 @@ struct PersonPage {
         const float hw = (w - 24) / 2;
         for (int k = 0; k < 2; k++) {
           const float a = x + 12 + k * hw;
-          ink.box(a + 2, yy - bh * .5f, hw - 4, bh, 7, C(k == sheet ? on ? Ink::CAB : 0xc9a227 : 0x24222a));
+          ink.box(a + 2, yy - bh * .5f, hw - 4, bh, 7, C(k == sheet ? Ink::CAB : 0x24222a, k == sheet && !on ? .72f : 1));
           ink.text(FN_CAPS, 19, a + hw * .5f, yy + .5f, C(k == sheet ? Ink::NIGHT : Ink::PAPER), n[k], 0);
         }
         continue;

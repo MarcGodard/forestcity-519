@@ -2,12 +2,16 @@
 
 ## 2026-12-24
 
+- The game updates itself (`src/update.h`, `scripts/README.md`): tag, try, then
+  offer it with `scripts/publish-update.sh`.
 - Fronts take ornament, emblems and lettering of their own by keys in their
   description (`src/kit_parts.inc`). [Storefronts](storefronts.md) scored again:
   the same 73, 78% before, 81% now. Fonts and licences: `linux/fonts/LICENCES.txt`.
-- 32 more storefronts from photos of 2026, 2025 and 2017, then one near Wortley: 106 on
+- 32 more storefronts from photos of 2026, 2025 and 2017, then two more: 107 on
   the list. Emblems
   are own shapes that suit the trade, none after a real one.
+- A shop mapped at a wall on a parking lot opens onto the lot, not onto the street of
+  its address (`seat()` in `tools/city_shops.py`): 55 shops changed walls.
 
 ## 2026-12-23
 

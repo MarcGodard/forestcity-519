@@ -2825,7 +2825,8 @@ void Missions::street(float dt) {
       }
       traffic.last.x += 1e6f;
       raceStart(d.gate, d.laps, 12);
-      for (int i = 1; i < 4; i++) raceFoe(i, d.top + i * .5f);
+      const float legs = VEH[d.kind].cls == VC_BICYCLE && sim.on ? .68f : 1;  // the others have to pedal like him
+      for (int i = 1; i < 4; i++) raceFoe(i, (d.top + i * .5f) * legs);
       next();
     });
     return;

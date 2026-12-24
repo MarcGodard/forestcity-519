@@ -57,6 +57,7 @@ enum Icon {
   IC_PLANE,
   IC_HELI,
   IC_TANK,
+  IC_PUMP,
   IC_N
 };
 
@@ -99,7 +100,9 @@ struct Ink {
   };  // texture corners, then size, offset of the lower left corner and advance in ems
   typedef InkFx Fx;
   static const int N = 2048, IRIM = 18;
-  static const unsigned NIGHT = 0x0f0d13, PAPER = 0xf7f0de, CAB = 0xfbb51c, STOP = 0xe5361f, GO = 0x5bd07a, SIGN = 0x0c6b45, COP = 0x3d7bff, DUST = 0x8d8676;
+  inline static unsigned PAPER = 0xf7f0de, CAB = 0xfbb51c;  // New York: newsprint and taxis. dress() changes them
+  inline static bool pine = false;                             // London: the greens, mint and silver of the website, clean plates instead of brush strokes
+  static const unsigned NIGHT = 0x0f0d13, STOP = 0xe5361f, GO = 0x5bd07a, SIGN = 0x0c6b45, COP = 0x3d7bff, DUST = 0x8d8676;
   std::vector<V> vb;
   Glyph gl[FN_N][96], ic[IC_N];
   float cap[FN_N] = {}, em[FN_N] = {}, rim[FN_N] = {}, px = 1, W = 1280, H = 720, dim = 1, y0 = -1e9f, y1 = 1e9f;
@@ -133,6 +136,8 @@ struct Ink {
   };
   static vec4 C(unsigned h, float a = 1) {
     vec3 c = rgb(h);
+    const float lo = std::min(c.x, std::min(c.y, c.z)), hi = std::max(c.x, std::max(c.y, c.z));
+    if (pine && hi < .30f && hi - lo < .06f && lo > .02f) c = vec3{.42f, 1.32f, 1.06f} * ((c.x + c.y + c.z) / 3);  // the near blacks of plates and rims, as dark greens
     return {c.x, c.y, c.z, a};
   }
   static vec4 lit(vec4 c, float k) { return {c.x * k, c.y * k, c.z * k, c.w}; }
@@ -237,7 +242,7 @@ struct Ink {
         j.draw = [=](CGContextRef g) {
           CGContextSetGrayFillColor(g, 1, 1);
           CTFontDrawGlyphs(ft, &gg, &p, 1, g);
-          if (f == FN_STEN) bridges(g, (char)c, CGRectMake(r, r, b.size.width, b.size.height), e);
+          if (f == FN_STEN && !pine) bridges(g, (char)c, CGRectMake(r, r, b.size.width, b.size.height), e);
         };
         job.push_back(j);
       }
@@ -485,6 +490,12 @@ struct Ink {
         bar(16, 10, 72, 10, 7);
         bar(30, 28, 28, 10, 5), bar(54, 28, 56, 10, 5);
         break;
+      case IC_PUMP:
+        p.fill(W_, 10, 4, 56, 11);
+        p.fill(W_, 16, 12, 44, 78);
+        p.fill(K, 25, 56, 26, 22);
+        bar(60, 34, 70, 34, 7), bar(70, 34, 74, 20, 7), bar(74, 20, 84, 24, 7), bar(84, 24, 84, 62, 7), bar(84, 62, 70, 80, 8);
+        break;
       case IC_TANK:  // from the side
         p.poly(W_, {{4, 32}, {16, 12}, {78, 12}, {92, 32}, {84, 44}, {10, 44}});
         p.poly(W_, {{24, 48}, {30, 68}, {58, 68}, {64, 48}});
@@ -609,6 +620,7 @@ struct Ink {
     }
   }
   void init() {
+    dress();
     bake();
     prog = makeProg("ink", VS_INK, FS_INK, "", false, false);
     glGenVertexArrays(1, &vao);
@@ -821,7 +833,11 @@ struct Ink {
   void checks(float x, float y, float w, float h, float cell, vec4 a, vec4 b, float r = 0) {
     local(5, x + w * .5f, y + h * .5f, w * .5f, h * .5f, 0, w * .5f * tf.k, h * .5f * tf.k, r * tf.k, cell * tf.k, 0, a, a, b);
   }
+  static void dress() {
+    if ((pine = gTown.on)) PAPER = 0xf4f8f6, CAB = 0xa8debf;
+  }
   void brush(float x, float y, float w, float h, vec4 c, float seed = .3f, float dry = .92f) {
+    if (pine) return box(x, y, std::max(0.f, (w - 44) * std::min(1.f, dry / .98f)), h, 5, c);
     local(6, x + w * .5f, y + h * .5f, w * .5f, h * .5f, 1, w * .5f * tf.k, h * .5f * tf.k, 0, dry, seed, c, c, c);
   }  // one stroke of a wide dry brush, left to right
   void spray(float x, float y, float r, vec4 c, float seed = .1f) { local(7, x, y, r, r, 0, r * tf.k, 0, 0, 0, seed, c, c, c); }

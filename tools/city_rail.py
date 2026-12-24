@@ -9,6 +9,7 @@ GRADE, STEP = .015, 4.0      # steepest way up to a bridge, unless a level cross
 ROOM, DECK = 4.4, 1.0        # free height below a bridge where no sign tells, and how thick it is
 BEAM = 2.5                   # and no girder is deeper than this below its track
 FADE = 250                   # how far along the track the land is corrected beyond what was measured
+SIDE = 3.5                   # of a street beside its asphalt: its pavement
 HALF = 6                     # half a bridge the map does not have
 FAR = 45                     # from a street that dips below the track the ground is the track's; nearer the game builds the bank
 
@@ -95,6 +96,7 @@ class Rails:
         a, b = np.array([(a, b) for a, m in s.near.items() for b in m]).T; deg = np.bincount(a, minlength=N)
         for _ in range(160):  # about 40 m each way
             if len(pn): Y[pn] = pv
+            Y[known] = m[known, 0]
             Y = Y * .5 + .5 * np.bincount(a, Y[b], N) / np.maximum(deg, 1)
         if len(pn): Y[pn] = pv
         for g in bores: Y[g.on] = g.to
@@ -125,11 +127,15 @@ class Rails:
 
     def over_y(s, i): return max(float(s.Y[s.find(*p)]) for p in s.over[i])
 
-    def lay(s, at, bores=()):
+    def lay(s, at, roads, bores=()):
         """Heights above the finished ground, below it in a bore. at(x, z): the ground."""
         g = np.asarray(at(s.xy[:, 0], s.xy[:, 1]), float); h = s.Y - g; print(f"  {len(s.way)} tracks, {len(s.level)} level crossings, {sum(bool(v) for v in s.under.values())} bridges over streets, {len(s.over)} below; highest bank {h.max():.1f} m, buried {np.mean(h < -.5):.1%}")
         s.h = np.where(h < .03, 0, h)
-        for x, z, _ in s.level: s.h[s.find(x, z)] = 0
+        d = np.full(len(s.xy), 1e9)  # metres from the nearest street that crosses level: flush over all of it, and gently up from its edge
+        for x, z, i in s.level:
+            r = roads[i]; k = s.tree.query(Point(x, z), predicate="dwithin", distance=60); l = LineString(r["p"]); o = np.array([l.distance(Point(s.xy[n])) for n in k]) - r["hw"] - SIDE; d[k] = np.minimum(d[k], o)
+            if (up := float(s.h[k][(o < 0) & (np.hypot(*(s.xy[k] - (x, z)).T) < r["hw"] + 12)].max(initial=0))) > .1: print(f"  level crossing with its track {up:.2f} m above the street: {r['name']} at {x:.0f} {z:.0f}")
+        s.h = np.minimum(s.h, np.maximum(d, 0) * .04 + np.maximum(d - 10, 0) ** 2 * .02)
         for q in bores: s.h = q.track(s.xy, s.h, g)
 
     def crossings(s, roads):

@@ -34,7 +34,7 @@ the day before. The photos are from Wikimedia Commons and KartaView, with
 their year in the table, and are not in the repository. Google Street View
 was not used.
 
-**106 storefronts confirmed, 80% match on average, 62 of them 80% or more.**
+**107 storefronts confirmed, 80% match on average, 62 of them 80% or more.**
 
 ## Confirmed
 
@@ -116,6 +116,7 @@ was not used.
 | Geri Fashions | Dundas Street at Rectory | KartaView, 2018 | 78% | Only its upper half is in the photo; middle pier missing |
 | Lucky Cat | Richmond Street at King | Commons: Lucky Cat Chinese Home-Style Cuisine, 2026 | 78% | Round corner and rough stone foot missing |
 | Mexican House | Richmond Street at Albert | Commons: Richmond Row London 012, 2016 | 78% | Building only, a diner was in it; round corner missing |
+| Of Courts | Oxford Street East | KartaView, 2017 | 78% | Neighbours too tall and too colourful; ground floor half hidden on the photo |
 | Richmond Diamonds | Richmond Street | KartaView, 2017 | 78% | One awning in truth; hanging sign seen edge on |
 | Saffron Road | Richmond Street | KartaView, 2017 | 78% | Upper glass is one tall pane; photo from the side |
 | The Richmond Tavern | Richmond Street at King | Commons: The Richmond Tavern, 2026 | 78% | Rounded corner missing; lozenge over the painted name missing |
