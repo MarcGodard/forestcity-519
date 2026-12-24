@@ -1071,6 +1071,7 @@ static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
   const PropDef &d = PROPS[q.kind];
   const bool heavy = d.mass > 50;
   W.breakProp(pi);
+  if (gTown.outside(q.p) > 320) return;  // only its lines were left, see edge.h
   debris.prop(pi, vc * .85f + n * (-v * .35f) + vec3{0, clampf(v * .16f, .5f, 3.2f), 0}, at);
   gEvents.push(EV_PROP, at, v, pi, by);
   noiseAt(heavy ? SX_CRASH : SX_THUD, at, sat(v / 16) * (heavy ? .8f : .6f), heavy ? 1.25f : 1.15f);
@@ -1298,8 +1299,15 @@ static void aero(Shell &b, float G_, bool dead, float dt) {
   c.run[0] = fmodf(c.run[0] + (heli ? 33 : 71) * rot * dt, 1000 * TAU);
   const float V = len(c.v), pitch = asinf(clampf(b.X.y, -1, 1)), bank = asinf(clampf(-b.Z.y, -1, 1)), lean = alive ? c.in.lean : 0;
   float steer = alive ? c.in.steer : 0;
-  const float in = gTown.on ? -(heli ? 640.f : 520.f) : 350;  // a city pack ends in a sight of its own: he comes to see it first
-  if (alive && !ground && (c.p.x < MAP_X0 + in || c.p.x > MAP_X1 - in || c.p.z < MAP_Z0 + in || c.p.z > MAP_Z1 - in)) {  // there is no land beyond: round and back
+  bool away = c.p.x < MAP_X0 + 350 || c.p.x > MAP_X1 - 350 || c.p.z < MAP_Z0 + 350 || c.p.z > MAP_Z1 - 350;  // there is no land beyond: round and back
+  if (gTown.on) {  // a city pack ends in a sight of its own: he comes to see it first, and still gets round before the last line however fast he is
+    const float d = gTown.outside(c.p);
+    const vec3 n = d > 0 ? vec3{c.p.x - clampf(c.p.x, gTown.x0, gTown.x1), 0, c.p.z - clampf(c.p.z, gTown.z0, gTown.z1)} / d
+                         : std::min(c.p.x - gTown.x0, gTown.x1 - c.p.x) < std::min(c.p.z - gTown.z0, gTown.z1 - c.p.z) ? vec3{c.p.x * 2 > gTown.x0 + gTown.x1 ? 1.f : -1.f, 0, 0} : vec3{0, 0, c.p.z * 2 > gTown.z0 + gTown.z1 ? 1.f : -1.f};
+    const float to = d > 0 ? 870 - d : 870 + std::min({c.p.x - gTown.x0, gTown.x1 - c.p.x, c.p.z - gTown.z0, gTown.z1 - c.p.z}), h = len(flat(c.v)), o = dot(c.v, n);
+    away = heli ? to < 230 : o > 0 && to < h * h / (G_ * tanf(h < PLANE_STALL * .9f ? .3f : .85f)) * (1 - sqrtf(std::max(0.f, 1 - o * o / std::max(1.f, h * h)))) + o * 1.8f;
+  }
+  if (alive && !ground && away) {
     const float home = wrapPi(atan2f((MAP_Z0 + MAP_Z1) * .5f - c.p.z, (MAP_X0 + MAP_X1) * .5f - c.p.x) - atan2f(b.X.z, b.X.x));
     if (fabsf(home) > .5f) {
       steer = sgn(home);

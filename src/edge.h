@@ -147,7 +147,7 @@ struct Edge {
   struct Tree {
     vec3 p;
     float yaw, gone;
-    int kind;
+    int kind, prop;  // prop: which of its piece
   };
   struct Piece {
     int a, b;
@@ -157,8 +157,10 @@ struct Edge {
   std::vector<std::unique_ptr<Piece>> piece;
   GpuMesh bulb;
   bool told = false;  // he has been here before
-  void restore() {  // as World::restore()
+  bool there = false;  // at the last line: what he drove over on the way stands again when he comes back
+  void restore(vec3 p = {1e6f, 0, 1e6f}) {  // as World::restore(), but for what is near p
     for (size_t i = piece.size(); i-- > 0;) {
+      if (piece[i]->t.dist(p) < 450) continue;
       const Tile &t = piece[i]->t;
       bool any = false;
       for (int k = t.prop0; k < t.prop0 + t.nprop; k++) any |= W.props[k].broken;
@@ -306,8 +308,9 @@ struct Edge {
         }
       bool road;
       const vec3 at{x, gTown.lift(x, z) + gTown.verge(x, z, &road), z};
-      o.push_back({at, r.r(0, TAU), .06f + .86f * r.r(0, 1), kind});
-      k.solid(SOL_CYL, at, {PROPS[kind].r, 0, PROPS[kind].r}, 0, at.y - 1, at.y + 6, at.y + 6, SF_WOOD);
+      const float yaw = r.r(0, TAU);
+      o.push_back({at, yaw, .06f + .86f * r.r(0, 1), kind, (int)k.props.size()});
+      k.prop(kind, at, yaw);
     };
     if (r.chance(.55f)) {  // a row between two fields
       const bool along = r.chance(.5f);
@@ -352,6 +355,10 @@ struct Edge {
     if (!gTown.on) return;
     const float in = std::min({p.x - gTown.x0, gTown.x1 - p.x, p.z - gTown.z0, gTown.z1 - p.z});
     if (in > SEE && piece.empty()) return;
+    if (const float d = gTown.outside(p); d > 850 && !there)
+      there = true, restore(p);
+    else if (d < 600)
+      there = false;
     for (size_t i = 0; i < piece.size(); i++)
       if (piece[i]->t.dist(p) > SEE + 200) {
         W.drop(piece[i]->t);
@@ -409,6 +416,7 @@ struct Edge {
         }
       }
       for (auto &t : q->tree) {
+        if (const Prop &o = W.props[q->t.prop0 + t.prop]; o.broken && gTime >= o.brokenAt) continue;
         const float L = len(t.p - eye), d = gTown.outside(t.p);
         if (smooth(EdgeAt::GO0, EdgeAt::GO1, d) * e.k.x < t.gone) {
           if (L < 750) R.inst(&W.propMesh[t.kind], mAt(t.p, t.yaw), {1, 1, 1, -1});
@@ -441,7 +449,10 @@ struct Edge {
       const float d = gTown.outside(c.p);
       const bool his = c.id == hero.veh || c.driver == DR_NONE;
       if (his ? d <= 0 : d <= 0 && (c.driver != DR_COP || std::min({c.p.x - gTown.x0, gTown.x1 - c.p.x, c.p.z - gTown.z0, gTown.z1 - c.p.z}) > 90)) continue;
-      if (flies(c.kind) && !(c.contact[0] || c.contact[1] || c.contact[2] || c.contact[3])) continue;  // aero() turns them round
+      if (flies(c.kind) && !(c.contact[0] || c.contact[1] || c.contact[2] || c.contact[3])) {  // aero() turns them round; a helicopter also flies sideways and backwards
+        if (c.kind == VK_HELI) slow(c.p, c.v, EdgeAt::END - 25, 5);
+        continue;
+      }
       float most;
       slow(c.p, c.v, his ? EdgeAt::END - 4 : EdgeAt::LAW, his ? 4.5f : 6.5f, &most);
       const vec3 n{c.p.x - clampf(c.p.x, gTown.x0, gTown.x1), 0, c.p.z - clampf(c.p.z, gTown.z0, gTown.z1)};

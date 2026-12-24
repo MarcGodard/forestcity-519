@@ -127,6 +127,22 @@ inline void Traffic::survey() {
             }
       geo[i].ease = back ? .25f : std::min(1.f, (float)out.size() / std::max(1, same));
     }
+  if (gTown.on) {  // which lanes lead off the map and nowhere else, from their ends back
+    for (int i = 0; i < n; i++)
+      if (const Lane &l = gMap.lane[i]; !l.link && l.next.empty())
+        if (const vec3 &q = l.p.back(); std::min({q.x - gTown.x0, gTown.x1 - q.x, q.z - gTown.z0, gTown.z1 - q.z}) < 8) geo[i].out = l.len;
+    for (bool more = true; more;) {
+      more = false;
+      for (int i = 0; i < n; i++) {
+        const Lane &l = gMap.lane[i];
+        if (geo[i].out < INF || l.next.empty()) continue;
+        float far_ = 0;
+        for (int k : l.next)
+          if (!geo[k].shut) far_ = std::max(far_, geo[k].out);
+        if (far_ > 0 && far_ < 2000) geo[i].out = l.len + far_, more = true;
+      }
+    }
+  }
   for (int nd = 0; nd < (int)gMap.node.size(); nd++) {  // which paths across a junction come too close to each other, and where
     std::vector<int> ln;
     for (int a : gMap.node[nd].in)
@@ -669,6 +685,7 @@ inline void Traffic::coverage(vec3 c) {
     if (d > SIGHT + 20 || l.len < 16) continue;
     const bool sight = fabsf(cross(norm(flat(b - a)), flat(c - a)).y) < 24 || d < 100;
     float w = density(id) * (sight ? 1.f : .5f);
+    if (geo[id].out < INF) w *= smooth(60, 480, geo[id].out - l.len * .5f);
     act.push_back({id, w});
     sum += w * l.len;
   }
@@ -680,6 +697,7 @@ inline void Traffic::refill(vec3 c) {
   // jam: share of drivers who have been standing for long without a red light. The more it is, the fewer come and the sooner those out of sight leave, so that
   // a full junction clears again. Every lane has its own share, but lanes that a green light has just emptied would draw in more and more cars, so there is a
   // limit for all of them together too. A chase empties the streets: people hear it coming
+  if (tick % 60 == 0) leaving = (int)std::count_if(ag.begin(), ag.end(), [](const Agent &o) { return o.on && o.halt == H_LEAVE; });
   coverage(c);
   if (act.empty()) return;
   const float few = ease * (1 - .6f * sat(jam * 8 - .1f)) * (hero.heat > 2 ? .38f : hero.heat > 1 ? .55f : 1.f), soon = 1 + 2.5f * sat(jam * 8 - .1f);
@@ -693,7 +711,9 @@ inline void Traffic::refill(vec3 c) {
     float held = 0;
     for (int e = lo[q.lane]; e < hi[q.lane]; e++) held += ag[ord[e]].wait;
     if (held > 5 * n && n > 1) continue;
-    if (put(q.lane, r.r(4, L - 4), false)) {
+    const float s = r.r(4, L - 4);
+    if (const float left = geo[q.lane].out - s; (left < 480 && r.f() > smooth(60, 480, left)) || (left < 1200 && leaving > 3)) continue;  // enough of them stand there already
+    if (put(q.lane, s, false)) {
       sort();
       break;
     }
@@ -703,6 +723,7 @@ inline void Traffic::refill(vec3 c) {
   const float d = len(flat(a.p - c));
   const bool clean = a.car < 0 || (!cars.v[a.car].mission && !cars.v[a.car].stolen);
   if (!clean) return;
+  if (const float left = geo[a.plan[0]].out - a.s; left < (leaving > 3 ? 1200 : 480) && (leaving > 3 || a.halt == H_LEAVE || r.f() > smooth(60, 480, left)) && !seen(a.p, SIGHT)) return drop(a);
   const float w = a.wait * soon;
   jam += ((a.wait > 12) - jam) * .0015f;
   if (d > GONE || (d > (hero.heat > 1 ? 60 : 110) && ord.size() > all * 1.06f && !seen(a.p)) || (d > 120 && w > 10 && !seen(a.p)) ||
@@ -1055,6 +1076,7 @@ inline int Traffic::pick(const Agent &a, int id) {  // the way across the next j
     if (l.next.empty()) q *= .01f;
     q *= geo[out].ease;
     if (k.turn == 0 && gMap.road[l.road].kind != gMap.road[gMap.lane[id].road].kind) q *= .2f;
+    if (geo[out].out < 1200) q *= .15f;  // who can leaves by the last ramp before the road is closed
     if (geo[nx[i]].shut || geo[out].shut) q = 1e-9f;
     w[i] = q;
     sum += q;
@@ -1191,8 +1213,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
   const int lk = l.link ? now_ : a.plan[1];
   if (l.link) a.halted = -1;
   if (lk < 0) {
-    const vec3 &q = l.p.back();
-    if (gTown.on && std::min({q.x - gTown.x0, gTown.x1 - q.x, q.z - gTown.z0, gTown.z1 - q.z}) < 8) return 99;  // a one way road that leaves the map: on, and gone, or all that came before him stands there
+    if (geo[now_].out < INF && !seen(a.p, SIGHT)) return 99;  // a one way road that leaves the map: on, and gone
     return halt(end - nose - 1, v);
   }
   const float base = l.link ? -a.s : end, line = end - nose - a.off - (l.link ? 0 : geo[now_].early);
@@ -1549,6 +1570,10 @@ inline void Traffic::move(int i, float dt) {
   a.odo += a.v * dt;
   while (a.s > l->len) {  // on to the next piece of road
     if (a.plan[1] < 0) {
+      if (geo[a.plan[0]].out < INF && seen(a.p, SIGHT)) {
+        a.s = l->len, a.v = 0;
+        break;
+      }
       drop(a);
       return;
     }
@@ -1569,7 +1594,7 @@ inline void Traffic::move(int i, float dt) {
     if (a.haltLane == a.back[0]) a.halt = H_NONE, a.haltLane = -1, a.latT = 0;
   }
   if (a.halt != H_NONE && a.haltLane == a.plan[0]) {
-    if (a.haltS - a.s < 14) a.latT = a.haltLat;
+    if (a.haltS - a.s < (a.halt == H_LEAVE ? 60 : 14)) a.latT = a.haltLat;
     if (a.v < .05f && a.haltS - a.s < 1.2f && (a.haltT -= dt) <= 0) a.halt = H_NONE, a.haltLane = -1, a.latT = 0, a.sig = VL_LEFT, a.sigT = 2.5f;
   }
   float to = a.latT;
@@ -1746,6 +1771,19 @@ inline bool Traffic::change(int i, int to, float gain) {
 inline void Traffic::ponder(int i, float dt) {
   Agent &a = ag[i];
   const Lane &l = gMap.lane[a.plan[0]];
+  if (const float left = geo[a.plan[0]].out - a.s; left < 430 && !l.link && a.halt != H_LEAVE && seen(a.p, SIGHT)) {  // the road is closed ahead and somebody looks on: over to the nearer shoulder, one behind the other
+    const Road &rd = gMap.road[l.road];
+    const float mid_ = rd.fwd[l.idx], right = rd.hw + 1.1f - mid_, wide = mid_ < -.5f ? -(rd.hw + 1.1f + mid_) : right;
+    for (float s = a.s + std::max(14.f, a.v * a.v / 4 + 12); s < l.len - 9; s += 4) {
+      const vec3 at = gMap.at(a.plan[0], s);
+      bool ok = true;
+      for (auto &o : ag)
+        if (o.on && &o != &a && o.halt == H_LEAVE) ok &= len(gMap.at(o.haltLane, o.haltS) - at) > 15 || (o.haltLat > 0) != (wide > 0);
+      if (!ok) continue;
+      a.halt = H_LEAVE, a.haltLane = a.plan[0], a.haltS = s, a.haltT = 1e9f, a.haltLat = wide;
+      break;
+    }
+  }
   const bool car = VEH[a.kind].cls == VC_CAR, real = clock_ >= gTime - .001f;
   const float end = l.len - a.s, near = len(a.p - hero.p);
   if (!l.link && a.halt == H_NONE && end > 26 && a.panic <= 0 && a.way <= 0) {  // reasons to stop at the kerb
