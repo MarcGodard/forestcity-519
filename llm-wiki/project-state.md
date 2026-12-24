@@ -108,6 +108,9 @@ Re-check with `git fetch` before relying on these figures.
 
 ## The second city
 
+Far off: the owner wants London to be amazing before any other city is made, so no
+work goes into this until they say so.
+
 Decided by the owner on 2026-12-23: Pachuca, Hidalgo, Mexico. Not started; no
 date set. Known so far, from the code only:
 
