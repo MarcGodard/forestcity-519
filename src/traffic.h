@@ -1265,6 +1265,16 @@ inline void Traffic::parked(vec3 c) {
       stray.pop_back();
       continue;
     }
+    if (v.driver == DR_NONE && !v.stolen && !v.wrecked && t > (stray[i].soon ? 40 : 75) && len(v.p - hero.p) > 9 && hero.heat <= 0 && dot(v.v, v.v) < .1f && gMap.nearest(v.p, nullptr, {0, 0, 0}, true, 2.5f) >= 0) {
+      v.driver = DR_CIVIL;  // nobody came by to fetch it and it blocks a lane: whoever left it is back
+      if (adopt(v.id, true)) {
+        v.in = VehCtl();
+        stray[i] = stray.back();
+        stray.pop_back();
+        continue;
+      }
+      v.driver = DR_NONE;
+    }
     const bool own = v.stolen && !v.wrecked, many = stray.size() > (own ? 14u : v.wrecked ? 4u : 8u);
     if (v.driver <= DR_CIVIL &&
         ((own ? d > 260 && t > 90 : d > 110 && t > 6) || (many && (own ? d > 110 : d > 22) &&

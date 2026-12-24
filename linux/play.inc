@@ -46,7 +46,7 @@
 //   exits  what becomes of the traffic where a highway leaves the map (give a span)
 //   raze=r  brings down every building within r m that can fall
 //   chase  how close they are to him and to giving up, once a second (give a span)
-//   crooks=s  sends a getaway car with a cruiser behind it past him, s seconds after the last one is over, and tells what the two run into (give a span)
+//   crooks=s  sends a getaway car with a cruiser behind it past him, s seconds after the last one is over, and tells what the two run into (give a span); crooks=s,1 films them from behind
 //   law  counts police cars and officers (give a span)    medic  makes an ambulance of the van he drives and tells where others wait
 //   smooth  as pace, on a screen of 120 beats: the sharpness follows the card as in the window
 //   scale=k  draws pictures with that share of the points in either direction
@@ -934,6 +934,7 @@ struct Take {
       bool want[K_COUNT] = {};
       std::vector<const Cue *> marks;
       const Cue *from = nullptr;
+      const Vehicle *filmed = nullptr;
       for (Cue &c : cue) {
         if (t < c.a - 1e-4f || (c.done && t >= c.b)) continue;
         if (c.what == "cruise") {
@@ -1174,7 +1175,23 @@ struct Take {
             if (!a.on || len(flat(a.p - hero.p)) > 250) continue;
             if (a.wait > 90 && late[k] != a.gen) {
               late[k] = a.gen, stood++;
-              fprintf(stderr, "flow: %s stands since 90 s at %.0f %.0f, lane %d%s, why %c, foe %d\n", VEH[a.kind].name, a.p.x, a.p.z, a.plan[0], gMap.lane[a.plan[0]].link ? " link" : "", a.why ? a.why : '-', a.foe);
+              fprintf(stderr, "flow: t %.0f %s stands since 90 s at %.0f %.0f, lane %d%s, why %c, foe %d\n", t, VEH[a.kind].name, a.p.x, a.p.z, a.plan[0], gMap.lane[a.plan[0]].link ? " link" : "", a.why ? a.why : '-', a.foe);
+              if (const int w = a.foe - 2000; w >= 0 && w < NPC_ALL) {
+                if (w >= NPC_N) {
+                  const auto &o = police.a[w - NPC_N];
+                  fprintf(stderr, "flow: that is one of the police's people at %.1f %.1f, role %d, job %d, unit %d, out %d, sp %.1f\n", o.p.x, o.p.z, o.role, o.job, o.unit, o.out, o.sp);
+                } else
+                  fprintf(stderr, "flow: that is somebody on foot at %.1f %.1f, mode %d, act %d, sp %.1f, t %.0f\n", life.npc[w].p.x, life.npc[w].p.z, life.npc[w].mode, life.npc[w].act, life.npc[w].sp, life.npc[w].t);
+              }
+              if (a.foe >= 1000 && a.foe < 2000) {
+                const Vehicle &o = cars.v[a.foe - 1000];
+                int unit = -1, old = -1;
+                for (auto &q : police.u)
+                  if (q.on && q.car == o.id) unit = q.task;
+                for (auto &q : traffic.stray)
+                  if (q.car == o.id && q.gen == o.gen) old = (int)(gTime - q.t);
+                fprintf(stderr, "flow: that is a %s at %.0f %.0f, driver %d, mode %d, health %.2f, wrecked %d, mission %d, stolen %d, squad %d, left for %d s, seen %d\n", o.s().name, o.p.x, o.p.z, o.driver, o.mode, o.health, o.wrecked, o.mission, o.stolen, unit, old, traffic.seen(o.p));
+              }
             }
             if (a.st == Traffic::T_HIT && hit_[k] != a.gen) {  // and who is nearest to it
               hit_[k] = a.gen, hits++;
@@ -1341,8 +1358,9 @@ struct Take {
           };
           static Two was[Police::UNITS];
           static float next, run, far_, span;
+          static bool ran;
           static int n[2][3], runs;  // the cruiser, the fugitive: into what stands, into what drives, into anything else
-          if (i == (int)(c.a * 60)) memset(was, 0, sizeof was), memset(n, 0, sizeof n), next = t, runs = 0, run = far_ = span = 0;
+          if (i == (int)(c.a * 60)) memset(was, 0, sizeof was), memset(n, 0, sizeof n), next = t, ran = false, runs = 0, run = far_ = span = 0;
           bool on = false;
           for (int k = 0; k < Police::UNITS; k++) {
             const Squad &q = police.u[k];
@@ -1354,7 +1372,10 @@ struct Take {
             }
             on = true;
             const Vehicle &v = cars.v[q.car];
+            if (c.n[1] > 0 && (flees || !filmed)) filmed = &v;
             if (w.gen != v.gen) w = {t, 0, 0, -9, v.v, v.gen}, runs += flees;
+            if (flees && c.n[1] > 0 && i % 60 == 0) fprintf(stderr, "crooks: t %.0f fugitive %.1f m/s, may %.1f, swerves %.1f, is at %.1f, jams %d, back %.1f, wheel %.2f, at %.0f %.0f\n", t, len(v.v), q.pilot.hold, q.pilot.swerve, q.pilot.off, q.pilot.jams, q.pilot.back, v.in.steer, v.p.x, v.p.z);
+            if (after && c.n[1] > 0 && i % 60 == 0) fprintf(stderr, "crooks: t %.0f cruiser %.1f m/s, %.0f m behind, may %.1f, swerves %.1f, is at %.1f, jams %d, back %.1f\n", t, len(v.v), len(cars.v[q.foe].p - v.p), q.pilot.hold, q.pilot.swerve, q.pilot.off, q.pilot.jams, q.pilot.back);
             if (flees) run += len(v.v) / 60, span += 1 / 60.f;
             if (len(flat(v.v - w.v)) > 1.2f && t - w.hitT > 1) {
               float bd = 1.2f;
@@ -1374,6 +1395,8 @@ struct Take {
             w.v = v.v;
           }
           if (on) next = t + std::max(1.f, c.n[0]);
+          if (ran && !on) fprintf(stderr, "crooks: t %.1f it is over\n", t);
+          ran = on;
           if (!on && t > next && i % 30 == 0) police.crooks();
           if (i % 3600 == 0 || t + .05f > c.b) fprintf(stderr, "crooks t %.0f: %d chases of %.0f s and %.0f m each; cruiser into %d standing, %d driving, %d other; fugitive into %d standing, %d driving, %d other\n", t, runs, span / std::max(1, runs), run / std::max(1, runs), n[0][0], n[0][1], n[0][2], n[1][0], n[1][1], n[1][2]);
         } else if (c.what == "chase") {
@@ -1490,6 +1513,16 @@ struct Take {
         const vec3 f = hero.veh >= 0 ? norm(flat(cars.v[hero.veh].fwd())) : yawDir(hero.yaw);
         v = View();
         v.at = hero.p + vec3{0, .5f, 0}, v.eye = hero.p + f * from->n[0] + vec3{-f.z, 0, f.x} * from->n[1] + vec3{0, from->n[2], 0};
+      }
+      if (filmed) {
+        static vec3 at, eye;
+        static const Vehicle *who = nullptr;
+        const vec3 f = norm(flat(filmed->fwd())), p = filmed->p, e = p - f * 13.f + vec3{0, 6.5f, 0};
+        if (who != filmed || len(p - at) > 60) who = filmed, at = p, eye = e;
+        at += (p + f * 5.f - at) * .12f, eye += (e - eye) * .035f;
+        if (const vec3 d = flat(eye - p); len(d) > 17) eye = p + d * (17 / len(d)) + vec3{0, eye.y - p.y, 0};
+        v = View();
+        v.at = at, v.eye = eye;
       }
       if (paced) {
         const double t1 = now();

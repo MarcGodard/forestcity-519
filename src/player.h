@@ -3942,8 +3942,8 @@ void Police::drive(int i, float dt) {
     return;
   }
   if (m.task == Squad::CROOK) {
-    m.still = v < 1.5f ? m.still + dt : 0;
-    if (m.still > 7 || (m.t > 40 && m.still > 1)) {
+    m.still = v < 3 ? m.still + dt : std::max(0.f, m.still - dt);
+    if (m.still > 6 || m.pilot.jams > 2 || (m.t > 40 && m.still > 1)) {  // hemmed in: he runs for it
       getOut(i);
       m.on = false;
       c.mission = false;
@@ -3990,7 +3990,7 @@ void Police::drive(int i, float dt) {
     m.pilot.way = Pilot::BEHIND;
     m.pilot.prey = m.foe;
     m.pilot.care = Pilot::MINDS;
-    c.in = m.pilot.drive(c, f.p, f.v, 27, true, dt);
+    c.in = m.pilot.drive(c, f.p, f.v, 32, true, dt);
     return;
   }
 
