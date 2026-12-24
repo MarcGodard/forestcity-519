@@ -511,7 +511,7 @@ def areas(c):
 
 def driveways(B, roads, A, plan={}):
     """A strip from the street to each house: before its garage where the wall has one, else past its side."""
-    rt = STRtree([LineString(r["p"]) for r in roads]); bt = STRtree([b[0] for b in B]); paths = STRtree([l for l, _ in A["service"]]); n = 0; o = []
+    rt = STRtree([LineString(r["p"]) for r in roads]); bt = STRtree([b[0] for b in B]); paths = STRtree([l for l, _ in A["service"]]); n = 0; o = []; why = Counter()
     for i, b in enumerate(B):
         if b[1] & 63 != HOUSE or b[10]: continue
         P = b[0].exterior.coords; e = b[6]
@@ -530,12 +530,12 @@ def driveways(B, roads, A, plan={}):
                 if roads[k]["rank"] < 3 or roads[k]["bridge"] or roads[k]["tunnel"]: best = None; break
                 p = ray.intersection(LineString(roads[k]["p"])).representative_point(); d = math.dist(at, (p.x, p.y))
                 if best is None or d < best[0]: best = (d, roads[k]["hw"])
-            if best is None or not 4 < best[0] - best[1] < (32 if known else 26): continue
+            if best is None or not 4 < best[0] - best[1] < (32 if known else 26): why["no street before it" if best is None else "too near or far"] += 1; continue
             l = LineString([at + out * back, at + out * (best[0] - best[1] + .5)]); strip = l.buffer(half + .1, cap_style=2)
             if known: strip = strip.buffer(-.55)  # as mapped, two of them may share a strip and run along a wall
-            if any(j != i for j in bt.query(strip, predicate="intersects")) or len(paths.query(strip, predicate="intersects")): continue
+            if any(j != i for j in bt.query(strip, predicate="intersects")) or len(paths.query(strip, predicate="intersects")): why["a house or a lane in the way"] += 1; continue
             o.append((l, half)); n += 1; break
-    A["service"] += o; print(f"  {n} driveways")
+    A["service"] += o; print(f"  {n} driveways; tries that failed:", dict(why))
 
 
 # ---- buildings ----

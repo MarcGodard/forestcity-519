@@ -177,12 +177,12 @@ class Known:
         o_ = []
         for f, g in zip(t, t[1:]):
             c, n = (f + g) / 2, g - f
-            if not 2.2 < n < 7.6: continue
+            if not 1.9 < n < 7.6: continue
             on = x0 + .7 < c < x1 - .7
             if not on:  # beside it. Wide enough for two and it is the neighbour's as well: his half
                 if not x0 - 6 < c < x1 + 6: continue
                 if n > 4.6: c = (f + 1.5) if c > x1 else (g - 1.5); n = 2.8
-                if not (x0 - 3.4 < c < x0 - .6 or x1 + .6 < c < x1 + 3.4): continue
+                if not (x0 - 4 < c < x0 - .6 or x1 + .6 < c < x1 + 4): continue
             o_.append((not on, abs(n - 3.5) if not on else -n, c, n))
         return min(o_)[2:] if o_ else None
 
