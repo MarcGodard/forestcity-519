@@ -1383,7 +1383,7 @@ inline int Traffic::beside(const Agent &a, float lat, float slack) const {
   for (int i : cand) {
     const Ob &o = ob[i];
     const vec3 d = o.p - a.p;
-    if (fabsf(d.y) > 2.5f) continue;
+    if (fabsf(d.y) > 2.5f || (slack < 0 && o.who >= 1000 && o.who < 2000 && cars.v[o.who - 1000].driver == DR_NONE)) continue;  // where his lane ends nobody waits for an empty car
     const float cx = fabsf(dot(o.f, a.dir)), cz = fabsf(dot(o.f, rt)), x = dot(d, a.dir), z = dot(d, rt);
     if (z > 0 && z - (o.hz * cx + o.hx * cz) < reach && fabsf(x) < nose + o.hx * cx + o.hz * cz) return o.who;
   }
@@ -1589,11 +1589,11 @@ inline float Traffic::junction(Agent &a, float &hold) {
         for (int i = lo[k]; i < hi[k]; i++)
           if (const Agent &x = ag[ord[i]]; x.v > .5f && x.plan[2] == c.o && x.gen != a.gen && !(x.foe >= 0 && x.foe < 1000 && &ag[x.foe] == &a))
             wait_ |= eta(gMap.lane[k].len - x.s + gMap.lane[from].len + c.b0, x.v, 1.5f) < std::max(eta(past, v, 2), past / geo[lk_].vmin) + 1;
-    if (before && !wait_ && geo[lk_].pr < 40 && a.wait < 2.5f && hard < 2.4f && lo[from] < hi[from]) {
+    if (before && !wait_ && a.wait < 2.5f && hard < 2.4f && lo[from] < hi[from]) {
       const Agent &x = ag[ord[hi[from] - 1]];
-      wait_ = x.wait > 5 && x.v < .5f && x.plan[1] == c.o && gMap.lane[from].len - x.s < 5;
+      wait_ = x.wait > (geo[lk_].pr < 40 ? 5 : 30) && x.v < .5f && x.plan[1] == c.o && gMap.lane[from].len - x.s < 5;
       if (wait_) whom = ord[hi[from] - 1];
-    }  // lets somebody in who has waited long enough
+    }  // lets somebody in who has waited long enough, longer beside a roundabout
     if (!wait_ && !(j_.signal && gMap.light(o.n0, o.phase, clock_) == SG_RED && !inBox(gMap.lane[from]))) {
       const float mine = geo[lk_].pr + std::min(a.wait, 7.f) * .5f + (geo[now_].tight ? 20 : 0), me = std::max(eta(past, v, 2), past / geo[lk_].vmin), len_ = gMap.lane[from].len;
       for (int i = hi[from] - 1; i >= lo[from]; i--) {
@@ -1648,8 +1648,11 @@ inline int Traffic::bump(const Agent &a) const {
     const vec3 w = o.p - a.p;
     if (o.who >= 2000 || o.who == 1000 + a.car || fabsf(w.y) > 2.5f || dot(w, now_) < 0) continue;
     const float was = std::max(.04f, deep(a.p, now_, sp.half.x, sp.half.z, o.p, o.f, o.hx, o.hz) + .01f);
-    for (int k = 0; k < 3; k++)
-      if (deep(p[k], f[k], sp.half.x, sp.half.z, o.p + o.v * (t * (k + 1) / 3), o.f, o.hx, o.hz) > was) return o.who;
+    const float go = len(o.v);
+    for (int k = 0; k < 3; k++) {  // he brakes as well: an oncoming car in a bend, or one that rolls up to its red light, does not come on for ever
+      const float u = std::min(t * (k + 1) / 3, go / 8);
+      if (deep(p[k], f[k], sp.half.x, sp.half.z, o.p + o.v * (u - 4 * u * u / std::max(go, .01f)), o.f, o.hx, o.hz) > was) return o.who;
+    }
   }
   return -1;
 }
@@ -1836,10 +1839,12 @@ inline void Traffic::think(int i) {
   // standing still: do not creep, and know why
   if (v < .02f && want < .25f) want = std::min(want, 0.f);
   if (v < .05f && gap < a.s0 + .8f && vl < .4f && fabsf(a.latT - a.lat) < .3f) want = std::min(want, 0.f);
-  const bool queue = foe >= 0 && foe < 1000 && gap < 12 && ag[foe].quiet > 0;
-  a.quiet = light || queue ? .6f : a.halt != H_NONE && a.haltLane == a.plan[0] && a.haltS - a.s < 1 ? .6f : a.quiet;
+  if (light || (a.halt != H_NONE && a.haltLane == a.plan[0] && a.haltS - a.s < 1))
+    a.quiet = 1;
+  else if (foe >= 0 && foe < 1000 && gap < 12)
+    a.quiet = std::max(a.quiet, ag[foe].quiet - .01f);  // a little less from car to car, or two who wait for each other would think for good it is the light
   a.foe = gap < 14 ? foe : -1;
-  if (const int o = bump(a); o >= 0) want = std::min(want, v > .1f ? -8.f : 0), a.foe = o, a.why = 'b';
+  if (const int o = bump(a); o >= 0) want = std::min(want, v > .1f ? -8.f : 0), a.foe = o, a.why = 'b', a.cd[0] = std::min(a.cd[0], 0.f);
   if (foot < 1 && gap > 1.5f) want = std::max(want, -8.5f * foot * foot);  // no more than the road gives
   a.want = want;
   gFoot = 1;
@@ -1847,15 +1852,15 @@ inline void Traffic::think(int i) {
 
 // Does everybody he waits for wait for him in the end? Then nobody would ever go. One of such a ring at a time tries to get out.
 inline bool Traffic::knotted(int i) const {
-  int q[12] = {i}, n = 1;
+  int q[64] = {i}, n = 1;
   bool ring = false;
   for (int k = 0; k < n; k++) {
     const Agent &a = ag[q[k]];
     if (a.squeeze > 0 && k) return false;
     for (int o : {a.foe, a.whom}) {
-      if (o < 0 || o >= 1000 || !ag[o].on || ag[o].v > .3f) continue;
+      if (o < 0 || o >= 1000 || !ag[o].on || ag[o].v > .3f || (o != i && ag[o].wait <= 1)) continue;
       ring |= o == i;
-      if (n < 12 && std::find(q, q + n, o) == q + n) q[n++] = o;
+      if (n < 64 && std::find(q, q + n, o) == q + n) q[n++] = o;
     }
   }
   return ring;

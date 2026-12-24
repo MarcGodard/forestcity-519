@@ -190,7 +190,7 @@ def rounds(roads, found):
         n = 2 if (wide[k] > 1 and W > 10.5 if seen else tag[k] == 2) else 1; W = W if seen else n * 3.7 + 4  # OpenStreetMap likes to count two where the city has painted one
         v = [(a + b) / 2 for a, b in v if not seen or abs(b - a - W) < 1.5]
         for i in M:
-            if find(roads[i]["n0"]) == k: o[i, "ring"] = n, W, float(np.clip(np.median(v), -3.5, 3.5)); o[roads[i]["n0"]] = o[roads[i]["n1"]] = n
+            if find(roads[i]["n0"]) == k: o[i, "ring"] = n, W, float(np.clip(np.median(v or [0]), -3.5, 3.5)); o[roads[i]["n0"]] = o[roads[i]["n1"]] = n
     return o
 
 

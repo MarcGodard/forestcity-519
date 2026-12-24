@@ -1115,8 +1115,8 @@ struct Take {
           static bool was[Traffic::AG];
           static uint32_t late[Traffic::AG], hit_[Traffic::AG];  // whom of them it has counted
           static int stood, hits;
-          static std::map<std::pair<uint32_t, uint32_t>, float> in;  // pairs of cars that have been inside each other, and how deep
-          if (i == (int)(c.a * 60)) in.clear(), sum = cars_ = still = hurt = km = 0, red = sign = over = stood = hits = 0, memset(was, 0, sizeof was), memset(late, 0, sizeof late), memset(hit_, 0, sizeof hit_);
+          static std::map<std::pair<uint32_t, uint32_t>, float> in, sight;  // pairs of cars that have been inside each other, and how deep; where he could see it
+          if (i == (int)(c.a * 60)) in.clear(), sight.clear(), sum = cars_ = still = hurt = km = 0, red = sign = over = stood = hits = 0, memset(was, 0, sizeof was), memset(late, 0, sizeof late), memset(hit_, 0, sizeof hit_);
           for (int k = 0; k < Traffic::AG; k++) {
             const auto &a = traffic.ag[k];
             if (!a.on || len(flat(a.p - hero.p)) > 250) continue;
@@ -1135,6 +1135,20 @@ struct Take {
               fprintf(stderr, "flow: t %.1f %s hit at %.0f %.0f, %.1f m/s, lane %d%s s %.0f lat %.1f to %.1f squeeze %.0f; nearest %s, %.1f m\n", t, VEH[a.kind].name, a.p.x, a.p.z, a.v, a.plan[0], gMap.lane[a.plan[0]].link ? " link" : "", a.s, a.lat, a.latT, a.squeeze, who.c_str(), bd);
             }
           }
+          static std::map<uint32_t, float> hard;  // who last stood on the brakes, with nothing within 10 m ahead of him
+          static int sudden;
+          if (i == (int)(c.a * 60)) hard.clear(), sudden = 0;
+          for (const auto &a : traffic.ag)
+            if (a.on && a.st == Traffic::T_DRIVE && a.car >= 0 && a.want < -7.5f && a.v > 2 && len(flat(a.p - hero.p)) < 250) {
+              bool free = true;
+              for (const auto &o : traffic.ob) {
+                const vec3 d = o.p - a.p;
+                const float x = dot(d, a.dir), z = fabsf(dot(d, vec3{-a.dir.z, 0, a.dir.x}));
+                if (o.who != 1000 + a.car && (o.who >= 1000 || &traffic.ag[o.who] != &a) && x > 0 && x < 10 + VEH[a.kind].half.x + o.hx && z < VEH[a.kind].half.z + std::max(o.hx * fabsf(dot(o.f, vec3{-a.dir.z, 0, a.dir.x})), o.hz) + .3f) free = false;
+              }
+              float &w = hard[a.gen];
+              if (free && (w == 0 || t - w > 1)) sudden++, w = t, fprintf(stderr, "flow: t %.1f %s brakes hard for nothing at %.0f %.0f, %.1f m/s, lane %d%s s %.0f/%.0f, why %c, foe %d\n", t, VEH[a.kind].name, a.p.x, a.p.z, a.v, a.plan[0], gMap.lane[a.plan[0]].link ? " link" : "", a.s, gMap.lane[a.plan[0]].len, a.why ? a.why : '-', a.foe);
+            }
           for (int k = 0; k < Traffic::AG; k++)
             for (int e = k + 1; e < Traffic::AG; e++) {
               const auto &a = traffic.ag[k], &b = traffic.ag[e];
@@ -1150,6 +1164,11 @@ struct Take {
               float &was_ = in[{a.gen, b.gen}];
               if (was_ == 0) fprintf(stderr, "flow: t %.1f %s and %s in each other at %.0f %.0f, %.1f and %.1f m/s, lanes %d%s %d%s, squeeze %.0f %.0f, lat %.1f %.1f\n", t, VEH[a.kind].name, VEH[b.kind].name, a.p.x, a.p.z, a.v, b.v, a.plan[0], gMap.lane[a.plan[0]].link ? " link" : "", b.plan[0], gMap.lane[b.plan[0]].link ? " link" : "", a.squeeze, b.squeeze, a.lat, b.lat);
               was_ = std::max(was_, deep);
+              if (deep > .4f && a.car >= 0 && b.car >= 0 && traffic.seen(a.p, 150)) {
+                float &d_ = sight[{a.gen, b.gen}];
+                if (d_ == 0) fprintf(stderr, "flow: t %.1f he sees %s and %s %.2f m deep in each other at %.0f %.0f, %.0f m from him, %.1f and %.1f m/s, lanes %d%s %d%s\n", t, VEH[a.kind].name, VEH[b.kind].name, deep, a.p.x, a.p.z, len(a.p - hero.p), a.v, b.v, a.plan[0], gMap.lane[a.plan[0]].link ? " link" : "", b.plan[0], gMap.lane[b.plan[0]].link ? " link" : "");
+                d_ = deep;
+              }
             }
           for (int k = 0; k < Traffic::AG; k++) {
             const auto &a = traffic.ag[k];
@@ -1171,7 +1190,7 @@ struct Take {
             for (auto &a : traffic.ag)
               if (a.on && len(flat(a.p - hero.p)) < 250) n_++, v += a.st == Traffic::T_DRIVE ? a.v : 0, slow += a.wait > 15, hit += a.st == Traffic::T_HIT;
             sum++, cars_ += n_, still += slow, hurt += hit, km += v;
-            if (i % 600 == 0 || t + .5f > c.b) fprintf(stderr, "flow t %.0f: %d cars, %.1f m/s, %d held up over 15 s, %d hit; so far %.1f cars at %.2f m/s, held %.2f, hit %.2f; over the line %d, at red %d, past a stop sign %d, stood over 90 s %d, knocked off their lane %d, in each other %zu, over .4 m %d\n", t, n_, v / std::max(1, n_), slow, hit, cars_ / sum, km / std::max(1., cars_), still / sum, hurt / sum, over, red, sign, stood, hits, in.size(), (int)std::count_if(in.begin(), in.end(), [](auto &q) { return q.second > .4f; }));
+            if (i % 600 == 0 || t + .5f > c.b) fprintf(stderr, "flow t %.0f: %d cars, %.1f m/s, %d held up over 15 s, %d hit; so far %.1f cars at %.2f m/s, held %.2f, hit %.2f; over the line %d, at red %d, past a stop sign %d, stood over 90 s %d, knocked off their lane %d, in each other %zu, over .4 m %d, that he could see %zu, braked hard for nothing %d\n", t, n_, v / std::max(1, n_), slow, hit, cars_ / sum, km / std::max(1., cars_), still / sum, hurt / sum, over, red, sign, stood, hits, in.size(), (int)std::count_if(in.begin(), in.end(), [](auto &q) { return q.second > .4f; }), sight.size(), sudden);
           }
         } else if (c.what == "turns") {
           static struct Seen {
