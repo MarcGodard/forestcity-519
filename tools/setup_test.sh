@@ -18,5 +18,6 @@ for v in 1 2; do
   echo x > $D/cities/only-0.$v.city; [ $v = 1 ] || echo new > $D/new-in-0.2.txt
   makensis -V2 -DVERSION=0.$v -DFOUR=0.$v.0.0 -DFROM="$PWD/$D" -DOUT="$PWD/$O/setup$v.exe" -DSIZE=30000 windows/setup.nsi
 done
+makensis -V2 -DVERSION=0.3 -DFOUR=0.3.0.0 -DFROM="$PWD/$D" -DOUT="$PWD/$O/setup-big.exe" -DSIZE=2000000000 windows/setup.nsi  # more than any disk here has room for
 (cd $O/2 && zip -qr ../Forest-City-Windows.zip Forest-City-Windows)
 rm -r $O/o; ls -la $O

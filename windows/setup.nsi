@@ -1,11 +1,12 @@
 ; Forest-City-Setup.exe: into the player's own folders, without admin rights, so that the game can update itself there. Made by scripts/package-windows.sh:
 ;   makensis -DVERSION=0.2 -DFOUR=0.2.0.0 -DFROM=<folder of the package> -DOUT=<file> -DSIZE=<KB> windows/setup.nsi
 ; The folder is fixed: it is ours alone, so the uninstaller may empty it, whatever updates have put there. Old one runs over it, too.
-; Silent: Forest-City-Setup.exe /S [/DESKTOP], Uninstall.exe /S. Ends with 2 when the game runs, 3 when a newer one is there, 4 when it does not fit this Windows.
+; Silent: Forest-City-Setup.exe /S [/DESKTOP], Uninstall.exe /S. Ends with 2 when the game runs, 3 when a newer one is there, 4 when it does not fit this Windows, 5 without room.
 Unicode true
 ManifestDPIAware true
 ManifestSupportedOS all
 RequestExecutionLevel user
+AllowSkipFiles off
 SetCompressor /SOLID lzma
 !include MUI2.nsh
 !include LogicLib.nsh
@@ -17,6 +18,7 @@ SetCompressor /SOLID lzma
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Forest City"
 Name "${NAME}"
 OutFile "${OUT}"
+SpaceTexts none
 BrandingText "forestcity519.ca"
 VIProductVersion "${FOUR}"
 VIAddVersionKey ProductName "${NAME}"
@@ -43,7 +45,11 @@ VIAddVersionKey LegalCopyright "MIT licence"
 !define MUI_FINISHPAGE_SHOWREADME_FUNCTION desktop
 !define MUI_FINISHPAGE_NOREBOOTSUPPORT
 !insertmacro MUI_PAGE_FINISH
-!insertmacro MUI_UNPAGE_CONFIRM
+!define MUI_PAGE_HEADER_TEXT "Remove Forest City"
+!define MUI_PAGE_HEADER_SUBTEXT "Your saved game stays, unless you tick it."
+!define MUI_COMPONENTSPAGE_TEXT_TOP "The game is removed from this computer. Tick the second line only if your saved game should go, too."
+!define MUI_COMPONENTSPAGE_TEXT_COMPLIST "What to remove:"
+!define MUI_COMPONENTSPAGE_SMALLDESC
 !insertmacro MUI_UNPAGE_COMPONENTS
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE English
@@ -105,21 +111,19 @@ FunctionEnd
 
 Section
   Call closed  ; it may have been started while the first page stood there
+  ${GetRoot} $INSTDIR $0
+  ${DriveSpace} "$0\" "/D=F /S=M" $1
+  IntOp $2 ${SIZE} / 1024
+  IntOp $2 $2 + 50
+  ${If} $1 < $2
+    MessageBox MB_OK|MB_ICONSTOP "There is not enough room on this computer. Forest City needs $2 MB, and $1 MB are free. Nothing has changed." /SD IDOK
+    SetErrorLevel 5
+    Quit
+  ${EndIf}
   SetOutPath $INSTDIR
   SetOverwrite on
-  RMDir /r "$INSTDIR\.update"  ; an update that was cut off
-  RMDir /r "$INSTDIR\ads"
-  RMDir /r "$INSTDIR\cities"
-  RMDir /r "$INSTDIR\linux"
-  File /r "${FROM}\*"
+  ; First what removes it again, should the rest be cut off
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateShortCut "$SMPROGRAMS\Forest City.lnk" "$INSTDIR\ForestCity.exe"
-  ${GetParameters} $0
-  ClearErrors
-  ${GetOptions} $0 "/DESKTOP" $1
-  ${IfNot} ${Errors}
-    Call desktop
-  ${EndIf}
   ; The game keeps DisplayVersion right after an update (winListed in posix.cpp), by InstallLocation
   WriteRegStr HKCU "${KEY}" DisplayName "${NAME}"
   WriteRegStr HKCU "${KEY}" DisplayVersion "${VERSION}"
@@ -132,6 +136,18 @@ Section
   WriteRegDWORD HKCU "${KEY}" EstimatedSize ${SIZE}
   WriteRegDWORD HKCU "${KEY}" NoModify 1
   WriteRegDWORD HKCU "${KEY}" NoRepair 1
+  RMDir /r "$INSTDIR\.update"  ; an update that was cut off
+  RMDir /r "$INSTDIR\ads"
+  RMDir /r "$INSTDIR\cities"
+  RMDir /r "$INSTDIR\linux"
+  File /r "${FROM}\*"
+  CreateShortCut "$SMPROGRAMS\Forest City.lnk" "$INSTDIR\ForestCity.exe"
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/DESKTOP" $1
+  ${IfNot} ${Errors}
+    Call desktop
+  ${EndIf}
 SectionEnd
 
 Function play
@@ -150,6 +166,7 @@ Function un.onInit
 FunctionEnd
 Section "un.Forest City" GAME
   SectionIn RO
+  Call un.closed  ; it may have been started since
   SetOutPath $TEMP
   Delete "$SMPROGRAMS\Forest City.lnk"
   Delete "$DESKTOP\Forest City.lnk"

@@ -56,6 +56,7 @@ def play(**env):
     return open(LOG).read().split("\n")[:-2]
 
 os.makedirs(os.path.dirname(SAVE)); open(SAVE, "w").write("mine")
+r = go(f"{M}/setup-big.exe", "/S"); ok("without room it says so and leaves nothing", r.returncode == 5 and not os.path.exists(AT) and listed() is None, r.returncode)
 r = go(f"{M}/setup1.exe", "/S")
 ok("silent install", r.returncode == 0 and holds("0.1") and os.path.exists(MENU) and not os.path.exists(ICON) and listed() == "0.1", (r.returncode, listed(), MENU))
 print("note: Apps shows", [listed(n) for n in ("DisplayName", "DisplayVersion", "Publisher", "UninstallString")])

@@ -26,14 +26,14 @@ for i, t in enumerate(("FOREST", "CITY")): d.text((123 * S, (262 + i * 52) * S),
 d.text((123 * S, 358 * S), "LONDON, ONTARIO", WHITE, font("BarlowCondensed-Bold", 19 * S), "mm")
 im.resize((246, 471), Image.LANCZOS).quantize(128, dither=Image.Dither.NONE).save("windows/setup.bmp")
 
-W, H = 720, 520
+W, H = 720, 540
 im = slope(W * S, H * S, (0xF6, 0xFA, 0xF7), (0xD3, 0xE3, 0xDB)); d = ImageDraw.Draw(im)
 def text(x, y, t, s, f="BarlowCondensed-Bold", c=FOREST, a="lm"): d.text((x * S, y * S), t, c, font(f, s * S), a)
 text(W / 2, 32, "FOREST CITY", 34, "BarlowCondensed-ExtraBold", a="mm")
 d.line([(305 * S, 150 * S), (390 * S, 150 * S)], FOREST, 7 * S); d.polygon([(388 * S, 134 * S), (412 * S, 150 * S), (388 * S, 166 * S)], FOREST)
 STEPS = (("1", "Drag Forest City onto Applications."),
          ("2", "Open it there. The Mac says no, because the game is not signed: click Done."),
-         ("3", "In System Settings, Privacy & Security, scroll down and click Open Anyway."))
+         ("3", "In System Settings, Privacy & Security, scroll down: Open Anyway, twice."))
 for i, (n, t) in enumerate(STEPS):
     y = 262 + i * 34
     d.ellipse(((36) * S, (y - 13) * S, (62) * S, (y + 13) * S), FOREST); text(49, y, n, 19, c=WHITE, a="mm"); text(74, y, t, 20)

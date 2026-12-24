@@ -8,7 +8,8 @@ START
 2. Open Applications and double-click Forest City. The Mac refuses, because
    the game is not signed yet. Click Done (not "Move to Trash").
 3. Open System Settings, then Privacy & Security, and scroll down to
-   Security. Click "Open Anyway" and type your password if it asks.
+   Security. Click "Open Anyway". In the window that comes click
+   "Open Anyway" (or "Open") once more, and type your password.
    The button is there for about an hour after step 2.
 4. From then on a double-click is enough. You can eject the disk image.
 

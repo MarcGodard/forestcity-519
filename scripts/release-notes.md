@@ -8,7 +8,7 @@ Test version. The game is not signed yet, so Windows and Mac ask once before the
 
 **Windows:** double-click the file. If a blue box says "Windows protected your PC", click **More info**, then **Run anyway**. Click Install.
 
-**Mac:** open the file and drag Forest City onto Applications. Open it there; the Mac refuses, click **Done**. Then System Settings, **Privacy & Security**, scroll down, **Open Anyway**. On macOS 14 and older hold Control, click the game in Applications, choose **Open**, then **Open** again.
+**Mac:** open the file and drag Forest City onto Applications. Open it there; the Mac refuses, click **Done**. Then System Settings, **Privacy & Security**, scroll down, **Open Anyway**, and **Open Anyway** once more in the window that comes. On macOS 14 and older hold Control, click the game in Applications, choose **Open**, then **Open** again.
 
 **Linux:** unpack the folder and start `forest-city` in it.
 
