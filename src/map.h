@@ -547,6 +547,7 @@ struct Lane {
   float len = 0, spd = 12;
   int road = -1, idx = 0, n0 = -1, n1 = -1, phase = 0, left = -1, right = -1, turn = 0;
   bool link = false;
+  bool against = false;  // runs against the points of its road
   std::vector<int> next;
 };  // link: a path across a junction. turn: -1 left, 0 straight, 1 right, 2 U
 struct Junction {
@@ -704,6 +705,7 @@ struct RoadMap {
         Lane l;
         l.road = id;
         l.idx = (int)k2;
+        l.against = s;
         l.n0 = na;
         l.n1 = nb;
         l.spd = spd;
@@ -914,7 +916,7 @@ struct RoadMap {
         int na = (int)(lane[a].right < 0), nl = (int)(lane[a].left < 0);
         // in a city pack: the road this one runs on into, and which of its lanes he comes to
         const TownRoad *tr = gTown.on ? &gTown.road[lane[a].road] : nullptr;
-        const int side = tr && dot(flat(lane[a].p.back() - lane[a].p[0]), flat(tr->p.back() - tr->p[0])) < 0 ? 1 : 0, i = lane[a].idx;
+        const int side = lane[a].against, i = lane[a].idx;
         const int on = tr && tr->line ? tr->line->next[side] : -1, shift = on >= 0 ? tr->line->shift[side] : 0;
         bool turnsLeft = false, turnsRight = false;
         for (int b : node[nd].out) {
