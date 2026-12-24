@@ -540,6 +540,7 @@ struct Kit {
 #include "kit_fronts.inc"
 #include "kit_shops.inc"
 #include "kit_ground.inc"
+#include "kit_parts.inc"
 #include "kit_wreck.inc"
 #include "kit_homes.inc"
 #include "kit_odd.inc"

@@ -6,7 +6,9 @@
 
 static const char *F_COND = "HelveticaNeue-CondensedBlack", *F_HELV = "Helvetica-Bold", *F_MARK = "MarkerFelt-Wide", *F_IMPACT = "Impact",
                   *F_FUTURA = "Futura-CondensedExtraBold", *F_COPPER = "Copperplate-Bold", *F_BRUSH = "BrushScriptMT", *F_ROCK = "Rockwell-Bold",
-                  *F_CHALK = "Chalkduster", *F_VCR = "Menlo-Bold";
+                  *F_CHALK = "Chalkduster", *F_VCR = "Menlo-Bold",
+                  *F_SCRIPT = "SnellRoundhand-Black", *F_COMIC = "ChalkboardSE-Bold", *F_ROUND = "ArialRoundedMTBold", *F_GEO = "Avenir-Heavy", *F_THIN = "Avenir-Light",
+                  *F_BOOK = "Baskerville-SemiBold", *F_STENCIL = "Phosphate-Solid", *F_UNCIAL = "Luminari-Regular", *F_FAT = "Didot-Bold";
 
 static std::unordered_map<std::string, std::string> gWords;  // New York's words -> those of the town that is loaded (town_words.h); empty in New York
 static const char *here(const char *s) {

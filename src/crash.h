@@ -1532,7 +1532,7 @@ static void driveCar(Shell &b, float dt) {
     bool front = w < 2;
     float st = (front ? c.steer : 0) + c.toe[w], cs = cosf(st), sn = sinf(st);
     vec3 u = norm(projPlane(X * cs + Z * sn, n)), r = cross(u, n);
-    if (snow) lie[w] = Snow::at(gp.x, gp.z, g[w].surf, surfaceGrip(g[w].surf), g[w].id >= 0, m), slick += lie[w].grip;
+    if (snow) lie[w] = Snow::at(gp.x, gp.z, g[w].surf, surfaceGrip(g[w].surf), g[w].id >= 0, m, gp.y), slick += lie[w].grip;
     float vx = dot(vc, u), vy = dot(vc, r), hold = N0[w] / G_ / dt, over = N[w] / N0[w],
           mu = s.grip * (front ? f.front : f.rear) * (snow ? lie[w].grip * (real ? .96f : 1.f) : surfaceGrip(g[w].surf) * wet * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .70f : .96f : 1.f)) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
           F = mu * N[w];
@@ -2362,7 +2362,7 @@ static WheelHit wheelProbe(vec3 hub, vec3 f, float R) {  // a wheel is round, so
 }
 static float bikeGrip(int surf, vec3 p, bool on) {
   float k = surf == SF_GRASS ? .62f : surf == SF_DIRT ? .72f : surf == SF_METAL ? .85f : surf == SF_ICE ? .2f : 1.f;
-  if (Snow::lies()) return std::max(.2f, Snow::at(p.x, p.z, surf, k, on, 300).grip);
+  if (Snow::lies()) return std::max(.2f, Snow::at(p.x, p.z, surf, k, on, 300, p.y).grip);
   return k * (1 - .28f * gEnv.wet * (surf == SF_WOOD ? 1.3f : 1));
 }
 static bool bikeNear(const Vehicle &c) { return len(c.p - hero.p) < 70; }  // close enough to hear and to see smoke

@@ -50,7 +50,7 @@ struct Crossings {
       if (t.bridge) continue;
       for (size_t i = 1; i < t.p.size(); i++) {
         const vec3 a = t.p[i - 1], e = t.p[i] - a;
-        if (a.y > .3f || a.x < gTown.x0 || a.z < gTown.z0 || a.x >= gTown.x1 || a.z >= gTown.z1) continue;
+        if (a.y > .3f || a.y < -.3f || a.x < gTown.x0 || a.z < gTown.z0 || a.x >= gTown.x1 || a.z >= gTown.z1) continue;
         for (int id : gTown.roadsIn[(size_t)gTown.iz(a.z) * gTown.nx + gTown.ix(a.x)]) {
           const TownRoad &r = gTown.road[id];
           for (size_t k = 1; k < r.p.size(); k++) {

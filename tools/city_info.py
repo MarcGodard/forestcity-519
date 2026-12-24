@@ -8,12 +8,12 @@ def st():
 def g(fmt):
     global p
     r = struct.unpack_from("<" + fmt, h, p); p += struct.calcsize("<" + fmt); return r
-print(st(), "|", st(), "|", st()); st()
+print(st(), "|", st(), "|", st()); p += 4 + struct.unpack_from("<I", h, p)[0]
 L = [st() for _ in range(g("H")[0])]; T = [g("Hfffff") for _ in range(g("H")[0])]; print(len(L) - 1, "looks,", len(T), "things standing free")
 la, lo, x0, z0, nx, nz, sx, sz = g("ddffIIff"); print(f"{nx * .256:.1f} x {nz * .256:.1f} km, start {sx:.0f} {sz:.0f}")
 S = [st() for _ in range(g("I")[0])]
 N = g("I")[0]; p += 21 * N; R = g("I")[0]
-for _ in range(R): p += 6 + 16; k = g("H")[0]; p += 12 * k
+for _ in range(R): p += 6 + 20; k = g("H")[0]; p += 12 * k
 print(N, "junctions,", R, "roads")
 for _ in range(g("I")[0]): a, x, y = g("Hff")
 K = "- fuel hospital police school fire skate stop shelter pole".split()
