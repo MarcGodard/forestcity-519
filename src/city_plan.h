@@ -672,6 +672,8 @@ struct Chart {
   };
   std::vector<Row> rows;  // of the legend as drawn last
   float rowX = 1e9f;
+  int row0 = 0;       // the row on which the button went down
+  bool held = false;
   int rowAt(vec2 c) const {  // the icon of the row under the cursor, 0 none, -1 the legend beside a row
     if (c.x < rowX || rows.empty() || c.y > rows.back().y + 12) return 0;
     for (auto &r : rows)
@@ -892,7 +894,10 @@ struct Chart {
       look = look + mv * (dt * 620 / mag);
     }
     const int row = rowAt(cur);
-    if (press && !drag && !row) {
+    const bool begins = (press || click) && !held;  // both when it went down and up between two pictures
+    if (begins) row0 = row, moved = false;
+    held = press;
+    if (press && !drag && begins && !row) {
       drag = true;
       moved = false;
       grabAt = cur;
@@ -906,11 +911,11 @@ struct Chart {
     float hx = ink.W * .5f / mag, hz = ink.H * .5f / mag, x0 = MAP_X0 - 130, x1 = MAP_X1 + 130, z0 = MAP_Z0 - 30, z1 = MAP_Z1 + 30;
     look.x = x1 - x0 < 2 * hx ? (x0 + x1) * .5f : clampf(look.x, x0 + hx, x1 - hx);
     look.y = z1 - z0 < 2 * hz ? (z0 + z1) * .5f : clampf(look.y, z0 + hz, z1 - hz);
-    if (row > 0 && (click || ok)) {
+    if (row > 0 && ((click && row0 == row) || ok)) {
       off ^= 1L << row;
       return off >> row & 1 ? 2 : 1;
     }
-    if ((click && !moved && !row) || (ok && !row)) {
+    if (!row && ((click && !moved && !row0) || ok)) {
       vec2 w = view().back(cur);
       if (gDash.pinOn && len(view().to({gDash.pin.x, gDash.pin.z}) - cur) < 16) {
         gDash.pinOn = false;

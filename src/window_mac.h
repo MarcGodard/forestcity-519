@@ -295,7 +295,11 @@ struct Window {
       in.my += (float)msg<double>(ev, "deltaY");
       return false;
     }
-    if (ty == 22 && grabbed) return in.wheel += (float)msg<double>(ev, "deltaY"), false;
+    if (ty == 22 && grabbed) {  // a slow notch of a mouse says .1 only, a fast one 10
+      const float y = (float)msg<double>(ev, "deltaY");
+      in.wheel += msg<signed char>(ev, "hasPreciseScrollingDeltas") ? y : sgn(y) * (y != 0);
+      return false;
+    }
     if (msg<id>(ev, "window") != win || !msg<signed char>(app, "isActive")) return false;
     const CGPoint q = msg<CGPoint>(ev, "locationInWindow");
     const CGSize b = msgRect(view, "bounds").size;  // a click that only brings the window back does nothing else
