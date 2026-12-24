@@ -31,7 +31,7 @@ def spans(L, want):
 
 def solid(g):
     """Without the hair a cut leaves along a wall: that would be a second front over the first."""
-    return [p for q in parts(g) for p in parts(q.buffer(-.06, join_style=2, mitre_limit=9).buffer(.06, join_style=2, mitre_limit=9))]
+    return [p for q in parts(g) for p in parts(q.buffer(-.5, join_style=2, mitre_limit=9).buffer(.5, join_style=2, mitre_limit=9)) if p.area > 1]
 
 
 def clean(p):
@@ -55,7 +55,10 @@ def cut(B, seats, fronts, cuttable):
             Q = sorted((q for q in known if q[0] == e), key=lambda q: q[1]); deep = max(float((np.array(p) - a) @ inn) for p in P)
             back = any(q[0] != e for q in v)
             D = deep + 1 if deep < 26 or (deep < 45 and not back) else 18
-            for q, (t0, t1) in zip(Q, spans(L, [(q[1] * L, float(fronts[q[3]].get("w", 8))) for q in Q])):
+            want = [(q[1] * L, float(fronts[q[3]].get("w", 8))) for q in Q]; others = [q[1] for q in v if q[0] == e and q not in Q]
+            if len(Q) == 1 and others and L - want[0][1] < (need := 4.5 * min(2, len(others))) and L - need >= .75 * want[0][1]:  # a little narrower, so that the neighbours keep theirs
+                w = L - need; want = [(w / 2 if sum(others) / len(others) > Q[0][1] else L - w / 2, w)]
+            for q, (t0, t1) in zip(Q, spans(L, want)):
                 if whole: t0, t1 = -99, 999
                 x0, x1 = (t0 if t0 > .01 else -99), (t1 if t1 < L - .01 else L + 99)
                 if t0 <= .01: x0 = min(0, *(float((np.array(p) - a) @ d) for p in P)) - 1 if D > deep else -.01  # to the end of the row: what bulges out behind it comes along
@@ -67,12 +70,15 @@ def cut(B, seats, fronts, cuttable):
                 if not g: lost["front without a wall"] += 1; continue
                 g = max(g, key=lambda p: p.area); left = []
                 for r in rest:
+                    for p in parts(r.difference(g).difference(unary_union(solid(r.difference(g))).buffer(.01))):  # strips too thin to be a house go to the front
+                        u = unary_union([g, p.buffer(.02)]) if p.area > .2 else g
+                        if u.geom_type == "Polygon": g = Polygon(u.exterior)
                     for p in solid(r.difference(g)):
                         if p.area < 14 or p.buffer(-.8).is_empty:
                             u = unary_union([g, p.buffer(.002)])
                             if u.geom_type == "Polygon": g = Polygon(u.exterior); continue
                         left.append(p)
-                rest = left; pieces.append((q, clean(g), a + d * (max(t0, 0) + min(t1, L)) / 2))
+                rest = left; g = max(parts(g.buffer(-.15, join_style=2, mitre_limit=9).buffer(.15, join_style=2, mitre_limit=9)), key=lambda p: p.area); pieces.append((q, clean(g), a + d * (max(t0, 0) + min(t1, L)) / 2))
         if not pieces: out[i] = v; continue
         edge = [LineString((P[j], P[j + 1])) for j in range(n)]
         def of(p):  # of each side: the old wall it lies on, or -1 for a cut

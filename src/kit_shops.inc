@@ -191,8 +191,13 @@
   }
   // One shop has the whole of a wide low wall: a portal in its colours with large letters, and doors under it.
   void bigShop(MB &m, const Town::Shop &s, const Lot &l, float w, float H, float y0) {  // y0: of the ground at the doors
-    const Fascia f = shopLook(s);
-    const float p = std::min(w * .42f, 8.f), c = clampf(s.x * w, p + .3f, w - p - .3f), top = H + 1.1f, door = y0 + std::min(3.f, H * .5f), z = .5f;
+    Fascia f = shopLook(s);
+    if (worn.set) {  // a plain wall round the doors, the colour is in the letters
+      const Fascia g = wornLook(f, s.trade < 'a');
+      f.bg = worn.ink("face", 0xd8d0c0), f.trim = worn.ink("crown", 0xe4dfd2);
+      f.fg = light(f.bg) > .5f ? light(g.bg) < .4f ? g.bg : 0x26262a : 0xf4f2ec;
+    }
+    const float p = std::min(w * .42f, worn.set ? worn.num("pw", 12) * .5f : 8.f), c = clampf(s.x * w, p + .3f, w - p - .3f), top = H + (worn.set ? worn.num("raise", 1.8f) : 1.1f), door = y0 + std::min(3.f, H * .5f), z = .5f;
     m.st = wallOf(l);
     flatWall(m, 0, w, 0, H);
     m.st = S(f.bg, M_PLAIN, .6f);

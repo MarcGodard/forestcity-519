@@ -210,7 +210,7 @@ struct Town {
   std::vector<Track> rail;
   std::vector<TownLook> looks;
   std::map<int, TownLook> fronts;  // by the name of the shop: what the real front over it looks like, see kit_fronts.inc
-  std::vector<TownLook> styles;    // common looks of shop fronts, see kit_ground.inc; "core" "main" "plaza" "office": how often on such a street
+  std::vector<TownLook> styles;    // common looks of shop fronts, see kit_ground.inc
   std::vector<TownThing> thing;
   struct Tower {
     float h, y0;
@@ -615,12 +615,25 @@ struct Town {
       if (q.is("name", name)) return &q;
     return nullptr;
   }
-  const TownLook *style(const char *place, uint32_t seed) const {  // one of them, by how often each is seen in such a place
-    float all_ = 0;
-    for (auto &q : styles) all_ += q.num(place, 0);
+  // One of them for a shop nobody has described: made for such a building (row plaza box big office), as often as it is seen in such a part of town. None while "looks_everywhere" is off.
+  const TownLook *style(const char *kind, vec2 p, uint32_t seed) const {
+    if (styles.empty() || say("looks_everywhere", "0") != "1") return nullptr;
+    std::string place = "main_road";
+    float best = 900, all_ = 0;
+    for (auto &q : district) {
+      const vec2 d = q.p - p;
+      const float l = sqrtf(d.x * d.x + d.y * d.y);
+      if (l < best) best = l, place = say(("street_" + std::string(text(q.name))).c_str(), "main_road");
+    }
+    if (place == "main_road" && central(p)) place = "downtown";
+    const auto weight = [&](const TownLook &q) { return q.is("kind", kind) ? q.num(place.c_str(), strcmp(kind, "row") ? 1.f : 0.f) : 0.f; };
+    for (int again = 0; again < 2 && all_ <= 0; again++) {  // a row on a main road is one of a village
+      for (auto &q : styles) all_ += weight(q);
+      if (all_ <= 0) place = "village";
+    }
     float at = (seed * 2654435761u >> 12) / 1048576.f * all_;
     for (auto &q : styles)
-      if (const float w = q.num(place, 0); w > 0 && (at -= w) <= 0) return &q;
+      if (const float w = weight(q); w > 0 && (at -= w) <= 0) return &q;
     return nullptr;
   }
   // Local colour from the pack's "look": what is printed on police cars, shirts and so on; or, where it says nothing, the usual.

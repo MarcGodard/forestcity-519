@@ -30,69 +30,68 @@ Date checked: 2026-12-23. The photos are from Wikimedia Commons and KartaView,
 with their year in the table, and are not in the repository. Google Street View
 was not used.
 
-**57 storefronts confirmed, 67% match on average.**
+**56 storefronts confirmed, 79% match on average.**
 
 ## Confirmed
 
 | Storefront | Street | Photo (source, year) | Match | What is still off |
 |---|---|---|---:|---|
-| Attic Books | Dundas Street | Commons: Attic Books, 2026 | 80% | Open front with red book carts, stone griffins missing |
-| London Rock | Dundas Street | Commons: Udupi Krishna, SK Jewellery, and London Rock, 2026 | 79% | Dark band over the shop is lower; brick pattern on top missing |
-| The Bun | Dundas Street | Commons: The Bun, 2026 | 79% | Bare wall on top; red emblem and centred door missing |
-| Dough EV | Dundas Street (Old East) | Commons: Dough EV Coffee and Donuts, 2026 | 78% | Door and black shop window differ; brick pattern under the cornice missing |
-| Jill's Table | King Street | Commons: Jill's Table, 2026 (evening) | 78% | Two separate shop windows and doors at both ends missing |
-| The Well | Dundas Street | Commons: The Well, 2026 | 78% | Sign reads The Well Bar; tall decorated cornice is plain |
-| Umiya Sushi | Richmond Street | Commons: Umiya Sushi and Roli Poli Ice Cream, 2026 | 78% | Boards on the wall, round awning and brick shop front missing |
-| Billy's Deli | Dundas Street | Commons: Magic Mushroom Shop at 111 Dundas St, 2025 (left edge) | 77% | Half visible in the photo; blue door and stone foot missing |
-| Mana Lounge | Dundas Street | Commons: The Mana Lounge, 2026 | 77% | Carved window heads, brick lattice and the card emblem missing |
-| Udupi Krishna | Dundas Street | Commons: Udupi Krishna, SK Jewellery, and London Rock, 2026 | 77% | Green marble round the shop and smaller sign with emblem missing |
-| Cherry's Desserts | Dundas Street | Commons: Shops along Dundas Street, 2026 | 76% | Too tall; brown shutters missing; wrong house next to it |
-| Jonathon | Dundas Street | Commons: Jonathon Bancroft-Snell Gallery, 2026 | 75% | One floor too tall; stepped gable, middle door, flags missing |
-| London's Corner | Dundas Street at Clarence | Commons: London's Corner 02, 2026 | 75% | A stray green cornice; tilted glass part and grey foot missing |
-| Pinochi | Dundas Street | Commons: Pinochi, 2026 | 75% | Too tall; roof dormer, small balcony and shutter door missing |
-| Roli Poli | Richmond Street | Commons: Umiya Sushi and Roli Poli Ice Cream, 2026 | 75% | Sign reads Ice Cream; one pink door, not a pink frame |
-| SK Jewellery | Dundas Street | Commons: Udupi Krishna, SK Jewellery, and London Rock, 2026 | 75% | Window frames should be dark; second shop's red sign missing |
-| Uber Cool Stuff | Dundas Street | Commons: Uber Cool Stuff, 2026 | 75% | Too tall; brown arches between the floors missing |
-| Dundas Pawnbrokers | Dundas Street | Commons: Dundas Pawnbrokers, 2026 | 74% | Ornate gold crest is a plain bow; blue awning is not real |
-| Geri Fashions | Dundas Street at Rectory | KartaView, 2018 | 73% | Only its upper half is in the photo; navy piers missing |
-| High Lunch | Dundas Street (Old East) | Commons: High Lunch Restaurant, 2026 | 73% | Striped window awnings, yellow gable and hanging sign missing |
-| To Wheels | Dundas Street | Commons: To Wheels, 2026 | 73% | Bare wall on top; diamond ornaments and round emblem missing |
-| Quantum | Richmond Street | Commons: One Richmond Row 03, 2026 (left edge) | 72% | Door and small windows differ; two window shapes, timber board missing |
-| Studio Coffee | Dundas Street | Commons: Studio Coffee, 2026 | 72% | Bare wall on top; two small balconies missing; windows too small |
-| The Chef's Table | Dundas Street | Commons: The Chef's Table at Fanshawe College, 2026 | 72% | Half the real width; bare wall on top; green window panes |
-| Suki Salon | King Street | Commons: Suki Salon, 2026 | 70% | Four columns through both floors missing; name is in the window |
-| Dundas Discs | Dundas Street | Commons: Shops along Dundas Street, 2026 | 69% | Too tall; brown shutters missing; other houses stand between the neighbours |
-| The Church Key | Richmond Street | Commons: The Church Key Bistro, 2026 | 69% | Pointed gable is a bow; stone bands, columns, small canopy missing |
-| Casa Latina | Dundas Street | Commons: Casa Latina Community Centre, 2026 | 68% | Two floors too tall; square colourful sign, recessed windows missing |
-| Buzz Bagelz | Dundas Street at Richmond | Commons: Buzz Bagels, 2026 | 67% | One floor too many; another shop has the corner; stone corners missing |
-| Century Building | Dundas Street | Commons: Century Building, 2026 | 67% | Dark panels are pale brick; one tall glass bay is two rows |
-| Hassan Law | Dundas Street | Commons: Hassan Law, 2026 | 67% | Arched windows should be grouped; round window and stone door missing |
-| The Richmond Tavern | Richmond Street at King | Commons: The Richmond Tavern, 2026 | 67% | Rounded corner, tall painted name and carved red front missing |
-| Banh Mi Express | Richmond Street at Piccadilly | KartaView, 2017 | 66% | Faces the side street; dark board is wider than the red sign |
-| Bud Gowan Antiques (former) | Clarence Street | Commons: Former Bud Gowan antiques, 2026 | 66% | Upright sign, corbels, corner turrets and boarded shop front missing |
-| Camera Canada | Dundas Street at Clarence | Commons: Camera Canada, 2026 | 66% | Not on the corner; side wall, brand boards and more windows missing |
-| Commonwealth Coffee Co | Richmond Street | Commons: Commonwealth Coffee Co, 2026 | 66% | Half the width, shared with another shop; three separate openings missing |
-| Encore Burgers | Dundas Street | Commons: Encore Burgers and Fries, 2026 | 66% | Fluted stone between windows, black band, patio fence missing; too tall |
-| For You Consignment | Clarence Street | Commons: For You Consignment, 2026 | 66% | Second shop and red base under one wall; real sign small |
-| Honey Dip | Dundas Street (Old East) | Commons: The Root Cellar, 2026 | 66% | Photo shows the former name; pointed arches at street level, shutters missing |
-| Cousin Vinny's | Richmond Street | Commons: Xiao Fen Guan, Dumpling House, and Cousin Vinny's, 2026 | 65% | Too tall and narrow; red shutters, pickup window, rough piers missing |
-| Heroes | Dundas Street | Commons: Heroes, 2026 | 65% | Stepped leaded window and comic picture sign missing; wall looks violet |
-| Barking Frog | Richmond Street at John | Commons: Richmond Row London 02, 2015 | 63% | Too brown; cut corner, green doors, frog and small gables missing |
-| Villains | Dundas Street | Commons: Heroes and Century Building, 2026 (edges) | 63% | Both ends visible only; large arch, small sign, stone corners missing |
-| Bowles Building | Dundas Street | Commons: Bowles Building and Capitol Theatre, 2026 | 62% | Name belongs on the roof wall; window too low, too tall |
-| CPR Tavern | Richmond Street at Mill | KartaView, 2017 | 61% | White house at the corner is wrong; red door, few small windows |
-| Lucky Cat | Richmond Street at King | Commons: Lucky Cat Chinese Home-Style Cuisine, 2026 | 60% | Large corner building is one narrow house; dormers and stone base missing |
-| Saga Board Games | King Street at Talbot | Commons: J. Burridge Block 01, 2026 | 60% | Round corner with gable is missing; one bay of a large block |
-| Capitol Theatre | Dundas Street | Commons: Bowles Building and Capitol Theatre, 2026 | 58% | Carved arch, tile roof and canopy missing; real front has no name |
-| Black Walnut Bakery Cafe | Wortley Road at Craig | KartaView, 2017 | 57% | Brown boards are cream plaster; hipped roof and corner door missing |
-| Fanshawe College | Dundas Street | Commons: Fanshawe College 32, 2026 | 56% | A quarter of the real width; windows in pairs, black canopy missing |
-| Palace Theatre | Dundas Street (Old East) | Commons: 710 Dundas Palace Theatre, 2013 | 56% | Marquee, blade sign, deep entrance and curled gable missing |
-| The Scot's Corner | Dundas Street near Wellington | Commons: The Scot's Corner, 2026 | 56% | A third of the width; patio, umbrellas and twin windows missing |
-| Vice Supper Club | King Street | Commons: Vice Supper Club, 2026 (evening) | 56% | A third of the width; middle tower, light lines, lit door missing |
-| London Mechanics Institute | Dundas Street | Commons: London Mechanics Institute Building, 2012 | 54% | Clock tower, dormers, arched door missing; other shops at its foot |
-| You Made It Cafe | Richmond Street at York | Commons: You Made It Cafe, 2026 | 47% | Yellow brick only at the corner; white office block above the cafe |
-| The Ceeps | Mill Street at Richmond | KartaView, 2017 | 43% | Front sits on the side street, one bay wide; low wing missing |
-| Campus Hi-Fi Diner | Richmond Street | KartaView, 2017 | 41% | Real one is a detached house with a pitched roof; sign blue |
+| Jill's Table | King Street | Commons: Jill's Table, 2026 (evening) | 87% | Letters are printed, not handwriting; lamps missing |
+| The Chef's Table | Dundas Street | Commons: The Chef's Table at Fanshawe College, 2026 | 87% | Green panes missing; small second line of the sign |
+| Commonwealth Coffee Co | Richmond Street | Commons: Commonwealth Coffee Co, 2026 | 86% | Windows upstairs too tall; landlord's large name missing |
+| Jonathon | Dundas Street | Commons: Jonathon Bancroft-Snell Gallery, 2026 | 85% | Stepped gable has one step; flags and planters missing |
+| Cherry's Desserts | Dundas Street | Commons: Shops along Dundas Street, 2026 | 84% | Clover on the sign is a disc; red house next to it differs |
+| Dough EV | Dundas Street (Old East) | Commons: Dough EV Coffee and Donuts, 2026 | 84% | Brick pattern under the cornice, planter and pictures on the board missing |
+| Dundas Pawnbrokers | Dundas Street | Commons: Dundas Pawnbrokers, 2026 | 84% | Ornate gold crest is a plain block; stone carving missing |
+| Pinochi | Dundas Street | Commons: Pinochi, 2026 | 84% | Roof dormer and small balcony missing |
+| Roli Poli | Richmond Street | Commons: Umiya Sushi and Roli Poli Ice Cream, 2026 | 84% | Upright wall boards, round window sticker missing |
+| Udupi Krishna | Dundas Street | Commons: Udupi Krishna, SK Jewellery, and London Rock, 2026 | 84% | Green marble is plain stone; folding gate missing |
+| Honey Dip | Dundas Street (Old East) | Commons: The Root Cellar, 2026 | 83% | Photo shows the former name; mural round the window missing, arch too wide |
+| London Rock | Dundas Street | Commons: Udupi Krishna, SK Jewellery, and London Rock, 2026 | 83% | Pink strip under the name and brick pattern on top missing |
+| Mana Lounge | Dundas Street | Commons: The Mana Lounge, 2026 | 83% | Carved window heads and brick lattice missing; cards are a diamond |
+| Studio Coffee | Dundas Street | Commons: Studio Coffee, 2026 | 83% | Two small balconies and the flat arch over the door missing |
+| The Bun | Dundas Street | Commons: The Bun, 2026 | 83% | Emblem stands before the name, not in it; glass blocks plain |
+| The Well | Dundas Street | Commons: The Well, 2026 | 83% | Tall decorated cornice is plain; planter missing |
+| To Wheels | Dundas Street | Commons: To Wheels, 2026 | 83% | Diamond ornaments on the wall missing |
+| Uber Cool Stuff | Dundas Street | Commons: Uber Cool Stuff, 2026 | 83% | Brown arches between the floors missing |
+| Attic Books | Dundas Street | Commons: Attic Books, 2026 | 82% | Red book carts, open front and stone griffins missing |
+| For You Consignment | Clarence Street | Commons: For You Consignment, 2026 | 82% | Open passage at the left and wall lamps missing |
+| Suki Salon | King Street | Commons: Suki Salon, 2026 | 82% | Columns through both floors are flat piers |
+| Umiya Sushi | Richmond Street | Commons: Umiya Sushi and Roli Poli Ice Cream, 2026 | 82% | Round awning with the name on it, upright wall boards missing |
+| High Lunch | Dundas Street (Old East) | Commons: High Lunch Restaurant, 2026 | 81% | Awnings are plain, not striped; yellow gable behind and side wall missing |
+| You Made It Cafe | Richmond Street at York | Commons: You Made It Cafe, 2026 | 81% | Red piers between the arches and roof crest missing |
+| Billy's Deli | Dundas Street | Commons: Magic Mushroom Shop at 111 Dundas St, 2025 (left edge) | 80% | Half visible in the photo; stone foot is plain |
+| Dundas Discs | Dundas Street | Commons: Shops along Dundas Street, 2026 | 80% | Shares its door with another shop in truth; picture sign missing |
+| Hassan Law | Dundas Street | Commons: Hassan Law, 2026 | 80% | Round window in the roof edge and stone doorway missing |
+| SK Jewellery | Dundas Street | Commons: Udupi Krishna, SK Jewellery, and London Rock, 2026 | 80% | Second shop's red sign and wooden door missing |
+| Buzz Bagelz | Dundas Street at Richmond | Commons: Buzz Bagels, 2026 | 79% | Name on one side only; stone corners, fire stairs missing |
+| Casa Latina | Dundas Street | Commons: Casa Latina Community Centre, 2026 | 79% | Recessed windows and colours of the sign missing |
+| Bowles Building | Dundas Street | Commons: Bowles Building and Capitol Theatre, 2026 | 78% | Window too wide; stone panels and cornice plain |
+| Century Building | Dundas Street | Commons: Century Building, 2026 | 78% | One tall glass bay is two rows |
+| Cousin Vinny's | Richmond Street | Commons: Xiao Fen Guan, Dumpling House, and Cousin Vinny's, 2026 | 78% | Shutters at the ground, pickup window, rough piers missing |
+| Encore Burgers | Dundas Street | Commons: Encore Burgers and Fries, 2026 | 78% | Fluted stone, black band and patio fence missing |
+| Fanshawe College | Dundas Street | Commons: Fanshawe College 32, 2026 | 78% | Windows are single, not in pairs; long canopy and pilasters missing |
+| London's Corner | Dundas Street at Clarence | Commons: London's Corner 02, 2026 | 78% | Tilted glass part missing; glass reaches too far left |
+| Bud Gowan Antiques (former) | Clarence Street | Commons: Former Bud Gowan antiques, 2026 | 77% | Corbels, corner turrets and boarded windows missing |
+| Capitol Theatre | Dundas Street | Commons: Bowles Building and Capitol Theatre, 2026 | 77% | Carved arch, tile roof and small canopy missing |
+| Heroes | Dundas Street | Commons: Heroes, 2026 | 77% | Stepped leaded window and comic picture sign missing |
+| Villains | Dundas Street | Commons: Heroes and Century Building, 2026 (edges) | 77% | Both ends visible only; stone corners missing |
+| CPR Tavern | Richmond Street at Mill | KartaView, 2017 | 76% | Low wing and patio missing; ground floor too brown |
+| The Scot's Corner | Dundas Street near Wellington | Commons: The Scot's Corner, 2026 | 76% | Patio, umbrellas and roof ribs missing |
+| Geri Fashions | Dundas Street at Rectory | KartaView, 2018 | 75% | Only its upper half is in the photo; navy piers missing |
+| Quantum | Richmond Street | Commons: One Richmond Row 03, 2026 (left edge) | 75% | Only its edge is in the photo; two window shapes missing |
+| The Church Key | Richmond Street | Commons: The Church Key Bistro, 2026 | 74% | Stone bands, columns and small canopy missing; gable plain |
+| The Richmond Tavern | Richmond Street at King | Commons: The Richmond Tavern, 2026 | 74% | Rounded corner, tall painted name and carved front missing |
+| London Mechanics Institute | Dundas Street | Commons: London Mechanics Institute Building, 2012 | 73% | Clock tower, dormers and window gables missing |
+| Lucky Cat | Richmond Street at King | Commons: Lucky Cat Chinese Home-Style Cuisine, 2026 | 73% | Round corner, dormers and rough stone foot missing |
+| Banh Mi Express | Richmond Street at Piccadilly | KartaView, 2017 | 72% | Faces the side street; second shop beside it missing |
+| Camera Canada | Dundas Street at Clarence | Commons: Camera Canada, 2026 | 72% | Not quite the corner; brand boards and window pictures missing, red too strong |
+| Saga Board Games | King Street at Talbot | Commons: J. Burridge Block 01, 2026 | 72% | Round corner with gable missing; brick bands plain |
+| Palace Theatre | Dundas Street (Old East) | Commons: 710 Dundas Palace Theatre, 2013 | 71% | Upper sign stands square to the wall; curled gable, lamps missing |
+| The Ceeps | Mill Street at Richmond | KartaView, 2017 | 69% | Front sits on the side street; low wing missing |
+| Vice Supper Club | King Street | Commons: Vice Supper Club, 2026 (evening) | 68% | Middle tower and light lines missing; name behind a tree |
+| Black Walnut Bakery Cafe | Wortley Road at Craig | KartaView, 2017 | 66% | Hipped roof and corner door missing; boards look like panels |
+| Campus Hi-Fi Diner | Richmond Street | KartaView, 2017 | 57% | Real one is a detached house with a pitched roof |
 
 The Ceeps and CPR Tavern are two names on the same building, seen in the same
 photo. Honey Dip is confirmed as a building only: the photo still shows the
@@ -109,8 +108,7 @@ These have no percentage.
 | Jack's, Richmond Street | The building is in a photo of 2017, but the front is not in the game yet |
 | Forest City Surplus, Dundas Street | Seen in photos of KartaView; no game picture was taken, so not scored |
 
-Commonwealth Coffee Co is described twice in the city's settings. It is one
-shop and is counted once.
+The Barking Frog is no longer listed: another restaurant has its building.
 
 ## Known buildings with shops or a public front
 
@@ -129,7 +127,7 @@ and are not part of the average above. Their own average is 60%.
 
 ## What costs the most
 
-Nearly every shop has the same wide glass front at street level, where the real
-ones have their own doors, piers and small windows. Many houses on Dundas Street
-are too tall, because a whole row shares one height. Wide buildings and corner
-buildings are often squeezed into one narrow house.
+Doors, windows, boards, widths and heights now follow the photos. What is left
+is ornament and shape: carved stone, dormers, stepped gables, round corners,
+signs with pictures, patios. Brick and paint still look warmer than on the
+photos, and the goods behind the glass are the same few kinds everywhere.

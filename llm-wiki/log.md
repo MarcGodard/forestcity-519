@@ -4,6 +4,8 @@
 
 - Added [storefronts](storefronts.md): 57 shop fronts laid beside a real photo
   and scored, 67% on average, with what is still off for each.
+- Described fronts got a house, a ground floor and a sign of their own; the
+  same list scored again by whoever built them: 56 fronts, 79% on average.
 
 ## 2026-12-22
 

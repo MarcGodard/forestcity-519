@@ -10,15 +10,20 @@
   // sign        any of: board letters (straight on the wall) box (lit) blade (hangs over the pavement) upright marquee none; "letters,blade"
   // sw sh sx sy how wide, how high, middle from 0 left to 1 right, height of its foot    bsay  words on the blade    bx  where the blade, upright hangs, 0..1    sz  how far letters stand off the wall
   // mark markc markx  round emblem of plain shapes: disc ring diamond leaf, its colour, where on the board    awn  colour, "shop" its own colours, "none"; awnings=each: one over each opening, win: over each window; stripe: its second colour
+  // eave eavec  a flat canopy that far out over the whole width, its colour    raise  metres the wall goes up over the roof behind the sign (houses of one floor)
+  // base wall    the colour and the bricks of the house itself; sw up to 1: a share of the width
+  // A look also has kind: row plaza box big office, the building it is for; a weight for each part of town (downtown richmond_row village hamilton_road main_road);
+  // shared: keys that are the same for all shops of a house. "looks_everywhere": 1 under "look" gives every shop without a front one of them
+  // fascia      colour of a band over the windows up to the roof, "sign": that of the board
   // tidy        any value: no posters or neon in the windows    lamps  any value: small lamps over the board
   struct Dress {
     const TownLook *own, *set;
-    uint32_t seed;
+    uint32_t seed, block;  // of the shop, and of the house: what stands under "shared" is the same for all shops of it
     std::string get(const char *key, const char *usual = "") const {
       std::string v = own && own->has(key) ? own->get(key) : set && set->has(key) ? set->get(key) : usual;
       const int n = (int)std::count(v.begin(), v.end(), '|') + 1;
       if (n < 2) return v;
-      uint32_t h = seed * 2654435761u;
+      uint32_t h = (set && ("," + std::string(set->get("shared")) + ",").find("," + std::string(key) + ",") != std::string::npos ? block : seed) * 2654435761u;
       for (const char *c = key; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
       size_t a = 0;
       for (int i = (h ^ h >> 15) % n; i > 0; i--) a = v.find('|', a) + 1;
@@ -80,8 +85,30 @@
       if (const float c = (q.a + q.b - w) * .5f; strchr("dta", q.k) && fabsf(c) < fabsf(best)) best = c;
     return best < 1e8f ? best : 0;
   }
+  static float light(unsigned c) { return dot(rgb(c), vec3{.3f, .59f, .11f}); }
+  // Of an ordinary shop: the board as the look has it, unless it is one of a chain; letters that can be read on it.
+  Fascia wornLook(Fascia s, bool chain) const {
+    if (worn.own) return s;
+    if (!chain && worn.has("bg")) {
+      const bool fits = light(s.fg) > .6f && light(s.bg) < .6f;
+      s.bg = worn.ink("bg", s.bg);
+      static const unsigned pale[] = {0xf2f0ea, 0xf2f0ea, 0xe8d8a8, 0xd8dce0}, deep[] = {0x1c1c1e, 0x8a2220, 0x24407c, 0x1f4a34};
+      const uint32_t h = worn.seed * 2654435761u >> 28;
+      if (light(s.bg) > .6f) s.fg = deep[h & 3];
+      else if (!fits) s.fg = pale[h & 3];
+    }
+    if (const std::string g = worn.get("sign"); g.find("letters") != std::string::npos) {  // straight on the wall
+      const std::string band = worn.get("fascia");
+      if (band == "sign") return s;
+      const unsigned wall = !band.empty() ? worn.ink("fascia", 0) : worn.get("base") == "wall" ? wornWall : worn.ink("base", wornWall);
+      if (light(wall) > .5f) s.fg = light(s.bg) < .4f ? s.bg : light(s.fg) < .4f ? s.fg : 0x26262a;
+      else s.fg = light(s.fg) > .6f ? s.fg : 0xf0eee8;
+    }
+    return s;
+  }
   Dress worn{};  // of the shop front being built
-  bool wornSide = false;
+  bool wornSide = false, wornBrick = false;
+  unsigned wornWall = 0;  // of the house
   static Finish groundMat(const std::string &s, unsigned c) {
     return s == "brick" ? S(c, M_BRICK, .9f, 0, .5f) : s == "metal" ? S(c, M_METAL, .45f, 0, .25f) : s == "plain" ? S(c, M_PLAIN, .8f) : s == "wood" ? S(c, M_WOOD, .75f) : S(c, M_STONE, .85f, 0, .5f);
   }
@@ -98,19 +125,24 @@
     Rng r(seed * 31 + 7);
     const std::string sign = blank ? k.part("sign", "none") || k.part("sign", "letters") ? "none" : "board" : side ? "none" : k.get("sign", "board");
     const auto has = [&](const char *q) { return ("," + sign + ",").find("," + std::string(q) + ",") != std::string::npos; };
-    const unsigned base = k.ink("base", trim);
-    const std::string mat = k.get("gmat", !k.own || strcmp(k.own->get("base"), k.own->get("wall")) ? "stone" : k.own->get("mat", "brick"));  // a front in one colour has one wall
+    const bool house = k.get("base") == "wall";
+    const unsigned base = house ? wornWall : k.ink("base", trim);
+    const std::string mat = house ? wornBrick ? "brick" : "stone" : k.get("gmat", !k.own || strcmp(k.own->get("base"), k.own->get("wall")) ? "stone" : k.own->get("mat", "brick"));  // a front in one colour has one wall
     const Finish wall = groundMat(mat, base), frame = S(k.ink("gframe", 0x1c1f20), M_PLAIN, .45f);
     const float pier = std::min(k.num("pier", .28f), w * .2f), H = clampf(k.num("open", 2.85f), 2.1f, G - .15f), foot = clampf(k.num("foot", .5f), 0, H - 1), deep = clampf(k.num("deep", .7f), .1f, 2.4f);
     const bool board = has("board") || has("box");
-    const float sh = std::min(k.num("sh", board ? .84f : .55f), 3.f), sy = k.num("sy", board ? std::min(H + .14f, G - sh - .05f) : H + (G - H - sh) * .5f), sw = std::min(w - .1f, k.num("sw", 99)), sx = x0 + clampf(k.num("sx", .5f) * w, sw * .5f + .05f, w - sw * .5f - .05f);
+    const std::string band = k.get("fascia");
+    const float bandy = band.empty() ? G : std::min(G, H + 2.6f);  // its top
+    const unsigned bandc = band == "sign" ? s.bg : k.ink("fascia", 0);
+    const float share = k.num("sw", 99);
+    const float sh = std::min(k.num("sh", board ? .84f : .55f), 3.f), sy = k.num("sy", !band.empty() ? (H + .34f + bandy - sh) * .5f : k.num("eave", 0) > .3f ? H + .42f : board ? std::min(H + .14f, G - sh - .05f) : H + (G - H - sh) * .5f), sw = std::min(w - .1f, share <= 1 ? share * w : share), sx = x0 + clampf(k.num("sx", .5f) * w, sw * .5f + .05f, w - sw * .5f - .05f);
     std::vector<Bay_> bay = groundPlan(side && k.has("side") ? k.get("side") : k.get("plan", (seed & 3) == 1 ? "win:2,door,win:2" : "win:4,door,win:.8"), x0 + pier, x0 + w - pier, !(k.own && k.own->has(side ? "side" : "plan")) && (seed >> 3 & 1), !side);
     const auto glass = [&](float p, float q, float y0, float y1, float z) {
       m.st = S(0xffffff, M_SHOPWIN, .1f);
       m.quadUV({p, y0, z}, {q, y0, z}, {q, y1, z}, {p, y1, z}, {u + p - x0, y0, u + q - x0, y1});
     };
     if (farView) {  // side by side in one plane: the coarse levels would let layers fight
-      const bool b = board && sy + sh < G - .02f && sy >= H;
+      const bool b = board && sy + sh < bandy - .02f && sy >= H;
       for (auto &q : bay)
         if (!q.open())
           m.st = wall, flatWall(m, q.a, q.b, 0, H);
@@ -123,9 +155,11 @@
         }
       m.st = wall;
       flatWall(m, x0, x0 + pier, 0, H), flatWall(m, x0 + w - pier, x0 + w, 0, H);
-      flatWall(m, x0, x0 + w, H, b ? sy : G);
+      flatWall(m, x0, x0 + w, bandy, G);
+      if (!band.empty()) m.st = S(bandc, M_PLAIN, .6f);
+      flatWall(m, x0, x0 + w, H, b ? sy : bandy);
       if (!b) return;
-      flatWall(m, x0, x0 + w, sy + sh, G);
+      flatWall(m, x0, x0 + w, sy + sh, bandy);
       flatWall(m, x0, sx - sw * .5f, sy, sy + sh), flatWall(m, sx + sw * .5f, x0 + w, sy, sy + sh);
       m.st = S(blank ? rgb(trim) * .75f : rgb(s.bg), M_PLAIN, .55f);
       flatWall(m, sx - sw * .5f, sx + sw * .5f, sy, sy + sh);
@@ -284,13 +318,33 @@
         else if (bill) bill = false, decal(m, {q.b - .72f, r.r(f + .15f, 1.45f), -.15f}, {.45f, 0, 0}, {0, .62f, 0}, tPosters[r.i(12)]);
       }
     }
+    const float eave = side ? 0 : k.num("eave", 0), raise = side || blank ? 0 : k.num("raise", 0);
+    if (eave > .3f) {
+      m.st = S(k.ink("eavec", 0x8a8c8c), M_PLAIN, .6f);
+      m.bbox({x0, H + .12f, 0}, {x0 + w, H + .34f, eave}, 16);
+      m.st = S(0xd8d6ce, M_PLAIN, .8f);
+      m.quad({x0, H + .115f, 0}, {x0 + w, H + .115f, 0}, {x0 + w, H + .115f, eave}, {x0, H + .115f, eave});
+    }
     // the sign
     const float l = sx - sw * .5f, e = sx + sw * .5f;
     const vec3 bg = blank ? rgb(trim) * .75f : rgb(s.bg);
     float proud = 0;
+    if (!band.empty()) {
+      proud = .08f;
+      m.st = S(bandc, M_PLAIN, .6f);
+      m.bbox({x0, H + .34f, -.02f}, {x0 + w, bandy, .08f}, 16 | (bandy < G ? 0 : 8));
+    }
+    if (raise > 0) {
+      proud = .1f;
+      m.st = band.empty() ? wall : S(bandc, M_PLAIN, .6f);
+      m.bbox({x0 + .15f, H + .36f, -.02f}, {x0 + w - .15f, G + raise, .1f}, 16);
+      m.bbox({x0 + .15f, G, -.5f}, {x0 + w - .15f, G + raise, -.02f}, 32);
+      m.st = S(k.ink("crown", 0xd8d4c8), M_PLAIN, .7f);
+      m.bbox({x0 + .05f, G + raise, -.6f}, {x0 + w - .05f, G + raise + .28f, .28f}, 0);
+    }
     if (board) {
       const bool box = has("box");
-      proud = box ? .28f : .12f;
+      proud += box ? .28f : .12f;
       m.st = S(bg, M_PLAIN, box ? .35f : .55f, box ? .06f : 0);
       m.bbox({l, sy, -.02f}, {e, sy + sh, proud}, 16);
       m.st = box ? S(0x9a9c9e, M_METAL, .4f, 0, .6f) : S(blank ? bg * .8f : rgb(s.trim) * .85f, M_PLAIN, .6f);
