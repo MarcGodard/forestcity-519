@@ -136,10 +136,12 @@ struct Window {
     msg<void>(win, "setColorSpace:", msg<id>(cls("NSColorSpace"), "sRGBColorSpace"));
     msg<void>(win, "setBackgroundColor:", msg<id>(cls("NSColor"), "blackColor"));
     msg<void>(win, "setDelegate:", del);
-    const uint32_t attr[] = {99 /*profile*/, 0x4100 /*4.1 core*/, 73 /*accelerated*/, 5 /*double buffer*/, 8 /*colour*/, 24, 0};
+    // GRIDLOCK_SOFT: a Mac without graphics chip draws by itself, picture by picture. Only for trying out that it starts
+    const uint32_t attr[] = {99 /*profile*/, 0x4100 /*4.1 core*/, 5 /*double buffer*/, 8 /*colour*/, 24, getenv("GRIDLOCK_SOFT") ? 0u : 73u /*accelerated*/, 0};
     id pf = msg<id>(msg<id>(cls("NSOpenGLPixelFormat"), "alloc"), "initWithAttributes:", attr);
     if (!pf) {
       fprintf(stderr, "OpenGL 4.1 is not available on this Mac.\n");
+      CFUserNotificationDisplayAlert(0, kCFUserNotificationStopAlertLevel, nullptr, nullptr, nullptr, CFSTR("Forest City cannot start"), CFSTR("It needs a graphics chip with OpenGL 4.1, which this Mac does not offer."), nullptr, nullptr, nullptr, nullptr);
       exit(1);
     }
     ctx = msg<id>(msg<id>(cls("NSOpenGLContext"), "alloc"), "initWithFormat:shareContext:", pf, (id) nullptr);
