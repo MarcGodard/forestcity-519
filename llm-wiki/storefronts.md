@@ -32,7 +32,7 @@ the day before. The photos are from Wikimedia Commons and KartaView, with
 their year in the table, and are not in the repository. Google Street View
 was not used.
 
-**106 storefronts confirmed, 80% match on average, 63 of them 80% or more.**
+**107 storefronts confirmed, 80% match on average, 63 of them 80% or more.**
 
 ## Confirmed
 
@@ -142,6 +142,7 @@ was not used.
 | Pawn Star | Hamilton Road | KartaView, 2017 | 70% | Photo shows its end only; ground arches differ |
 | Vice Supper Club | King Street | Commons: Vice Supper Club, 2026 (evening) | 70% | Middle tower and light lines missing; name behind a tree |
 | Black Walnut Bakery Cafe | Wortley Road at Craig | KartaView, 2017 | 68% | Hipped roof and corner door missing; boards look like panels |
+| Cathcart Convenience | Cathcart Street at Emery | Commons: A convenience store at Emeroy St. E. and Cathcart St., 2025 | 67% | Front stands on the other of its two streets; gabled house behind it missing |
 | Eyes on Richmond | Richmond Street | KartaView, 2017 | 67% | Wall too high; pointed middle of the awning and its mask missing |
 | Campus Hi-Fi Diner | Richmond Street | KartaView, 2017 | 58% | Real one is a detached house with a pitched roof |
 
@@ -150,13 +151,14 @@ photo, the name is invented, so their signs score low. The Ceeps and CPR Tavern
 are two names on the same building, seen in the same photo. Honey Dip, Mexican
 House and Delilah's are confirmed as buildings only: their photos still show
 whoever was there before. Photos of 2017 can be out of date in paint and signs.
-In the photos of Byron and Hyde Park looked at so far, no sign of a shop that is
-in the game could be read.
+In Byron and Hyde Park no photo found on Commons or KartaView shows a readable
+sign of a shop that is in the game. Mapillary shows its pictures only to those
+with an account.
 
 ## Not confirmed
 
 These have no percentage. Where no photo was found, that means none that is free
-to use on Wikimedia Commons or KartaView; Mapillary was not searched. Most were drawn from pictures on the pages of the
+to use on Wikimedia Commons or KartaView; Mapillary asks for an account and was not searched. Most were drawn from pictures on the pages of the
 shops, of Tourism London or of the Old East Village business association, which
 do not count here.
 

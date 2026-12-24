@@ -19,4 +19,4 @@ for _ in range(g("I")[0]): a, x, y = g("Hff")
 K = "- fuel hospital police school fire skate stop shelter pole".split()
 for _ in range(g("I")[0]):
     k, a, x, y = g("BHff")
-    if k not in (4, 7, 8, 9): print(f"{K[k]:9}{x:8.0f}{y:8.0f}  {S[a]}")
+    if k not in (4, 7, 8, 9): print(f"{K[k] if k < len(K) else k:9}{x:8.0f}{y:8.0f}  {S[a]}")
