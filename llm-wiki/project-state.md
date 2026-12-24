@@ -140,6 +140,12 @@ as they are ready (branches `people`, `wheel`); the owner tries it, then friends
    and something to earn, also together with friends. Then shops: a job that leads to
    their door, marked "Sponsored", about one in four, only for shops the owner says have
    agreed, words approved by the owner, only totals counted, never who.
+7. Stunt of the day on Instagram (owner's idea, 2026-12-24, after VR by their wish; they said
+   "of the hour", a day was proposed until enough people play). Best stunt or play among those
+   who turned sharing on (off at first, name shown only if they say so), checked by the server,
+   none below a minimum score, approved by hand at first. No chat, nobody hurt, no police chase.
+   Missing: clips as video on Windows and Mac, a score for cars, video posts in Sitetra (posts
+   pictures only today). The terms and privacy pages on the website promise these rules already.
 
 Shop hours (2026-12-24): the real ones where known, and shown. Unknown: open 24 hours online
 until a shop tells us, by kind of shop when alone.
