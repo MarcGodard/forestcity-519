@@ -5793,6 +5793,7 @@ enum BlipIcon {
   BI_HELI,
   BI_TANK,
   BI_SIGHT,
+  BI_GAS,
   BI_N
 };
 struct Blip {

@@ -57,6 +57,7 @@ enum Icon {
   IC_PLANE,
   IC_HELI,
   IC_TANK,
+  IC_PUMP,
   IC_N
 };
 
@@ -488,6 +489,12 @@ struct Ink {
         p.disc(K, 32, 52, 9);
         bar(16, 10, 72, 10, 7);
         bar(30, 28, 28, 10, 5), bar(54, 28, 56, 10, 5);
+        break;
+      case IC_PUMP:
+        p.fill(W_, 10, 4, 56, 11);
+        p.fill(W_, 16, 12, 44, 78);
+        p.fill(K, 25, 56, 26, 22);
+        bar(60, 34, 70, 34, 7), bar(70, 34, 74, 20, 7), bar(74, 20, 84, 24, 7), bar(84, 24, 84, 62, 7), bar(84, 62, 70, 80, 8);
         break;
       case IC_TANK:  // from the side
         p.poly(W_, {{4, 32}, {16, 12}, {78, 12}, {92, 32}, {84, 44}, {10, 44}});
