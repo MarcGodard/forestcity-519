@@ -163,7 +163,7 @@ struct Window {
     while (f && fgets(line, sizeof line, f)) {
       if (Take::line(line)) continue;
       if (int k; sscanf(line, "season %d", &k) == 1) {  // from here on: 0 spring, 1 summer, 2 autumn, 3 winter
-        gEnv.day = front.dayIn(k & 3);
+        gEnv.day = front.dayIn(k & 3), gEnv.season = Env::seasonOf(gEnv.day);
         continue;
       }
       if (int k; sscanf(line, "clean %d", &k) == 1) {

@@ -169,6 +169,7 @@ struct Front {
     if (title && update.phase == Update::SET) quit = renew = true;
     gEnv.season = Env::seasonOf(gEnv.day);
     gEnv.snow = gEnv.season == Env::WINTER;
+    shopping.weather();
     if (!sky || gEnv.live) return;  // with others there is one sky for all
     auto to = [&](float &v, float w, float k) { v = v < w ? std::min(w, v + k * dt) : std::max(w, v - k * dt); };
     to(gEnv.rain, sky == 2 ? .85f : 0, .25f);
@@ -1175,6 +1176,7 @@ struct Front {
       hud.live(sk8, s, v, dt);
       estate.draw(hud.help);
       casino.draw(hud.help);
+      gigs.draw(hud.help);
       hud.take(20, ink.H - 206, 184, 206);
       Ink::Dim d(ink, (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA));
       mapNeeds(false);
@@ -1247,7 +1249,7 @@ void Saves::options() const {
 void Saves::anew() {
   start(false);
 }
-std::array<long, 11> Saves::marks() const {
+std::array<long, 12> Saves::marks() const {
   long w = 0;
   for (int k : missions.wanted) w |= 1L << k;
   return {(long)missions.done,
@@ -1260,6 +1262,7 @@ std::array<long, 11> Saves::marks() const {
           places.tapes,
           places.jumps,
           places.spent,
+          gigs.rides + gigs.drops * 100000L,
           (estate.veil[0] << 20) + estate.moved * 2 + estate.asked};
 }
 SaveData Saves::take() const {
@@ -1281,6 +1284,7 @@ SaveData Saves::take() const {
   d.bought = M.bought;
   d.outfit = shopping.outfit, d.hair = shopping.hair, d.person = shopping.me;
   d.karma = karma.v, d.prayed = gEnv.live ? net.own.prayed : deeds.prayed, d.shiftDay = work.day, d.shifts = work.shifts, d.deeds = karma.deeds, d.food = karma.box;
+  d.gigStars = gigs.rating, d.gigRides = gigs.rides, d.gigDrops = gigs.drops, d.gigPaid = gigs.earned;
   d.homes = estate.deeds, d.moved = estate.moved, d.settled = estate.asked, std::copy(estate.veil, estate.veil + 2, d.veil);
   d.gone = M.giftGone;
   d.asked = M.pitched;
@@ -1348,6 +1352,7 @@ void Saves::apply(const SaveData &d) {
   work.day = d.shiftDay, work.shifts = d.shifts;
   shopping.me = d.person;
   shopping.dress(d.outfit, d.hair);
+  gigs.reset(d.gigStars, d.gigRides, d.gigDrops, d.gigPaid);
   M.pitched = d.asked;
   M.raced = (uint32_t)d.races;
   M.beaten = (uint32_t)d.spots;
@@ -1357,7 +1362,7 @@ void Saves::apply(const SaveData &d) {
     if (d.list >> q.kind & 1) M.wanted.push_back(q.kind);
   if (M.gift.i >= 0 && cars.v[M.gift.i].on && cars.v[M.gift.i].gen == M.gift.gen) cars.remove(M.gift.i);
   M.gift = Missions::Slot();
-  M.owns = d.rides;
+  M.owns = d.rides, M.bought_.clear();
   M.pick = d.rides.empty() ? 0 : (size_t)d.pick;
   M.garage = d.rides.empty() ? (int)VK_SPORT : d.rides[M.pick].first;
   M.garageCol = d.rides.empty() ? 0xd8201a : d.rides[M.pick].second;

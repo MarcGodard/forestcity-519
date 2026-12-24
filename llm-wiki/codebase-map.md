@@ -45,6 +45,7 @@ Trust the files over this table when they disagree.
 | `src/world_kit.h` | 5 | tiles built on worker threads; `struct Kit`, assembled from the `kit_*.inc` files |
 | `src/world_stream.h` | — | the loaded city: streaming tiles, lawn trees and fences per 64 m square |
 | `src/characters.h` | 6 | people as 23 joints, posing and drawing; heads by shape, their faces are painted in the scene shader (`face()` in `renderer.h`) |
+| `src/seasons.h` | 6 | what people wear outside by season: `outside()` dresses a look, the wardrobe in `street_life.h` keeps the result |
 | `src/tank.h` | — | the Sherman in the park |
 | `src/lav.h` | - | the eight wheeled LAV from the works on Oxford Street East: shape and measures; `crash.h` balances eight wheels on four contact points |
 | `src/vehicles.h` | 7 | cars, trucks, motorcycles, bicycles: one description and state (≈7,200 lines) |
@@ -74,6 +75,7 @@ Trust the files over this table when they disagree.
 | `src/person.h` | 17c | the player's own character as twenty small numbers: palettes, how they become a `Look`, reading one from another player. Same table as `PERSON` in `src/player.js` of forestcity-519-server |
 | `src/missions.h` | 18 | the twelve jobs and their shared machinery |
 | `src/shopping.h` | — | what the shops of a city pack sell at their doors: food, clothes, cars, repairs |
+| `src/garage.h` | — | real repair garages one drives into (things of type `garage`, built by `src/kit_garage.inc`): opening hours, doors, honest prices. No stolen cars, no crime at their doors |
 | `src/deeds.h` | 11c | good deeds: churches, food for the kitchens, an old lady at a crosswalk |
 | `src/old86.h` | - | the bell of the old steam engine |
 | `src/town_places.h` | — | New York's lists of places re-seated on a city pack's pavements |
@@ -83,6 +85,7 @@ Trust the files over this table when they disagree.
 | `src/homes.h` | 21b | houses for sale: price, listing card, buying, sleeping there, sold signs, where his car waits; moving to any dwelling from the big map (H) |
 | `src/work.h` | - | places that give work by the shift: where, open when, what they pay; two a day alone, one in 20 real minutes among others |
 | `src/casino.h` | 11d | slots, blackjack and roulette in the casino hall, for the money in his pocket |
+| `src/gigs.h` | 11f | the phone (T): driving people and delivering for the apps CANOE and CHIPMUNK. Offers from the pack's doors by hour and weather, pay, stars, goods that cool and break; a trip taken is the job `Missions::GIG` |
 | `src/carvings.h` | 11e | the line each carving and animal of `kit_odd.inc` says to a player on foot |
 | `src/saves.h` | 22 | the save file |
 | `src/wire.h` | 25 | WebSocket client on its own thread; TLS from the system's libssl by dlopen; `Web`, plain HTTPS questions to the website (`GRIDLOCK_SITE` names another, plain http only on 127.0.0.1); `Secret` for passwords |

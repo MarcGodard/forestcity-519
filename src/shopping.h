@@ -42,7 +42,15 @@ struct Shopping {
   uint32_t sign = 0;           // which one
   Rng luck{(uint32_t)time(nullptr)};
 
-  void dress(int o, int h) { player.look = heroLook = dressed(me, outfit = o, hair = h, karma.step_); }
+  void dress(int o, int h) {
+    player.look = heroLook = dressed(me, outfit = o, hair = h, karma.step_);
+    season = gEnv.season;
+    if (!me.made() && !outfit) player.look = heroLook = wintered(heroLook, hair);
+  }
+  int season = -1;
+  void weather() {
+    if (season != gEnv.season) dress(outfit, hair);
+  }
 
   static bool shut(char k, float h, int &at) {  // at: the hour it opens
     int a = 9, b = 21;
@@ -54,6 +62,16 @@ struct Shopping {
     if (k == 'a' || k == 'x') a = 8, b = 20;
     at = a;
     return !(h >= a && h < b) && !(h + 24 < b);
+  }
+  static bool doorOf(const TownHouse &h, const Town::Shop &s, Door &o) {
+    if ((!s.sells && s.week < 0) || s.wall >= (int)h.p.size()) return false;
+    const vec2 a = h.p[(s.wall + 1) % h.p.size()], b = h.p[s.wall], d = norm(b - a), q = a + (b - a) * s.x + d * Kit::doorOff(s, len(b - a));
+    o = {{q.x - d.y * .9f, gTown.lift(q.x - d.y * .9f, q.y + d.x * .9f) + 1, q.y + d.x * .9f}, s.sells, s.name, (uint32_t)(s.name * 2654435761u + (uint32_t)(q.x * 3)), atan2f(d.x, -d.y), s.week < 0 ? nullptr : &gTown.weeks[s.week]};
+    return true;
+  }
+  static bool open(const Door &d) {  // among others nobody shuts a shop whose hours are not known
+    int at;
+    return d.week ? d.week->till(gEnv.day, (int)(gEnv.hour * 60)) >= 0 : gEnv.live || !shut(d.sells, gEnv.hour, at);
   }
   void look_(vec3 c) {
     if (len(flat(c - mid)) < 12) return;
@@ -67,10 +85,8 @@ struct Shopping {
         for (size_t n = 0; n < t.house.size(); n++) {
           const TownHouse &h = t.house[n];
           for (auto &s : h.shop) {
-            if ((!s.sells && s.week < 0) || s.wall >= (int)h.p.size()) continue;
-            const vec2 a = h.p[(s.wall + 1) % h.p.size()], b = h.p[s.wall], d = norm(b - a), q = a + (b - a) * s.x + d * Kit::doorOff(s, len(b - a));
-            const vec3 p{q.x - d.y * .9f, gTown.lift(q.x - d.y * .9f, q.y + d.x * .9f) + 1, q.y + d.x * .9f};
-            if (len(flat(p - c)) < 150 && !gWrecks.of(Wrecks::id(t, (int)n)).down) door.push_back({p, s.sells, s.name, (uint32_t)(s.name * 2654435761u + (uint32_t)(q.x * 3)), atan2f(d.x, -d.y), s.week < 0 ? nullptr : &gTown.weeks[s.week]});
+            Door e;
+            if (doorOf(h, s, e) && len(flat(e.p - c)) < 150 && !gWrecks.of(Wrecks::id(t, (int)n)).down) door.push_back(e);
           }
         }
       }
@@ -109,13 +125,13 @@ struct Shopping {
     const std::string name = gTown.text(at->name);
     const uint32_t s = at->seed;
     const std::string now = at->week ? at->week->now(gEnv.day, gEnv.hour) : "", label = at->week && now[0] == 'O' ? name + ", o" + now.substr(1) : name;
-    int opens;
     if (at->week && (now[0] == 'C' || !at->sells)) {
       if (!foot) return;
       if (gKeys.act) gKeys.act = false, signT = signT > 0 && sign == s ? 0 : 8, sign = s;
       return gDash.hint(signT > 0 && sign == s ? name + ": " + at->week->all() : name + ": " + now + ".   E: all hours", .2f);
     }
-    if (!at->week && !gEnv.live && shut(at->sells, gEnv.hour, opens)) {  // among others nobody shuts a shop whose hours are not known
+    if (int opens; !open(*at)) {
+      shut(at->sells, gEnv.hour, opens);
       if (foot) gDash.hint(name + " is closed. It opens at " + std::to_string(opens) + (opens < 12 ? " AM." : " PM."), .2f);
       return;
     }
