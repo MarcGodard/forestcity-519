@@ -624,7 +624,13 @@
           const auto off = [&](float x, float o) { return l.at(rim, x) + sg * o; };
           const Junction &J = on ? B : A;  // before a crossing cars may come over to turn right: the lines are broken there
           const float hold = J.rx < 1 || J.in.size() < 3 ? 0 : std::min(18.f, (x1 - x0) * .4f), u0 = on ? x0 : x0 + hold, u1 = on ? x1 - hold : x1;
-          if (k.green) strip(x0, x1, k.w - .1f, 0x3f8a55, line(k.gap + k.w * .5f)), Y += .003f;
+          const auto fits = [&](float x) { return fabsf(off(x, k.gap + k.w)) < r.hw + .15f; };  // where it runs out the line swings to the kerb
+          if (k.green) {
+            float g0 = x0, g1 = x1;
+            while (g0 < g1 && !fits(g0)) g0 += .5f;
+            while (g0 < g1 && !fits(g1)) g1 -= .5f;
+            strip(g0, g1, k.w - .1f, 0x3f8a55, line(k.gap + k.w * .5f)), Y += .003f;
+          }
           for (int i = 0; i < (k.gap > 0 ? 2 : 1); i++) {
             strip(u0, u1, .11f, W_, line(i * k.gap));
             for (float x = on ? u1 + 1 : x0; x + 1 < (on ? x1 : u0); x += 2) strip(x, x + 1, .11f, W_, line(i * k.gap));
@@ -643,13 +649,16 @@
                 const vec3 g = spot(x + e, sg * (r.hw + 1.4f)).p;
                 way |= Town::low(gTown.at(g.x, g.z)) && gTown.at(g.x, g.z) != TC_DECK;
               }
-              const TownRun q = spot(x, off(x, k.gap * .5f));
-              if (!way && here_(q.p)) prop(PR_FLEX, q.p, 0);
+              TownRun q = spot(x, off(x, k.gap * .5f));
+              for (auto &s : townStops()) way |= len(flat(s.p - q.p)) < r.hw + 9 && fabsf(dot(s.p - q.p, q.d)) < 9 && dot(s.p - q.p, l.n[l.seg(x)]) * sg > 0;
+              if (way || !here_(q.p)) continue;
+              q.p.y = (high ? q.p.y : gTown.up(q.p, r.atop).y) - gTown.lift(q.p);  // townTile() puts all that stands about on the land
+              prop(PR_FLEX, q.p, 0);
             }
           const float mid_ = k.gap + k.w * .5f;
           for (float x = 9; x < x1 - x0 - 6; x += 80) {
             const float y = on ? x0 + x : x1 - x;
-            sign(y, off(y, mid_), on);
+            if (fits(y)) sign(y, off(y, mid_), on);
           }
           Y = Y0;
         }

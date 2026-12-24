@@ -861,7 +861,7 @@ struct Places {
       rageSum = 0;
     }
     for (auto &e : gEvents.last) {
-      if (e.type == EV_PROP && e.who >= 0 && e.who < (int)W.props.size()) {
+      if (e.type == EV_PROP && e.who >= 0 && e.who < (int)W.props.size() && W.props[e.who].kind != PR_FLEX) {
         const Prop &q = W.props[e.who];
         int k = q.kind;
         bool his = e.by == 0 || len2(flat(e.p - hero.p)) < 100;
