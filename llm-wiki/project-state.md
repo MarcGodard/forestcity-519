@@ -78,7 +78,8 @@ Re-check with `git fetch` before relying on these figures.
   `build/dev/`.
 - Windows: `make -f windows/Makefile` with MinGW (Fedora `mingw64-*`), system
   calls in `windows/`. No clips and no real radio there.
-- Packages to hand out, unsigned: `scripts/package-*.sh`, each with its
+- Packages to hand out, unsigned: `scripts/package-*.sh` (Windows setup, Mac disk
+  image, Linux tar.gz, and the zips the updater loads), each with its
   `read-me-*.txt`. Mac on a Mac, Linux on Ubuntu 22.04 with `CXX=clang++`.
 - `.github/workflows/build.yml` compiles Mac and Windows on GitHub's machines and
   writes errors into annotations, which need no login to read.

@@ -212,13 +212,18 @@ if os.name == "posix" and not RUN and os.getuid():
     ok("folder that may not be written: only says where", s[-1].startswith("but: ") and whole(r, "0.1"), s)
 if REAL:  # as a player has it: from a browser, let through once, in Applications, started by the Finder and not by a terminal with rights of its own
     print("note: macOS", subprocess.run(["sw_vers", "-productVersion"], capture_output=True, text=True).stdout.strip(), subprocess.run(["csrutil", "status"], capture_output=True, text=True).stdout.strip())
-    for flag in ("", "01c3"):
+    for flag in ("", "01c3"):  # 0100 in it: moved there by hand, which is what a drag with the Finder leaves
         d = "/Applications/Forest City.app"; shutil.rmtree(d, ignore_errors=True); shutil.copytree(fresh(), d)
         if flag: subprocess.run(["xattr", "-r", "-w", "com.apple.quarantine", f"{flag};676b0000;Safari;", d], check=True)
         offer(); s = start(d, finder=True, UPDATE_YES="1"); left = os.path.exists(work(d))
         print(f"note: in Applications{', from a browser' if flag else ''}: {s}, old one {'still there' if left else 'gone'}")
         ok("in Applications" + (", from a browser" if flag else ""), not left and (whole(d, "0.2") if "running 0.2" in s else whole(d, "0.1") and s[-1].startswith(("sorry: The Mac", "but:"))), s)
         shutil.rmtree(d, ignore_errors=True)
+    dl = os.path.expanduser("~/Downloads/fc-test"); shutil.rmtree(dl, ignore_errors=True); os.makedirs(dl); d = f"{dl}/Forest City.app"; shutil.copytree(fresh(), d)
+    subprocess.run(["xattr", "-r", "-w", "com.apple.quarantine", "00c3;676b0000;Safari;", d], check=True)  # let through, but never moved: the system runs it from its hidden place
+    offer(); s = start(d, finder=True, UPDATE_YES="1"); print("note: started in Downloads:", s); ok("started in Downloads: told to move it", s[-1].startswith("but: Close the game and move") and whole(d, "0.1"), s); shutil.rmtree(dl)
+    img = f"{A.work}/t.dmg"; subprocess.run(["hdiutil", "create", "-quiet", "-volname", "FC Test", "-srcfolder", os.path.dirname(fresh()), img], check=True); subprocess.run(["hdiutil", "attach", "-quiet", "-nobrowse", img], check=True)
+    d = "/Volumes/FC Test/Forest City.app"; offer(); s = start(d, finder=True, UPDATE_YES="1"); print("note: started in the disk image:", s); ok("started in the disk image: told to move it", s[-1].startswith("but: Close the game and move"), s); subprocess.run(["hdiutil", "detach", "-quiet", "-force", "/Volumes/FC Test"])
 if MAC:
     d = f"{A.work}/AppTranslocation/x/d"; os.makedirs(d); r = tree(d, "0.1"); offer(); s = start(r, UPDATE_YES="1"); ok("hidden place of a quarantined app", "Applications folder" in s[-1], s)
 if A.small:

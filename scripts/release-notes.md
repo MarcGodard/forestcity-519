@@ -1,9 +1,17 @@
-Test version. Unpack it first, then open **READ ME FIRST** inside: the game is not signed, so Windows and Mac ask once before they start it.
+Test version. The game is not signed yet, so Windows and Mac ask once before they start it.
 
 | System | File |
 |---|---|
-| Windows 10 and 11 | Forest-City-Windows.zip |
-| macOS 11 and newer, Intel and Apple chips | Forest-City-Mac.zip |
-| Linux, 64 bit | Forest-City-Linux.tar.gz |
+| Windows 10 and 11 | **Forest-City-Setup.exe** |
+| macOS 11 and newer, Intel and Apple chips | **Forest-City.dmg** |
+| Linux, 64 bit | **Forest-City-Linux.tar.gz** |
 
-You need a graphics card with OpenGL 4.1. Your saved game stays when you replace an old version. To play online everybody needs the newest version.
+**Windows:** double-click the file. If a blue box says "Windows protected your PC", click **More info**, then **Run anyway**. Click Install.
+
+**Mac:** open the file and drag Forest City onto Applications. Open it there; the Mac refuses, click **Done**. Then System Settings, **Privacy & Security**, scroll down, **Open Anyway**. On macOS 14 and older hold Control, click the game in Applications, choose **Open**, then **Open** again.
+
+**Linux:** unpack the folder and start `forest-city` in it.
+
+You need a graphics card with OpenGL 4.1. Your saved game stays when you put in a new version, also if you had the zip before. To play online everybody needs the newest version.
+
+The two zip files hold the same game without a setup. The game loads them itself when it updates.

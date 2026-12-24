@@ -93,6 +93,17 @@ void *winHold(const char *what) {
   return m;
 }
 void winRelease(void *m) { CloseHandle((HANDLE)m); }
+void winListed(const char *folder, const char *version) {
+  static const wchar_t *const K = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Forest City";
+  wchar_t at[4096], in[4096] = L"", was[64] = L"", now[64];
+  DWORD n = sizeof in, m = sizeof was;
+  if (!MultiByteToWideChar(CP_UTF8, 0, folder, -1, at, 4096) || !MultiByteToWideChar(CP_UTF8, 0, version, -1, now, 64)) return;
+  for (wchar_t *c = at; *c; c++)
+    if (*c == L'/') *c = L'\\';
+  if (RegGetValueW(HKEY_CURRENT_USER, K, L"InstallLocation", RRF_RT_REG_SZ, nullptr, in, &n) || _wcsicmp(at, in)) return;  // another copy, unzipped somewhere
+  if (!RegGetValueW(HKEY_CURRENT_USER, K, L"DisplayVersion", RRF_RT_REG_SZ, nullptr, was, &m) && !wcscmp(was, now)) return;
+  RegSetKeyValueW(HKEY_CURRENT_USER, K, L"DisplayVersion", REG_SZ, now, (DWORD)((wcslen(now) + 1) * sizeof *now));
+}
 void winStart(const char *exe) {
   wchar_t w[4096];
   if (!MultiByteToWideChar(CP_UTF8, 0, exe, -1, w, 4096)) return;
