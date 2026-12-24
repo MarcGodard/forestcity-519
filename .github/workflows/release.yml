@@ -1,0 +1,52 @@
+# A tag v<number> builds the three packages and publishes them. The website links to releases/latest/download/<name>, so the names stay as they are.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  macos:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          L="-framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox -framework Security -lz"
+          for a in arm64 x86_64; do clang++ -std=c++17 -O2 -w -arch $a -mmacosx-version-min=11.0 gridlock.cpp -o forest-city-$a $L & p="$p $!"; done
+          for i in $p; do wait $i; done
+          GAME=${GITHUB_REF_NAME#v} bash scripts/package-mac.sh forest-city-arm64 forest-city-x86_64
+      - uses: actions/upload-artifact@v5
+        with: {name: mac, path: build/pack/*.zip, if-no-files-found: error, compression-level: 0}
+  windows:
+    runs-on: ubuntu-latest
+    container: fedora:43
+    timeout-minutes: 60
+    steps:
+      - run: dnf -y -q install --setopt=install_weak_deps=False git mingw64-gcc-c++ mingw64-cairo mingw64-freetype mingw64-fontconfig mingw64-zlib mingw64-openssl mingw64-winpthreads-static make findutils zip
+      - uses: actions/checkout@v5
+      - run: make -j4 -f windows/Makefile && bash scripts/package-windows.sh
+      - uses: actions/upload-artifact@v5
+        with: {name: windows, path: build/pack/*.zip, if-no-files-found: error, compression-level: 0}
+  linux:
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    timeout-minutes: 60
+    steps:
+      - run: apt-get update -q && apt-get install -y -q --no-install-recommends git ca-certificates g++ clang make pkg-config zlib1g-dev libegl-dev libcairo2-dev libfreetype-dev libfontconfig-dev libasound2-dev libx11-dev libxi-dev libxfixes-dev libxrandr-dev libgl-dev
+      - uses: actions/checkout@v5
+      - run: CXX=clang++ bash scripts/package-linux.sh
+      - uses: actions/upload-artifact@v5
+        with: {name: linux, path: build/pack/*.tar.gz, if-no-files-found: error, compression-level: 0}
+  publish:  # only when all three are there, so that nobody finds an old one beside two new ones
+    needs: [macos, windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {sparse-checkout: scripts}
+      - uses: actions/download-artifact@v5
+        with: {path: out, merge-multiple: true}
+      - run: |
+          cd out && sha256sum * > SHA256SUMS.txt && ls -la
+          gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --title "Forest City ${GITHUB_REF_NAME#v}" --notes-file ../scripts/release-notes.md
+        env: {GH_TOKEN: "${{ github.token }}"}
