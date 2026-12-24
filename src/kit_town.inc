@@ -517,7 +517,7 @@
         r.name % 4 || r.core() ? line(0, .18f, Y_) : (line(-.14f, .11f, Y_), line(.14f, .11f, Y_));  // most have one broad line; the same all along a street
       if (r.twin) line(-r.hw + .25f, .12f, Y_);  // against the traffic coming the other way
       const bool fast = r.town() && r.spd > 16 && r.fwd + r.back >= (r.twin ? 2 : 4);  // a wide road at 60 km/h has the white line along its kerb too
-      if (r.rank < 2 || fast || (!r.town() && (r.rank < 3 || r.spd > 16))) {
+      if (r.rank < 2 || fast || (!r.town() && (r.rank <= 3 || r.spd > 16))) {
         const float o = r.hw - (fast ? .68f : .5f);
         line(o, .12f, W_), r.twin ? void() : line(-o, .12f, r.back ? W_ : Y_);
       }
@@ -955,7 +955,13 @@
           m.bbox({dx - .9f, -1.2f, 1.2f}, {dx + .9f, .2f, 1.55f}, 16);
           hold(m, {dx - .9f, 0, 0}, {dx + .9f, .4f, 1.2f}, SF_CONCRETE, false);
           hold(m, {dx - .9f, 0, 1.2f}, {dx + .9f, .2f, 1.55f}, SF_CONCRETE, false);
-          if (h.kind == TB_HOUSE && !gTown.looks[h.look].has("home")) townEntrance(m, h, w, F, way, trim, roof);
+          if (h.kind == TB_HOUSE && !gTown.looks[h.look].has("home")) {
+            townEntrance(m, h, w, F, way, trim, roof);
+            const vec2 a = h.p[(e + 1) % h.p.size()], b = h.p[e], d = (b - a) * (1 / w);
+            const float s = late_ ? 1.75f : 1.15f;
+            bed.push_back({&h, a, b, {-d.y, d.x}, .1f, w - .1f, {{dx - s, dx + s}}});
+            if (gw > 0) bed.back().gap.push_back({-1, gw + 1.0f});
+          }
         }
       }
       houseWindows(w, front, way, h.floors, F, [&](int f, int k, float x, float y, float ww, float wh) {
@@ -1204,20 +1210,7 @@
         continue;
       }
       if (plain || h.kind == TB_STORE) {
-        if (!plain) {
-          storeWall(m, h, l, w, total);
-          continue;
-        }
-        m.st = S(l.wall, M_CORRUGATE, .6f, 0, .5f);
-        flatWall(m, 0, w, 0, total);
-        if (plain && fine && w > 9 && (front || e_(h.seed, i) < .35f)) {  // loading doors
-          const int k = std::min(6, (int)(w / 9));
-          for (int q = 0; q < k; q++) {
-            const float x = (q + .5f) * w / k;
-            m.st = S(0xd8d8d0, M_CORRUGATE, .6f, 0, .5f);
-            m.bbox({x - 1.8f, .1f, 0}, {x + 1.8f, 3.6f, .2f}, 20);
-          }
-        }
+        boxWall(m, h, l, w, total, front, w > 9 && lot(a, b));
         continue;
       }
       if (h.kind == TB_FLATS && front && fine && w > 5) {  // way in
@@ -1241,7 +1234,7 @@
       if (w < .3f || (rowed(i) && (l.face[i] >= FC_STREET || !shopsOn(h, (2 * n - 2 - i) % n).empty()))) continue;  // townRow has put up its own
       const vec3 rr{(b.x - a.x) / w, 0, (b.y - a.y) / w};
       MB m = facade({a.x, CURB + total, a.y}, rr, cross(rr, vec3{0, 1, 0}));
-      m.st = S(rgb(h.kind == TB_ROW ? l.wall : l.trim) * .95f, M_STONE, .9f, 0, .5f);
+      m.st = plain || h.kind == TB_STORE ? S(boxEdge(h), M_METAL, .6f, 0, .2f) : S(rgb(h.kind == TB_ROW ? l.wall : l.trim) * .95f, M_STONE, .9f, 0, .5f);
       flatWall(m, 0, w, 0, ph);
       m.quad({w, 0, -.25f}, {0, 0, -.25f}, {0, ph, -.25f}, {w, ph, -.25f});
       if (fine) m.bbox({0, ph, -.3f}, {w, ph + .08f, .06f}, 3);
@@ -1935,8 +1928,8 @@
   // Main roads: three wires on each crossarm. Side streets: one, on top of the poles. Below them a thick bundle, and from it a line to the nearest house on either side.
   void townWires(const TownTile &t, int ta, int tb) {
     MB m = mb();
-    m.st = S(0x1c1e20, M_PLAIN, .7f);
     const auto hang = [&](vec3 a, vec3 b, float sag, float r, int n) {
+      m.st = S(0x1c1e20, M_PLAIN, r * 10, 0, 1);  // 1: a wire to the shader, which keeps it from falling between the pixels
       vec3 p = a;
       for (int i = 1; i <= n; i++) {
         const float f = (float)i / n;
@@ -1983,7 +1976,7 @@
           }
           best->y = h.base + CURB + H - .2f;
         }
-        hang({p.x, gTown.lift(p.x, p.y) + CURB + 6.75f, p.y}, {at.x, best->y, at.y}, .3f, .012f, 3);
+        hang({p.x, gTown.lift(p.x, p.y) + CURB + 6.75f, p.y}, {at.x, best->y, at.y}, .3f, .014f, 3);
       }
     };
     for (auto &q : t.wire) {
@@ -1996,10 +1989,10 @@
         hang(a + o + vec3{0, ya, 0}, b + o + vec3{0, yb, 0}, L * L * slack, r, 5);
       };
       if (ma && mb_)
-        for (float x : {-1.05f, .35f, 1.05f}) wire(x, ARM_HI + .25f, ARM_HI + .25f, .012f, .00025f), wire(x, ARM_LO + .25f, ARM_LO + .25f, .012f, .00025f);
+        for (float x : {-1.05f, .35f, 1.05f}) wire(x, ARM_HI + .25f, ARM_HI + .25f, .016f, .00025f), wire(x, ARM_LO + .25f, ARM_LO + .25f, .016f, .00025f);
       else
-        wire(0, ma ? ARM_HI + .3f : PROPS[PR_POLE].h + .18f, mb_ ? ARM_HI + .3f : PROPS[PR_POLE].h + .18f, .012f, .00025f);
-      wire(-.03f, 6.6f, 6.6f, .03f, .0004f), wire(.03f, 6.55f, 6.55f, .03f, .0004f);
+        wire(0, ma ? ARM_HI + .3f : PROPS[PR_POLE].h + .18f, mb_ ? ARM_HI + .3f : PROPS[PR_POLE].h + .18f, .016f, .00025f);
+      wire(-.05f, 6.62f, 6.62f, .036f, .0004f), wire(.05f, 6.50f, 6.50f, .026f, .00055f), wire(.02f, 6.22f, 6.22f, .022f, .0006f);  // telephone and cable
       drops(A, {n.x, n.z}), drops(B, {n.x, n.z});
     }
   }
@@ -2071,11 +2064,13 @@
       const Mark m = mark();
       townFurniture(t, ids);
       townStalls(t);
+      townYards(t);
       drape(m);
       townWorks(t, ids);
       townFences(t);
       townCorners(t);
       deadEndsIn(t.x0, t.z0);
+      townSignposts(t, ids);
       for (auto &q : props) q.p.y += gTown.lift(q.p);
       townSignals(t);  // knows its heights, as do the others
       townWires(t, a, b);

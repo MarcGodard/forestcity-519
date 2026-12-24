@@ -258,6 +258,7 @@ enum PropKind {
   PR_SHUT,
   PR_BARRIER,
   PR_BARRIER_OLD,
+  PR_ROADSIGN,  // any of the signs of kit_signs.inc: which one is its tag
   PR_PRICE,   // what a litre costs, on two steel posts: all of it hangs on the tag, as with the two below
   PR_BOARD,   // the shops of a plaza, on posts at the road
   PR_BOARD_S,
@@ -310,7 +311,7 @@ static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"S
                                         {"TREE", 900, .2f, 13, true}, {"TREE", 110, .12f, 6, true}, {"TREE", 60, .1f, 4, true}, {"LIGHT POLE", 130, .3f, 9, true}, {"DRUM", 9, .29f, 1, true},
                                         {"ROAD SIGN", 14, .05f, 2.8f, true}, {"ROAD SIGN", 14, .05f, 2.8f, true}, {"ROAD SIGN", 14, .05f, 2.8f, true}, {"ROAD SIGN", 14, .05f, 2.8f, true},
                                         {"ROAD SIGN", 16, .9f, 2.2f, true}, {"BARRICADE", 12, 1.2f, 1.7f, true}, {"BARRICADE", 10, 1.2f, 1.5f, true},
-                                        {"PRICE SIGN", 420, 1, 6.3f, true}, {"PLAZA SIGN", 520, 1.5f, 5.5f, true}, {"PLAZA SIGN", 260, .85f, 3, true}};
+                                        {"ROAD SIGN", 14, .05f, 2.7f, true}, {"PRICE SIGN", 420, 1, 6.3f, true}, {"PLAZA SIGN", 520, 1.5f, 5.5f, true}, {"PLAZA SIGN", 260, .85f, 3, true}};
 
 struct Kit {
   Mesh mesh, glass;
@@ -513,6 +514,8 @@ struct Kit {
 #include "kit_river_bridge.inc"
 #include "kit_jersey.inc"
 #include "kit_town.inc"
+#include "kit_yards.inc"
+#include "kit_signs.inc"
 #include "kit_landmarks.inc"
 #include "kit_rail.inc"
 #include "kit_plant.inc"

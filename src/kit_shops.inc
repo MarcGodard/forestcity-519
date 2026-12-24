@@ -255,6 +255,10 @@
     const float p = std::min(w * .42f, worn.set ? worn.num("pw", 12) * .5f : 8.f), c = clampf(s.x * w, p + .3f, w - p - .3f), top = H + (worn.set ? worn.num("raise", 1.8f) : 1.1f), door = y0 + std::min(3.f, H * .5f), z = .5f;
     m.st = wallOf(l);
     flatWall(m, 0, w, 0, H);
+    m.st = S(rgb(f.bg) * .8f, M_STONE, .75f, 0, .4f);  // its colour goes on along the wall
+    if (H > 4)
+      for (vec2 q : {vec2{0, c - p}, vec2{c + p, w}})
+        if (q.y - q.x > 1) m.bbox({q.x, H - 1.15f, 0}, {q.y, H - .6f, .13f}, 16);
     m.st = S(f.bg, M_PLAIN, .6f);
     for (float q : {-1.f, 1.f}) {
       const float a = q < 0 ? c - p : c + p - 1.1f;

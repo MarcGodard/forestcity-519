@@ -741,24 +741,82 @@
     });
   }
 
-  // ---- the walls of a big store that nobody described and that have no shop on them: brick or tan with piers and a band ----
-  void storeWall(MB &m, const TownHouse &h, const Lot &l, float w, float H) {
-    m.st = wallOf(l);
-    flatWall(m, 0, w, 0, H);
-    if (w < 9 || H < 4) return;
-    static const unsigned accent[] = {0x7c4a3a, 0xe4dcc8, 0x4a5a64, 0xd8ccb0, 0x5c5048, 0xe8e4d8};
-    const Finish A = S(accent[(h.seed / 7) % 6], M_STONE, .8f, 0, .4f);
-    m.st = A;
-    m.bbox({0, H - 1.25f, 0}, {w, H - .7f, .17f}, 16);
-    if (!farView) {
-      m.st = wallOf(l, .72f);
-      m.bbox({0, 0, 0}, {w, .85f, .06f}, 16);
+  // ---- the walls of big boxes that nobody described and that have no shop on them: brick or tan with piers and a band, ribbed metal over a brick base, or cast slabs ----
+  static void ribs(MB &m, float x0, float x1, float y0, float y1, float z = 0) {  // upright, .3 m apart: the picture of corrugated sheet lies on its side
+    const vec3 n{0, 0, 1};
+    const uint32_t i = m.vert({x0, y0, z}, n, {y0, x0 * .3f});
+    m.vert({x1, y0, z}, n, {y0, x1 * .3f}), m.vert({x1, y1, z}, n, {y1, x1 * .3f}), m.vert({x0, y1, z}, n, {y1, x0 * .3f});
+    m.tri(i, i + 1, i + 2), m.tri(i, i + 2, i + 3);
+  }
+  static int boxKind(const TownHouse &h) {  // 0 brick, 1 metal, 2 slabs
+    const int q = h.seed / 3 % 10;
+    return h.kind == TB_STORE ? q < 6 ? 0 : q < 8 ? 1 : 2 : q < 2 ? 0 : q < 8 ? 1 : 2;
+  }
+  static unsigned boxEdge(const TownHouse &h) {  // the sheet metal along the roof: mostly dark
+    static const unsigned c[] = {0x34383a, 0x3c342e, 0x2c3e4c, 0x34383a, 0xd8d8d2, 0x5a2a24};
+    return c[h.seed / 5 % 6];
+  }
+  void boxWall(MB &m, const TownHouse &h, const Lot &l, float w, float H, bool front, bool yard) {  // yard: trucks get to it
+    const int k = boxKind(h);
+    const unsigned s = h.seed;
+    static const unsigned sheet[] = {0xd4d4ce, 0xc0c4c6, 0xb8ae98, 0x98a2a8, 0xdcd8cc, 0xa8a498}, brick[] = {0xb49a7a, 0x9a7058, 0x8c5644, 0xa8a49a, 0xc0a684}, slab[] = {0xc8c2b4, 0xb4aea2, 0xd0c8b8, 0xa8a8a2}, accent[] = {0x7c4a3a, 0x3c5c7c, 0x4a5a64, 0x3a5a48, 0x5c5048, 0x9a8a70};
+    const Finish low = S(brick[s / 11 % 5], s / 11 % 5 == 3 ? M_STONE : M_BRICK, .9f, 0, .5f);
+    const float base = H < 4.2f ? .9f : (s & 1) ? 1.1f : 2.4f;
+    if (k == 1) {
+      m.st = S(sheet[s / 7 % 6], M_CORRUGATE, .6f, 0, .5f);
+      ribs(m, 0, w, base, H);
+      m.st = low;
+      flatWall(m, 0, w, 0, base);
+      if (w > 2) m.bbox({0, 0, 0}, {w, base, .09f}, 16);
+    } else {
+      m.st = k ? S(slab[s / 7 % 4], M_STONE, .9f, 0, .3f) : wallOf(l);
+      flatWall(m, 0, w, 0, H);
+      if (w > 2) {
+        m.st = k ? S(rgb(slab[s / 7 % 4]) * .72f, M_STONE, .9f, 0, .3f) : wallOf(l, .70f);
+        m.bbox({0, 0, 0}, {w, k ? .6f : 1, .08f}, 16);
+      }
     }
-    const int n = std::max(2, (int)roundf(w / 8.5f));
-    m.st = wallOf(l, .9f);
-    for (int i = 0; i <= n; i++) {
-      const float x = clampf(i * w / n, .35f, w - .35f);
-      m.bbox({x - .35f, 0, 0}, {x + .35f, H - .45f, .2f}, 16);
+    if (w < 7 || H < 3.4f) return;
+    if (k != 1 || s % 3 == 0) {  // a coloured band below the roof
+      m.st = S(accent[s / 13 % 6], k == 1 ? M_METAL : M_STONE, .7f, 0, .3f);
+      m.bbox({0, H - 1.25f, 0}, {w, H - .65f, .14f}, 16);
+    }
+    if (k != 1) {  // piers, or the joints between the slabs
+      const int n = std::max(2, (int)roundf(w / (k ? 6.f : 8.5f)));
+      if (!k) m.st = wallOf(l, .88f);
+      for (int i = k ? 1 : 0; i <= n - (k ? 1 : 0); i++) {
+        const float x = clampf(i * w / n, .35f, w - .35f);
+        if (!k)
+          m.bbox({x - .35f, 0, 0}, {x + .35f, H - .45f, .2f}, 16);
+        else if (!farView)
+          m.st = S(rgb(slab[s / 7 % 4]) * .45f, M_STONE, .95f), m.quad({x - .02f, .6f, .02f}, {x + .02f, .6f, .02f}, {x + .02f, H, .02f}, {x - .02f, H, .02f});
+      }
+    }
+    const float r = e_(h.seed, (int)(w * 7));
+    if (yard && (r < .55f || !front)) {  // doors for lorries, in a group, and a small one for people
+      const int n = clampf(floorf(w * .5f / 4.4f), 1, 5);
+      const float x0 = 1.6f + (w - n * 4.4f - 4) * e_(h.seed + 3, n), top = std::min(H - .9f, 3.5f);
+      if (x0 > 0 && top > 2.6f)
+        for (int i = 0; i < n; i++) {
+          const float x = x0 + i * 4.4f + 1.7f;
+          m.st = S(0x2a2c2e, M_RUBBER, .9f);  // the frame a truck backs into
+          m.bbox({x - 1.62f, .3f, 0}, {x + 1.62f, top + .22f, .26f}, 16);
+          m.st = S((s >> 2) & 3 ? 0xd8d8d0 : 0x8a9298, M_CORRUGATE, .6f, 0, .5f);
+          m.bbox({x - 1.32f, .3f, 0}, {x + 1.32f, top, .42f}, 16);
+          if (!farView) m.st = S(0xc89a20, M_PLAIN, .7f), m.bbox({x - 1.62f, .5f, .26f}, {x - 1.38f, 1.f, .4f}, 16), m.bbox({x + 1.38f, .5f, .26f}, {x + 1.62f, 1.f, .4f}, 16);
+        }
+      if (const float x = x0 + n * 4.4f + .6f; !farView && x > 1 && x < w - 1.2f) {
+        m.st = S(accent[s / 13 % 6], M_METAL, .6f, 0, .2f);
+        m.bbox({x - .48f, 0, 0}, {x + .48f, 2.15f, .16f}, 20);
+      }
+    } else if (front && w > 12 && H > 3.8f) {  // the office at one end: a strip of windows
+      const float len_ = std::min(w * .45f, 18.f), a = (s & 2) ? w - len_ - 1.2f : 1.2f, y0 = 1.15f, y1 = 2.55f;
+      m.st = S(0x24323a, M_PLAIN, .10f);
+      m.quad({a, y0, .215f}, {a + len_, y0, .215f}, {a + len_, y1, .215f}, {a, y1, .215f});
+      m.st = S(0x3a3e40, M_METAL, .5f, 0, .3f);
+      m.bbox({a - .1f, y1, 0}, {a + len_ + .1f, y1 + .14f, .34f}, 16), m.bbox({a - .1f, y0 - .12f, 0}, {a + len_ + .1f, y0, .28f}, 16);
+      if (!farView)
+        for (int i = 0, n = std::max(1, (int)(len_ / 1.5f)); i <= n; i++) m.bbox({a + len_ * i / n - .035f, y0, 0}, {a + len_ * i / n + .035f, y1, .27f}, 28);
     }
   }
 

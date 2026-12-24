@@ -24,6 +24,10 @@
 //   churches  walks in at every door of every church and up to the altar
 //   resume  goes on with the game saved in $GRIDLOCK_SAVES
 //   tour  tries every way through every house for sale
+//   drives  every car at every house of the city: how many, and how many of them touch a wall or each other
+//   cruise=v  takes the vehicle he sits in along the lanes at v m/s, straight on where it can (give a span)
+//   spare  puts his vehicle on the nearest drive whose car is out    hour=h  sets the clock
+//   parked  tells of every parked car that appears or vanishes in the picture, and in all (give a span)
 //   me  the slip angle of his own car    springs  how it lies on them, and its side grip (give a span)
 //   sight=1  where the gun of his tank points: how far off, how high, into which vehicle (give a span)    wreck=1  blows up the last thing put    refill=1  empty parking places fill again at once
 //   cops  a line for every police car that moves, five times a second (give a span)
@@ -86,7 +90,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
+      } else if (c.what != "log" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -124,6 +128,63 @@ struct Take {
       const vec3 q = wild.somebody(c.what == "geese"), d = norm(flat(hero.p - q) + vec3{.01f, 0, 0});
       player.toFoot(onLand(q + d * n[0] + vec3{0, 1, 0}), atan2f(-d.z, -d.x));
       mcam.yaw = cam.yaw = hero.yaw;
+    } else if (c.what == "hour") {
+      gEnv.hour = n[0];
+    } else if (c.what == "spare") {
+      const Traffic::Spot *b = nullptr;
+      for (int i : traffic.near_)
+        if (const auto &k = traffic.spot[i]; k.home && !k.in && (!b || len(k.p - hero.p) < len(b->p - hero.p))) b = &k;
+      if (b && hero.veh >= 0) cars.v[hero.veh].p = b->p + vec3{0, .1f, 0}, cars.v[hero.veh].q = qaxis({0, 1, 0}, -b->yaw), cars.v[hero.veh].v = {0, 0, 0}, fprintf(stderr, "spare: at %.0f %.0f\n", b->p.x, b->p.z);
+    } else if (c.what == "drives") {
+      int all = 0, wall = 0, both = 0, homes = 0, with = 0;
+      std::vector<Traffic::Spot> o;
+      const auto pts = [](const Traffic::Spot &k, float grow) {  // points all over its floor
+        std::vector<vec2> p;
+        const vec3 f = yawDir(k.yaw), h = VEH[k.kind].half;
+        for (int i = -8; i <= 8; i++)
+          for (int j = -4; j <= 4; j++) p.push_back(vec2{k.p.x, k.p.z} + vec2{f.x, f.z} * (i / 8.f * h.x * grow) + vec2{-f.z, f.x} * (j / 4.f * h.z * grow));
+        return p;
+      };
+      const auto in = [](const std::vector<vec2> &p, vec2 q) {
+        bool o = false;
+        for (size_t i = 0, j = p.size() - 1; i < p.size(); j = i++)
+          if ((p[i].y > q.y) != (p[j].y > q.y) && q.x < (p[j].x - p[i].x) * (q.y - p[i].y) / (p[j].y - p[i].y) + p[i].x) o = !o;
+        return o;
+      };
+      std::map<std::pair<int, int>, std::vector<Traffic::Spot>> near_;
+      for (int b = 0; b < gTown.nz; b++)
+        for (int a = 0; a < gTown.nx; a++) {
+          o.clear();
+          traffic.homeCars(a, b, o);
+          for (auto &h : gTown.get(a, b).house)
+            if (Kit::Drive d; h.kind == TB_HOUSE) homes++, with += Kit::houseDrive(h, d);
+          for (auto &k : o) {
+            all++;
+            const auto p = pts(k, 1);
+            bool bad = false;
+            for (int j = std::max(0, b - 1); j <= std::min(gTown.nz - 1, b + 1); j++)
+              for (int i = std::max(0, a - 1); i <= std::min(gTown.nx - 1, a + 1); i++)
+                for (auto &h : gTown.get(i, j).house)
+                  if (!bad && h.y0 <= 0 && h.kind != TB_CANOPY && len(h.p[0] - p[0]) < 200)
+                    for (vec2 q : p) bad |= in(h.p, q);
+            if (bad && wall++ < 5) fprintf(stderr, "drives: in a wall at %.0f %.0f\n", k.p.x, k.p.z);
+            const int x = (int)floorf(k.p.x / 16), z = (int)floorf(k.p.z / 16);
+            bool twice = false;
+            for (int j = -1; j <= 1; j++)
+              for (int i = -1; i <= 1; i++)
+                if (const auto e = near_.find({x + i, z + j}); e != near_.end())
+                  for (auto &m : e->second) {
+                    const vec3 f = yawDir(m.yaw), h = VEH[m.kind].half;
+                    for (vec2 q : p) {
+                      const vec2 w = q - vec2{m.p.x, m.p.z};
+                      twice |= fabsf(w.x * f.x + w.y * f.z) < h.x && fabsf(w.y * f.x - w.x * f.z) < h.z;
+                    }
+                  }
+            both += twice;
+            near_[{x, z}].push_back(k);
+          }
+        }
+      fprintf(stderr, "drives: %d houses, %d with a drive, %d cars at them, %d in a wall, %d in another car\n", homes, with, all, wall, both);
     } else if (c.what == "tour") {  // every house for sale: in at the door, up the stairs, into every room
       int bad = 0, rooms = 0;
       for (auto &h : Homes::all()) {
@@ -715,7 +776,67 @@ struct Take {
       std::vector<const Cue *> marks;
       for (Cue &c : cue) {
         if (t < c.a - 1e-4f || (c.done && t >= c.b)) continue;
-        if (c.what == "clear" && c.span) {
+        if (c.what == "cruise") {
+          static int l = -1;
+          static float s = 0;
+          if (!c.done) l = gMap.nearest(hero.p, &s, yawDir(hero.yaw), false, 60);
+          if (l < 0 || hero.veh < 0) continue;
+          for (s += c.n[0] / 60; s > gMap.lane[l].len;) {
+            int to = -1;
+            float best = 9;
+            for (int k : gMap.lane[l].next)
+              if (const float w = gMap.lane[k].link && gMap.lane[k].turn ? 1.f + gMap.lane[k].turn : 0.f; !traffic.geo[k].shut && w < best) best = w, to = k;
+            if (to < 0) break;
+            s -= gMap.lane[l].len, l = to;
+          }
+          vec3 d, p = gMap.at(l, std::min(s, gMap.lane[l].len), &d);
+          Vehicle &v = cars.v[hero.veh];
+          p.y = W.ground(p.x, p.z, v.p.y + 1).y;
+          if (len(p - v.p) > 1.5f) v.p = p;
+          v.v = d * c.n[0] + flat(p - v.p) * 4.f + vec3{0, v.v.y, 0}, v.health = 1;
+          v.q = qbasis(norm(d), {0, 1, 0}), v.w = {0, 0, 0};
+          mcam.yaw = atan2f(d.z, d.x);
+        } else if (c.what == "parked") {  // as gather() draws them
+          struct Was {
+            bool on;
+            vec3 p;
+            int tick;
+          };
+          static std::map<uint32_t, Was> was;
+          static int came = 0, went = 0, hid = 0, ghost = 0, ticks = 0, through = 0;
+          if (!c.done) was.clear(), came = went = hid = ghost = ticks = through = 0;
+          const vec3 eye = player.camEye, look = yawDir(mcam.yaw);
+          int far_ = 0;
+          for (int k : traffic.near_) {
+            const Traffic::Spot &o = traffic.spot[k];
+            const float D = len(o.p - eye);
+            const bool drawn = o.car < 0 && o.in && gTime - o.gone >= 900;
+            bool on = o.car >= 0 || drawn;
+            for (auto &v : cars.v) on |= v.on && v.gen == o.id;  // knocked out of its place, but there
+            far_ += drawn && D < 40;
+            through += drawn && D < 60 && traffic.occupied(o);
+            auto [e, fresh] = was.try_emplace(o.id, Was{on, o.p, i});
+            const bool turned = fresh ? on && D < 248 && ticks > 0 : e->second.on != on;
+            e->second = {on, o.p, i};
+            if (!turned || D > 248) continue;
+            const vec3 q = o.p + vec3{0, 1, 0} - eye;
+            const bool front = dot(q, look) > .62f * len(q), open = front && W.clear(eye, o.p + vec3{0, 1, 0});
+            if (!open) {
+              hid++;
+              continue;
+            }
+            (on ? came : went)++;
+            fprintf(stderr, "parked t %.1f hour %.2f: %s %s %.0f m off at %.0f %.0f, home %d\n", t, gEnv.hour, VEH[o.kind].name, on ? "appears" : "vanishes", D, o.p.x, o.p.z, o.home);
+          }
+          for (auto e = was.begin(); e != was.end();)  // off the list although it could still be seen
+            if (e->second.tick != i) {
+              if (const float D = len(e->second.p - eye); e->second.on && D < 248) went++, fprintf(stderr, "parked t %.1f: dropped %.0f m off\n", t, D);
+              e = was.erase(e);
+            } else
+              ++e;
+          ghost = std::max(ghost, far_), ticks++;
+          if (ticks % 600 == 0) fprintf(stderr, "parked t %.0f hour %.2f at %.0f %.0f v %.1f: %zu places near, %d appeared and %d vanished in the picture, %d out of it; at most %d only drawn within 40 m, %d times one drawn through something\n", t, gEnv.hour, hero.p.x, hero.p.z, len(hero.v), traffic.near_.size(), came, went, hid, ghost, through);
+        } else if (c.what == "clear" && c.span) {
           act(c);
         } else if (c.what == "me") {
           if (i % 12 == 0 && hero.veh >= 0) {
