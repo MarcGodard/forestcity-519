@@ -362,6 +362,7 @@ inline void Traffic::homeCars(int a, int b, std::vector<Spot> &out) {
         o.home = true;
         o.lot = (uint8_t)(1 + q.i(255));
         o.col = cars.paintFor(o.kind);
+        o.id = PARKED + HOMES + ((uint32_t)Wrecks::id(t, (int)id) * 4 + n) % HOMES;
         out.push_back(o);
         n++;
       }
@@ -509,7 +510,7 @@ inline void Traffic::init() {
   cars.r = keep;
   spotBin.assign(64 * 64, {});
   for (int i = 0; i < (int)spot.size(); i++)
-    if (spot[i].kind >= 0) bin(i);
+    if (spot[i].id = PARKED + i; spot[i].kind >= 0) bin(i);
   ag.assign(AG, Agent());
   cell.assign(1024, -1);
   rec.assign(FAR_N, {});
@@ -1073,7 +1074,7 @@ inline void Traffic::parked(vec3 c) {
     if (k.in != wanted(k) && (leap || !seen(k.p, 240))) k.in = !k.in;
     if (k.car >= 0) {
       Vehicle &v = cars.v[k.car];
-      if (!v.on || v.gen != PARKED + i) {
+      if (!v.on || v.gen != k.id) {
         slot[k.car] = 0;
         k.car = -1;
         k.gone = gTime;
@@ -1131,10 +1132,10 @@ inline void Traffic::parked(vec3 c) {
     if (taken) continue;
     const int i = cars.spawn(k.kind, p, k.yaw, VM_PARKED, k.col);
     if (i < 0) break;
-    cars.v[i].gen = PARKED + o[e].second;
+    cars.v[i].gen = k.id;
     cars.v[i].locked = k.locked;
     k.car = i;
-    slot[i] = PARKED + o[e].second;
+    slot[i] = k.id;
   }
   // what was ours once and stands about: taken away when nobody can see it any more
   for (size_t i = 0; i < stray.size();) {
@@ -2350,14 +2351,14 @@ inline void Traffic::gather(const Snap &s, const View &v) {
   }
   for (int i : near_) {
     const Spot &k = spot[i];
-    if (!k.in || (s.t - k.gone < 900 && s.t > k.gone) || !inView(k.p, 4) || len(k.p - v.eye) > 250 || real(PARKED + i)) continue;
+    if (!k.in || (s.t - k.gone < 900 && s.t > k.gone) || !inView(k.p, 4) || len(k.p - v.eye) > 250 || real(k.id)) continue;
     VehS o;
     o.p = k.p;
     o.q = qaxis({0, 1, 0}, -k.yaw);
     if (vec2 e; k.home && (gTown.lift(k.p.x, k.p.z, &e), true)) o.q = qbasis(norm(projPlane(yawDir(k.yaw), Town::normal(e))), Town::normal(e));  // as Garage::spawn()
     o.col = k.col;
     o.kind = k.kind;
-    o.gen = PARKED + i;
+    o.gen = k.id;
     for (float &q : o.susp) q = VEH[k.kind].cls == VC_CAR ? SUSP_REST : BIKE_SAG;
     if (VEH[k.kind].cls != VC_CAR) o.ex[BX_KICK] = 1, o.steer = .30f;
     extra.push_back(o);
