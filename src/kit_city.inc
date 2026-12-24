@@ -1523,6 +1523,39 @@
   }
 
   // ---- ground floor modules, each x0..x0+w wide and G high ----
+  // What is behind the window of a shop of a city pack, as interior() in renderer.h counts: by its letter and what it sells, for letters that many trades share by a word of its name.
+  // Where that says nothing: a room with a counter. of: four kinds of the same.
+  static float windowRoom(const Town::Shop *s, int of) {
+    enum { NEUTRAL, HOME, SHOES, FLOWERS, BOOKS, COUNTER, TABLES, GROCERY, CHEMIST, STORE, CLOTHES };
+    int room = NEUTRAL;
+    if (s) {
+      const TownLook *k = gTown.front(s->name);
+      const std::string n = std::string(gTown.text(s->name)) + " " + (k ? k->get("sub", "") : "");
+      const auto says = [&](std::initializer_list<const char *> w) {
+        for (const char *q : w)
+          if (n.find(q) != std::string::npos) return true;
+        return false;
+      };
+      const char c = s->sells;
+      switch (s->trade | 32) {
+        case 'd': room = c == 'f' ? COUNTER : -1; break;  // sandwiches; else a corner store or a gas station with its coolers
+        case 'r': room = of & 1 ? TABLES : COUNTER; break;
+        case 'p':
+        case 'y': room = of == 1 ? TABLES : COUNTER; break;
+        case 'g': room = c == 'g' ? GROCERY : c == 'c' ? COUNTER : says({"FLOWER", "FLORIST", "BLOOM"}) ? FLOWERS : NEUTRAL; break;
+        case 'c': room = CLOTHES; break;
+        case 'h': room = SHOES; break;
+        case 'f': room = says({"MATTRESS", "FLOOR", "TILE", "CARPET", "BLIND", "BATH"}) ? NEUTRAL : HOME; break;
+        case 'x': room = c == 'p' && says({"PHARM", "DRUG", "APOTHEC"}) ? CHEMIST : NEUTRAL; break;
+        case 's':
+        case 'v': room = says({"GIFT"}) ? HOME : says({"TOYS", "GAMES", "HOBB", "DOLLAR", "PET SUPPL", "PET FOOD"}) ? STORE : NEUTRAL; break;
+        case 'i':
+        case 'o': room = says({"BOOK", "COMIC", "LIBRARY"}) ? BOOKS : c == 's' && says({"HARDWARE", "SUPPL"}) ? STORE : NEUTRAL; break;
+        default: room = -1;  // drinks, hair, washing, screens, jewels: rooms of their own already
+      }
+    }
+    return room < 0 ? -1.f : (56 + room + 14 * of) * 25.2f;
+  }
   void shopLite(MB &m, float x0, float w, float G, int k, unsigned trim, int seed) {
     const Fascia real = shopNow ? shopLook(*shopNow) : Fascia{}, &s = shopNow ? real : fascias()[k];
     Rng r(seed);
@@ -1540,6 +1573,8 @@
                                                                     : u0)) *
                   25.2f +
               r.r(2.7f, 12);  // the same trade comes in four kinds: a bar has bottles, a restaurant tables or a kitchen
+    if (gTown.on)
+      if (const float q = windowRoom(shopNow, (int)u0); q >= 0) u = q + fmodf(u, 25.2f);
     if (gTown.on && (worn.own || worn.set)) return groundFloor(m, x0, w, G, shopNow ? wornLook(s, shopNow->trade < 'a') : s, !shopNow, trim, seed, u, s.trade == 'n' && strstr(s.name, "NAIL") ? 18 : neon[tr], worn, wornSide);
     if (farView) {
       m.st = S(0xffffff, M_SHOPWIN, .1f);
