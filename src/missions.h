@@ -486,7 +486,7 @@ static const std::vector<vec3> RUN_CARS = {{1804, 1, -763}, {1584, 1, -765}, {12
                                            {792, 1, 330},   {704, 1, 375},   {352, 1, 375},   {0, 1, 375},    {-350, 1, 375}, {-434, 1, 260}, {-434, 1, 86}};
 
 struct Missions {
-  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, BUS };
+  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, BUS, GIG = 40 };  // GIG: an order of the phone, see gigs.h
   int cur = -1, st = 0;
   float t = 0, total = 0;
   bool fresh = false, enter = false;
@@ -1058,6 +1058,9 @@ struct Missions {
   bool busNext(int from);
   void busShift(float dt);
   void vigil(float dt);
+  void gig(float dt);
+  void gigIdle(float dt);
+  void gigOver(bool dead);
   void street(float dt);
   void cross(float dt);
   void tricks(float dt);
@@ -2986,6 +2989,9 @@ void Missions::side(float dt) {
     case BUS:
       busShift(dt);
       break;
+    case GIG:
+      gig(dt);
+      break;
     default:
       break;
   }
@@ -3179,6 +3185,7 @@ void Missions::step(float dt) {
     if (h >= 8 && dawn < 8) places.pay(500, "Rent. Four parking spaces, honest work");
     dawn = h;
   }
+  if (cur == GIG && (hero.dead || hero.busted)) gigOver(hero.dead);
   if (cur >= 0 && (hero.dead || hero.busted)) {
     fail(hero.dead ? "You got flattened. Clean the sidewalk later." : "You got arrested. The trial took four minutes.");
   }
@@ -3190,7 +3197,7 @@ void Missions::step(float dt) {
       begin(failed, true, true);
     }
   }
-  police.cap = cur < 0 || cur == BUS ? 5.f : 0.f;
+  police.cap = cur < 0 || cur == BUS || cur == GIG ? 5.f : 0.f;
   police.grip = 1;
   traffic.ease = cur == STREET ? .2f : cur == TAXI || cur == VIGIL ? .45f : 1.f;
   fresh = enter;
@@ -3201,8 +3208,10 @@ void Missions::step(float dt) {
     script(dt);
   else if (cur >= TAXI)
     side(dt);
-  else
-    idle(dt);
+  else {
+    gigIdle(dt);
+    if (cur < 0) idle(dt);
+  }
   if (police.cap <= 0 && hero.heat > 0) police.clear();
   if (face && gDash.goalOn && !talking()) {
     face = false;

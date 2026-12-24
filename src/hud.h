@@ -53,7 +53,7 @@ static const KeySheet &keySheet(int g) {
        {{"W A S D", "Move"}, {"SHIFT", "Sprint"}, {"SPACE", "Jump"}, {"F", "Take a ride"}, {"G", "Skateboard"}, {"J", "Punch"}, {"M", "Map"}},
        {{"MOVE",
          {{"W A S D", "Walk"}, {"SHIFT", "Sprint"}, {"SPACE", "Jump, climb, vault"}, {"X CTRL", "Crouch, sneak"}, {"MOUSE", "Look around"}, {"V", "Look back"}}},
-        {"RIDES, SHOPS", {{"F", "Get in, steal it"}, {"G", "Drop the skateboard"}, {"E", "Buy, answer, go in"}}},
+        {"RIDES, SHOPS", {{"F", "Get in, steal it"}, {"G", "Drop the skateboard"}, {"E", "Buy, answer, go in"}, {"T", "Phone: drive, deliver"}}},
         {"FIGHT",
          {{"J", "Punch, swing, fire"},
           {"K", "Kick"},
@@ -82,7 +82,7 @@ static const KeySheet &keySheet(int g) {
           {"O", "Impossible"},
           {"N", "Hold: indy grab"},
           {"M", "Hold: method grab"}}},
-        {"BOARD", {{"G", "Step off"}, {"F", "Take a ride"}, {"R", "Back to the block"}}},
+        {"BOARD", {{"G", "Step off"}, {"F", "Take a ride"}, {"T", "Phone: deliver"}, {"R", "Back to the block"}}},
         GAME}},
       {"BMX",
        IC_BMX,
@@ -106,7 +106,7 @@ static const KeySheet &keySheet(int g) {
           {"O", "Hold: no-hander"},
           {"N", "Hold: x-up"},
           {"M", "Hold: no-footer"}}},
-        {"BIKE", {{"F", "Get off"}, {"H", "Bell"}, {"V", "Look back"}}},
+        {"BIKE", {{"F", "Get off"}, {"H", "Bell"}, {"V", "Look back"}, {"T", "Phone: deliver"}}},
         GAME}},
       {"MOTORCYCLE",
        IC_MOTO,
@@ -130,13 +130,13 @@ static const KeySheet &keySheet(int g) {
           {"O", "Hold: no-hander"},
           {"N", "Hold: cliffhanger"},
           {"M", "Hold: lazyboy"}}},
-        {"BIKE", {{"F", "Get off"}, {"H", "Horn"}, {"V", "Look back"}}},
+        {"BIKE", {{"F", "Get off"}, {"H", "Horn"}, {"V", "Look back"}, {"T", "Phone: deliver"}}},
         DIAL}},
       {"CAR",
        IC_CAR,
        {{"W", "Gas"}, {"S", "Brake"}, {"A D", "Steer"}, {"SPACE", "Handbrake"}, {"F", "Get out"}, {"B", "Radio"}, {"M", "Map"}, {"H", "Horn"}},
        {{"DRIVE", {{"W", "Gas"}, {"S", "Brake, reverse"}, {"A D", "Steer"}, {"SPACE", "Handbrake"}, {"V", "Look back"}, {"MOUSE", "Look around"}}},
-        {"CAR", {{"F", "Get out, bail at speed"}, {"H", "Horn, siren in a patrol car"}, {"R", "Back on the wheels"}, {"C", "Chase, far, hood, driver"}, {"CLICK", "Signal left, right"}, {"SHIFT X", "Gear up, down (manual)"}}},
+        {"CAR", {{"F", "Get out, bail at speed"}, {"H", "Horn, siren in a patrol car"}, {"R", "Back on the wheels"}, {"T", "Phone: drive, deliver"}, {"C", "Chase, far, hood, driver"}, {"CLICK", "Signal left, right"}, {"SHIFT X", "Gear up, down (manual)"}}},
         {"RADIO", {{"B N", "Next, previous station"}, {"1 - 5", "Straight to a station"}, {"Q", "Off and on"}}},
         DIAL}},
       {"TANK",
@@ -179,7 +179,7 @@ static const KeySheet &keySheet(int g) {
          {"L U I O", "Hold: poses"},
          {"N M", "Hold: x-up, no-footer"},
          {"SPACE", "Hold at a wall: wall ride"}}},
-       {"BIKE", {{"F", "Get off"}, {"V", "Look back"}, {"C", "Behind, far, over the bars"}}},
+       {"BIKE", {{"F", "Get off"}, {"T", "Phone: deliver"}, {"V", "Look back"}, {"C", "Behind, far, over the bars"}}},
        GAME}};
   if (g == GU_BMX && sim.on) return LEGS;
   return S[g];
@@ -188,6 +188,8 @@ static const KeySheet &keySheet(int g) {
 // The same list for whoever holds a pad: without what a pad has no button for.
 static KeySheet keySheetNow(int g) {
   KeySheet k = keySheet(g);
+  if (!gTown.on)
+    for (auto &q : k.all) q.row.erase(std::remove_if(q.row.begin(), q.row.end(), [](const KeyRow &w) { return !strncmp(w.d, "Phone", 5); }), q.row.end());
   if (!pads.on) return k;
   const int as0 = pads.as;
   pads.as = g;

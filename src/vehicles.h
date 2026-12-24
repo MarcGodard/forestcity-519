@@ -4300,6 +4300,7 @@ static void buildWheel(Mesh &o, float R_, float W, int st, int lod) {
   }
 }
 
+static int gFare = -1;  // somebody rides beside the player: which of the people of CarArt. See gigs.h
 struct CarArt {
   static const int CREW = 7;  // seated stand-ins: six civilians and a police officer
   struct Lod {

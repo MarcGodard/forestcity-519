@@ -267,6 +267,7 @@ struct Game {
       front.tally.step(DT);
     wild.step(DT);
     beacons.list.clear();
+    gigs.listen();  // before the shops: a phone that asks and the door of an order come first
     shopping.step(DT);  // first: at the door of a shop E is for what it sells
     deeds.step(DT);
     greet(hero.p);
@@ -374,6 +375,7 @@ struct Game {
     w.person = w.ctx == Pads::MENU && front.page == Front::PERSON;
     if (w.ctx == Pads::BOARD) w.air = sk8.st == SK_AIR, w.loose = sk8.st != SK_GROUND || sk8.manual, w.bumper = sk8.tow >= 0 || sk8.towCan >= 0;
     if (hero.veh < 0) return w;
+    w.gears = sim.on && sim.manual;
     if (w.ctx == Pads::BMX || w.ctx == Pads::MOTO) w.air = gBikes[hero.veh].mode == BM_AIR || gBikes[hero.veh].mode == BM_QUARTER, w.loose = gBikes[hero.veh].mode != BM_ROLL || gBikes[hero.veh].man;
     w.plane = cars.v[hero.veh].kind == VK_PLANE;
     return w;

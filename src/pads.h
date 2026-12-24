@@ -12,7 +12,7 @@ struct Pads {
   enum { VIEW = 32, LB = 64, AIR = 128, BTN = 31 };  // with a rule: only while View or LB is held, only off the ground
   struct Where {
     int ctx = MENU;
-    bool air = false, loose = false, bumper = false, plane = false, person = false;  // person: the page CHARACTER. loose: off the ground or on one wheel or a rail, where the stick balances. bumper: one to hold on to.
+    bool air = false, loose = false, bumper = false, plane = false, person = false, gears = false;  // gears: LB and RB change them, else LB takes out the phone. person: the page CHARACTER. loose: off the ground or on one wheel or a rail, where the stick balances. bumper: one to hold on to.
   };
   struct Rule {
     int b;
@@ -29,9 +29,9 @@ struct Pads {
     };
     static const std::vector<Rule> S[CTX_N] = {
         with({{PB_A, K_OLLIE}, {PB_B, K_X}, {PB_X, K_ACT}, {PB_Y, K_ENTER}, {PB_LB, K_MANUAL}, {PB_RB, K_HEEL}, {PB_RT, K_FIRE, K_KICK}, {PB_LT, K_Q, K_AIM}, {PB_DOWN, K_BOARD}, {PB_LEFT, K_T}}, false, true),
-        with({{PB_DOWN, K_BOARD}, {PB_LEFT, K_ACT}}, true, true),
-        with({{PB_L3, K_HORN}, {PB_LEFT, K_ACT}, {PB_DOWN, K_BOARD}, {LB | PB_RB, K_X}}, true, true),
-        with({{PB_L3, K_HORN}, {PB_LEFT, K_ACT}, {PB_DOWN, K_MUSIC}}, true, true),
+        with({{PB_DOWN, K_BOARD}, {PB_LEFT, K_ACT}, {PB_RIGHT, K_T}}, true, true),
+        with({{PB_L3, K_HORN}, {PB_LEFT, K_ACT}, {PB_RIGHT, K_T}, {PB_DOWN, K_BOARD}, {LB | PB_RB, K_X}}, true, true),
+        with({{PB_L3, K_HORN}, {PB_LEFT, K_ACT}, {PB_RIGHT, K_T}, {PB_DOWN, K_MUSIC}}, true, true),
         with({{PB_A, K_OLLIE}, {PB_X, K_ACT}, {PB_Y, K_ENTER}, {PB_B, K_HORN}, {PB_LB, K_X}, {PB_RB, K_MANUAL}, {PB_LEFT, K_FIRE}, {PB_RIGHT, K_AIM}, {PB_DOWN, K_MUSIC}, {PB_RT, K_UP}, {PB_LT, K_DOWN}}, false, true),
         with({{PB_A, K_OLLIE}, {PB_X, K_ACT}, {PB_Y, K_ENTER}, {PB_B, K_HORN}, {PB_RB, K_FIRE}, {PB_DOWN, K_MUSIC}, {PB_RT, K_UP}, {PB_LT, K_DOWN}}, false, true),
         with({{PB_A, K_OLLIE}, {PB_B, K_MANUAL}, {PB_X, K_ACT}, {PB_Y, K_ENTER}, {PB_DOWN, K_MUSIC}}, false, true),
@@ -108,6 +108,7 @@ struct Pads {
         if (c == FOOT && b == PB_RIGHT && !view) q.key = weapon();
         if ((c == FOOT || c == SWIM) && b == PB_L3) run = !run;
         if (c == BOARD && w.bumper && b == PB_X) q.key = K_ACT;
+        if (c == CAR && b == PB_LB && !view && !w.gears) q.key = K_T;
         if (w.person && (b == PB_LB || b == PB_RB)) q.key = K_Q;
         const int layer = view && (c <= TAPE || c == CASINO) && b != PB_VIEW ? VIEW : mod && b != PB_LB ? LB : 0;
         for (int pass = layer == LB ? 0 : 1; pass < 2 && q.key < 0; pass++)  // a button without a second meaning keeps its first
@@ -198,6 +199,7 @@ struct Pads {
       const int k = keyOf(s);
       if (k < 0) return;
       if (k == K_METHOD && c <= SWIM && !air) return o.push_back({PB_VIEW});
+      if (k == K_T && c == CAR && !at.gears) return o.push_back({PB_LB});
       if (k == K_ACT && c == BOARD && (at.bumper || as >= 0)) return o.push_back({PB_X});
       if (c == FLY) {
         if (k == K_OLLIE || k == K_MANUAL) return plane ? stick(STICK_L, k == K_OLLIE ? 2 : 1) : o.push_back({k == K_OLLIE ? PB_RT : PB_LT});

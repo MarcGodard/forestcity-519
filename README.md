@@ -85,6 +85,7 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Shift | Sprint, manual or wheelie |
 | On a bicycle (with Options, Driving, Realistic) | W pedals, Shift with it sprints and tires, S brakes safely, S with Shift brakes hard, X is the manual, G gets off to push and back on |
 | E | Talk, buy something or answer the phone |
+| T | Take out your phone: drive people or bring them their supper for money (on a pad: LB in a car, D-pad right on two wheels, D-pad left on foot) |
 | X or Ctrl | Crouch, sneak |
 | J or left mouse button, K | Punch or fire, kick |
 | Q or right mouse button | Aim |
