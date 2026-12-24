@@ -455,7 +455,7 @@ def heights(c, nodes, roads):
     c.land.lay(nodes, roads, over, R, c.cuts, c.bores, hills.Levels(q, c.cfg.get("levels_zero", 0)), c.walls)
     c.land.decks(nodes, roads, over, R)
     for q in c.cuts: q.sink(c.land.at, roads)
-    R.lay(c.land.at, c.bores)
+    R.lay(c.land.at, roads, c.bores)
     c.low = []  # what lies on the ground: of a raised road only its ends
     for r in roads:
         if max(r["h"]) < .03: r["h"] = [0.0] * len(r["p"]); c.low.append(r); continue
@@ -1336,7 +1336,7 @@ def main():
         q["m"] = [p.x, p.y]; q["face"] = math.degrees(math.atan2(o[1], o[0])) + 90; q["up"] = round(c.base[b[8], b[9]], 2)
         print("  hall:", q["title"], q["rooms"], f"floor {q['up']}, land at the door {float(c.land.at(p.x + o[0] * 3, p.y + o[1] * 3)):.2f}")
         flat.append((Polygon([(p.x + o[0] * u + s[0] * v, p.y + o[1] * u + s[1] * v) for u, v in ((3, -q["left"]), (3, q["right"]), (-q["depth"], q["right"]), (-q["depth"], -q["left"]))]), q["up"]))
-    c.land.level([g for g, _ in flat], [h for _, h in flat]); c.land.level([Polygon(q["pad"]) for q in c.courts]); c.rail.lay(c.land.at, c.bores); say("the lie of the land")  # again: some of it is level now
+    c.land.level([g for g, _ in flat], [h for _, h in flat]); c.land.level([Polygon(q["pad"]) for q in c.courts]); c.rail.lay(c.land.at, roads, c.bores); say("the lie of the land")  # again: some of it is level now
     at = []; bt0 = STRtree([b[0] for b in B])
     fronts = c.cfg.get("fronts", {})
     for q, s in zip(biz, shown):
