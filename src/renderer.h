@@ -927,12 +927,22 @@ out vec2 q; void main(){ q=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=v
 static const char *FS_SKY = R"GLSL(
 in vec2 q; out vec4 o; uniform mat4 uIVP;
 float dens(vec2 p){ vec2 w=vec2(texture(uNoise,p*.7+.31).g,texture(uNoise,p*.7+.77).g)-.5; return texture(uNoise,p+w*.05).r*.72+texture(uNoise,p*3.1+w*.12+.4).r*.28; }
+#ifdef TOWN
+#define STREAKS .15
+#else
+#define STREAKS .34
+#endif
 void main(){ vec4 f=uIVP*vec4(q*2.-1.,1.,1.); vec3 d=normalize(f.xyz/f.w-uCam); vec3 c=skyCol(d); float s=dot(d,uSky.xyz),mu=max(s,0.),ms=max(dot(d,uMoon.xyz),0.);
   if(uSky.w>.01&&d.y>0.){ vec3 a=abs(d); vec3 k=a.x>a.y&&a.x>a.z?vec3(d.yz/a.x,sign(d.x)):a.y>a.z?vec3(d.xz/a.y,sign(d.y)*2.):vec3(d.xy/a.z,sign(d.z)*3.); vec2 g=k.xy*95.,gi=floor(g); vec2 h=h22(gi+k.z*37.); float m=h21(gi+k.z*11.); float r=length(fract(g)-.2-.6*h),w=max((fwidth(g.x)+fwidth(g.y))*.55,.03); if(w<.8) c+=vec3(.85,.92,1.)*uSky.w*step(.95,m)*pow((m-.95)*20.,3.)*smoothstep(w,0.,r)*.30*smoothstep(.06,.55,d.y)*(.75+.25*sin(uTime*(2.+m*5.)+m*90.)); }      // stars, few of them over a lit city
   if(uMoon.w>.001){ float md=smoothstep(.99990,.99994,ms); vec3 mx=normalize(cross(uMoon.xyz,vec3(0,1,0))),my=cross(mx,uMoon.xyz); vec2 mp=vec2(dot(d,mx),dot(d,my))*70.; float mr=.72+.5*(nsl(mp*.11+.2,1.)-.5)-.35*smoothstep(.5,.62,nsl(mp*.05+.6,1.)); c+=uMoon.w*(vec3(1.,.96,.88)*md*mr*1.6+vec3(.20,.24,.34)*(pow(ms,900.)*.30+pow(ms,60.)*.05)); }
   if(d.y>.004){ vec2 p=d.xz/(d.y+.11); vec2 e=normalize(uSky.xz+1e-5);
-    float ci=texture(uNoise,vec2(dot(p,vec2(.8,.6))*.012,dot(p,vec2(-.6,.8))*.060)+uTime*.0002).r; c=mix(c,uPal[12].rgb*.74+uPal[14].rgb*.53*mu*mu,smoothstep(.52,.80,ci)*.34*smoothstep(.05,.3,d.y));                          // high streaks
+    float ci=texture(uNoise,vec2(dot(p,vec2(.8,.6))*.012,dot(p,vec2(-.6,.8))*.060)+uTime*.0002).r; c=mix(c,uPal[12].rgb*.74+uPal[14].rgb*.53*mu*mu,smoothstep(.52,.80,ci)*STREAKS*smoothstep(.05,.3,d.y));                          // high streaks
+#ifdef TOWN
+    vec2 pc=d.xz/(d.y+.30),u=pc*.075+vec2(uTime*.0006,.17),ua=d.xz/(d.y+.355)*.075+vec2(uTime*.0006,.17)+e*.004; float fr=(texture(uNoise,u*7.3).r-.5)*.09,n=dens(u)+uCloud*.32+fr,n2=dens(ua)+uCloud*.32+fr*.4,cl=smoothstep(mix(.548,.515,uCloud),mix(.590,.625,uCloud),n)*smoothstep(.015,.10,d.y);
+    float lit=clamp(.52+(n-n2)*9.,0.,1.)*mix(1.,.45,smoothstep(.60,.76,n))*(1.-.55*uCloud);      // heaps: a hard white top where the sky is open above, a flat grey foot
+#else
     vec2 u=p*.046+vec2(uTime*.0006,.17); float n=dens(u)+uCloud*.32,n2=dens(u+e*.011)+uCloud*.32; float cl=smoothstep(.515,.625,n)*smoothstep(.015,.13,d.y); float lit=clamp(.5+(n-n2)*5.5,0.,1.)*mix(1.,.62,smoothstep(.60,.80,n))*(1.-.55*uCloud);       // fair-weather heaps, lit from the sun side
+#endif
     vec3 cc=mix(uPal[13].rgb,uPal[12].rgb,lit)+uPal[14].rgb*pow(mu,6.)*(1.-.6*cl)*(1.-uCloud)+uMoon.w*vec3(.10,.12,.17)*pow(ms,24.)*(1.-cl*.7); c=mix(c,mix(cc,hazeCol(d),smoothstep(.22,.03,d.y)*.7),cl*.90); }
   c+=uPal[15].rgb*smoothstep(.99955,.99985,s)*(1.-uCloud); if(d.y<0.) c=mix(c,hazeCol(d),smoothstep(0.,-.03,d.y)); o=vec4(mix(c,hazeCol(d),uFog.w*exp(-max(d.y,0.)*5.)),0.); }
 )GLSL";
@@ -2504,6 +2514,15 @@ struct Renderer {
     float t = sat((e - SKY[k - 1].e) / (SKY[k].e - SKY[k - 1].e));
     for (int i = 0; i < PA_N; i++) c[i] = lerp(SKY[k - 1].c[i], SKY[k].c[i], t);
     ex = lerp(SKY[k - 1].exp, SKY[k].exp, t);
+    if (gLawn) {  // a clear day over Ontario: deep blue overhead, less of a white veil towards the sun. Dawn and dusk stay as they are
+      const float day = smooth(5, 22, e);
+      for (int i : {PA_HOR, PA_MID}) c[i] = lerp(c[i], c[i + 1], .55f * day);
+      for (int i : {PA_MID, PA_MID2}) c[i] = lerp(c[i], c[i] * vec3{.42f, .62f, .86f}, day);
+      c[PA_ZEN] = lerp(c[PA_ZEN], c[PA_ZEN] * vec3{.72f, .84f, .92f}, day);
+      c[PA_GLOW] *= 1 - .5f * day;
+      c[PA_CLOUD] = lerp(c[PA_CLOUD], vec3{1.62f, 1.60f, 1.58f}, day);
+      c[PA_CLOUD2] = lerp(c[PA_CLOUD2], vec3{.47f, .53f, .62f}, day);
+    }
     auto lum = [](vec3 v) { return v.x * .25f + v.y * .66f + v.z * .09f; };
     float L = lum(c[PA_HOR2]) * .8f + lum(c[PA_ZEN]) * .3f;
     vec3 g = lerp(vec3{.93f, 1, 1.09f} * L, vec3{.082f, .067f, .060f}, nt);
