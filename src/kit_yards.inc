@@ -17,6 +17,7 @@
       if (p.driveHalf <= 0) return false;
       const bool gate = p.gate != 255;
       d = {s + u * p.driveX + out * p.driveZ, out, p.driveHalf, 0, 0, p.driveX};
+      if (!gate && !lot(d.at(1.2f, 0))) d.a = d.a + out * 6.f;  // no room beside the house: it ends at the line of the front
       if (!lot(d.at(1.2f, 0)) || !lot(d.at(3, 0)) || !lot(d.at(1.6f, std::min(.9f, d.half - .3f))) || !lot(d.at(1.6f, -std::min(.9f, d.half - .3f)))) return false;
       while (d.to < 32 && lot(d.at(d.to + .5f, 0))) d.to += .5f;
       while (d.from > -6 && !gate && lot(d.at(d.from - .5f, 0))) d.from -= .5f;

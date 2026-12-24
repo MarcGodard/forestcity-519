@@ -113,13 +113,15 @@ struct TownHouse {
     float driveX = 0, driveZ = 0, driveHalf = 0;
     std::vector<Box> box;  // the main one first
   } plan;
-  float top(int wall) const {  // height of a wall above the pavement
+  // Height of a wall above the pavement, f of its length from its left as seen from outside: a storey less where a lower part of the house stands behind it.
+  float top(int wall, float f = .5f) const {
     if (plan.box.size() < 2 || !plan.style) return H - .4f;
-    const vec2 a = p[(main + 1) % p.size()], b = p[main % p.size()], u = norm(b - a), o{-u.y, u.x}, m = (p[wall % p.size()] + p[(wall + 1) % p.size()]) * .5f - a;
+    const size_t n = p.size();
+    const vec2 a = p[(main + 1) % n], b = p[main % n], u = norm(b - a), o{-u.y, u.x}, l = p[(wall + 1) % n], e = p[wall % n] - l, in = norm(vec2{e.y, -e.x}), m = l + e * f + in * .35f - a;
     const float x = dot(m, u), z = dot(m, o);
     float t = 0;
     for (auto &q : plan.box)
-      if (x > q.x0 - .5f && x < q.x1 + .5f && z > q.z0 - .5f && z < q.z1 + .5f && (std::min(fabsf(x - q.x0), fabsf(x - q.x1)) < .6f || std::min(fabsf(z - q.z0), fabsf(z - q.z1)) < .6f)) t = std::max(t, q.eave);
+      if (x > q.x0 - .1f && x < q.x1 + .1f && z > q.z0 - .1f && z < q.z1 + .1f) t = std::max(t, q.eave);
     return t > 0 ? t : H - .4f;
   }
 };

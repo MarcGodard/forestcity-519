@@ -26,7 +26,7 @@
   static unsigned homeInk(const std::string &s) { return (unsigned)strtoul(s.c_str() + (s.size() > 1 && s[1] == '.' ? 2 : 0), nullptr, 16); }
   static vec3 brown(vec3 c) {  // baked clay in this sun comes out far redder than on any photograph
     const float l = dot(c, vec3{.3f, .55f, .15f});
-    return lerp(vec3{l, l, l}, c, c.x > c.y * 1.35f ? .64f : .95f) * .94f;
+    return lerp(vec3{l, l, l}, c, c.x > c.y * 1.35f ? .64f : .86f) * .94f;
   }
   static Finish homeClad(const std::string &s) {
     const unsigned c = homeInk(s);
@@ -323,7 +323,36 @@
       if (w < .06f) continue;
       const vec2 d = (b - a) * (1 / w), out{-d.y, d.x}, mid = (a + b) * .5f - a0;
       MB m = facade({a.x, CURB, a.y}, {d.x, 0, d.y}, {out.x, 0, out.y});
-      const float T = h.top((int)e), front_ = dot(out, o0), z = dot(mid, o0);
+      std::vector<vec3> run;  // pieces of the wall: from, to, and how high the roof over them begins
+      {
+        std::vector<float> at{0, w};
+        if (P.box.size() > 1)
+          for (auto &q : P.box)
+            for (int k = 0; k < 4; k++) {
+              const float du = k < 2 ? dot(d, u0) : dot(d, o0), s = ((k == 0 ? q.x0 : k == 1 ? q.x1 : k == 2 ? q.z0 : q.z1) - (k < 2 ? dot(a - a0, u0) : dot(a - a0, o0))) / (fabsf(du) < .5f ? 1e9f : du);
+              if (s > .3f && s < w - .3f) at.push_back(s);
+            }
+        std::sort(at.begin(), at.end());
+        for (size_t k = 1; k < at.size(); k++) {
+          if (at[k] - at[k - 1] < .02f) continue;
+          const float t = h.top((int)e, (at[k] + at[k - 1]) * .5f / w);
+          if (!run.empty() && fabsf(run.back().z - t) < .05f)
+            run.back().y = at[k];
+          else
+            run.push_back({at[k - 1], at[k], t});
+        }
+      }
+      float T = 0;
+      for (auto &q : run) T = std::max(T, q.z);
+      const auto under = [&](float x0, float x1, float y) {  // does the wall go up that far there?
+        for (auto &q : run)
+          if (x1 > q.x && x0 < q.y && q.z < y) return false;
+        return true;
+      };
+      const auto skin = [&](float y0, float y1) {
+        for (auto &q : run) flatWall(m, q.x, q.y, y0, std::min(y1, q.z));
+      };
+      const float front_ = dot(out, o0), z = dot(mid, o0);
       const int floors = T < 4.2f ? 1 : T < 7.3f ? 2 : 3;
       const bool gate = (int)e == P.gate, door = (int)e == P.door, front = door || gate || (front_ > .75f && z > (B.z0 + B.z1) * .5f - 1);
       const float b0 = floors == 1 && T - 2.62f > k.num("base", .45f) ? std::min(1.35f, T - 2.62f) : k.num("base", .45f), F = (T - b0) / floors;  // a raised bungalow stands on its cellar
@@ -336,13 +365,13 @@
       if (b0 > .8f) flatWall(m, 0, w, foot, b0);
       if (floors > 1 && (hi.mat != lo.mat || len(hi.col - lo.col) > .001f)) {
         m.st = lo;
-        flatWall(m, 0, w, fine || b0 > .8f ? foot : 0, b0 + F);
+        skin(fine || b0 > .8f ? foot : 0, b0 + F);
         m.st = hi;
-        flatWall(m, 0, w, b0 + F, T);
-        if (fine && front) m.st = S(q.trim, M_PLAIN, .7f), m.bbox({0, b0 + F - .1f, 0}, {w, b0 + F + .06f, .05f}, 16);
+        skin(b0 + F, T);
+        if (fine && front && run.size() < 2) m.st = S(q.trim, M_PLAIN, .7f), m.bbox({0, b0 + F - .1f, 0}, {w, b0 + F + .06f, .05f}, 16);
       } else {
         m.st = lo;
-        flatWall(m, 0, w, fine || b0 > .8f ? foot : 0, T);
+        skin(fine || b0 > .8f ? foot : 0, T);
       }
       const bool brick = lo.mat == M_BRICK, brickUp = hi.mat == M_BRICK;
       const int cell = (h.seed % 97) * 41 + (int)e * 7;
@@ -456,7 +485,7 @@
             const int c = std::max(1, (int)(w / (K == "tall" || K == "sash" ? 2.7f : 3.1f)));
             for (int i = 0; i < c; i++) {
               const float x = (i + .5f) * w / c;
-              if (x < .85f || x > w - .85f) continue;
+              if (x < .85f || x > w - .85f || !under(x - .8f, x + .8f, y + tall + .1f)) continue;
               homeWindow(m, q, x, y, c == 1 && w > 3.4f ? 1.9f : ww, tall, v, cell + 20 + i * 2, fine, br, face && br);
               if (fine && shut) {
                 m.st = S(q.paint, M_CORRUGATE, .7f, 0, 1);
@@ -469,7 +498,7 @@
           const int c = std::max(1, (int)(w / (rear ? 3.4f : old ? 4.2f : face ? 6.5f : 4.8f)));
           for (int i = 0; i < c; i++) {
             const float x = (i + .5f) * w / c;
-            if (open(x, .6f)) homeWindow(m, q, x, y + (rear || old ? 0 : .3f), rear ? ww + .2f : std::min(ww, .95f), rear || old ? tall : tall - .3f, v, cell + 30 + f * 9 + i, fine, br, false);
+            if ((f || open(x, .6f)) && under(x - .7f, x + .7f, y + tall + .1f)) homeWindow(m, q, x, y + (rear || old ? 0 : .3f), rear ? ww + .2f : std::min(ww, .95f), rear || old ? tall : tall - .3f, v, cell + 30 + f * 9 + i, fine, br, false);
           }
         }
       }
@@ -571,11 +600,11 @@
         if (P.year > 1920) x = x < (c.x0 + c.x1) * .5f ? c.x1 - g - .5f : c.x0 + g + .5f;
         x = clampf(x, c.x0 + g + .3f, c.x1 - g - .3f);
         if (w > 5) homeGable(X, x, g, c.eave, R, c.z1 + .03f, c.z1 - R / pitch - .1f, .24f, q.roof, gable, q.trim, old, fine);
-        if (round_ && fine) {
+        if (round_ && fine && w > 5 && R > 1.25f) {
           MB m = W;
           const vec3 o = xform(X, {0, 0, c.z1 + .03f});
           m.X.m[12] = o.x, m.X.m[14] = o.z;
-          homeWindow(m, q, x, c.eave - .5f, .9f, .9f, 4.2f, h.seed % 83 + 40, fine, false, false);
+          homeWindow(m, q, x, c.eave + .22f, .7f, R * .42f, 4.2f, h.seed % 83 + 40, fine, false, false);
         }
       }
       if (sloped && dormers < k.num("dormer", 0) && rise > 1.9f && w > 5.5f) {
@@ -616,7 +645,7 @@
     m.X = X;
     const std::string st = k.get("stack", "brick");
     const float top = B.eave + B.rise, cx = (B.x0 + B.x1) * .5f, cz = (B.z0 + B.z1) * .5f, s = split < .5f ? -1.f : 1.f;
-    const Finish bricks = q.wall[0] == 'b' ? homeClad(q.wall) : S(old ? 0x84483a : 0x7c4636, M_BRICK, .9f, 0, .6f);
+    const Finish bricks = q.wall[0] == 'b' ? homeClad(q.wall) : homeClad(old ? "b.84483a" : "b.7c4636");
     m.st = bricks;
     if (st == "pipe") {
       m.st = S(0x8a8e90, M_METAL, .5f, 0, .3f);

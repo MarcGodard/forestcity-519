@@ -523,14 +523,14 @@ def driveways(B, roads, A, plan={}):
         g = garage(b)
         known = plan.get(i)
         if known and not known["drive"]: continue
-        tries = [(s + u * known["drive"][0] + out * known["drive"][1], known["drive"][2], .1 if known["garage"] else -.2 if 0 < known["drive"][0] < w else -5)] if known else [(s + u * (.7 + g / 2), 2.6 if g > 3 and b[1] >> 6 == NEW else g / 2 + .05, .1)] if g else [(t + u * 1.9, 1.35, -6), (s - u * 1.9, 1.35, -6)]
+        tries = [(s + u * known["drive"][0] + out * known["drive"][1], known["drive"][2], b) for b in ((.1,) if known["garage"] else (-.2,) if 0 < known["drive"][0] < w else (0, 5.8))] if known else [(s + u * (.7 + g / 2), 2.6 if g > 3 and b[1] >> 6 == NEW else g / 2 + .05, .1)] if g else [(t + u * 1.9, 1.35, -6), (s - u * 1.9, 1.35, -6)]
         for at, half, back in tries:
             ray = LineString([at, at + out * 34]); best = None
             for k in rt.query(ray, predicate="intersects"):
                 if roads[k]["rank"] < 3 or roads[k]["bridge"] or roads[k]["tunnel"]: best = None; break
                 p = ray.intersection(LineString(roads[k]["p"])).representative_point(); d = math.dist(at, (p.x, p.y))
                 if best is None or d < best[0]: best = (d, roads[k]["hw"])
-            if best is None or not 4 < best[0] - best[1] < 26: continue
+            if best is None or not 4 < best[0] - best[1] < (32 if known else 26): continue
             l = LineString([at + out * back, at + out * (best[0] - best[1] + .5)]); strip = l.buffer(half + .1, cap_style=2)
             if known: strip = strip.buffer(-.55)  # as mapped, two of them may share a strip and run along a wall
             if any(j != i for j in bt.query(strip, predicate="intersects")) or len(paths.query(strip, predicate="intersects")): continue

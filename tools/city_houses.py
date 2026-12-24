@@ -206,7 +206,10 @@ class Known:
         elif g.area > 330 and not row and (not fit[0] or fit[0][0] == FLAT): return None
         rnd = ((seed * 7919 + 13) & 0xffff) / 65536; q = next((k.quarter[i][0] for i in k.qt.query(c, predicate="within")), "")
         measured = fit[0] is not None
-        if not measured:  # a tree over it, or new: as others of its age
+        x, z, v = (*cell[0].T, cell[1]) if cell else (np.zeros(0),) * 3; b = bx[0]; v = v[(x > b[0] + .7) & (x < b[1] - .7) & (z > b[2] + .7) & (z < b[3] - .7)]; mid = float(np.median(v)) if len(v) > 9 else 0
+        if not measured and 2.6 < mid < 9.5:  # of a roof in many pieces the middle height still tells the storeys
+            two = mid > (5.4 if year < 1946 or year > 1995 else 5.1); fit[0] = (HIP if year > 1995 or rnd < .3 else ALONG if x1 - x0 > z1 - z0 else ACROSS, max(5.0, min(6.2, mid - 1.4)) if two else max(2.8, min(3.6, mid - 1.2)), .45 if 1945 < year < 1990 else .7); measured = True
+        elif not measured:  # a tree over it, or new: as others of its age
             two = rnd < (.35 if g.area > 90 else .1 if year < 1965 else .8) if year < 1970 else rnd < (.55 if year < 1995 else .8)
             fit[0] = (ALONG if x1 - x0 > z1 - z0 else ACROSS if rnd < .5 else HIP, 5.3 if two else 2.9, .45 if year > 1945 and year < 1990 else .7)
         e0 = fit[0][1]; B = []
@@ -214,7 +217,8 @@ class Known:
             bw, bd = b[1] - b[0], b[3] - b[2]
             if f is None or (i and f[0] == FLAT and bw * bd > 12): f = (ACROSS if b[3] > bx[0][3] + .4 or b[2] < bx[0][2] - .4 else ALONG, e0 if f is None else f[1] - .6, fit[0][2])
             form, e, s = f
-            if not i: e0 = max(e0, 2.8)
+            if not i and kind == HOUSE and g.area < 220 and e > 6.7: e = 6.4  # a third storey is a tree
+            if not i: e0 = max(e if e0 > 6.7 else e0, 2.8)
             e = max(e, 2.5 if i else 2.8)
             if i and abs(e - e0) < .7: e = e0  # one line of eaves
             if i and form == HIP and min(bw, bd) < 5: form = ACROSS if b[3] > bx[0][3] + .4 or b[2] < bx[0][2] - .4 else ALONG
@@ -255,7 +259,7 @@ class Known:
         dx, dz, half = 0, 0, 0
         if dr:
             front = max([q[3] for q in W if q[1] - .1 < dr[0] < q[2] + .1], default=None); half = min(dr[1] / 2, 3); dx = dr[0]; dz = front if front is not None else min(-3, z1 - 6)
-            if gar: dx = next(q[1] for q in W if q[0] == gar[0]) + gar[1] + gar[2] / 2; half = max(half, gar[2] / 2 + .05)
+            if gar: dx = next(q[1] for q in W if q[0] == gar[0]) + gar[1] + gar[2] / 2; half = min(max(half, gar[2] / 2 + .05), gar[2] / 2 + (.25 if door[0] == gar[0] else .5))  # not over the lawn before the door
         d = lambda v, m=32000: int(max(-m, min(m, round(v * 10))))
         out = struct.pack("<BBBBBBBhhBB", *rec, d(dx), d(dz), d(half, 255), len(B)) + b"".join(struct.pack("<hhhhBBB", d(b[0]), d(b[1]), d(b[2]), d(b[3]), d(b[4], 255), d(b[5], 255), b[6]) for b in B)
         return out, dict(style=s, year=year, sure=sure, quarter=q, eave=eave, drive=(dx, dz, half) if dr else None, garage=gar, lidar=measured, form=B[0][6], parts=len(B))
