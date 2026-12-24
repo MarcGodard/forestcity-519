@@ -67,7 +67,7 @@ struct Bank {
   static std::string sign(long v) { return (v < 0 ? "-$" : "+$") + commas(v < 0 ? -v : v); }
   // Every tick of play. own_: the date of his own game, also while he is in a shared world.
   void step(float dt, int own_, int real_) {
-    if (rest > 0) rest -= dt;
+    rest = std::max(0.f, rest - dt);
     if (!has[SAFE_] && !has[FUND]) return void((own = own_, real = real_));
     if (rest > 0 || !gDash.big.empty() || missions.talking() || hero.dead || hero.busted) return;
     const int n = std::max(own_ != own ? 1 : 0, std::min(WEEK, real_ - real));

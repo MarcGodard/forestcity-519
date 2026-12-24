@@ -50,7 +50,7 @@
 //   own=h,s  the car he sits in is his by right, h: how sound it is, 0 to 1, s: seconds it has been on fire    honest=1  how near anything shady comes to a real garage
 //   up  looks at the police helicopter and tells about it (give a span)
 //   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
-//   odds  what the casino pays back
+//   odds  what the casino pays back, and what houses cost
 //   exits  what becomes of the traffic where a highway leaves the map (give a span)
 //   raze=r  brings down every building within r m that can fall
 //   chase  how close they are to him and to giving up, once a second (give a span)
@@ -1031,12 +1031,19 @@ struct Take {
       shopping.mid.x = 1e9f, shopping.look_(hero.p);
       for (auto &d : shopping.door)
         if (d.sells == (char)n[0] && (n[2] <= 0 || d.week) && (!at || len2(d.p - hero.p) < len2(at->p - hero.p))) at = &d;
+      Shopping::Door far_, o;
+      if (!at)  // none here: the nearest of the whole city
+        for (int j = 0; j < gTown.nz; j++)
+          for (int i = 0; i < gTown.nx; i++)
+            for (auto &h : gTown.get(i, j).house)
+              for (auto &s : h.shop)
+                if (Shopping::doorOf(h, s, o) && o.sells == (char)n[0] && (!at || len2(o.p - hero.p) < len2(far_.p - hero.p))) far_ = o, at = &far_;
       if (!at) {
-        printf("no such shop here\n");
+        fprintf(stderr, "no such shop here\n");
         return;
       }
       const vec3 p = at->p + yawDir(at->yaw) * std::max(.6f, n[1]);
-      printf("shop %s at %.0f %.0f\n", gTown.text(at->name), p.x, p.z);
+      fprintf(stderr, "shop %s at %.0f %.0f\n", gTown.text(at->name), p.x, p.z);
       if (hero.veh >= 0)
         cars.v[hero.veh].p = onLand(p + vec3{0, 1, 0}) + vec3{0, .5f, 0}, cars.v[hero.veh].v = {0, 0, 0};
       else
@@ -1423,8 +1430,9 @@ struct Take {
           const int gl = gigs.job.empty() ? gMap.nearest(gDash.goal, &gs, {0, 0, 0}, false, 60) : -1;  // a cab or a bus
           const vec3 end = gigs.job.empty() ? gl < 0 ? gDash.goal : gMap.at(gl, gs) : gigs.aboard ? gigs.job[gigs.job.size() > 1 && gigs.job[0].done].to.road : gigs.job[0].from.road;
           if (len(end - to) > 1 || w.empty() || !c.done) w = gMap.route(v.p, end, v.fwd()), to = end, k = 1;
-          if (gigs.job.empty()) v.health = 1, v.broken = 0, v.wrecked = false;  // it goes through traffic without looking: only the time is wanted
           const float left = len(flat(end - v.p)), hand = c.n[1] > 0 ? 9 + len(v.v) * .5f : 3;
+          if (gigs.job.empty()) v.health = 1, v.broken = 0, v.wrecked = false;  // it goes through traffic without looking: only the time is wanted
+          if (gigs.job.empty() && i % 600 == 0) fprintf(stderr, "run t %.0f: job %d at step %d, %.0f m to go, %.1f m/s, $%ld on the shift, %s\n", t, missions.cur, missions.st, left, len(v.v), missions.shift, gDash.task.c_str());
           while (k + 1 < w.size() && len(flat(w[k] - v.p)) < hand) k++;
           if (k >= w.size()) continue;
           const float top = std::min(c.n[0], sqrtf(std::max(0.f, 2 * 3.f * (left - 3))));
@@ -2069,6 +2077,10 @@ struct Take {
           }
         } else if (c.what == "odds") {
           casino.odds();
+          std::vector<long> d;
+          for (auto &h : Homes::all()) d.push_back(h.down());
+          std::sort(d.begin(), d.end());
+          if (!d.empty()) fprintf(stderr, "houses: %zu, down payment from $%ld, one in ten below $%ld, half below $%ld, up to $%ld\n", d.size(), d[0], d[d.size() / 10], d[d.size() / 2], d.back());
         } else if (c.what == "crooks") {
           struct Two {
             float t0, way, rest, hitT;

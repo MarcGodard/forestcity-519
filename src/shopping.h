@@ -223,8 +223,9 @@ struct Shopping {
         const uint32_t today = (s ^ (uint32_t)gEnv.day * 40503u) >> 5;  // another one on the lot every day
         const auto &q = on[today % 11];
         const bool room = missions.owns.size() < 32, used = q.price > on[1].price && room;  // every lot has a cheap one, or a first car would be luck
-        if (used && gKeys.retry && places.spend(on[1].price)) {
-          gKeys.retry = false;
+        if (used && gKeys.retry) {
+          gKeys.retry = false;  // also without the money, or the phone comes out
+          if (!places.spend(on[1].price)) break;
           missions.park(VK_COMPACT, paint[(s >> 3) % 8]);
           sold("SOLD", std::string("Your used ") + VEH[VK_COMPACT].name + " waits outside your place");
         } else if (offer("buy the " + std::string(VEH[q.kind].name), q.price, room, "your street is full", used ? "   T: a used " + std::string(VEH[VK_COMPACT].name) + ", $" + commas(on[1].price) : "")) {

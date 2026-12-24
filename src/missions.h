@@ -2459,12 +2459,16 @@ void Missions::taxi(float dt) {
   } else {
     if (fresh) {
       const Lane *l = nullptr;
-      for (int k = 0; k < 200; k++) {
-        const Lane &q = gMap.lane[r.i((int)gMap.lane.size())];
+      int ways = 0;
+      static std::vector<int> ln;
+      gMap.around(hero.p, 800, ln);  // out of a whole city 200 tries often find none near, and the fare wanted ten kilometres out
+      for (int k = 0; k < 200 && !ln.empty(); k++) {
+        const Lane &q = gMap.lane[ln[r.i((int)ln.size())]];
         vec3 p = q.p[q.p.size() / 2];
         float d = len(flat(p - hero.p));
         bool nj = p.x < -900, here = hero.p.x < -900;
-        if (q.link || q.len < 40 || d < 260 || d > 800 || nj != here || (p.x > -900 && p.x < -450)) continue;
+        if (q.link || q.len < 40 || d < 260 || d > 800 || (!gTown.on && (nj != here || (p.x > -900 && p.x < -450)))) continue;
+        if (gTown.on && ways++ < 8 && gMap.route(hero.p, p, c->fwd()).size() < 2) continue;  // no street leads there
         l = &q;
         mark[0] = p;
         break;
