@@ -54,11 +54,22 @@ uv run tools/city_bake.py kingston-on
 
 `tools/cities/<name>.json` is optional. It sets the title, where the game starts, district names, how known buildings look, the colours of brick and trim (`palette`), where the old streets are (`old`), what is said and written there instead of the New York words (`words`), streets paved with stone (`setts`), memorials and bridge trusses, and what is printed on police cars, taxis and shirts; see `london-on.json`. Layers a city publishes itself (fences, hedges) are fetched with `python3 -I tools/city_open.py <name>` from the addresses under `open`; London: City of London Open Data. A building is named by its OpenStreetMap way `id` or a point `at` in it; the keys that shape it are listed at the top of `src/kit_landmarks.inc`. The builder needs [uv](https://docs.astral.sh/uv/). Shops stand where they are mapped, under their own names; a chain gets an invented one, the same for all its branches, from `chains` (by kind) or `chain_words`, and `chain_names` lists chains the map does not mark as such. `uv run tools/city_bake.py <name> --chains` prints them. `shops` adds shops seen on a photograph but on no map: name, map tag, its value, x, z in metres east and south of the origin. `fronts` says how a known shop front looks, by the name on its board; its keys are listed at the top of `src/kit_fronts.inc`. `kitchens` adds places that feed people (name, latitude, longitude) to those on the map.
 
-Map data © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright). More businesses from the places of the [Overture Maps Foundation](https://overturemaps.org). Bus lines of London from the open schedule of [London Transit](https://www.londontransit.ca). Heights of streets and tracks at railway bridges from the High Resolution Digital Elevation Model of Natural Resources Canada: contains information licensed under the [Open Government Licence - Canada](https://open.canada.ca/en/open-government-licence-canada).
+Map data © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright).
+
+City of London, Ontario: these data sets are publicly available from the City under its [Terms of Use](https://london.maps.arcgis.com/sharing/rest/content/items/e31458fd0c7e41dd9f93144a9550781d/data): Bike Routes - On Street, Billboards, Building Outlines, Contours, Fences, Fire Hydrants, Forestry, Hedges, Roads (topo), Signalized Intersections, Speed Limits, Steps, Street Lighting, Traffic Signs, Traffic Volumes, Trees, Utility Poles and Walls, all from [opendata.london.ca](https://opendata.london.ca). The city files hold them in modified form. Whoever distributes them or provides access to them, in original or modified form, includes a copy of these Terms of Use or their address (https://london.maps.arcgis.com/sharing/rest/content/items/e31458fd0c7e41dd9f93144a9550781d/data), and ensures that the recipients agree to and are bound by them, without any further restrictions. The City does not sponsor, approve or endorse this game. The lanes, crossings and arrows were read by eye from the City's aerial photographs; the photographs are not part of the game.
+
+Other sources of the city files:
+
+- More businesses: [Overture Maps Foundation](https://overturemaps.org), places, under [CDLA Permissive 2.0](https://cdla.dev/permissive-2-0/); some of them from Foursquare, Copyright 2024 Foursquare Labs, Inc., under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) and changed here, and from AllThePlaces (CC0 1.0).
+- Bus lines of London: available from London Transit under its [Terms of Use](https://www.londontransit.ca/open-data/ltcs-open-data-terms-of-use/), on its [Open Data page](https://www.londontransit.ca/open-data/).
+- Heights of streets and tracks at railway bridges: High Resolution Digital Elevation Model of Natural Resources Canada. Contains information licensed under the [Open Government Licence - Canada](https://open.canada.ca/en/open-government-licence-canada).
+- Heights beyond the City's contour lines: [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). Canada terrain data contains information licensed under the Open Government Licence - Canada; global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey; ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration.
+
+The passenger trains keep the times of the schedule of [VIA Rail](https://www.viarail.ca/en/developer-resources): contains information licensed under the [Open Government Licence - Canada](https://open.canada.ca/en/open-government-licence-canada). Photographs from Wikimedia Commons and KartaView served only to look at, how a shop front or a street appears; none is part of the game.
 
 ## Ads
 
-Billboards, buses and bus shelters show what lies in [`ads/`](ads). [How to add one](ads/README.md). The billboards stand where the City of London's open base map and its photographs from the air have them (contains information licensed under the Open Government Licence, The Corporation of the City of London).
+Billboards, buses and bus shelters show what lies in [`ads/`](ads). [How to add one](ads/README.md). The billboards stand where the City of London's open base map and its photographs from the air have them, see the sources above.
 
 ## First ride
 
@@ -99,5 +110,5 @@ It grew out of [GRIDLOCK '02](https://github.com/OminousIndustries/gridlock-02) 
 
 Not covered by the MIT licence:
 
-- **City files** (`cities/`) hold OpenStreetMap data under the [Open Database License](https://www.openstreetmap.org/copyright), with open data of other sources named above and in `tools/cities/`. Keep the credit when you pass them on.
+- **City files** (`cities/`) hold OpenStreetMap data under the [Open Database License](https://www.openstreetmap.org/copyright), with open data of other sources named above and in `tools/cities/`. Keep the credit when you pass them on, and the City of London's Terms of Use with them.
 - **Fonts** (`linux/fonts`) keep their own licences: SIL OFL, and Apache 2.0 for Permanent Marker and Luckiest Guy. All of them, with the texts: `linux/fonts/LICENCES.txt`.
