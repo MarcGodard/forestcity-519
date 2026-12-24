@@ -1850,7 +1850,11 @@ struct Player {
     const float v = c.speed(), go_ = in.along(), up = !in.pad ? 0 : c.kind == VK_HELI ? in.gas - in.brake : -in.ly;  // up: the stick is pulled to climb, in a helicopter the triggers do it
     const bool sticks = !in.felt() || (in.pad && c.kind == VK_HELI);
     const float gas = sticks ? std::max(0.f, go_) : in.gas, stop = sticks ? std::max(0.f, -go_) : in.brake;
-    if (wire <= 0 && !hero.dead) {
+    if (wire <= 0 && !hero.dead && in.gear != Input::NO_LEVER) {  // the lever says which way, and the brake only brakes
+      k.thr = in.gear < 0 ? -gas : gas;
+      k.brk = stop;
+      if (sim.stalled && sinceMode > .5f) gDash.hint("Stalled: press the clutch", .2f);
+    } else if (wire <= 0 && !hero.dead) {
       if (gas > 0) (v < -1.5f ? k.brk : k.thr) = gas;
       if (stop > 0) {
         if (v > 1.2f || gas > 0)

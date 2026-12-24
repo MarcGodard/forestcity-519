@@ -25,6 +25,9 @@ static void press(PlatPad &p, uint32_t down) { p.hit |= down & ~p.down, p.down =
 // ---- XInput ----
 struct Box {
   bool on = false;
+  float low = 0, high = 0;
+  double shakeT = 0;
+  WORD sentA = 0, sentB = 0;
   double next = 0;  // asking for one that is not there takes long: seldom
   PlatPad p;
 };
@@ -179,6 +182,7 @@ static void listen() {
   for (UINT i = 0; got != (UINT)-1 && i < got; i++) come(l[i].hDevice);
 }
 
+static void shakes();
 int platPads(PlatPad *out, int most) {
   if (testing) {
     if (plugged && most) out[0] = fake, fake.hit = 0;
@@ -188,6 +192,7 @@ int platPads(PlatPad *out, int most) {
   MSG m;
   while (PeekMessageW(&m, ear, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
   boxes();
+  shakes();
   int n = 0;
   for (Box &q : box)
     if (q.on && n < most) out[n++] = q.p, q.p.hit = 0;
@@ -212,4 +217,37 @@ bool platPadTest(const PlatPad *p) {  // in memory only: a script tries the game
   }
   plugged = p;
   return true;
+}
+int platRims(PlatRim *, int) { return 0; }  // wheels: not read here yet
+void platForce(int, float, float) {}
+bool platRimTest(const PlatRim *) { return false; }
+float platRimSeen(int *sent) {
+  if (sent) *sent = 0;
+  return 0;
+}
+// Renewed or gone after a tenth of a second, as on Linux; here at the next look at the pads, and XInput itself ends it with the program.
+void platRumble(int pad, float low, float high) {
+  for (Box &q : box)
+    if (q.on && q.p.id == pad) q.low = low, q.high = high, q.shakeT = GetTickCount64() * .001;
+}
+static void shake(Box &q, int i, bool on) {
+  typedef DWORD(WINAPI * Set)(DWORD, XINPUT_VIBRATION *);
+  static const Set set = [] {
+    for (const wchar_t *n : {L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll"})
+      if (HMODULE m = GetModuleHandleW(n))
+        if (auto f = (Set)(void *)GetProcAddress(m, "XInputSetState")) return f;
+    return (Set) nullptr;
+  }();
+  const WORD a = on ? (WORD)(std::min(1.f, std::max(0.f, q.low)) * 65535) : 0, b = on ? (WORD)(std::min(1.f, std::max(0.f, q.high)) * 65535) : 0;
+  if (!set || (a == q.sentA && b == q.sentB)) return;
+  XINPUT_VIBRATION v{a, b};
+  set(i, &v), q.sentA = a, q.sentB = b;
+}
+static void shakes() {
+  for (int i = 0; i < 4; i++)
+    if (box[i].on) shake(box[i], i, GetTickCount64() * .001 - box[i].shakeT < .1);
+}
+void platStill() {
+  for (int i = 0; i < 4; i++)
+    if (box[i].on) shake(box[i], i, false);
 }

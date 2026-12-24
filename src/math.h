@@ -316,10 +316,12 @@ struct Input {
   float lx = 0, ly = 0;                                 // left stick -1..1: right, forward
   float steer = 0;                                      // -1..1, positive right. rim: 1 is full lock
   float gas = 0, brake = 0, clutch = 0, hand = 0;       // 0..1, pressed
+  static constexpr int NO_LEVER = -9;
+  int gear = NO_LEVER;                                  // where the lever stands: -1 reverse, 0 between, 1 and up
   float across() const { return pad && lx != 0 ? lx : (down[K_RIGHT] ? 1.f : 0) - (down[K_LEFT] ? 1.f : 0); }
   float along() const { return pad && ly != 0 ? ly : (down[K_UP] ? 1.f : 0) - (down[K_DOWN] ? 1.f : 0); }
   bool felt() const { return pad || rim; }
-  void still() { pad = rim = false, lx = ly = steer = gas = brake = clutch = hand = 0; }
+  void still() { pad = rim = false, lx = ly = steer = gas = brake = clutch = hand = 0, gear = NO_LEVER; }
 };  // mx, my: mouse travel since the last tick, points; wheel: its notches, up is more
 
 static float gTime = 0;  // world time in seconds; drives water, signs and signals (rewinds during replay)

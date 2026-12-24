@@ -29,6 +29,7 @@ struct Window {
     }
   }
   void leave() {
+    platStill();
     saves.quit();  // first: the line may be slow
     clips.leave();
     account.quit();
@@ -151,6 +152,7 @@ struct Window {
     const char *keep = getenv("GRIDLOCK_SAVES");  // a folder to try saving in; none: nothing is kept
     saves.open(keep ? keep : "");
     net.open(keep ? keep : "");
+    rims.open(keep ? keep : "");
     saves.told = true;  // no banner about it in the pictures
     game.init();
     fprintf(stderr, "ready after %.1f s\n", now() - t0);
@@ -334,6 +336,8 @@ struct Window {
     W.shut();
     snd.stop();
     fflush(stderr);
+    platRimTest(nullptr), platPadTest(nullptr);  // the system waits for them otherwise
+    usleep(50000);
     _exit(0);
   }
   void run() {
@@ -345,6 +349,7 @@ struct Window {
     labels();
     saves.open(Saves::folder());
     net.open(Saves::folder());
+    rims.open(Saves::folder());
     game.init([this](float k) { loading(k); });
     game.warm(0, pw, ph, scale, [this](float k) { loading(.95f + .05f * k); });
     game.in = Input();

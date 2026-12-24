@@ -642,7 +642,7 @@ struct Hud {
     ink.text(FN_CAPS, 10.5f, cx, cy + 57, C(Ink::CAB), gTown.on ? "KM/H" : "MPH", 0);
     if (!pedal) {
       float back = dot(c->v, c->fwd());
-      std::string g = back < -.6f ? "R" : len(c->v) < .4f && c->thr == 0 ? "N" : fmt("%d", c->gear);
+      std::string g = sim.sticks(DR_PLAYER) ? sim.engaged < 0 ? "R" : sim.engaged ? fmt("%d", sim.engaged) : "N" : back < -.6f ? "R" : len(c->v) < .4f && c->thr == 0 ? "N" : fmt("%d", c->gear);
       ink.box(cx - 10, cy + 65, 20, 18, 4, C(back < -.6f ? Ink::STOP : Ink::CAB));
       ink.text(FN_CAPS, 14, cx, cy + 74.5f, C(Ink::NIGHT), g, 0);
     }
