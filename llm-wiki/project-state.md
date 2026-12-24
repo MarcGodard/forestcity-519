@@ -106,6 +106,11 @@ Re-check with `git fetch` before relying on these figures.
 1. Drive the London bus by hand, and have it built on Linux.
 2. Decide how it goes to origin; see [open questions](open-questions.md), Q1.
 
+## Parked ideas
+
+"Real or game?" and "Guess the street", quizzes made to be shared: the owner wants
+the game to be more realistic first (2026-12-23). Not to be started before they say so.
+
 ## The second city
 
 Far off: the owner wants London to be amazing before any other city is made, so no
