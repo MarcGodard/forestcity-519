@@ -942,12 +942,20 @@ struct Player {
     vec3 h = sk.j[J_HAR];
     return h + aimDir * (hero.weapon == WP_SMG ? .46f : .24f) + vec3{0, .08f, 0};
   }
+  float turnedT = 0;  // until the wheel may change the weapon again
   void arms(const Input &in, float dt) {
     for (int k = 0; k < WP_N; k++)
       if (in.hit[K_1 + k] && hero.has[k] && hero.weapon != k) {
         hero.weapon = k;
         snd.play(k >= WP_PISTOL ? SX_RELOAD : SX_CATCH, .5f);
       }
+    turnedT -= dt;
+    if (fabsf(in.wheel) > .3f && turnedT <= 0) {  // one weapon a notch; a touchpad rolls in crumbs and long after the finger
+      int k = hero.weapon;
+      do k = (k + (in.wheel < 0 ? 1 : WP_N - 1)) % WP_N;
+      while (!hero.has[k] && k != hero.weapon);
+      if (k != hero.weapon) hero.weapon = k, turnedT = .18f, snd.play(k >= WP_PISTOL ? SX_RELOAD : SX_CATCH, .5f);
+    }
     fireT -= dt;
     holdT = std::max(0.f, holdT - dt);
     flashT = std::max(0.f, flashT - dt);
@@ -1768,7 +1776,7 @@ struct Player {
     aimAt = m + d * t;
     aimDir = d;
     if (light) {
-      if (!in.down[K_FIRE] || c.loadT > 0 || hero.dead || wire > 0) return;
+      if (!(in.down[K_FIRE] || in.down[K_KICK]) || c.loadT > 0 || hero.dead || wire > 0) return;
       c.loadT = .30f;
       c.recoil = 1;
       snd.play(SX_SHOT, .9f, 0, .62f);
@@ -1789,7 +1797,7 @@ struct Player {
       }
       return;
     }
-    if (!in.hit[K_FIRE] || c.loadT > 0 || hero.dead || wire > 0) return;
+    if (!(in.hit[K_FIRE] || in.hit[K_KICK]) || c.loadT > 0 || hero.dead || wire > 0) return;
     c.loadT = 2.6f;
     c.recoil = 1;
     c.v -= flat(d) * .7f;

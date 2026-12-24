@@ -26,6 +26,7 @@ struct SaveData {
   double secs = 0, way[4] = {};
   bool food = false, gone = false, asked = false, pinned = false, edge = false;  // edge: has read how far the city goes; gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
   bool music = true, shake = true, invert = false, mute = false, arcade = false, stick = false, sharp = false;
+  long hide = Chart::OFF0;  // what the map does not show, see Chart::off
   int gain = 2, sky = 0, day = 0, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras
   bool begun() const { return jobs || secs >= 1; }
   // Every line of the file: written, read and compared through this one list, what matters most first.
@@ -90,6 +91,7 @@ struct SaveData {
     v.num("arcade", arcade, 0, 1);
     v.num("stick", stick, 0, 1);
     v.num("sharp", sharp, 0, 1);
+    v.num("map_off", hide, 0, 2147483647);
     v.num("clip_wide", wide, 0, 1);
     v.num("clip_unsigned", unsigned_, 0, 1);
     v.num("clip_uncued", uncued, 0, 1);

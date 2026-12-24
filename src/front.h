@@ -377,8 +377,8 @@ struct Front {
       vec2 m{(float)(in.down[K_RIGHT] - in.down[K_LEFT]), (float)(in.down[K_DOWN] - in.down[K_UP])};
       int s = chart.steer(dt, m, (float)(in.down[K_ACT] - in.down[K_Q]), wh, mouse, mv, press, ck, in.hit[K_OK] || in.hit[K_OLLIE]);
       if (s) snd.play(SX_CLICK, .5f, 0, s == 1 ? 1.2f : .8f);
-      estate.point(chart.view().back(chart.cur), chart.mag);
-      if (gTown.on && (in.hit[K_HORN] || rc)) {
+      chart.rowAt(chart.cur) ? void(estate.aim = {}) : estate.point(chart.view().back(chart.cur), chart.mag);
+      if (gTown.on && (in.hit[K_HORN] || (rc && settle))) {
         const bool done = estate.move(chart.flash);
         chart.flashT = 0;
         if (!done) snd.play(SX_CLICK, .6f, 0, .7f);
@@ -760,6 +760,7 @@ struct Front {
     const float W_ = ink.W, H = ink.H;
     spots.clear();
     if (page == CHART) {
+      mapNeeds(settle);
       chart.leave = settle ? "Keep the flat" : "Back";
       chart.big(s, dt);
       estate.mapCard(chart.cur, settle);
@@ -1039,6 +1040,7 @@ struct Front {
       casino.draw(hud.help);
       hud.take(20, ink.H - 206, 184, 206);
       Ink::Dim d(ink, (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA));
+      mapNeeds(false);
       chart.radar(s, v, dt, 28 + 84, ink.H - 28 - 84, 84, ink.dim);
     }
     if (play && places.dark() > 0) ink.box(0, 0, ink.W, ink.H, 0, Ink::C(0x000000, places.dark()));
@@ -1072,6 +1074,7 @@ void Saves::keep(SaveData &d) const {
   d.shake = front.shake;
   d.invert = front.invert;
   d.sharp = front.sharp;
+  d.hide = chart.off;
   d.gain = front.gain;
   d.sky = front.sky;
   d.mute = ears.mute;
@@ -1088,6 +1091,7 @@ void Saves::options() const {
   front.shake = d.shake;
   front.invert = d.invert;
   front.sharp = d.sharp;
+  chart.off = d.hide & Chart::CAN;
   front.gain = d.gain;
   front.sky = d.sky;
   ears.mute = d.mute;

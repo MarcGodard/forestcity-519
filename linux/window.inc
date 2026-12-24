@@ -78,6 +78,7 @@ struct Window {
       }
       return;
     }
+    if (e.type == PE_WHEEL && grabbed) in.wheel += e.y;
     if (!button || !e.down) return;
     if (!grabbed) {
       if (left && game.mode == Game::PLAY && inside(e.x, e.y, 0)) grab(true);
