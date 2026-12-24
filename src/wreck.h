@@ -36,7 +36,7 @@ struct Wrecks {
     const int n = (int)h.p.size();
     std::lock_guard<std::mutex> l(mx);
     Wreck &k = all[id];
-    k.down |= w.down && strength(h) > 0;
+    k.down |= w.down && strength(id) > 0;
     k.hole.clear();
     for (Hole o : w.hole)
       if (o.wall >= 0 && o.wall < n && o.y >= 0 && o.w > 0 && o.w < 7.1f && o.h > 0 && o.h < 5.6f)
@@ -53,9 +53,34 @@ struct Wrecks {
     for (auto &q : all) o.push_back(q.first);
     return o;
   }
+  // Whether upper floors that are a building of their own stand on it: they would stay in the air.
+  static bool carries(int id) {
+    const auto in = [](const std::vector<vec2> &p, vec2 q) {
+      bool o = false;
+      for (size_t i = 0, j = p.size() - 1; i < p.size(); j = i++)
+        if ((p[i].y > q.y) != (p[j].y > q.y) && q.x < (p[j].x - p[i].x) * (q.y - p[i].y) / (p[j].y - p[i].y) + p[i].x) o = !o;
+      return o;
+    };
+    const auto over = [&](const std::vector<vec2> &a, const std::vector<vec2> &b) {  // a corner of a, drawn in a little, or the middle of a side lies in b
+      vec2 c{0, 0};
+      for (const vec2 &q : a) c = c + q * (1.f / a.size());
+      for (size_t i = 0; i < a.size(); i++)
+        if (in(b, a[i] + (c - a[i]) * .08f) || in(b, (a[i] + a[(i + 1) % a.size()]) * .5f + (c - a[i]) * .04f)) return true;
+      return false;
+    };
+    const TownHouse &h = house(id);
+    const int x = id / PER % gTown.nx, z = id / PER / gTown.nx;
+    for (int b = std::max(0, z - 1); b <= std::min(gTown.nz - 1, z + 1); b++)
+      for (int a = std::max(0, x - 1); a <= std::min(gTown.nx - 1, x + 1); a++)
+        for (const TownHouse &o : gTown.get(a, b).house)
+          if (o.y0 > 1 && o.p.size() > 2 && fabsf(o.p[0].x - h.p[0].x) < 150 && fabsf(o.p[0].y - h.p[0].y) < 150 && (over(h.p, o.p) || over(o.p, h.p))) return true;
+    return false;
+  }
   // What it takes to bring it down, or 0 for what only loses pieces of its walls.
-  static float strength(const TownHouse &h) {
+  static float strength(int id) {
+    const TownHouse &h = house(id);
     if (h.y0 > 0) return 0;
+    if (h.kind != TB_CANOPY && carries(id)) return 0;
     if (h.kind == TB_CANOPY) return 30;
     if (h.kind == TB_SHED) return 25;
     if (h.kind == TB_HOUSE) return gTown.looks[h.look].has("home") ? 0 : 100;  // one he can buy loses pieces, but stays up
@@ -72,7 +97,7 @@ struct Wrecks {
     if (k.down) return false;
     k.hurt += power;
     if (w > 0) k.at = gTime;
-    if (const float s = strength(h); s > 0 && k.hurt >= s) return k.down = down = true;
+    if (const float s = strength(id); s > 0 && k.hurt >= s) return k.down = down = true;
     if (w <= 0 || h.kind == TB_CANOPY) return false;
     int wall = -1;
     float best = 1.5f, x = 0, L = 0;
