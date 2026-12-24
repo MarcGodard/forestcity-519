@@ -7,7 +7,8 @@
 
     uv run tools/city_levels.py london-on
       -> tools/cities/london-on.levels.json, read by tools/city_hills.py: [{"name", "street": [[x, z, metres above the sea], ...], "track": [...]}, ...]
-Which places: "levels" in tools/cities/<name>.json, [[name of the street, id of a street way there, id of a track way there, and 1 where the street is on top], ...].
+Which places: "levels" in tools/cities/<name>.json, [[name of the street, id of a street way there, id of the track way there, and more where it is no plain bridge of a railway:
+1 the street alone counts, as it lies on top or crosses another street; 2 it runs on over a bridge of its own; 3 both], ...].
 Source: Natural Resources Canada, High Resolution Digital Elevation Model, 1 m mosaic from lidar (Open Government Licence - Canada). Only windows of 500 m are fetched."""
 import glob, json, math, os, sys
 import numpy as np, rasterio, shapely
@@ -32,26 +33,26 @@ def main():
     to = Transformer.from_crs(4326, 3979, always_xy=True); tile = cfg.get("levels_tile", "8_1"); src = [rasterio.open(SRC.format(tile, k)) for k in ("dtm", "dsm")]
     on = lambda t, k: t.get(k) not in (None, "no")
 
-    def run(i, mid):
-        """The way and what goes straight on from it, as far as REACH; a street ends at a bridge of its own."""
+    def run(i, mid, across=False):
+        """The way and what goes straight on from it, as far as REACH; a street ends at a bridge of its own. Also the bridges it took."""
         rail = "railway" in W[i][0]; P = list(W[i][1]); own = {i}
         for _ in range(2):
             P.reverse()
             while math.dist(P[-1], mid) < REACH + 40:
                 u = np.subtract(P[-1], P[max(-4, -len(P))]); best = None
                 for j, (t, p) in W.items():
-                    if j in own or ("railway" in t) != rail or not rail and (on(t, "bridge") or t.get("name") != W[i][0].get("name")): continue
+                    if j in own or ("railway" in t) != rail or not rail and (on(t, "bridge") and not across or t.get("name") != W[i][0].get("name")): continue
                     for q in (p, p[::-1]):
                         if math.dist(q[0], P[-1]) > .3: continue
                         v = np.subtract(q[min(3, len(q) - 1)], q[0]); c = float(u @ v / (np.hypot(*u) * np.hypot(*v) + 1e-9))
                         if c > .8 and (best is None or c > best[0]): best = (c, j, q)
                 if not best: break
                 own.add(best[1]); P += best[2][1:]
-        l = LineString(P); m = l.project(Point(mid)); return [l.interpolate(t) for t in np.arange(max(0, m - REACH), min(l.length, m + REACH) + .1, STEP)]
+        l = LineString(P); m = l.project(Point(mid)); return [l.interpolate(t) for t in np.arange(max(0, m - REACH), min(l.length, m + REACH) + .1, STEP)], [LineString(W[j][1]) for j in own if on(W[j][0], "bridge")]
 
     o = []
     for nm, street, track, *over in cfg["levels"]:  # over: the street lies on top
-        below = not over
+        kind = over[0] if over else 0; below = not kind & 1
         mid = shapely.shortest_line(LineString(W[street][1]), LineString(W[track][1])).interpolate(.5, normalized=True); mid = (mid.x, mid.y); H = REACH + 70
         c = [to.transform(lon0 + (mid[0] + a * H) / kx, lat0 - (mid[1] + b * H) / ky) for a in (-1, 1) for b in (-1, 1)]; g = []
         for s in src:
@@ -65,8 +66,8 @@ def main():
                     X, Y = to.transform(lon0 + (p.x + dx) / kx, lat0 - (p.y + dz) / ky); i, j = int((Y - t.f) / t.e), int((X - t.c) / t.a)
                     if 0 <= i < a.shape[0] and 0 <= j < a.shape[1]: v.append(a[i, j])
             return float(np.nanmedian(v)) if v and not np.all(np.isnan(v)) else np.nan
-        S, T = run(street, mid), run(track, mid)
-        y = np.array([at(0, p) for p in S]); near = np.array([p.distance(LineString([(p.x, p.y) for p in T])) < 14 for p in S]); far = np.flatnonzero(~near & ~np.isnan(y))
+        (S, decks), (T, _) = run(street, mid, kind & 2), run(track, mid)
+        y = np.array([at(any(l.distance(p) < 4 for l in decks), p) for p in S]); near = np.array([p.distance(LineString([(p.x, p.y) for p in T])) < 14 for p in S]); far = np.flatnonzero(~near & ~np.isnan(y))
         if len(far) and below: y[near & (y > np.interp(np.arange(len(S)), far, y[far]) + .8)] = np.nan  # a bridge the survey took for the ground
         # a track: the ground where nothing stands on it; across a bridge, or under a train, straight on from there
         a, b = np.array([at(0, p) for p in T]), np.array([at(1, p) for p in T]); n = np.arange(len(T)); m = np.array([p.distance(Point(mid)) for p in T])

@@ -111,7 +111,7 @@ class Land:
         told = {}
         for n in {n for r in roads if not r["bridge"] and any(r["name"] == q[0] for q in levels.street) for n in (r["n0"], r["n1"])}:
             v = [levels.at("street", Point(nodes[n][0], nodes[n][2]), 14, 40, roads[i]["name"]) for i, _ in meets[n]]; y, w = max(v, key=lambda q: q[1])
-            if w: told[n] = Y[n] = Y[n] * (1 - w) + y * w
+            if w: told[n] = Y[n] * (1 - w) + y * w, w
         # a bridge begins on top of the bank, which the smoothing has worn down; between two spans the deck runs on
         span = [i for i, r in enumerate(roads) if r["bridge"]]; free = set()
         for n in {n for i in span for n in (roads[i]["n0"], roads[i]["n1"])}:
@@ -119,6 +119,8 @@ class Land:
             if not on and len(meets[n]) > 1: free.add(n); continue
             for i, e in on:
                 p = L[i].interpolate(min(15, L[i].length / 2) if not e else max(L[i].length - 15, L[i].length / 2)); Y[n] = max(Y[n], s.raw(p.x, p.y))
+        for n, (y, _) in told.items(): Y[n] = y
+        s.sure = {n for n, (_, w) in told.items() if w > .9}  # decks() leaves a bridge between two of these where it is
         for _ in range(200):
             for n in free:
                 w = [(1 / max(1, L[i].length), Y[roads[i]["n0"] if e else roads[i]["n1"]]) for i, e in meets[n]]
@@ -214,6 +216,7 @@ class Land:
             l = line(i).length; near[r["n0"]].append((r["n1"], l)); near[r["n1"]].append((r["n0"], l))
         for i in sorted(over, key=lambda i: roads[i]["level"]):
             r = roads[i]; need = -1e9
+            if s.on and {r["n0"], r["n1"]} <= s.sure: top[i] = [max(Y[n], own(n)) for n in (r["n0"], r["n1"])]; continue
             for k in over[i]:
                 p = line(i).intersection(line(k)).representative_point(); y = float(s.at(p.x, p.y))
                 if k in top: t = line(k).project(p) / line(k).length; y = top[k][0] * (1 - t) + top[k][1] * t
