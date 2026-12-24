@@ -290,9 +290,11 @@ struct World {
       const Mesh &o = proto[q->kind].mesh;
       const mat4 X = mAt(q->p, q->yaw);
       const uint32_t b = (uint32_t)m.v.size();
+      const bool red = gTown.on && q->kind <= PR_BIG_END && q->kind >= PR_YARD && Kit::redTree({q->p.x, q->p.z});
       for (Vtx v : o.v) {
         v.p = xform(X, v.p);
         v.n = xform(X, v.n) - q->p;
+        if (red && v.m[0] == M_LEAF && v.m[3] < 190) v.m[3] += 13;  // a dark red maple: the shader knows it by this
         m.v.push_back(v);
       }
       for (uint32_t i : o.i) m.i.push_back(b + i);
