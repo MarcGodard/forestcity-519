@@ -341,6 +341,7 @@ def graph(c):
     for r in roads:  # a half of a road where somebody forgot the name and only its number is left
         k = sorted(n for n in at[r["n0"]] & at[r["n1"]] if not n.isdigit() and n)
         if r["name"].isdigit() and not r["ring"] and len(k) == 1: r["name"] = k[0]
+    crossings.one(nodes, roads, crossings.read(f"{ROOT}/tools/cities/{c.name}.roads.json"))
     # signals: OSM marks stop lines or crossing points; the junctions near one get it, and one clock for the group
     if sig:
         d = defaultdict(int)
@@ -751,7 +752,7 @@ def tile(ij):
     U = lambda l: cut(unary_union([g if g.is_valid else g.buffer(0) for g in l]), M) if l else Polygon()
     rd = pick("road", M)
     low = rd
-    def bufs(l, d=0): return [survey.strip(r, d, quad_segs=6) for r in l]
+    def bufs(l, d=0): return [survey.strip(r, d + r.get("edge", 0), quad_segs=6) for r in l]
     road = U(bufs(low))
     road = road.buffer(3.2, quad_segs=4).buffer(-3.2, quad_segs=4)  # round kerbs where roads meet
     isles = U(pick("isle", M)); real = [shapely.make_valid(shapely.clip_by_rect(g, *M.bounds)) for g in pick("asphalt", M)]
@@ -795,7 +796,7 @@ def tile(ij):
     # a road without pavement has a gravel shoulder level with it, and then the land rises to its own height: no step to hit
     bare_ = [r for r in low if not r["tunnel"] and not (r["rank"] >= 2 and G.town(r))]
     keep_ = unary_union([road, serv, walk, verge, water, blds]) if bare_ else None
-    gravel = less(U([survey.strip(r, SHOULDER, quad_segs=6) for r in bare_]), keep_) if bare_ else Polygon()
+    gravel = less(U([survey.strip(r, SHOULDER + r.get("edge", 0), quad_segs=6) for r in bare_]), keep_) if bare_ else Polygon()
     bank = less(less(gravel.buffer(RISE, join_style=2, mitre_limit=2), keep_), gravel) if bare_ else Polygon()
     dirt = U([l.buffer(w, quad_segs=2) for l, w in pick("dirt", M)])
     lot = U(pick("lot", M)); pave = U(pick("paved", M))

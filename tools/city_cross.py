@@ -66,6 +66,65 @@ def split(nodes, roads, i, e, s):
     roads.append(a); return len(roads) - 1
 
 
+def near(m, p):  # metres from a point to a line
+    o = 1e9
+    for a, b in zip(p, p[1:]):
+        x, z = b[0] - a[0], b[1] - a[1]; t = max(0, min(1, ((m[0] - a[0]) * x + (m[1] - a[1]) * z) / max(1e-9, x * x + z * z))); o = min(o, math.dist(m, (a[0] + x * t, a[1] + z * t)))
+    return o
+
+
+def one(nodes, roads, data):
+    """Stretches where the photographs show one road and the map has two halves, or one half only while the other is dug up ("joined", "both ways" in <name>.roads.json): one road with lanes both ways."""
+    for q in data.get("both ways", []):
+        l = [r for r in roads if r["name"].startswith(q["road"]) and not r["b"] and near((q["x"], q["z"]), r["p"]) < 15]
+        for r in l: r["f"], r["b"] = q["lanes"]; r["n"] = sum(q["lanes"]); r["told"] = False; r["turn"] = (0, 0, 0, 0, 0, 0); r["hw"] = r["n"] * 1.8
+        if not l: print("  no such half of a road:", q)
+    for q in data.get("joined", []):
+        a, b = q["from"], q["to"]; L = math.dist(a, b); u = (b[0] - a[0]) / L, (b[1] - a[1]) / L; at = lambda p: (p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1]
+        def halves(): return [i for i, r in enumerate(roads) if r["name"].startswith(q["road"]) and not r["b"] and min(near((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t), r["p"]) for t in (.1, .3, .5, .7, .9)) < 30 and max(at(p) for p in r["p"]) > 8 and min(at(p) for p in r["p"]) < L - 8]
+        for i in halves():  # nothing of them sticks out at the ends
+            r = roads[i]; e = at(r["p"][-1]) > at(r["p"][0])  # runs from a to b
+            for m in (0, L):
+                S = [at(p) for p in r["p"]]
+                if not min(S) + 12 < m < max(S) - 12: continue
+                g = 0
+                for v, w in zip(r["p"], r["p"][1:]):
+                    x, y = at(v), at(w); d = math.dist(v, w)
+                    if (x < m) != (y < m): g += d * (m - x) / (y - x); break
+                    g += d
+                split(nodes, roads, i, e if m else not e, length(r["p"]) - g if (e if m else not e) else g)
+        H = [i for i in halves() if -20 < (at(roads[i]["p"][0]) + at(roads[i]["p"][-1])) / 2 < L + 20]; way = [[], []]
+        for i in H: way[at(roads[i]["p"][-1]) < at(roads[i]["p"][0])].append(i)
+        if not way[0] or not way[1]: print("  not two halves there:", q["road"], a); continue
+        N = {n: (at((nodes[n][0], nodes[n][2])), k) for k in (0, 1) for i in way[k] for n in (roads[i]["n0"], roads[i]["n1"])}; G = []
+        for n, (x, k) in sorted(N.items(), key=lambda v: v[1][0]):
+            if G and (x - G[-1][0][0] < 22 and k not in [v[2] for v in G[-1]] or x - G[-1][0][0] < 9): G[-1].append((x, n, k))
+            else: G.append([(x, n, k)])
+        def line(k, x):  # where that half is x metres on
+            for i in way[k]:
+                for v, w in zip(roads[i]["p"], roads[i]["p"][1:]):
+                    s, t = sorted((at(v), at(w)))
+                    if s - .01 <= x <= t + .01 and t > s: f = (x - at(v)) / (at(w) - at(v)); return v[0] + (w[0] - v[0]) * f, v[1] + (w[1] - v[1]) * f
+        def mid(x):
+            l = [p for p in (line(0, x), line(1, x)) if p]; return tuple(sum(p[c] for p in l) / len(l) for c in (0, 1)) if l else None
+        to = {}; C = []
+        for g in G:
+            x = sum(v[0] for v in g) / len(g); n = max(g, key=lambda v: nodes[v[1]][3])[1]; m = mid(x) or (sum(nodes[v[1]][0] for v in g) / len(g), sum(nodes[v[1]][2] for v in g) / len(g))
+            nodes[n][0], nodes[n][2] = m; C.append((x, n))
+            for v in g: to[v[1]] = n
+        base = roads[way[0][0]]; back = roads[way[1][0]]; new = []
+        for (x, n), (y, m) in zip(C, C[1:]):
+            k = max(1, int((y - x) / 15)); p = [(nodes[n][0], nodes[n][2]), *(v for j in range(1, k) if (v := mid(x + (y - x) * j / k))), (nodes[m][0], nodes[m][2])]
+            new.append(dict(base, p=p, h=[0.0] * len(p), n0=n, n1=m, b=back["f"], n=base["f"] + back["f"], told=False, turn=(0, 0, 0, 0, 0, 0), hw=base["hw"] + back["hw"], mid=0.0))
+        gone = set(H)
+        for i, r in enumerate(roads):
+            if i in gone: continue
+            if r["n0"] in to and r["n1"] in to and to[r["n0"]] == to[r["n1"]] and length(r["p"]) < 60: gone.add(i); continue  # from one half to the other
+            for k, e in (("n0", 0), ("n1", -1)):
+                if r[k] in to: r[k] = to[r[k]]; r["p"] = list(r["p"]); r["p"][e] = (nodes[r[k]][0], nodes[r[k]][2])
+        roads[:] = [r for i, r in enumerate(roads) if i not in gone] + new; print("  joined:", q["road"], len(H), "halves are", len(new), "roads")
+
+
 def approaches(nodes, roads, data):
     signals(nodes, roads, data); places = [q for q in data.get("places", []) if q["arms"]]
     tell = Counter(); ends = defaultdict(list)
@@ -226,11 +285,12 @@ def between(nodes, roads, data):
                 j = m
         for j, c, vs in parts:
             q = roads[j]; was = q["f"], q["b"], q["mid"] > 2.5; W = sorted(v[1] for v in q.get("rows", [])); W = W[int(len(W) * .35)] if W else 2 * q["hw"]
-            if vs: W = max(W, min(sorted(v[5] for v in vs)[len(vs) // 2], (c[0] + c[1]) * 3.8 + 3.5 * c[2] + 1))  # not all of a paved shoulder: the white line lies at the edge of the asphalt
             q["f"], q["b"] = c[:2]; gap = sorted(v[4] for v in vs)[(len(vs) - 1) // 2] if vs else 0; t = c[0] + c[1]
             if c[1]: q["mid"] = max(2.6, min(3.6, W - t * 3.0)) if c[2] else q["mid"] if q["mid"] < 0 else -(gap + .7) if gap > 1.4 else 0.0
             if (*c[:2], c[2]) != was: q["turn"] = (c[0], 0, 0, c[1], 0, 0); tell["pieces with other lanes"] += 1
             q["hw"] = max(t * 2.8 + abs(q["mid"]), min(W, t * 3.7 + abs(q["mid"]) + 5)) / 2
+            wide = sorted(v[5] for v in vs)[len(vs) // 2] / 2 - q["hw"] if vs and c[1] else 0
+            if .5 < wide: q["edge"] = min(wide, 3.0); tell["with paved shoulders"] += 1  # which the city's map leaves out: asphalt beyond hw, where the white line stays
         tell["cut"] += len(parts) - 1
     print("  between the crossings:", dict(tell))
 
