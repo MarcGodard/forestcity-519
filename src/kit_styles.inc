@@ -673,6 +673,7 @@
         if (f == floors - 1 && eaves) {  // below the soffit, which hangs lower than the wall is high
           const float over = sill + tall - (F - drop - (old && B.form != 1 ? .44f : .2f));
           if (over > 0) sill -= std::min(over, .3f), tall = std::max(.5f, tall - std::max(0.f, over - .3f));
+          if (f && tall < .72f) continue;  // half a storey has its light from the gables and the roof, not through slits under the eaves
         }
         const float y = b0 + f * F + sill, v = f * 3.3f + sill;
         const bool br = f ? brickUp : brick;

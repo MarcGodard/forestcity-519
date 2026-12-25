@@ -784,7 +784,7 @@
     if (row.size() < 4) return;
     MB m = mb();
     const auto band = [&](const Row &a, const Row &b, float l0, float r0, float l1, float r1, float Y) { groundQuad(m, d.at(a.s, l0), d.at(a.s, r0), d.at(b.s, r1), d.at(b.s, l1), Y, Y); };
-    const unsigned stone[] = {0x8a6450, 0x84624e, 0x94705a};
+    const unsigned stone[] = {0x6e5648, 0x6a584c, 0x745c4c};
     for (size_t i = 0; i + 1 < row.size(); i++) {
       const Row &a = row[i], &b = row[i + 1];
       if (kind != OLD) {
@@ -838,7 +838,7 @@
       if (!bend && straight < 0) continue;
       MB m = mb();
       const int kind = r.i(4);
-      m.st = kind == 0 ? S(0x86604c, M_BRICK, .9f, 0, .5f) : kind == 1 ? S(0x7e7a70, M_STONE, .9f, 0, .15f) : S(0x908c82, M_SIDEWALK, .88f);
+      m.st = kind == 0 ? S(0x6a5448, M_BRICK, .9f, 0, .5f) : kind == 1 ? S(0x7e7a70, M_STONE, .9f, 0, .15f) : S(0x908c82, M_SIDEWALK, .88f);
       const auto lay = [&](vec2 p, vec2 dir, float L) {
         const vec2 a{-dir.y * half, dir.x * half};
         for (float s = 0; s < L; s += 1.2f) {
