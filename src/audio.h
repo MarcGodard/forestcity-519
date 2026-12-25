@@ -83,6 +83,8 @@ enum Sfx {
   SX_LOCO,
   SX_WHEELS,
   SX_PACKER,
+  SX_WIPE,
+  SX_WIPE_DRY,
   SX_N
 };
 
@@ -1732,6 +1734,31 @@ struct Noises : Foley {
         room(w, .12f);
         add(w, .6f);
       } break;  // a payphone: one clapper between two gongs
+      case SX_WIPE:
+      case SX_WIPE_DRY:  // one way of a wiper: rubber over wet glass, the motor behind the dash, the knock as it turns. On glass that is almost dry the rubber sticks and slips here and there
+        for (int v = 0; v < 3; v++) {
+          const bool dry = kind == SX_WIPE_DRY;
+          Wave w = len(.74f);
+          Svf s, low;
+          low.set(210, .8f);
+          float ph = 0, sq = 0, rub = 0;
+          const float f = 610 + 90 * v, at = .30f + .12f * v;
+          for (size_t i = 0; i < w.size(); i++) {
+            const float t = i / SR / .675f, go = t < 1 ? sinf(PI * t) : 0;  // speed of the blade
+            ph += 74 * (.8f + .3f * go) / SR, ph -= floorf(ph);
+            if (i % 32 == 0) s.set(420 + 520 * go, .7f);
+            const float n = nz();
+            w[i] = (s.bp(n) * .42f + low.lp(n) * .5f) * go * sqrtf(go) + osc(ph) * .05f * smooth(0, .1f, go);
+            if (!dry) continue;
+            const float bite = go * smooth(at - .10f, at, t) * smooth(at + .26f, at + .14f, t);
+            sq += f * (.86f + .30f * go + .02f * n) / SR, sq -= floorf(sq);
+            rub += (31 + 26 * go) / SR, rub -= floorf(rub);
+            w[i] += (osc(sq) + .45f * osc(sq * 2) + .2f * osc(sq * 3)) * bite * (.25f + .75f * powf(1 - rub, 3)) * .16f;
+          }
+          mode(w, .655f, 96, 46, .22f), mode(w, .66f, 240, 80, .07f);
+          add(w, dry ? .40f : .34f);
+        }
+        break;
       case SX_PACKER: {  // the pump takes the load, the blade comes down, something gives, and back up
         Wave w = len(3.6f);
         Svf s;
@@ -5618,6 +5645,9 @@ struct Ears {
       case SX_STEP_WOOD:
       case SX_STEP_WET:
         return 3.2f;
+      case SX_WIPE:
+      case SX_WIPE_DRY:
+        return 3;
       case SX_CLICK:
       case SX_RELOAD:
       case SX_SWING:
@@ -6229,8 +6259,10 @@ struct Ears {
     o.worksPan = works.pan;
     const vec3 bb = gTown.on ? vec3{eye.x + 1e3f, 1, eye.z} : vec3{-10, 1, 22.8f};  // no boom box in other cities, only the walkman
     const float d = len(bb - eye), box = fall(d, 9);
-    o.boom = brd ? std::max(.02f + .98f * box, .55f * smooth(6, 26, d)) : .85f * box * smooth(75, 30, d);
-    vec3 q = bb - eye;
+    const vec3 pit{Kit::PIT_X + 7, gTown.on ? gTown.lift(Kit::PIT_X, Kit::PIT_Z) + 1 : 0, Kit::PIT_Z + 1.5f}, club{250, 2, 172};
+    const bool sat = gTown.on && Kit::clubNight();
+    o.boom = gTown.on && !brd ? std::max(Kit::pitParty() ? .8f * fall(len(pit - eye), 10) * smooth(110, 50, len(pit - eye)) : 0.f, sat ? .20f * fall(len(club - eye), 12) * smooth(45, 25, len(club - eye)) : 0.f) : brd ? std::max(.02f + .98f * box, .55f * smooth(6, 26, d)) : .85f * box * smooth(75, 30, d);
+    vec3 q = (gTown.on && !brd ? Kit::pitParty() && len(pit - eye) < 200 ? pit : club : bb) - eye;
     o.boomPan =
         clampf(dot(q, right) / (len(q) + 4), -.7f, .7f) * (brd ? smooth(60, 26, d) : 1);  // the tape: the boom box in the plaza, and a walkman further away
   }

@@ -1799,6 +1799,22 @@ struct Life {
     bool fan;
   };
   static const std::vector<Post> &posts() {
+    if (gTown.on) {  // round the fire in the old gravel pit, on some nights. All grown up
+      static const std::vector<Post> pit = [] {
+        std::vector<Post> l;
+        const auto add = [&](float x, float z, float up, int act, int mode, float turn = 0) {
+          const float X = Kit::PIT_X + x, Z = Kit::PIT_Z + z;
+          l.push_back({{X, CURB + gTown.lift(X, Z) + up, Z}, wrapPi(atan2f(-z, -x) + turn), act, mode, false});
+        };
+        for (vec3 q : Kit::pitLogs())
+          for (float s : {-.55f, .5f})
+            if (l.size() < 6) add(q.x + cosf(q.z) * s, q.y + sinf(q.z) * s, .43f, AC_REST, M_SIT);
+        add(-3.4f, 3.1f, 0, AC_CHAT, M_STAND, .7f), add(-4.1f, 2.4f, 0, AC_WATCH, M_STAND, -.8f);
+        add(4.0f, 3.4f, 0, AC_DANCE, M_STAND), add(5.0f, 2.5f, 0, AC_NOD, M_STAND), add(4.2f, -2.9f, 0, AC_DANCE, M_STAND, .5f), add(-1.7f, -4.0f, 0, AC_NOD, M_STAND);
+        return l;
+      }();
+      return pit;
+    }
     static const std::vector<Post> o = {{{-9.3f, CURB, 21.0f}, 2.3f, AC_NOD, M_STAND, true},      {{-8.0f, CURB, 22.4f}, 2.8f, AC_DANCE, M_STAND, true},
                                         {{-8.6f, CURB, 24.3f}, -2.4f, AC_NOD, M_STAND, true},     {{-11.9f, CURB, 20.6f}, .9f, AC_DANCE, M_STAND, true},
                                         {{11.0f, CURB, 19.5f}, .7f, AC_WATCH, M_STAND, true},     {{13.0f, CURB, 34.6f}, -.6f, AC_WATCH, M_STAND, true},
@@ -1834,7 +1850,11 @@ struct Life {
       return d < 85 && !crowded(p, .6f) && (now || d > 60 || !seen(p));
     };
     const auto &ps = posts();
-    if (len(me - vec3{-10, 0, 10}) < 110)
+    const bool party = gTown.on && Kit::pitParty();
+    if (gTown.on && !party)
+      for (int i = 0; i < NPC_N; i++)
+        if (npc[i].on && npc[i].post >= 0 && (len(npc[i].p - me) > 60 || !seen(npc[i].p))) drop(i);  // gone home, nobody saw when
+    if (gTown.on ? party && len(vec2{me.x - Kit::PIT_X, me.z - Kit::PIT_Z}) < 110 : len(me - vec3{-10, 0, 10}) < 110)
       for (size_t k = 0; k < ps.size(); k++) {
         bool has = false;
         for (auto &n : folk()) has |= n.on && n.post == (int)k;
@@ -2153,8 +2173,9 @@ struct Life {
     if (near >= (loud ? 6 : 4)) return;
     const char *w = nullptr;
     const bool cold = gEnv.season == Env::WINTER || gEnv.air() < 4, fair = !cold && gEnv.air() > 19 && gEnv.rain < .1f && gEnv.night() < .5f;
+    const Kit::Past *past = &l == &L_CHAT || &l == &L_WALK || &l == &L_NIGHT || &l == &L_PARK ? Kit::pastNear({n.p.x, n.p.z}, 90) : nullptr;  // what stood here, for those who knew it
     for (int k = 0; k < 12; k++) {
-      const char *q = gTown.on && l.here ? l.here[r.i(l.nHere)] : here(l.v[r.i(l.n)]);
+      const char *q = past && k < 3 && r.chance(.4f) ? past->say[r.i((int)past->say.size())] : gTown.on && l.here ? l.here[r.i(l.nHere)] : here(l.v[r.i(l.n)]);
       if ((*q == '*' && !cold) || (*q == '+' && !fair)) continue;
       q += *q == '*' || *q == '+';
       bool old = false;
@@ -3420,13 +3441,13 @@ struct Life {
         break;
       }
       case M_SIT: {
-        const bool leaving = n.t > n.fuss && !n.vendor && !n.ward && n.fuss > 0;
+        const bool leaving = n.t > n.fuss && !n.vendor && !n.ward && n.post < 0 && n.fuss > 0;  // on a log by the fire he stays
         n.a = clampf(n.a + (leaving ? -dt : dt) * 1.5f, 0, 1);
         collide = false;
         turnTo = true;
         arm = n.act == AC_PAPER && n.a > .95f ? 1.f : 0.f;
         if (n.act == AC_PAPER) n.hold = HD_PAPER;
-        if (n.site < 0 && !leaving) n.fuss = .01f;
+        if (n.site < 0 && n.post < 0 && !leaving) n.fuss = .01f;
         if ((tick + i) % 90 == 0) {
           n.pal = -1;
           for (int k = 0; k < NPC_N; k++)
@@ -4517,7 +4538,7 @@ struct Traffic {
     int8_t kind = -1;
     bool locked = false, medic = false, kept = false;
     uint8_t lot = 0;  // on a parking lot: how full it has to be for this one to be taken, of 255. 0: somebody lives here
-    bool home = false, in = true;  // home: on a driveway, and lot goes by who is at home. in: whether it stands there now; changes only out of sight
+    bool home = false, pit = false, in = true;  // home: on a driveway, and lot goes by who is at home. in: whether it stands there now; changes only out of sight
     uint32_t met = 0;              // the last round in which it was near
     vec3 col;
     int car = -1;

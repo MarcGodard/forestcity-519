@@ -33,6 +33,10 @@
 //   churches  walks in at every door of every church and up to the altar
 //   resume  goes on with the game saved in $GRIDLOCK_SAVES    games  the page of the saved games    game=i  plays the one in place i; game=i,1 a new one there    dump=n  all that one game could inherit from another, into $GRIDLOCK_SAVES/dumpn.txt
 //   rink=1  ice on every road    stop  how far his vehicle goes from here on until it stands (give a span)    icy=n  to the n-th place near here where ice lies, facing along the road; -1 how much of the roads round here can freeze
+//   part=b,l,d  of the last thing put, else of the one he sits in: part b is gone, l hangs loose (VehPart, -1 none), its door is open by d (give a span)
+//   decks  whether ice keeps to the level of the road it is on, all over the city, and how long the chart of it takes
+//   sound=k  writes every take of the sound k (Sfx) into $GRIDLOCK_SAVES/soundk.f32, 44100 a second, one after the other    strokes  tells when his wipers turn (give a span, with pictures)
+//   told=w,m  what the server says of the roads: dry sky, three below, wet w. m -1: an older server that does not say, 1: said while he is there already
 //   dries  how long wet roads stay wet    wetlog  hour, sky, wet and ice every five seconds (give a span)
 //   sky=k  the sky as in the game, k: the option Weather, k,1 without a jump; without it all is dry    air=fall,white,fog,cloud,lies,degrees,wet  this sky (wet: else as it rains)    grips  how snow holds as it begins to lie    months  what the months are like alone    rose=1  gives him the pink glasses and puts them on or off
 //   escort  keeps him at the side of the lady (give a span)    real  plays in real time from here on    token  takes the key of $GRIDLOCK_TOKEN; lobby then calls the server    cut  the line breaks; cut=1 until mended
@@ -192,7 +196,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "weigh" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
+      } else if (c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "weigh" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -822,7 +826,7 @@ struct Take {
     } else if (c.what == "sky") {  // the real thing
       weather.still = 0, weather.jump = !(n[1] > 0), front.sky = (int)n[0];
     } else if (c.what == "air") {
-      weather.still = 2, gEnv.rain = n[0], gEnv.white = n[1], gEnv.fog = n[2], gEnv.cloud = n[3], gEnv.snow = n[4], gEnv.temp = n[5], gEnv.wet = c.n[6] > 0 ? c.n[6] : sat(n[0] * 1.25f), Weather::freeze();
+      weather.still = 2, gEnv.rain = n[0], gEnv.white = n[1], gEnv.fog = n[2], gEnv.cloud = n[3], gEnv.snow = n[4], gEnv.temp = n[5], gEnv.wet = c.n[6] > 0 ? c.n[6] : sat(n[0] * 1.25f), Weather::freeze(gEnv.wet);
     } else if (c.what == "rose") {
       if (n[0] > 0) gear.give(Gear::ROSE);
       front.rose();
@@ -842,6 +846,41 @@ struct Take {
             }
         fprintf(stderr, "month %2d: wet %.0f%% (%.1f a day, %.1f h each), of it snow %.0f%%, grey %.0f%%, fog %.1f%%, snow lies %.0f%%, %.1f degrees\n", m, 100. * wet / all, spells / 280., wet / std::max(1., (double)spells), 100. * white / std::max(1, wet), 100. * grey / all, 100. * fog / all, 600. * lies / all, temp / all);
       }
+    } else if (c.what == "decks") {
+      int on = 0, lost = 0, under = 0, leak = 0;
+      for (int id = 0; id < (int)gMap.lane.size(); id++) {
+        const Lane &l = gMap.lane[id];
+        const TownRoad *r = townOf(l);
+        if (!r || r->tunnel()) continue;
+        for (float s = 3; s < l.len - 3; s += 4) {
+          const vec3 p = gMap.at(id, s);
+          const Snow::Level &q = Snow::level(p.x, p.z);
+          if (q.deck <= Snow::NONE) continue;
+          const bool deck = Snow::road(p.x, p.z, p.y) & Snow::DECK;
+          if (r->bridge()) {
+            if (on++; !deck && ++lost < 12) fprintf(stderr, "decks: a bridge without ice at %.0f %.0f, lane %.1f, limit %.1f\n", p.x, p.z, p.y, q.deck);
+          } else if (p.y < q.deck + 2.2f - 3) {
+            if (under++; deck) leak++;
+            if (under % 60 == 1) fprintf(stderr, "decks: a road below a bridge at %.0f %.0f, %.1f under it, ice %.2f and up there %.2f\n", p.x, p.z, q.deck + 2.2f - p.y, Snow::ice(p.x, p.z, p.y), Snow::ice(p.x, p.z));
+          }
+        }
+      }
+      const double t0 = now();
+      int n = 0, sum = 0;
+      for (int a = 0; a < 128; a++)
+        for (int b = 0; b < 128; b++) sum += Snow::survey({hero.p.x + a * 2 - 128, hero.p.z + b * 2 - 128}).top, n++;
+      fprintf(stderr, "decks: %d points on bridges, %d of them without; %d on roads below, %d of them as if on the bridge; %d squares in %.1f ms (%d)\n", on, lost, under, leak, n, (now() - t0) * 1000, sum);
+    } else if (c.what == "sound") {
+      const int k = (int)n[0];
+      while (!snd.up[k]) usleep(1000);
+      if (FILE *f = fopen((saves.dir + fmt("/sound%d.f32", k)).c_str(), "wb")) {
+        for (auto &w : snd.bank[k]) fwrite(w.data(), 4, w.size(), f);
+        fclose(f);
+      }
+    } else if (c.what == "told") {
+      const Js j = Js::read(n[1] < 0 ? "{\"day\":20812,\"hour\":13,\"sky\":{\"fall\":0,\"cloud\":1,\"temp\":-3,\"wind\":14}}" : fmt("{\"day\":20812,\"hour\":13,\"sky\":{\"fall\":0,\"cloud\":1,\"temp\":-3,\"wind\":14,\"wet\":%.3f}}", n[0]));
+      net.sky(j);
+      if (!(n[1] > 0)) weather.still = 0, net.sky();
     } else if (c.what == "rink") {
       Snow::rink = n[0] > 0;
     } else if (c.what == "icy") {
@@ -2410,6 +2449,14 @@ struct Take {
           }
           if (i % 1800 == 0 || t + .02f > c.b)
             fprintf(stderr, "turns t %.0f: left from the lane for it %d, left beside it %d, left where there is none %d, straight from a turning lane %d, straight %d, right %d; standing over 90 s %d, hit %d; at lights for people on foot: stopped %d, went on %d, too late %d, ran the red %d\n", t, own, other, none, astray, on, right, late, hit, held, went, slow, ran);
+        } else if (c.what == "part") {
+          if (Vehicle *o = put >= 0 ? &cars.v[put] : hero.veh >= 0 ? &cars.v[hero.veh] : nullptr) {
+            if (c.n[0] >= 0) o->broken |= 1u << (int)c.n[0];
+            if (c.n[1] >= 0) o->loose |= 1u << (int)c.n[1];
+            o->door = c.n[2];
+          }
+        } else if (c.what == "strokes") {
+          if (shields.swept) fprintf(stderr, "strokes: t %.2f %s%s, glass %.2f\n", t, shields.swept & 1 ? "up" : "down", shields.swept > 4 ? ", squeaks" : "", shields.wet);
         } else if (c.what == "stop") {
           static vec3 from;
           static float v0 = 0, t0 = 0, yaw0 = 0;
@@ -2420,7 +2467,7 @@ struct Take {
             if (on && (dot(o.v, o.fwd()) < .15f || t + .02f > c.b)) fprintf(stderr, "stop: from %.0f km/h %.1f m in %.1f s, turned %.0f, %.1f to the side\n", v0 * 3.6f, len(flat(o.p - from)), t - t0, wrapPi(o.yaw() - yaw0) * 57.3f, fabsf(dot(flat(o.p - from), vec3{-sinf(yaw0), 0, cosf(yaw0)}))), on = false;
           }
         } else if (c.what == "wetlog") {
-          if (i % 300 == 0) fprintf(stderr, "wetlog t %.0f: %02d:%02d day %d, rain %.2f white %.0f cloud %.2f fog %.2f, %.1f degrees, lies %.2f, wet %.3f\n", t, (int)gEnv.hour, (int)(gEnv.hour * 60) % 60, gEnv.day, gEnv.rain, gEnv.white, gEnv.cloud, gEnv.fog, gEnv.temp, gEnv.snow, gEnv.wet);
+          if (i % 300 == 0) fprintf(stderr, "wetlog t %.0f: %02d:%02d day %d, rain %.2f white %.0f cloud %.2f fog %.2f, %.1f degrees, lies %.2f, wet %.3f, ice %.2f %.2f %.2f\n", t, (int)gEnv.hour, (int)(gEnv.hour * 60) % 60, gEnv.day, gEnv.rain, gEnv.white, gEnv.cloud, gEnv.fog, gEnv.temp, gEnv.snow, gEnv.wet, gEnv.ice.x, gEnv.ice.y, gEnv.ice.z);
         } else if (c.what == "snow") {
           if (i % 12 == 0) {
             const Ground g = W.ground(hero.p.x, hero.p.z, hero.p.y + .5f);

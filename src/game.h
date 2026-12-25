@@ -303,6 +303,7 @@ struct Game {
     old86.step();
     casino.step(DT);
     carvings.step(DT);
+    remember.step();
     estate.step(DT);  // before the bed upstairs, which is at the same door
     missions.step(DT);
     net.step(DT);
@@ -888,6 +889,8 @@ struct Game {
     {
       const VehS *c = shown.veh >= 0 && shown.mode == PM_CAR ? &shown.veh_[shown.veh] : nullptr;
       shields.step(shown.t, c && gEnv.rain > .02f && W.ray(c->p + vec3{0, VEH[c->kind].half.y * 2 + .4f, 0}, {0, 1, 0}, 30) < 29.9f, c ? dot(shown.vel, qrot(c->q, {1, 0, 0})) : 0, v.eye);
+      if (c && shields.swept && mode == PLAY && shelled(c->kind) && carArt.shield[c->kind].blades && !(c->broken >> VP_GLASS_F & 1))
+        snd.play(shields.swept > 4 ? SX_WIPE_DRY : SX_WIPE, sim.seat ? .16f : .05f, 0, 1.35f / shields.motor[Windshields::OWN].T);
     }
     lanternLights(v.eye);
     static Mesh m;

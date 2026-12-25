@@ -5642,6 +5642,11 @@ struct Fx {
     for (auto &e : W.emit) {
       if (e.kind >= Waters::E_JET) waterSpray(e, s.pos, dt);
       if (e.kind >= Waters::E_JET || len(e.p - s.pos) > 95) continue;
+      if (e.kind == 7 && Kit::pitParty()) {  // the fire in the old pit
+        for (int i = rate(15, 34, dt); i > 0; i--) add(e.p + vec3{r.r(-.38f, .38f), r.r(-.1f, .15f), r.r(-.38f, .38f)}, {r.r(-.15f, .15f), r.r(1.1f, 2.3f), r.r(-.15f, .15f)}, r.r(.35f, .75f), r.r(.28f, .5f), .1f, {1, .62f, .22f}, .8f, FLAME, -1.2f, .9f);
+        if (r.chance(dt * 7)) add(e.p + vec3{r.r(-.3f, .3f), .5f, r.r(-.3f, .3f)}, {r.r(-.5f, .5f), r.r(1.6f, 3.4f), r.r(-.5f, .5f)}, r.r(.7f, 1.8f), .006f, .002f, {9, 5.2f, 2}, 1, SPARK, -.6f, .5f);
+        if (r.chance(dt * 5)) add(e.p + vec3{0, 1.3f, 0}, {r.r(.1f, .5f), r.r(.9f, 1.4f), r.r(-.2f, .2f)}, r.r(2, 4), .4f, 1.7f, {.3f, .29f, .28f}, .07f, VAPOUR, -.2f, .4f);
+      }
       if (e.kind == 0) {  // open hydrant: loose drops around the jet, mist, and the splash on the road
         for (int i = rate(0, 420, dt); i > 0; i--) {
           vec3 v{r.r(-.50f, .50f), r.r(1.2f, 2.6f), r.r(4.4f, 6.1f)};
