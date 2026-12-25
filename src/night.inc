@@ -9,7 +9,7 @@ float dens(vec2 p){ vec2 w=vec2(nsl(p*.7+.31,0.),nsl(p*.7+.77,0.))-.5; w=vec2(te
 void main(){ vec3 d=aC.w<0.?aS.xyz:normalize(uStar*aS.xyz+uSpeed); gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=1.; vC=vec3(0.); vP=vec3(0.); if(d.y<-.012) return;
   float h=degrees(asin(clamp(d.y,-1.,1.))); if(aC.w>=0.){ h+=1.02/60./tan(radians(max(h,-1.)+10.3/(max(h,-1.)+5.11))); float s=sin(radians(h)); d=vec3(d.xz*(sqrt(1.-s*s)/length(d.xz)),s).xzy; } if(d.y<.002) return;
   float X=1./(d.y+.50572*pow(h+6.07995,-1.6364)),m=aS.w+uSee.z*(X-1.); if(m>uSee.x) return; if(distance(d,uMoonAt)<uMoonR) return;
-  float f=uSee.y*(pow(2.,(uSee.x-m)*1.06)-1.)*(1.-uFog.w*exp(-d.y*(PACK?mix(5.,.9,uFog.w*uFog.w):5.)))*LEFT(d);
+  float f=uSee.y*(pow(2.,(uSee.x-m)*.78)-1.)*(1.-uFog.w*exp(-d.y*(PACK?mix(5.,.9,uFog.w*uFog.w):5.)))*LEFT(d);
   // clouds just as FS_SKY has them
 #ifdef TOWN
   vec2 u=d.xz/(d.y+.30)*.075+vec2(uTime*.0006+uYear.y,.17+uYear.y*3.); float n=dens(u)+uCloud*.32+(nsl(u*7.3,0.)-.5)*.09+.012+uYear.z; f*=1.-smoothstep(mix(.548,.515,uCloud),mix(.590,.625,uCloud),n)*smoothstep(.015,.10,d.y);
@@ -24,7 +24,7 @@ void main(){ vec3 d=aC.w<0.?aS.xyz:normalize(uStar*aS.xyz+uSpeed); gl_Position=v
 )GLSL";
 // A point of light on whole pixels would jump from one to the next, and flicker: this one lies where it is, at any sharpness, spread over just enough of them.
 static const char *FS_STAR = R"GLSL(
-flat in vec3 vC; flat in vec3 vP; out vec4 o; void main(){ vec2 r=gl_FragCoord.xy-vP.xy; float q=dot(r,r); o=vec4(vC*(exp(-q*1.02)+vP.z*exp(-q*.10)*smoothstep(81.,30.,q)),0.); }
+flat in vec3 vC; flat in vec3 vP; out vec4 o; void main(){ vec2 r=gl_FragCoord.xy-vP.xy; float q=dot(r,r); o=vec4(vC*(exp(-q*.80)+vP.z*exp(-q*.12)*smoothstep(81.,30.,q)),0.); }
 )GLSL";
 
 struct Night {
@@ -111,7 +111,7 @@ struct Night {
     }
     glow = all / FULL, dome = to / FULL;
   }
-  static constexpr float FULL = 1000;  // what that comes to down town
+  static constexpr float FULL = 3500;  // what that comes to down town
 
   // Which light there is for the eye. s: sun, both without air. cut: another place or time, he is used to it.
   void eyes(vec3 eye, const std::vector<Light> &lights, const Heaven::Now &o, float grey, float fog, bool cut) {
@@ -188,7 +188,7 @@ struct Night {
       if (dot(way, way) < .1f) way = norm(vec3{dice(id, 18) - .5f, .8f, dice(id, 19) - .5f});
       const vec3 dir = norm(a - way * dot(a, way)), b = norm(a + norm(dir - a * dot(dir, a)) * length);
       if (at > 0 && at < lasts + .25f && mag < faintest) {
-        const float head = sat(at / lasts), tail = sat((at - .22f) / lasts), k = (powf(2, (faintest - mag) * 1.06f) - 1) * sinf(PI * sat(at / (lasts + .25f)));
+        const float head = sat(at / lasts), tail = sat((at - .22f) / lasts), k = (powf(2, (faintest - mag) * .78f) - 1) * sinf(PI * sat(at / (lasts + .25f)));
         const vec3 A = norm(lerp(a, b, tail)), B = norm(lerp(a, b, head));
         metA = {A.x, A.y, A.z, k}, metB = {B.x, B.y, B.z, 1};
       }
@@ -222,6 +222,8 @@ struct Night {
   vec3 moonCol, dark;  // light of the lit moon as it comes through the air; of the sky about the stars
   // For FS_SKY. pix: radians a pixel of the picture
   void inSky(Prog &p, const Heaven::Now &o, float pix) {
+    glActiveTexture(GL_TEXTURE0 + TU_MOON), glBindTexture(GL_TEXTURE_2D, face);  // here, for whoever makes a texture binds it to the unit that was last in use
+    glActiveTexture(GL_TEXTURE0 + TU_MILKY), glBindTexture(GL_TEXTURE_2D, milky);
     const Heaven::Look &m = o.body[Heaven::MOON], &s = o.body[Heaven::SUN];
     p.v3("uMoonS", m.light), p.v3("uMoonK", moonCol), p.v3("uUmb", o.shade);
     glUniform4f(p.u("uMoonP"), m.size / 2, pix, o.dimmed > 0 ? o.umbra : 0, o.half);
@@ -232,10 +234,10 @@ struct Night {
     vec3 g[3];
     for (int i = 0; i < 3; i++) g[i] = {dot(o.star[0], G[i]), dot(o.star[1], G[i]), dot(o.star[2], G[i])};
     mat3(p, "uMilky", g);
-    const float mw = smooth(5.1f, 6.35f, faintest) * lumK * 3.4f;
+    const float mw = smooth(5.1f, 6.35f, faintest) * lumK * 9;
     glUniform4f(p.u("uMilkyK"), mw * .93f, mw * .97f, mw * 1.05f, 0);
-    glUniform4f(p.u("uMetA"), metA.x, metA.y, metA.z, metA.w * lumK), glUniform4f(p.u("uMetB"), metB.x, metB.y, metB.z, metB.w);
-    p.f("uAurora", aurora * lumK * 8);
+    glUniform4f(p.u("uMetA"), metA.x, metA.y, metA.z, metA.w * lumK * 5), glUniform4f(p.u("uMetB"), metB.x, metB.y, metB.z, metB.w);
+    p.f("uAurora", aurora * lumK * 14);
   }
   float lumK = .003f;  // the least light that shows against the sky
 
@@ -248,7 +250,7 @@ struct Night {
     star.m("uVP", vp);
     mat3(star, "uStar", o.star);
     star.v3("uSpeed", o.speed), star.v3("uMoonAt", m.d), star.f("uMoonR", m.size / 2);
-    glUniform4f(star.u("uSee"), lim, lumK * powf(std::max(sharp, .3f), .6f), .22f + .5f * sat(gEnv.fog), 0);
+    glUniform4f(star.u("uSee"), lim, 9 * lumK * powf(std::max(sharp, .3f), .6f), .22f + .5f * sat(gEnv.fog), 0);
     glEnable(GL_BLEND), glEnable(GL_PROGRAM_POINT_SIZE);
     glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);
     glDepthMask(GL_FALSE);
