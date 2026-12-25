@@ -5,7 +5,7 @@
 struct Cost {
   static inline bool on = false;
   static inline unsigned off = 0;  // parts left out to see what they cost, see Off
-  enum Off { SHADOWS = 1, PEOPLE = 2, CARS = 4, LEAVES = 8, FIRST = 16, SCREEN = 32, SHADE = 64, PROPS = 128, AFAR = 256, OVER = 512, GLASS = 1024, FARSHADE = 2048 };
+  enum Off { SHADOWS = 1, PEOPLE = 2, CARS = 4, LEAVES = 8, FIRST = 16, SCREEN = 32, SHADE = 64, PROPS = 128, AFAR = 256, OVER = 512, GLASS = 1024, FARSHADE = 2048, STARS = 4096 };
   static bool without(Off k) { return off & k; }
   struct Part {
     const char *name;

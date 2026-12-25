@@ -20,7 +20,7 @@ struct Actor {  // slot k is person NPC_N + k for everybody else (life.npc, Snap
       block = -1;  // out: he will not get up again. unit: the car he belongs to. turn: which way round he goes about an obstacle
   vec3 p, v, post, dir, at;
   float yaw = 0, sp = 0, phase = 0, hp = 1, react = 0, t = 0, probe = 0, think = 0, fire = 1, aim = 0, pitch = 0, kick = 0, hold = 0, stun = 0, swing = -1,
-        struck = -9, lost = 9, downT = 0, crouch = 0, duck = 0, beat = 0, flash = 0, sayT = 0;
+        struck = -9, lost = 9, downT = 0, lie = 0, crouch = 0, duck = 0, beat = 0, flash = 0, sayT = 0;
   bool sees = false, open = true;
   const char *say = nullptr;
   Look look;  // at: what the gun points at. hold: seconds of having a grip on the suspect. lost: seconds since he saw him. duck: seconds left behind cover.
@@ -122,6 +122,7 @@ struct Police {
   void dress(int k, const Look &l);
   void drop(int k);
   void hit(int k, vec3 at, vec3 dv, float dmg);
+  void shot(int k) { if (a[k].on && !a[k].out && a[k].rag >= 0) a[k].lie = r.r(8, 14); }  // stays down for a while
   void hear();
   void watch(float dt);
   void spotted();
@@ -206,3 +207,4 @@ static Look bootLook(Rng &r) {
   return l;
 }
 static void lawHit(int i, vec3 at, vec3 dv, float dmg) { police.hit(i - NPC_N, at, dv, dmg); }
+static void lawShot(int i) { police.shot(i - NPC_N); }
