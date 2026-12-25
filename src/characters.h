@@ -1409,7 +1409,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
       float v = std::max(V[i], hem + .012f * i * (V[i] < hem));
       if (i && V[i] < hem) continue;
       float r = ex;
-      if (tt == 0) r += (.008f - .010f * lift) * smooth(.10f, -.10f, v);
+      if (tt == 0) r += (.008f - .010f * lift) * smooth(.10f, -.10f, v) - (tuck && v < .06f ? .008f : 0);
       if (tt == 1 || tt == 6) r += .014f * expf(-(v - .02f) * (v - .02f) * 180);
       if (tt == 4) r += .010f * smooth(.02f, -.17f, v);
       if (v > .47f) r *= .45f;
@@ -1431,7 +1431,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   std::copy(sk.part, sk.part + sk.parts, bod.part);
   bod.lr = sk.lr + (L.skirt ? .008f : 0), bod.la[0] = sk.la[0], bod.la[1] = sk.la[1], bod.ld[0] = sk.ld[0], bod.ld[1] = sk.ld[1];
   bod.ll = tt == 3 ? .42f : .24f;
-  bod.tube(g, n, sg + 2, tt == 1 || tt == 6 ? 1 : 2, 1);
+  bod.tube(g, n, sg + 2, tuck ? 0 : tt == 1 || tt == 6 ? 1 : 2, 1);
   const int nb = n;
   auto lay = [&](std::initializer_list<vec2> p, float w, vec3 col, float up) {  // a strap on the trunk along points of (height, u)
     vec2 q[16], z[16];
@@ -2234,7 +2234,7 @@ static Skel sized(Skel k, vec3 p, float s) {
 // Where the wrists go when arms are folded: the right hand on the left upper arm, the left one under the right elbow. girth: how far his front stands out.
 static float girthOf(const Look &L) { return (torso(.22f, L.fem).y * 1.07f + L.belly * .06f) * L.bulk + (L.topT == 5 ? .022f : .010f); }
 static vec3 foldAt(int q, vec3 ch, vec3 rt, vec3 f, float girth) {
-  return q ? ch - rt * .135f + f * (girth + .045f) - vec3{0, .105f, 0} : ch + rt * .120f + f * (girth + .005f) - vec3{0, .175f, 0};
+  return q ? ch - rt * .115f + f * (girth + .045f) - vec3{0, .105f, 0} : ch + rt * .045f + f * (girth + .005f) - vec3{0, .175f, 0};
 }
 // Pose from a walk phase. react throws the hands up (0..1), cheer celebrates, sit folds the legs.
 static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, float cheer, bool sit, const Look &L, int seed) {

@@ -58,9 +58,9 @@ the list when it is done. The photographs are for looking only and not in the re
    nothing between four states. Remedy: day of the year in the leaf shader, duller colours.
 8. **Asphalt**: brown clouds without stone, thick smooth cracks; fine contrast a third to
    two thirds of a photo's. `src/renderer.h:835`. Needs fine detail near the eye. Small.
-9. **People**: clothes without collar, buttons, zip or print; folded arms go through the
-   body; red skin; pink and purple winter jackets where London wears black, navy and grey.
-   `src/characters.h:1096`, `:2213`, `src/renderer.h:1059`. None to small.
+9. **People** (mostly done on branch `folk`, 2026-12-25): what is left is hands like
+   paddles, hair as one shell without loose edges, coat fronts that show jags at the neck,
+   no head scarves or turbans, one stride length for everybody.
 10. **Leaves mirror the sky** and turn blue in the shade: id 12 passes `rough<.86`
     (`src/renderer.h:1047`). Tried `shine` 0: gone. Saves a little.
 
