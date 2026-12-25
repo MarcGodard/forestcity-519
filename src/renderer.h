@@ -3313,27 +3313,28 @@ struct Renderer : Targets {
   }
   bool lite =
       false;  // the last resort for slow graphics: coarser meshes sooner, no mirrored scene, no beams of light, no reflections of the screen on dry ground
+  // The sharpness that would take ms, were all the work in the number of points. Some of it is not, so this is careful on the way up.
+  float fits(float ms) const { return gpuMs > 0 ? scale * sqrtf(ms / gpuMs) : scale; }
   void pace() {
     if (aim != scale) return;
     if (dozing) calm = 0;
     if (++calm < 12) return;
-    float s = scale;
+    const float s = fits(budget * .92f);
     if (gpuMs > budget) {
       if (scale > least)
-        s = std::max(least, scale * .88f);
+        aim = std::max(least, std::min(s, scale * .95f));
       else if (!lite && least < .6f && gpuMs > budget * 1.1f) {
         lite = true;
         calm = 0;
       }
-    } else if (gpuMs < budget * .62f && calm > 60) {
-      if (scale < 1)
-        s = std::min(1.f, scale / .88f);
-      else if (lite && gpuMs < budget * .3f) {
+    } else if (calm > 60) {
+      if (scale < 1 && s > scale * 1.06f)
+        aim = std::min(1.f, std::min(s, scale * 1.15f));
+      else if (scale == 1 && lite && gpuMs < budget * .3f) {
         lite = false;
         calm = 0;
       }
     }
-    aim = s;
   }
 
   // What each step of the picture costs the card, for "pace" in linux/play.inc.
