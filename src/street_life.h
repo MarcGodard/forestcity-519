@@ -1874,6 +1874,7 @@ struct Life {
         Npc &n = npc[i];
         n.post = (int)k;
         n.fan = ps[k].fan;
+        for (int t = 0; party && t < 20 && (n.look.hatT > 5 || n.look.wear & (WR_BELT | WR_BADGE | WR_VEST | WR_APRON | WR_BRASS | WR_TIE)); t++) n.look = randomLook(r);  // nobody comes from work in a cook's hat
         n.look.hold = 0;
         n.b = (float)(k % 3);
         n.lk = gWardrobe.put(n.look);

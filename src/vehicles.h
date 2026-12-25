@@ -4406,6 +4406,7 @@ static void buildWheel(Mesh &o, float R_, float W, int st, int lod) {
 }
 
 struct CarArt {
+  static const int RIDERS = 12;
   static const int CREW = 7;  // seated stand-ins: six civilians and a police officer
   struct Lod {
     GpuMesh whole, glass, body, part[VP_N], pane[VP_N], dpane[4];
@@ -4415,7 +4416,7 @@ struct CarArt {
   } husk[VK_N];  // burnt out: bare, rusting metal and ash
   Lod lod[VK_N][2];
   GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, helmNow, gauge, tank[5], lav[2][5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], learner, plough[2], haul[2][3], crack[VK_N][8], shard[VK_N][8],
-      sitter[2][CREW], crew;
+      sitter[2][CREW], rider[3][RIDERS], crew;  // rider: people on a bus, near, middle and far
   Lod bareLod[2];
   GpuMesh bareFar, bareMid;  // of a truck without its box
   Shield shield[VK_N];
@@ -4832,6 +4833,14 @@ struct CarArt {
         lav[0][i].upload(t), lav[1][i].upload(burnt(t));
       }
     }
+    for (int c = 0; c < RIDERS; c++)
+      for (int e = 0; e < 3; e++) {
+        Mesh m;
+        MB b(&m);
+        drawPerson(b, sit(info[VK_CAB], VEH[VK_CAB].seat, 0, 1), crewLook(c * 37 + 11, DR_CIVIL), e);
+        for (auto &v : m.v) v.p -= VEH[VK_CAB].seat;
+        rider[e][c].upload(m);
+      }
     for (int c = 0; c < CREW; c++)
       for (int e = 0; e < 2; e++) {
         Mesh m;
