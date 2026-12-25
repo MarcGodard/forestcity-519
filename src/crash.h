@@ -5219,7 +5219,14 @@ inline void Garage::draw(const Snap &s, const View &vw) {
           const vec3 p = riderAt(q);
           if (const float d = len(o.p + qrot(o.q, p + vec3{0, .5f, 0}) - vw.eye); d > .45f) R.inst(&carArt.rider[d < 3.5f ? 0 : d < 10 ? 1 : 2][(id + q * 5) % CarArt::RIDERS], in(p));
         }
-      else if (k == VK_BUS)
+      if (bl) {
+        const float mx = gRideGen == o.gen ? qrot(qconj(o.q), s.sk.j[J_CHEST] - o.p).x : 1e9f;
+        vec3 p;
+        quat t;
+        for (int q = 0; CarArt::standsAt(id, bl->seats, q, mx, p, t); q++)
+          if (const vec3 h = o.p + qrot(o.q, p + vec3{0, 1.2f, 0}) - vw.eye; len(flat(h)) > .22f)
+            R.inst(&carArt.stander[len(h) < 3.5f ? 0 : len(h) < 10 ? 1 : 2][(id + q * 3) % CarArt::STANDERS], in(p) * mQuat(t));
+      } else if (k == VK_BUS)
         for (int q = 0; q < 14; q++)
           if (id >> q & 1) {
             bool back = q > 9;

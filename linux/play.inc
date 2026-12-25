@@ -1,8 +1,8 @@
 // Scripted playing for GRIDLOCK_SHOTS, included by window.inc. One line of the list is one take:
 //   play name w h hour x y z yaw seconds fps script...       (lines for the buses: buses.inc, for the speedway: speedway.inc)
 // name.mp4 goes through ffmpeg, any other name becomes name0000.ppm and on, "-" draws nothing and only logs. The game always runs at 60 Hz.
-//   folk seed n x z yaw step pose turn [hat hold kit sex]  from here on n people of the wardrobe stand in a row through x, z that looks along yaw, step metres apart (below 0: one behind the other),
-//   each turned by turn degrees more or less; pose 0 stands, 1 in mid stride, 2 sits, 3 runs, 4 cowers, 5 hands up, 6 lies; n 0: nobody. hat, hold, kit: see Look, Hold, KitBits; -1 as they come. sex 1: women, 0: men
+//   folk seed n x z yaw step pose turn [hat hold kit sex react cheer a]  from here on n people of the wardrobe stand in a row through x, z that looks along yaw, step metres apart (below 0: one behind the other),
+//   each turned by turn degrees more or less; pose 0 stands, 1 in mid stride, 2 sits, 3 runs, 4 cowers, 5 hands up, 6 lies; n 0: nobody. hat, hold, kit: see Look, Hold, KitBits; -1 as they come. sex 1: women, 0: men. react, cheer: see NpcS; a: how far they have sat down, 0..1
 // In a city pack y counts from the ground at x, z, here and for pictures.
 // script: words TIME:WHAT or FROM-TO:WHAT, in seconds. WHAT is keys (w+shift, f, space; a single time is a tap) or one of
 //   look=dx,dy  mouse, points a second        v=speed   pushes the player or his vehicle along its nose, m/s
@@ -115,6 +115,7 @@
 //   stroll=v,side,ahead,up  the people of folk walk at v m/s and the camera goes with them, that far to their right and ahead; tells how far a planted foot slides (give a span)
 //   fit  puts every top over everything for the legs and tells where it shows through; the line "wear legs build tall fem x z yaw step walk turn" shows the nine tops side by side
 //   weigh  corners, triangles and time that one person costs at every level of detail
+//   armed=n  n officers with a weapon in the hand stand in a row six metres ahead of him, their backs to him
 //   floor=v  whoever walks nearest is hit as by a car at v m/s, seen from the side
 //   person=n  the n-th surprise is his character (0: tells who he is)    page  opens the page CHARACTER from the game
 //   guests=n,first  n other players made up on the spot, in a row on either side of him, each read as from the line (give a span)
@@ -1119,6 +1120,11 @@ struct Take {
       fprintf(stderr, "census: houses %d (%d not), rows %d (%d not), flats %d (%d not), %d with no lane near; wakes at the usual place %d, nearer %d %d %d, on asphalt %d\n", n_[TB_HOUSE], no[TB_HOUSE], n_[TB_ROW], no[TB_ROW], n_[TB_FLATS], no[TB_FLATS], far_, step[0], step[1], step[2], step[3], step[4]);
     } else if (c.what == "title") {
       game.mode = Game::TITLE, front.title = true;
+    } else if (c.what == "armed") {
+      for (int i = 0; i < (int)n[0]; i++) {
+        const vec3 o = hero.p + yawDir(hero.yaw) * 6.f + cross(yawDir(hero.yaw), vec3{0, 1, 0}) * ((i - (n[0] - 1) * .5f) * .85f);
+        police.person(AR_SWAT, {o.x, ::W.ground(o.x, o.z, hero.p.y + 1).y, o.z}, hero.yaw, i & 1 ? WP_SMG : WP_PISTOL);
+      }
     } else if (c.what == "floor") {
       int k = -1;
       for (int i = 0; i < NPC_N; i++)
@@ -3362,6 +3368,22 @@ struct Take {
         best = std::min(best, now() - t0);
       }
       fprintf(stderr, "weigh poses %.2f us\n", best / 400 * 1e6);
+      for (int fine : {0, 1}) {
+        best = 1e9;
+        for (int n = 0; n < 9; n++) {
+          NpcS o;
+          double t = 0;
+          for (int i = 0; i < 400; i++) {
+            o.p = hero.p + yawDir(i * .7f) * (i * .02f), o.p.y = W.ground(o.p.x, o.p.z, hero.p.y + .5f).y;
+            Skel a = walkSkel(o.p, 0, i * 1.37f, 1.4f, 0, 0, false, l[i], i);
+            const double t0 = now();
+            footing(a, o, l[i], fine);
+            t += now() - t0;
+          }
+          best = std::min(best, t);
+        }
+        fprintf(stderr, "weigh feet on the ground, %s: %.2f us\n", fine ? "near" : "farther", best / 400 * 1e6);
+      }
     }
     gEnv.season = (decltype(gEnv.season))was;
   }
@@ -3466,8 +3488,8 @@ struct Take {
       }
     }
     int seed, n, pose, hat = -1, hold = 0, kit = 0, sex = -1;
-    float x, z, yaw, step, turn;
-    if (sscanf(l, "folk %d %d %f %f %f %f %d %f %d %d %d %d", &seed, &n, &x, &z, &yaw, &step, &pose, &turn, &hat, &hold, &kit, &sex) < 8) return false;
+    float x, z, yaw, step, turn, react = 0, cheer = 0, far_ = 1;
+    if (sscanf(l, "folk %d %d %f %f %f %f %d %f %d %d %d %d %f %f %f", &seed, &n, &x, &z, &yaw, &step, &pose, &turn, &hat, &hold, &kit, &sex, &react, &cheer, &far_) < 8) return false;
     ::W.stream({x, 0, z}, {0, 0, 0}, true);
     gShown.clear();
     yaw *= PI / 180;
@@ -3487,7 +3509,7 @@ struct Take {
       o.n.phase = i * 1.37f;
       o.n.speed = pose == 1 ? 1.4f : pose == 3 ? 4.5f : 0;
       o.n.id = (int16_t)seed;
-      o.n.a = pose == 2 ? 1 : .5f;
+      o.n.a = pose == 2 ? far_ : .5f, o.n.react = react, o.n.cheer = cheer;
       o.n.pose = pose == 2 ? PK_SIT : pose == 3 ? PK_RUN : pose == 4 ? PK_COWER : pose == 5 ? PK_HANDSUP : pose == 6 ? PK_FALLEN : PK_NONE;
       o.n.hold = (int8_t)hold, o.n.kit = (int8_t)kit, o.n.phone = hold > 0;
       gShown.push_back(o);

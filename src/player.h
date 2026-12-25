@@ -4757,7 +4757,10 @@ void Police::draw(MB &b, const Snap &s, const View &v) {
     if (L > 130 || (dot(d, f) < -3 && L > 14)) continue;
     const Look &k = faces[n.id & 63];
     Skel q = npcSkel(n, k, s);
+    if (L < 25) footing(q, n, k, L < 8.5f);
+    if (L < 8.5f) eyesOf(n, q, s);
     drawPerson(b, q, k, lodFor(L * coarse));
+    gFace = {};
     fx.feet(q, L);
     if (L < 60) player.drawItem(q, n.item, n.pose == PK_AIM ? yawDir(n.yaw) * cosf(n.a) + vec3{0, sinf(n.a), 0} : vec3{0, 0, 0});
   }

@@ -4503,7 +4503,7 @@ static void buildWheel(Mesh &o, float R_, float W, int st, int lod) {
 }
 
 struct CarArt {
-  static const int RIDERS = 12;
+  static const int RIDERS = 12, STANDERS = 7, STAND_AT = 5;
   static const int CREW = 7;  // seated stand-ins: six civilians and a police officer
   struct Lod {
     GpuMesh whole, glass, body, part[VP_N], pane[VP_N], dpane[4];
@@ -4513,7 +4513,7 @@ struct CarArt {
   } husk[VK_N];  // burnt out: bare, rusting metal and ash
   Lod lod[VK_N][2];
   GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, helmNow, gauge, tank[5], lav[2][5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], learner, stock[STOCKS], plough[2], haul[2][3], crack[VK_N][8], shard[VK_N][8],
-      sitter[2][CREW], rider[3][RIDERS], crew;  // rider: people on a bus, near, middle and far
+      sitter[2][CREW], rider[3][RIDERS], stander[3][STANDERS], crew;  // rider: people on a bus, near, middle and far; stander: those who hold on to a pole
   Lod bareLod[2];
   GpuMesh bareFar, bareMid;  // of a truck without its box
   Shield shield[VK_N];
@@ -4949,8 +4949,18 @@ struct CarArt {
       for (int e = 0; e < 3; e++) {
         Mesh m;
         MB b(&m);
-        drawPerson(b, onBench(c), crewLook(c * 37 + 11, DR_CIVIL), e);
+        Look l = crewLook(c * 37 + 11, DR_CIVIL);
+        l.hold = c % 3 == 2;
+        drawPerson(b, onBench(c), l, e);
         rider[e][c].upload(m);
+      }
+    for (int c = 0; c < STANDERS && !first; c++)
+      for (int e = 0; e < 3; e++) {
+        Mesh m;
+        MB b(&m);
+        const Look l = standLook(c);
+        drawPerson(b, onPole(c, l), l, e);
+        stander[e][c].upload(m);
       }
     for (int c = 0; c < CREW; c++)
       for (int e = 0; e < 2; e++) {
@@ -5085,6 +5095,63 @@ struct CarArt {
     }
     return solveBody(b);
   }
+  // One of those who stand on a bus, each at a pole of the aisle: when most seats are taken. at: his feet, x: where the player is along the aisle, for whom he swings aside round his pole.
+  static bool standsAt(int id, uint32_t seats, int q, float x, vec3 &at, quat &t) {
+    static const struct { float x, z, yaw; } P[] = {{-.7f, .34f, 1}, {.7f, -.34f, -1}, {-1.5f, -.34f, -1}, {-3.4f, .34f, 0}, {1.8f, .34f, 1}};
+    int n = 0;
+    for (; seats; seats &= seats - 1) n++;
+    if (q >= std::min((int)STAND_AT, (n - 7) * 2 / 5)) return false;
+    const auto &a = P[(id + q) % STAND_AT];
+    const vec3 pole{a.x, a.x < -2.5f ? .82f : .44f, a.z};
+    const auto turned = [&](float w) { return qaxis({0, 1, 0}, -a.yaw * PI / 2 + w); };
+    t = turned(0), at = pole - qrot(t, POLE);
+    if (const float w = smooth(1.1f, .45f, fabsf(at.x - x)); w > 0) {
+      const float e = (pole - qrot(turned(.1f), POLE)).z * a.z > at.z * a.z ? .45f : -.45f;
+      t = turned(e * w), at = pole - qrot(t, POLE);
+    }
+    return true;
+  }
+  // And how far the player keeps to the other side as he goes by.
+  static float sideStep(int id, uint32_t seats, float x) {
+    float z = 0;
+    for (int q = 0; q < STAND_AT; q++) {
+      vec3 at;
+      quat t;
+      if (standsAt(id, seats, q, 1e9f, at, t))
+        z += smooth(.85f, .25f, fabsf(at.x - x)) * (at.z > 0 ? -.17f : .17f);  // added up, so between two he glides from one side to the other
+    }
+    return z;
+  }
+  static Look standLook(int n) {
+    Look l = crewLook(n * 53 + 29, DR_CIVIL);
+    l.bag = n % 3 == 0 ? 1 : n % 3 == 1 ? 4 : 0;
+    l.scale = 1;  // the pole is where it is
+    l.hold = n & 1;
+    return l;
+  }
+  // Standing on a bus: feet at the origin, facing x, the pole at POLE before his right shoulder.
+  static constexpr vec3 POLE{.27f, 0, .30f};
+  static Skel onPole(int n, const Look &l) {
+    Move m;
+    BodyIn b = moveBody({0, 0, 0}, 0, m, l, 0);
+    const vec3 U{0, 1, 0}, F{1, 0, 0}, R{0, 0, 1};
+    for (int q = 0; q < 2; q++) {  // legs apart, against the curves
+      const float o = q ? 1.f : -1.f;
+      const vec3 an{q ? -.05f : .06f, ANKLE, o * .150f};
+      (q ? b.anR : b.anL) = an, (q ? b.toeR : b.toeL) = an + norm(F + R * (o * .30f)) * .15f;
+    }
+    b.pelvis = {-.01f, .925f, .015f};
+    const float high = n % 3 == 0 ? 1.52f : n % 3 == 1 ? 1.26f : 1.40f;
+    reachTo(b, 1, POLE + vec3{-.050f, high, .046f}, -U + R * .5f, 1, norm(F * .35f - R) * .112f);
+    if (l.hold) {  // reads what is on the phone
+      const vec3 ch = b.pelvis + b.spine * .36f;
+      reachTo(b, 0, ch + F * .22f - U * .08f - R * .02f, -U - R * .5f, 1, norm(U * .65f - F * .75f) * .072f);
+      b.look = norm(F * .8f - U * .62f - R * .1f);
+    } else {
+      b.look = norm(F - U * .08f + R * (.5f * sinf(n * 2.1f + 1)));
+    }
+    return solveBody(b);
+  }
   static Skel onBench(int n) {  // on a bus, hips at the origin: the floor is .56 below, the back of the next seat .55 ahead
     BodyIn b;
     b.pelvis = {-.05f, 0, 0};
@@ -5101,6 +5168,15 @@ struct CarArt {
       (q ? b.haR : b.haL) = vec3{.20f, .095f, o * .10f};
       (q ? b.pmR : b.pmL) = {0, -.07f, 0};
       (q ? b.elbR : b.elbL) = {-.4f, -1, o * .6f};
+      if (n % 3 == 0) {  // one hand in the other
+        (q ? b.haR : b.haL) = vec3{.185f + .020f * q, .085f + .012f * q, o * .055f};
+        (q ? b.pmR : b.pmL) = {0, -.035f, -o * .055f};
+        (q ? b.elbR : b.elbL) = {-.5f, -.6f, o};
+      }
+    }
+    if (n % 3 == 2) {  // reads what is on the phone
+      b.haL = {.20f, .235f, -.03f}, b.pmL = norm(vec3{-.75f, .65f, 0}) * .072f, b.elbL = {0, -1, -.5f};
+      b.look = norm(vec3{.8f, -.62f, -.08f});
     }
     return solveBody(b);
   }
@@ -5341,7 +5417,8 @@ struct NpcS {
   vec3 pet;
   float petYaw = 0, petPh = 0;
   int16_t item = 0;
-};  // id: which person (stable while they exist), -1 empty. pose: PoseKind, a and b its parameters. look: index into gWardrobe. hold, kit: what the hands do
+  int8_t lean = 0;
+};  // id: which person (stable while they exist), -1 empty. pose: PoseKind, a and b its parameters. look: index into gWardrobe. hold, kit: what the hands do. lean: -100 stopping .. 100 setting off
     // and carry (HD_ and KT_ in 50c_hands.inc). pet: the dog on the leash
 struct FarS {
   int16_t link = -1, look = 0, id = 0;
@@ -5446,6 +5523,7 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
       z.talk = lerp(x.talk, y.talk, k);
       z.clap = lerp(x.clap, y.clap, k);
       z.gaze = lerp(x.gaze, y.gaze, k);
+      z.lean = (int8_t)lerp((float)x.lean, (float)y.lean, k);
       z.a = lerp(x.a, y.a, k);
       z.b = lerp(x.b, y.b, k);
       z.pet = lerp(x.pet, y.pet, k);
@@ -8431,7 +8509,7 @@ static Skel npcSkel(const NpcS &n, const Look &l, const Snap &s) {
     case PK_PUNCH:
       return clipSkel(n.p, n.yaw, *hits[std::max(0, std::min(4, (int)(n.b + .5f)))], n.a, l, 1);
     case PK_SIT:
-      return walkSkel(n.p, n.yaw, n.phase, 0, n.react, n.cheer, true, l, n.id);
+      return walkSkel(n.p, n.yaw, n.phase, 0, n.react, n.cheer, true, l, n.id, n.item & 15);
     case PK_RUN: {
       BodyIn b = moveBody(n.p, n.yaw, m, l, s.t);
       if (n.b > .05f)
@@ -8451,5 +8529,5 @@ static Skel npcSkel(const NpcS &n, const Look &l, const Snap &s) {
     default:
       break;
   }
-  return walkSkel(n.p, n.yaw, n.phase, n.speed, n.react, n.cheer, false, l, n.id);
+  return walkSkel(n.p, n.yaw, n.phase, n.speed, n.react, n.cheer, false, l, n.id, n.item & 15);
 }
