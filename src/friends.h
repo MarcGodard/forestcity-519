@@ -42,7 +42,7 @@ struct Friends {
   bool wants = false;  // the page is to be opened from the street
   std::string asks;    // who has offered his number just now
   double askAt = 0;    // the real time: the page can be open meanwhile, and then the game stands still
-  float cardA = 0, metT = 0, busyT = 0;  // busyT: so long E or T have been for nothing else here
+  float cardA = 0, metT = 0;
   std::string met;  // the one beside him, and how long already
   std::string note;
   bool good = false, live = false;  // about note; the page is before him
@@ -178,8 +178,7 @@ struct Friends {
     onMap();
     if (!asks.empty() && (asked() > LASTS || !net.on())) asks.clear();  // to the server that is a no
   }
-  // Whatever else he stands at says so again every tick, and E and T are for that, also a moment longer.
-  bool mine() const { return busyT > 1.5f && !gigs.phone(); }
+  static bool mine() { return !Keys::spoken(1.5f) && !gigs.phone(); }  // E and T are for whatever else he stands at, and a moment longer
   void onMap() {  // also of another world: it is the same city
     if (!net.on() || Net::real() - spotT > 7) spot_.clear();
     for (auto &q : net.guest) q.second.pal = false, q.second.hid = quiet || shut(q.second.name);
@@ -198,10 +197,9 @@ struct Friends {
   }
   void step(float dt) {  // after the doors, shops, beds and jobs: E and T, when they are for nothing else
     frame();
-    busyT = gDash.tipNow && gDash.tipT > 0 && gDash.tip != "E: trade numbers with " + met ? 0 : std::min(9.f, busyT + dt);
     if (!asks.empty() && free() && mine() && asked() > SOON && still(hero.v)) {
-      if (gKeys.act) gKeys.act = false, answer(true);
-      else if (gKeys.retry) gKeys.retry = false, answer(false);
+      if (gKeys.act.hit) gKeys.act = false, answer(true);
+      else if (gKeys.retry.hit) gKeys.retry = false, answer(false);
     }
     if (!free() || !asks.empty() || !(hero.mode == PM_FOOT || (hero.mode == PM_BOARD && sk8.st == SK_GROUND)) || !still(hero.v)) return;
     const Net::Guest *g = nullptr;
@@ -213,7 +211,7 @@ struct Friends {
     if (metT > 12 || !mine()) return;  // said for a while, not for as long as they stand there
     metT += dt;
     gDash.hint(s, .2f);
-    if (!gKeys.act) return;
+    if (!gKeys.act.hit) return;
     gKeys.act = false, metT = 99;
     tell("number", named(g->name));
   }
@@ -223,7 +221,8 @@ struct Friends {
     if (!up) return newsT > 0 && !help && !missions.talking() && !gigs.phone() ? notice() : void();
     Ink::Dim dim(ink, cardA);
     const vec4 dark = Ink::C(0x24282c);
-    const float w = 312, H = 142, x = ink.W - 28 - w, y = ink.H * .5f - 130 + 30 * (1 - cardA);
+    const float w = 312, H = 142, x0 = ink.W - 28 - w, y0 = ink.H * .5f - 130 + 30 * (1 - cardA);
+    const auto [x, y] = room(x0, y0, w, H);
     shell(x, y, w, H, 0x2f7a48, "NEW CONTACT?");
     ink.fit(FN_CAPS, 22, x + 22, y + 66, dark, asks, w - 44);
     ink.text(FN_BODY, 16, x + 22, y + 89, dark, "wants to trade numbers");
@@ -235,14 +234,29 @@ struct Friends {
       k += ink.key(k, q, "T", 15) + 7;
       ink.text(FN_BODY, 18, k, q, dark, "No");
     } else  // E is for the door he stands at
-      ink.text(FN_BODY, 16, k, q, Ink::C(0x6a665c), still(hero.v) ? "Step aside to answer" : "Stop to answer");
+      ink.text(FN_BODY, 16, k, q, Ink::C(0x6a665c), still(hero.v) ? "Step aside, or answer in Contacts" : "Stop to answer");
     ink.text(FN_CAPS, 17, x + w - 22, q, Ink::C(0x6a665c), fmt("%d", (int)ceilf(std::max(0.f, LASTS - asked()))), 1);
     hud.take(x, y, w, H);
+  }
+  // Where nothing else of the picture has its place yet: there, under what is there, or beside it. The card of a house for sale stands where this one would.
+  static std::pair<float, float> room(float x, float y, float w, float h) {
+    for (int side = 0; side < 3; side++) {
+      float q = y;
+      for (int k = 0; k < 8; k++) {
+        const auto b = std::find_if(hud.busy.begin(), hud.busy.end(), [&](const auto &r) { return r.x < x + w + 6 && r.x + r.w > x - 6 && r.y < q + h + 6 && r.y + r.h > q - 6; });
+        if (b == hud.busy.end()) return {x, q};
+        q = b->y + b->h + 18;
+        if (q + h > ink.H - 16) break;
+      }
+      x -= w + 90;
+    }
+    return {x, y};
   }
   void notice() const {
     const auto l = ink.fold(FN_BODY, 16, news, 268);
     const size_t n = std::min<size_t>(3, l.size());
-    const float w = 312, H = 40 + 20 * n, x = ink.W - 28 - w, y = hud.cornerY + 62;
+    const float w = 312, H = 40 + 20 * n, y0 = hud.cornerY + 62;
+    const auto [x, y] = room(ink.W - 28 - w, y0, w, H);
     Ink::Dim dim(ink, sat(newsT * 2) * sat((9 - newsT) * 5));
     ink.plate(x, y, w, H, .82f, 9);
     ink.icon(IC_PHONE, x + 20, y + 18, 16, Ink::C(0x7af08a));
@@ -362,7 +376,7 @@ struct Friends {
   }
   static const char *verb(int does) { return does == BLOCK ? "BLOCK" : does == REPORT ? "REPORT" : "REMOVE"; }
   std::string question() const {
-    if (sure == BLOCK) return "Block " + who + "? You no longer hear or read each other, here and in every other world, and there are no offers. " + who + " is not told. You still see each other on the street.";
+    if (sure == BLOCK) return "Block " + who + "? You no longer hear or read each other, here and in every other world, and there are no offers. " + who + " is not told, but may notice that you are gone from the map unless you are near. You still see each other on the street.";
     if (sure == REPORT) return "Report " + who + " to the operator of the game? What " + who + " has said near you in the last half hour and the last texts to you go along. " + who + " is not told, and is blocked as well.";
     return "Remove " + who + " from your contacts? You are gone from the other phone as well, and nobody can read your texts any more.";
   }

@@ -10,6 +10,7 @@
 //   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m; clear=r,1 leaves those that are parked
 //   busstop  puts the bus he drives on a shift 24 m before its next stop, rolling; busstop=k the first in use from the k-th on
 //   stall  puts him in the middle of the nearest row of a parking lot, facing in
+//   sale=i,k  before the door of house i for sale; k 1: it is his, and he lives elsewhere
 //   home=i,k  into house i for sale, before its k-th bed or toilet
 //   notch=n  all weapons in his pockets, and the mouse wheel turned by n
 //   legend=k  clicks the switch of BlipIcon k on the open map; legend=k,1  drags the map and lets go there
@@ -790,6 +791,13 @@ struct Take {
     } else if (c.what == "type") {
       net.type();
       for (int k : {128 + 256, 4, 128, 34, 49, 44, 51, 128 + 256, 18, 128, 36}) k > 255 ? net.key(k - 256, true, nullptr) : net.key(k, k != 128, nullptr);  // Hi !
+    } else if (c.what == "sale") {
+      const auto &h = Homes::all()[(int)n[0] % Homes::all().size()];
+      const vec3 q = Homes::porch(h);
+      ::W.stream(q, {0, 0, 0}, true);
+      if (n[1] && !estate.owns((int)n[0])) estate.deeds.push_back(Homes::key(h));
+      player.toFoot(q, atan2f(h.door.y - q.z, h.door.x - q.x));
+      mcam.yaw = cam.yaw = hero.yaw;
     } else if (c.what == "home") {
       const auto &h = Homes::all()[(int)n[0] % Homes::all().size()];
       int k = (int)n[1];

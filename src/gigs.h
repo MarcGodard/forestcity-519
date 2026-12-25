@@ -412,7 +412,7 @@ struct Gigs {
     }
     if (!row.empty()) return quiet(), page(dt);
     if (offer.empty()) {
-      if (gKeys.retry && missions.failT <= 0 && !sitting() && !missions.talking()) return gKeys.retry = false, open(false);
+      if (gKeys.retry.hit && missions.failT <= 0 && !sitting() && !missions.talking()) return gKeys.retry = false, open(false);
       if (!as || sitting() || missions.restT > 0 || hero.heat > 0 || bar(as) || (nextT -= dt) > 0) return;
       if (seek()) offerT = THINK, snd.play(SX_PAGER, .6f);
       return;
@@ -492,7 +492,7 @@ struct Gigs {
     if (!row.empty()) {
       quiet(), page(dt), yes = false;  // that E was for the phone, not for the door as well
       if (missions.cur != Missions::GIG) return;
-    } else if (gKeys.retry && !missions.talking())
+    } else if (gKeys.retry.hit && !missions.talking())
       gKeys.retry = false, open(true);
     if (as == DRIVER) drive(dt);
     else bring(dt);

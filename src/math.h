@@ -325,3 +325,19 @@ struct Input {
 };  // mx, my: mouse travel since the last tick, points; wheel: its notches, up is more
 
 static float gTime = 0;  // world time in seconds; drives water, signs and signals (rewinds during replay)
+
+// E, T and Return, pressed since the last tick. A place looks at E or T only while he stands where it would do something with it, so looking is what says that the key is spoken
+// for: whoever comes last in line asks spoken(). A new place has nothing to do for that. hit: looks without being one.
+struct Keys {
+  struct Key {
+    bool hit = false;
+    operator bool() const { return claim(), hit; }
+    Key &operator=(bool b) { return hit = b, *this; }
+  };
+  Key act, retry;
+  bool ok = false;
+  static inline float at = -99;
+  static void claim() { at = gTime; }
+  static bool spoken(float since) { return gTime >= at && gTime - at < since; }
+};
+static Keys gKeys;
