@@ -2900,7 +2900,7 @@ void Police::go(Actor &n, vec3 to, float sp, float dt, bool face) {
   q.y = g > n.p.y ? g : std::max(g, n.p.y - 7 * dt);
   n.p = q;
   n.sp = len(n.v);
-  n.phase += n.sp * dt * TAU / strideOf(n.sp);
+  n.phase += n.sp * dt * TAU / cycleOf(n.look, n.sp);
   if (face && n.sp > .3f) n.yaw = lerpAng(n.yaw, atan2f(n.v.z, n.v.x), 1 - expf(-9 * dt));
 }
 

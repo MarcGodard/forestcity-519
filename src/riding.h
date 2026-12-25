@@ -202,7 +202,7 @@ struct Riding {
     } else {
       l = seatAt(seat), yaw = 0;
     }
-    ph += sp * dt * TAU / strideOf(std::max(.5f, sp));
+    ph += sp * dt * TAU / cycleOf(player.look, sp);
     // what he can do
     if (door < 0 && does != WALK) {
       if (open) list(*q);

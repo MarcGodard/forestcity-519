@@ -70,6 +70,7 @@
 //   swipe=k  beside the door of garbage truck k, see trash
 //   trash=-1  no trucks on collection days; trash=k,d,h,r,g  the next collection day where he is, g 1: one with garbage, 2: the day stays as it is; tells of truck k, 0 garbage and green bins, 1 blue boxes, and films it from d m behind, h up and r to its right (give a span)
 //   odds  what the casino pays back, and what houses cost
+//   lanes=r  the lanes that end within r m of him, and where each goes on
 //   corner=a,b  tells where streets with these words in their names meet    shot=yaw,pitch,n,spread,side  n bullets from his eyes, in degrees off the way he faces; side: from so far to his right, back at him or what he drives    holes  how many holes there are, where, and in what (=1: forgets them)    repair=r  every car within r m as after the garage    fell=kind  the nearest prop of that kind is run over
 //   exits  what becomes of the traffic where a highway leaves the map (give a span)
 //   raze=r  brings down every building within r m that can fall; raze=r,w  only breaks w m out of the wall he stands at
@@ -1527,6 +1528,15 @@ struct Take {
             if (std::string(gTown.text(q.name)).find(k ? b : a) != std::string::npos) at[q.n0] |= 1 << k, at[q.n1] |= 1 << k;
       for (auto &q : at)
         if (q.second == 3) fprintf(stderr, "corner %s: %.1f %.1f%s\n", c.text.c_str(), gMap.node[q.first].p.x, gMap.node[q.first].p.z, gMap.node[q.first].signal ? ", signals" : "");
+    } else if (c.what == "lanes") {
+      for (size_t i = 0; i < gMap.lane.size(); i++) {
+        const Lane &l = gMap.lane[i];
+        if (l.link || len(flat(l.p.back() - hero.p)) > n[0]) continue;
+        const TownRoad *r = gTown.on ? &gTown.road[l.road] : nullptr;
+        fprintf(stderr, "lane %zu of %s (road %d%s, turning lanes %d %d), idx %d%s, %.0f m, ends at %.1f %.1f, junction %d%s, phase %d%s%s:", i, gMap.road[l.road].name, l.road, l.against ? " back" : "", r ? r->left[l.against] : 0, r ? r->right[l.against] : 0, l.idx, l.bay ? " bay" : "", l.len, l.p.back().x, l.p.back().z, l.n1, gMap.node[l.n1].signal ? " with lights" : "", l.phase, traffic.geo[i].halt ? ", stop sign" : "", traffic.geo[i].tight ? ", tight" : "");
+        for (int k : l.next) fprintf(stderr, " %s>%d%s by %d", gMap.lane[k].turn == 1 ? "right" : gMap.lane[k].turn == 0 ? "on" : gMap.lane[k].turn == 2 ? "round" : "left", gMap.lane[k].next[0], traffic.geo[k].shut ? " shut" : "", k);
+        fprintf(stderr, "\n");
+      }
     } else if (c.what == "repair") {
       for (auto &q : cars.v)
         if (q.on && len(q.p - hero.p) < n[0]) Places::mend(q);
@@ -1887,7 +1897,7 @@ struct Take {
           for (size_t k = 0; k < gShown.size(); k++) {
             NpcS &o = gShown[k].n;
             const float v = c.n[0] * (1 - .32f * smooth(.5f, 1.05f, gShown[k].l.age)), d = v / 60;
-            o.speed = v, o.phase += d * (v > 2.1f ? TAU / strideOf(v) : 4.75f), o.p += yawDir(o.yaw) * d;
+            o.speed = v, o.phase += d * (v > 2.1f ? TAU / strideOf(v) : gaitRate(gShown[k].l)), o.p += yawDir(o.yaw) * d;
             o.p.y = ::W.ground(o.p.x, o.p.z, o.p.y + .3f).y;
             const Skel s = walkSkel(o.p, o.yaw, o.phase, v, 0, 0, false, gShown[k].l, o.id);
             for (int q = 0; q < 2; q++) {  // the lower of heel and ball, while it is on the ground
@@ -2373,7 +2383,10 @@ struct Take {
               const Junction &j = gMap.node[q.n0];
               over++;
               if (j.signal && gMap.light(q.n0, q.phase, traffic.clock_) == SG_RED) red++;
-              if (!j.signal && traffic.geo[a.plan[0]].halt && a.halted != a.plan[0]) sign++;
+              if (!j.signal && traffic.geo[a.plan[0]].halt && a.halted != a.plan[0]) {
+                sign++;
+                fprintf(stderr, "flow: t %.0f %s past the stop sign at %.0f %.0f, lane %d, %.1f m/s, halted %d, clear %.1f, squeeze %.0f\n", t, VEH[a.kind].name, a.p.x, a.p.z, a.plan[0], a.v, a.halted, a.clear, a.squeeze);
+              }
             }
             was[k] = before;
           }
@@ -2404,6 +2417,34 @@ struct Take {
               if (a.on && len(flat(a.p - hero.p)) < 250) n_++, v += a.st == Traffic::T_DRIVE ? a.v : 0, slow += a.wait > 15, hit += a.st == Traffic::T_HIT;
             sum++, cars_ += n_, still += slow, hurt += hit, km += v;
             if (i % 600 == 0 || t + .5f > c.b) fprintf(stderr, "flow t %.0f: %d cars, %.1f m/s, %d held up over 15 s, %d hit; so far %.1f cars at %.2f m/s, held %.2f, hit %.2f; over the line %d, at red %d, past a stop sign %d, stood over 90 s %d, knocked off their lane %d, in each other %zu, over .4 m %d, that he could see %zu, braked hard for nothing %d\n", t, n_, v / std::max(1, n_), slow, hit, cars_ / sum, km / std::max(1., cars_), still / sum, hurt / sum, over, red, sign, stood, hits, in.size(), (int)std::count_if(in.begin(), in.end(), [](auto &q) { return q.second > .4f; }), sight.size(), sudden);
+          }
+          if (i % 30 == 0) {  // where they are held up, lane by lane, and what the first of each queue waits for
+            struct Held {
+              float sum = 0;
+              std::map<char, int> why;
+            };
+            static std::map<int, Held> held;
+            if (i == (int)(c.a * 60)) held.clear();
+            for (const auto &a : traffic.ag) {
+              if (!a.on || a.st != Traffic::T_DRIVE || a.wait < 15 || a.halt == Traffic::H_GOODS || len(flat(a.p - hero.p)) > 250) continue;
+              const int id = a.plan[0];
+              Held &h = held[id];
+              h.sum += .5f;
+              bool first = true;
+              for (const auto &o : traffic.ag) first &= !o.on || o.plan[0] != id || o.s <= a.s;
+              if (first) h.why[a.why ? a.why : a.foe >= 0 ? a.foe < 1000 ? 'q' : a.foe < 2000 ? 'v' : 'p' : '-']++;
+            }
+            if (t + .51f > c.b) {
+              std::vector<std::pair<float, int>> l;
+              for (auto &q : held) l.push_back({-q.second.sum, q.first});
+              std::sort(l.begin(), l.end());
+              for (size_t k = 0; k < std::min<size_t>(l.size(), 12); k++) {
+                const Lane &q = gMap.lane[l[k].second];
+                std::string w;
+                for (auto &e : held[l[k].second].why) w += fmt(" %c%d", e.first, e.second / 2);
+                fprintf(stderr, "flow: held %.0f s in lane %d%s of %s, idx %d, %.0f m, ends at %.1f %.1f, signal %d;%s\n", -l[k].first, l[k].second, q.link ? " link" : "", gMap.road[q.road].name, q.idx, q.len, q.p.back().x, q.p.back().z, (int)gMap.node[q.n1].signal, w.c_str());
+              }
+            }
           }
         } else if (c.what == "speeds") {
           static int people, hard;

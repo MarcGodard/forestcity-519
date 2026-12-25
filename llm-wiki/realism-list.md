@@ -41,9 +41,9 @@ the list when it is done. The photographs are for looking only and not in the re
 
 5. **Trees** are too low and too sparse from afar: tallest leafy kind 12.5 m
    (`src/kit_trees.inc:23`), real ones 15 to 20 m and closed over the street. Plan below.
-9. **People** (mostly done on branch `folk`, 2026-12-25): what is left is hands like
-   paddles, hair as one shell without loose edges, coat fronts that show jags at the neck,
-   no head scarves or turbans, one stride length for everybody.
+9. **People** (mostly done on branch `folk`, 2026-12-25): what is left is hair as one
+   shell with loose locks on it, front fringes alike on many women, collars and laps
+   modelled in few corners, skin a little orange in a low sun.
 
 ## The rest, in order
 

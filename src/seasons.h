@@ -33,7 +33,7 @@ static Look summery(Look l, const float *u, bool runs) {
   if (l.hatT == 1 || l.hatT == 5 || (l.hatT == 4 && u[2] < .8f)) l.hatT = 0;
   if (!l.hatT && !job && !office && u[3] < (l.fem ? .08f : .30f)) {
     l.hatT = u[3] < .05f ? 3 : 2;
-    l.hat = pickOf({0x33456a, 0xb8b4aa, 0x2a2c30, 0x7c1a24, 0x3d5a3f, 0x8a7a5a}, u[0]);
+    l.hat = worn(pickOf({0x33456a, 0xb8b4aa, 0x2a2c30, 0x7c1a24, 0x3d5a3f, 0x8a7a5a}, u[0]), .55f);
   }
   l.capBack = false;  // without its peak it looks like a toque
   if (!l.glasses && u[5] < .16f) l.glasses = u[5] < .10f ? 4 : 5;
@@ -93,7 +93,7 @@ static Look outside_(Look l, float t) {
     if (l.hatT == 1 || (l.hatT <= 3 && u[2] < p)) toque(l, worn(pickOf({0x1c1d21, 0x1c1d21, 0x1c1d21, 0x23262e, 0x2b2d33, 0x3a3d44, 0x5a5e66, 0x74777c, 0x2a3348, 0x1f2a40, 0x9a968a, 0x3f4638, 0x4a1a22, 0x5c5546, 0x3a2a20, 0x1c1d21, 0x4a4d55, 0x7a6236, 0x6a2028, 0x2c4a3a}, u[3]), .55f));
   };
   const auto trousers = [&] {
-    if (l.wear & WR_SHORTS || l.skirt || (cold && !(l.wear & (WR_VEST | WR_APRON | WR_BADGE | WR_BRASS)) && (l.pants.y > l.pants.x * 1.2f || (dot(l.pants, vec3{.21f, .72f, .07f}) > .30f && u[18] < .85f)))) l.pants = pickOf({0x23262e, 0x2f3a4e, 0x3b4d6e, 0x2a3650, 0x4a4434, 0x343841, 0x1c1d21, 0x3b4d6e, 0x1c1d21}, u[4]);
+    if (l.wear & WR_SHORTS || l.skirt || (cold && !(l.wear & (WR_VEST | WR_APRON | WR_BADGE | WR_BRASS)) && (l.pants.y > l.pants.x * 1.2f || (dot(l.pants, vec3{.21f, .72f, .07f}) > .30f && u[18] < .96f)))) l.pants = pickOf({0x23262e, 0x2f3a4e, 0x3b4d6e, 0x2a3650, 0x4a4434, 0x343841, 0x1c1d21, 0x3b4d6e, 0x1c1d21}, u[4]);
     l.wear &= ~WR_SHORTS, l.skirt = false;
   };
   if (hot) return summery(l, u, runs);
@@ -113,6 +113,8 @@ static Look outside_(Look l, float t) {
     l.shoeT = 2, l.sole = rgb(0x1a1816);
     l.shoe = pickOf({0x2a1c14, 0x1c1c20, 0x1c1c20, 0x4a3626, 0x3a3d42, 0x2a201a, 0x1c1a1a, 0x6e5238}, u[9]);
   }
+
+  if (cold && l.shoeT == 0 && dot(l.shoe, vec3{.21f, .72f, .07f}) > .35f && u[20] < .85f) l.shoe = pickOf({0x23262e, 0x3a3d44, 0x4a4d52, 0x2a3348}, u[9]);  // salt eats white ones
 
   // ---- the top
   const bool thin = l.topT == 0, jacket = l.topT == 1 || l.topT == 2 || l.topT == 6;
