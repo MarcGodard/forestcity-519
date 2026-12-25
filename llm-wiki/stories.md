@@ -40,7 +40,11 @@ that, and says so on the page of the stories.
   A chapter that is not finished is forgotten whole: choices too. It can begin
   again at once.
 - After a failure "T: try again" goes back to the beginning of the step that
-  failed, with cars, people and passenger where they were.
+  failed, with people, passenger and the cars of the story where they were. A
+  car of his own, a tow truck for example, stays where he left it.
+- What he paid in a chapter is paid, also when he leaves it and begins again: the
+  same option costs nothing and brings no karma a second time.
+- A step with a car of the story fails when that car is wrecked or gone.
 - Saving by name. You may add stories, chapters and notes later. Never change
   the `key` of a story or a chapter that players have.
 
@@ -66,6 +70,9 @@ Reward{pay, karma, why, car kind or -1, colour, gear, condition}
 - `stays` is a function called every tick near the first person once all is
   over: a service, a chat, a place to sit. `r.ask("...")` shows "E: ..." and is
   true when he does it. See the end of `src/tale_garage.h`.
+- The last line of the file puts it into the game: `static Add add(S);`. With
+  `static Add add(S, OFF);` nobody meets it, on no page either; a save keeps
+  what it knows of it. The script words find it all the same.
 - `draw` (last field): what the story draws itself, within 150 m of any of its
   people or in a chapter.
 - `prices`: `{kerb(x, z), percent, condition}`, the shop whose door is within
@@ -171,6 +178,10 @@ Script words for `GRIDLOCK_SHOTS` (all of them stand in `linux/play.inc`):
 - `taleplay=k` goes through chapters by itself: presses E, jumps from goal to
   goal, takes option k of every question (give a span). For the logic only: it
   drives nothing.
+- `gigrun=14,1,1` beside `taleplay` (same span): he really drives, with keys,
+  wherever the step wants him in a car, tows included. It heals the car.
+- `talewait=key` lets the days until the next chapter go by and stands him before
+  who gives it. `taledent=.3` dents his car. `talebook` tells which are on.
 - `talego` takes him to the goal of the step at once, on foot or in his car, so
   that a chapter can be gone through quickly with E.
 

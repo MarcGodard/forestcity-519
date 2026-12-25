@@ -72,6 +72,8 @@
       }
       tale::Memory::probe = nullptr;
       wrote.insert("snaps");
+      for (auto &q : wrote)
+        if (q == "n" || q == "day" || q == "told" || q == "done" || q.compare(0, 5, "paid-") == 0) tell(s, "a note cannot be called \"" + q + "\": the save has that word");
       for (auto &q : asked)
         if (!wrote.count(q)) tell(s, "asks for the note \"" + q + "\", which no step writes (fine if a function does)");
       for (auto &q : wrote)
@@ -80,10 +82,21 @@
     }
     fprintf(stderr, "tales RESULT %zu stories, %d things to look at\n", tale::all().size(), bad);
   }
+  // With gigrun=v,1,1 beside taleplay he really drives where the story wants him in a car, and jumps only on foot.
+  static inline bool taleRoad = false;
+  static bool taleDrives(bool ask = false) {
+    const tale::Run *r = stories.run_;
+    if ((!ask && !taleRoad) || !r || r->at < 0 || r->at >= (int)r->ch.step.size() || missions.talking() || places.busy()) return taleRoad = false;
+    const tale::Step &q = r->ch.step[r->at];
+    if (hero.veh < 0 || !gDash.goalOn || (q.kind == tale::Step::TOW ? !r->hook : q.kind != tale::Step::DRIVE)) return taleRoad = false;
+    return q.kind == tale::Step::TOW || q.slot < 0 || (missions.veh(q.slot) && missions.car[q.slot].i == hero.veh);
+  }
   static int taleOf(const std::string &s) {
     const std::string k = s.substr(0, s.find(','));
     for (size_t i = 0; i < tale::all().size(); i++)
       if (k == tale::all()[i]->key) return (int)i;
+    for (auto *q : tale::shelf())
+      if (k == q->key) return tale::all().push_back(q), stories.init(), (int)tale::all().size() - 1;
     return fprintf(stderr, "tale: there is no %s\n", k.c_str()), -1;
   }
   static bool tales(const Cue &c, bool *wish = nullptr) {  // true: it was one of them
@@ -92,7 +105,27 @@
       while (k-- && a != std::string::npos) a = c.text.find(',', a + (a > 0));
       return a == std::string::npos ? std::string() : c.text.substr(a + (a > 0));
     };
-    if (c.what == "tales") return checkTales(), true;
+    if (c.what == "tales") {
+      for (auto *s : tale::shelf()) taleOf(s->key);
+      return checkTales(), true;
+    }
+    if (c.what == "talebook") {  // as a player has them
+      for (auto *s : tale::all()) fprintf(stderr, "book: %s is on\n", s->key);
+      for (auto *s : tale::shelf()) fprintf(stderr, "book: %s is off\n", s->key);
+      return true;
+    }
+    if (c.what == "talewait") {  // the days until the next chapter of that story go by, and he stands before who gives it
+      const int i = taleOf(c.text);
+      if (i < 0 || stories.run_ || !stories.next(i) || missions.cur >= 0) return true;
+      const auto &m = stories.all_[i].m;
+      if (const int t = stories.next(i)->when.minutes(m, 370); t > 0) weeksPass(t + 1, "You did what one does");
+      const tale::Spot g = stories.giver(i);
+      if (g.none()) return true;
+      ::W.stream(g.at(), {0, 0, 0}, true);
+      player.toFoot(Player::freeNear(onLand(g.at()) + vec3{4, 0, 0}, g.at().y + 1), PI);
+      fprintf(stderr, "talewait: %s, %s: %s\n", Env::date(gEnv.day).c_str(), Env::clock(gEnv.hour).c_str(), stories.ready(i) ? "it can begin" : stories.why(i).c_str());
+      return true;
+    }
     if (c.what == "taletest") {  // a story nobody plays: the steps that no other uses yet
       using namespace tale;
       static const auto lane = [](vec3 p, float on) {  // in the lane nearest to there, on metres further
@@ -224,6 +257,13 @@
       Cue g = c;
       g.what = "talego";
       if (q->kind != tale::Step::TOW) tales(g);
+      return true;
+    }
+    if (c.what == "talecars") {  // those of his kind within 60 m: is one there twice?
+      std::string o;
+      for (auto &q : cars.v)
+        if (q.on && q.kind == (int)c.n[0] && len(q.p - hero.p) < 60) o += fmt(" [%d at %.0f %.0f%s%s%s%s hp %.2f]", q.id, q.p.x, q.p.z, q.mission ? " story" : "", q.his ? " his" : "", q.id == hero.veh ? " sits in it" : "", q.locked ? " locked" : "", q.health);
+      fprintf(stderr, "cars of kind %d:%s\n", (int)c.n[0], o.c_str());
       return true;
     }
     if (c.what == "taledent") {  // takes n[0] off the health of the car he sits in, or of the nearest within 12 m
