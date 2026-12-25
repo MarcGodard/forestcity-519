@@ -45,7 +45,7 @@ the list when it is done. The photographs are for looking only and not in the re
    trunks of 52 and 75 cm).
 9. **People** (branch `folk`, 2026-12-25): what is left is the seam where a sleeve meets the
    trunk, a jagged line at the top of the thigh, stiff aprons and scarf ends, skirts that open at
-   the knee when running, few body shapes, no lean when people of the street start and stop.
+   the knee when running, few body shapes, hands with few poses.
 
 ## The rest, in order
 
