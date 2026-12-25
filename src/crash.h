@@ -30,7 +30,8 @@ static const Feel FEEL[VK_N] = {{1.02f, 1.06f, .95f, 1.0f, 1.00f, .96f, 4, 5400,
                                         {.98f, 1.09f, 1.0f, .90f, .80f, .93f, 9, 6200, 1},
                                         {.95f, 1.14f, .95f, .60f, .10f, .92f, 12, 2100, 1.5f},    {1, 1, .95f, 1, 0, .92f, 1, 2100, 1},
                                         {1.0f, 1.03f, .55f, 1.25f, 1.10f, 1.25f, 3, 6600, 1},
-                                        {.96f, 1.12f, .95f, .62f, .15f, .92f, 8, 2200, 1.6f}};
+                                        {.96f, 1.12f, .95f, .62f, .15f, .92f, 8, 2200, 1.6f},
+                                        {.98f, 1.12f, .90f, .72f, .20f, .92f, 6, 2300, 1.75f}};
 
 // What a kind of vehicle is like from outside: where its skin is, how far each node may move and what it takes to bend it.
 struct Hull {
@@ -66,11 +67,12 @@ struct Hull {
                                       {.21f, .21f, 1, 1, .80f, .40f, .28f},
                                       {1, 1, 1, 1, 1, 1, 1},
                                       {.74f, .80f, .97f, 1, .80f, .60f, .42f},
-                                      {.80f, .80f, .80f, 1, 1, .60f, .40f}};
+                                      {.80f, .80f, .80f, 1, 1, .60f, .40f},
+                                      {1, 1, 1, 1, 1, .92f, .90f}};
     const VehSpec &s = VEH[kind];
     vec3 h = s.half;
     float sx = 2 * h.x / (LX - 1), sy = 2 * h.y / (LY - 1), sz = 2 * h.z / (LZ - 1);
-    bool tall = kind == VK_BUS || kind == VK_TRUCK || kind == VK_VAN || longNose(kind) || kind == VK_TRAILER, car = s.cls == VC_CAR;
+    bool tall = kind == VK_BUS || kind == VK_TRUCK || kind == VK_VAN || kind == VK_PUMPER || longNose(kind) || kind == VK_TRAILER, car = s.cls == VC_CAR;
     tuck = !car ? .5f : tall ? .97f : .84f;
     low = s.cy - h.y + (car ? .05f : 0);
     for (int i = 0; i < LX; i++) top[i] = T[cutOf(kind)][i];
@@ -762,7 +764,7 @@ static bool hasPart(int kind, int part) {
   if (part == VP_DOOR_RL || part == VP_DOOR_RR)
     return kind != VK_COMPACT && kind != VK_SPORT && kind != VK_MUSCLE && kind != VK_BUS && kind != VK_TRUCK && kind != VK_VAN && !longNose(kind);
   if (kind == VK_BUS) return part != VP_HOOD && part != VP_TRUNK && part != VP_DOOR_FL && part != VP_DOOR_FR;
-  if (part == VP_TRUNK || part == VP_HOOD) return kind != VK_TRUCK && !((kind == VK_VAN || longNose(kind)) && part == VP_TRUNK);
+  if (part == VP_TRUNK || part == VP_HOOD) return kind != VK_TRUCK && kind != VK_PUMPER && !((kind == VK_VAN || longNose(kind)) && part == VP_TRUNK);
   return true;
 }
 
@@ -1515,7 +1517,7 @@ static void driveCar(Shell &b, float dt) {
   }
   if (stick && hold_ < 1) push *= hold_;
   if (const Vehicle *t = c.kind == VK_SEMI && !towed ? cars.mate(c) : nullptr) push /= 1 + t->run[1], brk /= std::max(1.f, 1 + t->run[1]);  // what is loaded
-  float idle = c.kind == VK_BUS || c.kind == VK_TRUCK || longNose(c.kind) ? 620 : 850,
+  float idle = c.kind == VK_BUS || c.kind == VK_PUMPER || c.kind == VK_TRUCK || longNose(c.kind) ? 620 : 850,
         rpm = dead || c.fuel <= 0 ? 0 : idle + (f.red - idle) * std::max(std::min(x, 1.08f), c.thr * .34f * (x < .35f));
   if (stick && hold_ < 1) rpm = lerp(idle + (f.red - idle) * c.thr, rpm, hold_);  // runs free
   if (stick) {  // too slow for the gear and no gas: it dies. Clutch down or gear out brings it back
@@ -1896,7 +1898,7 @@ static void aftermath(Vehicle &c) {
 // After the contacts of a tick: health, parts, sound, sparks and the news.
 static void suffer(Shell &s, int by) {
   Vehicle &c = *s.c;
-  float hard = armoured(c.kind) ? .05f : c.kind == VK_BUS || c.kind == VK_TRUCK || longNose(c.kind) || c.kind == VK_TRAILER ? .55f : c.kind == VK_STOCK ? .45f : 1;  // of the last: a frame of tubes under plastic
+  float hard = armoured(c.kind) ? .05f : c.kind == VK_BUS || c.kind == VK_TRUCK || c.kind == VK_PUMPER || longNose(c.kind) || c.kind == VK_TRAILER ? .55f : c.kind == VK_STOCK ? .45f : 1;  // of the last: a frame of tubes under plastic
   if (s.work > .02f && !c.wrecked) {
     c.health = std::max(0.f, c.health - s.work / 760 * hard);
     c.blame = by;
@@ -4514,7 +4516,7 @@ static vec3 carSeat(const VehSpec &s, int seat) {
   }
   return a;
 }
-static bool closedCab(int kind) { return kind == VK_TRUCK || longNose(kind) || kind == VK_BUS || kind == VK_VAN; }  // upright seats and flat, bus-like wheels
+static bool closedCab(int kind) { return kind == VK_TRUCK || kind == VK_PUMPER || longNose(kind) || kind == VK_BUS || kind == VK_VAN; }  // upright seats and flat, bus-like wheels
 struct WheelPose {
   vec3 c, n;
   float r;
@@ -4523,7 +4525,7 @@ static WheelPose steeringWheel(int kind) {
   const VehSpec &s = VEH[kind];
   bool up = closedCab(kind);
   return {s.seat + vec3{up ? .40f : .46f, up ? .30f : .34f, 0}, norm(up ? vec3{-.62f, .78f, 0} : vec3{-.92f, .39f, 0}),
-          kind == VK_BUS || kind == VK_TRUCK ? .235f : .185f};
+          kind == VK_BUS || kind == VK_TRUCK || kind == VK_PUMPER ? .235f : .185f};
 }
 static Skel carSkel(const VehS &o, const Look &L, float effort, int seat) {
   const VehSpec &s = VEH[o.kind];
@@ -4970,7 +4972,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     };
     const vec3 *dn = o.dent >= 0 ? gDents.d[o.dent].d : nullptr;
     const int l = Z < 30 ? 0 : 1, row = dn && Z < 140 ? R.defRow(sp.half, sp.cy, dn) : -1;
-    const bool lampL = !(gone >> VP_LAMP_L & 1), lampR = !(gone >> VP_LAMP_R & 1), lid = !((gone | o.loose) >> VP_TRUNK & 1) || k == VK_TRUCK || longNose(k) || k == VK_TRAILER || (k == VK_VAN && gTown.on) || modern(cutOf(k));  // lamps in the body, not in the lid
+    const bool lampL = !(gone >> VP_LAMP_L & 1), lampR = !(gone >> VP_LAMP_R & 1), lid = !((gone | o.loose) >> VP_TRUNK & 1) || k == VK_TRUCK || k == VK_PUMPER || longNose(k) || k == VK_TRAILER || (k == VK_VAN && gTown.on) || modern(cutOf(k));  // lamps in the body, not in the lid
     if (L & VL_HEAD) {
       if (lampL) lit(LT_HEAD_L, row);
       if (lampR) lit(LT_HEAD_R, row);
@@ -4990,7 +4992,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const float fl = fmodf(s.t * 2.1f + (id & 7) / 8.f, 1.f);
     const bool strobe = fmodf(fl * 6, 1.f) < .55f;
     if (L & VL_SIREN && strobe) lit(fl < .5f ? LT_RED : LT_BLUE, row);
-    if (L & VL_SIREN && (k == VK_POLICE || medic(k, o.col)) && flashes < 5) {
+    if (L & VL_SIREN && (k == VK_POLICE || k == VK_PUMPER || medic(k, o.col)) && flashes < 5) {
       flashes++;
       if (strobe)
         R.light(o.p + up * (sp.cy * 2 + .35f) + rt * (fl < .5f ? -.35f : .35f), (fl < .5f || k != VK_POLICE ? vec3{1, .08f, .06f} : vec3{.10f, .22f, 1}) * lerp(1.2f, 5.f, night),
@@ -5057,6 +5059,10 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         R.inst(&A.deck[2], X, {1, 1, 1, 0}, row);
         if (D < 120) R.light(o.p + up * 3.3f + fwd * .6f, vec3{1, .55f, .08f} * lerp(1.f, 4.5f, night), 14);
       }
+    }
+    if (k == VK_PUMPER && Z < 120) {
+      R.inst(&A.monitor[0], X, {1, 1, 1, 0}, row);
+      R.inst(&A.monitor[1], X * mTrans(CarBuild::pumpGun()) * mQuat(qmul(qaxis({0, 1, 0}, -o.ex[0]), qaxis({0, 0, 1}, o.ex[1]))), {1, 1, 1, 0}, row);
     }
     const int hauler = hauls(k, o.col);
     if (hauler && Z < 300) {
@@ -5208,7 +5214,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
             R.inst(&A.wheel[k][ws][in_ || Z > 20 ? 1 : spd > 13 ? 2 : 0], X * mTrans(h + vec3{x, 0, in_ * (i & 1 ? -1.f : 1.f) * (sp.wheelW + .03f)}) * mQuat(qmul(qaxis({0, 0, 1}, -o.spinR), i & 1 ? quat() : qaxis({0, 1, 0}, PI))));
         continue;
       }
-      if (i > 1 && (k == VK_TRUCK || k == VK_BUS) && Z < 60)
+      if (i > 1 && (k == VK_TRUCK || k == VK_BUS || k == VK_PUMPER) && Z < 60)
         R.inst(&A.wheel[k][ws][1], X * mTrans(h + vec3{0, 0, (i & 1 ? -1.f : 1.f) * (sp.wheelW + .03f)}) * mQuat(qaxis({0, 0, 1}, -o.spinR)));  // twin tyres
       if (o.loose >> (VP_WHEEL_FL + i) & 1) camber += .10f * sinf(i < 2 ? o.spinF : o.spinR) + (i & 1 ? .14f : -.14f);
       const int wl = Z > 20 ? 1 : spd > 13 ? 2 : 0;
