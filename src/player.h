@@ -1146,8 +1146,8 @@ struct Player {
   // Goes past people on the shooter's own side, who know to keep out of the line of fire.
   float bullet(vec3 o, vec3 d, float range, float dmg, int by, int self, int *struck = nullptr) {  // struck: the vehicle it went into, or -1
     int sol = -1, car = -1, npc = -1;
-    float t = W.sight(o, d, range, true);
-    t = std::min(t, W.ray(o, d, t, true, &sol));
+    float t = W.ray(o, d, range, true, &sol);  // before the land: asked for no more than sight() found, it names no solid
+    if (const float land = W.sight(o, d, t, true); land < t) t = land, sol = -1;
     int c = -1;
     float u = carsRay(o, d, t, &c);
     if (c >= 0) {

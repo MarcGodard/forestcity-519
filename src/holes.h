@@ -164,7 +164,7 @@ struct Holes {
   // ---- what a surface does when it is struck: a look, or -1 for nothing that stays ----
   static int lookOf(const Touch &w, int surf) {
     const GVtx &g = w.at(0);
-    const bool red = g.c[0] > g.c[2] * 1.4f;  // grey and yellow brick is no red one inside
+    const bool red = g.c[0] > g.c[1] * 1.35f && g.c[0] > g.c[2] * 1.35f;  // grey and yellow brick is no red one inside
     switch (g.m[0]) {
       case M_BRICK:
         return red ? BRICK : STONE;
@@ -409,16 +409,16 @@ struct Holes {
         };
         const Finish black = S(0x070707, M_PLAIN, 1);
         if (l == STONE || l == BRICK) {
-          b.st = l == STONE ? S(0xb4aea4, M_PLAIN, .95f) : S(0xb8704e, M_PLAIN, .95f);
+          b.st = l == STONE ? S(0xb4aea4, M_PLAIN, .95f) : S(0x9e6852, M_PLAIN, .95f);
           ring(.016f, .036f, .45f, .55f, 0, 13);
-          b.st = l == STONE ? S(0x6e6a64, M_PLAIN, 1) : S(0x74402c, M_PLAIN, 1);
+          b.st = l == STONE ? S(0x6e6a64, M_PLAIN, 1) : S(0x5e3c30, M_PLAIN, 1);
           ring(.007f, .018f, .25f, 1.2f, .0004f, 11);
           b.st = black;
           ring(0, .009f, .2f, 0, .0008f, 9);
         } else if (l == METAL || l == SHEET) {
           b.st = l == METAL ? S(0x55585a, M_PLAIN, .8f) : S(0x3a3c3e, M_PLAIN, .8f);  // where the paint has sprung off
           ring(.009f, .019f, .4f, .3f, 0, 12);
-          b.st = S(0xb8bcc0, M_PLAIN, .4f);  // as M_METAL it would mirror the street and be black
+          b.st = S(0x989da1, M_PLAIN, .4f);  // as M_METAL it would mirror the street and be black
           ring(.005f, .0145f, .25f, .9f, .0004f, 12);
           b.st = black;
           ring(0, .0062f, .15f, 0, .0008f, 9);

@@ -62,9 +62,9 @@
 //   swipe=k  beside the door of garbage truck k, see trash
 //   trash=-1  no trucks on collection days; trash=k,d,h,r,g  the next collection day where he is, g 1: one with garbage, 2: the day stays as it is; tells of truck k, 0 garbage and green bins, 1 blue boxes, and films it from d m behind, h up and r to its right (give a span)
 //   odds  what the casino pays back, and what houses cost
-//   corner=a,b  tells where streets with these words in their names meet    shot=yaw,pitch,n,spread  n bullets from his eyes, in degrees off the way he faces    holes  how many holes there are, where, and in what (=1: forgets them)    repair=r  every car within r m as after the garage    fell=kind  the nearest prop of that kind is run over
+//   corner=a,b  tells where streets with these words in their names meet    shot=yaw,pitch,n,spread,side  n bullets from his eyes, in degrees off the way he faces; side: from so far to his right, back at him or what he drives    holes  how many holes there are, where, and in what (=1: forgets them)    repair=r  every car within r m as after the garage    fell=kind  the nearest prop of that kind is run over
 //   exits  what becomes of the traffic where a highway leaves the map (give a span)
-//   raze=r  brings down every building within r m that can fall
+//   raze=r  brings down every building within r m that can fall; raze=r,w  only breaks w m out of the wall he stands at
 //   chase  how close they are to him and to giving up, once a second (give a span)
 //   crooks=s  sends a getaway car with a cruiser behind it past him, s seconds after the last one is over, and tells what the two run into (give a span); crooks=s,1 films them from behind
 //   left=kind,ahead,right,how  leaves a vehicle standing beside him as traffic does: how 0 sound, 1 on its roof, 2 a wheel off, 3 after a chase    paint  a new colour for the one he sits in, as at the shop    strays  tells what becomes of all that was left (give a span)
@@ -1383,8 +1383,8 @@ struct Take {
         if (!bad.empty()) fprintf(stderr, "board %s:%s\n", b.name.c_str(), bad.c_str());
       }
     } else if (c.what == "shot") {
-      const float y = hero.yaw + n[0] * PI / 180, up = n[1] * PI / 180;
-      const vec3 o = hero.p + vec3{0, 1.5f, 0}, f = yawDir(y) * cosf(up) + vec3{0, sinf(up), 0};
+      const float to = hero.veh >= 0 ? cars.v[hero.veh].yaw() : hero.yaw, y = to + n[0] * PI / 180 - (n[4] ? copysignf(PI / 2, n[4]) : 0), up = n[1] * PI / 180;
+      const vec3 o = hero.p + yawDir(to + PI / 2) * n[4] + vec3{0, n[4] ? 1.1f : 1.5f, 0}, f = yawDir(y) * cosf(up) + vec3{0, sinf(up), 0};
       for (int i = 0; i < std::max(1, (int)n[2]); i++) player.bullet(o, norm(f + holes.r.dir() * (n[3] * PI / 180)), 90, .22f, DR_PLAYER, -1);
     } else if (c.what == "corner") {
       const std::string a = c.text.substr(0, c.text.find(',')), b = c.text.substr(c.text.find(',') + 1);
@@ -1515,7 +1515,7 @@ struct Take {
       int fell = 0, stay = 0;
       std::set<int> ids;
       W.near(hero.p.x, hero.p.z, n[0], [&](int, const Solid &q) { return q.house >= 0 && (ids.insert(q.house), false); });
-      for (int id : ids) (batter(id, hero.p, {1, 0, 0}, 0, 0, 1e4f, DR_NONE) ? fell : stay)++;
+      for (int id : ids) (batter(id, hero.p, {1, 0, 0}, n[1], n[1] > 0 ? 2.5f : 0, n[1] > 0 ? 1 : 1e4f, DR_NONE) ? fell : stay)++;
       fprintf(stderr, "raze: %d fell, %d stand\n", fell, stay);
     } else if (c.what == "wreck") {
       if (n[0] == 2) cars.explode(hero.veh >= 0 ? hero.veh : gigs.last.i, DR_NONE);
