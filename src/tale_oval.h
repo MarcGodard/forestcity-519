@@ -399,7 +399,7 @@ static bool lights(Run &r, float dt) {
     c->in.thr = 0, c->in.brk = 1;
   } else if (see > .3f)
     stopT = 0;
-  if (len(flat(h->p - end)) > 30 || gap > 40) return false;
+  if (len(flat(h->p - end)) > 24 || gap > 40) return false;
   if (len(h->v) > 1.2f || v > 1) return gDash.hint("Stop here", .2f), false;
   c->in = VehCtl(), c->in.brk = 1, c->driver = DR_NONE, c->engine = false;
   missions.act[DENISE].put(r.id(DENISE), c->at({0, .4f, -c->s().half.z - .7f}), c->yaw()), r.away[DENISE] = false;
@@ -711,12 +711,12 @@ static const Story S = {
         {"egg", "THE EGG", DENISE, "Rained out. Come to Earl's. Bring a car. I've got the egg.", When().days(1).hours(9, 20).rain(),
          {
              talk({{DENISE, "Everybody thinks fast is feet. It's hands. Hands and an egg."},
-                   {DENISE, "It sits on your dash. End of Tote Road, and back. Two and a half minutes each way."},
+                   {DENISE, "It sits on your dash. End of Tote Road, and back. Not three minutes each way."},
                    {YOU, "What if it breaks?"},
                    {DENISE, "I brought a dozen. I've met you."}}),
-             drive(at(-9775, 3280), "Out to the end of Tote Road. Quick, and keep the egg", -1).within(10).smooth("THE EGG", "egg1").by(150, "late"),
+             drive(at(-9775, 3280), "Out to the end of Tote Road. Quick, and keep the egg", -1).within(10).smooth("THE EGG", "egg1").by(165, "late"),
              say({{DENISE, "Still an egg? Huh.", !is("egg1")}, {DENISE, "I heard that from here. There's another one in the door.", is("egg1")}}),
-             drive(at(-10568, 2880), "And back to Earl's", -1).within(12).smooth("THE EGG", "egg2").by(150, "late"),
+             drive(at(-10568, 2880), "And back to Earl's", -1).within(12).smooth("THE EGG", "egg2").by(165, "late"),
              talk({{DENISE, "Look at that. You drive like you've got something to lose.", !is("egg1") && !is("egg2") && !is("late")},
                    {DENISE, "Two eggs. And I could have walked it. Next time with some gas.", !is("egg1") && !is("egg2") && is("late")},
                    {DENISE, "One out of two. That's breakfast.", (is("egg1") && !is("egg2")) || (!is("egg1") && is("egg2"))},

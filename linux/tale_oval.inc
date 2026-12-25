@@ -8,9 +8,19 @@
     static int n = 0, back = 0;
     n++;
     if (hero.veh < 0 || !gDash.goalOn) return;
+    if (tale::Run *r = stories.run_; r && r->at >= 0 && r->ch.step[r->at].kind == tale::Step::TOW && !r->hook)  // backing up to the hook is the one thing they do not do by keys
+      if (Vehicle *o = r->car(r->ch.step[r->at].slot)) {
+        Vehicle &h = cars.v[hero.veh];
+        h.p = onLand(o->at({o->s().half.x + 3.6f + h.s().half.x, .5f, 0})) + vec3{0, .1f, 0}, h.q = o->q, h.v = h.w = {0, 0, 0}, way.clear();
+        return;
+      }
     const Vehicle &v = cars.v[hero.veh];
-    if (way.empty() || len(flat(gDash.goal - to)) > 5 || (n % 600 == 0 && len(flat(v.p - way[std::min(k, way.size() - 1)])) > 40)) to = gDash.goal, way = gMap.route(v.p, to, v.fwd()), way.push_back(to), k = 0;
+    const bool fresh = way.empty() || len(flat(gDash.goal - to)) > 5;
+    if (way.empty() || len(flat(gDash.goal - to)) > 5 || (n % 600 == 0 && len(flat(v.p - way[std::min(k, way.size() - 1)])) > 40)) to = gDash.goal, way = gMap.route(v.p, to, norm(flat(to - v.p))), way.push_back(to), k = 0;
+    static const vec3 LAWN{-10575, 0, 2880};
+    if (way.size() > 1 && fresh && len(flat(v.p - LAWN)) < 40 && len(flat(to - LAWN)) > 80) way = gMap.route({-10596, v.p.y, 2966}, to, norm(flat(to - v.p))), way.insert(way.begin(), {vec3{-10574, v.p.y, 2912}, vec3{-10594, v.p.y, 2958}}), way.push_back(to), k = 0;
     const float s = dot(v.v, v.fwd());
+    if (len(flat(to - v.p)) < 55) k = way.size() - 1;
     while (k + 1 < way.size() && len(flat(way[k] - v.p)) < 5 + fabsf(s) * .45f) k++;
     float vt = c.n[0], left = len(flat(way[k] - v.p));
     for (size_t i = k; i + 1 < way.size() && left < 70; i++) {  // slower before a bend
