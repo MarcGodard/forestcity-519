@@ -35,8 +35,8 @@ time) write `tools/cities/london-on.speedway.json`; `tools/city_bake.py` puts it
 (`oval()`, stops the bake when the file is missing or the track lies outside). Game: `src/speedway.h`, `src/kit_speedway.inc`, `src/stock.h`, `src/car_stock.inc`,
 `src/racing.h`. Tests: `linux/speedway.inc`.
 
-The new strip west of -81.40 has its heights from `city_land.py` in this folder's own
-`open/contour.json`. Without them the land is guessed from coarse tiles and every building there
+The new strip west of -81.40 has its heights from `city_land.py` in `open/contour.json` (since
+2026-12-25 in the shared `citydata`, before only in the folder of the speedway). Without them the land is guessed from coarse tiles and every building there
 stands some 3 m deep in the ground, while the track itself, which brings its own heights, looks right.
 It happened once, when a link replaced that file. `measured` in `tools/cities/london-on.json` lists the
 frames that need heights of their own; the bake prints the share and stops below 95 percent.

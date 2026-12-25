@@ -2,6 +2,10 @@
 
 ## 2026-12-25
 
+- Shops that closed or moved, by public web pages: `closed`, `shops` and the new `renamed` (map has the
+  name wrong; kind and hours stay) in `tools/cities/london-on.json`. A closed shop stays until it is known
+  who has its place. Shows after the next bake. A front drawn from a photo goes to the next tenant.
+- The shared `citydata` now holds the strip west of -81.40 too, a bake works from any worktree.
 - High Water is built (`src/tale_water.h`): its page holds the facts and where they were read.
 - Gear with room for it, forty cards of London, trains to ride and the Western Fair in its days
   of September: `src/gear.h`, `cards.h`, `rails.h`, `fair.h`, `things_page.h`, `kit_fair.inc`.
