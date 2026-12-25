@@ -445,6 +445,9 @@ void bend(inout vec3 p,inout vec3 n,out vec3 sq,out float amt){ int r=int(aDef+.
   vec3 X=vec3(1,0,0)+dx*3./h.x,Y=vec3(0,1,0)+dy/h.y,Z=vec3(0,0,1)+dz*1.5/h.z; sq=clamp(vec3(1.-X.x,1.-Z.z,.5*(abs(X.y)+abs(X.z)+abs(Z.x)+abs(Z.y))),vec3(0.),vec3(.8,.8,.5)); vec3 q=p; p+=o+normalize(vec3(0.,.35+max(p.y-h.w,-.2*h.y),p.z))*(crease(folds(q),sq)*.55); n=n.x*cross(Y,Z)+n.y*cross(Z,X)+n.z*cross(X,Y); amt=length(o); }
 #if defined(P_BASE)&&defined(COLOUR)
 out vec3 vB; out vec3 vK;
+#ifndef P_BODY
+flat out int vKit;      // of a customized car, see coat(): 1 + its rows, part of it << 8, how dark the metal was meant to be << 16. 0: any other
+#endif
 #endif
 void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.5); if(aDef>.5){ bend(p,n,sq,amt); if(m==19||m==6) p+=normalize(n)*min(.16*(sq.x+sq.y+sq.z)+.02*amt,.035); } vec4 q=vec4(p,1.),w=vec4(dot(aI0,q),dot(aI1,q),dot(aI2,q),1.); vec3 sway=w.xyz; if(m==12){ float g=uGust,a=.035+.03*sin(g*.43+w.x*.031+w.z*.023); w.x+=a*sin(g*1.9+w.x*.55+w.z*.37+w.y*.6)+.012*sin(g*6.3+dot(w.xyz,vec3(2.1,3.3,1.7))); w.z+=a*cos(g*1.6+w.x*.41-w.z*.52+w.y*.5); w.y+=.5*a*sin(g*2.7+w.x*.9+w.z*.7); } sway=m==12?w.xyz-sway:vec3(0.);      // foliage stirs in the wind
 #if defined(COLOUR)&&defined(TOWN)&&defined(P_BASE)
@@ -469,12 +472,15 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
 #endif
 #if defined(P_BASE)&&defined(COLOUR)
   vB=aP; vK=sq;
+#ifndef P_BODY
+  vKit=m==17&&aTint.w>1.5?int(aTint.w+.5)-1|int(aM.z*15.+.5)<<8|int(aC.r*255.+.5)<<16:0;
+#endif
 #endif
 #ifdef CUTDEPTH
   vE=gl_Position.w>0.?vec3(dot(aI0.xyz,p),dot(aI1.xyz,p),dot(aI2.xyz,p))+(vec3(aI0.w,aI1.w,aI2.w)-uFrom):vec3(0.);
 #endif
 #if defined(COLOUR)||defined(CUTDEPTH)
-  vP=w.xyz; vUV=aUV; vId=m|int(aM.w*255.+.5)<<8|int(aM.z*255.+.5)<<16; if(m==17&&aTint.w>0.&&fract(sin(dot(floor(aTint.rgb*63.),vec3(1.,7.,31.)))*43.7)>.42) vId|=1<<24; if(aDef>.5) vId|=1<<25; if(aTint.w<-.5) vId|=1<<26; 
+  vP=w.xyz; vUV=aUV; vId=m|int(aM.w*255.+.5)<<8|(m==17&&aTint.w>1.5?0:int(aM.z*255.+.5))<<16; if(m==17&&aTint.w>0.&&aTint.w<1.5&&fract(sin(dot(floor(aTint.rgb*63.),vec3(1.,7.,31.)))*43.7)>.42) vId|=1<<24; if(aDef>.5) vId|=1<<25; if(aTint.w<-.5) vId|=1<<26; 
 #if defined(TOWN)&&defined(P_BASE)
   if(aTint.w>0.&&(m==17||m==0||m==7||m==23)){ float o=fract(sin(dot(floor(aTint.rgb*63.),vec3(17.,3.,11.)))*91.7); if(m==17) vId=(vId&~0xff00)|int(o*255.)<<8; else vId|=1<<30; }      // how dirty this car is; and what else hangs on it low down
 #endif
@@ -603,6 +609,59 @@ vec3 ambient(vec3 n,float y){                      // sky above, glow from the s
 vec3 leavesOn(vec3 a,vec2 p,float k,float fg){ k*=smoothstep(280.,303.,uYear.x)*(1.-smoothstep(330.,350.,uYear.x))*(1.-uSeas.x); if(k<=.01||fg>.25) return a;
   for(int i=0;i<2;i++){ vec2 q=p*(i==0?8.3:6.1)+float(i)*3.7,c=floor(q),o=h22(c+5.),v=fract(q)-.3-.4*o; float t=o.x*6.283; v=mat2(cos(t),-sin(t),sin(t),cos(t))*v; float h=h21(c+float(i)*9.); float l=step(h,k)*smoothstep(.30+fg*8.,.24,length(v*vec2(1.,1.7))+.05*sin(atan(v.y,v.x)*5.)); a=mix(a,mix(vec3(.145,.070,.026),h>k*.5?vec3(.180,.122,.036):vec3(.095,.060,.035),o.y)*(.7+.5*o.x),l*(1.-smoothstep(.06,.25,fg))+k*.30*smoothstep(.03,.2,fg)*(i==0?1.:0.)); }
   return a; }
+#endif
+
+#if defined(P_BASE)&&!defined(P_BODY)
+// ---- the paint of a customized car, see custom.h ----
+// Everything is laid out on the undamaged body, in metres: along it by x, from the middle of the hood outwards and over the shoulder down to the sill by one
+// running number, so that a flame goes round the edge of a fender as tape does. Rows: KitArt::rows() in custom_parts.h.
+flat in int vKit;
+vec4 kit(int i){ return texelFetch(uLDat,ivec2(i%3,480+((vKit&255)-1)*5+i/3),0); }
+vec3 art(vec4 r,vec2 q,float px){ return textureLod(uAtlas,vec3(fract(r.x)+(r.z-r.x)*q.x,mix(r.y,r.w,q.y),floor(r.x)),log2(max(px,1.))).rgb; }
+float cover(float d,float f){ return clamp(d/max(f,1e-5)+.5,0.,1.); }      // d: metres inside the edge, f: size of a pixel
+void coat(vec3 b,vec3 N,vec3 V,inout vec3 alb,inout float rough,inout float metal,inout float clear){
+  int zone=(vKit>>8)&15; float shade=float((vKit>>16)&255)/255.; shade*=shade; float nv=clamp(dot(N,V),0.,1.);
+  vec4 k0=kit(0),k1=kit(1); vec3 c=k0.rgb; int fin=int(k0.w+.5); float bare=0.,own=1.;
+  if(zone>0){ vec4 q=kit(zone==1?10:11); c=q.rgb; fin=int(q.w+.5); }
+  else {
+    vec4 S=kit(2),X=kit(3),E=kit(4); vec3 dx=dFdx(b),dy=dFdy(b),nb=normalize(cross(dx,dy)+1e-12); vec3 f=max(abs(dx)+abs(dy),vec3(1e-5)); float px=length(f);
+    // S: height of the shoulder at the nose, the foot of the windshield, the end of the glass, and of the sill. X: where those three are; half width. E: tail, end of roof, mirrors out from
+    float belt=b.x>X.y?mix(S.y,S.x,(b.x-X.y)/(X.x-X.y)):mix(S.y,S.z,clamp((X.y-b.x)/(X.y-X.z),0.,1.)),az=abs(b.z),down=clamp((belt-.02-b.y)/(belt-S.w),0.,1.),v=.5*min(az/X.w,1.)+.5*down; bool side=abs(nb.z)>.45&&az>.5*X.w,top_=b.y>belt+.10&&b.x<X.y+.25&&b.x>E.x+.02;
+    {
+      int two=int(k1.w+.5); float m=0.;
+      if(two==1) m=top_?1.:0.; else if(two==2) m=cover(mix(S.w,belt,.5)-b.y,f.y); else if(two==3) m=side||top_?0.:step(.3,nb.y)*step(X.y-.3,b.x); else if(two==4) m=top_||(!side&&nb.y>.3)?1.:0.;
+      c=mix(c,k1.rgb,m);
+      vec4 a=kit(7); int fl=int(a.w+.5);      // flames under stripes, as they are laid
+      float behind=X.x-b.x;
+      if(fl>0&&!top_&&(az<E.z||b.y<belt-.12)){
+        vec4 e=kit(8),o=kit(9); float len=e.w,u=behind/len; vec2 q=vec2(u,v); float ghost=o.w; float t=clamp(u*1.55,0.,1.);
+        if(fl<7){ vec4 r=kit(fl<4?12:13); int ch=(fl-1)%3; float tx=max(px/len*1024.,1.),d=(art(r,vec2(min(u,.998),clamp(v,.002,.998)),tx)[ch]-.5)*48./512.*1.7*mix(.8,1.,smoothstep(2.4,3.4,len)); if(u>.995) d=-.08; if(u<.004) d=.08;
+          float ds=(art(r,vec2(min(u+.012,.998),clamp(v-.014,.002,.998)),tx*1.5)[ch]-.5)*.16; if(ghost<.5) c*=1.-.42*smoothstep(-.022,.012,ds)*step(u,.98);      // a soft shadow under it, as the airbrush puts it
+          vec3 q1=mix(a.rgb,e.rgb,smoothstep(.12,.85,t)); q1=mix(q1,e.rgb*.92,smoothstep(.030,.002,d)*(.35+.45*t)); q1*=mix(.70,.80,smoothstep(.01,.05,d));
+          float cv=cover(d,px); if(ghost>.5) c=mix(c,mix(c,a.rgb,.20+.30*pow(1.-nv,1.3)),cv*(.75+.25*smoothstep(.03,.0,d))); else { c=mix(c,q1,cv); own-=.75*cv; }
+          if(o.r>-.5) c=mix(c,o.rgb,cover(.0024-abs(d),px)*smoothstep(.02,.008,px)); }
+        else { float n1=ns(vec2(b.x*.20+.1,v*1.25+.2)),n2=ns(vec2(b.x*.62-n1*.55,v*4.1+n1*.8)),n3=ns(vec2(b.x*1.5+n2*.6,v*9.7-n2*.9)),w=u*1.75+(n1-.5)*.55+(1.-v)*.12;      // true fire: thin veils over each other, licks torn out of them
+          float s=n2*.62+n3*.38,g1=smoothstep(.02,.24,s-w*.62+.10),l1=smoothstep(.10,0.,abs(n2-.5+(n3-.5)*.35))*smoothstep(1.25,.25,w),g2=smoothstep(.0,.20,s-w*.95+.05),l2=smoothstep(.055,0.,abs(n3-.48+(n1-.5)*.5))*smoothstep(1.,.15,w);
+          c=mix(c,e.rgb*.55,max(g1*.85,l1*.55)); c=mix(c,mix(e.rgb,a.rgb,.45),max(g2*.80,l1*l1*.6)); c=mix(c,a.rgb*1.05,max(l2*.65,smoothstep(.10,.42,s-w*1.25)*.85)); own-=.6*max(g1,l1); }
+      }
+      vec4 r=kit(5),sc=kit(6); int st=int(mod(r.w+.5,16.));
+      if(st>0){ float w=sc.w,z=b.z,d=-1.,l=-1.; bool ok=!side;      // stripes from nose to tail, over whatever is painted
+        if(st==1) d=w*.5-abs(az-(.055+w*.5)),l=.006-abs(az-(.055+w+.022)); else if(st==2) d=w-az,l=.007-abs(az-(w+.028)); else if(st==3) d=w*.5-abs(z+X.w*.36),l=.012-abs(z+X.w*.36-w*.5-.045); else if(st==4){ d=w*.5-abs(az-(.055+w*.5)); ok=ok&&b.x>X.y-.35&&!top_; } else { d=max(w*.55-abs(az-X.w*.62),-1.); ok=ok&&!top_&&b.x>X.y-.1; }
+        float cv=ok?max(cover(d,f.z),cover(l,f.z)*smoothstep(.03,.012,px)):0.; c=mix(c,r.rgb,cv); own-=cv*.75; if(r.w>15.5) bare=max(bare,cv); }
+    }
+    own=clamp(own,0.,1.);
+  }
+  alb=c*shade*(.90+.10*ns(vP.xz*.5)); clear=1.; metal=0.; rough=.42;
+  if(bare>0.){ alb=mix(alb,vec3(.80,.81,.82)*c*1.1,bare); metal=bare; rough=mix(rough,.10,bare); clear=1.-bare; }
+  if(shade<.4) return;
+  if(fin==1||fin==3){ float s=smoothstep(.0045,.0014,length(fwidth(b))),h=s>0.?h21(floor(b.xy*640.)+floor(b.z*640.)*7.):0.; float w=own*(1.-bare);
+    if(fin==1){ alb*=mix(1.,mix(.66,1.24,pow(nv,1.3)),w); metal=max(metal,.42*w); } else { alb=mix(alb,pow(max(alb,vec3(1e-4)),vec3(mix(1.,1.65,pow(1.-nv,.8))))*mix(1.45,.55,pow(1.-nv,.7)),w); metal=max(metal,.66*w); }
+    alb*=1.+w*s*(1.2*step(.955,h)-.054); rough=mix(rough,.34,w); }
+  else if(fin==2){ float e=pow(1.-nv,1.35),h=ns(b.xy*.35+b.z*.2); vec3 q=lum(alb)*vec3(.86,1.02,1.22)+mix(alb.gbr,alb.brg,smoothstep(.35,.65,h))*.35; alb=mix(alb*mix(.92,1.12,nv),q,own*(1.-bare)*.62*e); metal=max(metal,.24*own); rough=.36; }
+  else if(fin==4){ clear*=.30; rough=.34; }
+  else if(fin==5){ clear=0.; rough=mix(.64,rough,bare); }
+  else if(fin==6){ alb=c*shade; metal=zone==1?.5:1.; rough=zone==1?.22:.09; clear=0.; }
+}
 #endif
 
 // ---- standing water ----
@@ -1278,7 +1337,10 @@ void main(){
 #ifdef TOWN
     dust*=.35*(1.-uSeas.w);      // the veil below has taken its place
 #endif
-    alb=mix(alb,vec3(.13,.115,.10),dust*.42); clear=1.-dust*.62;
+#ifndef P_BODY
+    if(vKit>0) coat(b,N,V,alb,rough,metal,clear);
+#endif
+    alb=mix(alb,vec3(.13,.115,.10),dust*.42); clear*=1.-dust*.62;
 #ifdef TOWN
     { vec3 nb=normalize(cross(dFdx(b),dFdy(b))+vec3(1e-12)); float px=length(fwidth(b)),side_=smoothstep(.5,.8,abs(nb.z)),back=step(b.x,-.6)*smoothstep(.45,.8,abs(nb.x)),sp=mix(texture(uNoise,b.xy*vec2(1.1,1.6)+b.z*.7).b,.5,smoothstep(.02,.12,px));
       // A veil without spots: thick on the sills, thrown up behind each wheel and drawn out backwards by the wind, and what swirls behind the car on its tail
@@ -2657,7 +2719,7 @@ struct Targets {
 
 struct Renderer : Targets {
   Night night;
-  static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 80;
+  static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 80, KITS = 40 /* customized cars in one picture */, KITROWS = 5;
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
   bool pack = false;
   float hor[32] = {};  // how high the buildings stand round the camera, see World::horizon
@@ -2823,6 +2885,15 @@ struct Renderer : Targets {
     o[LN] = {half.x, half.y, half.z, cy};
     return defN++;
   }
+  // The paint of one customized car for this frame, see coat(). Returns the w that its colour takes, or 1, plain paint, when there is no room left.
+  std::vector<vec4> kits;
+  int kitN = 0;
+  float kitRow(const vec4 *q) {
+    if (kitN >= KITS) return 1;
+    kits.resize(KITS * KITROWS * 3);
+    std::copy(q, q + KITROWS * 3, &kits[kitN * KITROWS * 3]);
+    return (float)(1 + ++kitN);
+  }
   // Queue a light for this frame. col: linear light on a surface close to it (1 is a pool under a street lamp, daylight is about 3; it falls to a third a
   // quarter of the way out). r: reach in metres. d, cone: spot direction and cosine of its half angle; leave out for a point light.
   void light(vec3 p, vec3 col, float r, vec3 d = {0, 0, 0}, float cone = 0) { lights.push_back({p, col, r, d, cone}); }
@@ -2924,7 +2995,7 @@ struct Renderer : Targets {
     glReadBuffer(GL_NONE);
     defs.resize(DMAX * (LN + 1));
     defTex = makeTex(LN + 1, DMAX, GL_RGBA32F, GL_RGBA, GL_FLOAT, defs.data(), false);
-    lDat = makeTex(3, LMAX, GL_RGBA32F, GL_RGBA, GL_FLOAT, nullptr, false);
+    lDat = makeTex(3, LMAX + KITS * KITROWS, GL_RGBA32F, GL_RGBA, GL_FLOAT, nullptr, false);
     lIdx = makeTex(GRID * 4, GRID, GL_RGBA16UI, GL_RGBA_INTEGER, GL_UNSIGNED_SHORT, nullptr, false);
     glGenVertexArrays(1, &partVao);
     glGenBuffers(1, &partVb);
@@ -4123,6 +4194,8 @@ struct Renderer : Targets {
     tex(TU_DEF, GL_TEXTURE_2D, defTex);
     if (defN) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, LN + 1, defN, GL_RGBA, GL_FLOAT, defs.data());
     defN = 0;
+    if (kitN) tex(TU_LDAT, GL_TEXTURE_2D, lDat), glTexSubImage2D(GL_TEXTURE_2D, 0, 0, LMAX, 3, kitN * KITROWS, GL_RGBA, GL_FLOAT, kits.data());
+    kitN = 0;
     glBindBuffer(GL_UNIFORM_BUFFER, ubo);
     glBufferData(GL_UNIFORM_BUFFER, sizeof fr, &fr, GL_STREAM_DRAW);
     glBindBufferBase(GL_UNIFORM_BUFFER, 0, ubo);
