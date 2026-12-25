@@ -3,10 +3,10 @@
 // close by, and how long it has been in the dark.
 static const char *VS_STAR = R"GLSL(
 layout(location=0) in vec4 aS; layout(location=1) in vec4 aC;      // towards it, magnitude; colour, and a number of its own, below 0: does not twinkle and stands in the axes of the map
-uniform mat4 uVP; uniform mat3 uStar; uniform vec3 uSpeed; uniform vec4 uSee; uniform vec3 uMoonAt; uniform float uMoonR;      // uSee: faintest magnitude, brightness, how much the air takes away
+uniform mat4 uVP; uniform mat4 uStar; uniform vec3 uSpeed; uniform vec4 uSee; uniform vec3 uMoonAt; uniform float uMoonR;      // uSee: faintest magnitude, brightness, how much the air takes away
 flat out vec3 vC; flat out vec3 vP;
 float dens(vec2 p){ vec2 w=vec2(nsl(p*.7+.31,0.),nsl(p*.7+.77,0.))-.5; w=vec2(textureLod(uNoise,p*.7+.31,0.).g,textureLod(uNoise,p*.7+.77,0.).g)-.5; return nsl(p+w*.05,0.)*.72+nsl(p*3.1+w*.12+.4,0.)*.28; }
-void main(){ vec3 d=aC.w<0.?aS.xyz:normalize(uStar*aS.xyz+uSpeed); gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=1.; vC=vec3(0.); vP=vec3(0.); if(d.y<-.012) return;
+void main(){ vec3 d=aC.w<0.?aS.xyz:normalize(mat3(uStar)*aS.xyz+uSpeed); gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=1.; vC=vec3(0.); vP=vec3(0.); if(d.y<-.012) return;
   float h=degrees(asin(clamp(d.y,-1.,1.))); if(aC.w>=0.){ h+=1.02/60./tan(radians(max(h,-1.)+10.3/(max(h,-1.)+5.11))); float s=sin(radians(h)); d=vec3(d.xz*(sqrt(1.-s*s)/length(d.xz)),s).xzy; } if(d.y<.002) return;
   float X=1./(d.y+.50572*pow(h+6.07995,-1.6364)),m=aS.w+uSee.z*(X-1.); if(m>uSee.x) return; if(distance(d,uMoonAt)<uMoonR) return;
   float f=uSee.y*(pow(2.,(uSee.x-m)*.7)-1.)*(1.-uFog.w*exp(-d.y*(PACK?mix(5.,.9,uFog.w*uFog.w):5.)))*LEFT(d);
@@ -121,7 +121,7 @@ struct Night {
     moonlight = powf(10, -.4f * (m.mag + 12.73f)) * (1 - o.dimmed) * smooth(-.01f, .25f, m.d.y) * expf(-.18f / (std::max(m.d.y, 0.f) + .06f));
     const float bright = 1 + 34 * powf(glow, 1.3f) + 30 * moonlight + powf(10, .4f * (std::min(e, 4.f) + 14.2f)) * powf(1 - o.covered + 1e-5f, 1.f);  // of the sky overhead, in parts of that of a dark one
     const float sqm = 21.75f - 2.5f * log10f(bright);
-    open = 7.93f - 5 * log10f(powf(10, 4.316f - sqm / 5) + 1) - .8f * grey - 1.5f * fog;
+    open = 7.93f - 5 * log10f(powf(10, 4.316f - sqm / 5) + 1) - 4 * grey - 1.5f * fog;
     float near_ = 0;
     for (const Light &l : lights) {
       const vec3 to = eye - l.p;
@@ -130,7 +130,7 @@ struct Night {
       if (l.cone > 0 && dot(to, norm(l.d)) < l.cone * d) continue;
       near_ += (l.c.x * .25f + l.c.y * .66f + l.c.z * .09f) * (1 - q * q) * (1 - q * q) / (1 + 7 * q * q);
     }
-    open -= 1.7f * sat(near_ * .9f);
+    open -= 1.4f * sat(near_ * .9f);
     const float dt = clampf(gTime - lastT, 0, .1f);
     lastT = gTime;
     faintest = cut ? open : lerp(faintest, open, 1 - expf(-dt * (open < faintest ? 2.f : .055f)));  // blinded at once, used to the dark in a minute
@@ -216,8 +216,9 @@ struct Night {
   }
 
   static void mat3(Prog &p, const char *n, const vec3 r[3]) {  // rows
-    const float m[9] = {r[0].x, r[0].y, r[0].z, r[1].x, r[1].y, r[1].z, r[2].x, r[2].y, r[2].z};
-    glUniformMatrix3fv(p.u(n), 1, GL_TRUE, m);
+    mat4 m;  // as four by four: the only kind the lists of GL calls for Windows and Linux have
+    for (int i = 0; i < 3; i++) m.m[i] = r[i].x, m.m[4 + i] = r[i].y, m.m[8 + i] = r[i].z;
+    p.m(n, m);
   }
   vec3 moonCol, dark;  // light of the lit moon as it comes through the air; of the sky about the stars
   // For FS_SKY. pix: radians a pixel of the picture
@@ -236,7 +237,7 @@ struct Night {
     mat3(p, "uMilky", g);
     const float mw = smooth(5.1f, 6.35f, faintest) * lumK * 13;
     glUniform4f(p.u("uMilkyK"), mw, mw * .98f, mw * .97f, 0);
-    glUniform4f(p.u("uMetA"), metA.x, metA.y, metA.z, metA.w * lumK * 14), glUniform4f(p.u("uMetB"), metB.x, metB.y, metB.z, metB.w);
+    glUniform4f(p.u("uMetA"), metA.x, metA.y, metA.z, metA.w * lumK * 6), glUniform4f(p.u("uMetB"), metB.x, metB.y, metB.z, metB.w);
     p.f("uAurora", aurora * lumK * 14);
   }
   float lumK = .003f;  // the least light that shows against the sky
@@ -250,7 +251,7 @@ struct Night {
     star.m("uVP", vp);
     mat3(star, "uStar", o.star);
     star.v3("uSpeed", o.speed), star.v3("uMoonAt", m.d), star.f("uMoonR", m.size / 2);
-    glUniform4f(star.u("uSee"), lim, 21 * lumK * powf(std::max(sharp, .3f), .6f), .22f + .5f * sat(gEnv.fog), 0);
+    glUniform4f(star.u("uSee"), lim, 21 * lumK * powf(std::max(sharp, .3f), 1.4f), .22f + .5f * sat(gEnv.fog), 0);
     glEnable(GL_BLEND), glEnable(GL_PROGRAM_POINT_SIZE);
     glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);
     glDepthMask(GL_FALSE);
