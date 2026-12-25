@@ -1,6 +1,8 @@
 // ---- the loaded city ---------------------------------------------------------
 static void paintBikes();
 static void paintPlaces();
+#include <future>
+
 enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_WATER, TK_TOWN, TK_LAND };  // TK_TOWN: tile a, b of a city pack. TK_LAND: what lies beyond the loaded ones
 struct Tile {
   enum State { EMPTY, QUEUED, BUILT, LIVE };
@@ -25,6 +27,10 @@ struct Tile {
     std::vector<std::array<int, 3>> at;  // of each thing in it: its place among the props of the tile, first corner, how many
   } wood[16];
   GpuMesh bank, rink;  // ploughed snow, and ice, made when first wanted
+  std::future<Cooked> shovel;
+  Cooked heaps;
+  size_t sentBank = 0;
+  int cleared = 0;  // the banks: 1 on their way, 2 going to the card, 3 there
   int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0, prop0 = 0, nprop = 0;
   struct Fallen {  // heights of its walls and ledges before a building came down, by index
     std::vector<std::pair<int, vec3>> wall;
@@ -742,6 +748,8 @@ struct World {
     t.glass.free();
     for (auto &w : t.wood) w.m.free();
     t.bank.free(), t.rink.free();
+    t.sentBank = 0;
+    if (t.cleared == 3) t.cleared = 0;
     t.emit.clear();
     t.lights.clear();
     t.state = Tile::EMPTY;
@@ -1338,7 +1346,7 @@ struct World {
     horizon(eye);
     clearFelled();
     noSignal.clear();
-    int shovel = 1;
+    size_t room = 1 << 20;  // of snow banks to the card in one picture
     R.statics.clear();
     R.glassy.clear();
     R.fades.clear();
@@ -1348,12 +1356,16 @@ struct World {
         for (auto &w : t->wood)
           if (w.m.n) R.statics.push_back(&w.m);
         if (gEnv.snow > .5f && t->kind == TK_TOWN) {
-          if (!t->bank.vb && shovel-- > 0) {
-            LAP("World::draw (townBanks: snow banks of a tile)");  // a millisecond each, so one to a picture
-            Kit k;
-            k.townBanks(gTown.get(t->a, t->b));
-            t->bank.commit(cook(k.mesh, 32));
+          if (!t->cleared) {
+            t->cleared = 1;
+            t->shovel = std::async(std::launch::async, [q = &gTown.get(t->a, t->b)] {
+              Kit k;
+              k.townBanks(*q);
+              return cook(k.mesh, 32);
+            });
           }
+          if (t->cleared == 1 && t->shovel.wait_for(std::chrono::seconds(0)) == std::future_status::ready) t->heaps = t->shovel.get(), t->cleared = 2;
+          if (t->cleared == 2 && room && (t->heaps.i.empty() || t->bank.send(t->heaps, t->sentBank, room))) t->heaps = Cooked(), t->cleared = 3;
           if (t->bank.n && gTime - t->swap > SWAP) R.statics.push_back(&t->bank);
         }
         if (gEnv.season == Env::WINTER && t->kind == TK_TOWN && Waters::here() && t->dist({-112, 0, 148}) <= 0) {  // made by a machine: also in a green winter

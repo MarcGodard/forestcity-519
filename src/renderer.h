@@ -1120,7 +1120,7 @@ void main(){
 #ifdef TOWN
     if(leafy&&bare<.5){
       float k=fract(own*7.31); vec3 fall=k<.30?vec3(.200,.135,.022):k<.56?vec3(.128,.116,.024):k<.76?vec3(.130,.070,.024):k<.88?vec3(.200,.088,.018):vec3(.150,.036,.016);
-      alb=mix(mix(vec3(.036,.074,.018),vec3(.058,.091,.021),old_),vec3(.105,.150,.034),.75*(1.-smoothstep(122.,165.,uYear.x)));
+      alb=mix(mix(vec3(.041,.069,.029),vec3(.064,.087,.035),old_),vec3(.105,.145,.042),.75*(1.-smoothstep(122.,165.,uYear.x)));
       if(fract(own*3.7)>.94&&uYear.x<136.) alb=mix(vec3(.62,.36,.42),vec3(.66,.62,.60),step(.5,t.g));      // crab apples and magnolias
       alb=mix(alb,fall,clamp(life.y*1.5-t.g*.5,0.,1.)); hue*=mix(.4,.8,life.y);
     }
@@ -1191,7 +1191,13 @@ void main(){
 
 #if defined(P_BASE)||defined(P_WALL)||defined(P_GROUND)||defined(P_RICH)
   bool dry_=(id==2||id==3)&&par>.97||(id==19||id==26||id==8)&&par>.15&&par<.25; if(dry_){ wet=vec3(0.); film=vec3(0.); }
-  if(!sheet&&uSeas.x>.01&&(vId>>26&1)!=0&&Ng.y>.40&&(rough>(id==7?.65:.56)||id==2||id==19)&&!dry_){      // snow (none on a street, pavement or track under a lid, see drape() in kit_town.inc): deep on lawns and roofs, trodden on pavements, ploughed off the roads. Smooth floors are indoors
+#if defined(P_BASE)&&defined(TOWN)
+  bool heap=id==0&&abs(par-.5)<.01;
+  if(heap){ vec2 p=vP.xz+vP.y*vec2(1.3,1.1); float a=ns(p*.35),b=ns(p*1.3+.3),c=texture(uNoise,p*1.9).b; alb*=(.62+.42*a+.34*b)*(.80+.40*c); alb=mix(alb,vec3(.075,.068,.060),smoothstep(.66,.80,b*.6+c*.5)*smoothstep(.55,.25,lum(vC.rgb))*.7); wrap=.30; rough=.86; if(hi) N=bump(N,b*.8+c*.25,.10*(1.-smoothstep(.02,.12,fg))); }      // ploughed snow, see Kit::townBanks: crumbs, and what the road gave it
+#else
+  const bool heap=false;
+#endif
+  if(!sheet&&!heap&&uSeas.x>.01&&(vId>>26&1)!=0&&Ng.y>.40&&(rough>(id==7?.65:.56)||id==2||id==19)&&!dry_){      // snow (none on a street, pavement or track under a lid, see drape() in kit_town.inc): deep on lawns and roofs, trodden on pavements, ploughed off the roads. Smooth floors are indoors
     vec2 p=vP.xz; float a=ns(p*.047),b=ns(p*.21+.3),c=texture(uNoise,p*1.1).b,n=a*.5+b*.35+c*.15,k,dirt=0.,lump=PACK?nsl(p*.9,max(log2(fg)+7.8,0.))*.6+nsl(p*2.3+.2,max(log2(fg)+9.2,0.))*.4:0.;
 #ifdef P_GROUND
     if(id==2||id==19){ float lot=smoothstep(.055,.064,lum(vC.rgb))*step(1.5,float(id==2?2:0)); k=mix(smoothstep(.64,.74,n)*.22,smoothstep(.46,.60,n)*.78,lot); dirt=.45; alb=mix(alb,vec3(.078,.084,.094)*(.70+.6*b),uSeas.x*(id==19&&par<.5?.35:.60)); film.x=max(film.x,uSeas.x*.55*smoothstep(.62,.36,a));       // salt, and here and there it is wet
@@ -2979,13 +2985,13 @@ struct Renderer : Targets {
           }
         }  // y runs up a crown, so its top is lit and its underside dark
       else if (k == 7) {  // clumps of maple leaves, spread like a fan
-        for (int c = 0; c < 18; c++) {
-          const float a = PI / 2 + (c * .618f - floorf(c * .618f) - .5f) * 2.3f, L = .12f + .70f * sqrtf((c + .5f) / 18), R0 = r.r(.095f, .14f), h = r.f();
+        for (int c = 0; c < 26; c++) {  // the bough is 3 m, a leaf of maple 10 to 13 cm
+          const float a = PI / 2 + (c * .618f - floorf(c * .618f) - .5f) * 2.3f, L = .12f + .72f * sqrtf((c + .5f) / 26), R0 = r.r(.070f, .125f), h = r.f(), own = r.r(-.13f, .13f);
           const float x = clampf(.5f + cosf(a) * L, .15f, .85f), y = clampf(.05f + sinf(a) * L, .14f, .85f);
-          for (int i = 0; i < 42; i++) {
-            const float b = r.r(0, TAU), d = R0 * sqrtf(r.f()) * (.8f + .2f * sinf(b * 3 + h * 9)), q = r.r(.026f, .038f), to = r.r(0, TAU), tone = sat(.64f + .30f * sinf(b) * d / R0 + r.r(-.14f, .14f)),
+          for (int i = 0; i < 92; i++) {
+            const float b = r.r(0, TAU), d = R0 * sqrtf(r.f()) * (.8f + .2f * sinf(b * 3 + h * 9)) * (i % 4 ? 1 : 1.55f), q = r.r(.0155f, .0225f), to = r.r(0, TAU), tone = sat(.62f + own + .28f * sinf(b) * d / R0 + r.r(-.26f, .26f)),
                         hue = lerp(h, r.f(), .4f);
-            for (int j : {-2, 2, -1, 1, 0}) one(x + cosf(b) * d, y + sinf(b) * d, to + j * .62f, q * (1 - .17f * abs(j)), q * .25f, tone, hue, (c + i / 42.f) / 18);
+            for (int j : {-2, 2, -1, 1, 0}) one(x + cosf(b) * d, y + sinf(b) * d, to + j * .62f, q * (1 - .17f * abs(j)), q * .25f, tone, hue, (c + i / 92.f) / 26);
           }
         }
       } else if (k == 9) {  // a bough of spruce: twigs to either side of a stem, needles on both
