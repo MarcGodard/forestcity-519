@@ -2281,6 +2281,7 @@ struct Renderer {
   enum { ICE = 128 };  // squares of 2 m to a side of the chart of where ice forms, see Snow::chart. It goes round and round
   vec4 ice;
   std::vector<uint8_t> iceMap = std::vector<uint8_t>(ICE * ICE * 4);
+  std::function<void(const mat4 &, vec3, float, float)> wetGlass;  // drops on the windows of cars, see windshield.h
   bool iceNew = false;
   GLuint iceTex = 0;
   void lamp(vec3 p) { bulbs.push_back(p); }  // the standard sodium street lamp; p: its bulb
@@ -3626,6 +3627,7 @@ struct Renderer {
       glBindVertexArray(emptyVao);
       glDrawArrays(GL_TRIANGLES, 0, 6 * 14000);
     }
+    if (wetGlass) tex(TU_A, GL_TEXTURE_2D, hdr.tex), wetGlass(from(VP), v.eye, fw, fh);
     stamp("glass, particles, rain");
     glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);

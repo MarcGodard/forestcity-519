@@ -787,6 +787,7 @@ enum CarLit {
 };                 // meshes that glow, drawn over the lamps while they are on
 struct CarModel {  // everything one kind of vehicle is made of, at one level of detail, in body axes
   Mesh body, part[VP_N], pane[VP_N], dpane[4], guts, lit[LT_N], livery[4];
+  Shield shield;
   vec3 pivot[VP_N];
   mat4 plate[2];
   int plateOn[2] = {-1, -1};
@@ -1518,22 +1519,9 @@ struct CarBuild {
       seesBack(*k.m.out, i0, c.z, h.z * .82f, c.y, h.y * .82f, .76f, .13f);
     });
   }
-  void wipers(float x, float len_, float y) {
-    if (!hi) return;
-    Pen k(&o.body);
-    k.m.st = rubber;
-    for (float z : {-.52f, .06f}) {
-      vec3 a = sh.screen(false, z / .80f, .01f), b = sh.screen(false, (z + len_ * .95f) / .80f, .10f);
-      a.x += .03f;
-      vec3 e = norm(cross(b - a, sh.screen(false, 0, .3f) - sh.screen(false, 0, .1f)));
-      if (e.x < 0) e = -e;
-      a += e * .016f;
-      b += e * .016f;
-      k.bar(a, b, .005f, .006f, e);
-      vec3 p{x + .05f, y, z + .05f};
-      k.bar(p, lerp(a, b, .5f) + e * .012f, .007f, .004f);
-      k.m.cyl(p - vec3{0, .02f, 0}, p + vec3{0, .008f, 0}, .014f, .012f, 8);
-    }
+  void wipers(bool level = false) {  // drawn by themselves, since they move: windshield.h
+    o.shield.set([&](float b, float h) { return sh.screen(false, b, h); });
+    o.shield.blades = 2, o.shield.level = level;
   }
   void seat(Mesh &d, vec3 hip, float w, Finish f, float rec = .30f, float hb = .33f, bool rest = true) {
     MB m(&d);
@@ -2148,7 +2136,7 @@ struct CarBuild {
       p.y -= .012f * sinf(a * PI);
       return p;
     });
-    wipers(sh.d.A[0].x + sh.d.bowF, .52f, sh.topY(xBase - .03f, 0) + .012f);
+    wipers();
   }
   void trunk(float xCorner, float xBase, float bow, float faceT, float faceY) {  // boot lid with its rear face
     const CarDef &c = sh.d;
@@ -3098,7 +3086,7 @@ struct CarBuild {
     });
     lipAndWell(o.body, false);
     glasshouse({{{0, .07f, 0}, {2, 1.56f, 1.56f}, 0}}, .84f, .90f, trim, trim, false);
-    wipers(3.6f, .62f, 1.52f);
+    wipers();
     {
       Pen k(&o.body);
       k.m.st = paint;
@@ -3400,7 +3388,7 @@ struct CarBuild {
       });
     }
   }
-  // White brow with its marker lights over the sign, the bar down the middle of the windscreen, two big wipers.
+  // White brow with its marker lights over the sign, the bar down the middle of the windscreen.
   void townBrow() {
     Pen k(&o.body);
     k.hy = 1;
@@ -3417,14 +3405,7 @@ struct CarBuild {
     }
     k.m.st = S(0x0b0c0d, M_PLAIN, .3f);
     k.grid({-.014f, .014f}, lin(.02f, .79f, 6), [&](float b, float h) { return sh.screen(false, b, h) + vec3{.006f, 0, 0}; });
-    k.m.st = S(0x141517, M_PLAIN, .5f);
-    for (float q_ : {-1.f, 1.f}) {
-      auto at = [&](float b, float h, float off) { return sh.screen(false, b * q_, h) + vec3{off, 0, 0}; };
-      k.m.cyl(at(.50f, .0f, .02f), at(.50f, .0f, .07f), .030f, .024f, 8);
-      k.m.cyl(at(.50f, .0f, .060f), at(.20f, .38f, .050f), .012f, .009f, 6);
-      k.m.cyl(at(.47f, .0f, .050f), at(.17f, .38f, .042f), .007f, .007f, 6);
-      k.m.cyl(at(.27f, .12f, .022f), at(.11f, .62f, .022f), .012f, .010f, 6);
-    }
+    wipers(true);
   }
   void townMirrors() {  // tall boxes hanging from the corners of the roof
     pair(o.part[VP_DOOR_FL], o.part[VP_DOOR_FR], [&](Pen &k) {
@@ -4325,6 +4306,8 @@ struct CarArt {
       sitter[2][CREW], crew;
   Lod bareLod[2];
   GpuMesh bareFar, bareMid;  // of a truck without its box
+  Shield shield[VK_N];
+  GpuMesh wipe[VK_N];  // wipers at rest
   Mesh shape[VK_N];  // mids: the middle version with glass and wheels baked in, one draw per car. sitter[0] holds a steering wheel, [1] rides along; crack,
                      // shard: windscreen, rear, left, right, then the four door windows
   vec3 pivot[VK_N][VP_N], mid[VK_N][VP_N],
@@ -4588,6 +4571,13 @@ struct CarArt {
         }
       }
       CarModel &m = q.m[0];
+      if (shield[k] = m.shield; shield[k].blades) {
+        shield[k].finish(gTown.on ? gFit[k] : vec3{1, 1, 1});
+        Mesh w;
+        MB b(&w);
+        shield[k].wipers(b, 0, [](vec3 p) { return p; });
+        wipe[k].upload(w);
+      }
       husk[k].body.upload(burnt(m.body));
       husk[k].wheel.upload(burnt(q.w[0][1]));
       if (!m.guts.i.empty()) husk[k].guts.upload(burnt(m.guts));

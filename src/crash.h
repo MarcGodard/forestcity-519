@@ -4952,6 +4952,25 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         if (l == 0 && (out || o.loose >> bit & 1)) R.inst(out ? &A.shard[k][i] : &A.crack[k][i], Y, {1, 1, 1, 0}, row);
       }
     }
+    if (l == 0 && char_ <= .85f && shelled(k)) {
+      const int motor = at == s.veh ? (int)Windshields::OWN : (int)(id >> 3 & 7);
+      const Shield &sc = A.shield[k];
+      if (sc.blades && !(gone >> VP_GLASS_F & 1)) {
+        if (Z < 26 && o.driver >= 0 && shields.moves(motor)) {
+          MB m(&shields.arms);
+          const vec3 far_ = o.p - shields.from;
+          sc.wipers(m, shields.motor[motor].up(), [&](vec3 p) { return far_ + qrot(o.q, dn ? p + latticeAt(sp, dn, p) : p); });
+        } else
+          R.inst(&A.wipe[k], X, {1, 1, 1, 0}, row);
+      }
+      if (Z < 14 && shields.any()) {
+        if (!((gone | o.loose) & PANES) && g.glass.n)
+          shields.list.push_back({&g.glass, X, row, motor, mine, &sc});
+        else
+          for (int i = 0; i < 8; i++)
+            if (const GpuMesh &pn = i < 4 ? g.pane[VP_GLASS_F + i] : g.dpane[i - 4]; pn.n && !((gone | o.loose) >> (i < 4 ? VP_GLASS_F + i : i & 1 ? VP_GLASS_RT : VP_GLASS_L) & 1)) shields.list.push_back({&pn, X, row, motor, mine, &sc});
+      }
+    }
     if (k == VK_HELI && char_ <= .85f) {
       R.inst(&A.air[0], X * mTrans(HELI_MAST) * mQuat(qaxis({0, 1, 0}, o.ex[3])));
       R.inst(&A.air[1], X * mTrans({-6.3f, 2.75f, .2f}) * mQuat(qaxis({0, 0, 1}, o.ex[3] * 2.3f)));
@@ -5042,6 +5061,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     }
   }
   R.thin = 0;
+  if (!shields.arms.i.empty()) shields.armsG.upload(shields.arms, true), R.inst(&shields.armsG, mTrans(shields.from));
   if (!crew.i.empty()) {
     carArt.crew.upload(crew, true);
     R.inst(&carArt.crew, I);
