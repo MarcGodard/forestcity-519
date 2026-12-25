@@ -273,6 +273,9 @@ struct Front {
         if (!title) rose();
         break;
       case 15:
+        if (!title) gear.wear(Gear::DECK, !gear.on(Gear::DECK));  // from his feet he takes it himself, see onBoard()
+        break;
+      case 16:
         report.tell = !report.tell, report.allow();
         break;
     }
@@ -285,7 +288,7 @@ struct Front {
     shopping.dress(shopping.outfit, shopping.hair);
   }
   static const char *rosy() { return gear.has(Gear::ROSE) ? "It is always July in here." : "Somebody you help may have a pair."; }
-  static const int OPT_N = 16;
+  static const int OPT_N = 17;
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *Y[] = {"SPRING", "SUMMER", "AUTUMN", "WINTER"}, *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
@@ -298,8 +301,9 @@ struct Front {
            : i == 6 ? std::string(Y[Env::seasonOf(dateNow())]) + ", " + Env::date(dateNow(), false)
            : i == 7 ? sim.on ? "REALISTIC" : "ARCADE"
            : i == 11 ? rims.shake ? "ON" : "OFF"
-           : i == 15 ? !report.able() ? "NOT IN THIS BUILD" : report.tell ? "ON" : "OFF"
+           : i == 16 ? !report.able() ? "NOT IN THIS BUILD" : report.tell ? "ON" : "OFF"
            : i == 13 ? Gps::on ? "ON" : "OFF"
+           : i == 15 ? title ? "IN THE GAME" : gear.on(Gear::DECK) ? "WITH YOU" : "PUT AWAY"
            : i == 14 ? title ? "IN THE GAME" : !gear.has(Gear::ROSE) ? "NOT YET" : gear.on(Gear::ROSE) ? "ON" : "OFF"
            : i == 12 ? rims.cur ? "SET IT UP" : rims.n ? "NEW: SET IT UP" : "NONE FOUND"
            : i == 10 ? !update.able() ? "NOT IN THIS BUILD" : update.ask ? "ON" : "OFF"
@@ -1150,8 +1154,8 @@ struct Front {
   }
   float optRow = 43;  // closer together where the plate is cut short by the picture
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates", "Vibration", "Steering wheel", "Turn by turn", "Rose-coloured glasses", "Send crash reports"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR, IC_ARROW, IC_SUN, IC_WRENCH};
+    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates", "Vibration", "Steering wheel", "Turn by turn", "Rose-coloured glasses", "Skateboard", "Send crash reports"};
+    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR, IC_ARROW, IC_SUN, IC_BOARD, IC_WRENCH};
     if (opt == 14) ink.text(FN_BODY, 16, x + w - 130, y + 33, C(0xffa8c0), rosy(), 1);
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
@@ -1347,6 +1351,7 @@ struct Front {
       gigs.draw(hud.help);
       stories.card(hud.help);
       riding.show(hud.help);
+      speedway.show(hud.help);
       friends.draw(hud.help);
       hud.take(20, ink.H - 206, 184, 206);
       Ink::Dim d(ink, (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA));
@@ -1458,7 +1463,7 @@ SaveData Saves::take() const {
   const Missions &M = missions;
   const Tally &q = front.tally;
   d.jobs = M.done;
-  d.cash = hero.cash;
+  d.cash = hero.cash + speedway.owed();
   d.weapon = hero.weapon;
   d.armor = hero.armor;
   d.guns = 0;
@@ -1472,6 +1477,7 @@ SaveData Saves::take() const {
   d.outfit = shopping.outfit, d.hair = shopping.hair, d.person = shopping.me;
   d.karma = karma.v, d.prayed = deeds.prayed, d.shiftDay = work.day, d.shifts = work.shifts, d.shiftLast = (double)work.last, d.deeds = karma.deeds, d.food = karma.box, d.owned = gear.owned, d.worn = gear.worn;
   d.gigStars = gigs.rating, d.gigRides = gigs.rides, d.gigDrops = gigs.drops, d.gigPaid = gigs.earned, d.busCoin = riding.coin;
+  d.oval = speedway.best, d.ovalDay = speedway.day, d.ovalRuns = speedway.starts, d.ovalWins = speedway.wins, d.ovalTop = speedway.top;
   std::copy(bank.has, bank.has + 2, d.bank), std::copy(bank.grown, bank.grown + 2, d.bankNew), std::copy(bank.week, bank.week + Bank::WEEK, d.bankWeek);
   d.bankEver = bank.ever, d.bankOwn = bank.own, d.bankReal = bank.real, d.bankRest = bank.rest, d.bankLuck = bank.luck, d.bankDays = bank.days;
   d.tales = stories.save();
@@ -1543,6 +1549,7 @@ void Saves::apply(const SaveData &d) {
   std::copy(d.bank, d.bank + 2, bank.has), std::copy(d.bankNew, d.bankNew + 2, bank.grown), std::copy(d.bankWeek, d.bankWeek + Bank::WEEK, bank.week);
   bank.ever = d.bankEver, bank.own = d.bankOwn, bank.real = d.bankReal, bank.rest = d.bankRest, bank.luck = d.bankLuck, bank.days = d.bankDays, bank.seen = false;
   gear.owned = d.owned, gear.worn = d.worn;
+  if (!gear.has(Gear::DECK)) gear.owned |= Gear::FIRST, gear.worn |= Gear::FIRST;  // from before it could be put away
   if (d.deeds > 0) gear.give(Gear::ROSE);  // from before there were any
   weather.jump = true;
   shopping.me = d.person;
@@ -1550,6 +1557,7 @@ void Saves::apply(const SaveData &d) {
   gigs.reset(d.gigStars, d.gigRides, d.gigDrops, d.gigPaid);
   riding.coin = d.busCoin;
   stories.load(d.tales);
+  speedway.best = d.oval, speedway.day = d.ovalDay, speedway.starts = d.ovalRuns, speedway.wins = d.ovalWins, speedway.top = d.ovalTop;
   M.pitched = d.asked;
   M.raced = (uint32_t)d.races;
   M.beaten = (uint32_t)d.spots;

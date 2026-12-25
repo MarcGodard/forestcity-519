@@ -72,9 +72,11 @@ def read(name, xy):
     """(x, z), headings in, headings out, only: each restriction that holds all day. A way that goes on past the junction could be meant either way: it has two."""
     d = f"{ROOT}/citydata/{name}"; ways = {}; lost = Counter()
     for f in os.listdir(d):
-        if f[:1].isdigit() and f.endswith(".json"):
+        if f.endswith(".json"):
             with open(f"{d}/{f}") as h: ways.update((q["id"], q) for q in json.load(h) if q["type"] == "way" and "highway" in q.get("tags", {}))
-    with open(d + "/turn/turn.json") as f: rel = json.load(f)
+    rel = []
+    for f in sorted(os.listdir(d + "/turn")):
+        with open(f"{d}/turn/{f}") as h: rel += json.load(h)
     with open(f"{ROOT}/tools/cities/{name}.json") as f: known = {q["id"] for q in json.load(f).get("turns_allowed", [])}
     o = []
     for r in rel:

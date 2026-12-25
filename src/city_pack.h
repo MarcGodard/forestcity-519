@@ -623,6 +623,12 @@ struct Town {
       for (size_t i = gx; i < gn; i++) (*g)[i] = (int16_t)((*g)[i] + (*g)[i - gx]);
     }
     level();
+    oval.on = false;
+    oval.read([&](const std::string &k) {
+      const size_t a = look.find("\n" + k + "="), b = a + k.size() + 2;
+      return a == std::string::npos ? std::string() : look.substr(b, look.find('\n', b) - b);
+    }, [&](float x, float z) { return grid(hill, x, z); });
+    for (size_t a; (a = look.find("\noval_")) != std::string::npos;) look.erase(a, look.find('\n', a + 1) - a);  // long, and say() goes through it all
     dug.assign(cuts.empty() ? 0 : gn, 0);
     for (size_t i = 0; i < cuts.size(); i++)
       for (vec2 q : cuts[i].p)
@@ -684,7 +690,8 @@ struct Town {
     if (slope) *slope = vec2{dx, dz} * (.01f / G);
     return (h + dx * s + dz * t) * .01f;
   }
-  float land(float x, float z, vec2 *slope = nullptr) const { return past(x, z) ? beyond(x, z, slope) : grid(hill, x, z, slope); }  // as if no street were dug into it
+  float land(float x, float z, vec2 *slope = nullptr) const { return past(x, z) ? beyond(x, z, slope) : oval.in(x, z) ? oval.grid(x, z, slope) : grid(hill, x, z, slope); }  // as if no street were dug into it
+  Oval oval;  // the speedway, see speedway.h
   std::vector<Underpass> cuts;
   std::vector<uint8_t> dug;  // by square of the grid: which of them, from 1
   const Underpass *cutAt(float x, float z) const {
@@ -734,7 +741,7 @@ struct Town {
   vec3 up(vec3 p, bool atop = false) const { return atop ? onLand(p) : vec3{p.x, p.y + lift(p), p.z}; }  // atop: of a road that goes over a cut, its heights are above the land
   // Normal as light should see it: no creases.
   vec3 shine(float x, float z) const {
-    const float e = 11;
+    const float e = oval.in(x, z) ? 3 : 11;
     return norm(vec3{land(x - e, z) - land(x + e, z), 2 * e, land(x, z - e) - land(x, z + e)});
   }
   static vec3 normal(vec2 slope) { return norm(vec3{-slope.x, 1, -slope.y}); }
