@@ -191,7 +191,7 @@ small sign on the side of an old building. Kipps Lane Fish & Chips (1050 Kipps L
 1972, not in our map data): add with its name. "Traffic though there isn't any" and "how close the
 country is": talk; the second is also a job, eggs or sweet corn from a farm stand to the market.
 
-Film references, proposed to the owner 2026-12-24, not yet chosen. Rule: rare, could happen in the real
+Film references, approved by the owner 2026-12-24 (the whole list), after 0.2. Rule: rare, could happen in the real
 London, never named or explained, never in the way of a task. Voice in the corn by a ball diamond at dusk;
 rusty tanker that will not stop following on a country road; clock downtown stuck at 10:04 in a thunderstorm;
 the same black cat twice; a stage lamp falls out of a clear sky (belongs with the edge of the map);
