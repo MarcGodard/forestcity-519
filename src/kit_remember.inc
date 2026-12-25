@@ -21,6 +21,7 @@
         {"coaches", -85, 352, 8, nullptr, {"I met my wife at this bus station. She was leaving.", "The big grey dog doesn't stop here anymore. Others do.", "Is this the line for Toronto?"}},
         {"slice", -56, -300, 8, nullptr, {"You eat it out of the paper, standing up. That's the rule.", "Two in the morning, this whole block smelled of pizza."}},
         {"jeans", -100, -702, 9, nullptr, {"Before they brewed beer in there it was all cowboy boots and dollar nights.", "I lost a shoe on that dance floor in '96."}},
+        {"fish", 1176, -4186, 16, nullptr, {"Same family since '72. Ask for extra crunchies.", "Friday night? You'll be in line behind half of Kipps Lane."}},
         {"cereal", 2990, -1130, 5, nullptr, {"They made breakfast for half the country in there, till 2014.", "Toasted corn on the west wind. That's how you knew it was Monday."}},
         {"pit", -5268, 3996, 9, "A ring of black stones. Somebody brought logs to sit on.", {}},
     };

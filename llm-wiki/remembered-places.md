@@ -45,6 +45,7 @@ from what a search engine told of them, 2026-12-25.
 | Bus station | Timetable on two feet | 101 York Street, coaches again after 2021 ([CBC](https://amp.cbc.ca/lite/story/1.6708047)) | The timetable; the towns on it |
 | Palace Theatre | Marquee and blade glow at night | 710 Dundas Street, opened March 11, 1929 ([Cinema Treasures](https://cinematreasures.org/theaters/885)) | How bright |
 | Stobie's | Stood already with its name; people nearby talk of it | 484 Richmond Street, "a small sign on the side of an older building" ([London Daily Photo](https://londondailyphoto1.blogspot.com/2021/08/stobies-popular-take-out-pizza-location.html)) | The front is a common one, no photograph seen |
+| Kipps Lane Fish & Chips | Unit in the plaza (after a bake) | 1050 Kipps Lane, same family since 1972 ([Eatdrink](https://eatdrink.ca/?p=6139)); the plaza off the aerial photograph | Which unit, colours of the sign |
 | Bush party | Ring of stones and logs in the old Byron gravel pit; Fridays and Saturdays in autumn, nine to two, when dry: a fire, a dozen grown-ups, three cars, music | That there were such parties: the owner | Everything else |
 
 Lines only, too little known or something else stands there today: Jim Bob Ray's
