@@ -231,6 +231,10 @@ static void fitCars() {
     p.half = u.half, p.cy = u.cy, p.wheelR = u.wheelR, p.wheelW = u.wheelW, p.axF = u.axF, p.axR = u.axR, p.track = u.track, p.seat = u.seat, p.door = u.door;
   }
   CUT[VK_POLICE].brake = .93f;
+  // Heavy ones, half laden. Full stop from 100 km/h in 60 to 70 m: 49 CFR 571.121 asks 94 m of a loaded truck from 97 km/h and 85 m of a bus. A city bus
+  // reaches 50 km/h in 12 to 15 s, a box truck in 6 to 8. FEEL::pull still doubles what stands here.
+  VEH[VK_BUS].power = 92, VEH[VK_BUS].brake = CUT[VK_BUS].brake = .52f;
+  VEH[VK_TRUCK].power = 100, VEH[VK_TRUCK].brake = CUT[VK_TRUCK].brake = .58f;
   // Weights, engines and grip of real cars of these sizes: 100 km/h after 8 to 9 s (police 7.5), 100 to 0 in 39 to 41 m, .80 to .88 g on a skid pad.
   static const struct {
     int kind;
