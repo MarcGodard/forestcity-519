@@ -846,6 +846,44 @@ struct World {
     for (auto &t : v) t.join();
   }
 
+  // What lies beyond FAR_R: the overview of the pack, 16 m to a point, with roofs and trees strewn over the gardens.
+  void farPicture() {
+    const int w = gTown.nx * 16, h = gTown.nz * 16, W2 = w * 2, H2 = h * 2;
+    std::vector<vec3> pal;
+    for (int k = 0; k < TC_N; k++) {
+      const Finish f = Kit::townGround((TownClass)k);
+      const vec3 c = f.mat == M_GRASS ? f.col * vec3{.60f, .60f, .52f} : f.col * .85f;  // as dark as the shader makes them near by
+      pal.push_back(k == TC_WOOD ? vec3{.022f, .038f, .012f} : k == TC_ROAD || k == TC_LOT ? vec3{.070f, .068f, .063f} : vec3{powf(c.x, 2.2f), powf(c.y, 2.2f), powf(c.z, 2.2f)});
+    }
+    std::vector<uint8_t> px((size_t)w * h * 4);
+    parallel(h, [&](int b) {
+      for (int a = 0; a < w; a++) {
+        vec3 c{0, 0, 0};
+        int road = 0, yard = 0, lot = 0, homes = 0;
+        for (int j = 0; j < 2; j++)
+          for (int i = 0; i < 2; i++) {
+            const int k = std::min<int>(gTown.over[(size_t)(b * 2 + j) * W2 + a * 2 + i], TC_N - 1);
+            c += pal[k] * .25f, road += k == TC_ROAD || k == TC_DECK, yard += k == TC_YARD, lot += k == TC_LOT;
+          }
+        for (int j = -4; j <= 5; j++)
+          for (int i = -4; i <= 5; i++) {
+            const int x = a * 2 + i, z = b * 2 + j, k = x < 0 || z < 0 || x >= W2 || z >= H2 ? TC_GRASS : gTown.over[(size_t)z * W2 + x];
+            homes += k == TC_YARD || k == TC_LOT || k == TC_WALK || k == TC_APRON;
+          }
+        const uint32_t s = (uint32_t)(a * 73856093 ^ b * 19349663) * 2654435761u;
+        const float q = (s >> 8 & 0xffff) / 65536.f, t = (s >> 24) / 255.f;
+        if (yard >= 2 || (homes > 30 && !road && !lot))
+          c = q < .26f ? lerp(vec3{.050f, .046f, .042f}, vec3{.115f, .102f, .092f}, t) : q < .78f ? vec3{.026f, .043f, .013f} * (.8f + .5f * t) : c * .75f;
+        else if (lot >= 2 && q < .3f)
+          c = vec3{.24f, .24f, .235f} * (.6f + .5f * t);
+        uint8_t *o = &px[((size_t)b * w + a) * 4];
+        o[0] = MB::b8(powf(c.x, 1 / 2.2f)), o[1] = MB::b8(powf(c.y, 1 / 2.2f)), o[2] = MB::b8(powf(c.z, 1 / 2.2f));
+        o[3] = (uint8_t)(255 * road / 4.f * sat(homes / 25.f));
+      }
+    });
+    R.farPicture(w, h, px, {gTown.x0, gTown.z0, 1 / (gTown.x1 - gTown.x0), 1 / (gTown.z1 - gTown.z0)});
+  }
+
   void init(const std::function<void(float)> &show) {  // show: told now and then how far it has come
     gCross.build();  // before anything is made of the rails
     gMap.build();
@@ -888,6 +926,7 @@ struct World {
           buildFar(*t, k);
           t->far.commit(cook(k.mesh, 512));
         }
+      farPicture();
       Kit k;
       k.townTowers(nullptr);
       if (!k.mesh.i.empty()) tile.back()->far.commit(cook(k.mesh, 512));

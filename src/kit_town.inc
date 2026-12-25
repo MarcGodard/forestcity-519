@@ -2353,7 +2353,7 @@
             const Finish f = townGround(gTown.rough(x + i * 8, z + j * 8));
             c += f.mat == M_GRASS ? f.col * vec3{.60f, .60f, .52f} : f.col;  // as dark as the shader makes a lawn near by
           }
-        m.st = S(c * (1 / 9.f), M_PLAIN, .95f);
+        m.st = S(c * (1 / 9.f), M_PLAIN, .95f, 0, .33f);  // .33: painted by World::farPicture
         sheet(x, z, x + C, z + C);
       }
     m.st = S(0x464b26, M_PLAIN, .95f);

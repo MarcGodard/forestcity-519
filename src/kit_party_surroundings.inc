@@ -384,7 +384,7 @@
       case PR_POLELAMP_MAIN: {
         const bool lit = isPoleLamp(k), main = k >= PR_POLE_MAIN;
         MB m = mb();
-        const Finish wood = S(k == PR_POLE_NEW || k == PR_POLELAMP_NEW ? 0xa6977c : 0x7c756b, M_PLAIN, .95f), pin = S(0x8c9094, M_STONE, .4f);
+        const Finish wood = S(k == PR_POLE_NEW || k == PR_POLELAMP_NEW ? 0x8f8570 : 0x7c756b, M_PLAIN, .95f), pin = S(0x8c9094, M_STONE, .4f);
         m.st = wood;
         m.cyl({0, 0, 0}, {0, PROPS[k].h, 0}, .17f, .11f, 8);
         if (main)
