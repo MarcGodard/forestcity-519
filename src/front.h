@@ -1346,6 +1346,7 @@ struct Front {
       gigs.draw(hud.help);
       stories.card(hud.help);
       riding.show(hud.help);
+      speedway.show(hud.help);
       friends.draw(hud.help);
       hud.take(20, ink.H - 206, 184, 206);
       Ink::Dim d(ink, (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA));
@@ -1457,7 +1458,7 @@ SaveData Saves::take() const {
   const Missions &M = missions;
   const Tally &q = front.tally;
   d.jobs = M.done;
-  d.cash = hero.cash;
+  d.cash = hero.cash + speedway.owed();
   d.weapon = hero.weapon;
   d.armor = hero.armor;
   d.guns = 0;
@@ -1471,6 +1472,7 @@ SaveData Saves::take() const {
   d.outfit = shopping.outfit, d.hair = shopping.hair, d.person = shopping.me;
   d.karma = karma.v, d.prayed = deeds.prayed, d.shiftDay = work.day, d.shifts = work.shifts, d.shiftLast = (double)work.last, d.deeds = karma.deeds, d.food = karma.box, d.owned = gear.owned, d.worn = gear.worn;
   d.gigStars = gigs.rating, d.gigRides = gigs.rides, d.gigDrops = gigs.drops, d.gigPaid = gigs.earned, d.busCoin = riding.coin;
+  d.oval = speedway.best, d.ovalDay = speedway.day, d.ovalRuns = speedway.starts, d.ovalWins = speedway.wins, d.ovalTop = speedway.top;
   std::copy(bank.has, bank.has + 2, d.bank), std::copy(bank.grown, bank.grown + 2, d.bankNew), std::copy(bank.week, bank.week + Bank::WEEK, d.bankWeek);
   d.bankEver = bank.ever, d.bankOwn = bank.own, d.bankReal = bank.real, d.bankRest = bank.rest, d.bankLuck = bank.luck, d.bankDays = bank.days;
   d.tales = stories.save();
@@ -1549,6 +1551,7 @@ void Saves::apply(const SaveData &d) {
   gigs.reset(d.gigStars, d.gigRides, d.gigDrops, d.gigPaid);
   riding.coin = d.busCoin;
   stories.load(d.tales);
+  speedway.best = d.oval, speedway.day = d.ovalDay, speedway.starts = d.ovalRuns, speedway.wins = d.ovalWins, speedway.top = d.ovalTop;
   M.pitched = d.asked;
   M.raced = (uint32_t)d.races;
   M.beaten = (uint32_t)d.spots;

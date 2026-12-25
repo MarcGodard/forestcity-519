@@ -2,6 +2,7 @@
 """Download OpenStreetMap data for a city into citydata/<name>/*.json (cached, resumable).
 
   tools/city_fetch.py london-on 42.82 -81.40 43.08 -81.10     south west north east
+  tools/city_fetch.py london-on 42.82 -81.45 43.08 -81.40 w   a strip beside what is there: its pieces begin with that letter, area.txt grows
 """
 import json, os, sys, time, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -46,14 +47,16 @@ def get(job):
 
 
 def main():
-    name, (s, w, n, e) = sys.argv[1], map(float, sys.argv[2:6])
+    name, (s, w, n, e) = sys.argv[1], map(float, sys.argv[2:6]); more = sys.argv[6] if len(sys.argv) > 6 else ""
     d = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "citydata", name)
     os.makedirs(d, exist_ok=True)
     ny, nx = max(1, round((n - s) / STEP)), max(1, round((e - w) / STEP / 1.35))
-    json.dump({"bbox": [s, w, n, e]}, open(d + "/area.txt", "w"))
-    jobs = [(f"{d}/{j}_{i}.json", (s + (n - s) * j / ny, w + (e - w) * i / nx, s + (n - s) * (j + 1) / ny, w + (e - w) * (i + 1) / nx), i + j * nx, Q)
+    all_ = [s, w, n, e]
+    if more: with_ = json.load(open(d + "/area.txt"))["bbox"]; all_ = [f(a, b) for f, a, b in zip((min, min, max, max), all_, with_)]
+    json.dump({"bbox": all_}, open(d + "/area.txt", "w"))
+    jobs = [(f"{d}/{more}{j}_{i}.json", (s + (n - s) * j / ny, w + (e - w) * i / nx, s + (n - s) * (j + 1) / ny, w + (e - w) * (i + 1) / nx), i + j * nx, Q)
             for j in range(ny) for i in range(nx)]
-    os.makedirs(d + "/turn", exist_ok=True); jobs.append((d + "/turn/turn.json", (s, w, n, e), 0, TURNS))
+    os.makedirs(d + "/turn", exist_ok=True); jobs.append((f"{d}/turn/{more}turn.json", (s, w, n, e), 0, TURNS))
     with ThreadPoolExecutor(3) as ex: ok = list(ex.map(get, jobs))
     print("done" if all(ok) else "INCOMPLETE: run again", sum(ok), "of", len(ok))
     sys.exit(not all(ok))
