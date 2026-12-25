@@ -1,5 +1,5 @@
 // Scripted playing for GRIDLOCK_SHOTS, included by window.inc. One line of the list is one take:
-//   play name w h hour x y z yaw seconds fps script...       (lines for the buses: buses.inc)
+//   play name w h hour x y z yaw seconds fps script...       (lines for the buses: buses.inc, for the speedway: speedway.inc)
 // name.mp4 goes through ffmpeg, any other name becomes name0000.ppm and on, "-" draws nothing and only logs. The game always runs at 60 Hz.
 //   folk seed n x z yaw step pose turn [hat hold kit sex]  from here on n people of the wardrobe stand in a row through x, z that looks along yaw, step metres apart (below 0: one behind the other),
 //   each turned by turn degrees more or less; pose 0 stands, 1 in mid stride, 2 sits, 3 runs, 4 cowers, 5 hands up, 6 lies; n 0: nobody. hat, hold, kit: see Look, Hold, KitBits; -1 as they come. sex 1: women, 0: men
@@ -124,9 +124,12 @@
 //   rig=bend  hangs a trailer behind the tractor he sits in, or with rig=bend,1 the last one put; rig=0,2: he sits in the nearest of traffic; rig=m,3: a passer-by m behind his trailer; rig=0,4: would those of traffic move over into him; rigs=1 counts tractors with trailers and tells how they stand (0: the sums only)
 //   slide=t  the sliding door of the minivan he sits in opens and closes, t: as in Vehicle::slid
 //   kinds  triangles of every kind of vehicle at each distance, and its size; how many of each stand and set out
+//   deck=k  the skateboard is put away (0) or taken along (1); deck=2 opens the options at its row
+//   story=m  job m of the story begins where he stands
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 #include "bench.inc"
 #include "buses.inc"
+#include "speedway.inc"
 struct Take {
   static inline int clean = 0;  // from the line "clean k": nothing written over the picture; k: so many times the points in either direction, averaged down
   static void picture(const View &v, float dt, int w, int h, float points, bool over = false, bool last = true) {  // last: false while the eye still gets used to the light, one point is enough for that
@@ -942,6 +945,11 @@ struct Take {
     } else if (c.what == "rose") {
       if (n[0] > 0) gear.give(Gear::ROSE);
       front.rose();
+    } else if (c.what == "deck") {
+      if (n[0] > 1) front.go(Front::OPTIONS), front.opt = 15, game.mode = Game::PAUSE;
+      else gear.wear(Gear::DECK, n[0] > 0);
+    } else if (c.what == "story") {
+      missions.begin((int)n[0], false);
     } else if (c.what == "suns") {
       Env e = gEnv;
       e.real = gTown.on;
@@ -1731,7 +1739,8 @@ struct Take {
       fprintf(stderr, "gpsread: %d ways, %.0f km, %d turns, %d into streets without a name, %d roundabouts, %d turning round, %d within 12 m of the last, %.1f ms each\n", ways, km, turns, none, round, back, close, (now() - t0) * 1000 / 200);
     } else if (c.what == "beside") {  // beside another player, n[0] m to his right and n[1] ahead, looking at him
       for (auto &q : net.guest) {
-        const vec3 g = q.second.here ? q.second.now.p : vec3{q.second.far.x, gTown.lift(q.second.far.x, q.second.far.z) + 1, q.second.far.z}, f = yawDir(q.second.now.yaw), p = g + vec3{-f.z, 0, f.x} * n[0] + f * n[1];
+        if (!q.second.here) continue;
+        const vec3 g = q.second.now.p, f = yawDir(q.second.now.yaw), p = g + vec3{-f.z, 0, f.x} * n[0] + f * n[1];
         ::W.stream(p, {0, 0, 0}, true);
         player.toFoot(Player::freeNear(onLand(p + vec3{0, 1, 0}), p.y + 2), atan2f(g.z - p.z, g.x - p.x));
         mcam.yaw = cam.yaw = hero.yaw;
@@ -2955,7 +2964,7 @@ struct Take {
             fprintf(stderr, "\n");
           }
           for (auto &q : net.guest)
-            fprintf(stderr, "  %d %s here %d dot %d at %.0f %.0f car %d mode %d at %.2f %.2f %.2f v %.1f late %.3f\n", q.first, q.second.name.c_str(), q.second.here, q.second.dot, q.second.far.x, q.second.far.z, q.second.car, q.second.now.mode, q.second.now.p.x, q.second.now.p.y, q.second.now.p.z, len(q.second.now.v), q.second.was.empty() ? 0 : net.clock - q.second.off - q.second.was.back().t);
+            fprintf(stderr, "  %d %s here %d car %d mode %d at %.2f %.2f %.2f v %.1f late %.3f\n", q.first, q.second.name.c_str(), q.second.here, q.second.car, q.second.now.mode, q.second.now.p.x, q.second.now.p.y, q.second.now.p.z, len(q.second.now.v), q.second.was.empty() ? 0 : net.clock - q.second.off - q.second.was.back().t);
           for (auto &q : net.junk)
             fprintf(stderr, "  wreck %d house %d mine %d gone %d car %d\n", q.first, q.second.house, q.second.mine, q.second.gone, q.second.car);
         } else if (c.what == "pace" || c.what == "smooth") {
@@ -3363,7 +3372,7 @@ struct Take {
     return true;
   }
   static bool line(const char *l) {
-    if (folk(l) || BusTake::line(l)) return true;
+    if (folk(l) || BusTake::line(l) || OvalTake::line(l)) return true;
     char name[300], rest[4000] = "";
     int w, h, fps;
     float hr, x, y, z, yaw, secs;
@@ -3383,3 +3392,7 @@ struct Take {
     return true;
   }
 };
+static void ovalShot(const View &v, const char *name, int w, int h) {
+  for (int i = 0; i < 12; i++) Take::picture(v, 1 / 60.f, w, h, 1, false, i == 11);
+  Take::save(name, w, h);
+}

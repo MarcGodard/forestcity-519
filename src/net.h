@@ -56,7 +56,7 @@ struct Unpacker {
 };
 
 struct Net {
-  static const int VERSION = 7;
+  static const int VERSION = 8;
   static constexpr float LATE = .13f;  // seconds others are shown behind the time: two of their pictures and a little
   enum Phase { OFF, CALLING, SIGNIN, LOBBY, JOINING, IN, CHECKING, NAMING } phase = OFF;  // CHECKING, NAMING: signing in without the browser, see account.h
   struct World {
@@ -104,9 +104,7 @@ struct Net {
     int car = -1;
     uint32_t gen = 0;
     Pose now;  // as shown at this tick
-    bool here = false, pal = false, hid = false;  // friends.h puts him on the map; or he is not to be on it
-    vec3 far{0, 0, 0};
-    bool dot = false;
+    bool here = false;
     std::string says;
     float sayT = 99;
   };
@@ -319,7 +317,7 @@ struct Net {
     for (auto &q : guest) q.second.sayT += dt;
     if (phase == CALLING && wire.state == Wire::UP && !greeted) greeted = true, greet();
     Wire::Msg m;
-    for (int k = 0; k < 400 && wire.next(m); k++) m.text ? hear(Js::read(m.s)) : m.s.empty() ? void() : m.s[0] == 2 ? near(m.s) : far(m.s);
+    for (int k = 0; k < 400 && wire.next(m); k++) m.text ? hear(Js::read(m.s)) : !m.s.empty() && m.s[0] == 2 ? near(m.s) : void();  // 3 was a dot for everybody on the map: only friends are on it, friends.h
     if (phase == CHECKING && !knows && clock - greetT > 5) {  // an older server passes over what it does not know, and waits 10 s for something it does
       note = "This server cannot sign you in from here yet, so do it once in the browser.";
       phase = CALLING;
@@ -509,7 +507,7 @@ struct Net {
       guest.erase(q);
     } else if (t == "gone") {  // still in this world, but where is his own affair
       const auto q = guest.find(m["id"].i(0, 65535));
-      if (q != guest.end()) drop(q->second), q->second.was.clear(), q->second.off = 1e9, q->second.here = q->second.dot = false;
+      if (q != guest.end()) drop(q->second), q->second.was.clear(), q->second.off = 1e9, q->second.here = false;
     } else if (t == "look") {
       const auto q = guest.find(m["id"].i(0, 65535));
       if (q != guest.end()) dress(q->second, m["look"]);
@@ -715,16 +713,6 @@ struct Net {
       if (o.was.size() > 40) o.was.pop_front();
     }
   }
-  void far(const std::string &s) {
-    if (s[0] != 3) return;
-    for (auto &q : guest) q.second.dot = false;
-    Unpacker r(s.data() + 1, s.size() - 1);
-    while (!r.bad && r.p < r.e) {
-      const int id = r.u16();
-      const float x = r.f32(4e4f), z = r.f32(4e4f);
-      if (const auto g = guest.find(id); !r.bad && g != guest.end()) g->second.far = {x, gTown.on ? gTown.lift(x, z) : 0, z}, g->second.dot = true;
-    }
-  }
   // How he stands at this moment, between two pictures of his, or a little ahead of the last one.
   static bool at(const std::deque<Pose> &w, double t, Pose &o) {
     if (w.empty()) return false;
@@ -830,8 +818,6 @@ struct Net {
 
   void step(float dt) {
     if (!on()) return;
-    for (auto &q : guest)
-      if (const Guest &g = q.second; (g.here || g.dot) && !g.pal && !g.hid) gDash.blip(g.here ? g.now.p : g.far, 0x5fd0ff, BI_DOT, g.here, keep(g.name));
     watch(dt);
   }
 

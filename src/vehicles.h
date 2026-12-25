@@ -31,12 +31,13 @@ enum VehKind {
   VK_MINIVAN,
   VK_SEMI,     // a tractor unit, and what hangs on it: two vehicles with a joint, see Garage::couple()
   VK_TRAILER,
+  VK_STOCK,  // of the speedway, see stock.h
   VK_N
 };
 static inline bool modern(int kind) { return kind >= VK_CROSS && kind <= VK_MINIVAN; }
 static inline bool newer(int kind) { return kind >= VK_CROSS && kind < VK_N; }
 static inline int elder(int kind) {  // what stands for it in an older game
-  static const int8_t e[] = {VK_SUV, VK_SUV, VK_SEDAN, VK_COMPACT, VK_SUV, VK_TRUCK, VK_TRUCK};
+  static const int8_t e[] = {VK_SUV, VK_SUV, VK_SEDAN, VK_COMPACT, VK_SUV, VK_TRUCK, VK_TRUCK, VK_MUSCLE};
   return newer(kind) ? e[kind - VK_CROSS] : kind;
 }
 static inline int younger(int kind, uint32_t mark) {  // and back: mark is 0 or 1 + its place among the new ones
@@ -46,7 +47,7 @@ static inline int younger(int kind, uint32_t mark) {  // and back: mark is 0 or 
 static inline uint32_t youthOf(int kind) { return newer(kind) ? kind - VK_CROSS + 1 : 0; }
 static inline bool flies(int kind) { return kind == VK_HELI || kind == VK_PLANE; }
 static inline float tankOf(int kind) {  // litres
-  static const float t[VK_N] = {70, 60, 42, 64, 75, 90, 95, 72, 100, 250, 300, 620, 540, 200, 17, 19, 7, 0, 414, 55, 98, 58, 48, 74, 900, 0};
+  static const float t[VK_N] = {70, 60, 42, 64, 75, 90, 95, 72, 100, 250, 300, 620, 540, 200, 17, 19, 7, 0, 414, 55, 98, 58, 48, 74, 900, 0, 83};
   return t[kind];
 }
 // An ambulance is a van in this one paint: the box, the writing and the siren come with it (CarArt::medic), and go when it is sprayed over.
@@ -202,7 +203,9 @@ static VehSpec VEH[VK_N] = {
     {"Homestead", VC_CAR, {2.58f, .79f, 1.0f}, .985f, .368f, .235f, 1.60f, -1.47f, .86f, 2060, 165, 53, .95f, .87f, .56f, .68f, 1, 7, {.55f, .76f, -.42f}, {.70f, 0, -1.6f}, 41000, .90f},
     // Together 30 t of 21.6 m. What rests on the coupling counts as weight of the tractor, the front wheels of the trailer are its legs, see driveCar().
     {"Longhaul", VC_CAR, {3.85f, 1.72f, 1.24f}, 2.22f, .50f, .28f, 2.55f, -2.35f, 1.03f, 14000, 300, 31, .80f, .72f, .66f, 1.0f, 0, 2, {.62f, 1.60f, -.56f}, {.95f, 0, -1.95f}, 140000},
-    {"Trailer", VC_CAR, {8.08f, 1.87f, 1.30f}, 2.22f, .50f, .28f, 5.0f, -5.20f, 1.03f, 16000, 100, 35, .80f, .72f, 0, 1.35f, 0, 0, {0, 2, 0}, {8.5f, 0, -1.9f}, 40000}};
+    {"Trailer", VC_CAR, {8.08f, 1.87f, 1.30f}, 2.22f, .50f, .28f, 5.0f, -5.20f, 1.03f, 16000, 100, 35, .80f, .72f, 0, 1.35f, 0, 0, {0, 2, 0}, {8.5f, 0, -1.9f}, 40000},
+    // Late model of a paved half mile: 1270 kg with driver, about 285 kW at the wheels (a crate engine of 6 l), 105 inches between the axles. See Drag and Feel in crash.h
+    {"Late Model", VC_CAR, {2.475f, .59f, .995f}, .685f, .343f, .255f, 1.42f, -1.25f, .84f, 1270, 285, 48, 1.66f, 1.12f, .42f, .36f, 0, 1, {-.26f, .42f, -.36f}, {.05f, 0, -1.6f}, 62000, .98f}};
 static const vec3 HITCH{-2.35f, 1.22f, 0}, KINGPIN{7.17f, 1.22f, 0};  // where the two meet, in body axes of tractor and trailer
 static const float TOW = KINGPIN.x + 5.20f;                            // from there to the middle of the trailer's axles
 
@@ -322,7 +325,7 @@ static vec3 latticeAt(const VehSpec &s, const vec3 *d, vec3 p) {  // displacemen
 // use this, so a bent axle looks and steers alike.
 static const float SUSP_REST = .42f;
 static float suspTravel(int kind) {
-  static const float t[VK_N] = {.25f, .23f, .20f, .13f, .20f, .29f, .27f, .20f, .27f, .29f, .30f, .20f, .10f, .16f, .13f, .13f, .11f, .06f, .32f, .23f, .27f, .22f, .20f, .23f, .26f, .24f};
+  static const float t[VK_N] = {.25f, .23f, .20f, .13f, .20f, .29f, .27f, .20f, .27f, .29f, .30f, .20f, .10f, .16f, .13f, .13f, .11f, .06f, .32f, .23f, .27f, .22f, .20f, .23f, .26f, .24f, .12f};
   return gFit[kind].x != 1 && kind == VK_SUV ? .24f : t[kind];  // a crossover is no truck
 }
 static vec3 wheelHub(int kind, int w, float susp, const vec3 *d) {
@@ -374,6 +377,7 @@ struct VehCtl {
 enum DriverKind { DR_NONE = -1, DR_PLAYER = 0, DR_CIVIL = 1, DR_COP = 2, DR_RACER = 3, DR_GANG = 4 };
 struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits them, and a driverless SIM car that has come to rest goes back to PARKED
   bool on = false;
+  float lee = 1;  // share of the air left for a race car behind another
   int kind = 0, id = 0;
   VehMode mode = VM_PARKED;
   uint32_t gen = 0;
@@ -1887,6 +1891,7 @@ struct CarBuild {
   bool bare = false;  // a truck with nothing on its frame, see CarArt::hauler
 
   static CarDef defOf(int k) {
+    if (k == VK_STOCK) return stockDef();
     if (modern(cutOf(k)) || k == VK_SEMI || k == VK_TRAILER || (gTown.on && k == VK_VAN)) return nowDef(k);
     CarDef d;
     const VehSpec &s = CUT[k];
@@ -2206,6 +2211,7 @@ struct CarBuild {
   }
 
 #include "car_shapes.inc"
+#include "car_stock.inc"
 
   // ---- shared assemblies ----
   void side4(const Edge &a, const Edge &b, const Edge &c, const Edge &d_, float xNose, float xTail, Finish rockerF) {  // wings, four doors, arches and sills
@@ -4201,6 +4207,9 @@ struct CarBuild {
       case VK_SEMI:
         semi();
         break;
+      case VK_STOCK:
+        stock();
+        break;
       default:
         bus();
     }
@@ -4503,7 +4512,7 @@ struct CarArt {
     GpuMesh body, guts, wheel, part[VP_N];
   } husk[VK_N];  // burnt out: bare, rusting metal and ash
   Lod lod[VK_N][2];
-  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, helmNow, gauge, tank[5], lav[2][5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], learner, plough[2], haul[2][3], crack[VK_N][8], shard[VK_N][8],
+  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, helmNow, gauge, tank[5], lav[2][5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], learner, stock[STOCKS], plough[2], haul[2][3], crack[VK_N][8], shard[VK_N][8],
       sitter[2][CREW], rider[3][RIDERS], crew;  // rider: people on a bus, near, middle and far
   Lod bareLod[2];
   GpuMesh bareFar, bareMid;  // of a truck without its box
@@ -4721,6 +4730,7 @@ struct CarArt {
   static constexpr float TANDEM = .66f;  // from the middle between two axles to each
   int wheels[VK_N] = {};  // wheels: how many designs a kind comes with
   static void wheelsFor(int k, std::vector<int> &w) {
+    if (k == VK_STOCK) return w.assign(1, WS_MUSCLE);
     if (k == VK_LAV || k == VK_SEMI || k == VK_TRAILER) return w.assign(1, WS_TRUCK);  // never drawn on the first: it brings its own
     if (modern(k)) {
       w = k == VK_PICKUP ? std::vector<int>{WS_SIX, WS_TWIN} : k == VK_HATCH ? std::vector<int>{WS_TWIN, WS_AERO} : std::vector<int>{WS_TWIN, WS_BLADE};
@@ -4904,6 +4914,12 @@ struct CarArt {
       gauge.upload(m);
       for (int i = 0; i < 3; i++) m.clear(), ambulance(m, i), medic[i].upload(m);
       m.clear(), roofSign(m, info[VK_HATCH].roofY), learner.upload(m);
+      {
+        const CarDef d = CarBuild::defOf(VK_STOCK);
+        CarModel o;
+        CarBuild b(VK_STOCK, 0, d, o);
+        for (int i = 0; i < STOCKS; i++) m.clear(), b.stockPrint(m, i), stock[i].upload(m);
+      }
       for (int i = 0; i < 2; i++) m.clear(), ploughGear(m, i), plough[i].upload(m);
       for (int i = 0; i < 6; i++) m.clear(), hauler(m, i / 3, i % 3), haul[i / 3][i % 3].upload(m);
       if (!first) stripped();
@@ -6288,6 +6304,7 @@ enum BlipIcon {
   BI_WORK,
   BI_GARAGE,
   BI_BANK,
+  BI_KNOWN,  // another player he has in his phone: his name stands beside the dot on the big map
   BI_N
 };
 struct Blip {
@@ -6339,7 +6356,11 @@ struct Dash {
   void talk(const std::string &who, const std::string &text, float dur = 0) {
     if (line.size() < 24) line.push_back({who, text, dur > 0 ? dur : 1.6f + text.size() * .055f});
   }  // subtitles, phone and pager
+  float ownT = -1;
+  bool owned() const { return ownT == gTime; }  // in this tick E is spoken for, and the words with it
+  void own(const std::string &t) { hint(t, .2f), ownT = gTime; }
   void hint(const std::string &t, float dur = 5) {
+    if (dur < .5f && owned()) return;
     tip = t;
     tipT = dur;
     tipNow = dur < .5f;

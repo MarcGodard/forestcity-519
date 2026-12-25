@@ -214,10 +214,10 @@ struct Buses {
     return n;
   }
   static bool street(int t) { return transit.way[transit.trip[t].way].item[0] >= 0; }  // begins at a kerb, where nobody can wait for long
-  static double begins(int t) {  // from then on it stands at its first stop
+  static double begins(int t) {  // from then on it stands at its first stop, not for long: others need the place
     const int b = transit.before[t], t0 = transit.trip[t].t0;
     if (b < 0 || street(t)) return std::max<double>(t0 - 125, b < 0 ? 0 : transit.end(b) + 60);
-    return std::max<double>(t0 - 1500, std::min<double>(t0, transit.end(b) + 90 + transit.lead[transit.trip[b].lead].len / 7));
+    return std::max<double>(t0 - 300, std::min<double>(t0, transit.end(b) + 90 + transit.lead[transit.trip[b].lead].len / 7));
   }
   void look(double now) {
     if (fabs(now - lookT) < (steady() ? 5 : 40)) return;
@@ -267,12 +267,12 @@ struct Buses {
     q.on = true, q.clock = now;
     float pre = 0;
     const double wait = transit.trip[t].t0 + date * (double)Transit::DAY - now;
-    if (!open && street(t) && wait > -60) add(q, from(t, 900), -1, 0), pre = q.len;
+    if (street(t) && wait > -60) add(q, from(t, 900), -1, 0), pre = q.len;
     add(q, transit.way[transit.trip[t].way], t, date);
     more(q);
     float m = pre + transit.metres(t, now - date * (double)Transit::DAY);
     if (m <= pre + transit.way[transit.trip[t].way].stop[0].m + .1f) m = q.stop[0].m;
-    if (pre > 0 && m == q.stop[0].m) {  // from as far as he may see one come from, if there is time
+    if (!open && pre > 0 && m == q.stop[0].m) {  // from as far as he may see one come from, if there is time
       const float to = std::max(5.f, m - 130 - (float)std::max(0., wait - 40) * 7);
       const vec3 c = hero.p;
       while (m > to) {
@@ -283,9 +283,10 @@ struct Buses {
       }
     }
     q.next = 0;
+    while (q.next + 1 < q.stop.size() && q.stop[q.next].m < m - 2) q.next++;
     const Agent *a = nullptr;
     for (float o : {0.f, -5.f, 5.f, -13.f, 13.f, -27.f}) {
-      if (m == q.stop[0].m && o > 0 && pre > 0) continue;
+      if (o > 0 && m + o > q.stop[q.next].m) continue;  // not past the stop it still has to serve: somebody may stand there for it
       const float at = clampf(m + o, 0, q.len);
       q.it = 0;
       while (q.it + 1 < q.item.size() && q.enter[q.it + 1] <= at) q.it++;
@@ -299,7 +300,7 @@ struct Buses {
       return q.on = false;
     }
     q.gen = a->gen, q.ag = (int)(a - traffic.ag.data());
-    while (q.next + 1 < q.stop.size() && q.stop[q.next].m < q.m - 2) q.next++;
+    if (float &v = traffic.ag[q.ag].v; true) v = std::min(v, sqrtf(2.2f * std::max(0.f, q.stop[q.next].m - q.m)));  // it can still stop there
     const float h = (float)(now / 3600 - 24 * floor(now / 86400));
     const float full = (h > 6.5f && h < 9.5f) || (h > 14 && h < 18.5f) ? .55f : h > 9 && h < 20 ? .35f : .14f;
     q.aboard = 0;
@@ -335,7 +336,7 @@ struct Buses {
     Run &q = run[k];
     const vec3 p = line(q, q.m), b = line(q, std::max(0.f, q.m - 5)), d = norm(flat(p - b) + vec3{1e-5f, 0, 0});
     const float D = len(flat(p - hero.p));
-    if (D < (open ? 13.f : 30.f) || (!open && D < Traffic::SIGHT && Traffic::seen(p, Traffic::SIGHT))) return nullptr;
+    if ((hero.veh < 0 ? Traffic::over(p - d * VEH[VK_BUS].axF, d) : D < 13) || (!open && D < Traffic::SIGHT && Traffic::seen(p, Traffic::SIGHT))) return nullptr;
     int s = -1;
     for (int i = 0; i < Traffic::AG; i++)
       if (const Agent &o = traffic.ag[i]; !o.on) s = s < 0 ? i : s;
@@ -381,8 +382,13 @@ struct Buses {
     for (size_t k = 0; k < run.size(); k++)
       if (run[k].on) drive(run[k], (int)k, now, dt);
     if (tick % 30 == 0) around(false);
-    if (tick % 1200 == 0)
+    if (tick % 1200 == 0) {
+      for (auto &c : cars.v)  // as long as there is the bus there is its sign
+        if (const auto i = c.on ? gBusLook.find(c.gen) : gBusLook.end(); i != gBusLook.end()) i->second.seen = gTime;
+      for (auto &a : traffic.ag)
+        if (const auto i = a.on ? gBusLook.find(a.gen) : gBusLook.end(); i != gBusLook.end()) i->second.seen = gTime;
       for (auto i = gBusLook.begin(); i != gBusLook.end();) i = i->second.seen < gTime - 90 || i->second.seen > gTime + 1 ? gBusLook.erase(i) : std::next(i);
+    }
   }
   // At which of its stops does it stop? Where somebody waits or wants out: hardly ever at all of them.
   bool wants(const Run &q, const Halt &h) const {
@@ -391,6 +397,11 @@ struct Buses {
     if (q.late > 90 && q.late < 1e4f) return h.time;
     const float o = (float)(q.clock / 3600 - 24 * floor(q.clock / 86400));
     return hash(h.trip * 131 + h.k, q.date) % 100 < (o > 6.5f && o < 19 ? 46u : 26u);
+  }
+  bool awaited(const Run &q) const {  // still to come to the pole he stands at: set anew by its timetable it would be past him
+    for (size_t i = q.next; waiting >= 0 && i < q.stop.size(); i++)
+      if (poleId(q.stop[i]) == waiting) return true;
+    return false;
   }
   void drive(Run &q, int k, double now, float dt) {
     Agent &a = traffic.ag[q.ag];
@@ -411,7 +422,7 @@ struct Buses {
       if (const double off = now - q.clock; fabs(off) < 1.5) q.clock = now;
       else if (fabs(off) < 150 || gEnv.live) q.clock += clampf((float)off, -.4f * dt, .4f * dt);
     const float D = len(flat(a.p - hero.p));
-    if (!q.keep && (D > GONE || (D > 60 && (tick + k) % 40 == 0 && ((steady() && fabsf(q.late) > 240) || q.late > 420 || a.wait > 60 || q.blocked > 60) && !Traffic::seen(a.p, Traffic::SIGHT)))) return leave(q, a);
+    if (!q.keep && (D > GONE || (D > 60 && (tick + k) % 40 == 0 && !Traffic::seen(a.p, Traffic::SIGHT) && (a.wait > 60 || q.blocked > 60 || (((steady() && fabsf(q.late) > 240) || q.late > 420) && !awaited(q)))))) return leave(q, a);
     if (a.st != Traffic::T_DRIVE && a.st != Traffic::T_YARD) return;
     if (a.st == Traffic::T_DRIVE && !gMap.lane[a.plan[0]].link) {
       const int h = halfOf(a.plan[0]);
@@ -426,7 +437,8 @@ struct Buses {
     if (const Halt *h = q.to()) {
       const Halt *p = q.next ? &q.stop[q.next - 1] : nullptr;
       const double t = !p || p->last ? h->arr : lerp((float)(p->dep - h->arr), 0, sat((m - p->m) / std::max(1.f, h->m - p->m))) + h->arr;
-      q.late = h->first ? 0 : (float)(q.clock - t);
+      const double by = q.clock - t;
+      q.late = h->first ? 0 : (float)(by > 0 ? std::max(0., by - (h->dep - h->arr)) : by);  // what it will wait there anyway is no delay
     }
     if (q.next < q.stop.size() && !q.here && m > q.stop[q.next].m + 3 && a.halt != Traffic::H_BUS) pass(q);
     if (q.next >= q.stop.size()) {
@@ -434,7 +446,7 @@ struct Buses {
       return;
     }
     Halt &h = q.stop[q.next];
-    if (q.serve && !q.here && a.v < .05f && h.m - m > 1 && h.m - m < 36 && (a.st == Traffic::T_YARD ? q.blocked > 3 : a.halt == Traffic::H_BUS && a.haltLane == a.plan[0] && q.still > 5 && a.foe >= 0 && a.foe < Traffic::AG && traffic.ag[a.foe].bus >= 0 && traffic.ag[a.foe].halt == Traffic::H_BUS)) {
+    if (q.serve && !q.here && a.v < .05f && h.m - m > 1 && h.m - m < (a.st == Traffic::T_YARD ? 55 : 36) && (a.st == Traffic::T_YARD ? q.blocked > 3 : a.halt == Traffic::H_BUS && a.haltLane == a.plan[0] && q.still > 5 && a.foe >= 0 && a.foe < Traffic::AG && traffic.ag[a.foe].bus >= 0 && traffic.ag[a.foe].halt == Traffic::H_BUS)) {
       h.m = m, a.haltS = a.s;  // another bus stands at the pole: the door opens behind it
     }
     if (!q.asked && h.m - m < 95) q.asked = true, q.serve = wants(q, h);
@@ -444,7 +456,7 @@ struct Buses {
     if (stands && !q.here) {
       q.here = true, q.going = false, q.dwell = 0;
       const uint32_t x = hash(h.trip * 7 + 3, h.k);
-      q.need = 3.2f + (x % 5) * 1.1f;
+      q.need = poleId(h) == waiting ? 14 : 3.2f + (x % 5) * 1.1f;  // he may have to walk a bus's length to it, or all of a terminal
       if (a.car >= 0) noiseAt(SX_AIRBRAKE, a.p, .4f), noiseAt(SX_DOOR, a.p, .6f);
     }
     if (q.here) {
@@ -760,7 +772,9 @@ static float busHold(const Traffic::Agent &a) {
   return q.clear || q.it + 1 >= q.item.size() || q.item[q.it + 1] >= 0 ? 99 : q.enter[q.it + 1] - q.m - 1;
 }
 static void busBack(Traffic::Agent &a) {
-  if (Buses::Run &q = buses.run[a.bus]; !buses.find(q, a)) buses.astray(q, a);
+  Buses::Run &q = buses.run[a.bus];
+  q.here = q.going = false, q.open = 0;
+  if (!buses.find(q, a)) buses.astray(q, a);
 }
 static bool busCreeps(const Traffic::Agent &a) { return buses.run[a.bus].creep > 0; }
 static void busStep(float dt) { buses.step(dt); }
