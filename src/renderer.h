@@ -1044,7 +1044,7 @@ void main(){
   vec3 H=normalize(V+uSun); float a=max(rough*rough,.012),nh=max(dot(N,H),0.),vh=clamp(dot(V,H),0.,1.),nv=clamp(dot(N,V),.03,1.); float dd=nh*nh*(a*a-1.)+1.; float D=a*a/(PI*dd*dd); float k=(rough+1.)*(rough+1.)/8.; float nl=max(ndl,0.); float G=1./((nv*(1.-k)+k)*(nl*(1.-k)+k)); vec3 F=F0+(1.-F0)*pow(1.-vh,5.);
   vec3 c=dcol*(uSunCol*dif+amb+ld)+uSunCol*F*min(D*G*.25,16.)*nl*sn+ls*mix(vec3(1.),alb*14.,metal);
   vec3 R=reflect(-V,N); vec3 Fe=F0+(max(vec3(1.-rough),F0)-F0)*pow(1.-nv,5.);
-  float shine=PACK&&Ng.y>.6&&metal<.3?1.-smoothstep(.45,.6,rough):rough<.86||metal>.3?1.:0.;      // what lies flat and dry out of doors shows no sky: tar lines, oil and gutters glinted like ice
+  float shine=id==12?(PACK?0.:1.):PACK&&Ng.y>.6&&metal<.3?1.-smoothstep(.45,.6,rough):rough<.86||metal>.3?1.:0.;      // what lies flat and dry out of doors shows no sky: tar lines, oil and gutters glinted like ice
 #ifdef P_GROUND
   if(film.x>0.&&Ng.y>.6){ mw=(.04+.96*pow(1.-clamp(dot(normalize(mix(N,vec3(0,1,0),film.y)),V),0.,1.),mix(3.6,5.,film.y)))*mix(film.x*.95,1.,film.y)*(1.-wet.y); c*=1.-.35*film.y*film.z; }      // the reflection itself is added by the screen-space pass. Dry ground mirrors nothing, by day or night: it reads as rain or ice
   if(!hi||mw==0.||film.x<=0.)
