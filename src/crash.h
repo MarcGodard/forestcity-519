@@ -5170,7 +5170,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         for (int q = 0; q < 30; q++) {
           if (!(bl->seats >> q & 1)) continue;
           const vec3 p = riderAt(q);
-          if (len(o.p + qrot(o.q, p + vec3{0, .5f, 0}) - vw.eye) > .45f) R.inst(&A.sitter[1][(id + q * 5) % (CarArt::CREW - 1)], in(p));
+          if (const float d = len(o.p + qrot(o.q, p + vec3{0, .5f, 0}) - vw.eye); d > .45f) R.inst(&A.rider[d < 3.5f ? 0 : d < 10 ? 1 : 2][(id + q * 5) % CarArt::RIDERS], in(p));
         }
       else if (k == VK_BUS)
         for (int q = 0; q < 14; q++)

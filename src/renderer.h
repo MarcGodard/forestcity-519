@@ -747,7 +747,7 @@ void checks(vec2 p,int s,float w,inout vec3 alb){      // woven in or printed: 1
 void garment(vec2 uv,int g,float u,float w,inout vec3 alb,inout float rough,out float h){
   int k=g&15,s=g>>4; h=0.; float C=u>.03?uv.x/u:.9,v=uv.y-1.,dark=0.,L=lum(vC.rgb); vec3 thread=L<.05?alb*1.7+.012:alb*.55;
   if(k==0){                                        // round the head: 1 the layers of a turban, which meet over the brow, 2 the folds of a scarf
-    float x=abs(fract(uv.x/.8+.5)-.5)*.8; if(s==1){ float c=(uv.y+x*.62)/.040,t=fract(c),q=1.-smoothstep(.004,.012,w),e=smoothstep(0.,.75,t)*smoothstep(1.,.80,t); h=e*.0030*q; alb*=1.-.40*q*(1.-e); } else { float c=uv.y*52.+7.*ns(uv*1.3)+3.*sin(uv.x*9.),q=1.-smoothstep(.005,.014,w); h=.0016*sin(c)*q; alb*=1.-.13*q*(.5-.5*sin(c)); }
+    float x=abs(fract(uv.x/.8+.5)-.5)*.8; if(s==1){ float c=(uv.y+.17*(1.-exp(-x/.115))+.012*ns(uv*.9))/.026,t=fract(c),q=1.-smoothstep(.003,.009,w),e=smoothstep(0.,.75,t)*smoothstep(1.,.80,t); h=e*.0030*q; alb*=1.-.40*q*(1.-e); } else { float c=uv.y*40.+6.*nsl(uv*.8,2.)+2.*sin(uv.x*8.),q=1.-smoothstep(.005,.014,w); h=.0013*sin(c)*q; alb*=1.-.08*q*(.5-.5*sin(c)); }
     return; }
   if(k<9){                                         // the trunk
     float x=(u-.25)*C*1.18,bx=(u-.75)*C*1.18,ax=abs(x),side=min(abs(u-.5),min(u,1.-u))*C; bool fr=u<.5;
