@@ -2267,9 +2267,9 @@ struct Take {
           for (auto &q : cars.v)
             if (q.on && q.driver > DR_PLAYER) near_ = std::min(near_, len(flat(q.p - hero.p)));
           if (k++ % 30 == 0) {
-            fprintf(stderr, "feel %s t %.1f at %.2f %.2f v %.2f breath %.3f hp %.2f cash %ld ice %.2f temp %.1f radio %d on %d fov %.2f car %.1f load %d of %d says %s\n", name, t, hero.p.x, hero.p.z, len(flat(hero.v)), hero.stamina, hero.hp, (long)hero.cash, Snow::ice(hero.p.x, hero.p.z, hero.p.y), gEnv.temp, (int)snd.station, (int)snd.pocket, mcam.fov, near_, gear.load(), gear.room(), gDash.tip.c_str());
+            fprintf(stderr, "feel %s t %.1f at %.2f %.2f v %.2f breath %.3f hp %.2f cash %ld ice %.2f temp %.1f radio %d on %d fov %.2f car %.1f load %d of %d says %s\n", name.c_str(), t, hero.p.x, hero.p.z, len(flat(hero.v)), hero.stamina, hero.hp, (long)hero.cash, Snow::ice(hero.p.x, hero.p.z, hero.p.y), gEnv.temp, (int)snd.station, (int)snd.pocket, mcam.fov, near_, gear.load(), gear.room(), gDash.tip.c_str());
             near_ = 999;
-            fprintf(stderr, "feel %s has %llx worn %llx with %llx cards %llx sip %d hand %d arms %d%d%d %d %d home %d%d%d %d %d\n", name, (unsigned long long)gear.owned, (unsigned long long)gear.worn, (unsigned long long)gear.with, (unsigned long long)cards.have, thingsPage.sip, hero.weapon, hero.has[1], hero.has[2], hero.has[3], hero.ammo[2], hero.ammo[3], gear.armHome[1], gear.armHome[2], gear.armHome[3], gear.shotsHome[2], gear.shotsHome[3]);
+            fprintf(stderr, "feel %s has %llx worn %llx with %llx cards %llx sip %d hand %d arms %d%d%d %d %d home %d%d%d %d %d\n", name.c_str(), (unsigned long long)gear.owned, (unsigned long long)gear.worn, (unsigned long long)gear.with, (unsigned long long)cards.have, thingsPage.sip, hero.weapon, hero.has[1], hero.has[2], hero.has[3], hero.ammo[2], hero.ammo[3], gear.armHome[1], gear.armHome[2], gear.armHome[3], gear.shotsHome[2], gear.shotsHome[3]);
           }
         } else if (c.what == "ace") {  // a good hand at the stalls of the fair
           if (fair.game >= 0 && fair.fly < 0 && fair.puck == 0 && fair.puckV == 0 && fair.shots > 0 && fair.over <= 0 && fair.gt > .5f) {
@@ -2281,7 +2281,7 @@ struct Take {
             if (fair.game != Kit::FS_STRIKER) fair.aimX = q.x, fair.aimY = q.y;
             const vec2 h = fair.sway();
             if (fair.game == Kit::FS_STRIKER ? fair.power() > .97f : q.y > 0 && fabsf(h.x - q.x) < .05f && fabsf(h.y - q.y) < .06f) fair.shoot();
-            if (fair.shots == 0) fprintf(stderr, "ace %s: game %d, cash %ld, hits %d bells %d\n", name, fair.game, (long)hero.cash, fair.hits, fair.best);
+            if (fair.shots == 0) fprintf(stderr, "ace %s: game %d, cash %ld, hits %d bells %d\n", name.c_str(), fair.game, (long)hero.cash, fair.hits, fair.best);
           }
         } else if (c.what == "rail") {
           static int k = 0;
