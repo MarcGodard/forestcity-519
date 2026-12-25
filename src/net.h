@@ -731,6 +731,7 @@ struct Net {
       const vec3 m = o.inside ? o.carV * d : o.v * d;
       o.p += m, o.boardP += m;
       if (o.inside) o.carP += m;
+      else if (lineOf(o) >= 0) o.carP += o.carV * d;  // on a bus
       for (auto &j : o.sk.j) j += m;
       return true;
     }

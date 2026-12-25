@@ -1503,23 +1503,68 @@ struct TownStop {
   int id = 0;  // its place in townStops()
   int of = -1;  // the stop of the timetable; its road is -1 on a plaza or campus, where the pack has only asphalt
 };
+// Where the bus of a way stops m metres from its start: the edge of the street it is on there, clear of the corners, or beside its line on a plaza.
+static TownStop poleFor(const Transit::Way &w, float m) {
+  size_t j = 0;
+  while (j + 1 < w.item.size() && w.enter[j + 1] <= m) j++;
+  TownStop t{{}, {}, {}, -1, false};
+  if (w.item[j] < 0) {
+    const vec2 a = transit.place(w, m), b = transit.place(w, std::max(0.f, m - 4)), c = transit.place(w, std::min(w.len, m + 4)), e = norm(c - b + vec2{1e-5f, 0});
+    t.d = {e.x, 0, e.y}, t.n = vec3{e.y, 0, -e.x}, t.p = vec3{a.x, 0, a.y} - t.n * 3.9f;
+    return t;
+  }
+  const bool against = w.item[j] & 1;
+  t.road = w.item[j] >> 1;
+  const TownRoad &r = gTown.road[t.road];
+  const float L = transit.roadLen(t.road);
+  float lo = (against ? gMap.node[r.n1].rx : gMap.node[r.n0].rx) + 9, hi = L - (against ? gMap.node[r.n0].rx : gMap.node[r.n1].rx) - 12.6f;  // along the way of the bus, whose nose stays behind the line
+  if (hi < lo) lo = hi = L * .5f;
+  float s = clampf(m - w.base[j], lo, hi);
+  if (against) s = L - s;
+  for (size_t i = 1; i < r.p.size(); i++) {
+    const vec3 e = flat(r.p[i] - r.p[i - 1]);
+    const float l = std::max(.01f, len(e));
+    if (s > l && i + 1 < r.p.size()) {
+      s -= l;
+      continue;
+    }
+    const vec3 d = e / l * (against ? -1.f : 1.f), out{-d.z, 0, d.x};
+    t.p = flat(r.p[i - 1]) + e / l * std::min(s, l) + out * r.hw, t.n = out * -1.f, t.d = d;
+    break;
+  }
+  return t;
+}
+// The poles of the timetable, one for all ways that stop within 22 m, the commonest way first; most stops have one.
+static std::vector<TownStop> poles() {
+  std::vector<TownStop> o;
+  std::vector<std::vector<int>> has(transit.stop.size());
+  std::vector<int> by(transit.way.size());
+  for (size_t i = 0; i < by.size(); i++) by[i] = (int)i;
+  std::stable_sort(by.begin(), by.end(), [](int a, int b) { return transit.way[a].trip.size() > transit.way[b].trip.size(); });
+  for (int k : by)
+    for (auto &e : transit.way[k].stop) {
+      e.pole = -1;
+      if (e.skip) continue;
+      TownStop t = poleFor(transit.way[k], e.m);
+      t.of = e.stop;
+      for (int q : has[e.stop])
+        if (e.pole < 0 && len(flat(o[q].p - t.p)) < 22 && dot(o[q].d, t.d) > .3f) e.pole = q;
+      if (e.pole >= 0) continue;
+      int kind = 9;  // a shelter where the map has one
+      for (auto &q : gTown.poi)
+        if (q.kind > 6 && q.kind < 10 && len(q.p - transit.stop[e.stop].p) < 22) kind = std::min(kind, q.kind == 8 ? 7 : 8);
+      t.shelter = t.road >= 0 && (kind == 7 || (kind == 8 && gTown.road[t.road].rank < 5 && o.size() % 4 == 0));
+      t.p.y = CURB + gTown.lift(t.p);
+      e.pole = t.id = (int)o.size(), has[e.stop].push_back(t.id), o.push_back(t);
+    }
+  return o;
+}
 static const std::vector<TownStop> &townStops() {
   static const std::vector<TownStop> all = [] {
     std::vector<TownStop> o;
-    std::vector<Town::Place> all = gTown.poi;
-    if (transit.on) {  // the real ones, with a shelter where the map has one
-      all.clear();
-      for (auto &s : transit.stop) {
-        int kind = 9;
-        for (auto &q : gTown.poi)
-          if (q.kind > 6 && q.kind < 10 && len(q.p - s.p) < 22) kind = std::min(kind, q.kind == 8 ? 7 : 8);
-        all.push_back({kind == 7 ? 8 : kind == 8 ? 7 : 9, 0, s.p});
-      }
-    }
-    for (auto &q : all) {
+    if (transit.on) return poles();
+    for (auto &q : gTown.poi) {
       if (q.kind < 7 || q.kind > 9) continue;
-      const int of = transit.on ? (int)(&q - all.data()) : -1;
-      const vec3 heads = of < 0 ? vec3{} : yawDir(transit.stop[of].yaw);
       float best = 24;
       TownStop t{{}, {}, {}, -1, false};
       for (int id : gTown.roadsIn[(size_t)gTown.iz(q.p.y) * gTown.nx + gTown.ix(q.p.x)]) {
@@ -1536,43 +1581,38 @@ static const std::vector<TownStop> &townStops() {
           float s = at + s0;
           at += l;
           if (off - r.hw >= best || hi < lo) continue;
-          float side = dot(w, vec3{-d.z, 0, d.x}) >= 0 ? 1.f : -1.f;
-          if (of >= 0) {
-            if (fabsf(dot(heads, d)) < .8f || len(flat(r.p[i - 1]) + d * s0 - vec3{transit.stop[of].at.x, 0, transit.stop[of].at.y}) > 20) continue;  // on the street the bus takes, on the side it goes by
-            side = r.back && r.fwd ? sgn(dot(heads, d)) : dot(heads, d) > 0 ? 1.f : -1.f;
-          }
           best = off - r.hw;
+          const float side = dot(w, vec3{-d.z, 0, d.x}) >= 0 ? 1.f : -1.f;
           s = clampf(s, std::max(lo, at - l), std::max(std::min(hi, at), std::max(lo, at - l)));  // clear of the corner, on this stretch
           const vec3 out = vec3{-d.z, 0, d.x} * side;
           t = {flat(r.p[i - 1]) + d * (s - at + l) + out * r.hw, out * -1.f, d * side, id, q.kind == 8 || (q.kind == 7 && r.rank < 5 && o.size() % 4 == 0)};
         }
       }
-      t.of = of;
-      if (t.road < 0) {
-        if (of < 0) continue;
-        t.d = heads, t.n = vec3{heads.z, 0, -heads.x};
-        t.p = vec3{transit.stop[of].at.x, 0, transit.stop[of].at.y} - t.n * 3.4f;
-        t.shelter = false;
-      }
+      if (t.road < 0) continue;
       t.p.y = CURB + gTown.lift(t.p);
       bool twice = false;
       for (size_t i = o.size(); i-- > 0 && !twice;) twice = len(o[i].p - t.p) < 14 && dot(o[i].d, t.d) > .5f;
-      if (!twice || of >= 0) o.push_back(t);
+      if (!twice) o.push_back(t);
     }
     for (size_t i = 0; i < o.size(); i++) o[i].id = (int)i;
     return o;
   }();
   return all;
 }
-static const TownStop *stopOf(int of) {  // the pole of a stop of the timetable
-  static const std::vector<int> at = [] {
-    std::vector<int> o(transit.stop.size(), -1);
+static const TownStop *stopOf(int of, vec3 near = {0, 0, 0}) {  // the pole of a stop of the timetable, of several the one nearest to there
+  static const std::vector<std::vector<int>> at = [] {
+    std::vector<std::vector<int>> o(transit.stop.size());
     for (auto &q : townStops())
-      if (q.of >= 0) o[q.of] = q.id;
+      if (q.of >= 0) o[q.of].push_back(q.id);
     return o;
   }();
-  return of >= 0 && at[of] >= 0 ? &townStops()[at[of]] : nullptr;
+  const TownStop *b = nullptr;
+  if (of >= 0)
+    for (int i : at[of])
+      if (const TownStop &q = townStops()[i]; !b || (near.x != 0 && len(flat(q.p - near)) < len(flat(b->p - near)))) b = &q;
+  return b;
 }
+static const TownStop *poleOf(const Transit::Way &w, int k) { return townStops().empty() || w.stop[k].pole < 0 ? nullptr : &townStops()[w.stop[k].pole]; }  // of this way there
 // City packs: the pavement nearest to a place, or the grass where there is none. yaw: looking away from the road.
 static vec3 pavement(vec3 p, float *yaw = nullptr) {
   p.x = clampf(p.x, MAP_X0 + 60, MAP_X1 - 60);

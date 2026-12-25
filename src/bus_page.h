@@ -30,6 +30,8 @@ struct BusPage {
   Plan go;
   size_t step = 0;
   bool follows = false;
+  float nearest = 1e9f;  // how near he has been to where this leg begins or ends
+  int at_ = -1;
   float replanT = 0;
 
   // ---- how to get there ----
@@ -143,6 +145,12 @@ struct BusPage {
           l.push_back({false, -1, s, -1, 0, 0, 0, std::max(now, first - foot - 60), first, from, transit.stop[s].p});
           p.leg.assign(l.rbegin(), l.rend());
           p.dep = p.leg[0].dep;
+          for (size_t i = 0; i < p.leg.size(); i++)  // to the very pole
+            if (const Leg &e = p.leg[i]; e.ride) {
+              const auto &w = transit.way[transit.trip[e.trip].way];
+              if (const TownStop *b = poleOf(w, e.a)) p.leg[i].p = {b->p.x, b->p.z}, i ? void(p.leg[i - 1].q = p.leg[i].p) : void();
+              if (const TownStop *b = poleOf(w, e.b)) p.leg[i].q = {b->p.x, b->p.z}, i + 1 < p.leg.size() ? void(p.leg[i + 1].p = p.leg[i].q) : void();
+            }
           out.push_back(p);
         }
       }
@@ -168,7 +176,7 @@ struct BusPage {
 
   // ---- following it ----
   void take(const Plan &p) {
-    go = p, step = 0, follows = true;
+    go = p, step = 0, follows = true, at_ = -1;
     gDash.say("YOUR TRIP", "There at " + Transit::clock(p.arr), 0x7af08a, 3);
   }
   void stopIt() {
@@ -182,6 +190,12 @@ struct BusPage {
     const Leg &l = go.leg[step];
     const double now = Transit::now();
     replanT -= dt;
+    if (!riding.on) {  // forgotten: the clock is not to go at life's pace for it for ever
+      const float d = len(vec2{hero.p.x, hero.p.z} - (l.ride ? l.p : l.q));
+      if (at_ != (int)step) at_ = (int)step, nearest = d;
+      nearest = std::min(nearest, d);
+      if (d > nearest + 160) return gDash.hint("You have left your bus trip", 4), stopIt();
+    }
     if (l.ride) {
       if (riding.on) {
         const Buses::Run *q = riding.bus();
@@ -206,6 +220,7 @@ struct BusPage {
   }
   void again() {  // missed: from here, now
     if (replanT > 0) return;
+    at_ = -1;
     replanT = 6;
     auto p = find({hero.p.x, hero.p.z}, goal, Transit::now());
     if (p.empty()) {
