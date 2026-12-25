@@ -331,7 +331,7 @@ static float gTime = 0;  // world time in seconds; drives water, signs and signa
 // something with it, so looking is what says that the key is spoken for: a new place has nothing to do for that. What comes behind the places has a rank. It asks spoken() with its
 // own, says claim() with its own for those behind it, and looks at .hit, which claims nothing.
 struct Keys {
-  enum Rank { PLACE, STOP, NUMBER, RANKS };  // in this order: a bus stop, the number another player offers
+  enum Rank { PLACE, NUMBER, STOP, RANKS };  // in this order: the number another player offers, for a few seconds, a bus stop
   struct Key {
     bool hit = false;
     operator bool() const { return claim(), hit; }

@@ -198,6 +198,7 @@ struct Friends {
   void step(float dt) {  // after the doors, shops, beds and jobs: E and T, when they are for nothing else
     frame();
     if (!asks.empty() && free() && mine() && asked() > SOON && still(hero.v)) {
+      Keys::claim(Keys::NUMBER);
       if (gKeys.act.hit) gKeys.act = false, answer(true);
       else if (gKeys.retry.hit) gKeys.retry = false, answer(false);
     }
@@ -210,6 +211,7 @@ struct Friends {
     const std::string s = "E: trade numbers with " + g->name;
     if (metT > 12 || !mine()) return;  // said for a while, not for as long as they stand there
     metT += dt;
+    Keys::claim(Keys::NUMBER);
     gDash.hint(s, .2f);
     if (!gKeys.act.hit) return;
     gKeys.act = false, metT = 99;
