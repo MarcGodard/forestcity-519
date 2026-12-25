@@ -102,6 +102,7 @@ Trust the files over this table when they disagree.
 | `src/bus_page.h` | 11h | routes, stops and next buses on the map (T), how to get somewhere by bus, the rows on the phone |
 | `src/carvings.h` | 11e | the line each carving and animal of `kit_odd.inc` says to a player on foot |
 | `src/remember.h` | 11g | the line of each place of `kit_remember.inc` for a player on foot; the party in the pit is `posts()` in `street_life.h`, its fire kind 7 of `World::emit`, its cars `Spot::pit` |
+| `src/parts.h` | - | switches of the newest parts: load limit, wares, cards, fair, coach, freight cars |
 | `src/cards.h` | 11h | forty cards of London in red tins at the places they show: riddles, which only at night or in snow, the sets and the gear they give, the pictures as short lines of shapes. Where a tin really lies: script word `cards=-1` |
 | `src/rails.h` | 16e | riding trains: a coach at the station, a day away and back; the ladder and roof of a freight car, bridges to duck under, jumping off; the railway watch. The mode is `PM_RIDE` as on the bus, `gRail` in `trains.h` says which car |
 | `src/fair.h` | 11i | the Western Fair in its ten days of September: wheel, three games, food, visitors, lamps, and how all of it looks |

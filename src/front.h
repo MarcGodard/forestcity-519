@@ -349,7 +349,7 @@ struct Front {
     }
     if (id == 11) return net.on() ? net.world + fmt(",  %d here", (int)net.guest.size() + 1) : "";
     if (id == 13) return update.brief();
-    if (id == 16) return cards.have ? fmt("%d of %d cards", cards.count(), Cards::N) : "";
+    if (id == 16) return cards.have && Parts::cards ? fmt("%d of %d cards", cards.count(), Cards::N) : "";
     if (id == 9 || id == 10) return optValue(id == 9 ? 6 : 4);
     if (id == 6) return Saves::line(saves.held);
     if (id == 15 && title) {
@@ -1037,7 +1037,9 @@ struct Front {
       if (thingsPage.tab && !thingsPage.self()) ink.box(0, 0, W_, H, 0, C(Ink::NIGHT, .55f));
       header("GEAR", 66, 74);
       thingsPage.draw(60, 136, W_, H - 136 - 70, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
-      foot(thingsPage.tab ? std::vector<KeyRow>{{"W A S D", "Look through"}, {"Q", "Gear"}, {"ESC", "Back"}} : std::vector<KeyRow>{{"W S", "Choose"}, {"ENTER", "Put on, use"}, {"A D", "Home, with you"}, {"Q", "Cards"}, {"ESC", "Back"}});
+      std::vector<KeyRow> keys{{"W S", "Choose"}, {"ENTER", "Put on, use"}, {"A D", "Home, with you"}, {"Q", "Cards"}, {"ESC", "Back"}};
+      if (!Parts::cards) keys.erase(keys.begin() + 3);
+      foot(thingsPage.tab ? std::vector<KeyRow>{{"W A S D", "Look through"}, {"Q", "Gear"}, {"ESC", "Back"}} : keys);
       return;
     }
     if (page == GAMES) {

@@ -197,7 +197,7 @@ struct Shopping {
           heal(.8f), sold("GROCERIES", name);
         break;
       case 'p':
-        if (const bool kit = !gear.has(Gear::KIT); kit && gKeys.retry) {
+        if (const bool kit = Parts::wares && !gear.has(Gear::KIT); kit && gKeys.retry) {
           gKeys.retry = false;
           if (places.spend(25)) handed(Gear::KIT);
         } else if (offer("patched up, good as new", 30, hurt, kit ? "nothing wrong with you.   T: a first aid kit to take along, $25" : "nothing wrong with you", kit ? "   T: a first aid kit to take along, $25" : ""))
@@ -227,7 +227,7 @@ struct Shopping {
         } W[] = {{Gear::PACK, 60, "a backpack, room for ten things"}, {0, 35, "a baseball bat"}, {Gear::BOOTS, 90, "boots with teeth for the ice"}, {Gear::COAT, 140, "a warm winter coat"}, {Gear::LAMP, 30, "a headlamp"}, {Gear::LIGHTS, 25, "bicycle lights"}};
         const int n = (int)(sizeof W / sizeof *W);
         const bool keys = name.find("LOCK") != std::string::npos;  // a locksmith has no coats
-        const auto left = [&](int i) { return W[i].k ? !gear.has(W[i].k) && (!keys || W[i].k == Gear::LIGHTS || W[i].k == Gear::LAMP) : !gear.has(Gear::ARM + WP_BAT); };
+        const auto left = [&](int i) { return W[i].k ? Parts::wares && (Parts::limit || W[i].k != Gear::PACK) && !gear.has(W[i].k) && (!keys || W[i].k == Gear::LIGHTS || W[i].k == Gear::LAMP) : !gear.has(Gear::ARM + WP_BAT); };
         int more = 0;
         for (int i = 0; i < n; i++) more += left(i);
         for (int i = 0; i < n && !left(shelf % n); i++) shelf++;

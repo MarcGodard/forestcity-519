@@ -129,6 +129,7 @@
 //   wagon=m,x,v  m metres to the right of the nearest car of a train, x along it, running at v m/s    rail=1  how he rides, twice a second (give a span)
 //   feel=1  speed, breath, health, ice, the nearest car and what else gear changes, twice a second (give a span)
 //   spans=1  what hangs low over the tracks, by line and metre
+//   part=k,on  a part of parts.h on or off, by its place there
 //   swim=1  into the nearest water
 //   ace=1  plays the games of the fair well (give a span)
 //   arm=k  he finds a bat (3), pistol (4), submachine gun (5), see PickKind
@@ -978,6 +979,9 @@ struct Take {
       }
     } else if (c.what == "arm") {
       places.take((int)n[0]);
+    } else if (c.what == "part") {
+      bool *const P[] = {&Parts::limit, &Parts::wares, &Parts::cards, &Parts::fair, &Parts::coach, &Parts::freight};
+      if (n[0] >= 0 && n[0] < 6) *P[(int)n[0]] = n[1] > 0;
     } else if (c.what == "swim") {  // to the nearest water wide enough
       for (float r = 0, a = 0; r < 600; a += 6 / std::max(r, 6.f), r += .15f) {
         const vec2 q{hero.p.x + cosf(a) * r, hero.p.z + sinf(a) * r};
@@ -1030,6 +1034,36 @@ struct Take {
           const int l = gMap.nearest(a, &s, {0, 0, 0}, false, 400);
           fprintf(stderr, "cards %d %s: %s %.1f %.1f, %.1f m off, %+.1f over the ground, road %.0f m away, height %.1f, inside %d\n", i, Cards::card(i).name, cards.ready[i] == 1 ? "lies at" : "HAS NO PLACE", a.x, a.z, len(vec2{a.x, a.z} - q), a.y - gTown.lift(a.x, a.z),
                   l < 0 ? 999.f : len(flat(gMap.at(l, s) - a)), gTown.lift(a.x, a.z), ::W.ray(a + vec3{0, .4f, 0}, {0, 1, 0}, 40) < 39);
+          {  // from how many sides at 3 and 7 m does somebody standing see it, and can he walk here from a street without a jump
+            int see[2] = {}, free_[2] = {};
+            for (int j = 0; j < 32; j++) {
+              const float r = j < 16 ? 3 : 7, y = (j % 16) * TAU / 16;
+              const vec3 b = a + vec3{cosf(y) * r, .5f, sinf(y) * r}, f = Player::freeNear(b, a.y + 1);
+              if (len(flat(f - b)) > .6f) continue;
+              free_[j / 16]++, see[j / 16] += ::W.ray(f + vec3{0, 1.6f, 0}, norm(a + vec3{0, .15f, 0} - f - vec3{0, 1.6f, 0}), 20, true) > len(a + vec3{0, .15f, 0} - f - vec3{0, 1.6f, 0}) - .25f;
+            }
+            const int R_ = 80, D = 2 * R_ + 1;
+            std::vector<float> h(D * D, -1e9f);
+            std::vector<int> q{R_ * D + R_};
+            h[q[0]] = a.y;
+            bool street = false;
+            size_t e = 0;
+            for (; e < q.size() && !street; e++) {
+              const int c0 = q[e], cx = c0 % D, cz = c0 / D;
+              const vec3 at{a.x + cx - R_, h[c0], a.z + cz - R_};
+              float s2;
+              if (const int l2 = gMap.nearest(at, &s2, {0, 0, 0}, false, 5); l2 >= 0 && len(flat(gMap.at(l2, s2) - at)) < 4) street = true;
+              for (int d = 0; d < 4; d++) {
+                const int nx = cx + (d == 0) - (d == 1), nz = cz + (d == 2) - (d == 3);
+                if (nx < 0 || nz < 0 || nx >= D || nz >= D || h[nz * D + nx] > -1e8f) continue;
+                const vec3 dir{float(nx - cx), 0, float(nz - cz)};
+                const float y = ::W.ground(at.x + dir.x, at.z + dir.z, at.y + .9f).y;
+                if (y - at.y > .5f || at.y - y > 1.2f || ::W.ray(at + vec3{0, .75f, 0}, dir, 1.2f, true) < 1.15f || (gTown.wet(at.x + dir.x, at.z + dir.z) && y < gTown.waterAt(at.x + dir.x, at.z + dir.z) + .5f)) continue;
+                h[nz * D + nx] = y, q.push_back(nz * D + nx);
+              }
+            }
+            fprintf(stderr, "cards %d seen from %d of %d at 3 m, %d of %d at 7 m, a street on foot: %s, %d m2 walked\n", i, see[0], free_[0], see[1], free_[1], street ? "yes" : "NO", (int)e);
+          }
         }
       } else if (n[1] > 0) {  // cards=k,m: he stands m before tin k
         const int k = (int)n[0];

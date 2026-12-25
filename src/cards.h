@@ -183,7 +183,7 @@ struct Cards {
     }
   }
   void step() {
-    if (!gTown.on || gTown.file != "london-on") return;
+    if (!Parts::cards || !gTown.on || gTown.file != "london-on") return;
     static int n = 0;
     n++;
     for (int i = n % 8; i < N; i += 8) {
@@ -205,6 +205,7 @@ struct Cards {
     }
   }
   void draw(MB &m, const View &v, float t) const {
+    if (!Parts::cards) return;
     for (int i = 0; i < N; i++) {
       if (has(i) || ready[i] != 1 || !out(card(i))) continue;
       const float d = len(at[i] - v.eye);

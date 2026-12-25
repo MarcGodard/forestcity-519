@@ -100,6 +100,7 @@
 #include "src/city_pack.h"
 #include "src/transit.h"
 #include "src/weather.h"
+#include "src/parts.h"
 #include "src/gear.h"
 #include "src/water.h"
 #include "src/town_lines.h"

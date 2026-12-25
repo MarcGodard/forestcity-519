@@ -3,7 +3,7 @@
   //      of the world for the rest of the year (World::fair); what is seen, and all that happens, is in fair.h. Layout, stalls and what is sold are made up ----
   static constexpr int FAIR = -8;  // Solid::house of what is there then, beside Waters::ICE
   static constexpr float FAIR_X = 2398, FAIR_Z = -612, FAIR_R = 78;
-  static bool fairTown() { return gTown.on && gTown.file == "london-on"; }
+  static bool fairTown() { return Parts::fair && gTown.on && gTown.file == "london-on"; }
   static bool fairDay(int day) {
     int y, m, d;
     Env::dateOf(day, y, m, d);

@@ -96,8 +96,8 @@ struct Rails {
     } else {
       enter = jump = false;
       if (hero.mode == PM_FOOT && !hero.dead && !hero.busted && !missions.talking() && !places.busy()) {
-        beside();
-        if (!gDash.owned()) platform();
+        if (Parts::freight) beside();
+        if (Parts::coach && !gDash.owned()) platform();
       }
       if (gear.on(Gear::WATCH)) watch(dt);
     }
