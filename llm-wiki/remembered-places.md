@@ -40,6 +40,7 @@ from what a search engine told of them, 2026-12-25.
 | O-Pee-Chee | Ghost sign FOREST CITY GUM CO. on the end wall | 430 Adelaide Street, built 1928, in use until 1989, apartments now ([London Room](https://images.ourontario.ca/london/2297815/data), from a search) | No such sign is known: made up, with a made-up name |
 | Ace Arcade | Faded wall painting: a pyramid, an eye, GAMES | Dundas and Clarence, a photograph of 1999 ([Time Warps Again](https://timewarpsagain.blogspot.com/2025/11)); 396 Clarence, mock Egyptian inside, from the owner | Which lot it was, and the painting |
 | McCormick's | A clean rectangle and four bolts by the entrance | Works of 1914, plaque no. 35 of 1991 "currently missing" ([library](https://lpl.ca/books-digital/explore/london-room/local-historic-sites/mccormick-mfg-co)); "sunshine palace" ([Talking Walls](https://www.talkingwallsphoto.com/?p=93)) | Where the plaque hung |
+| London Gardens, the Ice House | Pale letters on the wall of the velodrome | 4380 Wellington Road South, 1963; the proposal on stage on February 22, 1968; the concert stopped after a quarter of an hour in 1965 ([Wikipedia](https://en.wikipedia.org/wiki/London_Ice_House)) | That the letters left a trace, on which wall, how big |
 
 Lines only, too little known or something else stands there today: Jim Bob Ray's
 (585 Richmond, since 2015 the brew pub next to Joe Kool's), Kellogg's, Mother's, the

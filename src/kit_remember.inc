@@ -14,6 +14,7 @@
         {"gum", 1462, -649, 8, "Up under the roof, nearly gone: FOREST CITY GUM CO. A card in every pack.", {"They made gum and hockey cards in there. The whole street smelled of it.", "Those apartments? Bubble gum factory, 1928."}},
         {"games", 162, -198, 10, "The paint is nearly gone. A pyramid, an eye, and the word GAMES.", {"There was an arcade right here. Forty games and a pharaoh.", "I left a whole paper route's worth of quarters around here."}},
         {"biscuits", 3235, -1300, 5, "Four bolts and a clean rectangle. There was a plaque here once.", {"White as sugar when it opened, 1914. The sunshine palace, they called it.", "You could tell which cookie it was by the wind.", "A gym, a library and tennis courts. For a biscuit factory!"}},
+        {"gardens", 3664, 7160, 22, "Where letters used to hang the wall has kept its colour: LONDON GARDENS.", {"February of '68. A man in black asked her to marry him, right on that stage.", "The Stones played fifteen minutes here before the police pulled the plug.", "Bicycles go round in there now. It used to be the Knights."}},
         {"periscope", 200.5f, 71.8f, 4, "Behind the glass hangs the lower end of a submarine's periscope. The upper end looks out over the roofs.", {"Look up. No, higher. That's a periscope.", "You could get a tent, a trumpet and a trench coat in one shop."}},
         {"office", 261, 172, 6, "Layers of old posters. Every band you ever loved played here before you had heard of them.", {"Best bands I ever saw were in there. You could touch the drummer.", "It was a railway hotel once. The trains still shake the glasses.", "Dark since 2020. I still walk by, just in case."}},
         {"cereal", 2990, -1130, 5, nullptr, {"They made breakfast for half the country in there, till 2014.", "Toasted corn on the west wind. That's how you knew it was Monday."}},
@@ -48,6 +49,7 @@
       p.text("OVER 40  *  POOL TABLES", F_COND, 56, 400, 42, 0x5a5044, 720);
       weather(p, 60, 84, 43, .16f);
     });
+    tPast[2] = gAtlas.add(1200, 150, [](Paint &p) { p.text("LONDON GARDENS", F_HELV, 150, 600, 75, 0xa29f97, 1180); });
   }
   // A wall seen from outside from a to b (left to right), x along it, y from the ground at its middle.
   MB pastWall(vec2 a, vec2 b, float y = 0) {
@@ -336,6 +338,14 @@
       }
     raise(from, gTown.lift(c.x, c.y));
   }
+  void pastGardens() {
+    const vec2 a{3703.8f, 7182.6f}, b{3627.5f, 7148.1f}, c = (a + b) * .5f;
+    const Mark from = mark();
+    MB m = pastWall(a, b);
+    const float L = len(b - a), w = 34;
+    decal(m, {(L - w) * .5f, 7.4f, .09f}, {w, 0, 0}, {0, w * .125f, 0}, tPast[2], 0, {1, 1, 1});
+    raise(from, gTown.lift(c.x, c.y));
+  }
   // King Street: the store that sold everything had the periscope of a submarine through its roof, to look at the city with.
   void pastPeriscope() {
     const vec2 o{202.6f, 77.3f};
@@ -385,6 +395,7 @@
     if (in(1466, -651)) pastFrieze();
     if (in(153, -196)) pastGhost({156.9f, -187.5f}, {150.9f, -204.8f}, 4.2f, 2.8f, 8.6f, 6, tPast[1], 0xb8a884);
     if (in(3235, -1303)) pastPlaque();
+    if (in(3665, 7165)) pastGardens();
     if (in(202, 77)) pastPeriscope();
     if (in(257, 172)) pastOffice();
   }
