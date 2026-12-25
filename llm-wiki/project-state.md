@@ -360,6 +360,8 @@ Decided by the owner on 2026-12-25:
   sponsored tasks use the same road. A view counts once in some minutes per player, and fewer an hour than now. Near an ad a prompt "view close up": the ad large on the screen, name and
   address of the shop, a pin on the map, its website only after he says yes. Close looks are counted beside the views, as a sum, never by whom. Not while driving fast, one key to leave.
   After that: racing sim (three screens, wheels, racing friends), VR, Squirrel with the stunt of the day, jobs without an update, film references, Steam.
+- Split agreed by the owner on 2026-12-25: 0.4 is fire trucks (`fire`), traffic and siren (`traffic`), glitches (`looks`), voice (`voice`), ads close up, per view and sponsored tasks
+  (`adview`), shops corrected (next bake). 0.5: people and faces, `tale-shift`, `tale-oval`, `locals`, houses in Komoka, Kilworth and Delaware.
 - 0.3 waits for nothing else: buses, trucks, weather, look, speed (sunset too), traffic, speedway with the wide map, friends (numbers, texts, map of contacts), skateboard away.
   He plays a test copy first. Old saves need not load and 0.2 need not work beside it: nobody plays yet.
 - Realism may cost some frame rate. How far was set by the agent and told to him, he did not object: 72 a second for 95 % of pictures on a GTX 1080 at 1080p.
