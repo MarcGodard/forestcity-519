@@ -586,9 +586,16 @@ float skyOver(vec3 p){ if(uOpenK.z<=0.) return .8; vec2 u=(p.xz-uOpenK.xy)*vec2(
 vec3 ambient(vec3 n,float y){                      // sky above, glow from the sun side, light bounced off sunny walls. Down in a street less sky shows, and more of what arrives has been thrown from wall to wall, which makes it warmer
   vec3 sf=normalize(vec3(uSky.x,0.,uSky.z)+1e-5); vec3 a=mix(uPal[9].rgb,uPal[8].rgb,n.y*.5+.5)+uPal[10].rgb*max(dot(n,sf),0.)+uPal[11].rgb*max(-dot(n,sf),0.); float open_=smoothstep(-.5,24.,y+n.y*4.);
 #ifdef TOWN
-  return a*mix(vec3(1.),vec3(.92,.91,.89),uPal[16].w)*(.10+.90*skyOver(vP+n*1.1))*mix(.86,1.,open_);      // measured against photographs of clear days: shade is deep and has no colour of its own
+  return a*mix(vec3(1.),vec3(.92,.91,.89),uPal[16].w)*(.17+.83*skyOver(vP+n*1.1))*mix(.86,1.,open_);      // measured against photographs of clear days: shade is deep and has no colour of its own
 #endif
   return a*mix(vec3(1.),vec3(1.42,1.33,1.20),uPal[16].w)*mix(mix(vec3(.80),vec3(1.08,.96,.82),uPal[16].w),vec3(1.),open_); }
+
+// Fallen leaves on stone and in the gutter, October and November. k: how many lie here, 0 .. 1. Rust, gold and brown, each its own size and turn
+#ifdef TOWN
+vec3 leavesOn(vec3 a,vec2 p,float k,float fg){ k*=smoothstep(280.,303.,uYear.x)*(1.-smoothstep(330.,350.,uYear.x))*(1.-uSeas.x); if(k<=.01||fg>.25) return a;
+  for(int i=0;i<2;i++){ vec2 q=p*(i==0?8.3:6.1)+float(i)*3.7,c=floor(q),o=h22(c+5.),v=fract(q)-.3-.4*o; float t=o.x*6.283; v=mat2(cos(t),-sin(t),sin(t),cos(t))*v; float h=h21(c+float(i)*9.); float l=step(h,k)*smoothstep(.30+fg*8.,.24,length(v*vec2(1.,1.7))+.05*sin(atan(v.y,v.x)*5.)); a=mix(a,mix(vec3(.145,.070,.026),h>k*.5?vec3(.180,.122,.036):vec3(.095,.060,.035),o.y)*(.7+.5*o.x),l*(1.-smoothstep(.06,.25,fg))+k*.30*smoothstep(.03,.2,fg)*(i==0?1.:0.)); }
+  return a; }
+#endif
 
 // ---- standing water ----
 #if defined(P_GROUND)||defined(P_RICH)
@@ -962,7 +969,8 @@ void main(){
     if(par>.88&&par<.96){      // kerb, and from .93 the gutter below it: uv is metres along and across
       float n1=ns(vec2(uv.x*.31,vP.y*.4+.3)),n2=ns(vP.xz*1.7),n3=texture(uNoise,vP.xz*1.3).b; bool gut=par>.93; alb*=(.62+.34*n1+.30*n2)*(.80+.40*n3)*mix(vec3(1.),vec3(1.03,1.,.93),n1);
       if(gut){ float d=uv.y; alb*=1.-.62*smoothstep(.12,.30,d+(n2-.5)*.16+(n1-.5)*.14); alb*=.80; alb=mix(alb,vec3(.092,.088,.080)*(.8+.4*n3),smoothstep(.05,.02,d-(n1-.5)*.10-(n2-.5)*.05)); alb*=1.-.7*bar(fract(uv.x/3.05)*3.05,.02,.006,f2.x); }      // what the rain leaves against the stone, and asphalt that creeps over the edge
-      else { alb*=mix(.60+.25*n2,1.,smoothstep(.2,.8,N.y)); alb*=1.-.45*smoothstep(.55,.72,ns(vec2(uv.x*.9,1.7)))*smoothstep(.95,.6,N.y); }      // rubber of tyres on its face
+      if(gut) alb=leavesOn(alb,vP.xz,.95*smoothstep(.02,.22,uv.y+(n1-.5)*.3),fg);
+      else { alb*=mix(.74+.20*n2,1.,smoothstep(.2,.8,N.y)); alb*=1.-.30*smoothstep(.52,.80,ns(vP.xz*.21+.4))*smoothstep(.95,.6,N.y); }      // rubber of tyres on its face
     }
 #endif
   } else if(id==4){                                // apartment glass with a room behind it, set in a modelled frame
@@ -995,7 +1003,7 @@ void main(){
         a*=1.+mix(-.20,.20,age)*k0*smoothstep(.36,.08,abs(d-.80+(q-.5)*.16));                               // wheels polish an old road and blacken a new one
         a*=1.-.26*smoothstep(.62,.05,d+(q-.5)*.35)*smoothstep(.05,.95,ns(vec2(s*.021,t*.02+.6)));            // what drips between them
         a*=1.-.13*smoothstep(1.7,2.4,d+(q-.5)*.8);
-        a*=1.+(.12+.14*age)*(ns(vec2(s*.006,t*.55+.2))-.5)+.11*(ns(vec2(s*.021,t*1.9))-.5);      // the paver and ten thousand wheels leave streaks along the road
+        a*=1.+(.11+.12*age)*(ns(vec2(s*.006,t*.31+.2))-.5)+.13*(ns(vec2(s*.027,t*1.1))-.5)*smoothstep(.35,.65,ns(vec2(s*.011,t*.13+.6)));      // the paver and ten thousand wheels leave streaks along the road
         float c=floor(s/31.),h=h21(vec2(c,3.)),in_=0.;
         if(h<.10+.42*age){ vec2 hs=vec2(.6+6.*h21(vec2(c,5.))*h21(vec2(c,6.)),.40+.75*h21(vec2(c,7.))),e2=abs(vec2(s-(c+.5)*31.,t)-(h22(vec2(c,9.))-.5)*2.*(vec2(15.,1.65)-hs))-hs; e2+=(q-.5)*.08; in_=smoothstep(.02+f2.x,-.02,e2.x)*smoothstep(.02+f2.y,-.02,e2.y); a=mix(a,mix(vec3(.055,.055,.057),vec3(.125,.122,.115),h21(vec2(c,8.)))*(.80+.25*l+.3*g),in_*.85); seal=max(seal*(1.-in_),.75*max(smoothstep(.045+f2.x,.015,abs(e2.x))*step(e2.y,.03)*(1.-smoothstep(.04,.2,f2.x)),smoothstep(.045+f2.y,.015,abs(e2.y))*step(e2.x,.03)*(1.-smoothstep(.04,.2,f2.y)))); }      // cut open and filled again
         c=floor(s/8.); h=h21(vec2(c,11.)); if(h<.10+.60*age){ float x=(c+.5)*8.+(fract(h*57.)-.5)*5.+(ns(vec2(t*.10,c*.37))-.5)*.7+(q-.5)*.5; bool tar=fract(h*91.)<.35; x+=(g-.5)*.05; float b=bar(s,x,tar?.008+.022*ns(vec2(t*1.7,c)):.003+.009*ns(vec2(t*2.3,c)),f2.x)*(1.-in_); if(tar) seal=max(seal,b*.9); else ck=max(ck,b); }      // cracks across, a third of them filled with tar
@@ -1028,7 +1036,7 @@ void main(){
     float ck=texture(uWear,p/9.+h22(ci)).r*step(.78,h21(ci+6.))*(1.-ff); alb*=1.-.7*ck; alb*=1.-.60*j; alb*=1.-.30*smoothstep(.58,.78,ns(p*.11+.3)); alb*=1.-.45*texture(uWear,p/10.).a;
 #ifdef TOWN
     { float h=h21(ci+11.); alb*=mix(1.,h>.90?.74:h>.82?1.16:1.,1.-ff); vec2 tl=(h22(ci+15.)-.5)*step(.45,h21(ci+17.))*(1.-ff); N=normalize(N+vec3(tl.x,0.,tl.y)*.11);      // a slab laid anew now and then, and what the frost has lifted
-      float gr=uSeas.y+uSeas.z>.5?1.:.35,tf=ns(p*2.9+.3),wj=max(pline(c.x,.004+.020*tf*tf,fp.x/bay),pline(c.y,.004+.020*tf*tf,fp.y/bay))*smoothstep(.55,.72,ns(p*.23+.7)*.6+tf*.5)*(1.-ff); alb=mix(alb,mix(vec3(.060,.052,.036),vec3(.052,.064,.028),gr)*(.5+.9*g),wj*.75); }      // weeds in the joints
+      float gr=uSeas.y+uSeas.z>.5?1.:.35,tf=ns(p*2.9+.3),wj=max(pline(c.x,.004+.020*tf*tf,fp.x/bay),pline(c.y,.004+.020*tf*tf,fp.y/bay))*smoothstep(.55,.72,ns(p*.23+.7)*.6+tf*.5)*(1.-ff); alb=mix(alb,mix(vec3(.060,.052,.036),vec3(.052,.064,.028),gr)*(.5+.9*g),wj*.75); alb=leavesOn(alb,vP.xz,.34*smoothstep(.45,.75,ns(vP.xz*.19+.2)),fg); }      // weeds in the joints
 #endif
     if(par>.5) alb*=1.-.25*texture(uWear,p/31.).r; wet=puddle(vP.xz); film=pools(vP.xz)*vec3(1.,.55,1.); rough=.90; if(hi) N=bump(N,g*.4*close-j,.0035*(1.-smoothstep(.01,.05,fg)));
   } else if(id==15){                               // hexagonal plaza pavers

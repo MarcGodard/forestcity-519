@@ -2018,6 +2018,54 @@
     static const int tk[] = {PR_TREE_A, PR_TREE_B, PR_TREE_C};
     for (auto &q : t.tree)
       if (q.size == 150 && !oddClear(q.p)) plant(tk[q.kind % 3], q);
+    townCollection(t, free);
+  }
+  // On one working day of the week, each neighbourhood on another, what people throw away stands in front of their houses. Last of all props, as they differ from day to day.
+  template <class F>
+  void townCollection(const TownTile &t, F &&free) {
+    const int day = Env::weekday(gEnv.day);
+    if (day < 1 || day > 5) return;
+    std::vector<vec4> kerb;  // where a lawn or a pavement begins, and away from the road
+    for (vec4 e : t.edge[0]) {
+      const vec2 a{e.x, e.y}, b{e.z, e.w}, mid = (a + b) * .5f;
+      if (len(b - a) < .6f) continue;
+      const vec2 d = norm(b - a);
+      vec2 n{-d.y, d.x};
+      const auto land = [&](float o) {
+        const TownClass k = (TownClass)t.hit(mid.x + n.x * o, mid.y + n.y * o);
+        return k == TC_WALK || k == TC_GRASS || k == TC_YARD;
+      };
+      if (!land(.3f)) n = n * -1.f;
+      if (land(.3f) && land(1)) kerb.push_back(e);
+    }
+    for (auto &h : t.house) {
+      if (h.kind != TB_HOUSE || !h.shop.empty() || h.p.empty()) continue;
+      vec2 c{0, 0};
+      for (vec2 p : h.p) c = c + p * (1.f / h.p.size());
+      if ((((int)floorf(c.x / 700) * 7 + (int)floorf(c.y / 700) * 3) % 5 + 5) % 5 + 1 != day) continue;
+      Rng r(h.seed * 31 + gEnv.day / 7);
+      if (r.chance(.22f)) continue;
+      float best = 26;
+      vec2 at{0, 0}, d{1, 0}, n{0, 1};
+      for (vec4 e : kerb) {
+        const vec2 a{e.x, e.y}, u = vec2{e.z, e.w} - a, w = c - a, q = a + u * clampf(dot(w, u) / std::max(.01f, dot(u, u)), 0, 1);
+        if (const float l = len(c - q); l < best) best = l, at = q, d = norm(u), n = norm(c - q);
+      }
+      if (best >= 26) continue;
+      n = vec2{-d.y, d.x} * (dot(vec2{-d.y, d.x}, n) < 0 ? -1.f : 1.f);
+      const float x0 = r.r(-3.5f, 3.5f);
+      const auto put = [&](int kind, float x, float o, float turn) {
+        const vec2 q = at + d * (x0 + x) + n * o;
+        const TownClass k = (TownClass)t.hit(q.x, q.y);
+        if ((k == TC_GRASS || k == TC_YARD || k == TC_WALK) && free(vec3{q.x, CURB, q.y})) prop(kind, {q.x, CURB, q.y}, atan2f(-n.x, n.y) + turn);
+      };
+      float x = 0;
+      const float o = gEnv.snow > .5f ? 1.6f : .75f;  // behind the bank
+      if (r.chance(.75f)) put(PR_BAGS, x, o, r.r(0, 6)), x += .95f;
+      if (r.chance(.35f)) put(PR_CAN, x, o + r.r(-.1f, .15f), r.r(-.4f, .4f)), x += .65f;
+      for (int k = r.chance(.8f) + r.chance(.45f); k--;) put(PR_BLUEBOX, x, o + r.r(-.12f, .12f), r.r(-.35f, .35f)), x += .72f;
+      if (r.chance(.55f)) put(PR_GREENBIN, x, o + r.r(-.1f, .1f), r.r(-.5f, .5f));
+    }
   }
   static constexpr float ARM_HI = 12.4f, ARM_LO = 11.3f;  // crossarms of a pole on a main road
   static bool mainPole(vec2 p) {
