@@ -18,7 +18,7 @@
     Missions::Slot other[2], tail;
     std::string fake[2];
     bool asked = false, came = false, barked = false, lit = false, warned = false, said = false, waits = false, blamed = false;
-    float hour = 0, seen = 0, most = 0, lookT = 0, t = 0, waitT = 0, tailT = 0;
+    float hull = 0, hour = 0, seen = 0, most = 0, lookT = 0, t = 0, waitT = 0, tailT = 0;
     std::string hitch;  // what the last choice was about
   } paper;
   static const char *paint(int i, vec3 *col) {
@@ -99,7 +99,8 @@
     p.plate[0] = 'C', p.plate += fmt(" %d%d%d", 1 + r.i(4), 5 + r.i(4), r.i(4));
     p.fake[0] = p.fake[1] = p.plate;
     std::swap(p.fake[0][5], p.fake[0][6]), p.fake[1][3] = p.plate[3] == 'K' ? 'X' : 'K';
-    p.twist = r.i(TWISTS);
+    do p.twist = r.i(TWISTS);
+    while (p.twist == TAIL);  // not given out yet: nobody has seen it through to its end
     p.on = true;
     q.repo = true, q.shop = -1;
     q.way = 1.35f * len(at[0] - goes(q));
@@ -288,7 +289,10 @@ gDash.meter = 1 - paper.seen, gDash.meterName = paper.seen < .35f ? "QUIET" : pa
       }
       return missions.noGoal("Wait while they clear it out");
     }
-    if (truck && truck->hitT < dt * 1.5f && truck->hitV > 1.5f) shape = std::max(0.f, shape - truck->hitV * .02f);
+    if (truck) {  // hitV is as high at a kerb as at a wall: only what leaves a mark counts
+      if (paper.hull - truck->health > .004f) shape = std::max(0.f, shape - std::max(.04f, (paper.hull - truck->health) * 2));
+      paper.hull = truck->health;
+    }
     if (c && hp0 - c->health > .01f) shape = std::max(0.f, shape - (hp0 - c->health) * 2);
     if (c) hp0 = c->health;
     if (st == TAKE && paper.twist == PAID && !paper.came && paper.t > 7) {
@@ -332,9 +336,9 @@ gDash.meter = 1 - paper.seen, gDash.meterName = paper.seen < .35f ? "QUIET" : pa
     }
     const float d = len(flat(q->p - truck->p)), left = len(flat(truck->p - drop_));
     if (left > 45) {
-      missions.drv[0].drive(*q, truck->at({-17, 0, 0}), truck->v, d > 40 ? 16.f : std::max(4.f, len(truck->v) + 1), false, dt);
+      missions.drv[0].drive(*q, truck->at({-17, 0, 0}), truck->v, d > 40 ? 20.f : std::max(4.f, len(truck->v) + 1), false, dt);
       if (paper.tailT > 24 && !paper.warned) paper.warned = true, gDash.talk("TOW DESK", "A little hatchback behind you? How many turns now? Do not stop on the way. Come in, there is light here.");
-      if (d > 170) paper.said = true, q->mission = false, paper.tail = Missions::Slot(), gDash.hint("The headlights behind you turn off", 4);
+      if (d > 330) paper.said = true, q->mission = false, paper.tail = Missions::Slot(), gDash.hint("The headlights behind you turn off", 4);
       return;
     }
     if (d > 16 && q->health > .2f && paper.tailT < 900) missions.drv[0].drive(*q, truck->at({-15, 0, 3}), {0, 0, 0}, 5, false, dt);
