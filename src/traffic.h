@@ -2066,6 +2066,7 @@ inline void Traffic::think(int i) {
     for (int q : cand) {
       const Ob &o = ob[q];
       if (o.who >= 1000 || dot(o.f, a.dir) > -.7f || ag[o.who].lat > -2.2f || ag[o.who].plan[0] == a.plan[0] || gMap.lane[ag[o.who].plan[0]].left >= 0) continue;
+      if (a.bus >= 0 && ag[o.who].v < .1f && ag[o.who].wait > 8) continue;  // that one cannot get back any more: the two would wait for each other
       const vec3 w = o.p - a.p;
       const float x = dot(w, a.dir) - o.hx - sp.half.x;
       if (x > -1 && x < 60 && fabsf(dot(w, vec3{-a.dir.z, 0, a.dir.x})) < sp.half.z + o.hz + .4f) want = std::min(want, halt(std::max(0.f, x - 16), v));

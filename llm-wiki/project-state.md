@@ -327,6 +327,6 @@ real ones; no logo). Built on branch `bus`: `cities/london-on.bus` (all 38 route
 every bake (`city_bake.py` does it); without it no bus of a line runs and stderr says so. What does not fit is in `tools/cities/london-on.bus.txt`, `tools/bus_check.py` compares
 every trip with the schedule. Outside the dates of the schedule a day runs like the last of its kind, statutory holidays like a Sunday.
 - Only buses within 385 m are drivers of Traffic; all others follow from the clock. Alone the clock is 20 times life, so it goes at life's pace while he waits at a stop, rides or
-  follows a trip, and slower still (`Env::pace`) while his bus is late. Among others the clock is everybody's: there a bus he rides through the rush can get 5 to 20 minutes late.
+  follows a trip, and slower still (`Env::pace`) while his bus is late. Among others the clock is everybody's: there a bus he rides through the rush can get 5 to 25 minutes late.
 - Tests: `busride`, `bustake`, `busends`, `buscheck`, `busnext`, `busmap` lines, see `linux/buses.inc`.
-- Known: where the traffic itself locks up (Oxford at Wonderland at 9), a bus waits with it.
+- Known: where the traffic itself locks up (Oxford at Wonderland at 9), a bus waits with it, and after a minute creeps on past or through whoever holds it up.
