@@ -616,7 +616,7 @@ void coat(vec3 b,vec3 N,vec3 V,inout vec3 alb,inout float rough,inout float meta
         vec4 e=kit(8),o=kit(9); float len=e.w,u=behind/len; vec2 q=vec2(u,v); float ghost=o.w; float t=clamp(u*1.55,0.,1.);
         if(fl<7){ vec4 r=kit(fl<4?12:13); int ch=(fl-1)%3; float tx=max(px/len*1024.,1.),d=(art(r,vec2(min(u,.998),clamp(v,.002,.998)),tx)[ch]-.5)*48./512.*1.7*mix(.8,1.,smoothstep(2.4,3.4,len)); if(u>.995) d=-.08; if(u<.004) d=.08;
           float ds=(art(r,vec2(min(u+.012,.998),clamp(v-.014,.002,.998)),tx*1.5)[ch]-.5)*.16; if(ghost<.5) c*=1.-.42*smoothstep(-.022,.012,ds)*step(u,.98);      // a soft shadow under it, as the airbrush puts it
-          vec3 q1=mix(a.rgb,e.rgb,smoothstep(.12,.85,t)); q1=mix(q1,e.rgb*.92,smoothstep(.030,.002,d)*(.35+.45*t)); q1*=mix(1.,1.10,smoothstep(.01,.05,d));
+          vec3 q1=mix(a.rgb,e.rgb,smoothstep(.12,.85,t)); q1=mix(q1,e.rgb*.92,smoothstep(.030,.002,d)*(.35+.45*t)); q1*=mix(.70,.80,smoothstep(.01,.05,d));
           float cv=cover(d,px); if(ghost>.5) c=mix(c,mix(c,a.rgb,.20+.30*pow(1.-nv,1.3)),cv*(.75+.25*smoothstep(.03,.0,d))); else { c=mix(c,q1,cv); own-=.75*cv; }
           if(o.r>-.5) c=mix(c,o.rgb,cover(.0024-abs(d),px)*smoothstep(.02,.008,px)); }
         else { float n1=ns(vec2(b.x*.20+.1,v*1.25+.2)),n2=ns(vec2(b.x*.62-n1*.55,v*4.1+n1*.8)),n3=ns(vec2(b.x*1.5+n2*.6,v*9.7-n2*.9)),w=u*1.75+(n1-.5)*.55+(1.-v)*.12;      // true fire: thin veils over each other, licks torn out of them

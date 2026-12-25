@@ -157,6 +157,19 @@ struct CustomArt {
     std::vector<float> d = signedOf(on, w, h);
     const float R_ = r * h;
     for (size_t i = 0; i < on.size(); i++) on[i] = d[i] > -R_;
+    std::vector<int> go;  // what the open end does not reach is a hole between two tongues, and closed
+    for (int j = 0; j < h; j++) go.push_back(j * w + w - 1);
+    while (!go.empty()) {
+      const int i = go.back(), x = i % w, y = i / w;
+      go.pop_back();
+      if (on[i]) continue;
+      on[i] = 2;
+      if (x) go.push_back(i - 1);
+      if (x < w - 1) go.push_back(i + 1);
+      if (y) go.push_back(i - w);
+      if (y < h - 1) go.push_back(i + w);
+    }
+    for (uint8_t &q : on) q = q != 2;
     d = signedOf(on, w, h);
     for (float &q : d) q -= R_;  // the points keep their shape, the crotches do not
     std::vector<float> o((size_t)W * H);
