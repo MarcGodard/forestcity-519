@@ -1746,7 +1746,7 @@ struct Player {
       return pump;
     });
     if (!pump) return;
-    atPump = gTime;
+    atPump = gTime, Keys::claim();
     if (!in.down[K_ACT]) return gDash.hint(litres > 0 ? fmt("%.1f litres, $%.2f. Hold E for more.", litres, litres * 1.429f) : std::string("Hold E: fill up, $1.429 a litre"), .2f);
     if (hero.cash <= 0) return gDash.hint("No money, no gas.", .2f);
     const float q = std::min(size / 9 * dt, (1 - c.fuel) * size);

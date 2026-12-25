@@ -176,10 +176,10 @@ double CTFontGetCapHeight(CTFontRef f) {
   cairo_scaled_font_text_extents(f->f, "H", &e);
   return e.height;
 }
-bool CTFontGetGlyphsForCharacters(CTFontRef f, const UniChar *u, CGGlyph *g, long n) {  // ASCII only
+bool CTFontGetGlyphsForCharacters(CTFontRef f, const UniChar *u, CGGlyph *g, long n) {  // up to U+07FF
   for (long i = 0; i < n; i++) {
-    const char c = (char)u[i];
-    auto v = shape(f, &c, 1, nullptr);
+    const char c[2] = {(char)(u[i] < 128 ? u[i] : 0xc0 | u[i] >> 6), (char)(0x80 | (u[i] & 0x3f))};
+    auto v = shape(f, c, u[i] < 128 ? 1 : 2, nullptr);
     g[i] = v.empty() ? 0 : (CGGlyph)v[0].index;
   }
   return true;

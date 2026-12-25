@@ -1151,6 +1151,7 @@ struct Skater {
     towOff += DT;
     towBuf = in.hit[K_ACT] && tow < 0 ? .5f : towBuf - DT;
     towCan = tow < 0 && towOff > .5f ? bumper() : -1;
+    if (tow >= 0 || towCan >= 0) Keys::claim();
     if (towCan >= 0 && (towBuf > 0 || (in.down[K_ACT] && towOff > 1)))
       grabOn(towCan);
     else if (tow >= 0)

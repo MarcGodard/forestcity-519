@@ -325,3 +325,25 @@ struct Input {
 };  // mx, my: mouse travel since the last tick, points; wheel: its notches, up is more
 
 static float gTime = 0;  // world time in seconds; drives water, signs and signals (rewinds during replay)
+
+// E, T and Return, pressed since the last tick, and whose they are. A place (door, shop, bed, job, a question on the phone) looks at E or T only while he stands where it would do
+// something with it, so looking is what says that the key is spoken for: a new place has nothing to do for that. What comes behind the places has a rank. It asks spoken() with its
+// own, says claim() with its own for those behind it, and looks at .hit, which claims nothing.
+struct Keys {
+  enum Rank { PLACE, STOP, NUMBER, RANKS };  // in this order: a bus stop, the number another player offers
+  struct Key {
+    bool hit = false;
+    operator bool() const { return claim(), hit; }
+    Key &operator=(bool b) { return hit = b, *this; }
+  };
+  Key act, retry;
+  bool ok = false;
+  static inline float at[RANKS] = {-99, -99, -99};
+  static void claim(Rank r = PLACE) { at[r] = gTime; }
+  static bool spoken(Rank mine, float since = .3f) {  // by somebody before him, up to so many seconds ago: jobs come last in a tick, so not only in this one
+    for (int r = 0; r < mine; r++)
+      if (gTime >= at[r] && gTime - at[r] < since) return true;
+    return false;
+  }
+};
+static Keys gKeys;
