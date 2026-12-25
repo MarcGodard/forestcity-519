@@ -4826,7 +4826,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       if (lid) lit(LT_TAIL, row);
       if (k == VK_BUS) lit(LT_ROOF, row);
     }
-    if (o.driver >= 0 && Z < 160) lit(LT_DAY, row);  // by law in Canada, on every car made since 1990; only those of today show it as a line
+    if ((o.driver >= 0 || o.engine) && char_ <= .85f && Z < 160) lit(LT_DAY, row);  // by law in Canada, on every car made since 1990; only those of today show it as a line
     if (L & VL_BRAKE && lid) lit(LT_BRAKE, row);
     if (L & VL_REVERSE && lid) lit(LT_REV, row);
     if (L & VL_LEFT && on && lampL) lit(LT_IND_L, row);

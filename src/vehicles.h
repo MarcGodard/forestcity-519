@@ -193,10 +193,10 @@ static VehSpec VEH[VK_N] = {
      {1.9f, 0, -2.1f}, 4500000, .74f},
     // Real sizes. 100 km/h after 8 to 9 s, pickup 7; 100 to 0 in 39 to 42 m, pickup 45; .75 g on a skid pad for the pickup, .82 to .86 for the others.
     {"Trillium", VC_CAR, {2.31f, .75f, .93f}, .965f, .365f, .23f, 1.38f, -1.31f, .80f, 1690, 133, 54, .96f, .88f, .56f, .65f, .5f, 5, {.12f, .72f, -.37f}, {.40f, 0, -1.5f}, 34000, .89f},
-    {"Bushline", VC_CAR, {2.95f, .835f, 1.012f}, 1.115f, .41f, .27f, 2.0f, -1.68f, .86f, 2350, 215, 50, .93f, .84f, .54f, .74f, .4f, 5, {.42f, .97f, -.43f}, {.68f, 0, -1.6f}, 52000, .84f},
+    {"Bushline", VC_CAR, {2.95f, .835f, 1.012f}, 1.115f, .41f, .27f, 2.0f, -1.68f, .86f, 2350, 215, 50, .93f, .84f, .54f, .74f, .4f, 5, {.42f, .97f, -.43f}, {.68f, 0, -1.6f}, 52000, .91f},
     {"Halden", VC_CAR, {2.375f, .6325f, .915f}, .8125f, .335f, .22f, 1.43f, -1.33f, .785f, 1500, 135, 57, 1.02f, .95f, .60f, .54f, 0, 5, {.12f, .55f, -.37f}, {.42f, 0, -1.5f}, 27000, .86f},
     {"Finch", VC_CAR, {2.175f, .6525f, .90f}, .8225f, .325f, .21f, 1.30f, -1.38f, .775f, 1360, 104, 54, .98f, .92f, .62f, .54f, 1, 5, {.10f, .57f, -.36f}, {.38f, 0, -1.5f}, 22000, .86f},
-    {"Homestead", VC_CAR, {2.58f, .79f, 1.0f}, .985f, .36f, .235f, 1.60f, -1.47f, .86f, 2060, 165, 53, .95f, .87f, .56f, .68f, 1, 7, {.55f, .76f, -.42f}, {.70f, 0, -1.6f}, 41000, .85f}};
+    {"Homestead", VC_CAR, {2.58f, .79f, 1.0f}, .985f, .36f, .235f, 1.60f, -1.47f, .86f, 2060, 165, 53, .95f, .87f, .56f, .68f, 1, 7, {.55f, .76f, -.42f}, {.70f, 0, -1.6f}, 41000, .90f}};
 
 // A city pack's bus is today's forty-foot one, longer at both ends than the one New York has. Before anything is built from the table.
 static constexpr float BUS_MORE = .55f;

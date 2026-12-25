@@ -258,7 +258,7 @@ void crossover() {
   privacy = .74f;
   setHelm(.46f, .31f);
   o.helmTilt = .36f;
-  hood(2.17f, 1.06f, c.bowF * .8f);
+  hood(2.09f, 1.06f, c.bowF * .8f);
   const float l1 = sh.uOf(1.93f), tE = sh.uOf(1.86f);
   fascia(o.body, false, 0, tE, c.yF + .006f, {{0, .50f, .612f, .815f}, {.46f, l1, .840f, .902f}}, paint);
   grille(0, .50f, .612f, .815f, cop ? 0 : 3, cop ? 5 : 6, gloss, .05f);
@@ -277,9 +277,9 @@ void crossover() {
   vent(true, 0, .74f, .335f, .455f, plastic, .021f);
   chin(true, .24f, .304f, plastic);
   markers(1.93f, .545f, -1.93f, .52f);
-  side4(line(.90f, .915f), line(-.09f, -.10f), line(-.10f, -.11f), line(-.845f, -1.045f, .4f, 1.0f), 1.86f, -1.90f, plastic);
+  side4(line(.90f, .915f), line(-.09f, -.10f), line(-.10f, -.11f), line(-.82f, -1.02f, .4f, 1.0f), 1.86f, -1.90f, plastic);
   archTrim(.068f, plastic);
-  glasshouse({{{0, .055f, 0}, {2, -.055f, -.115f}, 0}, {{2, -.145f, -.185f}, {2, -1.075f, -1.025f}, 1}, {{2, -1.14f, -1.09f}, {1, .22f, 0}, -1}}, .87f, .925f, gloss, gloss, false);
+  glasshouse({{{0, .055f, 0}, {2, -.055f, -.115f}, 0}, {{2, -.145f, -.185f}, {2, -1.05f, -1.0f}, 1}, {{2, -1.115f, -1.065f}, {1, .22f, 0}, -1}}, .87f, .925f, gloss, gloss, false);
   tailgate(.455f, c.yR + .012f, .075f);
   lipOverGate(.11f);
   gateTrim(.865f, .30f, true);
@@ -317,7 +317,7 @@ void saloon() {
   handleF = paint;
   setHelm(.46f, .30f);
   o.helmTilt = .38f;
-  hood(2.225f, 1.10f, c.bowF * .8f);
+  hood(2.14f, 1.10f, c.bowF * .8f);
   trunk(-2.225f, -2.08f, c.bowR * .85f, .44f, c.yR + .012f);
   const float l1 = sh.uOf(1.97f), tE = sh.uOf(1.90f);
   fascia(o.body, false, 0, tE, c.yF + .006f, {{0, .47f, .520f, .664f}, {.44f, l1, .682f, .738f}}, paint);
@@ -336,7 +336,7 @@ void saloon() {
   vent(true, 0, .70f, .285f, .36f, plastic, .021f);
   chin(true, .195f, .264f, plastic);
   markers(1.96f, .46f, -1.90f, .50f);
-  side4(line(.94f, .955f), line(-.05f, -.07f), line(-.06f, -.08f), line(-.86f, -1.045f, .3f, .95f), 1.90f, -1.95f, paint);
+  side4(line(.94f, .955f), line(-.05f, -.07f), line(-.06f, -.08f), line(-.80f, -.935f, .3f, .95f), 1.90f, -1.95f, paint);
   glasshouse({{{0, .055f, 0}, {2, -.035f, -.095f}, 0}, {{2, -.115f, -.16f}, {1, .36f, .0f}, 1}}, .87f, .925f, gloss, gloss);
   seats({s.seat, {-.80f, .55f, 0}}, .57f);
   shelf(-1.16f, 1.015f, .76f);
@@ -370,7 +370,7 @@ void hatch5() {
   handleF = paint;
   setHelm(.45f, .30f);
   o.helmTilt = .38f;
-  hood(2.03f, 1.04f, c.bowF * .8f);
+  hood(1.95f, 1.04f, c.bowF * .8f);
   const float l1 = sh.uOf(1.79f), tE = sh.uOf(1.72f);
   fascia(o.body, false, 0, tE, c.yF + .006f, {{0, .43f, .655f, .700f}, {.40f, l1, .700f, .775f}}, paint);
   grille(0, .43f, .655f, .700f, 0, 1, gloss, .04f);
@@ -386,8 +386,8 @@ void hatch5() {
   vent(true, 0, .66f, .28f, .385f, plastic, .021f);
   chin(true, .195f, .259f, plastic);
   markers(1.80f, .465f, -1.86f, .50f);
-  side4(line(.86f, .875f), line(-.10f, -.12f), line(-.11f, -.13f), line(-.93f, -1.105f, .3f, .97f), 1.72f, -1.80f, paint);
-  glasshouse({{{0, .055f, 0}, {2, -.085f, -.14f}, 0}, {{2, -.165f, -.205f}, {2, -1.135f, -1.07f}, 1}, {{2, -1.19f, -1.125f}, {1, .20f, 0}, -1}}, .87f, .925f, gloss, gloss, false);
+  side4(line(.86f, .875f), line(-.10f, -.12f), line(-.11f, -.13f), line(-.905f, -1.08f, .3f, .97f), 1.72f, -1.80f, paint);
+  glasshouse({{{0, .055f, 0}, {2, -.085f, -.14f}, 0}, {{2, -.165f, -.205f}, {2, -1.11f, -1.045f}, 1}, {{2, -1.165f, -1.10f}, {1, .20f, 0}, -1}}, .87f, .925f, gloss, gloss, false);
   tailgate(.455f, c.yR + .012f, .075f);
   lipOverGate(.10f);
   gateTrim(.825f, .26f, true);
@@ -417,9 +417,9 @@ void minivan() {
   inner = S(0x45433f, M_PLAIN, .8f);
   handleF = paint;
   privacy = .74f;
-  setHelm(.46f, .32f);
+  setHelm(.46f, .28f);
   o.helmTilt = .50f;
-  hood(2.43f, 1.54f, c.bowF * .8f);
+  hood(2.34f, 1.54f, c.bowF * .8f);
   const float l1 = sh.uOf(2.18f), tE = sh.uOf(2.10f);
   fascia(o.body, false, 0, tE, c.yF + .006f, {{0, .56f, .575f, .735f}, {.50f, l1, .765f, .838f}}, paint);
   grille(0, .56f, .575f, .735f, 0, 4, gloss, .05f);
@@ -530,10 +530,10 @@ void pickup() {
   inner = S(0x3a3b3d, M_PLAIN, .8f);
   handleF = plastic;
   privacy = .74f;
-  setHelm(.47f, .33f);
+  setHelm(.47f, .25f);
   o.helmTilt = .42f;
   o.helmR = .192f;
-  hood(2.79f, 1.49f, c.bowF * .8f);
+  hood(2.70f, 1.49f, c.bowF * .8f);
   const float l1 = sh.uOf(2.60f), tE = sh.uOf(2.53f);
   fascia(o.body, false, 0, tE, c.yF + .006f, {{0, .60f, .785f, 1.065f}, {.635f, l1, .905f, 1.055f}}, paint);
   grille(0, .60f, .785f, 1.065f, 0, 5, S(0x2c2f32, M_METAL, .3f, 0, .5f), .07f);
@@ -607,7 +607,7 @@ void pickup() {
   }
   bed();
   seats({s.seat, {-.60f, .95f, 0}}, .66f);
-  cockpit(1.42f, -1.09f, 1.285f, .90f, inner, .56f);
+  cockpit(1.42f, -1.09f, 1.305f, .90f, inner, .56f);
   underside(.40f, 2.68f, -2.85f, .60f);
   exhaust(-2.70f, .47f, .62f, .036f, .3f);
   engineBay(1.46f, 2.66f, .74f, .55f, 1.20f, 8, 0x1c1d1f);
