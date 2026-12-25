@@ -443,7 +443,7 @@ out vec3 vB; out vec3 vK;
 #endif
 void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.5); if(aDef>.5){ bend(p,n,sq,amt); if(m==19||m==6) p+=normalize(n)*min(.16*(sq.x+sq.y+sq.z)+.02*amt,.035); } vec4 q=vec4(p,1.),w=vec4(dot(aI0,q),dot(aI1,q),dot(aI2,q),1.); vec3 sway=w.xyz; if(m==12){ float g=uGust,a=.035+.03*sin(g*.43+w.x*.031+w.z*.023); w.x+=a*sin(g*1.9+w.x*.55+w.z*.37+w.y*.6)+.012*sin(g*6.3+dot(w.xyz,vec3(2.1,3.3,1.7))); w.z+=a*cos(g*1.6+w.x*.41-w.z*.52+w.y*.5); w.y+=.5*a*sin(g*2.7+w.x*.9+w.z*.7); } sway=m==12?w.xyz-sway:vec3(0.);      // foliage stirs in the wind
 #if defined(COLOUR)&&defined(TOWN)&&defined(P_BASE)
-  float wire=0.; if(m==0&&aM.w>.99){ float r=aM.y*.1,g=clamp(length(w.xyz-uCam)*.00075-r,0.,PACK?.45:.060); p+=n*g; wire=g/(g+r); }      // wires, see Kit::townWires: never much thinner than a pixel, or they fall to pieces, and paler for it. aM.y: ten times how thick they are
+  float wire=0.; if(m==0&&aM.w>.99){ float r=aM.y*.1,g=clamp(length(w.xyz-uCam)*.00075-r,0.,.45); p+=n*g; wire=g/(g+r); }      // wires, see Kit::townWires: never much thinner than a pixel, or they fall to pieces, and paler for it. aM.y: ten times how thick they are
 #endif
   gl_Position=uVP*vec4(vec3(dot(aI0.xyz,p),dot(aI1.xyz,p),dot(aI2.xyz,p))+(vec3(aI0.w,aI1.w,aI2.w)-uFrom)+sway,1.);
 #ifdef COLOUR
@@ -456,7 +456,7 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
   vE=vec3(dot(aI0.xyz,p),dot(aI1.xyz,p),dot(aI2.xyz,p))+(vec3(aI0.w,aI1.w,aI2.w)-uCam);
 #ifdef TOWN
 #ifdef P_BASE
-  if(m==0&&aM.w>.99) vC=vec4(PACK?mix(vC.rgb,vec3(.27,.32,.39),.92*wire*wire):mix(vC.rgb,vec3(.16,.19,.24),.60*wire),.75);
+  if(m==0&&aM.w>.99) vC=vec4(mix(vC.rgb,vec3(.27,.32,.39),.92*wire*wire),.75);
 #endif
   if(m==2&&aM.y>.99) gl_Position.z-=gl_Position.w*2e-7;              // lanes over their road
 #endif
