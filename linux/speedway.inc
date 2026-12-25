@@ -4,6 +4,7 @@
 //   ovalnight seconds [own]  signs in, a driver of the game does his driving: time trials, heat, feature, money; own 1: with a car of his own
 //   ovalhour h  the clock    ovalcar name w h t k ahead right up  t seconds on, the car in place k (from 0) seen from there
 //   ovalkeys k  a person at the keys: 0 open laps with a spin, 1 leaves in the middle of the heat, 2 heat and feature with a wreck on lap 3, 3 to the title and loads, 4 when one can come, 5 stops and trails far behind, 6 the car dies in the time trials
+//   ovalwall  throws cars at the whole wall, the gate shut: how many come through
 //   ovalpic name w h t x y z yaw pitch  a picture t seconds further on, y above the ground
 static void ovalShot(const View &v, const char *name, int w, int h);  // at the end of play.inc
 struct OvalTake {
@@ -110,6 +111,16 @@ struct OvalTake {
   }
   // ---- as a person plays it: only keys, each decision a sixth of a second late, both hands off now and then ----
   static inline Input old_;
+  static void over() {  // tells how his car came past the wall
+    static bool out = false;
+    static float was = 0;
+    if (hero.veh < 0 || cars.v[hero.veh].kind != VK_STOCK) return void(out = false);
+    const Vehicle &c = cars.v[hero.veh];
+    float left;
+    const float s = gTown.oval.along({c.p.x, c.p.z}, &left), by = -left - gTown.oval.wide(s).x;
+    if ((by > .3f) != out) out = by > .3f, fprintf(stderr, "%s the wall at s %.0f, %.1f %.2f %.1f (ground %.2f), was %.2f now %.2f, %.1f m/s, up %.2f, hit %.1f %.2f s ago\n", out ? "PAST" : "back over", s, c.p.x, c.p.y, c.p.z, gTown.lift(c.p.x, c.p.z), was, by, len(c.v), c.up().y, c.hitV, c.hitT);
+    was = by;
+  }
   static void press(std::vector<int> keys, float secs = 0) {  // held for so long, or a tap
     for (int i = 0; i < std::max(1, (int)(secs * 60)); i++) {
       Input in;
@@ -118,6 +129,7 @@ struct OvalTake {
       in.any = !keys.empty();
       old_ = in, game.in = in;
       game.advance(1 / 60.f, true);
+      over();
       for (int k = 0; k < K_COUNT; k++) game.in.hit[k] = game.in.rel[k] = false;
     }
   }
@@ -152,6 +164,10 @@ struct OvalTake {
     if (off < -now) k.push_back(K_LEFT);
     if (v < vt) k.push_back(K_UP);
     if (v > vt + 2.5f) k.push_back(K_DOWN);
+    static int stuck = 0;  // nose in a wall: back off, the wheel the other way
+    stuck = stuck < 0 ? stuck + 1 : fabsf(v) < 1 && vt > 3 ? stuck + 1 : 0;
+    if (stuck > 90) stuck = -100;
+    if (stuck < 0) k = {K_DOWN, off > 0 ? K_LEFT : K_RIGHT};
     late.push_back(k);
     if (late.size() < 10) return {};
     k = late.front(), late.pop_front();
@@ -166,6 +182,7 @@ struct OvalTake {
   static bool until(float secs, F &&f) {
     for (int i = 0; i < secs * 60; i++) {
       if (f()) return true;
+      if (static int at = 0; at != speedway.stage * 10 + (speedway.me() && speedway.me()->out)) at = speedway.stage * 10 + (speedway.me() && speedway.me()->out), field(fmt("   %.0f s", i / 60.f).c_str());
       if (hero.dead != gone_) gone_ = hero.dead, tell(gone_ ? "HE IS DEAD" : "alive again");
       press(hands());
     }
@@ -180,7 +197,16 @@ struct OvalTake {
     tell("at the shed"), press({K_ACT}), press({}, 2), tell("E pressed");
   }
   static void crash() {  // straight on in the turn, foot down
-    tell("before the wall"), press({K_UP}, .9f), press({K_UP, K_RIGHT}, 2.5f), tell("into the wall");
+    tell("before the wall"), press({K_UP}, .9f);
+    for (int i = 0; i < 10; i++) {
+      press({K_UP, K_RIGHT}, .25f);
+      if (float left; hero.veh >= 0) {
+        const vec3 p = cars.v[hero.veh].p;
+        const float s = gTown.oval.along({p.x, p.z}, &left);
+        fprintf(stderr, "   at %.1f %.1f %.1f, s %.0f left %+.1f wall %.1f, %.1f m/s, gate shut %d\n", p.x, p.y, p.z, s, left, -gTown.oval.wide(s).x, len(cars.v[hero.veh].v), gTown.oval.shut);
+      }
+    }
+    tell("into the wall");
   }
   static void person(int k) {
     if (k == 0) {  // open laps, a spin, out of the car
@@ -241,7 +267,54 @@ struct OvalTake {
     player.toFoot(onLand({p.x, gTown.lift(p.x, p.y) + 1, p.y}), -1.57f), press({}, 1), press({K_ACT}), press({}, 3), tell("E again the same night");
     player.toFoot(onLand({-13622, gTown.lift(-13622, 5891) + 6, 5891}), PI), gEnv.hour = 19, press({}, 5), tell("benches after his race");
   }
+  // Throws a car at every piece of the wall, at three angles and two speeds, the gate shut: says where one comes through.
+  static void walls() {
+    friday(12), speedway.clear();
+    int n = 0, through = 0, struck = 0;
+    Oval &O = gTown.oval;
+    for (float s = 0; s < O.round; s += Kit::ovalGate(O.place(s, -O.wide(s).x) + vec2{0, -4}) ? .25f : 4)
+      for (int k = 0; k < 8; k++) {
+        const int i = speedway.put(VK_STOCK, s, -O.wide(s).x + 5, stockPaint(1), 0);
+        if (i < 0) continue;
+        Vehicle &c = cars.v[i];
+        const vec2 o = O.place(s, -O.wide(s).x) - O.place(s, 0);
+        const float turn = (k % 3 + 1) * .4f * (dot(c.right(), vec3{o.x, 0, o.y}) > 0 ? -1.f : 1.f);
+        c.q = qmul(qaxis({0, 1, 0}, turn), c.q), c.v = c.fwd() * (k / 3 ? 42.f : 24.f), c.driver = DR_NONE;
+        int by = -1;  // or it slides along the wall and another one hits it in the side
+        if (k > 5) {
+          if ((by = speedway.put(VK_STOCK, s - 14, -O.wide(s).x + 12, stockPaint(2), 0)) < 0) continue;
+          vec2 way;
+          const vec2 q = O.place(s, -O.wide(s).x + 1.2f, &way);
+          speedway.seat(c, s, -O.wide(s).x + 1.2f, k > 6 ? 30.f : 0), speedway.seat(cars.v[by], s, -O.wide(s).x + 9, 0);
+          Vehicle &h = cars.v[by];
+          h.q = qmul(qaxis({0, 1, 0}, 1.4f * (dot(h.right(), vec3{o.x, 0, o.y}) > 0 ? -1.f : 1.f)), h.q), h.v = h.fwd() * 38 + c.v, h.driver = DR_NONE, c.driver = DR_NONE;
+        }
+        const vec3 at = c.p;
+        float off = 0;
+        vec2 side;
+        Oval::beside(O.wall, true, {at.x, at.z}, off, side);
+        if (!Oval::inside(O.wall, at.x, at.z)) {  // the driving line reaches a little further than the wall in places
+          cars.remove(i);
+          if (by >= 0) cars.remove(by);
+          continue;
+        }
+        for (int j = 0; j < 150; j++) O.shut = true, cars.step(DT);
+        float left;
+        const float e = O.along({c.p.x, c.p.z}, &left);
+        n++, struck += c.hitV > 5;
+        if (left < -O.wide(e).x - 3 || !Oval::inside(O.wall, c.p.x, c.p.z)) through++, fprintf(stderr, "ovalwall: through, from s %.0f (%.1f %.1f, %.2f off the wall) k %d to %.1f %.1f %.1f\n", s, at.x, at.z, off, k, c.p.x, c.p.y - gTown.lift(c.p.x, c.p.z), c.p.z);
+        if (by >= 0) {
+          const Vehicle &h = cars.v[by];
+          if (!Oval::inside(O.wall, h.p.x, h.p.z)) through++, fprintf(stderr, "ovalwall: the other one through, from s %.0f k %d to %.1f %.1f\n", s, k, h.p.x, h.p.z);
+          cars.remove(by);
+        }
+        cars.remove(i);
+      }
+    gTown.oval.shut = false;
+    fprintf(stderr, "ovalwall: %d thrown, %d struck, %d through\n", n, struck, through);
+  }
   static bool line(const char *l) {
+    if (!strncmp(l, "ovalwall", 8)) return walls(), true;
     float a, b = 0, c = 0;
     if (const int n = sscanf(l, "ovallap %f %f %f", &a, &b, &c); n >= 2) return lap(a, b, n > 2 ? (int)c : VK_STOCK), true;
     if (sscanf(l, "ovalshow %f %f", &a, &b) >= 1) return show(a, b, false, false), true;

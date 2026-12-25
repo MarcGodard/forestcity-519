@@ -105,8 +105,9 @@ own car free. Best lap, starts, wins are lines `speedway_*` of the save, which 0
 The others drive the car the player has, by the same physics (`driveCar`). `Speedway::profile()`
 works out how fast each place can be taken for so much grip; what a driver believes in, his slips
 and his patience come from `StockPaint::skill`. Tested: `ovallap`, `ovalshow`, `ovalnight` in
-`linux/speedway.inc`; `ovalkeys 0..5` plays it with keys alone, as a person does: open laps and a
-spin, leaving in the middle, a wreck on lap 3, title and load, hours of arrival, trailing far behind. Alone 19.0 to 19.2 s a lap, in a race 19.1 to 21, two or three yellows in 20
+`linux/speedway.inc`; `ovalkeys 0..6` plays it with keys alone, as a person does: open laps and a
+spin, leaving in the middle, a wreck on lap 3, title and load, hours of arrival, trailing far
+behind, a car that dies in the time trials. Alone 19.0 to 19.2 s a lap, in a race 19.1 to 21, two or three yellows in 20
 laps. The record of a real Pro Late Model is 17.9, of a Super Stock 19.7.
 
 A yellow near the end adds laps, so that nobody wins behind the pace car. The evening's clock is
@@ -116,7 +117,9 @@ A place looked at with `name ... top` cuts away whatever lies more than 5.5 m ab
 (`Game::chartOf`), so the hill of the stands shows as a flat green field there. It is not missing.
 
 Two traps. Walls are contacts of one unbroken line (`Contacts::rims`), since cars at 40 m/s hung on
-the ends of separate boxes. And the drivers' line hugs the wall on the straights and the grass in
+the ends of separate boxes; a car squeezed into the wall by another keeps its side
+(`Contacts::walled`), else it comes out behind it. `ovalwall` throws 1500 cars at the wall: none may
+come through. And the drivers' line hugs the wall on the straights and the grass in
 the turns, so "beside it" is on the inside there and on the outside here: `Speedway::abreast()`.
 
 ## Racing against friends online: a design, nothing is built

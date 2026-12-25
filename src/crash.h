@@ -351,7 +351,7 @@ struct Contacts {
       }
     near.clear();
     int rim[3] = {-1, -1, -1};
-    const bool within = gTown.on && gTown.oval.in(s.G.x, s.G.z) && Oval::inside(gTown.oval.wall, s.G.x, s.G.z);
+    const bool within = gTown.on && gTown.oval.in(s.G.x, s.G.z) && walled(s);
     float R = h.R;
     vec3 c = (s.lo + s.hi) * .5f;
     W.near(c.x, c.z, R, [&](int i, const Solid &q) {
@@ -361,6 +361,8 @@ struct Contacts {
       near.push_back(i);
       return false;
     });
+    if (within && gTown.oval.shut && Kit::ovalGate({s.G.x, std::min(s.G.z, 5774.f)}) && s.G.z < 5785)  // the shut gate is no solid: the wall beside it stands in
+      W.near(c.x, c.z, 16, [&](int i, const Solid &q) { return q.rim == 1 ? rim[1] = i, true : false; });
     for (int id : near) {
       const Solid &q = W.sol[id];
       if (q.rim == 2 || (q.rim && within)) {
@@ -445,6 +447,18 @@ struct Contacts {
     }
     if (rim[1] >= 0 || rim[2] >= 0) rims(s, rim);
   }
+  // Inside the wall, or squeezed into it by another car a step ago and still belonging inside.
+  bool walled(const Shell &s) {
+    struct Held { uint32_t gen = 0; bool in = false; };
+    static Held held[VEH_MAX];
+    Held &h = held[s.c->id];
+    bool in = Oval::inside(gTown.oval.wall, s.G.x, s.G.z);
+    float d;
+    vec2 n;
+    if (!in && h.in && h.gen == s.c->gen && (gTown.oval.shut || !Kit::ovalGate({s.G.x, std::min(s.G.z, 5774.f)}) || s.G.z > 5785) && Oval::beside(gTown.oval.wall, true, {s.G.x, s.G.z}, d, n) && fabsf(d) < 2) in = true;
+    h = {(uint32_t)s.c->gen, in};
+    return in;
+  }
   // The walls of the speedway as one line without joints: a car that slides along them at forty metres a second would hang on the end of a piece sooner or later.
   void rims(Shell &s, const int *rim) {
     const Oval &O = gTown.oval;
@@ -455,12 +469,12 @@ struct Contacts {
       float d, g;
       vec2 n;
       if (!Oval::beside(p, w == 1, {s.G.x, s.G.z}, g, n)) continue;
-      const float sg = g > half ? 1.f : -1.f;  // the side he is on
+      const float sg = (w == 1 ? Oval::inside(p, s.G.x, s.G.z) == (g > 0) : g > half) ? 1.f : -1.f, most = w == 1 ? 2.4f : 1.2f;  // the side he is on; at the outer wall always the inner one
       for (int k = 0; k < s.h->n; k++) {
         const vec3 q = s.P[s.h->skin[k]];
         if ((w == 1 && !O.shut && Kit::ovalGate({q.x, q.z})) || !Oval::beside(p, w == 1, {q.x, q.z}, d, n)) continue;
         d = half - (d - half) * sg;
-        if (d < 0 || d > 1.2f || q.y > gTown.land(q.x, q.z) + top) continue;
+        if (d < 0 || d > most || q.y > gTown.land(q.x, q.z) + top) continue;
         add(s, nullptr, q, vec3{n.x, 0, n.y} * sg, d, s.h->skin[k], -1, .20f, rim[w]);
       }
     }
