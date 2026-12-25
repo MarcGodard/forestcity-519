@@ -80,6 +80,7 @@
       fprintf(stderr, "in the house: he %.1f %.1f, she %.1f %.1f, she wants to %.1f %.1f, crumb %zu of %zu, stuck %.1f\n", u.x, u.z, v.x, v.z, t.x, t.z, tale::oak::now.trail.k, tale::oak::now.trail.p.size(), a.stuck);
     }
     if (gDash.tipT > 0 && gDash.tip.compare(0, 8, "Beth is ") == 0) return;
+    if (hero.veh >= 0 && q && (q->kind == tale::Step::TAKE || q->kind == tale::Step::GIVE)) return void(want[K_ENTER] = fmodf(gTime, 2) < .05f);
     if (hero.veh >= 0) return;
     if (hero.mode != PM_FOOT) return;
     if (q && (q->kind == tale::Step::RIDE || q->kind == tale::Step::DRIVE) && q->slot >= 0)
@@ -93,7 +94,10 @@
       for (int i = 0; i < (int)stories.all_.size(); i++)
         if (stories.book()[i] == &tale::oak::story() && stories.ready(i)) to = stories.giver(i).at(), go = true;
         else if (stories.book()[i] == &tale::oak::story() && stories.all_[i].m.over() && !tale::oak::job) to = tale::kerb(3104, -59).at(), go = true;
-    const int k = tale::oak::nearest();
+    int k = tale::oak::nearest();
+    if (k >= 0 && c.n[2] > 0)  // rash: Sam's drive last
+      for (int i : {1, 0, 2})
+        if (tale::oak::dug >> i & 1 && !tale::oak::drives[i].done) k = i;
     if (k >= 0 && (tale::oak::job || (r && !strcmp(r->ch.key, "snow") && q->kind == tale::Step::DO))) {
       const auto &d = tale::oak::drives[k];
       if (drive != k) drive = k, lane = 0, back = false;

@@ -610,7 +610,19 @@ static void tick(Snap &s) {
   }
   shut(key == "party");
   if (key == "party") quiet();
-  if (job && !m->over()) job = 0, dug = 0;  // another game has been loaded
+  if (job && (!m->over() || r || gEnv.snow < .4f || missions.cur >= 0 || len(flat(hero.p - drives[1].mid())) > 110)) job = 0, dug = 0;  // another game, another job, or he has gone
+  if (job) {
+    now.shovel = true;
+    clearCars();
+    if (dig(dt, "")) {
+      job = 0, now.shovel = false, stories.changes++;
+      const bool shares = m->get("beth");
+      for (size_t i = 0; i < stories.all_.size(); i++)
+        if (stories.book()[i] == &story()) stories.all_[i].m.set("paid", gEnv.day);
+      places.pay(120, "The drives of Oak Street"), hero.hp = 1;
+      gDash.talk("BETH", shares ? "I did Sam's. He slept in his bed, for once. Soup's on the stove." : "You're quick. Soup's on the stove.");
+    }
+  }
   if (!r && !job) {
     now.shovel = false;
     if (dug && len(flat(hero.p - tale::at(3115, -10).at())) > 110) dug = 0;
@@ -752,18 +764,7 @@ static Cond moved(bool yes) {  // Halina: before she moves, and on Sundays again
 // What is left of it: the drives on a snowy morning, once a day, and soup on Sundays.
 static void stays(Run &r) {
   const vec3 gate = kerb(3104, -59).at();
-  if (job) {
-    now.shovel = true;
-    clearCars();
-    if (gEnv.snow < .4f || len(flat(hero.p - drives[1].mid())) > 90) return void((job = 0, dug = 0, now.shovel = false));
-    r.asks = true;
-    if (!dig(DT, "")) return;
-    job = 0, now.shovel = false;
-    r.m.set("paid", gEnv.day);
-    places.pay(120, "The drives of Oak Street"), hero.hp = 1;
-    r.say(BETH, r.m.get("beth") ? "I did Sam's. He slept in his bed, for once. Soup's on the stove." : "You're quick. Soup's on the stove.");
-    return;
-  }
+  if (job) return;  // tick() has it: the last drive is further off than this reaches
   if (!near2(gate, hero.p, 3, 3) || hero.mode != PM_FOOT) return;
   if (gEnv.hour >= 5.5f && gEnv.hour < 11 && gEnv.snow > .5f && r.m.get("paid") != gEnv.day) {
     if (r.ask("do the drives, for $120 and soup")) job = 1, snowOn(r.m.get("beth") ? 5 : 7);
