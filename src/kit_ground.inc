@@ -140,8 +140,9 @@
     const float share = k.num("sw", 99);
     const float sh = std::min(k.num("sh", board ? .84f : .55f), 3.f), sy = k.num("sy", !band.empty() ? (H + .34f + bandy - sh) * .5f : k.num("eave", 0) > .3f ? H + .42f : board ? std::min(H + .14f, G - sh - .05f) : H + (G - H - sh) * .5f), sw = std::min(w - .1f, share <= 1 ? share * w : share), sx = x0 + clampf(k.num("sx", .5f) * w, sw * .5f + .05f, w - sw * .5f - .05f);
     std::vector<Bay_> bay = groundPlan(side && k.has("side") ? k.get("side") : k.get("plan", (seed & 3) == 1 ? "win:2,door,win:2" : "win:4,door,win:.8"), x0 + pier, x0 + w - pier, !(k.own && k.own->has(side ? "side" : "plan")) && (seed >> 3 & 1), !side);
+    const Finish pane_ = shopGlass(side ? wornOf : shopNow, side && wornOf ? wornOf->trade : shopNow ? shopNow->trade : 'o', side && wornOf ? wornOf->name * 31u : k.seed);
     const auto glass = [&](float p, float q, float y0, float y1, float z) {
-      m.st = S(0xffffff, M_SHOPWIN, .1f);
+      m.st = pane_;
       m.quadUV({p, y0, z}, {q, y0, z}, {q, y1, z}, {p, y1, z}, {u + p - x0, y0, u + q - x0, y1});
     };
     if (farView) {  // side by side in one plane: the coarse levels would let layers fight
@@ -170,7 +171,7 @@
     }
     // the wall and its holes
     m.st = wall;
-    flatWall(m, x0, x0 + w, H, G);
+    stainedWall(m, x0, x0 + w, H, G, 0, 0, .35f);
     flatWall(m, x0, x0 + pier, 0, H), flatWall(m, x0 + w - pier, x0 + w, 0, H);
     for (auto &q : bay)
       if (!q.open()) flatWall(m, q.a, q.b, 0, H);
@@ -272,7 +273,7 @@
         const float f = std::max(.06f, foot);
         m.st = S(k.has("footc") ? rgb(k.ink("footc", 0)) : rgb(s.trim) * .8f, M_PLAIN, .6f);
         wing(0, f);
-        m.st = S(0xffffff, M_SHOPWIN, .1f);
+        m.st = pane_;
         const float L = sqrtf((s1 - s0) * (s1 - s0) + z * z);
         if (l) m.quadUV({s0, f, 0}, {s1, f, z}, {s1, up, z}, {s0, up, 0}, {u + 5, f, u + 5 + L, up});
         else m.quadUV({s1, f, z}, {s0, f, 0}, {s0, up, 0}, {s1, up, z}, {u + 5, f, u + 5 + L, up});
@@ -317,6 +318,12 @@
         m.st = S(0xb0b2b0, M_METAL, .3f, 0, .8f);
         const float hx = leaves == 2 ? i ? p + .1f : e - .1f : e - .1f;
         m.bbox({hx - .015f, .92f, z + .05f}, {hx + .015f, 1.3f, z + .1f}, 16);
+        if (!side && !i) doorPapers(m, p + .07f, e - .07f, y1, z + (k.has("leaf") ? .064f : .026f), (uint32_t)seed + openNo, blank);
+      }
+      if (!side) {  // small things on the wall beside it
+        const bool l = n > 0 && !bay[n - 1].open(), g = n + 1 < bay.size() && !bay[n + 1].open();
+        if (g || n + 1 == bay.size()) doorGear(m, q.b, 1, H, (uint32_t)seed, g ? bay[n + 1].b - bay[n + 1].a : pier);
+        else if (l || !n) doorGear(m, q.a, -1, H, (uint32_t)seed, l ? bay[n - 1].b - bay[n - 1].a : pier);
       }
     }
     // what hangs in the windows: little, and in few of them
