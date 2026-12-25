@@ -347,6 +347,10 @@ every trip with the schedule. Outside the dates of the schedule a day runs like 
 - Tests: `busride`, `bustake`, `busends`, `busrest`, `buscheck`, `busclock`, `busnext`, `busmap`, `buswatch` lines, see `linux/buses.inc`.
 
 Decided by the owner on 2026-12-25:
+- Steering: more fun than true ("loosen the realism on the turning radius"). Keys and controller turn tighter and hold better in bends than life (`nimble` in
+  crash.h). "Save the extra realism for the racing sim": race cars and a real steering wheel keep measured circles and tyres.
+- Who is shot stays down for a while, no blood. Cars pull over for the player's siren. First thing after 0.3 ("top of the list"): fire trucks. A red pumper at the
+  real fire stations to drive, lights and siren by Vehicle::wails(), engines that come to burning cars and bad crashes, and jobs: race to a fire and put it out in time.
 - 0.3 waits for nothing else: buses, trucks, weather, look, speed (sunset too), traffic, speedway with the wide map, friends (numbers, texts, map of contacts), skateboard away.
   He plays a test copy first. Old saves need not load and 0.2 need not work beside it: nobody plays yet.
 - Realism may cost some frame rate. How far was set by the agent and told to him, he did not object: 72 a second for 95 % of pictures on a GTX 1080 at 1080p.
