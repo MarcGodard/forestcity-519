@@ -2,7 +2,7 @@
 // The first word of a line is its switch. NOT_YET: nobody stands there, nothing is offered, nothing is on the page. YES only when that business has said yes.
 namespace tale {
 namespace locals {
-constexpr bool NOT_YET = false, YES = true;
+constexpr Switch NOT_YET = OFF, YES = ON;
 enum { A, B, C_, D };  // people of a task, in the order of its list
 template <unsigned SEED, int FEM, int AGE, unsigned TOP, unsigned LEGS = 0x2a2b30>
 static Look one() { return folk(SEED, FEM, AGE / 100.f, 1 + SEED % 3, TOP, LEGS); }
@@ -13,13 +13,12 @@ static bool forced() {  // for the scripted runs only
 static const int ANY = 127, TUE_SAT = 0x7c, MON_FRI = 0x3e, SAT = 0x40;
 static When open(float from, float to, int days = ANY) { return When().days(1).hours(from, to).week(days); }
 struct Task {
-  Task(bool yes, const char *key, const char *title, const char *about, std::vector<Person> who, When when, std::vector<Step> step, long pay, float good, const char *why, const char *end, std::vector<Car> car = {},
+  Task(Switch yes, const char *key, const char *title, const char *about, std::vector<Person> who, When when, std::vector<Step> step, long pay, float good, const char *why, const char *end, std::vector<Car> car = {},
        std::function<void(Run *, const Memory &, MB &, const Snap &, const View &)> draw = nullptr) {
-    if (!yes && !forced()) return;
     static std::deque<Story> keep;  // they are kept by their address
     Story s{key, title, about, std::move(who), std::move(car), {{"do", title, A, nullptr, when, std::move(step), {{pay, good, why}}, end}}};
     s.draw = std::move(draw), s.again = true;
-    keep.push_back(std::move(s)), all().push_back(&keep.back());
+    keep.push_back(std::move(s)), Add(keep.back(), forced() ? ON : yes);
   }
 };
 static vec3 land2(vec2 p) { return onLand({p.x, gTown.lift(p.x, p.y) + 1, p.y}); }
@@ -279,6 +278,7 @@ static const Task ALL[] = {
       go(at(-915, -1922), "To the courts in Gibbons Park", 24),
       until([won = std::make_shared<int>(0)](Run &r, float dt) {
         if (r.t <= dt * 1.5f) *won = sports.won(Sport::TENNIS);
+        sports.let = .5f;
         missions.goal(land2({-915.3f, -1908.5f}), "Win a tie-break on one of these courts", 6);
         return sports.won(Sport::TENNIS) > *won;
       })},
