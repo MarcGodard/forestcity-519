@@ -39,6 +39,6 @@ static const Story S = {
          },
          {{200, 4, "Tea with Doreen", -1, 0, 0, is("said")}, {80, 1, "Tea with Doreen", -1, 0, 0, !is("said")}}, "Butter tarts beat money"},
     }};
-static Add add(S);
+static Add add(S, OFF);  // the example of llm-wiki/stories.md
 }  // namespace kettle
 }  // namespace tale
