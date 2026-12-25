@@ -597,6 +597,7 @@ struct Places {
   bool busy() const { return spray >= 0 || (dipT >= 0 && dipT < .6f); }  // nobody drives just now
 
   static void mend(Vehicle &c) {
+    holes.healed(c.gen);
     c.health = 1;
     c.burn = c.fireT = c.crushT = c.boil = c.stuck = 0;
     c.broken = c.loose = 0;

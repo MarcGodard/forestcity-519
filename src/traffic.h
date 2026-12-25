@@ -2894,7 +2894,7 @@ static float overSignals(vec3 eye) {
   for (size_t i = 0; i < signalArt.head.size(); i++) {
     if (signalArt.head[i].empty() || len(gMap.node[i].p - eye) > 60) continue;
     for (auto &h : signalArt.head[i])
-      if (const float d = len(flat(h.p - eye)); d < 2.2f && fabsf(eye.y - h.p.y) < 2.2f && eye.y > h.p.y - 1) y = std::max(y, h.p.y + .1f + 1.4f * smooth(2.2f, 1.1f, d));
+      if (const float d = len(flat(h.p - eye)); !W.signalDown(h.post) && d < 2.2f && fabsf(eye.y - h.p.y) < 2.2f && eye.y > h.p.y - 1) y = std::max(y, h.p.y + .1f + 1.4f * smooth(2.2f, 1.1f, d));
   }
   return y;
 }
@@ -2919,7 +2919,7 @@ inline void Traffic::drawSignals(MB &b, vec3 eye) {
     if (D > 330 || signalArt.head[id].empty()) continue;
     for (auto &h : signalArt.head[id]) {
       const vec3 d = h.p - eye;
-      if (dot(d, h.n) > 0) continue;
+      if (dot(d, h.n) > 0 || W.signalDown(h.post)) continue;
       const Signal s = gMap.light((int)id, h.phase, gTime);
       const mat4 X = mAt(h.p, atan2f(h.n.z, h.n.x));
       if (h.walk) {

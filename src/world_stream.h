@@ -14,6 +14,7 @@ struct Tile {
   GpuMesh mesh, glass, far;
   Kit *kit = nullptr;
   Cooked cm, cg, rm, rg;
+  std::vector<Light> rl;  // with rm: a roof that is down gives no light
   std::atomic<int> again{EMPTY};  // rm, rg: the look of a loaded tile after damage to a building, on its way
   bool stale = false, staleFar = false;
   // The lawn trees and fences of one 64 m square in one mesh. Hundreds of them as things of their own cost milliseconds, most of it in the shadow maps; so they stand
@@ -411,7 +412,7 @@ struct World {
     felled.clear();
   }
   static void place(const Kit &k, const Prop &q, std::vector<Solid> &so, std::vector<Rail> &ra,
-                    std::vector<Emitter> *em) {  // a prototype's solids and edges, moved into place
+                    std::vector<Emitter> *em, int id = -1) {  // a prototype's solids and edges, moved into place
     float c = cosf(q.yaw), s = sinf(q.yaw);
     for (Solid o : k.sol) {
       float x = o.cx * c - o.cz * s, z = o.cx * s + o.cz * c, cs = o.cs * c - o.sn * s, sn = o.sn * c + o.cs * s;
@@ -431,6 +432,7 @@ struct World {
     if (em)
       for (Emitter e : k.emit) {
         e.p = q.p + vec3{e.p.x * c - e.p.z * s, e.p.y, e.p.x * s + e.p.z * c};
+        e.prop = id;
         em->push_back(e);
       }
   }
@@ -550,7 +552,7 @@ struct World {
     for (auto &q : k.props) {
       q.sol0 = (int)k.sol.size();
       q.rail0 = (int)k.rails.size();
-      place(proto[q.kind], q, k.sol, k.rails, &k.emit);
+      place(proto[q.kind], q, k.sol, k.rails, &k.emit, (int)(&q - k.props.data()));
       q.nsol = (int)k.sol.size() - q.sol0;
       q.nrail = (int)k.rails.size() - q.rail0;
       for (int i = 0; i < q.nrail; i++) k.rails[q.rail0 + i].finish();
@@ -617,6 +619,8 @@ struct World {
           if (Kit::isBoard(props[n].kind) && (int)props[n].tag == i + 1) breakProp(n);
       }
     t.emit = k.emit;
+    for (auto &e : t.emit)
+      if (e.prop >= 0) e.prop += t.prop0;
     t.lights = k.lights;
     if (len(vec3{k.fountain.x, 0, k.fountain.z}) > 0) {
     }
@@ -710,6 +714,15 @@ struct World {
   std::condition_variable cv;
   enum Job { NEAR, FAR_, AGAIN };
   std::deque<std::pair<Tile *, int>> jobs;
+  std::deque<std::function<void()>> errands;  // for whoever needs a worker for something else; tiles go first
+  void errand(std::function<void()> f) {
+    {
+      std::lock_guard<std::mutex> l(mx);
+      errands.push_back(std::move(f));
+    }
+    cv.notify_one();
+  }
+  std::vector<int> redone;  // tiles whose near look has just been made anew after damage, for holes.h
   bool stop = false;
   int workers = 1;
   void run() {
@@ -717,8 +730,15 @@ struct World {
       std::pair<Tile *, int> t;
       {
         std::unique_lock<std::mutex> l(mx);
-        cv.wait(l, [&] { return stop || !jobs.empty(); });
+        cv.wait(l, [&] { return stop || !jobs.empty() || !errands.empty(); });
         if (stop) return;
+        if (jobs.empty()) {
+          const auto f = std::move(errands.front());
+          errands.pop_front();
+          l.unlock();
+          f();
+          continue;
+        }
         t = jobs.front();
         jobs.pop_front();
       }
@@ -727,6 +747,7 @@ struct World {
         buildNear(*t.first, k);
         t.first->rm = cook(k.mesh, 16);
         t.first->rg = cook(k.glass, 32);
+        t.first->rl = k.lights;
         t.first->again = Tile::BUILT;
       } else if (t.second == FAR_) {
         Kit k;
@@ -922,6 +943,8 @@ struct World {
         if (t->state == Tile::LIVE) {
           t->mesh.commit(t->rm);
           t->glass.commit(t->rg);
+          t->lights.swap(t->rl);
+          redone.push_back(t->id);
           version++;
         }
         t->rm = t->rg = Cooked();
@@ -1001,10 +1024,17 @@ struct World {
       std::this_thread::sleep_for(std::chrono::milliseconds(1));  // the ground under the player must exist before the next step
     }
   }
+  std::vector<vec3> noSignal;  // feet of the signal posts that lie on the ground in this picture
+  bool signalDown(vec3 post) const {
+    for (const vec3 &p : noSignal)
+      if (fabsf(p.x - post.x) < .05f && fabsf(p.z - post.z) < .05f) return true;
+    return false;
+  }
   void drawProps(const Tile &t, vec3 eye, vec3 fwd) {
     for (int i = t.prop0; i < t.prop0 + t.nprop; i++) {
       Prop &q = props[i];
-      if (q.broken ? gTime >= q.brokenAt : inWood(q.kind)) continue;  // a felled tree stands again while the replay shows the time before
+      if (q.down() && isSignal(q.kind)) noSignal.push_back(q.p);
+      if (q.broken ? q.down() : inWood(q.kind)) continue;  // a felled tree stands again while the replay shows the time before
       vec3 d = q.p - eye;
       float L = len(d);
       if (L > (Kit::isBoard(q.kind) ? Ads::FAR : 210) || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30 && !gBehind)) continue;
@@ -1076,6 +1106,7 @@ struct World {
   void draw(vec3 eye, vec3 fwd) {
     horizon(eye);
     clearFelled();
+    noSignal.clear();
     int shovel = 1;
     R.statics.clear();
     R.glassy.clear();

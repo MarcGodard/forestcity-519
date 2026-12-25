@@ -62,6 +62,7 @@
 //   swipe=k  beside the door of garbage truck k, see trash
 //   trash=-1  no trucks on collection days; trash=k,d,h,r,g  the next collection day where he is, g 1: one with garbage, 2: the day stays as it is; tells of truck k, 0 garbage and green bins, 1 blue boxes, and films it from d m behind, h up and r to its right (give a span)
 //   odds  what the casino pays back, and what houses cost
+//   corner=a,b  tells where streets with these words in their names meet    shot=yaw,pitch,n,spread  n bullets from his eyes, in degrees off the way he faces    holes  how many holes there are, where, and in what (=1: forgets them)    fell=kind  the nearest prop of that kind is run over
 //   exits  what becomes of the traffic where a highway leaves the map (give a span)
 //   raze=r  brings down every building within r m that can fall
 //   chase  how close they are to him and to giving up, once a second (give a span)
@@ -184,7 +185,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken")
+      } else if (c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -1381,6 +1382,30 @@ struct Take {
           if (const vec3 d = flat(q.p - b.p); !q.broken && q.kind < PR_COUNT && PROPS[q.kind].h > y && !(Kit::isBoard(q.kind) && len(d) < .5f) && fabsf(dot(d, f)) < .9f && fabsf(dot(d, u)) < w + .2f) bad += fmt(" %s in it;", PROPS[q.kind].name);
         if (!bad.empty()) fprintf(stderr, "board %s:%s\n", b.name.c_str(), bad.c_str());
       }
+    } else if (c.what == "shot") {
+      const float y = hero.yaw + n[0] * PI / 180, up = n[1] * PI / 180;
+      const vec3 o = hero.p + vec3{0, 1.5f, 0}, f = yawDir(y) * cosf(up) + vec3{0, sinf(up), 0};
+      for (int i = 0; i < std::max(1, (int)n[2]); i++) player.bullet(o, norm(f + holes.r.dir() * (n[3] * PI / 180)), 90, .22f, DR_PLAYER, -1);
+    } else if (c.what == "corner") {
+      const std::string a = c.text.substr(0, c.text.find(',')), b = c.text.substr(c.text.find(',') + 1);
+      std::map<int, int> at;
+      for (auto &q : gTown.road)
+        if (q.name >= 0)
+          for (int k = 0; k < 2; k++)
+            if (std::string(gTown.text(q.name)).find(k ? b : a) != std::string::npos) at[q.n0] |= 1 << k, at[q.n1] |= 1 << k;
+      for (auto &q : at)
+        if (q.second == 3) fprintf(stderr, "corner %s: %.1f %.1f%s\n", c.text.c_str(), gMap.node[q.first].p.x, gMap.node[q.first].p.z, gMap.node[q.first].signal ? ", signals" : "");
+    } else if (c.what == "holes") {
+      holes.tell();
+      if (n[0] > 0) holes.clear();
+    } else if (c.what == "fell") {
+      int k = -1;
+      for (auto &t : ::W.tile)
+        if (t->state == Tile::LIVE)
+          for (int i = t->prop0; i < t->prop0 + t->nprop; i++)
+            if (const Prop &q = ::W.props[i]; !q.broken && q.kind == (int)n[0] && (k < 0 || len(q.p - hero.p) < len(::W.props[k].p - hero.p))) k = i;
+      if (k >= 0) fprintf(stderr, "fell: %s at %.1f %.1f yaw %.0f\n", PROPS[::W.props[k].kind].name, ::W.props[k].p.x, ::W.props[k].p.z, ::W.props[k].yaw * 57.3f);
+      if (k >= 0) topple(k, ::W.props[k].p + vec3{0, .5f, 0}, yawDir(hero.yaw) * -1.f, 9, yawDir(hero.yaw) * 9.f, DR_PLAYER);
     } else if (c.what == "clear") {
       for (auto &o : cars.v)
         if (o.on && o.id != hero.veh && len(o.p - hero.p) < n[0] && (n[1] == 0 || o.mode != VM_PARKED)) cars.remove(o.id);

@@ -146,6 +146,7 @@ struct ClipTape {
   };
   std::vector<House> house;
   std::vector<Fx::Spout> spout;
+  std::vector<BulletHole> hole;
   Look me, faces[64];
   struct Actor {
     int slot, who;  // slot: 0 on in Missions::act, 100 on in host, 200 the old lady at the crosswalk
@@ -232,7 +233,7 @@ struct ClipTape {
     tvec(v, hung.at), tvec(v, hung.down);
     hung.bus.resize(v.count(hung.bus.size(), sizeof(Ads::Bus)));
     for (auto &q : hung.bus) tpod(v, q.first), tpod(v, q.second);
-    tvec(v, spout), tpod(v, me), tpod(v, faces), tvec(v, lens), tpod(v, edited);
+    tvec(v, spout), tvec(v, hole), tpod(v, me), tpod(v, faces), tvec(v, lens), tpod(v, edited);
     if (edited) {
       cut.shots.resize(v.count(cut.shots.size(), 60));
       for (auto &q : cut.shots) shot(v, q);
@@ -282,6 +283,7 @@ struct ClipTape {
     for (auto &q : ads.board)
       if (q.down) hung.down.push_back(q.p), broken.push_back({PR_BB_FRAME + q.kind, -1e9f, q.p});
     spout = fx.spout;
+    hole = holes.all;
     bins = rounds.set;
     me = player.look;
     std::copy(police.faces, police.faces + 64, faces);
@@ -426,6 +428,7 @@ struct ClipTape {
     fx.marks.assign(Fx::MARKS, {});
     for (auto &q : mark) fx.marks[q.first] = q.second;
     fx.marked = marked, fx.filling = filling, fx.spout = spout;
+    holes.all = hole;
     fx.live = recd.now.t + 100;  // all of it is past
     snd.note.assign(Audio::NOTES, {});
     std::copy(note.begin(), note.end(), snd.note.begin());

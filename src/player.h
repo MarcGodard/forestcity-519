@@ -1188,11 +1188,13 @@ struct Player {
     } else if (car >= 0) {
       cars.hurt(car, at, d, dmg * .09f, by);
       if (by == 0) softSpot(car, at, d);
+      holes.body(cars.v[car], o, d, t);
       fx.sparks(at, d * -3, 7);
       noiseAt(SX_RICO, at, .35f, r.r(.9f, 1.2f));
     } else if (t < range - .1f) {
       bool hard = sol >= 0 && W.sol[sol].surf == SF_METAL;
       if (const int pi = sol >= 0 ? W.sol[sol].prop : -1; pi >= 0 && W.props[pi].kind == PR_PUMP && !W.props[pi].broken && r.chance(.4f)) topple(pi, at, d * -1.f, 4, d * 2.f, by);
+      holes.wall(o, d, t, sol);
       if (hard)
         fx.sparks(at, d * -4, 9);
       else

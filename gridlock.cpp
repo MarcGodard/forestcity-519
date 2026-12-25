@@ -113,6 +113,7 @@
 #include "src/lav.h"
 #include "src/aircraft.h"
 #include "src/vehicles.h"
+#include "src/holes.h"
 #include "src/live_radio.h"
 #include "src/audio.h"
 #include "src/sim.h"

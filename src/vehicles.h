@@ -5696,7 +5696,7 @@ struct Fx {
           float a = r.r(0, TAU), q = r.r(.2f, .7f);
           add(e.p + vec3{0, r.r(0, .9f), 0}, {cosf(a) * q, r.r(1.5f, 3.4f), sinf(a) * q}, r.r(.4f, .8f), r.r(.005f, .011f), .009f, water, .75f, DROP, 9.8f);
         }  // plain fountain plume
-      if (e.kind == 3)
+      if (e.kind == 3 && !(e.prop >= 0 && W.props[e.prop].broken && s.t >= W.props[e.prop].brokenAt))
         for (int i = rate(8, 6, dt); i > 0; i--)
           add(e.p, {r.r(-.05f, .25f), r.r(.45f, .85f), r.r(-.1f, .1f)}, 2.0f, .06f, .50f, steam, .20f, VAPOUR, -.1f, .4f);
     }

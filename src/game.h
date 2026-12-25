@@ -19,6 +19,7 @@ static void nightInCells() {
   police.clear();
   life.reset();
   W.restore();
+  holes.tidied();
   edge.restore();
   W.stream(hero.p, {0, 0, 0}, true);
   if (gEnv.live) gDash.say("RELEASED", "While you sat, the city cleaned up after you.", 0xe8e4da, 4);
@@ -405,6 +406,7 @@ struct Game {
     gEnv.day = Front::dayOf(d);
     shopping.dress(d.outfit, d.hair);
     W.restore();
+    holes.clear();
     edge.restore();
     if (anew) {  // as on the first day, on his board in the square
       missions.awake = -1, missions.callT = 0;
@@ -873,6 +875,7 @@ struct Game {
     police.draw(b, s, v);
     drawRiders(b, s, v);
     if (mode != REPLAY) net.draw(b, s, v);
+    holes.draw(v);
     cars.draw(s, v);
     traffic.drawSignals(b, v.eye);
     rounds.draw(b, s, v);

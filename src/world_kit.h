@@ -174,6 +174,7 @@ struct Ground {
 struct Emitter {
   int kind;
   vec3 p;
+  int prop = -1;  // what it belongs to and falls with, as Solid::prop
 };  // 0 hydrant, 1 fountain, 2 steam, 3 food cart smoke, 4 plain fountain plume, 5 lantern, 6 street lamp bulb, 10 up: water.h
 struct Shop {
   const char *name, *sub;
@@ -269,6 +270,7 @@ enum PropKind {
   PR_COUNT
 };
 static inline bool isPole(int k) { return k == PR_POLE || k == PR_POLELAMP || (k >= PR_POLE_NEW && k <= PR_POLELAMP_MAIN); }
+static inline bool isSignal(int k) { return k == PR_SIGNAL || k == PR_SIGNAL_B || k == PR_SIGPOLE; }
 static inline bool isPoleLamp(int k) { return k == PR_POLELAMP || k == PR_POLELAMP_NEW || k == PR_POLELAMP_MAIN; }
 static bool gBehind = false;  // there is a mirror to look into: what lies behind the camera is seen as well
 struct Prop {
@@ -281,6 +283,7 @@ struct Prop {
   uint32_t tag = 0;  // what is written on this one, see Kit::tagged(); it falls with it
   int own = -1;      // mesh of that, in World::own
   vec2 size{1, 1};   // trees: stretched so much across and up, see Kit::stand()
+  bool down() const { return broken && gTime >= brokenAt; }  // in the picture: a replay shows it standing until it is hit
 };
 struct PropDef {
   const char *name;

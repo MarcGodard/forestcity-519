@@ -498,6 +498,7 @@ struct Wildlife {
     float yaw;
     int kind;
     mat4 X;
+    float fell;
   };
   std::vector<Lit> lit;
   int litVer = -1;
@@ -549,7 +550,7 @@ struct Wildlife {
         if (t->state == Tile::LIVE)
           for (int i = t->prop0; i < t->prop0 + t->nprop; i++) {
             const Prop &o = W.props[i];
-            if (!o.broken && kindOf(o.kind) >= 0 && park(o.p, 2) && ((int)floorf(o.p.x * 5) + (int)floorf(o.p.z * 7)) % 3 == 0) lit.push_back({o.p, o.yaw, kindOf(o.kind), Kit::stand(o)});
+            if (kindOf(o.kind) >= 0 && park(o.p, 2) && ((int)floorf(o.p.x * 5) + (int)floorf(o.p.z * 7)) % 3 == 0) lit.push_back({o.p, o.yaw, kindOf(o.kind), Kit::stand(o), o.broken ? o.brokenAt : 1e9f});
           }
     }
     float bd[6];
@@ -557,7 +558,7 @@ struct Wildlife {
     for (size_t i = 0; i < lit.size(); i++) {
       const Lit &l = lit[i];
       const float d = len(l.p - eye);
-      if (d > 500) continue;
+      if (d > 500 || gTime >= l.fell) continue;
       const mat4 &X = l.X;
       const int h = hueOf(l);
       if (d < 20)

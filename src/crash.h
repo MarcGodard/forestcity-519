@@ -1072,6 +1072,7 @@ static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
   const PropDef &d = PROPS[q.kind];
   const bool heavy = d.mass > 50;
   W.breakProp(pi);
+  holes.fell(q.p);
   if (gTown.outside(q.p) > 320) return;  // only its lines were left, see edge.h
   debris.prop(pi, vc * .85f + n * (-v * .35f) + vec3{0, clampf(v * .16f, .5f, 3.2f), 0}, at);
   gEvents.push(EV_PROP, at, v, pi, by);
@@ -1133,6 +1134,7 @@ static bool batter(int house, vec3 p, vec3 n, float w, float h, float power, int
   if (!new_) return false;
   gWrecks.news.insert(house);
   W.changed(house, down);
+  holes.struck(house);
   Rng &r = debris.r;
   const TownHouse &q = Wrecks::house(house);
   if (down) {
@@ -4949,6 +4951,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         if (l == 0 && (out || o.loose >> bit & 1)) R.inst(out ? &A.shard[k][i] : &A.crack[k][i], Y, {1, 1, 1, 0}, row);
       }
     }
+    if (Z < 60 && !hauler) holes.car(o, dn, vw.eye, [&](int i) { return i >= 0 ? place(i) : X; });
     if (k == VK_HELI && char_ <= .85f) {
       R.inst(&A.air[0], X * mTrans(HELI_MAST) * mQuat(qaxis({0, 1, 0}, o.ex[3])));
       R.inst(&A.air[1], X * mTrans({-6.3f, 2.75f, .2f}) * mQuat(qaxis({0, 0, 1}, o.ex[3] * 2.3f)));
