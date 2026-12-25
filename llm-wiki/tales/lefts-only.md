@@ -1,7 +1,7 @@
 ---
 type: Story Plan
 title: Lefts Only
-description: Story plan about racing, from a dead car in a field to a season at Delaware Speedway, eight chapters, with places, steps, failures and all spoken lines. Not built yet.
+description: Story about racing, from a dead car in a field to a race against number 8 at Delaware Speedway, eight chapters. Built in src/tale_oval.h; what was built differently stands first, the plan below it.
 tags: [stories, plan, racing, speedway]
 status: draft
 generated:
@@ -31,6 +31,29 @@ He races when he likes, and the next chapter knows. All drivers are made up.
 inside today's pack and can be built and played now. Chapters 3, 4 and the race of 8 wait for the bake.
 
 Step names are those of the kit (`llm-wiki/stories.md` on branch `stories`).
+
+## As built
+
+`src/tale_oval.h` is right where this page differs. All eight chapters are built. Changed while playing:
+
+- WALT is EARL: there is a Walt with a car in ONE MORE SUMMER already.
+- **His car is number 1** ("she cost one dollar"), five paints at the end of `RACER` in `src/stock.h`: rust, primer, and one
+  for each sponsor. The sponsors are WOODHULL TURF, MAUDE TOWS and THIRD CUP COFFEE, since the plan's names stand on other cars.
+- **No race car as a reward to drive on the street.** After chapter 3 Earl brings it to the shed on race nights: sign in without
+  the 240 for the house car and without a bill for dents; open laps for nothing (`crewPaint()`, read by `Speedway::desk()`).
+- **Chapter 3** measures. Three cones in each turn: turn in, inside, way out. Behind her a bar tells how much of the way he is
+  in her tracks, and after each turn she names the one thing that was wrong (too early, not inside, not out to the wall, on the
+  grass). Alone he has a clock: how far over 24 s, and in which pair of turns he leaves how many tenths. Then, if he likes, 21.5.
+  He may stop after three laps; the story goes on.
+- **Chapter 4**: old wheel off, new one on, 60 s; the gun clicks when a nut is tight, held longer it strips. Without a race he
+  can begin it only out of season (October to April), else it waits for his first feature.
+- **Chapter 5**: she follows the way he has driven. The bar falls when he is closer than 7 m or farther than 36, or beside her.
+- **Chapter 8 is a race**: six laps, two cars, a standing start at the line. She gives him four fifths of what her clock and his are
+  apart, so he wins by being a little better than he was. It does not wait for a Friday. Beaten her in a feature
+  (`Speedway::ahead8`), she mentions it.
+
+Numbers, by keys through a script: careful hands do 22.0 s alone, she does 19.3. Tow 200 s for 1.95 km. An egg stays whole at
+45 km/h, which is just in time.
 
 ## People
 

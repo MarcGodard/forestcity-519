@@ -101,7 +101,7 @@ Trust the files over this table when they disagree.
 | `src/riding.h` | 11g | taking the bus: waiting, paying, seat, bell, doors, skipping ahead; the others on board |
 | `src/bus_page.h` | 11h | routes, stops and next buses on the map (T), how to get somewhere by bus, the rows on the phone |
 | `src/stories.h` | 11i | stories in chapters: the table they are written in, the steps, people and cars that stand about, memory in the save, the page STORIES, the marker. A running chapter is the job `Missions::STORY`. Guide: [stories](stories.md) |
-| `src/tales.inc`, `src/tale_*.h` | - | the stories themselves, a file each |
+| `src/tales.inc`, `src/tale_*.h` | - | the stories themselves, a file each. `tale_oval.h` (Lefts Only) also holds laps behind and against number 8, and who brings his race car to the shed; hands for testing it: `linux/tale_oval.inc` |
 | `src/carvings.h` | 11e | the line each carving and animal of `kit_odd.inc` says to a player on foot |
 | `src/remember.h` | 11g | the line of each place of `kit_remember.inc` for a player on foot; the party in the pit is `posts()` in `street_life.h`, its fire kind 7 of `World::emit`, its cars `Spot::pit` |
 | `src/racing.h` | 16d | the speedway: race nights (time trial, heat, feature, flags, pace car), drivers of the game, open laps with a clock, purse, lamps, crowd, starter |

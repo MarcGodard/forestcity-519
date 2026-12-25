@@ -75,13 +75,8 @@
     vec3 g = gDash.goal;
     if (const Vehicle *v = missions.veh(1); v && stories.run_ && stories.run_->c == 3) {
       float best = 1e9f;
-      if (const bool on = gDash.task.compare(0, 13, "To the corner") == 0; on || gDash.task.compare(0, 3, "Old") == 0 || gDash.task.compare(0, 8, "The next") == 0)
-        for (int i = 3; i >= 0; i--)
-          if ((v->broken >> (VP_WHEEL_FL + i) & 1) == on) {
-            const vec3 p = v->at({i < 2 ? v->s().axF : v->s().axR, 0, (i & 1 ? 1.f : -1.f) * (v->s().half.z + .9f)});
-            const float d = len(flat(p - hero.p));
-            if (d < best) best = d, g = p;
-          }
+      for (auto &q : beacons.list)  // the corners that are still to be done
+        if (const float d = len(flat(q.p - hero.p)); d < best && len(flat(q.p - v->p)) < 4) best = d, g = q.p;
     } else if (!gDash.goalOn)
       return;
     const vec3 d = flat(g - hero.p);

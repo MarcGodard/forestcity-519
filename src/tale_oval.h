@@ -8,25 +8,29 @@ enum { RUST = 0x6f4a33, PRIMER = 0x8b8e90, GREEN = 0x2f7a3a, YELLOW = 0xf0c419, 
 static const Spot LAWN = at(-10578, 2873, 45), BESIDE = at(-10573, 2877, 45), FIELD = at(-11647, 4423, 251), SPOT0 = at(-10574, 2885, 313), HEAP = at(-10571, 2891),
                   INFIELD = at(-13713.4f, 5943.4f, 120), PITS = at(-13716, 5944, 90), OWN = at(-13700, 5950, 90), EIGHTS = at(-13716, 5952, 90), ROAD = at(-11618.6f, 4281.4f, 315), VAN = at(-10043.2f, 2480.5f, 71), SOD = at(-11304, 3946), COFFEE = at(-10047, 2474);
 
+static Look own(Look l) {  // working clothes, not what the season would choose for somebody on the street; a coat in the cold all the same
+  if (usualWarmth() > 3) tailored(l), l.part = PART_DRESSED;
+  return l;
+}
 static Look earl() {
   Look l = folk(212, false, 1, 0, 0x4a5a6e, 0x4a5a6e);
-  return l.hatT = 3, l.hat = rgb(0xd8c48a), l.shirt = true, l.longS = true, l.bulk = .86f, l.belly = 0, l.shoeT = 2, l.beard = 0, l;
+  return l.hatT = 3, l.hat = rgb(0xd8c48a), l.shirt = true, l.longS = true, l.bulk = .86f, l.belly = 0, l.shoeT = 2, l.beard = 0, own(l);
 }
 static Look denise() {
   Look l = folk(77, true, .45f, 2, 0x3c4450, 0x2c3038);
-  return l.hairT = 4, l.hair = rgb(0x5a3a22), l.pat = 1, l.shoeT = 2, l.makeup = 0, l;
+  return l.hairT = 4, l.hair = rgb(0x5a3a22), l.pat = 1, l.shoeT = 2, l.makeup = 0, own(l);
 }
 static Look cora() {
   Look l = folk(133, true, .6f, 0, 0x7f9a5c, 0x4c5a66);
-  return l.hatT = 3, l.hat = rgb(0xe0d0a0), l.shirt = l.longS = true, l.legT = 1, l.shoeT = 2, l.shoe = rgb(0x2f4a34), l;
+  return l.hatT = 3, l.hat = rgb(0xe0d0a0), l.shirt = l.longS = true, l.legT = 1, l.shoeT = 2, l.shoe = rgb(0x2f4a34), own(l);
 }
 static Look rudy() {
   Look l = folk(94, false, .3f, 0, 0x8a3a30, 0x34383e);
-  return l.beard = 2, l.wear = WR_APRON, l.legT = 1, l;
+  return l.beard = 2, l.wear = WR_APRON, l.legT = 1, own(l);
 }
 static Look maude() {
   Look l = folk(181, true, .85f, 0, 0x50565c, 0x2f3a4c);
-  return l.wear = WR_VEST, l.hairT = 0, l.hair = rgb(0xa8a6a2), l.longS = true, l.shoeT = 2, l;
+  return l.wear = WR_VEST, l.hairT = 0, l.hair = rgb(0xa8a6a2), l.longS = true, l.shoeT = 2, own(l);
 }
 static Cond at_(int from, int to) {  // so many chapters are done
   return {[=](const Memory &m) { return m.n >= from && m.n <= to; }};
@@ -148,6 +152,7 @@ struct Trace {  // how she went, every four metres
 static Vehicle *lap8(Run &r, float cap, float dt) {
   Vehicle *v = r.car(1);
   if (!v) return nullptr;
+  speedway.booked = true;
   if (eight.gen != v->gen || eight.car != v->id) {
     eight = Speedway::Entry(), eight.paint = 1, eight.skill = RACER[1].skill, eight.mu = Speedway::HOT * (.9f + .1f * eight.skill);
     eight.car = v->id, eight.gen = v->gen, hers = Laps();
@@ -243,6 +248,7 @@ static bool alone(Run &r, float dt, float wall) {
     for (size_t i = 0; i < p.size(); i++) ref[i >= p.size() / 2] += gTown.oval.round / p.size() / p[i];
   }
   Vehicle *e8 = r.car(1);
+  speedway.booked = true;
   if (e8 && eight.car >= 0) {  // she goes home round the outside and waits in the grass, once nobody looks
     if (len(flat(e8->p - hero.p)) > 90 || r.t > 25) still8(r), park(r, 1, EIGHTS), r.away[DENISE] = false;
     else lap8(r, 16, dt);

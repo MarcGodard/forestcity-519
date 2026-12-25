@@ -713,7 +713,7 @@ struct Speedway {
 
   // ---- every tick ----
   bool robot = false;  // a test drives his car as well
-  bool guest = false;
+  bool guest = false, booked = false;  // booked: a story has the track, said anew every tick
   float guestS = 0, guestLeft = 0, guestV = 0;
   void steer(float dt) {  // before the cars move
     if (e.empty() && pace < 0) return;
@@ -759,7 +759,8 @@ struct Speedway {
       if (!gEnv.live && night() && gEnv.hour > 18.5f && showDay != gEnv.day && day != gEnv.day && places.dipT < 0 && seated()) showDay = gEnv.day, field(false), line(2);
     } else if (gEnv.live)
       clearField(), stage = IDLE, flag = F_NONE;
-    gTown.oval.calm = signedIn ? stage != OPEN : racing() && nearby(260);
+    gTown.oval.calm = signedIn ? stage != OPEN : booked || (racing() && nearby(260));
+    booked = false;
     desk();
     t += dt;
     track(dt);
@@ -1141,7 +1142,7 @@ struct Speedway {
     if (!racing() && stage != QUALI && !lapping) return;
     if (racing() && !q && !nearby(300)) return;
     const auto C = [](unsigned c, float a = 1) { return Ink::C(c, a); };
-    float x = 26, y = 28;
+    float x = 26, y = missions.cur >= 0 ? 108 : 28;  // below what the job wants
     const auto row = [&](const char *a, const std::string &b, unsigned c) {
       ink.text(FN_CAPS, 13, x + 12, y + 17, C(0xb8bcc0), a);
       ink.text(FN_STEN, 21, x + 176, y + 19, C(c), b, 1);
