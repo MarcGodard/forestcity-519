@@ -36,7 +36,9 @@ the list when it is done. The photographs are for looking only and not in the re
 8 asphalt near the eye, 10 leaves without a mirror, 11 haze, 12 clouds of each day,
 14 fronts nobody described, 17 hydro poles and wires,
 15 lawns, 16 farmland through the year, 18 night down town, 19 shadow under cars,
-28 winter twigs. The numbers of the others stay.
+28 winter twigs, 31 houses close by (`src/kit_house_parts.inc`: windows and doors that sit in the wall, gutters and spouts, porches with
+things on them, meters, coolers, bins, paths, drives of several kinds, lawns without a kerb beside a drive, garages and sheds, what hangs out
+in October and December). The numbers of the others stay.
 
 ## First ten
 
@@ -59,6 +61,10 @@ the list when it is done. The photographs are for looking only and not in the re
    5 dB quieter than a street (real: louder).
 29. Hard braking for nothing, 12 to 18 times in 70 s; see the branch `jams` first.
 30. Two of five stops on a wet road took 47 and 52 m in place of 34. Cause unknown.
+
+32. Houses, what is left: chance decides colour and porch, not the house that stands there; every dormer and gable is one of a few shapes, no
+   gambrel or clipped gable, no bay over two storeys, no turret; roofs have no sag and no moss; hedges and fences are the four panels of
+   `PR_FENCE`; nothing in the back gardens but sheds.
 
 ## Right as it is
 

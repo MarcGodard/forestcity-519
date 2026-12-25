@@ -233,6 +233,41 @@
     m.bbox({x0, .0f, z - .02f}, {x0 + w, .035f, z + .02f}, 19);
   }
 
+  // Three sides of glass that stand out of the wall, under a roof of their own.
+  void homeBay(MB m, const HomeStyle &q, Finish wall, float x, float b0, float top, float y, float tall, float v, int cell, bool fine, bool brick) {
+    const float H = 1.28f, h = .72f, D = .68f;
+    const vec2 p[] = {{x - H, 0}, {x - h, D}, {x + h, D}, {x + H, 0}};
+    std::vector<HomeSkin> skin;
+    std::vector<vec4> hole;
+    skin.swap(homeSkin), hole.swap(homeHole);
+    const vec3 n0 = xdir(m.X, {0, 0, 1}), r0 = xdir(m.X, {1, 0, 0});
+    for (int i = 0; i < 3; i++) {
+      const vec2 e = p[i + 1] - p[i], u = norm(e);
+      const float w = len(e);
+      MB s = facade(xform(m.X, {p[i].x, 0, p[i].y}), r0 * u.x + n0 * u.y, r0 * -u.y + n0 * u.x);
+      s.st = wall;
+      flatWall(s, 0, w, -1, 0);
+      if (fine) homeSkin.push_back({wall, 0, w, 0, top});
+      else flatWall(s, 0, w, 0, top);
+      homeWindow(s, q, w * .5f, y, i == 1 ? .98f : .52f, tall, v, cell + i * 2, fine, brick, false);
+      if (fine) homeSkins(s, q.old ? .3f : 0);
+      s.st = S(q.trim, M_PLAIN, .65f);
+      s.bbox({-.03f, top - .2f, 0}, {w + .03f, top + .02f, .05f}, 16);
+      if (fine) {
+        s.lod = 1;
+        for (float z : {-.02f, w - .05f}) s.bbox({z, b0 - .1f, 0}, {z + .07f, top - .2f, .02f}, 28);
+      }
+    }
+    skin.swap(homeSkin), hole.swap(homeHole);
+    m.st = q.roof;
+    const float o = .14f, up = top + .5f;
+    const auto P = [&](int i, bool high) { return high ? vec3{lerp(x, p[i].x, .55f), up, .03f} : vec3{x + (p[i].x - x) * (1 + o / H), top + .01f, p[i].y > 0 ? p[i].y + o : .02f}; };
+    for (int i = 0; i < 3; i++) slope(m, P(i, false), P(i + 1, false), P(i + 1, true), P(i, true));
+    m.st = S(q.trim, M_PLAIN, .8f);
+    m.quad({x - H, top - .01f, .01f}, {x + H, top - .01f, .01f}, {x + h + o, top - .01f, D + o}, {x - h - o, top - .01f, D + o});
+    hold(m, {x - 1.05f, 0, 0}, {x + 1.05f, top, D}, SF_BRICK, false);
+  }
+
   // ---- on the walls ----
   void homeSpout(MB m, unsigned col, float x, float top, float ov, float way) {  // from the gutter to the wall and down it, its foot kicked out
     m.st = S(col, M_PLAIN, .45f);
@@ -308,6 +343,56 @@
       m.st = S(0x2558a8, M_PLAIN, .55f);
       m.bbox({x - .26f, g - .05f, .12f}, {x + .26f, g + .36f, .52f}, 4 | 8);
       m.st = S(0x16305c, M_PLAIN, .8f), m.bbox({x - .24f, g + .1f, .14f}, {x + .24f, g + .28f, .5f}, 4);
+    }
+  }
+  // Behind the house: a deck or some slabs, a table, a barbecue under its cover.
+  void homeTerrace(MB m, const TownHouse &h, float x, float b0, bool deck, Rng &r) {
+    const float a = x - r.r(1.3f, 2.2f), b = x + r.r(1.4f, 2.6f), d = r.r(2.4f, 3.4f);
+    const bool room = homeLawn(m, a, b, .3f, d + .3f) && homeLawn(m, x - .2f, x + .2f, d * .5f, d * .5f);
+    const float g = room ? homeLand(m, h, x, d * .5f) : 0, y = deck ? b0 - .06f : g + .04f;
+    if (!room || r.chance(.25f)) {  // steps alone
+      m.st = S(0x928e85, M_STONE, .9f, 0, 1);
+      m.bbox({x - .8f, -.8f, 0}, {x + .8f, b0 - .05f, .8f}, 16 | 4), m.bbox({x - .8f, -.8f, .8f}, {x + .8f, (b0 - .05f) * .5f, 1.1f}, 16 | 4);
+      return hold(m, {x - .8f, 0, 0}, {x + .8f, b0 - .05f, .8f}, SF_CONCRETE, false);
+    }
+    static const unsigned wood[] = {0x8a7250, 0x6e6458, 0x7a4e34, 0x9a948a};
+    const unsigned c = wood[r.i(4)];
+    if (deck) {
+      m.st = S(c, M_WOOD, .85f);
+      m.bbox({a, y - .1f, 0}, {b, y, d}, 16), m.bbox({a + .1f, g - .5f, .1f}, {b - .1f, y - .1f, d - .1f}, 16 | 12);
+      hold(m, {a, 0, 0}, {b, y, d}, SF_WOOD, false);
+      if (y - g > .5f) {
+        m.lod = 1;
+        for (float z : {.1f, .95f}) m.bbox({a, y + z - .04f, d - .07f}, {b, y + z, d - .02f}, 0);
+        for (float p = a + .03f; p < b; p += .14f) m.bbox({p, y, d - .06f}, {p + .035f, y + .92f, d - .03f}, 12);
+        m.lod = 0;
+      }
+    } else {
+      m.st = S(0x8a857a, M_STONE, .9f, 0, .3f);
+      m.bbox({a, y - .6f, 0}, {b, y, d}, 16 | 4);
+      m.st = S(0x928e85, M_STONE, .9f, 0, 1);
+      m.bbox({x - .7f, g, 0}, {x + .7f, b0 - .05f, .9f}, 16 | 4);
+      hold(m, {x - .7f, 0, 0}, {x + .7f, b0 - .05f, .9f}, SF_CONCRETE, false);
+    }
+    m.lod = 1;
+    if (r.chance(.6f)) {
+      const float X = a + .5f, Z = d - .5f;
+      m.st = S(0x1c1d1f, M_PLAIN, r.chance(.5f) ? .9f : .35f);
+      m.bbox({X - .32f, y + .1f, Z - .24f}, {X + .32f, y + .82f, Z + .24f}, 4), m.bbox({X - .58f, y + .78f, Z - .2f}, {X + .58f, y + .82f, Z + .2f}, 0);
+      m.cyl({X - .34f, y + .86f, Z}, {X + .34f, y + .86f, Z}, .24f, .24f, 10);
+    }
+    if (homeTime(gEnv.day) == HT_GREEN && r.chance(.7f)) {
+      const vec3 t{lerp(x, b, .55f), y, d * .55f};
+      m.st = S(0x5a5650, M_METAL, .5f, 0, .2f);
+      m.cyl(t + vec3{0, .68f, 0}, t + vec3{0, .72f, 0}, .52f, .52f, 14), m.cyl(t, t + vec3{0, .7f, 0}, .04f, .04f, 6, false);
+      for (float s : {-1.f, 1.f}) homeChair(m, t + vec3{s * .85f, 0, 0}, -s * PI * .5f, 0x4a4c50, false);
+      if (r.chance(.55f)) {
+        static const unsigned shade[] = {0x7a2a2c, 0x2c4a3a, 0xc8b890, 0x2c4460};
+        m.st = S(0xd8d6d0, M_PLAIN, .5f);
+        m.cyl(t + vec3{0, .7f, 0}, t + vec3{0, 2.35f, 0}, .02f, .02f, 6, false);
+        m.st = S(shade[r.i(4)], M_CLOTH, .9f);
+        r.chance(.5f) ? m.cyl(t + vec3{0, 1.95f, 0}, t + vec3{0, 2.38f, 0}, 1.25f, .03f, 8, true) : m.cyl(t + vec3{0, 1.2f, 0}, t + vec3{0, 2.4f, 0}, .11f, .04f, 7, true);
+      }
     }
   }
   void homeIvy(MB m, float x0, float x1, float top, Rng &r) {

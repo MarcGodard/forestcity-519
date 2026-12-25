@@ -162,7 +162,7 @@
     }
   }
   // Plain and hipped roofs over a box; along: the ridge runs along x.
-  void homeRoof(const mat4 &X, float x0, float x1, float z0, float z1, float y, float rise, float ov, int form, Finish roof, Finish end, unsigned trim, bool fine, const TownHouse::Box *in = nullptr) {  // always closed on every side: roofs run into each other, what is hidden costs little
+  void homeRoof(const mat4 &X, float x0, float x1, float z0, float z1, float y, float rise, float ov, int form, Finish roof, Finish end, unsigned trim, bool fine, const TownHouse::Box *host = nullptr, float clip = 0) {  // clip: that share of the gables leans back as a small hip  // always closed on every side: roofs run into each other, what is hidden costs little
     MB m = mb();
     m.X = X;
     const bool across = form == 1 || (form == 2 && z1 - z0 > x1 - x0);
@@ -174,25 +174,38 @@
     const auto face = [&](vec3 a, vec3 b, vec3 c, vec3 d) { across ? slope(m, b, a, d, c) : slope(m, a, b, c, d); };
     const auto hidden = [&](float p, float q) {  // under the roof of the part it grows out of: a board there would lie on that roof as a white line
       const vec3 k = v(p, 0, q);
-      return in && k.x > in->x0 + .1f && k.x < in->x1 - .1f && k.z > in->z0 + .1f && k.z < in->z1 - .1f;
+      return host && k.x > host->x0 + .1f && k.x < host->x1 - .1f && k.z > host->z0 + .1f && k.z < host->z1 - .1f;
     };
     m.st = roof;
-    face(v(P0, e, Q1), v(P1, e, Q1), v(R1, y + rise, c), v(R0, y + rise, c));
-    face(v(P1, e, Q0), v(P0, e, Q0), v(R0, y + rise, c), v(R1, y + rise, c));
+    const float hk = y + rise - (y + rise - e) * clip, qk = (Q1 - c) * clip, S0 = P0 + qk * .9f, S1 = P1 - qk * .9f;
+    if (clip > 0) {
+      face(v(P0, e, Q1), v(P1, e, Q1), v(P1, hk, c + qk), v(P0, hk, c + qk)), face(v(P1, e, Q0), v(P0, e, Q0), v(P0, hk, c - qk), v(P1, hk, c - qk));
+      face(v(P0, hk, c + qk), v(P1, hk, c + qk), v(S1, y + rise, c), v(S0, y + rise, c)), face(v(P1, hk, c - qk), v(P0, hk, c - qk), v(S0, y + rise, c), v(S1, y + rise, c));
+      face(v(P1, hk, c + qk), v(P1, hk, c - qk), v(S1, y + rise, c), v(S1, y + rise, c)), face(v(P0, hk, c - qk), v(P0, hk, c + qk), v(S0, y + rise, c), v(S0, y + rise, c));
+    } else {
+      face(v(P0, e, Q1), v(P1, e, Q1), v(R1, y + rise, c), v(R0, y + rise, c));
+      face(v(P1, e, Q0), v(P0, e, Q0), v(R0, y + rise, c), v(R1, y + rise, c));
+    }
     if (form == 2) {
       face(v(P1, e, Q1), v(P1, e, Q0), v(R1, y + rise, c), v(R1, y + rise, c));
       face(v(P0, e, Q0), v(P0, e, Q1), v(R0, y + rise, c), v(R0, y + rise, c));
     } else {
       const auto wall = [&](vec3 a, vec3 b, vec3 c) { across ? m.quad(b, a, c, c) : m.quad(a, b, c, c); };
       m.st = end;
-      wall(v(p1, y, q1), v(p1, y, q0), v(p1, y + rise, c));
-      wall(v(p0, y, q0), v(p0, y, q1), v(p0, y + rise, c));
+      if (clip > 0) {
+        const auto cut = [&](vec3 a, vec3 b, vec3 g, vec3 d) { across ? m.quad(b, a, d, g) : m.quad(a, b, g, d); };
+        const float w = b * clip, h = y + rise * (1 - clip);
+        cut(v(p1, y, q1), v(p1, y, q0), v(p1, h, c - w), v(p1, h, c + w)), cut(v(p0, y, q0), v(p0, y, q1), v(p0, h, c + w), v(p0, h, c - w));
+      } else {
+        wall(v(p1, y, q1), v(p1, y, q0), v(p1, y + rise, c));
+        wall(v(p0, y, q0), v(p0, y, q1), v(p0, y + rise, c));
+      }
       m.st = S(trim, M_PLAIN, .7f);
       for (float s : {1.f, -1.f})  // boards along both edges
         for (float g : {1.f, -1.f}) {
           const float p = s > 0 ? P1 + .012f : P0 - .012f;
           if (hidden(p, c)) continue;
-          const vec3 a = v(p, e - .02f, c + g * (Q1 - c)), t = v(p, y + rise - .02f, c), d{0, .16f, 0};
+          const vec3 a = v(p, e - .02f, c + g * (Q1 - c)), t = v(p, hk - .02f, c + g * qk), d{0, .16f, 0};
           (s * g > 0) != across ? m.quad(a - d, t - d, t, a) : m.quad(t - d, a - d, a, t);
         }
     }
@@ -222,8 +235,8 @@
     const float A = form == 2 ? P0 : p0, B = form == 2 ? P1 : p1;
     if (form != 2)  // under the edges that stand out over the gables it goes up with the roof
       for (int s = 0; s < 4; s++) {
-        const float o = s & 1 ? P1 : P0, i = s & 1 ? p1 : p0, q = s & 2 ? Q1 : Q0;
-        const vec3 a = v(o, e - .02f, q), b = v(i, e - .02f, q), t = v(i, y + rise - .02f, c), r = v(o, y + rise - .02f, c);
+        const float o = s & 1 ? P1 : P0, i = s & 1 ? p1 : p0, q = s & 2 ? Q1 : Q0, g = s & 2 ? qk : -qk;
+        const vec3 a = v(o, e - .02f, q), b = v(i, e - .02f, q), t = v(i, hk - .02f, c + g), r = v(o, hk - .02f, c + g);
         cross(b - a, t - a).y < 0 ? slope(m, a, b, t, r) : slope(m, b, a, r, t);
       }
     const vec3 a = v(A, d, Q0), g = v(B, d, Q0), k = v(B, d, Q1), l = v(A, d, Q1);
@@ -412,7 +425,7 @@
     homeNow = &h, homeSkin.clear(), homeHole.clear();
     const HomeFest fest = homeFest(h);
     const float side = own.f(), cooler = own.f(), bins = own.f(), ivy = own.f(), frieze = own.f();
-    bool metered = false, cooled = false, binned = false, sided = false;
+    bool backed = false, metered = false, cooled = false, binned = false, sided = false;
     const size_t n = h.p.size();
     const vec2 a0 = h.p[(h.main + 1) % n], b0_ = h.p[h.main], u0 = norm(b0_ - a0), o0{-u0.y, u0.x};
     MB W = facade({a0.x, CURB, a0.y}, {u0.x, 0, u0.y}, {o0.x, 0, o0.y});
@@ -612,6 +625,16 @@
           return x - half > .1f && x + half < w - .1f;
         };
         if (flank && !metered && w > 3.5f && (h.seed + e) % 3 != 0) metered = true, homeMeters(m, h, fromStreet(1.1f), T - drop, old && B.form == 3);
+        if (front_ < -.75f && !backed && w > 5) {  // the way out into the garden
+          backed = true;
+          const float x = w * (.3f + .4f * side);
+          HomeStyle g = q;
+          g.win = "slider", g.panes = .9f;
+          if (P.year > 1958) homeWindow(m, g, x, b0 + .03f, 1.7f, 2.02f, .1f, cell + 60, true, brick, false);
+          else homeLeaf(m, q, x, b0, true, q.paint);
+          shut_.push_back({x - 1.1f, x + 1.1f});
+          homeTerrace(m, h, x, b0, P.year > 1958, own);
+        }
         if (!cooled && w > 4 && cooler < (P.year > 1970 ? .85f : .6f) && (flank ? h.seed & 1 : true)) {
           const float x = flank ? fromStreet(w * .74f) : w * (.3f + .4f * ivy);
           if (spot(x, .6f)) cooled = true, homeCooler(m, h, x, own);
@@ -671,19 +694,9 @@
               const int many = L > 6.2f ? 2 : 1;
               for (int i = 0; i < many; i++, c++) {
                 const float wx = std::min(L / many - .35f, best && i == 0 ? big : ww), x = g.x + L * (i + .5f) / many, low = best && i == 0 && K != "tall" ? .15f : 0;
-                if (best && i == 0 && bays < k.num("bay", 0) && L > 2.9f && floors > 1 && doorZ < 1.9f && homeRoom(m.X, x - 1, x + 1, 1)) {  // a bay
-                  const float hw = 1.15f, dp = .65f;
-                  m.st = lo;
-                  m.bbox({x - hw, -1, 0}, {x + hw, b0 + F - .2f, dp}, 16 | 12);
-                  m.st = q.roof;
-                  slope(m, {x - hw - .15f, b0 + F - .22f, dp + .15f}, {x + hw + .15f, b0 + F - .22f, dp + .15f}, {x + hw, b0 + F + .25f, .02f}, {x - hw, b0 + F + .25f, .02f});
-                  MB t = m;
-                  homeCut = false;
-                  const vec3 o = xform(m.X, {0, 0, dp});
-                  t.X.m[12] = o.x, t.X.m[14] = o.z;
-                  homeWindow(t, q, x, y, 1.7f, tall, v, cell + 11, fine, br, false);
-                  homeCut = fine;
-                  hold(m, {x - hw, 0, 0}, {x + hw, b0 + F, dp}, SF_BRICK, false);
+                const float half = P.dx < w * .5f ? (w * .5f + .1f + w - .3f) * .5f : (w * .5f - .1f + .3f) * .5f, bx = entry == "half" && doorZ > 1.9f ? half : x;  // beside a half porch it has the other half
+                if (best && i == 0 && bays < k.num("bay", 0) && L > 2.9f && floors > 1 && (doorZ < 1.9f || (entry == "half" && w > 5.6f)) && homeRoom(m.X, bx - 1, bx + 1, 1)) {
+                  homeBay(m, q, lo, bx, b0, b0 + F - .2f, y, tall, v, cell + 11, fine, br);
                 } else {
                   homeWindow(m, q, x, y - low, wx, tall + low, v - low, cell + c * 2, fine, br, face && br);
                   if (q.awning && best && !i && floors == 1 && doorZ < 1.9f) homeAwning(m, q, x, y + tall, wx);
@@ -768,7 +781,8 @@
       }
       const float half = c.form == 1 ? (c.x1 - c.x0) * .5f : c.form == 0 ? (c.z1 - c.z0) * .5f : std::min(c.x1 - c.x0, c.z1 - c.z0) * .5f;
       const float rise = std::max(.35f, std::min(c.rise, half * 1.35f));
-      homeRoof(X, c.x0, c.x1, c.z0, c.z1, c.eave, rise, std::min(ov, half * .5f), c.form, q.roof, c.form == 0 && old && q.brick && gablets < .85f ? up : gable, q.trim, fine, i ? &B : nullptr);
+      const float clip = !i && c.form < 2 && rise > 1.7f && !rowed && q.gable[0] != 't' && P.year > 1911 && P.year < 1950 && (h.seed * 2654435761u >> 20) % 100 < 20 ? .3f : 0;
+      homeRoof(X, c.x0, c.x1, c.z0, c.z1, c.eave, rise, std::min(ov, half * .5f), c.form, q.roof, c.form == 0 && old && q.brick && gablets < .85f ? up : gable, q.trim, fine, i ? &B : nullptr, clip);
       const float pitch = rise / std::max(.4f, half);
       if (fine && !i && rise > 1 && !rowed) homeVents(mbAt(X), h, (c.x0 + c.x1) * .5f, c.eave + rise, (c.z0 + c.z1) * .5f, (c.form == 1 ? c.z1 - c.z0 : c.x1 - c.x0) * (c.form == 2 ? .22f : .5f), pitch, c.form != 1);
       if (c.form == 1 && rise > 1.9f && c.z0 < B.z0 + .3f) {  // the gable at the back
