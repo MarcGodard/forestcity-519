@@ -559,7 +559,7 @@ float shadowTap(vec3 t,float c,mat2 R){
 float shadowAt(vec3 p,vec3 n){                     // four cascades, each fading into the next near its edge. Bias: 1 is 900 m, the last 4460; more than a few cm near by and a thing floats off its shadow
   float an=h21(gl_FragCoord.xy)*6.283,r=1.,k=1.; mat2 R=mat2(cos(an),sin(an),-sin(an),cos(an));
   for(int c=0;c<4;c++){
-    vec3 q=p+n*(c==0?.025:c==1?.06:c==2?.20:.80),t=(uSh[c]*vec4(q,1.)).xyz*.5+.5; vec2 e=abs(t.xy-.5); float m=max(e.x,e.y); if(m>.49||t.z>=1.) continue;
+    vec3 q=p+n*(c==0?.025:c==1?.06:c==2?.20:.80),t=(uSh[c]*vec4(q,1.)).xyz*.5+.5; vec2 e=abs(t.xy-.5); float m=max(e.x,e.y); if(m>.49||t.z>=1.||(c==0&&t.z<.345)) continue;      // .345: 109 m from him towards the sun, see NEAR_SUN. What stands there lies in the first map as copied from the second
     float s=shadowTap(vec3(t.xy,t.z-(c==0?.000035:c==1?.0001:c==2?.00035:.0002)),float(c),R*(c==0?1.8:c==1?1.3:1.1)); r=k<1.?mix(s,r,k):s; if(k<1.||m<.44) return r; k=1.-smoothstep(.44,.49,m);
   }
   return r;
@@ -1338,6 +1338,15 @@ void main(){ int id=vId&255;
   if(id==6&&texture(uAtlas,vec3(fract(vUV.x),vUV.y,floor(vUV.x))).a<.4) discard; }
 )GLSL";
 
+// Into the shadow map close by, first: what stands far towards the sun, out of the map of 48 m. A low sun shines through whole woods, and drawing them all at a
+// centimetre a texel took 20 ms. At 120 m a real shadow has an edge a metre wide, so five centimetres and a little scatter are still sharper than it should be.
+static const char *FS_FARCAST = R"GLSL(
+in vec2 q; uniform sampler2DArray uKeep; uniform mat4 uTo; uniform vec3 uAt;      // uTo: from this map into that one. uAt: where its texels lie in the world, so that the scatter stands still, and how near the sun counts as far
+void main(){ vec2 n=q*2.-1.; vec4 t=uTo*vec4(n,0.,1.); vec2 g=floor((n-uAt.xy)*1024.); float a=h21(mod(g,911.))*6.283,b=sqrt(h21(mod(g.yx,877.)+37.));
+  vec2 u=t.xy*.5+.5+vec2(cos(a),sin(a))*b*1.3/2048.; if(min(u.x,u.y)<0.||max(u.x,u.y)>1.) discard;
+  float z=texture(uKeep,vec3(u,0.)).r; if(z>=1.) discard; z=z*2.-1.-t.z; if(z>uAt.z) discard; gl_FragDepth=clamp(z*.5+.5,0.,1.); }
+)GLSL";
+
 static const char *VS_FULL = R"GLSL(
 out vec2 q; void main(){ q=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(q*2.-1.,.99999,1.); }
 )GLSL";
@@ -1615,7 +1624,7 @@ static Prog makeProg(const char *name, const char *vs, const char *fs, const std
   static const std::pair<const char *, int> un[] = {{"uNoise", TU_NOISE}, {"uAtlas", TU_ATLAS}, {"uRefl", TU_REFL}, {"uShadow", TU_SHADOW}, {"uWear", TU_WEAR},
                                                     {"uLDat", TU_LDAT},   {"uLIdx", TU_LIDX},   {"uWave", TU_WAVE}, {"uWords", TU_WORDS},   {"uDef", TU_DEF},
                                                     {"uLeaf", TU_LEAF},   {"uMeter", TU_METER}, {"uRear", TU_REAR}, {"uIceMap", TU_ICE}, {"uCity", TU_FAR}, {"uCover", TU_COVER}, {"uStrew", TU_STREW}, {"uTex", TU_A},     {"uZ", TU_B},           {"uDepth", TU_C},
-                                                    {"uBloom", TU_D},     {"uSsr", TU_D},       {"uAO", TU_E},      {"uRoof", TU_E},        {"uFont", TU_A}};
+                                                    {"uBloom", TU_D},     {"uSsr", TU_D},       {"uAO", TU_E},      {"uRoof", TU_E},        {"uFont", TU_A}, {"uKeep", TU_E}};
   for (auto &q : un) {
     GLint l = glGetUniformLocation(p.id, q.first);
     if (l >= 0) glUniform1i(l, q.second);
@@ -1637,6 +1646,7 @@ struct Cull {
       p[i] = {q.x * l, q.y * l, q.z * l, q.w * l};
     }
   }
+  void within(vec3 sn, float far_) { p[n++] = {-sn.x, -sn.y, -sn.z, far_}; }  // shadow volumes: nothing further towards the sun than this
   bool out(vec3 c, vec3 h) const {
     for (int i = 0; i < n; i++) {
       const vec4 &q = p[i];
@@ -2519,7 +2529,7 @@ struct Renderer : Targets {
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
   bool pack = false;
   float hor[32] = {};  // how high the buildings stand round the camera, see World::horizon
-  Prog scene[FM_N], low[FM_N], cover, seen, depth, depthCut, sky, part, rainP, linz, joinP, ssr, ssrMix, probe, air, copy, meter, ao, blur, down, up, post, ui;
+  Prog scene[FM_N], low[FM_N], cover, seen, depth, depthCut, farCast, sky, part, rainP, linz, joinP, ssr, ssrMix, probe, air, copy, meter, ao, blur, down, up, post, ui;
   GpuMesh dyn;
   std::vector<const GpuMesh *> statics, glassy;
   struct Fade {
@@ -2724,6 +2734,7 @@ struct Renderer : Targets {
     ssrMix = makeProg("reflection mix", VS_FULL, FS_SSRMIX);
     air = makeProg("air light", VS_FULL, FS_AIR);
     copy = makeProg("copy", VS_FULL, FS_COPY);
+    farCast = makeProg("far casters", VS_FULL, FS_FARCAST);
     rearP = makeProg("rear", VS_FULL, FS_REAR);
     meter = makeProg("exposure meter", VS_FULL, FS_METER);
     ao = makeProg("ao", VS_FULL, FS_AO);
@@ -3552,7 +3563,7 @@ struct Renderer : Targets {
   std::vector<Run> runs[FM_N];
   // Collects the index ranges of whatever a view can see, one list per family, neighbours joined. Detail finer than fine metres, or than small times its
   // distance from eye, is left out.
-  void see(const Cull &cu, const std::vector<const GpuMesh *> &src, vec3 eye, float small, float fine = 0, float maxD = 1e9f, const Veil *veil = nullptr) {
+  void see(const Cull &cu, const std::vector<const GpuMesh *> &src, vec3 eye, float small, float fine = 0, float maxD = 1e9f, const Veil *veil = nullptr, const vec3 *sun = nullptr) {
     for (auto &r : runs) r.clear();
     auto gap = [&](vec3 c, vec3 h) {
       vec3 d{std::max(0.f, fabsf(c.x - eye.x) - h.x), std::max(0.f, fabsf(c.y - eye.y) - h.y), std::max(0.f, fabsf(c.z - eye.z) - h.z)};
@@ -3566,13 +3577,15 @@ struct Renderer : Targets {
         uint32_t n = q.n[l], at = q.first[l];
         if (!n) continue;
         auto &r = runs[q.fam];
-        if (!r.empty() && r.back().vao == m->vao && r.back().first + r.back().n == at)
+        if (sun && q.fam == FM_CUT)
+          r.push_back({m->vao, at, n, -dot(q.c, *sun)});
+        else if (!r.empty() && r.back().vao == m->vao && r.back().first + r.back().n == at)
           r.back().n += n;
         else
           r.push_back({m->vao, at, n, gap(q.c, q.h)});
       }
     }
-    if (veil) std::stable_sort(runs[FM_CUT].begin(), runs[FM_CUT].end(), [](const Run &a, const Run &b) { return a.d < b.d; });  // near trees first: they hide much of the others
+    if (veil || sun) std::stable_sort(runs[FM_CUT].begin(), runs[FM_CUT].end(), [](const Run &a, const Run &b) { return a.d < b.d; });  // near trees first: they hide much of the others
   }
   static int level(float size) {
     int l = 0;
@@ -3706,13 +3719,31 @@ struct Renderer : Targets {
     L.m[13] -= fmodf(o.y, tx);
     return mOrtho(-r, r, -r, r, 1, D * 2 + 60) * L;
   }
-  void cast(const mat4 &vp, bool still_, const std::vector<Batch> *moving, float fine, bool under = false) {  // under: undersides count too
-    Cull cu(vp, false);
+  static constexpr float NEAR_SUN = 120;  // at 60 the shadow of a bare tree across the street lost its light spots, at 200 a wood in the evening costs four times as much
+  // Is the map close by wholly inside the one of 48 m? Not when the camera is far behind him.
+  bool farCasters(const mat4 &near_) {
+    mat4 to = cs[1].M * mInv(near_);
+    for (int i = 0; i < 2; i++)
+      if (fabsf(to.m[12 + i]) + fabsf(to.m[i]) + fabsf(to.m[4 + i]) > .995f) return false;
+    const vec4 at{near_.m[2], near_.m[6], near_.m[10], 0};
+    tex(TU_E, GL_TEXTURE_2D_ARRAY, keepTex);
+    glBindVertexArray(emptyVao);
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    farCast.use();
+    farCast.m("uTo", to);
+    farCast.v3("uAt", {near_.m[12], near_.m[13], -NEAR_SUN * len(vec3{at.x, at.y, at.z}) + (near_.m[2] * cs[0].at.x + near_.m[6] * cs[0].at.y + near_.m[10] * cs[0].at.z + near_.m[14])});
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    return true;
+  }
+  void cast(const mat4 &vp, bool still_, const std::vector<Batch> *moving, float fine, bool under = false, const vec3 *sun = nullptr, const vec3 *from = nullptr) {  // under: undersides count too. from: still things no further from there than NEAR_SUN towards the sun
+    Cull cu(vp, false), all = cu;
+    if (from) cu.within(*sun, dot(*from, *sun) + NEAR_SUN);
     static std::vector<const GpuMesh *> dy;
     dy = {&dyn};
     for (int k = 0; k < 2; k++) {
       if (k ? !moving : !still_) continue;
-      see(cu, k ? dy : statics, {0, 0, 0}, 0, k ? 0 : fine);
+      see(k ? all : cu, k ? dy : statics, {0, 0, 0}, 0, k ? 0 : fine, 1e9f, nullptr, sun);
       for (int cut = 0; cut < 2; cut++) {
         Prog &p = cut ? depthCut : depth;
         p.use();
@@ -3945,20 +3976,21 @@ struct Renderer : Targets {
     glViewport(0, 0, SM, SM);
     tex(TU_SHADOW, GL_TEXTURE_2D_ARRAY, 0);
     if (lit)
-      for (int c = 0; c < CASC; c++) {
+      for (int c : {1, 0, 2, 3}) {  // the first takes part of the second
         const mat4 &M_ = fr.sh[c];
         if (c == 0 || c == 3) {
           if (!redo[c]) continue;
           glBindFramebuffer(GL_FRAMEBUFFER, smFb[c]);
           glClear(GL_DEPTH_BUFFER_BIT);
-          cast(M_, true, c ? nullptr : &inSh[0], TX(c));
+          const bool part = c == 0 && farCasters(M_);
+          cast(M_, true, c ? nullptr : &inSh[0], TX(c), false, c ? nullptr : &shSun, part ? &cs[0].at : nullptr);
           stamp(c ? "shadows: skyline (760 m)" : "shadows: near (12 m)");
           continue;
         }
         if (redo[c]) {
           glBindFramebuffer(GL_FRAMEBUFFER, keepFb[c - 1]);
           glClear(GL_DEPTH_BUFFER_BIT);
-          cast(M_, true, nullptr, TX(c));
+          cast(M_, true, nullptr, TX(c), false, c == 1 ? &shSun : nullptr);
           stamp(c == 1 ? "shadows: 48 m, still" : "shadows: 175 m, still");
         }
         if (c == 2 && !redo[2] && (farTurn = !farTurn)) continue;  // what moves more than fifty metres away may do so every other picture
