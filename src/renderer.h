@@ -3610,6 +3610,16 @@ struct Renderer : Targets {
       m.m[12] = m.m[13] = m.m[15] = 0, m.m[14] = P.m[14];
       return m;
     };
+    const auto first = [&](const mat4 &vp, vec3 eye, bool mirrored) {
+      glEnable(GL_POLYGON_OFFSET_FILL);
+      glPolygonOffset(1, 4);
+      depth.use();
+      depth.m("uVP", from(vp));
+      depth.v3("uFrom", eye);
+      depth.f("uGust", gTime);
+      for (int f : {(int)FM_WALL, (int)FM_GROUND, (int)FM_RICH, (int)FM_BASE, (int)FM_BODY}) solidSides(f, mirrored), play(f);
+      glDisable(GL_POLYGON_OFFSET_FILL);
+    };
     bool covered = false;
     const auto solid = [&](Prog &p, const mat4 &vp, vec3 cam, float w, float h) {
       common(p, cam, w, h);
@@ -3684,6 +3694,11 @@ struct Renderer : Targets {
       glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
       see(Cull(BVP, true), all, rear.eye, bpx, 0, 900);
       const float w = (float)rearT.w, h = (float)rearT.h;
+      if (!Cost::without(Cost::FIRST)) {  // as in the main view below
+        glColorMask(0, 0, 0, 0);
+        first(BVP, rear.eye, true);
+        glColorMask(1, 1, 1, 1);
+      }
       opaque(low, BVP, rear.eye, w, h, inRear);
       drawSky(BVP, rear.eye, w, h);
       glEnable(GL_BLEND);
@@ -3708,14 +3723,7 @@ struct Renderer : Targets {
     laps.to("render: submit depth only");
     if (!Cost::without(Cost::FIRST)) {  // the city alone, depth only and a hair further off, walls first: what is hidden is not painted at all. A quarter less work downtown
       glColorMask(0, 0, 0, 0);
-      glEnable(GL_POLYGON_OFFSET_FILL);
-      glPolygonOffset(1, 4);
-      depth.use();
-      depth.m("uVP", from(VP));
-      depth.v3("uFrom", v.eye);
-      depth.f("uGust", gTime);
-      for (int f : {(int)FM_WALL, (int)FM_GROUND, (int)FM_RICH, (int)FM_BASE, (int)FM_BODY}) solidSides(f, false), play(f);
-      glDisable(GL_POLYGON_OFFSET_FILL);
+      first(VP, v.eye, false);
       // Leaves, fences and signs: first which points of which samples they cover, by the same reckoning as ever, then colour for exactly those, see opaque().
       // A crown is many leaves deep, and every one of them used to be lit.
       if (!Cost::without(Cost::LEAVES)) {
