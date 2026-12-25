@@ -115,6 +115,7 @@ struct Game {
     traffic.init();
     showToys();
     work.init();
+    sportsBegin(), sportsMap();
     bank.init();
     police.init();
     missions.init();
@@ -303,6 +304,7 @@ struct Game {
     beacons.list.clear();
     busPage.tick(DT);
     riding.step(DT);  // on a bus the keys are for that, unless the phone is out
+    sports.step(DT);  // his game has the keys as long as it lasts
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
     work.step();        // in its ring E is for the shift, also with a shop door in reach
     shopping.step(DT);  // at the door of a shop E is for what it sells
@@ -405,6 +407,7 @@ struct Game {
     if (hero.mode == PM_ENTER) player.stopEnter();
     if (hero.veh >= 0) cars.v[hero.veh].driver = DR_NONE;
     speedway.clear();
+    sports.quit();
     riding.end(), riding.paid = -1e18, busPage.stopIt();
     player.toFoot(hero.p, hero.yaw);
     for (auto &q : missions.car)
@@ -511,6 +514,7 @@ struct Game {
     if (!saves.flush()) return false;
     stand = Stand();
     if (!saves.on) return true;  // from the title
+    sports.quit();
     riding.drop();  // he comes back to the pavement, not to where the bus was
     stand.on = true, stand.ours = saves.ours;
     stand.bought.insert(missions.bought_.begin(), missions.bought_.end());
@@ -959,6 +963,7 @@ struct Game {
     missions.draw(b, s, v);
     riding.draw(b, s, v);
     speedway.draw(b, v);
+    sportsDraw(b, s, v);
     garages.draw(v);
     deeds.draw(b, s, v);
     laps.to("draw: moving mesh to the card (dyn.upload)");

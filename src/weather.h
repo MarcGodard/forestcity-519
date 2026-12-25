@@ -77,6 +77,11 @@ struct Weather {
     const float warm = s.temp > 0 ? .24f + .046f * s.temp : .24f * smooth(-14, 0, s.temp) + .03f;
     return warm * (1 + 1.7f * std::max(0.f, up) * (1 - s.cloud)) * (.6f + .4f * std::min(wind, 3.f)) * (1 - .8f * sat(s.fog));
   }
+  // How fast tracks in the snow go, 1: in five minutes of play. Slowly on a cold still day, sooner in wind, sun and thaw, soonest while it falls.
+  static float fading() {
+    const float up = std::max(0.f, gEnv.sunAt(gEnv.day, gEnv.hour).y), wind = len(breeze(gEnv.hour, gEnv.day, 0));
+    return .50f + .10f * std::min(wind, 5.f) + .8f * up * (1 - sat(gEnv.cloud)) + .5f * sat(gEnv.temp / 4) + 3.2f * sat(gEnv.rain);
+  }
   static float damp(const Sky &s) { return sat(s.fall * 1.25f); }
   // How wet the road is after so many hours of this sky: rain fills it in some minutes. Never above what a shower of that strength leaves, unless it was wetter before.
   static float soak(float wet, const Sky &s, float up, float wind, float hours) {
