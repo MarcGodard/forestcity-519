@@ -1078,14 +1078,14 @@ struct World {
       }
       cv.notify_all();
       int done = 0;
-      size_t room = 3 << 20;
+      size_t room = 5 << 20;
       bool gap = false;
       std::vector<Tile *> ready;
       for (auto &t : tile)
         if (t->state == Tile::BUILT) ready.push_back(t.get());
       std::sort(ready.begin(), ready.end(), [](Tile *a, Tile *b) { return a->d < b->d; });
       for (Tile *t : ready) {
-        if (!block && t->d > 12) {  // he is not there yet: in pieces, 3 MB a picture, the nearest first
+        if (!block && t->d > 12) {  // he is not there yet: in pieces, 5 MB a picture, the nearest first
           LAP("World::stream (a tile to the card, in pieces)");
           if (done || !send(*t, room)) break;
         }
