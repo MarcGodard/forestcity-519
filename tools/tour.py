@@ -14,7 +14,7 @@
 Frame times mean something only while nothing else runs, and only beside others taken with the card as hot: the line "card" tells. The same program differs by 2%
 from one run to the next, in the woods by 12%. Stops while somebody plays (forest-city).
 """
-import argparse, collections, json, os, shlex, subprocess, sys
+import argparse, collections, json, os, re, shlex, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -64,22 +64,31 @@ def takes(names, w=1920, h=1080, off=0, how="0,1"):
 
 
 # Whoever plays comes first: not begun while he does, and stopped as soon as he starts.
+# While the screens sleep the driver of NVIDIA holds the card at 708 MHz, and everything takes three times as long. Somebody who computes a little,
+# here 64 KB of nothing ten times a second, lifts that (to P2: the memory a tenth slower than in play) and changes no setting.
+AWAKE = """
+import ctypes, time
+c, d, x, p, n = ctypes.CDLL("libcuda.so.1"), ctypes.c_int(), ctypes.c_void_p(), ctypes.c_uint64(), ctypes.c_size_t(1 << 16)
+c.cuInit(0), c.cuDeviceGet(ctypes.byref(d), 0), c.cuCtxCreate_v2(ctypes.byref(x), 0, d), c.cuMemAlloc_v2(ctypes.byref(p), n)
+while True: c.cuMemsetD8_v2(p, 0, n), c.cuCtxSynchronize(), time.sleep(.1)
+"""
 GUARD = """
 plays() { pgrep -x forest-city >/dev/null; }
 plays && { echo 'somebody plays' >&2; exit 3; }
-nvidia-smi --query-gpu=clocks.sm,temperature.gpu,utilization.gpu,power.draw --format=csv,noheader,nounits -lms 1000 > "$CLOCKS" 2>/dev/null & N=$!
+nvidia-smi --query-gpu=clocks.sm,temperature.gpu,utilization.gpu,clocks.mem --format=csv,noheader,nounits -lms 1000 > "$CLOCKS" 2>/dev/null & N=$!
+python3 -c "$AWAKE" 2>/dev/null & A=$!; sleep 3
 %s & G=$!
-while kill -0 $G 2>/dev/null; do plays && { kill $G; echo 'somebody plays' >&2; kill $N; exit 3; }; sleep 2; done
-wait $G; R=$?; kill $N; exit $R
+while kill -0 $G 2>/dev/null; do plays && { kill $G; echo 'somebody plays' >&2; kill $N $A; exit 3; }; sleep 2; done
+wait $G; R=$?; kill $N $A 2>/dev/null; exit $R
 """
 
 
 def card(log):
     """Speed and heat of the card while it ran, and what others had of it: a hot card and a film in the browser cost a fifth."""
-    q = [l.split(",") for l in log.read_text().splitlines() if l.count(",") == 3 and "N/A" not in l]
+    q = [l.split(",") for l in log.read_text(errors="replace").splitlines() if re.fullmatch(r"[\d., ]+", l) and l.count(",") == 3]
     q = [[float(v) for v in l] for l in q]
     busy = sorted((l for l in q if l[2] > 60), key=lambda l: l[0])
-    return "card %.0f MHz (%.0f to %.0f), up to %.0f degrees" % (busy[len(busy) // 2][0], busy[0][0], busy[-1][0], max(l[1] for l in busy)) if busy else "card: unknown"
+    return "card %.0f MHz (%.0f to %.0f), memory %.0f, up to %.0f degrees" % (busy[len(busy) // 2][0], busy[0][0], busy[-1][0], busy[len(busy) // 2][3], max(l[1] for l in busy)) if busy else "card: unknown"
 
 
 def play(a, lists, sink):
@@ -94,11 +103,13 @@ def play(a, lists, sink):
     all_ += [part] if part else []
     bin_ = str(Path(a.bin).resolve())
     for i, part in enumerate(all_):
-        f, saves = OUT / ("%s.%d.list" % (a.label, i)), OUT / "saves"
+        f, saves = OUT / ("%s.%d.list" % (a.label, i)), OUT / "saves" / a.label
         saves.mkdir(parents=True, exist_ok=True)
+        for old in saves.glob("*.txt"):  # the game keeps the camera he had last, and the next tour would be seen from another seat
+            old.unlink()
         f.write_text("\n".join(part) + "\n")
-        env = dict(os.environ, GRIDLOCK_SHOTS=str(f), GRIDLOCK_SAVES=str(saves), HEAVY="alone", CLOCKS=str(OUT / "clocks.txt"))
-        (OUT / "clocks.txt").write_text("")
+        env = dict(os.environ, GRIDLOCK_SHOTS=str(f), GRIDLOCK_SAVES=str(saves), HEAVY="alone", CLOCKS=str(OUT / (a.label + ".clocks")), AWAKE=AWAKE)
+        (OUT / (a.label + ".clocks")).write_text("")
         guard = GUARD % shlex.quote(bin_)
         r = subprocess.run(shlex.split(a.run) + ["bash", "-c", guard], env=env, cwd=ROOT, stderr=subprocess.PIPE, text=True)
         (OUT / ("%s.%d.log" % (a.label, i))).write_text(r.stderr)
@@ -106,7 +117,7 @@ def play(a, lists, sink):
         if sink:
             with sink.open("a") as o:
                 o.writelines(q + "\n" for q in got)
-        print("part %d of %d: %d results, exit %d, %s" % (i + 1, len(all_), len(got), r.returncode, card(OUT / "clocks.txt")), flush=True)
+        print("part %d of %d: %d results, exit %d, %s" % (i + 1, len(all_), len(got), r.returncode, card(OUT / (a.label + ".clocks"))), flush=True)
         if r.returncode:
             sys.exit(r.stderr[-1500:])
 
