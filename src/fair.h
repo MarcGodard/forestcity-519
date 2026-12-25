@@ -168,7 +168,7 @@ struct Fair {
       return;
     }
     organ(dt);
-    if (game >= 0 || hero.mode != PM_FOOT || hero.dead || hero.busted || missions.cur >= 0 || places.busy() || gDash.owned()) return;
+    if (game >= 0 || hero.mode != PM_FOOT || hero.dead || hero.busted || missions.cur >= 0 || places.busy() || gigs.phone() || gDash.owned()) return;
     if (hero.heat > 0) return;
     for (int i = 0; i < Kit::FS_N; i++) {
       if (len(flat(hero.p - stand(i, 2.2f))) > 1.9f) continue;
@@ -212,10 +212,13 @@ struct Fair {
   void ride(float dt) {
     rode += dt;
     if (hero.dead || hero.busted) return off();
+    if (!Kit::fairOpen()) return gDash.talk("WHEEL MAN", "Eleven. That is all of it for tonight. Mind the step."), off();
     const vec3 p = cabin(cab, gTime);
     hero.p = p + yawDir(Kit::fairYaw()) * -.05f - vec3{0, 1.55f, 0}, hero.v = (cabin(cab, gTime + .05f) - p) * 20.f, hero.yaw = Kit::fairYaw() + PI;
-    if (gKeys.act) out = true;
-    gKeys.act = gKeys.retry = false;
+    if (!gigs.phone()) {
+      if (gKeys.act) out = true;
+      gKeys.act = gKeys.retry = false;
+    }
     const float up = (p.y - axle().y) / Kit::WHEEL_R;
     if (up < -.97f && rode > 6 && (out || rode > TURN * 2.7f)) return off();
     if (rode < 10 || out) gDash.hint(out ? "He lets you out when you are down" : "E: tell him you want out", .2f);

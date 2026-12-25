@@ -5425,7 +5425,7 @@ struct Audio : Mixer {
     if (hero.riding() && hero.veh >= 0 && cars.v[hero.veh].s().cls != VC_BICYCLE) {
       tune(nextStation());
       play(SX_CLICK, .25f, 0, 1.3f);
-    } else if (gear.on(Gear::RADIO) && !hero.riding() && gTown.on) {
+    } else if (gear.on(Gear::RADIO) && gTown.on) {
       if (!pocket) tune(lastOn >= 0 ? lastOn : nextStation());
       else tune(nextStation());
       pocket = station != ST_OFF;

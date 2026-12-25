@@ -118,6 +118,7 @@ struct Cards {
          "S;b e8f0f6 0 50 100 18;l c04030 7 32 7 50 3.6;l c04030 5.4 48.4 15 48.4 3.6;d c04030 25 41 8;d e8f0f6 25 41 4.4;l c04030 37 50 37 32 3.6;l c04030 37 33 46 49 3.6;l c04030 46 50 46 32 3.6;p c04030 51 32 56 32 61 36 61 46 56 50 51 50;p e8f0f6 54.6 36 56 36 57.6 38 57.6 44 56 46 54.6 46;d c04030 72 41 8;d e8f0f6 72 41 4.4;l c04030 84 50 84 32 3.6;l c04030 84 33 93 49 3.6;l c04030 93 50 93 32 3.6;b 5a96b4 0 62 100 6"}};
     return C[i];
   }
+  static bool here() { return Parts::cards && gTown.on && gTown.file == "london-on"; }
   uint64_t have = 0;  // in the save
   bool bright = false;  // the page has something new to show: last
   int last = 0;
@@ -183,7 +184,7 @@ struct Cards {
     }
   }
   void step() {
-    if (!Parts::cards || !gTown.on || gTown.file != "london-on") return;
+    if (!here()) return;
     static int n = 0;
     n++;
     for (int i = n % 8; i < N; i += 8) {
@@ -205,7 +206,7 @@ struct Cards {
     }
   }
   void draw(MB &m, const View &v, float t) const {
-    if (!Parts::cards) return;
+    if (!here()) return;
     for (int i = 0; i < N; i++) {
       if (has(i) || ready[i] != 1 || !out(card(i))) continue;
       const float d = len(at[i] - v.eye);

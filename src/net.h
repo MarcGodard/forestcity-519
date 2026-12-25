@@ -627,7 +627,7 @@ struct Net {
     if (last >= 0 && (!cars.v[last].on || cars.v[last].gen != lastGen || cars.v[last].wrecked || cars.v[last].guest || len(cars.v[last].p - p) > 120)) last = -1;
     int c = in ? s.veh : last >= 0 && estate.veiled(cars.v[last].p) ? -1 : last;  // nor the car he has left at the house
     int line_ = -1;  // he rides: the bus as his car, and in its paint, which is always the same, by which trip others know it. An older game draws one more bus with him in it
-    if (const Buses::Run *q = s.mode == PM_RIDE ? riding.bus() : nullptr)
+    if (const Buses::Run *q = s.mode == PM_RIDE && riding.on ? riding.bus() : nullptr)
       if (const Vehicle *v = Riding::car(*q); v && q->to()) c = v->id, line_ = q->to()->trip & 4095;
     const bool board = s.flags & SNF_BOARD, car = c >= 0 && s.veh_[c].kind >= 0;
     float ex = 0;

@@ -319,6 +319,7 @@ struct Game {
     speedway.step(DT);
     estate.step(DT);  // before the bed upstairs, which is at the same door
     riding.ask(DT);   // at a stop: behind every door, see Keys
+    rails.ask();
     friends.step(DT);
     missions.step(DT);
     net.step(DT);

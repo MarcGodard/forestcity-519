@@ -95,7 +95,7 @@ struct Rails {
       gRail.on == COACH ? coach(dt, f) : freight(dt, f, j);
     } else {
       enter = jump = false;
-      if (hero.mode == PM_FOOT && !hero.dead && !hero.busted && !missions.talking() && !places.busy()) {
+      if (hero.mode == PM_FOOT && !hero.dead && !hero.busted && !missions.talking() && !places.busy() && !gigs.phone()) {
         if (Parts::freight) beside();
         if (Parts::coach && !gDash.owned()) platform();
       }
@@ -113,10 +113,10 @@ struct Rails {
   }
 
   // ---- as a passenger ----
-  static constexpr float ST_X = 242, ST_Z = 290;
+  static constexpr float ST_X = 242, ST_Z = 290, PLATFORM = 9;
   static float seatX(int k) { return -6.75f + k * PITCH; }
   void platform() {
-    if (hero.heat > 0) return;
+    if (hero.heat > 0 || missions.cur >= 0) return;
     for (int i = 0; i < trains.runs; i++) {
       const Trains::Train &q = trains.run[i];
       if (q.kind != Trains::COACHES || !trains.close[i] || fabsf(q.v) > .15f) continue;
@@ -140,20 +140,26 @@ struct Rails {
         return;
       }
     }
-    // nothing there: when the next one comes, and to wait for it
-    if (gEnv.live || len(vec2{hero.p.x - ST_X, hero.p.z - ST_Z}) > 45) return;
-    if ( !gEnv.calm && fabs(gEnv.lag) > .01) {  // trains that got ahead while he rode a bus go by the clock on the wall again, as long as none is to be seen
+  }
+  // On the platform with no train in: to wait for the next one. The last thing in a tick to want E, so whatever else is there has it, see game.h.
+  void ask() {
+    if (!Parts::coach || trains.line.empty() || gRail.on || gEnv.live || hero.mode != PM_FOOT || hero.dead || hero.busted || hero.heat > 0) return;
+    if (len(vec2{hero.p.x - ST_X, hero.p.z - ST_Z}) > 45 || missions.cur >= 0 || missions.talking() || places.busy() || gigs.phone() || gDash.owned() || Keys::spoken(Keys::RANKS)) return;
+    float off = 99;
+    for (size_t w = 0; w < trains.line.size(); w++) off = std::min(off, trains.nearD[w]);
+    if (off > PLATFORM) return;
+    if (!gEnv.calm && fabs(gEnv.lag) > .01) {  // trains that got ahead while he rode a bus go by the clock on the wall again, as long as none is to be seen
       bool any = false;
       for (int i = 0; i < trains.runs; i++) any |= trains.close[i];
       if (!any) gEnv.lag = 0;
     }
     const float h = gEnv.railHour();
     const Trains::Entry *e = Trains::nextOut(h);
-    if (!e || Keys::spoken(Keys::PLACE)) return;
+    if (!e) return;
     const float w = fmodf(e->at - h + 48, 24.f);
     if (w > 23.5f) return;  // it is coming in
     gDash.own(fmt("E: wait for the %s to %s", Env::clock(e->off).c_str(), e->to));
-    if (!gKeys.act) return;
+    if (!gKeys.act.hit) return;  // only looks: to ask would claim the key
     gKeys.act = false;
     places.dip([w] { gEnv.pass(std::max(0.f, w * 60 - .8f)); });  // it is rolling in
   }
@@ -180,8 +186,10 @@ struct Rails {
       if (told < 2 && rode > 2600) told = 2, gDash.talk("SOMEBODY ACROSS THE AISLE", t.id % 2 ? "I take this train every week. I have never seen the back of my own house look so good." : "If we are on time, I owe my sister five dollars.");
       if (f) return away(true);
     }
-    if (gKeys.act && !stands) return gKeys.act = false, away(false);
-    gKeys.act = gKeys.retry = false;
+    if (!gigs.phone()) {
+      if (gKeys.act && !stands) return gKeys.act = false, away(false);
+      gKeys.act = gKeys.retry = false;
+    }
     if (t.mid(gRail.car) > trains.line[t.line].len() - 170) away(false);
   }
   // The rest of the day is told, not shown. He comes back by the next train that suits.
@@ -328,7 +336,7 @@ struct Rails {
     if (duck) gDash.hint("[X] Get down!", .2f), ducked = 1;
     else if (more) gDash.hint(more, .2f);
     else if (since < 26) gDash.hint(fabsf(l.x) > 7 && gRail.car + (l.x > 0 ? -1 : 1) >= t.locos && gRail.car + (l.x > 0 ? -1 : 1) < t.n() ? "[SPACE] Over to the next car" : "[W] [S] Walk   [SPACE] Jump   [X] Get down   [F] Off, with [X] to roll", .2f);
-    gKeys.act = false;
+    if (!gigs.phone()) gKeys.act = false;
   }
 
   // ---- the railway watch ----

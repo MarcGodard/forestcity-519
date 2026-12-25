@@ -8,8 +8,8 @@ struct ThingsPage {
   void open() {
     note.clear(), sure = 0;
     if (swap()) tab = 0;
-    else if (Parts::cards && cards.bright) tab = 1, at = cards.last;
-    else if (!cards.have || !Parts::cards) tab = 0;
+    else if (Cards::here() && cards.bright) tab = 1, at = cards.last;
+    else if (!cards.have || !Cards::here()) tab = 0;
     cards.bright = false;
     personPage.yaw = -.35f, personPage.zoom = 0;
   }
@@ -90,7 +90,7 @@ struct ThingsPage {
     if (!gear.here(k)) {
       if (k == swap()) return void(note = "Choose what goes home for it.");
       if (!atHome()) return void(note = "That lies at home. Fetch it there.");
-      if (!gear.fits(k)) return void(note = gear.on(Gear::PACK) ? "Not enough room in the backpack. Leave something here first." : "Not enough room in your pockets. Leave something here first.");
+      if (k != Gear::PACK && !gear.fits(k)) return void(note = gear.on(Gear::PACK) ? "Not enough room in the backpack. Leave something here first." : "Not enough room in your pockets. Leave something here first.");
       return gear.take(k, true), gear.wear(k, k == Gear::PACK), wears();
     }
     if (k == Gear::PACK && gear.on(k) && gear.load() > Gear::POCKETS) return void(note = "There is too much in it. Four things fit in your pockets.");
@@ -118,7 +118,7 @@ struct ThingsPage {
     const auto click = [](float p) { snd.play(SX_CLICK, .3f, 0, p); };
     personPage.t += dt, personPage.yaw = wrapPi(personPage.yaw + dt * .35f);
     if (esc) return true;
-    if (!Parts::cards) flip = false, hit = hit == 90 || hit == 91 ? -1 : hit;
+    if (!Cards::here()) flip = false, hit = hit == 90 || hit == 91 ? -1 : hit;
     if (hit == 90 || hit == 91) flip = tab != hit - 90, hit = -1;
     if (flip) return tab ^= 1, note.clear(), click(1.6f), false;
     if (!tab) {
@@ -159,7 +159,7 @@ struct ThingsPage {
     if (self()) return portrait(x, y, spot);
     const float w = tab ? std::min(W_ - 120, 1060.f) : std::min(560.f, W_ * .54f);
     ink.plate(x, y, w, h, .88f, 12);
-    for (int i = 0; i < (Parts::cards ? 2 : 1); i++) {
+    for (int i = 0; i < (Cards::here() ? 2 : 1); i++) {
       const float a = x + 18 + i * 128;
       ink.box(a, y + 12, 122, 32, 7, C(i == tab ? Ink::CAB : 0x24222a));
       ink.text(FN_CAPS, 18, a + 61, y + 28.5f, C(i == tab ? Ink::NIGHT : Ink::PAPER), i ? "CARDS" : "GEAR", 0);
@@ -183,8 +183,8 @@ struct ThingsPage {
         slide = std::max(std::min(slide, i && L[i - 1].sec == L[i].sec ? a : a - hh), a + rh - view);
       }
       slide = clampf(slide, 0, std::max(0.f, all - view));
-      if (slide > 1) ink.text(FN_CAPS, 14, x + w - 60, y + 28.5f, C(Ink::CAB), "MORE ABOVE", 1), spot(x + w - 170, y + 12, 150, 32, 92);
-      if (all - slide > view + 1) ink.text(FN_CAPS, 14, x + w - 60, bottom + 5, C(Ink::CAB), "MORE BELOW", 1), spot(x + w - 170, bottom - 6, 150, 24, 93);
+      if (slide > 1) ink.text(FN_CAPS, 14, x + w - 140, y + 28.5f, C(Ink::CAB), "MORE ABOVE", 1), spot(x + w - 245, y + 12, 110, 32, 92);
+      if (all - slide > view + 1) ink.text(FN_CAPS, 14, x + w - 26, y + 28.5f, C(Ink::CAB), "MORE BELOW", 1), spot(x + w - 130, y + 12, 112, 32, 93);
     }
     q -= slide;
     const auto seen = [&](float a, float b) { return a >= top - 1 && b <= bottom + 1; };
@@ -204,7 +204,7 @@ struct ThingsPage {
         ink.text(FN_CAPS, 15, x + 24, q + hh * .55f, C(Ink::CAB), N[sec]);
         if (sec == 1) {
           const int n = gear.load(), m = gear.room();
-          ink.text(FN_BODY, 16, x + w - 26, q + hh * .55f, C(n >= m ? 0xffb060 : Ink::PAPER), (Parts::limit ? fmt("%d of %d", n, m) : fmt("%d", n)) + (gear.on(Gear::PACK) ? " in the backpack" : " in your pockets"), 1);
+          ink.text(FN_BODY, 16, x + w - 26, q + hh * .55f, C(n >= m ? 0xffb060 : Ink::PAPER), (m < 999 ? fmt("%d of %d", n, m) : fmt("%d", n)) + (gear.on(Gear::PACK) ? " in the backpack" : " in your pockets"), 1);
         } else if (sec == 2 && !atHome()) ink.text(FN_BODY, 16, x + w - 26, q + hh * .55f, C(Ink::PAPER, .7f), "fetch it there", 1);
         q += hh;
       }
@@ -227,7 +227,7 @@ struct ThingsPage {
     std::string s = note;
     if (s.empty() && swap()) s = "No room for this: " + up(swap()) + ". Choose what goes home for it.";
     if (s.empty() && row < (int)L.size()) s = Gear::kind(L[row].k).does;
-    if (Parts::wares && Parts::limit && !gear.has(Gear::PACK)) ink.fit(FN_BODY, 16, x + 32, bottom - 14, C(Ink::PAPER, .7f), "Sports shops sell a backpack, and more for cold and dark days.", w - 60);
+    if (Parts::wares && gear.room() < 999 && !gear.has(Gear::PACK)) ink.fit(FN_BODY, 16, x + 32, bottom - 14, C(Ink::PAPER, .7f), "Sports shops sell a backpack, and more for cold and dark days.", w - 60);
     for (auto &t : ink.wrap(FN_BODY, 18, s, w - 60)) ink.text(FN_BODY, 18, x + 32, l, C(Ink::PAPER), t), l += 23;
   }
   template <class F>

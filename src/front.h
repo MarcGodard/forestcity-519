@@ -349,7 +349,7 @@ struct Front {
     }
     if (id == 11) return net.on() ? net.world + fmt(",  %d here", (int)net.guest.size() + 1) : "";
     if (id == 13) return update.brief();
-    if (id == 16) return cards.have && Parts::cards ? fmt("%d of %d cards", cards.count(), Cards::N) : "";
+    if (id == 16) return cards.have && Cards::here() ? fmt("%d of %d cards", cards.count(), Cards::N) : "";
     if (id == 9 || id == 10) return optValue(id == 9 ? 6 : 4);
     if (id == 6) return Saves::line(saves.held);
     if (id == 15 && title) {
@@ -1038,7 +1038,7 @@ struct Front {
       header("GEAR", 66, 74);
       thingsPage.draw(60, 136, W_, H - 136 - 70, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
       std::vector<KeyRow> keys{{"W S", "Choose"}, {"ENTER", "Put on, use"}, {"A D", "Home, with you"}, {"Q", "Cards"}, {"ESC", "Back"}};
-      if (!Parts::cards) keys.erase(keys.begin() + 3);
+      if (!Cards::here()) keys.erase(keys.begin() + 3);
       foot(thingsPage.tab ? std::vector<KeyRow>{{"W A S D", "Look through"}, {"Q", "Gear"}, {"ESC", "Back"}} : keys);
       return;
     }
@@ -1469,7 +1469,7 @@ SaveData Saves::take() const {
   d.pick = (int)M.pick;
   d.bought = M.bought;
   d.outfit = shopping.outfit, d.hair = shopping.hair, d.person = shopping.me;
-  d.karma = karma.v, d.prayed = deeds.prayed, d.shiftDay = work.day, d.shifts = work.shifts, d.shiftLast = (double)work.last, d.deeds = karma.deeds, d.food = karma.box, d.owned = gear.owned, d.worn = gear.worn | (gear.here(Gear::DECK) ? Gear::FIRST : 0), d.with = gear.with, d.cards = cards.have, d.sip = thingsPage.sip;
+  d.karma = karma.v, d.prayed = deeds.prayed, d.shiftDay = work.day, d.shifts = work.shifts, d.shiftLast = (double)work.last, d.deeds = karma.deeds, d.food = karma.box, d.owned = gear.owned, d.worn = gear.worn | (gear.here(Gear::DECK) ? Gear::FIRST : 0), d.with = gear.with, d.cards = cards.have, d.sip = thingsPage.sip, d.fairDay = fair.wonDay, d.fairWon = fair.won[0] | fair.won[1] << 1 | fair.won[2] << 2;
   d.gigStars = gigs.rating, d.gigRides = gigs.rides, d.gigDrops = gigs.drops, d.gigPaid = gigs.earned, d.busCoin = riding.coin;
   d.oval = speedway.best, d.ovalDay = speedway.day, d.ovalRuns = speedway.starts, d.ovalWins = speedway.wins, d.ovalTop = speedway.top;
   std::copy(bank.has, bank.has + 2, d.bank), std::copy(bank.grown, bank.grown + 2, d.bankNew), std::copy(bank.week, bank.week + Bank::WEEK, d.bankWeek);
@@ -1542,7 +1542,8 @@ void Saves::apply(const SaveData &d) {
   std::copy(d.bank, d.bank + 2, bank.has), std::copy(d.bankNew, d.bankNew + 2, bank.grown), std::copy(d.bankWeek, d.bankWeek + Bank::WEEK, bank.week);
   bank.ever = d.bankEver, bank.own = d.bankOwn, bank.real = d.bankReal, bank.rest = d.bankRest, bank.luck = d.bankLuck, bank.days = d.bankDays, bank.seen = false;
   gear.set(d.owned, d.worn, d.with), cards.reset(d.cards), thingsPage.sip = d.sip;
-  if (d.deeds > 0) gear.give(Gear::ROSE);  // from before there were any
+  fair.wonDay = d.fairDay;
+  for (int i = 0; i < 3; i++) fair.won[i] = d.fairWon >> i & 1;
   weather.jump = true;
   shopping.me = d.person;
   shopping.dress(d.outfit, d.hair);
@@ -1586,6 +1587,7 @@ void Saves::apply(const SaveData &d) {
     hero.has[i] = d.guns >> i & 1;
     hero.ammo[i] = d.ammo[i];
   }
+  if (d.deeds > 0 && !gear.has(Gear::ROSE)) gear.give(Gear::ROSE);  // from before there were any. After the weapons, which take room
   sk8.cb = Combo();
   sk8.score = d.score;
   sk8.best = d.combo;

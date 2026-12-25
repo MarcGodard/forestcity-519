@@ -39,6 +39,7 @@ struct SaveData {
   uint64_t armHome = 0;
   int shotsHome[WP_N] = {};
   int sip = 0;  // see things_page.h
+  int fairDay = -1, fairWon = 0;  // see fair.h
   bool food = false, gone = false, asked = false, pinned = false, edge = false;  // edge: has read how far the city goes; gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
   int day = 0;
   bool begun() const { return jobs || secs >= 1; }
@@ -83,6 +84,8 @@ struct SaveData {
     v.row("ammo_home", shotsHome, WP_N, 0, 999);
     v.set("cards", cards, Cards::N);
     v.num("thermos", sip, 0, 99999);
+    v.num("fair_day", fairDay, -1, 99999);
+    v.num("fair_won", fairWon, 0, 7);
     v.num("gig_rating", gigStars, 1, 5);
     v.num("bus_coin", busCoin, 0, 1);
     v.num("gig_rides", gigRides, 0, 9999999);
