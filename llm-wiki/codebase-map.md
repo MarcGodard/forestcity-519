@@ -59,6 +59,7 @@ Trust the files over this table when they disagree.
 | `src/lav.h` | - | the eight wheeled LAV from the works on Oxford Street East: shape and measures; `crash.h` balances eight wheels on four contact points |
 | `src/vehicles.h` | 7 | cars, trucks, motorcycles, bicycles: one description and state (≈7,200 lines) |
 | `src/car_shapes.inc` | 7 | shells of today, part of `CarBuild`: crossover (police too), pickup with an open bed, sedan (taxi too), hatchback, minivan, high van, and a tractor with a 53-foot trailer: two vehicles with a joint, `Garage::joint()` in `crash.h` when he drives or something hits them, `Traffic::drag()` on the lane; trailers on yards: end of `Traffic::homeCars()`; what an older game online sees instead: `elder()` in `vehicles.h` |
+| `src/custom.h`, `src/custom_parts.h` | 7a | what the custom shop has done to a car: a few small numbers (`Custom`, new ones only at the end, they go into saves), every set of them once in `gKits`, the index in `Vehicle::kit` and `VehS::kit`; the shared pictures of the flames; rims. Drawn by `coat()` in the scene shader of `renderer.h`. Not yet sent to other players |
 | `src/holes.h` | 7b | bullet holes: the newest 400, in walls, glass, posts, trees and cars. The place comes from the drawn triangles, which a worker makes anew for the tile or car that was hit; the art is a few small meshes drawn as instances. What takes them away: `healed` (repair), `fell` (post), `struck` and `recheck` (walls), `tidied` |
 | `src/live_radio.h` | — | a city's real stations, beside its pack (`cities/<name>.radio`) |
 | `src/audio.h` | 8 | all synthesised sound and the music (≈6,300 lines) |
@@ -90,6 +91,7 @@ Trust the files over this table when they disagree.
 | `src/person.h` | 17c | the player's own character as twenty small numbers: palettes, how they become a `Look`, reading one from another player. Same table as `PERSON` in `src/player.js` of forestcity-519-server |
 | `src/missions.h` | 18 | the twelve jobs and their shared machinery |
 | `src/shopping.h` | — | what the shops of a city pack sell at their doors: food, clothes, cars, repairs |
+| `src/custom_shop.h` | 22b | the custom shop: its bay on a lot, who is served, the page with the car on a turntable, prices |
 | `src/garage.h` | — | real repair garages one drives into (things of type `garage`, built by `src/kit_garage.inc`): opening hours, doors, honest prices. No stolen cars, no crime at their doors |
 | `src/deeds.h` | 11c | good deeds: churches, food for the kitchens, an old lady at a crosswalk |
 | `src/old86.h` | - | the bell of the old steam engine |

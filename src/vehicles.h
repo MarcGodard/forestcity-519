@@ -412,6 +412,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   float slid = 0;    // of a minivan: how far its right rear door stands back, 0 to 1; above 1 it waits before it closes
   int tow = -1;      // the other half of a tractor with trailer, and its gen, see Garage::mate()
   uint32_t towGen = 0;
+  int16_t kit = 0, own = -1;  // kit: what a custom shop did to it, in gKits; own: its place in Missions::owns when it is his by right
   int crew[2] = {};  // of a garbage truck: who rides on its steps, in gWardrobe and one more; 0 nobody
   float jolt = 0;  // shake owed to the one at the wheel
   uint8_t rolled = 0;  // wheels for which that is known
@@ -449,7 +450,7 @@ struct VehS {
   float thr = 0;
   int8_t gear = 0;
   bool engine = false;  // for the ears: thr -1..1, gear -1 when the car runs on rails and has none
-  int16_t kind = -1, dent = -1, pose = 0;
+  int16_t kind = -1, dent = -1, pose = 0, kit = 0;
   uint32_t gen = 0, broken = 0, loose = 0;
   int lights = 0;
   int8_t driver = -1;
@@ -459,6 +460,7 @@ struct DebS {
   quat q;
   int16_t mesh = -1, dent = -1;
   vec3 col;
+  int16_t kit = 0;
 };  // a flying piece: mesh >= 0 is a PropKind, 100 + kind * VP_N + part is a car part. p, q place the mesh as it is modelled: a prop by its foot, a car part in
     // the body frame of its car. dent: the shape a car part was torn off in, for inst()
 static const int DEB_N = 40;
