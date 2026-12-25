@@ -82,7 +82,7 @@ struct Drive {
     h.assign((size_t)nu * nv, 0), y.assign((size_t)(nu + 1) * (nv + 1), 0);
     all = 0, done = false;
     for (int i = 0; i < nu; i++)
-      for (int j = 0; j < nv; j++) all += h[i * nv + j] = deep * (.8f + .22f * sinf(i * 1.7f + j * .9f) + .16f * sinf(j * 2.3f - i * .6f));
+      for (int j = 0; j < nv; j++) all += h[i * nv + j] = deep * (.8f + .22f * sinf(i * 1.7f + j * .9f) + .16f * sinf(j * 2.3f - i * .6f) + (deep > .3f ? .55f * sinf(i * 12.9f + j * 78.2f) * cosf(j * 4.1f) : 0.f));
     for (int i = 0; i <= nu; i++)
       for (int j = 0; j <= nv; j++) {
         const vec3 p = at(i * CELL, (j - nv * .5f) * CELL);
@@ -113,8 +113,7 @@ struct Drive {
   }
   void draw(MB &b) const {
     if (h.empty()) return;
-    const float gone = 1 - left();
-    b.st = S(0x34353a, M_PLAIN, .55f);
+    b.st = S(0x4c4c4e, M_PLAIN, .6f);
     for (int i = 0; i < nu; i++) {  // the asphalt that comes out
       const float a = i * CELL, e = a + CELL, w = nv * CELL * .5f;
       const auto g = [&](int k, int j) { return y[k * (nv + 1) + j] + .018f; };
@@ -151,18 +150,6 @@ struct Drive {
         const uint32_t A = id[q], B = id[q + 1], C = id[q + nv + 2], D = id[q + nv + 1];
         b.tri(A, C, B), b.tri(A, D, C), b.tri(A, B, C), b.tri(A, C, D);
       }
-    if (gone < .05f) return;
-    for (float side : {-1.f, 1.f}) {  // and lies beside it
-      const int n = std::max(3, nu / 2);
-      Ring r[24];
-      for (int k = 0; k <= n && k < 24; k++) {
-        const float u = L * k / n, e = k == 0 || k == n ? .12f : 1, g = gone * e * (.8f + .25f * sinf(k * 2.1f + side));
-        vec3 p = at(u, side * (W * .5f + .22f));
-        p.y = W_(p) + .02f;
-        r[k] = {p, vec3{0, .30f * g, 0}, s() * (.34f * std::max(.3f, g)), rgb(0xe2e6ec), M_PLAIN, .92f};
-      }
-      b.loft(r, std::min(n, 23) + 1, 9);
-    }
   }
 };
 static Drive drives[4] = {{{3105.0f, 0, -48.85f}, -15.6f * PI / 180, 7.5f, 2.7f, .17f}, {{3107.4f, 0, 6.8f}, 164.4f * PI / 180, 5.7f, 2.7f, .17f}, {{3133.2f, 0, 36.9f}, -15.6f * PI / 180, 4.5f, 2.7f, .17f}, {{3101.7f, 0, -48.0f}, -15.6f * PI / 180, 1.5f, 3.3f, .42f}};  // hers, Sam's, that of the young ones, and what the plough leaves before hers
@@ -408,8 +395,8 @@ static bool bringHome(Run &r, float dt) {
   if (r.m.get("himself")) return true;
   follow(&r, dt);
   const vec3 h = kerb(3130, 26).at();
-  missions.goal(h, now.dog == 5 ? "Drive Kevin home. He is no trouble, he only breathes" : "Take Kevin home. He follows, and he likes cars", 1.5f);
-  if (!near2(h, hero.p, 14, 5) || len(flat(hero.v)) > 2) return false;
+  missions.goal(h + yawDir(PI) * 2.4f, now.dog == 5 ? "Drive Kevin home. He is no trouble, he only breathes" : "Take Kevin home. He follows, and he likes cars", 1.5f);
+  if (!near2(h, hero.p, now.dog == 5 ? 14.f : 9.f, 5) || (now.dog == 5 && len(flat(hero.v)) > 2)) return false;
   if (now.dog == 5) return gDash.hint("Let him out", .3f), false;
   kevin.go(kevinHome(), 5), now.dog = 6, kevin.happyTo = 1;
   return true;
@@ -478,8 +465,12 @@ static void behind(Run &r, float) {
   if (!a) return;
   if (hero.mode == PM_FOOT) now.trail.lay(hero.p);
   vec3 to;
-  if (now.trail.next(a->p, 1.7f, to)) a->walk(to, clampf(len(flat(a->p - hero.p)) * .8f, 1.3f, 3.4f));
-  else a->walk(a->p), a->face = faces(a->p, hero.p);
+  if (now.trail.next(a->p, 1.7f, to)) {
+    if (len(flat(a->to - to)) > .1f) a->to = to;  // walk() would forget that she is stuck
+    a->pace = clampf(len(flat(a->p - hero.p)) * .8f, 1.3f, 3.4f);
+    if (a->stuck > 2.5f) a->stuck = 0, a->p = onLand(to + vec3{0, .5f, 0});
+  } else
+    a->walk(a->p), a->face = faces(a->p, hero.p);
 }
 static Step show(int kind, const char *task) {
   return until([=](Run &r, float dt) {
@@ -592,8 +583,11 @@ static void tick(Snap &s) {
   const Chapter *ch = r ? &r->ch : nullptr;
   if (ch != was) {  // begun, or over
     const bool home = now.dog == 6 || now.dog == 5 || now.dog == 4;
-    was = ch, now = Now();
-    if (!home) kevin.on = false;
+    was = ch;
+    if (!ch) {  // when one begins its first step has already set the stage
+      now = Now();
+      if (!home) kevin.on = false;
+    }
   }
   const std::string key = ch ? ch->key : "";
   const Memory *m = nullptr;
@@ -641,13 +635,17 @@ static void tick(Snap &s) {
     kevin.p = v.at({q.x - .05f, q.y - .11f, -q.z}), kevin.yaw = v.yaw(), kevin.sit = 1, kevin.wantSit = true, kevin.v = kevin.pace = 0, kevin.to = kevin.p, kevin.wagT += dt * 9;
   } else
     kevin.step(dt);
+  if (r && hero.mode == PM_FOOT)  // nobody stands inside anybody
+    for (auto &a : missions.act)
+      if (const vec3 d = flat(a.p - hero.p); a.on && !a.pose && len(d) < .62f && fabsf(a.p.y - hero.p.y) < 1) a.p += (len(d) > .02f ? norm(d) : yawDir(hero.yaw)) * std::min(.62f - len(d), dt * 3);
   if (now.gen && fmodf(gTime, .24f) < dt && len(flat(hero.p - tale::at(3079, -40).at())) < 60) noiseAt(SX_STROKE, gTown.up({3079, .5f, -40}), .8f, .8f);
   // his arms on the shovel
   if (now.shovel && hero.mode == PM_FOOT && player.ground && (hero.weapon == 0)) {
     vec3 *j = s.sk.j;
+    s.flags &= ~SNF_BOARD;  // it lies on her step meanwhile
     const vec3 f = yawDir(hero.yaw), S0{-f.z, 0, f.x}, U{0, 1, 0}, hip = j[J_PELVIS];
     const float sc = player.look.scale, low = now.push ? 0 : .10f;
-    const vec3 hand[2] = {hip + f * .56f + U * (-.10f + low) - S0 * .02f, hip + f * .20f + U * (.16f + low * .4f) + S0 * .10f};
+    const vec3 hand[2] = {hip + f * .56f + U * (-.10f + low) + S0 * .02f, hip + f * .20f + U * (.16f + low * .4f) + S0 * .10f};
     for (int q = 0; q < 2; q++) {
       const int a = q ? J_SHR : J_SHL, p = q ? J_PMR : J_PML;
       vec3 e = hand[q];
@@ -675,8 +673,8 @@ static void draw(Run *r, const Memory &m, MB &b, const Snap &s, const View &v) {
     const Kit::Home::Room *q = room(Kit::HR_LIVING);
     if (q) {
       const float D = q->z1 - q->z0;
-      candle(b, in(q->x0 + 1.15f, q->z0 + D * .5f + .05f) + vec3{0, .32f, 0}, 1.5f), candle(b, in(q->x0 + 1.55f, q->z0 + D * .5f) + vec3{0, .32f, 0});
-      candle(b, in(q->x0 + .32f, q->z0 + .25f) + vec3{0, .41f, 0});
+      candle(b, in(q->x0 + 1.15f, q->z0 + D * .5f + .05f) + vec3{0, .32f, 0}, .7f), candle(b, in(q->x0 + 1.55f, q->z0 + D * .5f) + vec3{0, .32f, 0}, .45f);
+      candle(b, in(q->x0 + .32f, q->z0 + .25f) + vec3{0, .41f, 0}, .45f);
     }
   }
   if (now.party) {
@@ -684,6 +682,36 @@ static void draw(Run *r, const Memory &m, MB &b, const Snap &s, const View &v) {
     for (float x : {-2.6f, .1f, 2.8f}) {
       const vec3 d = yawDir(-18 * PI / 180);
       barrier(b, vec3{3083.0f, 0, -90} + d * x, -18 * PI / 180), barrier(b, vec3{3184.0f, 0, 218} + d * x, -18 * PI / 180);
+    }
+  }
+  if (now.party) {
+    static std::vector<Look> guest;
+    if (guest.empty())
+      for (int k = 0; k < 7; k++) guest.push_back(folk(131 + k * 17, k & 1, .15f + .11f * k, k % 3 ? 0 : 1, (unsigned[]){0xc8503a, 0x3a6a8a, 0xe8d8b0, 0x5a8a50, 0x8a4a7a, 0xd8a030, 0x40464e}[k], k % 2 ? 0x4a5a78 : 0x8a7a5c));
+    static const float AT[][3] = {{-1.0f, 2.5f, 10}, {-1.1f, 3.3f, -15}, {-2.6f, 4.4f, 60}, {-3.1f, 5.4f, -40}, {-1.9f, 5.7f, -140}, {2.6f, -4.6f, 110}, {2.3f, -3.4f, -90}};  // round the table and in two knots further off: ahead and to the right of who sits on the bench, and the way they look
+    const vec3 f = yawDir(BENCH_YAW), e{-f.z, 0, f.x};
+    for (int k = 0; k < 7; k++) {
+      NpcS n;
+      n.id = (int16_t)(700 + k), n.p = onLand(gTown.up(BENCH + f * AT[k][0] + e * AT[k][1] + vec3{0, 1, 0})), n.yaw = BENCH_YAW + AT[k][2] * PI / 180, n.phase = k * 1.3f;
+      n.hold = k % 3 ? 0 : HD_EAT, n.phone = k % 3 ? 0 : 1, n.talk = k % 3 && sinf(gTime * .7f + k * 2) > .2f ? 1.f : 0.f;
+      const float d = len(n.p - v.eye);
+      if (d < 150) drawPerson(b, personSkel(n, guest[k], s), guest[k], lodFor(d));
+    }
+    for (float z : {30.f, 57.f, 84.f}) {  // little flags across the street
+      const vec3 c{3112.7f + .325f * z, 0, z}, o = yawDir(-18 * PI / 180);
+      const auto P = [&](float u) { return gTown.up(c + o * u) + vec3{0, 5.4f - 1.1f * (1 - u * u / 49), 0}; };
+      for (int k = 0; k < 28; k++) {
+        const float u = -7 + k * .5f;
+        const vec3 p = P(u), q = P(u + .5f), m = (p + q) * .5f + vec3{0, -.30f, 0} + yawDir(72 * PI / 180) * (.05f * sinf(gTime * 2.3f + k));
+        b.st = S(0xe8e4da, M_CLOTH, .8f), b.cyl(p, q, .007f, .007f, 4, false);
+        b.st = S((unsigned[]){0xd03a2c, 0xf0c030, 0x2f78b0, 0x3f9a50}[k % 4], M_CLOTH, .8f);
+        const vec3 l = lerp(p, q, .1f), r_ = lerp(p, q, .9f);
+        b.quad(l, r_, m, m), b.quad(r_, l, m, m);
+      }
+      for (float u : {-7.f, 7.f}) {
+        const vec3 g = onLand(gTown.up(c + o * u + vec3{0, 1, 0}));
+        b.st = S(0x9a8a70, M_WOOD, .7f), b.cyl(g, P(u) + vec3{0, .1f, 0}, .035f, .03f, 8);
+      }
     }
   }
   if (now.dancer >= 0) {
@@ -708,7 +736,7 @@ static Look sam() {
 }
 static Look joy() {
   Look l = folk(37, true, .2f, 5, 0xe0a020, 0x35506a);
-  return l.hairT = 13, l;
+  return l.hairT = 14, l.hair = rgb(0x6a3420), l.makeup = 1, l;
 }
 static Look marcel() {
   Look l = folk(46, false, .25f, 0, 0x7a5a3a, 0x3a3a40);
@@ -767,7 +795,7 @@ static Story make() {
   };
   S.car = {{0, VK_TRUCK, tale::at(3087.6f, -66, 72), 0xf0eee8, 1, after("house") && !after("move")}};
   // ---------------------------------------------------------------------------------------------------------------------------------------------
-  S.chapter.push_back({"snow", "THE MAN WITH THE SHOVEL", HALINA, nullptr, When().hours(5.5f, 8).season(Env::WINTER).white(),
+  S.chapter.push_back({"snow", "THE MAN WITH THE SHOVEL", HALINA, nullptr, When().hours(5.5f, 9).season(Env::WINTER).white(),
       {
           talk({{HALINA, "There you are! I phoned at five. You're the man with the shovel."}, {YOU, "I'm not really..."}, {HALINA, "Mine, the nurse, the young ones. Three drives. The shovel's by the step."}, {HALINA, "The nurse will be home any minute. He's been on his feet since yesterday."}}),
           until([](Run &, float) { return snowOn(7), true; }),
@@ -829,7 +857,7 @@ static Story make() {
             const vec3 a = in(q->d, q->z0 + .45f);
             him(a, faces(a, mid));
           }, 110),
-          talk({{HALINA, "Pierogi, fish sticks, and what is that?"}, {TERRENCE, "Venison. From 2016. I kept meaning to have people over."}, {JOY, "It's really good. Is it supposed to crunch?"}, {TERRENCE, "Ten years I've lived across from you people. I have a list of your licence plates."}, {SAM, "That's the nicest thing anybody's said to me this week."}}),
+          talk({{HALINA, "Pierogi, fish sticks, and what is that?"}, {TERRENCE, "Venison. From 2016. I kept meaning to have people over."}, {JOY, "It's really good. Is it supposed to crunch?"}, {TERRENCE, "Fifty years on this street. I know everybody's licence plate. Not one birthday."}, {SAM, "That's the nicest thing anybody's said to me this week."}}),
           until([](Run &r, float dt) {
             missions.noGoal("Supper by candlelight");
             if (r.t > 1.5f) now.lift = true;
@@ -860,7 +888,7 @@ static Story make() {
       {
           until([](Run &r, float) {
             now.party = true;
-            r.place(HALINA, tale::at(3128.0f, 60.4f, 200)), r.place(SAM, tale::at(3126.5f, 54, 20)), r.place(JOY, tale::at(3135.2f, 53, 160)), r.place(TERRENCE, kerb(3122, 48));
+            r.place(HALINA, tale::at(3128.2f, 53.2f, 0)), r.place(SAM, tale::at(3130.2f, 61.5f, 200)), r.place(JOY, tale::at(3135.2f, 53, 160)), r.place(TERRENCE, kerb(3122, 48));
             return true;
           }),
           talk({{MARCEL, "One bench. Four people who shouldn't sit just anywhere. You know them, you do it."}, {MARCEL, "Last year I did it. By three o'clock I was alone with the salad."}}),
@@ -950,7 +978,7 @@ static Story make() {
       },
       {{250, 4, "Moved fifty-one years"}}, "Nine hundred metres, as Halina flies"});
   // ---------------------------------------------------------------------------------------------------------------------------------------------
-  S.chapter.push_back({"again", "SNOW AGAIN", BETH, nullptr, When().days(1).hours(5.5f, 7.3f).season(Env::WINTER).white(),
+  S.chapter.push_back({"again", "SNOW AGAIN", BETH, nullptr, When().days(1).hours(5.5f, 9).season(Env::WINTER).white(),
       {
           until([](Run &, float) {
             snowOn(7);

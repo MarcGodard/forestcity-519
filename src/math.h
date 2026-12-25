@@ -338,7 +338,7 @@ struct Keys {
     Key &operator=(bool b) { return hit = b, *this; }
   };
   Key act, retry;
-  bool ok = false;
+  bool ok = false, held = false;  // held: E is down
   int dy = 0;  // up and down, while his hands are tied
   static inline float at[RANKS] = {-99, -99, -99};
   static void claim(Rank r = PLACE) { at[r] = gTime; }

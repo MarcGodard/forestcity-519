@@ -389,6 +389,7 @@ struct Front {
     if (p == WHEEL) wheelPage.open();
     if (p == CLIPS) clipPage.open();
     if (p == PHONE) friends.open();
+    stories.sure = false;
     if (p == PERSON) personPage.open(), met = true;
     if (p != ONLINE) account.close();
     else if (!net.token.empty()) net.call();
