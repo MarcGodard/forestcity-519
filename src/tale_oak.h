@@ -321,7 +321,17 @@ static void follow(Run *r, float dt) {  // along with him, on foot or in his car
     }
     return;
   }
-  const float d = len(flat(kevin.p - hero.p)), sp = len(flat(hero.v));
+  const float sp = len(flat(hero.v));
+  if ((len(flat(kevin.p - hero.p)) > 110 || (kevin.stuck > 3 && len(flat(kevin.p - hero.p)) > 8)) && sp < (car ? 1.5f : 7.5f))  // left behind, by bus, by car or by a fence: he comes round the corner, a little out of breath
+    for (float a : {PI, 2.4f, -2.4f, 1.6f, -1.6f, .8f, -.8f, 0.f}) {
+      vec3 p = hero.p + yawDir(hero.yaw + a) * 15;
+      const TownClass k = gTown.at(p.x, p.z);
+      p = onLand({p.x, hero.p.y + .8f, p.z});
+      if (k == TC_WATER || k == TC_BANK || fabsf(p.y - hero.p.y) > 1.5f || Life::blocked(p, .5f)) continue;
+      kevin.put(p, faces(p, hero.p)), now.trail.clear(), now.dogT = 0;
+      break;
+    }
+  const float d = len(flat(kevin.p - hero.p));
   kevin.eyes = true, kevin.look = hero.p + vec3{0, 1.5f, 0};
   if (car && sp < 1.5f) {
     const vec3 door = onLand(v->at({-.3f, .5f, v->s().half.z + .6f}));
@@ -340,10 +350,6 @@ static void follow(Run *r, float dt) {  // along with him, on foot or in his car
     kevin.stay(kevin.v < .1f && (now.dogT += dt) > 1.2f);
   if (sp > .5f) now.dogT = 0;
   if (d > 45 && r) gDash.hint("Kevin cannot keep up. Stop for him, he likes cars", .3f);
-  if (d > 110) {  // he has been left behind: there he is again, a little out of breath
-    vec3 p = hero.p - yawDir(hero.yaw) * 14;
-    if (!car && lawn(p)) kevin.put(p, hero.yaw), now.trail.clear();
-  }
 }
 static bool coax(Run &r, float dt) {  // in the park
   if (!now.dog) {
