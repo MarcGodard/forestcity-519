@@ -1897,11 +1897,10 @@ struct Env {
   static constexpr float FAST = 1 / 3.f;  // game minutes per real second when he plays alone: twenty times as fast as life
   float hour = 17.1f, rain = 0, wet = 0, fog = 0;
   bool live = false;  // in a shared world hour and day are those on the clocks of London, and nothing he does moves them, see Net::tock
-  float sun = 0;      // then: hours from the clock to the sun of orb(), which knows no daylight saving
+  float utc = 0;      // then: how far those clocks are ahead of UTC, as the server says; 0: worked out from the date
   float rail = 0;     // then: hour and number of the trains' own day, which goes on at FAST, or one would come by every two hours
   int railDay = 0;
   float rate() const { return live ? 1 / 60.f : FAST; }
-  float sunHour() const { return hour + sun; }
   float railHour() const { return live ? rail : hour; }
   enum Season { SPRING, SUMMER, AUTUMN, WINTER };
   int day = 0;          // the date, in days since 1970
@@ -1912,8 +1911,8 @@ struct Env {
   float cloud = 0, temp = 10;  // of all this decides weather.h
   vec3 ice;             // how far ice has formed where water lies: x on bridges, y on roads, z on those that are salted. See Weather::freeze, Snow::ice
   bool rose = false;    // seen through pink glasses
-  float late() const { return real ? (dec() - 15) * .06f : season == WINTER ? -2.1f : season == SUMMER ? .5f : season == SPRING ? -.4f : 0; }  // hours the sun sets later than in autumn, and rises earlier
-  float dec() const { return real ? 23.44f * sinf(TAU * (yearDay(day) - 81) / 365) : season == WINTER ? -20.f : season == SUMMER ? 23.f : season == SPRING ? 8.f : 15.f; }
+  float late() const { return season == WINTER ? -2.1f : season == SUMMER ? .5f : season == SPRING ? -.4f : 0; }  // hours the sun sets later than in autumn, and rises earlier
+  float dec() const { return season == WINTER ? -20.f : season == SUMMER ? 23.f : season == SPRING ? 8.f : 15.f; }
   float slept = 0;  // minutes gone by at a stroke, until the phone has taken note
   void pass(float minutes) {
     if (minutes > 1) slept += minutes;  // not the clock as it runs
@@ -1954,14 +1953,50 @@ struct Env {
     return (week ? std::string(W[weekday(day)]) + " " : std::string()) + M[m - 1] + " " + std::to_string(d) + (week ? "" : " " + std::to_string(y));
   }
   static int weekday(int day) { return ((day + 4) % 7 + 7) % 7; }  // 0 is Sunday
+  // London, Ontario: clocks go forward on the second Sunday of March and back on the first of November.
+  static float clockOf(int day, float h) {
+    int y, m, d;
+    dateOf(day, y, m, d);
+    const auto sunday = [&](int month, int n) { return dayOf(y, month, 7 * n) - weekday(dayOf(y, month, 7 * n)); };
+    const double t = day + h / 24;
+    return t >= sunday(3, 2) + 2 / 24. && t < sunday(11, 1) + 2 / 24. ? -4.f : -5.f;
+  }
+  // The other way round: the hours of that day at which the upper rim of the sun comes up and goes down.
+  static vec2 daylight(int day) {
+    const float zone = clockOf(day, 12), noon = 12 + 81.25f / 15 + zone;
+    vec2 o;
+    for (int k = 0; k < 2; k++) {
+      float a = noon, b = noon + (k ? 11.f : -11.f);
+      for (int i = 0; i < 14; i++) (overhead(day, (a + b) * .5f, zone).y > -.0145f ? a : b) = (a + b) * .5f;
+      (k ? o.y : o.x) = a;
+    }
+    return o;
+  }
+  // Towards the sun over London, x east and z south: the usual short formula, good to a hundredth of a degree. moon: what stands for it, eleven hours behind.
+  static vec3 overhead(int day, float h, float zone, bool moon = false) {
+    const double D = 3.14159265358979 / 180, n = day - 10957.5 + (h - zone) / 24, g = (357.529 + .98560028 * n) * D, L = (280.459 + .98564736 * n + 1.915 * sin(g) + .020 * sin(2 * g)) * D, e = 23.437 * D,
+                 dec = moon ? -8 * D : asin(sin(e) * sin(L)), ha = fmod(280.46062 + 360.98564737 * n - 81.25, 360) * D - atan2(cos(e) * sin(L), cos(L)) + (moon ? 165 * D : 0), la = 42.98 * D;
+    return vec3{(float)(-cos(dec) * sin(ha)), (float)(sin(la) * sin(dec) + cos(la) * cos(dec) * cos(ha)), (float)(sin(la) * cos(dec) * cos(ha) - cos(la) * sin(dec))};
+  }
+  vec3 sunAt(int d, float h, bool moon = false) const {
+    if (!real) return moon ? orb(fmodf(h + 48, 24.f) + 11, -8) : orb(fmodf(h + 48, 24.f), dec());
+    return overhead(d, h, utc != 0 ? utc : clockOf(d, h), moon);
+  }
+  // 0 by day .. 1. In a city pack as deep as the sun stands: street lamps come on some fifteen minutes after sunset, as London's do.
   float night() const {
-    float h = fmodf(sunHour() + 24, 24.f);
+    if (real) {
+      thread_local float h0 = -1, u0 = 0, n0 = 0;  // asked for every car
+      thread_local int d0 = 0;
+      if (h0 != hour || d0 != day || u0 != utc) h0 = hour, d0 = day, u0 = utc, n0 = smooth(.0175f, -.156f, sunAt(day, hour).y);
+      return n0;
+    }
+    float h = fmodf(hour + 24, 24.f);
     return h > 12 ? smooth(18.6f, 20.4f, h - late()) : 1 - smooth(5.2f, 6.8f, h + late());
   }
   bool lamps() const { return night() > .25f; }
   bool dim() const { return lamps() || rain > .3f || fog > .25f; }  // whoever drives has his lights on
   float air() const { return temp; }  // degrees outside, for a thermometer
-  // Towards the sun (or, half a day behind it, the moon) as seen from the turned Manhattan grid in late summer: it sets over New Jersey. In the afternoon it
+  // New York: towards the sun (or, half a day behind it, the moon) as seen from the turned Manhattan grid in late summer: it sets over New Jersey. In the afternoon it
   // lags a little to the south, so that it still reaches into the cross streets.
   static vec3 orb(float hour, float dec) {
     float ha = (hour - 12.9f) * PI / 12, la = 40.7f * PI / 180;
@@ -2855,8 +2890,8 @@ struct Renderer {
     return k[n - 1][1];
   }
   void environment() {
-    const float hr = fmodf(gEnv.sunHour() + 48, 24.f), rain = sat(gEnv.rain), fog = sat(gEnv.fog), nt = gEnv.night(), grey = std::max(sat(rain * 1.4f), .85f * smooth(.45f, 1, gEnv.cloud));
-    vec3 s = Env::orb(hr, gEnv.dec()), mo = Env::orb(hr + 11, -8), c[PA_N];
+    const float hr = fmodf(gEnv.hour + 48, 24.f), rain = sat(gEnv.rain), fog = sat(gEnv.fog), nt = gEnv.night(), grey = std::max(sat(rain * 1.4f), .85f * smooth(.45f, 1, gEnv.cloud));
+    vec3 s = gEnv.sunAt(gEnv.day, gEnv.hour), mo = gEnv.sunAt(gEnv.day, gEnv.hour, true), c[PA_N];
     float e = asinf(s.y) * 180 / PI, ex;
     const int NK = (int)(sizeof SKY / sizeof *SKY);
     int k = 1;
@@ -3722,10 +3757,10 @@ struct Renderer {
       tex(TU_A, GL_TEXTURE_2D, hdr.tex);
     }
     {
-      const bool cut = len(v.eye - lastEye) > 12 || fabsf(gEnv.sunHour() - lastHour) > .2f;
+      const bool cut = len(v.eye - lastEye) > 12 || fabsf(gEnv.hour - lastHour) > .2f;
       const float dt = clampf(gTime - lastT, 0, .1f);
       lastEye = v.eye;
-      lastHour = gEnv.sunHour();
+      lastHour = gEnv.hour;
       lastT = gTime;
       full(eyeT);
       common(meter, v.eye, 1, 1);

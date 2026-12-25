@@ -172,7 +172,10 @@ struct Front {
   void apply(float dt) {
     t += dt;
     static const char *const tell = getenv("GRIDLOCK_SEASON");  // 0 .. 3, for pictures
-    if (!startDay) startDay = today();
+    if (!startDay) {
+      startDay = today();
+      if (gTown.on && !hourHis) startHour = std::min(startHour, Env::daylight(startDay).y - 1.5f);  // a first look by daylight, in December too
+    }
     if (static bool once = tell; once) once = false, startDay = gEnv.day = dayIn(atoi(tell) & 3);
     if (!gEnv.day) gEnv.day = startDay;
     gEnv.real = gTown.on;
@@ -202,13 +205,21 @@ struct Front {
   int &date() { return title ? startDay : gEnv.day; }
   int dateNow() const { return title ? startDay : gEnv.day; }
   static float dusk() { return std::min(0.f, gEnv.late()) * .55f; }  // the golden hour comes sooner in winter
-  static int dayPart(float h) {
+  int dayPart(float h) const {
     h = fmodf(h + 24, 24.f);
+    if (gTown.on) {
+      const vec2 l = Env::daylight(dateNow());
+      return h < l.x - 1.2f ? 6 : h < l.x + 1.3f ? 0 : h < 11 ? 1 : h < 14 ? 2 : h < l.y - 1.6f ? 3 : h < l.y + .6f ? 4 : h < 23.4f ? 5 : 6;
+    }
     const float d = dusk();
     return h < 5 ? 6 : h < 7.5f - d ? 0 : h < 11 ? 1 : h < 14 ? 2 : h < 17.6f + d ? 3 : h < 19.6f + d ? 4 : h < 23 ? 5 : 6;
   }
   void option(int i, int d) {
-    const float H[] = {6.2f - dusk() * 1.2f, 9.2f, 12.5f, 16 + dusk() * .5f, 18.4f + dusk(), 21.3f, .5f};
+    float H[] = {6.2f - dusk() * 1.2f, 9.2f, 12.5f, 16 + dusk() * .5f, 18.4f + dusk(), 21.3f, .5f};
+    if (gTown.on) {
+      const vec2 l = Env::daylight(dateNow());
+      H[0] = l.x + .2f, H[1] = std::max(9.2f, l.x + 1.4f), H[3] = std::min(16.f, l.y - 2.4f), H[4] = l.y - .8f, H[5] = std::max(21.3f, l.y + 1.6f);
+    }
     if (!d) d = 1;
     if (gEnv.live && i >= 4 && i <= 6) return;
     tick_(d > 0 ? 1.8f : 1.5f);
