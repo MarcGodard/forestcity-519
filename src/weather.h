@@ -15,6 +15,7 @@ struct Weather {
     float lies = 0;             // snow on the ground
     float temp = 10;
     float wind = 14;            // km/h at the airport, only from the server
+    float wet = -1;             // how wet the roads are, told by the server; below 0: an older one that does not know
   };
   Sky real;           // over London, see Net::sky
   Sky is;             // on its way to what it should be
@@ -117,14 +118,15 @@ struct Weather {
   }
 
   // Ice where no snow lies. Follows from the sky of this moment and from what is wet, without a memory of its own, so it melts as it came. In a shared world wet differs with the hour one came;
-  // there only what the server says counts, and all stand on the same ice: what falls, what thaws out of the snow by day, and fog that freezes to the road.
-  static void freeze() {
+  // there only what the server says counts, and all stand on the same ice: how wet it is (from an older server: what falls), what thaws out of the snow by day, and fog that freezes to the road.
+  static void freeze(float wet) {
     Env &e = gEnv;
+    e.water = wet;
     if (!gTown.on) {
       e.ice = {};
       return;
     }
-    const float water = std::max({e.live ? sat(e.rain * 1.25f) : e.wet, .6f * smooth(0, .2f, e.snow), .4f * smooth(.2f, .7f, e.fog)}), k = smooth(.08f, .45f, water);
+    const float water = std::max({wet, .6f * smooth(0, .2f, e.snow), .4f * smooth(.2f, .7f, e.fog)}), k = smooth(.08f, .45f, water);
     e.ice = vec3{smooth(1.3f, -.8f, e.temp), smooth(0, -3, e.temp), .75f * smooth(-2.5f, -9, e.temp)} * k;  // a bridge has cold air below it too; salt keeps water from freezing, down to some degrees
   }
 
@@ -135,7 +137,7 @@ struct Weather {
     const double now = gEnv.day * 24. + gEnv.hour, hours = std::max(0., now - was);
     if (fabs(now - was) > .15 || season != gEnv.season) jump = true;
     was = now, season = gEnv.season;
-    if (still > 1) return freeze();
+    if (still > 1) return freeze(gEnv.wet);
     if (still) {
       gEnv.snow = gEnv.white = gEnv.season == Env::WINTER;
       gEnv.temp = usual(gEnv.day, gEnv.hour), gEnv.ice = {};
@@ -156,10 +158,11 @@ struct Weather {
       wet = option || calm || rosy ? damp(is) : left(gEnv.day, gEnv.hour);
     else  // the server tells of now alone: what he has seen here himself before the line broke, else as if it had been like this
       wet = std::max(damp(is), now - heardAt < 6 && now > heardAt ? heard - drying(is, up, wind) * (float)(now - heardAt) : 0.f);
+    if (gEnv.live && !rosy && real.wet >= 0) jump ? wet = real.wet : wet += clampf(real.wet - wet, -.01f * dt, .01f * dt);  // both dry by the same rule, so this is little
     if (gEnv.live) heard = wet, heardAt = now;
     jump = false;
     gEnv.rain = is.fall, gEnv.white = is.white, gEnv.fog = is.fog, gEnv.cloud = is.cloud, gEnv.snow = is.lies, gEnv.temp = is.temp, gEnv.wet = wet;
-    freeze();
+    freeze(!gEnv.live || rosy ? wet : real.wet >= 0 ? real.wet : damp(is));
   }
 };
 static Weather weather;
