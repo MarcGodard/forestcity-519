@@ -1,6 +1,6 @@
 // ---- the games of sports.h, all together: which there are, and what of them the rest of the game calls ----
 const std::vector<Fishing::Bank> &Fishing::banks() {
-  static const std::vector<Bank> none, all = {{"the Forks", -574, 255, PI, 1}, {"Fanshawe Lake", 5634, -6702, 0, 2}};
+  static const std::vector<Bank> none, all = {{"the Forks", -574, 255, PI, 1}, {"Fanshawe Lake", 5631.4f, -6700, 0, 2}};
   return Grounds::here() ? all : none;
 }
 static void sportsBegin() {
@@ -245,11 +245,13 @@ static void sportsTry(int k, float s) {
     Sports::bot = s > 0 ? sportsBot : nullptr;
   } else if (k == 7) {  // the rung he stands on in every game
     for (int i = 0; i < Sport::KINDS; i++) sports.rung(i) = (int)s;
+  } else if (k == 8) {  // a week is over
+    for (int i = 0; i < Sport::KINDS; i++) sports.again(i) = sports.again(i) ? gEnv.day : 0;
   } else if (k == 4) {
     static float was = -9;
     if (fabsf(gTime - was) < 1) return;
     was = gTime;
-    fprintf(stderr, "sport %.0f: mode %d, he at %.1f %.1f %.1f, %.1f m/s, $%ld in the hat %ld, shinny %d:%d own %d, hoops %d:%d own %d clear %d, tennis %d:%d st %d by %d, sled %d:%d, fish %d st %d %.1f:%.1f kg, disc %d:%d st %d turn %d hole %d\n", gTime, (int)hero.mode, hero.p.x, hero.p.y, hero.p.z, len(hero.v), hero.cash, sports.pot,
-            shinny.score[0], shinny.score[1], shinny.own, hoops.score[0], hoops.score[1], hoops.own, hoops.clear, tennis.score[0], tennis.score[1], (int)tennis.st, tennis.by, sled.wins[0], sled.wins[1], fishing.spot, (int)fishing.st, fishing.mine, fishing.theirs, discGolf.strokes[0], discGolf.strokes[1], (int)discGolf.st, discGolf.turn, discGolf.hole);
+    fprintf(stderr, "sport %.0f: mode %d, he at %.1f %.1f %.1f, %.1f m/s, $%ld in the hat %ld, shinny %d:%d own %d, hoops %d:%d own %d clear %d, tennis %d:%d st %d by %d, sled %d:%d, fish %d st %d %.1f:%.1f kg, disc %d:%d st %d turn %d hole %d, rungs %d%d%d%d%d%d again %d\n", gTime, (int)hero.mode, hero.p.x, hero.p.y, hero.p.z, len(hero.v), hero.cash, sports.pot,
+            shinny.score[0], shinny.score[1], shinny.own, hoops.score[0], hoops.score[1], hoops.own, hoops.clear, tennis.score[0], tennis.score[1], (int)tennis.st, tennis.by, sled.wins[0], sled.wins[1], fishing.spot, (int)fishing.st, fishing.mine, fishing.theirs, discGolf.strokes[0], discGolf.strokes[1], (int)discGolf.st, discGolf.turn, discGolf.hole, sports.rung(0), sports.rung(1), sports.rung(2), sports.rung(3), sports.rung(4), sports.rung(5), sports.again(Sport::DISC));
   }
 }

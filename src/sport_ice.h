@@ -17,6 +17,8 @@ struct Skating : Sport {
     vec2 want, plan;
     float hard = 0, skill = .5f;
     int look = -1;
+    vec3 from;  // of the scrape he is making
+    bool scrape = false;
     vec2 f() const { return {cosf(yaw), sinf(yaw)}; }
     vec2 r() const { return {-sinf(yaw), cosf(yaw)}; }
     vec2 blade() const { return p + f() * (heel.x + .15f) + r() * (heel.z + .02f); }  // middle of it
@@ -58,9 +60,17 @@ struct Skating : Sport {
         const vec3 d = turned(m.v);
         fx.tyre(world(m.p) + d * (.12f / std::max(sp, 1.f)), d * .55f, sat(sp / 7), SF_SNOW);
       }
+      if (bite > .35f) {  // both blades scrape the ice white, as long as the foot
+        const vec3 q = turned(m.v * (1 / std::max(sp, .1f))), p = world(m.p, .004f);
+        if (m.scrape && len(p - m.from) > .16f) {
+          for (float o : {-.17f, .17f}) fx.skid(m.from + q * o, p + q * o, .27f, .28f + .4f * bite, SF_ICE);
+          m.from = p;
+        } else if (!m.scrape) m.from = p;
+        m.scrape = true;
+      }
       if (sp < .9f || (back > .2f && w > .2f && m.brake < .5f)) m.stopT = 0;
     } else {
-      m.low = damp(m.low, 0, 6, dt);
+      m.low = damp(m.low, 0, 6, dt), m.scrape = false;
       const float top = lerp(5.4f, 7.6f, m.hard);
       if (w > .12f) {
         const float d = wrapPi(atan2f(want.y, want.x) - m.yaw), rate = std::min(7.f, 12.5f / std::max(sp, .5f));  // an edge holds a little over one g
@@ -91,13 +101,13 @@ struct Skating : Sport {
     // lines cut into the ice, for as long as they stay sharp
     if (sp > .8f && (cutT += dt) > .05f) {
       cutT = 0;
-      cuts[(size_t)(cut++ % CUTS)] = {world(m.p) , norm(turned(m.v)) * std::min(.5f, sp * .06f), gTime};
+      cuts[(size_t)(cut++ % CUTS)] = {world(m.p) , norm(turned(m.v)) * std::min(.5f, sp * .06f), gTime, fx.filling};
     }
   }
-  static constexpr int CUTS = 700;
+  static constexpr int CUTS = 1800;
   struct Cut {
     vec3 p, d;
-    float t = -1e9f;
+    float t = -1e9f, fill = 0;
   };
   std::vector<Cut> cuts = std::vector<Cut>(CUTS);
   long cut = 0;
@@ -569,8 +579,9 @@ struct Skating : Sport {
   void scratches(MB &m, const View &v) const {
     for (auto &c : cuts) {
       const float age = gTime - c.t;
-      if (age < 0 || age > 70 || len(c.p - v.eye) > 40) continue;
-      const float w = .011f * (1 - age / 90);
+      const float left = 1 - (fx.filling - c.fill) / Fx::FILLED;
+      if (age < 0 || left <= 0 || len(c.p - v.eye) > 40) continue;
+      const float w = .011f * smooth(0, .9f, left);
       const vec3 s = vec3{-c.d.z, 0, c.d.x} * (w / std::max(.01f, len(c.d))), y{0, .004f, 0};
       m.st = S(0xf4f8fa, M_PLAIN, .5f);
       m.quad(c.p - s + y, c.p + s + y, c.p + c.d + s + y, c.p + c.d - s + y);

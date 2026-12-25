@@ -9,8 +9,9 @@ struct Sled : Sport {
   struct Man {
     vec3 p, v;
     float yaw = 0, steer = 0, tuck = 0, drag = 0, roll = 0, air = 0, done = -1, spin = 0, bob = 0, pushT = 0;
-    vec3 up{0, 1, 0};
-    bool fly = false;
+    vec3 up{0, 1, 0}, mark;  // mark: up to where his track is drawn
+    float markYaw = 0;
+    bool marks = false, fly = false;
     int look = -1;
   };
   Man man[2];
@@ -91,11 +92,92 @@ struct Sled : Sport {
   }
   void put() { hero.p = man[0].p, hero.v = man[0].v, hero.yaw = man[0].yaw; }
 
+  // ---- what is left in the snow ----
+  // How often a sled has pressed the snow here, 0..1: a used track is quicker. It goes with the marks, by the same clock.
+  static constexpr int PS = 50, PW = 40;  // cells of 2 m down the hill, half a metre across
+  struct Press {
+    float k = 0, at = 0;
+    float now() const { return k * smooth(0, .9f, 1 - (fx.filling - at) / Fx::FILLED); }
+    void add(float d) { k = std::min(1.f, now() + d), at = fx.filling; }
+  } press[PS][PW];
+  static vec2 cell(vec3 p) {
+    const vec2 q = hill().of(p);
+    return {q.x * .5f, q.y * 2 + PW / 2};
+  }
+  float pressed(vec3 p) const {
+    const vec2 c = cell(p);
+    return c.x >= 0 && c.x < PS && c.y >= 0 && c.y < PW ? press[(int)c.x][(int)c.y].now() : 0;
+  }
+  static vec3 lies(vec3 p) { return {p.x, land(p) + .012f, p.z}; }
+  static void lay(vec3 a, vec3 b, float w, float k, int surf) {  // in two where the hill would stand through it
+    const vec3 m = lies((a + b) * .5f);
+    if (len(b - a) > .5f && m.y - (a.y + b.y) * .5f > .006f) return lay(a, m, w, k, surf), lay(m, b, w, k, surf);
+    fx.skid(a, b, w, k, surf);
+  }
+  static void groove(vec3 a, vec3 b, float side, float w, float k, int surf) {  // beside the line from a to b
+    const vec3 d = norm(flat(b - a)), s = vec3{-d.z, 0, d.x} * side;
+    lay(lies(a + s), lies(b + s), w, k, surf);
+  }
+  void track(Man &m, bool end = false) {
+    const float L = len(flat(m.p - m.mark)), turn = fabsf(wrapPi(m.yaw - m.markYaw));
+    if (m.fly || m.roll > 0 || !m.marks || L > 8) {
+      if (m.marks && m.fly && L > .3f && L < 8) m.fly = false, track(m, true), m.fly = true;  // up to where he took off
+      m.marks = !m.fly && m.roll <= 0, m.mark = m.p, m.markYaw = m.yaw;
+      return;
+    }
+    if (L < .25f || (!end && L < 3.2f && turn * L < .10f && !(m.drag > .3f && L > 1.2f))) return;  // long pieces on a straight run
+    const float before = pressed((m.p + m.mark) * .5f), slip = sat(fabsf(dot(m.v, vec3{-sinf(m.yaw), 0, cosf(m.yaw)})) / 2.5f);
+    const float half = .235f + .16f * slip;
+    groove(m.mark, m.p, 0, half * 2, .42f - .16f * before, before > .5f ? SF_PACKED : SF_SNOW);  // as wide as the sled, smooth
+    for (float s : {-1.f, 1.f}) {
+      groove(m.mark, m.p, s * (half + .012f), .045f, .85f, SF_SNOW);       // the wall of it, in its own shade
+      groove(m.mark, m.p, s * (half + .070f), .070f, .75f, SF_ICE);        // and what was pushed aside
+    }
+    if (m.drag > .3f)
+      for (float s : {-.33f, .33f}) groove(m.mark, m.p, s, .10f, sat(.5f + m.drag * .5f), SF_SNOW), groove(m.mark, m.p, s * 1.28f, .06f, .7f, SF_ICE);
+    const vec2 a = cell(m.mark), b = cell(m.p);
+    for (int k = 0; k <= 4; k++) {
+      const vec2 c = a + (b - a) * (k / 4.f);
+      for (int e = -1; e <= 1; e++)
+        if (const int x = (int)c.x, y = (int)c.y + e; k * 2 % 4 == 0 && x >= 0 && x < PS && y >= 0 && y < PW) press[x][y].add(e ? .10f : .22f);
+    }
+    m.mark = m.p, m.markYaw = m.yaw;
+  }
+  void mess(vec3 p, float size) {  // where somebody landed in it: hollows and lumps, every way
+    const float a = r.r(0, TAU), L = size * r.r(.5f, 1.1f);
+    const vec3 q = p + vec3{r.r(-.5f, .5f), 0, r.r(-.5f, .5f)} * size, d = yawDir(a) * (L * .5f);
+    fx.skid(lies(q - d), lies(q + d), size * r.r(.35f, .7f), r.r(.6f, 1.f), SF_SNOW);
+    const vec3 e = q + yawDir(a + 1.4f) * (size * .5f);
+    fx.skid(lies(e - d * .6f), lies(e + d * .6f), size * .22f, .8f, SF_ICE);
+  }
+  // On foot back to the top, the sled on its rope behind: a line of steps beside the runs.
+  void climb(int i) {
+    const vec2 q = hill().of(man[i].p);
+    const float side = i ? 6.6f : -6.6f, out = side + r.r(-.5f, .5f);
+    const float from = clampf(q.x, 10, 96), L = from + fabsf(out - q.y) * .4f, scale = i ? sports.looks[std::max(0, man[i].look)].scale : player.look.scale;
+    const auto at = [&](float s) {  // s metres on the way
+      const float k = sat(s / L), x = lerp(from, 1.f, k), w = lerp(q.y, out, smooth(0, .3f, k)) + .22f * sinf(x * .23f + i * 2 + out * 9);
+      const vec2 h = hill().at(x, w);
+      return vec3{h.x, W.ground(h.x, h.y, 1e4f).y, h.y};
+    };
+    int n = 0;
+    for (float s = .5f; s < L; s += .62f, n++) {
+      const vec3 a = at(s), b = at(s + .4f);
+      Snow::foot(a, atan2f(b.z - a.z, b.x - a.x), n & 1, scale);
+    }
+    for (float s = 2; s + 3 < L; s += 3) groove(at(s), at(s + 3), .42f, .40f, .22f, SF_SNOW);
+  }
+
   void slide(Man &m, float dt, bool him, float wax) {
+    move(m, dt, him, wax);
+    track(m);
+  }
+  void move(Man &m, float dt, bool him, float wax) {
     if (m.roll > 0) {  // off, over and over
       m.roll -= dt, m.spin += len(m.v) * 1.6f * dt;
       m.v = m.v * std::max(0.f, 1 - 1.9f * dt);
       if (r.chance(dt * 25)) fx.tyre(m.p, m.v * .4f, .8f, SF_SNOW);
+      if (r.chance(dt * 14)) mess(m.p, .75f);
       m.p += flat(m.v) * dt;
       m.p.y = land(m.p, &m.up);
       if (m.roll <= 0) m.spin = 0, m.yaw = atan2f(m.v.z, m.v.x);
@@ -118,6 +200,7 @@ struct Sled : Sport {
       him ? snd.play(SX_THUD, sat(.2f + hard * .1f), 0, .8f) : snd.at(SX_THUD, m.p, .4f, .8f);
       if (him) player.shake = std::max(player.shake, sat(hard / 9));
       m.bob = -sat(hard / 8) * .12f;
+      if (hard > .8f) mess(m.p, .5f + .05f * hard), mess(m.p, .6f);
       if (off > .55f && hard > 1.5f) tumble(m, him);
       else if (him && m.air > .45f) gDash.hint(fmt("%.1f m through the air", m.air * len(flat(m.v))), 2.5f);
       m.air = 0;
@@ -129,12 +212,15 @@ struct Sled : Sport {
     float vf = dot(m.v, f), vs = dot(m.v, s);
     const vec3 g = vec3{0, -9.8f, 0} + n * (9.8f * n.y);
     vf += dot(g, f) * dt, vs += dot(g, s) * dt;
-    const float mu = (.034f - .012f * wax) * 9.8f + m.drag * 3.4f + (gEnv.temp > 0 ? .12f : 0), air = lerp(.0135f, .0070f, m.tuck) * vf * vf;
+    const float mu = (.034f - .012f * wax) * (1 - .22f * pressed(m.p)) * 9.8f + m.drag * 3.4f + (gEnv.temp > 0 ? .12f : 0), air = lerp(.0135f, .0070f, m.tuck) * vf * vf;
     vf -= sgn(vf) * std::min(fabsf(vf), (mu + air) * dt);
     vs -= sgn(vs) * std::min(fabsf(vs), 3.1f * dt);  // a flat bottom lets go sooner than a runner
     if (m.pushT > 0) m.pushT -= dt, vf += 4.2f * dt;
     m.v = f * vf + s * vs;
-    if ((fabsf(vs) > 1.1f || m.drag > .4f) && sp > 2 && r.chance(dt * 26)) fx.tyre(m.p - f * .5f + s * (.3f * sgn(vs)), m.v * .35f, sat(sp / 12), SF_SNOW);
+    const float edge = sat((fabsf(vs) - .45f) / 1.8f) + .5f * fabsf(m.steer) * sat(sp / 9);
+    if (sp > 2 && r.chance(dt * 60 * sat(edge))) fx.tyre(m.p - f * .45f + s * (.28f * sgn(vs != 0 ? vs : m.steer)), m.v * .30f + s * (1.4f * sgn(vs)), sat(edge * sp / 9), SF_SNOW);
+    if (sp > 1.5f && m.drag > .3f && r.chance(dt * 34 * m.drag))  // off his heels
+      for (float k : {-.32f, .32f}) fx.tyre(m.p + f * .45f + s * k, m.v * .55f, sat(sp / 9), SF_SNOW);
     const vec3 was = m.p;
     m.p += m.v * dt;
     const float y1 = land(m.p);
@@ -190,6 +276,7 @@ struct Sled : Sport {
       const auto dead = [&](const Man &o) { return o.done >= 0 || (t > 6 && len(o.v) < .25f && o.roll <= 0); };
       if (st == RUNS && dead(man[0]) && dead(man[1])) {
         st = ENDS, t = 0;
+        for (Man &o : man) track(o, true);
         const float a = man[0].done < 0 ? 1e3f - hill().of(man[0].p).x : man[0].done, b = man[1].done < 0 ? 1e3f - hill().of(man[1].p).x : man[1].done;
         wins[a < b ? 0 : 1]++;
         if (man[0].done > 0) {
@@ -202,10 +289,15 @@ struct Sled : Sport {
       } else if (st == ENDS && t > 3) {
         st = WAITS;
         if (wins[0] > 1 || wins[1] > 1) {
+          climb(1);  // back at the top for whoever comes next
           sports.settle(SLED, ladder(), foe, wins[0] > 1, fmt("%d : %d", wins[0], wins[1]), "THE GOLDEN SHOVEL");
           out();
         } else
-          places.dip([this] { if (on) line(); });
+          places.dip([this] {
+            if (!on) return;
+            climb(0), climb(1);
+            line();
+          });
       }
     }
     put();

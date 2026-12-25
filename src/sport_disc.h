@@ -157,7 +157,7 @@ struct DiscGolf : Sport {
         over_ = 0, hole = (int)holes().size() - 1, st = WALKS, t = -9;
         return;
       }
-      return void(places.dip([this] { if (match) tee(); }));
+      return tee();  // it is dark already: a dip in a dip is not taken
     }
     turn = done[0] ? 1 : done[1] ? 0 : here_[0] + here_[1] == 0 ? 0 : here_[1] == 0 ? 1 : toPin(1) > toPin(0) ? 1 : 0;
     st = STANDS, t = 0, tries = 0, bestD = 1e9f, tilt = 0, power = 0, nose = .06f;
