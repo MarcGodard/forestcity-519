@@ -23,7 +23,7 @@ static Look lou() {
   Look l = folk(52, false, .9f, 2, 0x4c4236, 0x34302c);
   return l.hatT = 4, l.hat = rgb(0x3c3228), l;
 }
-static const Spot WALL = at(-726, -480, 250), DAM = at(5496.8f, -6394.4f, 270), JOS = kerb(-188, -1236);
+static const Spot WALL = at(-732, -486, 20), DAM = at(5496.8f, -6394.4f, 270), TIN = at(-4725.1f, 3096.9f), JOS = kerb(-188, -1236);
 
 // He stands where the photographer stood and looks where he looked. The bar tells how near he is.
 static Step frame(Spot s, const char *task, const char *hint) {
@@ -33,6 +33,7 @@ static Step frame(Spot s, const char *task, const char *hint) {
     const float d = len(flat(p - hero.p)), off = dot(norm(flat(hero.look) + vec3{1e-5f, 0, 0}), yawDir(yaw));
     const std::string t = task;
     if (d > 45) return missions.goal(p, t, 8), false;
+    shopping.restT = std::max(shopping.restT, .05f);
     r.seekT += dt;
     if (r.seekT > 90) missions.goal(p, t, 1);
     else missions.noGoal(t);
@@ -45,11 +46,21 @@ static Step frame(Spot s, const char *task, const char *hint) {
     return true;
   }, task);
 }
+static Step seek(const char *task, std::vector<Line> l) {  // talk, with where to find them
+  Step s = talk(std::move(l));
+  return s.task = task, s;
+}
+static Step stroll(std::vector<Spot> way) {
+  return follow(IRIS, std::move(way), "Walk with Iris").also([](Run &r, float dt) {
+    if (r.still > 10 && r.still - dt <= 10) r.say(IRIS, "It will be here tomorrow, dear. So will I, I expect.");
+  });
+}
 // Lets the time pass until the sun stands right. Under a sky he has set himself it is always clear enough.
 static bool noon(vec3 s, const Weather::Sky &k) { return s.z > 0 && s.y > .1f && fabsf(s.x) < .16f * s.z && k.cloud < .6f && k.fall < .05f; }
 static bool late(vec3 s, const Weather::Sky &k) { return s.x < 0 && s.y > .03f && s.y < .17f && k.fall < .05f; }
 static Step light(bool (*good)(vec3, const Weather::Sky &), const char *task) {
   return until([=](Run &r, float) {
+    shopping.restT = std::max(shopping.restT, .05f);
     const bool set = skyOption() || gear.on(Gear::ROSE);
     int n = 0;
     for (; n < 8 * 1440; n += 5) {
@@ -60,17 +71,15 @@ static Step light(bool (*good)(vec3, const Weather::Sky &), const char *task) {
     if (!n || n >= 8 * 1440) return true;
     const int day = (int)(gEnv.hour * 60 + n) / 1440;
     if (r.afoot() && hero.heat <= 0 && r.ask("wait until " + Env::clock(fmodf(gEnv.hour + n / 60.f, 24)) + (day > 1 ? fmt(", %d days on, when the sun is out", day) : day ? " tomorrow, when the sun is out" : "")))
-      places.dip([n] {
-        for (int k = n; k > 0; k -= 720) gEnv.pass((float)std::min(k, 720));  // Env::pass turns one date a call
-      });
+      places.dip([n] { clockOn(n + 1); });
     return false;
   }, task);
 }
 // Half a minute without a step. The goose is one of wildlife.h, and means it.
-static bool still(Run &r, float dt) {
+static bool posing(Run &r, float dt) {
   const vec3 p = r.land(DAM);
   const float d = len(flat(p - hero.p));
-  if (d > 1.6f || !r.afoot()) return r.still = 0, missions.goal(p, "Stand on his mark", 1), false;
+  if (d > 2.4f || !r.afoot()) return r.still = 0, missions.goal(p, "Stand on his mark", 1), false;
   missions.noGoal("Do not move your feet");
   if (len(flat(hero.v)) > .15f) {
     if (r.still > 2) {
@@ -113,16 +122,45 @@ static void sit(Run &r) {
   karma.add(1, "Sat by the river");
 }
 
-static const Story S = {
+// The tin in the roots until he has it, and Jo's camera out at the dam.
+static void things(Run *r, const Memory &, MB &b, const Snap &, const View &v) {
+  if (!r) return;
+  if (!strcmp(r->ch.key, "hill")) {
+    bool there = false;
+    for (size_t i = std::max(0, r->at); i < r->ch.step.size(); i++) there |= r->ch.step[i].kind == Step::TAKE;
+    const vec3 p = TIN.at();
+    if (!there || len(p - v.eye) > 80 || !Driver::loaded(p)) return;
+    b.X = mAt(onLand(p), .6f);
+    b.st = ::S(0x2f5a46, M_METAL, .55f), b.box({0, .055f, 0}, {.15f, .06f, .105f});
+    b.st = ::S(0xa8874a, M_METAL, .45f), b.box({0, .118f, 0}, {.156f, .012f, .111f});
+    b.st = ::S(0xcfc4a4, M_PLAIN, .9f), b.box({0, .131f, 0}, {.09f, .002f, .045f});
+    b.st = ::S(0x77726a, M_PLAIN, .95f), b.box({.06f, .16f, -.02f}, {.10f, .03f, .09f});
+  } else if (!strcmp(r->ch.key, "still")) {
+    const vec3 p{5496.9f, 0, -6382.2f};
+    if (len(flat(p - v.eye)) > 90 || !Driver::loaded(p + vec3{0, gTown.lift(p.x, p.z), 0})) return;
+    b.X = mAt(onLand(p + vec3{0, gTown.lift(p.x, p.z) + 1, 0}));
+    b.st = ::S(0x8a6238, M_WOOD, .6f);
+    for (int k = 0; k < 3; k++) {
+      const vec3 d = yawDir(k * TAU / 3 + PI / 2);
+      b.cyl(d * .42f, vec3{0, 1.12f, 0} + d * .05f, .014f, .018f, 8);
+    }
+    b.box({0, 1.27f, .06f}, {.12f, .12f, .03f});
+    b.box({0, 1.27f, -.14f}, {.09f, .09f, .02f});
+    b.st = ::S(0x1c1a1a, M_CLOTH, .9f), b.box({0, 1.27f, -.04f}, {.08f, .08f, .10f}), b.box({0, 1.36f, .12f}, {.15f, .05f, .10f});
+    b.st = ::S(0xb08d4a, M_METAL, .3f), b.cyl({0, 1.27f, -.16f}, {0, 1.27f, -.22f}, .035f, .035f, 16);
+  }
+}
+
+static const Story TALE = {
     "water", "HIGH WATER", "Old photographs, a river, and a tin to be kept until the water went down. The people are made up. The water was not.",
     {
         {"IRIS", iris, WALL, When().if_(byRiver()), {{"Sit down, dear. It is only a river tonight."}}},
         {"IRIS", iris, kerb(-877, -560), When().hours(9, 20).if_(!byRiver()), {{"Mind the puddle. It has been there since I moved in."}, {"Another one is on its way, dear. He took a lot of pictures.", after("stand")}, {"Jo comes by on Thursdays now. She brings her own tea.", over()}}},
         {"JO", jo, kerb(-188, -1236), When().hours(10, 18).if_(!byRiver()), {{"If it is torn, I can mend it. If it is digital, I can't."}, {"The plates are drying. Don't breathe near the door.", after("glass")}, {"She hangs over my bench now. The wedding one.", over()}}},
-        {"STAN", stan, at(-774, -14, 45), When().hours(11, 18), {{"Best seat in the city, and I'm not even sitting."}, {"I asked my brother. It was iron. He says I said stone.", after("three")}}},
+        {"STAN", stan, at(-784, -50, 45), When().hours(11, 18), {{"Best seat in the city, and I'm not even sitting."}, {"I asked my brother. It was iron. He says I said stone.", after("three")}}},
         {"PEGGY", peggy, kerb(40, -460), When().hours(11, 17), {{"Lovely day. I've seen worse Mondays."}, {"You found her people. Good. Somebody should.", over()}}},
         {"LOU", lou, kerb(-94, 97), When().hours(9, 17), {{"Need something? I know a fellow."}, {"1952, the dam? Then who held it back? Don't tell me.", after("three")}}},
-        {"JO", jo, at(-724.4f, -481.6f, 200), When().if_(byRiver()), {}},
+        {"JO", jo, at(-732.8f, -484.2f, 10), When().if_(byRiver()), {}},
     },
     {},
     {
@@ -148,7 +186,7 @@ static const Story S = {
                    {IRIS, "And it was the middle of the day. Go and stand there, and tell me the year."},
                    {IRIS, "Two things I know. He asked after the water, so it is after April of 1937."},
                    {IRIS, "And Dundas had the last streetcars. A snowstorm finished them in November of 1940."}}),
-             frame(at(419, -187, 130), "In the picture: Dundas at Wellington, from the north side, looking southwest", "North pavement of Dundas, a few steps east of Wellington. Look across the corner"),
+             frame(at(392.2f, -179.3f, 100), "In the picture: Dundas at Wellington, from the north side, looking across", "North pavement of Dundas, a few steps east of Wellington, behind the lamp post"),
              light(noon, "The shadows have to point at you"),
              choose("A streetcar. On the back: Still asking for her. What year?", {{"1935", "year", 2}, {"1939", "year", 1}, {"1946", "year", 3}}),
              say({{IRIS, "Before the water? He had nobody to ask for yet, dear. Once more.", is("year", 2)}, {IRIS, "The streetcars were long gone by then, dear. Once more.", is("year", 3)}}),
@@ -161,12 +199,12 @@ static const Story S = {
              talk({{IRIS, "Somebody gave him something to keep, the night of the water. Three people say they know who."},
                    {IRIS, "They can't stand each other. Hear all three, and then tell me whom you believe."},
                    {IRIS, "One thing to go by. The dam at Fanshawe was finished in 1952. It was built because of all that."}}),
-             talk({{STAN, "Carter. Mrs. Carter. I stood on Blackfriars and watched, up on those big stone arches."},
+             seek("Hear Stan, by the ball park off Wilson Avenue", {{STAN, "Carter. Mrs. Carter. I stood on Blackfriars and watched, up on those big stone arches."},
                    {YOU, "You were there?"},
                    {STAN, "Well, not me. My brother. He'd tell it better. He'd tell it longer."}}),
-             talk({{LOU, "Foyle, with an F. My father knew a fellow."},
+             seek("Hear Lou, on the square at the market", {{LOU, "Foyle, with an F. My father knew a fellow."},
                    {LOU, "It would have been a lot worse, too, but the dam at Fanshawe held it back."}}),
-             talk({{PEGGY, "I was five. It was a Monday. My shoes went down the stairs without me."},
+             seek("Hear Peggy, on Clarence Street by Victoria Park", {{PEGGY, "I was five. It was a Monday. My shoes went down the stairs without me."},
                    {PEGGY, "He came to Mrs. Doyle's window, upstairs, in a boat with no paint on it."},
                    {PEGGY, "She gave him a tin before she gave him her hand."}}),
              choose("Iris is on the phone. Whose name is it?", {{"Mrs. Carter, says Stan", "name", 1}, {"Mrs. Foyle, says Lou", "name", 2}, {"Mrs. Doyle, says Peggy", "name", 3}}),
@@ -192,15 +230,15 @@ static const Story S = {
         {"row", "THE WAY HE ROWED", IRIS, "It's Iris. I am going to walk along the river this evening, and I would like an arm. The wall, near the bridge.", When().days(1).hours(17, 20).dry(),
          {
              talk({{IRIS, "Give me your arm. It's not for me, it's so you don't run."}}),
-             follow(IRIS, {at(-720, -420)}, "Walk with Iris"),
+             stroll({at(-742, -462), at(-748, -440)}),
              say({{IRIS, "He rowed here. Not on the river. Here, where the gardens are."}}),
-             follow(IRIS, {at(-726, -360)}, "Walk with Iris"),
+             stroll({at(-748, -417), at(-744, -385)}),
              say({{IRIS, "He said the quiet was the odd thing. No motors. Just people saying thank you, out of windows."}}),
-             follow(IRIS, {at(-726, -300)}, "Walk with Iris"),
+             stroll({at(-742, -345), at(-738, -315)}),
              say({{IRIS, "Five people died along this river. One was a London man, swept out of a rescue boat."}, {IRIS, "He never told me that. I had to find it in the paper."}}),
-             follow(IRIS, {at(-726, -240)}, "Walk with Iris"),
+             stroll({at(-733, -285), at(-729, -260)}),
              say({{IRIS, "They wrote down how many houses. Eleven hundred. They never wrote down the pianos."}}),
-             follow(IRIS, {at(-708, -180)}, "Walk with Iris"),
+             stroll({at(-714, -210), at(-702, -173)}),
              talk({{IRIS, "I grew up behind this dyke. I thought all rivers had one."}, {IRIS, "One thing, and the boat is waiting. What do you take?"}}),
              choose("One thing, and the boat is waiting", {{"The pictures", "one", 1}, {"The cat", "one", 2}, {"Dry socks", "one", 3}}),
              talk({{IRIS, "So would I. That's the trouble with this family.", is("one", 1)}, {IRIS, "Good. The cat would not have taken you.", is("one", 2)}, {IRIS, "Ha! The only sensible answer I ever got.", is("one", 3)}, {IRIS, "Off you go. I'll stand here a little."}}),
@@ -212,8 +250,8 @@ static const Story S = {
                    {JO, "Nobody dresses up to point at a duck. I want the same light and the same place."},
                    {JO, "The shutter is open half a minute. Don't be interesting."}}),
              light(late, "The sun has to be low, as in the picture"),
-             go(DAM, "Stand on his mark", 1.2f).onFoot(),
-             until(still),
+             go(DAM, "Stand on his mark", 2).onFoot(),
+             until(posing),
              say({{JO, "Got it. You can breathe. The goose never moved either. Professional.", !is("blurred")}, {JO, "You look like weather. It'll do.", is("blurred")}}),
              talk({{JO, "On the back it says: Not here. Where the water never comes. Chestnut Hill."}, {JO, "Never heard of it. Ask your map lady."}}),
          },
@@ -228,9 +266,9 @@ static const Story S = {
              choose("Which one was Chestnut Hill?", {{"The hill at the university", nullptr, 0, !is("hill", 2)}, {"The old gravel pit in Byron", nullptr, 0, !is("hill", 3)}, {"Reservoir Hill", nullptr, 0}}).if_(!is("hill")),
              say({{IRIS, "Reservoir Hill, on Springbank Drive. Go on. My knees stay here."}}),
              go(kerb(-4780, 2944), "Go to the foot of Reservoir Hill, on Springbank Drive", 12),
-             find(at(-4757, 3124), 170, BOX, "Up the path in the middle of the wood, where it bends. In the roots").if_(!is("cracked")).help("Straight up from Springbank Drive, not to the left"),
-             find(at(-4757, 3124), 170, BOX, "Up on the hill, where a path bends. The rest of the plate is missing").if_(is("cracked")).help("Three paths bend up here. Try the one in the middle"),
-             take(at(-4757, 3124), BOX, "the tin", "Take the tin"),
+             find(TIN, 200, NOTHING, "Up the path in the middle of the wood, where it bends. In the roots").if_(!is("cracked")).help("Straight up from Springbank Drive, not to the left"),
+             find(TIN, 200, NOTHING, "Up on the hill, where a path bends. The rest of the plate is missing").if_(is("cracked")).help("Three paths bend up here. Try the one in the middle"),
+             take(TIN, NOTHING, "the tin", "Take the tin"),
              choose("On the lid: MRS. M. DOYLE. KEEP DRY.", {{"Open it", "open", 1}, {"It is not mine to open", "open", 0}}),
              say({{YOU, "A wedding picture. Eleven dollars. A key, for a door that floated away.", is("open")},
                   {YOU, "Iris? I have it. I looked.", is("open")},
@@ -253,7 +291,7 @@ static const Story S = {
                missions.goal(p, "Bring the tin to Jo on Piccadilly Street");
                return len(flat(p - hero.p)) < 100;
              }),
-             put(IRIS, kerb(-181, -1238)),
+             put(IRIS, kerb(-184.8f, -1238)),
              give(JO, "the tin", "Bring the tin to Jo on Piccadilly Street"),
              talk({{YOU, "This was Mrs. Doyle's. He was to keep it till the water went down."},
                    {JO, "That's my gran's hand."},
@@ -267,7 +305,7 @@ static const Story S = {
          },
          {{600, 8, "Brought it home", -1, 0, 0, is("who", 1)}, {400, 8, "Brought it home", -1, 0, 0, !is("who", 1)}}, "The water went down"},
     },
-    sit};
-static Add add(S);
+    sit, {}, things};
+static Add add(TALE);
 }  // namespace water
 }  // namespace tale
