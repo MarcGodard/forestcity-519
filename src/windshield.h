@@ -51,7 +51,7 @@ struct Shield {  // the windshield of one kind of vehicle, in body axes
     // Both turn about their left ends and lie to the right along the cowl, the one before the driver is the longer
     for (int i = 0; i < 2; i++) {
       Blade &q = b[i];
-      q.z = (i ? .06f : -.68f) * W, q.s = foot(q.z) - .025f, q.R = std::min((i ? .78f : .88f) * W, .93f * S), q.r0 = .20f * q.R, q.way = 1;
+      q.z = (i ? .06f : -.68f) * W, q.s = foot(q.z) - .025f, q.R = std::min((i ? .80f : 1.12f) * W, .94f * S), q.r0 = .20f * q.R, q.way = 1;
       q.a0 = asinf(clampf((foot(q.z + q.R) + .035f - q.s) / q.R, 0, .6f)), q.a1 = q.a0;
       while (q.a1 < 1.85f) {
         const float z = q.z + q.R * cosf(q.a1 + .03f), s = q.s + q.R * sinf(q.a1 + .03f);
@@ -125,13 +125,14 @@ struct Windshields {
   vec3 from;  // arms are kept near here
   Prog p;
 
+  int swept = 0;     // for the ears: 1 his blades have just set off, 2 they come back, + 4 over glass that is almost dry
   bool any() const { return allWet > .01f || wet > .01f || allCap > .01f || cap > .01f; }
   bool moves(int m) const { return !motor[m].lies(); }
   // Once a picture. covered: something keeps the rain off his vehicle; v: how fast that goes ahead, m/s.
   void step(float now, bool covered, float v, vec3 eye) {
     const float dt = last < 0 || now < last ? 0 : std::min(now - last, 60.f), rain = gEnv.rain, white = gEnv.white;
     last = now;
-    list.clear(), arms.clear();
+    list.clear(), arms.clear(), swept = 0;
     from = {floorf(eye.x), floorf(eye.y), floorf(eye.z)};
     if (rain < .02f && !any()) {
       for (Motor &m : motor) m.step(dt, 0);
@@ -140,13 +141,17 @@ struct Windshields {
     const auto go = [&](float &w, float &c, float falls) {
       const float to = falls > .02f ? sat(.35f + .75f * falls) : 0;
       w = w < to ? std::min(to, w + dt * .25f) : std::max(to, w - dt * .05f);
-      c = clampf(c + dt * (falls > .02f && white > .5f ? .02f * falls : -.02f), 0, 1);
+      c = clampf(c + dt * (falls > .02f && white > .5f ? .035f * falls : -.02f), 0, 1);
     };
     const float mine = covered ? 0 : rain;
     go(allWet, allCap, rain), go(wet, cap, mine);
     dryT = mine > .02f ? 0 : dryT + dt;
     for (int i = 0; i < OWN; i++) motor[i].step(dt * (.94f + .015f * i), rain * (.88f + .035f * i));
-    motor[OWN].step(dt, dryT < 3 ? std::max(rain, .05f) : 0);
+    Motor &own = motor[OWN];
+    const float was = own.u, half = own.T * .5f;
+    own.step(dt, dryT < 14 ? std::max(rain, .05f) : 0);
+    swept = own.u < was ? 1 : was < half && own.u >= half ? 2 : 0;
+    if (swept && wet < .45f) swept += 4;
     flow = lerp(-.045f, .30f, smooth(9, 32, fabsf(v)));  // the wind of driving holds them up at some 60 km/h and carries them off beyond
     run += flow * dt;
   }
@@ -194,7 +199,7 @@ void main(){
     if(uMine<.5){ vec3 nw=normalize(cross(T1,T2)); if(dot(nw,vE)>0.) nw=-nw; vec3 r=reflect(normalize(vE),normalize(nw+w*.9)); a=a*.55+envAt(vec3(r.x,abs(r.y),r.z),.12,vP.y)*(.16+.75*smoothstep(.25,1.,l)); }      // from the street they are bright beads before a dark cabin
     c=mix(c,vec4(a,1.),o.z*.93*mix(.75,1.,near)); }
   if(snow>.01||uState.y>.01){ // flakes stay as white crumbs until the blade comes, and lie where it never does
-    float n=ns(p*3.1)*.5+ns(p*11.)*.3+texture(uNoise,p*23.).b*.2,edge=smoothstep(1.,.0,p.y/.9),cov=uState.y*open*(s>60.?.62+.30*edge:0.)*(side?.45:1.); float m=cov>.01?smoothstep(1.-cov,1.12-cov,n+.10):0.; vec3 f=vec3(0.);
+    float n=ns(p*vec2(5.3,3.1))*.40+ns(p*vec2(17.,11.)+.3)*.35+texture(uNoise,p*23.).b*.25,edge=smoothstep(1.,.0,p.y/.9),cov=uState.y*open*(s>60.?front?.28+.52*edge:side?.32:.75:0.); float m=cov>.01?smoothstep(.86-cov,.98-cov,n):0.; vec3 f=vec3(0.);
     beads(f,p+.7,.0130,vec2(.0016,.0042),9.,.85*snow*wet,s,px*2.5); beads(f,p+.2,.0210,vec2(.0025,.0060),12.,.60*snow*wet,s,px*2.5); m=max(m*.93,f.z*(1.-.45*dot(f.xy,f.xy))*.80);
     vec3 up=envAt(vec3(0.,1.,0.),.4,vP.y),lit=mix(up*.85+uSunCol*.08,veil,.15)*(uMine>.5?.80:1.); lit=mix(lit,vec3(lum(lit)),.75)*(.9+.2*n); c=mix(c,vec4(lit,1.),m); }
   if(c.a<.003) discard; oC=c; }
