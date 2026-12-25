@@ -131,7 +131,8 @@ struct Snow {
   // The squares around the camera for the shader, a few in every picture, the nearest first. Nothing to do where nothing freezes.
   static void chart(vec3 eye) {
     const vec3 f = gTown.on ? frozen() : vec3{};
-    R.ice = {f.x, f.y, f.z, f.x + f.y + f.z > .02f ? 1.f : 0.f};
+    const bool ice = f.x + f.y + f.z > .02f;
+    R.ice = {f.x, f.y, f.z, ice ? swept.any() ? 2.f : 1.f : swept.any() ? .25f : 0.f};
     static float was = 0;
     const float dt = clampf(gTime - was, 0, .1f);
     was = gTime;
@@ -146,6 +147,7 @@ struct Snow {
       std::sort(order.begin(), order.end(), [&](int a, int b) { return d(a) < d(b); });
     }
     const int a = (int)floorf(eye.x / 2), b = (int)floorf(eye.z / 2);
+    if (R.iceAgain) std::fill(has.begin(), has.end(), 1 << 30), next = 0, R.iceAgain = false;
     if (a != at[0] || b != at[1]) at[0] = a, at[1] = b, next = 0;
     bool fresh = false;
     for (int todo = std::max(40, (int)(9600 * dt)); next < N * N && todo > 0; next++) {
@@ -155,7 +157,7 @@ struct Snow {
       const float x = p * 2 + 1.f, z = q * 2 + 1.f;
       const Level q_ = survey({x, z});
       const vec3 w = sheltered(x, z, 1e9f) ? vec3{} : kept(q_.top);
-      R.iceMap[i] = {w.x, w.y, w.z, q_.deck};
+      R.iceMap[i] = {w.x, w.y + swept.bits(p, q), w.z, q_.deck};
     }
     R.iceNew |= fresh;
   }
@@ -178,8 +180,12 @@ struct Snow {
     else if (soft)
       f = {.32f, .045f + .015f * now, DEEP};
     else if (surf == SF_ASPHALT) {
-      const int r = road(x, z, y), k = r & 15;
-      if (k == SALTED)
+      const int r = road(x, z, y), k = r & 15, was = swept.white ? swept.at(x, z) : 0;
+      if (was & Swept::RIDGE)
+        f = {.30f, .05f, DEEP};
+      else if (was & Swept::BARE)  // the plough has been here: scraped, not salted yet
+        f = {lerp(.58f, .42f, now), .004f, SALTED};
+      else if (k == SALTED)
         f = {lerp(.66f, .44f, now), .012f * now, SALTED};
       else if (k == PACKED)
         f = {lerp(.35f, .31f, now), .010f + .015f * now, PACKED};

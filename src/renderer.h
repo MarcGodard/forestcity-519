@@ -390,7 +390,10 @@ float lampGlow(vec3 p){ float d=length(p.xz-uCam.xz),f=smoothstep(120.,175.,d); 
 vec3 pools(vec2 p){ if(uWet<.01) return vec3(0.); float n=nsl(p*.021,1.)*.55+nsl(p*.093+.31,1.)*.45; return vec3(uWet,smoothstep(.565,.625,n+uWet*.055)*smoothstep(.15,.7,uWet),clamp((n-.55)*6.,0.,1.)); }
 // ---- ice, as Snow::ice() has it: which squares of 2 m it forms on, how far it has, and the patches it comes in ----
 uniform sampler2D uIceMap;
-float iceAt(vec2 p,float y){ if(uIce.w<.5) return 0.; float n=sin(p.x*.83+sin(p.y*.47)*2.)+sin(p.y*1.07+sin(p.x*.39)*2.); vec2 e=abs(p-uCam.xz); float far=max(e.x,e.y); if(n<.55||far>122.) return 0.; vec2 g=p*.5-.5,c=floor(g),u=g-c; vec3 w=vec3(0.); for(int i=0;i<4;i++){ ivec2 q=ivec2(i&1,i>>1); vec4 t=texelFetch(uIceMap,(ivec2(c)+q)&127,0); if(y>t.a) w+=t.rgb*mix(1.-u.x,u.x,float(q.x))*mix(1.-u.y,u.y,float(q.y)); }      // a: what lies lower is under a bridge, where no rain falls
+// What a plough or a sprinkler has been over, see Swept: x bare, y a ridge of snow. By squares of a metre, four to one of the chart
+vec2 sweptAt(vec2 p,float y){ if(uIce.w<.1||uIce.w>.5&&uIce.w<1.5) return vec2(0.); vec2 e=abs(p-uCam.xz); float far=max(e.x,e.y); if(far>122.) return vec2(0.); vec2 g=p-.5,c=floor(g),u=smoothstep(0.,1.,g-c),o=vec2(0.); for(int i=0;i<4;i++){ ivec2 q=ivec2(c)+ivec2(i&1,i>>1); vec4 t=texelFetch(uIceMap,(q>>1)&127,0); if(y<=t.a) continue; int b=int(t.g+.5)>>(1+2*((q.x&1)+2*(q.y&1))); o+=vec2(float(b&1),float(b>>1&1))*mix(1.-u.x,u.x,float(i&1))*mix(1.-u.y,u.y,float(i>>1)); }
+  return o*smoothstep(122.,112.,far); }
+float iceAt(vec2 p,float y){ if(uIce.w<.5) return 0.; float n=sin(p.x*.83+sin(p.y*.47)*2.)+sin(p.y*1.07+sin(p.x*.39)*2.); vec2 e=abs(p-uCam.xz); float far=max(e.x,e.y); if(n<.55||far>122.) return 0.; vec2 g=p*.5-.5,c=floor(g),u=g-c; vec3 w=vec3(0.); for(int i=0;i<4;i++){ ivec2 q=ivec2(i&1,i>>1); vec4 t=texelFetch(uIceMap,(ivec2(c)+q)&127,0); t.g=mod(t.g,2.); if(y>t.a) w+=t.rgb*mix(1.-u.x,u.x,float(q.x))*mix(1.-u.y,u.y,float(q.y)); }      // a: what lies lower is under a bridge, where no rain falls
   float f=mix(1.9,.55,clamp(dot(w,uIce.rgb),0.,1.)); return smoothstep(f,f+.25,n)*smoothstep(122.,100.,far); }
 vec2 dropRings(vec2 p,float cell,float rate){      // slope of small rings from scattered falling drops
   vec2 g=vec2(0.); for(int k=0;k<3;k++){ vec2 q=p/cell+float(k)*7.31; vec2 gi=floor(q); float s=h21(gi+float(k)*13.),t0=uTime*rate+s*7.,t=fract(t0); vec2 dv=(fract(q)-.5-(h22(gi+floor(t0)*3.7)-.5)*.5)*cell; float r=length(dv),x=(r-t*cell*.46)/(cell*.075);
@@ -1191,11 +1194,16 @@ void main(){
 
 #if defined(P_BASE)||defined(P_WALL)||defined(P_GROUND)||defined(P_RICH)
   bool dry_=(id==2||id==3)&&par>.97||(id==19||id==26||id==8)&&par>.15&&par<.25; if(dry_){ wet=vec3(0.); film=vec3(0.); }
+#ifdef P_GROUND
+  vec2 swept_=(id==2||id==19)&&!dry_&&Ng.y>.6?sweptAt(vP.xz+(vec2(ns(vP.xz*.21),ns(vP.zx*.21+.4))-.5)*.5,vP.y):vec2(0.);
+  if(uSeas.x<=.01) film.x=max(film.x,.9*swept_.x*(1.-wet.y)),alb*=1.-.22*swept_.x;      // washed
+#endif
   if(!sheet&&uSeas.x>.01&&(vId>>26&1)!=0&&Ng.y>.40&&(rough>(id==7?.65:.56)||id==2||id==19)&&!dry_){      // snow (none on a street, pavement or track under a lid, see drape() in kit_town.inc): deep on lawns and roofs, trodden on pavements, ploughed off the roads. Smooth floors are indoors
     vec2 p=vP.xz; float a=ns(p*.047),b=ns(p*.21+.3),c=texture(uNoise,p*1.1).b,n=a*.5+b*.35+c*.15,k,dirt=0.,lump=PACK?nsl(p*.9,max(log2(fg)+7.8,0.))*.6+nsl(p*2.3+.2,max(log2(fg)+9.2,0.))*.4:0.;
 #ifdef P_GROUND
     if(id==2||id==19){ float lot=smoothstep(.055,.064,lum(vC.rgb))*step(1.5,float(id==2?2:0)); k=mix(smoothstep(.64,.74,n)*.22,smoothstep(.46,.60,n)*.78,lot); dirt=.45; alb=mix(alb,vec3(.078,.084,.094)*(.70+.6*b),uSeas.x*(id==19&&par<.5?.35:.60)); film.x=max(film.x,uSeas.x*.55*smoothstep(.62,.36,a));       // salt, and here and there it is wet
-      if(id==19&&par>.5){ float t=abs(abs(abs(vUV.x)-2.05)-.78)+(b-.5)*.30,w=smoothstep(.52,.12,t)*smoothstep(.72,.40,a*.5+b*.3+c*.2); k=max(k,mix(.95,.34,w)*(.86+.14*c)*smoothstep(-.5,5.,vUV.y+(b-.5)*7.)*smoothstep(0.,1.5,vC.a*10.-abs(vUV.x)+(b-.5)*1.6)); dirt=mix(.30,.75,w); } }      // a side street: driven hard, thin where the wheels run
+      if(id==19&&par>.5){ float t=abs(abs(abs(vUV.x)-2.05)-.78)+(b-.5)*.30,w=smoothstep(.52,.12,t)*smoothstep(.72,.40,a*.5+b*.3+c*.2); k=max(k,mix(.95,.34,w)*(.86+.14*c)*smoothstep(-.5,5.,vUV.y+(b-.5)*7.)*smoothstep(0.,1.5,vC.a*10.-abs(vUV.x)+(b-.5)*1.6)); dirt=mix(.30,.75,w); }
+      if(swept_.x+swept_.y>0.){ float s_=swept_.x; k=mix(k,.10*smoothstep(.5,.8,c)+.30*smoothstep(.62,.78,n),s_); film.x=max(film.x,.35*s_*uSeas.x); k=max(k,.98*smoothstep(.25,.7,swept_.y)); dirt=mix(dirt,.55,swept_.y); } }      // a side street: driven hard, thin where the wheels run
     else { k=smoothstep(.44,.58,n)*.85; dirt=.12; alb=mix(alb,alb*.80+vec3(.022),uSeas.x); film.x=max(film.x,uSeas.x*.22*(1.-k)); }
 #else
     bool flat_=Ng.y>.97&&(vP.y<.6||PACK)&&(id==14||id==26); k=id==25?.965-.5*smoothstep(.60,.72,b*.6+c*.4)*smoothstep(.55,.40,a):flat_&&id==14?(par<.25?smoothstep(.60,.72,n)*.35:smoothstep(.40,.54,n)*.90):smoothstep(.42,.68,Ng.y)*.96; if(id==0&&vC.r>.62) k=max(k,.6);
@@ -2639,7 +2647,7 @@ struct Renderer : Targets {
   vec4 ice;
   std::vector<vec4> iceMap = std::vector<vec4>(ICE * ICE);
   std::function<void(const mat4 &, vec3, float, float)> wetGlass;  // drops on the windows of cars, see windshield.h
-  bool iceNew = false;
+  bool iceNew = false, iceAgain = false;  // Again: all of it anew
   GLuint iceTex = 0;
   static bool amber(float x, float z) { return !gLawn || (((int)floorf(x) * 13 ^ (int)floorf(z) * 7) & 7) < 2; }  // by the foot of the lamp. In London three in four are white by now
   void lamp(vec3 p, vec3 foot) { bulbs.push_back({p.x, p.y, p.z, amber(foot.x, foot.z) ? 1.f : 0.f}); }  // the standard street lamp; p: its bulb
