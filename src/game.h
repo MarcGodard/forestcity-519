@@ -84,6 +84,7 @@ static void showToys() {
     float x, z;
   } at[] = {{"FANSHAWE DAM", 5455, -6450}, {"WATER JETS", -622, 240}, {"MARKET RINK", -123.5f, 145}, {"SIFTON BOG BOARDWALK", -6058, 1155}, {"ENGINE 86", 2338, -903}};
   for (auto &q : at) put(gTown.up({q.x, 1, q.z}), 0xe8b0ff, BI_SIGHT, q.name, 1);
+  if (gTown.oval.on) put(gTown.up({-13744, 1, 5768}), 0xe8b0ff, BI_SIGHT, "DELAWARE SPEEDWAY", 1);  // its gate
   for (auto &o : Kit::odds())
     if (o.name) put(gTown.up({o.x, 1, o.z}), 0xe8b0ff, BI_SIGHT, Net::keep(Front::upper(o.name)), 1);
 }
@@ -96,6 +97,7 @@ struct Game {
   int variant = 0;
   Moment clip;
   float hour0 = 0, rain0 = 0, wet0 = 0, fog0 = 0;
+  double signals0 = 0;
   bool again = false;  // the weather to come back to; again: the same moment is shown once more
   const vec3 *begin = nullptr;  // for a film: the streets to load first. Not gTown.spawn, the spray shops and ramps stand around that
   // show is called between the stages with the share of the work that is done, so that the window can say something meanwhile.
@@ -399,6 +401,7 @@ struct Game {
       rain0 = gEnv.rain;
       wet0 = gEnv.wet;
       fog0 = gEnv.fog;
+      signals0 = gSignals;
     }
     mode = REPLAY;
     snd.play(SX_TAPE, .8f);
@@ -412,6 +415,7 @@ struct Game {
     gEnv.rain = rain0;
     gEnv.wet = wet0;
     gEnv.fog = fog0;
+    gSignals = signals0;
     for (auto &q : R.rip) q.w = 0;
     fx.step(cur, 1e-4f);
     snd.play(SX_TAPE, .5f, 0, 1.2f);
@@ -842,6 +846,7 @@ struct Game {
         gEnv.rain = x.rain;
         gEnv.wet = x.wet;
         gEnv.fog = x.fog;
+        gSignals = x.signals;
         W.stream(shown.pos, {0, 0, 0});
         fx.step(shown, sdt);
         v = replay.view();

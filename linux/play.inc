@@ -1,8 +1,8 @@
 // Scripted playing for GRIDLOCK_SHOTS, included by window.inc. One line of the list is one take:
 //   play name w h hour x y z yaw seconds fps script...       (lines for the buses: buses.inc, for the speedway: speedway.inc)
 // name.mp4 goes through ffmpeg, any other name becomes name0000.ppm and on, "-" draws nothing and only logs. The game always runs at 60 Hz.
-//   folk seed n x z yaw step pose turn [hat hold kit sex]  from here on n people of the wardrobe stand in a row through x, z that looks along yaw, step metres apart (below 0: one behind the other),
-//   each turned by turn degrees more or less; pose 0 stands, 1 in mid stride, 2 sits, 3 runs, 4 cowers, 5 hands up, 6 lies; n 0: nobody. hat, hold, kit: see Look, Hold, KitBits; -1 as they come. sex 1: women, 0: men
+//   folk seed n x z yaw step pose turn [hat hold kit sex react cheer a]  from here on n people of the wardrobe stand in a row through x, z that looks along yaw, step metres apart (below 0: one behind the other),
+//   each turned by turn degrees more or less; pose 0 stands, 1 in mid stride, 2 sits, 3 runs, 4 cowers, 5 hands up, 6 lies; n 0: nobody. hat, hold, kit: see Look, Hold, KitBits; -1 as they come. sex 1: women, 0: men. react, cheer: see NpcS; a: how far they have sat down, 0..1
 // In a city pack y counts from the ground at x, z, here and for pictures.
 // script: words TIME:WHAT or FROM-TO:WHAT, in seconds. WHAT is keys (w+shift, f, space; a single time is a tap) or one of
 //   look=dx,dy  mouse, points a second        v=speed   pushes the player or his vehicle along its nose, m/s
@@ -26,6 +26,7 @@
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h); shop=c,m,1 of those with known hours
 //   lamps=rail,now  forty minutes of the clock of the signals online, from that hour of the trains on, at once or (now 0) drawn there gently: what all lights show every five minutes
+//   apart=rail,s  as if online: the clock of the trains at that hour, and s seconds on while his own stands    sweeps  left turns that sweep() bent and that come near an oncoming path which clash does not know
 //   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it), -10 price of petrol, -11 plaza sign, -12 billboard on a frame, -13 on a mast, -14 a screen
 //   geese=m, squirrel=m  so far before the nearest one, facing it
 //   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
@@ -116,6 +117,7 @@
 //   stroll=v,side,ahead,up  the people of folk walk at v m/s and the camera goes with them, that far to their right and ahead; tells how far a planted foot slides (give a span)
 //   fit  puts every top over everything for the legs and tells where it shows through; the line "wear legs build tall fem x z yaw step walk turn" shows the nine tops side by side
 //   weigh  corners, triangles and time that one person costs at every level of detail
+//   armed=n  n officers with a weapon in the hand stand in a row six metres ahead of him, their backs to him
 //   floor=v  whoever walks nearest is hit as by a car at v m/s, seen from the side
 //   person=n  the n-th surprise is his character (0: tells who he is)    page  opens the page CHARACTER from the game
 //   guests=n,first  n other players made up on the spot, in a row on either side of him, each read as from the line (give a span)
@@ -807,7 +809,7 @@ struct Take {
       gEnv.hour = h < 0 ? h0 : h;
       if (h < 0) fprintf(stderr, "train: none today\n");
     } else if (c.what == "siren") {
-      if (put >= 0) cars.v[put].siren = true;
+      if (const int i = put >= 0 ? put : hero.veh; i >= 0) cars.v[i].siren = true;
     } else if (c.what == "medic") {
       if (const int i = hero.veh >= 0 ? hero.veh : put; i >= 0) cars.v[i].col = MEDIC;
       for (auto &o : traffic.spot)
@@ -1123,6 +1125,11 @@ struct Take {
       fprintf(stderr, "census: houses %d (%d not), rows %d (%d not), flats %d (%d not), %d with no lane near; wakes at the usual place %d, nearer %d %d %d, on asphalt %d\n", n_[TB_HOUSE], no[TB_HOUSE], n_[TB_ROW], no[TB_ROW], n_[TB_FLATS], no[TB_FLATS], far_, step[0], step[1], step[2], step[3], step[4]);
     } else if (c.what == "title") {
       game.mode = Game::TITLE, front.title = true;
+    } else if (c.what == "armed") {
+      for (int i = 0; i < (int)n[0]; i++) {
+        const vec3 o = hero.p + yawDir(hero.yaw) * 6.f + cross(yawDir(hero.yaw), vec3{0, 1, 0}) * ((i - (n[0] - 1) * .5f) * .85f);
+        police.person(AR_SWAT, {o.x, ::W.ground(o.x, o.z, hero.p.y + 1).y, o.z}, hero.yaw, i & 1 ? WP_SMG : WP_PISTOL);
+      }
     } else if (c.what == "floor") {
       int k = -1;
       for (int i = 0; i < NPC_N; i++)
@@ -1366,6 +1373,31 @@ struct Take {
         if (i % 18000 == 0 || map) fprintf(stderr, "lamps: %.0f s on, own clock %.1f, off by %.3f s, all lights %08x, went out without a yellow %d\n", i * DT + away, gTime, net.railNow() * 60 / Env::FAST - gTime - gSignals, h, snap);
       }
       gTime = was, gEnv = env;
+    } else if (c.what == "apart") {  // the clock of the trains, as if he were online; then the others' goes on by n[1] s while his stands
+      if (!gEnv.live) gEnv.live = true, net.rail = n[0], net.skyT = net.real();
+      net.skyT -= n[1], net.tockT = 0;
+    } else if (c.what == "sweeps") {
+      int near_ = 0, open = 0, stand = 0;
+      for (auto &q : gMap.swept)
+        for (int k : q)
+          for (size_t o = 0; o < gMap.lane.size(); o++) {
+            const Lane &a = gMap.lane[k], &b = gMap.lane[o];
+            if (!b.link || b.turn != 0 || traffic.geo[o].shut || traffic.geo[b.next[0]].left || len(a.p[0] - b.p[0]) > 60) continue;  // who turns left himself is looked after by sweep()
+            const vec3 d0 = norm(flat(gMap.lane[q[0]].p[1] - gMap.lane[q[0]].p[0])), d1 = norm(flat(b.p.back() - b.p[0]));
+            if (dot(d0, d1) > -.7f) continue;
+            float best = 99, at = 0;
+            for (float s = 0; s <= a.len; s += .5f)
+              for (float u = 0; u <= b.len; u += .5f)
+                if (const float w = len(flat(gMap.at(k, s) - gMap.at((int)o, u))); w < best) best = w, at = s;
+            if (best > 2.3f) continue;
+            near_++;
+            bool known = false;
+            for (auto &c : traffic.clash[k]) known |= c.o == (int)o;
+            if (known) continue;
+            open++, stand += k == q[1];
+            fprintf(stderr, "sweeps: %s %d comes within %.1f m of the straight %d at %.0f %.0f, %.1f of %.1f m along, nodes %d %d, no clash\n", k == q[1] ? "piece" : k == q[0] ? "in" : "out", k, best, (int)o, gMap.at(k, at).x, gMap.at(k, at).z, at, a.len, a.n0, b.n0);
+          }
+      fprintf(stderr, "sweeps: %zu turns changed, %d of their paths near an oncoming straight one, %d of those not in clash, %d in the middle\n", gMap.swept.size(), near_, open, stand);
     } else if (c.what == "rejoin") {
       int all = 0, strict = 0, loose = 0, both = 0;
       Traffic::Agent *a = nullptr;
@@ -2666,7 +2698,7 @@ struct Take {
               sscanf(q_, "%f,%f", &at_.x, &at_.z);
               for (const auto &a : traffic.ag)
                 if (a.on && a.st == Traffic::T_DRIVE && len(flat(a.p - at_)) < 60 && a.v < 9)
-                  fprintf(stderr, "Q %.1f #%d k%.0f q%.0f c%.0f b%.0f L%d,%.0f %d%s %.1f/%.1f v %.2f acc %.2f want %.2f gap %.1f lead %d seen %.1f foe %d why %c whom %d light %d\n", t, (int)(&a - &traffic.ag[0]), a.knot, a.squeeze, a.cede, a.back_, a.lets, a.letsT, a.plan[0], gMap.lane[a.plan[0]].link ? "L" : "", a.s, gMap.lane[a.plan[0]].len, a.v, a.acc, a.want, a.cd[0], a.lead, a.cd[2], a.foe, a.why ? a.why : '-', a.whom, gMap.lane[a.plan[0]].link ? 9 : (int)gMap.lamp(gMap.lane[a.plan[0]], traffic.clock_));
+                  fprintf(stderr, "Q %.1f #%d k%.0f q%.0f c%.0f b%.0f L%d,%.0f %d%s %.1f/%.1f v %.2f acc %.2f want %.2f gap %.1f lead %d seen %.1f foe %d why %c whom %d light %d lat %.1f part %.0f edge %d\n", t, (int)(&a - &traffic.ag[0]), a.knot, a.squeeze, a.cede, a.back_, a.lets, a.letsT, a.plan[0], gMap.lane[a.plan[0]].link ? "L" : "", a.s, gMap.lane[a.plan[0]].len, a.v, a.acc, a.want, a.cd[0], a.lead, a.cd[2], a.foe, a.why ? a.why : '-', a.whom, gMap.lane[a.plan[0]].link ? 9 : (int)gMap.lamp(gMap.lane[a.plan[0]], traffic.clock_), a.lat, a.part, a.edge);
             }
             for (const auto &a : traffic.ag)  // green, and he is in no hurry: why?
               if (a.on && a.st == Traffic::T_DRIVE && !gMap.lane[a.plan[0]].link && a.v < 5 && gMap.lane[a.plan[0]].len - a.s < 40 && len(flat(a.p - hero.p)) < 250)
@@ -3349,6 +3381,22 @@ struct Take {
         best = std::min(best, now() - t0);
       }
       fprintf(stderr, "weigh poses %.2f us\n", best / 400 * 1e6);
+      for (int fine : {0, 1}) {
+        best = 1e9;
+        for (int n = 0; n < 9; n++) {
+          NpcS o;
+          double t = 0;
+          for (int i = 0; i < 400; i++) {
+            o.p = hero.p + yawDir(i * .7f) * (i * .02f), o.p.y = W.ground(o.p.x, o.p.z, hero.p.y + .5f).y;
+            Skel a = walkSkel(o.p, 0, i * 1.37f, 1.4f, 0, 0, false, l[i], i);
+            const double t0 = now();
+            footing(a, o, l[i], fine);
+            t += now() - t0;
+          }
+          best = std::min(best, t);
+        }
+        fprintf(stderr, "weigh feet on the ground, %s: %.2f us\n", fine ? "near" : "farther", best / 400 * 1e6);
+      }
     }
     gEnv.season = (decltype(gEnv.season))was;
   }
@@ -3453,8 +3501,8 @@ struct Take {
       }
     }
     int seed, n, pose, hat = -1, hold = 0, kit = 0, sex = -1;
-    float x, z, yaw, step, turn;
-    if (sscanf(l, "folk %d %d %f %f %f %f %d %f %d %d %d %d", &seed, &n, &x, &z, &yaw, &step, &pose, &turn, &hat, &hold, &kit, &sex) < 8) return false;
+    float x, z, yaw, step, turn, react = 0, cheer = 0, far_ = 1;
+    if (sscanf(l, "folk %d %d %f %f %f %f %d %f %d %d %d %d %f %f %f", &seed, &n, &x, &z, &yaw, &step, &pose, &turn, &hat, &hold, &kit, &sex, &react, &cheer, &far_) < 8) return false;
     ::W.stream({x, 0, z}, {0, 0, 0}, true);
     gShown.clear();
     yaw *= PI / 180;
@@ -3474,7 +3522,7 @@ struct Take {
       o.n.phase = i * 1.37f;
       o.n.speed = pose == 1 ? 1.4f : pose == 3 ? 4.5f : 0;
       o.n.id = (int16_t)seed;
-      o.n.a = pose == 2 ? 1 : .5f;
+      o.n.a = pose == 2 ? far_ : .5f, o.n.react = react, o.n.cheer = cheer;
       o.n.pose = pose == 2 ? PK_SIT : pose == 3 ? PK_RUN : pose == 4 ? PK_COWER : pose == 5 ? PK_HANDSUP : pose == 6 ? PK_FALLEN : PK_NONE;
       o.n.hold = (int8_t)hold, o.n.kit = (int8_t)kit, o.n.phone = hold > 0;
       gShown.push_back(o);

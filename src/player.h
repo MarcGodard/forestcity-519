@@ -3722,7 +3722,7 @@ void Police::rules(float dt) {
     const vec3 e = l.p.back(), d = norm(flat(e - l.p[l.p.size() - 2]));
     const float s = dot(flat(c.p - e), d), side = fabsf(dot(flat(c.p - e), vec3{-d.z, 0, d.x}));
     if (s > 1 && ruleS <= 1) {
-      const bool red = l.n1 >= 0 && gMap.node[l.n1].signal && !(gTown.on && inBox(l)) && gMap.lamp(l, gTime) == SG_RED && gMap.lamp(l, gTime - .6f) == SG_RED;
+      const bool red = l.n1 >= 0 && gMap.node[l.n1].signal && !(gTown.on && inBox(l)) && gMap.lamp(l, gTime) == SG_RED && gMap.lamp(l, gTime - .6f) == SG_RED && !(gTime >= gSignalJump && gTime - gSignalJump < 2);  // nor right after a menu: he has not seen that light turn
       ruleLane = -1;
       if (red && side < 3 && dot(c.v, d) > 2 && !(sim.blink == VL_RIGHT && v < 7) && pull("Red light", 325)) return;
     } else
@@ -4761,7 +4761,10 @@ void Police::draw(MB &b, const Snap &s, const View &v) {
     if (L > 130 || (dot(d, f) < -3 && L > 14)) continue;
     const Look &k = faces[n.id & 63];
     Skel q = npcSkel(n, k, s);
+    if (L < 25) footing(q, n, k, L < 8.5f);
+    if (L < 8.5f) eyesOf(n, q, s);
     drawPerson(b, q, k, lodFor(L * coarse));
+    gFace = {};
     fx.feet(q, L);
     if (L < 60) player.drawItem(q, n.item, n.pose == PK_AIM ? yawDir(n.yaw) * cosf(n.a) + vec3{0, sinf(n.a), 0} : vec3{0, 0, 0});
   }
