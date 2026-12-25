@@ -541,14 +541,20 @@ struct Tennis : Sport {
     m.X = mat4();
   }
   vec3 eye, at;
+  float room = 5;
   bool view(View &v, float, float, int mode, const Snap &s) override {
     const float D = mode == 1 ? 8.0f : mode == 2 ? 4.4f : 6.0f, H = mode == 1 ? 5.4f : mode == 2 ? 3.0f : 4.1f, dt = sports.since(s);
     const vec2 q = Grounds::into(X, s.pos);
-    const vec3 e{q.x - D, H, q.y * .78f}, a{q.x + 9.f, .1f, q.y * .35f};
+    if (sports.viewT < .1f) {  // how far behind the base line the fence stands
+      const vec3 o = xform(X, {-L, 1.1f, 0}), d = norm(xform(X, {-L - 1, 1.1f, 0}) - o);
+      room = clampf(W.ray(o, d, 12) - .45f, 2.5f, 12);
+    }
+    const float x = std::max(q.x - D, -L - room), up = D - (q.x - x);  // inside of it: from closer, and from higher
+    const vec3 e{x, H + up * .30f, q.y * .78f}, a{q.x + 9.f - up * .8f, .1f, q.y * .35f};
     if (sports.viewT < .1f || len(e - eye) > 9) eye = e, at = a;
     eye = damp(eye, e, 5, dt), at = damp(at, a, 5, dt);
     v = View();
-    v.eye = xform(X, eye), v.at = xform(X, at), v.fov = .84f, v.keep = hero.p;
+    v.eye = xform(X, eye), v.at = xform(X, at), v.fov = .90f, v.keep = hero.p;
     return true;
   }
   void show() override {

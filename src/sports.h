@@ -32,6 +32,11 @@ struct Rival {
 };
 struct Sport {
   enum Kind { SHINNY, SLED, HOOPS, TENNIS, DISC, FISH, KINDS };
+  // What is offered in this version: 0 takes a sport off the map and its people away. Skating without a match goes with shinny.
+  static bool on(int k) {
+    static const bool ON[KINDS] = {1, 1, 1, 1, 1, 1};  // in the order above
+    return ON[std::max(0, k)];
+  }
   virtual ~Sport() {}
   virtual void idle(float dt) = 0;                   // every tick while he does not play: who is about, and the question whether he will
   virtual void play(const Input &in, float dt) = 0;  // every tick while he does. Moves hero
@@ -143,7 +148,8 @@ struct Sports {
     if (pot) places.pay(pot);
     pot = 0;
   }
-  static bool free() { return hero.mode == PM_FOOT && !hero.dead && !hero.busted && hero.heat <= 0 && missions.cur < 0 && !places.busy() && !missions.talking(); }
+  static inline float let = 0;  // a job that wants him to play sets this to .5 in every tick: matches are offered although it runs
+  static bool free() { return hero.mode == PM_FOOT && !hero.dead && !hero.busted && hero.heat <= 0 && (missions.cur < 0 || let > 0) && !places.busy() && !missions.talking(); }
   static bool alone() {  // says so where he would ask
     if (!gEnv.live) return true;
     gDash.hint("Only in your own game: the others here could not see it", .2f);
@@ -186,7 +192,7 @@ struct Sports {
     if (told == gEnv.day || !free() || !gDash.line.empty()) return;
     for (Sport *s : all) {
       const int k = s->sort();
-      if (k < 0 || !again(k) || again(k) > gEnv.day || !s->season()) continue;
+      if (k < 0 || !Sport::on(k) || !again(k) || again(k) > gEnv.day || !s->season()) continue;
       told = gEnv.day;
       gDash.talk(s->rivals()->back().who, std::string("It's been a week. I want it back. ") + s->where());
       return;
@@ -205,6 +211,8 @@ struct Sports {
   }
   void step(float dt) {
     if (!gTown.on || hero.p.x != hero.p.x) return;
+    let = std::max(0.f, let - dt);
+    if (gEnv.live && (now || pot)) settleBack(), quit();  // he has gone online: the others would not see it
     if (now && (hero.mode != PM_SPORT || hero.dead || hero.busted || hero.heat > 0)) {  // knocked over, arrested
       Sport *s = now;
       now = nullptr;
@@ -216,7 +224,8 @@ struct Sports {
     if (now) gKeys.act = gKeys.retry = false, Keys::claim();
     else
     {
-      for (Sport *s : all) s->idle(dt);
+      for (Sport *s : all)
+        if (Sport::on(s->sort())) s->idle(dt);
       if (!gEnv.live) remind(dt);
     }
     if (ring.empty() && !now && !busy) return;

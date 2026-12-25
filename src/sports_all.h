@@ -14,12 +14,12 @@ static void sportsDraw(MB &b, const Snap &s, const View &v) {
 }
 static void sportsMap() {  // on the map
   if (!Grounds::here()) return;
-  for (auto &r : Grounds::rinks()) {
+  if (Sport::on(Sport::SHINNY)) for (auto &r : Grounds::rinks()) {
     const vec3 p = xform(r.X, {r.gate(), 1, r.hw + 1.6f});
     chart.fixed.push_back({p, 0x9fd8f0, BI_SIGHT, false, r.boards ? "SHINNY, KING'S RINK" : "SKATING, VICTORIA PARK"});
   }
   const auto &h = Grounds::hill();
-  chart.fixed.push_back({gTown.up({h.x, 1, h.z}), 0x9fd8f0, BI_SIGHT, false, "TOBOGGAN HILL"});
+  if (Sport::on(Sport::SLED)) chart.fixed.push_back({gTown.up({h.x, 1, h.z}), 0x9fd8f0, BI_SIGHT, false, "TOBOGGAN HILL"});
   // Of the many courts only those near the middle of town, one for each park.
   std::vector<vec2> had;
   const auto court = [&](vec2 p, const char *name) {
@@ -29,11 +29,11 @@ static void sportsMap() {  // on the map
     had.push_back(p);
     chart.fixed.push_back({gTown.up({p.x, 1, p.y}), 0xe8a060, BI_SIGHT, false, name});
   };
-  for (auto &c : Grounds::courts()) court({c.x, c.z}, "BASKETBALL");
+  if (Sport::on(Sport::HOOPS)) for (auto &c : Grounds::courts()) court({c.x, c.z}, "BASKETBALL");
   had.clear();
-  for (int i : Tennis::courts()) court(gTown.thing[i].p, "TENNIS");
-  for (auto &b : Fishing::banks()) chart.fixed.push_back({gTown.up({b.x, 1, b.z}), 0x7ab8d8, BI_SIGHT, false, "FISHING"});
-  if (!Grounds::holes().empty()) chart.fixed.push_back({Grounds::holes()[0].tee(), 0x8fd08a, BI_SIGHT, false, "DISC GOLF, RIVERS EDGE"});
+  if (Sport::on(Sport::TENNIS)) for (int i : Tennis::courts()) court(gTown.thing[i].p, "TENNIS");
+  if (Sport::on(Sport::FISH)) for (auto &b : Fishing::banks()) chart.fixed.push_back({gTown.up({b.x, 1, b.z}), 0x7ab8d8, BI_SIGHT, false, "FISHING"});
+  if (Sport::on(Sport::DISC) && !Grounds::holes().empty()) chart.fixed.push_back({Grounds::holes()[0].tee(), 0x8fd08a, BI_SIGHT, false, "DISC GOLF, RIVERS EDGE"});
 }
 // For tests: plays as somebody does who has played it for an evening, a stick in the left hand and one button.
 static void sportsBot(Input &in) {

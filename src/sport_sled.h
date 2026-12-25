@@ -11,7 +11,7 @@ struct Sled : Sport {
     float yaw = 0, steer = 0, tuck = 0, drag = 0, roll = 0, air = 0, done = -1, spin = 0, bob = 0, pushT = 0;
     vec3 up{0, 1, 0}, mark;  // mark: up to where his track is drawn
     float markYaw = 0;
-    bool marks = false, fly = false;
+    bool marks = false, fresh = false, fly = false;
     int look = -1;
   };
   Man man[2];
@@ -109,32 +109,42 @@ struct Sled : Sport {
     return c.x >= 0 && c.x < PS && c.y >= 0 && c.y < PW ? press[(int)c.x][(int)c.y].now() : 0;
   }
   static vec3 lies(vec3 p) { return {p.x, land(p) + .012f, p.z}; }
-  static void lay(vec3 a, vec3 b, float w, float k, int surf) {  // in two where the hill would stand through it
+  static void lay(vec3 a, vec3 b, float w, float k, int surf, int form, int cap) {  // in two where the hill would stand through it
+    const float L = len(b - a);
     const vec3 m = lies((a + b) * .5f);
-    if (len(b - a) > .5f && m.y - (a.y + b.y) * .5f > .006f) return lay(a, m, w, k, surf), lay(m, b, w, k, surf);
-    fx.skid(a, b, w, k, surf);
+    if (L > .5f && m.y - (a.y + b.y) * .5f > .006f) return lay(a, m, w, k, surf, form, cap & 1), lay(m, b, w, k, surf, form, cap & 2);
+    if (const float r = w * .8f; cap && L > r * 2) {  // only the end itself is round
+      const vec3 p = cap & 1 ? lies(a + (b - a) * (r / L)) : a, q = cap & 2 ? lies(b + (a - b) * (r / L)) : b;
+      if (cap & 1) fx.skid(a, p, w, k, surf, form, 1);
+      fx.skid(p, q, w, k, surf, form);
+      if (cap & 2) fx.skid(q, b, w, k, surf, form, 2);
+      return;
+    }
+    fx.skid(a, b, w, k, surf, form, cap);
   }
-  static void groove(vec3 a, vec3 b, float side, float w, float k, int surf) {  // beside the line from a to b
+  static void groove(vec3 a, vec3 b, float side, float w, float k, int surf, int form = 0, int cap = 0) {  // beside the line from a to b
     const vec3 d = norm(flat(b - a)), s = vec3{-d.z, 0, d.x} * side;
-    lay(lies(a + s), lies(b + s), w, k, surf);
+    lay(lies(a + s), lies(b + s), w, k, surf, form, cap);
   }
   void track(Man &m, bool end = false) {
     const float L = len(flat(m.p - m.mark)), turn = fabsf(wrapPi(m.yaw - m.markYaw));
     if (m.fly || m.roll > 0 || !m.marks || L > 8) {
       if (m.marks && m.fly && L > .3f && L < 8) m.fly = false, track(m, true), m.fly = true;  // up to where he took off
-      m.marks = !m.fly && m.roll <= 0, m.mark = m.p, m.markYaw = m.yaw;
+      m.marks = m.fresh = !m.fly && m.roll <= 0, m.mark = m.p, m.markYaw = m.yaw;
       return;
     }
-    if (L < .25f || (!end && L < 3.2f && turn * L < .10f && !(m.drag > .3f && L > 1.2f))) return;  // long pieces on a straight run
+    if (L < .25f || (!end && !m.fresh && L < 3.2f && turn * L < .10f && !(m.drag > .3f && L > 1.2f))) return;  // long pieces on a straight run
     const float before = pressed((m.p + m.mark) * .5f), slip = sat(fabsf(dot(m.v, vec3{-sinf(m.yaw), 0, cosf(m.yaw)})) / 2.5f);
     const float half = .235f + .16f * slip;
-    groove(m.mark, m.p, 0, half * 2, .42f - .16f * before, before > .5f ? SF_PACKED : SF_SNOW);  // as wide as the sled, smooth
+    const int cap = (m.fresh ? 1 : 0) | (end ? 2 : 0);
+    m.fresh = false;
+    groove(m.mark, m.p, 0, half * 2 + .03f, .62f + .2f * before, SF_SNOW, 1, cap);  // as wide as the sled, smooth
     for (float s : {-1.f, 1.f}) {
-      groove(m.mark, m.p, s * (half + .012f), .045f, .85f, SF_SNOW);       // the wall of it, in its own shade
-      groove(m.mark, m.p, s * (half + .070f), .070f, .75f, SF_ICE);        // and what was pushed aside
+      groove(m.mark, m.p, s * (half + .012f), .045f, .40f, SF_SNOW, 0, cap);  // the wall of it, also on a grey day
+      groove(m.mark, m.p, s * (half + .070f), .070f, .75f, SF_ICE, 0, cap);   // and what was pushed aside
     }
     if (m.drag > .3f)
-      for (float s : {-.33f, .33f}) groove(m.mark, m.p, s, .10f, sat(.5f + m.drag * .5f), SF_SNOW), groove(m.mark, m.p, s * 1.28f, .06f, .7f, SF_ICE);
+      for (float s : {-.33f, .33f}) groove(m.mark, m.p, s, .11f, sat(.5f + m.drag * .5f), SF_SNOW, 2, cap), groove(m.mark, m.p, s * 1.28f, .06f, .7f, SF_ICE);
     const vec2 a = cell(m.mark), b = cell(m.p);
     for (int k = 0; k <= 4; k++) {
       const vec2 c = a + (b - a) * (k / 4.f);
@@ -146,9 +156,9 @@ struct Sled : Sport {
   void mess(vec3 p, float size) {  // where somebody landed in it: hollows and lumps, every way
     const float a = r.r(0, TAU), L = size * r.r(.5f, 1.1f);
     const vec3 q = p + vec3{r.r(-.5f, .5f), 0, r.r(-.5f, .5f)} * size, d = yawDir(a) * (L * .5f);
-    fx.skid(lies(q - d), lies(q + d), size * r.r(.35f, .7f), r.r(.6f, 1.f), SF_SNOW);
+    fx.skid(lies(q - d), lies(q + d), size * r.r(.35f, .7f), r.r(.6f, 1.f), SF_SNOW, 2, 3);
     const vec3 e = q + yawDir(a + 1.4f) * (size * .5f);
-    fx.skid(lies(e - d * .6f), lies(e + d * .6f), size * .22f, .8f, SF_ICE);
+    fx.skid(lies(e - d * .6f), lies(e + d * .6f), size * .22f, .8f, SF_ICE, 0, 3);
   }
   // On foot back to the top, the sled on its rope behind: a line of steps beside the runs.
   void climb(int i) {
@@ -165,7 +175,7 @@ struct Sled : Sport {
       const vec3 a = at(s), b = at(s + .4f);
       Snow::foot(a, atan2f(b.z - a.z, b.x - a.x), n & 1, scale);
     }
-    for (float s = 2; s + 3 < L; s += 3) groove(at(s), at(s + 3), .42f, .40f, .22f, SF_SNOW);
+    for (float s = 2; s + 3 < L; s += 3) groove(at(s), at(s + 3), .42f, .40f, .35f, SF_SNOW, 1);
   }
 
   void slide(Man &m, float dt, bool him, float wax) {
