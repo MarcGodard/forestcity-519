@@ -4573,7 +4573,7 @@ struct Traffic {
     uint32_t ticket = 0;
     float knot = 0;  // seconds he has stood in a ring of cars who all wait for each other, below 0: it was his turn a moment ago
     float hark = 0, heard = 0;  // seconds he still minds a siren, and for how long he has heard it by now
-    int8_t from = 0;            // it comes up behind him, 1, or towards him, -1
+    int8_t from = 0, aside = 1;  // it comes up behind him, 1, or towards him, -1; and to which side he makes room, 1 right
     float part = 0;  // seconds left to make room for the siren of the player, from standing as well
     int edge = -1;   // the path at whose beginning he stands for that, over the line at a red light
     int lets = -1;  // for whom he has gone back, that one's gen, and how much longer he waits for him to get past
@@ -4695,6 +4695,7 @@ struct Traffic {
     bool soon = false;  // left after a chase: gone as soon as nobody sees it
   };
   std::vector<Stray> stray;
+  float rushed = -1e9f;  // gTime when the player last moved with his siren on
   int gaveUp = 0;  // drivers who could not steer back onto a lane and got out
   uint32_t slot[VEH_MAX] = {};  // gen of the car this module put in each slot of `cars`, 0 for other people's
   Rng r{313};
