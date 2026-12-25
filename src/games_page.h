@@ -2,7 +2,7 @@
 // Five places for games he plays alone, on a sheet at the left, and beside it whoever he is in the one that is chosen. The game online is not here: see Net::choose().
 struct GamesPage {
   enum Mode { LIST, CARD, SURE, REALLY, TYPE } mode = LIST;
-  enum Does { PLAY, RENAME, COPY, DELETE, BACK, KEEP, YES };
+  enum Does { PLAY, RENAME, COPY, DELETE, BACK, KEEP, DO_IT };
   enum Out { STAY, LEAVE, GO };
   bool full = false;  // he wants a new game and there is no place: one has to go
   int row = 0, at = 0;  // the place; the button under it
@@ -40,9 +40,9 @@ struct GamesPage {
     int does;
   };
   std::vector<Button> buttons() const {
-    if (mode == SURE) return {{"KEEP IT", "", KEEP}, {full ? "START A NEW GAME HERE" : "DELETE IT", "", YES}};
-    if (mode == REALLY) return {{"NO, KEEP IT", "", KEEP}, {full ? "YES, LET IT GO" : "YES, DELETE IT", "", YES}};
-    if (mode == TYPE) return {{"DONE", "", YES}, {"LEAVE IT AS IT WAS", "", KEEP}};
+    if (mode == SURE) return {{"KEEP IT", "", KEEP}, {full ? "START A NEW GAME HERE" : "DELETE IT", "", DO_IT}};
+    if (mode == REALLY) return {{"NO, KEEP IT", "", KEEP}, {full ? "YES, LET IT GO" : "YES, DELETE IT", "", DO_IT}};
+    if (mode == TYPE) return {{"DONE", "", DO_IT}, {"LEAVE IT AS IT WAS", "", KEEP}};
     if (saves.runs(row)) return {{"GO ON", "you are playing it", PLAY}, {"NAME IT", "", RENAME}, {"COPY", saves.vacant() < 0 ? "no place is free" : "to a free place", COPY}, {"BACK", "", BACK}};
     return {{"PLAY", playing ? "the game you are in is saved first" : "", PLAY}, {"NAME IT", "", RENAME}, {"COPY", saves.vacant() < 0 ? "no place is free" : "to a free place", COPY}, {"DELETE", "", DELETE}, {"BACK", "", BACK}};
   }
