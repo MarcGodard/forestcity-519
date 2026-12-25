@@ -71,6 +71,7 @@
 //   heap=m,v  his vehicle m before what the nearest house has put out for collection, going at it with v m/s
 //   swipe=k  beside the door of garbage truck k, see trash
 //   porch=m,a,n,up,pitch  the eye stands m metres before the front of the n-th nearest house, a degrees to its right as one looks out of it, up metres above the ground, and looks at the house; tells what kind it is (give a span)
+//   stoops=1  walks up to every front door within 110 m and along every drive, and tells which cannot be reached or have something solid on them
 //   trash=-1  no trucks on collection days; trash=k,d,h,r,g  the next collection day where he is, g 1: one with garbage, 2: the day stays as it is; tells of truck k, 0 garbage and green bins, 1 blue boxes, and films it from d m behind, h up and r to its right (give a span)
 //   odds  what the casino pays back, and what houses cost
 //   lanes=r  the lanes that end within r m of him, and where each goes on
@@ -1264,6 +1265,39 @@ struct Take {
       fprintf(stderr, "bank before him at %.0f %.0f yaw %.0f\n", to.x, to.z, yaw * 57.3f);
       player.toFoot(to, yaw);
       mcam.yaw = cam.yaw = yaw;
+    } else if (c.what == "stoops") {
+      int doors = 0, shut = 0, drives = 0, full = 0;
+      for (int b = gTown.iz(hero.p.z - 110); b <= gTown.iz(hero.p.z + 110); b++)
+        for (int a = gTown.ix(hero.p.x - 110); a <= gTown.ix(hero.p.x + 110); a++)
+          for (auto &h : gTown.get(a, b).house) {
+            if (!h.plan.style || len(h.p[0] - vec2{hero.p.x, hero.p.z}) > 110) continue;
+            vec2 r;
+            const vec2 door = Kit::homeDoor(h, &r), out{-r.y, r.x};
+            vec3 p{door.x + out.x * 5, 0, door.y + out.y * 5}, n;
+            p.y = W.ground(p.x, p.z, terrainY(p.x, p.z) + .5f).y;
+            for (int i = 0; i < 400; i++) {
+              const vec2 to = door + out * .4f - vec2{p.x, p.z};
+              if (len(to) < .12f) break;
+              const vec2 d = norm(to) * .03f;
+              p.x += d.x, p.z += d.y;
+              W.collide(p, .29f, .43f, 1.62f, n);
+              p.y = W.ground(p.x, p.z, p.y + .45f).y;
+            }
+            doors++;
+            if (len(door - vec2{p.x, p.z}) > .9f) shut++, fprintf(stderr, "stoops: door at %.1f %.1f, he stands at %.1f %.1f, year %d\n", door.x, door.y, p.x, p.z, h.plan.year);
+            Kit::Drive g;
+            if (!Kit::houseDrive(h, g)) continue;
+            drives++;
+            for (float s = g.from + .5f; s < g.to; s += .3f) {
+              const vec2 q = g.at(s, 0);
+              vec3 e{q.x, gTown.lift(q.x, q.y), q.y};
+              if (W.collide(e, .85f, .3f, 1.4f, n)) {
+                full++, fprintf(stderr, "stoops: something on the drive at %.1f %.1f\n", q.x, q.y);
+                break;
+              }
+            }
+          }
+      fprintf(stderr, "stoops: %d doors, %d out of reach; %d drives, %d with something on them\n", doors, shut, drives, full);
     } else if (c.what == "lawn") {  // where the next n m to the east are open grass
       for (float r = 0; r < 120; r += 4)
         for (float a = 0; a < 6.2f; a += .4f) {

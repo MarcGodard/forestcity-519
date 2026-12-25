@@ -108,7 +108,7 @@
     const auto one = [&](std::initializer_list<const char *> l) { return std::string(*(l.begin() + r.i((int)l.size()))); };
     const auto of = [&](std::initializer_list<unsigned> l) { return *(l.begin() + r.i((int)l.size())); };
     const unsigned brick = gTown.shade("pal_row", r.i(97), {0xb2a074, 0x8a4a3c, 0xa49268, 0x7a4236, 0x988862, 0x6c4038});
-    const int t = r.i(100), n = std::max(1, std::min((int)roundf(w / r.r(2.1f, 3.f)), 7));
+    const int t = r.i(100), n = std::max(1, std::min((int)roundf(w / r.r(2.1f, 3.f)), w > 14 ? 12 : 7));
     const std::string N = std::to_string(n), pair = n >= 4 && n % 2 == 0 ? "2-" + std::string(n == 4 ? "2" : "2-2") : N;
     std::string kind = "flat", rows;
     const unsigned sash = of({0xdcd8cc, 0xdcd8cc, 0xc8c4b8, 0x2a2826, 0x3a2a24, 0x4a4c4e, 0x26342e});
@@ -419,6 +419,53 @@
     if (r.chance(.4f) && w > 4) {
       const float s = r.r(1.2f, 2.2f), X = r.r(.2f, w - s - .2f);
       decal(m, {X, r.r(.5f, 1.2f), .016f}, {s, 0, 0}, {0, s * .417f, 0}, tTags[r.i(8)]);
+    }
+  }
+  void sideWall(MB &m, const Lot &l, float w, float total, int seed, bool fine) {  // of a corner house: upstairs as in front, below bare wall and a few windows
+    m.st = wallOf(l);
+    const float G = std::min(l.G, total);
+    stainedWall(m, 0, w, 0, G, 0, .3f, 0);
+    if (total > G + 2) knownFront(m, plainFront(seed, w, l.floors, l.F), w, G, total, seed, fine);
+    else flatWall(m, 0, w, G, total);
+    Rng r(seed + 77);
+    if (G > 3)
+      for (float x = r.r(1.2f, 3); x < w - 2.4f; x += r.r(3, 6)) {
+        const float h = r.r(1.3f, 1.8f), v = 3.3f * r.i(7) + .55f, u = r.i(400) * 3.1f + .7f;
+        m.st = S(0xffffff, M_WINDOW, .1f);
+        m.quadUV({x, 1.1f, .03f}, {x + 1.7f, 1.1f, .03f}, {x + 1.7f, 1.1f + h, .03f}, {x, 1.1f + h, .03f}, {u, v, u + 1.7f, v + h});
+        if (!fine) continue;
+        m.st = S(0x3a3a38, M_PLAIN, .6f);
+        for (float q : {x - .05f, x + .82f, x + 1.7f}) m.bbox({q, 1.1f, 0}, {q + .06f, 1.1f + h, .07f}, 16);
+        for (float q : {1.07f, 1.1f + h}) m.bbox({x - .05f, q, 0}, {x + 1.76f, q + .06f, .07f}, 16);
+        m.st = S(0x9a9484, M_STONE, .8f, 0, .5f);
+        m.bbox({x - .12f, .95f, 0}, {x + 1.83f, 1.07f, .1f}, 16);
+      }
+  }
+  // Large walls: joints from top to bottom where they may move, a row of bricks on end at the foot of each storey
+  static void wallJoints(MB &m, float w, float y0, float y1, Finish wall, uint32_t seed, float z = 0) {
+    if (w < 6 || y1 - y0 < .3f) return;
+    const int n = std::max(1, (int)roundf(w / (5.5f + seed % 4)));
+    m.st = S(wall.col * .42f, M_PLAIN, .95f);
+    for (int i = 1; i < n; i++) flatWall(m, i * w / n - .011f, i * w / n + .011f, y0 + .02f, y1 - .02f, z + .006f);
+    if (wall.mat != M_BRICK) return;
+    m.st = S(wall.col * .74f, M_STONE, .85f, 0, .055f);
+    if (y1 - y0 > 2)
+      for (float y = y0 + 1.1f; y < y1 - .6f; y += 3.6f) flatWall(m, 0, w, y, y + .2f, z + .005f);
+  }
+  void wallGear(MB &m, float w, float H, uint32_t seed) {  // of a school, a hall, an office at street level
+    Rng r(seed * 71 + 13);
+    for (float x = r.r(3, 9); x < w - 1; x += r.r(9, 17)) drainpipe(m, x, .05f, H - .1f, .1f, r.chance(.5f) ? 0x6a665e : 0x8c8a82);
+    for (float x = r.r(2, 7); x < w - 2; x += r.r(8, 18)) {
+      const int k = r.i(5);
+      if (k == 0) louvre(m, x, .5f, .8f, .5f, 0x8a8c88);
+      else if (k == 1 && H > 2.9f) backDoor(m, x, r);
+      else if (k == 2) gasMeter(m, x + .4f);
+      else if (H > 3) {  // a lamp for the path
+        m.st = S(0x3a3c3e, M_METAL, .6f, 0, .2f);
+        m.bbox({x, 2.6f, 0}, {x + .34f, 2.85f, .18f}, 16);
+        m.st = S(0xffdca8, M_GLOW, .5f, .3f);
+        m.bbox({x + .03f, 2.57f, .03f}, {x + .31f, 2.61f, .16f}, 16);
+      }
     }
   }
   // ---- roofs ----
