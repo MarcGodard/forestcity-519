@@ -105,7 +105,10 @@ struct Trades {
     if (len(flat(p - hero.p)) > 150 || !Driver::loaded(p)) return -1;
     clearAround(p, yaw, kind);
     for (auto &c : cars.v)
-      if (c.on && own(c) && fabsf(c.p.y - p.y) < 3 && meet(p, yawDir(yaw), VEH[kind].half, c.p, norm(flat(c.fwd()) + vec3{1e-4f, 0, 0}), c.s().half)) return -1;  // he has to move it first
+      if (c.on && own(c) && fabsf(c.p.y - p.y) < 3 && meet(p, yawDir(yaw), VEH[kind].half, c.p, norm(flat(c.fwd()) + vec3{1e-4f, 0, 0}), c.s().half)) {
+        gDash.hint("Your car is in the way here", .3f);
+        return -1;
+      }
     int i = cars.spawn(kind, p, yaw, VM_PARKED, col);
     if (i < 0) {
       int far_ = -1;

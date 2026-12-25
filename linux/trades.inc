@@ -291,6 +291,23 @@ static void repoSet(int t, int w, float seen) {  // seen: 1 everybody looks whil
   if (t >= 0) trades.paperNext.twist = t;
   if (w >= 0) trades.paperNext.where = w;
 }
+//   calls  how many calls and sheets there are to have, asked in thirty places of the town
+static void callsAll() {
+  const vec3 was = hero.p;
+  Rng q{7};
+  int few = 0, sheets = 0, n = 0;
+  for (int k = 0; k < 400 && n < 30; k++) {
+    const Lane &l = gMap.lane[q.i((int)gMap.lane.size())];
+    if (l.link || l.road < 0 || l.road >= (int)gTown.road.size() || gTown.road[l.road].rank < 3 || gTown.road[l.road].rank > 6 || !gTown.road[l.road].town()) continue;
+    hero.p = l.p[0], trades.findCalls(), n++;
+    int s = 0;
+    for (auto &c : trades.calls) s += c.repo;
+    few += trades.calls.size() < 3, sheets += s;
+    fprintf(stderr, "calls at %.0f %.0f: %zu, a sheet %d\n", hero.p.x, hero.p.z, trades.calls.size(), s);
+  }
+  hero.p = was;
+  fprintf(stderr, "calls: %d places, %d with fewer than three, %d sheets\n", n, few, sheets);
+}
 //   bars=x,z,r  what stands in the way of a truck on every lane there, where he is near enough for the ground to be loaded
 static void bars(float x, float z, float r_) {
   for (size_t l = 0; l < gMap.lane.size(); l++) {

@@ -63,7 +63,7 @@
     std::set<std::pair<int, int>> o;
     std::vector<vec4> kept;  // where cars stand at the kerb nobody ploughs
     for (auto &k : traffic.spot)
-      if (!k.home && k.kind >= 0 && len(flat(k.p - s.at)) < s.len + 60) kept.push_back({k.p.x, k.p.z, cosf(k.yaw), sinf(k.yaw)});
+      if (!k.home && k.kind >= 0 && traffic.wanted(k) && len(flat(k.p - s.at)) < s.len + 60) kept.push_back({k.p.x, k.p.z, cosf(k.yaw), sinf(k.yaw)});
     for (int i : s.road) {
       const TownRoad &q = gTown.road[i];
       for (size_t k = 1; k < q.p.size(); k++) {

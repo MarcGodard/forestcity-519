@@ -297,7 +297,7 @@
       q.at = ground({q.at.x, q.at.z});
       if (gTown.at(q.at.x, q.at.z) != TC_ROAD) continue;
       bool taken = false;
-      for (auto &s : traffic.spot) taken |= s.kind >= 0 && len(flat(s.p - q.at)) < 14;
+      for (auto &s : traffic.spot) taken |= s.kind >= 0 && !s.kerb && len(flat(s.p - q.at)) < 14;
       if (taken) continue;
       const auto &D = docks();
       for (int i = 1; i < (int)D.size(); i++)
