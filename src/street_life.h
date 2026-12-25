@@ -727,7 +727,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   if (n.pose == PK_SIT && n.a < .98f) {
     vec3 f = yawDir(n.yaw), g = n.p + f * ((n.b < 0 ? -.55f : .55f) * (1 - n.a));
     g.y = std::max(W.ground(g.x, g.z, n.p.y + .05f).y, n.p.y - .52f);
-    return blendSkel(walkSkel(g, n.yaw, n.phase, 0, 0, 0, false, L, 0), walkSkel(n.p, n.yaw, n.phase, 0, 0, 0, true, L, 0), smooth(0, 1, n.a));
+    return blendSkel(walkSkel(g, n.yaw, n.phase, 0, 0, 0, false, L, n.id), walkSkel(n.p, n.yaw, n.phase, 0, n.react, n.cheer, true, L, n.id), smooth(0, 1, n.a));
   }
   Skel k = npcSkel(n, L, s);
   if (n.pose == PK_SIT)
@@ -746,6 +746,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   bool moved_ = false;
   auto reach = [&](int q, vec3 h, float w, vec3 pole, vec3 palm) {
     moved_ = true;
+    if (w > .05f) k.hid &= ~(1 << q);
     int a = q ? J_SHR : J_SHL;
     vec3 e = lerp(j[a + 2], h, w);
     j[a + 1] = ik2(j[a], e, UARM * sc, FARM * sc, pole);
@@ -762,7 +763,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   if (w > .01f) switch (heldBy(n, L)) {
       case HD_CALL:
       case HD_BOOTH:
-        reach(fr, hd + out * .135f + F * .015f - U * .075f, w, out * .55f - U - F * .1f, out * -.075f);
+        reach(fr, hd + callAt(out, F) * sc, w, callElbow(out, F), out * -.07f);
         break;
       case HD_TEXT:
         reach(fr, ch + F * .25f - U * .05f + out * .05f, w, out * .5f - U, norm(U * .65f - F * .75f) * .072f);  // the screen in his palm looks at him
@@ -800,7 +801,8 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
         reach(fr, j[fr ? J_SHR : J_SHL] + yawDir(n.yaw + n.gaze) * .52f + U * .10f, w, out - U * .4f, U * -.07f);
         break;
       case HD_FOLD:
-        for (int q = 0; q < 2; q++) reach(q, ch + (foldAt(q, {}, Rt, F, girthOf(L))) * sc, w, Rt * (q ? .8f : -.8f) - U - F * .2f, q ? F * -.055f + Rt * .045f : F * -.065f - U * .02f);
+        for (int q = 0; q < 2; q++) reach(q, ch + (foldAt(q, {}, Rt, F, girthOf(L))) * sc, w, Rt * (q ? 1.2f : -1.2f) - U - F * .2f, q ? F * -.068f - U * .015f : F * -.065f - U * .02f);
+        moved_ = false;
         break;
       case HD_TONGS: {
         float a = t0 * 1.4f + id;
@@ -922,8 +924,43 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
     reach(0, j[J_HIPL] - Rt * .12f + d * .16f + U * .05f, 1, -F - U * .4f - Rt * .4f, Rt * .07f);
   }
   j[J_LOOK] = j[J_HEAD] + norm(lk) * (.2f * sc);
+  if (n.lean && (n.pose == PK_NONE || n.pose == PK_RUN))  // the body goes ahead of the feet when he sets off and stays behind when he stops
+    for (int q = 0; q < J_N; q++)
+      if (q != J_ANL && q != J_ANR && q != J_TOEL && q != J_TOER && q != J_SOL && q != J_SOR) j[q] += F * (n.lean * .00075f * smooth(.1f, 1.7f, j[q].y - n.p.y));
   if (moved_) clearArms(k, L);
   return k;
+}
+
+// Feet on kerbs, stairs and slopes: each stands on the ground under it. The ground is taken a little before and behind as well, so a foot rises to the next step before it is there.
+static void footing(Skel &k, const NpcS &n, const Look &L, bool fine) {
+  if ((n.pose != PK_NONE && n.pose != PK_RUN) || n.hold == HD_RIDE) return;  // RIDE: on the step of a truck
+  const vec3 F = yawDir(n.yaw);
+  float d[2], most = 0;
+  for (int q = 0; q < 2; q++) {
+    const vec3 a = k.j[q ? J_ANR : J_ANL] + F * .05f;
+    const auto at = [&](float o) { return clampf(W.ground(a.x + F.x * o, a.z + F.z * o, n.p.y + .3f).y - n.p.y, -.24f, .24f); };
+    d[q] = fine ? (at(-.10f) + at(0) + at(.10f)) / 3 : (at(-.06f) + at(.06f)) / 2;
+    most = std::max(most, fabsf(d[q]));
+  }
+  if (most < .012f) return;
+  const float low = std::min(0.f, std::max(d[0], d[1])) + std::min(0.f, std::min(d[0], d[1])) * .5f;  // no leg grows
+  for (vec3 &p : k.j) p.y += low;
+  for (int q = 0; q < 2; q++) {
+    const int h = q ? J_HIPR : J_HIPL, to = q ? J_TOER : J_TOEL, so = q ? J_SOR : J_SOL;
+    const vec3 pole = k.j[h + 1] - (k.j[h] + k.j[h + 2]) * .5f + F * .05f, was = k.j[h + 2];
+    k.j[h + 2].y += d[q] - low;
+    k.j[h + 1] = ik2(k.j[h], k.j[h + 2], THIGH * L.scale, SHIN * L.scale, pole);
+    const vec3 by = k.j[h + 2] - was;
+    k.j[to] += by, k.j[so] += by;
+  }
+}
+// Where his eyes are: on the player when he is close, on whom he talks to, else about.
+static void eyesOf(const NpcS &n, const Skel &k, const Snap &s) {
+  const vec3 hd = k.j[J_HEAD], f = k.j[J_LOOK] - hd, to = s.sk.j[J_HEAD] - hd;
+  const vec2 e = darting(s.t, n.id);
+  gFace.side = e.x, gFace.up = e.y, gFace.talk = n.talk;
+  if (const float d = len(to); d > .3f && d < 6 && fmodf(s.t * .13f + n.id * .37f, 1) < .6f)
+    if (const float a = wrapPi(atan2f(to.z, to.x) - atan2f(f.z, f.x)); fabsf(a) < .62f) gFace.side = a / .48f, gFace.up = clampf((to.y - f.y * 5 * d) / d * 3, -1, 1);
 }
 
 static void dog(MB &b, const NpcS &n, bool fine) {
@@ -1223,6 +1260,7 @@ static void pigeon(MB &b, const BirdS &q, int i, bool fine) {
 }
 
 static void lawHit(int i, vec3 at, vec3 dv, float dmg);  // an officer or gangster is struck: see the police module
+static void lawShot(int i);
 struct Life {
   enum Mode {
     M_WALK,
@@ -1278,8 +1316,8 @@ struct Life {
                                    // mood: gets up angry. lines: what he will say when it sinks in. pose: for a puppet
     float lets = 0;  // seconds he has stood for a car that stands for him
     float lat = 0, t = 0, think = 0, stopT = 20, stun = 0, cool = 0, hp = 1, cheer = 0, clap = 0, phone = 0, talk = 0, gaze = 0, hype = 0, hypeT = 0,
-          guts = .5f, stuck = 0, limp = 0, a = 0, b = 0, face = 0, bite = 0, eyeT = 0, dread = 0, downT = 0, fuss = 0, slow = 1, petYaw = 0, petPh = 0,
-          petV = 0, gy = 0;
+          guts = .5f, stuck = 0, limp = 0, a = 0, b = 0, face = 0, bite = 0, eyeT = 0, dread = 0, downT = 0, lie = 0, fuss = 0, slow = 1, petYaw = 0, petPh = 0,
+          petV = 0, gy = 0, yaw0 = 0, turn = 0, sp0 = 0, acc = 0;
     vec3 dir{1, 0, 0}, goal, home, slide, from, eye, pet,
         was;  // t: seconds left, or since it began. dread: until fear takes over, fuss: how long it then lasts, from: of what. eye: what he looks at for eyeT
               // seconds. guts: 0 timid .. 1 brave. was: where he stood when last checked for progress. gy: the floor under him
@@ -2631,6 +2669,12 @@ struct Life {
     ragOf[b] = i;
     return b;
   }
+  // Shot: nobody gets up from that as from a stumble. Who is still alive lies there for a good while.
+  void shot(int i) {
+    if (i >= NPC_N) return lawShot(i);
+    Npc &n = npc[i];
+    if (n.on && n.hp > 0 && (n.rag >= 0 || n.mode == M_DOWN)) n.lie = r.r(22, 45);
+  }
   // A blow at a point, dv is the change of speed it gives, dmg how much of him it takes (1 is all). Light ones stagger, harder ones floor him.
   void hit(int i, vec3 at_, vec3 dv, float dmg) {
     if (i >= NPC_N) {
@@ -3109,8 +3153,9 @@ struct Life {
   // Lying about, then getting up.
   void ragged(Npc &n, int i, float dt) {
     Ragdoll &q = rag[n.rag];
-    const bool out = n.hp <= 0;
+    const bool out = n.hp <= 0 || (n.lie > 0 && !n.puppet);
     if (out && q.settled()) {
+      n.lie -= dt;
       n.downT += dt;
       q.t += dt;
     } else
@@ -3136,7 +3181,8 @@ struct Life {
     n.rag = -1;
     n.kit &= ~KT_UMBRELLA;
     n.a = n.b = 0;
-    if (q.slam > 5 || n.hp < .55f) n.limp = r.r(9, 24);
+    if (q.slam > 5 || n.hp < .55f || n.lie < 0) n.limp = n.lie < 0 ? r.r(25, 50) : r.r(9, 24);
+    n.lie = 0;
     n.stun = .3f;
     n.gy = n.p.y;
     if (n.puppet) {
@@ -3179,8 +3225,12 @@ struct Life {
   }
   // The phase that keeps the feet where they are while the body moves on.
   static void stride(Npc &n, float dt) {
-    const float v = n.sp, was = floorf(n.phase / PI);
+    const float v = n.sp, turned = fabsf(wrapPi(n.yaw - n.yaw0)), was = floorf(n.phase / PI);
     n.phase += v < 2.1f && (n.mode != M_FLEE || v < 2) ? v * dt * gaitRate(n.look) : v * dt * TAU / strideOf(v);
+    n.yaw0 = n.yaw;
+    n.acc = damp(n.acc, dt > 0 ? clampf((v - n.sp0) / dt * .30f, -1, 1) : 0, 7, dt), n.sp0 = v;
+    n.turn = damp(n.turn, v < .4f && turned < 1 ? std::min(.42f, turned / dt * .30f) : 0, 7, dt);  // on the spot he turns in small steps
+    if (n.turn > .06f) n.phase += turned * 2.4f + n.turn * dt * 4;
     if (const float now = floorf(n.phase / PI); now != was && v > .3f && Snow::lies() && len(n.p - hero.p) < 32) Snow::foot(n.p, n.yaw, (int)now & 1, n.look.scale);
     if (n.phase > 1000 * TAU) n.phase -= 1000 * TAU;
   }
@@ -3228,8 +3278,8 @@ struct Life {
     }
     if (n.mode == M_DOWN) {
       n.downT += dt;
-      if (n.hp > 0 && n.downT > 14) {
-        n.limp = 15;
+      if (n.hp > 0 && n.downT > 14 && (n.lie -= dt) <= 0) {
+        n.limp = 15, n.lie = 0;
         resume(n);
       }
       return false;
@@ -4319,7 +4369,8 @@ struct Life {
       o.p = n.p;
       o.yaw = n.yaw;
       o.phase = n.phase;
-      o.speed = n.sp;
+      o.speed = std::max(n.sp, n.turn);
+      o.lean = (int8_t)lroundf(n.acc * 100);
       o.react = n.react;
       o.cheer = n.cheer;
       o.phone = n.phone;
@@ -4420,15 +4471,20 @@ struct Life {
       const Look &l = gWardrobe.out(o.look);
       int lod = q[k].d < 8.5f && k < 7 ? 0 : q[k].d < 25 && k < 30 ? 1 : 2;
       Skel sk = personSkel(o, l, s);
+      if (lod < 2) footing(sk, o, l, !lod);
+      if (!lod) eyesOf(o, sk, s);
       drawPerson(b, sk, l, lod);
+      gFace = {};
       fx.feet(sk, len(o.p - v.eye));
       if (q[k].d < 60 && (o.hold || o.kit)) carry(b, o, l, sk, s, lod == 0);
     }
     for (const Shown &o : gShown) {
       Skel sk = personSkel(o.n, o.l, s);
       const float d = len(o.n.p + vec3{0, .9f, 0} - v.eye) * zoom;
+      if (d < 25) footing(sk, o.n, o.l, d < 8.5f), eyesOf(o.n, sk, s);
       if (d < 58) drawPerson(b, sk, o.l, d < 8.5f ? 0 : d < 25 ? 1 : 2);
       else drawFar(b, sk, o.l);
+      gFace = {};
       if (o.n.hold || o.n.kit) carry(b, o.n, o.l, sk, s, d < 8.5f);
     }
     for (const FarS &o : s.far) {
@@ -4575,6 +4631,8 @@ struct Traffic {
     uint32_t id = 0;  // gen of its car: from PARKED on. The same in every game, as a wreck goes to the other players by it
     int8_t kind = -1;
     bool locked = false, medic = false, kept = false;
+    uint8_t kerb = 0;    // at a kerb, see kerb.h: 1 of a street with shops, 2 before houses
+    int8_t clear = -1;   // is that kerb for parking? -1: not asked yet
     uint8_t lot = 0;  // on a parking lot: how full it has to be for this one to be taken, of 255. 0: somebody lives here
     bool home = false, pit = false, in = true;  // home: on a driveway, and lot goes by who is at home. in: whether it stands there now; changes only out of sight
     uint32_t met = 0;              // the last round in which it was near
@@ -4609,6 +4667,7 @@ struct Traffic {
   std::vector<Spot> spot;
   std::vector<std::vector<int>> spotBin;
   void townSpots();
+  void kerbSpots();
   std::vector<uint8_t> drove;  // tiles whose driveways are in spot
   uint32_t round = 0;
   float fullAt = -1;  // hour of the last look at who is in

@@ -47,8 +47,17 @@ struct Shopping {
     player.look = heroLook = dressed(me, outfit = o, hair = h, karma.step_);
     season = gEnv.season;
     if (!me.made() && !outfit) player.look = heroLook = wintered(heroLook, hair);
-    if (gear.on(Gear::ROSE)) player.look.glasses = heroLook.glasses = 6;
+    equip(player.look), heroLook = player.look;
   }
+  static void equip(Look &l) {  // what of his gear is to be seen
+    if (gear.on(Gear::ROSE)) l.glasses = 6;
+    if (gear.on(Gear::COAT)) l.topT = 5, l.longS = true, l.open = l.stripes = false, l.pat = 0, l.top = rgb(0x24364a), l.top2 = rgb(0xd07a2c), l.wear = (l.wear & ~(WR_SHORTS | WR_HOOD | WR_SCARF)) | WR_GLOVES, l.glove = rgb(0x1c1d21);
+    if (gear.on(Gear::BOOTS)) l.shoeT = 2, l.shoe = rgb(0x3a2a1c), l.sole = rgb(0x17171a), l.wear &= ~WR_SHORTS;
+    if (gear.on(Gear::PACK)) l.bag = 1, l.bagC = rgb(0x4a5a34);
+    if (gear.on(Gear::SHINE)) l.wear |= WR_VEST;
+    if (gear.on(Gear::RADIO)) l.phones = true;
+  }
+  int shelf = 0;  // what of it he looks at
   int season = -1;
   void weather() {
     if (season != gEnv.season) dress(outfit, hair);
@@ -114,6 +123,13 @@ struct Shopping {
     restT = .6f;
     snd.play(SX_CATCH, .6f, 0, 1.3f);
     gDash.say(what, line, col, 2.5f);
+  }
+  void handed(int k) {  // a new piece of gear, from wherever
+    const std::string where = gear.give(k);
+    std::string n = Gear::kind(k).name;
+    for (char &c : n) c = (char)toupper((unsigned char)c);
+    sold(n.c_str(), where, 0x7af08a);
+    dress(outfit, hair);
   }
   void step(float dt) {
     if (!gTown.on || hero.hp <= 0) return;
@@ -181,7 +197,11 @@ struct Shopping {
           heal(.8f), sold("GROCERIES", name);
         break;
       case 'p':
-        if (offer("patched up, good as new", 30, hurt, "nothing wrong with you")) heal(1), sold("GOOD AS NEW", name, 0x6ae08a);
+        if (const bool kit = Parts::wares && !gear.has(Gear::KIT); kit && gKeys.retry) {
+          gKeys.retry = false;
+          if (places.spend(25)) handed(Gear::KIT);
+        } else if (offer("patched up, good as new", 30, hurt, kit ? "nothing wrong with you.   T: a first aid kit to take along, $25" : "nothing wrong with you", kit ? "   T: a first aid kit to take along, $25" : ""))
+          heal(1), sold("GOOD AS NEW", name, 0x6ae08a);
         break;
       case 'l':
         if (offer("scratch ticket", 5)) {
@@ -199,8 +219,29 @@ struct Shopping {
         else if (offer("a haircut", 25 + s / 7 % 4 * 5, true, "", hair ? "   T: your own hair back" : "")) dress(outfit, 1 + luck.i(9999)), sold("LOOKING SHARP", name);
         break;
       case 's':
-        if (offer("a baseball bat", 35, !hero.has[WP_BAT], "you have a bat already")) places.take(PU_BAT), sold("BATTER UP", name);
+      {
+        static const struct {
+          int k;  // 0: a bat
+          long price;
+          const char *what;
+        } W[] = {{Gear::PACK, 60, "a backpack, room for ten things"}, {0, 35, "a baseball bat"}, {Gear::BOOTS, 90, "boots with teeth for the ice"}, {Gear::COAT, 140, "a warm winter coat"}, {Gear::LAMP, 30, "a headlamp"}, {Gear::LIGHTS, 25, "bicycle lights"}};
+        const int n = (int)(sizeof W / sizeof *W);
+        const bool keys = name.find("LOCK") != std::string::npos;  // a locksmith has no coats
+        const auto left = [&](int i) { return W[i].k ? Parts::wares && (Parts::limit || W[i].k != Gear::PACK) && !gear.has(W[i].k) && (!keys || W[i].k == Gear::LIGHTS || W[i].k == Gear::LAMP) : !gear.has(Gear::ARM + WP_BAT); };
+        int more = 0;
+        for (int i = 0; i < n; i++) more += left(i);
+        for (int i = 0; i < n && !left(shelf % n); i++) shelf++;
+        if (more > 1 && gKeys.retry) {
+          gKeys.retry = false;
+          do shelf++; while (!left(shelf % n));
+          snd.play(SX_CLICK, .4f, 0, 1.5f);
+        }
+        const auto &q = W[shelf % n];
+        if (!offer(q.what, q.price, more > 0, "you have it all", more > 1 ? "   T: something else" : "")) break;
+        if (!q.k) places.take(PU_BAT), sold("BATTER UP", hero.has[WP_BAT] ? name : "It waits at home");
+        else handed(q.k);
         break;
+      }
       case 'k':
         if (s & 1) {
           if (offer("a pistol, no papers", 300)) places.take(PU_PISTOL), sold("YOU WERE NEVER HERE", name);
