@@ -128,6 +128,7 @@
 //   story=m  job m of the story begins where he stands
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 //   tales=-1  checks every story    tale=key,n  before the person of chapter n    talenote=key,note,value    talelog=1  what the chapter does, every second (give a span)    taleshops=a  every door that sells that    talelot=x,z,r  the nearest open lot    taleplay=k  goes through whatever chapter by itself: E, jumps to the goals, takes option k (give a span)    talego=1  to where the step wants him: see llm-wiki/stories.md
+//   date=y,m,d,h  that day, at that hour (0: the same)    heaven=k,m  k: 1 a satellite, 2 meteors, 4 northern lights, whatever the night; m: the faintest magnitude he sees    stands  how dark it is for the eye, stands=1 and where sun, moon and planets are (give a span)
 #include "bench.inc"
 #include "buses.inc"
 #include "speedway.inc"
@@ -210,7 +211,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "kinds" && c.what != "weigh" && c.what != "suns" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
+      } else if (c.what != "kinds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -953,6 +954,18 @@ struct Take {
       else gear.wear(Gear::DECK, n[0] > 0);
     } else if (c.what == "story") {
       missions.begin((int)n[0], false);
+    } else if (c.what == "date") {
+      gEnv.day = Env::dayOf((int)n[0], (int)n[1], (int)n[2]);
+      if (n[3] > 0) gEnv.hour = n[3];
+    } else if (c.what == "heaven") {
+      R.night.show = (int)n[0], R.night.force = n[1];
+    } else if (c.what == "stands") {
+      static const char *N[] = {"sun", "moon", "mercury", "venus", "mars", "jupiter", "saturn"};
+      const Heaven::Now &o = heavens();
+      fprintf(stderr, "stands: %s %.3f, city light %.3f, moonlight %.3f, eye %.2f of %.2f, sun covered %.3f, moon in shadow %.3f\n", Env::date(gEnv.day, false).c_str(), gEnv.hour, R.night.glow, R.night.moonlight, R.night.faintest,
+              R.night.open, o.covered, o.dimmed);
+      if (n[0] > 0)
+        for (int i = 0; i < Heaven::BODIES; i++) fprintf(stderr, "stands: %s az %.2f up %.2f mag %.1f lit %.0f%%\n", N[i], o.body[i].az, o.body[i].up, o.body[i].mag, o.body[i].lit * 100);
     } else if (c.what == "suns") {
       Env e = gEnv;
       e.real = gTown.on;
