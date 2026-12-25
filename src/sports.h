@@ -21,6 +21,7 @@ struct SportFrame {
   SportMan man[MEN];
   vec3 p, up{0, 1, 0};
   float turn = 0;
+  vec3 spot;  // a ring on the ground that shows where to be, y below -900: none
 };
 // Somebody to beat. The next one waits until the one before has lost.
 struct Rival {
@@ -191,9 +192,15 @@ struct Sports {
       return;
     }
   }
+  static inline void (*bot)(Input &) = nullptr;  // for tests: somebody else has the keys
   // ---- once a tick ----
   void keys(const Input &in) {
     if (!now) return void(player.toFoot(hero.p, hero.yaw));
+    if (bot) {
+      Input k;
+      bot(k);
+      return now->play(k, DT);
+    }
     now->play(in, DT);
   }
   void step(float dt) {
@@ -215,7 +222,7 @@ struct Sports {
     if (ring.empty() && !now && !busy) return;
     if (ring.empty()) ring.resize(CAP);
     SportFrame &f = ring[(size_t)(n % CAP)];
-    f.n = 0, f.ball = 0, f.t = gTime;
+    f.n = 0, f.ball = 0, f.t = gTime, f.spot = {0, -1e3f, 0};
     if (now) now->frame(f);
     else if (busy) busy->frame(f);
     n++;
@@ -280,10 +287,10 @@ struct Sports {
       m.ball(f.p, {.033f, .033f, .033f}, 10, 7);
     } else if (f.ball == 4) {  // a float, red and white
       m.st = S(0xe8e6e0, M_PLAIN, .3f);
-      m.ball(f.p, {.016f, .018f, .016f}, 9, 6);
+      m.ball(f.p, {.036f, .042f, .036f}, 10, 7);
       m.st = S(0xc8281c, M_PLAIN, .3f);
-      m.ball(f.p + vec3{0, .007f, 0}, {.0165f, .014f, .0165f}, 9, 6);
-      m.cyl(f.p, f.p + vec3{0, .05f, 0}, .003f, .002f, 5);
+      m.ball(f.p + vec3{0, .016f, 0}, {.037f, .032f, .037f}, 10, 7);
+      m.cyl(f.p, f.p + vec3{0, .13f, 0}, .008f, .006f, 5);
     } else if (f.ball == 5) {
       if (fishOf) fishOf(m, f.p, f.up, (int)f.turn);
     } else if (f.ball == 6) {
@@ -347,6 +354,14 @@ struct Sports {
       for (auto &fn : kits) fn(b, m, d);
     }
     balls(b, h);
+    if (f.spot.y > -900) {
+      b.X = mTrans(f.spot + vec3{0, .02f, 0});
+      b.st = S(0xc8d83c, M_GLOW, .5f, .5f);
+      for (int i = 0; i < 24; i++) {
+        const float p = TAU * i / 24, q = TAU * (i + 1) / 24;
+        b.quad({cosf(q) * .30f, 0, sinf(q) * .30f}, {cosf(q) * .35f, 0, sinf(q) * .35f}, {cosf(p) * .35f, 0, sinf(p) * .35f}, {cosf(p) * .30f, 0, sinf(p) * .30f});
+      }
+    }
     b.X = mat4();
   }
 
@@ -380,6 +395,11 @@ struct Sports {
   }
 };
 static Sports sports;
+static long sportsRefund() {
+  const long d = sports.pot;
+  sports.pot = 0;
+  return d;
+}
 static void sportKeys(const Input &in) { sports.keys(in); }
 static Skel sportSkel() { return sports.now ? sports.now->body() : player.sk; }
 static bool sportView(View &v, float yaw, float pitch, int mode, const Snap &s) { return sports.now && sports.now->view(v, yaw, pitch, mode, s); }

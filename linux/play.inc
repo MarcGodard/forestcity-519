@@ -101,7 +101,7 @@
 //   train=x,z,m,s,k  the clock goes on to when the next train (k: of kind k - 1 only) is m past x, z in s seconds from now
 //   siren  the last car put, or patrol car, turns it on
 //   sport=k,s  the games of sports.h by themselves, faster than real: 0 twenty minutes of shinny for each rung of the ladder, 1 a hundred shots of every basketball player, 2 rallies of every tennis player against a
-//     ball machine; 3 puts him where game s is asked for; 4 what is going on, once a second (give a span); 5 the toboggan hill, with him near it
+//     ball machine; 3 puts him where game s is asked for; 4 what is going on, once a second (give a span); 5 the toboggan hill, with him near it; 6 a machine has the keys while he plays (s 1); 7 he stands on rung s of every ladder
 //   hide  he himself is not in the picture, from then on
 //   stand=x,z,up  the picture is taken from that place, so high over the ground, and follows him (give a span)
 //   from=ahead,right,up  the picture is taken from there, looking at him (give a span)
@@ -1282,7 +1282,8 @@ struct Take {
         }
         fprintf(stderr, "map %.0f %s\n", z, s.c_str());
       }
-      for (float z = n[1]; z < n[3]; z += 16) for (float x = n[0]; x < n[2]; x += 16) fprintf(stderr, "alt %.0f %.0f %.2f %.2f\n", x, z, gTown.lift(x, z), gTown.waterAt(x, z));
+      const float by = clampf((n[2] - n[0]) / 16, 2, 16);
+      for (float z = n[1]; z < n[3]; z += by) for (float x = n[0]; x < n[2]; x += by) fprintf(stderr, "alt %.0f %.0f %.2f %.2f\n", x, z, gTown.lift(x, z), gTown.waterAt(x, z));
       for (int j = gTown.iz(n[1]); j <= gTown.iz(n[3]); j++)
         for (int i = gTown.ix(n[0]); i <= gTown.ix(n[2]); i++)
           for (auto &t : gTown.get(i, j).tree) fprintf(stderr, "tree %.1f %.1f %d %d\n", t.p.x, t.p.y, t.kind, t.size);

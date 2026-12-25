@@ -35,6 +35,79 @@ static void sportsMap() {  // on the map
   for (auto &b : Fishing::banks()) chart.fixed.push_back({gTown.up({b.x, 1, b.z}), 0x7ab8d8, BI_SIGHT, false, "FISHING"});
   if (!Grounds::holes().empty()) chart.fixed.push_back({Grounds::holes()[0].tee(), 0x8fd08a, BI_SIGHT, false, "DISC GOLF, RIVERS EDGE"});
 }
+// For tests: plays as somebody does who has played it for an evening, a stick in the left hand and one button.
+static void sportsBot(Input &in) {
+  static bool was = false;
+  static float wait = 0, off = 0;
+  static Rng r(17);
+  bool a = false;
+  const auto go = [&](vec2 w) { in.pad = true, in.ly = clampf(w.x, -1, 1), in.lx = clampf(w.y, -1, 1); };  // x: up the screen
+  const auto human = [&](float s) { return (r.f() + r.f() + r.f() - 1.5f) * 2 * s; };
+  if (sports.now == &shinny) {
+    auto &m = shinny.man[0];
+    const vec2 P{shinny.pk.x, shinny.pk.z}, net = shinny.goalOf(0);
+    if (shinny.own == 0) {
+      const float d = len(net - m.p);
+      go(norm(net - m.p));
+      if (m.wind > 0 ? m.wind < .6f : d < 9 && shinny.open(0, net) > .4f) a = true;
+    } else {
+      const vec2 to = shinny.own > 0 && shinny.own < 3 ? vec2{std::min(P.x + 4, net.x - 3), P.y > 0 ? -3.f : 3.f} : P;
+      go(norm(to - m.p));
+      a = shinny.own > 2 && len(P - m.blade()) < .9f && fmodf(gTime, .6f) < .1f;
+    }
+  } else if (sports.now == &hoops) {
+    auto &m = hoops.man[0], &o = hoops.man[1];
+    if (hoops.own == 0) {
+      if (m.shot >= 0) a = m.shot < Hoops::UP + off;
+      else if (!hoops.clear) go(vec2{-1, m.p.y > 0 ? -.3f : .3f});
+      else {
+        if (hoops.cover(0) < .35f || (wait -= DT) < 0) a = true, off = human(.03f), wait = 3;
+        go(m.p.x > 3.4f ? vec2{1, sinf(gTime * 2)} : vec2{0, sinf(gTime * 2)});
+      }
+    } else {
+      const vec2 to = hoops.own < 0 ? vec2{hoops.b.x, hoops.b.z} : o.p - norm(o.p) * .9f, d = to - m.p;
+      if (len(d) > .2f) go(vec2{-d.x, -d.y} * 2);
+      a = o.shot > .25f && o.shot < .3f;
+    }
+  } else if (sports.now == &tennis) {
+    auto &m = tennis.man[0];
+    if (tennis.st == Tennis::TOSS && tennis.server == 0) {
+      a = tennis.t < 0 ? (wait -= DT) < 0 : tennis.t > Tennis::TOP - .13f + off && tennis.t < Tennis::TOP + .1f;
+      if (tennis.t >= 0 && wait < 0) wait = .6f, off = human(.025f);
+    } else if (tennis.st == Tennis::PLAY && tennis.by == 1) {
+      vec3 p = tennis.b, v = tennis.bv;
+      float s = tennis.spin;
+      int n = tennis.bounces;
+      for (float q = 0; q < 2.4f; q += 1 / 60.f) {
+        Tennis::fly(p, v, s, 1 / 60.f);
+        if (Tennis::jump(p, v, s) && ++n > 1) break;
+        if (n == 1 && v.y < 0 && p.y < 1.2f) break;
+      }
+      const vec2 d = vec2{p.x - .42f, p.z - .7f} - m.p;
+      const float k = tennis.comes(m, 1);
+      if (k >= 0 && k < Tennis::SWING + off && tennis.bounces) a = true, go({.3f, tennis.man[1].p.y > 0 ? -.8f : .8f}), off = human(.03f);
+      else if (len(d) > .15f) go(d * 1.5f);
+    } else if (fabsf(m.p.y) > .5f) go({0, -m.p.y});
+  } else if (sports.now == &fishing) {
+    auto &g = fishing;
+    if (g.st == Fishing::READY) a = g.t > .8f;
+    else if (g.st == Fishing::BACK) a = g.power < .9f;
+    else if (g.st == Fishing::WAITS) a = g.real && g.realT > .28f;
+    else if (g.st == Fishing::FIGHT) a = g.tight < .72f, go({0, -g.way});
+  } else if (sports.now == &discGolf) {
+    auto &g = discGolf;
+    if (g.turn == 0 && g.st == DiscGolf::STANDS) {
+      const float d = g.toPin(0);
+      a = g.t > .8f, off = clampf((d / (g.kind == 0 ? 84.f : g.kind == 1 ? 52.f : 24.f) - .22f) / .78f, .12f, .97f) + human(.03f);
+    } else if (g.st == DiscGolf::DRAWS) a = g.power < off;
+  } else if (sports.now == &sled) {
+    a = false;
+    const vec2 q = Grounds::hill().of(sled.man[0].p);
+    if (sled.st == Sled::RUNS && q.x < 6) in.hit[K_UP] = fmodf(gTime, .3f) < DT;
+    go({q.x > 5 ? 1.f : 0.f, clampf(wrapPi(Grounds::hill().yaw - sled.man[0].yaw) * 3, -1, 1)});
+  }
+  in.down[K_OLLIE] = a, in.hit[K_OLLIE] = a && !was, was = a;
+}
 static float hill_(vec3 p) { return Grounds::hill().of(p).x; }
 // For the script word sport: how the others play, in figures.
 static void sportsTry(int k, float s) {
@@ -168,11 +241,15 @@ static void sportsTry(int k, float s) {
     W.stream(p, {0, 0, 0}, true);
     player.toFoot(onLand(p), yaw);
     mcam.yaw = cam.yaw = yaw;
+  } else if (k == 6) {
+    Sports::bot = s > 0 ? sportsBot : nullptr;
+  } else if (k == 7) {  // the rung he stands on in every game
+    for (int i = 0; i < Sport::KINDS; i++) sports.rung(i) = (int)s;
   } else if (k == 4) {
     static float was = -9;
     if (fabsf(gTime - was) < 1) return;
     was = gTime;
-    fprintf(stderr, "sport %.0f: mode %d, he at %.1f %.1f %.1f, %.1f m/s, $%ld in the hat %ld, shinny %d:%d own %d, hoops %d:%d own %d clear %d, tennis %d:%d st %d by %d, sled %d:%d, fish %d st %d %.1f kg\n", gTime, (int)hero.mode, hero.p.x, hero.p.y, hero.p.z, len(hero.v), hero.cash, sports.pot,
-            shinny.score[0], shinny.score[1], shinny.own, hoops.score[0], hoops.score[1], hoops.own, hoops.clear, tennis.score[0], tennis.score[1], (int)tennis.st, tennis.by, sled.wins[0], sled.wins[1], fishing.spot, (int)fishing.st, fishing.mine);
+    fprintf(stderr, "sport %.0f: mode %d, he at %.1f %.1f %.1f, %.1f m/s, $%ld in the hat %ld, shinny %d:%d own %d, hoops %d:%d own %d clear %d, tennis %d:%d st %d by %d, sled %d:%d, fish %d st %d %.1f:%.1f kg, disc %d:%d st %d turn %d hole %d\n", gTime, (int)hero.mode, hero.p.x, hero.p.y, hero.p.z, len(hero.v), hero.cash, sports.pot,
+            shinny.score[0], shinny.score[1], shinny.own, hoops.score[0], hoops.score[1], hoops.own, hoops.clear, tennis.score[0], tennis.score[1], (int)tennis.st, tennis.by, sled.wins[0], sled.wins[1], fishing.spot, (int)fishing.st, fishing.mine, fishing.theirs, discGolf.strokes[0], discGolf.strokes[1], (int)discGolf.st, discGolf.turn, discGolf.hole);
   }
 }

@@ -363,6 +363,7 @@ struct Tennis : Sport {
     hero.p = onGround(X, m.p), hero.v = xdir(X, {m.v.x, 0, m.v.y}), hero.yaw = wrapPi(m.yaw + atan2f(X.m[2], X.m[0]));
   }
   float err = 0, errT = 0;
+  vec3 spot;
   void play(const Input &in, float dt) override {
     Man &m = man[0];
     vec2 w{in.along(), in.across()};
@@ -395,6 +396,7 @@ struct Tennis : Sport {
     if (server == 0 && st == TOSS) m.p.y = clampf(m.p.y, std::min(place(0).y * 3.6f, place(0).y * .2f), std::max(place(0).y * 3.6f, place(0).y * .2f));
     m.go(want, 18, 0, dt);
     m.p.x = clampf(m.p.x, -L - 4.6f, -.6f), m.p.y = clampf(m.p.y, -7.5f, 7.5f);
+    spot = {0, -1e3f, 0};
     if (st == PLAY && by == 1 && foe < 2 && over_ < 0) {  // against the easier ones a spot shows where it can be met
       vec3 p = b, v = bv;
       float s = spin;
@@ -403,7 +405,7 @@ struct Tennis : Sport {
         fly(p, v, s, 1 / 60.f);
         if (jump(p, v, s) && ++n > 1) break;
         if (n == 1 && v.y < 0 && p.y < 1.15f && p.x < -.8f) {
-          beacons.add(world({p.x - .42f, 0, p.z - .7f}), .3f, 0xc8d83c, false);
+          spot = world({p.x - .42f, 0, p.z - .7f});
           break;
         }
       }
@@ -506,6 +508,7 @@ struct Tennis : Sport {
       q.sk = skel(i, i ? sports.looks[man[1].look] : player.look, &q.a, &q.b, &q.n);
     }
     if (b.y > -1) f.ball = 3, f.p = world(b);
+    if (match) f.spot = spot;
   }
   static void draw(MB &m, const SportMan &q, float d) {
     if (!(q.kit & SportMan::RACKET)) return;

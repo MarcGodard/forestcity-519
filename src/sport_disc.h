@@ -310,6 +310,7 @@ struct DiscGolf : Sport {
       let(0, clampf(.22f + .78f * std::min(release, 1.f), .22f, 1), tilt + late * 4 + r.r(-.015f, .015f), d < 16 ? .16f : .07f, kindOf, late * 3.2f + r.r(-.006f, .006f));
     }
     put();
+    if (over_ < 0) beacons.add(basket(hole), .45f, 0xf0c020, false), gDash.blip(basket(hole), 0xf0c020, BI_GOAL, true);
     if (in.hit[K_ENTER] && over_ < 0) {
       if (sports.pot) gDash.talk(ladder()[(size_t)foe].who, "Giving me the round? I'll take it.");
       sports.pot = 0, over_ = 99;
@@ -387,7 +388,7 @@ struct DiscGolf : Sport {
     vec3 e, a;
     if ((st == FLIES && t > .35f) || (st == WALKS && t > -50)) {
       const vec3 from = lie[turn], d = norm(flat(fly.p - from) + vec3{1e-4f, 0, 0});
-      e = lerp(from, fly.p, .62f) - d * 2.f + vec3{0, 2.9f, 0}, a = fly.p;
+      e = fly.p - d * std::min(6.5f, len(flat(fly.p - from)) + 2) + vec3{0, 1.7f, 0}, a = fly.p + d * 2.f;
     } else {
       const int i = turn;
       const vec3 F = yawDir(yaw[i]), R_{-F.z, 0, F.x};
@@ -397,7 +398,7 @@ struct DiscGolf : Sport {
     }
     e.y = std::max(e.y, gTown.lift(e.x, e.z) + 1.2f);
     if (sports.viewT < .1f || len(e - eye) > 45) eye = e, at = a;
-    eye = damp(eye, e, 3.4f, dt), at = damp(at, a, 6, dt);
+    eye = damp(eye, e, st == FLIES ? 5.5f : 3.4f, dt), at = damp(at, a, 7, dt);
     v = View();
     v.eye = eye, v.at = at, v.fov = .95f, v.keep = hero.p;
     return true;

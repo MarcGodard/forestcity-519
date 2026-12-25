@@ -341,6 +341,7 @@ struct Fishing : Sport {
     const Kind &k = kinds()[(size_t)std::max(0, kind)];
     return clampf(powf(kg / (118 * k.deep * k.deep), 1 / 3.f) * 1.05f, .16f, 1.15f);
   }
+  static float thin(vec3 p, float) { return .0012f + .00022f * len(p - player.camEye); }  // a line is seen by its glint, further than it is thick
   static void draw(MB &m, const SportMan &q, float d) {
     if (!(q.kit & SportMan::ROD)) return;
     // the rod: straight at the hand, its curve grows to the tip
@@ -361,7 +362,7 @@ struct Fishing : Sport {
     for (int i = 1; i <= 8; i++) {
       const float t = i / 8.f, s = 1 - t;
       const vec3 a = q.a + d0 * .22f, p = a * (s * s) + c * (2 * s * t) + q.b * (t * t);
-      m.cyl(p0, p, lerp(.0065f, .0022f, (i - 1) / 8.f), lerp(.0065f, .0022f, t), 5, false);
+      m.cyl(p0, p, lerp(.0085f, .0042f, (i - 1) / 8.f), lerp(.0085f, .0042f, t), 5, false);
       p0 = p;
     }
     if (d > 45) return;
@@ -373,12 +374,12 @@ struct Fishing : Sport {
       for (int i = 1; i <= 12; i++) {
         const float t = i / 12.f;
         const vec3 p = lerp(q.b, e, t) - vec3{0, 4 * sag * t * (1 - t), 0};
-        m.cyl(w, p, .0016f, .0016f, 3, false);
+        m.cyl(w, p, thin(w, d), thin(p, d), 3, false);
         w = p;
       }
     } else if (q.n.x < .5f) {  // his hangs in the water before him
       const vec3 o = q.b + flat(F) * 4.5f, e{o.x, waterY(o.x, o.z), o.z};
-      if (gTown.wet(e.x, e.z)) m.cyl(q.b, e, .0015f, .0015f, 3, false);
+      if (gTown.wet(e.x, e.z)) m.cyl(q.b, e, .003f, .003f, 3, false);
     }
   }
   static void fish(MB &m, vec3 p, vec3 along, int kind) {
@@ -414,16 +415,17 @@ struct Fishing : Sport {
     const float dt = sports.since(s), D = mode == 1 ? 6.f : mode == 2 ? 2.4f : 3.7f;
     const vec3 F = yawDir(s.heading), R_{-F.z, 0, F.x};
     vec3 e = s.pos - F * D + R_ * .9f + vec3{0, 1.35f + D * .22f, 0}, a = s.pos + F * 9.f + vec3{0, .2f, 0};
-    if (st == WAITS || st == FIGHT) a = lerp(a, lure, .7f);
+    if (st == WAITS || st == FIGHT) a = lerp(s.pos + vec3{0, .9f, 0} + F * 3.f, lure, .55f);
     if (st == HOLDS) e = s.pos + F * 2.0f + R_ * .9f + vec3{0, 1.45f, 0}, a = s.pos + vec3{0, 1.15f, 0};
     e.y = std::max(e.y, gTown.lift(e.x, e.z) + .8f);
     if (sports.viewT < .1f || (st == HOLDS) != close_) eye = e, at = a, close_ = st == HOLDS;
     eye = damp(eye, e, 4, dt), at = damp(at, a, 4, dt);
     v = View();
-    v.eye = eye, v.at = at, v.fov = st == FIGHT || st == WAITS ? .92f : 1.02f, v.keep = hero.p;
+    v.eye = eye, v.at = at, fov = damp(fov, st == FIGHT || st == WAITS ? .66f : 1.02f, 3, dt), v.fov = fov, v.keep = hero.p;
     return true;
   }
   bool close_ = false;
+  float fov = 1;
   void show() override {
     Sports::board("YOU", fmt("%.1f", mine), fmt("%.1f", theirs), ladder()[(size_t)foe].who, fmt("%d:%02d left, kilograms", std::max(0, (int)left) / 60, std::max(0, (int)left) % 60));
     if (st == BACK) Sports::power(power, .82f, 1, "HOW FAR");
