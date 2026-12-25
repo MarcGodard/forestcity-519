@@ -490,7 +490,7 @@ struct Wildlife {
     Env::dateOf(gEnv.day, y, m, d);
     return (m == 12 || (m == 1 && d < 7)) && gEnv.hour > 12 && gEnv.hour < 23 && gEnv.lamps();
   }
-  static const int KINDS = 14, HUES = 4;
+  static const int KINDS = PR_TALL_END - PR_YARD + 4, HUES = 4;  // see kindOf()
   GpuMesh lamps[KINDS][HUES];
   bool hung[KINDS][HUES] = {};
   struct Lit {
