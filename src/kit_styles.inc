@@ -416,6 +416,8 @@
     const Finish wall = homeClad(q.wall), up = homeClad(q.up), back = homeClad(q.back), gable = homeClad(q.gable);
     const float dormers = r.f(), gablets = r.f(), stacks = r.f(), bays = r.f(), split = r.f();
     std::string entry = q.entry;
+    const float half0 = std::max(.5f, (B.form == 1 ? B.x1 - B.x0 : B.form == 0 ? B.z1 - B.z0 : std::min(B.x1 - B.x0, B.z1 - B.z0)) * .5f), ov_ = std::min(old ? .38f : P.year > 2011 ? .32f : .45f, half0 * .5f);
+    const float drop = B.form == 3 ? .1f : ov_ * std::max(.35f, std::min(B.rise, half0 * 1.35f)) / half0;  // so much lower than the wall ends the gutter hangs
     float doorZ = 0;
     for (size_t e = 0; e < n; e++) {
       const vec2 a = h.p[(e + 1) % n], b = h.p[e];
@@ -456,7 +458,7 @@
       };
       homeCut = fine;
       const auto done = [&] {
-        homeSkins(m);
+        homeSkins(m, old ? .15f + .4f * ivy : .1f * ivy);
         homeCut = false;
       };
       const float front_ = dot(out, o0), z = dot(mid, o0);
@@ -548,15 +550,15 @@
         bed.push_back({&h, a, b, out, .1f, w - .1f, {}});
         if (gate) bed.back().gap.push_back({P.gx - .3f, P.gx + P.gw + .3f});
       }
-      const float ov_ = old ? .38f : P.year > 2011 ? .32f : .45f;
+      const bool eaves = B.form == 2 || (B.form == 0 && fabsf(front_) > .7f) || (B.form == 1 && fabsf(front_) < .3f);
       const auto spouts = [&] {  // where the eaves are, not under a gable
-        if (!fine || w < 2.6f || !(B.form == 2 || (B.form == 0 && fabsf(front_) > .7f) || (B.form == 1 && fabsf(front_) < .3f))) return;
+        if (!fine || w < 2.6f || !eaves) return;
         const bool left = ((h.seed >> 3) + e) & 1;
         for (int s = 0; s < (w > 11 ? 2 : 1); s++) {
           const bool l = left != (s == 1);
           const float x = l ? .16f : w - .16f;
           if (gate && x > P.gx - .2f && x < P.gx + P.gw + .2f) continue;
-          homeSpout(m, q.spout, x, l ? run.front().z : run.back().z, ov_, l ? 1.f : -1.f);
+          homeSpout(m, q.spout, x, (l ? run.front().z : run.back().z) - drop, ov_, l ? 1.f : -1.f);
         }
       };
       if (w < 1.9f) {
@@ -569,8 +571,8 @@
         return x - half > .3f && x + half < w - .3f;
       };
       const std::string &K = q.win;
-      const float sill = K == "tall" ? .7f : K == "sash" ? .8f : .95f, tall = std::min(F - sill - .35f, K == "tall" ? 1.8f : K == "sash" ? 1.45f : 1.3f), ww = K == "tall" ? .88f : K == "sash" ? .95f : K == "slider" ? 1.35f : 1.1f;
-      if (tall < .5f) {
+      const float sill_ = K == "tall" ? .7f : K == "sash" ? .8f : .95f, tall_ = std::min(F - sill_ - .35f, K == "tall" ? 1.8f : K == "sash" ? 1.45f : 1.3f), ww = K == "tall" ? .88f : K == "sash" ? .95f : K == "slider" ? 1.35f : 1.1f;
+      if (tall_ < .5f) {
         spouts(), done();
         continue;
       }
@@ -603,7 +605,7 @@
             if (x + half > s.x && x - half < s.y) return false;
           return x - half > .1f && x + half < w - .1f;
         };
-        if (flank && !metered && w > 3.5f && (h.seed + e) % 3 != 0) metered = true, homeMeters(m, h, fromStreet(1.1f), T, old);
+        if (flank && !metered && w > 3.5f && (h.seed + e) % 3 != 0) metered = true, homeMeters(m, h, fromStreet(1.1f), T - drop, old && B.form == 3);
         if (!cooled && w > 4 && cooler < (P.year > 1970 ? .85f : .6f) && (flank ? h.seed & 1 : true)) {
           const float x = flank ? fromStreet(w * .74f) : w * (.3f + .4f * ivy);
           if (spot(x, .6f)) cooled = true, homeCooler(m, h, x, own);
@@ -617,7 +619,7 @@
       if (old && B.form != 1 && front && frieze < .7f && run.size() < 3) {  // a broad board under the eaves, brackets on the richer ones
         m.st = S(q.trim, M_PLAIN, .65f);
         for (auto &s : run) {
-          const float t = s.z - .06f - ov_ * .1f;
+          const float t = s.z - drop - .2f;
           m.bbox({s.x, t - .26f, 0}, {s.y, t + .06f, .045f}, 16);
           if (fine && P.year < 1908 && frieze < .3f) {
             m.lod = 1;
@@ -631,8 +633,13 @@
         }
       }
       if (fine && fest.eaves && front && (B.form == 2 || (B.form == 0) == (front_ > .75f)))
-        for (auto &s : run) homeString(m, {s.x, s.z - .16f, ov_ + .14f}, {s.y, s.z - .16f, ov_ + .14f}, {0, 0, 1}, fest.pal);
+        for (auto &s : run) homeString(m, {s.x - ov_ * .6f, s.z - drop - .14f, ov_ + .13f}, {s.y + ov_ * .6f, s.z - drop - .14f, ov_ + .13f}, {0, 0, 1}, fest.pal);
       for (int f = 0; f < floors; f++) {
+        float sill = sill_, tall = tall_;
+        if (f == floors - 1 && eaves) {  // below the soffit, which hangs lower than the wall is high
+          const float over = sill + tall - (F - drop - (old && B.form != 1 ? .44f : .2f));
+          if (over > 0) sill -= std::min(over, .3f), tall = std::max(.5f, tall - std::max(0.f, over - .3f));
+        }
         const float y = b0 + f * F + sill, v = f * 3.3f + sill;
         const bool br = f ? brickUp : brick;
         if (front) {

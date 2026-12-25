@@ -15,7 +15,7 @@
   std::vector<HomeSkin> homeSkin;  // of the wall being built
   std::vector<vec4> homeHole;      // x from, to, y from, to
   bool homeCut = false;            // windows drawn now go into that wall
-  void homeSkins(MB m) {
+  void homeSkins(MB m, float soot) {  // soot: under sills and eaves, see stained()
     std::vector<float> X, Y;
     for (auto &h : homeHole) X.push_back(h.x), X.push_back(h.y), Y.push_back(h.z), Y.push_back(h.w);
     const auto tidy = [](std::vector<float> v, float lo, float hi) {
@@ -27,6 +27,8 @@
       o.back() = hi;
       return o;
     };
+    float top = 0;
+    for (auto &s : homeSkin) top = std::max(top, s.y1);
     for (auto &s : homeSkin) {
       m.st = s.st, m.lod = 0;
       if (X.empty()) {
@@ -40,9 +42,18 @@
       const auto xs = tidy(X, s.x0, s.x1), ys = tidy(Y, s.y0, s.y1);
       // The ends of the wall are whole pieces, for the wall round the corner has other cuts: behind the seam lies a strip, or the sky glints through it
       std::vector<int> at(xs.size() * ys.size(), -1);
+      const bool dirty = s.st.mat == M_BRICK || (s.st.mat == M_STONE && s.st.param < .1f);
       const auto pt = [&](size_t i, size_t j) {
         int &k = at[j * xs.size() + i];
-        if (k < 0) k = (int)m.vert({xs[i], ys[j], 0}, {0, 0, 1}, {xs[i], ys[j]});
+        if (k < 0) {
+          if (dirty) {
+            float d = ys[j] > top - .02f ? .7f : 0;
+            for (auto &h : homeHole)
+              if (fabsf(ys[j] - h.z) < .01f && xs[i] > h.x - .01f && xs[i] < h.y + .01f) d = 1;
+            m.st.rough = .45f * (1 - soot * d);
+          }
+          k = (int)m.vert({xs[i], ys[j], 0}, {0, 0, 1}, {xs[i], ys[j]});
+        }
         return (uint32_t)k;
       };
       const size_t last = xs.size() - 2;
@@ -451,7 +462,7 @@
     const auto at = [&](float f) { const vec3 p = lerp(a, b, f); return vec3{p.x, p.y - sag * (1 - powf(fabsf(fmodf(f * L / 1.2f, 1.f) * 2 - 1), 2.f)), p.z}; };
     for (int i = 0; i <= n; i++) {
       const vec3 p = at((float)i / n);
-      m.st = S(bulbOf(pal, i), M_GLOW, .5f, 0);
+      m.st = S(bulbOf(pal, i) * (pal == 0 || pal == 2 ? .5f : .34f), M_GLOW, .5f, 0);
       const float s = .021f;
       const uint32_t v = m.vert(p + o * (s * 1.7f), o, {0, 0});
       m.vert(p - u * s - w * s, o, {0, 0}), m.vert(p + u * s - w * s, o, {0, 0}), m.vert(p + u * s + w * s, o, {0, 0}), m.vert(p - u * s + w * s, o, {0, 0});
@@ -461,7 +472,7 @@
     const int parts = std::max(1, (int)(L / 1.2f));
     vec3 c{0, 0, 0};
     for (int i = 0; i < 10; i++) c = c + bulbOf(pal, i) * .1f;
-    m.st = S(c * .42f, M_GLOW, .5f, 0);
+    m.st = S(c * .16f, M_GLOW, .5f, 0);
     for (int i = 0; i < parts; i++) {
       const vec3 p = at((float)i / parts) + o * .02f, q = at((i + 1.f) / parts) + o * .02f, h = w * .022f;
       m.quad(p - h, q - h, q + h, p + h);
@@ -505,7 +516,8 @@
     const float lx = x - side * .82f, ly = b0 + 1.86f;
     m.bbox({lx - .05f, ly - .02f, 0}, {lx + .05f, ly + .16f, .05f}, 16), m.bbox({lx - .07f, ly + .1f, .05f}, {lx + .07f, ly + .13f, .19f}, 16);
     m.st = S(0xffe2b4, M_GLOW, .5f, 0);
-    if (r.chance(.45f)) m.st.mat = M_PLAIN;  // off
+    if (r.chance(.5f)) m.st.mat = M_PLAIN;  // off
+    else lights.push_back({xform(m.X, {lx, ly - .1f, .5f}), vec3{1.f, .74f, .44f} * 1.5f, 5, {0, 0, 0}, 0});
     m.bbox({lx - .048f, ly - .08f, .072f}, {lx + .048f, ly + .1f, .168f}, 8);
     char no[8];
     snprintf(no, sizeof no, "%d", 10 + (h.seed * 7 % 880));
@@ -552,7 +564,7 @@
         homePumpkin(m, {x + s * r.r(.56f, .7f), y, d - .22f - (i / 2) * .3f}, R, r.chance(.5f), r.r(0, 1), r);
       }
       if (deep && r.chance(.35f)) {  // straw, and stalks of corn at the post
-        m.st = S(0xb89a50, M_PLAIN, .95f);
+        m.st = S(0x86744a, M_WOOD, .95f);
         m.bbox({b - .95f, y, d - .75f}, {b - .2f, y + .36f, d - .34f}, 4);
         homePumpkin(m, {b - .6f, y + .36f, d - .55f}, .15f, true, .3f, r);
       }

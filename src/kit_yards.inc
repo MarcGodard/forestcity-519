@@ -169,7 +169,7 @@
       const int age = houseAge(*b.h), style = q.i(4);  // 0 clipped balls, 1 a hedge, 2 and 3 of everything
       const float deep = q.r(1.05f, 1.45f);
       const bool mulch = q.chance(age == TA_OLD ? .55f : .85f);
-      const unsigned soil = age == TA_NEW && q.chance(.5f) ? 0x2c2320 : 0x4a3527, col = dark[q.i(4)];
+      const unsigned soil = age == TA_NEW && q.chance(.5f) ? 0x2c2320 : 0x40322a, col = dark[q.i(4)];
       std::vector<vec2> run{{b.x0, b.x1}};
       for (vec2 g : b.gap) {
         std::vector<vec2> o;
