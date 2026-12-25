@@ -2022,6 +2022,7 @@ struct Player {
   }
   float black() const { return fadeT; }  // 0 clear .. 1 black, for the camera
   void ending(float dt) {
+    if (hero.deadT <= 0) W.ahead = refuge(hero.p, hero.busted).p;  // four seconds to build it in
     hero.deadT += dt;
     if (hero.dead && hero.mode != PM_RAGDOLL && hero.mode != PM_CAR) thrown(hero.v * .6f);
     if (hero.mode == PM_CAR) {
