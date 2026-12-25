@@ -188,7 +188,7 @@ struct Friends {
       const bool here = c->world == net.world;
       for (auto &q : net.guest)
         if (here && q.second.here && q.second.name == c->name) p = q.second.now.p;
-      gDash.blip(p, 0x7af08a, BI_DOT, true, Net::keep(here ? c->name : c->name + " (" + c->world + ")"));
+      gDash.blip(p, 0x7af08a, BI_KNOWN, true, Net::keep(here ? c->name : c->name + " (" + c->world + ")"));
     }
   }
   void step(float dt) {  // after the doors, shops, beds and jobs: E and T, when they are for nothing else
@@ -318,7 +318,7 @@ struct Friends {
     return s < 60 ? "now" : s < 3600 ? fmt("%d min", s / 60) : s < 86400 ? fmt("%d h", s / 3600) : fmt("%d d", s / 86400);
   }
   static std::string metres(float d) { return fmt("%d m away", (int)roundf(d)); }
-  static std::string where(const Card &c) { return !c.on ? "away" : c.world == net.world && net.on() ? "here in " + c.world : "in " + c.world; }
+  static std::string where(const Card &c) { return !c.on ? "away" : c.world.empty() ? "online" : c.world == net.world && net.on() ? "here in " + c.world : "in " + c.world; }
   const Net::Guest *guest(const std::string &name) const {
     for (auto &q : net.guest)
       if (q.second.name == name) return &q.second;
@@ -365,7 +365,7 @@ struct Friends {
     for (auto &c : card) o.push_back({ONE, c.name, (c.fresh ? fmt("%d new, ", c.fresh) : "") + where(c), c.ref, &c == &card[0] ? "CONTACTS" : "", false, c.fresh ? 0xffc531u : c.on ? 0x4ac070u : 0x6a665cu});
     for (auto &c : gone) o.push_back({ONE, c.name, "no contact any more", c.ref, &c == &gone[0] ? "REMOVED" : ""});
     for (auto &c : blocked) o.push_back({ONE, c.name, "", c.ref, &c == &blocked[0] ? "BLOCKED" : ""});
-    o.push_back({UNSEEN, "HIDE ME ON THE MAP", unseen ? "ON: your contacts do not see you" : "OFF: your contacts see you", "", "THE MAP"});
+    o.push_back({UNSEEN, "HIDE ME ON THE MAP", unseen ? "ON: your contacts only see that you are online" : "OFF: your contacts see where you are", "", "THE MAP"});
     return o;
   }
   static const char *verb(int does) { return does == BLOCK ? "BLOCK" : does == REPORT ? "REPORT" : "REMOVE"; }
