@@ -2026,7 +2026,8 @@ static const MotorSpec MOTOR[VK_N] = {
     {4, {0, .25f, .5f, .75f}, 0, .05f, 740, 6400, 5.4f, .40f, 230, 840, 700, 2300, 176, .6f, 340, .42f, .03f, 2700, .008f, 11.3f, .004f, 1.1f, .80f},
     {6, {0, .1667f, .3333f, .5f, .6667f, .8333f}, 0, .05f, 680, 6200, 6.4f, .38f, 170, 700, 640, 1900, 126, .6f, 290, .32f, .02f, 2100, .007f, 9.2f, .004f, 1.0f, .82f},
     {6, {0, .1667f, .3333f, .5f, .6667f, .8333f}, 0, .10f, 600, 2100, 12.8f, .48f, 115, 440, 370, 1150, 56, 1.6f, 128, .38f, .60f, 1200, .036f, 18.2f, .007f, 1.5f, 1.45f},  // tractor: 13 litres of diesel
-    {0, {}, 0, 0, 0, 1, 1, 0, 100, 100, 100, 100, 100, 0, 100, 0, 0, 100, 0, 1, 0, 1, 0}};
+    {0, {}, 0, 0, 0, 1, 1, 0, 100, 100, 100, 100, 100, 0, 100, 0, 0, 100, 0, 1, 0, 1, 0},
+    {8, {0, .125f, .25f, .375f, .5f, .625f, .75f, .875f}, 0x96, .20f, 950, 6700, 6.8f, .70f, 300, 1900, 2300, 7200, 92, 1.1f, 260, .85f, .05f, 1900, .012f, 13.4f, .030f, 2.6f, 1.75f}};  // stock car: no silencers to speak of
 struct Motor {
   enum { CAP = 1024 };
   float ph = 0, carry[2] = {}, p1[2] = {}, p2[2] = {}, ret[2] = {}, line[2][CAP] = {}, tilt[8] = {}, env = 0, kn = 0, s1 = 0, s2 = 0, dc = 0, walk = 0, wob = 0;
@@ -2122,7 +2123,7 @@ static const HornSpec HORN[VK_N] = {{{404, 511, 0, 0}, 2300, 90, .9f},       {{3
                                     {{415, 0, 0, 0}, 2200, 100, .8f},        {{622, 0, 0, 0}, 3400, 140, .5f},    {{2480, 0, 0, 0}, 9000, 400, 0}, {{185, 233, 0, 0}, 1500, 20, 1.15f},
                                     {{392, 494, 0, 0}, 2300, 100, .85f},     {{311, 392, 0, 0}, 2100, 80, 1},     {{415, 523, 0, 0}, 2400, 100, .85f},
                                     {{440, 0, 0, 0}, 2600, 110, .75f},       {{370, 466, 0, 0}, 2200, 90, .85f},
-                                    {{147, 185, 220, 294}, 1500, 14, 1.35f}, {}};
+                                    {{147, 185, 220, 294}, 1500, 14, 1.35f}, {}, {}};
 
 // What the audio thread is told about one vehicle, every frame.
 struct RideIn {
@@ -6242,6 +6243,7 @@ struct Ears {
     o.hum = (core * busy + (gTown.on ? around.big * lerp(.62f, 1, sat(busy)) : 0)) * (.80f + .030f * std::min(moving, 18)) * (1 + .35f * gEnv.wet) * lerp(1, .8f, smooth(8, 60, p.y)) *
             cold;
     o.crowd = (o.crowd + folk * (1 - .30f * night) * (1 - .8f * late) * (1 - .8f * gEnv.rain)) * cold;
+    if (gTown.oval.on && gTown.oval.crowd > 0) o.crowd += .34f * gTown.oval.crowd * smooth(260, 15, len(p - vec3{-13622, p.y, 5891}));  // the benches of the speedway
     const float north = gTown.on ? around.green : smooth(PARK_Z1 + 30, PARK_Z1 - 60, p.z) * smooth(PARK_X0 - 30, PARK_X0 + 40, p.x) * smooth(PARK_X1 + 30, PARK_X1 - 40, p.x),
                 jersey = ds == DS_JERSEY ? smooth(NJ_SHORE, NJ_TOP - 80, p.x) : 0,
                 dw = gTown.on ? around.shore : std::min(std::min(fabsf(p.x - SHORE_W), fabsf(p.x - SHORE_E)), fabsf(p.x - NJ_SHORE)), over = inRiver(p.x, p.z) ? 1.f : 0.f,
@@ -6372,7 +6374,7 @@ struct Ears {
                                                 {ST_GUTTER, ST_GUTTER, ST_BLUE},     {ST_CANDELA, ST_MIRROR, ST_CANDELA}, {}, {ST_CHATTER, ST_BLUE, ST_CRATE},
                                                 {ST_CHATTER, ST_MIRROR, ST_CRATE},   {ST_GUTTER, ST_CHATTER, ST_BLUE},    {ST_CHATTER, ST_BLUE, ST_MIRROR},
                                                 {ST_MIRROR, ST_CRATE, ST_GUTTER},    {ST_CANDELA, ST_CHATTER, ST_MIRROR},
-                                                {ST_GUTTER, ST_CHATTER, ST_BLUE},    {}};
+                                                {ST_GUTTER, ST_CHATTER, ST_BLUE},    {}, {ST_GUTTER, ST_CRATE, ST_GUTTER}};
           dialGen[in] = c.gen;
           dial[in] = mute ? (int)ST_OFF : !liveStations().empty() && snd.radio.air.reach ? ST_LIVE + (int)(c.gen % liveStations().size()) : rode ? TASTE[c.kind][c.gen % 3] : (int)ST_MIRROR;
           rode = true;

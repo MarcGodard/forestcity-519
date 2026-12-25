@@ -44,6 +44,9 @@ STOPS = {
     "highway-drive": (SUMMER, 13, 2400, 0, 7550, -50, DRIVE % 30, 35),
     "woods-walk": (SUMMER, 13, 2300, 0, 7000, 0, "0.5-99:w 1-99:look=30,0", 17),
     "field-stand": (SUMMER, 13, -2000, 0, 12500, 0, "", 15),
+    # a Friday: sixteen cars race, the benches are full, all lamps burn. From the benches and from beside the pit wall
+    "speedway-night-stands": ("day 2026 7 17", 21.6, -13622, 6, 5900, 180, "", 30),
+    "speedway-night-track": ("day 2026 7 17", 21.6, -13662, 0, 5925, 0, "", 30),
     # what makes a game stumble, one after the other: the map, the menu, an explosion, a house that falls, a clip, somewhere else at once
     "events": (SUMMER, 13, 0, 0, 0, 160, "6:m 8:esc 10:esc 12:esc 14:put=1,12,3,0,0 15:wreck=1 18:raze=25 22:y 26:at=-4300,4500,30 30:hour=22.5 33:at=113,297,-110", 38),
     "air-takeoff": (SUMMER, 13, 7700, 0, -6085, 49, "0:ride=13 0.05-10:glide=7960,-5786,.1,40 10-99:glide=10500,-2860,400,62", 40),

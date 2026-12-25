@@ -1002,11 +1002,13 @@ struct World {
       k.paintJersey();
     }
     CarSigns::paint();
+    if (gTown.on) paintStock(gAtlas);
     R.pack = gTown.on;
     if (gTown.on) R.bal = {.995f, 1, 1.01f};
     LawSigns::paint();
     Kit::townSigns();
     Kit::paintPast();
+    Kit::paintOval();
     ads.paint();
     if (gTown.on) Kit::paintSigns();
     paintBikes();
