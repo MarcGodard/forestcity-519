@@ -191,6 +191,7 @@
 #include "src/friends.h"
 #include "src/update.h"
 #include "src/report.h"
+#include "src/beam.h"
 #include "src/front.h"
 #include "src/game.h"
 #include "src/film.h"

@@ -4888,6 +4888,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const float D = near[e].first, Z = D * zoom;
     const int k = o.kind;
     const VehSpec &sp = VEH[k];
+    if (at == s.veh && gBeamThin > 3) continue;
     bool two = false;
     if (gTown.on && k == VK_POLICE) {
       auto &f = force[std::min(at, VEH_MAX)];
@@ -4912,6 +4913,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
                                                               [&](float x) { return sp.cls == VC_CAR ? bodyTop(k, x) : sp.cy + sp.half.y; }) +
                                                       .5f)
                                               : 0;
+    if (at == s.veh && gBeamThin) R.thin = gBeamThin;
     if (sp.cls != VC_CAR) {
       drawBike(o, vw, D);
       continue;
