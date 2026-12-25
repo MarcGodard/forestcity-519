@@ -310,3 +310,7 @@ for 95% of the frames, never looking worse, fewer hitches, automatic settings fo
 measured on routes of their own (far buildings and trees, loading ahead, haze), with horizon and height dial;
 3 numbers, texts, block and report, then near voice, calls, crews with radios; 4 Delaware Speedway; 5 tasks, easter eggs,
 gear, cards, film references, the fair; 6 sports; 7 three screens and VR; 8 Squirrel and the stunt of the day.
+0.2.1 (owner, 2026-12-24: publish once tested): crash reports, stop signs that stand too far back, a moving car he backed through,
+Dundas (McCormick to Highbury), Kilally Road and Sandford Street open although OpenStreetMap has them under construction.
+Riding trains (owner's idea, same day), with the exploring tasks: run beside a slow freight, grab the ladder, walk the roofs, low bridges,
+falls that hurt, police at the next crossing; standing on moving things first (flat car, pickup, bus), also for others online.
