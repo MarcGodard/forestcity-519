@@ -903,6 +903,8 @@ struct Chart {
   bool drag = false, moved = false;
   vec2 grabAt{0, 0}, grabLook{0, 0};
   Eye eye;
+  bool armed = false, beamed = false;  // the next click is for beam.h; it has come, at beamTo
+  vec2 beamTo{0, 0};
   std::string flash;
   float flashT = 9;
   struct Box {
@@ -918,6 +920,7 @@ struct Chart {
   float least() const { return std::max(ink.H / (MAP_Z1 - MAP_Z0 + 60), ink.W / (MAP_X1 - MAP_X0 + 260)); }
   void open(vec3 p) {
     openT = 0;
+    armed = beamed = false;
     look = {p.x, p.z};
     magTo = .62f;
     mag = .9f;
@@ -968,6 +971,7 @@ struct Chart {
       off ^= 1L << row;
       return off >> row & 1 ? 2 : 1;
     }
+    if (armed && !row && ((click && !moved && !row0) || ok)) return armed = false, beamed = true, beamTo = view().back(cur), 0;
     if (!row && ((click && !moved && !row0) || ok) && busPress(*this)) return 1;
     if (!row && ((click && !moved && !row0) || ok)) {
       vec2 w = view().back(cur);
@@ -1258,6 +1262,13 @@ struct Chart {
       ink.line(cur + d * 7.f, cur + d * 20.f, 4.4f, Ink::C(Ink::NIGHT, .9f));
       ink.line(cur + d * 8.f, cur + d * 19.f, 2, Ink::C(0xffffff));
     }
+    if (armed)
+      for (int i = 0; i < 9; i++) {
+        const float w = TAU * i / 9 + openT * 1.6f, g = .55f + .45f * sinf(openT * 7 + i * 2.4f);
+        const vec4 c = Ink::C(i % 3 ? 0xffce6a : 0x9fd2ff, g);
+        ink.arc(cur.x, cur.y, 26, 2.2f, w, w + .34f, c);
+        ink.disc(cur.x + cosf(w * -1.3f) * (13 + i % 4 * 2.2f), cur.y + sinf(w * -1.3f) * (13 + i % 4 * 2.2f), 1.7f, c);
+      }
     if (hover) {
       float hw = ink.width(FN_CAPS, 14, hover->name) + 22, hx = clampf(cur.x + 18, 8, W_ - hw - 8);
       ink.box(hx, cur.y - 38, hw, 25, 5, Ink::C(Ink::CAB));
