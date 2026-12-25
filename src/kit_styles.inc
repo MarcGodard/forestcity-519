@@ -172,13 +172,23 @@
     const float in = form == 2 ? std::min(b * .92f, (p1 - p0) * .5f) : p0 - P0, R0 = form == 2 ? p0 + in : P0, R1 = form == 2 ? p1 - in : P1;
     const auto v = [&](float p, float h, float q) { return across ? vec3{q, h, p} : vec3{p, h, q}; };
     const auto face = [&](vec3 a, vec3 b, vec3 c, vec3 d) { across ? slope(m, b, a, d, c) : slope(m, a, b, c, d); };
-    const auto hidden = [&](float p, float q) {  // under the roof of the part it grows out of: a board there would lie on that roof as a white line
-      const vec3 k = v(p, 0, q);
+    const auto hidden = [&](vec3 k) {  // under the roof of another part: a board there would lie on that roof as a white line
       for (size_t i = 0; all && i < all->size(); i++) {
         const auto &o = (*all)[i];
-        if (i != self && k.x > o.x0 + .1f && k.x < o.x1 - .1f && k.z > o.z0 + .1f && k.z < o.z1 - .1f && (!i || (o.eave > y - .4f && o.eave + o.rise > y + rise - .5f))) return true;
+        const float dx = std::min(k.x - o.x0, o.x1 - k.x), dz = std::min(k.z - o.z0, o.z1 - k.z), hx = (o.x1 - o.x0) * .5f, hz = (o.z1 - o.z0) * .5f, half = std::max(.5f, o.form == 1 ? hx : o.form == 0 ? hz : std::min(hx, hz));
+        if (i == self || dx < .1f || dz < .1f) continue;
+        const float up = o.form == 3 ? 0 : std::max(.35f, std::min(o.rise, half * 1.35f)) * std::min(1.f, (o.form == 1 ? dx : o.form == 0 ? dz : std::min(dx, dz)) / half);
+        if (o.eave + up > k.y - .12f) return true;
       }
       return false;
+    };
+    const auto bare = [&](vec3 a, vec3 b, auto &&draw) {  // what of the edge from a to b lies open
+      const int n = all && all->size() > 1 ? std::max(1, (int)ceilf(len(b - a) / .3f)) : 1;
+      for (int i = 0, k; i < n; i = k + 1) {
+        for (k = i; k < n && !hidden(lerp(a, b, (k + .5f) / n)); k++) {
+        }
+        if (k > i) draw(lerp(a, b, (float)i / n), lerp(a, b, (float)k / n));
+      }
     };
     m.st = roof;
     const float hk = y + rise - (y + rise - e) * clip, qk = (Q1 - c) * clip, S0 = P0 + qk * .9f, S1 = P1 - qk * .9f;
@@ -209,17 +219,14 @@
       for (float s : {1.f, -1.f})  // boards along both edges
         for (float g : {1.f, -1.f}) {
           const float p = s > 0 ? P1 + .012f : P0 - .012f;
-          if (hidden(p, c)) continue;
-          const vec3 a = v(p, e - .02f, c + g * (Q1 - c)), t = v(p, hk - .02f, c + g * qk), d{0, .16f, 0};
-          (s * g > 0) != across ? m.quad(a - d, t - d, t, a) : m.quad(t - d, a - d, a, t);
+          const vec3 d{0, .16f, 0};
+          bare(v(p, e - .02f, c + g * (Q1 - c)), v(p, hk - .02f, c + g * qk), [&](vec3 a, vec3 t) { (s * g > 0) != across ? m.quad(a - d, t - d, t, a) : m.quad(t - d, a - d, a, t); });
         }
     }
     m.st = S(trim, M_PLAIN, .8f);  // gutter boards, and what is under the eaves
     for (int s = 0; s < 2 && fine; s++) {
       const float q = s ? Q0 : Q1;
-      if (hidden((P0 + P1) * .5f, q)) continue;
-      const vec3 a = v(P0, e - .15f, q), b = v(P1, e - .15f, q), u{0, .16f, 0};
-      (s == 0) != across ? m.quad(a, b, b + u, a + u) : m.quad(b, a, a + u, b + u);
+      const vec3 u{0, .16f, 0};
       const auto gutter = [&](vec3 p, vec3 r) {
         const vec3 lo{std::min(p.x, r.x), std::min(p.y, r.y), std::min(p.z, r.z)}, hi{std::max(p.x, r.x), std::max(p.y, r.y), std::max(p.z, r.z)};
         m.lod = 1;
@@ -229,11 +236,16 @@
         m.quad({lo.x, hi.y - .05f, hi.z}, {hi.x, hi.y - .05f, hi.z}, {hi.x, hi.y - .05f, lo.z}, {lo.x, hi.y - .05f, lo.z});
         m.st = keep, m.lod = 0;
       };
-      gutter(v(P0, e - .12f, q), v(P1, e + .012f, q + (s ? -.115f : .115f)));
-      if (form == 2) gutter(v(s ? P0 : P1, e - .12f, Q0), v((s ? P0 : P1) - (s ? .115f : -.115f), e + .012f, Q1));
+      const vec3 rim{0, .03f, 0}, lip = v(0, .162f, s ? -.115f : .115f), end_ = v(s ? -.115f : .115f, .162f, 0);
+      bare(v(P0, e - .15f, q), v(P1, e - .15f, q), [&](vec3 a, vec3 b) {
+        (s == 0) != across ? m.quad(a, b, b + u, a + u) : m.quad(b, a, a + u, b + u);
+        gutter(a + rim, b + lip);
+      });
       if (form != 2) continue;
-      const vec3 f = v(s ? P0 : P1, e - .15f, Q1), g = v(s ? P0 : P1, e - .15f, Q0);
-      (s == 0) != across ? m.quad(f, g, g + u, f + u) : m.quad(g, f, f + u, g + u);
+      bare(v(s ? P0 : P1, e - .15f, Q1), v(s ? P0 : P1, e - .15f, Q0), [&](vec3 f, vec3 g) {
+        (s == 0) != across ? m.quad(f, g, g + u, f + u) : m.quad(g, f, f + u, g + u);
+        gutter(f + rim, g + end_);
+      });
     }
     m.st.col = m.st.col * .82f;
     const float d = fine ? e - .15f : e;  // no gutter boards far away: it closes at the edge of the roof
@@ -275,12 +287,12 @@
       if (kind == "porch" || kind == "half") m.st = base, m.bbox({a + .08f, -1.2f, 0}, {b - .08f, y - .14f, d - .12f}, 16 | 12);
       hold(m, {a, 0, 0}, {b, y, d}, SF_CONCRETE, false);
     }
-    const int n = std::max(1, (int)ceilf(y / .2f) - 1);
+    const float g0 = fine ? std::min(0.f, homeLand(m, *homeNow, x, d + 1)) : 0;  // the ground may fall away before the house
+    const int n = std::min(6, std::max(1, (int)ceilf((y - g0) / .2f) - 1));
     if (fine) {
       m.st = stone;
-      for (int i = 1; i <= std::min(n, 6); i++) m.bbox({x - .7f, -1.2f, d + (i - 1) * .29f}, {x + .7f, y * (1 - (float)i / (n + 1)), d + i * .29f}, 16 | 4);
-      hold(m, {x - .7f, 0, d}, {x + .7f, y * .5f, d + std::min(n, 6) * .29f}, SF_CONCRETE, false);
-      const vec3 foot = xform(m.X, {x, 0, d + std::min(n, 6) * .29f}), dir = xform(m.X, {x, 0, d + std::min(n, 6) * .29f + 1}) - foot;
+      for (int i = 1; i <= n; i++) m.bbox({x - .7f, -1.4f, d + (i - 1) * .29f}, {x + .7f, y - (y - g0) * i / (n + 1), d + i * .29f}, 16 | 4), hold(m, {x - .7f, g0 - .3f, d + (i - 1) * .29f}, {x + .7f, y - (y - g0) * i / (n + 1), d + i * .29f}, SF_CONCRETE, false);
+      const vec3 foot = xform(m.X, {x, 0, d + n * .29f}), dir = xform(m.X, {x, 0, d + n * .29f + 1}) - foot;
       homeWay.push_back({homeNow, {foot.x, foot.z}, {dir.x, dir.z}});
       homeWelcome(m, q, *homeNow, x, b0, a, b, d, deep, top);
     }
@@ -371,7 +383,7 @@
     if (fine && (kind == "rail" || (n > 2 && !deep))) {  // iron rails up the steps
       m.st = S(0x24262a, M_METAL, .5f, 0, .3f);
       for (float s : {-1.f, 1.f}) {
-        const float z = d + std::min(n, 6) * .29f;
+        const float z = d + n * .29f;
         m.cyl({x + s * .74f, y + .85f, .1f}, {x + s * .74f, y + .85f, d}, .02f, .02f, 4, false), m.cyl({x + s * .74f, y + .85f, d}, {x + s * .74f, .9f, z}, .02f, .02f, 4, false);
         m.cyl({x + s * .74f, y, d}, {x + s * .74f, y + .85f, d}, .02f, .02f, 4, false), m.cyl({x + s * .74f, 0, z}, {x + s * .74f, .9f, z}, .02f, .02f, 4, false);
       }
@@ -635,10 +647,10 @@
           const float x = w * (.3f + .4f * side);
           HomeStyle g = q;
           g.win = "slider", g.panes = .9f;
-          if (P.year > 1958) homeWindow(m, g, x, b0 + .03f, 1.7f, 2.02f, .1f, cell + 60, true, brick, false);
+          if (!homeTerrace(m, h, x, b0, P.year > 1958)) {  // no way out where there is no garden
+          } else if (P.year > 1958) homeWindow(m, g, x, b0 + .03f, 1.7f, 2.02f, .1f, cell + 60, true, brick, false);
           else homeLeaf(m, q, x, b0, true, q.paint);
-          shut_.push_back({x - 1.1f, x + 1.1f});
-          homeTerrace(m, h, x, b0, P.year > 1958, own);
+          if (homeRoom(m.X, x - .8f, x + .8f, 1)) shut_.push_back({x - 1.1f, x + 1.1f});
         }
         if (!cooled && w > 4 && cooler < (P.year > 1970 ? .85f : .6f) && (flank ? h.seed & 1 : true)) {
           const float x = flank ? fromStreet(w * .74f) : w * (.3f + .4f * ivy);

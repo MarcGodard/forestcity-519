@@ -287,6 +287,12 @@
         const vec3 p = xform(m.X, {x, 0, z});
         if (!green({p.x, p.z})) return false;
       }
+    const vec3 c = xform(m.X, {(x0 + x1) * .5f, 0, (z0 + z1) * .5f});
+    for (auto &t : gTown.get(gTown.ix(c.x), gTown.iz(c.z)).tree) {
+      const vec3 d{t.p.x - m.X.m[12], 0, t.p.y - m.X.m[14]};
+      const float u = dot(d, xdir(m.X, {1, 0, 0})), w = dot(d, xdir(m.X, {0, 0, 1})), o = t.size > 132 ? .6f : .35f;
+      if (u > x0 - o && u < x1 + o && w > z0 - o && w < z1 + o) return false;
+    }
     return true;
   }
   void homeCooler(MB m, const TownHouse &h, float x, Rng &r) {
@@ -346,14 +352,18 @@
     }
   }
   // Behind the house: a deck or some slabs, a table, a barbecue under its cover.
-  void homeTerrace(MB m, const TownHouse &h, float x, float b0, bool deck, Rng &r) {
+  bool homeTerrace(MB m, const TownHouse &h, float x, float b0, bool deck) {  // false: there is no room for as much as a step
+    if (!homeRoom(m.X, x - .8f, x + .8f, 1)) return false;
+    Rng r(h.seed * 59 + 23);  // its own: what stands there goes with the season, and nothing else may change by it
     const float a = x - r.r(1.3f, 2.2f), b = x + r.r(1.4f, 2.6f), d = r.r(2.4f, 3.4f);
     const bool room = homeLawn(m, a, b, .3f, d + .3f) && homeLawn(m, x - .2f, x + .2f, d * .5f, d * .5f);
     const float g = room ? homeLand(m, h, x, d * .5f) : 0, y = deck ? b0 - .06f : g + .04f;
     if (!room || r.chance(.25f)) {  // steps alone
       m.st = S(0x928e85, M_STONE, .9f, 0, 1);
       m.bbox({x - .8f, -.8f, 0}, {x + .8f, b0 - .05f, .8f}, 16 | 4), m.bbox({x - .8f, -.8f, .8f}, {x + .8f, (b0 - .05f) * .5f, 1.1f}, 16 | 4);
-      return hold(m, {x - .8f, 0, 0}, {x + .8f, b0 - .05f, .8f}, SF_CONCRETE, false);
+      hold(m, {x - .8f, 0, 0}, {x + .8f, b0 - .05f, .8f}, SF_CONCRETE, false);
+      hold(m, {x - .8f, 0, .8f}, {x + .8f, (b0 - .05f) * .5f, 1.1f}, SF_CONCRETE, false);
+      return true;
     }
     static const unsigned wood[] = {0x8a7250, 0x6e6458, 0x7a4e34, 0x9a948a};
     const unsigned c = wood[r.i(4)];
@@ -374,7 +384,6 @@
       m.bbox({x - .7f, g, 0}, {x + .7f, b0 - .05f, .9f}, 16 | 4);
       hold(m, {x - .7f, 0, 0}, {x + .7f, b0 - .05f, .9f}, SF_CONCRETE, false);
     }
-    m.lod = 1;
     if (r.chance(.6f)) {
       const float X = a + .5f, Z = d - .5f;
       m.st = S(0x1c1d1f, M_PLAIN, r.chance(.5f) ? .9f : .35f);
@@ -394,6 +403,7 @@
         r.chance(.5f) ? m.cyl(t + vec3{0, 1.95f, 0}, t + vec3{0, 2.38f, 0}, 1.25f, .03f, 8, true) : m.cyl(t + vec3{0, 1.2f, 0}, t + vec3{0, 2.4f, 0}, .11f, .04f, 7, true);
       }
     }
+    return true;
   }
   void homeIvy(MB m, float x0, float x1, float top, Rng &r) {
     const float w = x1 - x0;
@@ -777,12 +787,14 @@
         const float g = k ? 1.f : -1.f;
         float e = std::max(.3f, d.half - .6f);
         while (e < d.half + .9f && lot(d.at(s, g * e))) e += .07f;
+        if (e >= d.half + .9f) e = d.half + .1f;  // no lawn there but the drive next door
         q.e[k] = e;
       }
       row.push_back(q);
     }
     if (row.size() < 4) return;
     MB m = mb();
+    const float lie = .010f + .006f * ((h.seed * 2654435761u >> 16) % 7) / 6;  // two that share a strip do not lie in one plane
     const auto band = [&](const Row &a, const Row &b, float l0, float r0, float l1, float r1, float Y) { groundQuad(m, d.at(a.s, l0), d.at(a.s, r0), d.at(b.s, r1), d.at(b.s, l1), Y, Y); };
     const unsigned stone[] = {0x6e5648, 0x6a584c, 0x745c4c};
     for (size_t i = 0; i + 1 < row.size(); i++) {
@@ -790,10 +802,10 @@
       if (kind != OLD) {
         const bool strip = kind == TRACKS;
         m.st = kind == FRESH ? S(0x2c2c2e, M_ASPHALT, .92f) : kind == SLABS ? S(0x8e8a80, M_SIDEWALK, .88f) : kind == STONES ? S(stone[h.seed % 3], M_BRICK, .9f, 0, .5f) : kind == GRAVEL ? S(0x77736a, M_ROCK, .95f, 0, .5f) : townGround(TC_YARD);
-        band(a, b, -a.e[0], a.e[1], -b.e[0], b.e[1], .012f);
+        band(a, b, -a.e[0], a.e[1], -b.e[0], b.e[1], lie);
         if (strip) {
           m.st = S(0x8a867c, M_SIDEWALK, .88f);
-          for (float g : {-.78f, .78f}) band(a, b, g - .29f, g + .29f, g - .29f, g + .29f, .022f);
+          for (float g : {-.78f, .78f}) band(a, b, g - .29f, g + .29f, g - .29f, g + .29f, lie + .010f);
         }
       }
     }

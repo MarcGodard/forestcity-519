@@ -1266,7 +1266,8 @@ struct Take {
       player.toFoot(to, yaw);
       mcam.yaw = cam.yaw = yaw;
     } else if (c.what == "stoops") {
-      int doors = 0, shut = 0, drives = 0, full = 0;
+      int doors = 0, shut = 0, drives = 0, full = 0, wings = 0, shared = 0;
+      std::vector<Kit::Drive> strip;
       for (int b = gTown.iz(hero.p.z - 110); b <= gTown.iz(hero.p.z + 110); b++)
         for (int a = gTown.ix(hero.p.x - 110); a <= gTown.ix(hero.p.x + 110); a++)
           for (auto &h : gTown.get(a, b).house) {
@@ -1284,15 +1285,27 @@ struct Take {
               p.y = W.ground(p.x, p.z, p.y + .45f).y;
             }
             doors++;
-            if (len(door - vec2{p.x, p.z}) > .9f) shut++, fprintf(stderr, "stoops: door at %.1f %.1f, he stands at %.1f %.1f, year %d\n", door.x, door.y, p.x, p.z, h.plan.year);
+            if (len(door - vec2{p.x, p.z}) > .9f) {
+              int who = -1;
+              const vec2 d = norm(door - vec2{p.x, p.z}) * .1f;
+              vec3 e{p.x + d.x, p.y, p.z + d.y};
+              W.collide(e, .29f, .43f, 1.62f, n, -1, &who);
+              shut++, fprintf(stderr, "stoops: door at %.1f %.1f, he stands %.1f m off, year %d, prop %d, surface %d, %.2f above him\n", door.x, door.y, len(door - vec2{p.x, p.z}), h.plan.year, who < 0 || W.sol[who].prop < 0 ? -1 : W.props[W.sol[who].prop].kind, who < 0 ? -1 : W.sol[who].surf, who < 0 ? 0 : W.sol[who].yb - p.y);
+            }
+            for (size_t k = 1; k < h.plan.box.size() && wings < 3; k++)
+              if (h.plan.box[k].z1 > h.plan.box[0].z1 + 1 && h.plan.box[k].form == 1) wings++, fprintf(stderr, "stoops: a wing to the street at %.1f %.1f, seen from %.1f %.1f\n", door.x, door.y, door.x + out.x * 14, door.y + out.y * 14);
             Kit::Drive g;
             if (!Kit::houseDrive(h, g)) continue;
+            for (auto &o : strip)
+              if (len(o.at(3, 0) - g.at(3, 0)) < 5 && dot(o.out, g.out) > .9f && shared++ < 3) fprintf(stderr, "stoops: one strip for two drives at %.1f %.1f, out %.2f %.2f\n", g.at(3, 0).x, g.at(3, 0).y, g.out.x, g.out.y);
+            strip.push_back(g);
             drives++;
             for (float s = g.from + .5f; s < g.to; s += .3f) {
               const vec2 q = g.at(s, 0);
               vec3 e{q.x, gTown.lift(q.x, q.y), q.y};
-              if (W.collide(e, .85f, .3f, 1.4f, n)) {
-                full++, fprintf(stderr, "stoops: something on the drive at %.1f %.1f\n", q.x, q.y);
+              int who = -1;
+              if (W.collide(e, .85f, .3f, 1.4f, n, -1, &who)) {
+                full++, fprintf(stderr, "stoops: something on the drive at %.1f %.1f, prop %d, house %d, surface %d, top %.2f, half %.2f\n", q.x, q.y, W.sol[who].prop < 0 ? -1 : W.props[W.sol[who].prop].kind, W.sol[who].house, W.sol[who].surf, W.sol[who].yb - gTown.lift(q.x, q.y), g.half);
                 break;
               }
             }
