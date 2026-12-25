@@ -17,7 +17,9 @@ struct Weather {
   Sky real;           // over London, see Net::sky
   Sky is;             // on its way to what it should be
   float wet = 0;
-  bool jump = true;   // at once: he has just come here, or slept
+  bool jump = true;   // at once: he has just come here, or slept, or turned the calendar
+  double was = 0;
+  int season = -1;
   int still = 0;      // for scripts: 1 dry, with the ground of the season, 2 whatever they have set
   enum Option { COMES, CLEAR, RAIN, FOG };
 
@@ -68,9 +70,10 @@ struct Weather {
     if (!gTown.on) return old(option);
     Sky o = spell(gEnv.day, gEnv.hour);
     o.lies = sat((depth(gEnv.day, gEnv.hour) - .5f) / 3.5f);
-    if (o.lies > .5f) o.temp = std::min(o.temp, .9f), o.white = 1;
+    if (o.lies > .5f) o.temp = std::min(o.temp, 2.5f);
     if (calm) o.fall = o.fog = 0, o.cloud = std::min(o.cloud, .5f);
     if (option) o.fall = option == RAIN ? .85f : 0, o.fog = option == FOG ? .75f : 0, o.cloud = option == RAIN ? 1 : option == FOG ? .5f : .1f;
+    if (option == RAIN && o.lies > .5f) o.white = 1, o.temp = std::min(o.temp, .9f);
     return o;
   }
   static Sky old(int option) {
@@ -89,6 +92,10 @@ struct Weather {
   // Once a picture, after date and season. rosy: he has the pink glasses on. calm: the first minutes of a new game, and the title.
   void step(float dt, int option, bool rosy, bool calm) {
     if (rosy) gEnv.season = Env::SUMMER;
+    gEnv.rose = rosy;
+    const double now = gEnv.day * 24. + gEnv.hour;
+    if (fabs(now - was) > .15 || season != gEnv.season) jump = true;
+    was = now, season = gEnv.season;
     if (still > 1) return;
     if (still) {
       gEnv.snow = gEnv.white = gEnv.season == Env::WINTER;

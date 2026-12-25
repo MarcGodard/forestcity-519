@@ -6,6 +6,7 @@
 // ============================================================================
 struct Deeds {
   static constexpr unsigned GOOD = 0x7af08a;
+  bool hinted = false;  // of the first one, in this game
   int prayed = 0;     // day of the last visit to a church
   CastMember lady;
   int ladySt = 0;  // 1 waits at the kerb, 2 on his arm, 3 over the road and on her way
@@ -14,13 +15,15 @@ struct Deeds {
   float ladyT = 25, wait = 0, lone = 0;
   Rng r{(uint32_t)time(nullptr) * 31u};
 
-  void reset(int day, bool food) { prayed = day, karma.box = food, at = Church(), stop(), lady = CastMember(), ladySt = 0, ladyT = 25; }
+  void reset(int day, bool food) { hinted = false, prayed = day, karma.box = food, at = Church(), stop(), lady = CastMember(), ladySt = 0, ladyT = 25; }
+  static void gift(const char *who) {
+    if (gear.has(Gear::ROSE)) return;
+    gear.give(Gear::ROSE);
+    gDash.talk(who, "Here, dear. These always helped me with the weather.");
+    gDash.say("ROSE-COLOURED GLASSES", "Yours now. Put them on under PAUSE, OPTIONS", 0xffa8c0, 6);
+  }
   static void good(float k, const char *why, const std::string &line, const char *who) {
-    if (!gear.has(Gear::ROSE)) {
-      gear.give(Gear::ROSE);
-      gDash.talk(who, "Here, dear. These always helped me with the weather.");
-      gDash.say("ROSE-COLOURED GLASSES", "Yours now. Put them on under PAUSE, OPTIONS", 0xffa8c0, 6);
-    }
+    gift(who);
     karma.add(k, why);
     karma.deeds++;
     snd.play(SX_BELL, .5f);
@@ -209,7 +212,7 @@ struct Deeds {
         player.toFoot(onLand(to + vec3{0, .4f, 0}), atan2f(f.z, f.x));
         mcam.yaw = cam.yaw = hero.yaw;
       });
-      if (sat) prayed = gEnv.day, karma.add(karma.v < 0 ? 10.f : 6.f, "An hour of peace");
+      if (sat) gift("A LADY IN THE NEXT PEW"), prayed = gEnv.day, karma.add(karma.v < 0 ? 10.f : 6.f, "An hour of peace");
       return;
     }
     player.guide = norm(d) * (way.size() < 2 ? .6f : 1.f);
@@ -251,7 +254,7 @@ struct Deeds {
     lady.put(C_FARE, a, atan2f(l.d.z, l.d.x));
     lady.look = ladyLook(r);
     ladySt = 1;
-    if (!gear.has(Gear::ROSE)) gDash.hint("Somebody at the crosswalk could use a hand: walk up to the green light", 7);
+    if (!gear.has(Gear::ROSE) && !hinted) hinted = true, gDash.hint("Somebody at the crosswalk could use a hand: walk up to the green light", 7);
   }
   static bool clear(vec3 a, vec3 b) {  // nothing fast bears down on the crosswalk
     const vec3 m = (a + b) * .5f;

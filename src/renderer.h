@@ -1892,6 +1892,7 @@ struct Env {
   float snow = 0;       // how much of it lies about, 0 .. 1: the shaders draw it, and whatever slides may ask
   float white = 0;      // whether what falls is snow
   float cloud = 0, temp = 10;  // of all this decides weather.h
+  bool rose = false;    // seen through pink glasses
   float late() const { return real ? (dec() - 15) * .06f : season == WINTER ? -2.1f : season == SUMMER ? .5f : season == SPRING ? -.4f : 0; }  // hours the sun sets later than in autumn, and rises earlier
   float dec() const { return real ? 23.44f * sinf(TAU * (yearDay(day) - 81) / 365) : season == WINTER ? -20.f : season == SUMMER ? 23.f : season == SPRING ? 8.f : 15.f; }
   float slept = 0;  // minutes gone by at a stroke, until the phone has taken note
@@ -3723,7 +3724,7 @@ struct Renderer {
     tex(TU_D, GL_TEXTURE_2D, bloom[0].tex);
     tex(TU_E, GL_TEXTURE_2D, aoB.tex);
     post.v3("uSunS", ss);
-    post.v3("uBal", rose ? bal * vec3{1.06f, .97f, 1.01f} : bal);
+    post.v3("uBal", gEnv.rose ? bal * vec3{1.06f, .97f, 1.01f} : bal);
     post.f("uVhs", v.vhs);
     post.f("uDof", v.dof);
     post.f("uFocus", v.focus);
@@ -3750,7 +3751,6 @@ struct Renderer {
     rear.on = false;
     clockStop();
   }
-  bool rose = false;  // seen through pink glasses
   vec3 bal{1, 1, 1};  // colour balance by day; the golden light of New York is not everywhere
   vec3 roofAt{1e9f, 0, 0};
   int roofVer = -1;

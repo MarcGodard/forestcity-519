@@ -1856,6 +1856,7 @@ inline void Traffic::think(int i) {
       foot = std::min(foot, white ? lerp(.56f, .50f, sat(gEnv.wet)) : lerp(.80f, .60f, sat(gEnv.wet)));
       to += q.len;
     }
+    foot = lerp(1, foot, Snow::share());
   }
   gFoot = foot;
   const float A = a.A * foot;

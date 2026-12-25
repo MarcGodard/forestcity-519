@@ -181,7 +181,6 @@ struct Front {
     gEnv.season = Env::seasonOf(gEnv.day);
     const bool rosy = !title && gear.on(Gear::ROSE);
     weather.step(dt, sky, rosy, title || tally.secs < 900);
-    R.rose = rosy;
     shopping.weather();
   }
   // New York starts in the October it was built for, a town today; from there the days pass.
@@ -259,7 +258,7 @@ struct Front {
         Gps::on = !Gps::on;
         break;
       case 14:
-        rose();
+        if (!title) rose();
         break;
     }
   }
@@ -267,6 +266,7 @@ struct Front {
     if (!gear.has(Gear::ROSE)) return;
     gear.wear(Gear::ROSE, !gear.on(Gear::ROSE));
     weather.jump = true;
+    recd.low = std::max(recd.low, recd.count - 1), moments.kept.clear(), moments.open = false;  // no replay or clip in two seasons
     shopping.dress(shopping.outfit, shopping.hair);
   }
   static const char *rosy() { return gear.has(Gear::ROSE) ? "It is always July in here." : "Somebody you help may have a pair."; }
@@ -284,7 +284,7 @@ struct Front {
            : i == 7 ? sim.on ? "REALISTIC" : "ARCADE"
            : i == 11 ? rims.shake ? "ON" : "OFF"
            : i == 13 ? Gps::on ? "ON" : "OFF"
-           : i == 14 ? !gear.has(Gear::ROSE) ? "NOT YET" : gear.on(Gear::ROSE) ? "ON" : "OFF"
+           : i == 14 ? title ? "IN THE GAME" : !gear.has(Gear::ROSE) ? "NOT YET" : gear.on(Gear::ROSE) ? "ON" : "OFF"
            : i == 12 ? rims.cur ? "SET IT UP" : rims.n ? "NEW: SET IT UP" : "NONE FOUND"
            : i == 10 ? !update.able() ? "NOT IN THIS BUILD" : update.ask ? "ON" : "OFF"
            : i == 9 ? sharp ? "SHARP" : "SMOOTH"
