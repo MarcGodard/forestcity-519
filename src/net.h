@@ -252,7 +252,7 @@ struct Net {
   void say(const std::string &s) { wire.send(true, s); }
   std::string wear() const { return fmt("{\"outfit\":%d,\"hair\":%d,\"karma\":%d", shopping.outfit, shopping.hair, (int)karma.v) + (shopping.me.made() ? ",\"person\":" + shopping.me.text() : "") + "}"; }
   void greet() {
-    const std::string head = fmt("\"v\":%d,\"look\":", VERSION) + wear();
+    const std::string head = fmt("\"v\":%d,\"friends\":1,\"look\":", VERSION) + wear();
     if (!farewell.empty()) say(signout(farewell));
     else if (!pass.empty()) say("{\"t\":\"account\"," + head + ",\"token\":" + Js::quote(pass) + "}"), wipe(pass), phase = CHECKING, knows = false, greetT = clock;
     else if (token.empty()) say("{\"t\":\"signin\"," + head + "}");
@@ -412,8 +412,10 @@ struct Net {
   // He begins again. Told to the server with the id he has seen, so that a message that comes twice or late does nothing.
   void restart() { say("{\"t\":\"reset\",\"id\":\"" + id() + "\",\"base\":\"" + sid + "\"}"); }
 
+  bool phone(const Js &m);  // friends.h. True: it was for the contacts alone
   void hear(const Js &m) {
     const std::string &t = m["t"].s;
+    if (phone(m)) return;
     if (t == "signin") {
       phase = SIGNIN;
       url = m["url"].s, code = plain(m["code"].s, 8);

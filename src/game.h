@@ -287,6 +287,7 @@ struct Game {
     wild.step(DT);
     beacons.list.clear();
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
+    friends.listen(DT);
     work.step();        // in its ring E is for the shift, also with a shop door in reach
     shopping.step(DT);  // at the door of a shop E is for what it sells
     garages.step(DT);
@@ -296,6 +297,7 @@ struct Game {
     casino.step(DT);
     carvings.step(DT);
     estate.step(DT);  // before the bed upstairs, which is at the same door
+    friends.step(DT);
     missions.step(DT);
     net.step(DT);
     mendInTime();
@@ -678,6 +680,13 @@ struct Game {
       if (mode == REPLAY) endReplay();
       mode = PAUSE;
       front.openClips();
+      memset(in.hit, 0, sizeof in.hit);
+      return;
+    }
+    if (friends.wants && mode == PLAY) {
+      friends.wants = false;
+      mode = PAUSE;
+      front.openPhone();
       memset(in.hit, 0, sizeof in.hit);
       return;
     }

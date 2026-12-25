@@ -164,6 +164,7 @@
 #include "src/wheel_page.h"
 #include "src/games_page.h"
 #include "src/account.h"
+#include "src/friends.h"
 #include "src/update.h"
 #include "src/report.h"
 #include "src/front.h"

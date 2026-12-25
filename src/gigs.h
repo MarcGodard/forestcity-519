@@ -334,7 +334,9 @@ struct Gigs {
     std::string s;
     const char *no;
   };
-  enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP };
+  enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP, BOOK };
+  static bool book(std::string &s);  // friends.h: the contacts, when he plays with others
+  static void bookOpen();
   std::vector<Row> row;  // the page that is open, empty: none
   size_t at = 0;
   float pageT = 0, cardA = 0, tipT = 0;
@@ -367,6 +369,7 @@ struct Gigs {
       if (as != COURIER) row.push_back({GO_BRING, "CHIPMUNK: deliver", bar(COURIER)});
       row.push_back({AWAY, "Put it away", nullptr});
     }
+    if (std::string s; book(s)) row.insert(row.end() - 1, {BOOK, s, nullptr});
     at = 0, pageT = 0;
     while (row[at].no) at++;
     snd.play(SX_CLICK, .5f, 0, 1.4f);
@@ -391,6 +394,7 @@ struct Gigs {
       gDash.say(app(as), as == DRIVER ? "Online. Keep the jokes short" : "Online. Hands off the fries", colour(as), 2.6f);
     }
     if (does == DROP) giveUp();
+    if (does == BOOK) bookOpen();
   }
 
   // Every tick while no job is running.
