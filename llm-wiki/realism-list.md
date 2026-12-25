@@ -34,6 +34,7 @@ the list when it is done. The photographs are for looking only and not in the re
 1 sun and lamps by the date, 2 light of a clear day, 3 cars (`src/car_shapes.inc`),
 4 the city from the air, by day and night (`World::farPicture()`, `Renderer::farLamps()`), 6 Thames, 7 calendar of the trees,
 8 asphalt near the eye, 10 leaves without a mirror, 11 haze, 12 clouds of each day,
+13 cars at the kerb (`src/kerb.h`), 20 highways (`src/highway.h`, `kit_highway.inc`, `roadSigns()`),
 14 fronts nobody described, 17 hydro poles and wires,
 15 lawns, 16 farmland through the year, 18 night down town, 19 shadow under cars,
 28 winter twigs, 31 clean flat fronts of shopping streets (`src/kit_wear.inc`, brick and render in `src/renderer.h`),
@@ -52,8 +53,6 @@ out in October and December). The numbers of the others stay.
 
 ## The rest, in order
 
-13. No cars at the kerb of shopping streets (`src/traffic.h:324`). Small.
-20. Highway: no concrete wall in the middle, no green signs over the road, no high masts.
 21. Every signal has the same 44 s, people get 7 s for any width (`src/map.h:641`, `:656`).
 22. Nobody hesitates at green (`src/traffic.h:1628`); some cars roll in 3 to 4 s after red.
 25. On foot 4.0 m/s without SHIFT; people walk 1.1 to 1.4 (`src/player.h:701`). Owner decides.
@@ -61,6 +60,8 @@ out in October and December). The numbers of the others stay.
    steps drown it: Wortley at 23:00 is .7 dB quieter than at 14:00 (real: 10), the shoulder of a highway
    5 dB quieter than a street (real: louder).
 29. Hard braking for nothing, 12 to 18 times in 70 s; see the branch `jams` first.
+31. Beside the highways: reeds and high grass in the ditches, hedgerows at the fences. Everything is mown there.
+    No snow fence was seen on any photograph of the 401, 402 or the parkway, so none is built.
 30. Two of five stops on a wet road took 47 and 52 m in place of 34. Cause unknown.
 32. Shopping streets, what is left: people behind the glass are flat and stand still, the houses mirrored in it are made
    up (`across()` in `src/renderer.h`), flat roofs seen from above have no seams, described fronts have no fire stairs
@@ -77,4 +78,4 @@ that were feared were not seen. Crowd walks 1.05 to 1.62 m/s. Overcast sky, rain
 
 ## Not looked at
 
-Highway 401 itself, a street of factories, a path in the woods; sounds only by numbers.
+A street of factories, a path in the woods; sounds only by numbers.

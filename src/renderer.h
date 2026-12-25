@@ -475,6 +475,9 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
 #endif
 #if defined(COLOUR)||defined(CUTDEPTH)
   vP=w.xyz; vUV=aUV; vId=m|int(aM.w*255.+.5)<<8|int(aM.z*255.+.5)<<16; if(m==17&&aTint.w>0.&&fract(sin(dot(floor(aTint.rgb*63.),vec3(1.,7.,31.)))*43.7)>.42) vId|=1<<24; if(aDef>.5) vId|=1<<25; if(aTint.w<-.5) vId|=1<<26; 
+#if defined(TOWN)&&defined(P_BASE)
+  if(aTint.w>0.&&(m==17||m==0||m==7||m==23)){ float o=fract(sin(dot(floor(aTint.rgb*63.),vec3(17.,3.,11.)))*91.7); if(m==17) vId=(vId&~0xff00)|int(o*255.)<<8; else vId|=1<<30; }      // how dirty this car is; and what else hangs on it low down
+#endif
 #ifndef P_BODY
   if(m!=12) vId|=(3-int(aC.a*3.+.5))<<27;
 #endif
@@ -496,14 +499,14 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
 // that tiles, 3 the crown of a whole tree, 4 leaves lying about. The parameter of M_LEAF picks one: 0 a card (one picture per unit of uv, turned over by its
 // whole part; small cards get big leaves), .25 litter, .5 crown, 1 hedge.
 // In winter 5 and 6, bare twigs, take the place of 0, 1 and 3. Of the trees of a city pack, foot of the picture where it grows from: .65 a bough of maple, 7, bare 8;
-// .85 a bough of spruce, 9; .92 a whole spruce, 10.
+// .85 a bough of spruce, 9; .92 a whole spruce, 10; .78 reeds with their plumes, 11.
 static const char *LEAF_GLSL = R"GLSL(
 uniform sampler2DArray uLeaf;
 // The year of a tree over London, h: which one, 0 .. 1. x: how much of its leaves are out, y: how far they have turned. Buds open from 22 April, the last
 // crowns are full on 24 May; from 26 September one after another turns, the colours are at their best past the middle of October, most are bare by 12 November.
 vec2 leafLife(float d,float h){ return vec2(clamp((d-112.-h*12.)/20.,0.,1.)*(1.-clamp((d-290.-h*20.)/16.,0.,1.)),clamp((d-268.-h*18.)/18.,0.,1.)); }
 float leafLess(float front,float life){ return .9*smoothstep(-.10,.14,front-life*1.25+.11); }      // off the cover: clump by clump
-float leafLayer(float par,float metres,float bare){ if(par>.8&&par<.96) return par>.88?10.:9.; if(par>.6&&par<.75) return bare>.5?8.:7.; if(bare>.5&&par<.75&&!(par>.15&&par<.4)) return par>.4?6.:5.; return par>.75?2.:par>.4?3.:par>.15?4.:metres>1.15?0.:1.; }
+float leafLayer(float par,float metres,float bare){ if(par>.755&&par<.795) return 11.; if(par>.8&&par<.96) return par>.88?10.:9.; if(par>.6&&par<.75) return bare>.5?8.:7.; if(bare>.5&&par<.75&&!(par>.15&&par<.4)) return par>.4?6.:5.; return par>.75?2.:par>.4?3.:par>.15?4.:metres>1.15?0.:1.; }
 vec2 leafUV(vec2 uv,float par){ if(par>.6) return uv; vec2 k=floor(uv),f=uv-k; float h=fract(sin(dot(k,vec2(12.98,78.23)))*437.5); if(h>.5) f.x=1.-f.x; if(par<.4&&fract(h*7.)>.5) f.y=1.-f.y; return f; }
 )GLSL";
 
@@ -1059,6 +1062,7 @@ void main(){
       vec2 r2=mat2(.8,.6,-.6,.8)*p; oil=max(smoothstep(.60,.74,ns(r2*.057+.7)*.55+ns(p*.0127+.2)*.45),texture(uWear,r2/23.+.2).a*smoothstep(.55,.70,ns(p*.0091+.5)))*.7;
 #endif
     }
+    if(id==2&&par>.74&&par<.82){ float x=abs(fract(uv.x/.30)-.5)*.30; a*=1.-.50*mix(smoothstep(.065,.040,x),.34,smoothstep(.08,.20,f2.x))*smoothstep(0.,.08,.5-abs(uv.y-.5)); }      // rumble strip
     a*=1.-.80*ck; a=mix(a,vec3(.020,.020,.022),seal*.88); a*=1.-.36*oil; rough=.94-.20*oil-.14*seal;
     if(id==19&&par<.5){ float w=smoothstep(.26,.50,texture(uNoise,p*.9+.3).r*.6+ns(p*.17)*.55); w*=1.-.85*ck; a=mix(a,desat(alb,.82)*(.55+.30*q+.16*g),mix(w*.90,.72,smoothstep(.05,.3,fg))); rough=.75; }
     alb=a; if(vP.y<3.&&p.y>-7.) wet=puddle(p); film=pools(p); if(hi) N=bump(N,g*.55*close*(1.-seal)+l*.3,.0042*(1.-smoothstep(.01,.05,fg)));
@@ -1193,6 +1197,7 @@ void main(){
 #endif
 #ifdef TOWN
     if(leafy&&((vId>>30&1)!=0||abs(par-.70)<.02||abs(par-.55)<.02||abs(par-.05)<.02)&&bare<.5) alb=vec3(.060,.018,.024),hue=0.;      // the dark red maple of every other street, see redTree()
+    if(lay>10.5){ float g=smoothstep(128.,168.,uYear.x)*(1.-smoothstep(250.,292.,uYear.x)); alb=mix(vec3(.205,.160,.092),vec3(.092,.118,.040),g*(1.-.35*t.g)); if(t.g>.97) alb=mix(vec3(.190,.150,.100),vec3(.120,.082,.062),smoothstep(200.,235.,uYear.x)*(1.-smoothstep(290.,340.,uYear.x))); hue=0.; sh*=mix(.38,1.,smoothstep(0.,.65,uv.y)); }      // green for a summer only, straw the rest of the year
     if(par<.75) sh*=mix(.60,1.,smoothstep(.15,1.05,length(vN.xyz)))*mix(.66,1.,smoothstep(-.75,.45,vN.y));      // little light gets into a crown or under it
 #endif
     alb=desat(alb,.86)*mix(vec3(1.),vec3(1.22,.96,.62),hue*(1.-.6*max(uSeas.y,uSeas.z)))*sh*(.60+.62*t.b); if(uSeas.x>0.) alb=mix(alb,leafy?vec3(.60,.59,.57):vec3(.62,.66,.72),uSeas.x*(leafy?(PACK?.04:.13)*smoothstep(.45,.75,t.r)*smoothstep(-.2,.5,vN.y):.75*smoothstep(.45,.8,N.y))); N=normalize(vN.xyz+vec3(0,.25,0)+V*.6*max(1.-length(vN.xyz),0.)); wrap=.45; rough=.72; spec=.03; alb*=mix(1.,.8,uWet);
@@ -1236,7 +1241,21 @@ void main(){
   } else if(id==16){ emi=alb*(em+1.5*uGain);             // neon, lamps
   } else if(id==17){                               // car paint under clear coat. Some colours carry flakes, all carry dust near the sills and streaks where the rain ran down
     vec3 b=vB; float sat_=max(alb.r,max(alb.g,alb.b)),fl=(vId>>24&1)!=0?step(sat_,.62):0.; clear=1.; rough=max(rough,.42); alb=desat(alb,.94)*(.80+.08*ns(vP.xz*.5));
-    float dust=smoothstep(.85,.22,b.y)*(.45+.55*ns(b.xy*vec2(.7,1.3)+b.z)),run=smoothstep(.50,.95,ns(vec2(b.x*2.1+b.z*1.7,b.y*.16+.3)))*smoothstep(.55,.25,abs(N.y)); dust=max(dust,run*.30)*mix(.45,1.,smoothstep(.02,.22,lum(alb))); alb=mix(alb,vec3(.13,.115,.10),dust*.42); clear=1.-dust*.62;
+    float dust=smoothstep(.85,.22,b.y)*(.45+.55*ns(b.xy*vec2(.7,1.3)+b.z)),run=smoothstep(.50,.95,ns(vec2(b.x*2.1+b.z*1.7,b.y*.16+.3)))*smoothstep(.55,.25,abs(N.y)); dust=max(dust,run*.30)*mix(.45,1.,smoothstep(.02,.22,lum(alb)));
+#ifdef TOWN
+    dust*=.35*(1.-uSeas.w);      // the veil below has taken its place
+#endif
+    alb=mix(alb,vec3(.13,.115,.10),dust*.42); clear=1.-dust*.62;
+#ifdef TOWN
+    { vec3 nb=normalize(cross(dFdx(b),dFdy(b))+vec3(1e-12)); float px=length(fwidth(b)),side_=smoothstep(.5,.8,abs(nb.z)),back=step(b.x,-.6)*smoothstep(.45,.8,abs(nb.x)),sp=mix(texture(uNoise,b.xy*vec2(1.1,1.6)+b.z*.7).b,.5,smoothstep(.02,.12,px));
+      // A veil without spots: thick on the sills, thrown up behind each wheel and drawn out backwards by the wind, and what swirls behind the car on its tail
+      vec2 e=uv.x>50.?uv-100.:vec2(9.); vec2 plume=smoothstep(.12,.50,e)*exp(-max(e-.5,0.)*.85)*(1.-smoothstep(.12+.08*e,.55+.24*min(e,vec2(1.6)),vec2(b.y)))*side_;
+      float drawn=ns(vec2(b.x*.55+b.z*.3,(b.y+.16*b.x)*9.)),low=1.-smoothstep(.10,1.05,b.y+(ns(vec2(b.x*.9,b.z*.9+3.))-.5)*.12); low*=low;
+      float f=max(.62*low+.95*max(plume.x,plume.y)*(.72+.45*drawn),back*(.78-.42*smoothstep(.5,1.5,b.y))*(.9+.2*drawn))+.08*(1.-.75*smoothstep(.7,1.7,b.y)); f*=1.-.72*smoothstep(.5,.8,abs(nb.y)); f=clamp(f*(mix(.08,.50,par*par)+uSeas.w*(.72+.18*par))*(.90+.20*sp)*(1.-.45*uRain),0.,.90);      // brown dust, in winter dried salt
+      float pale=smoothstep(.05,.45,lum(alb)); alb=mix(alb,mix(vec3(.130,.114,.094),mix(vec3(.262,.268,.274),vec3(.158,.158,.156),pale),uSeas.w)*mix(1.,.42,uWet),f); clear*=1.-.85*f; rough=mix(rough,.9,f);
+      if(uWet>.15&&px<.007){ vec2 p=(abs(nb.y)>.5?b.xz:abs(nb.x)>.6?b.zy:b.xy)*85.; float h=0.; for(int k=0;k<2;k++){ vec2 g=floor(p),e=h22(g+float(k)*17.),d=fract(p)-.5-(e-.5)*.55; float r=.10+.24*e.x*e.y+.06*e.x; h=max(h,step(h21(g+float(k)*5.+3.),.75*uWet)*sqrt(max(1.-dot(d,d)/(r*r),0.))*r); p=p*.57+vec2(3.7,1.9); } if(hi) N=bump(N,h*smoothstep(.007,.002,px),.011); alb*=1.-.25*step(.02,h); }      // water stands on wax in beads
+    }
+#endif
     if(hi&&fl>0.){ alb*=mix(.74,1.22,pow(clamp(dot(N,V),0.,1.),1.4)); metal=.38; rough=.38; float c0=smoothstep(.0035,.0012,length(fwidth(b))); if(c0>0.) alb*=1.+c0*(1.1*step(.955,h21(floor(b.xy*620.)+floor(b.z*620.)*7.))-.05); }
     if((vId>>25&1)!=0){                      // bent: the folds again, sharp to the pixel, scuffs where something rubbed, and a little bare metal where a fold is sharp enough to crack the paint
       vec4 f=folds(b); vec3 k=max(vK-.015,0.); float bent=smoothstep(.01,.06,vN.w),dm=min(k.x+k.y+k.z,1.); if(hi) N=bump(N,crease(f,k)*bent,.8);
@@ -1249,6 +1268,13 @@ void main(){
   } else if(id==21){ float f=fract(uv.y/.09),k=smoothstep(.045,.012,f2.y); f=sqrt(max(4.*f*(1.-f),0.)); alb*=mix(.92,.52+.48*f,k); if(hi) N=bump(N,f*k,.004*(1.-smoothstep(.02,.08,fw))); metal=.35; rough=.5;
   } else if(id==23){ rough=.9; alb*=.8+.4*texture(uNoise,uv*2.).b;
   } else if(id==24){ float g=texture(uNoise,uv*9.).b; alb*=.6+.9*g; rough=.95; }
+#ifdef TOWN
+  if((vId>>30&1)!=0&&id==0&&rough>.70&&hi){ float px=length(fwidth(vB)),k=smoothstep(.0035,.0008,px); if(k>0.) N=bump(N,texture(uNoise,(vB.zx+vB.yy*vec2(.6,1.))*5.5).b*k,.0016); }      // grain of dashboards and door cards
+  if((vId>>30&1)!=0&&id==0&&rough<.32){      // lamps and black plastic with a shine. Behind red and amber glass small prisms, that seem to lie deeper as one goes by
+    clear=.8; float mx=max(alb.r,.001); if(alb.r>.02&&alb.b<mx*.45){ float px=max(fwidth(vB.z),fwidth(vB.y)); vec2 p=vec2(vB.z+vB.x*.6,vB.y)+vec2(dot(V.xz,vec2(1.,-1.)),V.y)*.018; vec2 e=abs(fract(p*vec2(84.,64.))-.5)*2.; float k=(1.-max(e.x,e.y)); alb*=mix(.66+.9*k*k,.85,smoothstep(.003,.009,px)); }
+  }
+  if((vId>>30&1)!=0&&id!=12){ float f=smoothstep(.60,.15,vB.y)*(.18+uSeas.w*.42)*(.5+.9*ns(vB.xy*vec2(1.3,2.1)+vB.z*.9))*(1.-.45*uRain); alb=mix(alb,mix(vec3(.115,.102,.085),vec3(.27,.275,.28),uSeas.w)*mix(1.,.42,uWet),min(f,.8)); rough=mix(rough,.92,f); }      // tyres, sills and rims of a car
+#endif
 #endif
 
 #if defined(P_BASE)||defined(P_WALL)||defined(P_GROUND)||defined(P_RICH)
@@ -3027,7 +3053,7 @@ struct Renderer : Targets {
     mips();
   }
   void makeLeaves() {  // R: light and shade on each leaf  G: its hue  B: how near the front it lies  A: cover. See LEAF_GLSL for the layers
-    const int N = 512, K = 11;
+    const int N = 512, K = 12;
     std::vector<vec4> px((size_t)N * N);
     std::vector<uint8_t> out;
     glGenTextures(1, &leaf);
@@ -3118,7 +3144,18 @@ struct Renderer : Targets {
           }
         for (float y = .03f; y < .93f; y += .008f)
           for (float e : {-1.f, 1.f}) one(.5f, y, PI / 2 + e * r.r(.3f, .8f), .036f, .0036f, r.r(.5f, .8f), r.f(), .8f);
-      } else if (k == 10)  // a whole spruce: ragged tiers that hang
+      } else if (k == 11)  // reeds: stalks with long leaves that hang over, and a plume on every other one. Goes on to both sides
+        for (int i = 0; i < 74; i++) {
+          const float x = r.f(), h = r.r(.52f, .80f), a = PI / 2 + r.r(-.07f, .07f), hue = r.f(), f = i / 74.f, X = x + cosf(a) * h;
+          one(x, .004f, a, h, .0036f, r.r(.45f, .7f), hue, f);
+          for (int j = 0; j < 5; j++) {
+            const float t = r.r(.10f, .92f), b = a + (r.chance(.5f) ? 1.f : -1.f) * r.r(.25f, .75f), L = r.r(.14f, .26f);
+            one(x + cosf(a) * h * t, .004f + h * t, b, std::min(L, (.97f - h * t) / std::max(.2f, sinf(b))), .0062f, sat(.35f + .5f * t + r.r(-.1f, .1f)), hue, f);
+          }
+          if (i % 5 < 3)
+            for (int j = 0; j < 16; j++) one(X + r.r(-.004f, .004f), h - .03f + j * .0072f, a + r.r(-.5f, .5f), r.r(.03f, .055f), .0042f, r.r(.5f, .9f), 1, 1);
+        }
+      else if (k == 10)  // a whole spruce: ragged tiers that hang
         for (int i = 0; i < 17; i++) {
           const float f = i / 17.f, R = .44f * powf(1 - f, .85f) + .02f;
           for (float s : {-1.f, 1.f})

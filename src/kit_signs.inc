@@ -269,6 +269,7 @@
               if (((u >> 8) + k * 7919u) % 100 > 62) continue;
               if (!along(r, rev, s, p, d) || !here(p, 12)) continue;
               const vec2 o = right(d) * (side ? -1.f : 1.f);
+              if (kerbParks(r, rev != side, rev ? L - s : s)) continue;
               put(((u >> 4) + (r.core() ? 0 : 1)) % 3 ? SG_NOPARK : SG_NOSTOP, p + o * (r.hw + .75f), o, norm(o * -.45f - d), 3);
             }
           }

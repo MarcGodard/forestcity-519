@@ -562,6 +562,7 @@ struct Kit {
 #include "kit_sports.inc"
 #include "kit_fair.inc"
 #include "kit_roadside.inc"
+#include "kit_highway.inc"
 #include "kit_dead_end.inc"
 #include "kit_play.inc"
 #include "kit_ads.inc"
