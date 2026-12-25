@@ -749,6 +749,7 @@ vec3 screenCol(int ch,vec2 u,float a,float seed){
 
 #ifdef P_BODY
 // What people wear. uv: metres round and along a sleeve, a leg or the trunk. fab: see Skin::fab. f: folds, across the tube above .5, along it below.
+float sq(float x){return x*x;}      // pow() of a negative number is undefined
 void wear(vec2 uv,int fab,float f,inout vec3 alb,inout vec3 N){
   float w=max(fwidth(uv.x),fwidth(uv.y)); if(w>.022){ alb=desat(alb,.80)*mix(1.,.93,smoothstep(.55,.9,f)); return; }      // farther off none of it can be seen
   float nr=1.-smoothstep(.0008,.004,w),md=1.-smoothstep(.009,.022,w),n1=nsl(uv*.85,2.6),n2=nsl(uv*vec2(.55,.7)+.37,2.6),n3=nr>0.?ns(uv*5.3):.5;
@@ -761,6 +762,8 @@ void wear(vec2 uv,int fab,float f,inout vec3 alb,inout vec3 N){
   if(fab>80&&fab<100){ float t=texture(uNoise,uv*vec2(9.,1.7)).b,k=fract((uv.x+uv.y*.6)*420.); alb*=.80+.26*t+.10*n3; alb=mix(alb,alb*1.35+.012,smoothstep(.45,.8,h)*.35*md); alb*=1.+.16*(k-.5)*(1.-smoothstep(.0003,.0012,w)); }      // denim: threads, pale on the crests
   else if(fab<40) alb*=1.+.07*(abs(fract(uv.x*300.)-.5)*4.-1.)*(1.-smoothstep(.0004,.0014,w));      // jersey
   else if(fab<80) alb*=1.+.12*(texture(uNoise,uv*13.).b-.5)*nr;
+  if(fab==125){ float p=abs(fract(uv.x*7.5+.5)-.5)/7.5,e=length(vec2((.5-abs(fract(uv.x*7.5+.5)-.5))/7.5,(uv.y-.30)*.45)),up=smoothstep(.085,.10,uv.y); alb*=1.-up*nr*(.42*exp(-p*p/.0000012)+.55*smoothstep(.0032,.0022,e)-.10*exp(-sq((p-.006)/.0010))*step(.4,fract(uv.y*90.))); if(hi) N=bump(N,up*nr*(1.-exp(-p*p/.0000060)),.0016); }      // a cap: six panels, holes for air
+  else if(fab==127){ float k=uv.x*118.,c=abs(fract(k)-.5)*2.,e=c*c+.35*abs(fract(uv.y*78.+.5*abs(fract(k)-.5)*2.)-.5),far=1.-smoothstep(.0014,.0040,w); alb*=1.-.42*e*far; if(hi) N=bump(N,(1.-e)*far,.0018); }      // a toque: knitted in ribs
   float s=min(uv.x,1.); alb*=1.-.38*(1.-smoothstep(.0008,.0018+w,abs(s-.0015)))*step(fab,110)*nr;                 // the seam down the side
 }
 // What a tailor adds, by Garment in characters.h (g: low four bits; the rest is its variant). uv.y: height over the hips + 1 on a trunk, 1 at the end of a sleeve or a leg. u: how far round, .25 in front, .75 behind.
@@ -837,7 +840,6 @@ void shoe(vec2 uv,int fab,inout vec3 alb,inout float rough,inout float spec,inou
     alb*=boot?.80+.24*n+.10*t*nr:.90+.12*n; float sm=max(max(SEAM(cap+.010*s*s),SEAM(back)*step(s,.6)),SEAM((s-.60)*.03)*step(-.01,x)*step(x,.10)); alb*=1.-.45*sm*nr; alb=mix(alb,boot?vec3(.16,.12,.07):alb*.45,lc*b*mix(.4,.9,nr));
     float crease=smoothstep(.5,1.,sin((x-.080)*420.+n*3.))*smoothstep(.030,.012,abs(x-.090))*smoothstep(.1,.6,s); if(hi) N=bump(N,(lc*b-sm*.5+crease*.5)*nr,.0022); rough=boot?.80:.34; spec=boot?.03:.055; }
 }
-float sq(float x){return x*x;}      // pow() of a negative number is undefined
 // A face, painted on the bare head of headMesh(). q: metres from its middle line and height above the middle of the head, the same place on every face. The bits come from faceFinish().
 void face(vec2 uv,int f1,int f2,int f3,int now,inout vec3 alb,inout float rough,inout float clear,inout vec3 N){
   // The street's own: the whole numbers in uv say who. t1: thick brows, t2: how high they sit, t3: full lips, t4: wide mouth, t5: heavy lids, t6: slant, t7: sockets
@@ -1163,8 +1165,8 @@ void main(){
   emi=vec3(0.);
   if(id==31){ float f=vC.a; int fab=(vId>>8)&255; wrap=.26; if(fab>130){ rough=.85; spec=.03; wrap=.1; shoe(uv,fab,alb,rough,spec,N); } else { wrap=.14; wear(uv,fab,f,alb,N); rough=fab>115?.66:.95; spec=fab>110?.034:.028; int g=(vId>>16)&255; if(g>0){ float w=max(max(fwidth(uv.x),fwidth(uv.y)),.0002),h; if(w<.05){ garment(uv,g,vU,w,alb,rough,h); if(hi) N=bump(N,h*(1.-smoothstep(.003,.010,w)),1.); } else if((g&15)==2||(g&15)==10) alb*=(g>>4)==1?.52:(g>>4)==5?.70:1.; } } }
   else if(id==32){                                 // hair: strands along uv.y, shining across them. Grey hair is dark and white strands side by side. From 8 on it is a lock, see hairMesh, and ends strand by strand
-    if(uv.y>7.5){ float t=uv.y-8.,s=texture(uNoise,vec2(uv.x*2.9,t*.035)).b*1.5-.25; if(s<smoothstep(.42,1.04,t)*close) discard; uv.y=t*.055; }
-    float s1=texture(uNoise,vec2(uv.x*2.3,uv.y*.055)).b,s2=ns(vec2(uv.x*1.6+uv.y*.10,uv.y*.11)); float s3=ns(vec2(uv.x*4.3+uv.y*.35,uv.y*.33)); alb*=mix(1.,(.36+.66*s1+.36*s2)*(.66+.62*s3),close); wrap=.10; { float mn=min(alb.r,min(alb.g,alb.b)),mx=max(alb.r,max(alb.g,alb.b)); alb*=mix(1.,.62+.95*smoothstep(.35,.65,s1),smoothstep(.70,.85,mn/(mx+1e-4))*smoothstep(.05,.10,mx)*close); } hairT=dFdx(vE)*dFdy(uv.x)-dFdy(vE)*dFdx(uv.x); hairT=dot(hairT,hairT)>1e-20?normalize(hairT):vec3(0.,1.,0.); hairT=normalize(hairT+N*(s1-.5)*.7); if(hi) N=bump(N,(s1+s3*1.6)*close,.0016);  rough=.6; spec=.03; }
+    bool gone_=false; if(uv.y>7.5){ float t=uv.y-8.,s=texture(uNoise,vec2(uv.x*2.9,t*.035)).b*1.5-.25; gone_=s<smoothstep(.42,1.04,t)*close; uv.y=t*.055; }
+    float s1=texture(uNoise,vec2(uv.x*2.3,uv.y*.055)).b,s2=ns(vec2(uv.x*1.6+uv.y*.10,uv.y*.11)); float s3=ns(vec2(uv.x*4.3+uv.y*.35,uv.y*.33)); alb*=mix(1.,(.36+.66*s1+.36*s2)*(.66+.62*s3),close); wrap=.10; { float mn=min(alb.r,min(alb.g,alb.b)),mx=max(alb.r,max(alb.g,alb.b)); alb*=mix(1.,.90+.42*smoothstep(.35,.65,s1),smoothstep(.70,.85,mn/(mx+1e-4))*smoothstep(.05,.10,mx)*close); } hairT=dFdx(vE)*dFdy(uv.x)-dFdy(vE)*dFdx(uv.x); hairT=dot(hairT,hairT)>1e-20?normalize(hairT):vec3(0.,1.,0.); hairT=normalize(hairT+N*(s1-.5)*.7); if(hi) N=bump(N,(s1+s3*1.6)*close,.0016);  rough=.6; spec=.03; if(gone_) discard; }
   else { int f1=(vId>>8)&255; wrap=.22; float l=smoothstep(.03,.40,alb.g); alb=desat(alb,mix(.76,.84,l))*mix(1.02,.55,l); int f3=int(vC.a*255.+.5); rough=.52; spec=.028; if((f1&1)!=0) face(uv,f1,(vId>>16)&255,f3,int(vU*255.+.5),alb,rough,clear,N); else { uv+=vE.xz*.002+vE.yy*.001; float w=max(fwidth(uv.x),fwidth(uv.y)),nr=1.-smoothstep(.001,.005,w),n=ns(uv*6.1),p=texture(uNoise,uv*23.).b; alb*=vec3(1.,.985,.975)*(.90+.14*ns(uv*.9)+.10*n); alb=mix(alb,alb*vec3(1.05,.88,.86),.55*smoothstep(.45,.75,n)); if(hi) N=bump(N,(p+n*.6)*nr,.00025); } }
 #elif defined(P_BASE)
   if(id==7){                                // metal; param = bare metal amount

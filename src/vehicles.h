@@ -4949,7 +4949,9 @@ struct CarArt {
       for (int e = 0; e < 3; e++) {
         Mesh m;
         MB b(&m);
-        drawPerson(b, onBench(c), crewLook(c * 37 + 11, DR_CIVIL), e);
+        Look l = crewLook(c * 37 + 11, DR_CIVIL);
+        l.hold = c % 3 == 2;
+        drawPerson(b, onBench(c), l, e);
         rider[e][c].upload(m);
       }
     for (int c = 0; c < STANDERS && !first; c++)
@@ -5139,6 +5141,15 @@ struct CarArt {
       (q ? b.haR : b.haL) = vec3{.20f, .095f, o * .10f};
       (q ? b.pmR : b.pmL) = {0, -.07f, 0};
       (q ? b.elbR : b.elbL) = {-.4f, -1, o * .6f};
+      if (n % 3 == 0) {  // one hand in the other
+        (q ? b.haR : b.haL) = vec3{.185f + .020f * q, .085f + .012f * q, o * .055f};
+        (q ? b.pmR : b.pmL) = {0, -.035f, -o * .055f};
+        (q ? b.elbR : b.elbL) = {-.5f, -.6f, o};
+      }
+    }
+    if (n % 3 == 2) {  // reads what is on the phone
+      b.haL = {.20f, .235f, -.03f}, b.pmL = norm(vec3{-.75f, .65f, 0}) * .072f, b.elbL = {0, -1, -.5f};
+      b.look = norm(vec3{.8f, -.62f, -.08f});
     }
     return solveBody(b);
   }

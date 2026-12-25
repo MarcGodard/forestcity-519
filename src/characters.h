@@ -440,13 +440,20 @@ static const Mesh &hairMesh(int type, bool hat, bool lo, int fringe = 0) {  // f
       for (int row = 0; row < 3; row++)
         for (int i = 0; i < 24; i++) {
           const float u = (i + r.f()) / 24, v0 = row * .24f + r.r(0, .12f), v1 = std::min(1.f, v0 + r.r(.62f, .80f)), lift = .0015f + .0022f * (2 - row) + r.r(0, .0025f), sway = r.r(-.02f, .02f), more = row ? r.r(0, .05f) : 0;
-          vec3 P[6], N[6];
-          for (int k = 0; k < 6; k++) {
-            const float t = k / 5.f;
+          vec3 P[9], N[9];
+          for (int k = 0; k < 9; k++) {
+            const float t = k / 8.f;
             const vec3 q = on(sat(u + sway * t * t), lerp(v0, v1, t));
             N[k] = norm(vec3{q.x + .035f, 0, q.z}), P[k] = q + N[k] * (lift * smooth(0, .3f, t)) - vec3{0, more * t * t, 0};
           }
-          strip(P, N, 6, r.r(.0060f, .0095f), r.r(.80f, 1.14f), r.f());
+          for (int pass = 0; pass < 2; pass++) {  // no kinks: hair is springy
+            vec3 was = P[0];
+            for (int k = 1; k < 8; k++) {
+              const vec3 now = P[k];
+              P[k] = lerp(now, (was + P[k + 1]) * .5f, .6f), was = now;
+            }
+          }
+          strip(P, N, 9, r.r(.0060f, .0095f), r.r(.80f, 1.14f), r.f());
         }
       return;
     }
@@ -475,6 +482,7 @@ static const Mesh &hairMesh(int type, bool hat, bool lo, int fringe = 0) {  // f
         if (type == 4 || type == 9 || fringe == 3) dv = lerp(-.05f, .22f, std::max(front, top)), du = s * r.r(.05f, .09f), tip = .0008f, up = .001f;  // to the back, where it is tied
         if (type == 8) dv = -.24f, du = s * .03f;
         if (curls) dv = r.r(-.12f, .06f), du = r.r(-.03f, .03f), wd = r.r(.0034f, .0052f);
+        if (hat) dv = std::min(dv, -.06f), up = .0006f, tip = .0010f;  // pressed down
         vec3 P[5], N[5];
         if (a < 2.1f) dv = std::max(dv, -v - (fringe == 1 && front > .5f ? .04f : .09f));  // it does not hang over the face
         const float v1 = v + dv, below = std::min(0.f, v1);
@@ -628,7 +636,7 @@ static const Mesh &hatMesh(int type, int q) {
             float a = (u - .5f) * 2.0f;
             vec3 p = rim(a, .040f, .010f);
             float s = sinf(a);
-            float out = .078f * v * sqrtf(std::max(0.f, 1 - s * s * .62f));
+            float out = .080f * v * powf(std::max(0.f, 1 - s * s * 1.41f), .40f);  // round at the corners
             return vec3{p.x + out, .052f + d - .030f * s * s * (.35f + v) - .012f * v * v, p.z * (1 + .04f * v)};
           },
           [=](float, float, vec3) { return slot(C_HAT2, d < 0 ? .55f : 1); });
@@ -1986,6 +1994,8 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   pal[C_HAT] = S(L.hat, M_CLOTH, .92f);
   pal[C_HAT2] = L.hatT == 6 ? S({.022f, .022f, .026f}, M_PLAIN, .28f) : S(L.hat * (L.hatT == 4 ? .4f : .75f), M_CLOTH, .9f);
   pal[C_TRIM] = L.hatT == 6 ? S(0xc9a24a, M_METAL, .3f, 0, .9f) : S(L.hat, M_CLOTH, .9f);
+  if (L.hatT == 1 || L.hatT == 2) pal[C_HAT] = S(L.hat, M_WEAR, .5f, 0, (L.hatT == 1 ? 127 : 125) / 255.f), pal[C_HAT2] = S(L.hat * .85f, M_WEAR, .5f, 0, 60 / 255.f);
+  if (L.hatT == 3 || L.hatT == 4) pal[C_HAT] = S(L.hat, M_WEAR, .5f, 0, 75 / 255.f);
   if (L.hatT == 7) pal[C_HAT] = S(L.hat, M_PLAIN, .35f);
   if (L.hatT > 8) pal[C_HAT] = S(L.hat, M_WEAR, .5f, (L.hatT == 10 ? 1 << 4 : 2 << 4) / 255.f, 60 / 255.f);  // pleats and folds: garment()
   pal[C_TIP] = S(lerp(L.hair, vec3{.62f, .48f, .30f}, .30f), M_HAIR);
@@ -2624,11 +2634,13 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
     Ground g = W.ground(p.x + F.x * .5f, p.z + F.z * .5f, p.y - .05f);
     float gy = std::max(g.y, p.y - .52f) - p.y;
     b.pelvis = p + U * .115f - F * .02f;
-    b.spine = norm(U + F * .22f);
-    b.hipR = b.shR = R_;
+    const float lean[] = {.16f, .50f, .22f, .12f, .10f};
+    b.spine = norm(U + F * lean[kind] + R_ * (.03f * sinf(seed * 1.3f)));
+    b.hipR = R_, b.shR = norm(R_ + F * (.05f * sinf(seed * 2.1f)));
     for (int q = 0; q < 2; q++) {
       float o = q ? 1.f : -1.f;
-      vec3 a = p + F * (.44f - .06f * q) + R_ * (o * .13f) + U * (gy + ANKLE);
+      const bool ahead = q == (seed >> 2 & 1);  // no two feet stand side by side
+      vec3 a = p + F * ((ahead ? .46f : .38f) + (kind == 4 ? .07f : 0)) + R_ * (o * (L.skirt || L.fem ? .085f : .10f + .05f * (kind == 1))) + U * (gy + ANKLE);
       (q ? b.anR : b.anL) = a;
       (q ? b.toeR : b.toeL) = a + norm(F + R_ * (o * .25f)) * .15f;
       (q ? b.kneeR : b.kneeL) = U + F * .4f + R_ * (o * .15f);
@@ -2673,9 +2685,22 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
     h = sh + F * (.060f + (fs > 0 ? .21f : .18f) * fs) - U * (.525f - .075f * std::max(0.f, fs) - .03f * fabsf(fs) - bg.bent - .003f * sinf(tm * 1.5f)) +
         out * (.045f + fat - .03f * std::max(0.f, fs));
     if (sit) {
-      h = b.pelvis + F * .33f + out * .11f + U * .10f;
+      const bool ahead = q == (seed >> 1 & 1);
+      h = b.pelvis + F * (ahead ? .36f : .27f) + out * (ahead ? .12f : .10f) + U * .10f;
       el = -F * .3f - U + out * .5f;
       pm = -U * .07f;
+      if (kind == 0 && !load) {  // one hand in the other, in the lap
+        h = b.pelvis + F * (.245f + .06f * L.belly + .020f * q) + out * .055f + U * (.085f + .012f * q);
+        pm = -U * .035f - out * .055f;
+        el = -F * .5f - U * .6f + out;
+      } else if (kind == 1 && !load) {  // elbows on the knees
+        h = b.pelvis + F * (.50f + .02f * q) + out * .035f + U * .07f;
+        pm = -out * .06f - U * .03f;
+        el = out - U * .8f;
+      } else if (kind == 4 && !ahead && !load) {  // a hand beside him on the bench
+        h = b.pelvis + F * .05f + out * .265f + U * .005f;
+        el = out * .4f - F;
+      }
     }
     if (pock) {  // the pouch of a hoodie, the pockets of a jacket
       const float y = L.topT == 1 ? .070f : .030f;
