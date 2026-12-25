@@ -899,12 +899,12 @@ struct Game {
     if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
     LAP("frame: edge.stream");
     edge.stream(v.eye);
+    tale::domeView(v);
     return v;
   }
   void frame(float dt, GLuint fb, int pw, int ph, float scale) {
     dt = std::min(dt, .05f);
     View v = advance(dt);
-    tale::domeView(v);
     mix();
     draw(v, dt, fb, pw, ph, scale);
   }

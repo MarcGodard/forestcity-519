@@ -159,31 +159,32 @@ static auto court = std::make_shared<Court>();
 static auto paces = std::make_shared<Paces>();
 static auto gap = std::make_shared<Gap>();
 static float frame = 1;  // how well the picture car has been in the picture
-static const vec2 LOT{-2340, 1500};  // beside the wash
-static const float LOTYAW = 0;
+static const vec2 LOT{-2363.7f, 1449.8f};  // before the door
+static const float LOTYAW = 62 * PI / 180;
+static Spot lot(float along, float out, float yaw) { return at(LOT.x + -.883f * along - .469f * out, LOT.y + .469f * along - .883f * out, yaw); }  // metres to the left as one comes out, and out
 static const vec2 PIPE{-752.6f, 1763.0f};
 
 static const Task ALL[] = {
     {NOT_YET, "reverie", "THE COURSES", "Reverie on Piccadilly Street. The kitchen says every order once.",
-     {{"JO", one<611, 1, 35, 0xe8e6e0>, kerb(-302, -1188), open(17, 20, 0x70)}},
+     {{"JO", one<611, 1, 35, 0xe8e6e0>, at(-309, -1182.5f, 66), open(17, 20, 0x70)}},
      open(17, 20, 0x70),
      {talk({{A, "You have ears? Good. Our runner went home with a cold."}, {A, "I say it once. You say it back. Table four does not wait."}}), pass(2, "Through to the pass"), play(Courses())},
      90, 2, "Kept three tables fed", "Nobody waited"},
 
     {NOT_YET, "coins", "THE JAR", "London Coin Centre on Talbot Street. Somebody has brought in a jar of old change.",
-     {{"MR. ABBOTT", one<622, 0, 75, 0x5a6a58>, kerb(-113, 226), open(9.5f, 16.5f, 0x3e)}},
+     {{"MR. ABBOTT", one<622, 0, 75, 0x5a6a58>, at(-116.4f, 222.3f, -20), open(9.5f, 16.5f, 0x3e)}},
      open(9.5f, 16.5f, 0x3e),
      {talk({{A, "Forty pounds of change. Her uncle's. Most of it buys a coffee."}, {A, "The old ones have silver in them. Don't look at them. Anybody can look. Listen."}}), pass(2, "At the counter"), play(Ring())},
      80, 1, "Sorted a jar of change", "He slides an old dime over: for your ears"},
 
     {NOT_YET, "abruzzi", "THREE PANS", "Abruzzi on King Street. It is going to be one of those evenings.",
-     {{"GINA", one<633, 1, 45, 0xe8e6e0>, kerb(-80, 176), open(17, 21, 0x7e)}},
+     {{"GINA", one<633, 1, 45, 0xe8e6e0>, at(-80.6f, 172.9f, -111), open(17, 21, 0x7e)}},
      open(17, 21, 0x7e),
      {talk({{A, "You have cooked before? No? Perfect. Then you have no bad habits."}, {A, "Three pans. Each one is done when it is done, not when you are."}}), pass(2, "Into the kitchen"), play(Stove(false))},
      110, 1, "Stood in at a kitchen", "Twelve plates, and one for you"},
 
     {NOT_YET, "taverna", "THE BOOK AT THE DOOR", "Taverna 13thirtyone on Hyde Park Road. The door is full and the room is not.",
-     {{"PAUL", one<644, 0, 40, 0x24262c>, kerb(-6412, -985), open(12, 20)}},
+     {{"PAUL", one<644, 0, 40, 0x24262c>, at(-6454.5f, -989.6f, 159), open(12, 20)}},
      open(12, 20),
      {talk({{A, "Six groups, six tables, and all of them know what they want."}, {A, "The ones who smile the most are never the ones who booked. Seat them, would you?"}}), pass(1, "At the door"), play(Seats())},
      90, 1, "Found everybody a table", "The whole room sits"},
@@ -195,23 +196,23 @@ static const Task ALL[] = {
      85, 1, "Sewed on a sole", "That one goes round the block again"},
 
     {NOT_YET, "singing", "OVER AND EASY", "The Singing Chef on Fanshawe Park Road West, at breakfast.",
-     {{"BERT", one<666, 0, 50, 0xe8e6e0>, kerb(-7084, -2972), open(8, 13, 0x7d)}},
+     {{"BERT", one<666, 0, 50, 0xe8e6e0>, at(-7108, -2947, 158), open(8, 13, 0x7d)}},
      open(8, 13, 0x7d),
      {talk({{A, "Over easy means over, and easy. Most people forget the second half."}, {A, "Sunny side up you never touch. Over hard you touch, and then you wait."}}), pass(2, "To the stove"), play(Stove(true))},
      95, 1, "Got breakfast right", "Nine tables hum along"},
 
     {NOT_YET, "balbonis", "TWO DOZEN, STILL WARM", "Balboni's Donut Shop on Hamilton Road, and an office downtown that has a meeting.",
-     {{"LORNA", one<677, 1, 40, 0xc86a7a>, kerb(2880, 362), open(8, 12)}, {"DEV", one<678, 0, 30, 0x4a5a78>, kerb(300, -128), When().hours(8, 13).if_({[](const Memory &) { return false; }})}},
+     {{"LORNA", one<677, 1, 40, 0xc86a7a>, kerb(2880, 362), open(8, 12)}, {"DEV", one<678, 0, 30, 0x4a5a78>, kerb(262, -112), When().hours(8, 13).if_({[](const Memory &) { return false; }})}},
      open(8, 11.5f),
      {talk({{A, "Two dozen, glazed ten minutes ago. If the lid touches them, it is a dozen and a mess."}, {A, "Dundas and Wellington. Brake like your grandmother is holding the coffee."}}),
       take(kerb(2885, 362), BOX, "the box", "Take the box beside Lorna"),
-      go(kerb(300, -128), "Bring the donuts to Dundas and Wellington, gently", 14).smooth("THE GLAZE", "stuck").by(400, "cold"),
+      go(kerb(262, -112), "Bring the donuts to Dundas and Wellington, gently", 14).smooth("THE GLAZE", "stuck").by(400, "cold"),
       give(B, "the box", "Give Dev the box"),
       talk({{B, "They are still warm. You have just saved a budget meeting.", !is("stuck") && !is("cold")}, {B, "Half of them live on the lid now. Those are mine, then.", is("stuck")}, {B, "Cold? No. Rested. That is what I will tell them.", is("cold") && !is("stuck")}})},
      120, 1, "Donuts in one piece", "Two dozen, one meeting"},
 
     {NOT_YET, "jills", "THE RIGHT POT", "Jill's Table on King Street. Four people know what they want to cook, and not in what.",
-     {{"HELEN", one<688, 1, 60, 0x4a6a7a>, kerb(-104, 184), open(10, 16.5f, 0x7e)}},
+     {{"HELEN", one<688, 1, 60, 0x4a6a7a>, at(-92.7f, 177.4f, -111), open(10, 16.5f, 0x7e)}},
      open(10, 16.5f, 0x7e),
      {talk({{A, "He wants to make paella in a soup pot. Help me save him from that."}, {A, "I take the till, you take the wall with the pots."}}),
       play(Quiz("THE WALL WITH THE POTS", "Somebody is making pancakes in a stockpot",
@@ -223,13 +224,13 @@ static const Task ALL[] = {
      75, 1, "Found the right pot", "Nobody burns anything tonight"},
 
     {NOT_YET, "endo", "FOUR CLAWS", "Endo Jewellers on Richmond Street. A small stone, and a hand that has had coffee.",
-     {{"RUTH", one<699, 1, 55, 0x2a2a3a>, kerb(-222, -1160), open(10, 17, TUE_SAT)}},
+     {{"RUTH", one<699, 1, 55, 0x2a2a3a>, at(-233.2f, -1166.4f, -24), open(10, 17, TUE_SAT)}},
      open(10, 17, TUE_SAT),
      {talk({{A, "Breathe out, then move. Never the other way round."}, {A, "You hold the stone over the setting. I bend the claws. If it falls, we both crawl."}}), pass(2, "At the bench"), play(Claws())},
      130, 1, "A steady hand", "It will hold for eighty years"},
 
     {NOT_YET, "baracoa", "SEVENTY PERCENT", "Baracoa on Wharncliffe Road South. A cabinet full of dry wood does not like the weather.",
-     {{"LEN", one<710, 0, 60, 0x5a4a3a>, kerb(-1002, 1345), open(10, 18)}},
+     {{"LEN", one<710, 0, 60, 0x5a4a3a>, at(-1001.3f, 1347.8f, 0), open(10, 18)}},
      open(10, 18),
      {talk({{A, "It is all cedar in there, and cedar breathes. Seventy percent. Not sixty-nine because you are bored."}, {A, "A little water, a little air. Then you wait. The waiting is the job."}}), play(Humid())},
      80, 1, "Kept an eye on the weather in a box", "The needle has gone to sleep"},
@@ -259,11 +260,11 @@ static const Task ALL[] = {
      110, 1, "Helped out in the dark", "Somebody claps"},
 
     {NOT_YET, "covergirls", "TWENTY METRES", "Cover Girls Auto Detailing on Springbank Drive. The car is done, and in the way.",
-     {{"NADIA", one<754, 1, 35, 0x2a2a30>, at(LOT.x + 4, LOT.y + 9, 200), open(9, 16, 0x7e)}},
+     {{"NADIA", one<754, 1, 35, 0x2a2a30>, lot(-6, -3, -118), open(9, 16, 0x7e)}},
      open(9, 16, 0x7e),
      {talk({{A, "Three hours of polish. You have twenty metres to ruin it."}, {A, "Between the red one and the van. He picks it up at four, and he looks."}}), with(gap, Gap{LOT, LOTYAW}, "").whole(.012f)},
      100, 1, "Parked it without a mark", "He looks, and finds nothing",
-     {{0, VK_SEDAN, at(LOT.x + 16, LOT.y + 8, 240), 0x14161c}, {1, VK_HATCH, at(LOT.x, LOT.y - 2.75f, 0), 0x9a1c1c}, {2, VK_MINIVAN, at(LOT.x, LOT.y + 2.95f, 0), 0xb8bcc2}}},
+     {{0, VK_SEDAN, lot(13, 3, 152), 0x14161c}, {1, VK_COMPACT, lot(-2.75f, 0, 62), 0x9a1c1c}, {2, VK_MINIVAN, lot(2.95f, 0, 62), 0xb8bcc2}}},
 
     {NOT_YET, "noulty", "THE SHOEBOX", "Noulty Financial on North Routledge Park. Somebody has kept all his receipts. All of them.",
      {{"GRANT", one<765, 0, 45, 0x3a4a5a>, kerb(-7050, -1935), open(9, 16, MON_FRI)}},
@@ -278,7 +279,7 @@ static const Task ALL[] = {
      80, 1, "Stood in on the court", "Your arm will write to you tomorrow"},
 
     {NOT_YET, "abtents", "FOUR ROPES", "A&B Event and Tent Rental on Hyde Park Road. A tent goes up, and the wind has seen it.",
-     {{"WES", one<776, 0, 35, 0x6a5a2a>, kerb(-7085, -2655), open(9, 16, MON_FRI)}},
+     {{"WES", one<776, 0, 35, 0x6a5a2a>, at(-7119.9f, -2659.4f, -22), open(9, 16, MON_FRI)}},
      open(9, 16, MON_FRI).dry(),
      {talk({{A, "A tent wants to be a kite. We talk it out of it."}, {A, "Pull one rope, and the two beside it go soft. That is the whole secret, and nobody believes it."}}), play(Ropes())},
      120, 1, "Put up a tent", "It stands, and it stays"},

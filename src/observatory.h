@@ -77,6 +77,12 @@ struct Dome {
       for (float k : {-1.35f, -.6f, .1f, .9f, 1.9f}) b.cyl(o + q * k, o + q * (k + .07f), .155f, .155f, 20);
       b.st = S(0x2a2c30, M_METAL, .4f), b.cyl(o - q * 1.6f, o - q * 1.35f, .04f, .06f, 14), b.cyl(o + s * .24f - q * .3f, o + s * .24f + q * .75f, .12f, .12f, 18), b.cyl(o - s * .2f - q * 1.2f, o - s * .2f - q * .5f, .03f, .035f, 10);
     }
+    if (d < 120) {  // the sun clock on the path before the door
+      const vec3 g = onLand({-2085.3f, gTown.lift(-2085.3f, -2464) + 1, -2464});
+      b.X = mAt(g, -4.4f * PI / 180), b.st = S(0xa89e8e, M_STONE, .9f, 0, .5f);
+      b.box({0, .07f, 0}, {.52f, .07f, .42f}), b.box({0, .62f, 0}, {.36f, .50f, .26f}), b.cyl({-.36f, 1.1f, 0}, {.36f, 1.1f, 0}, .2f, .2f, 16);
+      b.st = S(0x4c8a7c, M_METAL, .5f), b.cyl({0, 1.3f, 0}, {0, 1.42f, 0}, .05f, .05f, 10), b.cyl({0, 1.42f, 0}, {.05f, 1.56f, .1f}, .06f, .2f, 16), b.cyl({.05f, 1.56f, .1f}, {.09f, 1.68f, .19f}, .2f, .08f, 16);
+    }
     b.X = mat4();
   }
 };

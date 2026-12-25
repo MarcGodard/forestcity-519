@@ -15,9 +15,10 @@ sources:
 
 # Small tasks at local businesses
 
-Nothing of this is built yet: it is the plan. A task that speaks for a real
-business is **off** until that business has said yes, by a switch in its line of
-the table in the code. Off means: no person at the door, no marker, no line on
+They stand in `src/tale_locals.h`, a line of a table each, in the
+[story kit](stories.md); the small games on a panel are in `src/plays.h`. A task
+that speaks for a real business is **off** until that business has said yes: the
+first word of its line, `NOT_YET` or `YES`. Off means: no person at the door, no marker, no line on
 the page. Its shop front stays, as that of every shop on the map.
 
 Everybody who speaks is made up. No task says anything about a business that is
@@ -43,10 +44,11 @@ another day. Failing never costs money: he may try again at once.
 | Baracoa, Wharncliffe Road South | shop hours | The humidity in the cabinet is off. A little water, a little air, and it has to stay between two lines for a while | keeping a balance | it runs away twice | $80 |
 | Willie's Clippers, Richmond Street | 10 to 17 | Sits as the model for somebody who learns to cut. He must not move, whatever is said or flies past | sitting still | he moves three times | a free haircut, $40 |
 | German Canadian Club, Cove Road | May to October, 8 to 20, dry | Drags the mat over a clay court before the first players come, line beside line, nothing left out | covering ground on foot | ten minutes are over | $100 |
-| Laser Quest, Carling Street | Wed to Sat, 18 to 22 | Follow spot at a sound check: keeps the light on somebody who does not stand still | tracking | in the dark for too long | $110 |
+| Laser Quest, Carling Street | Wed to Sat, 18 to 22 | He chooses: the follow spot at a sound check, or a round of laser tag for the blue team, all of them grown up | tracking, or cover and fire | too long in the dark, or hit three times | $110 |
 | Cover Girls Auto Detailing, Springbank Drive | 9 to 16 | Moves a customer's freshly polished car from the wash to its place, between two others | parking to the hand | one scratch | $100 |
+| Fix Right Auto, Aldersbrook Road | 8 to 17 | Tries new brakes on Medway Park Drive: up to 50, then stop with the nose at a cone, three cones | braking to a point | past two cones | $110 |
 | Noulty Financial, North Routledge Park | Mon to Fri, 9 to 16 | A shoebox of receipts and four sums on paper. One line in each is wrong | finding the mistake | two sums wrong | $90 |
-| University Tennis Centre, Lambton Drive | 8 to 20 | Stands in for a partner: the machine throws, he goes left or right and swings in time | tennis | ten balls missed | $80 |
+| University Tennis Centre, Lambton Drive | 8 to 20 | Stands in for a partner under the dome: a machine throws, he runs and swings in time | timing and running | eight balls missed | $80 |
 | A&B Event and Tent Rental, Hyde Park Road | Mon to Fri, 9 to 16 | Four ropes hold a tent. One tightened loosens the next: all four between the marks, then a gust | balance of four | the tent lies down | $120 |
 
 ## Without a place
@@ -56,10 +58,9 @@ not theirs. No address of theirs is in the game.
 
 | Business | Hour | Where, what he does | Kind of play | How it fails | He gets |
 |---|---|---|---|---|---|
-| Mark's Fine Meats | 9 to 17 | A counter at a market: cuts to a weight without looking at the scale | one cut, by eye | three far off | $85 |
-| Fix Right Auto | 8 to 17 | Test drive after new brakes: at 50 km/h, then stop with the nose at the cone, three cones | braking to a point | past two cones | $110 |
-| 3 Daughter Farms | 9 to 18 | A box of frozen beef to a house in Byron before it is soft. The short way has a train | delivery, choice of the way | thawed | $130 |
-| Arnolds Family Farm | Saturday, 9 to 13 | Runs a stall at a market for a quarter of an hour: gives change, quickly | sums in the head | till out by more than $5 | $80 |
+| 3 Daughter Farms | Saturday, 8 to 13 | A stall at a farmers' market: cuts to a weight without looking at the scale | one cut, by eye | three far off | $85 |
+| Arnolds Family Farm | Saturday, 9 to 13 | Runs a stall at a farmers' market for a quarter of an hour: gives change, quickly | sums in the head | till out three times | $80 |
+| Jack Pine Meadows | 10 to 17 | Lamb and eggs from far away, and their truck wants a tow. Three doors in the city while the ice lasts, the eggs last | delivery against the clock | never: late is soft lamb, knocks are omelette | $160, karma 2 |
 | Sikorski Meats | June to September, 11 to 18 | A grill in the park with twelve sausages, hot in the middle and cool at the edge. Moves them about | busy kitchen: heat | four are black | $90 |
 | Forest City Microgreens | 7 to 12 | Fills six trays to the line. The water comes on slowly and stops late | letting go in time | three flooded | $75 |
 | Dave Heating & Cooling | November to March, 8 to 18 | A furnace that keeps going out. The reason is outside at the house: a pipe under snow | looking | does not find it | $120, karma 3 |
@@ -67,11 +68,12 @@ not theirs. No address of theirs is in the game.
 | ddd.ca | Mon to Fri, 9 to 17 | Two prints of the same plan. Five things are not the same | spot the difference | five wrong guesses | $90 |
 | FreshMeat / Pageman Productions | 19 to 23 | Drives the picture car in one take: at the camera's speed, beside the camera truck, stops on the tape | holding speed and place | fourth take | $180 |
 
-Not written, because nothing public was found on what they make or do: Brydges
-Design, Mapleview Farms, Jack Pine Meadows.
+Brydges Design has no task: nothing public was found on what it does. A second
+Balboni's stands in the plaza at Fanshawe Park Road and Wonderland Road, which
+unit is a guess.
 
-Two deliveries, Balboni's and 3 Daughter Farms, and no two alike: one is about
-the road, one about the way.
+Two deliveries, Balboni's and Jack Pine Meadows, and no two alike: one is about
+the road, one about the clock.
 
 ## Lines
 
@@ -94,22 +96,35 @@ the road, one about the way.
 | Noulty Financial, with the shoebox | "One of these numbers is a phone number. I would like to know which." |
 | University Tennis Centre, at the machine | "It never gets tired and it never says sorry. Ready?" |
 | A&B, holding a rope | "A tent wants to be a kite. We talk it out of it." |
-| Mark's Fine Meats, behind the counter | "Eyes on the meat, not on the scale. The scale is only there for the customer." |
 | Fix Right Auto, with the cones | "New brakes. The cones are old. I would like to keep both." |
-| 3 Daughter Farms, with the box | "It is a rock now. If it is a steak when you get there, you were too slow." |
+| 3 Daughter Farms, at the stall | "Eyes on the meat, not on the scale. The scale is only there for them." |
+| Jack Pine Meadows, by the road | "The lamb does not care whose fault it is." |
 | Arnolds Family Farm, at the stall | "They pay with a fifty. They always pay with a fifty." |
 | Sikorski Meats, at the grill | "The middle is for people in a hurry. We are not in a hurry." |
 | Forest City Microgreens, with the hose | "It stops when it wants to. You have to want it sooner." |
 | Dave Heating & Cooling, on the phone | "Furnace is fine. A furnace that is fine and goes out can't breathe. Go look outside." |
 | Skinner & Skinner, at the wall | "The tape is in the other car. It is always in the other car." |
 | ddd.ca, over two prints | "One is what we drew. One is what somebody changed on Friday." |
-| FreshMeat, by the camera | "It is a slow car chase. Budget reasons." |
+| FreshMeat, on the card of the task | "It is a slow car chase. Budget reasons." |
 
 ## The observatory
 
 The Hume Cronyn Memorial Observatory belongs to the university and is no
 business: its task has no switch. On a clear night he goes up, opens the slit,
 turns the dome and finds the moon, a planet and a star cluster where they really
-stand. Cloud, rain and fog close the dome. Building after the photograph on
+stand: `heavens()` says where, `src/observatory.h` does the rest. What is not up
+is replaced by a cluster or a double star that is. The four big moons of Jupiter
+follow the short formulas of Meeus, chapter 44; the faint members of a cluster
+are scattered by hand. Cloud, rain and fog close the dome. Building after the photograph on
 Wikimedia Commons (CC BY-SA 4.0): grey stone, dome of dark grey metal, not
 white, a ring to turn it, a refractor of 254 mm on a tall pier.
+
+## Testing
+
+`GRIDLOCK_LOCALS=1` beside `GRIDLOCK_SHOTS` turns all of them on, in scripted
+runs only. `tales=-1` checks their places, `talefind=NAME` tells where a door is,
+`taleplay` plays the panels as well: every small game has a `can()` that knows
+how to win it. Keys of the tasks: `reverie coins abruzzi taverna coakleys singing
+balbonis jills endo baracoa willies german laser covergirls noulty utc abtents
+fixright daughters arnolds jackpine sikorski greens daveheat skinner ddd
+freshmeat`, and `cronyn`.
