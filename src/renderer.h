@@ -2905,6 +2905,10 @@ struct Renderer {
       for (int i : {PA_MID, PA_MID2}) c[i] = lerp(c[i], c[i] * vec3{.42f, .62f, .86f}, day);
       c[PA_ZEN] = lerp(c[PA_ZEN], c[PA_ZEN] * vec3{.72f, .84f, .92f}, day);
       c[PA_GLOW] *= 1 - .5f * day;
+      // Low down the sky here is a pale blue, never cream or violet: away from the sun at any hour, on his side while he stands high.
+      const float set = smooth(-14, -5, e);
+      for (int i : {PA_HOR2, PA_MID2, PA_HAZE2}) c[i] = lerp(c[i], lerp(vec3{.84f, 1.02f, 1.34f}, vec3{.66f, 1.03f, 1.30f}, day) * (c[i].x * .25f + c[i].y * .66f + c[i].z * .09f), .9f * set);
+      for (int i : {PA_HOR, PA_HAZE}) c[i] = lerp(c[i], c[i + 1], .5f * day);
       c[PA_CLOUD] = lerp(c[PA_CLOUD], vec3{1.62f, 1.60f, 1.58f}, day);
       c[PA_CLOUD2] = lerp(c[PA_CLOUD2], vec3{.47f, .53f, .62f}, day);
     }
@@ -2948,8 +2952,9 @@ struct Renderer {
     fr.edgeK = {edge.k.x, edge.k.y, .34f / ex, edge.k.w};
     if (edge.k.x <= 0) fr.edgeK.z = 0;
     fr.envB = {byHour(OF, 9, hr), gain, std::max(grey, .6f * gEnv.cloud), (float)std::min<int>(16, (int)pud.size())};
-    fr.fog = {.00017f + .00005f * smooth(35, 8, fabsf(e)) + .0010f * rain * rain + .009f * fog * fog, 200,
-              .05f + .05f * smooth(45, 10, fabsf(e)) + .15f * rain + .3f * fog, sat(.35f * rain + fog)};
+    const float thin = gLawn ? .32f : 1;  // in clear air towers three kilometres off keep their colours
+    fr.fog = {(.00017f + .00005f * smooth(35, 8, fabsf(e))) * thin + .0010f * rain * rain + .009f * fog * fog, 200,
+              (.05f + .05f * smooth(45, 10, fabsf(e))) * thin + .15f * rain + .3f * fog, sat(.35f * rain + fog)};
     for (int i = 0; i < 16; i++) fr.pud[i] = i < (int)pud.size() ? vec4{pud[i].x, pud[i].z, pud[i].r, pud[i].sq} : vec4{};
     for (int i = 0; i < 8; i++) fr.rip[i] = rip[i];
   }
