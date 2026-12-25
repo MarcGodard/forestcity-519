@@ -342,7 +342,7 @@ struct Front {
     if (id == 15 && title) {
       int n = 0;
       for (auto &q : saves.place) n += q.has;
-      return fmt("%d of %d places", n, Saves::PLACES);
+      return !saves.news.empty() ? "See the game of the older version" : fmt("%d of %d places", n, Saves::PLACES);
     }
     if (!asked) return "";
     if (id == 5 && !title)
@@ -382,6 +382,7 @@ struct Front {
     gamesPage.open(!title, full, title || j < 0 ? "" : j == Missions::GIG ? " The trip you are on ends." : " The job you are on starts over.");
   }
   void anew() {  // a new game alone: in a place that is free, or else he says which one goes
+    saves.again();
     const int i = saves.vacant();
     if (i < 0) return openGames(true);
     play = i, fresh = true;
@@ -556,7 +557,7 @@ struct Front {
             option(4, 1);
             break;
           case 6:
-            play = saves.newest(), fresh = false;
+            saves.again(), play = saves.newest(), fresh = false;
             break;
           case 7:
             anew();
@@ -712,6 +713,7 @@ struct Front {
       case Net::SIGNIN:
         return {{"OPEN THE PAGE AGAIN", "", 2}, {"CANCEL", "", 1}};
       case Net::LOBBY:
+        if (ask == 1 && net.has) return {{"PLAY THIS ONE ONLINE", "a copy goes online", 10}, {"KEEP THE ONLINE GAME", "", 11}, {"BACK", "", 12}};
         if (ask == 1) return {{"BRING IT ALONG", "a copy goes online", 10}, {"START FRESH", "a new character", 11}, {"BACK", "", 12}};
         if (ask == 2) return {{"KEEP MY GAME", "", 12}, {"START OVER", "", 13}};
         if (ask == 3) return {{"NO, KEEP IT", "", 12}, {"YES, START OVER", "", 14}};
@@ -811,6 +813,10 @@ struct Front {
     SaveData d;
     if (net.has) Saves::parse(net.save, d);
     const std::string it = GamesPage::lines(d, net.has ? Saves::where(d) : "");
+    if (ask == 1 && net.has) {
+      const SaveData a = net.along(saves.held);
+      return "The game on this computer is further than the one in your account. Here: " + (a.title.empty() ? "" : "\"" + a.title + "\", ") + GamesPage::lines(a, Saves::where(a)) + ". Online: " + it + ". Which one do you want to play online? The games you play alone stay as they are.";
+    }
     if (ask == 1) return "Your account has no online game yet. Do you want to bring \"" + Saves::called(saves.held) + "\" along, or start fresh? The game you play alone stays as it is, whatever you choose.";
     if (ask == 2) return "Start over online? Gone would be: " + it + ". Your numbers in the list of players go back to zero. Your account, your player name and your sign-in stay, and so do the games you play alone.";
     if (ask == 3) return "Really start over? You cannot get your online game back.";

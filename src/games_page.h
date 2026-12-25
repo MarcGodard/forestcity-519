@@ -15,8 +15,10 @@ struct GamesPage {
   void open(bool playing_, bool full_, const std::string &busy_) {
     mode = LIST, at = 0, playing = playing_, full = full_, typing = bad = fresh = false, busy = busy_;
     note.clear();
-    row = saves.slot;
     if (playing) saves.flush();  // so that his own row says how it is now
+    saves.again();
+    row = saves.slot;
+    if (!full && !saves.news.empty()) say(saves.news), saves.news.clear();
     read();
     personPage.yaw = -.35f, personPage.zoom = 0;
   }
