@@ -2027,7 +2027,7 @@ struct Take {
           if (len(end - to) > 1 || w.empty() || !c.done) w = gMap.route(v.p, end, v.fwd()), to = end, k = 1, lastBit = false;
           if (c.n[2] > 0 && missions.cur == Missions::STORY && !lastBit && len(flat(end - v.p)) < 14) lastBit = true, w = {v.p, gDash.goal}, k = 1;  // off the street, onto the lot
           const float left = len(flat((lastBit ? gDash.goal : end) - v.p)), hand = c.n[1] <= 0 ? 3 : gigs.job.empty() ? 9 + len(v.v) * .5f : 5 + len(v.v) * .42f;
-          if (gigs.job.empty()) v.health = 1, v.broken = 0, v.wrecked = false;  // it goes through traffic without looking: only the time is wanted
+          if (gigs.job.empty()) v.health = v.fuel = 1, v.broken = 0, v.wrecked = false;  // it goes through traffic without looking: only the time is wanted
           if (gigs.job.empty() && i % 600 == 0) fprintf(stderr, "run t %.0f: job %d at step %d, %.0f m to go, %.1f m/s, $%ld on the shift, %s\n", t, missions.cur, missions.st, left, len(v.v), missions.shift, gDash.task.c_str());
           while (k + 1 < w.size() && len(flat(w[k] - v.p)) < hand) k++;
           if (k >= w.size()) continue;
