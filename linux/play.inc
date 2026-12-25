@@ -1884,7 +1884,7 @@ struct Take {
           for (size_t k = 0; k < gShown.size(); k++) {
             NpcS &o = gShown[k].n;
             const float v = c.n[0] * (1 - .32f * smooth(.5f, 1.05f, gShown[k].l.age)), d = v / 60;
-            o.speed = v, o.phase += d * (v > 2.1f ? TAU / strideOf(v) : 4.75f), o.p += yawDir(o.yaw) * d;
+            o.speed = v, o.phase += d * (v > 2.1f ? TAU / strideOf(v) : gaitRate(gShown[k].l)), o.p += yawDir(o.yaw) * d;
             o.p.y = ::W.ground(o.p.x, o.p.z, o.p.y + .3f).y;
             const Skel s = walkSkel(o.p, o.yaw, o.phase, v, 0, 0, false, gShown[k].l, o.id);
             for (int q = 0; q < 2; q++) {  // the lower of heel and ball, while it is on the ground

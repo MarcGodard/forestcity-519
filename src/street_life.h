@@ -761,10 +761,10 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   if (w > .01f) switch (n.hold) {
       case HD_CALL:
       case HD_BOOTH:
-        reach(fr, hd + out * .145f + F * .015f - U * .065f, w, out * .55f - U - F * .1f, out * -.075f);
+        reach(fr, hd + out * .135f + F * .015f - U * .075f, w, out * .55f - U - F * .1f, out * -.075f);
         break;
       case HD_TEXT:
-        reach(fr, ch + F * .25f - U * .05f + out * .05f, w, out * .5f - U, U * -.075f);
+        reach(fr, ch + F * .25f - U * .05f + out * .05f, w, out * .5f - U, norm(U * .65f - F * .75f) * .072f);  // the screen in his palm looks at him
         lk = lerp(lk, norm(F * .75f - U * .7f), w);
         break;
       case HD_SMOKE: {
@@ -1011,20 +1011,22 @@ static void carry(MB &b, const NpcS &n, const Look &L, const Skel &k, const Snap
             p = q;
           }
         } else {
-          b.st = S(0x9aa2ac, M_METAL, .35f, 0, .5f);
-          b.box({0, 0, 0}, {.048f, .009f, .022f});
+          const vec3 pm = norm(j[left ? J_PML : J_PMR] - h), al = norm(projPlane(h - j[left ? J_ELL : J_ELR], pm));
+          b.X = mTrans(h + al * .080f + pm * .024f) * mQuat(qbasis(al, pm));
+          b.st = S(0x1c1e24, M_PLAIN, .3f);
+          b.box({0, 0, 0}, {.073f, .0045f, .036f});
           b.X = X;
         }
         break;
       }
       case HD_TEXT: {
-        vec3 c = j[ha] + F * .05f + U * .035f, d = norm(U * .75f + F * .65f), f = norm(U * .65f - F * .75f);
+        const vec3 f = norm(j[left ? J_PML : J_PMR] - j[ha]), d = norm(projPlane(j[ha] - j[left ? J_ELL : J_ELR], f)), c = j[ha] + d * .088f + f * .024f;
         mat4 X = b.X;
         b.X = mTrans(c) * mQuat(qbasis(d, f));
-        b.st = S(0x5a6474, M_METAL, .35f, 0, .5f);
-        b.box({0, 0, 0}, {.048f, .009f, .022f});
-        b.st = S(0x8fd0f0, M_GLOW, .4f, .05f);
-        b.box({.020f, .0098f, 0}, {.018f, .001f, .015f});
+        b.st = S(0x1c1e24, M_PLAIN, .3f);
+        b.box({0, 0, 0}, {.073f, .0045f, .036f});
+        b.st = S(0xa8bcc8, M_GLOW, .4f, .03f);
+        b.box({0, .0050f, 0}, {.066f, .0006f, .032f});
         b.X = X;
         break;
       }
@@ -3168,7 +3170,7 @@ struct Life {
   // The phase that keeps the feet where they are while the body moves on.
   static void stride(Npc &n, float dt) {
     const float v = n.sp, was = floorf(n.phase / PI);
-    n.phase += v < 2.1f && (n.mode != M_FLEE || v < 2) ? v * dt * 4.75f / n.look.scale : v * dt * TAU / strideOf(v);
+    n.phase += v < 2.1f && (n.mode != M_FLEE || v < 2) ? v * dt * gaitRate(n.look) : v * dt * TAU / strideOf(v);
     if (const float now = floorf(n.phase / PI); now != was && v > .3f && Snow::lies() && len(n.p - hero.p) < 32) Snow::foot(n.p, n.yaw, (int)now & 1, n.look.scale);
     if (n.phase > 1000 * TAU) n.phase -= 1000 * TAU;
   }
@@ -3989,7 +3991,7 @@ struct Life {
   int figs = 0;
   float rIn = 60, rOut = 130, wantIn = 30, wantFar = 100;  // rIn: people live within, rOut: figures within
   vec3 spot(const WalkNet::Link &l, float s, float lat) const { return l.p + l.d * s + side(l.d) * lat; }
-  static float figPhase(int kit, float s, float scale) { return kit & (FG_JOG | FG_RUN) ? s * TAU / strideOf(kit & FG_RUN ? 4.5f : 3.1f) : s * 4.75f / scale; }
+  static float figPhase(int kit, float s, const Look &l) { return kit & (FG_JOG | FG_RUN) ? s * TAU / strideOf(kit & FG_RUN ? 4.5f : 3.1f) : s * gaitRate(l); }
   int blank() const {
     for (int i = 0; i < FAR_N; i++)
       if (fig[i].link < 0) return i;
@@ -4076,7 +4078,7 @@ struct Life {
       n.want = g.want;
       n.v = l.d * g.v;
       n.sp = g.v;
-      n.phase = figPhase(g.kit, g.s, n.look.scale);
+      n.phase = figPhase(g.kit, g.s, n.look);
       n.kit = g.kit & 15;
       n.jog = g.kit & FG_JOG;
       n.tourist = g.kit & FG_TOUR;
@@ -4432,7 +4434,7 @@ struct Life {
       k.id = o.id;
       k.kit = o.kit & 15;
       const Look &w = gWardrobe.out(o.look);
-      k.phase = figPhase(o.kit, o.s, w.scale);
+      k.phase = figPhase(o.kit, o.s, w);
       k.speed = o.kit & FG_STILL ? 0 : o.kit & FG_RUN ? 4.5f : o.kit & FG_JOG ? 3.1f : 1.4f;
       k.pet = k.p + l.d * .9f - side(l.d) * .5f;
       k.petYaw = k.yaw;
