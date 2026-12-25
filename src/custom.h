@@ -1,20 +1,16 @@
 // ============================================================================
 //  7a. CUSTOM CARS
-//     What a custom shop has done to a car, as sixty-four small numbers, a byte
-//     each: they go into the save, into recordings and to other players. Paint
+//     What a custom shop has done to a car, as a handful of small numbers, a
+//     byte each: they go into the save and into recordings. Paint
 //     and graphics are drawn by coat() in the scene shader out of these numbers
-//     and three pictures that all cars share, so a car costs no texture of its
-//     own: 27 rows of four floats while it is in the picture, 432 bytes.
-//     Rims and other parts: custom_parts.h. The shop and its page: custom_shop.h
+//     and two pictures that all cars share, so a car costs no texture of its
+//     own: 15 rows of four floats while it is in the picture, 240 bytes.
+//     Rims: custom_parts.h. The shop and its page: custom_shop.h
 // ============================================================================
 
 struct Custom {
-  enum {
-    FINISH, PAINT /* 0: the paint it came with */, TWO, TWOC, MIRROR, CALIPER, STRIPE, STRIPEC, STRIPEW, SIDE, SIDEC, FLAME, FLAMEC, FLAMEC2, FLAMEL, FLAMEO, PIN, PINC,
-    NUMBER /* 0 none, else one more than it */, NUMC, DISC, TEXT, TEXTC = TEXT + 12, FONT, WHERE, RIM, RIMS, RIMC, WALL, HEIGHT, TINT, PIPE, WING, SCOOP, RACK, GLOW, BAR,
-    PLATE, TYRE = PLATE + 8, BRAKE, SPRING, TUNE, TRIM, N = 64
-  };
-  static constexpr int LETTERS = 12, SIGNS = 8, COLOURS = 252, METALS = 248;  // the last four colours are bare metal
+  enum { FINISH, PAINT /* 0: the paint it came with */, TWO, TWOC, STRIPE, STRIPEC, STRIPEW, FLAME, FLAMEC, FLAMEC2, FLAMEL, FLAMEO, RIM, RIMS, RIMC, CALIPER, WALL, N };  // they go into saves: a new one comes last
+  static constexpr int COLOURS = 252, METALS = 248;  // the last four colours are bare metal
   uint8_t v[N] = {};
   bool operator==(const Custom &o) const { return !memcmp(v, o.v, N); }
   bool any() const {
@@ -22,39 +18,9 @@ struct Custom {
       if (q) return true;
     return false;
   }
-  // how many there are to choose from; 0: a colour, -1: a letter
-  static int most(int i) {
-    if (i >= TEXT && i < TEXTC || i >= PLATE && i < TYRE) return -1;
-    switch (i) {
-      case FINISH: return 6;
-      case TWO: return 5;
-      case STRIPE: return 6;
-      case STRIPEW: return 5;
-      case SIDE: return 7;
-      case FLAME: return 8;
-      case FLAMEL: return 3;
-      case FLAMEO: return 3;
-      case PIN: return 4;
-      case NUMBER: return 101;
-      case DISC: return 4;
-      case FONT: return 3;
-      case WHERE: return 3;
-      case RIM: return 11;
-      case RIMS: return 4;
-      case WALL: return 5;
-      case HEIGHT: return 5;
-      case TINT: return 5;
-      case PIPE: return 4;
-      case WING: return 4;
-      case SCOOP: return 3;
-      case RACK: return 3;
-      case BAR: return 2;
-      case TYRE: return 4;
-      case BRAKE: case SPRING: case TUNE: return 3;
-      case TRIM: return 3;
-      case PAINT: case TWOC: case MIRROR: case CALIPER: case STRIPEC: case SIDEC: case FLAMEC: case FLAMEC2: case PINC: case NUMC: case TEXTC: case RIMC: case GLOW: return 0;
-    }
-    return 1;
+  static int most(int i) {  // how many there are to choose from; 0: a colour
+    static const int n[N] = {6, 0, 5, 0, 6, 0, 5, 8, 0, 0, 3, 3, 11, 4, 0, 0, 3};
+    return n[i];
   }
   // 0 nothing chosen, 1 to 7 white to black, then thirty hues in eight tones each from deep to pale, and four metals
   static vec3 colour(int i) {
@@ -74,73 +40,11 @@ struct Custom {
     int b = 1;
     float d = 1e9f;
     for (int i = 1; i < METALS; i++)
-      if (const float e = len2(colour(i) - c); e < d) d = e, b = i;
+      if (const float e = len(colour(i) - c); e < d) d = e, b = i;
     return b;
   }
-  std::string word(int at, int n) const {
-    std::string s;
-    for (int i = 0; i < n && v[at + i]; i++) s += (char)v[at + i];
-    return s;
-  }
-  std::string text() const { return word(TEXT, LETTERS); }
-  std::string plate() const { return word(PLATE, SIGNS); }
-  static const char *signs() { return " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-&."; }
-  static bool sign(char c) { return c && strchr(signs(), c); }
-  void write(int at, int n, const std::string &s) {
-    memset(v + at, 0, n);
-    for (int i = 0; i < n && i < (int)s.size(); i++) v[at + i] = (uint8_t)s[i];
-  }
-  // Whatever came from a file or from somebody else: into bounds, and no word that others should not have to read.
-  void mend() {
-    for (int i = 0; i < N; i++) {
-      const int m = most(i);
-      if (m > 0) v[i] = v[i] < m ? v[i] : 0;
-      else if (!m) v[i] = v[i] < COLOURS ? v[i] : 0;
-    }
-    for (int at : {(int)TEXT, (int)PLATE}) {
-      const int n = at == TEXT ? LETTERS : SIGNS;
-      std::string s = word(at, n);
-      for (char &c : s)
-        if (!sign(c)) c = ' ';
-      while (!s.empty() && s.back() == ' ') s.pop_back();
-      while (!s.empty() && s[0] == ' ') s.erase(0, 1);
-      write(at, n, fit(s) ? s : "");
-    }
-  }
-  // Letters in figures and letters twice over do not get a word through. The lists are turned by thirteen so that nobody has to read them here.
-  static bool fit(const std::string &t) {
-    static const char *in[] = {"shpx", "fuvg", "phag", "avtt", "snttbg", "ergneq", "juber", "fyhg", "crqb", "qvyqb", "ovgpu", "wvmm", "obare", "gjng", "xvxr", "cravf", "intvan", "nahf", "pyvg", "wvunq", "nffubyr", "uvgyre", "xxx", "puvax", "jnax", "genaal", "zbyrfg",
-                                // makes and sponsors: nothing here is a real one
-                                "sreenev", "cbefpur", "gblbgn", "ubaqn", "puriebyrg", "pbeirggr", "zhfgnat", "avffna", "fhoneh", "zbovyv", "erqohyy", "tbbqlrne", "zvpuryva", "cveryyv", "ynzobetu", "grfyn", "ulhaqnv", "ibyxfjn", "zreprqrf", "pnqvyynp", "pnzneb", "gvzubegba", "zbafgrerare", "zbcne", "zvgfhovfu", "puelfyre"},
-                      *whole[] = {"nff", "nffrf", "snt", "gvg", "gvgf", "fcvp", "tbbx", "pbba", "qlxr", "ubzb", "nany", "frk", "cbea", "pbpx", "qvpx", "cvff", "cevpx", "obbo", "obbof", "encr", "encrq", "encvfg", "phz", "anmv", "anmvf", "ff", "fcrez", "ubr", "ubrf", "sbeq", "ozj", "nhqv", "wrrc", "tzp", "furyy", "rffb"};
-    static const auto turned = [](const char *s) {
-      std::string o;
-      for (; *s; s++) o += *s >= 'a' && *s <= 'z' ? (char)('A' + (*s - 'a' + 13) % 26) : *s;
-      return o;
-    };
-    const auto once = [](const std::string &s) {
-      std::string o;
-      for (char c : s)
-        if (o.empty() || o.back() != c) o += c;
-      return o;
-    };
-    std::string all;
-    std::vector<std::string> part(1);
-    for (char c : t) {
-      static const char *a = "0134578", *b = "OIEASTB";
-      if (const char *q = strchr(a, c); q && c) c = b[q - a];
-      if (c >= 'A' && c <= 'Z') all += c, part.back() += c;
-      else if (!part.back().empty()) part.push_back("");
-    }
-    const std::string o = once(all);
-    for (const char *w : in) {
-      const std::string q = turned(w);
-      if (all.find(q) != std::string::npos || (q.size() > 3 && o.find(once(q)) != std::string::npos)) return false;
-    }
-    part.push_back(all);
-    for (const char *w : whole)
-      if (const std::string q = turned(w); std::find(part.begin(), part.end(), q) != part.end()) return false;
-    return true;
+  void mend() {  // whatever came from a file: into bounds
+    for (int i = 0; i < N; i++) v[i] = v[i] < (most(i) ? most(i) : COLOURS) ? v[i] : 0;
   }
   std::string hex() const {
     int n = N;
@@ -157,8 +61,7 @@ struct Custom {
     return c;
   }
   void plain() {  // what a respray covers
-    for (int i = FINISH; i < RIM; i++)
-      if (i != CALIPER) v[i] = 0;
+    for (int i = FINISH; i < RIM; i++) v[i] = 0;
   }
 };
 
@@ -179,12 +82,10 @@ struct Kits {
 };
 static Kits gKits;
 
-// ---- pictures all cars share: three flames in each of two, and the letters. Not colours but the way to the nearest edge, so that they stay sharp close by ----
+// ---- pictures all cars share: three flames in each of two. Not colours but the way to the nearest edge, so that they stay sharp close by ----
 struct CustomArt {
   static constexpr int W = 1024, H = 512, REACH = 24;                 // pixels a value of 0 or 1 is away from the edge
-  static constexpr int GW = 40, GH = 64, COLS = 10, ROWS = 4, GR = 7;  // one letter
-  inline static vec4 art[2], font;
-  inline static float wide[3][41] = {};  // of each letter, as a share of its cell
+  inline static vec4 art[2];
   static void edt(std::vector<float> &f, int w, int h) {  // squared distances, Felzenszwalb and Huttenlocher
     const int m = std::max(w, h);
     std::vector<float> d(m), z(m + 1), q(m);
@@ -282,41 +183,5 @@ struct CustomArt {
         for (int c = 0; c < 3; c++) px[((H - 1 - i / W) * W + i % W) * 3 + c] = pack(.5f + d[k * 3 + c][i] / (2 * REACH));  // top row first
       art[k] = gAtlas.add(W, H, px.data());
     }
-    letters();
-  }
-  static void letters() {
-    static const char *face[] = {F_IMPACT, F_ROCK, F_BRUSH};
-    const int Z = 4, w = GW * COLS, h = GH * ROWS;
-    std::vector<uint8_t> px((size_t)w * h * 3, 0);
-    for (int f = 0; f < 3; f++) {
-      const int cw = GW * Z, ch = GH * Z;
-      for (int c = 1; c < 40; c++) {
-        std::vector<uint8_t> g((size_t)cw * ch, 0);
-        CGColorSpaceRef cs = CGColorSpaceCreateDeviceGray();
-        CGContextRef x = CGBitmapContextCreate(g.data(), cw, ch, 8, cw, cs, kCGImageAlphaNone);
-        CGColorSpaceRelease(cs);
-        Paint p{x, (float)cw, (float)ch};
-        const char s[2] = {Custom::signs()[c], 0};
-        p.text(s, face[f], ch * (f == 2 ? .82f : .92f), cw * .5f, ch * .5f, 0xffffff, cw * .84f);
-        CGContextRelease(x);
-        int lo = cw, hi = 0;
-        for (int j = 0; j < ch; j++)
-          for (int i = 0; i < cw; i++) {
-            uint8_t &q = g[(size_t)j * cw + i];
-            q = q > 127;
-            if (q) lo = std::min(lo, i), hi = std::max(hi, i);
-          }
-        wide[f][c] = hi > lo ? (hi - lo) / (float)cw : .3f;
-        const std::vector<float> d = signedOf(g, cw, ch);
-        for (int j = 0; j < GH; j++)
-          for (int i = 0; i < GW; i++) {
-            float a = 0;
-            for (int q = 0; q < Z * Z; q++) a += d[(size_t)(j * Z + q / Z) * cw + i * Z + q % Z];
-            px[((size_t)((c / COLS) * GH + j) * w + (c % COLS) * GW + i) * 3 + f] = pack(.5f + a / (Z * Z * Z) / (2 * GR));
-          }
-      }
-      wide[f][0] = .34f;
-    }
-    font = gAtlas.add(w, h, px.data());
   }
 };

@@ -475,7 +475,7 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
   vE=gl_Position.w>0.?vec3(dot(aI0.xyz,p),dot(aI1.xyz,p),dot(aI2.xyz,p))+(vec3(aI0.w,aI1.w,aI2.w)-uFrom):vec3(0.);
 #endif
 #if defined(COLOUR)||defined(CUTDEPTH)
-  vP=w.xyz; vUV=aUV; vId=m|int(aM.w*255.+.5)<<8|(m==17&&aTint.w>1.5?0:int(aM.z*255.+.5))<<16; if(m==22&&aTint.w>99.) vId=(vId&~0xff00)|int(clamp(max(aM.w,aTint.w-100.),0.,1.)*255.)<<8;      // film on the windows of a customized car if(m==17&&aTint.w>0.&&aTint.w<1.5&&fract(sin(dot(floor(aTint.rgb*63.),vec3(1.,7.,31.)))*43.7)>.42) vId|=1<<24; if(aDef>.5) vId|=1<<25; if(aTint.w<-.5) vId|=1<<26; 
+  vP=w.xyz; vUV=aUV; vId=m|int(aM.w*255.+.5)<<8|(m==17&&aTint.w>1.5?0:int(aM.z*255.+.5))<<16; if(m==17&&aTint.w>0.&&aTint.w<1.5&&fract(sin(dot(floor(aTint.rgb*63.),vec3(1.,7.,31.)))*43.7)>.42) vId|=1<<24; if(aDef>.5) vId|=1<<25; if(aTint.w<-.5) vId|=1<<26; 
 #ifndef P_BODY
   if(m!=12) vId|=(3-int(aC.a*3.+.5))<<27;
 #endif
@@ -591,31 +591,28 @@ vec3 ambient(vec3 n,float y){                      // sky above, glow from the s
 #if defined(P_BASE)&&!defined(P_BODY)
 // ---- the paint of a customized car, see custom.h ----
 // Everything is laid out on the undamaged body, in metres: along it by x, from the middle of the hood outwards and over the shoulder down to the sill by one
-// running number, so that a flame goes round the edge of a fender as tape does. Rows: Kits::rows() in vehicles.h.
+// running number, so that a flame goes round the edge of a fender as tape does. Rows: KitArt::rows() in custom_parts.h.
 flat in int vKit;
-vec4 kit(int i){ return texelFetch(uLDat,ivec2(i%3,480+((vKit&255)-1)*9+i/3),0); }
+vec4 kit(int i){ return texelFetch(uLDat,ivec2(i%3,480+((vKit&255)-1)*5+i/3),0); }
 vec3 art(vec4 r,vec2 q,float px){ return textureLod(uAtlas,vec3(fract(r.x)+(r.z-r.x)*q.x,mix(r.y,r.w,q.y),floor(r.x)),log2(max(px,1.))).rgb; }
-float ink(vec4 r,int c,vec2 q,int f,float px){ c-=1; vec2 g=vec2(float(c%10),float(c/10)); return art(r,(g+clamp(q,.02,.98))/vec2(10.,4.),px)[f]-.5; }      // letter c, above 0 inside; q: 0 to 1 over its cell
 float cover(float d,float f){ return clamp(d/max(f,1e-5)+.5,0.,1.); }      // d: metres inside the edge, f: size of a pixel
 void coat(vec3 b,vec3 N,vec3 V,inout vec3 alb,inout float rough,inout float metal,inout float clear){
   int zone=(vKit>>8)&15; float shade=float((vKit>>16)&255)/255.; shade*=shade; float nv=clamp(dot(N,V),0.,1.);
   vec4 k0=kit(0),k1=kit(1); vec3 c=k0.rgb; int fin=int(k0.w+.5); float bare=0.,own=1.;
-  if(zone>0){ vec4 q=kit(zone==1?21:zone==2?22:20); if(zone<4){ c=q.rgb; fin=int(q.w+.5); } }
+  if(zone>0){ vec4 q=kit(zone==1?10:11); c=q.rgb; fin=int(q.w+.5); }
   else {
     vec4 S=kit(2),X=kit(3),E=kit(4); vec3 dx=dFdx(b),dy=dFdy(b),nb=normalize(cross(dx,dy)+1e-12); vec3 f=max(abs(dx)+abs(dy),vec3(1e-5)); float px=length(f);
-    // S: height of the shoulder at the nose, the foot of the windshield, the end of the glass, and of the sill. X: where those three are; half width. E: tail, end of roof, mirrors out from, door
+    // S: height of the shoulder at the nose, the foot of the windshield, the end of the glass, and of the sill. X: where those three are; half width. E: tail, end of roof, -, -
     float belt=b.x>X.y?mix(S.y,S.x,(b.x-X.y)/(X.x-X.y)):mix(S.y,S.z,clamp((X.y-b.x)/(X.y-X.z),0.,1.)),az=abs(b.z),down=clamp((belt-.02-b.y)/(belt-S.w),0.,1.),v=.5*min(az/X.w,1.)+.5*down; bool side=abs(nb.z)>.45&&az>.5*X.w,top_=b.y>belt+.10&&b.x<X.y+.25&&b.x>E.x+.02;
-    bool mir=az>E.z&&b.y>belt-.12&&b.x<X.y+.1&&b.x>X.y-.6; vec4 mk=kit(20);
-    if(mir&&mk.w>-.5){ c=mk.rgb; fin=int(mk.w+.5); }
-    else {
+    {
       int two=int(k1.w+.5); float m=0.;
-      if(two==1) m=top_?1.:0.; else if(two==2) m=cover(b.y<belt?(b.y<mix(S.w,belt,.5)?1.:mix(S.w,belt,.5)-b.y):-1.,f.y); else if(two==3) m=side||top_?0.:step(.3,nb.y)*step(X.y-.3,b.x); else if(two==4) m=top_||(!side&&nb.y>.3)?1.:0.;
+      if(two==1) m=top_?1.:0.; else if(two==2) m=cover(mix(S.w,belt,.5)-b.y,f.y); else if(two==3) m=side||top_?0.:step(.3,nb.y)*step(X.y-.3,b.x); else if(two==4) m=top_||(!side&&nb.y>.3)?1.:0.;
       c=mix(c,k1.rgb,m);
       vec4 a=kit(7); int fl=int(a.w+.5);      // flames under stripes, as they are laid
       float behind=X.x-b.x;
       if(fl>0&&!top_){
         vec4 e=kit(8),o=kit(9); float len=e.w,u=behind/len; vec2 q=vec2(u,v); float ghost=o.w; float t=clamp(u*1.55,0.,1.);
-        if(fl<7){ vec4 r=kit(fl<4?24:25); int ch=(fl-1)%3; float tx=max(px/len*1024.,1.),d=(art(r,vec2(min(u,.998),clamp(v,.002,.998)),tx)[ch]-.5)*48./512.*1.7*mix(.8,1.,smoothstep(2.4,3.4,len)); if(u>.995) d=-.08; if(u<.004) d=.08;
+        if(fl<7){ vec4 r=kit(fl<4?12:13); int ch=(fl-1)%3; float tx=max(px/len*1024.,1.),d=(art(r,vec2(min(u,.998),clamp(v,.002,.998)),tx)[ch]-.5)*48./512.*1.7*mix(.8,1.,smoothstep(2.4,3.4,len)); if(u>.995) d=-.08; if(u<.004) d=.08;
           float ds=(art(r,vec2(min(u+.012,.998),clamp(v-.014,.002,.998)),tx*1.5)[ch]-.5)*.16; if(ghost<.5) c*=1.-.42*smoothstep(-.022,.012,ds)*step(u,.98);      // a soft shadow under it, as the airbrush puts it
           vec3 q1=mix(a.rgb,e.rgb,smoothstep(.12,.85,t)); q1=mix(q1,e.rgb*.92,smoothstep(.030,.002,d)*(.35+.45*t)); q1*=mix(1.,1.10,smoothstep(.01,.05,d));
           float cv=cover(d,px); if(ghost>.5) c=mix(c,mix(c,a.rgb,.20+.30*pow(1.-nv,1.3)),cv*(.75+.25*smoothstep(.03,.0,d))); else { c=mix(c,q1,cv); own-=.75*cv; }
@@ -624,28 +621,10 @@ void coat(vec3 b,vec3 N,vec3 V,inout vec3 alb,inout float rough,inout float meta
           float s=n2*.62+n3*.38,g1=smoothstep(.02,.24,s-w*.62+.10),l1=smoothstep(.10,0.,abs(n2-.5+(n3-.5)*.35))*smoothstep(1.25,.25,w),g2=smoothstep(.0,.20,s-w*.95+.05),l2=smoothstep(.055,0.,abs(n3-.48+(n1-.5)*.5))*smoothstep(1.,.15,w);
           c=mix(c,e.rgb*.55,max(g1*.85,l1*.55)); c=mix(c,mix(e.rgb,a.rgb,.45),max(g2*.80,l1*l1*.6)); c=mix(c,a.rgb*1.05,max(l2*.65,smoothstep(.10,.42,s-w*1.25)*.85)); own-=.6*max(g1,l1); }
       }
-      vec4 r=kit(4+1); vec4 sc=kit(6); int st=int(mod(r.w+.5,16.));
+      vec4 r=kit(5),sc=kit(6); int st=int(mod(r.w+.5,16.));
       if(st>0){ float w=sc.w,z=b.z,d=-1.,l=-1.; bool ok=!side;      // stripes from nose to tail, over whatever is painted
         if(st==1) d=w*.5-abs(az-(.055+w*.5)),l=.006-abs(az-(.055+w+.022)); else if(st==2) d=w-az,l=.007-abs(az-(w+.028)); else if(st==3) d=w*.5-abs(z+X.w*.36),l=.012-abs(z+X.w*.36-w*.5-.045); else if(st==4){ d=w*.5-abs(az-(.055+w*.5)); ok=ok&&b.x>X.y-.35&&!top_; } else { d=max(w*.55-abs(az-X.w*.62),-1.); ok=ok&&!top_&&b.x>X.y-.1; }
         float cv=ok?max(cover(d,f.z),cover(l,f.z)*smoothstep(.03,.012,px)):0.; c=mix(c,r.rgb,cv); own-=cv*.75; if(r.w>15.5) bare=max(bare,cv); }
-      vec4 g=kit(10); int sd=int(mod(g.w+.5,16.));
-      if(sd>0&&side&&b.y<belt+.02&&!mir){ float hh=belt-S.w,d=-1.,t=clamp((b.x-E.x)/(X.x-E.x),0.,1.),cv; vec2 ff=f.xy;      // t: 0 at the tail
-        if(sd==1) d=max(.055-abs(b.y-S.w-hh*.10),.006-abs(b.y-S.w-hh*.10-.085)); else if(sd==2) d=.022-abs(abs(b.y-S.w-hh*.56)-.040); else if(sd==3) d=mix(.075,.0,t*1.12)-abs(b.y-mix(belt-hh*.36,belt-hh*.24,t)); else if(sd==4){ float y=belt-hh*.20,k=smoothstep(.34,.22,t); d=max(.028-abs(b.y-y),k>0.?.055*k-abs(b.y-y-.02*k):-1.); if(t<.30) d=max(d,.040-abs((b.x-mix(E.x,X.x,.24))+(b.y-y)*.8)*.78-step(b.y,y-hh*.42)); if(t>.96) d=-1.; }
-        cv=cover(d,ff.y);
-        if(sd>4){ float s=.062,h0=b.y-(S.w+hh*(sd==5?.08:.12)); vec2 q=vec2(b.x,h0)/s; float n=sd==5?3.:7.; bool in_=q.y>0.&&q.y<n; vec2 fq=ff/s; vec2 w2=vec2(pline(q.x*.5,.25,fq.x*.5),pline(q.y*.5,.25,fq.y*.5)); float ck=w2.x*(1.-w2.y)+w2.y*(1.-w2.x); if(sd==6){ float e=h21(floor(q)+3.); ck*=step(e*.55+t*1.15,.92); } cv=in_?ck:0.; }
-        c=mix(c,g.rgb,cv); own-=cv*.75; if(g.w>15.5) bare=max(bare,cv); }
-      vec4 p=kit(11); int pn=int(mod(p.w+.5,16.));
-      if(pn>0&&!top_&&px<.05){ float d=-1.,y=belt-b.y; if(side) d=max(.0019-abs(y-.075),pn>1?.0032-abs(y-.087):-1.); if(pn==3&&!side&&b.x>X.y-.25) d=max(d,.0022-abs(az-X.w*mix(.70,.56,clamp((b.x-X.y)/(X.x-X.y),0.,1.)))); float cv=cover(d,px)*clamp(.012/px,0.,1.); c=mix(c,p.rgb,cv); if(p.w>15.5) bare=max(bare,cv); }
-      vec4 nr=kit(12),dc=kit(13),tr=kit(14),F=kit(26); float way=b.z>0.?1.:-1.;
-      if(nr.w>.5&&(side||top_)&&!mir){ bool up_=top_||b.y>belt+.02; vec2 o=up_?(nb.y>.6?vec2(b.z,b.x-mix(X.y-.45,E.y,.40)):vec2(9.)):vec2((b.x-E.w)*way,b.y-mix(S.w,belt,.54));      // on both doors, and on the roof for who looks down from behind
-        float R0=dc.w,d=R0-length(o); int n=int(nr.w+.5)-1; vec4 dk=kit(23); if(dk.w>.5){ float cv=cover(d,px); c=mix(c,dk.rgb,cv); own-=cv; if(dk.w>1.5) c=mix(c,nr.rgb,cover(.005-abs(d-.014),px)); }
-        float H=R0*1.36,W=H*.625,ig=-1.,off=n>9?.30:0.,tx=px/H*64.; vec2 q=vec2(o.x/W,o.y/H+.5); if(q.y>0.&&q.y<1.){ if(abs(q.x+off)<.5) ig=ink(F,27+(n>9?n/10:n),vec2(q.x+off+.5,q.y),0,tx); if(n>9&&abs(q.x-off)<.5) ig=max(ig,ink(F,27+n%10,vec2(q.x-off+.5,q.y),0,tx)); }
-        float cv=cover(ig*14./64.*H,px); c=mix(c,nr.rgb,cv); own-=cv; }
-      if(tr.w>.5&&!top_&&!mir){ int code=int(tr.w+.5),wh=code/4; vec4 at=kit(15); vec2 o=vec2(9.);      // at: x and height of its middle, height of the letters, length of the line
-        if(wh==0){ if(side) o=vec2((b.x-at.x)*way,b.y-at.y); } else if(wh==1){ if(!side&&nb.y>.3&&b.x>X.y) o=vec2(-b.z,at.x-b.x); } else if(!side&&nb.y<.75&&b.x<E.x+.55) o=vec2(b.z,b.y-at.y);
-        float H=at.z,W=H*.625,s=o.x+at.w*.5; if(s>0.&&s<at.w&&abs(o.y)<H*.5){ float ig=-1.,tx=px/H*64.;
-          for(int i=0;i<12;i++){ float cw=kit(16+i/4)[i%4]; if(cw<-.5) break; float ad=fract(cw)*2.*W; if(s<ad){ int ch=int(cw); if(ch>0) ig=ink(F,ch,vec2((s-ad*.5)/W+.5,o.y/H+.5),code%4-1,tx); break; } s-=ad; }
-          float cv=cover(ig*14./64.*H,px); c=mix(c,tr.rgb,cv); own-=cv; } }
     }
     own=clamp(own,0.,1.);
   }
@@ -2559,7 +2538,7 @@ struct Targets {
 };
 
 struct Renderer : Targets {
-  static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 80, KITS = 40 /* customized cars in one picture */, KITROWS = 9;
+  static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 80, KITS = 40 /* customized cars in one picture */, KITROWS = 5;
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
   bool pack = false;
   float hor[32] = {};  // how high the buildings stand round the camera, see World::horizon

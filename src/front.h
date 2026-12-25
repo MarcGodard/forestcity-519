@@ -57,7 +57,7 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON, WHEEL, BANK, GAMES, PHONE } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON, WHEEL, BANK, GAMES, PHONE, CUSTOM } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
   bool travel = false;  // to cities().at
@@ -438,6 +438,12 @@ struct Front {
     bank.open(name);
     direct = true;
   }
+  void openCustom() {  // in the bay of the custom shop
+    openPause();
+    go(CUSTOM);
+    customShop.enter();
+    direct = true;
+  }
   void openPhone() {  // out of his pocket
     openPause();
     go(PHONE);
@@ -615,6 +621,16 @@ struct Front {
       const bool out = personPage.first;
       go(HOME);
       return out ? RESUME : NOTHING;
+    }
+    if (page == CUSTOM) {
+      const long had = hero.cash;
+      const bool out = customShop.steer(in, dx, dy, ok, esc, ck, mv, press, mouse, at, wh, dt);
+      tally.cashWas += hero.cash - had;
+      if (!out) return NOTHING;
+      tick_(1.3f);
+      in.down[K_OLLIE] = false;
+      go(HOME);
+      return RESUME;
     }
     if (page == CLIPS) {
       const bool out = clipPage.steer(dx, dy, (float)(in.down[K_RIGHT] - in.down[K_LEFT]), ok, esc || (ck && at == 99), ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1, dt);
@@ -1030,6 +1046,13 @@ struct Front {
       personPage.draw(60, 136, std::min(500.f, W_ * .5f), H - 136 - 70, spot);
       ink.text(FN_BODY, 17, W_ - 40, 40, C(Ink::PAPER), personPage.note(), 1, Hud::ol(2));
       foot({{"W S", "Choose"}, {"A D", "Change"}, {"Q", "Person, clothes"}, {"MOUSE", "Turn"}, {"ESC", "Done"}});
+      return;
+    }
+    if (page == CUSTOM) {
+      ink.grad(0, H - 110, W_, 110, C(Ink::NIGHT, 0), C(Ink::NIGHT, .6f));
+      header("CUSTOM WORKS", 66, 74);
+      customShop.draw(40, 128, std::min(590.f, W_ * .5f), std::min(H - 128 - 62, 470.f), [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, id}); });
+      foot({{"W S", "Choose"}, {"A D", "Change"}, {"Q T", "Page"}, {"MOUSE", "Turn"}, {"ESC", "Leave without paying"}});
       return;
     }
     if (page == GAMES) {
@@ -1449,7 +1472,7 @@ SaveData Saves::take() const {
     d.guns |= (uint64_t)hero.has[i] << i;
     d.ammo[i] = hero.ammo[i];
   }
-  d.rides = M.owns;
+  d.rides = M.owns, d.dress = M.dress, d.dress.resize(d.rides.size());
   d.pick = (int)M.pick;
   d.bought = M.bought;
   d.outfit = shopping.outfit, d.hair = shopping.hair, d.person = shopping.me;
@@ -1543,7 +1566,7 @@ void Saves::apply(const SaveData &d) {
     if (d.list >> q.kind & 1) M.wanted.push_back(q.kind);
   if (M.gift.i >= 0 && cars.v[M.gift.i].on && cars.v[M.gift.i].gen == M.gift.gen) cars.remove(M.gift.i);
   M.gift = Missions::Slot();
-  M.owns = d.rides, M.bought_.clear();
+  M.owns = d.rides, M.dress = d.dress, M.dress.resize(M.owns.size()), M.bought_.clear();
   M.pick = d.rides.empty() ? 0 : (size_t)d.pick;
   M.garage = d.rides.empty() ? (int)VK_SPORT : d.rides[M.pick].first;
   M.garageCol = d.rides.empty() ? 0xd8201a : d.rides[M.pick].second;

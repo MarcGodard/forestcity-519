@@ -669,6 +669,7 @@ struct Places {
       if (freebie) hues = 0;
       mend(c);
       c.col = rgb(hue[hues].c);
+      if (Custom q = gKits.at(c.kit); c.kit) q.plain(), c.kit = (int16_t)gKits.of(q);  // painted over; what waits at home is as he paid for it
       c.siren = false;  // an ambulance no longer, see MEDIC
       c.p = s.p + f * -.2f;
       c.p.y = W.ground(c.p.x, c.p.z, c.p.y + .5f).y;

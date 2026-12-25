@@ -772,11 +772,12 @@ struct Debris {
     long dentAt = 0;
     vec3 col, c, v, w, h, off;
     quat q;
+    int16_t kit = 0;
     float m = 10, t = 0, rest = 0;
   };
   Bit b[DEB_N];
   Rng r{606};  // c: middle, h: half size, off: from the mesh's origin to its middle
-  void add(int mesh, vec3 origin, quat q, vec3 off, vec3 h, float m, vec3 v, vec3 w, vec3 col, int dent) {
+  void add(int mesh, vec3 origin, quat q, vec3 off, vec3 h, float m, vec3 v, vec3 w, vec3 col, int dent, int16_t kit = 0) {
     int k = -1;
     float worst = -1;
     for (int i = 0; i < DEB_N; i++) {
@@ -796,6 +797,7 @@ struct Debris {
     n.dent = dent;
     n.dentAt = gDents.puts;
     n.col = col;
+    n.kit = kit;
     n.q = q;
     n.off = off;
     n.h = h;
@@ -938,6 +940,7 @@ struct Debris {
       d.p = o.c - qrot(o.q, o.off);
       d.dent = (int16_t)o.dent;
       d.col = o.col;
+      d.kit = o.kit;
     }
   }
 };
@@ -4885,15 +4888,9 @@ inline void Garage::draw(const Snap &s, const View &vw) {
   MB cm(&crew);
   for (int e = 0; e < n; e++) {
     const int at = near[e].second;
-    const VehS &o0 = at < VEH_MAX ? s.veh_[at] : more[at - VEH_MAX];
-    const bool kitted = o0.kit > 0 && KitArt::takes(o0.kind);
-    const Custom &kit = gKits.at(kitted ? o0.kit : 0);
-    VehS raised;
-    if (const float h = kitted ? KitArt::lift(o0.kind, kit) : 0; h != 0) {  // springs: the body moves, the wheels stay on the road
-      raised = o0, raised.p += qrot(o0.q, {0, h, 0});
-      for (float &q : raised.susp) q -= h / suspTravel(o0.kind);
-    }
-    const VehS &o = raised.kind >= 0 ? raised : o0;
+    const VehS &o = at < VEH_MAX ? s.veh_[at] : more[at - VEH_MAX];
+    const bool kitted = o.kit > 0 && KitArt::takes(o.kind);
+    const Custom &kit = gKits.at(kitted ? o.kit : 0);
     const float D = near[e].first, Z = D * zoom;
     const int k = o.kind;
     const VehSpec &sp = VEH[k];
@@ -5031,7 +5028,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     }
     const GpuMesh *sign = hauler || ploughs(k, o.col) || k == VK_VAN && (ambu || (id >> 9 & 3) == 0) ? nullptr : A.livery[k][lv].n ? &A.livery[k][lv] : nullptr;
     if (k == VK_MUSCLE && (gone | o.loose) >> VP_HOOD & 1) sign = nullptr;
-    if (kitted && (k == VK_MUSCLE || k == VK_VAN || k == VK_TRUCK)) sign = nullptr;  // painted over
+    if (kitted && (k == VK_MUSCLE || k == VK_VAN)) sign = nullptr;  // painted over
     if (ambu) {
       R.inst(&A.medic[0], X, tint, row);
       if (L & VL_SIREN && strobe) R.inst(&A.medic[fl < .5f ? 1 : 2], X, {1, 1, 1, 0}, row);
@@ -5105,24 +5102,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const bool mine = rides || (sim.seat && at == s.veh);  // looking out through it: dust and stipple that suit a pane seen from the street would sit right before the eyes
     const int motor = at == s.veh ? (int)Windshields::OWN : (int)(id >> 3 & 7);
     const bool rained = l == 0 && Z < 14 && char_ <= .85f && shelled(k) && shields.any();
-    if (dressed) {
-      const auto on_ = [&](KitArt::Bolt w, int st, int host, bool glow = false) {
-        if (st && !(host >= 0 && gone >> host & 1)) R.inst(&KitArt::bolt(k, w, st), host >= 0 ? place(host) : X, glow ? vec4{1, 1, 1, 0} : tint, row);
-      };
-      const KitArt::Frame &fr = KitArt::frame(k);
-      on_(KitArt::WING, kit.v[Custom::WING], fr.deck ? VP_TRUNK : -1), on_(KitArt::SCOOP, kit.v[Custom::SCOOP], VP_HOOD), on_(KitArt::RACK, kit.v[Custom::RACK], -1), on_(KitArt::PIPES, kit.v[Custom::PIPE], kit.v[Custom::PIPE] == 3 ? -1 : VP_BUMP_R), on_(KitArt::BARS, kit.v[Custom::BAR], -1);
-      if (kit.v[Custom::BAR] && L & VL_HEAD && night > .15f) {
-        on_(KitArt::BARLIT, 1, -1, true);
-        if (D < 130) R.light(o.p + up * (sp.cy * 2 + .1f) + fwd * (fr.X.y - .5f), vec3{.90f, .95f, 1} * (night * 4.6f), 40, norm(fwd - up * .10f), .86f);
-      }
-      if (kit.v[Custom::GLOW] && (o.driver >= 0 || o.engine) && Z < 70) {
-        const vec3 g = Custom::colour(kit.v[Custom::GLOW]);
-        const vec3 q = vec3{g.x * g.x, g.y * g.y, g.z * g.z} * lerp(.25f, 1.7f, night);
-        for (float x : {.62f, -.62f}) R.light(o0.p + up * .16f + fwd * (sp.half.x * x), q, 2.6f, up * -1.f, .05f);
-      }
-    }
-    const bool filmed = dressed && l == 0 && kit.v[Custom::TINT];
-    if (!apart && !((gone | o.loose) & PANES && l == 0) && !filmed) {
+    if (!apart && !((gone | o.loose) & PANES && l == 0)) {
       if (g.glass.n && !mine) R.inst(&g.glass, X, {1, 1, 1, 0}, row);
       if (g.glass.n && rained) shields.list.push_back({&g.glass, X, row, motor, mine, &A.shield[k]});
     } else {
@@ -5139,7 +5119,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
             for (int e : {0, 1}) R.inst(&pn, fold(host, e, w), {1, 1, 1, 0}, row);
           continue;
         }
-        if ((l || !out) && !mine) R.inst(&pn, Y, {1, 1, 1, filmed ? 100 + KitArt::film(kit, i) : 0.f}, row);
+        if ((l || !out) && !mine) R.inst(&pn, Y, {1, 1, 1, 0}, row);
         if (!out && rained) shields.list.push_back({&pn, Y, row, motor, mine, &A.shield[k]});
         if (l == 0 && (out || o.loose >> bit & 1)) R.inst(out ? &A.shard[k][i] : &A.crack[k][i], Y, {1, 1, 1, 0}, row);
       }
@@ -5190,7 +5170,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         R.inst(&A.wheel[k][ws][1], X * mTrans(h + vec3{0, 0, (i & 1 ? -1.f : 1.f) * (sp.wheelW + .03f)}) * mQuat(qaxis({0, 0, 1}, -o.spinR)));  // twin tyres
       if (o.loose >> (VP_WHEEL_FL + i) & 1) camber += .10f * sinf(i < 2 ? o.spinF : o.spinR) + (i & 1 ? .14f : -.14f);
       const int wl = Z > 20 ? 1 : spd > 13 ? 2 : 0;
-      const KitArt::Wheel *own = dressed && kit.v[Custom::RIM] && !(k == VK_TRUCK) ? &KitArt::wheel(k, kit) : nullptr;
+      const KitArt::Wheel *own = dressed && kit.v[Custom::RIM] ? &KitArt::wheel(k, kit) : nullptr;
       if (own && Z < 20) R.inst(&own->cal, X * mTrans(h) * mQuat(qmul(qaxis({0, 1, 0}, toe), qmul(qaxis({1, 0, 0}, camber), i & 1 ? quat() : qaxis({0, 1, 0}, PI)))), tint);
       R.inst(own ? &own->lod[wl] : &A.wheel[k][ws][wl],
              X * mTrans(h) *
@@ -5224,7 +5204,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         if (!q && k != VK_BUS && (id >> 20 & 15) == 0) continue;
         mat4 P = f.plate[q];
         if (dn) P = mTrans(latticeAt(sp, dn, {P.m[12], P.m[13], P.m[14]})) * P;
-        R.inst(dressed && kit.v[Custom::PLATE] ? &KitArt::plate(kit.plate()) : &A.plate[k == VK_CAB ? 14 + (id & 1) : id % 14], (on_ >= 0 && o.loose >> on_ & 1 ? X * hg.pose(o, on_) : X) * P);
+        R.inst(&A.plate[k == VK_CAB ? 14 + (id & 1) : id % 14], (on_ >= 0 && o.loose >> on_ & 1 ? X * hg.pose(o, on_) : X) * P);
       }
     // people: posed and steering close by, frozen stand-ins farther off, fares and passengers in the back
     if (Z > 40) continue;
