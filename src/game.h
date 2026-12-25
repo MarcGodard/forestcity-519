@@ -181,7 +181,7 @@ struct Game {
     for (bool &q : R.tqOn) q = false;
     R.gpuMs = 0;
     R.calm = 0;
-    R.scale = 1;
+    R.sharpness(1);
     R.lite = false;  // as if nothing had happened
   }
   // A number that is none spreads to everything it touches. A car or a passer-by who has caught one is gone; the player is put back where he was well a moment

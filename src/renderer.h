@@ -1244,7 +1244,8 @@ in vec2 q; out vec4 o; uniform sampler2D uTex; void main(){ vec2 e=1./vec2(textu
 )GLSL";
 static const char *FS_POST = R"GLSL(
 in vec2 q; out vec4 o; uniform sampler2D uTex,uBloom,uAO,uZ,uMeter; uniform sampler2DMS uDepth; uniform vec3 uSunS; uniform vec3 uBal; uniform float uVhs,uDof,uFocus,uFade,uSat,uNear,uFar;
-float lin(vec2 u){ ivec2 sz=textureSize(uDepth); float z=texelFetch(uDepth,clamp(ivec2(u*vec2(sz)),ivec2(0),sz-1),0).r*2.-1.; return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear)); }
+uniform vec2 uInner;
+float lin(vec2 u){ ivec2 sz=ivec2(uInner); float z=texelFetch(uDepth,clamp(ivec2(u*vec2(sz)),ivec2(0),sz-1),0).r*2.-1.; return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear)); }
 vec3 scene(vec2 u){ vec3 c=textureLod(uTex,u,0.).rgb; return c*mix(1.,texture(uAO,u).r,.90-.55*smoothstep(.35,1.4,lum(c)*uExp)); }        // occlusion mostly dims ambient light
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
 void main(){ vec2 u=q; float t=uTime;
@@ -2158,7 +2159,14 @@ struct FrameU {
   vec4 seas, edge, edgeK, hor[8], ice;
 };  // the shaders' Frame block, std140
 
-struct Renderer {
+// Everything as large as the picture but the samples, which are two thirds of it, see Renderer::samples. Made one piece a picture while the last set is still in use, see Renderer::prepare.
+struct Targets {
+  int W = 0, H = 0, made = 0;
+  static const int BL = 5;
+  Target hdr, refl, zT, ssrT, aoT, aoB, airT, bloom[BL];
+};
+
+struct Renderer : Targets {
   static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 80;
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
   bool pack = false;
@@ -2176,9 +2184,6 @@ struct Renderer {
   int statVer = 0;
   GLuint noise = 0, wear = 0, wave = 0, atlas = 0, font = 0, words = 0, emptyVao = 0, ubo = 0, ivb = 0, defTex = 0, leaf = 0, lDat = 0, lIdx = 0, smTex = 0,
          smFb[CASC] = {}, keepTex = 0, keepFb[2] = {}, roofTex = 0, roofFb = 0;
-  int W = 0, H = 0;
-  GLuint msFb = 0, msCol = 0, msDep = 0;
-  static const int BL = 5;
   struct Rear {
     bool on = false;
     vec3 eye, at, up;
@@ -2244,7 +2249,8 @@ struct Renderer {
     }
   }
   Prog rearP;
-  Target hdr, refl, zT, ssrT, aoT, aoB, airT, eyeT, bloom[BL];
+  Target eyeT;
+  Targets next, gone;  // the set for the sharpness to come, and the one it has replaced
   vec3 lastEye{1e9f, 0, 0};
   float lastHour = -9, lastT = 0;
   GLuint partVao = 0, partVb = 0, uiVao = 0, uiVb = 0;
@@ -2789,16 +2795,15 @@ struct Renderer {
     }
     t = Target();
   }
-  void resize(int w, int h) {
-    if (w == W && h == H) return;
-    LAP("Renderer::resize (every target anew)");
-    W = w;
-    H = h;
-    if (msFb) {
-      glDeleteFramebuffers(1, &msFb);
-      glDeleteTextures(1, &msCol);
-      glDeleteTextures(1, &msDep);
-    }
+  // Four samples a point, 200 MB on a wide screen: made once, large enough for full sharpness, and only a corner of them is used when the picture is softer. Passes
+  // that read them go by the pixel and never ask how large they are.
+  GLuint msFb = 0, msCol = 0, msDep = 0;
+  int msW = 0, msH = 0;
+  void samples(int w, int h) {
+    if (msFb && msW >= w && msH >= h && (float)msW * msH < 1.3f * w * h) return;
+    LAP("Renderer::samples");
+    if (msFb) glDeleteFramebuffers(1, &msFb), glDeleteTextures(1, &msCol), glDeleteTextures(1, &msDep);
+    msW = w, msH = h;
     glGenFramebuffers(1, &msFb);
     glBindFramebuffer(GL_FRAMEBUFFER, msFb);
     glGenTextures(1, &msCol);
@@ -2808,30 +2813,85 @@ struct Renderer {
     glGenTextures(1, &msDep);
     glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, msDep);
     glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, 4, GL_DEPTH_COMPONENT32F, w, h, GL_TRUE);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE, msDep,
-                           0);  // a texture, so the post passes can read depth without a resolve
-    for (Target *t : {&hdr, &refl, &zT, &ssrT, &aoT, &aoB, &airT}) freeTarget(*t);
-    for (auto &b : bloom) freeTarget(b);
-    int hw = std::max(1, w / 2), hh = std::max(1, h / 2);
-    hdr = makeTarget(w, h, GL_RGBA16F, false);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 5);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glGenerateMipmap(GL_TEXTURE_2D);
-    airT = makeTarget(std::max(1, w / 2), std::max(1, h / 2), GL_R11F_G11F_B10F, false);
-    if (!eyeT.fb) eyeT = makeTarget(1, 1, GL_RGBA16F, false), lastHour = -9;
-    refl = makeTarget(hw, hh, GL_RGBA16F, true);
-    zT = makeTarget(hw, hh, GL_R32F, false);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    ssrT = makeTarget(hw, hh, GL_RGBA16F, false);
-    aoT = makeTarget(hw, hh, GL_RG16F, false);
-    aoB = makeTarget(hw, hh, GL_RG8, false);
-    int bw = w / 2, bh = h / 2;
-    for (auto &b : bloom) {
-      bw = std::max(1, bw / 2);
-      bh = std::max(1, bh / 2);
-      b = makeTarget(bw, bh, GL_R11F_G11F_B10F, false);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE, msDep, 0);  // a texture, so the post passes can read depth without a resolve
+  }
+  static constexpr int PIECES = 7;
+  // Makes piece t.made. Each is cleared at once: the driver finds the memory only when something is drawn into it.
+  static void piece(Targets &t) {
+    const int w = t.W, h = t.H, hw = std::max(1, w / 2), hh = std::max(1, h / 2);
+    glColorMask(1, 1, 1, 1), glDepthMask(GL_TRUE), glDisable(GL_SCISSOR_TEST);
+    switch (t.made++) {
+      case 0:
+        t.hdr = makeTarget(w, h, GL_RGBA16F, false);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 5);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glGenerateMipmap(GL_TEXTURE_2D);
+        break;
+      case 1: t.airT = makeTarget(hw, hh, GL_R11F_G11F_B10F, false); break;
+      case 2: t.refl = makeTarget(hw, hh, GL_RGBA16F, true); break;
+      case 3:
+        t.zT = makeTarget(hw, hh, GL_R32F, false);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        break;
+      case 4: t.ssrT = makeTarget(hw, hh, GL_RGBA16F, false); break;
+      case 5:
+        t.aoT = makeTarget(hw, hh, GL_RG16F, false);
+        t.aoB = makeTarget(hw, hh, GL_RG8, false);
+        break;
+      case 6: {
+        int bw = w / 2, bh = h / 2;
+        for (auto &b : t.bloom) {
+          bw = std::max(1, bw / 2);
+          bh = std::max(1, bh / 2);
+          b = makeTarget(bw, bh, GL_R11F_G11F_B10F, false);
+        }
+      }
     }
+    glClearColor(0, 0, 0, 0), glClear(GL_COLOR_BUFFER_BIT);
+  }
+  static void wipe(Targets &t) {
+    for (Target *q : {&t.hdr, &t.refl, &t.zT, &t.ssrT, &t.aoT, &t.aoB, &t.airT}) freeTarget(*q);
+    for (auto &b : t.bloom) freeTarget(b);
+    t = Targets();
+  }
+  float aim = 1;  // the sharpness that is being made ready
+  void sharpness(float s) { scale = aim = s; }
+  // Asked for before every picture. New targets all at once held the game up for 5 to 20 ms whenever the sharpness took a step.
+  void prepare(int w, int h) {
+    if (gone.W) {
+      LAP("Renderer::prepare (giving the old targets back)");
+      wipe(gone);
+    }
+    if (aim == scale) return;
+    LAP("Renderer::prepare (targets for another sharpness)");
+    const int a = std::max(64, (int)(w / scale * aim)), b = std::max(64, (int)(h / scale * aim));
+    if (abs(a - next.W) > 2 || abs(b - next.H) > 2) wipe(next), next.W = a, next.H = b;
+    if (next.made < PIECES) return piece(next);
+    gpuMs *= aim * aim / (scale * scale);
+    scale = aim;
+    calm = 0;
+  }
+  void resize(int w, int h) {
+    if (!eyeT.fb) eyeT = makeTarget(1, 1, GL_RGBA16F, false), lastHour = -9;
+    const auto fits = [&](const Targets &t) { return t.made == PIECES && abs(t.W - w) < 4 && abs(t.H - h) < 4; };
+    if (!fits(*this)) {
+      LAP("Renderer::resize");
+      Targets &now = *this;
+      if (gone.W) wipe(gone);
+      if (fits(next)) {
+        gone = now, now = next, next = Targets();
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, gone.hdr.fb), glBindFramebuffer(GL_DRAW_FRAMEBUFFER, hdr.fb);
+        glBlitFramebuffer(0, 0, gone.W, gone.H, 0, 0, W, H, GL_COLOR_BUFFER_BIT, GL_LINEAR);  // drops on glass look into the picture before
+        glBindTexture(GL_TEXTURE_2D, hdr.tex), glGenerateMipmap(GL_TEXTURE_2D);
+      } else {  // another window
+        wipe(now), wipe(next);
+        W = w, H = h;
+        while (made < PIECES) piece(now);
+      }
+    }
+    samples((int)ceilf(w / scale) + 2, (int)ceilf(h / scale) + 2);
+    prepare(w, h);
   }
   static void tex(int u, GLenum t, GLuint id) {
     glActiveTexture(GL_TEXTURE0 + u);
@@ -3254,6 +3314,7 @@ struct Renderer {
   bool lite =
       false;  // the last resort for slow graphics: coarser meshes sooner, no mirrored scene, no beams of light, no reflections of the screen on dry ground
   void pace() {
+    if (aim != scale) return;
     if (dozing) calm = 0;
     if (++calm < 12) return;
     float s = scale;
@@ -3272,11 +3333,7 @@ struct Renderer {
         calm = 0;
       }
     }
-    if (s != scale) {
-      gpuMs *= s * s / (scale * scale);
-      scale = s;
-      calm = 0;
-    }
+    aim = s;
   }
 
   // What each step of the picture costs the card, for "pace" in linux/play.inc.
@@ -3785,6 +3842,7 @@ struct Renderer {
     post.f("uSat", v.sat);
     post.f("uNear", nearZ);
     post.f("uFar", farZ);
+    post.v2("uInner", (float)W, (float)H);
     tri();
     glDisable(GL_DEPTH_CLAMP);
     if (back && rear.over) {
