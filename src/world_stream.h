@@ -1013,6 +1013,7 @@ struct World {
     if (gTown.on) Kit::paintSigns();
     paintBikes();
     paintPlaces();
+    CustomArt::init();
     gAtlas.finish();
     show(.56f);
     cell.resize(GX * GZ);
