@@ -4713,6 +4713,10 @@ struct Traffic {
   friend struct ::Rounds;
   friend struct ::Buses;
   friend struct ::Take;  // linux/play.inc counts who goes in plain sight
+  static bool over(vec3 p, vec3 d) {  // a bus there would stand on him: beside it he may wait
+    const vec3 e = flat(hero.p - p);
+    return fabsf(dot(e, d)) < VEH[VK_BUS].half.x + 1.5f && fabsf(e.x * d.z - e.z * d.x) < VEH[VK_BUS].half.z + .4f;
+  }
   static bool seen(vec3 p, float reach = INF);
   static uint8_t b8(float x) { return (uint8_t)clampf(x * 255 + .5f, 0, 255); }
 };

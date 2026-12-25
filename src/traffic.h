@@ -916,7 +916,7 @@ inline bool Traffic::put(int id, float s, bool open, int haul, int bus) {
   eval(id, s - sp.axF, p, d);
   const vec3 rt{-d.z, 0, d.x};
   const float D = len(flat(p - hero.p));
-  if (D < (open ? 13.f : 30.f)) return false;
+  if (open && bus >= 0 && hero.veh < 0 ? over(p, d) : D < (open ? 13.f : 30.f)) return false;
   vec3 p2, d2;
   if (rig) eval(id, s - sp.axF - TOW + 2.85f, p2, d2);
   auto hits = [&](vec3 q, float hx, float hz) {
