@@ -5080,9 +5080,14 @@ struct Garage {
     if (kind == VK_POLICE || kind == VK_BUS) return rgb(0xeef0f2);
     if (kind == VK_LIMO) return rgb(0x0c0d10);
     if (noCabin(kind)) return {1, 1, 1};
+    if (gTown.on && (kind == VK_SPORT || kind == VK_MUSCLE)) {
+      static const unsigned quiet[] = {0x121317, 0x121317, 0x4b4f54, 0xe6e7e6, 0x8a1519, 0x1b2a4c, 0xa9aeb2, 0xe0a81c};
+      return rgb(quiet[r.i(8)]);
+    }
     if (kind == VK_SPORT || kind == VK_MUSCLE || VEH[kind].cls != VC_CAR) return rgb(hot[r.i(7)]);
-    if (gTown.on) {  // what Ontario buys, in hundredths: white, black, greys, silver, blues, reds, and one odd one in twenty-five
-      static const struct { int upto; unsigned c; } shade[] = {{18, 0xe6e7e6}, {26, 0xd8d6cc}, {46, 0x121317}, {57, 0x4b4f54}, {66, 0x2f3337}, {80, 0xa9aeb2}, {85, 0x1b2a4c}, {88, 0x33557e}, {93, 0x7a1f24}, {96, 0x9c1c1e}, {97, 0x23402f}, {98, 0x8a7a5a}, {99, 0x5a3a28}, {100, 0x2a5a6a}};
+    if (gTown.on) {  // hundredths: white, black, greys, silver, blues, reds, and one odd one in twenty-five. BASF, North America 2024: 29, 20, 20, 11, 9, 7, 4; cars of ten years ago had more silver, less white
+      if (kind == VK_VAN && r.chance(.45f)) return rgb(0xe6e7e6);  // those who work
+      static const struct { int upto; unsigned c; } shade[] = {{18, 0xe6e7e6}, {27, 0xdcdddb}, {47, 0x121317}, {57, 0x4b4f54}, {66, 0x2f3337}, {79, 0xa9aeb2}, {85, 0x1b2a4c}, {88, 0x213d66}, {93, 0x7a1f24}, {96, 0x9c1c1e}, {97, 0x23402f}, {98, 0x8a7a5a}, {99, 0x5a3a28}, {100, 0x1f3638}};
       const int k = r.i(100);
       for (auto &q : shade)
         if (k < q.upto) return rgb(q.c);
