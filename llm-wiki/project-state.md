@@ -345,3 +345,15 @@ every trip with the schedule. Outside the dates of the schedule a day runs like 
 - One pole for all ways of a stop that halt within 22 m, a second one with the same number where others halt (`poles()` in map.h, `poleOf()`).
 - E and T at a stop come after doors, shops and the phone: `Keys::STOP`. On board they are his ride's.
 - Tests: `busride`, `bustake`, `busends`, `busrest`, `buscheck`, `busclock`, `busnext`, `busmap`, `buswatch` lines, see `linux/buses.inc`.
+
+Decided by the owner on 2026-12-25:
+- 0.3 waits for nothing else: buses, trucks, weather, look, speed (sunset too), traffic, speedway with the wide map, friends (numbers, texts, map of contacts), skateboard away.
+  He plays a test copy first. Old saves need not load and 0.2 need not work beside it: nobody plays yet.
+- Realism may cost frame rate: 72 a second for 95 % of pictures on a GTX 1080 at 1080p is the floor. Not before 90 is lost for something one sees.
+- For the version after 0.3, each on a branch of its own: `stories` with `tale-shift`, `tale-water`, `tale-oak`, `tale-oval`; `trades` (trailers, plough, tow, garbage, then repossession);
+  `sports`; `explore` (gear page, load of 4 or 10 with a backpack, weapons count, 40 cards, trains, fair); `locals` (shops; each task off until its business agreed; observatory);
+  `custom` (paint, stripes, flames, wheels at a shop); `real-downtown`, `real-houses`, `real-street`, `motors`, `real-sound`, `real-sky` (stars, moon and planets as over London at that minute).
+- Tracks in snow and ice fade. Passing cars may play a real station loud enough to look for it on the dial; no broadcast music in clips.
+- Map online: contacts see each other with name at once, one switch hides from all, strangers have no dot. Texts 30 days, reported ones 90, read only for reports, suspected abuse and upkeep.
+- Later: human bodies and faces. After four rounds of formulas in `src/characters.h` they still read as dolls close by, and that is all right for now. Next step then: a prototype on a base
+  mesh with a free licence (MakeHuman and the like, check each licence), twelve people beside the present ones, before anything is changed.
