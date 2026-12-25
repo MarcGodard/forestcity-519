@@ -129,7 +129,7 @@
 //   wagon=m,x,v  m metres to the right of the nearest car of a train, x along it, running at v m/s    rail=1  how he rides, twice a second (give a span)
 //   feel=1  speed, breath, health, ice, the nearest car and what else gear changes, twice a second (give a span)
 //   spans=1  what hangs low over the tracks, by line and metre
-//   part=k,on  a part of parts.h on or off, by its place there
+//   newest=k,on  a part of parts.h on or off, by its place there
 //   swim=1  into the nearest water
 //   ace=1  plays the games of the fair well (give a span)
 //   arm=k  he finds a bat (3), pistol (4), submachine gun (5), see PickKind
@@ -979,7 +979,7 @@ struct Take {
       }
     } else if (c.what == "arm") {
       places.take((int)n[0]);
-    } else if (c.what == "part") {
+    } else if (c.what == "newest") {
       bool *const P[] = {&Parts::limit, &Parts::wares, &Parts::cards, &Parts::fair, &Parts::coach, &Parts::freight};
       if (n[0] >= 0 && n[0] < 6) *P[(int)n[0]] = n[1] > 0;
     } else if (c.what == "swim") {  // to the nearest water wide enough

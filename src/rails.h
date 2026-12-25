@@ -147,7 +147,6 @@ struct Rails {
     if (len(vec2{hero.p.x - ST_X, hero.p.z - ST_Z}) > 45 || missions.cur >= 0 || missions.talking() || places.busy() || gigs.phone() || gDash.owned() || Keys::spoken(Keys::RANKS)) return;
     float off = 99;
     for (size_t w = 0; w < trains.line.size(); w++) off = std::min(off, trains.nearD[w]);
-    if (off > PLATFORM) return;
     if (!gEnv.calm && fabs(gEnv.lag) > .01) {  // trains that got ahead while he rode a bus go by the clock on the wall again, as long as none is to be seen
       bool any = false;
       for (int i = 0; i < trains.runs; i++) any |= trains.close[i];
@@ -158,6 +157,10 @@ struct Rails {
     if (!e) return;
     const float w = fmodf(e->at - h + 48, 24.f);
     if (w > 23.5f) return;  // it is coming in
+    if (off > PLATFORM) {
+      if (gDash.tipT <= .4f) gDash.hint(fmt("London station. Next train: the %s to %s. Wait for it beside the tracks", Env::clock(e->off).c_str(), e->to), .4f);
+      return;
+    }
     gDash.own(fmt("E: wait for the %s to %s", Env::clock(e->off).c_str(), e->to));
     if (!gKeys.act.hit) return;  // only looks: to ask would claim the key
     gKeys.act = false;
