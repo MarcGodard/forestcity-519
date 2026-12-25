@@ -2283,6 +2283,7 @@ struct Life {
     }
     int l = n.link >= 0 && len(at(n.link).p + at(n.link).d * clampf(dot(n.p - at(n.link).p, at(n.link).d), 0, at(n.link).len) - n.p) < 6 ? n.link
                                                                                                                                          : net.find(n.p, 34);
+    if (l < 0 && gTown.on) l = net.find(n.p, 150);  // out of a car in the middle of a wide crossing: there he would stand in the way for good
     if (l < 0) {
       n.mode = M_STAND;
       n.home = n.goal = n.p;
