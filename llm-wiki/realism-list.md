@@ -36,7 +36,9 @@ the list when it is done. The photographs are for looking only and not in the re
 8 asphalt near the eye, 10 leaves without a mirror, 11 haze, 12 clouds of each day,
 14 fronts nobody described, 17 hydro poles and wires,
 15 lawns, 16 farmland through the year, 18 night down town, 19 shadow under cars,
-28 winter twigs. The numbers of the others stay.
+28 winter twigs, light under trees and between houses (`skyOver()` in `src/renderer.h`), snow banks (`Bank` in
+`src/kit_shops.inc`), kerbs, slabs and wear of streets, collection day (`Kit::townCollection()`).
+The numbers of the others stay.
 
 ## First ten
 
@@ -59,6 +61,9 @@ the list when it is done. The photographs are for looking only and not in the re
    5 dB quieter than a street (real: louder).
 29. Hard braking for nothing, 12 to 18 times in 70 s; see the branch `jams` first.
 30. Two of five stops on a wet road took 47 and 52 m in place of 34. Cause unknown.
+31. Dundas after sunset is about twice as bright as its photograph.
+32. A worn lane still ends in a faint rectangle at some junctions.
+33. Glass and paint mirror a picture of the sky and blocks, not the houses across the street.
 
 ## Right as it is
 

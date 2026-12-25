@@ -2084,6 +2084,8 @@
     for (vec4 e : t.edge[0]) {
       const vec2 a{e.x, e.y}, b{e.z, e.w}, mid = (a + b) * .5f;
       if (len(b - a) < .6f) continue;
+      const auto &ids = gTown.roadsIn[(size_t)gTown.iz(mid.y) * gTown.nx + gTown.ix(mid.x)];
+      if (std::none_of(ids.begin(), ids.end(), [&](int id) { return offRoad(gTown.road[id], mid) < gTown.road[id].hw + 1.2f; })) continue;  // side of a driveway
       const vec2 d = norm(b - a);
       vec2 n{-d.y, d.x};
       const auto land = [&](float o) {
