@@ -402,7 +402,7 @@ struct Game {
     snd.play(SX_TAPE, .5f, 0, 1.2f);
     saves.apply(d);
     estate.old.clear();
-    gEnv.day = Front::dayOf(d), gEnv.rain = gEnv.wet = gEnv.fog = 0;
+    gEnv.day = Front::dayOf(d);
     shopping.dress(d.outfit, d.hair);
     W.restore();
     edge.restore();
@@ -466,7 +466,7 @@ struct Game {
     std::set<uint32_t> bought;  // which of the cars are honestly his
     bool lies = false, board = false;  // lies: he was down or under arrest, so he comes back at home
     vec3 p;
-    float yaw = 0, look = 0, hp = 1, stamina = 1, heat = 0, hour = 0, rain = 0, wet = 0, fog = 0;
+    float yaw = 0, look = 0, hp = 1, stamina = 1, heat = 0, hour = 0;
     int day = 0, veh = -1;
     std::vector<std::pair<Vehicle, Bike>> car;  // what is his in the street
     Missions::Slot gift;
@@ -485,7 +485,7 @@ struct Game {
     stand.p = hero.p, stand.yaw = hero.yaw, stand.look = hero.mode == PM_BOARD ? cam.yaw : mcam.yaw;
     stand.board = hero.mode == PM_BOARD;
     stand.hp = hero.hp, stand.stamina = hero.stamina, stand.heat = hero.heat;
-    stand.hour = gEnv.hour, stand.day = gEnv.day, stand.rain = gEnv.rain, stand.wet = gEnv.wet, stand.fog = gEnv.fog;
+    stand.hour = gEnv.hour, stand.day = gEnv.day;
     stand.veh = hero.riding() ? hero.veh : -1;
     stand.gift = missions.gift;
     stand.gig = gigs.hold();
@@ -498,7 +498,7 @@ struct Game {
     stand = Stand();
     load(o.d, false);
     saves.begin(o.d, saves.slot, o.ours);
-    gEnv.hour = o.hour, gEnv.day = o.day, gEnv.rain = o.rain, gEnv.wet = o.wet, gEnv.fog = o.fog;
+    gEnv.hour = o.hour, gEnv.day = o.day;
     if (o.lies) return;
     std::map<uint32_t, Missions::Slot> now;  // by what they were
     int in = -1;
@@ -551,7 +551,7 @@ struct Game {
     settled();
     hero.heat = o.heat;
     mcam.yaw = cam.yaw = o.look;
-    gEnv.hour = o.hour, gEnv.day = o.day, gEnv.rain = o.rain, gEnv.wet = o.wet, gEnv.fog = o.fog;
+    gEnv.hour = o.hour, gEnv.day = o.day;
   }
   // A world has opened: from the menu straight into its streets, or, after a broken line, unnoticed.
   void come() {

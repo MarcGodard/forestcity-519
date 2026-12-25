@@ -32,6 +32,7 @@
 //   plays  rolls round every playground on its concrete and up its slide, and tells what would stop a board
 //   churches  walks in at every door of every church and up to the altar
 //   resume  goes on with the game saved in $GRIDLOCK_SAVES    games  the page of the saved games    game=i  plays the one in place i; game=i,1 a new one there    dump=n  all that one game could inherit from another, into $GRIDLOCK_SAVES/dumpn.txt
+//   sky=k  the sky as in the game, k: the option Weather; without it all is dry    air=fall,white,fog,cloud,lies,degrees  this sky    months  what the months are like alone    rose=1  gives him the pink glasses and puts them on or off
 //   real  plays in real time from here on    token  takes the key of $GRIDLOCK_TOKEN; lobby then calls the server    cut  the line breaks; cut=1 until mended
 //   tour  tries every way through every house for sale
 //   drives  every car at every house of the city: how many, and how many of them touch a wall or each other
@@ -181,7 +182,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken")
+      } else if (c.what != "log" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "rose" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -203,6 +204,7 @@ struct Take {
     say("_he", fmt("mode %d at %.2f %.2f %.2f yaw %.2f hp %.3f stamina %.2f heat %.2f dead %d%d", (int)hero.mode, hero.p.x, hero.p.y, hero.p.z, wrapPi(hero.yaw), hero.hp, hero.stamina, hero.heat, hero.dead, hero.busted));
     say("_ride", hero.veh < 0 ? "-" : fmt("%s at %.1f %.1f fuel %.3f health %.3f speed %.1f engine %d colour %.2f", cars.v[hero.veh].name(), cars.v[hero.veh].p.x, cars.v[hero.veh].p.z, cars.v[hero.veh].fuel, cars.v[hero.veh].health, len(cars.v[hero.veh].v), cars.v[hero.veh].engine, cars.v[hero.veh].col.x));
     say("_env", fmt("%.3f day %d rain %.2f wet %.2f fog %.2f slept %.1f", gEnv.hour, gEnv.day, gEnv.rain, gEnv.wet, gEnv.fog, gEnv.slept));
+    say("_sky", fmt("white %.2f cloud %.2f snow %.2f temp %.1f season %d rose %d glasses %d", gEnv.white, gEnv.cloud, gEnv.snow, gEnv.temp, gEnv.season, gear.on(Gear::ROSE), player.look.glasses));
     const Missions &M = missions;
     say("_jobs", fmt("cur %d st %d story %d failed %d calls %d shift %ld streak %d level %d nurse %d %.2f told %x pitched %d giftGone %d garage %d %06x bought_ %zu bell %.1f where [%s] bus %d", M.cur, M.st, M.story, M.failed, M.calls, M.shift, M.streak, M.level, M.nurseV, M.nurseHp, M.told, M.pitched, M.giftGone, M.garage, M.garageCol, M.bought_.size(), M.bell, M.where.c_str(), M.bus.line));
     say("_gigs", fmt("as %d jobs %zu offers %zu aboard %d clock %.0f stars %.2f soft hp %.2f errand %d", gigs.as, gigs.job.size(), gigs.offer.size(), gigs.aboard, gigs.clock, gigs.stars, gigs.hp, gigs.errand));
@@ -800,6 +802,29 @@ struct Take {
       }
     } else if (c.what == "lobby") {
       game.mode = Game::PAUSE, front.openPause(), front.go(Front::ONLINE);
+    } else if (c.what == "sky") {  // the real thing
+      weather.still = 0, weather.jump = true, front.sky = (int)n[0];
+    } else if (c.what == "air") {
+      weather.still = 2, gEnv.rain = n[0], gEnv.white = n[1], gEnv.fog = n[2], gEnv.cloud = n[3], gEnv.snow = n[4], gEnv.temp = n[5], gEnv.wet = sat(n[0] * 1.25f);
+    } else if (c.what == "rose") {
+      if (n[0] > 0) gear.give(Gear::ROSE);
+      front.rose();
+    } else if (c.what == "months") {
+      for (int m = 1; m <= 12; m++) {
+        int all = 0, wet = 0, white = 0, fog = 0, lies = 0, spells = 0, grey = 0;
+        float temp = 0, falls = 0;
+        bool was = false;
+        for (int y = 2026; y < 2036; y++)
+          for (int d = 1; d <= 28; d++)
+            for (int h = 0; h < 24; h++) {
+              const int day = Env::dayOf(y, m, d);
+              const Weather::Sky q = Weather::spell(day, h);
+              const bool f = q.fall > .1f;
+              all++, wet += f, white += f && q.white > .5f, fog += q.fog > .3f, grey += q.cloud > .6f, spells += f && !was, was = f, temp += q.temp, falls += q.fall;
+              if (h % 6 == 0) lies += Weather::depth(day, h) > 2.2f;
+            }
+        fprintf(stderr, "month %2d: wet %.0f%% (%.1f a day, %.1f h each), of it snow %.0f%%, grey %.0f%%, fog %.1f%%, snow lies %.0f%%, %.1f degrees\n", m, 100. * wet / all, spells / 280., wet / std::max(1., (double)spells), 100. * white / std::max(1, wet), 100. * grey / all, 100. * fog / all, 600. * lies / all, temp / all);
+      }
     } else if (c.what == "token") {
       net.token = getenv("GRIDLOCK_TOKEN") ? getenv("GRIDLOCK_TOKEN") : "";
     } else if (c.what == "real") {
@@ -2838,7 +2863,7 @@ struct Take {
     yaw *= PI / 180;
     gEnv.hour = hr;
     if (gTown.on) y += gTown.lift(x, z);
-    gEnv.rain = gEnv.wet = 0;
+    if (weather.still) gEnv.rain = gEnv.wet = gEnv.cloud = 0, weather.still = 1;
     ::W.stream({x, y, z}, {0, 0, 0}, true);
     player.toFoot({x, y, z}, yaw);
     hero.hp = hero.stamina = 1;

@@ -32,6 +32,7 @@ struct SaveData {
       skated, homes;  // homes: front doors of what he owns or rents, where he lives last, see homes.h. rides: kind and colour of what is his; skated: rails and ledges that have counted as new; coach: how far the first steps on the board are
   float armor = 0, karma = 0, hour = 17.1f, lap = 0, air = 0, top = 0, pin[2] = {};
   double secs = 0, way[4] = {};
+  uint64_t owned = 0, worn = 0;  // see gear.h
   bool food = false, gone = false, asked = false, pinned = false, edge = false;  // edge: has read how far the city goes; gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
   int day = 0;
   bool begun() const { return jobs || secs >= 1; }
@@ -68,6 +69,8 @@ struct SaveData {
     v.num("shifts", shifts, 0, 9);
     v.num("shift_last", shiftLast, 0, 1e11);
     v.num("food", food, 0, 1);
+    v.set("gear", owned, Gear::MOST);
+    v.set("gear_worn", worn, Gear::MOST);
     v.num("gig_rating", gigStars, 1, 5);
     v.num("gig_rides", gigRides, 0, 9999999);
     v.num("gig_deliveries", gigDrops, 0, 9999999);

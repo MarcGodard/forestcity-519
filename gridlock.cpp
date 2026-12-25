@@ -95,6 +95,8 @@
 #include "src/underpass.h"
 #include "src/hours.h"
 #include "src/city_pack.h"
+#include "src/weather.h"
+#include "src/gear.h"
 #include "src/water.h"
 #include "src/town_lines.h"
 #include "src/town_words.h"

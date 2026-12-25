@@ -144,7 +144,7 @@ struct Net {
   double hidT = 0;
   double sendT = 0, lookT = 0, statT = 0, saveT = 0, clock = 0, joinT = 0, retry = 0, skyT = 0, adT = 0, lostT = 0;
   double wall = 0, rail = 0, railT = 0;  // hours since 1970 at skyT, on the clocks of London and in the timetable of the trains; railT: the latter as shown
-  float rain = 0, sun = 0;
+  float sun = 0;
   int want = 0, last = -1;
   std::string sentLook;
   uint32_t lastGen = 0;
@@ -554,7 +554,7 @@ struct Net {
     gEnv.live = true;
     railT = railNow();
     tock(0);
-    gEnv.rain = gEnv.wet = rain, gEnv.fog = 0;
+    weather.jump = true;
   }
   // Every tick, in place of the game's own clock. That of the trains is drawn gently to the server's: ticks come in bursts, and a train must not jerk.
   void tock(float dt) {
@@ -568,7 +568,9 @@ struct Net {
     const auto hour = [&](const char *k) { return std::max(0., std::min(23.999999, c[k].n)); };
     wall = c["day"].i(0, 99999) * 24. + hour("hour");
     rail = c["run"].i(0, 9999999) * 24. + hour("rail");
-    rain = clampf((float)c["rain"].n, 0, 1);
+    const Js &w = c["sky"];
+    const auto of = [&](const char *k, float lo, float hi) { return clampf((float)w[k].n, lo, hi); };
+    weather.real = {of("fall", 0, 1), of("white", 0, 1), of("fog", 0, 1), of("cloud", 0, 1), of("lies", 0, 1), of("temp", -45, 45)};
     sun = 12.9f - (12 + 81.25f / 15) - clampf((float)c["utc"].n, -12, 14);  // noon of orb(), and of London at 81.25 degrees west
     skyT = real();
   }
@@ -791,8 +793,6 @@ struct Net {
 
   void step(float dt) {
     if (!on()) return;
-    if (gEnv.rain != rain) gEnv.rain = gEnv.rain < rain ? std::min(rain, gEnv.rain + .1f * dt) : std::max(rain, gEnv.rain - .1f * dt);
-    gEnv.wet = gEnv.wet < rain ? std::min(1.f, gEnv.wet + .05f * dt) : std::max(0.f, gEnv.wet - .015f * dt);
     for (auto &q : guest)
       if (const Guest &g = q.second; g.here || g.dot) gDash.blip(g.here ? g.now.p : g.far, 0x5fd0ff, BI_DOT, g.here, keep(g.name));
     watch(dt);

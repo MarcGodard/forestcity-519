@@ -154,6 +154,7 @@ struct Window {
     net.open(keep ? keep : "");
     rims.open(keep ? keep : "");
     saves.told = true;  // no banner about it in the pictures
+    weather.still = 1;
     game.init();
     fprintf(stderr, "ready after %.1f s\n", now() - t0);
     front.leave();

@@ -1625,15 +1625,15 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   if (Q) {
     m.X = X;
     if (L.glasses) {
-      const bool dark = L.glasses > 3, wire = L.glasses == 1 || L.glasses == 5;
-      const vec3 rim = wire ? vec3{.42f, .40f, .38f} : L.glasses == 3 ? vec3{.20f, .11f, .06f} : vec3{.07f, .07f, .08f};
+      const bool rose = L.glasses == 6, dark = L.glasses > 3, wire = L.glasses == 1 || L.glasses > 4;  // 6: gear.h
+      const vec3 rim = rose ? vec3{.62f, .44f, .16f} : wire ? vec3{.42f, .40f, .38f} : L.glasses == 3 ? vec3{.20f, .11f, .06f} : vec3{.07f, .07f, .08f};
       const float w = wire ? .0009f : .0017f;
       m.st = S(rim, M_PLAIN, .3f);
       for (float o : {-1.f, 1.f}) {
         vec3 was;
         const int n = 14;
         for (int i = 0; i <= n; i++) {
-          const float a = TAU * i / n, ca = cosf(a), sa = sinf(a), y = .012f + .0165f * sgn(sa) * powf(fabsf(sa), .75f), z = .0325f + .0225f * sgn(ca) * powf(fabsf(ca), .75f);
+          const float a = TAU * i / n, ca = cosf(a), sa = sinf(a), y = .012f + (rose ? .0205f * sa : .0165f * sgn(sa) * powf(fabsf(sa), .75f)), z = .0325f + (rose ? .0205f * ca : .0225f * sgn(ca) * powf(fabsf(ca), .75f));
           const vec3 p{.0985f - z * z * 3.2f, y, o * z};
           if (i) m.cyl(was, p, w, w, 4, false);
           was = p;
@@ -1641,8 +1641,8 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
         m.cyl({.0885f, .019f, o * .055f}, {.066f, .018f, o * .0745f}, w * 1.2f, w * 1.2f, 4, false);
         m.cyl({.066f, .018f, o * .0745f}, {-.012f, .016f, o * .0755f}, w * 1.2f, w * 1.2f, 4, false);
         if (dark) {
-          m.st = S(0x101114, M_PLAIN, .12f);
-          m.ball({.0935f, .012f, o * .0325f}, {.0030f, .0160f, .0220f}, 12, 6);
+          m.st = S(rose ? 0xf07aa0 : 0x101114, M_PLAIN, .12f);
+          m.ball({.0935f, .012f, o * .0325f}, {.0030f, rose ? .0198f : .0160f, rose ? .0198f : .0220f}, 12, 6);
           m.st = S(rim, M_PLAIN, .3f);
         }
       }

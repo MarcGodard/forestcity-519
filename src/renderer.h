@@ -1143,7 +1143,7 @@ void main(){ float r=length(vQ),a,k=vK.x,sd=vK.y; vec3 c=vC.rgb;      // vapour 
 // dry looks at a streak's lower end (.0008 of the roof map = 37 cm), else tails hang out of ceilings.
 static const char *VS_RAIN = R"GLSL(
 uniform mat4 uVP; uniform sampler2D uRoof; out vec2 vQ; out vec3 vC; 
-void main(){ int i=gl_VertexID/6,c=gl_VertexID%6; vec2 q=vec2(c==1||c==2||c==4?1.:-1.,c>1&&c!=3?1.:0.); float s=float(i); vec3 h=vec3(h11(s*.717+1.),h11(s*1.313+7.),h11(s*.531+3.)); const vec3 B=vec3(30.,16.,30.); vec3 v=vec3(-1.1,-8.6-1.6*h.x,.7); bool sn=uSeas.x>.5; if(sn) v=vec3(-.55,-1.05-.55*h.x,.30);
+void main(){ int i=gl_VertexID/6,c=gl_VertexID%6; vec2 q=vec2(c==1||c==2||c==4?1.:-1.,c>1&&c!=3?1.:0.); float s=float(i); vec3 h=vec3(h11(s*.717+1.),h11(s*1.313+7.),h11(s*.531+3.)); const vec3 B=vec3(30.,16.,30.); vec3 v=vec3(-1.1,-8.6-1.6*h.x,.7); bool sn=uRainP.z>.5; if(sn) v=vec3(-.55,-1.05-.55*h.x,.30);
   vec3 p=uCam+mod(h*B+v*uTime-uCam,B)-B*.5; vec4 t=uRainM*vec4(p,1.); vec2 u=t.xy*.5+.5; bool dry=min(u.x,u.y)>0.&&max(u.x,u.y)<1.&&texture(uRoof,u).r<t.z*.5+.5+(sn?.0001:.0008);
   vec3 e=p-uCam; float d=length(e); vec3 dir=normalize(v),sd=normalize(cross(dir,e)); float w=max(.0018,d*1.1/uRes.y),al=min(.0018/w*2.,1.)*smoothstep(15.,8.,d)*smoothstep(.8,3.5,d); vec3 l=uPal[8].rgb*.50+uSunCol*.05,sp=vec3(0.); lamps(p,vec3(0,1,0),vec3(0,1,0),1.,3.,l,sp); vC=min(l,vec3(.8))*al; vQ=vec2(q.x,q.y);
   if(sn){ p+=vec3(sin(uTime*1.1+s),0.,cos(uTime*.9+s*1.7))*.16; e=p-uCam; vec3 rt=normalize(vec3(-e.z,0.,e.x)),ut=normalize(cross(rt,e)); float z=.010+.010*h.y,m=max(z,d*1.5/uRes.y); al=min(z*z/(m*m)*1.6,1.)*smoothstep(15.,9.,d)*smoothstep(.4,1.4,d)*2.6; vC=min(l+uSunCol*.05,vec3(1.))*al; p+=(rt*q.x+ut*(q.y*2.-1.))*m; }
@@ -1151,7 +1151,7 @@ void main(){ int i=gl_VertexID/6,c=gl_VertexID%6; vec2 q=vec2(c==1||c==2||c==4?1
   gl_Position=dry||h.z>uRain*1.05*(1.-uEdgeK.w)-uEdgeK.w*.001?vec4(0.,0.,2.,1.):uVP*vec4(p,1.); }
 )GLSL";
 static const char *FS_RAIN = R"GLSL(
-in vec2 vQ; in vec3 vC; out vec4 o; void main(){ if(uSeas.x>.5){ float r=length(vec2(vQ.x,vQ.y*2.-1.)),b=smoothstep(1.,.35,r)*.62; o=vec4(vC*b,b*min(lum(vC),1.)*.7); return; } float a=(1.-abs(vQ.x))*smoothstep(0.,.25,vQ.y)*smoothstep(1.,.6,vQ.y)*.62; o=vec4(vC*a,a*.16); }
+in vec2 vQ; in vec3 vC; out vec4 o; void main(){ if(uRainP.z>.5){ float r=length(vec2(vQ.x,vQ.y*2.-1.)),b=smoothstep(1.,.35,r)*.62; o=vec4(vC*b,b*min(lum(vC),1.)*.7); return; } float a=(1.-abs(vQ.x))*smoothstep(0.,.25,vQ.y)*smoothstep(1.,.6,vQ.y)*.62; o=vec4(vC*a,a*.16); }
 )GLSL";
 
 // Trees out there once their surface is gone: lines of even width on the screen. aA to aB is one of them, aQ: which side of it, which end.
@@ -1890,6 +1890,8 @@ struct Env {
   int season = AUTUMN;  // follows from it, see Front::apply
   bool real = false;    // the sun goes by the date, else by what suits the season
   float snow = 0;       // how much of it lies about, 0 .. 1: the shaders draw it, and whatever slides may ask
+  float white = 0;      // whether what falls is snow
+  float cloud = 0, temp = 10;  // of all this decides weather.h
   float late() const { return real ? (dec() - 15) * .06f : season == WINTER ? -2.1f : season == SUMMER ? .5f : season == SPRING ? -.4f : 0; }  // hours the sun sets later than in autumn, and rises earlier
   float dec() const { return real ? 23.44f * sinf(TAU * (yearDay(day) - 81) / 365) : season == WINTER ? -20.f : season == SUMMER ? 23.f : season == SPRING ? 8.f : 15.f; }
   float slept = 0;  // minutes gone by at a stroke, until the phone has taken note
@@ -1937,12 +1939,7 @@ struct Env {
     return h > 12 ? smooth(18.6f, 20.4f, h - late()) : 1 - smooth(5.2f, 6.8f, h + late());
   }
   bool lamps() const { return night() > .25f; }
-  // Degrees outside, for a thermometer: the mean of the month in London, warmest at three, no two days alike.
-  float air() const {
-    auto odd = [](int d) { return (float)((uint32_t)d * 2654435761u >> 22) / 1023.f * 2 - 1; };
-    const float c = 8.2f - 13.2f * cosf(TAU * (yearDay(day) - 21) / 365) + 4.5f * lerp(odd(day), odd(day + 1), hour / 24) + 4 * cosf(TAU * (sunHour() - 15) / 24);
-    return snow > .5f ? std::min(c, -1.f) : lerp(c, std::max(c, 3.f), sat(std::max(rain, wet) * 2));  // it rains, so it does not freeze
-  }
+  float air() const { return temp; }  // degrees outside, for a thermometer
   // Towards the sun (or, half a day behind it, the moon) as seen from the turned Manhattan grid in late summer: it sets over New Jersey. In the afternoon it
   // lags a little to the south, so that it still reaches into the cross streets.
   static vec3 orb(float hour, float dec) {
@@ -2829,7 +2826,7 @@ struct Renderer {
     return k[n - 1][1];
   }
   void environment() {
-    const float hr = fmodf(gEnv.sunHour() + 48, 24.f), rain = sat(gEnv.rain), fog = sat(gEnv.fog), nt = gEnv.night(), grey = sat(rain * 1.4f);
+    const float hr = fmodf(gEnv.sunHour() + 48, 24.f), rain = sat(gEnv.rain), fog = sat(gEnv.fog), nt = gEnv.night(), grey = std::max(sat(rain * 1.4f), .85f * smooth(.45f, 1, gEnv.cloud));
     vec3 s = Env::orb(hr, gEnv.dec()), mo = Env::orb(hr + 11, -8), c[PA_N];
     float e = asinf(s.y) * 180 / PI, ex;
     const int NK = (int)(sizeof SKY / sizeof *SKY);
@@ -2880,12 +2877,12 @@ struct Renderer {
     fr.sunC = {sunCol.x, sunCol.y, sunCol.z, ex};
     fr.sky = {s.x, s.y, s.z, smooth(-5, -14, e) * (1 - grey)};
     fr.moon = {mo.x, mo.y, mo.z, smooth(-1, -9, e) * smooth(-.01f, .06f, mo.y) * (1 - .97f * grey)};
-    fr.envA = {nt, sat(gEnv.wet) * (1 - .45f * gEnv.snow), rain, byHour(HM, 11, hr)};
+    fr.envA = {nt, sat(gEnv.wet) * (1 - .45f * std::max(gEnv.snow, gEnv.white)), rain, byHour(HM, 11, hr)};
     fr.seas = {gEnv.snow, gEnv.season == Env::SUMMER ? 1.f : 0, gEnv.season == Env::SPRING ? 1.f : 0, gEnv.season == Env::WINTER ? 1.f : 0};
     fr.edge = edge.box;
     fr.edgeK = {edge.k.x, edge.k.y, .34f / ex, edge.k.w};
     if (edge.k.x <= 0) fr.edgeK.z = 0;
-    fr.envB = {byHour(OF, 9, hr), gain, grey, (float)std::min<int>(16, (int)pud.size())};
+    fr.envB = {byHour(OF, 9, hr), gain, std::max(grey, .6f * gEnv.cloud), (float)std::min<int>(16, (int)pud.size())};
     fr.fog = {.00017f + .00005f * smooth(35, 8, fabsf(e)) + .0010f * rain * rain + .009f * fog * fog, 200,
               .05f + .05f * smooth(45, 10, fabsf(e)) + .15f * rain + .3f * fog, sat(.35f * rain + fog)};
     for (int i = 0; i < 16; i++) fr.pud[i] = i < (int)pud.size() ? vec4{pud[i].x, pud[i].z, pud[i].r, pud[i].sq} : vec4{};
@@ -3320,7 +3317,7 @@ struct Renderer {
     vec3 ra{floorf(v.eye.x / 10) * 10, 0, floorf(v.eye.z / 10) * 10};
     fr.rainM = mOrtho(-45, 45, -45, 45, 1, 460) * mLook(ra + vec3{0, 420, 0}, ra, {0, 0, -1});
     for (int i = 0; i < 8; i++) fr.hor[i] = {hor[i * 4], hor[i * 4 + 1], hor[i * 4 + 2], hor[i * 4 + 3]};
-    fr.rainP = {fr.envA.x * smooth(.2f, .45f, v.vhs) * .9f, pack ? 1.f : 0.f, 0, 0};
+    fr.rainP = {fr.envA.x * smooth(.2f, .45f, v.vhs) * .9f, pack ? 1.f : 0.f, gEnv.white, 0};
     const float plane = mirrorPlane(v.eye, fwd);
     int rc[4];
     const bool mirror = mirrorRect(VP, v.eye, rc) && !lite;
@@ -3726,7 +3723,7 @@ struct Renderer {
     tex(TU_D, GL_TEXTURE_2D, bloom[0].tex);
     tex(TU_E, GL_TEXTURE_2D, aoB.tex);
     post.v3("uSunS", ss);
-    post.v3("uBal", bal);
+    post.v3("uBal", rose ? bal * vec3{1.06f, .97f, 1.01f} : bal);
     post.f("uVhs", v.vhs);
     post.f("uDof", v.dof);
     post.f("uFocus", v.focus);
@@ -3753,6 +3750,7 @@ struct Renderer {
     rear.on = false;
     clockStop();
   }
+  bool rose = false;  // seen through pink glasses
   vec3 bal{1, 1, 1};  // colour balance by day; the golden light of New York is not everywhere
   vec3 roofAt{1e9f, 0, 0};
   int roofVer = -1;

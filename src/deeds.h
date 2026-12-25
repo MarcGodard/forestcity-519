@@ -15,7 +15,12 @@ struct Deeds {
   Rng r{(uint32_t)time(nullptr) * 31u};
 
   void reset(int day, bool food) { prayed = day, karma.box = food, at = Church(), stop(), lady = CastMember(), ladySt = 0, ladyT = 25; }
-  static void good(float k, const char *why, const std::string &line) {
+  static void good(float k, const char *why, const std::string &line, const char *who) {
+    if (!gear.has(Gear::ROSE)) {
+      gear.give(Gear::ROSE);
+      gDash.talk(who, "Here, dear. These always helped me with the weather.");
+      gDash.say("ROSE-COLOURED GLASSES", "Yours now. Put them on under PAUSE, OPTIONS", 0xffa8c0, 6);
+    }
     karma.add(k, why);
     karma.deeds++;
     snd.play(SX_BELL, .5f);
@@ -142,7 +147,7 @@ struct Deeds {
     places.dip([name] {
       if (!gEnv.live) gEnv.pass(60);
       hero.hp = std::min(1.f, hero.hp + .3f);
-      good(karma.v < 0 ? 10.f : 6.f, "An hour of peace", name);  // more for those who need it
+      good(karma.v < 0 ? 10.f : 6.f, "An hour of peace", name, "A LADY IN THE NEXT PEW");  // more for those who need it
     });
   }
   void church(float dt) {
@@ -228,7 +233,7 @@ struct Deeds {
     if (hero.heat > 0) return gDash.hint("Lose the police first. These people have enough trouble.", .2f);
     karma.box = false;
     gDash.clearJob();
-    good(12, "Food for those in need", gTown.text(q->name));
+    good(12, "Food for those in need", gTown.text(q->name), "SOMEBODY AT THE DOOR");
   }
   bool lost(vec3 p) const { return len2(flat(p - hero.p)) > 110 * 110; }
   // Somebody at a crosswalk he is walking up to.
@@ -246,6 +251,7 @@ struct Deeds {
     lady.put(C_FARE, a, atan2f(l.d.z, l.d.x));
     lady.look = ladyLook(r);
     ladySt = 1;
+    if (!gear.has(Gear::ROSE)) gDash.hint("Somebody at the crosswalk could use a hand: walk up to the green light", 7);
   }
   static bool clear(vec3 a, vec3 b) {  // nothing fast bears down on the crosswalk
     const vec3 m = (a + b) * .5f;
@@ -256,7 +262,8 @@ struct Deeds {
   void old(float dt) {
     ladyT = std::max(0.f, ladyT - dt);
     if (!ladySt) {
-      if (ladyT > 0 || hero.riding() || hero.heat > 0 || gEnv.hour < 8 || gEnv.hour > 20.5f || gEnv.rain > .5f) return;
+      const bool late = gEnv.hour < 8 || gEnv.hour > 20.5f || gEnv.rain > .5f;  // the first one is out whatever the hour: he is to meet her early on
+      if (ladyT > 0 || hero.riding() || hero.heat > 0 || (late && gear.has(Gear::ROSE))) return;
       ladyT = 4;
       return seat();
     }
@@ -264,7 +271,7 @@ struct Deeds {
     if (!lady.on || lost(lady.p)) {
       lady.on = false;
       ladySt = 0;
-      ladyT = 60;
+      ladyT = gear.has(Gear::ROSE) ? 60 : 15;
       return;
     }
     const float d = len(flat(lady.p - hero.p));
@@ -307,7 +314,7 @@ struct Deeds {
       if (len(flat(lady.p - b)) > .8f) return;
       static const char *ty[] = {"There we are. Take a butterscotch, dear.", "My hero. And they say the young have no manners.", "Thank you, dear. Button up, it gets cold."};
       gDash.talk("OLD LADY", ty[r.i(3)]);
-      good(8, "Helped an old lady", "She is over the road, and so is her shopping");
+      good(8, "Helped an old lady", "She is over the road, and so is her shopping", "OLD LADY");
       hero.hp = std::min(1.f, hero.hp + .1f);
       const vec3 on = norm(flat(b - a));
       lady.walk(b + on * 2.f + vec3{-on.z, 0, on.x} * 30.f, 1.1f, true);

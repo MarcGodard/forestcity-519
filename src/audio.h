@@ -6212,7 +6212,7 @@ struct Ears {
         std::max(1.4f * shore * smooth(75, 8, over > 0 ? 0 : dw) * smooth(26, 4, p.y), gTown.on ? 0.f : north * smooth(POND_R + 25, POND_R, len(vec2{p.x, p.z} - POND)) * .5f);
     o.crickets = (north + jersey * .9f) * smooth(.6f, 1, night) * dry;
     o.wind = .05f + .30f * over + (bridge ? .35f * smooth(5, 40, p.y) : 0) + .35f * smooth(12, 60, p.y) + .22f * gEnv.rain;
-    o.rain = gEnv.rain * (1 - gEnv.snow) * (roofed(eye) ? .55f : 1.f);  // snow falls without a sound
+    o.rain = gEnv.rain * (1 - gEnv.white) * (roofed(eye) ? .55f : 1.f);  // snow falls without a sound
     o.wet = gEnv.wet;
     int pg = 0;
     for (int i = 0; i < PIGEONS; i++) pg += dot(s.bird[i].p - p, s.bird[i].p - p) < 30 * 30 && s.bird[i].p.y > -50 && len(s.bird[i].p) > .1f;
@@ -6337,7 +6337,7 @@ struct Ears {
       o.radioDull = closed ? rp ? .16f : 0 : .10f;
       if (closed) {
         o.inside = (hood ? .72f : .24f) * (1 - .8f * open);
-        o.roof = roofed(c.p + vec3{0, 1.2f, 0}) ? 0 : gEnv.rain * (1 - gEnv.snow) * (hood ? 1.f : .5f);
+        o.roof = roofed(c.p + vec3{0, 1.2f, 0}) ? 0 : gEnv.rain * (1 - gEnv.white) * (hood ? 1.f : .5f);
       }
       if (rp) o.radio *= .45f;
     } else {
