@@ -183,7 +183,9 @@
         if (last != r->at) asked += last >= 0, last = r->at;
         int n = 0;
         for (int k = 0; k <= r->opt; k++) n += q->pick[k].only.ok(r->m);
-        const int pick = picks.size() > 1 ? asked < picks.size() ? picks[asked] - '0' : 1 : (int)c.n[0];
+        int all = 0;
+        for (auto &o : q->pick) all += o.only.ok(r->m);
+        const int pick = std::max(1, std::min(all, picks.size() > 1 ? asked < picks.size() ? picks[asked] - '0' : 1 : (int)c.n[0]));  // more than there are: the last
         if (n == pick) wish[K_ACT] = true;
         else wish[K_T] = true;
         return quiet = .5f, true;

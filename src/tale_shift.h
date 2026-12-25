@@ -70,13 +70,24 @@ static const Trains::Cross *gates() {
   return nullptr;
 }
 static bool bell(Run &r, float) {  // Imran goes on until it rings. Late in the day the train has been already
-  static const char *T[] = {"It has no moving parts. People love moving parts. I do not know why.", "You see, the old one was not broken as such. It was undecided.", "Rosa said buy one. I bought two. Do not tell Rosa."};
+  static const char *T[] = {"It has no moving parts. People love moving parts. I do not know why.", "You see, the old one was not broken as such. It was undecided.", "Rosa said buy one. I bought two. Do not tell Rosa.",
+                             "I explained it to a lady on the bus. She got off early.", "Is that a bell? No. That is my phone."};
   missions.noGoal("Imran is explaining the switch");
   const auto *c = gates();
-  if (c && c->shut > .15f && hero.p.z < c->p.z) return r.m.set("freight", 1), true;
+  if (c && c->shut > .15f && hero.p.z < c->p.z) return gDash.line.clear(), r.m.set("freight", 1), true;
   if (!c || !clock(17, 17.5f) || len(flat(hero.p - c->p)) > 90) return true;
-  if (const int k = (int)(r.t / 9); r.k <= (size_t)k && k < 3 && r.t > 2) r.say(IMRAN, T[k]), r.k = k + 1;
+  if (const int k = (int)(r.t / 9); r.k <= (size_t)k && k < 5 && r.t > 2) r.say(IMRAN, T[k]), r.k = k + 1;
   return false;
+}
+static void train(float to) {  // it goes by the clock: its last cars roll out of the way then
+  places.dip([to] { gEnv.pass(std::max(0.f, to - gEnv.hour) * 60); });
+}
+static void shutOut(Run &r, float) {  // too slow: it comes before he is over there
+  const auto *c = gates();
+  const CastMember *a = r.person(WENDELL);
+  if (!c || c->shut < .5f || hero.p.z < c->p.z || len(flat(hero.p - c->p)) > 90) return;
+  if (!r.m.get("south")) r.m.set("south", 1), r.say(WENDELL, "There it goes. Get comfortable. Or go round by Adelaide.");
+  if (gEnv.hour < 18.9f && a && len(flat(a->p - hero.p)) < 4 && hero.mode == PM_FOOT && r.ask("count the cars with Wendell")) train(18.97f);
 }
 static bool stands(Run &r, float) {  // the train is in the way, and there is time to talk
   static const char *Q[][2] = {{"What does it do, the switch?", "It says: there is metal here. That is all it ever says. Nineteen dollars."},
@@ -95,7 +106,7 @@ static bool stands(Run &r, float) {  // the train is in the way, and there is ti
   if (r.k < 4 && a && len(flat(a->p - hero.p)) < 4 && hero.mode == PM_FOOT && gDash.line.empty() && r.ask("talk to Imran, there is time")) r.say(YOU, Q[r.k][0]), r.say(IMRAN, Q[r.k][1]), r.k++;
   else if (r.k >= 4 && !r.m.get("count") && gEnv.hour < 18.9f && gDash.line.empty() && a && len(flat(a->p - hero.p)) < 4 && hero.mode == PM_FOOT && r.ask("count the cars with him")) {
     r.m.set("count", 1), r.say(YOU, "One. Two. Is that a tank car? Three."), r.say(IMRAN, "Eighty-four. And once it went backwards. I told you.");
-    places.dip([] { gEnv.pass((18.97f - gEnv.hour) * 60); });  // the train goes by the clock: its last cars roll out of the way then
+    train(18.97f);
   }
   return false;
 }
@@ -125,7 +136,7 @@ static bool dawn(Run &r, float) {
   if (r.ask("wait for the light"))
     places.dip([up] {
       gEnv.pass((up - gEnv.hour) * 60 + 1);
-      if (stories.run_) stories.run_->spot[WENDELL] = at(6612, 176, 150), stories.run_->stand(WENDELL);
+      if (stories.run_) stories.run_->spot[WENDELL] = at(6605, 179, 150), stories.run_->stand(WENDELL);
     });
   return false;
 }
@@ -202,13 +213,13 @@ static const Story S = {
          },
          {{350, 2, "Got the hinges to Windsor", -1, 0, 0, !is("missed")}, {200, 1, "Got the hinges to Windsor", -1, 0, 0, is("missed")}}, "The roof is still on", kerb(75, 568)},
 
-        {"train", "THE 5:54", WENDELL, "Wendell. We're down for want of a switch the size of a thumb. Meet me on Richmond, by the tracks, around five.", When().days(1).hours(13, 17.2f),
+        {"train", "THE 5:54", WENDELL, "Wendell. We're down for want of a switch the size of a thumb. Meet me on Richmond, by the tracks, before five.", When().days(1).hours(12, 17),
          {
-             talk({{WENDELL, "Imran bought one downtown. He gets off the bus on the far side, at quarter past five."},
+             talk({{WENDELL, "Imran bought one downtown. He gets off the bus on the far side, at five."},
                    {WENDELL, "Run over and get it off him. Don't let him start talking."}}),
-             wait(When().hours(17.2f, 24), "Wait for Imran's bus"),
+             wait(When().hours(17, 24), "Wait for Imran's bus"),
              put(IMRAN, kerb(-243, -1184)),
-             talk({{IMRAN, "Oh good. So this is a proximity switch, and what is interesting..."}, {YOU, "Just the switch, Imran."}, {IMRAN, "Yes. Here. But what is interesting is..."}}),
+             talk({{IMRAN, "Oh good. So this is a proximity switch, and what is interesting..."}, {YOU, "Just the switch, Imran."}, {IMRAN, "Yes. Here. But what is interesting is..."}}).also(shutOut),
              until(bell),
              say({{YOU, "The gates, Imran."}, {IMRAN, "Oh. Yes. That is going to be long."}}).if_(is("freight")),
              choose("The whole freight, and Wendell on the other side", {{"Wait for it", "way", 1}, {"Go round by the Adelaide underpass", "way", 2}, {"Climb between the cars", "way", 3}}).if_(is("freight")),
@@ -231,7 +242,7 @@ static const Story S = {
                    {YOU, "At this hour."},
                    {WENDELL, "The traffic's better. Please. I'm two payments behind on her."}}),
              choose("He does not look at you when he says it", {{"Just drive", "looked", 0}, {"Look in the back first", "looked", 1}}),
-             take(at(6686.7f, 167.4f), NOTHING, "a look under the blanket", "Look in the back of the truck").if_(is("looked")),
+             take(at(6684.2f, 168.4f), NOTHING, "a look under the blanket", "Look in the back of the truck").if_(is("looked")),
              talk({{YOU, "A block of steel. It says NO. 9 on it, in chalk. That's off press nine."},
                    {WENDELL, "It's spare. It's mostly spare. They haven't run it since March."}}).if_(is("looked")),
              choose("Still going?", {{"Drive it", "refused", 0}, {"No. I'm going home", "refused", 1}}),
