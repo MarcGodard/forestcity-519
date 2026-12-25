@@ -1386,7 +1386,8 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   const uint8_t legFab = denim ? 90 : L.stripes ? 120 : cut == 3 ? 30 : cut == 2 ? 75 : 60;
   sk.fab = legFab;
   vec3 pc = tt == 3 ? T : L.pants;
-  const bool seat = Q && !bare && upright && std::max(fore(J_HIPL), fore(J_HIPR)) < -.50f && tt != 3;  // hips and thighs in one piece, see below
+  const auto apart = [&](int h) { return fabsf(dot(norm(j[h + 1] - j[h]), hr)); };
+  const bool seat = Q && !bare && upright && std::max(fore(J_HIPL), fore(J_HIPR)) < -.50f && std::max(apart(J_HIPL), apart(J_HIPR)) < .40f && tt != 3;  // not with legs flung to the side  // hips and thighs in one piece, see below
   {  // what a long coat hides has the coat's colour, so nothing dark shows through it in mid stride
     const float V[] = {-.182f, -.165f, -.135f, -.09f, -.03f, .04f, tuck ? .044f : .10f};
     for (float v : V)
