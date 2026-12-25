@@ -178,7 +178,7 @@ struct Friends {
     onMap();
     if (!asks.empty() && (asked() > LASTS || !net.on())) asks.clear();  // to the server that is a no
   }
-  static bool mine() { return !Keys::spoken(1.5f) && !gigs.phone(); }  // E and T are for whatever else he stands at, and a moment longer
+  static bool mine() { return !Keys::spoken(Keys::NUMBER, 1.5f) && !gigs.phone(); }  // E and T are for whatever else he stands at, and a moment longer
   void onMap() {  // also of another world: it is the same city
     if (!net.on() || Net::real() - spotT > 7) spot_.clear();
     for (auto &q : net.guest) q.second.pal = false, q.second.hid = quiet || shut(q.second.name);
