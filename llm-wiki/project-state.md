@@ -298,3 +298,8 @@ Crash reports (owner, 2026-12-24, for 0.2, branch `reports`): game -> game serve
 Chat (owner, 2026-12-24): only who is within 100 m hears it (server, `World.said`), never the whole world. Right after 0.2,
 before the speedway: trade numbers with somebody met in the game, then text from anywhere on the phone; block and
 report on a player.
+Voice (owner, same day): like chat, heard by who is around, fading with distance and from the side he stands on; through
+a car body or a wall duller. With a phone: call a friend whose number he has, sounding like a phone. Two-way radios,
+to be bought for a gang (a crew of friends): one channel, press to talk, crackle, only some kilometres. Order: numbers,
+texts and block/report first, then near voice, then calls, then crews with radios. Off until he turns it on, press to
+talk by default, nothing recorded. Look at LiveKit (MIT/Apache) as the carrier before writing our own.

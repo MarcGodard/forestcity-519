@@ -485,6 +485,7 @@ struct Net {
       gDash.say(world.c_str(), n == 0 ? std::string("Nobody else is here yet.") : n == 1 ? guest.begin()->second.name + " is here too." : fmt("%d others are here.", n), 0x7af08a, 5);
     } else if (t == "error") {
       const std::string &c = m["code"].s;
+      if (c == "slow") return line("", plain(m["text"].s, 120));  // about what he has just written: nothing for the menu
       note = plain(m["text"].s, 120);
       if (c == "signin") token.clear(), remember(), expired = true;
       if (c == "elsewhere") {  // the server waits a moment for the last word
@@ -493,7 +494,6 @@ struct Net {
       }
       if (c == "version" && again) again = false, gDash.say("NEW VERSION", note, 0xffb02a, 8);  // it came out while he played: calling again changes nothing
       if (c == "full" && phase == JOINING) phase = LOBBY, say("{\"t\":\"worlds\"}");
-      if (c == "slow") line("", note);
     }
     if (!on()) return;
     if (t == "in") {
