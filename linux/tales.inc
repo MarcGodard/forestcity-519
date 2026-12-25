@@ -95,16 +95,24 @@
     if (c.what == "tales") return checkTales(), true;
     if (c.what == "taletest") {  // a story nobody plays: the steps that no other uses yet
       using namespace tale;
+      static const auto lane = [](vec3 p, float on) {  // in the lane nearest to there, on metres further
+        float s = 0;
+        vec3 d;
+        const int l = gMap.nearest(p, &s, norm(vec3{1, 0, -.35f}), false, 60);
+        const vec3 q = gMap.at(l, std::min(s + on, gMap.lane[l].len - 1), &d);
+        return tale::at(q.x, q.z, atan2f(d.z, d.x) * 180 / PI);
+      };
       static const Story S = {"test", "A TEST", "Every step once.",
         {{"ANN", []() -> Look { return tale::folk(7, true, .4f, 2, 0x5a6a58, 0x3b4d6e); }, tale::kerb(2140, -1500), When()}},
-        {{1, VK_SEDAN, tale::at(2362, -1656, -22), 0x8a1c1c}},
+        {{1, VK_SEDAN, tale::at(2362, -1656, -22), 0x8a1c1c}, {2, VK_SEDAN, lane({3300, 0, -1290}, 0), 0x1c3f8a}},
         {{"walk", "WALKING", 0, nullptr, When(),
           {tale::follow(0, {tale::kerb(2160, -1470), tale::kerb(2190, -1465)}, "Walk with Ann"), tale::hold(tale::kerb(2180, -1470), 4, "shovel the walk", "Shovel").sound(SX_SCRAPE), tale::still(tale::kerb(2170, -1470), 5, "QUIET", "Stand still"),
            tale::choose("Pay?", {{"All of it", "paid", 2, {}, 100000}, {"Some", "paid", 1, {}, 15, 2}, {"Not for you", "paid", 3, liked(90)}}), tale::put(0, tale::kerb(2370, -1690)), tale::go(tale::at(2368, -1662), "Over there", 8), tale::talk({{0, "There you are."}})},
           {{10, 1, "A test"}}, "Walked"},
          {"cars", "DRIVING", 0, nullptr, When(),
           {tale::followCar(1, 0, {tale::at(2616, -1024), tale::at(3068, 369)}, "Stay behind Ann").later(3, {{0, "This way."}}), tale::out(0)}, {}, "Drove"},
-         {"shadow", "WATCHING", 0, nullptr, When(), {tale::followCar(1, 0, {tale::at(2616, -1024), tale::at(3068, 369)}, "Do not be seen", 35, 200, 11)}, {}, "Watched"}}};
+         {"shadow", "WATCHING", 0, nullptr, When(), {tale::followCar(1, 0, {tale::at(2616, -1024), tale::at(3068, 369)}, "Do not be seen", 35, 200, 11)}, {}, "Watched"},
+         {"tow", "PULLING", 0, nullptr, When(), {tale::tow(2, 0, tale::kerb(4100, -1590), "Tow it")}, {}, "Pulled", lane({3300, 0, -1290}, 0)}}};
       if (std::find(tale::all().begin(), tale::all().end(), &S) == tale::all().end()) tale::all().push_back(&S);
       stories.init();
       return true;
@@ -149,6 +157,8 @@
       std::string s = r ? fmt("%s %d step %d/%zu kind %d t %.1f", r->story.key, r->c + 1, r->at, r->ch.step.size(), r->at >= 0 && r->at < (int)r->ch.step.size() ? (int)r->ch.step[r->at].kind : -1, r->t) : "none";
       if (r)
         for (auto &q : r->m.note) s += " " + q.first + "=" + std::to_string(q.second);
+      if (r && r->hook && hero.veh >= 0 && r->at >= 0)
+        if (const Vehicle *v = missions.veh(r->ch.step[r->at].slot)) s += fmt(" [strap %.2f, %.2f m, pull %.2f, his %.1f its %.1f m/s, askew %.0f, health %.2f]", r->strap, len(r->hooks[1] - r->hooks[0]), r->pull, len(cars.v[hero.veh].v), len(v->v), fabsf(wrapPi(v->yaw() - cars.v[hero.veh].yaw())) * 57.3f, v->health);
       fprintf(stderr, "tale %s | job %d at %.0f %.0f veh %d hp %.2f $%ld heat %.1f | %s | %s | %s: %s | %s\n", s.c_str(), missions.cur, hero.p.x, hero.p.z, hero.veh, hero.hp, hero.cash, hero.heat, gDash.task.c_str(), gDash.tipT > 0 ? gDash.tip.c_str() : "",
               gDash.line.empty() ? "" : gDash.line[0].who.c_str(), gDash.line.empty() ? "" : gDash.line[0].text.c_str(), gDash.big.empty() ? "" : (gDash.big[0].a + ", " + gDash.big[0].b).c_str());
       return true;
@@ -173,6 +183,23 @@
         for (int i = 0; i < (int)stories.all_.size(); i++)
           if (stories.ready(i) && !stories.giver(i).none())
             if (const vec3 g = stories.giver(i).at(); len(flat(g - hero.p)) < 12 && len(flat(g - hero.p)) > 1.8f) return player.toFoot(Player::freeNear(onLand(g) + vec3{1.2f, 0, 0}, g.y + 1), PI), quiet = 0, true;
+      if (q && q->kind == tale::Step::TOW && !r->hook && hero.veh >= 0 && missions.veh(q->slot) && hero.veh != missions.car[q->slot].i) {  // backed up to it
+        const Vehicle &v = *missions.veh(q->slot);
+        Vehicle &a = cars.v[hero.veh];
+        a.p = onLand(v.at({v.s().half.x + 3.4f + a.s().half.x, .5f, 0})) + vec3{0, .1f, 0}, a.q = v.q, a.v = a.w = {0, 0, 0};
+        return quiet = 0, true;
+      }
+      if (q && q->kind == tale::Step::FOLLOW && q->slot >= 0 && hero.veh >= 0 && missions.veh(q->slot)) {  // 60 m behind, again and again
+        const Vehicle &v = *missions.veh(q->slot);
+        static std::vector<vec3> was;
+        if (was.empty() || len(was.back() - v.p) > 5) was.push_back(v.p);
+        size_t k = was.size() - 1;
+        while (k && len(was[k] - v.p) < 55) k--;
+        if (!k) return true;
+        Vehicle &a = cars.v[hero.veh];
+        a.p = was[k] + vec3{0, 3, 0}, a.v = {0, 0, 0}, hero.p = a.p;
+        return true;
+      }
       if (q && q->kind == tale::Step::HOLD && near2(gDash.goal, hero.p, 2, 3)) return wish[K_ACT] = true;
       if (q && q->kind == tale::Step::STILL && near2(gDash.goal, hero.p, 2, 3)) return true;
       if (q && c.n[1] <= 0 && !gDash.goalOn && q->kind == tale::Step::FIND && hero.veh < 0) {
