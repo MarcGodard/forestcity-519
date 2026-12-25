@@ -6,7 +6,7 @@ namespace oval {
 enum { EARL, DENISE, CORA, RUDY, MAUDE, HERS };  // HERS: Denise once she has moved in
 enum { RUST = 0x6f4a33, PRIMER = 0x8b8e90, GREEN = 0x2f7a3a, YELLOW = 0xf0c419, CREAM = 0xd8c8a4, EIGHT = 0x1d4fa3 };  // the first five are those of car number 1 in stock.h
 static const Spot LAWN = at(-10578, 2873, 45), BESIDE = at(-10573, 2877, 45), FIELD = at(-11647, 4423, 251), SPOT0 = at(-10574, 2885, 313), HEAP = at(-10571, 2891),
-                  INFIELD = at(-13713.4f, 5943.4f, 120), PITS = at(-13716, 5944, 90), OWN = at(-13700, 5950, 90), EIGHTS = at(-13716, 5952, 90), ROAD = at(-11618.6f, 4281.4f, 315);
+                  INFIELD = at(-13713.4f, 5943.4f, 120), PITS = at(-13716, 5944, 90), OWN = at(-13700, 5950, 90), EIGHTS = at(-13716, 5952, 90), ROAD = at(-11618.6f, 4281.4f, 315), VAN = at(-10043.2f, 2480.5f, 71), SOD = at(-11304, 3946), COFFEE = at(-10047, 2474);
 
 static Look earl() {
   Look l = folk(212, false, 1, 0, 0x4a5a6e, 0x4a5a6e);
@@ -486,6 +486,31 @@ static const Spot LEAVES[] = {at(-10584, 2866), at(-10569, 2872), at(-10582, 287
 static void draw(Run *r, const Memory &m, MB &b, const Snap &, const View &v) {
   b.X = mat4();
   const Oval &O = gTown.oval;
+  if (const vec3 g = onLand(SOD.at()); len(g - v.eye) < 160)  // rolls of grass on two pallets
+    for (int i = 0; i < 2; i++) {
+      const vec3 q = g + vec3{1.7f + 1.5f * i, 0, 1.4f - 1.2f * i};
+      b.st = S(0x9a7a50, M_WOOD, .9f), b.box(q + vec3{0, .07f, 0}, {.6f, .06f, .5f});
+      for (int k = 0; k < 9 - 3 * i; k++) {
+        const int row = k < 4 ? 0 : k < 7 ? 1 : 2;
+        const vec3 c = q + vec3{(row == 0 ? k - 1.5f : row == 1 ? k - 5.f : k - 7.5f) * .29f, .27f + row * .245f, 0};
+        b.st = S(0x3f6b2c, M_CLOTH, 1), b.cyl(c - vec3{0, 0, .42f}, c + vec3{0, 0, .42f}, .14f, .14f, 14);
+        b.st = S(0x5a4028, M_PLAIN, 1), b.cyl(c - vec3{0, 0, .425f}, c + vec3{0, 0, .425f}, .11f, .11f, 14);
+      }
+    }
+  if (const vec3 g = onLand(COFFEE.at()); len(g - v.eye) < 160 && gEnv.hour >= 6.5f && gEnv.hour < 15.5f) {  // a table, two urns, cups, a board
+    b.X = mTrans(g + vec3{1.1f, 0, .4f}) * mQuat(qaxis({0, 1, 0}, -71 * PI / 180));
+    b.st = S(0xe8e4da, M_PLAIN, .6f), b.box({0, .74f, 0}, {.75f, .02f, .32f});
+    b.st = S(0x5a5e62, M_METAL, .5f);
+    for (float x : {-.68f, .68f})
+      for (float z : {-.26f, .26f}) b.cyl({x, 0, z}, {x, .73f, z}, .015f, .015f, 6);
+    for (float x : {-.45f, -.1f}) b.st = S(0xb8bcc0, M_METAL, .25f), b.cyl({x, .76f, -.05f}, {x, 1.12f, -.05f}, .12f, .12f, 16), b.st = S(0x1a1a1c, M_PLAIN, .5f), b.cyl({x, 1.12f, -.05f}, {x, 1.17f, -.05f}, .09f, .05f, 12);
+    b.st = S(0xf2efe6, M_PLAIN, .8f), b.cyl({.3f, .76f, 0}, {.3f, 1.02f, 0}, .04f, .045f, 12), b.cyl({.42f, .76f, .05f}, {.42f, .92f, .05f}, .04f, .045f, 12);
+    b.st = S(0x23282a, M_PLAIN, .9f), b.box({1.35f, .45f, .1f}, {.03f, .42f, .27f});
+    b.st = S(0x8a6238, M_WOOD, .8f), b.box({1.35f, .89f, .1f}, {.035f, .025f, .30f}), b.box({1.35f, .02f, .1f}, {.035f, .025f, .30f});
+    b.st = S(0xd8d4c8, M_PLAIN, 1);
+    for (int i = 0; i < 5; i++) b.box({1.315f, .74f - i * .12f, .1f + (i & 1) * .02f}, {.002f, .012f, .16f - .03f * (i % 3)});
+    b.X = mat4();
+  }
   if (r && O.on && (r->c == 2 || r->c == 7) && len(vec2{v.eye.x, v.eye.z} - O.place(0)) < 500)
     for (int k = 0; k < 2; k++)
       for (int i = 0; i < 3; i++) {
@@ -562,8 +587,8 @@ static const Story S = {
           {"Two cars and two rakes. I should have started this years ago.", over() && is("rake")},
           {"Two cars. My lawn has never been so popular.", over() && !is("rake")}}},
         {"DENISE", denise, INFIELD, When().hours(10, 20).week(30).if_(at_(2, 3) || at_(7, 7)), {{"Mind the oil."}, {"Still in one piece? Good. Friday's long.", at_(3, 3)}}},
-        {"CORA", cora, at(-11304, 3946), When().hours(8, 18), {{"Grass. By the roll. It's quieter than cows."}, {"I sat on the bench on Friday. I cheered. It was all right.", is("door", 1)}, {"How's the grass at the track? They won't tell me.", after("name") && !is("door", 1)}}},
-        {"RUDY", rudy, at(-10047, 2474), When().hours(7, 15), {{"Coffee's fresh. Fresh is a point of view."}, {"Somebody asked for the race car. Bought a muffin, too.", is("door", 3)}}},
+        {"CORA", cora, SOD, When().hours(8, 18), {{"Grass. By the roll. It's quieter than cows."}, {"I sat on the bench on Friday. I cheered. It was all right.", is("door", 1)}, {"How's the grass at the track? They won't tell me.", after("name") && !is("door", 1)}}},
+        {"RUDY", rudy, COFFEE, When().hours(7, 15), {{"Coffee's fresh. Fresh is a point of view."}, {"Somebody asked for the race car. Bought a muffin, too.", is("door", 3)}}},
         {"MAUDE", maude, at(-10600, 2790), When().hours(8, 18), {{"If it's stuck, I'm Maude."}, {"I pulled her truck out in May. She tipped in advice.", is("sent")}, {"I've still got that paper. 'I'll stay out of the ditch.'", is("maude")}}},
         {"DENISE", denise, BESIDE, When().hours(9, 20).if_(over()), {{"The nine sixteenths is mine. The rest is ours."}}},
     },
@@ -582,6 +607,7 @@ static const Story S = {
         {1, VK_PICKUP, ROAD, 0x17181b, 1, dark},
         {1, VK_STOCK, at(-10566, 2893, 313), EIGHT, 1, over()},
         {2, VK_PICKUP, at(-10569, 2866, 313), 0x5b7f9e, .8f},
+        {3, VK_VAN, VAN, 0xb9a582, 1, {[](const Memory &) { return gEnv.hour >= 6.5f && gEnv.hour < 15.5f; }}},
     },
     {
         {"tow", "ELEVEN YEARS OF GRASS", EARL, nullptr, When().hours(9, 17).dry(),
@@ -684,7 +710,7 @@ static const Story S = {
 
         {"name", "A NAME ON THE DOOR", EARL, "Earl here. Tires are two hundred each. We need somebody's name on that car.", When().days(1).hours(8, 13),
          {
-             talk({{EARL, "Pride's free, but it doesn't grip. Four tires, eight hundred."}, {EARL, "Cora grows grass on Gideon Drive. Maude tows, just up the road. Rudy has the coffee trailer on Gideon at Tote."}, {EARL, "Listen first. Then ask. I always did it the other way round, and look at my lawn."}}),
+             talk({{EARL, "Pride's free, but it doesn't grip. Four tires, eight hundred."}, {EARL, "Cora grows grass on Gideon Drive. Maude tows, just up the road. Rudy has the coffee van, Gideon at Tote Road."}, {EARL, "Listen first. Then ask. I always did it the other way round, and look at my lawn."}}),
 
              talk({{CORA, "Racing? I grow grass. I drive past that oval every day. All that noise, for a car."}, {CORA, "Eleven hectares, and in thirty years nobody's ever cheered."}}),
              choose("What do you say to Cora?", {{"It's good advertising", "cora", 0}, {"People should cheer for grass", "cora", 1}, {"They crash on it sometimes", "cora", 0}}),
@@ -751,7 +777,7 @@ static const Story S = {
              rake(3, "By the house").if_(!is("won") && is("bet", 1)), raked(4).if_(!is("won") && is("bet", 1)),
              rake(4, "The last one").if_(!is("won") && is("bet", 1)), raked(5).if_(!is("won") && is("bet", 1)),
 
-             go(at(-10047, 2468), "You can't cook. Rudy can. His trailer, Gideon at Tote Road", 4).if_(!is("won") && is("bet", 2)),
+             go(at(-10047, 2468), "You can't cook. Rudy can. His van, Gideon at Tote Road", 4).if_(!is("won") && is("bet", 2)),
              take(at(-10047, 2468), BAG, "Earl's supper", "Supper for three, in a bag").if_(!is("won") && is("bet", 2)),
              give(EARL, "supper", "Bring it to Earl while it is warm").if_(!is("won") && is("bet", 2)),
              say({{EARL, "Did you make this?"}, {YOU, "I drove it."}, {EARL, "Best I ever had."}}).if_(!is("won") && is("bet", 2)),
