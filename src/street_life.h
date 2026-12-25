@@ -735,7 +735,9 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   const int id = n.id;
   const bool left = n.kit & KT_LEFT;
   const float S0 = left ? -1.f : 1.f;
+  bool moved_ = false;
   auto reach = [&](int q, vec3 h, float w, vec3 pole, vec3 palm) {
+    moved_ = true;
     int a = q ? J_SHR : J_SHL;
     vec3 e = lerp(j[a + 2], h, w);
     j[a + 1] = ik2(j[a], e, UARM * sc, FARM * sc, pole);
@@ -913,6 +915,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
     reach(0, j[J_HIPL] - Rt * .12f + d * .16f + U * .05f, 1, -F - U * .4f - Rt * .4f, Rt * .07f);
   }
   j[J_LOOK] = j[J_HEAD] + norm(lk) * (.2f * sc);
+  if (moved_) clearArms(k, L);
   return k;
 }
 
