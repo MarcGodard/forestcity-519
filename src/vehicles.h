@@ -4511,6 +4511,7 @@ struct CarArt {
       CarModel m[2];
       Mesh w[3][3];
     };
+    World::parallel(HEADS * 4, [](int i) { warmHeads(i); });
     std::vector<Out> out(VK_N);
     World::parallel(VK_N, [&](int k) {
       if (!shelled(k)) return;

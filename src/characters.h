@@ -48,6 +48,7 @@ struct Look {
   int wear = 0;
   int glasses = 0, face = 0, eyes = 0, makeup = 0, seed = 0;
   int part = PART_STREET;
+  int town = 0;  // above 0: somebody of the street, with one of the faces only they have and brows, lids and lips by this number, 1..255. The player's own are drawn as they always were
   int pat = 0, legT = 0;  // how the top is made and the trousers are cut: small print for near by, see tailored(). 0: plain
   bool shirt = false;    // topT 0: buttons down the front and a collar
   vec3 glove, hood;  // with WR_GLOVES, WR_HOOD
@@ -145,7 +146,7 @@ static Skel solveBody(BodyIn b) {
 enum Slot { C_SKIN, C_FACE, C_EAR, C_WHITE, C_HAIR, C_HAT, C_HAT2, C_SHOE, C_SOLE, C_TRIM, C_TIP, C_N };
 static vec3 slot(int c, float shade = 1) { return {c / 255.f, shade * (180 / 255.f), 0}; }
 // swell: how far a full beard (template colour b) and a goatee (a) stand out from the face
-static void stamp(MB &m, const Mesh &t, const mat4 &X, const Finish *pal, vec2 swell = {0, 0}) {
+static void stamp(MB &m, const Mesh &t, const mat4 &X, const Finish *pal, vec2 swell = {0, 0}, vec2 mark = {0, 0}) {  // mark: whole numbers added to the uv of a face, for face() in FS_SCENE
   auto &o = *m.out;
   const uint32_t b = (uint32_t)o.v.size();
   o.v.resize(b + t.v.size());
@@ -167,6 +168,7 @@ static void stamp(MB &m, const Mesh &t, const mat4 &X, const Finish *pal, vec2 s
     d->p = {M[0] * p.x + M[4] * p.y + M[8] * p.z + M[12], M[1] * p.x + M[5] * p.y + M[9] * p.z + M[13], M[2] * p.x + M[6] * p.y + M[10] * p.z + M[14]};
     d->n = {M[0] * n.x + M[4] * n.y + M[8] * n.z, M[1] * n.x + M[5] * n.y + M[9] * n.z, M[2] * n.x + M[6] * n.y + M[10] * n.z};
     d->uv = q.uv;
+    if (q.c[0] == C_FACE) d->uv = d->uv + mark;
     memcpy(d->c, cm, 4);
     memcpy(d->m, cm + 4, 4);
     d++;
@@ -214,9 +216,10 @@ static float curve(const float (*t)[2], int n, float x) {  // smooth lookup in a
 // Skull and face: front, back and side profiles with the features pushed out of them. th = 0 is the nose, y runs chin to crown.
 // Above the brow every head is the same, so that hair and hats fit all of them.
 struct FaceK {  // how one face departs from the common one; metres, or shares
-  float jaw = 0, chin = 0, noseL = 0, noseW = 1, noseH = 1, lip = 1, cheek = 0, bone = 1, ridge = 1, lower = 0, age = 0;
+  float jaw = 0, chin = 0, noseL = 0, noseW = 1, noseH = 1, lip = 1, cheek = 0, bone = 1, ridge = 1, lower = 0, age = 0, gap = 0, wide = 0, soft = 0;  // gap: eyes further apart, wide: the whole face, soft 1: eyes lie less deep
 };
-static const int FACES = 8;  // of each sex; 6 and 7 have the broader noses and fuller lips
+static const int FACES = 8;  // of each sex, for the player to choose from; 6 and 7 have the broader noses and fuller lips
+static const int HEADS = 40;  // with those of the street; the last eight as 6 and 7
 static const FaceK &faceOf(int k, bool fem) {
   static const FaceK T[2][FACES] = {
       {{},
@@ -235,7 +238,25 @@ static const FaceK &faceOf(int k, bool fem) {
        {-.12f, -.002f, .002f, .86f, .74f, 1.05f, .0055f, .6f, .20f, -.03f},
        {-.18f, -.002f, .003f, 1.08f, .62f, 1.70f, .0015f, 1.2f, .05f, -.03f},
        {-.20f, -.002f, .002f, 1.00f, .68f, 1.55f, .0005f, 1.3f, .05f, -.01f}}};
-  return T[fem][k];
+  if (k < FACES) return T[fem][k];
+  static const std::vector<FaceK> more = [] {
+    std::vector<FaceK> v;
+    for (int e = 0; e < 2; e++)
+      for (int i = FACES; i < HEADS; i++) {
+        Rng r(i * 77 + e * 1013 + 5);
+        const auto of = [&](float a, float b) { return lerp(a, b, (r.f() + r.f()) * .5f + (r.f() - .5f) * .4f); };
+        const bool full = i >= HEADS - 8;
+        FaceK k;
+        k.jaw = e ? of(-.27f, -.05f) : of(-.17f, .17f), k.chin = of(-.005f, .006f);
+        k.noseL = of(-.006f, .006f), k.noseW = full ? of(1.10f, 1.42f) : e ? of(.70f, 1.05f) : of(.82f, 1.22f), k.noseH = full ? of(.62f, .95f) : e ? of(.60f, 1.f) : of(.78f, 1.38f);
+        k.lip = full ? of(1.2f, 1.8f) : e ? of(.85f, 1.6f) : of(.6f, 1.25f), k.cheek = of(-.0045f, .0075f), k.bone = of(.5f, 1.5f);
+        k.ridge = e ? of(0, .35f) : of(.45f, 1.45f), k.lower = of(-.08f, .08f);
+        k.gap = of(-.0022f, .0024f), k.wide = of(-.055f, .055f), k.soft = 1;
+        v.push_back(k);
+      }
+    return v;
+  }();
+  return more[fem * (HEADS - FACES) + k - FACES];
 }
 static vec3 headP(float th, float y, bool face, const FaceK &K = FaceK()) {
   static const float F[][2] = {{-.122f, .046f}, {-.118f, .066f}, {-.110f, .083f}, {-.100f, .0875f}, {-.085f, .0865f}, {-.055f, .0885f}, {-.02f, .0865f},
@@ -252,9 +273,9 @@ static vec3 headP(float th, float y, bool face, const FaceK &K = FaceK()) {
   float dx = 0, dy = 0;
   if (c > 0) {
     dx += (.0050f * K.ridge * g(az - .026f, .022f) + .002f * K.ridge * g(az, .012f)) * g(y - .036f, .0085f);                // brow
-    dx -= lerp(.0088f, .0120f, sat(K.ridge * 1.5f)) * g(y - .0145f, .0150f) * g(az - .0315f, .0185f) + .0035f * g(y - .013f, .02f) * g(az - .052f, .012f);     // socket, open to the side
+    dx -= lerp(.0088f, .0120f, sat(K.ridge * 1.5f)) * (1 - .30f * K.soft) * g(y - .0145f, .0150f) * g(az - .0315f, .0185f) + .0035f * g(y - .013f, .02f) * g(az - .052f, .012f);     // socket, open to the side
     const float ex = (az - .0315f) / .0185f, ey = (y - .0135f) / .0130f, e = 1 - ex * ex - ey * ey;
-    if (e > 0) dx += .0085f * sqrtf(e) * smooth(0, .3f, e);  // the ball under its lids
+    if (e > 0) dx += (.0085f - .0020f * K.soft) * sqrtf(e) * smooth(0, .3f, e);  // the ball under its lids
     const float down = sat((.020f - y) / .049f), tip = smooth(-.0465f, -.0385f, y), wd = lerp(.0068f, .0098f, down) * K.noseW;
     dx += (.0240f * K.noseH * powf(down, 1.25f) + .0035f * g(y - .012f, .010f)) * tip * g(az, wd);  // nose
     dx += .0030f * g(y + .0300f, .0085f) * g(az, .0085f * K.noseW);                                // its tip
@@ -271,6 +292,7 @@ static vec3 headP(float th, float y, bool face, const FaceK &K = FaceK()) {
   const float low = smooth(-.012f, -.088f, y);
   z *= 1 + K.jaw * low * front + K.cheek * 5.f * g(y + .045f, .03f) + .02f * K.bone * g(y + .006f, .018f);
   if (y < -.045f) dy += (y + .045f) * K.lower;
+  if (K.soft > 0) z *= 1 + K.wide * smooth(.055f, .01f, y) * front, z += sgn(z) * K.gap * g(az - .0315f, .020f) * g(y - .012f, .026f) * front;
   return {x + dx, y + dy, z};
 }
 // Every face shape at three levels. The features are painted by the shader (id 18 in FS_SCENE), so uv is a place on the common face: metres from the
@@ -281,7 +303,7 @@ static float beardAt(float x, float y, bool goat) {
   return smooth(top + .003f, top - .012f, y) * smooth(.9f, 1.25f, sqrtf(x * x / 6.5e-4f + (y + .068f) * (y + .068f) / 1.56e-4f)) * smooth(.112f, .094f, x);
 }
 static const Mesh &headMesh(int q, bool fem, int k) {
-  static Mesh M[2][FACES][3];
+  static Mesh M[2][HEADS][3];
   Mesh &o = M[fem][k][q];
   if (!o.v.empty()) return o;
   static const float Y1[] = {-.122f, -.1175f, -.108f, -.098f, -.0885f, -.0800f, -.0730f, -.066f, -.0590f, -.052f, -.0465f, -.0425f,
@@ -361,6 +383,9 @@ static const Mesh &headMesh(int q, bool fem, int k) {
       }
   }
   return o;
+}
+static void warmHeads(int i) {  // one of HEADS * 4 to be worked out before anybody is in sight
+  headMesh(i & 1, i >> 1 & 1, i >> 2);  // far and near
 }
 static vec3 headOff(vec3 p, float t) { return p + norm(p - vec3{-.008f, std::min(p.y, .02f), 0}) * t; }
 static const int HAIRS = 15;
@@ -1118,7 +1143,7 @@ static Finish faceFinish(const Look &L) {  // everything FS_SCENE paints on a fa
   const int tint = b > .80f ? 0 : g < .60f ? 2 : g > .72f ? 3 : 1;  // grey or black, brown, ginger, blond
   const int scalp = L.hairT == 3 || L.hairT == 10 ? 1 : L.hairT == 8 ? 2 : 0;
   Finish f = S(L.skin, M_FLESH);
-  f.param = (1 | L.beard << 1 | L.fem << 4 | (int)(sat(L.age) * 3 + .5f) << 5) / 255.f;
+  f.param = (1 | L.beard << 1 | L.fem << 4 | (int)(sat(L.age) * 3 + .5f) << 5 | (L.town > 0) << 7) / 255.f;
   f.emis = ((int)(sat(v) * 15 + .5f) | tint << 4 | scalp << 6) / 255.f;
   f.rough = (L.eyes | L.freckles << 2 | L.makeup << 4 | (L.seed & 3) << 6) / 255.f;
   return f;
@@ -1732,7 +1757,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     sk.tube(c, 5, Q ? 14 : 7, 0, 0);
   }
   const uint32_t id = (L.seed + 1) * 2654435761u;
-  auto some = [&](int bit, float r) { return ((id >> bit & 15) / 7.5f - 1) * r; };
+  auto some = [&](int bit, float r) { return ((id >> bit & 15) / 7.5f - 1) * r * (L.town ? 1.7f : 1.f); };
   const float hc = std::max(L.hair.x, std::max(L.hair.y, L.hair.z));
   // the templates are a little tall; real heads go seven and a half times into the body
   mat4 X = frame(fw * ((L.fem ? .925f : .97f) + some(12, .018f)), hu * ((L.fem ? .885f : .93f) + some(16, .022f)), rt * ((L.fem ? .935f : .985f) + some(20, .025f)), hd);
@@ -1746,7 +1771,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   pal[C_TRIM] = L.hatT == 6 ? S(0xc9a24a, M_METAL, .3f, 0, .9f) : S(L.hat, M_CLOTH, .9f);
   if (L.hatT == 7) pal[C_HAT] = S(L.hat, M_PLAIN, .35f);
   pal[C_TIP] = S(lerp(L.hair, vec3{.62f, .48f, .30f}, .30f), M_HAIR);
-  stamp(m, headMesh(Q, L.fem, L.face & 7), X, pal, {L.beard == 2 ? .010f : 0, L.beard == 1 ? .006f : 0});
+  stamp(m, headMesh(Q, L.fem, L.town ? std::min(L.face, HEADS - 1) : L.face & 7), X, pal, {L.beard == 2 ? .010f : 0, L.beard == 1 ? .006f : 0}, L.town ? vec2{(float)(L.town & 15), (float)(L.town >> 4)} : vec2{0, 0});
   if (L.hatT != 5 && L.hairT != 3) stamp(m, hairMesh(L.hairT, L.hatT > 0, !Q), X, pal);
   if (L.hatT == 2 && L.capBack)
     stamp(m, hatMesh(2, Q), X * frame({-1, 0, 0}, {0, 1, 0}, {0, 0, -1}, {.004f, .008f, 0}), pal);
@@ -2651,6 +2676,17 @@ static void townsman(Look &l) {
   else l.belly = 0, l.bulk = r.r(.86f, .98f);
   l.scale = clampf((l.fem ? .935f : 1.f) + (r.f() + r.f() + r.f() - 1.5f) * .085f, l.fem ? .87f : .92f, 1.07f);
 }
+// A face of the street, once hair and skin are settled.
+static void townFace(Look &l) {
+  someFace(l);
+  Rng r = ownDice(l, 84696351u);
+  const bool full = l.skin.y < .30f || (l.skin.y < .42f && l.hair.x < .12f && r.chance(.25f));
+  l.face = full && r.chance(.8f) ? HEADS - 8 + r.i(8) : FACES + r.i(HEADS - FACES - 8);
+  l.town = 1 + r.i(255);
+  if (l.age < .7f) l.age = r.f() * .69f;
+  static const int M[] = {0, 0, 0, 0, 1, 1, 1, 2, 2, 3};
+  if (l.fem) l.makeup = M[r.i(10)];
+}
 // How it is made: buttons or none, checks or plain, jeans or chinos. The same for the same person all year.
 static void tailored(Look &l) {
   Rng r = ownDice(l, 1469598103u);
@@ -2690,7 +2726,7 @@ static Look randomLook(Rng &r) {
                                : k < .285f ? RL_COOK
                                            : RL_DOORMAN,
                                r);
-  townsman(l), someFace(l);
+  townsman(l), townFace(l);
   // most people wear quiet things; one in eight has something loud
   static const unsigned plain[] = {0x23262e, 0x3a3d44, 0x74777c, 0x2a3348, 0xa8a59c, 0x5c5546, 0x3f4638, 0x4c2a2e, 0x8f8778, 0x1c1d21, 0x566274, 0xb9b6ae};
   const bool loud = l.seed % 8 == 0;
