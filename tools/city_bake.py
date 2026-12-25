@@ -996,7 +996,7 @@ def tile(ij):
         k = int(u * 5)
         if known and s != 150:
             green, cm = G.kin.get((p.x, p.y), (-1, 0))
-            if cm: s = 80 if cm < 12 else 100 if cm < 22 else 120 if cm < 35 else 165 if cm < 50 else 210
+            if cm: s = 80 if cm < 12 else 100 if cm < 22 else 120 if cm < 35 else 165 if cm < 45 else 215 if cm < 52 else 240 if cm < 75 else 250  # from 233 on 17 m, from 246 on 21 m, see leafy() in src/kit_trees.inc
             if green < 0: green = 0 if rnd(int(x // 12), int(z // 12)) >= (.2, .1, .15, .16)[G.era(x, z)] or shapely.contains_xy(street, x, z) else 2 if v < .26 else 1  # in the yards, where nobody has written it down: so many are green on the spring aerial
             if green: k = 7 if green == 2 else 5 if (cm >= 25 if cm else s >= 112) else 6; s = {5: 165, 6: 100, 7: 80}[k]  # evergreen: high, half grown, a column
         elif known and not G.core(x, z): s = 151

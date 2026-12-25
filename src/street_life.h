@@ -1875,8 +1875,9 @@ struct Life {
         Npc &n = npc[i];
         n.post = (int)k;
         n.fan = ps[k].fan;
-        for (int t = 0; party && t < 20 && (n.look.hatT > 5 || n.look.wear & (WR_BELT | WR_BADGE | WR_VEST | WR_APRON | WR_BRASS | WR_TIE)); t++) n.look = randomLook(r);  // nobody comes from work in a cook's hat
+        for (int t = 0; party && t < 20 && ((n.look.hatT > 5 && n.look.hatT < 9) || n.look.wear & (WR_BELT | WR_BADGE | WR_VEST | WR_APRON | WR_BRASS | WR_TIE)); t++) n.look = randomLook(r);  // nobody comes from work in a cook's hat
         n.look.hold = 0;
+        if (n.look.bag == 2 || n.look.bag == 3) n.look.bag = 0;
         n.b = (float)(k % 3);
         n.lk = gWardrobe.put(n.look);
       }
@@ -2585,12 +2586,13 @@ struct Life {
     }
     float v = std::min(len(cv), 24.f);
     hit(e.who, n.p + vec3{0, .7f + r.r(-.2f, .2f), 0}, cv * .85f + out * (1 + v * .10f) + vec3{0, 1.2f + v * .13f, 0}, sat((v - 4) / 13) * r.r(.8f, 1.2f));
-    n.by = c->driver == DR_PLAYER ? 0 : c->driver;
+    const int by = cars.culprit(*c);
+    n.by = by;
     for (auto &m : folk())
       if (up(m) && !upset(m) && len(m.p - n.p) < 20) startle(m, n.p, .8f);
     noiseAt(SX_OOH, n.p, .3f, r.r(.9f, 1.05f));
     gather(n.p, 26, .5f, L_LOOK);
-    if (c->driver == DR_PLAYER) report(n.p, 60, .7f);
+    if (by == DR_PLAYER) report(n.p, 60, .7f);
   }
 
   // ---- being hit ----
@@ -2868,7 +2870,8 @@ struct Life {
       if (!c.on || v < 2.4f || len(c.p - me) > 95) continue;
       vec3 f = flat(c.v) / v, rt = side(f);
       const float hx = c.s().half.x, w = c.s().half.z + .38f;
-      const bool wild = c.driver == DR_PLAYER || c.driver == DR_NONE || c.driver == DR_RACER || c.driver == DR_COP;
+      const int by = cars.culprit(c);
+      const bool wild = by == DR_PLAYER || by == DR_NONE || by == DR_RACER || by == DR_COP;
       for (int i = 0; i < NPC_N; i++) {
         Npc &n = npc[i];
         if (!up(n) || fabsf(n.p.y - c.p.y) > 2.5f) continue;
@@ -2906,7 +2909,7 @@ struct Life {
           n.slide = n.dir * 1.2f;
           speak(n, L_DODGE, true);
           shout(n, .4f);
-          if (c.driver == DR_PLAYER) gEvents.push(EV_PED_SCARED, n.p, v, i, 0);
+          if (by == DR_PLAYER) gEvents.push(EV_PED_SCARED, n.p, v, i, 0);
         } else if (wild && t < 1.5f && n.cool <= 0 && len(c.v) > 4) {
           vec3 out = rt * (fabsf(o) > .1f ? sgn(o) : 1.f);
           n.cool = 1.6f;
@@ -4547,6 +4550,7 @@ struct Traffic {
     bool left = false;            // of a town: whoever is on it turns left at the next junction or right behind it
     bool calm = false;            // where nobody speeds: by a school or a park, in the heart of the city
     std::vector<int> up;          // of a town: the paths that lead into it
+    bool blind = false;           // of a town: all ways on end in a turn back
     std::vector<int> feed;        // of such a piece: the paths that lead into it
   };  // per lane: straight, flat, its direction, tangents and speed limits at its points, lowest limit, right of way, and for links the lane they leave. shut:
       // nobody drives there: it lies over another road's lane, or is a turn that would only hold others up; ease: how well the traffic gets away at the end of
@@ -4718,6 +4722,7 @@ struct Traffic {
   friend struct ::Buses;
   friend struct ::Take;  // linux/play.inc counts who goes in plain sight
   static bool seen(vec3 p, float reach = INF);
+  static bool shown(const Agent &a, float reach = INF) { return seen(a.p, reach) || (a.rig && seen(a.U, reach)); }
   static uint8_t b8(float x) { return (uint8_t)clampf(x * 255 + .5f, 0, 255); }
 };
 static Traffic traffic;

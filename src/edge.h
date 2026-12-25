@@ -256,12 +256,12 @@ struct Edge {
         strip(w.hw, w.hw + 3.7f, 0, -EdgeAt::RISE - .13f, 0);
         if (w.rank < 2) for (int e : {-1, 1}) {  // painted as its last stretch in the city is
           const float a = e * (w.hw - .41f);
-          m.st = S(w.yellow == e ? 0xc87a18 : 0xd8d8d2, M_PAINT, .7f);
+          m.st = S(w.yellow == e ? 0xc49c48 : 0xd8d8d2, M_PAINT, .7f);
           strip(a - .06f, a + .06f, .012f, .012f, 170);
         }
         m.st = S(0xd8d8d2, M_PAINT, .7f);
         if (!w.yellow) {
-          m.st = S(0xc87a18, M_PAINT, .7f);
+          m.st = S(0xc49c48, M_PAINT, .7f);
           if (w.rank < 3 || (w.rank == 3 && i % 2)) strip(-.07f, .07f, .012f, .012f, 170);
         }
         else if (i % 2 && w.hw > 3)
@@ -315,11 +315,11 @@ struct Edge {
     if (r.chance(.55f)) {  // a row between two fields
       const bool along = r.chance(.5f);
       const float c = r.r(20, T - 20);
-      for (float s = r.r(4, 20); s < T; s += r.r(16, 44)) plant(X + (along ? s : c + r.r(-2, 2)), Z + (along ? c + r.r(-2, 2) : s), r.chance(.2f) ? PR_SPRUCE : PR_BIG + r.i(5));
+      for (float s = r.r(4, 20); s < T; s += r.r(16, 44)) plant(X + (along ? s : c + r.r(-2, 2)), Z + (along ? c + r.r(-2, 2) : s), r.chance(.2f) ? PR_SPRUCE : PR_BIG + r.i(7));
     }
     if (r.chance(.22f)) {  // a few round where a house may have stood
       const float x = X + r.r(50, T - 50), z = Z + r.r(50, T - 50);
-      for (int i = 0; i < 6; i++) plant(x + r.r(-26, 26), z + r.r(-26, 26), r.chance(.6f) ? PR_SPRUCE : PR_BIG + r.i(5));
+      for (int i = 0; i < 6; i++) plant(x + r.r(-26, 26), z + r.r(-26, 26), r.chance(.6f) ? PR_SPRUCE : PR_BIG + r.i(7));
     }
     return o;
   }

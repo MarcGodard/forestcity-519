@@ -6237,7 +6237,9 @@ struct Ears {
     if (gTown.on && (tick % 15 == 2 || tick < 8)) surroundings(p);
     const float core = gTown.on ? around.core : CORE[ds], folk = gTown.on ? around.folk : FOLK[ds];
     o.core = core;
-    o.hum = core * (1.12f - .22f * night - .32f * late) * (.80f + .030f * std::min(moving, 18)) * (1 + .35f * gEnv.wet) * lerp(1, .8f, smooth(8, 60, p.y)) *
+    // London: half as loud late in the evening as by day, a quarter of it at three in the morning, but a highway roars and never sleeps
+    const float busy = !gTown.on ? 1.12f - .22f * night - .32f * late : h < 3 ? lerp(.42f, .26f, h / 3) : h < 7 ? lerp(.26f, 1.05f, smooth(3.5f, 7, h)) : lerp(1.12f, .42f, smooth(18, 24, h));
+    o.hum = (core * busy + (gTown.on ? around.big * lerp(.62f, 1, sat(busy)) : 0)) * (.80f + .030f * std::min(moving, 18)) * (1 + .35f * gEnv.wet) * lerp(1, .8f, smooth(8, 60, p.y)) *
             cold;
     o.crowd = (o.crowd + folk * (1 - .30f * night) * (1 - .8f * late) * (1 - .8f * gEnv.rain)) * cold;
     const float north = gTown.on ? around.green : smooth(PARK_Z1 + 30, PARK_Z1 - 60, p.z) * smooth(PARK_X0 - 30, PARK_X0 + 40, p.x) * smooth(PARK_X1 + 30, PARK_X1 - 40, p.x),
@@ -6279,7 +6281,7 @@ struct Ears {
   }
   // City packs have no districts to look things up by: what is built, planted and wet around the ear is taken from the map itself.
   struct {
-    float core = .5f, folk = .02f, green = .1f, shore = 1e3f;
+    float core = .5f, folk = .02f, green = .1f, shore = 1e3f, big = 0;  // big: how near a highway is
   } around;
   void surroundings(vec3 p) {
     int down = 0, yard = 0, wood = 0, n = 0;
@@ -6297,6 +6299,15 @@ struct Ears {
     const int l = gMap.nearest(p, nullptr, {0, 0, 0}, false, 90);
     const TownRoad *r = l >= 0 ? &gTown.road[gMap.lane[l].road] : nullptr;
     const float core = !r ? .16f : r->core() ? .55f + .3f * down / n : r->town() ? .34f + .2f * down / n : r->rank < 2 ? .4f : .2f, k = tick < 8 ? 1.f : .25f;
+    float way = 1e9f;
+    for (int j = -2; j <= 2; j++)
+      for (int i = -2; i <= 2; i++) {
+        const int a = gTown.ix(p.x) + i, b = gTown.iz(p.z) + j;
+        if (a < 0 || b < 0 || a >= gTown.nx || b >= gTown.nz) continue;
+        for (int id : gTown.roadsIn[(size_t)b * gTown.nx + a])
+          if (gTown.road[id].rank == 0) way = std::min(way, Kit::offRoad(gTown.road[id], {p.x, p.z}));
+      }
+    around.big += (1.9f / (1 + way * way / 2000) * smooth(520, 260, way) - around.big) * k;
     around.core += (core - around.core) * k;
     around.folk += ((r && r->core() ? .09f : r && r->town() ? .015f : 0) - around.folk) * k;
     around.green += (std::min(.6f, .16f * yard / n + .8f * wood / n) - around.green) * k;

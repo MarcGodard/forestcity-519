@@ -455,7 +455,7 @@ struct Player {
         if (close > 3.4f && own > 2.4f) {
           bool two = c.s().cls != VC_CAR;
           hero.hurt(std::max(0.f, close - 4) * (two ? .018f : .030f));
-          gEvents.push(EV_PED_HIT, at, close, -2, c.driver);
+          gEvents.push(EV_PED_HIT, at, close, -2, cars.culprit(c));
           shake = std::max(shake, sat(close / 12));
           vec3 v = f * (own * 1.05f) + flat(cv) * .25f + vec3{0, 1.2f + own * .16f, 0};
           vec3 sp = cross(f, vec3{0, 1, 0}) * -(.8f + own * .22f);
@@ -2022,6 +2022,7 @@ struct Player {
   }
   float black() const { return fadeT; }  // 0 clear .. 1 black, for the camera
   void ending(float dt) {
+    if (hero.deadT <= 0) W.ahead = refuge(hero.p, hero.busted).p;  // four seconds to build it in
     hero.deadT += dt;
     if (hero.dead && hero.mode != PM_RAGDOLL && hero.mode != PM_CAR) thrown(hero.v * .6f);
     if (hero.mode == PM_CAR) {
@@ -2172,7 +2173,7 @@ struct Player {
         float close = dot(cv - sk8.vel, f), own = dot(cv, f);
         if (close > 4 && own > 2.6f) {
           hero.hurt(std::max(0.f, close - 5) * .03f);
-          gEvents.push(EV_PED_HIT, at, close, -2, c.driver);
+          gEvents.push(EV_PED_HIT, at, close, -2, cars.culprit(c));
           snd.play(SX_CRASH, .4f, 0, 1.2f);
           thrown(f * (own * 1.05f) + vec3{0, 1.4f + own * .15f, 0}, cross(f, vec3{0, 1, 0}) * -(1 + own * .2f));
           return;
@@ -3459,7 +3460,7 @@ void Police::hear() {
       vec3 d = norm(flat(c->p - hero.p) + vec3{1e-3f, 0, 0});
       const float mine = dot(heroV, d), his = -dot(cv, d);
       if (mine > 3 && mine > his + 1 && once(2, 1.6f)) crime(e.mag > 9 ? .4f : .22f, 1, e.p, true);
-    } else if (e.type == EV_CRASH && me && c && c->id != hero.veh && e.mag > 7 && once(3, 3) && witness(e.p) == 2)
+    } else if (e.type == EV_CRASH && me && c && cars.culprit(*c) != DR_PLAYER && e.mag > 7 && once(3, 3) && witness(e.p) == 2)
       crime(.3f, 1, e.p);
     else if (e.type == EV_WRECKED && me && c)
       crime(c->driver == DR_COP || c->siren ? 1.f : .8f, c->driver == DR_COP || c->siren ? 3 : 2, e.p, c->driver == DR_COP);
