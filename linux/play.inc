@@ -70,6 +70,7 @@
 //   world=h,d  the clock of a world with others, at hour h, d days from his own; world=-1  home again
 //   heap=m,v  his vehicle m before what the nearest house has put out for collection, going at it with v m/s
 //   swipe=k  beside the door of garbage truck k, see trash
+//   porch=m,a,n,up,pitch  the eye stands m metres before the front of the n-th nearest house, a degrees to its right as one looks out of it, up metres above the ground, and looks at the house; tells what kind it is (give a span)
 //   trash=-1  no trucks on collection days; trash=k,d,h,r,g  the next collection day where he is, g 1: one with garbage, 2: the day stays as it is; tells of truck k, 0 garbage and green bins, 1 blue boxes, and films it from d m behind, h up and r to its right (give a span)
 //   odds  what the casino pays back, and what houses cost
 //   lanes=r  the lanes that end within r m of him, and where each goes on
@@ -2048,6 +2049,26 @@ struct Take {
             fprintf(stderr, "aboard: %s\n", with < 0 ? "nobody" : VEH[traffic.ag[with].kind].name);
           }
           if (with >= 0 && traffic.ag[with].on && traffic.ag[with].gen == withGen) hero.p = traffic.ag[with].p + vec3{0, 9, 0}, hero.v = {0, 0, 0}, traffic.last = hero.p, hide = true, aboard = &c;
+        } else if (c.what == "porch") {
+          if (!c.done) {
+            std::vector<std::pair<float, const TownHouse *>> near_;
+            for (int b = gTown.iz(hero.p.z - 90); b <= gTown.iz(hero.p.z + 90); b++)
+              for (int a = gTown.ix(hero.p.x - 90); a <= gTown.ix(hero.p.x + 90); a++)
+                for (auto &h : gTown.get(a, b).house)
+                  if (h.plan.style && h.main < (int)h.p.size()) near_.push_back({len(h.p[h.main] - vec2{hero.p.x, hero.p.z}), &h});
+            std::sort(near_.begin(), near_.end());
+            const size_t k = (size_t)c.n[2];
+            if (k < near_.size()) {
+              const TownHouse &h = *near_[k].second;
+              const vec2 A = h.p[(h.main + 1) % h.p.size()], B = h.p[h.main], u = norm(B - A), out{-u.y, u.x}, m = (A + B) * .5f;
+              const float g = c.n[1] * PI / 180;
+              const vec2 e = m + (out * cosf(g) + u * sinf(g)) * c.n[0], d = m - e;
+              fprintf(stderr, "porch: %s, %d, at %.0f %.0f\n", gTown.homely[h.plan.style - 1].get("note", "?"), h.plan.year, m.x, m.y);
+              c.n[0] = e.x, c.n[1] = c.n[3] > 0 ? c.n[3] : 1.6f, c.n[2] = e.y, c.n[3] = atan2f(d.y, d.x) * 180 / PI;
+            }
+            c.done = true;
+          }
+          eye = &c;
         } else if (c.what == "hide") {
           hide = true;
         } else if (c.what == "snap") {

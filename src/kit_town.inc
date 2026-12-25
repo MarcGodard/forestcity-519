@@ -376,6 +376,18 @@
     for (size_t i = 0; i < k.size(); i++) {
       const Kerb &q = k[i];
       m.st = face;
+      if (q.land == TC_ROAD && len(q.b - q.a) > .05f) {  // a garden comes down to the drive beside it, without a kerb
+        const vec2 d = norm(q.b - q.a), n{-d.y, d.x}, c = (q.a + q.b) * .5f;
+        for (float s : {1.f, -1.f}) {
+          const vec2 lo = c + n * (s * .16f), hi = c - n * (s * .16f);
+          if (t.hit(lo.x, lo.y) != TC_LOT || t.hit(hi.x, hi.y) != TC_YARD) continue;
+          const vec2 a = q.a - d * .04f, b = q.b + d * .04f;
+          m.st = townGround(TC_YARD);
+          groundQuad(m, a - n * (s * .03f), b - n * (s * .03f), b + n * (s * .05f), a + n * (s * .05f), CURB + .003f, CURB * .78f, true);
+          groundQuad(m, a + n * (s * .05f), b + n * (s * .05f), b + n * (s * .20f), a + n * (s * .20f), CURB * .78f, .016f, true);
+          m.st = face;
+        }
+      }
       for (float s : {0.f, 1.f}) {
         const vec3 A{s ? q.b.x : q.a.x, -.02f, s ? q.b.y : q.a.y}, B{s ? q.a.x : q.b.x, -.02f, s ? q.a.y : q.b.y};
         if (q.land == TC_ROAD) m.quad(A, B, {B.x, q.up[s ? 0 : 1], B.z}, {A.x, q.up[s ? 1 : 0], A.z});
@@ -2325,6 +2337,7 @@
       const Mark m = mark();
       townFurniture(t, ids);
       townStalls(t);
+      homeGrounds(t);
       townYards(t);
       drape(m);
       townWorks(t, ids);

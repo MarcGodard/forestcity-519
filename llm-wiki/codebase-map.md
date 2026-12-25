@@ -136,6 +136,7 @@ Trust the files over this table when they disagree.
 | `kit_town.inc` | one tile of a city pack: roads, paint, lamps |
 | `kit_yards.inc` | before the houses of a city pack: finding the driveway each has (cars on them: `Traffic::driveways`), shrubs, hedges and beds along the front |
 | `kit_styles.inc` | houses by the part of town they stand in: kinds of houses are data ("houses" in the city's JSON, keys in its top comment), storeys, roofs, garage, door and drive are each house's own (`TownHouse::plan`). Without that a house is drawn by `townHouse()` and `townOldHouse()` as before |
+| `kit_house_parts.inc` | what those houses are made of close by: holes in the wall with sashes, doors and garage doors in them (whole again from afar, `Vtx::lod`), gutters, porches and what stands on them, meters, coolers, bins, ivy, paths, drives, pumpkins and strings of light by the date (`homeTime()`) |
 | `kit_signs.inc` | road signs of Ontario: faces, one kind of prop for all, where they stand; those on the city's own map come through `tools/city_signs.py` |
 | `kit_fronts.inc` | known shop fronts in a city pack ("fronts" in its JSON, by name on the board); its top comment lists the keys |
 | `kit_landmarks.inc` | known buildings in a city pack; its top comment lists the JSON keys that shape them |

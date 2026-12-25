@@ -34,7 +34,7 @@
       case 'b': return S(brown(rgb(c)), M_BRICK, .85f, 0, .6f);
       case 't': return S(c, M_BRICK, .85f, 0, 1);  // 1: long flat stones
       case 'k': return S(c, M_ROOF, .9f, 0, .5f);
-      case 'p': return S(c, M_PLAIN, .9f);
+      case 'p': return S(c, M_STONE, .9f, 0, .055f);  // render, see the shader
       default: return siding(c);
     }
   }
@@ -45,6 +45,11 @@
     Finish roof;
     unsigned trim, paint, gate;
     bool brick;
+    // the rest is for kit_house_parts.inc
+    bool old = false, dark = false;
+    int year = 0, leaf = 0, sill = 0;  // sill: 0 stone, 1 bricks, 2 cast
+    float panes = 0;                   // how the glass is divided
+    unsigned sash = 0, awning = 0, spout = 0;
   };
   static HomeStyle homeStyle(const TownHouse &h) {
     HomeStyle q{&gTown.homely[h.plan.style - 1], Rng(h.seed * 29 + 11)};
@@ -73,6 +78,17 @@
     q.entry = homePick(k, "entry", u(), "steps");
     q.win = k.get("win", "sash");
     q.brick = q.wall[0] == 'b' || q.wall[0] == 't';
+    q.year = h.plan.year, q.old = q.year < 1946;
+    Rng own(h.seed * 97 + 41);
+    q.panes = own.f();
+    const float s = own.f(), l = own.f(), w = own.f();
+    q.sill = q.old ? s < .75f ? 0 : 1 : q.year < 1995 ? s < .7f ? 1 : 2 : 2;
+    q.leaf = q.year > 1995 ? l < .5f ? 1 : l < .8f ? 0 : 2 : q.old ? l < .5f ? 1 : l < .72f ? 0 : 3 : l < .35f ? 0 : l < .65f ? 2 : 3;
+    q.sash = q.old && w < .10f ? 0x4a3a30 : q.old && w < .18f ? 0x2e4238 : w > .9f && q.year > 2005 ? 0x1f2022 : q.trim == 0x4a3a30 || q.trim == 0x26282a ? q.trim : 0xe9e8e2;
+    q.dark = dot(homeClad(q.wall).col, vec3{.3f, .55f, .15f}) < .3f;
+    static const unsigned shade[] = {0xd8d6cc, 0x3c5a48, 0x6a3430, 0x4a5a6c, 0xb8a880};
+    if (q.year >= 1940 && q.year < 1972 && own.chance(.2f)) q.awning = shade[own.i(5)];
+    q.spout = own.chance(.6f) ? q.trim : q.dark ? 0x4a3a30 : 0xd8d6cc;
     return q;
   }
   static int homeUnits(const TownHouse &h, float w) {  // doors in a wall of a row
@@ -93,9 +109,11 @@
   void homeWindow(MB &m, const HomeStyle &q, float x, float y, float ww, float wh, float v, int cell, bool fine, bool brick, bool grand) {
     const float a = x - ww * .5f, b = x + ww * .5f;
     const int lights = fine ? std::max(1, (int)ceilf(ww / 1.45f)) : 1;
+    if (fine && homeCut) homeSash(m, q, x, y, ww, wh, v, cell, brick, grand);
+    m.lod = fine && homeCut ? 2 : 0;
     if (fine) {
       m.st = S(q.trim, M_PLAIN, .6f);
-      const float t = brick ? .07f : .11f;
+      const float t = brick ? .05f : q.old ? .11f : .07f;
       m.bbox({a - t, y - t, 0}, {b + t, y, brick ? .13f : .1f}, 16);
       m.bbox({a - t, y + wh, 0}, {b + t, y + wh + t, .1f}, 16);
       m.bbox({a - t, y, 0}, {a, y + wh, .1f}, 28);
@@ -114,11 +132,8 @@
         m.bbox({a - .15f, y + wh + t, 0}, {b + .15f, y + wh + .3f, .06f}, 16);
       }
     }
-    m.st = S(0xffffff, M_WINDOW, .1f);
-    for (int i = 0; i < lights; i++) {
-      const float p = a + ww * i / lights, s = a + ww * (i + 1) / lights, u = (cell + i) * 3.1f + (3.1f - (s - p)) * .5f;
-      m.quadUV({p, y, .045f}, {s, y, .045f}, {s, y + wh, .045f}, {p, y + wh, .045f}, {u, v, u + s - p, v + wh});
-    }
+    homeGlass(m, a, b, y, y + wh, .045f, cell, v);
+    m.lod = 0;
   }
   // A gable that looks out of the front (z) with its ridge going back: middle x, half width g, eaves y, rise, from z0 at the wall back to z1. The wall under it is someone else's.
   void homeGable(const mat4 &X, float x, float g, float y, float rise, float z0, float z1, float ov, Finish roof, Finish end, unsigned trim, bool rake, bool fine) {
@@ -174,6 +189,17 @@
       const float q = s ? Q0 : Q1;
       const vec3 a = v(P0, e - .15f, q), b = v(P1, e - .15f, q), u{0, .16f, 0};
       (s == 0) != across ? m.quad(a, b, b + u, a + u) : m.quad(b, a, a + u, b + u);
+      const auto gutter = [&](vec3 p, vec3 r) {
+        const vec3 lo{std::min(p.x, r.x), std::min(p.y, r.y), std::min(p.z, r.z)}, hi{std::max(p.x, r.x), std::max(p.y, r.y), std::max(p.z, r.z)};
+        m.lod = 1;
+        m.bbox(lo, {hi.x, hi.y - .018f, hi.z}, 8);
+        const Finish keep = m.st;
+        m.st = S(0x2a2826, M_PLAIN, .9f);
+        m.quad({lo.x, hi.y - .05f, hi.z}, {hi.x, hi.y - .05f, hi.z}, {hi.x, hi.y - .05f, lo.z}, {lo.x, hi.y - .05f, lo.z});
+        m.st = keep, m.lod = 0;
+      };
+      gutter(v(P0, e - .12f, q), v(P1, e + .012f, q + (s ? -.115f : .115f)));
+      if (form == 2) gutter(v(s ? P0 : P1, e - .12f, Q0), v((s ? P0 : P1) - (s ? .115f : -.115f), e + .012f, Q1));
       if (form != 2) continue;
       const vec3 f = v(s ? P0 : P1, e - .15f, Q1), g = v(s ? P0 : P1, e - .15f, Q0);
       (s == 0) != across ? m.quad(f, g, g + u, f + u) : m.quad(g, f, f + u, g + u);
@@ -207,9 +233,11 @@
     a = std::max(a, lo), b = std::min(b, hi);
     const float need = kind == "steps" || kind == "rail" || kind == "hood" || kind == "belt" ? 0 : 2.1f;
     if (need > 0 && (b - a < need || x - a < .8f || b - x < .8f || !homeRoom(m.X, a + .1f, b - .1f, d + .6f))) kind = "hood", d = 1.15f;
+    if (!two && F < 2.75f && kind == "hood") kind = "steps";  // the eaves are just above the door: no room for a roof of its own
     const bool deep = kind == "porch" || kind == "half" || kind == "posts" || kind == "arch" || kind == "over";
     if (!deep) a = x - .85f, b = x + .85f;
     const float top = std::min(b0 + 2.55f, b0 + F - .12f), y = b0 - .03f;
+    const bool turned = q.old && q.year < 1912 && r.chance(.55f), tapered = q.old && q.year >= 1905 && r.chance(.6f);
     if (fine || deep) {
       m.st = kind == "porch" || kind == "half" ? S(0x7c766c, M_PLY, .8f) : stone;
       m.bbox({a, kind == "porch" || kind == "half" ? y - .14f : -1.2f, 0}, {b, y, d}, 16 | 4);
@@ -221,6 +249,9 @@
       m.st = stone;
       for (int i = 1; i <= std::min(n, 6); i++) m.bbox({x - .7f, -1.2f, d + (i - 1) * .29f}, {x + .7f, y * (1 - (float)i / (n + 1)), d + i * .29f}, 16 | 4);
       hold(m, {x - .7f, 0, d}, {x + .7f, y * .5f, d + std::min(n, 6) * .29f}, SF_CONCRETE, false);
+      const vec3 foot = xform(m.X, {x, 0, d + std::min(n, 6) * .29f}), dir = xform(m.X, {x, 0, d + std::min(n, 6) * .29f + 1}) - foot;
+      homeWay.push_back({homeNow, {foot.x, foot.z}, {dir.x, dir.z}});
+      homeWelcome(m, q, *homeNow, x, b0, a, b, d, deep, top);
     }
     if (deep) {
       const bool piers = q.k->num("pier", 0) > 0 && r.chance(q.k->num("pier", 0)), stoneFoot = kind == "posts" && q.wall[0] == 't';
@@ -230,12 +261,48 @@
         const float p = lerp(a + .24f, b - .24f, (float)i / k);
         if (piers || stoneFoot) m.st = base, m.bbox({p - .22f, y, d - .46f}, {p + .22f, y + .95f, d - .02f}, 4);
         m.st = trim;
-        m.bbox({p - t, y + (piers || stoneFoot ? .95f : 0), d - .24f - t}, {p + t, top, d - .24f + t}, fine ? 12 : 12 | 16);
+        const float y0 = y + (piers || stoneFoot ? .95f : 0), zc = d - .24f;
+        if (fine) m.lod = 2;
+        m.bbox({p - t, y0, zc - t}, {p + t, top, zc + t}, 12 | 16);
+        if (fine) {
+          m.lod = 1;
+          if (piers || stoneFoot) {
+            m.st = stone;
+            m.bbox({p - .27f, y0 - .015f, zc - .27f}, {p + .27f, y0 + .055f, zc + .27f}, 4);
+            m.st = trim;
+          }
+          if (turned && !piers) {  // turned on a lathe, with a bracket to either side under the beam
+            for (vec4 g : {vec4{0, .075f, .7f, .075f}, vec4{.7f, .05f, .78f, .085f}, vec4{.78f, .085f, .86f, .05f}, vec4{.86f, .072f, 1.75f, .045f}, vec4{1.75f, .08f, 1.83f, .08f}, vec4{1.83f, .07f, top - y0, .07f}}) m.cyl({p, y0 + g.x, zc}, {p, y0 + g.z, zc}, g.y, g.w, 8, false);
+            for (float s : {-1.f, 1.f})
+              if (i + s >= 0 && i + s <= k)
+                for (float z : {1.f, -1.f}) z > 0 == s > 0 ? m.quad({p, top - .42f, zc + .015f * z}, {p + s * .1f, top - .36f, zc + .015f * z}, {p + s * .4f, top, zc + .015f * z}, {p, top, zc + .015f * z}) : m.quad({p + s * .1f, top - .36f, zc + .015f * z}, {p, top - .42f, zc + .015f * z}, {p, top, zc + .015f * z}, {p + s * .4f, top, zc + .015f * z});
+          } else if (tapered && (piers || kind == "porch" || kind == "half")) {  // a square column that narrows, on its pier
+            const float A = piers ? .15f : .12f, B = A * .68f;
+            for (int s = 0; s < 4; s++) {
+              const vec2 e{s == 0 ? 0.f : s == 1 ? 1.f : s == 2 ? 0.f : -1.f, s == 0 ? 1.f : s == 1 ? 0.f : s == 2 ? -1.f : 0.f}, u{e.y, -e.x};
+              const auto P = [&](float R, float o, float Y) { return vec3{p + e.x * R + u.x * o * R, Y, zc + e.y * R + u.y * o * R}; };
+              m.quad(P(A, -1, y0), P(A, 1, y0), P(B, 1, top), P(B, -1, top));
+            }
+            m.bbox({p - A - .02f, y0, zc - A - .02f}, {p + A + .02f, y0 + .07f, zc + A + .02f}, 4), m.bbox({p - B - .03f, top - .07f, zc - B - .03f}, {p + B + .03f, top, zc + B + .03f}, 8);
+          } else {
+            m.bbox({p - t, y0, zc - t}, {p + t, top, zc + t}, 12);
+            m.bbox({p - t - .025f, y0, zc - t - .025f}, {p + t + .025f, y0 + .1f, zc + t + .025f}, 4), m.bbox({p - t - .025f, top - .08f, zc - t - .025f}, {p + t + .025f, top, zc + t + .025f}, 8);
+          }
+          m.lod = 0;
+        }
         if (fine && !(kind == "posts" || kind == "arch" || kind == "over") && i < k) {  // a rail, open where one comes up
           const float e = lerp(a + .24f, b - .24f, (i + 1.f) / k);
           if (x > p && x < e) continue;
-          for (float h : {.16f, .82f}) m.bbox({p, y + h, d - .27f}, {e, y + h + .07f, d - .21f}, 0);
-          for (float z = p + .36f; z < e - .15f; z += .36f) m.quad({z - .025f, y + .23f, d - .23f}, {z + .025f, y + .23f, d - .23f}, {z + .025f, y + .82f, d - .23f}, {z - .025f, y + .82f, d - .23f});
+          for (float h : {.12f, .82f}) m.bbox({p, y + h, d - .28f}, {e, y + h + .055f, d - .20f}, 3);
+          m.lod = 1;
+          const int bars = std::max(2, (int)((e - p - .1f) / .125f));
+          for (int j = 1; j < bars; j++) {
+            const float z = lerp(p, e, (float)j / bars);
+            m.bbox({z - .018f, y + .17f, d - .258f}, {z + .018f, y + .82f, d - .222f}, 12);
+          }
+          m.lod = 2;
+          for (float z = p + .36f; z < e - .15f; z += .36f) m.quad({z - .035f, y + .23f, d - .23f}, {z + .035f, y + .23f, d - .23f}, {z + .035f, y + .82f, d - .23f}, {z - .035f, y + .82f, d - .23f});
+          m.lod = 0;
         }
       }
       m.st = trim;
@@ -281,6 +348,13 @@
     return d;
   }
   void homeLeaf(MB &m, const HomeStyle &q, float x, float b0, bool fine, unsigned paint) {
+    if (fine && homeCut) {
+      homeEntryDoor(m, q, x, b0, paint);
+      m.lod = 2;
+      homeLeaf(m, q, x, b0, false, paint);
+      m.lod = 0;
+      return;
+    }
     m.st = S(q.trim, M_PLAIN, .6f);
     m.bbox({x - .62f, b0, 0}, {x + .62f, b0 + 2.3f, .16f}, 20);
     m.st = S(paint, M_PLAIN, .45f);
@@ -295,6 +369,13 @@
     m.bbox({x + .36f, b0 + .98f, .2f}, {x + .42f, b0 + 1.06f, .25f}, 16);
   }
   void homeGate(MB &m, const HomeStyle &q, float x0, float w, bool fine, bool panes) {
+    if (fine && homeCut) {
+      homeGateDoor(m, q, x0, w, panes);
+      m.lod = 2;
+      homeGate(m, q, x0, w, false, panes);
+      m.lod = 0;
+      return;
+    }
     const Finish frame = S(q.trim, M_PLAIN, .6f);
     m.st = frame;
     m.bbox({x0 - .12f, .02f, 0}, {x0 + w + .12f, 2.3f, .1f}, 20);
@@ -313,8 +394,12 @@
     const TownHouse::Plan &P = h.plan;
     const HomeStyle q = homeStyle(h);
     const TownLook &k = *q.k;
-    Rng r = q.r;
+    Rng r = q.r, own((uint32_t)h.seed * 83 + 7);
     r.next();
+    homeNow = &h, homeSkin.clear(), homeHole.clear();
+    const HomeFest fest = homeFest(h);
+    const float side = own.f(), cooler = own.f(), bins = own.f(), ivy = own.f(), frieze = own.f();
+    bool metered = false, cooled = false, binned = false, sided = false;
     const size_t n = h.p.size();
     const vec2 a0 = h.p[(h.main + 1) % n], b0_ = h.p[h.main], u0 = norm(b0_ - a0), o0{-u0.y, u0.x};
     MB W = facade({a0.x, CURB, a0.y}, {u0.x, 0, u0.y}, {o0.x, 0, o0.y});
@@ -358,7 +443,14 @@
         return true;
       };
       const auto skin = [&](float y0, float y1) {
-        for (auto &q : run) flatWall(m, q.x, q.y, y0, std::min(y1, q.z));
+        for (auto &q : run)
+          if (fine) homeSkin.push_back({m.st, q.x, q.y, y0, std::min(y1, q.z)});
+          else flatWall(m, q.x, q.y, y0, std::min(y1, q.z));
+      };
+      homeCut = fine;
+      const auto done = [&] {
+        homeSkins(m);
+        homeCut = false;
       };
       const float front_ = dot(out, o0), z = dot(mid, o0);
       const int floors = T < 4.2f ? 1 : T < 7.3f ? 2 : 3;
@@ -414,6 +506,7 @@
               if (under(x0 + U * t - .7f, x0 + U * t + .7f, b0 + f * F + 2.05f)) homeWindow(m, q, x0 + U * t, b0 + f * F + .85f, 1.25f, 1.15f, f * 3.3f + .85f, cell + i * 3 + (t > .5f), fine, brickUp, false);
           if (fine && i) m.st = S(q.trim, M_PLAIN, .7f), m.bbox({x0 - .05f, b0, 0}, {x0 + .05f, under(x0 - .1f, x0 + .1f, T - .05f) ? T : h.low(), .06f}, 28);
         }
+        done();
         continue;
       }
       std::vector<vec2> shut_;  // nothing else fits there on the ground floor
@@ -448,7 +541,21 @@
         bed.push_back({&h, a, b, out, .1f, w - .1f, {}});
         if (gate) bed.back().gap.push_back({P.gx - .3f, P.gx + P.gw + .3f});
       }
-      if (w < 1.9f) continue;
+      const float ov_ = old ? .38f : P.year > 2011 ? .32f : .45f;
+      const auto spouts = [&] {  // where the eaves are, not under a gable
+        if (!fine || w < 2.6f || !(B.form == 2 || (B.form == 0 && fabsf(front_) > .7f) || (B.form == 1 && fabsf(front_) < .3f))) return;
+        const bool left = ((h.seed >> 3) + e) & 1;
+        for (int s = 0; s < (w > 11 ? 2 : 1); s++) {
+          const bool l = left != (s == 1);
+          const float x = l ? .16f : w - .16f;
+          if (gate && x > P.gx - .2f && x < P.gx + P.gw + .2f) continue;
+          homeSpout(m, q.spout, x, l ? run.front().z : run.back().z, ov_, l ? 1.f : -1.f);
+        }
+      };
+      if (w < 1.9f) {
+        done();
+        continue;
+      }
       const auto open = [&](float x, float half) {
         for (vec2 s : shut_)
           if (x + half > s.x && x - half < s.y) return false;
@@ -456,7 +563,68 @@
       };
       const std::string &K = q.win;
       const float sill = K == "tall" ? .7f : K == "sash" ? .8f : .95f, tall = std::min(F - sill - .35f, K == "tall" ? 1.8f : K == "sash" ? 1.45f : 1.3f), ww = K == "tall" ? .88f : K == "sash" ? .95f : K == "slider" ? 1.35f : 1.1f;
-      if (tall < .5f) continue;
+      if (tall < .5f) {
+        spouts(), done();
+        continue;
+      }
+      if (fine && !front) {
+        const bool flank = fabsf(front_) < .75f, towards = dot(d, o0) > 0;  // towards: the street end is at its right
+        const auto fromStreet = [&](float s) { return towards ? w - s : s; };
+        if (flank && !sided && w > 5.5f && side < (old ? .6f : .4f)) {  // the side door, on a step or three
+          const float x = fromStreet(w * (.38f + .3f * side));
+          if (homeLawn(m, x - .8f, x + .8f, .2f, 1.3f) || homeRoom(m.X, x - .7f, x + .7f, 1)) {
+            sided = true;
+            const int leaf = q.leaf;
+            HomeStyle g = q;
+            g.leaf = leaf == 3 ? 3 : 1, g.win = "sash";
+            homeLeaf(m, g, x, b0, true, own.chance(.5f) ? 0xe4e2da : q.paint);
+            shut_.push_back({x - .8f, x + .8f});
+            m.st = S(0x928e85, M_STONE, .9f, 0, 1);
+            const int k = std::max(1, (int)ceilf(b0 / .2f) - 1);
+            for (int i = 0; i < k; i++) m.bbox({x - .62f, -.8f, i ? .75f + (i - 1) * .27f : 0}, {x + .62f, (b0 - .04f) * (1 - (float)i / k), .75f + i * .27f}, 16 | 4);
+            hold(m, {x - .62f, 0, 0}, {x + .62f, b0 - .04f, .75f}, SF_CONCRETE, false);
+            if (own.chance(.5f) && T > b0 + 2.95f) {
+              m.st = q.roof;
+              slope(m, {x - .8f, b0 + 2.42f, .7f}, {x + .8f, b0 + 2.42f, .7f}, {x + .8f, b0 + 2.72f, .02f}, {x - .8f, b0 + 2.72f, .02f});
+              m.st = S(q.trim, M_PLAIN, .6f);
+              m.bbox({x - .8f, b0 + 2.32f, 0}, {x + .8f, b0 + 2.42f, .68f}, 16);
+            }
+          }
+        }
+        const auto spot = [&](float x, float half) {
+          for (vec2 s : shut_)
+            if (x + half > s.x && x - half < s.y) return false;
+          return x - half > .1f && x + half < w - .1f;
+        };
+        if (flank && !metered && w > 3.5f && (h.seed + e) % 3 != 0) metered = true, homeMeters(m, h, fromStreet(1.1f), T, old);
+        if (!cooled && w > 4 && cooler < (P.year > 1970 ? .85f : .6f) && (flank ? h.seed & 1 : true)) {
+          const float x = flank ? fromStreet(w * .74f) : w * (.3f + .4f * ivy);
+          if (spot(x, .6f)) cooled = true, homeCooler(m, h, x, own);
+        }
+        if (flank && !binned && w > 6 && bins < .5f) {
+          const float x = fromStreet(2.9f) - .5f;
+          if (spot(x + .5f, .9f)) binned = true, homeBins(m, h, x, own);
+        }
+        if (old && lo.mat == M_BRICK && w > 5 && ivy < .07f) homeIvy(m, fromStreet(.1f) - (towards ? 2.8f : 0), fromStreet(.1f) + (towards ? 0 : 2.8f), T * .85f, own);
+      }
+      if (old && B.form != 1 && front && frieze < .7f && run.size() < 3) {  // a broad board under the eaves, brackets on the richer ones
+        m.st = S(q.trim, M_PLAIN, .65f);
+        for (auto &s : run) {
+          const float t = s.z - .06f - ov_ * .1f;
+          m.bbox({s.x, t - .26f, 0}, {s.y, t + .06f, .045f}, 16);
+          if (fine && P.year < 1908 && frieze < .3f) {
+            m.lod = 1;
+            const int k = std::max(2, (int)((s.y - s.x) / .75f));
+            for (int i = 0; i <= k; i++) {
+              const float x = lerp(s.x + .1f, s.y - .1f, (float)i / k);
+              m.bbox({x - .045f, t - .3f, .045f}, {x + .045f, t - .1f, .15f}, 16 | 8), m.bbox({x - .045f, t - .1f, .045f}, {x + .045f, t + .04f, .27f}, 16 | 8);
+            }
+            m.lod = 0;
+          }
+        }
+      }
+      if (fine && fest.eaves && front && (B.form == 2 || (B.form == 0) == (front_ > .75f)))
+        for (auto &s : run) homeString(m, {s.x, s.z - .16f, ov_ + .14f}, {s.y, s.z - .16f, ov_ + .14f}, {0, 0, 1}, fest.pal);
       for (int f = 0; f < floors; f++) {
         const float y = b0 + f * F + sill, v = f * 3.3f + sill;
         const bool br = f ? brickUp : brick;
@@ -490,12 +658,16 @@
                   m.st = q.roof;
                   slope(m, {x - hw - .15f, b0 + F - .22f, dp + .15f}, {x + hw + .15f, b0 + F - .22f, dp + .15f}, {x + hw, b0 + F + .25f, .02f}, {x - hw, b0 + F + .25f, .02f});
                   MB t = m;
+                  homeCut = false;
                   const vec3 o = xform(m.X, {0, 0, dp});
                   t.X.m[12] = o.x, t.X.m[14] = o.z;
                   homeWindow(t, q, x, y, 1.7f, tall, v, cell + 11, fine, br, false);
+                  homeCut = fine;
                   hold(m, {x - hw, 0, 0}, {x + hw, b0 + F, dp}, SF_BRICK, false);
-                } else
+                } else {
                   homeWindow(m, q, x, y - low, wx, tall + low, v - low, cell + c * 2, fine, br, face && br);
+                  if (q.awning && best && !i && floors == 1 && doorZ < 1.9f) homeAwning(m, q, x, y + tall, wx);
+                }
               }
             }
           } else {
@@ -523,7 +695,16 @@
         m.st = S(0x20282e, M_PLAIN, .15f);
         for (float x = 1.4f; x < w - 1.2f; x += 3.6f)
           if (open(x, .6f)) m.quad({x - .5f, .45f, .05f}, {x + .5f, .45f, .05f}, {x + .5f, .95f, .05f}, {x - .5f, .95f, .05f});
+      } else if (fine && !front && b0 > .4f) {
+        m.lod = 1;
+        for (float x = 1.7f; x < w - 1.2f; x += 4.3f)
+          if (open(x, .5f)) {
+            m.st = S(0x20282e, M_PLAIN, .15f), flatWall(m, x - .36f, x + .36f, .1f, foot - .07f, .034f);
+            m.st = S(q.sash, M_PLAIN, .6f), m.bbox({x - .4f, .07f, .03f}, {x + .4f, .1f, .05f}, 19), m.bbox({x - .4f, foot - .07f, .03f}, {x + .4f, foot - .04f, .05f}, 19), m.bbox({x - .02f, .1f, .03f}, {x + .02f, foot - .07f, .045f}, 28);
+          }
+        m.lod = 0;
       }
+      spouts(), done();
     }
     // ---- the roofs
     const float ov = old ? .38f : P.year > 2011 ? .32f : .45f;
@@ -536,7 +717,7 @@
         MB m = mb();
         m.X = X;
         m.st = homeClad(face ? q.back : q.up);
-        const float t = .04f + .01f * i;
+        const float t = fine ? .17f : .04f + .01f * i;  // behind the glass of a window that sits in the wall
         m.bbox({c.x0 + t, low - .3f, c.z0 + t}, {c.x1 - t, c.eave, c.z1 - t}, 12);
       }
       const float deep = c.form == 1 ? c.x1 - c.x0 : c.z1 - c.z0;
@@ -569,6 +750,12 @@
       const float rise = std::max(.35f, std::min(c.rise, half * 1.35f));
       homeRoof(X, c.x0, c.x1, c.z0, c.z1, c.eave, rise, std::min(ov, half * .5f), c.form, q.roof, c.form == 0 && old && q.brick && gablets < .85f ? up : gable, q.trim, fine);
       const float pitch = rise / std::max(.4f, half);
+      if (fine && !i && rise > 1 && !rowed) homeVents(mbAt(X), h, (c.x0 + c.x1) * .5f, c.eave + rise, (c.z0 + c.z1) * .5f, (c.form == 1 ? c.z1 - c.z0 : c.x1 - c.x0) * (c.form == 2 ? .22f : .5f), pitch, c.form != 1);
+      if (c.form == 1 && rise > 1.9f && c.z0 < B.z0 + .3f) {  // the gable at the back
+        MB m = on(X, {c.x1, 0, c.z0}, {0, 0, -1});
+        const float w = c.x1 - c.x0, y = std::max(c.eave + rise * .16f, c.eave < 4.2f ? 3.f : 0), t = std::min(1.35f, (c.eave + rise - y) * .5f);
+        if (t > .5f) homeWindow(m, q, w * .5f, y, std::min(1.f, w * .14f), t, 4.2f, h.seed % 67 + 37, fine, false, false);
+      }
       if (c.form == 0 && rise > 1.9f && !rowed)  // a room under the roof has its light from the ends
         for (int s = 0; s < 2; s++) {
           MB m = on(X, s ? vec3{c.x1, 0, c.z1} : vec3{c.x0, 0, c.z0}, {s ? 1.f : -1.f, 0, 0});
@@ -667,17 +854,17 @@
       m.st = S(0x8a8e90, M_METAL, .5f, 0, .3f);
       m.cyl({cx + s * 1.2f, top - B.rise * .5f, cz - .6f}, {cx + s * 1.2f, top + .35f, cz - .6f}, .075f, .075f, 6);
     } else if (st == "wide")
-      m.bbox({cx + s * 1.6f - .75f, B.eave, cz - .35f}, {cx + s * 1.6f + .75f, top + .55f, cz + .35f}, 4);
+      homeStack(m, {cx + s * 1.6f - .75f, B.eave, cz - .35f}, {cx + s * 1.6f + .75f, top + .55f, cz + .35f}, old, fine);
     else if (st == "front" && B.form != 1) {  // up the wall beside the door, wider at its foot
       const vec2 dw = homeDoor(h, nullptr) - a0;
       const float x = dot(dw, u0) < cx ? B.x1 - 1.1f : B.x0 + 1.1f;
       if (homeRoom(X, x - .5f, x + .5f, B.z1 + .5f)) {
         m.bbox({x - .75f, -1, B.z1 - .1f}, {x + .75f, B.eave * .6f, B.z1 + .5f}, 4 | 16);
-        m.bbox({x - .42f, B.eave * .6f, B.z1 - .1f}, {x + .42f, top + .8f, B.z1 + .42f}, 4);
+        homeStack(m, {x - .42f, B.eave * .6f, B.z1 - .1f}, {x + .42f, top + .8f, B.z1 + .42f}, old, fine);
       }
     } else if (st == "brick" && s < 0 ? B.x0 > -2 : st == "brick") {  // up a side wall, between the windows
       const float x = s < 0 ? B.x0 : B.x1, z = lerp(B.z0, B.z1, B.form == 0 ? .5f : .4f);
-      m.bbox({std::min(x, x + s * .38f), -.8f, z - .45f}, {std::max(x, x + s * .38f), B.eave + (B.form == 0 ? B.rise : B.rise * .5f) + (old ? 1.2f : .8f), z + .45f}, 4);
+      homeStack(m, {std::min(x, x + s * .38f), -.8f, z - .45f}, {std::max(x, x + s * .38f), B.eave + (B.form == 0 ? B.rise : B.rise * .5f) + (old ? 1.2f : .8f), z + .45f}, old, fine);
     } else
-      m.bbox({cx + s * (B.x1 - B.x0) * .3f - .33f, B.eave, cz - .33f}, {cx + s * (B.x1 - B.x0) * .3f + .33f, top + (old ? 1.15f : .75f), cz + .33f}, 4);
+      homeStack(m, {cx + s * (B.x1 - B.x0) * .3f - .33f, B.eave, cz - .33f}, {cx + s * (B.x1 - B.x0) * .3f + .33f, top + (old ? 1.15f : .75f), cz + .33f}, old, fine);
   }
