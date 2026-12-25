@@ -1263,7 +1263,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   sk.fab = legFab;
   vec3 pc = tt == 3 ? T : L.pants;
   {  // what a long coat hides has the coat's colour, so nothing dark shows through it in mid stride
-    const float V[] = {-.182f, -.165f, -.135f, -.09f, -.03f, .04f, tuck ? .064f : .10f};
+    const float V[] = {-.182f, -.165f, -.135f, -.09f, -.03f, .04f, tuck ? .054f : .10f};
     for (float v : V)
       g[n++] = ring(v, (1.02f + lift * (bare || tt == 3 ? 0 : 1.6f) * smooth(-.105f, -.16f, v)) * (v < -.17f ? .72f : v > .01f ? (tuck ? 1.035f : .95f) : 1), tuck && v > .01f ? .009f : .002f, pc * (v < -.17f ? .7f : 1));
     sk.tube(g, n, sg);
@@ -1467,9 +1467,11 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     } else if (tt == 4 || tt == 3) {
       int a = n - 6;
       const bool suit = tt == 4;
-      bod.ribbon(a, jt, .25f, .25f, .004f, .062f, suit ? vec3{.60f, .60f, .585f} : L.top2 * .8f);
+      const bool scarf = L.wear & WR_SCARF;
+      if (!scarf) bod.ribbon(a, jt, .25f, .25f, .004f, .062f, suit ? vec3{.60f, .60f, .585f} : L.top2 * .8f);
       if (suit) bod.ribbon(a, jt, .25f, .25f, .013f, .012f, L.trim, .009f);
-      for (float o : {-1.f, 1.f}) bod.ribbon(a - 1, jt, .25f + o * .004f, .25f + o * .080f, suit ? .008f : .012f, suit ? .018f : .024f, T * .90f, .010f);
+      if (!scarf)
+        for (float o : {-1.f, 1.f}) bod.ribbon(a - 1, jt, .25f + o * .004f, .25f + o * .080f, suit ? .008f : .012f, suit ? .018f : .024f, T * .90f, .010f);
     } else if (L.open && tt != 1) {
       bod.ribbon(bot, jt, .25f, .25f, .030f, .050f, L.top2);
       for (float o : {-1.f, 1.f}) bod.ribbon(bot, jt, .25f + o * .038f, .25f + o * .085f, .006f, .012f, T * .80f, .008f);
@@ -1483,8 +1485,8 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
         const float t = (float)i / K, a = lerp(gap, TAU - gap, t), sa = sinf(a), ca = cosf(a), e = std::min(t, 1 - t) * (TAU - 2 * gap), ht = top + .009f * (1 - ca), he = ht - fall - point * expf(-e * e * 7);
         const vec3 d = sr * sa + sf * ca;
         const Sec c = ring(he, lo, ex * .6f, col);
-        const float x = sa / len(c.a), y = ca / (len(c.b) * (ca > 0 ? c.f : c.k)), R = std::max(1 / sqrtf(x * x + y * y) + .007f, r0 + .010f);
-        p[0][i] = ch + nu * (ht - .026f - .36f) + d * (r0 - .004f), p[1][i] = ch + nu * (ht - .36f) + d * (r0 + .003f), p[2][i] = c.c + d * R, p[3][i] = c.c + d * (R - .006f) + nu * .003f;
+        const float x = sa / len(c.a), y = ca / (len(c.b) * (ca > 0 ? c.f : c.k)), on = 1 / sqrtf(x * x + y * y), R = std::max(on + .011f, r0 + .013f);
+        p[0][i] = ch + nu * (ht - .026f - .36f) + d * (r0 - .004f), p[1][i] = ch + nu * (ht - .36f) + d * (r0 + .003f), p[2][i] = c.c + d * R, p[3][i] = c.c + d * (std::max(on, r0 + .004f) + .0035f) - nu * .008f;
       }
       const uint32_t b = (uint32_t)m.out->v.size();
       for (int j = 0; j < 4; j++)
@@ -1493,7 +1495,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
           const vec3 rad = p[1][i] - (ch + nu * .15f);
           nn = norm(nn);
           if (dot(nn, j ? rad + nu * .05f : nu) < 0) nn = -nn;
-          sk.put(p[j][i], nn, {.2f + .03f * i, .04f * j}, col * (j == 3 ? .30f : j ? 1.f : .7f), M_CLOTH);  // the last row is its shadow on what lies under it
+          sk.put(p[j][i], nn, {.2f + .03f * i, .04f * j}, col * (j == 3 ? .22f : j ? 1.f : .7f), M_CLOTH);  // the last row is its shadow on what lies under it
         }
       for (int j = 0; j < 3; j++)
         for (int i = 0; i < K; i++) {
@@ -2229,6 +2231,11 @@ static Skel sized(Skel k, vec3 p, float s) {
 }  // a taller or shorter person, feet on the same spot
 
 // ---- pedestrians ----
+// Where the wrists go when arms are folded: the right hand on the left upper arm, the left one under the right elbow. girth: how far his front stands out.
+static float girthOf(const Look &L) { return (torso(.22f, L.fem).y * 1.07f + L.belly * .06f) * L.bulk + (L.topT == 5 ? .022f : .010f); }
+static vec3 foldAt(int q, vec3 ch, vec3 rt, vec3 f, float girth) {
+  return q ? ch - rt * .135f + f * (girth + .045f) - vec3{0, .105f, 0} : ch + rt * .120f + f * (girth + .005f) - vec3{0, .175f, 0};
+}
 // Pose from a walk phase. react throws the hands up (0..1), cheer celebrates, sit folds the legs.
 static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, float cheer, bool sit, const Look &L, int seed) {
   if (speed > 2.1f && !sit) {
@@ -2247,7 +2254,7 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
   const float per = TAU / 4.75f / sc, duty = .62f, c0 = phase / TAU;
   float cyc = c0 - floorf(c0), sw = cosf(TAU * cyc);
   float lat = (L.fem ? .062f : .082f) * bg.wide;
-  float hh = lerp(.950f, .913f - .027f * cosf(2 * TAU * (cyc - .06f)), st) - .085f * react - .009f * bg.stoop + .001f * idle, wt = idle * (kind & 1 ? 1.f : -1.f) * (.72f + .28f * sinf(tm * .23f + seed)),
+  float hh = lerp(.950f, .917f - .030f * cosf(2 * TAU * (cyc - .06f)), st) - .085f * react - .009f * bg.stoop + .001f * idle, wt = idle * (kind & 1 ? 1.f : -1.f) * (.72f + .28f * sinf(tm * .23f + seed)),
         roll = cosf(TAU * (cyc - .30f)),
         sway = .006f * sinf(tm * .9f) * idle;
   cheer = sat(cheer * 1.8f);
@@ -2256,7 +2263,7 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
   b.up = U;
   b.pelvis = p + U * hh + R_ * (.022f * st * roll * bg.sway + .050f * wt * (1 - cheer) + sway) - F * (react * .10f - .01f * st);
   b.hipR = norm(R_ + F * (.15f * st * sw + .10f * wt) + U * (.045f * st * roll * bg.sway + .095f * wt * (1 - react)));
-  b.spine = norm(U + F * (.045f + .045f * st - .03f * L.belly - react * .22f + cheer * .02f + .17f * bg.stoop + st * (bg.lean + .013f * cosf(2 * TAU * (cyc - .03f)))) - R_ * (.055f * wt * (1 - cheer) + .024f * st * roll * bg.sway));
+  b.spine = norm(U + F * (.040f + .012f * st - .03f * L.belly - react * .22f + cheer * .02f + .17f * bg.stoop + st * (bg.lean + .013f * cosf(2 * TAU * (cyc - .03f)))) - R_ * (.055f * wt * (1 - cheer) + .024f * st * roll * bg.sway));
   b.shR = norm(R_ - F * (.19f * st * sw * bg.swing + .06f * wt) - U * (.030f * st * roll + .055f * wt * (1 - react)));  // against the hips
   const float lk = .55f * glance(tm * .31f, seed) + .05f * sinf(tm * .9f);
   b.look = norm(F + U * (-.06f - bg.down * st + react * .05f + .05f * bg.stoop + .10f * glance(tm * .23f, seed + 9) * (1 - react)) + R_ * (lk * (1 - st * .55f) * (1 - react)));
@@ -2303,7 +2310,7 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
   vec3 ch = b.pelvis + b.spine * .36f + norm(b.spine + U * .5f) * .085f, hd = b.pelvis + b.spine * .36f + U * .305f + F * .03f;
   bool pock = !L.bag && !L.hold && (L.topT == 1 || L.topT == 5 || (L.topT == 2 && seed % 3 == 0)) && kind < 3;
   const bool sunk = idle > .5f && !sit && !L.hold && (L.bag < 2 || L.bag == 4) && !L.skirt && L.topT != 3 && kind == 3 && seed % 3;  // both hands in the trousers
-  const float girth = (torso(.22f, L.fem).y * 1.07f + L.belly * .06f) * L.bulk + (L.topT == 5 ? .022f : .010f);  // how far his front stands out
+  const float girth = girthOf(L);
   for (int q = 0; q < 2; q++) {
     float o = q ? 1.f : -1.f, a = q ? -sw : sw;
     const bool load = q && (L.bag == 2 || L.bag == 3);
@@ -2328,9 +2335,9 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
         el = out - F * .4f;
         pm = -F * .07f;
       } else if (kind == 2 && seed % 3) {  // arms folded
-        h = q ? ch - R_ * .115f + F * (girth + .085f) - U * .115f : ch + R_ * .100f + F * (girth + .035f) - U * .165f;  // the right one lies on the left
-        el = -U + out * .7f + F * .1f;
-        pm = q ? -F * .06f - U * .03f : -F * .06f + U * .04f;
+        h = foldAt(q, ch, R_, F, girth);
+        el = -U + out * .8f - F * .2f;
+        pm = q ? -F * .055f + R_ * .045f : -F * .065f - U * .02f;
       } else if (sunk) {
         h = low + out * .172f + F * .060f - U * .035f;
         el = out * .55f - F;
@@ -2560,7 +2567,7 @@ static void townsman(Look &l) {
   const float k = r.f();
   const bool bare = l.trim.x == l.skin.x && l.trim.y == l.skin.y, grey = l.hair.x > .16f && l.hair.z > l.hair.x * .75f, afro = l.hairT == 2 || l.hairT == 7;
   bool dark = false;
-  if (k < .70f) l.skin = pk({0xd9b29e, 0xd2a68e, 0xcda08a, 0xd6ad98, 0xc4987c, 0xddb9a6}), l.hair = pk({0x2c1c12, 0x3a2618, 0x4a3220, 0x1e1510, 0x5a3e26, 0x7a5a36, 0x94744a, 0x3a2618, 0x55301c});
+  if (k < .70f) l.skin = pk({0xd9b29e, 0xd2a68e, 0xcda08a, 0xd6ad98, 0xc4987c, 0xddb9a6}), l.hair = pk({0x2c1f16, 0x35271c, 0x42301f, 0x1e1510, 0x4e3a2a, 0x66523c, 0x7e6a50, 0x35271c, 0x4c2e20});
   else if (k < .80f) l.skin = pk({0xa67854, 0x8f6343, 0x7a5038, 0xb08460}), l.hair = pk({0x14100e, 0x1c1411});
   else if (k < .86f) l.skin = pk({0x7a5038, 0x583a2a, 0x432c20, 0x6a4632}), l.hair = pk({0x14100e, 0x1c1411}), dark = true;
   else if (k < .92f) l.skin = pk({0xc4987c, 0xb98c6e, 0xb48664}), l.hair = pk({0x14100e, 0x1e1510, 0x2c1c12});
