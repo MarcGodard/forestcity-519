@@ -112,7 +112,7 @@ struct Windshields {
   Motor motor[OWN + 1];
   float wet = 0, cap = 0, run = 0, flow = 0;       // of his own glass: how much falls on it, snow that stays where no blade comes, metres the drops have run and how fast
   float salt = 0;                                  // film of road salt in winter, but where the blades go
-  float allWet = 0, allCap = 0, last = -1, dryT = 0;  // of everybody's
+  float allWet = 0, allCap = 0, last = -1, dryT = 1e3f;  // of everybody's
   struct Pane {
     const GpuMesh *m;
     mat4 x;

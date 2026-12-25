@@ -43,10 +43,11 @@ inline void Traffic::kerbSpots() {
     }
   }
 }
-static float kerbFull(int kind, float h, int day) {  // of those who might stand there, how many do. Nobody may from three to five in winter
+static float kerbFull(int kind, float h, int day, vec3 p) {  // of those who might stand there, how many do. Nobody may from three to five in winter
   static const float shop[24] = {.42f, .30f, .16f, .05f, .05f, .07f, .14f, .30f, .55f, .78f, .90f, .97f, 1, .97f, .94f, .92f, .92f, .95f, .97f, .95f, .90f, .82f, .70f, .55f};
   static const float home[24] = {.92f, .92f, .92f, .90f, .90f, .90f, .88f, .78f, .62f, .55f, .53f, .53f, .55f, .55f, .55f, .58f, .64f, .72f, .80f, .86f, .90f, .92f, .93f, .93f};
-  return byClock(kind == 1 ? shop : home, h) * (kind == 2 && h > 2.8f && h < 5.2f && (day % 365 < 119 || day % 365 > 304) ? .06f : 1);
+  const float bins = kind == 2 && h > 4 && h < 17 && Rounds::due(p, day) ? .4f : 1;  // on the morning of collection the truck has to get to the kerb
+  return bins * byClock(kind == 1 ? shop : home, h) * (kind == 2 && h > 2.8f && h < 5.2f && (day % 365 < 119 || day % 365 > 304) ? .06f : 1);
 }
 // What stands against parking here, 0: nothing. 1 a hydrant, 2 a stop, 3 no kerb near, 4 a drive or not all of it on the road.
 static int kerbHeld(vec3 &p, float yaw, vec3 h) {
