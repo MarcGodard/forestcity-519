@@ -167,6 +167,32 @@ struct Windshields {
 };
 static Windshields shields;
 
+// Where raindrops burst about the eye: height of the ground by squares of half a metre, a few hundred of them a picture as he moves. None on water below its surface, none in grass.
+struct Wet {
+  enum { N = 64 };
+  static void chart(vec3 eye) {
+    static int A[N * N], B[N * N], turn = 0;
+    static bool any = false;
+    if (!any) std::fill(A, A + N * N, 1 << 30), any = true;
+    if (gEnv.rain < .02f || gEnv.white > .5f) return;
+    const int a0 = (int)floorf(eye.x * 2) - N / 2, b0 = (int)floorf(eye.z * 2) - N / 2;
+    turn = (turn + 61) % (N * N);  // and a few again: a tile may have come since
+    for (int k = turn; k < turn + 6; k++) A[k % (N * N)] = 1 << 30;
+    int left = 500;
+    for (int b = b0; b < b0 + N && left; b++)
+      for (int a = a0; a < a0 + N && left; a++) {
+        const int i = (b & (N - 1)) * N + (a & (N - 1));
+        if (A[i] == a && B[i] == b) continue;
+        A[i] = a, B[i] = b, left--;
+        const float x = a * .5f + .25f, z = b * .5f + .25f;
+        const Ground g = W.ground(x, z, eye.y + .5f);
+        const float wy = waterY(x, z);
+        R.wetY[i] = wy > g.y ? wy : g.surf == SF_GRASS || g.surf == SF_DIRT || gEnv.snow > .5f ? -1e4f : g.y;
+        R.wetNew = true;
+      }
+  }
+};
+
 static const char *FS_SHIELD = R"GLSL(
 in vec3 vP; in vec4 vN; in vec3 vE; in vec3 vB; layout(location=0) out vec4 oC;
 uniform mat4 uVP; uniform sampler2D uTex,uRoof; uniform vec4 uB0[2],uB1[2],uMotor,uState; uniform vec3 uO,uUpw; uniform float uMine,uSalt;

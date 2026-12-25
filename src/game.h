@@ -1012,6 +1012,7 @@ struct Game {
     W.draw(v.eye, norm(v.at - v.eye));
     edge.draw(v.eye, norm(v.at - v.eye));
     Snow::chart(v.eye);
+    Wet::chart(v.eye);
     {
       const VehS *c = shown.veh >= 0 && shown.mode == PM_CAR ? &shown.veh_[shown.veh] : nullptr;
       shields.step(shown.t, c && gEnv.rain > .02f && W.ray(c->p + vec3{0, VEH[c->kind].half.y * 2 + .4f, 0}, {0, 1, 0}, 30) < 29.9f, c ? dot(shown.vel, qrot(c->q, {1, 0, 0})) : 0, v.eye);
