@@ -1426,6 +1426,8 @@ struct Take {
         mcam.yaw = cam.yaw = hero.yaw;
         break;
       }
+    } else if (c.what == "farein") {  // on a taxi shift: somebody has got in
+      if (missions.cur == Missions::TAXI && !missions.st) missions.next();
     } else if (c.what == "taxirow") {  // the same for the shift in a cab, by its own rules: a fare 45 to 125 m off, a goal 260 to 800 m off
       Rng q{5};
       float pay[3] = {}, secs = 0;

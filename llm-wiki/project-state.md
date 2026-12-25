@@ -176,6 +176,26 @@ z -668, in the map as apartments; new plant in the east end 1989, cards until 19
 on the wall (own name), and our own card set (places and people of the game, no real players, no real
 name) hidden round the city as part of the explore tasks: finding all of them is the reason to go
 everywhere. Look of the old front still to find.
+Call the Office (music club, 216 York at Clarence, old hotel of the 1870s, closed 2020, documentary
+2026): enough to build, likely building 62094495 at x 261 z 180, check against a photo. Live music at
+night, look-alike sign. Novack's (211 King, 1939-2012) stands already; add its submarine periscope, one
+could look through it over downtown. Byron hills: old gravel pit x -5285 z 3975, bush party by night
+with a fire and music, adults only. East of Adelaide (EOA): only talk, never as an insult.
+The city's murder cases of the 60s to 80s: left out on purpose, real victims with family here.
+Western Fair (Queens Park, the track is in the map at x 2601 z -745; every September since the 1880s
+there): big one, build it by date: about ten days in September a midway with rides, lights at night,
+steel coaster of 1976 as a look-alike, fries, barns. The rest of the year its lots stay empty.
+Jim Bob Ray's (Richmond Row, 20 years and more, since 2015 a brew pub): enough for the place, look of
+the old front still to find. Stobie's (484 Richmond, x -52 z -300, in the map): a slice eaten there,
+small sign on the side of an old building. Kipps Lane Fish & Chips (1050 Kipps Lane, same family since
+1972, not in our map data): add with its name. "Traffic though there isn't any" and "how close the
+country is": talk; the second is also a job, eggs or sweet corn from a farm stand to the market.
+
+Film references, approved by the owner 2026-12-24 (the whole list), after 0.2. Rule: rare, could happen in the real
+London, never named or explained, never in the way of a task. Voice in the corn by a ball diamond at dusk;
+rusty tanker that will not stop following on a country road; clock downtown stuck at 10:04 in a thunderstorm;
+the same black cat twice; a stage lamp falls out of a clear sky (belongs with the edge of the map);
+two brothers in toques and earflaps outside a brewery; three hockey players with thick glasses.
 Chains (owner, same evening): not themselves, but a place that looks and feels alike under a name and
 with figures of our own: the Italian one with endless breadsticks, the pizza place with the singing
 animals and the games (Chuck E. Cheese in their words). Where they stood in London is not known yet.
@@ -265,3 +285,11 @@ date set. Known so far, from the code only:
   Each needs a choice per city before a second one can look like itself.
 - To find out first: how complete OpenStreetMap is there (buildings above all),
   a height model fine enough for steep streets, and free street photos.
+
+Weather (owner, 2026-12-24, for 0.2): online the sky of the real London, alone spells that suit the month;
+"rose-coloured glasses" make it a dry summer day for this player only, others keep the real sky. They are earned, easily and early: a gift for the first good deed.
+Instruments (owner, same day): after 0.2 a horizon and height dial for aircraft, then odometer and warning lights.
+Gear section (owner's idea, 2026-12-24, after 0.2 with the exploring tasks): page GEAR in the pause menu; things earned by
+doing something in the city, never by money alone, each with one small effect and a line on where it came
+from; what is not found yet shows as a grey shape with a hint. Today he owns only the outfit he bought last:
+clothes bought stay in it too. First item, in 0.2: the pink glasses.

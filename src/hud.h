@@ -589,6 +589,88 @@ struct Hud {
   int dialVeh = -1;
   uint32_t dialGen = 0;
   std::string dialName;
+  // Each kind of vehicle has the instrument it would have. The place and the way round stay the same.
+  struct DialFace {
+    unsigned face, rim, ink, needle;
+  };
+  static DialFace faceOf(int kind) {
+    if (armoured(kind)) return {0x262b1e, 0x646c48, 0xdfe3b8, 0xf0c040};
+    if (flies(kind)) return {0x0c0c0e, 0x9a9ea2, 0xffffff, 0xffffff};
+    switch (kind) {
+      case VK_MUSCLE:
+      case VK_CHOPPER: return {0xefe5cb, 0xc9ced2, 0x2a2420, 0xc23a22};
+      case VK_SCOOTER: return {0xdcebe2, 0xd3d9da, 0x23403a, 0xd0452c};
+      case VK_SPORT:
+      case VK_SPORTBIKE: return {0x131114, 0xc8321f, 0xffffff, 0xff4a2c};
+      case VK_POLICE: return {0x10161f, 0x6f8fc0, 0xe8f0ff, 0xf4f4f4};
+      case VK_VAN:
+      case VK_TRUCK:
+      case VK_BUS:
+      case VK_LIMO: return {0x17191b, 0xb08a3c, 0xf2e4bc, 0xf08a28};
+    }
+    return {Ink::pine ? 0x0f2a24u : 0x1b1920u, Ink::CAB, Ink::PAPER, Ink::STOP};
+  }
+  // Figures of seven bars. x: right end, y: middle. Returns the left end.
+  float lcd(float x, float y, float h, const std::string &str, vec4 c) {
+    static const unsigned char on[10] = {0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f};
+    const float w = h * .52f, th = h * .125f, g = h * .03f, gap = h * .19f, k = h * .11f;  // k: how far they lean
+    for (int i = (int)str.size() - 1; i >= 0; i--) {
+      const char ch = str[i];
+      if (ch == '.' || ch == ':') {
+        x -= th;
+        if (ch == '.') ink.box(x - gap * .5f, y + h * .5f - th, th, th, 0, c);
+        else ink.box(x - gap * .5f, y - h * .22f, th, th, 0, c), ink.box(x - gap * .5f, y + h * .16f, th, th, 0, c);
+        x -= gap;
+        continue;
+      }
+      x -= w;
+      const int bits = ch >= '0' && ch <= '9' ? on[ch - '0'] : 0;
+      const float X = x, H = h * .5f;
+      auto bar = [&](int bit, vec2 a, vec2 b) {
+        a.x += X - k * a.y / H, b.x += X - k * b.y / H, a.y += y, b.y += y;
+        const vec2 d = norm(b - a), n = vec2{-d.y, d.x} * (th * .5f);
+        a = a + d * g, b = b - d * g;
+        ink.poly({a, a + d * (th * .5f) + n, b - d * (th * .5f) + n, b, b - d * (th * .5f) - n, a + d * (th * .5f) - n}, vec4{c.x, c.y, c.z, bits >> bit & 1 ? c.w : c.w * .07f});
+      };
+      const float t = th * .5f, T = H - t;
+      bar(0, {t, -T}, {w - t, -T}), bar(1, {w - t, -T}, {w - t, 0}), bar(2, {w - t, 0}, {w - t, T}), bar(3, {t, T}, {w - t, T});
+      bar(4, {t, 0}, {t, T}), bar(5, {t, -T}, {t, 0}), bar(6, {t, 0}, {w - t, 0});
+      x -= gap;
+    }
+    return x + gap;
+  }
+  // The little computer people clip to the bars: speed, the clock, how far and how fast the legs turn.
+  int tripVeh = -1;
+  uint32_t tripGen = 0;
+  float trip = 0, readT = 0, readV = 0, readC = 0;
+  void computer(const Vehicle &c, int veh, float unit, float dt) {
+    if (veh != tripVeh || c.gen != tripGen) tripVeh = veh, tripGen = c.gen, trip = readT = 0;
+    const float v = len(c.v);
+    trip += v * dt;
+    if ((readT -= dt) <= 0) {
+      const Bike &b = gBikes[veh];  // twice a second, or nobody could read the tenths. Only SIM driving works out the legs
+      readT = .5f, readV = v * unit < .5f ? 0 : v * unit;
+      readC = b.mode != BM_ROLL || b.walk || c.in.thr <= 0 ? 0 : sim.on ? b.legs.rpm : std::min(130.f, v * 60 / Legs::DEV);
+    }
+    const float w = 178, h = 142, x = ink.W - 28 - w, y = ink.H - 28 - h + 50 * (1 - dialA), l = x + 20, r = x + w - 20;
+    const bool lit = gEnv.night() > .5f;
+    const vec4 k = C(lit ? 0x06201c : 0x1d2420);
+    ink.shade(x - 4, y - 2, w + 8, h + 9, 26, 9, C(0, .45f));
+    ink.box(x, y, w, h, 24, C(0x2c2e32, .98f), C(0x17181b, .98f), 1.5f, C(0x4b4e54));
+    ink.box(x + 10, y + 10, w - 20, h - 36, 9, lit ? C(0x7fe3c4) : C(0xb9c4b2), lit ? C(0x5fcdb0) : C(0xa7b3a1), 2, C(0x0d0e10));
+    for (int i = 0; i < 2; i++) ink.box(x + w * .5f + (i ? 8 : -46), y + h - 18, 38, 9, 4.5f, C(0x3d4046), C(0x26282c), 1, C(0x54585f));
+    const int m = (int)(fmodf(gEnv.hour + 24, 24.f) * 60);
+    lcd(r, y + 25, 13, fmt("%d:%02d", (m / 60 + 11) % 12 + 1, m % 60), k);
+    ink.text(FN_CAPS, 10.5f, l, y + 25.5f, k, gTown.on ? "KM/H" : "MPH");
+    lcd(r, y + 57, 38, fmt("%.1f", readV), k);
+    ink.box(l, y + 83, r - l, 1.2f, 0, vec4{k.x, k.y, k.z, .45f});
+    const float far_ = gTown.on ? trip / 1000 : trip / 1609.344f;
+    ink.text(FN_CAPS, 8.5f, l, y + 96, k, gTown.on ? "KM" : "MI");
+    lcd(l + 68, y + 96, 13, far_ < 100 ? fmt("%.2f", far_) : fmt("%.0f", far_), k);
+    ink.text(FN_CAPS, 8.5f, l + 82, y + 96, k, "RPM");
+    lcd(r, y + 96, 13, fmt("%.0f", readC), k);
+    take(x - 8, y - 8, w + 40, h + 40);
+  }
   void dial(const Snap &s, float dt) {
     const Vehicle *c = s.veh >= 0 && s.veh < VEH_MAX ? &cars.v[s.veh] : nullptr;
     bool on = c && c->on && (s.mode == PM_CAR || s.mode == PM_BIKE);
@@ -606,51 +688,61 @@ struct Hud {
     if (dialA < .02f || !c || !c->on) return;
     const VehSpec &q = c->s();
     const float r = 84, cx = ink.W - 28 - r, cy = ink.H - 28 - r + 50 * (1 - dialA), unit = gTown.on ? 3.6f : 2.237f, mph = len(c->v) * unit;
-    bool pedal = q.cls == VC_BICYCLE;
     Ink::Dim dim(ink, dialA);
-    int top = pedal ? 40 : (int)ceilf(q.vmax * unit * 1.08f / 20) * 20, step = top > 160 ? 40 : top > 60 ? 20 : 10;
+    if (q.cls == VC_BICYCLE) return computer(*c, s.veh, unit, dt);
+    const DialFace F = faceOf(c->kind);
+    const bool digits = c->kind == VK_SPORTBIKE;  // the needle's place goes to the engine
+    int top = (int)ceilf(q.vmax * unit * 1.08f / 20) * 20, step = top > 160 ? 40 : top > 60 ? 20 : 10;
     const float a0 = PI * .76f, sp = PI * 1.48f;
     needle = damp(needle, mph, 14, dt);
     ink.shade(cx - r - 5, cy - r - 2, 2 * r + 10, 2 * r + 12, r + 6, 9, C(0, .45f));
     ink.disc(cx, cy, r + 5, C(Ink::NIGHT, .92f));
-    ink.disc(cx, cy, r, C(0x1b1920, .90f));
-    ink.ring(cx, cy, r + 3.4f, 1.3f, C(Ink::CAB, .95f));
-    if (!pedal) {
-      float red = shelled(c->kind)    ? FEEL[c->kind].red
-                  : c->kind == VK_SPORTBIKE ? 11500.f
-                  : c->kind == VK_CHOPPER   ? 5600.f
-                                            : 8200.f,
-            u = sat(c->rpm / red);
-      ink.arc(cx, cy, r - 5, 6, a0, a0 + sp * .86f, C(0x3a3741));
-      ink.arc(cx, cy, r - 5, 6, a0 + sp * .86f, a0 + sp, C(0x7a2318));
-      ink.arc(cx, cy, r - 5, 6, a0, a0 + sp * std::min(u, .86f), C(Ink::PAPER));
-      if (u > .86f) ink.arc(cx, cy, r - 5, 6, a0 + sp * .86f, a0 + sp * u, C(Ink::STOP));
-    }
+    const vec3 fc = rgb(F.face);  // as it is: C() turns near blacks green in London
+    ink.disc(cx, cy, r, vec4{fc.x, fc.y, fc.z, .94f});
+    ink.ring(cx, cy, r + 3.4f, 1.6f, C(F.rim, .95f));
+    const float red = flies(c->kind)      ? FEEL[c->kind].red * 1.2f  // full power is where they always turn
+                      : shelled(c->kind)    ? FEEL[c->kind].red
+                      : digits                ? 11500.f
+                      : c->kind == VK_CHOPPER ? 5600.f
+                                              : 8200.f,
+                u = sat(c->rpm / red), th = digits ? 11 : 6, rr = r - 2 - th * .5f;
+    ink.arc(cx, cy, rr, th, a0, a0 + sp * .86f, C(F.ink, .18f));
+    ink.arc(cx, cy, rr, th, a0 + sp * .86f, a0 + sp, C(0x7a2318));
+    ink.arc(cx, cy, rr, th, a0, a0 + sp * std::min(u, .86f), C(F.ink));
+    if (u > .86f) ink.arc(cx, cy, rr, th, a0 + sp * .86f, a0 + sp * u, C(Ink::STOP));
+    if (digits) top = 12, step = 2;  // thousands of turns
     for (int v = 0; v <= top; v += step / 2) {
-      float a = a0 + sp * v / top;
+      const float a = a0 + sp * (digits ? v * 1000 / red : (float)v / top);
+      if (a > a0 + sp + .001f) break;
       bool big = v % step == 0;
       vec2 d{cosf(a), sinf(a)}, o{cx, cy};
-      ink.line(o + d * (r - 11.f), o + d * (big ? r - 20.f : r - 16.f), big ? 2.2f : 1.4f, C(Ink::PAPER, big ? .95f : .55f));
-      if (big) ink.text(FN_DIN, 14.5f, cx + d.x * (r - 31), cy + d.y * (r - 31), C(Ink::PAPER, .92f), fmt("%d", v), 0);
+      const float e = digits ? 15.f : 11.f;
+      ink.line(o + d * (r - e), o + d * (r - (big ? e + 9 : e + 5)), big ? 2.2f : 1.4f, C(F.ink, big ? .95f : .55f));
+      if (big) ink.text(FN_DIN, 14.5f, cx + d.x * (r - e - 20), cy + d.y * (r - e - 20), C(F.ink, .92f), fmt("%d", v), 0);
     }
-    {
+    if (digits) {
+      const std::string n = fmt("%.0f", mph);
+      const float h = 31, wide = n.size() * h * .52f + (n.size() - 1) * h * .19f;
+      lcd(cx + wide * .5f, cy + 12, h, n, C(F.ink));
+      ink.text(FN_CAPS, 8.5f, cx, cy - 18, C(F.ink, .7f), "RPM X1000", 0);
+    } else {
       float a = a0 + sp * sat(needle / top);
       vec2 d{cosf(a), sinf(a)}, n{-d.y, d.x}, o{cx, cy};
-      ink.poly({o - d * 12.f + n * 3.2f, o + d * (r - 14.f) + n * .9f, o + d * (r - 14.f) - n * .9f, o - d * 12.f - n * 3.2f}, C(Ink::STOP));
+      ink.poly({o - d * 12.f + n * 3.2f, o + d * (r - 14.f) + n * .9f, o + d * (r - 14.f) - n * .9f, o - d * 12.f - n * 3.2f}, C(F.needle));
       ink.disc(cx, cy, 9, C(0x2b2932), 1.4f, C(0x5b5762));
+      ink.text(FN_STEN, 35, cx, cy + 35, C(F.ink), fmt("%.0f", mph), 0, ol(2.4f, F.face));
     }
-    ink.text(FN_STEN, 35, cx, cy + 35, C(0xffffff), fmt("%.0f", mph), 0, ol(2.4f, 0x1b1920));
-    ink.text(FN_CAPS, 10.5f, cx, cy + 57, C(Ink::CAB), gTown.on ? "KM/H" : "MPH", 0);
-    if (!pedal) {
+    ink.text(FN_CAPS, 10.5f, cx, cy + (digits ? 45 : 57), C(F.ink, .8f), gTown.on ? "KM/H" : "MPH", 0);
+    {
       float back = dot(c->v, c->fwd());
       std::string g = sim.sticks(DR_PLAYER) ? sim.engaged < 0 ? "R" : sim.engaged ? fmt("%d", sim.engaged) : "N" : back < -.6f ? "R" : len(c->v) < .4f && c->thr == 0 ? "N" : fmt("%d", c->gear);
       ink.box(cx - 10, cy + 65, 20, 18, 4, C(back < -.6f ? Ink::STOP : Ink::CAB));
       ink.text(FN_CAPS, 14, cx, cy + 74.5f, C(Ink::NIGHT), g, 0);
     }
-    if (!pedal) {  // the tank, in the gap of the dial: empty on the left
+    {  // the tank, in the gap of the dial: empty on the left
       const float e0 = PI * .70f, e1 = PI * .30f;
       const bool low = c->fuel < .15f;
-      ink.arc(cx, cy, r - 5, 5, e1, e0, C(0x3a3741));
+      ink.arc(cx, cy, r - 5, 5, e1, e0, C(F.ink, .18f));
       if (!low || fmodf(t, 1.f) < .6f) ink.arc(cx, cy, r - 5, 5, lerp(e0, e1, std::max(.03f, c->fuel)), e0, C(low ? Ink::STOP : 0xe8a030));
     }
     if (flies(c->kind)) {
@@ -659,10 +751,12 @@ struct Hud {
     } else if (q.cls == VC_CAR && c->driver == DR_PLAYER) {
       if (sim.blink && sim.clickT < .2f) ink.icon(IC_CHEV, cx + (sim.blink == VL_LEFT ? -34 : 34), cy + 74.5f, 20, C(0x3fd06a), Ink::Fx(), sim.blink == VL_LEFT ? -PI / 2 : PI / 2);
       posted(*c, cx - r - 37, cy - 62, mph, dt);
+      if (!armoured(c->kind)) outside(*c, cx - r - 37, cy - 20, dt);
+      if (gDash.taxi >= 0 && c->kind == VK_CAB) fare(cx, cy - r - 34);
     }
     if (q.cls == VC_CAR)
       shape(*c, cx - r - 37, cy + 42);
-    else if (c->health < .75f && !pedal)
+    else if (c->health < .75f)
       ink.icon(c->health < .3f ? IC_FLAME : IC_WRENCH, cx - r - 20, cy + 62, 24,
                C(c->health < .3f && fmodf(t, .4f) < .2f ? 0xffffff
                  : c->health < .3f                      ? Ink::STOP
@@ -670,6 +764,35 @@ struct Hud {
                ol(2));
     take(cx - r - 8, cy - r - 8, 2 * r + 40, 2 * r + 40);
     if (q.cls == VC_CAR) take(cx - r - 60, cy, 60, 100);
+  }
+  // The thermometer of the car. The snowflake lights where the tyres hold badly, and stays a while.
+  float iceT = 0;
+  void outside(const Vehicle &c, float x, float y, float dt) {
+    if (!gTown.on) return;
+    const float deg = roundf(gEnv.air());
+    iceT = c.slick < .6f || (deg <= 3 && gEnv.wet > .3f) ? 4 : std::max(0.f, iceT - dt);
+    const bool ice = iceT > 0;
+    const vec4 k = C(ice ? 0xffb52e : 0xe9efec, ice ? 1 : .85f);
+    ink.box(x - 27, y - 9, 54, 18, 5, C(Ink::NIGHT, .85f));
+    const std::string n = fmt("%.0f", deg + 0.f);
+    const float w = ink.width(FN_DIN, 14, n), l = x - w * .5f + (ice ? 7 : -3);
+    ink.text(FN_DIN, 14, l, y + .5f, k, n);
+    ink.ring(l + w + 3.5f, y - 3.5f, 1.7f, 1.1f, k);
+    if (ice)
+      for (int i = 0; i < 3; i++) {
+        const vec2 d{cosf(i * PI / 3 + PI / 6) * 6, sinf(i * PI / 3 + PI / 6) * 6}, o{x - 17, y}, e{-d.y * .34f, d.x * .34f};
+        ink.line(o - d, o + d, 1.3f, k);
+        for (float s : {-1.f, 1.f}) ink.line(o + d * (.55f * s), o + d * (.9f * s) + e, 1, k), ink.line(o + d * (.55f * s), o + d * (.9f * s) - e, 1, k);
+      }
+  }
+  // The meter on the dash of a cab: red figures behind dark glass.
+  void fare(float x, float y) {
+    ink.shade(x - 62, y - 19, 124, 40, 7, 7, C(0, .45f));
+    ink.box(x - 60, y - 18, 120, 36, 6, C(0x2c2e32, .98f), C(0x17181b, .98f), 1.3f, C(0x4b4e54));
+    ink.box(x - 54, y - 12, 108, 24, 3, vec4{.05f, .008f, .006f, 1});
+    ink.text(FN_CAPS, 8.5f, x - 48, y + .5f, C(0xff5a3c, .9f), "FARE $");
+    lcd(x + 49, y, 16, fmt("%.2f", floorf(gDash.taxi * 4) / 4), C(0xff3b22));
+    take(x - 64, y - 22, 128, 44);
   }
   // What the sign at this road says, the way Ontario puts it. Red figures: well over it.
   void posted(const Vehicle &c, float x, float y, float now, float dt) {

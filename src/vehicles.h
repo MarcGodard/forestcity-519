@@ -6000,7 +6000,7 @@ struct Dash {
   vec3 searchAt;
   float searchR = 0, searchT = 0;  // the police have lost sight of the player and look for him in this circle; T: 0 just lost .. 1 given up
   std::string task;
-  float timer = -1;
+  float timer = -1, taxi = -1;  // taxi: dollars on the meter of a cab
   std::string countName;
   int count = 0, countMax = 0;
   float meter = -1;
@@ -6035,7 +6035,7 @@ struct Dash {
   void clearJob() {
     goalOn = thenOn = false;
     task.clear();
-    timer = -1;
+    timer = taxi = -1;
     countName.clear();
     countMax = 0;
     meter = -1;
