@@ -11,6 +11,10 @@
   at a time waits there now.
   Script word `flow` now ends with the lanes where cars were held up and what the first
   of each queue waited for, `lanes=r` tells where each lane goes on.
+  More that never cleared: a truck turning right face to face with a car at the stop line
+  (the car backs off now), three lanes that each filled the same exit, creeping queues
+  taken for room. Measure ten minutes, not three, and keep the player off the road: standing
+  in the middle of a crossing he locks it for good (`foe 3000` in `junction`).
 - Signals differ by the size of the crossing (42 to 68 s a round), all by the same clock as
   before, so everybody online sees the same. No arrows to turn left yet, none by the hour.
 - Highbury Avenue North over the tracks has two lanes each way again, as on the City's
