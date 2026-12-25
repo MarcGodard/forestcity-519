@@ -18,6 +18,8 @@ static void nightInCells();  // game.h, once everything it tidies is known
 static void afterHospital();
 static Skel rideSkel();  // riding.h
 static void rideKeys(const Input &in);
+static Skel sportSkel();  // sports.h
+static void sportKeys(const Input &in);
 struct Player {
   // ---- state ----
   enum Act { A_MOVE, A_AIR, A_LAND, A_ROLL, A_CLIMB, A_VAULT, A_FENCE, A_HIT };
@@ -631,7 +633,7 @@ struct Player {
     }
     float k = !ground ? 3.5f : w > .1f ? 22 : 17;
     if (slope.y < .72f) k = 5;
-    if (ground && Waters::onIce(hero.p)) k = w > .1f ? 3.2f : .9f;
+    if (ground && (Waters::onIce(hero.p) || (Grounds::ice() && Grounds::rinkAt(hero.p)))) k = w > .1f ? 3.2f : .9f;
     vec3 dv = to - hv;
     float l = len(dv);
     hv += l > k * dt ? dv * (k * dt / l) : dv;
@@ -2269,6 +2271,8 @@ struct Player {
       driving(k, dt);
     else if (hero.mode == PM_RIDE)
       rideKeys(k);
+    else if (hero.mode == PM_SPORT)
+      sportKeys(k);
     else if (hero.mode == PM_RAGDOLL)
       limp(k, dt);
     if (hero.mode != PM_BOARD) pose(dt);
@@ -2456,8 +2460,8 @@ struct Player {
       stow = 1;
       return;
     }
-    if (hero.mode == PM_RIDE) {
-      sk = rideSkel();
+    if (hero.mode == PM_RIDE || hero.mode == PM_SPORT) {
+      sk = hero.mode == PM_RIDE ? rideSkel() : sportSkel();
       slide = {0, 0, 0};
       loc = moved(sk, base(), hero.yaw, {0, 0, 0}, 0);
       stow = 1;
@@ -2528,7 +2532,7 @@ struct Player {
       put = true;
     else if (hero.mode != PM_RAGDOLL)
       put = false;
-    if (!board || !gear.on(Gear::DECK) || put || hero.mode == PM_BOARD || (hero.mode == PM_ENTER && (stage == S_IN || (stage == S_OUT && stT < .35f)))) return false;
+    if (!board || !gear.on(Gear::DECK) || put || hero.mode == PM_BOARD || hero.mode == PM_SPORT || (hero.mode == PM_ENTER && (stage == S_IN || (stage == S_OUT && stT < .35f)))) return false;
     const vec3 *j = sk.j;
     vec3 up = norm(j[J_CHEST] - j[J_PELVIS]), rt = norm(j[J_SHR] - j[J_SHL]), f = norm(cross(up, rt));
     vec3 a = norm(f + up * .12f), lie = cross(norm(j[J_ELL] - j[J_HAL]), a), n = norm(projPlane((dot(lie, rt) < 0 ? lie : -lie) - rt * .30f - up * .03f, a)),
@@ -4759,7 +4763,10 @@ void Police::draw(MB &b, const Snap &s, const View &v) {
     if (L > 130 || (dot(d, f) < -3 && L > 14)) continue;
     const Look &k = faces[n.id & 63];
     Skel q = npcSkel(n, k, s);
+    if (L < 25) footing(q, n, k, L < 8.5f);
+    if (L < 8.5f) eyesOf(n, q, s);
     drawPerson(b, q, k, lodFor(L * coarse));
+    gFace = {};
     fx.feet(q, L);
     if (L < 60) player.drawItem(q, n.item, n.pose == PK_AIM ? yawDir(n.yaw) * cosf(n.a) + vec3{0, sinf(n.a), 0} : vec3{0, 0, 0});
   }
