@@ -113,7 +113,7 @@ struct Rails {
   }
 
   // ---- as a passenger ----
-  static constexpr float ST_X = 242, ST_Z = 290, PLATFORM = 9;
+  static constexpr float ST_X = 242, ST_Z = 290, PLATFORM = 12;
   static float seatX(int k) { return -6.75f + k * PITCH; }
   void platform() {
     if (hero.heat > 0 || missions.cur >= 0) return;
