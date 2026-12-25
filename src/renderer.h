@@ -975,7 +975,7 @@ void main(){
 #else
     if(uSeas.z>.5&&leafy) t.a-=.10;
 #endif
-    alpha=clamp((t.a-.5)/max(fwidth(t.a),.02)+.5,0.,1.); if(lay==8.) alpha=mix(alpha,min(t.a*1.6,1.),smoothstep(.5,1.1,length(dx)*512.)); if(alpha<.02) discard;
+    alpha=clamp((t.a-.5)/max(fwidth(t.a),.02)+.5,0.,1.); if(lay==8.) alpha=mix(alpha,min(t.a*(PACK?2.3:1.6),1.),smoothstep(.5,1.1,length(dx)*512.)); if(alpha<.02) discard;
     float sh=t.r*1.35+.10,hue=t.g-.5; float old_=clamp((alb.r/max(alb.g,1e-3)-.6)*.55,0.,1.);      // old_: how far it had turned, which tells one tree from the next
 #ifdef TOWN
     if(leafy&&bare<.5){
