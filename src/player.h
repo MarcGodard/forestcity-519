@@ -120,6 +120,7 @@ struct Player {
     float v = std::min(len(flat(hero.v)), 7.f);
     mode(PM_BOARD);
     board = true;
+    gear.wear(Gear::DECK, true);  // whatever puts him on it takes it out
     aiming = false;
     aimW = 0;
     sk8.respawn(hero.p, hero.yaw);
@@ -669,7 +670,7 @@ struct Player {
       beginEnter(nearVeh);
       return;
     }
-    deckBuf = in.hit[K_BOARD] && sinceMode > .05f ? .9f : deckBuf - dt;
+    deckBuf = in.hit[K_BOARD] && sinceMode > .05f && gear.on(Gear::DECK) ? .9f : deckBuf - dt;
     if (deckBuf > 0 && sinceMode > .2f && ground && act == A_MOVE && plat < 0) {
       toBoard();
       return;
@@ -2140,7 +2141,7 @@ struct Player {
         return;
       }
     }
-    deckBuf = in.hit[K_BOARD] && sinceMode > .05f ? .9f : deckBuf - DT;
+    deckBuf = (in.hit[K_BOARD] || !gear.on(Gear::DECK)) && sinceMode > .05f ? .9f : deckBuf - DT;  // put away in the menu: off as with G
     if (deckBuf > 0 && sinceMode > .25f) {
       if (sk8.st == SK_GROUND) {
         leaveBoard();
@@ -2468,7 +2469,7 @@ struct Player {
       t = sized(solveBody(swimmer()), base(), look.scale);
     else {
       BodyIn b = standing(dt);
-      if (board && stow < .99f) hold(b);
+      if (board && gear.on(Gear::DECK) && stow < .99f) hold(b);
       t = sized(solveBody(b), base(), look.scale);
     }
     Skel l = moved(t, base(), hero.yaw, {0, 0, 0}, 0);
@@ -2526,7 +2527,7 @@ struct Player {
       put = true;
     else if (hero.mode != PM_RAGDOLL)
       put = false;
-    if (!board || put || hero.mode == PM_BOARD || (hero.mode == PM_ENTER && (stage == S_IN || (stage == S_OUT && stT < .35f)))) return false;
+    if (!board || !gear.on(Gear::DECK) || put || hero.mode == PM_BOARD || (hero.mode == PM_ENTER && (stage == S_IN || (stage == S_OUT && stT < .35f)))) return false;
     const vec3 *j = sk.j;
     vec3 up = norm(j[J_CHEST] - j[J_PELVIS]), rt = norm(j[J_SHR] - j[J_SHL]), f = norm(cross(up, rt));
     vec3 a = norm(f + up * .12f), lie = cross(norm(j[J_ELL] - j[J_HAL]), a), n = norm(projPlane((dot(lie, rt) < 0 ? lie : -lie) - rt * .30f - up * .03f, a)),
