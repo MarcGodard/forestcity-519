@@ -2037,11 +2037,14 @@ inline void Traffic::think(int i) {
       Hit e = probe(a, q, a.wait > 8 ? .08f : .16f);
       if (e.d > bestD + fabsf(q - a.home) * 2) bestD = e.d, bl = q, h = e;
     }
-    if ((a.bus < 0 || first >= 1000) && !rd.back.empty() && l.left < 0 && !l.bay && a.wait > 6 && !l.link && end > 24 && l.phase >= 0 && (!gTown.on || (first >= 1000 || ag[first].halt != H_NONE) && !against(a))) {
+    if ((a.bus < 0 || first >= 1000) && !rd.back.empty() && l.left < 0 && !l.bay && a.wait > 6 && !l.link && end > (a.bus >= 0 ? 14 : 24) && l.phase >= 0 && (!gTown.on || (first >= 1000 || ag[first].halt != H_NONE) && !against(a))) {
       const float q = -2 * mid_;
       Hit e = probe(a, q, .2f);
       if (e.d > bestD + 14) bestD = e.d, bl = q, h = e;
     }
+    if (a.bus >= 0 && a.wait > 15 && !l.link && first >= 1000 && first < 2000)  // a long one that has stood there a while takes what room there is, with a wheel on the edge of the other side
+      for (float k = std::min(1.1f, curb - mid_ - sp.half.z + .5f); k > -2 * mid_ - .8f; k -= .17f)
+        if (const Hit f = probe(a, k, .03f); f.d > bestD + 8) bestD = f.d, bl = k, h = f;
     if (beside(a, bl) < 0 && (fabsf(bl - a.lat) < .8f || !coming(a, a.plan[0], a.s, a.lat, bl)))
       a.latT = bl;
     else

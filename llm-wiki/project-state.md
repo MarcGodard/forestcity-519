@@ -329,7 +329,7 @@ every bake (`city_bake.py` does it); without it no bus of a line runs and stderr
 every trip with the schedule. Outside the dates of the schedule a day runs like the last of its kind, statutory holidays like a Sunday.
 - Only buses within 385 m are drivers of Traffic; all others follow from the clock. Alone the clock is 20 times life, so it goes at life's pace while he waits at a stop, rides,
   follows a trip or drives a bus for his job, and slower still (`Env::pace`) while his bus is late. Among others the clock is everybody's: a bus he rides through the rush falls behind;
-  he can skip ahead, and one 15 minutes down turns back at a time point (`Run::turns`).
+  he can skip ahead, and one 12 minutes down turns back at a time point (`Run::turns`).
 - A bus never goes through a car: who blocks it gets the horn and backs off (`Agent::push`), a parked one is gone round, on a plaza too (`Run::side`); behind another bus at the
   pole it opens its doors where it is. Only people on foot make way for one that creeps.
 - One pole for all ways of a stop that halt within 22 m, a second one with the same number where others halt (`poles()` in map.h, `poleOf()`).

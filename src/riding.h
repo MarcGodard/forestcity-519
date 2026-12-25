@@ -213,7 +213,7 @@ struct Riding {
     }
     ph += sp * dt * TAU / strideOf(std::max(.5f, sp));
     // what he can do
-    if ((gEnv.live || !paces) && stands && h && h->time && !h->first && !h->last && q->late > 900 && door < 0) {  // as real ones do. The next is not far behind then
+    if ((gEnv.live || !paces) && stands && h && h->time && !h->first && !h->last && q->late > 720 && door < 0) {  // as real ones do. The next is not far behind then
       q->turns = true;
       gDash.talk("DRIVER", fmt("Sorry, folks, I'm %.0f minutes down, so I turn back here. The next one takes your transfer.", q->late / 60), 5);
       leaveBy(0);

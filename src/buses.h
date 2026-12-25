@@ -472,9 +472,15 @@ struct Buses {
     if (a.v < .3f && q.creep <= 0 && q.still > 25 && a.foe >= 2000 && a.foe < 3000) q.creep = 9;
     // held up by somebody who stands: it blows its horn, he backs off a little, and so does whoever is behind him. Of two buses the later one
     if (a.st == Traffic::T_DRIVE && q.still > 9 && (tick + k) % 90 == 0 && a.foe >= 0 && a.foe < Traffic::AG)
-      if (auto &f = traffic.ag[a.foe]; f.on && f.st == Traffic::T_DRIVE && f.v < .1f && f.wait > 4 && f.back_ <= 0 && f.halt == Traffic::H_NONE && dot(f.dir, a.dir) < .7f && (f.bus < 0 || f.gen > a.gen)) {
+      if (auto &f = traffic.ag[a.foe]; f.on && f.st == Traffic::T_DRIVE && f.v < .1f && f.slow > 6 && f.back_ <= 0 && f.halt == Traffic::H_NONE && dot(f.dir, a.dir) < .7f && (f.bus < 0 || f.gen > a.gen)) {
         f.push = .8f;
         traffic.blow(a, .5f);
+      }
+    if (a.st == Traffic::T_DRIVE && q.still > 20 && (tick + k) % 90 == 0 && a.foe >= 1000)  // beside a parked car on a narrow street: whoever faces it there backs off
+      for (auto &f : traffic.ag) {
+        const vec3 e = flat(f.p - a.p);
+        const float x = dot(e, a.dir);
+        if (f.on && f.st == Traffic::T_DRIVE && f.v < .3f && f.wait > 8 && x > 0 && x < 34 && fabsf(dot(e, vec3{-a.dir.z, 0, a.dir.x})) < 5.5f && dot(f.dir, a.dir) < -.7f && f.halt == Traffic::H_NONE && f.back_ <= 0) f.push = .8f;
       }
     if (q.still > 35 && (tick + k) % 60 == 0) loosen(q.ag);
     a.A = q.late > 40 ? 1.45f : 1.15f;
@@ -600,7 +606,7 @@ struct Buses {
       traffic.eval(to, s, p, d);
       s = clampf(s + dot(a.F - p, d), .5f, t.len - .5f);
       traffic.eval(to, s, p, d);
-      if (fabsf(dot(a.F - p, vec3{-d.z, 0, d.x})) > (q.stuck > 20 ? 9 : 5)) return false;
+      if (fabsf(dot(a.F - p, vec3{-d.z, 0, d.x})) > (q.stuck > 14 ? 14 : 5)) return false;  // after long waiting it turns from where it is, over the lanes beside it
       q.stuck = 0;
       a.plan[0] = to, a.s = s, a.lat = dot(a.F - p, vec3{-d.z, 0, d.x}), a.latT = 0, a.askLane = -1, a.back[0] = a.back[1] = -1, a.squeeze = 5;
       traffic.extend(a, 0);
@@ -665,6 +671,7 @@ struct Buses {
     }
     // whatever stands before it
     bool parked = false;  // a vehicle that stands
+    int by = -1;
     const auto look_ = [&](float far_, float side) {
       float gap = 99;
       parked = false;
@@ -677,7 +684,7 @@ struct Buses {
             const auto &b = traffic.ob[o];
             if (b.who == i || b.who == 1000 + a.car || fabsf(b.p.y - p.y) > 3 || dot(flat(b.p - a.p), a.dir) < 1 || (q.dares > 0 && b.who >= 2000 && b.who < 3000)) continue;
             if (deep(p, d, .8f, sp.half.z + .15f, b.p, b.f, b.hx, b.hz) > 0) {
-              if (s - nose < gap) parked = b.who < 2000 && len(b.v) < .3f;
+              if (s - nose < gap) by = b.who, parked = b.who < 2000 && len(b.v) < .3f;
               gap = std::min(gap, s - nose);
             }
           }
@@ -686,6 +693,9 @@ struct Buses {
     return gap;
     };
     const float sight = 14 + a.v * 1.6f + nose, gap = look_(sight, q.sideT), keeps = parked ? 9.5f : 1.6f;  // room to swing out behind it
+    a.foe = gap < 99 ? by : -1;
+    if (by >= 0 && by < Traffic::AG && gap < 99 && q.blocked > 12 && (tick + i) % 90 == 0)  // a queue across its way: it leaves a gap
+      if (auto &f = traffic.ag[by]; f.bus < 0 && f.st == Traffic::T_DRIVE && f.v < .1f && f.back_ <= 0) f.push = .8f, traffic.blow(a, .4f);
     if (!((tick + i) % 30)) {  // round it, if it stands and there is room beside it
       if (q.sideT != 0 && look_(sight + 14, 0) > 90 && q.m > q.passed) q.sideT = 0;
       if (gap < 99 && q.blocked > 5)
