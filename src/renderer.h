@@ -2093,8 +2093,12 @@ struct Env {
   float utc = 0;      // then: how far those clocks are ahead of UTC, as the server says; 0: worked out from the date
   float rail = 0;     // then: hour and number of the trains' own day, which goes on at FAST, or one would come by every two hours
   int railDay = 0;
-  float rate() const { return live ? 1 / 60.f : FAST; }
-  float railHour() const { return live ? rail : hour; }
+  bool calm = false;  // alone: he waits for a bus or rides one, and the clock goes as in life, see buses.h
+  float pace = 1;     // then: a late bus slows the clock down a little, and is on time again
+  float lag = 0;      // hours the trains have got ahead of it meanwhile
+  float rate() const { return live ? 1 / 60.f : calm ? pace / 60 : FAST; }
+  float railHour() const { return live ? rail : fmodf(hour + lag, 24.f); }
+  int railDate() const { return live ? railDay : day + (hour + lag >= 24); }
   enum Season { SPRING, SUMMER, AUTUMN, WINTER };
   int day = 0;          // the date, in days since 1970
   int season = AUTUMN;  // follows from it, see Front::apply

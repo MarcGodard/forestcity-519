@@ -14,6 +14,12 @@ static const char *FS_PLAN = R"GLSL(
 in vec4 vC; out vec4 o; uniform vec3 uRound; void main(){ o=vC; if(uRound.z>0.) o.a*=clamp(uRound.z-distance(gl_FragCoord.xy,uRound.xy)+.5,0.,1.); }
 )GLSL";
 
+struct Chart;
+static void busUnder(const Chart &c);  // bus_page.h: the lines under the names, the panels over them, ENTER, whether it shows
+static void busOver(const Chart &c);
+static bool busPress(const Chart &c);
+static bool busShown();
+static bool busCan();
 struct Chart {
   struct V {
     float x, z, nx, nz, w, least, out;
@@ -960,6 +966,7 @@ struct Chart {
       off ^= 1L << row;
       return off >> row & 1 ? 2 : 1;
     }
+    if (!row && ((click && !moved && !row0) || ok) && busPress(*this)) return 1;
     if (!row && ((click && !moved && !row0) || ok)) {
       vec2 w = view().back(cur);
       if (gDash.pinOn && len(view().to({gDash.pin.x, gDash.pin.z}) - cur) < 16) {
@@ -1054,6 +1061,7 @@ struct Chart {
     ink.box(0, 0, W_, H, 0, Ink::C(WATER));
     render(eye, 0);
     if (gTown.on && mag > CLOSE) houses();
+    busUnder(*this);
     used.clear();
     const float k = mag;
     // panels first, so that names keep clear of them
@@ -1272,9 +1280,9 @@ struct Chart {
       const char *k, *d;
     };
     for (auto &e :
-         {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"ENTER", over > 0 ? "On, off" : gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
+         {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"T", busShown() ? "Without buses" : "Buses"}, K{"ENTER", busShown() ? "Route, stop, or how to get there" : over > 0 ? "On, off" : gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
           K{"H", "Live here"}, K{"R", "Find me"}, K{"ROWS", "Switches"}, K{"M", leave}}) {
-      if (*e.k == 'H' && !gTown.on) continue;
+      if ((*e.k == 'H' && (!gTown.on || busShown())) || (!strcmp(e.k, "T") && !busCan())) continue;
       if (!strcmp(e.k, "ROWS") && !pads.on) continue;
       x += ink.keys(x, y, e.k, 13) + 8;
       ink.text(FN_BODY, 16, x, y, Ink::C(Ink::PAPER), e.d);
@@ -1288,6 +1296,7 @@ struct Chart {
       ink.text(FN_DIN, 15, x + L * .5f, y - 6, Ink::C(Ink::PAPER), gTown.on ? fmt("%.0f M", m) : fmt("%.0f FT", m / .3048f), 0);
     }
     for (int i = 0; i < 4; i++) quarter(i, i == 1 && at[i].y < ly + lh + 18 ? vec2{lx - 22, at[i].y} : at[i], 15);  // E beside the legend, not on it
+    busOver(*this);
     if (flashT < 1.5f) {
       float q = sat(flashT * 9) * sat((1.5f - flashT) * 4);
       ink.text(FN_STEN, 30, W_ * .5f, H - 92, Ink::C(flash == "PIN SET" ? 0xff8cc2 : Ink::PAPER, q), flash, 0, [] {

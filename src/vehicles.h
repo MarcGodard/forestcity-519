@@ -4122,6 +4122,19 @@ struct CarBuild {
 };
 
 // What city buses have written on them where the pack knows the lines: number and destination over the windshield, the number behind, both beside the doors.
+struct BusLook {  // of a bus that runs by the timetable, by its number: kept a while after it has gone, for replays
+  std::string no, to;
+  uint32_t seats = 0;       // which of them are taken, see Buses::SEATS
+  float door[2] = {0, 0};   // how far open: front, rear
+  float seen = 0;
+};
+static std::unordered_map<uint32_t, BusLook> gBusLook;
+static uint32_t gRideGen = 0;  // the bus he rides
+static bool gRideOut = false;  // its doors are open for him
+static vec3 riderAt(int s) {  // hips of who sits on seat s of a town's bus: the front ones two by two on either side, then the rear ones two steps up
+  const float side = s & 1 ? 1.f : -1.f, in = s >> 1 & 1 ? .20f : -.20f;
+  return s < 24 ? vec3{3.0f - .80f * (s / 4), 1.0f, side * (.74f + in)} : vec3{-3.95f - BUS_MORE - .75f * ((s - 24) / 4), 1.38f, side * (.74f + in)};
+}
 struct BusSigns {
   inline static mat4 at[4];       // front, behind, right, left: x along the letters, y up, z out
   inline static vec2 room[4];     // how large
@@ -4135,13 +4148,14 @@ struct BusSigns {
     at[i] = m;
   }
   static const GpuMesh &of(uint32_t g) {
-    static std::vector<GpuMesh> all(gTown.line.size());
-    const int i = g == gen ? line : (int)(g * 2654435761u % (uint32_t)gTown.line.size());
-    GpuMesh &q = all[i];
+    static std::unordered_map<std::string, GpuMesh> all;
+    std::string s;
+    if (const auto o = gBusLook.find(g); o != gBusLook.end() && g != gen) s = o->second.no + " " + o->second.to;
+    else if (!gTown.line.empty()) s = gTown.text(gTown.line[g == gen ? line : (int)(g * 2654435761u % (uint32_t)gTown.line.size())].name);
+    GpuMesh &q = all[s];
     if (q.n) return q;
-    const std::string s = gTown.text(gTown.line[i].name);
     const size_t cut = s.find(' ');
-    const std::string no = s.substr(0, cut), to = s.substr(cut + 1);
+    const std::string no = s.substr(0, cut), to = cut == std::string::npos ? "" : s.substr(cut + 1);
     Mesh o;
     for (int k = 0; k < 4; k++) {
       frame(k, CarBuild::signs[k].a, CarBuild::signs[k].b, CarBuild::signs[k].up);
@@ -5152,8 +5166,9 @@ enum PMode {
   PM_BIKE,
   PM_RAGDOLL,
   PM_SWIM,
-  PM_ENTER
-};  // PM_BIKE: motorcycles and bicycles. PM_ENTER: climbing in or out, nobody steers
+  PM_ENTER,
+  PM_RIDE
+};  // PM_BIKE: motorcycles and bicycles. PM_ENTER: climbing in or out, nobody steers. PM_RIDE: a passenger on a bus, see riding.h. Among others it goes over the line as PM_FOOT
 struct NpcS {
   vec3 p;
   float yaw = 0, phase = 0, speed = 0, react = 0, cheer = 0, phone = 0, talk = 0, clap = 0, gaze = 0;
