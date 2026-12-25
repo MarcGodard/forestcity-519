@@ -327,3 +327,5 @@ citydata/london-on/gtfs has the real schedule: 38 routes, about 1,950 stops, eve
 by it (weekday, Saturday, Sunday, night), stop at their stops, let people on and off; wait at a stop, get on by the front door, pay, sit or stand, look
 out, ring for the stop, get off; skip ahead to the stop; a page on map and phone: lines drawn, stops, next buses, how to get from here to there on foot
 and by bus with changes; the sign at the stop tells the next ones. Works for others online too: the same buses for all, by the clock.
+Must match for people who ride the real ones (owner): route numbers and letters, what the sign on the bus says, stop names and the numbers on the stop signs,
+the streets each branch takes, times. Checked route by route against the schedule; a detour the pack forces is listed, never silent. No logo.
