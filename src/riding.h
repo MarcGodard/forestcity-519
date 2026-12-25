@@ -60,7 +60,7 @@ struct Riding {
 
   // ---- in and out ----
   bool pay(const char *no) {
-    if (Transit::now() < paid) return true;
+    if (Transit::now() < paid || gear.on(Gear::PASS)) return true;
     const long d = coin ? 3 : 4;
     if (hero.cash < d) return gDash.talk("DRIVER", "Sorry, it's $3.50. There's a bank machine around the corner."), false;
     hero.cash -= d, coin = !coin;
@@ -121,10 +121,11 @@ struct Riding {
   }
   void end() {
     if (Buses::Run *q = on ? bus() : nullptr) q->keep = false, q->held = 0;
-    on = false, gRideGen = 0, open = false, way.clear();
+    on = false, gRail.on = 0, gRideGen = 0, open = false, way.clear();
   }
   // Out of it at once, onto the pavement: when the bus is wrecked, before the game is put away.
   void drop() {
+    if (gRail.on) gRail.on = 0, player.toFoot(Player::freeNear(onLand(hero.p + vec3{0, .5f, 0}), hero.p.y + 1), hero.yaw);
     if (!on) return;
     const Vehicle *c = car(gen);
     vec3 p = c ? c->p : hero.p, d = c ? norm(flat(c->fwd()) + vec3{1e-4f, 0, 0}) : yawDir(hero.yaw);
@@ -146,7 +147,7 @@ struct Riding {
     folk(dt);
     said = std::max(0.f, said - dt);
     if (on && hero.mode != PM_RIDE) end();
-    if (hero.mode == PM_RIDE && !on) player.toFoot(hero.p, hero.yaw);
+    if (hero.mode == PM_RIDE && !on && !gRail.on) player.toFoot(hero.p, hero.yaw);
     if (on) ride(dt);
     else if (!gigs.phone() && !(gigs.asks && missions.cur == Missions::GIG) && afoot()) boards();
   }
@@ -155,7 +156,7 @@ struct Riding {
     wait(dt);
     if (missions.cur == Missions::BUS && missions.bus.trip >= 0 && hero.veh >= 0) duty = cars.v[hero.veh].gen;
     else if (duty && missions.cur != Missions::BUS) Buses::empty(duty), duty = 0;
-    gEnv.calm = !gEnv.live && (on || buses.waiting >= 0 || buses.follow || slow || gTown.oval.calm || (missions.cur == Missions::BUS && missions.bus.trip >= 0));
+    gEnv.calm = !gEnv.live && (on || gRail.on || buses.waiting >= 0 || buses.follow || slow || gTown.oval.calm || (missions.cur == Missions::BUS && missions.bus.trip >= 0));
     const Buses::Run *q = on ? bus() : nullptr;
     gEnv.pace = q && paces ? clampf(1 - (q->late - 20) / 200, .35f, 1) : 1;
   }
@@ -409,7 +410,7 @@ struct Riding {
       if (Keys::spoken(Keys::BUS) && dot(yawDir(hero.yaw), c->right()) > -.5f) return;
       buses.waiting = Buses::poleId(*q.to()), lingers = 20;
       q.held = std::max(q.held, q.dwell < 9 ? .1f : 0.f);
-      gDash.own("E: get on the " + wayOf(*q.to()).no + (Transit::now() < paid ? ", with your transfer" : ", $3.50"));
+      gDash.own("E: get on the " + wayOf(*q.to()).no + (gear.on(Gear::PASS) ? ", with your pass" : Transit::now() < paid ? ", with your transfer" : ", $3.50"));
       Keys::claim(Keys::BUS);
       if (gKeys.act.hit) gKeys.act = false, board(q, *c);
       return;
@@ -615,6 +616,3 @@ struct Riding {
 };
 static Riding riding;
 static void busFlee(const Vehicle &c) { riding.flee(c); }
-static Skel rideSkel() { return riding.skel(); }
-static bool rideView(View &v, float yaw, float pitch, int mode, const Snap &s) { return riding.view(v, yaw, pitch, mode, s); }
-static void rideKeys(const Input &in) { riding.keys(in); }
