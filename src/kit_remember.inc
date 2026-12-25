@@ -12,6 +12,7 @@
         {"field", -766, -3.6f, 7, "Home plate. They have played ball on this ground since May of 1877.", {"Oldest ball ground in the world still in use, that one.", "My grandfather still called it Tecumseh Park.", "The river has been over second base more than once."}},
         {"mustang", 11779, 5341, 11, "TWO SCREENS. OPEN AT DUSK. Tune your radio, keep your parking lights on.", {}},
         {"periscope", 200.5f, 71.8f, 4, "Behind the glass hangs the lower end of a submarine's periscope. The upper end looks out over the roofs.", {"Look up. No, higher. That's a periscope.", "You could get a tent, a trumpet and a trench coat in one shop."}},
+        {"office", 261, 172, 6, "Layers of old posters. Every band you ever loved played here before you had heard of them.", {"Best bands I ever saw were in there. You could touch the drummer.", "It was a railway hotel once. The trains still shake the glasses.", "Dark since 2020. I still walk by, just in case."}},
     };
     return all;
   }
@@ -20,6 +21,11 @@
     for (auto &q : pasts())
       if (!q.say.empty() && len(p - vec2{q.x, q.z}) < r) return &q;
     return nullptr;
+  }
+  static bool clubNight() {  // Saturdays, when old London is back: a bass through the wall at York and Clarence, and nobody to be seen
+    if (gTown.file != "london-on") return false;
+    const int w = Env::weekday(gEnv.day);
+    return (w == 6 && gEnv.hour >= 21) || (w == 0 && gEnv.hour < 2);
   }
   inline static vec4 tPast[3];
   static void paintPast() {  // while the atlas is being painted
@@ -298,10 +304,32 @@
     solid(SOL_CYL, {o.x, 0, o.y}, {.2f, 0, .2f}, 0, CURB + 11, CURB + 17, CURB + 17, SF_METAL, true);
     raise(from, gTown.lift(o.x, o.y));
   }
+  // York and Clarence: bills pasted over bills beside the door of the old music club. The bands are made up.
+  void pastOffice() {
+    const vec2 a{260.6f, 180.2f}, b{254.7f, 164.1f}, c = (a + b) * .5f;
+    const Mark from = mark();
+    MB m = pastWall(a, b);
+    static const char *band[] = {"THE POTHOLES", "BLACK SQUIRREL", "OTHER LONDON", "TRAIN AT RICHMOND", "WET MITTENS", "LAKE EFFECT", "THE DETOURS", "CORN MAZE"};
+    static const unsigned back[] = {0xf0e6c8, 0xe8d23c, 0xe27a9a, 0xf2f0ea, 0x7ec0c8, 0xe88a3a, 0xb8d070, 0x1c1c20};
+    Rng r(83);
+    for (float x0 : {1.0f, 10.6f})
+      for (int i = 0; i < 9; i++) {
+        const float w = r.r(.42f, .58f), h = w * 1.4f, x = x0 + (i % 3) * .62f + r.r(-.08f, .08f), y = 1.0f + (i / 3) * .62f + r.r(-.06f, .06f), z = .09f + i * .004f;
+        const int k = r.i(8), n = r.i(8);
+        m.st = S(back[k], M_PLAIN, .9f);
+        flatWall(m, x, x + w, y, y + h, z);
+        cardPicture(m, x + w * .5f, y + h * .62f, w * .72f, h * .4f, z + .0015f, 900 + i * 7 + (int)(x0 * 3));
+        shopName(m, band[n], n % 3 == 0 ? 11 : n % 3 == 1 ? 2 : 14, x + w * .5f, y + h * .24f, z + .003f, w * .9f, h * .2f, k == 7 ? 0xf0e6c8 : 0x1c1c20, 0);
+        m.st = S(k == 7 ? 0xd0c8b0 : 0x4a4a48, M_PLAIN, .9f);
+        flatWall(m, x + w * .2f, x + w * .8f, y + h * .07f, y + h * .1f, z + .003f);
+      }
+    raise(from, gTown.lift(c.x, c.y));
+  }
   void townPast(const TownTile &t, bool fine) {
     if (!fine || gTown.file != "london-on") return;
     const auto in = [&](float x, float z) { return x >= t.x0 && z >= t.z0 && x < t.x0 + Town::T && z < t.z0 + Town::T; };
     if (in(-720, 5)) pastField();
     if (in(11856, 5505)) pastDriveIn();
     if (in(202, 77)) pastPeriscope();
+    if (in(257, 172)) pastOffice();
   }
