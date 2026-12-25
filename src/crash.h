@@ -5240,7 +5240,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     mat4 X = mTrans(d.p) * mQuat(d.q);
     if (R.thin = 0; vw.live && len(d.p - vw.eye) < 16) {
       const GpuMesh *m = d.mesh < PR_COUNT                                       ? &W.propMesh[d.mesh]
-                         : d.mesh >= 100 && shelled((d.mesh - 100) / VP_N) ? &A.lod[(d.mesh - 100) / VP_N][0].part[(d.mesh - 100) % VP_N]
+                         : d.mesh >= 100 && d.mesh < World::OWN0 && shelled((d.mesh - 100) / VP_N) ? &A.lod[(d.mesh - 100) / VP_N][0].part[(d.mesh - 100) % VP_N]
                                                                                  : nullptr;
       if (m && m->n && len(m->h) > .35f) R.thin = (int)(3 * inTheWay(d.p, d.q, m->c, m->h, vw, true, [&](float) { return m->c.y + m->h.y; }) + .5f);
     }
