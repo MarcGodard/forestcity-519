@@ -75,7 +75,7 @@ The pack reaches to longitude -81.45 instead of -81.40, so x0 moves west and nx 
 | `Net::VERSION` | 7 online today | 8 on branch `speedway` of the game and of forestcity-519-server (one commit from its `origin/main`). A push to the server's `main` is live at once, so it is merged on the day of the release, server first; games of 0.2 are then told to update |
 | Saves of 0.2 | hold places in metres round the same origin: homes, position, pins stay right | nothing |
 | Pin | was held to 9999 m, the speedway lies at 13700 | widened to 30000. An older game moves such a pin to its edge |
-| House numbers of homes | front doors by place | nothing |
+| A player of 0.2 with his home at the old western edge | a save keeps no position, he wakes at home. Homes are found by their front door within 4 m (rented ones: the nearest house within 80 m); one that is gone is paid back | after the full bake compare the doors for sale of both packs, a bake may choose other houses |
 | Bus file | its stamp covers the nodes of the roads: an old `.bus` is refused | `tools/city_transit.py` after every bake; the bake runs it |
 | Map page, edge of the world | go by x0, x1 and by roads that reach the border | nothing. Roads that leave town now do so 4 km further west |
 | Districts | outside the City's list the game said BYRON | DELAWARE, KOMOKA, KILWORTH, LOBO added |
@@ -96,6 +96,12 @@ works out how fast each place can be taken for so much grip; what a driver belie
 and his patience come from `StockPaint::skill`. Tested: `ovallap`, `ovalshow`, `ovalnight` in
 `linux/speedway.inc`. Alone 19.0 to 19.2 s a lap, in a race 19.1 to 21, two or three yellows in 20
 laps. The record of a real Pro Late Model is 17.9, of a Super Stock 19.7.
+
+A yellow near the end adds laps, so that nobody wins behind the pace car. The evening's clock is
+`Oval::calm`, read by `Riding::ask()`, which decides about the clock every tick.
+
+A place looked at with `name ... top` cuts away whatever lies more than 5.5 m above its middle
+(`Game::chartOf`), so the hill of the stands shows as a flat green field there. It is not missing.
 
 Two traps. Walls are contacts of one unbroken line (`Contacts::rims`), since cars at 40 m/s hung on
 the ends of separate boxes. And the drivers' line hugs the wall on the straights and the grass in

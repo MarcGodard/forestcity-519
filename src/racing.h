@@ -595,6 +595,7 @@ struct Speedway {
   void clear() {  // another game is loaded
     if (hero.veh >= 0) cars.v[hero.veh].lee = 1;
     signedIn = renting = false, stage = IDLE, flag = F_NONE;
+    gTown.oval.calm = false;
     clearField();
     rolling = false, lap = lapBest = lapT = 0, saidDay = showDay = -1;
   }
@@ -672,7 +673,7 @@ struct Speedway {
   }
   void step(float dt) {
     if (!here()) return;
-    gTown.oval.shut = racing();
+    gTown.oval.shut = racing(), gTown.oval.calm = false;
     gTown.oval.crowd = full();
     cheerT = std::max(0.f, cheerT - dt);
     flagT += dt;
@@ -697,7 +698,7 @@ struct Speedway {
       if (stage == IDLE && !raceOver()) field(false), session = 0, line(2);
     } else if (stage != IDLE && !signedIn)
       clearField(), stage = IDLE, flag = F_NONE;
-    if (!gEnv.live && (signedIn ? stage != OPEN : racing() && nearby(260))) gEnv.calm = true, gEnv.pace = 1;  // an evening here goes by as in life, see riding.h
+    gTown.oval.calm = signedIn ? stage != OPEN : racing() && nearby(260);
     desk();
     t += dt;
     track(dt);
@@ -773,6 +774,8 @@ struct Speedway {
           stage = GREEN, t = 0;
           if (first)
             for (auto &a : e) a.laps = -1;
+          else
+            laps = std::max(laps, lead->laps + 3);  // over the line now, then two laps of racing at least: nobody wins behind the pace car
           wave(F_GREEN, "GREEN FLAG", 0x5fe07a);
         }
         break;
