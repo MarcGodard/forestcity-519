@@ -162,7 +162,7 @@
     }
   }
   // Plain and hipped roofs over a box; along: the ridge runs along x.
-  void homeRoof(const mat4 &X, float x0, float x1, float z0, float z1, float y, float rise, float ov, int form, Finish roof, Finish end, unsigned trim, bool fine, const TownHouse::Box *host = nullptr, float clip = 0) {  // clip: that share of the gables leans back as a small hip  // always closed on every side: roofs run into each other, what is hidden costs little
+  void homeRoof(const mat4 &X, float x0, float x1, float z0, float z1, float y, float rise, float ov, int form, Finish roof, Finish end, unsigned trim, bool fine, const std::vector<TownHouse::Box> *all = nullptr, size_t self = 0, float clip = 0) {  // clip: that share of the gables leans back as a small hip  // always closed on every side: roofs run into each other, what is hidden costs little
     MB m = mb();
     m.X = X;
     const bool across = form == 1 || (form == 2 && z1 - z0 > x1 - x0);
@@ -174,7 +174,11 @@
     const auto face = [&](vec3 a, vec3 b, vec3 c, vec3 d) { across ? slope(m, b, a, d, c) : slope(m, a, b, c, d); };
     const auto hidden = [&](float p, float q) {  // under the roof of the part it grows out of: a board there would lie on that roof as a white line
       const vec3 k = v(p, 0, q);
-      return host && k.x > host->x0 + .1f && k.x < host->x1 - .1f && k.z > host->z0 + .1f && k.z < host->z1 - .1f;
+      for (size_t i = 0; all && i < all->size(); i++) {
+        const auto &o = (*all)[i];
+        if (i != self && k.x > o.x0 + .1f && k.x < o.x1 - .1f && k.z > o.z0 + .1f && k.z < o.z1 - .1f && (!i || (o.eave > y - .4f && o.eave + o.rise > y + rise - .5f))) return true;
+      }
+      return false;
     };
     m.st = roof;
     const float hk = y + rise - (y + rise - e) * clip, qk = (Q1 - c) * clip, S0 = P0 + qk * .9f, S1 = P1 - qk * .9f;
@@ -192,6 +196,7 @@
     } else {
       const auto wall = [&](vec3 a, vec3 b, vec3 c) { across ? m.quad(b, a, c, c) : m.quad(a, b, c, c); };
       m.st = end;
+      wall(v(p1 - .012f, y - .1f, q1), v(p1 - .012f, y - .1f, q0), v(p1 - .012f, y + .3f, c)), wall(v(p0 + .012f, y - .1f, q0), v(p0 + .012f, y - .1f, q1), v(p0 + .012f, y + .3f, c));
       if (clip > 0) {
         const auto cut = [&](vec3 a, vec3 b, vec3 g, vec3 d) { across ? m.quad(b, a, d, g) : m.quad(a, b, g, d); };
         const float w = b * clip, h = y + rise * (1 - clip);
@@ -472,8 +477,8 @@
       };
       const auto skin = [&](float y0, float y1) {
         for (auto &q : run)
-          if (fine) homeSkin.push_back({m.st, q.x, q.y, y0, std::min(y1, q.z)});
-          else flatWall(m, q.x, q.y, y0, std::min(y1, q.z));
+          if (fine) homeSkin.push_back({m.st, q.x, q.y, y0, std::min(y1, q.z - .06f)});  // or its edge comes through the roof of a wing; the gables reach down for it
+          else flatWall(m, q.x, q.y, y0, std::min(y1, q.z - .06f));
       };
       homeCut = fine;
       const auto done = [&] {
@@ -782,7 +787,7 @@
       const float half = c.form == 1 ? (c.x1 - c.x0) * .5f : c.form == 0 ? (c.z1 - c.z0) * .5f : std::min(c.x1 - c.x0, c.z1 - c.z0) * .5f;
       const float rise = std::max(.35f, std::min(c.rise, half * 1.35f));
       const float clip = !i && c.form < 2 && rise > 1.7f && !rowed && q.gable[0] != 't' && P.year > 1911 && P.year < 1950 && (h.seed * 2654435761u >> 20) % 100 < 20 ? .3f : 0;
-      homeRoof(X, c.x0, c.x1, c.z0, c.z1, c.eave, rise, std::min(ov, half * .5f), c.form, q.roof, c.form == 0 && old && q.brick && gablets < .85f ? up : gable, q.trim, fine, i ? &B : nullptr, clip);
+      homeRoof(X, c.x0, c.x1, c.z0, c.z1, c.eave, rise, std::min(ov, half * .5f), c.form, q.roof, c.form == 0 && old && q.brick && gablets < .85f ? up : gable, q.trim, fine, &P.box, i, clip);
       const float pitch = rise / std::max(.4f, half);
       if (fine && !i && rise > 1 && !rowed) homeVents(mbAt(X), h, (c.x0 + c.x1) * .5f, c.eave + rise, (c.z0 + c.z1) * .5f, (c.form == 1 ? c.z1 - c.z0 : c.x1 - c.x0) * (c.form == 2 ? .22f : .5f), pitch, c.form != 1);
       if (c.form == 1 && rise > 1.9f && c.z0 < B.z0 + .3f) {  // the gable at the back
