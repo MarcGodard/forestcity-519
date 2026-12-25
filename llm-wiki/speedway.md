@@ -82,7 +82,7 @@ The pack reaches to longitude -81.45 instead of -81.40, so x0 moves west and nx 
 | Saves of 0.2 | hold places in metres round the same origin: homes, position, pins stay right | nothing |
 | Pin | was held to 9999 m, the speedway lies at 13700 | widened to 30000. An older game moves such a pin to its edge |
 | A player of 0.2 with his home at the old western edge | a save keeps no position, he wakes at home. Homes are found by their front door within 4 m (rented ones: the nearest house within 80 m); one that is gone is paid back | after the full bake compare the doors for sale of both packs, a bake may choose other houses |
-| Size | 77.4 MB instead of 72.8, 110 x 111 tiles; baked 2026-12-25 in 15 minutes on the VM | nothing |
+| Size | 77.6 MB instead of 72.8, 110 x 111 tiles; baked 2026-12-25 in 16 minutes on the VM | nothing |
 | Ways by car | `ovaltrips 1500`: 12 of 1500 random pairs have no way (16 in the old pack), all but a few from one-way stubs of highways at the edge; no turn that is not allowed | nothing |
 | Bus file | its stamp covers the nodes of the roads: an old `.bus` is refused | `tools/city_transit.py` after every bake; the bake runs it |
 | Map page, edge of the world | go by x0, x1 and by roads that reach the border | nothing. Roads that leave town now do so 4 km further west |

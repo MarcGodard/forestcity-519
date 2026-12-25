@@ -4,7 +4,7 @@
 //   ovalnight seconds [own]  signs in, a driver of the game does his driving: time trials, heat, feature, money; own 1: with a car of his own
 //   ovalhour h  the clock    ovalcar name w h t k ahead right up  t seconds on, the car in place k (from 0) seen from there
 //   ovalkeys k  a person at the keys: 0 open laps with a spin, 1 leaves in the middle of the heat, 2 heat and feature with a wreck on lap 3, 3 to the title and loads, 4 when one can come, 5 stops and trails far behind, 6 the car dies in the time trials, 8 and 9 as 5 at 16 and 22 m/s, 7 the first car is wrecked just after the pace car went in, 10 takes a car out of the show, drives about among them, signs in with it
-//   ovaltrips n  n ways by car between random lanes: which there are not, which take a turn that is not allowed    ovalway x z  drives by road from there to the shed in the infield
+//   ovaltrips n  n ways by car between random lanes: which there are not, which take a turn that is not allowed    ovalway x z  drives by road from there to the shed in the infield, ovalback x z  back again
 //   ovalsolo v  one car laps alone, never faster than v    ovalwall  throws cars at the whole wall, the gate shut: how many come through
 //   ovalpic name w h t x y z yaw pitch  a picture t seconds further on, y above the ground
 static void ovalShot(const View &v, const char *name, int w, int h);  // at the end of play.inc
@@ -384,18 +384,24 @@ struct OvalTake {
     fprintf(stderr, "ovaltrips: %d ways, %.0f km, %d to the west of the old map; none %d, turns not allowed %d\n", n, km, west, none, bad);
   }
   // From x, z by road to via[0], on over the others to the shed in the infield, at the speed of the signs and with nobody about: does one get there, and how far does he come off the way?
-  static void way(float x, float z, std::vector<vec2> via, int kind) {
+  static void way(float x, float z, std::vector<vec2> via, int kind, bool back) {
     friday(12), gEnv.day++, speedway.clear();
     const vec2 S = Speedway::SHED;
     const vec3 a{x, gTown.lift(x, z), z}, b{S.x, gTown.lift(S.x, S.y), S.y}, m{via[0].x, gTown.lift(via[0].x, via[0].y), via[0].y};
-    ::W.stream(a, {0, 0, 0}, true);
-    auto w = gMap.route(a, m);
+    ::W.stream(back ? b : a, {0, 0, 0}, true);
+    auto w = back ? gMap.route(m, a) : gMap.route(a, m);
     if (w.size() < 3) return void(fprintf(stderr, "ovalway: no way\n"));
     w.pop_back();
     fprintf(stderr, "ovalway: the road ends at %.0f %.0f, %.0f m from the shed\n", w.back().x, w.back().z, len(flat(w.back() - b)));
     w.erase(w.begin());
     for (vec2 q : via) w.push_back({q.x, 0, q.y});
     w.push_back(b);
+    if (back) {  // out by the same drive, then the lanes the other way
+      std::vector<vec3> o{{-13716, 0, 5880}, {-13720, 0, 5840}};
+      for (size_t i = via.size(); i--;) o.push_back({via[i].x, 0, via[i].y});
+      for (auto &q : gMap.route(m, a)) o.push_back(q);
+      w = o;
+    }
     std::vector<vec3> p;
     for (size_t i = 0; i + 1 < w.size(); i++)
       for (float L = len(flat(w[i + 1] - w[i])), d = 0; d < L; d += 2) p.push_back(lerp(w[i], w[i + 1], d / L));
@@ -416,7 +422,7 @@ struct OvalTake {
         if (len(flat(p[k] - c.p)) < len(flat(p[at] - c.p))) at = k;
       const float v = std::max(0.f, dot(c.v, c.fwd())), d = len(flat(p[at] - c.p));
       off = std::max(off, d), top = std::max(top, v), secs += 1 / 60.f;
-      if (at + 10 >= p.size()) return void(fprintf(stderr, "ovalway: at the shed after %.0f s and %.1f km, up to %.1f m off the way, %.0f km/h at the most, health %.2f, gate passed at %.0f s\n", secs, p.size() * .002f, off, top * 3.6f, c.health, gate));
+      if (at + 10 >= p.size()) return void(fprintf(stderr, "ovalway: there after %.0f s and %.1f km, up to %.1f m off the way, %.0f km/h at the most, health %.2f, gate passed at %.0f s\n", secs, p.size() * .002f, off, top * 3.6f, c.health, gate));
       const vec3 g = p[std::min(p.size() - 1, at + 2 + (size_t)(v * .35f))], l = c.local({g.x, c.p.y, g.z});
       float may = 20;
       for (size_t k = at; k + 6 < p.size() && k < at + 40; k += 3) {
@@ -439,7 +445,7 @@ struct OvalTake {
       in = now_;
       const float well = c.health;
       hero.heat = 0, c.fuel = 1, game.in = k, game.advance(1 / 60.f, true);
-      if (c.health < well - .02f) {
+      if (c.health < well - .004f) {
         fprintf(stderr, "ovalway: bump at %.0f %.0f, %.1f m/s, %.1f off, health %.2f, hit %.1f:", c.p.x, c.p.z, v, d, c.health, c.hitV);
         for (auto &o : cars.v)
           if (o.on && o.id != id && len(o.p - c.p) < 9) fprintf(stderr, " car kind %d driver %d %.0f m/s", o.kind, o.driver, len(o.v));
@@ -453,8 +459,8 @@ struct OvalTake {
   }
   static bool line(const char *l) {
     if (int n; sscanf(l, "ovaltrips %d", &n) == 1) return trips(n), true;
-    if (float x, z; sscanf(l, "ovalway %f %f", &x, &z) == 2)  // in by the drive from Gideon Drive to the gate in turn two
-      return way(x, z, {{-13827, 5579}, {-13768, 5697}, {-13752, 5727}, {-13743, 5740}, {-13744.5f, 5772}, {-13740, 5790}, {-13726, 5810}}, VK_SALOON), true;
+    if (float x, z; sscanf(l, "ovalway %f %f", &x, &z) == 2 || sscanf(l, "ovalback %f %f", &x, &z) == 2)  // in by the drive from Gideon Drive to the gate in turn two
+      return way(x, z, {{-13827, 5579}, {-13768, 5697}, {-13752, 5727}, {-13743, 5740}, {-13744.5f, 5772}, {-13740, 5790}, {-13726, 5810}}, VK_SALOON, l[4] == 'b'), true;
     if (!strncmp(l, "ovalwall", 8)) return walls(), true;
     if (float cap; sscanf(l, "ovalsolo %f", &cap) == 1) {
       friday(12), gEnv.day++, speedway.clear();
