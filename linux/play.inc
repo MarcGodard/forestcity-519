@@ -126,7 +126,7 @@
 //   kinds  triangles of every kind of vehicle at each distance, and its size; how many of each stand and set out
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 //   tales=-1  checks every story    tale=key,n  before the person of chapter n    talenote=key,note,value    talelog=1  what the chapter does, every second (give a span)    taleshops=a  every door that sells that    talelot=x,z,r  the nearest open lot    taleplay=k  goes through whatever chapter by itself: E, jumps to the goals, takes option k (give a span)    talego=1  to where the step wants him: see llm-wiki/stories.md
-//   lay=x,z,w,h  prints what lies on the ground there    outage=x,z,r,1  no lamp and no window burns there    kevin=ahead,right,pose,speed,turn  the dog of src/tale_oak.h: see oak.inc    oakrooms  the rooms of her house    oakplay=options,far,rash  goes through a chapter by the keys (give a span)
+//   lay=x,z,w,h  prints what lies on the ground there    outage=x,z,r,1  no lamp and no window burns there    kevin=ahead,right,pose,speed,turn  the dog of src/tale_oak.h: see oak.inc    oakrooms=1  the rooms of her house    oakstate=1  what of the story is about    oakplay=options,far,rash  goes through a chapter by the keys (give a span)
 #include "bench.inc"
 #include "buses.inc"
 struct Take {

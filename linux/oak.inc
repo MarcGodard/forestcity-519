@@ -25,6 +25,20 @@
       k.wantSit = n[2] == 1, k.wantSniff = n[2] == 2, k.happyTo = n[2] == 3;
       return true;
     }
+    if (c.what == "oakstate") {  // what of the story is about just now, on time
+      const auto &w = tale::oak::now;
+      fprintf(stderr, "oak state: lanes closed %zu, current off %.0f, drives %d, shovel %d, party %d, supper %d, generator %d, dog %d on %d, seats %d %d %d %d, n %d, people", tale::oak::closed.size(), R.outage.w, tale::oak::dug, w.shovel, w.party, w.supper, w.gen, w.dog, tale::oak::kevin.on, w.seat[0], w.seat[1], w.seat[2], w.seat[3], [] {
+        for (size_t i = 0; i < stories.all_.size(); i++)
+          if (stories.book()[i] == &tale::oak::story()) return stories.all_[i].m.n;
+        return -1;
+      }());
+      for (size_t i = 0; i < stories.all_.size(); i++)
+        if (stories.book()[i] == &tale::oak::story())
+          for (auto &a : stories.all_[i].stand)
+            if (a.on) fprintf(stderr, " %d at %.0f %.0f", a.who % 16, a.p.x, a.p.z);
+      fprintf(stderr, "; he at %.0f %.0f, $%ld, hour %.1f %s\n", hero.p.x, hero.p.z, hero.cash, gEnv.hour, Env::date(gEnv.day).c_str());
+      return true;
+    }
     if (c.what == "oakrooms") {
       const Kit::Home *h = tale::oak::house();
       if (!h) return true;
@@ -78,8 +92,9 @@
     if (!r && missions.cur < 0)
       for (int i = 0; i < (int)stories.all_.size(); i++)
         if (stories.book()[i] == &tale::oak::story() && stories.ready(i)) to = stories.giver(i).at(), go = true;
+        else if (stories.book()[i] == &tale::oak::story() && stories.all_[i].m.over() && !tale::oak::job) to = tale::kerb(3104, -59).at(), go = true;
     const int k = tale::oak::nearest();
-    if (k >= 0 && r && !strcmp(r->ch.key, "snow") && q->kind == tale::Step::DO) {
+    if (k >= 0 && (tale::oak::job || (r && !strcmp(r->ch.key, "snow") && q->kind == tale::Step::DO))) {
       const auto &d = tale::oak::drives[k];
       if (drive != k) drive = k, lane = 0, back = false;
       const int n = (int)ceilf(d.W / .62f);

@@ -82,13 +82,14 @@ struct Drive {
     h.assign((size_t)nu * nv, 0), y.assign((size_t)(nu + 1) * (nv + 1), 0);
     all = 0, done = false;
     for (int i = 0; i < nu; i++)
-      for (int j = 0; j < nv; j++) all += h[i * nv + j] = deep * (.8f + .22f * sinf(i * 1.7f + j * .9f) + .16f * sinf(j * 2.3f - i * .6f) + (deep > .3f ? .55f * sinf(i * 12.9f + j * 78.2f) * cosf(j * 4.1f) : 0.f));
+      for (int j = 0; j < nv; j++) all += h[i * nv + j] = deep * (!i || !j || i == nu - 1 || j == nv - 1 ? .12f + .8f * rag(i, j) : .86f + .24f * rag(i, j)) * (.8f + .22f * sinf(i * 1.7f + j * .9f) + .16f * sinf(j * 2.3f - i * .6f) + (deep > .3f ? .55f * sinf(i * 12.9f + j * 78.2f) * cosf(j * 4.1f) : 0.f));
     for (int i = 0; i <= nu; i++)
       for (int j = 0; j <= nv; j++) {
         const vec3 p = at(i * CELL, (j - nv * .5f) * CELL);
         y[i * (nv + 1) + j] = W_(p);
       }
   }
+  static float rag(int i, int j) { const float q = sinf(i * 12.9898f + j * 78.233f) * 43758.5f; return q - floorf(q); }
   static float W_(vec3 p) { return ::W.ground(p.x, p.z, gTown.lift(p.x, p.z) + .8f).y; }
   float left() const {
     float q = 0;
@@ -140,7 +141,7 @@ struct Drive {
         vec3 p = at(i * CELL, (j - nv * .5f) * CELL);
         const float k = T(i, j);
         p.y = y[i * (nv + 1) + j] + k + (k > .012f ? .012f : 0);
-        const vec3 n = norm(vec3{0, 2 * CELL, 0} - f() * (T(i + 1, j) - T(i - 1, j)) - s() * (T(i, j + 1) - T(i, j - 1)));
+        const vec3 n = norm(vec3{0, 2 * CELL, 0} - f() * (T(i + 1, j) - T(i - 1, j)) - s() * (T(i, j + 1) - T(i, j - 1)) + (f() * (rag(i, j) - .5f) + s() * (rag(j + 7, i) - .5f)) * .22f);
         id[i * (nv + 1) + j] = b.vert(p, n, {i * CELL, j * CELL});
       }
     for (int i = 0; i < nu; i++)
@@ -152,7 +153,7 @@ struct Drive {
       }
   }
 };
-static Drive drives[4] = {{{3105.0f, 0, -48.85f}, -15.6f * PI / 180, 7.5f, 2.7f, .17f}, {{3107.4f, 0, 6.8f}, 164.4f * PI / 180, 5.7f, 2.7f, .17f}, {{3133.2f, 0, 36.9f}, -15.6f * PI / 180, 4.5f, 2.7f, .17f}, {{3101.7f, 0, -48.0f}, -15.6f * PI / 180, 1.5f, 3.3f, .42f}};  // hers, Sam's, that of the young ones, and what the plough leaves before hers
+static Drive drives[4] = {{{3105.0f, 0, -48.85f}, -15.6f * PI / 180, 7.5f, 2.7f, .17f}, {{3107.4f, 0, 6.8f}, 164.4f * PI / 180, 5.7f, 3.9f, .17f}, {{3133.2f, 0, 36.9f}, -15.6f * PI / 180, 4.5f, 3.6f, .17f}, {{3101.7f, 0, -48.0f}, -15.6f * PI / 180, 1.5f, 3.3f, .42f}};  // hers, Sam's, that of the young ones, and what the plough leaves before hers
 static const char *const DRIVE[] = {"HALINA'S DRIVE", "SAM'S DRIVE", "THE YOUNG ONES", "WHAT THE PLOUGH LEFT"};
 
 // ---- somebody or something that comes behind him: along the way he went, so it finds every door he found ----
@@ -181,7 +182,6 @@ static struct Now {
   bool gen = false, supper = false, party = false;
   Trail trail;
   int seat[4] = {-1, -1, -1, -1};
-  int dancer = -1;
   int dog = 0, spooks = 0;     // dog: 0 none, 1 waits in the park, 2 flees, 3 eats, 4 comes along, 5 sits in the car, 6 is home, 7 went home by himself
   float fear = 0, barkT = 0, dogT = 0;
   int away = -1;
@@ -225,6 +225,7 @@ static bool dig(float dt, const std::string &task) {  // true: all done
   if (off < d.L * .5f + 3) gDash.meter = 1 - d.left(), gDash.meterName = DRIVE[k];
   if (hero.mode != PM_FOOT) return false;
   if (off > d.L * .5f + 2) return false;
+  if (Run *q = run()) q->asks = true;  // E is for the shovel, not for a door or a car
   if (!gKeys.held) return gDash.own("Hold E and walk: push the snow off"), now.load = 0, false;
   gDash.own("Hold E and walk");
   now.push = true;
@@ -325,7 +326,7 @@ static void follow(Run *r, float dt) {  // along with him, on foot or in his car
   }
   vec3 to;
   if (now.trail.next(kevin.p, 1.9f, to))
-    kevin.go(to, clampf(sp * 1.12f + (d > 5 ? 2.f : .3f), 1.3f, 6.8f));
+    kevin.go(to, clampf(sp * 1.12f + (d > 12 ? 6.f : d > 5 ? 2.f : .3f), 1.3f, 6.8f));
   else if (d < 2.6f && sp < .5f)
     kevin.stay(kevin.v < .1f && (now.dogT += dt) > 1.2f);
   if (sp > .5f) now.dogT = 0;
@@ -714,12 +715,6 @@ static void draw(Run *r, const Memory &m, MB &b, const Snap &s, const View &v) {
       }
     }
   }
-  if (now.dancer >= 0) {
-    const CastMember &a = missions.act[now.dancer];
-    NpcS n;
-    n.id = (int16_t)(900 + a.who), n.p = a.p, n.yaw = a.yaw, n.hold = HD_DANCE, n.phone = 1, n.b = 0;
-    drawPerson(b, personSkel(n, a.look, s), a.look, lodFor(len(a.p - v.eye)));
-  }
 }
 
 static Look halina() {
@@ -760,6 +755,7 @@ static void stays(Run &r) {
     now.shovel = true;
     clearCars();
     if (gEnv.snow < .4f || len(flat(hero.p - drives[1].mid())) > 90) return void((job = 0, dug = 0, now.shovel = false));
+    r.asks = true;
     if (!dig(DT, "")) return;
     job = 0, now.shovel = false;
     r.m.set("paid", gEnv.day);
@@ -907,9 +903,7 @@ static Story make() {
           until([](Run &r, float) {  // he hears her sing
             if (r.m.get("table")) {
               const vec3 p = onLand(gTown.up(BENCH + yawDir(BENCH_YAW) * 1.7f + vec3{0, 1, 0}));
-              stand(r, TERRENCE, p, BENCH_YAW + PI), now.dancer = TERRENCE, missions.act[TERRENCE].on = false;
-              missions.act[TERRENCE].p = p;
-              r.away[TERRENCE] = true;
+              stand(r, TERRENCE, p, BENCH_YAW + PI), missions.act[TERRENCE].hold = HD_DANCE;
             }
             return true;
           }),
@@ -962,6 +956,8 @@ static Story make() {
             const auto once = [&](int k, float z, int who, const char *t) {
               if (hero.p.z > z && !(now.said >> k & 1)) now.said |= 1 << k, r.say(who, t);
             };
+            for (int w : {TERRENCE, SAM, JOY, MARCEL})
+              if (CastMember *a = r.person(w)) a->face = faces(a->p, hero.p), a->hold = len(flat(a->p - hero.p)) < 30 ? HD_HAIL : 0;
             once(0, -8, TERRENCE, "Second gear! It likes second gear!");
             once(1, 32, SAM, "Come for supper! No. We'll come for supper!");
             once(2, 76, JOY, "Bye, Halina! Kevin, say bye!");
