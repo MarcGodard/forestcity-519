@@ -5,7 +5,7 @@ namespace water {
 enum { BENCH, IRIS, JO, STAN, PEGGY, LOU, BESIDE };  // BENCH and BESIDE: Iris and Jo again, by the river in the evening once all is over
 static Look iris() {
   Look l = folk(73, true, .97f, 3, 0xb9aa82, 0x3c3f4a);
-  return l.hairT = 9, l.hair = rgb(0xe6e4de), l.hatT = 9, l.hat = rgb(0x5a6e86), l.glasses = 1, l.scale = .92f, l.bag = 4, l.top2 = l.trim = rgb(0xd8d2c2), l.town = 40, l;
+  return l.hairT = 9, l.hair = rgb(0xe6e4de), l.hatT = 3, l.hat = rgb(0x3a4a5c), l.glasses = 1, l.scale = .92f, l.bag = 4, l.top2 = l.trim = rgb(0xd8d2c2), l.town = 40, l;
 }
 static Look jo() {
   Look l = folk(29, true, .4f, 0, 0x37474f, 0x2e3440);
@@ -27,7 +27,7 @@ static Look lou() {
   Look l = folk(52, false, .9f, 2, 0x4c4236, 0x34302c);
   return l.hatT = 4, l.hat = rgb(0x3c3228), l.town = 163, l;
 }
-static const Spot WALL = at(-732, -486, 20), DAM = at(5496.9f, -6380, 270), TIN = at(-4725.1f, 3096.9f), JOS = kerb(-188, -1236);
+static const Spot WALL = at(-732, -486, 20), DAM = at(5496.9f, -6380, 270), TIN = at(-4725.1f, 3096.9f), JOS = kerb(-198, -1236);
 
 // He stands where the photographer stood and looks where he looked. The bar tells how near he is.
 static Step frame(Spot s, const char *task, const char *hint) {
@@ -165,7 +165,7 @@ static const Story TALE = {
     {
         {"IRIS", iris, WALL, When().if_(byRiver()), {{"Stay a while, dear. It is only a river tonight."}}},
         {"IRIS", iris, kerb(-877, -560), When().hours(9, 20).if_(!byRiver()), {{"Mind the puddle. It has been there since I moved in."}, {"Another one is on its way, dear. He took a lot of pictures.", after("stand")}, {"Jo comes by on Thursdays now. She brings her own tea.", over()}}},
-        {"JO", jo, kerb(-188, -1236), When().hours(10, 18).if_(!byRiver()), {{"If it is torn, I can mend it. If it is digital, I can't."}, {"The plates are drying. Don't breathe near the door.", after("glass")}, {"She hangs over my bench now. The wedding one.", over()}}},
+        {"JO", jo, kerb(-198, -1236), When().hours(10, 18).if_(!byRiver()), {{"If it is torn, I can mend it. If it is digital, I can't."}, {"The plates are drying. Don't breathe near the door.", after("glass")}, {"She hangs over my bench now. The wedding one.", over()}}},
         {"STAN", stan, at(-784, -50, 45), When().hours(11, 18), {{"Best seat in the city, and I'm not even sitting."}, {"I asked my brother. It was iron. He says I said stone.", after("three")}}},
         {"PEGGY", peggy, kerb(40, -460), When().hours(11, 17), {{"Lovely day. I've seen worse Mondays."}, {"You found her people. Good. Somebody should.", over()}}},
         {"LOU", lou, kerb(-94, 97), When().hours(9, 17), {{"Need something? I know a fellow."}, {"1952, the dam? Then who held it back? Don't tell me.", after("three")}}},
@@ -300,7 +300,7 @@ static const Story TALE = {
                missions.goal(p, "Bring the tin to Jo on Piccadilly Street");
                return len(flat(p - hero.p)) < 100;
              }),
-             put(IRIS, kerb(-184.8f, -1238)),
+             put(IRIS, kerb(-194.6f, -1238)),
              give(JO, "the tin", "Bring the tin to Jo on Piccadilly Street"),
              talk({{YOU, "This was Mrs. Doyle's. He was to keep it till the water went down."},
                    {JO, "That's my gran's hand."},
