@@ -379,7 +379,11 @@ inline void Traffic::townSpots() {
       if (q.chance(r.blue && i < 2 ? .2f : full)) {
         const vec2 c = r.p + r.u * ((i + .5f) * TownStalls::W + q.r(-.12f, .12f)) + r.v * (TownStalls::D * .5f + q.r(-.1f, .25f));
         put({c.x, 0, c.y}, atan2f(r.v.y, r.v.x) + (q.chance(.13f) ? PI : 0));  // a few have backed in
-        spot.back().lot = (uint8_t)(1 + q.i(255));
+        Spot &o = spot.back();
+        o.lot = (uint8_t)(1 + q.i(255));
+        // Rows stand back to back: what is longer than its place stands out into the aisle
+        const vec2 at{o.p.x, o.p.z};
+        if (const float over = dot(at - r.p, r.v) + VEH[o.kind].half.x - (TownStalls::D - .08f); over > 0) o.p = {at.x - r.v.x * over, 0, at.y - r.v.y * over}, o.p.y = gTown.lift(o.p);
       }
   }
   for (auto &t : gTown.thing) {  // whatever the city's file puts somewhere for good: the tank in the park, what stands in a yard
@@ -726,7 +730,7 @@ inline int Traffic::kindFor(int id) {
   const float *t = gTown.on ? town : q.kind == RK_JERSEY ? nj : ds == DS_HELLS || ds == DS_PIERS || ds == DS_BRIDGE || ds == DS_TURTLE ? hell : city;
   float w[VK_N], sum = 0;
   for (int k = 0; k < VK_N; k++) w[k] = k < VK_CROSS ? t[k] : 0;
-  if (gTown.on) {  // seven in ten on the road are somebody's own, by the same shares as those that stand
+  if (gTown.on) {  // private cars and vans, some 85 in a hundred, by the same shares as those that stand
     fleet(w, whereIs(l.p[l.p.size() / 2]), h);
     static const int8_t own[] = {VK_CROSS, VK_SUV, VK_SALOON, VK_HATCH, VK_SEDAN, VK_COMPACT, VK_MUSCLE, VK_SPORT, VK_PICKUP, VK_MINIVAN, VK_VAN};
     for (int k : own) w[k] *= .714f;
@@ -1217,16 +1221,20 @@ inline void Traffic::promote(vec3 c) {
     sync(e.second, DT);
   }
 }
+// Whether two bodies meet as seen from above, by their boxes. f, g: which way they face, h, w: their halves.
+static bool meet(vec3 p, vec3 f, vec3 h, vec3 q, vec3 g, vec3 w) {
+  const vec3 r{-f.z, 0, f.x}, s{-g.z, 0, g.x}, d = flat(q - p);
+  for (vec3 a : {f, r, g, s})
+    if (fabsf(dot(d, a)) > h.x * fabsf(dot(f, a)) + h.z * fabsf(dot(r, a)) + w.x * fabsf(dot(g, a)) + w.z * fabsf(dot(s, a))) return false;
+  return true;
+}
 // Something else stands in this space: what the player left there, or the place his own car has.
 inline bool Traffic::occupied(const Spot &k) const {
   if (len(flat(k.p - ride)) < 5 && !flies(k.kind)) return true;
-  const vec3 f = yawDir(k.yaw), r{-f.z, 0, f.x}, h = VEH[k.kind].half;
+  const vec3 f = yawDir(k.yaw), h = VEH[k.kind].half;
   for (auto &v : cars.v) {
-    if (!v.on || v.id == k.car || slot[v.id] >= PARKED || v.mode == VM_RAIL || dot(v.v, v.v) > 1 || fabsf(v.p.y - k.p.y) > 3 || len(flat(v.p - k.p)) > 12) continue;
-    const vec3 g = norm(flat(v.fwd()) + vec3{1e-4f, 0, 0}), s{-g.z, 0, g.x}, d = flat(v.p - k.p), w = v.s().half;
-    bool apart = false;
-    for (vec3 a : {f, r, g, s}) apart |= fabsf(dot(d, a)) > h.x * fabsf(dot(f, a)) + h.z * fabsf(dot(r, a)) + w.x * fabsf(dot(g, a)) + w.z * fabsf(dot(s, a));
-    if (!apart) return true;
+    if (!v.on || v.id == k.car || slot[v.id] >= PARKED || v.mode == VM_RAIL || dot(v.v, v.v) > 1 || fabsf(v.p.y - k.p.y) > 3 || len(flat(v.p - k.p)) > h.x + v.s().half.x + 2) continue;
+    if (meet(k.p, f, h, v.p, norm(flat(v.fwd()) + vec3{1e-4f, 0, 0}), v.s().half)) return true;
   }
   return false;
 }
@@ -1328,10 +1336,7 @@ inline void Traffic::parked(vec3 c) {
     const float R = VEH[k.kind].half.x;
     bool taken = len(flat(hero.p - p)) < 1.2f && !hero.riding();
     for (auto &v : cars.v)
-      if (v.on && fabsf(v.p.y - p.y) < 3 && len(flat(v.p - p)) < 9) {
-        vec3 l = v.local(p), h = v.s().half;
-        taken |= fabsf(l.x) < h.x + R * .9f && fabsf(l.z) < h.z + VEH[k.kind].half.z * .8f;
-      }
+      if (v.on && fabsf(v.p.y - p.y) < 3 && len(flat(v.p - p)) < VEH[k.kind].half.x + v.s().half.x + 2) taken |= meet(p, yawDir(k.yaw), VEH[k.kind].half, v.p, norm(flat(v.fwd()) + vec3{1e-4f, 0, 0}), v.s().half);
     if (taken) {
       if (len(flat(hero.p - p)) < 1.2f && !hero.riding()) k.gone = gTime;
       continue;

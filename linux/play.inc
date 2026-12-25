@@ -1898,7 +1898,7 @@ struct Take {
               if (const auto &a = traffic.ag[e]; a.on && a.st == Traffic::T_DRIVE && (a.v > 8 || k > 99) && (k > 99 ? learns(a.kind, a.col) : k < 0 ? a.kind <= VK_SUV || modern(a.kind) : a.kind == k) && (with < 0 || len(a.p - hero.p) < len(traffic.ag[with].p - hero.p))) with = e;
             if (k > 99 && with < 0)  // none about: the nearest small car takes a pupil
               for (int e = 0; e < Traffic::AG; e++)
-                if (const auto &a = traffic.ag[e]; a.on && a.st == Traffic::T_DRIVE && a.kind == VK_COMPACT && (with < 0 || len(a.p - hero.p) < len(traffic.ag[with].p - hero.p))) with = e;
+                if (const auto &a = traffic.ag[e]; a.on && a.st == Traffic::T_DRIVE && a.kind == VK_HATCH && (with < 0 || len(a.p - hero.p) < len(traffic.ag[with].p - hero.p))) with = e;
             if (k > 99 && with >= 0) {
               auto &a = traffic.ag[with];
               a.col = LEARNER, a.shy = 3, a.rude = 0, a.head = 2.2f, a.s0 = 3.4f, a.A = 1;

@@ -144,7 +144,7 @@ void diodes(float t0, float t1, float w0, float w1, float drop = .5f) {
     k.m.st = S(0xf4f7ff, M_GLOW, .5f, .6f);
     for (float a : {.36f, .62f}) k.turn(F(t0 + dt * a, w0 + dw * .42f, .002f), {1, 0, 0}, {{std::min(dw * .32f, .034f), 0}, {.0001f, .004f}}, 10);
   });
-  pair(o.lit[LT_DAY], o.lit[LT_DAY], [&](Pen &k) {
+  pair(o.lit[LT_DAY_L], o.lit[LT_DAY_R], [&](Pen &k) {
     k.m.st = S(0xf2f6ff, M_GLOW, .5f, .34f);
     line(k, .004f, 1.15f);
   });
@@ -207,7 +207,7 @@ void lipOverGate(float reach) {  // spoiler at the end of the roof, third brake 
   const vec3 p = sh.roof(.985f, 0) + vec3{-reach - .002f, -.008f, 0};
   k.m.st = S(0x7a0c12, M_PLAIN, .15f);
   k.m.box(p, {.004f, .007f, .14f});
-  MB l(&o.lit[LT_BRAKE]);
+  MB l(&o.lit[LT_HIGH]);
   l.st = S(0xff2214, M_GLOW, .5f, .28f);
   l.box(p, {.006f, .008f, .142f});
 }

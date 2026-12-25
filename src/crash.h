@@ -1386,7 +1386,7 @@ static void aero(Shell &b, float G_, bool dead, float dt) {
 static void driveCar(Shell &b, float dt) {
   Vehicle &c = *b.c;
   const VehSpec &s = c.s();
-  const Feel &f = FEEL[c.kind];
+  Feel f = FEEL[c.kind];
   const bool real = sim.drives(c.driver);
   const float G_ = real ? 9.81f : CAR_G;  // everybody else keeps the planted feel the traffic is tuned for
   const float m = s.mass, sp = dot(c.v, b.X), side = dot(c.v, b.Z), a = fabsf(sp), T = suspTravel(c.kind);
@@ -1395,6 +1395,7 @@ static void driveCar(Shell &b, float dt) {
   const bool wing = flies(c.kind);
   float thr = dead || wing ? 0 : c.in.thr, brk = c.in.brk;
   const bool stick = !wing && sim.sticks(c.driver);
+  if (stick) f.gears = std::min(f.gears, 7);  // as many as there are places for a lever
   float hold_ = 1;  // of the clutch
   if (stick) {
     const int g = sim.engage(sp, f.gears, c.shiftT, dt, [&](int k) { return gearTop(s, f, k); });
@@ -4827,7 +4828,10 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       if (lid) lit(LT_TAIL, row);
       if (k == VK_BUS) lit(LT_ROOF, row);
     }
-    if ((o.driver >= 0 || o.engine) && char_ <= .85f && Z < 160) lit(LT_DAY, row);  // by law in Canada, on every car made since 1990; only those of today show it as a line
+    if ((o.driver >= 0 || o.engine) && char_ <= .85f && Z < 160) {  // by law in Canada, on every car made since 1990; only those of today show it as a line
+      if (lampL) lit(LT_DAY_L, row);
+      if (lampR) lit(LT_DAY_R, row);
+    }
     if (L & VL_BRAKE && lid) lit(LT_BRAKE, row);
     if (L & VL_REVERSE && lid) lit(LT_REV, row);
     if (L & VL_LEFT && on && lampL) lit(LT_IND_L, row);
@@ -4837,6 +4841,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const bool strobe = fmodf(fl * 6, 1.f) < .55f;
     if (L & VL_SIREN && strobe) lit(fl < .5f ? LT_RED : LT_BLUE, row);
     if (L & VL_SIREN && (k == VK_POLICE || medic(k, o.col)) && flashes < 5) {
+    if (L & VL_BRAKE && !((gone | o.loose) >> VP_TRUNK & 1)) lit(LT_HIGH, row);
       flashes++;
       if (strobe)
         R.light(o.p + up * (sp.cy * 2 + .35f) + rt * (fl < .5f ? -.35f : .35f), (fl < .5f || k != VK_POLICE ? vec3{1, .08f, .06f} : vec3{.10f, .22f, 1}) * lerp(1.2f, 5.f, night),

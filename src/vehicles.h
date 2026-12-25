@@ -810,7 +810,9 @@ enum CarLit {
   LT_ROOF,
   LT_RED,
   LT_BLUE,
-  LT_DAY,  // diodes that burn whenever somebody drives
+  LT_DAY_L,  // diodes that burn whenever somebody drives
+  LT_DAY_R,
+  LT_HIGH,  // third brake light, in the lid
   LT_N
 };                 // meshes that glow, drawn over the lamps while they are on
 struct CarModel {  // everything one kind of vehicle is made of, at one level of detail, in body axes
