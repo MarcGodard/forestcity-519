@@ -5,25 +5,29 @@ namespace water {
 enum { BENCH, IRIS, JO, STAN, PEGGY, LOU, BESIDE };  // BENCH and BESIDE: Iris and Jo again, by the river in the evening once all is over
 static Look iris() {
   Look l = folk(73, true, .97f, 3, 0xb9aa82, 0x3c3f4a);
-  return l.hairT = 9, l.hair = rgb(0xe6e4de), l.glasses = 1, l.scale = .92f, l.bag = 4, l;
+  return l.hairT = 9, l.hair = rgb(0xe6e4de), l.hatT = 9, l.hat = rgb(0x5a6e86), l.glasses = 1, l.scale = .92f, l.bag = 4, l.top2 = l.trim = rgb(0xd8d2c2), l.town = 40, l;
 }
 static Look jo() {
   Look l = folk(29, true, .4f, 0, 0x37474f, 0x2e3440);
-  return l.longS = true, l.hairT = 11, l.glasses = 1, l.wear = WR_APRON, l;
+  return l.longS = true, l.hairT = 11, l.glasses = 1, l.wear = WR_APRON, l.town = 118, l;
+}
+static Look joOut() {
+  Look l = jo();
+  return l.wear = 0, l.topT = 2, l.top = rgb(0x4a5a48), l;
 }
 static Look stan() {
   Look l = folk(64, false, .95f, 2, 0x7a2430, 0x4a4a44);
-  return l.hatT = 2, l.hat = rgb(0x7a2430), l;
+  return l.hatT = 2, l.hat = rgb(0x7a2430), l.town = 77, l;
 }
 static Look peggy() {
   Look l = folk(87, true, 1, 3, 0x35589a, 0x55504c);
-  return l.hairT = 13, l.hair = rgb(0xf0eee8), l.scale = .9f, l;
+  return l.hairT = 13, l.hair = rgb(0xf0eee8), l.scale = .9f, l.top2 = l.trim = rgb(0xe4dccb), l.town = 201, l;
 }
 static Look lou() {
   Look l = folk(52, false, .9f, 2, 0x4c4236, 0x34302c);
-  return l.hatT = 4, l.hat = rgb(0x3c3228), l;
+  return l.hatT = 4, l.hat = rgb(0x3c3228), l.town = 163, l;
 }
-static const Spot WALL = at(-732, -486, 20), DAM = at(5496.8f, -6394.4f, 270), TIN = at(-4725.1f, 3096.9f), JOS = kerb(-188, -1236);
+static const Spot WALL = at(-732, -486, 20), DAM = at(5497.2f, -6384, 270), TIN = at(-4725.1f, 3096.9f), JOS = kerb(-188, -1236);
 
 // He stands where the photographer stood and looks where he looked. The bar tells how near he is.
 static Step frame(Spot s, const char *task, const char *hint) {
@@ -95,11 +99,11 @@ static bool posing(Run &r, float dt) {
   if (at_(6)) {
     wild.flock = 1, wild.spot = 0, wild.air = 0, wild.stroll = 60;
     g = Wildlife::Goose();
-    g.p = onLand(hero.p - norm(flat(hero.look)) * 9 + vec3{0, .5f, 0}), g.low = g.p.y, g.st = Wildlife::GROUND, g.t = 9, g.tgt = wild.home = g.p;
+    g.p = onLand(hero.p + vec3{-8, .5f, 5}), g.low = g.p.y, g.st = Wildlife::GROUND, g.t = 9, g.tgt = wild.home = g.p;
     g.yaw = atan2f(hero.p.z - g.p.z, hero.p.x - g.p.x);
     noiseAt(SX_GOOSE, g.p, .9f, 1);
   }
-  if (at_(8)) r.say(JO, "There is a goose behind you. Don't look.");
+  if (at_(8)) r.say(JO, "There is a goose coming. Don't look.");
   if (at_(15)) g.st = Wildlife::CHARGE, g.t = 6, g.nipped = false, noiseAt(SX_HISS, g.p, .8f, 1);
   if (at_(19)) r.say(JO, "It is quite close now.");
   gDash.meter = sat(r.still / 30), gDash.meterName = "HOLD STILL";
@@ -112,14 +116,14 @@ static Cond byRiver() { return {evening}; }
 static void sit(Run &r) {
   const vec3 p = r.land(WALL);
   if (!evening(r.m) || hero.mode != PM_FOOT || !near2(p, hero.p, 3.2f, 3)) return;
-  if (r.m.get("sat") == gEnv.day || !r.ask("sit with them for a while")) return;
+  if (r.m.get("sat") == gEnv.day || !r.ask("stay with them for a while")) return;
   r.m.set("sat", gEnv.day);
   static const char *S[] = {"Nobody says much. The river does the talking.", "Jo has brought tea. Iris has brought a map, in case.", "A heron stands on the other side and pretends not to know you."};
   places.dip([w = S[gEnv.day % 3]] {
     gEnv.pass(20), hero.hp = 1;
     gDash.say(Env::clock(gEnv.hour), w, Stories::COL, 4);
   });
-  karma.add(1, "Sat by the river");
+  karma.add(1, "Stayed by the river");
 }
 
 // The tin in the roots until he has it, and Jo's camera out at the dam.
@@ -136,7 +140,7 @@ static void things(Run *r, const Memory &, MB &b, const Snap &, const View &v) {
     b.st = ::S(0xcfc4a4, M_PLAIN, .9f), b.box({0, .131f, 0}, {.09f, .002f, .045f});
     b.st = ::S(0x77726a, M_PLAIN, .95f), b.box({.06f, .16f, -.02f}, {.10f, .03f, .09f});
   } else if (!strcmp(r->ch.key, "still")) {
-    const vec3 p{5496.9f, 0, -6382.2f};
+    const vec3 p{5497.1f, 0, -6374.4f};
     if (len(flat(p - v.eye)) > 90 || !Driver::loaded(p + vec3{0, gTown.lift(p.x, p.z), 0})) return;
     b.X = mAt(onLand(p + vec3{0, gTown.lift(p.x, p.z) + 1, 0}));
     b.st = ::S(0x8a6238, M_WOOD, .6f);
@@ -154,13 +158,13 @@ static void things(Run *r, const Memory &, MB &b, const Snap &, const View &v) {
 static const Story TALE = {
     "water", "HIGH WATER", "Old photographs, a river, and a tin to be kept until the water went down. The people are made up. The water was not.",
     {
-        {"IRIS", iris, WALL, When().if_(byRiver()), {{"Sit down, dear. It is only a river tonight."}}},
+        {"IRIS", iris, WALL, When().if_(byRiver()), {{"Stay a while, dear. It is only a river tonight."}}},
         {"IRIS", iris, kerb(-877, -560), When().hours(9, 20).if_(!byRiver()), {{"Mind the puddle. It has been there since I moved in."}, {"Another one is on its way, dear. He took a lot of pictures.", after("stand")}, {"Jo comes by on Thursdays now. She brings her own tea.", over()}}},
         {"JO", jo, kerb(-188, -1236), When().hours(10, 18).if_(!byRiver()), {{"If it is torn, I can mend it. If it is digital, I can't."}, {"The plates are drying. Don't breathe near the door.", after("glass")}, {"She hangs over my bench now. The wedding one.", over()}}},
         {"STAN", stan, at(-784, -50, 45), When().hours(11, 18), {{"Best seat in the city, and I'm not even sitting."}, {"I asked my brother. It was iron. He says I said stone.", after("three")}}},
         {"PEGGY", peggy, kerb(40, -460), When().hours(11, 17), {{"Lovely day. I've seen worse Mondays."}, {"You found her people. Good. Somebody should.", over()}}},
         {"LOU", lou, kerb(-94, 97), When().hours(9, 17), {{"Need something? I know a fellow."}, {"1952, the dam? Then who held it back? Don't tell me.", after("three")}}},
-        {"JO", jo, at(-732.8f, -484.2f, 10), When().if_(byRiver()), {}},
+        {"JO", joOut, at(-732.8f, -484.2f, 10), When().if_(byRiver()), {}},
     },
     {},
     {
@@ -255,7 +259,7 @@ static const Story TALE = {
              say({{JO, "Got it. You can breathe. The goose never moved either. Professional.", !is("blurred")}, {JO, "You look like weather. It'll do.", is("blurred")}}),
              talk({{JO, "On the back it says: Not here. Where the water never comes. Chestnut Hill."}, {JO, "Never heard of it. Ask your map lady."}}),
          },
-         {{200, 1, "Stood still for once"}}, "One goose, slightly blurred", at(5497, -6380, 270)},
+         {{200, 1, "Stood still for once"}}, "One goose, slightly blurred", at(5497, -6372, 270)},
         {"hill", "CHESTNUT HILL", IRIS, "Chestnut Hill! Jo told me. I kept that map for thirty-five years. Come and see me, quick.", When().days(1).hours(9, 17),
          {
              talk({{IRIS, "Chestnut Hill. Thirty-five years, and nobody ever asked for that one."},
