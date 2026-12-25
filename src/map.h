@@ -549,11 +549,13 @@ struct Lane {
   bool link = false, bay = false;
   bool against = false;  // runs against the points of its road
   std::vector<int> next;
+  std::vector<int> bus;  // paths only the buses of a line take: nobody else knows of them, see busLinks()
 };  // link: a path across a junction. turn: -1 left, 0 straight, 1 right, 2 U. bay: the one in the middle of a town road, only to turn left from; `right` of it lies the inner lane, which knows nothing of it
 struct Junction {
   vec3 p;
   float rx = 8, rz = 6, off = 0;
   bool signal = false, calm = false;  // calm: one that only people on foot call, see Town::Node
+  float green[2] = {22, 14}, yellow = 3, clear = 1;  // seconds. In a town by the size of the crossing, see buildTown()
   std::vector<int> in, out;
 };
 enum Signal { SG_GREEN, SG_YELLOW, SG_RED };
@@ -565,7 +567,7 @@ struct RoadMap {
   std::vector<Block> block;
   int grid[AV_N][ST_HI + 1], join = -1;  // join: where the ramps meet the bridge
   std::vector<int> bayOf;  // by town road * 2 + direction: its lane in the middle, or -1
-  std::vector<uint8_t> open, over;  // see bays()
+  std::vector<uint8_t> open, over, past;  // see bays()
   std::vector<std::vector<int>> bin;
   static constexpr float BIN = 48;
   int BX = 82, BZ = 54;  // lanes hashed by where they pass
@@ -637,18 +639,18 @@ struct RoadMap {
           }
   }
 
-  // ---- signals: a 44 s cycle, avenues first, set off along each avenue the way it runs, so a platoon can ride the greens ----
-  static constexpr float CYCLE = 44, G_AV = 22, G_ST = 14, YEL = 3, ALLRED = 1;
+  // ---- signals: in New York a 44 s cycle, avenues first, set off along each avenue the way it runs, so a platoon can ride the greens ----
+  static constexpr float CYCLE = 44;
   Signal light(int nd, int phase, float t) const {
     const Junction &j = node[nd];
     if (!j.signal) return SG_GREEN;
-    const float more = j.calm ? CYCLE : 0;  // longer green for the road
-    float q = fmodf(t + j.off, CYCLE + more);
-    if (q < 0) q += CYCLE + more;
-    if (phase == 1) q -= G_AV + more + YEL + ALLRED;
+    const float wait = j.yellow + j.clear, a = j.green[0] + (j.calm ? CYCLE : 0), all = a + j.green[1] + 2 * wait;  // longer green for the road
+    float q = fmodf(t + j.off, all);
+    if (q < 0) q += all;
+    if (phase == 1) q -= a + wait;
     if (q < 0) return SG_RED;
-    float g = phase ? G_ST : G_AV + more;
-    return q < g ? SG_GREEN : q < g + YEL ? SG_YELLOW : SG_RED;
+    const float g = phase ? j.green[1] : a;
+    return q < g ? SG_GREEN : q < g + j.yellow ? SG_YELLOW : SG_RED;
   }
   // A light between two junctions, for people on foot alone: they cross right at the node, and one of the two roads that meet there has it all to itself. Else -1.
   int crossed(int nd) const { return node[nd].signal && node[nd].rx < 1 && !node[nd].in.empty() ? lane[node[nd].in[0]].road : -1; }
@@ -755,18 +757,39 @@ struct RoadMap {
       }
     }
   }
+  // Half g of a road is a few metres between two lights, and whoever comes into it out of h can only go back from there.
+  std::vector<std::vector<int>> starts;  // by junction: the halves of roads that begin there
+  static vec3 heads(int h, bool end) {
+    const auto &p = gTown.road[h >> 1].p;
+    const size_t n = p.size();
+    return norm(flat((h & 1) ? (end ? p[0] - p[1] : p[n - 2] - p[n - 1]) : (end ? p[n - 1] - p[n - 2] : p[1] - p[0])));
+  }
+  bool home(int h, int g) const {
+    const TownRoad &r = gTown.road[g >> 1];
+    if (!r.line || r.line->len() > 30 || !gTown.node[r.n0].signal || !gTown.node[r.n1].signal) return false;
+    const vec3 a = heads(h, true);
+    for (int k : starts[g & 1 ? r.n0 : r.n1])
+      if (k >> 1 != g >> 1 && !gTown.bars(g, k) && dot(a, heads(k, false)) > -.8f) return false;
+    return true;
+  }
   // Which roads of the pack get a lane of their own in the middle, by road * 2 + direction: 1 out of the inner lane, 2 it goes on from the road before. None where it would lead nowhere.
   // over: he turns left only past the first half of a divided road, so the lane leads into the inner one of the short piece between the halves, and the others move over by one.
+  // past: the same without a lane in the middle, where two divided roads cross: his lanes to turn left from go on as such over the first half.
   void bays() {
     auto &o = open;
-    o.assign(gTown.road.size() * 2, 0), over = o, bayOf.assign(o.size(), -1);
+    o.assign(gTown.road.size() * 2, 0), over = past = o, bayOf.assign(o.size(), -1);
     std::vector<std::vector<std::pair<int, int>>> ends(gTown.node.size());
     for (size_t i = 0; i < gTown.road.size(); i++) ends[gTown.road[i].n0].push_back({(int)i, 0}), ends[gTown.road[i].n1].push_back({(int)i, 1});
+    starts.assign(gTown.node.size(), {});
+    for (size_t i = 0; i < gTown.road.size(); i++) {
+      if (gTown.road[i].fwd) starts[gTown.road[i].n0].push_back((int)i * 2);
+      if (gTown.road[i].back) starts[gTown.road[i].n1].push_back((int)i * 2 + 1);
+    }
     const auto away = [&](int i, int e) {
       const auto &p = gTown.road[i].p;
       return norm(flat(e ? p[p.size() - 2] - p.back() : p[1] - p[0]));
     };
-    const auto left = [&](int h) {  // may he turn left where it ends?
+    const auto turn = [&](int h, float side) {  // may he turn left (-1) or right (1) where it ends?
       const TownRoad &r = gTown.road[h >> 1];
       const int e = h & 1 ? 0 : 1;
       const vec3 a = away(h >> 1, e) * -1.f;
@@ -774,10 +797,11 @@ struct RoadMap {
         const TownRoad &t = gTown.road[q.first];
         if (q.first == h >> 1 || !(q.second ? t.back : t.fwd) || gTown.bars(h, q.first * 2 + q.second)) continue;
         const vec3 b = away(q.first, q.second);
-        if (const float g = atan2f(a.x * b.z - a.z * b.x, dot(a, b)); g < -.62f && g > -2.8f) return true;
+        if (const float g = atan2f(a.x * b.z - a.z * b.x, dot(a, b)) * side; g > .62f && g < 2.8f && !home(h, q.first * 2 + q.second)) return true;
       }
       return false;
     };
+    const auto left = [&](int h) { return turn(h, -1); };
     const auto has = [&](int h) {
       const TownRoad &r = gTown.road[h >> 1];
       return r.bay[h & 1] && r.mid > 2.5f && r.fwd && r.back && r.line;
@@ -799,6 +823,16 @@ struct RoadMap {
       const int on = (h & 1 ? r.back : r.fwd) - r.right[h & 1], m = n & 1 ? q.back : q.fwd;
       if (m <= on || q.left[n & 1] > 1) continue;
       o[h] = over[h] = 1, q.left[n & 1] = 1;
+    }
+    for (int h = 0; h < (int)o.size(); h++) {
+      const TownRoad &r = gTown.road[h >> 1];
+      const int d = h & 1, l = r.left[d], n = l && !has(h) && r.line ? r.line->next[d] : -1;
+      if (n < 0 || has(n) || gTown.road[n >> 1].line->len() > 45 || left(h) || !left(n) || gTown.bars(h, n)) continue;
+      TownRoad &q = gTown.road[n >> 1];
+      const int on = (d ? r.back : r.fwd) - (turn(h, 1) ? r.right[d] : 0), m = n & 1 ? q.back : q.fwd;
+      if (m < on || m <= l || on <= l) continue;
+      past[h] = on;
+      if (!q.left[n & 1]) q.left[n & 1] = (uint8_t)l;
     }
   }
   // Fastest way by car from a to b as points along the lanes, ends included. A few milliseconds: ask when the goal changes or every second or so, not every
@@ -977,8 +1011,9 @@ struct RoadMap {
       for (int a : std::vector<int>(node[nd].in)) {
         struct C {
           int b, turn;
+          float ang = 0;
         };
-        std::vector<C> c;
+        std::vector<C> c, back_;  // back_: ways that only lead back, for where there is no other
         vec3 da;
         at(a, lane[a].len, &da);
         int na = (int)(lane[a].right < 0), nl = (int)(lane[a].left < 0);
@@ -997,11 +1032,16 @@ struct RoadMap {
             continue;
           }
           int t = fabsf(ang) < .62f ? 0 : ang > 0 ? 1 : -1;
+          if (tr && t == -1 && !lane[a].bay && home(lane[a].road * 2 + side, lane[b].road * 2 + lane[b].against)) {
+            back_.push_back({b, -1});
+            continue;
+          }
           if (fabsf(ang) > 2.8f) t = 2;
           if (nd == join && ((t != 0 && t != 1) || road[lane[a].road].hw + road[lane[b].road].hw < BR_HW)) continue;
-          c.push_back({b, t});
+          c.push_back({b, t, ang});
           turnsLeft |= t == -1, turnsRight |= t == 1;
         }
+        if (c.empty()) c = back_, turnsLeft = !c.empty();
         const int inner = on >= 0 ? bayOf[on] : -1;
         // the lane somebody comes into who turns left: the inner one, but on a short piece between the halves of a divided road that one only turns left again
         const auto entry = [&](const Lane &o) {
@@ -1048,11 +1088,13 @@ struct RoadMap {
                 ok = lb.idx == e || (i == 0 && lb.idx < e && shift > 0) || (i == n - 1 && lb.idx > e && m > n);
                 if (i < std::max(l, first) && turnsLeft) ok = false;  // only to turn from
                 if (over[lane[a].road * 2 + side]) ok = lb.idx == std::min(i + 1, m - 1);
+                if (const int k = past[lane[a].road * 2 + side]) straight = std::min(i, m - 1), ok = lb.idx == straight || (i == k - 1 && lb.idx > i);
                 if (i >= n - rt && turnsRight && n > 1) ok = false;
-              }
+              } else if (on >= 0 && q.turn == 0 && !node[nd].signal)  // a ramp or a lane round the corner leaves there: from the lanes on its side, not across the others
+                ok = q.ang > 0 ? n - 1 - i == laneOf(q.b) - 1 - lb.idx : i == lb.idx;
             }
             ok &= dot(lb.p[0] - pa, da) > (on >= 0 && lb.road == on >> 1 ? .4f : 1.5f);  // from Broadway to the avenue beside it, or back, by the lanes next to each other, so that nobody cuts across
-            if (pass == 1) ok = q.turn != 2 && (q.turn == 1 ? lb.right < 0 : q.turn == -1 ? lb.idx == entry(lb) : straight >= 0 ? lb.idx == straight : lb.right < 0);
+            if (pass == 1) ok = q.turn != 2 && (q.turn == 1 ? lb.right < 0 : q.turn == -1 ? lb.idx == (tr && i < tr->left[side] ? std::min(i + entry(lb), laneOf(q.b) - 1) : entry(lb)) : straight >= 0 ? lb.idx == straight : lb.right < 0);
             if (relieved && q.turn == -1 && pass == 0) ok = false;
             if (tr && pass == 1 && q.turn == 0 && turnsLeft && i < tr->left[side] && laneOf(a) > tr->left[side]) ok = false;
             if (pass == 2) ok = q.turn == 2 && lb.left < 0;
@@ -1065,6 +1107,31 @@ struct RoadMap {
             if (const int h = to.road * 2 + to.against; lane[k].turn != 0 && lane[k].turn != 2 && to.idx == 0 && !to.bay && h != on && bayOf[h] >= 0) link(a, bayOf[h], nd, lane[k].turn);
           }
       }
+  }
+  // Where two divided roads cross, those who turn left from either side drive past each other in the middle. The halves of a road often lie closer together there than
+  // their lanes are wide, and they would meet head on: both move over to the right.
+  void pass() {
+    std::vector<int> mid;  // first lane of each of the short pieces
+    for (int i = 0; i < (int)lane.size(); i++) {
+      const Lane &l = lane[i];
+      const TownRoad &r = gTown.road[l.road];
+      if (!l.idx && !l.bay && !(r.fwd && r.back) && r.line && node[l.n0].signal && node[l.n1].signal && gTown.uncrossed(r, r.line->len())) mid.push_back(i);
+    }
+    std::vector<float> over(mid.size(), 0);
+    const auto way = [&](int i) { return norm(flat(lane[mid[i]].p.back() - lane[mid[i]].p[0])); };
+    const auto at_ = [&](int i) { return flat(lane[mid[i]].p[0] + lane[mid[i]].p.back()) * .5f; };
+    for (size_t i = 0; i < mid.size(); i++)
+      for (size_t j = i + 1; j < mid.size(); j++) {
+        const vec3 q = at_((int)j) - at_((int)i), d = way((int)i);
+        if (len(q) > 24 || dot(d, way((int)j)) > -.8f) continue;
+        const float gap = -dot(q, vec3{-d.z, 0, d.x});  // he should come by on the left
+        if (gap > 3.1f || gap < -3) continue;
+        over[i] = std::max(over[i], (3.1f - gap) * .5f), over[j] = std::max(over[j], (3.1f - gap) * .5f);
+      }
+    for (size_t i = 0; i < mid.size(); i++)
+      if (const vec3 d = way((int)i); over[i] > .05f)
+        for (int k = mid[i]; k >= 0; k = lane[k].right)
+          for (auto &p : lane[k].p) p += vec3{-d.z, 0, d.x} * over[i];
   }
   // Two lanes that go over a crossing side by side keep the room between them that they have before and behind it: where it would shrink, the right one is led by the left one.
   void abreast() {
@@ -1158,6 +1225,60 @@ struct RoadMap {
           lead[a.second] = lead[b.second];
           node[a.second].off = node[b.second].off;
         }
+    // Which roads have the green together. All that come to the crossing fall into two bundles by their direction, the one of the first road goes first. Their direction is
+    // taken over their last thirty metres: the lanes themselves spread out there, and roads seldom cross at right angles.
+    std::vector<std::vector<int>> ends(gTown.node.size());
+    for (size_t i = 0; i < gTown.road.size(); i++) ends[gTown.road[i].n0].push_back((int)i * 2), ends[gTown.road[i].n1].push_back((int)i * 2 + 1);
+    const auto axis = [&](int h) {  // twice the angle, so that there and back are the same
+      const TownRoad &r = gTown.road[h >> 1];
+      vec3 a = h & 1 ? r.p.back() : r.p[0], b = a;
+      float s = 0;
+      for (size_t k = 1; k < r.p.size() && s < 30; k++) {
+        const vec3 q = h & 1 ? r.p[r.p.size() - 1 - k] : r.p[k];
+        const float l = len(flat(q - b));
+        b = s + l > 30 ? b + (q - b) * ((30 - s) / l) : q, s += l;
+      }
+      const float g = 2 * atan2f(b.z - a.z, b.x - a.x);
+      return vec2{cosf(g), sinf(g)};
+    };
+    std::vector<std::array<vec2, 2>> way(gTown.node.size(), {vec2{0, 0}, vec2{0, 0}});
+    for (auto &a : grp) {
+      std::vector<std::pair<vec2, int>> arm;  // axis and rank
+      int square = 0;  // short pieces between the halves of divided roads: four where two of them cross
+      bool fast = false;
+      for (auto &b : grp)
+        if (len(a.first - b.first) < 26)
+          for (int h : ends[b.second]) {
+            const TownRoad &r = gTown.road[h >> 1];
+            const bool inside = r.line && r.line->len() < 45 && gTown.node[r.n0].signal && gTown.node[r.n1].signal;
+            square += inside && !(h & 1), fast |= !inside && r.spd > 16;
+            for (int k = 0; k < (h & 1 ? r.fwd : r.back) && !inside; k++) arm.push_back({axis(h), r.rank});
+          }
+      const vec2 u = lead[a.second], first{u.x * u.x - u.y * u.y, 2 * u.x * u.y};
+      float best = 0;
+      vec2 A = first, B{0, 0};
+      for (int k = 0; k < 24; k++) {  // a line through the circle that parts them best
+        const vec2 n{cosf(k * PI / 24), sinf(k * PI / 24)};
+        vec2 p{0, 0}, q{0, 0};
+        for (auto &v : arm) (dot(v.first, n) > 0 ? p : q) = (dot(v.first, n) > 0 ? p : q) + v.first;
+        if (const float w = len(p) + len(q); w > best + .01f) best = w, A = p, B = q;
+      }
+      if (len(A) < .1f || len(B) < .1f || dot(norm(A), norm(B)) > .8f) A = first, B = first * -1.f;  // one road alone
+      A = norm(A), B = norm(B);
+      if (dot(A, first) < dot(B, first)) std::swap(A, B);
+      way[a.second] = {A, B};
+      int top[2] = {9, 9};
+      for (auto &v : arm) {
+        int &t = top[dot(v.first, A) < dot(v.first, B)];
+        t = std::min(t, v.second);
+      }
+      Junction &j = node[a.second];
+      if (j.calm) continue;
+      const float all = square > 3 ? 56 : top[0] < 3 ? 46 : top[0] < 4 ? 40 : 34;  // of green in one round
+      j.green[1] = roundf(all * (top[1] <= top[0] ? .5f : top[1] == top[0] + 1 ? .42f : .36f));
+      j.green[0] = all - j.green[1];
+      j.yellow = fast ? 4 : 3, j.clear = square > 1 ? 2 : 1;
+    }
     bays();
     static const RoadKind kind[] = {RK_BRIDGE, RK_BRIDGE, RK_AVENUE, RK_STREET, RK_JERSEY, RK_JERSEY};
     for (auto &r : gTown.road) {
@@ -1170,15 +1291,44 @@ struct RoadMap {
       addRoad(gTown.text(r.name), kind[std::min(r.rank, 5)], r.p, r.hw, offs(r.fwd), offs(r.back, true), r.spd, r.n0, r.n1, r.line.get(), &open[(size_t)(&r - gTown.road.data()) * 2]);
       for (size_t i = l0; i < lane.size(); i++) {
         Lane &l = lane[i];
-        const vec3 d = norm(flat(l.p.back() - l.p[l.p.size() - 2]));
-        const vec2 q = lead[l.n1];
-        l.phase = fabsf(d.x * q.x + d.z * q.y) > .7f ? 0 : 1;
+        if (!node[l.n1].signal) continue;
+        const vec2 d = axis((int)(&r - gTown.road.data()) * 2 + !l.against);
+        l.phase = dot(d, way[l.n1][0]) >= dot(d, way[l.n1][1]) ? 0 : 1;
       }
     }
     for (size_t i = 0; i < road.size(); i++) road[i].p = gTown.draped(road[i].p, i < gTown.road.size() && gTown.road[i].atop);
+    pass();
     connect();
     abreast();
+    if (transit.open()) busLinks();
     hash();
+  }
+  // Where a bus goes over a crossing from one street into another and no lane of the pack leads there: a path of its own.
+  void busLinks() {
+    std::vector<std::vector<int>> of(gTown.road.size() * 2);  // without the lanes in the middle
+    for (int i = 0; i < (int)lane.size(); i++)
+      if (const Lane &l = lane[i]; !l.link && !l.bay) of[l.road * 2 + l.against].push_back(i);
+    std::set<std::pair<int, int>> seen;
+    for (auto *v : {&transit.way, &transit.lead})
+      for (auto &w : *v)
+        for (size_t i = 0; i + 1 < w.item.size(); i++) {
+          const int g = w.item[i], h = w.item[i + 1];
+          if (g < 0 || h < 0 || of[g].empty() || of[h].empty() || !seen.insert({g, h}).second) continue;
+          bool leads = false;
+          for (int a : of[g]) {
+            for (int k : lane[a].next) leads |= lane[lane[k].next[0]].road * 2 + lane[lane[k].next[0]].against == h;
+            if (const int b = bayOf[g]; b >= 0)
+              for (int k : lane[b].next) leads |= lane[lane[k].next[0]].road * 2 + lane[lane[k].next[0]].against == h;
+          }
+          if (leads) continue;
+          vec3 da, db;
+          at(of[g][0], lane[of[g][0]].len, &da), at(of[h][0], 0, &db);
+          const float ang = atan2f(da.x * db.z - da.z * db.x, dot(flat(da), flat(db)));
+          const int turn = h == (g ^ 1) ? 2 : fabsf(ang) < .62f ? 0 : ang > 0 ? 1 : -1, a = turn > 0 && turn < 2 ? of[g].back() : turn ? of[g][0] : of[g].back(), b = turn == 2 || turn < 0 ? of[h][0] : of[h].back();
+          link(a, b, lane[a].n1, turn);
+          lane[a].bus.push_back(lane[a].next.back());
+          lane[a].next.pop_back();
+        }
   }
   void build() {
     for (auto &g : grid)
@@ -1351,12 +1501,25 @@ struct TownStop {
   int road;
   bool shelter;
   int id = 0;  // its place in townStops()
+  int of = -1;  // the stop of the timetable; its road is -1 on a plaza or campus, where the pack has only asphalt
 };
 static const std::vector<TownStop> &townStops() {
   static const std::vector<TownStop> all = [] {
     std::vector<TownStop> o;
-    for (auto &q : gTown.poi) {
+    std::vector<Town::Place> all = gTown.poi;
+    if (transit.on) {  // the real ones, with a shelter where the map has one
+      all.clear();
+      for (auto &s : transit.stop) {
+        int kind = 9;
+        for (auto &q : gTown.poi)
+          if (q.kind > 6 && q.kind < 10 && len(q.p - s.p) < 22) kind = std::min(kind, q.kind == 8 ? 7 : 8);
+        all.push_back({kind == 7 ? 8 : kind == 8 ? 7 : 9, 0, s.p});
+      }
+    }
+    for (auto &q : all) {
       if (q.kind < 7 || q.kind > 9) continue;
+      const int of = transit.on ? (int)(&q - all.data()) : -1;
+      const vec3 heads = of < 0 ? vec3{} : yawDir(transit.stop[of].yaw);
       float best = 24;
       TownStop t{{}, {}, {}, -1, false};
       for (int id : gTown.roadsIn[(size_t)gTown.iz(q.p.y) * gTown.nx + gTown.ix(q.p.x)]) {
@@ -1373,23 +1536,42 @@ static const std::vector<TownStop> &townStops() {
           float s = at + s0;
           at += l;
           if (off - r.hw >= best || hi < lo) continue;
+          float side = dot(w, vec3{-d.z, 0, d.x}) >= 0 ? 1.f : -1.f;
+          if (of >= 0) {
+            if (fabsf(dot(heads, d)) < .8f || len(flat(r.p[i - 1]) + d * s0 - vec3{transit.stop[of].at.x, 0, transit.stop[of].at.y}) > 20) continue;  // on the street the bus takes, on the side it goes by
+            side = r.back && r.fwd ? sgn(dot(heads, d)) : dot(heads, d) > 0 ? 1.f : -1.f;
+          }
           best = off - r.hw;
-          const float side = dot(w, vec3{-d.z, 0, d.x}) >= 0 ? 1.f : -1.f;
           s = clampf(s, std::max(lo, at - l), std::max(std::min(hi, at), std::max(lo, at - l)));  // clear of the corner, on this stretch
           const vec3 out = vec3{-d.z, 0, d.x} * side;
           t = {flat(r.p[i - 1]) + d * (s - at + l) + out * r.hw, out * -1.f, d * side, id, q.kind == 8 || (q.kind == 7 && r.rank < 5 && o.size() % 4 == 0)};
         }
       }
-      if (t.road < 0) continue;
+      t.of = of;
+      if (t.road < 0) {
+        if (of < 0) continue;
+        t.d = heads, t.n = vec3{heads.z, 0, -heads.x};
+        t.p = vec3{transit.stop[of].at.x, 0, transit.stop[of].at.y} - t.n * 3.4f;
+        t.shelter = false;
+      }
       t.p.y = CURB + gTown.lift(t.p);
       bool twice = false;
       for (size_t i = o.size(); i-- > 0 && !twice;) twice = len(o[i].p - t.p) < 14 && dot(o[i].d, t.d) > .5f;
-      if (!twice) o.push_back(t);
+      if (!twice || of >= 0) o.push_back(t);
     }
     for (size_t i = 0; i < o.size(); i++) o[i].id = (int)i;
     return o;
   }();
   return all;
+}
+static const TownStop *stopOf(int of) {  // the pole of a stop of the timetable
+  static const std::vector<int> at = [] {
+    std::vector<int> o(transit.stop.size(), -1);
+    for (auto &q : townStops())
+      if (q.of >= 0) o[q.of] = q.id;
+    return o;
+  }();
+  return of >= 0 && at[of] >= 0 ? &townStops()[at[of]] : nullptr;
 }
 // City packs: the pavement nearest to a place, or the grass where there is none. yaw: looking away from the road.
 static vec3 pavement(vec3 p, float *yaw = nullptr) {

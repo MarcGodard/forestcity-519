@@ -4859,7 +4859,11 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     }
     const CarArt &A = two ? carArt2 : carArt;
     fx.under(o, D);
-    R.thin = vw.live && D < 16 && at != s.veh ? (int)(3 * inTheWay(
+    const bool rides = s.mode == PM_RIDE && o.gen == gRideGen;  // he looks out of it
+    const BusLook *bl = nullptr;
+    if (k == VK_BUS)
+      if (const auto b = gBusLook.find(o.gen); b != gBusLook.end()) bl = &b->second;
+    R.thin = vw.live && D < 16 && at != s.veh && !rides ? (int)(3 * inTheWay(
                                                               o.p, o.q, {0, sp.cy, 0}, sp.half, vw, s.mode != PM_ENTER,
                                                               [&](float x) { return sp.cls == VC_CAR ? bodyTop(k, x) : sp.cy + sp.half.y; }) +
                                                       .5f)
@@ -4990,7 +4994,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
             ads.offer(1ull << 40 | (uint64_t)o.gen << 2 | q, &ads.all[ad[q]], xform(X, at[q]), norm(xdir(X, q == 2 ? vec3{-1, 0, 0} : vec3{0, 0, q ? -1.f : 1.f})), q == 2 ? .8f : 1.05f);
           }
       }
-      if (k == VK_BUS && !gTown.line.empty() && Z < 140) R.inst(&BusSigns::of(o.gen), X, {1, 1, 1, 1}, row);
+      if (k == VK_BUS && (!gTown.line.empty() || transit.on) && Z < 140) R.inst(&BusSigns::of(o.gen), X, {1, 1, 1, 1}, row);
     }
     if (k == VK_LAV) drawLav(o, X, at, Z, false);
     if (Z > 170) {
@@ -5002,7 +5006,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const uint32_t PARTS = 0xff | 1u << VP_LAMP_L | 1u << VP_LAMP_R, PANES = 15u << VP_GLASS_F;
     const CarArt::Lod &g = hauler ? A.bareLod[l] : A.lod[k][l];
     const int odd = l == 0 && k <= VK_SUV && k != VK_CAB && (id >> 12 & 31) == 0 ? VP_DOOR_FL + (id >> 17 & 3) : -1;
-    const bool apart = (gone | o.loose) & PARTS || odd >= 0 || fabsf(o.door) > .01f || (k == VK_MINIVAN && o.ex[6] > 0);  // odd: one door from the scrapyard in another colour
+    const bool apart = (gone | o.loose) & PARTS || odd >= 0 || fabsf(o.door) > .01f || (bl && (bl->door[0] > .01f || bl->door[1] > .01f)) || (k == VK_MINIVAN && o.ex[6] > 0);  // odd: one door from the scrapyard in another colour
     if (l && Z > 60 && !apart && !(gone >> VP_WHEEL_FL & 15)) {
       R.inst(hauler ? &A.bareMid : &A.mids[k], X, tint, row);
       continue;
@@ -5017,16 +5021,29 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       }
       return o.loose >> i & 1 ? X * hg.pose(o, i) : X;
     };
+    // The doors of a bus fold in to either side: the pair of leaves is drawn once for each, half as wide.
+    const auto leaf = [&](int i) { return !bl ? 0 : i == VP_DOOR_FR ? bl->door[0] : i == VP_DOOR_RR ? bl->door[1] : 0.f; };
+    const auto fold = [&](int i, int e, float w) {
+      const float x = i == VP_DOOR_FR ? e ? 5.74f : 4.70f : e ? -1.20f : -2.46f;
+      mat4 half;
+      half.m[0] = .5f;
+      return X * mTrans({x, 0, 1.27f}) * mQuat(qaxis({0, 1, 0}, (e ? -1.45f : 1.45f) * w)) * half * mTrans({-x, 0, -1.27f});
+    };
     if (!apart)
       R.inst(&g.whole, X, tint, row);
     else {
       R.inst(&g.body, X, tint, row);
       for (int i = 0; i < VP_N; i++)
-        if (g.part[i].n && !(gone >> i & 1)) R.inst(&g.part[i], place(i), i == odd ? vec4{.23f, .22f, .21f, 1} : tint, row);
+        if (g.part[i].n && !(gone >> i & 1)) {
+          if (const float w = leaf(i); w > .01f)
+            for (int e : {0, 1}) R.inst(&g.part[i], fold(i, e, w), tint, row);
+          else
+            R.inst(&g.part[i], place(i), i == odd ? vec4{.23f, .22f, .21f, 1} : tint, row);
+        }
       if (l == 0 && A.guts[k].n && ((gone | o.loose) >> VP_HOOD & 1 || (gone | o.loose) >> VP_TRUNK & 1 || !lampL || !lampR)) R.inst(&A.guts[k], X, tint, row);
     }
     // glass: whole, cracked or knocked out; a door takes its window along
-    const bool mine = sim.seat && at == s.veh;  // looking out through it: dust and stipple that suit a pane seen from the street would sit right before the eyes
+    const bool mine = rides || (sim.seat && at == s.veh);  // looking out through it: dust and stipple that suit a pane seen from the street would sit right before the eyes
     const int motor = at == s.veh ? (int)Windshields::OWN : (int)(id >> 3 & 7);
     const bool rained = l == 0 && Z < 14 && char_ <= .85f && shelled(k) && shields.any();
     if (!apart && !((gone | o.loose) & PANES && l == 0)) {
@@ -5041,6 +5058,11 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         if (!pn.n || (host >= 0 && gone >> host & 1)) continue;
         mat4 Y = host >= 0 ? place(host) : X;
         bool out = gone >> bit & 1;
+        if (const float w = host >= 0 ? leaf(host) : 0; w > .01f) {
+          if (!out && !mine)
+            for (int e : {0, 1}) R.inst(&pn, fold(host, e, w), {1, 1, 1, 0}, row);
+          continue;
+        }
         if ((l || !out) && !mine) R.inst(&pn, Y, {1, 1, 1, 0}, row);
         if (!out && rained) shields.list.push_back({&pn, Y, row, motor, mine, &A.shield[k]});
         if (l == 0 && (out || o.loose >> bit & 1)) R.inst(out ? &A.shard[k][i] : &A.crack[k][i], Y, {1, 1, 1, 0}, row);
@@ -5144,7 +5166,13 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       if (k == VK_POLICE && id >> 5 & 1) R.inst(&A.sitter[1][CarArt::CREW - 1], in({sp.seat.x, sp.seat.y, -sp.seat.z}));
       if (pupil && !me) R.inst(&A.sitter[1][(id >> 3) % (CarArt::CREW - 1)], in({sp.seat.x, std::min(sp.seat.y, f.roofY - .71f), -sp.seat.z}));  // the instructor
       if (k == VK_CAB && !me && !(L & VL_TAXI)) R.inst(&A.sitter[1][(id >> 3) % (CarArt::CREW - 1)], in(vec3{-.84f, .60f, id >> 6 & 1 ? .40f : -.40f} * gFit[k]));
-      if (k == VK_BUS)
+      if (bl)
+        for (int q = 0; q < 30; q++) {
+          if (!(bl->seats >> q & 1)) continue;
+          const vec3 p = riderAt(q);
+          if (len(o.p + qrot(o.q, p + vec3{0, .5f, 0}) - vw.eye) > .45f) R.inst(&A.sitter[1][(id + q * 5) % (CarArt::CREW - 1)], in(p));
+        }
+      else if (k == VK_BUS)
         for (int q = 0; q < 14; q++)
           if (id >> q & 1) {
             bool back = q > 9;

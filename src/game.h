@@ -252,7 +252,10 @@ struct Game {
     clock += DT;
     gTime = (float)clock;
     if (gEnv.live) net.tock(DT);
-    else gEnv.pass(gEnv.rate() * DT);
+    else {
+      if (gEnv.calm) gEnv.lag = fmodf(gEnv.lag + (Env::FAST - gEnv.rate()) * DT / 60, 24.f);
+      gEnv.pass(gEnv.rate() * DT);
+    }
     gEvents.flip();
     gDash.blips.clear();
     hero.look = norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
@@ -294,6 +297,8 @@ struct Game {
     wild.step(DT);
     laps.to("tick: jobs, shops, homes, tasks");
     beacons.list.clear();
+    busPage.tick(DT);
+    riding.step(DT);  // at a stop or on a bus the keys are for that, unless the phone is out
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
     work.step();        // in its ring E is for the shift, also with a shop door in reach
     shopping.step(DT);  // at the door of a shop E is for what it sells
@@ -305,6 +310,7 @@ struct Game {
     carvings.step(DT);
     remember.step();
     estate.step(DT);  // before the bed upstairs, which is at the same door
+    friends.step(DT);
     missions.step(DT);
     net.step(DT);
     mendInTime();
@@ -390,6 +396,7 @@ struct Game {
     if (mode == REPLAY) endReplay();
     if (hero.mode == PM_ENTER) player.stopEnter();
     if (hero.veh >= 0) cars.v[hero.veh].driver = DR_NONE;
+    riding.end(), riding.paid = -1e18, busPage.stopIt();
     player.toFoot(hero.p, hero.yaw);
     for (auto &q : missions.car)
       if (q.i >= 0 && cars.v[q.i].gen == q.gen) cars.remove(q.i);
@@ -494,6 +501,7 @@ struct Game {
     if (!saves.flush()) return false;
     stand = Stand();
     if (!saves.on) return true;  // from the title
+    riding.drop();  // he comes back to the pavement, not to where the bus was
     stand.on = true, stand.ours = saves.ours;
     stand.bought.insert(missions.bought_.begin(), missions.bought_.end());
     stand.d = saves.take(), stand.d.played = saves.held.played;
@@ -681,7 +689,7 @@ struct Game {
       return h;
     };  // consumed here, so a frame without a sim tick cannot toggle twice
     front.apply(dt);
-    if (mode != PLAY) net.typing = false;
+    if (mode != PLAY && (net.to.empty() || !friends.live)) net.typing = false;
     account.live = (mode == TITLE || mode == PAUSE) && front.page == Front::ONLINE;
     if (net.entered) come();
     clips.step(dt, in.down[K_CLIP], mode == PLAY && !net.typing, mode == REPLAY);
@@ -690,6 +698,21 @@ struct Game {
       if (mode == REPLAY) endReplay();
       mode = PAUSE;
       front.openClips();
+      memset(in.hit, 0, sizeof in.hit);
+      return;
+    }
+    if (friends.wants && mode == PLAY) {
+      friends.wants = false;
+      mode = PAUSE;
+      front.openPhone();
+      memset(in.hit, 0, sizeof in.hit);
+      return;
+    }
+    if (busPage.wants && mode == PLAY) {
+      busPage.wants = false;
+      mode = PAUSE;
+      front.openMap(true);
+      busPage.on = false, busPage.toggle();
       memset(in.hit, 0, sizeof in.hit);
       return;
     }
@@ -922,6 +945,7 @@ struct Game {
     wild.draw(b, s, v);
     if (!gTown.on) harbor.draw(b, v);
     missions.draw(b, s, v);
+    riding.draw(b, s, v);
     garages.draw(v);
     deeds.draw(b, s, v);
     laps.to("draw: moving mesh to the card (dyn.upload)");

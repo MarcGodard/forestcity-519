@@ -214,7 +214,7 @@ struct CastMember {
     } else if (vanish)
       on = false;
     yaw = lerpAng(yaw, face, 1 - expf(-9 * dt));
-    ph += sp * dt * TAU / strideOf(std::max(.5f, sp));
+    ph += sp * dt * TAU / cycleOf(look, sp);
     if (tick++ % 6 == 0) {
       if (past.size() > 600) past.erase(past.begin(), past.begin() + 200);
       past.push_back({gTime, p, yaw, sp, ph});

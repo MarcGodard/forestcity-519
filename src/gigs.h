@@ -9,6 +9,7 @@
 //     network. City packs only.
 // ============================================================================
 
+static std::vector<std::string> busPhone(int what);  // bus_page.h: 0 stops near him, 1 opens the map, 2 the trip he is on, 3 ends it
 struct Gigs {
   enum { OFF, DRIVER, COURIER };
   enum { HOUSE, FOOD, BAR, CAFE, SHOP, CORNER, CAMPUS, HOSPITAL, STATION, AIRPORT, ARENA, KINDS };
@@ -334,7 +335,9 @@ struct Gigs {
     std::string s;
     const char *no;
   };
-  enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP };
+  enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP, BOOK, BUSES, BUSMAP, BUSEND };
+  static bool book(std::string &s);  // friends.h: the contacts, when he plays with others. True: something new
+  static void bookOpen();
   std::vector<Row> row;  // the page that is open, empty: none
   size_t at = 0;
   float pageT = 0, cardA = 0, tipT = 0;
@@ -365,9 +368,14 @@ struct Gigs {
       if (as) row.push_back({GO_OFF, "Go offline", nullptr});
       if (as != DRIVER) row.push_back({GO_DRIVE, "CANOE: drive people", bar(DRIVER)});
       if (as != COURIER) row.push_back({GO_BRING, "CHIPMUNK: deliver", bar(COURIER)});
+      if (transit.on) row.push_back({BUSES, "Buses near here", nullptr}), row.push_back({BUSMAP, "Bus routes and trips", nullptr});
+      if (busPhone(2).size()) row.push_back({BUSEND, "End the bus trip", nullptr});
       row.push_back({AWAY, "Put it away", nullptr});
     }
-    at = 0, pageT = 0;
+    std::string s;
+    const bool news = book(s);
+    if (!s.empty()) row.insert(row.end() - 1, {BOOK, s, nullptr});
+    at = news ? row.size() - 2 : 0, pageT = 0;
     while (row[at].no) at++;
     snd.play(SX_CLICK, .5f, 0, 1.4f);
   }
@@ -391,6 +399,15 @@ struct Gigs {
       gDash.say(app(as), as == DRIVER ? "Online. Keep the jokes short" : "Online. Hands off the fries", colour(as), 2.6f);
     }
     if (does == DROP) giveUp();
+    if (does == BUSMAP) busPhone(1);
+    if (does == BUSEND) busPhone(3);
+    if (does == BUSES) {
+      for (auto &s : busPhone(0)) row.push_back({BUSMAP, s, nullptr});
+      if (row.empty()) row.push_back({AWAY, "No stop within 900 m", nullptr});
+      else row.push_back({AWAY, "Put it away", nullptr});
+      at = 0, pageT = 0;
+    }
+    if (does == BOOK) bookOpen();
   }
 
   // Every tick while no job is running.
@@ -406,7 +423,7 @@ struct Gigs {
     }
     if (!row.empty()) return quiet(), page(dt);
     if (offer.empty()) {
-      if (gKeys.retry && missions.failT <= 0 && !sitting() && !missions.talking()) return gKeys.retry = false, open(false);
+      if (gKeys.retry.hit && missions.failT <= 0 && !sitting() && !missions.talking()) return gKeys.retry = false, open(false);
       if (!as || sitting() || missions.restT > 0 || hero.heat > 0 || bar(as) || (nextT -= dt) > 0) return;
       if (seek()) offerT = THINK, snd.play(SX_PAGER, .6f);
       return;
@@ -486,7 +503,7 @@ struct Gigs {
     if (!row.empty()) {
       quiet(), page(dt), yes = false;  // that E was for the phone, not for the door as well
       if (missions.cur != Missions::GIG) return;
-    } else if (gKeys.retry && !missions.talking())
+    } else if (gKeys.retry.hit && !missions.talking())
       gKeys.retry = false, open(true);
     if (as == DRIVER) drive(dt);
     else bring(dt);
@@ -798,7 +815,7 @@ struct Gigs {
     ink.box(x + 7, y + 7, w - 14, H - 14, 14, paper);
     ink.box(x + 7, y + 7, w - 14, 36, 14, Ink::C(col)), ink.box(x + 7, y + 26, w - 14, 17, 0, Ink::C(col));
     ink.icon(as == COURIER ? IC_JOB : as ? IC_CAR : IC_PHONE, x + 28, y + 25, 19, Ink::C(Ink::PAPER));
-    ink.text(FN_CAPS, 18, x + 46, y + 25.5f, Ink::C(Ink::PAPER), as ? app(as) : "WORK");
+    ink.text(FN_CAPS, 18, x + 46, y + 25.5f, Ink::C(Ink::PAPER), as ? app(as) : "PHONE");
     ink.text(FN_CAPS, 15, x + w - 20, y + 25.5f, Ink::C(Ink::PAPER), fmt("%.1f", rating), 1);
     ink.icon(IC_STAR, x + w - 24 - ink.width(FN_CAPS, 15, "4.9") - 8, y + 24.5f, 15, Ink::C(0xffd84a));
     hud.take(x, y, w, H);

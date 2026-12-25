@@ -34,7 +34,7 @@ import city_rail as railway
 import city_cross as crossings
 import city_roads as survey
 import city_under as under
-import city_bikes as bikes, city_bus as bus, city_fronts as fronted, city_hours as hours, city_shops as shops, city_signs as signs, city_turns as barred, city_wires as overhead
+import city_bikes as bikes, city_bus as bus, city_fronts as fronted, city_hours as hours, city_shops as shops, city_signs as signs, city_transit as transit, city_turns as barred, city_wires as overhead
 
 def unary_union(l):
     try: return shapely.ops.unary_union(l)
@@ -1562,8 +1562,8 @@ def main():
     sx, sz = c.xy(*c.cfg.get("spawn", c.ll))
     say("tiles")
     jobs = [(i, j) for j in range(c.nz) for i in range(c.nx)]
-    if len(sys.argv) > 2 and sys.argv[2].isdigit():  # a square of tiles round the middle, for trying things
-        r = int(sys.argv[2]); ci, cj = int(-c.x0 // T), int(-c.z0 // T); jobs = [q for q in jobs if abs(q[0] - ci) <= r and abs(q[1] - cj) <= r]
+    if len(sys.argv) > 2 and sys.argv[2].isdigit():  # a square of tiles round the middle or the x z after it, for trying things
+        r = int(sys.argv[2]); x, z = map(float, sys.argv[3:5]) if len(sys.argv) > 4 else (0, 0); ci, cj = int((x - c.x0) // T), int((z - c.z0) // T); jobs = [q for q in jobs if abs(q[0] - ci) <= r and abs(q[1] - cj) <= r]
     data, ov = {}, np.full((c.nz * 32, c.nx * 32), GRASS, np.uint8)
     # fork: workers share what is loaded
     with Pool(CORES) as pool:
@@ -1610,7 +1610,7 @@ def main():
                 dirb += struct.pack("<III", at, len(d), raw); at += len(d); body.append(d)
         f.write(dirb); f.writelines(body)
     os.rename(p + ".tmp", p)
-    signs.put(name); overhead.put(name); barred.put(name)  # into the pack as it is now; both also work alone
+    signs.put(name); overhead.put(name); barred.put(name); transit.bake(name)  # into the pack as it is now, the last one beside it; each also works alone
     say(p, f"{os.path.getsize(p) / 1e6:.1f} MB, header {len(z) / 1e6:.1f} MB")
 
 

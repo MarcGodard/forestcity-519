@@ -4,6 +4,17 @@
 //     How they drive is in 73a_drivers.inc, what is drawn in 73b_trafficdraw.inc.
 // ============================================================================
 
+// What a bus of a line does otherwise than the rest, see buses.h
+static int busWay(const Traffic::Agent &a, int slot);         // its path over the junction behind plan[slot], -1 none from this lane
+static float busGoes(const Traffic::Agent &a, float post);    // km/h
+static bool busMind(int i, float dt);                         // lanes and stops. True: that is all for now
+static void busYard(int i, float dt);                         // drives where there are no lanes
+static float busHold(const Traffic::Agent &a);                // metres to where it leaves the street while somebody is in the way there, else 99
+static void busBack(Traffic::Agent &a);                       // it is on a lane again after a knock
+static int busForce(const Traffic::Agent &a);                 // it has stood so long that it goes on at a walk whatever: 1 people make way, 2 it squeezes past others by a hand's breadth and through other buses, 3 through whoever stands there
+static bool busPast(const Traffic::Agent &a, int who);        // and this one does not count
+static void busStep(float dt);
+static void busFill();                                        // those that are about at this hour, after the player has been moved
 // ---- the road, prepared ------------------------------------------------------
 inline void Traffic::eval(int id, float s, vec3 &p, vec3 &d) const {
   const Lane &l = gMap.lane[id];
@@ -114,6 +125,7 @@ inline void Traffic::survey() {
     if (const Lane &l = gMap.lane[i]; !l.link) {
       if (gTown.on && l.road >= 0 && l.road < (int)gTown.road.size()) geo[i].halt = gTown.road[l.road].halt(l.n1 == gTown.road[l.road].n1);
       for (int k : l.next) geo[k].from = i;
+      for (int k : l.bus) geo[k].from = i;
     }
   if (gTown.on) limits();
   for (int i = 0; i < n; i++) {
@@ -171,7 +183,7 @@ inline void Traffic::survey() {
                                                   // that lead into fewer lanes than they have, or nowhere, get fewer cars
       auto poor = [&](int k) {
         const Lane &q = gMap.lane[k], &o = gMap.lane[q.next[0]];
-        return geo[q.next[0]].shut || (q.turn != 0 && o.len < 16);
+        return geo[q.next[0]].shut || (q.turn != 0 && o.len < 16 && !(gTown.on && q.turn == -1 && inBox(o) && std::any_of(o.next.begin(), o.next.end(), [](int e) { return gMap.lane[e].turn == 0; })));  // where two divided roads cross everybody turns left by way of such a one. Left and left again is no way: that would be back where he came from
       };
       bool any = false;
       for (int k : l.next) any |= !poor(k);
@@ -193,6 +205,16 @@ inline void Traffic::survey() {
             }
       geo[i].ease = back ? .25f : std::min(1.f, (float)out.size() / std::max(1, same));
     }
+  if (gTown.on)
+    for (int pass = 0; pass < 3; pass++)
+      for (int i = 0; i < n; i++)
+        if (const Lane &l = gMap.lane[i]; !l.link && !l.next.empty()) {
+          geo[i].left = true;
+          for (int k : l.next) geo[i].left &= geo[k].shut || gMap.lane[k].turn == -1 || (gMap.lane[k].turn == 0 && geo[gMap.lane[k].next[0]].left);
+        }
+  if (gTown.on)  // two lanes side by side to turn left from need the crossing for themselves, with an arrow. There is none, so where two divided roads cross the outer one stays empty
+    for (int i = 0; i < n; i++)
+      if (const Lane &l = gMap.lane[i]; !l.link && !l.bay && l.left >= 0 && !gMap.lane[l.left].bay && geo[i].left && geo[l.left].left) geo[i].spare = !l.next.empty() && (inBox(l) || inBox(gMap.lane[gMap.lane[l.next[0]].next[0]]));
   if (gTown.on)
     for (int i = 0; i < n; i++)
       if (const Lane &l = gMap.lane[i]; !l.link && l.len < TIGHT && l.n0 >= 0 && l.n1 >= 0 && gMap.node[l.n0].rx > 1.5f && gMap.node[l.n1].rx > 1.5f && !inBox(l)) {  // with lights on both, room beyond is enough
@@ -240,28 +262,34 @@ inline void Traffic::survey() {
   for (int nd = 0; nd < (int)gMap.node.size(); nd++) {  // which paths across a junction come too close to each other, and where
     std::vector<int> ln;
     for (int a : gMap.node[nd].in)
-      for (int k : gMap.lane[a].next)
-        if (!geo[k].shut) ln.push_back(k);
-    std::vector<std::vector<vec3>> pt(ln.size());
+      {
+        for (int k : gMap.lane[a].next)
+          if (!geo[k].shut) ln.push_back(k);
+        for (int k : gMap.lane[a].bus) ln.push_back(k);
+      }
+    std::vector<std::vector<vec3>> pt(ln.size()), rear(ln.size());  // rear: where the back axle is then, which cuts the corner
     const float st = .7f;
-    for (size_t i = 0; i < ln.size(); i++)
+    for (size_t i = 0; i < ln.size(); i++) {
+      vec3 b;
       for (float s = 0; s <= gMap.lane[ln[i]].len; s += st) {
         vec3 p, d;
         eval(ln[i], s, p, d);
         pt[i].push_back(p);
+        b = s == 0 ? p - d * 2.9f : p + norm(b - p) * 2.9f;
+        rear[i].push_back(b);
       }
+    }
     for (size_t i = 0; i < ln.size(); i++)
       for (size_t j = 0; j < ln.size(); j++) {
         if (i == j || geo[ln[i]].from == geo[ln[j]].from) continue;
         Clash c{ln[j], INF, -INF, INF, -INF, false};
         for (size_t a = 0; a < pt[i].size(); a++)
           for (size_t b = 0; b < pt[j].size(); b++) {
-            vec3 q = pt[i][a] - pt[j][b];
-            if (q.x * q.x + q.z * q.z > 2.3f * 2.3f || fabsf(q.y) > 3) continue;
-            c.a0 = std::min(c.a0, a * st);
-            c.a1 = std::max(c.a1, a * st);
-            c.b0 = std::min(c.b0, b * st);
-            c.b1 = std::max(c.b1, b * st);
+            const auto near_ = [](vec3 q, float r) { return q.x * q.x + q.z * q.z < r * r && fabsf(q.y) < 3; };
+            const auto meet = [&](float u, float v) { c.a0 = std::min(c.a0, u), c.a1 = std::max(c.a1, u), c.b0 = std::min(c.b0, v), c.b1 = std::max(c.b1, v); };
+            if (near_(pt[i][a] - pt[j][b], 2.3f)) meet(a * st, b * st);
+            else if (gTown.on && near_(pt[i][a] - rear[j][b], 2.4f)) meet(a * st, std::max(0.f, b * st - 2.9f));
+            else if (gTown.on && near_(rear[i][a] - pt[j][b], 2.4f)) meet(std::max(0.f, a * st - 2.9f), b * st);
           }
         if (c.a0 < INF) {
           vec3 p, u, w;
@@ -288,21 +316,32 @@ inline void Traffic::survey() {
                     other;  // nor right out of the avenue at the rotary: those who cross there would hold up the lane for good
     }
   for (auto &c : clash) c.erase(std::remove_if(c.begin(), c.end(), [&](const Clash &q) { return geo[q.o].shut; }), c.end());
+  if (gTown.on)
+    for (int i = 0; i < n; i++)
+      if (gMap.lane[i].link && !gMap.node[gMap.lane[i].n0].signal)
+        for (const Clash &c : clash[i]) geo[i].minor |= geo[c.o].pr > geo[i].pr - .5f;
   for (auto &nd : gMap.node)
     for (int i : nd.in) {
       const Lane &l = gMap.lane[i];
       if (gTown.on && gMap.crossed(l.n1) >= 0) geo[i].early = 2;  // the crosswalk lies over the end of his lane
+      const bool wide = gTown.on && !inBox(l);
+      const auto clear = [&](int k, float back) {
+        for (float s = 0; s < gMap.lane[k].len; s += 1) {
+          vec3 p, d, q, e;
+          eval(k, s, p, d);
+          eval(i, l.len, q, e);
+          const float x = dot(p - q, e), z = fabsf(dot(p - q, vec3{-e.z, 0, e.x}));
+          if (x < (wide ? 1.2f : -1.f) && x > -back && z < (wide ? 2.45f : gTown.on ? 2.3f : 1.9f)) geo[i].early = std::max(geo[i].early, 1.2f - x);
+        }
+      };
       for (int j : nd.in)
-        if (j != i)
+        if (j != i) {
           for (int k : gMap.lane[j].next)
-            if (!geo[k].shut)
-              for (float s = 0; s < gMap.lane[k].len; s += 1) {
-                vec3 p, d, q, e;
-                eval(k, s, p, d);
-                eval(i, l.len, q, e);
-                const float x = dot(p - q, e), z = fabsf(dot(p - q, vec3{-e.z, 0, e.x}));
-                if (x < -1 && x > -9 && z < 1.9f) geo[i].early = std::max(geo[i].early, 1.2f - x);
-              }
+            if (!geo[k].shut) clear(k, 9);
+          if (wide && inBox(gMap.lane[j]))  // and who is on his way to it over the junction before, a few metres off
+            for (int k : geo[j].up)
+              if (!geo[k].shut && gMap.lane[geo[k].from].road != l.road) clear(k, 4);
+        }
     }
 }
 // What people in Ontario drive, in hundredths. Statistics Canada, light vehicles registered in 2024 (The Daily, 2025-10-17): multi-purpose vehicles 41.9,
@@ -745,7 +784,7 @@ static float homesFull(float h, int day) {  // share of the cars of a street tha
 inline bool Traffic::wanted(const Spot &k) const { return k.pit ? Kit::pitParty() : k.lot <= (k.home ? homesFull(gEnv.hour, gEnv.day) : lotsFull(gEnv.hour)) * 255; }
 // Cars per metre of lane at this hour. Midtown is slow all day and only thins out in the small hours; the theatres keep their streets busy until midnight.
 inline float Traffic::density(int id) const {
-  if (geo[id].shut) return 0;
+  if (geo[id].shut || geo[id].spare) return 0;
   const Lane &l = gMap.lane[id];
   const Road &q = gMap.road[l.road];
   vec3 m = l.p[l.p.size() / 2];
@@ -772,6 +811,8 @@ inline float Traffic::density(int id) const {
   if (!tr && q.kind == RK_STREET) k *= stHW(33) < q.hw ? .85f : ds == DS_HELLS || ds == DS_TURTLE ? .55f : .72f;
   if (q.kind == RK_BROADWAY) k *= 1.05f;
   if (l.spd > 16) k = std::min(k, 3.4f);
+  if (tr && tr->rank > 1) k = std::min(k, 36 / l.spd);  // the faster the further apart: about 1300 an hour and lane at the worst of the day, more than its lights let through
+  if (tr && geo[id].halt) k = std::min(k, tr->core() ? 1.4f : .8f);  // more than about 300 an hour do not get past a stop sign
   return k * day * .01f * geo[id].ease;
 }
 // Of the lane l: the road of the pack it runs along, or none.
@@ -802,7 +843,7 @@ inline int Traffic::kindFor(int id) {
     for (int k : own) w[k] *= .714f;
     if (work) w[VK_VAN] *= 2.4f;  // at work all day, the others stand
   }
-  if (l.right < 0 && (q.kind == RK_AVENUE || q.hw > 8) && !fast && ds != DS_JERSEY) w[VK_BUS] = gTown.on && h > 1 && h < 5.5f ? 0 : night ? 3 : 11;
+  if (l.right < 0 && (q.kind == RK_AVENUE || q.hw > 8) && !fast && ds != DS_JERSEY) w[VK_BUS] = transit.on || (gTown.on && h > 1 && h < 5.5f) ? 0 : night ? 3 : 11;  // with a timetable they come by that
   if (night) {
     w[VK_CAB] *= 1.4f;
     w[VK_BMX] = 0;
@@ -844,6 +885,7 @@ inline bool Traffic::seen(vec3 p, float reach) {
 inline float Traffic::goes(const Agent &a, int id) const {
   const Lane &l = gMap.lane[id];
   const Geo &g = geo[id];
+  if (a.bus >= 0 && g.post > 0) return busGoes(a, g.post) / 3.6f;
   if (a.zeal < 0 || g.post <= 0) return l.spd * a.pace;
   if (a.shy > 0) return std::max(g.post * .8f, g.post - a.shy) / 3.6f;
   // km/h over the limit, from the slowest of those who keep up to the fastest, by quarters
@@ -857,15 +899,15 @@ inline float Traffic::goes(const Agent &a, int id) const {
   return v / 3.6f;
 }
 // Puts a new driver on a lane. open: even where the player can see it, for filling the streets at the start.
-inline bool Traffic::put(int id, float s, bool open, int haul) {
+inline bool Traffic::put(int id, float s, bool open, int haul, int bus) {
   bool plough = false;  // one about, two while it snows, on roads worth it and high enough
-  if (!haul && Snow::lies() && gTown.on && gMap.lane[id].road >= 0 && gMap.lane[id].road < (int)gTown.road.size() && r.chance(.12f)) {
+  if (!haul && bus < 0 && Snow::lies() && gTown.on && gMap.lane[id].road >= 0 && gMap.lane[id].road < (int)gTown.road.size() && r.chance(.12f)) {
     const TownRoad &q = gTown.road[gMap.lane[id].road];
     int n = 0;
     for (auto &o : ag) n += o.on && ploughs(o.kind, o.col);
     plough = q.rank > 1 && !q.low && n < (gEnv.wet > .5f ? 2 : 1);
   }
-  const int kind = plough || haul ? VK_TRUCK : kindFor(id);
+  const int kind = bus >= 0 ? VK_BUS : plough || haul ? VK_TRUCK : kindFor(id);
   const VehSpec &sp = VEH[kind];
   const Lane &l = gMap.lane[id];
   const bool rig = kind == VK_SEMI;
@@ -919,6 +961,7 @@ inline bool Traffic::put(int id, float s, bool open, int haul) {
   a.at = tick;
   a.plan[0] = id;
   a.s = s;
+  a.bus = bus;
   extend(a, 0);
   a.rude = kind == VK_CAB ? r.r(.35f, 1) : kind == VK_LIMO || kind == VK_BUS ? r.r(0, .4f) : r.r(0, .8f);
   a.pace = r.r(.84f, 1.08f) + a.rude * .10f;
@@ -1035,9 +1078,9 @@ inline void Traffic::reset(vec3 c) {
   coverage(c);
   for (int pass = 0; pass < 3; pass++)
     for (auto &q : act) {
-      const float L = gMap.lane[q.lane].len, n = q.want * ease * L / 3;
+      const float n = q.want * ease * (q.b - q.a) / 3;
       int k = (int)n + (r.f() < n - (int)n);
-      while (k-- > 0) put(q.lane, r.r(4, L - 4), true);
+      while (k-- > 0) put(q.lane, r.r(q.a + 4, q.b - 4), true);
     }
   const float dt = .1f;
   for (int k = 170; k-- > 0;) {
@@ -1056,6 +1099,7 @@ inline void Traffic::reset(vec3 c) {
     a.at = tick;
     a.wait = std::min(a.wait, 3.f);
   }
+  if (transit.on) sort(), busFill();
 }
 // The lanes in reach and how many cars each should carry. The road the player is on, and what he can look along, gets its full share.
 inline void Traffic::coverage(vec3 c) {
@@ -1075,8 +1119,14 @@ inline void Traffic::coverage(vec3 c) {
     const bool sight = fabsf(cross(norm(flat(b - a)), flat(c - a)).y) < 24 || d < 100;
     float w = density(id) * (sight ? 1.f : .5f);
     if (geo[id].out < INF) w *= smooth(60, 480, geo[id].out - l.len * .5f);
-    act.push_back({id, w});
-    sum += w * l.len;
+    Act q{id, w, 0, l.len};
+    if (gTown.on && l.len > 150) {
+      const auto in = [&](float s) { return len(flat(gMap.at(id, s) - c)) < SIGHT + 20; };
+      while (q.a < l.len - 30 && !in(q.a)) q.a += 10;
+      while (q.b > q.a + 20 && !in(q.b)) q.b -= 10;
+    }
+    act.push_back(q);
+    sum += w * (q.b - q.a);
   }
   const float most = AG * .9f;
   if (sum > most)
@@ -1086,21 +1136,36 @@ inline void Traffic::refill(vec3 c) {
   // jam: share of drivers who have been standing for long without a red light. The more it is, the fewer come and the sooner those out of sight leave, so that
   // a full junction clears again. Every lane has its own share, but lanes that a green light has just emptied would draw in more and more cars, so there is a
   // limit for all of them together too. A chase empties the streets: people hear it coming
+  if (gTown.on && tick % 60 == 0) {  // over all of them, or it would take minutes to notice that the queue is gone
+    int on = 0, held = 0;
+    for (auto &o : ag) on += o.on && o.st == T_DRIVE, held += o.on && o.st == T_DRIVE && o.wait > 12;
+    jam += ((float)held / std::max(on, 20) - jam) * .1f;
+  }
   if (tick % 60 == 0) leaving = (int)std::count_if(ag.begin(), ag.end(), [](const Agent &o) { return o.on && o.halt == H_LEAVE; });
   coverage(c);
   if (act.empty()) return;
   const float few = ease * (1 - .6f * sat(jam * 8 - .1f)) * (hero.heat > 2 ? .38f : hero.heat > 1 ? .55f : 1.f), soon = 1 + 2.5f * sat(jam * 8 - .1f);
   float all = 0;
-  for (auto &q : act) all += q.want * gMap.lane[q.lane].len;
+  for (auto &q : act) all += q.want * (q.b - q.a);
   all = (all * 1.2f + (gTown.on ? 8 : 60)) * few;
   for (int k = 0; k < 4 && ord.size() < all; k++) {
     const Act &q = act[r.i((int)act.size())];
-    const float L = gMap.lane[q.lane].len, n = (float)(hi[q.lane] - lo[q.lane]);
+    const float L = q.b - q.a, n = (float)(hi[q.lane] - lo[q.lane]);
     if (n + r.f() > q.want * L * few) continue;
     float held = 0;
     for (int e = lo[q.lane]; e < hi[q.lane]; e++) held += ag[ord[e]].wait;
     if (held > 5 * n && n > 1) continue;
-    const float s = r.r(4, L - 4);
+    float s = q.a + r.r(4, L - 4);
+    if (gTown.on && L > 150)  // a highway lies open as far as one sees: they come from where that ends, or hardly any would ever get there
+      for (int e = 0; e < 12; e++) {
+        const float x = q.a + r.r(4, L - 4);
+        vec3 d;
+        const vec3 p = flat(gMap.at(q.lane, x, &d) - c);
+        if (const float D = len(p); D > SIGHT && D < GONE && dot(p, d) < 0) {
+          s = x;
+          break;
+        }
+      }
     if (const float left = geo[q.lane].out - s; (left < 480 && r.f() > smooth(60, 480, left)) || (left < 1200 && leaving > 3)) continue;  // enough of them stand there already
     if (put(q.lane, s, false)) {
       sort();
@@ -1114,9 +1179,10 @@ inline void Traffic::refill(vec3 c) {
   if (!clean) return;
   if (learns(a.kind, a.col) && gEnv.lamps() && d > 60 && !seen(a.p)) return drop(a);
   if (const float left = geo[a.plan[0]].out - a.s; left < (leaving > 3 ? 1200 : 480) && (leaving > 3 || a.halt == H_LEAVE || r.f() > smooth(60, 480, left)) && !seen(a.p, SIGHT)) return drop(a);
+  if (a.bus >= 0) return;  // buses.h sees to it
   if (rounds.keeps(a) && d < GONE) return;  // it and its crew go together, and out of sight for good
   const float w = a.wait * soon;
-  jam += ((a.wait > 12) - jam) * .0015f;
+  if (!gTown.on) jam += ((a.wait > 12) - jam) * .0015f;
   if (d > GONE || (d > (hero.heat > 1 ? 60 : 110) && ord.size() > all * 1.06f && !seen(a.p)) || (d > 120 && w > 10 && !seen(a.p)) ||
       (d > 60 && a.slow > 48 && !seen(a.p)) || (d > 90 && w > 22 && !seen(a.p)) || (d > 45 && w > 45 && !seen(a.p)) ||
       (d > 170 && gMap.lane[a.plan[0]].link == false && hi[a.plan[0]] - lo[a.plan[0]] > 3 + 26 * gMap.lane[a.plan[0]].len * .01f && !seen(a.p)))
@@ -1174,7 +1240,7 @@ inline void Traffic::obstacles() {
     }
   ob.clear();
   for (int i = 0; i < AG; i++)
-    if (const Agent &a = ag[i]; a.on && a.st == T_DRIVE) {
+    if (const Agent &a = ag[i]; a.on && (a.st == T_DRIVE || a.st == T_YARD)) {
       const VehSpec &s = VEH[a.kind];
       ob.push_back({a.p, a.dir, a.dir * a.v, s.half.x, s.half.z, i, -1});
       if (a.rig) {
@@ -1195,7 +1261,7 @@ inline void Traffic::obstacles() {
     }
   }
   if (dot(onCross, onCross) > 0) ob.push_back({onCross, {1, 0, 0}, {0, 0, 0}, .5f, .5f, 3000, -1});
-  if (!hero.riding() && hero.mode != PM_SWIM) ob.push_back({hero.p, yawDir(hero.yaw), hero.v, .32f, .32f, 3000, -1});
+  if (!hero.riding() && hero.mode != PM_SWIM && hero.mode != PM_RIDE) ob.push_back({hero.p, yawDir(hero.yaw), hero.v, .32f, .32f, 3000, -1});
   std::fill(cell.begin(), cell.end(), -1);
   for (int i = 0; i < (int)ob.size(); i++) {
     int k = ((int)floorf(ob[i].p.x / 20) & 31) * 32 + ((int)floorf(ob[i].p.z / 20) & 31);
@@ -1233,17 +1299,23 @@ inline void Traffic::step(float dt, vec3 c) {
       if (!t.on || t.gen != a.tgen || !cars.mate(v)) loosen(a), v.mode = VM_SIM;  // torn off
       else if (t.mode != VM_RAIL && v.mode == VM_RAIL) v.mode = VM_SIM, v.lane = -1, v.in = VehCtl(), v.in.brk = 1;
     }
-    if (a.st == T_DRIVE && v.mode != VM_RAIL) {
+    if ((a.st == T_DRIVE || a.st == T_YARD) && v.mode != VM_RAIL) {
       a.st = T_HIT;
       a.tm = 0;
       a.wait = 0;
     }
   }
+  if (transit.on) busStep(dt);
   sort();
   obstacles();
   for (int i = 0; i < AG; i++) {
     Agent &a = ag[i];
     if (!a.on) continue;
+    if (a.st == T_YARD) {
+      if (a.car >= 0 || !((tick + i) & 3)) busYard(i, a.car >= 0 ? dt : (tick - a.at) * dt), a.at = tick;
+      if (a.on && a.car >= 0) sync(i, dt);
+      continue;
+    }
     if (a.st != T_DRIVE) {
       crashed(i, dt);
       continue;
@@ -1281,7 +1353,7 @@ inline void Traffic::promote(vec3 c) {
     Agent &a = ag[i];
     if (!a.on) continue;
     float d = len(a.p - q);
-    if (a.car >= 0) d = a.st != T_DRIVE || cars.v[a.car].health < .97f || cars.v[a.car].dent >= 0 ? d * .4f : d * .85f;
+    if (a.car >= 0) d = (a.st != T_DRIVE && a.st != T_YARD) || cars.v[a.car].health < .97f || cars.v[a.car].dent >= 0 ? d * .4f : d * .85f;
     if (d < 150)
       o.push_back({d, i});
     else if (a.car >= 0)
@@ -1297,7 +1369,7 @@ inline void Traffic::promote(vec3 c) {
     }
     if (a.car < 0) continue;
     Vehicle &v = cars.v[a.car];
-    if (a.st != T_DRIVE || v.health < .97f || v.dent >= 0 || v.broken || v.driver < 0) {
+    if ((a.st != T_DRIVE && a.st != T_YARD) || v.health < .97f || v.dent >= 0 || v.broken || v.driver < 0) {
       if (e.first > 90 && !seen(a.p))
         drop(a);
       else
@@ -1325,7 +1397,7 @@ inline void Traffic::promote(vec3 c) {
     int free_ = 0;
     for (auto &v : cars.v) free_ += !v.on;
     if (free_ <= KEEP + a.rig) break;
-    if (a.at != tick) {
+    if (a.at != tick && a.st == T_DRIVE) {
       move(e.second, (tick - a.at) * DT);
       a.at = tick;
     }
@@ -1554,7 +1626,7 @@ inline int Traffic::pick(const Agent &a, int id) {  // the way across the next j
     if (a.kind == VK_SEMI) q *= (k.turn != 0 ? .02f : 1) * (l.road >= 0 && l.road < (int)gTown.road.size() && !hauled(gTown.road[l.road]) ? .002f : 1);
     if (gMap.road[l.road].kind == RK_STREET && k.turn != 0 && a.kind == VK_BUS) q *= .1f;
     q *= .25f + std::min(1.f, density(out) * 22);
-    if (l.bay) q *= .42f;  // it only leads to the left
+    if (l.bay || geo[out].left) q *= geo[out].spare ? .01f : .42f;  // it only leads to the left
     const float full = (hi[out] - lo[out]) * 8.f / l.len;
     q *= full > .8f ? .06f : full > .55f ? .45f : 1;
     if (gTown.on && (a.kind == VK_TRUCK || a.kind == VK_SEMI || a.kind == VK_BUS) && l.road >= 0 && l.road < (int)gTown.road.size() && gTown.road[l.road].low) q *= 1e-4f;  // they know the sign. The player need not
@@ -1576,7 +1648,7 @@ inline int Traffic::pick(const Agent &a, int id) {  // the way across the next j
 }
 inline void Traffic::extend(Agent &a, int from) {
   for (int k = from + 1; k < (gTown.on ? WAY : 4); k++)
-    a.plan[k] = a.plan[k - 1] < 0 ? -1 : gMap.lane[a.plan[k - 1]].link ? gMap.lane[a.plan[k - 1]].next[0] : pick(a, a.plan[k - 1]);
+    a.plan[k] = a.plan[k - 1] < 0 ? -1 : gMap.lane[a.plan[k - 1]].link ? gMap.lane[a.plan[k - 1]].next[0] : a.bus >= 0 ? busWay(a, k - 1) : pick(a, a.plan[k - 1]);
 }
 
 // Whatever lies near the next `reach` metres of the way.
@@ -1603,9 +1675,10 @@ static inline float swing(const Traffic::Agent &a) {
 // How far the way is clear if the driver moves over to `lat`, measured from the front bumper.
 inline Traffic::Hit Traffic::probe(const Agent &a, float lat, float margin) {
   const VehSpec &sp = VEH[a.kind];
-  const float nose = sp.half.x - sp.axF, hw = sp.half.z, lag = (sp.axF - sp.axR) * .8f, turn = fabsf(lat - a.lat) < .05f ? 99.f : slope(a) / fabsf(lat - a.lat),
+  const float nose = sp.half.x - sp.axF, hw = sp.half.z - (a.bus >= 0 && busForce(a) > 1 ? .7f : 0), lag = (sp.axF - sp.axR) * .8f, turn = fabsf(lat - a.lat) < .05f ? 99.f : slope(a) / fabsf(lat - a.lat),
               rate = (sp.cls == VC_CAR ? 2.f : 3.f) / std::max(a.v, .5f);
   Hit h;
+  const bool force = a.bus >= 0 && busForce(a);
   auto side = [&](float x) {
     return a.lat + (lat - a.lat) * std::max(0.f, std::min(1 - expf(-rate * (x - a.v * .18f)), (x - .3f) * turn));
   };  // side: where move() will have brought the car after x metres
@@ -1613,6 +1686,7 @@ inline Traffic::Hit Traffic::probe(const Agent &a, float lat, float margin) {
     const Ob &o = ob[i];
     if (o.who < 1000 && dot(o.p - a.p, a.dir) < 0) continue;  // of two side by side the one behind waits, not both
     const bool walks = o.who >= 2000;
+    if (force && busPast(a, o.who)) continue;
     const int n = walks ? 2 : std::max(1, std::min(5, (int)(o.hx / o.hz + .6f)));
     const float big = o.hx + hw + fabsf(lat) + 3.5f;
     bool close = false;
@@ -1712,14 +1786,17 @@ static inline float follow(float gap, float vl, float v, float A, float T, float
   const float s = s0 + std::max(0.f, v * T + v * (v - vl) / (2 * sqrtf(A * 2.6f * gFoot)));
   return std::max(-8.f, A * (1 - (s / gap) * (s / gap)));
 }
+// A little more than it takes to stand after d metres: nobody brakes harder than that for what stands still.
+static inline float enough(float d, float v) { return -.8f - .65f * v * v / std::max(.2f, d); }
 // Behind something that drives. In a city pack nobody stands on the brakes because a car that is hardly slower has moved in close ahead: as hard as it takes, and he drops back.
 static inline float trail(float gap, float vl, float v, float A, float T, float s0) {
   const float w = follow(gap, vl, v, A, T, s0), dv = std::max(0.f, v - vl);
+  if (gTown.on && vl < 1 && gap > 1) return std::max(w, enough(gap - .8f, v));
   return !gTown.on || vl < 1 || gap < 1 ? w : std::max(w, -2 - .8f * dv * dv / std::max(.5f, gap - std::min(s0, 1.5f)));
 }
 static inline float eta(float d, float v, float A) { return (sqrtf(v * v + 2 * A * std::max(0.f, d)) - v) / A; }  // seconds for d metres, speeding up
 static inline float halt(float d, float v) {
-  return d < .12f ? (v > .05f ? -5.f : 0) : v * v / (2 * d) < 1.1f * gFoot && d > v * 1.1f + 1 ? 99.f : std::max(-8.f, follow(d + 1, 0, v, 2 * gFoot, .55f, 1));
+  return d < .12f ? (v > .05f ? -5.f : 0) : v * v / (2 * d) < 1.1f * gFoot && d > v * 1.1f + 1 ? 99.f : std::max({-8.f, follow(d + 1, 0, v, 2 * gFoot, .55f, 1), gTown.on ? enough(d, v) : -8.f});
 }  // to come to rest d ahead
 
 // Does somebody come to the path across a junction in less than `me` seconds who is not on the lane before it yet? more: metres from the start of that lane.
@@ -1749,7 +1826,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
   const int now_ = a.plan[0];
   const Lane &l = gMap.lane[now_];
   const VehSpec &sp = VEH[a.kind];
-  const float nose = sp.half.x - sp.axF, body = sp.half.x * 2, v = a.v, end = l.len - a.s;
+  const float nose = sp.half.x - sp.axF, body = nose + rearOf(a), v = a.v, end = l.len - a.s;
   const int lk = l.link ? now_ : a.plan[1];
   if (l.link) a.halted = -1;
   if (lk < 0) {
@@ -1766,8 +1843,12 @@ inline float Traffic::junction(Agent &a, float &hold) {
   float best = 99;
   const bool out = a.panic > 0 || a.lights & VL_SIREN || a.clear > 0;
   const Junction &j = gMap.node[q.n0];
-  const Signal sg = gMap.light(q.n0, q.phase, clock_);
-  const float hard = v * v / (2 * std::max(line, .1f));
+  Signal sg = gMap.light(q.n0, q.phase, clock_);
+  if (gTown.on && before && sg == SG_GREEN && v < .3f && !out) {  // it takes the first one a moment to see that it is green, and now and then somebody dreams
+    const uint32_t h = a.gen * 2654435761u >> 16;
+    if (gMap.light(q.n0, q.phase, clock_ - (h % 40 ? .7f + (h >> 6) % 100 * .013f : 3.5f)) == SG_RED) sg = SG_RED;
+  }
+  const float hard = v * v / (2 * std::max(line, .1f)), firm = gTown.on ? 4.5f : 6;  // whom he sees too late to stop for like that he meets farther in, or lets him brake
   auto stop = [&](bool light, char why = 'l', int whom = -1) {
     a.why = why;
     a.whom = whom;
@@ -1816,11 +1897,17 @@ inline float Traffic::junction(Agent &a, float &hold) {
       for (int k : geo[ex].feed)
         for (int i = lo[k]; i < hi[k]; i++)
           if (ag[ord[i]].v < 1 && ag[ord[i]].wait > 1) full = true, who = ord[i];
-      if (full && hard < 6) {
+      if (full && hard < firm) {
         stop(false, 'x', who);
         return best;
       }
     }
+    if (gTown.on && geo[now_].left && inBox(gMap.lane[ex]) && a.squeeze <= 0 && hard < firm)  // one at a time waits in the middle to turn left: the second would stand across the way of those who turn left from the other side
+      for (int k : {lk, ex})
+        if (lo[k] < hi[k]) {
+          stop(false, 'x', ord[lo[k]]);
+          return best;
+        }
     // that is still inside a wide crossing: then behind all of it, and whoever is on the way there takes his share
     const int on = (inBox(gMap.lane[ex]) || through) && a.plan[2] == ex ? a.plan[3] : -1, last = on >= 0 ? gMap.lane[on].next[0] : ex;
     float room = on >= 0 ? gMap.lane[ex].len + gMap.lane[on].len : 0, vl = 0, need = body + 1.2f;
@@ -1836,10 +1923,23 @@ inline float Traffic::junction(Agent &a, float &hold) {
       for (int k : {ex, on})
         for (int i = lo[k]; i < hi[k]; i++) {
           const Agent &o = ag[ord[i]];
-          need += VEH[o.kind].half.x * 2 + 1.8f;
+          need += noseOf(o) + rearOf(o) + 1.8f;
           if (o.v < 1) room = 0, who = ord[i];
         }
-    if (on >= 0 && a.squeeze <= 0 && hard < 6)
+    if (on >= 0 && gTown.on)  // several lanes come out of it into this one: those in the lanes beside his own take their share as well
+      for (int e : gMap.node[gMap.lane[last].n0].in)
+        if (const Lane &o = gMap.lane[e]; e != ex && inBox(o))
+          for (int k : o.next)
+            if (gMap.lane[k].next[0] == last) {
+              const auto share = [&](int m) {
+                for (int i = lo[m]; i < hi[m]; i++) need += noseOf(ag[ord[i]]) + rearOf(ag[ord[i]]) + 1.8f;
+              };
+              share(k), share(e);
+              for (int b : gMap.node[o.n0].in)
+                for (int m : gMap.lane[b].next)
+                  if (gMap.lane[m].next[0] == e) share(m);
+            }
+    if (on >= 0 && a.squeeze <= 0 && hard < firm)
       if (const int o = blocker(a, 3); o >= 0) {  // somebody is stuck across his way through it
         stop(false, 'x', o);
         return best;
@@ -1849,10 +1949,10 @@ inline float Traffic::junction(Agent &a, float &hold) {
         for (int k : gMap.lane[e].next)
           if (gMap.lane[k].next[0] == ex)
             for (int i = lo[k]; i < hi[k]; i++) {
-              need += VEH[ag[ord[i]].kind].half.x * 2 + 1.8f;
+              need += noseOf(ag[ord[i]]) + rearOf(ag[ord[i]]) + 1.8f;
               if (ag[ord[i]].v < .3f) who = ord[i];
             }
-      if (room + vl * 2.2f < need && !(a.rude > .93f && room + body * .7f > need && a.wait < 9) && hard < 6) {
+      if (room + (gTown.on && vl < 3 ? 0 : vl * 2.2f) < need && !(a.rude > .93f && room + body * .7f > need && a.wait < 9) && hard < firm) {
         stop(false, 'x', who);
         return best;
       }
@@ -1868,6 +1968,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
   }
   const bool minor = !j.signal && !l.link;
   bool cross_ = false;
+  const int me_ = (int)(&a - &ag[0]);
   for (int part = 0; part < (through ? 2 : 1); part++)
   for (const Clash &c : clash[part ? a.plan[3] : lk]) {  // everybody whose path crosses this one
     const Lane &o = gMap.lane[c.o];
@@ -1907,9 +2008,9 @@ inline float Traffic::junction(Agent &a, float &hold) {
         for (int i = lo[k]; i < hi[k]; i++)
           if (const Agent &x = ag[ord[i]]; x.v > .5f && x.plan[2] == c.o && x.gen != a.gen && !(x.foe >= 0 && x.foe < 1000 && &ag[x.foe] == &a))
             wait_ |= eta(gMap.lane[k].len - x.s + gMap.lane[from].len + c.b0, x.v, 1.5f) < std::max(eta(past, v, 2), past / geo[lk_].vmin) + 1;
-    if (before && !wait_ && a.wait < 2.5f && hard < 2.4f && lo[from] < hi[from]) {
+    if (before && !wait_ && a.wait < (geo[from].halt && gTown.on ? 7 : 2.5f) && hard < 2.4f && lo[from] < hi[from]) {
       const Agent &x = ag[ord[hi[from] - 1]];
-      wait_ = x.wait > (geo[lk_].pr < 40 ? 5 : 30) && x.v < .5f && x.plan[1] == c.o && gMap.lane[from].len - x.s < 5;
+      wait_ = (geo[from].halt && gTown.on ? x.stood > 20 : x.wait > (geo[lk_].pr < 40 ? 5 : 30)) && x.v < .5f && x.plan[1] == c.o && gMap.lane[from].len - x.s < 5;
       if (wait_) whom = ord[hi[from] - 1];
     }  // lets somebody in who has waited long enough, longer beside a roundabout
     if (!wait_ && !(j_.signal && gMap.light(o.n0, o.phase, clock_) == SG_RED && !inBox(gMap.lane[from]))) {
@@ -1921,6 +2022,10 @@ inline float Traffic::junction(Agent &a, float &hold) {
         if (d > (gTown.on ? 130 : 60)) break;
         lets_ |= x.v < .5f;
         if (x.v < .5f && x.wait > 1.5f) break;
+        if (x.why == 'c' && x.whom == me_ && x.v < 6) {  // that one brakes to let him in
+          lets_ = true;
+          break;
+        }
         if (x.plan[1] != c.o) continue;
         const float his = geo[c.o].pr + std::min(x.wait, 7.f) * .5f + (geo[from].tight ? 20 : 0), brake = x.v * x.v / (2 * std::max(.5f, d - c.b0 - 1));
         if (brake < 3 && (his < mine - .2f || (his < mine + .2f && d > base_ - nose + c.a0))) continue;
@@ -1934,7 +2039,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
         yield_ = nearing(a, from, c.o, len_ + c.b0, me + std::max(-1.f, .9f - a.wait * .12f), mine, geo[c.o].pr, c.merge);
     }
     if (!wait_ && !yield_) continue;
-    if (before && hard < 6 && (wait_ || !j.signal || q.turn != -1)) {
+    if (before && hard < firm && (wait_ || !j.signal || q.turn != -1)) {
       stop(false, wait_ ? 'c' : 'y', whom);
       return best;
     }
@@ -1953,7 +2058,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
 // The rules above go by lanes, and lanes of different roads lie on top of each other where they meet at a flat angle. This one goes by the bodies: whoever has the other in front of him stops.
 inline int Traffic::bump(const Agent &a) const {
   const VehSpec &sp = VEH[a.kind];
-  const float t = .1f + a.v / 8, wb = sp.axF - sp.axR;
+  const float t = .1f + a.v / 8, wb = sp.axF - sp.axR, hz = sp.half.z - (a.bus >= 0 && busForce(a) > 1 ? .7f : 0);
   const vec3 now_ = norm(flat(a.dir));
   vec3 p[3], f[3], T = a.T;
   for (int k = 0; k < 3; k++) {  // on the way to a stop
@@ -1970,12 +2075,12 @@ inline int Traffic::bump(const Agent &a) const {
   for (int i : cand) {
     const Ob &o = ob[i];
     const vec3 w = o.p - a.p;
-    if (o.who >= 2000 || o.who == 1000 + a.car || fabsf(w.y) > 2.5f || dot(w, now_) < 0) continue;
-    const float was = std::max(.04f, deep(a.p, now_, sp.half.x, sp.half.z, o.p, o.f, o.hx, o.hz) + .01f);
+    if (o.who >= 2000 || o.who == 1000 + a.car || (a.bus >= 0 && busPast(a, o.who)) || fabsf(w.y) > 2.5f || dot(w, now_) < 0) continue;
+    const float was = std::max(.04f, deep(a.p, now_, sp.half.x, hz, o.p, o.f, o.hx, o.hz) + .01f);
     const float go = len(o.v);
     for (int k = 0; k < 3; k++) {  // he brakes as well: an oncoming car in a bend, or one that rolls up to its red light, does not come on for ever
       const float u = std::min(t * (k + 1) / 3, go / 8);
-      if (deep(p[k], f[k], sp.half.x, sp.half.z, o.p + o.v * (u - 4 * u * u / std::max(go, .01f)), o.f, o.hx, o.hz) > was) return o.who;
+      if (deep(p[k], f[k], sp.half.x, hz, o.p + o.v * (u - 4 * u * u / std::max(go, .01f)), o.f, o.hx, o.hz) > was) return o.who;
     }
   }
   return -1;
@@ -2047,6 +2152,7 @@ inline void Traffic::think(int i) {
   if (a.way > 0 && a.clear <= 0) top *= .30f;
   if (a.limp) top = std::min(top, 5.f);
   if (a.squeeze > 0) top = std::min(top, 2.f);
+  if (a.bus >= 0 && busForce(a)) top = std::min(top, busForce(a) > 1 ? 1.9f : 1.1f);
   if (ploughs(a.kind, a.col)) top = std::min(top, 8.5f);
   if (hauls(a.kind, a.col)) top = std::min(top, rounds.slow(a) ? 5.f : 12.f);
   if (gEnv.wet > .4f) top *= .88f;
@@ -2061,6 +2167,7 @@ inline void Traffic::think(int i) {
     else if (gMap.lane[a.plan[k]].spd < l.spd || q.calm)
       top = std::min(top, sqrtf(powf(goes(a, a.plan[k]), 2) + 2 * bend * std::max(0.f, at)));
     at += gMap.lane[a.plan[k]].len;
+    if (k + 1 < WAY && a.plan[k + 1] >= 0 && geo[a.plan[k + 1]].minor && at < sees) top = std::min(top, sqrtf(2 * bend * std::max(0.f, at - gMap.lane[a.plan[k]].len) + 5 * std::max(3.f, gMap.lane[a.plan[k]].len - 2)));  // nor may he come round the corner too fast to give way
     if (geo[a.plan[k]].halt && at < sees + 14) top = std::min(top, sqrtf(2 * bend * std::max(1.f, at - 2)));  // a stop sign at the end of a short piece: he must know of it before he is on it
   }
   float want = v <= top ? A * (1 - powf(v / std::max(.5f, top), 4)) : -std::min(3.f, (v - top) * 1.4f), head = a.panic > 0 ? .5f : a.head * (2 - foot);
@@ -2099,8 +2206,9 @@ inline void Traffic::think(int i) {
     if (const float d = q.s - a.s - nose; q.lane == a.plan[0] && q.who != i && v >= 6 && geo[ag[q.who].plan[0]].into == q.lane) {
       if (d > v * v / 3.4f && d < v * v / 3.4f + 14) want = std::min(want, -1.3f);  // that one's lane ends: a lighter foot, and he fits in
     } else if (q.lane == a.plan[0] && q.who != i && v < 6) {
-      if (d > -.3f && d < 16 && a.squeeze <= 0) {
-        const float w = follow(d + 1.2f, 0, v, A, .8f, 1.4f);
+      // change() asks for two metres behind him: who stands closer than that lets nobody in, so he goes on and the next one does
+      if (d > (gTown.on ? 2.2f : -.3f) && d < 16 && a.squeeze <= 0 && (!gTown.on || v * v < 5 * (d - 2))) {
+        const float w = follow(gTown.on ? d - 1 : d + 1.2f, 0, v, A, .8f, 1.4f);
         if (w < want) want = w, lets = q.who;
       }
     }  // somebody is stuck and wants in: let him
@@ -2131,17 +2239,17 @@ inline void Traffic::think(int i) {
                 right = l.right >= 0 ? 2.1f : std::max(0.f, curb - mid_ - sp.half.z),
                 left = l.left >= 0       ? 2.1f
                        : rd.back.empty() ? std::max(0.f, edge(1) + mid_ - sp.half.z)
-                                         : std::max(0.f, mid_ - sp.half.z - .2f);
+                                         : std::max(0.f, mid_ - sp.half.z + (tr && !two ? .35f : -.2f));  // on a narrow street a little over the middle: who comes the other way still has room
     const int first = h.who;
     float bestD = h.d + 5, bl = a.latT;
     const float wide = std::max(1.75f, sp.half.z + .9f);
-    for (float q : {.55f, -.55f, 1.05f, -1.05f, wide, -wide}) {
+    for (float q : {.55f, -.55f, 1.05f, -1.05f, 1.3f, -1.3f, wide, -wide}) {
       q += a.home;
-      if (q > right || -q > left || (!two && a.wait < 1.2f && v > 1 && fabsf(q - a.home) > 1.3f)) continue;
+      if (q > right || -q > left || (a.bus >= 0 && first < 1000 && ag[first].halt == H_NONE && fabsf(q - a.home) > .6f) || (!two && a.wait < 1.2f && v > 1 && fabsf(q - a.home) > 1.3f)) continue;
       Hit e = probe(a, q, a.wait > 8 ? .08f : .16f);
       if (e.d > bestD + fabsf(q - a.home) * 2) bestD = e.d, bl = q, h = e;
     }
-    if (!rd.back.empty() && l.left < 0 && !l.bay && a.wait > 6 && !l.link && end > 24 && l.phase >= 0 && (!gTown.on || (first >= 1000 || ag[first].halt != H_NONE) && !against(a))) {
+    if (a.bus < 0 && !rd.back.empty() && l.left < 0 && !l.bay && a.wait > 6 && !l.link && end > 24 && l.phase >= 0 && (!gTown.on || (first >= 1000 || ag[first].halt != H_NONE) && !against(a))) {
       const float q = -2 * mid_;
       Hit e = probe(a, q, .2f);
       if (e.d > bestD + 14) bestD = e.d, bl = q, h = e;
@@ -2159,7 +2267,7 @@ inline void Traffic::think(int i) {
   if (h.d < INF) {
     const bool person = h.who >= 2000;
     const float s0 = h.who >= 1000 ? fabsf(h.v) < .3f && !two ? a.age - a.lastBack < 15 ? swing(a) : 5.2f : person ? 1.5f : 1.f : a.s0 * .6f;
-    float f = (person ? follow : trail)(h.d, std::max(0.f, h.v), v, A, person ? .5f : head * .8f, s0);
+    float f = (person && !gTown.on ? follow : trail)(h.d, std::max(0.f, h.v), v, A, person ? .5f : head * .8f, s0);
     if (f < want) want = f;
     if (h.d < gap - .5f) {
       gap = h.d;
@@ -2189,6 +2297,8 @@ inline void Traffic::think(int i) {
     light = hold >= INF;
     want = std::min(want, jn);
   }
+  if (a.bus >= 0)
+    if (const float d = busHold(a); d < 90) want = std::min(want, halt(std::max(d, 0.f), v));
   if (g.into >= 0 && a.panic <= 0) {  // his lane ends: he waits until he is let in, see ponder()
     if (a.wait > 20) a.wait = std::max(a.wait, 30.f);
     const float d = g.ends + 5 - a.s - nose;
@@ -2200,7 +2310,7 @@ inline void Traffic::think(int i) {
     } else if (d <= -2 && !room)
       want = std::min(want, v > .5f ? -4.f : 0), a.why = 'e', a.whom = by;
   }
-  if (const float d = trains.halt(a.plan, WAY, a.s + nose, v, ahead, aheadV, sp.half.x * 2); d < 90) want = std::min(want, halt(d, v)), light = true;
+  if (const float d = trains.halt(a.plan, WAY, a.s + nose, v, ahead, aheadV, nose + rearOf(a)); d < 90) want = std::min(want, halt(d, v)), light = true;
   if (a.halt != H_NONE && a.haltLane == a.plan[0]) {
     const float d = a.haltS - a.s;
     if (d > -2) want = std::min(want, halt(std::max(d, 0.f), v));
@@ -2211,7 +2321,8 @@ inline void Traffic::think(int i) {
   if (gTown.on && fabsf(a.lat) < 2)  // somebody comes round a parked car on his side: he stops well before him, and leaves him the room to get back
     for (int q : cand) {
       const Ob &o = ob[q];
-      if (o.who >= 1000 || dot(o.f, a.dir) > -.7f || ag[o.who].lat > -2.2f || ag[o.who].plan[0] == a.plan[0] || gMap.lane[ag[o.who].plan[0]].left >= 0) continue;
+      if (o.who >= 1000 || dot(o.f, a.dir) > -.7f || ag[o.who].lat > -2.2f || ag[o.who].plan[0] == a.plan[0] || gMap.lane[ag[o.who].plan[0]].left >= 0 || (ag[o.who].whom == i && ag[o.who].v < .1f)) continue;  // but not for one who waits for him himself
+      if (a.bus >= 0 && ag[o.who].v < .1f && ag[o.who].wait > 8) continue;  // that one cannot get back any more: the two would wait for each other
       const vec3 w = o.p - a.p;
       const float x = dot(w, a.dir) - o.hx - sp.half.x;
       if (x > -1 && x < 60 && fabsf(dot(w, vec3{-a.dir.z, 0, a.dir.x})) < sp.half.z + o.hz + .4f) want = std::min(want, halt(std::max(0.f, x - 16), v));
@@ -2220,13 +2331,14 @@ inline void Traffic::think(int i) {
   // standing still: do not creep, and know why
   if (v < .02f && want < .25f) want = std::min(want, 0.f);
   if (v < .05f && gap < a.s0 + .8f && vl < .4f && fabsf(a.latT - a.lat) < .3f) want = std::min(want, 0.f);
-  if (light || (a.halt != H_NONE && a.haltLane == a.plan[0] && a.haltS - a.s < 1))
+  if (light || (a.halt != H_NONE && a.haltLane == a.plan[0] && a.haltS - a.s < 1 && !(a.bus >= 0 && a.slow > 12)))  // a bus that waits for its time is driven round, not waited for
     a.quiet = 1;
   else if (foe >= 0 && foe < 1000 && gap < 12)
     a.quiet = std::max(a.quiet, ag[foe].quiet - .01f);  // a little less from car to car, or two who wait for each other would think for good it is the light
   a.foe = gap < 14 ? foe : -1;
   if (const int o = bump(a); o >= 0) want = std::min(want, v > .1f ? -8.f : 0), a.foe = o, a.why = 'b', a.cd[0] = std::min(a.cd[0], 0.f);
   if (foot < 1 && gap > 1.5f) want = std::max(want, -8.5f * foot * foot);  // no more than the road gives
+  if (a.cede > 0) want = std::min(want, v > .1f ? -3.f : 0);
   a.want = want;
   gFoot = 1;
 }
@@ -2257,6 +2369,7 @@ inline void Traffic::move(int i, float dt) {
   a.clear = std::max(0.f, a.clear - dt);
   a.squeeze = std::max(0.f, a.squeeze - dt);
   a.give = std::max(0.f, a.give - dt);
+  a.stood = a.halted == a.plan[0] ? a.stood + dt : 0;
   a.honk -= dt;
   a.sigT = std::max(0.f, a.sigT - dt);
   a.mindT -= dt;
@@ -2265,6 +2378,10 @@ inline void Traffic::move(int i, float dt) {
   else if (a.v > 1.5f)
     a.wait = std::max(0.f, a.wait - dt * 6);
   a.knot = a.v > 2 ? 0 : a.squeeze > 0 ? a.knot : a.v < .3f && a.wait > 1 && knotted(i) ? a.knot + dt : std::min(a.knot, 0.f);
+  a.cede = std::max(0.f, a.cede - dt);
+  if (gTown.on && a.knot > 4 && a.squeeze <= 0 && a.foe >= 0 && a.foe < 1000 && ag[a.foe].foe == i &&
+      (l->link ? ag[a.foe].ticket < a.ticket : gMap.lane[ag[a.foe].plan[0]].link && l->len - a.s < 12 && dot(a.dir, ag[a.foe].dir) < .5f))  // two face to face: who came last goes back and lets the other one by, and who is still at the line does so for a truck that needs his room to turn
+    if (const float room = std::min(a.s + 1, space(a, i, -1) - .6f); room > 1) a.back_ = std::min(room, 7.f), a.lastBack = a.age, a.cede = a.back_ / 1.3f + 5, a.knot = -4;
   if (a.knot > 6 && a.squeeze <= 0) a.squeeze = 6, a.knot = -4;  // he takes his turn whatever the rules say, slowly, and only where there is room
   a.slow = a.v < 1.5f ? a.slow + dt : std::max(0.f, a.slow - dt * (a.v > 5 ? 9 : 2));
   if (a.rig) a.back_ = 0;  // it would fold up
@@ -2311,6 +2428,10 @@ inline void Traffic::move(int i, float dt) {
   while (a.s > l->len) {  // on to the next piece of road
     if (a.plan[1] < 0) {
       if (geo[a.plan[0]].out < INF && seen(a.p, SIGHT)) {
+        a.s = l->len, a.v = 0;
+        break;
+      }
+      if (a.bus >= 0) {  // it has to be in another lane first
         a.s = l->len, a.v = 0;
         break;
       }
@@ -2399,7 +2520,7 @@ inline void Traffic::sync(int i, float dt) {
   Vehicle &c = cars.v[a.car];
   const VehSpec &sp = VEH[a.kind];
   vec3 F = a.F, T = a.T;
-  if (!geo[a.plan[0]].level)
+  if (!geo[a.plan[0]].level || a.st == T_YARD)
     for (vec3 *q : {&F, &T}) {
       Ground g = W.ground(q->x, q->z, q->y + .5f);
       if (fabsf(g.y - q->y) < .4f) q->y = g.y;
@@ -2454,7 +2575,7 @@ inline void Traffic::blow(Agent &a, float loud) {
 }
 // Moves over to lane `to` when that is worth `gain` m/s2 and nobody is in the way.
 inline bool Traffic::change(int i, int to, float gain) {
-  if (geo[to].shut) return false;
+  if (geo[to].shut || geo[to].spare) return false;
   Agent &a = ag[i];
   const VehSpec &sp = VEH[a.kind];
   const Lane &l = gMap.lane[to];
@@ -2547,9 +2668,11 @@ inline void Traffic::ponder(int i, float dt) {
   const bool car = VEH[a.kind].cls == VC_CAR, real = clock_ >= gTime - .001f;
   const float end = l.len - a.s, near = len(a.p - hero.p);
   const bool walls = gTown.on && l.road >= 0 && l.road < (int)gTown.road.size() && gTown.road[l.road].dips;  // nobody gets out in an underpass
+  if (a.bus >= 0 && busMind(i, dt)) return;
   if (!l.link && a.halt == H_NONE && a.panic <= 0 && hauls(a.kind, a.col)) rounds.next(a);
   if (!l.link && a.halt == H_NONE && end > 26 && a.panic <= 0 && a.way <= 0) {  // reasons to stop at the kerb
-    if (a.kind == VK_BUS) {
+    if (a.kind == VK_BUS && transit.on) {
+    } else if (a.kind == VK_BUS) {
       const int on = a.plan[1] >= 0 && a.plan[2] >= 0 && gMap.node[l.n1].rx < 1 ? a.plan[2] : -1;  // the road runs on there in another piece, and the stop may lie just behind the joint
       for (int k = 0; k < (on >= 0 ? 2 : 1) && a.halt == H_NONE; k++) {
         const int id = k ? on : a.plan[0];
@@ -2594,13 +2717,13 @@ inline void Traffic::ponder(int i, float dt) {
     if (change(i, g.into, -99)) return;
     a.sig = g.into == l.right ? VL_RIGHT : VL_LEFT, a.sigT = 1;
     if (a.wait > 1 || g.ends - a.s < 25) a.askLane = g.into;
-  } else if (!l.link && !l.bay && a.mindT <= 0 && a.halt == H_NONE && end > 15 && a.s > 6 && a.way <= 0 && (l.left >= 0 || l.right >= 0) && fabsf(a.lat - a.latT) < .5f) {
+  } else if ((a.bus < 0 || a.wait > 8) && !l.link && !l.bay && a.mindT <= 0 && a.halt == H_NONE && end > 15 && a.s > 6 && a.way <= 0 && (l.left >= 0 || l.right >= 0) && fabsf(a.lat - a.latT) < .5f) {
     const bool stuck = a.foe >= 0 && (a.foe >= 1000 || ag[a.foe].halt != H_NONE);
     float g = stuck || a.wait > 4 ? .12f : a.kind == VK_BUS ? 3.f : lerp(1.5f, .5f, a.rude);
     int x = r.chance(.5f) ? l.left : l.right, y = x == l.left ? l.right : l.left;
     for (int *q : {&x, &y})
       if (*q >= 0 && geo[*q].ends - a.s < 90) *q = -1;  // not into one that ends
-    if (a.kind == VK_BUS && l.right >= 0) x = l.right, y = -1, g = -.6f;
+    if (a.kind == VK_BUS && l.right >= 0 && a.bus < 0) x = l.right, y = -1, g = -.6f;
     if (a.shy > 0 && l.right >= 0 && !gMap.lane[l.right].bay && !stuck && a.wait < 4) x = geo[l.right].ends - a.s < 90 ? -1 : l.right, y = -1, g = -.4f;  // the slow keep right
     if (!car && a.kind == VK_BMX) g = 9;
     if ((x < 0 || !change(i, x, g)) && (y < 0 || !change(i, y, g)) && a.wait > 3 && stuck && car && a.v < 1) {
@@ -2632,7 +2755,7 @@ inline void Traffic::ponder(int i, float dt) {
   // no way round from here: back up a little, and so does the queue behind if it has to
   a.push -= dt;
   const bool front = a.push > 0, ring = a.squeeze > 0 && a.foe >= 0 && a.foe < 1000;
-  if (a.v < .05f && (car || front) && a.back_ <= 0 && (!l.link || fabsf(a.lat) < 2.5f) &&
+  if (a.v < .05f && (car || front) && a.back_ <= 0 && a.bus < 0 && (!l.link || fabsf(a.lat) < 2.5f) &&
       ((a.wait > 3 && a.age - a.lastBack > 3 && std::min(a.cd[0], a.cd[2]) < swing(a) - 1 && a.foe >= 0 &&
         ((a.foe >= 1000 && !(a.foe >= 2000 && a.foe - 2000 < NPC_ALL && life.npc[a.foe - 2000].sp > .3f)) || (a.foe < 1000 && (ag[a.foe].halt == H_GOODS || ag[a.foe].halt == H_ROUND)) ||
          ring)) ||
@@ -2859,6 +2982,7 @@ inline bool Traffic::rejoin(Agent &a) {
   extend(a, 0);
   a.ticket = ++tickets;
   a.st = T_DRIVE;
+  if (a.bus >= 0) busBack(a), extend(a, 0);
   a.at = tick;
   if (a.rig = t; t) {
     a.U = t->at({VEH[VK_TRAILER].axR, 0, 0}), a.tcol = t->col, a.tail = t->id, slot[t->id] = a.tgen = t->gen;

@@ -55,9 +55,9 @@ the list when it is done. The photographs are for looking only and not in the re
    nothing between four states. Remedy: day of the year in the leaf shader, duller colours.
 8. **Asphalt**: brown clouds without stone, thick smooth cracks; fine contrast a third to
    two thirds of a photo's. `src/renderer.h:835`. Needs fine detail near the eye. Small.
-9. **People** (mostly done on branch `folk`, 2026-12-25): what is left is hands like
-   paddles, hair as one shell without loose edges, coat fronts that show jags at the neck,
-   no head scarves or turbans, one stride length for everybody.
+9. **People** (mostly done on branch `folk`, 2026-12-25): what is left is hair as one
+   shell with loose locks on it, front fringes alike on many women, collars and laps
+   modelled in few corners, skin a little orange in a low sun.
 10. **Leaves mirror the sky** and turn blue in the shade: id 12 passes `rough<.86`
     (`src/renderer.h:1047`). Tried `shine` 0: gone. Saves a little.
 
