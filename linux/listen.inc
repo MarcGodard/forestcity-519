@@ -157,19 +157,19 @@ struct Listen {
     if (tape.empty()) return;
     play(~0, saves.dir + "/" + name + ".wav", true);
     for (int k = 0; k < parts; k++) play(1 << k, saves.dir + "/" + name + fmt(".%d.wav", k + 1), false);
-    float cars = 0, folk = 0, hum = 0, seen = 0, room = 0, shut = 0, snow = 0, loud = 0;
+    float cars = 0, folk = 0, hum = 0, seen = 0, room = 0, shut = 0, snow = 0, loud = 0, top = 0, near_ = 0, open = 0;
     std::map<int, int> on;
     std::map<int, int> count;
     for (auto &f : tape) {
       for (int i = 1; i < Audio::RIDES; i++) cars += f.s.ride[i].gain > .002f && f.s.ride[i].speed > 1;
-      folk += f.s.crowd, hum += f.s.hum, seen += f.moving, room += f.s.room, shut += f.s.inside, snow += f.s.snow, loud += f.s.loudCar.gain > .001f, on[f.s.loudCar.st]++;
+      folk += f.s.crowd, hum += f.s.hum, seen += f.moving, room += f.s.room, shut += f.s.inside, snow += f.s.snow, loud += f.s.loudCar.gain > .001f, top = std::max(top, f.s.loudCar.gain), near_ += f.s.loudCar.gain > .3f, open += f.s.loudCar.open, on[f.s.loudCar.st]++;
       for (auto &e : f.ev) count[e.sfx]++;
     }
     fprintf(stderr, "listen %s: %.1f cars heard one by one, %.1f move within 140 m, bed %.1f dBA, crowd %.3f, room %.2f, inside %.2f, snow %.2f, sounds:", name.c_str(), cars / tape.size(), seen / tape.size(), hum / tape.size(), folk / tape.size(), room / tape.size(), shut / tape.size(), snow / tape.size());
     for (auto &c : count) fprintf(stderr, " %d x%d", c.first, c.second);
     fprintf(stderr, "\n");
     if (loud > 0) {
-      fprintf(stderr, "listen %s: somebody's radio %.0f%% of the time, stations", name.c_str(), loud * 100 / tape.size());
+      fprintf(stderr, "listen %s: somebody's radio %.0f%% of the time, gain at most %.2f, over .3 %.1f s, window %.2f, stations", name.c_str(), loud * 100 / tape.size(), top, near_ / 60, open / tape.size());
       for (auto &q : on) fprintf(stderr, " %d: %.1f s", q.first, q.second / 60.f);
       fprintf(stderr, "\n");
     }

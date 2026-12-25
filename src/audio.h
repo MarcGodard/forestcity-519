@@ -4576,7 +4576,7 @@ struct Mixer {
   uint32_t ew = 0;
   float eTap[6] = {9000, 9000, 9000, 9000, 9000, 9000}, eGain[6] = {}, eLp = 0;
 
-  enum Part { P_AIR = 1, P_CARS = 2, P_STEPS = 4, P_REST = 8 };  // the bed of the place, vehicles one by one, feet, everything else
+  enum Part { P_AIR = 1, P_CARS = 2, P_STEPS = 4, P_REST = 8, P_THEIRS = 16 };  // the bed of the place, vehicles one by one, feet, everything else
   int only = ~0;  // for tests: which of them are played
   // What the waves and motors make of themselves, mean amplitude as the ear weighs it, so that they can be asked for in dBA. Filled in as they are made.
   float loud[SX_N] = {}, motorLoud[VK_N][4][3] = {}, mowLoud = 0;
@@ -4841,7 +4841,8 @@ struct Mixer {
     part(P_REST, [&] { board(n, ease), places(n, ease); });
     chance(dt);
     part(P_CARS, [&] { vehicles(n); });
-    part(P_REST, [&] { machines(n), mineOn = false, tunes(n, ease), theirs(n); });
+    part(P_REST, [&] { machines(n), mineOn = false, tunes(n, ease); });
+    part(P_THEIRS, [&] { theirs(n); });
     shots(n);
 
     // the car around the listener keeps the world out
