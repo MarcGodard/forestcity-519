@@ -220,7 +220,7 @@ inline void Traffic::survey() {
         const int h = l.road * 2 + l.against, p = l.phase & 1;
         const Junction &o = gMap.node[l.n1];
         const auto &w = own.insert({{o.off, p}, {h, o.p}}).first->second;
-        if (w.first != h || len(w.second - o.p) > 45) continue;
+        if (o.calm || w.first != h || len(w.second - o.p) > 45) continue;
         for (auto &j : gMap.node)
           if (j.signal && !j.calm && j.off == o.off && len(j.p - o.p) < 45) j.arrow[p] = 9, j.heads[p] = norm(flat(l.p.back() - l.p[l.p.size() - 2]));  // all of a crossing has one clock
         for (int a = i; a >= 0; a = gMap.lane[a].left)
@@ -968,6 +968,14 @@ inline bool Traffic::put(int id, float s, bool open, int haul, int bus) {
     }
     if (b < 3 + o.v * 1.1f + std::max(0.f, o.v * o.v - go * go) / 5) return false;
   }
+  if (gTown.on)
+    for (int k : geo[id].up)  // nor right in front of somebody who comes along from the piece before
+      for (int e : {k, geo[k].from})
+        if (e >= 0 && hi[e] > lo[e]) {
+          const Agent &o = ag[ord[hi[e] - 1]];
+          const float b = s - back + gMap.lane[k].len + (e == k ? 0 : gMap.lane[e].len) - o.s - noseOf(o), dv = std::max(0.f, o.v - go);
+          if (b < 3 + o.v * 1.5f + dv * dv / 4) return false;
+        }
   Agent &a = ag[slot_];
   a = Agent();
   a.on = true;
@@ -1867,9 +1875,9 @@ inline float Traffic::junction(Agent &a, float &hold) {
   const bool through = gTown.on && before && a.plan[2] >= 0 && a.plan[3] >= 0 && geo[a.plan[2]].tight;
   const bool inside = l.link || geo[now_].tight;
   float best = 99;
-  const bool out = a.panic > 0 || a.lights & VL_SIREN || a.clear > 0;
   const Junction &j = gMap.node[q.n0];
   Signal sg = gMap.lamp(q, clock_);
+  const bool out = a.panic > 0 || a.lights & VL_SIREN || (a.clear > 0 && !(gTown.on && sg == SG_RED && !inBox(l)));  // he makes way for a siren, but not over a red light
   if (gTown.on && before && sg == SG_GREEN && v < .3f && !out) {  // it takes the first one a moment to see that it is green, and now and then somebody dreams
     const uint32_t h = a.gen * 2654435761u >> 16;
     if (gMap.lamp(q, clock_ - (h % 40 ? .7f + (h >> 6) % 100 * .013f : 3.5f)) == SG_RED) sg = SG_RED;
@@ -2034,7 +2042,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
         for (int i = lo[k]; i < hi[k]; i++)
           if (const Agent &x = ag[ord[i]]; x.v > .5f && x.plan[2] == c.o && x.gen != a.gen && !(x.foe >= 0 && x.foe < 1000 && &ag[x.foe] == &a))
             wait_ |= eta(gMap.lane[k].len - x.s + gMap.lane[from].len + c.b0, x.v, 1.5f) < std::max(eta(past, v, 2), past / geo[lk_].vmin) + 1;
-    if (before && !wait_ && a.wait < (geo[from].halt && gTown.on ? 7 : 2.5f) && hard < 2.4f && lo[from] < hi[from]) {
+    if (before && !wait_ && !(gTown.on && j_.signal) && a.wait < (geo[from].halt && gTown.on ? 7 : 2.5f) && hard < 2.4f && lo[from] < hi[from]) {
       const Agent &x = ag[ord[hi[from] - 1]];
       wait_ = (geo[from].halt && gTown.on ? x.stood > 20 : x.wait > (geo[lk_].pr < 40 ? 5 : 30)) && x.v < .5f && x.plan[1] == c.o && gMap.lane[from].len - x.s < 5;
       if (wait_) whom = ord[hi[from] - 1];
@@ -2057,7 +2065,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
         if (brake < 3 && (his < mine - .2f || (his < mine + .2f && d > base_ - nose + c.a0))) continue;
         const float t = eta(d, x.v, 1.5f);
         if (t < me + std::max(-1.f, .9f - a.wait * .12f) + (gTown.on && c.merge ? clampf((x.v - 11) * .2f, 0, 1.8f) : 0)) {  // in front of a fast one he needs time to get going
-          yield_ = true;
+          yield_ = true, whom = ord[i];
           break;
         }
       }
@@ -2269,6 +2277,7 @@ inline void Traffic::think(int i) {
                        : rd.back.empty() ? std::max(round, edge(1) + mid_ - sp.half.z)
                                          : std::max(round, mid_ - sp.half.z + (tr && !two ? .35f : -.2f));  // on a narrow street a little over the middle: who comes the other way still has room
     const int first = h.who;
+    const float first_ = h.d;  // he needs room to get back to his own side before the junction
     float bestD = h.d + 5, bl = a.latT;
     for (float q : {.55f, -.55f, 1.05f, -1.05f, 1.3f, -1.3f, wide, -wide}) {
       q += a.home;
@@ -2276,7 +2285,11 @@ inline void Traffic::think(int i) {
       Hit e = probe(a, q, a.wait > 8 ? .08f : .16f);
       if (e.d > bestD + fabsf(q - a.home) * 2) bestD = e.d, bl = q, h = e;
     }
-    if ((a.bus < 0 || first >= 1000) && !rd.back.empty() && l.left < 0 && !l.bay && a.wait > 6 && !l.link && end > (a.bus >= 0 ? 14 : 24) && l.phase >= 0 && (!gTown.on || (first >= 1000 || ag[first].halt != H_NONE) && !against(a))) {
+    bool full = false;  // a queue stands behind it: he would drive along that against those who come the other way, and never get back in
+    if (gTown.on && !l.link)
+      for (int k = lo[a.plan[0]]; k < hi[a.plan[0]]; k++)
+        if (const Agent &o = ag[ord[k]]; o.v < 2 && fabsf(o.lat) < 1.2f && o.s - a.s > nose + first_ + 1 && o.s - a.s < nose + first_ + 24) full |= ord[k] != first;
+    if (!full && (a.bus < 0 || first >= 1000) && !rd.back.empty() && l.left < 0 && !l.bay && a.wait > 6 && !l.link && end > (a.bus >= 0 ? 14 : gTown.on ? first_ + 32 : 24) && l.phase >= 0 && (!gTown.on || (first >= 1000 || ag[first].halt != H_NONE) && !against(a))) {
       const float q = -2 * mid_;
       Hit e = probe(a, q, .2f);
       if (e.d > bestD + 14) bestD = e.d, bl = q, h = e;
@@ -2337,7 +2350,7 @@ inline void Traffic::think(int i) {
     if (d > -2 && !go && (a.wait < 20 || !room)) {
       const float w = halt(std::max(d, 0.f), v);
       if (w < 90) want = std::min(want, w), a.why = 'e', a.whom = by, a.cd[1] = std::min(a.cd[1], std::max(d, 0.f));
-    } else if (d <= -2 && !room)
+    } else if (d <= -2 && !room && !(gTown.on && by < 1000 && dot(ag[by].F - a.F, a.dir) + noseOf(ag[by]) < nose))  // whose nose is ahead goes, or both stand there for good
       want = std::min(want, v > .5f ? -4.f : 0), a.why = 'e', a.whom = by;
   }
   if (const float d = trains.halt(a.plan, WAY, a.s + nose, v, ahead, aheadV, nose + rearOf(a)); d < 90) want = std::min(want, halt(d, v)), light = true;
@@ -2409,9 +2422,25 @@ inline void Traffic::move(int i, float dt) {
     a.wait = std::max(0.f, a.wait - dt * 6);
   a.knot = a.v > 2 ? 0 : a.squeeze > 0 ? a.knot : a.v < .3f && a.wait > 1 && knotted(i) ? a.knot + dt : std::min(a.knot, 0.f);
   a.cede = std::max(0.f, a.cede - dt);
-  if (gTown.on && a.knot > 4 && a.squeeze <= 0 && a.bus < 0 && !a.rig && a.foe >= 0 && a.foe < 1000 && ag[a.foe].foe == i && (gMap.lane[ag[a.foe].plan[0]].link || geo[ag[a.foe].plan[0]].tight) &&
-      (l->link || geo[a.plan[0]].tight ? ag[a.foe].ticket < a.ticket || ag[a.foe].bus >= 0 || ag[a.foe].rig : l->len - a.s < 12 && dot(a.dir, ag[a.foe].dir) < .5f))  // two face to face: who came last goes back and lets the other one by, and who is still at the line does so for a truck that needs his room to turn. A bus or a rig does not go back, so the other one does
-    if (const float room = std::min({a.s + 1, space(a, i, -1) - .6f, trains.behind(a.plan[0], a.s - rearOf(a)), trains.behind(a.back[0], a.back[0] < 0 ? 0 : gMap.lane[a.back[0]].len + a.s - rearOf(a))}); room > 1) a.back_ = std::min(room, 7.f), a.lastBack = a.age, a.cede = a.back_ / 1.3f + 5, a.knot = -4;
+  if (a.letsT > 0) {  // he does not come forward again before the other one is past him, or they stand nose to nose once more, and so on for good
+    const Agent &o = ag[a.lets];
+    const vec3 w = o.p - a.p;
+    a.letsT = o.on && o.gen == a.letsG && len(w) < 22 && dot(w, a.dir) > 0 ? a.letsT - dt : 0;
+    if (a.letsT > 0) a.cede = std::max(a.cede, .3f);
+  }
+  if (gTown.on && a.knot > 4 && a.squeeze <= 0 && a.bus < 0 && !a.rig) {  // two face to face: who came last goes back and lets the other one by, or he who has the room, and who is still at the line does so for a truck that needs his room to turn. A bus or a rig does not go back, so the other one does
+    int f = a.foe >= 0 && a.foe < 1000 && ag[a.foe].foe == i ? a.foe : -1;
+    for (int k = 0; k < (int)ag.size() && f < 0; k++)  // or somebody comes the other way whom he holds up while he stands behind another one, who cannot go back before he does
+      if (const Agent &o = ag[k]; o.on && o.foe == i && o.v < .3f && dot(a.dir, o.dir) < -.3f && len(o.p - a.p) < 20) f = k;
+    const auto back = [&](int k) {  // metres that one can go back
+      const Agent &o = ag[k];
+      return std::min({o.s + 1, space(o, k, -1) - .6f, trains.behind(o.plan[0], o.s - rearOf(o)), trains.behind(o.back[0], o.back[0] < 0 ? 0 : gMap.lane[o.back[0]].len + o.s - rearOf(o))});
+    };
+    if (f >= 0 && (gMap.lane[ag[f].plan[0]].link || geo[ag[f].plan[0]].tight) &&
+        (l->link || geo[a.plan[0]].tight ? ag[f].ticket < a.ticket || ag[f].bus >= 0 || ag[f].rig || back(f) <= 1 : l->len - a.s < 12 && dot(a.dir, ag[f].dir) < .5f))
+      if (const float room = back(i); room > 1)
+        a.back_ = std::min(room, 7.f), a.lastBack = a.age, a.cede = a.back_ / 1.3f + 5, a.knot = -4, a.lets = f, a.letsG = ag[f].gen, a.letsT = 25;
+  }
   if (a.knot > 6 && a.squeeze <= 0) a.squeeze = 6, a.knot = -4;  // he takes his turn whatever the rules say, slowly, and only where there is room
   a.slow = a.v < 1.5f ? a.slow + dt : std::max(0.f, a.slow - dt * (a.v > 5 ? 9 : 2));
   if (a.back_ > 0) {  // a few steps straight back, to get out from behind something
@@ -2940,8 +2969,9 @@ inline void Traffic::crashed(int i, float dt) {
     a.wait = 0;
     a.limp = c.health < .55f;
   }
-  if (rejoin(a, gTown.on && a.tm > 6 && c.blame != DR_PLAYER)) return;
+  if (rejoin(a) || (gTown.on && a.tm > 6 && c.blame != DR_PLAYER && rejoin(a, true))) return;
   if (a.tm > 13) {
+    gaveUp++;
     getOut(a, 0);
     return;
   }  // steer back by hand, forwards and backwards in turns
@@ -2975,26 +3005,27 @@ inline bool Traffic::rejoin(Agent &a, bool loose) {
   int l = gMap.nearest(F, &s, f, false, 4.4f);
   if (l < 0) l = gMap.nearest(F, &s, f, true, 4.4f);
   vec3 p, d;
-  int nd = l >= 0 && gMap.lane[l].link && geo[l].shut ? gMap.lane[l].n0 : -1;
-  if (loose) {
-    float best = 20;
-    for (size_t k = 0; k < gMap.node.size(); k++)
-      if (const float m = len(gMap.node[k].p - F); m < best) best = m, nd = (int)k;
-  }
-  if (l < 0 && nd < 0) return false;
-  if (nd >= 0) {
+  const bool shut_ = l >= 0 && gMap.lane[l].link && geo[l].shut;
+  if (loose || shut_) {
     float best = 4.4f;
+    const auto look = [&](int k) {
+      for (float x = .5f; x < gMap.lane[k].len; x += .5f) {
+        eval(k, x, p, d);
+        const float m = len(F - p) + (loose ? 3 * (1 - dot(d, f)) : 0);
+        if (m < best && dot(d, f) > (loose ? .3f : .62f)) best = m, l = k, s = x;
+      }
+    };
+    const int at = shut_ ? gMap.lane[l].n0 : -1;
     l = -1;
-    for (int e : gMap.node[nd].in)
-      for (int k : gMap.lane[e].next)
-        if (!geo[k].shut)
-          for (float x = .5f; x < gMap.lane[k].len; x += .5f) {
-            eval(k, x, p, d);
-            const float m = len(F - p) + (loose ? 3 * (1 - dot(d, f)) : 0);
-            if (m < best && dot(d, f) > (loose ? .3f : .62f)) best = m, l = k, s = x;
-          }
-    if (l < 0) return false;
+    for (size_t nd = 0; nd < gMap.node.size(); nd++)
+      if (loose ? len(gMap.node[nd].p - F) < 24 : (int)nd == at)
+        for (int e : gMap.node[nd].in) {
+          if (loose && !geo[e].shut) look(e);
+          for (int k : gMap.lane[e].next)
+            if (!geo[k].shut) look(k);
+        }
   }  // nobody drives there: the nearest way that is open
+  if (l < 0) return false;
   eval(l, s, p, d);
   s = clampf(s + dot(F - p, d), 0, gMap.lane[l].len);
   eval(l, s, p, d);
@@ -3198,7 +3229,7 @@ static const std::vector<VehS> &farTraffic(const Snap &s, const View &v) {
 }
 
 // ---- signals -----------------------------------------------------------------
-// Lamps in the housings of Kit::signalHeads, as instances of a few small meshes. They depend on the time alone, so a replay shows them as they were.
+// Lamps in the housings of Kit::signalHeads, as instances of a few small meshes. They depend on the time and gSignals alone; a clip brings the latter along, see ClipTape.
 struct SignalArt {
   enum { LAMP = 0, HAND = 3, MAN = 4, LEFT = 5, BOX = 6 };
   GpuMesh m[7];
