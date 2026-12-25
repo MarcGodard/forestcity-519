@@ -1792,11 +1792,12 @@ inline float Traffic::space(const Agent &a, int me, float way, int *who) const {
 }
 // How hard the driver who is being asked would brake and pull away, as a share of what he does on a dry road. Set by think(), 1 outside winter.
 static float gFoot = 1;
+static bool gBrisk = false;  // the lights are what he waits for, or drives over a crossing with some: a queue there closes up while it gets going. Without lights that only fills the crossing
 static inline float follow(float gap, float vl, float v, float A, float T, float s0) {  // the braking half of the intelligent driver model
   if (gap < .05f) return -8;
   const float s = s0 + std::max(0.f, v * T + v * (v - vl) / (2 * sqrtf(A * 2.6f * gFoot)));
   float z = (s / gap) * (s / gap);
-  if (gTown.on && z < 1 && vl > v - .3f) z *= lerp(1.f, z, sat((vl - v + .3f) / .6f));  // the one ahead gets away from him: he stays closer than the model has it, or a queue takes three seconds a car over the line instead of two
+  if (gBrisk && z < 1 && vl > v - .3f) z *= lerp(1.f, z, sat((vl - v + .3f) / .6f));  // the one ahead gets away from him: he stays closer than the model has it, or a queue takes three seconds a car over the line instead of two
   return std::max(-8.f, A * (1 - z));
 }
 // A little more than it takes to stand after d metres: nobody brakes harder than that for what stands still.
@@ -1941,15 +1942,11 @@ inline float Traffic::junction(Agent &a, float &hold) {
         }
     if (on >= 0 && gTown.on)  // several lanes come out of it into this one: those in the lanes beside his own take their share as well
       for (int e : gMap.node[gMap.lane[last].n0].in)
-        if (const Lane &o = gMap.lane[e]; e != ex && (inBox(o) || geo[e].tight))
+        if (const Lane &o = gMap.lane[e]; e != ex && inBox(o))
           for (int k : o.next)
             if (gMap.lane[k].next[0] == last) {
               const auto share = [&](int m) {
-                for (int i = lo[m]; i < hi[m]; i++) {
-                  const Agent &x = ag[ord[i]];
-                  need += noseOf(x) + rearOf(x) + 1.8f;
-                  if (x.v < .5f && x.wait > 2) room = 0, who = ord[i];  // he comes out first, or he stands across the others' way for good
-                }
+                for (int i = lo[m]; i < hi[m]; i++) need += noseOf(ag[ord[i]]) + rearOf(ag[ord[i]]) + 1.8f;
               };
               share(k), share(e);
               for (int b : gMap.node[o.n0].in)
@@ -2030,16 +2027,6 @@ inline float Traffic::junction(Agent &a, float &hold) {
       wait_ = (geo[from].halt && gTown.on ? x.stood > 20 : x.wait > (geo[lk_].pr < 40 ? 5 : 30)) && x.v < .5f && x.plan[1] == c.o && gMap.lane[from].len - x.s < 5;
       if (wait_) whom = ord[hi[from] - 1];
     }  // lets somebody in who has waited long enough, longer beside a roundabout
-    if (gTown.on && through && !wait_ && !out && !j_.signal && hard < 2.4f) {  // two junctions without lights as good as in one: who waits to come across needs it empty all the way, so now and then nobody goes in for ten seconds
-      const auto asks = [&](int f) {
-        if (lo[f] >= hi[f]) return;
-        const Agent &x = ag[ord[hi[f] - 1]];
-        if (x.v < .5f && x.wait > 15 && fmodf(x.wait, 25) > 15 && (x.plan[1] == c.o || x.plan[3] == c.o) && gMap.lane[f].len - x.s < 5 && x.why != 'x' && x.why != 'w') wait_ = true, whom = ord[hi[f] - 1];
-      };
-      asks(from);
-      if (geo[from].tight)
-        for (int k : geo[from].feed) asks(geo[k].from);
-    }
     if (!wait_ && !(j_.signal && gMap.lamp(o, clock_) == SG_RED && !inBox(gMap.lane[from]))) {
       bool lets_ = false;  // somebody stands there: nobody comes past him
       const float mine = geo[lk_].pr + std::min(a.wait, 7.f) * .5f + (geo[now_].tight ? 20 : 0), me = std::max(eta(past, v, 2), past / geo[lk_].vmin), len_ = gMap.lane[from].len;
@@ -2168,6 +2155,7 @@ inline void Traffic::think(int i) {
     }
   }
   gFoot = foot;
+  gBrisk = gTown.on && (l.link ? l.n0 : l.n1) >= 0 && gMap.node[l.link ? l.n0 : l.n1].signal;
   const float A = a.A * foot;
   // the speed this stretch allows
   float top = goes(a, a.plan[0]);
@@ -2370,7 +2358,7 @@ inline void Traffic::think(int i) {
   if (foot < 1 && gap > 1.5f) want = std::max(want, -8.5f * foot * foot);  // no more than the road gives
   if (a.cede > 0) want = std::min(want, v > .1f ? -3.f : 0);
   a.want = want;
-  gFoot = 1;
+  gFoot = 1, gBrisk = false;
 }
 
 // Does everybody he waits for wait for him in the end? Then nobody would ever go. One of such a ring at a time tries to get out.
