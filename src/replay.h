@@ -20,6 +20,7 @@ struct Recorder {
     uint32_t head;
     long dents;
     float rain, wet, fog;
+    double signals;  // gSignals: online it jumps with every pause
   };  // from: where in the ring this tick began. The rest is what a replay needs besides the Snap
   std::vector<uint8_t> ring;
   std::vector<uint32_t> tab;
@@ -75,7 +76,7 @@ struct Recorder {
       tick_.resize(CAP);
     }
     Tick &t = tick_[count % CAP];
-    t = {pos, 0, gDents.puts, gEnv.rain, gEnv.wet, gEnv.fog};
+    t = {pos, 0, gDents.puts, gEnv.rain, gEnv.wet, gEnv.fog, gSignals};
     const uint8_t *src = (const uint8_t *)&s;
     uint8_t *old = (uint8_t *)&held;
     t.head = store(src, HEAD, src + TAIL, sizeof(Snap) - TAIL);
