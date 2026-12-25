@@ -36,7 +36,7 @@ the list when it is done. The photographs are for looking only and not in the re
 8 asphalt near the eye, 10 leaves without a mirror, 11 haze, 12 clouds of each day,
 14 fronts nobody described, 17 hydro poles and wires,
 15 lawns, 16 farmland through the year, 18 night down town, 19 shadow under cars,
-26 sound of highways and of the night, 28 winter twigs. The numbers of the others stay.
+28 winter twigs. The numbers of the others stay.
 
 ## First ten
 
@@ -54,6 +54,9 @@ the list when it is done. The photographs are for looking only and not in the re
 21. Every signal has the same 44 s, people get 7 s for any width (`src/map.h:641`, `:656`).
 22. Nobody hesitates at green (`src/traffic.h:1628`); some cars roll in 3 to 4 s after red.
 25. On foot 4.0 m/s without SHIFT; people walk 1.1 to 1.4 (`src/player.h:701`). Owner decides.
+26. Sound: the distant hum now follows hour and highway (`place()` in `src/audio.h`), but single cars and
+   steps drown it: Wortley at 23:00 is .7 dB quieter than at 14:00 (real: 10), the shoulder of a highway
+   5 dB quieter than a street (real: louder).
 29. Hard braking for nothing, 12 to 18 times in 70 s; see the branch `jams` first.
 30. Two of five stops on a wet road took 47 and 52 m in place of 34. Cause unknown.
 
