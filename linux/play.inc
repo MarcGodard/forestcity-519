@@ -105,7 +105,7 @@
 //   gig=as,how  goes online as 1 driver, 2 courier and lets the next offer come at once; how 1: with an order of two, 2: with a rating of 3    gigtwin=1  a second order to the one on offer    gigto=m,k  his vehicle m metres before the stop of the job on its lane, k 1: on foot before its door
 //   gigrun=v,k  takes his vehicle to the stop of the job (of the phone, a cab or a bus) at v m/s; k 1: with the keys, as a person would (give a span)    giglog=s  what the job is doing, every s seconds (give a span)
 //   gigtry=n  n offers all over the city, by car: is there a way, can one stand there, is the door open to the street    gigrow=h  the hour's offers: 40 of them at h o'clock, by kind and pay
-//   bench  measures the span it is given: frame times as the window would have them, passes on the card, parts of the processor, hitches; see bench.inc and tools/tour.py
+//   bench, bench=hz  measures the span it is given, without or with an end to how many pictures a second; bench=hz,1 keeps the last picture beside the saves, bench=hz,0,1 lets sharpness and beat follow the card as the window does: frame times as the window would have them, passes on the card, parts of the processor, hitches; see bench.inc and tools/tour.py
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 #include "bench.inc"
 struct Take {
@@ -1532,6 +1532,8 @@ struct Take {
     bool paced = false, beat = false, test = false;
     for (auto &c : cue) test |= c.what == "bench";
     Bench bench;
+    for (auto &c : cue)
+      if (c.what == "bench") bench.beat = c.n[0], bench.own = c.n[2] > 0;
     if (test) bench.start(w, h);
     static Pacer pc;
     float sum[3] = {};
@@ -1545,6 +1547,11 @@ struct Take {
       const float t = test ? (float)bench.t : i / 60.f, dt = test ? bench.dt : 1 / 60.f;
       if (paced)
         if (const double w = began + t - now(); w > 0) usleep((useconds_t)(w * 1e6));
+      if (test) {
+        bool on = false;
+        for (auto &c : cue) on |= c.what == "bench" && t >= c.a && t < c.b;
+        bench.before(on);
+      }
       Input &in = game.in;
       bool want[K_COUNT] = {};
       in.still();
@@ -1588,7 +1595,7 @@ struct Take {
           Vehicle &v = cars.v[hero.veh];
           p.y = W.ground(p.x, p.z, v.p.y + 1).y;
           if (len(p - v.p) > 1.5f) v.p = p;
-          v.v = d * c.n[0] + flat(p - v.p) * 4.f + vec3{0, v.v.y, 0}, v.health = 1;
+          v.v = d * c.n[0] + flat(p - v.p) * 4.f, v.health = 1;  // no speed downwards: he is put on the ground, and it would add up
           v.q = qbasis(norm(d), {0, 1, 0}), v.w = {0, 0, 0};
           mcam.yaw = atan2f(d.z, d.x);
         } else if (c.what == "bench") {  // see below
@@ -2691,11 +2698,6 @@ struct Take {
       else
         began = now() - i / 60.;
       const double t0 = now();
-      if (test) {
-        bool on = false;
-        for (auto &c : cue) on |= c.what == "bench" && t >= c.a && t < c.b;
-        bench.before(on);
-      }
       View v = game.advance(dt, !test);
       if (strolls && !gShown.empty()) {
         vec3 mid{};
@@ -2787,7 +2789,11 @@ struct Take {
       } else if (mp4 && o)
         fwrite(px.data(), 1, px.size(), o);
     }
-    if (test) bench.stop(name, w, h);
+    if (test) {
+      bench.stop(name, w, h);
+      for (auto &c : cue)
+        if (c.what == "bench" && c.n[1] > 0 && getenv("GRIDLOCK_SAVES")) save((std::string(getenv("GRIDLOCK_SAVES")) + "/" + name + ".ppm").c_str(), w, h);
+    }
     if (mp4 && o) pclose(o);
     if (!took.empty()) {
       if (beat) fprintf(stderr, "smooth: every beat %.0f%% of the time, sharpness %.2f, now %.2f, card %.1f ms, lite %d\n", sum[1] * 100 / took.size(), sum[0] / took.size(), R.scale, sum[2] / took.size(), R.lite);

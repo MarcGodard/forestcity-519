@@ -2772,6 +2772,7 @@ struct Renderer {
   }
   void resize(int w, int h) {
     if (w == W && h == H) return;
+    LAP("Renderer::resize (every target anew)");
     W = w;
     H = h;
     if (msFb) {

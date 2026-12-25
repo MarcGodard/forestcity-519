@@ -5,6 +5,8 @@
   tools/tour.py pictures [name ...]   one picture of each place, into build/tour/<label>/
   tools/tour.py parts [name ...]      each place again and again, every time with one part left out
   tools/tour.py half [name ...]       as times, with a quarter of the points
+  tools/tour.py wide [name ...]       as times, 5120 x 1440 on one wide screen; the game draws 4.2 million points of it at most
+  tools/tour.py screen [name ...]     the same as the window does it at 120 Hz: sharpness and beat follow the card
   tools/tour.py table FILE [FILE]     prints what times wrote; two files side by side: before and after
   tools/tour.py hitches FILE          every picture over 25 ms and what it was busy with
 
@@ -19,7 +21,7 @@ OUT = ROOT / "build/tour"
 SUMMER, SNOWY = "day 2026 7 15", "day 2027 1 20"
 RAIN, SNOW = "0:air=.8,0,.1,1,0,16", "0:air=.6,1,.15,1,1,-5"
 DRIVE = "0:lane 0.1:ride=1 0.2-99:clear=16,1 0.2-99:cruise=%g"  # nobody in his way, or he would plough through them with the police behind him
-FLY = "0:ride=%d 0.05-99:glide=%g,%g,%g,%g"
+FLY = "0:ride=%d 0.1-4:glide=%g,%g,%g,200 4-99:glide=%g,%g,%g,%g"  # from the ground: put into the air he would fall to his death
 HELI, PLANE = 12, 13
 # name: day, hour, x, up, z, yaw, script, seconds (measured from the fifth on)
 STOPS = {
@@ -39,22 +41,44 @@ STOPS = {
     "suburb-snow-drive": (SNOWY, 16, -4300, 0, 4500, 30, SNOW + " " + DRIVE % 13, 30),
     "university-walk": (SUMMER, 13, -1918, 0, -2690, -90, "0.5-99:w", 20),
     "highway-drive": (SUMMER, 13, 2400, 0, 7550, -50, DRIVE % 30, 35),
+    "woods-walk": (SUMMER, 13, 2300, 0, 7000, 0, "0.5-99:w 1-99:look=30,0", 17),
     "field-stand": (SUMMER, 13, -2000, 0, 12500, 0, "", 15),
+    # what makes a game stumble, one after the other: the map, the menu, an explosion, a house that falls, a clip, somewhere else at once
+    "events": (SUMMER, 13, 0, 0, 0, 160, "6:m 8:esc 10:esc 12:esc 14:put=1,12,3,0,0 15:wreck=1 18:raze=25 22:y 26:at=-4300,4500,30 30:hour=22.5 33:at=113,297,-110", 38),
     "air-takeoff": (SUMMER, 13, 7700, 0, -6085, 49, "0:ride=13 0.05-10:glide=7960,-5786,.1,40 10-99:glide=10500,-2860,400,62", 40),
-    "air-low": (SUMMER, 13, -1400, 70, 250, 0, FLY % (HELI, 2600, -500, 70, 45), 45),
-    "air-low-night": (SUMMER, 22.5, -1400, 70, 250, 0, FLY % (HELI, 2600, -500, 70, 45), 45),
-    "air-high": (SUMMER, 13, -5000, 600, 3000, 0, FLY % (PLANE, 5000, -3500, 600, 60), 45),
-    "air-high-night": (SUMMER, 22.5, -5000, 600, 3000, 0, FLY % (PLANE, 5000, -3500, 600, 60), 45),
-    "air-fast": (SUMMER, 13, -4500, 150, 4500, 0, FLY % (PLANE, 5500, -4500, 150, 110), 45),
+    "air-low": (SUMMER, 13, -1500, 0, 500, 0, FLY % (HELI, -1300, 350, 70, 2600, -500, 70, 45), 45),
+    "air-low-night": (SUMMER, 22.5, -1500, 0, 500, 0, FLY % (HELI, -1300, 350, 70, 2600, -500, 70, 45), 45),
+    "air-high": (SUMMER, 13, -6430, 0, 4602, 0, FLY % (PLANE, -6000, 4300, 600, 5000, -3500, 600, 60), 45),
+    "air-high-night": (SUMMER, 22.5, -6430, 0, 4602, 0, FLY % (PLANE, -6000, 4300, 600, 5000, -3500, 600, 60), 45),
+    "air-fast": (SUMMER, 13, -6430, 0, 4602, 0, FLY % (PLANE, -6100, 4300, 150, 5500, -4500, 150, 110), 45),
 }
 OFF = {"shadows": 1, "people": 2, "cars": 4, "leaves": 8, "depth first": 16, "screen reflections": 32, "contact shade, bloom": 64, "props": 128, "far tiles": 256,
        "HUD": 512, "glass": 1024, "far shadows": 2048}
 
 
-def takes(names, w=1920, h=1080, off=0):
+def takes(names, w=1920, h=1080, off=0, how="0,1"):
     for n in names:
         day, hour, x, up, z, yaw, script, secs = STOPS[n]
-        yield secs, "%s\nplay %s %d %d %g %g %g %g %g %g 60 0:free 0:heat=0 0:karma=0 0:without=%d %s 5-%g:bench" % (day, n, w, h, hour, x, up, z, yaw, secs, off, script, secs)
+        yield secs, "%s\nplay %s %d %d %g %g %g %g %g %g 60 0:free 0:heat=0 0:karma=0 0:without=%d %s 5-%g:bench=%s" % (day, n, w, h, hour, x, up, z, yaw, secs, off, script, secs, how)
+
+
+# Whoever plays comes first: not begun while he does, and stopped as soon as he starts.
+GUARD = """
+plays() { pgrep -x forest-city >/dev/null; }
+plays && { echo 'somebody plays' >&2; exit 3; }
+nvidia-smi --query-gpu=clocks.sm,temperature.gpu,utilization.gpu,power.draw --format=csv,noheader,nounits -lms 1000 > "$CLOCKS" 2>/dev/null & N=$!
+%s & G=$!
+while kill -0 $G 2>/dev/null; do plays && { kill $G; echo 'somebody plays' >&2; kill $N; exit 3; }; sleep 2; done
+wait $G; R=$?; kill $N; exit $R
+"""
+
+
+def card(log):
+    """Speed and heat of the card while it ran, and what others had of it: a hot card and a film in the browser cost a fifth."""
+    q = [l.split(",") for l in log.read_text().splitlines() if l.count(",") == 3 and "N/A" not in l]
+    q = [[float(v) for v in l] for l in q]
+    busy = sorted((l for l in q if l[2] > 60), key=lambda l: l[0])
+    return "card %.0f MHz (%.0f to %.0f), up to %.0f degrees" % (busy[len(busy) // 2][0], busy[0][0], busy[-1][0], max(l[1] for l in busy)) if busy else "card: unknown"
 
 
 def play(a, lists, sink):
@@ -72,15 +96,16 @@ def play(a, lists, sink):
         f, saves = OUT / ("%s.%d.list" % (a.label, i)), OUT / "saves"
         saves.mkdir(parents=True, exist_ok=True)
         f.write_text("\n".join(part) + "\n")
-        env = dict(os.environ, GRIDLOCK_SHOTS=str(f), GRIDLOCK_SAVES=str(saves), HEAVY="alone")
-        guard = "pgrep -x forest-city >/dev/null && { echo 'somebody plays' >&2; exit 3; }; exec " + shlex.quote(bin_)
+        env = dict(os.environ, GRIDLOCK_SHOTS=str(f), GRIDLOCK_SAVES=str(saves), HEAVY="alone", CLOCKS=str(OUT / "clocks.txt"))
+        (OUT / "clocks.txt").write_text("")
+        guard = GUARD % shlex.quote(bin_)
         r = subprocess.run(shlex.split(a.run) + ["bash", "-c", guard], env=env, cwd=ROOT, stderr=subprocess.PIPE, text=True)
         (OUT / ("%s.%d.log" % (a.label, i))).write_text(r.stderr)
         got = [q[6:] for q in r.stderr.splitlines() if q.startswith("bench ")]
         if sink:
             with sink.open("a") as o:
                 o.writelines(q + "\n" for q in got)
-        print("part %d of %d: %d results, exit %d" % (i + 1, len(all_), len(got), r.returncode), flush=True)
+        print("part %d of %d: %d results, exit %d, %s" % (i + 1, len(all_), len(got), r.returncode, card(OUT / "clocks.txt")), flush=True)
         if r.returncode:
             sys.exit(r.stderr[-1500:])
 
@@ -98,7 +123,7 @@ def table(files):
             if m:
                 a, c, g = m["all"], m["cpu"], m["card"]
                 print("%-22s %7.1f %6.1f %6.1f %6.1f %4d %4.0f%% | %5.1f %6.1f  %5.1f %6.1f  %4.0f%% | %5.0f %6.0f %6.0f %6.0f" % (
-                    m["name"] if m is q else "  after", a[0], a[1], a[2], a[3], len(m["hitches"]), m["over"] * 100, c[0], c[1], g[0], g[1], m["bycard"] * 100, m["calls"], m["ktris"], m["sent"], m["meshMB"]))
+                    m["name"] if m is q else "  after", a[0], a[1], a[2], a[3], len(m["hitches"]), m["over"] * 100, c[0], c[1], g[0], g[1], m["bycard"] * 100, m["calls"], m["ktris"], m["sent"], m["meshMB"]) + ("  sharpness %.2f, every beat %.0f%%, resized %d times" % (m["sharp"], m["everybeat"] * 100, m["resized"]) if "everybeat" in m else ""))
 
 
 def split(files, key, top):
@@ -129,7 +154,7 @@ def hitches(files):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("what", choices=["times", "pictures", "parts", "half", "table", "passes", "work", "hitches"])
+    p.add_argument("what", choices=["times", "pictures", "parts", "half", "wide", "screen", "table", "passes", "work", "hitches"])
     p.add_argument("names", nargs="*")
     p.add_argument("--bin", default=str(ROOT / "build/vm/gridlock"))
     p.add_argument("--label", default="now")
@@ -156,9 +181,11 @@ def main():
     sink = OUT / (a.label + ".jsonl")
     sink.unlink(missing_ok=True)
     if a.what == "parts":
+        for n in names:
+            STOPS[n] = (*STOPS[n][:7], min(STOPS[n][7], 17))
         lists = [t for n in names for k in [0, *OFF.values()] for t in takes([n], off=k)]
     else:
-        lists = takes(names, *((960, 540) if a.what == "half" else ()))
+        lists = takes(names, **{"half": dict(w=960, h=540), "wide": dict(w=5120, h=1440), "screen": dict(w=5120, h=1440, how="120,0,1")}.get(a.what, {}))
     play(a, lists, sink)
     table([sink])
 

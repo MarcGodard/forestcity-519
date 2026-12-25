@@ -22,11 +22,18 @@ struct Bench {
   double t = 0, last = 0, sound = 0, heard = 0, loud = 0;
   long calls = 0, runs = 0, sent = 0;
   double tris = 0;
-  float dt = 1 / 60.f;
+  float dt = 1 / 60.f, beat = 0;  // beat: at most so many pictures a second, as on a screen. The card then runs slower to save power, and each takes longer
+  vec3 from{}, to{};
+  bool own = false;  // the sharpness follows the card and the beat what can be kept up, as in the window on a screen of so many beats
+  Pacer pc;
+  double sharp = 0;
+  int each1 = 0, turns = 0;
+  float was = 1;
   void start(int w, int h) {
     static bool warm = false;
     if (!warm) game.warm(0, w, h, 1), warm = true;  // as before the first picture of the window
     R.scale = 1, R.lite = false, R.least = 1, R.budget = 1e6f, R.calm = 0;
+    if (own) pc.screen(beat), pc.tell(true);
     R.spent.clear();
     for (double &q : R.tris) q = 0;
     for (auto &p : Cost::part) p.now = p.sum = p.worst = 0;
@@ -61,7 +68,7 @@ struct Bench {
   void picture(const View &v, int w, int h) {
     const bool on = Cost::on;
     game.mix();
-    game.draw(v, dt, 0, w, h, std::min(1.f, sqrtf(4.2e6f / ((float)w * h))));
+    game.draw(v, dt, 0, w, h, std::min(1.f, sqrtf(4.2e6f / ((float)w * h))) * R.scale);
     Flight f;
     {
       LAP("card: flush");
@@ -74,10 +81,16 @@ struct Bench {
     sky.push_back(std::move(f));
     Cost::on = R.prof = false;
     land(1);
+    const double met = now();
+    if (own) pc.cost((float)(met - last) * 1000, R.gpuMs), pc.tell(true);
+    while (beat > 0 && now() < last + (own ? pc.each : 1) / beat) usleep(100);
     const double b = now();
     const float ms = (float)(b - last) * 1000;
     if (on) {
-      all.push_back(ms), cpu.push_back((float)(a - last) * 1000), wait.push_back((float)(b - a) * 1000);
+      if (all.empty()) from = hero.p;
+      to = hero.p;
+      sharp += R.scale, each1 += pc.each == 1, turns += R.scale != was, was = R.scale;
+      all.push_back(ms), cpu.push_back((float)(a - last) * 1000), wait.push_back((float)(met - a) * 1000);
       calls += Cost::calls, runs += Cost::runs, sent += Cost::sent, tris += Cost::tris;
       for (auto &p : Cost::part) p.sum += p.now, p.worst = std::max(p.worst, p.now);
       if (ms > 25) {
@@ -108,7 +121,7 @@ struct Bench {
     const double n = std::max<size_t>(1, all.size());
     int byCard = 0, over = 0;
     for (size_t i = 0; i < all.size(); i++) byCard += card[i] > cpu[i], over += all[i] > 11.1f;
-    std::string o = fmt("bench {\"name\":\"%s\",\"w\":%d,\"h\":%d,\"off\":%u,\"hour\":%.2f,\"n\":%zu,", name.c_str(), w, h, Cost::off, gEnv.hour, all.size());
+    std::string o = fmt("bench {\"name\":\"%s\",\"w\":%d,\"h\":%d,\"off\":%u,\"beat\":%.0f,\"hour\":%.2f,\"n\":%zu,\"from\":[%.0f,%.0f,%.0f],\"to\":[%.0f,%.0f,%.0f],", name.c_str(), w, h, Cost::off, beat, gEnv.hour, all.size(), from.x, from.y, from.z, to.x, to.y, to.z);
     const auto four = [&](const char *k, const std::vector<float> &v) {
       o += fmt("\"%s\":[%.2f,%.2f,%.2f,%.2f,%.2f],", k, at(v, .5f), at(v, .95f), at(v, .99f), at(v, 1), mean(v));
     };
@@ -122,6 +135,7 @@ struct Bench {
     for (auto &q : cars.v) driven += q.on;
     o += fmt("\"over\":%.3f,\"bycard\":%.3f,\"calls\":%.0f,\"runs\":%.0f,\"ktris\":%.0f,\"sent\":%.0f,\"meshMB\":%.0f,\"usedMB\":%d,\"near\":%d,\"far\":%d,\"people\":%d,\"cars\":%d,\"sound\":[%.2f,%.2f],", over / n, byCard / n, calls / n, runs / n, tris / n / 1e3,
              sent / n / 1024, Cost::held / 1048576., (total - left) / 1024, live, seen, people, driven, sound / std::max(.01, heard) * 100, loud * 1000);
+    if (own) o += fmt("\"sharp\":%.2f,\"everybeat\":%.2f,\"resized\":%d,", sharp / n, each1 / n, turns);
     o += "\"parts\":{";
     std::vector<Cost::Part> p = Cost::part;
     std::sort(p.begin(), p.end(), [](const Cost::Part &a, const Cost::Part &b) { return a.sum > b.sum; });
