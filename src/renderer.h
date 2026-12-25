@@ -3970,7 +3970,7 @@ struct Renderer : Targets {
       depth.m("uVP", from(vp));
       depth.v3("uFrom", eye);
       depth.f("uGust", gTime);
-      for (int f : {(int)FM_WALL, (int)FM_GROUND, (int)FM_RICH, (int)FM_BASE, (int)FM_BODY}) solidSides(f, mirrored), play(f);
+      for (int f : {(int)FM_WALL, (int)FM_GROUND, (int)FM_RICH, (int)FM_BASE}) solidSides(f, mirrored), play(f);  // not people: their hair ends strand by strand, its depth alone would leave holes
       glDisable(GL_POLYGON_OFFSET_FILL);
     };
     bool covered = false;

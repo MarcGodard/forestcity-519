@@ -43,9 +43,9 @@ the list when it is done. The photographs are for looking only and not in the re
 5. **Trees**: kinds of 17 and 21 m are built (`PR_TALL`, `leafy()` in `src/kit_trees.inc`), and woods have
    them at once. Those of the streets come with the next full bake (`kin()` in `tools/city_bake.py`:
    trunks of 52 and 75 cm).
-9. **People** (mostly done on branch `folk`, 2026-12-25): what is left is hair as one
-   shell with loose locks on it, laps of seated people modelled in few corners, arms that
-   are stiff at the elbow with a phone at the ear, few kinds of bags.
+9. **People** (branch `folk`, 2026-12-25): what is left is the seam where a sleeve meets the
+   trunk, a jagged line at the top of the thigh, stiff aprons and scarf ends, skirts that open at
+   the knee when running, few body shapes, no lean when people of the street start and stop.
 
 ## The rest, in order
 
