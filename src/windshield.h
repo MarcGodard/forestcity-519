@@ -203,6 +203,7 @@ void main(){
 inline void Windshields::init() { p = makeProg("windshield", VS_SCENE, FS_SHIELD, "#define COLOUR\n#define P_BASE\n"); }
 inline void Windshields::draw(const mat4 &view, vec3 eye, float w, float h) {  // onto the picture so far; drops look into that of a moment ago
   if (list.empty()) return;
+  R.glassLooks = true;
   p.use();
   p.v3("uCam", eye), p.v2("uRes", w, h);
   p.m("uVP", view), p.v3("uFrom", eye);

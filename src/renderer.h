@@ -1222,6 +1222,10 @@ in vec2 q; out vec4 o; uniform sampler2D uTex,uSsr,uZ;
 float mir(float a){ return a>2.?clamp(a-4.,0.,1.):min(a,1.); }      // how strongly it mirrors; the scene adds 4 where it is open water
 void main(){ float m=mir(textureLod(uTex,q,0.).a); if(m<.004) discard; vec2 e=1./vec2(textureSize(uSsr,0)); float z=texture(uZ,q).r; vec4 s=vec4(0.); float w=1e-4; for(int y=0;y<4;y++)for(int x=0;x<4;x++){ vec2 u=q+(vec2(x,y)-1.5)*1.25*e; vec4 t=texture(uSsr,u); float k=step(.004,t.a)/((1.+abs(texture(uZ,u).r-z)*.6)*(1.+lum(t.rgb)*uExp*.35)); s+=t*k; w+=k; } o=vec4(s.rgb/max(s.a,1e-4)*m*m,0.); }
 )GLSL";
+// Only to count: is there anything in the picture that mirrors it?
+static const char *FS_PROBE = R"GLSL(
+in vec2 q; out vec4 o; uniform sampler2D uTex; void main(){ float a=textureLod(uTex,q,0.).a; if((a>2.?a-4.:a)<.004) discard; o=vec4(0.); }
+)GLSL";
 // Light scattered by the air between the eye and what it sees, half size: halos around lamps and the beams of headlights. uL: place and beam (cosine of its
 // half angle, 0 all round), colour, direction of each of the strongest lights in view.
 static const char *FS_AIR = R"GLSL(
@@ -2212,7 +2216,7 @@ struct Renderer : Targets {
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
   bool pack = false;
   float hor[32] = {};  // how high the buildings stand round the camera, see World::horizon
-  Prog scene[FM_N], low[FM_N], cover, seen, depth, depthCut, sky, part, rainP, linz, joinP, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, ui;
+  Prog scene[FM_N], low[FM_N], cover, seen, depth, depthCut, sky, part, rainP, linz, joinP, ssr, ssrMix, probe, air, copy, meter, ao, blur, down, up, post, ui;
   GpuMesh dyn;
   std::vector<const GpuMesh *> statics, glassy;
   struct Fade {
@@ -2291,6 +2295,27 @@ struct Renderer : Targets {
   }
   Prog rearP;
   Target eyeT;
+  GLuint seenQ[3] = {};  // whether something mirrored in the last pictures: most dry ones have nothing, and need none of that work
+  int seenAt = 0;
+  bool seenOn[3] = {}, mirrors = true;
+  bool glassLooks = false;  // drops or snow on a windshield, which look into the smaller copies of the picture before
+  void look() {
+    if (!seenQ[0]) glGenQueries(3, seenQ);
+    GLuint &q = seenQ[seenAt];
+    if (seenOn[seenAt]) {
+      GLuint64 any = 1;
+      glGetQueryObjectui64v(q, GL_QUERY_RESULT, &any);  // three pictures old, so nobody waits
+      mirrors = any;
+    }
+    full(ssrT);
+    glColorMask(0, 0, 0, 0);
+    probe.use();
+    glBeginQuery(GL_ANY_SAMPLES_PASSED, q);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glEndQuery(GL_ANY_SAMPLES_PASSED);
+    glColorMask(1, 1, 1, 1);
+    seenOn[seenAt] = true, seenAt = (seenAt + 1) % 3;
+  }
   Targets next, gone;  // the set for the sharpness to come, and the one it has replaced
   vec3 lastEye{1e9f, 0, 0};
   float lastHour = -9, lastT = 0;
@@ -2361,6 +2386,7 @@ struct Renderer : Targets {
     linz = makeProg("depth resolve", VS_FULL, FS_LINZ);
     joinP = makeProg("sample resolve", VS_FULL, FS_JOIN);
     ssr = makeProg("reflections", VS_FULL, FS_SSR);
+    probe = makeProg("probe", VS_FULL, FS_PROBE);
     ssrMix = makeProg("reflection mix", VS_FULL, FS_SSRMIX);
     air = makeProg("air light", VS_FULL, FS_AIR);
     copy = makeProg("copy", VS_FULL, FS_COPY);
@@ -3756,6 +3782,7 @@ struct Renderer : Targets {
       glBindVertexArray(emptyVao);
       glDrawArrays(GL_TRIANGLES, 0, 6 * 14000);
     }
+    glassLooks = false;
     if (wetGlass) tex(TU_A, GL_TEXTURE_2D, hdr.tex), wetGlass(from(VP), v.eye, fw, fh);
     stamp("particles, wires, rain");
     glDisable(GL_BLEND);
@@ -3789,7 +3816,8 @@ struct Renderer : Targets {
       p.v3("uRight", rgt);
       p.v3("uUp", top);
     };
-    if ((raining || (river && !lite)) && !Cost::without(Cost::SCREEN)) {  // wet streets and open water mirror what is on the screen
+    if (!raining && river && !lite) look();
+    if ((raining || (river && !lite && mirrors) || glassLooks) && !Cost::without(Cost::SCREEN)) {  // wet streets and open water mirror what is on the screen
       tex(TU_A, GL_TEXTURE_2D, hdr.tex);
       glGenerateMipmap(GL_TEXTURE_2D);
       full(ssrT);
