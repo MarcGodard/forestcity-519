@@ -2394,7 +2394,7 @@ struct Renderer {
   void lamp(vec3 p) { bulbs.push_back(p); }  // the standard sodium street lamp; p: its bulb
   void lampLights(vec3 eye) {
     for (vec3 p : bulbs)
-      if (float k = smooth(185, 125, len(flat(p - eye))) * smooth(.22f, .60f, gEnv.night()); k > 0) light(p, vec3{2.5f, 1.43f, .60f} * k, 22, {0, -1, 0}, .26f);
+      if (float k = smooth(185, 125, len(flat(p - eye))) * smooth(.22f, .60f, gEnv.night()); k > 0) light(p, (!gLawn || (((int)floorf(p.x) * 13 ^ (int)floorf(p.z) * 7) & 7) < 2 ? vec3{2.5f, 1.43f, .60f} : vec3{1.95f, 1.72f, 1.36f}) * k, 22, {0, -1, 0}, .26f);  // in London three in four are white by now
     bulbs.clear();
   }  // farther away lampGlow in the shaders takes over
 
@@ -2981,6 +2981,8 @@ struct Renderer {
       const float set = smooth(-14, -5, e);
       for (int i : {PA_HOR2, PA_MID2, PA_HAZE2}) c[i] = lerp(c[i], lerp(vec3{.84f, 1.02f, 1.34f}, vec3{.66f, 1.03f, 1.30f}, day) * (c[i].x * .25f + c[i].y * .66f + c[i].z * .09f), .9f * set);
       for (int i : {PA_HOR, PA_HAZE}) c[i] = lerp(c[i], c[i + 1], .75f * day);
+      const float deep = .75f * smooth(-8, -15, e);  // a small city's glow is grey, not brown
+      for (int i : {PA_HOR, PA_HOR2, PA_MID, PA_MID2, PA_HAZE, PA_HAZE2, PA_DOWN}) c[i] = lerp(c[i], vec3{.96f, 1, 1.12f} * (c[i].x * .25f + c[i].y * .66f + c[i].z * .09f), deep);
       c[PA_MID] = lerp(c[PA_MID], vec3{1.18f, 1, .86f} * (c[PA_MID].x * .25f + c[PA_MID].y * .66f + c[PA_MID].z * .09f), .7f * set * (1 - day));  // dusk: gold into grey blue, with no purple between
       c[PA_UP] = lerp(c[PA_UP], vec3{.86f, 1.01f, 1.24f} * (c[PA_UP].x * .25f + c[PA_UP].y * .66f + c[PA_UP].z * .09f), .85f * set);
       c[PA_CLOUD] = lerp(c[PA_CLOUD], vec3{1.62f, 1.60f, 1.58f}, day);
@@ -3014,7 +3016,7 @@ struct Renderer {
     fr.pal[15] = {d.x, d.y, d.z, 0};
     float day = lum(c[PA_UP]) / .70f, gain = .94f / ex * lerp(1, 1.2f, nt);
     fr.pal[16] = {.16f * day + .012f, .145f * day + .008f, .135f * day + .005f, day};
-    fr.pal[17] = {.62f * gain, .36f * gain, .155f * gain, hr};
+    fr.pal[17] = gLawn ? vec4{.53f * gain, .41f * gain, .28f * gain, hr} : vec4{.62f * gain, .36f * gain, .155f * gain, hr};
     fr.sunT = {sun.x, sun.y, sun.z, gTime};
     fr.sunC = {sunCol.x, sunCol.y, sunCol.z, ex};
     fr.sky = {s.x, s.y, s.z, smooth(-5, -14, e) * (1 - grey)};
