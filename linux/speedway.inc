@@ -4,7 +4,7 @@
 //   ovalnight seconds [own]  signs in, a driver of the game does his driving: time trials, heat, feature, money; own 1: with a car of his own
 //   ovalhour h  the clock    ovalcar name w h t k ahead right up  t seconds on, the car in place k (from 0) seen from there
 //   ovalkeys k  a person at the keys: 0 open laps with a spin, 1 leaves in the middle of the heat, 2 heat and feature with a wreck on lap 3, 3 to the title and loads, 4 when one can come, 5 stops and trails far behind, 6 the car dies in the time trials, 8 and 9 as 5 at 16 and 22 m/s, 7 the first car is wrecked just after the pace car went in, 10 takes a car out of the show, drives about among them, signs in with it
-//   ovaltrips n  n ways by car between random lanes: which there are not, which take a turn that is not allowed    ovalway x z  drives by road from there to the shed in the infield, ovalback x z  back again
+//   ovaltrips n  n ways by car between random lanes: which there are not, which take a turn that is not allowed    ovalway x z  drives by road from there to the shed in the infield, ovalback x z  back again, ovalgo x z u v  from there to u, v    ovalat x z  over every lane that passes there
 //   ovalsolo v  one car laps alone, never faster than v    ovalwall  throws cars at the whole wall, the gate shut: how many come through
 //   ovalpic name w h t x y z yaw pitch  a picture t seconds further on, y above the ground
 static void ovalShot(const View &v, const char *name, int w, int h);  // at the end of play.inc
@@ -384,13 +384,15 @@ struct OvalTake {
     fprintf(stderr, "ovaltrips: %d ways, %.0f km, %d to the west of the old map; none %d, turns not allowed %d\n", n, km, west, none, bad);
   }
   // From x, z by road to via[0], on over the others to the shed in the infield, at the speed of the signs and with nobody about: does one get there, and how far does he come off the way?
+  static inline float deck[2] = {1e9f, 1e9f};  // heights of both ends where they are not those of the land
   static void way(float x, float z, std::vector<vec2> via, int kind, bool back) {
     friday(12), gEnv.day++, speedway.clear();
     const vec2 S = Speedway::SHED;
     const vec3 a{x, gTown.lift(x, z), z}, b{S.x, gTown.lift(S.x, S.y), S.y}, m{via[0].x, gTown.lift(via[0].x, via[0].y), via[0].y};
     ::W.stream(back ? b : a, {0, 0, 0}, true);
     auto w = back ? gMap.route(m, a) : gMap.route(a, m);
-    if (w.size() < 3) return void(fprintf(stderr, "ovalway: no way\n"));
+    if (w.size() < 3 && via.size() > 1) return void(fprintf(stderr, "ovalway: no way\n"));
+    if (w.size() < 3) w = {a, a, a};  // told below
     w.pop_back();
     fprintf(stderr, "ovalway: the road ends at %.0f %.0f, %.0f m from the shed\n", w.back().x, w.back().z, len(flat(w.back() - b)));
     w.erase(w.begin());
@@ -401,6 +403,10 @@ struct OvalTake {
       for (size_t i = via.size(); i--;) o.push_back({via[i].x, 0, via[i].y});
       for (auto &q : gMap.route(m, a)) o.push_back(q);
       w = o;
+    }
+    if (via.size() == 1) {
+      w = gMap.route({x, deck[0] < 1e8f ? deck[0] : a.y, z}, {m.x, deck[1] < 1e8f ? deck[1] : m.y, m.z});  // by road only
+      if (w.size() < 3) return void(fprintf(stderr, "ovalway: no way\n"));
     }
     std::vector<vec3> p;
     for (size_t i = 0; i + 1 < w.size(); i++)
@@ -459,6 +465,21 @@ struct OvalTake {
   }
   static bool line(const char *l) {
     if (int n; sscanf(l, "ovaltrips %d", &n) == 1) return trips(n), true;
+    if (float x, z, u, v; sscanf(l, "ovalgo %f %f %f %f", &x, &z, &u, &v) == 4) return way(x, z, {{u, v}}, VK_SALOON, false), true;
+    if (float x, z; sscanf(l, "ovalat %f %f", &x, &z) == 2) {  // over every lane that passes there, 90 m before it to 60 m behind it, by the lanes' own middle
+      std::set<int> done;
+      for (size_t i = 0; i < gMap.lane.size(); i++) {
+        const Lane &q = gMap.lane[i];
+        for (float s = 0; s < q.len; s += 4)
+          if (const vec3 p = gMap.at((int)i, s); len(vec2{p.x - x, p.z - z}) < 14 && !q.link && done.insert((int)i).second) {
+            const vec3 a = gMap.at((int)i, std::max(0.f, s - 90)), b = gMap.at((int)i, std::min(q.len - .5f, s + 60));
+            fprintf(stderr, "ovalat %.0f %.0f, lane %zu of %s\n", x, z, i, gTown.road[q.road].name >= 0 ? gTown.text(gTown.road[q.road].name) : "-");
+            if (len(flat(b - a)) > 30) deck[0] = a.y, deck[1] = b.y, way(a.x, a.z, {{b.x, b.z}}, VK_SALOON, false), deck[0] = deck[1] = 1e9f;
+            break;
+          }
+      }
+      return true;
+    }
     if (float x, z; sscanf(l, "ovalway %f %f", &x, &z) == 2 || sscanf(l, "ovalback %f %f", &x, &z) == 2)  // in by the drive from Gideon Drive to the gate in turn two
       return way(x, z, {{-13827, 5579}, {-13768, 5697}, {-13752, 5727}, {-13743, 5740}, {-13744.5f, 5772}, {-13740, 5790}, {-13726, 5810}}, VK_SALOON, l[4] == 'b'), true;
     if (!strncmp(l, "ovalwall", 8)) return walls(), true;
