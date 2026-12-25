@@ -602,7 +602,7 @@ void coat(vec3 b,vec3 N,vec3 V,inout vec3 alb,inout float rough,inout float meta
   if(zone>0){ vec4 q=kit(zone==1?10:11); c=q.rgb; fin=int(q.w+.5); }
   else {
     vec4 S=kit(2),X=kit(3),E=kit(4); vec3 dx=dFdx(b),dy=dFdy(b),nb=normalize(cross(dx,dy)+1e-12); vec3 f=max(abs(dx)+abs(dy),vec3(1e-5)); float px=length(f);
-    // S: height of the shoulder at the nose, the foot of the windshield, the end of the glass, and of the sill. X: where those three are; half width. E: tail, end of roof, -, -
+    // S: height of the shoulder at the nose, the foot of the windshield, the end of the glass, and of the sill. X: where those three are; half width. E: tail, end of roof, mirrors out from
     float belt=b.x>X.y?mix(S.y,S.x,(b.x-X.y)/(X.x-X.y)):mix(S.y,S.z,clamp((X.y-b.x)/(X.y-X.z),0.,1.)),az=abs(b.z),down=clamp((belt-.02-b.y)/(belt-S.w),0.,1.),v=.5*min(az/X.w,1.)+.5*down; bool side=abs(nb.z)>.45&&az>.5*X.w,top_=b.y>belt+.10&&b.x<X.y+.25&&b.x>E.x+.02;
     {
       int two=int(k1.w+.5); float m=0.;
@@ -610,7 +610,7 @@ void coat(vec3 b,vec3 N,vec3 V,inout vec3 alb,inout float rough,inout float meta
       c=mix(c,k1.rgb,m);
       vec4 a=kit(7); int fl=int(a.w+.5);      // flames under stripes, as they are laid
       float behind=X.x-b.x;
-      if(fl>0&&!top_){
+      if(fl>0&&!top_&&(az<E.z||b.y<belt-.12)){
         vec4 e=kit(8),o=kit(9); float len=e.w,u=behind/len; vec2 q=vec2(u,v); float ghost=o.w; float t=clamp(u*1.55,0.,1.);
         if(fl<7){ vec4 r=kit(fl<4?12:13); int ch=(fl-1)%3; float tx=max(px/len*1024.,1.),d=(art(r,vec2(min(u,.998),clamp(v,.002,.998)),tx)[ch]-.5)*48./512.*1.7*mix(.8,1.,smoothstep(2.4,3.4,len)); if(u>.995) d=-.08; if(u<.004) d=.08;
           float ds=(art(r,vec2(min(u+.012,.998),clamp(v-.014,.002,.998)),tx*1.5)[ch]-.5)*.16; if(ghost<.5) c*=1.-.42*smoothstep(-.022,.012,ds)*step(u,.98);      // a soft shadow under it, as the airbrush puts it
@@ -637,7 +637,7 @@ void coat(vec3 b,vec3 N,vec3 V,inout vec3 alb,inout float rough,inout float meta
   else if(fin==2){ float e=pow(1.-nv,1.35),h=ns(b.xy*.35+b.z*.2); vec3 q=lum(alb)*vec3(.86,1.02,1.22)+mix(alb.gbr,alb.brg,smoothstep(.35,.65,h))*.35; alb=mix(alb*mix(.92,1.12,nv),q,own*(1.-bare)*.62*e); metal=max(metal,.24*own); rough=.36; }
   else if(fin==4){ clear*=.30; rough=.34; }
   else if(fin==5){ clear=0.; rough=mix(.64,rough,bare); }
-  else if(fin==6){ alb=c*shade; metal=zone==1?.72:1.; rough=zone==1?.22:.09; clear=0.; }
+  else if(fin==6){ alb=c*shade; metal=zone==1?.5:1.; rough=zone==1?.22:.09; clear=0.; }
 }
 #endif
 

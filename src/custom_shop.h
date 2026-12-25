@@ -266,8 +266,7 @@ struct CustomShop {
     if (f == U::STRIPE) first(U::STRIPEC, 1);
     if (f == U::FLAME) first(U::FLAMEC, 8 + 8 * 4 + 4), first(U::FLAMEC2, 8 + 4);
     if (!to && !was.v[f])  // none before, none now: what he looked at on the way is not on the bill
-      for (int c : f == U::TWO ? std::vector<int>{U::TWOC} : f == U::STRIPE ? std::vector<int>{U::STRIPEC, U::STRIPEW} : f == U::FLAME ? std::vector<int>{U::FLAMEC, U::FLAMEC2, U::FLAMEL, U::FLAMEO} : std::vector<int>{}) now.v[c] = was.v[c];
-    if (f == U::RIM && !to) now.v[U::RIMS] = now.v[U::RIMC] = now.v[U::CALIPER] = now.v[U::WALL] = 0;
+      for (int c : f == U::TWO ? std::vector<int>{U::TWOC} : f == U::STRIPE ? std::vector<int>{U::STRIPEC, U::STRIPEW} : f == U::FLAME ? std::vector<int>{U::FLAMEC, U::FLAMEC2, U::FLAMEL, U::FLAMEO} : f == U::RIM ? std::vector<int>{U::RIMS, U::RIMC, U::CALIPER, U::WALL} : std::vector<int>{}) now.v[c] = was.v[c];
     note.clear(), show();
   }
   void change(int id, int d) {
