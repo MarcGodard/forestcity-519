@@ -3,9 +3,7 @@
 {"road": "OXFORD STREET", "from": [3598, -2862], "to": [4476, -3212], "works": true},
 {"road": "FANSHAWE PARK ROAD", "from": [-985, -5464], "to": [-560, -5637]},
 {"road": "WELLINGTON ROAD", "from": [1752, 3760], "to": [1822, 4110], "works": true},
-{"road": "WONDERLAND ROAD", "from": [-3588, 1800], "to": [-3558, 2095]},
-{"road": "HIGHBURY AVENUE", "from": [3784, -1366], "to": [3739.5, -1471]},
-{"road": "HIGHBURY AVENUE", "from": [3739.5, -1471], "to": [3536, -2075], "wide": 15}
+{"road": "WONDERLAND ROAD", "from": [-3588, 1800], "to": [-3558, 2095]}
 ],
 "entrances": [
 {"x": -2236, "z": -2632, "nodes": [5397031276, 5397031275, 5397031274, 10301395550]},
@@ -43,13 +41,6 @@
 "both ways": [
 {"road": "RICHMOND STREET", "x": -3081, "z": -5806, "lanes": [2, 2]}],
 "points": [
-{"road": "HIGHBURY AVENUE", "x": 3716.4, "z": -1540, "to": 338.3, "on": "2", "back": "2", "mid": "0", "left": -3.6, "right": 13.0, "year": 2024},
-{"road": "HIGHBURY AVENUE", "x": 3685.5, "z": -1620, "to": 340, "on": "2", "back": "2", "mid": "0", "left": -1.7, "right": 12.7, "year": 2024},
-{"road": "HIGHBURY AVENUE", "x": 3653.7, "z": -1707, "to": 340.6, "on": "2", "back": "2", "mid": "0", "left": -1.1, "right": 12.3, "year": 2024},
-{"road": "HIGHBURY AVENUE", "x": 3624.6, "z": -1790, "to": 340.4, "on": "2", "back": "2", "mid": "0", "left": -2.1, "right": 11.8, "year": 2024},
-{"road": "HIGHBURY AVENUE", "x": 3592.9, "z": -1880, "to": 341.8, "on": "2", "back": "2", "mid": "0", "left": -3.5, "right": 11, "year": 2024},
-{"road": "HIGHBURY AVENUE", "x": 3563.1, "z": -1970, "to": 340.6, "on": "2", "back": "2", "mid": "0", "left": -5.8, "right": 9, "year": 2024},
-{"road": "HIGHBURY AVENUE", "x": 3536.5, "z": -2050, "to": 342.2, "on": "2", "back": "2", "mid": "0", "left": -7.9, "right": 8, "year": 2024},
 {"road": "WONDERLAND ROAD", "x": -5672.4, "z": -5725.3, "to": 160.8, "on": "1", "back": "1", "mid": "0", "left": -5.3, "right": 4.7},
 {"road": "WONDERLAND ROAD", "x": -5609.2, "z": -5544.0, "to": 160.8, "on": "1", "back": "1", "mid": "0", "left": -5.4, "right": 4.8},
 {"road": "WONDERLAND ROAD", "x": -5545.4, "z": -5362.9, "to": 160.6, "on": "1", "back": "1", "mid": "0", "left": -5.2, "right": 4.9},

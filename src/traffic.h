@@ -200,6 +200,9 @@ inline void Traffic::survey() {
           geo[i].left = true;
           for (int k : l.next) geo[i].left &= geo[k].shut || gMap.lane[k].turn == -1 || (gMap.lane[k].turn == 0 && geo[gMap.lane[k].next[0]].left);
         }
+  if (gTown.on)  // two lanes side by side to turn left from need the crossing for themselves, with an arrow. There is none, so where two divided roads cross the outer one stays empty
+    for (int i = 0; i < n; i++)
+      if (const Lane &l = gMap.lane[i]; !l.link && !l.bay && l.left >= 0 && !gMap.lane[l.left].bay && geo[i].left && geo[l.left].left) geo[i].spare = !l.next.empty() && (inBox(l) || inBox(gMap.lane[gMap.lane[l.next[0]].next[0]]));
   if (gTown.on)
     for (int i = 0; i < n; i++)
       if (const Lane &l = gMap.lane[i]; !l.link && l.len < TIGHT && l.n0 >= 0 && l.n1 >= 0 && gMap.node[l.n0].rx > 1.5f && gMap.node[l.n1].rx > 1.5f && !inBox(l)) {  // with lights on both, room beyond is enough
@@ -306,17 +309,24 @@ inline void Traffic::survey() {
     for (int i : nd.in) {
       const Lane &l = gMap.lane[i];
       if (gTown.on && gMap.crossed(l.n1) >= 0) geo[i].early = 2;  // the crosswalk lies over the end of his lane
+      const bool wide = gTown.on && !inBox(l);
+      const auto clear = [&](int k, float back) {
+        for (float s = 0; s < gMap.lane[k].len; s += 1) {
+          vec3 p, d, q, e;
+          eval(k, s, p, d);
+          eval(i, l.len, q, e);
+          const float x = dot(p - q, e), z = fabsf(dot(p - q, vec3{-e.z, 0, e.x}));
+          if (x < (wide ? 1.2f : -1.f) && x > -back && z < (wide ? 2.45f : gTown.on ? 2.3f : 1.9f)) geo[i].early = std::max(geo[i].early, 1.2f - x);
+        }
+      };
       for (int j : nd.in)
-        if (j != i)
+        if (j != i) {
           for (int k : gMap.lane[j].next)
-            if (!geo[k].shut)
-              for (float s = 0; s < gMap.lane[k].len; s += 1) {
-                vec3 p, d, q, e;
-                eval(k, s, p, d);
-                eval(i, l.len, q, e);
-                const float x = dot(p - q, e), z = fabsf(dot(p - q, vec3{-e.z, 0, e.x}));
-                if (const bool wide = gTown.on && !inBox(l); x < (wide ? 1.2f : -1.f) && x > -9 && z < (wide ? 2.45f : gTown.on ? 2.3f : 1.9f)) geo[i].early = std::max(geo[i].early, 1.2f - x);
-              }
+            if (!geo[k].shut) clear(k, 9);
+          if (wide && inBox(gMap.lane[j]))  // and who is on his way to it over the junction before, a few metres off
+            for (int k : geo[j].up)
+              if (!geo[k].shut && gMap.lane[geo[k].from].road != l.road) clear(k, 4);
+        }
     }
 }
 inline int8_t Traffic::anyCar(Rng &q) {
@@ -659,7 +669,7 @@ static float homesFull(float h, int day) {  // share of the cars of a street tha
 inline bool Traffic::wanted(const Spot &k) const { return k.lot <= (k.home ? homesFull(gEnv.hour, gEnv.day) : lotsFull(gEnv.hour)) * 255; }
 // Cars per metre of lane at this hour. Midtown is slow all day and only thins out in the small hours; the theatres keep their streets busy until midnight.
 inline float Traffic::density(int id) const {
-  if (geo[id].shut) return 0;
+  if (geo[id].shut || geo[id].spare) return 0;
   const Lane &l = gMap.lane[id];
   const Road &q = gMap.road[l.road];
   vec3 m = l.p[l.p.size() / 2];
@@ -1423,7 +1433,7 @@ inline int Traffic::pick(const Agent &a, int id) {  // the way across the next j
     if (a.kind == VK_TRUCK && k.turn != 0) q *= .4f;
     if (gMap.road[l.road].kind == RK_STREET && k.turn != 0 && a.kind == VK_BUS) q *= .1f;
     q *= .25f + std::min(1.f, density(out) * 22);
-    if (l.bay || geo[out].left) q *= .42f;  // it only leads to the left
+    if (l.bay || geo[out].left) q *= geo[out].spare ? .01f : .42f;  // it only leads to the left
     const float full = (hi[out] - lo[out]) * 8.f / l.len;
     q *= full > .8f ? .06f : full > .55f ? .45f : 1;
     if (gTown.on && (a.kind == VK_TRUCK || a.kind == VK_BUS) && l.road >= 0 && l.road < (int)gTown.road.size() && gTown.road[l.road].low) q *= 1e-4f;  // they know the sign. The player need not
@@ -2340,7 +2350,7 @@ inline void Traffic::blow(Agent &a, float loud) {
 }
 // Moves over to lane `to` when that is worth `gain` m/s2 and nobody is in the way.
 inline bool Traffic::change(int i, int to, float gain) {
-  if (geo[to].shut) return false;
+  if (geo[to].shut || geo[to].spare) return false;
   Agent &a = ag[i];
   const VehSpec &sp = VEH[a.kind];
   const Lane &l = gMap.lane[to];

@@ -7,13 +7,16 @@
   roads cross nobody could turn left, so the turning lane merged into the next one; lanes
   longer than what is simulated round the player got all their cars into that part. See
   `buildTown()`, `bays()` and `home()` in `src/map.h`, `coverage()` in `src/traffic.h`.
+  Those who turn left from either side met head on in the middle (`pass()`), and only one
+  at a time waits there now.
   Script word `flow` now ends with the lanes where cars were held up and what the first
   of each queue waited for, `lanes=r` tells where each lane goes on.
 - Signals differ by the size of the crossing (42 to 68 s a round), all by the same clock as
   before, so everybody online sees the same. No arrows to turn left yet, none by the hour.
-- Highbury Avenue North over the tracks is one road with two lanes each way, as on the
-  City's photographs of 2024: `joined` with `wide` in `tools/cities/london-on.roads.json`,
-  both halves in `opened`. This replaces the note of the day before.
+- Highbury Avenue North over the tracks has two lanes each way again, as on the City's
+  photographs of 2024: tags in `opened`, all on the half that is open now. Joining both
+  halves was tried: asphalt of the works stays lying beside it and the crossing at Dundas
+  Street gets crooked. This replaces the note of the day before.
 
 ## 2026-12-24
 

@@ -4506,6 +4506,7 @@ struct Traffic {
     bool tight = false;           // a short piece between two junctions, where a car hardly fits: they are driven as one
     float post = 0;               // of a town: km/h on the sign; 0: a turn over a junction, or no town
     bool minor = false;           // of a town, a path over a junction without lights: somebody there goes before him
+    bool spare = false;           // of a town: a second lane to turn left from, which nobody uses
     bool left = false;            // of a town: whoever is on it turns left at the next junction or right behind it
     bool calm = false;            // where nobody speeds: by a school or a park, in the heart of the city
     std::vector<int> up;          // of a town: the paths that lead into it
