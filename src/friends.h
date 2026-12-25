@@ -1,8 +1,8 @@
 // ============================================================================
 //  26c. FRIENDS
 //      The contacts in his phone: people met in a shared world who have said
-//      yes as well, texts between them, and who shows himself to whom on the
-//      map. An offer comes up on the street, E and T
+//      yes as well, texts between them, who shows himself to whom on the map,
+//      and whom he has blocked. An offer comes up on the street, E and T
 //      answer it; everything else is on a page of its own, from the phone (T)
 //      or under MULTIPLAYER. The server keeps it all by account (its src/friends.js)
 //      and names a contact by a ref that means nothing to anybody else. Names
@@ -22,12 +22,17 @@ struct Friends {
     double at;
     std::string text;
   };
+  struct Heard {
+    std::string name, text;
+    double at;
+  };
   struct Spot {
     std::string ref;
     vec3 p;
   };
-  std::vector<Card> card;
+  std::vector<Card> card, blocked;
   std::vector<Said> said;    // texts with the one whose page is open
+  std::deque<Heard> heard;   // who has said something on the street, the last line of each
   std::vector<Spot> spot_;   // contacts on the map
   double spotT = 0;
   std::string news, newsOf;  // a text that has just come
@@ -46,6 +51,11 @@ struct Friends {
     for (auto &c : card)
       if (c.name == name) return &c;
     return nullptr;
+  }
+  bool shut(const std::string &name) const {
+    for (auto &c : blocked)
+      if (c.name == name) return true;
+    return false;
   }
   int fresh() const {
     int n = 0;
@@ -73,9 +83,12 @@ struct Friends {
   }
   bool hear(const Js &m) {  // true: nothing for anybody else
     const std::string &t = m["t"].s;
-    if (t == "welcome") return there = m["friends"].n, card.clear(), spot_.clear(), asks.clear(), note.clear(), false;
+    if (t == "welcome") return there = m["friends"].n, card.clear(), blocked.clear(), spot_.clear(), asks.clear(), note.clear(), false;
+    if (t == "said") return hears(m), false;
     if (t == "contacts") {
-      card.clear();
+      card.clear(), blocked.clear();
+      for (auto &q : m["blocked"].kids)
+        if (const Card c = read(q.second); isRef(c.ref) && blocked.size() < 500) blocked.push_back(c);
       for (auto &q : m["l"].kids)
         if (const Card c = read(q.second); isRef(c.ref) && card.size() < 200) card.push_back(c);
       sort();
@@ -107,7 +120,9 @@ struct Friends {
         const float x = clampf((float)k[1].second.n, -4e4f, 4e4f), z = clampf((float)k[2].second.n, -4e4f, 4e4f);
         spot_.push_back({k[0].second.s, {x, gTown.on ? gTown.lift(x, z) : 0, z}});
       }
-    }     else if (t == "number") {
+    } else if (t == "reported")
+      word("Thank you. It has been passed on.", true);
+    else if (t == "number") {
       asks = Net::plain(m["name"].s, 40), askT = LASTS;
       snd.play(SX_PAGER, .6f);
     } else if (t == "offered")
@@ -127,6 +142,14 @@ struct Friends {
   void add(bool mine, const std::string &s, int ago) {
     said.push_back({mine, Net::real() - ago, Net::plain(s, 320)});
     if (said.size() > 60) said.erase(said.begin());
+  }
+  void hears(const Js &m) {
+    const auto g = net.guest.find(m["id"].i(0, 65535));
+    if (g == net.guest.end()) return;
+    const std::string n = g->second.name;
+    heard.erase(std::remove_if(heard.begin(), heard.end(), [&](const Heard &h) { return h.name == n || Net::real() - h.at > 1700; }), heard.end());  // the server remembers it for half an hour
+    heard.push_front({n, Net::plain(m["text"].s, 320), Net::real()});
+    if (heard.size() > 8) heard.pop_back();
   }
   static std::string key(const std::string &ref) { return "\"ref\":\"" + ref + "\""; }
   void word(const std::string &s, bool well) {
@@ -175,7 +198,7 @@ struct Friends {
     const Net::Guest *g = nullptr;
     for (auto &q : net.guest)
       if (!q.second.now.inside && still(q.second.now.v) && away(q.second) < (g ? away(*g) : 3.5f)) g = &q.second;
-    if (!g || of(g->name)) return;
+    if (!g || of(g->name) || shut(g->name)) return;
     if (met != g->name) met = g->name, metT = 0;
     const std::string s = "E: trade numbers with " + g->name;
     if (metT > 12 || gigs.phone() || (gDash.tipNow && gDash.tipT > 0 && gDash.tip != s)) return;  // said for a while, not for as long as they stand there
@@ -237,7 +260,7 @@ struct Friends {
   }
 
   // ---- the page ----
-  enum Does { ANSWER, ONE, TRADE, WRITE, SEND, SHARE, MORE, REMOVE, BACK, SURE };
+  enum Does { ANSWER, ONE, TRADE, WRITE, SEND, SHARE, MORE, REMOVE, BLOCK, REPORT, UNBLOCK, BACK, SURE };
   struct Row {
     int does;
     std::string a, b, id;  // id: a ref, or the name of somebody who is no contact
@@ -285,28 +308,46 @@ struct Friends {
     if (!on()) return o;
     if (sure >= 0) return {{BACK, "NO, LEAVE IT"}, {SURE, std::string("YES, ") + verb(sure)}};
     if (!who.empty()) {
+      if (shut(who)) return {{UNBLOCK, "UNBLOCK", "you hear each other again"}, {REPORT, "REPORT", "to the operator of the game"}, {BACK, "BACK"}};
       if (!ref.empty() && !more)
-        return {{WRITE, "WRITE", "with the keyboard"}, {SEND, "SEND", quicks()[quick]}, {SHARE, "ON THE MAP", onmap()}, {MORE, "REMOVE"}};
+        return {{WRITE, "WRITE", "with the keyboard"}, {SEND, "SEND", quicks()[quick]}, {SHARE, "ON THE MAP", onmap()}, {MORE, "REMOVE, BLOCK, REPORT"}};
       if (ref.empty()) {
         const Net::Guest *g = guest(who);
         const bool near = g && away(*g) < REACH;
         o.push_back({TRADE, "TRADE NUMBERS", near ? "he has to say yes too" : "stand next to each other for that", "", "", !near});
       } else
         o.push_back({REMOVE, "REMOVE", "you are gone from each other's phone"});
+      o.push_back({BLOCK, "BLOCK", "silence between you, he is not told"});
+      o.push_back({REPORT, "REPORT", "to the operator of the game"});
       o.push_back({BACK, "BACK"});
       return o;
     }
     if (!asks.empty()) o.push_back({ANSWER, asks, "wants to trade numbers: yes", asks});
     std::vector<std::pair<float, std::string>> l;
     for (auto &q : net.guest)
-      if (const float d = away(q.second); d < EAR && !of(q.second.name) && q.second.name != asks) l.push_back({d, q.second.name});
+      if (const float d = away(q.second); d < EAR && !of(q.second.name) && !shut(q.second.name) && q.second.name != asks) l.push_back({d, q.second.name});
     std::sort(l.begin(), l.end());
-    for (auto &q : l) o.push_back({ONE, q.second, metres(q.first), q.second, &q == &l[0] ? "NEAR YOU" : ""});
+    for (auto &q : l) {
+      std::string s = metres(q.first);
+      for (auto &h : heard)
+        if (h.name == q.second) s = "\"" + h.text + "\"";
+      o.push_back({ONE, q.second, s, q.second, &q == &l[0] ? "NEAR YOU" : ""});
+    }
+    bool first = true;
+    for (auto &h : heard) {
+      const bool near = std::any_of(l.begin(), l.end(), [&](const std::pair<float, std::string> &q) { return q.second == h.name; });
+      if (near || of(h.name) || shut(h.name) || Net::real() - h.at > 1700) continue;
+      o.push_back({ONE, h.name, "\"" + h.text + "\"", h.name, first ? "SAID SOMETHING" : ""});
+      first = false;
+    }
     for (auto &c : card) o.push_back({ONE, c.name, (c.fresh ? fmt("%d new, ", c.fresh) : "") + where(c), c.ref, &c == &card[0] ? "CONTACTS" : "", false, c.fresh ? 0xffc531u : c.on ? 0x4ac070u : 0x6a665cu});
+    for (auto &c : blocked) o.push_back({ONE, c.name, "", c.ref, &c == &blocked[0] ? "BLOCKED" : ""});
     return o;
   }
-  static const char *verb(int does) { return "REMOVE"; }
+  static const char *verb(int does) { return does == BLOCK ? "BLOCK" : does == REPORT ? "REPORT" : "REMOVE"; }
   std::string question() const {
+    if (sure == BLOCK) return "Block " + who + "? You no longer hear or read each other, here and in every other world, and there are no offers. " + who + " is not told. You still see each other on the street.";
+    if (sure == REPORT) return "Report " + who + " to the operator of the game? What " + who + " has said near you in the last half hour and the last texts to you go along. " + who + " is not told, and is blocked as well.";
     return "Remove " + who + " from your contacts? You are gone from the other phone as well, and your texts are deleted.";
   }
   void act(const Row &r) {
@@ -315,7 +356,7 @@ struct Friends {
       case ANSWER: return answer(true);
       case ONE:
         was = at, at = 0;
-        who = r.a, ref = isRef(r.id) && by(r.id) ? r.id : "";
+        who = r.a, ref = isRef(r.id) && (by(r.id) || shut(who)) ? r.id : "";
         if (by(ref)) tell("texts", key(ref));
         return;
       case TRADE:
@@ -327,11 +368,16 @@ struct Friends {
         if (const Card *c = by(ref)) tell("share", key(ref) + (c->mine ? ",\"on\":0" : ",\"on\":1"));
         return;
       case MORE: more = true, at = 0; return;
-      case REMOVE: sure = r.does, at = 0; return;
+      case REMOVE:
+      case BLOCK:
+      case REPORT: sure = r.does, at = 0; return;
+      case UNBLOCK: tell("unblock", key(ref)); return top();
       case BACK: return back();
       case SURE:
         const std::string it = ref.empty() ? named(who) : key(ref);
         if (sure == REMOVE) tell("remove", it);
+        if (sure == REPORT) tell("report", it);
+        if (sure != REMOVE && !shut(who)) tell("block", it);
         top();
     }
   }
@@ -344,7 +390,7 @@ struct Friends {
   // True: leave. hit, over: what the mouse has clicked and lies on, -1 nothing.
   bool steer(int dx, int dy, bool ok, bool esc, int hit, int over) {
     const auto click = [](float p) { snd.play(SX_CLICK, .3f, 0, p); };
-    if (!ref.empty() && !by(ref)) top();  // taken off by the other one
+    if (!ref.empty() && !by(ref) && !shut(who)) top();  // taken off by the other one
     if (writing()) {  // the letters go to net.key(); what comes here is a pad or the mouse
       if (hit < 0 && !dy && !esc && !ok) return false;
       net.key(ok ? 36 : 53, true, nullptr);
@@ -378,6 +424,9 @@ struct Friends {
     else if (sure >= 0) say(question(), Ink::PAPER);
     else if (who.empty() && card.empty()) say("Nobody yet. Stand next to another player and press E, or choose him here while he is near: if he says yes as well, you have each other's number.", Ink::PAPER);
     else if (by(ref)) ink.text(FN_BODY, 17, x + w - 124, y + 32, C(Ink::DUST), where(*by(ref)), 1);
+    else if (!who.empty() && !shut(who))
+      for (auto &h : heard)
+        if (h.name == who) say("\"" + h.text + "\"", Ink::PAPER);
     const bool thread = on() && by(ref) && sure < 0 && !more;
     if (thread) {  // the rows stay at the bottom, the texts above them
       const float low = y + h - 18 - 42 * r.size();

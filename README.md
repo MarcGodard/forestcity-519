@@ -85,7 +85,7 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Shift | Sprint, manual or wheelie |
 | On a bicycle (with Options, Driving, Realistic) | W pedals, Shift with it sprints and tires, S brakes safely, S with Shift brakes hard, X is the manual, G gets off to push and back on |
 | E | Talk, buy something or answer the phone |
-| T | Take out your phone: drive people or bring them their supper for money (on a pad: LB in a car, D-pad right on two wheels, D-pad left on foot) |
+| T | Take out your phone: drive people or bring them their supper for money (on a pad: LB in a car, D-pad right on two wheels, D-pad left on foot). Online also your contacts |
 | X or Ctrl | Crouch, sneak |
 | J or left mouse button, K | Punch or fire, kick |
 | Q or right mouse button | Aim |
@@ -151,6 +151,8 @@ Banks are on the map too: **E** at the door opens your accounts. Savings grow by
 Clips (Linux, needs `ffmpeg`) go to `Forest City` in your videos folder, upright for phones unless you choose wide, with the sounds of the street but never the real radio. Under **Pause, Clips** they can be cut, sent to a phone on the same wifi with a code on the screen, or deleted.
 
 The game saves by itself. There are five places for games you play alone: **SAVED GAMES** on the title and under Pause goes on with one, names it, copies or deletes it. Online there is one game for each account, apart from those. It comes with you to every computer, and when you leave the world you are back in your game alone, where you stood. **MULTIPLAYER, START OVER** begins it anew.
+
+Online, E beside another player offers him your number; if he says yes too, you have each other in **Contacts** on the phone (T, or Pause, MULTIPLAYER). There you see who is online and in which world, write texts that wait until the other one is back, and show yourself to somebody on the map: you see each other only when both have turned that on, and never near home. The same page blocks and reports people, also strangers who are near or have just said something; they are not told.
 
 The files are in `~/.local/share/gridlock-02` on Linux, `~/Library/Application Support/GRIDLOCK 02` on macOS and `%LOCALAPPDATA%\Forest City` on Windows, a folder for each city: `game1.txt` to `game5.txt`, `online.*.txt`, `options.txt`. Games that were deleted, replaced or gave way to a newer one lie in `kept`. To get one back, close the game and copy it over a `game` file. `save.txt` is the game of version 0.1: it goes on in a place of its own, and if you go back to that version and play, that game comes along the next time as well.
 
