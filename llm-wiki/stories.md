@@ -49,7 +49,7 @@ that, and says so on the page of the stories.
 ```
 Story{key, title, about, people, cars, chapters, stays, prices, draw}
 Person{name, look, place, hours, greetings, pose}
-Car{slot 0..3, kind VK_..., place, colour, health, condition}
+Car{slot 0..3, kind VK_..., place, colour, health, condition, writing on a truck}
 Chapter{key, title, who gives it, call or nullptr, When, steps, rewards, end line, place}
 Reward{pay, karma, why, car kind or -1, colour, gear, condition}
 ```
@@ -144,7 +144,8 @@ greetings, rewards, prices and `When().if_()`.
 `.rain() .snow() .white() .dry()`, `.karma(20)`, `.say("own words")`. The page
 works out when that will be, the rain included. A season can be months away:
 the page then offers to let the
-time go by (ENTER twice: a cut, he wakes up at home), as for everything more
+time go by (ENTER twice: a cut, he wakes up at home an hour and a half before it
+can begin), also for the first chapter, as for everything more
 than a night away.
 
 ## Rules of the house
