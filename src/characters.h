@@ -33,6 +33,7 @@ enum Joint {
 };  // SO: sole under the ankle. PM: a point off the palm; the further out, the tighter the grip
 struct Skel {
   vec3 j[J_N];
+  uint8_t hid = 0;  // hands that are in a pocket and not drawn: 1 left, 2 right. Set by the pocket poses of walkSkel() alone
 };
 static const float THIGH = .43f, SHIN = .42f, UARM = .28f, FARM = .27f, ANKLE = .082f;
 
@@ -1900,7 +1901,6 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     sk.gar = 0, sk.till = 0;
     vec3 pm = j[q ? J_PMR : J_PML] - ha;
     float pl = len(pm), grip = sat((pl - .075f) / .04f);
-    const bool gone = pl > .022f && pl < .045f && !(q ? L.bag == 2 || L.bag == 3 : L.hold);  // in a pocket
     if (pl < .05f || pl > .135f) {
       pm = restPalm(fd, sf, nu, q);
       grip = 0;
@@ -1911,7 +1911,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     vec3 hx = projPlane(fd, pm);
     if (len(hx) < .15f) hx = projPlane(-nu, pm);
     hx = norm(hx);
-    if (!gone) stamp(m, handMesh(L.hold == 2 && !q ? 2 : grip > .5f, Q), frame(hx, -pm, q ? cross(-pm, hx) : cross(hx, -pm), ha, (L.fem ? .93f : 1.03f) * (L.wear & WR_GLOVES ? 1.07f : 1.f)), pal);
+    if (!(s.hid >> q & 1)) stamp(m, handMesh(L.hold == 2 && !q ? 2 : grip > .5f, Q), frame(hx, -pm, q ? cross(-pm, hx) : cross(hx, -pm), ha, (L.fem ? .93f : 1.03f) * (L.wear & WR_GLOVES ? 1.07f : 1.f)), pal);
     if (L.hold == 1 && !q) {
       m.X = frame(hx, -pm, cross(hx, -pm), ha);
       m.st = S(0x2a2c34, M_PLAIN, .4f);
@@ -2511,7 +2511,6 @@ static vec2 darting(float t, int seed) {
   auto h = [&](float k) { const float a = sinf(i * k + seed * 7.13f) * 43.758f; return a - floorf(a); };
   return h(3.1f) < .45f ? vec2{0, 0} : vec2{(h(12.9898f) - .5f) * 1.3f, h(4.7f) < .3f ? -1.f : 0.f};
 }
-static const float IN_POCKET = .033f;  // length of a palm that is not drawn: the hand is in there
 static BodyIn moveBody(vec3 p, float yaw, const Move &m, const Look &L, float tm) {
   BodyIn b;
   const bool back = fabsf(m.dir) > 1.95f;
@@ -2600,7 +2599,7 @@ static vec3 foldAt(int q, vec3 ch, vec3 rt, vec3 f, float girth) {
   return q ? ch - rt * .050f + f * (girth + .085f) - vec3{0, .120f, 0} : ch + rt * .050f + f * (girth + .035f) - vec3{0, .185f, 0};
 }
 // Pose from a walk phase. react throws the hands up (0..1), cheer celebrates, sit folds the legs.
-static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, float cheer, bool sit, const Look &L, int seed) {
+static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, float cheer, bool sit, const Look &L, int seed, bool armed = false) {  // armed: something in the right hand, so no pose for idle hands
   if (speed > 2.1f && !sit) {
     Move m;
     m.phase = phase;
@@ -2673,10 +2672,12 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
       (q ? b.kneeR : b.kneeL) = F + R_ * (o * .10f);
     }
   vec3 ch = b.pelvis + b.spine * .36f + norm(b.spine + U * .5f) * .085f, hd = b.pelvis + b.spine * .36f + U * .305f + F * .03f;
-  bool pock = !L.bag && !L.hold && (L.topT == 1 || L.topT == 5 || (L.topT == 2 && seed % 3 == 0)) && kind < 3;
+  const bool idler = !L.hold && !armed;
+  bool pock = !L.bag && idler && (L.topT == 1 || L.topT == 5 || (L.topT == 2 && seed % 3 == 0)) && kind < 3;
   const float still = smooth(.15f, 1, idle);  // how far he has come to rest: arms go into their pose with it
-  const bool sunk = still > 0 && !sit && !L.hold && (L.bag < 2 || L.bag == 4) && !L.skirt && L.topT != 3 && kind == 3 && seed % 3;  // both hands in the trousers
+  const bool sunk = still > 0 && !sit && idler && (L.bag < 2 || L.bag == 4) && !L.skirt && L.topT != 3 && kind == 3 && seed % 3;  // both hands in the trousers
   const float girth = girthOf(L);
+  uint8_t hid = 0;
   for (int q = 0; q < 2; q++) {
     float o = q ? 1.f : -1.f, a = q ? -sw : sw;
     const bool load = q && (L.bag == 2 || L.bag == 3);
@@ -2709,8 +2710,8 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
       const vec3 w = torso(y, L.fem) * (L.bulk * (L.topT == 5 ? 1.14f : 1.06f));
       h = b.pelvis + b.spine * y + (L.topT == 1 ? out * (w.x * .60f) + F * (w.y * .74f + L.belly * .05f) : out * (w.x * .84f) + F * (w.y * .46f));
       el = -F * .8f + out;
-      pm = -out * IN_POCKET;
-    } else if (still > 0 && !sit && !L.hold && (L.bag < 2 || L.bag == 4)) {
+      pm = -out * .07f, hid |= 1 << q;
+    } else if (still > 0 && !sit && idler && (L.bag < 2 || L.bag == 4)) {
       const vec3 low = b.pelvis;
       if (bg.stoop > .3f && kind == 1) {  // hands behind the back
         h = low - F * .165f + out * .035f + U * .01f;
@@ -2719,7 +2720,8 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
       } else if (kind == 2 && seed % 3) {  // arms folded
         h = foldAt(q, ch, R_, F, girth);
         el = -U + out * 1.2f - F * .2f;
-        pm = q ? -F * .068f - U * .015f : L.topT ? -F * IN_POCKET : -F * .065f - U * .02f;  // under the other arm in thick sleeves
+        pm = q ? -F * .068f - U * .015f : -F * .065f - U * .02f;
+        if (!q && L.topT && still > .9f) hid |= 1;  // under the other arm in thick sleeves
       } else if (L.bag == 1 && kind == 3 && (q || seed & 4)) {  // a thumb behind the strap of the bag
         h = ch + out * .118f + F * (girth + .030f) - U * .045f;
         el = -U + out * .45f - F * .2f;
@@ -2728,7 +2730,8 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
         const vec3 w = torso(-.05f, L.fem) * (L.bulk * 1.03f);
         h = low + out * (w.x * .86f) + F * (w.y * .42f) - U * .050f;
         el = out * .7f - F;
-        pm = -out * IN_POCKET;
+        pm = -out * .07f;
+        if (still > .9f) hid |= 1 << q;
       } else if (kind == 4 && seed % 4 == 0) {  // hands on hips
         h = low + out * .19f + U * .07f + F * .04f;
         el = out - F * .5f;
@@ -2739,7 +2742,7 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
         pm = -F * .07f;
       }
     }
-    if (still < 1 && !pock && !sit && !L.hold) h = lerp(swung, h, still), el = lerp(bow, el, still), b.palm[q] = still;
+    if (still < 1 && !pock && !sit && idler) h = lerp(swung, h, still), el = lerp(bow, el, still), b.palm[q] = still;
     if (L.hold == 1 && !q) {
       h = hd + callAt(out, F);
       pm = -out * .07f;
@@ -2784,9 +2787,10 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
     (q ? b.elbR : b.elbL) = el;
     (q ? b.pmR : b.pmL) = pm;
   }
-  const bool folded = !sit && !L.hold && (L.bag < 2 || L.bag == 4) && kind == 2 && seed % 3 && !pock, loose = !sit && (sunk || kind == 4 || folded);
-  b.sunk = pock ? 1 : loose ? still : 0;
+  const bool folded = !sit && idler && (L.bag < 2 || L.bag == 4) && kind == 2 && seed % 3 && !pock, loose = !sit && (sunk || kind == 4 || folded);
+  b.sunk = (pock ? 1 : loose ? still : 0) * (1 - sat(react)) * (1 - cheer);
   Skel k = solveBody(b);
+  if (react < .02f && cheer < .02f) k.hid = hid;
   if (sc != 1)
     for (auto &q : k.j) q = p + (q - p) * sc;
   if (still > 0 && !folded) {

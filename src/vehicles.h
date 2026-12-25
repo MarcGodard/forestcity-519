@@ -4503,7 +4503,7 @@ static void buildWheel(Mesh &o, float R_, float W, int st, int lod) {
 }
 
 struct CarArt {
-  static const int RIDERS = 12, STANDERS = 7;
+  static const int RIDERS = 12, STANDERS = 7, STAND_AT = 5;
   static const int CREW = 7;  // seated stand-ins: six civilians and a police officer
   struct Lod {
     GpuMesh whole, glass, body, part[VP_N], pane[VP_N], dpane[4];
@@ -5095,11 +5095,38 @@ struct CarArt {
     }
     return solveBody(b);
   }
+  // One of those who stand on a bus, each at a pole of the aisle: when most seats are taken. at: his feet, x: where the player is along the aisle, for whom he swings aside round his pole.
+  static bool standsAt(int id, uint32_t seats, int q, float x, vec3 &at, quat &t) {
+    static const struct { float x, z, yaw; } P[] = {{-.7f, .34f, 1}, {.7f, -.34f, -1}, {-1.5f, -.34f, -1}, {-3.4f, .34f, 0}, {1.8f, .34f, 1}};
+    int n = 0;
+    for (; seats; seats &= seats - 1) n++;
+    if (q >= std::min((int)STAND_AT, (n - 7) * 2 / 5)) return false;
+    const auto &a = P[(id + q) % STAND_AT];
+    const vec3 pole{a.x, a.x < -2.5f ? .82f : .44f, a.z};
+    const auto turned = [&](float w) { return qaxis({0, 1, 0}, -a.yaw * PI / 2 + w); };
+    t = turned(0), at = pole - qrot(t, POLE);
+    if (const float w = smooth(1.1f, .45f, fabsf(at.x - x)); w > 0) {
+      const float e = (pole - qrot(turned(.1f), POLE)).z * a.z > at.z * a.z ? .45f : -.45f;
+      t = turned(e * w), at = pole - qrot(t, POLE);
+    }
+    return true;
+  }
+  // And how far the player keeps to the other side as he goes by.
+  static float sideStep(int id, uint32_t seats, float x) {
+    float z = 0;
+    for (int q = 0; q < STAND_AT; q++) {
+      vec3 at;
+      quat t;
+      if (standsAt(id, seats, q, 1e9f, at, t))
+        z += smooth(.85f, .25f, fabsf(at.x - x)) * (at.z > 0 ? -.17f : .17f);  // added up, so between two he glides from one side to the other
+    }
+    return z;
+  }
   static Look standLook(int n) {
     Look l = crewLook(n * 53 + 29, DR_CIVIL);
     l.bag = n % 3 == 0 ? 1 : n % 3 == 1 ? 4 : 0;
     l.scale = 1;  // the pole is where it is
-    if (n & 1) l.hold = 1;
+    l.hold = n & 1;
     return l;
   }
   // Standing on a bus: feet at the origin, facing x, the pole at POLE before his right shoulder.
@@ -8482,7 +8509,7 @@ static Skel npcSkel(const NpcS &n, const Look &l, const Snap &s) {
     case PK_PUNCH:
       return clipSkel(n.p, n.yaw, *hits[std::max(0, std::min(4, (int)(n.b + .5f)))], n.a, l, 1);
     case PK_SIT:
-      return walkSkel(n.p, n.yaw, n.phase, 0, n.react, n.cheer, true, l, n.id);
+      return walkSkel(n.p, n.yaw, n.phase, 0, n.react, n.cheer, true, l, n.id, n.item & 15);
     case PK_RUN: {
       BodyIn b = moveBody(n.p, n.yaw, m, l, s.t);
       if (n.b > .05f)
@@ -8502,5 +8529,5 @@ static Skel npcSkel(const NpcS &n, const Look &l, const Snap &s) {
     default:
       break;
   }
-  return walkSkel(n.p, n.yaw, n.phase, n.speed, n.react, n.cheer, false, l, n.id);
+  return walkSkel(n.p, n.yaw, n.phase, n.speed, n.react, n.cheer, false, l, n.id, n.item & 15);
 }

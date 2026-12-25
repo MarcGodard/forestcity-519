@@ -5219,20 +5219,13 @@ inline void Garage::draw(const Snap &s, const View &vw) {
           const vec3 p = riderAt(q);
           if (const float d = len(o.p + qrot(o.q, p + vec3{0, .5f, 0}) - vw.eye); d > .45f) R.inst(&carArt.rider[d < 3.5f ? 0 : d < 10 ? 1 : 2][(id + q * 5) % CarArt::RIDERS], in(p));
         }
-      if (bl) {  // when most of the seats are taken some stand, each at a pole of the aisle
-        static const struct { float x, z, yaw; } at_[] = {{-.7f, .34f, 1}, {.7f, -.34f, -1}, {-1.5f, -.34f, -1}, {.7f, .34f, 0}, {-3.4f, .34f, 0}, {1.8f, .34f, 1}};
-        int n = 0;
-        for (uint32_t b = bl->seats; b; b &= b - 1) n++;
-        n = std::min(6, (n - 7) * 2 / 5);
-        for (int q = 0; q < n; q++) {
-          const auto &a = at_[(id + q) % 6];
-          if (a.x == 1.8f && gRideGen == o.gen) continue;  // there he stands himself
-          const quat t = qaxis({0, 1, 0}, -a.yaw * PI / 2);
-          const vec3 p = vec3{a.x, a.x < -2.5f ? .82f : .44f, a.z} - qrot(t, CarArt::POLE), h = o.p + qrot(o.q, p + vec3{0, 1.2f, 0});
-          const float d = len(h - vw.eye);
-          if (d < .8f || (gRideGen == o.gen && len(flat(h - s.sk.j[J_CHEST])) < .42f)) continue;
-          R.inst(&carArt.stander[d < 3.5f ? 0 : d < 10 ? 1 : 2][(id + q * 3) % CarArt::STANDERS], in(p) * mQuat(t));
-        }
+      if (bl) {
+        const float mx = gRideGen == o.gen ? qrot(qconj(o.q), s.sk.j[J_CHEST] - o.p).x : 1e9f;
+        vec3 p;
+        quat t;
+        for (int q = 0; CarArt::standsAt(id, bl->seats, q, mx, p, t); q++)
+          if (const vec3 h = o.p + qrot(o.q, p + vec3{0, 1.2f, 0}) - vw.eye; len(flat(h)) > .22f)
+            R.inst(&carArt.stander[len(h) < 3.5f ? 0 : len(h) < 10 ? 1 : 2][(id + q * 3) % CarArt::STANDERS], in(p) * mQuat(t));
       } else if (k == VK_BUS)
         for (int q = 0; q < 14; q++)
           if (id >> q & 1) {

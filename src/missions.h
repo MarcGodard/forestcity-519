@@ -244,8 +244,11 @@ struct CastMember {
     float d = len(n.p - v.eye);
     if (d > 150) return;
     n.talk = talking ? 1.f : 0;
-    const Skel sk = npcSkel(n, look, s);
+    Skel sk = npcSkel(n, look, s);
+    if (d < 25) footing(sk, n, look, d < 8.5f);
+    if (d < 8.5f) eyesOf(n, sk, s);
     drawPerson(b, sk, look, lodFor(d));
+    gFace = {};
     fx.feet(sk, d);
   }
 };

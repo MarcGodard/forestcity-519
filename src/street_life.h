@@ -727,7 +727,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   if (n.pose == PK_SIT && n.a < .98f) {
     vec3 f = yawDir(n.yaw), g = n.p + f * ((n.b < 0 ? -.55f : .55f) * (1 - n.a));
     g.y = std::max(W.ground(g.x, g.z, n.p.y + .05f).y, n.p.y - .52f);
-    return blendSkel(walkSkel(g, n.yaw, n.phase, 0, 0, 0, false, L, 0), walkSkel(n.p, n.yaw, n.phase, 0, 0, 0, true, L, 0), smooth(0, 1, n.a));
+    return blendSkel(walkSkel(g, n.yaw, n.phase, 0, 0, 0, false, L, n.id), walkSkel(n.p, n.yaw, n.phase, 0, n.react, n.cheer, true, L, n.id), smooth(0, 1, n.a));
   }
   Skel k = npcSkel(n, L, s);
   if (n.pose == PK_SIT)
@@ -746,6 +746,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   bool moved_ = false;
   auto reach = [&](int q, vec3 h, float w, vec3 pole, vec3 palm) {
     moved_ = true;
+    if (w > .05f) k.hid &= ~(1 << q);
     int a = q ? J_SHR : J_SHL;
     vec3 e = lerp(j[a + 2], h, w);
     j[a + 1] = ik2(j[a], e, UARM * sc, FARM * sc, pole);
@@ -931,14 +932,14 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
 }
 
 // Feet on kerbs, stairs and slopes: each stands on the ground under it. The ground is taken a little before and behind as well, so a foot rises to the next step before it is there.
-static void footing(Skel &k, const NpcS &n, const Look &L) {
-  if (n.pose != PK_NONE && n.pose != PK_RUN) return;
+static void footing(Skel &k, const NpcS &n, const Look &L, bool fine) {
+  if ((n.pose != PK_NONE && n.pose != PK_RUN) || n.hold == HD_RIDE) return;  // RIDE: on the step of a truck
   const vec3 F = yawDir(n.yaw);
   float d[2], most = 0;
   for (int q = 0; q < 2; q++) {
     const vec3 a = k.j[q ? J_ANR : J_ANL] + F * .05f;
-    d[q] = 0;
-    for (float o : {-.10f, 0.f, .10f}) d[q] += clampf(W.ground(a.x + F.x * o, a.z + F.z * o, n.p.y + .3f).y - n.p.y, -.24f, .24f) / 3;
+    const auto at = [&](float o) { return clampf(W.ground(a.x + F.x * o, a.z + F.z * o, n.p.y + .3f).y - n.p.y, -.24f, .24f); };
+    d[q] = fine ? (at(-.10f) + at(0) + at(.10f)) / 3 : (at(-.06f) + at(.06f)) / 2;
     most = std::max(most, fabsf(d[q]));
   }
   if (most < .012f) return;
@@ -4461,7 +4462,7 @@ struct Life {
       const Look &l = gWardrobe.out(o.look);
       int lod = q[k].d < 8.5f && k < 7 ? 0 : q[k].d < 25 && k < 30 ? 1 : 2;
       Skel sk = personSkel(o, l, s);
-      if (lod < 2) footing(sk, o, l);
+      if (lod < 2) footing(sk, o, l, !lod);
       if (!lod) eyesOf(o, sk, s);
       drawPerson(b, sk, l, lod);
       gFace = {};
@@ -4471,7 +4472,7 @@ struct Life {
     for (const Shown &o : gShown) {
       Skel sk = personSkel(o.n, o.l, s);
       const float d = len(o.n.p + vec3{0, .9f, 0} - v.eye) * zoom;
-      if (d < 25) footing(sk, o.n, o.l), eyesOf(o.n, sk, s);
+      if (d < 25) footing(sk, o.n, o.l, d < 8.5f), eyesOf(o.n, sk, s);
       if (d < 58) drawPerson(b, sk, o.l, d < 8.5f ? 0 : d < 25 ? 1 : 2);
       else drawFar(b, sk, o.l);
       gFace = {};
