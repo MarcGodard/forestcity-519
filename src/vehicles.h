@@ -1543,6 +1543,10 @@ struct CarBuild {
                   {c + vec3{h.x * .3f, 0, -.004f}, {0, 0, h.z * .88f}, {0, h.y * .88f, 0}, f.col, f.mat, f.rough},
                   {c + vec3{h.x, 0, -.012f}, {0, 0, h.z * .45f}, {0, h.y * .5f, 0}, f.col, f.mat, f.rough}};
       k.m.loft(r, 4, 16, true, .72f);
+      if (modern(cutOf(kind))) {  // a black frame round the glass
+        k.m.st = trim;
+        k.turnFlat(c - vec3{h.x + .004f, 0, 0}, {0, 0, h.z * .95f}, {0, h.y * .95f, 0});
+      }
       const size_t i0 = k.m.out->v.size();
       k.m.st = mirrorGlass;
       k.turnFlat(c - vec3{h.x + .008f, 0, 0}, {0, 0, h.z * .82f}, {0, h.y * .82f, 0});
