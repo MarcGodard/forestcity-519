@@ -922,7 +922,7 @@ struct World {
         if (s == Tile::QUEUED) busy++;
         if (s == Tile::BUILT && (block || room)) {
           LAP("World::farStream (far mesh to the card)");
-          if (!t->cf.i.empty() && t->far.vb) t->far.commit(t->cf);  // another look in place of one that is seen
+          if (!t->cf.i.empty() && t->far.n) t->far.commit(t->cf);  // another look in place of one that is seen
           else if (size_t all = ~(size_t)0; !t->cf.i.empty() && !t->far.send(t->cf, t->sentFar, block ? all : room)) continue;
           t->sentFar = 0;
           t->cf = Cooked();

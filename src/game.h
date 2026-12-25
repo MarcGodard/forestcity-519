@@ -1070,7 +1070,7 @@ struct Pacer {
       }
     } else {
       good = ms < .92 * P ? good + 1 : 0;
-      if (good > 40 && rest <= 0 && trying) {
+      if (good > 40 && rest <= 0 && (trying || (R.scale == 1 && ms < .80 * P))) {  // or it would do as it is, sharp
         each = 1;
         good = bad = 0;
       }

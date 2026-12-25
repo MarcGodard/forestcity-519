@@ -2397,6 +2397,7 @@ struct Renderer : Targets {
     seenOn[seenAt] = true, seenAt = (seenAt + 1) % 3;
   }
   std::vector<Targets> kept;  // the sets for the other steps
+  bool plenty = false;        // of memory on the card: else no more than two of them
   vec3 lastEye{1e9f, 0, 0};
   float lastHour = -9, lastT = 0;
   GLuint partVao = 0, partVb = 0, uiVao = 0, uiVb = 0;
@@ -3022,6 +3023,7 @@ struct Renderer : Targets {
   // in use. True once all are there.
   bool make(int w, int h) {
     Targets *t = setOf(w, h);
+    if (!t && !plenty && kept.size() > 1) wipe(kept.front()), kept.erase(kept.begin());
     if (!t) kept.emplace_back(), t = &kept.back(), t->W = w, t->H = h;
     if (t->made < PIECES) piece(*t);
     return t->made == PIECES;
@@ -3061,7 +3063,8 @@ struct Renderer : Targets {
     GLint left = 0;
     glGetIntegerv(0x9049, &left);  // KB, GL_NVX_gpu_memory_info
     while (glGetError()) left = 0;
-    if (left < 3 << 20) return;
+    plenty = left >= 3 << 20;
+    if (!plenty) return;
     const int w = W, h = H;
     for (float q : STEP)
       if (q < 1 && q >= .66f)
@@ -3509,7 +3512,7 @@ struct Renderer : Targets {
     } else if (calm > 60) {
       if (s > scale)
         aim = s;
-      else if (scale == 1 && lite && gpuMs < budget * .3f) {
+      else if (scale == 1 && lite && gpuMs < budget * .6f) {
         lite = false;
         calm = 0;
       }
