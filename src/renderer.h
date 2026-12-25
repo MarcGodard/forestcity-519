@@ -778,7 +778,7 @@ void face(vec2 uv,int f1,int f2,int f3,inout vec3 alb,inout float rough,inout fl
 void main(){
   vec3 Ng=cross(dFdx(vE),dFdy(vE)); { float g2=dot(Ng,Ng); Ng=g2>0.?Ng*inversesqrt(g2):normalize(vN.xyz); } vec3 V=-vE; float dist=length(V); V/=dist; if(dot(Ng,V)<0.) Ng=-Ng;
   vec3 N=normalize(vN.xyz); if(dot(N,Ng)<0.) N=-N;
-  int id=vId&255; float par=float((vId>>8)&255)/255.; vec3 alb=vC.rgb; float rough=vC.a, metal=0., em=float((vId>>16)&255)/255.*8.*uGain, alpha=1., spec=.04, clear=0., wrap=0.; vec3 emi=alb*em,hairT=vec3(0.); vec2 uv=vUV; vec3 wet=vec3(0.),film=vec3(0.);
+  int id=vId&255; float par=float((vId>>8)&255)/255.; vec3 alb=vC.rgb; float rough=vC.a, metal=0., em=float((vId>>16)&255)/255.*8.*uGain, alpha=1., spec=.04, clear=0., wrap=0.; vec3 emi=id==12?vec3(0.):alb*em,hairT=vec3(0.); vec2 uv=vUV; vec3 wet=vec3(0.),film=vec3(0.);
   vec2 f2=max(abs(dFdx(uv)),abs(dFdy(uv)))+1e-6, fp=max(abs(dFdx(vP.xz)),abs(dFdy(vP.xz))); float fw=max(f2.x,f2.y), fg=max(fp.x,fp.y);     // pixel footprint in uv and on the ground
   float close=1.-smoothstep(.008,.05,fw);
 
