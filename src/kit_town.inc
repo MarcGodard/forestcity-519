@@ -149,26 +149,17 @@
       for (int i = 0; i < p.n; i++) m += p.v[i].p / (float)p.n;
       return gTown.cutAt(m.x, m.z);
     };
-    for (size_t t = 0; t + 2 < in.size(); t += 3) {
-      Cut c;
-      c.n = 3;
+    // Cuts p along the lines of a grid of squares of G from X0, Z0, each halved by a diagonal, and hands on the pieces. False: it lies in one of them as it is.
+    auto chop = [&](const Cut &c, float X0, float Z0, float G, auto &&piece) {
       float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
-      for (int j = 0; j < 3; j++) {
-        c.v[j] = mesh.v[in[t + j]];
+      for (int j = 0; j < c.n; j++) {
         const float x = (c.v[j].p.x - X0) / G, z = (c.v[j].p.z - Z0) / G, q[3] = {x, z, x - z};
         for (int k = 0; k < 3; k++) lo[k] = std::min(lo[k], q[k]), hi[k] = std::max(hi[k], q[k]);
       }
       constexpr float E = 1e-3f;
       bool whole = true;
       for (int k = 0; k < 3; k++) whole &= floorf(lo[k] + E) >= ceilf(hi[k] - E) - 1;
-      if (whole) {
-        if (const Underpass *q = pit(c)) {
-          carve(c, *q);
-          continue;
-        }
-        mesh.i.insert(mesh.i.end(), {in[t], in[t + 1], in[t + 2]});
-        continue;
-      }
+      if (whole) return false;
       Cut a, b, d, e, rest = c;
       for (int x = (int)floorf(lo[0]) + 1; rest.n > 2; x++) {
         const bool last = x >= hi[0];
@@ -185,14 +176,35 @@
           if (d.n < 3) continue;
           const float w = (x - z) * G + X0 - Z0;  // of this square
           split(d, [&](vec3 p) { return p.x - p.z - w; }, b, e);
-          for (const Cut *q : {&b, &e})
-            if (const Underpass *c = q->n > 2 ? pit(*q) : nullptr)
-              carve(*q, *c);
-            else
-              emitCut(*q);
+          if (b.n > 2) piece(b);
+          if (e.n > 2) piece(e);
         }
         if (last) break;
       }
+      return true;
+    };
+    auto fineLand = [&](const Cut &p) {  // the speedway has a ground of its own, eight times as fine
+      if (!gTown.oval.on || water) return false;
+      vec3 m{0, 0, 0};
+      for (int i = 0; i < p.n; i++) m += p.v[i].p / (float)p.n;
+      return gTown.oval.in(m.x, m.z);
+    };
+    const float fineG = gTown.oval.step * (farView ? 4 : 1);
+    auto lay = [&](const Cut &q) {
+      if (const Underpass *u = pit(q))
+        carve(q, *u);
+      else if (!fineLand(q) || !chop(q, gTown.oval.x0, gTown.oval.z0, fineG, [&](const Cut &f) { emitCut(f); }))
+        emitCut(q);
+    };
+    for (size_t t = 0; t + 2 < in.size(); t += 3) {
+      Cut c;
+      c.n = 3;
+      for (int j = 0; j < 3; j++) c.v[j] = mesh.v[in[t + j]];
+      if (chop(c, X0, Z0, G, lay)) continue;
+      if (pit(c) || fineLand(c))
+        lay(c);
+      else
+        mesh.i.insert(mesh.i.end(), {in[t], in[t + 1], in[t + 2]});
     }
     for (size_t k = m.v; k < mesh.v.size(); k++) {
       Vtx &q = mesh.v[k];
@@ -286,6 +298,7 @@
       }
     }
     drape(from);
+    ovalRubber(from.v);
     for (int k : {1, 3}) {  // from the bed up to the land, or to the deck that rests there
       m.st = k == 1 ? S(0x5e5c44, M_ROCK, .95f) : S(0xa8a49a, M_STONE, .85f, 0, .5f);
       for (vec4 e : t.edge[k])
@@ -2306,6 +2319,7 @@
     townRoadside(t, fine);
     townOdds(t, fine);
     townPast(t, fine);
+    townOval(t, fine);
     townTrees(t, fine);
     if (fine) {
       const Mark m = mark();

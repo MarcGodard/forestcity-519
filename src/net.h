@@ -56,7 +56,7 @@ struct Unpacker {
 };
 
 struct Net {
-  static const int VERSION = 7;
+  static const int VERSION = 8;
   static constexpr float LATE = .13f;  // seconds others are shown behind the time: two of their pictures and a little
   enum Phase { OFF, CALLING, SIGNIN, LOBBY, JOINING, IN, CHECKING, NAMING } phase = OFF;  // CHECKING, NAMING: signing in without the browser, see account.h
   struct World {

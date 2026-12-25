@@ -187,8 +187,13 @@ static const KeySheet &keySheet(int g) {
 }
 
 // The same list for whoever holds a pad: without what a pad has no button for.
+static void deckless(std::vector<KeyRow> &r) {  // on foot G is for nothing while the skateboard is put away
+  if (!gear.on(Gear::DECK)) r.erase(std::remove_if(r.begin(), r.end(), [](const KeyRow &w) { return !strcmp(w.k, "G"); }), r.end());
+}
 static KeySheet keySheetNow(int g) {
   KeySheet k = keySheet(g);
+  if (g == GU_FOOT)
+    for (auto &q : k.all) deckless(q.row);
   if (!gTown.on)
     for (auto &q : k.all) q.row.erase(std::remove_if(q.row.begin(), q.row.end(), [](const KeyRow &w) { return !strncmp(w.d, "Phone", 5); }), q.row.end());
   if (!pads.on) return k;
@@ -1615,6 +1620,7 @@ struct Hud {
     if (stripA > .02f) {
       Ink::Dim d(ink, stripA);
       std::vector<KeyRow> row = keySheet(g).brief;
+      if (g == GU_FOOT) deckless(row);
       if (s.mode == PM_RIDE && gRideOut) row = {{"E", "Get off"}, {"F", "By the other door"}, {"T", "Ride on to a stop"}, {"C", "Camera"}, {"M", "Map"}};
       else if (s.mode == PM_RIDE) row = {{"E", "Ring the bell"}, {"F", "Stand up, sit down"}, {"W S", "Along the aisle"}, {"T", "Ride on to a stop"}, {"C", "Camera"}, {"M", "Map"}};
       if (s.mode == PM_SPORT) row = sportRow();
