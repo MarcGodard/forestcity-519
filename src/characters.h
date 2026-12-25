@@ -583,8 +583,9 @@ static const Mesh &hatMesh(int type, int q) {
   return o;
 }
 // Left hand, wrist at the origin: x along the fingers, y off the back of the hand, z on the thumb side. Mirrored for the right.
+// grip 0 at rest, 1 a fist round a handle, 2 round a cup.
 static const Mesh &handMesh(int grip, int q) {
-  static Mesh M[2][3];
+  static Mesh M[3][3];
   Mesh &o = M[grip][q];
   if (!o.v.empty()) return o;
   MB b(&o);
@@ -599,28 +600,35 @@ static const Mesh &handMesh(int grip, int q) {
     b.loft(g, 4, 7);
     return o;
   }
-  Ring p[] = {R({-.018f, 0, 0}, {1, 0, 0}, .023f, .018f), R({.008f, 0, 0}, {1, 0, 0}, .026f, .017f), R({.038f, 0, .001f}, {1, 0, 0}, .037f, .0165f),
+  Ring p[] = {R({-.034f, 0, 0}, {1, 0, 0}, .0245f, .0235f), R({.004f, 0, 0}, {1, 0, 0}, .0265f, .0175f), R({.038f, 0, .001f}, {1, 0, 0}, .037f, .0165f),
               R({.068f, .001f, 0}, {1, 0, 0}, .041f, .015f), R({.088f, 0, 0}, {1, 0, 0}, .0395f, .0115f, .94f)};
   b.loft(p, 5, 12, true, .8f);
   for (int i = 0; i < 4; i++) {
-    static const float Ln[] = {.069f, .077f, .072f, .057f};
-    float z = .0295f - .0197f * i, r = i == 3 ? .0083f : .0095f, A = 0;
+    static const float Ln[] = {.075f, .083f, .078f, .061f};
+    float z = .0300f - .0200f * i, r = i == 3 ? .0084f : .0096f, A = 0;
     vec3 c{.079f, 0, z};
     Ring g[6];
     for (int k = 0; k < 6; k++) {
-      float s0 = grip ? (k == 1 ? 1.0f : k == 3 ? 1.25f : k == 4 ? .5f : 0) : (k == 1 ? .34f + .07f * i : k == 3 ? .50f : k == 4 ? .32f : 0);
+      static const float thick[] = {1.02f, .95f, 1.04f, .90f, .90f, .52f};  // the joints stand out
+      float s0 = grip == 1 ? (k == 1 ? 1.0f : k == 3 ? 1.25f : k == 4 ? .5f : 0) : grip ? (k == 1 ? .62f : k == 3 ? .85f : k == 4 ? .55f : 0) : (k == 1 ? .20f + .11f * i : k == 3 ? .42f + .07f * i : k == 4 ? .30f : 0);  // at rest the little finger is bent the most
       A += s0;
-      vec3 d{cosf(A), -sinf(A), (1.5f - i) * (grip ? -.02f : .012f)};
-      g[k] = R(c, d, r * (k == 5 ? .5f : k == 4 ? .9f : 1), r * (k == 5 ? .5f : k == 4 ? .88f : 1.02f), k == 2 ? .94f : 1);
+      vec3 d{cosf(A), -sinf(A), (1.5f - i) * (grip == 1 ? -.02f : grip ? .02f : .055f)};
+      g[k] = R(c, d, r * thick[k], r * thick[k] * (k == 4 ? .92f : 1.02f), k == 2 ? .92f : 1);
       c += d * (Ln[i] * (k == 0 ? .10f : k == 4 ? .14f : .25f));
     }
-    b.loft(g, 6, 7);
+    const size_t at = o.v.size();
+    b.loft(g, 6, q == 2 ? 8 : 6);
+    for (size_t v = at; v < o.v.size(); v++) {  // no light gets between the fingers; a nail is paler
+      const vec3 n = o.v[v].n, x = o.v[v].p;
+      const float in = (i ? sat(n.z) : 0) + (i < 3 ? sat(-n.z) : 0), nail = !grip && len(x - c) < .024f && n.y > .75f ? .14f : 0;
+      o.v[v].c[1] = (uint8_t)std::min(250.f, o.v[v].c[1] * (1 - .52f * in * in + nail));
+    }
   }
   {
-    vec3 c{.012f, -.004f, .020f}, d = grip ? norm(vec3{.62f, -.62f, .48f}) : norm(vec3{.72f, -.30f, .62f});
+    vec3 c{.012f, -.004f, .020f}, d = grip ? norm(vec3{.62f, -.62f, .48f}) : norm(vec3{.80f, -.36f, .46f});
     Ring g[5];
     for (int k = 0; k < 5; k++) {
-      if (k == 2) d = grip ? norm(vec3{.72f, -.66f, -.25f}) : norm(vec3{.93f, -.25f, .26f});
+      if (k == 2) d = grip ? norm(vec3{.72f, -.66f, -.25f}) : norm(vec3{.95f, -.30f, .04f});
       float r = k == 4 ? .005f : k == 0 ? .0135f : .0112f;
       vec3 n = norm(cross(d, vec3{0, 1, 0}));
       g[k] = {c, n * r, cross(n, d) * r * .95f, slot(C_SKIN)};
@@ -1587,11 +1595,11 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
         sec(1.88f, .032f, 1, 1.18f);
         sec(1.90f, .030f, .8f, 1.0f);
       }
-      sec(1.985f, .0290f, cuff ? .8f : 1, cuff ? 1.02f : .80f);
+      sec(1.985f, .0290f, cuff ? .8f : 1, cuff ? 1.02f : .86f);
     }
     sk.fab = cloth, sk.till = 1;
     sk.gar = tt == 5 ? 0 : tt == 1 || tt == 6 ? G_KNIT : tt == 0 ? (shirt ? G_CUFFED | L.pat << 4 : G_KNIT | (tee ? 0 : L.pat) << 4) : G_SLEEVE | (tt == 4 ? 6 : tt == 3 ? 0 : L.pat) << 4;
-    limb(sk, a0, el, ha, s0, s0, l, n, Q == 2 ? 16 : Q ? 11 : 7, 1, cuff ? 2 : 1, pre, tee ? 0 : 2, Q && cuff && tt != 5 ? .022f : 0);
+    limb(sk, a0, el, ha, s0, s0, l, n, Q == 2 ? 16 : Q ? 11 : 7, 1, cuff ? 2 : 0, pre, tee ? 0 : 2, Q && cuff && tt != 5 ? .022f : 0);
     if (L.stripes && Q && tt != 0)
       for (float o : {-.03f, .03f}) sk.ribbon(1, n, o, o, .006f, .006f, L.trim);
     if (tee) {
@@ -1611,17 +1619,17 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     } else
       pm = pm / pl;
     if (L.bag > 1 && L.bag < 4 && q) grip = 1;
-    if (L.hold && !q) grip = 1;
+    if (L.hold && !q) grip = 0;
     vec3 hx = projPlane(fd, pm);
     if (len(hx) < .15f) hx = projPlane(-nu, pm);
     hx = norm(hx);
-    stamp(m, handMesh(grip > .5f, Q), frame(hx, -pm, q ? cross(-pm, hx) : cross(hx, -pm), ha, L.fem ? .77f : .86f), pal);
+    stamp(m, handMesh(L.hold == 2 && !q ? 2 : grip > .5f, Q), frame(hx, -pm, q ? cross(-pm, hx) : cross(hx, -pm), ha, (L.fem ? .87f : .97f) * (L.wear & WR_GLOVES ? 1.07f : 1.f)), pal);
     if (L.hold == 1 && !q) {
       m.X = frame(hx, -pm, cross(hx, -pm), ha);
       m.st = S(0x2a2c34, M_PLAIN, .4f);
-      m.roundBox({.080f, -.036f, .01f}, {.073f, .0045f, .036f}, .004f);
+      m.roundBox({.088f, -.024f, .004f}, {.073f, .0045f, .036f}, .004f);
       m.st = S(0x101218, M_PLAIN, .12f, .05f);
-      m.box({.080f, -.0410f, .01f}, {.069f, .0006f, .033f});
+      m.box({.088f, -.0290f, .004f}, {.069f, .0006f, .033f});
       m.X = mat4();
     }
     if (L.hold == 2 && !q) {
