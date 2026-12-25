@@ -72,6 +72,7 @@ struct Holes {
       W.errand([s = s, kind] {
         CarModel m;
         CarBuild b(kind, 0, CarBuild::defOf(kind), m);
+        b.spare = true;
         b.build();
         if (gTown.on) m.fit(gFit[kind]);
         const bool lift = cutOf(kind) == VK_COMPACT || cutOf(kind) == VK_SUV;  // its rear window is in the lid

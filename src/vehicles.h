@@ -3522,9 +3522,14 @@ struct CarBuild {
   };
   inline static Edge3 signs[4];
   inline static Mesh adOn[3];  // where an ad goes on a bus, right, left and behind; its picture from 0 to 1. See BusAds
+  bool spare = false;  // built again beside the game, for holes.h: what everybody reads stays as it is
+  Edge3 mySigns[4];
+  Mesh myAds[3];
   void townLivery(Mesh &d, int i) {
+    Mesh *const adAt = spare ? myAds : adOn;
+    Edge3 *const signAt = spare ? mySigns : signs;
     if (!i)
-      for (Mesh &q : adOn) q.clear();
+      for (int q = 0; q < 3; q++) adAt[q].clear();
     MB m(&d);
     // name and number in the white over the windows
     for (int q_ : {1, -1}) {
@@ -3545,7 +3550,7 @@ struct CarBuild {
       print(2.6f, 1.70f, .735f, .865f, CarSigns::busName);
       print(5.10f, .34f, .755f, .835f, CarSigns::busNo[i]);
       print(-5.72f, .34f, .755f, .835f, CarSigns::busNo[i]);
-      if (!i) decal(adOn[q_ < 0], sh.uOf(q_ > 0 ? .95f : .5f), .80f, 2.77f, .60f, {0, 0, 1, 1}, q_, .05f, {1, 1, 1}, .012f, 14);  // between the wheels
+      if (!i) decal(adAt[q_ < 0], sh.uOf(q_ > 0 ? .95f : .5f), .80f, 2.77f, .60f, {0, 0, 1, 1}, q_, .05f, {1, 1, 1}, .012f, 14);  // between the wheels
     }
     // black glass over the windscreen: where to, and the number on both sides
     auto glass = [&](float b0, float b1, float h0_, float h1_, vec4 uv, float em) {
@@ -3564,9 +3569,9 @@ struct CarBuild {
     const bool known = !gTown.line.empty();
     if (known) {  // see BusSigns, further down
       const vec3 a = sh.screen(false, .64f, .795f), b = sh.screen(false, -.64f, .795f), c = sh.screen(false, 0, .795f), t = sh.screen(false, 0, .918f);
-      signs[0] = {{c.x, a.y, a.z}, {c.x, b.y, b.z}, {t.x - c.x, t.y - c.y, 0}};
+      signAt[0] = {{c.x, a.y, a.z}, {c.x, b.y, b.z}, {t.x - c.x, t.y - c.y, 0}};
       const vec3 d0 = sh.screen(true, .14f, .745f), d1 = sh.screen(true, .52f, .745f), d2 = sh.screen(true, .33f, .895f), e{std::min(d0.x, d1.x), 0, 0};
-      signs[1] = {{e.x, d0.y, d0.z}, {e.x, d1.y, d1.z}, {d2.x - sh.screen(true, .33f, .745f).x, d2.y - d0.y, 0}};
+      signAt[1] = {{e.x, d0.y, d0.z}, {e.x, d1.y, d1.z}, {d2.x - sh.screen(true, .33f, .745f).x, d2.y - d0.y, 0}};
     } else
       glass(.64f, -.64f, .795f, .918f, CarSigns::busDest[i % 3], .22f);
     for (float b : {.80f, -.80f}) glass(b + .11f, b - .11f, .825f, .895f, CarSigns::busNoW[i], 0);
@@ -3582,7 +3587,7 @@ struct CarBuild {
     if (!known) back(.14f, .52f, .745f, .895f, CarSigns::busRoute[i % 3], .22f);
     if (!i) {
       MB keep = m;
-      m.out = &adOn[2];
+      m.out = &adAt[2];
       back(-.74f, .74f, .27f, .47f, {0, 0, 1, 1}, .05f);
       m.out = keep.out;
     }
@@ -3602,7 +3607,7 @@ struct CarBuild {
         return vec3{p.x, p.y, (p.z + .008f) * q_};
       };
       if (known)
-        signs[q_ > 0 ? 2 : 3] = {P(0, .555f), P(1, .555f), P(0, .655f) - P(0, .555f)};
+        signAt[q_ > 0 ? 2 : 3] = {P(0, .555f), P(1, .555f), P(0, .655f) - P(0, .555f)};
       else
         m.quadUV(P(0, .555f), P(1, .555f), P(1, .655f), P(0, .655f), {uv.x, uv.y, uv.z, uv.w});
     }
