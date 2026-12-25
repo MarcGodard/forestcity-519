@@ -2149,8 +2149,11 @@ struct Life {
       }
     if (near >= (loud ? 6 : 4)) return;
     const char *w = nullptr;
-    for (int k = 0; k < 9; k++) {
+    const bool cold = gEnv.season == Env::WINTER || gEnv.air() < 4, fair = !cold && gEnv.air() > 19 && gEnv.rain < .1f && gEnv.night() < .5f;
+    for (int k = 0; k < 12; k++) {
       const char *q = gTown.on && l.here ? l.here[r.i(l.nHere)] : here(l.v[r.i(l.n)]);
+      if ((*q == '*' && !cold) || (*q == '+' && !fair)) continue;
+      q += *q == '*' || *q == '+';
       bool old = false;
       for (const char *h : heard) old |= h == q;
       if (!old) {

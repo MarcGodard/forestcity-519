@@ -2478,6 +2478,12 @@ void Missions::taxi(float dt) {
         next();
       }
     }
+  } else if (st == 2) {  // he walks off
+    noGoal("Looking for a fare... keep driving");
+    if (t > 3) {
+      a.on = false;
+      next(0);
+    }
   } else {
     if (fresh) {
       const Lane *l = nullptr;
@@ -2512,7 +2518,7 @@ void Missions::taxi(float dt) {
     num[0] -= dt;
     gDash.timer = std::max(0.f, num[0]);
     num[4] += len(hero.v) * dt;
-    if (st == 1) gDash.taxi = std::min(num[1], 4 + (num[1] - 4) * num[4] / num[3]);  // the ride he agreed to, never more: a way round is not paid
+    gDash.taxi = std::min(num[1], 4 + (num[1] - 4) * num[4] / num[3]);  // the ride he agreed to, never more: a way round is not paid
     goal(mark[0], "Drive to " + where, 3);
     if (num[2] - c->health > .06f) {
       num[2] = c->health;
@@ -2530,21 +2536,17 @@ void Missions::taxi(float dt) {
       next(2);
       return;
     }
-    if (st == 1 && at(mark[0], 7) && len(hero.v) < 1.2f) {
+    if (at(mark[0], 7) && len(hero.v) < 1.2f) {
       streak++;
       long d = (long)(num[1] * (1 + .15f * std::min(streak, 10)) + num[0]);
       shift += d;
       karma.add(1, "Honest work");
-      places.pay(d, streak > 1 ? fmt("%d fares in a row", streak).c_str() : "Keep the change");
+      places.pay(d, streak > 1 ? fmt("%d fares in a row", streak).c_str() : "Fare and tip");
       fareOut();
       a.step_out(hero.p + c->right() * 2.1f + vec3{0, .4f, 0}, c->yaw());
       a.walk(a.p + c->right() * 16, 1.6f, true);
       snd.play(SX_DOOR);
       next(2);
-    }
-    if (st == 2 && t > 3) {
-      a.on = false;
-      next(0);
     }
   }
 }

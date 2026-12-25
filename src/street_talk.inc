@@ -1,19 +1,20 @@
 // What people say in a city pack, in place of the lines above it in street_life.h. The one pack is London, Ontario: they say sorry, also when it is his fault.
+// * before a line: only said when it is cold out. +: only on a warm dry day.
 #define HERE(name, ...)                                    \
   static const char *const name##_here[] = {__VA_ARGS__}; \
   static const bool name##_set = (name.here = name##_here, name.nHere = (int)(sizeof name##_here / sizeof *name##_here), true);
 
 // the player on wheels
-HERE(L_NEAR, "Oh! Sorry!", "Whoa, careful there, bud!", "Sorry, didn't see you!", "Easy, eh?", "Oop, just gonna squeeze past ya.", "Mind the ice!", "Close one, eh?",
-     "Slow down a touch, please!", "Oh jeez!", "You're all right, you're all right.", "Sorry, was I in your way?", "Watch the slush!", "Does your mom know you're out here?")
+HERE(L_NEAR, "Oh! Sorry!", "Whoa, careful there, bud!", "Sorry, didn't see you!", "Easy, eh?", "Oop, just gonna squeeze past ya.", "*Mind the ice!", "Close one, eh?",
+     "Slow down a touch, please!", "Oh jeez!", "You're all right, you're all right.", "Sorry, was I in your way?", "*Watch the slush!", "Does your mom know you're out here?")
 HERE(L_BUMP, "Oh, sorry! My fault.", "Sorry! Wait, that was you.", "Ope! Sorry, bud.", "Oh! My double-double!", "No worries, no worries.", "You okay? I'm okay.",
      "Sorry, I was just standing here.", "That was my good hip, eh.", "It's fine. It's only a coat.", "A little sorry would be nice.")
-HERE(L_GASP, "Oh jeez, are you okay?", "Ooh, that looked sore.", "You all right there, bud?", "Take your time, eh?", "Need a hand up?", "Put some snow on it!",
+HERE(L_GASP, "Oh jeez, are you okay?", "Ooh, that looked sore.", "You all right there, bud?", "Take your time, eh?", "Need a hand up?", "*Put some snow on it!",
      "Oh no, sorry!", "I felt that from here.", "Do you want my mitts?", "Should I call somebody for you?")
 HERE(L_CHEER, "Beauty!", "Holy smokes, did you see that?!", "Give'r!", "Attaboy, bud!", "What a beaut!", "That was unreal!", "Good for you!", "Do it again, please!",
      "He shoots, he scores!", "Way to go, eh?!", "My kids have to see this!", "That's better than the Knights game!")
 HERE(L_STUNT, "Did that car just fly, eh?", "Oh my goodness!", "Is somebody filming a movie downtown?", "Well, you don't see that in Lambeth!", "Holy smokes!",
-     "I hope he's got winter tires!", "Sorry, did you see that too?", "Somebody check on him!")
+     "*I hope he's got winter tires!", "Sorry, did you see that too?", "Somebody check on him!")
 HERE(L_WATCH, "He's pretty good, eh?", "I used to skate. On ice, though.", "You're doing great!", "Could you do a kickflip? If it's no trouble.", "My nephew does that in Byron.",
      "Have you got a helmet, bud?", "Good on ya!", "Don't let me stop you.")
 // cars and crashes
@@ -58,7 +59,8 @@ HERE(L_PHONE, "I'm at Dundas and Richmond. Yeah, by the market.", "Can you hear 
      "No, you hang up. Sorry. Okay, bye. Bye.", "No, the OTHER London.", "I'm on Oxford. It's all torn up again.", "Did you plug the car in?", "Sorry, you go. No, you go.",
      "Tell him I said sorry.", "Meet me at the rhino. Yes, THE rhino.", "We're up at the lake this weekend.", "I'll pick up milk. How many bags?")
 HERE(L_CHAT, "Did you catch the Knights game?", "Oh, for sure, for sure.", "They've got Wellington down to one lane.", "She's moving out to Byron.", "No, yeah. Yeah, no.",
-     "It's not the cold, it's the wind.", "He's at Western now. Good for him.", "So I said sorry, and then HE said sorry.", "The trees are lovely this year, eh?", "Lakes got another foot of snow.",
+     "*It's not the cold, it's the wind.", "+It's not the heat, it's the humidity.", "+Too nice. We'll pay for this.", "+We need the rain, though.", "+My lawn is dead. I hope you're all happy.",
+     "+First we had winter, now we have construction.", "+Can't sleep in this. And I'm not paying to run the air.", "He's at Western now. Good for him.", "So I said sorry, and then HE said sorry.", "The trees are lovely this year, eh?", "*Lakes got another foot of snow.",
      "It took me two trains to get here.", "The market had good cheese today.", "Come for supper. Bring nothing. Well, a pie.",
      // what is gone, for those who knew it. Brands are never named, whoever was there knows
      "I was born on South Street. It's condos now.", "Remember mini golf in the middle of the mall?", "I still dream about those endless breadsticks.",
@@ -73,8 +75,8 @@ HERE(L_TOURIST, "Excuse me, is this the big London?", "Where's Big Ben?", "Every
      "Say cheese!", "There are so many trees!", "One more picture. Just one more.", "He held the door from way over there!")
 HERE(L_BIZ, "Sorry, I'm a bit late.", "Excuse me, just getting by.", "I'll circle back after lunch.", "Sorry, could we do Tuesday?", "I got a parking spot right out front!",
      "The Highbury meeting ran long.", "Let's take that offline, eh?")
-HERE(L_WALK, "Nice out, eh?", "Morning!", "How's it going?", "Bit nippy.", "Where did I park?", "They're digging up the street again.", "Those geese own this town.",
-     "Smells like snow.", "Coffee first.", "I should go by the market.", "This used to be something else. What was it?", "That's a good looking tree.", "Sorry, just thinking out loud.")
+HERE(L_WALK, "Nice out, eh?", "Morning!", "How's it going?", "*Bit nippy.", "Where did I park?", "They're digging up the street again.", "Those geese own this town.",
+     "*Smells like snow.", "+Too hot. It was too cold last week.", "+Sun's right in my eyes.", "+Twenty-five degrees and I'm at work.", "+Mosquitoes the size of geese.", "+It won't last.", "Coffee first.", "I should go by the market.", "This used to be something else. What was it?", "That's a good looking tree.", "Sorry, just thinking out loud.")
 HERE(L_VEND, "Hot dogs! Street meat, folks!", "Sausage on a bun, my friend?", "Fried onions are free!", "How are ya today?", "Sorry about the wait!", "Cold pop! Ice cold!",
      "Take a napkin. Take two.", "Who's next? No, no, you go.")
 HERE(L_BUY, "One with everything, please.", "Thanks so much.", "Sorry, could I get extra onions?", "Keep the change, bud.", "Mmm. That's lovely.", "Oh, they were here first.", "Have a good one!")
@@ -82,7 +84,7 @@ HERE(L_HAIL, "Taxi! Please!", "Sorry! Over here!", "Oh, you take it, I'll get th
 HERE(L_PAPER, "Says flurries by supper.", "Knights won again.", "Another year on that road.", "Seven letters... 'apology'...", "Oh, that's a nice letter to the editor.", "Rents are up, eh.")
 HERE(L_PIC, "Say cheese!", "A little to the left, please!", "Lovely!", "Sorry, could you take one of us?", "Did you blink? Let's do one more.", "Get the river in!")
 HERE(L_JOG, "On your left! Sorry!", "Morning!", "Down to Springbank and back!", "Excuse me!", "Watch the goose!", "Why do I do this?")
-HERE(L_DOG, "Good boy!", "He's friendly!", "Sorry, he just loves people.", "Leave the goose alone, Gordie.", "Come on, do your business. It's cold.", "Can he say hi?")
+HERE(L_DOG, "Good boy!", "He's friendly!", "Sorry, he just loves people.", "Leave the goose alone, Gordie.", "*Come on, do your business. It's cold.", "Can he say hi?")
 HERE(L_RAIN, "At least it's not snow.", "Would you like to share my umbrella?", "The river's up, eh?", "Good for the gardens.", "There goes my hair.", "Nice weather for ducks.")
 HERE(L_NIGHT, "Quiet tonight, eh?", "Is anything still open?", "Who's up for the drive-in?", "We danced by the old post office till they turned the lights on.", "Every weekend, down on Carling Street. I was so young.", "Captain John's or Suzy Wong's? Oh. Right. Neither.", "One more, then home.", "Get home safe!", "When's the last bus?", "You can see the stars from here.")
 HERE(L_PARK, "Nice spot, eh?", "Watch out for the geese.", "The leaves are something else this year.", "That squirrel's not scared of anybody.", "We should bring the kids.", "Smell that? Trees.")

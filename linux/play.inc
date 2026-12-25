@@ -1428,6 +1428,11 @@ struct Take {
       }
     } else if (c.what == "farein") {  // on a taxi shift: somebody has got in
       if (missions.cur == Missions::TAXI && !missions.st) missions.next();
+      else if (missions.cur == Missions::TAXI && missions.st == 1 && hero.veh >= 0) {  // the second time: they are there
+        Vehicle &v = cars.v[hero.veh];
+        ::W.stream(missions.mark[0], {0, 0, 0}, true);
+        v.p = missions.mark[0] + vec3{0, .8f, 0}, v.v = v.w = {0, 0, 0};
+      }
     } else if (c.what == "taxirow") {  // the same for the shift in a cab, by its own rules: a fare 45 to 125 m off, a goal 260 to 800 m off
       Rng q{5};
       float pay[3] = {}, secs = 0;

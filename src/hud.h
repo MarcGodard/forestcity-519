@@ -730,7 +730,7 @@ struct Hud {
       vec2 d{cosf(a), sinf(a)}, n{-d.y, d.x}, o{cx, cy};
       ink.poly({o - d * 12.f + n * 3.2f, o + d * (r - 14.f) + n * .9f, o + d * (r - 14.f) - n * .9f, o - d * 12.f - n * 3.2f}, C(F.needle));
       ink.disc(cx, cy, 9, C(0x2b2932), 1.4f, C(0x5b5762));
-      ink.text(FN_STEN, 35, cx, cy + 35, C(F.ink), fmt("%.0f", mph), 0, ol(2.4f, F.face));
+      ink.text(FN_STEN, 35, cx, cy + 35, C(F.ink), fmt("%.0f", mph), 0, Ink::Fx());
     }
     ink.text(FN_CAPS, 10.5f, cx, cy + (digits ? 45 : 57), C(F.ink, .8f), gTown.on ? "KM/H" : "MPH", 0);
     {
@@ -770,7 +770,7 @@ struct Hud {
   void outside(const Vehicle &c, float x, float y, float dt) {
     if (!gTown.on) return;
     const float deg = roundf(gEnv.air());
-    iceT = c.slick < .6f || (deg <= 3 && gEnv.wet > .3f) ? 4 : std::max(0.f, iceT - dt);
+    iceT = c.slick < .6f ? 4 : std::max(0.f, iceT - dt);
     const bool ice = iceT > 0;
     const vec4 k = C(ice ? 0xffb52e : 0xe9efec, ice ? 1 : .85f);
     ink.box(x - 27, y - 9, 54, 18, 5, C(Ink::NIGHT, .85f));
@@ -901,7 +901,7 @@ struct Hud {
       ink.text(FN_MARK, 30, 30 - 20 * (1 - sat(distT * 3)), y, C(0xffffff, a), n, -1, f);
       take(28, y - 24, ink.width(FN_MARK, 30, n, .02f), 42);
     }
-    if (nameT < 3.6f && dialA > .1f) {
+    if (nameT < 3.6f && dialA > .1f && gDash.taxi < 0) {  // the meter hangs there
       float q = sat(nameT * 4) * sat((3.6f - nameT) * 2.4f), z = 29;
       const std::string &n = dialName;
       float w = ink.width(FN_MARK, z, n), x = ink.W - 30, yy = ink.H - 28 - 168 - 30;

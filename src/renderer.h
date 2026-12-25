@@ -1941,7 +1941,7 @@ struct Env {
   float air() const {
     auto odd = [](int d) { return (float)((uint32_t)d * 2654435761u >> 22) / 1023.f * 2 - 1; };
     const float c = 8.2f - 13.2f * cosf(TAU * (yearDay(day) - 21) / 365) + 4.5f * lerp(odd(day), odd(day + 1), hour / 24) + 4 * cosf(TAU * (sunHour() - 15) / 24);
-    return snow > .5f ? std::min(c, -1.f) : rain > .1f ? std::max(c, 3.f) : c;
+    return snow > .5f ? std::min(c, -1.f) : lerp(c, std::max(c, 3.f), sat(std::max(rain, wet) * 2));  // it rains, so it does not freeze
   }
   // Towards the sun (or, half a day behind it, the moon) as seen from the turned Manhattan grid in late summer: it sets over New Jersey. In the afternoon it
   // lags a little to the south, so that it still reaches into the cross streets.
