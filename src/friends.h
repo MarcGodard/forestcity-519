@@ -211,7 +211,7 @@ struct Friends {
   void draw(bool help) {  // the offer of somebody else, like one of the other apps
     const bool up = !asks.empty() && free() && !gigs.phone() && !help;
     cardA = damp(cardA, up ? 1.f : 0.f, 11, 1 / 60.f);
-    if (!up) return newsT > 0 && !help && !missions.talking() ? notice() : void();
+    if (!up) return newsT > 0 && !help && !missions.talking() && !gigs.phone() ? notice() : void();
     Ink::Dim dim(ink, cardA);
     const vec4 dark = Ink::C(0x24282c);
     const float w = 312, H = 142, x = ink.W - 28 - w, y = ink.H * .5f - 130 + 30 * (1 - cardA);
@@ -423,7 +423,7 @@ struct Friends {
     if (!on()) say(net.phase == Net::LOBBY || net.phase == Net::IN ? "This server has no phone book yet." : "There is no line to the others just now.", Ink::PAPER);
     else if (sure >= 0) say(question(), Ink::PAPER);
     else if (who.empty() && card.empty()) say("Nobody yet. Stand next to another player and press E, or choose him here while he is near: if he says yes as well, you have each other's number.", Ink::PAPER);
-    else if (by(ref)) ink.text(FN_BODY, 17, x + w - 124, y + 32, C(Ink::DUST), where(*by(ref)), 1);
+    else if (by(ref)) ink.text(FN_BODY, 17, x + w - 124, y + 24, C(Ink::DUST), where(*by(ref)), 1);
     else if (!who.empty() && !shut(who))
       for (auto &h : heard)
         if (h.name == who) say("\"" + h.text + "\"", Ink::PAPER);
@@ -450,7 +450,7 @@ struct Friends {
       if (r[i].does == WRITE && writing()) field(x + 18, q, w - 36);
       else row(r[i], i == at, x + 18, q, w - 36, spot, i);
       if (r[i].does == SEND && i == at)
-        for (int k : {0, 1}) ink.icon(IC_CHEV, x + w - (k ? 30 : 34) - (k ? 0 : ink.width(FN_BODY, 16.5f, r[i].b) + 22), q + 18.5f, 12, C(Ink::NIGHT), Ink::Fx(), (k ? 1 : -1) * PI / 2);
+        for (int k : {0, 1}) ink.icon(IC_CHEV, x + w - (k ? 34 : 72 + ink.width(FN_BODY, 16.5f, r[i].b)), q + 18.5f, 12, C(Ink::NIGHT), Ink::Fx(), (k ? 1 : -1) * PI / 2);
       q += step;
     }
   }
