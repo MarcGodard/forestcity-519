@@ -611,11 +611,11 @@ vec3 across(vec3 R,vec3 N,float y0,float fw,float dist,float rough){
   vec3 sky=ENV(R,rough);
 #ifdef TOWN
   float rn=dot(R,N),k=smoothstep(.05,.22,rn); if(k<=0.) return sky; float az=atan(R.z,R.x)*(16./PI)+32.,hz=mix(horAt(int(floor(az))),horAt(int(floor(az))+1),fract(az));
-  float t=19./rn; vec3 h=vP+R*t; float y=h.y-y0,x=dot(h.xz,normalize(vec2(N.z,-N.x))+1e-5),id=floor(x/7.3),a=h11(id*1.7+3.),H=6.8+6.5*a,f=fw*(1.+t/max(dist,1.)),near=1.-smoothstep(.25,1.1,f),nite=uNight;
+  float t=19./rn; vec3 h=vP+R*t; float y=h.y-y0,x=dot(h.xz,normalize(vec2(N.z,-N.x))+1e-5),id=floor(x/7.3),a=h11(id*1.7+3.),H=min(6.8+6.5*a,1.6+hz*19.),f=fw*(1.+t/max(dist,1.)),near=1.-smoothstep(.25,1.1,f),nite=uNight;
   vec3 c; float b=smoothstep(.05,.14,hz)*k;
   if(y<0.){ float s=(y0-vP.y)/min(R.y,-1e-3)*rn; c=mix(vec3(.19,.185,.175),vec3(.085),smoothstep(3.8,4.2,s))*(ambient(vec3(0.,1.,0.),y0)+uSunCol*max(uSun.y,0.)*.6); return mix(sky,c,k); }
   vec3 L=ambient(-N,vP.y)+uSunCol*max(-dot(N,uSun),0.)*smoothstep(-2.,2.,y-9.*(1.-min(1.,uSun.y*2.2)));      // low sun reaches only the upper floors c=mix(vec3(.33,.27,.17),vec3(.22,.095,.065),step(.50,h11(id+3.))); c=mix(c,mix(vec3(.45,.43,.39),vec3(.12,.13,.14),step(.8,a)),step(.68,h11(id+9.)))*(.8+.3*h11(floor(y/3.4)+id));
-  vec2 g=vec2(fract(x/2.43)-.5,fract((y-4.3)/3.3)-.5),e=vec2(floor(x/2.43),floor((y-4.3)/3.3)); float win=step(4.4,y)*mix(step(abs(g.x),.21)*step(abs(g.y),.29),.24,1.-near),shop=step(.45,y)*step(y,3.)*mix(step(abs(g.x),.44),.88,1.-near),sg=step(3.1,y)*step(y,3.9);
+  vec2 g=vec2(fract(x/2.43)-.5,fract((y-4.3)/3.3)-.5),e=vec2(floor(x/2.43),floor((y-4.3)/3.3)); float win=step(4.4,y)*mix(step(abs(g.x),.21)*step(abs(g.y),.29),.24,1.-near),shop=step(.45,y)*step(y,3.)*mix(step(abs(g.x),.44),.88,1.-near),sg=step(3.1,y)*step(y,3.9)*step(.27,hz); shop*=step(.27,hz);      // shops only where houses stand close
   c=mix(c,desat(pack(h11(id+5.)),.6)*.6,sg)*L; vec3 lamp=vec3(1.,.74,.44)*uGain; c=mix(c,vec3(.035,.042,.055)*uPal[16].w+lamp*.32*step(1.-uHomes,h21(e+id)),win); c=mix(c,vec3(.05,.052,.055)*uPal[16].w+lamp*mix(.10,.42,nite)*step(.55,h11(id+17.)),shop);
   float car=floor(x/5.7),u=fract(x/5.7)-.5,hc=h11(car+.7); if(hc>.35&&abs(u)<.40&&y<1.45-3.2*max(abs(u)-.18,0.)&&y>.18) c=mix(pack(fract(hc*7.)),vec3(.35),.6)*L*(y>.92?.25:1.);
   return mix(sky,c,b*(1.-smoothstep(H-.1-f*.5,H+.1+f*.5,y)));
