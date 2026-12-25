@@ -339,6 +339,7 @@ struct Keys {
   };
   Key act, retry;
   bool ok = false;
+  int dy = 0;  // up and down, while his hands are tied
   static inline float at[RANKS] = {-99, -99, -99};
   static void claim(Rank r = PLACE) { at[r] = gTime; }
   static bool spoken(Rank mine, float since = .3f) {  // by somebody before him, up to so many seconds ago: jobs come last in a tick, so not only in this one

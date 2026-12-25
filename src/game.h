@@ -117,6 +117,7 @@ struct Game {
     bank.init();
     police.init();
     missions.init();
+    stories.init();
     show(.95f);
     snd.prepare();
     sk8.respawn(at, 0);
@@ -222,6 +223,7 @@ struct Game {
         if (q.on) is(q.car, q.gen);
       for (auto &q : missions.car) is(q.i, q.gen);
       for (auto &q : lots.held) is(q.car, q.gen);
+      own |= stories.holds(c.id, c.gen);
       if (own) {
         had[c.id] = c.gen;
         continue;
@@ -301,6 +303,7 @@ struct Game {
     busPage.tick(DT);
     riding.step(DT);  // on a bus the keys are for that, unless the phone is out
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
+    stories.step(DT);   // beside somebody of a story as well
     work.step();        // in its ring E is for the shift, also with a shop door in reach
     shopping.step(DT);  // at the door of a shop E is for what it sells
     garages.step(DT);
@@ -711,6 +714,13 @@ struct Game {
       memset(in.hit, 0, sizeof in.hit);
       return;
     }
+    if (stories.wants && mode == PLAY) {
+      stories.wants = false;
+      mode = PAUSE;
+      front.openTales();
+      memset(in.hit, 0, sizeof in.hit);
+      return;
+    }
     if (busPage.wants && mode == PLAY) {
       busPage.wants = false;
       mode = PAUSE;
@@ -948,6 +958,7 @@ struct Game {
     wild.draw(b, s, v);
     if (!gTown.on) harbor.draw(b, v);
     missions.draw(b, s, v);
+    stories.draw(b, s, v);
     riding.draw(b, s, v);
     garages.draw(v);
     deeds.draw(b, s, v);

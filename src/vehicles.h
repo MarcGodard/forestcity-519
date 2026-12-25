@@ -4493,6 +4493,7 @@ static void buildWheel(Mesh &o, float R_, float W, int st, int lod) {
   }
 }
 
+static std::vector<std::pair<uint32_t, Look>> gHelm;  // cars, by their gen, with somebody known at the wheel
 struct CarArt {
   static const int RIDERS = 12;
   static const int CREW = 7;  // seated stand-ins: six civilians and a police officer
@@ -5089,6 +5090,9 @@ struct CarArt {
     return solveBody(b);
   }
   static Look crewLook(uint32_t gen, int driver) {  // who drives this one: nothing that would not fit under a roof
+    if (driver != DR_PLAYER)
+      for (auto &q : gHelm)
+        if (q.first == gen) return q.second;
     Rng r(gen * 7 + 3);
     Look l = randomLook(r);
     l.part = PART_INDOORS;  // it is warm in there
@@ -6289,6 +6293,7 @@ enum BlipIcon {
   BI_GARAGE,
   BI_BANK,
   BI_KNOWN,  // another player he has in his phone: his name stands beside the dot on the big map
+  BI_STORY,
   BI_N
 };
 struct Blip {

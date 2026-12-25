@@ -6,7 +6,12 @@
 
 enum CastId { C_DEX, C_MINA, C_MURRAY, C_LORRAINE, C_MO, C_VIC, C_CHIP, C_LOTT, C_BEA, C_DOT, C_FAY, C_FARE, C_ROLES };
 static const char *CAST_NAME[C_ROLES] = {"DEX", "MINA", "MURRAY", "LORRAINE", "MO", "VIC LAZLO", "CHIP", "PRESTON LOTT", "BEA", "DOT", "FAY", "FARE"};
+static constexpr int C_STORY = 100;  // from here on people of stories.h, sixteen numbers for each story
+static Look storyLook(int who);
+static const char *storyName(int who);
+static const char *castName(int who) { return who >= C_STORY ? storyName(who) : who == C_DEX && gTown.on ? "YOU" : CAST_NAME[who]; }
 static Look castLook(int who, uint32_t seed = 0) {
+  if (who >= C_STORY) return storyLook(who);
   Rng r(100 + who);
   if (who == C_FARE) {
     Rng q(seed);
@@ -157,7 +162,7 @@ struct CastMember {
     float yaw, sp, ph;
   };
   bool on = false, vanish = false;
-  int who = 0;
+  int who = 0, pose = 0;  // pose: PoseKind he holds while he stands
   Look look;
   vec3 p, to, home;
   float yaw = 0, face = 0, sp = 0, ph = 0, pace = 1.7f, stuck = 0;
@@ -244,6 +249,7 @@ struct CastMember {
     float d = len(n.p - v.eye);
     if (d > 150) return;
     n.talk = talking ? 1.f : 0;
+    if (pose && n.speed < .1f) n.pose = pose, n.a = 1;
     const Skel sk = npcSkel(n, look, s);
     drawPerson(b, sk, look, lodFor(d));
     fx.feet(sk, d);
@@ -491,7 +497,7 @@ static const std::vector<vec3> RUN_CARS = {{1804, 1, -763}, {1584, 1, -765}, {12
                                            {792, 1, 330},   {704, 1, 375},   {352, 1, 375},   {0, 1, 375},    {-350, 1, 375}, {-434, 1, 260}, {-434, 1, 86}};
 
 struct Missions {
-  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, BUS, GIG = 40 };  // GIG: an order of the phone, see gigs.h
+  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, BUS, GIG = 40, STORY };  // GIG: an order of the phone, see gigs.h; STORY: a chapter, see stories.h
   int cur = -1, st = 0;
   float t = 0, total = 0;
   bool fresh = false, enter = false;
@@ -542,7 +548,7 @@ struct Missions {
     t = 0;
     enter = true;
   }
-  void say(int who, const char *s) { gDash.talk(CAST_NAME[who], s); }
+  void say(int who, const char *s) { gDash.talk(castName(who), s); }
   void phone(int who, const char *s, float in = 0) { call.push_back({in, who, s}); }
   void task(const std::string &s) { gDash.task = s; }
   void goal(vec3 p, const std::string &s, float R = 3, bool light = true) {
@@ -694,6 +700,7 @@ struct Missions {
     if (in.hit[K_ACT] && (ask || gTime - player.atPump > .3f)) gKeys.act = true;
     if (in.hit[K_T]) gKeys.retry = true;
     if (in.hit[K_OK] || in.hit[K_OLLIE] || in.hit[K_ENTER]) gKeys.ok = true;
+    if (own) gKeys.dy = in.hit[K_DOWN] - in.hit[K_UP];
     if (talking() || places.busy() || own) return true;
     // F takes the car the job needs, also when something else is parked closer
     if (in.hit[K_ENTER] && player.sinceMode > .2f && reach(pull)) {
@@ -870,7 +877,7 @@ struct Missions {
     cur = -1;
     story = false;
     restT = 5;
-    gDash.say(s ? "JOB BUNGLED" : "OVER", why, 0xff5a4a, 4);
+    gDash.say(m == STORY ? "NOT THIS TIME" : s ? "JOB BUNGLED" : "OVER", why, 0xff5a4a, 4);
     snd.play(SX_FAILED, .65f);
     if (s) {
       failed = m;
@@ -1083,6 +1090,8 @@ struct Missions {
   void gig(float dt);
   void gigIdle(float dt);
   void gigOver(bool dead);
+  void tale_(float dt);
+  void taleAgain();
   void street(float dt);
   void cross(float dt);
   void tricks(float dt);
@@ -1115,7 +1124,7 @@ struct Missions {
     const Beat &b = scene[beat++];
     beatT = 0;
     beatD = 1.2f + strlen(b.text) * .048f;
-    gDash.talk(CAST_NAME[b.who], b.text, beatD + .1f);
+    gDash.talk(castName(b.who), b.text, beatD + .1f);
   }
   // After a scene and at the start of a second try he looks down the road he has to take.
   void look(vec3 to) {
@@ -1210,7 +1219,7 @@ struct Missions {
   void draw(MB &b, const Snap &s, const View &v) {
     const std::string *w = gDash.line.empty() ? nullptr : &gDash.line.front().who;
     auto cast = [&](const CastMember &a) {
-      if (a.on || replay.on) a.draw(b, s, v, w && *w == CAST_NAME[a.who]);
+      if (a.on || replay.on) a.draw(b, s, v, w && *w == castName(a.who));
     };
     for (auto &a : act) cast(a);
     for (auto &a : host) cast(a);
@@ -3099,6 +3108,9 @@ void Missions::side(float dt) {
     case GIG:
       gig(dt);
       break;
+    case STORY:
+      tale_(dt);
+      break;
     default:
       break;
   }
@@ -3247,7 +3259,7 @@ void Missions::step(float dt) {
     if (call.front().t <= 0 && gDash.line.size() < 3) {
       if (fabsf(gTime - rangT) > 5) snd.play(SX_PAGER, .5f);
       rangT = gTime;
-      gDash.talk(CAST_NAME[call.front().who], call.front().text);
+      gDash.talk(castName(call.front().who), call.front().text);
       call.erase(call.begin());
     }
   }
@@ -3302,10 +3314,10 @@ void Missions::step(float dt) {
     gDash.hint(save.m == failed ? "T: try again from the last stop" : "T: try again", .2f);
     if (gKeys.retry) {
       failT = 0;
-      begin(failed, true, true);
+      failed == STORY ? taleAgain() : begin(failed, true, true);
     }
   }
-  police.cap = cur < 0 || cur == BUS || cur == GIG ? 5.f : 0.f;
+  police.cap = cur < 0 || cur == BUS || cur == GIG || cur == STORY ? 5.f : 0.f;
   police.grip = 1;
   traffic.ease = cur == STREET ? .2f : cur == TAXI || cur == VIGIL ? .45f : 1.f;
   fresh = enter;

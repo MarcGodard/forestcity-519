@@ -1,0 +1,2 @@
+// The stories, a file each. Add your line; the order is that of the page.
+#include "tale_kettle.h"
