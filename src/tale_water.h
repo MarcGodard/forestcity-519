@@ -27,7 +27,7 @@ static Look lou() {
   Look l = folk(52, false, .9f, 2, 0x4c4236, 0x34302c);
   return l.hatT = 4, l.hat = rgb(0x3c3228), l.town = 163, l;
 }
-static const Spot WALL = at(-732, -486, 20), DAM = at(5496.9f, -6380, 270), TIN = at(-4725.1f, 3096.9f), JOS = kerb(-198, -1236);
+static const Spot WALL = at(-732, -486, 20), DAM = at(5496.9f, -6380, 270), TIN = at(-4725.1f, 3096.9f), JOS = kerb(-188, -1236);
 
 // He stands where the photographer stood and looks where he looked. The bar tells how near he is.
 static Step frame(Spot s, const char *task, const char *hint) {
@@ -36,8 +36,10 @@ static Step frame(Spot s, const char *task, const char *hint) {
     const vec3 p = s.at(&yaw);
     const float d = len(flat(p - hero.p)), off = dot(norm(flat(hero.look) + vec3{1e-5f, 0, 0}), yawDir(yaw));
     const std::string t = task;
+    if (r.t <= dt) r.keep();  // T goes back to here
     if (d > 45) return missions.goal(p, t, 8), false;
     shopping.restT = std::max(shopping.restT, .05f);
+    if (!r.afoot()) gDash.hint("Get out for that", .2f);
     r.seekT += dt;
     if (r.seekT > 90) missions.goal(p, t, 1);
     else missions.noGoal(t);
@@ -61,15 +63,15 @@ static Step stroll(std::vector<Spot> way) {
 }
 // Lets the time pass until the sun stands right. Under a sky he has set himself it is always clear enough.
 static bool noon(vec3 s, const Weather::Sky &k) { return s.z > 0 && s.y > .1f && fabsf(s.x) < .16f * s.z && k.cloud < .6f && k.fall < .05f; }
-static bool late(vec3 s, const Weather::Sky &k) { return s.x < 0 && s.y > .03f && s.y < .17f && k.fall < .05f; }
+static bool late(vec3 s, const Weather::Sky &k) { return s.x < 0 && s.y > .03f && s.y < .17f && k.cloud < .6f && k.fall < .05f; }
 static Step light(bool (*good)(vec3, const Weather::Sky &), const char *task) {
   return until([=](Run &r, float dt) {
     shopping.restT = std::max(shopping.restT, .05f);
     const bool set = skyOption() || gear.on(Gear::ROSE);
     int n = r.waits;
     int fair = 0;  // it has to last twenty minutes, or it is gone when he looks up
-    if ((r.waitT -= dt) <= 0)  // once a second, it looks through days
-      for (r.waitT = 1, n = 0; n < 8 * 1440; n += 5) {
+    if ((r.waitT -= dt) <= 0 || fabsf(gEnv.hour - r.seekT) > .1f)  // once a second and after a wait, it looks through days
+      for (r.waitT = 1, r.seekT = gEnv.hour, n = 0; n < 8 * 1440; n += 5) {
         const float h = gEnv.hour + n / 60.f;
         const int day = gEnv.day + (int)(h / 24);
         const bool is = good(gEnv.sunAt(day, fmodf(h, 24)), set ? Weather::Sky() : Weather::spell(day, fmodf(h, 24)));
@@ -92,31 +94,35 @@ static Step light(bool (*good)(vec3, const Weather::Sky &), const char *task) {
 static bool posing(Run &r, float dt) {
   const vec3 p = r.land(DAM);
   const float d = len(flat(p - hero.p));
+  if (!r.afoot()) gDash.hint("Get out for that", .2f);
   if (d > 2.4f || !r.afoot()) return r.still = 0, missions.goal(p, "Stand on his mark", 1), false;
   missions.noGoal("Do not move your feet");
   if (len(flat(hero.v)) > .15f) {
     if (r.still > 2) {
-      if (++r.snaps >= 3) return r.m.set("blurred", 1), snd.play(SX_SHUTTER), true;
+      if (++r.snaps >= 3) return wild.air = 0, r.m.set("blurred", 1), snd.play(SX_SHUTTER), true;
       r.say(JO, r.snaps > 1 ? "You moved again. Once more, then I take what I get." : "You moved. From the top.");
     }
-    r.still = 0;
+    r.still = 0, wild.air = 0;
   }
   const float was = r.still;
   r.still += dt;
   const auto at_ = [&](float t) { return was < t && r.still >= t; };
   Wildlife::Goose &g = wild.g[0];
-  if (at_(6)) {
-    wild.flock = 1, wild.spot = 0, wild.air = 0, wild.stroll = 60;
+  if (r.still > 6) wild.air = 5, wild.honk = 9, g.up = 0;  // in the air as far as the others know: the cars on the dam would scare it off
+  if (at_(6) && !(wild.flock == 1 && len(flat(g.p - hero.p)) < 12)) {
+    wild.flock = 1, wild.spot = 0, wild.stroll = 60;
     g = Wildlife::Goose();
-    g.p = onLand(hero.p + vec3{-8, .5f, -4}), g.low = g.p.y, g.st = Wildlife::GROUND, g.t = 9, g.tgt = wild.home = g.p;
+    g.p = onLand(hero.p + vec3{-4.4f, .5f, -3.6f}), g.low = g.p.y, g.st = Wildlife::GROUND, g.t = 9, g.tgt = wild.home = g.p;
     g.yaw = atan2f(hero.p.z - g.p.z, hero.p.x - g.p.x);
     noiseAt(SX_GOOSE, g.p, .9f, 1);
   }
   if (at_(8)) r.say(JO, "There is a goose coming. Don't look.");
-  if (at_(15)) g.st = Wildlife::CHARGE, g.t = 6, g.nipped = false, noiseAt(SX_HISS, g.p, .8f, 1);
+  if (at_(13)) g.nipped = false, noiseAt(SX_HISS, g.p, .8f, 1);
+  if (r.still > 13) g.st = Wildlife::CHARGE, g.t = 2;
   if (at_(19)) r.say(JO, "It is quite close now.");
   gDash.meter = sat(r.still / 30), gDash.meterName = "HOLD STILL";
   if (r.still < 30) return false;
+  wild.air = 0;
   snd.play(SX_SHUTTER);
   return true;
 }
@@ -169,7 +175,7 @@ static const Story TALE = {
     {
         {"IRIS", iris, WALL, When().if_(byRiver()), {{"Stay a while, dear. It is only a river tonight."}}},
         {"IRIS", iris, kerb(-877, -560), When().hours(9, 20).if_(!byRiver()), {{"Mind the puddle. It has been there since I moved in."}, {"Another one is on its way, dear. He took a lot of pictures.", after("stand")}, {"Jo comes by on Thursdays now. She brings her own tea.", over()}}},
-        {"JO", jo, kerb(-198, -1236), When().hours(10, 18).if_(!byRiver()), {{"If it is torn, I can mend it. If it is digital, I can't."}, {"The plates are drying. Don't breathe near the door.", after("glass")}, {"She hangs over my bench now. The wedding one.", over()}}},
+        {"JO", jo, kerb(-188, -1236), When().hours(10, 18).if_(!byRiver()), {{"If it is torn, I can mend it. If it is digital, I can't."}, {"The plates are drying. Don't breathe near the door.", after("glass")}, {"She hangs over my bench now. The wedding one.", over()}}},
         {"STAN", stan, at(-784, -50, 45), When().hours(11, 18), {{"Best seat in the city, and I'm not even sitting."}, {"I asked my brother. It was iron. He says I said stone.", after("three")}}},
         {"PEGGY", peggy, kerb(40, -460), When().hours(11, 17), {{"Lovely day. I've seen worse Mondays."}, {"You found her people. Good. Somebody should.", over()}}},
         {"LOU", lou, kerb(-94, 97), When().hours(9, 17), {{"Need something? I know a fellow."}, {"1952, the dam? Then who held it back? Don't tell me.", after("three")}}},
@@ -275,7 +281,7 @@ static const Story TALE = {
                    {IRIS, "The city pumped its water up there, and then the hill was called after that."},
                    {IRIS, "So which hill, dear?"}}),
              choose("Which one was Chestnut Hill?", {{"The hill at the university", "hill", 2}, {"The old gravel pit in Byron", "hill", 3}, {"Reservoir Hill", "hill", 1}}),
-             say({{IRIS, "High and dry, but nobody pumped anything up there. Once more.", !is("hill")}}),
+             say({{IRIS, "High and dry, but nobody pumped anything up there. Once more.", is("hill", 2)}, {IRIS, "A pit, dear? That is a hill the wrong way up. Once more.", is("hill", 3)}}),
              choose("Which one was Chestnut Hill?", {{"The hill at the university", nullptr, 0, !is("hill", 2)}, {"The old gravel pit in Byron", nullptr, 0, !is("hill", 3)}, {"Reservoir Hill", nullptr, 0}}).if_(!is("hill")),
              say({{IRIS, "Reservoir Hill, on Springbank Drive. Go on. My knees stay here."}}),
              go(kerb(-4780, 2944), "Go to the foot of Reservoir Hill, on Springbank Drive", 12),
@@ -304,7 +310,7 @@ static const Story TALE = {
                missions.goal(p, "Bring the tin to Jo on Piccadilly Street");
                return len(flat(p - hero.p)) < 100;
              }),
-             put(IRIS, kerb(-194.6f, -1238)),
+             put(IRIS, kerb(-184.8f, -1238)),
              give(JO, "the tin", "Bring the tin to Jo on Piccadilly Street"),
              talk({{YOU, "This was Mrs. Doyle's. He was to keep it till the water went down."},
                    {JO, "That's my gran's hand."},
