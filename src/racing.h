@@ -664,6 +664,7 @@ struct Speedway {
   }
   void step(float dt) {
     if (!here()) return;
+    gTown.oval.shut = racing();
     cheerT = std::max(0.f, cheerT - dt);
     flagT += dt;
     const bool near = nearby(560);
@@ -894,6 +895,23 @@ struct Speedway {
       for (auto &p : O.poleOut) lamp(p, 13.5f, O.place(O.along(p), 0), 2, 12);
     }
     if (len(vec2{v.eye.x, v.eye.z} - vec2{O.line[0].x, O.line[0].y}) > 400) return;
+    if (O.shut) {  // the gate every car came in by
+      std::vector<vec2> g;
+      for (auto &p : O.wall)
+        if (Kit::ovalGate(p)) g.push_back(p);
+      if (g.size() > 1) {
+        std::sort(g.begin(), g.end(), [](vec2 p, vec2 q) { return p.x < q.x; });
+        const vec2 out = norm(g.back() - g.front()) * 1.6f, a = g.front() - out, c = g.back() + out;
+        const float y0 = gTown.land(a.x, a.y), y1 = gTown.land(c.x, c.y);
+        b.st = S(0x9aa2a4, M_METAL, .5f, 0, .3f);
+        for (float h : {.45f, 1.f, 1.55f, 2.1f}) b.cyl({a.x, y0 + h, a.y}, {c.x, y1 + h, c.y}, .035f, .035f, 6, false);
+        for (int i = 0; i <= 6; i++) {
+          const vec2 p = lerp(a, c, i / 6.f);
+          const float y = lerp(y0, y1, i / 6.f);
+          b.cyl({p.x, y + .1f, p.y}, {p.x, y + 2.1f, p.y}, .03f, .03f, 6, false);
+        }
+      }
+    }
     // the man with the flags
     if (flag != F_NONE || night()) {
       const vec2 l = O.place(0, 0), w = O.place(0, -O.wide(0).x - 1.4f), d = norm(w - l), c = w + d * (Kit::OVAL_THICK + .55f);

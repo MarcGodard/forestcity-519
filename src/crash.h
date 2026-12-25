@@ -455,7 +455,7 @@ struct Contacts {
       const float sg = g > half ? 1.f : -1.f;  // the side he is on
       for (int k = 0; k < s.h->n; k++) {
         const vec3 q = s.P[s.h->skin[k]];
-        if ((w == 1 && Kit::ovalGate({q.x, q.z})) || !Oval::beside(p, w == 1, {q.x, q.z}, d, n)) continue;
+        if ((w == 1 && !O.shut && Kit::ovalGate({q.x, q.z})) || !Oval::beside(p, w == 1, {q.x, q.z}, d, n)) continue;
         d = half - (d - half) * sg;
         if (d < 0 || d > 1.2f || q.y > gTown.land(q.x, q.z) + top) continue;
         add(s, nullptr, q, vec3{n.x, 0, n.y} * sg, d, s.h->skin[k], -1, .20f, rim[w]);
