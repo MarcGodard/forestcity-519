@@ -4,10 +4,6 @@
 //      and the safehouse, and the light that marks a spot in the street.
 // ============================================================================
 
-struct Keys {
-  bool act = false, retry = false, ok = false;
-};  // E, T and Return, pressed since the last tick
-static Keys gKeys;
 static float len2(vec3 a) { return dot(a, a); }
 static mat4 mScale(float k) {
   mat4 m;

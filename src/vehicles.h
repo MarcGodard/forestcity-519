@@ -4655,6 +4655,7 @@ struct CarArt {
       CarModel m[2];
       Mesh w[3][3];
     };
+    World::parallel(HEADS * 4, [](int i) { warmHeads(i); });
     std::vector<Out> out(VK_N);
     World::parallel(VK_N, [&](int k) {
       if (!shelled(k) || (first && k != VK_POLICE)) return;
@@ -4972,11 +4973,11 @@ struct CarArt {
     l.bag = l.hold = 0;
     l.skirt = false;
     if (l.topT == 3) l.topT = 2;
-    if (l.hatT > 2) l.hatT = 0;
+    if (l.hatT > 2 && l.hatT < 9) l.hatT = 0;
     if (driver == DR_PLAYER) {
       l = heroLook;
       if (l.topT == 3) l.topT = 2;
-      if (l.hatT > 2) l.hatT = 0;
+      if (l.hatT > 2 && l.hatT < 9) l.hatT = 0;
       return l;
     }
     if (driver == DR_COP) {
