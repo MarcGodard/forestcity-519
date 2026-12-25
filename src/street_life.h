@@ -762,7 +762,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   if (w > .01f) switch (heldBy(n, L)) {
       case HD_CALL:
       case HD_BOOTH:
-        reach(fr, hd + out * .135f + F * .015f - U * .075f, w, out * .55f - U - F * .1f, out * -.075f);
+        reach(fr, hd + callAt(out, F) * sc, w, callElbow(out, F), out * -.07f);
         break;
       case HD_TEXT:
         reach(fr, ch + F * .25f - U * .05f + out * .05f, w, out * .5f - U, norm(U * .65f - F * .75f) * .072f);  // the screen in his palm looks at him
@@ -800,7 +800,8 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
         reach(fr, j[fr ? J_SHR : J_SHL] + yawDir(n.yaw + n.gaze) * .52f + U * .10f, w, out - U * .4f, U * -.07f);
         break;
       case HD_FOLD:
-        for (int q = 0; q < 2; q++) reach(q, ch + (foldAt(q, {}, Rt, F, girthOf(L))) * sc, w, Rt * (q ? .8f : -.8f) - U - F * .2f, q ? F * -.055f + Rt * .045f : F * -.065f - U * .02f);
+        for (int q = 0; q < 2; q++) reach(q, ch + (foldAt(q, {}, Rt, F, girthOf(L))) * sc, w, Rt * (q ? 1.2f : -1.2f) - U - F * .2f, q ? F * -.068f - U * .015f : F * -.065f - U * .02f);
+        moved_ = false;
         break;
       case HD_TONGS: {
         float a = t0 * 1.4f + id;
