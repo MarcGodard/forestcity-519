@@ -3455,17 +3455,18 @@ struct Take {
         } else if (c.what == "circle") {  // wheel hard over at c.n[0] km/h: how wide the circle is that the outer front wheel draws
           if (hero.veh >= 0) {
             const Vehicle &q = cars.v[hero.veh];
-            static float yaw0, way, turned_;
+            static float yaw0, way, turned_, tilt;
             static vec3 at0;
             const float kmh = len(flat(q.v)) * 3.6f;
             in.pad = true, in.lx = in.steer = c.n[1] ? c.n[1] : 1, in.gas = clampf((c.n[0] - kmh) * .12f, 0, 1), in.brake = clampf((kmh - c.n[0] - 2) * .1f, 0, 1);
-            if (t - c.a < dt * 1.5f || t - c.a < 3) yaw0 = q.yaw(), at0 = q.p, way = turned_ = 0;
+            if (t - c.a < dt * 1.5f || t - c.a < 3) yaw0 = q.yaw(), at0 = q.p, way = turned_ = 0, tilt = 1;
+            tilt = std::min(tilt, q.up().y);
             turned_ += fabsf(wrapPi(q.yaw() - yaw0)), way += len(flat(q.p - at0)), yaw0 = q.yaw(), at0 = q.p;
             if (t + dt >= c.b) {
               const VehSpec &s = q.s();
               const float R = way / std::max(turned_, 1e-3f), inner = sqrtf(std::max(0.f, R * R - 0.f));
-              fprintf(stderr, "circle %-20s on ground %d asked %2.0f km/h, drove %4.1f, wheels at %4.1f deg, circle of the outer front wheel %.1f m across (its middle %.1f), turned %.0f deg\n", s.name, (int)W.ground(q.p.x, q.p.z, q.p.y + .5f).surf, c.n[0], way / (c.b - c.a - 3) * 3.6f, q.steer * 180 / PI,
-                      2 * sqrtf((inner + s.track) * (inner + s.track) + s.axF * s.axF), 2 * R, turned_ * 180 / PI);
+              fprintf(stderr, "circle %-20s on ground %d asked %2.0f km/h, drove %4.1f, wheels at %4.1f deg, circle of the outer front wheel %.1f m across (its middle %.1f), turned %.0f deg, leaned %.0f deg\n", s.name, (int)W.ground(q.p.x, q.p.z, q.p.y + .5f).surf, c.n[0], way / (c.b - c.a - 3) * 3.6f, q.steer * 180 / PI,
+                      2 * sqrtf((inner + s.track) * (inner + s.track) + s.axF * s.axF), 2 * R, turned_ * 180 / PI, acosf(clampf(tilt, -1, 1)) * 180 / PI);
             }
           }
         } else if (c.what == "pedals") {

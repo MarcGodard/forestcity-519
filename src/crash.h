@@ -1460,9 +1460,14 @@ static void driveCar(Shell &b, float dt) {
   c.v.y -= G_ * dt;
   c.shiftT = std::max(0.f, c.shiftT - dt);
   // steering: as much lock as the tyres can use at this speed, quicker back to the middle, and into a slide by itself
+  // Keys and thumbs steer tighter than life, and the tyres hold better sideways, up to where a tall body would tip: the owner wants it more fun than true. A real
+  // steering wheel, a race car and everybody else keep the measured circles, see the word circle in play.inc.
+  // Wheels turned further than the tyres can follow only scrub: a car on full lock and full gas then crawls. So most of it is grip, little is angle.
+  const bool nimble = his && !race && !c.in.direct && c.kind != VK_TANK && !wing;
+  const float most_ = s.steer * (nimble ? 1.08f : 1.f), sides = s.hold * (nimble ? clampf(.85f * s.track / s.cgY / (s.grip * s.hold), 1.f, 1.2f) : 1.f);
   float wb = s.axF - s.axR, V = sqrtf(sp * sp + side * side), beta = V > 3 && c.gear > 0 ? atan2f(side, sp) * sat((V - 3) / 5) : 0,
-        lock = std::min(s.steer, atanf(wb * G_ * s.grip * s.hold * c.slick * 1.12f / std::max(a * a, 1.f)) + .055f), want = c.in.steer * lock;
-  if (sp > 3) want = clampf(want + clampf(beta * (real ? .30f : .62f), -.42f, .42f), -s.steer, s.steer);
+        lock = std::min(most_, atanf(wb * G_ * s.grip * s.hold * c.slick * 1.12f / std::max(a * a, 1.f)) + .055f), want = c.in.steer * lock;
+  if (sp > 3) want = clampf(want + clampf(beta * (real ? .30f : .62f), -.42f, .42f), -most_, most_);
   float quick = (fabsf(want) < fabsf(c.steer) || want * c.steer < 0 ? 11 : 6.5f) * f.turn;
   c.steer = c.in.direct ? clampf(c.in.steer, -1, 1) * s.steer : damp(c.steer, want, quick, dt);
   // engine and automatic gearbox
@@ -1629,7 +1634,7 @@ static void driveCar(Shell &b, float dt) {
     float vx = dot(vc, u), vy = dot(vc, r), hold = N0[w] / G_ / dt, over = N[w] / N0[w],
           mu = black[w] * s.grip * (front ? f.front : f.rear) * (snow ? lie[w].grip * (real ? .96f : 1.f) : surfaceGrip(g[w].surf) * (g[w].surf == SF_GRASS ? lerp(1, wet, .3f) : wet) * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .70f : .96f : 1.f)) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
           F = towed && w < 2 ? 0 : mu * N[w];
-    hold4 += mu * s.hold;
+    hold4 += mu * sides;
     float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = (towed && w < 2 ? 0 : 1) * (brk * s.brake * N[w] + (real && !wing && c.gear > 0 && c.shiftT <= 0 && hold_ > .5f ? (front ? s.drive : 1 - s.drive) * (1 - sat(c.thr * 4)) * .10f * sat(x) * N[w] : 0) + (c.thr < .05f && !towed ? .045f : .012f) * N[w]), fx_, fy;
     bool lock4 = c.in.hand && (!front || legs);
     float sl;
@@ -1641,7 +1646,7 @@ static void driveCar(Shell &b, float dt) {
       sl = v;
     } else {
       float at = vy / (fabsf(vx) + .9f), curve = sinf(1.45f * atanf(13.5f * at));
-      fy = -curve * F * s.hold;
+      fy = -curve * F * sides;
       float slow = fabsf(vy) * hold * .42f;
       fy = clampf(fy, -slow, slow);
       float brakeF = std::min(std::min(stop, F * .95f), fabsf(vx) * hold * .8f);
