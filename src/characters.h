@@ -1395,12 +1395,13 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   }
   vec4 row[2][24];  // of each trouser leg: t, uv along, uv all the way round, folds; the seat goes on with them
   int rows[2] = {}, code[2] = {};
+  const float under = seat ? .82f : 1;  // how thick the leg is where the seat hides it
   const auto note = [&](int q) {
     const auto &t = sk.part[sk.parts - 1];
     rows[q] = std::min(n, 24), code[q] = sk.gar;
     for (int i = 0; i < rows[q]; i++) {
       const Vtx *v = &m.out->v[t.at + i * t.w];
-      row[q][i] = {l[i].t, v[0].uv.y, v[t.w - 1].uv.x, v[0].m[1] / 255.f};
+      row[q][i] = {l[i].t, v[0].uv.y, v[t.w - 1].uv.x / (l[i].t < .2f ? under : 1), v[0].m[1] / 255.f};
     }
   };
   for (int q = 0; q < 2; q++) {
@@ -1443,8 +1444,8 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
       n = 0;
       c = L.pants;
       mt = M_CLOTH;
-      sec(0, .066f * th, 1, 1.35f, .96f);
-      sec(.08f, .084f * th, .95f, 1.38f, 1);
+      sec(0, .066f * th * under, 1, 1.35f, .96f);
+      sec(.08f, .084f * th * under, .95f, 1.38f, 1);
       sec(.3f, lr(.090f, .098f), 1, 1.17f, 1);
       sec(.65f, lr(.086f, .104f), 1.05f, 1, 1);
       sec(.95f, lr(.082f, .110f), 1.08f, 1, .98f);
@@ -1453,8 +1454,8 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
       limb(sk, a0, kn, end, hr, sd, l, n, Q ? 14 : 8, 1, 2);
       if (seat) note(q);
     } else if (!bare) {
-      sec(0, .066f * th, 1, 1.35f, .96f);
-      sec(.08f, .083f * th, .95f, 1.38f, 1);
+      sec(0, .066f * th * under, 1, 1.35f, .96f);
+      sec(.08f, .083f * th * under, .95f, 1.38f, 1);
       sec(.26f, lr(.088f, .096f), 1.0f, 1.17f, 1);
       sec(.55f, lr(.077f, .098f), 1.05f, 1, 1);
       if (Q) sec(.80f, lr(.067f, .092f), 1.04f, 1, 1);
@@ -1476,7 +1477,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
       limb(sk, a0, kn, end, hr, sd, l, n, Q == 2 ? 20 : Q ? 14 : 8, 1, 2, nullptr, 0, Q ? .030f : 0);
       if (seat) note(q);
       if (L.stripes && Q)
-        for (float o : {-.022f, .022f}) sk.ribbon(2, n - 1, (q ? 0 : .5f) + o, (q ? 0 : .5f) + o, .008f, .008f, L.trim);
+        for (float o : {-.022f, .022f}) sk.ribbon(2, n - 1, (q ? 0 : .5f) + o, (q ? 0 : .5f) + o, .008f, .008f, L.trim, seat ? .0090f : .004f);
     }
     sk.gar = 0, sk.till = 0;
     Finish pal[C_N];
@@ -1491,7 +1492,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     const bool sh_ = L.wear & WR_SHORTS;
     vec3 P[8][29];
     float rad_[8][29];
-    struct { float x, y, r, f, k, t, len; } leg[8][2];
+    struct { float x, y, r, f, k, t, len, swing; } leg[8][2];
     for (int j = 0; j < R; j++) {
       const float v = j == R - 1 ? (tuck ? .044f : .10f) : V[j];
       const Sec c = ring(v, v > .02f ? (tuck ? 1.025f : .95f) : 1.02f, .002f, pc);
@@ -1505,7 +1506,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
         // A thigh that swings: a level cut meets its front and its back at other places along it.
         const float r = t < -.06f ? 0 : thick(t), swing = dot(d, hf) / len(u), tf = t + .085f * swing, tb = t - .115f * swing, tilt = 1 / (std::max(.6f, -dot(d, up)) * std::max(.01f, r)),
                     kr = thick(tb) * (tb < .26f ? lerp(1.38f, 1.17f, sat((tb - .08f) / .18f)) : lerp(1.17f, 1, sat((tb - .26f) / .29f))), fr = thick(tf) * lerp(.95f, 1, sat((tf - .08f) / .18f));
-        leg[j][q] = {dot(at, hr), dot(at, hf), r * th, fr * tilt, kr * tilt, t, len(u)};
+        leg[j][q] = {dot(at, hr), dot(at, hf), r * th, fr * tilt, kr * tilt, t, len(u), -swing * dot(d, up)};
       }
       for (int i = 0; i <= K; i++) {
         const float a = TAU * (i % K) / K, x = cosf(a), y = sinf(a), ry = y > 0 ? rf : rb;
@@ -1521,7 +1522,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
           }
           if (far_ > 0) {
             const float h = sat(.5f + .5f * (far_ - o) / .022f);
-            o = lerp(o, far_, h) + .022f * h * (1 - h) * (j > 0);
+            o = lerp(o, lerp(o, far_, h) + .022f * h * (1 - h) * (j > 0), j < 5 ? 1.f : .5f);  // the hip swells into the thigh over two rows
           }
         }
         rad_[j][i] = o;
@@ -1546,19 +1547,21 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
       for (int j = 0; j < R; j++) {
         const auto &g_ = leg[j][q];
         const vec4 *t = row[q];
-        int k = 0;
-        while (k < rows[q] - 2 && t[k + 1].x < g_.t) k++;
-        const float x = std::max(0.f, (g_.t - t[k].x) / (t[k + 1].x - t[k].x)), y = lerp(t[k].y, t[k + 1].y, x) + std::min(0.f, g_.t) * g_.len, wide = lerp(t[k].z, t[k + 1].z, x), fold = lerp(t[k].w, t[k + 1].w, x);
         const vec3 o = ring(j == R - 1 ? (tuck ? .044f : .10f) : V[j], 1, 0, pc).c;
         for (int c = 0; c < w_; c++) {
           const int i = i0 + c;
           vec3 nn = cross(P[j][(i + 1) % K] - P[j][(i + K - 1) % K], P[std::min(j + 1, R - 1)][i % K] - P[std::max(j - 1, 0)][i % K]);
           if (dot(nn, P[j][i % K] - P[j][(i + K / 2) % K]) < 0) nn = -nn;
           const float dx = dot(P[j][i % K] - o, hr) - g_.x, dy = dot(P[j][i % K] - o, hf) - g_.y;
+          const float at_ = g_.t + dy * g_.swing;  // how far down the leg this corner is
+          int k = 0;
+          while (k < rows[q] - 2 && t[k + 1].x < at_) k++;
+          const float x = std::max(0.f, (at_ - t[k].x) / (t[k + 1].x - t[k].x)), y = lerp(t[k].y, t[k + 1].y, x) + std::min(0.f, at_) * g_.len, wide = lerp(t[k].z, t[k + 1].z, x), fold = lerp(t[k].w, t[k + 1].w, x);
           float u = atan2f(dy / (dy > 0 ? g_.f : g_.k), dx) / TAU;
           if (e == 0) u = u > 0 ? (u > .25f ? .5f : 1) : u + 1;
-          if (e == 1) u = clampf(u, 0, .5f);
-          if (e == 2 && u < 0) u += 1;
+          // Corners on the middle line fall past the range of a swung leg: they go to the end they belong to.
+          if (e == 1) u = u < -.25f ? .5f : clampf(u, 0, .5f);
+          if (e == 2) u = c < w_ / 2 ? (u < -.25f ? u + 1 : std::max(u, 0.f)) : u < 0 ? u + 1 : u < .25f ? 1 : u;
           const uint32_t at = sk.put(P[j][i % K], norm(nn), {u * wide, y}, pc, M_CLOTH);
           Vtx &v = m.out->v[at];
           v.c[3] = MB::b8(u), v.m[1] = MB::b8(lerp(fold, .5f, std::max(std::min(1.f, j / 3.f), smooth(.60f, .30f, fabsf(cosf(TAU * i / K)))))), v.m[2] = sk.gar;
@@ -1598,7 +1601,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   n = 0;
   const float hem = tuck ? .040f : (tt == 3 || tt == 4 || tt == 5 ? 0 : .080f * sits) + (tt == 0 ? (L.skirt ? -.02f : -.090f) : tt == 1 ? -.075f : tt == 2 || tt == 3 ? -.10f : tt == 4 ? -.17f : tt == 5 ? -.045f : tt == 6 ? -.055f : 0),
               lo = tt == 0 ? 1.03f : tt == 1 ? 1.08f : tt == 2 ? 1.07f : tt == 3 ? 1.08f : tt == 4 ? 1.05f : tt == 5 ? 1.12f : 1.06f,
-              ex = tt == 5 ? .020f : tt == 0 ? .006f + .008f * (L.baggy > 1.3f) : .010f;
+              ex = tt == 5 ? .020f : tt == 0 ? .006f + .008f * (L.baggy > 1.3f && !tuck) : .010f;
   auto add = [&](Sec c, float v) {
     c.fo = tt == 5 ? .5f : .54f + .20f * expf(-(v - .10f) * (v - .10f) * 90) + .16f * smooth(.30f, .43f, v) + .12f * smooth(0, -.09f, v);
     if (Q && tt != 5) c.rp = .010f + .026f * smooth(.14f, -.10f, v) * (tt != 4);
