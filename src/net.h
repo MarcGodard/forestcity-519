@@ -104,7 +104,7 @@ struct Net {
     int car = -1;
     uint32_t gen = 0;
     Pose now;  // as shown at this tick
-    bool here = false;
+    bool here = false, pal = false, hid = false;  // friends.h puts him on the map; or he is not to be on it
     vec3 far{0, 0, 0};
     bool dot = false;
     std::string says;
@@ -134,7 +134,7 @@ struct Net {
   };
   std::deque<Line> chat;
   bool typing = false, shift = false;
-  std::string typed;
+  std::string typed, to;  // to: the contact he writes to, on the page of friends.h; empty: said on the street
 
   Wire wire;
   std::string token;
@@ -252,7 +252,7 @@ struct Net {
   void say(const std::string &s) { wire.send(true, s); }
   std::string wear() const { return fmt("{\"outfit\":%d,\"hair\":%d,\"karma\":%d", shopping.outfit, shopping.hair, (int)karma.v) + (shopping.me.made() ? ",\"person\":" + shopping.me.text() : "") + "}"; }
   void greet() {
-    const std::string head = fmt("\"v\":%d,\"look\":", VERSION) + wear();
+    const std::string head = fmt("\"v\":%d,\"friends\":1,\"look\":", VERSION) + wear();
     if (!farewell.empty()) say(signout(farewell));
     else if (!pass.empty()) say("{\"t\":\"account\"," + head + ",\"token\":" + Js::quote(pass) + "}"), wipe(pass), phase = CHECKING, knows = false, greetT = clock;
     else if (token.empty()) say("{\"t\":\"signin\"," + head + "}");
@@ -412,8 +412,10 @@ struct Net {
   // He begins again. Told to the server with the id he has seen, so that a message that comes twice or late does nothing.
   void restart() { say("{\"t\":\"reset\",\"id\":\"" + id() + "\",\"base\":\"" + sid + "\"}"); }
 
+  bool phone(const Js &m);  // friends.h. True: it was for the contacts alone
   void hear(const Js &m) {
     const std::string &t = m["t"].s;
+    if (phone(m)) return;
     if (t == "signin") {
       phase = SIGNIN;
       url = m["url"].s, code = plain(m["code"].s, 8);
@@ -606,7 +608,7 @@ struct Net {
     placed = true, hid = false;
     Packer o;
     const vec3 p = s.pos;
-    o.u8(1), o.f32(p.x), o.f32(p.y), o.f32(p.z), o.u8(s.mode);
+    o.u8(1), o.f32(p.x), o.f32(p.y), o.f32(p.z), o.u8(s.mode == PM_RIDE ? PM_FOOT : s.mode);
     o.u32((uint32_t)(uint64_t)(clock * 1000));
     o.i16(wrapPi(s.heading) * 10000);
     o.u16((unsigned)s.flags & 0xffff);
@@ -616,7 +618,10 @@ struct Net {
     const bool in = (s.mode == PM_CAR || s.mode == PM_BIKE) && s.veh >= 0;
     if (in) last = s.veh, lastGen = cars.v[last].gen;
     if (last >= 0 && (!cars.v[last].on || cars.v[last].gen != lastGen || cars.v[last].wrecked || cars.v[last].guest || len(cars.v[last].p - p) > 120)) last = -1;
-    const int c = in ? s.veh : last >= 0 && estate.veiled(cars.v[last].p) ? -1 : last;  // nor the car he has left at the house
+    int c = in ? s.veh : last >= 0 && estate.veiled(cars.v[last].p) ? -1 : last;  // nor the car he has left at the house
+    int line_ = -1;  // he rides: the bus as his car, and in its paint, which is always the same, by which trip others know it. An older game draws one more bus with him in it
+    if (const Buses::Run *q = s.mode == PM_RIDE ? riding.bus() : nullptr)
+      if (const Vehicle *v = Riding::car(*q); v && q->to()) c = v->id, line_ = q->to()->trip & 4095;
     const bool board = s.flags & SNF_BOARD, car = c >= 0 && s.veh_[c].kind >= 0;
     float ex = 0;
     if (car)
@@ -626,13 +631,14 @@ struct Net {
     if (board) o.v16(s.boardP - p, 1000), o.q16(s.boardQ);
     if (car) {
       const VehS &v = s.veh_[c];
-      o.u8(v.kind), o.f32(v.p.x), o.f32(v.p.y), o.f32(v.p.z), o.q16(v.q), o.v16(cars.v[c].v, 100);
-      o.u8((int)(v.col.x * 255)), o.u8((int)(v.col.y * 255)), o.u8((int)(v.col.z * 255));
+      o.u8(elder(v.kind)), o.f32(v.p.x), o.f32(v.p.y), o.f32(v.p.z), o.q16(v.q), o.v16(cars.v[c].v, 100);
+      if (line_ >= 0) o.u8(0xe0 | line_ >> 8), o.u8(0xe0 | (line_ >> 4 & 15)), o.u8(0xe0 | (line_ & 15));
+      else o.u8((int)(v.col.x * 255)), o.u8((int)(v.col.y * 255)), o.u8((int)(v.col.z * 255));
       o.i8(v.steer * 100), o.i16(v.lean * 5000);
       for (float q : v.susp) o.u8((int)(q * 255));
       o.u16((unsigned)(fmodf(fmodf(v.spinF, TAU) + TAU, TAU) / TAU * 65535)), o.u16((unsigned)(fmodf(fmodf(v.spinR, TAU) + TAU, TAU) / TAU * 65535));
       o.u16((unsigned)clampf(v.rpm, 0, 65535)), o.u8((int)(v.burn * 255)), o.u8((int)(v.slide * 255)), o.i8(v.door * 100), o.i8(v.thr * 100), o.i8(v.gear), o.u8(v.engine);
-      o.u32(v.broken), o.u32(v.loose), o.u16((unsigned)v.lights);
+      o.u32(v.broken | youthOf(v.kind) << 24), o.u32(v.loose), o.u16((unsigned)v.lights);
       if (ex > 0)
         for (float q : v.ex) o.f32(q);
     }
@@ -660,7 +666,6 @@ struct Net {
       VehS &v = o.veh;
       const int k = r.u8();
       if (k >= VK_N) return false;
-      v.kind = (int16_t)k;
       o.carP.x = r.f32(4e4f), o.carP.y = r.f32(5e3f), o.carP.z = r.f32(4e4f);
       if (len(o.carP - o.p) > 200) return false;
       o.carQ = r.q16();
@@ -673,7 +678,9 @@ struct Net {
       v.rpm = std::min(12000.f, (float)r.u16()), v.burn = r.u8() / 255.f, v.slide = r.u8() / 255.f, v.door = r.i8() / 100.f, v.thr = r.i8() / 100.f;
       v.gear = (int8_t)std::max(-1, std::min(8, r.i8())), v.engine = r.u8();
       const uint32_t all = (1u << VP_N) - 1;
-      v.broken = r.u32() & all, v.loose = r.u32() & all;
+      const uint32_t broken = r.u32();
+      v.kind = (int16_t)younger(k, broken >> 24);  // an older game leaves this byte alone and sees the elder shape
+      v.broken = broken & all, v.loose = r.u32() & all;
       v.lights = r.u16() & 511;
       if (bits & 8)
         for (float &q : v.ex) q = r.f32(1e6f);
@@ -748,6 +755,23 @@ struct Net {
   }
 
   // ---- every tick, before the cars move: each guest's car stands where he has it, solid for everything that runs into it ----
+  static int lineOf(const Pose &o) {  // which trip the bus of a passenger is on, -1: no such bus
+    if (!o.car || o.inside || o.veh.kind != VK_BUS) return -1;
+    const int r = (int)roundf(o.veh.col.x * 255), g = (int)roundf(o.veh.col.y * 255), b = (int)roundf(o.veh.col.z * 255);
+    return (r & g & b & 0xf0) == 0xe0 && ((r | g | b) & 0xf0) == 0xe0 ? (r & 15) << 8 | (g & 15) << 4 | (b & 15) : -1;
+  }
+  // The same bus runs here too, a few metres on or behind: he sits in that one.
+  static bool seated(Pose &o, int line) {
+    for (auto &q : buses.run) {
+      const Vehicle *c = q.on && q.to() && (q.to()->trip & 4095) == line ? Riding::car(q) : nullptr;
+      if (!c || len(c->p - o.carP) > 150) continue;
+      const quat t = qmul(c->q, qconj(o.carQ));
+      for (auto &j : o.sk.j) j = c->p + qrot(t, j - o.carP);
+      o.p = c->p + qrot(t, o.p - o.carP);
+      return true;
+    }
+    return false;
+  }
   void place() {
     if (!on()) return;
     clock = real();
@@ -756,7 +780,8 @@ struct Net {
       while (g.was.size() > 2 && g.was[1].t < clock - g.off - LATE - .5) g.was.pop_front();
       g.here = clock - g.heard < 4 && at(g.was, clock - g.off - LATE, g.now) && len(g.now.p - hero.p) < 600;
       const Pose &o = g.now;
-      bool car = g.here && o.car && len(o.carP - hero.p) < 450;
+      const int line = g.here ? lineOf(o) : -1;
+      bool car = g.here && o.car && len(o.carP - hero.p) < 450 && !(line >= 0 && seated(g.now, line));
       if (g.car >= 0 && (!cars.v[g.car].on || cars.v[g.car].gen != g.gen)) g.car = -1;
       if (g.car >= 0 && (!car || cars.v[g.car].kind != o.veh.kind)) drop(g);
       if (!car) continue;
@@ -764,12 +789,16 @@ struct Net {
         g.car = cars.spawn(o.veh.kind, o.carP, 0, VM_RAIL, o.veh.col);
         if (g.car < 0) continue;
         g.gen = cars.v[g.car].gen;
+        if (line >= 0)
+          for (auto &t : buses.active)
+            if ((t.first & 4095) == line) gBusLook[g.gen].no = transit.way[transit.trip[t.first].way].no, gBusLook[g.gen].to = transit.way[transit.trip[t.first].way].to;
       }
+      if (line >= 0) gBusLook[g.gen].seen = gTime;
       Vehicle &c = cars.v[g.car];
       c.mode = VM_RAIL, c.lane = -1, c.driver = DR_NONE;
       c.guest = c.mission = c.locked = true;
       c.p = o.carP, c.q = o.carQ, c.v = o.carV, c.w = {0, 0, 0};
-      c.col = o.veh.col, c.health = 1, c.fireT = 0, c.wrecked = false, c.boil = 0;
+      c.col = line >= 0 ? rgb(0xeef0f2) : o.veh.col, c.health = 1, c.fireT = 0, c.wrecked = false, c.boil = 0;
       c.engine = o.veh.engine, c.lights = o.veh.lights & ~VL_SIREN, c.siren = o.veh.lights & VL_SIREN;
       c.broken = o.veh.broken, c.loose = o.veh.loose;
       c.idle = 0;
@@ -786,6 +815,7 @@ struct Net {
       VehS o = g.now.veh;
       const VehS &w = s.veh_[g.car];
       o.p = g.now.carP, o.q = g.now.carQ, o.gen = w.gen, o.dent = w.dent, o.driver = -1;
+      if (lineOf(g.now) >= 0) o.col = w.col, o.driver = DR_CIVIL;
       s.veh_[g.car] = o;
     }
   }
@@ -794,7 +824,7 @@ struct Net {
   void step(float dt) {
     if (!on()) return;
     for (auto &q : guest)
-      if (const Guest &g = q.second; g.here || g.dot) gDash.blip(g.here ? g.now.p : g.far, 0x5fd0ff, BI_DOT, g.here, keep(g.name));
+      if (const Guest &g = q.second; (g.here || g.dot) && !g.pal && !g.hid) gDash.blip(g.here ? g.now.p : g.far, 0x5fd0ff, BI_DOT, g.here, keep(g.name));
     watch(dt);
   }
 
@@ -855,9 +885,9 @@ struct Net {
       if (c.id == last) last = -1;
       if (estate.veiled(c.p)) continue;
       Packer o;
-      o.u8(c.kind), o.u8(c.wrecked), o.f32(c.p.y), o.q16(c.q);
+      o.u8(elder(c.kind)), o.u8(c.wrecked), o.f32(c.p.y), o.q16(c.q);
       o.u8((int)(c.col.x * 255)), o.u8((int)(c.col.y * 255)), o.u8((int)(c.col.z * 255));
-      o.u32(c.broken), o.u8((int)(c.health * 255)), o.u8((int)(c.burn * 255)), o.u8(c.dent >= 0);
+      o.u32(c.broken | youthOf(c.kind) << 24), o.u8((int)(c.health * 255)), o.u8((int)(c.burn * 255)), o.u8(c.dent >= 0);
       if (c.dent >= 0)
         for (auto &d : c.d) o.i8(d.x * 125), o.i8(d.y * 125), o.i8(d.z * 125);
       send(false, c.gen, c.p, o.s);
@@ -950,12 +980,14 @@ struct Net {
   }
   bool raise(Junk &j) {
     Unpacker r(j.body.data(), j.body.size());
-    const int kind = r.u8(), burnt = r.u8();
+    int kind = r.u8();
+    const int burnt = r.u8();
     const float y = r.f32(5e3f);
     const quat q = r.q16();
     const float cr = r.u8() / 255.f, cg = r.u8() / 255.f;
     const vec3 col{cr, cg, r.u8() / 255.f};
-    const uint32_t broken = r.u32() & ((1u << VP_N) - 1);
+    const uint32_t raw = r.u32(), broken = raw & ((1u << VP_N) - 1);
+    kind = younger(kind, raw >> 24);
     const float health = r.u8() / 255.f, burn = r.u8() / 255.f;
     const bool bent = r.u8();
     vec3 d[LN];
@@ -1015,7 +1047,7 @@ struct Net {
       if (x < -200 || x > ink.W + 200 || y < 0 || y > ink.H) continue;
       ink.text(FN_BODY, size, x, y, Ink::C(0xbfeaff, a), g.name, 0, Hud::ol(2));
       if (g.sayT > 7 || z > 60) continue;
-      const auto l = ink.wrap(FN_BODY, 17, g.says, 320);
+      const auto l = ink.fold(FN_BODY, 17, g.says, 320);
       for (size_t i = 0; i < l.size(); i++) ink.text(FN_BODY, 17, x, y - 22 - 20 * (float)(l.size() - 1 - i), Ink::C(Ink::PAPER, a), l[i], 0, Hud::ol(2));
     }
   }
@@ -1034,7 +1066,7 @@ struct Net {
       const float a = typing ? 1 : smooth(12, 10, l->t);
       if (a <= 0) break;
       const std::string s = l->who.empty() ? l->text : l->who + ": " + l->text;
-      const auto w = ink.wrap(FN_BODY, 17, s, 430);
+      const auto w = ink.fold(FN_BODY, 17, s, 430);
       for (size_t i = w.size(); i-- > 0 && n < 6; n++, y -= 22) ink.text(FN_BODY, 17, 28, y, Ink::C(l->who.empty() ? Ink::DUST : Ink::PAPER, a), w[i], -1, Hud::ol(2));
     }
   }
@@ -1047,8 +1079,9 @@ struct Net {
     if (k == 53) typing = false;
     else if (k == 36 || k == 76) {
       while (!typed.empty() && typed.back() == ' ') typed.pop_back();
-      if (!typed.empty()) say("{\"t\":\"say\",\"text\":" + Js::quote(typed) + "}");
-      typing = false;
+      const bool more = !to.empty() && !typed.empty();  // one text after the other, until there is none
+      if (!typed.empty()) say((to.empty() ? "{\"t\":\"say\"" : "{\"t\":\"text\",\"ref\":\"" + to + "\"") + ",\"text\":" + Js::quote(typed) + "}");
+      typing = more, typed.clear();
     } else if (k == 51) {
       if (!typed.empty()) typed.pop_back();
     } else if (typed.size() < 160) {
@@ -1064,6 +1097,6 @@ struct Net {
     }
     return true;
   }
-  void type() { typing = true, typed.clear(); }
+  void type(const std::string &ref = "") { typing = true, typed.clear(), to = ref; }
 };
 static Net net;

@@ -1402,6 +1402,7 @@ static ChaseCam cam;
 // ---- cameras on foot, in the water, at the wheel and at the end ------------------
 // Everything hangs on a pivot near the body or the roof of the car. The mouse turns the camera around it; left alone, it swings in behind by itself.
 static float overSignals(vec3 eye);  // how high the camera has to be to look over a traffic light next to it, in traffic.h
+static bool rideView(View &v, float yaw, float pitch, int mode, const Snap &s);  // riding.h
 struct ModeCam {
   bool indoor = false;  // in a house: seen through his own eyes
   float lookT = 0;
@@ -1451,6 +1452,13 @@ struct ModeCam {
   View update(const Snap &s, float dt) {
     const VehS *vs = (s.mode == PM_CAR || s.mode == PM_BIKE) && s.veh >= 0 && s.veh_[s.veh].kind >= 0 ? &s.veh_[s.veh] : nullptr;
     const bool ended = hero.dead || hero.busted;
+    if (View r; s.mode == PM_RIDE && !ended && rideView(r, yaw, pitch, mode % 3, s)) {
+      sim.seat = sim.glass = false;
+      seen = gTime, piv = s.pos, init = true, blend = 1, was = -1;
+      oldEye = r.eye, oldAt = r.at;
+      player.camEye = r.eye;
+      return r;
+    }
     clock += dt;
     freeT -= dt;
     over = ended ? over + dt : 0;
@@ -1974,7 +1982,8 @@ struct Moments {
   static std::string money(long v) { return "$" + commas(v); }
   static std::string a_(int kind) {
     static const char *n[VK_N] = {"A CAB", "A SEDAN", "A COMPACT", "A SPORTS CAR", "A MUSCLE CAR", "AN SUV",    "A LIMO",   "A POLICE CAR",
-                                  "A VAN", "A TRUCK", "A BUS",     "A TANK", "A HELICOPTER", "A PLANE", "A MOTORCYCLE", "A CHOPPER",    "A SCOOTER", "A BICYCLE", "A LAV"};
+                                  "A VAN", "A TRUCK", "A BUS",     "A TANK", "A HELICOPTER", "A PLANE", "A MOTORCYCLE", "A CHOPPER",    "A SCOOTER", "A BICYCLE", "A LAV",
+                                  "AN SUV", "A PICKUP", "A SEDAN", "A HATCHBACK", "A MINIVAN"};
     return n[kind];
   }
   void close() {

@@ -20,8 +20,12 @@ bundle supplies continuity, provenance, and progressive discovery.
   waiting on an owner.
 - [Storefronts checked against street photos](storefronts.md): which real
   shop fronts are confirmed, and how closely each matches, in percent.
+- [Voice, calls and radios](voice.md): what must be decided before anybody builds
+  them, cost and load. Nothing is built.
 - [What looks and moves least like the real London](realism-list.md): ranked,
   with cause in the code, remedy and cost.
+- [Remembered places](remembered-places.md): what stands for places Londoners
+  remember, its sources, and what is a guess.
 - [Maintenance log](log.md) — newest-first material bundle changes.
 
 Primary human and agent entry points are the

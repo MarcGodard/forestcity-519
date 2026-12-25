@@ -332,8 +332,13 @@ struct WalkNet {
     };  // a leg of a junction: its heading, and the pavement on its right and left, seen from the middle
     std::vector<std::vector<End>> leg(gTown.node.size());
     std::vector<std::vector<vec2>> gate(gTown.node.size());  // of a plaza or a school, with a light and no pavement: its heading and phase
+    std::vector<std::vector<float>> inside(gTown.node.size());  // headings of the short pieces between the halves of roads that cross
     for (size_t i = 0; i < gTown.road.size(); i++) {
       const TownRoad &r = gTown.road[i];
+      if (gMap.node[r.n0].signal && gMap.node[r.n1].signal && gTown.uncrossed(r, Kit::Way(r.p).len_)) {
+        const vec3 a = r.p[1] - r.p[0], b = r.p[r.p.size() - 2] - r.p.back();
+        inside[r.n0].push_back(atan2f(a.z, a.x)), inside[r.n1].push_back(atan2f(b.z, b.x));
+      }
       if (r.rank > 4 && !r.town())
         for (int s = 0; s < 2; s++)
           if (const int nd = s ? r.n1 : r.n0; gMap.node[nd].signal && gMap.node[nd].rx >= 1)
@@ -396,7 +401,9 @@ struct WalkNet {
           const auto turn = [&](float to) { return fmodf(to - e.a + 2 * TAU, TAU); };
           for (auto &q : gate[k])
             if (turn(q.x) < turn(f.a)) g = &q;
-          const int l = join(e.n[0], f.n[1], g ? CROSS : TOWN, g ? -1.1f : -.4f, g ? 1.1f : .4f);
+          bool amid = false;  // from one median to the other: right through the middle of the crossing
+          for (float q : inside[k]) amid |= turn(q) > .01f && turn(q) < turn(f.a);
+          const int l = amid ? -1 : g ? join(e.n[0], f.n[1], CROSS, -1.1f, 1.1f) : join(e.n[0], f.n[1], TOWN, -.4f, .4f);
           if (g && l >= 0)
             for (int q : {l, l + 1}) link[q].nd = (int)k, link[q].ph = (int)g->y;
         }
@@ -735,7 +742,9 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   const int id = n.id;
   const bool left = n.kit & KT_LEFT;
   const float S0 = left ? -1.f : 1.f;
+  bool moved_ = false;
   auto reach = [&](int q, vec3 h, float w, vec3 pole, vec3 palm) {
+    moved_ = true;
     int a = q ? J_SHR : J_SHL;
     vec3 e = lerp(j[a + 2], h, w);
     j[a + 1] = ik2(j[a], e, UARM * sc, FARM * sc, pole);
@@ -752,10 +761,10 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   if (w > .01f) switch (n.hold) {
       case HD_CALL:
       case HD_BOOTH:
-        reach(fr, hd + out * .145f + F * .015f - U * .065f, w, out * .55f - U - F * .1f, out * -.075f);
+        reach(fr, hd + out * .135f + F * .015f - U * .075f, w, out * .55f - U - F * .1f, out * -.075f);
         break;
       case HD_TEXT:
-        reach(fr, ch + F * .25f - U * .05f + out * .05f, w, out * .5f - U, U * -.075f);
+        reach(fr, ch + F * .25f - U * .05f + out * .05f, w, out * .5f - U, norm(U * .65f - F * .75f) * .072f);  // the screen in his palm looks at him
         lk = lerp(lk, norm(F * .75f - U * .7f), w);
         break;
       case HD_SMOKE: {
@@ -790,8 +799,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
         reach(fr, j[fr ? J_SHR : J_SHL] + yawDir(n.yaw + n.gaze) * .52f + U * .10f, w, out - U * .4f, U * -.07f);
         break;
       case HD_FOLD:
-        reach(1, ch - Rt * .115f + F * .185f - U * .145f, w, Rt * .7f - U, F * -.07f);
-        reach(0, ch + Rt * .085f + F * .165f - U * .205f, w, Rt * -.7f - U, F * -.07f);
+        for (int q = 0; q < 2; q++) reach(q, ch + (foldAt(q, {}, Rt, F, girthOf(L))) * sc, w, Rt * (q ? .8f : -.8f) - U - F * .2f, q ? F * -.055f + Rt * .045f : F * -.065f - U * .02f);
         break;
       case HD_TONGS: {
         float a = t0 * 1.4f + id;
@@ -913,6 +921,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
     reach(0, j[J_HIPL] - Rt * .12f + d * .16f + U * .05f, 1, -F - U * .4f - Rt * .4f, Rt * .07f);
   }
   j[J_LOOK] = j[J_HEAD] + norm(lk) * (.2f * sc);
+  if (moved_) clearArms(k, L);
   return k;
 }
 
@@ -1002,20 +1011,22 @@ static void carry(MB &b, const NpcS &n, const Look &L, const Skel &k, const Snap
             p = q;
           }
         } else {
-          b.st = S(0x9aa2ac, M_METAL, .35f, 0, .5f);
-          b.box({0, 0, 0}, {.048f, .009f, .022f});
+          const vec3 pm = norm(j[left ? J_PML : J_PMR] - h), al = norm(projPlane(h - j[left ? J_ELL : J_ELR], pm));
+          b.X = mTrans(h + al * .080f + pm * .024f) * mQuat(qbasis(al, pm));
+          b.st = S(0x1c1e24, M_PLAIN, .3f);
+          b.box({0, 0, 0}, {.073f, .0045f, .036f});
           b.X = X;
         }
         break;
       }
       case HD_TEXT: {
-        vec3 c = j[ha] + F * .05f + U * .035f, d = norm(U * .75f + F * .65f), f = norm(U * .65f - F * .75f);
+        const vec3 f = norm(j[left ? J_PML : J_PMR] - j[ha]), d = norm(projPlane(j[ha] - j[left ? J_ELL : J_ELR], f)), c = j[ha] + d * .088f + f * .024f;
         mat4 X = b.X;
         b.X = mTrans(c) * mQuat(qbasis(d, f));
-        b.st = S(0x5a6474, M_METAL, .35f, 0, .5f);
-        b.box({0, 0, 0}, {.048f, .009f, .022f});
-        b.st = S(0x8fd0f0, M_GLOW, .4f, .05f);
-        b.box({.020f, .0098f, 0}, {.018f, .001f, .015f});
+        b.st = S(0x1c1e24, M_PLAIN, .3f);
+        b.box({0, 0, 0}, {.073f, .0045f, .036f});
+        b.st = S(0xa8bcc8, M_GLOW, .4f, .03f);
+        b.box({0, .0050f, 0}, {.066f, .0006f, .032f});
         b.X = X;
         break;
       }
@@ -1797,6 +1808,22 @@ struct Life {
     bool fan;
   };
   static const std::vector<Post> &posts() {
+    if (gTown.on) {  // round the fire in the old gravel pit, on some nights. All grown up
+      static const std::vector<Post> pit = [] {
+        std::vector<Post> l;
+        const auto add = [&](float x, float z, float up, int act, int mode, float turn = 0) {
+          const float X = Kit::PIT_X + x, Z = Kit::PIT_Z + z;
+          l.push_back({{X, CURB + gTown.lift(X, Z) + up, Z}, wrapPi(atan2f(-z, -x) + turn), act, mode, false});
+        };
+        for (vec3 q : Kit::pitLogs())
+          for (float s : {-.55f, .5f})
+            if (l.size() < 6) add(q.x + cosf(q.z) * s, q.y + sinf(q.z) * s, .43f, AC_REST, M_SIT);
+        add(-3.4f, 3.1f, 0, AC_CHAT, M_STAND, .7f), add(-4.1f, 2.4f, 0, AC_WATCH, M_STAND, -.8f);
+        add(4.0f, 3.4f, 0, AC_DANCE, M_STAND), add(5.0f, 2.5f, 0, AC_NOD, M_STAND), add(4.2f, -2.9f, 0, AC_DANCE, M_STAND, .5f), add(-1.7f, -4.0f, 0, AC_NOD, M_STAND);
+        return l;
+      }();
+      return pit;
+    }
     static const std::vector<Post> o = {{{-9.3f, CURB, 21.0f}, 2.3f, AC_NOD, M_STAND, true},      {{-8.0f, CURB, 22.4f}, 2.8f, AC_DANCE, M_STAND, true},
                                         {{-8.6f, CURB, 24.3f}, -2.4f, AC_NOD, M_STAND, true},     {{-11.9f, CURB, 20.6f}, .9f, AC_DANCE, M_STAND, true},
                                         {{11.0f, CURB, 19.5f}, .7f, AC_WATCH, M_STAND, true},     {{13.0f, CURB, 34.6f}, -.6f, AC_WATCH, M_STAND, true},
@@ -1832,7 +1859,11 @@ struct Life {
       return d < 85 && !crowded(p, .6f) && (now || d > 60 || !seen(p));
     };
     const auto &ps = posts();
-    if (len(me - vec3{-10, 0, 10}) < 110)
+    const bool party = gTown.on && Kit::pitParty();
+    if (gTown.on && !party)
+      for (int i = 0; i < NPC_N; i++)
+        if (npc[i].on && npc[i].post >= 0 && (len(npc[i].p - me) > 60 || !seen(npc[i].p))) drop(i);  // gone home, nobody saw when
+    if (gTown.on ? party && len(vec2{me.x - Kit::PIT_X, me.z - Kit::PIT_Z}) < 110 : len(me - vec3{-10, 0, 10}) < 110)
       for (size_t k = 0; k < ps.size(); k++) {
         bool has = false;
         for (auto &n : folk()) has |= n.on && n.post == (int)k;
@@ -2151,8 +2182,9 @@ struct Life {
     if (near >= (loud ? 6 : 4)) return;
     const char *w = nullptr;
     const bool cold = gEnv.season == Env::WINTER || gEnv.air() < 4, fair = !cold && gEnv.air() > 19 && gEnv.rain < .1f && gEnv.night() < .5f;
+    const Kit::Past *past = &l == &L_CHAT || &l == &L_WALK || &l == &L_NIGHT || &l == &L_PARK ? Kit::pastNear({n.p.x, n.p.z}, 90) : nullptr;  // what stood here, for those who knew it
     for (int k = 0; k < 12; k++) {
-      const char *q = gTown.on && l.here ? l.here[r.i(l.nHere)] : here(l.v[r.i(l.n)]);
+      const char *q = past && k < 3 && r.chance(.4f) ? past->say[r.i((int)past->say.size())] : gTown.on && l.here ? l.here[r.i(l.nHere)] : here(l.v[r.i(l.n)]);
       if ((*q == '*' && !cold) || (*q == '+' && !fair)) continue;
       q += *q == '*' || *q == '+';
       bool old = false;
@@ -3138,7 +3170,7 @@ struct Life {
   // The phase that keeps the feet where they are while the body moves on.
   static void stride(Npc &n, float dt) {
     const float v = n.sp, was = floorf(n.phase / PI);
-    n.phase += v < 2.1f && (n.mode != M_FLEE || v < 2) ? v * dt * 4.75f / n.look.scale : v * dt * TAU / strideOf(v);
+    n.phase += v < 2.1f && (n.mode != M_FLEE || v < 2) ? v * dt * gaitRate(n.look) : v * dt * TAU / strideOf(v);
     if (const float now = floorf(n.phase / PI); now != was && v > .3f && Snow::lies() && len(n.p - hero.p) < 32) Snow::foot(n.p, n.yaw, (int)now & 1, n.look.scale);
     if (n.phase > 1000 * TAU) n.phase -= 1000 * TAU;
   }
@@ -3418,13 +3450,13 @@ struct Life {
         break;
       }
       case M_SIT: {
-        const bool leaving = n.t > n.fuss && !n.vendor && !n.ward && n.fuss > 0;
+        const bool leaving = n.t > n.fuss && !n.vendor && !n.ward && n.post < 0 && n.fuss > 0;  // on a log by the fire he stays
         n.a = clampf(n.a + (leaving ? -dt : dt) * 1.5f, 0, 1);
         collide = false;
         turnTo = true;
         arm = n.act == AC_PAPER && n.a > .95f ? 1.f : 0.f;
         if (n.act == AC_PAPER) n.hold = HD_PAPER;
-        if (n.site < 0 && !leaving) n.fuss = .01f;
+        if (n.site < 0 && n.post < 0 && !leaving) n.fuss = .01f;
         if ((tick + i) % 90 == 0) {
           n.pal = -1;
           for (int k = 0; k < NPC_N; k++)
@@ -3959,7 +3991,7 @@ struct Life {
   int figs = 0;
   float rIn = 60, rOut = 130, wantIn = 30, wantFar = 100;  // rIn: people live within, rOut: figures within
   vec3 spot(const WalkNet::Link &l, float s, float lat) const { return l.p + l.d * s + side(l.d) * lat; }
-  static float figPhase(int kit, float s, float scale) { return kit & (FG_JOG | FG_RUN) ? s * TAU / strideOf(kit & FG_RUN ? 4.5f : 3.1f) : s * 4.75f / scale; }
+  static float figPhase(int kit, float s, const Look &l) { return kit & (FG_JOG | FG_RUN) ? s * TAU / strideOf(kit & FG_RUN ? 4.5f : 3.1f) : s * gaitRate(l); }
   int blank() const {
     for (int i = 0; i < FAR_N; i++)
       if (fig[i].link < 0) return i;
@@ -4046,7 +4078,7 @@ struct Life {
       n.want = g.want;
       n.v = l.d * g.v;
       n.sp = g.v;
-      n.phase = figPhase(g.kit, g.s, n.look.scale);
+      n.phase = figPhase(g.kit, g.s, n.look);
       n.kit = g.kit & 15;
       n.jog = g.kit & FG_JOG;
       n.tourist = g.kit & FG_TOUR;
@@ -4402,7 +4434,7 @@ struct Life {
       k.id = o.id;
       k.kit = o.kit & 15;
       const Look &w = gWardrobe.out(o.look);
-      k.phase = figPhase(o.kit, o.s, w.scale);
+      k.phase = figPhase(o.kit, o.s, w);
       k.speed = o.kit & FG_STILL ? 0 : o.kit & FG_RUN ? 4.5f : o.kit & FG_JOG ? 3.1f : 1.4f;
       k.pet = k.p + l.d * .9f - side(l.d) * .5f;
       k.petYaw = k.yaw;
@@ -4430,12 +4462,13 @@ static Life life;
 // ones are real. The code is in 73_traffic.inc.
 struct Take;
 struct Rounds;
+struct Buses;
 struct Traffic {
   static const int AG = 560, KEEP = 14,
                    FAR_N = 30 * 29;  // agents; slots of `cars` left to others; far records kept, 30 a second for as long as a replay can reach back
   static constexpr float SIGHT = 300, GONE = 330, INF = 1e9f;
   static const uint32_t PARKED = 0x40000000, HOMES = 0x20000000;               // agents appear in the open no nearer than SIGHT; from PARKED on it is the gen of a parked car, from PARKED + HOMES on of one at a house
-  enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK };         // on the lane; knocked off it, physics has the car; steering back to it
+  enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK, T_YARD };         // on the lane; knocked off it, physics has the car; steering back to it; a bus on a plaza or campus, where there are no lanes, see buses.h
   enum Halt : uint8_t { H_NONE, H_BUS, H_FARE, H_GOODS, H_LEAVE, H_ROUND };  // bus stop; a cab letting somebody in or out; a van double-parked with its hazards on; a garbage truck before the houses, see collection.h
   enum { WAY = 8 };  // pieces of road a driver knows of ahead. Outside city packs only the first four
   struct Agent {
@@ -4460,6 +4493,7 @@ struct Traffic {
           roll = 0, tm = 0, age = 0, quiet = 0, back_ = 0, lastBack = 0, push = 0, asked = 0, squeeze = 0;  // squeeze: seconds left to go out of turn, where everybody waits for everybody
     bool blind = false;  // one in fifty does not look far behind him before he changes lanes
     int stops = -1;  // the lane at the end of which he has begun to stop on yellow
+    int bus = -1;   // of a line: its place in Buses::run
     int lead = -1;  // whom he follows, however far ahead
     int askLane = -1, haltLane = -1, sig = 0,
         foe = -1;  // wait: seconds held up by something other than a light; slow: seconds in this queue, red lights included; clear: a siren is behind him and
@@ -4468,8 +4502,10 @@ struct Traffic {
                    // shut: somebody is in the way of moving over; foe: what is in front, see Ob
     uint32_t ticket = 0;
     float knot = 0;  // seconds he has stood in a ring of cars who all wait for each other, below 0: it was his turn a moment ago
+    float cede = 0;  // seconds for which he stays back, so that the one before him gets by
     int whom = -1;   // the driver he lets go at the junction
     int halted = -1;  // the lane at whose stop sign he has stood
+    float stood = 0;  // and for how many seconds since
     long at = 0;
     int lights = 0;
     bool shut = false, run = false, limp = false, late = false, vacant = false;
@@ -4496,6 +4532,9 @@ struct Traffic {
     int into = -1;                // which one that is
     bool tight = false;           // a short piece between two junctions, where a car hardly fits: they are driven as one
     float post = 0;               // of a town: km/h on the sign; 0: a turn over a junction, or no town
+    bool minor = false;           // of a town, a path over a junction without lights: somebody there goes before him
+    bool spare = false;           // of a town: a second lane to turn left from, which nobody uses
+    bool left = false;            // of a town: whoever is on it turns left at the next junction or right behind it
     bool calm = false;            // where nobody speeds: by a school or a park, in the heart of the city
     std::vector<int> up;          // of a town: the paths that lead into it
     std::vector<int> feed;        // of such a piece: the paths that lead into it
@@ -4515,7 +4554,7 @@ struct Traffic {
     int8_t kind = -1;
     bool locked = false, medic = false, kept = false;
     uint8_t lot = 0;  // on a parking lot: how full it has to be for this one to be taken, of 255. 0: somebody lives here
-    bool home = false, in = true;  // home: on a driveway, and lot goes by who is at home. in: whether it stands there now; changes only out of sight
+    bool home = false, pit = false, in = true;  // home: on a driveway, and lot goes by who is at home. in: whether it stands there now; changes only out of sight
     uint32_t met = 0;              // the last round in which it was near
     vec3 col;
     int car = -1;
@@ -4535,6 +4574,7 @@ struct Traffic {
   struct Act {
     int lane;
     float want;
+    float a, b;  // from there to there it is in reach: a highway may run on for kilometres
   };
   struct Hit {
     float d = INF, v = 0;
@@ -4550,7 +4590,7 @@ struct Traffic {
   std::vector<uint8_t> drove;  // tiles whose driveways are in spot
   uint32_t round = 0;
   float fullAt = -1;  // hour of the last look at who is in
-  static int8_t anyCar(Rng &q);
+  static int8_t anyCar(Rng &q, int where);
   void bin(int i) { spotBin[((int)floorf(spot[i].p.x / 40) & 63) * 64 + ((int)floorf(spot[i].p.z / 40) & 63)].push_back(i); }
   bool wanted(const Spot &k) const;
   bool occupied(const Spot &k) const;
@@ -4627,7 +4667,7 @@ struct Traffic {
   float goes(const Agent &a, int lane) const;
   bool nearing(const Agent &a, int lane, int path, float more, float me, float mine, float his, bool merge) const;
   int kindFor(int lane);
-  bool put(int lane, float s, bool open, int haul = 0);  // haul: a truck of collection day, see hauls()
+  bool put(int lane, float s, bool open, int haul = 0, int bus = -1);  // haul: a truck of collection day, see hauls(); bus: one of a line
   void drop(Agent &a);
   int pick(const Agent &a, int lane);
   void extend(Agent &a, int from);
@@ -4661,6 +4701,7 @@ struct Traffic {
   float noseOf(const Agent &a) const { return VEH[a.kind].half.x - VEH[a.kind].axF; }
   int leaving = 0;  // how many have pulled over before a road that is closed
   friend struct ::Rounds;
+  friend struct ::Buses;
   friend struct ::Take;  // linux/play.inc counts who goes in plain sight
   static bool seen(vec3 p, float reach = INF);
   static uint8_t b8(float x) { return (uint8_t)clampf(x * 255 + .5f, 0, 255); }

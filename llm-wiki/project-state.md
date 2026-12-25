@@ -149,6 +149,7 @@ candy, 1156 Dundas, 1914 to 2008), Kellogg's (Dundas, until 2014), mini golf dow
 Masonville mall (1991), Mustang Drive-In (2551 Wilton Grove Road, since 1950). Not found yet:
 Marla Mae, Twistee Treat, Kmart, Laser Quest, the Dreamers ball diamonds. Idea: a night now and
 then when old London is back. Brands get made-up names.
+What stands since 2026-12-25, with sources and guesses: [remembered places](remembered-places.md).
 Rule of the owner, same day: build only what enough is known about; the rest becomes something people
 in the street say (`src/street_talk.inc`). Also named: the Ridout Tavern (King and Ridout, one photo
 caption of 1966), Olive Garden (place unknown), Old Victoria Hospital (South Street, 1899, closed
@@ -298,6 +299,9 @@ Crash reports (owner, 2026-12-24, for 0.2, branch `reports`): game -> game serve
 Chat (owner, 2026-12-24): only who is within 100 m hears it (server, `World.said`), never the whole world. Right after 0.2,
 before the speedway: trade numbers with somebody met in the game, then text from anywhere on the phone; block and
 report on a player.
+Built (2026-12-25), game side in `final`, server on its branch `friends` (497aba9), not live: `src/friends.h`, server `src/friends.js`. No new network
+version: each half says that it knows the phone, else none of it is sent. Before the server goes live the website's privacy page has to name
+what is kept (table in the server's README). What voice needs: [design note](voice.md).
 Voice (owner, same day): like chat, heard by who is around, fading with distance and from the side he stands on; through
 a car body or a wall duller. With a phone: call a friend whose number he has, sounding like a phone. Two-way radios,
 to be bought for a gang (a crew of friends): one channel, press to talk, crackle, only some kilometres. Order: numbers,
@@ -305,6 +309,13 @@ texts and block/report first, then near voice, then calls, then crews with radio
 talk by default, nothing recorded. Look at LiveKit (MIT/Apache) as the carrier before writing our own.
 
 0.2 is out since 2026-12-24 (tag v0.2, server version 7 live, website links to setup and disk image). Update feed still to be signed.
+Night of 2026-12-25, all on `final` (a35bde0, Windows, Mac and Linux builds passed), nothing released: crash reports; stop signs, three streets, Highbury
+bridge, turns not allowed; resting car solid; lights fall with posts; bullet holes; rubble; fog, ice, wet roads, drops, wipers; vehicles of today;
+people; thirteen remembered places; buses by the real schedule; traffic that clears; friends (game side). Server main 03fb61a is live (wet roads).
+Coming, each on its branch: `speed` and `photoreal` (go in together), fixes on `bus`, `jams`, `motors`, `folk`, then `speedway` (needs a wider pack).
+Waits for the owner: strangers as dots on the map (HIDE_STRANGERS), how long texts and reports are kept, account deletion by itself, privacy page;
+then the server's `friends` may go live. After each bake: `python3 tools/city_transit.py london-on`, or no scheduled buses run.
+
 Order after 0.2 (owner, 2026-12-24): 1 crash reports; 2 speed and quality together: 90 fps on a GTX 1080 at 1080p down town
 for 95% of the frames, never looking worse, fewer hitches, automatic settings for weak computers, planes and helicopters
 measured on routes of their own (far buildings and trees, loading ahead, haze), with horizon and height dial;
@@ -322,10 +333,11 @@ ice is to be seen as a dull shine; wet roads freeze without snow, bridges first;
 drops on the windshield from the driver's seat and on glass seen from outside, streaking back with speed, swept by wipers that move with the rain, snow
 building up between sweeps. Dry under bridges and roofs. All of it measured with the speed work: drops only where a camera is near the glass.
 
-Taking the bus (owner, 2026-12-24: "take a bus (and look up the routes and stuff)"). Today he can only drive one; buses in traffic follow no line.
-citydata/london-on/gtfs has the real schedule: 38 routes, about 1,950 stops, every trip and time, days of the week. Wanted: buses that run their line
-by it (weekday, Saturday, Sunday, night), stop at their stops, let people on and off; wait at a stop, get on by the front door, pay, sit or stand, look
-out, ring for the stop, get off; skip ahead to the stop; a page on map and phone: lines drawn, stops, next buses, how to get from here to there on foot
-and by bus with changes; the sign at the stop tells the next ones. Works for others online too: the same buses for all, by the clock.
-Must match for people who ride the real ones (owner): route numbers and letters, what the sign on the bus says, stop names and the numbers on the stop signs,
-the streets each branch takes, times. Checked route by route against the schedule; a detour the pack forces is listed, never silent. No logo.
+Taking the bus (owner, 2026-12-24: "take a bus (and look up the routes and stuff)"; numbers, letters, signs, stops, streets and times must match for people who ride the
+real ones; no logo). Built on branch `bus`: `cities/london-on.bus` (all 38 routes, 1,947 stops, 14,500 trips), belongs to one bake, so `python3 tools/city_transit.py london-on` after
+every bake (`city_bake.py` does it); without it no bus of a line runs and stderr says so. What does not fit is in `tools/cities/london-on.bus.txt`, `tools/bus_check.py` compares
+every trip with the schedule. Outside the dates of the schedule a day runs like the last of its kind, statutory holidays like a Sunday.
+- Only buses within 385 m are drivers of Traffic; all others follow from the clock. Alone the clock is 20 times life, so it goes at life's pace while he waits at a stop, rides or
+  follows a trip, and slower still (`Env::pace`) while his bus is late. Among others the clock is everybody's: there a bus he rides through the rush can get 5 to 25 minutes late.
+- Tests: `busride`, `bustake`, `busends`, `buscheck`, `busnext`, `busmap` lines, see `linux/buses.inc`.
+- Known: where the traffic itself locks up (Oxford at Wonderland at 9), a bus waits with it, and after a minute creeps on past or through whoever holds it up.

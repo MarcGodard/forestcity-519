@@ -274,7 +274,7 @@ struct Trains {
     return t < td ? .5f * a * t * t : half + v * (t - td);
   }
   void table(float hour) {
-    const int day = gEnv.live ? gEnv.railDay : gEnv.day;
+    const int day = gEnv.railDate();
     runs = 0;
     int n;
     const Entry *e = plan(n);
