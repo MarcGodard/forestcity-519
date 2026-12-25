@@ -45,6 +45,7 @@ STOPS = {
     "university-walk": (SUMMER, 13, -1918, 0, -2690, -90, "0.5-99:w", 20),
     "highway-drive": (SUMMER, 13, 2400, 0, 7550, -50, DRIVE % 30, 35),
     "woods-walk": (SUMMER, 13, 2300, 0, 7000, 0, "0.5-99:w 1-99:look=30,0", 17),
+    "woods-dusk": (SUMMER, 21.4, 2300, 0, 7000, 0, "0.5-99:w 1-99:look=30,0", 17),  # the sun shines through the whole wood: its shadows once took 22 ms
     "field-stand": (SUMMER, 13, -2000, 0, 12500, 0, "", 15),
     # a Friday: sixteen cars race, the benches are full, all lamps burn. From the benches and from beside the pit wall
     "speedway-night-stands": ("day 2026 7 17", 21.6, -13622, 6, 5900, 180, "", 30),
