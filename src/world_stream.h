@@ -605,6 +605,7 @@ struct World {
     t.state = Tile::BUILT;
   }
   void commit(Tile &t) {
+    LAP("World::commit (solids, rails, props)");
     Kit &k = *t.kit;
     t.nsol = (int)k.sol.size();
     t.sol0 = sSol.take(t.nsol);
@@ -649,12 +650,15 @@ struct World {
     t.lights = k.lights;
     if (len(vec3{k.fountain.x, 0, k.fountain.z}) > 0) {
     }
+    Cost::Laps laps;
+    laps.to("World::commit (glBufferData)");
     t.mesh.commit(t.cm);
     t.glass.commit(t.cg);
     for (auto &w : t.wood) {
       if (!w.c.i.empty()) w.m.commit(w.c);
       w.c = Cooked();
     }
+    laps.to("World::commit (freeing the built tile)");
     t.cm = Cooked();
     t.cg = Cooked();
     delete t.kit;
@@ -682,6 +686,7 @@ struct World {
     eachCellOf(r, rcell, f);
   }
   void drop(Tile &t) {
+    LAP("World::drop");
     for (int i = t.prop0; i < t.prop0 + t.nprop; i++)
       if (const Prop &q = props[i]; q.broken && q.tag && gTown.on && Kit::isBoard(q.kind)) ads.board[q.tag - 1].down = true;
     for (int i = t.sol0; i < t.sol0 + t.nsol; i++) {
@@ -728,6 +733,7 @@ struct World {
     }
   }
   void relist() {
+    LAP("World::relist");
     emit.clear();
     for (auto &t : tile)
       if (t->state == Tile::LIVE) emit.insert(emit.end(), t->emit.begin(), t->emit.end());
@@ -872,6 +878,7 @@ struct World {
   }
   // City packs: the far look of every tile within FAR_R, nearest first, a few at a time.
   void farStream(vec3 p, bool block) {
+    LAP("World::farStream");
     for (;;) {
       std::vector<Tile *> want;
       int busy = 0, done = 0;
@@ -881,6 +888,7 @@ struct World {
         const int s = t->afar;
         if (s == Tile::QUEUED) busy++;
         if (s == Tile::BUILT && (block || done < 3)) {
+          LAP("World::farStream (far mesh to the card)");
           if (!t->cf.i.empty()) t->far.commit(t->cf);
           t->cf = Cooked();
           t->afar = Tile::LIVE;
@@ -963,6 +971,7 @@ struct World {
       }
   }
   void mend() {
+    LAP("World::mend");
     for (auto &t : tile) {
       if (t->kind != TK_TOWN) continue;
       if (t->again == Tile::BUILT) {
@@ -999,6 +1008,7 @@ struct World {
   }
   // Keeps the right tiles loaded around p; v lets it look ahead. Call once per frame. With block set it finishes everything in range before returning.
   void stream(vec3 p, vec3 v, bool block = false) {
+    LAP("World::stream (lists)");
     if (gTown.on) farStream(p, block), mend(), ice(p);
     for (;;) {
       std::vector<Tile *> want;
@@ -1047,6 +1057,7 @@ struct World {
       for (auto &t : tile)
         if (t->state != Tile::LIVE && t->kind != TK_WATER && t->kind != TK_LAND) gap |= block ? t->d < NEAR_R : t->d < 1;
       if (!gap) return;
+      LAP("World::stream (WAITING for the tile under him)");
       std::this_thread::sleep_for(std::chrono::milliseconds(1));  // the ground under the player must exist before the next step
     }
   }
@@ -1057,6 +1068,8 @@ struct World {
     return false;
   }
   void drawProps(const Tile &t, vec3 eye, vec3 fwd) {
+    if (Cost::without(Cost::PROPS)) return;
+    LAP("World::drawProps");
     for (int i = t.prop0; i < t.prop0 + t.nprop; i++) {
       Prop &q = props[i];
       if (q.down() && isSignal(q.kind)) noSignal.push_back(q.p);
@@ -1093,6 +1106,7 @@ struct World {
   vec3 horP{1e9f, 0, 0}, horAt{1e9f, 0, 0};
   // For the shaders' envAt: in 32 directions, the sine of the angle up to the highest roof within 200 m of the eye.
   void horizon(vec3 eye) {
+    LAP("World::horizon");
     if (!gTown.on) return;
     const bool jump = len(eye - horP) > 40;
     if (jump || fabsf(gTime - horT) > .2f || len(eye - horAt) > 8) {
@@ -1130,6 +1144,7 @@ struct World {
     horP = eye, horNow = gTime;
   }
   void draw(vec3 eye, vec3 fwd) {
+    LAP("World::draw (lists)");
     horizon(eye);
     clearFelled();
     noSignal.clear();
@@ -1143,7 +1158,8 @@ struct World {
         for (auto &w : t->wood)
           if (w.m.n) R.statics.push_back(&w.m);
         if (gEnv.snow > .5f && t->kind == TK_TOWN) {
-          if (!t->bank.vb && shovel-- > 0) {  // a millisecond each, so one to a picture
+          if (!t->bank.vb && shovel-- > 0) {
+            LAP("World::draw (townBanks: snow banks of a tile)");  // a millisecond each, so one to a picture
             Kit k;
             k.townBanks(gTown.get(t->a, t->b));
             t->bank.commit(cook(k.mesh, 32));
@@ -1166,7 +1182,7 @@ struct World {
           R.fades.push_back({{&t->far}, k, true});
         }
         if (t->glass.n) R.glassy.push_back(&t->glass);
-      } else if (t->far.n)
+      } else if (t->far.n && !Cost::without(Cost::AFAR))
         R.statics.push_back(&t->far);
       if (t->state != Tile::LIVE) {
         if (t->kind == TK_TOWN) farBoards(*t, eye);
