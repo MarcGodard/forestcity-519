@@ -220,7 +220,7 @@ inline void Traffic::survey() {
         const int h = l.road * 2 + l.against, p = l.phase & 1;
         const Junction &o = gMap.node[l.n1];
         const auto &w = own.insert({{o.off, p}, {h, o.p}}).first->second;
-        if (w.first != h || len(w.second - o.p) > 45) continue;
+        if (o.calm || w.first != h || len(w.second - o.p) > 45) continue;
         for (auto &j : gMap.node)
           if (j.signal && !j.calm && j.off == o.off && len(j.p - o.p) < 45) j.arrow[p] = 9, j.heads[p] = norm(flat(l.p.back() - l.p[l.p.size() - 2]));  // all of a crossing has one clock
         for (int a = i; a >= 0; a = gMap.lane[a].left)
@@ -1867,9 +1867,9 @@ inline float Traffic::junction(Agent &a, float &hold) {
   const bool through = gTown.on && before && a.plan[2] >= 0 && a.plan[3] >= 0 && geo[a.plan[2]].tight;
   const bool inside = l.link || geo[now_].tight;
   float best = 99;
-  const bool out = a.panic > 0 || a.lights & VL_SIREN || a.clear > 0;
   const Junction &j = gMap.node[q.n0];
   Signal sg = gMap.lamp(q, clock_);
+  const bool out = a.panic > 0 || a.lights & VL_SIREN || (a.clear > 0 && !(gTown.on && sg == SG_RED && !inBox(l)));  // he makes way for a siren, but not over a red light
   if (gTown.on && before && sg == SG_GREEN && v < .3f && !out) {  // it takes the first one a moment to see that it is green, and now and then somebody dreams
     const uint32_t h = a.gen * 2654435761u >> 16;
     if (gMap.lamp(q, clock_ - (h % 40 ? .7f + (h >> 6) % 100 * .013f : 3.5f)) == SG_RED) sg = SG_RED;
@@ -2057,7 +2057,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
         if (brake < 3 && (his < mine - .2f || (his < mine + .2f && d > base_ - nose + c.a0))) continue;
         const float t = eta(d, x.v, 1.5f);
         if (t < me + std::max(-1.f, .9f - a.wait * .12f) + (gTown.on && c.merge ? clampf((x.v - 11) * .2f, 0, 1.8f) : 0)) {  // in front of a fast one he needs time to get going
-          yield_ = true;
+          yield_ = true, whom = ord[i];
           break;
         }
       }
@@ -2940,7 +2940,7 @@ inline void Traffic::crashed(int i, float dt) {
     a.wait = 0;
     a.limp = c.health < .55f;
   }
-  if (rejoin(a, gTown.on && a.tm > 6 && c.blame != DR_PLAYER)) return;
+  if (rejoin(a) || (gTown.on && a.tm > 6 && c.blame != DR_PLAYER && rejoin(a, true))) return;
   if (a.tm > 13) {
     getOut(a, 0);
     return;
@@ -2975,26 +2975,25 @@ inline bool Traffic::rejoin(Agent &a, bool loose) {
   int l = gMap.nearest(F, &s, f, false, 4.4f);
   if (l < 0) l = gMap.nearest(F, &s, f, true, 4.4f);
   vec3 p, d;
-  int nd = l >= 0 && gMap.lane[l].link && geo[l].shut ? gMap.lane[l].n0 : -1;
-  if (loose) {
-    float best = 20;
-    for (size_t k = 0; k < gMap.node.size(); k++)
-      if (const float m = len(gMap.node[k].p - F); m < best) best = m, nd = (int)k;
-  }
-  if (l < 0 && nd < 0) return false;
-  if (nd >= 0) {
+  const bool shut_ = l >= 0 && gMap.lane[l].link && geo[l].shut;
+  if (loose || shut_) {
     float best = 4.4f;
+    const auto look = [&](int k) {
+      for (float x = .5f; x < gMap.lane[k].len; x += .5f) {
+        eval(k, x, p, d);
+        const float m = len(F - p) + (loose ? 3 * (1 - dot(d, f)) : 0);
+        if (m < best && dot(d, f) > (loose ? .3f : .62f)) best = m, l = k, s = x;
+      }
+    };
+    const int at = shut_ ? gMap.lane[l].n0 : -1;
     l = -1;
-    for (int e : gMap.node[nd].in)
-      for (int k : gMap.lane[e].next)
-        if (!geo[k].shut)
-          for (float x = .5f; x < gMap.lane[k].len; x += .5f) {
-            eval(k, x, p, d);
-            const float m = len(F - p) + (loose ? 3 * (1 - dot(d, f)) : 0);
-            if (m < best && dot(d, f) > (loose ? .3f : .62f)) best = m, l = k, s = x;
-          }
-    if (l < 0) return false;
+    for (size_t nd = 0; nd < gMap.node.size(); nd++)
+      if (loose ? len(gMap.node[nd].p - F) < 24 : (int)nd == at)
+        for (int e : gMap.node[nd].in)
+          for (int k : gMap.lane[e].next)
+            if (!geo[k].shut) look(k);
   }  // nobody drives there: the nearest way that is open
+  if (l < 0) return false;
   eval(l, s, p, d);
   s = clampf(s + dot(F - p, d), 0, gMap.lane[l].len);
   eval(l, s, p, d);
@@ -3197,7 +3196,7 @@ static const std::vector<VehS> &farTraffic(const Snap &s, const View &v) {
 }
 
 // ---- signals -----------------------------------------------------------------
-// Lamps in the housings of Kit::signalHeads, as instances of a few small meshes. They depend on the time alone, so a replay shows them as they were.
+// Lamps in the housings of Kit::signalHeads, as instances of a few small meshes. They depend on the time and gSignals alone; a clip brings the latter along, see ClipTape.
 struct SignalArt {
   enum { LAMP = 0, HAND = 3, MAN = 4, LEFT = 5, BOX = 6 };
   GpuMesh m[7];

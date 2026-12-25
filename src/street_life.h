@@ -1970,7 +1970,7 @@ struct Life {
           gMap.light(l.nd, l.ph, gTime - 10) != SG_RED) {  // whom the lights have caught in the middle is let out first, for ten seconds
         const Lane &q = gMap.lane[c.lane];
         const vec3 e = q.p.back() - l.p;
-        if (q.link && q.n0 == l.nd && gMap.light(q.n0, q.phase, gTime) != SG_GREEN &&
+        if (q.link && q.n0 == l.nd && gMap.lamp(q, gTime) != SG_GREEN &&
             (gap < 0 || (fabsf(dot(e, rt)) < 5 && dot(e, l.d) > 0 && dot(e, l.d) < l.len && o * dot(gMap.node[l.nd].p - l.p, rt) > 0)))
           return false;
       }
