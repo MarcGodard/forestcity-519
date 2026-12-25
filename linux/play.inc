@@ -1422,7 +1422,7 @@ struct Take {
         const vec2 m = (e.a + e.b) * .5f, a = m - e.n * std::max(3.f, n[1]), b = m + e.n * 9.f;
         const auto up = [](vec2 q, float h) { return vec3{q.x, gTown.lift(q.x, q.y) + h, q.y}; };
         const float d = len(m - vec2{hero.p.x, hero.p.z});
-        if (d > bd || len(e.b - e.a) < 5 || Kit::bankHigh(m, e.top) < n[0] || gTown.at(a.x, a.y) != TC_ROAD) continue;
+        if (d > bd || std::min(e.ha, e.hb) < n[0] || gTown.at(a.x, a.y) != TC_ROAD) continue;
         bool ok = true;
         for (float s : {-1.1f, 0.f, 1.1f})
           for (float h : {.5f, 1.2f}) ok &= ::W.clear(up(a + vec2{-e.n.y, e.n.x} * s, h), up(b + vec2{-e.n.y, e.n.x} * s, h));
@@ -2264,6 +2264,7 @@ struct Take {
           static vec3 spot;
           static float spotT = 0;
           if (len(v.p - spot) > 10 || spotT > gTime) spot = v.p, spotT = gTime;
+          if (c.n[2] > 0 && hero.heat > 0) police.clear();  // it rams people, and that is not what is tested
           if (c.n[2] > 0 && gTime - spotT > 90) {  // wedged in: this driver is not clever enough. On by a stretch, and the log says so
             size_t j = k;
             while (j + 1 < w.size() && len(flat(w[j] - v.p)) < 20) j++;
