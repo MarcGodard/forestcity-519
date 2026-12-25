@@ -11,6 +11,7 @@
     static const std::vector<Past> all = {
         {"field", -766, -3.6f, 7, "Home plate. They have played ball on this ground since May of 1877.", {"Oldest ball ground in the world still in use, that one.", "My grandfather still called it Tecumseh Park.", "The river has been over second base more than once."}},
         {"mustang", 11779, 5341, 11, "TWO SCREENS. OPEN AT DUSK. Tune your radio, keep your parking lights on.", {}},
+        {"gum", 1462, -649, 8, "Up under the roof, nearly gone: FOREST CITY GUM CO. A card in every pack.", {"They made gum and hockey cards in there. The whole street smelled of it.", "Those apartments? Bubble gum factory, 1928."}},
         {"periscope", 200.5f, 71.8f, 4, "Behind the glass hangs the lower end of a submarine's periscope. The upper end looks out over the roofs.", {"Look up. No, higher. That's a periscope.", "You could get a tent, a trumpet and a trench coat in one shop."}},
         {"office", 261, 172, 6, "Layers of old posters. Every band you ever loved played here before you had heard of them.", {"Best bands I ever saw were in there. You could touch the drummer.", "It was a railway hotel once. The trains still shake the glasses.", "Dark since 2020. I still walk by, just in case."}},
     };
@@ -30,6 +31,10 @@
   inline static vec4 tPast[3];
   static void paintPast() {  // while the atlas is being painted
     if (!gTown.on || gTown.file != "london-on") return;
+    tPast[0] = gAtlas.add(1400, 80, [](Paint &p) {
+      p.text("FOREST CITY GUM CO.   A CARD IN EVERY PACK", F_ROCK, 84, 700, 40, 0x7c5a38, 1380);
+      weather(p, 260, 14, 41, .30f);
+    });
   }
   // A wall seen from outside from a to b (left to right), x along it, y from the ground at its middle.
   MB pastWall(vec2 a, vec2 b, float y = 0) {
@@ -284,6 +289,13 @@
       lights.push_back({{o.x - .5f, CURB + 2.6f + gTown.lift(o.x, o.y), o.y - 6}, vec3{1, .8f, .5f} * 1.6f, 11, {0, 0, 0}, 0});
     }
   }
+  void pastFrieze() {  // over the top windows on Adelaide Street, as works had their names; the windows stay as they are
+    const vec2 a{1460.1f, -667.6f}, b{1471.8f, -635.4f}, c = (a + b) * .5f;
+    const Mark from = mark();
+    MB m = pastWall(a, b);
+    decal(m, {8.6f, 12.4f, .06f}, {17, 0, 0}, {0, .97f, 0}, tPast[0], 0, {.95f, .95f, .95f});
+    raise(from, gTown.lift(c.x, c.y));
+  }
   // King Street: the store that sold everything had the periscope of a submarine through its roof, to look at the city with.
   void pastPeriscope() {
     const vec2 o{202.6f, 77.3f};
@@ -330,6 +342,7 @@
     const auto in = [&](float x, float z) { return x >= t.x0 && z >= t.z0 && x < t.x0 + Town::T && z < t.z0 + Town::T; };
     if (in(-720, 5)) pastField();
     if (in(11856, 5505)) pastDriveIn();
+    if (in(1466, -651)) pastFrieze();
     if (in(202, 77)) pastPeriscope();
     if (in(257, 172)) pastOffice();
   }
