@@ -1280,45 +1280,6 @@ struct Take {
           return;
         }
       fprintf(stderr, "no lawn here\n");
-    } else if (c.what == "survey" && c.span == false && n[2] != 0) {
-      for (float z = n[1]; z < n[3]; z += 4) {
-        std::string s;
-        for (float x = n[0]; x < n[2]; x += 4) {
-          TownClass k;
-          gTown.height(x, z, 1e9f, &k);
-          s += (char)('a' + (int)k);
-        }
-        fprintf(stderr, "map %.0f %s\n", z, s.c_str());
-      }
-      const float by = clampf((n[2] - n[0]) / 16, 2, 16);
-      for (float z = n[1]; z < n[3]; z += by) for (float x = n[0]; x < n[2]; x += by) fprintf(stderr, "alt %.0f %.0f %.2f %.2f\n", x, z, gTown.lift(x, z), gTown.waterAt(x, z));
-      for (int j = gTown.iz(n[1]); j <= gTown.iz(n[3]); j++)
-        for (int i = gTown.ix(n[0]); i <= gTown.ix(n[2]); i++)
-          for (auto &t : gTown.get(i, j).tree) fprintf(stderr, "tree %.1f %.1f %d %d\n", t.p.x, t.p.y, t.kind, t.size);
-    } else if (c.what == "survey") {
-      for (auto &r : Grounds::rinks()) {
-        float lo = 1e9f, hi = -1e9f;
-        for (float a = -1; a < 1.1f; a += .25f) for (float b = -1; b < 1.1f; b += .25f) { const vec3 p = xform(r.X, {a * r.hl, 0, b * r.hw}); lo = std::min(lo, gTown.lift(p.x, p.z)), hi = std::max(hi, gTown.lift(p.x, p.z)); }
-        fprintf(stderr, "rink %s: ground %.2f to %.2f\n", r.name, lo, hi);
-      }
-      return;
-      for (float x = gTown.x0 + 100; x < gTown.x1 - 100; x += 12)
-        for (float z = gTown.z0 + 100; z < gTown.z1 - 100; z += 12) {
-          vec2 g;
-          const float h0 = gTown.lift(x, z, &g);
-          if (len(g) < .12f || len(g) > .5f) continue;
-          const vec2 d = norm(g) * -1.f;
-          const float drop = h0 - gTown.lift(x + d.x * 45, z + d.y * 45), flat_ = fabsf(gTown.lift(x + d.x * 55, z + d.y * 55) - gTown.lift(x + d.x * 85, z + d.y * 85));
-          if (drop < 6 || flat_ > 2) continue;
-          bool ok = true;
-          for (float s = -6; s < 85 && ok; s += 3)
-            for (float r : {-8.f, -4.f, 0.f, 4.f, 8.f}) {
-              TownClass k;
-              gTown.height(x + d.x * s - d.y * r, z + d.y * s + d.x * r, 1e9f, &k);
-              if (k != TC_GRASS && k != TC_PITCH) ok = false;
-            }
-          if (ok) fprintf(stderr, "hill %.0f %.0f %.3f %.3f drop %.1f flat %.1f top %.2f\n", x, z, d.x, d.y, drop, flat_, len(g));
-        }
     } else if (c.what == "sport") {
       sportsTry((int)n[0], n[1]);
     } else if (c.what == "slope") {  // where grass climbs by n[0] in a hundred over 14 m, facing up it
