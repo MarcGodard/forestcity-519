@@ -57,7 +57,7 @@ struct Look {
 };  // pat, by top. Pullover: 4 stripes round 6 polo 7 print 8 knitted 9 a band 10 a small patch. Shirt: 1 buffalo check 2 fine check 3 stripes 5 tartan. Hoodie: 1 zip + 2 letters. Jacket: 1 denim 2 leather 3 parka 4 quilted. Coat: 1 two rows of buttons. Suit: 3 pinstripe
     // legT 0 chinos 1 jeans 2 pressed 3 jogging 4 cargo
     // topT 0 tee 1 hoodie 2 jacket 3 long coat 4 suit 5 puffer 6 track top   hatT 1 beanie 2 cap 3 bucket 4 fedora 5 hood up 6 peaked service cap 7 hard hat 8
-    // cook's hat   bag 1 backpack 2 shopping 3 briefcase 4 shoulder bag hairT 0 short 1 long 2 afro 3 shaved 4 ponytail 5 bob 6 spiky 7 cornrows 8 receding 9
+    // cook's hat 9 head scarf 10 turban   bag 1 backpack 2 shopping 3 briefcase 4 shoulder bag hairT 0 short 1 long 2 afro 3 shaved 4 ponytail 5 bob 6 spiky 7 cornrows 8 receding 9
     // bun 10 mohawk 11 side parting 12 brushed up 13 short curls 14 wavy to the shoulders   shoeT 0 skate shoe 1 leather 2 boot   beard 1 goatee 2 full 3 stubble   hold 1 phone 2 coffee
     // glasses 1 thin 2 dark 3 brown 4 sunglasses 5 thin sunglasses   face 0..7 a shape, see faceOf   eyes 0 brown 1 hazel 2 blue 3 green   makeup 0..3
     // seed 0..99: small differences between two of the same, and when they blink
@@ -526,7 +526,7 @@ static const Mesh &hairMesh(int type, bool hat, bool lo) {
   return o;
 }
 static const Mesh &hatMesh(int type, int q) {
-  static Mesh M[9][3];
+  static Mesh M[11][3];
   Mesh &o = M[type][q];
   if (!o.v.empty()) return o;
   MB b(&o);
@@ -645,6 +645,27 @@ static const Mesh &hatMesh(int type, int q) {
     static const Row r[] = {{.030f, .004f, 1, C_HAT, .7f}, {.030f, .012f, 1, C_HAT, .95f}, {.085f, .014f, 1, C_HAT, .98f}, {.094f, .020f, 1, C_HAT, .85f},
                             {.135f, .040f, 1, C_HAT, 1},   {.175f, .042f, .98f, C_HAT, 1}, {.198f, .030f, .80f, C_HAT, 1}, {.205f, .010f, 0, C_HAT, .95f}};
     crown(r, 8, .05f, .006f, q ? .004f : 0);
+  }
+  if (type == 9) {  // a head scarf: close round the face, soft over the crown, in under the chin. What lies round the neck is drawn with the body
+    const int nu_ = q == 2 ? 40 : q ? 28 : 12;
+    sheet(
+        o, nu_, q ? 9 : 5,
+        [=](float u, float v) {
+          const float a = u * TAU, sa = sinf(a), ca = cosf(a), y0 = -.022f + (sa > 0 ? .094f : .100f) * sa, z0 = .0640f * ca;
+          const vec3 side = headP(PI / 2, y0, false);
+          const float c = sqrtf(std::max(.02f, 1 - z0 * z0 / (side.z * side.z + 1e-6f)));
+          vec3 e{headP(0, y0, false).x * powf(c, .9f) + .003f, y0, z0};  // the edge lies on the face
+          const float psi = lerp(1.13f, PI, v), sp = sinf(psi), low = sat(-sa), k = 1 + .025f * sinf(a * 5 + v * 6) * v;
+          const vec3 b{-.012f + cosf(psi) * (.122f + .008f * low) * k, -.004f + sa * sp * (sa > 0 ? .152f : .165f) * k, ca * sp * .101f * k};
+          return lerp(e, b, smooth(0, .22f, v));
+        },
+        [=](float, float v, vec3) { return slot(C_HAT, v < .03f ? .72f : 1); });
+  }
+  if (type == 10) {  // a turban: full over the ears, rising to a rounded top, higher in front
+    static const Row r[] = {{.040f, .003f, 1, C_HAT, .55f},   {.036f, .016f, 1, C_HAT, .90f},   {.056f, .031f, 1, C_HAT, .98f},     {.085f, .040f, 1, C_HAT, 1},
+                            {.116f, .041f, .99f, C_HAT, 1},    {.146f, .036f, .92f, C_HAT, 1.02f}, {.170f, .026f, .74f, C_HAT, 1.03f}, {.184f, .016f, .44f, C_HAT, 1.03f},
+                            {.189f, .012f, 0, C_HAT, 1}};
+    crown(r, 9, .17f, .010f, 0);
   }
   if (type == 5)
     sheet(
@@ -1313,14 +1334,15 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     if (L.hatT) {
       m.st = S(L.hat, M_CLOTH, .9f);
       m.ball({-.012f, .062f, 0}, {.110f, L.hatT == 8 ? .16f : .105f, .096f}, 6, 4);
-      if (L.hatT > 1 && L.hatT != 5 && L.hatT != 8)
+      if (L.hatT == 9) m.ball({-.020f, -.100f, 0}, {.078f, .085f, .082f}, 6, 4);
+      if (L.hatT > 1 && L.hatT != 5 && L.hatT < 8)
         m.box({L.capBack                    ? -.10f
                : L.hatT == 4 || L.hatT == 3 ? 0
                                             : .10f,
                .040f, 0},
               {L.hatT == 3 || L.hatT == 4 ? .15f : .07f, .006f, L.hatT == 3 || L.hatT == 4 ? .14f : .07f});
     }
-    if (!L.hatT || L.fem) {
+    if (!L.hatT || (L.fem && L.hatT != 9)) {
       m.st = S(L.hair, M_CLOTH, .9f);
       m.ball({-.026f, .030f, 0}, {.088f * th, .108f * th, .082f * th}, 6, 4);
       if (L.hairT == 1 || L.hairT == 5 || L.hairT == 14) m.ball({-.050f, -.09f, 0}, {.050f, .13f, .078f}, 5, 3);
@@ -1772,13 +1794,21 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   pal[C_HAT2] = L.hatT == 6 ? S({.022f, .022f, .026f}, M_PLAIN, .28f) : S(L.hat * (L.hatT == 4 ? .4f : .75f), M_CLOTH, .9f);
   pal[C_TRIM] = L.hatT == 6 ? S(0xc9a24a, M_METAL, .3f, 0, .9f) : S(L.hat, M_CLOTH, .9f);
   if (L.hatT == 7) pal[C_HAT] = S(L.hat, M_PLAIN, .35f);
+  if (L.hatT > 8) pal[C_HAT] = S(L.hat, M_WEAR, .5f, (L.hatT == 10 ? 1 << 4 : 2 << 4) / 255.f, 60 / 255.f);  // pleats and folds: garment()
   pal[C_TIP] = S(lerp(L.hair, vec3{.62f, .48f, .30f}, .30f), M_HAIR);
   stamp(m, headMesh(Q, L.fem, L.town ? std::min(L.face, HEADS - 1) : L.face & 7), X, pal, {L.beard == 2 ? .010f : 0, L.beard == 1 ? .006f : 0}, L.town ? vec2{(float)(L.town & 15), (float)(L.town >> 4)} : vec2{0, 0});
-  if (L.hatT != 5 && L.hairT != 3) stamp(m, hairMesh(L.hairT, L.hatT > 0, !Q), X, pal);
+  if (L.hatT != 5 && L.hatT < 9 && L.hairT != 3) stamp(m, hairMesh(L.hairT, L.hatT > 0, !Q), X, pal);
   if (L.hatT == 2 && L.capBack)
     stamp(m, hatMesh(2, Q), X * frame({-1, 0, 0}, {0, 1, 0}, {0, 0, -1}, {.004f, .008f, 0}), pal);
   else if (L.hatT)
     stamp(m, hatMesh(L.hatT, Q), X, pal);
+  if (L.hatT == 9) {  // its ends, wound round the neck and tucked in
+    Sec c[] = {ring(.415f, 1.03f, .012f, L.hat * .9f), ring(.448f, 1.14f, .020f, L.hat), ring(.482f, 1.36f, .021f, L.hat), ring(.512f, 1.62f, .018f, L.hat), ring(.545f, 1.55f, .014f, L.hat * .96f), ring(.575f, 1.25f, .008f, L.hat * .8f)};
+    for (int i = 0; i < 6; i++) c[i].fo = .30f, c[i].rp = .02f, c[i].c += sf * (i > 2 ? .010f : 0);
+    sk.fab = 60, sk.gar = 2 << 4;
+    sk.tube(c, 6, Q ? 16 : 8, 0, 0);
+    sk.gar = 0;
+  }
   if (Q) {
     m.X = X;
     if (L.glasses) {
@@ -2679,6 +2709,13 @@ static void townsman(Look &l) {
     l.hairT = cut > .97f ? 4 : 14;
   if (!l.fem && dark && !afro) l.hairT = r.chance(.4f) ? 3 : l.hairT;
   if (bare) l.trim = l.skin;
+  const float veil = r.f(), dye = r.f();
+  if (l.hatT < 6 && (l.fem ? veil < (k >= .86f && k < .92f ? .50f : k >= .70f && k < .86f ? .16f : 0) : k >= .70f && k < .80f && veil < .30f)) {
+    static const unsigned S[] = {0x1c1d21, 0x1c1d21, 0x1f2a40, 0x4a4d55, 0x8a7a68, 0xa89c8c, 0x7a5a5c, 0x4c5648, 0xb8b2a6, 0x3a3d44}, D[] = {0x1c1d21, 0x1c1d21, 0x1f2a40, 0x24407a, 0x5a1c26, 0xb06a24, 0xc8c4ba, 0x4a4d55, 0x3f4638, 0x1f2a40};
+    l.hatT = l.fem ? 9 : 10, l.hat = rgb((l.fem ? S : D)[(int)(dye * 9.99f)]);
+    l.phones = l.capBack = false, l.hairT = l.fem ? l.hairT : 3;
+    if (!l.fem) l.beard = 2;
+  }
   const float w = r.f();
   if (w < .24f) l.belly = l.fem ? r.r(.25f, .6f) : r.r(.5f, 1.05f), l.bulk = r.r(1.10f, 1.24f) * (l.fem ? .97f : 1);
   else if (w < .55f) l.belly = l.fem ? 0 : r.r(0, .3f), l.bulk = r.r(.98f, 1.08f);
@@ -2702,6 +2739,10 @@ static void tailored(Look &l) {
   const float a = r.f(), b = r.f(), c = r.f();
   const bool job = l.wear & (WR_BELT | WR_BRASS | WR_VEST | WR_APRON | WR_BADGE);
   l.pat = 0, l.shirt = false, l.legT = 0;
+  if (l.hatT == 9) {  // she covers arms and legs as well
+    if (l.topT == 0 && !l.longS) l.longS = true, l.top2 = l.top;
+    l.wear &= ~WR_SHORTS, l.skirt = false;
+  }
   if (l.topT == 0) {
     if (l.wear & WR_TIE && l.fem && c > .05f) l.wear &= ~WR_TIE, l.shirt = true, l.pat = a < .6f ? 0 : 3;  // a blouse: hardly any woman wears a tie
     else if (l.wear & WR_TIE) l.shirt = true, l.pat = a < .60f ? 0 : a < .78f ? 2 : 3;

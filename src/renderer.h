@@ -734,6 +734,9 @@ void checks(vec2 p,int s,float w,inout vec3 alb){      // woven in or printed: 1
   else if(s==4){ float q=abs(fract(p.y/.034)-.5)*.034; alb=mix(alb,lum(alb)>.16?vec3(.035,.042,.075):vec3(.50,.49,.46),LINE(q,.0060)); } }
 void garment(vec2 uv,int g,float u,float w,inout vec3 alb,inout float rough,out float h){
   int k=g&15,s=g>>4; h=0.; float C=u>.03?uv.x/u:.9,v=uv.y-1.,dark=0.,L=lum(alb); vec3 thread=L<.05?alb*1.7+.012:alb*.55;
+  if(k==0){                                        // round the head: 1 the layers of a turban, which meet over the brow, 2 the folds of a scarf
+    float x=abs(fract(uv.x/.8+.5)-.5)*.8; if(s==1){ float c=(uv.y+x*.62)/.040,t=fract(c),q=1.-smoothstep(.004,.012,w); h=t*.0045*q; alb*=1.-.42*q*smoothstep(.80,1.,t)-.10*q*smoothstep(.2,0.,t); } else { float c=uv.y*52.+7.*ns(uv*1.3)+3.*sin(uv.x*9.),q=1.-smoothstep(.005,.014,w); h=.0016*sin(c)*q; alb*=1.-.13*q*(.5-.5*sin(c)); }
+    return; }
   if(k<9){                                         // the trunk
     float x=(u-.25)*C*1.18,bx=(u-.75)*C*1.18,ax=abs(x),side=min(abs(u-.5),min(u,1.-u))*C; bool fr=u<.5;
     float seam=LINE(side,.0010)*step(v,.36);
