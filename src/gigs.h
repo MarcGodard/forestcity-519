@@ -76,7 +76,7 @@ struct Gigs {
     aboard = h.aboard, chased = h.chased, down = h.down, ride = moved(h.ride), hpOf = moved(h.hpOf);
     clock = h.clock, out = h.out, waitT = h.waitT, stars = h.stars, soft = h.soft, whole = h.whole;
     was = flat(hero.v), wasP = hero.p, hp = h.hp;
-    if (aboard && as == DRIVER && ride.i >= 0) fareIn(ride.gen, castLook(C_FARE, job[0].seed), false);
+    if (aboard && as == DRIVER && ride.i >= 0) fareIn(ride.gen, castLook(C_FARE, job[0].seed), cars.v[ride.i].kind == VK_MINIVAN);
   }
 
   // ---- who may ----
@@ -561,6 +561,7 @@ struct Gigs {
     CastMember &a = missions.act[0];
     const Vehicle *c = ride.i >= 0 && cars.v[ride.i].on && cars.v[ride.i].gen == ride.gen ? &cars.v[ride.i] : nullptr;
     if (!c) return;
+    if (c->kind == VK_MINIVAN) c->slid = 1.6f;
     fareOut();
     a.step_out(c->at({-.2f, 0, c->s().half.z + .7f}) + vec3{0, .4f, 0}, c->yaw());
     const bool home = o.to.kind == HOUSE && len(flat(o.to.p - a.p)) < 45;
@@ -611,7 +612,8 @@ struct Gigs {
       if (waitT < 9 && fabsf(l.x) > c->s().half.x + .3f) return;
       a.on = false, aboard = true;
       ride = {c->id, c->gen};
-      fareIn(c->gen, a.look, false);
+      fareIn(c->gen, a.look, c->kind == VK_MINIVAN);
+      if (c->kind == VK_MINIVAN) cars.v[c->id].slid = 1.5f;
       snd.play(SX_DOOR);
       const bool slow = clock < 0;
       stars -= clampf(-clock / 45, 0, 1.2f);

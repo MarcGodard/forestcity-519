@@ -115,6 +115,7 @@
 //   gigrun=v,k  takes his vehicle to the stop of the job (of the phone, a cab or a bus) at v m/s; k 1: with the keys, as a person would (give a span)    giglog=s  what the job is doing, every s seconds (give a span)
 //   gigtry=n  n offers all over the city, by car: is there a way, can one stand there, is the door open to the street    gigrow=h  the hour's offers: 40 of them at h o'clock, by kind and pay
 //   bench, bench=hz  measures the span it is given, without or with an end to how many pictures a second; bench=hz,1 keeps the last picture beside the saves, bench=hz,0,1 lets sharpness and beat follow the card as the window does: frame times as the window would have them, passes on the card, parts of the processor, hitches; see bench.inc and tools/tour.py
+//   slide=t  the sliding door of the minivan he sits in opens and closes, t: as in Vehicle::slid
 //   kinds  triangles of every kind of vehicle at each distance, and its size; how many of each stand and set out
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 #include "bench.inc"
@@ -1638,6 +1639,8 @@ struct Take {
     } else if (c.what == "wreck") {
       if (n[0] == 2) cars.explode(hero.veh >= 0 ? hero.veh : gigs.last.i, DR_NONE);
       else if (put >= 0) cars.explode(put, DR_NONE);
+    } else if (c.what == "slide") {
+      if (hero.veh >= 0) cars.v[hero.veh].slid = n[0];
     } else if (c.what == "refill") {
       for (auto &q : traffic.spot) q.gone = -1e6f;
     } else if (c.what == "hp")

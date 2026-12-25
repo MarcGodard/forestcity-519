@@ -1888,6 +1888,7 @@ static void upkeep(Vehicle &c, float dt) {
     c.dentAt = gDents.puts;
   }
   float sp = len(c.v);
+  if (c.slid > 0) c.slid = std::max(0.f, c.slid - .75f * dt);
   if (c.loose && sp > 9 && c.mode == VM_SIM)
     for (int p : {VP_HOOD, VP_BUMP_F, VP_BUMP_R, VP_TRUNK, VP_DOOR_FL, VP_DOOR_FR, VP_DOOR_RL, VP_DOOR_RR})
       if (c.loose >> p & 1) {
@@ -2295,6 +2296,7 @@ inline void Garage::write(Snap &s) const {
       o.slide = k ? std::max(o.slide, c.slip[k]) : c.slip[k];
     }
     if (flies(c.kind)) o.ex[3] = c.run[0], o.ex[4] = c.tilt;
+    if (c.kind == VK_MINIVAN) o.ex[6] = std::min(1.f, c.slid);
     if (hauls(c.kind, c.col)) o.ex[0] = c.run[0], o.ex[1] = (float)c.crew[0], o.ex[2] = (float)c.crew[1];
     if (armoured(c.kind)) o.ex[0] = c.aim, o.ex[1] = c.tilt, o.ex[2] = c.recoil, o.ex[3] = c.run[0], o.ex[4] = c.run[1];
     o.lean = c.lean;
@@ -4633,6 +4635,9 @@ struct Hang {
         else if (i == VP_TRUNK) {
           q = (.66f - x) * 16 - ac.y * c - .016f * ss * z;
           hi = 1.0f;
+        } else if (o.kind == VK_MINIVAN && i >= VP_DOOR_RL) {  // runs along its rail as the car brakes and speeds up
+          q = -1.1f * ac.x - 1.5f * u;
+          hi = 1;
         } else {
           float sg = i & 1 ? 1.f : -1.f;
           q = (rest(o.kind, i) - x) * 2.5f - 1.4f * (ac.x * z + ac.z * sg * c) - .011f * ss * z;
@@ -4650,6 +4655,7 @@ struct Hang {
       }
     for (int i : {VP_BUMP_F, VP_BUMP_R}) a[i] = .02f * sinf(now * 31 + i) * sat(fabsf(s) / 9) * (o.loose >> i & 1);
   }
+  static mat4 slide(float t, float side) { return mTrans({-.98f * t, 0, side * .085f * smooth(0, .12f, t)}); }  // the rear door of a minivan: out of its hole, then back along the rail
   // Where a hanging part sits, relative to the body.
   mat4 pose(const VehS &o, int i) const {
     const int k = o.kind;
@@ -4665,6 +4671,8 @@ struct Hang {
       r = qaxis({0, 0, 1}, a[i]);
     else if (i == VP_TRUNK)
       r = k == VK_VAN ? qaxis({0, 1, 0}, -a[i]) : qaxis({0, 0, 1}, k == VK_PICKUP ? a[i] : -a[i]);
+    else if (k == VK_MINIVAN && (i == VP_DOOR_RL || i == VP_DOOR_RR))
+      return slide(a[i], i & 1 ? 1.f : -1.f);
     else if (i <= VP_DOOR_RR)
       r = qaxis({0, 1, 0}, i & 1 ? a[i] : -a[i]);
     else
@@ -4934,7 +4942,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const uint32_t PARTS = 0xff | 1u << VP_LAMP_L | 1u << VP_LAMP_R, PANES = 15u << VP_GLASS_F;
     const CarArt::Lod &g = hauler ? A.bareLod[l] : A.lod[k][l];
     const int odd = l == 0 && k <= VK_SUV && k != VK_CAB && (id >> 12 & 31) == 0 ? VP_DOOR_FL + (id >> 17 & 3) : -1;
-    const bool apart = (gone | o.loose) & PARTS || odd >= 0 || fabsf(o.door) > .01f;  // odd: one door from the scrapyard in another colour
+    const bool apart = (gone | o.loose) & PARTS || odd >= 0 || fabsf(o.door) > .01f || (k == VK_MINIVAN && o.ex[6] > 0);  // odd: one door from the scrapyard in another colour
     if (l && Z > 60 && !apart && !(gone >> VP_WHEEL_FL & 15)) {
       R.inst(hauler ? &A.bareMid : &A.mids[k], X, tint, row);
       continue;
@@ -4942,6 +4950,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const bool rearInLid = Hang::hatch(k) || k == VK_VAN;
     const int swung = fabsf(o.door) > .01f ? (o.door > 0 ? VP_DOOR_FL : VP_DOOR_FR) : -1;
     auto place = [&](int i) {
+      if (k == VK_MINIVAN && i == VP_DOOR_RR && o.ex[6] > 0) return X * Hang::slide(o.ex[6], 1);
       if (i == swung) {
         vec3 h = A.pivot[k][i];
         return X * mTrans(h) * mQuat(qaxis({0, 1, 0}, -1.12f * o.door)) * mTrans(-h);
