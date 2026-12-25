@@ -1295,7 +1295,7 @@ out vec2 q; void main(){ q=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=v
 )GLSL";
 
 static const char *FS_SKY = R"GLSL(
-in vec2 q; out vec4 o; uniform vec3 uDir[3]; uniform sampler2D uMoonT,uMilkyT; uniform vec3 uMoonS,uMoonK,uUmb; uniform vec4 uMoonP,uMilkyK,uMetA,uMetB; uniform mat3 uMoonA,uMilky; uniform vec2 uSunP; uniform float uAurora;      // see Night::inSky. uMoonP: its radius, that of a pixel, of the earth's shadow and its soft rim
+in vec2 q; out vec4 o; uniform vec3 uDir[3]; uniform sampler2D uMoonT,uMilkyT; uniform vec3 uMoonS,uMoonK,uUmb; uniform vec4 uMoonP,uMilkyK,uMetA,uMetB; uniform mat3 uMoonA,uMilky; uniform vec3 uSunP; uniform float uAurora;      // see Night::inSky. uMoonP: its radius, that of a pixel, of the earth's shadow and its soft rim
 float dens(vec2 p){ vec2 w=vec2(texture(uNoise,p*.7+.31).g,texture(uNoise,p*.7+.77).g)-.5; return texture(uNoise,p+w*.05).r*.72+texture(uNoise,p*3.1+w*.12+.4).r*.28; }
 #ifdef TOWN
 #define STREAKS .09
@@ -1305,11 +1305,11 @@ float dens(vec2 p){ vec2 w=vec2(texture(uNoise,p*.7+.31).g,texture(uNoise,p*.7+.
 void main(){ vec3 d=normalize(uDir[2]+uDir[0]*(q.x*2.-1.)+uDir[1]*(q.y*2.-1.)); vec3 c=skyCol(d); float s=dot(d,uSky.xyz),mu=max(s,0.),ms=max(dot(d,uMoon.xyz),0.);
   if(uMilkyK.g>0.&&d.y>0.){ vec3 g=uMilky*d; float b=asin(clamp(g.z,-1.,1.))/(PI*.5); vec2 u=vec2(atan(g.y,g.x)/(2.*PI),.5+.5*sign(b)*sqrt(abs(b))); float m=textureLod(uMilkyT,u,0.).r; m*=m*(.86+.28*nsl(g.xy*1.7+g.z*2.3,1.)); c+=uMilkyK.rgb*max(m-.05,0.)*exp(-.22/(d.y+.05)); }
   if(uMetA.w>0.){ vec3 n=normalize(cross(uMetA.xyz,uMetB.xyz)),e=uMetB.xyz-uMetA.xyz; float t=dot(d-uMetA.xyz,e)/max(dot(e,e),1e-9),x=dot(d,n)/uMoonP.y; if(t>0.&&t<1.02&&dot(d,uMetA.xyz)>0.) c+=vec3(.92,1.,.96)*uMetA.w*t*t*exp(-x*x*.9)*smoothstep(1.02,1.,t); }
-  if(uAurora>0.&&d.y>0.&&d.z<.3){ float a=atan(d.x,-d.z),f=.10+.05*sin(a*2.3+uTime*.011)+.05*nsl(vec2(a*.21,uTime*.0021),1.),r=.35+1.1*smoothstep(.35,.75,nsl(vec2(a*1.9+uTime*.0035,uTime*.0011),1.)),y=d.y-f; float v=smoothstep(-.05,.02,y)*exp(-max(y,0.)*(9.-4.*r)); c+=uAurora*smoothstep(1.35,.5,abs(a))*(vec3(.32,1.,.45)*v*(.45+.55*r)+vec3(.85,.16,.30)*r*smoothstep(.02,.22,y)*exp(-max(y,0.)*4.2)*.32+vec3(.10,.28,.14)*exp(-abs(y)*5.)); }
+  if(uAurora>0.&&d.y>0.&&d.z<.3){ float a=atan(d.x,-d.z),f=.10+.05*sin(a*2.3+uTime*.011)+.05*nsl(vec2(a*.21,uTime*.0021),1.),r=.2+smoothstep(.38,.72,nsl(vec2(a*1.1+uTime*.0035,uTime*.0011),1.))*(.35+.9*nsl(vec2(a*3.7-uTime*.002,uTime*.0017+.4),2.)),y=d.y-f; float v=smoothstep(-.05,.02,y)*exp(-max(y,0.)*(11.-4.*r)); c+=uAurora*smoothstep(1.35,.5,abs(a))*(vec3(.32,1.,.45)*v*(.45+.55*r)+vec3(.85,.16,.30)*r*smoothstep(.02,.22,y)*exp(-max(y,0.)*4.2)*.32+vec3(.10,.28,.14)*exp(-abs(y)*5.)); }
   if(ms>.9997){ vec3 e=(d-uMoon.xyz)/uMoonP.x; float r=length(e),a=clamp((1.-r)*uMoonP.x/uMoonP.y+.5,0.,1.);      // the moon, as it stands to the sun: its own face, turned as it is
     if(a>0.){ float m1=sqrt(max(1.-r*r,0.)); vec3 n=normalize(e-uMoon.xyz*m1),b=uMoonA*n; float al=textureLod(uMoonT,vec2(atan(b.y,b.x)*(.9/PI)+.5,.5-asin(clamp(b.z,-1.,1.))/PI),max(log2(115.*uMoonP.y/uMoonP.x),0.)).r; al=.07+1.75*al*al;
-      float m0=dot(n,uMoonS); vec3 l=vec3(max(m0,0.)*(1.2/(max(m0,0.)+m1+.02)+.4)); if(uMoonP.z>0.){ vec3 h=n-uUmb; h-=uMoonS*dot(h,uMoonS); float s=length(h); l*=1.-.8*smoothstep(uMoonP.w,uMoonP.z,s); l=mix(l,vec3(.115,.030,.011)*(.35+.9*pow(s/uMoonP.z,3.)),smoothstep(uMoonP.z+.14,uMoonP.z-.10,s)*step(0.,m0)); }
-      c+=uMoonK*al*a*(l+vec3(.0065,.0078,.0095)*(1.-uMoon.w)); } }
+      float m0=dot(n,uMoonS); vec3 l=vec3(max(m0,0.)*(1.2/(max(m0,0.)+m1+.02)+.4)); if(uMoonP.z>0.){ vec3 h=n-uUmb; h-=uMoonS*dot(h,uMoonS); float s=length(h); l*=1.-.8*smoothstep(uMoonP.w,uMoonP.z,s); l=mix(l,vec3(.115,.030,.011)*uSunP.z*(.35+.9*pow(s/uMoonP.z,3.)),smoothstep(uMoonP.z+.14,uMoonP.z-.10,s)*step(0.,m0)); }
+      c+=uMoonK*al*a*(l+vec3(.011,.013,.016)*(1.-uMoon.w)); } }
   if(uMoon.w>.001) c+=uMoon.w*vec3(.24,.26,.31)*(pow(ms,6000.)*.20+pow(ms,900.)*.08+pow(ms,60.)*.03);
   if(d.y>.004){ vec2 p=d.xz/(d.y+.11); vec2 e=normalize(uSky.xz+1e-5);
     float ci=texture(uNoise,vec2(dot(p,vec2(.8,.6))*.012,dot(p,vec2(-.6,.8))*.060)+uTime*.0002).r; c=mix(c,uPal[12].rgb*.74+uPal[14].rgb*.53*mu*mu,smoothstep(.52,.80,ci)*STREAKS*smoothstep(.05,.3,d.y));                          // high streaks
@@ -1320,7 +1320,7 @@ void main(){ vec3 d=normalize(uDir[2]+uDir[0]*(q.x*2.-1.)+uDir[1]*(q.y*2.-1.)); 
     vec2 u=p*.046+vec2(uTime*.0006,.17); float n=dens(u)+uCloud*.32,n2=dens(u+e*.011)+uCloud*.32; float cl=smoothstep(.515,.625,n)*smoothstep(.015,.13,d.y); float lit=clamp(.5+(n-n2)*5.5,0.,1.)*mix(1.,.62,smoothstep(.60,.80,n))*(1.-.55*uCloud);       // fair-weather heaps, lit from the sun side
 #endif
     vec3 cc=mix(uPal[13].rgb,uPal[12].rgb,lit)+uPal[14].rgb*pow(mu,6.)*(1.-.6*cl)*(1.-uCloud)+uMoon.w*vec3(.10,.12,.17)*pow(ms,24.)*(1.-cl*.7); c=mix(c,mix(cc,hazeCol(d),smoothstep(.22,.03,d.y)*.7),cl*.90); }
-  if(s>.995&&uCloud<1.){ float r=distance(d,uSky.xyz)/uSunP.x,a=clamp((1.-r)*uSunP.x/uMoonP.y+.5,0.,1.)*(.55+.45*sqrt(max(1.-r*r,0.))); if(uSunP.y>0.) a*=clamp((distance(d,uMoon.xyz)-uMoonP.x)/uMoonP.y+.5,0.,1.);      // half a degree and no more; what makes it look larger is its glare
+  if(s>.995&&uCloud<1.){ float r=distance(d,uSky.xyz)/uSunP.x,a=clamp((1.-r)*uSunP.x/uMoonP.y+.5,0.,1.)*(.55+.45*sqrt(max(1.-r*r,0.))); if(uSunP.y>0.) a=max(a-clamp((uMoonP.x-distance(d,uMoon.xyz))/uMoonP.y+.5,0.,1.),0.);      // half a degree and no more; what makes it look larger is its glare
     c+=uPal[15].rgb*(3.*a+(1.-uSunP.y)*(.55*exp(-r*.75)+.05*exp(-r*.16)))*(1.-uCloud); }
  if(d.y<0.) c=mix(c,hazeCol(d),smoothstep(0.,-.03,d.y)); o=vec4(mix(c,hazeCol(d),uFog.w*exp(-max(d.y,0.)*(PACK?mix(5.,.9,uFog.w*uFog.w):5.))),0.);
   if(uEdgeK.y>0.){ float g=gloomAt(d); o.rgb*=(1.-g)*(1.-g); const float S=PI/18.; vec2 a=vec2(atan(d.z,d.x),asin(clamp(d.y,-1.,1.)))/S; vec2 m=abs(fract(a+.5)-.5)*S*vec2(cos(a.y*S),1.); float px=1.1/uRes.y,late=smoothstep(520.,800.,outOf(uCam.xz));      // where it was, for a while, the lines it hung on
@@ -3414,13 +3414,13 @@ struct Renderer : Targets {
     fr.sky = {seen.x, seen.y, seen.z, 0};
     fr.moon = {mo.x, mo.y, mo.z, smooth(-1, -9, e) * smooth(-.01f, .06f, mo.y) * full * (1 - .97f * grey)};
     const float air = 1 / (std::max(mo.y, 0.f) + .07f);
-    night.moonCol = vec3{expf(-.045f * air), expf(-.085f * air), expf(-.17f * air)} * (.50f * smooth(-.012f, .01f, mo.y) * (1 - grey));
+    night.moonCol = vec3{expf(-.045f * air), expf(-.085f * air), expf(-.17f * air)} * (.31f * smooth(-.012f, .01f, mo.y) * (1 - grey));
     night.lumK = std::max(.0008f, .30f * lum(lerp(c[PA_ZEN], c[PA_MID], .4f)));
     fr.envA = {nt, sat(gEnv.wet) * (1 - .45f * std::max(gEnv.snow, gEnv.white)), rain, byHour(HM, 11, hr) * (gLawn ? lerp(.45f, 1, nt) : 1)};  // few turn on a light while the sun is up
     fr.seas = {gEnv.snow, gEnv.season == Env::SUMMER ? 1.f : 0, gEnv.season == Env::SPRING ? 1.f : 0, gEnv.season == Env::WINTER ? 1.f : 0};
     fr.ice = ice;
     const float w = gEnv.day * 24.f + gEnv.hour;
-    fr.year = {gEnv.leafDay(), (float)((gEnv.day * 7919) % 512) / 512, .022f * sinf(w * .37f) + .018f * sinf(w * .11f + 1) - .014f - .085f * smooth(0, -12, e) * (1 - smooth(.10f, .55f, std::max(gEnv.cloud, rain))), 0};  // the heaps of a fair day sink away after sunset, and a clear night is clear
+    fr.year = {gEnv.leafDay(), (float)((gEnv.day * 7919) % 512) / 512, .022f * sinf(w * .37f) + .018f * sinf(w * .11f + 1) - .014f - .12f * smooth(0, -12, e) * (1 - smooth(.10f, .55f, std::max(gEnv.cloud, rain))), 0};  // the heaps of a fair day sink away after sunset, and a clear night is clear
     fr.edge = edge.box;
     fr.edgeK = {edge.k.x, edge.k.y, .34f / ex, edge.k.w};
     if (edge.k.x <= 0) fr.edgeK.z = 0;

@@ -57,7 +57,7 @@ STOPS = {
     "air-fast": (SUMMER, 13, -6430, 0, 4602, 0, FLY % (PLANE, -6100, 4300, 150, 5500, -4500, 150, 110), 45),
 }
 OFF = {"shadows": 1, "people": 2, "cars": 4, "leaves": 8, "depth first": 16, "screen reflections": 32, "contact shade, bloom": 64, "props": 128, "far tiles": 256,
-       "HUD": 512, "glass": 1024, "far shadows": 2048}
+       "HUD": 512, "glass": 1024, "far shadows": 2048, "stars": 4096}
 
 
 def takes(names, w=1920, h=1080, off=0, how="0,1"):
