@@ -111,7 +111,7 @@ Alone, at the real places, each in its season. Walk up, **E** begins, **T** chan
 
 | What | Where | How |
 |---|---|---|
-| Skating | Victoria Park, winter, 9:00 to 23:00 | push, lean, stop across; a lap along the boards is timed |
+| Skating | Victoria Park, winter, 9:00 to 23:00 | push, lean, stop across; a lap along the boards, either way round, is timed |
 | Shinny, three a side to five | King's outdoor rink, winter, from 8:00 | hold and let go to shoot, but keep it down; **E** passes or calls for it |
 | Tobogganing | the hill of the Thames Valley golf course, with snow | push off, lie back, steer early; there is a jump |
 | Basketball, one on one to eleven | over seventy outdoor courts, once the snow is gone | let go at the top of the jump |

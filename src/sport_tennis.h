@@ -395,7 +395,7 @@ struct Tennis : Sport {
     }
     if (server == 0 && st == TOSS) m.p.y = clampf(m.p.y, std::min(place(0).y * 3.6f, place(0).y * .2f), std::max(place(0).y * 3.6f, place(0).y * .2f));
     m.go(want, 18, 0, dt);
-    m.p.x = clampf(m.p.x, -L - 4.6f, -.6f), m.p.y = clampf(m.p.y, -7.5f, 7.5f);
+    m.p.x = clampf(m.p.x, -L - 3.0f, -.6f), m.p.y = clampf(m.p.y, -7.5f, 7.5f);
     spot = {0, -1e3f, 0};
     if (st == PLAY && by == 1 && foe < 2 && over_ < 0) {  // against the easier ones a spot shows where it can be met
       vec3 p = b, v = bv;
@@ -541,16 +541,16 @@ struct Tennis : Sport {
     m.X = mat4();
   }
   vec3 eye, at;
-  static constexpr float room = 4.2f;  // behind the base line, still inside of the fence
+  static constexpr float room = 5.1f;  // behind the base line, still inside of the fence
   bool view(View &v, float, float, int mode, const Snap &s) override {
     const float D = mode == 1 ? 8.0f : mode == 2 ? 4.4f : 6.0f, H = mode == 1 ? 5.4f : mode == 2 ? 3.0f : 4.1f, dt = sports.since(s);
     const vec2 q = Grounds::into(X, s.pos);
-    const float x = std::max(q.x - D, -L - room), up = D - (q.x - x);  // inside of it: from closer, and from higher
-    const vec3 e{x, H + up * .30f, q.y * .78f}, a{q.x + 9.f - up * .8f, .1f, q.y * .35f};
+    const float x = std::max(q.x - D, -L - room), c = sat((D - (q.x - x)) / 3.6f);  // inside of it: closer, lower, over his shoulder
+    const vec3 e{x, lerp(H, 2.5f, c), q.y * .78f + .75f * c}, a{q.x + 9.f, lerp(.1f, .8f, c), q.y * .35f};
     if (sports.viewT < .1f || len(e - eye) > 9) eye = e, at = a;
     eye = damp(eye, e, 5, dt), at = damp(at, a, 5, dt);
     v = View();
-    v.eye = xform(X, eye), v.at = xform(X, at), v.fov = .90f, v.keep = hero.p;
+    v.eye = xform(X, eye), v.at = xform(X, at), v.fov = .92f, v.keep = hero.p;
     return true;
   }
   void show() override {
