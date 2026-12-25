@@ -1847,6 +1847,8 @@ struct Take {
       if (Vehicle *t = Trades::wrecker()) place(*t, {trades.drop_.x, trades.drop_.z}, Trades::docks()[trades.call.dock].yaw * PI / 180), hero.p = t->p;
     } else if (c.what == "tradeset")
       trades.done[(int)n[0] & 3] = (int)n[1];
+    else if (c.what == "bars")
+      bars(n[0], n[1], n[2]);
     else if (c.what == "tradepick" && !gigs.row.empty() && n[0] < gigs.row.size())
       gigs.at = (size_t)n[0];
     else

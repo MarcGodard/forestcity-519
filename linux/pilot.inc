@@ -134,7 +134,7 @@ struct Pilot {
           auto &s = seen[key(p)];
           if (s > 0 && s <= g) continue;
           s = g;
-          node.push_back({p, g, n}), open.push({g + h * 1.5f, (int)node.size() - 1});
+          node.push_back({p, g, n}), open.push({g + h * 2.2f, (int)node.size() - 1});
         }
     }
     looked = node.size();
@@ -341,7 +341,7 @@ vec3 driveTo{0, 0, 0};  // where gigrun goes instead of to the mark of the job
 bool driveToOn = false;
 struct Driver {
   int what = 0;  // 0 on the street, 1 out to it, 2 to the trailer, 3 to the dock, 4 to a line
-  bool road = false;
+  bool road = false, door = false;
   const void *seen = nullptr;
   float next = 0, t0 = 0, press = 0, line = 0;
   size_t leg = 0;  // of a ploughed street
@@ -375,7 +375,11 @@ void driveJob(float top, bool alone, bool *want, int i, float t) {
     Vehicle *b = Trades::of(trades.bed);
     if (trades.as != Trades::TOW || !b) return;
     if (trades.stage == Trades::BED_HOOK) return towHook(), act(K_ACT);
-    if (trades.stage >= Trades::BED_FULL && t > drv.press) player.toFoot(onLand(b->at({b->s().door.x, .3f, b->s().door.z - .5f})), b->yaw() + PI / 2), act(K_ENTER), drv.press = t + 7;  // getting in takes its time
+    if (trades.stage >= Trades::BED_FULL && t > drv.press) {
+      if (drv.door) want[K_ENTER] = true, drv.press = t + 7;  // getting in takes its time
+      else player.toFoot(onLand(b->at({b->s().door.x, .3f, b->s().door.z - .5f})), b->yaw() + PI / 2), drv.press = t + .8f;
+      drv.door = !drv.door;
+    }
     return;
   }
   Vehicle *b = cars.mate(*c);

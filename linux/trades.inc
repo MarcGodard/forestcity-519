@@ -291,3 +291,25 @@ static void repoSet(int t, int w, float seen) {  // seen: 1 everybody looks whil
   if (t >= 0) trades.paperNext.twist = t;
   if (w >= 0) trades.paperNext.where = w;
 }
+//   bars=x,z,r  what stands in the way of a truck on every lane there, where he is near enough for the ground to be loaded
+static void bars(float x, float z, float r_) {
+  for (size_t l = 0; l < gMap.lane.size(); l++) {
+    const Lane &e = gMap.lane[l];
+    for (float s = 0; s < e.len; s += 1.5f) {
+      vec3 d;
+      const vec3 p = gMap.at((int)l, s, &d);
+      if (fabsf(p.x - x) > r_ || fabsf(p.z - z) > r_) continue;
+      const vec3 q{-d.z, 0, d.x};
+      for (float w : {-1.3f, 0.f, 1.3f})
+        for (float h : {.9f, 1.6f, 2.4f, 3.4f}) {
+          const vec3 a = p + q * w + vec3{0, W.ground(p.x, p.z, p.y + .6f).y - p.y + h, 0};
+          const vec3 b = gMap.at((int)l, std::min(e.len, s + 1.5f)) + q * w;
+          vec3 f = b - p - q * w;
+          f.y = W.ground(b.x, b.z, b.y + .6f).y + h - a.y;
+          const float n = len(f);
+          if (n < .3f) continue;
+          if (const float t = W.ray(a, f / n, n); t < n - .02f) fprintf(stderr, "bar lane %zu road %d s %.1f at %.1f %.1f %.1f, aside %.1f, %.1f up, %.2f of %.2f\n", l, e.road, s, a.x, a.y, a.z, w, h, t, n);
+        }
+    }
+  }
+}
