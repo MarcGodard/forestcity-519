@@ -149,6 +149,7 @@ candy, 1156 Dundas, 1914 to 2008), Kellogg's (Dundas, until 2014), mini golf dow
 Masonville mall (1991), Mustang Drive-In (2551 Wilton Grove Road, since 1950). Not found yet:
 Marla Mae, Twistee Treat, Kmart, Laser Quest, the Dreamers ball diamonds. Idea: a night now and
 then when old London is back. Brands get made-up names.
+What stands since 2026-12-25, with sources and guesses: [remembered places](remembered-places.md).
 Rule of the owner, same day: build only what enough is known about; the rest becomes something people
 in the street say (`src/street_talk.inc`). Also named: the Ridout Tavern (King and Ridout, one photo
 caption of 1966), Olive Garden (place unknown), Old Victoria Hospital (South Street, 1899, closed

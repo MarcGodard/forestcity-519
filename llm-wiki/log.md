@@ -4,6 +4,10 @@
 
 - [Realism list](realism-list.md): thirty differences between game and photographs or
   published figures, ranked. No game code changed.
+- [Remembered places](remembered-places.md) added: thirteen places of the owner's list
+  built or traced (`src/kit_remember.inc`, `src/remember.h`), the rest are lines people
+  say. Kipps Lane Fish & Chips, the lit marquee of the Palace and the roof at York and
+  Clarence are in `tools/cities/london-on.json` and show after the next bake.
 
 ## 2026-12-24
 
