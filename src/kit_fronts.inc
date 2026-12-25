@@ -116,12 +116,12 @@
     frontParts(m, k, w, G, total, top, win, fine);
     if (fine) frontGear(m, w, G, total, top, win, (uint32_t)seed, wall.mat == M_BRICK);
     if (corn == "none") {
-      m.st = S(cor, M_PLAIN, .7f);
+      m.st = boardMat(rgb(cor));
       m.bbox({.03f, top, -.33f}, {w - .03f, top + .1f, .1f}, 0);
       if (fine) m.bbox({.03f, top - .09f, 0}, {w - .03f, top, .055f}, 16);  // its edge turned down
       return;
     }
-    m.st = S(cor, M_PLAIN, .7f);
+    m.st = boardMat(rgb(cor));
     if (corn == "mansard") {
       const float h = k.num("tall", 2.3f);
       m.bbox({.03f, top - .3f, 0}, {w - .03f, top, .4f}, 16);
@@ -152,7 +152,7 @@
         m.st = wall;
         m.quad({a.x, top, .02f}, {b.x, top, .02f}, {b.x, b.y, .02f}, {a.x, a.y, .02f});
         m.quad({b.x, top, -.3f}, {a.x, top, -.3f}, {a.x, a.y, -.3f}, {b.x, b.y, -.3f});
-        m.st = S(cor, M_PLAIN, .7f);
+        m.st = boardMat(rgb(cor));
         m.quad({a.x, a.y - .05f, .28f}, {b.x, b.y - .05f, .28f}, {b.x, b.y + .28f, .28f}, {a.x, a.y + .28f, .28f});
         m.quad({a.x, a.y + .28f, .28f}, {b.x, b.y + .28f, .28f}, {b.x, b.y + .28f, -.32f}, {a.x, a.y + .28f, -.32f});
         m.quad({b.x, b.y - .05f, -.32f}, {a.x, a.y - .05f, -.32f}, {a.x, a.y + .28f, -.32f}, {b.x, b.y + .28f, -.32f});
@@ -171,14 +171,14 @@
       m.st = wall;
       m.quad({c - r, top, .02f}, {c + r, top, .02f}, {c, top + h, .02f}, {c, top + h, .02f});
       m.quad({c + r, top, -.3f}, {c - r, top, -.3f}, {c, top + h, -.3f}, {c, top + h, -.3f});
-      m.st = S(cor, M_PLAIN, .7f);
+      m.st = boardMat(rgb(cor));
       for (float s : {-1.f, 1.f}) {
         const vec3 A{c + s * (r + .15f), top, 0}, B{c, top + h, 0}, U{0, .28f, 0}, f{0, 0, .28f}, b{0, 0, -.32f};
         const auto q = [&](vec3 a, vec3 b_, vec3 c_, vec3 d) { s < 0 ? m.quad(a, b_, c_, d) : m.quad(b_, a, d, c_); };
         q(A + f, B + f, B + f + U, A + f + U), q(A + f + U, B + f + U, B + b + U, A + b + U), q(B + b, A + b, A + b + U, B + b + U), q(B + f, A + f, A + b, B + b);
       }
     }
-    m.st = S(cor, M_PLAIN, .7f);
+    m.st = boardMat(rgb(cor));
     if (!fine) return m.bbox({.03f, top - .32f, 0}, {w - .03f, top + .06f, d}, 0);
     m.bbox({.03f, top - .32f, 0}, {w - .03f, top - .2f, d * .62f}, 0), m.bbox({.03f, top - .2f, 0}, {w - .03f, top - .04f, d * .88f}, 0), m.bbox({.03f, top - .04f, 0}, {w - .03f, top + .03f, d}, 0);  // its mouldings
     m.st = S(rgb(cor) * .8f, M_METAL, .6f);
@@ -188,7 +188,7 @@
     const int n = std::max(3, (int)roundf(w / q.r(.5f, 1.5f)));
     const float bw = q.r(.05f, .1f), bh = q.r(.34f, .6f), bd = d * q.r(.55f, .8f);
     const bool two = q.chance(.3f), scroll = q.chance(.7f);
-    m.st = S(cor, M_PLAIN, .7f);
+    m.st = boardMat(rgb(cor));
     for (int i = 0; i < n; i++)
       for (int j = 0; j <= two; j++) {
         const float x = .16f + (w - .32f) * i / (n - 1) + (two ? j ? .15f : -.02f : 0) * (i + 1 < n ? 1 : -1);

@@ -349,7 +349,7 @@ vec3 envAt(vec3 d,float rough,float y){
     c=mix(vec3(.052,.060,.038)*uPal[16].w*LEFT(d),c,smoothstep(.02-rough*.2,.07+rough*.4,abs(d.y)+.02*sin(az*1.5*PI))); }
   float w=mix(.004,.25,rough), b=(1.-smoothstep(top-w,top+w,d.y))*(PACK?smoothstep(.02,.05,top):1.);
   vec2 g=vec2(fract(az)*5.,d.y*34.); vec2 f=abs(fract(g)-.5);
-  float win=smoothstep(.36+rough*.5,.30-rough*.8,max(f.x,f.y))*(1.-smoothstep(.05,.4,rough)), lit=step(1.-uHomes*.45,h21(floor(g)+id));
+  float win=smoothstep(.36+rough*.5,.30-rough*.8,max(f.x,f.y))*(1.-smoothstep(.05,.4,rough))*(PACK?mix(.25,.7,uNight):1.), lit=step(1.-uHomes*.45,h21(floor(g)+id));
   vec3 bc=mix(vec3(.15,.11,.09),vec3(.22,.19,.17),h11(id))*uPal[16].w; bc=mix(bc,vec3(.07,.09,.13)*uPal[16].w,win*.7);
   bc*=.65+.75*max(dot(normalize(d.xz+1e-4),-normalize(uSky.xz+1e-5)),0.); bc+=vec3(.55,.36,.20)*uGain*mix(uHomes*.10,win*lit*.5,1.-smoothstep(.05,.4,rough));
   c=mix(c,bc,b);
@@ -962,7 +962,8 @@ void main(){
     rough=.92; if(hi) N=bump(N,(v*.32+grit*.35)*(1.-m)-m*mix(1.,.35,max(fix_,paint*.7)),.0042*(1.-far)*(1.-smoothstep(.10,.28,fb.y))*(1.-smoothstep(.03,.12,fw)));
   } else if(pane<.996&&stone){                     // cut stone; param = block size
     alb=desat(alb,1.-.35*smoothstep(.45,.8,(alb.r-alb.b)/max(alb.r,.01)));      // no stone is as red as a brick
-    if(!fac&&par>.02&&par<.09){ float g=texture(uNoise,uv*1.7).b,l=ns(uv*.13),q=ns(uv*.41+.3),ck=smoothstep(.012,.0,abs(ns(uv*.035+.6)-.5))*smoothstep(.5,.62,ns(uv*.05+.1))*close; alb*=(.80+.26*l+.10*g*close)*mix(1.,.86,smoothstep(.55,.75,q))*mix(1.,.80,smoothstep(.5,.8,ns(uv*vec2(.5,.05)+.2)))*(1.-.45*ck); alb*=1.-.30*smoothstep(.8,.0,uv.y+(q-.5)*.9)*step(-.3,uv.y); rough=.88; if(hi) N=bump(N,g*.35*close-ck,.003); }      // render, painted: no joints, hair cracks
+    if(!fac&&par>.02&&par<.045){ float l=ns(uv*.17+.4),q=ns(uv*vec2(.7,.07)+.2); alb*=(.86+.24*l)*mix(1.,.88,smoothstep(.45,.75,q))*(1.-.28*smoothstep(.45,.0,uv.y+(l-.5)*.5)*step(-.3,uv.y)); rough=.62; }      // boards and sheet, painted: dust and runs of rain
+    else if(!fac&&par>.02&&par<.09){ float g=texture(uNoise,uv*1.7).b,l=ns(uv*.13),q=ns(uv*.41+.3),ck=smoothstep(.012,.0,abs(ns(uv*.035+.6)-.5))*smoothstep(.5,.62,ns(uv*.05+.1))*close; alb*=(.80+.26*l+.10*g*close)*mix(1.,.86,smoothstep(.55,.75,q))*mix(1.,.80,smoothstep(.5,.8,ns(uv*vec2(.5,.05)+.2)))*(1.-.45*ck); alb*=1.-.30*smoothstep(.8,.0,uv.y+(q-.5)*.9)*step(-.3,uv.y); rough=.88; if(hi) N=bump(N,g*.35*close-ck,.003); }      // render, painted: no joints, hair cracks
     else {
     vec2 bs=fac?vec2(1.6,.85):mix(vec2(.9,.45),vec2(2.4,1.0),par); vec2 b=uv/bs; b.x+=.5*mod(floor(b.y),2.); float fs=smoothstep(.4,1.2,fw/bs.y),j=max(pline(b.x,.007/bs.x,f2.x/bs.x),pline(b.y,.007/bs.y,f2.y/bs.y)); float g=texture(uNoise,uv*1.1).b,l=ns(uv*.13); alb*=(.74+.20*mix(h21(floor(b)),.5,fs))*(.72+.35*l+.18*g); alb*=1.-.45*j; alb*=mix(1.,.83,smoothstep(.5,.8,ns(uv*vec2(.5,.05)+.2))); rough=.85; if(hi) N=bump(N,g*.3*close-j,.003); }
   } else if(id==4){                                // apartment glass with a room behind it, set in a modelled frame
@@ -1199,7 +1200,7 @@ void main(){
       vec3 mark=mix(vec3(.115,.11,.105),vec3(.05,.047,.044),smoothstep(.03,.30,lum(alb))); alb=mix(alb*mix(1.,.80,smoothstep(.05,.7,dm)),mark,rub*.62); alb=mix(alb,vec3(.20,.195,.19),crack*.75); metal=max(metal,crack*.55); clear*=1.-.80*max(rub,crack); rough=mix(rough,mix(.66,.42,crack),max(rub,crack)); }
   } else if(id==18){ wrap=.25; rough=.6; alb=desat(alb,.95)*.80;            // skin of what is no person: hands of a statue, a waiter behind glass
   } else if(id==20){ float g=texture(uNoise,uv*.9).b,l=ns(uv*.07); if(par>.25) alb*=(.93+.14*l)*(.86+.28*g)*(1.-.28*pline(uv.y/.14,.10,f2.y/.14)*(1.-smoothstep(.04,.12,f2.y))); else alb*=(.6+.6*l)*(.8+.4*g); rough=.95;      // par: shingles in courses, else tar
-  } else if(id==21&&par>.75){ float f=fract(uv.y/.13),k=smoothstep(.065,.018,f2.y); alb*=mix(.94,1.-.32*smoothstep(.84,1.,f),k)*(.94+.10*ns(uv*.31)); if(hi) N=bump(N,(1.-f)*k,.003*(1.-smoothstep(.02,.08,fw))); rough=.8;      // boards of siding, each in the shade of the one above
+  } else if(id==21&&par>.75){ float f=fract(uv.y/.13),k=smoothstep(.022,.007,f2.y); alb*=(1.-.34*pline(uv.y/.13+.07,.075,f2.y/.13))*(1.-.10*(f-.5)*smoothstep(.10,.03,f2.y))*(.94+.10*ns(uv*.31)); if(hi) N=bump(N,(1.-f)*k,.003*(1.-smoothstep(.02,.08,fw))); rough=.8;      // boards of siding, each in the shade of the one above
   } else if(id==21){ float f=fract(uv.y/.09),k=smoothstep(.045,.012,f2.y); f=sqrt(max(4.*f*(1.-f),0.)); alb*=mix(.92,.52+.48*f,k); if(hi) N=bump(N,f*k,.004*(1.-smoothstep(.02,.08,fw))); metal=.35; rough=.5;
   } else if(id==23){ rough=.9; alb*=.8+.4*texture(uNoise,uv*2.).b;
   } else if(id==24){ float g=texture(uNoise,uv*9.).b; alb*=.6+.9*g; rough=.95; }
