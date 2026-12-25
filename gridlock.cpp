@@ -82,6 +82,7 @@
 #include <memory>
 #include <mutex>
 #include <map>
+#include <queue>
 #include <random>
 #include <set>
 #include <string>
@@ -110,6 +111,7 @@
 #include "src/json.h"
 #include "src/map.h"
 #include "src/ads.h"
+#include "src/custom.h"
 #include "src/crossings.h"
 #include "src/wreck.h"
 #include "src/world_kit.h"
@@ -121,10 +123,13 @@
 #include "src/aircraft.h"
 #include "src/windshield.h"
 #include "src/vehicles.h"
+#include "src/custom_parts.h"
 #include "src/holes.h"
 #include "src/live_radio.h"
+#include "src/noise.h"
 #include "src/audio.h"
 #include "src/sim.h"
+#include "src/cleared.h"
 #include "src/snow.h"
 #include "src/cycling.h"
 #include "src/crash.h"
@@ -165,6 +170,7 @@
 #include "src/remember.h"
 #include "src/cards.h"
 #include "src/gigs.h"
+#include "src/trades.h"
 #include "src/riding.h"
 #include "src/rails.h"
 #include "src/fair.h"
@@ -186,6 +192,7 @@
 #include "src/clips.h"
 #include "src/clip_page.h"
 #include "src/person_page.h"
+#include "src/custom_shop.h"
 #include "src/things_page.h"
 #include "src/wheel_page.h"
 #include "src/games_page.h"
@@ -193,6 +200,7 @@
 #include "src/friends.h"
 #include "src/update.h"
 #include "src/report.h"
+#include "src/beam.h"
 #include "src/front.h"
 #include "src/game.h"
 #include "src/film.h"

@@ -785,7 +785,7 @@ struct Player {
       Ground g = W.ground(hero.p.x, hero.p.z, hero.p.y + .1f);
       float wet = waterY(hero.p.x, hero.p.z) > hero.p.y ? 1.f : 0;
       const bool white = Snow::lies() && Snow::foot(hero.p, hero.yaw, (int)floorf(a) & 1, 1);
-      snd.step(white ? (int)SF_GRASS : g.surf, !white && (wet > 0 || gEnv.wet > .6f), v);
+      snd.step(white ? (int)SF_SNOW : g.surf, !white && (wet > 0 || gEnv.wet > .6f), v);
       if (wet > 0) fx.splash({hero.p.x, waterY(hero.p.x, hero.p.z), hero.p.z}, .4f);
     }
   }  // a footfall every half cycle
@@ -1236,7 +1236,7 @@ struct Player {
     int best = -1;
     float bd = 1e9f;
     for (auto &c : cars.v) {
-      if (c.guest || c.kept || c.kind == VK_TRAILER || !carNear(c, hero.p, 4)) continue;
+      if (c.guest || c.kept || c.kind == VK_TRAILER || cars.riding(c) || !carNear(c, hero.p, 4)) continue;
       if ((c.up().y < .35f && !twoWheels(c)) || c.wrecked || len(c.v) > 7.5f || (c.driver > 0 && c.kind == VK_BUS && len(c.v) > 5.5f)) continue;
       vec3 l = c.local(hero.p + vec3{0, .5f, 0}), h = c.s().half;
       float d = len(vec3{std::max(0.f, fabsf(l.x) - h.x), std::max(0.f, fabsf(l.y - c.s().cy) - h.y), std::max(0.f, fabsf(l.z) - h.z)});
