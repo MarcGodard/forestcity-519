@@ -1,0 +1,42 @@
+---
+type: Reference
+title: Remembered Places of London
+description: What stands in the game for places Londoners remember, with the source of each, what is certain and what is a guess, and which ones became lines people say.
+tags: [london, memories, places, accuracy]
+status: draft
+generated:
+  by: anthropic/claude-opus-5-6
+  at: "2026-12-25T02:00:00-05:00"
+sources:
+  - id: lpl
+    resource: https://www.lpl.ca/books-digital/explore/london-room/local-historic-sites
+    title: London Public Library, local historic sites
+  - id: aerial
+    resource: https://maps.london.ca/server/rest/services/Aerial2026/MapServer
+    title: City of London, aerial photographs of 2026, for looking only
+  - id: waymarking
+    resource: https://www.waymarking.com/waymarks/WMZDH2_Mustang_Drive_In_London_ON
+    title: Waymarking, the sign of the Mustang Drive-In
+---
+
+# Remembered Places of London
+
+Built in `src/kit_remember.inc`, talked about through `src/remember.h` and
+`Crowd::speak`. Nothing here is marked on the map. Rules of the owner: only what
+enough is known about, else a line somebody says; chains under another name; no
+logos, no children, no private person's name, shelters never marked; a gone place
+never stands where people know something else today.
+
+Read in full: Wikipedia, Cinema Treasures, the library, Waymarking, Talking Walls. The
+others (CTV, CBC, Global, Eatdrink, London Room, the two photo blogs) are known only
+from what a search engine told of them, 2026-12-25.
+
+| Place | In the game | Certain, and from where | Guess, for the owner to check |
+|---|---|---|---|
+| Labatt Park | Infield, mound, bases, lines, red warning track, scoreboard, four light towers | Opened May 3, 1877; 330 feet down the lines, 402 to centre; scoreboard of 1989 is 40 by 19 feet ([Wikipedia](https://en.wikipedia.org/wiki/Labatt_Park)). Home plate, skin, track and towers read off the city's aerial photograph of 2026 | What the scoreboard says and its colours; height of the towers |
+
+Lines only, too little known or something else stands there today: Jim Bob Ray's
+(585 Richmond, since 2015 the brew pub next to Joe Kool's), Kellogg's, Mother's, the
+arcade at 184 Dundas, the NAC, the Monopoly, Wally World (no source for its place;
+two of its slides went to East Park, says CTV News), the Ridout, Old Victoria
+Hospital, Captain John's, Suzy Wong's.

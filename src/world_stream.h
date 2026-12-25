@@ -825,6 +825,7 @@ struct World {
     if (gTown.on) R.bal = {.965f, 1, 1.065f};
     LawSigns::paint();
     Kit::townSigns();
+    Kit::paintPast();
     ads.paint();
     if (gTown.on) Kit::paintSigns();
     paintBikes();

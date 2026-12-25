@@ -295,6 +295,7 @@ struct Game {
     old86.step();
     casino.step(DT);
     carvings.step(DT);
+    remember.step();
     estate.step(DT);  // before the bed upstairs, which is at the same door
     missions.step(DT);
     net.step(DT);

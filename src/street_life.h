@@ -2151,8 +2151,9 @@ struct Life {
     if (near >= (loud ? 6 : 4)) return;
     const char *w = nullptr;
     const bool cold = gEnv.season == Env::WINTER || gEnv.air() < 4, fair = !cold && gEnv.air() > 19 && gEnv.rain < .1f && gEnv.night() < .5f;
+    const Kit::Past *past = &l == &L_CHAT || &l == &L_WALK || &l == &L_NIGHT || &l == &L_PARK ? Kit::pastNear({n.p.x, n.p.z}, 90) : nullptr;  // what stood here, for those who knew it
     for (int k = 0; k < 12; k++) {
-      const char *q = gTown.on && l.here ? l.here[r.i(l.nHere)] : here(l.v[r.i(l.n)]);
+      const char *q = past && k < 3 && r.chance(.4f) ? past->say[r.i((int)past->say.size())] : gTown.on && l.here ? l.here[r.i(l.nHere)] : here(l.v[r.i(l.n)]);
       if ((*q == '*' && !cold) || (*q == '+' && !fair)) continue;
       q += *q == '*' || *q == '+';
       bool old = false;

@@ -154,6 +154,7 @@
 #include "src/work.h"
 #include "src/casino.h"
 #include "src/carvings.h"
+#include "src/remember.h"
 #include "src/gigs.h"
 #include "src/saves.h"
 #include "src/wire.h"
