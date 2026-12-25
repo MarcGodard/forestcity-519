@@ -315,7 +315,7 @@ inline void Traffic::survey() {
                 eval(k, s, p, d);
                 eval(i, l.len, q, e);
                 const float x = dot(p - q, e), z = fabsf(dot(p - q, vec3{-e.z, 0, e.x}));
-                if (x < -1 && x > -9 && z < (gTown.on ? 2.3f : 1.9f)) geo[i].early = std::max(geo[i].early, 1.2f - x);
+                if (const bool wide = gTown.on && !inBox(l); x < (wide ? 1.2f : -1.f) && x > -9 && z < (wide ? 2.45f : gTown.on ? 2.3f : 1.9f)) geo[i].early = std::max(geo[i].early, 1.2f - x);
               }
     }
 }
@@ -968,6 +968,11 @@ inline void Traffic::refill(vec3 c) {
   // jam: share of drivers who have been standing for long without a red light. The more it is, the fewer come and the sooner those out of sight leave, so that
   // a full junction clears again. Every lane has its own share, but lanes that a green light has just emptied would draw in more and more cars, so there is a
   // limit for all of them together too. A chase empties the streets: people hear it coming
+  if (gTown.on && tick % 60 == 0) {  // over all of them, or it would take minutes to notice that the queue is gone
+    int on = 0, held = 0;
+    for (auto &o : ag) on += o.on && o.st == T_DRIVE, held += o.on && o.st == T_DRIVE && o.wait > 12;
+    jam += ((float)held / std::max(on, 20) - jam) * .1f;
+  }
   if (tick % 60 == 0) leaving = (int)std::count_if(ag.begin(), ag.end(), [](const Agent &o) { return o.on && o.halt == H_LEAVE; });
   coverage(c);
   if (act.empty()) return;
@@ -1008,7 +1013,7 @@ inline void Traffic::refill(vec3 c) {
   if (const float left = geo[a.plan[0]].out - a.s; left < (leaving > 3 ? 1200 : 480) && (leaving > 3 || a.halt == H_LEAVE || r.f() > smooth(60, 480, left)) && !seen(a.p, SIGHT)) return drop(a);
   if (rounds.keeps(a) && d < GONE) return;  // it and its crew go together, and out of sight for good
   const float w = a.wait * soon;
-  jam += ((a.wait > 12) - jam) * .0015f;
+  if (!gTown.on) jam += ((a.wait > 12) - jam) * .0015f;
   if (d > GONE || (d > (hero.heat > 1 ? 60 : 110) && ord.size() > all * 1.06f && !seen(a.p)) || (d > 120 && w > 10 && !seen(a.p)) ||
       (d > 60 && a.slow > 48 && !seen(a.p)) || (d > 90 && w > 22 && !seen(a.p)) || (d > 45 && w > 45 && !seen(a.p)) ||
       (d > 170 && gMap.lane[a.plan[0]].link == false && hi[a.plan[0]] - lo[a.plan[0]] > 3 + 26 * gMap.lane[a.plan[0]].len * .01f && !seen(a.p)))
@@ -1976,8 +1981,9 @@ inline void Traffic::think(int i) {
     if (const float d = q.s - a.s - nose; q.lane == a.plan[0] && q.who != i && v >= 6 && geo[ag[q.who].plan[0]].into == q.lane) {
       if (d > v * v / 3.4f && d < v * v / 3.4f + 14) want = std::min(want, -1.3f);  // that one's lane ends: a lighter foot, and he fits in
     } else if (q.lane == a.plan[0] && q.who != i && v < 6) {
-      if (d > -.3f && d < 16 && a.squeeze <= 0) {
-        const float w = follow(d + 1.2f, 0, v, A, .8f, 1.4f);
+      // change() asks for two metres behind him: who stands closer than that lets nobody in, so he goes on and the next one does
+      if (d > (gTown.on ? 2.2f : -.3f) && d < 16 && a.squeeze <= 0 && (!gTown.on || v * v < 5 * (d - 2))) {
+        const float w = follow(gTown.on ? d - 1 : d + 1.2f, 0, v, A, .8f, 1.4f);
         if (w < want) want = w, lets = q.who;
       }
     }  // somebody is stuck and wants in: let him
