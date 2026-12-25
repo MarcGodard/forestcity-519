@@ -534,6 +534,12 @@ vec4 out_(vec3 c,float a){ int e=(vId>>27)&3; return vec4(0.,0.,0.,uEdgeK.x>0.&&
 #endif
 vec4 out_(vec3 c,float a){ c=c.r+c.g+c.b<1e20?min(c,vec3(48.)):vec3(0.); if(uEdgeK.x>0.){ int e=(vId>>27)&3; float g=e>0?gone(vP.xz,max(abs(dFdx(vE.xz)),abs(dFdy(vE.xz)))):0.; if(g>0.){ c=mix(c,wire(vP,vE,e,vUV),g); return vec4(mix(fogged(c,vP),c,g*uEdgeK.y*.8),a*(1.-g)); } } return vec4(fogged(c,vP),a); }      // what leaves the shader: neither a glint near infinity nor a sliver of a triangle with no direction may get into the smaller copies of the picture. The test comes first: min() turns no number into 48 on some drivers, and those pixels shone white
 float ns(vec2 p){return texture(uNoise,p).r;}
+// Broad patches on the ground of a pack: one sample, where ns() takes up to eight at a flat angle that nobody can tell from it. l: log2 of the pixel in texels, less one
+#ifdef TOWN
+float nw(vec2 p,float l){return textureLod(uNoise,p,max(l,0.)).r;}
+#else
+float nw(vec2 p,float l){return ns(p);}
+#endif
 #ifdef TOWN
 vec3 cityCol(vec4 t,vec2 p,vec2 dx,vec2 dy){ vec3 a=t.rgb; float green=1.-a.r/max(a.g,1e-3),bg=a.b/max(a.g,1e-3),grain=.66+.68*textureGrad(uNoise,p*.043,dx*.043,dy*.043).b,bare=1.-smoothstep(122.,150.,uYear.x)*(1.-smoothstep(285.,312.,uYear.x));
   a=mix(a,lum(a)*mix(vec3(1.28,1.,.66),vec3(1.02,1.,.98),uSeas.x),bare*smoothstep(.02,.25,green)*mix(.8,1.,uSeas.x))*grain; if(uSeas.x<=0.) return a;      // grain: roofs, crowns and their shadows are finer than the picture
@@ -1049,16 +1055,21 @@ void main(){
     vec2 p=vP.xz; float n=texture(uNoise,p*2.3).b,m=texture(uNoise,p.yx*.71+.3).b,l=ns(p*.19),q=ns(p*.83+.2),nr=1.-smoothstep(.008,.035,fg); vec2 u=(n>.52?mat2(.8,.6,-.6,.8):mat2(.3,-.954,.954,.3))*p*vec2(13.,31.); u.x+=h11(floor(u.y))*7.; float c=par>.75?mix(.5,h21(floor(u)),nr):.5;
     alb=desat(alb,.48)*(.60+.55*c)*(.74+.42*n)*(.66+.34*l+.30*q); if(par>.75) alb=mix(alb,vec3(.16,.13,.10),smoothstep(.62,.85,c)*.25*nr); rough=.95; wrap=.2; if(hi) N=bump(N,c*.6*nr+n*.5+m*.3,par>.75?.010:.005); alb*=mix(1.,.62,uWet);
   } else if(id==25){                               // grass: clumps, blades close by, worn paths and fallen leaves
-    vec2 p=vP.xz; float l=ns(p*.021),q=ns(p*.13+.3),g=texture(uNoise,p*1.9).b,b=ns(p*vec2(2.7,2.1)); float bl=1.-smoothstep(.006,.03,fg); alb=desat(alb,.50)*vec3(1.04,1.,.90)*(.50+.36*l+.26*q)*(.72+.56*g)*mix(vec3(.94,1.,.88),vec3(1.20,1.02,.78),smoothstep(.30,.72,ns(p*.037+.6))); alb*=mix(1.,.62+.75*b,bl); float dry=smoothstep(.62,.80,ns(p*.05+.13)+.18*(q-.5)); alb=mix(alb,vec3(.170,.135,.085)*(.7+.6*q),dry*.60);
-    vec2 lp=p*3.1,li=floor(lp),lo=h22(li+5.),lv=(fract(lp)-.25-.5*lo)*mat2(cos(lo.x*6.),sin(lo.x*6.),-sin(lo.x*6.),cos(lo.x*6.)); float lf=step(.72,h21(li+1.)+.30*(ns(p*.06)-.5))*smoothstep(.17+fg*3.,.14,length(lv*vec2(1.,1.8)))*(1.-smoothstep(.05,.2,fg)); if(uSeas.y+uSeas.z>.5){ float gl=lum(alb),field=smoothstep(1.0,1.25,vC.r/max(vC.g,1e-3)); alb=mix(alb,LAWN*gl,.80-.45*field); lf*=.04; }
+    vec2 p=vP.xz; float bl=1.-smoothstep(.006,.03,fg),lb=log2(fg)+8.,thin_=0.;
+#ifdef TOWN
+    thin_=abs(px_.x*py_.y-px_.y*py_.x)/max(max(length(px_),length(py_)),1e-6);      // the pixel's narrow side. The fine grain has no broad part, see makeNoise: under a pixel of some 30 texels it is .5
+#endif
+    float l=nw(p*.021,lb-5.57),q=nw(p*.13+.3,lb-2.94),g=thin_<.03?texture(uNoise,p*1.9).b:.5,b=bl>0.?ns(p*vec2(2.7,2.1)):.5; alb=desat(alb,.50)*vec3(1.04,1.,.90)*(.50+.36*l+.26*q)*(.72+.56*g)*mix(vec3(.94,1.,.88),vec3(1.20,1.02,.78),smoothstep(.30,.72,nw(p*.037+.6,lb-4.76))); alb*=mix(1.,.62+.75*b,bl); float dry=smoothstep(.62,.80,nw(p*.05+.13,lb-4.32)+.18*(q-.5)); alb=mix(alb,vec3(.170,.135,.085)*(.7+.6*q),dry*.60);
+    vec2 li=vec2(0.); float lf=0.; if(fg<.2){ vec2 lp=p*3.1; li=floor(lp); vec2 lo=h22(li+5.),lv=(fract(lp)-.25-.5*lo)*mat2(cos(lo.x*6.),sin(lo.x*6.),-sin(lo.x*6.),cos(lo.x*6.)); lf=step(.72,h21(li+1.)+.30*(nw(p*.06,lb-4.06)-.5))*smoothstep(.17+fg*3.,.14,length(lv*vec2(1.,1.8)))*(1.-smoothstep(.05,.2,fg)); }
+    if(uSeas.y+uSeas.z>.5){ float gl=lum(alb),field=smoothstep(1.0,1.25,vC.r/max(vC.g,1e-3)); alb=mix(alb,LAWN*gl,.80-.45*field); lf*=.04; }
 #ifdef TOWN
     else lf*=uYear.x>200.?smoothstep(278.,308.,uYear.x):.35;
 #endif
       // a field keeps some of its straw
 #ifdef TOWN
-    { float green=uSeas.y+uSeas.z,cl=texture(uNoise,p*.55+.2).b; alb*=green>.5?mix(1.,.62,smoothstep(1.0,1.25,vC.r/max(vC.g,1e-3))):.66; alb*=(.58+.52*cl+.32*texture(uNoise,p*.23+.6).r)*mix(1.,.50+g,bl);      // clover, tufts, a mower's uneven work
-      float bare=smoothstep(.60,.74,ns(p*.083+.37)*.7+q*.3)*.45; if(par>.2) bare=max(bare,.62*smoothstep(.9,.05,uv.y+(texture(uNoise,p*.35).r-.5)*1.3)); alb=mix(alb,vec3(.088,.074,.034)*(.6+.8*g),bare*(green>.5?.75*uSeas.y+.25:.3)); }      // straw in July, first of all along the hot kerb
-    alb*=1.+(texture(uNoise,p*.31).b-.5)*.90*(1.-smoothstep(.012,.05,fg))+(texture(uNoise,p*.083+.4).b-.5)*.55*(1.-smoothstep(.05,.2,fg));      // tufts, down to where a pixel swallows them
+    { float green=uSeas.y+uSeas.z,cl=thin_<.1?texture(uNoise,p*.55+.2).b:.5; alb*=green>.5?mix(1.,.62,smoothstep(1.0,1.25,vC.r/max(vC.g,1e-3))):.66; alb*=(.58+.52*cl+.32*texture(uNoise,p*.23+.6).r)*mix(1.,.50+g,bl);      // clover, tufts, a mower's uneven work
+      float bare=smoothstep(.60,.74,nw(p*.083+.37,lb-3.59)*.7+q*.3)*.45; if(par>.2) bare=max(bare,.62*smoothstep(.9,.05,uv.y+(texture(uNoise,p*.35).r-.5)*1.3)); alb=mix(alb,vec3(.088,.074,.034)*(.6+.8*g),bare*(green>.5?.75*uSeas.y+.25:.3)); }      // straw in July, first of all along the hot kerb
+    if(fg<.2) alb*=1.+(fg<.05?(texture(uNoise,p*.31).b-.5)*.90*(1.-smoothstep(.012,.05,fg)):0.)+(texture(uNoise,p*.083+.4).b-.5)*.55*(1.-smoothstep(.05,.2,fg));      // tufts, down to where a pixel swallows them
     float farm=smoothstep(1.08,1.18,vC.r/max(vC.g,1e-3)); if(farm>0.){      // farmland by the day of the year: bare earth in rows, corn or beans from the middle of June, stubble once it is in
       float d=uYear.x,row=mix(.5+.5*sin((p.x*.31+p.y*.95)*8.27+(q-.5)*1.5),.5,smoothstep(.06,.25,fg)),crop=smoothstep(158.,196.,d)*(1.-smoothstep(262.,290.,d)),cut_=smoothstep(262.,290.,d);
       vec3 soil=vec3(.098,.074,.050)*(.62+.55*row),s=mix(mix(soil,vec3(.048,.078,.020)*(.55+.75*row),crop*(.55+.45*row)),mix(soil,vec3(.200,.155,.085),.35+.45*row),cut_);
