@@ -97,6 +97,7 @@ struct Game {
   int variant = 0;
   Moment clip;
   float hour0 = 0, rain0 = 0, wet0 = 0, fog0 = 0;
+  double signals0 = 0;
   bool again = false;  // the weather to come back to; again: the same moment is shown once more
   const vec3 *begin = nullptr;  // for a film: the streets to load first. Not gTown.spawn, the spray shops and ramps stand around that
   // show is called between the stages with the share of the work that is done, so that the window can say something meanwhile.
@@ -134,6 +135,7 @@ struct Game {
     traffic.init();
     showToys();
     work.init();
+    sportsBegin(), sportsMap();
     bank.init();
     police.init();
     missions.init();
@@ -324,6 +326,7 @@ struct Game {
     beacons.list.clear();
     busPage.tick(DT);
     riding.step(DT);  // on a bus the keys are for that, unless the phone is out
+    sports.step(DT);  // his game has the keys as long as it lasts
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
     stories.step(DT);   // beside somebody of a story as well
     work.step();        // in its ring E is for the shift, also with a shop door in reach
@@ -398,6 +401,7 @@ struct Game {
       rain0 = gEnv.rain;
       wet0 = gEnv.wet;
       fog0 = gEnv.fog;
+      signals0 = gSignals;
     }
     mode = REPLAY;
     snd.play(SX_TAPE, .8f);
@@ -411,6 +415,7 @@ struct Game {
     gEnv.rain = rain0;
     gEnv.wet = wet0;
     gEnv.fog = fog0;
+    gSignals = signals0;
     for (auto &q : R.rip) q.w = 0;
     fx.step(cur, 1e-4f);
     snd.play(SX_TAPE, .5f, 0, 1.2f);
@@ -425,6 +430,7 @@ struct Game {
     if (hero.mode == PM_ENTER) player.stopEnter();
     if (hero.veh >= 0) cars.v[hero.veh].driver = DR_NONE;
     speedway.clear();
+    sports.quit();
     riding.end(), riding.paid = -1e18, busPage.stopIt();
     player.toFoot(hero.p, hero.yaw);
     for (auto &q : missions.car)
@@ -531,6 +537,7 @@ struct Game {
     if (!saves.flush()) return false;
     stand = Stand();
     if (!saves.on) return true;  // from the title
+    sports.quit();
     riding.drop();  // he comes back to the pavement, not to where the bus was
     stand.on = true, stand.ours = saves.ours;
     stand.bought.insert(missions.bought_.begin(), missions.bought_.end());
@@ -839,6 +846,7 @@ struct Game {
         gEnv.rain = x.rain;
         gEnv.wet = x.wet;
         gEnv.fog = x.fog;
+        gSignals = x.signals;
         W.stream(shown.pos, {0, 0, 0});
         fx.step(shown, sdt);
         v = replay.view();
@@ -986,6 +994,7 @@ struct Game {
     stories.draw(b, s, v);
     riding.draw(b, s, v);
     speedway.draw(b, v);
+    sportsDraw(b, s, v);
     garages.draw(v);
     deeds.draw(b, s, v);
     laps.to("draw: moving mesh to the card (dyn.upload)");
