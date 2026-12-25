@@ -1186,7 +1186,7 @@ struct Player {
       gEvents.push(EV_PED_HIT, at, 6, npc, by);
       noiseAt(SX_PUNCH, at, .5f, .8f);
     } else if (car >= 0) {
-      cars.hurt(car, at, d, dmg * .09f, by);
+      cars.hurt(car, at, d, dmg * .09f, by, true);
       if (by == 0) softSpot(car, at, d);
       holes.body(cars.v[car], o, d, t);
       fx.sparks(at, d * -3, 7);

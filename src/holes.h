@@ -151,7 +151,7 @@ struct Holes {
           const vec3 g = cross(k, e1);
           const float v = dot(d, g) / det, t = dot(e2, g) / det;
           if (v < 0 || u + v > 1 || t < a || t >= w.t) continue;
-          if (A.m[0] != M_PANE && dot(normal(A), d) > 0) continue;
+          if (A.m[0] == M_LEAF || (A.m[0] != M_PANE && dot(normal(A), d) > 0)) continue;
           w.t = t, w.b1 = u, w.b2 = v, w.piece = &q, w.i = i;
           w.n = norm(cross(e1, e2));
           if (dot(w.n, d) > 0) w.n = w.n * -1.f;
@@ -164,12 +164,13 @@ struct Holes {
   // ---- what a surface does when it is struck: a look, or -1 for nothing that stays ----
   static int lookOf(const Touch &w, int surf) {
     const GVtx &g = w.at(0);
+    const bool red = g.c[0] > g.c[2] * 1.4f;  // grey and yellow brick is no red one inside
     switch (g.m[0]) {
       case M_BRICK:
-        return BRICK;
+        return red ? BRICK : STONE;
       case M_FACADE:
         switch ((int)(g.m[3] / 255.f * 8 + .5f)) {
-          case 0: case 2: case 6: case 7: return BRICK;
+          case 0: case 2: case 6: case 7: return red ? BRICK : STONE;
           default: return STONE;
         }
       case M_STONE: case M_ASPHALT: case M_SIDEWALK: case M_PAVER: case M_ROCK:
@@ -208,7 +209,9 @@ struct Holes {
       for (int i = 0; i < 8 && ok; i++) {
         const float w = TAU * i / 8;
         const Touch q = cast(s, p + (a * cosf(w) + b * sinf(w)) * (reach * k) + n * .06f, n * -1.f, 0, .12f, out);
-        ok = q.piece && fabsf(q.t - .06f) < slack && (lookOf(q, surf) == GLASS) == (look == GLASS) && lookOf(q, surf) >= 0;
+        if (!(ok = q.piece && fabsf(q.t - .06f) < slack)) break;
+        const int l = lookOf(q, surf);
+        ok = (l == GLASS) == (look == GLASS) && (l >= 0 || q.mat() == M_CARPAINT || q.mat() == M_SIGN);
       }
       if (ok) return k;
     }
@@ -328,9 +331,9 @@ struct Holes {
   }
 
   // ---- what takes them away ----
-  void healed(uint32_t gen) {
+  void healed(uint32_t gen, float before = 1e9f) {
     for (auto &h : all)
-      if (h.car && h.gen == gen) h.gone = std::min(h.gone, gTime);
+      if (h.car && h.gen == gen && h.t < before) h.gone = std::min(h.gone, gTime);
   }
   void fell(vec3 post) {
     for (auto &h : all)
@@ -340,8 +343,9 @@ struct Holes {
     for (auto &h : all)
       if (h.house == house && house >= 0) h.wait = true;
   }
-  void tidied() {
-    for (auto &h : all) h.gone = std::min(h.gone, gTime);
+  void tidied(uint32_t but) {  // but: the car he keeps
+    for (auto &h : all)
+      if (!h.car || h.gen != but) h.gone = std::min(h.gone, gTime);
   }
   void clear() { all.clear(), todo.clear(), again.clear(), made = 0; }
   std::vector<int> again;  // tiles whose walls have changed
@@ -414,8 +418,8 @@ struct Holes {
         } else if (l == METAL || l == SHEET) {
           b.st = l == METAL ? S(0x55585a, M_PLAIN, .8f) : S(0x3a3c3e, M_PLAIN, .8f);  // where the paint has sprung off
           ring(.009f, .019f, .4f, .3f, 0, 12);
-          b.st = S(0xc4c8cc, M_METAL, .35f, 0, .5f);
-          ring(.005f, .0125f, .25f, .9f, .0004f, 12);
+          b.st = S(0xb8bcc0, M_PLAIN, .4f);  // as M_METAL it would mirror the street and be black
+          ring(.005f, .0145f, .25f, .9f, .0004f, 12);
           b.st = black;
           ring(0, .0062f, .15f, 0, .0008f, 9);
         } else if (l == WOOD) {
@@ -461,7 +465,7 @@ struct Holes {
         art[l][v].upload(m);
       }
   }
-  void one(const BulletHole &h, vec3 p, vec3 n, float L) {
+  void one(const BulletHole &h, vec3 p, vec3 n, float L, float size) {
     const vec3 up = fabsf(n.y) < .9f ? vec3{0, 1, 0} : vec3{1, 0, 0};
     vec3 a = norm(cross(up, n)), b = cross(n, a);
     if (h.look != WOOD) {
@@ -469,7 +473,7 @@ struct Holes {
       const vec3 k = a * c + b * s;
       b = b * c - a * s, a = k;
     }
-    const float k = h.size * smooth(SEEN, SEEN * .8f, L);
+    const float k = size * smooth(SEEN, SEEN * .8f, L);
     p = p + n * (.0012f + (h.seed & 7) * .0003f + L * .0006f);  // those that overlap do not lie at one height
     mat4 X;
     X.m[0] = a.x * k, X.m[1] = a.y * k, X.m[2] = a.z * k;
@@ -482,7 +486,7 @@ struct Holes {
   void draw(const View &v) {
     if (!art[0][0].n) shape();
     recheck();
-    if (!fx.past && hero.weapon >= WP_PISTOL && todo.empty())
+    if (!fx.past && hero.aim > .3f && hero.weapon >= WP_PISTOL && todo.empty())
       if (const int id = tileOf(-1, hero.p); id >= 0) tileSkin(id);  // so that his first shot need not wait
     std::vector<Shot> later;
     for (Shot &s : todo) {
@@ -504,14 +508,16 @@ struct Holes {
       const float L = len(e), out = dot(e, h.n);
       if (L > SEEN || (dot(e, f) > 1 && !gBehind) || (out < 0 && h.look != GLASS)) continue;
       if (h.n.y > .6f && gEnv.snow > .3f) continue;  // under the snow
+      float size = h.size;
       if (h.deep > 0) {
         if (out < .02f) continue;
         const vec3 g = p - h.n * h.deep, w = v.eye - g, o = g + w * (h.deep / dot(w, h.n)) - p;  // where the wall is seen in line with the pane
-        const float x = dot(o, norm(cross(vec3{0, 1, 0}, h.n))), m = .02f;
-        if (x < m - h.edge[0] || x > h.edge[1] - m || o.y < m - h.edge[2] || o.y > h.edge[3] - m) continue;
+        const float x = dot(o, norm(cross(vec3{0, 1, 0}, h.n))), free_ = std::min(std::min(h.edge[0] + x, h.edge[1] - x), std::min(h.edge[2] + o.y, h.edge[3] - o.y));
+        if (free_ < .02f) continue;
+        size = std::min(size, free_ / CRACK);
         p = p + o;
       }
-      one(h, p, h.n, L);
+      one(h, p, h.n, L, size);
     }
   }
   // As bend() in the vertex shader: where a point of the undamaged body has gone, folds of the metal and all.
@@ -553,7 +559,7 @@ struct Holes {
       }
       const mat4 X = place(h.host);
       p = xform(X, p), n = norm(xdir(X, n));
-      if (const float L = len(p - eye); L < SEEN && (h.look == GLASS || dot(eye - p, n) > 0)) one(h, p, n, L);
+      if (const float L = len(p - eye); L < SEEN && (h.look == GLASS || dot(eye - p, n) > 0)) one(h, p, n, L, h.size);
     }
   }
   void tell() const {
@@ -564,7 +570,7 @@ struct Holes {
         n[h.look]++, shown += gTime >= h.t && gTime < h.gone && !h.wait;
         if (made < 40) fprintf(stderr, "hole %s%s%s at %.2f %.2f %.2f out %.2f %.2f %.2f size %.2f deep %.2f host %d pane %d t %.2f gone %.2f\n", name[h.look], h.car ? " car" : "", h.prop ? " prop" : "", h.p.x, h.p.y, h.p.z, h.n.x, h.n.y, h.n.z, h.size, h.deep, h.host, h.pane, h.t, h.gone);
       }
-    fprintf(stderr, "holes: %ld made, %d to be seen, %zu waiting:", made, shown, todo.size());
+    fprintf(stderr, "holes at %.2f: %ld made, %d to be seen, %zu waiting:", gTime, made, shown, todo.size());
     for (int i = 0; i < LOOKS; i++) fprintf(stderr, " %s %d", name[i], n[i]);
     fprintf(stderr, "\n");
   }

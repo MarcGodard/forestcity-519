@@ -62,7 +62,7 @@
 //   swipe=k  beside the door of garbage truck k, see trash
 //   trash=-1  no trucks on collection days; trash=k,d,h,r,g  the next collection day where he is, g 1: one with garbage, 2: the day stays as it is; tells of truck k, 0 garbage and green bins, 1 blue boxes, and films it from d m behind, h up and r to its right (give a span)
 //   odds  what the casino pays back, and what houses cost
-//   corner=a,b  tells where streets with these words in their names meet    shot=yaw,pitch,n,spread  n bullets from his eyes, in degrees off the way he faces    holes  how many holes there are, where, and in what (=1: forgets them)    fell=kind  the nearest prop of that kind is run over
+//   corner=a,b  tells where streets with these words in their names meet    shot=yaw,pitch,n,spread  n bullets from his eyes, in degrees off the way he faces    holes  how many holes there are, where, and in what (=1: forgets them)    repair=r  every car within r m as after the garage    fell=kind  the nearest prop of that kind is run over
 //   exits  what becomes of the traffic where a highway leaves the map (give a span)
 //   raze=r  brings down every building within r m that can fall
 //   chase  how close they are to him and to giving up, once a second (give a span)
@@ -1395,6 +1395,9 @@ struct Take {
             if (std::string(gTown.text(q.name)).find(k ? b : a) != std::string::npos) at[q.n0] |= 1 << k, at[q.n1] |= 1 << k;
       for (auto &q : at)
         if (q.second == 3) fprintf(stderr, "corner %s: %.1f %.1f%s\n", c.text.c_str(), gMap.node[q.first].p.x, gMap.node[q.first].p.z, gMap.node[q.first].signal ? ", signals" : "");
+    } else if (c.what == "repair") {
+      for (auto &q : cars.v)
+        if (q.on && len(q.p - hero.p) < n[0]) Places::mend(q);
     } else if (c.what == "holes") {
       holes.tell();
       if (n[0] > 0) holes.clear();

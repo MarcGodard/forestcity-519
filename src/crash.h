@@ -1951,7 +1951,7 @@ static void upkeep(Vehicle &c, float dt) {
     puff(lerp(3, 17, k), lerp(.5f, 1.1f, k), lerp(.12f, .9f, sat(k * 1.3f - .2f)), 1.3f, 1.8f);
   }
 }
-inline void Garage::hurt(int i, vec3 p, vec3 dir, float amount, int by) {  // a bullet, a bat or a blast at p, going along dir
+inline void Garage::hurt(int i, vec3 p, vec3 dir, float amount, int by, bool shot) {  // a bullet, a bat or a blast at p, going along dir
   if (i < 0 || !v[i].on || v[i].wrecked) return;
   Vehicle &c = v[i];
   float full = 0;
@@ -1961,7 +1961,7 @@ inline void Garage::hurt(int i, vec3 p, vec3 dir, float amount, int by) {  // a 
     dent(c, -1, l, m, clampf(amount * .5f, .01f, .2f), full);
     if (l.y > c.s().cy) {
       int g = fabsf(l.z) > c.s().half.z * .7f ? (l.z > 0 ? VP_GLASS_RT : VP_GLASS_L) : l.x > c.s().seat.x ? VP_GLASS_F : VP_GLASS_R;
-      if (r.chance(.6f)) tearOff(c, g, dir * 2.f);
+      if (r.chance(!shot ? .6f : g == VP_GLASS_F ? .08f : .25f)) tearOff(c, g, dir * 2.f);  // a bullet mostly leaves a hole with cracks, see holes.h
     }
   }
   fx.sparks(p, dir * -3.f, 5);
@@ -5057,12 +5057,12 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       if (m && m->n && len(m->h) > .35f) R.thin = (int)(3 * inTheWay(d.p, d.q, m->c, m->h, vw, true, [&](float) { return m->c.y + m->h.y; }) + .5f);
     }
     if (d.mesh >= World::OWN0) {
-      if (const GpuMesh *m = W.ownMesh(d.mesh - World::OWN0)) R.inst(m, X), R.inst(&W.propMesh[W.own[d.mesh - World::OWN0].kind], X);
+      if (const GpuMesh *m = W.ownOff(d.mesh - World::OWN0)) R.inst(m, X), R.inst(W.offMesh(W.own[d.mesh - World::OWN0].kind), X);
       continue;
     }
     if (d.mesh < 100) {
       for (int i = 0; i < 12; i++) X.m[i] *= i < 4 ? d.col.x : i < 8 ? d.col.y : d.col.z;  // trees are not all of one size
-      if (d.mesh < PR_COUNT) R.inst(&W.propMesh[d.mesh], X);
+      if (d.mesh < PR_COUNT) R.inst(W.offMesh(d.mesh), X);
       continue;
     }
     int k = (d.mesh - 100) / VP_N, i = (d.mesh - 100) % VP_N;

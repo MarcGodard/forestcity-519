@@ -1302,6 +1302,7 @@ inline void Traffic::parked(vec3 c) {
     const int i = cars.spawn(k.kind, p, k.yaw, VM_PARKED, k.col);
     if (i < 0) break;
     cars.v[i].gen = k.id;
+    if (k.gone > 0) holes.healed(k.id, k.gone + 900);  // another car than the one that was shot at here
     cars.v[i].locked = k.locked, cars.v[i].kept = k.kept;
     k.car = i;
     slot[i] = k.id;

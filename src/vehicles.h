@@ -4990,7 +4990,7 @@ struct Garage {
   void explode(int i, int by = -1);
   void blast(vec3 at, int by, int from = -1);
   void leaks(float dt);
-  void hurt(int i, vec3 p, vec3 dir, float amount, int by = -1);
+  void hurt(int i, vec3 p, vec3 dir, float amount, int by = -1, bool shot = false);
   void draw(const Snap &s, const View &v);  // below, once Snap is known
 };
 static Garage cars;

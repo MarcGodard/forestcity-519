@@ -19,7 +19,7 @@ static void nightInCells() {
   police.clear();
   life.reset();
   W.restore();
-  holes.tidied();
+  holes.tidied(hero.veh >= 0 ? cars.v[hero.veh].gen : 0);
   edge.restore();
   W.stream(hero.p, {0, 0, 0}, true);
   if (gEnv.live) gDash.say("RELEASED", "While you sat, the city cleaned up after you.", 0xe8e4da, 4);

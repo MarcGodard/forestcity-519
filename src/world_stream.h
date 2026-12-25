@@ -99,7 +99,7 @@ struct World {
   struct Own {  // the part of a prop that is its own: names on it
     int kind;
     uint32_t tag;
-    GpuMesh m;
+    GpuMesh m, off;
   };
   std::deque<Own> own;
   std::unordered_map<uint64_t, int> ownAt;
@@ -142,6 +142,26 @@ struct World {
     if (i < 0 || i >= (int)own.size()) return nullptr;
     if (!own[i].m.vb) own[i].m.upload(Kit::tagged(own[i].kind, own[i].tag));
     return own[i].m.n ? &own[i].m : nullptr;
+  }
+  // The same without current, for what lies on the ground.
+  static Mesh unlit(Mesh m) {
+    for (Vtx &v : m.v) {
+      v.m[2] = 0;
+      if (v.m[0] != M_GLOW && v.m[0] != M_SCREEN) continue;
+      v.m[0] = M_PLAIN;
+      for (int k = 0; k < 3; k++) v.c[k] /= 3;
+    }
+    return m;
+  }
+  GpuMesh propOff[PR_COUNT];
+  const GpuMesh *offMesh(int kind) {
+    if (!propOff[kind].vb) propOff[kind].upload(unlit(proto[kind].mesh));
+    return &propOff[kind];
+  }
+  const GpuMesh *ownOff(int i) {
+    if (i < 0 || i >= (int)own.size()) return nullptr;
+    if (!own[i].off.vb) own[i].off.upload(unlit(Kit::tagged(own[i].kind, own[i].tag)));
+    return own[i].off.n ? &own[i].off : nullptr;
   }
   int live = 0;  // version changes whenever the loaded set does
 
@@ -673,6 +693,7 @@ struct World {
       eachCell(rails[i], [&](std::vector<int> &c) { c.erase(std::remove(c.begin(), c.end(), i), c.end()); });
       rails[i] = Rail();
     }
+    for (int i = t.prop0; i < t.prop0 + t.nprop; i++) props[i].broken = false;  // nobody shall find what lay here once
     sSol.give(t.sol0, t.nsol);
     sRail.give(t.rail0, t.nrail);
     sProp.give(t.prop0, t.nprop);
