@@ -3,7 +3,7 @@
 What counts is not the ground as surveyed but a ground to build a game on: level across a road, a straight line under a bridge, flat under a police station
 one can walk into. Heights in metres above the middle of the city; at() reads the grid on its triangles exactly as Town::lift() in src/city_pack.h does.
 """
-import glob, json, math, os
+import glob, json, math, os, sys
 from collections import defaultdict
 
 import numpy as np
@@ -91,6 +91,8 @@ class Land:
         far = nd.map_coordinates(M, [py, px], order=1, mode="nearest").astype(np.float32); s.R = far
         out = (py < 0) | (px < 0) | (py > M.shape[0] - 1) | (px > M.shape[1] - 1)  # beyond the last tile
         if out.any(): far = s.R = fill(np.where(out, 0, far), (~out).astype(np.float32))
+        must = c.cfg.get("measured", [])
+        if must and not os.path.exists(lines): sys.exit(f"{lines} is missing: no measured heights at all")
         if os.path.exists(lines):
             q = [(a["Elevation"], p) for a, p in json.load(open(lines)) if len(p) > 1 and a.get("Elevation") is not None]
             P = np.concatenate([np.array(p, np.float64) for _, p in q]); E = np.repeat([float(e) for e, _ in q], [len(p) for _, p in q])
@@ -98,6 +100,12 @@ class Land:
             k = (a >= 0) & (b >= 0) & (a < W_) & (b < H_); a = b[k] * W_ + a[k]
             n = np.bincount(a, minlength=W_ * H_).reshape(H_, W_).astype(np.float32); v = np.bincount(a, E[k], W_ * H_).reshape(H_, W_).astype(np.float32) / np.maximum(n, 1)
             has = (n > 0).astype(np.float32)
+            for q in must:  # south, west, north, east: a place without heights of its own looks right from above, and its houses stand in the ground
+                (u, w_), (o, r_) = c.xy(q[0], q[1]), c.xy(q[2], q[3]); k = int(256 / R)
+                F = has[max(0, int((r_ - s.z0) / R)):int((w_ - s.z0) / R), max(0, int((u - s.x0) / R)):int((o - s.x0) / R)]; F = F[:F.shape[0] // k * k, :F.shape[1] // k * k]
+                got = F.reshape(F.shape[0] // k, k, F.shape[1] // k, k).any(axis=(1, 3)).mean() if F.size else 0
+                print(f"  heights measured in {got:.1%} of the tiles within {q}")
+                if got < .95: sys.exit(f"only {got:.1%} of the tiles within {q} have heights in {lines}: see tools/city_open.py and tools/city_land.py")
             near = fill(v, has); off = nd.gaussian_filter(fill((v - far) * has, has), 8)  # the two surveys differ by a metre or two: carried on outwards
             t = np.clip((nd.distance_transform_edt(has == 0) * R - 250) / 350, 0, 1); t = t * t * (3 - 2 * t)
             s.R = near * (1 - t) + (far + off) * t

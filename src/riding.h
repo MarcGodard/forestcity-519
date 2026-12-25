@@ -99,7 +99,7 @@ struct Riding {
         if (k < bs) bs = k, best = s;
       }
     seat = best;
-    if (seat < 0) return way.push_back({1.8f, .44f, .1f});
+    if (seat < 0) return way.push_back({1.25f, .44f, .1f});  // between two who may stand there
     const vec3 p = seatAt(seat);
     if (p.x < -2.5f && l.x > -2.5f) way.push_back({-2.2f, .44f, 0}), way.push_back({-2.9f, .82f, 0});
     if (p.x > -2.5f && l.x < -2.5f) way.push_back({-2.9f, .82f, 0}), way.push_back({-2.2f, .44f, 0});
@@ -264,7 +264,8 @@ struct Riding {
       if ((out += dt) > 25 && door < 0) leaveBy(0);
     } else
       out = 0;
-    hero.p = c->at(l), hero.v = c->v, hero.yaw = c->yaw() + yaw;
+    const float aside = does == SIT ? 0 : CarArt::sideStep((int)((gen * 2654435761u) >> 8), o.seats, l.x);  // past those who stand in the aisle
+    hero.p = c->at(l + vec3{0, 0, aside}), hero.v = c->v, hero.yaw = c->yaw() + yaw;
   }
   Skel skel() const {
     NpcS n;
