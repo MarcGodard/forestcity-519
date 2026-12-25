@@ -47,7 +47,7 @@
   }
   static Finish townMat(const TownLook &k, unsigned col, const char *usual = "stone") {
     const std::string s = k.get("mat", usual);
-    return s == "brick" ? S(col, M_BRICK, .9f, 0, .5f) : s == "metal" ? S(col, M_METAL, .45f, 0, .25f) : s == "ribbed" ? S(col, M_CORRUGATE, .6f) : s == "plain" ? S(col, M_PLAIN, .8f) : S(col, M_STONE, .85f, 0, .6f);
+    return s == "brick" ? S(col, M_BRICK, .9f, 0, .5f) : s == "painted" ? S(col, M_BRICK, .9f, 0, .75f) : s == "metal" ? S(col, M_METAL, .45f, 0, .25f) : s == "ribbed" ? S(col, M_CORRUGATE, .6f) : s == "plain" ? S(col, M_STONE, .85f, 0, .055f) : S(col, M_STONE, .85f, 0, .6f);
   }
   // Glass wall with floors f metres high from y = g up.
   static void glassWall(MB &m, float x0, float x1, float y0, float y1, float z, int tint, float g, float f, int seed) {
@@ -139,7 +139,7 @@
     if (k.sign.z > 0) decal(m, {cx - q * .5f, y, z}, {q, 0, 0}, {0, h, 0}, k.sign, emis, {1, 1, 1});
   }
   // One outside wall between two heights. m: its lower left corner; f: height of a floor; G: of the ground floor, 0 if there is none.
-  void townSkin(MB &m, float w, float H, float G, int floors, const TownLook &k, unsigned wall, int seed, bool fine) {
+  void townSkin(MB &m, float w, float H, float G, int floors, const TownLook &k, unsigned wall, int seed, bool fine, bool ground) {  // ground: it begins at the pavement, not on a lower part
     const std::string s = k.get("facade", "grid");
     const float f = (H - G) / std::max(1, floors), out = k.num("out", .25f);
     const unsigned trim = k.ink("trim", wall);
@@ -159,7 +159,9 @@
         }
       } else {
         m.st = b == "stone" ? S(k.ink("basecol", trim), M_STONE, .85f, 0, 1) : townMat(k, k.ink("basecol", wall));
-        flatWall(m, 0, w, 0, G);
+        if (fine) stainedWall(m, 0, w, 0, G, 0, .3f, 0), wallJoints(m, w, 0, G, m.st, (uint32_t)seed);
+        else flatWall(m, 0, w, 0, G);
+        if (fine && ground && b == "blank") wallGear(m, w, G, (uint32_t)seed);
         if (fine && w > 5 && b != "blank") {
           const int n = (int)(w / 4.2f);
           for (int i = 0; i < n; i++) {
@@ -172,7 +174,9 @@
     }
     if (s == "blank") {
       m.st = W_;
-      flatWall(m, 0, w, G, H);
+      if (fine) agedWall(m, 0, w, G, H, 0, .45f), wallJoints(m, w, G, H, W_, (uint32_t)seed);
+      else flatWall(m, 0, w, G, H);
+      if (fine && ground && G <= 0 && H > 3 && !k.has("slot") && !k.has("pier")) wallGear(m, w, H, (uint32_t)seed);
       if (const float q = k.num("slot", 0); q > 0 && w > q * 3) {
         glassWall(m, (w - q) * .5f, (w + q) * .5f, G + 1, H - 1.2f, .05f, tint, G, f, seed % 60);
       }
@@ -229,7 +233,13 @@
         const float o = s == "piers" ? out * .4f : out;
         for (int i = 0; i <= floors; i++) {
           const float y = G + i * f;
-          m.bbox({-o, std::max(G, y - sp * .45f), 0}, {w + o, std::min(H - .05f, y + sp * .55f), o}, 16);
+          const float y0 = std::max(G, y - sp * .45f), y1 = std::min(H - .05f, y + sp * .55f);
+          m.bbox({-o, y0, 0}, {w + o, y1, o}, fine ? 16 | 32 : 16);
+          if (fine) {  // rain off the windows runs down it
+            const Finish keep = m.st;
+            stainedWall(m, -o, w + o, y0, y1, o, 0, i < floors ? .42f : .25f), wallJoints(m, w, y0, y1, keep, (uint32_t)seed, o);
+            m.st = keep;
+          }
         }
         if (k.has("band")) {
           m.st = townMat(k, k.ink("band", wall));
@@ -278,7 +288,7 @@
     townWalls(h, [&](MB &m, float w, int e, vec3 o, vec3 r) {
       o.y = Y;
       m = facade(o, r, cross(r, vec3{0, 1, 0}));
-      townSkin(m, w, H, G, floors, k, wall, h.seed + e, fine);
+      townSkin(m, w, H, G, floors, k, wall, h.seed + e, fine, h.y0 <= 0 && !(h.kind == TB_STORE && (e == h.main || (e < 32 && h.front >> e & 1))));  // the front of a plaza has windows of its own
       if (fine && e == h.main && w > 5 && Kit::dwelling(h)) flatsDoor(m, w * .5f, trim, h.seed, std::max(.2f, out_(k) + .12f));
       if (e == h.main && w > 6 && h.y0 <= 0) lettering(m, k, w * .5f, k.num("signy", G > 0 ? G + .2f : H * .6f), std::min(w * .7f, k.num("signw", 14)), out_(k) + .12f);
       if (peak > 0) {  // the skin goes on above the roof, lowest in the middle of each side
