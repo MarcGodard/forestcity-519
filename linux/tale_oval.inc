@@ -49,7 +49,7 @@
       const Oval &O = gTown.oval;
       float left;
       const float s = O.along({v.p.x, v.p.z}, &left), sp = dot(v.v, v.fwd());
-      float vt = speedway.limit(speedway.profile(c.n[0]), s + sp * .6f, 0) * (c.n[1] > 0 ? c.n[1] : 1), lane = 0;
+      float vt = speedway.limit(speedway.profile(c.n[0]), s + sp * .6f, 0) * (c.n[1] > 0 ? c.n[1] : 1), lane = O.wide(s).y < 3 ? -1.2f : 0;
       const Vehicle *e = missions.veh(1);
       if (e) {
         float el;
@@ -82,5 +82,8 @@
     const vec3 d = flat(g - hero.p);
     if (const Vehicle *v = missions.veh(0); v && gDash.task.find("your car") != std::string::npos && len(flat(v->p - hero.p)) < 3.2f) return want[K_ENTER] = n % 90 == 0, void();
     if (len(d) < 1.1f) return;
-    mcam.yaw = atan2f(d.z, d.x), want[K_UP] = true, want[K_MANUAL] = len(d) > 5;
+    static int stuck = 0;  // a car in the way: round it
+    stuck = stuck > 0 ? stuck - 1 : len(flat(hero.v)) < .4f ? stuck - 1 : 0;
+    if (stuck < -40) stuck = 70;
+    mcam.yaw = atan2f(d.z, d.x), want[K_UP] = stuck <= 0, want[K_RIGHT] = stuck > 0, want[K_MANUAL] = len(d) > 5;
   }

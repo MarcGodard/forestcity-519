@@ -434,6 +434,7 @@ static bool lights(Run &r, float dt) {
       c->in.horn = true;
       r.say(DENISE, lost == 1 ? "I'm looking at a field. I think it's a field. Come back." : lost == 2 ? "Dark again. I can hear a cow." : "No. I'll call Maude. She has a big yellow light and no imagination.");
     }
+    if (stopT > 22) stopT = -dt;  // he does not come back: she says so again
     if ((stopT += dt) > 3 && lost >= 3) return still8(r), r.m.set("sent", 1), true;
     c->in.horn = stopT < 1.2f;
     c->in.thr = 0, c->in.brk = 1;
