@@ -6664,7 +6664,15 @@ struct Ears {
       for (int k = 0; k < 8; k++) o.bed[e][k] += a.v[k] * msq * cold;
   }
   // The old churches have a bell that strikes the hour from eight in the morning to nine at night, and all of those ring for a while on Sunday before the service.
-  void bells(const Snap &s) {
+  void ring(int times) {  // the nearest one, for tests
+    towers();
+    bellAt = -1;
+    for (size_t i = 0; i < tower.size(); i++)
+      if (bellAt < 0 || len(tower[i] - eye) < len(tower[bellAt] - eye)) bellAt = (int)i;
+    strikes = bellAt < 0 ? 0 : times, strike = 0;
+    if (bellAt >= 0) fprintf(stderr, "bell %.0f m off, of %zu\n", len(tower[bellAt] - eye), tower.size());
+  }
+  void towers() {
     if (!looked) {
       looked = true;
       for (auto &q : gTown.poi) {
@@ -6674,6 +6682,9 @@ struct Ears {
         if (old) tower.push_back(vec3{q.p.x, gTown.lift(q.p.x, q.p.y) + 14, q.p.y});
       }
     }
+  }
+  void bells(const Snap &s) {
+    towers();
     const int hour = (int)gEnv.hour, half = (int)(gEnv.hour * 2);
     if (wasHour >= 0 && half == (wasHour + 1) % 48 && strikes == 0) {
       float best = 1600;

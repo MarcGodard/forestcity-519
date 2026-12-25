@@ -11,7 +11,26 @@ struct Listen {
   std::string name;
   int parts = 0;
   double told = 0;  // seconds the ear needed on the main thread
+  static void voice(int k, float x) {
+    if (k == 0) ears.mowG = x, ears.mowT = 1e3f, ears.mowS = .3f;
+    if (k == 1) ears.ring((int)x);
+    if (k == 2) gCurrent = x;
+  }
   static void aside(float m, int kind) {
+    if (kind == 3) {
+      for (float r = 0; r < 900; r += 2)
+        for (float a = 0; a < TAU; a += std::min(.7f, 3 / std::max(1.f, r))) {
+          const vec2 q{hero.p.x + cosf(a) * r, hero.p.z + sinf(a) * r};
+          float wet = 1e9f, yaw = 0;
+          for (float d = 0; d < m + 2; d += 1)
+            for (int i = 0; i < 16; i++)
+              if (d < wet && gTown.at(q.x + cosf(i * TAU / 16) * d, q.y + sinf(i * TAU / 16) * d) == TC_WATER) wet = d, yaw = i * TAU / 16;
+          if (fabsf(wet - m) > 1 || ::W.ray({q.x, gTown.lift(q.x, q.y) + 1.2f, q.y}, {0, 1, 0}, 30) < 29) continue;
+          player.toFoot(onLand({q.x, gTown.lift(q.x, q.y) + 1, q.y}), yaw), mcam.yaw = cam.yaw = yaw;
+          return void(fprintf(stderr, "aside: %.0f m from water at %.1f %.1f\n", wet, q.x, q.y));
+        }
+      return void(fprintf(stderr, "aside: no water\n"));
+    }
     for (float r = 0; r < 400; r += 1.5f)
       for (float a = 0; a < TAU; a += std::min(.7f, 2 / std::max(1.f, r))) {
         const vec2 q{hero.p.x + cosf(a) * r, hero.p.z + sinf(a) * r};

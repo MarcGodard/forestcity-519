@@ -119,7 +119,8 @@ struct TrainDin {
 };
 static TrainDin gRail;
 // Some traffic goes by current. Only as long as somebody else drives it: he who takes one finds an engine, a gauge and a tank, which is all the game has.
-static bool byCurrent(int kind, uint32_t gen) { return (kind == VK_CROSS || kind == VK_SALOON || kind == VK_HATCH) && gen * 2654435761u >> 16 < 65536 * .11f; }
+static float gCurrent = .11f;  // that share of the newer ones; tests change it
+static bool byCurrent(int kind, uint32_t gen) { return (kind == VK_CROSS || kind == VK_SALOON || kind == VK_HATCH) && gen * 2654435761u >> 16 < 65536 * gCurrent; }
 
 // ---- the roads of the city, as far as they can be heard ----
 // Goes round the tiles about the ear, one or two a picture, and adds up what the traffic of every road gives off, by the hour. What is nearer than FAR0 is left to the cars one sees.

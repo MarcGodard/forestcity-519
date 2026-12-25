@@ -128,12 +128,13 @@
 //   story=m  job m of the story begins where he stands
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 //   rider  what is heard as if he sat in the last thing put, a bus
-//   aside=m,k  to the nearest place m metres off the asphalt of a road (k 1: a highway; 2: a main road), facing it
+//   voice=k,x  one sound now: 0 somebody mows (x: dBA here), 1 the nearest church rings x times, 2 that share of the newer cars is electric, 100 + a Run (over a span) or 200 + an Sfx eight metres ahead
+//   aside=m,k  to the nearest place m metres off the asphalt of a road (k 1: a highway; 2: a main road; 3: on dry land that far from water), facing it
 //   listen=name,parts  what is heard in that span as a WAV file beside the saves, parts > 0: that many parts of the sound each alone as well, see listen.inc (give a span)
 #include "bench.inc"
+#include "listen.inc"
 #include "buses.inc"
 #include "speedway.inc"
-#include "listen.inc"
 struct Take {
   static inline int clean = 0;  // from the line "clean k": nothing written over the picture; k: so many times the points in either direction, averaged down
   static void picture(const View &v, float dt, int w, int h, float points, bool over = false, bool last = true) {  // last: false while the eye still gets used to the light, one point is enough for that
@@ -1270,6 +1271,8 @@ struct Take {
       mcam.yaw = cam.yaw = yaw;
     } else if (c.what == "rider") {
       gRideGen = put >= 0 ? cars.v[put].gen : 0;
+    } else if (c.what == "voice") {
+      Listen::voice((int)n[0], n[1]);
     } else if (c.what == "aside") {
       Listen::aside(n[0], (int)n[1]);
     } else if (c.what == "lawn") {  // where the next n m to the east are open grass
