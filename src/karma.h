@@ -121,7 +121,7 @@ struct LowBridge {
     if (!gTown.on || !hero.riding() || hero.veh < 0 || rest > 0 || was < 3 || was - v < 2) return;
     const VehSpec &s = cars.v[hero.veh].s();
     for (auto &r : gTown.rail) {
-      if (!r.low() || (s.cls != VC_CAR) || (cars.v[hero.veh].kind != VK_TRUCK && cars.v[hero.veh].kind != VK_BUS)) continue;
+      if (!r.low() || (s.cls != VC_CAR) || (cars.v[hero.veh].kind != VK_TRUCK && cars.v[hero.veh].kind != VK_BUS && cars.v[hero.veh].kind != VK_SEMI)) continue;
       const vec3 c = cars.v[hero.veh].p, nose = c + norm(was_) * s.half.x;
       if (std::min(len(flat(c - r.mid())), len(flat(nose - r.mid()))) > 6.5f) continue;
       static const char *const L[] = {"Another one. The sign says 3.3 metres. I have not moved since 1931.", "Truck: 0. Me: still here.", "I am not getting shorter. You are too tall.", "There were pipes, stripes and a sign. And yet.",
