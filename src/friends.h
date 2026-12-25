@@ -427,7 +427,9 @@ struct Friends {
       return -1;
     };
     const auto keep = [&] { on_ = n ? r[std::max(0, std::min(at, n - 1))] : Row{-1}; };
-    if (const int i = page_ == key_() ? find(on_) : -1; i >= 0) at = i;  // a row that has come in above does not slip under the cursor
+    // An offer never slips under the cursor: it goes with its row when another comes in above, and he has to go to an offer himself.
+    if (const int i = page_ == key_() ? find(on_) : -1; i >= 0) at = i;
+    else if (n > 1 && at <= 0 && r[0].does == ANSWER) at = 1;
     page_ = key_();
     over = over >= 0 && over < (int)drawn.size() ? find(drawn[over]) : -1, hit = hit >= 0 && hit < (int)drawn.size() ? find(drawn[hit]) : -1;
     if (dy && n) at = (at + dy + n) % n, click(1.6f);
