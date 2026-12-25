@@ -2887,7 +2887,7 @@ inline void Traffic::hear(vec3) {
                 8))) {  // sirens, and whoever they are after: out to the sides, over the crossing if that is close, and nobody drives in from the side streets
         const bool his = gTown.on && v.siren && v.id == hero.veh;
         const vec3 f = his && len(v.v) < 4 ? norm(flat(v.fwd())) : norm(flat(v.v));
-        const float reach = 35 + 2.5f * len(v.v);
+        const float reach = std::max(his ? 70.f : 0.f, 35 + 2.5f * len(v.v));  // the whole queue before him, or nobody at its head makes the room
         for (auto &a : ag)
           if (a.on && a.st == T_DRIVE && a.car != v.id) {
             const vec3 d = a.p - v.p;
