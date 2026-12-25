@@ -1,13 +1,17 @@
 ## New in 0.3
 
-- **Friends:** trade numbers in the game, text each other and find each other on the map. You can hide on the map with one switch. The numbers are game numbers, not real ones.
+- **Friends:** trade numbers in the game, text each other and find each other on the map. One switch hides you. The numbers are game numbers, not real ones.
 - **Delaware Speedway:** the map now reaches west past Komoka, with stock car races on Friday nights from May to September and open laps on other days.
+- **A first story:** One More Summer, in five parts with three endings. Walt at Gibbons Auto on Glasgow Street knows more.
+- **City jobs:** plough the snow, drive the tow truck, collect the garbage, haul trailers, take back cars nobody paid for.
 - **The London bus:** the real routes, stops and times. Wait at a stop, pay, sit down, ring the bell. Your phone finds the way with changes.
-- **Winter outside:** skate in Victoria Park, play shinny, take a toboggan down the hill. In other seasons there are basketball, tennis, disc golf and fishing.
+- **Winter outside:** skate in Victoria Park, play shinny, take a toboggan down the hill. In other seasons basketball, tennis, disc golf and fishing.
+- **Things to find:** gear with a small use each, a backpack, hidden tins with cards, the fair in September, and trains to ride on.
+- **Your car, your way:** paint, stripes, flames and rims at Forks Custom Works, Queens and Clarence.
 - **The real sky over London:** 8,400 stars, the planets and the moon where they really are, seen best away from the city lights.
-- **People** who look at you, talk, sit, wear winter coats and hold on in the bus, and stay down when they are hurt.
-- **Downtown** with old brick, painted walls, lived-in shop windows and goods behind the glass.
-- **Traffic** with fewer jams, trucks with long trailers on the 401, and drivers who know how to turn left.
+- **It looks more like London:** old brick and shop windows downtown, porches and yards, cars at the kerb, highways, people who look at you and stand in the bus.
+- **It sounds more like London:** crickets, rain on the window, quiet streets in fresh snow, a radio in a passing car.
+- **Steering** turns tighter with keys and controllers. Race cars and real steering wheels keep the true handling.
 - **Smoother:** the slowest places, above all a low sun behind trees, run much faster.
 - **Fixed:** the game could crash when a sign was knocked down.
 
