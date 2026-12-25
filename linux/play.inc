@@ -125,9 +125,13 @@
 //   slide=t  the sliding door of the minivan he sits in opens and closes, t: as in Vehicle::slid
 //   kinds  triangles of every kind of vehicle at each distance, and its size; how many of each stand and set out
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
+//   rider  what is heard as if he sat in the last thing put, a bus
+//   aside=m,k  to the nearest place m metres off the asphalt of a road (k 1: a highway; 2: a main road), facing it
+//   listen=name,parts  what is heard in that span as a WAV file beside the saves, parts > 0: that many parts of the sound each alone as well, see listen.inc (give a span)
 #include "bench.inc"
 #include "buses.inc"
 #include "speedway.inc"
+#include "listen.inc"
 struct Take {
   static inline int clean = 0;  // from the line "clean k": nothing written over the picture; k: so many times the points in either direction, averaged down
   static void picture(const View &v, float dt, int w, int h, float points, bool over = false, bool last = true) {  // last: false while the eye still gets used to the light, one point is enough for that
@@ -219,6 +223,7 @@ struct Take {
     }
   }
   std::string wire0;
+  Listen heard;
   bool real = false;
   // Everything one game could inherit from another: its save, and what no save holds.
   void dump(int k) {
@@ -1256,6 +1261,10 @@ struct Take {
       fprintf(stderr, "bank before him at %.0f %.0f yaw %.0f\n", to.x, to.z, yaw * 57.3f);
       player.toFoot(to, yaw);
       mcam.yaw = cam.yaw = yaw;
+    } else if (c.what == "rider") {
+      gRideGen = put >= 0 ? cars.v[put].gen : 0;
+    } else if (c.what == "aside") {
+      Listen::aside(n[0], (int)n[1]);
     } else if (c.what == "lawn") {  // where the next n m to the east are open grass
       for (float r = 0; r < 120; r += 4)
         for (float a = 0; a < 6.2f; a += .4f) {
@@ -1837,6 +1846,7 @@ struct Take {
       memset(rhold.down, 0, sizeof rhold.down);
       std::vector<const Cue *> marks;
       const Cue *from = nullptr, *eye = nullptr, *strolls = nullptr, *aboard = nullptr;
+      bool hears = false;
       const Vehicle *filmed = nullptr;
       float filmD = 13, filmH = 6.5f, filmR = 0;
       for (Cue &c : cue) {
@@ -3039,6 +3049,9 @@ struct Take {
           fprintf(stderr, "trace %d mode %d p %a %a %a v %a %a %a yaw %a", i, (int)hero.mode, p.x, p.y, p.z, q.x, q.y, q.z, hero.yaw);
           if (car) fprintf(stderr, " in %a %a %a wheels %a rpm %a gear %d", cars.v[hero.veh].in.thr, cars.v[hero.veh].in.brk, cars.v[hero.veh].in.steer, cars.v[hero.veh].steer, cars.v[hero.veh].rpm, cars.v[hero.veh].gear);
           fprintf(stderr, "\n");
+        } else if (c.what == "listen") {
+          hears = true;
+          if (!c.done) heard.done(), heard.name = c.text.substr(0, c.text.find(',')), heard.parts = c.text.find(',') == std::string::npos ? 0 : atoi(c.text.c_str() + c.text.find(',') + 1);
         } else if (c.what == "look") {
           in.mx += c.n[0] * dt;
           in.my += c.n[1] * dt;
@@ -3066,6 +3079,7 @@ struct Take {
         began = now() - i / 60.;
       const double t0 = now();
       View v = game.advance(dt, !test);
+      if (hears) heard.hear(dt);
       if (strolls && !gShown.empty()) {
         vec3 mid{};
         for (auto &o : gShown) mid += o.n.p * (1.f / gShown.size());
@@ -3162,6 +3176,7 @@ struct Take {
         if (c.what == "bench" && c.n[1] > 0 && getenv("GRIDLOCK_SAVES")) save((std::string(getenv("GRIDLOCK_SAVES")) + "/" + name + ".ppm").c_str(), w, h);
     }
     if (mp4 && o) pclose(o);
+    heard.done();
     if (!took.empty()) {
       if (beat) fprintf(stderr, "smooth: every beat %.0f%% of the time, sharpness %.2f, now %.2f, card %.1f ms, lite %d\n", sum[1] * 100 / took.size(), sum[0] / took.size(), R.scale, sum[2] / took.size(), R.lite);
       std::sort(took.begin(), took.end());

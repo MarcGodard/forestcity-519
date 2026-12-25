@@ -294,8 +294,8 @@ struct Window {
           fclose(o);
         }
         const Scene &q = ears.last;
-        fprintf(stderr, "%s: rms %.4f peak %.2f | core %.3g hum %.3g crowd %.3g birds %.2f gulls %.2f pigeons %.2f leaves %.2f water %.2f | cars %d\n", name, sqrt(sum / out.size()), top,
-                q.core, q.hum, q.crowd, q.birds, q.gulls, q.pigeons, q.leaves, q.water, [&] { int n = 0; for (auto &c : cars.v) n += c.on && c.driver > 0; return n; }());
+        fprintf(stderr, "%s: rms %.4f peak %.2f | core %.3g hum %.3g crowd %.3g birds %.2f gulls %.2f pigeons %.2f water %.2f | cars %d\n", name, sqrt(sum / out.size()), top,
+                q.core, q.hum, q.crowd, q.birds, q.gulls, q.pigeons, q.water, [&] { int n = 0; for (auto &c : cars.v) n += c.on && c.driver > 0; return n; }());
         fprintf(stderr, "    %s, %.0f m from the start, sounds:", hero.mode == PM_BOARD ? "on the board" : "on foot", len(flat(hero.p - vec3{x, 0, z})));
         for (auto &c : count) fprintf(stderr, " %d x%d", c.first, c.second);
         fprintf(stderr, " (kerb is %d)\n", (int)SX_CURB);

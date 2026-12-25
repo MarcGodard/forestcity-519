@@ -1,0 +1,111 @@
+// The word "listen" of play.inc: 3-63:listen=name,parts writes what is heard in that span as $GRIDLOCK_SAVES/name.wav. What the ear was told is kept picture by
+// picture and played again after the take, so with parts > 0 the same minute comes once more for each part of the sound alone (Mixer::Part: name.1.wav, name.2.wav ...).
+// tools/sound_check.py reads them: level in dBA, spectrum, clipping, clicks, repeats.
+struct Listen {
+  struct Frame {
+    Scene s;
+    std::vector<Audio::Ev> ev;
+    int n, moving;
+  };
+  std::vector<Frame> tape;
+  std::string name;
+  int parts = 0;
+  double told = 0;  // seconds the ear needed on the main thread
+  static void aside(float m, int kind) {
+    for (float r = 0; r < 400; r += 1.5f)
+      for (float a = 0; a < TAU; a += std::min(.7f, 2 / std::max(1.f, r))) {
+        const vec2 q{hero.p.x + cosf(a) * r, hero.p.z + sinf(a) * r};
+        float best = 1e9f, yaw = 0;
+        bool fits = true;
+        for (int j = -1; j <= 1; j++)
+          for (int i = -1; i <= 1; i++)
+            for (int id : gTown.roadsIn[(size_t)gTown.iz(q.y + j * 60) * gTown.nx + gTown.ix(q.x + i * 60)]) {
+              const TownRoad &w = gTown.road[id];
+              const float d = Kit::offRoad(w, q) - w.hw;
+              if (d < std::min(m, 2.f) - .3f || (kind && d < m - 1)) fits = false;
+              if ((!kind || (kind == 1 ? w.rank == 0 : w.rank == 2)) && d < best) {
+                best = d;
+                const vec3 mid = w.p[w.p.size() / 2];
+                yaw = atan2f(mid.z - q.y, mid.x - q.x);
+              }
+            }
+        if (!fits || fabsf(best - m) > .8f) continue;
+        const float y = gTown.lift(q.x, q.y);
+        if (::W.ray({q.x, y + 1.2f, q.y}, {0, 1, 0}, 30) < 29) continue;
+        player.toFoot(onLand({q.x, y + 1, q.y}), yaw);
+        mcam.yaw = cam.yaw = yaw;
+        return void(fprintf(stderr, "aside: %.1f m off the road at %.1f %.1f\n", best, q.x, q.y));
+      }
+    fprintf(stderr, "aside: no such place\n");
+  }
+  static void tell(const char *when) {  // how loud each wave is by itself, once
+    static bool done = false;
+    if (done) return;
+    done = true;
+    fprintf(stderr, "loud (%s):", when);
+    for (int k = 0; k < SX_N; k++) fprintf(stderr, " %d %.3f", k, snd.loud[k]);
+    fprintf(stderr, "\nmotors idle, half, full:");
+    for (int k = 0; k < VK_N; k++) fprintf(stderr, " %d %.3f %.3f %.3f", k, snd.motorLoud[k][0][0], snd.motorLoud[k][1][1], snd.motorLoud[k][3][2]);
+    fprintf(stderr, "\n");
+  }
+  void hear(float dt) {
+    const double a = now();
+    game.mix();
+    told += now() - a;
+    Frame f;
+    f.moving = 0;
+    for (auto &t : ears.tr) f.moving += t.seen && t.sp > 1 && t.d < 140;
+    f.s = ears.last, f.n = (int)(Audio::SR * dt + .5f);
+    uint32_t t = snd.tail.load(), h = snd.head.load();
+    for (; t != h; t++) f.ev.push_back(snd.ring[t % Audio::QN]);
+    snd.tail.store(t);
+    tape.push_back(std::move(f));
+  }
+  void play(int only, const std::string &to, bool say) {
+    std::vector<float> l(4096), r(4096);
+    tell(to.c_str());
+    std::vector<int16_t> out;
+    double took = 0, worst = 0;
+    long k = 0;
+    float top = 0;
+    snd.only = only;
+    const auto go = [&](const Frame &f, bool keep) {
+      for (auto &e : f.ev) snd.push(e);
+      snd.post.put() = f.s, snd.post.send();
+      const double a = now();
+      snd.render(l.data(), r.data(), f.n);
+      const double d = now() - a;
+      if (!keep) return;
+      took += d, worst = std::max(worst, d / f.n * Audio::SR), k += f.n;
+      for (int i = 0; i < f.n; i++)
+        for (float x : {l[i], r[i]}) top = std::max(top, fabsf(x)), out.push_back((int16_t)(clampf(x, -1, 1) * 32767));
+    };
+    Frame hush = tape[0];
+    hush.ev.clear();
+    for (int i = 0; i < 300; i++) go(hush, false);  // what sounded before dies away, what goes on is there
+    for (auto &f : tape) go(f, true);
+    snd.only = ~0;
+    if (FILE *o = fopen(to.c_str(), "wb")) {
+      const uint32_t by = (uint32_t)out.size() * 2, h[11] = {0x46464952, by + 36, 0x45564157, 0x20746d66, 16, 0x20001, (uint32_t)44100, (uint32_t)44100 * 4, 0x100004, 0x61746164, by};
+      fwrite(h, 4, 11, o), fwrite(out.data(), 2, out.size(), o), fclose(o);
+    }
+    if (say)
+      fprintf(stderr, "listen %s: %.1f s, peak %.2f, mixer %.2f%% of a core (worst picture %.1f%%), ear %.3f ms a picture\n", name.c_str(), k / Audio::SR, top, took / (k / Audio::SR) * 100, worst * 100, told / tape.size() * 1000);
+  }
+  void done() {
+    if (tape.empty()) return;
+    play(~0, saves.dir + "/" + name + ".wav", true);
+    for (int k = 0; k < parts; k++) play(1 << k, saves.dir + "/" + name + fmt(".%d.wav", k + 1), false);
+    float cars = 0, folk = 0, hum = 0, seen = 0, room = 0, shut = 0, snow = 0;
+    std::map<int, int> count;
+    for (auto &f : tape) {
+      for (int i = 1; i < Audio::RIDES; i++) cars += f.s.ride[i].gain > .002f && f.s.ride[i].speed > 1;
+      folk += f.s.crowd, hum += f.s.hum, seen += f.moving, room += f.s.room, shut += f.s.inside, snow += f.s.snow;
+      for (auto &e : f.ev) count[e.sfx]++;
+    }
+    fprintf(stderr, "listen %s: %.1f cars heard one by one, %.1f move within 140 m, bed %.1f dBA, crowd %.3f, room %.2f, inside %.2f, snow %.2f, sounds:", name.c_str(), cars / tape.size(), seen / tape.size(), hum / tape.size(), folk / tape.size(), room / tape.size(), shut / tape.size(), snow / tape.size());
+    for (auto &c : count) fprintf(stderr, " %d x%d", c.first, c.second);
+    fprintf(stderr, "\n");
+    *this = Listen();
+  }
+};
