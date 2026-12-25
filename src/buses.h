@@ -336,7 +336,7 @@ struct Buses {
     Run &q = run[k];
     const vec3 p = line(q, q.m), b = line(q, std::max(0.f, q.m - 5)), d = norm(flat(p - b) + vec3{1e-5f, 0, 0});
     const float D = len(flat(p - hero.p));
-    if ((hero.veh < 0 ? Traffic::over(p, d) : D < 13) || (!open && D < Traffic::SIGHT && Traffic::seen(p, Traffic::SIGHT))) return nullptr;
+    if ((hero.veh < 0 ? Traffic::over(p - d * VEH[VK_BUS].axF, d) : D < 13) || (!open && D < Traffic::SIGHT && Traffic::seen(p, Traffic::SIGHT))) return nullptr;
     int s = -1;
     for (int i = 0; i < Traffic::AG; i++)
       if (const Agent &o = traffic.ag[i]; !o.on) s = s < 0 ? i : s;
@@ -422,7 +422,7 @@ struct Buses {
       if (const double off = now - q.clock; fabs(off) < 1.5) q.clock = now;
       else if (fabs(off) < 150 || gEnv.live) q.clock += clampf((float)off, -.4f * dt, .4f * dt);
     const float D = len(flat(a.p - hero.p));
-    if (!q.keep && (D > GONE || (D > 60 && (tick + k) % 40 == 0 && ((steady() && fabsf(q.late) > 240) || q.late > 420 || a.wait > 60 || q.blocked > 60) && !Traffic::seen(a.p, Traffic::SIGHT) && !awaited(q)))) return leave(q, a);
+    if (!q.keep && (D > GONE || (D > 60 && (tick + k) % 40 == 0 && !Traffic::seen(a.p, Traffic::SIGHT) && (a.wait > 60 || q.blocked > 60 || (((steady() && fabsf(q.late) > 240) || q.late > 420) && !awaited(q)))))) return leave(q, a);
     if (a.st != Traffic::T_DRIVE && a.st != Traffic::T_YARD) return;
     if (a.st == Traffic::T_DRIVE && !gMap.lane[a.plan[0]].link) {
       const int h = halfOf(a.plan[0]);

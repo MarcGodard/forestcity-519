@@ -655,7 +655,7 @@ struct Chart {
   // ---- blips ----
   static int iconOf(int b) {
     static const int k[] = {IC_DOT,    IC_FLAG, IC_PHONE, IC_COP,  IC_CAR,   IC_SPRAY, IC_PISTOL, IC_CROSS,
-                            IC_SHIELD, IC_JOB,  IC_RAMP,  IC_CASH, IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME, IC_PLANE, IC_HELI, IC_TANK, IC_STAR, IC_PUMP, IC_WRENCH, IC_LIFT, IC_BANK};
+                            IC_SHIELD, IC_JOB,  IC_RAMP,  IC_CASH, IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME, IC_PLANE, IC_HELI, IC_TANK, IC_STAR, IC_PUMP, IC_WRENCH, IC_LIFT, IC_BANK, IC_DOT};
     static_assert(sizeof k / sizeof *k == BI_N, "one for every kind");
     return b >= 0 && b < BI_N ? k[b] : (int)IC_DOT;
   }
@@ -670,7 +670,7 @@ struct Chart {
       ink.disc(x, y, sz * .8f, Ink::C(r ? 0xff3b2a : 0x3d7bff, .18f * a));
       return;
     }
-    if (b.icon == BI_DOT) {
+    if (b.icon == BI_DOT || b.icon == BI_KNOWN) {
       ink.disc(x, y, sz * .40f, Ink::C(b.col, a), sz * .12f, Ink::C(Ink::NIGHT));
       return;
     }
@@ -873,7 +873,7 @@ struct Chart {
     for (auto &b : fixed)
       if (len(flat(b.p - s.pos)) < zoom * 1.5f && shown(b)) show(b, b.edge, 15);
     for (auto &b : gDash.blips)
-      if (b.icon != BI_COP && shown(b)) show(b, b.edge, b.icon == BI_DOT ? 13 : 16);
+      if (b.icon != BI_COP && shown(b)) show(b, b.edge, b.icon == BI_DOT || b.icon == BI_KNOWN ? 13 : 16);
     for (auto &b : gDash.blips)
       if (b.icon == BI_COP) show(b, b.edge, 14);
     if (gDash.pinOn) {
@@ -1069,7 +1069,7 @@ struct Chart {
     std::vector<std::pair<int, std::string>> leg;
     std::vector<unsigned> lc;
     static const char *what[] = {"",         "Destination", "Phone job", "Police", "Vehicle", "Spray shop", "Weapons", "Hospital", "Police station",
-                                 "Side job", "Stunt",       "Money",     "Enemy",  "Friend",  "Skate spot", "House for sale", "Plane", "Helicopter", "Tank", "Sight", "Gas station", "Work by the shift", "Garage", "Bank"};
+                                 "Side job", "Stunt",       "Money",     "Enemy",  "Friend",  "Skate spot", "House for sale", "Plane", "Helicopter", "Tank", "Sight", "Gas station", "Work by the shift", "Garage", "Bank", "Player you know"};
     auto note = [&](const Blip &b) {
       if (b.icon <= 0 || b.icon >= BI_N) return;
       for (auto &q : leg)
@@ -1093,6 +1093,24 @@ struct Chart {
       if (!shown(b)) continue;
       vec2 q = eye.to({b.p.x, b.p.z});
       used.push_back({q.x - 11, q.y - 11, 22, 22});
+    }
+    struct Tag {
+      vec2 at;
+      const Blip *b;
+    };
+    std::vector<Tag> tags;
+    for (auto &b : gDash.blips) {  // always there, so they have to find room before the names of streets take it
+      const vec2 q = eye.to({b.p.x, b.p.z});
+      if (b.icon != BI_KNOWN || !b.name || q.x < -20 || q.y < -20 || q.x > W_ + 20 || q.y > H + 20) continue;
+      const float w = ink.width(FN_CAPS, 15, b.name), R = 14 + w * .5f;
+      const vec2 to[] = {{R, 0}, {-R, 0}, {0, -19}, {0, 19}, {R, -18}, {R, 18}, {-R, -18}, {-R, 18}, {R, -36}, {R, 36}};
+      vec2 o = q + to[0];
+      for (auto &d : to)
+        if (const vec2 c = q + d; room(c.x - w * .5f - 2, c.y - 8, w + 4, 16)) {
+          o = c;
+          break;
+        }
+      tags.push_back({o, &b});
     }
     const vec2 at[] = {{W_ * .5f, 26}, {W_ - 26, H * .5f}, {W_ * .5f, H - 82}, {26, H * .5f}};  // north, east, south, west
     for (auto &q : at) used.push_back({q.x - 17, q.y - 17, 34, 34});
@@ -1196,7 +1214,7 @@ struct Chart {
       if (q.x < -20 || q.y < -20 || q.x > W_ + 20 || q.y > H + 20) return;
       blip(q.x, q.y, b, t, z);
       float d = len(q - cur);
-      if (b.name && d < hd) {
+      if (b.name && b.icon != BI_KNOWN && d < hd) {
         hd = d;
         hover = &b;
       }
@@ -1204,7 +1222,14 @@ struct Chart {
     for (auto &b : fixed)
       if (shown(b)) show(b, (b.icon == BI_GAS || b.icon == BI_HOME || b.icon == BI_BANK) && k < .2f ? 11 : 18);  // more than a hundred of each: small while the whole city is in sight
     for (auto &b : gDash.blips)
-      if (shown(b)) show(b, 18);
+      if (shown(b) && b.icon != BI_KNOWN) show(b, 18);
+    for (auto &q : tags) {  // on top: a dot would be lost under a shop
+      show(*q.b, 18);
+      Ink::Fx f;
+      f.ol = 2.4f;
+      f.oc = Ink::C(Ink::NIGHT, .95f);
+      ink.text(FN_CAPS, 15, q.at.x, q.at.y, Ink::C(q.b->col), q.b->name, 0, f);
+    }
     if (gDash.goalOn && gDash.thenOn) show({gDash.then, 0x6fc3dc, BI_GOAL, true, nullptr}, 21);
     if (gDash.goalOn) show({gDash.goal, 0xffc531, BI_GOAL, true, nullptr}, 21);
     if (gDash.pinOn) {

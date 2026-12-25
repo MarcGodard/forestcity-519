@@ -903,43 +903,88 @@ struct World {
     for (auto &t : v) t.join();
   }
 
-  // What lies beyond FAR_R: the overview of the pack, 16 m to a point, with roofs and trees strewn over the gardens.
+  // Gardens as seen from the air, N metres of them that repeat: r roofs, g crowns, b light and shade (half: as it is), a the crowns of a wood.
+  // It fades to its average by its smaller copies, as houses do in the distance.
+  static std::vector<uint8_t> strewn(int N) {
+    std::vector<float> f((size_t)N * N * 4);
+    for (size_t i = 0; i < f.size(); i += 4) f[i + 2] = .5f, f[i + 3] = .22f;
+    auto at = [&](int x, int z) { return &f[((size_t)(z & (N - 1)) * N + (x & (N - 1))) * 4]; };
+    Rng r(77);
+    const int A = N / 16, B = N / 32;  // a house every 16 m along a row, the rows 32 m apart
+    for (int pass = 0; pass < 2; pass++) {  // shade on the ground first
+      Rng h(5);
+      for (int b = 0; b < B; b++)
+        for (int a = 0; a < A; a++) {
+          const float w = 4.5f + 1.7f * h.f(), d = 6 + 2.5f * h.f(), t = h.f(), cx = (a + .5f) * 16 + 3 * h.f() - 1.5f, cz = (b + .5f) * 32 + 7 * h.f() - 3.5f;
+          const bool none = h.f() < .07f, turned = h.f() < .5f;
+          if (none) continue;
+          for (int z = (int)(cz - d) - 4; z <= cz + d + 2; z++)
+            for (int x = (int)(cx - w); x <= cx + w + 2; x++) {
+              const float u = (x - cx) / w, v = (z - cz) / d;
+              if (!pass) {
+                if (fabsf(u) < 1.2f && v < 0) at(x, z)[2] = .16f;
+                if (fabsf(u) < 1 && v > 0) at(x, z)[1] = .7f;  // a wall under the eaves, as dark as a crown
+              } else if (fabsf(u) < 1 && fabsf(v) < 1) {
+                float *o = at(x, z);
+                o[0] = 1, o[1] = 0, o[2] = (.16f + .56f * t) * ((turned ? u : v) > 0 ? 1.18f : .78f);
+              }
+            }
+        }
+    }
+    for (int wood = 1; wood >= 0; wood--)
+      for (int i = 0, m = N / (wood ? 6 : 9); i < m * m; i++) {  // spread evenly, or they run together into blots
+        const float x0 = (i % m + r.f()) * N / m, z0 = (i / m + r.f()) * N / m, R = wood ? 2.6f + 2.2f * r.f() : 1.8f + 3.2f * r.f(), t = .8f + .4f * r.f();
+        if (!wood && at((int)x0, (int)z0)[0] > 0 && r.f() < .75f) continue;  // not in the middle of a roof
+        for (int z = (int)(z0 - R); z <= z0 + R; z++)
+          for (int x = (int)(x0 - R); x <= x0 + R; x++) {
+            const float u = (x - x0) / R, v = (z - z0) / R, q = u * u + v * v;
+            if (q > 1) continue;
+            float *o = at(x, z);
+            const float lit = t * (.48f + .42f * v + .16f * (1 - q));  // from the south
+            if (wood)
+              o[3] = lit;
+            else
+              o[0] = 0, o[1] = 1, o[2] = lit;
+          }
+      }
+    std::vector<uint8_t> px(f.size());
+    for (size_t i = 0; i < f.size(); i++) px[i] = (uint8_t)(sat(f[i]) * 255 + .5f);
+    return px;
+  }
+  // What lies beyond FAR_R: the overview of the pack, 8 m to a point.
   void farPicture() {
-    const int w = gTown.nx * 16, h = gTown.nz * 16, W2 = w * 2, H2 = h * 2;
+    const int w = gTown.nx * 32, h = gTown.nz * 32;
     std::vector<vec3> pal;
     for (int k = 0; k < TC_N; k++) {
       const Finish f = Kit::townGround((TownClass)k);
       const vec3 c = f.mat == M_GRASS ? f.col * vec3{.60f, .60f, .52f} : f.col * .85f;  // as dark as the shader makes them near by
-      pal.push_back(k == TC_WOOD ? vec3{.022f, .038f, .012f} : k == TC_ROAD || k == TC_LOT ? vec3{.070f, .068f, .063f} : vec3{powf(c.x, 2.2f), powf(c.y, 2.2f), powf(c.z, 2.2f)});
+      pal.push_back((k == TC_WOOD ? vec3{.022f, .038f, .012f} : k == TC_ROAD || k == TC_LOT ? vec3{.070f, .068f, .063f} : vec3{powf(c.x, 2.2f), powf(c.y, 2.2f), powf(c.z, 2.2f)}) * .84f);
     }
-    std::vector<uint8_t> px((size_t)w * h * 4);
+    std::vector<int> sum((size_t)(w + 1) * (h + 1));  // of gardens, lots and pavements up to here
+    for (int b = 0; b < h; b++)
+      for (int a = 0, row = 0; a < w; a++) {
+        const int k = gTown.over[(size_t)b * w + a];
+        row += k == TC_YARD || k == TC_LOT || k == TC_WALK || k == TC_APRON;
+        sum[(size_t)(b + 1) * (w + 1) + a + 1] = sum[(size_t)b * (w + 1) + a + 1] + row;
+      }
+    std::vector<uint8_t> px((size_t)w * h * 4), cover((size_t)w * h * 2);
     parallel(h, [&](int b) {
+      const int z0 = std::max(0, b - 4), z1 = std::min(h, b + 6);
       for (int a = 0; a < w; a++) {
-        vec3 c{0, 0, 0};
-        int road = 0, yard = 0, lot = 0, homes = 0;
-        for (int j = 0; j < 2; j++)
-          for (int i = 0; i < 2; i++) {
-            const int k = std::min<int>(gTown.over[(size_t)(b * 2 + j) * W2 + a * 2 + i], TC_N - 1);
-            c += pal[k] * .25f, road += k == TC_ROAD || k == TC_DECK, yard += k == TC_YARD, lot += k == TC_LOT;
-          }
-        for (int j = -4; j <= 5; j++)
-          for (int i = -4; i <= 5; i++) {
-            const int x = a * 2 + i, z = b * 2 + j, k = x < 0 || z < 0 || x >= W2 || z >= H2 ? TC_GRASS : gTown.over[(size_t)z * W2 + x];
-            homes += k == TC_YARD || k == TC_LOT || k == TC_WALK || k == TC_APRON;
-          }
-        const uint32_t s = (uint32_t)(a * 73856093 ^ b * 19349663) * 2654435761u;
-        const float q = (s >> 8 & 0xffff) / 65536.f, t = (s >> 24) / 255.f;
-        if (yard >= 2 || (homes > 30 && !road && !lot))
-          c = q < .26f ? lerp(vec3{.050f, .046f, .042f}, vec3{.115f, .102f, .092f}, t) : q < .78f ? vec3{.026f, .043f, .013f} * (.8f + .5f * t) : c * .75f;
-        else if (lot >= 2 && q < .3f)
-          c = vec3{.24f, .24f, .235f} * (.6f + .5f * t);
-        uint8_t *o = &px[((size_t)b * w + a) * 4];
-        c *= .84f;
-        o[0] = MB::b8(powf(c.x, 1 / 2.2f)), o[1] = MB::b8(powf(c.y, 1 / 2.2f)), o[2] = MB::b8(powf(c.z, 1 / 2.2f));
-        o[3] = (uint8_t)(255 * road / 4.f * sat(homes / 25.f));
+        const int k = std::min<int>(gTown.over[(size_t)b * w + a], TC_N - 1), x0 = std::max(0, a - 4), x1 = std::min(w, a + 6);
+        const int homes = sum[(size_t)z1 * (w + 1) + x1] - sum[(size_t)z0 * (w + 1) + x1] - sum[(size_t)z1 * (w + 1) + x0] + sum[(size_t)z0 * (w + 1) + x0];
+        const bool road = k == TC_ROAD || k == TC_DECK, yard = k == TC_YARD || (homes > 30 && !road && k != TC_LOT && k != TC_WATER && k != TC_WOOD);
+        const float lit = road ? sat(homes / 25.f) : 0;
+        vec3 c = k == TC_WALK || k == TC_PATH ? lerp(pal[TC_GRASS], pal[k], .3f) : pal[k];  // two metres of the eight
+        float lies = k == TC_WATER ? 0 : k == TC_WOOD ? .17f : road ? .60f - .55f * std::min(lit * 1.5f, 1.f) : k == TC_WALK ? .30f : k == TC_LOT || k == TC_APRON || k == TC_PAVED ? .55f : .80f;
+        const uint32_t s = (uint32_t)((a / 4) * 73856093 ^ (b / 3) * 19349663) * 2654435761u;
+        if (k == TC_LOT && (s >> 8 & 0xffff) < 19660) c = vec3{.20f, .20f, .197f} * (.6f + .5f * (s >> 24) / 255.f), lies = .88f;  // the broad roof of a shop or a plant
+        uint8_t *o = &px[((size_t)b * w + a) * 4], *q = &cover[((size_t)b * w + a) * 2];
+        o[0] = MB::b8(powf(c.x, 1 / 2.2f)), o[1] = MB::b8(powf(c.y, 1 / 2.2f)), o[2] = MB::b8(powf(c.z, 1 / 2.2f)), o[3] = yard ? 255 : 0;
+        q[0] = (uint8_t)(255 * lies + .5f), q[1] = (uint8_t)(255 * lit);
       }
     });
-    R.farPicture(w, h, px, {gTown.x0, gTown.z0, 1 / (gTown.x1 - gTown.x0), 1 / (gTown.z1 - gTown.z0)});
+    R.farPicture(w, h, px, cover, 1024, strewn(1024), {gTown.x0, gTown.z0, 1 / (gTown.x1 - gTown.x0), 1 / (gTown.z1 - gTown.z0)});
   }
 
   void init(const std::function<void(float)> &show) {  // show: told now and then how far it has come
@@ -957,11 +1002,13 @@ struct World {
       k.paintJersey();
     }
     CarSigns::paint();
+    if (gTown.on) paintStock(gAtlas);
     R.pack = gTown.on;
     if (gTown.on) R.bal = {.995f, 1, 1.01f};
     LawSigns::paint();
     Kit::townSigns();
     Kit::paintPast();
+    Kit::paintOval();
     ads.paint();
     if (gTown.on) Kit::paintSigns();
     paintBikes();

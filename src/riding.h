@@ -148,14 +148,14 @@ struct Riding {
     if (on && hero.mode != PM_RIDE) end();
     if (hero.mode == PM_RIDE && !on) player.toFoot(hero.p, hero.yaw);
     if (on) ride(dt);
-    else if (!gigs.phone() && afoot()) boards();
+    else if (!gigs.phone() && !(gigs.asks && missions.cur == Missions::GIG) && afoot()) boards();
   }
   void ask(float dt) {
     if (!transit.on) return;
     wait(dt);
     if (missions.cur == Missions::BUS && missions.bus.trip >= 0 && hero.veh >= 0) duty = cars.v[hero.veh].gen;
     else if (duty && missions.cur != Missions::BUS) Buses::empty(duty), duty = 0;
-    gEnv.calm = !gEnv.live && (on || buses.waiting >= 0 || buses.follow || slow || (missions.cur == Missions::BUS && missions.bus.trip >= 0));
+    gEnv.calm = !gEnv.live && (on || buses.waiting >= 0 || buses.follow || slow || gTown.oval.calm || (missions.cur == Missions::BUS && missions.bus.trip >= 0));
     const Buses::Run *q = on ? bus() : nullptr;
     gEnv.pace = q && paces ? clampf(1 - (q->late - 20) / 200, .35f, 1) : 1;
   }
@@ -398,17 +398,18 @@ struct Riding {
       if (gKeys.act.hit) gKeys.act = false, open = true, at = 0, openT = 0, snd.play(SX_CLICK, .5f, 0, 1.4f);
     }
   }
-  // He stands at the open door of a bus: then E is for that, wherever the pole is and whatever is behind him.
+  // He stands at the open door of a bus: then E is for that, wherever the pole is. Between it and a shop, or anything else that wants E, it goes by which way he looks.
   void boards() {
     for (auto &q : buses.run) {
       if (!q.on || !q.here || q.going || q.open < .6f || !q.to() || q.to()->last) continue;
       Vehicle *c = car(q);
       const vec3 p = c ? c->local(hero.p) : vec3{};
       if (!c || len(flat(p - doorAt(0))) > 2.4f || p.z < 1) continue;
+      if (Keys::spoken(Keys::BUS) && dot(yawDir(hero.yaw), c->right()) > -.5f) return;
       buses.waiting = Buses::poleId(*q.to()), lingers = 20;
       q.held = std::max(q.held, q.dwell < 9 ? .1f : 0.f);
-      gDash.hint("E: get on the " + wayOf(*q.to()).no + (Transit::now() < paid ? ", with your transfer" : ", $3.50"), .2f);
-      Keys::claim();
+      gDash.own("E: get on the " + wayOf(*q.to()).no + (Transit::now() < paid ? ", with your transfer" : ", $3.50"));
+      Keys::claim(Keys::BUS);
       if (gKeys.act.hit) gKeys.act = false, board(q, *c);
       return;
     }
