@@ -299,9 +299,10 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
 
 // Shared by every stage that needs light, sky or weather. The Frame block is filled once per frame by Renderer::environment().
 static const char *GLSL_COMMON = R"GLSL(
-layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas,uEdge,uEdgeK,uHor[8],uIce,uYear,uOpenK; };
+layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas,uEdge,uEdgeK,uHor[8],uIce,uYear,uDome,uOpenK; };
 #define PACK (uRainP.y>.5)      // a city pack: heights above the sea say nothing there
       // uYear.x: day of the year, for the trees of a city pack; y: which part of the pattern the clouds of that day are; z: how much more or less of them than usual. w: 1 when FS_SSR lays the sky and the banks on open water, which then must not have the sky already. uSeas: snow on the ground, then 1 in summer, in spring, in winter; nothing of these in autumn
+      // uDome, at night: light over the city low in the sky, xz towards it, y all round, w towards it
 #define uSun uSunT.xyz
 #define uTime uSunT.w
 #define uSunCol uSunC.rgb
@@ -334,6 +335,7 @@ vec3 hazeCol(vec3 d){ float az=toSun(d); return mix(uPal[7].rgb,uPal[6].rgb,az*a
 vec3 skyCol(vec3 d){
   float h=clamp(d.y,0.,1.), s=max(dot(d,uSky.xyz),0.), az=toSun(d), a3=az*az*az;
   vec3 c=mix(mix(uPal[1].rgb,uPal[0].rgb,a3),mix(uPal[3].rgb,uPal[2].rgb,a3*az),smoothstep(0.,.26,h)); c=mix(c,uPal[4].rgb,smoothstep(.12,.80,h));
+  c+=uPal[7].rgb*((uDome.y+uDome.w*pow(max(dot(normalize(d.xz+1e-5),uDome.xz)*.5+.5,0.),3.))*exp(-h*6.));
   return (c+uPal[5].rgb*(pow(s,7.)*.42+pow(s,80.)*1.1))*LEFT(d);
 }
 // What a shiny surface at height y sees: sky, and the buildings that stand round the camera, see World::horizon, their windows lit at night. Open country shows its trees only.
@@ -1392,16 +1394,22 @@ out vec2 q; void main(){ q=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=v
 )GLSL";
 
 static const char *FS_SKY = R"GLSL(
-in vec2 q; out vec4 o; uniform mat4 uIVP;
+in vec2 q; out vec4 o; uniform vec3 uDir[3]; uniform sampler2D uMoonT,uMilkyT; uniform vec3 uMoonS,uMoonK,uUmb; uniform vec4 uMoonP,uMilkyK,uMetA,uMetB; uniform mat4 uMoonA,uMilky; uniform vec3 uSunP; uniform float uAurora;      // see Night::inSky. uMoonP: its radius, that of a pixel, of the earth's shadow and its soft rim
 float dens(vec2 p){ vec2 w=vec2(texture(uNoise,p*.7+.31).g,texture(uNoise,p*.7+.77).g)-.5; return texture(uNoise,p+w*.05).r*.72+texture(uNoise,p*3.1+w*.12+.4).r*.28; }
 #ifdef TOWN
 #define STREAKS .09
 #else
 #define STREAKS .34
 #endif
-void main(){ vec4 f=uIVP*vec4(q*2.-1.,1.,1.); vec3 d=normalize(f.xyz/f.w-uCam); vec3 c=skyCol(d); float s=dot(d,uSky.xyz),mu=max(s,0.),ms=max(dot(d,uMoon.xyz),0.);
-  if(uSky.w>.01&&d.y>0.){ vec3 a=abs(d); vec3 k=a.x>a.y&&a.x>a.z?vec3(d.yz/a.x,sign(d.x)):a.y>a.z?vec3(d.xz/a.y,sign(d.y)*2.):vec3(d.xy/a.z,sign(d.z)*3.); vec2 g=k.xy*95.,gi=floor(g); vec2 h=h22(gi+k.z*37.); float m=h21(gi+k.z*11.); float r=length(fract(g)-.2-.6*h),w=max((fwidth(g.x)+fwidth(g.y))*.55,.03); if(w<.8) c+=vec3(.85,.92,1.)*uSky.w*step(.95,m)*pow((m-.95)*20.,3.)*smoothstep(w,0.,r)*.30*smoothstep(.06,.55,d.y)*(.75+.25*sin(uTime*(2.+m*5.)+m*90.)); }      // stars, few of them over a lit city
-  if(uMoon.w>.001){ float md=smoothstep(.99990,.99994,ms); vec3 mx=normalize(cross(uMoon.xyz,vec3(0,1,0))),my=cross(mx,uMoon.xyz); vec2 mp=vec2(dot(d,mx),dot(d,my))*70.; float mr=.72+.5*(nsl(mp*.11+.2,1.)-.5)-.35*smoothstep(.5,.62,nsl(mp*.05+.6,1.)); c+=uMoon.w*(vec3(1.,.96,.88)*md*mr*1.6+vec3(.20,.24,.34)*(pow(ms,900.)*.30+pow(ms,60.)*.05)); }
+void main(){ vec3 d=normalize(uDir[2]+uDir[0]*(q.x*2.-1.)+uDir[1]*(q.y*2.-1.)); vec3 c=skyCol(d); float s=dot(d,uSky.xyz),mu=max(s,0.),ms=max(dot(d,uMoon.xyz),0.);
+  if(uMilkyK.g>0.&&d.y>0.){ vec3 g=mat3(uMilky)*d; float b=asin(clamp(g.z,-1.,1.))/(PI*.5); vec2 u=vec2(atan(g.y,g.x)/(2.*PI),.5+.5*sign(b)*sqrt(abs(b))); float m=textureLod(uMilkyT,u,0.).r; m*=m*(.86+.28*nsl(g.xy*1.7+g.z*2.3,1.)); c+=uMilkyK.rgb*max(m-.05,0.)*exp(-.22/(d.y+.05)); }
+  if(uMetA.w>0.){ vec3 n=normalize(cross(uMetA.xyz,uMetB.xyz)),e=uMetB.xyz-uMetA.xyz; float t=dot(d-uMetA.xyz,e)/max(dot(e,e),1e-9),x=dot(d,n)/uMoonP.y; if(t>0.&&t<1.02&&dot(d,uMetA.xyz)>0.) c+=vec3(.92,1.,.96)*uMetA.w*t*t*exp(-x*x*.9)*smoothstep(1.02,1.,t); }
+  if(uAurora>0.&&d.y>0.&&d.z<.3){ float a=atan(d.x,-d.z),f=.10+.05*sin(a*2.3+uTime*.011)+.05*nsl(vec2(a*.21,uTime*.0021),1.),r=.2+smoothstep(.38,.72,nsl(vec2(a*1.1+uTime*.0035,uTime*.0011),1.))*(.35+.9*nsl(vec2(a*3.7-uTime*.002,uTime*.0017+.4),2.)),y=d.y-f; float v=smoothstep(-.05,.02,y)*exp(-max(y,0.)*(11.-4.*r)); c+=uAurora*smoothstep(1.35,.5,abs(a))*(vec3(.32,1.,.45)*v*(.45+.55*r)+vec3(.85,.16,.30)*r*smoothstep(.02,.22,y)*exp(-max(y,0.)*4.2)*.32+vec3(.10,.28,.14)*exp(-abs(y)*5.)); }
+  if(ms>.9997){ vec3 e=(d-uMoon.xyz)/uMoonP.x; float r=length(e),a=clamp((1.-r)*uMoonP.x/uMoonP.y+.5,0.,1.);      // the moon, as it stands to the sun: its own face, turned as it is
+    if(a>0.){ float m1=sqrt(max(1.-r*r,0.)); vec3 n=normalize(e-uMoon.xyz*m1),b=mat3(uMoonA)*n; float al=textureLod(uMoonT,vec2(atan(b.y,b.x)*(.9/PI)+.5,.5-asin(clamp(b.z,-1.,1.))/PI),max(log2(115.*uMoonP.y/uMoonP.x),0.)).r; al=.07+1.75*al*al;
+      float m0=dot(n,uMoonS); vec3 l=vec3(max(m0,0.)*(1.2/(max(m0,0.)+m1+.02)+.4)); if(uMoonP.z>0.){ vec3 h=n-uUmb; h-=uMoonS*dot(h,uMoonS); float s=length(h); l*=1.-.8*smoothstep(uMoonP.w,uMoonP.z,s); l=mix(l,vec3(.115,.030,.011)*uSunP.z*(.35+.9*pow(s/uMoonP.z,3.)),smoothstep(uMoonP.z+.14,uMoonP.z-.10,s)*step(0.,m0)); }
+      c+=uMoonK*al*a*(l+vec3(.011,.013,.016)*(1.-uMoon.w)); } }
+  if(uMoon.w>.001) c+=uMoon.w*vec3(.24,.26,.31)*(pow(ms,6000.)*.20+pow(ms,900.)*.08+pow(ms,60.)*.03);
   if(d.y>.004){ vec2 p=d.xz/(d.y+.11); vec2 e=normalize(uSky.xz+1e-5);
     float ci=texture(uNoise,vec2(dot(p,vec2(.8,.6))*.012,dot(p,vec2(-.6,.8))*.060)+uTime*.0002).r; c=mix(c,uPal[12].rgb*.74+uPal[14].rgb*.53*mu*mu,smoothstep(.52,.80,ci)*STREAKS*smoothstep(.05,.3,d.y));                          // high streaks
 #ifdef TOWN
@@ -1411,7 +1419,9 @@ void main(){ vec4 f=uIVP*vec4(q*2.-1.,1.,1.); vec3 d=normalize(f.xyz/f.w-uCam); 
     vec2 u=p*.046+vec2(uTime*.0006,.17); float n=dens(u)+uCloud*.32,n2=dens(u+e*.011)+uCloud*.32; float cl=smoothstep(.515,.625,n)*smoothstep(.015,.13,d.y); float lit=clamp(.5+(n-n2)*5.5,0.,1.)*mix(1.,.62,smoothstep(.60,.80,n))*(1.-.55*uCloud);       // fair-weather heaps, lit from the sun side
 #endif
     vec3 cc=mix(uPal[13].rgb,uPal[12].rgb,lit)+uPal[14].rgb*pow(mu,6.)*(1.-.6*cl)*(1.-uCloud)+uMoon.w*vec3(.10,.12,.17)*pow(ms,24.)*(1.-cl*.7); c=mix(c,mix(cc,hazeCol(d),smoothstep(.22,.03,d.y)*.7),cl*.90); }
-  c+=uPal[15].rgb*smoothstep(.99955,.99985,s)*(1.-uCloud); if(d.y<0.) c=mix(c,hazeCol(d),smoothstep(0.,-.03,d.y)); o=vec4(mix(c,hazeCol(d),uFog.w*exp(-max(d.y,0.)*(PACK?mix(5.,.9,uFog.w*uFog.w):5.))),0.);
+  if(s>.995&&uCloud<1.){ float r=distance(d,uSky.xyz)/uSunP.x,a=clamp((1.-r)*uSunP.x/uMoonP.y+.5,0.,1.)*(.55+.45*sqrt(max(1.-r*r,0.))); if(uSunP.y>0.) a=max(a-clamp((uMoonP.x-distance(d,uMoon.xyz))/uMoonP.y+.5,0.,1.),0.);      // half a degree and no more; what makes it look larger is its glare
+    c+=uPal[15].rgb*(3.*a+(1.-uSunP.y)*(.55*exp(-r*.75)+.05*exp(-r*.16)))*(1.-uCloud); }
+ if(d.y<0.) c=mix(c,hazeCol(d),smoothstep(0.,-.03,d.y)); o=vec4(mix(c,hazeCol(d),uFog.w*exp(-max(d.y,0.)*(PACK?mix(5.,.9,uFog.w*uFog.w):5.))),0.);
   if(uEdgeK.y>0.){ float g=gloomAt(d); o.rgb*=(1.-g)*(1.-g); const float S=PI/18.; vec2 a=vec2(atan(d.z,d.x),asin(clamp(d.y,-1.,1.)))/S; vec2 m=abs(fract(a+.5)-.5)*S*vec2(cos(a.y*S),1.); float px=1.1/uRes.y,late=smoothstep(520.,800.,outOf(uCam.xz));      // where it was, for a while, the lines it hung on
     vec2 l=1.-smoothstep(vec2(0.),vec2(px*1.8),m); o.rgb+=vec3(.13,1.,.36)*uEdgeK.z*.10*g*g*max(l.x,l.y)*smoothstep(.0,.06,d.y)*smoothstep(1.25,.3,a.y*S)*(1.-smoothstep(-.06,.06,.35+late*.7-h21(floor(a)+31.5))); } }
 )GLSL";
@@ -1629,7 +1639,7 @@ struct Prog {
   void m(const char *n, const mat4 &a) { glUniformMatrix4fv(u(n), 1, GL_FALSE, a.m); }
 };
 // Every sampler keeps one texture unit for good, so a pass only binds what changes.
-enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER, TU_REAR, TU_ICE, TU_FAR, TU_COVER, TU_STREW, TU_OPEN };
+enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER, TU_REAR, TU_ICE, TU_FAR, TU_COVER, TU_STREW, TU_MOON, TU_MILKY, TU_OPEN };
 static bool gLawn = false;  // a city pack's lawns: darker than the parks of the built-in New York
 static void gaveUp(const char *kind, const char *name, const char *log);  // report.h
 static GLuint compileStage(GLenum t, const char *name, const char *src, bool common, std::string defs) {
@@ -1673,7 +1683,7 @@ static Prog makeProg(const char *name, const char *vs, const char *fs, const std
   p.use();
   static const std::pair<const char *, int> un[] = {{"uNoise", TU_NOISE}, {"uAtlas", TU_ATLAS}, {"uRefl", TU_REFL}, {"uShadow", TU_SHADOW}, {"uWear", TU_WEAR},
                                                     {"uLDat", TU_LDAT},   {"uLIdx", TU_LIDX},   {"uWave", TU_WAVE}, {"uWords", TU_WORDS},   {"uDef", TU_DEF},
-                                                    {"uLeaf", TU_LEAF},   {"uMeter", TU_METER}, {"uRear", TU_REAR}, {"uIceMap", TU_ICE}, {"uCity", TU_FAR}, {"uCover", TU_COVER}, {"uStrew", TU_STREW}, {"uOpen", TU_OPEN}, {"uTex", TU_A},     {"uZ", TU_B},           {"uDepth", TU_C},
+                                                    {"uLeaf", TU_LEAF},   {"uMeter", TU_METER}, {"uRear", TU_REAR}, {"uIceMap", TU_ICE}, {"uCity", TU_FAR}, {"uCover", TU_COVER}, {"uStrew", TU_STREW}, {"uMoonT", TU_MOON}, {"uMilkyT", TU_MILKY}, {"uOpen", TU_OPEN}, {"uTex", TU_A},     {"uZ", TU_B},           {"uDepth", TU_C},
                                                     {"uBloom", TU_D},     {"uSsr", TU_D},       {"uAO", TU_E},      {"uRoof", TU_E},        {"uFont", TU_A}, {"uKeep", TU_E}};
   for (auto &q : un) {
     GLint l = glGetUniformLocation(p.id, q.first);
@@ -2344,17 +2354,17 @@ struct Env {
     }
     return o;
   }
-  // Towards the sun over London, x east and z south: the usual short formula, good to a hundredth of a degree. moon: what stands for it, eleven hours behind.
-  static vec3 overhead(int day, float h, float zone, bool moon = false) {
+  // Towards the sun over London, x east and z south: the usual short formula, good to a hundredth of a degree: quick, for all who only want to know how high he stands. The sky itself goes by heavens().
+  static vec3 overhead(int day, float h, float zone) {
     const double D = 3.14159265358979 / 180, n = day - 10957.5 + (h - zone) / 24, g = (357.529 + .98560028 * n) * D, L = (280.459 + .98564736 * n + 1.915 * sin(g) + .020 * sin(2 * g)) * D, e = 23.437 * D,
-                 dec = moon ? -8 * D : asin(sin(e) * sin(L)), ha = fmod(280.46062 + 360.98564737 * n - 81.25, 360) * D - atan2(cos(e) * sin(L), cos(L)) + (moon ? 165 * D : 0), la = 42.98 * D;
+                 dec = asin(sin(e) * sin(L)), ha = fmod(280.46062 + 360.98564737 * n - 81.25, 360) * D - atan2(cos(e) * sin(L), cos(L)), la = 42.98 * D;
     return vec3{(float)(-cos(dec) * sin(ha)), (float)(sin(la) * sin(dec) + cos(la) * cos(dec) * cos(ha)), (float)(sin(la) * cos(dec) * cos(ha) - cos(la) * sin(dec))};
   }
   float ahead() const { return live && utc != 0 ? 12.9f - (12 + 81.25f / 15) - utc : 0; }  // of the sun of orb() before the clocks of London, in a shared world
-  vec3 sunAt(int d, float h, bool moon = false) const {
+  vec3 sunAt(int d, float h) const {
     if (!real) h += ahead();
-    if (!real) return moon ? orb(fmodf(h + 48, 24.f) + 11, -8) : orb(fmodf(h + 48, 24.f), dec());
-    return overhead(d, h, utc != 0 ? utc : clockOf(d, h), moon);
+    if (!real) return orb(fmodf(h + 48, 24.f), dec());
+    return overhead(d, h, utc != 0 ? utc : clockOf(d, h));
   }
   // 0 by day .. 1. In a city pack as deep as the sun stands: street lamps come on some fifteen minutes after sunset, as London's do.
   float night() const {
@@ -2370,7 +2380,7 @@ struct Env {
   bool lamps() const { return night() > .25f; }
   bool dim() const { return lamps() || rain > .3f || fog > .25f; }  // whoever drives has his lights on
   float air() const { return temp; }  // degrees outside, for a thermometer
-  // New York: towards the sun (or, half a day behind it, the moon) as seen from the turned Manhattan grid in late summer: it sets over New Jersey. In the afternoon it
+  // New York: towards the sun as seen from the turned Manhattan grid in late summer: it sets over New Jersey. In the afternoon it
   // lags a little to the south, so that it still reaches into the cross streets.
   static vec3 orb(float hour, float dec) {
     float ha = (hour - 12.9f) * PI / 12, la = 40.7f * PI / 180;
@@ -2382,6 +2392,22 @@ struct Env {
   }
 };
 static Env gEnv;
+
+// Sun, moon, planets and stars as they stand over the city at this moment, see heaven.h. In a shared world that is the sky of the real London at this minute.
+// New York has it for the evening of 21 September 2002; only its sun goes its own way, see Env::orb().
+static const Heaven::Now &heavens() {
+  thread_local Heaven::Now o;
+  thread_local float h0 = -1, u0 = 0;
+  thread_local int d0 = -1;
+  thread_local bool r0 = false;
+  const Env &e = gEnv;
+  if (h0 != e.hour || d0 != e.day || u0 != e.utc || r0 != e.real) {
+    h0 = e.hour, d0 = e.day, u0 = e.utc, r0 = e.real;
+    if (e.real) Heaven::look(e.day, e.hour, e.utc != 0 ? e.utc : Env::clockOf(e.day, e.hour), Heaven::LONDON, o);
+    else Heaven::look(Env::dayOf(2002, 9, 21) + (e.hour < 12), e.hour + e.ahead() - .08, -4, Heaven::YORK, o);
+  }
+  return o;
+}
 
 // Colours of sky and light by the height of the sun, in linear HDR units; blended between rows.
 enum Pal {
@@ -2564,7 +2590,7 @@ struct FrameU {
   vec4 pal[18], pud[16], rip[8];
   vec4 sunT, sunC, sky, moon, envA, envB, grid, fog, rainP;
   mat4 rainM;
-  vec4 seas, edge, edgeK, hor[8], ice, year, openK;
+  vec4 seas, edge, edgeK, hor[8], ice, year, dome, openK;
 };  // the shaders' Frame block, std140
 
 // Everything as large as the picture but the samples, which are two thirds of it, see Renderer::samples. One set for each step of the sharpness; what has been made is kept.
@@ -2574,7 +2600,10 @@ struct Targets {
   Target hdr, refl, zT, ssrT, aoT, aoB, airT, bloom[BL];
 };
 
+#include "night.inc"
+
 struct Renderer : Targets {
+  Night night;
   static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 80;
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
   bool pack = false;
@@ -2708,6 +2737,7 @@ struct Renderer : Targets {
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 4, GL_FLOAT, 0, sizeof(vec4), nullptr);
     lampN = (int)at.size();
+    night.city(at);
   }
   GLuint partVao = 0, partVb = 0, uiVao = 0, uiVb = 0;
   vec3 sun{0, 1, 0}, sunCol, shSun{0, 0, 0};
@@ -2773,6 +2803,7 @@ struct Renderer : Targets {
     depth = makeProg("depth", VS_SCENE, "void main(){}", "", false, false);
     depthCut = makeProg("depth cut-out", VS_SCENE, FS_DEPTH, std::string("#define CUTDEPTH\n") + LEAF_GLSL, false, false);
     sky = makeProg("sky", VS_FULL, FS_SKY, "#define RAWSKY\n");
+    night.init();
     wireP = makeProg("wire", VS_WIRE, FS_WIRE, "", true);
     part = makeProg("particles", VS_PART, FS_PART, "", true);
     lampP = makeProg("far lamps", VS_LAMP, FS_LAMP, "", true);
@@ -3415,7 +3446,9 @@ struct Renderer : Targets {
   }
   void environment() {
     const float hr = fmodf(gEnv.hour + 48, 24.f), rain = sat(gEnv.rain), fog = sat(gEnv.fog), nt = gEnv.night(), grey = std::max(sat(rain * 1.4f), .85f * smooth(.45f, 1, gEnv.cloud));
-    vec3 s = gEnv.sunAt(gEnv.day, gEnv.hour), mo = gEnv.sunAt(gEnv.day, gEnv.hour, true), c[PA_N];
+    vec3 s = gEnv.sunAt(gEnv.day, gEnv.hour), c[PA_N];
+    const Heaven::Now &o = heavens();
+    const vec3 mo = o.body[Heaven::MOON].d;
     float e = asinf(s.y) * 180 / PI, ex;
     const int NK = (int)(sizeof SKY / sizeof *SKY);
     int k = 1;
@@ -3467,30 +3500,46 @@ struct Renderer : Targets {
     c[PA_DOWN] = lerp(c[PA_DOWN], vec3{1, 1, 1} * (lum(c[PA_DOWN]) * lerp(.75f, 1.2f, nt)), grey);
     ex *= 1 + .20f * grey;
     bool moon = e < -2.5f;
-    float mi = smooth(-3, -10, e) * smooth(.02f, .2f, mo.y) * (1 - .9f * grey);
+    const float full = powf(night.moonlight, .7f);  // the eye makes up for some of what half a moon lacks
+    float mi = 1.3f * smooth(-3, -10, e) * full * (1 - .9f * grey);
     sun = moon ? mo : s;
-    sunCol = moon ? vec3{.105f, .14f, .22f} * mi : c[PA_SUN] * (smooth(-1.5f, 2.f, e) * (1 - .97f * grey) * (1 - .7f * fog));
+    sunCol = moon ? vec3{.122f, .146f, .200f} * mi : c[PA_SUN] * (smooth(-1.5f, 2.f, e) * (1 - .97f * grey) * (1 - .7f * fog));
     exposure = ex;
+    const float deep = smooth(-7, -15, e), town = gLawn ? lerp(.40f, 1.15f, sqrtf(sat(night.glow))) : 1;  // over dark land the night is darker than over the lamps of the city
+    for (int i : {PA_HOR, PA_HOR2, PA_MID, PA_MID2, PA_ZEN, PA_HAZE, PA_HAZE2, PA_CLOUD, PA_CLOUD2}) c[i] = c[i] * lerp(1, town, deep) + vec3{.0030f, .0048f, .0080f} * (deep * full * (1 - grey));
+    c[PA_UP] *= lerp(1, sqrtf(town), deep);
+    if (gLawn) for (int i : {PA_CLOUD, PA_CLOUD2}) c[i] = lerp(c[i], vec3{1.03f, 1, .97f} * (lum(c[i]) * lerp(.28f, 1.f, sqrtf(sat(night.glow)))) + vec3{.010f, .013f, .018f} * (full * (i == PA_CLOUD ? 1.f : .4f) * (1 - grey)), deep);  // lit from below, by the city; away from it they are black holes among the stars
+    fr.dome = {};
+    if (const float l = len(night.dome); gLawn && l > 1e-3f) fr.dome = {night.dome.x / l, .15f * deep * sat(night.glow), night.dome.z / l, deep * 1.3f * sat(l * 1.6f)};
+    if (o.covered > 0) {  // the eye does not notice half a sun missing, only the last tenth
+      const float k = powf(1 - o.covered + .0004f, .4f);
+      sunCol *= moon ? 1 : k;
+      for (int i = 0; i < PA_N; i++) c[i] *= k;
+    }
     static const float HM[][2] = {{0, .30f},  {2, .13f},     {4.5f, .06f},  {6.5f, .30f},  {8, .28f}, {10, .16f},
                                   {15, .18f}, {17.1f, .34f}, {19.5f, .60f}, {21.5f, .62f}, {24, .30f}},
                        OF[][2] = {{0, .17f},  {3, .10f},  {5.5f, .12f}, {8, .55f}, {16, .55f},
                                   {18, .72f}, {20, .52f}, {22, .30f},   {24, .17f}};  // share of windows lit through the day: homes, offices
     if (gLawn) c[PA_DOWN] += (c[PA_UP] * .34f + sunCol * (.13f * std::max(sun.y, 0.f))) * gEnv.snow;  // snow throws the light back up: no wall in shade is dark above it
     for (int i = 0; i < PA_SUN; i++) fr.pal[i] = {c[i].x, c[i].y, c[i].z, 0};
-    vec3 d = c[PA_SUN] * 8.f * smooth(-3, 0, e);
+    vec3 d = c[PA_SUN] * 8.f * smooth(-3, 0, e) / (o.covered > 0 ? powf(1 - o.covered + .0004f, .4f) : 1);
     fr.pal[15] = {d.x, d.y, d.z, 0};
     float day = lum(c[PA_UP]) / .70f, gain = .94f / ex * lerp(1, 1.2f, nt);
     fr.pal[16] = {.16f * day + .012f, .145f * day + .008f, .135f * day + .005f, day};
     fr.pal[17] = gLawn ? vec4{.53f * gain, .41f * gain, .28f * gain, hr} : vec4{.62f * gain, .36f * gain, .155f * gain, hr};
     fr.sunT = {sun.x, sun.y, sun.z, gTime};
     fr.sunC = {sunCol.x, sunCol.y, sunCol.z, ex};
-    fr.sky = {s.x, s.y, s.z, smooth(-5, -14, e) * (1 - grey)};
-    fr.moon = {mo.x, mo.y, mo.z, smooth(-1, -9, e) * smooth(-.01f, .06f, mo.y) * (1 - .97f * grey)};
+    const vec3 seen = gEnv.real ? o.body[Heaven::SUN].d : s;
+    fr.sky = {seen.x, seen.y, seen.z, 0};
+    fr.moon = {mo.x, mo.y, mo.z, smooth(-1, -9, e) * smooth(-.01f, .06f, mo.y) * full * (1 - .97f * grey)};
+    const float air = 1 / (std::max(mo.y, 0.f) + .07f);
+    night.moonCol = vec3{expf(-.045f * air), expf(-.085f * air), expf(-.17f * air)} * (.31f * smooth(-.012f, .01f, mo.y) * (1 - grey));
+    night.lumK = std::max(.0008f, .30f * lum(lerp(c[PA_ZEN], c[PA_MID], .4f)));
     fr.envA = {nt, sat(gEnv.wet) * (1 - .45f * std::max(gEnv.snow, gEnv.white)), rain, byHour(HM, 11, hr) * (gLawn ? lerp(.45f, 1, nt) : 1)};  // few turn on a light while the sun is up
     fr.seas = {gEnv.snow, gEnv.season == Env::SUMMER ? 1.f : 0, gEnv.season == Env::SPRING ? 1.f : 0, gEnv.season == Env::WINTER ? 1.f : 0};
     fr.ice = ice;
     const float w = gEnv.day * 24.f + gEnv.hour;
-    fr.year = {gEnv.leafDay(), (float)((gEnv.day * 7919) % 512) / 512, .022f * sinf(w * .37f) + .018f * sinf(w * .11f + 1) - .014f, 0};
+    fr.year = {gEnv.leafDay(), (float)((gEnv.day * 7919) % 512) / 512, .022f * sinf(w * .37f) + .018f * sinf(w * .11f + 1) - .014f - .12f * smooth(0, -12, e) * (1 - smooth(.10f, .55f, std::max(gEnv.cloud, rain))), 0};  // the heaps of a fair day sink away after sunset, and a clear night is clear
     fr.edge = edge.box;
     fr.edgeK = {edge.k.x, edge.k.y, .34f / ex, edge.k.w};
     if (edge.k.x <= 0) fr.edgeK.z = 0;
@@ -3922,6 +3971,8 @@ struct Renderer : Targets {
     mat4 Vm = mLook(v.eye, v.at, upv), VP = P * Vm;
     environment();
     lampLights(v.eye);
+    night.eyes(v.eye, lights, heavens(), std::max(sat(gEnv.rain * 1.4f), smooth(.45f, 1, gEnv.cloud)), sat(gEnv.fog), len(v.eye - lastEye) > 12 || fabsf(gEnv.hour - lastHour) > .2f);
+    night.step(heavens());
     airLights(v.eye, fwd);
     gridLights(v.eye);
     lights.clear();
@@ -4072,7 +4123,8 @@ struct Renderer : Targets {
     stamp("shadows: rain roof");
     if (pack) {
       const float HALF = 192, UP = 460;
-      const vec3 to{floorf(v.eye.x / 16 + .5f) * 16, 0, floorf(v.eye.z / 16 + .5f) * 16};
+      // 24: whole texels of both pictures, or edges of shade creep
+      const vec3 to{floorf(v.eye.x / 24 + .5f) * 24, 0, floorf(v.eye.z / 24 + .5f) * 24};
       const float base = floorf(v.eye.y / 100) * 100;  // hills
       if (openDue) {  // the second half of the work, a picture later
         openDue = false;
@@ -4104,6 +4156,10 @@ struct Renderer : Targets {
       glBindBuffer(GL_ARRAY_BUFFER, partVb);
       glBufferData(GL_ARRAY_BUFFER, parts.size() * sizeof(PartV), parts.data(), GL_STREAM_DRAW);
     }
+    const auto from = [&](mat4 m) {  // the same without the way to the eye, which lies in the middle then
+      m.m[12] = m.m[13] = m.m[15] = 0, m.m[14] = P.m[14];
+      return m;
+    };
     auto drawParts = [&](const mat4 &vp, vec3 cam, float w, float h) {
       if (parts.empty()) return;
       common(part, cam, w, h);
@@ -4113,15 +4169,18 @@ struct Renderer : Targets {
     };
     auto drawSky = [&](const mat4 &vp, vec3 cam, float w, float h) {
       common(sky, cam, w, h);
-      sky.m("uIVP", mInv(vp));
+      const float *m = vp.m;  // right, up and ahead out of its rows: by way of the inverse and places on the map a narrow view, and the moon in it, would come in steps
+      const vec3 X{m[0], m[4], m[8]}, Y{m[1], m[5], m[9]}, Z{m[3], m[7], m[11]}, dir[3] = {X / dot(X, X), Y / dot(Y, Y), Z};
+      sky.v3("uDir[0]", dir[0]), sky.v3("uDir[1]", dir[1]), sky.v3("uDir[2]", dir[2]);
+      const bool main = &vp == &VP, rear = !main && back && &vp == &BVP;
+      const float half = rear ? .235f : tanf(v.fov * .5f);
+      night.inSky(sky, heavens(), 2 * half / h);
       glBindVertexArray(emptyVao);
       glDepthMask(GL_FALSE);
       glDrawArrays(GL_TRIANGLES, 0, 3);
       glDepthMask(GL_TRUE);
-    };
-    const auto from = [&](mat4 m) {  // the same without the way to the eye, which lies in the middle then
-      m.m[12] = m.m[13] = m.m[15] = 0, m.m[14] = P.m[14];
-      return m;
+      if (main) stamp("sky");
+      if (!Cost::without(Cost::STARS)) night.draw(from(vp), cam, w, h, main ? h / scale : h, half, main ? scale : 1, heavens(), main);
     };
     const auto first = [&](const mat4 &vp, vec3 eye, bool mirrored) {
       glEnable(GL_POLYGON_OFFSET_FILL);
@@ -4284,7 +4343,7 @@ struct Renderer : Targets {
     stamp("fades and thin");
     laps.to("render: submit glass and rest");
     drawSky(VP, v.eye, fw, fh);
-    stamp("sky");
+    stamp("stars");
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);

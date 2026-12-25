@@ -251,7 +251,7 @@
           if (q.wood && inSoft(q, v)) return q.f;
         return townGround(TC_WOOD);
       };
-      if (l.k == TC_WALK || l.k == TC_APRON) {  // each triangle for itself: it knows which way its street runs, for the joints between the flags
+      if (fine && (l.k == TC_WALK || l.k == TC_APRON)) {  // each triangle for itself: it knows which way its street runs, for the joints between the flags
         for (size_t i = 0; i + 2 < l.i.size(); i += 3) {
           const vec2 c = (l.v[l.i[i]] + l.v[l.i[i + 1]] + l.v[l.i[i + 2]]) * (1 / 3.f);
           float best = 20, turn = 0;

@@ -1347,6 +1347,7 @@ struct World {
     clearFelled();
     noSignal.clear();
     size_t room = 1 << 20;  // of snow banks to the card in one picture
+    int start = 2;          // threads for them
     R.statics.clear();
     R.glassy.clear();
     R.fades.clear();
@@ -1356,8 +1357,8 @@ struct World {
         for (auto &w : t->wood)
           if (w.m.n) R.statics.push_back(&w.m);
         if (gEnv.snow > .5f && t->kind == TK_TOWN) {
-          if (!t->cleared) {
-            t->cleared = 1;
+          if (!t->cleared && start) {
+            start--, t->cleared = 1;
             t->shovel = std::async(std::launch::async, [q = &gTown.get(t->a, t->b)] {
               Kit k;
               k.townBanks(*q);
