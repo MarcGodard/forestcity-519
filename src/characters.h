@@ -101,7 +101,7 @@ static vec3 torso(float v, bool fem);
 struct BodyIn {
   vec3 pelvis, up, hipR, spine, shR, anL, anR, toeL, toeR, haL, haR, look, kneeL, kneeR, elbL, elbR, upL{0, 1, 0}, upR{0, 1, 0}, pmL{0, 0, 0}, pmR{0, 0, 0};
   float shW = .185f, girth = 1;
-  bool sunk = false;  // hands in the pockets: they may be inside the clothes
+  float sunk = 0, palm[2] = {1, 1};  // sunk: hands in the pockets may be inside the clothes; palm: how far the palms given here count, 0 as they hang
 };
 static Skel solveBody(BodyIn b) {
   Skel s;
@@ -121,8 +121,8 @@ static Skel solveBody(BodyIn b) {
     {
       vec3 f = norm(cross(b.spine, b.hipR)), d = ha - b.pelvis;
       float x = dot(d, b.hipR) / (.235f * b.girth), z = dot(d, f) / (.190f * b.girth), y = dot(d, b.spine), r = sqrtf(x * x + z * z);
-      if (r < 1 && r > .01f && !b.sunk)
-        ha += (b.hipR * (x * .235f) + f * (z * .190f)) * (b.girth * (1 / r - 1) * smooth(0, .5f, r) * smooth(-.38f, -.24f, y) * smooth(.45f, .30f, y));
+      if (r < 1 && r > .01f)
+        ha += (b.hipR * (x * .235f) + f * (z * .190f)) * (b.girth * (1 / r - 1) * smooth(0, .5f, r) * smooth(-.38f, -.24f, y) * smooth(.45f, .30f, y) * (1 - b.sunk));
     }  // hands stay outside the clothes
     sh += nk * (.045f * sat(dot(ha - sh, nk) * 2.4f));
     int S0 = q ? J_SHR : J_SHL;
@@ -130,7 +130,7 @@ static Skel solveBody(BodyIn b) {
     j[S0 + 2] = ha;
     j[S0 + 1] = ik2(sh, j[S0 + 2], UARM, FARM, q ? b.elbR : b.elbL);
     vec3 pm = q ? b.pmR : b.pmL, fd = norm(j[S0 + 2] - j[S0 + 1]);
-    if (len(pm) < .01f) pm = restPalm(fd, cross(b.spine, b.shR), b.spine, q) * .07f;
+    if (len(pm) < .01f || b.palm[q] < 1) pm = lerp(restPalm(fd, cross(b.spine, b.shR), b.spine, q) * .07f, pm, len(pm) < .01f ? 0 : b.palm[q]);
     j[q ? J_PMR : J_PML] = j[S0 + 2] + pm;
     int H = q ? J_HIPR : J_HIPL, T = q ? J_TOER : J_TOEL;
     vec3 an = q ? b.anR : b.anL;
@@ -2454,7 +2454,7 @@ static void clearArms(Skel &k, const Look &L, bool pocket = false) {
         if (const float d = inside(el + (ha - el) * t, lerp(sl, .026f, sat(t)), way); d > worst) worst = d, push = way * (d * sc / std::max(t, .6f));
       }
       const float e = std::max(inside(el, sl, way), 0.f);
-      if (e > .003f) pole += way * (e * 3 + .02f);
+      if (e > .003f) pole += way * ((e - .003f) * 3 + .02f * sat((e - .003f) * 60));
       if (worst <= .003f && e <= .003f) break;
       any = true;
       ha += push;
@@ -2499,7 +2499,7 @@ static float glance(float t, int seed) {  // where somebody looks: he holds it f
 // Which leg carries somebody who stands: -1 left .. 1 right. He stays on one for a while, then the hips go over to the other.
 static float standOn(float t, int seed) {
   const float u = t * .095f + seed * .618f, i = floorf(u), f = smooth(0, .13f, u - i);
-  auto h = [&](float k) { const float a = sinf(k * 12.9898f + seed * 3.77f); return a > 0 ? .55f + .45f * a : -.55f + .45f * a; };
+  auto h = [&](float k) { float a = sinf(k * 12.9898f + seed * 3.77f) * 437.5f; a = (a - floorf(a)) * 2 - 1; return a > 0 ? .55f + .45f * a : -.55f + .45f * a; };
   return lerp(h(i - 1), h(i), f) + .05f * sinf(t * .7f + seed);
 }
 // A wrist when the phone is at the ear, from the middle of the head: the elbow hangs low in front of the ribs, the hand lies along the jaw.
@@ -2674,7 +2674,8 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
     }
   vec3 ch = b.pelvis + b.spine * .36f + norm(b.spine + U * .5f) * .085f, hd = b.pelvis + b.spine * .36f + U * .305f + F * .03f;
   bool pock = !L.bag && !L.hold && (L.topT == 1 || L.topT == 5 || (L.topT == 2 && seed % 3 == 0)) && kind < 3;
-  const bool sunk = idle > .5f && !sit && !L.hold && (L.bag < 2 || L.bag == 4) && !L.skirt && L.topT != 3 && kind == 3 && seed % 3;  // both hands in the trousers
+  const float still = smooth(.15f, 1, idle);  // how far he has come to rest: arms go into their pose with it
+  const bool sunk = still > 0 && !sit && !L.hold && (L.bag < 2 || L.bag == 4) && !L.skirt && L.topT != 3 && kind == 3 && seed % 3;  // both hands in the trousers
   const float girth = girthOf(L);
   for (int q = 0; q < 2; q++) {
     float o = q ? 1.f : -1.f, a = q ? -sw : sw;
@@ -2702,13 +2703,14 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
         el = out * .4f - F;
       }
     }
+    const vec3 swung = h, bow = el;
     if (pock) {  // the pouch of a hoodie, the pockets of a jacket
       const float y = L.topT == 1 ? .070f : .030f;
       const vec3 w = torso(y, L.fem) * (L.bulk * (L.topT == 5 ? 1.14f : 1.06f));
       h = b.pelvis + b.spine * y + (L.topT == 1 ? out * (w.x * .60f) + F * (w.y * .74f + L.belly * .05f) : out * (w.x * .84f) + F * (w.y * .46f));
       el = -F * .8f + out;
       pm = -out * IN_POCKET;
-    } else if (idle > .5f && !sit && !L.hold && (L.bag < 2 || L.bag == 4)) {
+    } else if (still > 0 && !sit && !L.hold && (L.bag < 2 || L.bag == 4)) {
       const vec3 low = b.pelvis;
       if (bg.stoop > .3f && kind == 1) {  // hands behind the back
         h = low - F * .165f + out * .035f + U * .01f;
@@ -2737,6 +2739,7 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
         pm = -F * .07f;
       }
     }
+    if (still < 1 && !pock && !sit && !L.hold) h = lerp(swung, h, still), el = lerp(bow, el, still), b.palm[q] = still;
     if (L.hold == 1 && !q) {
       h = hd + callAt(out, F);
       pm = -out * .07f;
@@ -2781,12 +2784,16 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
     (q ? b.elbR : b.elbL) = el;
     (q ? b.pmR : b.pmL) = pm;
   }
-  const bool folded = idle > .5f && !sit && !L.hold && (L.bag < 2 || L.bag == 4) && kind == 2 && seed % 3 && !pock;
-  b.sunk = pock || (idle > .5f && !sit && (sunk || kind == 4 || kind == 2));
+  const bool folded = !sit && !L.hold && (L.bag < 2 || L.bag == 4) && kind == 2 && seed % 3 && !pock, loose = !sit && (sunk || kind == 4 || folded);
+  b.sunk = pock ? 1 : loose ? still : 0;
   Skel k = solveBody(b);
   if (sc != 1)
     for (auto &q : k.j) q = p + (q - p) * sc;
-  if (idle > .5f && !folded) clearArms(k, L, pock || sunk || (kind == 4 && !sit));
+  if (still > 0 && !folded) {
+    Skel c = k;
+    clearArms(c, L, pock || loose);
+    for (int q : {J_ELL, J_HAL, J_ELR, J_HAR, J_PML, J_PMR}) k.j[q] = lerp(k.j[q], c.j[q], still);
+  }
   return k;
 }
 // Wardrobe: a character type first, then colours and extras that suit it.
