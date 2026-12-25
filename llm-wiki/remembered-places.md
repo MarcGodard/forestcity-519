@@ -44,6 +44,7 @@ from what a search engine told of them, 2026-12-25.
 | Wonderland Gardens | Sign of the city in Springbank Gardens | Opened May 24, 1935, last dance at New Year 2004, burnt in 2005, sign unveiled June 21, 2026 at 285 Wonderland Road South ([library](https://www.lpl.ca/books-digital/explore/london-room/local-historic-sites/wonderland-gardens)) | Look of the sign, its spot on the lawn |
 | Bus station | Timetable on two feet | 101 York Street, coaches again after 2021 ([CBC](https://amp.cbc.ca/lite/story/1.6708047)) | The timetable; the towns on it |
 | Palace Theatre | Marquee and blade glow at night | 710 Dundas Street, opened March 11, 1929 ([Cinema Treasures](https://cinematreasures.org/theaters/885)) | How bright |
+| Stobie's | Stood already with its name; people nearby talk of it | 484 Richmond Street, "a small sign on the side of an older building" ([London Daily Photo](https://londondailyphoto1.blogspot.com/2021/08/stobies-popular-take-out-pizza-location.html)) | The front is a common one, no photograph seen |
 | Bush party | Ring of stones and logs in the old Byron gravel pit; Fridays and Saturdays in autumn, nine to two, when dry: a fire, a dozen grown-ups, three cars, music | That there were such parties: the owner | Everything else |
 
 Lines only, too little known or something else stands there today: Jim Bob Ray's

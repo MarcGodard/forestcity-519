@@ -19,6 +19,7 @@
         {"periscope", 200.5f, 71.8f, 4, "Behind the glass hangs the lower end of a submarine's periscope. The upper end looks out over the roofs.", {"Look up. No, higher. That's a periscope.", "You could get a tent, a trumpet and a trench coat in one shop."}},
         {"office", 261, 172, 6, "Layers of old posters. Every band you ever loved played here before you had heard of them.", {"Best bands I ever saw were in there. You could touch the drummer.", "It was a railway hotel once. The trains still shake the glasses.", "Dark since 2020. I still walk by, just in case."}},
         {"coaches", -85, 352, 8, nullptr, {"I met my wife at this bus station. She was leaving.", "The big grey dog doesn't stop here anymore. Others do.", "Is this the line for Toronto?"}},
+        {"slice", -56, -300, 8, nullptr, {"You eat it out of the paper, standing up. That's the rule.", "Two in the morning, this whole block smelled of pizza."}},
         {"jeans", -100, -702, 9, nullptr, {"Before they brewed beer in there it was all cowboy boots and dollar nights.", "I lost a shoe on that dance floor in '96."}},
         {"cereal", 2990, -1130, 5, nullptr, {"They made breakfast for half the country in there, till 2014.", "Toasted corn on the west wind. That's how you knew it was Monday."}},
         {"pit", -5268, 3996, 9, "A ring of black stones. Somebody brought logs to sit on.", {}},
