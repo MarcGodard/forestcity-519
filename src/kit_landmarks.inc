@@ -288,7 +288,7 @@
     townWalls(h, [&](MB &m, float w, int e, vec3 o, vec3 r) {
       o.y = Y;
       m = facade(o, r, cross(r, vec3{0, 1, 0}));
-      townSkin(m, w, H, G, floors, k, wall, h.seed + e, fine, h.y0 <= 0 && !(h.kind == TB_STORE && (e == h.main || (e < 32 && h.front >> e & 1))));  // the front of a plaza has windows of its own
+      townSkin(m, w, H, G, floors, k, wall, h.seed + e, fine, h.y0 <= 0 && h.kind != TB_STORE);  // a plaza has windows of its own, put on its walls later
       if (fine && e == h.main && w > 5 && Kit::dwelling(h)) flatsDoor(m, w * .5f, trim, h.seed, std::max(.2f, out_(k) + .12f));
       if (e == h.main && w > 6 && h.y0 <= 0) lettering(m, k, w * .5f, k.num("signy", G > 0 ? G + .2f : H * .6f), std::min(w * .7f, k.num("signw", 14)), out_(k) + .12f);
       if (peak > 0) {  // the skin goes on above the roof, lowest in the middle of each side
