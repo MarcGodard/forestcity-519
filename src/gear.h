@@ -24,7 +24,7 @@ struct Gear {
                                   {"Bus pass", "Any bus, any day. Just nod to the driver.", "the cards DOWNTOWN"},
                                   {"Thermos", "One hot coffee a day.", "the cards SNOW DAYS"},
                                   {"Water wings", "Nobody will laugh. Swimming takes half the breath.", "the cards WHERE THE RIVERS MEET"},
-                                  {"Walking stick", "Steep ground slows you half as much.", "the cards MADE OF TREES"}};
+                                  {"Walking stick", "Soft ground no longer slows you, and steep ground half as much.", "the cards MADE OF TREES"}};
     return K[k];
   }
   uint64_t owned = FIRST, worn = FIRST, with = FIRST;  // worn: on his body, only of what can be worn. with: not at home, whether worn or carried

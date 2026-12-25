@@ -127,6 +127,7 @@
 //   deck=k  the skateboard is put away (0) or taken along (1)
 //   things=t,k  opens the page GEAR, t 0 things, 1 cards, at row or card k    gear=k,on  gives him thing k of gear.h, on or in the pocket; -1: at home
 //   beside=m,x,v  m metres to the right of the nearest car of a train, x along it, running at v m/s    rail=1  how he rides, twice a second (give a span)
+//   feel=1  speed, breath, health, ice, the nearest car and what else gear changes, twice a second (give a span)
 //   stall=k  before stall k of the fair (kit_fair.inc)
 //   hand=k  he gets it as from a shop or a tin, room or no room    bed  before the door he sleeps behind
 //   cards=k,m  he stands m before the tin of card k; cards=n  he has the first n; cards=-1  where every tin lies
@@ -193,7 +194,7 @@ struct Take {
         {"u", K_TRE},  {"i", K_HARD},  {"o", K_IMP},  {"n", K_INDY},      {"m", K_METHOD},    {"z", K_REPLAY}, {"c", K_CAM}, {"r", K_RESET},
         {"f", K_ENTER}, {"g", K_BOARD}, {"h", K_HORN}, {"e", K_ACT},      {"q", K_Q},         {"x", K_X},    {"v", K_V},    {"t", K_T},
         {"1", K_1},    {"2", K_2},     {"3", K_3},    {"4", K_4},         {"5", K_5},         {"ok", K_OK},  {"shift", K_MANUAL},
-        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}, {"y", K_CLIP}};
+        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}, {"y", K_CLIP}, {"b", K_MUSIC}};
     for (auto &q : k)
       if (s == q.first) return q.second;
     return -1;
@@ -1955,6 +1956,14 @@ struct Take {
           v.p = a + d * s, v.v = d * c.n[3], v.w = {0, 0, 0}, v.health = v.fuel = 1;
           v.q = qbasis(d, {0, 1, 0});
           mcam.yaw = atan2f(d.z, d.x);
+        } else if (c.what == "feel") {  // twice a second, for what gear changes
+          static int k = 0;
+          if (k++ % 30 == 0) {
+            float near_ = 999;
+            for (auto &q : cars.v)
+              if (q.on && q.driver > DR_PLAYER) near_ = std::min(near_, len(flat(q.p - hero.p)));
+            fprintf(stderr, "feel %s t %.1f at %.2f %.2f v %.2f breath %.3f hp %.2f cash %ld ice %.2f temp %.1f radio %d on %d fov %.2f car %.1f load %d of %d says %s\n", name, t, hero.p.x, hero.p.z, len(flat(hero.v)), hero.stamina, hero.hp, (long)hero.cash, Snow::ice(hero.p.x, hero.p.z, hero.p.y), gEnv.temp, (int)snd.station, (int)snd.pocket, mcam.fov, near_, gear.load(), gear.room(), gDash.tip.c_str());
+          }
         } else if (c.what == "rail") {
           static int k = 0;
           if (k++ % 30 == 0) fprintf(stderr, "rail: t %.1f on %d car %d at %.2f %.2f %.2f, train %.1f m/s, rode %.0f, mode %d hp %.2f cash %ld, he %.1f %.1f %.1f, hour %.2f rail %.2f, room %.2f, says %s\n", gTime, gRail.on, gRail.car, rails.l.x, rails.l.y, rails.l.z, rails.t.v, rails.rode, (int)hero.mode, hero.hp, (long)hero.cash, hero.p.x, hero.p.y, hero.p.z, gEnv.hour, gEnv.railHour(), gRail.on ? rails.room() : 0.f, gDash.tip.c_str());

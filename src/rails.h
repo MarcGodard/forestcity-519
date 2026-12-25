@@ -95,7 +95,10 @@ struct Rails {
       gRail.on == COACH ? coach(dt, f) : freight(dt, f, j);
     } else {
       enter = jump = false;
-      if (hero.mode == PM_FOOT && !hero.dead && !hero.busted && !missions.talking() && !places.busy()) platform(), beside();
+      if (hero.mode == PM_FOOT && !hero.dead && !hero.busted && !missions.talking() && !places.busy()) {
+        beside();
+        if (!gDash.owned()) platform();
+      }
       if (gear.on(Gear::WATCH)) watch(dt);
     }
   }

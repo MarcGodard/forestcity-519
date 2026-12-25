@@ -73,7 +73,7 @@ struct Fair {
     if (game == Kit::FS_STRIKER) {
       const float p = power();
       needle = p;
-      puckV = 3.2f + 6.4f * p * p, puck = .001f;
+      puckV = 3.2f + 7.4f * p * p, puck = .001f;
       noiseAt(SX_THUD, stand(game, 1), .9f, .8f);
       return;
     }
@@ -505,7 +505,7 @@ struct Fair {
     ink.plate(x - 14, y - 16, 62, h + 32, .84f, 8);
     ink.box(x, y, 20, h, 4, Ink::C(0x3aa050));
     ink.box(x, y, 20, h * .42f, 4, Ink::C(0xe8b020));
-    ink.box(x, y, 20, h * .14f, 4, Ink::C(0xd03020));
+    ink.box(x, y, 20, h * .08f, 4, Ink::C(0xd03020));
     ink.box(x - 6, y + h * (1 - p) - 2.5f, 44, 5, 2, Ink::C(Ink::PAPER));
   }
   void film(View &v) const {
