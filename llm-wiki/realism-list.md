@@ -37,7 +37,8 @@ the list when it is done. The photographs are for looking only and not in the re
 14 fronts nobody described, 17 hydro poles and wires,
 15 lawns, 16 farmland through the year, 18 night down town, 19 shadow under cars,
 28 winter twigs, light under trees and between houses (`skyOver()` in `src/renderer.h`), snow banks (`Bank` in
-`src/kit_shops.inc`), kerbs, slabs and wear of streets, collection day (`Kit::townCollection()`).
+`src/kit_shops.inc`), kerbs, slabs and wear of streets, collection day (`Kit::townCollection()`),
+31 clean flat fronts of shopping streets (`src/kit_wear.inc`, brick and render in `src/renderer.h`).
 The numbers of the others stay.
 
 ## First ten
@@ -61,9 +62,12 @@ The numbers of the others stay.
    5 dB quieter than a street (real: louder).
 29. Hard braking for nothing, 12 to 18 times in 70 s; see the branch `jams` first.
 30. Two of five stops on a wet road took 47 and 52 m in place of 34. Cause unknown.
-31. Dundas after sunset is about twice as bright as its photograph.
-32. A worn lane still ends in a faint rectangle at some junctions.
-33. Glass and paint mirror a picture of the sky and blocks, not the houses across the street.
+32. Shopping streets, what is left: people behind the glass are flat and stand still, the houses mirrored in it are made
+   up (`across()` in `src/renderer.h`), flat roofs seen from above have no seams, described fronts have no fire stairs
+   unless their key says so, curtain walls mirror a coarse skyline. Small each.
+33. Dundas after sunset is about twice as bright as its photograph.
+34. A worn lane still ends in a faint rectangle at some junctions.
+35. Paint of cars mirrors the sky and a coarse skyline, not the houses beside them.
 
 ## Right as it is
 
