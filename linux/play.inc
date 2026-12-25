@@ -127,8 +127,7 @@
 //   deck=k  the skateboard is put away (0) or taken along (1); deck=2 opens the options at its row
 //   story=m  job m of the story begins where he stands
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
-//   tales=-1  checks every story    tale=key,n  before the person of chapter n    talenote=key,note,value    talelog=1  what the chapter does, every second (give a span)    taleshops=a  every door that sells that    talelot=x,z,r  the nearest open lot    taleplay=k  goes through whatever chapter by itself: E, jumps to the goals, takes option k (give a span)    taledent=.3  dents his car, or the nearest    talego=1  to where the step wants him: see llm-wiki/stories.md
-//   taledrive=v, ovalplay=grip  hands for the story of the speedway: see tale_oval.inc
+//   tales=-1  checks every story    tale=key,n  before the person of chapter n    talenote=key,note,value    talelog=1  what the chapter does, every second (give a span)    taleshops=a  every door that sells that    talelot=x,z,r  the nearest open lot    taleplay=k  goes through whatever chapter by itself: E, jumps to the goals, takes option k (give a span)    talecars=kind  every car of that kind about    talebook=1  which stories are on    talewait=key  the days until its next chapter go by    taledent=.3  dents his car, or the nearest    talego=1  to where the step wants him: see llm-wiki/stories.md
 #include "bench.inc"
 #include "buses.inc"
 #include "speedway.inc"
@@ -1943,7 +1942,7 @@ struct Take {
         } else if (c.what == "ovalplay") {
           ovalHands(c, want);
         } else if (c.what == "taleplay") {
-          tales(c, want);
+          if (!taleDrives()) tales(c, want);
         } else if (c.what == "talelog") {
           if (i % 60 == 0) tales(c);
         } else if (c.what == "giglog") {
@@ -1960,6 +1959,7 @@ struct Take {
           }
         } else if (c.what == "gigrun") {
           if (hero.veh < 0 || !gDash.goalOn || missions.cur < 0) continue;
+          if (missions.cur == Missions::STORY && c.n[2] > 0 && !(taleRoad = taleDrives(true))) continue;
           Vehicle &v = cars.v[hero.veh];
           static std::vector<vec3> w;
           static vec3 to;
