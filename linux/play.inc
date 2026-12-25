@@ -1271,8 +1271,6 @@ struct Take {
       mcam.yaw = cam.yaw = yaw;
     } else if (c.what == "rider") {
       gRideGen = put >= 0 ? cars.v[put].gen : 0;
-    } else if (c.what == "voice") {
-      Listen::voice((int)n[0], n[1]);
     } else if (c.what == "aside") {
       Listen::aside(n[0], (int)n[1]);
     } else if (c.what == "lawn") {  // where the next n m to the east are open grass
@@ -3143,6 +3141,8 @@ struct Take {
           fprintf(stderr, "trace %d mode %d p %a %a %a v %a %a %a yaw %a", i, (int)hero.mode, p.x, p.y, p.z, q.x, q.y, q.z, hero.yaw);
           if (car) fprintf(stderr, " in %a %a %a wheels %a rpm %a gear %d", cars.v[hero.veh].in.thr, cars.v[hero.veh].in.brk, cars.v[hero.veh].in.steer, cars.v[hero.veh].steer, cars.v[hero.veh].rpm, cars.v[hero.veh].gear);
           fprintf(stderr, "\n");
+        } else if (c.what == "voice") {
+          if (c.span || !c.done) Listen::voice((int)c.n[0], c.n[1]);
         } else if (c.what == "listen") {
           hears = true;
           if (!c.done) heard.done(), heard.name = c.text.substr(0, c.text.find(',')), heard.parts = c.text.find(',') == std::string::npos ? 0 : atoi(c.text.c_str() + c.text.find(',') + 1);

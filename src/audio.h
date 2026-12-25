@@ -95,9 +95,43 @@ enum Sfx {
   SX_STEP_SNOW,
   SX_STEP_GRAVEL,
   SX_STEP_LEAVES,
+  SX_STRIDE,  // a skate pushes off
+  SX_ICESTOP,
+  SX_PUCK,  // on a stick
+  SX_BOARDS,
+  SX_POST,
+  SX_BOUNCE,
+  SX_RIM,
+  SX_NET,
+  SX_CHAIN,
+  SX_CHIME,   // before somebody speaks over the loudspeakers
+  SX_RACKET,  // a tennis ball on strings
+  SX_SQUEAK,  // rubber soles stopping on a hard court
   SX_N
 };
 
+// What goes on instead of happening once. Whoever runs it says so every tick with Audio::run(); it stops by itself when nobody does.
+enum Run { RUN_WHEELS, RUN_LOCO, RUN_WINCH, RUN_HYDRAULIC, RUN_PACKER, RUN_PLOUGH, RUN_PLOUGH_SNOW, RUN_SPREADER, RUN_SPRAY, RUN_LEGS, RUN_GLIDE, RUN_SLED, RUN_REEL, RUN_PA, RUN_N };  // the first two: trains, amount in m/s
+struct RunSpec {
+  float dB;                     // ten metres off, at amount 1
+  float f, tone, sag;           // a motor or a pump: Hz, how much of it, how far it drops under load
+  float f1, q1, a1, f2, q2, a2;  // two bands of noise
+  float shake, grain;           // how unevenly it runs; hard knocks a second
+};
+static const RunSpec RUNS[RUN_N] = {
+    {82, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {84, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {68, 96, .8f, .22f, 640, 3, .5f, 2100, 1.2f, .15f, .15f, 0},      // winch: a small motor and its gears
+    {70, 174, .7f, .08f, 1150, 2, .35f, 3800, .8f, .10f, .05f, 0},    // pump of the oil that lifts a deck
+    {76, 118, .8f, .20f, 420, 1.5f, .8f, 1700, .9f, .18f, .45f, 5},   // the blade that presses garbage
+    {84, 0, 0, 0, 720, .7f, 1, 2900, .9f, .55f, .9f, 26},             // steel on asphalt
+    {72, 0, 0, 0, 260, .6f, 1, 1100, .6f, .35f, .5f, 3},              // and in snow
+    {68, 62, .3f, .02f, 2400, .9f, .5f, 5200, .9f, .5f, .5f, 60},     // salt flies off a disc and patters
+    {66, 0, 0, 0, 1700, .5f, .5f, 4600, .5f, .8f, .12f, 0},           // water out of nozzles
+    {62, 0, 0, 0, 900, 2, .15f, 2600, 2, .1f, .3f, 3.5f},             // legs of a trailer, wound by hand
+    {46, 0, 0, 0, 2300, 1, .5f, 5200, .8f, 1, .35f, 0},               // blades on ice
+    {54, 0, 0, 0, 520, .6f, 1, 1900, .7f, .4f, .6f, 6},               // a sled on snow
+    {48, 0, 0, 0, 2900, 4, .3f, 5600, 3, .2f, .1f, 34},               // the click of a fishing reel, faster as line runs out
+    {80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};                           // a man over loudspeakers, no word of it to be made out
 struct Svf {  // state-variable filter, stable while its cutoff moves
   float s1 = 0, s2 = 0, a1 = 0, a2 = 0, a3 = 0, k = 1;
   Svf &set(float f, float q, float sr = 44100) {
@@ -2158,7 +2192,7 @@ struct Ride {
   Svf t1, t2, wd, sk, sn, hf, sc[3], tw, sq2[2];
   Hiss nz{9};
   float rpm = 0, load = 0, speed = 0, slip = 0, scrape = 0, gain = 0, pan = 0, dop = 1, dull = 0, run = 0, hornE = 0, hornT = 0, boost = 0, whis = 0,
-        wob = 0, hp[4] = {}, beepT = 0, beepP = 0, tick = 0, tock = 0, seam = 0, chain = 0, lp1 = 0, lp2 = 0, el1 = 0, el2 = 0, eng = 0, hum[2] = {}, popT = 0, wasLoad = 0, grain = 0,
+        wob = 0, hp[4] = {}, beepT = 0, beepP = 0, tick = 0, tock = 0, seam = 0, chain = 0, lp1 = 0, lp2 = 0, el1 = 0, el2 = 0, eng = 0, roadP[8] = {}, humG = 0, hum[2] = {}, popT = 0, wasLoad = 0, grain = 0,
         soft = 0, deck = 0, spray = 0, last = 0, held = 0;
   Band8 road;
   int pops = 0;
@@ -2173,7 +2207,7 @@ struct Ride {
     const float SR = 44100, dt = n / SR;
     if (in.key != key) {
       gain *= expf(-90 * dt);
-      if (gain < .002f) {
+      if (gain < .002f && eng < 1e-4f && humG < 1e-4f) {
         key = in.key;
         float p = in.pan;
         RideIn q = in;
@@ -2219,10 +2253,11 @@ struct Ride {
     e(soft, t.soft, 9);
     e(deck, t.deck, 6);
     e(spray, t.spray, 3);
-    const float eng0 = e(eng, in.key == key && !t.current ? t.eng : 0, t.own ? 18 : 10);
+    const float eng0 = e(eng, in.key == key && !t.current ? t.eng : 0, in.key != key ? 90 : t.own ? 18 : 10);
     memset(o, 0, sizeof(float) * n);
     memset(q_, 0, sizeof(float) * n);
-    if (gain < .0008f && t.gain < .0008f && eng < 1e-5f) return false;
+    const float hum0 = e(humG, in.key == key && t.current && speed < 11 ? t.eng * smooth(11, 7, speed) * smooth(.1f, .8f, speed) : 0, in.key != key ? 90 : 9);
+    if (gain < .0008f && t.gain < .0008f && eng < 1e-5f && humG < 1e-5f && in.key == key) return false;
     if (m.cyl && run > .002f && std::max(eng, eng0) > 1e-5f) {
       const float k = 1 / natural(kind, (rpm - m.idle) / (m.red - m.idle), load);
       motor.run(m, q_, n, std::max(200.f, r0), std::max(200.f, rpm), load, run0 * eng0 * k, run * eng * k, dop);
@@ -2232,11 +2267,11 @@ struct Ride {
       } else
         el1 = el2 = q_[n - 1];
     }
-    if (t.current && speed < 11) {  // so that people hear it come: a soft chord that climbs with the speed
-      const float a = t.eng * smooth(11, 7, speed) * smooth(.1f, .8f, speed), f = 190 + 24 * speed;
+    if (humG > 1e-5f) {  // electric: so that people hear it come, a soft chord that climbs with the speed
+      const float f = 190 + 24 * speed;
       for (int i = 0; i < n; i++) {
         for (int k = 0; k < 2; k++) hum[k] += f * (k ? 1.502f : 1) * dop / SR, hum[k] -= floorf(hum[k]);
-        q_[i] += (osc(hum[0]) + .7f * osc(hum[1]) + .3f * osc(hum[0] * 2) + .4f * nz()) * a;
+        q_[i] += (osc(hum[0]) + .7f * osc(hum[1]) + .3f * osc(hum[0] * 2) + .4f * nz()) * (hum0 + (humG - hum0) * (i + 1) / n);
       }
     }
     const float rev = m.cyl ? sat((rpm - m.idle) / (m.red - m.idle)) : 0;
@@ -2275,7 +2310,8 @@ struct Ride {
     }
     // tyres on the road, water thrown up by them, air around the body: colour and loudness come from the ear
     static const float none[8] = {};
-    road.to(in.key == key ? t.road : none, n);
+    for (int k = 0; k < 8; k++) roadP[k] += ((in.key == key ? t.road : none)[k] - roadP[k]) * (1 - expf(-(in.key == key ? 14 : 90) * dt));
+    road.to(roadP, n);
     for (int i = 0; i < n; i++) q_[i] += road(nz());
     if (deck > .002f && speed > .5f) {
       const float dk = deck * powf(sat(speed / 38), 1.25f) * (heavy ? 1.5f : two ? .6f : 1) * .20f, dp = 38.f + speed * 7.1f;
@@ -4423,6 +4459,9 @@ struct Scene {
   float bed[2][8] = {}, gusts[2][8] = {};  // left and right, mean squares by octave (noise.h): what goes on evenly, and what comes with the wind
   float bug[4] = {}, temp = 15;            // field crickets, tree crickets, cicadas, spring peepers: loudness
   float mow = 0, mowPan = 0;               // somebody's lawn mower or snow blower
+  bool held = false;                       // the pause page: nothing out there is listened to
+  float stir = 0;                          // he walks or runs through the grass
+  float pane = 0;                          // rain on the window and the roof of the room he is in
   float room = 0, snow = 0;                // 1 between four walls; how much snow lies about
   bool town = false;                       // a city pack: a middling town, not Midtown
   int season = 2;
@@ -4434,6 +4473,11 @@ struct Scene {
     for (float *q : {&crowd, &birds, &pigeons, &gulls, &mow}) *q *= k;
     for (float &x : bug) x *= k;
   }
+  struct Machine {
+    uint32_t key = 0;
+    int kind = 0;
+    float gain = 0, amount = 0, pan = 0, dull = 0;
+  } mach[4];  // see Run
   RideIn ride[7];
   SirenIn siren[3];
   float rotor = 0, rotorPan = 0, rotorDop = 1, rotorNear = 0, fire = 0,
@@ -4563,6 +4607,21 @@ struct Mixer {
         for (int i = 0; i < 4; i++)
           for (int j = 0; j < 3; j++) motorLoud[k][i][j] = run(MOTOR[k], i / 3.f, j / 2.f);
     mowLoud = run(MOWER, .8f, .5f);
+    for (int k = 0; k < RUN_N; k++) {
+      runLoud[k] = .35f;  // the voice
+      if (RUNS[k].a1 <= 0) continue;
+      Machine q;
+      q.kind = k, q.amount = 1;
+      std::fill(o.begin(), o.end(), 0.f);
+      for (size_t i = 0; i < o.size(); i += 32) q.run(&o[i], 32, 1);
+      Weigh a;
+      double e = 0;
+      for (size_t i = 0; i < o.size(); i++) {
+        const float x = a(o[i]);
+        if (i >= 2048) e += x * x;
+      }
+      runLoud[k] = std::max(.01f, (float)sqrt(e / (o.size() - 2048)));
+    }
     tuned_.store(true, std::memory_order_release);
   }
   float motorOf(int k, float rev, float load) const {
@@ -4570,6 +4629,84 @@ struct Mixer {
     const int i = std::min(2, (int)x), j = std::min(1, (int)y);
     const auto &m = motorLoud[k];
     return lerp(lerp(m[i][j], m[i + 1][j], x - i), lerp(m[i][j + 1], m[i + 1][j + 1], x - i), y - j);
+  }
+  struct Weave {  // many short looks into one long recording, each from another place and laid over the last: it never comes round
+    double p[2] = {};
+    float u[2] = {0, .5f}, T = 2.5f;
+    template <class U>
+    float get(const Wave &b, float step, float least, float edge, U &&uni) {
+      float x = 0;
+      const size_t N = b.size();
+      for (int k = 0; k < 2; k++) {
+        const float t = u[k], w = smooth(0, edge, t) * smooth(.5f + edge, .5f, t);  // edge .5: always two of them, less: one after the other
+        if (w > 0) {
+          const size_t i = (size_t)p[k] % N;
+          x += (b[i] + (b[(i + 1) % N] - b[i]) * (float)(p[k] - floor(p[k]))) * w;
+        }
+        p[k] += step;
+        if (p[k] >= N) p[k] -= N;
+        u[k] += 1 / (T * SR);
+        if (u[k] >= 1) u[k] = 0, p[k] = uni() * (N - 2), T = least * (1 + .8f * uni());
+      }
+      return x;
+    }
+  };
+  struct Machine {
+    Svf a, b;
+    Hiss nz{8191};
+    float ph = 0, sway = 0, hit = 0, gain = 0, pan = 0, dull = 0, lp = 0, amount = 0;
+    uint32_t key = 0;
+    int kind = 0;
+    // Its own noise, as loud as it comes: see runLoud
+    void run(float *o, int n, float slow) {
+      const RunSpec &m = RUNS[kind];
+      if (m.a1 > 0) a.set(m.f1 * (.8f + .3f * amount) * slow, m.q1), b.set(m.f2 * (.85f + .2f * amount) * slow, m.q2);
+      const float f = m.f * (1 - m.sag * amount) * slow / SR, p = m.grain * (.4f + .6f * amount) / SR;
+      for (int i = 0; i < n; i++) {
+        const float w = nz();
+        sway += (w - sway) * .0022f;
+        if (m.grain > 0 && .5f + .5f * nz() < p) hit = 2 + 2 * fabsf(nz());
+        hit *= .993f;
+        const float k = clampf(1 + 26 * m.shake * sway, .15f, 2.2f), x = w * (k + hit);
+        float y = m.a1 > 0 ? a.bp(x) * m.a1 + b.bp(x) * m.a2 : 0;
+        if (m.tone > 0) {
+          ph += f * (1 + .05f * sway * 20 * m.shake), ph -= floorf(ph);
+          y += tanhf(2 * osc(ph) + osc(ph * 2) + .7f * osc(ph * 7) * k) * m.tone * .35f;
+        }
+        o[i] += y;
+      }
+    }
+  } machine[4];
+  float runLoud[RUN_N] = {};
+  Svf pa[2];
+  Weave speaker;
+  void machines(int n) {
+    const float dt = n / SR;
+    for (int k = 0; k < 4; k++) {
+      Machine &m = machine[k];
+      const auto &q = in.mach[k];
+      const bool same = q.key == m.key;
+      const float g0 = m.gain;
+      m.gain += ((same ? q.gain : 0) - m.gain) * (1 - expf(-(same ? 9 : 40) * dt));
+      if (!same && m.gain < 1e-4f) m = Machine(), m.key = q.key, m.kind = q.kind, m.pan = q.pan, m.dull = q.dull, m.amount = q.amount;
+      if (!m.key || std::max(g0, m.gain) < 1e-5f) continue;
+      if (same) m.pan += (q.pan - m.pan) * (1 - expf(-8 * dt)), m.dull += (q.dull - m.dull) * (1 - expf(-8 * dt)), m.amount += (q.amount - m.amount) * (1 - expf(-5 * dt));
+      float x[CH] = {};
+      if (m.kind == RUN_PA) {
+        if (!talkUp.load(std::memory_order_acquire)) continue;
+        pa[0].set(1150, .8f), pa[1].set(2300, 1.1f);
+        for (int i = 0; i < n; i++) {
+          const float y = tanhf(9 * speaker.get(babble[2], in.slow * 1.08f, 3.5f, .04f, [&] { return uni(); }));
+          x[i] = (pa[0].bp(y) + .5f * pa[1].bp(y)) * 4;
+        }
+      } else
+        m.run(x, n, in.slow);
+      const float a = 1 - .955f * sqrtf(sat(m.dull));
+      for (int i = 0; i < n; i++) m.lp += (x[i] - m.lp) * a, x[i] = m.lp;
+      add(x, n, g0, m.gain, m.pan, m.kind == RUN_PA ? .9f : .22f, wl, wr);
+      if (m.kind == RUN_PA)
+        for (int i = 0; i < n; i++) ech[i] += x[i] * m.gain * .7f;
+    }
   }
   float volFor(int s, float dB) const { return loud[s] > 0 ? ampOf(dB) / (loud[s] * .62f) : 0; }  // the volume at which its loudest moment has so many dBA
   float uni() { return .5f + .5f * nz(); }
@@ -4689,12 +4826,12 @@ struct Mixer {
     part(P_REST, [&] { board(n, ease), places(n, ease); });
     chance(dt);
     part(P_CARS, [&] { vehicles(n); });
-    part(P_REST, [&] { tunes(n, ease); });
+    part(P_REST, [&] { machines(n), tunes(n, ease); });
     shots(n);
 
     // the car around the listener keeps the world out
     ease(am.inside, in.inside, 7);
-    ease(eRoom, in.room, 2.5f);
+    ease(eRoom, in.room, 2.5f), ease(fanG, in.held ? 0 : 1, 6);
     if (eRoom > .002f) {  // four walls and shut windows: some 25 dB, more of the treble
       const float a = 1 - expf(-TAU * lerp(15000, 620, sqrtf(eRoom)) / SR), k = 1 - .84f * eRoom, m = std::min(1.f, eRoom * 8);
       for (int i = 0; i < n; i++) {
@@ -4703,7 +4840,7 @@ struct Mixer {
         // and something in the house always runs: a fridge, a fan
         fanP += 120 / SR, fanP -= floorf(fanP);
         fanN += (nz() - fanN) * .035f;
-        const float x = (osc(fanP) * .5f + osc(fanP * 2) * .12f + fanN * 2.2f) * ampOf(38) * eRoom;
+        const float x = (osc(fanP) * .5f + osc(fanP * 2) * .12f + fanN * 2.2f) * ampOf(38) * eRoom * fanG;
         nl[i] += x, nr[i] += x * .8f;
       }
     }
@@ -4801,6 +4938,8 @@ struct Mixer {
       s /= n;
       quiet += (s - quiet) * (1 - expf(-dt / (s > quiet ? .8f : 5.f)));
     }
+    if (in.held) quiet = std::max(quiet, held_);
+    else held_ = quiet;
     const float up0 = liftG, want = clampf(.25f * (54 - Oct::down(quiet) - FULL_DB), 0, 7);
     lift += (want - lift) * (1 - expf(-dt / (want < lift ? .4f : 4.f)));
     liftG = ampOf(FULL_DB + lift);
@@ -5007,30 +5146,54 @@ struct Mixer {
 
   // ---- the city, the weather, the park, the river ----
   Band8 bedB[2];
-  float bedP[2][8] = {}, sway[4] = {}, tap[2] = {}, frog[6] = {}, frogT[6] = {.1f, .3f, .2f, .5f, .4f, .6f}, frogP[6] = {}, trill = 0, buzz = 0, cicT = 6, cicE = 0, cicL = 0, mowG = 0, mowP = 0, mowW = 0, lp3 = 0, fanP = 0, fanN = 0, eBug[4] = {}, eRoom = 0;
+  float bedP[2][8] = {}, sway[4] = {}, tap[2] = {}, frog[6] = {}, frogT[6] = {.1f, .3f, .2f, .5f, .4f, .6f}, frogP[6] = {}, trill = 0, buzz = 0, cicT = 6, cicE = 0, cicL = 0, mowG = 0, mowP = 0, mowW = 0, lp3 = 0, fanP = 0, fanN = 0, fanG = 1, eBug[4] = {}, eRoom = 0;
   Motor mower;
-  struct Weave {  // many short looks into one long recording, each from another place and laid over the last: it never comes round
-    double p[2] = {};
-    float u[2] = {0, .5f}, T = 2.5f;
-    template <class U>
-    float get(const Wave &b, float step, float least, float edge, U &&uni) {
-      float x = 0;
-      const size_t N = b.size();
-      for (int k = 0; k < 2; k++) {
-        const float t = u[k], w = smooth(0, edge, t) * smooth(.5f + edge, .5f, t);  // edge .5: always two of them, less: one after the other
-        if (w > 0) {
-          const size_t i = (size_t)p[k] % N;
-          x += (b[i] + (b[(i + 1) % N] - b[i]) * (float)(p[k] - floor(p[k]))) * w;
-        }
-        p[k] += step;
-        if (p[k] >= N) p[k] -= N;
-        u[k] += 1 / (T * SR);
-        if (u[k] >= 1) u[k] = 0, p[k] = uni() * (N - 2), T = least * (1 + .8f * uni());
-      }
-      return x;
-    }
-  };
   Weave many[2], one[2];
+  enum { FIELD = 13, CR = 18 };
+  struct Cricket {
+    float d = 0, own = 0, pan = 0, bout = 0, t = 0, g = 0, wander = 0, ph = 0, far = 0;
+    int n = 3;
+    bool on = false;
+  } cr[CR];
+  float stirT = 0, beatT = 0;
+  // Rain drop by drop: each a short tone of what it falls on. In a room those on the pane, the sill and the roof, in a car on its lid, outdoors on what is near him.
+  struct Drop {
+    float ph = 0, f = 0, e = 0, fade = 0, l = 0, r = 0, click = 0;
+  } drop_[28];
+  int dropAt = 0;
+  void falls(float lo, float hi, float fade, float amp, float click) {
+    Drop &q = drop_[dropAt = (dropAt + 1) % 28];
+    const float u = uni(), a = amp * (.12f + .88f * u * u * u), p = nz() * .8f;
+    if (q.e * std::max(q.l, q.r) > a * .3f) return;
+    q = {0, lo * powf(hi / lo, uni()), 1, expf(-fade * (.7f + .6f * uni()) / SR), a * (1 - std::max(0.f, p)), a * (1 + std::min(0.f, p)), click};
+  }
+  void drops(int n, float &gust_) {
+    const float dt = n / SR;
+    const auto many_ = [&](float rate, auto &&f) {
+      for (float k = rate * gust_ * dt; k > 0; k -= 1)
+        if (uni() < k) f();
+    };
+    if (in.pane > .01f) {
+      const float a = ampOf(56);
+      many_(9 * in.pane, [&] { falls(1500, 4300, 230, a, .5f); });     // glass
+      many_(3 * in.pane, [&] { falls(420, 1100, 120, a * 1.5f, .3f); });  // the sill
+      many_(11 * in.pane, [&] { falls(150, 420, 62, a * 1.5f, .10f); });  // the roof, through the ceiling
+    }
+    if (am.roof > .01f) many_(42 * am.roof, [&] { falls(260, 1050, 130, ampOf(63), .45f); });
+    if (am.rain > .01f && in.room < .5f) many_(260 * am.rain, [&] { falls(900, 5600, 420, ampOf(47 + 8 * sat(am.rain)), .9f); });
+    for (int i = 0; i < n; i++) {
+      float l = 0, r = 0;
+      for (Drop &q : drop_) {
+        if (q.e < .003f) continue;
+        q.ph += q.f / SR, q.ph -= floorf(q.ph);
+        const float s = (osc(q.ph) * 1.2f + (q.click > .02f ? nz() * q.click : 0)) * q.e;
+        q.e *= q.fade, q.click *= .985f;
+        l += s * q.l, r += s * q.r;
+      }
+      if (in.pane > .01f || am.roof > .01f) nl[i] += l, nr[i] += r;
+      else wl[i] += l, wr[i] += r;
+    }
+  }
   // Field crickets chirp by the warmth (Dolbear: the faster the warmer), tree crickets trill without end, a cicada saws for ten seconds, and in April the small frogs peep in every ditch.
   template <class E>
   void insects(int n, E &ease) {
@@ -5039,12 +5202,22 @@ struct Mixer {
     bool any = false;
     for (int k = 0; k < 4; k++) g0[k] = ease(eBug[k], in.bug[k], .8f), any |= eBug[k] > 1e-5f;
     if (!any) return;
-    if (eBug[0] > 1e-5f)
-      for (int k = 0; k < 3; k++) {
-        static const float rate[] = {1.55f, 1.95f, 1.24f};
-        bugT[k] += dt * rate[k] * warm * (1 + .10f * osc(lfo[k]));
-        if (bugT[k] >= 1) bugT[k] = -.12f * uni();  // no two rests are the same
-        bugG[k] += ((osc(lfo[4 - k] * (1.3f + k) + k * .4f) > -.35f ? 1.f : 0.f) - bugG[k]) * (1 - expf(-3 * dt));
+    if (in.stir > 0) stirT = 5 + 7 * uni();
+    stirT = std::max(0.f, stirT - dt);
+    if (eBug[0] > 1e-5f || eBug[1] > 1e-5f)
+      for (int k = 0; k < CR; k++) {
+        Cricket &q = cr[k];
+        const bool tree = k >= FIELD;
+        if (q.d == 0) {  // who sits where: many far off, a few near
+          q.d = tree ? 9 * powf(6, uni()) : 4 * powf(18, uni()), q.own = nz(), q.pan = nz() * .85f, q.on = uni() < .75f, q.bout = 30 * uni(), q.t = uni();
+        }
+        if ((q.bout -= dt) < 0) {
+          q.on = !q.on, q.bout = q.on ? 12 + 55 * uni() : 3 + 16 * uni();
+          if (q.on) q.d = clampf(q.d * (.8f + .5f * uni()), 3.5f, 75), q.pan = clampf(q.pan + nz() * .3f, -.9f, .9f);
+        }
+        const bool sings = q.on && !(q.d < 11 && stirT > 0);  // he falls silent when somebody comes
+        q.g += ((sings ? 1.f : 0.f) - q.g) * (1 - expf(-(sings ? 2 : 14) * dt));
+        q.wander = clampf(q.wander + nz() * .03f * sqrtf(dt * 60), -1, 1);
       }
     if (eBug[2] > 1e-5f && (cicT -= dt) < 0) {
       if (cicE <= 0) cicE = 1;
@@ -5058,20 +5231,31 @@ struct Mixer {
       const float u = (i + 1) * inv;
       const auto G = [&](int k) { return g0[k] + (eBug[k] - g0[k]) * u; };
       float l = 0, r = 0;
-      if (eBug[0] > 1e-5f) {
-        static const float hz[] = {4350, 3870, 4790}, side[] = {-.5f, .6f, .1f};
-        const float q = G(0) * 2.2f;
-        for (int k = 0; k < 3; k++) {
-          bug[k] += hz[k] / SR;
-          bug[k] -= floorf(bug[k]);
-          const float c = bugT[k] * 9, e = bugT[k] > 0 && bugT[k] < .3333f ? sinf(PI * (c - floorf(c))) : 0, s = osc(bug[k]) * e * e * bugG[k] * q * (k == 2 ? .6f : 1);
-          l += s * (1 - side[k]);
-          r += s * (1 + side[k]);
+      for (int k = eBug[0] > 1e-5f ? 0 : FIELD; k < (eBug[1] > 1e-5f ? CR : FIELD); k++) {
+        Cricket &q = cr[k];
+        const bool tree = k >= FIELD;
+        // field cricket: three or four short pulses near 4.6 kHz, two chirps a second at 20 degrees. Snowy tree cricket: eight soft ones near 2.7 kHz, all of them in step, by Dolbear's law
+        const float T = in.temp;
+        if (tree && k == FIELD) beatT += std::max(.5f, (7.2f * T - 32) / 60) / SR, beatT -= floorf(beatT);
+        if (!tree && (q.t += std::max(.6f, .3f + .088f * T) * (1 + .10f * q.own) / SR) >= 1) q.t = -.22f * uni() * uni(), q.n = uni() < .3f ? 4 : 3;
+        const float at = tree ? beatT - .04f * (1 + q.own) : q.t, sec = tree ? at / std::max(.5f, (7.2f * T - 32) / 60) : at / std::max(.6f, .3f + .088f * T);
+        const float len_ = tree ? .0235f : .031f, on = tree ? .0175f : .017f;
+        const int p = (int)floorf(sec / len_);
+        if (at < 0 || p < 0 || p >= (tree ? 8 : q.n) || q.g < .01f) {
+          q.far += (0 - q.far) * .5f;
+          continue;
         }
-      }  // three of them, each with a pulse and rests of his own
+        const float x = (sec - p * len_) / on;
+        if (x >= 1) continue;
+        const float e = sinf(PI * x) * (tree ? .75f + .25f * sinf(PI * (p + .5f) / 8) : p == 0 ? .6f : 1);
+        q.ph += (tree ? 2650 + 62 * (T - 20) + 45 * q.own + 12 * q.wander : 4600 + 42 * (T - 20) + 330 * q.own + 25 * q.wander - 130 * x) / SR, q.ph -= floorf(q.ph);
+        const float s = osc(q.ph) * e * q.g * (tree ? G(1) * 2.2f : G(0) * 1.6f) * 8 / q.d;
+        l += s * (1 - std::max(0.f, q.pan) * .8f), r += s * (1 + std::min(0.f, q.pan) * .8f);
+        send[i] += s * .05f * std::min(4.f, q.d / 10);
+      }
       if (eBug[1] > 1e-5f) {
         trill += (38 + 9 * warm) / SR, trill -= floorf(trill);
-        const float s = fc[0].bp(nz()) * (.6f + .4f * osc(trill)) * G(1) * 15;
+        const float s = fc[0].bp(nz()) * (.6f + .4f * osc(trill)) * G(1) * 5;  // and those that trill on and on, all over the neighbourhood
         l += s, r += s * .8f;
       }
       if (sing > 0) {
@@ -5123,14 +5307,6 @@ struct Mixer {
     fa[2].set(72, 1.4f);
     fa[3].set(190, .8f);
     const bool sub = whole + am.sub > .002f, rn = a.rain > .002f, rf = a.roof > .002f, wt = a.water > .002f, wd = a.fall > .002f;
-    if (rn) {
-      fa[4].set(3300, .7f);
-      fa[5].set(3900, .7f);
-    }
-    if (rf) {
-      fa[7].set(310, .9f);
-      fa[8].set(980, 1.2f);
-    }
     if (wd) {
       fa[13].set(230 + 260 * roll2 + 700 * a.fall, .9f);
       fa[14].set(420 + 200 * roll2 + 1500 * a.fall, .8f);
@@ -5138,8 +5314,11 @@ struct Mixer {
     const float dp0 = ease(a.deep, in.deep, .7f);
     const float lap = powf(.5f + .5f * osc(lfo[2]), 2) * .7f + powf(.5f + .5f * osc(lfo[3] * .6f + .2f), 3) * .6f;
     if (wt && uni() < a.water * 5 * lap * dt) spawn(SX_DROP, .05f * a.water * uni(), nz() * .8f, .28f + .3f * uni());
-    if (rn && uni() < a.rain * 26 * dt) spawn(SX_DROP, .012f * uni() * uni() * a.rain, nz(), .7f + 1.2f * uni());
-    const float patter = ampOf(60 + 18 * log10f(std::max(.05f, a.rain))) * 15;
+    if ((rn || in.pane > .01f) && uni() < (in.room > .5f ? 1.1f * in.pane : 5 * a.rain) * lull * dt) spawn(SX_DROP, .012f * uni() * uni() * a.rain, nz(), .7f + 1.2f * uni());
+    // it comes in waves, harder and softer within half a minute
+    if ((lullT -= dt) < 0) lullT = 3 + 9 * uni(), lullTo = .3f + 1.5f * uni() * uni() + .3f * uni();
+    lull += (lullTo - lull) * (1 - expf(-.45f * dt));
+    if (rn || rf || in.pane > .01f) drops(n, lull);
     for (int i = 0; i < n; i++) {
       const float u = (i + 1) * inv, w = nz(), w2 = nz(), c = nz();
       auto R2 = [&](float p, float q) { return p + (q - p) * u; };
@@ -5158,20 +5337,6 @@ struct Mixer {
         s *= R2(dp0, a.deep) * .075f;
         l += s;
         r += s;
-      }
-      if (rn) {  // single drops on what is near
-        for (float &q : tap) {
-          if (uni() < .0045f) q = nz();
-          q *= .80f;
-        }
-        l += fa[4].bp(tap[0]) * patter * a.rain, r += fa[5].bp(tap[1]) * patter * a.rain;
-      }
-      if (rf) {
-        if (uni() < .010f * a.roof) roofHit = nz() * 2;
-        roofHit *= .86f;
-        float x = (fa[7].bp(roofHit + w * .12f) * .62f + fa[8].bp(roofHit + w * .06f) * .25f) * R2(ro0, a.roof) * .55f;
-        nl[i] += x;
-        nr[i] += x * .92f;
       }
       if (wd) {
         const float q = R2(fa0, a.fall) * .36f;
@@ -5234,8 +5399,8 @@ struct Mixer {
     }
   }
   Weigh ear, ear2;
-  float quiet = 1e-4f, lift = 0, liftG = 1;
-  float roofHit = 0, farW = 0, farL = 0, farS = -.35f;
+  float quiet = 1e-4f, held_ = 1e-4f, lift = 0, liftG = 1;
+  float lull = 1, lullTo = 1, lullT = 3, roofHit = 0, farW = 0, farL = 0, farS = -.35f;
   // Two blades slapping the air a dozen times a second, a tail rotor that buzzes and a turbine that whines. Far away only the slap is left.
   void copter(float *x, int n) {
     const float d = rotD, near = rotN;
@@ -5551,7 +5716,7 @@ struct Mixer {
 // Runs on the main thread. Every sound the simulation asks for is written into a diary with its time and place; once a picture the new entries are placed
 // around the camera and handed to the mixer (45h_ears). A replay reads the same entries again at its own pace.
 struct Audio : Mixer {
-  enum Where { AT_HERO, AT_PLACE, AT_SCREEN };
+  enum Where { AT_HERO, AT_PLACE, AT_SCREEN, AT_RUN };  // AT_RUN: sfx is a Run
   struct Note {
     float t = 0;
     vec3 p;
@@ -5578,6 +5743,22 @@ struct Audio : Mixer {
   void at(int sfx, vec3 p, float vol = 1, float pitch = 1) {
     if (const float far = sfx == SX_LOCO ? 4000 : sfx == SX_CHURCH ? 1700 : 700; vol > .01f && dot(p - hero.p, p - hero.p) < far * far) jot({gTime, p, vol, 0, pitch, (int16_t)sfx, AT_PLACE});
   }
+  // Something that goes on: say it every tick as long as it does. amount: how fast or how hard, 0 .. 1. A few times a second it goes into the diary, so a replay and a clip have it too.
+  void run(int kind, vec3 p, float amount) {
+    if (amount <= .01f || dot(p - hero.p, p - hero.p) > 1500 * 1500) return;
+    Note *o = &said[0];
+    for (Note &q : said) {
+      if (q.sfx == kind && fabsf(gTime - q.t) < .5f && dot(p - q.p, p - q.p) < 64) {
+        if (gTime - q.t < .2f) return;
+        o = &q;
+        break;
+      }
+      if (q.t < o->t) o = &q;
+    }
+    *o = {gTime, p, amount, 0, 1, (int16_t)kind, (int8_t)AT_RUN};
+    jot(*o);
+  }
+  Note said[24];
   // A footfall at speed v on a kind of ground.
   enum { STONES = 100, LEAVES };  // grounds that only the ear knows
   static int underfoot(vec3 p, int surf) {  // what lies on it: snow, gravel, in October the leaves
@@ -5803,7 +5984,7 @@ struct Ears {
   struct Track {
     uint32_t gen = 0;
     vec3 p, v;
-    float acc = 0, load = 0, rpm = 0, crank = 0, pedal = 0, skid = 0, scrape = 0, wall = 0, score = 0, d = 0, sp = 0, still = 0, lean = 0, dB = 0;
+    float acc = 0, load = 0, rpm = 0, crank = 0, pedal = 0, skid = 0, scrape = 0, wall = 0, block = 0, score = 0, d = 0, sp = 0, still = 0, lean = 0, dB = 0;
     Oct road;       // at the ear, by octave
     float eng = 0;  // the same for the engine, amplitude
     int gear = 0, horn = 0;
@@ -5834,7 +6015,7 @@ struct Ears {
       n -= 1;
       return true;
     }
-  } horns{2, 2, .28f}, voices{3, 3, .55f}, wings{1, 1, .35f}, sparks{2, 2, 5}, bangs{4, 4, 9};
+  } horns{2, 2, .28f}, voices{3, 3, .55f}, wings{1, 1, .06f}, sparks{2, 2, 5}, bangs{4, 4, 9};
   Audio::Note lately[8];
   int late = 0;
   float busy = 0, airWall = 0, copT = 4;
@@ -5845,11 +6026,29 @@ struct Ears {
   } near_[3], works;
   float grate = 0, water = 0, height = 0, indoors = 0, under_ = 0;
   Roads roads;
-  float strike = 0, mowT = 0, mowG = 0, mowS = 0;
+  float strike = 0, mowT = 70, mowG = 0, mowS = 0;
   int strikes = 0, wasHour = -1, bellAt = -1, bellSfx = 0;
   std::vector<vec3> tower;
   bool looked = false;
-  float dt_ = 0;
+  float dt_ = 0, now_ = 0, fresh = 0;
+  bool rp_ = false;
+  uint32_t seated = 0;  // the bus he rides in; none in a replay, which is seen from outside
+  // 1 while it falls, less by the hour after: it is driven on, packed and thaws, and then it swallows less.
+  static float newSnow() {
+    static float was = -1, k = 0;
+    static int day = -1, still = -1;
+    if (fabsf(gEnv.hour - was) < .1f && day == gEnv.day && still == weather.still) return std::max(k, gEnv.rain > .05f ? gEnv.white : 0.f);
+    was = gEnv.hour, day = gEnv.day, still = weather.still, k = .2f;
+    if (!gEnv.live && !weather.still)
+      for (int h = 1; h < 15; h++) {
+        float at = gEnv.hour - h;
+        const Weather::Sky w = Weather::spell(gEnv.day - (at < 0), at < 0 ? at + 24 : at);
+        if (w.white > .5f && w.fall > .08f) k = std::max(k, 1 - h / 15.f);
+      }
+    k *= smooth(4, 0, gEnv.temp);
+    return std::max(k, gEnv.rain > .05f ? gEnv.white : 0.f);
+  }
+
   int site = -1;
 
   static float fall(float d, float ref) { return 1 / (1 + (d / ref) * (d / ref)); }
@@ -5873,6 +6072,19 @@ struct Ears {
       case SX_CHURCH: return 94;
       case SX_BARK: return 78;
       case SX_PACKER: return 82;
+      case SX_STRIDE: return 50;
+      case SX_ICESTOP: return 62;
+      case SX_PUCK: return 72;
+      case SX_BOARDS: return 82;
+      case SX_POST: return 78;
+      case SX_BOUNCE: return 68;
+      case SX_RIM: return 70;
+      case SX_NET: return 52;
+      case SX_CHAIN: return 66;
+      case SX_CHIME: return 78;
+      case SX_FLUTTER: return 46;
+      case SX_RACKET: return 70;
+      case SX_SQUEAK: return 58;
       default: return 0;
     }
   }
@@ -5927,6 +6139,19 @@ struct Ears {
 
   // Turns one entry of the diary into something to play.
   void tell(const Audio::Note &q, const Snap &s, float slow, bool rp) {
+    if (q.where == Audio::AT_RUN) {
+      Going *o = &going[0];
+      for (Going &g : going) {
+        if (g.q.sfx == q.sfx && fabsf(q.t - g.q.t) < .6f && dot(g.q.p - q.p, g.q.p - q.p) < 200) {
+          o = &g;
+          break;
+        }
+        if (g.q.t < o->q.t) o = &g;
+      }
+      if (o->q.sfx != q.sfx || fabsf(q.t - o->q.t) >= .6f) o->key = ++goings;
+      o->q = q;
+      return;
+    }
     if (q.sfx != SX_SHOT && q.sfx != SX_SMG && q.where != Audio::AT_SCREEN) {
       for (Audio::Note &o : lately)
         if (o.sfx == q.sfx && fabsf(q.t - o.t) < .07f && dot(o.p - q.p, o.p - q.p) < 4) {
@@ -5938,6 +6163,7 @@ struct Ears {
         }
       lately[late++ & 7] = q;
     }  // the same thing knocking again at once is one knock
+    if (q.sfx == SX_FLUTTER && gTown.on && gEnv.night() > .6f && q.vol < .8f) return;  // pigeons sleep; geese are frightened at any hour
     float vol = q.vol, pn = q.pan, dull = 0, wait = 0, pitch = q.pitch;
     int sfx = q.sfx, var = -1;
     const bool world = q.where == Audio::AT_PLACE || (rp && q.where == Audio::AT_HERO);
@@ -6084,6 +6310,44 @@ struct Ears {
     t.rpm = damp(t.rpm, std::max(m.idle * (1 + .5f * t.load * (t.sp < 2)), at(t.gear)), 9, dt);
   }
 
+  struct Going {
+    Audio::Note q{-9, {}, 0, 0, 1, -1, 0};
+    uint32_t key = 0;
+    float wall = 0;
+  } going[24];
+  uint32_t goings = 0;
+  // Machines and blades, the four loudest of them. Trains go into the bed of the place, see outdoors().
+  void runs(Scene &o, const Snap &s, float cold) {
+    const Going *best[4] = {};
+    float g[4] = {};
+    for (size_t i = 0; i < sizeof going / sizeof *going; i++) {
+      Going &w = going[i];
+      if (w.q.sfx <= RUN_LOCO || s.t - w.q.t > .45f || s.t < w.q.t - .05f || snd.runLoud[w.q.sfx] <= 0) continue;
+      const float d = len(w.q.p - eye);
+      if ((tick + i) % 7 == 0) w.wall = hidden(w.q.p + vec3{0, .8f, 0});
+      const float dB = RUNS[w.q.sfx].dB + 20 * log10f(std::max(.05f, w.q.vol)) - 20 * log10f(std::max(d, 2.f) / 10) - .006f * d - 3 * around.soft * smooth(40, 200, d) - 8 * w.wall, a = dB < 15 ? 0 : ampOf(pressed(dB)) / snd.runLoud[w.q.sfx] * cold;
+      const Going *me = &w;
+      float mine = a;
+      for (int k = 0; k < 4; k++)
+        if (mine > g[k]) std::swap(mine, g[k]), std::swap(me, best[k]);
+    }
+    static uint32_t slot[4] = {};
+    for (uint32_t &q : slot) {
+      bool in = false;
+      for (auto *w : best) in |= w && w->key == q;
+      if (!in) q = 0;
+    }
+    for (int k = 0; k < 4; k++) {
+      if (!best[k]) continue;
+      int at = -1;
+      for (int j = 0; j < 4; j++)
+        if (slot[j] == best[k]->key) at = j;
+      for (int j = 0; at < 0 && j < 4; j++)
+        if (!slot[j]) at = j, slot[j] = best[k]->key;
+      const auto &q = best[k]->q;
+      if (at >= 0) o.mach[at] = {best[k]->key, q.sfx, g[k], q.vol, pan(q.p), sat(len(q.p - eye) / 700 + .25f * best[k]->wall)};
+    }
+  }
   Scene last;  // what was handed over most recently, for tests
   void hear(const Snap &s, vec3 from, vec3 look, bool rp, bool paused, float rate, const std::function<bool(int)> &woman) {
     Scene &o = snd.post.put();
@@ -6095,7 +6359,8 @@ struct Ears {
     const float t0 = lastT;
     if (dt < 0 || dt > .25f) dt = 0;
     lastT = s.t;
-    dt_ = dt;
+    dt_ = dt, now_ = s.t, seated = rp ? 0 : gRideGen, rp_ = rp;
+    fresh = gEnv.snow > .05f ? newSnow() : 0, gHush = sat(gEnv.snow) * (.4f + .6f * fresh);
     tick++;
     for (Ration *q : {&horns, &voices, &wings, &bangs, &sparks}) q->fill(dt);
     busy *= expf(-2.2f * dt);
@@ -6137,6 +6402,7 @@ struct Ears {
     place(o, s, brd, cold);
     wireless(o, s, own, rp);
     overhead(o, s, dt, slow, own && !rp, cold);
+    runs(o, s, cold);
     if (own) o.hush(.7f), o.subway = 0;
     if (title) {
       o.theme = 1;
@@ -6199,7 +6465,9 @@ struct Ears {
       const Din::Class cls = Din::of(c.kind);
       t.d = len(c.p + vec3{0, .8f, 0} - eye);
       const float d = std::max(0.f, t.d - VEH[c.kind].half.x);
-      if ((i + tick) % 7 == 0) t.wall = t.d < 180 ? hidden(c.p + vec3{0, 1, 0}) : 1;
+      if ((i + tick) % 7 == 0) t.block = t.d < 180 ? hidden(c.p + vec3{0, 1, 0}) : 1;
+      if (t.dB == 0) t.wall = t.block;
+      t.wall += (t.block - t.wall) * (1 - expf(-5 * dt_));  // he comes out from behind a corner, he is not switched on
       const bool lit = c.lights & VL_HORN;
       if (!lit)
         t.horn = 0;
@@ -6208,10 +6476,10 @@ struct Ears {
       else if (!t.horn)
         t.horn = (own && i == s.veh) || (t.d < 60 && (!c.engine || (c.lights & VL_LEFT && c.lights & VL_RIGHT) || horns.take(t.d < 16 ? 1.5f : 0))) ? 1 : -1;
       if (t.d < 25 || (i + tick) % 4 == 0 || t.dB == 0) {  // what of it arrives here
-        const bool mine = own && i == s.veh, aboard = gRideGen && c.gen == gRideGen;  // aboard: he sits in it, the motor under the floor at the back
+        const bool mine = own && !rp && i == s.veh, aboard = seated && c.gen == seated;  // aboard: he sits in it, the motor under the floor at the back
         const TownClass g = gTown.on ? gTown.at(c.p.x, c.p.z) : TC_ROAD;
-        const float stones = g == TC_GRAVEL || g == TC_FARM ? 1.f : g == TC_GRASS || g == TC_YARD || g == TC_PITCH || g == TC_WOOD ? .45f : 0, packed = gEnv.snow > .5f ? gTown.on ? around.packed : .3f : 0;
-        const Oct w = Din::both(Din::arrives(mine || aboard ? 4.f : std::max(d, 1.2f), (around.soft + .6f * gEnv.snow) * smooth(12, 60, d)), Din::behind(mine || aboard ? 0 : t.wall));
+        const float stones = g == TC_GRAVEL || g == TC_FARM ? 1.f : g == TC_GRASS || g == TC_YARD || g == TC_PITCH || g == TC_WOOD ? .45f : 0, packed = gEnv.snow > .5f ? gTown.on ? std::max(around.packed, .85f * fresh) : .3f : 0;
+        const Oct w = Din::both(Din::arrives(mine || aboard ? 4.f : std::max(d, 1.2f), (around.soft + .6f * gEnv.snow) * smooth(12, 60, d)), Din::both(Din::behind(mine || aboard ? 0 : t.wall), Din::snowed(mine || aboard ? 0 : d)));
         const float mute = mine || aboard ? 1 : smooth(Roads::FAR1, Roads::FAR0, t.d);  // further off he is one of many, see Roads
         t.road = Din::both(Din::tyres(cls, t.sp, gEnv.wet, packed, stones), w).times(mute);
         const MotorSpec &m = MOTOR[c.kind];
@@ -6220,8 +6488,8 @@ struct Ears {
         const float e = L > 0 ? Oct::up(L) * Din::both(Din::motorColour(cls == Din::LORRY), w).loud() / Din::motorColour(cls == Din::LORRY).loud() * mute : 0;
         t.eng = sqrtf(e * msq);
         t.dB = t.road.loud() + e;
-        if (const float L = Oct::down(t.dB); L > 75 && !mine && !aboard) {  // as pressed(): one that brushes past must not make a whisper of the whole street
-          const float k = Oct::up(-.55f * (L - 75));
+        if (const float L = Oct::down(t.dB); L > (mine || aboard ? 78 : 75)) {  // as pressed(): one that brushes past must not make a whisper of the whole street, and neither must a race car under him
+          const float k = Oct::up(mine || aboard ? -.75f * (L - 78) : -.55f * (L - 75));
           t.road = t.road.times(k), t.eng *= sqrtf(k);
         }
       }
@@ -6300,8 +6568,8 @@ struct Ears {
         q.pan = pan(c.p);
         q.dull = sat(sat((d - 10) / 300) * .6f + .28f * t.wall);
         for (int j = 0; j < 8; j++) q.road[j] = t.road.v[j] * msq * (radio ? .5f : 1);
-        q.eng = t.eng * (radio ? .7f : 1) * (gRideGen && t.gen == gRideGen ? 1.7f : 1), q.current = t.current;
-        if (gRideGen && t.gen == gRideGen) q.pan = 0, q.dull = 0;
+        q.eng = t.eng * (radio ? .7f : 1) * (seated && t.gen == seated ? 1.7f : 1), q.current = t.current;
+        if (seated && t.gen == seated) q.pan = 0, q.dull = 0;
       }
       q.gain *= cold * (mine && !rp ? .72f + .28f * powf(cold, 2) : 1);
       vec3 u = norm(c.p - eye);
@@ -6552,13 +6820,14 @@ struct Ears {
         std::max(1.4f * shore * smooth(75, 8, over > 0 ? 0 : dw) * smooth(26, 4, p.y), gTown.on ? 0.f : north * smooth(POND_R + 25, POND_R, len(vec2{p.x, p.z} - POND)) * .5f);
     if (gTown.on) {
       const float dusk = smooth(.35f, .9f, night), warm = smooth(7, 13, gEnv.temp), q = around.soft * dry * cold;
-      o.bug[0] = ampOf(47) * sqrtf(q) * dusk * warm * smooth(195, 215, yd) * smooth(300, 280, yd);
-      o.bug[1] = ampOf(45) * sqrtf(sat(north * 2)) * dry * dusk * warm * smooth(200, 222, yd) * smooth(285, 265, yd) * cold;
+      o.bug[0] = ampOf(54) * sqrtf(q) * dusk * warm * (.45f * smooth(148, 160, yd) + .55f * smooth(196, 214, yd)) * smooth(300, 280, yd);  // one kind sings in June, the other from the end of July
+      o.bug[1] = ampOf(51) * sqrtf(sat(.25f * around.soft + north * 2)) * dry * dusk * warm * smooth(200, 222, yd) * smooth(285, 265, yd) * cold;
       o.bug[2] = ampOf(58) * sqrtf(sat(north * 1.6f)) * dry * day * smooth(20, 25, gEnv.temp) * smooth(188, 200, yd) * smooth(255, 240, yd) * smooth(8, 10, h) * smooth(20.5f, 19, h) * cold;
       o.bug[3] = ampOf(56) * smooth(130, 35, around.shore) * dusk * smooth(4, 9, gEnv.temp) * smooth(92, 102, yd) * smooth(150, 138, yd) * cold;
     } else
       o.bug[0] = ampOf(47) * (north + jersey * .9f) * smooth(.6f, 1, night) * dry * cold;
-    o.temp = gEnv.temp, o.town = gTown.on, o.season = gEnv.season, o.snow = gEnv.snow;
+    o.temp = gEnv.temp, o.held = cold <= 0, o.stir = len(s.vel) > .8f && len(s.vel) < 9 ? 1 : 0, o.town = gTown.on, o.season = gEnv.season, o.snow = gEnv.snow;
+    within(o, p);
     // the weather: rain on the ground, wind in the trees and round the ears
     {
       static const Oct drops = Oct::of({38, 38, 40, 43, 46, 48, 49, 46}), leaf = Oct::of({20, 22, 25, 31, 37, 41, 42, 37}), twig = Oct::of({30, 33, 36, 38, 36, 32, 27, 20}), open = Oct::of({60, 53, 46, 39, 32, 25, 18, 10}),
@@ -6566,20 +6835,20 @@ struct Ears {
       const vec3 b = breeze(h, gEnv.day, s.t);
       const float u = 2.6f * len(b), falls = gEnv.rain * (1 - gEnv.white), green = !gTown.on ? 1.f : smooth(118, 138, yd) * smooth(312, 292, yd), trees = sat(.05f + north * 1.7f + jersey * .75f);
       Oct wet, air;
-      if (falls > .01f) wet = drops.at(60 + 18 * log10f(std::max(.05f, falls)) - (roofed(eye) ? 9 : 0));
+      if (falls > .01f) wet = drops.at(60 + 18 * log10f(std::max(.05f, falls)) - (roofed(eye) ? 9 : 0) - 4 - 13 * o.room);
       if (const float w = 1.4f * shore * smooth(75, 8, over > 0 ? 0 : dw) * smooth(26, 4, p.y); w > .01f) wet.add(brook.at(43), sat(w));
       air.add(leaf.at(37 + 27 * log10f(std::max(.4f, u) / 2)), trees * green * (1 + 1.2f * smooth(275, 290, yd))), air.add(twig.at(25 + 30 * log10f(std::max(.4f, u) / 2)), trees);
       air.add(open.at(27 + 34 * log10f(std::max(.4f, u) / 2) + 9 * over + (bridge ? 12 * smooth(5, 40, p.y) : 0) + 13 * smooth(12, 60, p.y) + 5 * gEnv.rain * (1 - .7f * gEnv.white)));
       for (int e = 0; e < 2; e++)
-        for (int k = 0; k < 8; k++) o.bed[e][k] += wet.v[k] * msq * cold, o.gusts[e][k] += air.v[k] * msq * cold;
+        for (int k = 0; k < 8; k++) o.bed[e][k] += wet.v[k] * .5f * msq * cold, o.gusts[e][k] += (air.v[k] + wet.v[k] * .4f) * msq * cold;
     }
     o.rain = gEnv.rain * (1 - gEnv.white) * (roofed(eye) ? .35f : 1.f);  // snow falls without a sound
     o.wet = gEnv.wet;
     int pg = 0;
     for (int i = 0; i < PIGEONS; i++) pg += dot(s.bird[i].p - p, s.bird[i].p - p) < 30 * 30 && s.bird[i].p.y > -50 && len(s.bird[i].p) > .1f;
     o.pigeons = sat(pg / 7.f) * day * cold;
-    within(o, p);
-    if (gTown.on) bells(s), mowers(o, s, cold);
+    if (gTown.on && !rp_) bells(s);
+    if (gTown.on) mowers(o, s, cold);
     o.hydrant = near_[0].g;
     o.hydrantPan = near_[0].pan;
     o.fountain = near_[1].g;
@@ -6605,16 +6874,16 @@ struct Ears {
       int shut = 0;
       for (float w : wall) shut += w < 16;
       float to = shut > 4 && p.y < terrainY(p.x, p.z) + 60 && W.ray(p, {0, 1, 0}, 14) < 13.9f ? 1.f : 0.f;
-      if (gRideGen) to = 0;
-      const bool deck = to < .5f && !gRideGen && W.ray(p, {0, 1, 0}, 9) < 8.9f;  // a bridge or a parkade overhead, open at the sides: all of it comes back
+      if (seated) to = 0;
+      const bool deck = to < .5f && !seated && W.ray(p, {0, 1, 0}, 9) < 8.9f;  // a bridge or a parkade overhead, open at the sides: all of it comes back
       under_ += ((deck ? 1.f : 0.f) - under_) * .5f;
       indoors += (to - indoors) * (tick < 8 ? 1 : .5f);
     }
     o.street = std::max(o.street, 1.5f * under_);
     o.room = indoors > .02f ? indoors : 0;
-    if (gRideGen) o.inside = std::max(o.inside, .78f), o.roof = std::max(o.roof, gEnv.rain * (1 - gEnv.white) * .6f);
+    if (seated) o.inside = std::max(o.inside, .78f), o.roof = std::max(o.roof, o.held ? 0 : gEnv.rain * (1 - gEnv.white) * .6f);
     if (o.room > 0) {
-      o.roof = std::max(o.roof, o.room * gEnv.rain * (1 - gEnv.white) * .22f);
+  o.pane = o.held ? 0 : o.room * gEnv.rain * (1 - gEnv.white);
       float wide = 0;
       for (float w : wall) wide += std::min(w, 30.f) / 6;
       o.street = lerp(o.street, 1.3f * smooth(3.5f, 13, wide), o.room);  // a bedroom swallows its echo, a church does not
@@ -6645,21 +6914,20 @@ struct Ears {
         o.bed[0][k] += q * (1 - x), o.bed[1][k] += q * (1 + x);
       }
     }
-    for (int i = 0; i < gRail.n; i++) {
-      const TrainDin::One &t = gRail.train[i];
-      for (int part = 0; part < 2; part++) {
-        const vec3 q = part ? t.engines : t.wheels;
-        const float d = len(q - p), x = .75f * pan(q), k = part ? .35f + .65f * sat(t.v / 6) : powf(sat(t.v / 11), 3);
-        if (k < .001f || d > 1500) continue;
-        const Oct w = TrainDin::heard(part ? TrainDin::engine() : TrainDin::wheel(), d, around.soft + .6f * gEnv.snow, !part);
-        for (int j = 0; j < 8; j++) {
-          const float e = w.v[j] * k * Oct::up(d > 60 ? -6.f * around.built * sat(d / 300) : 0) * msq * cold;
-          o.bed[0][j] += e * (1 - x), o.bed[1][j] += e * (1 + x);
-        }
+    for (const Going &t : going) {
+      if (t.q.sfx < 0 || t.q.sfx > RUN_LOCO || now_ - t.q.t > .6f || now_ < t.q.t - .05f) continue;
+      const bool part = t.q.sfx == RUN_LOCO;
+      const float d = len(t.q.p - p), x = .75f * pan(t.q.p), v = t.q.vol, k = part ? .35f + .65f * sat(v / 6) : powf(sat(v / 11), 3);
+      if (k < .001f || d > 1500) continue;
+      Oct w = TrainDin::heard(part ? TrainDin::engine() : TrainDin::wheel(), d, around.soft + .6f * gEnv.snow, !part);
+      if (const float L = Oct::down(w.loud() * k); L > 76) w = w.times(Oct::up(.6f * (76 - L)));  // as pressed()
+      for (int j = 0; j < 8; j++) {
+        const float e = w.v[j] * k * Oct::up(d > 60 ? -6.f * around.built * sat(d / 300) : 0) * msq * cold;
+        o.bed[0][j] += e * (1 - x), o.bed[1][j] += e * (1 + x);
       }
     }
     const float work = smooth(5.5f, 8, h) * smooth(23.5f, 18, h);  // fans and doors and deliveries
-    const Oct a = town.at(28 + 23 * around.core - 6 * (1 - work) - 3 * gEnv.snow);
+    const Oct a = town.at(28 + 23 * around.core - 6 * (1 - work) - 6 * gHush);
     for (int e = 0; e < 2; e++)
       for (int k = 0; k < 8; k++) o.bed[e][k] += a.v[k] * msq * cold;
   }
@@ -6823,7 +7091,7 @@ struct Ears {
       o.radioDull = closed ? rp ? .16f : 0 : .10f;
       if (closed) {
         o.inside = (hood ? .72f : .24f) * (1 - .8f * open);
-        o.roof = roofed(c.p + vec3{0, 1.2f, 0}) ? 0 : gEnv.rain * (1 - gEnv.white) * (hood ? 1.f : .5f);
+        o.roof = roofed(c.p + vec3{0, 1.2f, 0}) ? 0 : o.held ? 0 : gEnv.rain * (1 - gEnv.white) * (hood ? 1.f : .5f);
       }
       if (rp) o.radio *= .45f;
     } else {

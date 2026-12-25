@@ -15,6 +15,8 @@ struct Listen {
     if (k == 0) ears.mowG = x, ears.mowT = 1e3f, ears.mowS = .3f;
     if (k == 1) ears.ring((int)x);
     if (k == 2) gCurrent = x;
+    if (k >= 100 && k < 100 + RUN_N) snd.run(k - 100, hero.p + yawDir(hero.yaw) * 8.f + vec3{0, 1, 0}, x);
+    if (k >= 200 && k < 200 + SX_N) snd.at(k - 200, hero.p + yawDir(hero.yaw) * 8.f + vec3{0, 1, 0}, x);
   }
   static void aside(float m, int kind) {
     if (kind == 3) {
