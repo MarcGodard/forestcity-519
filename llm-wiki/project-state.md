@@ -295,3 +295,6 @@ from; what is not found yet shows as a grey shape with a hint. Today he owns onl
 clothes bought stay in it too. First item, in 0.2: the pink glasses.
 Crash reports (owner, 2026-12-24, for 0.2, branch `reports`): game -> game server, grouped there -> the website's public
 /error-report, which files them in Sitetra's error log under the site. No key and no change to Sitetra needed.
+Chat (owner, 2026-12-24): only who is within 100 m hears it (server, `World.said`), never the whole world. Right after 0.2,
+before the speedway: trade numbers with somebody met in the game, then text from anywhere on the phone; block and
+report on a player.
