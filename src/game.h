@@ -253,7 +253,7 @@ struct Game {
     gTime = (float)clock;
     if (gEnv.live) net.tock(DT);
     else {
-      if (gEnv.calm) gEnv.lag = fmodf(gEnv.lag + (Env::FAST - gEnv.rate()) * DT / 60, 24.f);
+      if (gEnv.calm) gEnv.lag += (Env::FAST - (double)gEnv.rate()) * DT / 60;
       gEnv.pass(gEnv.rate() * DT);
     }
     gEvents.flip();
@@ -298,7 +298,7 @@ struct Game {
     laps.to("tick: jobs, shops, homes, tasks");
     beacons.list.clear();
     busPage.tick(DT);
-    riding.step(DT);  // at a stop or on a bus the keys are for that, unless the phone is out
+    riding.step(DT);  // on a bus the keys are for that, unless the phone is out
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
     work.step();        // in its ring E is for the shift, also with a shop door in reach
     shopping.step(DT);  // at the door of a shop E is for what it sells
@@ -310,6 +310,7 @@ struct Game {
     carvings.step(DT);
     remember.step();
     estate.step(DT);  // before the bed upstairs, which is at the same door
+    riding.ask(DT);   // at a stop: behind every door, see Keys
     friends.step(DT);
     missions.step(DT);
     net.step(DT);

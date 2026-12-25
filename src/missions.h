@@ -1060,11 +1060,20 @@ struct Missions {
   struct BusRun {
     std::vector<std::pair<int, int>> near;  // line and the stop of it to begin at, best first
     size_t pick = 0;
+    struct Stop {
+      vec2 p, d;  // d: the way its street goes there, none: not known
+      std::string name;
+      double dep;
+    };
+    std::vector<Stop> stops;
+    std::string name;
+    int trip = -1, date = 0;  // of the timetable
     int line = -1, stop = 0, aboard = 0, on = 0, off = 0, served = 0;
     float ease = 1, wait = 0, still = 0, shout = 0, hp = 1, close = 1e9f;  // ease: how the ride has been, 1 smooth; close: how near he has been to this stop
     vec3 was, wayside;
   } bus;
   void busLines();
+  void busDuty(int k);
   bool busNext(int from);
   void busShift(float dt);
   void vigil(float dt);
@@ -2551,28 +2560,67 @@ void Missions::taxi(float dt) {
   }
 }
 
-// ---- a city bus on a real line, stop after stop (tools/city_bus.py) ----
+// ---- a city bus on a real line, stop after stop: a trip of the timetable that is on its way here now (transit.h), or without one a line of the pack (tools/city_bus.py) ----
+void Missions::busDuty(int k) {
+  bus.stops.clear();
+  bus.line = k, bus.trip = -1;
+  if (!transit.on) {
+    const auto &l = gTown.line[k];
+    bus.name = gTown.text(l.name);
+    for (auto &q : l.stop) bus.stops.push_back({q.p, {}, gTown.text(q.name), 0});
+    return;
+  }
+  const auto &w = transit.way[transit.trip[k].way];
+  bus.trip = k, bus.name = w.sign();
+  for (size_t i = 0; i < w.stop.size(); i++) {
+    if (w.stop[i].skip) continue;
+    const TownStop *p = poleOf(w, (int)i);
+    const vec2 at = transit.stop[w.stop[i].stop].p;
+    bus.stops.push_back({p ? vec2{p->p.x, p->p.z} : at, p ? vec2{p->d.x, p->d.z} : vec2{}, transit.stop[w.stop[i].stop].name, bus.date * (double)Transit::DAY + transit.when(k, (int)i)});
+  }
+  buses.taken(k, bus.date);  // his is the one that drives it
+}
 void Missions::busLines() {
   std::vector<std::pair<float, std::pair<int, int>>> l;
   const vec2 h{hero.p.x, hero.p.z}, f{mine()->fwd().x, mine()->fwd().z};
-  for (size_t i = 0; i < gTown.line.size(); i++) {
-    const auto &s = gTown.line[i].stop;
-    float best = 1e9f;
-    int at = 0;
-    for (int j = 0; j + 4 < (int)s.size(); j++) {  // near, ahead, and on the side of the street that goes his way
-      const vec2 d = s[j].p - h, g = s[j + 1].p - s[j].p;
-      const float k = len(d) + (dot(d, f) < 8 ? 400 : 0) + (dot(g, f) < 0 ? 200 : 0);
-      if (k < best) best = k, at = j;
-    }
-    if (best < 1e9f) l.push_back({best, {(int)i, at}});
-  }
-  std::sort(l.begin(), l.end());
   bus = BusRun();
+  const auto offer = [&](int k, float more, auto &&at, int n) {  // near, ahead, and on the side of the street that goes his way
+    float best = 1e9f;
+    int to = 0;
+    for (int j = 0; j + 1 < n; j++) {
+      const vec2 p = at(j), d = p - h, g = at(j + 1) - p;
+      const float q = len(d) + (dot(d, f) < 8 ? 400 : 0) + (dot(g, f) < 0 ? 200 : 0) + (n - j < 5 ? 300 : 0);
+      if (q < best) best = q, to = j;
+    }
+    if (best < 1e9f) l.push_back({best + more, {k, to}});
+  };
+  if (transit.on) {
+    const double now = Transit::now();
+    bus.date = (int)floor(now / Transit::DAY);
+    const double t = now - bus.date * (double)Transit::DAY;
+    std::map<int, int> of;  // of each way the trip that is nearest to here by now
+    std::map<int, float> off;
+    for (int k = 0; k < (int)transit.trip.size(); k++) {
+      const auto &q = transit.trip[k];
+      if (q.t0 > t + 600) break;
+      if (q.t0 < t - 3 * 3600 || transit.end(k) < t + 240 || !transit.runs(k, bus.date)) continue;
+      const float d = buses.had.gen == mine()->gen && buses.had.trip == k ? -1e6f : len(transit.place(transit.way[q.way], transit.metres(k, t)) - h);
+      if (!of.count(q.way) || d < off[q.way]) of[q.way] = k, off[q.way] = d;
+    }
+    for (auto &q : of) {
+      std::vector<vec2> p;
+      for (auto &s : transit.way[q.first].stop)
+        if (!s.skip) p.push_back(transit.stop[s.stop].p);
+      offer(q.second, off[q.first] < 0 ? -1e6f : off[q.first] * .3f, [&](int j) { return p[j]; }, (int)p.size());
+    }
+  } else
+    for (size_t i = 0; i < gTown.line.size(); i++) offer((int)i, 0, [&](int j) { return gTown.line[i].stop[j].p; }, (int)gTown.line[i].stop.size());
+  std::sort(l.begin(), l.end());
   for (size_t i = 0; i < l.size() && (i < 3 || (i < 12 && l[i].first < 500)); i++) bus.near.push_back(l[i].second);
 }
 // The next stop from this one on where somebody waits or wants to get off. False: that was the last.
 bool Missions::busNext(int from) {
-  const auto &s = gTown.line[bus.line].stop;
+  const auto &s = bus.stops;
   const float busy = gEnv.hour > 6.5f && gEnv.hour < 19 ? 1.f : .5f;
   for (int j = from; j < (int)s.size(); j++) {
     const bool last = j + 1 == (int)s.size();
@@ -2583,7 +2631,8 @@ bool Missions::busNext(int from) {
     float at = 0;
     vec3 d;
     const vec2 g = s[std::min(j + 1, (int)s.size() - 1)].p - s[std::max(j - 1, 0)].p;  // the way the line runs here
-    const vec3 along = norm(vec3{g.x + 1e-3f, 0, g.y});
+    const vec2 e = len(s[j].d) > .5f ? s[j].d : g;
+    const vec3 along = norm(vec3{e.x + 1e-3f, 0, e.y});
     const int l = gMap.nearest({s[j].p.x, gTown.lift(s[j].p.x, s[j].p.y), s[j].p.y}, &at, along, false, 45);
     if (l < 0) continue;  // on private ground, where the map has no street
     mark[0] = gMap.at(l, clampf(at, 4, std::max(4.f, gMap.lane[l].len - 4)), &d);
@@ -2596,9 +2645,10 @@ bool Missions::busNext(int from) {
     for (size_t i = 1; i < w.size(); i++) way += len(w[i] - w[i - 1]);
     const float air = len(flat(mark[0] - hero.p));
     num[0] = clampf(way, air, air * 1.5f) / 7 + 30;  // the way the map knows can go round three blocks
+    if (bus.trip >= 0) num[0] = std::max(num[0], (float)std::min(1200., s[j].dep + 60 - Transit::now()));
     for (int k = 0; k < 4; k++) act[k].on = false;
     bus.close = 1e9f;
-    gDash.talk("NEXT STOP", gTown.text(s[j].name));
+    gDash.talk("NEXT STOP", s[j].name);
     return true;
   }
   return false;
@@ -2626,26 +2676,36 @@ void Missions::busShift(float dt) {
     }
     bus.hp = c->health;
     bus.was = c->v;
-    bus.line = bus.near[0].first;
+    busDuty(bus.near[0].first);
     busNext(bus.near[0].second);
-    gDash.say("ON DUTY", gTown.text(gTown.line[bus.line].name), 0xffc020, 3);
+    gDash.say("ON DUTY", bus.name, 0xffc020, 3);
     next(1);
     return;
   }
-  const auto &L = gTown.line[bus.line];
   if (!bus.served && st == 1 && bus.near.size() > 1) {
     if (t < 7) gDash.hint("T: another line   E: end the shift", .2f);  // not for long: police may have something to say
     if (gKeys.retry) {
       gKeys.retry = false;
       bus.pick = (bus.pick + 1) % bus.near.size();
-      bus.line = bus.near[bus.pick].first;
+      busDuty(bus.near[bus.pick].first);
       busNext(bus.near[bus.pick].second);
-      gDash.say(gTown.text(gTown.line[bus.line].name), "", 0xffc020, 2);
+      gDash.say(bus.name, "", 0xffc020, 2);
       t = .6f;
       return;
     }
   }
-  BusSigns::gen = c->gen, BusSigns::line = bus.line;
+  if (bus.trip >= 0) {
+    BusLook &o = gBusLook[c->gen];
+    const auto &w = transit.way[transit.trip[bus.trip].way];
+    o.no = w.no, o.to = w.to, o.seen = gTime;
+    int sit = 0;
+    for (uint32_t k = o.seats; k; k &= k - 1) sit++;
+    if (const int n = std::min(bus.aboard, 24); sit != n)
+      for (int k = o.seats = 0, s = c->gen % 24; k < n; k++, s = (s + 7) % 24) o.seats |= 1u << s;
+    const float open = st == 2 && t < bus.wait ? 1 : 0;
+    for (float &d : o.door) d = clampf(d + (open > d ? dt : open < d ? -dt : 0) / .9f, 0, 1);
+  } else
+    BusSigns::gen = c->gen, BusSigns::line = bus.line;
   gDash.countName = "ABOARD";
   gDash.count = bus.aboard;
   gDash.countMax = 0;
@@ -2669,11 +2729,11 @@ void Missions::busShift(float dt) {
   }
   const vec3 rel = flat(mark[0] - c->p), rt{-mark[1].z, 0, mark[1].x};
   const float ahead = dot(rel, mark[1]) - c->s().door.x, aside = fabsf(dot(rel, rt)), d = len(rel);
-  const bool last = bus.stop + 1 == (int)L.stop.size();
+  const bool last = bus.stop + 1 == (int)bus.stops.size();
   if (st == 1) {
     num[0] -= dt;
     gDash.timer = std::max(0.f, num[0]);
-    goal(mark[0], fmt("Stop %d of %d: ", bus.stop + 1, (int)L.stop.size()) + gTown.text(L.stop[bus.stop].name), 3);
+    goal(mark[0], fmt("Stop %d of %d: ", bus.stop + 1, (int)bus.stops.size()) + bus.stops[bus.stop].name + (bus.trip >= 0 ? ", " + Transit::clock(bus.stops[bus.stop].dep) : ""), 3);
     if (d < 130 && bus.on && !act[0].on && Driver::loaded(bus.wayside))
       for (int i = 0; i < bus.on; i++) {
         act[i].put(C_FARE, bus.wayside + mark[1] * (-1.1f * i) + vec3{0, gTown.lift(bus.wayside.x, bus.wayside.z) + .6f, 0}, atan2f(-mark[1].z, -mark[1].x), r.next());
@@ -3153,7 +3213,7 @@ void Missions::idle(float dt) {
       sideBegin(TRICKS, i);
       return;
     }
-  if (c && (c->kind == VK_CAB || c->kind == VK_POLICE || (c->kind == VK_BUS && !gTown.line.empty())) && !c->wrecked && restT <= 0) {
+  if (c && (c->kind == VK_CAB || c->kind == VK_POLICE || (c->kind == VK_BUS && (transit.on || !gTown.line.empty()))) && !c->wrecked && restT <= 0) {
     giftT = giftT < 0 ? 0 : giftT + dt;
     if (giftT < 7) gDash.hint(c->kind == VK_CAB ? "E: start a taxi shift" : c->kind == VK_BUS ? "E: drive this bus on its line" : "E: answer police calls", .2f);
     if (gKeys.act) {
