@@ -85,6 +85,7 @@ enum Sfx {
   SX_PACKER,
   SX_WIPE,
   SX_WIPE_DRY,
+  SX_BEAM,
   SX_N
 };
 
@@ -1774,6 +1775,29 @@ struct Noises : Foley {
         mode(w, 2.02f, 88, 16, .7f), mode(w, 3.18f, 131, 20, .5f), mode(w, 3.18f, 377, 34, .3f);
         drive(w, 1.3f);
         add(w, .6f);
+      } break;
+      case SX_BEAM: {  // glass and air: a chord that trembles, high grains over it, a breath that climbs through
+        Wave w = len(2.7f);
+        static const float f[] = {587.3f, 880, 1174.7f, 1318.5f, 1760, 2349.3f, 2637, 3520};
+        Svf s;
+        for (int k = 0; k < 8; k++)
+          for (int d = 0; d < 2; d++) {
+            float p = r.f();
+            const float fr = f[k] * (d ? 1.0045f : .9965f), beat = 6.3f + k * .83f + d * 1.7f, at = r.f();
+            for (size_t i = 0; i < w.size(); i++) {
+              const float t = i / SR;
+              p += fr * (1 + .0012f * osc(t * 4.1f + at)) / SR, p -= floorf(p);
+              w[i] += osc(p) * (.55f + .45f * osc(t * beat + at)) * smooth(0, .55f + k * .05f, t) * smooth(2.6f, 1.45f, t) * .11f / (1 + k * .22f);
+            }
+          }
+        for (size_t i = 0; i < w.size(); i++) {
+          const float t = i / SR;
+          if (i % 32 == 0) s.set(1500 + 4600 * smooth(0, 2.2f, t), 5);
+          w[i] += s.bp(nz()) * smooth(0, .8f, t) * smooth(2.5f, 1.5f, t) * .10f;
+        }
+        for (int k = 0; k < 46; k++) mode(w, .12f + r.f() * 1.85f, r.r(3300, 7200), r.r(9, 20), r.r(.02f, .07f));
+        room(w, .16f);
+        add(w, .42f);
       } break;
       case SX_CHATTER:
         for (int v = 0; v < 6; v++) {  // the radio in a patrol car: key click, somebody reading numbers through a tin can, squelch

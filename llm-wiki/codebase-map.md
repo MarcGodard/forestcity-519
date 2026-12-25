@@ -130,6 +130,7 @@ Trust the files over this table when they disagree.
 | `src/friends.h` | 26c | the contacts on the phone: an offer beside another player (E, T), the page YOUR PHONE. The server keeps it all, `src/friends.js` in forestcity-519-server |
 | `src/update.h` | 29 | the game updates itself: feed, download, signature (`src/sign/`: TweetNaCl and BLAKE2b, both public domain), unpacking, and the exchange that may be cut off at any moment. Tests: `tools/update_test.py`. Releases: `scripts/README.md`. `GRIDLOCK_UPDATES` names a feed on 127.0.0.1 |
 | `src/report.h` | 30 | crash reports: what is written while the program dies, how a start that never reached the title is told from one that was closed, sending at the next start. Names for the addresses: `tools/crash_names.py`; the server's half is `src/reports.js` in forestcity-519-server. Its handler may use only calls that are safe in a dying program |
+| `src/beam.h` | - | a secret, told nowhere a player reads: Shift+T on the map arms the next click, and he dissolves in light and stands there, with what he drives. When not (`why`), how a place is found (`foot`, `wheels`), the light; the leap itself is `Game::beamed`. Test: `linux/beam.inc` |
 | `src/front.h` | 23 | title flight, pause menu, options (`GRIDLOCK_SEASON`) |
 | `src/game.h` | 24 | game loop |
 | `src/film.h` | 28 | the game started a second time (`GRIDLOCK_CLIP`, a job file) to film a `ClipTape` off screen, sound included, through ffmpeg; framing for upright pictures. Linux only. A new field that a replay reads from outside the `Snap` has to go into `ClipTape` too, and so do the ads that hung (`ClipTape::Hung`): the film is never online |
@@ -139,7 +140,7 @@ Trust the files over this table when they disagree.
 
 | File | Builds |
 |---|---|
-| `kit_props.inc` | street furniture |
+| `kit_props.inc` | street furniture; bags, blue box, green bin and can of collection day (`Kit::townCollection()` in `kit_town.inc`) |
 | `kit_trees.inc` | trees of a city pack, near and far: a form for each kind of prop, limbs, boughs; `World::woodMesh` leaves out boughs in walls, wires and over roads; their pictures are layers 7 to 10 of `Renderer::makeLeaves` |
 | `kit_vehicles.inc` | vehicle meshes, parked and moving |
 | `kit_buildings.inc` | façades and shop windows |
@@ -163,7 +164,6 @@ Trust the files over this table when they disagree.
 | `kit_ground.inc` | ground floor and sign of any shop in a city pack: where doors and windows are, recess, arches, boards, letters, hanging signs, marquee; values come from the front or from a common look ("looks" in its JSON). Top comment lists the keys |
 | `kit_parts.inc` | parts one front may take by a key, wall, sign and pavement: window heads, corner stones, stairs, balconies, emblems, second lines, flags, tubs, patios, folding gates, painted murals. Top comment lists the keys and the typefaces |
 | `kit_wear.inc` | what age and use put on street walls: `piercedWall()` and `sashWindow()` (holes with depth), `stained()` (dirt by the roughness of a corner, brick and stone only), `plainFront()` (a house of its own for every bay of a row nobody described), gear on fronts, doors, backs and roofs, `shopGlass()` (which hours a shop is lit) |
-| `kit_shops.inc` | city-pack shop names over doors; plough banks in winter |
 | `kit_shops.inc` | city-pack shop names over doors; in winter plough banks and the packed snow of side streets |
 | `kit_play.inc` | playgrounds (pit, kerb, tower with slides, swings and small things) and skate parks (banks, quarters, ledges, stairs, bowls), out of the lists `tools/city_play.py` leaves in the pack; things on measured grounds (`townYard`) |
 | `kit_sports.inc` | ice, boards, baskets, court lines, the jump on the hill, disc golf baskets and tees, out of `src/grounds.h` |
