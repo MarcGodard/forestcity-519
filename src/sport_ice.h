@@ -591,7 +591,7 @@ struct Skating : Sport {
 };
 
 struct FreeSkate : Skating {  // by the bandshell, for nothing but the pleasure, and against the clock
-  float lap = 0, seen = 0;
+  float lap = 0, seen = -1;
   int part = 0;  // of the lap: quarters done
   bool runs = false;
   void idle(float dt) override {
@@ -604,11 +604,11 @@ struct FreeSkate : Skating {  // by the bandshell, for nothing but the pleasure,
     if (!open) return gDash.hint("The rink is open from nine to eleven at night", .2f);
     if (!Sports::alone() || !sports.ask("lace up", false, 5)) return;
     places.dip([this] {
-      if (hero.mode != PM_FOOT) return;
+      if (hero.mode != PM_FOOT) return places.pay(5);
       onIce(this, {rink->gate(), rink->hw - 1.4f});
       man[0].yaw = -PI * .5f;
-      runs = false, part = 0;
-      gDash.hint("Push with [W], lean with [A] [D], stop with [S]. A lap is once round, along the boards", 7);
+      runs = false, part = 0, seen = -1;
+      gDash.hint("Push with [W], lean with [A] [D], stop with [S]. Once round along the boards is a lap, either way, and it is timed", 7);
     });
   }
   void play(const Input &in, float dt) override {
@@ -624,19 +624,21 @@ struct FreeSkate : Skating {  // by the bandshell, for nothing but the pleasure,
     run(dt);
     laps(dt);
     put();
-    if (in.hit[K_ENTER]) places.dip([this] { if (on) leave(), sports.end(hero.p, hero.yaw); });
+    if (in.hit[K_ENTER]) sports.away([this] { if (on) leave(), sports.end(hero.p, hero.yaw); });
   }
+  int first = 0, way = 0;  // way: the way round of this lap: 1 or 3 quarters on
   void laps(float dt) {
     const Man &m = man[0];
-    const bool out = fabsf(m.p.x) > rink->hl * .42f || fabsf(m.p.y) > rink->hw * .42f;  // not across the middle
+    const bool out = fabsf(m.p.x) > rink->hl * .55f || fabsf(m.p.y) > rink->hw * .55f;  // not across the middle
     const float a = atan2f(m.p.y, m.p.x) - PI * .5f;
     const int q = (int)floorf((a < 0 ? a + TAU : a) / (PI * .5f)) % 4;
-    if (!out) return void(runs = false);
+    if (!out) return void((runs = false, seen = -1));
     if (!runs) {
-      if (q == 0 && seen != 0) runs = true, part = 0, lap = 0;
+      if (seen >= 0 && q != (int)seen) runs = true, way = (q - (int)seen + 4) % 4, first = q, part = 0, lap = 0;  // it begins at any quarter
+      if (way == 2) runs = false;
     } else {
       lap += dt;
-      if (q == (part + 1) % 4) {
+      if (q == (first + (part + 1) * way) % 4) {
         part++;
         if (part == 4) {
           const int t = (int)lroundf(lap * 100);
@@ -648,7 +650,7 @@ struct FreeSkate : Skating {  // by the bandshell, for nothing but the pleasure,
             gDash.hint(fmt("%.2f s round, your best is %.2f s", t * .01f, b * .01f), 3);
           part = 0, lap = 0;
         }
-      } else if (q != part % 4)
+      } else if (q != (first + part * way) % 4)
         runs = false;
     }
     seen = (float)q;
@@ -759,7 +761,7 @@ struct Shinny : Skating {
   }
   float calls = 0;
   void out() {
-    places.dip([this] { if (on) leave(), sports.end(hero.p, hero.yaw); });
+    sports.away([this] { if (on) leave(), sports.end(hero.p, hero.yaw); });
   }
   void shout(const char *s) override {
     if (match) gDash.talk(s[0] == 'N' || s[0] == 'O' ? "EVERYBODY" : "SOMEBODY", s, 2.2f);

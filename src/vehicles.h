@@ -5779,6 +5779,7 @@ struct Fx {
     float ka, kb, t, fill;
     int kind;
     bool disc;
+    uint8_t form = 0, cap = 0;  // see skid()
   };
   static const int MARKS = 20000;  // in snow everything leaves tracks; elsewhere the last 5000 are looked at
   long oldest() const { return std::max(0L, marked - (gEnv.snow > .5f ? MARKS : 5000)); }
@@ -5792,7 +5793,7 @@ struct Fx {
     float t;
   };
   std::vector<Spout> spout;
-  void mark(vec3 a, vec3 b, float w, float k, int surf, float disc) {
+  void mark(vec3 a, vec3 b, float w, float k, int surf, float disc, int form = 0, int cap = 0) {
     if (past) return;
     if (marks.empty()) marks.resize(MARKS);
     Mark m;
@@ -5802,7 +5803,7 @@ struct Fx {
     m.t = gTime;
     m.fill = filling;
     m.kind = surf == SF_SNOW ? 5 : surf == SF_PACKED ? 6 : surf == SF_ICE ? 7 : surf == SF_WATER ? 2 : surf == SF_GRASS || surf == SF_DIRT ? 1 : 0;
-    m.disc = disc > 0;
+    m.disc = disc > 0, m.form = (uint8_t)form, m.cap = (uint8_t)cap;
     if (m.disc) {
       float y = m.kind == 2 ? a.y : W.ground(a.x, a.z, a.y + .3f).y + .02f;
       m.a = {a.x - disc, y, a.z};
@@ -5823,8 +5824,8 @@ struct Fx {
     }
     marks[marked++ % MARKS] = m;
   }
-  void skid(vec3 a, vec3 b, float w, float k, int surf = SF_ASPHALT) {
-    mark(a, b, w, k, surf, 0);
+  void skid(vec3 a, vec3 b, float w, float k, int surf = SF_ASPHALT, int form = 0, int cap = 0) {  // form: 1 pressed smooth, 2 a step. cap: its end is round, 1 at a, 2 at b, 3 both
+    mark(a, b, w, k, surf, 0, form, cap);
   }  // tyre mark from a to b on the ground, k 0..1 darkness; joins onto the one that ended at a
 
   // ---- contact shadows: the dark right under a thing that stands on the ground, whatever the light. Filled while people and vehicles are drawn, emptied by
@@ -6205,8 +6206,8 @@ struct Fx {
       const vec3 sb = bits ? m.sa : m.sb;
       vec3 q[4] = {m.a - m.sa * in, m.b - sb * in, m.b + sb * in, m.a + m.sa * in};
       for (vec3 &p : q) p.y += lift;
-      const float u[4][2] = {{-1, d ? -1.f : 0.f}, {-1, d ? 1.f : 0.f}, {1, d ? 1.f : 0.f}, {1, d ? -1.f : 0.f}};
-      quad(0, q, u, bits ? m.sb : col[m.kind], 1, bits ? CRUMBS : MARK, (float)(i % 97), 0);
+      const float ya = d || m.cap & 1 ? -1.f : 0.f, yb = d || m.cap & 2 ? 1.f : 0.f, u[4][2] = {{-1, ya}, {-1, yb}, {1, yb}, {1, ya}};
+      quad(0, q, u, bits ? m.sb : m.form == 1 ? vec3{.80f, .86f, .94f} : col[m.kind], 1, bits ? CRUMBS : MARK, (float)(i % 97), m.form);
       float ka = m.ka * k * (bits ? 1 : d ? .82f : .74f), kb = m.kb * k * (bits ? 1 : d ? .82f : .74f);
       Quad &o = qs.back();
       o.v[0].c[3] = o.v[3].c[3] = MB::b8(ka);
