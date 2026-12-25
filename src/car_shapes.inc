@@ -1001,7 +1001,6 @@ void trailerBox(Mesh &d, int lv) {
   for (float x : {-5.86f, -4.54f}) m.cyl({x, .5f, -.95f}, {x, .5f, .95f}, .07f, .07f, lv ? 5 : 8);
   for (float z : {-.78f, .78f}) {  // the legs it stands on, wound up while it is towed
     m.bbox({4.55f, .55f, z - .06f}, {4.67f, Y0, z + .06f});
-    m.bbox({4.45f, .47f, z - .13f}, {4.77f, .55f, z + .13f});
     m.box({-6.75f, .66f, z * 1.25f}, {.008f, .36f, .28f});
   }
   // rear guard

@@ -1450,6 +1450,7 @@ SaveData Saves::take() const {
   d.outfit = shopping.outfit, d.hair = shopping.hair, d.person = shopping.me;
   d.karma = karma.v, d.prayed = deeds.prayed, d.shiftDay = work.day, d.shifts = work.shifts, d.shiftLast = (double)work.last, d.deeds = karma.deeds, d.food = karma.box, d.owned = gear.owned, d.worn = gear.worn;
   d.gigStars = gigs.rating, d.gigRides = gigs.rides, d.gigDrops = gigs.drops, d.gigPaid = gigs.earned, d.busCoin = riding.coin;
+  std::copy(trades.done, trades.done + 4, d.trades), std::copy(trades.care, trades.care + 4, d.tradeCare), d.tradePaid = trades.earned;
   std::copy(bank.has, bank.has + 2, d.bank), std::copy(bank.grown, bank.grown + 2, d.bankNew), std::copy(bank.week, bank.week + Bank::WEEK, d.bankWeek);
   d.bankEver = bank.ever, d.bankOwn = bank.own, d.bankReal = bank.real, d.bankRest = bank.rest, d.bankLuck = bank.luck, d.bankDays = bank.days;
   d.homes = estate.deeds, d.moved = estate.moved, d.settled = estate.asked, std::copy(estate.veil, estate.veil + 2, d.veil);
@@ -1526,6 +1527,7 @@ void Saves::apply(const SaveData &d) {
   shopping.dress(d.outfit, d.hair);
   gigs.reset(d.gigStars, d.gigRides, d.gigDrops, d.gigPaid);
   riding.coin = d.busCoin;
+  trades.reset(d.trades, d.tradeCare, d.tradePaid);
   M.pitched = d.asked;
   M.raced = (uint32_t)d.races;
   M.beaten = (uint32_t)d.spots;

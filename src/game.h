@@ -114,6 +114,7 @@ struct Game {
     traffic.init();
     showToys();
     work.init();
+    trades.init();
     bank.init();
     police.init();
     missions.init();
@@ -221,6 +222,8 @@ struct Game {
       for (auto &q : police.u)
         if (q.on) is(q.car, q.gen);
       for (auto &q : missions.car) is(q.i, q.gen);
+      for (auto &q : trades.lent) is(q.i, q.gen);
+      is(trades.rig.i, trades.rig.gen);
       for (auto &q : lots.held) is(q.car, q.gen);
       if (own) {
         had[c.id] = c.gen;
@@ -311,6 +314,8 @@ struct Game {
     carvings.step(DT);
     remember.step();
     estate.step(DT);  // before the bed upstairs, which is at the same door
+    trades.step(DT);
+    swept.step(DT);
     riding.ask(DT);   // at a stop: behind every door, see Keys
     friends.step(DT);
     missions.step(DT);

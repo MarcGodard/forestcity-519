@@ -56,6 +56,19 @@ static const vec3 PLOUGH{236 / 255.f, 121 / 255.f, 26 / 255.f};
 // The two that come on collection days, see collection.h: a truck without its box (CarArt::bare) under a body that packs. White takes garbage and green bins, each through its own opening, the green one blue boxes.
 static const vec3 HAULER[2] = {{232 / 255.f, 235 / 255.f, 230 / 255.f}, {40 / 255.f, 107 / 255.f, 68 / 255.f}};
 static inline int hauls(int kind, vec3 col) { return kind != VK_TRUCK ? 0 : len(col - HAULER[0]) < .004f ? 1 : len(col - HAULER[1]) < .004f ? 2 : 0; }  // 0 neither
+// And one with a deck for a car on it, see trades.h.
+static const vec3 TOWER{31 / 255.f, 78 / 255.f, 140 / 255.f};
+static inline bool tows(int kind, vec3 col) { return kind == VK_TRUCK && len(col - TOWER) < .004f; }
+struct TowDeck {  // body axes of the truck: it slides back, then tips until its end is on the ground
+  static constexpr float HEAD = .92f, TAIL = -4.55f, TOP = 1.12f, SLIDE = 2.4f, TIP = .318f, PX = -3.4f, PY = 1.0f;
+  static float slide(float u) { return SLIDE * sat(u / .5f); }
+  static float tip(float u) { return TIP * sat((u - .45f) / .55f); }
+  static vec3 at(float u, vec3 p) {
+    const float t = tip(u), x = p.x - PX - slide(u), y = p.y - PY;
+    return {PX + cosf(t) * x - sinf(t) * y, PY + sinf(t) * x + cosf(t) * y, p.z};
+  }
+  static float foot() { return at(1, {TAIL, TOP, 0}).x; }
+};
 static inline bool ploughs(int kind, vec3 col) { return kind == VK_TRUCK && len(col - PLOUGH) < .004f; }
 // And a learner with an instructor beside him: a small car in this one white, with a sign on the roof (CarArt::learner).
 static const vec3 LEARNER{238 / 255.f, 240 / 255.f, 234 / 255.f};
@@ -419,7 +432,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
         stuck = 0;  // boil: seconds of steam left in a burst radiator, below 0 once it is empty; stuck: seconds a horn goes on by itself after a crash
   const VehSpec &s() const { return VEH[kind]; }
   bool wails() const { return kind == VK_POLICE || medic(kind, col); }
-  const char *name() const { return medic(kind, col) ? "Ambulance" : ploughs(kind, col) ? "Snowplow" : hauls(kind, col) == 1 ? "Garbage truck" : hauls(kind, col) ? "Recycling truck" : VEH[kind].name; }
+  const char *name() const { return medic(kind, col) ? "Ambulance" : ploughs(kind, col) ? gEnv.snow > .5f ? "Snowplow" : "City truck" : tows(kind, col) ? "Tow truck" : hauls(kind, col) == 1 ? "Garbage truck" : hauls(kind, col) ? "Recycling truck" : VEH[kind].name; }
   vec3 dir(vec3 a) const { return qrot(q, a); }
   vec3 at(vec3 a) const { return p + qrot(q, a); }
   vec3 fwd() const { return qrot(q, {1, 0, 0}); }
@@ -4503,7 +4516,7 @@ struct CarArt {
     GpuMesh body, guts, wheel, part[VP_N];
   } husk[VK_N];  // burnt out: bare, rusting metal and ash
   Lod lod[VK_N][2];
-  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, helmNow, gauge, tank[5], lav[2][5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], learner, plough[2], haul[2][3], crack[VK_N][8], shard[VK_N][8],
+  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, helmNow, gauge, tank[5], lav[2][5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], learner, plough[4], legs, deck[3], haul[2][3], crack[VK_N][8], shard[VK_N][8],
       sitter[2][CREW], rider[3][RIDERS], crew;  // rider: people on a bus, near, middle and far
   Lod bareLod[2];
   GpuMesh bareFar, bareMid;  // of a truck without its box
@@ -4564,10 +4577,28 @@ struct CarArt {
     const float bow = 1.1f * (y - .5f) * (y - .5f);
     return vec3{4.32f + bow, .05f + y, 0} + vec3{-.36f, 0, 1.42f} * u;
   }
-  static void ploughGear(Mesh &d, int part) {
+  // The inner legs of a trailer with their feet, wound up. Down they reach LEGS lower.
+  static constexpr float LEGS = .43f;
+  static void trailerLegs(Mesh &d) {
+    MB m(&d);
+    m.st = S(0x2a2c2e, M_METAL, .6f);
+    for (float z : {-.78f, .78f}) {
+      m.bbox({4.57f, .50f, z - .042f}, {4.65f, 1.10f, z + .042f});
+      m.bbox({4.45f, .47f, z - .13f}, {4.77f, .52f, z + .13f});
+    }
+  }
+  static constexpr float BLADE_UP = .42f;
+  static void ploughGear(Mesh &d, int part) {  // 0 the blade, 1 the lamp alight, 2 the rest, 3 the pipe
     MB m(&d);
     const float roof = 3.20f, at = 1.35f;  // on the box, where it is seen from all sides
-    if (part) {
+    if (part == 3) {  // instead of the blade when there is no snow: the pipe with its nozzles
+      m.st = S(0x5a5c60, M_METAL, .5f);
+      m.cyl({3.62f, .46f, -1.05f}, {3.62f, .46f, 1.05f}, .045f, .045f, 8, true);
+      for (float z : {-.95f, -.5f, 0.f, .5f, .95f}) m.cyl({3.62f, .46f, z}, {3.74f, .38f, z}, .03f, .045f, 6, true);
+      for (float z : {-.6f, .6f}) m.cyl({3.3f, .60f, z}, {3.62f, .46f, z}, .03f, .03f, 6, true);
+      return;
+    }
+    if (part == 1) {
       m.st = S(0xffa010, M_GLOW, .4f, .8f);
       m.cyl({at, roof + .05f, 0}, {at, roof + .22f, 0}, .10f, .08f, 10, true);
       return;
@@ -4575,13 +4606,14 @@ struct CarArt {
     m.st = S(0xd8741c, M_PLAIN, .55f);
     const int N = 6;
     const float H = .98f;
-    for (int j = 0; j < N; j++) {
+    for (int j = 0; part == 0 && j < N; j++) {
       const float y0 = H * j / N, y1 = H * (j + 1) / N;
       const vec3 a = blade(-1, y0), b = blade(1, y0), c = blade(1, y1), e = blade(-1, y1), back{-.05f, 0, -.012f};
       m.st = j ? S(0xd8741c, M_PLAIN, .55f) : S(0x4a4c50, M_METAL, .5f);  // a steel edge below
       m.quad(b, a, e, c);
       m.quad(a + back, b + back, c + back, e + back);
     }
+    if (part == 2) return ploughBack(m, at, roof);
     m.st = S(0x2a2c30, M_PLAIN, .6f);
     for (float u : {-.62f, 0.f, .62f}) {  // ribs behind it
       const vec3 a = blade(u, .12f), b = blade(u, .9f);
@@ -4594,6 +4626,8 @@ struct CarArt {
       m.st = S(0xe8501a, M_PLAIN, .5f);
       m.cyl(a, a + vec3{0, .62f, 0}, .014f, .014f, 5, true);
     }
+  }
+  static void ploughBack(MB &m, float at, float roof) {  // what stays on it all year
     m.st = S(0x1c1d20, M_PLAIN, .5f);
     m.cyl({at, roof - .02f, 0}, {at, roof + .05f, 0}, .12f, .12f, 10, true);
     m.st = S(0xa05808, M_PLAIN, .25f);  // the lamp at rest
@@ -4602,6 +4636,47 @@ struct CarArt {
     m.bbox({-4.02f, .62f, -.35f}, {-3.74f, 1.02f, .35f});
     m.cyl({-3.95f, .40f, 0}, {-3.95f, .46f, 0}, .27f, .27f, 12, true);
     m.cyl({-3.95f, .46f, 0}, {-3.95f, .64f, 0}, .04f, .04f, 6, true);
+  }
+  // 0 the deck, as it lies flat; 1 what stays on the frame; 2 the lamps alight.
+  static void towGear(Mesh &d, int part) {
+    MB m(&d);
+    const float a = TowDeck::TAIL, b = TowDeck::HEAD, y = TowDeck::TOP, w = 1.12f;
+    const Finish steel = S(0x1a1b1d, M_PLAIN, .8f), alloy = S(0xa8acb0, M_METAL, .4f, 0, .8f);
+    if (part == 2) {
+      m.st = S(0xffa010, M_GLOW, .4f, .8f);
+      for (float z : {-.62f, -.3f, .3f, .62f}) m.box({1.02f, 2.50f, z}, {.06f, .045f, .13f});
+      return;
+    }
+    if (part == 1) {
+      m.st = alloy;  // headboard with its bar of lamps
+      for (float z : {-1.05f, 1.05f}) m.bbox({.96f, .95f, z - .035f}, {1.04f, 2.42f, z + .035f});
+      for (float h : {1.35f, 1.75f, 2.15f, 2.40f}) m.bbox({.97f, h - .03f, -1.05f}, {1.03f, h + .03f, 1.05f});
+      m.st = steel;
+      m.bbox({.95f, 2.43f, -.80f}, {1.09f, 2.46f, .80f});
+      m.st = S(0xa05808, M_PLAIN, .25f);
+      for (float z : {-.62f, -.3f, .3f, .62f}) m.box({1.02f, 2.50f, z}, {.055f, .04f, .125f});
+      for (float z : {-1.f, 1.f}) {  // boxes for chains and straps
+        m.st = alloy;
+        m.bbox({-.9f, .46f, std::min(z * .72f, z * 1.10f)}, {.55f, .90f, std::max(z * .72f, z * 1.10f)});
+        m.st = steel;
+        m.box({-.18f, .70f, z * 1.105f}, {.12f, .02f, .008f});
+      }
+      m.bbox({-3.5f, .82f, -.42f}, {.9f, .96f, -.32f}), m.bbox({-3.5f, .82f, .32f}, {.9f, .96f, .42f});
+      m.cyl({TowDeck::PX, .97f, -.6f}, {TowDeck::PX, .97f, .6f}, .05f, .05f, 8, true);
+      return;
+    }
+    m.st = alloy;
+    m.bbox({a, y - .10f, -w}, {b, y, w});
+    m.st = S(0x7c8084, M_METAL, .5f, 0, .6f);
+    for (float x = a + .35f; x < b - .2f; x += .45f) m.box({x, y + .004f, 0}, {.012f, .006f, w - .12f});
+    m.st = steel;
+    for (float z : {-w + .03f, w - .03f}) m.bbox({a + .15f, y, z - .03f}, {b, y + .10f, z + .03f});
+    m.bbox({a - .16f, y - .10f, -w + .06f}, {a, y - .045f, w - .06f});  // the lip it rides up on
+    m.st = S(0x2c2e31, M_METAL, .5f);
+    m.cyl({b - .22f, y + .17f, -.24f}, {b - .22f, y + .17f, .24f}, .11f, .11f, 12, true);  // the winch
+    m.bbox({b - .40f, y, -.32f}, {b - .04f, y + .08f, .32f});
+    for (int i = 0; i < 10; i++)
+      for (float z : {-w - .001f, w + .001f}) m.st = S(i & 1 ? 0xf0f0ee : 0xc01c18, M_PLAIN, .35f), m.box({lerp(a + .3f, b - .3f, i / 9.f), y - .05f, z}, {.16f, .025f, .002f});
   }
   static void roofSign(Mesh &d, float roof) {
     MB m(&d);
@@ -4904,8 +4979,10 @@ struct CarArt {
       gauge.upload(m);
       for (int i = 0; i < 3; i++) m.clear(), ambulance(m, i), medic[i].upload(m);
       m.clear(), roofSign(m, info[VK_HATCH].roofY), learner.upload(m);
-      for (int i = 0; i < 2; i++) m.clear(), ploughGear(m, i), plough[i].upload(m);
+      for (int i = 0; i < 4; i++) m.clear(), ploughGear(m, i), plough[i].upload(m);
+      for (int i = 0; i < 3; i++) m.clear(), towGear(m, i), deck[i].upload(m);
       for (int i = 0; i < 6; i++) m.clear(), hauler(m, i / 3, i % 3), haul[i / 3][i % 3].upload(m);
+      m.clear(), trailerLegs(m), legs.upload(m);
       if (!first) stripped();
       auto up = [&](int i, auto f) {
         Mesh t;
@@ -5228,6 +5305,14 @@ struct Garage {
     const Vehicle *t = c.kind == VK_TRAILER ? mate(c) : nullptr;
     return t ? t->driver : c.driver;
   }
+  // Whether the frame of a tractor is under the nose of a trailer that stands on its legs: there the two do not touch.
+  static bool under(const Vehicle &a, const Vehicle &b) {
+    if (a.kind == VK_TRAILER && b.kind == VK_SEMI) return under(b, a);
+    if (a.kind != VK_SEMI || b.kind != VK_TRAILER || a.up().y < .9f || b.up().y < .9f) return false;
+    const vec3 l = a.local(b.at(KINGPIN));
+    return l.x > -5.6f && l.x < -1.5f && fabsf(l.z) < 2.2f && fabsf(l.y - HITCH.y) < 1 && fabsf(wrapPi(a.yaw() - b.yaw())) < 1.1f;
+  }
+  bool riding(const Vehicle &c) { return c.tow >= 0 && c.kind != VK_SEMI && c.kind != VK_TRAILER && !tows(c.kind, c.col) && mate(c); }  // on the deck of a tow truck
   void couple(int a, int b) { v[a].tow = b, v[a].towGen = v[b].gen, v[b].tow = a, v[b].towGen = v[a].gen; }
   int hang(int i, vec3 col = {1, 1, 1}, float bend = 0) {  // a trailer behind tractor i, bend: angle between them
     const float yaw = v[i].yaw() + bend;

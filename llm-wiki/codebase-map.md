@@ -61,6 +61,7 @@ Trust the files over this table when they disagree.
 | `src/sim.h` | — | driving-realism settings for the player's car; `feet()` eases keys, lets pedals and wheels through |
 | `src/plat_pad.h`, `src/pads.h` | — | controllers: what the platform hands over (`linux/pad.cpp` reads evdev and makes the virtual pad for scripts; `windows/pad.cpp` XInput and raw input, whose reports `windows/pad_hid.h` reads; `src/pad_mac.h` the GameController framework); what each button does by situation, and which button stands for a key in hints (`Pads::caps`, drawn by `Ink::padCap`) |
 | `src/rims.h`, `src/wheel_page.h` | — | steering wheels: what each axis and button means (kept in `controllers.txt`), listening for them, what the motor is told (`Rims::force`; the force itself comes from `Sim::pull`, `kick`, `rough` set in `driveCar`, mixed in `Game::hands`); the page under Options. Lever, clutch and stalling: `Sim::engage` and `driveCar`. Only `linux/pad.cpp` reads wheels, with a thread that lets the motor go when the game falls silent |
+| `src/cleared.h` | - | ground the player's plough has cleared or the water truck washed, by squares of a metre: `Snow::at` feels it, `sweptAt` in the shader draws it through the chart of ice |
 | `src/snow.h` | — | winter under the wheels: grip and drag of salted road, packed side street, loose snow and ice; ploughed banks as felt; tracks of traffic and the snowplow |
 | `src/windshield.h` | — | rain and snow on the glass of vehicles close by, the shape of each windshield, wipers and their motors. Its shader needs no memory: a drop shows if it fell after the blade was last there |
 | `src/cycling.h` | — | the rider of the player's bicycle: power, tiredness, rolling and air drag, the wind over the streets; the wheels, lean, brakes and falls are `BikeSim` in `crash.h` |
@@ -97,6 +98,7 @@ Trust the files over this table when they disagree.
 | `src/work.h` | - | places that give work by the shift: where, open when, what they pay; two a day alone, one in 20 real minutes among others |
 | `src/casino.h` | 11d | slots, blackjack and roulette in the casino hall, for the money in his pocket |
 | `src/gigs.h` | 11f | the phone (T): driving people and delivering for the apps CANOE and CHIPMUNK. Offers from the pack's doors by hour and weather, pay, stars, goods that cool and break; a trip taken is the job `Missions::GIG` |
+| `src/trades.h` | 11i | work with working vehicles (`Missions::TRADE`): trucking from dock to dock with coupling by hand; `trades_plough.inc` the city's truck, snow or water; `trades_tow.inc` the tow truck, deck and winch; `trades_bins.inc` the garbage round, with what `collection.h` has laid out. Places at docks and waiting vehicles: `trades_places.inc`, found by the script word `docks`. Tests: `linux/trades.inc` |
 | `src/riding.h` | 11g | taking the bus: waiting, paying, seat, bell, doors, skipping ahead; the others on board |
 | `src/bus_page.h` | 11h | routes, stops and next buses on the map (T), how to get somewhere by bus, the rows on the phone |
 | `src/carvings.h` | 11e | the line each carving and animal of `kit_odd.inc` says to a player on foot |

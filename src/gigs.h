@@ -9,6 +9,7 @@
 //     network. City packs only.
 // ============================================================================
 
+static void tradeTake(int k);  // trades.h: he takes the k-th job of the page
 static std::vector<std::string> busPhone(int what);  // bus_page.h: 0 stops near him, 1 opens the map, 2 the trip he is on, 3 ends it
 struct Gigs {
   enum { OFF, DRIVER, COURIER };
@@ -336,10 +337,11 @@ struct Gigs {
     std::string s;
     const char *no;
   };
-  enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP, BOOK, BUSES, BUSMAP, BUSEND };
+  enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP, BOOK, BUSES, BUSMAP, BUSEND, TRADE = 100 };  // TRADE and on: a page of trades.h
   static bool book(std::string &s);  // friends.h: the contacts, when he plays with others. True: something new
   static void bookOpen();
   std::vector<Row> row;  // the page that is open, empty: none
+  std::string title;     // of a page that is not his own
   size_t at = 0;
   float pageT = 0, cardA = 0, tipT = 0;
   bool yes = false, no = false;
@@ -363,7 +365,7 @@ struct Gigs {
     if (phone() && gKeys.retry) no = true, gKeys.retry = false;
   }
   void open(bool trip) {
-    row.clear();
+    row.clear(), title.clear();
     if (trip) row = {{DROP, !aboard ? "Cancel this trip" : as == DRIVER ? "Let " + job[0].who + " out here" : "Give up the order", nullptr}, {AWAY, "Keep going", nullptr}};
     else {
       if (as) row.push_back({GO_OFF, "Go offline", nullptr});
@@ -392,6 +394,7 @@ struct Gigs {
     const int does = row[at].does;
     row.clear();
     snd.play(SX_CLICK, .6f, 0, 1.2f);
+    if (does >= TRADE) return tradeTake(does - TRADE);
     if (does == GO_OFF) as = OFF, offer.clear(), find = Find(), gDash.say("OFFLINE", "The phone goes back in the pocket", 0xe8e4da, 2);
     if (does == GO_DRIVE || does == GO_BRING) {
       if (const char *q = bar(does == GO_DRIVE ? DRIVER : COURIER)) return gDash.hint(std::string("Not now: ") + q, 2.5f);
@@ -463,7 +466,7 @@ struct Gigs {
   // ---- how he drives ----
   void feelStart() { was = flat(hero.v), wasP = hero.p, hp = hero.riding() && hero.veh >= 0 ? cars.v[hero.veh].health : 1; }
   // Bit 1: a knock, and in `hard` how bad. Bit 2: hard on the brakes or round a bend. Bit 4: too fast for the sign.
-  int feel(float dt, float &hard) {
+  int feel(float dt, float &hard, float most = 7.6f) {  // most: what counts as hard, m/s2
     const vec3 v = flat(hero.v);
     const bool jump = len(hero.p - wasP) > 4;
     const float a = jump ? 0 : len(v - was) / std::max(dt, 1e-3f), s0 = soft;
@@ -480,7 +483,7 @@ struct Gigs {
     }
     if (hero.mode != PM_FOOT) {
       if (soft > 15 && s0 <= 15) o |= 1, hard = std::max(hard, .2f);
-      if (soft > 7.6f && s0 <= 7.6f) o |= 2;
+      if (soft > most && s0 <= most) o |= 2;
     }
     if (hero.mode == PM_RAGDOLL && !down) o |= 1, hard = std::max(hard, .35f);
     down = hero.mode == PM_RAGDOLL;
@@ -818,7 +821,7 @@ struct Gigs {
     ink.box(x + 7, y + 7, w - 14, H - 14, 14, paper);
     ink.box(x + 7, y + 7, w - 14, 36, 14, Ink::C(col)), ink.box(x + 7, y + 26, w - 14, 17, 0, Ink::C(col));
     ink.icon(as == COURIER ? IC_JOB : as ? IC_CAR : IC_PHONE, x + 28, y + 25, 19, Ink::C(Ink::PAPER));
-    ink.text(FN_CAPS, 18, x + 46, y + 25.5f, Ink::C(Ink::PAPER), as ? app(as) : "PHONE");
+    ink.text(FN_CAPS, 18, x + 46, y + 25.5f, Ink::C(Ink::PAPER), ask && !title.empty() ? title.c_str() : as ? app(as) : "PHONE");
     ink.text(FN_CAPS, 15, x + w - 20, y + 25.5f, Ink::C(Ink::PAPER), fmt("%.1f", rating), 1);
     ink.icon(IC_STAR, x + w - 24 - ink.width(FN_CAPS, 15, "4.9") - 8, y + 24.5f, 15, Ink::C(0xffd84a));
     hud.take(x, y, w, H);

@@ -3171,6 +3171,7 @@ inline void Traffic::gather(const Snap &s, const View &v) {
     o.kind = k.kind;
     o.gen = k.id;
     for (float &q : o.susp) q = VEH[k.kind].cls == VC_CAR ? SUSP_REST : BIKE_SAG;
+    if (k.kind == VK_TRAILER) o.ex[0] = 1;
     if (VEH[k.kind].cls != VC_CAR) o.ex[BX_KICK] = 1, o.steer = .30f;
     extra.push_back(o);
   }

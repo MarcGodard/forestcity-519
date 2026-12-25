@@ -259,7 +259,7 @@ struct Holes {
     s.o = c.local(o), s.d = qrot(qconj(c.q), d), s.t = t, s.when = gTime, s.kind = c.kind, s.gen = c.gen;
     add(s);
   }
-  static bool holds(const Vehicle &c) { return c.s().cls == VC_CAR && shelled(c.kind) && !armoured(c.kind) && !noCabin(c.kind) && !hauls(c.kind, c.col) && !medic(c.kind, c.col) && !c.wrecked; }
+  static bool holds(const Vehicle &c) { return c.s().cls == VC_CAR && shelled(c.kind) && !armoured(c.kind) && !noCabin(c.kind) && !hauls(c.kind, c.col) && !tows(c.kind, c.col) && !medic(c.kind, c.col) && !c.wrecked; }
   void put(BulletHole h) {
     if (all.empty()) all.resize(N);
     h.seed = (uint8_t)(made & 255);
