@@ -374,7 +374,7 @@ struct Story {
   std::vector<Chapter> chapter;
   std::function<void(Run &)> stays = nullptr;  // every tick within 60 m of the place of the first person once all is done, while he has no job: what is left of it
   std::vector<Cheaper> price = {};
-  // What it draws itself, while the player is near the first person or in a chapter (Run is null outside one)
+  // What it draws itself, while the player is within 150 m of anybody of the story or in a chapter (Run is null outside one)
   std::function<void(Run *, const Memory &, MB &, const Snap &, const View &)> draw = nullptr;
   int find(const std::string &k) const {
     for (size_t i = 0; i < chapter.size(); i++)
@@ -671,7 +671,7 @@ struct Run {
   const Chapter &ch;
   Memory m;  // a copy: only a chapter that is finished is remembered
   int at = -1;
-  float t = 0, clock = -1, hp0 = 1, calm = 1, awayT = 0, still = 0, seekT = 0;
+  float t = 0, clock = -1, hp0 = 1, calm = 1, awayT = 0, still = 0, seekT = 0, heldT = 0;
   int pass = -1;       // who sits beside him, and in which car
   Missions::Slot in;
   bool asks = false, yes = false;  // E is for the story just now; and he has pressed it
@@ -807,7 +807,7 @@ struct Run {
 
   // ---- the steps ----
   void start(const Step &q) {
-    t = 0, still = seekT = 0, k = 0, opt = 0;
+    t = 0, still = seekT = heldT = 0, k = 0, opt = 0;
     clock = q.secs > 0 && q.kind != Step::PASS ? q.secs : -1;
     calm = q.full, waitT = 0;
     if (q.kind == Step::GO || q.kind == Step::DRIVE || q.kind == Step::TAKE || q.kind == Step::GIVE || q.kind == Step::FIND || q.kind == Step::FOLLOW || q.kind == Step::TOW || q.kind == Step::RIDE || q.kind == Step::HOLD || q.kind == Step::STILL) keep();
@@ -1058,6 +1058,27 @@ struct Run {
     vec3 w = q.way[k].at(), n = k + 1 < q.way.size() ? flat(q.way[k + 1].at() - w) : vec3{0, 0, 0};
     const float ease = q.near_ > 0 ? 1 : clampf(1.3f - d / 130, .35f, 1);  // one who leads the way waits, one who is shadowed does not
     missions.drv[q.slot].drive(*v, w, len(n) > 1 ? norm(n) * 5 : n, q.pace * ease, false, dt);
+    if (fabsf(v->speed()) < .8f && !missions.drv[q.slot].ghost) {  // Driver frees one that is far off; this one stands beside the player
+      const float was = heldT;
+      heldT += dt;
+      if (was < 14 && heldT >= 14) snd.play(SX_HORN, .4f, 0, 1.1f);
+      if (heldT > 36) {  // longer than any red light
+        heldT = 0;
+        const auto r = gMap.route(v->p, w, v->fwd());
+        float go_ = 14;
+        for (size_t i = 1; i < r.size(); i++)
+          if ((go_ -= len(r[i] - r[i - 1])) < 0) {
+            bool room = true;
+            for (auto &o : ::cars.v) room &= !o.on || o.id == v->id || len(o.p - r[i]) > 5.5f;
+            if (!room) continue;
+            const vec3 e = norm(flat(r[i] - r[i - 1]));
+            v->p = r[i] + vec3{0, .1f, 0}, v->q = qaxis({0, 1, 0}, -atan2f(e.z, e.x)), v->v = e * 3.f, v->w = {0, 0, 0};
+            missions.drv[q.slot] = Driver();
+            break;
+          }
+      }
+    } else
+      heldT = 0;
     if (near2(w, v->p, 12, 8) && ++k == q.way.size()) return v->in = VehCtl(), v->in.brk = 1, v->driver = DR_NONE, true;
     gDash.task = q.task, gDash.goalOn = true, gDash.goal = v->p, gDash.blip(v->p, 0xffd040, BI_GOAL, true);
     awayT = d > q.far_ ? awayT + dt : 0;
@@ -1118,17 +1139,20 @@ struct Run {
     const vec3 tail = a->at({-a->s().half.x, .45f, 0}), g = nose - tail;
     const float d = len(g), ext = d - STRAP;
     const vec3 n = g / std::max(d, .01f);
-    const float open = dot(v->v - a->v, n), ma = a->s().mass, mb = v->s().mass;
+    const vec3 arm = flat(nose - v->p);  // the strap pulls at the nose: it turns the car as well
+    const float bend = cross(arm, n).y, k2 = (v->s().half.x * v->s().half.x + v->s().half.z * v->s().half.z) / 3;
+    const float open = dot(v->v + cross(vec3{0, v->w.y, 0}, arm) - a->v, n), ma = a->s().mass, mb = v->s().mass;
     hooks[0] = tail, hooks[1] = nose;
     v->in = VehCtl(), v->mode = VM_SIM;
     const vec3 l = v->local(tail);
     v->in.steer = clampf(atan2f(l.z, std::max(l.x, .5f)) * 1.8f, -1, 1);
-    if (ext < -.6f && v->speed() > .6f && (open < -.4f || len(a->v) < v->speed())) v->in.brk = clampf(-open * .4f + .15f, 0, .8f);
+    if (ext < -.3f && v->speed() > .3f && open < -.1f) v->in.brk = clampf(open * open / (2 * std::max(.25f, d - 1.2f)) / 7 + .08f, 0, 1);  // what it takes to stop a metre behind him
     if (len(a->v) < .3f && v->speed() < .3f) v->in.hand = true;
     float now_ = 0;
     if (ext > 0) {
       const float dv = std::max(0.f, open + std::min(ext * 5, 1.5f)) * std::min(1.f, 14 * dt);
-      v->v -= n * (dv * ma / (ma + mb)), a->v += n * (dv * mb / (ma + mb));
+      const float J = dv / (1 / ma + (1 + bend * bend / k2) / mb);
+      v->v -= n * (J / mb), a->v += n * (J / ma), v->w.y -= bend * J / mb / k2;
       v->idle = 0;
       now_ = std::max(open, 0.f);
       strap = now_ > 1.8f ? strap - (now_ - 1.4f) * dt * 4 : std::min(1.f, strap + .008f * dt);  // a jerk; who pulls steadily for two minutes has made up for it
@@ -1410,7 +1434,7 @@ inline void Stories::draw(MB &b, const Snap &s, const View &v) {
     for (auto &a : q.stand)
       if (a.on) a.draw(b, s, v, w && *w == castName(a.who));
   for (size_t i = 0; i < all_.size(); i++)
-    if (const auto &t = *book()[i]; t.draw && on() && (running((int)i) || (!t.who.empty() && len(flat(t.who[0].at.at() - v.eye)) < 150))) t.draw(running((int)i) ? run_ : nullptr, running((int)i) ? run_->m : all_[i].m, b, s, v), b.X = mat4();
+    if (const auto &t = *book()[i]; t.draw && on() && (running((int)i) || std::any_of(t.who.begin(), t.who.end(), [&](const tale::Person &p) { return !p.at.none() && len(flat(p.at.at() - v.eye)) < 150; }))) t.draw(running((int)i) ? run_ : nullptr, running((int)i) ? run_->m : all_[i].m, b, s, v), b.X = mat4();
   if (!run_ || replay.on) return;
   for (auto &q : run_->down) tale::drawThing(b, q.first, q.second);
   if (run_->at < 0 || run_->at >= (int)run_->ch.step.size()) return;

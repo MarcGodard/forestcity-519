@@ -301,7 +301,7 @@ def lots(c, name, lines):
                 if n and not any(q[3] < 14 and heads(bare, q[1], q[2], u) for q in n): wrong.add((int(x // 50), int(z // 50)))
                 if min((q[3] for q in n), default=99) > 14: far |= {(int(x // 50) + i, int(z // 50) + j) for i in (-2, -1, 0, 1, 2) for j in (-2, -1, 0, 1, 2)}
     ways = {}; street = set(); count = Counter()
-    for p in glob.glob(f"{ROOT}/citydata/{name}/[0-9]*.json"):
+    for p in glob.glob(f"{ROOT}/citydata/{name}/*.json"):
         with open(p) as h:
             for q in json.load(h):
                 t = q.get("tags", {}); k = t.get("highway")

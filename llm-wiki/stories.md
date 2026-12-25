@@ -66,8 +66,8 @@ Reward{pay, karma, why, car kind or -1, colour, gear, condition}
 - `stays` is a function called every tick near the first person once all is
   over: a service, a chat, a place to sit. `r.ask("...")` shows "E: ..." and is
   true when he does it. See the end of `src/tale_garage.h`.
-- `draw` (last field): what the story draws itself, near its first person or in
-  a chapter.
+- `draw` (last field): what the story draws itself, within 150 m of any of its
+  people or in a chapter.
 - `prices`: `{kerb(x, z), percent, condition}`, the shop whose door is within
   5 m of there asks that much less from then on.
 

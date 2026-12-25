@@ -243,6 +243,7 @@ struct Game {
       for (auto &q : missions.car) is(q.i, q.gen);
       for (auto &q : lots.held) is(q.car, q.gen);
       own |= stories.holds(c.id, c.gen);
+      own |= speedway.owns(c.id, c.gen);
       if (own) {
         had[c.id] = c.gen;
         continue;
@@ -305,6 +306,7 @@ struct Game {
     trains.step(DT);
     edge.step();
     laps.to("tick: cars (physics)");
+    speedway.steer(DT);
     cars.step(DT);
     laps.to("tick: people");
     int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
@@ -332,6 +334,7 @@ struct Game {
     casino.step(DT);
     carvings.step(DT);
     remember.step();
+    speedway.step(DT);
     estate.step(DT);  // before the bed upstairs, which is at the same door
     riding.ask(DT);   // at a stop: behind every door, see Keys
     friends.step(DT);
@@ -420,6 +423,7 @@ struct Game {
     if (mode == REPLAY) endReplay();
     if (hero.mode == PM_ENTER) player.stopEnter();
     if (hero.veh >= 0) cars.v[hero.veh].driver = DR_NONE;
+    speedway.clear();
     riding.end(), riding.paid = -1e18, busPage.stopIt();
     player.toFoot(hero.p, hero.yaw);
     for (auto &q : missions.car)
@@ -522,6 +526,7 @@ struct Game {
   } stand;
   bool park() {
     refund();
+    speedway.quit();
     if (!saves.flush()) return false;
     stand = Stand();
     if (!saves.on) return true;  // from the title
@@ -979,6 +984,7 @@ struct Game {
     missions.draw(b, s, v);
     stories.draw(b, s, v);
     riding.draw(b, s, v);
+    speedway.draw(b, v);
     garages.draw(v);
     deeds.draw(b, s, v);
     laps.to("draw: moving mesh to the card (dyn.upload)");
