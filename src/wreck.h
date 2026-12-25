@@ -1,6 +1,6 @@
 // ---- damage to the buildings of a city pack: which walls are broken in, what has come down. Kept by number, so a house stays as it is while its tile is dropped
 // and made again. Written by the game, read by the workers that build tiles.
-static const float RUBBLE = .24f;  // what is left of a house for wheels and feet: no higher than a car rides up
+static const float RUBBLE = .24f;  // what is left of a house lies so high on the ground, for wheels and feet: no higher than a car rides up
 static inline float cross2(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
 struct Hole {
   int wall, seed;     // wall: from corner wall + 1 to corner wall, as Kit::townWalls runs

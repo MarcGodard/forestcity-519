@@ -22,10 +22,13 @@ node["shop"]({b});node["amenity"]({b});node["leisure"]({b});node["tourism"]({b})
 );out body geom qt;"""
 
 
+TURNS = """[out:json][timeout:120];relation["type"="restriction"]({b});out body;"""  # for city_turns.py
+
+
 def get(job):
-    path, b, k = job
+    path, b, k, what = job
     if os.path.exists(path): return True
-    q = Q.replace("{b}", ",".join("%.5f" % v for v in b)).encode()
+    q = what.replace("{b}", ",".join("%.5f" % v for v in b)).encode()
     for n in range(10):
         host = HOSTS[(k + n) % len(HOSTS)]
         try:
@@ -48,8 +51,9 @@ def main():
     os.makedirs(d, exist_ok=True)
     ny, nx = max(1, round((n - s) / STEP)), max(1, round((e - w) / STEP / 1.35))
     json.dump({"bbox": [s, w, n, e]}, open(d + "/area.txt", "w"))
-    jobs = [(f"{d}/{j}_{i}.json", (s + (n - s) * j / ny, w + (e - w) * i / nx, s + (n - s) * (j + 1) / ny, w + (e - w) * (i + 1) / nx), i + j * nx)
+    jobs = [(f"{d}/{j}_{i}.json", (s + (n - s) * j / ny, w + (e - w) * i / nx, s + (n - s) * (j + 1) / ny, w + (e - w) * (i + 1) / nx), i + j * nx, Q)
             for j in range(ny) for i in range(nx)]
+    os.makedirs(d + "/turn", exist_ok=True); jobs.append((d + "/turn/turn.json", (s, w, n, e), 0, TURNS))
     with ThreadPoolExecutor(3) as ex: ok = list(ex.map(get, jobs))
     print("done" if all(ok) else "INCOMPLETE: run again", sum(ok), "of", len(ok))
     sys.exit(not all(ok))

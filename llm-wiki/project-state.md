@@ -310,3 +310,22 @@ for 95% of the frames, never looking worse, fewer hitches, automatic settings fo
 measured on routes of their own (far buildings and trees, loading ahead, haze), with horizon and height dial;
 3 numbers, texts, block and report, then near voice, calls, crews with radios; 4 Delaware Speedway; 5 tasks, easter eggs,
 gear, cards, film references, the fair; 6 sports; 7 three screens and VR; 8 Squirrel and the stunt of the day.
+0.2.1 (owner, 2026-12-24: publish once tested): crash reports, stop signs that stand too far back, a moving car he backed through,
+Dundas (McCormick to Highbury), Kilally Road and Sandford Street open although OpenStreetMap has them under construction.
+Riding trains (owner's idea, same day), with the exploring tasks: run beside a slow freight, grab the ladder, walk the roofs, low bridges,
+falls that hurt, police at the next crossing; standing on moving things first (flat car, pickup, bus), also for others online.
+Quality means realism more than anything (owner, 2026-12-24): a change is better when it looks and moves more like the real London, measured
+against photos and the way things behave, not when it is prettier, sharper or more colourful. Time won goes there first.
+
+Weather one can feel (owner, 2026-12-24: fog, wet roads and ice patches, drops on windshields): fog brings headlights, slower traffic and its own icon;
+ice is to be seen as a dull shine; wet roads freeze without snow, bridges first; roads stay wet far longer than a minute, longest when it is cold;
+drops on the windshield from the driver's seat and on glass seen from outside, streaking back with speed, swept by wipers that move with the rain, snow
+building up between sweeps. Dry under bridges and roofs. All of it measured with the speed work: drops only where a camera is near the glass.
+
+Taking the bus (owner, 2026-12-24: "take a bus (and look up the routes and stuff)"). Today he can only drive one; buses in traffic follow no line.
+citydata/london-on/gtfs has the real schedule: 38 routes, about 1,950 stops, every trip and time, days of the week. Wanted: buses that run their line
+by it (weekday, Saturday, Sunday, night), stop at their stops, let people on and off; wait at a stop, get on by the front door, pay, sit or stand, look
+out, ring for the stop, get off; skip ahead to the stop; a page on map and phone: lines drawn, stops, next buses, how to get from here to there on foot
+and by bus with changes; the sign at the stop tells the next ones. Works for others online too: the same buses for all, by the clock.
+Must match for people who ride the real ones (owner): route numbers and letters, what the sign on the bus says, stop names and the numbers on the stop signs,
+the streets each branch takes, times. Checked route by route against the schedule; a detour the pack forces is listed, never silent. No logo.

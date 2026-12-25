@@ -12,10 +12,12 @@ struct Solid {
   float cx, cz, hx, hz, cs, sn, y0, ya, yb, R;
   int surf;
   bool thin;
+  bool heap = false;  // rubble: no body of its own, the land is so much higher there, see World::over()
   int prop = -1, np = 0, house = -1;  // house: see wreck.h
   int ring = 0;                       // pieces of one bowl: its platforms are no walls to whoever rides up beside them
   vec2 pt[6];  // wedge/quarter rise along local +x from ya to yb. poly: convex outline pt[0..np) around (cx, cz), wound so the inside is on the left of each
                // edge in (x, z). prop: index into World::prop, or -1
+  void sink() { heap = true, y0 = ya = yb = -1e6f; }
   float edge(float u, float v,
              vec2 *n = nullptr) const {  // poly only: signed distance to the outline, negative inside, and the outward normal of the nearest side
     float d = -1e9f;

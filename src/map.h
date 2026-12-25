@@ -772,7 +772,7 @@ struct RoadMap {
       const vec3 a = away(h >> 1, e) * -1.f;
       for (auto &q : ends[e ? r.n1 : r.n0]) {
         const TownRoad &t = gTown.road[q.first];
-        if (q.first == h >> 1 || !(q.second ? t.back : t.fwd)) continue;
+        if (q.first == h >> 1 || !(q.second ? t.back : t.fwd) || gTown.bars(h, q.first * 2 + q.second)) continue;
         const vec3 b = away(q.first, q.second);
         if (const float g = atan2f(a.x * b.z - a.z * b.x, dot(a, b)); g < -.62f && g > -2.8f) return true;
       }
@@ -985,9 +985,10 @@ struct RoadMap {
         // in a city pack: the road this one runs on into, and which of its lanes he comes to
         const TownRoad *tr = gTown.on ? &gTown.road[lane[a].road] : nullptr;
         const int side = lane[a].against, i = lane[a].idx;
-        const int on = tr && tr->line ? tr->line->next[side] : -1, shift = on >= 0 ? tr->line->shift[side] : 0;
+        const int ahead = tr && tr->line ? tr->line->next[side] : -1, on = ahead >= 0 && gTown.bars(lane[a].road * 2 + side, ahead) ? -1 : ahead, shift = on >= 0 ? tr->line->shift[side] : 0;
         bool turnsLeft = false, turnsRight = false;
         for (int b : node[nd].out) {
+          if (tr && gTown.bars(lane[a].road * 2 + side, lane[b].road * 2 + lane[b].against)) continue;
           vec3 db;
           at(b, 0, &db);
           float ang = atan2f(da.x * db.z - da.z * db.x, dot(flat(da), flat(db)));
