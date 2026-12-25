@@ -1835,7 +1835,23 @@ struct CarBuild {
         k.m.st = paint;
         k.grid({b, 1}, {0, 1}, [&](float t, float h) { return sh.G(t, h); });
         k.grid({a, b}, {.70f, 1}, [&](float t, float h) { return sh.G(t, h); });
+      } else if (kind == VK_BUS && gTown.on) {
+        k.grid({.03f, .5f, .97f}, {.02f, .70f}, [&](float a, float h) { return sh.G(a, h); });
+        k.m.st = paint;
+        k.grid({0, .5f, 1}, {.70f, 1}, [&](float a, float h) { return sh.G(a, h); });
       } else k.grid({.03f, .5f, .97f}, {0, .9f}, [&](float a, float h) { return sh.G(a, h); });
+      if (modern(cutOf(kind)) || (kind == VK_VAN && gTown.on) || kind == VK_SEMI) {  // grille, lamps, tail lamps: what one still sees of a face
+        k.m.st = S(0x121416, M_PLAIN, .3f);
+        k.grid({0, .6f}, {c.yF - .16f, c.yF + .16f}, [&](float t, float w) { return F(t, w, -.02f); });
+        k.m.st = S(0xb8bec2, M_PLAIN, .2f);
+        k.grid({.6f, .85f}, {c.yF + .16f, c.yF + .27f}, [&](float t, float w) { return F(t, w, -.02f); });
+        if (kind != VK_SEMI) {
+          k.m.st = S(0x8a1418, M_PLAIN, .2f);
+          k.grid({.60f, .88f}, {c.yR + .22f, c.yR + .37f}, [&](float t, float w) { return B(t, w, -.02f); });
+          k.m.st = dark;
+          k.grid({0, .8f}, {c.yR - .28f, c.yR - .16f}, [&](float t, float w) { return B(t, w, -.02f); });
+        }
+      }
       k.m.st = dark;
       if (gTown.on) {
         for (float x : {s.axF, s.axR}) {

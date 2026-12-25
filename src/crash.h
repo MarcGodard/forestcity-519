@@ -4993,7 +4993,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       if (k == VK_BUS && !gTown.line.empty() && Z < 140) R.inst(&BusSigns::of(o.gen), X, {1, 1, 1, 1}, row);
     }
     if (k == VK_LAV) drawLav(o, X, at, Z, false);
-    if (Z > 140) {
+    if (Z > 170) {
       R.inst(hauler ? &A.bareFar : &A.far[k], X, tint);
       continue;
     }
