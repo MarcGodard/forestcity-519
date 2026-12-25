@@ -1957,11 +1957,14 @@ struct Take {
           static std::vector<vec3> w;
           static vec3 to;
           static size_t k = 0;
+          static bool lastBit = false;
+          const bool lastTow = missions.cur == Missions::STORY && stories.run_ && stories.run_->hook;
           float gs;
           const int gl = gigs.job.empty() ? gMap.nearest(gDash.goal, &gs, {0, 0, 0}, false, 60) : -1;  // a cab or a bus
           const vec3 end = gigs.job.empty() ? gl < 0 ? gDash.goal : gMap.at(gl, gs) : gigs.aboard ? gigs.job[gigs.job.size() > 1 && gigs.job[0].done].to.road : gigs.job[0].from.road;
-          if (len(end - to) > 1 || w.empty() || !c.done) w = gMap.route(v.p, end, v.fwd()), to = end, k = 1;
-          const float left = len(flat(end - v.p)), hand = c.n[1] <= 0 ? 3 : gigs.job.empty() ? 9 + len(v.v) * .5f : 5 + len(v.v) * .42f;
+          if (len(end - to) > 1 || w.empty() || !c.done) w = gMap.route(v.p, end, v.fwd()), to = end, k = 1, lastBit = false;
+          if (c.n[2] > 0 && missions.cur == Missions::STORY && !lastBit && len(flat(end - v.p)) < 14) lastBit = true, w = {v.p, gDash.goal}, k = 1;  // off the street, onto the lot
+          const float left = len(flat((lastBit ? gDash.goal : end) - v.p)), hand = c.n[1] <= 0 ? 3 : gigs.job.empty() ? 9 + len(v.v) * .5f : 5 + len(v.v) * .42f;
           if (gigs.job.empty()) v.health = 1, v.broken = 0, v.wrecked = false;  // it goes through traffic without looking: only the time is wanted
           if (gigs.job.empty() && i % 600 == 0) fprintf(stderr, "run t %.0f: job %d at step %d, %.0f m to go, %.1f m/s, $%ld on the shift, %s\n", t, missions.cur, missions.st, left, len(v.v), missions.shift, gDash.task.c_str());
           while (k + 1 < w.size() && len(flat(w[k] - v.p)) < hand) k++;
@@ -1976,7 +1979,7 @@ struct Take {
             const Lane *q = on >= 0 ? &gMap.lane[on] : nullptr;
             const bool red = q && q->n1 >= 0 && gMap.node[q->n1].signal && gMap.lamp(*q, gTime) != SG_GREEN && q->len - at < 45;
             if (len(v.v) > .8f || moved > gTime || red) moved = gTime;
-            if (gTime - moved > 16) past = moved = gTime;
+            if (gTime - moved > 16) past = moved = gTime, past -= lastTow ? 2 : 0;  // with a car on the strap nobody backs up
             const float by = gTime - past;
             if (by < 7) d = norm(d + vec3{f.z, 0, -f.x} * (by < 4.5f ? .45f : 0.f));
             const float off = f.x * d.z - f.z * d.x, slow = [&] {
