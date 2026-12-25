@@ -2264,6 +2264,7 @@ struct Take {
           static vec3 spot;
           static float spotT = 0;
           if (len(v.p - spot) > 10 || spotT > gTime) spot = v.p, spotT = gTime;
+          if (c.n[2] > 0 && hero.heat > 0) police.clear();  // it rams people, and that is not what is tested
           if (c.n[2] > 0 && gTime - spotT > 90) {  // wedged in: this driver is not clever enough. On by a stretch, and the log says so
             size_t j = k;
             while (j + 1 < w.size() && len(flat(w[j] - v.p)) < 20) j++;
