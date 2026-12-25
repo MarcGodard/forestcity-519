@@ -81,7 +81,6 @@ static Step light(bool (*good)(vec3, const Weather::Sky &), const char *task) {
         }
       }
     r.waits = n;
-    if (r.waitT == 1) { const vec3 q = gEnv.sunAt(gEnv.day, fmodf(gEnv.hour + n / 60.f, 24)); fprintf(stderr, "LIGHT day %d hour %.2f n %d sun %.3f %.3f %.3f zone %.1f utc %.1f real %d\n", gEnv.day, gEnv.hour, n, q.x, q.y, q.z, Env::clockOf(gEnv.day, gEnv.hour), gEnv.utc, gEnv.real); }  // TMP
     if (!n || n >= 8 * 1440) return true;
     const int day = (int)(gEnv.hour * 60 + n) / 1440;
     if (r.afoot() && hero.heat <= 0 && r.ask("wait until " + Env::clock(fmodf(gEnv.hour + n / 60.f, 24)) + (day > 1 ? fmt(", %d days on, when the sun is out", day) : day ? " tomorrow, when the sun is out" : "")))
