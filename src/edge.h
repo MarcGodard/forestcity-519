@@ -256,12 +256,12 @@ struct Edge {
         strip(w.hw, w.hw + 3.7f, 0, -EdgeAt::RISE - .13f, 0);
         if (w.rank < 2) for (int e : {-1, 1}) {  // painted as its last stretch in the city is
           const float a = e * (w.hw - .41f);
-          m.st = S(w.yellow == e ? 0xc87a18 : 0xd8d8d2, M_PAINT, .7f);
+          m.st = S(w.yellow == e ? 0xc49c48 : 0xd8d8d2, M_PAINT, .7f);
           strip(a - .06f, a + .06f, .012f, .012f, 170);
         }
         m.st = S(0xd8d8d2, M_PAINT, .7f);
         if (!w.yellow) {
-          m.st = S(0xc87a18, M_PAINT, .7f);
+          m.st = S(0xc49c48, M_PAINT, .7f);
           if (w.rank < 3 || (w.rank == 3 && i % 2)) strip(-.07f, .07f, .012f, .012f, 170);
         }
         else if (i % 2 && w.hw > 3)

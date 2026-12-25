@@ -385,7 +385,7 @@ vec3 wire(vec3 p,vec3 e,int kind,vec2 uv){
 }
 #endif
 // The city's street lamps beyond the reach of real lights: pools along the kerbs, seen from afar as strings of orange. x: strength at p
-float lampGlow(vec3 p){ float d=length(p.xz-uCam.xz),f=smoothstep(120.,175.,d); if(f<=0.||uNight<=.01) return 0.; vec2 q=p.xz; float in_=PACK?1.:step(-478.,q.x)*step(q.x,1908.),lo=PACK?0.:in_>0.?p.y:q.x<-1370.?p.y-40.:p.y-2.; f*=mix(.14,1.,in_); float r=(.55+.45*cos(q.x*.2417))*(.55+.45*cos(q.y*.2417)); return f*uNight*exp(-max(lo-1.,0.)*.13)*mix(.45,.35+r,exp(-d*.0018)); }
+float lampGlow(vec3 p){ float d=length(p.xz-uCam.xz),f=smoothstep(120.,175.,d); if(f<=0.||uNight<=.01) return 0.; vec2 q=p.xz; float in_=PACK?1.:step(-478.,q.x)*step(q.x,1908.),lo=PACK?0.:in_>0.?p.y:q.x<-1370.?p.y-40.:p.y-2.; f*=mix(.14,1.,in_); float r=(.55+.45*cos(q.x*.2417))*(.55+.45*cos(q.y*.2417)); return (PACK?.55:1.)*f*uNight*exp(-max(lo-1.,0.)*.13)*mix(.45,.35+r,exp(-d*.0018)); }
 // ---- rain lying on the ground. x: damp, y: standing water, z: depth ----
 vec3 pools(vec2 p){ if(uWet<.01) return vec3(0.); float n=nsl(p*.021,1.)*.55+nsl(p*.093+.31,1.)*.45; return vec3(uWet,smoothstep(.565,.625,n+uWet*.055)*smoothstep(.15,.7,uWet),clamp((n-.55)*6.,0.,1.)); }
 // ---- ice, as Snow::ice() has it: which squares of 2 m it forms on, how far it has, and the patches it comes in ----
@@ -938,7 +938,7 @@ void main(){
 #ifdef TOWN
       // Every street has its age (in the blue of its colour, see townAsphalt). Its lanes are laid over it as ribbons, rough 1: uv is metres along and off the middle of the lane
       float mid=ns(p*.017+.7),age=vC.b>vC.g*1.35?clamp((vC.b-.045)/.155,0.,1.):clamp(.45+1.1*(ns(p*.0063+.2)-.5),.1,.8); vec2 r2=mat2(.8,.6,-.6,.8)*p;
-      a=mix(vec3(.058,.059,.062),vec3(.112,.112,.108),age)*(.82+.20*mid+.10*l+.10*q)*(.74+.52*g);
+      a=mix(vec3(.056,.056,.056),vec3(.104,.100,.090),age)*(.82+.20*mid+.10*l+.10*q)*(.74+.52*g);
       a*=1.+((texture(uNoise,r2*.23).b-.5)*.46*(1.-smoothstep(.012,.05,fg))+(texture(uNoise,r2*.057+.3).b-.5)*.30*(1.-smoothstep(.05,.2,fg)))*(.6+.5*age);      // stones and the coarse grain between them: each fades where a pixel swallows it
       oil=max(smoothstep(.62,.76,ns(r2*.057+.7)*.55+ns(p*.0127+.2)*.45),texture(uWear,r2/23.+.2).a*smoothstep(.55,.70,ns(p*.0091+.5)))*.5;
       ck=w1.r*smoothstep(.50,.68,ns(p*.0137+.4))*age*.8; seal=w1.g*smoothstep(.55,.62,ns(p*.0113+.1))*.7;
@@ -1014,11 +1014,12 @@ void main(){
     vec4 wv=river(p,amp); float shore=min(min(abs(p.x+478.),abs(p.x+1270.)),abs(p.x-1908.)); if(min(shore,0.)<0.) shore=0.; vec2 g=wv.xy; if(uRain>.05&&fg<.12) g+=dropRings(p,.9,1.1)*.10*uRain;
     N=normalize(vec3(-g.x,1.,-g.y)); float nv=max(dot(N,V),.001),flat_=max(V.y,.001),F=.02+.98*pow(1.-max(nv,.06),5.); F*=1./(1.+wv.z*9.);
 #ifdef TOWN
-    F=(.04+.96*pow(1.-max(nv,.06),3.5))/(1.+wv.z*4.);      // more than still water does: from a bridge the banks must show in it as they do in photographs
-    alb*=mix(vec3(.72,.74,.70),vec3(1.45,1.28,1.0),smoothstep(.45,.75,ns(p*.011+.3)*.7+ns(p*.043)*.3));      // over gravel it is lighter
+    F=(.03+.97*pow(1.-max(nv,.06),4.2))/(1.+wv.z*4.);      // a little more than still water does: from a bridge the banks must show in it as they do in photographs
+    alb*=mix(vec3(.72,.74,.70),vec3(1.32,1.24,1.06),smoothstep(.45,.75,ns(p*.011+.3)*.7+ns(p*.043)*.3));      // over gravel it is lighter
 #endif
     vec3 R=reflect(-V,N); R.y=abs(R.y)+.02+wv.z*.6; R=normalize(R);
-    vec3 body=alb*(uPal[8].rgb*.42+uSunCol*sh*.16*max(uSun.y,0.))*mix(.75,1.35,wv.w); vec3 c=body*(1.-F)+(hi?1.-uYear.w:1.)*envSea(R,clamp(.12+wv.z*2.,0.,.6),vP.y)*F;
+    vec3 body=alb*(PACK?uPal[8].rgb*.70+uSunCol*sh*.60*max(uSun.y,0.):uPal[8].rgb*.42+uSunCol*sh*.16*max(uSun.y,0.))*mix(.75,1.35,wv.w);      // in a pack: silt, which throws back what light goes in
+    vec3 c=body*(1.-F)+(hi?1.-uYear.w:1.)*envSea(R,clamp(.12+wv.z*2.,0.,.6),vP.y)*F;
     vec3 H=normalize(V+uSun); float a2=clamp(.0009+wv.z*1.1,.0009,.25); float ch=max(dot(N,H),1e-3),tn=(1.-ch*ch)/(ch*ch),D=exp(-tn/a2)/(PI*a2*ch*ch*ch*ch); c+=uSunCol*sh*min(D*.06,14.)*(.02+.98*pow(1.-max(dot(V,H),0.),5.))*max(uSun.y*2.,.12)/max(nv,.08);      // slopes inside the pixel widen the highlight, so the glitter path never sparkles
     float fn=nsl(p*.11+uTime*vec2(.011,-.007),0.)*.6+nsl(p*.031-uTime*vec2(.004,.006),0.)*.4,lace=1.-5.*abs(nsl(p*.19+(fn-.5)*.35+uTime*vec2(.004,-.003),0.)-.5),edge=smoothstep(7.,.2,shore+(fn-.5)*7.+sin(uTime*.6+p.y*.07)*.8),fo=edge*mix(smoothstep(.35,.95,lace),.8,smoothstep(.9,.1,shore+sin(uTime*.9+p.y*.21)*.4))*smoothstep(.02,.35,lace+edge*.5); fo=PACK?0.:max(fo,smoothstep(.70,.80,wv.w+.12*(fn-.5))*.5*par*(1.-smoothstep(.2,1.2,fg))); c=mix(c,vec3(.62,.66,.68)*(uPal[8].rgb*.55+uSunCol*sh*.35),fo*.75);
     vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,clamp(.12+wv.z*2.,0.,.7),0.,dl,sl); c+=sl*.5+dl*alb*.3; oC=out_(c,hi?4.+(uYear.w>.5?sqrt(F*(1.-hazeAmt(vP))):F*(1.-fo)*(1.-hazeAmt(vP))):0.); return;      // 4 and up: open water, see mir(); FS_SSRMIX squares it
@@ -1153,7 +1154,7 @@ void main(){
 #if defined(P_BASE)||defined(P_WALL)||defined(P_GROUND)||defined(P_RICH)
   bool dry_=(id==2||id==3)&&par>.97||(id==19||id==26||id==8)&&par>.15&&par<.25; if(dry_){ wet=vec3(0.); film=vec3(0.); }
   if(uSeas.x>.01&&(vId>>26&1)!=0&&Ng.y>.40&&(rough>(id==7?.65:.56)||id==2||id==19)&&!dry_){      // snow (none on a street, pavement or track under a lid, see drape() in kit_town.inc): deep on lawns and roofs, trodden on pavements, ploughed off the roads. Smooth floors are indoors
-    vec2 p=vP.xz; float a=ns(p*.047),b=ns(p*.21+.3),c=texture(uNoise,p*1.1).b,n=a*.5+b*.35+c*.15,k,dirt=0.;
+    vec2 p=vP.xz; float a=ns(p*.047),b=ns(p*.21+.3),c=texture(uNoise,p*1.1).b,n=a*.5+b*.35+c*.15,k,dirt=0.,lump=PACK?nsl(p*.9,0.)*.6+nsl(p*2.3+.2,0.)*.4:0.;
 #ifdef P_GROUND
     if(id==2||id==19){ float lot=smoothstep(.055,.064,lum(vC.rgb))*step(1.5,float(id==2?2:0)); k=mix(smoothstep(.64,.74,n)*.22,smoothstep(.46,.60,n)*.78,lot); dirt=.45; alb=mix(alb,vec3(.078,.084,.094)*(.70+.6*b),uSeas.x*(id==19&&par<.5?.35:.60)); film.x=max(film.x,uSeas.x*.55*smoothstep(.62,.36,a));       // salt, and here and there it is wet
       if(id==19&&par>.5){ float t=abs(abs(abs(vUV.x)-2.05)-.78)+(b-.5)*.30,w=smoothstep(.52,.12,t)*smoothstep(.72,.40,a*.5+b*.3+c*.2); k=max(k,mix(.95,.34,w)*(.86+.14*c)*smoothstep(-.5,5.,vUV.y+(b-.5)*7.)*smoothstep(0.,1.5,vC.a*10.-abs(vUV.x)+(b-.5)*1.6)); dirt=mix(.30,.75,w); } }      // a side street: driven hard, thin where the wheels run
@@ -1161,7 +1162,7 @@ void main(){
 #else
     bool flat_=Ng.y>.97&&(vP.y<.6||PACK)&&(id==14||id==26); k=id==25?.965-.5*smoothstep(.60,.72,b*.6+c*.4)*smoothstep(.55,.40,a):flat_&&id==14?(par<.25?smoothstep(.60,.72,n)*.35:smoothstep(.40,.54,n)*.90):smoothstep(.42,.68,Ng.y)*.96; if(id==0&&vC.r>.62) k=max(k,.6);
 #endif
-    k*=uSeas.x; vec3 sn_=mix(vec3(.68,.72,.79),vec3(.30,.29,.28),dirt*smoothstep(.75,.45,n))*(.90+.12*a+.06*c); alb=mix(alb,sn_,k); film*=1.-k; metal*=1.-k; rough=mix(rough,.86,k); wrap=mix(wrap,.30,k); vec3 up_=vec3(0.,1.,0.); N=normalize(mix(N,up_+vec3(a-.5,0.,b-.5)*.18,k*.75)); if(hi) N=bump(N,(b*.6+c*.25)*k,.030*(1.-smoothstep(.02,.12,fg)));
+    k*=uSeas.x; vec3 sn_=PACK?mix(vec3(.55,.58,.63),vec3(.24,.23,.21),dirt*smoothstep(.75,.45,n))*(.58+.20*a+.22*b+.34*lump+.10*c):mix(vec3(.68,.72,.79),vec3(.30,.29,.28),dirt*smoothstep(.75,.45,n))*(.90+.12*a+.06*c); alb=mix(alb,sn_,k); film*=1.-k; metal*=1.-k; rough=mix(rough,.86,k); wrap=mix(wrap,.30,k); vec3 up_=vec3(0.,1.,0.); N=normalize(mix(N,up_+vec3(a-.5,0.,b-.5)*.18,k*.75)); if(hi) N=bump(N,(b*.6+c*(PACK?.12:.25)+lump*1.4)*k,(PACK?.075:.030)*(1.-smoothstep(.02,.12,fg)));
 #ifdef P_WALL
     pane*=1.-k;
 #endif
@@ -1250,7 +1251,7 @@ static const char *FS_SKY = R"GLSL(
 in vec2 q; out vec4 o; uniform mat4 uIVP;
 float dens(vec2 p){ vec2 w=vec2(texture(uNoise,p*.7+.31).g,texture(uNoise,p*.7+.77).g)-.5; return texture(uNoise,p+w*.05).r*.72+texture(uNoise,p*3.1+w*.12+.4).r*.28; }
 #ifdef TOWN
-#define STREAKS .15
+#define STREAKS .09
 #else
 #define STREAKS .34
 #endif
@@ -1266,7 +1267,7 @@ void main(){ vec4 f=uIVP*vec4(q*2.-1.,1.,1.); vec3 d=normalize(f.xyz/f.w-uCam); 
     vec2 u=p*.046+vec2(uTime*.0006,.17); float n=dens(u)+uCloud*.32,n2=dens(u+e*.011)+uCloud*.32; float cl=smoothstep(.515,.625,n)*smoothstep(.015,.13,d.y); float lit=clamp(.5+(n-n2)*5.5,0.,1.)*mix(1.,.62,smoothstep(.60,.80,n))*(1.-.55*uCloud);       // fair-weather heaps, lit from the sun side
 #endif
     vec3 cc=mix(uPal[13].rgb,uPal[12].rgb,lit)+uPal[14].rgb*pow(mu,6.)*(1.-.6*cl)*(1.-uCloud)+uMoon.w*vec3(.10,.12,.17)*pow(ms,24.)*(1.-cl*.7); c=mix(c,mix(cc,hazeCol(d),smoothstep(.22,.03,d.y)*.7),cl*.90); }
-  c+=uPal[15].rgb*smoothstep(.99955,.99985,s)*(1.-uCloud); if(d.y<0.) c=mix(c,hazeCol(d),smoothstep(0.,-.03,d.y)); o=vec4(mix(c,hazeCol(d),uFog.w*exp(-max(d.y,0.)*5.)),0.);
+  c+=uPal[15].rgb*smoothstep(.99955,.99985,s)*(1.-uCloud); if(d.y<0.) c=mix(c,hazeCol(d),smoothstep(0.,-.03,d.y)); o=vec4(mix(c,hazeCol(d),uFog.w*exp(-max(d.y,0.)*(PACK?mix(5.,.9,uFog.w*uFog.w):5.))),0.);
   if(uEdgeK.y>0.){ float g=gloomAt(d); o.rgb*=(1.-g)*(1.-g); const float S=PI/18.; vec2 a=vec2(atan(d.z,d.x),asin(clamp(d.y,-1.,1.)))/S; vec2 m=abs(fract(a+.5)-.5)*S*vec2(cos(a.y*S),1.); float px=1.1/uRes.y,late=smoothstep(520.,800.,outOf(uCam.xz));      // where it was, for a while, the lines it hung on
     vec2 l=1.-smoothstep(vec2(0.),vec2(px*1.8),m); o.rgb+=vec3(.13,1.,.36)*uEdgeK.z*.10*g*g*max(l.x,l.y)*smoothstep(.0,.06,d.y)*smoothstep(1.25,.3,a.y*S)*(1.-smoothstep(-.06,.06,.35+late*.7-h21(floor(a)+31.5))); } }
 )GLSL";
@@ -1353,7 +1354,7 @@ void main(){ float a0=textureLod(uTex,q,0.).a,m=mir(a0); if(m<.004){ o=vec4(0.);
 static const char *FS_SSRMIX = R"GLSL(
 in vec2 q; out vec4 o; uniform sampler2D uTex,uSsr,uZ;
 float mir(float a){ return a>2.?clamp(a-4.,0.,1.):min(a,1.); }      // how strongly it mirrors; the scene adds 4 where it is open water
-void main(){ float m=mir(textureLod(uTex,q,0.).a); if(m<.004) discard; vec2 e=1./vec2(textureSize(uSsr,0)); float z=texture(uZ,q).r; vec4 s=vec4(0.); float w=1e-4; for(int y=0;y<4;y++)for(int x=0;x<4;x++){ vec2 u=q+(vec2(x,y)-1.5)*1.25*e; vec4 t=texture(uSsr,u); float k=step(.004,t.a)/((1.+abs(texture(uZ,u).r-z)*.6)*(1.+lum(t.rgb)*uExp*.35)); s+=t*k; w+=k; } o=vec4(s.rgb/max(s.a,1e-4)*m*m,0.); }
+void main(){ float m=mir(textureLod(uTex,q,0.).a); if(m<.004) discard; vec2 e=1./vec2(textureSize(uSsr,0)); float z=texture(uZ,q).r; vec4 s=vec4(0.); float w=1e-4; for(int y=0;y<4;y++)for(int x=0;x<4;x++){ vec2 u=q+(vec2(x,y)-1.5)*e; vec4 t=texture(uSsr,u); float k=step(.004,t.a)/((1.+abs(texture(uZ,u).r-z)*.6)*(1.+lum(t.rgb)*uExp*.35)); s+=t*k; w+=k; } o=vec4(s.rgb/max(s.a,1e-4)*m*m,0.); }
 )GLSL";
 // Only to count: is there anything in the picture that mirrors it?
 static const char *FS_PROBE = R"GLSL(
@@ -1375,11 +1376,13 @@ in vec2 q; out vec4 o; uniform sampler2D uTex; void main(){ o=vec4(texture(uTex,
 static const char *FS_METER = R"GLSL(
 in vec2 q; out vec4 o; uniform sampler2D uTex,uZ; uniform float uRate; void main(){ float s=0.,w=0.; for(int y=0;y<11;y++)for(int x=0;x<17;x++){ vec2 u=(vec2(x,y)+.5)/vec2(17.,11.),c=u-vec2(.5,.42); float k=exp(-dot(c,c)*5.)*(texture(uZ,u).r>3000.?.25:1.); s+=k*log2(clamp(lum(textureLod(uTex,u,0.).rgb)*uExp,.006,2.5)); w+=k; }
 #ifdef TOWN
-#define GREY .155
+#define GREY .114
+#define NIGHT .056
 #else
 #define GREY .185
+#define NIGHT .074
 #endif
-  float want=exp2(clamp((log2(mix(GREY,.074,uNight))-s/w)*mix(.42,.30,uNight),-.55,mix(.55,.70,uNight))); if(!(want>.05&&want<20.)) want=1.; float m=s/w; if(!(abs(m)<50.)) m=0.; o=vec4(want,m,0.,clamp(uRate,0.,1.)); }
+  float want=exp2(clamp((log2(mix(GREY,NIGHT,uNight))-s/w)*mix(.42,.30,uNight),-.55,mix(.55,.70,uNight))); if(!(want>.05&&want<20.)) want=1.; float m=s/w; if(!(abs(m)<50.)) m=0.; o=vec4(want,m,0.,clamp(uRate,0.,1.)); }
 )GLSL";
 static const char *FS_AO = R"GLSL(
 in vec2 q; out vec4 o; uniform sampler2D uZ; uniform mat4 uP;
@@ -1412,7 +1415,7 @@ void main(){ vec2 u=q; float t=uTime;
   if(uDof>.01){ float z=lin(u),coc=clamp((z-uFocus)/z*uDof,-1.,1.); float mr=.012; vec3 s=vec3(0); float w=0.; float ph=h21(gl_FragCoord.xy)*6.28; for(int i=0;i<36;i++){ float r=sqrt((float(i)+.5)/36.),a=float(i)*2.39996+ph; vec2 v=u+vec2(cos(a)*uRes.y/uRes.x,sin(a))*r*mr; float zz=texture(uZ,v).r; float cc=clamp((zz-uFocus)/zz*uDof,-1.,1.); if(zz>z+.3) cc=min(abs(cc),abs(coc)); float k=smoothstep(r-.15,r+.15,abs(cc))+.004; s+=min(scene(v),vec3(12.))*k; w+=k; } c=s/w; c=mix(scene(u),c,smoothstep(.02,.10,max(abs(coc),.0)+.02)); }
   else c=scene(u);
   if(uVhs>.01){ vec2 e=vec2(.0015*uVhs,0.); c.r=mix(c.r,scene(u+e).r,.8); c.b=mix(c.b,scene(u-e).b,.8); }
-  c+=texture(uBloom,u).rgb*.065*(1.+.7*uVhs)*mix(1.,1.5,uNight);
+  c+=texture(uBloom,u).rgb*.065*(1.+.7*uVhs)*mix(1.,PACK?2.4:1.5,uNight);
   c+=min(uSunCol*vec3(.35,.34,.31),vec3(1.))*texture(uAO,u).g*.24*uSunS.z;
   c=aces(c*uExp*texelFetch(uMeter,ivec2(0),0).r*(1.+.16*uVhs)); c=pow(c,vec3(1./2.2));
   float l=dot(c,vec3(.299,.587,.114)); c=mix(vec3(l),c,uSat*mix(1.,.45+.55*smoothstep(.02,.32,l),uNight)); 
@@ -3176,8 +3179,8 @@ struct Renderer : Targets {
     if (gLawn) {  // a clear day over Ontario: deep blue overhead, less of a white veil towards the sun. Dawn and dusk stay as they are
       const float day = smooth(5, 22, e);
       for (int i : {PA_HOR, PA_MID}) c[i] = lerp(c[i], c[i + 1], .55f * day);
-      for (int i : {PA_MID, PA_MID2}) c[i] = lerp(c[i], c[i] * vec3{.42f, .62f, .86f}, day);
-      c[PA_ZEN] = lerp(c[PA_ZEN], c[PA_ZEN] * vec3{.72f, .84f, .92f}, day);
+      for (int i : {PA_MID, PA_MID2}) c[i] = lerp(c[i], c[i] * vec3{.24f, .47f, .80f}, day);
+      c[PA_ZEN] = lerp(c[PA_ZEN], c[PA_ZEN] * vec3{.45f, .66f, .86f}, day);
       c[PA_GLOW] *= 1 - .5f * day;
       // Sunlight is orange only as long as he stands low: at thirty degrees it is nearly white, and so is what it throws back.
       const auto pale = [&](int i, vec3 to, float k) { c[i] = lerp(c[i], to * ((c[i].x * .25f + c[i].y * .66f + c[i].z * .09f) / (to.x * .25f + to.y * .66f + to.z * .09f)), k); };
@@ -3190,10 +3193,16 @@ struct Renderer : Targets {
       for (int i : {PA_HOR, PA_HAZE}) c[i] = lerp(c[i], c[i + 1], .75f * day);
       const float deep = .75f * smooth(-8, -15, e);  // a small city's glow is grey, not brown
       for (int i : {PA_HOR, PA_HOR2, PA_MID, PA_MID2, PA_HAZE, PA_HAZE2, PA_DOWN}) c[i] = lerp(c[i], vec3{.96f, 1, 1.12f} * (c[i].x * .25f + c[i].y * .66f + c[i].z * .09f), deep);
-      c[PA_MID] = lerp(c[PA_MID], vec3{1.18f, 1, .86f} * (c[PA_MID].x * .25f + c[PA_MID].y * .66f + c[PA_MID].z * .09f), .7f * set * (1 - day));
-      c[PA_GLOW] = lerp(c[PA_GLOW], vec3{1.45f, 1, .42f} * (c[PA_GLOW].x * .25f + c[PA_GLOW].y * .66f + c[PA_GLOW].z * .09f), .8f * set * (1 - day));  // dusk: gold into grey blue, with no purple between
+      c[PA_MID] = lerp(c[PA_MID], vec3{1.05f, 1.02f, .94f} * (c[PA_MID].x * .25f + c[PA_MID].y * .66f + c[PA_MID].z * .09f), .7f * set * (1 - day));
+      c[PA_GLOW] = lerp(c[PA_GLOW], vec3{1.30f, 1.03f, .40f} * (c[PA_GLOW].x * .25f + c[PA_GLOW].y * .66f + c[PA_GLOW].z * .09f), .8f * set * (1 - day));  // dusk: gold into grey blue, with no purple between
       c[PA_UP] = lerp(c[PA_UP], vec3{.86f, 1.01f, 1.24f} * (c[PA_UP].x * .25f + c[PA_UP].y * .66f + c[PA_UP].z * .09f), .85f * set);
-      c[PA_CLOUD] = lerp(c[PA_CLOUD], vec3{1.62f, 1.60f, 1.58f}, day);
+      const auto tint = [&](int i, vec3 to, float k) { c[i] = lerp(c[i], to * (c[i].x * .25f + c[i].y * .66f + c[i].z * .09f), k); };
+      tint(PA_ZEN, {.42f, 1.10f, 1.75f}, .85f * set * (1 - day));  // red light from the west and a violet top would meet in pink
+      c[PA_GLOW] *= 1 - .45f * set * (1 - day);
+      tint(PA_HOR, {1.65f, .86f, .30f}, .7f * set * (1 - day));
+      for (int i : {PA_CLOUD, PA_CLOUD2, PA_RIM}) tint(i, {1.16f, .98f, .74f}, .7f * set * (1 - day));
+      for (int i : {PA_HOR, PA_HOR2, PA_MID, PA_MID2, PA_ZEN, PA_HAZE, PA_HAZE2, PA_UP, PA_DOWN}) c[i] *= 1 - .42f * smooth(-6, -13, e);  // away from the lamps it is dark
+      c[PA_CLOUD] = lerp(c[PA_CLOUD], vec3{1.35f, 1.34f, 1.33f}, day);
       c[PA_CLOUD2] = lerp(c[PA_CLOUD2], vec3{.47f, .53f, .62f}, day);
     }
     auto lum = [](vec3 v) { return v.x * .25f + v.y * .66f + v.z * .09f; };
@@ -3233,7 +3242,7 @@ struct Renderer : Targets {
     fr.seas = {gEnv.snow, gEnv.season == Env::SUMMER ? 1.f : 0, gEnv.season == Env::SPRING ? 1.f : 0, gEnv.season == Env::WINTER ? 1.f : 0};
     fr.ice = ice;
     const float w = gEnv.day * 24.f + gEnv.hour;
-    fr.year = {gEnv.leafDay(), (float)((gEnv.day * 7919) % 512) / 512, .022f * sinf(w * .37f) + .018f * sinf(w * .11f + 1), 0};
+    fr.year = {gEnv.leafDay(), (float)((gEnv.day * 7919) % 512) / 512, .022f * sinf(w * .37f) + .018f * sinf(w * .11f + 1) - .014f, 0};
     fr.edge = edge.box;
     fr.edgeK = {edge.k.x, edge.k.y, .34f / ex, edge.k.w};
     if (edge.k.x <= 0) fr.edgeK.z = 0;

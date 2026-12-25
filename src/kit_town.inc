@@ -4,8 +4,8 @@
       case TC_ROAD: return S(0x3c3c40, M_ASPHALT, .9f);
       case TC_DECK: return S(0x46464a, M_ASPHALT, .9f);
       case TC_LOT: return S(0x4c4c4e, M_ASPHALT, .92f);
-      case TC_WALK: return S(0xb0aca2, M_SIDEWALK, .85f);
-      case TC_APRON: return S(0xa8a49a, M_SIDEWALK, .85f);
+      case TC_WALK: return S(0x99958a, M_SIDEWALK, .85f);
+      case TC_APRON: return S(0x928e83, M_SIDEWALK, .85f);
       case TC_PATH: return S(0x9a948a, M_STONE, .9f, 0, .5f);
       case TC_PAVED: return S(0x74726c, M_STONE, .9f, 0, .5f);
       case TC_WATER: return S(0x4c4b38, M_RIVER, .05f, 0, .3f);
@@ -541,7 +541,7 @@
         m.st = S(c, M_PAINT, .7f);
         m.quad(o - h + v, o + h + v, o + h - v, o - h - v);
       };
-      const unsigned W_ = 0xd8d8d2, Y_ = 0xc87a18;
+      const unsigned W_ = 0xd8d8d2, Y_ = 0xc49c48;
       if (!r.line) return;
       const TownLine &l = *r.line;
       const float L = l.len();
@@ -1875,7 +1875,7 @@
     const float low = walk ? 0 : -CURB;  // a country stop: the shoulder is level with the road
     auto pad = [&](float u, float a, float b, float y) {  // u: half its length along the kerb
       MB m = mb();
-      m.st = S(0xb0aca2, M_SIDEWALK, .85f);
+      m.st = S(0x99958a, M_SIDEWALK, .85f);
       const vec3 A = q.p + q.d * u + in * a, B = q.p - q.d * u + in * a, C = q.p - q.d * u + in * b, D = q.p + q.d * u + in * b;
       vec3 v[4] = {A, B, C, D};
       const uint32_t i0 = (uint32_t)mesh.v.size();
@@ -2185,6 +2185,15 @@
       for (vec2 q : done)
         if (len(q - p) < 1) return;
       done.push_back(p);
+      if (((int)floorf(p.x) * 13 ^ (int)floorf(p.y) * 7) % 5 == 0) {  // a transformer, on every fifth pole
+        const vec3 c{p.x + n.x * .46f, gTown.lift(p.x, p.y) + CURB + (mainPole(p) ? 9.1f : 7.35f), p.y + n.y * .46f};
+        m.st = S(0x8e9492, M_PLAIN, .5f);
+        m.cyl(c, c + vec3{0, .92f, 0}, .24f, .24f, 10), m.cyl(c + vec3{0, .92f, 0}, c + vec3{0, 1.0f, 0}, .25f, .12f, 10);
+        m.st = S(0x5a3a2c, M_PLAIN, .4f);
+        for (float s : {-.1f, .1f}) m.cyl(c + vec3{s, .98f, 0}, c + vec3{s, 1.18f, 0}, .035f, .025f, 5);
+        m.st = S(0x55585a, M_PLAIN, .6f);
+        for (float y : {.2f, .7f}) m.cyl(vec3{p.x, c.y + y, p.y}, c + vec3{0, y, 0}, .035f, .035f, 4, false);
+      }
       for (float s : {-1.f, 1.f}) {
         Eave *best = nullptr;
         vec2 at;
