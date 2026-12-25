@@ -63,6 +63,8 @@ Trust the files over this table when they disagree.
 | `src/holes.h` | 7b | bullet holes: the newest 400, in walls, glass, posts, trees and cars. The place comes from the drawn triangles, which a worker makes anew for the tile or car that was hit; the art is a few small meshes drawn as instances. What takes them away: `healed` (repair), `fell` (post), `struck` and `recheck` (walls), `tidied` |
 | `src/live_radio.h` | — | a city's real stations, beside its pack (`cities/<name>.radio`) |
 | `src/audio.h` | 8 | all synthesised sound and the music (≈6,300 lines) |
+| `src/noise.h` | 7b | how loud things are, in dBA by octave: vehicles (CNOSSOS table F-1), air, ground and walls between, the roads of the whole city added up from the map (`Roads`), trains, and `Band8`, a noise of any eight octaves. The bed of a place and all tyres go through it; `Ears` in `audio.h` fills it in. 0 dBFS is 95 dBA (`FULL_DB`) |
+| `src/town_sounds.inc` | 8 | birds of southern Ontario, church bell, bus doors, feet on snow, gravel and leaves, inside `struct Noises` |
 | `src/living_sounds.inc` | 8 | goose, hiss, train horn and wheels, inside `struct Foley` |
 | `src/sim.h` | — | driving-realism settings for the player's car; `feet()` eases keys, lets pedals and wheels through |
 | `src/plat_pad.h`, `src/pads.h` | — | controllers: what the platform hands over (`linux/pad.cpp` reads evdev and makes the virtual pad for scripts; `windows/pad.cpp` XInput and raw input, whose reports `windows/pad_hid.h` reads; `src/pad_mac.h` the GameController framework); what each button does by situation, and which button stands for a key in hints (`Pads::caps`, drawn by `Ink::padCap`) |
@@ -130,6 +132,7 @@ Trust the files over this table when they disagree.
 | `src/friends.h` | 26c | the contacts on the phone: an offer beside another player (E, T), the page YOUR PHONE. The server keeps it all, `src/friends.js` in forestcity-519-server |
 | `src/update.h` | 29 | the game updates itself: feed, download, signature (`src/sign/`: TweetNaCl and BLAKE2b, both public domain), unpacking, and the exchange that may be cut off at any moment. Tests: `tools/update_test.py`. Releases: `scripts/README.md`. `GRIDLOCK_UPDATES` names a feed on 127.0.0.1 |
 | `src/report.h` | 30 | crash reports: what is written while the program dies, how a start that never reached the title is told from one that was closed, sending at the next start. Names for the addresses: `tools/crash_names.py`; the server's half is `src/reports.js` in forestcity-519-server. Its handler may use only calls that are safe in a dying program |
+| `src/beam.h` | - | a secret, told nowhere a player reads: Shift+T on the map arms the next click, and he dissolves in light and stands there, with what he drives. When not (`why`), how a place is found (`foot`, `wheels`), the light; the leap itself is `Game::beamed`. Test: `linux/beam.inc` |
 | `src/front.h` | 23 | title flight, pause menu, options (`GRIDLOCK_SEASON`) |
 | `src/game.h` | 24 | game loop |
 | `src/film.h` | 28 | the game started a second time (`GRIDLOCK_CLIP`, a job file) to film a `ClipTape` off screen, sound included, through ffmpeg; framing for upright pictures. Linux only. A new field that a replay reads from outside the `Snap` has to go into `ClipTape` too, and so do the ads that hung (`ClipTape::Hung`): the film is never online |
@@ -139,7 +142,7 @@ Trust the files over this table when they disagree.
 
 | File | Builds |
 |---|---|
-| `kit_props.inc` | street furniture |
+| `kit_props.inc` | street furniture; bags, blue box, green bin and can of collection day (`Kit::townCollection()` in `kit_town.inc`) |
 | `kit_trees.inc` | trees of a city pack, near and far: a form for each kind of prop, limbs, boughs; `World::woodMesh` leaves out boughs in walls, wires and over roads; their pictures are layers 7 to 10 of `Renderer::makeLeaves` |
 | `kit_vehicles.inc` | vehicle meshes, parked and moving |
 | `kit_buildings.inc` | façades and shop windows |
@@ -163,7 +166,6 @@ Trust the files over this table when they disagree.
 | `kit_ground.inc` | ground floor and sign of any shop in a city pack: where doors and windows are, recess, arches, boards, letters, hanging signs, marquee; values come from the front or from a common look ("looks" in its JSON). Top comment lists the keys |
 | `kit_parts.inc` | parts one front may take by a key, wall, sign and pavement: window heads, corner stones, stairs, balconies, emblems, second lines, flags, tubs, patios, folding gates, painted murals. Top comment lists the keys and the typefaces |
 | `kit_wear.inc` | what age and use put on street walls: `piercedWall()` and `sashWindow()` (holes with depth), `stained()` (dirt by the roughness of a corner, brick and stone only), `plainFront()` (a house of its own for every bay of a row nobody described), gear on fronts, doors, backs and roofs, `shopGlass()` (which hours a shop is lit) |
-| `kit_shops.inc` | city-pack shop names over doors; plough banks in winter |
 | `kit_shops.inc` | city-pack shop names over doors; in winter plough banks and the packed snow of side streets |
 | `kit_play.inc` | playgrounds (pit, kerb, tower with slides, swings and small things) and skate parks (banks, quarters, ledges, stairs, bowls), out of the lists `tools/city_play.py` leaves in the pack; things on measured grounds (`townYard`) |
 | `kit_sports.inc` | ice, boards, baskets, court lines, the jump on the hill, disc golf baskets and tees, out of `src/grounds.h` |
@@ -186,7 +188,7 @@ Trust the files over this table when they disagree.
 - Linux: `linux/port.h` declares stand-ins for the Apple calls the game makes;
   `paint.cpp` (Core Graphics/Core Text on Cairo and FreeType), `sound.cpp`
   (ALSA), `screen.cpp` (X11, GLX, XInput2), `window.inc` (replaces the Cocoa
-  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
+  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
   `linux/fonts`.
 - Windows: `linux/port.h`, `paint.cpp`, `window.inc` and `play.inc` as well, with
   `windows/screen.cpp` (Win32, WGL, raw mouse), `sound.cpp` (WASAPI), `posix.cpp`
@@ -211,6 +213,7 @@ Trust the files over this table when they disagree.
 | `tools/city_hills.py` | heights of land and water from a city's contour lines, used by the baker |
 | `tools/city_rail.py` | heights of the railway tracks, their banks, bridges and crossings, used by the baker |
 | `tools/city_under.py` | streets mapped as tunnels under a track: the cut they go down in; tracks mapped as tunnels under a street (`Bore`): the cutting, and the street raised over it; banks between two streets that a wall holds (`Wall`, "walls" in the city's file). Used by the baker |
+| `tools/sound_check.py` | measures the takes of the word `listen`: dBA, L10, L90, octaves, clipping, clicks, repeats |
 | `tools/tour.py` | the fixed tour for frame times and pictures: `times`, `pictures`, `parts`, `half`, then `table`, `passes`, `work`, `hitches` |
 | `tools/sky_check.py`, `tools/sky_check.cpp` | compares `src/heaven.h` with JPL Horizons and the US Naval Observatory: places at five dates, rise and set, two eclipses |
 | `tools/sky_data.py` | writes `src/heaven_data.inc` from the published tables it names |

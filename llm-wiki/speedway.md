@@ -84,6 +84,8 @@ The pack reaches to longitude -81.45 instead of -81.40, so x0 moves west and nx 
 | A player of 0.2 with his home at the old western edge | a save keeps no position, he wakes at home. Homes are found by their front door within 4 m (rented ones: the nearest house within 80 m); one that is gone is paid back | after the full bake compare the doors for sale of both packs, a bake may choose other houses |
 | Size | 77.6 MB instead of 72.8, 110 x 111 tiles; baked 2026-12-25 in 16 minutes on the VM | nothing |
 | Ways by car | `ovaltrips 1500`: 12 of 1500 random pairs have no way (16 in the old pack), all but a few from one-way stubs of highways at the edge; no turn that is not allowed | nothing |
+| Solid things in the road | `inroad` over the whole city, then `ovalat` over every lane at the suspicious places: one left, Coldstream Road at x -13415 z 2400, where the foot of the railway bridge stands in the eastbound lane | the side of that bridge |
+| Villages | Komoka, Kilworth and Delaware have their streets, but OpenStreetMap has only 16 to 24 buildings in each | another source of outlines, then a bake |
 | Bus file | its stamp covers the nodes of the roads: an old `.bus` is refused | `tools/city_transit.py` after every bake; the bake runs it |
 | Map page, edge of the world | go by x0, x1 and by roads that reach the border | nothing. Roads that leave town now do so 4 km further west |
 | Districts | outside the City's list the game said BYRON | DELAWARE, KOMOKA, KILWORTH, LOBO added |

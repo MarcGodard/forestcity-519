@@ -1501,6 +1501,50 @@
     for (float s : {-1.f, 1.f}) decal(m, {.058f * s, 1.29f, .05f * s}, {0, 0, -.10f * s}, {0, .09f, 0}, tMeter);
     solid(SOL_CYL, {x, 0, z}, {.045f, 0, .045f}, 0, 0, CURB + 1.4f, CURB + 1.4f, SF_METAL, true);
   }
+  void kerbBin(int kind) {
+    MB m = mb();
+    Rng r(kind * 7 + 1);
+    const auto tub = [&](float w, float d, float h, float in, unsigned col, float rim) {  // open, narrower at its foot
+      m.st = S(col, M_PLAIN, .45f);
+      for (int i = 0; i < 4; i++) {
+        const float a = i * PI / 2;
+        const float hw = i & 1 ? d : w, hd = i & 1 ? w : d, c = cosf(a), s = sinf(a);
+        const auto P = [&](float x, float y, float z) { return vec3{x * c + z * s, y, z * c - x * s}; };
+        m.quad(P(-hw * in, .01f, hd * in), P(hw * in, .01f, hd * in), P(hw, h, hd), P(-hw, h, hd));
+        m.quad(P(hw - .012f, h, hd - .012f), P(hw * in, .05f, hd * in - .012f), P(-hw * in, .05f, hd * in - .012f), P(-hw + .012f, h, hd - .012f));
+        m.quad(P(-hw - rim, h - .03f, hd + rim), P(hw + rim, h - .03f, hd + rim), P(hw + rim, h, hd + rim), P(-hw - rim, h, hd + rim));
+        m.quad(P(-hw - rim, h, hd + rim), P(hw + rim, h, hd + rim), P(hw - .012f, h, hd - .012f), P(-hw + .012f, h, hd - .012f));
+      }
+    };
+    if (kind == PR_BLUEBOX) {
+      tub(.26f, .19f, .33f, .86f, 0x27528f, .012f);
+      static const unsigned c[] = {0xb9b4a6, 0x9a7f58, 0xd8d6cf, 0x8fa39a, 0xa6402f, 0x6d7f93, 0xcfc7b2, 0x4f6b4a};
+      for (int i = 0; i < 16; i++) {  // papers, tins, bottles, cartons
+        m.X = mAt({r.r(-.19f, .19f), r.r(.20f, .34f), r.r(-.12f, .12f)}, r.r(0, 6)) * mQuat(qaxis(norm(r.dir() + vec3{.01f, 0, 0}), r.r(-.8f, .8f)));
+        m.st = S(c[r.i(8)], M_PLAIN, r.chance(.4f) ? .3f : .85f);
+        if (i % 3 == 0)
+          m.cyl({0, -.08f, 0}, {0, .09f, 0}, .034f, i % 2 ? .034f : .014f, 7);
+        else
+          m.box({0, 0, 0}, {r.r(.04f, .10f), i % 3 == 1 ? .006f : r.r(.03f, .06f), r.r(.05f, .12f)});
+      }
+      m.X = mat4();
+    } else if (kind == PR_GREENBIN) {
+      tub(.17f, .19f, .42f, .82f, 0x3d6b3a, .015f);
+      m.st = S(0x355f33, M_PLAIN, .45f);
+      m.box({0, .445f, 0}, {.195f, .022f, .21f});
+      m.box({0, .475f, .05f}, {.14f, .012f, .11f});
+      m.st = S(0x26282a, M_PLAIN, .6f);
+      m.box({0, .53f, -.17f}, {.13f, .012f, .012f});
+      for (float x : {-.13f, .13f}) m.box({x, .49f, -.17f}, {.012f, .045f, .012f}), m.cyl({x * 1.3f - .015f, .07f, -.16f}, {x * 1.3f + .015f, .07f, -.16f}, .07f, .07f, 9);
+    } else {
+      m.st = S(0x4a4d50, M_PLAIN, .5f);
+      m.cyl({0, .01f, 0}, {0, .62f, 0}, .20f, .255f, 16);
+      m.cyl({0, .60f, 0}, {0, .65f, 0}, .275f, .275f, 16);
+      m.cyl({0, .65f, 0}, {0, .71f, 0}, .27f, .12f, 16);
+      m.box({0, .73f, 0}, {.07f, .012f, .015f});
+      for (float s : {-1.f, 1.f}) m.box({s * .27f, .50f, 0}, {.02f, .02f, .06f});
+    }
+  }
   void garbage(float x, float z, int n, int seed, float r0 = .55f) {  // black bags heaped at the kerb, plus a broken-down box
     MB m = mb();
     Rng r(seed);

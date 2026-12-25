@@ -785,7 +785,7 @@ struct Player {
       Ground g = W.ground(hero.p.x, hero.p.z, hero.p.y + .1f);
       float wet = waterY(hero.p.x, hero.p.z) > hero.p.y ? 1.f : 0;
       const bool white = Snow::lies() && Snow::foot(hero.p, hero.yaw, (int)floorf(a) & 1, 1);
-      snd.step(white ? (int)SF_GRASS : g.surf, !white && (wet > 0 || gEnv.wet > .6f), v);
+      snd.step(white ? (int)SF_SNOW : g.surf, !white && (wet > 0 || gEnv.wet > .6f), v);
       if (wet > 0) fx.splash({hero.p.x, waterY(hero.p.x, hero.p.z), hero.p.z}, .4f);
     }
   }  // a footfall every half cycle
