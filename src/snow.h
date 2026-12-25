@@ -242,7 +242,7 @@ struct Snow {
     const auto press = [&](float from, float to, float w) {
       vec3 a = q + d * (from * scale), b = q + d * (to * scale);
       for (vec3 *e : {&a, &b}) e->y = W.ground(e->x, e->z, p.y + .1f).y + .012f;  // it lies along the slope
-      fx.skid(a, b, w * scale, k, f.surf());
+      fx.skid(a, b, w * scale, k, f.surf(), 2, 3);
     };
     press(-.16f, -.07f, .095f), press(-.04f, .17f, .13f);  // heel and sole
     return true;

@@ -1,13 +1,10 @@
   // ---- what age and use put on the walls of a shopping street: openings with depth, stains, gear, backs ----
-  // A corner of a wall of brick or stone can be dirty: its roughness from .45 (clean) down to 0 (black with water), read as `drip` in renderer.h. Only for those two.
+  // A corner of a wall of brick or stone can be dirty: the fourth part of its colour, 1 clean, 0 black with water, read as `drip` in renderer.h. Only for those two, their shader has a roughness of its own.
   static void stained(MB &m, vec3 a, vec3 b, vec3 c, vec3 d, float foot, float head) {
     if (m.st.mat != M_BRICK && m.st.mat != M_STONE) return m.quad(a, b, c, d);
-    const float keep = m.st.rough;
-    m.st.rough = .45f;
     m.quad(a, b, c, d);
-    m.st.rough = keep;
     Vtx *const v = &m.out->v[m.out->v.size() - 4];
-    for (int i = 0; i < 4; i++) v[i].m[1] = MB::b8(.45f * (1 - sat(i < 2 ? foot : head)));
+    for (int i = 0; i < 4; i++) v[i].c[3] = MB::b8(1 - (i < 2 ? foot : head));
   }
   static void stainedWall(MB &m, float x0, float x1, float y0, float y1, float z, float foot, float head) {
     if (x1 - x0 > .01f && y1 - y0 > .01f) stained(m, {x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z}, foot, head);
@@ -539,7 +536,8 @@
         if (const auto &d = gTown.weeks[s->week].day[4]; !d.empty()) a = d.front()[0] / 60.f, b = d.back()[1] / 60.f;
     }
     Finish f = S(0xffffff, M_SHOPWIN, sat(b / 32));  // read by interior() in renderer.h: roughness when it closes, parameter when it opens (0: never dark), glow a number of its own
-    if (!s && u < .4f) f.rough = f.param = .05f;  // to let: dark all day
-    f.param = std::max(.02f, f.rough < .06f ? .05f : a / 24), f.emis = f.rough < .06f ? .1f : u;
+    if (s && b - a > 23.8f) f.rough = 24.9f / 32, a = 0;  // day and night
+    f.param = std::max(.02f, a / 24), f.emis = u;
+    if (!s && u < .4f) f.rough = 0, f.param = .05f, f.emis = .1f;  // to let: closes before it opens, dark at any hour
     return f;
   }
