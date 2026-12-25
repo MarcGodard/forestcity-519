@@ -559,7 +559,7 @@ float shadowTap(vec3 t,float c,mat2 R){
 float shadowAt(vec3 p,vec3 n){                     // four cascades, each fading into the next near its edge. Bias: 1 is 900 m, the last 4460; more than a few cm near by and a thing floats off its shadow
   float an=h21(gl_FragCoord.xy)*6.283,r=1.,k=1.; mat2 R=mat2(cos(an),sin(an),-sin(an),cos(an));
   for(int c=0;c<4;c++){
-    vec3 q=p+n*(c==0?.025:c==1?.06:c==2?.20:.80),t=(uSh[c]*vec4(q,1.)).xyz*.5+.5; vec2 e=abs(t.xy-.5); float m=max(e.x,e.y); if(m>.49||t.z>=1.) continue;
+    vec3 q=p+n*(c==0?.025:c==1?.06:c==2?.20:.80),t=(uSh[c]*vec4(q,1.)).xyz*.5+.5; vec2 e=abs(t.xy-.5); float m=max(e.x,e.y); if(m>.49||t.z>=1.||(c==0&&t.z<.345)) continue;      // .345: 109 m from him towards the sun, see NEAR_SUN. What stands there lies in the first map as copied from the second
     float s=shadowTap(vec3(t.xy,t.z-(c==0?.000035:c==1?.0001:c==2?.00035:.0002)),float(c),R*(c==0?1.8:c==1?1.3:1.1)); r=k<1.?mix(s,r,k):s; if(k<1.||m<.44) return r; k=1.-smoothstep(.44,.49,m);
   }
   return r;
