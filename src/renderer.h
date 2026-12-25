@@ -2990,7 +2990,8 @@ struct Renderer {
       for (int i : {PA_HOR, PA_HAZE}) c[i] = lerp(c[i], c[i + 1], .75f * day);
       const float deep = .75f * smooth(-8, -15, e);  // a small city's glow is grey, not brown
       for (int i : {PA_HOR, PA_HOR2, PA_MID, PA_MID2, PA_HAZE, PA_HAZE2, PA_DOWN}) c[i] = lerp(c[i], vec3{.96f, 1, 1.12f} * (c[i].x * .25f + c[i].y * .66f + c[i].z * .09f), deep);
-      c[PA_MID] = lerp(c[PA_MID], vec3{1.18f, 1, .86f} * (c[PA_MID].x * .25f + c[PA_MID].y * .66f + c[PA_MID].z * .09f), .7f * set * (1 - day));  // dusk: gold into grey blue, with no purple between
+      c[PA_MID] = lerp(c[PA_MID], vec3{1.18f, 1, .86f} * (c[PA_MID].x * .25f + c[PA_MID].y * .66f + c[PA_MID].z * .09f), .7f * set * (1 - day));
+      c[PA_GLOW] = lerp(c[PA_GLOW], vec3{1.45f, 1, .42f} * (c[PA_GLOW].x * .25f + c[PA_GLOW].y * .66f + c[PA_GLOW].z * .09f), .8f * set * (1 - day));  // dusk: gold into grey blue, with no purple between
       c[PA_UP] = lerp(c[PA_UP], vec3{.86f, 1.01f, 1.24f} * (c[PA_UP].x * .25f + c[PA_UP].y * .66f + c[PA_UP].z * .09f), .85f * set);
       c[PA_CLOUD] = lerp(c[PA_CLOUD], vec3{1.62f, 1.60f, 1.58f}, day);
       c[PA_CLOUD2] = lerp(c[PA_CLOUD2], vec3{.47f, .53f, .62f}, day);
