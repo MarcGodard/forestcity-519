@@ -398,11 +398,15 @@ struct World {
       const uint32_t b = (uint32_t)m.v.size();
       own.resize(b + k.mesh.v.size(), (uint32_t)id);
       const bool red = gTown.on && q->kind <= PR_BIG_END && q->kind >= PR_YARD && Kit::redTree({q->p.x, q->p.z});
+      const uint8_t own_ = Kit::leafOwn({q->p.x, q->p.z});
       at.push_back({id, (int)b, (int)k.mesh.v.size()});
       for (Vtx v : k.mesh.v) {
         v.p = xform(X, v.p);
         v.n = norm(xform(X, v.n) - q->p);
-        if (red && v.m[0] == M_LEAF && v.m[3] < 190) v.m[3] += 13;  // a dark red maple: the shader knows it by this
+        if (v.m[0] == M_LEAF && v.m[3] < 190) {
+          if (gTown.on) v.m[2] = own_;
+          if (red) v.m[3] += 13;  // a dark red maple: the shader knows it by this
+        }
         m.v.push_back(v);
       }
       uint32_t i = 0;
@@ -1196,7 +1200,7 @@ struct World {
     if (gEnv.lamps())
       for (auto &e : emit)
         if (e.kind == 6) R.lamp(e.p);
-    R.statVer = version * 4 + gEnv.season;  // bare trees throw other shadows
+    R.statVer = gTown.on ? version * 368 + (int)gEnv.leafDay() : version * 4 + gEnv.season;  // bare trees throw other shadows
   }
 };
 static World W;

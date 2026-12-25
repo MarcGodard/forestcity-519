@@ -299,9 +299,9 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
 
 // Shared by every stage that needs light, sky or weather. The Frame block is filled once per frame by Renderer::environment().
 static const char *GLSL_COMMON = R"GLSL(
-layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas,uEdge,uEdgeK,uHor[8],uIce; };
+layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas,uEdge,uEdgeK,uHor[8],uIce,uYear; };
 #define PACK (uRainP.y>.5)      // a city pack: heights above the sea say nothing there
-      // uSeas: snow on the ground, then 1 in summer, in spring, in winter; nothing of these in autumn
+      // uYear.x: day of the year, for the trees of a city pack. uSeas: snow on the ground, then 1 in summer, in spring, in winter; nothing of these in autumn
 #define uSun uSunT.xyz
 #define uTime uSunT.w
 #define uSunCol uSunC.rgb
@@ -458,6 +458,9 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
 #if defined(COLOUR)||defined(CUTDEPTH)
   vP=w.xyz; vUV=aUV; vId=m|int(aM.w*255.+.5)<<8|int(aM.z*255.+.5)<<16; if(m==17&&aTint.w>0.&&fract(sin(dot(floor(aTint.rgb*63.),vec3(1.,7.,31.)))*43.7)>.42) vId|=1<<24; if(aDef>.5) vId|=1<<25; if(aTint.w<-.5) vId|=1<<26; if(m!=12) vId|=(3-int(aC.a*3.+.5))<<27;      // bits 27 and 28: land past the border, see edge.h; bit 24: this colour of car paint carries flakes; 25: the body is bent; 26: stands outdoors for good, so that snow settles on it
 #endif
+#if defined(TOWN)&&(defined(COLOUR)||defined(CUTDEPTH))
+  if(m==12&&aM.z<.002&&abs(aI0.w)+abs(aI2.w)>0.) vId|=(((int(floor(aI0.w))*73)^(int(floor(aI2.w))*151))&255|1)<<16;      // which tree it is, as Kit::leafOwn()
+#endif
 #if defined(TOWN)&&defined(COLOUR)
   if(m==12&&aTint.w<-.5&&abs(aI0.w)+abs(aI2.w)>0.&&mod(floor(aI0.w)*7.+floor(aI2.w)*3.,15.)<.5) vId|=1<<30;      // one tree in fifteen, as redTree(): those that stand by themselves
 #endif
@@ -474,6 +477,10 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
 // .85 a bough of spruce, 9; .92 a whole spruce, 10.
 static const char *LEAF_GLSL = R"GLSL(
 uniform sampler2DArray uLeaf;
+// The year of a tree over London, h: which one, 0 .. 1. x: how much of its leaves are out, y: how far they have turned. Buds open from 22 April, the last
+// crowns are full on 24 May; from 26 September one after another turns, the colours are at their best past the middle of October, most are bare by 12 November.
+vec2 leafLife(float d,float h){ return vec2(clamp((d-112.-h*12.)/20.,0.,1.)*(1.-clamp((d-290.-h*20.)/16.,0.,1.)),clamp((d-268.-h*18.)/18.,0.,1.)); }
+float leafLess(float front,float life){ return .9*smoothstep(-.10,.14,front-life*1.25+.11); }      // off the cover: clump by clump
 float leafLayer(float par,float metres,float bare){ if(par>.8&&par<.96) return par>.88?10.:9.; if(par>.6&&par<.75) return bare>.5?8.:7.; if(bare>.5&&par<.75&&!(par>.15&&par<.4)) return par>.4?6.:5.; return par>.75?2.:par>.4?3.:par>.15?4.:metres>1.15?0.:1.; }
 vec2 leafUV(vec2 uv,float par){ if(par>.6) return uv; vec2 k=floor(uv),f=uv-k; float h=fract(sin(dot(k,vec2(12.98,78.23)))*437.5); if(h>.5) f.x=1.-f.x; if(par<.4&&fract(h*7.)>.5) f.y=1.-f.y; return f; }
 )GLSL";
@@ -924,7 +931,11 @@ void main(){
     alb=desat(alb,.48)*(.60+.55*c)*(.74+.42*n)*(.66+.34*l+.30*q); if(par>.75) alb=mix(alb,vec3(.16,.13,.10),smoothstep(.62,.85,c)*.25*nr); rough=.95; wrap=.2; if(hi) N=bump(N,c*.6*nr+n*.5+m*.3,par>.75?.010:.005); alb*=mix(1.,.62,uWet);
   } else if(id==25){                               // grass: clumps, blades close by, worn paths and fallen leaves
     vec2 p=vP.xz; float l=ns(p*.021),q=ns(p*.13+.3),g=texture(uNoise,p*1.9).b,b=ns(p*vec2(2.7,2.1)); float bl=1.-smoothstep(.006,.03,fg); alb=desat(alb,.50)*vec3(1.04,1.,.90)*(.50+.36*l+.26*q)*(.72+.56*g)*mix(vec3(.94,1.,.88),vec3(1.20,1.02,.78),smoothstep(.30,.72,ns(p*.037+.6))); alb*=mix(1.,.62+.75*b,bl); float dry=smoothstep(.62,.80,ns(p*.05+.13)+.18*(q-.5)); alb=mix(alb,vec3(.170,.135,.085)*(.7+.6*q),dry*.60);
-    vec2 lp=p*3.1,li=floor(lp),lo=h22(li+5.),lv=(fract(lp)-.25-.5*lo)*mat2(cos(lo.x*6.),sin(lo.x*6.),-sin(lo.x*6.),cos(lo.x*6.)); float lf=step(.72,h21(li+1.)+.30*(ns(p*.06)-.5))*smoothstep(.17+fg*3.,.14,length(lv*vec2(1.,1.8)))*(1.-smoothstep(.05,.2,fg)); if(uSeas.y+uSeas.z>.5){ float gl=lum(alb),field=smoothstep(1.0,1.25,vC.r/max(vC.g,1e-3)); alb=mix(alb,LAWN*gl,.80-.45*field); lf*=.04; }      // a field keeps some of its straw
+    vec2 lp=p*3.1,li=floor(lp),lo=h22(li+5.),lv=(fract(lp)-.25-.5*lo)*mat2(cos(lo.x*6.),sin(lo.x*6.),-sin(lo.x*6.),cos(lo.x*6.)); float lf=step(.72,h21(li+1.)+.30*(ns(p*.06)-.5))*smoothstep(.17+fg*3.,.14,length(lv*vec2(1.,1.8)))*(1.-smoothstep(.05,.2,fg)); if(uSeas.y+uSeas.z>.5){ float gl=lum(alb),field=smoothstep(1.0,1.25,vC.r/max(vC.g,1e-3)); alb=mix(alb,LAWN*gl,.80-.45*field); lf*=.04; }
+#ifdef TOWN
+    else lf*=uYear.x>200.?smoothstep(278.,308.,uYear.x):.35;
+#endif
+      // a field keeps some of its straw
 #ifdef TOWN
     { float green=uSeas.y+uSeas.z,cl=texture(uNoise,p*.55+.2).b; alb*=green>.5?mix(1.,.62,smoothstep(1.0,1.25,vC.r/max(vC.g,1e-3))):.66; alb*=(.58+.52*cl+.32*texture(uNoise,p*.23+.6).r)*mix(1.,.50+g,bl);      // clover, tufts, a mower's uneven work
       float bare=smoothstep(.60,.74,ns(p*.083+.37)*.7+q*.3)*.45; if(par>.2) bare=max(bare,.62*smoothstep(.9,.05,uv.y+(texture(uNoise,p*.35).r-.5)*1.3)); alb=mix(alb,vec3(.088,.074,.034)*(.6+.8*g),bare*(green>.5?.75*uSeas.y+.25:.3)); }      // straw in July, first of all along the hot kerb
@@ -952,19 +963,38 @@ void main(){
   } else if(id==6){                                // printed signage
     vec4 t=texture(uAtlas,vec3(fract(uv.x),uv.y,floor(uv.x))); alpha=t.a; if(alpha<.35) discard; alb=desat(t.rgb,.90)*vC.rgb*.90; emi=alb*em; alb*=.80+.3*ns(vP.xz*.4+vP.y*.3); if(par>.5) alpha=1.; if(rough<.68&&dot(vN.xyz,V)<0.){ alb=vec3(.115,.118,.122)*(.7+.6*ns(vP.xz*.9+vP.y*1.7)); emi=vec3(0.); } rough=.55;      // from behind: plain sheet metal; cloth (rough) shows through
   } else if(id==12){                               // foliage: cards cut out by a picture of twigs, lit as one soft crown
-    vec2 dx=dFdx(uv),dy=dFdy(uv); float lay=leafLayer(par,length(dFdx(vP))/max(length(dx),1e-7),uSeas.w); bool leafy=par<.75&&alb.b<alb.g*.95; if(par>.15&&par<.4&&uSeas.y+uSeas.z+uSeas.w>.5) discard; vec4 t=textureGrad(uLeaf,vec3(leafUV(uv,par),lay),dx,dy); if(uSeas.z>.5&&leafy) t.a-=.10; alpha=clamp((t.a-.5)/max(fwidth(t.a),.02)+.5,0.,1.); if(lay==8.) alpha=mix(alpha,min(t.a*1.6,1.),smoothstep(.5,1.1,length(dx)*512.)); if(alpha<.02) discard;
-    float sh=t.r*1.35+.10,hue=t.g-.5; float old_=clamp((alb.r/max(alb.g,1e-3)-.6)*.55,0.,1.);      // old_: how far it had turned, which tells one tree from the next
-    if(leafy&&uSeas.y>.5) alb=mix(vec3(.050,.112,.022),vec3(.088,.145,.026),old_);
+    vec2 dx=dFdx(uv),dy=dFdy(uv); bool leafy=par<.75&&alb.b<alb.g*.95;
 #ifdef TOWN
-    if(leafy&&uSeas.y>.5) alb=mix(vec3(.036,.074,.018),vec3(.058,.091,.021),old_),hue*=.5;
+    float own=float((vId>>16)&255)/255.; vec2 life=par<.75?leafLife(uYear.x,own):vec2(1.,0.); float bare=life.x<.12?1.:0.;
+#else
+    float bare=uSeas.w;
 #endif
+    float lay=leafLayer(par,length(dFdx(vP))/max(length(dx),1e-7),bare); if(par>.15&&par<.4&&uSeas.y+uSeas.z+uSeas.w>.5) discard; vec4 t=textureGrad(uLeaf,vec3(leafUV(uv,par),lay),dx,dy);
+#ifdef TOWN
+    if(par<.75&&bare<.5) t.a-=leafLess(t.b,life.x);
+#else
+    if(uSeas.z>.5&&leafy) t.a-=.10;
+#endif
+    alpha=clamp((t.a-.5)/max(fwidth(t.a),.02)+.5,0.,1.); if(lay==8.) alpha=mix(alpha,min(t.a*1.6,1.),smoothstep(.5,1.1,length(dx)*512.)); if(alpha<.02) discard;
+    float sh=t.r*1.35+.10,hue=t.g-.5; float old_=clamp((alb.r/max(alb.g,1e-3)-.6)*.55,0.,1.);      // old_: how far it had turned, which tells one tree from the next
+#ifdef TOWN
+    if(leafy&&bare<.5){
+      float k=fract(own*7.31); vec3 fall=k<.30?vec3(.200,.135,.022):k<.56?vec3(.128,.116,.024):k<.76?vec3(.130,.070,.024):k<.88?vec3(.200,.088,.018):vec3(.150,.036,.016);
+      alb=mix(mix(vec3(.036,.074,.018),vec3(.058,.091,.021),old_),vec3(.105,.150,.034),.75*(1.-smoothstep(122.,165.,uYear.x)));
+      if(fract(own*3.7)>.94&&uYear.x<136.) alb=mix(vec3(.62,.36,.42),vec3(.66,.62,.60),step(.5,t.g));      // crab apples and magnolias
+      alb=mix(alb,fall,clamp(life.y*1.5-t.g*.5,0.,1.)); hue*=mix(.4,.8,life.y);
+    }
+    if(leafy&&bare>.5) alb=vec3(.062,.052,.044);
+#else
+    if(leafy&&uSeas.y>.5) alb=mix(vec3(.050,.112,.022),vec3(.088,.145,.026),old_);
     if(leafy&&uSeas.z>.5){ alb=mix(vec3(.125,.215,.040),vec3(.170,.235,.060),old_); if(old_>.80&&h21(floor(uv)*1.7+floor(t.g*5.))>.42) alb=mix(vec3(.72,.40,.47),vec3(.74,.68,.66),step(.5,t.g)); }      // the reddest ones flower
     if(leafy&&uSeas.w>.5) alb=vec3(.105,.082,.066);
+#endif
 #ifdef TOWN
-    if(leafy&&((vId>>30&1)!=0||abs(par-.70)<.02||abs(par-.55)<.02||abs(par-.05)<.02)&&uSeas.w<.5) alb=vec3(.060,.018,.024),hue=0.;      // the dark red maple of every other street, see redTree()
+    if(leafy&&((vId>>30&1)!=0||abs(par-.70)<.02||abs(par-.55)<.02||abs(par-.05)<.02)&&bare<.5) alb=vec3(.060,.018,.024),hue=0.;      // the dark red maple of every other street, see redTree()
     if(par<.75) sh*=mix(.60,1.,smoothstep(.15,1.05,length(vN.xyz)))*mix(.66,1.,smoothstep(-.75,.45,vN.y));      // little light gets into a crown or under it
 #endif
-    alb=desat(alb,.86)*mix(vec3(1.),vec3(1.22,.96,.62),hue*(1.-.6*max(uSeas.y,uSeas.z)))*sh*(.60+.62*t.b); if(uSeas.x>0.) alb=mix(alb,leafy?vec3(.60,.59,.57):vec3(.62,.66,.72),uSeas.x*(leafy?.13*smoothstep(.45,.75,t.r)*smoothstep(-.2,.5,vN.y):.75*smoothstep(.45,.8,N.y))); N=normalize(vN.xyz+vec3(0,.25,0)+V*.6*max(1.-length(vN.xyz),0.)); wrap=.45; rough=.72; spec=.03; alb*=mix(1.,.8,uWet);
+    alb=desat(alb,.86)*mix(vec3(1.),vec3(1.22,.96,.62),hue*(1.-.6*max(uSeas.y,uSeas.z)))*sh*(.60+.62*t.b); if(uSeas.x>0.) alb=mix(alb,leafy?vec3(.60,.59,.57):vec3(.62,.66,.72),uSeas.x*(leafy?(PACK?.04:.13)*smoothstep(.45,.75,t.r)*smoothstep(-.2,.5,vN.y):.75*smoothstep(.45,.8,N.y))); N=normalize(vN.xyz+vec3(0,.25,0)+V*.6*max(1.-length(vN.xyz),0.)); wrap=.45; rough=.72; spec=.03; alb*=mix(1.,.8,uWet);
 #ifdef TOWN
 #define THROUGH .26
 #else
@@ -1087,11 +1117,21 @@ void main(){
 // ---- helper, particle and post shaders ----
 
 static const char *FS_DEPTH = R"GLSL(
-in vec3 vP; in vec2 vUV; flat in int vId; in vec3 vE; uniform float uBare,uFull;      // uFull: leaves only, and of those what FS_SCENE paints without a gap
+in vec3 vP; in vec2 vUV; flat in int vId; in vec3 vE; uniform float uBare,uFull;      // uBare: in a city pack the day of the year, see leafLife. uFull: leaves only, and of those what FS_SCENE paints without a gap
 uniform sampler2DArray uAtlas;
-void main(){ int id=vId&255; if(uFull>.5&&(id!=12||uBare>.5)) discard; if(id==13){ vec2 g=vec2(vUV.x+vUV.y,vUV.x-vUV.y)/.085; vec2 f=abs(fract(g)-.5); if(.5-max(f.x,f.y)>.13) discard; }
-  if(id==12){ float par=float((vId>>8)&255)/255.; vec2 dx=dFdx(vUV),dy=dFdy(vUV); float a=textureGrad(uLeaf,vec3(leafUV(vUV,par),leafLayer(par,length(dFdx(vP))/max(length(dx),1e-7),uBare)),dx,dy).a; bool bough=par>.6&&par<.96; float f=fwidth(a),e=abs(dot(normalize(cross(dFdx(vE),dFdy(vE))),normalize(vE)));
-    if(uFull>.5&&par>.15&&par<.4) discard; if(a<(uFull>.5?.66+.5*f:uBare>.5&&bough&&par<.75?.2:.5)) discard;
+void main(){ int id=vId&255; 
+#ifdef TOWN
+  float par0=float((vId>>8)&255)/255.; vec2 life=id==12&&par0<.75?leafLife(uBare,float((vId>>16)&255)/255.):vec2(1.,0.); float bare=life.x<.12?1.:0.;
+#else
+  float bare=uBare;
+#endif
+  if(uFull>.5&&(id!=12||bare>.5)) discard; if(id==13){ vec2 g=vec2(vUV.x+vUV.y,vUV.x-vUV.y)/.085; vec2 f=abs(fract(g)-.5); if(.5-max(f.x,f.y)>.13) discard; }
+  if(id==12){ float par=float((vId>>8)&255)/255.; vec2 dx=dFdx(vUV),dy=dFdy(vUV); vec4 t=textureGrad(uLeaf,vec3(leafUV(vUV,par),leafLayer(par,length(dFdx(vP))/max(length(dx),1e-7),bare)),dx,dy); float a=t.a;
+#ifdef TOWN
+    if(par<.75&&bare<.5) a-=leafLess(t.b,life.x);
+#endif
+    bool bough=par>.6&&par<.96; float f=fwidth(a),e=abs(dot(normalize(cross(dFdx(vE),dFdy(vE))),normalize(vE)));
+    if(uFull>.5&&par>.15&&par<.4) discard; if(a<(uFull>.5?.66+.5*f:bare>.5&&bough&&par<.75?.2:.5)) discard;
     if(uFull>.5&&bough&&e<.26) discard; }
   if(id==6&&texture(uAtlas,vec3(fract(vUV.x),vUV.y,floor(vUV.x))).a<.4) discard; }
 )GLSL";
@@ -1954,6 +1994,7 @@ struct Env {
     dateOf(day, y, m, d);
     return day - dayOf(y, 1, 1);
   }
+  float leafDay() const { return rose ? 196.f : (float)yearDay(day); }  // for the trees, see leafLife() in LEAF_GLSL
   static int seasonOf(int day) {
     int y, m, d;
     dateOf(day, y, m, d);
@@ -2204,7 +2245,7 @@ struct FrameU {
   vec4 pal[18], pud[16], rip[8];
   vec4 sunT, sunC, sky, moon, envA, envB, grid, fog, rainP;
   mat4 rainM;
-  vec4 seas, edge, edgeK, hor[8], ice;
+  vec4 seas, edge, edgeK, hor[8], ice, year;
 };  // the shaders' Frame block, std140
 
 struct Renderer {
@@ -2962,6 +3003,7 @@ struct Renderer {
     fr.envA = {nt, sat(gEnv.wet) * (1 - .45f * std::max(gEnv.snow, gEnv.white)), rain, byHour(HM, 11, hr) * (gLawn ? lerp(.45f, 1, nt) : 1)};  // few turn on a light while the sun is up
     fr.seas = {gEnv.snow, gEnv.season == Env::SUMMER ? 1.f : 0, gEnv.season == Env::SPRING ? 1.f : 0, gEnv.season == Env::WINTER ? 1.f : 0};
     fr.ice = ice;
+    fr.year = {gEnv.leafDay(), 0, 0, 0};
     fr.edge = edge.box;
     fr.edgeK = {edge.k.x, edge.k.y, .34f / ex, edge.k.w};
     if (edge.k.x <= 0) fr.edgeK.z = 0;
@@ -3259,7 +3301,7 @@ struct Renderer {
         p.m("uVP", vp);
         p.v3("uFrom", {0, 0, 0});
         p.f("uGust", gTime);
-        if (cut) p.f("uBare", gEnv.season == Env::WINTER ? 1.f : 0.f);
+        if (cut) p.f("uBare", gEnv.real ? gEnv.leafDay() : gEnv.season == Env::WINTER ? 1.f : 0.f);
         for (int f : {(int)FM_BASE, (int)FM_BODY, (int)FM_WALL, (int)FM_RICH, (int)FM_CUT})
           if ((f == FM_CUT) == (cut == 1) && !(cut && Cost::without(Cost::LEAVES))) {
             solidSides(f, false, under);
@@ -3633,12 +3675,12 @@ struct Renderer {
       depth.v3("uFrom", v.eye);
       depth.f("uGust", gTime);
       for (int f : {(int)FM_WALL, (int)FM_GROUND, (int)FM_RICH, (int)FM_BASE, (int)FM_BODY}) solidSides(f, false), play(f);
-      if (gEnv.season != Env::WINTER && !Cost::without(Cost::LEAVES)) {  // a crown is several leaves deep, and only the first is seen
+      if ((gEnv.real ? gEnv.leafDay() > 113 && gEnv.leafDay() < 326 : gEnv.season != Env::WINTER) && !Cost::without(Cost::LEAVES)) {  // a crown is several leaves deep, and only the first is seen
         depthCut.use();
         depthCut.m("uVP", from(VP));
         depthCut.v3("uFrom", v.eye);
         depthCut.f("uGust", gTime);
-        depthCut.f("uBare", 0);
+        depthCut.f("uBare", gEnv.real ? gEnv.leafDay() : 0);
         depthCut.f("uFull", 1);
         solidSides(FM_CUT, false);
         auto &cut = runs[FM_CUT];

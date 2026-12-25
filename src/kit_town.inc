@@ -2032,6 +2032,7 @@
     const float k = floorf(p.x) * 7 + floorf(p.y) * 3;
     return k - 15 * floorf(k / 15) < .5f && gTown.at(p.x, p.y) != TC_WOOD;
   }
+  static uint8_t leafOwn(vec2 p) { return (uint8_t)((((int)floorf(p.x) * 73) ^ ((int)floorf(p.y) * 151)) & 255) | 1; }  // which tree it is: when it turns and to what colour. The shader has the same for those that stand by themselves
   void plant(int kind, const TownTile::Tree &q) {
     const size_t n = props.size();
     prop(kind, {q.p.x, CURB, q.p.y}, (abs((int)(q.p.x * 3) * 7 + (int)(q.p.y * 3) * 5) % 63) * .1f);
@@ -2052,9 +2053,9 @@
         plant(k, q);
       else
         farGrown(gTown.up({q.p.x, CURB, q.p.y}), k, treeSize(k, q.p, q.size));
-      if (!fine && redTree(q.p))
+      if (!fine)
         for (size_t k = v0; k < mesh.v.size(); k++)
-          if (mesh.v[k].m[0] == M_LEAF) mesh.v[k].m[3] += 13;  // as in World::woodMesh
+          if (mesh.v[k].m[0] == M_LEAF) mesh.v[k].m[2] = leafOwn(q.p), mesh.v[k].m[3] += redTree(q.p) ? 13 : 0;  // as in World::woodMesh
     }
   }
   // A long building has one floor, the ground outside it does not: how far a shop front has to come down between f0 and f1 along the wall from a to b.
