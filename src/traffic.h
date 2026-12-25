@@ -2429,7 +2429,9 @@ inline void Traffic::move(int i, float dt) {
     if (a.letsT > 0) a.cede = std::max(a.cede, .3f);
   }
   if (gTown.on && a.knot > 4 && a.squeeze <= 0 && a.bus < 0 && !a.rig) {  // two face to face: who came last goes back and lets the other one by, or he who has the room, and who is still at the line does so for a truck that needs his room to turn. A bus or a rig does not go back, so the other one does
-    const int f = a.foe >= 0 && a.foe < 1000 && ag[a.foe].foe == i ? a.foe : -1;
+    int f = a.foe >= 0 && a.foe < 1000 && ag[a.foe].foe == i ? a.foe : -1;
+    for (int k = 0; k < (int)ag.size() && f < 0; k++)  // or somebody comes the other way whom he holds up while he stands behind another one, who cannot go back before he does
+      if (const Agent &o = ag[k]; o.on && o.foe == i && o.v < .3f && dot(a.dir, o.dir) < -.3f && len(o.p - a.p) < 20) f = k;
     const auto back = [&](int k) {  // metres that one can go back
       const Agent &o = ag[k];
       return std::min({o.s + 1, space(o, k, -1) - .6f, trains.behind(o.plan[0], o.s - rearOf(o)), trains.behind(o.back[0], o.back[0] < 0 ? 0 : gMap.lane[o.back[0]].len + o.s - rearOf(o))});

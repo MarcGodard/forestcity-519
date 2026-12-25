@@ -1149,13 +1149,34 @@ struct RoadMap {
     std::vector<std::vector<int>> into(lane.size());
     for (int i = 0; i < (int)lane.size(); i++)
       if (lane[i].link && !lane[i].next.empty()) into[lane[i].next[0]].push_back(i);
+    const auto lefts = [&](int m) {  // is this the piece in the middle of such a turn?
+      const Lane &q = lane[m];
+      return !q.link && !q.bay && q.len <= 12 && q.n0 >= 0 && q.n1 >= 0 && node[q.n0].signal && node[q.n1].signal && q.next.size() == 1 && !into[m].empty() && q.bus.empty() && lane[q.next[0]].turn == -1 && lane[into[m][0]].turn == 0;
+    };
+    std::vector<int> all;
+    for (int m = 0; m < (int)lane.size(); m++)
+      if (lefts(m)) all.push_back(m);
+    const auto dots = [](const std::vector<vec3> &p) {
+      std::vector<vec3> o;
+      for (size_t i = 1; i < p.size(); i++)
+        for (float n = std::max(1.f, ceilf(len(flat(p[i] - p[i - 1])))), k = 0; k < n; k++) o.push_back(flat(lerp(p[i - 1], p[i], k / n)));
+      return o;
+    };
+    const auto whole = [&](int m) {
+      std::vector<vec3> o = lane[into[m][0]].p;
+      for (int k : {m, lane[m].next[0]}) o.insert(o.end(), lane[k].p.begin(), lane[k].p.end());
+      return dots(o);
+    };
+    const auto apart = [](const std::vector<vec3> &a, const std::vector<vec3> &b) {
+      float d = 99;
+      for (auto &p : a)
+        for (auto &q : b) d = std::min(d, len(p - q));
+      return d;
+    };
     for (int m = 0; m < (int)lane.size(); m++) {
       const Lane M = lane[m];
-      if (M.link || M.bay || M.len > 12 || M.n0 < 0 || M.n1 < 0 || !node[M.n0].signal || !node[M.n1].signal || M.next.size() != 1 || into[m].empty() || !M.bus.empty()) continue;
-      const Lane out = lane[M.next[0]];
-      if (out.turn != -1) continue;
-      const Lane in = lane[into[m][0]];
-      if (in.turn != 0) continue;
+      if (!lefts(m)) continue;
+      const Lane out = lane[M.next[0]], in = lane[into[m][0]];
       const vec3 p0 = flat(M.p.back()), p1 = flat(out.p.back()), d0 = norm(flat(M.p.back() - M.p[0]));
       vec3 e;
       at(out.next[0], 0, &e);
@@ -1163,19 +1184,29 @@ struct RoadMap {
       const float c = d0.x * d1.z - d0.z * d1.x;
       if (fabsf(c) < .5f) continue;
       const vec3 q = p1 - p0;
-      const float a = (q.x * d1.z - q.z * d1.x) / c, b = dot(p1 - (p0 + d0 * a), d1), r = std::min(b, 10.f);  // how far it is from him to where the two lines meet, and from there to the lane
-      if (r < 3 || a > r) continue;
-      const vec3 X = p0 + d0 * a, from = flat(in.p[0]), A = X - d0 * r, B = X + d1 * r;
-      if (dot(A - from, d0) < 2) continue;
-      std::vector<vec3> way{from};
-      for (int i = 0; i <= 12; i++) {
-        const float t = i / 12.f, u = 1 - t;
-        way.push_back(A * (u * u * u) + (A + d0 * (r * .55f)) * (3 * u * u * t) + (B - d1 * (r * .55f)) * (3 * u * t * t) + B * (t * t * t));
-      }
-      if (b > r + .3f) way.push_back(p1);
-      way.back() = p1;
+      const float a = (q.x * d1.z - q.z * d1.x) / c, b = dot(p1 - (p0 + d0 * a), d1);  // how far it is from him to where the two lines meet, and from there to the lane
+      std::vector<std::vector<vec3>> other;  // those who turn left from the other side: he keeps clear of them, or comes no closer than before
+      for (int o : all)
+        if (o != m && len(flat(lane[o].p[0] - M.p[0])) < 40 && dot(norm(flat(lane[o].p.back() - lane[o].p[0])), d0) < -.7f) other.push_back(whole(o));
+      const auto old = whole(m);
+      const vec3 X = p0 + d0 * a, from = flat(in.p[0]);
       Lane w;
-      w.p = way;
+      for (float r = std::min(b, 10.f); r >= 3 && w.p.empty(); r -= 1) {
+        const vec3 A = X - d0 * r, B = X + d1 * r;
+        if (a > r || dot(A - from, d0) < 2) continue;
+        std::vector<vec3> way{from};
+        for (int i = 0; i <= 12; i++) {
+          const float t = i / 12.f, u = 1 - t;
+          way.push_back(A * (u * u * u) + (A + d0 * (r * .55f)) * (3 * u * u * t) + (B - d1 * (r * .55f)) * (3 * u * t * t) + B * (t * t * t));
+        }
+        if (b > r + .3f) way.push_back(p1);
+        way.back() = p1;
+        const auto now = dots(way);
+        bool ok = true;
+        for (auto &o : other) ok &= apart(now, o) > std::min(2.7f, apart(old, o) - .1f);
+        if (ok) w.p = way;
+      }
+      if (w.p.empty()) continue;
       seal(w);
       const float s1 = std::min(in.len, w.len - 4), s2 = std::min(s1 + M.len, w.len - 3);
       const auto part = [&](int k, float s, float to) {
