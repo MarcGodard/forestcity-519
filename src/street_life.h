@@ -4475,6 +4475,7 @@ struct Traffic {
                    // shut: somebody is in the way of moving over; foe: what is in front, see Ob
     uint32_t ticket = 0;
     float knot = 0;  // seconds he has stood in a ring of cars who all wait for each other, below 0: it was his turn a moment ago
+    float cede = 0;  // seconds for which he stays back, so that the one before him gets by
     int whom = -1;   // the driver he lets go at the junction
     int halted = -1;  // the lane at whose stop sign he has stood
     float stood = 0;  // and for how many seconds since
@@ -4545,6 +4546,7 @@ struct Traffic {
   struct Act {
     int lane;
     float want;
+    float a, b;  // from there to there it is in reach: a highway may run on for kilometres
   };
   struct Hit {
     float d = INF, v = 0;

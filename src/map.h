@@ -1105,6 +1105,31 @@ struct RoadMap {
           }
       }
   }
+  // Where two divided roads cross, those who turn left from either side drive past each other in the middle. The halves of a road often lie closer together there than
+  // their lanes are wide, and they would meet head on: both move over to the right.
+  void pass() {
+    std::vector<int> mid;  // first lane of each of the short pieces
+    for (int i = 0; i < (int)lane.size(); i++) {
+      const Lane &l = lane[i];
+      const TownRoad &r = gTown.road[l.road];
+      if (!l.idx && !l.bay && !(r.fwd && r.back) && r.line && node[l.n0].signal && node[l.n1].signal && gTown.uncrossed(r, r.line->len())) mid.push_back(i);
+    }
+    std::vector<float> over(mid.size(), 0);
+    const auto way = [&](int i) { return norm(flat(lane[mid[i]].p.back() - lane[mid[i]].p[0])); };
+    const auto at_ = [&](int i) { return flat(lane[mid[i]].p[0] + lane[mid[i]].p.back()) * .5f; };
+    for (size_t i = 0; i < mid.size(); i++)
+      for (size_t j = i + 1; j < mid.size(); j++) {
+        const vec3 q = at_((int)j) - at_((int)i), d = way((int)i);
+        if (len(q) > 24 || dot(d, way((int)j)) > -.8f) continue;
+        const float gap = -dot(q, vec3{-d.z, 0, d.x});  // he should come by on the left
+        if (gap > 3.1f || gap < -3) continue;
+        over[i] = std::max(over[i], (3.1f - gap) * .5f), over[j] = std::max(over[j], (3.1f - gap) * .5f);
+      }
+    for (size_t i = 0; i < mid.size(); i++)
+      if (const vec3 d = way((int)i); over[i] > .05f)
+        for (int k = mid[i]; k >= 0; k = lane[k].right)
+          for (auto &p : lane[k].p) p += vec3{-d.z, 0, d.x} * over[i];
+  }
   // Two lanes that go over a crossing side by side keep the room between them that they have before and behind it: where it would shrink, the right one is led by the left one.
   void abreast() {
     for (int a = 0; a < (int)lane.size(); a++) {
@@ -1269,6 +1294,7 @@ struct RoadMap {
       }
     }
     for (size_t i = 0; i < road.size(); i++) road[i].p = gTown.draped(road[i].p, i < gTown.road.size() && gTown.road[i].atop);
+    pass();
     connect();
     abreast();
     hash();

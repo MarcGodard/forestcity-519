@@ -1,5 +1,20 @@
 # Knowledge Bundle Maintenance Log
 
+## 2026-12-25
+
+- Traffic that never cleared had causes in the lanes, not in the drivers' manners: roads
+  whose lanes bend had the green at the same time as the road they cross; where two divided
+  roads cross nobody could turn left, so the turning lane merged into the next one; lanes
+  longer than what is simulated round the player got all their cars into that part. See
+  `buildTown()`, `bays()` and `home()` in `src/map.h`, `coverage()` in `src/traffic.h`.
+  Script word `flow` now ends with the lanes where cars were held up and what the first
+  of each queue waited for, `lanes=r` tells where each lane goes on.
+- Signals differ by the size of the crossing (42 to 68 s a round), all by the same clock as
+  before, so everybody online sees the same. No arrows to turn left yet, none by the hour.
+- Highbury Avenue North over the tracks is one road with two lanes each way, as on the
+  City's photographs of 2024: `joined` with `wide` in `tools/cities/london-on.roads.json`,
+  both halves in `opened`. This replaces the note of the day before.
+
 ## 2026-12-24
 
 - Stop and yield signs stand where one stops (`fixtures()` in `tools/city_bake.py`):
@@ -9,8 +24,7 @@
 - Streets the map has as closed for works are open: `opened` in
   `tools/cities/london-on.json` (Dundas Street west of Highbury Avenue, Kilally
   Road and Sandford Street until 2027). New subdivisions stay out until they are in the
-  map as streets. Highbury Avenue North keeps one half with both directions, as mapped
-  now: with both halves open they meet in one point at Dundas Street and traffic jams.
+  map as streets.
 - Crash reports (`src/report.h`, `scripts/README.md`), and symbols of each release kept
   as artifacts of its run.
 - A setup for Windows and a disk image for the Mac (`scripts/README.md`), unsigned; the

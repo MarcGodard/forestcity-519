@@ -327,7 +327,7 @@ def between(nodes, roads, data):
                 j = m
         for j, c, vs in parts:
             q = roads[j]; was = q["f"], q["b"], q["mid"] > 2.5; W = sorted(v[1] for v in q.get("rows", [])); W = W[int(len(W) * .35)] if W else 2 * q["hw"] if q["rank"] > 1 else max(2 * q["hw"], sum(c[:2]) * 3.5 + .6)  # nobody measures across a parkway
-            W = min(W, q.get("wide") or W)
+            W = q.get("wide") or W
             q["f"], q["b"] = c[:2]; gap = sorted(v[4] for v in vs)[(len(vs) - 1) // 2] if vs else 0; t = c[0] + c[1]
             if c[1]: q["mid"] = max(2.6, min(3.6, W - t * 3.0)) if c[2] else 0.0 if vs and gap == 0 else q["mid"] if q["mid"] < 0 else -(gap + .7) if gap > 1.4 else 0.0
             if (*c[:2], c[2]) != was: q["turn"] = (c[0], 0, 0, c[1], 0, 0); tell["pieces with other lanes"] += 1
@@ -335,8 +335,6 @@ def between(nodes, roads, data):
             wide = sorted(v[5] for v in vs)[len(vs) // 2] / 2 - q["hw"] if vs and c[1] else 0
             if .5 < wide: q["edge"] = min(wide, 3.0); tell["with paved shoulders"] += 1  # which the city's map leaves out: asphalt beyond hw, where the white line stays
         tell["cut"] += len(parts) - 1
-    for r in roads:
-        if r.get("wide"): r["hw"] = min(r["hw"], (r["wide"] + abs(r["mid"])) / 2)
     print("  between the crossings:", dict(tell))
 
 
@@ -347,6 +345,7 @@ def exits(nodes, roads):
     """A lane that ends a few steps behind a crossing backs the traffic up into it. Where the asphalt beyond is wide enough it goes on: the first metres of the next piece get as many lanes that way."""
     ends = defaultdict(list); n = 0
     for r in roads:
+        if r.get("wide"): r["hw"] = (r["wide"] + abs(r["mid"])) / 2; r.pop("edge", 0)
         if r.get("slim") and not r["b"]: r["hw"] = min(r["hw"], r["f"] * 1.85 + .5)  # the ground dug up beside it was measured with it
     for i, r in enumerate(roads): ends[r["n0"]].append((i, 0)); ends[r["n1"]].append((i, 1))
     for m, v in list(ends.items()):

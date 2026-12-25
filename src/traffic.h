@@ -911,9 +911,9 @@ inline void Traffic::reset(vec3 c) {
   coverage(c);
   for (int pass = 0; pass < 3; pass++)
     for (auto &q : act) {
-      const float L = gMap.lane[q.lane].len, n = q.want * ease * L / 3;
+      const float n = q.want * ease * (q.b - q.a) / 3;
       int k = (int)n + (r.f() < n - (int)n);
-      while (k-- > 0) put(q.lane, r.r(4, L - 4), true);
+      while (k-- > 0) put(q.lane, r.r(q.a + 4, q.b - 4), true);
     }
   const float dt = .1f;
   for (int k = 170; k-- > 0;) {
@@ -951,8 +951,14 @@ inline void Traffic::coverage(vec3 c) {
     const bool sight = fabsf(cross(norm(flat(b - a)), flat(c - a)).y) < 24 || d < 100;
     float w = density(id) * (sight ? 1.f : .5f);
     if (geo[id].out < INF) w *= smooth(60, 480, geo[id].out - l.len * .5f);
-    act.push_back({id, w});
-    sum += w * l.len;
+    Act q{id, w, 0, l.len};
+    if (gTown.on && l.len > 150) {
+      const auto in = [&](float s) { return len(flat(gMap.at(id, s) - c)) < SIGHT + 20; };
+      while (q.a < l.len - 30 && !in(q.a)) q.a += 10;
+      while (q.b > q.a + 20 && !in(q.b)) q.b -= 10;
+    }
+    act.push_back(q);
+    sum += w * (q.b - q.a);
   }
   const float most = AG * .9f;
   if (sum > most)
@@ -967,19 +973,19 @@ inline void Traffic::refill(vec3 c) {
   if (act.empty()) return;
   const float few = ease * (1 - .6f * sat(jam * 8 - .1f)) * (hero.heat > 2 ? .38f : hero.heat > 1 ? .55f : 1.f), soon = 1 + 2.5f * sat(jam * 8 - .1f);
   float all = 0;
-  for (auto &q : act) all += q.want * gMap.lane[q.lane].len;
+  for (auto &q : act) all += q.want * (q.b - q.a);
   all = (all * 1.2f + (gTown.on ? 8 : 60)) * few;
   for (int k = 0; k < 4 && ord.size() < all; k++) {
     const Act &q = act[r.i((int)act.size())];
-    const float L = gMap.lane[q.lane].len, n = (float)(hi[q.lane] - lo[q.lane]);
+    const float L = q.b - q.a, n = (float)(hi[q.lane] - lo[q.lane]);
     if (n + r.f() > q.want * L * few) continue;
     float held = 0;
     for (int e = lo[q.lane]; e < hi[q.lane]; e++) held += ag[ord[e]].wait;
     if (held > 5 * n && n > 1) continue;
-    float s = r.r(4, L - 4);
+    float s = q.a + r.r(4, L - 4);
     if (gTown.on && L > 150)  // a highway lies open as far as one sees: they come from where that ends, or hardly any would ever get there
       for (int e = 0; e < 12; e++) {
-        const float x = r.r(4, L - 4);
+        const float x = q.a + r.r(4, L - 4);
         vec3 d;
         const vec3 p = flat(gMap.at(q.lane, x, &d) - c);
         if (const float D = len(p); D > SIGHT && D < GONE && dot(p, d) < 0) {
@@ -1570,14 +1576,17 @@ static inline float follow(float gap, float vl, float v, float A, float T, float
   const float s = s0 + std::max(0.f, v * T + v * (v - vl) / (2 * sqrtf(A * 2.6f * gFoot)));
   return std::max(-8.f, A * (1 - (s / gap) * (s / gap)));
 }
+// A little more than it takes to stand after d metres: nobody brakes harder than that for what stands still.
+static inline float enough(float d, float v) { return -.8f - .65f * v * v / std::max(.2f, d); }
 // Behind something that drives. In a city pack nobody stands on the brakes because a car that is hardly slower has moved in close ahead: as hard as it takes, and he drops back.
 static inline float trail(float gap, float vl, float v, float A, float T, float s0) {
   const float w = follow(gap, vl, v, A, T, s0), dv = std::max(0.f, v - vl);
+  if (gTown.on && vl < 1 && gap > 1) return std::max(w, enough(gap - .8f, v));
   return !gTown.on || vl < 1 || gap < 1 ? w : std::max(w, -2 - .8f * dv * dv / std::max(.5f, gap - std::min(s0, 1.5f)));
 }
 static inline float eta(float d, float v, float A) { return (sqrtf(v * v + 2 * A * std::max(0.f, d)) - v) / A; }  // seconds for d metres, speeding up
 static inline float halt(float d, float v) {
-  return d < .12f ? (v > .05f ? -5.f : 0) : v * v / (2 * d) < 1.1f * gFoot && d > v * 1.1f + 1 ? 99.f : std::max(-8.f, follow(d + 1, 0, v, 2 * gFoot, .55f, 1));
+  return d < .12f ? (v > .05f ? -5.f : 0) : v * v / (2 * d) < 1.1f * gFoot && d > v * 1.1f + 1 ? 99.f : std::max({-8.f, follow(d + 1, 0, v, 2 * gFoot, .55f, 1), gTown.on ? enough(d, v) : -8.f});
 }  // to come to rest d ahead
 
 // Does somebody come to the path across a junction in less than `me` seconds who is not on the lane before it yet? more: metres from the start of that lane.
@@ -2027,7 +2036,7 @@ inline void Traffic::think(int i) {
   if (h.d < INF) {
     const bool person = h.who >= 2000;
     const float s0 = h.who >= 1000 ? fabsf(h.v) < .3f && !two ? a.age - a.lastBack < 15 ? swing(a) : 5.2f : person ? 1.5f : 1.f : a.s0 * .6f;
-    float f = (person ? follow : trail)(h.d, std::max(0.f, h.v), v, A, person ? .5f : head * .8f, s0);
+    float f = (person && !gTown.on ? follow : trail)(h.d, std::max(0.f, h.v), v, A, person ? .5f : head * .8f, s0);
     if (f < want) want = f;
     if (h.d < gap - .5f) {
       gap = h.d;
@@ -2095,6 +2104,7 @@ inline void Traffic::think(int i) {
   a.foe = gap < 14 ? foe : -1;
   if (const int o = bump(a); o >= 0) want = std::min(want, v > .1f ? -8.f : 0), a.foe = o, a.why = 'b', a.cd[0] = std::min(a.cd[0], 0.f);
   if (foot < 1 && gap > 1.5f) want = std::max(want, -8.5f * foot * foot);  // no more than the road gives
+  if (a.cede > 0) want = std::min(want, v > .1f ? -3.f : 0);
   a.want = want;
   gFoot = 1;
 }
@@ -2134,6 +2144,9 @@ inline void Traffic::move(int i, float dt) {
   else if (a.v > 1.5f)
     a.wait = std::max(0.f, a.wait - dt * 6);
   a.knot = a.v > 2 ? 0 : a.squeeze > 0 ? a.knot : a.v < .3f && a.wait > 1 && knotted(i) ? a.knot + dt : std::min(a.knot, 0.f);
+  a.cede = std::max(0.f, a.cede - dt);
+  if (gTown.on && a.knot > 4 && a.squeeze <= 0 && l->link && a.foe >= 0 && a.foe < 1000 && ag[a.foe].foe == i && ag[a.foe].ticket < a.ticket)  // two face to face: who came last goes back and lets the other one by
+    if (const float room = std::min(a.s + 1, space(a, i, -1) - .6f); room > 1) a.back_ = std::min(room, 7.f), a.lastBack = a.age, a.cede = a.back_ / 1.3f + 5, a.knot = -4;
   if (a.knot > 6 && a.squeeze <= 0) a.squeeze = 6, a.knot = -4;  // he takes his turn whatever the rules say, slowly, and only where there is room
   a.slow = a.v < 1.5f ? a.slow + dt : std::max(0.f, a.slow - dt * (a.v > 5 ? 9 : 2));
   if (a.back_ > 0) {  // a few steps straight back, to get out from behind something
