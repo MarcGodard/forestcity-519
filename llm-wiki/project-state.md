@@ -164,6 +164,10 @@ Monopoly, nightclub at Richmond and Queens by the old post office (one photo, ab
 so far, and never by that name.
 Mother's, pizza parlour of a chain, 650 Richmond Street at Pall Mall (library photo of 1972): stained
 glass lamps, silent movies on a screen, servers in old uniforms. Enough known to build, other name.
+Ace Arcade, 396 Clarence Street, middle of the eighties to about 2000, now a parking lot: mock
+Egyptian inside, over forty games, pool tables, a rough name. Wizard's, 184 Dundas Street, early
+eighties to 2006, of a chain (other name). Enough to build: small games of our own to really play,
+high scores shared online, one with a truck and the Talbot Street bridge.
 Old Chicago, 153 Carling Street: only the address known, so only talk. Idea for a task: a round of
 the old night spots on foot, a story at every door, a long line for a taxi at the end.
 
