@@ -211,9 +211,21 @@ inline void Traffic::survey() {
           geo[i].left = true;
           for (int k : l.next) geo[i].left &= geo[k].shut || gMap.lane[k].turn == -1 || (gMap.lane[k].turn == 0 && geo[gMap.lane[k].next[0]].left);
         }
-  if (gTown.on)  // two lanes side by side to turn left from need the crossing for themselves, with an arrow. There is none, so where two divided roads cross the outer one stays empty
+  if (gTown.on)  // two lanes side by side to turn left from need the crossing for themselves, and get an arrow
     for (int i = 0; i < n; i++)
       if (const Lane &l = gMap.lane[i]; !l.link && !l.bay && l.left >= 0 && !gMap.lane[l.left].bay && geo[i].left && geo[l.left].left) geo[i].spare = !l.next.empty() && (inBox(l) || inBox(gMap.lane[gMap.lane[l.next[0]].next[0]]));
+  if (gTown.on)
+    for (int i = 0; i < n; i++)
+      if (const Lane &l = gMap.lane[i]; geo[i].spare && !inBox(l))
+        for (auto &j : gMap.node)
+          if (const Junction &o = gMap.node[l.n1]; j.signal && !j.calm && j.off == o.off && len(j.p - o.p) < 45) j.arrow[l.phase & 1] = 9;  // all of a crossing has one clock
+  for (int i = 0; i < n; i++)
+    if (Lane &l = gMap.lane[i]; !l.link && l.n1 >= 0 && !l.next.empty() && gMap.node[l.n1].arrow[l.phase & 1] > 0 && !inBox(l) && geo[i].left && inBox(gMap.lane[gMap.lane[l.next[0]].next[0]])) {
+      l.arrow = true;
+      for (int k : l.next) gMap.lane[k].arrow = true;
+    }
+  for (int i = 0; i < n; i++)
+    if (const Lane &l = gMap.lane[i]; geo[i].spare && l.n1 >= 0) geo[i].spare = gMap.node[l.n1].arrow[0] + gMap.node[l.n1].arrow[1] <= 0;
   if (gTown.on)
     for (int i = 0; i < n; i++)
       if (const Lane &l = gMap.lane[i]; !l.link && l.len < TIGHT && l.n0 >= 0 && l.n1 >= 0 && gMap.node[l.n0].rx > 1.5f && gMap.node[l.n1].rx > 1.5f && !inBox(l)) {  // with lights on both, room beyond is enough
@@ -1672,7 +1684,7 @@ static inline float halt(float d, float v) {
 inline bool Traffic::nearing(const Agent &a, int lane, int path, float more, float me, float mine, float his, bool merge) const {
   for (int k : geo[lane].up) {
     const int e = geo[k].from;
-    if (geo[k].shut || e < 0 || (gMap.node[gMap.lane[k].n0].signal && gMap.light(gMap.lane[k].n0, gMap.lane[k].phase, clock_) == SG_RED && !inBox(gMap.lane[e]))) continue;
+    if (geo[k].shut || e < 0 || (gMap.node[gMap.lane[k].n0].signal && gMap.lamp(gMap.lane[k], clock_) == SG_RED && !inBox(gMap.lane[e]))) continue;
     float to = more;
     bool stands = false;
     for (int p : {k, e}) {
@@ -1712,10 +1724,10 @@ inline float Traffic::junction(Agent &a, float &hold) {
   float best = 99;
   const bool out = a.panic > 0 || a.lights & VL_SIREN || a.clear > 0;
   const Junction &j = gMap.node[q.n0];
-  Signal sg = gMap.light(q.n0, q.phase, clock_);
+  Signal sg = gMap.lamp(q, clock_);
   if (gTown.on && before && sg == SG_GREEN && v < .3f && !out) {  // it takes the first one a moment to see that it is green, and now and then somebody dreams
     const uint32_t h = a.gen * 2654435761u >> 16;
-    if (gMap.light(q.n0, q.phase, clock_ - (h % 40 ? .7f + (h >> 6) % 100 * .013f : 3.5f)) == SG_RED) sg = SG_RED;
+    if (gMap.lamp(q, clock_ - (h % 40 ? .7f + (h >> 6) % 100 * .013f : 3.5f)) == SG_RED) sg = SG_RED;
   }
   const float hard = v * v / (2 * std::max(line, .1f)), firm = gTown.on ? 4.5f : 6;  // whom he sees too late to stop for like that he meets farther in, or lets him brake
   auto stop = [&](bool light, char why = 'l', int whom = -1) {
@@ -1759,7 +1771,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
     const int ex = q.next[0];
     if (through && !out && a.squeeze <= 0) {  // nobody stops between two junctions that belong together, nor goes in while somebody stands there or the light behind it is red
       const Lane &far = gMap.lane[a.plan[3]];
-      bool full = gMap.light(far.n0, far.phase, clock_) != SG_GREEN;
+      bool full = gMap.lamp(far, clock_) != SG_GREEN && gMap.lane[ex].len < body + 3;  // where he fits in one may wait for the green there
       int who = -1;
       for (int i = lo[ex]; i < hi[ex]; i++)
         if (ag[ord[i]].v < 2) full = true, who = ord[i];
@@ -1771,7 +1783,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
         return best;
       }
     }
-    if (gTown.on && geo[now_].left && inBox(gMap.lane[ex]) && !out && a.squeeze <= 0 && hard < firm)  // one at a time waits in the middle to turn left: the second would stand across the way of those who turn left from the other side
+    if (gTown.on && geo[now_].left && inBox(gMap.lane[ex]) && !q.arrow && !out && a.squeeze <= 0 && hard < firm)  // one at a time waits in the middle to turn left: the second would stand across the way of those who turn left from the other side
       for (int k : {lk, ex})
         if (lo[k] < hi[k]) {
           stop(false, 'x', ord[lo[k]]);
@@ -1882,7 +1894,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
       wait_ = (geo[from].halt && gTown.on ? x.stood > 20 : x.wait > (geo[lk_].pr < 40 ? 5 : 30)) && x.v < .5f && x.plan[1] == c.o && gMap.lane[from].len - x.s < 5;
       if (wait_) whom = ord[hi[from] - 1];
     }  // lets somebody in who has waited long enough, longer beside a roundabout
-    if (!wait_ && !(j_.signal && gMap.light(o.n0, o.phase, clock_) == SG_RED && !inBox(gMap.lane[from]))) {
+    if (!wait_ && !(j_.signal && gMap.lamp(o, clock_) == SG_RED && !inBox(gMap.lane[from]))) {
       bool lets_ = false;  // somebody stands there: nobody comes past him
       const float mine = geo[lk_].pr + std::min(a.wait, 7.f) * .5f + (geo[now_].tight ? 20 : 0), me = std::max(eta(past, v, 2), past / geo[lk_].vmin), len_ = gMap.lane[from].len;
       for (int i = hi[from] - 1; i >= lo[from]; i--) {
@@ -2155,7 +2167,7 @@ inline void Traffic::think(int i) {
     float d = end - nose - a.off - (a.plan[k] >= 0 ? geo[a.plan[k]].early : 0);
     for (int e = 1; e <= k; e++) d += a.plan[e] >= 0 ? gMap.lane[a.plan[e]].len : 0;
     if (lk >= 0 && a.panic <= 0 && gMap.lane[lk].link && !inBox(gMap.lane[a.plan[k]]) && d < v * v * .25f + v * 1.5f + 9 &&
-        gMap.light(gMap.lane[lk].n0, gMap.lane[lk].phase, clock_) != SG_GREEN && (!gTown.on || stops_(gMap.light(gMap.lane[lk].n0, gMap.lane[lk].phase, clock_), d)))
+        gMap.lamp(gMap.lane[lk], clock_) != SG_GREEN && (!gTown.on || stops_(gMap.lamp(gMap.lane[lk], clock_), d)))
       want = std::min(want, halt(d, v));
   }  // the lights after the next one, when they are close behind it
   a.whom = lets, a.why = lets >= 0 ? 'a' : 0;
@@ -3009,8 +3021,8 @@ static const std::vector<VehS> &farTraffic(const Snap &s, const View &v) {
 // ---- signals -----------------------------------------------------------------
 // Lamps in the housings of Kit::signalHeads, as instances of a few small meshes. They depend on the time alone, so a replay shows them as they were.
 struct SignalArt {
-  enum { LAMP = 0, HAND = 3, MAN = 4 };
-  GpuMesh m[5];
+  enum { LAMP = 0, HAND = 3, MAN = 4, LEFT = 5, BOX = 6 };
+  GpuMesh m[7];
   std::vector<std::vector<Kit::SignalHead>> head;
   void init() {
     static const unsigned lit[] = {0x2ee68a, 0xffb81c, 0xff2a14};
@@ -3054,6 +3066,25 @@ struct SignalArt {
       bar(b, -.034f, .026f, -.040f, -.010f, .0065f);
       m[MAN].upload(o);
     }
+    {
+      Mesh o;
+      MB b(&o);
+      b.st = S(0x2ee68a, M_GLOW, .5f, .62f);
+      bar(b, .085f, 0, -.05f, 0, .016f);
+      bar(b, -.085f, .004f, -.02f, .066f, .016f);
+      bar(b, -.085f, -.004f, -.02f, -.066f, .016f);
+      m[LEFT].upload(o);
+    }
+    {  // the head for those who turn left, on the end of the arm
+      Mesh o;
+      MB b(&o);
+      Kit::housing(b, {0, 0, 0}, 0, false);
+      b.st = S(0xd8a010, M_PLAIN, .5f);
+      b.box({-.07f, 0, 0}, {.012f, .6f, .3f});
+      b.st = S(0xa8b0b4, M_METAL, .5f, 0, .4f);
+      b.cyl({-.15f, 0, .1f}, {-.15f, 0, .95f}, .035f, .035f, 6);
+      m[BOX].upload(o);
+    }
     head.resize(gMap.node.size());
     for (size_t i = 0; i < head.size(); i++)
       if (gMap.node[i].signal) Kit::signalHeads((int)i, head[i]);
@@ -3094,13 +3125,14 @@ inline void Traffic::drawSignals(MB &b, vec3 eye) {
       if (dot(d, h.n) > 0 || W.signalDown(h.post)) continue;
       const Signal s = gMap.light((int)id, h.phase, gTime);
       const mat4 X = mAt(h.p, atan2f(h.n.z, h.n.x));
+      if (h.phase > 1) R.inst(&signalArt.m[SignalArt::BOX], X);
       if (h.walk) {
         if (D > 130) continue;
         const bool go = s == SG_GREEN && gMap.light((int)id, h.phase, gTime + 6) == SG_GREEN, wait = s == SG_RED;
         if (go || wait || fmodf(gTime, 1.f) < .55f) R.inst(&signalArt.m[go ? SignalArt::MAN : SignalArt::HAND], X);
         continue;
       }
-      R.inst(&signalArt.m[s], X * mTrans({0, (s - 1) * .3f, 0}));
+      R.inst(&signalArt.m[h.phase > 1 && s == SG_GREEN ? (int)SignalArt::LEFT : s], X * mTrans({0, (s - 1) * .3f, 0}));
       if (dark > .3f && D < 60 && lights < 14 && h.p.y - (gTown.on ? gTown.lift(h.p) : 0) > 4) {
         lights++;
         R.light(h.p + h.n * .7f + vec3{0, (s - 1) * .3f, 0}, glow[s] * (dark * .8f), 9);

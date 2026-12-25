@@ -1817,7 +1817,7 @@ struct Take {
             float at;
             const int on = gMap.nearest(v.p, &at, f, false, 6);
             const Lane *q = on >= 0 ? &gMap.lane[on] : nullptr;
-            const bool red = q && q->n1 >= 0 && gMap.node[q->n1].signal && gMap.light(q->n1, q->phase, gTime) != SG_GREEN && q->len - at < 45;
+            const bool red = q && q->n1 >= 0 && gMap.node[q->n1].signal && gMap.lamp(*q, gTime) != SG_GREEN && q->len - at < 45;
             if (len(v.v) > .8f || moved > gTime || red) moved = gTime;
             if (gTime - moved > 16) past = moved = gTime;
             const float by = gTime - past;
@@ -2234,7 +2234,7 @@ struct Take {
             for (size_t k = 0; k < gMap.node.size(); k++)
               if (const Junction &j = gMap.node[k]; len(flat(j.p - hero.p)) < 130) {
                 fprintf(stderr, "node %zu at %.0f %.0f rx %.1f signal %d in", k, j.p.x, j.p.z, j.rx, (int)j.signal);
-                for (int l : j.in) fprintf(stderr, " %d/%d:%s", l, gMap.lane[l].phase, j.signal ? gMap.light((int)k, gMap.lane[l].phase, traffic.clock_) == SG_RED ? "red" : gMap.light((int)k, gMap.lane[l].phase, traffic.clock_) == SG_GREEN ? "green" : "amber" : "-");
+                for (int l : j.in) fprintf(stderr, " %d/%d:%s", l, gMap.lane[l].phase, j.signal ? gMap.lamp(gMap.lane[l], traffic.clock_) == SG_RED ? "red" : gMap.lamp(gMap.lane[l], traffic.clock_) == SG_GREEN ? "green" : "amber" : "-");
                 fprintf(stderr, "\n");
               }
             for (auto &a : traffic.ag)
@@ -2308,12 +2308,14 @@ struct Take {
           if (f == 539 && k + 1 == (int)c.n[0]) fprintf(stderr, "squeeze: %d passes, touched in %d, let him by in %d\n", passes, touched, held);
         } else if (c.what == "flow") {
           static double sum, cars_, still, hurt, km;
+          static std::map<int, std::pair<float, int>> queue_;
+          static float leaves[10][2];
           static int red, sign, over;  // noses that came over the line at a light, at a stop sign: all, and those who had no business there
           static bool was[Traffic::AG];
           static uint32_t late[Traffic::AG], hit_[Traffic::AG];  // whom of them it has counted
           static int stood, hits;
           static std::map<std::pair<uint32_t, uint32_t>, float> in, sight;  // pairs of cars that have been inside each other, and how deep; where he could see it
-          if (i == (int)(c.a * 60)) in.clear(), sight.clear(), sum = cars_ = still = hurt = km = 0, red = sign = over = stood = hits = 0, memset(was, 0, sizeof was), memset(late, 0, sizeof late), memset(hit_, 0, sizeof hit_);
+          if (i == (int)(c.a * 60)) queue_.clear(), memset(leaves, 0, sizeof leaves), in.clear(), sight.clear(), sum = cars_ = still = hurt = km = 0, red = sign = over = stood = hits = 0, memset(was, 0, sizeof was), memset(late, 0, sizeof late), memset(hit_, 0, sizeof hit_);
           for (int k = 0; k < Traffic::AG; k++) {
             const auto &a = traffic.ag[k];
             if (!a.on || len(flat(a.p - hero.p)) > 250) continue;
@@ -2392,7 +2394,15 @@ struct Take {
               const Lane &q = gMap.lane[a.plan[1]];
               const Junction &j = gMap.node[q.n0];
               over++;
-              if (j.signal && gMap.light(q.n0, q.phase, traffic.clock_) == SG_RED) red++;
+              if (j.signal && !inBox(*l)) {  // how a queue gets going: which car over the line when after the light has turned green
+                float ago = 0;
+                while (ago < 60 && gMap.lamp(*l, traffic.clock_ - ago) == SG_GREEN) ago += .1f;
+                auto &z = queue_[a.plan[0]];
+                if (t - z.first > ago + .2f) z.second = 0;
+                z.first = t;
+                if (ago > 0 && ago < 60 && z.second < 10 && (z.second || ago < 6)) leaves[z.second][0] += ago, leaves[z.second++][1]++;
+              }
+              if (j.signal && gMap.lamp(q, traffic.clock_) == SG_RED) red++;
               if (!j.signal && traffic.geo[a.plan[0]].halt && a.halted != a.plan[0]) {
                 sign++;
                 fprintf(stderr, "flow: t %.0f %s past the stop sign at %.0f %.0f, lane %d, %.1f m/s, halted %d, clear %.1f, squeeze %.0f\n", t, VEH[a.kind].name, a.p.x, a.p.z, a.plan[0], a.v, a.halted, a.clear, a.squeeze);
@@ -2445,6 +2455,9 @@ struct Take {
               if (first) h.why[a.why ? a.why : a.foe >= 0 ? a.foe < 1000 ? 'q' : a.foe < 2000 ? 'v' : 'p' : '-']++;
             }
             if (t + .51f > c.b) {
+              std::string g;
+              for (auto &q : leaves) g += fmt(" %.1f (%.0f)", q[0] / std::max(1.f, q[1]), q[1]);
+              fprintf(stderr, "flow: over the line s after the green, by place in the queue:%s\n", g.c_str());
               std::vector<std::pair<float, int>> l;
               for (auto &q : held) l.push_back({-q.second.sum, q.first});
               std::sort(l.begin(), l.end());
@@ -2504,14 +2517,14 @@ struct Take {
             const int nx = l.link ? -1 : a.plan[1];
             const bool before = !l.link && l.len - a.s - traffic.noseOf(a) > .15f;
             if (w.before && !before && nx >= 0 && a.panic <= 0 && !(a.lights & VL_SIREN))
-              if (const Lane &q = gMap.lane[nx]; gMap.light(q.n0, q.phase, traffic.clock_) == SG_RED) {
+              if (const Lane &q = gMap.lane[nx]; gMap.lamp(q, traffic.clock_) == SG_RED) {
                 float ago = 0;  // how long it has been red
-                while (ago < 60 && gMap.light(q.n0, q.phase, traffic.clock_ - ago) == SG_RED) ago += .1f;
+                while (ago < 60 && gMap.lamp(q, traffic.clock_ - ago) == SG_RED) ago += .1f;
                 fprintf(stderr, "turns: %s over the line at %.0f %.0f, red for %.1f s, %.1f m/s, wants %.1f, turn %d, node %d, lane %d%s of %.0f m%s\n", VEH[a.kind].name, a.p.x, a.p.z, ago, a.v, a.want, q.turn, q.n0, a.plan[0], l.bay ? " in the middle" : "", l.len, a.clear > 0 || a.way > 0 ? ", making way for a siren" : inBox(l) ? ", inside the crossing" : "");
               }
             w.before = before;
             if (nx >= 0 && gMap.node[gMap.lane[nx].n0].calm) {
-              const Signal g = gMap.light(gMap.lane[nx].n0, gMap.lane[nx].phase, traffic.clock_);
+              const Signal g = gMap.lamp(gMap.lane[nx], traffic.clock_);
               if (g == SG_RED && w.still > 1 && l.len - a.s < 40 && !w.held) held++, w.held = true, w.foot = -1;
               if (w.held && g == SG_GREEN && w.foot < 0) w.foot = 0;
               if (w.held && w.foot >= 0 && (w.foot += 1 / 60.f) > 15 && w.still > 10) slow++, w.held = false;
