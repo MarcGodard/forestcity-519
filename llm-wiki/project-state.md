@@ -349,7 +349,7 @@ every trip with the schedule. Outside the dates of the schedule a day runs like 
 Decided by the owner on 2026-12-25:
 - 0.3 waits for nothing else: buses, trucks, weather, look, speed (sunset too), traffic, speedway with the wide map, friends (numbers, texts, map of contacts), skateboard away.
   He plays a test copy first. Old saves need not load and 0.2 need not work beside it: nobody plays yet.
-- Realism may cost frame rate: 72 a second for 95 % of pictures on a GTX 1080 at 1080p is the floor. Not before 90 is lost for something one sees.
+- Realism may cost some frame rate. How far was set by the agent and told to him, he did not object: 72 a second for 95 % of pictures on a GTX 1080 at 1080p.
 - For the version after 0.3, each on a branch of its own: `stories` with `tale-shift`, `tale-water`, `tale-oak`, `tale-oval`; `trades` (trailers, plough, tow, garbage, then repossession);
   `sports`; `explore` (gear page, load of 4 or 10 with a backpack, weapons count, 40 cards, trains, fair); `locals` (shops; each task off until its business agreed; observatory);
   `custom` (paint, stripes, flames, wheels at a shop); `real-downtown`, `real-houses`, `real-street`, `motors`, `real-sound`, `real-sky` (stars, moon and planets as over London at that minute).
