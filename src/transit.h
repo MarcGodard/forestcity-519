@@ -239,6 +239,12 @@ struct Transit {
     return s;
   }
   int end(int t) const { return when(t, (int)way[trip[t].way].stop.size() - 1, false); }
+  double first_(double now) {  // when the next trip of all begins
+    for (int date = (int)floor(now / DAY) - 1, k = 0; k < 9; date++, k++)
+      for (int t = 0; t < (int)trip.size(); t++)
+        if (const double at = date * (double)DAY + trip[t].t0; at > now && runs(t, date)) return at;
+    return now;
+  }
   // Metres along its way by the timetable, s seconds after midnight.
   float metres(int t, double s) const {
     const Way &w = way[trip[t].way];

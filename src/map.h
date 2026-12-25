@@ -546,7 +546,7 @@ struct Lane {
   std::vector<float> d;
   float len = 0, spd = 12;
   int road = -1, idx = 0, n0 = -1, n1 = -1, phase = 0, left = -1, right = -1, turn = 0;
-  bool link = false, bay = false;
+  bool link = false, bay = false, arrow = false;  // arrow: goes left on an arrow of its own only, see Traffic::arrows()
   bool against = false;  // runs against the points of its road
   std::vector<int> next;
   std::vector<int> bus;  // paths only the buses of a line take: nobody else knows of them, see busLinks()
@@ -555,7 +555,8 @@ struct Junction {
   vec3 p;
   float rx = 8, rz = 6, off = 0;
   bool signal = false, calm = false;  // calm: one that only people on foot call, see Town::Node
-  float green[2] = {22, 14}, yellow = 3, clear = 1;  // seconds. In a town by the size of the crossing, see buildTown()
+  float green[2] = {22, 14}, arrow[2] = {0, 0}, yellow = 3, clear = 1;  // seconds. arrow: to turn left, before the green of that phase, 0 without. In a town by the size of the crossing, see buildTown()
+  vec3 heads[2] = {};  // which way those go who have the arrow
   std::vector<int> in, out;
 };
 enum Signal { SG_GREEN, SG_YELLOW, SG_RED };
@@ -641,17 +642,26 @@ struct RoadMap {
 
   // ---- signals: in New York a 44 s cycle, avenues first, set off along each avenue the way it runs, so a platoon can ride the greens ----
   static constexpr float CYCLE = 44;
-  Signal light(int nd, int phase, float t) const {
+  Signal light(int nd, int phase, float t) const {  // phase 2, 3: the arrow to turn left for those of 0, 1
     const Junction &j = node[nd];
     if (!j.signal) return SG_GREEN;
-    const float wait = j.yellow + j.clear, a = j.green[0] + (j.calm ? CYCLE : 0), all = a + j.green[1] + 2 * wait;  // longer green for the road
-    float q = fmodf(t + j.off, all);
+    const float wait = j.yellow + j.clear, a = j.green[0] + (j.calm ? CYCLE : 0);  // longer green for the road
+    const float len_[4] = {j.arrow[0], a, j.arrow[1], j.green[1]};  // in this order, and none of the arrows where there are none
+    float all = 0, from = 0;
+    const int me = phase < 2 ? phase * 2 + 1 : (phase - 2) * 2;
+    for (int i = 0; i < 4; i++) {
+      if (i == me) from = all;
+      if (len_[i] > 0) all += len_[i] + wait;
+    }
+    if (len_[me] <= 0) return SG_RED;
+    float q = (float)fmod(t + gSignals + j.off, (double)all);
     if (q < 0) q += all;
-    if (phase == 1) q -= a + wait;
+    q -= from;
     if (q < 0) return SG_RED;
-    const float g = phase ? j.green[1] : a;
+    const float g = len_[me];
     return q < g ? SG_GREEN : q < g + j.yellow ? SG_YELLOW : SG_RED;
   }
+  Signal lamp(const Lane &l, float t) const { return light(l.link ? l.n0 : l.n1, l.phase + (l.arrow ? 2 : 0), t); }  // what somebody on this lane sees
   // A light between two junctions, for people on foot alone: they cross right at the node, and one of the two roads that meet there has it all to itself. Else -1.
   int crossed(int nd) const { return node[nd].signal && node[nd].rx < 1 && !node[nd].in.empty() ? lane[node[nd].in[0]].road : -1; }
   // May people cross in front of traffic of this phase, and will they make it? (the other phase has the green)
@@ -1495,6 +1505,8 @@ struct RoadMap {
   }
 };
 static RoadMap gMap;
+// Two divided roads cross at four nodes a few metres apart, each with its lights. Whoever is between them has passed the light already and clears the crossing.
+static bool inBox(const Lane &l) { return !l.link && l.len < 26 && l.n0 >= 0 && l.n1 >= 0 && gMap.node[l.n0].signal && gMap.node[l.n1].signal; }
 // Bus stops of a city pack, each at the kerb of the road it belongs to. n: towards that road, d: the way the bus stands.
 struct TownStop {
   vec3 p, n, d;

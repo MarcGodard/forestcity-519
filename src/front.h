@@ -873,7 +873,7 @@ struct Front {
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     std::string s;
     switch (net.phase) {
-      case Net::OFF: s = net.token.empty() ? "You need an account. It is free, and shows how far you have come. While you play, others see your name and where you are, but not within a few blocks of home." : "You are signed in on this computer."; break;
+      case Net::OFF: s = net.token.empty() ? "You need an account. It is free, and shows how far you have come. While you play, others see your name, and you when you are near them, but not within a few blocks of home. Contacts in the phone of the game always see you on the map, unless you hide from them." : "You are signed in on this computer."; break;
       case Net::CALLING: s = net.farewell.empty() ? "Calling the server ..." : "Signing out ..."; break;
       case Net::CHECKING: s = "One moment ..."; break;
       case Net::SIGNIN: s = "Sign in on the page that has opened in your browser. It must show this code:"; break;

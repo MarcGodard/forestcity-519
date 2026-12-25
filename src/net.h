@@ -104,9 +104,7 @@ struct Net {
     int car = -1;
     uint32_t gen = 0;
     Pose now;  // as shown at this tick
-    bool here = false, pal = false, hid = false;  // friends.h puts him on the map; or he is not to be on it
-    vec3 far{0, 0, 0};
-    bool dot = false;
+    bool here = false;
     std::string says;
     float sayT = 99;
   };
@@ -319,7 +317,7 @@ struct Net {
     for (auto &q : guest) q.second.sayT += dt;
     if (phase == CALLING && wire.state == Wire::UP && !greeted) greeted = true, greet();
     Wire::Msg m;
-    for (int k = 0; k < 400 && wire.next(m); k++) m.text ? hear(Js::read(m.s)) : m.s.empty() ? void() : m.s[0] == 2 ? near(m.s) : far(m.s);
+    for (int k = 0; k < 400 && wire.next(m); k++) m.text ? hear(Js::read(m.s)) : !m.s.empty() && m.s[0] == 2 ? near(m.s) : void();  // 3 was a dot for everybody on the map: only friends are on it, friends.h
     if (phase == CHECKING && !knows && clock - greetT > 5) {  // an older server passes over what it does not know, and waits 10 s for something it does
       note = "This server cannot sign you in from here yet, so do it once in the browser.";
       phase = CALLING;
@@ -509,7 +507,7 @@ struct Net {
       guest.erase(q);
     } else if (t == "gone") {  // still in this world, but where is his own affair
       const auto q = guest.find(m["id"].i(0, 65535));
-      if (q != guest.end()) drop(q->second), q->second.was.clear(), q->second.off = 1e9, q->second.here = q->second.dot = false;
+      if (q != guest.end()) drop(q->second), q->second.was.clear(), q->second.off = 1e9, q->second.here = false;
     } else if (t == "look") {
       const auto q = guest.find(m["id"].i(0, 65535));
       if (q != guest.end()) dress(q->second, m["look"]);
@@ -551,6 +549,11 @@ struct Net {
   double wallNow() const { return wall + (real() - skyT) / 3600; }
   double railNow() const { return rail + (real() - skyT) * Env::FAST / 60; }
   static void split(double t, int &day, float &hour) { day = (int)floor(t / 24), hour = std::min(23.9999f, (float)(t - 24. * day)); }
+  // Signals run on the clock of the trains, in real seconds. now: a new game, his streets are still empty. Else it is drawn there gently, so no green goes out under somebody.
+  void lamps(float dt, bool now = false) {
+    const double off = (now ? railNow() : railT) * 60 / Env::FAST - gTime - gSignals;
+    gSignals += now || fabs(off) > 600 ? off : std::clamp(off, -.25 * dt, .25 * dt);
+  }
   void home() { gEnv.live = false, gEnv.utc = 0; }  // whoever calls this puts the hour of his own game back
   void sky() {  // the hour and weather of this world, at once
     gEnv.live = true;
@@ -565,6 +568,7 @@ struct Net {
     const double off = railNow() - railT;
     railT = fabs(off) > .02 ? railNow() : railT + off * std::min(1.f, dt * 1.5f);
     split(railT, gEnv.railDay, gEnv.rail);
+    lamps(dt);
   }
   void sky(const Js &c) {
     const auto hour = [&](const char *k) { return std::max(0., std::min(23.999999, c[k].n)); };
@@ -709,16 +713,6 @@ struct Net {
       if (o.was.size() > 40) o.was.pop_front();
     }
   }
-  void far(const std::string &s) {
-    if (s[0] != 3) return;
-    for (auto &q : guest) q.second.dot = false;
-    Unpacker r(s.data() + 1, s.size() - 1);
-    while (!r.bad && r.p < r.e) {
-      const int id = r.u16();
-      const float x = r.f32(4e4f), z = r.f32(4e4f);
-      if (const auto g = guest.find(id); !r.bad && g != guest.end()) g->second.far = {x, gTown.on ? gTown.lift(x, z) : 0, z}, g->second.dot = true;
-    }
-  }
   // How he stands at this moment, between two pictures of his, or a little ahead of the last one.
   static bool at(const std::deque<Pose> &w, double t, Pose &o) {
     if (w.empty()) return false;
@@ -824,8 +818,6 @@ struct Net {
 
   void step(float dt) {
     if (!on()) return;
-    for (auto &q : guest)
-      if (const Guest &g = q.second; (g.here || g.dot) && !g.pal && !g.hid) gDash.blip(g.here ? g.now.p : g.far, 0x5fd0ff, BI_DOT, g.here, keep(g.name));
     watch(dt);
   }
 

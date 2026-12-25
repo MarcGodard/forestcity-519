@@ -39,6 +39,7 @@ struct Gigs {
   std::vector<Order> offer;
   float offerT = 0, nextT = 0, near_ = 0;  // near_: metres to the first stop
   static constexpr float THINK = 16;       // seconds to accept
+  bool asks = false;                       // E is for the order just now, and he is told so
   bool aboard = false, errand = false;     // aboard: a passenger, or the goods. errand: he stands at a door where E is for the job
   Missions::Slot ride, last, hpOf;         // the car the passenger sits in; what he drove last; whose health hp is
   float clock = 0, out = 0, bye = 0, waitT = 0;
@@ -438,7 +439,7 @@ struct Gigs {
     if (yes) accept();
   }
   static void quiet() {
-    if (gDash.tipNow) gDash.tipT = 0;  // E and T are for the phone just now, whatever the shop beside him says
+    if (gDash.tipNow && !gDash.owned()) gDash.tipT = 0;  // E and T are for the phone just now, whatever the shop beside him says
     shopping.restT = std::max(shopping.restT, .05f);
   }
   void rest() { nextT = r.r(5, 13) / rush(as).x * (rating < 4 ? 1.7f : 1.f); }
@@ -498,7 +499,7 @@ struct Gigs {
   void trip(float dt) {
     track(dt);
     if (bye > 0 && (bye -= dt) <= 0) missions.act[0].on = false;
-    errand = false;
+    errand = asks = false;
     if (job.empty()) return missions.quit("");
     if (!row.empty()) {
       quiet(), page(dt), yes = false;  // that E was for the phone, not for the door as well
@@ -715,6 +716,7 @@ struct Gigs {
       if (clock < -120) return gDash.say("TOO LATE", "Somebody else has picked it up", 0xff5a4a, 3), rate(3), finish();
       lead(o.from, "Fetch " + o.what + (job.size() > 1 ? " and one more order" : "") + ": " + o.from.name);
       if (!atDoor(onLand(o.from.p))) return;
+      asks = true;
       gDash.hint("E: pick up " + std::string(job.size() > 1 ? "both orders" : o.what), .2f);
       if (!yes) return;
       aboard = true, rodeT = 99;
@@ -757,6 +759,7 @@ struct Gigs {
     lead(o.to, "Bring " + o.who + " " + o.what + ": " + o.to.name);
     if (!atDoor(onLand(o.to.p))) return;
     errand = true;
+    asks = true;
     gDash.hint("E: ring the bell", .2f);
     if (!yes) return;
     errand = false, o.done = true;

@@ -32,7 +32,7 @@ struct Riding {
   float openT = 0, cardA = 0;
   int stop = -1;  // the stop he stands at
   float stood = 0;
-  bool near = false;
+  float lingers = 0;  // seconds the clock and the buses still wait for him after he has left the pole: a door may open a way off
   uint32_t duty = 0;  // the bus he drives for his job
   int pole = -1;      // and which of its poles
   bool paces = true;  // for tests: false as among others, where no clock slows down for him
@@ -46,6 +46,12 @@ struct Riding {
       if (q.on && q.gen == gen) return &q;
     return nullptr;
   }
+  static Vehicle *car(uint32_t gen) {  // also one no driver of Traffic has any more
+    for (auto &c : cars.v)
+      if (c.on && c.gen == gen) return &c;
+    return nullptr;
+  }
+  static bool afoot() { return (hero.mode == PM_FOOT || (hero.mode == PM_BOARD && len(hero.v) < 1)) && !hero.dead && !hero.busted; }
   static Vehicle *car(const Buses::Run &q) {
     const auto &a = traffic.ag[q.ag];
     return a.on && a.gen == q.gen && a.car >= 0 ? &cars.v[a.car] : nullptr;
@@ -69,7 +75,7 @@ struct Riding {
   }
   void enters(Buses::Run &q, const Vehicle &c) {
     on = true, gen = q.gen, door = -1, seat = -1, open = false, out = 0;
-    q.keep = true, q.held = 1.5f;
+    q.keep = true, q.held = 1.5f, q.need = 0;
     told = q.next;
     l = c.local(hero.p);
     l.y = .36f;
@@ -120,9 +126,11 @@ struct Riding {
   // Out of it at once, onto the pavement: when the bus is wrecked, before the game is put away.
   void drop() {
     if (!on) return;
-    const Buses::Run *q = bus();
-    const Vehicle *c = q ? car(*q) : nullptr;
-    vec3 p = c ? c->at({3, .3f, c->s().half.z + 1.4f}) : hero.p;
+    const Vehicle *c = car(gen);
+    vec3 p = c ? c->p : hero.p, d = c ? norm(flat(c->fwd()) + vec3{1e-4f, 0, 0}) : yawDir(hero.yaw);
+    float s = 0, off = VEH[VK_BUS].half.z + 1.4f;
+    if (const int l = gMap.nearest(p, &s, d, false, 14); l >= 0) p = gMap.at(l, s, &d), off = gMap.road[gMap.lane[l].road].hw - gMap.aside(l, s) + 1.3f;
+    p += norm(vec3{-d.z, 0, d.x}) * off;
     p = Player::freeNear(onLand(p + vec3{0, .5f, 0}), p.y + 1);
     toStreet(p, hero.yaw);
   }
@@ -140,21 +148,21 @@ struct Riding {
     if (on && hero.mode != PM_RIDE) end();
     if (hero.mode == PM_RIDE && !on) player.toFoot(hero.p, hero.yaw);
     if (on) ride(dt);
-    else if (!gigs.phone()) boards(true);
+    else if (!gigs.phone() && !(gigs.asks && missions.cur == Missions::GIG) && afoot()) boards();
   }
   void ask(float dt) {
     if (!transit.on) return;
     wait(dt);
     if (missions.cur == Missions::BUS && missions.bus.trip >= 0 && hero.veh >= 0) duty = cars.v[hero.veh].gen;
     else if (duty && missions.cur != Missions::BUS) Buses::empty(duty), duty = 0;
-    gEnv.calm = !gEnv.live && (on || stop >= 0 || buses.follow || slow || (missions.cur == Missions::BUS && missions.bus.trip >= 0));
+    gEnv.calm = !gEnv.live && (on || buses.waiting >= 0 || buses.follow || slow || (missions.cur == Missions::BUS && missions.bus.trip >= 0));
     const Buses::Run *q = on ? bus() : nullptr;
     gEnv.pace = q && paces ? clampf(1 - (q->late - 20) / 200, .35f, 1) : 1;
   }
   void ride(float dt) {
     Buses::Run *q = bus();
-    Vehicle *c = q ? car(*q) : nullptr;
-    if (!c || c->wrecked || c->fireT > 0 || c->up().y < .5f) {  // a knock is no end: the same bus drives on
+    Vehicle *c = car(gen);
+    if (!q || !c || c->wrecked || c->fireT > 0 || c->up().y < .5f) {  // a knock is no end: the same bus drives on
       const bool hard = c && (c->wrecked || c->fireT > 0 || c->up().y < .5f);
       drop();
       if (hard) hero.hurt(.25f);
@@ -306,7 +314,7 @@ struct Riding {
     if (go != 0 && fmodf(openT, .16f) < DT) at = (size_t)std::max(0, std::min((int)n - 1, (int)at - (go > 0 ? 1 : -1))), openT = fmodf(openT, .16f);
     if (!gKeys.act) return;
     gKeys.act = false, open = false;
-    if (at == o.size()) return gigs.open(false);
+    if (at == o.size()) return gigs.open(missions.cur == Missions::GIG);
     const Buses::Halt h = *o[at];
     const TownStop *p = poleOf(wayOf(h), h.k);
     places.dip([this, h, p] { rideTo(h.stop, h.arr, p); });
@@ -329,7 +337,7 @@ struct Riding {
   void wait(float dt) {
     int s = -1;
     float best = 8;
-    if (!on && (hero.mode == PM_FOOT || (hero.mode == PM_BOARD && len(hero.v) < 1)) && !hero.dead && !hero.busted) {
+    if (!on && afoot()) {
       static int k = 0, last = -1;
       if (k++ % 20 == 0) {
         last = -1;
@@ -342,8 +350,9 @@ struct Riding {
     stood = s >= 0 && len(flat(hero.v)) < 1.8f ? stood + dt : s < 0 ? 0 : stood;
     if (s < 0 || stood < .4f) s = -1;
     if (s != stop) stop = s, comeT = 0, open = open && on;
-    buses.waiting = stop < 0 ? -1 : pole;
-    near = false;
+    if (on) lingers = 0;
+    if (stop >= 0) buses.waiting = pole, lingers = 20;
+    else if ((lingers -= dt) <= 0) buses.waiting = -1;
     if (stop < 0) return;
     if ((comeT -= dt) <= 0) {
       comeT = 1;
@@ -351,6 +360,7 @@ struct Riding {
       come = transit.next(stop, now - 1200, 60);
       come.erase(std::remove_if(come.begin(), come.end(), [&](Transit::Come &c) {
         if (transit.way[transit.trip[c.trip].way].stop[c.k].pole != pole) return true;  // stops at another pole of this stop
+        if (buses.gone.count({c.trip, c.date})) return true;
         for (auto &q : buses.run) {  // one that is about: it may be late, or have been here and gone
           if (!q.on) continue;
           for (size_t i = 0; i < q.stop.size(); i++)
@@ -365,8 +375,7 @@ struct Riding {
       std::stable_sort(come.begin(), come.end(), [](const Transit::Come &a, const Transit::Come &b) { return a.t < b.t; });
       if (come.size() > 5) come.resize(5);
     }
-    if (Keys::spoken(Keys::STOP) || missions.talking()) return void(open = near = false);
-    if (boards(false)) return;
+    if (Keys::spoken(Keys::STOP) || missions.talking()) return void(open = false);
     if (open) {
       openT += dt;
       Keys::claim(Keys::STOP);
@@ -375,9 +384,11 @@ struct Riding {
       if (gKeys.retry.hit) gKeys.retry = false, at = (at + 1) % come.size(), openT = 0, snd.play(SX_CLICK, .4f, 0, 1.6f);
       if (gKeys.act.hit) {
         gKeys.act = false, open = false;
-        const double till = come[at].t - 40;
+        const auto &c = come[at];
+        const double till = c.date * (double)Transit::DAY + transit.when(c.trip, c.k) - 40;  // by the timetable: all of them are set anew by that
         if (gEnv.live) return gDash.hint("Among others the clock is everybody's: this one takes real minutes", 3.5f);
-        if (till > Transit::now()) places.dip([till] {
+        if (till <= Transit::now()) return gDash.hint("That one is on its way already", 3);
+        places.dip([till] {
           gEnv.pass((float)((till - Transit::now()) / 60));
           traffic.last = {1e6f, 0, 0};  // the street as it is at that hour
         });
@@ -387,22 +398,21 @@ struct Riding {
       if (gKeys.act.hit) gKeys.act = false, open = true, at = 0, openT = 0, snd.play(SX_CLICK, .5f, 0, 1.4f);
     }
   }
-  // A bus stands there with its door open. faces: he stands before it and looks in, then it goes before a shop behind him.
-  bool boards(bool faces) {
+  // He stands at the open door of a bus: then E is for that, wherever the pole is. Between it and a shop, or anything else that wants E, it goes by which way he looks.
+  void boards() {
     for (auto &q : buses.run) {
-      Vehicle *c = q.on && stop >= 0 ? car(q) : nullptr;
-      if (!c || !q.here || q.going || q.open < .6f || !q.to() || q.to()->last || hero.dead || hero.busted) continue;
-      const vec3 p = c->local(hero.p);
-      if (len(flat(p - doorAt(0))) > (faces ? 1.8f : 2.4f) || p.z < 1 || (faces && dot(yawDir(hero.yaw), c->right()) > -.5f)) continue;
-      near = true;
-      const auto &w = wayOf(*q.to());
+      if (!q.on || !q.here || q.going || q.open < .6f || !q.to() || q.to()->last) continue;
+      Vehicle *c = car(q);
+      const vec3 p = c ? c->local(hero.p) : vec3{};
+      if (!c || len(flat(p - doorAt(0))) > 2.4f || p.z < 1) continue;
+      if (Keys::spoken(Keys::BUS) && dot(yawDir(hero.yaw), c->right()) > -.5f) return;
+      buses.waiting = Buses::poleId(*q.to()), lingers = 20;
       q.held = std::max(q.held, q.dwell < 9 ? .1f : 0.f);
-      gDash.hint("E: get on the " + w.no + (Transit::now() < paid ? ", with your transfer" : ", $3.50"), .2f);
-      Keys::claim(faces ? Keys::PLACE : Keys::STOP);
+      gDash.own("E: get on the " + wayOf(*q.to()).no + (Transit::now() < paid ? ", with your transfer" : ", $3.50"));
+      Keys::claim(Keys::BUS);
       if (gKeys.act.hit) gKeys.act = false, board(q, *c);
-      return true;
+      return;
     }
-    return false;
   }
 
   // ---- others who get on and off ----

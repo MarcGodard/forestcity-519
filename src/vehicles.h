@@ -6339,7 +6339,11 @@ struct Dash {
   void talk(const std::string &who, const std::string &text, float dur = 0) {
     if (line.size() < 24) line.push_back({who, text, dur > 0 ? dur : 1.6f + text.size() * .055f});
   }  // subtitles, phone and pager
+  float ownT = -1;
+  bool owned() const { return ownT == gTime; }  // in this tick E is spoken for, and the words with it
+  void own(const std::string &t) { hint(t, .2f), ownT = gTime; }
   void hint(const std::string &t, float dur = 5) {
+    if (dur < .5f && owned()) return;
     tip = t;
     tipT = dur;
     tipNow = dur < .5f;
