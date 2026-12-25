@@ -38,7 +38,7 @@ The first build takes a few minutes. The `linux/` folder stands in for the Apple
 
 ## Cities
 
-The game starts in London. Every city is a file in `cities/`, made from OpenStreetMap, and keeps its own saved game. With more than one, pick it on the title screen under **CITY**, or name it: `./forest-city kingston-on`. The New York of 2002 with its twelve jobs is not on the menu for now, but `./forest-city new-york` still opens it.
+The game starts in London. Every city is a file in `cities/`, made from OpenStreetMap, and keeps its own saved games. With more than one, pick it on the title screen under **CITY**, or name it: `./forest-city kingston-on`. The New York of 2002 with its twelve jobs is not on the menu for now, but `./forest-city new-york` still opens it.
 
 <p align="center">
   <a href="hells-kitchen.jpg"><img src="hells-kitchen.jpg" width="40%" alt="New York: skating toward a block party in Hell’s Kitchen"></a>
@@ -136,7 +136,7 @@ Linux only so far. Plug it in, then Options, Steering wheel, **Set up step by st
 - **Force** and **Try the force**. The wheel pulls only after it was tried once: the game pulls gently and sees which way it goes. It feels the front tyres, kerbs, holes, rough ground and crashes, goes light when they slide or on ice, and lets go when you pause, leave the window or quit;
 - a button for each thing on the wheel.
 
-On foot use the keyboard. Settings are kept in `controllers.txt` beside the saved game. If the game says it may not read the wheel, your user needs access to `/dev/input`.
+On foot use the keyboard. Settings are kept in `controllers.txt` beside the saved games. If the game says it may not read the wheel, your user needs access to `/dev/input`.
 
 The bar under your health is your name in town. Crime pulls it down. Sitting in at a church (press **E** anywhere near one and you walk in), walking an old lady over the road, bringing a box from the grocer (**T** at the door) to the food bank and honest work pull it up. You dress the part, from punk to a suit and tie.
 
@@ -148,7 +148,9 @@ Banks are on the map too: **E** at the door opens your accounts. Savings grow by
 
 Clips (Linux, needs `ffmpeg`) go to `Forest City` in your videos folder, upright for phones unless you choose wide, with the sounds of the street but never the real radio. Under **Pause, Clips** they can be cut, sent to a phone on the same wifi with a code on the screen, or deleted.
 
-Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt` on macOS and `~/.local/share/gridlock-02/save.txt` on Linux.
+The game saves by itself. There are five places for games you play alone: **SAVED GAMES** on the title and under Pause goes on with one, names it, copies or deletes it. Online there is one game for each account, apart from those. It comes with you to every computer, and when you leave the world you are back in your game alone, where you stood. **MULTIPLAYER, START OVER** begins it anew.
+
+The files are in `~/.local/share/gridlock-02` on Linux, `~/Library/Application Support/GRIDLOCK 02` on macOS and `%LOCALAPPDATA%\Forest City` on Windows, a folder for each city: `game1.txt` to `game5.txt`, `online.*.txt`, `options.txt`. Games that were deleted, replaced or gave way to a newer one lie in `kept`. To get one back, close the game and copy it over a `game` file. `save.txt` is the game of version 0.1: it goes on as `game1.txt`.
 
 ## Licence
 

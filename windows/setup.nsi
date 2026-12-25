@@ -32,7 +32,7 @@ VIAddVersionKey LegalCopyright "MIT licence"
 !define MUI_UNICON icon.ico
 !define MUI_WELCOMEFINISHPAGE_BITMAP setup.bmp
 !define MUI_WELCOMEPAGE_TITLE "Forest City ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "This puts the game on your computer, for you alone. No administrator is needed.$\r$\n$\r$\nIf you have played before, your saved game stays. A folder of an older version that you unzipped yourself is no longer needed afterwards.$\r$\n$\r$\nThe game needs Windows 10 or 11 and a graphics card with OpenGL 4.1."
+!define MUI_WELCOMEPAGE_TEXT "This puts the game on your computer, for you alone. No administrator is needed.$\r$\n$\r$\nIf you have played before, your saved games stay. A folder of an older version that you unzipped yourself is no longer needed afterwards.$\r$\n$\r$\nThe game needs Windows 10 or 11 and a graphics card with OpenGL 4.1."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "Ready to play"
@@ -46,8 +46,8 @@ VIAddVersionKey LegalCopyright "MIT licence"
 !define MUI_FINISHPAGE_NOREBOOTSUPPORT
 !insertmacro MUI_PAGE_FINISH
 !define MUI_PAGE_HEADER_TEXT "Remove Forest City"
-!define MUI_PAGE_HEADER_SUBTEXT "Your saved game stays, unless you tick it."
-!define MUI_COMPONENTSPAGE_TEXT_TOP "The game is removed from this computer. Tick the second line only if your saved game should go, too."
+!define MUI_PAGE_HEADER_SUBTEXT "Your saved games stay, unless you tick it."
+!define MUI_COMPONENTSPAGE_TEXT_TOP "The game is removed from this computer. Tick the second line only if your saved games should go, too."
 !define MUI_COMPONENTSPAGE_TEXT_COMPLIST "What to remove:"
 !define MUI_COMPONENTSPAGE_SMALLDESC
 !insertmacro MUI_UNPAGE_COMPONENTS
@@ -178,5 +178,5 @@ Section /o "un.My saved games" SAVES
 SectionEnd
 !insertmacro MUI_UNFUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${GAME} "The game and everything in its folder."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SAVES} "Your progress, your options and your sign in. Leave this off if you may come back."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SAVES} "All your games, your options and your sign in. Leave this off if you may come back."
 !insertmacro MUI_UNFUNCTION_DESCRIPTION_END

@@ -153,8 +153,8 @@ struct PersonPage {
     return first ? "You can change all of this later: PAUSE, CHARACTER." : shopping.outfit ? "He wears what he bought last." : !own() ? "His karma has dressed him." : "";
   }
 
-  // In place of the street: always a clear morning, whatever goes on below.
-  void scene(vec3 town, GLuint fb, int pw, int ph, float scale) {
+  // In place of the street: always a clear morning, whatever goes on below. who: somebody else than he is now.
+  void scene(vec3 town, GLuint fb, int pw, int ph, float scale, bool else_ = false, const Look *who = nullptr) {
     const Env env = gEnv;
     const float clock = gTime;
     gEnv.hour = 10.5f, gEnv.sun = 0, gEnv.rain = gEnv.wet = gEnv.fog = gEnv.snow = 0, gEnv.season = Env::SUMMER, gEnv.real = false;
@@ -177,11 +177,11 @@ struct PersonPage {
     Finish pal[C_N];
     pal[C_SKIN] = S(0x5f7a70, M_PLAIN, .95f);
     stamp(b, wall, frame(f, {0, 1, 0}, cross(f, vec3{0, 1, 0}), p), pal);
-    const Look l = me().made() || shopping.outfit ? player.look : dressed(me(), 0, shopping.hair, karma.step_);  // without what only the winter put on him
-    drawPerson(b, walkSkel(p, a + yaw, 0, 0, 0, 0, false, l, 0), l, 0);
+    const Look l = else_ ? who ? *who : Look() : me().made() || shopping.outfit ? player.look : dressed(me(), 0, shopping.hair, karma.step_);  // without what only the winter put on him
+    if (!else_ || who) drawPerson(b, walkSkel(p, a + yaw, 0, 0, 0, 0, false, l, 0), l, 0);
     R.dyn.upload(m, true);
     View v;
-    const float s = player.look.scale, dist = lerp(5.2f, 1.75f, zoom), high = lerp(.93f, 1.55f * s, zoom);
+    const float s = l.scale, dist = lerp(5.2f, 1.75f, zoom), high = lerp(.93f, 1.55f * s, zoom);
     v.fov = .46f;
     const float side = dist * tanf(v.fov * .5f) * (float)pw / std::max(1, ph) * .46f;  // he stands in the free part of the picture
     v.at = p + vec3{0, high, 0} - rt * side;

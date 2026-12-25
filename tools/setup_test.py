@@ -13,10 +13,10 @@ def place(name):  # of Windows, as this system reads it
     v = sh("cmd", "/c", f"echo %{name}%").stdout.strip()
     return subprocess.run(["winepath", "-u", v], capture_output=True, text=True).stdout.strip() if RUN else v
 LOCAL, ROAM, HOME = (place(n) for n in ("LOCALAPPDATA", "APPDATA", "USERPROFILE"))
-AT = f"{LOCAL}/Programs/Forest City"; EXE = f"{AT}/ForestCity.exe"; SAVE = f"{LOCAL}/Forest City/london-on/save.txt"
+AT = f"{LOCAL}/Programs/Forest City"; EXE = f"{AT}/ForestCity.exe"; SAVES = [f"{LOCAL}/Forest City/london-on/{f}" for f in ("game1.txt", "game5.txt", "online.1a2b3c4d.txt", "save.txt", "kept/deleted-1-00.txt")]
 MENU = f"{ROAM}/Microsoft/Windows/Start Menu/Programs/Forest City.lnk"
 KEY = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Forest City"
-if os.path.exists(AT) or os.path.exists(os.path.dirname(os.path.dirname(SAVE))): sys.exit("Forest City is on this computer: not here")
+if os.path.exists(AT) or os.path.exists(f"{LOCAL}/Forest City"): sys.exit("Forest City is on this computer: not here")
 def desk():
     v = sh("reg", "query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders", "/v", "Desktop").stdout.split("REG_SZ")[-1].strip()
     return subprocess.run(["winepath", "-u", v], capture_output=True, text=True).stdout.strip() if RUN else v
@@ -55,7 +55,7 @@ def play(**env):
     until(lambda: os.path.exists(LOG) and open(LOG).read().endswith("end\n"), 90); q.wait(30); time.sleep(1)
     return open(LOG).read().split("\n")[:-2]
 
-os.makedirs(os.path.dirname(SAVE)); open(SAVE, "w").write("mine")
+os.makedirs(os.path.dirname(SAVES[-1])); [open(f, "w").write("mine") for f in SAVES]
 r = go(f"{M}/setup-big.exe", "/S"); ok("without room it says so and leaves nothing", r.returncode == 5 and not os.path.exists(AT) and listed() is None, r.returncode)
 r = go(f"{M}/setup1.exe", "/S")
 ok("silent install", r.returncode == 0 and holds("0.1") and os.path.exists(MENU) and not os.path.exists(ICON) and listed() == "0.1", (r.returncode, listed(), MENU))
@@ -79,6 +79,6 @@ ok("an uninstaller somebody has moved leaves that folder alone", gone and open(f
 go(f"{M}/setup1.exe", "/S", "/DESKTOP"); play(UPDATE_YES="1"); open(f"{AT}/something.txt", "w").write("x")
 go(f"{AT}/Uninstall.exe", "/S"); gone = until(lambda: not os.path.exists(AT) and listed() is None)
 ok("uninstall after an update: nothing left", gone and not os.path.exists(MENU) and not os.path.exists(ICON), os.listdir(AT) if os.path.exists(AT) else "")
-ok("the saved game is still there", open(SAVE).read() == "mine")
+ok("the saved games are still there", all(open(f).read() == "mine" for f in SAVES))
 shutil.rmtree(other); shutil.rmtree(f"{LOCAL}/Forest City")
 print("all as it should be" if not BAD else f"{BAD} WRONG"); server.shutdown(); sys.exit(BAD > 0)

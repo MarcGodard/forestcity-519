@@ -1894,7 +1894,7 @@ struct Env {
   float dec() const { return real ? 23.44f * sinf(TAU * (yearDay(day) - 81) / 365) : season == WINTER ? -20.f : season == SUMMER ? 23.f : season == SPRING ? 8.f : 15.f; }
   float slept = 0;  // minutes gone by at a stroke, until the phone has taken note
   void pass(float minutes) {
-    slept += minutes;
+    if (minutes > 1) slept += minutes;  // not the clock as it runs
     hour += minutes / 60;
     if (hour >= 24) hour -= 24, day++;
   }

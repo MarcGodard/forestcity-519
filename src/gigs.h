@@ -49,13 +49,34 @@ struct Gigs {
   void reset(float rate, int rides_, int drops_, long sum) {
     rating = rate, rides = rides_, drops = drops_, earned = sum;
     as = OFF, stop();
-    last = Missions::Slot(), nextT = 0, tipT = 0;
+    last = hpOf = ride = Missions::Slot(), nextT = tipT = clock = soft = 0, stars = 5, hp = 1;
   }
   void stop() {
     job.clear(), offer.clear(), find = Find(), row.clear();
     aboard = errand = chased = false;
     offerT = out = bye = waitT = knockT = 0;
     fareOut();
+  }
+
+  // The trip he is on, while he plays his game online: see Game::Stand. The cars get new places in the list.
+  struct Held {
+    int as;
+    std::vector<Order> job;
+    bool on, aboard, chased, down;
+    Missions::Slot ride, last, hpOf;
+    float clock, out, waitT, stars, soft, hp, whole, nextT;
+  };
+  Held hold() const { return {as, job, missions.cur == Missions::GIG && !job.empty(), aboard, chased, down, ride, last, hpOf, clock, out, waitT, stars, soft, hp, whole, nextT}; }
+  template <class F>
+  void resume(const Held &h, F &&moved) {
+    as = h.as, nextT = h.nextT, last = moved(h.last);
+    if (!h.on) return;
+    missions.sideBegin(Missions::GIG);
+    job = h.job;
+    aboard = h.aboard, chased = h.chased, down = h.down, ride = moved(h.ride), hpOf = moved(h.hpOf);
+    clock = h.clock, out = h.out, waitT = h.waitT, stars = h.stars, soft = h.soft, whole = h.whole;
+    was = flat(hero.v), wasP = hero.p, hp = h.hp;
+    if (aboard && as == DRIVER && ride.i >= 0) fareIn(ride.gen, castLook(C_FARE, job[0].seed), false);
   }
 
   // ---- who may ----

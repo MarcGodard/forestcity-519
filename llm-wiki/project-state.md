@@ -208,8 +208,10 @@ the old night spots on foot, a story at every door, a long line for a taxi at th
 Shop hours (2026-12-24): the real ones where known, and shown. Unknown: open 24 hours online
 until a shop tells us, by kind of shop when alone.
 
-Saves (2026-12-24): several games alone, side by side. Online one character an account, its own
-game apart from those alone, with a way to start over.
+Saves (2026-12-24): five places for games alone. Online one character an account, its own game
+apart from those alone, with a way to start over. Every save online has an id and names the ones
+it grew out of; the server takes nothing that did not grow out of what it has. What an account
+has started over from lies on the server for 30 days, for a rescue by hand.
 
 Money (2026-12-24): the owner wants it easy enough to earn for the game to be fun. Nothing is
 made to pay less for the sake of real prices; what pays too little is raised. The bank is in

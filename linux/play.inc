@@ -31,7 +31,8 @@
 //   inroad=k,n  part k of n: drives every lane and tells of anything solid but a prop on it, or a wall of a building over it
 //   plays  rolls round every playground on its concrete and up its slide, and tells what would stop a board
 //   churches  walks in at every door of every church and up to the altar
-//   resume  goes on with the game saved in $GRIDLOCK_SAVES
+//   resume  goes on with the game saved in $GRIDLOCK_SAVES    games  the page of the saved games    game=i  plays the one in place i; game=i,1 a new one there    dump=n  all that one game could inherit from another, into $GRIDLOCK_SAVES/dumpn.txt
+//   real  plays in real time from here on    token  takes the key of $GRIDLOCK_TOKEN; lobby then calls the server    cut  the line breaks; cut=1 until mended
 //   tour  tries every way through every house for sale
 //   drives  every car at every house of the city: how many, and how many of them touch a wall or each other
 //   cruise=v  takes the vehicle he sits in along the lanes at v m/s, straight on where it can (give a span)
@@ -180,7 +181,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken")
+      } else if (c.what != "log" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -190,6 +191,36 @@ struct Take {
       if (!c.span && (!c.keys.empty() || c.what == "btn" || c.what == "pull" || c.what == "pad")) c.b = c.a + .1f;
       cue.push_back(c);
     }
+  }
+  std::string wire0;
+  bool real = false;
+  // Everything one game could inherit from another: its save, and what no save holds.
+  void dump(int k) {
+    std::string o = Saves::text(saves.take());
+    const auto say = [&](const char *n, const std::string &v) { o += fmt("%s %s\n", n, v.c_str()); };
+    const auto slot = [](Missions::Slot q) { return q.i >= 0 && cars.v[q.i].on && cars.v[q.i].gen == q.gen ? fmt("%s at %.1f %.1f", cars.v[q.i].name(), cars.v[q.i].p.x, cars.v[q.i].p.z) : std::string("-"); };
+    say("_away", fmt("%d on %d ours %d slot %d live %d mode %d page %d", saves.away, saves.on, saves.ours, saves.slot, gEnv.live, (int)game.mode, (int)front.page));
+    say("_he", fmt("mode %d at %.2f %.2f %.2f yaw %.2f hp %.3f stamina %.2f heat %.2f dead %d%d", (int)hero.mode, hero.p.x, hero.p.y, hero.p.z, wrapPi(hero.yaw), hero.hp, hero.stamina, hero.heat, hero.dead, hero.busted));
+    say("_ride", hero.veh < 0 ? "-" : fmt("%s at %.1f %.1f fuel %.3f health %.3f speed %.1f engine %d colour %.2f", cars.v[hero.veh].name(), cars.v[hero.veh].p.x, cars.v[hero.veh].p.z, cars.v[hero.veh].fuel, cars.v[hero.veh].health, len(cars.v[hero.veh].v), cars.v[hero.veh].engine, cars.v[hero.veh].col.x));
+    say("_env", fmt("%.3f day %d rain %.2f wet %.2f fog %.2f slept %.1f", gEnv.hour, gEnv.day, gEnv.rain, gEnv.wet, gEnv.fog, gEnv.slept));
+    const Missions &M = missions;
+    say("_jobs", fmt("cur %d st %d story %d failed %d calls %d shift %ld streak %d level %d nurse %d %.2f told %x pitched %d giftGone %d garage %d %06x bought_ %zu bell %.1f where [%s] bus %d", M.cur, M.st, M.story, M.failed, M.calls, M.shift, M.streak, M.level, M.nurseV, M.nurseHp, M.told, M.pitched, M.giftGone, M.garage, M.garageCol, M.bought_.size(), M.bell, M.where.c_str(), M.bus.line));
+    say("_gigs", fmt("as %d jobs %zu offers %zu aboard %d clock %.0f stars %.2f soft hp %.2f errand %d", gigs.as, gigs.job.size(), gigs.offer.size(), gigs.aboard, gigs.clock, gigs.stars, gigs.hp, gigs.errand));
+    for (auto &j : gigs.job) say("_order", fmt("%s, %s, %s to %s, $%ld heat %.3f shape %.3f done %d", j.who.c_str(), j.what.c_str(), j.from.name.c_str(), j.to.name.c_str(), j.pay, j.heat, j.shape, j.done));
+    say("_gigcar", slot(gigs.ride) + ", " + slot(gigs.last) + ", " + slot(gigs.hpOf));
+    say("_places", fmt("tapes %d jumps %d spent %ld earned %ld sprayed %u rented %d rage %d dip %d coins %zu dipDo %d", places.tapes, places.jumps, places.spent, places.earned, places.sprayed, places.rented, places.rage, places.dipT >= 0, places.coins.size(), (bool)places.dipDo));
+    say("_home", fmt("home %d renting %d %s safe %.1f %.1f ride %.1f %.1f rings %zu old %zu back %ld idle %d astray %d", estate.home, estate.renting, estate.renting ? estate.rent.street.c_str() : "", SAFE.p.x, SAFE.p.z, AT_RIDE.x, AT_RIDE.z, estate.rings.size(), estate.old.size(), estate.back, estate.idle.kind, estate.astray));
+    int his = 0, bent = 0;
+    for (auto &c : cars.v) his += c.on && (c.his || c.stolen), bent += c.on && c.wrecked;
+    say("_street", fmt("his %d wrecked %d ruins %zu fares %d leaks %zu", his, bent, gWrecks.hurt().size(), (int)std::count_if(gFares.begin(), gFares.end(), [](const Fare &f) { return f.t1 > gTime; }), gLeaks.size()));
+    say("_karma", fmt("step %d rest %.1f lady %d church %d bridge %d", karma.step_, karma.restT[0] + karma.restT[1] + karma.restT[2] + karma.restT[3], deeds.ladySt, deeds.prayed, lowBridge.caught));
+    say("_casino", fmt("%d %d down %ld night %ld garage %d", casino.at, casino.phase, casino.down, casino.night, garages.at));
+    say("_worn", fmt("%08x", print(player.look)));
+    say("_dash", fmt("goal %d task [%s] timer %.0f big %zu line %zu", gDash.goalOn, gDash.task.c_str(), gDash.timer, gDash.big.size(), gDash.line.size()));
+    say("_tally", fmt("was %ld", front.tally.cashWas - hero.cash));
+    say("_sk8", fmt("st %d recent %zu", (int)sk8.st, sk8.recent.size()));
+    if (FILE *f = fopen((saves.dir + fmt("/dump%d.txt", k)).c_str(), "w")) fputs(o.c_str(), f), fclose(f);
+    fprintf(stderr, "dump %d: slot %d away %d page %d mode %d ask %d phase %d sid %s | %s | %s\n", k, saves.slot, saves.away, (int)front.page, (int)game.mode, front.ask, (int)net.phase, net.sid.c_str(), net.note.c_str(), gamesPage.note.c_str());
   }
   struct Under {
     vec3 x, f;  // where his path meets the track; the way he goes
@@ -724,10 +755,10 @@ struct Take {
       SaveData d;
       fprintf(stderr, "load: %s\n", Saves::parse(t, d) ? "read" : "no save");
       if (n[1] > 0) {
-        net.save = t, net.owner = net.me, net.choose(false);
+        net.save = t, net.sid = "old", saves.on = true, net.phase = Net::IN, net.clock = net.real(), game.come(), net.phase = Net::OFF, net.pretend = true;
         fprintf(stderr, "account: %.0f s played, person %s\n", saves.held.secs, shopping.me.text().c_str());
       } else
-        saves.held = d, saves.resume();
+        game.load(d, false), saves.begin(d, 0, true);
     } else if (c.what == "rim") {
       if (estate.rings.empty()) return;
       const vec3 m = estate.rings.back(), p = gTown.up(m + yawDir(n[1]) * (Homes::VEIL + n[0]) + vec3{0, CURB, 0});
@@ -769,6 +800,24 @@ struct Take {
       }
     } else if (c.what == "lobby") {
       game.mode = Game::PAUSE, front.openPause(), front.go(Front::ONLINE);
+    } else if (c.what == "token") {
+      net.token = getenv("GRIDLOCK_TOKEN") ? getenv("GRIDLOCK_TOKEN") : "";
+    } else if (c.what == "real") {
+      real = true;
+    } else if (c.what == "games") {
+      if (game.mode != Game::TITLE) game.mode = Game::PAUSE, front.openPause();
+      front.openGames();
+    } else if (c.what == "game") {
+      if (game.mode != Game::TITLE) game.mode = Game::PAUSE, front.openPause();
+      front.play = (int)n[0] - 1, front.fresh = n[1] > 0;
+    } else if (c.what == "cut") {  // the line breaks, for good with cut=1
+      wire0 = getenv("GRIDLOCK_SERVER");
+      net.wire.hang(), net.wire.state = Wire::DOWN;
+      if (n[0] > 0) setenv("GRIDLOCK_SERVER", "ws://127.0.0.1:1/play", 1);
+    } else if (c.what == "mended") {
+      setenv("GRIDLOCK_SERVER", wire0.c_str(), 1);
+    } else if (c.what == "dump") {
+      dump((int)n[0]);
     } else if (c.what == "bye") {
       account.quit();
       net.bye();
@@ -1010,9 +1059,11 @@ struct Take {
     } else if (c.what == "day") {
       gEnv.day += (int)n[0];
     } else if (c.what == "world") {  // as if he had joined others, whose clock says so; below 0: back home
-      if (n[0] < 0) return net.pretend = false, net.home();
+      static Env was;
+      if (n[0] < 0) return net.pretend = false, net.home(), void((gEnv = was, gEnv.live = false));
+      if (!gEnv.live) was = gEnv;
       net.pretend = true;
-      net.wall = ((gEnv.live ? net.own.day : gEnv.day) + n[1]) * 24. + n[0], net.skyT = net.real(), net.sky();
+      net.wall = (was.day + n[1]) * 24. + n[0], net.skyT = net.real(), net.sky();
       fprintf(stderr, "world: day %d hour %.2f\n", gEnv.day, gEnv.hour);
     } else if (c.what == "heap" && hero.veh >= 0) {
       const Rounds::Set *o = nullptr;
@@ -1215,8 +1266,8 @@ struct Take {
       mcam.yaw = cam.yaw = hero.yaw;
       ::W.stream(hero.p, {0, 0, 0}, true);
     } else if (c.what == "resume") {
-      saves.resume();
-      ::W.stream(hero.p, {0, 0, 0}, true);
+      const int i = std::max(0, saves.newest());
+      game.load(saves.place[i].d, false), saves.begin(saves.place[i].d, i, true);
     } else if (c.what == "grades") {
       struct Hill { float len, pct, worst; vec3 p; float yaw; int road; };
       std::vector<Hill> h;
@@ -2295,7 +2346,7 @@ struct Take {
           if (i % 15 == 0) gEnv.live ? void() : gEnv.pass(c.n[0] * 60);
         } else if (c.what == "banklog") {
           if (i % std::max(1, (int)(c.n[0] * 60)) == 0) {
-            fprintf(stderr, "bank t %.1f live %d day %d (own %d) today %d: pocket %ld savings %ld fund %ld, new %ld %ld, ever %ld, paid to %d %d, rest %.0f, days %d last %d; earned %ld page %d | %s\n", t, gEnv.live, gEnv.day, gEnv.live ? net.own.day : gEnv.day, Bank::today(), hero.cash, bank.has[0], bank.has[1],
+            fprintf(stderr, "bank t %.1f live %d day %d (own %d) today %d: pocket %ld savings %ld fund %ld, new %ld %ld, ever %ld, paid to %d %d, rest %.0f, days %d last %d; earned %ld page %d | %s\n", t, gEnv.live, gEnv.day, gEnv.day, Bank::today(), hero.cash, bank.has[0], bank.has[1],
                     bank.grown[0], bank.grown[1], bank.ever, bank.own, bank.real, bank.rest, bank.days, bank.week[Bank::WEEK - 1], front.tally.earned, game.mode == Game::PAUSE && front.page == Front::BANK, gDash.big.empty() ? "" : (gDash.big.front().a + ": " + gDash.big.front().b).c_str()); gDash.big.clear();  // the screen would take them away, and "-" has none
           }
         } else if (c.what == "odds") {
@@ -2533,7 +2584,7 @@ struct Take {
         in.hit[k] = want[k] && !in.down[k];
         in.down[k] = want[k];
       }
-      if (net.phase != Net::OFF || net.again || account.busy())
+      if (real || net.phase != Net::OFF || net.again || account.busy())
         while (now() < began + i / 60.) usleep(500);  // the others do not wait
       else
         began = now() - i / 60.;

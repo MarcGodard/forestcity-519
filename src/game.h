@@ -280,7 +280,7 @@ struct Game {
     if (mode == TITLE)
       hero.p = home;
     else
-      front.tally.step(DT), bank.step(DT, gEnv.live ? net.own.day : gEnv.day, Bank::today());
+      front.tally.step(DT), bank.step(DT, gEnv.live ? bank.own : gEnv.day, Bank::today());
     wild.step(DT);
     beacons.list.clear();
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
@@ -368,26 +368,244 @@ struct Game {
     acc = 0;
     hud.t = 0;
   }
+  // ---- one game out, another in ----
+  // Everything of the game before goes: what is his in the street and what he has broken, whoever is after him, what is under way. Then d. What a save does not
+  // hold and a module still remembers has to be put back here, or in Saves::apply(), or one game inherits it from the other.
+  void load(const SaveData &d, bool anew) {
+    if (mode == REPLAY) endReplay();
+    if (hero.mode == PM_ENTER) player.stopEnter();
+    if (hero.veh >= 0) cars.v[hero.veh].driver = DR_NONE;
+    player.toFoot(hero.p, hero.yaw);
+    for (auto &q : missions.car)
+      if (q.i >= 0 && cars.v[q.i].gen == q.gen) cars.remove(q.i);
+    for (auto &c : cars.v)
+      if (c.on && !c.guest && (c.his || c.stolen || c.wrecked || c.health < .7f)) cars.remove(c.id);
+    if (!net.on()) {  // else Net::clear() has done it, and the ruins are those of the others
+      for (int id : gWrecks.hurt()) Net::mend(id);
+      gWrecks.news.clear();
+    }
+    for (auto &b : debris.b) b.on = false;
+    gLeaks.clear(), gBoom.clear(), gFares.clear();
+    life.reset();
+    casino.at = -1, casino.phase = 0, casino.down = casino.won = casino.night = 0;
+    garages.at = -1;
+    lowBridge = LowBridge();
+    for (auto &q : lots.held) q.gone = false;
+    shopping.restT = shopping.signT = 0, shopping.teller.clear();
+    for (float &t : karma.restT) t = 0;
+    estate.back = 0, estate.idle.kind = 0, estate.rings.clear(), estate.old.clear();
+    places.spent = places.earned = 0, places.sprayed = 0;
+    missions.shift = 0, missions.streak = missions.level = missions.calls = 0, missions.bus = Missions::BusRun(), missions.where.clear();
+    missions.nurseV = missions.pull = -1, missions.nurseHp = missions.bell = missions.giftT = missions.tipT = missions.stuckT = 0;
+    gEnv.slept = 0;
+    moments.kept.clear(), moments.open = false;
+    snd.play(SX_TAPE, .5f, 0, 1.2f);
+    saves.apply(d);
+    estate.old.clear();
+    gEnv.day = Front::dayOf(d), gEnv.rain = gEnv.wet = gEnv.fog = 0;
+    shopping.dress(d.outfit, d.hair);
+    W.restore();
+    edge.restore();
+    if (anew) {  // as on the first day, on his board in the square
+      missions.awake = -1, missions.callT = 0;
+      hero.p = startAt();
+      sk8.respawn(hero.p, 0);
+      sk8.fade = 1;
+      hero.mode = PM_BOARD, hero.yaw = 0, hero.v = {0, 0, 0};
+    }
+    settled();
+  }
+  // He stands somewhere else now: the streets there, and cameras that do not fly across town.
+  void settled() {
+    W.stream(hero.p, {0, 0, 0}, true);
+    traffic.last = hero.p;
+    const double secs = front.tally.secs;
+    const float hour = gEnv.hour;
+    const int day = gEnv.day;
+    const Mode was = mode;
+    mode = PLAY;
+    tick(false);
+    mode = was;
+    front.tally.secs = secs, gEnv.hour = hour, gEnv.day = day;
+    prev = cur;
+    recd.low = std::max(recd.low, recd.count - 1);  // no replay goes back into the other game
+    cam = ChaseCam(), mcam = ModeCam();
+    cam.snapTo(cur);
+    mcam.yaw = cam.yaw = hero.yaw;
+    acc = 0;
+  }
+  void refund() {  // the wheel still turns: no money is lost on the way out
+    front.tally.cashWas += casino.refund();
+  }
+  // A game alone, from the title or in place of the one he is in.
+  void start(int i, bool anew) {
+    const bool title = mode == TITLE;
+    refund();
+    if (!saves.flush()) return gDash.say("NOT SAVED", "This game stays, since it could not be written.", 0xff5a4a, 6);
+    SaveData d = saves.place[i].d;
+    const bool empty = !saves.place[i].has;
+    if (anew) {
+      d = SaveData();
+      d.born = (double)time(nullptr);
+    }
+    if (title) front.sun(d), d.hour = front.startHour, d.day = front.startDay;
+    load(d, anew);
+    saves.begin(d, i, !anew || empty);
+    front.met = !anew;
+    if (anew && front.meet()) return;
+    if (title) front.leave(), acc = DT;
+    mode = PLAY;
+  }
+
+  // What a save does not say about the game he leaves for the one online. He comes back to the same spot, and nobody there has noticed.
+  struct Stand {
+    bool on = false, ours = true;
+    SaveData d;
+    std::set<uint32_t> bought;  // which of the cars are honestly his
+    bool lies = false, board = false;  // lies: he was down or under arrest, so he comes back at home
+    vec3 p;
+    float yaw = 0, look = 0, hp = 1, stamina = 1, heat = 0, hour = 0, rain = 0, wet = 0, fog = 0;
+    int day = 0, veh = -1;
+    std::vector<std::pair<Vehicle, Bike>> car;  // what is his in the street
+    Missions::Slot gift;
+    bool foot = true;
+    Gigs::Held gig;
+  } stand;
+  bool park() {
+    refund();
+    if (!saves.flush()) return false;
+    stand = Stand();
+    if (!saves.on) return true;  // from the title
+    stand.on = true, stand.ours = saves.ours;
+    stand.bought.insert(missions.bought_.begin(), missions.bought_.end());
+    stand.d = saves.take(), stand.d.played = saves.held.played;
+    stand.lies = hero.dead || hero.busted;
+    stand.p = hero.p, stand.yaw = hero.yaw, stand.look = hero.mode == PM_BOARD ? cam.yaw : mcam.yaw;
+    stand.board = hero.mode == PM_BOARD;
+    stand.hp = hero.hp, stand.stamina = hero.stamina, stand.heat = hero.heat;
+    stand.hour = gEnv.hour, stand.day = gEnv.day, stand.rain = gEnv.rain, stand.wet = gEnv.wet, stand.fog = gEnv.fog;
+    stand.veh = hero.riding() ? hero.veh : -1;
+    stand.gift = missions.gift;
+    stand.gig = gigs.hold();
+    for (auto &c : cars.v)
+      if (c.on && !c.guest && !c.wrecked && (c.his || c.id == stand.veh)) stand.car.push_back({c, gBikes[c.id]});
+    return true;
+  }
+  void unpark() {
+    const Stand o = stand;
+    stand = Stand();
+    load(o.d, false);
+    saves.begin(o.d, saves.slot, o.ours);
+    gEnv.hour = o.hour, gEnv.day = o.day, gEnv.rain = o.rain, gEnv.wet = o.wet, gEnv.fog = o.fog;
+    if (o.lies) return;
+    std::map<uint32_t, Missions::Slot> now;  // by what they were
+    int in = -1;
+    for (auto &q : o.car) {
+      for (auto &c : cars.v)  // whoever has driven up meanwhile
+        if (c.on && !c.his && len(c.p - q.first.p) < 7) cars.remove(c.id);
+      int i = cars.spawn(q.first.kind, q.first.p, 0);
+      if (i < 0) {
+        int far_ = -1;
+        for (auto &c : cars.v)
+          if (!c.his && !c.mission && (far_ < 0 || len(c.p - o.p) > len(cars.v[far_].p - o.p))) far_ = c.id;
+        if (far_ < 0) continue;
+        cars.remove(far_), i = cars.spawn(q.first.kind, q.first.p, 0);
+        if (i < 0) continue;
+      }
+      Vehicle &c = cars.v[i];
+      const uint32_t gen = c.gen;
+      c = q.first, c.id = i, c.gen = gen, c.driver = DR_NONE;
+      if (c.dent >= 0) c.dent = gDents.put(c.d), c.dentAt = gDents.puts;  // the old shape may be written over by now
+      gBikes[i] = q.second, gBikes[i].gen = gen;
+      now[q.first.gen] = {i, gen};
+      if (o.bought.count(q.first.gen)) missions.bought_.push_back(gen);
+      if (q.first.id == o.veh) in = i;
+    }
+    const auto moved = [&](Missions::Slot s) { return s.i >= 0 && now.count(s.gen) ? now[s.gen] : Missions::Slot(); };
+    if (const auto g = moved(o.gift); g.i >= 0) {
+      if (missions.gift.i >= 0 && cars.v[missions.gift.i].gen == missions.gift.gen) cars.remove(missions.gift.i);
+      missions.gift = g;
+    }
+    W.stream(o.p, {0, 0, 0}, true);
+    if (in >= 0) {
+      const Vehicle was = cars.v[in];
+      hero.p = was.p, hero.yaw = o.yaw;
+      cars.v[in].stolen = true, front.tally.takenVeh = in, front.tally.takenGen = was.gen;  // neither a theft nor one more ride
+      player.target = in, player.takeWheel();
+      Vehicle &c = cars.v[in];
+      c.stolen = was.stolen, c.engine = was.engine, c.mode = VM_SIM;
+      player.wire = 0;
+      hero.v = c.v;
+    } else {
+      player.toFoot(o.p, o.yaw);
+      hero.p = o.p;
+      if (o.board) {
+        sk8.respawn(o.p, o.yaw);
+        hero.mode = PM_BOARD;
+      }
+    }
+    hero.hp = o.hp, hero.stamina = o.stamina;
+    gigs.resume(o.gig, moved);
+    settled();
+    hero.heat = o.heat;
+    mcam.yaw = cam.yaw = o.look;
+    gEnv.hour = o.hour, gEnv.day = o.day, gEnv.rain = o.rain, gEnv.wet = o.wet, gEnv.fog = o.fog;
+  }
   // A world has opened: from the menu straight into its streets, or, after a broken line, unnoticed.
   void come() {
     net.entered = false;
-    if (!net.back) {
-      net.home();  // out of another world straight into this one
-      if (mode == REPLAY) endReplay();
-      const bool fresh = mode == TITLE;
-      net.choose(!fresh);
-      if (fresh) front.leave(), acc = DT;
-      front.go(Front::HOME);  // whatever page was open is closed properly: one of them lends a clip to the network
-      mode = PLAY;
-      if (gTown.on && !estate.asked && !estate.moved && estate.deeds.empty() && !estate.bar()) {  // his first time among others: where does he want to live?
-        mode = PAUSE;
-        front.openMap(true);
-        front.settle = fresh ? 1 : 2;
-        memset(in.hit, 0, sizeof in.hit);
-      }
+    if (net.back && saves.away) return net.sky();
+    if (mode == REPLAY) endReplay();
+    const bool title = mode == TITLE;
+    SaveData d;
+    bool anew = false;
+    if (!net.choose(d, saves.on ? saves.take() : saves.held, anew) || !park()) {  // he must not lose the one for the other
+      net.leave(false);
+      net.note = "Your games cannot be written on this computer, so you stay in this one.";
+      return;
     }
-    if (mode == REPLAY && !gEnv.live) endReplay();  // his own hour first, or that of the replay would be kept for it
+    load(d, anew);
+    saves.away = true;
+    saves.begin(d, saves.slot, true);
+    net.saveT = net.clock - 45;  // the first one soon
+    if (title) front.leave(), acc = DT;
+    front.go(Front::HOME);  // whatever page was open is closed properly: one of them lends a clip to the network
+    mode = PLAY;
+    front.met = !anew;
+    if (gTown.on && !estate.asked && !estate.moved && estate.deeds.empty() && !estate.bar()) {  // his first time among others: where does he want to live?
+      mode = PAUSE;
+      front.openMap(true);
+      front.settle = anew ? 1 : 2;
+      memset(in.hit, 0, sizeof in.hit);
+    } else if (anew) {
+      mode = PAUSE;
+      front.openPause();
+      front.meet();
+    }
     net.sky();
+  }
+  // Out of the world again, by himself, thrown out, or because the line has been gone for a minute: back to the game alone, which waits with the menu open.
+  void home() {
+    refund();
+    saves.flush(true);
+    if (net.again) net.leave(), net.note = "The line is gone. Your online game is kept, and goes on when you connect again.";
+    saves.away = false;
+    net.home();
+    if (stand.on) {
+      unpark();
+      mode = PAUSE;
+      front.openPause();
+    } else {
+      load(SaveData(), true);
+      saves.rest();
+      mode = TITLE;
+      front.title = true, front.leg = -1, front.sel = 0;
+    }
+    for (auto &q : front.items())
+      if (q.second == 11) break;
+      else front.sel++;
+    front.page = Front::ONLINE, front.pageT = 0, front.opt = front.ask = 0;  // not go(): that would call the server, and throw him out elsewhere
+    memset(in.hit, 0, sizeof in.hit);
   }
   // ---- a pad ----
   Pads::Where doing() const {
@@ -472,6 +690,11 @@ struct Game {
         }
         mode = PLAY;
       }
+      if (front.play >= 0) {
+        const int i = front.play;
+        front.play = -1;
+        start(i, front.fresh);
+      }
       memset(in.hit, 0, sizeof in.hit);
       return;
     }  // the title, the pause menu and the big map
@@ -523,7 +746,7 @@ struct Game {
     net.frame(dt);
     account.frame();
     menu(dt);
-    if (mode != REPLAY && !net.shared()) net.home();  // endReplay() has put back the hour of before
+    if (mode != REPLAY && saves.away && !net.shared()) home();
     if (mode == REPLAY) {
       float sdt = 0;
       if (!replay.step(dt, sdt))
@@ -621,7 +844,8 @@ struct Game {
     R.nearZ = was, R.flatLight = false;
   }
   void draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
-    if ((mode == TITLE || mode == PAUSE) && front.page == Front::PERSON) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale);
+    if ((mode == TITLE || mode == PAUSE) && front.page == Front::GAMES) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale, true, gamesPage.who());
+    else if ((mode == TITLE || mode == PAUSE) && front.page == Front::PERSON) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale);
     else scene(v, dt, fb, pw, ph, scale);
     front.paint(mode == PLAY, mode == REPLAY, shown, v, dt, fb, pw, ph);
   }
@@ -673,6 +897,7 @@ struct Game {
   }
 };
 static Game game;
+bool Front::game_() { return game.stand.on; }
 
 // ---- what the window needs besides Cocoa, kept apart so that it can be tried without one ----
 // Everything that can be held down: key codes 0-127, then shift, control and the two mouse buttons.
