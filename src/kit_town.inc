@@ -385,6 +385,18 @@
     for (size_t i = 0; i < k.size(); i++) {
       const Kerb &q = k[i];
       m.st = face;
+      if (q.land == TC_ROAD && len(q.b - q.a) > .05f) {  // a garden comes down to the drive beside it, without a kerb
+        const vec2 d = norm(q.b - q.a), n{-d.y, d.x}, c = (q.a + q.b) * .5f;
+        for (float s : {1.f, -1.f}) {
+          const vec2 lo = c + n * (s * .16f), hi = c - n * (s * .16f);
+          if (t.hit(lo.x, lo.y) != TC_LOT || t.hit(hi.x, hi.y) != TC_YARD) continue;
+          const vec2 a = q.a - d * .04f, b = q.b + d * .04f;
+          m.st = townGround(TC_YARD);
+          const float off[] = {-.08f, .015f, .07f, .21f}, y[] = {CURB + .004f, CURB + .002f, CURB * .78f, .016f};  // over the top of the kerb first: its face must not show
+          for (int j = 0; j < 3; j++) groundQuad(m, a + n * (s * off[j]), b + n * (s * off[j]), b + n * (s * off[j + 1]), a + n * (s * off[j + 1]), y[j], y[j + 1], true);
+          m.st = face;
+        }
+      }
       for (float s : {0.f, 1.f}) {
         const vec3 A{s ? q.b.x : q.a.x, -.02f, s ? q.b.y : q.a.y}, B{s ? q.a.x : q.b.x, -.02f, s ? q.a.y : q.b.y};
         if (q.land == TC_ROAD) m.quad(A, B, {B.x, q.up[s ? 0 : 1], B.z}, {A.x, q.up[s ? 1 : 0], A.z});
@@ -1859,7 +1871,7 @@
     if (h.plan.style) return townStyled(h, fine);
     if (h.kind != TB_POLICE && townKnown(h, fine)) return h.kind == TB_HOUSE ? void() : shopBoards(h, 3.25f);
     if (h.kind == TB_POLICE) return townPolice(h, fine);
-    if (h.kind == TB_HOUSE || h.kind == TB_SHED) return h.kind == TB_SHED && !fine ? void() : townHouse(h, fine);
+    if (h.kind == TB_HOUSE || h.kind == TB_SHED) return h.kind == TB_SHED ? homeShed(h, fine) : townHouse(h, fine);
     if (h.kind != TB_CANOPY) {
       townBlock(h, fine);
       if (h.kind == TB_CIVIC || h.kind == TB_STATION) shopBoards(h, 3.6f);  // a library or fire hall has its name on the wall and no shop windows
@@ -2329,6 +2341,7 @@
       const Mark m = mark();
       townFurniture(t, ids);
       townStalls(t);
+      homeGrounds(t);
       townYards(t);
       drape(m);
       townWorks(t, ids);

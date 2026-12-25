@@ -49,6 +49,7 @@ struct Vtx {
   vec2 uv;
   uint8_t c[4];
   uint8_t m[4];
+  uint8_t lod = 0;  // 1: only in the finest level, 2: only in the coarser ones, whole. See cook()
 };  // m = material, roughness, emissive, parameter
 struct Finish {
   vec3 col{.8f, .8f, .8f};
@@ -85,6 +86,7 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
   Mesh *out;
   mat4 X;
   Finish st;
+  uint8_t lod = 0;  // see Vtx
   explicit MB(Mesh *m) : out(m) {}
   static uint8_t b8(float f) { return (uint8_t)(sat(f) * 255.f + .5f); }
   uint32_t vert(vec3 p, vec3 n, vec2 uv) {
@@ -100,6 +102,7 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
     v.m[1] = b8(st.rough);
     v.m[2] = b8(st.emis);
     v.m[3] = b8(st.param);
+    v.lod = lod;
     out->v.push_back(v);
     return (uint32_t)out->v.size() - 1;
   }
@@ -1923,11 +1926,17 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vecto
     memcpy(g.c, a.c, 4);
     memcpy(g.m, a.m, 4);
   }
-  std::vector<uint64_t> key(nt);
+  std::vector<uint64_t> key;
+  key.reserve(nt);
+  const uint32_t COARSE = 1u << 31;  // what only the coarser levels show goes last in its part, so that the finest is one run
+  const bool levels = lod && nt >= 60;
   for (size_t t = 0; t < nt; t++) {
     const Vtx &a = m.v[m.i[t * 3]];
-    key[t] = (uint64_t)((uint32_t)famOf(a.m[0]) << 20 | (grain > 0 ? cell(a.p.x) << 10 | cell(a.p.z) : 0)) << 32 | (uint32_t)t;
+    if (a.lod == 2 && !levels) continue;
+    key.push_back((uint64_t)((uint32_t)famOf(a.m[0]) << 20 | (grain > 0 ? cell(a.p.x) << 10 | cell(a.p.z) : 0)) << 32 | (a.lod == 2 ? COARSE : 0) | (uint32_t)t);
   }
+  nt = key.size();
+  o.i.resize(nt * 3);
   if (grain > 0)
     std::sort(key.begin(), key.end());
   else {
@@ -1939,12 +1948,13 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vecto
     key.swap(t);
   }
   for (size_t t = 0; t < nt;) {
-    size_t e = t;
+    size_t e = t, fine = 0;
     uint64_t k0 = key[t] >> 32;
     vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
     Chunk c{};
     for (; e < nt && key[e] >> 32 == k0; e++) {
-      const uint32_t *w = &m.i[(size_t)(uint32_t)key[e] * 3];
+      const uint32_t *w = &m.i[(size_t)((uint32_t)key[e] & ~COARSE) * 3];
+      fine += !((uint32_t)key[e] & COARSE);
       const Vtx &va = m.v[w[0]], &vb = m.v[w[1]], &vc = m.v[w[2]];
       bool rev = lod && dot(cross(vb.p - va.p, vc.p - va.p), va.n + vb.n + vc.n) < 0;
       for (int j = 0; j < 3; j++) {
@@ -1959,7 +1969,7 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vecto
     c.fam = (Fam)(k0 >> 20);
     for (int l = 0; l < LODS; l++) {
       c.first[l] = (uint32_t)t * 3;
-      c.n[l] = (uint32_t)(e - t) * 3;
+      c.n[l] = (uint32_t)(l ? e - t : fine) * 3;
     }
     o.ch.push_back(c);
     o.lo = {std::min(lo.x, o.lo.x), std::min(lo.y, o.lo.y), std::min(lo.z, o.lo.z)};
@@ -1971,9 +1981,11 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vecto
     if ((famOf(a.m[0]) == FM_WALL || a.m[0] == M_ROOF) && len(cross(b.p - a.p, c.p - a.p)) > 20)
       for (vec3 p : {a.p, b.p, c.p}) o.wall.push_back(p);
   }
-  if (!lod || nt < 60) return o;
+  if (!levels) return o;
   auto lev = partLevels(m);
   const std::vector<uint32_t> full = o.i;
+  std::vector<uint32_t> all;  // of each part, the finest level and what only the others show
+  for (auto &c : o.ch) all.push_back(c.n[1]);
   o.i.reserve(nt * 6);
   auto near_ = [&](uint32_t a, uint32_t b) {  // two house fronts share a corner but not their windows: there the texture coordinates have to agree too
     if (own && (*own)[a] != (*own)[b]) return false;
@@ -1998,7 +2010,13 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vecto
                        [&](uint32_t a, uint32_t b) { return tag[a] == tag[b] && cl[a] == cl[b] && near_(a, b); });
     for (auto &c : o.ch) {
       uint32_t f = (uint32_t)o.i.size();
-      for (uint32_t k = c.first[0], e = k + c.n[0]; k < e; k += 3) {
+      for (uint32_t k = c.first[0], e = k + all[&c - o.ch.data()]; k < e; k += 3) {
+        const uint8_t own_ = m.v[full[k]].lod;
+        if (own_ == 1) continue;
+        if (own_ == 2) {
+          o.i.insert(o.i.end(), &full[k], &full[k] + 3);
+          continue;
+        }
         if (lev[(uint32_t)key[k / 3]] < l) continue;
         uint32_t q[3] = {full[k], full[k + 1], full[k + 2]};
         if (c.fam != FM_CUT)

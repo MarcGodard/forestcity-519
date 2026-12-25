@@ -1155,8 +1155,14 @@ struct World {
         return;
       }
   }
+  int homeTime = -1;  // what hangs on the houses goes with the date, see Kit::homeTime
   void mend() {
     LAP("World::mend");
+    if (const int k = Kit::homeTime(gEnv.day); k != homeTime) {
+      for (auto &t : tile)
+        if (t->kind == TK_TOWN && homeTime >= 0 && t->state != Tile::EMPTY) t->stale = true;
+      homeTime = k;
+    }
     for (auto &t : tile) {
       if (t->kind != TK_TOWN) continue;
       if (t->again == Tile::BUILT) {

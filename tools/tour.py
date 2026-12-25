@@ -36,6 +36,8 @@ STOPS = {
     "downtown-snow-drive": (SNOWY, 13, 0, 0, 0, 0, SNOW + " " + DRIVE % 12, 35),
     "old-east-drive": (SUMMER, 13, 1500, 0, -420, 0, DRIVE % 12, 30),
     "old-east-walk": (SUMMER, 17, 1500, 0, -420, 0, "0.5-99:w", 20),
+    "wortley-walk": (SUMMER, 13, -330, 0, 2060, 90, "0.5-99:w", 20),
+    "wortley-lights": ("day 2026 12 18", 19, -330, 0, 2060, 90, "0.5-99:w", 17),
     "masonville-drive": (SUMMER, 13, -2100, 0, -4600, 0, DRIVE % 14, 30),
     "suburb-stand": (SUMMER, 13, -4300, 0, 4500, 30, "", 17),
     "suburb-drive": (SUMMER, 13, -4300, 0, 4500, 30, DRIVE % 13, 30),
