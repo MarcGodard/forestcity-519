@@ -289,3 +289,7 @@ date set. Known so far, from the code only:
 Weather (owner, 2026-12-24, for 0.2): online the sky of the real London, alone spells that suit the month;
 "rose-coloured glasses" make it a dry summer day for this player only, others keep the real sky. They are earned, easily and early: a gift for the first good deed.
 Instruments (owner, same day): after 0.2 a horizon and height dial for aircraft, then odometer and warning lights.
+Gear section (owner's idea, 2026-12-24, after 0.2 with the exploring tasks): page GEAR in the pause menu; things earned by
+doing something in the city, never by money alone, each with one small effect and a line on where it came
+from; what is not found yet shows as a grey shape with a hint. Today he owns only the outfit he bought last:
+clothes bought stay in it too. First item, in 0.2: the pink glasses.
