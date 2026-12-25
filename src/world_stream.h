@@ -832,6 +832,7 @@ struct World {
     LawSigns::paint();
     Kit::townSigns();
     Kit::paintPast();
+    Kit::paintOval();
     ads.paint();
     if (gTown.on) Kit::paintSigns();
     paintBikes();

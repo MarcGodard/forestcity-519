@@ -94,6 +94,7 @@
 #include "src/renderer.h"
 #include "src/signage.h"
 #include "src/underpass.h"
+#include "src/speedway.h"
 #include "src/hours.h"
 #include "src/city_pack.h"
 #include "src/transit.h"
