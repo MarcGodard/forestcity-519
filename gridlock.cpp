@@ -125,6 +125,7 @@
 #include "src/custom_parts.h"
 #include "src/holes.h"
 #include "src/live_radio.h"
+#include "src/noise.h"
 #include "src/audio.h"
 #include "src/sim.h"
 #include "src/snow.h"
