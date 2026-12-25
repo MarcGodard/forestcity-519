@@ -38,7 +38,6 @@ struct Friends {
   std::string news, newsOf;  // a text that has just come
   float newsT = 0;
   bool there = false;  // this server has contacts
-  bool quiet = false;  // the server wants no dots of strangers on the map
   bool wants = false;  // the page is to be opened from the street
   std::string asks;    // who has offered his number just now
   double askAt = 0;    // the real time: the page can be open meanwhile, and then the game stands still
@@ -87,7 +86,7 @@ struct Friends {
   }
   bool hear(const Js &m) {  // true: nothing for anybody else
     const std::string &t = m["t"].s;
-    if (t == "welcome") return there = m["friends"].n, quiet = m["dots"].s == "contacts", card.clear(), blocked.clear(), gone.clear(), spot_.clear(), asks.clear(), note.clear(), false;
+    if (t == "welcome") return there = m["friends"].n, card.clear(), blocked.clear(), gone.clear(), spot_.clear(), asks.clear(), note.clear(), false;
     if (t == "said") return hears(m), false;
     if (t == "contacts") {
       card.clear(), blocked.clear(), gone.clear();
@@ -179,19 +178,15 @@ struct Friends {
     if (!asks.empty() && (asked() > LASTS || !net.on())) asks.clear();  // to the server that is a no
   }
   static bool mine() { return !Keys::spoken(Keys::NUMBER, 1.5f) && !gigs.phone(); }  // E and T are for whatever else he stands at, and a moment longer
-  void onMap() {  // also of another world: it is the same city
+  void onMap() {  // friends who show themselves, nobody else; also of another world: it is the same city
     if (!net.on() || Net::real() - spotT > 7) spot_.clear();
-    for (auto &q : net.guest) q.second.pal = false, q.second.hid = quiet || shut(q.second.name);
     for (auto &s : spot_) {
       const Card *c = by(s.ref);
       if (!c || !c->mine || !c->his) continue;
       vec3 p = s.p;
       const bool here = c->world == net.world;
       for (auto &q : net.guest)
-        if (here && q.second.name == c->name) {
-          q.second.pal = true;
-          if (q.second.here) p = q.second.now.p;
-        }
+        if (here && q.second.here && q.second.name == c->name) p = q.second.now.p;
       gDash.blip(p, 0x7af08a, BI_DOT, true, Net::keep(here ? c->name : c->name + " (" + c->world + ")"));
     }
   }
