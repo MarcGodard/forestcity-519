@@ -4,6 +4,8 @@
 
 - [Realism list](realism-list.md): thirty differences between game and photographs or
   published figures, ranked. No game code changed.
+- Thirteen of them done, all light and ground: sunrise and sunset agree within some two
+  minutes with published ones on seven dates; `suns` in `linux/play.inc` prints them.
 
 ## 2026-12-24
 

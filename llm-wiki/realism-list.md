@@ -29,17 +29,15 @@ date and hour beside the like view in the game, and drives by script on a level
 road. Most disturbing first. Line numbers are those of that commit. Take an entry off
 the list when it is done. The photographs are for looking only and not in the repository.
 
+## Done
+
+1 sun and lamps by the date, 2 light of a clear day, 6 Thames, 7 calendar of the trees,
+8 asphalt near the eye, 10 leaves without a mirror, 11 haze, 12 clouds of each day,
+15 lawns, 16 farmland through the year, 18 night down town, 19 shadow under cars,
+28 winter twigs. The numbers of the others stay.
+
 ## First ten
 
-1. **Sun**: `Env::orb()` (`src/renderer.h:1961`) is Manhattan's, turned for its street
-   grid. In London it stands up to 57 degrees off in the afternoon, sets some 40 minutes
-   too early in summer, and `night()` (`:1952`) lights the lamps with the real sun
-   14 degrees up. Remedy: 42.98 north, no turn, noon at 13.45 (12.45 in winter), night by
-   height of the sun. Tried, agrees with a photo that has the sun in it. No cost.
-2. **Light of a clear day**: no deep shade and a brown veil. Darkest 5% of a picture .07
-   in photos, .22 in the game. `ambient()` (`:525`) times 1.42, 1.33, 1.20; grade (`:1259`)
-   lifts black and warms; meter (`:1224`). Tried neutral and weaker: .10. No cost.
-   Overcast and rain are already close.
 3. **Cars** are of 1995 and there is no pickup; real mix 42% multi purpose, 35% cars, 23%
    pickups and vans. `anyCar()` (`src/traffic.h:309`), shells (`src/vehicles.h:1796`).
    First: hardly any muscle cars, dark glass and seats, lamps and wheels of today; then
@@ -51,31 +49,15 @@ the list when it is done. The photographs are for looking only and not in the re
    (`src/kit_trees.inc:23`), real ones 15 to 20 m and closed over the street; small ones
    are left out far away (`src/kit_town.inc:2043`). Needs kinds of 17 and 21 m and a bake
    (`tools/city_bake.py:995`). Middle cost.
-6. **Thames**: navy sea waves; real: flat, olive, mirrors its banks, gravel edge.
-   `src/renderer.h:912`, `:400`, `:357`, colour `src/kit_town.inc:11`. Small cost.
-7. **Calendar of the trees**: full red on 3 October (real: green), leaves and blossom from
-   16 March (real: bare until late April). `seasonOf()` (`src/renderer.h:1939`) knows
-   nothing between four states. Remedy: day of the year in the leaf shader, duller colours.
-8. **Asphalt**: brown clouds without stone, thick smooth cracks; fine contrast a third to
-   two thirds of a photo's. `src/renderer.h:835`. Needs fine detail near the eye. Small.
 9. **People**: clothes without collar, buttons, zip or print; folded arms go through the
    body; red skin; pink and purple winter jackets where London wears black, navy and grey.
    `src/characters.h:1096`, `:2213`, `src/renderer.h:1059`. None to small.
-10. **Leaves mirror the sky** and turn blue in the shade: id 12 passes `rough<.86`
-    (`src/renderer.h:1047`). Tried `shine` 0: gone. Saves a little.
 
 ## The rest, in order
 
-11. Haze hides downtown at 2.7 km and the low sky is cream or lilac, not blue
-    (`src/renderer.h:2910`, `:2861`). None.
-12. Clouds are flat scraps, always the same (`src/renderer.h:1108`). Small.
 13. No cars at the kerb of shopping streets (`src/traffic.h:324`). Small.
-14. Fronts nobody described: same beige stone, royal blue panes (`src/renderer.h:776`).
-15. Lawns and verges without blades (`src/renderer.h:922`). Small to middle.
-16. Farmland is lawn: no ploughed field, corn, wide gravel, hedgerow. Small.
-17. Hydro poles: clean beige, no transformers, wires break into dots. None.
-18. Night down town: all amber, violet sky; real lamps mostly white, brighter shops. None.
-19. Wide black cloud under every car (`src/renderer.h:1135`). None.
+14. Fronts nobody described: same beige stone (`src/renderer.h:776`). The panes are done.
+17. Hydro poles: no transformers, wires break into dots. Their colour is done.
 20. Highway: no tractor with trailer, cracks of a side street. Small.
 21. Every signal has the same 44 s, people get 7 s for any width (`src/map.h:641`, `:656`).
 22. Nobody hesitates at green (`src/traffic.h:1628`); some cars roll in 3 to 4 s after red.
@@ -84,7 +66,6 @@ the list when it is done. The photographs are for looking only and not in the re
 25. On foot 4.0 m/s without SHIFT; people walk 1.1 to 1.4 (`src/player.h:701`). Owner decides.
 26. Sound: highway quieter than a side street, night as loud as day (`src/audio.h:6199`).
 27. Inside the car: beige, thin wheel, FM radio (`src/vehicles.h:1566`). None.
-28. Winter twigs lilac or white, real ones dark (`src/renderer.h:959`, `:1052`). None.
 29. Hard braking for nothing, 12 to 18 times in 70 s; see the branch `jams` first.
 30. Two of five stops on a wet road took 47 and 52 m in place of 34. Cause unknown.
 
