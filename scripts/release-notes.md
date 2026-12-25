@@ -1,7 +1,7 @@
 ## New in 0.3
 
 - **Friends:** trade numbers in the game, text each other and find each other on the map. You can hide on the map with one switch. The numbers are game numbers, not real ones.
-- **Delaware Speedway:** the map now reaches west past Komoka, with stock cars on Friday nights, time trials and races of your own.
+- **Delaware Speedway:** the map now reaches west past Komoka, with stock car races on Friday nights from May to September and open laps on other days.
 - **The London bus:** the real routes, stops and times. Wait at a stop, pay, sit down, ring the bell. Your phone finds the way with changes.
 - **Winter outside:** skate in Victoria Park, play shinny, take a toboggan down the hill. In other seasons there are basketball, tennis, disc golf and fishing.
 - **The real sky over London:** 8,400 stars, the planets and the moon where they really are, seen best away from the city lights.
