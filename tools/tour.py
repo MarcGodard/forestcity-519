@@ -103,8 +103,10 @@ def play(a, lists, sink):
     all_ += [part] if part else []
     bin_ = str(Path(a.bin).resolve())
     for i, part in enumerate(all_):
-        f, saves = OUT / ("%s.%d.list" % (a.label, i)), OUT / "saves"
+        f, saves = OUT / ("%s.%d.list" % (a.label, i)), OUT / "saves" / a.label
         saves.mkdir(parents=True, exist_ok=True)
+        for old in saves.glob("*.txt"):  # the game keeps the camera he had last, and the next tour would be seen from another seat
+            old.unlink()
         f.write_text("\n".join(part) + "\n")
         env = dict(os.environ, GRIDLOCK_SHOTS=str(f), GRIDLOCK_SAVES=str(saves), HEAVY="alone", CLOCKS=str(OUT / (a.label + ".clocks")), AWAKE=AWAKE)
         (OUT / (a.label + ".clocks")).write_text("")
