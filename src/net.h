@@ -104,7 +104,7 @@ struct Net {
     int car = -1;
     uint32_t gen = 0;
     Pose now;  // as shown at this tick
-    bool here = false, pal = false;  // pal: friends.h puts him on the map
+    bool here = false, pal = false, hid = false;  // friends.h puts him on the map; or he is not to be on it
     vec3 far{0, 0, 0};
     bool dot = false;
     std::string says;
@@ -797,7 +797,7 @@ struct Net {
   void step(float dt) {
     if (!on()) return;
     for (auto &q : guest)
-      if (const Guest &g = q.second; (g.here || g.dot) && !g.pal) gDash.blip(g.here ? g.now.p : g.far, 0x5fd0ff, BI_DOT, g.here, keep(g.name));
+      if (const Guest &g = q.second; (g.here || g.dot) && !g.pal && !g.hid) gDash.blip(g.here ? g.now.p : g.far, 0x5fd0ff, BI_DOT, g.here, keep(g.name));
     watch(dt);
   }
 

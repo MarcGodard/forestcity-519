@@ -107,7 +107,7 @@ struct Ink {
   inline static bool pine = false;                             // London: the greens, mint and silver of the website, clean plates instead of brush strokes
   static const unsigned NIGHT = 0x0f0d13, STOP = 0xe5361f, GO = 0x5bd07a, SIGN = 0x0c6b45, COP = 0x3d7bff, DUST = 0x8d8676;
   std::vector<V> vb;
-  Glyph gl[FN_N][96], ic[IC_N];
+  Glyph gl[FN_N][224], ic[IC_N];  // from the space on. Beyond ASCII: Latin-1, in the faces what players write is set in
   float cap[FN_N] = {}, em[FN_N] = {}, rim[FN_N] = {}, px = 1, W = 1280, H = 720, dim = 1, y0 = -1e9f, y1 = 1e9f;
   GLuint tex = 0, vao = 0, vbo = 0, fb = 0;
   int pw = 0, ph = 0;
@@ -219,11 +219,13 @@ struct Ink {
       em[f] = E[f];
       rim[f] = RM[f];
       cap[f] = (float)CTFontGetCapHeight(ft) / (E[f] * SS);
-      for (int c = 32; c < 127; c++) {
-        int k = f == FN_STEN && c >= 'a' && c <= 'z' ? c - 32 : c;
+      for (int c = 32; c < 256; c++) {
+        if (c >= 127 && (f > FN_STEN || c <= 0xa0 || c == 0xad)) continue;
+        int k = f == FN_STEN && small(c) ? c - 32 : c;
         UniChar u = (UniChar)k;
         CGGlyph gg;
         CTFontGetGlyphsForCharacters(ft, &u, &gg, 1);
+        if (c > 127 && !gg) continue;  // not in this font: letter() has another one
         CGRect b;
         CGSize ad;
         CTFontGetBoundingRectsForGlyphs(ft, kCTFontOrientationHorizontal, &gg, &b, 1);
@@ -314,7 +316,8 @@ struct Ink {
       j.out->v0 = (float)j.y / NH;
       j.out->v1 = (float)(j.y + j.h) / NH;
     });
-    for (int c = 'a'; c <= 'z'; c++) gl[FN_STEN][c - 32] = gl[FN_STEN][c - 64];
+    for (int c = 'a'; c < 256; c++)
+      if (small(c)) gl[FN_STEN][c - 32] = gl[FN_STEN][c - 64];
     for (auto f : fonts) CFRelease(f);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     tex = makeTex(N, NH, GL_R8, GL_RED, GL_UNSIGNED_BYTE, out.data());
@@ -718,12 +721,14 @@ struct Ink {
     for (int i : {0, 1, 2, 0, 2, 3}) vb.push_back(v[i]);
   }  // corners: top left, top right, bottom right, bottom left
 
-  // The letter at i, as one the fonts have; i goes to its last byte. What players type may be Latin-1, two bytes each: shown without its accent.
-  static int letter(const std::string &s, size_t &i) {
+  static bool small(int c) { return (c >= 'a' && c <= 'z') || (c >= 0xe0 && c < 0xff && c != 0xf7); }  // whose capital is 32 before it
+  // The letter at i, as one this face has; i goes to its last byte. What players type may be Latin-1, two bytes each: where the face lacks it, without its accent.
+  int letter(Face f, const std::string &s, size_t &i) const {
     const int c = (uint8_t)s[i];
     if (c >= 32 && c < 127) return c;
     if ((c != 0xc2 && c != 0xc3) || i + 1 >= s.size() || ((uint8_t)s[i + 1] & 0xc0) != 0x80) return '?';
     const int k = (uint8_t)s[++i] & 0x3f;
+    if (const int own = (c & 3) << 6 | k; own >= 0xa1 && gl[f][own - 32].adv > 0) return own;
     if (c == 0xc3) return "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTsaaaaaaaceeeeiiiidnooooo/ouuuuyty"[k];
     return k < 32 ? '?' : " !cLoY|S\"ca<--r-o+23'uP.,1o>\?\?\?\?"[k - 32];
   }
@@ -731,7 +736,7 @@ struct Ink {
   float width(Face f, float sz, const std::string &s, float track = 0) const {
     float x = 0;
     for (size_t i = 0; i < s.size(); i++) {
-      const int c = letter(s, i);
+      const int c = letter(f, s, i);
       x += (gl[f][c - 32].adv + track) * sz;
     }
     return x - (s.empty() ? 0 : track * sz);
@@ -745,7 +750,7 @@ struct Ink {
     for (int pass = fx.drop > 0 ? 0 : 1; pass < 2; pass++) {
       float X = x + (pass ? 0 : fx.drop * .55f), B = base + (pass ? 0 : fx.drop);
       for (size_t j = 0; j < s.size(); j++) {
-        const Glyph &g = gl[f][letter(s, j) - 32];
+        const Glyph &g = gl[f][letter(f, s, j) - 32];
         if (g.w > 0) {
           float xa = X + g.ox * sz, xb = xa + g.w * sz, yb = B - g.oy * sz, ya = yb - g.h * sz, va = g.v0, vb_ = g.v1;
           if (ya < y0) {
