@@ -14,6 +14,8 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <csignal>
+#include <ctime>
 #include <string>
 
 extern "C" {  // laptops with two graphics chips: the strong one
@@ -104,6 +106,62 @@ void winListed(const char *folder, const char *version) {
   if (!RegGetValueW(HKEY_CURRENT_USER, K, L"DisplayVersion", RRF_RT_REG_SZ, nullptr, was, &m) && !wcscmp(was, now)) return;
   RegSetKeyValueW(HKEY_CURRENT_USER, K, L"DisplayVersion", REG_SZ, now, (DWORD)((wcslen(now) + 1) * sizeof *now));
 }
+// ---- when it breaks, for src/report.h ----
+static void (*gBroke)(unsigned, const uint64_t *, int);
+static LPTOP_LEVEL_EXCEPTION_FILTER gFilter;
+static int unwind(CONTEXT c, uint64_t *pc, int most) {
+  int n = 0;
+  while (n < most && (c.Rip || !n)) {
+    pc[n] = c.Rip - (n ? 1 : 0);  // of the callers the call, not what comes after it
+    n++;
+    DWORD64 base = 0, frame = 0;
+    void *data = nullptr;
+    if (RUNTIME_FUNCTION *f = RtlLookupFunctionEntry(c.Rip, &base, nullptr)) RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, c.Rip, f, &c, &data, &frame, nullptr);
+    else {  // a leaf, or a jump into nowhere: the way back lies on top of the stack
+      if (n > 1 || IsBadReadPtr((void *)c.Rsp, 8)) break;
+      c.Rip = *(DWORD64 *)c.Rsp, c.Rsp += 8;
+    }
+  }
+  return n;
+}
+static LONG WINAPI filter(EXCEPTION_POINTERS *e) {
+  uint64_t pc[40];
+  gBroke(e->ExceptionRecord->ExceptionCode, pc, unwind(*e->ContextRecord, pc, 40));
+  return gFilter ? gFilter(e) : EXCEPTION_CONTINUE_SEARCH;
+}
+static void aborted(int) {
+  CONTEXT c;
+  RtlCaptureContext(&c);
+  uint64_t pc[40];
+  gBroke(0, pc, unwind(c, pc, 40));
+}
+void winCrashes(void (*broke)(unsigned, const uint64_t *, int)) {
+  gBroke = broke;
+  ULONG room = 1 << 16;
+  SetThreadStackGuarantee(&room);  // for when the stack itself has run out
+  gFilter = SetUnhandledExceptionFilter(filter);
+  signal(SIGABRT, aborted);
+}
+int winWhere(uint64_t pc, char *name, size_t n, uint64_t *off) {
+  HMODULE m;
+  if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)pc, &m)) return 0;
+  *off = pc - (uint64_t)m;
+  if (m == GetModuleHandleA(nullptr)) return 2;
+  return GetModuleFileNameA(m, name, (DWORD)n) ? 1 : 0;
+}
+bool winRuns(int pid) {
+  HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)pid);
+  const bool on = h && WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
+  if (h) CloseHandle(h);
+  return on;
+}
+void winSystem(char *b, size_t n) {
+  OSVERSIONINFOW v{sizeof v};
+  if (auto f = (LONG(WINAPI *)(OSVERSIONINFOW *))(void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "RtlGetVersion")) f(&v);
+  const bool wine = GetProcAddress(GetModuleHandleA("ntdll.dll"), "wine_get_version");
+  snprintf(b, n, "Windows %lu.%lu.%lu, x86_64%s", v.dwMajorVersion, v.dwMinorVersion, v.dwBuildNumber, wine ? ", wine" : "");
+}
+long long winBoot() { return (long long)time(nullptr) - (long long)(GetTickCount64() / 1000); }
 void winStart(const char *exe) {
   wchar_t w[4096];
   if (!MultiByteToWideChar(CP_UTF8, 0, exe, -1, w, 4096)) return;

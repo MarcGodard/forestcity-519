@@ -487,6 +487,7 @@ struct Wire {
 // may ask several things one after the other, on a fresh line each. Certificate and name are checked as for the game server, and a redirection is not followed.
 struct Web : Wire {
   std::function<void()> job;
+  std::string base;  // another place than the website
   ~Web() { hang(); }
   static const std::string &site() {
     static const std::string s = [] {
@@ -516,7 +517,7 @@ struct Web : Wire {
  private:
   int talk(const char *method, const std::string &path, const std::string &bearer, const std::string &body, std::string &to) {
     why.clear(), to.clear();
-    const std::string &url = site();
+    const std::string &url = base.empty() ? site() : base;
     const bool safe = !url.compare(0, 8, "https://");
     const std::string at = url.substr(std::min(url.size(), (size_t)(safe ? 8 : 7)));
     const size_t c = at.rfind(':');

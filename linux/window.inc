@@ -29,6 +29,7 @@ struct Window {
     }
   }
   void leave() {
+    report.leave();
     platStill();
     saves.quit();  // first: the line may be slow
     clips.leave();
@@ -346,7 +347,8 @@ struct Window {
     if (const char *l = getenv("GRIDLOCK_CLIP")) Film::run(l);
 #endif
     if (const char *l = getenv("GRIDLOCK_SHOTS")) shots(l);
-    if (!platOpen("Forest City")) exit(1);
+    if (!platOpen("Forest City")) gaveUp("window", "OpenGL 4.1", "not to be had"), exit(1);
+    report.window();
     labels();
     saves.open(Saves::folder());
     net.open(Saves::folder());
@@ -395,6 +397,7 @@ static Window window;
 
 int main(int argc, char **argv) {
   update.first();
+  report.first();
   chooseCity(argc, argv);
   window.run();
   if (front.renew) update.leave();

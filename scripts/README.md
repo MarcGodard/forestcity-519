@@ -5,6 +5,7 @@
 | `package-linux.sh`, `package-mac.sh`, `package-windows.sh` | the packages for players; `GAME=0.2` before it names the version |
 | `dmg.py`, `dmg-tools.txt` | the window of the disk image, and what makes it, nailed down by checksum |
 | `build-flags.sh` | version and public update key for the compiler. No `GAME`: a "dev" build, which never looks for updates |
+| `symbols.sh` | what turns the addresses in a crash report into names, called by the package scripts |
 | `update-key.sh` | once: makes the key that signs updates, into the owner's password store. Done on 2026-12-24 |
 | `sign-update.sh` | signs packages with it (used by the next one) |
 | `publish-update.sh` | offers a published release to the games out there |
@@ -38,6 +39,15 @@ Apple's own words for the steps in `read-me-mac.txt`: [macOS 15 and newer](https
 ## How the game does it
 
 `src/update.h`, whose first lines explain the folder `.update`. The address of the feed is `Update::FEED`, and hosts it may load from are in `Fetch::allowed`: both change when updates.sitetra.com takes over. The answer of that service (one `url` and `signature` instead of `platforms`) is understood already, its other file names are not.
+
+## Crash reports
+
+A game that breaks writes a few lines and sends them at its next start to the server of the worlds, which tells the website's error log once per cause (`src/report.h` here, `src/reports.js` in forestcity-519-server). The report has addresses only, like `app+55e613`. To read them:
+
+1. The error log names version and build. On GitHub open Actions, release, the run of that version, and load the artifacts `symbols-linux`, `symbols-windows` or `symbols-mac`. GitHub keeps them for 90 days: load them once after each release and keep them.
+2. `python3 tools/crash_names.py <folder of it> report.txt`, or paste the report (data and stack) after the first line.
+
+Only a build with a version (`GAME=0.2`) sends anything. To try it: `GRIDLOCK_REPORTS=http://127.0.0.1:<port>` names a server on this computer and lets a dev build report, too; with it `GRIDLOCK_CRASH=segv` (or `null`, `abort`, `throw`, `deep`, `thread`) breaks the game three seconds after the title.
 
 ## Trying it out
 

@@ -13,11 +13,13 @@ jobs:
       - uses: actions/checkout@v5
       - run: |
           L="-framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox -framework Security -lz $(GAME=${GITHUB_REF_NAME#v} bash scripts/build-flags.sh)"
-          for a in arm64 x86_64; do clang++ -std=c++17 -O2 -w -arch $a -mmacosx-version-min=11.0 gridlock.cpp -o forest-city-$a $L & p="$p $!"; done
+          for a in arm64 x86_64; do clang++ -std=c++17 -O2 -g1 -w -arch $a -mmacosx-version-min=11.0 gridlock.cpp -o forest-city-$a $L & p="$p $!"; done
           for i in $p; do wait $i; done
           GAME=${GITHUB_REF_NAME#v} bash scripts/package-mac.sh forest-city-arm64 forest-city-x86_64
       - uses: actions/upload-artifact@v5
-        with: {name: mac, path: "build/pack/*.*", if-no-files-found: error, compression-level: 0}
+        with: {name: pack-mac, path: "build/pack/*.*", if-no-files-found: error, compression-level: 0}
+      - uses: actions/upload-artifact@v5  # turns the addresses of a crash report into names: tools/crash_names.py
+        with: {name: symbols-mac, path: build/symbols, if-no-files-found: error, retention-days: 90}
   windows:
     runs-on: ubuntu-latest
     container: fedora:43
@@ -25,9 +27,11 @@ jobs:
     steps:
       - run: dnf -y -q install --setopt=install_weak_deps=False git mingw64-gcc-c++ mingw64-cairo mingw64-freetype mingw64-fontconfig mingw64-zlib mingw64-openssl mingw64-winpthreads-static make findutils zip mingw32-nsis
       - uses: actions/checkout@v5
-      - run: export GAME=${GITHUB_REF_NAME#v}; make -j4 -f windows/Makefile && bash scripts/package-windows.sh
+      - run: export GAME=${GITHUB_REF_NAME#v}; make -j4 -f windows/Makefile CXXFLAGS="-O2 -march=x86-64-v2 -mtune=generic -g1" && bash scripts/package-windows.sh
       - uses: actions/upload-artifact@v5
-        with: {name: windows, path: "build/pack/*.*", if-no-files-found: error, compression-level: 0}
+        with: {name: pack-windows, path: "build/pack/*.*", if-no-files-found: error, compression-level: 0}
+      - uses: actions/upload-artifact@v5
+        with: {name: symbols-windows, path: build/symbols, if-no-files-found: error, retention-days: 90}
   linux:
     runs-on: ubuntu-latest
     container: ubuntu:22.04
@@ -37,7 +41,9 @@ jobs:
       - uses: actions/checkout@v5
       - run: GAME=${GITHUB_REF_NAME#v} CXX=clang++ bash scripts/package-linux.sh
       - uses: actions/upload-artifact@v5
-        with: {name: linux, path: build/pack/*.tar.gz, if-no-files-found: error, compression-level: 0}
+        with: {name: pack-linux, path: build/pack/*.tar.gz, if-no-files-found: error, compression-level: 0}
+      - uses: actions/upload-artifact@v5
+        with: {name: symbols-linux, path: build/symbols, if-no-files-found: error, retention-days: 90}
   publish:  # only when all three are there, so that nobody finds an old one beside two new ones
     needs: [macos, windows, linux]
     runs-on: ubuntu-latest
@@ -45,7 +51,7 @@ jobs:
       - uses: actions/checkout@v5
         with: {sparse-checkout: scripts}
       - uses: actions/download-artifact@v5
-        with: {path: out, merge-multiple: true}
+        with: {path: out, pattern: pack-*, merge-multiple: true}  # never the symbols
       - run: |
           cd out && sha256sum * > SHA256SUMS.txt && ls -la
           gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --title "Forest City ${GITHUB_REF_NAME#v}" --notes-file ../scripts/release-notes.md
