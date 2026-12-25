@@ -2643,7 +2643,7 @@ struct Player {
     const vec3 d = qrot(c.q, {1, 0, 0}), at = c.p + qrot(c.q, {VEH[c.kind].half.x * .62f, VEH[c.kind].seat.y + .02f, 0}), back = c.p + qrot(c.q, {-VEH[c.kind].half.x * .55f, VEH[c.kind].seat.y - .16f, 0});
     b.st = S(0xffffff, M_GLOW, .3f, 1), b.ball(at, {.024f, .024f, .024f}, 7, 5);
     if (fmodf(s.t, .5f) < .3f) b.st = S(0xff2010, M_GLOW, .3f, 1), b.ball(back, {.02f, .02f, .02f}, 7, 5), R.light(back - d * .1f, {1.4f, .1f, .06f}, 5);
-    R.light(at + d * .1f, {3.f, 3.f, 2.8f}, 32, norm(d - vec3{0, .14f, 0}), .86f);
+    R.light(at + d * .1f, {6.5f, 6.5f, 6.1f}, 40, norm(d - vec3{0, .16f, 0}), .84f);
   }
   void draw(MB &b, const Snap &s, const View &v) {
     if (s.flags & SNF_HIDE) return;

@@ -251,14 +251,17 @@ struct Rails {
   }
   float room() const {  // metres of air over the roof here
     const vec3 p = axes(t, gRail.car).at({l.x, roofOf(t, gRail.car) + .15f, 0});
-    return .15f + W.ray(p, {0, 1, 0}, 3);
+    const float r = W.ray(p, {0, 1, 0}, 3);
+    return r > .01f ? .15f + r : 9;  // 0: inside a pier that stands in the track, as at some bridges of the pack. Trains go through those, he with them
   }
   bool low(float ahead) const {  // something hangs over the track, so far ahead, too low to stand
     const auto &L = trains.line[t.line];
     const float s = t.mid(gRail.car) + l.x + ahead;
     if (s > L.len() - 30) return false;
     const vec3 p = trains.on(L, s) + vec3{0, roofOf(t, gRail.car) + .5f, 0};
-    return Driver::loaded(p) && W.ray(p, {0, 1, 0}, 1.5f) < 1.35f;
+    if (!Driver::loaded(p)) return false;
+    const float r = W.ray(p, {0, 1, 0}, 1.5f);
+    return r > .01f && r < 1.35f;
   }
   void freight(float dt, bool f, bool j) {
     const auto &L = trains.line[t.line];

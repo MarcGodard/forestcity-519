@@ -48,6 +48,7 @@ struct ThingsPage {
     wears();
     gDash.hint("More than you can carry. Gone home: " + gone + ". [I] shows it", 8);
   }
+  mutable float slide = 0;  // how far the list is moved up
   int sure = 0;  // asked once whether it may go home
   static std::string up(int k) { return Gear::kind(k).name; }
   void wears() {
@@ -123,6 +124,7 @@ struct ThingsPage {
       const auto L = rows();
       const int n = (int)L.size();
       row = std::max(0, std::min(row, n - 1));
+      if (hit == 92 || hit == 93) return row = hit == 92 ? 0 : n - 1, note.clear(), false;
       if (dy) row = (row + dy + n) % n, note.clear(), sure = 0, click(1.6f);
       if (over >= 0 && over < n && over != row) row = over, note.clear(), sure = 0;
       if (hit >= 0 && hit < n) row = hit, ok = mx <= swapX, dx = !ok;
@@ -166,7 +168,25 @@ struct ThingsPage {
     const auto L = rows();
     const float bottom = y + h - 74, hh = 27;
     float q = y + 52;
-    const float rh = std::min(34.f, (bottom - q - 3 * hh) / std::max<size_t>(L.size(), 1));
+    const float rh = clampf((bottom - q - 3 * hh) / std::max<size_t>(L.size(), 1), 27, 34), top = q;
+    {  // more than fits: the list moves so far that the chosen row is seen, its heading too when it is the first
+      const auto heads = [&](int sec) {  // down to this part. WITH YOU always has one
+        int n = 0;
+        for (int k = 0; k <= sec; k++) n += k == 1 || std::any_of(L.begin(), L.end(), [&](const Row &r) { return r.sec == k; });
+        return n * hh;
+      };
+      const float all = L.size() * rh + heads(2), view = bottom - top;
+      if (!L.empty()) {
+        const int i = std::min(row, (int)L.size() - 1);
+        const float a = i * rh + heads(L[i].sec);
+        slide = std::max(std::min(slide, i && L[i - 1].sec == L[i].sec ? a : a - hh), a + rh - view);
+      }
+      slide = clampf(slide, 0, std::max(0.f, all - view));
+      if (slide > 1) ink.text(FN_CAPS, 14, x + w - 60, y + 28.5f, C(Ink::CAB), "MORE ABOVE", 1), spot(x + w - 170, y + 12, 150, 32, 92);
+      if (all - slide > view + 1) ink.text(FN_CAPS, 14, x + w - 60, bottom + 5, C(Ink::CAB), "MORE BELOW", 1), spot(x + w - 170, bottom - 6, 150, 24, 93);
+    }
+    q -= slide;
+    const auto seen = [&](float a, float b) { return a >= top - 1 && b <= bottom + 1; };
     static const char *N[] = {"ON YOU", "WITH YOU", "AT HOME"};
     int sec = -1;
     swapX = x + w - 128;
@@ -176,6 +196,10 @@ struct ThingsPage {
         bool any = sec == 1;
         for (auto &r : L) any |= r.sec == sec;
         if (!any) continue;
+        if (!seen(q, q + hh)) {
+          q += hh;
+          continue;
+        }
         ink.text(FN_CAPS, 15, x + 24, q + hh * .55f, C(Ink::CAB), N[sec]);
         if (sec == 1) {
           const int n = gear.load(), m = gear.room();
@@ -184,6 +208,10 @@ struct ThingsPage {
         q += hh;
       }
       if (i == L.size()) break;
+      if (!seen(q, q + rh)) {
+        q += rh;
+        continue;
+      }
       const int k = L[i].k;
       const bool on = (int)i == row, far_ = L[i].sec == 2 && !atHome() && k != swap();
       const vec4 fg = C(on ? Ink::NIGHT : Ink::PAPER, far_ && !on ? .5f : 1);

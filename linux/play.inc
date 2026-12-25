@@ -129,6 +129,7 @@
 //   wagon=m,x,v  m metres to the right of the nearest car of a train, x along it, running at v m/s    rail=1  how he rides, twice a second (give a span)
 //   feel=1  speed, breath, health, ice, the nearest car and what else gear changes, twice a second (give a span)
 //   spans=1  what hangs low over the tracks, by line and metre
+//   swim=1  into the nearest water
 //   ace=1  plays the games of the fair well (give a span)
 //   arm=k  he finds a bat (3), pistol (4), submachine gun (5), see PickKind
 //   booth=k  before stall k of the fair (kit_fair.inc)
@@ -977,6 +978,15 @@ struct Take {
       }
     } else if (c.what == "arm") {
       places.take((int)n[0]);
+    } else if (c.what == "swim") {  // to the nearest water wide enough
+      for (float r = 0, a = 0; r < 600; a += 6 / std::max(r, 6.f), r += .15f) {
+        const vec2 q{hero.p.x + cosf(a) * r, hero.p.z + sinf(a) * r};
+        bool all = true;
+        for (int k = 0; k < 8; k++) all &= gTown.wet(q.x + cosf(k * .785f) * 9, q.y + sinf(k * .785f) * 9);
+        if (!all) continue;
+        player.toFoot({q.x, gTown.waterAt(q.x, q.y) + 1, q.y}, hero.yaw);
+        break;
+      }
     } else if (c.what == "spans") {
       for (size_t w = 0; w < trains.line.size(); w++) {
         const auto &L = trains.line[w];
@@ -1033,7 +1043,7 @@ struct Take {
           const vec3 at = cards.at[k] - yawDir(y) * n[1];
           if (b = Player::freeNear(at + vec3{0, .5f, 0}, at.y + 1); len(flat(b - at)) < .5f && ::W.clear(b + vec3{0, 1.5f, 0}, cards.at[k] + vec3{0, .3f, 0})) break;
         }
-        player.toFoot(b, y), mcam.yaw = cam.yaw = y, mcam.pitch = .35f;
+        player.toFoot(b, y), mcam.yaw = cam.yaw = y + .42f, mcam.pitch = .45f;  // a little past him, or he stands before it
       } else cards.have = n[0] >= Cards::N ? (1ull << Cards::N) - 1 : (1ull << (int)n[0]) - 1;
     } else if (c.what == "story") {
       missions.begin((int)n[0], false);
@@ -1701,7 +1711,7 @@ struct Take {
       const int l = gMap.nearest(hero.p, &at, yawDir(hero.yaw), false, 60);
       if (l >= 0) {
         const vec3 p = gMap.at(l, at, &d);
-        player.toFoot(p, atan2f(d.z, d.x));
+        player.toFoot(p + vec3{-d.z, 0, d.x} * n[1], atan2f(d.z, d.x));
         mcam.yaw = cam.yaw = hero.yaw;
         fprintf(stderr, "lane of %s, %.0f m left, %.0f km/h\n", gTown.on && gTown.road[gMap.lane[l].road].name >= 0 ? gTown.str[gTown.road[gMap.lane[l].road].name].c_str() : "a road", gMap.lane[l].len - at, gMap.lane[l].spd * 3.6f);
       }
@@ -2020,11 +2030,12 @@ struct Take {
           mcam.yaw = atan2f(d.z, d.x);
         } else if (c.what == "feel") {  // twice a second, for what gear changes
           static int k = 0;
+          static float near_ = 999;  // the closest any car came since the last line
+          for (auto &q : cars.v)
+            if (q.on && q.driver > DR_PLAYER) near_ = std::min(near_, len(flat(q.p - hero.p)));
           if (k++ % 30 == 0) {
-            float near_ = 999;
-            for (auto &q : cars.v)
-              if (q.on && q.driver > DR_PLAYER) near_ = std::min(near_, len(flat(q.p - hero.p)));
             fprintf(stderr, "feel %s t %.1f at %.2f %.2f v %.2f breath %.3f hp %.2f cash %ld ice %.2f temp %.1f radio %d on %d fov %.2f car %.1f load %d of %d says %s\n", name, t, hero.p.x, hero.p.z, len(flat(hero.v)), hero.stamina, hero.hp, (long)hero.cash, Snow::ice(hero.p.x, hero.p.z, hero.p.y), gEnv.temp, (int)snd.station, (int)snd.pocket, mcam.fov, near_, gear.load(), gear.room(), gDash.tip.c_str());
+            near_ = 999;
             fprintf(stderr, "feel %s has %llx worn %llx with %llx cards %llx sip %d hand %d arms %d%d%d %d %d home %d%d%d %d %d\n", name, (unsigned long long)gear.owned, (unsigned long long)gear.worn, (unsigned long long)gear.with, (unsigned long long)cards.have, thingsPage.sip, hero.weapon, hero.has[1], hero.has[2], hero.has[3], hero.ammo[2], hero.ammo[3], gear.armHome[1], gear.armHome[2], gear.armHome[3], gear.shotsHome[2], gear.shotsHome[3]);
           }
         } else if (c.what == "ace") {  // a good hand at the stalls of the fair

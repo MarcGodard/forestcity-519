@@ -69,9 +69,9 @@ struct Fair {
   }
   float power() const { return .5f - .5f * cosf(gt * (4.2f + 1.3f * (3 - shots))); }  // faster with every swing
   void shoot() {
+    const float p = power();  // before the count: the needle runs faster with every swing gone
     shots--;
     if (game == Kit::FS_STRIKER) {
-      const float p = power();
       needle = p;
       puckV = 3.2f + 7.4f * p * p, puck = .001f;
       noiseAt(SX_THUD, stand(game, 1), .9f, .8f);
