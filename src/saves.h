@@ -23,7 +23,7 @@ struct SaveData {
   int bankOwn = 0, bankReal = 0, bankLuck = 0, bankWeek[Bank::WEEK] = {}, bankDays = 0;
   float bankRest = 0;
   float oval = 0;  // best lap at the speedway, see racing.h
-  int ovalDay = 0, ovalRuns = 0, ovalWins = 0, ovalTop = 0;
+  int ovalDay = 0, ovalRuns = 0, ovalWins = 0, ovalTop = 0, ovalEight = 0;
   bool settled = false;  // has been asked where he wants to live
   std::string title;     // what he calls this game himself
   std::string city;      // of a game online: the server has one for each account, whatever the city
@@ -36,7 +36,7 @@ struct SaveData {
       skated, homes;  // homes: front doors of what he owns or rents, where he lives last, see homes.h. rides: kind and colour of what is his; skated: rails and ledges that have counted as new; coach: how far the first steps on the board are
   float armor = 0, karma = 0, hour = 17.1f, lap = 0, air = 0, top = 0, pin[2] = {};
   double secs = 0, way[4] = {};
-  uint64_t owned = 0, worn = 0;  // see gear.h
+  uint64_t owned = Gear::FIRST, worn = Gear::FIRST;  // see gear.h
   bool food = false, gone = false, asked = false, pinned = false, edge = false;  // edge: has read how far the city goes; gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
   int day = 0;
   bool begun() const { return jobs || secs >= 1; }
@@ -97,6 +97,7 @@ struct SaveData {
     v.num("speedway_starts", ovalRuns, 0, 9999999);
     v.num("speedway_wins", ovalWins, 0, 9999999);
     v.num("speedway_top", ovalTop, 0, 99);
+    v.num("speedway_eight", ovalEight, 0, 2);
     v.set("wanted", list, VK_N);
     v.num("hour", hour, 0, 23.999);
     v.num("score", score, 0, 1e12);
