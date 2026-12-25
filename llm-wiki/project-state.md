@@ -321,3 +321,9 @@ Weather one can feel (owner, 2026-12-24: fog, wet roads and ice patches, drops o
 ice is to be seen as a dull shine; wet roads freeze without snow, bridges first; roads stay wet far longer than a minute, longest when it is cold;
 drops on the windshield from the driver's seat and on glass seen from outside, streaking back with speed, swept by wipers that move with the rain, snow
 building up between sweeps. Dry under bridges and roofs. All of it measured with the speed work: drops only where a camera is near the glass.
+
+Taking the bus (owner, 2026-12-24: "take a bus (and look up the routes and stuff)"). Today he can only drive one; buses in traffic follow no line.
+citydata/london-on/gtfs has the real schedule: 38 routes, about 1,950 stops, every trip and time, days of the week. Wanted: buses that run their line
+by it (weekday, Saturday, Sunday, night), stop at their stops, let people on and off; wait at a stop, get on by the front door, pay, sit or stand, look
+out, ring for the stop, get off; skip ahead to the stop; a page on map and phone: lines drawn, stops, next buses, how to get from here to there on foot
+and by bus with changes; the sign at the stop tells the next ones. Works for others online too: the same buses for all, by the clock.
