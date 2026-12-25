@@ -28,6 +28,11 @@ When there is one, the first page of the game offers it under UPDATE and puts
 it in if you say yes. It can be turned off in OPTIONS.
 It must be in the Applications folder for that.
 
+IF IT BREAKS
+At its next start the game sends us a few lines: its version, your system and
+graphics card, where in the program and in the city it was. Never your name,
+your account or your files. "Send crash reports" in OPTIONS turns it off.
+
 ONLINE
 Pause, then Multiplayer. You need a free account.
 

@@ -1286,6 +1286,7 @@ struct Prog {
 // Every sampler keeps one texture unit for good, so a pass only binds what changes.
 enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER, TU_REAR };
 static bool gLawn = false;  // a city pack's lawns: darker than the parks of the built-in New York
+static void gaveUp(const char *kind, const char *name, const char *log);  // report.h
 static GLuint compileStage(GLenum t, const char *name, const char *src, bool common, std::string defs) {
   GLuint s = glCreateShader(t);
   defs += gLawn ? "#define TOWN\n#define LAWN (uSeas.y>.5?vec3(.225,.300,.090):vec3(.27,.40,.115))\n" : "#define LAWN (uSeas.y>.5?vec3(.62,1.16,.34):vec3(.74,1.30,.36)*1.10)\n";
@@ -1299,6 +1300,7 @@ static GLuint compileStage(GLenum t, const char *name, const char *src, bool com
     char log[4096];
     glGetShaderInfoLog(s, sizeof log, nullptr, log);
     fprintf(stderr, "shader %s failed:\n%s\n", name, log);
+    gaveUp("shader", name, log);
     exit(1);
   }
   return s;
@@ -1316,6 +1318,7 @@ static Prog makeProg(const char *name, const char *vs, const char *fs, const std
     char log[4096];
     glGetProgramInfoLog(p.id, sizeof log, nullptr, log);
     fprintf(stderr, "link %s failed:\n%s\n", name, log);
+    gaveUp("link", name, log);
     exit(1);
   }
   glDeleteShader(a);

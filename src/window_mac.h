@@ -93,6 +93,7 @@ struct Window {
     static bool done = false;
     if (done) return;
     done = true;
+    report.arrived();
     platStill();
     saves.quit();  // first: the line may be slow
     account.quit();
@@ -144,6 +145,7 @@ struct Window {
     id pf = msg<id>(msg<id>(cls("NSOpenGLPixelFormat"), "alloc"), "initWithAttributes:", attr);
     if (!pf) {
       fprintf(stderr, "OpenGL 4.1 is not available on this Mac.\n");
+      gaveUp("window", "OpenGL 4.1", "not to be had");
       CFUserNotificationDisplayAlert(0, kCFUserNotificationStopAlertLevel, nullptr, nullptr, nullptr, CFSTR("Forest City cannot start"), CFSTR("It needs a graphics chip with OpenGL 4.1, which this Mac does not offer."), nullptr, nullptr, nullptr, nullptr);
       exit(1);
     }
@@ -392,9 +394,11 @@ struct Window {
   }
   void run() {
     open();
+    report.window();
     saves.open(Saves::folder());
     net.open(Saves::folder());
     rims.open(Saves::folder());
+    report.send();
     game.init([this](float k) { loading(k); });
     game.warm(0, pw, ph, scale, [this](float k) { loading(.95f + .05f * k); });
     game.in = Input();
@@ -473,6 +477,7 @@ unsigned long Window::onTerminate(id, SEL, id) {
 
 int main(int argc, char **argv) {
   update.first();
+  report.first();
   chooseCity(argc, argv);
   id pool = msg<id>(cls("NSAutoreleasePool"), "new");
   window.run();

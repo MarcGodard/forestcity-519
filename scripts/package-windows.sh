@@ -5,6 +5,7 @@ set -e
 S=/usr/x86_64-w64-mingw32/sys-root/mingw/bin
 D=build/pack/Forest-City-Windows
 rm -rf "$D"; mkdir -p "$D/linux"
+bash scripts/symbols.sh windows build/windows/ForestCity.exe
 cp build/windows/ForestCity.exe "$D/ForestCity.exe"; x86_64-w64-mingw32-strip "$D/ForestCity.exe"
 cp $S/libssl-3-x64.dll $S/libcrypto-3-x64.dll "$D/"
 again=1

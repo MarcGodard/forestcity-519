@@ -2,6 +2,8 @@
 
 ## 2026-12-24
 
+- Crash reports (`src/report.h`, `scripts/README.md`), and symbols of each release kept
+  as artifacts of its run.
 - A setup for Windows and a disk image for the Mac (`scripts/README.md`), unsigned; the
   zips stay for the updater.
 - Hartman's Automotive Repair, Dundas Street, stands as in life and repairs cars in

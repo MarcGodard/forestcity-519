@@ -176,6 +176,7 @@ struct Front {
     if (static bool once = tell; once) once = false, startDay = gEnv.day = dayIn(atoi(tell) & 3);
     if (!gEnv.day) gEnv.day = startDay;
     gEnv.real = gTown.on;
+    report.step(dt, title);
     if (title) gEnv.day = startDay, update.title();
     if (title && update.phase == Update::SET) quit = renew = true;
     gEnv.season = Env::seasonOf(gEnv.day);
@@ -261,9 +262,12 @@ struct Front {
       case 13:
         Gps::on = !Gps::on;
         break;
+      case 14:
+        report.tell = !report.tell, report.allow();
+        break;
     }
   }
-  static const int OPT_N = 14;
+  static const int OPT_N = 15;
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *Y[] = {"SPRING", "SUMMER", "AUTUMN", "WINTER"}, *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
@@ -276,6 +280,7 @@ struct Front {
            : i == 6 ? std::string(Y[Env::seasonOf(dateNow())]) + ", " + Env::date(dateNow(), false)
            : i == 7 ? sim.on ? "REALISTIC" : "ARCADE"
            : i == 11 ? rims.shake ? "ON" : "OFF"
+           : i == 14 ? report.tell ? "ON" : "OFF"
            : i == 13 ? Gps::on ? "ON" : "OFF"
            : i == 12 ? rims.cur ? "SET IT UP" : rims.n ? "NEW: SET IT UP" : "NONE FOUND"
            : i == 10 ? !update.able() ? "NOT IN THIS BUILD" : update.ask ? "ON" : "OFF"
@@ -1001,7 +1006,7 @@ struct Front {
       ink.side(0, 0, W_ * .75f, H, C(Ink::NIGHT, .72f), C(Ink::NIGHT, 0));
     }
     const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? 128 : 160,
-                bh = std::min(H - by - 74, page == OPTIONS ? 98 + OPT_N * 43 - 10.f
+                bh = std::min(H - by - 74, page == OPTIONS ? 116 + OPT_N * 43 - 10.f
                                            : page == STATS ? 404.f
                                            : page == UPDATE ? 330.f
                                                            : 999.f);
@@ -1032,7 +1037,7 @@ struct Front {
     Ink::Dim in(ink, smooth(0, .12f, pageT));
     ink.plate(bx, by, bw, bh, .88f, 12);
     if (page == KEYS) keys(bx, by, bw, bh);
-    optRow = std::min(43.f, (bh - 118) / (OPT_N - 1));
+    optRow = std::min(43.f, (bh - 136) / (OPT_N - 1));
     if (page == OPTIONS) options(bx, by, bw);
     if (page == STATS) stats(bx, by, bw);
     if (page == ONLINE) lobby(bx, by, bw);
@@ -1083,8 +1088,8 @@ struct Front {
   }
   float optRow = 43;  // closer together where the plate is cut short by the picture
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates", "Vibration", "Steering wheel", "Turn by turn"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR, IC_ARROW};
+    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates", "Vibration", "Steering wheel", "Turn by turn", "Send crash reports"};
+    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR, IC_ARROW, IC_WRENCH};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;
@@ -1100,6 +1105,7 @@ struct Front {
       for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 12, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
       spots.push_back({x + 18, yy - optRow * .5f, w - 36, optRow, 200 + i});
     }
+    ink.fit(FN_BODY, 15, x + 74, y + 94 + (OPT_N - 1) * optRow + optRow * .5f + 8, C(Ink::DUST), "If the game breaks: where in the program and the city, version, system and graphics card. Never your name, account or files.", w - 104);
   }
   static std::string miles(double m) { return m * 6.2137e-4 < 10 ? fmt("%.2f mi", m * 6.2137e-4) : fmt("%.1f mi", m * 6.2137e-4); }
   std::vector<std::pair<const char *, std::string>> figures() const {
@@ -1329,6 +1335,7 @@ Options Saves::wishes() {
   d.hide = chart.off;
   d.updates = update.ask;
   d.turns = Gps::on;
+  d.reports = report.tell;
   d.gain = front.gain;
   d.sky = front.sky;
   d.mute = ears.mute;
@@ -1348,6 +1355,7 @@ void Saves::options(const Options &d) {
   chart.off = d.hide & Chart::CAN;
   update.ask = d.updates;
   Gps::on = d.turns;
+  report.tell = d.reports;
   front.gain = d.gain;
   front.sky = d.sky;
   ears.mute = d.mute;
