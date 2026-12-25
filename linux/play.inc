@@ -128,7 +128,7 @@
 //   story=m  job m of the story begins where he stands
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 //   rider  what is heard as if he sat in the last thing put, a bus
-//   voice=k,x  one sound now: 0 somebody mows (x: dBA here), 1 the nearest church rings x times, 2 that share of the newer cars is electric, 3 that share of the cars has the radio on for the whole street, 100 + a Run (over a span) or 200 + an Sfx eight metres ahead
+//   voice=k,x  one sound now: 0 somebody mows (x: dBA here), 1 the nearest church rings x times, 2 that share of the newer cars is electric, 3 that share of the cars has the radio on for the whole street, 4 he turns to the station heard last, 5 real lines from here on, 6 tells what both sets do, 100 + a Run (over a span) or 200 + an Sfx eight metres ahead
 //   aside=m,k  to the nearest place m metres off the asphalt of a road (k 1: a highway; 2: a main road; 3: on dry land that far from water), facing it
 //   listen=name,parts  what is heard in that span as a WAV file beside the saves, parts > 0: that many parts of the sound each alone as well, see listen.inc (give a span)
 #include "bench.inc"

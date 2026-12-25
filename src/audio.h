@@ -5264,7 +5264,7 @@ struct Mixer {
         if (x >= 1) continue;
         const float e = sinf(PI * x) * (tree ? .75f + .25f * sinf(PI * (p + .5f) / 8) : p == 0 ? .6f : 1);
         q.ph += (tree ? 2650 + 62 * (T - 20) + 45 * q.own + 12 * q.wander : 4600 + 42 * (T - 20) + 330 * q.own + 25 * q.wander - 130 * x) / SR, q.ph -= floorf(q.ph);
-        const float s = osc(q.ph) * e * q.g * (tree ? G(1) * 1.5f : G(0) * 1.6f) * 8 / q.d;
+        const float s = osc(q.ph) * e * q.g * (tree ? G(1) * 2.2f : G(0) * 1.6f) * 8 / q.d;
         l += s * (1 - std::max(0.f, q.pan) * .8f), r += s * (1 + std::min(0.f, q.pan) * .8f);
         send[i] += s * .05f * std::min(4.f, q.d / 10);
       }
@@ -6554,7 +6554,7 @@ struct Ears {
       if (t.d < 25 || (i + tick) % 4 == 0 || t.dB == 0) {  // what of it arrives here
         const bool mine = own && !rp && i == s.veh, aboard = seated && c.gen == seated;  // aboard: he sits in it, the motor under the floor at the back
         const TownClass g = gTown.on ? gTown.at(c.p.x, c.p.z) : TC_ROAD;
-        const float stones = g == TC_GRAVEL || g == TC_FARM ? 1.f : g == TC_GRASS || g == TC_YARD || g == TC_PITCH || g == TC_WOOD ? .45f : 0, packed = gEnv.snow > .5f ? gTown.on ? around.packed : .3f : 0;
+        const float stones = g == TC_GRAVEL || g == TC_FARM ? 1.f : g == TC_GRASS || g == TC_YARD || g == TC_PITCH || g == TC_WOOD ? .45f : 0, packed = gEnv.snow > .5f ? gTown.on ? std::max(around.packed, .85f * fresh) : .3f : 0;
         const Oct w = Din::both(Din::arrives(mine || aboard ? 4.f : std::max(d, 1.2f), (around.soft + .6f * gEnv.snow) * smooth(12, 60, d)), Din::both(Din::behind(mine || aboard ? 0 : t.wall), Din::snowed(mine || aboard ? 0 : d)));
         const float mute = mine || aboard ? 1 : smooth(Roads::FAR1, Roads::FAR0, t.d);  // further off he is one of many, see Roads
         t.road = Din::both(Din::tyres(cls, t.sp, gEnv.wet, packed, stones), w).times(mute);
@@ -6823,7 +6823,7 @@ struct Ears {
   float loudT = 0;
   void louds(Scene &o, const Snap &s, bool own, bool rp, float slow, float cold) {
     const bool off = rp || cold <= 0 || away || title || mute;  // he wants no radio, or it would be a real broadcast in a recording
-    const float warm = smooth(12, 25, gEnv.temp) * (1 - gEnv.rain), share = loudShare >= 0 ? loudShare : .008f + .05f * warm;
+    const float warm = smooth(12, 25, gEnv.temp) * (1 - gEnv.rain), share = loudShare >= 0 ? loudShare : .003f + .017f * warm;
     int best = -1;
     float bd = 210;
     if (!off)
@@ -6957,8 +6957,8 @@ struct Ears {
         std::max(1.4f * shore * smooth(75, 8, over > 0 ? 0 : dw) * smooth(26, 4, p.y), gTown.on ? 0.f : north * smooth(POND_R + 25, POND_R, len(vec2{p.x, p.z} - POND)) * .5f);
     if (gTown.on) {
       const float dusk = smooth(.35f, .9f, night), warm = smooth(7, 13, gEnv.temp), q = around.soft * dry * cold;
-      o.bug[0] = ampOf(50) * sqrtf(q) * dusk * warm * (.45f * smooth(148, 160, yd) + .55f * smooth(196, 214, yd)) * smooth(300, 280, yd);  // one kind sings in June, the other from the end of July
-      o.bug[1] = ampOf(45) * sqrtf(sat(north * 2)) * dry * dusk * warm * smooth(200, 222, yd) * smooth(285, 265, yd) * cold;
+      o.bug[0] = ampOf(54) * sqrtf(q) * dusk * warm * (.45f * smooth(148, 160, yd) + .55f * smooth(196, 214, yd)) * smooth(300, 280, yd);  // one kind sings in June, the other from the end of July
+      o.bug[1] = ampOf(51) * sqrtf(sat(.25f * around.soft + north * 2)) * dry * dusk * warm * smooth(200, 222, yd) * smooth(285, 265, yd) * cold;
       o.bug[2] = ampOf(58) * sqrtf(sat(north * 1.6f)) * dry * day * smooth(20, 25, gEnv.temp) * smooth(188, 200, yd) * smooth(255, 240, yd) * smooth(8, 10, h) * smooth(20.5f, 19, h) * cold;
       o.bug[3] = ampOf(56) * smooth(130, 35, around.shore) * dusk * smooth(4, 9, gEnv.temp) * smooth(92, 102, yd) * smooth(150, 138, yd) * cold;
     } else

@@ -16,6 +16,17 @@ struct Listen {
     if (k == 1) ears.ring((int)x);
     if (k == 2) gCurrent = x;
     if (k == 3) Ears::loudShare = x;
+    if (k == 4) {  // he turns to what he heard go by
+      const int st = snd.heardSt, was = snd.radio.at;
+      if (st > 0) snd.tune(st);
+      fprintf(stderr, "voice: heard %d, now on %s, %s\n", st, snd.stationName().c_str(), snd.radio.at != was ? "on the line of that car" : "on a line of his own");
+    }
+    if (k == 5) snd.radio.r[0].start(0), snd.radio.r[1].start(0);  // real lines, as in the window: with the word bench, whose ear listens in real time
+    if (k == 6)
+      for (int i = 0; i < 2; i++) {
+        const Radio &q = snd.radio.r[i];
+        fprintf(stderr, "voice: set %d%s wants %d, %s, ffmpeg %d, song \"%s\"\n", i, i == snd.radio.at ? " (his)" : "", q.want & 255, q.dry ? "dry" : "plays", q.air.pid, q.air.title().c_str());
+      }
     if (k >= 100 && k < 100 + RUN_N) snd.run(k - 100, hero.p + yawDir(hero.yaw) * 8.f + vec3{0, 1, 0}, x);
     if (k >= 200 && k < 200 + SX_N) snd.at(k - 200, hero.p + yawDir(hero.yaw) * 8.f + vec3{0, 1, 0}, x);
   }

@@ -91,7 +91,7 @@ struct Din {
   }
   static Oct snowed(float d) {  // loose snow is the best soft wall there is: little is left of the treble a street further on
     static const float t[8] = {2, 4, 6, 8, 11, 14, 16, 18};
-    const float k = gHush * smooth(4, 70, d);
+    const float k = d <= 0 ? 0 : gHush * (.35f + .65f * smooth(4, 70, d));
     Oct o;
     for (int i = 0; i < 8; i++) o.v[i] = k > 0 ? Oct::up(-t[i] * k) : 1;
     return o;
@@ -150,7 +150,7 @@ struct Roads {
     const float h = gEnv.hour, snow = sat(gEnv.snow), wet = gEnv.wet;
     static const float kmh[] = {104, 80, 58, 54, 48, 38};
     for (int k = 0; k < 6; k++) {
-      const float v = kmh[k] / 3.6f * (1 - .15f * snow), n = daily(k) * hourly(k, h, gEnv.day) / 3600 / v, l = lorries(k, h, gEnv.day), quiet = k > 1 ? snow : .3f * snow;
+      const float v = kmh[k] / 3.6f * (1 - .15f * snow), n = daily(k) * hourly(k, h, gEnv.day) / 3600 / v, l = lorries(k, h, gEnv.day), quiet = std::max(k > 1 ? snow : .3f * snow, gHush);
       give[k] = Oct();
       give[k].add(Din::tyres(Din::CAR, v, wet, quiet, 0), n * (1 - l)), give[k].add(Din::tyres(Din::LORRY, v, wet, quiet, 0), n * l);
       give[k].add(Din::motorColour(false), n * (1 - l) * Oct::up(88)), give[k].add(Din::motorColour(true), n * l * Oct::up(100));
