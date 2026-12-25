@@ -39,6 +39,7 @@
   }
   static bool oddClear(vec2 p) {  // no fence or tree of the map here: one of these stands there instead
     if (gTown.file != "london-on") return false;
+    if (pitClear(p)) return true;
     for (auto &q : odds())
       if (q.clear > 0 && len(p - vec2{q.x, q.z}) < q.clear) return true;
     if (fabsf(p.x + 56) < 6 && fabsf(p.y + 239) < 20) {

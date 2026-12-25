@@ -9,6 +9,7 @@
   // base gmat   colour and kind of the wall: brick stone plain metal wood    gframe  of windows and doors    gcor  ledge over the ground floor, "none" none
   // sign        any of: board letters (straight on the wall) box (lit) blade (hangs over the pavement) upright marquee none; "letters,blade"
   // sw sh sx sy how wide, how high, middle from 0 left to 1 right, height of its foot    bsay  words on the blade    bx  where the blade, upright hangs, 0..1    sz  how far letters stand off the wall
+  // mlit blit   how much the face of a marquee and a blade glow at night, .1 and 0 if they do not say
   // mark markc markx  round emblem of plain shapes: disc ring diamond leaf, its colour, where on the board    awn  colour, "shop" its own colours, "none"; awnings=each: one over each opening, win: over each window; stripe: its second colour
   // eave eavec  a flat canopy that far out over the whole width, its colour    raise  metres the wall goes up over the roof behind the sign (houses of one floor)
   // base wall    the colour and the bricks of the house itself; sw up to 1: a share of the width
@@ -368,7 +369,7 @@
     if (marq) {  // a box over the entrance, one can stand on it
       m.st = S(bg, M_PLAIN, .5f);
       m.bbox({mx - mw * .5f, my, 0}, {mx + mw * .5f, my + mh, md}, 16);
-      m.st = S(k.ink("mface", 0xf2eee2), M_PLAIN, .5f, .10f);
+      m.st = S(k.ink("mface", 0xf2eee2), M_PLAIN, .5f, k.num("mlit", .10f));
       flatWall(m, mx - mw * .5f + .15f, mx + mw * .5f - .15f, my + .18f, my + mh - .14f, md + .015f);
       m.st = S(0xffe2a8, M_GLOW, .5f, .3f);
       for (int i = 0, N = std::max(2, (int)(mw / 1.1f)); i < N; i++) m.box({mx + mw * ((i + .5f) / N - .5f), my - .01f, md * .5f}, {.1f, .012f, .1f}, 8);
@@ -413,11 +414,11 @@
       const float bw = k.num("bw", .85f), bh = k.num("bh", .6f), by = k.num("by", 2.75f), bx = x0 + clampf(k.num("bx", .12f) * w, .15f, w - .15f);
       m.st = S(0x1c1d1f, M_METAL, .5f, 0, .4f);
       m.bbox({bx - .02f, by + bh + .06f, 0}, {bx + .02f, by + bh + .1f, bw + .25f}, 16);
-      m.st = S(k.ink("bbg", s.bg), M_PLAIN, .5f);
+      m.st = S(k.ink("bbg", s.bg), M_PLAIN, .5f, k.num("blit", 0));
       m.bbox({bx - .03f, by, .18f}, {bx + .03f, by + bh, .18f + bw}, 0);
       for (float q : {-1.f, 1.f}) {
         MB o = acrossWall(m, bx, by, q, false);
-        shopName(o, bs.c_str(), s.font, (q > 0 ? -1 : 1) * (.18f + bw * .5f), bh * .5f, .08f, bw - .1f, bh * .6f, k.ink("bfg", s.fg));
+        shopName(o, bs.c_str(), s.font, (q > 0 ? -1 : 1) * (.18f + bw * .5f), bh * .5f, .08f, bw - .1f, bh * .6f, k.ink("bfg", s.fg), std::max(.06f, k.num("blit", 0) * 1.6f));
       }
     }
     if (!blank && !side && has("upright")) {  // tall and narrow, out from the wall above the shop

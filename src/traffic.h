@@ -604,6 +604,16 @@ inline void Traffic::init() {
         }
   }
   if (gTown.on) townSpots();
+  if (gTown.on && gTown.file == "london-on")  // came to the fire in the old pit
+    for (vec3 q : Kit::pitCars()) {
+      Spot o;
+      const float x = Kit::PIT_X + q.x, z = Kit::PIT_Z + q.y;
+      o.p = {x, gTown.lift(x, z), z};
+      o.yaw = q.z;
+      o.kind = q.y > 5 ? VK_MUSCLE : VK_SUV;
+      o.pit = true;
+      spot.push_back(o);
+    }
   Rng keep = cars.r;
   cars.r = Rng(5150);
   for (auto &o : spot)
@@ -642,7 +652,7 @@ static float homesFull(float h, int day) {  // share of the cars of a street tha
   const int w = Env::weekday(day);
   return byClock(w == 0 || w == 6 ? rest : work, h);
 }
-inline bool Traffic::wanted(const Spot &k) const { return k.lot <= (k.home ? homesFull(gEnv.hour, gEnv.day) : lotsFull(gEnv.hour)) * 255; }
+inline bool Traffic::wanted(const Spot &k) const { return k.pit ? Kit::pitParty() : k.lot <= (k.home ? homesFull(gEnv.hour, gEnv.day) : lotsFull(gEnv.hour)) * 255; }
 // Cars per metre of lane at this hour. Midtown is slow all day and only thins out in the small hours; the theatres keep their streets busy until midnight.
 inline float Traffic::density(int id) const {
   if (geo[id].shut) return 0;
