@@ -18,6 +18,8 @@
         {"wonderland", -3703, 1943, 5, "WONDERLAND GARDENS, 1935 to 2003. Dancing under the stars, by the river.", {"We danced here every Saturday. Under the stars, before they built the roof.", "Big bands in the forties, long hair in the sixties. Same dance floor.", "They had a television on an island. People came just to look at it."}},
         {"periscope", 200.5f, 71.8f, 4, "Behind the glass hangs the lower end of a submarine's periscope. The upper end looks out over the roofs.", {"Look up. No, higher. That's a periscope.", "You could get a tent, a trumpet and a trench coat in one shop."}},
         {"office", 261, 172, 6, "Layers of old posters. Every band you ever loved played here before you had heard of them.", {"Best bands I ever saw were in there. You could touch the drummer.", "It was a railway hotel once. The trains still shake the glasses.", "Dark since 2020. I still walk by, just in case."}},
+        {"coaches", -85, 352, 8, nullptr, {"I met my wife at this bus station. She was leaving.", "The big grey dog doesn't stop here anymore. Others do.", "Is this the line for Toronto?"}},
+        {"jeans", -100, -702, 9, nullptr, {"Before they brewed beer in there it was all cowboy boots and dollar nights.", "I lost a shoe on that dance floor in '96."}},
         {"cereal", 2990, -1130, 5, nullptr, {"They made breakfast for half the country in there, till 2014.", "Toasted corn on the west wind. That's how you knew it was Monday."}},
     };
     return all;
@@ -410,6 +412,28 @@
       }
     raise(from, gTown.lift(c.x, c.y));
   }
+  // York at Talbot: where the coaches go from. A timetable on two feet, a bench, somebody's idea of a farewell.
+  void pastCoaches() {
+    const vec2 a{-80.4f, 334.7f}, b{-106.6f, 343.3f}, c = (a + b) * .5f;
+    const Mark from = mark();
+    MB m = pastWall(a, b);
+    const float x = 4.6f;
+    m.st = S(0x2a2e32, M_METAL, .5f, 0, .3f);
+    for (float q : {x - .95f, x + .87f}) m.bbox({q, -.3f, 1.0f}, {q + .08f, 2.35f, 1.08f});
+    m.bbox({x - .87f, .95f, 1.01f}, {x + .87f, 2.3f, 1.07f});
+    m.st = S(0xf0eee4, M_PLAIN, .6f, .05f);
+    flatWall(m, x - .82f, x + .82f, 1.0f, 2.0f, 1.075f);
+    shopName(m, "COACHES", 2, x, 2.15f, 1.08f, 1.2f, .17f, 0xf2c84a, .05f, false);
+    static const char *to[] = {"TORONTO", "KITCHENER", "HAMILTON", "WINDSOR", "SARNIA"};
+    for (int i = 0; i < 5; i++) {
+      shopName(m, to[i], 2, x - .42f, 1.89f - i * .19f, 1.08f, .66f, .11f, 0x1c2430, 0, false);
+      m.st = S(0x5a6068, M_PLAIN, .7f);
+      for (int k = 0; k < 4; k++) flatWall(m, x + .08f + k * .18f, x + .21f + k * .18f, 1.86f - i * .19f, 1.91f - i * .19f, 1.078f);
+    }
+    const vec3 p = xform(m.X, {x, 0, 1.04f});
+    solid(SOL_BOX, {p.x, 0, p.z}, {.95f, 0, .05f}, atan2f(m.X.m[2], m.X.m[0]), CURB, CURB + 2.35f, CURB + 2.35f, SF_METAL);
+    raise(from, gTown.lift(c.x, c.y));
+  }
   void townPast(const TownTile &t, bool fine) {
     if (!fine || gTown.file != "london-on") return;
     const auto in = [&](float x, float z) { return x >= t.x0 && z >= t.z0 && x < t.x0 + Town::T && z < t.z0 + Town::T; };
@@ -422,4 +446,5 @@
     if (in(-3703, 1943)) pastWonderland();
     if (in(202, 77)) pastPeriscope();
     if (in(257, 172)) pastOffice();
+    if (in(-93, 339)) pastCoaches();
   }

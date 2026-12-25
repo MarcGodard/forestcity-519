@@ -42,6 +42,7 @@ from what a search engine told of them, 2026-12-25.
 | McCormick's | A clean rectangle and four bolts by the entrance | Works of 1914, plaque no. 35 of 1991 "currently missing" ([library](https://lpl.ca/books-digital/explore/london-room/local-historic-sites/mccormick-mfg-co)); "sunshine palace" ([Talking Walls](https://www.talkingwallsphoto.com/?p=93)) | Where the plaque hung |
 | London Gardens, the Ice House | Pale letters on the wall of the velodrome | 4380 Wellington Road South, 1963; the proposal on stage on February 22, 1968; the concert stopped after a quarter of an hour in 1965 ([Wikipedia](https://en.wikipedia.org/wiki/London_Ice_House)) | That the letters left a trace, on which wall, how big |
 | Wonderland Gardens | Sign of the city in Springbank Gardens | Opened May 24, 1935, last dance at New Year 2004, burnt in 2005, sign unveiled June 21, 2026 at 285 Wonderland Road South ([library](https://www.lpl.ca/books-digital/explore/london-room/local-historic-sites/wonderland-gardens)) | Look of the sign, its spot on the lawn |
+| Bus station | Timetable on two feet | 101 York Street, coaches again after 2021 ([CBC](https://amp.cbc.ca/lite/story/1.6708047)) | The timetable; the towns on it |
 
 Lines only, too little known or something else stands there today: Jim Bob Ray's
 (585 Richmond, since 2015 the brew pub next to Joe Kool's), Kellogg's, Mother's, the
