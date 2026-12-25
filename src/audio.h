@@ -6853,7 +6853,7 @@ struct Ears {
     snd.theirsTo(loudSt);
     const float d = std::max(1.5f, t.d - VEH[c.kind].half.x * .6f), open = sat(.15f + fabsf(c.door) + ((h >> 9) % 100 < 25 + 75 * warm ? .85f : 0));
     o.loudCar.key = t.gen, o.loudCar.st = loudSt, o.loudCar.open = open, o.loudCar.pan = pan(c.p), o.loudCar.dull = sat(d / 260 + .3f * t.wall);
-    o.loudCar.gain = 8.3f * ampOf(pressed(84 - 20 * log10f(d) - 7 * t.wall - .006f * d - 5 * gHush)) * smooth(190, 110, t.d) * cold;
+    o.loudCar.gain = 8.3f * ampOf(pressed(92 - 20 * log10f(d) - 7 * t.wall - .006f * d - 5 * gHush)) * smooth(190, 110, t.d) * cold;
     o.loudCar.dop = clampf(340 / (340 + dot(t.v - (own ? s.vel : vec3{}), norm(c.p - eye))), .85f, 1.18f) * slow;
     if (d < 28 && open > .5f) {
       if (snd.heardSt != loudSt) snd.heardSong.clear();

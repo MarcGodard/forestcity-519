@@ -11,7 +11,41 @@ struct Listen {
   std::string name;
   int parts = 0;
   double told = 0;  // seconds the ear needed on the main thread
+  // Real lines in real time, without a picture: the other car's set for 14 s, then he turns to that station, then nobody is near.
+  static void lines(int st) {
+    snd.radio.r[0].start(0), snd.radio.r[1].start(0);
+    const auto hear = [&](Radio &q, float secs, const char *what) {
+      float l[441], r[441];
+      double sum = 0, first = -1;
+      int gaps = 0, k = 0;
+      const double t0 = now();
+      for (; k < secs * 100; k++) {
+        const bool was = q.dry;
+        q.read(l, r, 441, 1);
+        if (first < 0 && !q.dry) first = now() - t0;
+        gaps += !was && q.dry;
+        for (int i = 0; i < 441; i++) sum += l[i] * l[i];
+        while (now() - t0 < (k + 1) * .01) usleep(500);
+      }
+      fprintf(stderr, "lines: %s: plays after %.2f s, %d gaps, %.1f dB, ffmpeg %d and %d, song \"%s\"\n", what, first, gaps, 10 * log10(sum / (k * 441) + 1e-9), snd.radio.r[0].air.pid, snd.radio.r[1].air.pid, q.air.title().c_str());
+    };
+    snd.station = ST_OFF;
+    snd.theirsTo(st);
+    hear(snd.radio.theirs(), 14, "the other car");
+    snd.heardSt = st, snd.heardT = gTime, snd.heardSong = snd.radio.theirs().air.title();
+    snd.tune(st);
+    hear(*snd.radio.operator->(), 6, "he turns to it");
+    fprintf(stderr, "lines: %s, hint \"%s\"\n", snd.stationName().c_str(), snd.heardSt < 0 ? "that was it" : "none");
+    snd.theirsTo(st);
+    usleep(300000);
+    fprintf(stderr, "lines: a car with the same station: ffmpeg %d and %d\n", snd.radio.r[0].air.pid, snd.radio.r[1].air.pid);
+    snd.tune(ST_OFF), snd.theirsTo(0);
+    usleep(500000);
+    fprintf(stderr, "lines: all off: ffmpeg %d and %d\n", snd.radio.r[0].air.pid, snd.radio.r[1].air.pid);
+    for (Radio &q : snd.radio.r) q.stop(), q.quit = false, q.live = false;
+  }
   static void voice(int k, float x) {
+    if (k == 7) lines(ST_LIVE + (int)x);
     if (k == 0) ears.mowG = x, ears.mowT = 1e3f, ears.mowS = .3f;
     if (k == 1) ears.ring((int)x);
     if (k == 2) gCurrent = x;
@@ -21,12 +55,6 @@ struct Listen {
       if (st > 0) snd.tune(st);
       fprintf(stderr, "voice: heard %d, now on %s, %s\n", st, snd.stationName().c_str(), snd.radio.at != was ? "on the line of that car" : "on a line of his own");
     }
-    if (k == 5) snd.radio.r[0].start(0), snd.radio.r[1].start(0);  // real lines, as in the window: with the word bench, whose ear listens in real time
-    if (k == 6)
-      for (int i = 0; i < 2; i++) {
-        const Radio &q = snd.radio.r[i];
-        fprintf(stderr, "voice: set %d%s wants %d, %s, ffmpeg %d, song \"%s\"\n", i, i == snd.radio.at ? " (his)" : "", q.want & 255, q.dry ? "dry" : "plays", q.air.pid, q.air.title().c_str());
-      }
     if (k >= 100 && k < 100 + RUN_N) snd.run(k - 100, hero.p + yawDir(hero.yaw) * 8.f + vec3{0, 1, 0}, x);
     if (k >= 200 && k < 200 + SX_N) snd.at(k - 200, hero.p + yawDir(hero.yaw) * 8.f + vec3{0, 1, 0}, x);
   }
