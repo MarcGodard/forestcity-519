@@ -456,7 +456,7 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
   vE=vec3(dot(aI0.xyz,p),dot(aI1.xyz,p),dot(aI2.xyz,p))+(vec3(aI0.w,aI1.w,aI2.w)-uCam);
 #ifdef TOWN
 #ifdef P_BASE
-  if(m==0&&aM.w>.99) vC=vec4(mix(vC.rgb,vec3(.27,.32,.39),.92*wire*wire),.75);
+  if(m==0&&aM.w>.99) vC=vec4(mix(vC.rgb,vec3(.16,.19,.24),.60*wire),.75);
 #endif
   if(m==2&&aM.y>.99) gl_Position.z-=gl_Position.w*2e-7;              // lanes over their road
 #endif
