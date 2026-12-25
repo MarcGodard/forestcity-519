@@ -160,7 +160,7 @@
     }
   }
   void homeEntryDoor(MB m, const HomeStyle &q, float x, float b0, unsigned paint) {
-    const bool high = q.old && q.win == "tall";  // a light over the door
+    const bool high = q.old && q.win == "tall" && homeHead > 2.75f;  // a light over the door, below the eaves
     const float D = .1f, t = b0 + 2.1f, top = high ? t + .36f : t;
     homeHole.push_back({x - .48f, x + .48f, b0, top});
     m.lod = 1;
@@ -746,6 +746,7 @@
   };
   std::vector<HomeWay> homeWay;
   const TownHouse *homeNow = nullptr;  // the one being built
+  float homeHead = 9;                 // from the floor to the gutter over its door
   MB mbAt(const mat4 &X) {
     MB m = mb();
     m.X = X;

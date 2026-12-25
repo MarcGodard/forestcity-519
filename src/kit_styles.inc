@@ -175,10 +175,10 @@
     const auto hidden = [&](vec3 k) {  // under the roof of another part: a board there would lie on that roof as a white line
       for (size_t i = 0; all && i < all->size(); i++) {
         const auto &o = (*all)[i];
-        const float dx = std::min(k.x - o.x0, o.x1 - k.x), dz = std::min(k.z - o.z0, o.z1 - k.z), hx = (o.x1 - o.x0) * .5f, hz = (o.z1 - o.z0) * .5f, half = std::max(.5f, o.form == 1 ? hx : o.form == 0 ? hz : std::min(hx, hz));
+        const float dx = std::min(k.x - o.x0, o.x1 - k.x) + (o.form == 0 ? .35f : 0), dz = std::min(k.z - o.z0, o.z1 - k.z) + (o.form == 1 ? .35f : 0), hx = (o.x1 - o.x0) * .5f, hz = (o.z1 - o.z0) * .5f, half = std::max(.5f, o.form == 1 ? hx : o.form == 0 ? hz : std::min(hx, hz));
         if (i == self || dx < .1f || dz < .1f) continue;
         const float up = o.form == 3 ? 0 : std::max(.35f, std::min(o.rise, half * 1.35f)) * std::min(1.f, (o.form == 1 ? dx : o.form == 0 ? dz : std::min(dx, dz)) / half);
-        if (o.eave + up > k.y - .12f) return true;
+        if (o.eave + up > k.y + (i < self ? -.12f : .03f)) return true;  // of two alike the first keeps its boards
       }
       return false;
     };
@@ -276,7 +276,7 @@
     a = std::max(a, lo), b = std::min(b, hi);
     const float need = kind == "steps" || kind == "rail" || kind == "hood" || kind == "belt" ? 0 : 2.1f;
     if (need > 0 && (b - a < need || x - a < .8f || b - x < .8f || !homeRoom(m.X, a + .1f, b - .1f, d + .6f))) kind = "hood", d = 1.15f;
-    if (!two && F < 2.75f && kind == "hood") kind = "steps";  // the eaves are just above the door: no room for a roof of its own
+    if (homeHead < 2.95f && kind == "hood") kind = "steps";  // the eaves are just above the door: no room for a roof of its own
     const bool deep = kind == "porch" || kind == "half" || kind == "posts" || kind == "arch" || kind == "over";
     if (!deep) a = x - .85f, b = x + .85f;
     const float top = std::min(b0 + 2.55f, b0 + F - .12f), y = b0 - .03f;
@@ -529,6 +529,7 @@
       const bool brick = lo.mat == M_BRICK, brickUp = hi.mat == M_BRICK;
       const int cell = (h.seed % 97) * 41 + (int)e * 7;
       const int units = rowed && (front || front_ < -.75f) ? homeUnits(h, w) : 0;
+      homeHead = T - drop - b0;
       if (units) {  // a row: the same house again and again
         const float U = w / units;
         for (int i = 0; i < units; i++) {
@@ -573,6 +574,8 @@
         float lo_ = .05f, hi_ = w - .05f;
         if (gate) (P.gx > x ? hi_ : lo_) = P.gx > x ? P.gx - .25f : P.gx + P.gw + .25f;
         if (entry == "over" && hi_ - lo_ < 4) entry = "hood";
+        for (auto &s : run)
+          if (x > s.x - .01f && x < s.y + .01f) homeHead = s.z - drop - b0;
         doorZ = homeEntry(m, q, entry, x, w, b0, F, lo_, hi_, floors > 1, fine);
         shut_.push_back({x - 1.05f, x + 1.05f});
         const bool wide = (entry == "porch" || entry == "half") && doorZ > 1.9f;
@@ -628,7 +631,7 @@
             const int k = std::max(1, (int)ceilf(b0 / .2f) - 1);
             for (int i = 0; i < k; i++) m.bbox({x - .62f, -.8f, i ? .75f + (i - 1) * .27f : 0}, {x + .62f, (b0 - .04f) * (1 - (float)i / k), .75f + i * .27f}, 16 | 4);
             hold(m, {x - .62f, 0, 0}, {x + .62f, b0 - .04f, .75f}, SF_CONCRETE, false);
-            if (own.chance(.5f) && T > b0 + 2.95f) {
+            if (own.chance(.5f) && T - drop > b0 + 2.95f) {
               m.st = q.roof;
               slope(m, {x - .8f, b0 + 2.42f, .7f}, {x + .8f, b0 + 2.42f, .7f}, {x + .8f, b0 + 2.72f, .02f}, {x - .8f, b0 + 2.72f, .02f});
               m.st = S(q.trim, M_PLAIN, .6f);
@@ -662,7 +665,7 @@
         }
         if (old && lo.mat == M_BRICK && w > 5 && ivy < .07f) homeIvy(m, fromStreet(.1f) - (towards ? 2.8f : 0), fromStreet(.1f) + (towards ? 0 : 2.8f), T * .85f, own);
       }
-      if (old && B.form != 1 && front && frieze < .7f && run.size() < 3) {  // a broad board under the eaves, brackets on the richer ones
+      if (old && B.form != 1 && front && frieze < .7f && run.size() < 3 && z < B.z1 + .3f && F - drop > 2.92f) {  // a broad board under the eaves, brackets on the richer ones
         m.st = S(q.trim, M_PLAIN, .65f);
         for (auto &s : run) {
           const float t = s.z - drop - .2f;
@@ -852,7 +855,7 @@
           const float g = std::min(w / m * .3f, 1.7f), R = std::min(g * .9f, rise * .8f);
           homeGable(X, c.x0 + (j + .5f) * w / m, g, c.eave, R, c.z1 + .02f, c.z1 - R / pitch - .1f, .2f, q.roof, gable, q.trim, false, fine);
         }
-      } else if (sloped && !rowed && gablets < k.num("gablet", 0) && P.box.size() < 3) {  // a small gable in the wall, over the door or beside it
+      } else if (sloped && !rowed && gablets < k.num("gablet", 0) && P.box.size() < 3 && (P.box.size() < 2 || P.box[1].z1 < c.z1 + .3f)) {  // a small gable in the wall, over the door or beside it
         const float g = std::min(w * .24f, old ? 1.6f : 2.1f), R = std::min(g * (old ? 1.2f : .85f), rise * .85f);
         const vec2 dw = homeDoor(h, nullptr) - a0;
         float x = dot(dw, u0);
