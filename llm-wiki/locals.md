@@ -128,3 +128,35 @@ how to win it. Keys of the tasks: `reverie coins abruzzi taverna coakleys singin
 balbonis jills endo baracoa willies german laser covergirls noulty utc abtents
 fixright daughters arnolds jackpine sikorski greens daveheat skinner ddd
 freshmeat`, and `cronyn`.
+
+### Open, 25 December 2026
+
+Played to the end by `taleplay` and paid, in a build before the last merges:
+reverie, coins, abruzzi, taverna, coakleys, singing, jills, endo, baracoa,
+willies, laser (behind the light), noulty, abtents, daughters, sikorski, ddd.
+
+Not yet played, or not to the end:
+
+- greens (the script pressed too seldom, since changed), arnolds (another task
+  began in its place, since moved), laser on the blue team.
+- Everything outdoors: balbonis, jackpine, daveheat, german, covergirls, skinner,
+  fixright, freshmeat, utc. The tie-break of utc once from start to end:
+  `sport=6,1` plays it.
+- cronyn: dome, finder and first targets worked, the end was not reached. The
+  view without the panels, the blurred ring, the two clumps of the double cluster
+  and the light inside were changed and not looked at since.
+- For any of them: by hand on keys and pad, F in the middle, a second time, death,
+  arrest and loading while a panel is open.
+- Compiles on Windows and macOS. On Linux the last merges passed only a syntax
+  check, no build has run since.
+- Pictures of the second trial bake: observatory, Willie's, Fix Right, the second
+  Balboni's.
+
+Waits for others:
+
+- A full bake: six shops, the front of Endo, the observatory and three things on
+  it are in `tools/cities/london-on.json`, not in the pack. Tasks work without.
+- Each switch waits for the yes of that business.
+- **The second Balboni's stands in a guessed unit.** Known is only the plaza at
+  Fanshawe Park Road and Wonderland Road, on the Fanshawe side. Which door it is
+  has to be looked up before the bake.
