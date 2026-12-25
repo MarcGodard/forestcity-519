@@ -180,13 +180,9 @@ struct Front {
     if (title) gEnv.day = startDay, update.title();
     if (title && update.phase == Update::SET) quit = renew = true;
     gEnv.season = Env::seasonOf(gEnv.day);
-    gEnv.snow = gEnv.season == Env::WINTER;
+    const bool rosy = !title && gear.on(Gear::ROSE);
+    weather.step(dt, sky, rosy, title || tally.secs < 900);
     shopping.weather();
-    if (!sky || gEnv.live) return;  // with others there is one sky for all
-    auto to = [&](float &v, float w, float k) { v = v < w ? std::min(w, v + k * dt) : std::max(w, v - k * dt); };
-    to(gEnv.rain, sky == 2 ? .85f : 0, .25f);
-    to(gEnv.wet, sky == 2 ? 1.f : 0, sky == 2 ? .10f : .03f);
-    to(gEnv.fog, sky == 3 ? .75f : 0, .15f);
   }
   // New York starts in the October it was built for, a town today; from there the days pass.
   static int today() {
@@ -263,11 +259,22 @@ struct Front {
         Gps::on = !Gps::on;
         break;
       case 14:
+        if (!title) rose();
+        break;
+      case 15:
         report.tell = !report.tell, report.allow();
         break;
     }
   }
-  static const int OPT_N = 15;
+  static void rose() {  // on and off
+    if (!gear.has(Gear::ROSE)) return;
+    gear.wear(Gear::ROSE, !gear.on(Gear::ROSE));
+    weather.jump = true;
+    recd.low = std::max(recd.low, recd.count - 1), moments.kept.clear(), moments.open = false;  // no replay or clip in two seasons
+    shopping.dress(shopping.outfit, shopping.hair);
+  }
+  static const char *rosy() { return gear.has(Gear::ROSE) ? "It is always July in here." : "Somebody you help may have a pair."; }
+  static const int OPT_N = 16;
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *Y[] = {"SPRING", "SUMMER", "AUTUMN", "WINTER"}, *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
@@ -280,13 +287,14 @@ struct Front {
            : i == 6 ? std::string(Y[Env::seasonOf(dateNow())]) + ", " + Env::date(dateNow(), false)
            : i == 7 ? sim.on ? "REALISTIC" : "ARCADE"
            : i == 11 ? rims.shake ? "ON" : "OFF"
-           : i == 14 ? !report.able() ? "NOT IN THIS BUILD" : report.tell ? "ON" : "OFF"
+           : i == 15 ? !report.able() ? "NOT IN THIS BUILD" : report.tell ? "ON" : "OFF"
            : i == 13 ? Gps::on ? "ON" : "OFF"
+           : i == 14 ? title ? "IN THE GAME" : !gear.has(Gear::ROSE) ? "NOT YET" : gear.on(Gear::ROSE) ? "ON" : "OFF"
            : i == 12 ? rims.cur ? "SET IT UP" : rims.n ? "NEW: SET IT UP" : "NONE FOUND"
            : i == 10 ? !update.able() ? "NOT IN THIS BUILD" : update.ask ? "ON" : "OFF"
            : i == 9 ? sharp ? "SHARP" : "SMOOTH"
            : i == 8 ? !sim.on ? "ARCADE: AUTOMATIC" : sim.manual ? "MANUAL" : "AUTOMATIC"
-           : sky == 2 && gEnv.snow > .5f ? "SNOW"
+           : sky == 2 && gEnv.white > .5f ? "SNOW"
                     : S[sky];
   }
 
@@ -693,6 +701,7 @@ struct Front {
         else if (k == 4) net.signOut(), opt = 0;
         else if (k == 5) net.leave(false);
         else if (k == 6) estate.seen = !estate.seen;
+        else if (k == 15) rose();
         else if (k == 7) net.note.clear(), account.create();
         else if (k == 8) net.note.clear(), account.entry();
       }
@@ -729,7 +738,7 @@ struct Front {
         o.push_back({"SIGN OUT", "", 4});
         return o;
       case Net::IN:
-        return {near, {"LEAVE THIS WORLD", game_() ? "back to your game alone" : "", 5}, {"SIGN OUT", "", 4}};
+        return {near, {gear.on(Gear::ROSE) ? "ROSE-COLOURED GLASSES: ON" : "ROSE-COLOURED GLASSES", rosy(), 15}, {"LEAVE THIS WORLD", game_() ? "back to your game alone" : "", 5}, {"SIGN OUT", "", 4}};
       default:
         return {{"CANCEL", "", 1}};
     }
@@ -847,7 +856,7 @@ struct Front {
           if (n++ < 12) s += (n > 1 ? ", " : "") + g.second.name;
         if (n > 12) s += fmt(" and %d more", n - 12);
         if (n) s += ".";
-        s += " ENTER on the street lets you say something.";
+        s += " ENTER on the street lets you say something. The weather is that of London now, by Environment and Climate Change Canada.";
       }
     }
     float yy = y + 88;
@@ -1088,8 +1097,9 @@ struct Front {
   }
   float optRow = 43;  // closer together where the plate is cut short by the picture
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates", "Vibration", "Steering wheel", "Turn by turn", "Send crash reports"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR, IC_ARROW, IC_WRENCH};
+    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates", "Vibration", "Steering wheel", "Turn by turn", "Rose-coloured glasses", "Send crash reports"};
+    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR, IC_ARROW, IC_SUN, IC_WRENCH};
+    if (opt == 14) ink.text(FN_BODY, 16, x + w - 130, y + 33, C(0xffa8c0), rosy(), 1);
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;
@@ -1382,7 +1392,7 @@ std::array<long, 14> Saves::marks() const {
           gigs.rides + gigs.drops * 100000L,
           (estate.veil[0] << 20) + estate.moved * 2 + estate.asked,
           bank.has[0] ^ bank.has[1] << 5 ^ bank.days,
-          (long)(work.last & 0xffffff)};
+          (long)(work.last & 0xffffff) ^ (long)(gear.owned * 3 + gear.worn & 0xffffff)};
 }
 SaveData Saves::take() const {
   SaveData d;
@@ -1403,7 +1413,7 @@ SaveData Saves::take() const {
   d.pick = (int)M.pick;
   d.bought = M.bought;
   d.outfit = shopping.outfit, d.hair = shopping.hair, d.person = shopping.me;
-  d.karma = karma.v, d.prayed = deeds.prayed, d.shiftDay = work.day, d.shifts = work.shifts, d.shiftLast = (double)work.last, d.deeds = karma.deeds, d.food = karma.box;
+  d.karma = karma.v, d.prayed = deeds.prayed, d.shiftDay = work.day, d.shifts = work.shifts, d.shiftLast = (double)work.last, d.deeds = karma.deeds, d.food = karma.box, d.owned = gear.owned, d.worn = gear.worn;
   d.gigStars = gigs.rating, d.gigRides = gigs.rides, d.gigDrops = gigs.drops, d.gigPaid = gigs.earned;
   std::copy(bank.has, bank.has + 2, d.bank), std::copy(bank.grown, bank.grown + 2, d.bankNew), std::copy(bank.week, bank.week + Bank::WEEK, d.bankWeek);
   d.bankEver = bank.ever, d.bankOwn = bank.own, d.bankReal = bank.real, d.bankRest = bank.rest, d.bankLuck = bank.luck, d.bankDays = bank.days;
@@ -1474,6 +1484,9 @@ void Saves::apply(const SaveData &d) {
   work.day = d.shiftDay, work.shifts = d.shifts, work.last = (long long)d.shiftLast;
   std::copy(d.bank, d.bank + 2, bank.has), std::copy(d.bankNew, d.bankNew + 2, bank.grown), std::copy(d.bankWeek, d.bankWeek + Bank::WEEK, bank.week);
   bank.ever = d.bankEver, bank.own = d.bankOwn, bank.real = d.bankReal, bank.rest = d.bankRest, bank.luck = d.bankLuck, bank.days = d.bankDays, bank.seen = false;
+  gear.owned = d.owned, gear.worn = d.worn;
+  if (d.deeds > 0) gear.give(Gear::ROSE);  // from before there were any
+  weather.jump = true;
   shopping.me = d.person;
   shopping.dress(d.outfit, d.hair);
   gigs.reset(d.gigStars, d.gigRides, d.gigDrops, d.gigPaid);

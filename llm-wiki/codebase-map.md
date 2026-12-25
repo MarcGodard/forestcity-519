@@ -44,6 +44,8 @@ Trust the files over this table when they disagree.
 | `src/wreck.h` | — | which buildings of a city pack are broken into or have come down |
 | `src/world_kit.h` | 5 | tiles built on worker threads; `struct Kit`, assembled from the `kit_*.inc` files |
 | `src/world_stream.h` | — | the loaded city: streaming tiles, lawn trees and fences per 64 m square |
+| `src/weather.h` | 2b | which sky there is: London's own online, spells by date and hour alone, the option, the pink glasses. Everybody else reads `gEnv`: `rain` (how hard it falls), `white` (as snow), `snow` (on the ground), `wet`, `fog`, `cloud`, `temp` |
+| `src/gear.h` | - | things he owns and has on, by number, in the save |
 | `src/characters.h` | 6 | people as 23 joints, posing and drawing; heads by shape, their faces are painted in the scene shader (`face()` in `renderer.h`) |
 | `src/seasons.h` | 6 | what people wear outside by season: `outside()` dresses a look, the wardrobe in `street_life.h` keeps the result |
 | `src/tank.h` | — | the Sherman in the park |
@@ -70,7 +72,7 @@ Trust the files over this table when they disagree.
 | `src/wildlife.h` | — | geese of the river parks, squirrels, the December lights in Victoria Park, the player and a train; the birds sit behind the pigeons in `Snap::bird` |
 | `src/replay.h` | 15 | every tick recorded; Z replays; cameras |
 | `src/collection.h` | — | collection day: bags, green bins and blue boxes at the kerb, the two trucks that fetch them and their crews |
-| `src/traffic.h` | 16 | road traffic: who appears where, which are real cars, junctions |
+| `src/traffic.h` | 16 | road traffic: who appears where, which are real cars, junctions, how far over or under the limit each kind drives in a city pack (`goes()`), slow drivers and learners |
 | `src/places.h` | 17 | pickups, lost tapes, stunt jumps, spray shops, stalls |
 | `src/karma.h` | 17b | what the town thinks of the player (-100..100, city packs only), the crimes that lower it, his clothes by it |
 | `src/person.h` | 17c | the player's own character as twenty small numbers: palettes, how they become a `Look`, reading one from another player. Same table as `PERSON` in `src/player.js` of forestcity-519-server |

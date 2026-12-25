@@ -286,8 +286,8 @@ date set. Known so far, from the code only:
 - To find out first: how complete OpenStreetMap is there (buildings above all),
   a height model fine enough for steep streets, and free street photos.
 
-Weather (owner, 2026-12-24, for 0.2): online the sky of the real London, alone spells that suit the month;
-"rose-coloured glasses" make it a dry summer day for this player only, others keep the real sky. They are earned, easily and early: a gift for the first good deed.
+Weather (2026-12-24): online the sky of the real London, measured, also the snow on the ground (`src/weather.js` of the server); alone spells that suit
+the month, always the same for a date and hour, dry for the first quarter of an hour of a new game. "Rose-coloured glasses" make it a dry summer day for this player only, others keep the real sky. They are earned, easily and early: a gift for the first good deed.
 Instruments (owner, same day): after 0.2 a horizon and height dial for aircraft, then odometer and warning lights.
 Gear section (owner's idea, 2026-12-24, after 0.2 with the exploring tasks): page GEAR in the pause menu; things earned by
 doing something in the city, never by money alone, each with one small effect and a line on where it came
@@ -295,3 +295,6 @@ from; what is not found yet shows as a grey shape with a hint. Today he owns onl
 clothes bought stay in it too. First item, in 0.2: the pink glasses.
 Crash reports (owner, 2026-12-24, for 0.2, branch `reports`): game -> game server, grouped there -> the website's public
 /error-report, which files them in Sitetra's error log under the site. No key and no change to Sitetra needed.
+Chat (owner, 2026-12-24): only who is within 100 m hears it (server, `World.said`), never the whole world. Right after 0.2,
+before the speedway: trade numbers with somebody met in the game, then text from anywhere on the phone; block and
+report on a player.

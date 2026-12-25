@@ -1923,8 +1923,9 @@ struct Life {
   // Is the stretch of road under a crosswalk free of cars that would get there before him?
   bool roadClear(const WalkNet::Link &l, float need) const {
     vec3 rt = side(l.d);
+    const float far_ = gTown.on ? 110 : 60;
     for (auto &c : cars.v) {
-      if (!c.on || fabsf(c.p.x - l.p.x) > 60 || fabsf(c.p.z - l.p.z) > 60 || fabsf(c.p.y - l.p.y) > 4) continue;
+      if (!c.on || fabsf(c.p.x - l.p.x) > far_ || fabsf(c.p.z - l.p.z) > far_ || fabsf(c.p.y - l.p.y) > 4) continue;
       vec3 q = c.p - l.p;
       float s = dot(q, l.d), o = dot(q, rt);
       if (s < -1 || s > l.len + 1) continue;
@@ -4436,6 +4437,7 @@ struct Traffic {
   static const uint32_t PARKED = 0x40000000, HOMES = 0x20000000;               // agents appear in the open no nearer than SIGHT; from PARKED on it is the gen of a parked car, from PARKED + HOMES on of one at a house
   enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK };         // on the lane; knocked off it, physics has the car; steering back to it
   enum Halt : uint8_t { H_NONE, H_BUS, H_FARE, H_GOODS, H_LEAVE, H_ROUND };  // bus stop; a cab letting somebody in or out; a van double-parked with its hazards on; a garbage truck before the houses, see collection.h
+  enum { WAY = 8 };  // pieces of road a driver knows of ahead. Outside city packs only the first four
   struct Agent {
     bool on = false;
     uint8_t kind = 0;
@@ -4445,17 +4447,20 @@ struct Traffic {
     uint32_t gen = 0;
     vec3 col;
     int car = -1;  // car: slot in cars, or -1
-    int plan[4] = {-1, -1, -1, -1}, back[2] = {-1, -1};
-    float s = 0, v = 0, acc = 0, want = 0;  // plan: this lane and the next three pieces of the way. s: front axle along plan[0]. want: acceleration asked for
+    int plan[WAY] = {-1, -1, -1, -1, -1, -1, -1, -1}, back[2] = {-1, -1};
+    float s = 0, v = 0, acc = 0, want = 0;  // plan: this lane and the next pieces of the way. s: front axle along plan[0]. want: acceleration asked for
     vec3 F, T, p, dir{1, 0, 0};
     float home = 0;  // where across his lane he rides when nothing is in the way: on a bicycle in the lane for those
     float lat = 0, latV = 0, latT = 0, steer = 0, odo = 0;  // front and rear axle on the road, middle of the body, heading. lat: how far the front axle is
                                                             // right of the lane's middle, latT: where it should be
+    float zeal = -1, shy = 0;  // in a city pack: how far over the limit he goes, 0 the slowest of those who keep up .. 1, see goes(); shy: km/h he stays under it instead. Below 0: goes by pace
     float pace = 1, head = 1.2f, s0 = 2, A = 2, off = 1,
           rude = 0;  // share of the speed limit, headway, standing gap, acceleration, distance kept from the stop line, 0 polite .. 1 cab driver on a bad day
     float wait = 0, slow = 0, clear = 0, give = 0, honk = 0, panic = 0, way = 0, haltT = 0, haltS = 0, haltLat = 0, mindT = 0, sigT = 0, dive = 0, diveV = 0,
           roll = 0, tm = 0, age = 0, quiet = 0, back_ = 0, lastBack = 0, push = 0, asked = 0, squeeze = 0;  // squeeze: seconds left to go out of turn, where everybody waits for everybody
     bool blind = false;  // one in fifty does not look far behind him before he changes lanes
+    int stops = -1;  // the lane at the end of which he has begun to stop on yellow
+    int lead = -1;  // whom he follows, however far ahead
     int askLane = -1, haltLane = -1, sig = 0,
         foe = -1;  // wait: seconds held up by something other than a light; slow: seconds in this queue, red lights included; clear: a siren is behind him and
                    // he makes room by going on over the crossing, give: he stops short of it because one is coming from the side; way: seconds left of making
@@ -4490,6 +4495,9 @@ struct Traffic {
     float ends = INF;             // of a town: from here on it runs into the lane beside it
     int into = -1;                // which one that is
     bool tight = false;           // a short piece between two junctions, where a car hardly fits: they are driven as one
+    float post = 0;               // of a town: km/h on the sign; 0: a turn over a junction, or no town
+    bool calm = false;            // where nobody speeds: by a school or a park, in the heart of the city
+    std::vector<int> up;          // of a town: the paths that lead into it
     std::vector<int> feed;        // of such a piece: the paths that lead into it
   };  // per lane: straight, flat, its direction, tangents and speed limits at its points, lowest limit, right of way, and for links the lane they leave. shut:
       // nobody drives there: it lies over another road's lane, or is a turn that would only hold others up; ease: how well the traffic gets away at the end of
@@ -4608,6 +4616,7 @@ struct Traffic {
   friend struct TrafficTest;
   void reset(vec3 c);
   void survey();
+  void limits();
   void coverage(vec3 c);
   void eval(int id, float s, vec3 &p, vec3 &d) const;
   void along(const Agent &a, float ds, vec3 &p, vec3 &d) const;
@@ -4615,6 +4624,8 @@ struct Traffic {
   void obstacles();
   void refill(vec3 c);
   float density(int lane) const;
+  float goes(const Agent &a, int lane) const;
+  bool nearing(const Agent &a, int lane, int path, float more, float me, float mine, float his, bool merge) const;
   int kindFor(int lane);
   bool put(int lane, float s, bool open, int haul = 0);  // haul: a truck of collection day, see hauls()
   void drop(Agent &a);
@@ -4632,6 +4643,7 @@ struct Traffic {
   int bump(const Agent &a) const;  // whom he would run into before he can stop, see Ob, or -1
   bool coming(const Agent &a, int lane, float s, float from, float to, float care = 1) const;
   float space(const Agent &a, int me, float way, int *who = nullptr) const;
+  bool against(const Agent &a) const;
   Hit probe(const Agent &a, float lat, float margin);
   float junction(Agent &a, float &hold);
   void gather_(const Agent &a, float reach);

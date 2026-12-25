@@ -32,7 +32,8 @@
 //   plays  rolls round every playground on its concrete and up its slide, and tells what would stop a board
 //   churches  walks in at every door of every church and up to the altar
 //   resume  goes on with the game saved in $GRIDLOCK_SAVES    games  the page of the saved games    game=i  plays the one in place i; game=i,1 a new one there    dump=n  all that one game could inherit from another, into $GRIDLOCK_SAVES/dumpn.txt
-//   real  plays in real time from here on    token  takes the key of $GRIDLOCK_TOKEN; lobby then calls the server    cut  the line breaks; cut=1 until mended
+//   sky=k  the sky as in the game, k: the option Weather; without it all is dry    air=fall,white,fog,cloud,lies,degrees  this sky    grips  how snow holds as it begins to lie    months  what the months are like alone    rose=1  gives him the pink glasses and puts them on or off
+//   escort  keeps him at the side of the lady (give a span)    real  plays in real time from here on    token  takes the key of $GRIDLOCK_TOKEN; lobby then calls the server    cut  the line breaks; cut=1 until mended
 //   tour  tries every way through every house for sale
 //   drives  every car at every house of the city: how many, and how many of them touch a wall or each other
 //   cruise=v  takes the vehicle he sits in along the lanes at v m/s, straight on where it can (give a span)
@@ -46,6 +47,8 @@
 //   turns  from which lanes the cars within 250 m turn at lights, who stands for long, who is hit, and how lights for people on foot are kept (give a span)
 //   squeeze=n  n times: he drives steadily beside a car whose lane is about to end, on Wonderland, Wellington and Oxford in turn; counts how often it touches him (give a span of 9 s for each)
 //   flow  how the traffic within 250 m gets on, every ten seconds and in all (give a span)    snow  what lies under him or his wheels, five times a second (give a span)
+//   aboard=k,tags  the picture is taken from the seat of somebody in traffic, he unseen above it: k -1 the nearest car, else the nearest of kind k, 100 a learner, 101 from ahead and to the right of that one, looking back; tags 1: tells where in every picture the other cars are and how fast they go (give a span)
+//   speeds  what everybody within 250 m drives where nothing holds him up, once a second: which car, what the sign says, km/h, kind, street; in the end how many people were hit and how often somebody braked hard (give a span)
 //   kerb=h,m  m before the nearest kerb with h m of ploughed snow on it, square to it    lawn=m  at the edge of so much open grass, facing east
 //   plow=m,r  m ahead of the nearest snowplow and r to its right, looking back at it (from behind when m is below 0)
 //   own=h,s  the car he sits in is his by right, h: how sound it is, 0 to 1, s: seconds it has been on fire    honest=1  how near anything shady comes to a real garage
@@ -181,7 +184,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken")
+      } else if (c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -203,6 +206,7 @@ struct Take {
     say("_he", fmt("mode %d at %.2f %.2f %.2f yaw %.2f hp %.3f stamina %.2f heat %.2f dead %d%d", (int)hero.mode, hero.p.x, hero.p.y, hero.p.z, wrapPi(hero.yaw), hero.hp, hero.stamina, hero.heat, hero.dead, hero.busted));
     say("_ride", hero.veh < 0 ? "-" : fmt("%s at %.1f %.1f fuel %.3f health %.3f speed %.1f engine %d colour %.2f", cars.v[hero.veh].name(), cars.v[hero.veh].p.x, cars.v[hero.veh].p.z, cars.v[hero.veh].fuel, cars.v[hero.veh].health, len(cars.v[hero.veh].v), cars.v[hero.veh].engine, cars.v[hero.veh].col.x));
     say("_env", fmt("%.3f day %d rain %.2f wet %.2f fog %.2f slept %.1f", gEnv.hour, gEnv.day, gEnv.rain, gEnv.wet, gEnv.fog, gEnv.slept));
+    say("_sky", fmt("white %.2f cloud %.2f snow %.2f temp %.1f season %d rose %d glasses %d", gEnv.white, gEnv.cloud, gEnv.snow, gEnv.temp, gEnv.season, gear.on(Gear::ROSE), player.look.glasses));
     const Missions &M = missions;
     say("_jobs", fmt("cur %d st %d story %d failed %d calls %d shift %ld streak %d level %d nurse %d %.2f told %x pitched %d giftGone %d garage %d %06x bought_ %zu bell %.1f where [%s] bus %d", M.cur, M.st, M.story, M.failed, M.calls, M.shift, M.streak, M.level, M.nurseV, M.nurseHp, M.told, M.pitched, M.giftGone, M.garage, M.garageCol, M.bought_.size(), M.bell, M.where.c_str(), M.bus.line));
     say("_gigs", fmt("as %d jobs %zu offers %zu aboard %d clock %.0f stars %.2f soft hp %.2f errand %d", gigs.as, gigs.job.size(), gigs.offer.size(), gigs.aboard, gigs.clock, gigs.stars, gigs.hp, gigs.errand));
@@ -800,6 +804,33 @@ struct Take {
       }
     } else if (c.what == "lobby") {
       game.mode = Game::PAUSE, front.openPause(), front.go(Front::ONLINE);
+    } else if (c.what == "sky") {  // the real thing
+      weather.still = 0, weather.jump = true, front.sky = (int)n[0];
+    } else if (c.what == "air") {
+      weather.still = 2, gEnv.rain = n[0], gEnv.white = n[1], gEnv.fog = n[2], gEnv.cloud = n[3], gEnv.snow = n[4], gEnv.temp = n[5], gEnv.wet = sat(n[0] * 1.25f);
+    } else if (c.what == "rose") {
+      if (n[0] > 0) gear.give(Gear::ROSE);
+      front.rose();
+    } else if (c.what == "months") {
+      for (int m = 1; m <= 12; m++) {
+        int all = 0, wet = 0, white = 0, fog = 0, lies = 0, spells = 0, grey = 0;
+        float temp = 0, falls = 0;
+        bool was = false;
+        for (int y = 2026; y < 2036; y++)
+          for (int d = 1; d <= 28; d++)
+            for (int h = 0; h < 24; h++) {
+              const int day = Env::dayOf(y, m, d);
+              const Weather::Sky q = Weather::spell(day, h);
+              const bool f = q.fall > .1f;
+              all++, wet += f, white += f && q.white > .5f, fog += q.fog > .3f, grey += q.cloud > .6f, spells += f && !was, was = f, temp += q.temp, falls += q.fall;
+              if (h % 6 == 0) lies += Weather::depth(day, h) > 2.2f;
+            }
+        fprintf(stderr, "month %2d: wet %.0f%% (%.1f a day, %.1f h each), of it snow %.0f%%, grey %.0f%%, fog %.1f%%, snow lies %.0f%%, %.1f degrees\n", m, 100. * wet / all, spells / 280., wet / std::max(1., (double)spells), 100. * white / std::max(1, wet), 100. * grey / all, 100. * fog / all, 600. * lies / all, temp / all);
+      }
+    } else if (c.what == "grips") {
+      const float was = gEnv.snow;
+      for (float k : {.4f, .5f, .51f, .6f, .75f, 1.f}) gEnv.snow = k, fprintf(stderr, "snow %.2f: lies %d, road %.3f, lawn %.3f, pavement %.3f\n", k, Snow::lies(), Snow::at(hero.p.x, hero.p.z, SF_ASPHALT, 1, false, 1300).grip, Snow::at(hero.p.x, hero.p.z, SF_GRASS, .6f, false, 1300).grip, Snow::at(hero.p.x, hero.p.z, SF_CONCRETE, 1, false, 1300).grip);
+      gEnv.snow = was;
     } else if (c.what == "token") {
       net.token = getenv("GRIDLOCK_TOKEN") ? getenv("GRIDLOCK_TOKEN") : "";
     } else if (c.what == "real") {
@@ -1496,6 +1527,8 @@ struct Take {
     float sum[3] = {};
     float lens = 0;
     bool hide = false;
+    int with = -1;
+    uint32_t withGen = 0;
     int snaps = 0;
     for (auto &c : cue) snaps += c.what == "snap";
     for (int i = 0, shot = 0; i < secs * 60; i++) {
@@ -1509,7 +1542,7 @@ struct Take {
       hold = PlatPad(), hold.make = make;
       memset(rhold.down, 0, sizeof rhold.down);
       std::vector<const Cue *> marks;
-      const Cue *from = nullptr, *eye = nullptr, *strolls = nullptr;
+      const Cue *from = nullptr, *eye = nullptr, *strolls = nullptr, *aboard = nullptr;
       const Vehicle *filmed = nullptr;
       float filmD = 13, filmH = 6.5f, filmR = 0;
       for (Cue &c : cue) {
@@ -1685,6 +1718,24 @@ struct Take {
           eye = &c;
         } else if (c.what == "lens") {
           lens = c.n[0];
+        } else if (c.what == "aboard") {
+          const int k = (int)c.n[0];
+          if (!c.done) {
+            with = -1;
+            for (int e = 0; e < Traffic::AG; e++)
+              if (const auto &a = traffic.ag[e]; a.on && a.st == Traffic::T_DRIVE && (a.v > 8 || k > 99) && (k > 99 ? learns(a.kind, a.col) : k < 0 ? a.kind <= VK_SUV : a.kind == k) && (with < 0 || len(a.p - hero.p) < len(traffic.ag[with].p - hero.p))) with = e;
+            if (k > 99 && with < 0)  // none about: the nearest small car takes a pupil
+              for (int e = 0; e < Traffic::AG; e++)
+                if (const auto &a = traffic.ag[e]; a.on && a.st == Traffic::T_DRIVE && a.kind == VK_COMPACT && (with < 0 || len(a.p - hero.p) < len(traffic.ag[with].p - hero.p))) with = e;
+            if (k > 99 && with >= 0) {
+              auto &a = traffic.ag[with];
+              a.col = LEARNER, a.shy = 3, a.rude = 0, a.head = 2.2f, a.s0 = 3.4f, a.A = 1;
+              if (a.car >= 0) cars.v[a.car].col = LEARNER;
+            }
+            withGen = with < 0 ? 0 : traffic.ag[with].gen;
+            fprintf(stderr, "aboard: %s\n", with < 0 ? "nobody" : VEH[traffic.ag[with].kind].name);
+          }
+          if (with >= 0 && traffic.ag[with].on && traffic.ag[with].gen == withGen) hero.p = traffic.ag[with].p + vec3{0, 9, 0}, hero.v = {0, 0, 0}, traffic.last = hero.p, hide = true, aboard = &c;
         } else if (c.what == "hide") {
           hide = true;
         } else if (c.what == "snap") {
@@ -2168,6 +2219,27 @@ struct Take {
             sum++, cars_ += n_, still += slow, hurt += hit, km += v;
             if (i % 600 == 0 || t + .5f > c.b) fprintf(stderr, "flow t %.0f: %d cars, %.1f m/s, %d held up over 15 s, %d hit; so far %.1f cars at %.2f m/s, held %.2f, hit %.2f; over the line %d, at red %d, past a stop sign %d, stood over 90 s %d, knocked off their lane %d, in each other %zu, over .4 m %d, that he could see %zu, braked hard for nothing %d\n", t, n_, v / std::max(1, n_), slow, hit, cars_ / sum, km / std::max(1., cars_), still / sum, hurt / sum, over, red, sign, stood, hits, in.size(), (int)std::count_if(in.begin(), in.end(), [](auto &q) { return q.second > .4f; }), sight.size(), sudden);
           }
+        } else if (c.what == "speeds") {
+          static int people, hard;
+          static std::map<uint32_t, float> last;
+          if (i == (int)(c.a * 60)) people = hard = 0, last.clear();
+          for (const Event &e : gEvents.last)
+            if (e.type == EV_PED_HIT && e.by != 0) people++, fprintf(stderr, "speeds: t %.1f somebody is hit at %.0f %.0f, %.1f m/s, by %d\n", t, e.p.x, e.p.z, e.mag, e.by);
+          for (auto &a : traffic.ag) {
+            if (!a.on || a.st != Traffic::T_DRIVE || a.car == hero.veh || len(flat(a.p - hero.p)) > 250) continue;
+            if (a.want < -5 && a.v > 4) {
+              float &w = last[a.gen];
+              if (w == 0 || t - w > 1) {
+                hard++;
+                fprintf(stderr, "speeds: t %.1f %s brakes hard, %.1f m/s, wants %.1f, why %c, foe %d at %.1f m/s, room %.0f %.0f %.0f, lane %d%s s %.0f/%.0f lat %.1f at %.0f %.0f\n", t, VEH[a.kind].name, a.v, a.want, a.why ? a.why : '-', a.foe, a.foe >= 0 && a.foe < 1000 ? traffic.ag[a.foe].v : 0.f, std::min(999.f, a.cd[0]), std::min(999.f, a.cd[1]), std::min(999.f, a.cd[2]), a.plan[0], gMap.lane[a.plan[0]].link ? " link" : "", a.s, gMap.lane[a.plan[0]].len, a.lat, a.p.x, a.p.z);
+              }
+              w = t;
+            }
+            const Lane &l = gMap.lane[a.plan[0]];
+            if (i % 60 || l.link || a.v < 3 || fabsf(a.acc) > .3f || fabsf(a.want) > .4f || a.cd[0] < 60 || a.cd[1] < 1e8f || a.cd[2] < 40 || a.halt != Traffic::H_NONE || a.panic > 0 || a.way > 0 || a.limp) continue;
+            fprintf(stderr, "speeds: %u %.0f %.1f %s| %s\n", a.gen, roundf(l.spd / .97f * 3.6f), a.v * 3.6f, ploughs(a.kind, a.col) ? "Snowplow" : VEH[a.kind].name, gTown.on ? gTown.text(gTown.road[l.road].name) : gMap.road[l.road].name);
+          }
+          if (t + .02f > c.b) fprintf(stderr, "speeds: people hit %d, braked hard %d\n", people, hard);
         } else if (c.what == "turns") {
           static struct Seen {
             uint32_t gen;
@@ -2476,6 +2548,8 @@ struct Take {
           fprintf(stderr, "ruins t %.0f: %zu houses, %d props down, %d wrecks, %d stolen, day %d hour %.1f, at %.0f %.0f mode %d\n", t, gWrecks.hurt().size(), down, wrecks, old, gEnv.day, gEnv.hour, hero.p.x, hero.p.z, hero.mode);
         } else if (c.what == "account") {
           if (i % 30 == 0) fprintf(stderr, "account t %.1f page %d row %d busy %d phase %d key %d: %s | %s\n", t, account.page, account.at, account.busy(), net.phase, !net.token.empty(), account.note.c_str(), net.note.c_str());
+        } else if (c.what == "escort") {
+          if (deeds.ladySt == 2 && len(flat(hero.p - deeds.lady.p)) > 1.5f) hero.p = deeds.lady.p + norm(flat(deeds.a - deeds.b)) * 1.2f;
         } else if (c.what == "net") {
           if (i % 30) continue;
           fprintf(stderr, "net t %.1f phase %d %s hour %.2f day %d rain %.1f, he %.1f %.1f with $%ld, junk %zu, chat %s\n", t, net.phase, net.note.c_str(), gEnv.hour, gEnv.day, gEnv.rain, hero.p.x, hero.p.z, hero.cash, net.junk.size(), net.chat.empty() ? "" : net.chat.back().text.c_str());
@@ -2625,6 +2699,22 @@ struct Take {
         v.eye = {n[0], n[1] + (gTown.on ? gTown.lift(n[0], n[2]) : 0), n[2]};
         v.at = v.eye + vec3{cosf(a) * cosf(p), sinf(p), sinf(a) * cosf(p)} * 10.f;
         player.camEye = mcam.eye = cam.eye = v.eye, mcam.yaw = cam.yaw = a, hero.look = norm(v.at - v.eye);
+      }
+      if (aboard) {
+        const auto &a = traffic.ag[with];
+        const vec3 rt{-a.dir.z, 0, a.dir.x};
+        v = View();
+        if (aboard->n[0] > 100) v.eye = a.p + a.dir * 6.5f + rt * 3.f + vec3{0, 1.9f, 0}, v.at = a.p + vec3{0, .9f, 0};
+        else v.eye = a.p + a.dir * .55f + vec3{0, 1.42f, 0}, v.at = v.eye + a.dir * 10.f - vec3{0, .35f, 0};
+        player.camEye = mcam.eye = cam.eye = v.eye, hero.look = norm(v.at - v.eye), mcam.yaw = cam.yaw = atan2f(hero.look.z, hero.look.x);
+        if (aboard->n[1] > 0 && i % each == 0) {
+          fprintf(stderr, "tag %d own %.1f %s\n", i / each, a.v * 3.6f, VEH[a.kind].name);
+          const vec3 f = hero.look, r = norm(cross(f, vec3{0, 1, 0})), u = cross(r, f);
+          const float T = tanf(v.fov * .5f);
+          for (auto &o : traffic.ag)
+            if (const vec3 q = o.p + vec3{0, VEH[o.kind].cy * 2 + .5f, 0} - v.eye; o.on && &o != &a && dot(q, f) > 4 && dot(q, f) < 75)
+              fprintf(stderr, "tag %d %.1f %.1f %.1f %.0f %d %d %s\n", i / each, w * (.5f + dot(q, r) / dot(q, f) / T * h / w * .5f), h * (.5f - dot(q, u) / dot(q, f) / T * .5f), o.v * 3.6f, dot(q, f), (int)(dot(o.dir, f) > .5f), W.clear(v.eye, o.p + vec3{0, 1, 0}), VEH[o.kind].name);
+        }
       }
       if (lens > 0) v.fov = lens;
       if (from || eye) sim.glass = false;  // no mirror of the car he sits in
@@ -2838,7 +2928,7 @@ struct Take {
     yaw *= PI / 180;
     gEnv.hour = hr;
     if (gTown.on) y += gTown.lift(x, z);
-    gEnv.rain = gEnv.wet = 0;
+    if (weather.still) gEnv.rain = gEnv.wet = gEnv.cloud = 0, weather.still = 1;
     ::W.stream({x, y, z}, {0, 0, 0}, true);
     player.toFoot({x, y, z}, yaw);
     hero.hp = hero.stamina = 1;

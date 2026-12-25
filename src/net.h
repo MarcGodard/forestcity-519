@@ -144,7 +144,7 @@ struct Net {
   double hidT = 0;
   double sendT = 0, lookT = 0, statT = 0, saveT = 0, clock = 0, joinT = 0, retry = 0, skyT = 0, adT = 0, lostT = 0;
   double wall = 0, rail = 0, railT = 0;  // hours since 1970 at skyT, on the clocks of London and in the timetable of the trains; railT: the latter as shown
-  float rain = 0, sun = 0;
+  float sun = 0;
   int want = 0, last = -1;
   std::string sentLook;
   uint32_t lastGen = 0;
@@ -381,13 +381,13 @@ struct Net {
         if (saves.place[i].has && !saves.runs(i) && saves.place[i].d.secs > d.secs) d = saves.place[i].d;
     return d;
   }
-  bool first() const {  // his account has no game online yet, or one of version 0.1 that is behind the one here: he says which it is to be
+  bool first() const {  // his account has no game online, never had one or started over, or one of version 0.1 that is behind the one here: he says which it is to be
     SaveData d, was;
     Tag t;
     std::string s;
     const SaveData a = along(saves.held);
     if (!a.begun() || mine(d, t, s)) return false;
-    return (sid.empty() && save.empty()) || (sid == "old" && Saves::parse(save, was) && a.secs > was.secs + 1);
+    return save.empty() || (sid == "old" && Saves::parse(save, was) && a.secs > was.secs + 1);
   }
   // Which game he has here, before it is loaded. alone: the one he could bring along. anew: another one begins. False: what gives way could not be kept.
   bool choose(SaveData &d, const SaveData &alone, bool &anew) {
@@ -400,7 +400,7 @@ struct Net {
     t.account = who, t.ids = {tagged(sid)};
     saves.tag = t;
     d = SaveData();
-    if (bring && (sid.empty() || sid == "old")) return (save.empty() || saves.keep(save, "online")) && (d = along(alone), d.title.clear(), true);
+    if (bring && (save.empty() || sid == "old")) return (save.empty() || saves.keep(save, "online")) && (d = along(alone), d.title.clear(), true);
     if (!save.empty() && Saves::parse(save, d)) {
       if (!d.person.made()) d.person = alone.person;  // uploaded by a game from before there were any
       return true;
@@ -489,7 +489,7 @@ struct Net {
       if (c == "signin") token.clear(), remember(), expired = true;
       if (c == "elsewhere") {  // the server waits a moment for the last word
         if (on()) report(true, true), say("{\"t\":\"leave\"}");
-        thrown = true;
+        thrown = true, want = 0, bring = false;  // whoever signs in here next is asked himself
       }
       if (c == "version" && again) again = false, gDash.say("NEW VERSION", note, 0xffb02a, 8);  // it came out while he played: calling again changes nothing
       if (c == "full" && phase == JOINING) phase = LOBBY, say("{\"t\":\"worlds\"}");
@@ -554,7 +554,7 @@ struct Net {
     gEnv.live = true;
     railT = railNow();
     tock(0);
-    gEnv.rain = gEnv.wet = rain, gEnv.fog = 0;
+    weather.jump = true;
   }
   // Every tick, in place of the game's own clock. That of the trains is drawn gently to the server's: ticks come in bursts, and a train must not jerk.
   void tock(float dt) {
@@ -568,7 +568,9 @@ struct Net {
     const auto hour = [&](const char *k) { return std::max(0., std::min(23.999999, c[k].n)); };
     wall = c["day"].i(0, 99999) * 24. + hour("hour");
     rail = c["run"].i(0, 9999999) * 24. + hour("rail");
-    rain = clampf((float)c["rain"].n, 0, 1);
+    const Js &w = c["sky"];
+    const auto of = [&](const char *k, float lo, float hi) { return clampf((float)w[k].n, lo, hi); };
+    weather.real = {of("fall", 0, 1), of("white", 0, 1), of("fog", 0, 1), of("cloud", 0, 1), of("lies", 0, 1), of("temp", -45, 45)};
     sun = 12.9f - (12 + 81.25f / 15) - clampf((float)c["utc"].n, -12, 14);  // noon of orb(), and of London at 81.25 degrees west
     skyT = real();
   }
@@ -791,8 +793,6 @@ struct Net {
 
   void step(float dt) {
     if (!on()) return;
-    if (gEnv.rain != rain) gEnv.rain = gEnv.rain < rain ? std::min(rain, gEnv.rain + .1f * dt) : std::max(rain, gEnv.rain - .1f * dt);
-    gEnv.wet = gEnv.wet < rain ? std::min(1.f, gEnv.wet + .05f * dt) : std::max(0.f, gEnv.wet - .015f * dt);
     for (auto &q : guest)
       if (const Guest &g = q.second; g.here || g.dot) gDash.blip(g.here ? g.now.p : g.far, 0x5fd0ff, BI_DOT, g.here, keep(g.name));
     watch(dt);

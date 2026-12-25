@@ -23,7 +23,7 @@ struct Tile {
     Cooked c;
     std::vector<std::array<int, 3>> at;  // of each thing in it: its place among the props of the tile, first corner, how many
   } wood[16];
-  GpuMesh bank;  // ploughed snow, made when first wanted
+  GpuMesh bank, rink;  // ploughed snow, and ice, made when first wanted
   int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0, prop0 = 0, nprop = 0;
   struct Fallen {  // heights of its walls and ledges before a building came down, by index
     std::vector<std::pair<int, vec3>> wall;
@@ -677,7 +677,7 @@ struct World {
     t.mesh.free();
     t.glass.free();
     for (auto &w : t.wood) w.m.free();
-    t.bank.free();
+    t.bank.free(), t.rink.free();
     t.emit.clear();
     t.lights.clear();
     t.state = Tile::EMPTY;
@@ -1089,10 +1089,17 @@ struct World {
           if (!t->bank.vb && shovel-- > 0) {  // a millisecond each, so one to a picture
             Kit k;
             k.townBanks(gTown.get(t->a, t->b));
-            if (Waters::here() && t->dist({-112, 0, 148}) <= 0) k.rinkMesh();
             t->bank.commit(cook(k.mesh, 32));
           }
           if (t->bank.n && gTime - t->swap > SWAP) R.statics.push_back(&t->bank);
+        }
+        if (gEnv.season == Env::WINTER && t->kind == TK_TOWN && Waters::here() && t->dist({-112, 0, 148}) <= 0) {  // made by a machine: also in a green winter
+          if (!t->rink.vb) {
+            Kit k;
+            k.rinkMesh();
+            t->rink.commit(cook(k.mesh, 32));
+          }
+          if (t->rink.n && gTime - t->swap > SWAP) R.statics.push_back(&t->rink);
         }
         if (float k = (gTime - t->swap) / SWAP; k < 1 && t->far.n) {
           k = t->going ? 1 - sat(k) : sat(k);

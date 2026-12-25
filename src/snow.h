@@ -15,6 +15,7 @@ struct Snow {
     int surf() const { return kind == DEEP ? SF_SNOW : SF_PACKED; }  // for marks and what is thrown up
   };
   static bool lies() { return gEnv.snow > .5f; }
+  static float share() { return smooth(.5f, 1, gEnv.snow); }  // so that nobody loses his grip at once when it begins to lie
 
   // ---- the road at a place. Asked for by every wheel in every tick, so it is remembered by squares of 2 m ----
   enum { STOPS = 16, DECK = 32 };  // STOPS: where everybody brakes before a crossing
@@ -82,6 +83,7 @@ struct Snow {
     if (kg > 25000) f.grip = lerp(f.grip, 1, .5f), f.drag *= .1f;  // tracks bite through to the ground
     else if (kg > 4000) f.drag *= .45f;
     if (!sim.on) f.grip = lerp(dry, f.grip, .45f), f.drag *= .5f;
+    if (surf != SF_ICE) f.grip = lerp(dry * (1 - .26f * now), f.grip, share()), f.drag *= share();
     return f;
   }
 

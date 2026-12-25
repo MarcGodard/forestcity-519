@@ -1,3 +1,15 @@
+## New in 0.2
+
+- **Real London time and weather online.** If it rains on Richmond Street, it rains in the game. Alone, days, seasons and weather pass by themselves.
+- **Rose-coloured glasses** for whoever does a good deed: always summer, only for you.
+- **Drivers like in London:** fast ones, slow ones, buses in a hurry and now and then a student driver. Garbage day, too.
+- **Jobs:** ride share and deliveries on your phone with directions, a taxi meter, and work pays better.
+- **A bank** with savings and an investment that moves up and down.
+- **Shops keep their hours** where we know them.
+- **Five saved games** alone, and one character online that can start over.
+- **New instruments:** a dial for each kind of vehicle, a small computer on the bicycle, a thermometer with an ice warning.
+- **A real installer** for Windows and a disk image for the Mac.
+
 Test version. The game is not signed yet, so Windows and Mac ask once before they start it.
 
 | System | File |

@@ -127,7 +127,7 @@ struct Gigs {
       else if (h >= 17 && h < 20) o = {1.5f, "Supper rush"};
       else if (h >= 22 || h < 2) o = {1.25f, "Midnight snacks"};
     }
-    const bool falls = gEnv.rain > .15f, white = falls && gEnv.season == Env::WINTER;
+    const bool falls = gEnv.rain > .15f, white = falls && gEnv.white > .5f;
     if (white) o = {o.x * 1.4f, "It snows"};
     else if (falls) o = {o.x * 1.2f, "It rains"};
     else if (gEnv.snow > .5f) o.x *= 1.1f;
@@ -469,7 +469,7 @@ struct Gigs {
     if (c && c->s().cls != VC_BICYCLE && (limitT -= dt) <= 0) {
       limitT = .25f;
       const int l = gMap.nearest(c->p, nullptr, c->fwd(), false, 9);
-      const bool over = l >= 0 && len(v) * 3.6f > roundf(gMap.lane[l].spd / .97f * 3.6f / 10) * 10 + 20;
+      const bool over = l >= 0 && len(v) * 3.6f > roundf(gMap.lane[l].spd / .97f * 3.6f / 10) * 10 + 25;  // as the police see it
       fastT = over ? fastT + .25f : 0;
       if (fastT > 1) o |= 4;
     }
@@ -717,7 +717,7 @@ struct Gigs {
     Order *to = nullptr;
     for (auto &o : job) {
       if (o.done) continue;
-      o.heat = std::max(0.f, o.heat - dt * .5f / whole * (gEnv.season == Env::WINTER ? 1.25f : 1.f));  // half cold by the time the app has promised
+      o.heat = std::max(0.f, o.heat - dt * .5f / whole * (gEnv.air() < 3 ? 1.25f : 1.f));  // half cold by the time the app has promised
       if (f & 1 && knockT <= 0) o.shape -= o.frail * clampf(bad * 1.1f, .1f, .55f);
       if (f & 2) o.shape -= o.frail * .03f;
       o.shape = std::max(0.f, o.shape);

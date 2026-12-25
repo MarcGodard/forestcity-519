@@ -47,6 +47,7 @@ struct Shopping {
     player.look = heroLook = dressed(me, outfit = o, hair = h, karma.step_);
     season = gEnv.season;
     if (!me.made() && !outfit) player.look = heroLook = wintered(heroLook, hair);
+    if (gear.on(Gear::ROSE)) player.look.glasses = heroLook.glasses = 6;
   }
   int season = -1;
   void weather() {
