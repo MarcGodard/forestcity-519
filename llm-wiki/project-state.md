@@ -356,6 +356,9 @@ Decided by the owner on 2026-12-25:
   From the traffic work, also 0.4: a siren cars pull over for sooner (branch `siren`, local in gridlock-02-jams, needs a person at the wheel to judge), a line bus that waits for left
   turners of the other side (Richmond/Fanshawe Park, 7 % fewer cars through), too many cars at 23:00 at Masonville and Old East, a city bus stuck after some teleports, a river that
   once lost its reflections with the camera still (seen in takes for pictures, not reproduced).
+  Ads of businesses (owner, 2026-12-25): paid per view, not per month. The server keeps what is left of each pack and tells the game which ads run, so they come and stop without a new version;
+  sponsored tasks use the same road. A view counts once in some minutes per player, and fewer an hour than now. Near an ad a prompt "view close up": the ad large on the screen, name and
+  address of the shop, a pin on the map, its website only after he says yes. Close looks are counted beside the views, as a sum, never by whom. Not while driving fast, one key to leave.
   After that: racing sim (three screens, wheels, racing friends), VR, Squirrel with the stunt of the day, jobs without an update, film references, Steam.
 - 0.3 waits for nothing else: buses, trucks, weather, look, speed (sunset too), traffic, speedway with the wide map, friends (numbers, texts, map of contacts), skateboard away.
   He plays a test copy first. Old saves need not load and 0.2 need not work beside it: nobody plays yet.
