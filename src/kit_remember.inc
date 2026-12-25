@@ -15,6 +15,7 @@
         {"games", 162, -198, 10, "The paint is nearly gone. A pyramid, an eye, and the word GAMES.", {"There was an arcade right here. Forty games and a pharaoh.", "I left a whole paper route's worth of quarters around here."}},
         {"biscuits", 3235, -1300, 5, "Four bolts and a clean rectangle. There was a plaque here once.", {"White as sugar when it opened, 1914. The sunshine palace, they called it.", "You could tell which cookie it was by the wind.", "A gym, a library and tennis courts. For a biscuit factory!"}},
         {"gardens", 3664, 7160, 22, "Where letters used to hang the wall has kept its colour: LONDON GARDENS.", {"February of '68. A man in black asked her to marry him, right on that stage.", "The Stones played fifteen minutes here before the police pulled the plug.", "Bicycles go round in there now. It used to be the Knights."}},
+        {"wonderland", -3703, 1943, 5, "WONDERLAND GARDENS, 1935 to 2003. Dancing under the stars, by the river.", {"We danced here every Saturday. Under the stars, before they built the roof.", "Big bands in the forties, long hair in the sixties. Same dance floor.", "They had a television on an island. People came just to look at it."}},
         {"periscope", 200.5f, 71.8f, 4, "Behind the glass hangs the lower end of a submarine's periscope. The upper end looks out over the roofs.", {"Look up. No, higher. That's a periscope.", "You could get a tent, a trumpet and a trench coat in one shop."}},
         {"office", 261, 172, 6, "Layers of old posters. Every band you ever loved played here before you had heard of them.", {"Best bands I ever saw were in there. You could touch the drummer.", "It was a railway hotel once. The trains still shake the glasses.", "Dark since 2020. I still walk by, just in case."}},
         {"cereal", 2990, -1130, 5, nullptr, {"They made breakfast for half the country in there, till 2014.", "Toasted corn on the west wind. That's how you knew it was Monday."}},
@@ -346,6 +347,28 @@
     decal(m, {(L - w) * .5f, 7.4f, .09f}, {w, 0, 0}, {0, w * .125f, 0}, tPast[2], 0, {1, 1, 1});
     raise(from, gTown.lift(c.x, c.y));
   }
+  void pastWonderland() {
+    const vec2 o{-3703, 1943};
+    const Mark from = mark();
+    const mat4 X = mAt({o.x, CURB, o.y}, 35 * PI / 180);
+    for (float z : {-.62f, .62f}) {
+      lump(X, {-.05f, -.5f, z - .05f}, {.05f, 2.0f, z + .05f}, S(0x20262a, M_METAL, .5f, 0, .3f), 0);
+      lumpSolid(X, {-.05f, 0, z - .05f}, {.05f, 2, z + .05f}, SF_METAL);
+    }
+    lump(X, {-.03f, .75f, -.57f}, {.03f, 1.9f, .57f}, S(0x1f4a3c, M_PLAIN, .5f), 0);
+    lumpSolid(X, {-.04f, .75f, -.57f}, {.04f, 1.9f, .57f}, SF_METAL);
+    MB m = on(X, {.03f, 0, .57f}, {1, 0, 0});
+    shopName(m, "WONDERLAND GARDENS", 3, .57f, 1.77f, .012f, 1.04f, .1f, 0xf0ead8, 0, false);
+    shopName(m, "1935 - 2003", 3, .57f, 1.64f, .012f, .6f, .075f, 0xe0c878, 0, false);
+    m.st = S(0xd8d2c0, M_PLAIN, .6f);
+    flatWall(m, .06f, .5f, 1.12f, 1.55f, .008f);
+    m.st = S(0x5a5a54, M_PLAIN, .6f);  // a photograph: a low hall under trees, strings of bulbs
+    flatWall(m, .08f, .48f, 1.14f, 1.3f, .01f), m.quad({.12f, 1.3f, .011f}, {.44f, 1.3f, .011f}, {.36f, 1.42f, .011f}, {.2f, 1.42f, .011f});
+    m.st = S(0xe8e4d4, M_PLAIN, .6f);
+    for (int i = 0; i < 9; i++) flatWall(m, .56f, 1.06f - (i % 4 == 3 ? .16f : i % 3 * .02f), 1.51f - i * .045f, 1.525f - i * .045f, .008f);
+    for (int i = 0; i < 6; i++) flatWall(m, .08f, 1.04f - (i == 5 ? .4f : i % 3 * .03f), 1.04f - i * .042f, 1.055f - i * .042f, .008f);
+    raise(from, gTown.lift(o.x, o.y));
+  }
   // King Street: the store that sold everything had the periscope of a submarine through its roof, to look at the city with.
   void pastPeriscope() {
     const vec2 o{202.6f, 77.3f};
@@ -396,6 +419,7 @@
     if (in(153, -196)) pastGhost({156.9f, -187.5f}, {150.9f, -204.8f}, 4.2f, 2.8f, 8.6f, 6, tPast[1], 0xb8a884);
     if (in(3235, -1303)) pastPlaque();
     if (in(3665, 7165)) pastGardens();
+    if (in(-3703, 1943)) pastWonderland();
     if (in(202, 77)) pastPeriscope();
     if (in(257, 172)) pastOffice();
   }
