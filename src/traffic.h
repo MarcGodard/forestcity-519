@@ -1731,6 +1731,19 @@ inline float Traffic::junction(Agent &a, float &hold) {
           need += VEH[o.kind].half.x * 2 + 1.8f;
           if (o.v < 1) room = 0, who = ord[i];
         }
+    if (on >= 0 && gTown.on)  // several lanes come out of it into this one: those in the lanes beside his own take their share as well
+      for (int e : gMap.node[gMap.lane[last].n0].in)
+        if (const Lane &o = gMap.lane[e]; e != ex && inBox(o))
+          for (int k : o.next)
+            if (gMap.lane[k].next[0] == last) {
+              const auto share = [&](int m) {
+                for (int i = lo[m]; i < hi[m]; i++) need += VEH[ag[ord[i]].kind].half.x * 2 + 1.8f;
+              };
+              share(k), share(e);
+              for (int b : gMap.node[o.n0].in)
+                for (int m : gMap.lane[b].next)
+                  if (gMap.lane[m].next[0] == e) share(m);
+            }
     if (on >= 0 && a.squeeze <= 0 && hard < firm)
       if (const int o = blocker(a, 3); o >= 0) {  // somebody is stuck across his way through it
         stop(false, 'x', o);
@@ -1744,7 +1757,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
               need += VEH[ag[ord[i]].kind].half.x * 2 + 1.8f;
               if (ag[ord[i]].v < .3f) who = ord[i];
             }
-      if (room + vl * 2.2f < need && !(a.rude > .93f && room + body * .7f > need && a.wait < 9) && hard < firm) {
+      if (room + (gTown.on && vl < 3 ? 0 : vl * 2.2f) < need && !(a.rude > .93f && room + body * .7f > need && a.wait < 9) && hard < firm) {
         stop(false, 'x', who);
         return best;
       }
@@ -2167,7 +2180,8 @@ inline void Traffic::move(int i, float dt) {
     a.wait = std::max(0.f, a.wait - dt * 6);
   a.knot = a.v > 2 ? 0 : a.squeeze > 0 ? a.knot : a.v < .3f && a.wait > 1 && knotted(i) ? a.knot + dt : std::min(a.knot, 0.f);
   a.cede = std::max(0.f, a.cede - dt);
-  if (gTown.on && a.knot > 4 && a.squeeze <= 0 && l->link && a.foe >= 0 && a.foe < 1000 && ag[a.foe].foe == i && ag[a.foe].ticket < a.ticket)  // two face to face: who came last goes back and lets the other one by
+  if (gTown.on && a.knot > 4 && a.squeeze <= 0 && a.foe >= 0 && a.foe < 1000 && ag[a.foe].foe == i &&
+      (l->link ? ag[a.foe].ticket < a.ticket : gMap.lane[ag[a.foe].plan[0]].link && l->len - a.s < 12 && dot(a.dir, ag[a.foe].dir) < .5f))  // two face to face: who came last goes back and lets the other one by, and who is still at the line does so for a truck that needs his room to turn
     if (const float room = std::min(a.s + 1, space(a, i, -1) - .6f); room > 1) a.back_ = std::min(room, 7.f), a.lastBack = a.age, a.cede = a.back_ / 1.3f + 5, a.knot = -4;
   if (a.knot > 6 && a.squeeze <= 0) a.squeeze = 6, a.knot = -4;  // he takes his turn whatever the rules say, slowly, and only where there is room
   a.slow = a.v < 1.5f ? a.slow + dt : std::max(0.f, a.slow - dt * (a.v > 5 ? 9 : 2));
