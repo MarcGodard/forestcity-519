@@ -390,7 +390,8 @@ float lampGlow(vec3 p){ float d=length(p.xz-uCam.xz),f=smoothstep(120.,175.,d); 
 vec3 pools(vec2 p){ if(uWet<.01) return vec3(0.); float n=nsl(p*.021,1.)*.55+nsl(p*.093+.31,1.)*.45; return vec3(uWet,smoothstep(.565,.625,n+uWet*.055)*smoothstep(.15,.7,uWet),clamp((n-.55)*6.,0.,1.)); }
 // ---- ice, as Snow::ice() has it: which squares of 2 m it forms on, how far it has, and the patches it comes in ----
 uniform sampler2D uIceMap;
-float iceAt(vec2 p){ if(uIce.w<.5) return 0.; float n=sin(p.x*.83+sin(p.y*.47)*2.)+sin(p.y*1.07+sin(p.x*.39)*2.); vec2 e=abs(p-uCam.xz); float far=max(e.x,e.y); if(n<.55||far>122.) return 0.; float k=clamp(dot(textureLod(uIceMap,p/256.,0.).rgb,uIce.rgb),0.,1.),f=mix(1.9,.55,k); return smoothstep(f,f+.25,n)*smoothstep(122.,100.,far); }
+float iceAt(vec2 p,float y){ if(uIce.w<.5) return 0.; float n=sin(p.x*.83+sin(p.y*.47)*2.)+sin(p.y*1.07+sin(p.x*.39)*2.); vec2 e=abs(p-uCam.xz); float far=max(e.x,e.y); if(n<.55||far>122.) return 0.; vec2 g=p*.5-.5,c=floor(g),u=g-c; vec3 w=vec3(0.); for(int i=0;i<4;i++){ ivec2 q=ivec2(i&1,i>>1); vec4 t=texelFetch(uIceMap,(ivec2(c)+q)&127,0); if(y>t.a) w+=t.rgb*mix(1.-u.x,u.x,float(q.x))*mix(1.-u.y,u.y,float(q.y)); }      // a: what lies lower is under a bridge, where no rain falls
+  float f=mix(1.9,.55,clamp(dot(w,uIce.rgb),0.,1.)); return smoothstep(f,f+.25,n)*smoothstep(122.,100.,far); }
 vec2 dropRings(vec2 p,float cell,float rate){      // slope of small rings from scattered falling drops
   vec2 g=vec2(0.); for(int k=0;k<3;k++){ vec2 q=p/cell+float(k)*7.31; vec2 gi=floor(q); float s=h21(gi+float(k)*13.),t0=uTime*rate+s*7.,t=fract(t0); vec2 dv=(fract(q)-.5-(h22(gi+floor(t0)*3.7)-.5)*.5)*cell; float r=length(dv),x=(r-t*cell*.46)/(cell*.075);
     g+=dv/(r+1e-3)*cos(x*2.4)*exp(-x*x*.55)*(1.-t)*(1.-t)*smoothstep(.02,.22,t); } return g;
@@ -1083,7 +1084,7 @@ void main(){
 #endif
   // ---- lighting
 #ifdef P_GROUND
-  float ice_=(id==2||id==19)&&!dry_?iceAt(vP.xz+(vec2(ns(vP.xz*.11),ns(vP.zx*.11+.4))-.5)*1.6):0.;
+  float ice_=(id==2||id==19)&&!dry_?iceAt(vP.xz+(vec2(ns(vP.xz*.11),ns(vP.zx*.11+.4))-.5)*1.6,vP.y):0.;
   if(ice_>0.){ ice_*=.70+.30*texture(uNoise,vP.xz*.37).b; alb*=1.-.32*ice_; film*=1.-.6*ice_; wet.y*=1.-ice_; rough=mix(rough,.55,ice_); N=normalize(mix(N,vec3(0.,1.,0.),.8*ice_)); }      // smooth and a little darker, like a place that has not dried
 #endif
   float damp=max(min(wet.x,1.),film.x), mw=0.;
@@ -1982,6 +1983,7 @@ struct Env {
   float snow = 0;       // how much of it lies about, 0 .. 1: the shaders draw it, and whatever slides may ask
   float white = 0;      // whether what falls is snow
   float cloud = 0, temp = 10;  // of all this decides weather.h
+  float water = 0;      // of wet, what everybody in one world agrees on: ice follows from it
   vec3 ice;             // how far ice has formed where water lies: x on bridges, y on roads, z on those that are salted. See Weather::freeze, Snow::ice
   bool rose = false;    // seen through pink glasses
   float late() const { return season == WINTER ? -2.1f : season == SUMMER ? .5f : season == SPRING ? -.4f : 0; }  // hours the sun sets later than in autumn, and rises earlier
@@ -2394,7 +2396,7 @@ struct Renderer {
   std::vector<vec3> bulbs;
   enum { ICE = 128 };  // squares of 2 m to a side of the chart of where ice forms, see Snow::chart. It goes round and round
   vec4 ice;
-  std::vector<uint8_t> iceMap = std::vector<uint8_t>(ICE * ICE * 4);
+  std::vector<vec4> iceMap = std::vector<vec4>(ICE * ICE);
   std::function<void(const mat4 &, vec3, float, float)> wetGlass;  // drops on the windows of cars, see windshield.h
   bool iceNew = false;
   GLuint iceTex = 0;
@@ -2463,7 +2465,7 @@ struct Renderer {
     };
     depthArray(smTex, smFb, CASC, true);
     depthArray(keepTex, keepFb, 2, false);
-    iceTex = makeTex(ICE, ICE, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, iceMap.data(), true, GL_REPEAT);
+    iceTex = makeTex(ICE, ICE, GL_RGBA16F, GL_RGBA, GL_FLOAT, iceMap.data(), false);
     roofTex = makeTex(512, 512, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr, false);
     glGenFramebuffers(1, &roofFb);
     glBindFramebuffer(GL_FRAMEBUFFER, roofFb);
@@ -3532,7 +3534,7 @@ struct Renderer {
     tex(TU_LIDX, GL_TEXTURE_2D, lIdx);
     tex(TU_REFL, GL_TEXTURE_2D, noise);
     tex(TU_ICE, GL_TEXTURE_2D, iceTex);
-    if (iceNew) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ICE, ICE, GL_RGBA, GL_UNSIGNED_BYTE, iceMap.data()), iceNew = false;
+    if (iceNew) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ICE, ICE, GL_RGBA, GL_FLOAT, iceMap.data()), iceNew = false;
 
     laps.to("render: submit shadows");
     glEnable(GL_DEPTH_TEST);

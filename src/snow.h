@@ -19,10 +19,15 @@ struct Snow {
 
   // ---- the road at a place. Asked for by every wheel in every tick, so it is remembered by squares of 2 m ----
   enum { STOPS = 16, DECK = 32, HOLLOW = 64 };  // STOPS: where everybody brakes before a crossing; HOLLOW: where water gathers
-  static int road(float x, float z) {
-    if (!gTown.on) return SALTED;
+  struct Level {
+    int top = PACKED, low = PACKED;  // two roads where a bridge passes over another
+    float deck = NONE;               // what lies lower than this is under the bridge
+  };
+  static constexpr float NONE = -1e4f;
+  static const Level &level(float x, float z) {
     struct Cell {
-      int a = 1 << 30, b = 0, k = 0;
+      int a = 1 << 30, b = 0;
+      Level k;
     };
     static Cell memo[4096];
     const int a = (int)floorf(x / 2), b = (int)floorf(z / 2);
@@ -30,10 +35,16 @@ struct Snow {
     if (c.a != a || c.b != b) c.a = a, c.b = b, c.k = survey({a * 2 + 1.f, b * 2 + 1.f});
     return c.k;
   }
-  static int survey(vec2 p) {
-    if (!(p.x >= gTown.x0 && p.y >= gTown.z0 && p.x < gTown.x1 && p.y < gTown.z1)) return PACKED;
-    int rank = 99, more = 0;
+  static int road(float x, float z, float y = 1e9f) {  // y: of the wheel or foot
+    if (!gTown.on) return SALTED;
+    const Level &k = level(x, z);
+    return y > k.deck ? k.top : k.low;
+  }
+  static Level survey(vec2 p) {
+    if (!(p.x >= gTown.x0 && p.y >= gTown.z0 && p.x < gTown.x1 && p.y < gTown.z1)) return {};
+    int rank[2] = {99, 99}, more[2] = {};
     bool under = false;
+    float deck = 1e9f;
     for (int id : gTown.roadsIn[(size_t)gTown.iz(p.y) * gTown.nx + gTown.ix(p.x)]) {
       const TownRoad &r = gTown.road[id];
       if (Kit::offRoad(r, p) > r.hw + 1.5f) continue;
@@ -41,27 +52,40 @@ struct Snow {
         under = true;
         continue;
       }
-      if (r.bridge()) more |= DECK;
+      const int up = r.bridge();
+      if (up) deck = std::min(deck, over(r, p) - 2.2f);
       for (int e = 0; e < 2; e++) {
         const Junction &j = gMap.node[e ? r.n1 : r.n0];
         const float d = len(vec2{j.p.x, j.p.z} - p);
-        if ((j.signal || r.halt(e)) && d > j.rx && d < j.rx + 13) more |= STOPS;
+        if ((j.signal || r.halt(e)) && d > j.rx && d < j.rx + 13) more[up] |= STOPS;
       }
-      rank = std::min(rank, r.rank);
+      rank[up] = std::min(rank[up], r.rank);
     }
-    if (rank < 99 && !(more & DECK)) {
+    if (rank[0] < 99 && rank[1] == 99) {
       const float d = 14, round = (gTown.land(p.x + d, p.y) + gTown.land(p.x - d, p.y) + gTown.land(p.x, p.y + d) + gTown.land(p.x, p.y - d)) / 4;
-      if (round - gTown.land(p.x, p.y) > .08f) more |= HOLLOW;
+      if (round - gTown.land(p.x, p.y) > .08f) more[0] |= HOLLOW;
     }
-    return rank == 99 ? under ? BARE : PACKED : (rank > 4 ? PACKED : SALTED) | more;  // no road: a parking lot, a driveway
+    const auto kind = [&](int i) { return rank[i] == 99 ? under ? (int)BARE : (int)PACKED : (rank[i] > 4 ? PACKED : SALTED) | more[i]; };  // no road: a parking lot, a driveway
+    Level o;
+    o.low = o.top = kind(0);
+    if (rank[1] < 99) o.top = kind(1) | DECK, o.deck = deck;
+    return o;
+  }
+  static float over(const TownRoad &r, vec2 p) {  // how high the road runs beside p
+    float best = 1e9f, y = 0;
+    for (size_t i = 0; i + 1 < r.p.size(); i++) {
+      const vec2 a{r.p[i].x, r.p[i].z}, e = vec2{r.p[i + 1].x, r.p[i + 1].z} - a, w = p - a;
+      const float t = clampf(dot(w, e) / std::max(.01f, dot(e, e)), 0, 1);
+      if (const float d = len(w - e * t); d < best) best = d, y = lerp(gTown.up(r.p[i], r.atop).y, gTown.up(r.p[i + 1], r.atop).y, t);
+    }
+    return y;
   }
 
   // ---- ice. In patches of some metres, up to a third of the ground: on bridges, where cars stop, in hollows. The shader draws it by the same formula, see iceAt() in renderer.h ----
   static float glaze(float x, float z) { return sinf(x * .83f + sinf(z * .47f) * 2) + sinf(z * 1.07f + sinf(x * .39f) * 2); }
   // How far it has formed on bridges, on roads, on salted roads. Under snow that lies wheels polish it, where salt does not get at it.
   static vec3 frozen() {
-    const float cold = smooth(2.6f, .6f, gEnv.temp), fresh = gEnv.live ? sat(gEnv.rain * 1.25f) : gEnv.wet;  // see Weather::freeze: the same for all in one world
-    return lerp(gEnv.ice, vec3{1, 1, smooth(.35f, .65f, fresh)} * cold, share());
+    return lerp(gEnv.ice, vec3{1, 1, smooth(.35f, .65f, gEnv.water)} * smooth(2.6f, .6f, gEnv.temp), share());
   }
   static bool icy() { return gEnv.ice.x > .02f || rink; }  // ice without snow
   static vec3 kept(int road) {  // which of the three a square of road() has
@@ -83,7 +107,8 @@ struct Snow {
     if (!gTown.on || f.x + f.y + f.z < .02f || n < .55f || sheltered(x, z, y)) return 0;
     const float u = x / 2 - .5f, v = z / 2 - .5f, a = floorf(u), b = floorf(v);
     vec3 w;
-    for (int i = 0; i < 4; i++) w += kept(road((a + (i & 1)) * 2 + 1, (b + (i >> 1)) * 2 + 1)) * ((i & 1 ? u - a : 1 - (u - a)) * (i >> 1 ? v - b : 1 - (v - b)));
+    for (int i = 0; i < 4; i++)
+      if (const Level &q = level((a + (i & 1)) * 2 + 1, (b + (i >> 1)) * 2 + 1); y > q.deck) w += kept(q.top) * ((i & 1 ? u - a : 1 - (u - a)) * (i >> 1 ? v - b : 1 - (v - b)));
     const float from = lerp(1.9f, .55f, sat(dot(w, f)));
     return smooth(from, from + .25f, n);
   }
@@ -107,6 +132,9 @@ struct Snow {
   static void chart(vec3 eye) {
     const vec3 f = gTown.on ? frozen() : vec3{};
     R.ice = {f.x, f.y, f.z, f.x + f.y + f.z > .02f ? 1.f : 0.f};
+    static float was = 0;
+    const float dt = clampf(gTime - was, 0, .1f);
+    was = gTime;
     if (R.ice.w <= 0) return;
     enum { N = Renderer::ICE };
     static std::vector<int> order;
@@ -120,16 +148,14 @@ struct Snow {
     const int a = (int)floorf(eye.x / 2), b = (int)floorf(eye.z / 2);
     if (a != at[0] || b != at[1]) at[0] = a, at[1] = b, next = 0;
     bool fresh = false;
-    static float was = 0;
-    const float dt = gTime - was;
-    was = gTime;
-    for (int todo = dt < 0 ? N * N : (int)clampf(9600 * dt, 80, N * N); next < N * N && todo > 0; next++) {
+    for (int todo = std::max(40, (int)(9600 * dt)); next < N * N && todo > 0; next++) {
       const int p = a + order[next] % N - N / 2, q = b + order[next] / N - N / 2, i = (q & (N - 1)) * N + (p & (N - 1)), tag = p * 65536 + q;
       if (has[i] == tag) continue;
       has[i] = tag, todo--, fresh = true;
       const float x = p * 2 + 1.f, z = q * 2 + 1.f;
-      const vec3 w = sheltered(x, z, 1e9f) ? vec3{} : kept(survey({x, z}));
-      R.iceMap[i * 4] = w.x > 0 ? 255 : 0, R.iceMap[i * 4 + 1] = w.y > 0 ? 255 : 0, R.iceMap[i * 4 + 2] = w.z > 0 ? 255 : 0;
+      const Level q_ = survey({x, z});
+      const vec3 w = sheltered(x, z, 1e9f) ? vec3{} : kept(q_.top);
+      R.iceMap[i] = {w.x, w.y, w.z, q_.deck};
     }
     R.iceNew |= fresh;
   }
@@ -152,7 +178,7 @@ struct Snow {
     else if (soft)
       f = {.32f, .045f + .015f * now, DEEP};
     else if (surf == SF_ASPHALT) {
-      const int r = road(x, z), k = r & 15;
+      const int r = road(x, z, y), k = r & 15;
       if (k == SALTED)
         f = {lerp(.66f, .44f, now), .012f * now, SALTED};
       else if (k == PACKED)
@@ -209,7 +235,7 @@ struct Snow {
   static bool foot(vec3 p, float yaw, bool right, float scale) {
     const Ground g = W.ground(p.x, p.z, p.y + .1f);
     if (waterY(p.x, p.z) > g.y) return false;
-    const Feel f = at(p.x, p.z, g.surf, 1, g.id >= 0, 80);
+    const Feel f = at(p.x, p.z, g.surf, 1, g.id >= 0, 80, p.y);
     if (!f.white() || f.kind == GLAZED) return false;
     const vec3 d = yawDir(yaw), q = vec3{p.x, g.y + .012f, p.z} + vec3{-d.z, 0, d.x} * ((right ? .10f : -.10f) * scale);
     const float k = f.kind == DEEP ? 1.f : .6f;
@@ -246,7 +272,7 @@ struct Snow {
       const float L = c.marking >> w & 1 ? len(p - c.mark[w]) : 0;
       if (c.marking >> w & 1 && L < 1.3f) continue;
       const Ground g = W.ground(p.x, p.z, p.y + .3f);
-      const Feel f = at(p.x, p.z, g.surf, 1, g.id >= 0, s.mass);
+      const Feel f = at(p.x, p.z, g.surf, 1, g.id >= 0, s.mass, g.y);
       p.y = g.y + .012f;
       if (f.white() && f.kind != GLAZED) {
         if (L > 0 && L < 3.5f) {

@@ -570,7 +570,7 @@ struct Net {
     rail = c["run"].i(0, 9999999) * 24. + hour("rail");
     const Js &w = c["sky"];
     const auto of = [&](const char *k, float lo, float hi) { return clampf((float)w[k].n, lo, hi); };
-    weather.real = {of("fall", 0, 1), of("white", 0, 1), of("fog", 0, 1), of("cloud", 0, 1), of("lies", 0, 1), of("temp", -45, 45), w["wind"].kind == Js::NUM ? of("wind", 0, 150) : 14};
+    weather.real = {of("fall", 0, 1), of("white", 0, 1), of("fog", 0, 1), of("cloud", 0, 1), of("lies", 0, 1), of("temp", -45, 45), w["wind"].kind == Js::NUM ? of("wind", 0, 150) : 14, w["wet"].kind == Js::NUM ? of("wet", 0, 1) : -1};
     utc = clampf((float)c["utc"].n, -12, 14);
     skyT = real();
   }

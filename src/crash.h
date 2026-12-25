@@ -2425,7 +2425,8 @@ static WheelHit wheelProbe(vec3 hub, vec3 f, float R) {  // a wheel is round, so
 static float bikeGrip(int surf, vec3 p, bool on) {
   float k = surf == SF_GRASS ? .62f : surf == SF_DIRT ? .72f : surf == SF_METAL ? .85f : surf == SF_ICE ? .2f : 1.f;
   if (Snow::lies()) return std::max(.2f, Snow::at(p.x, p.z, surf, k, on, 300, p.y).grip);
-  return k * (1 - .28f * gEnv.wet * (surf == SF_WOOD ? 1.3f : 1)) * Snow::black(p.x, p.z, surf, 300, p.y);
+  k *= 1 - .28f * gEnv.wet * (surf == SF_WOOD ? 1.3f : 1);
+  return std::max(std::min(k, .2f), k * Snow::black(p.x, p.z, surf, 300, p.y));  // no less than on ice under snow
 }
 static bool bikeNear(const Vehicle &c) { return len(c.p - hero.p) < 70; }  // close enough to hear and to see smoke
 static void bikeSfx(const Vehicle &c, int s, float vol, float pitch = 1) { snd.at(s, c.p, vol, pitch); }
@@ -2743,7 +2744,7 @@ struct BikeSim {  // one tick of one bike
       c.contact[i ? 2 : 0] = on[i];
     }
     bool gr = on[0] || on[1];
-    if (gr && Snow::lies()) c.slick = mu; else if (gr) c.slick = Snow::black(c.p.x, c.p.z, w[1].surf, 300, c.p.y);
+    if (gr && Snow::lies()) c.slick = mu; else if (gr) c.slick = std::max(.2f, Snow::black(c.p.x, c.p.z, w[1].surf, 300, c.p.y));
     if (!gr) mu = 0;
     b.vy = std::min(b.vy + (sumN - BG) * dt, .5f * fabsf(b.s) + 1.2f);
     if ((b.landT += dt) < .22f && w[0].n.y > .97f && w[1].n.y > .97f && gr) b.vy = std::min(b.vy, .7f);  // the rider soaks up a landing
@@ -4939,8 +4940,11 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     }
     // glass: whole, cracked or knocked out; a door takes its window along
     const bool mine = sim.seat && at == s.veh;  // looking out through it: dust and stipple that suit a pane seen from the street would sit right before the eyes
+    const int motor = at == s.veh ? (int)Windshields::OWN : (int)(id >> 3 & 7);
+    const bool rained = l == 0 && Z < 14 && char_ <= .85f && shelled(k) && shields.any();
     if (!apart && !((gone | o.loose) & PANES && l == 0)) {
       if (g.glass.n && !mine) R.inst(&g.glass, X, {1, 1, 1, 0}, row);
+      if (g.glass.n && rained) shields.list.push_back({&g.glass, X, row, motor, mine, &A.shield[k]});
     } else {
       for (int i : {VP_LAMP_L, VP_LAMP_R})
         if (g.pane[i].n && !(gone >> i & 1)) R.inst(&g.pane[i], place(i), {1, 1, 1, 0}, row);
@@ -4951,12 +4955,12 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         mat4 Y = host >= 0 ? place(host) : X;
         bool out = gone >> bit & 1;
         if ((l || !out) && !mine) R.inst(&pn, Y, {1, 1, 1, 0}, row);
+        if (!out && rained) shields.list.push_back({&pn, Y, row, motor, mine, &A.shield[k]});
         if (l == 0 && (out || o.loose >> bit & 1)) R.inst(out ? &A.shard[k][i] : &A.crack[k][i], Y, {1, 1, 1, 0}, row);
       }
     }
     if (Z < 60 && !hauler) holes.car(o, dn, vw.eye, [&](int i) { return i >= 0 ? place(i) : X; });
     if (l == 0 && char_ <= .85f && shelled(k)) {
-      const int motor = at == s.veh ? (int)Windshields::OWN : (int)(id >> 3 & 7);
       const Shield &sc = A.shield[k];
       if (sc.blades && !(gone >> VP_GLASS_F & 1)) {
         if (Z < 26 && o.driver >= 0 && shields.moves(motor)) {
@@ -4965,13 +4969,6 @@ inline void Garage::draw(const Snap &s, const View &vw) {
           sc.wipers(m, shields.motor[motor].up(), [&](vec3 p) { return far_ + qrot(o.q, dn ? p + latticeAt(sp, dn, p) : p); });
         } else
           R.inst(&A.wipe[k], X, {1, 1, 1, 0}, row);
-      }
-      if (Z < 14 && shields.any()) {
-        if (!((gone | o.loose) & PANES) && g.glass.n)
-          shields.list.push_back({&g.glass, X, row, motor, mine, &sc});
-        else
-          for (int i = 0; i < 8; i++)
-            if (const GpuMesh &pn = i < 4 ? g.pane[VP_GLASS_F + i] : g.dpane[i - 4]; pn.n && !((gone | o.loose) >> (i < 4 ? VP_GLASS_F + i : i & 1 ? VP_GLASS_RT : VP_GLASS_L) & 1)) shields.list.push_back({&pn, X, row, motor, mine, &sc});
       }
     }
     if (k == VK_HELI && char_ <= .85f) {
