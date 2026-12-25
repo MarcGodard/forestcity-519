@@ -164,6 +164,7 @@
 #include "src/riding.h"
 #include "src/bus_page.h"
 #include "src/racing.h"
+#include "src/stories.h"
 #include "src/saves.h"
 #include "src/wire.h"
 #include "src/net.h"

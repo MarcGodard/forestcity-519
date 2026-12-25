@@ -30,6 +30,7 @@ bundle supplies continuity, provenance, and progressive discovery.
   wider map changes, a design for races among friends.
 - [Small tasks at local businesses](locals.md): what is played at each, and why
   every one is off until the business agreed.
+- [How to write a story](stories.md): the table, the steps, how to test it.
 - [Maintenance log](log.md) — newest-first material bundle changes.
 
 Primary human and agent entry points are the
