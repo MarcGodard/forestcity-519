@@ -1333,7 +1333,6 @@ inline void Traffic::parked(vec3 c) {
     for (auto &v : cars.v) free_ += !v.on;
     if (free_ <= KEEP) break;
     const vec3 p = k.p;
-    const float R = VEH[k.kind].half.x;
     bool taken = len(flat(hero.p - p)) < 1.2f && !hero.riding();
     for (auto &v : cars.v)
       if (v.on && fabsf(v.p.y - p.y) < 3 && len(flat(v.p - p)) < VEH[k.kind].half.x + v.s().half.x + 2) taken |= meet(p, yawDir(k.yaw), VEH[k.kind].half, v.p, norm(flat(v.fwd()) + vec3{1e-4f, 0, 0}), v.s().half);

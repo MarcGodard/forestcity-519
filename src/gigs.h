@@ -559,7 +559,7 @@ struct Gigs {
   static float speed() { return len(flat(hero.v)); }
   void step_out(const Order &o) {
     CastMember &a = missions.act[0];
-    const Vehicle *c = ride.i >= 0 && cars.v[ride.i].on && cars.v[ride.i].gen == ride.gen ? &cars.v[ride.i] : nullptr;
+    Vehicle *c = ride.i >= 0 && cars.v[ride.i].on && cars.v[ride.i].gen == ride.gen ? &cars.v[ride.i] : nullptr;
     if (!c) return;
     if (c->kind == VK_MINIVAN) c->slid = 1.6f;
     fareOut();

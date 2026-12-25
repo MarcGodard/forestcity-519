@@ -4841,6 +4841,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       if (lampR) lit(LT_DAY_R, row);
     }
     if (L & VL_BRAKE && lid) lit(LT_BRAKE, row);
+    if (L & VL_BRAKE && !((gone | o.loose) >> VP_TRUNK & 1)) lit(LT_HIGH, row);
     if (L & VL_REVERSE && lid) lit(LT_REV, row);
     if (L & VL_LEFT && on && lampL) lit(LT_IND_L, row);
     if (L & VL_RIGHT && on && lampR) lit(LT_IND_R, row);
@@ -4849,7 +4850,6 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const bool strobe = fmodf(fl * 6, 1.f) < .55f;
     if (L & VL_SIREN && strobe) lit(fl < .5f ? LT_RED : LT_BLUE, row);
     if (L & VL_SIREN && (k == VK_POLICE || medic(k, o.col)) && flashes < 5) {
-    if (L & VL_BRAKE && !((gone | o.loose) >> VP_TRUNK & 1)) lit(LT_HIGH, row);
       flashes++;
       if (strobe)
         R.light(o.p + up * (sp.cy * 2 + .35f) + rt * (fl < .5f ? -.35f : .35f), (fl < .5f || k != VK_POLICE ? vec3{1, .08f, .06f} : vec3{.10f, .22f, 1}) * lerp(1.2f, 5.f, night),
