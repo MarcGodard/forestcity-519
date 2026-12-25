@@ -223,7 +223,7 @@ struct Game {
         if (q.on) is(q.car, q.gen);
       for (auto &q : missions.car) is(q.i, q.gen);
       for (auto &q : trades.lent) is(q.i, q.gen);
-      for (auto &q : {trades.rig, trades.called, trades.cargo, trades.bed, trades.lorry}) is(q.i, q.gen);
+      for (auto &q : {trades.rig, trades.called, trades.cargo, trades.bed, trades.lorry, trades.paper.other[0], trades.paper.other[1], trades.paper.tail}) is(q.i, q.gen);
       for (auto &q : lots.held) is(q.car, q.gen);
       own |= speedway.owns(c.id, c.gen);
       if (own) {

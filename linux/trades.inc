@@ -274,3 +274,8 @@ static void binRun(int i) {
   if (!b && len(flat(p - hero.p)) < 100) return;
   place(*c, {p.x, p.z}, atan2f(d.z, d.x)), hero.p = c->p, mcam.yaw = c->yaw();
 }
+//   reposet=t,w  the next sheet he takes: which turn it has, see Trades::ASKS and on, and at which of the three places the car stands
+static void repoSet(int t, int w) {
+  if (t >= 0) trades.paperNext.twist = t;
+  if (w >= 0) trades.paperNext.where = w;
+}

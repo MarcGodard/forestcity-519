@@ -30,6 +30,9 @@ struct Trades {
       if (Vehicle *c = of(*q); c && (q->i != cargo.i || q->gen != cargo.gen)) c->mission = c->locked = false;
       *q = Missions::Slot();
     }
+    for (auto *q : {&paper.other[0], &paper.other[1], &paper.tail})
+      if (Vehicle *c = of(*q)) c->mission = false;
+    if (paper.on) paper = Paper();
     as = -1, st = 0, away = 0, quitT = 0, wait = 0, told_ = false;
   }
   // T, and T again within four seconds.
@@ -384,8 +387,10 @@ struct Trades {
   }
 #include "trades_plough.inc"
 #include "trades_tow.inc"
+#include "trades_repo.inc"
 #include "trades_bins.inc"
   void take(int k) {
+    if (k >= 30) return chosen(k - 30);
     if (k >= 20) return takeCall(k - 20);
     if (k >= 10) return takeStreet(k - 10);
     if (k < 0 || k >= (int)board.size() || !tractor() || missions.cur >= 0) return;
@@ -477,7 +482,7 @@ struct Trades {
   }
   void feel(const Vehicle &c, const Vehicle &t, float dt) {
     float bad;
-    const int f = gigs.feel(dt, bad, 4.4f);
+    const int f = gigs.feel(dt, bad, 5.2f);  // the brake key alone gives 4.5 and must not cost him
     knockT = std::max(0.f, knockT - dt);
     float hit = 0;
     if (t.hitT < dt * 1.5f && t.hitV > 1.6f) hit = t.hitV * .035f;
@@ -498,6 +503,10 @@ struct Trades {
   }
   // A truck of four metres and a bridge that is lower.
   void warn(float dt) {
+    if (const Vehicle *q = tractor(), *b = q ? cars.mate(*q) : nullptr; b && len(q->v) < 1.5f)
+      for (auto &e : trains.cross)
+        if (fabsf(e.p.x - b->p.x) < 25 && fabsf(e.p.z - b->p.z) < 25)
+          if (const vec3 l = b->local(e.p); fabsf(l.x) < b->s().half.x + 4 && fabsf(l.z) < 6) gDash.hint(e.shut > .02f ? "A TRAIN: your trailer is on the tracks. Drive!" : "Your trailer is on the tracks", .3f);
     const Vehicle *c = tractor();
     if (!c || (lowT -= dt) > 0) return;
     lowT = .5f;

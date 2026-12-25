@@ -59,7 +59,7 @@
   }
   bool mayTow(const Vehicle &c) const {
     if (!c.on || c.id == hero.veh || c.driver > 0 || c.guest || !light(c) || dot(c.v, c.v) > .2f || c.up().y < .7f || c.tow >= 0) return false;
-    return c.wrecked || c.his || c.stolen || missions.his(c) || (of(called) == &c) || c.health < .4f;  // somebody's parked car stays where it is
+    return c.wrecked || c.his || c.stolen || missions.his(c) || (of(called) == &c) || wanted(c) || c.health < .4f;  // somebody's parked car stays where it is
   }
   Missions::Slot called;
 
@@ -75,7 +75,7 @@
       t = mine;
     }
     if (!t) return;
-    t->run[1] = stage != BED_UP || (as == TOW && st == 0 && len(t->p - call.at) < 60);  // its lamps
+    t->run[1] = !(paper.on && as == TOW) && (stage != BED_UP || (as == TOW && st == 0 && len(t->p - call.at) < 60));  // its lamps, not where he wants no eyes
     const bool still_ = len(t->v) < .3f, here = mine == t;
     bedT += dt;
     const auto move = [&](float to, float secs) {
@@ -99,12 +99,12 @@
         float gap, off, bend;
         const bool ok = reachable(*t, *b, &gap, &off, &bend);
         if (!ok) {
-          if (of(called) == b && len(t->v) < 4)
+          if ((of(called) == b || wanted(*b)) && len(t->v) < 4)
             gDash.hint(gap < .2f && fabsf(off) < 2 && t->local(b->p).x < 0 ? std::string("Too close. Leave room for the deck to come down") : t->local(b->p).x > -4 ? std::string("Pull past it, then back up to it") : gap < 9 ? fmt("Back up straight to it: %.1f m, %.1f m to the %s, %d degrees askew", std::max(0.f, gap), fabsf(off), off < 0 ? "driver's side" : "passenger side", (int)(fabsf(bend) * 57.3f)) : fmt("Back up to it: %.0f m", gap), .2f);
           return;
         }
         if (!still_) return gDash.hint(fmt("Good. Stop here: %.1f m", gap), .2f);
-        gDash.own("E: let the deck down");
+        gDash.own(wanted(*b) ? "E: let the deck down for " + plateOf(*b) : std::string("E: let the deck down"));
         if (!gKeys.act) return;
         gKeys.act = false;
         cargo = {b->id, b->gen}, stage = BED_DOWN, bedT = 0;
@@ -159,7 +159,7 @@
       case BED_FULL: {
         lay(*t, *c);
         if (!here || !still_ || gDash.owned()) return;
-        const bool there = as == TOW && st == 1 && len(flat(t->p - drop_)) < 11;
+        const bool there = as == TOW && (st == 1 || (paper.on && st == PUTBACK)) && len(flat(t->p - drop_)) < 11;
         if (!there && !t->in.hand) return;
         if (!roomBehind(*t, *c)) return gDash.hint("No room behind the truck to let it down", .2f);
         gDash.own(there ? "E: let the car down here" : "E: let the car down");
@@ -214,6 +214,7 @@
     float near_ = 0, way = 0;
     long pay = 0;
     uint32_t seed = 0;
+    bool repo = false;
     int dock = 0, shop = -1;  // which compound, or the garage when it can be mended
   } call;
   std::vector<Call> calls;
@@ -299,6 +300,7 @@
       q.way = 1.35f * len(vec2{q.at.x, q.at.z} - goes(q));
       q.street = nice(gTown.text(w.name)), q.seed = r.next();
       q.pay = lroundf(((q.near_ * 1.35f + q.way) / 9 + 110) / 60 * 46 * troubles()[q.what].pays * (1 + .08f * n) / 5) * 5;
+      if (n >= 1 && calls.size() == 2 && (q.near_ < 350 || !repoCall(q))) continue;  // the third of the page
       calls.push_back(q);
     }
   }
@@ -312,7 +314,7 @@
     if (gEnv.live) return gDash.hint("Calls are for your own game: others here would not see the car on the deck", 4);
     findCalls();
     gigs.row.clear();
-    for (size_t i = 0; i < calls.size(); i++) gigs.row.push_back({Gigs::TRADE + 20 + (int)i, fmt("$%ld  %s, %s", calls[i].pay, troubles()[calls[i].what].what, far_(calls[i].near_).c_str()), nullptr});
+    for (size_t i = 0; i < calls.size(); i++) gigs.row.push_back({Gigs::TRADE + 20 + (int)i, calls[i].repo ? fmt("$%ld  Repossession: ", calls[i].pay) + paperNext.what : fmt("$%ld  %s, %s", calls[i].pay, troubles()[calls[i].what].what, far_(calls[i].near_).c_str()), nullptr});
     gigs.row.push_back({Gigs::AWAY, calls.empty() ? "Everybody is on the road. Ask again" : "None of these", nullptr});
     gigs.title = "TOW CALLS", gigs.at = 0, gigs.pageT = -6;
     snd.play(SX_PAGER, .5f);
@@ -326,10 +328,12 @@
     drop_ = ground(call.shop >= 0 ? goes(call) : docks()[call.dock].p + outOf(docks()[call.dock]) * 26.f);
     clock = whole = (call.near_ * 1.35f) / 8 + 100;
     gigs.feelStart();
+    if (call.repo) return takeRepo();
     gDash.talk("TOW DESK", std::string(troubles()[call.what].what) + " on " + call.street + ". They are cold, bored or both.");
   }
   float hp0 = 1;
   void towJob(float dt) {
+    if (paper.on) return repoJob(dt);
     Vehicle *truck = of(bed);
     clock -= dt, sayT = std::max(0.f, sayT - dt), knockT = std::max(0.f, knockT - dt);
     if (giveUp("CALL DROPPED", "Another truck takes it", st ? .2f : .7f, dt)) return;

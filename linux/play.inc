@@ -1830,7 +1830,7 @@ struct Take {
     } else if (c.what == "hp")
       hero.hp = n[0];
     else if (c.what == "yards")
-      yards();
+      yards(c.n[0] > 0);
     else if (c.what == "docks")
       docks();
     else if (c.what == "tradeto")
@@ -1986,6 +1986,8 @@ struct Take {
           sweepAll(c.n[0], 1 / 60.f);
         } else if (c.what == "tradelog") {
           if (i % std::max(1, (int)(c.n[0] * 60)) == 0) tradeLog(t);
+        } else if (c.what == "reposet") {
+          repoSet((int)c.n[0], (int)c.n[1]);
         } else if (c.what == "drivejob") {
           driveJob(c.n[0], want, i, t);
         } else if (c.what == "gigrun") {

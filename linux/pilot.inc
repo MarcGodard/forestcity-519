@@ -12,6 +12,8 @@ struct Pilot {
   std::vector<P> way;
   size_t at = 0;
   bool rig = false;
+  size_t most = 2500000;
+  float lock = .78f;  // how much of it he uses
   int kind = VK_SEMI, why = 0;
   static constexpr int N = Yardage::N, A = 48;
   static float hitch() { return HITCH.x - VEH[VK_SEMI].axR; }
@@ -67,7 +69,7 @@ struct Pilot {
     return p;
   }
   // From a to where `done` says yes. guess: metres still to go, never 0 before.
-  bool plan(P a, const std::function<bool(const P &)> &done, const std::function<bool(vec2)> &goal, float air = 1.5f) {
+  bool plan(P a, const std::function<bool(const P &)> &done, const std::function<bool(vec2)> &goal, float air = 1.5f, bool back = false) {  // back: looked for from its end, where it is narrow, and turned round
     way.clear(), at = 0;
     std::vector<float> far_(N * N, 1e9f);
     std::vector<int> q;
@@ -92,19 +94,23 @@ struct Pilot {
     open.push({guess(a), 0});
     why = 1;
     if (guess(a) > 1e8f) return false;
-    const float K = tanf(VEH[kind].steer * .78f) / (VEH[kind].axF - VEH[kind].axR);
+    const float K = tanf(VEH[kind].steer * lock) / (VEH[kind].axF - VEH[kind].axR);
     const auto key = [&](const P &p) {
       return (uint64_t)((int)floorf(p.x - y.mid.x) + 200) << 40 | (uint64_t)((int)floorf(p.z - y.mid.y) + 200) << 28 | (uint64_t)((int)floorf((p.a + PI) / TAU * A) % A) << 14 | (uint64_t)(rig ? (int)floorf((p.b + PI) / TAU * A) % A : 0) << 4 | (p.dir > 0);
     };
     why = 2;
-    while (!open.empty() && node.size() < 2500000) {
+    while (!open.empty() && node.size() < most) {
       const int n = open.top().second;
       open.pop();
       const Node e = node[n];
       if (const auto s = seen.find(key(e.p)); s != seen.end() && s->second < e.g - 1e-3f) continue;
       if (done(e.p)) {
         for (int i = n; i >= 0; i = node[i].from) way.push_back(node[i].p);
-        std::reverse(way.begin(), way.end());
+        if (back) {
+          for (size_t i = 0; i < way.size(); i++) way[i].dir = -way[i].dir;  // it stands from the far end already: only what leads to each is one off
+          for (size_t i = way.size(); i-- > 1;) way[i].dir = way[i - 1].dir, way[i].k = way[i - 1].k;
+        } else
+          std::reverse(way.begin(), way.end());
         if (way.size() > 1) way[0].dir = way[1].dir;
         why = 0;
         return true;
@@ -115,10 +121,10 @@ struct Pilot {
           bool ok = true;
           for (int i = 0; ok && i < 2; i++) {
             p = go(p, k, dir * .8f);
-            ok = !rig || fabsf(wrapPi(p.a - p.b)) < (dir < 0 ? .85f : 1.15f);
+            ok = !rig || fabsf(wrapPi(p.a - p.b)) < ((back ? -dir : dir) < 0 ? .85f : 1.15f);
           }
           if (!ok || !fits(p, air)) continue;
-          const float g = e.g + 1.6f * (dir < 0 ? 1.7f : 1) + (dir != e.p.dir && e.from >= 0 ? 14 : 0) + fabsf(k - e.p.k) * 3 / K * .3f, h = guess(p);
+          const float g = e.g + 1.6f * ((back ? -dir : dir) < 0 ? 1.7f : 1) + (dir != e.p.dir && e.from >= 0 ? 14 : 0) + fabsf(k - e.p.k) * 3 / K * .3f, h = guess(p);
           if (h > 1e8f) continue;
           auto &s = seen[key(p)];
           if (s > 0 && s <= g) continue;
@@ -133,15 +139,37 @@ struct Pilot {
     return {p.x, p.z, c.yaw(), t ? t->yaw() : c.yaw(), 1, 0};
   }
   // ---- places ----
-  bool toDock(P a, const Trades::Dock &d) {
-    const vec2 v = Trades::outOf(d), u{-v.y, v.x}, wall = d.p - v * (VEH[VK_TRAILER].half.x + .5f);
-    const float face = d.yaw * PI / 180;
-    return plan(a, [&](const P &p) {
-      if (fabsf(wrapPi(p.b - face)) > .07f || fabsf(wrapPi(p.a - p.b)) > .2f) return false;
-      const vec2 h{p.x + cosf(p.a) * hitch(), p.z + sinf(p.a) * hitch()}, tail = h - vec2{cosf(p.b), sinf(p.b)} * (KINGPIN.x + VEH[VK_TRAILER].half.x);
-      const float gap = dot(tail - wall, v), off = dot(tail - wall, u);
-      return gap > 1.5f && gap < 14 && fabsf(off) < .45f;
-    }, [&](vec2 p) { const vec2 e = p - wall; return fabsf(dot(e, u)) < 1 && dot(e, v) > 16 && dot(e, v) < 32; });
+  static P docked(const Trades::Dock &d, float gap) {
+    const vec2 v = Trades::outOf(d), h = d.p + v * (KINGPIN.x - .5f + gap - hitch());
+    return {h.x, h.y, d.yaw * PI / 180, d.yaw * PI / 180, 1, 0};
+  }
+  bool toDock(P a, const Trades::Dock &d) {  // from where he stands, or further on along his lane
+    const vec2 v{cosf(a.a), sinf(a.a)};
+    const auto on = [&](vec2 p, float aside) {
+      const vec2 e = p - vec2{a.x, a.z};
+      return fabsf(-e.x * v.y + e.y * v.x) < aside && dot(e, v) > -.5f && dot(e, v) < 45;
+    };
+    if (!plan(docked(d, 1.2f), [&](const P &p) { return on({p.x, p.z}, .7f) && fabsf(wrapPi(p.a - a.a)) < .1f && fabsf(wrapPi(p.b - a.b)) < .12f; }, [&](vec2 p) { return on(p, 1); }, 1.4f, true)) return false;
+    const float l = (way[0].x - a.x) * v.x + (way[0].z - a.z) * v.y;
+    std::vector<P> o;
+    for (float s = 0; s < l - .8f; s += 1.6f) o.push_back({a.x + v.x * s, a.z + v.y * s, a.a, a.a, 1, 0});
+    way.insert(way.begin(), o.begin(), o.end());
+    return true;
+  }
+  bool fromAnyLane(const Trades::Dock &d) {  // is there a way in at all?
+    return plan(docked(d, 1.2f), [&](const P &p) {
+      if (gTown.at(p.x, p.z) != TC_ROAD || fabsf(wrapPi(p.a - p.b)) > .12f) return false;
+      float s;
+      vec3 q;
+      const vec3 e{p.x, gTown.lift(p.x, p.z), p.z};
+      const int l = gMap.nearest(e, &s, yawDir(p.a), false, 3);
+      return l >= 0 && !gMap.lane[l].link && gTown.road[gMap.lane[l].road].rank < 7 && s > 14 && len(flat(gMap.at(l, s, &q) - e)) < 1 && dot(q, yawDir(p.a)) > .99f;
+    }, [&](vec2 p) {
+      float s;
+      if (gTown.at(p.x, p.y) != TC_ROAD) return false;
+      const int l = gMap.nearest({p.x, gTown.lift(p.x, p.y), p.y}, &s, {0, 0, 0}, false, 3);
+      return l >= 0 && gTown.road[gMap.lane[l].road].rank < 7;
+    }, 1.35f, true);
   }
   bool toTrailer(P a, vec3 pin, float face) {
     const vec2 v{cosf(face), sinf(face)}, u{-v.y, v.x}, o{pin.x, pin.z};
@@ -150,7 +178,7 @@ struct Pilot {
       return fabsf(wrapPi(p.a - face)) < .08f && fabsf(dot(e, u)) < .3f && dot(e, v) > 2.5f && dot(e, v) < 12;
     }, [&](vec2 p) { const vec2 e = p - o; return fabsf(dot(e, u)) < 1 && dot(e, v) > 2.5f && dot(e, v) < 12; }, 1.45f);
   }
-  bool toRoad(P a) {
+  bool toRoad(P a, float air = 1.5f) {
     return plan(a, [&](const P &p) {
       if (gTown.at(p.x, p.z) != TC_ROAD || fabsf(wrapPi(p.a - p.b)) > .5f) return false;
       float s;
@@ -163,7 +191,7 @@ struct Pilot {
       if (gTown.at(p.x, p.y) != TC_ROAD) return false;
       const int l = gMap.nearest({p.x, gTown.lift(p.x, p.y), p.y}, &s, {0, 0, 0}, false, 3);
       return l >= 0 && gTown.road[gMap.lane[l].road].rank < 7;
-    });
+    }, air);
   }
   bool toLine(P a, vec3 to, float face, float along0, float along1, float aside, float turn) {  // a truck without a trailer: onto a line, facing along it
     const vec2 v{cosf(face), sinf(face)}, u{-v.y, v.x}, o{to.x, to.z};
@@ -190,7 +218,7 @@ struct Pilot {
     if (bd > 3.5f) lost = true;
     const P &p = way[at], &e = way[end];
     const int dir = p.dir;
-    const float left = dir * ((e.x - me.x) * cosf(me.a) + (e.z - me.z) * sinf(me.a)), v = c.speed();
+    const float left = end > at + 2 ? (end - at) * 1.6f : dir * ((e.x - me.x) * cosf(me.a) + (e.z - me.z) * sinf(me.a)), v = c.speed();
     if (left < .35f && at + 1 >= end) {
       want[K_OLLIE] = true;
       if (fabsf(v) < .15f) at = end + 1;
@@ -232,52 +260,66 @@ struct Pilot {
 };
 Pilot pilot;
 bool piloting = false;  // gigrun leaves the keys alone
-void yards() {
-  const auto &D = Trades::docks();
+void yards(bool all) {  // all: every trailer the town has at a wall, not only the docks of trades_places.inc
+  struct Yd {
+    vec2 p;
+    float yaw;
+    std::string name;
+  };
+  std::vector<Yd> D;
+  if (!all)
+    for (auto &d : Trades::docks()) D.push_back({d.p, d.yaw, d.name});
+  else
+    for (int b = 0; b < gTown.nz; b++)
+      for (int a = 0; a < gTown.nx; a++) {
+        std::vector<Traffic::Spot> o;
+        traffic.homeCars(a, b, o);
+        for (auto &k : o)
+          if (k.kind == VK_TRAILER) D.push_back({{k.p.x, k.p.z}, k.yaw * 57.29578f, ""});
+      }
   int bad = 0;
   for (size_t i = 0; i < D.size(); i++) {
-    const Trades::Dock &d = D[i];
+    const Trades::Dock d{D[i].p, D[i].yaw, D[i].name.c_str(), 0};
     const vec2 v = Trades::outOf(d);
-    const vec3 mid = Trades::ground(d.p + v * 24.f);
-    pilot.kind = VK_SEMI, pilot.rig = true;
+    pilot.kind = VK_SEMI, pilot.rig = true, pilot.most = 900000, pilot.lock = .9f;
     pilot.look(d.p + v * 24.f, {});
+    if (all) {
+      bool ok = true;
+      for (float x = 10; ok && x < 36; x += 2)
+        for (float z : {-1.6f, 0.f, 1.6f}) {
+          const vec2 e = d.p + v * x + vec2{-v.y, v.x} * z;
+          ok = ok && pilot.space(e.x, e.y) > .3f;
+        }
+      if (!ok) continue;
+    }
     const float face = d.yaw * PI / 180;
-    // out: from the dock with the trailer
-    const vec2 pin = d.p + v * KINGPIN.x, ax = pin - v * Pilot::hitch();
-    const bool out = pilot.toRoad({ax.x + v.x * 1.5f, ax.y + v.y * 1.5f, face, face, 1, 0});
-    const int no = pilot.why;
-    float s1 = 0, s2 = 0;
-    int t1 = 0, t2 = 0;
+    const vec2 ax = d.p + v * (KINGPIN.x - Pilot::hitch() + 1.5f);
+    const Pilot::P a{ax.x, ax.y, face, face, 1, 0};
+    if (!pilot.fits(a, 1.35f)) continue;
     const auto sum = [&](float &s, int &t) {
       s = 1.6f * pilot.way.size(), t = 0;
       for (size_t k = 1; k < pilot.way.size(); k++) t += pilot.way[k].dir != pilot.way[k - 1].dir;
     };
-    if (out) sum(s1, t1);
-    // in: from the street, on every lane that leads here and is some way off
-    int from = 0, in = 0;
-    vec3 seen[3];
-    for (size_t l = 0; l < gMap.lane.size() && from < 3; l++) {
-      const Lane &e = gMap.lane[l];
-      if (e.link || e.len < 40 || e.road < 0 || e.road >= (int)gTown.road.size() || gTown.road[e.road].rank >= 7) continue;
-      for (float s = 30; s < e.len - 5; s += 12) {
-        vec3 dir;
-        const vec3 p = gMap.at((int)l, s, &dir);
-        const float a = atan2f(dir.z, dir.x), far_ = len(flat(p - mid));
-        if (far_ < 45 || far_ > 85) continue;
-        bool same = false;
-        for (int k = 0; k < from; k++) same |= len(flat(seen[k] - p)) < 25 && k >= 0;
-        if (same || !pilot.fits({p.x, p.z, a, a, 1, 0}, 1.5f)) continue;
-        seen[from++] = p;
-        float s_;
-        int t_;
-        if (pilot.toDock({p.x, p.z, a, a, 1, 0}, d)) in++, sum(s_, t_), s2 = std::max(s2, s_), t2 = std::max(t2, t_);
-        break;
-      }
+    float s1 = 0, s2 = 0;
+    int t1 = 0, t2 = 0;
+    const bool out = pilot.toRoad(a, 1.35f);
+    const int no = pilot.why;
+    std::string street = D[i].name;
+    if (out) {
+      sum(s1, t1);
+      const auto e = pilot.way.back();
+      float s;
+      if (const int l = gMap.nearest({e.x, gTown.lift(e.x, e.z), e.z}, &s, yawDir(e.a), false, 3); l >= 0) street = gTown.text(gTown.road[gMap.lane[l].road].name);
     }
+    if (!out && all) continue;
+    const bool in = pilot.fromAnyLane(d);
+    const int ni = pilot.why;
+    if (in) sum(s2, t2);
     bad += !out || !in;
-    fprintf(stderr, "yard %zu %s: out %s (%d) %.0f m %d turns, in %d of %d, %.0f m %d turns\n", i, d.name, out ? "yes" : "NO", no, s1, t1, in, from, s2, t2);
+    fprintf(stderr, "yard %zu %.1f %.1f %.1f %s: out %s (%d) %.0f m %d turns, in %s (%d) %.0f m %d turns\n", i, d.p.x, d.p.y, D[i].yaw, street.c_str(), out ? "yes" : "NO", no, s1, t1, in ? "yes" : "NO", ni, s2, t2);
   }
   fprintf(stderr, "yards: %zu, %d of them a trap\n", D.size(), bad);
+  pilot = Pilot();
 }
 // ---- whole jobs ----
 vec3 driveTo{0, 0, 0};  // where gigrun goes instead of to the mark of the job
