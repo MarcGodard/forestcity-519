@@ -57,7 +57,7 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON, WHEEL, BANK, GAMES, PHONE, THINGS } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON, WHEEL, BANK, GAMES, PHONE, THINGS, CUSTOM, TALES } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
   bool travel = false;  // to cities().at
@@ -308,6 +308,7 @@ struct Front {
     if (!title) {
       std::vector<std::pair<const char *, int>> o{{"RESUME", 0}, {"MAP", 1}, {"MULTIPLAYER", 11}, {"CLIPS", 12}, {"CHARACTER", 14}, {"GEAR", 16}, {"CONTROLS", 2},
               {"STATS", 3},  {"OPTIONS", 4}, {!asked ? "QUIT" : saves.lost ? "QUIT AND LOSE IT?" : "SAVE AND QUIT?", 5}};
+      if (Stories::here()) o.insert(o.begin() + 2, {"STORIES", 17});
       if (!saves.away) o.insert(o.begin() + 2, {"SAVED GAMES", 15});
       return o;
     }
@@ -361,6 +362,7 @@ struct Front {
     if (id == 5 && !title)
       return saves.lost          ? "The save file cannot be written on this computer."
              : missions.cur == Missions::GIG ? "This trip ends here. Your money and your stars are saved."
+             : missions.cur == Missions::STORY ? "The chapter you are in starts over next time."
              : missions.cur >= 0 ? "The job you are on starts over next time."
              : saves.away ? "Your online game is kept in your account."
                                  : "Next time you start at home, with all you have.";
@@ -376,6 +378,7 @@ struct Front {
     if (p == WHEEL) wheelPage.open();
     if (p == CLIPS) clipPage.open();
     if (p == PHONE) friends.open();
+    stories.sure = false;
     if (p == PERSON) personPage.open(), met = true;
     if (p == THINGS) thingsPage.open();
     if (p != ONLINE) account.close();
@@ -424,6 +427,17 @@ struct Front {
     bank.open(name);
     direct = true;
   }
+  void openTales() {  // out of his phone
+    openPause();
+    go(TALES);
+    direct = true;
+  }
+  void openCustom() {  // in the bay of the custom shop
+    openPause();
+    go(CUSTOM);
+    customShop.enter();
+    direct = true;
+  }
   void openThings() {
     openPause();
     go(THINGS);
@@ -464,6 +478,12 @@ struct Front {
     if (in.hit[K_MUSIC]) option(0, 1);
     int at = over();
     if (page == CHART) {
+      if (in.hit[K_T] && in.down[K_MANUAL] && gTown.on && !title && !settle) {
+        in.hit[K_T] = false;
+        if (const char *no = chart.armed ? nullptr : Beam::why()) chart.flash = no, chart.flashT = 0, snd.play(SX_CLICK, .6f, 0, .7f);
+        else chart.armed = !chart.armed, tick_(chart.armed ? 1.7f : 1.1f);
+      }
+      if (chart.armed && in.hit[K_PAUSE]) return chart.armed = false, tick_(1.1f), NOTHING;
       if (esc || in.hit[K_METHOD] || in.hit[K_HELP]) {
         tick_(1.3f);
         const int was = settle;
@@ -486,6 +506,10 @@ struct Front {
         chart.cur = chart.picked();
       }
       int s = chart.steer(dt, m, (float)(in.down[K_ACT] - in.down[K_Q]), wh, mouse, mv, press, ck, in.hit[K_OK] || in.hit[K_OLLIE]);
+      if (chart.beamed) {
+        chart.beamed = false;
+        if (!Beam::why()) return beam.begin(chart.beamTo), RESUME;
+      }
       if (s) snd.play(SX_CLICK, .5f, 0, s == 1 ? 1.2f : .8f);
       chart.rowAt(chart.cur) ? void(estate.aim = {}) : estate.point(chart.view().back(chart.cur), chart.mag);
       if (gTown.on && (in.hit[K_HORN] || (rc && settle))) {
@@ -546,6 +570,9 @@ struct Front {
             break;
           case 15:
             openGames();
+            break;
+          case 17:
+            go(TALES);
             break;
           case 14:
             go(PERSON);
@@ -610,6 +637,16 @@ struct Front {
       go(HOME);
       return out ? RESUME : NOTHING;
     }
+    if (page == CUSTOM) {
+      const long had = hero.cash;
+      const bool out = customShop.steer(in, dx, dy, ok, esc, ck, mv, press, mouse, at, wh, dt);
+      tally.cashWas += hero.cash - had;
+      if (!out) return NOTHING;
+      tick_(1.3f);
+      in.down[K_OLLIE] = false;
+      go(HOME);
+      return RESUME;
+    }
     if (page == THINGS) {
       bool out = false;
       if (in.hit[K_HARD]) esc = true;
@@ -621,6 +658,14 @@ struct Front {
       const bool out = clipPage.steer(dx, dy, (float)(in.down[K_RIGHT] - in.down[K_LEFT]), ok, esc || (ck && at == 99), ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1, dt);
       if (out) go(HOME), tick_(1.3f);
       return out && direct ? RESUME : NOTHING;
+    }
+    if (page == TALES) {
+      const bool pin = gDash.pinOn;
+      if (!stories.steer(dy, ok, esc || (ck && at == 99), ck && at >= 400 && at < 500 ? at - 400 : -1, mv && at >= 400 && at < 500 ? at - 400 : -1)) return NOTHING;
+      in.down[K_OLLIE] = false;
+      if (direct || (ok && !esc) || pin != gDash.pinOn) return go(HOME), RESUME;
+      go(HOME), tick_(1.3f);
+      return NOTHING;
     }
     if (page == PHONE) {
       if (friends.steer(dx, dy, ok, esc || (ck && at == 99), ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1)) {
@@ -1032,6 +1077,13 @@ struct Front {
       foot({{"W S", "Choose"}, {"A D", "Change"}, {"Q", "Person, clothes"}, {"MOUSE", "Turn"}, {"ESC", "Done"}});
       return;
     }
+    if (page == CUSTOM) {
+      ink.grad(0, H - 110, W_, 110, C(Ink::NIGHT, 0), C(Ink::NIGHT, .6f));
+      header("CUSTOM WORKS", 66, 74);
+      customShop.draw(40, 128, std::min(590.f, W_ * .5f), std::min(H - 128 - 62, 470.f), [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, id}); });
+      foot({{"W S", "Choose"}, {"A D", "Change"}, {"Q T", "Page"}, {"MOUSE", "Turn"}, {"ESC", "Leave without paying"}});
+      return;
+    }
     if (page == THINGS) {
       ink.grad(0, H - 110, W_, 110, C(Ink::NIGHT, 0), C(Ink::NIGHT, .6f));
       if (thingsPage.tab && !thingsPage.self()) ink.box(0, 0, W_, H, 0, C(Ink::NIGHT, .55f));
@@ -1071,7 +1123,7 @@ struct Front {
         column(74, 300, 1);
       }
     } else {
-      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == ONLINE ? "MULTIPLAYER" : page == CLIPS ? "CLIPS" : page == BANK ? "THE BANK" : page == PHONE ? "YOUR PHONE" : page == WHEEL ? "STEERING WHEEL" : "OPTIONS", 66, 88);
+      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == ONLINE ? "MULTIPLAYER" : page == CLIPS ? "CLIPS" : page == BANK ? "THE BANK" : page == PHONE ? "YOUR PHONE" : page == TALES ? "STORIES" : page == WHEEL ? "STEERING WHEEL" : "OPTIONS", 66, 88);
       column(74, 200, 1);
     }
     if (page == HOME) {
@@ -1098,6 +1150,7 @@ struct Front {
     if (page == CLIPS) clipPage.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
     if (page == WHEEL) wheelPage.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
     if (page == PHONE) friends.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
+    if (page == TALES) stories.page(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
     if (page == BANK) bank.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
     const float ex = bx + bw - 96;
     ink.text(FN_BODY, 15, ex + 40, by + 24, C(Ink::PAPER, .8f), "Back");
@@ -1119,7 +1172,7 @@ struct Front {
       foot({{"TAB", "Next"}, {"ENTER", "Go on"}, {"ESC", "Back"}});
     else if (page == PHONE && friends.writing())
       foot({{"ENTER", "Send"}, {"ESC", "Stop writing"}});
-    else if (page == ONLINE || page == UPDATE || page == PHONE)
+    else if (page == ONLINE || page == UPDATE || page == PHONE || page == TALES)
       foot({{"W S", "Choose"}, {"ENTER", "Select"}, {"ESC", "Back"}});
     else if (page == OPTIONS)
       foot({{"W S", "Choose"}, {"A D", "Change"}, {"ESC", "Back"}});
@@ -1343,6 +1396,7 @@ struct Front {
       estate.draw(hud.help);
       casino.draw(hud.help);
       gigs.draw(hud.help);
+      stories.card(hud.help);
       riding.show(hud.help);
       fair.show();
       speedway.show(hud.help);
@@ -1370,6 +1424,7 @@ struct Front {
   }
 };
 static Front front;
+static int skyOption() { return front.sky; }
 void Net::report(bool file, bool now) {
   if (!saves.away) return;  // the numbers of a game alone are nobody's business
   if (now) front.tally.cashWas += casino.refund();
@@ -1449,7 +1504,7 @@ std::array<long, 15> Saves::marks() const {
           (estate.veil[0] << 20) + estate.moved * 2 + estate.asked,
           bank.has[0] ^ bank.has[1] << 5 ^ bank.days,
           sports.sum(),
-          (long)(work.last & 0xffffff) ^ (long)(gear.owned * 3 + gear.worn + gear.with * 5 + gear.armHome[1] * 7 + gear.armHome[2] * 11 + gear.armHome[3] * 13 & 0xffffff) ^ (long)(cards.have * 0x9e3779b97f4a7c15ull >> 40)};
+          stories.changes * 0x1000003L + (long)(work.last & 0xffffff) ^ (long)(gear.owned * 3 + gear.worn + gear.with * 5 + gear.armHome[1] * 7 + gear.armHome[2] * 11 + gear.armHome[3] * 13 & 0xffffff) ^ (long)(cards.have * 0x9e3779b97f4a7c15ull >> 40)};
 }
 SaveData Saves::take() const {
   SaveData d;
@@ -1467,16 +1522,18 @@ SaveData Saves::take() const {
     d.guns |= (uint64_t)hero.has[i] << i;
     d.ammo[i] = hero.ammo[i];
   }
-  d.rides = M.owns;
+  d.rides = M.owns, d.dress = M.dress, d.dress.resize(d.rides.size());
   d.pick = (int)M.pick;
   d.bought = M.bought;
   d.outfit = shopping.outfit, d.hair = shopping.hair, d.person = shopping.me;
   d.karma = karma.v, d.prayed = deeds.prayed, d.shiftDay = work.day, d.shifts = work.shifts, d.shiftLast = (double)work.last, d.deeds = karma.deeds, d.food = karma.box, d.owned = gear.owned, d.worn = gear.worn | (gear.here(Gear::DECK) ? Gear::FIRST : 0), d.with = gear.with, d.cards = cards.have, d.sip = thingsPage.sip, d.fairDay = fair.wonDay, d.fairWon = fair.won[0] | fair.won[1] << 1 | fair.won[2] << 2;
   d.gigStars = gigs.rating, d.gigRides = gigs.rides, d.gigDrops = gigs.drops, d.gigPaid = gigs.earned, d.busCoin = riding.coin;
+  std::copy(trades.done, trades.done + 4, d.trades), std::copy(trades.care, trades.care + 4, d.tradeCare), d.tradePaid = trades.earned;
   d.oval = speedway.best, d.ovalDay = speedway.day, d.ovalRuns = speedway.starts, d.ovalWins = speedway.wins, d.ovalTop = speedway.top, d.ovalEight = speedway.ahead8;
   std::copy(sports.kept, sports.kept + Sports::KEEP, d.sport);
   std::copy(bank.has, bank.has + 2, d.bank), std::copy(bank.grown, bank.grown + 2, d.bankNew), std::copy(bank.week, bank.week + Bank::WEEK, d.bankWeek);
   d.bankEver = bank.ever, d.bankOwn = bank.own, d.bankReal = bank.real, d.bankRest = bank.rest, d.bankLuck = bank.luck, d.bankDays = bank.days;
+  d.tales = stories.save();
   d.homes = estate.deeds, d.moved = estate.moved, d.settled = estate.asked, std::copy(estate.veil, estate.veil + 2, d.veil);
   d.gone = M.giftGone;
   d.asked = M.pitched;
@@ -1552,8 +1609,10 @@ void Saves::apply(const SaveData &d) {
   shopping.dress(d.outfit, d.hair);
   gigs.reset(d.gigStars, d.gigRides, d.gigDrops, d.gigPaid);
   riding.coin = d.busCoin;
+  trades.reset(d.trades, d.tradeCare, d.tradePaid);
   speedway.best = d.oval, speedway.day = d.ovalDay, speedway.starts = d.ovalRuns, speedway.wins = d.ovalWins, speedway.top = d.ovalTop, speedway.ahead8 = d.ovalEight;
   sports.reset(d.sport);
+  stories.load(d.tales);
   M.pitched = d.asked;
   M.raced = (uint32_t)d.races;
   M.beaten = (uint32_t)d.spots;
@@ -1563,7 +1622,7 @@ void Saves::apply(const SaveData &d) {
     if (d.list >> q.kind & 1) M.wanted.push_back(q.kind);
   if (M.gift.i >= 0 && cars.v[M.gift.i].on && cars.v[M.gift.i].gen == M.gift.gen) cars.remove(M.gift.i);
   M.gift = Missions::Slot();
-  M.owns = d.rides, M.bought_.clear();
+  M.owns = d.rides, M.dress = d.dress, M.dress.resize(M.owns.size()), M.bought_.clear();
   M.pick = d.rides.empty() ? 0 : (size_t)d.pick;
   M.garage = d.rides.empty() ? (int)VK_SPORT : d.rides[M.pick].first;
   M.garageCol = d.rides.empty() ? 0xd8201a : d.rides[M.pick].second;

@@ -25,6 +25,7 @@ static Look dressed(const Person &me, int outfit, int hair, int step) {
   return l;
 }
 
+static int storyOff(vec3 door);  // stories.h: percent he gets off there, for old times' sake
 struct Shopping {
   struct Door {
     vec3 p;
@@ -144,7 +145,7 @@ struct Shopping {
       const float l = len(flat(d.p - hero.p));
       if (d.sells == 'm' && l < 60) beacons.add(d.p, .7f, GOLD, false);
       if (d.sells && strchr("xaswhpk", d.sells) && l < 90) gDash.blip(d.p, d.sells == 'x' ? 0xf5c22a : d.sells == 'a' ? 0x6ab0ff : d.sells == 'p' ? 0x6ae08a : 0xe8e4da, d.sells == 'x' ? BI_CAR : d.sells == 'k' || d.sells == 's' ? BI_GUN : BI_DOT);
-      const bool drive = d.sells == 'a' && c && c->s().cls != VC_BICYCLE;
+      const bool drive = d.sells == 'a' && missions.cur != Missions::TRADE && c && c->s().cls != VC_BICYCLE;
       if (!foot && !drive) continue;
       const float r = drive ? l - 9 : l;
       if ((r < best ? !at || !at->sells || d.sells : r < 3.4f && at && !at->sells && d.sells) && fabsf(hero.p.y - d.p.y) < 3.5f) best = r, at = &d;  // one that sells nothing only tells its hours: it stands back
@@ -164,6 +165,7 @@ struct Shopping {
       return;
     }
     const auto offer = [&](const std::string &what, long price, bool need = true, const char *not_ = "", const std::string &more = "") {
+      if (price > 0) price = std::max(1L, price * (100 - storyOff(at->p)) / 100);
       if (gDash.tipT <= 0 || gDash.tip.compare(0, 7, "That is")) gDash.hint(need ? "E: " + what + ", $" + commas(price) + more + "  (" + label + ")" : label + ": " + not_, .2f);
       return need && gKeys.act && places.spend(price);
     };

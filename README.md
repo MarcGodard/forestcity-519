@@ -1,6 +1,6 @@
 # Forest City
 
-London, Ontario, as it stands: every street and building, 24 by 28 km, with its real shops, bus lines and radio stations. Steal any car, drive a cab or a city bus, skate downtown, buy a house, help an old lady over the road, or run from the police.
+London, Ontario, as it stands: every street and building, 28 by 28 km, with its real shops, bus lines and radio stations. Steal any car, drive a cab or a city bus, skate downtown, buy a house, help an old lady over the road, or run from the police.
 
 <p align="center">
   <a href="dundas.jpg"><img src="dundas.jpg" width="49%" alt="Dundas Street in downtown London"></a>

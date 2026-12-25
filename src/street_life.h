@@ -2673,7 +2673,7 @@ struct Life {
   void shot(int i) {
     if (i >= NPC_N) return lawShot(i);
     Npc &n = npc[i];
-    if (n.on && n.hp > 0 && (n.rag >= 0 || n.mode == M_DOWN)) n.lie = r.r(22, 45);
+    if (n.on && n.hp > 0 && !n.puppet && (n.rag >= 0 || n.mode == M_DOWN)) n.lie = r.r(22, 45);
   }
   // A blow at a point, dv is the change of speed it gives, dmg how much of him it takes (1 is all). Light ones stagger, harder ones floor him.
   void hit(int i, vec3 at_, vec3 dv, float dmg) {
@@ -3811,6 +3811,7 @@ struct Life {
       eye = true;
       look_ = me;
     }
+    if (!eye && gTime - gLoudT < .5f && d < 13 && (n.id * 7 + (int)(gTime / 6)) % 3 == 0) eye = true, look_ = gLoudAt;  // whose music is that
     if (!eye && pals) {
       eye = true;
       look_ = m->p;

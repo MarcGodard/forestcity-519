@@ -655,7 +655,7 @@ struct Chart {
   // ---- blips ----
   static int iconOf(int b) {
     static const int k[] = {IC_DOT,    IC_FLAG, IC_PHONE, IC_COP,  IC_CAR,   IC_SPRAY, IC_PISTOL, IC_CROSS,
-                            IC_SHIELD, IC_JOB,  IC_RAMP,  IC_CASH, IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME, IC_PLANE, IC_HELI, IC_TANK, IC_STAR, IC_PUMP, IC_WRENCH, IC_LIFT, IC_BANK, IC_DOT};
+                            IC_SHIELD, IC_JOB,  IC_RAMP,  IC_CASH, IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME, IC_PLANE, IC_HELI, IC_TANK, IC_STAR, IC_PUMP, IC_WRENCH, IC_LIFT, IC_BANK, IC_DOT, IC_STORY};
     static_assert(sizeof k / sizeof *k == BI_N, "one for every kind");
     return b >= 0 && b < BI_N ? k[b] : (int)IC_DOT;
   }
@@ -692,7 +692,7 @@ struct Chart {
   float zoom = 150, lead = 0;
   // ---- switches of the legend ----
   // One bit for each BlipIcon. off: what the player has switched off, kept in the save. need: what he looks for just now, see mapNeeds(): shown all the same.
-  static constexpr long CAN = 1L << BI_SPRAY | 1L << BI_GUN | 1L << BI_HOSPITAL | 1L << BI_PRECINCT | 1L << BI_JOB | 1L << BI_SKATE | 1L << BI_HOME | 1L << BI_PLANE | 1L << BI_HELI | 1L << BI_TANK | 1L << BI_SIGHT | 1L << BI_GAS | 1L << BI_WORK | 1L << BI_GARAGE | 1L << BI_BANK,
+  static constexpr long CAN = 1L << BI_SPRAY | 1L << BI_GUN | 1L << BI_HOSPITAL | 1L << BI_PRECINCT | 1L << BI_JOB | 1L << BI_SKATE | 1L << BI_HOME | 1L << BI_PLANE | 1L << BI_HELI | 1L << BI_TANK | 1L << BI_SIGHT | 1L << BI_GAS | 1L << BI_WORK | 1L << BI_GARAGE | 1L << BI_BANK | 1L << BI_STORY,
                         OFF0 = 1L << BI_HOME;
   static constexpr unsigned OWN = 0x5fe07a;  // his own houses, never hidden
   long off = OFF0, need = 0;
@@ -903,6 +903,8 @@ struct Chart {
   bool drag = false, moved = false;
   vec2 grabAt{0, 0}, grabLook{0, 0};
   Eye eye;
+  bool armed = false, beamed = false;  // the next click is for beam.h; it has come, at beamTo
+  vec2 beamTo{0, 0};
   std::string flash;
   float flashT = 9;
   struct Box {
@@ -918,6 +920,7 @@ struct Chart {
   float least() const { return std::max(ink.H / (MAP_Z1 - MAP_Z0 + 60), ink.W / (MAP_X1 - MAP_X0 + 260)); }
   void open(vec3 p) {
     openT = 0;
+    armed = beamed = false;
     look = {p.x, p.z};
     magTo = .62f;
     mag = .9f;
@@ -968,6 +971,7 @@ struct Chart {
       off ^= 1L << row;
       return off >> row & 1 ? 2 : 1;
     }
+    if (armed && !row && ((click && !moved && !row0) || ok)) return armed = false, beamed = true, beamTo = view().back(cur), 0;
     if (!row && ((click && !moved && !row0) || ok) && busPress(*this)) return 1;
     if (!row && ((click && !moved && !row0) || ok)) {
       vec2 w = view().back(cur);
@@ -1071,7 +1075,7 @@ struct Chart {
     std::vector<std::pair<int, std::string>> leg;
     std::vector<unsigned> lc;
     static const char *what[] = {"",         "Destination", "Phone job", "Police", "Vehicle", "Spray shop", "Weapons", "Hospital", "Police station",
-                                 "Side job", "Stunt",       "Money",     "Enemy",  "Friend",  "Skate spot", "House for sale", "Plane", "Helicopter", "Tank", "Sight", "Gas station", "Work by the shift", "Garage", "Bank", "Player you know"};
+                                 "Side job", "Stunt",       "Money",     "Enemy",  "Friend",  "Skate spot", "House for sale", "Plane", "Helicopter", "Tank", "Sight", "Gas station", "Work by the shift", "Garage", "Bank", "Player you know", "Story"};
     auto note = [&](const Blip &b) {
       if (b.icon <= 0 || b.icon >= BI_N) return;
       for (auto &q : leg)
@@ -1258,6 +1262,13 @@ struct Chart {
       ink.line(cur + d * 7.f, cur + d * 20.f, 4.4f, Ink::C(Ink::NIGHT, .9f));
       ink.line(cur + d * 8.f, cur + d * 19.f, 2, Ink::C(0xffffff));
     }
+    if (armed)
+      for (int i = 0; i < 9; i++) {
+        const float w = TAU * i / 9 + openT * 1.6f, g = .55f + .45f * sinf(openT * 7 + i * 2.4f);
+        const vec4 c = Ink::C(i % 3 ? 0xffce6a : 0x9fd2ff, g);
+        ink.arc(cur.x, cur.y, 26, 2.2f, w, w + .34f, c);
+        ink.disc(cur.x + cosf(w * -1.3f) * (13 + i % 4 * 2.2f), cur.y + sinf(w * -1.3f) * (13 + i % 4 * 2.2f), 1.7f, c);
+      }
     if (hover) {
       float hw = ink.width(FN_CAPS, 14, hover->name) + 22, hx = clampf(cur.x + 18, 8, W_ - hw - 8);
       ink.box(hx, cur.y - 38, hw, 25, 5, Ink::C(Ink::CAB));

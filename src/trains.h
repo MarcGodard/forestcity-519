@@ -482,24 +482,34 @@ struct Trains {
     }
   }
   void sounds(vec3 me, float dt) {
+    for (int i = 0; i < runs; i++) {
+      const Train &t = run[i];
+      const Line &l = line[t.line];
+      if (nearD[t.line] > 1500 || t.head < 0 || t.tail() > l.len()) continue;
+      snd.run(RUN_WHEELS, on(l, clampf(nearS[t.line], t.tail(), t.head)), fabsf(t.v));
+      snd.run(RUN_LOCO, on(l, t.head - LOCO * .5f) + vec3{0, 3, 0}, std::max(.02f, fabsf(t.v)));
+    }
     for (size_t i = 0; i < line.size(); i++) {
       const Train *t = nullptr;
       for (int k = 0; k < runs; k++)
         if (run[k].line == (int)i && (!t || fabsf(run[k].head - nearS[i]) < fabsf(t->head - nearS[i]))) t = &run[k];
-      if (!t || nearD[i] > 690) continue;
+      if (!t || nearD[i] > 4000) continue;
       if (lastId[i] == t->id && t->head - lastHead[i] < 50)
         for (auto &c : cross)
           for (auto &q : c.on)
-            if (q.first == (int)i && lastHead[i] < q.second - 17 * line[i].v && t->head >= q.second - 17 * line[i].v && gap(c.p, me) < 690 && !c.bare) noiseAt(SX_LOCO, on(line[i], t->head) + vec3{0, 4, 0}, 1.2f, i ? 1.06f : 1);
+            if (q.first == (int)i && lastHead[i] < q.second - 17 * line[i].v && t->head >= q.second - 17 * line[i].v && gap(c.p, me) < 4000 && !c.bare) noiseAt(SX_LOCO, on(line[i], t->head) + vec3{0, 4, 0}, 1.2f, i ? 1.06f : 1);
       lastId[i] = t->id, lastHead[i] = t->head;
     }
     if ((clatter -= dt) > 0) return;
     clatter = 1.15f;
+    float slowest = 99;
     for (int i = 0; i < runs; i++)
       if (close[i] && fabsf(run[i].v) > 1) {
         const Train &t = run[i];
+        slowest = std::min(slowest, fabsf(t.v));
         noiseAt(SX_WHEELS, on(line[t.line], clampf(nearS[t.line], t.tail(), t.head)) + vec3{0, .6f, 0}, .75f * sat(fabsf(t.v) / 8), lerp(.85f, 1.05f, fabsf(t.v) / 15));
       }
+    if (slowest < 99) clatter = std::min(3.f, CAR / slowest);  // one car after the other over the joint
   }
   // Between the wheels of a wagon there is room for a car lower than its floor.
   static constexpr float BOGIE = 4.3f, FLOOR = 1.10f;  // metres from the end of a wagon to where its wheels end; above the rails, which lie 4 to 10 cm above the road

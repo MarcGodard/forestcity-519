@@ -6,7 +6,12 @@
 
 enum CastId { C_DEX, C_MINA, C_MURRAY, C_LORRAINE, C_MO, C_VIC, C_CHIP, C_LOTT, C_BEA, C_DOT, C_FAY, C_FARE, C_ROLES };
 static const char *CAST_NAME[C_ROLES] = {"DEX", "MINA", "MURRAY", "LORRAINE", "MO", "VIC LAZLO", "CHIP", "PRESTON LOTT", "BEA", "DOT", "FAY", "FARE"};
+static constexpr int C_STORY = 100;  // from here on people of stories.h, sixteen numbers for each story
+static Look storyLook(int who);
+static const char *storyName(int who);
+static const char *castName(int who) { return who >= C_STORY ? storyName(who) : who == C_DEX && gTown.on ? "YOU" : CAST_NAME[who]; }
 static Look castLook(int who, uint32_t seed = 0) {
+  if (who >= C_STORY) return storyLook(who);
   Rng r(100 + who);
   if (who == C_FARE) {
     Rng q(seed);
@@ -157,7 +162,7 @@ struct CastMember {
     float yaw, sp, ph;
   };
   bool on = false, vanish = false;
-  int who = 0;
+  int who = 0, pose = 0;  // pose: PoseKind he holds while he stands
   Look look;
   vec3 p, to, home;
   float yaw = 0, face = 0, sp = 0, ph = 0, pace = 1.7f, stuck = 0;
@@ -177,10 +182,10 @@ struct CastMember {
     look = l;
   }
   void walk(vec3 q, float v = 1.7f, bool gone = false) {
+    if (len(flat(q - to)) > .1f) stuck = 0;  // some call this every tick
     to = q;
     pace = v;
     vanish = gone;
-    stuck = 0;
   }
   bool there() const { return len(flat(to - p)) < .5f; }
   void step(float dt) {
@@ -244,6 +249,7 @@ struct CastMember {
     float d = len(n.p - v.eye);
     if (d > 150) return;
     n.talk = talking ? 1.f : 0;
+    if (pose && n.speed < .1f) n.pose = pose, n.a = 1;
     Skel sk = npcSkel(n, look, s);
     if (d < 25) footing(sk, n, look, d < 8.5f);
     if (d < 8.5f) eyesOf(n, sk, s);
@@ -494,7 +500,7 @@ static const std::vector<vec3> RUN_CARS = {{1804, 1, -763}, {1584, 1, -765}, {12
                                            {792, 1, 330},   {704, 1, 375},   {352, 1, 375},   {0, 1, 375},    {-350, 1, 375}, {-434, 1, 260}, {-434, 1, 86}};
 
 struct Missions {
-  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, BUS, GIG = 40 };  // GIG: an order of the phone, see gigs.h
+  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, BUS, GIG = 40, TRADE, STORY };  // GIG: an order of the phone, see gigs.h. TRADE: see trades.h; STORY: a chapter, see stories.h
   int cur = -1, st = 0;
   float t = 0, total = 0;
   bool fresh = false, enter = false;
@@ -545,7 +551,7 @@ struct Missions {
     t = 0;
     enter = true;
   }
-  void say(int who, const char *s) { gDash.talk(CAST_NAME[who], s); }
+  void say(int who, const char *s) { gDash.talk(castName(who), s); }
   void phone(int who, const char *s, float in = 0) { call.push_back({in, who, s}); }
   void task(const std::string &s) { gDash.task = s; }
   void goal(vec3 p, const std::string &s, float R = 3, bool light = true) {
@@ -697,6 +703,8 @@ struct Missions {
     if (in.hit[K_ACT] && (ask || gTime - player.atPump > .3f)) gKeys.act = true;
     if (in.hit[K_T]) gKeys.retry = true;
     if (in.hit[K_OK] || in.hit[K_OLLIE] || in.hit[K_ENTER]) gKeys.ok = true;
+    gKeys.held = in.down[K_ACT];
+    if (own) gKeys.dy = in.hit[K_DOWN] - in.hit[K_UP];
     if (talking() || places.busy() || own) return true;
     // F takes the car the job needs, also when something else is parked closer
     if (in.hit[K_ENTER] && player.sinceMode > .2f && reach(pull)) {
@@ -873,7 +881,7 @@ struct Missions {
     cur = -1;
     story = false;
     restT = 5;
-    gDash.say(s ? "JOB BUNGLED" : "OVER", why, 0xff5a4a, 4);
+    gDash.say(m == STORY ? "NOT THIS TIME" : s ? "JOB BUNGLED" : "OVER", why, 0xff5a4a, 4);
     snd.play(SX_FAILED, .65f);
     if (s) {
       failed = m;
@@ -1034,6 +1042,14 @@ struct Missions {
   int bought = 0, garage = VK_SPORT;
   unsigned garageCol = 0xd8201a;
   std::vector<std::pair<int, unsigned>> owns;
+  std::vector<Custom> dress;  // what the custom shop has done to each of them
+  void wear(int i, const Custom &c, vec3 col) {
+    if (i < 0 || i >= (int)owns.size()) return;
+    dress.resize(owns.size());
+    dress[i] = c;
+    owns[i].second = (unsigned)(col.x * 255 + .5f) << 16 | (unsigned)(col.y * 255 + .5f) << 8 | (unsigned)(col.z * 255 + .5f);
+    if ((size_t)i == pick) garageCol = owns[i].second;
+  }
   size_t pick = 0;
   bool pitched = false;
   float roll = -1;
@@ -1085,7 +1101,10 @@ struct Missions {
   void vigil(float dt);
   void gig(float dt);
   void gigIdle(float dt);
+  void trade(float dt);
   void gigOver(bool dead);
+  void tale_(float dt);
+  void taleAgain();
   void street(float dt);
   void cross(float dt);
   void tricks(float dt);
@@ -1118,7 +1137,7 @@ struct Missions {
     const Beat &b = scene[beat++];
     beatT = 0;
     beatD = 1.2f + strlen(b.text) * .048f;
-    gDash.talk(CAST_NAME[b.who], b.text, beatD + .1f);
+    gDash.talk(castName(b.who), b.text, beatD + .1f);
   }
   // After a scene and at the start of a second try he looks down the road he has to take.
   void look(vec3 to) {
@@ -1213,7 +1232,7 @@ struct Missions {
   void draw(MB &b, const Snap &s, const View &v) {
     const std::string *w = gDash.line.empty() ? nullptr : &gDash.line.front().who;
     auto cast = [&](const CastMember &a) {
-      if (a.on || replay.on) a.draw(b, s, v, w && *w == CAST_NAME[a.who]);
+      if (a.on || replay.on) a.draw(b, s, v, w && *w == castName(a.who));
     };
     for (auto &a : act) cast(a);
     for (auto &a : host) cast(a);
@@ -3103,6 +3122,12 @@ void Missions::side(float dt) {
     case GIG:
       gig(dt);
       break;
+    case TRADE:
+      trade(dt);
+      break;
+    case STORY:
+      tale_(dt);
+      break;
     default:
       break;
   }
@@ -3251,7 +3276,7 @@ void Missions::step(float dt) {
     if (call.front().t <= 0 && gDash.line.size() < 3) {
       if (fabsf(gTime - rangT) > 5) snd.play(SX_PAGER, .5f);
       rangT = gTime;
-      gDash.talk(CAST_NAME[call.front().who], call.front().text);
+      gDash.talk(castName(call.front().who), call.front().text);
       call.erase(call.begin());
     }
   }
@@ -3274,7 +3299,7 @@ void Missions::step(float dt) {
       if (i >= 0) {
         cars.v[i].mission = true;
         gift = {i, cars.v[i].gen};
-        if (!owns.empty()) bought_.push_back(gift.gen);
+        if (!owns.empty()) bought_.push_back(gift.gen), dress.resize(owns.size()), cars.v[i].own = (int16_t)pick, cars.v[i].kit = (int16_t)gKits.of(dress[pick]);
       }
     }
     if (owns.size() > 1 && cur < 0 && hero.mode == PM_FOOT && D < 7 && D < len(flat(SAFE.p - hero.p)) && gift.i >= 0) {  // nearer the bed E is for sleeping
@@ -3305,11 +3330,12 @@ void Missions::step(float dt) {
     failT -= dt;
     gDash.hint(save.m == failed ? "T: try again from the last stop" : "T: try again", .2f);
     if (gKeys.retry) {
+      gKeys.retry = false;  // or the phone comes out as well
       failT = 0;
-      begin(failed, true, true);
+      failed == STORY ? taleAgain() : begin(failed, true, true);
     }
   }
-  police.cap = cur < 0 || cur == BUS || cur == GIG ? 5.f : 0.f;
+  police.cap = cur < 0 || cur == BUS || cur == GIG || cur == TRADE || cur == STORY ? 5.f : 0.f;
   police.grip = 1;
   traffic.ease = cur == STREET ? .2f : cur == TAXI || cur == VIGIL ? .45f : 1.f;
   fresh = enter;
