@@ -2278,7 +2278,10 @@ struct Take {
               const Junction &j = gMap.node[q.n0];
               over++;
               if (j.signal && gMap.light(q.n0, q.phase, traffic.clock_) == SG_RED) red++;
-              if (!j.signal && traffic.geo[a.plan[0]].halt && a.halted != a.plan[0]) sign++;
+              if (!j.signal && traffic.geo[a.plan[0]].halt && a.halted != a.plan[0]) {
+                sign++;
+                fprintf(stderr, "flow: t %.0f %s past the stop sign at %.0f %.0f, lane %d, %.1f m/s, halted %d, clear %.1f, squeeze %.0f\n", t, VEH[a.kind].name, a.p.x, a.p.z, a.plan[0], a.v, a.halted, a.clear, a.squeeze);
+              }
             }
             was[k] = before;
           }
