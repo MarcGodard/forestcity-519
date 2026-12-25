@@ -141,6 +141,10 @@ def load(name):
     d = json.load(open(p)) if os.path.exists(p) else {}
     c.courts, gone = [q for q in d.get("courts", []) if not q.get("indoor") and q.get("pad")], {*d.get("no_courts", []), *c.cfg.get("gone", [])}  # gone: mapped, but pulled down since
     c.el = [q for q in c.el if q["id"] not in gone or q["type"] != "way"]
+    as_known = {i: t for _, ids, t in c.cfg.get("opened", []) for i in ids}  # closed for works, which the map tells as of today: tags as people know the street, null takes one away
+    for q in c.el:
+        if q["type"] == "way" and q["id"] in as_known: q["tags"] = {k: v for k, v in {**q["tags"], **as_known.pop(q["id"])}.items() if v is not None}
+    if as_known: print("  to be opened, but no longer in the map:", *as_known)
     for q in c.cfg.get("buildings", []):  # on no map: drawn from the outline given
         if not q.get("new"): continue
         g = [{"lat": lat0 - z / ky, "lon": lon0 + x / kx} for x, z in [*q["outline"], q["outline"][0]]]
@@ -1140,6 +1144,10 @@ def fixtures(c, name, roads, nodes, B):
         for e, n in ((1, r["n1"]), (0, r["n0"])):
             if r["f"] if e else r["b"]: ends[n].append((i, e))
     ns = [n for n in ends if not nodes[n][3]]; nt = STRtree([Point(nodes[n][0], nodes[n][2]) for n in ns]); lone = 0
+    deg = Counter(n for r in roads for n in (r["n0"], r["n1"])); reach = defaultdict(float); lesser = defaultdict(int)
+    for r in roads:
+        for n in (r["n0"], r["n1"]): reach[n] = max(reach[n], r["hw"]); lesser[n] = max(lesser[n], r["rank"])
+    found = []
     for x, z, t in got["sign"]:
         k = {"STOP": STOP, "YIEL": YIELD}.get(t.get("SignCode"))
         if k is None: continue
@@ -1150,15 +1158,39 @@ def fixtures(c, name, roads, nodes, B):
                 if l < 1: continue
                 ux, uz = (h.x - f.x) / l, (h.y - f.y) / l
                 s = (h.x - x) * ux + (h.y - z) * uz; side = (x - h.x) * -uz + (z - h.y) * ux  # how far short of the junction it stands, and how far to the right of those who come
-                if s < 1 or side < roads[i]["hw"] * .4 or side > roads[i]["hw"] + 9: continue
+                if s < 1 or side < roads[i]["hw"] * .4 or side > roads[i]["hw"] + 14 or deg[ns[m]] == 2 and s > 20: continue  # where only two roads meet nothing crosses: that far off it is for another place
+                main = roads[i]["rank"] < lesser[ns[m]]
+                if main and side > roads[i]["hw"] + 9: continue
                 over = max((roads[k]["hw"] for k, _ in ends[ns[m]] if k != i), default=4)
-                v = abs(s - over - 3) * .5 + abs(side - roads[i]["hw"] - 2)
-                if best is None or v < best[0]: best = (v, i, e, math.atan2(-uz, -ux), h.x - ux * s - uz * (roads[i]["hw"] + .9), h.y - uz * s + ux * (roads[i]["hw"] + .9))
-        if best is None: lone += 1; continue
-        x, z = offroad(x, z, .8)
-        if not stands(x, z): x, z = best[4:]
-        if k == STOP and stands(x, z): roads[best[1]]["halt"] = roads[best[1]].get("halt", 0) | (1 if best[2] else 2)
-        o.append((k, x, z, best[3]))
+                v = abs(s - over - 3) * .5 + abs(side - roads[i]["hw"] - 2) + 5 * (k == STOP and main)  # in doubt the side street stops
+                if best is None or v < best[0]: best = (v, i, e, math.atan2(-uz, -ux), ns[m])
+        if best is None: lone += 1; continue  # that of a parking lot, most likely
+        found.append((k, *best, x, z))
+    # The city draws them where they can be read on its map, not where they stand: up to 25 m back, in gardens and on roofs, and the plate "all way" as one more. So one for each end
+    # of a road, and what is not about where the game lets the traffic stop goes there: Map::addRoad() ends the lanes 4.2 m before the junction, noses come to rest a metre short of that.
+    had = set(); moved = Counter(); gt = STRtree([Point(q[:2]) for q in got["tree"]] or [Point(1e9, 0)]); post = STRtree([Point(q[1:3]) for q in o] or [Point(1e9, 0)])
+    def free(x, z, walk):
+        p = Point(x, z)
+        return (stands(x, z) and not len(bt.query(p, predicate="dwithin", distance=.6)) and not len(gt.query(p, predicate="dwithin", distance=1)) and not len(post.query(p, predicate="dwithin", distance=.9))
+                and not any(l.distance(p) < w + .5 for l, w in pick("service", p.buffer(5))) and not any(g.contains(p) for g in pick("asphalt", p)) and not any(l.distance(p) < .4 for l, _ in pick("fence", p.buffer(1)))
+                and (walk or not any(g.contains(p) for g in pick("paved", p)) and not any(q[0].distance(p) < q[1] + .1 for q in pick("path", p.buffer(3)))))
+    for k, _, i, e, a, n, x, z in sorted(found):
+        if (i, e) in had: moved["one more for the same end"] += 1; continue
+        had.add((i, e)); r = roads[i]; g = LineString(r["p"] if e else r["p"][::-1]); w = r["hw"] + r.get("edge", 0); end = .8 if deg[n] == 2 else 5.2 if deg[n] < 2 else reach[n] + 4.2
+        x, z = offroad(x, z, .8); p = Point(x, z); s = g.length - g.project(p) - end; out = g.distance(p) - w
+        if not (-3 <= s <= 5 and out <= 3.6 and stands(x, z)):
+            def at(s, out):
+                d = max(0, g.length - end - s); p, q = g.interpolate(max(0, d - .5)), g.interpolate(min(g.length, d + .5)); l = p.distance(q); m = g.interpolate(d)
+                return m.x - (q.y - p.y) / l * (w + out), m.y + (q.x - p.x) / l * (w + out)
+            along = ([s] if -3 <= s <= 5 else []) + [1, 2, 0, 3, 4, 5, -1]
+            q = next((q for walk, far in ((False, 0), (True, 0), (True, 1)) for s_ in along + [7, 9] * far for d in ((4, 5, 6) if far else (1.8, 1.2, 2.5, 3.2, .8)) if free(*(q := at(s_, d)), walk)), None)
+            moved["left where drawn: no room" if q is None else "moved along" if not -3 <= s <= 5 else "moved to the kerb"] += 1
+            if q: x, z = q
+            elif not stands(x, z): x, z = at(1, .9)
+        else: moved["as drawn"] += 1
+        if k == STOP and stands(x, z): r["halt"] = r.get("halt", 0) | (1 if e else 2)
+        o.append((k, x, z, a))
+    print("  stop and yield signs:", dict(moved))
     for i, (k, x, z, a) in enumerate(o):  # a light in a cut stands on its wall
         for g in c.cuts + c.bores:
             t = g.axis.project(Point(x, z)); q = g.axis.interpolate(t); d = q.distance(Point(x, z))
