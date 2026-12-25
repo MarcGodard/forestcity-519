@@ -5876,7 +5876,7 @@ struct Fx {
     if (h > 6 || n.y < .3f) return;
     const vec3 a = norm(projPlane(f, n)), b = cross(a, n);
     const float lie = 1 - fabsf(up.y), hx = s.half.x * (bike ? .80f : .95f), hz = bike ? lerp(.10f, .42f, lie) : lerp(s.half.z * .93f, s.half.y, lie);
-    shade(c + n * .014f, a * hx, b * hz, (bike ? .40f : .55f + .25f * s.half.y) + .5f * h, (bike ? .60f : .86f) * expf(-.75f * h) * smooth(150, 100, d));
+    shade(c + n * .014f, a * hx, b * hz, (bike ? .40f : gTown.on ? .22f + .12f * s.half.y : .55f + .25f * s.half.y) + .5f * h, (bike ? .60f : .86f) * expf(-.75f * h) * smooth(150, 100, d));
   }
 
   int rate(int k, float perSec, float dt) {

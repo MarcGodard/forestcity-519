@@ -4,11 +4,11 @@
       case TC_ROAD: return S(0x3c3c40, M_ASPHALT, .9f);
       case TC_DECK: return S(0x46464a, M_ASPHALT, .9f);
       case TC_LOT: return S(0x4c4c4e, M_ASPHALT, .92f);
-      case TC_WALK: return S(0xb0aca2, M_SIDEWALK, .85f);
-      case TC_APRON: return S(0xa8a49a, M_SIDEWALK, .85f);
+      case TC_WALK: return S(0x99958a, M_SIDEWALK, .85f);
+      case TC_APRON: return S(0x928e83, M_SIDEWALK, .85f);
       case TC_PATH: return S(0x9a948a, M_STONE, .9f, 0, .5f);
       case TC_PAVED: return S(0x74726c, M_STONE, .9f, 0, .5f);
-      case TC_WATER: return S(0x2f4a44, M_RIVER, .05f, 0, .3f);
+      case TC_WATER: return S(0x4c4b38, M_RIVER, .05f, 0, .3f);
       case TC_WOOD: return S(0x4c5a30, M_GRASS, .95f);
       case TC_FARM: return S(0x9a8c50, M_GRASS, .95f);
       case TC_GRAVEL: return S(0x5a5852, M_ROCK, .95f, 0, .5f);
@@ -24,7 +24,7 @@
   static float townWorn(const TownRoad &r) {
     const unsigned h = (unsigned)(r.name > 0 ? r.name : r.n0 * 31 + r.n1) * 2654435761u >> 12;
     const float u = (h & 1023) / 1023.f;
-    return r.rank <= 3 ? .10f + .70f * u : .25f + .75f * u;
+    return r.rank == 0 ? .08f + .30f * u : r.rank <= 3 ? .10f + .70f * u : .25f + .75f * u;
   }
   static Finish townAsphalt(float worn) {
     Finish f = S(0x343434, M_ASPHALT, .9f);
@@ -554,7 +554,7 @@
         m.st = S(c, M_PAINT, .7f);
         m.quad(o - h + v, o + h + v, o + h - v, o - h - v);
       };
-      const unsigned W_ = 0xd8d8d2, Y_ = 0xc87a18;
+      const unsigned W_ = 0xd8d8d2, Y_ = 0xc49c48;
       if (!r.line) return;
       const TownLine &l = *r.line;
       const float L = l.len();
@@ -1269,7 +1269,7 @@
       case TB_OFFICE:
         l.use = US_OFFICE;
         l.style = pick({1, 3, 4, 5, 7});
-        l.wall = l.style == 7 ? pick({0x9a5a42, 0xc4ae80}) : pick({0xb4a890, 0x9ea09c, 0xd2cdbf, 0xc0bcb2, 0x8c8478});
+        l.wall = l.style == 7 ? pick({0x8a4e3a, 0xb09058, 0x6e4438, 0xa07c50}) : pick({0x9c9080, 0x86888a, 0xb4ae9e, 0xa48a62, 0x7a6e60, 0x5c5e62, 0x8a5e48});
         shops = h.floors < 7 || r.chance(.4f);
         break;
       case TB_GLASS:
@@ -1282,13 +1282,13 @@
       case TB_FLATS:
         l.use = US_POSTWAR;
         l.style = 2;
-        l.wall = pick({0xc4ae80, 0xb2b6b2, 0xb8a890, 0xa87a62, 0xd4d0c4, 0x9a6a50});
+        l.wall = pick({0xac9060, 0x8e908c, 0x9c8260, 0x8a5a46, 0xb8b2a2, 0x7a4c3c, 0x6e5c4e});
         l.G = 3.2f;
         break;
       case TB_CIVIC:
         l.use = US_POSTWAR;
         l.style = 5;
-        l.wall = pick({0xc4ae80, 0xb8a890, 0x9a5a42, 0xd0c8b4});
+        l.wall = pick({0xac9460, 0x9a8a70, 0x84503c, 0xb0a890, 0x7c7872});
         l.G = 3.8f;
         break;
       case TB_PARKADE:
@@ -1298,8 +1298,8 @@
         break;
       case TB_STORE:
         l.use = US_RETAIL;
-        l.style = 7;  // bricks, tan more often than red
-        l.wall = pick({0xc0a684, 0xb49a7a, 0xa8886a, 0x8c5644, 0xd0bc9c, 0x9a7058});
+        l.style = 7;  // bricks: the buff of the place, brown, red, grey
+        l.wall = pick({0xa4865c, 0x8a6a50, 0xb09868, 0x7c4a3a, 0x9c8a70, 0x8a5a46, 0x74706a, 0x64503f});
         shops = true;
         break;
       case TB_STATION:
@@ -1309,7 +1309,7 @@
       default:
         l.use = US_SHED;
         l.style = 5;
-        l.wall = pick({0xc8ccd0, 0xb8b4a8, 0xa8b0b4, 0xd4d0c0, 0x8c9498});
+        l.wall = pick({0xb0b4b8, 0x9c988c, 0x8c969c, 0xbab4a2, 0x707a80, 0x8a6a58, 0x5e6c74});
         plain = true;
     }
     const TownLook &look = gTown.looks[h.look];
@@ -1889,7 +1889,7 @@
     const float low = walk ? 0 : -CURB;  // a country stop: the shoulder is level with the road
     auto pad = [&](float u, float a, float b, float y) {  // u: half its length along the kerb
       MB m = mb();
-      m.st = S(0xb0aca2, M_SIDEWALK, .85f);
+      m.st = S(0x99958a, M_SIDEWALK, .85f);
       const vec3 A = q.p + q.d * u + in * a, B = q.p - q.d * u + in * a, C = q.p - q.d * u + in * b, D = q.p + q.d * u + in * b;
       vec3 v[4] = {A, B, C, D};
       const uint32_t i0 = (uint32_t)mesh.v.size();
@@ -2046,6 +2046,7 @@
     const float k = floorf(p.x) * 7 + floorf(p.y) * 3;
     return k - 15 * floorf(k / 15) < .5f && gTown.at(p.x, p.y) != TC_WOOD;
   }
+  static uint8_t leafOwn(vec2 p) { return (uint8_t)((((int)floorf(p.x) * 73) ^ ((int)floorf(p.y) * 151)) & 255) | 1; }  // which tree it is: when it turns and to what colour. The shader has the same for those that stand by themselves
   void plant(int kind, const TownTile::Tree &q) {
     const size_t n = props.size();
     prop(kind, {q.p.x, CURB, q.p.y}, (abs((int)(q.p.x * 3) * 7 + (int)(q.p.y * 3) * 5) % 63) * .1f);
@@ -2054,21 +2055,21 @@
   void townTrees(const TownTile &t, bool fine) {
     for (auto &q : t.tree) {
       if ((fine && q.size == 150) || doorstep(q.p) || oddClear(q.p)) continue;
-      if (!fine && q.size < 110) continue;
+      if (!fine && q.size < 95) continue;
       const size_t v0 = mesh.v.size();
       if (q.green()) {
         const int k = q.kind == 5 ? PR_SPRUCE : q.kind == 6 ? PR_SPRUCE_S : PR_CEDAR;
         fine ? plant(k, q) : farSpruce(gTown.up({q.p.x, CURB, q.p.y}), k, treeSize(k, q.p, q.size));
         continue;
       }
-      const int k = q.size == 150 ? PR_TREE_A + q.kind % 3 : q.size < 132 ? PR_YARD + (q.size < 95 ? 0 : q.size < 114 ? 2 : 4) + ((q.kind + (int)q.p.x) & 1) : PR_BIG + (q.kind + ((int)q.p.x & 0xffff)) % 5;
+      const int k = leafy(q);
       if (fine)  // a thing of its own, to be driven down: the grown ones only by something heavy
         plant(k, q);
       else
         farGrown(gTown.up({q.p.x, CURB, q.p.y}), k, treeSize(k, q.p, q.size));
-      if (!fine && redTree(q.p))
+      if (!fine)
         for (size_t k = v0; k < mesh.v.size(); k++)
-          if (mesh.v[k].m[0] == M_LEAF) mesh.v[k].m[3] += 13;  // as in World::woodMesh
+          if (mesh.v[k].m[0] == M_LEAF) mesh.v[k].m[2] = leafOwn(q.p), mesh.v[k].m[3] += redTree(q.p) ? 13 : 0;  // as in World::woodMesh
     }
   }
   // A long building has one floor, the ground outside it does not: how far a shop front has to come down between f0 and f1 along the wall from a to b.
@@ -2198,6 +2199,15 @@
       for (vec2 q : done)
         if (len(q - p) < 1) return;
       done.push_back(p);
+      if (((int)floorf(p.x) * 13 ^ (int)floorf(p.y) * 7) % 5 == 0) {  // a transformer, on every fifth pole
+        const vec3 c{p.x + n.x * .46f, gTown.lift(p.x, p.y) + CURB + (mainPole(p) ? 9.1f : 7.35f), p.y + n.y * .46f};
+        m.st = S(0x8e9492, M_PLAIN, .5f);
+        m.cyl(c, c + vec3{0, .92f, 0}, .24f, .24f, 10), m.cyl(c + vec3{0, .92f, 0}, c + vec3{0, 1.0f, 0}, .25f, .12f, 10);
+        m.st = S(0x5a3a2c, M_PLAIN, .4f);
+        for (float s : {-.1f, .1f}) m.cyl(c + vec3{s, .98f, 0}, c + vec3{s, 1.18f, 0}, .035f, .025f, 5);
+        m.st = S(0x55585a, M_PLAIN, .6f);
+        for (float y : {.2f, .7f}) m.cyl(vec3{p.x, c.y + y, p.y}, c + vec3{0, y, 0}, .035f, .035f, 4, false);
+      }
       for (float s : {-1.f, 1.f}) {
         Eave *best = nullptr;
         vec2 at;
@@ -2357,7 +2367,7 @@
             const Finish f = townGround(gTown.rough(x + i * 8, z + j * 8));
             c += f.mat == M_GRASS ? f.col * vec3{.60f, .60f, .52f} : f.col;  // as dark as the shader makes a lawn near by
           }
-        m.st = S(c * (1 / 9.f), M_PLAIN, .95f);
+        m.st = S(c * (1 / 9.f), M_PLAIN, .95f, 0, .33f);  // .33: painted by World::farPicture
         sheet(x, z, x + C, z + C);
       }
     m.st = S(0x464b26, M_PLAIN, .95f);
@@ -2374,7 +2384,7 @@
     for (auto &t : gTown.tower) {
       const vec2 u = t.p[1] - t.p[0], v = t.p[2] - t.p[1], c = (t.p[0] + t.p[2]) * .5f;
       m.X = mAt({c.x, 0, c.y}, atan2f(u.y, u.x));
-      static const unsigned w[] = {0xb4a890, 0x9ea09c, 0xc4ae80, 0x8a9aa2};
+      static const unsigned w[] = {0x9a8e76, 0x86888a, 0xa88c5c, 0x76868e};
       const TownLook &k = gTown.looks[t.look];
       if (k.is("facade", "curtain"))
         m.st = S(0x6a7478, M_CURTAIN, .9f, 0, k.num("glass", 2) / 8.f);

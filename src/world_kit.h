@@ -227,6 +227,8 @@ enum PropKind {
   PR_YARD_END = PR_YARD + 5,
   PR_BIG,  // grown trees, five colours: only something heavy or very fast brings one down
   PR_BIG_END = PR_BIG + 4,
+  PR_TALL,  // old ones, two of 17 m and two of 21 m
+  PR_TALL_END = PR_TALL + 3,
   PR_NAMEPOST,  // street names at a corner; what is on it hangs on the prop's tag
   PR_LAWNSIGN,
   PR_FENCE,  // a panel along x: boards, grey boards, chain link, hedge
@@ -308,6 +310,7 @@ static constexpr PropDef PROPS[] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"SIGNA
                                         {"TREE", 170, .14f, 8, true},        {"TREE", 260, .16f, 9.5f, true},    {"TREE", 260, .16f, 9.5f, true},
                                         {"TREE", 900, .28f, 12.5f, true},   {"TREE", 900, .28f, 12.5f, true},   {"TREE", 900, .28f, 12.5f, true},
                                         {"TREE", 900, .28f, 12.5f, true},   {"TREE", 900, .28f, 12.5f, true},
+                                        {"TREE", 2400, .38f, 17, true},     {"TREE", 2400, .36f, 17, true},     {"TREE", 4200, .50f, 21, true}, {"TREE", 4200, .47f, 21, true},
                                         {"STREET SIGN", 15, .05f, 3.05f, true},
                                         {"LAWN SIGN", 18, .85f, 1.5f, true},
                                         {"FENCE", 38, 1.2f, 1.8f, true},    {"FENCE", 38, 1.2f, 1.8f, true},    {"FENCE", 24, 1.2f, 1.7f, true},
@@ -330,7 +333,7 @@ static constexpr bool propIs(int kind, const char *name) {
   return *a == *name;
 }
 static_assert(sizeof PROPS / sizeof *PROPS == PR_COUNT, "one row for each kind of prop");
-static_assert(propIs(PR_TOLLARM, "TOLL ARM") && propIs(PR_BRICKS, "BRICKS") && propIs(PR_NET, "NET") && propIs(PR_DRUM, "DRUM") && propIs(PR_PRICE, "PRICE SIGN") && propIs(PR_BOARD_S, "PLAZA SIGN") &&
+static_assert(propIs(PR_TOLLARM, "TOLL ARM") && propIs(PR_TALL_END, "TREE") && propIs(PR_NAMEPOST, "STREET SIGN") && propIs(PR_BRICKS, "BRICKS") && propIs(PR_NET, "NET") && propIs(PR_DRUM, "DRUM") && propIs(PR_PRICE, "PRICE SIGN") && propIs(PR_BOARD_S, "PLAZA SIGN") &&
                   propIs(PR_BB_FRAME, "BILLBOARD") && propIs(PR_BB_DIGITAL, "BILLBOARD") && propIs(PR_FLEX, "POST"),
               "PROPS goes in the order of PropKind");
 
@@ -434,7 +437,7 @@ struct Kit {
         continue;
       }
       const float h = PROPS[q.kind].h;
-      const bool tree = (q.kind >= PR_TREE_A && q.kind <= PR_TREE_C) || (q.kind >= PR_YARD && q.kind <= PR_BIG_END) || (q.kind >= PR_SPRUCE && q.kind <= PR_CEDAR), tall = tree || q.kind == PR_LOTLIGHT || q.kind == PR_LAMP || q.kind == PR_LAMP2 || q.kind == PR_LAMPG || q.kind == PR_POSTTOP || isPole(q.kind);
+      const bool tree = (q.kind >= PR_TREE_A && q.kind <= PR_TREE_C) || (q.kind >= PR_YARD && q.kind <= PR_TALL_END) || (q.kind >= PR_SPRUCE && q.kind <= PR_CEDAR), tall = tree || q.kind == PR_LOTLIGHT || q.kind == PR_LAMP || q.kind == PR_LAMP2 || q.kind == PR_LAMPG || q.kind == PR_POSTTOP || isPole(q.kind);
       bool bad = false;
       float u, v, y = terrainY(q.p.x, q.p.z);
       if (q.kind != PR_SHED && q.kind != PR_TOLLARM) {

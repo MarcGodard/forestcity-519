@@ -329,6 +329,7 @@ struct World {
     q.broken = true;
     q.brokenAt = gTime;
     if (inWood(q.kind)) felled.push_back(i);
+    if (gTown.on && isLamp(q.kind)) lampOut(q.p, true);
     for (int k = 0; k < q.nsol; k++) {
       Solid &s = sol[q.sol0 + k];
       s.y0 = 1e6f;
@@ -337,7 +338,7 @@ struct World {
     for (int k = 0; k < q.nrail; k++)
       for (auto &p : rails[q.rail0 + k].p) p.y = -1e6f;
   }
-  static bool inWood(int kind) { return (kind >= PR_YARD && kind <= PR_BIG_END) || (kind >= PR_FENCE && kind <= PR_FENCE_END) || (kind >= PR_SPRUCE && kind <= PR_CEDAR); }
+  static bool inWood(int kind) { return (kind >= PR_YARD && kind <= PR_TALL_END) || (kind >= PR_FENCE && kind <= PR_FENCE_END) || (kind >= PR_SPRUCE && kind <= PR_CEDAR); }
   std::vector<int> felled;  // since the last picture
   static int woodAt(const Tile &t, vec3 p) { return std::max(0, std::min(3, (int)((p.x - t.x0) / 64))) + 4 * std::max(0, std::min(3, (int)((p.z - t.z0) / 64))); }
   // What a bough must not grow into: walls, wires, and the room buses need over a road.
@@ -349,7 +350,7 @@ struct World {
     };
     std::vector<Wire> wire;
     InWay(const Tile &t, vec2 lo, vec2 hi) {
-      const float M = 9;
+      const float M = 11;
       for (int j = std::max(0, t.b - 1); j <= std::min(gTown.nz - 1, t.b + 1); j++)
         for (int i = std::max(0, t.a - 1); i <= std::min(gTown.nx - 1, t.a + 1); i++) {
           const TownTile &o = gTown.get(i, j);
@@ -399,12 +400,16 @@ struct World {
       const mat4 X = Kit::stand(*q);
       const uint32_t b = (uint32_t)m.v.size();
       own.resize(b + k.mesh.v.size(), (uint32_t)id);
-      const bool red = gTown.on && q->kind <= PR_BIG_END && q->kind >= PR_YARD && Kit::redTree({q->p.x, q->p.z});
+      const bool red = gTown.on && q->kind <= PR_TALL_END && q->kind >= PR_YARD && Kit::redTree({q->p.x, q->p.z});
+      const uint8_t own_ = Kit::leafOwn({q->p.x, q->p.z});
       at.push_back({id, (int)b, (int)k.mesh.v.size()});
       for (Vtx v : k.mesh.v) {
         v.p = xform(X, v.p);
         v.n = norm(xform(X, v.n) - q->p);
-        if (red && v.m[0] == M_LEAF && v.m[3] < 190) v.m[3] += 13;  // a dark red maple: the shader knows it by this
+        if (v.m[0] == M_LEAF && v.m[3] < 190) {
+          if (gTown.on) v.m[2] = own_;
+          if (red) v.m[3] += 13;  // a dark red maple: the shader knows it by this
+        }
         m.v.push_back(v);
       }
       uint32_t i = 0;
@@ -724,7 +729,10 @@ struct World {
       eachCell(rails[i], [&](std::vector<int> &c) { c.erase(std::remove(c.begin(), c.end(), i), c.end()); });
       rails[i] = Rail();
     }
-    for (int i = t.prop0; i < t.prop0 + t.nprop; i++) props[i].broken = false;  // nobody shall find what lay here once
+    for (int i = t.prop0; i < t.prop0 + t.nprop; i++) {
+      if (gTown.on && props[i].broken && isLamp(props[i].kind)) lampOut(props[i].p, false);
+      props[i].broken = false;  // nobody shall find what lay here once
+    }
     sSol.give(t.sol0, t.nsol);
     sRail.give(t.rail0, t.nrail);
     sProp.give(t.prop0, t.nprop);
@@ -767,13 +775,65 @@ struct World {
   std::condition_variable cv;
   enum Job { NEAR, FAR_, AGAIN, WASTE };
   std::deque<std::pair<Tile *, int>> jobs;
-  std::deque<std::function<void()>> errands;  // for whoever needs a worker for something else; tiles go first
+  std::deque<std::function<void()>> errands, idle;  // for whoever needs a worker for something else; tiles go first, and idle things last
   void errand(std::function<void()> f) {
     {
       std::lock_guard<std::mutex> l(mx);
       errands.push_back(std::move(f));
     }
     cv.notify_one();
+  }
+  // Where the street lamps of the whole city stand, for Renderer::farLamps(): the workers read through the pack while they have nothing better to do, which takes
+  // some seconds after the start.
+  std::vector<vec4> lampAt;
+  std::atomic<int> lampJobs{0};
+  size_t lampSent = 0;
+  float lampT = 0;
+  bool lampNew = false;
+  // One that lies on the ground is no light from afar either, until its street is built anew.
+  void lampOut(vec3 foot, bool out) {
+    std::lock_guard<std::mutex> l(mx);
+    for (vec4 &q : lampAt)
+      if (sq2(q.x - foot.x, q.z - foot.z) < 9 && (q.y < -1e5f) != out) q.y += out ? -1e6f : 1e6f, lampNew = true;
+  }
+  static float sq2(float a, float b) { return a * a + b * b; }
+  static bool isLamp(int k) { return k == PR_LAMP || k == PR_LAMPG || k == PR_LAMP2 || k == PR_LOTLIGHT || k == PR_POSTTOP || isPoleLamp(k); }
+  void findLamps(vec3 from) {
+    struct Q {
+      float d;
+      int a, b;
+    };
+    std::vector<Q> q;
+    for (int b = 0; b < gTown.nz; b++)
+      for (int a = 0; a < gTown.nx; a++) q.push_back({len(vec2{gTown.x0 + (a + .5f) * Town::T - from.x, gTown.z0 + (b + .5f) * Town::T - from.z}), a, b});
+    std::sort(q.begin(), q.end(), [](const Q &a, const Q &b) { return a.d < b.d; });
+    std::lock_guard<std::mutex> l(mx);
+    for (size_t i = 0; i < q.size(); i += 16) {
+      lampJobs++;
+      idle.push_back([this, some = std::vector<Q>(q.begin() + i, q.begin() + std::min(q.size(), i + 16))] {
+        std::vector<vec4> o;
+        for (auto &e : some) {
+          const std::unique_ptr<TownTile> t(gTown.parse(e.a, e.b));
+          for (auto &f : t->fixed)
+            if (f.kind == TownTile::FX_LAMP || f.kind == TownTile::FX_LAMP2 || f.kind == TownTile::FX_POLELAMP || f.kind == TownTile::FX_POSTTOP || f.kind == TownTile::FX_LOTLIGHT) {
+              const float arm = f.kind == TownTile::FX_POSTTOP || f.kind == TownTile::FX_LOTLIGHT ? 0 : 2.32f;
+              const vec3 b = xform(mAt({f.p.x, gTown.lift(f.p.x, f.p.y), f.p.y}, f.yaw), {arm, f.kind == TownTile::FX_POSTTOP ? 5.8f : 8.3f, 0});
+              o.push_back({b.x, b.y, b.z, R.amber(f.p.x, f.p.y) ? 1.f : 0.f});
+            }
+        }
+        std::lock_guard<std::mutex> l(mx);
+        lampAt.insert(lampAt.end(), o.begin(), o.end());
+        lampJobs--;
+      });
+    }
+  }
+  void sendLamps() {
+    if (lampJobs && gTime - lampT < .5f && gTime >= lampT) return;
+    std::lock_guard<std::mutex> l(mx);
+    if (lampAt.size() == lampSent && !lampNew) return;
+    lampNew = false;
+    lampT = gTime, lampSent = lampAt.size();
+    R.farLamps(lampAt);
   }
   std::vector<int> redone;  // tiles whose near look has just been made anew after damage, for holes.h
   bool stop = false;
@@ -783,11 +843,12 @@ struct World {
       std::pair<Tile *, int> t;
       {
         std::unique_lock<std::mutex> l(mx);
-        cv.wait(l, [&] { return stop || !jobs.empty() || !errands.empty(); });
+        cv.wait(l, [&] { return stop || !jobs.empty() || !errands.empty() || !idle.empty(); });
         if (stop) return;
         if (jobs.empty()) {
-          const auto f = std::move(errands.front());
-          errands.pop_front();
+          auto &from = errands.empty() ? idle : errands;
+          const auto f = std::move(from.front());
+          from.pop_front();
           l.unlock();
           f();
           continue;
@@ -842,6 +903,45 @@ struct World {
     for (auto &t : v) t.join();
   }
 
+  // What lies beyond FAR_R: the overview of the pack, 16 m to a point, with roofs and trees strewn over the gardens.
+  void farPicture() {
+    const int w = gTown.nx * 16, h = gTown.nz * 16, W2 = w * 2, H2 = h * 2;
+    std::vector<vec3> pal;
+    for (int k = 0; k < TC_N; k++) {
+      const Finish f = Kit::townGround((TownClass)k);
+      const vec3 c = f.mat == M_GRASS ? f.col * vec3{.60f, .60f, .52f} : f.col * .85f;  // as dark as the shader makes them near by
+      pal.push_back(k == TC_WOOD ? vec3{.022f, .038f, .012f} : k == TC_ROAD || k == TC_LOT ? vec3{.070f, .068f, .063f} : vec3{powf(c.x, 2.2f), powf(c.y, 2.2f), powf(c.z, 2.2f)});
+    }
+    std::vector<uint8_t> px((size_t)w * h * 4);
+    parallel(h, [&](int b) {
+      for (int a = 0; a < w; a++) {
+        vec3 c{0, 0, 0};
+        int road = 0, yard = 0, lot = 0, homes = 0;
+        for (int j = 0; j < 2; j++)
+          for (int i = 0; i < 2; i++) {
+            const int k = std::min<int>(gTown.over[(size_t)(b * 2 + j) * W2 + a * 2 + i], TC_N - 1);
+            c += pal[k] * .25f, road += k == TC_ROAD || k == TC_DECK, yard += k == TC_YARD, lot += k == TC_LOT;
+          }
+        for (int j = -4; j <= 5; j++)
+          for (int i = -4; i <= 5; i++) {
+            const int x = a * 2 + i, z = b * 2 + j, k = x < 0 || z < 0 || x >= W2 || z >= H2 ? TC_GRASS : gTown.over[(size_t)z * W2 + x];
+            homes += k == TC_YARD || k == TC_LOT || k == TC_WALK || k == TC_APRON;
+          }
+        const uint32_t s = (uint32_t)(a * 73856093 ^ b * 19349663) * 2654435761u;
+        const float q = (s >> 8 & 0xffff) / 65536.f, t = (s >> 24) / 255.f;
+        if (yard >= 2 || (homes > 30 && !road && !lot))
+          c = q < .26f ? lerp(vec3{.050f, .046f, .042f}, vec3{.115f, .102f, .092f}, t) : q < .78f ? vec3{.026f, .043f, .013f} * (.8f + .5f * t) : c * .75f;
+        else if (lot >= 2 && q < .3f)
+          c = vec3{.24f, .24f, .235f} * (.6f + .5f * t);
+        uint8_t *o = &px[((size_t)b * w + a) * 4];
+        c *= .84f;
+        o[0] = MB::b8(powf(c.x, 1 / 2.2f)), o[1] = MB::b8(powf(c.y, 1 / 2.2f)), o[2] = MB::b8(powf(c.z, 1 / 2.2f));
+        o[3] = (uint8_t)(255 * road / 4.f * sat(homes / 25.f));
+      }
+    });
+    R.farPicture(w, h, px, {gTown.x0, gTown.z0, 1 / (gTown.x1 - gTown.x0), 1 / (gTown.z1 - gTown.z0)});
+  }
+
   void init(const std::function<void(float)> &show) {  // show: told now and then how far it has come
     gCross.build();  // before anything is made of the rails
     gMap.build();
@@ -859,7 +959,7 @@ struct World {
     CarSigns::paint();
     if (gTown.on) paintStock(gAtlas);
     R.pack = gTown.on;
-    if (gTown.on) R.bal = {.965f, 1, 1.065f};
+    if (gTown.on) R.bal = {.995f, 1, 1.01f};
     LawSigns::paint();
     Kit::townSigns();
     Kit::paintPast();
@@ -886,12 +986,14 @@ struct World {
           buildFar(*t, k);
           t->far.commit(cook(k.mesh, 512));
         }
+      farPicture();
       Kit k;
       k.townTowers(nullptr);
       if (!k.mesh.i.empty()) tile.back()->far.commit(cook(k.mesh, 512));
       show(.72f);
       workers = std::max(2, std::min(8, (int)std::thread::hardware_concurrency() - 3));
       for (int i = 0; i < workers; i++) pool.emplace_back([this] { run(); });
+      findLamps(gTown.spawn);
       return;
     }
     const int n = (int)tile.size(), PART = 90;  // a part at a time, so that the next one finds the memory of the last
@@ -1047,7 +1149,7 @@ struct World {
   void stream(vec3 p, vec3 v, bool block = false) {
     LAP("World::stream (lists)");
     if (block) ahead = {1e6f, 0, 1e6f};
-    if (gTown.on) farStream(p, block), mend(), ice(p);
+    if (gTown.on) farStream(p, block), mend(), ice(p), sendLamps();
     for (;;) {
       std::vector<Tile *> want;
       int busy = 0;
@@ -1126,16 +1228,17 @@ struct World {
       if (q.own >= 0 && (L < 130 || q.kind >= PR_PRICE))
         if (const GpuMesh *m = ownMesh(q.own)) R.inst(m, X);
       if (gEnv.lamps()) {
-        if (q.kind == PR_LAMP || isPoleLamp(q.kind)) R.lamp(xform(X, {2.32f, 7.7f, 0}));
-        if (q.kind == PR_LAMPG || q.kind == PR_LAMP2 || (gTown.on && (q.kind == PR_SIGNAL || q.kind == PR_SIGNAL_B))) R.lamp(xform(X, {2.32f, 8.7f, 0}));
-        if (q.kind == PR_LOTLIGHT) R.lamp(xform(X, {0, 8.8f, 0}));
-        if (q.kind == PR_LAMP2) R.lamp(xform(X, {-2.32f, 8.7f, 0}));
-        if (q.kind == PR_POSTTOP) R.lamp(xform(X, {0, 5.7f, 0}));
+        if (q.kind == PR_LAMP || isPoleLamp(q.kind)) R.lamp(xform(X, {2.32f, 7.7f, 0}), q.p);
+        if (q.kind == PR_LAMPG || q.kind == PR_LAMP2 || (gTown.on && (q.kind == PR_SIGNAL || q.kind == PR_SIGNAL_B))) R.lamp(xform(X, {2.32f, 8.7f, 0}), q.p);
+        if (q.kind == PR_LOTLIGHT) R.lamp(xform(X, {0, 8.8f, 0}), q.p);
+        if (q.kind == PR_LAMP2) R.lamp(xform(X, {-2.32f, 8.7f, 0}), q.p);
+        if (q.kind == PR_POSTTOP) R.lamp(xform(X, {0, 5.7f, 0}), q.p);
       }
     }
   }
   // Whether the streets within r of p stand, and the look from afar of everything within far. For films, which can wait.
   bool whole(vec3 p, float r, float far) const {
+    if (lampJobs) return false;
     for (auto &t : tile) {
       if (t->kind == TK_WATER || t->kind == TK_LAND) continue;
       const float d = t->dist(p);
@@ -1237,8 +1340,8 @@ struct World {
     }
     if (gEnv.lamps())
       for (auto &e : emit)
-        if (e.kind == 6) R.lamp(e.p);
-    R.statVer = version * 4 + gEnv.season;  // bare trees throw other shadows
+        if (e.kind == 6) R.lamp(e.p, e.p);
+    R.statVer = gTown.on ? version * 368 + (int)gEnv.leafDay() : version * 4 + gEnv.season;  // bare trees throw other shadows
   }
 };
 static World W;
