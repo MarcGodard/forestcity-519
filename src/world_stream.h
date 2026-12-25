@@ -199,7 +199,7 @@ struct World {
       float u, v;
       if (!s.local(x, z, u, v)) continue;
       if (s.heap) {
-        if (g.id < 0 && !on && g.y + RUBBLE <= yMax) g.y += RUBBLE, g.surf = s.surf, on = true;
+        if (g.id < 0 && !on) g.y += RUBBLE, g.surf = s.surf, on = true;
         continue;
       }
       float sl, y = s.top(u, &sl);
