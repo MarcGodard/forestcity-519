@@ -1,7 +1,7 @@
 // Lines of a GRIDLOCK_SHOTS list for the buses, included by play.inc:
 //   buscheck  every way over the lanes of the pack: where none leads on, stops whose pole stands elsewhere
 //   busride route hour minutes [k]  goes along with the k-th bus that leaves on that route (2A, 10 ...) from hour on, unseen, for so many minutes at most: when it is at each stop against the timetable
-//   bustake name code hour route stops  he waits at the stop with that number, rides that many stops and gets off, by the keys; pictures name_0.ppm and on
+//   bustake name code hour route stops  he waits at the stop with that number, rides that many stops (-1: walks through the full bus instead) and gets off, by the keys; pictures name_0.ppm and on
 //   busmap name x z hour  the map with the buses, and a trip from there to Argyle Mall
 //   buswatch x z hour minutes  the buses that stand near there, every ten seconds, and who holds them up
 //   busrest hour  shop doors behind stops and who gets the keys, a bus stolen, one knocked, a shift as its driver
@@ -217,6 +217,36 @@ struct BusTake {
   static void run(float s) {
     for (int i = 0; i < s * 60; i++) game.advance(1 / 60.f, true);
   }
+  // He goes from one end of the aisle to the other in a full bus, seen from above the driver: every .3 s a picture.
+  static void aisle(const char *name) {
+    gBusLook[riding.gen].seats = (1u << 30) - 1;
+    run(8);
+    const int was = mcam.mode;
+    for (int i = 0; i < 24; i++) {
+      Vehicle *c = Riding::car(riding.gen);
+      if (!c) return void(fprintf(stderr, "busaisle: the bus is gone\n"));
+      mcam.mode = 1, mcam.yaw = c->yaw() + PI;
+      for (int k = 0; k < 18; k++) {
+        gBusLook[riding.gen].seats = (1u << 30) - 1;
+        game.in.down[K_UP] = i > 1;
+        View v = game.advance(1 / 60.f, true);
+        if (k < 16) continue;
+        v.eye = c->at({1.7f, 2.45f, -.05f}), v.at = c->at({-1.6f, 1.0f, 0}), v.fov = 1.1f, v.live = false;
+        game.draw(v, 1 / 60.f, 0, 1200, 700, 1);
+      }
+      std::vector<uint8_t> px(1200 * 700 * 3);
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+      glPixelStorei(GL_PACK_ALIGNMENT, 1);
+      glReadPixels(0, 0, 1200, 700, GL_RGB, GL_UNSIGNED_BYTE, px.data());
+      if (FILE *o = fopen(fmt("%s_a%02d.ppm", name, i).c_str(), "wb")) {
+        fprintf(o, "P6 1200 700 255\n");
+        for (int r = 699; r >= 0; r--) fwrite(&px[(size_t)r * 3600], 1, 3600, o);
+        fclose(o);
+      }
+      fprintf(stderr, "busaisle %d: at %.2f %.2f\n", i, riding.l.x, c->local(hero.p).z);
+    }
+    game.in.down[K_UP] = false, mcam.mode = was;
+  }
   static void take(const char *name, int code, float hour, const char *no, int stops) {
     int s = -1;
     for (int i = 0; i < (int)transit.stop.size(); i++)
@@ -258,6 +288,7 @@ struct BusTake {
     if (!riding.on) return void(fprintf(stderr, "bustake: nobody took him along\n"));
     run(2);
     shot(name, "walking in");
+    if (stops < 0) return aisle(name);
     run(9);
     shot(name, "in the seat");
     mcam.yaw += PI / 2, shot(name, "out to the side");

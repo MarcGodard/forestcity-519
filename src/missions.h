@@ -252,8 +252,11 @@ struct CastMember {
     n.talk = talking ? 1.f : 0;
     if (pose && n.speed < .1f) n.pose = pose, n.a = 1;
     if (hold && n.speed < .1f) n.hold = (int8_t)hold, n.phone = 1;
-    const Skel sk = n.hold ? personSkel(n, look, s) : npcSkel(n, look, s);
+    Skel sk = n.hold ? personSkel(n, look, s) : npcSkel(n, look, s);
+    if (d < 25) footing(sk, n, look, d < 8.5f);
+    if (d < 8.5f) eyesOf(n, sk, s);
     drawPerson(b, sk, look, lodFor(d));
+    gFace = {};
     fx.feet(sk, d);
   }
 };

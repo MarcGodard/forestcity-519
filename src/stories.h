@@ -632,7 +632,7 @@ struct Stories {
     if (missions.cur >= 0) return "Finish the job first";
     if (hero.heat > 0) return "Not with the police behind you";
     if (speedway.signedIn) return "Not before the race is over";
-    return hero.dead || hero.busted || hero.mode == PM_RIDE || hero.mode == PM_SWIM ? "Not just now" : nullptr;
+    return hero.dead || hero.busted || hero.mode == PM_RIDE || hero.mode == PM_SWIM || hero.mode == PM_SPORT ? "Not just now" : nullptr;
   }
   bool sure = false;
   static std::string span(int min) {

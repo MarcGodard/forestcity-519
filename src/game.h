@@ -84,6 +84,7 @@ static void showToys() {
     float x, z;
   } at[] = {{"FANSHAWE DAM", 5455, -6450}, {"WATER JETS", -622, 240}, {"MARKET RINK", -123.5f, 145}, {"SIFTON BOG BOARDWALK", -6058, 1155}, {"ENGINE 86", 2338, -903}};
   for (auto &q : at) put(gTown.up({q.x, 1, q.z}), 0xe8b0ff, BI_SIGHT, q.name, 1);
+  if (gTown.oval.on) put(gTown.up({-13744, 1, 5768}), 0xe8b0ff, BI_SIGHT, "DELAWARE SPEEDWAY", 1);  // its gate
   for (auto &o : Kit::odds())
     if (o.name) put(gTown.up({o.x, 1, o.z}), 0xe8b0ff, BI_SIGHT, Net::keep(Front::upper(o.name)), 1);
 }
@@ -134,6 +135,7 @@ struct Game {
     traffic.init();
     showToys();
     work.init();
+    sportsBegin(), sportsMap();
     bank.init();
     police.init();
     missions.init();
@@ -324,6 +326,7 @@ struct Game {
     beacons.list.clear();
     busPage.tick(DT);
     riding.step(DT);  // on a bus the keys are for that, unless the phone is out
+    sports.step(DT);  // his game has the keys as long as it lasts
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
     tale::oak::work(DT);
     stories.step(DT);   // beside somebody of a story as well
@@ -429,6 +432,7 @@ struct Game {
     if (hero.mode == PM_ENTER) player.stopEnter();
     if (hero.veh >= 0) cars.v[hero.veh].driver = DR_NONE;
     speedway.clear();
+    sports.quit();
     riding.end(), riding.paid = -1e18, busPage.stopIt();
     player.toFoot(hero.p, hero.yaw);
     for (auto &q : missions.car)
@@ -535,6 +539,7 @@ struct Game {
     if (!saves.flush()) return false;
     stand = Stand();
     if (!saves.on) return true;  // from the title
+    sports.quit();
     riding.drop();  // he comes back to the pavement, not to where the bus was
     stand.on = true, stand.ours = saves.ours;
     stand.bought.insert(missions.bought_.begin(), missions.bought_.end());
@@ -991,6 +996,7 @@ struct Game {
     stories.draw(b, s, v);
     riding.draw(b, s, v);
     speedway.draw(b, v);
+    sportsDraw(b, s, v);
     garages.draw(v);
     deeds.draw(b, s, v);
     laps.to("draw: moving mesh to the card (dyn.upload)");
