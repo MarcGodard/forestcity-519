@@ -182,6 +182,14 @@ night, look-alike sign. Novack's (211 King, 1939-2012) stands already; add its s
 could look through it over downtown. Byron hills: old gravel pit x -5285 z 3975, bush party by night
 with a fire and music, adults only. East of Adelaide (EOA): only talk, never as an insult.
 The city's murder cases of the 60s to 80s: left out on purpose, real victims with family here.
+Western Fair (Queens Park, the track is in the map at x 2601 z -745; every September since the 1880s
+there): big one, build it by date: about ten days in September a midway with rides, lights at night,
+steel coaster of 1976 as a look-alike, fries, barns. The rest of the year its lots stay empty.
+Jim Bob Ray's (Richmond Row, 20 years and more, since 2015 a brew pub): enough for the place, look of
+the old front still to find. Stobie's (484 Richmond, x -52 z -300, in the map): a slice eaten there,
+small sign on the side of an old building. Kipps Lane Fish & Chips (1050 Kipps Lane, same family since
+1972, not in our map data): add with its name. "Traffic though there isn't any" and "how close the
+country is": talk; the second is also a job, eggs or sweet corn from a farm stand to the market.
 Chains (owner, same evening): not themselves, but a place that looks and feels alike under a name and
 with figures of our own: the Italian one with endless breadsticks, the pizza place with the singing
 animals and the games (Chuck E. Cheese in their words). Where they stood in London is not known yet.
