@@ -33,7 +33,7 @@ static Look summery(Look l, const float *u, bool runs) {
   if (l.hatT == 1 || l.hatT == 5 || (l.hatT == 4 && u[2] < .8f)) l.hatT = 0;
   if (!l.hatT && !job && !office && u[3] < (l.fem ? .08f : .30f)) {
     l.hatT = u[3] < .05f ? 3 : 2;
-    l.hat = pickOf({0x33456a, 0xb8b4aa, 0x2a2c30, 0x7c1a24, 0x3d5a3f, 0x8a7a5a}, u[0]);
+    l.hat = worn(pickOf({0x33456a, 0xb8b4aa, 0x2a2c30, 0x7c1a24, 0x3d5a3f, 0x8a7a5a}, u[0]), .55f);
   }
   l.capBack = false;  // without its peak it looks like a toque
   if (!l.glasses && u[5] < .16f) l.glasses = u[5] < .10f ? 4 : 5;
