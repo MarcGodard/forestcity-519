@@ -2172,9 +2172,9 @@ inline void Garage::step(float dt) {
       c.thr = 0;
       c.lights = (c.lights & ~(VL_BRAKE | VL_HORN | VL_HEAD | (c.driver == DR_NONE ? VL_LEFT | VL_RIGHT : 0))) | (c.in.brk > .1f ? VL_BRAKE : 0) | (c.in.horn || c.stuck > 0 ? VL_HORN : 0) |
                  (gEnv.lamps() && c.engine ? VL_HEAD : 0);
-      continue;
-    }
-    if (c.s().cls == VC_CAR) {
+      if (c.mode == VM_PARKED) continue;  // one with a driver rests on its wheels but stays solid: traffic is no body in motion and would drive on through him
+      sh[c.id].pose(c);
+    } else if (c.s().cls == VC_CAR) {
       sh[c.id].pose(c);
       driveCar(sh[c.id], dt);
     } else
