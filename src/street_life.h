@@ -1275,6 +1275,7 @@ struct Life {
     bool lead = true, jog = false, fan = false, tourist = false, vendor = false, jay = false, puppet = false, mood = false;
     const Lines *lines = nullptr;  // lk: his clothes in gWardrobe. lead: of a pair, the one who picks the way. pal: who sits next to him. by: who floored him.
                                    // mood: gets up angry. lines: what he will say when it sinks in. pose: for a puppet
+    float lets = 0;  // seconds he has stood for a car that stands for him
     float lat = 0, t = 0, think = 0, stopT = 20, stun = 0, cool = 0, hp = 1, cheer = 0, clap = 0, phone = 0, talk = 0, gaze = 0, hype = 0, hypeT = 0,
           guts = .5f, stuck = 0, limp = 0, a = 0, b = 0, face = 0, bite = 0, eyeT = 0, dread = 0, downT = 0, fuss = 0, slow = 1, petYaw = 0, petPh = 0,
           petV = 0, gy = 0;
@@ -2131,15 +2132,17 @@ struct Life {
         sl = std::min(sl, clampf((vf + (ah - .72f) * 1.5f) / std::max(.3f, speed), .0f, 1.f));
       }
     }
+    bool halts = false;
     if (l && l->kind == WalkNet::CROSS && l->nd >= 0 && gMap.light(l->nd, l->ph, gTime - 6) != SG_RED)
       for (int k = 0; k < nc; k++) {  // he stops for a car the lights have caught in the junction
         const Vehicle &c = *car[k];
         if (c.mode != VM_RAIL || c.lane < 0 || len(c.v) > 2.5f || !gMap.lane[c.lane].link || gMap.lane[c.lane].n0 != l->nd ||
-            gMap.light(l->nd, gMap.lane[c.lane].phase, gTime) == SG_GREEN)
+            gMap.lamp(gMap.lane[c.lane], gTime) == SG_GREEN || (n.lets > 2.5f && len(c.v) < .3f))
           continue;
         const vec3 w = c.local(n.p), t = c.local(n.p + bd * 1.3f), h = c.s().half;
-        if (!(w.x > 0 && fabsf(w.z) < h.z + .9f) && (fabsf(t.z) < h.z + .9f || w.z * t.z < 0) && t.x > h.x && t.x < h.x + 6) sl = 0;
+        if (!(w.x > 0 && fabsf(w.z) < h.z + .9f) && (fabsf(t.z) < h.z + .9f || w.z * t.z < 0) && t.x > h.x && t.x < h.x + 6) sl = 0, halts = true;
       }
+    n.lets = halts ? n.lets + n.think : std::max(0.f, n.lets - n.think * .1f);
     n.slow = sl;
   }
   // Keeps people out of each other. Soft, so a crowd squeezes past.
@@ -4511,7 +4514,7 @@ struct Traffic {
     bool shut = false, run = false, limp = false, late = false, vacant = false;
     vec3 fear;  // at: tick of the last move    // ticket: order of entering the junction; run: going through on this yellow; late: the brakes are on
     float cd[3] = {};
-    char why = 0;  // why: what the junction in front makes him wait for: l the light, x no room beyond it, c somebody crossing, y right of way (for tests).
+    char why = 0;  // why: what the junction in front makes him wait for: l the light, x no room beyond it, w the next light or who stands before it, k one who already waits in the middle, o somebody across his way, c somebody crossing, y right of way (for tests).
                    // held: distance to the car ahead, the junction, anything else (for tests)
   };
   struct Ob {
@@ -4691,7 +4694,7 @@ struct Traffic {
   void promote(vec3 c);
   void sync(int i, float dt);
   void crashed(int i, float dt);
-  bool rejoin(Agent &a);
+  bool rejoin(Agent &a, bool loose = false);
   void getOut(Agent &a, int mood);
   void parked(vec3 c);
   void hear(vec3 c);

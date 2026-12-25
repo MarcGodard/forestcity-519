@@ -2329,12 +2329,13 @@ struct Take {
           static double sum, cars_, still, hurt, km;
           static std::map<int, std::pair<float, int>> queue_;
           static float leaves[10][2];
+          static std::map<char, int> slack;
           static int red, sign, over;  // noses that came over the line at a light, at a stop sign: all, and those who had no business there
           static bool was[Traffic::AG];
           static uint32_t late[Traffic::AG], hit_[Traffic::AG];  // whom of them it has counted
           static int stood, hits;
           static std::map<std::pair<uint32_t, uint32_t>, float> in, sight;  // pairs of cars that have been inside each other, and how deep; where he could see it
-          if (i == (int)(c.a * 60)) queue_.clear(), memset(leaves, 0, sizeof leaves), in.clear(), sight.clear(), sum = cars_ = still = hurt = km = 0, red = sign = over = stood = hits = 0, memset(was, 0, sizeof was), memset(late, 0, sizeof late), memset(hit_, 0, sizeof hit_);
+          if (i == (int)(c.a * 60)) queue_.clear(), memset(leaves, 0, sizeof leaves), slack.clear(), in.clear(), sight.clear(), sum = cars_ = still = hurt = km = 0, red = sign = over = stood = hits = 0, memset(was, 0, sizeof was), memset(late, 0, sizeof late), memset(hit_, 0, sizeof hit_);
           for (int k = 0; k < Traffic::AG; k++) {
             const auto &a = traffic.ag[k];
             if (!a.on || len(flat(a.p - hero.p)) > 250) continue;
@@ -2413,7 +2414,7 @@ struct Take {
               const Lane &q = gMap.lane[a.plan[1]];
               const Junction &j = gMap.node[q.n0];
               over++;
-              if (j.signal && !inBox(*l)) {  // how a queue gets going: which car over the line when after the light has turned green
+              if (j.signal && !inBox(*l) && !traffic.geo[a.plan[0]].left) {  // how a queue gets going: which car over the line when after the light has turned green
                 float ago = 0;
                 while (ago < 60 && gMap.lamp(*l, traffic.clock_ - ago) == SG_GREEN) ago += .1f;
                 auto &z = queue_[a.plan[0]];
@@ -2464,6 +2465,16 @@ struct Take {
             };
             static std::map<int, Held> held;
             if (i == (int)(c.a * 60)) held.clear();
+            if (getenv("QTRACE"))
+              for (const auto &a : traffic.ag)
+                if (a.on && a.st == Traffic::T_DRIVE && len(flat(a.p - hero.p)) < 60 && a.v < 9)
+                  fprintf(stderr, "Q %.1f #%d %d%s %.1f/%.1f v %.2f acc %.2f want %.2f gap %.1f lead %d seen %.1f foe %d why %c whom %d light %d\n", t, (int)(&a - &traffic.ag[0]), a.plan[0], gMap.lane[a.plan[0]].link ? "L" : "", a.s, gMap.lane[a.plan[0]].len, a.v, a.acc, a.want, a.cd[0], a.lead, a.cd[2], a.foe, a.why ? a.why : '-', a.whom, gMap.lane[a.plan[0]].link ? 9 : (int)gMap.lamp(gMap.lane[a.plan[0]], traffic.clock_));
+            for (const auto &a : traffic.ag)  // green, and he is in no hurry: why?
+              if (a.on && a.st == Traffic::T_DRIVE && !gMap.lane[a.plan[0]].link && a.v < 5 && gMap.lane[a.plan[0]].len - a.s < 40 && len(flat(a.p - hero.p)) < 250)
+                if (const Lane &l = gMap.lane[a.plan[0]]; gMap.node[l.n1].signal && !inBox(l) && !traffic.geo[a.plan[0]].left && gMap.lamp(l, traffic.clock_) == SG_GREEN && gMap.lamp(l, traffic.clock_ - 3) == SG_GREEN) {
+                  const float lead = a.lead >= 0 ? traffic.ag[a.lead].v : 99;
+                  slack[a.why ? a.why : a.lead >= 0 && a.cd[0] < 14 ? lead < 1 ? 'q' : lead < 4 ? 'r' : 'f' : '-']++;
+                }
             for (const auto &a : traffic.ag) {
               if (!a.on || a.st != Traffic::T_DRIVE || a.wait < 15 || a.halt == Traffic::H_GOODS || len(flat(a.p - hero.p)) > 250) continue;
               const int id = a.plan[0];
@@ -2477,6 +2488,9 @@ struct Take {
               std::string g;
               for (auto &q : leaves) g += fmt(" %.1f (%.0f)", q[0] / std::max(1.f, q[1]), q[1]);
               fprintf(stderr, "flow: over the line s after the green, by place in the queue:%s\n", g.c_str());
+              g.clear();
+              for (auto &q : slack) g += fmt(" %c%d", q.first, q.second / 2);
+              fprintf(stderr, "flow: slow at a green, seconds by reason (q behind one who stands, r who crawls, f who goes):%s\n", g.c_str());
               std::vector<std::pair<float, int>> l;
               for (auto &q : held) l.push_back({-q.second.sum, q.first});
               std::sort(l.begin(), l.end());
