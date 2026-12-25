@@ -32,6 +32,7 @@
     const unsigned c = homeInk(s);
     switch (s.empty() ? 's' : s[0]) {
       case 'b': return S(brown(rgb(c)), M_BRICK, .85f, 0, .6f);
+      case 'w': return S(c, M_BRICK, .8f, 0, .75f);  // painted over
       case 't': return S(c, M_BRICK, .85f, 0, 1);  // 1: long flat stones
       case 'k': return S(c, M_ROOF, .9f, 0, .5f);
       case 'p': return S(c, M_STONE, .9f, 0, .055f);  // render, see the shader
@@ -77,9 +78,15 @@
     q.gate = homeInk(homePick(k, "gate", u(), "e8e6de"));
     q.entry = homePick(k, "entry", u(), "steps");
     q.win = k.get("win", "sash");
-    q.brick = q.wall[0] == 'b' || q.wall[0] == 't';
+    q.brick = q.wall[0] == 'b' || q.wall[0] == 't';  // under its paint too
     q.year = h.plan.year, q.old = q.year < 1946;
-    Rng own(h.seed * 97 + 41);
+    Rng own(h.seed * 97 + 41), coat(h.seed * 131 + 3);
+    if (coat.chance(q.old ? .07f : .03f)) {
+      static const char *paints[] = {"w.e2ded2", "w.d6d2c8", "w.a8a8a4", "w.6a6e72"};
+      const char *c = paints[coat.i(4)];
+      for (std::string *w : {&q.wall, &q.up, &q.gable, &q.back})
+        if ((*w)[0] == 'b') *w = c;
+    }
     q.panes = own.f();
     const float s = own.f(), l = own.f(), w = own.f();
     q.sill = q.old ? s < .75f ? 0 : 1 : q.year < 1995 ? s < .7f ? 1 : 2 : 2;
