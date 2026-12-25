@@ -109,6 +109,7 @@
 //   rain=k,w  (w: how wet it is, else as it rains)  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 //   stroll=v,side,ahead,up  the people of folk walk at v m/s and the camera goes with them, that far to their right and ahead; tells how far a planted foot slides (give a span)
 //   fit  puts every top over everything for the legs and tells where it shows through; the line "wear legs build tall fem x z yaw step walk turn" shows the nine tops side by side
+//   weigh  corners, triangles and time that one person costs at every level of detail
 //   floor=v  whoever walks nearest is hit as by a car at v m/s, seen from the side
 //   person=n  the n-th surprise is his character (0: tells who he is)    page  opens the page CHARACTER from the game
 //   guests=n,first  n other players made up on the spot, in a row on either side of him, each read as from the line (give a span)
@@ -116,6 +117,7 @@
 //   gigrun=v,k  takes his vehicle to the stop of the job (of the phone, a cab or a bus) at v m/s; k 1: with the keys, as a person would (give a span)    giglog=s  what the job is doing, every s seconds (give a span)
 //   gigtry=n  n offers all over the city, by car: is there a way, can one stand there, is the door open to the street    gigrow=h  the hour's offers: 40 of them at h o'clock, by kind and pay
 //   bench, bench=hz  measures the span it is given, without or with an end to how many pictures a second; bench=hz,1 keeps the last picture beside the saves, bench=hz,0,1 lets sharpness and beat follow the card as the window does: frame times as the window would have them, passes on the card, parts of the processor, hitches; see bench.inc and tools/tour.py
+//   kinds  triangles of every kind of vehicle at each distance, and its size; how many of each stand and set out
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 #include "bench.inc"
 struct Take {
@@ -197,7 +199,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
+      } else if (c.what != "kinds" && c.what != "weigh" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -391,6 +393,26 @@ struct Take {
       if (hero.veh >= 0) nudge(hero.veh, n[0]);
     } else if (c.what == "without") {
       Cost::off = (unsigned)n[0];
+    } else if (c.what == "kinds") {
+      const CarArt &A = carArt;
+      const auto T = [](const GpuMesh &m) { return (int)m.n / 3; };
+      fprintf(stderr, "kind                    near  parts  mid  one  far wheel  wheel mid  meshes  L     W     H    base\n");
+      for (int k = 0; k < VK_N; k++) {
+        if (!shelled(k)) continue;
+        const CarArt::Lod &g = A.lod[k][0], &h = A.lod[k][1];
+        int parts = T(g.body), n = g.body.n > 0;
+        for (auto &p : g.part) parts += T(p), n += p.n > 0;
+        const VehSpec &s = VEH[k];
+        fprintf(stderr, "%2d %-18s %6d %6d %5d %5d %4d %5d %5d %5d   %.2f  %.2f  %.2f  %.2f\n", k, s.name, T(g.whole) + T(g.glass), parts, T(h.whole) + T(h.glass), T(A.mids[k]), T(A.far[k]), T(A.wheel[k][0][0]), T(A.wheel[k][0][1]), n, s.half.x * 2, s.half.z * 2, s.cy + s.half.y, s.axF - s.axR);
+      }
+      int still[VK_N] = {}, go[VK_N] = {}, all[2] = {};
+      for (auto &q : traffic.spot)
+        if (q.kind >= 0) still[q.kind]++, all[0]++;
+      for (int i = 0; i < 20000; i++) go[traffic.kindFor(traffic.r.i((int)gMap.lane.size()))]++, all[1]++;
+      fprintf(stderr, "share of those that stand (%d) and of those that set out, in hundredths:", all[0]);
+      for (int k = 0; k < VK_N; k++)
+        if (still[k] || go[k]) fprintf(stderr, "  %s %.1f %.1f", VEH[k].name, still[k] * 100.f / all[0], go[k] * 100.f / all[1]);
+      fprintf(stderr, "\n");
     } else if (c.what == "textures") {
       Bench::textures();
     } else if (c.what == "roll") {
@@ -995,6 +1017,8 @@ struct Take {
       fprintf(stderr, "floor: %d at %.1f %.1f, limp %d\n", k, p.x, p.z, life.npc[k].rag);
     } else if (c.what == "fit") {
       fit();
+    } else if (c.what == "weigh") {
+      weigh();
     } else if (c.what == "quit") {
       saves.quit();
       fprintf(stderr, "quit: %d writes, page %d, mode %d\n", saves.writes, (int)front.page, (int)game.mode);
@@ -1882,7 +1906,7 @@ struct Take {
           if (!c.done) {
             with = -1;
             for (int e = 0; e < Traffic::AG; e++)
-              if (const auto &a = traffic.ag[e]; a.on && a.st == Traffic::T_DRIVE && (a.v > 8 || k > 99) && (k > 99 ? learns(a.kind, a.col) : k < 0 ? a.kind <= VK_SUV : a.kind == k) && (with < 0 || len(a.p - hero.p) < len(traffic.ag[with].p - hero.p))) with = e;
+              if (const auto &a = traffic.ag[e]; a.on && a.st == Traffic::T_DRIVE && (a.v > 8 || k > 99) && (k > 99 ? learns(a.kind, a.col) : k < 0 ? a.kind <= VK_SUV || modern(a.kind) : a.kind == k) && (with < 0 || len(a.p - hero.p) < len(traffic.ag[with].p - hero.p))) with = e;
             if (k > 99 && with < 0)  // none about: the nearest small car takes a pupil
               for (int e = 0; e < Traffic::AG; e++)
                 if (const auto &a = traffic.ag[e]; a.on && a.st == Traffic::T_DRIVE && a.kind == VK_COMPACT && (with < 0 || len(a.p - hero.p) < len(traffic.ag[with].p - hero.p))) with = e;
@@ -2982,6 +3006,47 @@ struct Take {
     Look l = p.own();
     p.body(l);
     return l;
+  }
+  // What it costs to draw people: corners, triangles and time for one of them, by level of detail, over 400 of the wardrobe, half of them walking.
+  static void weigh() {
+    static const int S[] = {Env::SUMMER, Env::WINTER};
+    const int was = gEnv.season;
+    for (int e : S) {
+      gEnv.season = (decltype(gEnv.season))e;
+      std::vector<Look> l;
+      std::vector<Skel> k;
+      for (int i = 0; i < 400; i++) {
+        Rng r(1000 + i);
+        l.push_back(outside(randomLook(r)));
+        k.push_back(walkSkel(hero.p, 0, i * 1.37f, i & 1 ? 1.4f : 0, 0, 0, false, l[i], i));
+      }
+      for (int lod = 0; lod < 4; lod++) {
+        Mesh m;
+        MB b(&m);
+        size_t v = 0, t = 0;
+        double best = 1e9;
+        for (int n = 0; n < 9; n++) {
+          v = t = 0;
+          const double t0 = now();
+          for (int i = 0; i < 400; i++) {
+            m.clear();
+            if (lod < 3) drawPerson(b, k[i], l[i], lod);
+            else drawFar(b, k[i], l[i]);
+            v += m.v.size(), t += m.i.size() / 3;
+          }
+          best = std::min(best, now() - t0);
+        }
+        fprintf(stderr, "weigh %s level %d: %.0f corners %.0f triangles %.1f us\n", e == Env::WINTER ? "winter" : "summer", lod, v / 400., t / 400., best / 400 * 1e6);
+      }
+      double best = 1e9;
+      for (int n = 0; n < 9; n++) {
+        const double t0 = now();
+        for (int i = 0; i < 400; i++) k[i] = walkSkel(hero.p, 0, i * 1.37f, i & 1 ? 1.4f : 0, 0, 0, false, l[i], i);
+        best = std::min(best, now() - t0);
+      }
+      fprintf(stderr, "weigh poses %.2f us\n", best / 400 * 1e6);
+    }
+    gEnv.season = (decltype(gEnv.season))was;
   }
   // Every top over everything for the legs, every build and height, standing, walking and running: where what is under the top shows through it, and where an edge has a spike.
   static void fit() {

@@ -82,7 +82,7 @@ struct Gigs {
   // ---- who may ----
   static bool fits(int as_, const Vehicle &c) {
     if (c.wrecked) return false;
-    if (as_ == DRIVER) return c.kind == VK_SEDAN || c.kind == VK_COMPACT || c.kind == VK_SPORT || c.kind == VK_MUSCLE || c.kind == VK_SUV || c.kind == VK_LIMO || c.kind == VK_VAN;
+    if (as_ == DRIVER) return c.kind == VK_SEDAN || c.kind == VK_COMPACT || c.kind == VK_SPORT || c.kind == VK_MUSCLE || c.kind == VK_SUV || c.kind == VK_LIMO || c.kind == VK_VAN || modern(c.kind);
     return fits(DRIVER, c) || c.kind == VK_TRUCK || (c.kind >= VK_SPORTBIKE && c.kind <= VK_BMX);
   }
   // What he goes with: the one he sits in, or the one he has just left standing round the corner.

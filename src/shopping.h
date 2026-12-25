@@ -219,10 +219,11 @@ struct Shopping {
         static const struct {
           int kind;
           long price;
-        } on[] = {{VK_SCOOTER, 900}, {VK_COMPACT, 1800}, {VK_SEDAN, 2600}, {VK_SPORTBIKE, 3000}, {VK_VAN, 3500}, {VK_CHOPPER, 4200}, {VK_SUV, 5200}, {VK_MUSCLE, 7000}, {VK_TRUCK, 9000}, {VK_SPORT, 14000}, {VK_LIMO, 22000}};
+        } on[] = {{VK_SCOOTER, 900}, {VK_COMPACT, 1800}, {VK_SEDAN, 2600}, {VK_SPORTBIKE, 3000}, {VK_VAN, 3500}, {VK_CHOPPER, 4200}, {VK_SUV, 5200}, {VK_MUSCLE, 7000}, {VK_TRUCK, 9000}, {VK_SPORT, 14000}, {VK_LIMO, 22000},
+                  {VK_HATCH, 4600}, {VK_MINIVAN, 5400}, {VK_SALOON, 5900}, {VK_CROSS, 8800}, {VK_PICKUP, 11500}};
         static const unsigned paint[] = {0xc8ccd0, 0x17181c, 0x8a1c1c, 0x1c3f8a, 0x2a5a3a, 0xe8e6e0, 0xd8a51c, 0x5a5e64};
         const uint32_t today = (s ^ (uint32_t)gEnv.day * 40503u) >> 5;  // another one on the lot every day
-        const auto &q = on[today % 11];
+        const auto &q = on[today % 16];
         const bool room = missions.owns.size() < 32, used = q.price > on[1].price && room;  // every lot has a cheap one, or a first car would be luck
         if (used && gKeys.retry) {
           gKeys.retry = false;  // also without the money, or the phone comes out
@@ -230,7 +231,7 @@ struct Shopping {
           missions.park(VK_COMPACT, paint[(s >> 3) % 8]);
           sold("SOLD", std::string("Your used ") + VEH[VK_COMPACT].name + " waits outside your place");
         } else if (offer("buy the " + std::string(VEH[q.kind].name), q.price, room, "your street is full", used ? "   T: a used " + std::string(VEH[VK_COMPACT].name) + ", $" + commas(on[1].price) : "")) {
-          missions.park(q.kind, paint[today / 11 % 8]);
+          missions.park(q.kind, paint[today / 16 % 8]);
           sold("SOLD", std::string("Your ") + VEH[q.kind].name + " waits outside your place");
         }
         break;

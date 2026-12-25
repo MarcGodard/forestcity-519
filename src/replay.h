@@ -1974,7 +1974,8 @@ struct Moments {
   static std::string money(long v) { return "$" + commas(v); }
   static std::string a_(int kind) {
     static const char *n[VK_N] = {"A CAB", "A SEDAN", "A COMPACT", "A SPORTS CAR", "A MUSCLE CAR", "AN SUV",    "A LIMO",   "A POLICE CAR",
-                                  "A VAN", "A TRUCK", "A BUS",     "A TANK", "A HELICOPTER", "A PLANE", "A MOTORCYCLE", "A CHOPPER",    "A SCOOTER", "A BICYCLE", "A LAV"};
+                                  "A VAN", "A TRUCK", "A BUS",     "A TANK", "A HELICOPTER", "A PLANE", "A MOTORCYCLE", "A CHOPPER",    "A SCOOTER", "A BICYCLE", "A LAV",
+                                  "AN SUV", "A PICKUP", "A SEDAN", "A HATCHBACK", "A MINIVAN"};
     return n[kind];
   }
   void close() {

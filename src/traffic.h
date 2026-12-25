@@ -305,9 +305,30 @@ inline void Traffic::survey() {
               }
     }
 }
-inline int8_t Traffic::anyCar(Rng &q) {
-  static const int8_t kind[] = {VK_SEDAN, VK_SEDAN, VK_SUV, VK_SEDAN, VK_COMPACT, VK_COMPACT, VK_COMPACT, VK_SUV, VK_SUV, VK_SUV, VK_VAN, VK_SUV, VK_SEDAN, VK_COMPACT, VK_SUV, VK_MUSCLE};
-  return kind[q.i(16)];
+// What people in Ontario drive, in hundredths. Statistics Canada, light vehicles registered in 2024 (The Daily, 2025-10-17): multi-purpose vehicles 41.9,
+// passenger cars 35.0, pickups and vans together 23.1; new ones of early 2025 five pickups to one van. The average is 10.5 years old (S&P Global), so of
+// the shells of the nineties one in twenty is left. where: 0 anywhere, 1 down town, 2 the country, 3 before homes.
+static void fleet(float *w, int where, float hour) {
+  static const struct { int8_t k; float share; } t[] = {{VK_CROSS, 39.3f}, {VK_SUV, 2.6f}, {VK_SALOON, 20.0f}, {VK_HATCH, 11.8f}, {VK_SEDAN, 1.7f}, {VK_COMPACT, 1.0f}, {VK_MUSCLE, .3f}, {VK_SPORT, .2f},
+                                                        {VK_PICKUP, 16.1f}, {VK_MINIVAN, 5.0f}, {VK_VAN, 2.0f}};
+  for (auto &q : t) w[q.k] = q.share;
+  if (where == 1) w[VK_PICKUP] *= .7f, w[VK_SALOON] *= 1.15f, w[VK_HATCH] *= 1.2f;
+  if (where == 2) w[VK_PICKUP] *= 1.7f, w[VK_HATCH] *= .7f, w[VK_SALOON] *= .8f;
+  if (where == 3) w[VK_MINIVAN] *= 1.4f, w[VK_VAN] *= .6f;
+  if (hour > 5 && hour < 7.5f) w[VK_PICKUP] *= 1.4f;  // to the building sites
+}
+static int whereIs(vec3 p) {
+  const float R = len(flat(p));
+  return R < 900 ? 1 : R > 9000 ? 2 : 0;
+}
+inline int8_t Traffic::anyCar(Rng &q, int where) {
+  float w[VK_N] = {}, sum = 0;
+  fleet(w, where, 12);
+  for (float x : w) sum += x;
+  float f = q.f() * sum;
+  for (int k = 0; k < VK_N; k++)
+    if ((f -= w[k]) < 0) return (int8_t)k;
+  return VK_CROSS;
 }
 // City packs: cars at the kerbs of quiet streets and in rows on every parking lot, always the same ones.
 inline void Traffic::townSpots() {
@@ -316,7 +337,7 @@ inline void Traffic::townSpots() {
     Spot o;
     o.p = {p.x, gTown.lift(p), p.z};
     o.yaw = yaw + q.r(-.02f, .02f);
-    o.kind = q.chance(.02f) ? (int8_t)(q.chance(.5f) ? VK_CHOPPER : VK_SPORTBIKE) : q.chance(.012f) ? (int8_t)VK_SPORT : anyCar(q);
+    o.kind = q.chance(.02f) ? (int8_t)(q.chance(.5f) ? VK_CHOPPER : VK_SPORTBIKE) : anyCar(q, whereIs(p));
     o.locked = q.chance(.4f);
     spot.push_back(o);
   };
@@ -432,7 +453,7 @@ inline void Traffic::homeCars(int a, int b, std::vector<Spot> &out) {
       float end = next;
       for (int c = 0; c < wide && n < own; c++) {
         Spot o;
-        o.kind = anyCar(q);
+        o.kind = anyCar(q, 3);
         const float L = VEH[o.kind].half.x, W = VEH[o.kind].half.z, at = next + L + q.r(0, .35f);
         if (at + L > d.to) continue;
         const vec2 p = d.at(at, wide > 1 ? ((c + first) & 1 ? 1.24f : -1.24f) : q.r(-.12f, .12f)), v{-d.out.y, d.out.x};
@@ -704,7 +725,13 @@ inline int Traffic::kindFor(int id) {
                      town[] = {1.0f, 19, 14, .5f, 1.4f, 30, .15f, .3f, 6.5f, 3.4f, 0, 0, 0, 0, 1.2f, 1.0f, 1.2f, 2.6f, 0};  // a city pack: people here drive themselves
   const float *t = gTown.on ? town : q.kind == RK_JERSEY ? nj : ds == DS_HELLS || ds == DS_PIERS || ds == DS_BRIDGE || ds == DS_TURTLE ? hell : city;
   float w[VK_N], sum = 0;
-  for (int k = 0; k < VK_N; k++) w[k] = t[k];
+  for (int k = 0; k < VK_N; k++) w[k] = k < VK_CROSS ? t[k] : 0;
+  if (gTown.on) {  // seven in ten on the road are somebody's own, by the same shares as those that stand
+    fleet(w, whereIs(l.p[l.p.size() / 2]), h);
+    static const int8_t own[] = {VK_CROSS, VK_SUV, VK_SALOON, VK_HATCH, VK_SEDAN, VK_COMPACT, VK_MUSCLE, VK_SPORT, VK_PICKUP, VK_MINIVAN, VK_VAN};
+    for (int k : own) w[k] *= .714f;
+    if (work) w[VK_VAN] *= 2.4f;  // at work all day, the others stand
+  }
   if (l.right < 0 && (q.kind == RK_AVENUE || q.hw > 8) && !fast && ds != DS_JERSEY) w[VK_BUS] = gTown.on && h > 1 && h < 5.5f ? 0 : night ? 3 : 11;
   if (night) {
     w[VK_CAB] *= 1.4f;
@@ -835,7 +862,7 @@ inline bool Traffic::put(int id, float s, bool open, int haul) {
     if (kind != VK_BUS && kind != VK_CAB) a.rude = .8f * lerp(a.rude / .8f, u, .5f);
     int n = 0;
     for (auto &o : ag) n += o.on && learns(o.kind, o.col);
-    if (kind == VK_COMPACT && !n && h > 8.5f && h < 19.5f && !gEnv.lamps() && geo[id].post < 75 && r.chance(.05f)) {
+    if (kind == VK_HATCH && !n && h > 8.5f && h < 19.5f && !gEnv.lamps() && geo[id].post < 75 && r.chance(.05f)) {
       a.col = LEARNER;
       a.shy = r.r(2, 5), a.rude = 0, a.head = 2.2f, a.s0 = 3.4f, a.A = 1, a.off = 1.6f, a.blind = false;
     } else if (sp.cls == VC_CAR && kind != VK_BUS && kind != VK_POLICE && r.chance(.035f))
@@ -1372,7 +1399,7 @@ inline void Traffic::parked(vec3 c) {
 // ---- how they drive ----------------------------------------------------------
 // think() looks at the road ahead and asks for an acceleration, move() carries it out, ponder() takes the slower decisions: lanes, stops, horns.
 
-static const float HANDS[VK_N] = {1, 1, 1.12f, 1, 1, 1, .8f, 1, .95f, .82f, .72f, .6f, .6f, .6f, 1.25f, 1.15f, 1.15f, 1.15f, .6f};  // how briskly each kind takes a bend
+static const float HANDS[VK_N] = {1, 1, 1.12f, 1, 1, 1, .8f, 1, .95f, .82f, .72f, .6f, .6f, .6f, 1.25f, 1.15f, 1.15f, 1.15f, .6f, 1, .9f, 1, 1.08f, .93f};  // how briskly each kind takes a bend
 
 inline int Traffic::pick(const Agent &a, int id) {  // the way across the next junction
   const auto &nx = gMap.lane[id].next;
@@ -2282,7 +2309,7 @@ inline void Traffic::blow(Agent &a, float loud) {
   if (gTown.on && r.chance(.6f)) return;  // Londoners would rather wait
   if (clock_ < gTime - .001f || (gTime - hornAt < .16f && gTime >= hornAt)) return;
   hornAt = gTime;
-  static const float P[VK_N] = {1, .94f, 1.22f, 1.05f, .86f, .9f, .92f, 1, .97f, .72f, .66f, .6f, 1, 1, 1.3f, 1.05f, 1.55f, 1, .66f};
+  static const float P[VK_N] = {1, .94f, 1.22f, 1.05f, .86f, .9f, .92f, 1, .97f, .72f, .66f, .6f, 1, 1, 1.3f, 1.05f, 1.55f, 1, .66f, 1, .9f, 1.02f, 1.1f, .97f};
   noiseAt(a.kind == VK_BMX ? SX_BELL : SX_HORN, a.p + vec3{0, 1, 0}, loud, P[a.kind] * lerp(.96f, 1.04f, (a.gen & 31) / 31.f));
   if (a.kind != VK_BMX) gEvents.push(EV_HORN, a.p, 1, a.car, a.drv);
 }
@@ -2841,7 +2868,7 @@ inline void Traffic::gather(const Snap &s, const View &v) {
       VehS o;
       o.p = xform(g.X * mTrans(b.mid) * mYaw(b.yaw - g.yaw), {-std::min(b.deep * .5f, 3.2f), Kit::LIFT + .1f, 0});
       o.q = qaxis({0, 1, 0}, -b.yaw);
-      static const int8_t kind[] = {VK_COMPACT, VK_SEDAN, VK_SUV};
+      static const int8_t kind[] = {VK_HATCH, VK_SALOON, VK_CROSS};
       static const unsigned paint[] = {0x9a2a24, 0xc8ccd0, 0x24344e, 0x2c4a38, 0x6a6e74, 0xe4e2dc};
       o.kind = kind[r.i(3)], o.col = rgb(paint[r.i(6)]), o.gen = 0x7a000000u + (uint32_t)(&g - Kit::garages().data()) * 16 + (uint32_t)i;
       for (float &q : o.susp) q = 0;  // the wheels hang

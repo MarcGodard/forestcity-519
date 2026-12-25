@@ -40,10 +40,7 @@ the list when it is done. The photographs are for looking only and not in the re
    in photos, .22 in the game. `ambient()` (`:525`) times 1.42, 1.33, 1.20; grade (`:1259`)
    lifts black and warms; meter (`:1224`). Tried neutral and weaker: .10. No cost.
    Overcast and rain are already close.
-3. **Cars** are of 1995 and there is no pickup; real mix 42% multi purpose, 35% cars, 23%
-   pickups and vans. `anyCar()` (`src/traffic.h:309`), shells (`src/vehicles.h:1796`).
-   First: hardly any muscle cars, dark glass and seats, lamps and wheels of today; then
-   a pickup, then new shells.
+3. (Done on 2026-12-25: cars of today, their mix, pickups. `src/car_shapes.inc`, `fleet()` in `src/traffic.h`.)
 4. **From the air** the city ends after 1.5 km in green fields (`FAR_R`,
    `src/world_stream.h:478`), and no lamp is lit at night. Remedy: a very coarse level of
    the whole city, lamps as points. Middle cost.
@@ -58,9 +55,9 @@ the list when it is done. The photographs are for looking only and not in the re
    nothing between four states. Remedy: day of the year in the leaf shader, duller colours.
 8. **Asphalt**: brown clouds without stone, thick smooth cracks; fine contrast a third to
    two thirds of a photo's. `src/renderer.h:835`. Needs fine detail near the eye. Small.
-9. **People**: clothes without collar, buttons, zip or print; folded arms go through the
-   body; red skin; pink and purple winter jackets where London wears black, navy and grey.
-   `src/characters.h:1096`, `:2213`, `src/renderer.h:1059`. None to small.
+9. **People** (mostly done on branch `folk`, 2026-12-25): what is left is hands like
+   paddles, hair as one shell without loose edges, coat fronts that show jags at the neck,
+   no head scarves or turbans, one stride length for everybody.
 10. **Leaves mirror the sky** and turn blue in the shade: id 12 passes `rough<.86`
     (`src/renderer.h:1047`). Tried `shine` 0: gone. Saves a little.
 
@@ -79,11 +76,8 @@ the list when it is done. The photographs are for looking only and not in the re
 20. Highway: no tractor with trailer, cracks of a side street. Small.
 21. Every signal has the same 44 s, people get 7 s for any width (`src/map.h:641`, `:656`).
 22. Nobody hesitates at green (`src/traffic.h:1628`); some cars roll in 3 to 4 s after red.
-23. His bus: 0 to 50 in 5.5 s, brakes with .74 g (`src/vehicles.h:161`).
-24. Truck stops from 100 in 47 m; real ones 60 to 94 m (`src/vehicles.h:140`).
 25. On foot 4.0 m/s without SHIFT; people walk 1.1 to 1.4 (`src/player.h:701`). Owner decides.
 26. Sound: highway quieter than a side street, night as loud as day (`src/audio.h:6199`).
-27. Inside the car: beige, thin wheel, FM radio (`src/vehicles.h:1566`). None.
 28. Winter twigs lilac or white, real ones dark (`src/renderer.h:959`, `:1052`). None.
 29. Hard braking for nothing, 12 to 18 times in 70 s; see the branch `jams` first.
 30. Two of five stops on a wet road took 47 and 52 m in place of 34. Cause unknown.

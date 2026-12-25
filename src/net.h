@@ -628,13 +628,13 @@ struct Net {
     if (board) o.v16(s.boardP - p, 1000), o.q16(s.boardQ);
     if (car) {
       const VehS &v = s.veh_[c];
-      o.u8(v.kind), o.f32(v.p.x), o.f32(v.p.y), o.f32(v.p.z), o.q16(v.q), o.v16(cars.v[c].v, 100);
+      o.u8(elder(v.kind)), o.f32(v.p.x), o.f32(v.p.y), o.f32(v.p.z), o.q16(v.q), o.v16(cars.v[c].v, 100);
       o.u8((int)(v.col.x * 255)), o.u8((int)(v.col.y * 255)), o.u8((int)(v.col.z * 255));
       o.i8(v.steer * 100), o.i16(v.lean * 5000);
       for (float q : v.susp) o.u8((int)(q * 255));
       o.u16((unsigned)(fmodf(fmodf(v.spinF, TAU) + TAU, TAU) / TAU * 65535)), o.u16((unsigned)(fmodf(fmodf(v.spinR, TAU) + TAU, TAU) / TAU * 65535));
       o.u16((unsigned)clampf(v.rpm, 0, 65535)), o.u8((int)(v.burn * 255)), o.u8((int)(v.slide * 255)), o.i8(v.door * 100), o.i8(v.thr * 100), o.i8(v.gear), o.u8(v.engine);
-      o.u32(v.broken), o.u32(v.loose), o.u16((unsigned)v.lights);
+      o.u32(v.broken | youthOf(v.kind) << 24), o.u32(v.loose), o.u16((unsigned)v.lights);
       if (ex > 0)
         for (float q : v.ex) o.f32(q);
     }
@@ -662,7 +662,6 @@ struct Net {
       VehS &v = o.veh;
       const int k = r.u8();
       if (k >= VK_N) return false;
-      v.kind = (int16_t)k;
       o.carP.x = r.f32(4e4f), o.carP.y = r.f32(5e3f), o.carP.z = r.f32(4e4f);
       if (len(o.carP - o.p) > 200) return false;
       o.carQ = r.q16();
@@ -675,7 +674,9 @@ struct Net {
       v.rpm = std::min(12000.f, (float)r.u16()), v.burn = r.u8() / 255.f, v.slide = r.u8() / 255.f, v.door = r.i8() / 100.f, v.thr = r.i8() / 100.f;
       v.gear = (int8_t)std::max(-1, std::min(8, r.i8())), v.engine = r.u8();
       const uint32_t all = (1u << VP_N) - 1;
-      v.broken = r.u32() & all, v.loose = r.u32() & all;
+      const uint32_t broken = r.u32();
+      v.kind = (int16_t)younger(k, broken >> 24);  // an older game leaves this byte alone and sees the elder shape
+      v.broken = broken & all, v.loose = r.u32() & all;
       v.lights = r.u16() & 511;
       if (bits & 8)
         for (float &q : v.ex) q = r.f32(1e6f);
@@ -857,9 +858,9 @@ struct Net {
       if (c.id == last) last = -1;
       if (estate.veiled(c.p)) continue;
       Packer o;
-      o.u8(c.kind), o.u8(c.wrecked), o.f32(c.p.y), o.q16(c.q);
+      o.u8(elder(c.kind)), o.u8(c.wrecked), o.f32(c.p.y), o.q16(c.q);
       o.u8((int)(c.col.x * 255)), o.u8((int)(c.col.y * 255)), o.u8((int)(c.col.z * 255));
-      o.u32(c.broken), o.u8((int)(c.health * 255)), o.u8((int)(c.burn * 255)), o.u8(c.dent >= 0);
+      o.u32(c.broken | youthOf(c.kind) << 24), o.u8((int)(c.health * 255)), o.u8((int)(c.burn * 255)), o.u8(c.dent >= 0);
       if (c.dent >= 0)
         for (auto &d : c.d) o.i8(d.x * 125), o.i8(d.y * 125), o.i8(d.z * 125);
       send(false, c.gen, c.p, o.s);
@@ -952,12 +953,14 @@ struct Net {
   }
   bool raise(Junk &j) {
     Unpacker r(j.body.data(), j.body.size());
-    const int kind = r.u8(), burnt = r.u8();
+    int kind = r.u8();
+    const int burnt = r.u8();
     const float y = r.f32(5e3f);
     const quat q = r.q16();
     const float cr = r.u8() / 255.f, cg = r.u8() / 255.f;
     const vec3 col{cr, cg, r.u8() / 255.f};
-    const uint32_t broken = r.u32() & ((1u << VP_N) - 1);
+    const uint32_t raw = r.u32(), broken = raw & ((1u << VP_N) - 1);
+    kind = younger(kind, raw >> 24);
     const float health = r.u8() / 255.f, burn = r.u8() / 255.f;
     const bool bent = r.u8();
     vec3 d[LN];
