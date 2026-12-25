@@ -1,5 +1,10 @@
 # Knowledge Bundle Maintenance Log
 
+## 2026-12-25
+
+- [Realism list](realism-list.md): thirty differences between game and photographs or
+  published figures, ranked. No game code changed.
+
 ## 2026-12-24
 
 - Stop and yield signs stand where one stops (`fixtures()` in `tools/city_bake.py`):
