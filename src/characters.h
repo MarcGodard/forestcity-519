@@ -372,7 +372,7 @@ static const Mesh &hairMesh(int type, bool hat, bool lo) {
   static const float HL[][2] = {{0, .083f},      {.45f, .080f},  {.75f, .062f},  {.98f, .040f},   {1.18f, .012f},  {1.33f, -.016f},
                                 {1.50f, -.012f}, {1.64f, .032f}, {1.90f, .030f}, {2.12f, -.012f}, {2.45f, -.056f}, {3.15f, -.072f}};
   const bool longs = type == 1 || type == 5 || type == 14, curls = type == 2 || type == 13;
-  int nu = lo ? 12 : curls ? 52 : 44, nv = lo ? 5 : curls ? 15 : 12;
+  int nu = lo ? 12 : curls ? 44 : 38, nv = lo ? 5 : curls ? 12 : 10;
   //                        short  long    afro   shaved tail   bob    spiky  rows   reced. bun    mohawk parted up     curly  wavy
   static const float SIDE[] = {.0055f, .008f, .046f, .0015f, .004f, .009f, .006f, .005f, .006f, .004f, .0015f, .006f, .0035f, .012f, .010f},
                      TOP[] = {.017f, .013f, .060f, .0015f, .007f, .016f, .012f, .007f, .004f, .007f, .0015f, .024f, .020f, .027f, .016f};
@@ -408,6 +408,8 @@ static const Mesh &hairMesh(int type, bool hat, bool lo) {
       },
       [=](float u, float v, vec3) {
         float s = type == 7 ? 1 : .92f + .10f * wave(u * TAU, 11) + .06f * v;
+        const vec3 q = headP(u * TAU - PI, .11f, false);
+        if (type == 11 || longs) s *= 1 - .45f * expf(-powf((q.z - (type == 11 ? .034f : type == 5 ? .022f : 0)) / .007f, 2)) * smooth(.35f, .8f, v) * smooth(-.08f, -.02f, q.x);  // the parting
         return slot(type == 6 && v > .45f && fabsf(sinf((u * TAU - PI) * 5.5f + v * 2)) > .55f ? C_TIP : C_HAIR, s);
       });
   if (longs) {
@@ -426,6 +428,55 @@ static const Mesh &hairMesh(int type, bool hat, bool lo) {
           return p + vec3{cosf(a) * r, 0, sinf(a) * r};
         },
         [=](float u, float v, vec3) { return slot(C_HAIR, .90f + .12f * wave(u * 5, 9) - .08f * v); });
+  }
+  // Loose locks along the edge and over the crown, two triangles each: hair ends in points, not in a line.
+  if (!lo && type != 3 && type != 7 && type != 10) {
+    const uint32_t w = nu + 1, all = w * (nv + 1);
+    Rng r(type * 31 + hat);
+    const int N = hat ? 34 : 84;
+    for (int i = 0; i < N; i++) {
+      const bool edge = hat || i < 46;
+      const int a = r.i(nu), row = edge ? 1 : nv / 2 + r.i(nv / 2 - 1);
+      const Vtx A = o.v[row * w + a], B = o.v[row * w + a + 1], D = o.v[(edge ? 0 : row - 1) * w + a];
+      if (row * w + a + 1 >= all) continue;
+      const float f = r.f();
+      const vec3 b0 = lerp(A.p, B.p, f), n = norm(lerp(A.n, B.n, f)), dn = norm(D.p - A.p), sd = norm(B.p - A.p), side = sd * r.r(-.55f, .55f);
+      const float L = (edge ? r.r(.012f, .026f) : r.r(.016f, .030f)) * (longs && edge ? 1.5f : curls ? .8f : 1), wd = r.r(.0035f, .0065f), up = edge ? .0025f : curls ? .011f : r.r(.004f, .009f);
+      const vec3 tip = b0 + norm(dn + side) * L + n * up;
+      const uint32_t k = (uint32_t)o.v.size();
+      const float sh = r.r(.72f, 1.12f);
+      const auto put = [&](vec3 p, vec3 nn, float uu, float vv, float c) {
+        Vtx x;
+        x.p = p, x.n = norm(nn), x.uv = {uu, vv};
+        const vec3 q = slot(C_HAIR, c);
+        x.c[0] = MB::b8(q.x), x.c[1] = MB::b8(q.y);
+        o.v.push_back(x);
+      };
+      const float u0 = r.f();
+      put(b0 - sd * wd + n * .0005f, n - sd * .6f, u0, 0, sh), put(b0 + sd * wd + n * .0005f, n + sd * .6f, u0 + .02f, 0, sh);
+      put(b0 + dn * (L * .35f) + n * (up * .6f + .0025f), n, u0 + .01f, .2f, sh * 1.06f), put(tip, n + dn * .3f, u0 + .01f, .5f, sh * .85f);
+      for (uint32_t t : {k, k + 2, k + 3, k + 2, k + 1, k + 3}) o.i.push_back(t);
+    }
+    if (longs) {  // and at the ends of what hangs
+      const uint32_t b = all, w2 = 45, last = b + w2 * 12;
+      if (o.v.size() > last + w2)
+        for (int i = 0; i < 40; i++) {
+          const int a = 1 + r.i(43);
+          const Vtx A = o.v[last + a - 1], B = o.v[last + a + 1], D = o.v[last - w2 + a];
+          const vec3 m = (A.p + B.p) * .5f, dn = norm(m - D.p + vec3{0, -.004f, 0}), sd = norm(B.p - A.p), n = o.v[last + a].n;
+          const uint32_t k = (uint32_t)o.v.size();
+          const float L = r.r(.012f, .034f) * (type == 5 ? .5f : 1), sh = r.r(.75f, 1.05f);
+          const vec3 P[] = {m - sd * .006f - dn * .006f, m + sd * .006f - dn * .006f, m + dn * L + sd * r.r(-.006f, .006f)};
+          for (int e = 0; e < 3; e++) {
+            Vtx x;
+            x.p = P[e] + n * .001f, x.n = n, x.uv = {.01f * a + .01f * e, e == 2 ? .5f : .4f};
+            const vec3 q = slot(C_HAIR, e == 2 ? sh * .85f : sh);
+            x.c[0] = MB::b8(q.x), x.c[1] = MB::b8(q.y);
+            o.v.push_back(x);
+          }
+          for (uint32_t t : {k, k + 1, k + 2, k, k + 2, k + 1}) o.i.push_back(t);  // seen from both sides
+        }
+    }
   }
   if (type == 4) {
     Ring g[] = {
@@ -2580,8 +2631,18 @@ static void townsman(Look &l) {
   else if (k < .86f) l.skin = pk({0x7a5038, 0x583a2a, 0x432c20, 0x6a4632}), l.hair = pk({0x14100e, 0x1c1411}), dark = true;
   else if (k < .92f) l.skin = pk({0xc4987c, 0xb98c6e, 0xb48664}), l.hair = pk({0x14100e, 0x1e1510, 0x2c1c12});
   else l.skin = pk({0xd2ab88, 0xc9a07c, 0xb98c6e, 0xa67854}), l.hair = pk({0x14100e, 0x17120f});
-  if (grey) l.hair = pk({0x77736c, 0x9a968e, 0x4a4643});
+  const float old = r.f(), cut = r.f();
+  if (grey || old < .19f) {  // from salt and pepper to white
+    l.hair = pk({0x5e5a55, 0x6a6660, 0x77736c, 0x8a867f, 0x9a968e, 0xb4b0a8});
+    if (!l.fem && cut < .35f && l.hairT != 3) l.hairT = 8;
+  }
   if (afro && !dark) l.hairT = l.fem ? 1 : 0;
+  const bool job = l.wear & (WR_BELT | WR_BRASS | WR_VEST | WR_APRON | WR_BADGE);
+  if (l.fem && !(dark && afro)) {
+    static const int F[] = {1, 1, 14, 14, 14, 5, 5, 4, 4, 9, 12, 13}, J[] = {4, 9, 5, 4};  // hands full: it is tied back
+    l.hairT = job ? J[(int)(cut * 3.99f)] : F[(int)(cut * 11.99f)];
+  } else if (!l.fem && !job && !grey && cut > .93f)
+    l.hairT = cut > .97f ? 4 : 14;
   if (!l.fem && dark && !afro) l.hairT = r.chance(.4f) ? 3 : l.hairT;
   if (bare) l.trim = l.skin;
   const float w = r.f();
