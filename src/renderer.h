@@ -406,6 +406,9 @@ vec4 river(vec2 p,float amp){ vec2 w=vec2(-.79,.61)*uTime; vec4 a=texture(uWave,
 static const char *VS_SCENE = R"GLSL(
 layout(location=0) in vec3 aP; layout(location=1) in vec4 aN; layout(location=2) in vec2 aUV; layout(location=3) in vec4 aC; layout(location=4) in vec4 aM;
 layout(location=5) in vec4 aI0; layout(location=6) in vec4 aI1; layout(location=7) in vec4 aI2; layout(location=8) in vec4 aTint; layout(location=9) in float aDef;
+#if defined(COVER)||defined(SEEN)
+invariant gl_Position;
+#endif
 uniform mat4 uVP; uniform vec3 uFrom; uniform sampler2D uDef; uniform float uGust;   // uVP looks out from uFrom. Kilometres off the middle of the map a float knows millimetres at best, and a plate would sink into its bumper
 #ifdef MIRROR
 uniform float uPlane;
@@ -496,6 +499,15 @@ const bool hi=false;
 const bool hi=true;
 #endif
 #define ENV(d,r) envAt(d,r,vP.y)
+#ifdef SEEN
+#define GONE
+#else
+#define GONE discard
+#endif
+#ifdef COVER
+vec4 out_(vec3 c,float a){ int e=(vId>>27)&3; return vec4(0.,0.,0.,uEdgeK.x>0.&&e>0?a*(1.-gone(vP.xz,max(abs(dFdx(vE.xz)),abs(dFdy(vE.xz))))):a); }
+#define out_ out__
+#endif
 vec4 out_(vec3 c,float a){ c=c.r+c.g+c.b<1e20?min(c,vec3(48.)):vec3(0.); if(uEdgeK.x>0.){ int e=(vId>>27)&3; float g=e>0?gone(vP.xz,max(abs(dFdx(vE.xz)),abs(dFdy(vE.xz)))):0.; if(g>0.){ c=mix(c,wire(vP,vE,e,vUV),g); return vec4(mix(fogged(c,vP),c,g*uEdgeK.y*.8),a*(1.-g)); } } return vec4(fogged(c,vP),a); }      // what leaves the shader: neither a glint near infinity nor a sliver of a triangle with no direction may get into the smaller copies of the picture. The test comes first: min() turns no number into 48 on some drivers, and those pixels shone white
 float ns(vec2 p){return texture(uNoise,p).r;}
 
@@ -941,15 +953,15 @@ void main(){
 #endif
 
 #ifdef P_CUT
-  float edge=smoothstep(.10,.22,abs(dot(normalize(cross(dFdx(vE),dFdy(vE))),V)));      // before the first discard: a neighbour that is gone has no slope to give
+  float edge=smoothstep(.10,.22,abs(dot(normalize(cross(dFdx(vE),dFdy(vE))),V)));      // before the first GONE: a neighbour that is gone has no slope to give
   if(id==6&&rough<.02){                            // glass of a mirror: his own show what is behind him
     if(uRearOn>.5&&length(vP-uCam)<3.2){ vec2 x=dFdx(uv),y=dFdy(uv); alb=vec3(0.); rough=1.; spec=0.;
       emi=.23*(textureLod(uRear,uv+x*.12+y*.38,0.).rgb+textureLod(uRear,uv-x*.38+y*.12,0.).rgb+textureLod(uRear,uv-x*.12-y*.38,0.).rgb+textureLod(uRear,uv+x*.38-y*.12,0.).rgb); }
     else { alb=vec3(.02); emi=ENV(reflect(-V,N),.05)*.8; rough=.5; }
   } else if(id==6){                                // printed signage
-    vec4 t=texture(uAtlas,vec3(fract(uv.x),uv.y,floor(uv.x))); alpha=t.a; if(alpha<.35) discard; alb=desat(t.rgb,.90)*vC.rgb*.90; emi=alb*em; alb*=.80+.3*ns(vP.xz*.4+vP.y*.3); if(par>.5) alpha=1.; if(rough<.68&&dot(vN.xyz,V)<0.){ alb=vec3(.115,.118,.122)*(.7+.6*ns(vP.xz*.9+vP.y*1.7)); emi=vec3(0.); } rough=.55;      // from behind: plain sheet metal; cloth (rough) shows through
+    vec4 t=texture(uAtlas,vec3(fract(uv.x),uv.y,floor(uv.x))); alpha=t.a; if(alpha<.35) GONE; alb=desat(t.rgb,.90)*vC.rgb*.90; emi=alb*em; alb*=.80+.3*ns(vP.xz*.4+vP.y*.3); if(par>.5) alpha=1.; if(rough<.68&&dot(vN.xyz,V)<0.){ alb=vec3(.115,.118,.122)*(.7+.6*ns(vP.xz*.9+vP.y*1.7)); emi=vec3(0.); } rough=.55;      // from behind: plain sheet metal; cloth (rough) shows through
   } else if(id==12){                               // foliage: cards cut out by a picture of twigs, lit as one soft crown
-    vec2 dx=dFdx(uv),dy=dFdy(uv); float lay=leafLayer(par,length(dFdx(vP))/max(length(dx),1e-7),uSeas.w); bool leafy=par<.75&&alb.b<alb.g*.95; if(par>.15&&par<.4&&uSeas.y+uSeas.z+uSeas.w>.5) discard; vec4 t=textureGrad(uLeaf,vec3(leafUV(uv,par),lay),dx,dy); if(uSeas.z>.5&&leafy) t.a-=.10; alpha=clamp((t.a-.5)/max(fwidth(t.a),.02)+.5,0.,1.); if(lay==8.) alpha=mix(alpha,min(t.a*1.6,1.),smoothstep(.5,1.1,length(dx)*512.)); if(alpha<.02) discard;
+    vec2 dx=dFdx(uv),dy=dFdy(uv); float lay=leafLayer(par,length(dFdx(vP))/max(length(dx),1e-7),uSeas.w); bool leafy=par<.75&&alb.b<alb.g*.95; if(par>.15&&par<.4&&uSeas.y+uSeas.z+uSeas.w>.5) GONE; vec4 t=textureGrad(uLeaf,vec3(leafUV(uv,par),lay),dx,dy); if(uSeas.z>.5&&leafy) t.a-=.10; alpha=clamp((t.a-.5)/max(fwidth(t.a),.02)+.5,0.,1.); if(lay==8.) alpha=mix(alpha,min(t.a*1.6,1.),smoothstep(.5,1.1,length(dx)*512.)); if(alpha<.02) GONE;
     float sh=t.r*1.35+.10,hue=t.g-.5; float old_=clamp((alb.r/max(alb.g,1e-3)-.6)*.55,0.,1.);      // old_: how far it had turned, which tells one tree from the next
     if(leafy&&uSeas.y>.5) alb=mix(vec3(.050,.112,.022),vec3(.088,.145,.026),old_);
 #ifdef TOWN
@@ -969,11 +981,15 @@ void main(){
 #endif
     float back=max(dot(-N,uSun),0.)*.55+pow(max(dot(-V,uSun),0.),4.)*.8; if(uSunCol.g>.002) emi+=alb*vec3(1.05,1.,.55)*uSunCol*back*shadowAt(vP+uSun*.35,uSun)*THROUGH;      // the sun shining through
   } else {                                         // chain link
-    vec2 g=vec2(uv.x+uv.y,uv.x-uv.y)/.085; vec2 f=abs(fract(g)-.5); float d=.5-max(f.x,f.y); float k=fw/.085; alpha=mix(1.-smoothstep(.10,.10+k*1.4,d),.36,smoothstep(.5,1.4,k)); if(alpha<.06) discard; metal=.7; rough=.45;
+    vec2 g=vec2(uv.x+uv.y,uv.x-uv.y)/.085; vec2 f=abs(fract(g)-.5); float d=.5-max(f.x,f.y); float k=fw/.085; alpha=mix(1.-smoothstep(.10,.10+k*1.4,d),.36,smoothstep(.5,1.4,k)); if(alpha<.06) GONE; metal=.7; rough=.45;
   }
 #endif
 #ifdef P_CUT
-  if(id==12){ alb*=vC.a; emi*=vC.a; if(par>.6&&par<.96){ alpha*=edge; if(alpha<.02) discard; } }      // boughs of a tree: how deep inside they are; seen from the edge one would be a streak
+  if(id==12){ alb*=vC.a; emi*=vC.a; if(par>.6&&par<.96){ alpha*=edge; if(alpha<.02) GONE; } }      // boughs of a tree: how deep inside they are; seen from the edge one would be a streak
+#ifdef COVER
+#undef out_
+  oC=out_(vec3(0.),alpha); return;
+#endif
 #endif
 #ifdef P_PANE
   { vec3 R=reflect(-V,N); float F=.06+.94*pow(1.-clamp(dot(N,V),0.,1.),5.); vec3 c=mix(alb*.25*uPal[16].w,ENV(R,.05),F),dl=vec3(0.),sl=dl; lamps(vP,N,V,.15,0.,dl,sl); c+=uSunCol*pow(max(dot(R,uSun),0.),700.)*5.*shadowAt(vP,N)+sl*.6; oC=out_(c,clamp(F+.16+par,0.,1.)); return; }      // clear panes, blended
@@ -2171,7 +2187,7 @@ struct Renderer : Targets {
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
   bool pack = false;
   float hor[32] = {};  // how high the buildings stand round the camera, see World::horizon
-  Prog scene[FM_N], low[FM_N], depth, depthCut, sky, part, rainP, linz, joinP, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, ui;
+  Prog scene[FM_N], low[FM_N], cover, seen, depth, depthCut, sky, part, rainP, linz, joinP, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, ui;
   GpuMesh dyn;
   std::vector<const GpuMesh *> statics, glassy;
   struct Fade {
@@ -2308,6 +2324,7 @@ struct Renderer : Targets {
       std::string d = std::string("#define COLOUR\n#define ") + fam[f] + "\n" + (f == FM_CUT ? LEAF_GLSL : "");
       scene[f] = makeProg(fam[f], VS_SCENE, FS_SCENE, d);
       if (f != FM_PANE) low[f] = makeProg(fam[f], VS_SCENE, FS_SCENE, d + "#define LOW\n#define MIRROR\n");
+      if (f == FM_CUT) cover = makeProg("P_CUT, cover", VS_SCENE, FS_SCENE, d + "#define COVER\n"), seen = makeProg("P_CUT, seen", VS_SCENE, FS_SCENE, d + "#define SEEN\n");
       show(.1f + .05f * (f + 1));
     }
     depth = makeProg("depth", VS_SCENE, "void main(){}", "", false, false);
@@ -3540,24 +3557,32 @@ struct Renderer : Targets {
       m.m[12] = m.m[13] = m.m[15] = 0, m.m[14] = P.m[14];
       return m;
     };
+    bool covered = false;
+    const auto solid = [&](Prog &p, const mat4 &vp, vec3 cam, float w, float h) {
+      common(p, cam, w, h);
+      p.m("uVP", from(vp));
+      p.v3("uFrom", cam);
+      p.f("uPlane", plane);
+      p.f("uRearOn", 0);
+      p.f("uGust", gTime);
+    };
     auto opaque = [&](Prog *pr, const mat4 &vp, vec3 cam, float w, float h, const std::vector<Batch> &b) {
       for (int f : {(int)FM_BASE, (int)FM_BODY, (int)FM_WALL, (int)FM_RICH, (int)FM_GROUND, (int)FM_CUT}) {
         if (f == FM_CUT && Cost::without(Cost::LEAVES)) continue;
         if (f == FM_CUT) {
           glEnable(GL_BLEND);
           glBlendFuncSeparate(GL_ONE, GL_ZERO, GL_ZERO, GL_ZERO);
-          if (pr == scene) glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+          if (pr == scene && !covered) glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
         }
-        Prog &p = pr[f];
-        common(p, cam, w, h);
-        p.m("uVP", from(vp));
-        p.v3("uFrom", cam);
-        p.f("uPlane", plane);
+        const bool sure = f == FM_CUT && covered;
+        Prog &p = sure ? seen : pr[f];
+        solid(p, vp, cam, w, h);
         p.f("uRearOn", pr == scene && back && rear.seat);
-        p.f("uGust", gTime);
+        if (sure) glDepthFunc(GL_EQUAL), glDepthMask(GL_FALSE);
         solidSides(f, pr == low);
         play(f);
         play(b, f);
+        if (sure) glDepthFunc(GL_LEQUAL), glDepthMask(GL_TRUE), covered = false;
         static const char *N[FM_N] = {"main: base", "main: ground", "main: wall", "main: rich", "main: cut", "", "main: people"};
         if (pr == scene) stamp(N[f]);
         if (pr == scene && prof) {
@@ -3637,23 +3662,19 @@ struct Renderer : Targets {
       depth.v3("uFrom", v.eye);
       depth.f("uGust", gTime);
       for (int f : {(int)FM_WALL, (int)FM_GROUND, (int)FM_RICH, (int)FM_BASE, (int)FM_BODY}) solidSides(f, false), play(f);
-      if (gEnv.season != Env::WINTER && !Cost::without(Cost::LEAVES)) {  // a crown is several leaves deep, and only the first is seen
-        depthCut.use();
-        depthCut.m("uVP", from(VP));
-        depthCut.v3("uFrom", v.eye);
-        depthCut.f("uGust", gTime);
-        depthCut.f("uBare", 0);
-        depthCut.f("uFull", 1);
-        solidSides(FM_CUT, false);
-        auto &cut = runs[FM_CUT];
-        const size_t n = std::partition_point(cut.begin(), cut.end(), [](const Run &q) { return q.d < 30; }) - cut.begin();  // further off it costs more than it saves
-        const std::vector<Run> rest(cut.begin() + n, cut.end());
-        cut.resize(n);
-        play(FM_CUT);
-        cut.insert(cut.end(), rest.begin(), rest.end());
-        depthCut.f("uFull", 0);
-      }
       glDisable(GL_POLYGON_OFFSET_FILL);
+      // Leaves, fences and signs: first which points of which samples they cover, by the same reckoning as ever, then colour for exactly those, see opaque().
+      // A crown is many leaves deep, and every one of them used to be lit.
+      if (!Cost::without(Cost::LEAVES)) {
+        stamp("main: depth only");
+        glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+        solid(cover, VP, v.eye, fw, fh);
+        solidSides(FM_CUT, false);
+        play(FM_CUT), play(inMain, FM_CUT);
+        glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+        stamp("main: cover of cut-outs");
+        covered = true;
+      }
       glColorMask(1, 1, 1, 1);
       stamp("main: depth only");
     }
