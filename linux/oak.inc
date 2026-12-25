@@ -81,6 +81,7 @@
     }
     if (gDash.tipT > 0 && gDash.tip.compare(0, 8, "Beth is ") == 0) return;
     if (hero.veh >= 0 && q && (q->kind == tale::Step::TAKE || q->kind == tale::Step::GIVE)) return void(want[K_ENTER] = fmodf(gTime, 2) < .05f);
+    if (hero.veh >= 0 && tale::oak::now.dog == 5 && len(flat(tale::kerb(3130, 26).at() - hero.p)) < 13 && len(cars.v[hero.veh].v) < .8f) return void(want[K_ENTER] = fmodf(gTime, 2) < .05f);
     if (hero.veh >= 0) return;
     if (hero.mode != PM_FOOT) return;
     if (q && (q->kind == tale::Step::RIDE || q->kind == tale::Step::DRIVE) && q->slot >= 0)
