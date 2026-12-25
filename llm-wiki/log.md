@@ -2,6 +2,9 @@
 
 ## 2026-12-25
 
+- Gear with room for it, forty cards of London, trains to ride and the Western Fair in its days
+  of September: `src/gear.h`, `cards.h`, `rails.h`, `fair.h`, `things_page.h`, `kit_fair.inc`.
+  After a bake that moves houses or paths run `cards=-1` and look at every tin.
 - [Realism list](realism-list.md): thirty differences between game and photographs or
   published figures, ranked. No game code changed.
 - Old trees: kinds of 17 and 21 m, by the trunks in the City's list, for the next full bake.

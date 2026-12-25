@@ -34,6 +34,8 @@ struct SaveData {
   float armor = 0, karma = 0, hour = 17.1f, lap = 0, air = 0, top = 0, pin[2] = {};
   double secs = 0, way[4] = {};
   uint64_t owned = Gear::FIRST, worn = Gear::FIRST, with = Gear::OLD, cards = 0;  // see gear.h, cards.h
+  uint64_t armHome = 0;
+  int shotsHome[WP_N] = {};
   int sip = 0;  // see things_page.h
   bool food = false, gone = false, asked = false, pinned = false, edge = false;  // edge: has read how far the city goes; gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
   int day = 0;
@@ -75,6 +77,8 @@ struct SaveData {
     v.set("gear", owned, Gear::MOST);
     v.set("gear_worn", worn, Gear::MOST);
     v.set("gear_with", with, Gear::MOST);
+    v.set("arms_home", armHome, WP_N);
+    v.row("ammo_home", shotsHome, WP_N, 0, 999);
     v.set("cards", cards, Cards::N);
     v.num("thermos", sip, 0, 99999);
     v.num("gig_rating", gigStars, 1, 5);

@@ -20,7 +20,8 @@ struct ThingsPage {
   std::vector<Row> rows() const {
     std::vector<Row> o;
     for (int s = 0; s < 3; s++)
-      for (int k = 1; k < Gear::KNOWN; k++) {
+      for (int k = 1; k < Gear::ARM + Gear::ARMS; k++) {
+        if (k >= Gear::KNOWN && !Gear::arm(k)) continue;
         const bool body = Gear::wearable(k) && gear.on(k);
         if (gear.has(k) && s == (!gear.here(k) ? 2 : body ? 0 : 1)) o.push_back({k, s});
       }
@@ -28,9 +29,29 @@ struct ThingsPage {
   }
   static bool atHome() { return len(flat(SAFE.p - hero.p)) < 14; }  // his house, the flat he rents, or the one he began with
   int swap() const { return gear.spare && gTime < gear.spareTill && !gear.here(gear.spare) ? gear.spare : 0; }
+  // More with him than there is room for: a save of old, or what a job has handed him and is over now. What does not fit goes home, the big things first, the board last.
+  void tidy() {
+    if (missions.cur >= 0 || gear.load() <= gear.room()) return;
+    static const int order[] = {Gear::ARM + 3, Gear::ARM + 1, Gear::ARM + 2};
+    std::string gone;
+    const auto send = [&](int k) {
+      if (gear.load() <= gear.room() || !gear.here(k) || (Gear::wearable(k) && gear.on(k))) return;
+      gear.take(k, false), gone += (gone.empty() ? "" : ", ") + up(k);
+    };
+    for (int k : order)
+      if (hero.weapon != k - Gear::ARM) send(k);
+    for (int k : order) send(k);
+    for (int k = Gear::KNOWN - 1; k > 0; k--)
+      if (k != Gear::DECK) send(k);
+    send(Gear::DECK);
+    if (gone.empty()) return;
+    wears();
+    gDash.hint("More than you can carry. Gone home: " + gone + ". [I] shows it", 8);
+  }
   int sure = 0;  // asked once whether it may go home
   static std::string up(int k) { return Gear::kind(k).name; }
   void wears() {
+    if (!hero.has[hero.weapon]) hero.weapon = WP_FISTS;
     shopping.dress(shopping.outfit, shopping.hair);
     if (saves.on && saves.ours) saves.due = .5f;
   }
@@ -38,6 +59,8 @@ struct ThingsPage {
   void use(int k) {
     note.clear();
     if (!gear.here(k)) return move(k);
+    if (swap()) return move(k);
+    if (Gear::arm(k)) return hero.weapon = hero.weapon == k - Gear::ARM ? WP_FISTS : k - Gear::ARM, (void)(note = hero.weapon ? "In your hand." : "Put away.");
     if (k == Gear::FLASK) {
       if (sip == gEnv.day + 1) return void(note = "Empty until tomorrow.");
       sip = gEnv.day + 1, hero.hp = std::min(1.f, hero.hp + .35f), hero.stamina = 1;
@@ -66,14 +89,17 @@ struct ThingsPage {
     if (!gear.here(k)) {
       if (k == swap()) return void(note = "Choose what goes home for it.");
       if (!atHome()) return void(note = "That lies at home. Fetch it there.");
-      if (gear.load() >= gear.room()) return void(note = gear.on(Gear::PACK) ? "The backpack is full. Leave something here first." : "Your pockets are full. Leave something here first.");
+      if (!gear.fits(k)) return void(note = gear.on(Gear::PACK) ? "Not enough room in the backpack. Leave something here first." : "Not enough room in your pockets. Leave something here first.");
       return gear.take(k, true), gear.wear(k, k == Gear::PACK), wears();
     }
     if (k == Gear::PACK && gear.on(k) && gear.load() > Gear::POCKETS) return void(note = "There is too much in it. Four things fit in your pockets.");
     if (const int s = swap(); s && k != Gear::PACK) {
       const bool rosy = gear.on(k) && k == Gear::ROSE;
-      gear.take(k, false), gear.wear(k, false), gear.take(s, true), gear.spare = 0;
+      gear.take(k, false), gear.wear(k, false);
       if (rosy) weather.jump = true;
+      if (!gear.fits(s)) return note = "Gone home: " + up(k) + ". " + up(s) + " takes two places: choose one more.", wears();
+      gear.take(s, true), gear.spare = 0;
+      if (Gear::arm(s)) hero.weapon = s - Gear::ARM;
       note = "Gone home: " + up(k) + ". With you: " + up(s) + ".";
       return wears();
     }
@@ -85,7 +111,7 @@ struct ThingsPage {
     wears();
   }
   std::string state(int k) const {
-    return !gear.here(k) ? "" : k == Gear::FLASK ? sip == gEnv.day + 1 ? "EMPTY" : "DRINK" : k == Gear::KIT ? "USE" : Gear::wearable(k) ? gear.on(k) ? "TAKE OFF" : "PUT ON" : "";
+    return !gear.here(k) ? "" : Gear::arm(k) ? hero.weapon == k - Gear::ARM ? "PUT AWAY" : "TAKE IN HAND" : k == Gear::FLASK ? sip == gEnv.day + 1 ? "EMPTY" : "DRINK" : k == Gear::KIT ? "USE" : Gear::wearable(k) ? gear.on(k) ? "TAKE OFF" : "PUT ON" : "";
   }
   bool steer(int dx, int dy, bool flip, bool ok, bool esc, int hit, int over, float mx, float dt) {
     const auto click = [](float p) { snd.play(SX_CLICK, .3f, 0, p); };
@@ -162,7 +188,7 @@ struct ThingsPage {
       const bool on = (int)i == row, far_ = L[i].sec == 2 && !atHome() && k != swap();
       const vec4 fg = C(on ? Ink::NIGHT : Ink::PAPER, far_ && !on ? .5f : 1);
       ink.box(x + 18, q, w - 36, rh - 3, 7, C(on ? Ink::CAB : 0x24222a, far_ && !on ? .6f : 1));
-      ink.fit(FN_BODY, std::min(19.f, rh * .6f), x + 34, q + rh * .5f - 1.5f, fg, up(k) + (k == swap() ? "  (new, no room)" : ""), w - 300);
+      ink.fit(FN_BODY, std::min(19.f, rh * .6f), x + 34, q + rh * .5f - 1.5f, fg, up(k) + (Gear::size(k) > 1 ? "  (two places)" : "") + (k == swap() ? "  (new, no room)" : ""), w - 300);
       ink.text(FN_CAPS, 14, x + w - 150, q + rh * .5f - 1.5f, fg, state(k), 1);
       ink.text(FN_CAPS, 14, x + w - 34, q + rh * .5f - 1.5f, C(on ? Ink::NIGHT : Ink::PAPER, on ? 1 : .55f), L[i].sec == 2 ? far_ ? "" : "TAKE" : swap() ? "SWAP" : atHome() ? "LEAVE" : "SEND HOME", 1);
       spot(x + 18, q, w - 36, rh, (int)i);

@@ -302,6 +302,7 @@ struct Game {
     riding.step(DT);  // on a bus the keys are for that, unless the phone is out
     rails.step(DT);
     fair.step(DT);
+    if (fmodf(gTime, 1.f) < DT) thingsPage.tidy();
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
     work.step();        // in its ring E is for the shift, also with a shop door in reach
     shopping.step(DT);  // at the door of a shop E is for what it sells

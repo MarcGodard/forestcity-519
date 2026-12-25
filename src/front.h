@@ -1444,7 +1444,7 @@ std::array<long, 14> Saves::marks() const {
           gigs.rides + gigs.drops * 100000L,
           (estate.veil[0] << 20) + estate.moved * 2 + estate.asked,
           bank.has[0] ^ bank.has[1] << 5 ^ bank.days,
-          (long)(work.last & 0xffffff) ^ (long)(gear.owned * 3 + gear.worn + gear.with * 5 & 0xffffff) ^ (long)(cards.have * 0x9e3779b97f4a7c15ull >> 40)};
+          (long)(work.last & 0xffffff) ^ (long)(gear.owned * 3 + gear.worn + gear.with * 5 + gear.armHome[1] * 7 + gear.armHome[2] * 11 + gear.armHome[3] * 13 & 0xffffff) ^ (long)(cards.have * 0x9e3779b97f4a7c15ull >> 40)};
 }
 SaveData Saves::take() const {
   SaveData d;
@@ -1457,6 +1457,7 @@ SaveData Saves::take() const {
   d.weapon = hero.weapon;
   d.armor = hero.armor;
   d.guns = 0;
+  for (int i = 0; i < WP_N; i++) d.armHome |= (uint64_t)gear.armHome[i] << i, d.shotsHome[i] = gear.shotsHome[i];
   for (int i = 0; i < WP_N; i++) {
     d.guns |= (uint64_t)hero.has[i] << i;
     d.ammo[i] = hero.ammo[i];
@@ -1576,6 +1577,7 @@ void Saves::apply(const SaveData &d) {
   hero.armor = d.armor;
   hero.weapon = d.weapon;
   for (int i = 0; i < WP_N; i++) {
+    gear.armHome[i] = i && d.armHome >> i & 1 && !(d.guns >> i & 1), gear.shotsHome[i] = d.shotsHome[i];
     hero.has[i] = d.guns >> i & 1;
     hero.ammo[i] = d.ammo[i];
   }

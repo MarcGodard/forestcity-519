@@ -5529,6 +5529,7 @@ struct Hero {
   }
 };
 static Hero hero;
+static const bool gArmsKnown = (Gear::arms = hero.has, Gear::shots = hero.ammo, true);  // see gear.h
 // ---- particles, tyre marks and everything else that glows, smokes or splashes ----
 struct Particle {
   vec3 p, v;

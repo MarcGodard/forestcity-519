@@ -227,7 +227,7 @@ struct Shopping {
         } W[] = {{Gear::PACK, 60, "a backpack, room for ten things"}, {0, 35, "a baseball bat"}, {Gear::BOOTS, 90, "boots with teeth for the ice"}, {Gear::COAT, 140, "a warm winter coat"}, {Gear::LAMP, 30, "a headlamp"}, {Gear::LIGHTS, 25, "bicycle lights"}};
         const int n = (int)(sizeof W / sizeof *W);
         const bool keys = name.find("LOCK") != std::string::npos;  // a locksmith has no coats
-        const auto left = [&](int i) { return W[i].k ? !gear.has(W[i].k) && (!keys || W[i].k == Gear::LIGHTS || W[i].k == Gear::LAMP) : !hero.has[WP_BAT]; };
+        const auto left = [&](int i) { return W[i].k ? !gear.has(W[i].k) && (!keys || W[i].k == Gear::LIGHTS || W[i].k == Gear::LAMP) : !gear.has(Gear::ARM + WP_BAT); };
         int more = 0;
         for (int i = 0; i < n; i++) more += left(i);
         for (int i = 0; i < n && !left(shelf % n); i++) shelf++;
@@ -238,7 +238,7 @@ struct Shopping {
         }
         const auto &q = W[shelf % n];
         if (!offer(q.what, q.price, more > 0, "you have it all", more > 1 ? "   T: something else" : "")) break;
-        if (!q.k) places.take(PU_BAT), sold("BATTER UP", name);
+        if (!q.k) places.take(PU_BAT), sold("BATTER UP", hero.has[WP_BAT] ? name : "It waits at home");
         else handed(q.k);
         break;
       }

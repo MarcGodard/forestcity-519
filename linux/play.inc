@@ -128,6 +128,8 @@
 //   things=t,k  opens the page GEAR, t 0 things, 1 cards, at row or card k    gear=k,on  gives him thing k of gear.h, on or in the pocket; -1: at home
 //   beside=m,x,v  m metres to the right of the nearest car of a train, x along it, running at v m/s    rail=1  how he rides, twice a second (give a span)
 //   feel=1  speed, breath, health, ice, the nearest car and what else gear changes, twice a second (give a span)
+//   ace=1  plays the games of the fair well (give a span)
+//   arm=k  he finds a bat (3), pistol (4), submachine gun (5), see PickKind
 //   stall=k  before stall k of the fair (kit_fair.inc)
 //   hand=k  he gets it as from a shop or a tin, room or no room    bed  before the door he sleeps behind
 //   cards=k,m  he stands m before the tin of card k; cards=n  he has the first n; cards=-1  where every tin lies
@@ -971,6 +973,8 @@ struct Take {
         mcam.yaw = cam.yaw = hero.yaw;
         fprintf(stderr, "beside: car %d of train %d, %.1f m off before, train %.1f m/s, he %.1f %.1f %.1f\n", j, b->id, bd, b->v, hero.p.x, hero.p.y, hero.p.z);
       }
+    } else if (c.what == "arm") {
+      places.take((int)n[0]);
     } else if (c.what == "stall") {
       player.toFoot(Fair::stand((int)n[0], 2.2f), Kit::fairFace((int)n[0]) + PI), mcam.yaw = cam.yaw = hero.yaw;
     } else if (c.what == "hand") {
@@ -1963,6 +1967,19 @@ struct Take {
             for (auto &q : cars.v)
               if (q.on && q.driver > DR_PLAYER) near_ = std::min(near_, len(flat(q.p - hero.p)));
             fprintf(stderr, "feel %s t %.1f at %.2f %.2f v %.2f breath %.3f hp %.2f cash %ld ice %.2f temp %.1f radio %d on %d fov %.2f car %.1f load %d of %d says %s\n", name, t, hero.p.x, hero.p.z, len(flat(hero.v)), hero.stamina, hero.hp, (long)hero.cash, Snow::ice(hero.p.x, hero.p.z, hero.p.y), gEnv.temp, (int)snd.station, (int)snd.pocket, mcam.fov, near_, gear.load(), gear.room(), gDash.tip.c_str());
+            fprintf(stderr, "feel %s has %llx worn %llx with %llx cards %llx sip %d hand %d arms %d%d%d %d %d home %d%d%d %d %d\n", name, (unsigned long long)gear.owned, (unsigned long long)gear.worn, (unsigned long long)gear.with, (unsigned long long)cards.have, thingsPage.sip, hero.weapon, hero.has[1], hero.has[2], hero.has[3], hero.ammo[2], hero.ammo[3], gear.armHome[1], gear.armHome[2], gear.armHome[3], gear.shotsHome[2], gear.shotsHome[3]);
+          }
+        } else if (c.what == "ace") {  // a good hand at the stalls of the fair
+          if (fair.game >= 0 && fair.fly < 0 && fair.puck == 0 && fair.puckV == 0 && fair.shots > 0 && fair.over <= 0 && fair.gt > .5f) {
+            vec2 q{0, 0};
+            if (fair.game == Kit::FS_BOTTLES) q = Fair::bottle(!(fair.down & 2) ? 1 : !(fair.down & 1) ? 0 : 2);
+            if (fair.game == Kit::FS_DUCKS)
+              for (int k = 0; k < 12; k++)
+                if (const vec2 d = fair.duck(k); !(fair.down >> k & 1) && fabsf(d.x) < 1.2f) q = {d.x + (k & 1 ? -.1f : .07f), d.y + .09f};
+            if (fair.game != Kit::FS_STRIKER) fair.aimX = q.x, fair.aimY = q.y;
+            const vec2 h = fair.sway();
+            if (fair.game == Kit::FS_STRIKER ? fair.power() > .97f : q.y > 0 && fabsf(h.x - q.x) < .05f && fabsf(h.y - q.y) < .06f) fair.shoot();
+            if (fair.shots == 0) fprintf(stderr, "ace %s: game %d, cash %ld, hits %d bells %d\n", name, fair.game, (long)hero.cash, fair.hits, fair.best);
           }
         } else if (c.what == "rail") {
           static int k = 0;
