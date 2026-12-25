@@ -70,6 +70,7 @@ struct Net {
   bool back = false;                             // that world is the one he was in a moment ago
   bool thrown = false;                           // his account plays somewhere else now
   std::string town;                              // where that save is at home, when that is not here
+  std::string who;                               // a number of the account: its name may have letters this game cannot show
   std::string sid;                               // the id of that save, see mine()
   bool has = false, broken = false, bring = false;  // there is one; it cannot be read here; he brings the game he plays alone as his first one online
   std::deque<std::pair<std::string, std::string>> sent;  // saves on their way: id and text
@@ -365,35 +366,45 @@ struct Net {
   }
   // The copy on this computer, if it is of this account and nothing newer is on the server.
   bool mine(SaveData &d, Tag &t, std::string &text) const {
-    if (saves.read(Saves::online(me), text) != Saves::READ || !Saves::parse(text, d)) return false;
+    if (saves.read(Saves::online(who), text) != Saves::READ || !Saves::parse(text, d)) return false;
     Saves::lines(text, t);
     const auto q = std::find(t.ids.begin(), t.ids.end(), tagged(sid));
-    if (q == t.ids.end() || (!known(sid) && t.account != me)) return false;
+    if (q == t.ids.end() || (!known(sid) && (who.empty() || t.account != who))) return false;
     t.ids.erase(t.ids.begin(), q);
     return true;
   }
-  bool first() const {  // his account has no game online yet, and there is one here that could go along
-    SaveData d;
+  // The game on this computer that could go online. Version 0.1 had one game for both, and sent it only while he was in a world: then the furthest one here.
+  SaveData along(const SaveData &alone) const {
+    SaveData d = alone;
+    if (sid == "old")
+      for (int i = 0; i < Saves::PLACES; i++)
+        if (saves.place[i].has && !saves.runs(i) && saves.place[i].d.secs > d.secs) d = saves.place[i].d;
+    return d;
+  }
+  bool first() const {  // his account has no game online yet, or one of version 0.1 that is behind the one here: he says which it is to be
+    SaveData d, was;
     Tag t;
     std::string s;
-    return sid.empty() && save.empty() && saves.held.begun() && !mine(d, t, s);
+    const SaveData a = along(saves.held);
+    if (!a.begun() || mine(d, t, s)) return false;
+    return (sid.empty() && save.empty()) || (sid == "old" && Saves::parse(save, was) && a.secs > was.secs + 1);
   }
   // Which game he has here, before it is loaded. alone: the one he could bring along. anew: another one begins. False: what gives way could not be kept.
   bool choose(SaveData &d, const SaveData &alone, bool &anew) {
     anew = false;
     Tag t;
     std::string s;
-    if (mine(d, t, s)) return saves.tag = t, saves.tag.account = me, true;
+    if (mine(d, t, s)) return saves.tag = t, saves.tag.account = who, true;
     if (!s.empty() && !saves.keep(s, "online")) return false;
     t = Tag();
-    t.account = me, t.ids = {tagged(sid)};
+    t.account = who, t.ids = {tagged(sid)};
     saves.tag = t;
     d = SaveData();
+    if (bring && (sid.empty() || sid == "old")) return (save.empty() || saves.keep(save, "online")) && (d = along(alone), d.title.clear(), true);
     if (!save.empty() && Saves::parse(save, d)) {
       if (!d.person.made()) d.person = alone.person;  // uploaded by a game from before there were any
       return true;
     }
-    if (bring && sid.empty()) return d = alone, d.title.clear(), true;
     d = SaveData();
     d.born = (double)time(nullptr);
     return anew = true;
@@ -423,6 +434,7 @@ struct Net {
       remember();
     } else if (t == "welcome") {
       me = plain(m["name"].s, 40);
+      who = known(m["who"].s) ? m["who"].s : "";
       save = m["save"].s;
       sid = m["id"].s;
       if (sid != "old" && !known(sid)) sid.clear();
