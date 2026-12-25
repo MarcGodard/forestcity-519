@@ -1016,6 +1016,7 @@ struct World {
     LawSigns::paint();
     Kit::townSigns();
     Kit::paintPast();
+    Kit::paintFair();
     Kit::paintOval();
     ads.paint();
     if (gTown.on) Kit::paintSigns();
@@ -1190,11 +1191,26 @@ struct World {
   }
   // The rink melts in spring: its solids sink a kilometre, and come back with the winter.
   void ice(vec3 p) {
-    if (fabsf(p.x + 112) > 300 || fabsf(p.z - 148) > 300 || !Waters::here()) return;
+    if (!Waters::here()) return;
     const float to = gEnv.season == Env::WINTER ? 1024.f : -1024.f;
-    near(-112, 148, 20, [&](int i, const Solid &) {
+    const auto at = [&](float x, float z, float r) {
+      if (fabsf(p.x - x) > 300 || fabsf(p.z - z) > 300) return;
+      near(x, z, r, [&](int i, const Solid &) {
+        Solid &s = sol[i];
+        if (s.house == Waters::ICE && (s.yb > -500) != (to > 0)) s.y0 += to, s.ya += to, s.yb += to;
+        return false;
+      });
+    };
+    at(-112, 148, 20);
+    for (auto &r : Grounds::rinks()) at(r.x, r.z, r.hl + 3);
+  }
+  // The same with what stands at the fair in its days of September.
+  void fair(vec3 p) {
+    if (!Kit::fairTown() || fabsf(p.x - Kit::FAIR_X) > 300 || fabsf(p.z - Kit::FAIR_Z) > 300) return;
+    const float to = Kit::fairDay() ? 1024.f : -1024.f;
+    near(Kit::FAIR_X, Kit::FAIR_Z, 60, [&](int i, const Solid &) {
       Solid &s = sol[i];
-      if (s.house == Waters::ICE && (s.yb > -500) != (to > 0)) s.y0 += to, s.ya += to, s.yb += to;
+      if (s.house == Kit::FAIR && (s.yb > -500) != (to > 0)) s.y0 += to, s.ya += to, s.yb += to;
       return false;
     });
   }
@@ -1202,7 +1218,7 @@ struct World {
   void stream(vec3 p, vec3 v, bool block = false) {
     LAP("World::stream (lists)");
     if (block) ahead = {1e6f, 0, 1e6f};
-    if (gTown.on) farStream(p, block), mend(), ice(p), sendLamps();
+    if (gTown.on) farStream(p, block), mend(), ice(p), fair(p), sendLamps();
     for (;;) {
       std::vector<Tile *> want;
       int busy = 0;
@@ -1373,6 +1389,23 @@ struct World {
           if (!t->rink.vb) {
             Kit k;
             k.rinkMesh();
+            t->rink.commit(cook(k.mesh, 32));
+          }
+          if (t->rink.n && gTime - t->swap > SWAP) R.statics.push_back(&t->rink);
+        }
+        if (Grounds::ice() && gEnv.snow > .4f && t->kind == TK_TOWN && t->dist({Grounds::hill().x, 0, Grounds::hill().z}) <= 0) {
+          if (!t->rink.vb) {
+            Kit k;
+            k.hillMesh();
+            t->rink.commit(cook(k.mesh, 32));
+          }
+          if (t->rink.n && gTime - t->swap > SWAP) R.statics.push_back(&t->rink);
+        }
+        for (auto &r : Grounds::rinks()) {
+          if (!Grounds::ice() || t->kind != TK_TOWN || t->dist({r.x, 0, r.z}) > 0) continue;
+          if (!t->rink.vb) {
+            Kit k;
+            k.rinkMesh(r);
             t->rink.commit(cook(k.mesh, 32));
           }
           if (t->rink.n && gTime - t->swap > SWAP) R.statics.push_back(&t->rink);

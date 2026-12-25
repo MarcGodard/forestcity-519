@@ -612,6 +612,7 @@ struct Clips {
       if (cueT > 0 && cueA > 0) a = std::min(a, cueA);
       tape->grab(a, recd.count - 1, nullptr);
     }
+    if (sports.lastTick >= tape->start && sports.lastTick <= recd.count) return tell(SORRY, "A game of sports cannot be saved as a clip yet. [Z] shows it again.");
     if (tape->b - tape->start < 240) return tell(SORRY, "Nothing on tape yet. Play for a few seconds first.");
     char when[80];
     const time_t now = time(nullptr);

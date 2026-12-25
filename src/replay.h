@@ -1404,6 +1404,7 @@ static ChaseCam cam;
 // Everything hangs on a pivot near the body or the roof of the car. The mouse turns the camera around it; left alone, it swings in behind by itself.
 static float overSignals(vec3 eye);  // how high the camera has to be to look over a traffic light next to it, in traffic.h
 static bool rideView(View &v, float yaw, float pitch, int mode, const Snap &s);  // riding.h
+static bool sportView(View &v, float yaw, float pitch, int mode, const Snap &s);  // sports.h
 struct ModeCam {
   bool indoor = false;  // in a house: seen through his own eyes
   float lookT = 0;
@@ -1453,7 +1454,7 @@ struct ModeCam {
   View update(const Snap &s, float dt) {
     const VehS *vs = (s.mode == PM_CAR || s.mode == PM_BIKE) && s.veh >= 0 && s.veh_[s.veh].kind >= 0 ? &s.veh_[s.veh] : nullptr;
     const bool ended = hero.dead || hero.busted;
-    if (View r; s.mode == PM_RIDE && !ended && rideView(r, yaw, pitch, mode % 3, s)) {
+    if (View r; !ended && ((s.mode == PM_RIDE && rideView(r, yaw, pitch, mode % 3, s)) || (s.mode == PM_SPORT && hero.mode == PM_SPORT && sportView(r, yaw, pitch, mode % 3, s)))) {
       sim.seat = sim.glass = false;
       seen = gTime, piv = s.pos, init = true, blend = 1, was = -1;
       oldEye = r.eye, oldAt = r.at;
@@ -1573,7 +1574,10 @@ struct ModeCam {
       if (indoor && !aim && !ended && (s.mode == PM_FOOT || s.mode == PM_RAGDOLL)) {  // no room to stand behind him: through his own eyes
         D = 0, wantSide = 0, wantFov = 1.18f;
       }
-      if (aim) {
+      if (aim && player.peers()) {
+        D = 0, wantSide = 0, wantFov = .17f;
+        if (fov > .5f) fov = .45f;
+      } else if (aim) {
         D = player.gunOut() ? 1.9f : 2.9f;
         wantSide = .52f;
         wantFov = player.gunOut() ? .88f : 1.0f;

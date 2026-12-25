@@ -24,24 +24,26 @@ struct Speedway {
     uint32_t gen = 0;
     bool you = false, out = false, home = false, spun = false;
     float skill = .8f, s = 0, left = 0, lapT = 0, last = 0, best = 0, quali = 0, t = 0;  // t: when he finished
-    float lane = 0, want = 0, think = 0, nerve = 1, push = 0, snap = 0, stopT = 0, wrong = 0, mu = HOT, thr = 0, wave = 0, slow = 0;
+    float lane = 0, want = 0, think = 0, nerve = 1, push = 0, snap = 0, stopT = 0, wrong = 0, mu = HOT, thr = 0, wave = 0, slow = 0, cap = 0;  // cap: never faster than this, 0: as fast as he can
     float prog() const { return laps + s / gTown.oval.round; }
   };
   Stage stage = IDLE;
   Flag flag = F_NONE;
   std::vector<Entry> e;
   std::vector<int> order;  // as they run
-  int laps = 0, head = 0, session = 0, showDay = -1;  // session: 1 heat, 2 feature
+  int laps = 0, session = 0, showDay = -1;  // session: 1 heat, 2 feature
   float t = 0, flagT = 0, clean = 0, cheerT = 0, stuck = 0, outT = 0, paceLeft = 0, pitT = 0, light = 0, told = 0;
-  int pace = -1, waved = 0;
+  int pace = -1;
+  float led = 0, inT = 0;  // metres behind the pace car since it came out; seconds since it went in
+  std::vector<uint32_t> ours;  // cars that were put here: none of them is his own, wherever he takes it
   uint32_t paceGen = 0;
   float paceS = 0, paceV = 0, paceLane = 0;
-  bool lost = false, closed = false, paceIn = false, renting = false, signedIn = false, last_ = false;
+  bool lost = false, paceIn = false, renting = false, signedIn = false, last_ = false;
   long won = 0, paid = 0;  // paid: fee and rent, his again until there is a result for them
   int sector = -1;
   // his own, in the save
   float best = 0;             // seconds for a lap, in a late model
-  int starts = 0, wins = 0, top = 0, day = 0;  // day: the last race night he took part in
+  int starts = 0, wins = 0, top = 0, day = 0, ahead8 = 0;  // day: the last race night he took part in; ahead8: in its feature 1 before number 8, 2 behind her, 0 no telling
   // his clock on open days
   float lapT = 0, lap = 0, lapBest = 0, prevS = 0, off = 0;
   int hint = -1;
@@ -151,6 +153,7 @@ struct Speedway {
     if (i < 0) return -1;
     Vehicle &c = cars.v[i];
     c.p.y = gTown.lift(q.x, q.y) + .03f;
+    if (kind == VK_STOCK) ours.push_back(c.gen);
     c.mission = true, c.engine = true, c.driver = DR_RACER, c.fuel = 1;
     c.v = c.fwd() * v;
     c.gear = v > 20 ? 3 : 1;
@@ -198,6 +201,7 @@ struct Speedway {
     std::vector<int> who;
     for (int i = 0; i < STOCK_RENT; i++) who.push_back(i);
     for (int i = (int)who.size() - 1; i > 0; i--) std::swap(who[i], who[q.i(i + 1)]);
+    if (const auto k = std::find(who.begin(), who.end(), 1); withHim && k - who.begin() >= FIELD - 1) std::swap(*k, who[FIELD - 2]);  // number 8 is there whenever he is
     for (int i = 0; i < FIELD - withHim; i++) {
       Entry a;
       a.paint = who[i], a.skill = RACER[who[i]].skill;
@@ -253,7 +257,7 @@ struct Speedway {
     }
     for (int i = 0; i < (int)e.size(); i++)
       if (std::find(by.begin(), by.end(), i) == by.end()) e[i].out = true;
-    stage = PACE, flag = F_YELLOW, t = 0, flagT = 0, waved = 0, last_ = false, clean = 0;
+    stage = PACE, flag = F_YELLOW, t = 0, flagT = 0, led = inT = 0, last_ = false, clean = 0;
   }
 
   // ---- at the wheel ----
@@ -289,6 +293,7 @@ struct Speedway {
     if (!c) return;
     const Oval &O = gTown.oval;
     const float v = std::max(0.f, dot(c->v, c->fwd())), R = O.round;
+    if (!q.you && hero.veh == c->id) return;  // he has taken it, see track()
     if (!q.you) c->driver = DR_RACER;
     c->engine = true, c->in = VehCtl();
     if (q.out) {
@@ -311,6 +316,8 @@ struct Speedway {
       if (&o != &q && o.left < GONE)
         if (Vehicle *k = car(o))
           if (const float d = gapTo(q, o.s); d > -14 && d < 60) near.push_back({d, o.left - q.left, dot(k->v, vec3{way.x, 0, way.y}), k->in.brk > .1f ? 1.2f : 0, o.out || o.spun || (o.you && lost)});
+    if (guest)
+      if (const float d = gapTo(q, guestS); d > -14 && d < 60) near.push_back({d, guestLeft - q.left, guestV, 0, guestV < 12});
     if (pace >= 0 && paceLeft < 6 && cars.v[pace].on)
       if (const float d = gapTo(q, paceS); d > -14 && d < 60) near.push_back({d, paceLeft - q.left, paceV, 0, paceV < 5});
     const Profile &p = profile(clampf(q.mu * q.nerve, .9f, 1.6f));
@@ -406,7 +413,8 @@ struct Speedway {
     const float wb = sp.axF - sp.axR, lock = std::min(sp.steer, atanf(wb * 9.81f * sp.grip * sp.hold * c->slick * 1.12f / std::max(v * v, 1.f)) + .055f);
     const float slip = V2(*c) > 6 ? atan2f(dot(c->v, c->right()), std::max(3.f, v)) : 0;
     c->in.steer = clampf((atanf(wb * k) + .0006f * v * v * k * wb + slip * .25f) / lock, -1, 1);
-    const float vt = std::min(vmax, (stage == GREEN || stage == QUALI) && !q.home ? limit(p, q.s + v * .10f, q.lane) * (fabsf(q.left - q.lane) > 1.2f ? .95f : 1) * (close_ ? .98f : 1) * (t < 9 ? .97f : 1) : 99);
+    if (q.cap > 0) vmax = std::min(vmax, q.cap);
+    const float vt = std::min(vmax, (stage == GREEN || stage == QUALI || q.cap > 0) && !q.home ? limit(p, q.s + v * .10f, q.lane) * (fabsf(q.left - q.lane) > 1.2f ? .95f : 1) * (close_ ? .98f : 1) * (t < 9 ? .97f : 1) : 99);
     const float dv = vt - v;
     q.thr = damp(q.thr, dv > 0 ? sat(.18f + dv * .55f) : 0, dv > 0 ? 7 : 14, dt);
     c->in.thr = q.thr;
@@ -414,10 +422,18 @@ struct Speedway {
     if (fabsf(slip) > .22f) c->in.thr *= .35f;
     if ((q.snap -= dt) > 0 && bend > .012f) c->in.hand = true, c->in.thr = 1;
   }
+  // Somebody who laps alone, not in e: his Entry needs car, gen, mu, skill and cap. Every tick before the cars move, while nobody races.
+  void solo(Entry &q, float dt) {
+    const Vehicle *c = car(q);
+    if (!c || racing()) return;
+    q.s = gTown.oval.along({c->p.x, c->p.z}, &q.left, &q.hint);
+    drive(q, dt);
+  }
   static float V2(const Vehicle &c) { return len(flat(c.v)); }
   void drivePace(float dt) {
     if (pace < 0 || !cars.v[pace].on || cars.v[pace].gen != paceGen) return void(pace = -1);
     Vehicle &c = cars.v[pace];
+    if (hero.veh == pace) return void((c.mission = false, c.driver = DR_PLAYER, c.in = VehCtl(), pace = -1));  // he has taken it
     const Oval &O = gTown.oval;
     const float v = std::max(0.f, dot(c.v, c.fwd())), R = O.round;
     float left;
@@ -427,7 +443,7 @@ struct Speedway {
     c.lights |= VL_HEAD;
     const bool lit = stage == CAUTION || stage == PACE;
     if (lit && !paceIn && fmodf(gTime * 2.2f, 1.f) < .5f) c.lights |= VL_LEFT | VL_RIGHT;
-    float want = 0, vt = stage == CAUTION && !closed ? 16 : PACE_V;  // slow until all have caught up
+    float want = 0, vt = stage == CAUTION && t < 25 ? 16 : PACE_V;  // slow at first: they catch up
     if (paceIn) {  // low out of turn four, behind the pit wall, and there it stays
       static const float at[][2] = {{0, 19}, {40, 19}, {R * .69f, 0}, {R * .74f, 5.4f}, {R * .79f, 7.5f}, {R * .85f, 10.5f}, {R * .89f, 14}, {R * .94f, 18}, {R, 19}};
       const float q = paceS < R * .3f ? std::min(paceS, 40.f) : paceS;
@@ -472,7 +488,7 @@ struct Speedway {
     const Oval &O = gTown.oval;
     for (auto &q : e) {
       Vehicle *c = car(q);
-      if (c && !q.you && hero.veh == c->id) c->mission = false, q.car = -1, c = nullptr;  // he has taken it
+      if (c && !q.you && hero.veh == c->id) c->mission = false, c->driver = DR_PLAYER, c->in = VehCtl(), q.car = -1, c = nullptr;  // he has taken it
       if (!c && !q.you) q.out = stage != WAIT && stage != QUALI;
       if (!c) continue;
       if (q.out && !q.you) {
@@ -537,7 +553,7 @@ struct Speedway {
   }
   void caution() {
     if (stage != GREEN) return;
-    stage = CAUTION, clean = t = 0, closed = false, paceIn = false, waved = 0;
+    stage = CAUTION, clean = t = led = inT = 0, paceIn = false;
     wave(F_YELLOW, "YELLOW FLAG", 0xffd23a);
     if (Entry *q = me(); q && !q->out) gDash.hint("Yellow: slow down, single file, no passing", 5);
     lead();
@@ -567,6 +583,10 @@ struct Speedway {
     for (size_t i = 0; i < order.size(); i++) e[order[i]].place = (int)i + 1;
     Entry *q = me();
     if (!q) return;
+    day = gEnv.day, ahead8 = 0;  // one evening a night, heat or not
+    if (session == 2 && !q->out)
+      for (auto &a : e)
+        if (!a.you && a.paint == 1 && !a.out) ahead8 = q->place < a.place ? 1 : 2;
     static const long purse[] = {1500, 900, 700, 550, 450, 400, 350, 300, 260, 230, 200, 180, 160, 150, 150, 150}, heat[] = {200, 120, 80, 50, 0, 0, 0, 0};
     const long p = session == 2 ? purse[std::min(15, q->place - 1)] : heat[std::min(7, q->place - 1)];
     won += p, paid = 0;
@@ -577,7 +597,6 @@ struct Speedway {
       starts++;
       if (q->place == 1) wins++;
       if (!top || q->place < top) top = q->place;
-      day = gEnv.day;
     }
     if (q->place <= 3) karma.add(1, "On the podium");
   }
@@ -625,10 +644,10 @@ struct Speedway {
     if (missions.cur >= 0 || hero.dead || hero.busted || places.dipT >= 0 || signedIn || !near2(p, hero.p, hero.veh >= 0 ? 9 : 5, 3)) return;
     if (hero.veh >= 0 && V2(cars.v[hero.veh]) > 2) return;
     const Vehicle *his = hero.veh >= 0 ? &cars.v[hero.veh] : nullptr;
-    const bool own = his && his->kind == VK_STOCK;
+    const bool own = his && his->kind == VK_STOCK && std::find(ours.begin(), ours.end(), his->gen) == ours.end();
     if (gEnv.live && night()) return gDash.hint("Racing among others is not open yet. Come on another day for open laps.", .2f);
     if (night() && gEnv.hour < TILL) {
-      if (day == gEnv.day) return gDash.hint("One feature a night. Come back next Friday.", .2f);
+      if (day == gEnv.day) return gDash.hint("You have raced tonight. Come back next Friday.", .2f);
       if (hero.heat > 0) return gDash.hint("Lose the police first. They do not race here.", .2f);
       const long price = FEE + (own ? 0 : RENT);
       gDash.hint(own ? fmt("E: sign in for tonight, $%ld. Two laps for time, a heat and the feature", FEE) : fmt("E: sign in, $%ld, and $%ld for the house car. What you bend is yours to pay, up to $%ld", FEE, RENT, BEND), .2f);
@@ -643,7 +662,7 @@ struct Speedway {
     }
     if (openHours()) {
       if (own) return;
-      gDash.hint(fmt("E: open laps in the house car, $%ld. Your own car goes for free", PRACTICE), .2f);
+      gDash.hint(fmt("E: open laps in the house car, $%ld. What you bend is yours to pay, up to $%ld. Your own car goes for free", PRACTICE, BEND), .2f);
       if (!gKeys.act) return;
       gKeys.act = false;
       if (!places.spend(PRACTICE)) return;
@@ -692,8 +711,21 @@ struct Speedway {
 
   // ---- every tick ----
   bool robot = false;  // a test drives his car as well
+  bool guest = false;
+  float guestS = 0, guestLeft = 0, guestV = 0;
   void steer(float dt) {  // before the cars move
     if (e.empty() && pace < 0) return;
+    guest = false;  // he drives about among them without having signed in: the gate is open during the show
+    if (hero.veh >= 0 && hero.veh != pace && std::none_of(e.begin(), e.end(), [](const Entry &a) { return a.car == hero.veh; })) {
+      const Vehicle &c = cars.v[hero.veh];
+      const Oval &O = gTown.oval;
+      if (O.in(c.p.x, c.p.z) && Oval::inside(O.wall, c.p.x, c.p.z)) {
+        static int hint_ = -1;
+        vec2 way;
+        guest = true, guestS = O.along({c.p.x, c.p.z}, &guestLeft, &hint_);
+        O.place(guestS, 0, &way), guestV = dot(c.v, vec3{way.x, 0, way.y});
+      }
+    }
     drivePace(dt);
     for (auto &a : e)
       if (!a.you || robot) drive(a, dt);
@@ -768,43 +800,26 @@ struct Speedway {
           finish();
           break;
         }
-        bool clear = true, close_ = true;
-        float gap = 0;
-        for (auto &a : e) {
-          if (a.spun || (a.out && car(a) && onTrack(a))) clear = false;
-          if (a.out || a.you) continue;  // nobody waits for him to catch up
-          float room_;
-          const float d = fmodf(nextTo(a, room_) - a.s + 2 * R, R);  // the first behind the pace car may have half a lap to the last
-          if (d < R * .44f) gap = std::max(gap, d);
-        }
-        close_ = closed = gap < 26;
         lost = false;  // he trails so far that the line goes by him
         if (q && !q->out) {
           float room_;
           lost = fmodf(nextTo(*q, room_) - q->s + 2 * R, R) > 45;
+          if (lost && told <= 0) told = 15, gDash.hint(fmt("Back in line, number %d. They will not wait", RACER[q->paint].no), 4);
         }
+        // The pace car comes in after a set way and the green after a set time at the most, whatever anybody does.
+        if (!paceIn && (pace < 0 || (paceV < 3 && t > 3 && (stuck += dt) > 4))) stuck = 0, this->lead();  // somebody ran into it
+        led += paceV * dt;
+        const float at_ = paceS / R;
+        if (!paceIn && ((led > (stage == PACE ? 40 : R) && at_ > .55f && at_ < .70f) || t > (stage == PACE ? 45 : 100))) paceIn = true;
         for (auto &a : e) {
           if (!a.you && a.stopT > 6) a.wrong += dt;
-          if (((a.out && onTrack(a)) || (a.wrong > 5 && !a.out)) && !a.you && car(a) && (t > 4 || stage == CAUTION) && (len(car(a)->p - hero.p) > 70 || (clean += dt) > 5)) tow(a);
+          if (((a.out && onTrack(a)) || (a.wrong > 5 && !a.out)) && !a.you && car(a) && t > 4 && (paceIn || t > 12 || len(car(a)->p - hero.p) > 70)) tow(a);
         }
-        if (!paceIn && (pace < 0 || (paceV < 3 && t > 3 && (stuck += dt) > 4))) stuck = 0, this->lead();  // somebody ran into it
-        if (stage == CAUTION && clear) clean += dt;
-        if (stage == CAUTION && clean < 7) clear = false;
-        if (!paceIn) {  // whoever runs first behind the pace car brings the field to the line, be he the leader or a lap down
-          float near_ = 1e9f;
-          for (int i : order)
-            if (const float d = fmodf(paceS - e[i].s + 2 * R, R); !e[i].out && !(e[i].you && lost) && d < near_) near_ = d, head = i;
-        }
-        const float left = R - e[head].s;
-        if (!paceIn && clear && close_ && (stage == PACE ? t > 2 : true) && left < R * .45f && left > R * .28f) {
-          bool him = true;  // is he where he belongs?
-          if (q && !q->out && waved < 2) {
-            him = !lost;
-          }
-          if (him) paceIn = true;
-          else if (told <= 0) waved++, told = 6, gDash.say("NO START", q ? fmt("Back in line, number %d", RACER[q->paint].no) : "", 0xffd23a, 2.5f);
-        }
-        if (paceIn && left < 28) {
+        bool line_ = false, others = false;
+        for (auto &a : e) others |= !a.out && !a.you;
+        for (auto &a : e) line_ |= !a.out && !(a.you && others) && R - a.s < 28;
+        inT = paceIn ? inT + dt : 0;
+        if (paceIn && (line_ || inT > 20)) {
           const bool first = stage == PACE;
           stage = GREEN, t = 0, lost = false;
           if (first)
@@ -905,7 +920,7 @@ struct Speedway {
   // One line in the evening of a race, wherever he is: the radio of a car, or the phone.
   int saidDay = -1;
   void tell() {
-    if (gEnv.live || !raceDay(gEnv.day) || saidDay == gEnv.day || gEnv.hour < 15.5f || gEnv.hour > 20.5f || gEnv.rain > .1f || missions.talking() || !gDash.line.empty() || !gDash.big.empty()) return;
+    if (gEnv.live || !raceDay(gEnv.day) || saidDay == gEnv.day || gEnv.hour < 15.5f || gEnv.hour > 20.5f || !dry() || missions.talking() || !gDash.line.empty() || !gDash.big.empty()) return;
     const bool drives = hero.veh >= 0 && hero.mode == PM_CAR;
     if (!drives && gEnv.hour < 16.5f) return;
     saidDay = gEnv.day;
