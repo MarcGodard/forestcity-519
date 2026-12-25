@@ -96,6 +96,7 @@ struct Game {
   int variant = 0;
   Moment clip;
   float hour0 = 0, rain0 = 0, wet0 = 0, fog0 = 0;
+  double signals0 = 0;
   bool again = false;  // the weather to come back to; again: the same moment is shown once more
   const vec3 *begin = nullptr;  // for a film: the streets to load first. Not gTown.spawn, the spray shops and ramps stand around that
   // show is called between the stages with the share of the work that is done, so that the window can say something meanwhile.
@@ -399,6 +400,7 @@ struct Game {
       rain0 = gEnv.rain;
       wet0 = gEnv.wet;
       fog0 = gEnv.fog;
+      signals0 = gSignals;
     }
     mode = REPLAY;
     snd.play(SX_TAPE, .8f);
@@ -412,6 +414,7 @@ struct Game {
     gEnv.rain = rain0;
     gEnv.wet = wet0;
     gEnv.fog = fog0;
+    gSignals = signals0;
     for (auto &q : R.rip) q.w = 0;
     fx.step(cur, 1e-4f);
     snd.play(SX_TAPE, .5f, 0, 1.2f);
@@ -840,6 +843,7 @@ struct Game {
         gEnv.rain = x.rain;
         gEnv.wet = x.wet;
         gEnv.fog = x.fog;
+        gSignals = x.signals;
         W.stream(shown.pos, {0, 0, 0});
         fx.step(shown, sdt);
         v = replay.view();
