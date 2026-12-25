@@ -1,14 +1,15 @@
-## New in 0.2
+## New in 0.3
 
-- **Real London time and weather online.** If it rains on Richmond Street, it rains in the game. Alone, days, seasons and weather pass by themselves.
-- **Rose-coloured glasses** for whoever does a good deed: always summer, only for you.
-- **Drivers like in London:** fast ones, slow ones, buses in a hurry and now and then a student driver. Garbage day, too.
-- **Jobs:** ride share and deliveries on your phone with directions, a taxi meter, and work pays better.
-- **A bank** with savings and an investment that moves up and down.
-- **Shops keep their hours** where we know them.
-- **Five saved games** alone, and one character online that can start over.
-- **New instruments:** a dial for each kind of vehicle, a small computer on the bicycle, a thermometer with an ice warning.
-- **A real installer** for Windows and a disk image for the Mac.
+- **Friends:** trade numbers in the game, text each other and find each other on the map. You can hide on the map with one switch. The numbers are game numbers, not real ones.
+- **Delaware Speedway:** the map now reaches west past Komoka, with stock cars on Friday nights, time trials and races of your own.
+- **The London bus:** the real routes, stops and times. Wait at a stop, pay, sit down, ring the bell. Your phone finds the way with changes.
+- **Winter outside:** skate in Victoria Park, play shinny, take a toboggan down the hill. In other seasons there are basketball, tennis, disc golf and fishing.
+- **The real sky over London:** 8,400 stars, the planets and the moon where they really are, seen best away from the city lights.
+- **People** who look at you, talk, sit, wear winter coats and hold on in the bus, and stay down when they are hurt.
+- **Downtown** with old brick, painted walls, lived-in shop windows and goods behind the glass.
+- **Traffic** with fewer jams, trucks with long trailers on the 401, and drivers who know how to turn left.
+- **Smoother:** the slowest places, above all a low sun behind trees, run much faster.
+- **Fixed:** the game could crash when a sign was knocked down.
 
 Test version. The game is not signed yet, so Windows and Mac ask once before they start it.
 
