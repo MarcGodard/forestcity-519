@@ -32,6 +32,7 @@ struct SaveData {
   int kinds = VK_N;  // how many there were when it was written
   Person person;
   std::vector<std::pair<int, unsigned>> rides;
+  std::vector<Custom> dress;  // of each ride, see custom.h
   std::vector<std::string>
       skated, homes;  // homes: front doors of what he owns or rents, where he lives last, see homes.h. rides: kind and colour of what is his; skated: rails and ledges that have counted as new; coach: how far the first steps on the board are
   float armor = 0, karma = 0, hour = 17.1f, lap = 0, air = 0, top = 0, pin[2] = {};
@@ -66,6 +67,7 @@ struct SaveData {
     v.num("kinds", kinds, 0, 99);
     v.cars("rides", rides);      // the new kinds as their elders, so that an older game keeps the car
     v.shapes("shapes", rides);  // and what they really are
+    v.kits("custom", dress);
     v.num("ride", pick, 0, 31);
     v.num("murray", bought, 0, STOCK_N);
     v.num("outfit", outfit, 0, 9999);
@@ -139,6 +141,7 @@ struct SaveData {
   // What fits by itself but not together.
   void mend() {
     person.mend();
+    dress.resize(rides.size());
     guns |= 1;
     for (int i = 0; i < WP_N; i++)
       if (!(guns >> i & 1)) ammo[i] = 0;
@@ -227,6 +230,10 @@ struct SaveOut {
     for (auto &q : v) o += fmt(" %u", youthOf(q.first)), any |= newer(q.first);
     if (any) put(k, o);
   }
+  void kits(const char *k, std::vector<Custom> &v) {  // a line for each: its place among the rides, then the numbers
+    for (size_t i = 0; i < v.size(); i++)
+      if (v[i].any()) put(k, fmt(" %d ", (int)i) + v[i].hex());
+  }
   void names(const char *k, std::vector<std::string> &v) {
     for (auto &q : v) put(k, " " + q);
   }
@@ -275,6 +282,13 @@ struct SaveIn {
     double a;
     for (auto &q : v)
       if (next(a)) q.first = younger(q.first, a > 0 && a < 99 ? (uint32_t)a : 0);
+  }
+  void kits(const char *k, std::vector<Custom> &v) {
+    if (!mine(k)) return;
+    int i = -1, n = 0;
+    if (sscanf(p, " %d %n", &i, &n) != 1 || i < 0 || i >= 32) return;
+    if (v.size() <= (size_t)i) v.resize((size_t)i + 1);
+    v[(size_t)i] = Custom::unhex(p + n);
   }
   void names(const char *k, std::vector<std::string> &v) {
     if (!mine(k)) return;

@@ -1646,6 +1646,23 @@ struct Take {
       const int was = hero.weapon;
       game.in.wheel = n[0], player.turnedT = 0, player.arms(game.in, 0), game.in.wheel = 0;
       fprintf(stderr, "notch: weapon %d to %d\n", was, hero.weapon);
+    } else if (c.what == "customshop") {
+      const vec3 f = yawDir(CustomShop::at.yaw), q = CustomShop::at.p + f * n[0];
+      player.toFoot(q + vec3{0, .2f, 0}, CustomShop::at.yaw + (n[1] > 0 ? 0 : PI)), mcam.yaw = CustomShop::at.yaw + PI;
+      fprintf(stderr, "customshop at %.1f %.1f yaw %.2f\n", CustomShop::at.p.x, CustomShop::at.p.z, CustomShop::at.yaw);
+    } else if (c.what == "wears" && hero.veh >= 0) {  // n[0]: one of the looks below; n[1]: its paint
+      static const uint8_t w[][Custom::N] = {{0}, {1, 0, 0, 0, 1, 1}, {0, 7, 0, 0, 0, 0, 0, 1, 44, 12, 0, 0, 5, 1, 0, 11, 1}, {2, 0, 4, 1, 0, 0, 0, 5, 50, 20, 2, 0, 1, 2, 5}, {3, 12, 0, 0, 2, 249, 0, 0, 0, 0, 0, 0, 7, 2, 0, 0, 1}, {0, 7, 0, 0, 0, 0, 0, 7, 44, 12, 0, 0, 9, 1, 6}, {5, 6, 1, 7, 3, 12, 2, 0, 0, 0, 0, 0, 3, 3, 6, 12}, {1, 148, 0, 0, 0, 0, 0, 4, 2, 5, 2, 0, 10, 2, 0, 12}, {0, 1, 2, 148, 0, 0, 0, 2, 44, 12, 1, 1, 6, 0, 1, 0, 1}, {1, 180, 0, 0, 4, 1, 0, 3, 3, 1, 0, 2, 2, 2, 249, 0, 0}, {4, 5, 0, 0, 5, 250, 1, 6, 12, 7, 0, 1, 8, 1, 0, 12, 2}, {2, 84, 3, 7, 0, 0, 0, 0, 0, 0, 0, 0, 4, 1, 251}};
+      Custom k;
+      memcpy(k.v, w[(int)n[0] % (int)(sizeof w / sizeof *w)], Custom::N);
+      if (n[1] > 0) k.v[Custom::PAINT] = (uint8_t)n[1];
+      k.mend();
+      Vehicle &v = cars.v[hero.veh];
+      v.kit = (int16_t)gKits.of(k);
+      if (k.v[Custom::PAINT]) v.col = Custom::colour(k.v[Custom::PAINT]);
+      missions.wear(v.own, k, v.col);
+    } else if (c.what == "worn") {
+      for (size_t i = 0; i < missions.owns.size(); i++) fprintf(stderr, "worn %zu: kind %d %06x %s\n", i, missions.owns[i].first, missions.owns[i].second, i < missions.dress.size() ? missions.dress[i].hex().c_str() : "");
+      if (hero.veh >= 0) fprintf(stderr, "worn: sits in kind %d own %d kit %d %s, $%ld, page %d\n", cars.v[hero.veh].kind, cars.v[hero.veh].own, cars.v[hero.veh].kit, gKits.at(cars.v[hero.veh].kit).hex().c_str(), hero.cash, (int)front.page);
     } else if (c.what == "honest") {  // what is shady, and how near it comes to a real garage
       float best = 1e9f;
       std::string who;
@@ -1673,6 +1690,7 @@ struct Take {
       if (hero.veh >= 0) fprintf(stderr, "honest: the car he sits in is %s\n", missions.his(cars.v[hero.veh]) ? "his" : "somebody's");
     } else if (c.what == "own" && hero.veh >= 0) {
       Vehicle &v = cars.v[hero.veh];
+      missions.owns.push_back({v.kind, 0x8a1c1c}), missions.dress.resize(missions.owns.size()), v.own = (int16_t)(missions.owns.size() - 1);
       missions.bought_.push_back(v.gen), v.health = n[0] > 0 ? n[0] : v.health, v.fireT = n[1];
     } else if (c.what == "cash") {
       hero.cash = (long)n[0];
