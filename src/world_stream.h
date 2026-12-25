@@ -914,7 +914,7 @@ struct World {
     for (;;) {
       std::vector<Tile *> want;
       int busy = 0, done = 0;
-      size_t room = 1 << 20;
+      size_t room = 3 << 20;  // in flight 1 would do, but after a jump 200 MB wait
       for (auto &t : tile) {
         if (t->kind != TK_TOWN) continue;
         const float d = std::min(t->dist(p), std::max(0.f, t->dist(ahead) + (FAR_R - 700)));  // there as far as a jump would wait for
