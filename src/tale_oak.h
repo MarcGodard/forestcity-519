@@ -186,6 +186,8 @@ static struct Now {
   float fear = 0, barkT = 0, dogT = 0;
   int away = -1;
   bool lift = false;
+  bool pot = false;  // the plant is out, at p
+  vec3 potAt{0, 0, 0};
 } now;
 static std::vector<int> closed;  // lanes, while the street has its party
 static int dug = 0, job = 0;     // which drives he has to do; job: he does them after the end of the story
@@ -710,6 +712,7 @@ static void draw(Run *r, const Memory &m, MB &b, const Snap &s, const View &v) {
   if (now.shovel && s.mode == PM_FOOT) shovel(b, s.sk, yawDir(s.heading), s.pos.y + (now.push ? .0f : .16f));
   if (now.dog != 5 || cars.v[std::max(0, now.away)].on) kevin.draw(b, v);
   if (!r) return;
+  if (now.pot) drawThing(b, PLANT, now.potAt);
   if (now.gen) generator(b, onLand(gTown.up({3079, 1, -40})), .3f);
   const auto beside = [&](int w, float off) {
     const CastMember &a = missions.act[w];
@@ -1005,7 +1008,15 @@ static Story make() {
           drive(tale::at(3504.5f, -819.8f, 69), "Halina's life to Ashland Avenue. The piano is not tied to much", 0).smooth("PIANO", "tune").from(.55f).if_(!(is("first") && is("last"))).later(16, {{HALINA, "The first winter I knew nobody. I phoned a man for the snow. He never came."}, {HALINA, "I did it with a frying pan. Next day there was a shovel at the door. Nobody ever said."}}),
           out(HALINA),
           talk({{HALINA, "Listen! That one was dead for thirty years. Did you hit something? Hit it again.", is("tune")}, {HALINA, "Not a scratch. You drive like a hearse. That's a compliment.", !is("tune")}, {HALINA, "Tenth floor. I can see my own chimney."}, {YOU, "Whose shovel was it?"}, {HALINA, "He thinks I don't know. The plant goes with you. It doesn't like elevators."}}),
-          take(tale::at(3501.2f, -819.6f), PLANT, "the plant", "Take the plant. It is yours now"),
+          until([](Run &r, float) {  // at her feet, wherever the truck stands: a fixed place could end up under it
+            const CastMember &a = missions.act[HALINA];
+            if (!now.pot) now.pot = true, now.potAt = onLand(a.on ? a.p + yawDir(a.yaw) * .55f : tale::at(3501.2f, -819.6f).at());
+            missions.goal(now.potAt, "Take the plant. It is yours now", .8f);
+            if (!near2(now.potAt, hero.p, 2.6f, 3)) return false;
+            if (!r.afoot()) return gDash.hint("Get out for that", .2f), false;
+            if (!r.ask("take the plant")) return false;
+            return snd.play(SX_CATCH, .7f), now.pot = false, true;
+          }),
       },
       {{250, 4, "Moved fifty-one years"}}, "Nine hundred metres, as Halina flies"});
   // ---------------------------------------------------------------------------------------------------------------------------------------------
