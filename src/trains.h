@@ -349,6 +349,9 @@ struct Trains {
     }
     return NEVER;
   }
+  bool on(int id, float a, float b) const {  // are the rails between these two places of a lane?
+    return id >= 0 && id < (int)lanes.size() && lanes[id].first >= 0 && b > lanes[id].second - lanes[id].stop && a < lanes[id].second + lanes[id].clear;
+  }
   // Metres somebody on this lane can go back before he is on the rails. rear: where his back is.
   float behind(int id, float rear) const {
     if (id < 0 || id >= (int)lanes.size() || lanes[id].first < 0) return NEVER;

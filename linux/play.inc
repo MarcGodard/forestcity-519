@@ -20,6 +20,7 @@
 //   lane  puts him in the middle of the nearest lane, facing the way it runs
 //   dips  counts people and cars below and on top of the lids of underpasses (give a span)
 //   keep=v,k,r  steers his vehicle along its lane by the keys, at v m/s, r metres to the right of its middle (give a span); keep=v,1 only steers
+//   through=v  drives his vehicle at v m/s through the traffic, past whoever is in the way, and tells how many he passed, braked for and hit (give a span)
 //   ramble=k  rides kind k all over the place on keys drawn by lot, 25 s at every playground, skate park, church, school, rail crossing and bridge in turn, and tells what no bicycle does: under the ground, thrown up, spinning, stuck (give a span); ramble=k,n begins at the n-th
 //   course=k,v,n  rides on key presses alone, at most v m/s: k 1 round the block with n right turns, -1 with n left turns, 2 a slalom round 6 parked cars, 3 a U turn, 4 a lap of the nearest skate park (n: radius, 0 finds one); tells how far he got off the line (give a span)
 //   legs  his bicycle ten times a second: speed, grade, lean, circle it rides, what the legs do (give a span)    grades  the longest straight roads that are level, and the steepest
@@ -3120,6 +3121,72 @@ struct Take {
           was = f;
           want[K_RIGHT] = off > now, want[K_LEFT] = off < -now;
           if (c.n[1] == 0) want[K_UP] = dot(q.v, f) < c.n[0], want[K_DOWN] = dot(q.v, f) > c.n[0] + 1.5f;
+        } else if (c.what == "through") {
+          if (hero.veh < 0) continue;
+          const Vehicle &q = cars.v[hero.veh];
+          const vec3 f = norm(flat(q.fwd())), rt{-f.z, 0, f.x};
+          const float v = std::max(0.f, dot(q.v, f));
+          static std::map<uint32_t, float> side;  // who was how far ahead of him
+          static int passed = 0, brakes = 0, bangs = 0, stood = 0;
+          static float way = 0, lat = 0, hitT = -9;
+          static bool on = false;
+          static vec3 was = f;
+          way += v * DT, stood += v < 1;
+          for (auto &a : traffic.ag)
+            if (a.on && a.st == Traffic::T_DRIVE && a.car != hero.veh && dot(a.dir, f) > .7f && len(a.p - q.p) < 40) {
+              const vec3 w = a.p - q.p;
+              const float x = dot(w, f);
+              if (fabsf(dot(w, rt)) > 9) continue;
+              float &b = side[a.gen];
+              if (b > 4 && x < -4) passed++, b = -1;
+              if (b == 0 || (x > 4 && b >= 0)) b = x > 4 ? x : b;
+            }
+          for (auto &e : gEvents.now)
+            if (e.type == EV_CRASH && (e.who == hero.veh) && e.mag > 1 && t - hitT > 1) bangs++, hitT = t, fprintf(stderr, "through: t %.1f bang %.1f at %.0f %.0f, %.1f m/s\n", t, e.mag, q.p.x, q.p.z, v);
+          float s;
+          int l = gMap.nearest(q.p, &s, f);
+          if (l < 0) continue;
+          const Lane &L = gMap.lane[l];
+          vec3 d;
+          const vec3 at0 = gMap.at(l, s, &d), r0{-d.z, 0, d.x};
+          const float mid = gMap.aside(l, s), hw = gMap.road[L.road].hw, here = dot(q.p - at0, r0), lo_ = gMap.road[L.road].back.empty() ? -mid - hw + 1.3f : -mid - hw + 1.3f;
+          float best = -1e9f, free_ = 99, vo = 0;
+          int whom = -1;
+          for (float k : {0.f, -.9f, -1.75f, -2.6f, -3.5f, -4.4f, -5.2f, .9f, 1.75f, 2.6f, 3.5f}) {
+            if (k < lo_ || mid + k > hw - 1.2f) continue;
+            float g = 60, w_ = 0;
+            int at_ = -1;
+            for (auto &o : traffic.ob) {
+              if (o.who == 1000 + hero.veh) continue;
+              const vec3 w = o.p - q.p;
+              const float x = dot(w, d), z = dot(o.p - at0, r0), hx = o.hx * fabsf(dot(o.f, d)) + o.hz * fabsf(dot(o.f, r0)), hz = o.hx * fabsf(dot(o.f, r0)) + o.hz * fabsf(dot(o.f, d)), ov = dot(o.v, d);
+              if (x < -4 || x > 60) continue;
+              const float z0 = std::min(here, k), z1 = std::max(here, k);
+              const bool near_ = x < 12 && z + hz > z0 - 1.25f && z - hz < z1 + 1.25f;
+              if (!near_ && fabsf(z - k) > hz + 1.3f) continue;
+              const float x_ = x - hx - 2.6f + std::min(0.f, ov) * 1.5f;
+              if (x_ < g) g = std::max(x_, 0.f), w_ = std::max(0.f, ov), at_ = o.who;
+            }
+            const float w = std::min(g + w_ * 2, 60.f) - fabsf(k - lat) * 2 - fabsf(k) * .8f;
+            if (w > best) best = w, free_ = g, vo = w_, lat = k, whom = at_;
+          }
+          float top = std::min(c.n[0], vo + sqrtf(2 * 4.5f * std::max(0.f, free_ - 3)));
+          if (const Junction &j = gMap.node[L.n1]; j.signal && gMap.lamp(L, gTime) == SG_RED && L.len - s < v * v / 9 + 12) top = std::min(top, 8.f);
+          const float s1 = s + std::max(9.f, v * .8f);
+          vec3 to = gMap.at(l, s1, &d);
+          to = to + d * std::max(0.f, s1 - L.len) + vec3{-d.z, 0, d.x} * lat;
+          to = norm(flat(to - q.p));
+          const float turn = was.x * f.z - was.z * f.x, off = f.x * to.z - f.z * to.x - clampf(turn, -.02f, .02f) * 18, now = .008f + (i % 6) * .02f;
+          was = f;
+          want[K_RIGHT] = off > now, want[K_LEFT] = off < -now, want[K_UP] = v < top, want[K_DOWN] = v > top + 1.5f;
+          if (i % 60 == 0) {
+            fprintf(stderr, "through: t %.0f at %.0f %.0f, %.1f m/s, may %.1f, free %.0f to %d at %.1f m/s, lane %d s %.0f/%.0f, he %.1f wants %.1f, turn %.2f", t, q.p.x, q.p.z, v, top, free_, whom, vo, l, s, L.len, here, lat, off);
+            if (whom >= 0 && whom < 1000) fprintf(stderr, ", that one lat %.1f to %.1f, %.1f m/s, why %c, hark %.1f heard %.1f from %d", traffic.ag[whom].lat, traffic.ag[whom].latT, traffic.ag[whom].v, traffic.ag[whom].why ? traffic.ag[whom].why : '-', traffic.ag[whom].hark, traffic.ag[whom].heard, traffic.ag[whom].from);
+            fprintf(stderr, "\n");
+          }
+          if (want[K_DOWN] && !on && v > 3) brakes++;
+          on = want[K_DOWN];
+          if (i % 900 == 0 || t + DT * 1.5f > c.b) fprintf(stderr, "through: siren %d, %.0f m at %.1f m/s, passed %d, braked %d times, %d bangs, stood %.0f s\n", q.siren, way, way / std::max(1.f, (float)(t - c.a)), passed, brakes, bangs, stood * DT);
         } else if (c.what == "rplug" && !c.done) {
           rimmed = c.n[0] > 0;
           const bool can = platRimTest(rimmed ? &rhold : nullptr);

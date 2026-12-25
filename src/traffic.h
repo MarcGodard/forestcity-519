@@ -2149,6 +2149,10 @@ inline float Traffic::kerbRoom(const Agent &a, int lane, float s, float want) co
   const TownRoad *r = townOf(l);
   return r && r->bike[l.against].kind ? clampf(r->hw - r->taken(l.against) - gMap.aside(lane, s) - VEH[a.kind].half.z - .1f, 0, want) : want;
 }
+// Has he heard the siren, and got over the surprise? A learner takes longer.
+inline bool Traffic::yields(const Agent &a) const {
+  return a.hark > 0 && a.heard > .5f + (a.gen * 2654435761u >> 24) * (1.5f / 255) + (learns(a.kind, a.col) ? 1.2f : 0);
+}
 inline void Traffic::think(int i) {
   Agent &a = ag[i];
   if (const float to = homeOf(a); to != a.home) {
@@ -2272,11 +2276,23 @@ inline void Traffic::think(int i) {
   float ahead = gap, aheadV = vl;
   // anything else in the way: people, wrecks, the player, somebody's tail across the lane
   const float slim = clampf(.36f - a.wait * .04f, 0, .2f);
+  const bool pull = gTown.on && yields(a) && !l.link && a.panic <= 0 && a.halt == H_NONE && a.kind != VK_BMX;
+  if (pull) {  // a siren: to the edge of the road, as far as there is room beside what stands there, or away from the gap between the lanes
+    const TownRoad *tr = townOf(l);
+    float to = l.right < 0 ? clampf(gMap.road[l.road].hw - (tr ? tr->taken(l.against) : 0) - gMap.aside(a.plan[0], a.s) - sp.half.z - .2f, 0, 2.2f) : a.from < 0 ? 0 : l.left < 0 ? -.95f : a.gen & 1 ? .6f : -.6f;
+    if (a.gen % 12 == 5) to *= .4f;  // somebody always makes a poor job of it
+    for (int k = 4; k >= 0; k--)
+      if (const float q = to * k / 4; k == 0 || (probe(a, q, .25f).d > v * v / 5 + 5 && (fabsf(q - a.lat) < .3f || beside(a, q) < 0))) {
+        a.latT = q;
+        break;
+      }
+    a.sig = to < 0 ? VL_LEFT : VL_RIGHT, a.sigT = 1;
+  }
   Hit h = probe(a, a.latT, slim);
   const float need = v * v / 7 + 5;
   if (gTown.on && fabsf(a.latT - a.home) > 2.2f && a.halt == H_NONE && a.way <= 0)  // out in the lane of the others: back as soon as his own is free
     if (const Hit e = probe(a, a.home, .2f); e.d > need + 7 && beside(a, a.home) < 0) a.latT = a.home, h = e;
-  if (h.d < std::min(need + 9, 26.f) && h.who != foe && (h.who >= 1000 || ag[h.who].halt || two || a.wait > 4)) {  // go round it?
+  if (!pull && h.d < std::min(need + 9, 26.f) && h.who != foe && (h.who >= 1000 || ag[h.who].halt || two || a.wait > 4)) {  // go round it?
     const Road &rd = gMap.road[l.road];
     const TownRoad *tr = townOf(l);
     const auto edge = [&](int side) {  // how far out he may go: not among parked cars, nor into a bicycle lane unless he rides there
@@ -2384,6 +2400,16 @@ inline void Traffic::think(int i) {
       if (x > -1 && x < 60 && fabsf(dot(w, vec3{-a.dir.z, 0, a.dir.x})) < sp.half.z + o.hz + .4f) want = std::min(want, halt(std::max(0.f, x - 16), v));
     }
   if (a.way > 0 && v < 2.2f && gap > 7) want = std::max(want, .3f);
+  if (pull && a.from < 0) want = std::min(want, v > std::max(6.f, l.spd * .5f) ? -1.8f : v > std::max(5.f, l.spd * .4f) ? 0 : INF);
+  if (pull && a.from > 0) {  // and there he stands until it is past. Not in a crossing, on rails or a bridge, nor before a green light, where he would be in the way: he goes on over it first
+    const float at_ = a.s + v * v / 4.4f, room = l.len - at_ - nose;
+    const bool stay = at_ - rearOf(a) > 2 && room > -1 && gMap.road[l.road].kind != RK_BRIDGE && !gTown.road[l.road].atop && !trains.on(a.plan[0], at_ - rearOf(a) - 1, at_ + nose + 1) &&
+                      (room > 12 || (a.plan[1] >= 0 && gMap.node[l.n1].signal && gMap.lamp(gMap.lane[a.plan[1]], clock_) != SG_GREEN));
+    if (!stay) want = std::min(want, v > 9 ? -1.f : INF);
+    else if (fabsf(a.latT - a.lat) < .25f || v > 2) want = std::min(want, v > .1f ? -2.3f : 0);
+    else want = std::min(want, v > 1.3f ? 0 : INF);
+    a.quiet = 1;
+  }
   // standing still: do not creep, and know why
   if (v < .02f && want < .25f) want = std::min(want, 0.f);
   if (v < .05f && gap < s0_ + .8f && a.part <= 0 && vl < .4f && fabsf(a.latT - a.lat) < .3f) want = std::min(want, 0.f);
@@ -2424,6 +2450,8 @@ inline void Traffic::move(int i, float dt) {
   a.way = std::max(0.f, a.way - dt);
   a.clear = std::max(0.f, a.clear - dt);
   a.part = std::max(0.f, a.part - dt);
+  a.heard = a.hark > 0 ? a.heard + dt : 0;
+  a.hark = std::max(0.f, a.hark - dt);
   a.squeeze = std::max(0.f, a.squeeze - dt);
   a.give = std::max(0.f, a.give - dt);
   a.stood = a.halted == a.plan[0] ? a.stood + dt : 0;
@@ -2901,9 +2929,15 @@ inline void Traffic::hear(vec3) {
               if (end < 40 && dot(q, f) > 0 && fabsf(cross(f, q).y) < 22) a.give = .5f;
               continue;
             }
-            if (fabsf(z) > 9 || dot(a.dir, f) < .5f) continue;
+            const bool town = gTown.on && v.siren, moves = len(v.v) > 3;
+            if (town && moves && dot(a.dir, f) < -.5f && fabsf(z) < 12 + x * .1f && l.left < 0 && l.right < 0 && !gMap.road[l.road].back.empty()) a.hark = 1, a.from = -1;  // it comes towards him, on a road with one lane each way
+            if (fabsf(z) > 9 + (town ? std::max(0.f, x) * .12f : 0) || dot(a.dir, f) < .5f) continue;
             if (end < 48) a.clear = 1.2f;
             if (his) a.part = 1.2f;
+            if (town) {
+              if (moves && x > 1) a.hark = .7f + (a.gen >> 4) % 16 * .08f, a.from = 1;
+              if (moves || !his) continue;
+            }
             if (end < 14 && !his) continue;
             a.way = 1.2f;
             const bool one = l.left < 0 && l.right < 0;
