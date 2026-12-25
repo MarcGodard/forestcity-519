@@ -2,7 +2,7 @@
 
 - **Friends:** trade numbers in the game, text each other and find each other on the map. One switch hides you. The numbers are game numbers, not real ones.
 - **Delaware Speedway:** the map now reaches west past Komoka, with stock car races on Friday nights from May to September and open laps on other days.
-- **A first story:** One More Summer, in five parts with three endings. Walt at Gibbons Auto on Glasgow Street knows more.
+- **Three stories and a short one:** One More Summer starts with Walt at Gibbons Auto on Glasgow Street. High Water starts with Iris on Wilson Avenue and an old photograph of the river. Oak Street is about the neighbours on one street and a long winter. Doreen on Dufferin Avenue has a kettle that is not hers. Find them under STORIES in the pause menu.
 - **City jobs:** plough the snow, drive the tow truck, collect the garbage, haul trailers, take back cars nobody paid for.
 - **The London bus:** the real routes, stops and times. Wait at a stop, pay, sit down, ring the bell. Your phone finds the way with changes.
 - **Winter outside:** skate in Victoria Park, play shinny, take a toboggan down the hill. In other seasons basketball, tennis, disc golf and fishing.

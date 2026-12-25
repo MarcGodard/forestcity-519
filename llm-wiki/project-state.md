@@ -353,6 +353,9 @@ Decided by the owner on 2026-12-25:
   real fire stations to drive, lights and siren by Vehicle::wails(), engines that come to burning cars and bad crashes, and jobs: race to a fire and put it out in time.
   Then voice near by, calls and crews with radios; then human models and faces (moved up from "later"); then the stories `tale-shift` and `tale-oval`, `locals` with a full bake,
   small leftovers of 0.3 (bridge side on Coldstream Road, last eaves, crowd at the speedway, woods in winter), voices of sports and trades, houses in Komoka, Kilworth and Delaware.
+  From the traffic work, also 0.4: a siren cars pull over for sooner (branch `siren`, local in gridlock-02-jams, needs a person at the wheel to judge), a line bus that waits for left
+  turners of the other side (Richmond/Fanshawe Park, 7 % fewer cars through), too many cars at 23:00 at Masonville and Old East, a city bus stuck after some teleports, a river that
+  once lost its reflections with the camera still (seen in takes for pictures, not reproduced).
   After that: racing sim (three screens, wheels, racing friends), VR, Squirrel with the stunt of the day, jobs without an update, film references, Steam.
 - 0.3 waits for nothing else: buses, trucks, weather, look, speed (sunset too), traffic, speedway with the wide map, friends (numbers, texts, map of contacts), skateboard away.
   He plays a test copy first. Old saves need not load and 0.2 need not work beside it: nobody plays yet.
