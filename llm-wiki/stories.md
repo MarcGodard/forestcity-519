@@ -40,7 +40,11 @@ that, and says so on the page of the stories.
   A chapter that is not finished is forgotten whole: choices too. It can begin
   again at once.
 - After a failure "T: try again" goes back to the beginning of the step that
-  failed, with cars, people and passenger where they were.
+  failed, with people, passenger and the cars of the story where they were. A
+  car of his own, a tow truck for example, stays where he left it.
+- What he paid in a chapter is paid, also when he leaves it and begins again: the
+  same option costs nothing and brings no karma a second time.
+- A step with a car of the story fails when that car is wrecked or gone.
 - Saving by name. You may add stories, chapters and notes later. Never change
   the `key` of a story or a chapter that players have.
 
@@ -49,7 +53,7 @@ that, and says so on the page of the stories.
 ```
 Story{key, title, about, people, cars, chapters, stays, prices, draw}
 Person{name, look, place, hours, greetings, pose}
-Car{slot 0..3, kind VK_..., place, colour, health, condition}
+Car{slot 0..3, kind VK_..., place, colour, health, condition, writing on a truck}
 Chapter{key, title, who gives it, call or nullptr, When, steps, rewards, end line, place}
 Reward{pay, karma, why, car kind or -1, colour, gear, condition}
 ```
@@ -66,8 +70,11 @@ Reward{pay, karma, why, car kind or -1, colour, gear, condition}
 - `stays` is a function called every tick near the first person once all is
   over: a service, a chat, a place to sit. `r.ask("...")` shows "E: ..." and is
   true when he does it. See the end of `src/tale_garage.h`.
-- `draw` (last field): what the story draws itself, near its first person or in
-  a chapter.
+- The last line of the file puts it into the game: `static Add add(S);`. With
+  `static Add add(S, OFF);` nobody meets it, on no page either; a save keeps
+  what it knows of it. The script words find it all the same.
+- `draw` (last field): what the story draws itself, within 150 m of any of its
+  people or in a chapter.
 - `prices`: `{kerb(x, z), percent, condition}`, the shop whose door is within
   5 m of there asks that much less from then on.
 
@@ -97,7 +104,7 @@ things want E.
 | `take(place, THING, "the box", "task")` | walks up, E. THING lies there |
 | `give(WHO, "the box", "task")` | walks up to a person, E |
 | `leave(place, THING, "the box", "task")` | puts it down |
-| `find(place, area, THING, "task")` | searches a circle, has to see it. NOTHING: it is something of the city |
+| `find(place, area, THING, "task")` | searches a circle, has to see it. From outside, the marker stands where the circle begins. NOTHING: it is something of the city |
 | `findCar(slot, middle, area, "task")` | the same for a car of the story |
 | `follow(WHO, {places}, "task")` | walks behind somebody, who waits for him |
 | `followCar(slot, WHO, {places}, "task", near, far, speed)` | behind a car. near above 0: closer than that and he is noticed |
@@ -144,7 +151,8 @@ greetings, rewards, prices and `When().if_()`.
 `.rain() .snow() .white() .dry()`, `.karma(20)`, `.say("own words")`. The page
 works out when that will be, the rain included. A season can be months away:
 the page then offers to let the
-time go by (ENTER twice: a cut, he wakes up at home), as for everything more
+time go by (ENTER twice: a cut, he wakes up at home an hour and a half before it
+can begin), also for the first chapter, as for everything more
 than a night away.
 
 ## Rules of the house
@@ -170,6 +178,10 @@ Script words for `GRIDLOCK_SHOTS` (all of them stand in `linux/play.inc`):
 - `taleplay=k` goes through chapters by itself: presses E, jumps from goal to
   goal, takes option k of every question (give a span). For the logic only: it
   drives nothing.
+- `gigrun=14,1,1` beside `taleplay` (same span): he really drives, with keys,
+  wherever the step wants him in a car, tows included. It heals the car.
+- `talewait=key` lets the days until the next chapter go by and stands him before
+  who gives it. `taledent=.3` dents his car. `talebook` tells which are on.
 - `talego` takes him to the goal of the step at once, on foot or in his car, so
   that a chapter can be gone through quickly with E.
 

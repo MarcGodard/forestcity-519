@@ -154,16 +154,16 @@ struct When {
   }
   std::string why(const Memory &m) const { return why(m, minutes(m, 370)); }
   std::string why(const Memory &m, int t) const {
-    if (text) return text;
     if (sky != ANY && skyOption()) return "Needs the weather AS IT COMES, under OPTIONS";
     if (sky != ANY && gear.on(Gear::ROSE)) return "Not behind pink glasses, it is always July there";
     if (::karma.v < low) return "Do some good in town first, people talk";
     if (::karma.v > high) return "You are too well behaved for this";
     static const char *W[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+    if (t < 0 && text) return text;
     if (t < 0) return seasons_ ? "Another time of the year" : "Not yet";
-    const int all = (int)(gEnv.hour * 60) + t, d = all / 1440;
+    const int all = ((int)(gEnv.hour * 60) + t) / 15 * 15, d = all / 1440;  // t is up to a minute old
     const std::string clock = Env::clock(all % 1440 / 60.f), what = sky == RAIN ? ", when it rains" : sky == SNOW ? ", when it snows" : sky == WHITE ? ", when there is snow" : "";
-    return (d == 0 ? "Today at " + clock : d == 1 ? "Tomorrow at " + clock : d < 7 ? W[Env::weekday(gEnv.day + d)] + (" at " + clock) : "From " + Env::date(gEnv.day + d)) + what;
+    return (d == 0 ? "Today at " + clock : d == 1 ? "Tomorrow at " + clock : d < 7 ? W[Env::weekday(gEnv.day + d)] + (" at " + clock) : "From " + Env::date(gEnv.day + d)) + (text ? std::string(". ") + text : what);
   }
 };
 
@@ -192,6 +192,10 @@ struct Car {  // slot 0 to 3. Stands at its place whenever `only` fits, outside 
   unsigned col;
   float health = 1;
   Cond only;
+  int writing = 0;  // of a VK_TRUCK, 1 to 4, 2 the movers; 0: by chance
+  void letter(Vehicle &c) const {  // crash.h reads the writing off the number of the car
+    while (writing && (c.gen * 2654435761u >> 12 & 3) != (unsigned)writing - 1) c.gen += 4096;
+  }
 };
 enum Thing { NOTHING, BOX, TOOLBOX, WHEEL, BAG, LETTER, CAN, RADIO, ENGINE, PLANT };
 struct Option {
@@ -335,8 +339,9 @@ static Step until(std::function<bool(Run &, float)> f, const std::string &task =
   return s.each = std::move(f), s;
 }
 
+static void payOnce(Run &r, long d);
 static Step spend(long d) {  // out of his pocket; offer it only to who has it: an Option with a cost does both
-  return until([=](Run &, float) { return places.spend(d), true; });
+  return until([=](Run &r, float) { return payOnce(r, d), true; });
 }
 
 struct Reward {
@@ -370,7 +375,7 @@ struct Story {
   std::vector<Chapter> chapter;
   std::function<void(Run &)> stays = nullptr;  // every tick within 60 m of the place of the first person once all is done, while he has no job: what is left of it
   std::vector<Cheaper> price = {};
-  // What it draws itself, while the player is near the first person or in a chapter (Run is null outside one)
+  // What it draws itself, while the player is within 150 m of anybody of the story or in a chapter (Run is null outside one)
   std::function<void(Run *, const Memory &, MB &, const Snap &, const View &)> draw = nullptr;
   bool again = false;  // never over: the last chapter can be done again, as its When allows
   int find(const std::string &k) const {
@@ -387,8 +392,13 @@ static std::vector<const Story *> &all() {
   static std::vector<const Story *> a;
   return a;
 }
-struct Add {
-  Add(const Story &s) { all().push_back(&s); }
+static std::vector<const Story *> &shelf() {  // written, but not in the game yet
+  static std::vector<const Story *> a;
+  return a;
+}
+enum Switch { ON, OFF };
+struct Add {  // OFF: nobody meets it. What a save knows of it stays in the save
+  Add(const Story &s, Switch w = ON) { (w == ON ? all() : shelf()).push_back(&s); }
 };
 // Somebody to start from; change what you like in it. top: Look::topT, see characters.h
 static Look folk(uint32_t seed, bool fem, float age, int topT, unsigned top, unsigned pants) {
@@ -428,7 +438,8 @@ struct Stories {
     tale::Memory m;
     std::vector<CastMember> stand;  // the people of the story outside a chapter
     std::vector<char> met;
-    Missions::Slot car[4];
+    Missions::Slot car[4], took[4];  // took: he drove off in it, so none stands in its place for now
+    vec3 stood[4];                   // where the car was left
     float seenT = 0;
     mutable long asked = -1;  // the hour for which waits was worked out
     mutable int waits = 0;
@@ -508,6 +519,7 @@ struct Stories {
       if (c.i >= 0 && cars.v[c.i].on && cars.v[c.i].gen == c.gen && c.i != hero.veh) cars.remove(c.i);
       c = Missions::Slot();
     }
+    for (auto &c : all_[i].took) c = Missions::Slot();
     for (auto &a : all_[i].stand) a.on = false;
     std::fill(all_[i].met.begin(), all_[i].met.end(), 0);
   }
@@ -566,18 +578,22 @@ struct Stories {
     }
     for (int k = 0; k < 4; k++) {
       Missions::Slot &h = q.car[k];
-      Vehicle *v = h.i >= 0 && cars.v[h.i].on && cars.v[h.i].gen == h.gen ? &cars.v[h.i] : nullptr;
+      const auto live = [](const Missions::Slot &o) { return o.i >= 0 && cars.v[o.i].on && cars.v[o.i].gen == o.gen ? &cars.v[o.i] : nullptr; };
+      Vehicle *v = live(h);
       const tale::Car *w = carOf(s, k, q.m);
-      if (v && v->id == hero.veh) {  // he has taken it
-        v->mission = false, h = Missions::Slot(), karma.add(-3, "Took a car from people who trust you");
+      if (v && v->id == hero.veh) {  // a chapter may end at its wheel: he has taken it once he drives off
+        if (len(flat(v->p - q.stood[k])) > 40) v->mission = false, q.took[k] = h, h = Missions::Slot(), karma.add(-3, "Took a car from people who trust you");
         continue;
       }
+      if (v) v->locked = true;
       if (h.i >= 0 && !v) h.i = -1;
       if (v && (len(flat(v->p - hero.p)) > 170 || (!w && len(flat(v->p - hero.p)) > 60))) cars.remove(v->id), h = Missions::Slot(), v = nullptr;
       if (v || !w) continue;
       const vec3 p = w->at.at();
       if (len(flat(p - hero.p)) > 130 || len(flat(p - hero.p)) < 20 || !Driver::loaded(p)) continue;
-      h = spawn(*w);
+      if (const Vehicle *t = live(q.took[k]); t && (t->id == hero.veh || len(flat(t->p - hero.p)) < 170)) continue;
+      if (std::any_of(std::begin(cars.v), std::end(cars.v), [&](const Vehicle &c) { return c.on && len(c.p - p) < (c.id == hero.veh || c.his ? 6 : c.mission ? 2.2f : 0); })) continue;
+      h = spawn(*w), q.took[k] = Missions::Slot(), q.stood[k] = p;
     }
   }
   static Missions::Slot spawn(const tale::Car &w) {
@@ -587,6 +603,7 @@ struct Stories {
       if (c.on && c.id != hero.veh && !c.mission && !c.his && len(c.p - p) < VEH[w.kind].half.x + c.s().half.x + .4f) cars.remove(c.id);
     const int i = cars.spawn(w.kind, p, yaw, VM_PARKED, rgb(w.col));
     if (i < 0) return {};
+    w.letter(cars.v[i]);
     cars.v[i].mission = true, cars.v[i].health = w.health, cars.v[i].locked = true;
     Missions::Slot s;
     s.i = i, s.gen = cars.v[i].gen;
@@ -611,10 +628,11 @@ struct Stories {
   }
   std::string why(int i) const { return next(i)->when.why(all_[i].m, left(i)); }
   // Until the next chapter of story i in one go, offered on the page when that is more than a night away.
-  bool far_(int i) const { return !running(i) && all_[i].m.n && !ready(i) && left(i) > 14 * 60; }
+  bool far_(int i) const { return !running(i) && !ready(i) && left(i) > 14 * 60; }
   static const char *bar() {  // why not now
     if (missions.cur >= 0) return "Finish the job first";
     if (hero.heat > 0) return "Not with the police behind you";
+    if (speedway.signedIn) return "Not before the race is over";
     return hero.dead || hero.busted || hero.mode == PM_RIDE || hero.mode == PM_SWIM ? "Not just now" : nullptr;
   }
   bool sure = false;
@@ -667,7 +685,8 @@ struct Run {
   const Chapter &ch;
   Memory m;  // a copy: only a chapter that is finished is remembered
   int at = -1;
-  float t = 0, clock = -1, hp0 = 1, calm = 1, awayT = 0, still = 0, seekT = 0;
+  float t = 0, clock = -1, hp0 = 1, calm = 1, awayT = 0, still = 0, seekT = 0, heldT = 0;
+  int lone = -1;       // who sat beside him before a second try, and has no car to sit in now
   int pass = -1;       // who sits beside him, and in which car
   Missions::Slot in;
   bool asks = false, yes = false;  // E is for the story just now; and he has pressed it
@@ -677,6 +696,9 @@ struct Run {
   int waits = 0;
   size_t k = 0;        // of the way of who is followed
   int opt = 0;
+  bool rode[4] = {};    // has been in that car
+  Missions::Slot was[4];  // the cars of the chapter: missions.h has forgotten them when it fails
+  bool well = false;      // it is finished
   bool hook = false;   // the strap holds
   float strap = 1, pull = 0;
   int snaps = 0;
@@ -693,6 +715,12 @@ struct Run {
     gDash.own("E: " + what);
     return yes ? yes = false, true : false;
   }
+  // What is paid or thanked for once in a chapter, also when he leaves it and begins again. finish() forgets it.
+  std::string onceKey(const std::string &what) const { return std::string("paid-") + ch.key + "-" + what; }
+  bool paid(const std::string &what) const { return stories.all_[s].m.get(onceKey(what).c_str()); }
+  void pays(const std::string &what) { stories.all_[s].m.set(onceKey(what), 1), stories.changes++; }
+  std::string choice(int i) const { return std::to_string(at) + "-" + std::to_string(i); }
+  bool dear(const Step &q, int i) const { return q.pick[i].cost > hero.cash && !paid(choice(i)); }
   void say(int who, const std::string &text) { gDash.talk(name(who), text); }
   void fail(const std::string &why) { missions.fail(why); }
   Vehicle *his() const { return missions.mine(); }
@@ -760,7 +788,7 @@ struct Run {
   }
   void keep() {
     mark = Mark();
-    mark.at = at, mark.pass = pass, mark.p = hero.p, mark.yaw = hero.yaw, mark.m = m, mark.down = down;
+    mark.at = at, mark.pass = pass >= 0 ? pass : lone, mark.p = hero.p, mark.yaw = hero.yaw, mark.m = m, mark.down = down;
     std::copy(spot, spot + 8, mark.spot), std::copy(away, away + 8, mark.away);
     for (int k = 0; k < 4; k++)
       if (const Vehicle *v = missions.veh(k)) {
@@ -783,6 +811,7 @@ struct Run {
         if (c.on && c.id != hero.veh && len(flat(c.p - p)) < VEH[q->kind].half.x + c.s().half.x) ::cars.remove(c.id);
       const int i = ::cars.spawn(q->kind, p + vec3{0, .1f, 0}, mark.car[k].yaw, VM_PARKED, rgb(q->col));
       if (i < 0) continue;
+      q->letter(::cars.v[i]);
       ::cars.v[i].mission = true, ::cars.v[i].health = std::max(std::min(q->health, .8f), mark.car[k].health);
       missions.car[k].i = i, missions.car[k].gen = ::cars.v[i].gen;
     }
@@ -791,7 +820,8 @@ struct Run {
     if (mark.on >= 0 && car(mark.on)) player.enter(missions.car[mark.on].i);
     if (mark.pass >= 0) {
       Vehicle *v = mark.on >= 0 ? car(mark.on) : nullptr;
-      if (!v) return missions.act[mark.pass].put(id(mark.pass), Player::freeNear(hero.p + yawDir(hero.yaw) * 1.5f, hero.p.y + 1), hero.yaw + PI);  // the car was his own: ride() asks for one again
+      if (!v) lone = mark.pass;
+      if (!v) return missions.act[mark.pass].put(id(mark.pass), Player::freeNear(hero.p + yawDir(hero.yaw) * 1.5f, hero.p.y + 1), hero.yaw + PI);  // the car was his own: play() has him picked up again first
       missions.act[mark.pass].put(id(mark.pass), v->p, 0);
       getIn(mark.pass, *v);
     }
@@ -801,7 +831,7 @@ struct Run {
 
   // ---- the steps ----
   void start(const Step &q) {
-    t = 0, still = seekT = 0, k = 0, opt = 0;
+    t = 0, still = seekT = heldT = 0, k = 0, opt = 0;
     clock = q.secs > 0 && q.kind != Step::PASS ? q.secs : -1;
     calm = q.full, waitT = 0;
     if (q.kind == Step::GO || q.kind == Step::DRIVE || q.kind == Step::TAKE || q.kind == Step::GIVE || q.kind == Step::FIND || q.kind == Step::FOLLOW || q.kind == Step::TOW || q.kind == Step::RIDE || q.kind == Step::HOLD || q.kind == Step::STILL) keep();
@@ -810,7 +840,10 @@ struct Run {
     if (q.careful) gigs.feelStart();
     if (q.kind == Step::TOW) hook = false, strap = 1, pull = 0;
     if (q.kind == Step::CHOOSE)
-      while (opt < (int)q.pick.size() && !q.pick[opt].only.ok(m)) opt++;
+      for (bool rich : {true, false}) {  // the first he can take
+        for (opt = 0; opt < (int)q.pick.size() && (!q.pick[opt].only.ok(m) || (rich && dear(q, opt))); opt++) {}
+        if (opt < (int)q.pick.size()) break;
+      }
   }
   // What is watched on the way. False: it is over.
   bool watch(const Step &q, float dt) {
@@ -845,6 +878,10 @@ struct Run {
     return true;
   }
   bool afoot() const { return hero.mode == PM_FOOT || (hero.mode == PM_BOARD && sk8.st == SK_GROUND); }
+  bool wheelOf(int slot) {
+    if (!missions.atWheel(slot, rode[slot] || !car(slot) ? "Get back in the car" : ("Get in the " + std::string(car(slot)->s().name)).c_str())) return false;
+    return rode[slot] = true;
+  }
   bool stands(vec3 p, float R) const { return near2(p, hero.p, R, 4) && len(flat(hero.v)) < 1.2f; }
   vec3 land(const Spot &p) const { return Driver::loaded(p.at()) ? onLand(p.at()) : p.at(); }
   bool tick(const Step &q, float dt) {  // true: on to the next
@@ -886,7 +923,7 @@ struct Run {
         missions.goal(land(q.to), q.task, std::min(q.R, 3.f));
         return near2(land(q.to), hero.p, q.R, 5) && (!q.foot || afoot());
       case Step::DRIVE:
-        if (q.slot >= 0 && !missions.atWheel(q.slot, "Get back in the car")) return false;
+        if (q.slot >= 0 && !wheelOf(q.slot)) return false;
         if (q.slot < 0 && !his()) return gDash.task = "Get back in a car", gDash.goalOn = true, gDash.goal = q.to.at(), false;
         missions.goal(land(q.to), q.task, 3);
         if (!near2(land(q.to), hero.p, q.R, 5)) return false;
@@ -921,6 +958,7 @@ struct Run {
         } else
           p = land(q.to) + vec3{0, .4f, 0};
         const bool in_ = len(flat(mid - hero.p)) < q.far_, tell = seekT > 150;
+        if (q.slot < 0 && !in_) mid = p + norm(flat(hero.p - p)) * (q.far_ * .8f);  // where the circle begins: the middle would give it away
         in_ && !tell ? missions.noGoal(q.task) : missions.goal(tell && q.slot < 0 ? p : mid, q.task, tell ? 1.f : 6.f, tell);
         if (in_) seekT += dt;
         if (q.hint && seekT - dt < 45 && seekT >= 45) gDash.hint(q.hint, 7);
@@ -955,9 +993,12 @@ struct Run {
         }
         if ((!yes && !gKeys.ok) || t < .6f) return yes = false, false;
         yes = false;
-        if (q.pick[opt].cost > 0 && !places.spend(q.pick[opt].cost)) return false;  // it says what he has
+        if (const tale::Option &o = q.pick[opt]; (o.cost > 0 || o.karma) && !paid(choice(opt))) {
+          if (o.cost > 0 && !places.spend(o.cost)) return false;  // it says what he has
+          pays(choice(opt));
+          if (o.karma) ::karma.add(o.karma, "What you decided");
+        }
         missions.own = false;
-        if (q.pick[opt].karma) ::karma.add(q.pick[opt].karma, "What you decided");
         if (q.pick[opt].note) m.set(q.pick[opt].note, q.pick[opt].value);
         snd.play(SX_CLICK, .6f, 0, 1.2f);
         return true;
@@ -991,7 +1032,7 @@ struct Run {
         if (!there(q.who)) return missions.goal(home(q.who).at(), q.task), false;
         CastMember &a = missions.act[q.who];
         Vehicle *v = his();
-        if (q.slot >= 0 && !missions.atWheel(q.slot, "Get in")) return false;
+        if (q.slot >= 0 && !wheelOf(q.slot)) return false;
         if (!v || v->s().cls != VC_CAR || v->s().seats < 2) return missions.noGoal(std::string("Get a car with a seat for ") + name(q.who)), false;
         missions.goal(a.p, q.task.empty() ? std::string("Pick up ") + name(q.who) : q.task, 1);
         if (len(flat(a.p - v->p)) > 14 || len(v->v) > 1.2f) return still = 0, false;
@@ -1048,12 +1089,33 @@ struct Run {
     vec3 w = q.way[k].at(), n = k + 1 < q.way.size() ? flat(q.way[k + 1].at() - w) : vec3{0, 0, 0};
     const float ease = q.near_ > 0 ? 1 : clampf(1.3f - d / 130, .35f, 1);  // one who leads the way waits, one who is shadowed does not
     missions.drv[q.slot].drive(*v, w, len(n) > 1 ? norm(n) * 5 : n, q.pace * ease, false, dt);
+    if (fabsf(v->speed()) < .8f && !missions.drv[q.slot].ghost) {  // Driver frees one that is far off; this one stands beside the player
+      const float was = heldT;
+      heldT += dt;
+      if (was < 14 && heldT >= 14) snd.play(SX_HORN, .4f, 0, 1.1f);
+      if (heldT > 36) {  // longer than any red light
+        heldT = 0;
+        const auto r = gMap.route(v->p, w, v->fwd());
+        float go_ = 14;
+        for (size_t i = 1; i < r.size(); i++)
+          if ((go_ -= len(r[i] - r[i - 1])) < 0) {
+            bool room = true;
+            for (auto &o : ::cars.v) room &= !o.on || o.id == v->id || len(o.p - r[i]) > 5.5f;
+            if (!room) continue;
+            const vec3 e = norm(flat(r[i] - r[i - 1]));
+            v->p = r[i] + vec3{0, .1f, 0}, v->q = qaxis({0, 1, 0}, -atan2f(e.z, e.x)), v->v = e * 3.f, v->w = {0, 0, 0};
+            missions.drv[q.slot] = Driver();
+            break;
+          }
+      }
+    } else
+      heldT = 0;
     if (near2(w, v->p, 12, 8) && ++k == q.way.size()) return v->in = VehCtl(), v->in.brk = 1, v->driver = DR_NONE, true;
     gDash.task = q.task, gDash.goalOn = true, gDash.goal = v->p, gDash.blip(v->p, 0xffd040, BI_GOAL, true);
     awayT = d > q.far_ ? awayT + dt : 0;
     if (awayT > 8) return fail("You lost sight of the car"), false;
     if (q.near_ > 0) {
-      const bool seen = d < q.near_ && len(v->v) > 1;
+      const bool seen = d < q.near_ && len(v->v) > 1 && t > 12;  // he lets him get away first
       still = clampf(still + (seen ? dt / 7 : -dt / 14), 0, 1);
       gDash.meter = still, gDash.meterName = "NOTICED";
       if (still >= 1 && !(q.knock && m.get(q.knock)) && !miss(q.knock, "You were noticed")) return false;
@@ -1082,12 +1144,13 @@ struct Run {
     if (a && a->s().cls != VC_CAR) a = nullptr;
     const vec3 nose = v->at({v->s().half.x, .45f, 0});
     if (!hook) {
-      gDash.goalOn = true, gDash.goal = nose, gDash.task = a ? "Back up to the nose of the car" : "Get something with an engine and a hook";
+      gDash.goalOn = true, gDash.goal = nose, gDash.task = a ? "Back up to the nose of the car, tail first" : "Get something with an engine and a hook";
       gDash.blip(nose, 0xffd040, BI_GOAL, true);
       beacons.add(onLand(v->at({v->s().half.x + 2.5f, .5f, 0})), 1, 0xffc030);
       if (!a) return false;
       const vec3 tail = a->at({-a->s().half.x, .45f, 0});
       if (len(tail - nose) > STRAP - .2f) return false;
+      if (v->local(tail).x < v->s().half.x - .2f || dot(a->fwd(), v->fwd()) < .3f) return gDash.hint("Tail to nose, both facing the same way", .2f), false;
       if (len(a->v) > .8f) return gDash.hint("Stop there", .2f), false;
       if (!ask("hook up the strap")) return false;
       hook = true, pull = 0;
@@ -1107,20 +1170,26 @@ struct Run {
     const vec3 tail = a->at({-a->s().half.x, .45f, 0}), g = nose - tail;
     const float d = len(g), ext = d - STRAP;
     const vec3 n = g / std::max(d, .01f);
-    const float open = dot(v->v - a->v, n), ma = a->s().mass, mb = v->s().mass;
+    const vec3 arm = flat(nose - v->p);  // the strap pulls at the nose: it turns the car as well
+    const float bend = cross(arm, n).y, k2 = (v->s().half.x * v->s().half.x + v->s().half.z * v->s().half.z) / 3;
+    const float open = dot(v->v + cross(vec3{0, v->w.y, 0}, arm) - a->v, n), ma = a->s().mass, mb = v->s().mass;
     hooks[0] = tail, hooks[1] = nose;
     v->in = VehCtl(), v->mode = VM_SIM;
     const vec3 l = v->local(tail);
     v->in.steer = clampf(atan2f(l.z, std::max(l.x, .5f)) * 1.8f, -1, 1);
-    if (ext < -.6f && v->speed() > .6f && (open < -.4f || len(a->v) < v->speed())) v->in.brk = clampf(-open * .4f + .15f, 0, .8f);
+    if (v->speed() > .3f && a->speed() > -.5f) {  // he sees the brake lights, and what is left between them
+      if (a->in.brk > .1f && ext < .1f) v->in.brk = a->in.brk;
+      if (ext < -.3f && open < -.1f) v->in.brk = std::max(v->in.brk, clampf(open * open / std::max(.25f, d - 1.2f) / 7 + .08f, 0, 1));
+    }
     if (len(a->v) < .3f && v->speed() < .3f) v->in.hand = true;
     float now_ = 0;
     if (ext > 0) {
       const float dv = std::max(0.f, open + std::min(ext * 5, 1.5f)) * std::min(1.f, 14 * dt);
-      v->v -= n * (dv * ma / (ma + mb)), a->v += n * (dv * mb / (ma + mb));
+      const float J = dv / (1 / ma + (1 + bend * bend / k2) / mb);
+      v->v -= n * (J / mb), a->v += n * (J / ma), v->w.y -= bend * J / mb / k2;
       v->idle = 0;
       now_ = std::max(open, 0.f);
-      if (now_ > 1.6f) strap -= (now_ - 1.3f) * dt * 4;  // a jerk; a steady pull costs nothing
+      strap = now_ > 1.8f ? strap - (now_ - 1.4f) * dt * 4 : std::min(1.f, strap + .008f * dt);  // a jerk; who pulls steadily for two minutes has made up for it
     }
     pull = damp(pull, now_, 8, dt);
     gDash.meter = sat(strap), gDash.meterName = "THE STRAP";
@@ -1189,6 +1258,11 @@ static const char *storyName(int who) {
 }
 static int storyOff(vec3 door) { return stories.off(door); }
 
+namespace tale {
+static void payOnce(Run &r, long d) {
+  if (const std::string k = r.choice(0); !r.paid(k) && places.spend(d)) r.pays(k);
+}
+}  // namespace tale
 inline bool Stories::running(int i) const { return run_ && run_->s == i; }
 inline void Stories::step(float dt) {
   if (run_ && missions.cur != Missions::STORY) stop();  // the police, the hospital, another game: missions.h knows, and this follows
@@ -1248,7 +1322,7 @@ inline void Stories::idle(float dt) {
     if (now && chart.shown({p, COL, BI_STORY, false, nullptr})) beacons.add(w, .8f, COL, false);
     if ((a || c->who < 0 || !book()[i]->who[c->who].look) && d < best && fabsf(w.y - hero.p.y) < 3) best = d, near_ = i;
   }
-  if (near_ < 0 || hero.mode != PM_FOOT || missions.restT > 0) return;
+  if (near_ < 0 || (hero.mode != PM_FOOT && (hero.mode != PM_BOARD || sk8.st != SK_GROUND)) || missions.restT > 0) return;
   offer(near_);
 }
 inline void Stories::offer(int i) {
@@ -1265,6 +1339,7 @@ inline void Stories::offer(int i) {
 inline void Stories::begin(int i, bool again) {
   State &q = all_[i];
   if (!next(i)) return;
+  gigs.offer.clear(), gigs.row.clear();
   missions.sideBegin(Missions::STORY);
   missions.story = true;
   missions.rerun = false;
@@ -1285,6 +1360,8 @@ inline void Stories::stop() {
   if (!run_) return;
   State &q = all_[run_->s];
   run_->getOut();
+  for (int k = 0; k < 4; k++)  // left or gone wrong: they are still the cars of the story
+    if (const auto h = run_->was[k]; !run_->well && h.i >= 0 && cars.v[h.i].on && cars.v[h.i].gen == h.gen) q.car[k] = h, q.stood[k] = cars.v[h.i].p, cars.v[h.i].mission = true;
   for (size_t k = 0; k < q.stand.size() && k < 8; k++)
     if (missions.act[k].on && missions.cur < 0) q.stand[k] = missions.act[k], q.met[k] = 1, missions.act[k].on = false;
   for (auto &c : cars.v)  // of the strap and the one that led the way
@@ -1300,6 +1377,9 @@ inline void Stories::retry() {
   places.dip([this] {
     const auto k = failed;
     if (!on()) return;
+    if (hero.mode == PM_ENTER) player.stopEnter();
+    if (hero.veh >= 0) cars.v[hero.veh].driver = DR_NONE, cars.v[hero.veh].in = VehCtl();
+    player.toFoot(hero.p, hero.yaw);
     drop(failedAt);
     begin(failedAt, true);
     if (k.at < 0) return;
@@ -1320,6 +1400,7 @@ inline void Stories::leave() {
 inline void Stories::play(float dt) {
   if (!run_) return missions.quit("");
   tale::Run &r = *run_;
+  std::copy(missions.car, missions.car + 4, r.was);
   if (!gigs.row.empty()) {
     gigs.quiet(), gigs.page(dt), gigs.yes = false;
     if (missions.cur != Missions::STORY || !run_) return;
@@ -1343,6 +1424,17 @@ inline void Stories::play(float dt) {
   r.cars_();
   r.people(dt);
   r.t += dt;
+  if (const int k = st[r.at].slot; k >= 0) {
+    const Vehicle *v = missions.veh(k);
+    if (missions.lost(k) || (v && (v->wrecked || v->health <= 0 || v->wetT > 1.5f))) return missions.fail("That car goes nowhere now");
+  }
+  if (r.lone >= 0) {
+    tale::Step up = tale::ride(r.lone, "");
+    if (st[r.at].kind == tale::Step::DRIVE) up.slot = st[r.at].slot;
+    if (r.tick(up, dt)) r.lone = -1, r.start(st[r.at]);
+    r.yes = false;
+    return;
+  }
   if (st[r.at].too) st[r.at].too(r, dt);
   if (!run_ || missions.cur != Missions::STORY) return;  // it may have let the chapter fail
   const bool done = r.tick(st[r.at], dt);
@@ -1355,6 +1447,7 @@ inline void Stories::finish() {
   const int i = r.s;
   State &q = all_[i];
   tale::Memory m = r.m;
+  for (auto n = m.note.begin(); n != m.note.end();) n = n->first.compare(0, 5, "paid-") ? std::next(n) : m.note.erase(n);
   m.done = r.ch.key, m.n = r.c + 1, m.day = gEnv.day, m.told = false;
   if (r.story.again && m.over()) m.n--, m.done = m.n ? r.story.chapter[m.n - 1].key : "", m.note.clear(), m.told = true;
   long pay = 0;
@@ -1379,7 +1472,8 @@ inline void Stories::finish() {
   q.m = m;
   callT = std::max(callT, 25.f);
   for (int k = 0; k < 4; k++)  // what stands there now stays until he has gone
-    if (had[k].i >= 0 && cars.v[had[k].i].on && cars.v[had[k].i].gen == had[k].gen && had[k].i != hero.veh) q.car[k] = had[k], cars.v[had[k].i].mission = true, cars.v[had[k].i].locked = true;
+    if (had[k].i >= 0 && cars.v[had[k].i].on && cars.v[had[k].i].gen == had[k].gen) q.car[k] = had[k], q.stood[k] = cars.v[had[k].i].p, cars.v[had[k].i].mission = true;
+  run_->well = true;
   stop();
   failedAt = -1;
   if (q.m.over()) gDash.say(book()[i]->title, "The end of this story", COL, 5);
@@ -1400,7 +1494,7 @@ inline void Stories::draw(MB &b, const Snap &s, const View &v) {
     for (auto &a : q.stand)
       if (a.on) a.draw(b, s, v, w && *w == castName(a.who));
   for (size_t i = 0; i < all_.size(); i++)
-    if (const auto &t = *book()[i]; t.draw && on() && (running((int)i) || (!t.who.empty() && len(flat(t.who[0].at.at() - v.eye)) < 150))) t.draw(running((int)i) ? run_ : nullptr, running((int)i) ? run_->m : all_[i].m, b, s, v), b.X = mat4();
+    if (const auto &t = *book()[i]; t.draw && on() && (running((int)i) || std::any_of(t.who.begin(), t.who.end(), [&](const tale::Person &p) { return !p.at.none() && len(flat(p.at.at() - v.eye)) < 150; }))) t.draw(running((int)i) ? run_ : nullptr, running((int)i) ? run_->m : all_[i].m, b, s, v), b.X = mat4();
   if (!run_ || replay.on) return;
   for (auto &q : run_->down) tale::drawThing(b, q.first, q.second);
   if (run_->at < 0 || run_->at >= (int)run_->ch.step.size()) return;
@@ -1433,7 +1527,7 @@ inline void Stories::card(bool help) {
   for (int i : o) {
     const bool on = i == run_->opt;
     ink.box(x + 18, yy - 18, w - 36, 36, 7, Ink::C(on ? Ink::CAB : 0x24222a));
-    ink.fit(FN_BODY, 19, x + 32, yy, Ink::C(q.pick[i].cost > hero.cash ? 0x8d8676 : on ? Ink::NIGHT : Ink::PAPER), (q.pick[i].cost > 0 ? std::string(q.pick[i].text) + ", $" + commas(q.pick[i].cost) : std::string(q.pick[i].text)), w - 64);
+    ink.fit(FN_BODY, 19, x + 32, yy, Ink::C(run_->dear(q, (int)i) ? 0x8d8676 : on ? Ink::NIGHT : Ink::PAPER), (q.pick[i].cost > 0 ? std::string(q.pick[i].text) + (run_->paid(run_->choice((int)i)) ? ", paid" : ", $" + commas(q.pick[i].cost)) : std::string(q.pick[i].text)), w - 64);
     yy += 40;
   }
   float k = x + 26;
@@ -1464,7 +1558,7 @@ inline bool Stories::steer(int dy, bool ok, bool esc, int hit, int over) {
   if (far_(i)) {
     if (bar() || !(sure ^= 1)) {
       if (bar()) return false;
-      const int m = left(i) + 1;
+      const int m = left(i) - 90;  // time to get there: that is four and a half minutes at the wheel
       places.dip([m] { weeksPass(m, "You did what one does"); });
       return true;
     }
