@@ -520,7 +520,22 @@ def areas(c):
         if t.get("amenity") == "parking" and k == "lot": A["stalls"].append(g)
     for q in c.courts: A["paved"].append(Polygon(q["pad"]).buffer(0))
     c.lu = lu; c.parking = A["stalls"]; c.schools = [g for g in (geom(c, q) for q in c.el if q["type"] != "node" and q.get("tags", {}).get("amenity") in ("school", "kindergarten") and "building" not in q["tags"]) if g is not None]
+    c.oval = oval(c, A)
     return A
+
+
+def oval(c, A):
+    """The grounds of a race track (tools/city_speedway.py): what is paved, what is gravel, and where neither trees nor fences may stand. Its heights go into the text of the pack, see src/speedway.h."""
+    p = f"{ROOT}/tools/cities/{c.name}.speedway.json"
+    if not os.path.exists(p): return None
+    with open(p) as f: q = json.load(f)
+    if not box(c.x0, c.z0, c.x0 + c.nx * T, c.z0 + c.nz * T).contains(box(*q["box"])): return None
+    W = Polygon(q["wall"]); G_ = unary_union([Polygon(g).buffer(0) for g in q["gravel"]]); pave = less(W.buffer(.2), unary_union([Polygon(g).buffer(0) for g in q["island"]])); ids = set(c.cfg.get("speedway_drives", [])); way = []
+    for e in c.el:  # its own drives are gravel
+        if e["id"] in ids and e["type"] == "way": way.append(LineString([c.xy(g["lat"], g["lon"]) for g in e["geometry"]]))
+    if way: far = [k for k in A["service"] if any(k[0].equals(l) for l in way)]; A["service"] = [k for k in A["service"] if k not in far]
+    A["paved"].append(Polygon(q["plaza"]).buffer(0))
+    return {"slab": cut(Polygon(q["concrete"]).buffer(0), pave), "pave": pave, "gravel": less(unary_union([G_] + [l.buffer(2.7) for l in way]), pave), "wall": W, "bare": unary_union([W.buffer(9), Polygon(q["plaza"]).buffer(5), Polygon([W.exterior.interpolate(W.exterior.project(Point(x, z))).coords[0] for x, z in q["plaza"]] + q["plaza"][::-1]).convex_hull])}
 
 
 def driveways(B, roads, A, plan={}):
@@ -872,7 +887,9 @@ def tile(ij):
     bare_ = [r for r in low if not r["tunnel"] and r["cls"] != "entrance" and not (r["rank"] >= 2 and G.town(r))]
     keep_ = unary_union([road, serv, walk, verge, water, blds]) if bare_ else None
     gravel = less(U([survey.strip(r, SHOULDER, quad_segs=6) for r in bare_]), keep_) if bare_ else Polygon()
-    bank = less(less(gravel.buffer(RISE, join_style=2, mitre_limit=2), keep_), gravel) if bare_ else Polygon()
+    race = G.oval and G.oval["bare"].union(G.oval["gravel"]).intersects(M); track = cut(G.oval["pave"], M) if race else Polygon(); clear_ = cut(G.oval["bare"], M) if race else Polygon()
+    if race: keep_ = unary_union([road, serv, walk, verge, water, blds, track]); gravel = unary_union([less(gravel, track), less(cut(G.oval["gravel"], M), keep_)])
+    bank = less(less(unary_union([gravel, track]).buffer(RISE, join_style=2, mitre_limit=2), keep_), gravel) if bare_ or race else Polygon()
     dirt = U([l.buffer(w, quad_segs=2) for l, w in pick("dirt", M)])
     lot = U(pick("lot", M)); pave = U(pick("paved", M))
     use = pick("lu", M)
@@ -894,7 +911,7 @@ def tile(ij):
     if not dip.is_empty: take(GRAVEL, U([q.gravel for q in pick("cut", M) if hasattr(q, "raise_")])); take(ROAD, U([q.area(q.R) for q in pick("cut", M) if not hasattr(q, "raise_")])); take(WALK, dip)
     if not isles.is_empty:
         for g in polys(cut(isles, kerbs)): take(PAVED if survey.width(g) < 2.3 else GRASS, g)
-    take(WATER, water); take(SETT, cut(road, U([LineString(r["p"]).buffer(r["hw"] + .1, cap_style=2) for r in low if r["sett"]]))) ; take(ROAD, road); take(APRON, apron); take(LOT, serv); take(SAND, pit); walk = unary_union([walk, slab]) if not slab.is_empty else walk; take(WALK, walk); take(LOT, less(lot, blds)); take(GRAVEL, gravel); take(BANK, bank); take(PATH, path); take(PAVED, pave)
+    take(WATER, water); take(APRON, cut(G.oval["slab"], track) if race else track); take(LOT, track); take(SETT, cut(road, U([LineString(r["p"]).buffer(r["hw"] + .1, cap_style=2) for r in low if r["sett"]]))) ; take(ROAD, road); take(APRON, apron); take(LOT, serv); take(SAND, pit); walk = unary_union([walk, slab]) if not slab.is_empty else walk; take(WALK, walk); take(LOT, less(lot, blds)); take(GRAVEL, gravel); take(BANK, bank); take(PATH, path); take(PAVED, pave)
     take(SAND, U(pick("sand", M))); take(PITCH, U(pick("pitch", M))); take(SAND, dirt); take(WOOD, U(pick("wood", M))); take(GRASS, green)
     take(PAVED, less(hard, U(pick("wood", M)))); take(FARM, U(pick("farm", M))); take(YARD, home)
     lay.append((GRASS, left))
@@ -924,7 +941,7 @@ def tile(ij):
         out += struct.pack("<BII", k, len(v), len(ix)) + np.array(v, "<i2").tobytes()
         if k == BANK and v:  # how far up each corner is
             P = shapely.points(np.array(v, float) / Q + (x0, z0))
-            d0, d1 = shapely.distance(P, unary_union([gravel, road])), shapely.distance(P, less(M, unary_union([gravel, road, serv, lot, bank]).buffer(.02)))
+            d0, d1 = shapely.distance(P, unary_union([gravel, road, track])), shapely.distance(P, less(M, unary_union([gravel, road, track, serv, lot, bank]).buffer(.02)))
             out += np.where(d0 < .06, 0, np.round(255 * d0 / np.maximum(d0 + d1, .01))).astype(np.uint8).tobytes()
         out += np.array(ix, "<u2" if len(v) < 65536 else "<u4").tobytes()
     # edges, land or kerb on the left as drawn; clipped to this tile
@@ -973,7 +990,7 @@ def tile(ij):
     # trees: mapped ones, woods, street trees and yards
     tr = []
     deck = U([LineString(r["p"]).buffer(r["hw"] + 1) for r in pick("deck", M)] + [tracks.buffer(.6), dip.buffer(.9), held])  # nothing grows through a raised road or on a track
-    full = unary_union([road, serv, walk, water, blds, lot, deck, pit]).buffer(1.2)
+    full = unary_union([road, serv, walk, water, blds, lot, deck, pit, clear_, gravel if race else Polygon()]).buffer(1.2)
     shapely.prepare(full); tight = unary_union([road.buffer(.5), unary_union([serv, water, walk, lot]).buffer(.35), deck, blds.buffer(2.2)]); shapely.prepare(tight)
     pads = [(*q["m"], q["r"] + 7) for q in G.cfg.get("things", []) if q["type"] == "helipad"]
     def add(x, z, k, s):
@@ -1331,7 +1348,10 @@ def doors(c, B, roads, sid):
 
 def told(cfg, name):  # the text part of a pack: colours, words, fronts and looks of shops, arrows on the asphalt
     p = f"{ROOT}/tools/cities/{name}.arrows.json"; a = json.load(open(p))["arrows"] if os.path.exists(p) else []
-    return "arrows=" * bool(a) + "".join(f"{x:.0f} {z:.0f} {d} {w};" for x, z, d, w in a) + "\n" * bool(a) + "".join(f"{k}={v}\n" for k, v in [*cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in cfg.get("palette", {}).items()), *(("word", f"{k}|{v}") for k, v in cfg.get("words", {}).items()), *(("front", front(k, v)) for k, v in cfg.get("fronts", {}).items()), *(("style", front(k, v)) for k, v in cfg.get("looks", {}).items()), *(("street_" + k, v) for k, v in cfg.get("look_streets", {}).items()), *houses.told(cfg)])
+    p = f"{ROOT}/tools/cities/{name}.speedway.json"; o = json.load(open(p)) if os.path.exists(p) else {}
+    flat = lambda v: v if isinstance(v, str) else " ".join(f"{x:g}" for q in v for x in (q if isinstance(q, list) else [q])) if isinstance(v, list) else str(v)
+    race = "".join(f"oval_{k}={flat(v)}\n" for k, v in o.items() if k not in ("note", "island", "gravel", "plaza", "pitback")) + "".join(f"oval_{k}{n}={flat(v)}\n" for k in ("island", "pitback") for n, v in enumerate(o.get(k, [])))
+    return "arrows=" * bool(a) + "".join(f"{x:.0f} {z:.0f} {d} {w};" for x, z, d, w in a) + "\n" * bool(a) + "".join(f"{k}={v}\n" for k, v in [*cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in cfg.get("palette", {}).items()), *(("word", f"{k}|{v}") for k, v in cfg.get("words", {}).items()), *(("front", front(k, v)) for k, v in cfg.get("fronts", {}).items()), *(("style", front(k, v)) for k, v in cfg.get("looks", {}).items()), *(("street_" + k, v) for k, v in cfg.get("look_streets", {}).items()), *houses.told(cfg)]) + race
 
 
 def retell(name):

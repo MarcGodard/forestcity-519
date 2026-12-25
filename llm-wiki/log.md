@@ -2,6 +2,8 @@
 
 ## 2026-12-25
 
+- [Delaware Speedway](speedway.md) added: map to longitude -81.45, track, stock cars, race
+  nights; what is measured, what is guessed, what a wider pack changes.
 - [Realism list](realism-list.md): thirty differences between game and photographs or
   published figures, ranked. No game code changed.
 - [Remembered places](remembered-places.md) added: thirteen places of the owner's list
