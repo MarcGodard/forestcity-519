@@ -39,6 +39,9 @@ static const vec3 PLOUGH{236 / 255.f, 121 / 255.f, 26 / 255.f};
 static const vec3 HAULER[2] = {{232 / 255.f, 235 / 255.f, 230 / 255.f}, {40 / 255.f, 107 / 255.f, 68 / 255.f}};
 static inline int hauls(int kind, vec3 col) { return kind != VK_TRUCK ? 0 : len(col - HAULER[0]) < .004f ? 1 : len(col - HAULER[1]) < .004f ? 2 : 0; }  // 0 neither
 static inline bool ploughs(int kind, vec3 col) { return kind == VK_TRUCK && len(col - PLOUGH) < .004f; }
+// And a learner with an instructor beside him: a small car in this one white, with a sign on the roof (CarArt::learner).
+static const vec3 LEARNER{238 / 255.f, 240 / 255.f, 234 / 255.f};
+static inline bool learns(int kind, vec3 col) { return kind == VK_COMPACT && len(col - LEARNER) < .004f; }
 static inline bool medic(int kind, vec3 col) { return kind == VK_VAN && len(col - MEDIC) < .004f; }
 static const vec3 HAUL_AXIS{-3.02f, 2.42f, 0};  // where the blade of a garbage truck hangs
 static inline bool armoured(int kind) { return kind == VK_TANK || kind == VK_LAV; }
@@ -4318,7 +4321,7 @@ struct CarArt {
     GpuMesh body, guts, wheel, part[VP_N];
   } husk[VK_N];  // burnt out: bare, rusting metal and ash
   Lod lod[VK_N][2];
-  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, gauge, tank[5], lav[2][5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], plough[2], haul[2][3], crack[VK_N][8], shard[VK_N][8],
+  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, gauge, tank[5], lav[2][5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], learner, plough[2], haul[2][3], crack[VK_N][8], shard[VK_N][8],
       sitter[2][CREW], crew;
   Lod bareLod[2];
   GpuMesh bareFar, bareMid;  // of a truck without its box
@@ -4383,6 +4386,15 @@ struct CarArt {
     m.bbox({-4.02f, .62f, -.35f}, {-3.74f, 1.02f, .35f});
     m.cyl({-3.95f, .40f, 0}, {-3.95f, .46f, 0}, .27f, .27f, 12, true);
     m.cyl({-3.95f, .46f, 0}, {-3.95f, .64f, 0}, .04f, .04f, 6, true);
+  }
+  static void roofSign(Mesh &d, float roof) {
+    MB m(&d);
+    const float x = -.12f, y = roof + .035f;
+    m.st = S(0x1c1d20, M_PLAIN, .5f);
+    m.box({x, y + .012f, 0}, {.12f, .014f, .30f});
+    m.st = S(0xf4c81c, M_PLAIN, .45f);
+    m.roundBox({x, y + .135f, 0}, {.05f, .11f, .36f}, .02f);
+    for (int s : {1, -1}) CarBuild::flag(m, mTrans({x + s * .0525f, y + .135f, 0}) * mQuat(qbasis({0, 0, (float)-s}, {0, 1, 0})), .68f, .19f, CarSigns::learner, .02f);
   }
   // The body of a rear loader: a smooth box, and behind it the hopper, open at the back, with two steps for the crew. part 1: the blade that sweeps through the hopper, about HAUL_AXIS; 2: the lamp alight.
   static void hauler(Mesh &d, int type, int part) {
@@ -4651,6 +4663,7 @@ struct CarArt {
       needle(m);
       gauge.upload(m);
       for (int i = 0; i < 3; i++) m.clear(), ambulance(m, i), medic[i].upload(m);
+      m.clear(), roofSign(m, info[VK_COMPACT].roofY), learner.upload(m);
       for (int i = 0; i < 2; i++) m.clear(), ploughGear(m, i), plough[i].upload(m);
       for (int i = 0; i < 6; i++) m.clear(), hauler(m, i / 3, i % 3), haul[i / 3][i % 3].upload(m);
       stripped();

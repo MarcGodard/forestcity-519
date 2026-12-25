@@ -469,7 +469,7 @@ struct Gigs {
     if (c && c->s().cls != VC_BICYCLE && (limitT -= dt) <= 0) {
       limitT = .25f;
       const int l = gMap.nearest(c->p, nullptr, c->fwd(), false, 9);
-      const bool over = l >= 0 && len(v) * 3.6f > roundf(gMap.lane[l].spd / .97f * 3.6f / 10) * 10 + 20;
+      const bool over = l >= 0 && len(v) * 3.6f > roundf(gMap.lane[l].spd / .97f * 3.6f / 10) * 10 + 25;  // as the police see it
       fastT = over ? fastT + .25f : 0;
       if (fastT > 1) o |= 4;
     }

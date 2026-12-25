@@ -586,7 +586,8 @@ struct Saves {
       if (q.first == OPTIONS) lastOpt = q.second;
     pen = std::thread([this, o, to = dir] {
       bool ok = true;
-      for (auto &q : o) ok &= write(to, q.first, q.second);
+      for (auto &q : o)
+        if (!write(to, q.first, q.second) && q.first != OPTIONS) ok = false;  // options alone do not make a game count as unsaved
       result = ok ? 1 : 2;
       busy = false;
     });

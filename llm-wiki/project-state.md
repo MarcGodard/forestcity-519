@@ -293,3 +293,5 @@ Gear section (owner's idea, 2026-12-24, after 0.2 with the exploring tasks): pag
 doing something in the city, never by money alone, each with one small effect and a line on where it came
 from; what is not found yet shows as a grey shape with a hint. Today he owns only the outfit he bought last:
 clothes bought stay in it too. First item, in 0.2: the pink glasses.
+Crash reports (owner, 2026-12-24, for 0.2, branch `reports`): game -> game server, grouped there -> the website's public
+/error-report, which files them in Sitetra's error log under the site. No key and no change to Sitetra needed.
