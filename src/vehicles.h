@@ -4503,7 +4503,7 @@ static void buildWheel(Mesh &o, float R_, float W, int st, int lod) {
 }
 
 struct CarArt {
-  static const int RIDERS = 12;
+  static const int RIDERS = 12, STANDERS = 7;
   static const int CREW = 7;  // seated stand-ins: six civilians and a police officer
   struct Lod {
     GpuMesh whole, glass, body, part[VP_N], pane[VP_N], dpane[4];
@@ -4513,7 +4513,7 @@ struct CarArt {
   } husk[VK_N];  // burnt out: bare, rusting metal and ash
   Lod lod[VK_N][2];
   GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, helmNow, gauge, tank[5], lav[2][5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], learner, stock[STOCKS], plough[2], haul[2][3], crack[VK_N][8], shard[VK_N][8],
-      sitter[2][CREW], rider[3][RIDERS], crew;  // rider: people on a bus, near, middle and far
+      sitter[2][CREW], rider[3][RIDERS], stander[3][STANDERS], crew;  // rider: people on a bus, near, middle and far; stander: those who hold on to a pole
   Lod bareLod[2];
   GpuMesh bareFar, bareMid;  // of a truck without its box
   Shield shield[VK_N];
@@ -4952,6 +4952,14 @@ struct CarArt {
         drawPerson(b, onBench(c), crewLook(c * 37 + 11, DR_CIVIL), e);
         rider[e][c].upload(m);
       }
+    for (int c = 0; c < STANDERS && !first; c++)
+      for (int e = 0; e < 3; e++) {
+        Mesh m;
+        MB b(&m);
+        const Look l = standLook(c);
+        drawPerson(b, onPole(c, l), l, e);
+        stander[e][c].upload(m);
+      }
     for (int c = 0; c < CREW; c++)
       for (int e = 0; e < 2; e++) {
         Mesh m;
@@ -5082,6 +5090,36 @@ struct CarArt {
       (q ? b.haR : b.haL) = h;
       (q ? b.pmR : b.pmL) = ride ? vec3{0, -.07f, 0} : ax * .108f;
       (q ? b.elbR : b.elbL) = {-.3f, -1, o * .7f};
+    }
+    return solveBody(b);
+  }
+  static Look standLook(int n) {
+    Look l = crewLook(n * 53 + 29, DR_CIVIL);
+    l.bag = n % 3 == 0 ? 1 : n % 3 == 1 ? 4 : 0;
+    l.scale = 1;  // the pole is where it is
+    if (n & 1) l.hold = 1;
+    return l;
+  }
+  // Standing on a bus: feet at the origin, facing x, the pole at POLE before his right shoulder.
+  static constexpr vec3 POLE{.27f, 0, .30f};
+  static Skel onPole(int n, const Look &l) {
+    Move m;
+    BodyIn b = moveBody({0, 0, 0}, 0, m, l, 0);
+    const vec3 U{0, 1, 0}, F{1, 0, 0}, R{0, 0, 1};
+    for (int q = 0; q < 2; q++) {  // legs apart, against the curves
+      const float o = q ? 1.f : -1.f;
+      const vec3 an{q ? -.05f : .06f, ANKLE, o * .150f};
+      (q ? b.anR : b.anL) = an, (q ? b.toeR : b.toeL) = an + norm(F + R * (o * .30f)) * .15f;
+    }
+    b.pelvis = {-.01f, .925f, .015f};
+    const float high = n % 3 == 0 ? 1.52f : n % 3 == 1 ? 1.26f : 1.40f;
+    reachTo(b, 1, POLE + vec3{-.050f, high, .046f}, -U + R * .5f, 1, norm(F * .35f - R) * .112f);
+    if (l.hold) {  // reads what is on the phone
+      const vec3 ch = b.pelvis + b.spine * .36f;
+      reachTo(b, 0, ch + F * .22f - U * .08f - R * .02f, -U - R * .5f, 1, norm(U * .65f - F * .75f) * .072f);
+      b.look = norm(F * .8f - U * .62f - R * .1f);
+    } else {
+      b.look = norm(F - U * .08f + R * (.5f * sinf(n * 2.1f + 1)));
     }
     return solveBody(b);
   }

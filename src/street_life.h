@@ -927,6 +927,38 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   return k;
 }
 
+// Feet on kerbs, stairs and slopes: each stands on the ground under it. The ground is taken a little before and behind as well, so a foot rises to the next step before it is there.
+static void footing(Skel &k, const NpcS &n, const Look &L) {
+  if (n.pose != PK_NONE && n.pose != PK_RUN) return;
+  const vec3 F = yawDir(n.yaw);
+  float d[2], most = 0;
+  for (int q = 0; q < 2; q++) {
+    const vec3 a = k.j[q ? J_ANR : J_ANL] + F * .05f;
+    d[q] = 0;
+    for (float o : {-.10f, 0.f, .10f}) d[q] += clampf(W.ground(a.x + F.x * o, a.z + F.z * o, n.p.y + .3f).y - n.p.y, -.24f, .24f) / 3;
+    most = std::max(most, fabsf(d[q]));
+  }
+  if (most < .012f) return;
+  const float low = std::min(0.f, std::max(d[0], d[1])) + std::min(0.f, std::min(d[0], d[1])) * .5f;  // no leg grows
+  for (vec3 &p : k.j) p.y += low;
+  for (int q = 0; q < 2; q++) {
+    const int h = q ? J_HIPR : J_HIPL, to = q ? J_TOER : J_TOEL, so = q ? J_SOR : J_SOL;
+    const vec3 pole = k.j[h + 1] - (k.j[h] + k.j[h + 2]) * .5f + F * .05f, was = k.j[h + 2];
+    k.j[h + 2].y += d[q] - low;
+    k.j[h + 1] = ik2(k.j[h], k.j[h + 2], THIGH * L.scale, SHIN * L.scale, pole);
+    const vec3 by = k.j[h + 2] - was;
+    k.j[to] += by, k.j[so] += by;
+  }
+}
+// Where his eyes are: on the player when he is close, on whom he talks to, else about.
+static void eyesOf(const NpcS &n, const Skel &k, const Snap &s) {
+  const vec3 hd = k.j[J_HEAD], f = k.j[J_LOOK] - hd, to = s.sk.j[J_HEAD] - hd;
+  const vec2 e = darting(s.t, n.id);
+  gFace.side = e.x, gFace.up = e.y, gFace.talk = n.talk;
+  if (const float d = len(to); d > .3f && d < 6 && fmodf(s.t * .13f + n.id * .37f, 1) < .6f)
+    if (const float a = wrapPi(atan2f(to.z, to.x) - atan2f(f.z, f.x)); fabsf(a) < .62f) gFace.side = a / .48f, gFace.up = clampf((to.y - f.y * 5 * d) / d * 3, -1, 1);
+}
+
 static void dog(MB &b, const NpcS &n, bool fine) {
   const int id = n.id;
   const float s = petSize(id), ph = n.petPh;
@@ -1280,7 +1312,7 @@ struct Life {
     float lets = 0;  // seconds he has stood for a car that stands for him
     float lat = 0, t = 0, think = 0, stopT = 20, stun = 0, cool = 0, hp = 1, cheer = 0, clap = 0, phone = 0, talk = 0, gaze = 0, hype = 0, hypeT = 0,
           guts = .5f, stuck = 0, limp = 0, a = 0, b = 0, face = 0, bite = 0, eyeT = 0, dread = 0, downT = 0, fuss = 0, slow = 1, petYaw = 0, petPh = 0,
-          petV = 0, gy = 0;
+          petV = 0, gy = 0, yaw0 = 0, turn = 0;
     vec3 dir{1, 0, 0}, goal, home, slide, from, eye, pet,
         was;  // t: seconds left, or since it began. dread: until fear takes over, fuss: how long it then lasts, from: of what. eye: what he looks at for eyeT
               // seconds. guts: 0 timid .. 1 brave. was: where he stood when last checked for progress. gy: the floor under him
@@ -3179,8 +3211,11 @@ struct Life {
   }
   // The phase that keeps the feet where they are while the body moves on.
   static void stride(Npc &n, float dt) {
-    const float v = n.sp, was = floorf(n.phase / PI);
+    const float v = n.sp, turned = fabsf(wrapPi(n.yaw - n.yaw0)), was = floorf(n.phase / PI);
     n.phase += v < 2.1f && (n.mode != M_FLEE || v < 2) ? v * dt * gaitRate(n.look) : v * dt * TAU / strideOf(v);
+    n.yaw0 = n.yaw;
+    n.turn = damp(n.turn, v < .4f && turned < 1 ? std::min(.42f, turned / dt * .30f) : 0, 7, dt);  // on the spot he turns in small steps
+    if (n.turn > .06f) n.phase += turned * 2.4f + n.turn * dt * 4;
     if (const float now = floorf(n.phase / PI); now != was && v > .3f && Snow::lies() && len(n.p - hero.p) < 32) Snow::foot(n.p, n.yaw, (int)now & 1, n.look.scale);
     if (n.phase > 1000 * TAU) n.phase -= 1000 * TAU;
   }
@@ -4319,7 +4354,7 @@ struct Life {
       o.p = n.p;
       o.yaw = n.yaw;
       o.phase = n.phase;
-      o.speed = n.sp;
+      o.speed = std::max(n.sp, n.turn);
       o.react = n.react;
       o.cheer = n.cheer;
       o.phone = n.phone;
@@ -4420,15 +4455,20 @@ struct Life {
       const Look &l = gWardrobe.out(o.look);
       int lod = q[k].d < 8.5f && k < 7 ? 0 : q[k].d < 25 && k < 30 ? 1 : 2;
       Skel sk = personSkel(o, l, s);
+      if (lod < 2) footing(sk, o, l);
+      if (!lod) eyesOf(o, sk, s);
       drawPerson(b, sk, l, lod);
+      gFace = {};
       fx.feet(sk, len(o.p - v.eye));
       if (q[k].d < 60 && (o.hold || o.kit)) carry(b, o, l, sk, s, lod == 0);
     }
     for (const Shown &o : gShown) {
       Skel sk = personSkel(o.n, o.l, s);
       const float d = len(o.n.p + vec3{0, .9f, 0} - v.eye) * zoom;
+      if (d < 25) footing(sk, o.n, o.l), eyesOf(o.n, sk, s);
       if (d < 58) drawPerson(b, sk, o.l, d < 8.5f ? 0 : d < 25 ? 1 : 2);
       else drawFar(b, sk, o.l);
+      gFace = {};
       if (o.n.hold || o.n.kit) carry(b, o.n, o.l, sk, s, d < 8.5f);
     }
     for (const FarS &o : s.far) {

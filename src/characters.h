@@ -148,6 +148,12 @@ static Skel solveBody(BodyIn b) {
 enum Slot { C_SKIN, C_FACE, C_EAR, C_WHITE, C_HAIR, C_HAT, C_HAT2, C_SHOE, C_SOLE, C_TRIM, C_TIP, C_N };
 static vec3 slot(int c, float shade = 1) { return {c / 255.f, shade * (180 / 255.f), 0}; }
 // swell: how far a full beard (template colour b) and a goatee (a) stand out from the face
+// What a face does just now, for the next drawPerson(): where the eyes go against the head (-1..1, right and up) and how much he talks. Fits the spare byte of its corners, 255: left to the shader.
+struct FaceNow {
+  float side = 0, up = 0, talk = -1;
+  uint8_t code() const { return talk < 0 ? 255 : (uint8_t)((int)((clampf(side, -1, 1) + 1) * 7 + .5f) << 4 | (int)(sat(talk) * 3 + .5f) << 2 | (int)(clampf(up, -1, 1) + 1.5f)); }
+};
+static FaceNow gFace;
 static void stamp(MB &m, const Mesh &t, const mat4 &X, const Finish *pal, vec2 swell = {0, 0}, vec2 mark = {0, 0}) {  // mark: whole numbers added to the uv of a face, for face() in FS_SCENE
   auto &o = *m.out;
   const uint32_t b = (uint32_t)o.v.size();
@@ -170,8 +176,9 @@ static void stamp(MB &m, const Mesh &t, const mat4 &X, const Finish *pal, vec2 s
     d->p = {M[0] * p.x + M[4] * p.y + M[8] * p.z + M[12], M[1] * p.x + M[5] * p.y + M[9] * p.z + M[13], M[2] * p.x + M[6] * p.y + M[10] * p.z + M[14]};
     d->n = {M[0] * n.x + M[4] * n.y + M[8] * n.z, M[1] * n.x + M[5] * n.y + M[9] * n.z, M[2] * n.x + M[6] * n.y + M[10] * n.z};
     d->uv = q.uv;
-    if (q.c[0] == C_FACE) d->uv = d->uv + mark;
+    if (q.c[0] == C_FACE) d->uv = d->uv + mark, cm[3] = gFace.code();
     memcpy(d->c, cm, 4);
+    cm[3] = 255;
     memcpy(d->m, cm + 4, 4);
     d++;
   }
@@ -2488,6 +2495,12 @@ static float standOn(float t, int seed) {
 // A wrist when the phone is at the ear, from the middle of the head: the elbow hangs low in front of the ribs, the hand lies along the jaw.
 static vec3 callAt(vec3 out, vec3 F) { return out * .116f + F * .040f - vec3{0, .150f, 0}; }
 static vec3 callElbow(vec3 out, vec3 F) { return out * .50f + F * .30f - vec3{0, 1, 0}; }
+// Eyes jump, rest a moment and jump on; they are where the head goes before it gets there.
+static vec2 darting(float t, int seed) {
+  const float i = floorf(t * 1.1f + .35f * sinf(t * .9f + seed) + seed * .37f);
+  auto h = [&](float k) { const float a = sinf(i * k + seed * 7.13f) * 43.758f; return a - floorf(a); };
+  return h(3.1f) < .45f ? vec2{0, 0} : vec2{(h(12.9898f) - .5f) * 1.3f, h(4.7f) < .3f ? -1.f : 0.f};
+}
 static const float IN_POCKET = .033f;  // length of a palm that is not drawn: the hand is in there
 static BodyIn moveBody(vec3 p, float yaw, const Move &m, const Look &L, float tm) {
   BodyIn b;
