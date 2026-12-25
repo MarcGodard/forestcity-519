@@ -1033,7 +1033,8 @@ struct Speedway {
         const bool up = cheerT > .3f + (h >> 22 & 7) * .12f && (h >> 20 & 3);  // on their feet when there is something to see
         p.y += .14f + (up ? .06f * fabsf(sinf(gTime * 6 + (h & 63))) : 0);
         const float d = len(p + vec3{0, .4f, 0} - v.eye);
-        if (d < 1.6f || (hero.veh < 0 && len(p - hero.p) < 1.5f)) continue;  // nobody in his lap or between him and the camera
+        const vec3 to = hero.p - v.eye, off = p - v.eye;
+        if (d < 1.6f || (hero.veh < 0 && len(to) < 9 && (len(p - hero.p) < 1.5f || len(flat(off - to * clampf(dot(off, to) / std::max(.01f, dot(to, to)), 0, 1))) < .95f))) continue;  // nobody in his lap or between him and the camera
         const int who = (h >> 8) & 0xffff, m_ = d < 14 ? (d < 5 ? 0 : SITTERS) + (up ? SEATED + who % (SITTERS - SEATED) : who % SEATED) : 2 * SITTERS + (up ? FANS : 0) + who % FANS;
         all.push_back({d, .7f + .3f * ((h >> 16 & 31) / 31.f), m_, mAt(p, atan2f(look.z, look.x) + ((h >> 26 & 15) / 15.f - .5f) * .5f)});  // tone: or the same few people read as noise
       }
