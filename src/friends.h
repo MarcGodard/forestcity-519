@@ -238,9 +238,9 @@ struct Friends {
     ink.text(FN_CAPS, 17, x + w - 22, q, Ink::C(0x6a665c), fmt("%d", (int)ceilf(std::max(0.f, LASTS - asked()))), 1);
     hud.take(x, y, w, H);
   }
-  // Where nothing else of the picture has its place yet: there, under what is there, or beside it. The card of a house for sale stands where this one would.
+  // Where nothing else of the picture has its place yet: there, under what is there, or at the left, where he does not hide himself. The card of a house for sale stands where this one would.
   static std::pair<float, float> room(float x, float y, float w, float h) {
-    for (int side = 0; side < 3; side++) {
+    for (const float x1 = x; x == x1 || x == 28; x = x == x1 ? 28 : -1) {
       float q = y;
       for (int k = 0; k < 8; k++) {
         const auto b = std::find_if(hud.busy.begin(), hud.busy.end(), [&](const auto &r) { return r.x < x + w + 6 && r.x + r.w > x - 6 && r.y < q + h + 6 && r.y + r.h > q - 6; });
@@ -248,9 +248,8 @@ struct Friends {
         q = b->y + b->h + 18;
         if (q + h > ink.H - 16) break;
       }
-      x -= w + 90;
     }
-    return {x, y};
+    return {28, y};
   }
   void notice() const {
     const auto l = ink.fold(FN_BODY, 16, news, 268);
