@@ -1468,7 +1468,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
       int a = n - 6;
       const bool suit = tt == 4;
       const bool scarf = L.wear & WR_SCARF;
-      if (!scarf) bod.ribbon(a, jt, .25f, .25f, .004f, .062f, suit ? vec3{.60f, .60f, .585f} : L.top2 * .8f);
+      if (!scarf) bod.ribbon(a, jt, .25f, .25f, .004f, suit ? .046f : .036f, suit ? vec3{.60f, .60f, .585f} : L.top2 * .8f);
       if (suit) bod.ribbon(a, jt, .25f, .25f, .013f, .012f, L.trim, .009f);
       if (!scarf)
         for (float o : {-1.f, 1.f}) bod.ribbon(a - 1, jt, .25f + o * .004f, .25f + o * .080f, suit ? .008f : .012f, suit ? .018f : .024f, T * .90f, .010f);
@@ -2597,13 +2597,13 @@ static void tailored(Look &l) {
   } else if (l.topT == 1)
     l.pat = (a < .35f) | (b < .30f) << 1;
   else if (l.topT == 2 && !job)
-    l.pat = l.top.z > l.top.x * 1.25f && l.top.z > .10f && a < .6f ? 1 : l.top.x < .12f && a > .86f ? 2 : a < .34f ? 3 : a < .46f ? 4 : 0;
+    l.pat = l.top.z > l.top.x * 1.25f && l.top.z > .28f && a < .6f ? 1 : l.top.x < .32f && a > .86f ? 2 : a < .34f ? 3 : a < .46f ? 4 : 0;
   else if (l.topT == 3)
     l.pat = a < .28f;
   else if (l.topT == 4)
     l.pat = a < .18f ? 3 : 0;
   if (!l.skirt && !job && l.topT != 4 && !l.stripes && !(l.wear & (WR_TIE | WR_SHORTS)))
-    l.legT = l.pants.z > l.pants.x * 1.2f && l.pants.z > .05f ? 1 : l.pants.x < .05f && c < .45f ? 1 : c > .90f ? 3 : c > .78f && !l.fem ? 4 : 0;
+    l.legT = l.pants.z > l.pants.x * 1.2f && l.pants.z > .18f ? 1 : l.pants.x < .20f && c < .45f ? 1 : c > .90f ? 3 : c > .78f && !l.fem ? 4 : 0;
 }
 // Anybody in the street: mostly private people, now and then somebody at work.
 static vec3 worn(vec3 c, float pure) {

@@ -70,7 +70,7 @@ static Look summery(Look l, const float *u, bool runs) {
 }
 // What hangs in the hall in London from November to March: seven of ten black, charcoal, navy or grey, then olive, brown and wine; one in twelve is bright.
 static vec3 coatColour(bool fem, bool coat, float a, float b) {
-  if (a < .08f) return worn(pickOf({0x8a2a24, 0x24507a, 0x9a6a24, 0x2f5a44, 0x7a7e86}, b), .75f);
+  if (a < .08f) return worn(pickOf({0x6a2622, 0x24507a, 0x7a5a2c, 0x2f5a44, 0x7a7e86}, b), .7f);
   if (a < .62f) return worn(pickOf({0x17181b, 0x1c1d21, 0x1c1d21, 0x23262e, 0x2b2d33, 0x1f2a40, 0x232c40, 0x3a3d44}, b), .8f);
   if (coat) return worn(pickOf({0x7a6248, 0x4a4d55, 0x3b332c, 0x5a5e66, 0x4a2228, 0x8a8072}, b), .7f);
   return fem ? worn(pickOf({0x4a4d55, 0x3f4638, 0x4a2228, 0x857c6a, 0x5c5546, 0xa09a8c, 0x35453e, 0x6a5a48}, b), .7f) : worn(pickOf({0x4a4d55, 0x3f4638, 0x474a36, 0x5c5546, 0x5a5e66, 0x4a3a2c, 0x35453e, 0x6a5a48}, b), .7f);
@@ -93,7 +93,7 @@ static Look outside_(Look l, float t) {
     if (l.hatT == 1 || (l.hatT <= 3 && u[2] < p)) toque(l, worn(pickOf({0x1c1d21, 0x1c1d21, 0x1c1d21, 0x23262e, 0x2b2d33, 0x3a3d44, 0x5a5e66, 0x74777c, 0x2a3348, 0x1f2a40, 0x9a968a, 0x3f4638, 0x4a1a22, 0x5c5546, 0x3a2a20, 0x1c1d21, 0x4a4d55, 0x7a6236, 0x6a2028, 0x2c4a3a}, u[3]), .55f));
   };
   const auto trousers = [&] {
-    if (l.wear & WR_SHORTS || l.skirt || (cold && !(l.wear & (WR_VEST | WR_APRON | WR_BADGE | WR_BRASS)) && (l.pants.y > l.pants.x * 1.2f || (dot(l.pants, vec3{.21f, .72f, .07f}) > .06f && u[18] < .75f)))) l.pants = pickOf({0x23262e, 0x2f3a4e, 0x3b4d6e, 0x2a3650, 0x4a4434, 0x343841, 0x1c1d21, 0x3b4d6e, 0x1c1d21}, u[4]);
+    if (l.wear & WR_SHORTS || l.skirt || (cold && !(l.wear & (WR_VEST | WR_APRON | WR_BADGE | WR_BRASS)) && (l.pants.y > l.pants.x * 1.2f || (dot(l.pants, vec3{.21f, .72f, .07f}) > .30f && u[18] < .85f)))) l.pants = pickOf({0x23262e, 0x2f3a4e, 0x3b4d6e, 0x2a3650, 0x4a4434, 0x343841, 0x1c1d21, 0x3b4d6e, 0x1c1d21}, u[4]);
     l.wear &= ~WR_SHORTS, l.skirt = false;
   };
   if (hot) return summery(l, u, runs);
@@ -109,7 +109,7 @@ static Look outside_(Look l, float t) {
   // ---- legs and feet
   if (l.skirt && u[6] < (cold ? .45f : .75f)) l.trim = pickOf({0x1c1a1e, 0x23262e, 0x3a2c2c}, u[7]);
   else if (l.skirt || cold || u[6] > (t - 9) * .08f) trousers();
-  if (cold && u[8] < .80f) {
+  if (cold && (l.shoeT == 2 || u[8] < .80f)) {
     l.shoeT = 2, l.sole = rgb(0x1a1816);
     l.shoe = pickOf({0x2a1c14, 0x1c1c20, 0x1c1c20, 0x4a3626, 0x3a3d42, 0x2a201a, 0x1c1a1a, 0x6e5238}, u[9]);
   }
