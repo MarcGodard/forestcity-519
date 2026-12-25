@@ -923,6 +923,9 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
     reach(0, j[J_HIPL] - Rt * .12f + d * .16f + U * .05f, 1, -F - U * .4f - Rt * .4f, Rt * .07f);
   }
   j[J_LOOK] = j[J_HEAD] + norm(lk) * (.2f * sc);
+  if (n.lean && (n.pose == PK_NONE || n.pose == PK_RUN))  // the body goes ahead of the feet when he sets off and stays behind when he stops
+    for (int q = 0; q < J_N; q++)
+      if (q != J_ANL && q != J_ANR && q != J_TOEL && q != J_TOER && q != J_SOL && q != J_SOR) j[q] += F * (n.lean * .00075f * smooth(.1f, 1.7f, j[q].y - n.p.y));
   if (moved_) clearArms(k, L);
   return k;
 }
@@ -1312,7 +1315,7 @@ struct Life {
     float lets = 0;  // seconds he has stood for a car that stands for him
     float lat = 0, t = 0, think = 0, stopT = 20, stun = 0, cool = 0, hp = 1, cheer = 0, clap = 0, phone = 0, talk = 0, gaze = 0, hype = 0, hypeT = 0,
           guts = .5f, stuck = 0, limp = 0, a = 0, b = 0, face = 0, bite = 0, eyeT = 0, dread = 0, downT = 0, fuss = 0, slow = 1, petYaw = 0, petPh = 0,
-          petV = 0, gy = 0, yaw0 = 0, turn = 0;
+          petV = 0, gy = 0, yaw0 = 0, turn = 0, sp0 = 0, acc = 0;
     vec3 dir{1, 0, 0}, goal, home, slide, from, eye, pet,
         was;  // t: seconds left, or since it began. dread: until fear takes over, fuss: how long it then lasts, from: of what. eye: what he looks at for eyeT
               // seconds. guts: 0 timid .. 1 brave. was: where he stood when last checked for progress. gy: the floor under him
@@ -3215,6 +3218,7 @@ struct Life {
     const float v = n.sp, turned = fabsf(wrapPi(n.yaw - n.yaw0)), was = floorf(n.phase / PI);
     n.phase += v < 2.1f && (n.mode != M_FLEE || v < 2) ? v * dt * gaitRate(n.look) : v * dt * TAU / strideOf(v);
     n.yaw0 = n.yaw;
+    n.acc = damp(n.acc, dt > 0 ? clampf((v - n.sp0) / dt * .30f, -1, 1) : 0, 7, dt), n.sp0 = v;
     n.turn = damp(n.turn, v < .4f && turned < 1 ? std::min(.42f, turned / dt * .30f) : 0, 7, dt);  // on the spot he turns in small steps
     if (n.turn > .06f) n.phase += turned * 2.4f + n.turn * dt * 4;
     if (const float now = floorf(n.phase / PI); now != was && v > .3f && Snow::lies() && len(n.p - hero.p) < 32) Snow::foot(n.p, n.yaw, (int)now & 1, n.look.scale);
@@ -4356,6 +4360,7 @@ struct Life {
       o.yaw = n.yaw;
       o.phase = n.phase;
       o.speed = std::max(n.sp, n.turn);
+      o.lean = (int8_t)lroundf(n.acc * 100);
       o.react = n.react;
       o.cheer = n.cheer;
       o.phone = n.phone;

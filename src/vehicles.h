@@ -5390,7 +5390,8 @@ struct NpcS {
   vec3 pet;
   float petYaw = 0, petPh = 0;
   int16_t item = 0;
-};  // id: which person (stable while they exist), -1 empty. pose: PoseKind, a and b its parameters. look: index into gWardrobe. hold, kit: what the hands do
+  int8_t lean = 0;
+};  // id: which person (stable while they exist), -1 empty. pose: PoseKind, a and b its parameters. look: index into gWardrobe. hold, kit: what the hands do. lean: -100 stopping .. 100 setting off
     // and carry (HD_ and KT_ in 50c_hands.inc). pet: the dog on the leash
 struct FarS {
   int16_t link = -1, look = 0, id = 0;
@@ -5495,6 +5496,7 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
       z.talk = lerp(x.talk, y.talk, k);
       z.clap = lerp(x.clap, y.clap, k);
       z.gaze = lerp(x.gaze, y.gaze, k);
+      z.lean = (int8_t)lerp((float)x.lean, (float)y.lean, k);
       z.a = lerp(x.a, y.a, k);
       z.b = lerp(x.b, y.b, k);
       z.pet = lerp(x.pet, y.pet, k);
