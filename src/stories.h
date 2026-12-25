@@ -619,6 +619,7 @@ struct Stories {
   static const char *bar() {  // why not now
     if (missions.cur >= 0) return "Finish the job first";
     if (hero.heat > 0) return "Not with the police behind you";
+    if (speedway.signedIn) return "Not before the race is over";
     return hero.dead || hero.busted || hero.mode == PM_RIDE || hero.mode == PM_SWIM ? "Not just now" : nullptr;
   }
   bool sure = false;
@@ -672,6 +673,7 @@ struct Run {
   Memory m;  // a copy: only a chapter that is finished is remembered
   int at = -1;
   float t = 0, clock = -1, hp0 = 1, calm = 1, awayT = 0, still = 0, seekT = 0, heldT = 0;
+  int lone = -1;       // who sat beside him before a second try, and has no car to sit in now
   int pass = -1;       // who sits beside him, and in which car
   Missions::Slot in;
   bool asks = false, yes = false;  // E is for the story just now; and he has pressed it
@@ -797,7 +799,8 @@ struct Run {
     if (mark.on >= 0 && car(mark.on)) player.enter(missions.car[mark.on].i);
     if (mark.pass >= 0) {
       Vehicle *v = mark.on >= 0 ? car(mark.on) : nullptr;
-      if (!v) return missions.act[mark.pass].put(id(mark.pass), Player::freeNear(hero.p + yawDir(hero.yaw) * 1.5f, hero.p.y + 1), hero.yaw + PI);  // the car was his own: ride() asks for one again
+      if (!v) lone = mark.pass;
+      if (!v) return missions.act[mark.pass].put(id(mark.pass), Player::freeNear(hero.p + yawDir(hero.yaw) * 1.5f, hero.p.y + 1), hero.yaw + PI);  // the car was his own: play() has him picked up again first
       missions.act[mark.pass].put(id(mark.pass), v->p, 0);
       getIn(mark.pass, *v);
     }
@@ -816,7 +819,10 @@ struct Run {
     if (q.careful) gigs.feelStart();
     if (q.kind == Step::TOW) hook = false, strap = 1, pull = 0;
     if (q.kind == Step::CHOOSE)
-      while (opt < (int)q.pick.size() && !q.pick[opt].only.ok(m)) opt++;
+      for (bool rich : {true, false}) {  // the first he can take
+        for (opt = 0; opt < (int)q.pick.size() && (!q.pick[opt].only.ok(m) || (rich && q.pick[opt].cost > hero.cash)); opt++) {}
+        if (opt < (int)q.pick.size()) break;
+      }
   }
   // What is watched on the way. False: it is over.
   bool watch(const Step &q, float dt) {
@@ -1146,7 +1152,10 @@ struct Run {
     v->in = VehCtl(), v->mode = VM_SIM;
     const vec3 l = v->local(tail);
     v->in.steer = clampf(atan2f(l.z, std::max(l.x, .5f)) * 1.8f, -1, 1);
-    if (ext < -.3f && v->speed() > .3f && open < -.1f) v->in.brk = clampf(open * open / (2 * std::max(.25f, d - 1.2f)) / 7 + .08f, 0, 1);  // what it takes to stop a metre behind him
+    if (v->speed() > .3f && a->speed() > -.5f) {  // he sees the brake lights, and what is left between them
+      if (a->in.brk > .1f && ext < .1f) v->in.brk = a->in.brk;
+      if (ext < -.3f && open < -.1f) v->in.brk = std::max(v->in.brk, clampf(open * open / std::max(.25f, d - 1.2f) / 7 + .08f, 0, 1));
+    }
     if (len(a->v) < .3f && v->speed() < .3f) v->in.hand = true;
     float now_ = 0;
     if (ext > 0) {
@@ -1378,6 +1387,13 @@ inline void Stories::play(float dt) {
   r.cars_();
   r.people(dt);
   r.t += dt;
+  if (r.lone >= 0) {
+    tale::Step up = tale::ride(r.lone, "");
+    if (st[r.at].kind == tale::Step::DRIVE) up.slot = st[r.at].slot;
+    if (r.tick(up, dt)) r.lone = -1, r.start(st[r.at]);
+    r.yes = false;
+    return;
+  }
   if (st[r.at].too) st[r.at].too(r, dt);
   if (!run_ || missions.cur != Missions::STORY) return;  // it may have let the chapter fail
   const bool done = r.tick(st[r.at], dt);
