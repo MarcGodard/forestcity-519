@@ -960,6 +960,14 @@ inline bool Traffic::put(int id, float s, bool open, int haul, int bus) {
     if (b < 3 + o.v * 1.1f + std::max(0.f, o.v * o.v - go * go) / 5) return false;
   }
   if (gTown.on)
+    for (auto &c : cars.v)  // and for what stands in the lane without being a driver of it, the player above all: he can still stop behind that
+      if (c.on && (c.mode != VM_RAIL || c.guest)) {
+        const vec3 e = c.p - p, f = c.fwd();
+        const float x = dot(e, d), cx = fabsf(dot(f, d)), cz = fabsf(dot(f, rt)), v = std::max(0.f, dot(c.v, d));
+        if (x > 0 && x < 90 && fabsf(e.y) < 4 && fabsf(dot(e, rt)) < sp.half.z + c.s().half.z * cx + c.s().half.x * cz + .4f)
+          go = std::min(go, sqrtf(v * v + 3.2f * std::max(0.f, x - sp.half.x - c.s().half.x * cx - c.s().half.z * cz - 2.5f)));
+      }
+  if (gTown.on)
     for (int k : geo[id].up)  // nor right in front of somebody who comes along from the piece before
       for (int e : {k, geo[k].from})
         if (e >= 0 && hi[e] > lo[e]) {

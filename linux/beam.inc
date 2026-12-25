@@ -72,6 +72,17 @@
       for (int i = 0; i < t; i++) memset(game.in.down, 0, sizeof game.in.down), game.advance(1 / 60.f, true);
     };
     std::map<int, int> on;
+    const auto round = [&](const char *what) {  // who stands or drives close to his vehicle
+      if (hero.veh < 0) return;
+      const Vehicle &c = cars.v[hero.veh];
+      const vec3 f = norm(flat(c.fwd()));
+      fprintf(stderr, "beamrun   %s: %s at %.1f %.1f, health %.3f, %.1f m/s\n", what, c.s().name, c.p.x, c.p.z, c.health, len(c.v));
+      for (auto &o : traffic.ob)
+        if (const vec3 w = o.p - c.p; o.who != 1000 + c.id && len(flat(w)) < c.s().half.x + o.hx + 5) {
+          const Traffic::Agent *a = o.who < 1000 ? &traffic.ag[o.who] : nullptr;
+          fprintf(stderr, "beamrun     %d %s %.1f ahead, %.1f right, %.1f m/s, half %.1f %.1f, bus %d, car %d, foe %d\n", o.who, a ? VEH[a->kind].name : o.who < 2000 ? cars.v[o.who - 1000].s().name : "on foot", dot(w, f), dot(w, vec3{-f.z, 0, f.x}), len(o.v), o.hx, o.hz, a ? a->bus : -1, a ? a->car : -1, a ? a->foe : -1);
+        }
+    };
     for (int i = 0; i < n; i++) {
       const vec2 w = i & 1 ? vec2{r.r(gTown.x0, gTown.x1), r.r(gTown.z0, gTown.z1)} : vec2{r.r(-4500, 4500), r.r(-4500, 4500)};  // every second one in town
       if (hero.riding()) {
@@ -95,10 +106,15 @@
       double most = 0;
       beam.begin(w);
       int pics = 0;
+      float sound = 1;  // how whole it is as he lands: what hit it before he left is no fault of the place
       for (; beam.on() && pics < 900; pics++) {
         const double a = now();
+        const float whole = hero.veh >= 0 ? cars.v[hero.veh].health : 1;
+        const bool dark = beam.ph == Beam::DARK;
         game.advance(1 / 60.f, true);
         most = std::max(most, now() - a);
+        if (hero.veh >= 0 && cars.v[hero.veh].health < whole) round(fmt("hurt in phase %d", (int)beam.ph).c_str());
+        if (!dark && beam.ph == Beam::DARK && k) round("lands"), sound = hero.veh >= 0 ? cars.v[hero.veh].health : 1;
       }
       count++;
       std::string why;
@@ -134,8 +150,9 @@
       else {
         Vehicle &c = cars.v[hero.veh];
         if (c.up().y < .9f) why += " tipped";
-        if (c.health < .99f) why += fmt(" health %.2f", c.health);
+        if (c.health < sound - .0005f) why += fmt(" hurt on arrival, %.3f to %.3f", sound, c.health);
         still(60);
+        
         if (len(flat(c.p - p)) > .6f || len(c.v) > .4f) why += fmt(" rolled %.1f m, %.1f m/s", len(flat(c.p - p)), len(c.v));
         float s;
         vec3 dir;
@@ -149,7 +166,7 @@
           still(5);
           if (best > 6) break;
         }
-        if (best < 3) why += " stuck";
+        if (best < 3) why += " stuck", round("stuck");
       }
       bad += !why.empty();
       fprintf(stderr, "beamrun %3d %-11s to %7.0f %7.0f lands %7.0f %7.0f, %5.0f m off, class %d, moves %4.1f m, worst picture %5.0f ms%s%s\n", i, k ? VEH[kind].name : "on foot", w.x, w.y, p.x, p.z, d, (int)at, best, most * 1000, why.empty() ? "" : "  BAD", why.c_str());

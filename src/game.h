@@ -514,18 +514,14 @@ struct Game {
   void beamed() {  // in the dark: he is somewhere else, in the street as it is after any long way
     const int far_ = cam.mode;
     if (!beam.land()) return gDash.say("NOTHING THERE", "No free ground anywhere near.", 0xe8e4da, 3);
+    if (hero.veh >= 0)
+      for (auto &c : cars.v)  // what the place was chosen without: he stands there now, and Traffic::reset() lays the street round him
+        if (c.on && c.id != hero.veh && !c.his && !c.mission && !c.guest && cars.mate(c) != &cars.v[hero.veh] && len(hero.p - c.p) < cars.v[hero.veh].s().half.x + c.s().half.x + 1) cars.remove(c.id);
     settled();
     cam.mode = far_;
     moments.kept.clear(), moments.open = false;
     traffic.last = {1e6f, 0, 0};
     tick(false);
-    if (hero.veh >= 0)
-      for (auto &c : cars.v)  // the traffic knows nothing yet of him who stands there
-        if (c.on && c.id != hero.veh && !c.his && !c.mission && !c.guest && cars.mate(c) != &cars.v[hero.veh]) {
-          const vec3 e = hero.p - c.p;
-          const float far_ = len(e) - cars.v[hero.veh].s().half.x - c.s().half.x;
-          if (far_ < 4 || (far_ < 45 && dot(c.v, e) > len(c.v) * len(e) * .9f && len(c.v) > 1)) cars.remove(c.id);  // in his place, or too near to stop
-        }
     prev = cur;
   }
   void refund() {  // the wheel still turns: no money is lost on the way out
