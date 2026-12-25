@@ -1225,7 +1225,7 @@ struct Player {
     int best = -1;
     float bd = 1e9f;
     for (auto &c : cars.v) {
-      if (c.guest || c.kept || !carNear(c, hero.p, 4)) continue;
+      if (c.guest || c.kept || c.kind == VK_TRAILER || !carNear(c, hero.p, 4)) continue;
       if ((c.up().y < .35f && !twoWheels(c)) || c.wrecked || len(c.v) > 7.5f || (c.driver > 0 && c.kind == VK_BUS && len(c.v) > 5.5f)) continue;
       vec3 l = c.local(hero.p + vec3{0, .5f, 0}), h = c.s().half;
       float d = len(vec3{std::max(0.f, fabsf(l.x) - h.x), std::max(0.f, fabsf(l.y - c.s().cy) - h.y), std::max(0.f, fabsf(l.z) - h.z)});
@@ -1746,7 +1746,7 @@ struct Player {
       return pump;
     });
     if (!pump) return;
-    atPump = gTime;
+    atPump = gTime, Keys::claim();
     if (!in.down[K_ACT]) return gDash.hint(litres > 0 ? fmt("%.1f litres, $%.2f. Hold E for more.", litres, litres * 1.429f) : std::string("Hold E: fill up, $1.429 a litre"), .2f);
     if (hero.cash <= 0) return gDash.hint("No money, no gas.", .2f);
     const float q = std::min(size / 9 * dt, (1 - c.fuel) * size);
@@ -2899,7 +2899,7 @@ void Police::go(Actor &n, vec3 to, float sp, float dt, bool face) {
   q.y = g > n.p.y ? g : std::max(g, n.p.y - 7 * dt);
   n.p = q;
   n.sp = len(n.v);
-  n.phase += n.sp * dt * TAU / strideOf(n.sp);
+  n.phase += n.sp * dt * TAU / cycleOf(n.look, n.sp);
   if (face && n.sp > .3f) n.yaw = lerpAng(n.yaw, atan2f(n.v.z, n.v.x), 1 - expf(-9 * dt));
 }
 

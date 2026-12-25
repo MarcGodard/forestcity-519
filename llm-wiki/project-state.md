@@ -299,6 +299,9 @@ Crash reports (owner, 2026-12-24, for 0.2, branch `reports`): game -> game serve
 Chat (owner, 2026-12-24): only who is within 100 m hears it (server, `World.said`), never the whole world. Right after 0.2,
 before the speedway: trade numbers with somebody met in the game, then text from anywhere on the phone; block and
 report on a player.
+Built (2026-12-25), game side in `final`, server on its branch `friends` (497aba9), not live: `src/friends.h`, server `src/friends.js`. No new network
+version: each half says that it knows the phone, else none of it is sent. Before the server goes live the website's privacy page has to name
+what is kept (table in the server's README). What voice needs: [design note](voice.md).
 Voice (owner, same day): like chat, heard by who is around, fading with distance and from the side he stands on; through
 a car body or a wall duller. With a phone: call a friend whose number he has, sounding like a phone. Two-way radios,
 to be bought for a gang (a crew of friends): one channel, press to talk, crackle, only some kilometres. Order: numbers,
@@ -306,6 +309,13 @@ texts and block/report first, then near voice, then calls, then crews with radio
 talk by default, nothing recorded. Look at LiveKit (MIT/Apache) as the carrier before writing our own.
 
 0.2 is out since 2026-12-24 (tag v0.2, server version 7 live, website links to setup and disk image). Update feed still to be signed.
+Night of 2026-12-25, all on `final` (a35bde0, Windows, Mac and Linux builds passed), nothing released: crash reports; stop signs, three streets, Highbury
+bridge, turns not allowed; resting car solid; lights fall with posts; bullet holes; rubble; fog, ice, wet roads, drops, wipers; vehicles of today;
+people; thirteen remembered places; buses by the real schedule; traffic that clears; friends (game side). Server main 03fb61a is live (wet roads).
+Coming, each on its branch: `speed` and `photoreal` (go in together), fixes on `bus`, `jams`, `motors`, `folk`, then `speedway` (needs a wider pack).
+Waits for the owner: strangers as dots on the map (HIDE_STRANGERS), how long texts and reports are kept, account deletion by itself, privacy page;
+then the server's `friends` may go live. After each bake: `python3 tools/city_transit.py london-on`, or no scheduled buses run.
+
 Order after 0.2 (owner, 2026-12-24): 1 crash reports; 2 speed and quality together: 90 fps on a GTX 1080 at 1080p down town
 for 95% of the frames, never looking worse, fewer hitches, automatic settings for weak computers, planes and helicopters
 measured on routes of their own (far buildings and trees, loading ahead, haze), with horizon and height dial;

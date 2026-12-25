@@ -57,7 +57,7 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON, WHEEL, BANK, GAMES } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON, WHEEL, BANK, GAMES, PHONE } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
   bool travel = false;  // to cities().at
@@ -370,10 +370,12 @@ struct Front {
     if (page == CLIPS) clipPage.close();
     if (page == WHEEL) wheelPage.close();
     if (page == BANK) bank.close();
+    if (page == PHONE) friends.close();
     if (page == GAMES) gamesPage.close();
     ask = 0;
     if (p == WHEEL) wheelPage.open();
     if (p == CLIPS) clipPage.open();
+    if (p == PHONE) friends.open();
     if (p == PERSON) personPage.open(), met = true;
     if (p != ONLINE) account.close();
     else if (!net.token.empty()) net.call();
@@ -419,6 +421,11 @@ struct Front {
     openPause();
     go(BANK);
     bank.open(name);
+    direct = true;
+  }
+  void openPhone() {  // out of his pocket
+    openPause();
+    go(PHONE);
     direct = true;
   }
   void openMap(bool fromGame) {
@@ -599,6 +606,13 @@ struct Front {
       if (out) go(HOME), tick_(1.3f);
       return out && direct ? RESUME : NOTHING;
     }
+    if (page == PHONE) {
+      if (friends.steer(dx, dy, ok, esc || (ck && at == 99), ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1)) {
+        if (direct) return RESUME;
+        go(ONLINE), tick_(1.3f);
+      }
+      return NOTHING;
+    }
     if (page == BANK) {
       const long had = hero.cash;
       const bool out = bank.steer(dx, dy, ok, esc || (ck && at == 99), ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1);
@@ -702,6 +716,7 @@ struct Front {
         else if (k == 4) net.signOut(), opt = 0;
         else if (k == 5) net.leave(false);
         else if (k == 6) estate.seen = !estate.seen;
+        else if (k == 16) go(PHONE);
         else if (k == 15) rose();
         else if (k == 7) net.note.clear(), account.create();
         else if (k == 8) net.note.clear(), account.entry();
@@ -734,12 +749,15 @@ struct Front {
         if (ask == 3) return {{"NO, KEEP IT", "", 12}, {"YES, START OVER", "", 14}};
         for (auto &w : net.worlds) o.push_back({w.name, w.players >= w.max ? "full" : fmt("%d of %d", w.players, w.max), 100 + w.id});
         o.push_back({"LOOK AGAIN", "", 3});
+        if (friends.on()) o.push_back({"CONTACTS", friends.brief(), 16});
         o.push_back(near);
         if (net.has) o.push_back({"START OVER", "your online game from the beginning", 9});
         o.push_back({"SIGN OUT", "", 4});
         return o;
       case Net::IN:
-        return {near, {gear.on(Gear::ROSE) ? "ROSE-COLOURED GLASSES: ON" : "ROSE-COLOURED GLASSES", rosy(), 15}, {"LEAVE THIS WORLD", game_() ? "back to your game alone" : "", 5}, {"SIGN OUT", "", 4}};
+        if (friends.on()) o.push_back({"CONTACTS", friends.brief(), 16});
+        for (auto &q : std::vector<Choice>{near, {gear.on(Gear::ROSE) ? "ROSE-COLOURED GLASSES: ON" : "ROSE-COLOURED GLASSES", rosy(), 15}, {"LEAVE THIS WORLD", game_() ? "back to your game alone" : "", 5}, {"SIGN OUT", "", 4}}) o.push_back(q);
+        return o;
       default:
         return {{"CANCEL", "", 1}};
     }
@@ -1028,7 +1046,7 @@ struct Front {
         column(74, 300, 1);
       }
     } else {
-      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == ONLINE ? "MULTIPLAYER" : page == CLIPS ? "CLIPS" : page == BANK ? "THE BANK" : page == WHEEL ? "STEERING WHEEL" : "OPTIONS", 66, 88);
+      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == ONLINE ? "MULTIPLAYER" : page == CLIPS ? "CLIPS" : page == BANK ? "THE BANK" : page == PHONE ? "YOUR PHONE" : page == WHEEL ? "STEERING WHEEL" : "OPTIONS", 66, 88);
       column(74, 200, 1);
     }
     if (page == HOME) {
@@ -1054,6 +1072,7 @@ struct Front {
     if (page == UPDATE) renewing(bx, by, bw);
     if (page == CLIPS) clipPage.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
     if (page == WHEEL) wheelPage.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
+    if (page == PHONE) friends.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
     if (page == BANK) bank.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
     const float ex = bx + bw - 96;
     ink.text(FN_BODY, 15, ex + 40, by + 24, C(Ink::PAPER, .8f), "Back");
@@ -1073,7 +1092,9 @@ struct Front {
       foot({{"W S", "Choose"}, {"A D", bank.row == Bank::AMOUNT ? "Less, more" : "Other account"}, {"ENTER", "Do it"}, {"ESC", "Back to the street"}});
     else if (page == ONLINE && account.open())
       foot({{"TAB", "Next"}, {"ENTER", "Go on"}, {"ESC", "Back"}});
-    else if (page == ONLINE || page == UPDATE)
+    else if (page == PHONE && friends.writing())
+      foot({{"ENTER", "Send"}, {"ESC", "Stop writing"}});
+    else if (page == ONLINE || page == UPDATE || page == PHONE)
       foot({{"W S", "Choose"}, {"ENTER", "Select"}, {"ESC", "Back"}});
     else if (page == OPTIONS)
       foot({{"W S", "Choose"}, {"A D", "Change"}, {"ESC", "Back"}});
@@ -1294,6 +1315,7 @@ struct Front {
       casino.draw(hud.help);
       gigs.draw(hud.help);
       riding.show(hud.help);
+      friends.draw(hud.help);
       hud.take(20, ink.H - 206, 184, 206);
       Ink::Dim d(ink, (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA));
       mapNeeds(false);

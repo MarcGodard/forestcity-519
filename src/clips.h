@@ -714,7 +714,7 @@ struct Clips {
     if (ClipCtl *c = ctl) c->play = playing || tape;
     std::lock_guard<std::mutex> l(mx);
     if (!result.empty()) {
-      const bool ok = result[0] == '/' || result[0] == '.';
+      const bool ok = made;
       if (ok) last = result, fresh = true;
       tell(ok ? SAVED : SORRY, ok ? "" : result);
       result.clear();
@@ -735,7 +735,8 @@ struct Clips {
       }
       const std::string r = film(t);
       std::lock_guard<std::mutex> l(mx);
-      if (r[0] != '/' && r[0] != '.') fprintf(stderr, "clip: %s\n", r.c_str());
+      made = !access(r.c_str(), F_OK);  // a file or the reason why not: told apart by the file, not by how its name begins
+      if (!made) fprintf(stderr, "clip: %s\n", r.c_str());
       result = r, busy = false;
       left--;
     }
@@ -828,6 +829,7 @@ struct Clips {
   std::condition_variable cv;
   std::deque<Task> todo;
   std::string result;
+  bool made = false;  // result is a file, else the reason why there is none
   std::atomic<ClipCtl *> ctl{nullptr};
   std::atomic<pid_t> pid{0};
   bool over = false, busy = false;

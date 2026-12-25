@@ -40,7 +40,7 @@ the list when it is done. The photographs are for looking only and not in the re
    in photos, .22 in the game. `ambient()` (`:525`) times 1.42, 1.33, 1.20; grade (`:1259`)
    lifts black and warms; meter (`:1224`). Tried neutral and weaker: .10. No cost.
    Overcast and rain are already close.
-3. (Done on 2026-12-25: cars of today, their mix, pickups. `src/car_shapes.inc`, `fleet()` in `src/traffic.h`.)
+3. (Done on 2026-12-25: cars of today, their mix, pickups. `src/car_shapes.inc`, `fleet()` in `src/traffic.h`. Tractors with trailers on the 401, the parkway and Dundas Street East, 30 t, since the same day.)
 4. **From the air** the city ends after 1.5 km in green fields (`FAR_R`,
    `src/world_stream.h:478`), and no lamp is lit at night. Remedy: a very coarse level of
    the whole city, lamps as points. Middle cost.
@@ -55,9 +55,9 @@ the list when it is done. The photographs are for looking only and not in the re
    nothing between four states. Remedy: day of the year in the leaf shader, duller colours.
 8. **Asphalt**: brown clouds without stone, thick smooth cracks; fine contrast a third to
    two thirds of a photo's. `src/renderer.h:835`. Needs fine detail near the eye. Small.
-9. **People** (mostly done on branch `folk`, 2026-12-25): what is left is hands like
-   paddles, hair as one shell without loose edges, coat fronts that show jags at the neck,
-   no head scarves or turbans, one stride length for everybody.
+9. **People** (mostly done on branch `folk`, 2026-12-25): what is left is hair as one
+   shell with loose locks on it, laps of seated people modelled in few corners, arms that
+   are stiff at the elbow with a phone at the ear, few kinds of bags.
 10. **Leaves mirror the sky** and turn blue in the shade: id 12 passes `rough<.86`
     (`src/renderer.h:1047`). Tried `shine` 0: gone. Saves a little.
 

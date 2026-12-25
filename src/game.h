@@ -311,6 +311,7 @@ struct Game {
     remember.step();
     estate.step(DT);  // before the bed upstairs, which is at the same door
     riding.ask(DT);   // at a stop: behind every door, see Keys
+    friends.step(DT);
     missions.step(DT);
     net.step(DT);
     mendInTime();
@@ -689,7 +690,7 @@ struct Game {
       return h;
     };  // consumed here, so a frame without a sim tick cannot toggle twice
     front.apply(dt);
-    if (mode != PLAY) net.typing = false;
+    if (mode != PLAY && (net.to.empty() || !friends.live)) net.typing = false;
     account.live = (mode == TITLE || mode == PAUSE) && front.page == Front::ONLINE;
     if (net.entered) come();
     clips.step(dt, in.down[K_CLIP], mode == PLAY && !net.typing, mode == REPLAY);
@@ -698,6 +699,13 @@ struct Game {
       if (mode == REPLAY) endReplay();
       mode = PAUSE;
       front.openClips();
+      memset(in.hit, 0, sizeof in.hit);
+      return;
+    }
+    if (friends.wants && mode == PLAY) {
+      friends.wants = false;
+      mode = PAUSE;
+      front.openPhone();
       memset(in.hit, 0, sizeof in.hit);
       return;
     }

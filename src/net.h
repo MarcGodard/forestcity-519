@@ -104,7 +104,7 @@ struct Net {
     int car = -1;
     uint32_t gen = 0;
     Pose now;  // as shown at this tick
-    bool here = false;
+    bool here = false, pal = false, hid = false;  // friends.h puts him on the map; or he is not to be on it
     vec3 far{0, 0, 0};
     bool dot = false;
     std::string says;
@@ -134,7 +134,7 @@ struct Net {
   };
   std::deque<Line> chat;
   bool typing = false, shift = false;
-  std::string typed;
+  std::string typed, to;  // to: the contact he writes to, on the page of friends.h; empty: said on the street
 
   Wire wire;
   std::string token;
@@ -252,7 +252,7 @@ struct Net {
   void say(const std::string &s) { wire.send(true, s); }
   std::string wear() const { return fmt("{\"outfit\":%d,\"hair\":%d,\"karma\":%d", shopping.outfit, shopping.hair, (int)karma.v) + (shopping.me.made() ? ",\"person\":" + shopping.me.text() : "") + "}"; }
   void greet() {
-    const std::string head = fmt("\"v\":%d,\"look\":", VERSION) + wear();
+    const std::string head = fmt("\"v\":%d,\"friends\":1,\"look\":", VERSION) + wear();
     if (!farewell.empty()) say(signout(farewell));
     else if (!pass.empty()) say("{\"t\":\"account\"," + head + ",\"token\":" + Js::quote(pass) + "}"), wipe(pass), phase = CHECKING, knows = false, greetT = clock;
     else if (token.empty()) say("{\"t\":\"signin\"," + head + "}");
@@ -412,8 +412,10 @@ struct Net {
   // He begins again. Told to the server with the id he has seen, so that a message that comes twice or late does nothing.
   void restart() { say("{\"t\":\"reset\",\"id\":\"" + id() + "\",\"base\":\"" + sid + "\"}"); }
 
+  bool phone(const Js &m);  // friends.h. True: it was for the contacts alone
   void hear(const Js &m) {
     const std::string &t = m["t"].s;
+    if (phone(m)) return;
     if (t == "signin") {
       phase = SIGNIN;
       url = m["url"].s, code = plain(m["code"].s, 8);
@@ -674,7 +676,7 @@ struct Net {
       for (float &q : v.susp) q = r.u8() / 255.f;
       v.spinF = r.u16() / 65535.f * TAU, v.spinR = r.u16() / 65535.f * TAU;
       v.rpm = std::min(12000.f, (float)r.u16()), v.burn = r.u8() / 255.f, v.slide = r.u8() / 255.f, v.door = r.i8() / 100.f, v.thr = r.i8() / 100.f;
-      v.gear = (int8_t)std::max(-1, std::min(8, r.i8())), v.engine = r.u8();
+      v.gear = (int8_t)std::max(-1, std::min(12, r.i8())), v.engine = r.u8();
       const uint32_t all = (1u << VP_N) - 1;
       const uint32_t broken = r.u32();
       v.kind = (int16_t)younger(k, broken >> 24);  // an older game leaves this byte alone and sees the elder shape
@@ -823,7 +825,7 @@ struct Net {
   void step(float dt) {
     if (!on()) return;
     for (auto &q : guest)
-      if (const Guest &g = q.second; g.here || g.dot) gDash.blip(g.here ? g.now.p : g.far, 0x5fd0ff, BI_DOT, g.here, keep(g.name));
+      if (const Guest &g = q.second; (g.here || g.dot) && !g.pal && !g.hid) gDash.blip(g.here ? g.now.p : g.far, 0x5fd0ff, BI_DOT, g.here, keep(g.name));
     watch(dt);
   }
 
@@ -1046,7 +1048,7 @@ struct Net {
       if (x < -200 || x > ink.W + 200 || y < 0 || y > ink.H) continue;
       ink.text(FN_BODY, size, x, y, Ink::C(0xbfeaff, a), g.name, 0, Hud::ol(2));
       if (g.sayT > 7 || z > 60) continue;
-      const auto l = ink.wrap(FN_BODY, 17, g.says, 320);
+      const auto l = ink.fold(FN_BODY, 17, g.says, 320);
       for (size_t i = 0; i < l.size(); i++) ink.text(FN_BODY, 17, x, y - 22 - 20 * (float)(l.size() - 1 - i), Ink::C(Ink::PAPER, a), l[i], 0, Hud::ol(2));
     }
   }
@@ -1065,7 +1067,7 @@ struct Net {
       const float a = typing ? 1 : smooth(12, 10, l->t);
       if (a <= 0) break;
       const std::string s = l->who.empty() ? l->text : l->who + ": " + l->text;
-      const auto w = ink.wrap(FN_BODY, 17, s, 430);
+      const auto w = ink.fold(FN_BODY, 17, s, 430);
       for (size_t i = w.size(); i-- > 0 && n < 6; n++, y -= 22) ink.text(FN_BODY, 17, 28, y, Ink::C(l->who.empty() ? Ink::DUST : Ink::PAPER, a), w[i], -1, Hud::ol(2));
     }
   }
@@ -1078,8 +1080,9 @@ struct Net {
     if (k == 53) typing = false;
     else if (k == 36 || k == 76) {
       while (!typed.empty() && typed.back() == ' ') typed.pop_back();
-      if (!typed.empty()) say("{\"t\":\"say\",\"text\":" + Js::quote(typed) + "}");
-      typing = false;
+      const bool more = !to.empty() && !typed.empty();  // one text after the other, until there is none
+      if (!typed.empty()) say((to.empty() ? "{\"t\":\"say\"" : "{\"t\":\"text\",\"ref\":\"" + to + "\"") + ",\"text\":" + Js::quote(typed) + "}");
+      typing = more, typed.clear();
     } else if (k == 51) {
       if (!typed.empty()) typed.pop_back();
     } else if (typed.size() < 160) {
@@ -1095,6 +1098,6 @@ struct Net {
     }
     return true;
   }
-  void type() { typing = true, typed.clear(); }
+  void type(const std::string &ref = "") { typing = true, typed.clear(), to = ref; }
 };
 static Net net;

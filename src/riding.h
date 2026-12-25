@@ -211,7 +211,7 @@ struct Riding {
     } else {
       l = seatAt(seat), yaw = 0;
     }
-    ph += sp * dt * TAU / strideOf(std::max(.5f, sp));
+    ph += sp * dt * TAU / cycleOf(player.look, sp);
     // what he can do
     if ((gEnv.live || !paces) && stands && h && h->time && !h->first && !h->last && q->late > 720 && door < 0) {  // as real ones do. The next is not far behind then
       q->turns = true;
