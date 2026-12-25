@@ -12,6 +12,7 @@
 //   busforget hour  a trip begun and left on foot
 //   busnose hour  two buses nose to nose
 //   busasks hour  another player beside him at a stop, and the phone on board while he has an order
+//   buskeys hour  at an open bus door that is also a bank, a job, an old lady, a pick-up and a bell: is what the screen says what E does
 //   busnext code hour [n]  what the sign at the stop with that number says
 struct BusTake {
   static void check() {
@@ -872,6 +873,72 @@ struct BusTake {
     for (auto &r : gigs.row) fprintf(stderr, "busasks: phone on board with an order: %s\n", r.s.c_str());
     gigs.job.clear(), gigs.row.clear(), missions.quit(""), gigs.as = Gigs::OFF;
   }
+  static void keys(float hour) {
+    gEnv.hour = hour;
+    for (auto &t : townStops())
+      if (t.of >= 0 && transit.stop[t.of].code == 1501) {
+        stand(t);
+        break;
+      }
+    Buses::Run *q = nullptr;
+    for (int i = 0; i < 60 * 600 && !q; i++) {
+      game.advance(1 / 60.f, true), hero.hp = 1;
+      for (auto &o : buses.run)
+        if (!q && o.on && o.here && o.open > .9f && !o.going && o.to() && !o.to()->last && Riding::car(o) && len(traffic.ag[o.ag].p - hero.p) < 40) q = &o;
+    }
+    if (!q) return void(fprintf(stderr, "buskeys: no bus\n"));
+    static const char *WHAT[] = {"nothing else", "bank", "shift", "old lady", "pick up", "bell"};
+    int wrong = 0;
+    for (int k = 0; k < 6; k++)
+      for (int look = 0; look < 2; look++) {  // away from the bus, at it
+        const Vehicle &c = *Riding::car(*q);
+        const vec3 s = onLand(c.at(Riding::doorAt(0) + vec3{0, .5f, .9f}));
+        const float yaw = c.yaw() + (look ? -PI / 2 : PI / 2);
+        const auto wait = [&](int n) {
+          for (int i = 0; i < n; i++) {
+            q->held = 3, q->dwell = 3, q->going = false;
+            game.advance(1 / 60.f, true), hero.hp = 1;
+          }
+        };
+        riding.end(), game.mode = Game::PLAY, hero.cash = 100, riding.paid = -1e18, shopping.restT = 0, shopping.teller.clear();
+        gigs.row.clear(), gigs.offer.clear(), gigs.job.clear(), gigs.as = Gigs::OFF;
+        if (missions.cur >= 0) missions.quit("");
+        deeds.ladySt = 0, deeds.ladyT = 1e6f, deeds.lady.on = false;
+        player.toFoot(s, yaw), mcam.yaw = cam.yaw = yaw;
+        wait(40);
+        const vec3 away = s + vec3{900, 0, 0};
+        auto &job = const_cast<Work::Job &>(Work::jobs()[24]);
+        const vec2 was = job.at;
+        const int shifts = work.shifts;
+        shopping.door.clear();  // the one case at a time
+        if (k == 1) shopping.door.push_back({s, 'm', gTown.poi.empty() ? 0 : gTown.poi[0].name, 1, 0, nullptr});
+        if (k == 2) job.at = {s.x, s.z}, work.day = 0;
+        if (k == 3) deeds.lady.put(C_FARE, s + c.fwd() * 1.5f, 0), deeds.a = deeds.lady.p, deeds.b = deeds.a + c.right() * 9.f, deeds.ladySt = 1;
+        if (k > 3) {
+          missions.cur = Missions::GIG, gigs.as = Gigs::COURIER, gigs.job.resize(1), gigs.clock = gigs.whole = 900;
+          auto &o = gigs.job[0];
+          o = Gigs::Order(), o.who = "Ann", o.what = "a soup", o.from.name = "Kitchen", o.to.name = "Ann";
+          o.from.p = o.from.road = k == 4 ? s : away, o.to.p = o.to.road = k == 4 ? away : s, gigs.aboard = k == 5;
+        }
+        const long cash = hero.cash;
+        wait(40);
+        const std::string tip = gDash.tipT > 0 ? gDash.tip : "";
+        q->held = 3, tap(K_ACT);
+        std::string did = riding.on ? "on the bus" : "";
+        if (!shopping.teller.empty() || game.mode != Game::PLAY) did += " bank";
+        if (work.shifts != shifts || places.dipT >= 0) did += " shift";
+        if (deeds.ladySt == 2) did += " old lady";
+        if (k == 4 && gigs.aboard) did += " pick up";
+        if (k == 5 && (gigs.job.empty() || gigs.job[0].done)) did += " bell";
+        const bool bus = tip.rfind("E: get on", 0) == 0, ok = riding.on == bus && !did.empty() && (k == 0 || bus == (look && k < 4));
+        wrong += !ok;
+        fprintf(stderr, "buskeys: %-12s looks %s: '%s', E: %s, cash %+ld%s\n", WHAT[k], look ? "at the bus" : "away      ", tip.c_str(), did.c_str(), hero.cash - cash, ok ? "" : "  WRONG");
+        job.at = was;
+        wait(5);
+        if (places.dipT >= 0) wait(240);
+      }
+    fprintf(stderr, "buskeys: %d wrong\n", wrong);
+  }
   static bool line(const char *l) {
     if (char n[200], r[20]; true) {
       int c, k;
@@ -887,6 +954,7 @@ struct BusTake {
     if (sscanf(l, "busjob %f", &h) == 1) return job(h), true;
     if (sscanf(l, "busforget %f", &h) == 1) return forget(h), true;
     if (sscanf(l, "busnose %f", &h) == 1) return nose(h), true;
+    if (sscanf(l, "buskeys %f", &h) == 1) return keys(h), true;
     if (sscanf(l, "busasks %f", &h) == 1) return asks(h), true;
     if (sscanf(l, "busends %f", &h) == 1) return ends(h), true;
     if (int on; sscanf(l, "buspace %d", &on) == 1) return riding.paces = on, true;
