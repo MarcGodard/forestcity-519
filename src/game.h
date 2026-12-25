@@ -270,7 +270,7 @@ struct Game {
     Cost::Laps laps;
     laps.to("tick: player, keys");
     Input none;
-    const Input &k = control && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) && !garages.busy() && !fair.keys(in) ? in : none;
+    const Input &k = control && !beam.on() && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) && !garages.busy() && !fair.keys(in) ? in : none;
     Input mute;
     if (missions.ask && &k != &none) mute = k, mute.hit[K_ACT] = mute.down[K_ACT] = false;  // E answers the phone, not a bumper or a pump
     const Input &keys = missions.ask && &k != &none ? mute : k;
@@ -287,6 +287,7 @@ struct Game {
     gDash.blips.clear();
     hero.look = norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
     stuntStep(DT);
+    beam.hold(DT, keys);
     player.step(keys, DT);
     if (hero.mode == PM_BOARD) {
       sk8.step(keys);
@@ -434,6 +435,7 @@ struct Game {
   // hold and a module still remembers has to be put back here, or in Saves::apply(), or one game inherits it from the other.
   void load(const SaveData &d, bool anew) {
     if (mode == REPLAY) endReplay();
+    beam.quit();
     if (hero.mode == PM_ENTER) player.stopEnter();
     if (hero.veh >= 0) cars.v[hero.veh].driver = DR_NONE;
     speedway.clear();
@@ -500,6 +502,23 @@ struct Game {
     cam.snapTo(cur);
     mcam.yaw = cam.yaw = hero.yaw;
     acc = 0;
+  }
+  void beamed() {  // in the dark: he is somewhere else, in the street as it is after any long way
+    const int far_ = cam.mode;
+    if (!beam.land()) return gDash.say("NOTHING THERE", "No free ground anywhere near.", 0xe8e4da, 3);
+    settled();
+    cam.mode = far_;
+    moments.kept.clear(), moments.open = false;
+    traffic.last = {1e6f, 0, 0};
+    tick(false);
+    if (hero.veh >= 0)
+      for (auto &c : cars.v)  // the traffic knows nothing yet of him who stands there
+        if (c.on && c.id != hero.veh && !c.his && !c.mission && !c.guest && cars.mate(c) != &cars.v[hero.veh]) {
+          const vec3 e = hero.p - c.p;
+          const float far_ = len(e) - cars.v[hero.veh].s().half.x - c.s().half.x;
+          if (far_ < 4 || (far_ < 45 && dot(c.v, e) > len(c.v) * len(e) * .9f && len(c.v) > 1)) cars.remove(c.id);  // in his place, or too near to stop
+        }
+    prev = cur;
   }
   void refund() {  // the wheel still turns: no money is lost on the way out
     front.tally.cashWas += casino.refund();
@@ -800,6 +819,8 @@ struct Game {
       memset(in.hit, 0, sizeof in.hit);
       return;
     }  // the title, the pause menu and the big map
+    if (beam.on() && mode == PLAY)
+      for (int k = 0; k < K_COUNT; k++) in.hit[k] &= k == K_PAUSE;
     const bool stunt = (hero.mode == PM_BOARD ? in.down[K_OLLIE] || sk8.st != SK_GROUND || sk8.charging
                                                                   : hero.mode == PM_BIKE && hero.veh >= 0 && (in.down[K_OLLIE] || gBikes[hero.veh].mode != BM_ROLL));
     if (mode == PLAY && in.hit[K_METHOD] && !stunt && !hero.dead && !hero.busted) {
@@ -880,6 +901,7 @@ struct Game {
         float g = Front::gainOf(front.gain);
         mcam.look(in.mx * g, in.my * (front.invert ? -g : g));
       }
+      if (mode == PLAY && beam.step(dt)) beamed();
       if (mode != PAUSE && !was) acc += dt;
       int n = 0;
       while (acc >= DT * .999 && n < 8) {
@@ -909,6 +931,7 @@ struct Game {
         missions.film(v);
         estate.film(v);
         fair.film(v);
+        v.fade *= 1 - beam.dark();
         if (len(v.eye - e) > .05f) sim.seat = sim.glass = false;  // somebody else's camera
         clips.see(v, sim.seat || sim.glass);
         LAP("frame: Saves::step");
@@ -993,9 +1016,20 @@ struct Game {
     const Snap &s = shown;
     if (!gTown.on) Kit::westLive(b, v.eye);
     laps.to("draw: player");
-    player.draw(b, s, v);
-    if ((s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))
+    if (gBeamThin && mode != REPLAY) {
+      static Mesh h;
+      static GpuMesh him;
+      h.clear();
+      MB q(&h);
+      R.thin = gBeamThin;
+      if (gBeamThin < 4) player.draw(q, s, v), him.upload(h, true), R.inst(&him, mat4());
+      R.thin = 0;
+    } else
+      player.draw(b, s, v);
+    R.thin = gBeamThin;
+    if (gBeamThin < 4 && (s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))
       R.inst(&life.boardMesh, mTrans(s.boardP) * mQuat(s.boardQ));
+    R.thin = 0;
     laps.to("draw: people");
     if (!Cost::without(Cost::PEOPLE)) life.draw(b, s, v), police.draw(b, s, v);
     laps.to("draw: cars and riders");
@@ -1017,6 +1051,7 @@ struct Game {
     if (!gTown.on) harbor.draw(b, v);
     missions.draw(b, s, v);
     stories.draw(b, s, v);
+    if (mode != REPLAY) beam.draw(s, v);
     riding.draw(b, s, v);
     rails.draw(b, s, v);
     fair.draw(b, s, v);

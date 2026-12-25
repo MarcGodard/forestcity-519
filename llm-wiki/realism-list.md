@@ -58,9 +58,9 @@ out in October and December). The numbers of the others stay.
 21. Every signal has the same 44 s, people get 7 s for any width (`src/map.h:641`, `:656`).
 22. Nobody hesitates at green (`src/traffic.h:1628`); some cars roll in 3 to 4 s after red.
 25. On foot 4.0 m/s without SHIFT; people walk 1.1 to 1.4 (`src/player.h:701`). Owner decides.
-26. Sound: the distant hum now follows hour and highway (`place()` in `src/audio.h`), but single cars and
-   steps drown it: Wortley at 23:00 is .7 dB quieter than at 14:00 (real: 10), the shoulder of a highway
-   5 dB quieter than a street (real: louder).
+26. Sound (branch `real-sound`, 2026-12-25): levels now come from published figures (`src/noise.h`), measured with the word `listen` and
+   `tools/sound_check.py`, heard by nobody yet. Left: more cars drive at 23:00 than in life (about .4 of those at 14:00 where the clock in
+   `src/traffic.h` says .22), so a street sinks by 3 to 7 dB and not by 10; a bus or truck at arm's length is pressed by the limiter.
 29. Hard braking for nothing, 12 to 18 times in 70 s; see the branch `jams` first.
 31. Beside the highways: reeds and high grass in the ditches, hedgerows at the fences. Everything is mown there.
     No snow fence was seen on any photograph of the 401, 402 or the parkway, so none is built.

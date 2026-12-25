@@ -113,6 +113,8 @@
 //   stick=right,forward, wheel=turn,seconds  a stick or a steering wheel instead of the keys, -1 to 1; seconds: from side to side in that time. pedals=gas,brake,clutch,handbrake  with either (give spans)
 //   plug=1  plugs in a virtual pad, through the kernel where /dev/uinput lets us; 2 one of Sony's, 3 one of Nintendo's, 0 pulls it out. pad=lx,ly,rx,ry  its sticks, pull=left,right  its triggers, btn=a+rb  its buttons: a b x y lb rb view menu l3 r3 up down left right (give spans)
 //   hints  what the pad is taken to be doing and the line of advice on the screen (give a span)
+//   beam=x,z  as a click on the map there after Shift+T, see beam.h    tap  a click of the mouse where it is on the map    beamno  every reason why not, by turns
+//   beamrun=n,seed,k  n random places of the whole map, k 0 on foot, else in a car, on a bike, in a truck by turns: where he ends and whether he gets away from there
 //   station  to the nearest gas station    hours=m  what is known of the shops within m, and whether they are open
 //   work=k  to the k-th place that gives work, -1 looks at them all    clock  time, date and what the save says of them; clock=n writes it to clockn.txt    kill  him    leave  goes out of the shared world; leave=1 the line breaks
 //   bank=k,m  m before the door of the k-th bank of bank.h, bank=-1 finds all there are in the pack, in the form of that list    bankset=s,f,r  what is in savings and fund, and seconds of rest    turn=d  the computer's clock, d days on from the real one    nights=h  passes h hours four times a second, as if he slept (give a span)    banklog=s  every s seconds (give a span)
@@ -146,9 +148,14 @@
 //   cards=k,m  he stands m before the tin of card k; cards=n  he has the first n; cards=-1  where every tin lies
 //   story=m  job m of the story begins where he stands
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
+//   rider  what is heard as if he sat in the last thing put, a bus
+//   voice=k,x  one sound now: 0 somebody mows (x: dBA here), 1 the nearest church rings x times, 2 that share of the newer cars is electric, 3 that share of the cars has the radio on for the whole street, 4 he turns to the station heard last, 7 real lines of station x in real time, and what is open when, 8 real lines from here on (with the word real), 9 the option music on or off, 100 + a Run (over a span) or 200 + an Sfx eight metres ahead
+//   aside=m,k  to the nearest place m metres off the asphalt of a road (k 1: a highway; 2: a main road; 3: on dry land that far from water), facing it
+//   listen=name,parts  what is heard in that span as a WAV file beside the saves, parts > 0: that many parts of the sound each alone as well, see listen.inc (give a span)
 //   date=y,m,d,h  that day, at that hour (0: the same)    heaven=k,m  k: 1 a satellite, 2 meteors, 4 northern lights, whatever the night; m: the faintest magnitude he sees    stands  how dark it is for the eye, stands=1 and where sun, moon and planets are (give a span)
 //   tales=-1  checks every story    tale=key,n  before the person of chapter n    talenote=key,note,value    talelog=1  what the chapter does, every second (give a span)    taleshops=a  every door that sells that    talelot=x,z,r  the nearest open lot    taleplay=k  goes through whatever chapter by itself: E, jumps to the goals, takes option k (give a span)    talecars=kind  every car of that kind about    talebook=1  which stories are on    talewait=key  the days until its next chapter go by    taledent=.3  dents his car, or the nearest    talego=1  to where the step wants him: see llm-wiki/stories.md
 #include "bench.inc"
+#include "listen.inc"
 #include "buses.inc"
 #include "speedway.inc"
 struct Take {
@@ -231,7 +238,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "kinds" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
+      } else if (c.what != "kinds" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -243,6 +250,7 @@ struct Take {
     }
   }
   std::string wire0;
+  Listen heard;
   bool real = false;
   // Everything one game could inherit from another: its save, and what no save holds.
   void dump(int k) {
@@ -416,6 +424,7 @@ struct Take {
   }
 #include "backing.inc"
 #include "tales.inc"
+#include "beam.inc"
   static void nudge(int id, float v) {
     cars.v[id].v = cars.v[id].fwd() * v;
     if (Bike &b = gBikes[id]; cars.v[id].s().cls != VC_CAR && b.gen == cars.v[id].gen) b.s = v, b.lastV = cars.v[id].v;  // or it is taken for a blow
@@ -548,6 +557,8 @@ struct Take {
       if (i >= 0 && n[1] > 0)
         while ((cars.v[i].gen * 2654435761u >> 12 & 3) != (unsigned)n[1] - 1) cars.v[i].gen += 4096;  // as crash.h picks the writing
       if (i >= 0) player.enter(i);
+    } else if (c.what == "beam" || c.what == "beamrun" || c.what == "beamno" || c.what == "tap") {
+      beamWord(c);
     } else if (c.what == "at") {
       vec3 p{n[0], gTown.on ? gTown.lift(n[0], n[1]) : 0, n[1]};
       ::W.stream(p, {0, 0, 0}, true);
@@ -1432,6 +1443,10 @@ struct Take {
       fprintf(stderr, "bank before him at %.0f %.0f yaw %.0f\n", to.x, to.z, yaw * 57.3f);
       player.toFoot(to, yaw);
       mcam.yaw = cam.yaw = yaw;
+    } else if (c.what == "rider") {
+      gRideGen = put >= 0 ? cars.v[put].gen : 0;
+    } else if (c.what == "aside") {
+      Listen::aside(n[0], (int)n[1]);
     } else if (c.what == "stoops") {
       int doors = 0, shut = 0, drives = 0, full = 0, wings = 0, shared = 0;
       std::vector<Kit::Drive> strip;
@@ -1644,7 +1659,7 @@ struct Take {
       player.toFoot(q + vec3{0, .2f, 0}, CustomShop::at.yaw + (n[1] > 0 ? 0 : PI)), mcam.yaw = CustomShop::at.yaw + PI;
       fprintf(stderr, "customshop at %.1f %.1f yaw %.2f\n", CustomShop::at.p.x, CustomShop::at.p.z, CustomShop::at.yaw);
     } else if (c.what == "wears" && hero.veh >= 0) {  // n[0]: one of the looks below; n[1]: its paint
-      static const uint8_t w[][Custom::N] = {{0}, {1, 0, 0, 0, 1, 1}, {0, 7, 0, 0, 0, 0, 0, 1, 44, 12, 0, 0, 5, 1, 0, 11, 1}, {2, 0, 4, 1, 0, 0, 0, 5, 50, 20, 2, 0, 1, 2, 5}, {3, 12, 0, 0, 2, 249, 0, 0, 0, 0, 0, 0, 7, 2, 0, 0, 1}, {0, 7, 0, 0, 0, 0, 0, 7, 44, 12, 0, 0, 9, 1, 6}, {5, 6, 1, 7, 3, 12, 2, 0, 0, 0, 0, 0, 3, 3, 6, 12}, {1, 148, 0, 0, 0, 0, 0, 4, 2, 5, 2, 0, 10, 2, 0, 12}, {0, 1, 2, 148, 0, 0, 0, 2, 44, 12, 1, 1, 6, 0, 1, 0, 1}, {1, 180, 0, 0, 4, 1, 0, 3, 3, 1, 0, 2, 2, 2, 249, 0, 0}, {4, 5, 0, 0, 5, 250, 1, 6, 12, 7, 0, 1, 8, 1, 0, 12, 2}, {2, 84, 3, 7, 0, 0, 0, 0, 0, 0, 0, 0, 4, 1, 251}};
+      static const uint8_t w[][Custom::N] = {{0}, {1, 0, 0, 0, 1, 1}, {0, 7, 0, 0, 0, 0, 0, 1, 44, 12, 0, 0, 5, 1, 0, 11, 1}, {2, 0, 4, 1, 0, 0, 0, 5, 50, 20, 2, 0, 1, 2, 5}, {3, 12, 0, 0, 2, 249, 0, 0, 0, 0, 0, 0, 7, 2, 0, 0, 1}, {0, 7, 0, 0, 0, 0, 0, 7, 44, 12, 0, 0, 9, 1, 6}, {5, 6, 1, 7, 3, 12, 2, 0, 0, 0, 0, 0, 3, 3, 6, 12}, {1, 148, 0, 0, 0, 0, 0, 4, 2, 5, 2, 0, 10, 2, 0, 12}, {0, 1, 2, 148, 0, 0, 0, 2, 44, 12, 1, 1, 6, 0, 1, 0, 1}, {1, 180, 0, 0, 4, 1, 0, 3, 3, 1, 0, 2, 2, 2, 249, 0, 0}, {4, 5, 0, 0, 5, 250, 1, 6, 12, 7, 0, 1, 8, 1, 0, 12, 2}, {2, 84, 3, 7, 0, 0, 0, 0, 0, 0, 0, 0, 4, 1, 251}, {5, 7, 0, 0, 0, 0, 0, 1, 44, 12, 0, 0, 4, 1, 0, 12}, {0, 12, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1}};
       Custom k;
       memcpy(k.v, w[(int)n[0] % (int)(sizeof w / sizeof *w)], Custom::N);
       if (n[1] > 0) k.v[Custom::PAINT] = (uint8_t)n[1];
@@ -2152,6 +2167,7 @@ struct Take {
       memset(rhold.down, 0, sizeof rhold.down);
       std::vector<const Cue *> marks;
       const Cue *from = nullptr, *eye = nullptr, *strolls = nullptr, *aboard = nullptr;
+      bool hears = false;
       const Vehicle *filmed = nullptr;
       float filmD = 13, filmH = 6.5f, filmR = 0;
       for (Cue &c : cue) {
@@ -3486,6 +3502,11 @@ struct Take {
           fprintf(stderr, "trace %d mode %d p %a %a %a v %a %a %a yaw %a", i, (int)hero.mode, p.x, p.y, p.z, q.x, q.y, q.z, hero.yaw);
           if (car) fprintf(stderr, " in %a %a %a wheels %a rpm %a gear %d", cars.v[hero.veh].in.thr, cars.v[hero.veh].in.brk, cars.v[hero.veh].in.steer, cars.v[hero.veh].steer, cars.v[hero.veh].rpm, cars.v[hero.veh].gear);
           fprintf(stderr, "\n");
+        } else if (c.what == "voice") {
+          if (c.span || !c.done) Listen::voice((int)c.n[0], c.n[1]);
+        } else if (c.what == "listen") {
+          hears = true;
+          if (!c.done) heard.done(), heard.name = c.text.substr(0, c.text.find(',')), heard.parts = c.text.find(',') == std::string::npos ? 0 : atoi(c.text.c_str() + c.text.find(',') + 1);
         } else if (c.what == "look") {
           in.mx += c.n[0] * dt;
           in.my += c.n[1] * dt;
@@ -3513,6 +3534,7 @@ struct Take {
         began = now() - i / 60.;
       const double t0 = now();
       View v = game.advance(dt, !test);
+      if (hears) heard.hear(dt);
       if (strolls && !gShown.empty()) {
         vec3 mid{};
         for (auto &o : gShown) mid += o.n.p * (1.f / gShown.size());
@@ -3609,6 +3631,7 @@ struct Take {
         if (c.what == "bench" && c.n[1] > 0 && getenv("GRIDLOCK_SAVES")) save((std::string(getenv("GRIDLOCK_SAVES")) + "/" + name + ".ppm").c_str(), w, h);
     }
     if (mp4 && o) pclose(o);
+    heard.done();
     if (!took.empty()) {
       if (beat) fprintf(stderr, "smooth: every beat %.0f%% of the time, sharpness %.2f, now %.2f, card %.1f ms, lite %d\n", sum[1] * 100 / took.size(), sum[0] / took.size(), R.scale, sum[2] / took.size(), R.lite);
       std::sort(took.begin(), took.end());
