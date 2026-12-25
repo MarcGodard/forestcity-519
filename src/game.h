@@ -118,6 +118,7 @@ struct Game {
     work.init();
     sportsBegin(), sportsMap();
     bank.init();
+    customShop.init();
     police.init();
     missions.init();
     show(.95f);
@@ -314,6 +315,7 @@ struct Game {
     work.step();        // in its ring E is for the shift, also with a shop door in reach
     shopping.step(DT);  // at the door of a shop E is for what it sells
     garages.step(DT);
+    customShop.step();
     deeds.step(DT);
     greet(hero.p);
     old86.step();
@@ -432,6 +434,7 @@ struct Game {
     fair.stop();
     casino.at = -1, casino.phase = 0, casino.down = casino.won = casino.night = 0;
     garages.at = -1;
+    customShop.wants = false;
     lowBridge = LowBridge();
     for (auto &q : lots.held) q.gone = false;
     shopping.restT = shopping.signT = 0, shopping.teller.clear();
@@ -753,6 +756,13 @@ struct Game {
       memset(in.hit, 0, sizeof in.hit);
       return;
     }
+    if (customShop.wants && mode == PLAY) {
+      customShop.wants = false;
+      mode = PAUSE;
+      front.openCustom();
+      memset(in.hit, 0, sizeof in.hit);
+      return;
+    }
     if (!shopping.teller.empty() && mode == PLAY) {
       mode = PAUSE;
       front.openBank(shopping.teller);
@@ -941,6 +951,7 @@ struct Game {
     if ((mode == TITLE || mode == PAUSE) && front.page == Front::GAMES) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale, true, gamesPage.who());
     else if ((mode == TITLE || mode == PAUSE) && front.page == Front::THINGS && (!thingsPage.tab || thingsPage.self())) personPage.scene(hero.p, fb, pw, ph, scale, true, &player.look);
     else if ((mode == TITLE || mode == PAUSE) && front.page == Front::PERSON) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale);
+    else if (mode == PAUSE && front.page == Front::CUSTOM && customShop.mine()) customShop.scene(hero.p, fb, pw, ph, scale);
     else scene(v, dt, fb, pw, ph, scale);
     if (Cost::without(Cost::OVER)) return;
     LAP("draw: HUD (front.paint)");
@@ -1011,6 +1022,7 @@ struct Game {
     speedway.draw(b, v);
     sportsDraw(b, s, v);
     garages.draw(v);
+    customShop.drawBay(v);
     deeds.draw(b, s, v);
     if (mode != REPLAY) cards.draw(b, v, s.t);
     laps.to("draw: moving mesh to the card (dyn.upload)");
