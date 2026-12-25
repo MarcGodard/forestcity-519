@@ -1223,6 +1223,7 @@ static void pigeon(MB &b, const BirdS &q, int i, bool fine) {
 }
 
 static void lawHit(int i, vec3 at, vec3 dv, float dmg);  // an officer or gangster is struck: see the police module
+static void lawShot(int i);
 struct Life {
   enum Mode {
     M_WALK,
@@ -1278,7 +1279,7 @@ struct Life {
                                    // mood: gets up angry. lines: what he will say when it sinks in. pose: for a puppet
     float lets = 0;  // seconds he has stood for a car that stands for him
     float lat = 0, t = 0, think = 0, stopT = 20, stun = 0, cool = 0, hp = 1, cheer = 0, clap = 0, phone = 0, talk = 0, gaze = 0, hype = 0, hypeT = 0,
-          guts = .5f, stuck = 0, limp = 0, a = 0, b = 0, face = 0, bite = 0, eyeT = 0, dread = 0, downT = 0, fuss = 0, slow = 1, petYaw = 0, petPh = 0,
+          guts = .5f, stuck = 0, limp = 0, a = 0, b = 0, face = 0, bite = 0, eyeT = 0, dread = 0, downT = 0, lie = 0, fuss = 0, slow = 1, petYaw = 0, petPh = 0,
           petV = 0, gy = 0;
     vec3 dir{1, 0, 0}, goal, home, slide, from, eye, pet,
         was;  // t: seconds left, or since it began. dread: until fear takes over, fuss: how long it then lasts, from: of what. eye: what he looks at for eyeT
@@ -2631,6 +2632,12 @@ struct Life {
     ragOf[b] = i;
     return b;
   }
+  // Shot: nobody gets up from that as from a stumble. Who is still alive lies there for a good while.
+  void shot(int i) {
+    if (i >= NPC_N) return lawShot(i);
+    Npc &n = npc[i];
+    if (n.on && n.hp > 0 && (n.rag >= 0 || n.mode == M_DOWN)) n.lie = r.r(22, 45);
+  }
   // A blow at a point, dv is the change of speed it gives, dmg how much of him it takes (1 is all). Light ones stagger, harder ones floor him.
   void hit(int i, vec3 at_, vec3 dv, float dmg) {
     if (i >= NPC_N) {
@@ -3109,8 +3116,9 @@ struct Life {
   // Lying about, then getting up.
   void ragged(Npc &n, int i, float dt) {
     Ragdoll &q = rag[n.rag];
-    const bool out = n.hp <= 0;
+    const bool out = n.hp <= 0 || (n.lie > 0 && !n.puppet);
     if (out && q.settled()) {
+      n.lie -= dt;
       n.downT += dt;
       q.t += dt;
     } else
@@ -3136,7 +3144,8 @@ struct Life {
     n.rag = -1;
     n.kit &= ~KT_UMBRELLA;
     n.a = n.b = 0;
-    if (q.slam > 5 || n.hp < .55f) n.limp = r.r(9, 24);
+    if (q.slam > 5 || n.hp < .55f || n.lie < 0) n.limp = n.lie < 0 ? r.r(25, 50) : r.r(9, 24);
+    n.lie = 0;
     n.stun = .3f;
     n.gy = n.p.y;
     if (n.puppet) {
@@ -3228,8 +3237,8 @@ struct Life {
     }
     if (n.mode == M_DOWN) {
       n.downT += dt;
-      if (n.hp > 0 && n.downT > 14) {
-        n.limp = 15;
+      if (n.hp > 0 && n.downT > 14 && (n.lie -= dt) <= 0) {
+        n.limp = 15, n.lie = 0;
         resume(n);
       }
       return false;

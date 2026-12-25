@@ -1186,6 +1186,7 @@ struct Player {
     if (me) return t;
     if (npc >= 0) {
       life.hit(npc, at, d * (2.5f + dmg * 8) + vec3{0, .6f, 0}, dmg);
+      life.shot(npc);
       gEvents.push(EV_PED_HIT, at, 6, npc, by);
       noiseAt(SX_PUNCH, at, .5f, .8f);
     } else if (car >= 0) {
@@ -3179,8 +3180,9 @@ void Police::act(int k, float dt) {
         return;
       }
     } else {
-      if (g.upT < 0 && g.settled()) g.rise();
+      if (g.upT < 0 && g.settled() && (n.lie -= dt) <= 0) g.rise();
       if (g.standing()) {
+        n.lie = 0;
         n.p = g.foot;
         n.yaw = g.yaw;
         ragOf[n.rag] = -1;
