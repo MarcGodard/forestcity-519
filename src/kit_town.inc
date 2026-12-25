@@ -2295,6 +2295,7 @@
     townThings(t, fine);
     townRoadside(t, fine);
     townOdds(t, fine);
+    townPast(t, fine);
     townTrees(t, fine);
     if (fine) {
       const Mark m = mark();

@@ -6,6 +6,10 @@
   published figures, ranked. No game code changed.
 - Thirteen of them done, all light and ground: sunrise and sunset agree within some two
   minutes with published ones on seven dates; `suns` in `linux/play.inc` prints them.
+- [Remembered places](remembered-places.md) added: thirteen places of the owner's list
+  built or traced (`src/kit_remember.inc`, `src/remember.h`), the rest are lines people
+  say. Kipps Lane Fish & Chips, the lit marquee of the Palace and the roof at York and
+  Clarence are in `tools/cities/london-on.json` and show after the next bake.
 
 ## 2026-12-24
 

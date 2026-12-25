@@ -22,6 +22,8 @@ bundle supplies continuity, provenance, and progressive discovery.
   shop fronts are confirmed, and how closely each matches, in percent.
 - [What looks and moves least like the real London](realism-list.md): ranked,
   with cause in the code, remedy and cost.
+- [Remembered places](remembered-places.md): what stands for places Londoners
+  remember, its sources, and what is a guess.
 - [Maintenance log](log.md) — newest-first material bundle changes.
 
 Primary human and agent entry points are the
