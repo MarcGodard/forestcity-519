@@ -21,10 +21,12 @@ struct Trades {
     drop();
     for (auto &q : lent)
       if (!of(q)) q = Missions::Slot();
+    swept.clear();
     board.clear(), streets.clear(), calls.clear(), spared = 0, wait = 0, stage = BED_UP, cargo = bed = Missions::Slot();
   }
   void drop() {
     if (as == BINS) as = -1, crewIn(of(lorry)), rounds.kept = -1;
+    if (CastMember &b = missions.act[1]; as == TOW && b.on) b.walk(b.p + yawDir(b.yaw - 1.6f) * 40.f, 1.5f, true);
     if (CastMember &a = missions.act[0]; as == TOW && a.on) a.walk(a.p + yawDir(a.yaw + 1.6f) * 40.f, 1.5f, true);  // he finds another way
     for (auto *q : {&rig, &called}) {
       if (Vehicle *c = of(*q); c && (q->i != cargo.i || q->gen != cargo.gen)) c->mission = c->locked = false;
@@ -93,14 +95,17 @@ struct Trades {
   void init() const {
     for (auto &s : stands()) chart.fixed.push_back({ground(s.at) + vec3{0, 1, 0}, 0xffb03a, BI_JOB, false, s.map});
   }
+  static bool own(const Vehicle &c) { return c.his || missions.his(c) || c.id == player.target; }
   static void clearAround(vec3 p, float yaw, int kind) {  // nothing of the street's stands where one of ours is put
     for (auto &c : cars.v)
-      if (c.on && c.id != hero.veh && !c.mission && fabsf(c.p.y - p.y) < 3 && meet(p, yawDir(yaw), VEH[kind].half, c.p, norm(flat(c.fwd()) + vec3{1e-4f, 0, 0}), c.s().half)) cars.remove(c.id);
+      if (c.on && c.id != hero.veh && !c.mission && !own(c) && fabsf(c.p.y - p.y) < 3 && meet(p, yawDir(yaw), VEH[kind].half, c.p, norm(flat(c.fwd()) + vec3{1e-4f, 0, 0}), c.s().half)) cars.remove(c.id);
   }
   // A vehicle at p as soon as the ground there is loaded; it takes the place of the farthest one if the list is full.
   static int put(int kind, vec3 p, float yaw, vec3 col) {
     if (len(flat(p - hero.p)) > 150 || !Driver::loaded(p)) return -1;
     clearAround(p, yaw, kind);
+    for (auto &c : cars.v)
+      if (c.on && own(c) && fabsf(c.p.y - p.y) < 3 && meet(p, yawDir(yaw), VEH[kind].half, c.p, norm(flat(c.fwd()) + vec3{1e-4f, 0, 0}), c.s().half)) return -1;  // he has to move it first
     int i = cars.spawn(kind, p, yaw, VM_PARKED, col);
     if (i < 0) {
       int far_ = -1;

@@ -55,7 +55,7 @@
     if (x) *x = gap;
     if (side) *side = l.z;
     if (bend) *bend = b;
-    return gap > .2f && gap < 7 && fabsf(l.z) < 1.1f + gap * .08f && fabsf(b) < .42f && fabsf(l.y) < 1.2f;
+    return gap > .2f && gap < 7 && fabsf(l.z) < 1.5f + gap * .1f && fabsf(b) < .42f && fabsf(l.y) < 1.2f;
   }
   bool mayTow(const Vehicle &c) const {
     if (!c.on || c.id == hero.veh || c.driver > 0 || c.guest || !light(c) || dot(c.v, c.v) > .2f || c.up().y < .7f || c.tow >= 0) return false;
@@ -65,6 +65,7 @@
 
   void towing(float dt) {
     Vehicle *t = of(bed), *c = of(cargo), *mine = wrecker();
+    if (stage != BED_UP && t && mine && mine != t) setDown(), bed = Missions::Slot(), t = c = nullptr;  // he sits in another one
     if (stage != BED_UP && (!t || t->wrecked || (stage >= BED_WINCH && stage != BED_HOME && !c))) {
       if (t && !t->wrecked) stage = c ? stage : BED_HOME;
       if (!t || t->wrecked) letGo(false), stage = BED_UP, bed = Missions::Slot(), t = nullptr;
@@ -93,9 +94,13 @@
       case BED_UP: {
         if (t->run[0] > 0) move(0, 4);
         Vehicle *b = nullptr;
-        for (auto &q : cars.v)
-          if (mayTow(q) && len(q.p - t->p) < 18 && (!b || len(q.p - t->p) < len(b->p - t->p))) b = &q;
-        if (!b || gDash.owned()) return;
+        float near_ = 1e9f;
+        for (auto &q : cars.v) {
+          if (!mayTow(q) || len(q.p - t->p) >= 18) continue;
+          const float far_ = len(q.p - t->p) + (reachable(*t, q) ? 0 : t->local(q.p).x > 0 ? 40 : 20);  // the one behind him is meant
+          if (far_ < near_) near_ = far_, b = &q;
+        }
+        if (!b || gDash.owned() || gigs.phone() || (paper.on && st == LEAVE)) return;
         float gap, off, bend;
         const bool ok = reachable(*t, *b, &gap, &off, &bend);
         if (!ok) {
@@ -160,7 +165,10 @@
         lay(*t, *c);
         if (!here || !still_ || gDash.owned()) return;
         const bool there = as == TOW && (st == 1 || (paper.on && st == PUTBACK)) && len(flat(t->p - drop_)) < 11;
-        if (!there && !t->in.hand) return;
+        if (!there && !t->in.hand) {
+          if (as != TOW) gDash.hint("A car on the deck. To let it down: hold the handbrake, then E", .2f);
+          return;
+        }
         if (!roomBehind(*t, *c)) return gDash.hint("No room behind the truck to let it down", .2f);
         gDash.own(there ? "E: let the car down here" : "E: let the car down");
         if (gKeys.act) gKeys.act = false, stage = BED_TIP, bedT = 0;

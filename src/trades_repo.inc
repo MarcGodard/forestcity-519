@@ -17,7 +17,7 @@
     Missions::Slot other[2], tail;
     std::string fake[2];
     bool asked = false, came = false, barked = false, lit = false, warned = false, said = false, waits = false, blamed = false;
-    float seen = 0, most = 0, lookT = 0, t = 0, waitT = 0, tailT = 0;
+    float hour = 0, seen = 0, most = 0, lookT = 0, t = 0, waitT = 0, tailT = 0;
     std::string hitch;  // what the last choice was about
   } paper;
   static const char *paint(int i, vec3 *col) {
@@ -90,7 +90,7 @@
     p.place[0] = {q.at, q.dir, "at home on " + q.street, false};
     p.place[1] = {ground(at[0]), yawDir(yaw[0]), "at work: the " + name[0], false};
     p.place[2] = {ground(at[1]), yawDir(yaw[1]), "behind the " + name[1], false};
-    const float h = gEnv.hour;
+    const float h = p.hour = gEnv.hour;
     p.where = h >= 21.5f || h < 7 ? 0 : h >= 8 && h < 17 ? (r.chance(.8f) ? 1 : 2) : r.chance(.55f) ? 2 : 0;
     p.what = paint(r.i(6), &p.col), p.what += std::string(" ") + VEH[q.kind].name;
     const char *L = "BCDFGHJKLMNPRSTVWXYZ";
@@ -110,7 +110,9 @@
     paper = paperNext;
     const auto &P = paper.place[paper.where];
     call.at = P.at, call.dir = P.dir;
-    clock = whole = 900;
+    float way = 0;
+    for (auto &q : paper.place) way = std::max(way, len(flat(q.at - hero.p)));
+    clock = whole = 480 + way * 1.35f / 6 * 1.6f;  // he may have to look in more than one of them
     paper.door = P.at + vec3{-P.dir.z, 0, P.dir.x} * 9.f;
     float bd = 45;
     Kit::housesNear({P.at.x, P.at.z}, 45, [&](const TownHouse &h) {
@@ -153,13 +155,13 @@
       if (k) return gDash.talk("OWNER", "Then I will not stop you. I had to ask."), void(paper.came = true);
       if (a.on) a.walk(paper.door, 1.5f, true);
       gDash.talk("TOW DESK", "Fine by me. The ones who ask are the ones who come. You get the trip and half the fee.");
-      leaves("he brings it in himself", std::max(60L, call.pay / 2 / 5 * 5), 4);
+      leaves("the owner brings it in", std::max(60L, call.pay / 2 / 5 * 5), 4);
     } else if (paper.hitch == "tools") {
       if (k) return void(a.on ? a.walk(paper.door, 1.4f, true) : (void)0);
       paper.waits = true, paper.waitT = 0;
       if (const Vehicle *t = of(bed)) a.walk(t->at({-3, 0, 2.6f}), 1.8f);
     } else if (paper.hitch == "guitar") {
-      if (!k) karma.add(3, "He has his guitar back"), gDash.talk("DRIVER", "Thank you. It is not worth anything. It was my father's.");
+      if (!k) karma.add(3, "Gave the guitar back"), gDash.talk("DRIVER", "Thank you. It is not worth anything. It was my father's.");
       else gDash.talk("DRIVER", "Nine o'clock. All right. I will sleep in the car. This one, I mean.");
       paper.said = true;
     }
@@ -201,10 +203,10 @@
       const bool works = stage == BED_DOWN || stage == BED_WINCH || stage == BED_BACK || stage == BED_TIP || stage == BED_OFF;
       if (near_ < 45) {
         if (works) notice(.034f * dt);
-        else if (stage != BED_FULL) notice(.004f * dt);
-        if (truck && len(truck->v) > 9) notice(.05f * dt);
+        else if (stage != BED_FULL) notice(.0025f * dt);
+        if (truck && len(truck->v) > 9) notice(.03f * dt);
         if (mine && mine->lights & VL_HORN) notice(.35f * dt);
-        if (truck && truck->hitT < dt * 1.5f && truck->hitV > .8f && knockT <= 0) notice(.18f), knockT = 1;
+        if (truck && truck->hitT < dt * 1.5f && truck->hitV > .8f && knockT <= 0) notice(.07f), knockT = 1;
       } else
         notice(-.02f * dt);
       if (paper.twist == DOG && near_ < 45 && paper.seen > .22f && !paper.barked) {
@@ -224,12 +226,12 @@ gDash.meter = 1 - paper.seen, gDash.meterName = paper.seen < .35f ? "QUIET" : pa
     if (a.on && len(flat(a.p - hero.p)) < 25 && a.there()) a.face = atan2f(hero.p.z - a.p.z, hero.p.x - a.p.x);
     if (st == LEAVE) {
       undo();
-      if (stage == BED_FULL && of(cargo)) return missions.noGoal("He said no. Let it down: handbrake, then E");
+      if (stage == BED_FULL && of(cargo)) return missions.noGoal("They said no. Let it down: handbrake, then E");
       if (len(flat(me - P.at)) > 45 && stage == BED_UP) {
         gDash.talk("TOW DESK", "Then we go. Told to leave is told to leave. You get the trip.");
         return leaves("for the trip", 35, 1);
       }
-      return missions.noGoal(stage == BED_UP ? "He said no, so you go. Drive away" : "He said no. Wait for the deck, then go");
+      return missions.noGoal(stage == BED_UP ? "They said no, so you go. Drive away" : "They said no. Wait for the deck, then go");
     }
     // ---- the wrong one ----
     if (Vehicle *w = of(cargo); w && w != c && stage >= BED_BACK && wanted(*w)) {
@@ -250,7 +252,7 @@ gDash.meter = 1 - paper.seen, gDash.meterName = paper.seen < .35f ? "QUIET" : pa
         a.put(C_FARE, paper.door + vec3{0, .4f, 0}, 0, call.seed), a.walk(hero.p + flat(truck->right()) * 2.2f, 1.7f);
         gDash.talk("OWNER", "You are here for the car. I start a new job on Monday and I need it to get there. Give me the week. I bring it in myself.");
       }
-      if (paper.asked && !paper.came && paper.hitch.empty() && a.on && (a.there() || len(flat(a.p - hero.p)) < 5) && !missions.talking() && gigs.row.empty()) choose("HE ASKS FOR A WEEK", "Give it to him: the trip and half the fee", "No. Do the job", "day");
+      if (paper.asked && !paper.came && paper.hitch.empty() && a.on && (a.there() || len(flat(a.p - hero.p)) < 5) && !missions.talking() && gigs.row.empty()) choose("ONE MORE WEEK?", "Give the week: the trip and half the fee", "No. Do the job", "day");
       // which place
       for (int k = 0; k < 3; k++) {
         auto &q = paper.place[k];
@@ -260,7 +262,7 @@ gDash.meter = 1 - paper.seen, gDash.meterName = paper.seen < .35f ? "QUIET" : pa
           if ((paper.lookT += dt) > 2) q.looked = true, paper.lookT = 0, gDash.hint("Not here", 3);
         }
       }
-      const float h = gEnv.hour;
+      const float h = paper.hour;
       const int first[3] = {h >= 21.5f || h < 7 ? 0 : h >= 8 && h < 17 ? 1 : 2, h >= 8 && h < 17 ? 2 : h >= 21.5f || h < 7 ? 2 : 0, h >= 8 && h < 17 ? 0 : 1};
       int to = paper.where;
       for (int k = 2; k >= 0; k--)
@@ -269,19 +271,21 @@ gDash.meter = 1 - paper.seen, gDash.meterName = paper.seen < .35f ? "QUIET" : pa
         if (k != to && !paper.place[k].looked) gDash.blip(paper.place[k].at + vec3{0, 1, 0}, 0xffd040, BI_DOT, true);
       if (stage != BED_UP) return missions.noGoal(stage == BED_HOOK ? "Hook the cable to it" : "Wait for the winch");
       const std::string sheet = paper.what + ", " + paper.plate;
+      for (auto &q : {called, paper.other[0], paper.other[1]})
+        if (const Vehicle *o = of(q); o && len(flat(o->p - hero.p)) < 22) return missions.noGoal("Read the plate. It has to be " + paper.plate);
       if (len(flat(paper.place[to].at - hero.p)) < 45) return missions.noGoal("Find it: " + sheet);
       const vec3 q = paper.place[to].at;
       return missions.goal(q + vec3{sinf(call.seed * .7f), 0, cosf(call.seed * .7f)} * 14.f, sheet + ": " + paper.place[to].says, 6, false);
     }
     // ---- loaded ----
-    if (paper.hitch == "late" && !missions.talking() && gigs.row.empty() && truck && len(truck->v) < 1) choose("HIS THINGS ARE IN IT", "Wait while he clears it out", "Drive on", "tools");
+    if (paper.hitch == "late" && !missions.talking() && gigs.row.empty() && truck && len(truck->v) < 1) choose("THEIR THINGS ARE IN IT", "Wait while they clear it out", "Drive on", "tools");
     if (paper.waits) {
       if (truck && len(truck->v) > 1.5f) paper.waits = false;
       else if ((paper.waitT += dt) > 9) {
-        paper.waits = false, a.walk(paper.door, 1.4f, true), karma.add(3, "He has his tools back");
+        paper.waits = false, a.walk(paper.door, 1.4f, true), karma.add(3, "Let them clear it out");
         gDash.talk("OWNER", "Tools, boots, and a hockey bag. Thank you. Most would have driven off.");
       }
-      return missions.noGoal("Wait while he clears it out");
+      return missions.noGoal("Wait while they clear it out");
     }
     if (truck && truck->hitT < dt * 1.5f && truck->hitV > 1.5f) shape = std::max(0.f, shape - truck->hitV * .02f);
     if (c && hp0 - c->health > .01f) shape = std::max(0.f, shape - (hp0 - c->health) * 2);
@@ -336,5 +340,5 @@ gDash.meter = 1 - paper.seen, gDash.meterName = paper.seen < .35f ? "QUIET" : pa
     else q->in = VehCtl(), q->in.brk = 1;
     if (len(truck->v) > .5f || d > 40) return;
     if (!b.on) return b.put(C_FARE, q->at({.4f, .3f, -2.1f}), q->yaw(), call.seed + 7), b.walk(truck->at({-1, 0, -2.6f}), 1.7f), q->driver = DR_NONE, gDash.talk("DRIVER", "Sorry. Sorry! I am not here to make trouble. That is my car on your truck, and my guitar is in the trunk.");
-    if (paper.hitch.empty() && !missions.talking() && gigs.row.empty() && len(flat(b.p - hero.p)) < 9) choose("HIS GUITAR IS IN IT", "Open the trunk for him", "The office opens at nine", "guitar");
+    if (paper.hitch.empty() && !missions.talking() && gigs.row.empty() && len(flat(b.p - hero.p)) < 9) choose("THE GUITAR IS IN IT", "Open the trunk", "The office opens at nine", "guitar");
   }

@@ -177,8 +177,9 @@
     if (!ask_) return pull(*c);
     gigs.row.clear();
     const bool rains = !Snow::lies() && gEnv.rain > .1f;  // it does the work itself
-    if (rains) gigs.row.push_back({Gigs::AWAY, "The rain washes them today", nullptr});
-    if (!gEnv.live && !rains) {
+    const bool freezes = !Snow::lies() && gEnv.temp < 2;
+    if (rains || freezes) gigs.row.push_back({Gigs::AWAY, freezes ? "Too cold to wash: it would freeze" : "The rain washes them today", nullptr});
+    if (!gEnv.live && !rains && !freezes) {
       findStreets();
       for (size_t i = 0; i < streets.size(); i++) gigs.row.push_back({Gigs::TRADE + 10 + (int)i, fmt("$%ld  %s, %s", streets[i].pay, nice(streets[i].name).c_str(), far_(streets[i].near_).c_str()), nullptr});
     }

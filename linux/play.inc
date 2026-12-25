@@ -1986,13 +1986,19 @@ struct Take {
           sweepAll(c.n[0], 1 / 60.f);
         } else if (c.what == "tradelog") {
           if (i % std::max(1, (int)(c.n[0] * 60)) == 0) tradeLog(t);
+        } else if (c.what == "rigat") {
+          if (hero.veh >= 0) {
+            Vehicle &v = cars.v[hero.veh];
+            ::W.stream({c.n[0], gTown.lift(c.n[0], c.n[1]), c.n[1]}, {0, 0, 0}, true);
+            place(v, {c.n[0], c.n[1]}, c.n[2] * PI / 180), hero.p = v.p, mcam.yaw = v.yaw();
+          }
         } else if (c.what == "reposet") {
           repoSet((int)c.n[0], (int)c.n[1], c.n[2]);
         } else if (c.what == "drivejob") {
-          driveJob(c.n[0], want, i, t);
+          driveJob(c.n[0], c.n[1] > 0, want, i, t);
         } else if (c.what == "gigrun") {
           if (piloting) continue;
-          if (hero.veh < 0 || !gDash.goalOn || missions.cur < 0) continue;
+          if (hero.veh < 0 || !(gDash.goalOn || driveToOn) || missions.cur < 0) continue;
           Vehicle &v = cars.v[hero.veh];
           static std::vector<vec3> w;
           static vec3 to;

@@ -1,5 +1,5 @@
 // For play.inc, inside struct Take: drives the vehicles of trades.h with the keys alone, as a person who looks before he turns. Nothing here moves a truck.
-//   drivejob=v  the whole job from the seat, at v m/s on the road: gigrun on the streets, a plan of its own in yards (give a span, and gigrun=v,1 with the same)
+//   drivejob=v,1  (1: the streets are empty) the whole job from the seat, at v m/s on the road: gigrun on the streets, a plan of its own in yards (give a span, and gigrun=v,1 with the same)
 //   yards       can a rig get to each dock from the street and away again? Only plans, needs no picture
 struct Pilot {
   struct P {
@@ -12,7 +12,7 @@ struct Pilot {
   std::vector<P> way;
   size_t at = 0;
   bool rig = false;
-  size_t most = 2500000;
+  size_t most = 2500000, looked = 0;
   float lock = .78f;  // how much of it he uses
   int kind = VK_SEMI, why = 0;
   static constexpr int N = Yardage::N, A = 48;
@@ -137,6 +137,7 @@ struct Pilot {
           node.push_back({p, g, n}), open.push({g + h * 1.5f, (int)node.size() - 1});
         }
     }
+    looked = node.size();
     return false;
   }
   static P from(const Vehicle &c, const Vehicle *t) {
@@ -323,6 +324,15 @@ void yards(bool all) {  // all: every trailer the town has at a wall, not only t
     bad += !out || !in;
     fprintf(stderr, "yard %zu %.1f %.1f %.1f %s: out %s (%d) %.0f m %d turns, in %s (%d) %.0f m %d turns\n", i, d.p.x, d.p.y, D[i].yaw, street.c_str(), out ? "yes" : "NO", no, s1, t1, in ? "yes" : "NO", ni, s2, t2);
   }
+  for (auto &q : Trades::stands()) {  // and can what is lent out get away from where it waits?
+    const float a = q.yaw * PI / 180, r = VEH[q.kind].axR;
+    pilot.kind = q.kind, pilot.rig = false;
+    std::vector<const Vehicle *> none;
+    pilot.look(q.at, none);
+    const Pilot::P p{q.at.x + cosf(a) * r, q.at.y + sinf(a) * r, a, a, 1, 0};
+    const bool ok = pilot.toRoad(p, 1.4f);
+    fprintf(stderr, "stand %s %.0f %.0f: fits %d, out %s (%d, %zu looked at), %.0f m, room %.1f\n", q.map, q.at.x, q.at.y, pilot.fits(p, 1.05f), ok ? "yes" : "NO", pilot.why, pilot.looked, pilot.way.size() * 1.6f, pilot.space(p.x, p.z));
+  }
   fprintf(stderr, "yards: %zu, %d of them a trap\n", D.size(), bad);
   pilot = Pilot();
 }
@@ -342,8 +352,11 @@ void tell(float t, const std::string &s) {
   if (s != drv.said) fprintf(stderr, "drive %.1f: %s\n", t, s.c_str());
   drv.said = s;
 }
-void driveJob(float top, bool *want, int i, float t) {
-  piloting = true, driveToOn = false;
+void driveJob(float top, bool alone, bool *want, int i, float t) {
+  if (alone && i % 20 == 0)
+    for (auto &o : cars.v)
+      if (o.on && o.mode == VM_RAIL && !o.mission && len(o.p - hero.p) < 130) cars.remove(o.id);
+  piloting = true, driveToOn = false, hero.heat = 0;  // it is rude in traffic, and the police are not what is tried here
   Vehicle *c = hero.veh >= 0 && hero.riding() ? &cars.v[hero.veh] : nullptr;
   if (trades.as < 0) {
     if (drv.trade >= 0) tell(t, fmt("job over, $%ld", hero.cash));
@@ -352,7 +365,7 @@ void driveJob(float top, bool *want, int i, float t) {
     if (c) want[K_OLLIE] = true;
     return;
   }
-  if (drv.trade != trades.as || drv.st != trades.st) drv.road &= drv.trade == trades.as && trades.as != Trades::HAUL, drv.trade = trades.as, drv.st = trades.st, pilot.way.clear(), drv.what = 0, drv.next = 0, tell(t, fmt("trade %d step %d: %s", trades.as, trades.st, gDash.task.c_str()));
+  if (drv.trade != trades.as || drv.st != trades.st) drv.road = false, drv.trade = trades.as, drv.st = trades.st, pilot.way.clear(), drv.what = 0, drv.next = 0, tell(t, fmt("trade %d step %d: %s", trades.as, trades.st, gDash.task.c_str()));
   const auto act = [&](int key) {
     if (t < drv.press) return;
     drv.press = t + 1.5f, want[key] = true;
@@ -362,7 +375,7 @@ void driveJob(float top, bool *want, int i, float t) {
     Vehicle *b = Trades::of(trades.bed);
     if (trades.as != Trades::TOW || !b) return;
     if (trades.stage == Trades::BED_HOOK) return towHook(), act(K_ACT);
-    if (trades.stage >= Trades::BED_FULL && t > drv.press) player.toFoot(onLand(b->at({b->s().door.x, .3f, b->s().door.z - .5f})), b->yaw() + PI / 2), act(K_ENTER);
+    if (trades.stage >= Trades::BED_FULL && t > drv.press) player.toFoot(onLand(b->at({b->s().door.x, .3f, b->s().door.z - .5f})), b->yaw() + PI / 2), act(K_ENTER), drv.press = t + 7;  // getting in takes its time
     return;
   }
   Vehicle *b = cars.mate(*c);
@@ -437,7 +450,7 @@ void driveJob(float top, bool *want, int i, float t) {
       if (Trades::reachable(*c, *q)) return still_ ? act(K_ACT) : stand();
       const VehSpec &s = c->s();
       const float m = q->s().half.x - TowDeck::foot() + s.axR;
-      if (!plan(4, {q->p.x, q->p.z}, "before the car", [&] { return pilot.toLine(me, q->p, q->yaw(), m + .8f, m + 5.5f, .9f, .25f); })) want[K_OLLIE] = true;
+      if (!plan(4, {q->p.x, q->p.z}, "before the car", [&] { return pilot.toLine(me, q->p, q->yaw(), m + .8f, m + 5.5f, .6f, .1f); })) want[K_OLLIE] = true;
       return;
     }
     const float d = len(flat(trades.drop_ - c->p));

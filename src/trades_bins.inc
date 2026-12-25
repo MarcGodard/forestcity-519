@@ -37,7 +37,8 @@
     Vehicle *c = packer();
     if (!c || missions.cur >= 0 || missions.restT > 0 || hero.heat > 0 || gigs.phone() || gDash.owned() || len(c->v) > .5f) return;
     if (gEnv.live) return;
-    if (gEnv.hour < 7 || gEnv.hour > 13.5f) return gDash.hint("The rounds start from 7 AM to 1 PM, Monday to Friday", .2f);
+    if (gEnv.hour < 7 || gEnv.hour > 11.5f) return gDash.hint("The rounds start from 7 to 11:30 AM, Monday to Friday", .2f);
+    if (Rounds::holiday(gEnv.day)) return gDash.hint("No collection today: a holiday", .2f);
     gDash.hint("E: start a round, two at the back", .2f);
     if (!gKeys.act) return;
     gKeys.act = false;
@@ -117,7 +118,7 @@
       }
       missions.goal(to, "Drive to where it is collection day", 3, false);
     }
-    if (out || packT > 0 || (houses < aim && clock > -240)) return;
+    if (out || packT > 0 || (houses < aim && clock > -240 && gEnv.hour < 17)) return;
     if (!houses) {
       crewIn(c), c->crew[0] = c->crew[1] = 0;
       return failed("ROUND OVER", "Nobody came, and the bins still stand there", .3f);

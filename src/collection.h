@@ -170,11 +170,14 @@ struct Rounds {
   // The day whose collection concerns this hour: from six in the evening on it is tomorrow's.
   static double hours() { return gEnv.day * 24. + gEnv.hour; }
   static int dayFor() { return gEnv.day + (gEnv.hour >= 18); }
-  static bool due(vec3 p, int day) {
-    const int w = Env::weekday(day), a = (int)floorf(p.x / 900), b = (int)floorf(p.z / 900);
+  static bool holiday(int day) {
     int y, m, d;
     Env::dateOf(day, y, m, d);
-    if ((m == 12 && d == 25) || (m == 1 && d == 1)) return false;
+    return (m == 12 && d == 25) || (m == 1 && d == 1);
+  }
+  static bool due(vec3 p, int day) {
+    const int w = Env::weekday(day), a = (int)floorf(p.x / 900), b = (int)floorf(p.z / 900);
+    if (holiday(day)) return false;
     return w - 1 == (((a + 2 * b) % 5) + 5) % 5;
   }
   static bool garbageWeek(vec3 p, int day) { return ((day + 3) / 7 + (int)floorf(p.x / 900)) & 1; }

@@ -174,6 +174,15 @@ static void tradeLog(float t) {
     s += fmt(" | trailer bend %.0f legs %.1f hp %.2f up %.2f", wrapPi(b->yaw() - c->yaw()) * 57.3f, b->run[0], b->health, b->up().y);
     if (const Trades::Lie l = trades.load.to >= 0 ? trades.lie(*b, Trades::docks()[trades.load.to]) : Trades::Lie{99, 99, 99}; fabsf(l.gap) < 60) s += fmt(" gap %.2f off %.2f askew %.1f", l.gap, l.off, l.bend * 57.3f);
   }
+  if (c && trades.as == Trades::BINS) {
+    for (auto &h : trades.hand) s += fmt(" hand %d set %u item %d has %d t %.0f", h.off, h.set, h.item, h.has, h.t);
+    const vec3 m = c->at({-4.3f, 0, 0});
+    float d = 1e9f;
+    const Rounds::Set *b = nullptr;
+    for (auto &q : rounds.set)
+      if (q.shown && Rounds::open(q, Trades::binsOf(*c)) && len(q.p - m) < d) d = len(q.p - m), b = &q;
+    if (b) s += fmt(" next %.1f m laid %d of %d", d, b->laid, b->n);
+  }
   if (trades.paper.on) s += fmt(" | sheet %s, %s, turn %d, place %d, seen %.2f most %.2f wrong %d", trades.paper.what.c_str(), trades.paper.plate.c_str(), trades.paper.twist, trades.paper.where, trades.paper.seen, trades.paper.most, trades.paper.wrong);
   if (trades.stage) s += fmt(" | bed %d along %.2f", trades.stage, trades.along);
   if (const Vehicle *k = Trades::of(trades.cargo)) s += fmt(" cargo %s at %.2f %+.2f %.2f up %.2f hp %.2f", k->name(), k->p.x, k->p.y - gTown.lift(k->p.x, k->p.z), k->p.z, k->up().y, k->health);
@@ -275,6 +284,7 @@ static void binRun(int i) {
   if (!b && len(flat(p - hero.p)) < 100) return;
   place(*c, {p.x, p.z}, atan2f(d.z, d.x)), hero.p = c->p, mcam.yaw = c->yaw();
 }
+//   rigat=x,z,deg  the truck he sits in, somewhere
 //   reposet=t,w,seen  the next sheet he takes: which turn it has, see Trades::ASKS and on, and at which of the three places the car stands
 static void repoSet(int t, int w, float seen) {  // seen: 1 everybody looks while he winches, 2 when it is up (give a span)
   if (seen > 0 && trades.paper.on && (seen < 2 ? trades.stage == Trades::BED_WINCH : trades.stage == Trades::BED_FULL)) trades.paper.seen = seen;
