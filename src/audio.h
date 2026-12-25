@@ -6241,6 +6241,7 @@ struct Ears {
     o.hum = core * (1.12f - .22f * night - .32f * late) * (.80f + .030f * std::min(moving, 18)) * (1 + .35f * gEnv.wet) * lerp(1, .8f, smooth(8, 60, p.y)) *
             cold;
     o.crowd = (o.crowd + folk * (1 - .30f * night) * (1 - .8f * late) * (1 - .8f * gEnv.rain)) * cold;
+    if (gTown.oval.on && gTown.oval.crowd > 0) o.crowd += .34f * gTown.oval.crowd * smooth(260, 15, len(p - vec3{-13622, p.y, 5891}));  // the benches of the speedway
     const float north = gTown.on ? around.green : smooth(PARK_Z1 + 30, PARK_Z1 - 60, p.z) * smooth(PARK_X0 - 30, PARK_X0 + 40, p.x) * smooth(PARK_X1 + 30, PARK_X1 - 40, p.x),
                 jersey = ds == DS_JERSEY ? smooth(NJ_SHORE, NJ_TOP - 80, p.x) : 0,
                 dw = gTown.on ? around.shore : std::min(std::min(fabsf(p.x - SHORE_W), fabsf(p.x - SHORE_E)), fabsf(p.x - NJ_SHORE)), over = inRiver(p.x, p.z) ? 1.f : 0.f,

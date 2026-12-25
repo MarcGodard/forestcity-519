@@ -673,6 +673,7 @@ struct Speedway {
   void step(float dt) {
     if (!here()) return;
     gTown.oval.shut = racing();
+    gTown.oval.crowd = full();
     cheerT = std::max(0.f, cheerT - dt);
     flagT += dt;
     const bool near = nearby(560);
@@ -896,7 +897,7 @@ struct Speedway {
         R.inst(&lens, mTrans(at + vec3{sd.x * z, (i / k ? -.45f : .45f) - .12f, sd.y * z}), {1, 1, 1, 0});
       }
       const vec3 g{to.x, gTown.lift(to.x, to.y), to.y};
-      if (len(at - v.eye) < 420) R.light(at, vec3{1.f, .95f, .84f} * (power * n), std::min(48.f, len(g - at) * 1.5f), norm(g - at), .30f);
+      if (len(at - v.eye) < 420) R.light(at, vec3{1.f, .95f, .84f} * (power * n), 58, norm(g - at), .30f);
     };
     if (n > .02f) {
       for (auto &p : O.poleIn) lamp(p, 17, O.place(O.along(p), -4), 3, 15);
@@ -968,8 +969,9 @@ struct Speedway {
     crowd(v);
   }
   // People on the benches: seated stand-ins, most of them on race nights, a handful of friends and crew on open days.
+  static float full() { return night() ? smooth(17, 19, gEnv.hour) * .62f : openHours() ? .012f : 0; }
   void crowd(const View &v) {
-    const float full = night() ? smooth(17, 19, gEnv.hour) * .62f : openHours() ? .012f : 0;
+    const float full = this->full();
     if (full <= 0) return;
     const Kit::OvalStand s = Kit::ovalSeats();
     const vec2 m = (s.a0 + s.b1) * .5f;

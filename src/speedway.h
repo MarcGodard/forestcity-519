@@ -12,6 +12,7 @@
 static inline vec2 lerp(vec2 a, vec2 b, float t) { return a + (b - a) * t; }
 struct Oval {
   bool on = false;
+  float crowd = 0;    // how full the benches are, 0 to 1
   bool shut = false;  // the gate in turn two, while they race
   float x0 = 0, z0 = 0, x1 = 0, z1 = 0, step = 2;
   int w = 0, h = 0;
