@@ -409,6 +409,9 @@ vec4 river(vec2 p,float amp){ vec2 w=vec2(-.79,.61)*uTime; vec4 a=texture(uWave,
 static const char *VS_SCENE = R"GLSL(
 layout(location=0) in vec3 aP; layout(location=1) in vec4 aN; layout(location=2) in vec2 aUV; layout(location=3) in vec4 aC; layout(location=4) in vec4 aM;
 layout(location=5) in vec4 aI0; layout(location=6) in vec4 aI1; layout(location=7) in vec4 aI2; layout(location=8) in vec4 aTint; layout(location=9) in float aDef;
+#if defined(COVER)||defined(SEEN)
+invariant gl_Position;
+#endif
 uniform mat4 uVP; uniform vec3 uFrom; uniform sampler2D uDef; uniform float uGust;   // uVP looks out from uFrom. Kilometres off the middle of the map a float knows millimetres at best, and a plate would sink into its bumper
 #ifdef MIRROR
 uniform float uPlane;
@@ -506,6 +509,15 @@ const bool hi=false;
 const bool hi=true;
 #endif
 #define ENV(d,r) envAt(d,r,vP.y)
+#ifdef SEEN
+#define GONE
+#else
+#define GONE discard
+#endif
+#ifdef COVER
+vec4 out_(vec3 c,float a){ int e=(vId>>27)&3; return vec4(0.,0.,0.,uEdgeK.x>0.&&e>0?a*(1.-gone(vP.xz,max(abs(dFdx(vE.xz)),abs(dFdy(vE.xz))))):a); }
+#define out_ out__
+#endif
 vec4 out_(vec3 c,float a){ c=c.r+c.g+c.b<1e20?min(c,vec3(48.)):vec3(0.); if(uEdgeK.x>0.){ int e=(vId>>27)&3; float g=e>0?gone(vP.xz,max(abs(dFdx(vE.xz)),abs(dFdy(vE.xz)))):0.; if(g>0.){ c=mix(c,wire(vP,vE,e,vUV),g); return vec4(mix(fogged(c,vP),c,g*uEdgeK.y*.8),a*(1.-g)); } } return vec4(fogged(c,vP),a); }      // what leaves the shader: neither a glint near infinity nor a sliver of a triangle with no direction may get into the smaller copies of the picture. The test comes first: min() turns no number into 48 on some drivers, and those pixels shone white
 float ns(vec2 p){return texture(uNoise,p).r;}
 
@@ -976,13 +988,13 @@ void main(){
 #endif
 
 #ifdef P_CUT
-  float edge=smoothstep(.10,.22,abs(dot(normalize(cross(dFdx(vE),dFdy(vE))),V)));      // before the first discard: a neighbour that is gone has no slope to give
+  float edge=smoothstep(.10,.22,abs(dot(normalize(cross(dFdx(vE),dFdy(vE))),V)));      // before the first GONE: a neighbour that is gone has no slope to give
   if(id==6&&rough<.02){                            // glass of a mirror: his own show what is behind him
     if(uRearOn>.5&&length(vP-uCam)<3.2){ vec2 x=dFdx(uv),y=dFdy(uv); alb=vec3(0.); rough=1.; spec=0.;
       emi=.23*(textureLod(uRear,uv+x*.12+y*.38,0.).rgb+textureLod(uRear,uv-x*.38+y*.12,0.).rgb+textureLod(uRear,uv-x*.12-y*.38,0.).rgb+textureLod(uRear,uv+x*.38-y*.12,0.).rgb); }
     else { alb=vec3(.02); emi=ENV(reflect(-V,N),.05)*.8; rough=.5; }
   } else if(id==6){                                // printed signage
-    vec4 t=texture(uAtlas,vec3(fract(uv.x),uv.y,floor(uv.x))); alpha=t.a; if(alpha<.35) discard; alb=desat(t.rgb,.90)*vC.rgb*.90; emi=alb*em; alb*=.80+.3*ns(vP.xz*.4+vP.y*.3); if(par>.5) alpha=1.; if(rough<.68&&dot(vN.xyz,V)<0.){ alb=vec3(.115,.118,.122)*(.7+.6*ns(vP.xz*.9+vP.y*1.7)); emi=vec3(0.); } rough=.55;      // from behind: plain sheet metal; cloth (rough) shows through
+    vec4 t=texture(uAtlas,vec3(fract(uv.x),uv.y,floor(uv.x))); alpha=t.a; if(alpha<.35) GONE; alb=desat(t.rgb,.90)*vC.rgb*.90; emi=alb*em; alb*=.80+.3*ns(vP.xz*.4+vP.y*.3); if(par>.5) alpha=1.; if(rough<.68&&dot(vN.xyz,V)<0.){ alb=vec3(.115,.118,.122)*(.7+.6*ns(vP.xz*.9+vP.y*1.7)); emi=vec3(0.); } rough=.55;      // from behind: plain sheet metal; cloth (rough) shows through
   } else if(id==12){                               // foliage: cards cut out by a picture of twigs, lit as one soft crown
     vec2 dx=dFdx(uv),dy=dFdy(uv); bool leafy=par<.75&&alb.b<alb.g*.95;
 #ifdef TOWN
@@ -990,13 +1002,13 @@ void main(){
 #else
     float bare=uSeas.w;
 #endif
-    float lay=leafLayer(par,length(dFdx(vP))/max(length(dx),1e-7),bare); if(par>.15&&par<.4&&uSeas.y+uSeas.z+uSeas.w>.5) discard; vec4 t=textureGrad(uLeaf,vec3(leafUV(uv,par),lay),dx,dy);
+    float lay=leafLayer(par,length(dFdx(vP))/max(length(dx),1e-7),bare); if(par>.15&&par<.4&&uSeas.y+uSeas.z+uSeas.w>.5) GONE; vec4 t=textureGrad(uLeaf,vec3(leafUV(uv,par),lay),dx,dy);
 #ifdef TOWN
     if(par<.75&&bare<.5) t.a-=leafLess(t.b,life.x);
 #else
     if(uSeas.z>.5&&leafy) t.a-=.10;
 #endif
-    alpha=clamp((t.a-.5)/max(fwidth(t.a),.02)+.5,0.,1.); if(lay==8.) alpha=mix(alpha,min(t.a*(PACK?2.3:1.6),1.),smoothstep(.5,1.1,length(dx)*512.)); if(alpha<.02) discard;
+    alpha=clamp((t.a-.5)/max(fwidth(t.a),.02)+.5,0.,1.); if(lay==8.) alpha=mix(alpha,min(t.a*(PACK?2.3:1.6),1.),smoothstep(.5,1.1,length(dx)*512.)); if(alpha<.02) GONE;
     float sh=t.r*1.35+.10,hue=t.g-.5; float old_=clamp((alb.r/max(alb.g,1e-3)-.6)*.55,0.,1.);      // old_: how far it had turned, which tells one tree from the next
 #ifdef TOWN
     if(leafy&&bare<.5){
@@ -1023,11 +1035,15 @@ void main(){
 #endif
     float back=max(dot(-N,uSun),0.)*.55+pow(max(dot(-V,uSun),0.),4.)*.8; if(uSunCol.g>.002) emi+=alb*vec3(1.05,1.,.55)*uSunCol*back*shadowAt(vP+uSun*.35,uSun)*THROUGH;      // the sun shining through
   } else {                                         // chain link
-    vec2 g=vec2(uv.x+uv.y,uv.x-uv.y)/.085; vec2 f=abs(fract(g)-.5); float d=.5-max(f.x,f.y); float k=fw/.085; alpha=mix(1.-smoothstep(.10,.10+k*1.4,d),.36,smoothstep(.5,1.4,k)); if(alpha<.06) discard; metal=.7; rough=.45;
+    vec2 g=vec2(uv.x+uv.y,uv.x-uv.y)/.085; vec2 f=abs(fract(g)-.5); float d=.5-max(f.x,f.y); float k=fw/.085; alpha=mix(1.-smoothstep(.10,.10+k*1.4,d),.36,smoothstep(.5,1.4,k)); if(alpha<.06) GONE; metal=.7; rough=.45;
   }
 #endif
 #ifdef P_CUT
-  if(id==12){ alb*=vC.a; emi*=vC.a; if(par>.6&&par<.96){ alpha*=edge; if(alpha<.02) discard; } }      // boughs of a tree: how deep inside they are; seen from the edge one would be a streak
+  if(id==12){ alb*=vC.a; emi*=vC.a; if(par>.6&&par<.96){ alpha*=edge; if(alpha<.02) GONE; } }      // boughs of a tree: how deep inside they are; seen from the edge one would be a streak
+#ifdef COVER
+#undef out_
+  oC=out_(vec3(0.),alpha); return;
+#endif
 #endif
 #ifdef P_PANE
   { vec3 R=reflect(-V,N); float F=.06+.94*pow(1.-clamp(dot(N,V),0.,1.),5.); vec3 c=mix(alb*.25*uPal[16].w,ENV(R,.05),F),dl=vec3(0.),sl=dl; lamps(vP,N,V,.15,0.,dl,sl); c+=uSunCol*pow(max(dot(R,uSun),0.),700.)*5.*shadowAt(vP,N)+sl*.6; oC=out_(c,clamp(F+.16+par,0.,1.)); return; }      // clear panes, blended
@@ -1270,6 +1286,10 @@ in vec2 q; out vec4 o; uniform sampler2D uTex,uSsr,uZ;
 float mir(float a){ return a>2.?clamp(a-4.,0.,1.):min(a,1.); }      // how strongly it mirrors; the scene adds 4 where it is open water
 void main(){ float m=mir(textureLod(uTex,q,0.).a); if(m<.004) discard; vec2 e=1./vec2(textureSize(uSsr,0)); float z=texture(uZ,q).r; vec4 s=vec4(0.); float w=1e-4; for(int y=0;y<4;y++)for(int x=0;x<4;x++){ vec2 u=q+(vec2(x,y)-1.5)*1.25*e; vec4 t=texture(uSsr,u); float k=step(.004,t.a)/((1.+abs(texture(uZ,u).r-z)*.6)*(1.+lum(t.rgb)*uExp*.35)); s+=t*k; w+=k; } o=vec4(s.rgb/max(s.a,1e-4)*m*m,0.); }
 )GLSL";
+// Only to count: is there anything in the picture that mirrors it?
+static const char *FS_PROBE = R"GLSL(
+in vec2 q; out vec4 o; uniform sampler2D uTex; void main(){ float a=textureLod(uTex,q,0.).a; if((a>2.?a-4.:a)<.004) discard; o=vec4(0.); }
+)GLSL";
 // Light scattered by the air between the eye and what it sees, half size: halos around lamps and the beams of headlights. uL: place and beam (cosine of its
 // half angle, 0 all round), colour, direction of each of the strongest lights in view.
 static const char *FS_AIR = R"GLSL(
@@ -1313,7 +1333,8 @@ in vec2 q; out vec4 o; uniform sampler2D uTex; void main(){ vec2 e=1./vec2(textu
 )GLSL";
 static const char *FS_POST = R"GLSL(
 in vec2 q; out vec4 o; uniform sampler2D uTex,uBloom,uAO,uZ,uMeter; uniform sampler2DMS uDepth; uniform vec3 uSunS; uniform vec3 uBal; uniform float uVhs,uDof,uFocus,uFade,uSat,uNear,uFar;
-float lin(vec2 u){ ivec2 sz=textureSize(uDepth); float z=texelFetch(uDepth,clamp(ivec2(u*vec2(sz)),ivec2(0),sz-1),0).r*2.-1.; return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear)); }
+uniform vec2 uInner;
+float lin(vec2 u){ ivec2 sz=ivec2(uInner); float z=texelFetch(uDepth,clamp(ivec2(u*vec2(sz)),ivec2(0),sz-1),0).r*2.-1.; return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear)); }
 vec3 scene(vec2 u){ vec3 c=textureLod(uTex,u,0.).rgb; return c*mix(1.,texture(uAO,u).r,.90-.55*smoothstep(.35,1.4,lum(c)*uExp)); }        // occlusion mostly dims ambient light
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
 void main(){ vec2 u=q; float t=uTime;
@@ -1868,7 +1889,7 @@ struct GpuMesh {
     glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, 1, sizeof(GVtx), (void *)offsetof(GVtx, c));
     glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, 1, sizeof(GVtx), (void *)offsetof(GVtx, m));
   }
-  void commit(const Cooked &m, bool dyn = false) {  // GL thread only
+  void bind() {
     if (!vb) {
       glGenBuffers(1, &vb);
       glGenBuffers(1, &ib);
@@ -1876,17 +1897,42 @@ struct GpuMesh {
     }
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vb);
-    GLenum use = dyn ? GL_STREAM_DRAW : GL_STATIC_DRAW;
+  }
+  void known(const Cooked &m) {  // what it is made of: from here on it is drawn
     ch = m.ch;
     wall = m.wall;
     c = (m.lo + m.hi) * .5f;
     h = (m.hi - m.lo) * .5f;
-    glBufferData(GL_ARRAY_BUFFER, m.v.size() * sizeof(GVtx), m.v.data(), use);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, m.i.size() * 4, m.i.data(), use);
     const size_t b = m.v.size() * sizeof(GVtx) + m.i.size() * 4;
-    Cost::held += (long long)b - (long long)bytes, Cost::sent += b, bytes = b;
+    Cost::held += (long long)b - (long long)bytes, bytes = b;
     n = 0;
     for (auto &q : ch) n += (GLsizei)q.n[0];
+  }
+  void commit(const Cooked &m, bool dyn = false) {  // GL thread only
+    bind();
+    GLenum use = dyn ? GL_STREAM_DRAW : GL_STATIC_DRAW;
+    glBufferData(GL_ARRAY_BUFFER, m.v.size() * sizeof(GVtx), m.v.data(), use);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, m.i.size() * 4, m.i.data(), use);
+    known(m);
+    Cost::sent += bytes;
+  }
+  // The same a piece at a time, for a mesh that nobody sees yet: at most room bytes now. at: how far it has come. True once all of it is there.
+  bool send(const Cooked &m, size_t &at, size_t &room) {
+    const size_t V = m.v.size() * sizeof(GVtx), I = m.i.size() * 4;
+    if (at >= V + I && vb) return true;
+    if (!room) return false;
+    const bool first = !vb;
+    bind();
+    if (first) glBufferData(GL_ARRAY_BUFFER, V, nullptr, GL_STATIC_DRAW), glBufferData(GL_ELEMENT_ARRAY_BUFFER, I, nullptr, GL_STATIC_DRAW);
+    while (room && at < V + I) {
+      const bool v = at < V;
+      const size_t from = v ? at : at - V, k = std::min(room, (v ? V : I) - from);
+      glBufferSubData(v ? GL_ARRAY_BUFFER : GL_ELEMENT_ARRAY_BUFFER, from, k, (const char *)(v ? (const void *)m.v.data() : (const void *)m.i.data()) + from);
+      at += k, room -= k, Cost::sent += k;
+    }
+    if (at < V + I) return false;
+    known(m);
+    return true;
   }
   void upload(const Mesh &m, bool dyn = false) {
     if (!dyn) return commit(cook(m, 0));
@@ -2270,12 +2316,19 @@ struct FrameU {
   vec4 seas, edge, edgeK, hor[8], ice, year;
 };  // the shaders' Frame block, std140
 
-struct Renderer {
+// Everything as large as the picture but the samples, which are two thirds of it, see Renderer::samples. Made one piece a picture while the last set is still in use, see Renderer::prepare.
+struct Targets {
+  int W = 0, H = 0, made = 0;
+  static const int BL = 5;
+  Target hdr, refl, zT, ssrT, aoT, aoB, airT, bloom[BL];
+};
+
+struct Renderer : Targets {
   static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 80;
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
   bool pack = false;
   float hor[32] = {};  // how high the buildings stand round the camera, see World::horizon
-  Prog scene[FM_N], low[FM_N], depth, depthCut, sky, part, rainP, linz, joinP, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, ui;
+  Prog scene[FM_N], low[FM_N], cover, seen, depth, depthCut, sky, part, rainP, linz, joinP, ssr, ssrMix, probe, air, copy, meter, ao, blur, down, up, post, ui;
   GpuMesh dyn;
   std::vector<const GpuMesh *> statics, glassy;
   struct Fade {
@@ -2288,9 +2341,6 @@ struct Renderer {
   int statVer = 0;
   GLuint noise = 0, wear = 0, wave = 0, atlas = 0, font = 0, words = 0, emptyVao = 0, ubo = 0, ivb = 0, defTex = 0, leaf = 0, lDat = 0, lIdx = 0, smTex = 0,
          smFb[CASC] = {}, keepTex = 0, keepFb[2] = {}, roofTex = 0, roofFb = 0;
-  int W = 0, H = 0;
-  GLuint msFb = 0, msCol = 0, msDep = 0;
-  static const int BL = 5;
   struct Rear {
     bool on = false;
     vec3 eye, at, up;
@@ -2356,7 +2406,29 @@ struct Renderer {
     }
   }
   Prog rearP;
-  Target hdr, refl, zT, ssrT, aoT, aoB, airT, eyeT, bloom[BL];
+  Target eyeT;
+  GLuint seenQ[3] = {};  // whether something mirrored in the last pictures: most dry ones have nothing, and need none of that work
+  int seenAt = 0;
+  bool seenOn[3] = {}, mirrors = true;
+  bool glassLooks = false;  // drops or snow on a windshield, which look into the smaller copies of the picture before
+  void look() {
+    if (!seenQ[0]) glGenQueries(3, seenQ);
+    GLuint &q = seenQ[seenAt];
+    if (seenOn[seenAt]) {
+      GLuint64 any = 1;
+      glGetQueryObjectui64v(q, GL_QUERY_RESULT, &any);  // three pictures old, so nobody waits
+      mirrors = any;
+    }
+    full(ssrT);
+    glColorMask(0, 0, 0, 0);
+    probe.use();
+    glBeginQuery(GL_ANY_SAMPLES_PASSED, q);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glEndQuery(GL_ANY_SAMPLES_PASSED);
+    glColorMask(1, 1, 1, 1);
+    seenOn[seenAt] = true, seenAt = (seenAt + 1) % 3;
+  }
+  Targets next, gone;  // the set for the sharpness to come, and the one it has replaced
   vec3 lastEye{1e9f, 0, 0};
   float lastHour = -9, lastT = 0;
   GLuint partVao = 0, partVb = 0, uiVao = 0, uiVb = 0;
@@ -2414,6 +2486,7 @@ struct Renderer {
       std::string d = std::string("#define COLOUR\n#define ") + fam[f] + "\n" + (f == FM_CUT ? LEAF_GLSL : "");
       scene[f] = makeProg(fam[f], VS_SCENE, FS_SCENE, d);
       if (f != FM_PANE) low[f] = makeProg(fam[f], VS_SCENE, FS_SCENE, d + "#define LOW\n#define MIRROR\n");
+      if (f == FM_CUT) cover = makeProg("P_CUT, cover", VS_SCENE, FS_SCENE, d + "#define COVER\n"), seen = makeProg("P_CUT, seen", VS_SCENE, FS_SCENE, d + "#define SEEN\n");
       show(.1f + .05f * (f + 1));
     }
     depth = makeProg("depth", VS_SCENE, "void main(){}", "", false, false);
@@ -2425,6 +2498,7 @@ struct Renderer {
     linz = makeProg("depth resolve", VS_FULL, FS_LINZ);
     joinP = makeProg("sample resolve", VS_FULL, FS_JOIN);
     ssr = makeProg("reflections", VS_FULL, FS_SSR);
+    probe = makeProg("probe", VS_FULL, FS_PROBE);
     ssrMix = makeProg("reflection mix", VS_FULL, FS_SSRMIX);
     air = makeProg("air light", VS_FULL, FS_AIR);
     copy = makeProg("copy", VS_FULL, FS_COPY);
@@ -2901,16 +2975,15 @@ struct Renderer {
     }
     t = Target();
   }
-  void resize(int w, int h) {
-    if (w == W && h == H) return;
-    LAP("Renderer::resize (every target anew)");
-    W = w;
-    H = h;
-    if (msFb) {
-      glDeleteFramebuffers(1, &msFb);
-      glDeleteTextures(1, &msCol);
-      glDeleteTextures(1, &msDep);
-    }
+  // Four samples a point, 200 MB on a wide screen: made once, large enough for full sharpness, and only a corner of them is used when the picture is softer. Passes
+  // that read them go by the pixel and never ask how large they are.
+  GLuint msFb = 0, msCol = 0, msDep = 0;
+  int msW = 0, msH = 0;
+  void samples(int w, int h) {
+    if (msFb && msW >= w && msH >= h && (float)msW * msH < 1.3f * w * h) return;
+    LAP("Renderer::samples");
+    if (msFb) glDeleteFramebuffers(1, &msFb), glDeleteTextures(1, &msCol), glDeleteTextures(1, &msDep);
+    msW = w, msH = h;
     glGenFramebuffers(1, &msFb);
     glBindFramebuffer(GL_FRAMEBUFFER, msFb);
     glGenTextures(1, &msCol);
@@ -2920,30 +2993,85 @@ struct Renderer {
     glGenTextures(1, &msDep);
     glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, msDep);
     glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, 4, GL_DEPTH_COMPONENT32F, w, h, GL_TRUE);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE, msDep,
-                           0);  // a texture, so the post passes can read depth without a resolve
-    for (Target *t : {&hdr, &refl, &zT, &ssrT, &aoT, &aoB, &airT}) freeTarget(*t);
-    for (auto &b : bloom) freeTarget(b);
-    int hw = std::max(1, w / 2), hh = std::max(1, h / 2);
-    hdr = makeTarget(w, h, GL_RGBA16F, false);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 5);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glGenerateMipmap(GL_TEXTURE_2D);
-    airT = makeTarget(std::max(1, w / 2), std::max(1, h / 2), GL_R11F_G11F_B10F, false);
-    if (!eyeT.fb) eyeT = makeTarget(1, 1, GL_RGBA16F, false), lastHour = -9;
-    refl = makeTarget(hw, hh, GL_RGBA16F, true);
-    zT = makeTarget(hw, hh, GL_R32F, false);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    ssrT = makeTarget(hw, hh, GL_RGBA16F, false);
-    aoT = makeTarget(hw, hh, GL_RG16F, false);
-    aoB = makeTarget(hw, hh, GL_RG8, false);
-    int bw = w / 2, bh = h / 2;
-    for (auto &b : bloom) {
-      bw = std::max(1, bw / 2);
-      bh = std::max(1, bh / 2);
-      b = makeTarget(bw, bh, GL_R11F_G11F_B10F, false);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE, msDep, 0);  // a texture, so the post passes can read depth without a resolve
+  }
+  static constexpr int PIECES = 7;
+  // Makes piece t.made. Each is cleared at once: the driver finds the memory only when something is drawn into it.
+  static void piece(Targets &t) {
+    const int w = t.W, h = t.H, hw = std::max(1, w / 2), hh = std::max(1, h / 2);
+    glColorMask(1, 1, 1, 1), glDepthMask(GL_TRUE), glDisable(GL_SCISSOR_TEST);
+    switch (t.made++) {
+      case 0:
+        t.hdr = makeTarget(w, h, GL_RGBA16F, false);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 5);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glGenerateMipmap(GL_TEXTURE_2D);
+        break;
+      case 1: t.airT = makeTarget(hw, hh, GL_R11F_G11F_B10F, false); break;
+      case 2: t.refl = makeTarget(hw, hh, GL_RGBA16F, true); break;
+      case 3:
+        t.zT = makeTarget(hw, hh, GL_R32F, false);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        break;
+      case 4: t.ssrT = makeTarget(hw, hh, GL_RGBA16F, false); break;
+      case 5:
+        t.aoT = makeTarget(hw, hh, GL_RG16F, false);
+        t.aoB = makeTarget(hw, hh, GL_RG8, false);
+        break;
+      case 6: {
+        int bw = w / 2, bh = h / 2;
+        for (auto &b : t.bloom) {
+          bw = std::max(1, bw / 2);
+          bh = std::max(1, bh / 2);
+          b = makeTarget(bw, bh, GL_R11F_G11F_B10F, false);
+        }
+      }
     }
+    glClearColor(0, 0, 0, 0), glClear(GL_COLOR_BUFFER_BIT);
+  }
+  static void wipe(Targets &t) {
+    for (Target *q : {&t.hdr, &t.refl, &t.zT, &t.ssrT, &t.aoT, &t.aoB, &t.airT}) freeTarget(*q);
+    for (auto &b : t.bloom) freeTarget(b);
+    t = Targets();
+  }
+  float aim = 1;  // the sharpness that is being made ready
+  void sharpness(float s) { scale = aim = s; }
+  // Asked for before every picture. New targets all at once held the game up for 5 to 20 ms whenever the sharpness took a step.
+  void prepare(int w, int h) {
+    if (gone.W) {
+      LAP("Renderer::prepare (giving the old targets back)");
+      wipe(gone);
+    }
+    if (aim == scale) return;
+    LAP("Renderer::prepare (targets for another sharpness)");
+    const int a = std::max(64, (int)(w / scale * aim)), b = std::max(64, (int)(h / scale * aim));
+    if (abs(a - next.W) > 2 || abs(b - next.H) > 2) wipe(next), next.W = a, next.H = b;
+    if (next.made < PIECES) return piece(next);
+    gpuMs *= aim * aim / (scale * scale);
+    scale = aim;
+    calm = 0;
+  }
+  void resize(int w, int h) {
+    if (!eyeT.fb) eyeT = makeTarget(1, 1, GL_RGBA16F, false), lastHour = -9;
+    const auto fits = [&](const Targets &t) { return t.made == PIECES && abs(t.W - w) < 4 && abs(t.H - h) < 4; };
+    if (!fits(*this)) {
+      LAP("Renderer::resize");
+      Targets &now = *this;
+      if (gone.W) wipe(gone);
+      if (fits(next)) {
+        gone = now, now = next, next = Targets();
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, gone.hdr.fb), glBindFramebuffer(GL_DRAW_FRAMEBUFFER, hdr.fb);
+        glBlitFramebuffer(0, 0, gone.W, gone.H, 0, 0, W, H, GL_COLOR_BUFFER_BIT, GL_LINEAR);  // drops on glass look into the picture before
+        glBindTexture(GL_TEXTURE_2D, hdr.tex), glGenerateMipmap(GL_TEXTURE_2D);
+      } else {  // another window
+        wipe(now), wipe(next);
+        W = w, H = h;
+        while (made < PIECES) piece(now);
+      }
+    }
+    samples((int)ceilf(w / scale) + 2, (int)ceilf(h / scale) + 2);
+    prepare(w, h);
   }
   static void tex(int u, GLenum t, GLuint id) {
     glActiveTexture(GL_TEXTURE0 + u);
@@ -3382,29 +3510,27 @@ struct Renderer {
   }
   bool lite =
       false;  // the last resort for slow graphics: coarser meshes sooner, no mirrored scene, no beams of light, no reflections of the screen on dry ground
+  // The sharpness that would take ms, were all the work in the number of points. Some of it is not, so this is careful on the way up.
+  float fits(float ms) const { return gpuMs > 0 ? scale * sqrtf(ms / gpuMs) : scale; }
   void pace() {
+    if (aim != scale) return;
     if (dozing) calm = 0;
     if (++calm < 12) return;
-    float s = scale;
+    const float s = fits(budget * .92f);
     if (gpuMs > budget) {
       if (scale > least)
-        s = std::max(least, scale * .88f);
+        aim = std::max(least, std::min(s, scale * .95f));
       else if (!lite && least < .6f && gpuMs > budget * 1.1f) {
         lite = true;
         calm = 0;
       }
-    } else if (gpuMs < budget * .62f && calm > 60) {
-      if (scale < 1)
-        s = std::min(1.f, scale / .88f);
-      else if (lite && gpuMs < budget * .3f) {
+    } else if (calm > 60) {
+      if (scale < 1 && s > scale * 1.06f)
+        aim = std::min(1.f, std::min(s, scale * 1.15f));
+      else if (scale == 1 && lite && gpuMs < budget * .3f) {
         lite = false;
         calm = 0;
       }
-    }
-    if (s != scale) {
-      gpuMs *= s * s / (scale * scale);
-      scale = s;
-      calm = 0;
     }
   }
 
@@ -3478,7 +3604,8 @@ struct Renderer {
       fr.sh[c] = k.M;
     }
     const bool raining = gEnv.rain > .02f || gEnv.wet > .02f;
-    fr.year.w = pack && (raining || !lite) && !Cost::without(Cost::SCREEN);
+    const bool had = mirrors;  // look() may change it after the water is drawn, and the two must agree
+    fr.year.w = pack && (raining || (!lite && had)) && !Cost::without(Cost::SCREEN);
     vec3 ra{floorf(v.eye.x / 10) * 10, 0, floorf(v.eye.z / 10) * 10};
     fr.rainM = mOrtho(-45, 45, -45, 45, 1, 460) * mLook(ra + vec3{0, 420, 0}, ra, {0, 0, -1});
     for (int i = 0; i < 8; i++) fr.hor[i] = {hor[i * 4], hor[i * 4 + 1], hor[i * 4 + 2], hor[i * 4 + 3]};
@@ -3612,24 +3739,32 @@ struct Renderer {
       m.m[12] = m.m[13] = m.m[15] = 0, m.m[14] = P.m[14];
       return m;
     };
+    bool covered = false;
+    const auto solid = [&](Prog &p, const mat4 &vp, vec3 cam, float w, float h) {
+      common(p, cam, w, h);
+      p.m("uVP", from(vp));
+      p.v3("uFrom", cam);
+      p.f("uPlane", plane);
+      p.f("uRearOn", 0);
+      p.f("uGust", gTime);
+    };
     auto opaque = [&](Prog *pr, const mat4 &vp, vec3 cam, float w, float h, const std::vector<Batch> &b) {
       for (int f : {(int)FM_BASE, (int)FM_BODY, (int)FM_WALL, (int)FM_RICH, (int)FM_GROUND, (int)FM_CUT}) {
         if (f == FM_CUT && Cost::without(Cost::LEAVES)) continue;
         if (f == FM_CUT) {
           glEnable(GL_BLEND);
           glBlendFuncSeparate(GL_ONE, GL_ZERO, GL_ZERO, GL_ZERO);
-          if (pr == scene) glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+          if (pr == scene && !covered) glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
         }
-        Prog &p = pr[f];
-        common(p, cam, w, h);
-        p.m("uVP", from(vp));
-        p.v3("uFrom", cam);
-        p.f("uPlane", plane);
+        const bool sure = f == FM_CUT && covered;
+        Prog &p = sure ? seen : pr[f];
+        solid(p, vp, cam, w, h);
         p.f("uRearOn", pr == scene && back && rear.seat);
-        p.f("uGust", gTime);
+        if (sure) glDepthFunc(GL_EQUAL), glDepthMask(GL_FALSE);
         solidSides(f, pr == low);
         play(f);
         play(b, f);
+        if (sure) glDepthFunc(GL_LEQUAL), glDepthMask(GL_TRUE), covered = false;
         static const char *N[FM_N] = {"main: base", "main: ground", "main: wall", "main: rich", "main: cut", "", "main: people"};
         if (pr == scene) stamp(N[f]);
         if (pr == scene && prof) {
@@ -3709,23 +3844,19 @@ struct Renderer {
       depth.v3("uFrom", v.eye);
       depth.f("uGust", gTime);
       for (int f : {(int)FM_WALL, (int)FM_GROUND, (int)FM_RICH, (int)FM_BASE, (int)FM_BODY}) solidSides(f, false), play(f);
-      if ((gEnv.real ? gEnv.leafDay() > 113 && gEnv.leafDay() < 326 : gEnv.season != Env::WINTER) && !Cost::without(Cost::LEAVES)) {  // a crown is several leaves deep, and only the first is seen
-        depthCut.use();
-        depthCut.m("uVP", from(VP));
-        depthCut.v3("uFrom", v.eye);
-        depthCut.f("uGust", gTime);
-        depthCut.f("uBare", gEnv.real ? gEnv.leafDay() : 0);
-        depthCut.f("uFull", 1);
-        solidSides(FM_CUT, false);
-        auto &cut = runs[FM_CUT];
-        const size_t n = std::partition_point(cut.begin(), cut.end(), [](const Run &q) { return q.d < 30; }) - cut.begin();  // further off it costs more than it saves
-        const std::vector<Run> rest(cut.begin() + n, cut.end());
-        cut.resize(n);
-        play(FM_CUT);
-        cut.insert(cut.end(), rest.begin(), rest.end());
-        depthCut.f("uFull", 0);
-      }
       glDisable(GL_POLYGON_OFFSET_FILL);
+      // Leaves, fences and signs: first which points of which samples they cover, by the same reckoning as ever, then colour for exactly those, see opaque().
+      // A crown is many leaves deep, and every one of them used to be lit.
+      if (!Cost::without(Cost::LEAVES)) {
+        stamp("main: depth only");
+        glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+        solid(cover, VP, v.eye, fw, fh);
+        solidSides(FM_CUT, false);
+        play(FM_CUT), play(inMain, FM_CUT);
+        glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+        stamp("main: cover of cut-outs");
+        covered = true;
+      }
       glColorMask(1, 1, 1, 1);
       stamp("main: depth only");
     }
@@ -3782,6 +3913,7 @@ struct Renderer {
       glBindVertexArray(emptyVao);
       glDrawArrays(GL_TRIANGLES, 0, 6 * 14000);
     }
+    glassLooks = false;
     if (wetGlass) tex(TU_A, GL_TEXTURE_2D, hdr.tex), wetGlass(from(VP), v.eye, fw, fh);
     stamp("particles, wires, rain");
     glDisable(GL_BLEND);
@@ -3815,7 +3947,8 @@ struct Renderer {
       p.v3("uRight", rgt);
       p.v3("uUp", top);
     };
-    if ((raining || (river && !lite)) && !Cost::without(Cost::SCREEN)) {  // wet streets and open water mirror what is on the screen
+    if (!raining && river && !lite) look();
+    if ((raining || (river && !lite && had) || glassLooks) && !Cost::without(Cost::SCREEN)) {  // wet streets and open water mirror what is on the screen
       tex(TU_A, GL_TEXTURE_2D, hdr.tex);
       glGenerateMipmap(GL_TEXTURE_2D);
       full(ssrT);
@@ -3915,6 +4048,7 @@ struct Renderer {
     post.f("uSat", v.sat);
     post.f("uNear", nearZ);
     post.f("uFar", farZ);
+    post.v2("uInner", (float)W, (float)H);
     tri();
     glDisable(GL_DEPTH_CLAMP);
     if (back && rear.over) {

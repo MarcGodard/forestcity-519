@@ -35,6 +35,8 @@ struct Tile {
   std::vector<Light> lights;
   vec4 fountain{0, 0, 0, 0};
   float d = 0, swap = -9;
+  int part = 0;      // which of its meshes is on the way to the card, see World::send
+  size_t sentFar = 0, sent = 0;  // and how much of that one is there
   bool going = false;  // swap: when its near and far looks last changed places; going: on the way back to the far one
   float dist(vec3 p) const {
     float dx = std::max({x0 - p.x, 0.f, p.x - x1}), dz = std::max({z0 - p.z, 0.f, p.z - z1});
@@ -608,6 +610,22 @@ struct World {
     t.kit = k;
     t.state = Tile::BUILT;
   }
+  struct Waste {
+    Kit *kit;
+    Cooked mesh, glass;
+    std::vector<Cooked> wood;
+  };
+  std::deque<Waste> waste;
+  // Its meshes to the card, at most room bytes of them. True once all are there.
+  static bool send(Tile &t, size_t &room) {
+    for (; t.part < 18; t.part++, t.sent = 0) {
+      const Cooked &c = t.part == 0 ? t.cm : t.part == 1 ? t.cg : t.wood[t.part - 2].c;
+      GpuMesh &m = t.part == 0 ? t.mesh : t.part == 1 ? t.glass : t.wood[t.part - 2].m;
+      if (t.part > 1 && c.i.empty()) continue;
+      if (!m.send(c, t.sent, room)) return false;
+    }
+    return true;
+  }
   void commit(Tile &t) {
     LAP("World::commit (solids, rails, props)");
     Kit &k = *t.kit;
@@ -656,16 +674,19 @@ struct World {
     }
     Cost::Laps laps;
     laps.to("World::commit (glBufferData)");
-    t.mesh.commit(t.cm);
-    t.glass.commit(t.cg);
-    for (auto &w : t.wood) {
-      if (!w.c.i.empty()) w.m.commit(w.c);
-      w.c = Cooked();
-    }
+    size_t all = ~(size_t)0;
+    send(t, all);
+    t.part = 0, t.sent = 0;
     laps.to("World::commit (freeing the built tile)");
+    {  // giving back so much memory takes a while, which a worker has
+      std::lock_guard<std::mutex> l(mx);
+      waste.push_back({t.kit, std::move(t.cm), std::move(t.cg), {}});
+      for (auto &w : t.wood) waste.back().wood.push_back(std::move(w.c)), w.c = Cooked();
+      jobs.push_back({nullptr, WASTE});
+    }
+    cv.notify_one();
     t.cm = Cooked();
     t.cg = Cooked();
-    delete t.kit;
     t.kit = nullptr;
     t.state = Tile::LIVE;
     t.going = false;
@@ -748,7 +769,7 @@ struct World {
   std::vector<std::thread> pool;
   std::mutex mx;
   std::condition_variable cv;
-  enum Job { NEAR, FAR_, AGAIN };
+  enum Job { NEAR, FAR_, AGAIN, WASTE };
   std::deque<std::pair<Tile *, int>> jobs;
   std::deque<std::function<void()>> errands;  // for whoever needs a worker for something else; tiles go first
   void errand(std::function<void()> f) {
@@ -778,7 +799,16 @@ struct World {
         t = jobs.front();
         jobs.pop_front();
       }
-      if (t.second == AGAIN) {
+      if (t.second == WASTE) {
+        Waste w;
+        {
+          std::lock_guard<std::mutex> l(mx);
+          if (waste.empty()) continue;
+          w = std::move(waste.front());
+          waste.pop_front();
+        }
+        delete w.kit;
+      } else if (t.second == AGAIN) {
         Kit k;
         buildNear(*t.first, k);
         t.first->rm = cook(k.mesh, 16);
@@ -882,19 +912,23 @@ struct World {
     for (int i = 0; i < workers; i++) pool.emplace_back([this] { run(); });
   }
   // City packs: the far look of every tile within FAR_R, nearest first, a few at a time.
+  vec3 ahead{1e6f, 0, 1e6f};  // where he is about to find himself: that place is built as well, so that nothing has to wait for it. 1e6: nowhere
   void farStream(vec3 p, bool block) {
     LAP("World::farStream");
     for (;;) {
       std::vector<Tile *> want;
       int busy = 0, done = 0;
+      size_t room = 1 << 20;
       for (auto &t : tile) {
         if (t->kind != TK_TOWN) continue;
-        const float d = t->dist(p);
+        const float d = std::min(t->dist(p), std::max(0.f, t->dist(ahead) + (FAR_R - 700)));  // there as far as a jump would wait for
         const int s = t->afar;
         if (s == Tile::QUEUED) busy++;
-        if (s == Tile::BUILT && (block || done < 3)) {
+        if (s == Tile::BUILT && (block || room)) {
           LAP("World::farStream (far mesh to the card)");
-          if (!t->cf.i.empty()) t->far.commit(t->cf);
+          if (!t->cf.i.empty() && t->far.vb) t->far.commit(t->cf);  // another look in place of one that is seen
+          else if (size_t all = ~(size_t)0; !t->cf.i.empty() && !t->far.send(t->cf, t->sentFar, block ? all : room)) continue;
+          t->sentFar = 0;
           t->cf = Cooked();
           t->afar = Tile::LIVE;
           done++;
@@ -1014,6 +1048,7 @@ struct World {
   // Keeps the right tiles loaded around p; v lets it look ahead. Call once per frame. With block set it finishes everything in range before returning.
   void stream(vec3 p, vec3 v, bool block = false) {
     LAP("World::stream (lists)");
+    if (block) ahead = {1e6f, 0, 1e6f};
     if (gTown.on) farStream(p, block), mend(), ice(p);
     for (;;) {
       std::vector<Tile *> want;
@@ -1021,7 +1056,7 @@ struct World {
       vec3 q = p + v * 1.6f;
       for (auto &t : tile) {
         if (t->kind == TK_WATER || t->kind == TK_LAND) continue;
-        t->d = std::min(t->dist(p), t->dist(q));
+        t->d = std::min({t->dist(p), t->dist(q), std::max(13.f, t->dist(ahead))});
         int s = t->state;
         if (s == Tile::QUEUED) busy++;
         if (s == Tile::LIVE) {
@@ -1048,13 +1083,17 @@ struct World {
       }
       cv.notify_all();
       int done = 0;
+      size_t room = 3 << 20;
       bool gap = false;
       std::vector<Tile *> ready;
       for (auto &t : tile)
         if (t->state == Tile::BUILT) ready.push_back(t.get());
       std::sort(ready.begin(), ready.end(), [](Tile *a, Tile *b) { return a->d < b->d; });
       for (Tile *t : ready) {
-        if (!block && done && t->d > 12) break;
+        if (!block && t->d > 12) {  // he is not there yet: in pieces, 3 MB a picture, the nearest first
+          LAP("World::stream (a tile to the card, in pieces)");
+          if (done || !send(*t, room)) break;
+        }
         commit(*t);
         if (!block) t->swap = gTime;
         done++;
