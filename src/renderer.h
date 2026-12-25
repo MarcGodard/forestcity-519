@@ -2432,7 +2432,7 @@ struct FrameU {
   vec4 seas, edge, edgeK, hor[8], ice, year;
 };  // the shaders' Frame block, std140
 
-// Everything as large as the picture but the samples, which are two thirds of it, see Renderer::samples. Made one piece a picture while the last set is still in use, see Renderer::prepare.
+// Everything as large as the picture but the samples, which are two thirds of it, see Renderer::samples. One set for each step of the sharpness; what has been made is kept.
 struct Targets {
   int W = 0, H = 0, made = 0;
   static const int BL = 5;
@@ -2551,7 +2551,7 @@ struct Renderer : Targets {
     glColorMask(1, 1, 1, 1);
     seenOn[seenAt] = true, seenAt = (seenAt + 1) % 3;
   }
-  Targets next, gone;  // the set for the sharpness to come, and the one it has replaced
+  std::vector<Targets> kept;  // the sets for the other steps
   vec3 lastEye{1e9f, 0, 0};
   float lastHour = -9, lastT = 0;
   Prog lampP;
@@ -3119,6 +3119,7 @@ struct Renderer : Targets {
     if (msFb && msW >= w && msH >= h && (float)msW * msH < 1.3f * w * h) return;
     LAP("Renderer::samples");
     if (msFb) glDeleteFramebuffers(1, &msFb), glDeleteTextures(1, &msCol), glDeleteTextures(1, &msDep);
+    w += 8, h += 8;  // each step of the sharpness rounds a little differently
     msW = w, msH = h;
     glGenFramebuffers(1, &msFb);
     glBindFramebuffer(GL_FRAMEBUFFER, msFb);
@@ -3173,41 +3174,66 @@ struct Renderer : Targets {
   }
   float aim = 1;  // the sharpness that is being made ready
   void sharpness(float s) { scale = aim = s; }
-  // Asked for before every picture. New targets all at once held the game up for 5 to 20 ms whenever the sharpness took a step.
+  static constexpr float STEP[] = {1, .93f, .87f, .81f, .76f, .72f, .66f, .60f, .55f};
+  static float under(float s) {
+    for (float q : STEP)
+      if (q <= s + .001f) return q;
+    return STEP[8];
+  }
+  static bool near_(const Targets &t, int w, int h) { return abs(t.W - w) < 4 && abs(t.H - h) < 4; }
+  Targets *setOf(int w, int h) {
+    for (auto &t : kept)
+      if (near_(t, w, h)) return &t;
+    return nullptr;
+  }
+  // The driver takes up to 9 ms to find room for one of the large ones, so a step that was never used before gets one a picture while the old set is still
+  // in use. True once all are there.
+  bool make(int w, int h) {
+    Targets *t = setOf(w, h);
+    if (!t) kept.emplace_back(), t = &kept.back(), t->W = w, t->H = h;
+    if (t->made < PIECES) piece(*t);
+    return t->made == PIECES;
+  }
+  // Asked for before every picture.
   void prepare(int w, int h) {
-    if (gone.W) {
-      LAP("Renderer::prepare (giving the old targets back)");
-      wipe(gone);
-    }
     if (aim == scale) return;
     LAP("Renderer::prepare (targets for another sharpness)");
-    const int a = std::max(64, (int)(w / scale * aim)), b = std::max(64, (int)(h / scale * aim));
-    if (abs(a - next.W) > 2 || abs(b - next.H) > 2) wipe(next), next.W = a, next.H = b;
-    if (next.made < PIECES) return piece(next);
-    gpuMs *= aim * aim / (scale * scale);
+    if (!make(std::max(64, (int)(w / scale * aim)), std::max(64, (int)(h / scale * aim)))) return;
+    gpuMs *= (.2f + .8f * aim * aim) / (.2f + .8f * scale * scale);
     scale = aim;
-    calm = 0;
+    calm = 0, stale = 4;
   }
   void resize(int w, int h) {
     if (!eyeT.fb) eyeT = makeTarget(1, 1, GL_RGBA16F, false), lastHour = -9;
-    const auto fits = [&](const Targets &t) { return t.made == PIECES && abs(t.W - w) < 4 && abs(t.H - h) < 4; };
-    if (!fits(*this)) {
+    if (made < PIECES || !near_(*this, w, h)) {
       LAP("Renderer::resize");
-      Targets &now = *this;
-      if (gone.W) wipe(gone);
-      if (fits(next)) {
-        gone = now, now = next, next = Targets();
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, gone.hdr.fb), glBindFramebuffer(GL_DRAW_FRAMEBUFFER, hdr.fb);
-        glBlitFramebuffer(0, 0, gone.W, gone.H, 0, 0, W, H, GL_COLOR_BUFFER_BIT, GL_LINEAR);  // drops on glass look into the picture before
+      Targets &now = *this, *t = setOf(w, h);
+      if (t && t->made == PIECES && made == PIECES) {
+        std::swap(now, *t);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, t->hdr.fb), glBindFramebuffer(GL_DRAW_FRAMEBUFFER, hdr.fb);
+        glBlitFramebuffer(0, 0, t->W, t->H, 0, 0, W, H, GL_COLOR_BUFFER_BIT, GL_LINEAR);  // drops on glass look into the picture before
         glBindTexture(GL_TEXTURE_2D, hdr.tex), glGenerateMipmap(GL_TEXTURE_2D);
       } else {  // another window
-        wipe(now), wipe(next);
+        for (auto &q : kept) wipe(q);
+        kept.clear();
+        wipe(now);
         W = w, H = h;
         while (made < PIECES) piece(now);
       }
     }
     samples((int)ceilf(w / scale) + 2, (int)ceilf(h / scale) + 2);
     prepare(w, h);
+  }
+  // While the loading picture stands: the sets for every step a fast screen may ask for, 300 MB on a wide one, where the card says that it has plenty.
+  void stock() {
+    GLint left = 0;
+    glGetIntegerv(0x9049, &left);  // KB, GL_NVX_gpu_memory_info
+    while (glGetError()) left = 0;
+    if (left < 3 << 20) return;
+    const int w = W, h = H;
+    for (float q : STEP)
+      if (q < 1 && q >= .66f)
+        while (!make(std::max(64, (int)(w * q)), std::max(64, (int)(h * q)))) {}
   }
   static void tex(int u, GLenum t, GLuint id) {
     glActiveTexture(GL_TEXTURE0 + u);
@@ -3622,7 +3648,7 @@ struct Renderer : Targets {
   int tqAt = 0;
   bool tqOn[4] = {};
   float gpuMs = 0;
-  int calm = 0;
+  int calm = 0, stale = 0;  // stale: readings still to come for pictures of the sharpness before
   float budget = 13.5f, least = .55f;  // ms, and how far down scale may go
   bool dozing = false;  // dozing: only a few pictures a second are made and the chip runs at its slowest, which says nothing about what it can do
   int tqTurn = 0;       // only one picture in four is timed: asking costs a break in the GPU's work
@@ -3636,7 +3662,8 @@ struct Renderer : Targets {
         GLuint64 ns = 0;
         glGetQueryObjectui64v(tq[tqAt], GL_QUERY_RESULT, &ns);
         float ms = ns * 1e-6f;
-        if (ms > .05f && ms < 400) {
+        if (stale > 0) stale--;
+        else if (ms > .05f && ms < 400) {
           gpuMs = gpuMs == 0 ? ms : lerp(gpuMs, ms, .2f);
           pace();
         }
@@ -3652,23 +3679,27 @@ struct Renderer : Targets {
   }
   bool lite =
       false;  // the last resort for slow graphics: coarser meshes sooner, no mirrored scene, no beams of light, no reflections of the screen on dry ground
-  // The sharpness that would take ms, were all the work in the number of points. Some of it is not, so this is careful on the way up.
-  float fits(float ms) const { return gpuMs > 0 ? scale * sqrtf(ms / gpuMs) : scale; }
+  // The sharpness that would take ms. About a fifth of a full picture does not go by the number of points: measured, between none in the air and a quarter at night.
+  float fits(float ms) const {
+    if (gpuMs <= 0) return scale;
+    const float full = gpuMs / (.2f + .8f * scale * scale);
+    return sqrtf(std::max(0.f, ms / full - .2f) / .8f);
+  }
   void pace() {
     if (aim != scale) return;
     if (dozing) calm = 0;
     if (++calm < 12) return;
-    const float s = fits(budget * .92f);
+    const float s = under(fits(budget * .92f));
     if (gpuMs > budget) {
       if (scale > least)
-        aim = std::max(least, std::min(s, scale * .95f));
-      else if (!lite && least < .6f && gpuMs > budget * 1.1f) {
+        aim = std::max(under(least), std::min(s, under(scale - .02f)));
+      else if (!lite && calm > 90 && least < .6f && gpuMs > budget * 1.1f) {  // one move leads to the lowest step, so give it time to show what it costs
         lite = true;
         calm = 0;
       }
     } else if (calm > 60) {
-      if (scale < 1 && s > scale * 1.06f)
-        aim = std::min(1.f, std::min(s, scale * 1.15f));
+      if (s > scale)
+        aim = s;
       else if (scale == 1 && lite && gpuMs < budget * .3f) {
         lite = false;
         calm = 0;
@@ -3882,6 +3913,16 @@ struct Renderer : Targets {
       m.m[12] = m.m[13] = m.m[15] = 0, m.m[14] = P.m[14];
       return m;
     };
+    const auto first = [&](const mat4 &vp, vec3 eye, bool mirrored) {
+      glEnable(GL_POLYGON_OFFSET_FILL);
+      glPolygonOffset(1, 4);
+      depth.use();
+      depth.m("uVP", from(vp));
+      depth.v3("uFrom", eye);
+      depth.f("uGust", gTime);
+      for (int f : {(int)FM_WALL, (int)FM_GROUND, (int)FM_RICH, (int)FM_BASE, (int)FM_BODY}) solidSides(f, mirrored), play(f);
+      glDisable(GL_POLYGON_OFFSET_FILL);
+    };
     bool covered = false;
     const auto solid = [&](Prog &p, const mat4 &vp, vec3 cam, float w, float h) {
       common(p, cam, w, h);
@@ -3956,6 +3997,11 @@ struct Renderer : Targets {
       glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
       see(Cull(BVP, true), all, rear.eye, bpx, 0, 900);
       const float w = (float)rearT.w, h = (float)rearT.h;
+      if (!Cost::without(Cost::FIRST)) {  // as in the main view below
+        glColorMask(0, 0, 0, 0);
+        first(BVP, rear.eye, true);
+        glColorMask(1, 1, 1, 1);
+      }
       opaque(low, BVP, rear.eye, w, h, inRear);
       drawSky(BVP, rear.eye, w, h);
       glEnable(GL_BLEND);
@@ -3980,14 +4026,7 @@ struct Renderer : Targets {
     laps.to("render: submit depth only");
     if (!Cost::without(Cost::FIRST)) {  // the city alone, depth only and a hair further off, walls first: what is hidden is not painted at all. A quarter less work downtown
       glColorMask(0, 0, 0, 0);
-      glEnable(GL_POLYGON_OFFSET_FILL);
-      glPolygonOffset(1, 4);
-      depth.use();
-      depth.m("uVP", from(VP));
-      depth.v3("uFrom", v.eye);
-      depth.f("uGust", gTime);
-      for (int f : {(int)FM_WALL, (int)FM_GROUND, (int)FM_RICH, (int)FM_BASE, (int)FM_BODY}) solidSides(f, false), play(f);
-      glDisable(GL_POLYGON_OFFSET_FILL);
+      first(VP, v.eye, false);
       // Leaves, fences and signs: first which points of which samples they cover, by the same reckoning as ever, then colour for exactly those, see opaque().
       // A crown is many leaves deep, and every one of them used to be lit.
       if (!Cost::without(Cost::LEAVES)) {
