@@ -1234,6 +1234,8 @@ static void lanternLights(vec3 eye) {
   if (!gEnv.lamps()) return;
   std::vector<std::pair<float, vec3>> v;
   for (auto &e : W.emit)
+    if (e.kind == Kit::E_BONFIRE && Kit::pitParty()) R.light(e.p + vec3{0, .8f, 0}, vec3{1.f, .52f, .2f} * (3.4f + .5f * sinf(gTime * 9.1f) + .4f * sinf(gTime * 14.7f + 1)), 17);
+  for (auto &e : W.emit)
     if (e.kind == 5) {
       float d = len(e.p - eye);
       if (d < 75) v.push_back({d, e.p});

@@ -6229,10 +6229,10 @@ struct Ears {
     o.worksPan = works.pan;
     const vec3 bb = gTown.on ? vec3{eye.x + 1e3f, 1, eye.z} : vec3{-10, 1, 22.8f};  // no boom box in other cities, only the walkman
     const float d = len(bb - eye), box = fall(d, 9);
-    const vec3 club{250, 2, 172};
+    const vec3 pit{Kit::PIT_X + 7, gTown.on ? gTown.lift(Kit::PIT_X, Kit::PIT_Z) + 1 : 0, Kit::PIT_Z + 1.5f}, club{250, 2, 172};
     const bool sat = gTown.on && Kit::clubNight();
-    o.boom = gTown.on && !brd ? (sat ? .20f * fall(len(club - eye), 12) * smooth(45, 25, len(club - eye)) : 0.f) : brd ? std::max(.02f + .98f * box, .55f * smooth(6, 26, d)) : .85f * box * smooth(75, 30, d);
-    vec3 q = (gTown.on && !brd ? club : bb) - eye;
+    o.boom = gTown.on && !brd ? std::max(Kit::pitParty() ? .8f * fall(len(pit - eye), 10) * smooth(110, 50, len(pit - eye)) : 0.f, sat ? .20f * fall(len(club - eye), 12) * smooth(45, 25, len(club - eye)) : 0.f) : brd ? std::max(.02f + .98f * box, .55f * smooth(6, 26, d)) : .85f * box * smooth(75, 30, d);
+    vec3 q = (gTown.on && !brd ? Kit::pitParty() && len(pit - eye) < 200 ? pit : club : bb) - eye;
     o.boomPan =
         clampf(dot(q, right) / (len(q) + 4), -.7f, .7f) * (brd ? smooth(60, 26, d) : 1);  // the tape: the boom box in the plaza, and a walkman further away
   }

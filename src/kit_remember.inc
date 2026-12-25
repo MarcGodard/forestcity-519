@@ -21,6 +21,7 @@
         {"coaches", -85, 352, 8, nullptr, {"I met my wife at this bus station. She was leaving.", "The big grey dog doesn't stop here anymore. Others do.", "Is this the line for Toronto?"}},
         {"jeans", -100, -702, 9, nullptr, {"Before they brewed beer in there it was all cowboy boots and dollar nights.", "I lost a shoe on that dance floor in '96."}},
         {"cereal", 2990, -1130, 5, nullptr, {"They made breakfast for half the country in there, till 2014.", "Toasted corn on the west wind. That's how you knew it was Monday."}},
+        {"pit", -5268, 3996, 9, "A ring of black stones. Somebody brought logs to sit on.", {}},
     };
     return all;
   }
@@ -29,6 +30,14 @@
     for (auto &q : pasts())
       if (!q.say.empty() && len(p - vec2{q.x, q.z}) < r) return &q;
     return nullptr;
+  }
+  // The bush party: autumn, late, a weekend, dry.
+  static constexpr float PIT_X = -5268, PIT_Z = 3996;
+  static constexpr int E_BONFIRE = 7;
+  static bool pitParty() {
+    if (!gTown.on || gTown.file != "london-on" || gEnv.season != Env::AUTUMN || gEnv.rain > .15f) return false;
+    const int w = Env::weekday(gEnv.day);
+    return (gEnv.hour >= 21 && (w == 5 || w == 6)) || (gEnv.hour < 2 && (w == 6 || w == 0));
   }
   static bool clubNight() {  // Saturdays, when old London is back: a bass through the wall at York and Clarence, and nobody to be seen
     if (gTown.file != "london-on") return false;
@@ -434,6 +443,72 @@
     solid(SOL_BOX, {p.x, 0, p.z}, {.95f, 0, .05f}, atan2f(m.X.m[2], m.X.m[0]), CURB, CURB + 2.35f, CURB + 2.35f, SF_METAL);
     raise(from, gTown.lift(c.x, c.y));
   }
+  // The old gravel pit: a ring of stones, logs round it, what was left lying. On some nights there is more, see remember.h.
+  static const std::vector<vec3> &pitLogs() {  // from the fire: x, z and the way it lies
+    static const std::vector<vec3> l = {{2.9f, .3f, 1.6f}, {-.6f, 3.0f, .1f}, {-2.9f, -.7f, 1.4f}, {.8f, -3.1f, -.35f}};
+    return l;
+  }
+  static const std::vector<vec3> &pitCars() {  // from the fire: x, z and which way they stand
+    static const std::vector<vec3> l = {{9.5f, 2.2f, 2.7f}, {10.2f, -4.2f, 2.95f}, {6.8f, 8.6f, 2.2f}};
+    return l;
+  }
+  static bool pitClear(vec2 p) {  // no tree there
+    const vec2 q{p.x - PIT_X, p.y - PIT_Z};
+    if (len(q) < 5.6f) return true;
+    for (vec3 c : pitCars())
+      if (len(q - vec2{c.x, c.y}) < 3.4f) return true;
+    return false;
+  }
+  void pastPit() {
+    const vec2 o{PIT_X, PIT_Z};
+    const Mark flat_ = mark();
+    MB g = mb();
+    disc3(g, o, 3.9f, .02f, S(0x7c7058, M_PLAIN, .95f)), disc3(g, o, .95f, .035f, S(0x201d1b, M_PLAIN, .95f));
+    drape(flat_);
+    Rng r(519);
+    for (int i = 0; i < 13; i++) {
+      const float a = TAU * i / 13 + r.r(-.08f, .08f), k = r.r(.12f, .19f), x = o.x + cosf(a) * .92f, z = o.y + sinf(a) * .92f;
+      const Mark b = mark();
+      MB m = mb();
+      m.st = S(mix3(0x4c4844, 0x8c867c, r.f()), M_ROCK, .95f, 0, .3f);
+      m.ball({x, CURB + k * .45f, z}, {k * 1.2f, k * .8f, k}, 7, 5);
+      raise(b, gTown.lift(x, z));
+    }
+    for (int i = 0; i < 6; i++) {  // charred ends
+      const float a = i * 1.1f;
+      const Mark b = mark();
+      MB m = mb();
+      m.st = S(0x241f1c, M_WOOD, .95f);
+      m.cyl({o.x + cosf(a) * .62f, CURB + .06f, o.y + sinf(a) * .62f}, {o.x - cosf(a) * .1f, CURB + .3f, o.y - sinf(a) * .1f}, .06f, .05f, 6);
+      raise(b, gTown.lift(o.x, o.y));
+    }
+    for (vec3 q : pitLogs()) {
+      const float x = o.x + q.x, z = o.y + q.y, L = 1.15f;
+      const vec3 d{cosf(q.z), 0, sinf(q.z)};
+      const float a = gTown.lift(x - d.x * L, z - d.z * L), b = gTown.lift(x + d.x * L, z + d.z * L);
+      MB m = mb();
+      m.st = S(0x5c4a38, M_WOOD, .9f);
+      m.cyl({x - d.x * L, CURB + a + .2f, z - d.z * L}, {x + d.x * L, CURB + b + .2f, z + d.z * L}, .23f, .21f, 9);
+      const float y = (a + b) * .5f;
+      solid(SOL_BOX, {x, 0, z}, {L, 0, .2f}, q.z, CURB + y - .5f, CURB + y + .42f, CURB + y + .42f, SF_WOOD);
+    }
+    for (int i = 0; i < 9; i++) {
+      const float a = r.r(0, TAU), k = r.r(1.4f, 4.6f), x = o.x + cosf(a) * k, z = o.y + sinf(a) * k, w = r.r(0, TAU);
+      const Mark b = mark();
+      MB m = mb();
+      m.st = S(i % 3 == 0 ? 0xb8bcc0 : i % 3 == 1 ? 0x2a62a0 : 0x6a3a1c, M_METAL, .35f, 0, .4f);
+      m.cyl({x, CURB + .035f, z}, {x + cosf(w) * .12f, CURB + .035f, z + sinf(w) * .12f}, .033f, .033f, 7);
+      raise(b, gTown.lift(x, z));
+    }
+    emit.push_back({E_BONFIRE, {o.x, CURB + gTown.lift(o.x, o.y) + .2f, o.y}});
+  }
+  static void disc3(MB &m, vec2 c, float r, float y, Finish f) {
+    m.st = f;
+    for (int i = 0; i < 24; i++) {
+      const float a = TAU * i / 24, b = TAU * (i + 1) / 24;
+      m.quad({c.x, CURB + y, c.y}, {c.x, CURB + y, c.y}, {c.x + r * cosf(b), CURB + y, c.y + r * sinf(b)}, {c.x + r * cosf(a), CURB + y, c.y + r * sinf(a)});
+    }
+  }
   void townPast(const TownTile &t, bool fine) {
     if (!fine || gTown.file != "london-on") return;
     const auto in = [&](float x, float z) { return x >= t.x0 && z >= t.z0 && x < t.x0 + Town::T && z < t.z0 + Town::T; };
@@ -447,4 +522,5 @@
     if (in(202, 77)) pastPeriscope();
     if (in(257, 172)) pastOffice();
     if (in(-93, 339)) pastCoaches();
+    if (in(PIT_X, PIT_Z)) pastPit();
   }
