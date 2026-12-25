@@ -1226,7 +1226,7 @@ void main(){
   bool dry_=(id==2||id==3)&&par>.97||(id==19||id==26||id==8)&&par>.15&&par<.25; if(dry_){ wet=vec3(0.); film=vec3(0.); }
 #if defined(P_BASE)&&defined(TOWN)
   bool heap=id==0&&abs(par-.5)<.01;
-  if(heap){ vec2 p=vP.xz+vP.y*vec2(1.3,1.1); float a=ns(p*.35),b=ns(p*1.3+.3),c=texture(uNoise,p*1.9).b; alb*=(.62+.42*a+.34*b)*(.80+.40*c); alb=mix(alb,vec3(.075,.068,.060),smoothstep(.66,.80,b*.6+c*.5)*smoothstep(.55,.25,lum(vC.rgb))*.7); wrap=.30; rough=.86; if(hi) N=bump(N,b*.8+c*.25,.10*(1.-smoothstep(.02,.12,fg))); }      // ploughed snow, see Kit::townBanks: crumbs, and what the road gave it
+  if(heap){ vec2 p=vP.xz+vP.y*vec2(1.3,1.1); float a=ns(p*.35),b=ns(p*1.3+.3),c=texture(uNoise,p*1.9).b; alb*=(.62+.42*a+.34*b)*(.80+.40*c); alb=mix(alb,vec3(.076,.078,.082),smoothstep(.66,.80,b*.6+c*.5)*smoothstep(.55,.25,lum(vC.rgb))*.7); wrap=.30; rough=.86; if(hi) N=bump(N,b*.8+c*.25,.10*(1.-smoothstep(.02,.12,fg))); }      // ploughed snow, see Kit::townBanks: crumbs, and what the road gave it
 #else
   const bool heap=false;
 #endif

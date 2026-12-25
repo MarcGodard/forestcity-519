@@ -175,7 +175,7 @@
     MB m = mb();
     const float SOOT = .5f;  // the shader knows ploughed snow by it
     const auto snow = [&](vec3 p, vec3 n, float dirt) {
-      m.st = S(lerp(vec3{.77f, .785f, .81f}, vec3{.36f, .34f, .32f}, dirt), M_PLAIN, .95f, 0, SOOT);
+      m.st = S(lerp(vec3{.77f, .785f, .81f}, vec3{.42f, .435f, .46f}, dirt), M_PLAIN, .95f, 0, SOOT);
       return m.vert(p, n, {p.x, p.z});
     };
     // Steep and dirty where the blade went along, a round lumpy back, and a gentle slope towards the houses
