@@ -3,8 +3,9 @@
 //   ovalshow seconds [every]  a feature as from the stands, on a Friday night: flags, places, spins, who hit whom; every: a line on the field so often
 //   ovalnight seconds [own]  signs in, a driver of the game does his driving: time trials, heat, feature, money; own 1: with a car of his own
 //   ovalhour h  the clock    ovalcar name w h t k ahead right up  t seconds on, the car in place k (from 0) seen from there
-//   ovalkeys k  a person at the keys: 0 open laps with a spin, 1 leaves in the middle of the heat, 2 heat and feature with a wreck on lap 3, 3 to the title and loads, 4 when one can come, 5 stops and trails far behind, 6 the car dies in the time trials
-//   ovalwall  throws cars at the whole wall, the gate shut: how many come through
+//   ovalkeys k  a person at the keys: 0 open laps with a spin, 1 leaves in the middle of the heat, 2 heat and feature with a wreck on lap 3, 3 to the title and loads, 4 when one can come, 5 stops and trails far behind, 6 the car dies in the time trials, 8 and 9 as 5 at 16 and 22 m/s, 7 the first car is wrecked just after the pace car went in, 10 takes a car out of the show, drives about among them, signs in with it
+//   ovaltrips n  n ways by car between random lanes: which there are not, which take a turn that is not allowed    ovalway x z  drives by road from there to the shed in the infield
+//   ovalsolo v  one car laps alone, never faster than v    ovalwall  throws cars at the whole wall, the gate shut: how many come through
 //   ovalpic name w h t x y z yaw pitch  a picture t seconds further on, y above the ground
 static void ovalShot(const View &v, const char *name, int w, int h);  // at the end of play.inc
 struct OvalTake {
@@ -106,7 +107,7 @@ struct OvalTake {
       }
       if (every > 0 && i % std::max(1, (int)(every * 60)) == 0) field("  ");
     }
-    fprintf(stderr, "ovalshow: ended at stage %d, %d went wrong; money %+ld, starts %d wins %d best %.3f; hour %.2f\n", speedway.stage, spins, hero.cash - cash, speedway.starts, speedway.wins, speedway.best, gEnv.hour);
+    fprintf(stderr, "ovalshow: ended at stage %d, %d went wrong; money %+ld, starts %d wins %d best %.3f; hour %.2f; against number 8: %d\n", speedway.stage, spins, hero.cash - cash, speedway.starts, speedway.wins, speedway.best, gEnv.hour, speedway.ahead8);
     for (auto &q : speedway.e) fprintf(stderr, "   %d %s skill %.2f place %d laps %d best %.3f last %.3f\n", RACER[q.paint].no, RACER[q.paint].who, q.skill, q.place, q.laps, q.best, q.last);
   }
   // ---- as a person plays it: only keys, each decision a sixth of a second late, both hands off now and then ----
@@ -184,7 +185,7 @@ struct OvalTake {
       if (f()) return true;
       if (static int at = 0; at != speedway.stage * 10 + (speedway.me() && speedway.me()->out)) at = speedway.stage * 10 + (speedway.me() && speedway.me()->out), field(fmt("   %.0f s", i / 60.f).c_str());
       if (hero.dead != gone_) gone_ = hero.dead, tell(gone_ ? "HE IS DEAD" : "alive again");
-      press(hands());
+      press(speedway.robot ? std::vector<int>() : hands());
     }
     return false;
   }
@@ -229,6 +230,29 @@ struct OvalTake {
       gEnv.day += 7, gEnv.rain = .6f, player.toFoot(onLand({p.x, gTown.lift(p.x, p.y) + 1, p.y}), -1.57f), press({}, 2), tell("rain");
       return;
     }
+    if (k == 10) {
+      speedway.clear(), speedway.day = 0, speedway.showDay = -1, friday(18.75f), player.toFoot(onLand({-13622, gTown.lift(-13622, 5891) + 6, 5891}), PI), press({}, 3), tell("the show");
+      const auto in = [](int i, const char *w) {
+        if (i < 0) return;
+        const Vehicle &c = cars.v[i];
+        hero.veh = -1, player.toFoot(c.p + c.right() * -1.6f, 0), press({}, .1f), cars.v[i].v = {0, 0, 0}, speedway.enter(i), press({}, .5f), press({K_UP}, 3);
+        fprintf(stderr, "keys: %s: in %d of %d, driver %d, mission %d, thr %.2f, pace %d\n", w, hero.veh, i, cars.v[i].driver, cars.v[i].mission, cars.v[i].in.thr, speedway.pace);
+      };
+      in(speedway.pace, "pace car"), in(speedway.e[speedway.order[3]].car, "field car");
+      Vehicle &c = cars.v[hero.veh];
+      speedway.seat(c, 300, 0, 9);  // on their line, slower than they
+      int hits = 0;
+      for (int i = 0; i < 40 * 60; i++) {
+        press(cars.v[hero.veh].v.x * cars.v[hero.veh].v.x + cars.v[hero.veh].v.z * cars.v[hero.veh].v.z < 100 ? std::vector<int>{K_UP} : std::vector<int>{});
+        if (hero.veh >= 0 && cars.v[hero.veh].hitT < 1 / 50.f && cars.v[hero.veh].hitV > 4) hits++;
+        if (hero.veh >= 0 && i % 240 == 0) speedway.seat(cars.v[hero.veh], gTown.oval.along({cars.v[hero.veh].p.x, cars.v[hero.veh].p.z}), 0, 9);
+      }
+      fprintf(stderr, "keys: 40 s on their line at 9 m/s: hit %d times, health %.2f\n", hits, hero.veh >= 0 ? cars.v[hero.veh].health : -1);
+      tell("among them"), speedway.leave(), press({}, 1);
+      if (hero.veh >= 0) cars.v[hero.veh].p = {Speedway::SHED.x + 3, gTown.lift(Speedway::SHED.x + 3, Speedway::SHED.y) + .1f, Speedway::SHED.y}, cars.v[hero.veh].v = {0, 0, 0};
+      press({}, 1), tell("at the shed in a car of theirs");
+      return;
+    }
     sign(17.5f, true);
     if (k == 6) {  // the car dies in the time trials
       until(20, [] { return false; }), cars.v[hero.veh].health = 0, press({}, 6), tell("dead car"), press({}, 7), press({K_ACT}), press({}, 2), tell("E: heat"), press({}, 40), tell("40 s on");
@@ -241,11 +265,27 @@ struct OvalTake {
       press({K_DOWN}, 3), press({}, 2), press({K_ENTER}), press({}, 5), tell("got out on the track"), press({}, 12), tell("12 s later"), press({K_UP}, 5), tell("walks away");
       return;
     }
-    if (k == 5) {  // stops on the track, brings out the yellow, then dawdles far behind
-      until(200, [] { return speedway.stage == Speedway::GREEN && speedway.me() && speedway.me()->laps >= 1; }), press({K_DOWN}, 4), tell("stands on the track");
-      crawl = 11;
-      const bool ok = until(240, [] { return speedway.stage == Speedway::GREEN; });
+    if (k == 7) speedway.robot = true;  // a good driver, so that he is still in it himself
+    if (k == 5 || (k > 6 && k < 10)) {  // stops on the track, brings out the yellow, then dawdles far behind
+      until(200, [] { return speedway.stage == Speedway::GREEN && speedway.me() && speedway.me()->laps >= 1; }), press(k == 7 ? std::vector<int>() : std::vector<int>{K_DOWN}, 4), tell("stands on the track");
+      if (k != 7) crawl = k == 5 ? 11 : k == 8 ? 16 : 22;
+      if (speedway.stage != Speedway::CAUTION) speedway.caution();
+      static bool hit = false;
+      static float secs = 0;
+      hit = k != 7, secs = 0;
+      const bool ok = until(240, [] {
+        secs += 1 / 60.f;
+        if (!hit && speedway.paceIn)
+          for (int i : speedway.order)
+            if (auto &a = speedway.e[i]; !a.out && !a.you && speedway.car(a)) {
+              hit = true, cars.v[a.car].health = 0, fprintf(stderr, "keys: %d wrecked %.0f s after the yellow, at %.0f m\n", RACER[a.paint].no, secs, a.s);
+              break;
+            }
+        return speedway.stage == Speedway::GREEN;
+      });
+      fprintf(stderr, "keys: green after %.0f s\n", secs);
       tell(ok ? "green without him" : "NO GREEN IN 240 s"), crawl = 99;
+      if (k == 7) return void(speedway.robot = false);
       until(400, [] { return speedway.stage == Speedway::OVER; }), tell("heat over"), press({}, 9), tell("then");
       return;
     }
@@ -313,8 +353,118 @@ struct OvalTake {
     gTown.oval.shut = false;
     fprintf(stderr, "ovalwall: %d thrown, %d struck, %d through\n", n, struck, through);
   }
+  // n ways by car between random lanes: how many there are not, and how many take a turn that is not allowed.
+  static void trips(int n) {
+    Rng q{5};
+    std::vector<int> all;
+    for (size_t i = 0; i < gMap.lane.size(); i++)
+      if (!gMap.lane[i].link && !gMap.lane[i].bay) all.push_back((int)i);
+    int none = 0, bad = 0, west = 0;
+    double km = 0;
+    for (int i = 0; i < n; i++) {
+      const Lane &a = gMap.lane[all[q.i((int)all.size())]], &b = gMap.lane[all[q.i((int)all.size())]];
+      const vec3 p = a.p[a.p.size() / 2], g = b.p[b.p.size() / 2];
+      std::vector<RoadMap::Leg> legs;
+      const auto w = gMap.route(p, g, norm(flat(a.p[1] - a.p[0])), &legs);
+      if (w.empty()) {
+        if (none++ < 20) fprintf(stderr, "ovaltrips: no way from %.0f %.0f to %.0f %.0f\n", p.x, p.z, g.x, g.z);
+        continue;
+      }
+      for (size_t k = 1; k < w.size(); k++) km += len(w[k] - w[k - 1]) / 1000;
+      west += g.x < -10500;
+      int was = -1;
+      for (auto &l : legs) {
+        const Lane &x = gMap.lane[l.lane];
+        if (x.link) continue;
+        const int h = x.road * 2 + x.against;
+        if (was >= 0 && h != was && gTown.bars(was, h)) bad++ < 20 ? (void)fprintf(stderr, "ovaltrips: not allowed at %.0f %.0f\n", x.p[0].x, x.p[0].z) : (void)0;
+        was = h;
+      }
+    }
+    fprintf(stderr, "ovaltrips: %d ways, %.0f km, %d to the west of the old map; none %d, turns not allowed %d\n", n, km, west, none, bad);
+  }
+  // From x, z by road to via[0], on over the others to the shed in the infield, at the speed of the signs and with nobody about: does one get there, and how far does he come off the way?
+  static void way(float x, float z, std::vector<vec2> via, int kind) {
+    friday(12), gEnv.day++, speedway.clear();
+    const vec2 S = Speedway::SHED;
+    const vec3 a{x, gTown.lift(x, z), z}, b{S.x, gTown.lift(S.x, S.y), S.y}, m{via[0].x, gTown.lift(via[0].x, via[0].y), via[0].y};
+    ::W.stream(a, {0, 0, 0}, true);
+    auto w = gMap.route(a, m);
+    if (w.size() < 3) return void(fprintf(stderr, "ovalway: no way\n"));
+    w.pop_back();
+    fprintf(stderr, "ovalway: the road ends at %.0f %.0f, %.0f m from the shed\n", w.back().x, w.back().z, len(flat(w.back() - b)));
+    w.erase(w.begin());
+    for (vec2 q : via) w.push_back({q.x, 0, q.y});
+    w.push_back(b);
+    std::vector<vec3> p;
+    for (size_t i = 0; i + 1 < w.size(); i++)
+      for (float L = len(flat(w[i + 1] - w[i])), d = 0; d < L; d += 2) p.push_back(lerp(w[i], w[i + 1], d / L));
+    const vec3 to = p[5] - p[0];
+    const int id = cars.spawn(kind, onLand(p[0] + vec3{0, 1, 0}), atan2f(to.z, to.x), VM_SIM, {.5f, .1f, .1f});
+    if (id < 0) return;
+    speedway.enter(id);
+    size_t at = 0;
+    float off = 0, still = 0, secs = 0, top = 0, gate = -1;
+    bool in = false;
+    for (int i = 0; i < 2400 * 60; i++) {
+      if (hero.veh != id) return void(fprintf(stderr, "ovalway: out of the car at %.0f %.0f\n", hero.p.x, hero.p.z));
+      Vehicle &c = cars.v[id];
+      if (i % 30 == 0)
+        for (auto &o : cars.v)
+          if (o.on && o.id != id && len(o.p - c.p) < 60) cars.remove(o.id);
+      for (size_t k = at; k < at + 20 && k < p.size(); k++)
+        if (len(flat(p[k] - c.p)) < len(flat(p[at] - c.p))) at = k;
+      const float v = std::max(0.f, dot(c.v, c.fwd())), d = len(flat(p[at] - c.p));
+      off = std::max(off, d), top = std::max(top, v), secs += 1 / 60.f;
+      if (at + 10 >= p.size()) return void(fprintf(stderr, "ovalway: at the shed after %.0f s and %.1f km, up to %.1f m off the way, %.0f km/h at the most, health %.2f, gate passed at %.0f s\n", secs, p.size() * .002f, off, top * 3.6f, c.health, gate));
+      const vec3 g = p[std::min(p.size() - 1, at + 2 + (size_t)(v * .35f))], l = c.local({g.x, c.p.y, g.z});
+      float may = 20;
+      for (size_t k = at; k + 6 < p.size() && k < at + 40; k += 3) {
+        const vec3 u = flat(p[k + 3] - p[k]), q = flat(p[k + 6] - p[k + 3]);
+        const float turn = fabsf(cross2({u.x, u.z}, {q.x, q.z})) / std::max(.1f, len(u) * len(q)), far_ = (k - at) * 2.f;
+        may = std::min(may, sqrtf((turn > .02f ? 1.7f * 6 / turn : 1600) + 6 * far_));
+      }
+      may = std::min(may, 3 + (p.size() - at) * .5f);
+      Input k;
+      const float o = atan2f(l.z, std::max(1.f, l.x));
+      if (v < 1) still += 1 / 60.f;
+      else still = 0;
+      const bool back = fmodf(still, 5.f) > 3;
+      k.down[K_RIGHT] = back ? o < 0 : o > .02f + .03f * (i % 3), k.down[K_LEFT] = back ? o > 0 : o < -.02f - .03f * (i % 3);
+      k.down[K_UP] = !back && v < may, k.down[K_DOWN] = back || v > may + 2;
+      if (i % 1800 == 0 || (still > 5 && i % 60 == 0)) fprintf(stderr, "ovalway: %.0f s, %.0f %.0f %.1f, %.0f m, %.1f m/s of %.1f, %.1f off, next %.0f %.0f, keys %d%d%d%d mode %d\n", secs, c.p.x, c.p.z, c.p.y - gTown.lift(c.p.x, c.p.z), at * 2.f, v, may, d, p[at].x, p[at].z, k.down[K_UP], k.down[K_DOWN], k.down[K_LEFT], k.down[K_RIGHT], (int)hero.mode);
+      if (still > 25 || d > 30) return void(fprintf(stderr, "ovalway: lost at %.0f %.0f, %.0f m of %.0f, %.1f m off the way, health %.2f\n", c.p.x, c.p.z, at * 2.f, p.size() * 2.f, d, c.health));
+      const bool now_ = Oval::inside(gTown.oval.wall, c.p.x, c.p.z);
+      if (now_ && !in) gate = secs, fprintf(stderr, "ovalway: inside the wall at %.0f %.0f after %.0f s\n", c.p.x, c.p.z, secs);
+      in = now_;
+      const float well = c.health;
+      hero.heat = 0, c.fuel = 1, game.in = k, game.advance(1 / 60.f, true);
+      if (c.health < well - .02f) {
+        fprintf(stderr, "ovalway: bump at %.0f %.0f, %.1f m/s, %.1f off, health %.2f, hit %.1f:", c.p.x, c.p.z, v, d, c.health, c.hitV);
+        for (auto &o : cars.v)
+          if (o.on && o.id != id && len(o.p - c.p) < 9) fprintf(stderr, " car kind %d driver %d %.0f m/s", o.kind, o.driver, len(o.v));
+        ::W.near(c.p.x, c.p.z, 5, [&](int, const Solid &q) {
+          fprintf(stderr, " solid t%d prop %d %.1f %.1f of %.2f %.2f y %.2f to %.2f", q.t, q.prop < 0 ? -1 : (int)::W.props[q.prop].kind, q.cx - c.p.x, q.cz - c.p.z, q.hx, q.hz, q.y0 - c.p.y, std::max(q.ya, q.yb) - c.p.y);
+          return false;
+        });
+        fprintf(stderr, "\n");
+      }
+    }
+  }
   static bool line(const char *l) {
+    if (int n; sscanf(l, "ovaltrips %d", &n) == 1) return trips(n), true;
+    if (float x, z; sscanf(l, "ovalway %f %f", &x, &z) == 2)  // in by the drive from Gideon Drive to the gate in turn two
+      return way(x, z, {{-13827, 5579}, {-13768, 5697}, {-13752, 5727}, {-13743, 5740}, {-13744.5f, 5772}, {-13740, 5790}, {-13726, 5810}}, VK_SALOON), true;
     if (!strncmp(l, "ovalwall", 8)) return walls(), true;
+    if (float cap; sscanf(l, "ovalsolo %f", &cap) == 1) {
+      friday(12), gEnv.day++, speedway.clear();
+      Speedway::Entry q;
+      q.car = speedway.put(VK_STOCK, 20, 0, stockPaint(1), 15), q.gen = cars.v[q.car].gen, q.cap = cap;
+      float off = 0, most = 0, round = 0, was = 20;
+      for (int i = 0; i < 60 * 120; i++) speedway.solo(q, DT), cars.step(DT), off = std::max(off, fabsf(q.left)), most = std::max(most, len(cars.v[q.car].v)), round += fmodf(q.s - was + 1.5f * gTown.oval.round, gTown.oval.round) - gTown.oval.round * .5f, was = q.s;
+      fprintf(stderr, "ovalsolo: 60 s at %.0f m/s at most: %.0f m, %.1f m/s, up to %.1f m off the line, health %.2f\n", cap, round, most, off, cars.v[q.car].health);
+      return cars.remove(q.car), true;
+    }
     float a, b = 0, c = 0;
     if (const int n = sscanf(l, "ovallap %f %f %f", &a, &b, &c); n >= 2) return lap(a, b, n > 2 ? (int)c : VK_STOCK), true;
     if (sscanf(l, "ovalshow %f %f", &a, &b) >= 1) return show(a, b, false, false), true;

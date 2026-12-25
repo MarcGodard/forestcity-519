@@ -35,6 +35,12 @@ time) write `tools/cities/london-on.speedway.json`; `tools/city_bake.py` puts it
 (`oval()`, stops the bake when the file is missing or the track lies outside). Game: `src/speedway.h`, `src/kit_speedway.inc`, `src/stock.h`, `src/car_stock.inc`,
 `src/racing.h`. Tests: `linux/speedway.inc`.
 
+The new strip west of -81.40 has its heights from `city_land.py` in this folder's own
+`open/contour.json`. Without them the land is guessed from coarse tiles and every building there
+stands some 3 m deep in the ground, while the track itself, which brings its own heights, looks right.
+It happened once, when a link replaced that file. `measured` in `tools/cities/london-on.json` lists the
+frames that need heights of their own; the bake prints the share and stops below 95 percent.
+
 ## Measured
 
 - Lidar and aerial photograph agree within half a metre.
@@ -76,6 +82,8 @@ The pack reaches to longitude -81.45 instead of -81.40, so x0 moves west and nx 
 | Saves of 0.2 | hold places in metres round the same origin: homes, position, pins stay right | nothing |
 | Pin | was held to 9999 m, the speedway lies at 13700 | widened to 30000. An older game moves such a pin to its edge |
 | A player of 0.2 with his home at the old western edge | a save keeps no position, he wakes at home. Homes are found by their front door within 4 m (rented ones: the nearest house within 80 m); one that is gone is paid back | after the full bake compare the doors for sale of both packs, a bake may choose other houses |
+| Size | 77.4 MB instead of 72.8, 110 x 111 tiles; baked 2026-12-25 in 15 minutes on the VM | nothing |
+| Ways by car | `ovaltrips 1500`: 12 of 1500 random pairs have no way (16 in the old pack), all but a few from one-way stubs of highways at the edge; no turn that is not allowed | nothing |
 | Bus file | its stamp covers the nodes of the roads: an old `.bus` is refused | `tools/city_transit.py` after every bake; the bake runs it |
 | Map page, edge of the world | go by x0, x1 and by roads that reach the border | nothing. Roads that leave town now do so 4 km further west |
 | Districts | outside the City's list the game said BYRON | DELAWARE, KOMOKA, KILWORTH, LOBO added |
@@ -94,8 +102,12 @@ own car free. Best lap, starts, wins are lines `speedway_*` of the save, which 0
 - One evening a day. The show for spectators (a feature without him) starts only when he stands or
   sits by the benches after 6:30 PM, once a night, never when he has raced. The shed still takes him
   while it runs; that ends the show.
-- He never holds up the others: his gap does not count for the green, and over 45 m behind he is
-  passed over. Leaves the car: 12 s, then out. No start twice at most, then the race goes.
+- Yellow: the pace car leads for one lap and goes in on the next back stretch, whatever the gaps are.
+  Green when the first car still running reaches the line, 20 s after the pace car went in at the
+  latest. Nothing a player does can hold it up; over 45 m behind he is passed over, "back in line" is
+  only a word to him. Measuring gaps was tried twice and hung twice.
+- Whatever the speedway put on the track is never his own car at the desk, also when he has taken it.
+- Leaves the car: 12 s, then out. One evening a night, also when it ends after the heat.
 - Title or loading in the middle of it: fee back (`Speedway::owed`). Dead or arrested: car stays.
 - A dead stock car smokes and stands, it never burns or blows up (`smoke` in `crash.h`): he is
   belted into it.
@@ -105,7 +117,7 @@ own car free. Best lap, starts, wins are lines `speedway_*` of the save, which 0
 The others drive the car the player has, by the same physics (`driveCar`). `Speedway::profile()`
 works out how fast each place can be taken for so much grip; what a driver believes in, his slips
 and his patience come from `StockPaint::skill`. Tested: `ovallap`, `ovalshow`, `ovalnight` in
-`linux/speedway.inc`; `ovalkeys 0..6` plays it with keys alone, as a person does: open laps and a
+`linux/speedway.inc`; `ovalkeys 0..10` plays it with keys alone, as a person does: open laps and a
 spin, leaving in the middle, a wreck on lap 3, title and load, hours of arrival, trailing far
 behind, a car that dies in the time trials. Alone 19.0 to 19.2 s a lap, in a race 19.1 to 21, two or three yellows in 20
 laps. The record of a real Pro Late Model is 17.9, of a Super Stock 19.7.
@@ -118,7 +130,7 @@ A place looked at with `name ... top` cuts away whatever lies more than 5.5 m ab
 
 Two traps. Walls are contacts of one unbroken line (`Contacts::rims`), since cars at 40 m/s hung on
 the ends of separate boxes; a car squeezed into the wall by another keeps its side
-(`Contacts::walled`), else it comes out behind it. `ovalwall` throws 1500 cars at the wall: none may
+(`Contacts::walled`), else it comes out behind it. `ovalway 0 0` drives there from downtown, 23 km by road and in by the gate. `ovalwall` throws 1500 cars at the wall: none may
 come through. And the drivers' line hugs the wall on the straights and the grass in
 the turns, so "beside it" is on the inside there and on the outside here: `Speedway::abreast()`.
 
