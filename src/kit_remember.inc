@@ -12,6 +12,7 @@
         {"field", -766, -3.6f, 7, "Home plate. They have played ball on this ground since May of 1877.", {"Oldest ball ground in the world still in use, that one.", "My grandfather still called it Tecumseh Park.", "The river has been over second base more than once."}},
         {"mustang", 11779, 5341, 11, "TWO SCREENS. OPEN AT DUSK. Tune your radio, keep your parking lights on.", {}},
         {"gum", 1462, -649, 8, "Up under the roof, nearly gone: FOREST CITY GUM CO. A card in every pack.", {"They made gum and hockey cards in there. The whole street smelled of it.", "Those apartments? Bubble gum factory, 1928."}},
+        {"games", 162, -198, 10, "The paint is nearly gone. A pyramid, an eye, and the word GAMES.", {"There was an arcade right here. Forty games and a pharaoh.", "I left a whole paper route's worth of quarters around here."}},
         {"periscope", 200.5f, 71.8f, 4, "Behind the glass hangs the lower end of a submarine's periscope. The upper end looks out over the roofs.", {"Look up. No, higher. That's a periscope.", "You could get a tent, a trumpet and a trench coat in one shop."}},
         {"office", 261, 172, 6, "Layers of old posters. Every band you ever loved played here before you had heard of them.", {"Best bands I ever saw were in there. You could touch the drummer.", "It was a railway hotel once. The trains still shake the glasses.", "Dark since 2020. I still walk by, just in case."}},
     };
@@ -34,6 +35,16 @@
     tPast[0] = gAtlas.add(1400, 80, [](Paint &p) {
       p.text("FOREST CITY GUM CO.   A CARD IN EVERY PACK", F_ROCK, 84, 700, 40, 0x7c5a38, 1380);
       weather(p, 260, 14, 41, .30f);
+    });
+    tPast[1] = gAtlas.add(800, 560, [](Paint &p) {
+      p.all(0x8c806c);
+      p.poly(0xa88c52, {{250, 250}, {550, 250}, {400, 500}});
+      p.poly(0x7a6848, {{400, 500}, {550, 250}, {460, 250}});
+      p.disc(0xc6bda6, 400, 350, 56, 26);
+      p.disc(0x3c4a52, 400, 350, 20);
+      p.text("GAMES", F_FUTURA, 180, 400, 150, 0x4c4238, 740);
+      p.text("OVER 40  *  POOL TABLES", F_COND, 56, 400, 42, 0x5a5044, 720);
+      weather(p, 60, 84, 43, .16f);
     });
   }
   // A wall seen from outside from a to b (left to right), x along it, y from the ground at its middle.
@@ -289,6 +300,16 @@
       lights.push_back({{o.x - .5f, CURB + 2.6f + gTown.lift(o.x, o.y), o.y - 6}, vec3{1, .8f, .5f} * 1.6f, 11, {0, 0, 0}, 0});
     }
   }
+  // Bricks where windows were, and what was painted on them: a to b is the wall from left to right as one stands before it.
+  void pastGhost(vec2 a, vec2 b, float x, float y, float w, float h, vec4 uv, unsigned brick) {
+    const vec2 c = (a + b) * .5f;
+    const Mark from = mark();
+    MB m = pastWall(a, b);
+    m.st = S(brick, M_BRICK, .9f, 0, .6f);
+    m.bbox({x - .25f, y - .25f, -.2f}, {x + w + .25f, y + h + .25f, .16f}, 0);
+    decal(m, {x, y, .175f}, {w, 0, 0}, {0, h, 0}, uv, 0, {.88f, .88f, .88f});
+    raise(from, gTown.lift(c.x, c.y));
+  }
   void pastFrieze() {  // over the top windows on Adelaide Street, as works had their names; the windows stay as they are
     const vec2 a{1460.1f, -667.6f}, b{1471.8f, -635.4f}, c = (a + b) * .5f;
     const Mark from = mark();
@@ -343,6 +364,7 @@
     if (in(-720, 5)) pastField();
     if (in(11856, 5505)) pastDriveIn();
     if (in(1466, -651)) pastFrieze();
+    if (in(153, -196)) pastGhost({156.9f, -187.5f}, {150.9f, -204.8f}, 4.2f, 2.8f, 8.6f, 6, tPast[1], 0xb8a884);
     if (in(202, 77)) pastPeriscope();
     if (in(257, 172)) pastOffice();
   }

@@ -38,6 +38,7 @@ from what a search engine told of them, 2026-12-25.
 | Novack's | Periscope through the roof | 211 King Street, 1939 to 2012 or 2013; periscope to look out over the city, there in the 1990s and still in 2022 ([CTV News London](https://london.ctvnews.ca/london-s-coolest-store-is-back-at-its-original-location-1.6180482), the page itself is gone) | How it looks and where on the roof |
 | Call the Office | Layers of band posters by the door; hip roof (after a bake); Saturdays after nine a bass through the wall | York and Clarence, closed indefinitely in November 2020 ([Global News](https://globalnews.ca/news/7481095/iconic-london-ont-venue-call-the-office-to-close-indefinitely/amp/)). Roof, dark green, off the aerial photograph; 9 to 13 m high in the federal lidar | Two floors, colours, lettering, posters. The bass is the owner's wish, the real one is silent |
 | O-Pee-Chee | Ghost sign FOREST CITY GUM CO. on the end wall | 430 Adelaide Street, built 1928, in use until 1989, apartments now ([London Room](https://images.ourontario.ca/london/2297815/data), from a search) | No such sign is known: made up, with a made-up name |
+| Ace Arcade | Faded wall painting: a pyramid, an eye, GAMES | Dundas and Clarence, a photograph of 1999 ([Time Warps Again](https://timewarpsagain.blogspot.com/2025/11)); 396 Clarence, mock Egyptian inside, from the owner | Which lot it was, and the painting |
 
 Lines only, too little known or something else stands there today: Jim Bob Ray's
 (585 Richmond, since 2015 the brew pub next to Joe Kool's), Kellogg's, Mother's, the
