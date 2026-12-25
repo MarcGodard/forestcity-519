@@ -3717,7 +3717,9 @@ void Police::rules(float dt) {
   }
   if (const Lane &l = gMap.lane[k]; l.len - s > 2 && l.p.size() > 1 && k != ruleLane) ruleLane = k, ruleS = -99;
   const float limit = roundf(gMap.lane[k].spd / .97f * 3.6f / 10) * 10, over = v * 3.6f - limit;
-  fastT = over > 20 ? fastT + dt * 12 : 0;
+  bool flow = false;  // as fast as somebody near him who goes the same way: nobody picks him out
+  for (auto &o : cars.v) flow |= over < 32 && o.on && o.id != c.id && o.mode == VM_RAIL && len(o.p - c.p) < 70 && dot(o.v, flat(c.fwd())) > v - 1;
+  fastT = !flow && over > (limit < 45 ? 20 : 25) ? fastT + dt * 12 : 0;
   if (fastT > 1.5f) {
     fastT = 0;
     const std::string w = fmt("%.0f in a %.0f zone", v * 3.6f, limit);
