@@ -447,7 +447,7 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
 #endif
   gl_Position=uVP*vec4(vec3(dot(aI0.xyz,p),dot(aI1.xyz,p),dot(aI2.xyz,p))+(vec3(aI0.w,aI1.w,aI2.w)-uFrom)+sway,1.);
 #ifdef COLOUR
-  vN=vec4(dot(aI0.xyz,n),dot(aI1.xyz,n),dot(aI2.xyz,n),amt); vec3 c=aC.rgb; if(m==17&&aTint.w>0.) c*=aTint.rgb; c=pow(c,vec3(2.2)); c*=.94-.30*pow(dot(c,vec3(.33)),1.5); vC=vec4(c,m==12?aC.a:aM.y);
+  vN=vec4(dot(aI0.xyz,n),dot(aI1.xyz,n),dot(aI2.xyz,n),amt); vec3 c=aC.rgb; if(m==17&&aTint.w>0.) c*=aTint.rgb; c=pow(c,vec3(2.2)); c*=.94-.30*pow(dot(c,vec3(.33)),1.5); vC=vec4(c,m==12||m==1||m==14?aC.a:aM.y);      // brick and stone: how clean, see Kit::stained()
 #ifdef P_BODY
   vU=aC.a;
 #endif
@@ -614,7 +614,8 @@ vec3 across(vec3 R,vec3 N,float y0,float fw,float dist,float rough){
   float t=19./rn; vec3 h=vP+R*t; float y=h.y-y0,x=dot(h.xz,normalize(vec2(N.z,-N.x))+1e-5),id=floor(x/7.3),a=h11(id*1.7+3.),H=min(6.8+6.5*a,1.6+hz*19.),f=fw*(1.+t/max(dist,1.)),near=1.-smoothstep(.25,1.1,f),nite=uNight;
   vec3 c; float b=smoothstep(.05,.14,hz)*k;
   if(y<0.){ float s=(y0-vP.y)/min(R.y,-1e-3)*rn; c=mix(vec3(.19,.185,.175),vec3(.085),smoothstep(3.8,4.2,s))*(ambient(vec3(0.,1.,0.),y0)+uSunCol*max(uSun.y,0.)*.6); return mix(sky,c,k); }
-  vec3 L=ambient(-N,vP.y)+uSunCol*max(-dot(N,uSun),0.)*smoothstep(-2.,2.,y-9.*(1.-min(1.,uSun.y*2.2)));      // low sun reaches only the upper floors c=mix(vec3(.33,.27,.17),vec3(.22,.095,.065),step(.50,h11(id+3.))); c=mix(c,mix(vec3(.45,.43,.39),vec3(.12,.13,.14),step(.8,a)),step(.68,h11(id+9.)))*(.8+.3*h11(floor(y/3.4)+id));
+  vec3 L=ambient(-N,vP.y)+uSunCol*max(-dot(N,uSun),0.)*smoothstep(-2.,2.,y-9.*(1.-min(1.,uSun.y*2.2)));      // low sun reaches only the upper floors
+  c=mix(vec3(.33,.27,.17),vec3(.22,.095,.065),step(.50,h11(id+3.))); c=mix(c,mix(vec3(.45,.43,.39),vec3(.12,.13,.14),step(.8,a)),step(.68,h11(id+9.)))*(.8+.3*h11(floor(y/3.4)+id));
   vec2 g=vec2(fract(x/2.43)-.5,fract((y-4.3)/3.3)-.5),e=vec2(floor(x/2.43),floor((y-4.3)/3.3)); float win=step(4.4,y)*mix(step(abs(g.x),.21)*step(abs(g.y),.29),.24,1.-near),shop=step(.45,y)*step(y,3.)*mix(step(abs(g.x),.44),.88,1.-near),sg=step(3.1,y)*step(y,3.9)*step(.27,hz); shop*=step(.27,hz);      // shops only where houses stand close
   c=mix(c,desat(pack(h11(id+5.)),.6)*.6,sg)*L; vec3 lamp=vec3(1.,.74,.44)*uGain; c=mix(c,vec3(.035,.042,.055)*uPal[16].w+lamp*.32*step(1.-uHomes,h21(e+id)),win); c=mix(c,vec3(.05,.052,.055)*uPal[16].w+lamp*mix(.10,.42,nite)*step(.55,h11(id+17.)),shop);
   float car=floor(x/5.7),u=fract(x/5.7)-.5,hc=h11(car+.7); if(hc>.35&&abs(u)<.40&&y<1.45-3.2*max(abs(u)-.18,0.)&&y>.18) c=mix(pack(fract(hc*7.)),vec3(.35),.6)*L*(y>.92?.25:1.);
@@ -744,7 +745,7 @@ vec3 interior(vec3 N,vec3 V,vec2 uv,float dist,float fw,float sh,vec3 hrs){
     for(int n=0;n<2;n++){ float zp=n==0?1.35:desk||food?2.75:3.6,tp=zp/d.z,w=n==0?3.1:2.6; vec3 a=p+d*tp; float g=floor(a.x/w),o=h21(vec2(g+float(n)*17.,si*1.31+floor(uPal[17].w+h11(g))*3.7)); if(tp>k||o<(n==0?.74:.50)) continue;
       float sz=.92+.13*fract(o*31.); vec2 u=vec2(a.x-(g+.5+.35*(fract(o*57.)-.5))*w+.012*sin(uTime*.7+o*50.),a.y/sz); if(u.y>1.72||abs(u.x)>.30) continue;
       float tw=mix(.145,.215,smoothstep(.86,1.30,u.y))-.15*smoothstep(1.33,1.48,u.y),up_=max(abs(u.x)-tw,max(u.y-1.48,.86-u.y)),lg=max(abs(abs(u.x)-.085)-.073,u.y-.88),hd=length((u-vec2(0.,1.585))/vec2(.082,.115))-1.; if(min(up_,min(lg,hd))>0.) continue;
-      vec3 sk=mix(vec3(.50,.33,.24),vec3(.20,.11,.07),step(.7,fract(o*13.))); c=hd<0.?(u.y>1.615-.05*step(.5,fract(o*91.))?mix(vec3(.05,.035,.025),vec3(.24,.16,.09),fract(o*71.)):sk):up_<0.?mix(pack(fract(o*41.)),vec3(.24),.45):vec3(.045,.05,.065); if(up_<0.&&abs(u.x)>tw-.055&&u.y<1.12) c=sk; c*=.72+.40*sqrt(max(0.,1.-u.x*u.x*18.)); glow=0.; h=a; k=tp; } }
+      vec3 sk=mix(vec3(.50,.33,.24),vec3(.20,.11,.07),step(.7,fract(o*13.))); c=hd<0.?(u.y>1.615-.05*step(.5,fract(o*91.))?mix(vec3(.05,.035,.025),vec3(.24,.16,.09),fract(o*71.)):sk*(1.-.75*step(abs(abs(u.x)-.031),.011)*step(abs(u.y-1.594),.006))*(1.-.35*step(abs(u.x),.024)*step(abs(u.y-1.527),.005))):up_<0.?mix(pack(fract(o*41.)),vec3(.24),.45):vec3(.045,.05,.065); if(up_<0.&&abs(u.x)>tw-.055&&u.y<1.12) c=sk; c*=.72+.40*sqrt(max(0.,1.-u.x*u.x*18.)); glow=0.; h=a; k=tp; } }
   // goods in the window itself, standing on the sill in daylight
   if((i<19.5||i==24.)&&!net&&!wash&&!cuts&&!dine&&!bar_){ float tw=.42/d.z; vec3 w=p+d*tw; float g=w.x/.62; vec2 id=vec2(floor(g),si); float a=h21(id),bw=mix(.10,.24,h21(id+3.)),bh=.62+mix(.12,.50,h21(id+5.)); if(tw<k&&a>.42&&w.y<bh&&abs(fract(g)-.5)*.62<bw){ vec2 e=vec2(abs(fract(g)-.5)*.62/bw,(w.y-.6)/(bh-.6)); c=pack(h21(id+8.)); c=mix(c,pack(h21(id+13.)),step(.42,e.y)*step(e.y,.74)*step(e.x,.78)); c*=.75+.25*e.y; h=w; k=tw; glow=0.; } }
   float sy=h.y+uSun.y*h.z/max(-sl.z,.05); float beam=sl.z<0.&&h.z>.05?step(.62,sy)*step(sy,2.7)*sh:0.; if(h.z<.05) beam=0.;
@@ -980,7 +981,7 @@ void main(){
     }
   }
   if(lid){ float g=texture(uNoise,vP.xz*.9).b,l=ns(vP.xz*.031); alb=mix(vec3(.17,.155,.14),vec3(.26,.245,.22),h21(floor(vP.xz/30.)))*(.6+.5*l)*(.8+.4*g); rough=.95; }      // the flat top of a box whose walls are one of these
-  float drip=(fac||lid)?0.:clamp((.45-vC.a)/.45,0.,1.);      // water stains: roughness under .45 in a corner of brick or stone, see Kit::stained()
+  float drip=id==1||id==14?1.-vC.a:0.;      // water stains, see Kit::stained()
   if(pane<.996&&brick){                            // running bond, each brick with a fire and an age of its own. par over .9: split stone; .7 to .8: painted over, and flaking
     vec2 sz=par>.9?vec2(.47,.15):vec2(.215,.075), b=uv/sz, fb=f2/sz; float rowf=floor(b.y); b.x+=.5*mod(rowf,2.); vec2 c=vec2(floor(b.x),rowf); float far=smoothstep(.30,.85,fb.y);
     float m=max(pline(b.y,.075,fb.y),pline(b.x,.028,fb.x))*(1.-.6*far); float v=mix(h21(c),.5,far),v2=mix(h21(c+9.),.5,far),v3=mix(h21(c+23.),.5,far),grit=texture(uNoise,uv*2.3).b;

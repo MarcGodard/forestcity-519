@@ -1374,6 +1374,7 @@
       if (round(i)) return true;
       return h.kind == TB_ROW && len(l.p[(i + 1) % n] - l.p[i]) > 9;
     };
+    std::vector<char> edged(n);  // walls that put up a roof edge of their own
     for (int i = 0; i < n; i++) {
       const vec2 a = l.p[i], b = l.p[(i + 1) % n];
       const float w = len(b - a);
@@ -1466,7 +1467,7 @@
       }
       if (l.face[i] == FC_REAR && l.floors && l.floors < 4 && w > 2 && (h.kind == TB_ROW || h.kind == TB_OFFICE) && freeWall(a, b)) {
         const vec2 d = (b - a) * (1 / w), c = (a + b) * .5f + vec2{-d.y, d.x} * 2.2f;
-        if (const TownClass t = gTown.at(c.x, c.y); h.kind == TB_ROW && (t == TC_WALK || t == TC_PAVED)) sideWall(m, l, w, total, h.seed * 17 + i, fine);  // round the corner people walk by: no back door there
+        if (const TownClass t = gTown.at(c.x, c.y); h.kind == TB_ROW && (t == TC_WALK || t == TC_PAVED)) edged[i] = total > std::min(l.G, total) + 2, sideWall(m, l, w, total, h.seed * 17 + i, fine);  // round the corner people walk by: no back door there
         else rearWall(m, l, w, total, h.seed * 17u + i, fine);
         continue;
       }
@@ -1480,7 +1481,7 @@
     for (int i = 0; i < n; i++) {  // parapet
       const vec2 a = l.p[i], b = l.p[(i + 1) % n];
       const float w = len(b - a);
-      if (w < .3f || (rowed(i) && (l.face[i] >= FC_STREET || !shopsOn(h, (2 * n - 2 - i) % n).empty()))) continue;  // townRow has put up its own
+      if (w < .3f || edged[i] || (rowed(i) && (l.face[i] >= FC_STREET || !shopsOn(h, (2 * n - 2 - i) % n).empty()))) continue;  // townRow has put up its own
       const vec3 rr{(b.x - a.x) / w, 0, (b.y - a.y) / w};
       MB m = facade({a.x, CURB + total, a.y}, rr, cross(rr, vec3{0, 1, 0}));
       m.st = plain || h.kind == TB_STORE ? S(boxEdge(h), M_METAL, .6f, 0, .2f) : h.kind == TB_ROW ? wallOf(l, .9f) : S(rgb(l.trim) * .95f, M_STONE, .9f, 0, .5f);
