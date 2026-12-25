@@ -187,7 +187,7 @@ struct Film {
       gTime = s.t;
       gEnv.hour = s.hour;
       const auto &x = recd.extra((long)t);
-      gEnv.rain = x.rain, gEnv.wet = x.wet, gEnv.fog = x.fog;
+      gEnv.rain = x.rain, gEnv.wet = x.wet, gEnv.fog = x.fog, gSignals = x.signals;
       hero.p = s.pos, hero.v = s.vel, hero.yaw = s.heading;
       if (!tape.lens.empty()) ads.wall = tape.lens[lensAt((long)t)].wall;
       settle(s.pos, s.vel, 1000);

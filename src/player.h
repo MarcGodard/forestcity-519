@@ -3747,7 +3747,7 @@ void Police::rules(float dt) {
     const vec3 e = l.p.back(), d = norm(flat(e - l.p[l.p.size() - 2]));
     const float s = dot(flat(c.p - e), d), side = fabsf(dot(flat(c.p - e), vec3{-d.z, 0, d.x}));
     if (s > 1 && ruleS <= 1) {
-      const bool red = l.n1 >= 0 && gMap.node[l.n1].signal && !(gTown.on && inBox(l)) && gMap.lamp(l, gTime) == SG_RED && gMap.lamp(l, gTime - .6f) == SG_RED;
+      const bool red = l.n1 >= 0 && gMap.node[l.n1].signal && !(gTown.on && inBox(l)) && gMap.lamp(l, gTime) == SG_RED && gMap.lamp(l, gTime - .6f) == SG_RED && !(gTime >= gSignalJump && gTime - gSignalJump < 2);  // nor right after a menu: he has not seen that light turn
       ruleLane = -1;
       if (red && side < 3 && dot(c.v, d) > 2 && !(sim.blink == VL_RIGHT && v < 7) && pull("Red light", 325)) return;
     } else

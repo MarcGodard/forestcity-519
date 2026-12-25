@@ -552,6 +552,7 @@ struct Net {
   // Signals run on the clock of the trains, in real seconds. now: nobody has seen them for a while. Else it is drawn there gently, so no green goes out under somebody.
   void lamps(float dt, bool now = false) {
     const double off = (now ? railNow() : railT) * 60 / Env::FAST - gTime - gSignals;
+    if (now) gSignalJump = gTime;
     gSignals += now ? off : std::clamp(off, -.25 * dt, .25 * dt);
   }
   double tockT = 0;  // real(), at the last tick
