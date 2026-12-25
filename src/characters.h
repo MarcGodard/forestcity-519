@@ -636,8 +636,8 @@ static const Mesh &hatMesh(int type, int q) {
             float a = (u - .5f) * 2.0f;
             vec3 p = rim(a, .040f, .010f);
             float s = sinf(a);
-            float out = .080f * v * powf(std::max(0.f, 1 - s * s * 1.41f), .40f);  // round at the corners
-            return vec3{p.x + out, .052f + d - .030f * s * s * (.35f + v) - .012f * v * v, p.z * (1 + .04f * v)};
+            const float open = powf(std::max(0.f, 1 - s * s * 1.41f), .40f);  // round at the corners
+            return vec3{p.x + .080f * v * open, .052f + d - .0105f * s * s - (.030f * s * s * v + .012f * v * v) * open, p.z * (1 + .04f * v)};
           },
           [=](float, float, vec3) { return slot(C_HAT2, d < 0 ? .55f : 1); });
   }
@@ -2690,7 +2690,7 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
       el = -F * .3f - U + out * .5f;
       pm = -U * .07f;
       if (kind == 0 && !load) {  // one hand in the other, in the lap
-        h = b.pelvis + F * (.245f + .06f * L.belly + .020f * q) + out * .055f + U * (.085f + .012f * q);
+        h = b.pelvis + F * (.245f + .06f * L.belly + .032f * q) + out * .040f + U * (.068f + .012f * q);
         pm = -U * .035f - out * .055f;
         el = -F * .5f - U * .6f + out;
       } else if (kind == 1 && !load) {  // elbows on the knees
