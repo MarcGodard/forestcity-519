@@ -213,7 +213,7 @@ struct Beam {
       player.knock = Player::Knock();
       return true;
     }
-    return false;
+    return W.stream(hero.p, {0, 0, 0}, true), false;  // the tries have let go of the streets round him
   }
   // In the dark. False: no such place, and he stays where he is.
   bool land() const {
@@ -238,6 +238,7 @@ struct Beam {
   void quit() {
     if (!on()) return;
     parked = ph == IN;
+    if (ph == OUT) W.ahead = {1e6f, 0, 1e6f};
     ph = OFF, gBeamThin = 0;
     mcam.mode = camWas;
   }
@@ -246,7 +247,7 @@ struct Beam {
     if (!on() && !parked) return;
     if (!hero.riding()) return void(parked = false);
     Vehicle &c = cars.v[hero.veh];
-    if (!on() && (fabsf(in.along()) > .03f || in.down[K_OLLIE] || in.down[K_KICK] || len(c.v) > .8f)) return void(parked = false);
+    if (!on() && (fabsf(in.along()) > .03f || in.down[K_OLLIE] || in.down[K_KICK] || (in.felt() && in.gas + in.brake > .03f) || len(c.v) > .8f)) return void(parked = false);
     const float k = expf(-6 * dt);
     c.v = {c.v.x * k, c.v.y, c.v.z * k}, c.w = c.w * k;
     if (Bike &b = gBikes[c.id]; twoWheels(c) && b.gen == c.gen) b.s *= k, b.lastV = c.v;  // else it is taken for a blow
