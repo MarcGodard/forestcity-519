@@ -18,7 +18,9 @@ struct CustomShop {
   GpuMesh bay, room;
   void init() {
     if (!gTown.on) return;
-    at.p = townLotNear(startAt() + vec3{190, 0, 330}, 9);
+    const vec3 lot = townLotNear(startAt() + vec3{190, 0, 330}, 9);
+    if (!townLot(lot, 9)) return;  // a town without such a lot has no shop
+    at.p = lot;
     float s = 0;
     const int l = gMap.nearest(at.p, &s, {0, 0, 0}, false, 90);
     if (l >= 0) {  // its door looks at the street
@@ -28,13 +30,20 @@ struct CustomShop {
     const quat q = qaxis({0, 1, 0}, -at.yaw);
     const auto wall = [&](vec3 c, vec3 h) { places.solid(at.p + qrot(q, c), h, at.yaw); };
     wall({0, H * .5f, -WZ}, {L, H * .5f, .14f}), wall({0, H * .5f, WZ}, {L, H * .5f, .14f}), wall({-L, H * .5f, 0}, {.14f, H * .5f, WZ}), wall({0, H + .1f, 0}, {L + .2f, .12f, WZ + .2f});
+    for (size_t i = 0; i < traffic.spot.size(); i++) {  // nobody parks in there or before the door. Places keep their numbers, others know their cars by them
+      Traffic::Spot &o = traffic.spot[i];
+      const vec3 q = in(o.p);
+      if (o.kind < 0 || q.x < -L - 2.8f || q.x > L + 10 || fabsf(q.z) > WZ + 1.6f || fabsf(q.y) > 5) continue;
+      o.kind = -1;
+      for (auto &b : traffic.spotBin) b.erase(std::remove(b.begin(), b.end(), (int)i), b.end());
+    }
     chart.fixed.push_back({at.p + vec3{0, 1, 0}, 0x6ab0ff, BI_GARAGE, false, NAME});
     make();
   }
   void make() {
     Mesh m;
     MB b(&m);
-    const Finish tin = S(0x5b6168, M_CORRUGATE, .6f, 0, .3f), in = S(0xcfd2d0, M_PLAIN, .8f), steel = S(0x24282d, M_METAL, .45f, 0, .3f);
+    const Finish tin = S(0x5b6168, M_CORRUGATE, .6f, 0, .3f), in = S(0xcfd2d0, M_PLAIN, .8f), steel = S(0x24282d, M_METAL, .45f, 0, .9f);
     for (float z : {-1.f, 1.f}) {
       b.st = tin;
       b.box({0, H * .5f, z * (WZ + .05f)}, {L, H * .5f, .09f});
@@ -47,7 +56,7 @@ struct CustomShop {
     b.box({-L, H * .5f, 0}, {.12f, H * .5f, WZ + .1f});
     b.st = in;
     b.box({-L + .15f, H * .5f, 0}, {.03f, H * .5f, WZ - .1f});
-    b.st = S(0x3a3e42, M_METAL, .6f);
+    b.st = S(0x3a3e42, M_PLAIN, .8f);
     b.box({0, H + .10f, 0}, {L + .25f, .11f, WZ + .25f});
     b.st = steel;
     b.box({L, H - .32f, 0}, {.14f, .32f, WZ - .1f});
@@ -93,15 +102,15 @@ struct CustomShop {
     Pen k(&m);  // the studio: a floor that runs up into a round wall, a turntable
     k.in = true;
     k.m.st = S(0x9a9c9c, M_PLAIN, .45f);
-    k.turn({0, 0, 0}, {0, 1, 0}, {{.001f, 0}, {4, 0}, {9, 0}}, 72);
+    k.turn({0, 0, 0}, {0, 1, 0}, {{.001f, 0}, {4, 0}, {16, 0}}, 72);
     k.m.st = S(0x8d9296, M_PLAIN, .9f);
-    k.turn({0, 0, 0}, {0, 1, 0}, {{9, 0}, {10.5f, .25f}, {11.6f, 1.1f}, {12, 2.6f}, {12, 5.2f}}, 72);
+    k.turn({0, 0, 0}, {0, 1, 0}, {{16, 0}, {18.5f, .4f}, {20.2f, 1.7f}, {21, 4}, {21, 9}}, 72);
     k.m.st = S(0x5c6064, M_PLAIN, .5f);
     k.turn({0, .003f, 0}, {0, 1, 0}, {{3.62f, 0}, {3.65f, 0}}, 72);
     room.upload(m);
   }
   void drawBay(const View &v) {
-    if (!gTown.on || len2(at.p - v.eye) > 300 * 300) return;
+    if (!bay.n || len2(at.p - v.eye) > 300 * 300) return;
     R.inst(&bay, mAt(at.p, at.yaw));
     if (len2(at.p - v.eye) < 100 * 100)
       for (float x : {-2.4f, 2.4f}) R.light(at.p + yawDir(at.yaw) * x + vec3{0, H - .5f, 0}, vec3{1.5f, 1.55f, 1.6f} * lerp(.8f, 1.2f, gEnv.night()), 9);
@@ -110,7 +119,7 @@ struct CustomShop {
   // ---- at its door ----
   static vec3 in(vec3 p) { return qrot(qaxis({0, 1, 0}, at.yaw), p - at.p); }
   void step() {
-    if (!gTown.on || hero.hp <= 0 || hero.dead || hero.busted) return;
+    if (!bay.n || hero.hp <= 0 || hero.dead || hero.busted) return;
     const vec3 l = in(hero.p);
     if (l.x > 13 || l.x < -L - 2 || fabsf(l.z) > 6 || fabsf(l.y) > 3) return;
     const auto say = [&](const std::string &s) {
@@ -255,7 +264,9 @@ struct CustomShop {
     if (f == U::PAINT && !to) now.v[f] = was.v[U::PAINT], col = wasCol;
     if (f == U::TWO) first(U::TWOC, 1);
     if (f == U::STRIPE) first(U::STRIPEC, 1);
-    if (f == U::FLAME) first(U::FLAMEC, 8 + 8 * 5 + 4), first(U::FLAMEC2, 8 + 4);
+    if (f == U::FLAME) first(U::FLAMEC, 8 + 8 * 4 + 4), first(U::FLAMEC2, 8 + 4);
+    if (!to && !was.v[f])  // none before, none now: what he looked at on the way is not on the bill
+      for (int c : f == U::TWO ? std::vector<int>{U::TWOC} : f == U::STRIPE ? std::vector<int>{U::STRIPEC, U::STRIPEW} : f == U::FLAME ? std::vector<int>{U::FLAMEC, U::FLAMEC2, U::FLAMEL, U::FLAMEO} : std::vector<int>{}) now.v[c] = was.v[c];
     if (f == U::RIM && !to) now.v[U::RIMS] = now.v[U::RIMC] = now.v[U::CALIPER] = now.v[U::WALL] = 0;
     note.clear(), show();
   }
@@ -303,7 +314,7 @@ struct CustomShop {
       else yaw += dt * .22f;
       yaw = wrapPi(yaw), high = damp(high, sheet == WHEELS ? .06f : top ? .38f : .22f, 2, dt);
     }
-    dist = damp(dist, sheet == WHEELS ? .62f : 1.f, 3, dt);
+    dist = damp(dist, sheet == WHEELS ? .50f : 1.f, 3, dt);
     return esc || (ck && at_ == 99);
   }
   bool pay() {
@@ -405,7 +416,7 @@ struct CustomShop {
     const VehSpec &sp = c->s();
     View v;
     v.fov = .62f;
-    const float far_ = std::max(5.2f, sp.half.x * 2.35f) * dist * near_, side = far_ * tanf(v.fov * .5f) * (float)pw / std::max(1, ph) * .42f;  // it stands in the free part of the picture
+    const float far_ = std::max(7.4f, sp.half.x * 3.5f) * dist * near_, side = far_ * tanf(v.fov * .5f) * (float)pw / std::max(1, ph) * .46f;  // it stands in the free part of the picture
     const vec3 f{cosf(yaw), 0, sinf(yaw)}, rt = cross(f, vec3{0, 1, 0});
     v.at = p + (sheet == WHEELS ? vec3{sp.axF * .8f, sp.cy * .55f, sp.half.z * .8f} : vec3{0, sp.cy * .8f, 0}) + rt * side;
     v.eye = v.at + (f * cosf(high) + vec3{0, sinf(high), 0}) * far_;

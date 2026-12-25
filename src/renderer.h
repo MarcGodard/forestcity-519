@@ -637,7 +637,7 @@ void coat(vec3 b,vec3 N,vec3 V,inout vec3 alb,inout float rough,inout float meta
   else if(fin==2){ float e=pow(1.-nv,1.35),h=ns(b.xy*.35+b.z*.2); vec3 q=lum(alb)*vec3(.86,1.02,1.22)+mix(alb.gbr,alb.brg,smoothstep(.35,.65,h))*.35; alb=mix(alb*mix(.92,1.12,nv),q,own*(1.-bare)*.62*e); metal=max(metal,.24*own); rough=.36; }
   else if(fin==4){ clear*=.30; rough=.34; }
   else if(fin==5){ clear=0.; rough=mix(.64,rough,bare); }
-  else if(fin==6){ alb=c*shade; metal=1.; rough=.09; clear=0.; }
+  else if(fin==6){ alb=c*shade; metal=zone==1?.72:1.; rough=zone==1?.22:.09; clear=0.; }
 }
 #endif
 

@@ -5028,7 +5028,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     }
     const GpuMesh *sign = hauler || ploughs(k, o.col) || k == VK_VAN && (ambu || (id >> 9 & 3) == 0) ? nullptr : A.livery[k][lv].n ? &A.livery[k][lv] : nullptr;
     if (k == VK_MUSCLE && (gone | o.loose) >> VP_HOOD & 1) sign = nullptr;
-    if (kitted && (k == VK_MUSCLE || k == VK_VAN)) sign = nullptr;  // painted over
+    if (kit.painted() && (k == VK_MUSCLE || k == VK_VAN)) sign = nullptr;  // painted over
     if (ambu) {
       R.inst(&A.medic[0], X, tint, row);
       if (L & VL_SIREN && strobe) R.inst(&A.medic[fl < .5f ? 1 : 2], X, {1, 1, 1, 0}, row);
@@ -5061,7 +5061,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     // body: whole, or piece by piece
     const uint32_t PARTS = 0xff | 1u << VP_LAMP_L | 1u << VP_LAMP_R, PANES = 15u << VP_GLASS_F;
     const CarArt::Lod &g = hauler ? A.bareLod[l] : A.lod[k][l];
-    const int odd = l == 0 && k <= VK_SUV && k != VK_CAB && (id >> 12 & 31) == 0 ? VP_DOOR_FL + (id >> 17 & 3) : -1;
+    const int odd = l == 0 && !kitted && k <= VK_SUV && k != VK_CAB && (id >> 12 & 31) == 0 ? VP_DOOR_FL + (id >> 17 & 3) : -1;
     const bool apart = (gone | o.loose) & PARTS || odd >= 0 || fabsf(o.door) > .01f || (bl && (bl->door[0] > .01f || bl->door[1] > .01f)) || (k == VK_MINIVAN && o.ex[6] > 0);  // odd: one door from the scrapyard in another colour
     if (l && Z > 60 && !apart && !(gone >> VP_WHEEL_FL & 15) && !(dressed && kit.v[Custom::RIM])) {
       R.inst(hauler ? &A.bareMid : &A.mids[k], X, tint, row);
@@ -5269,7 +5269,8 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     if (d.kit > 0 && KitArt::takes(k)) t.w = KitArt::rows(gKits.at(d.kit), k, d.col, 0);
     const int row = d.dent >= 0 && len(d.p - vw.eye) < 45 ? R.defRow(VEH[k].half, VEH[k].cy, gDents.d[d.dent].d) : -1;
     if (i >= VP_WHEEL_FL && i <= VP_WHEEL_RR) {
-      R.inst(&A.wheel[k][0][0], X * mTrans(CarArt::hub(k, i - VP_WHEEL_FL, SUSP_REST)) * mQuat(i & 1 ? quat() : qaxis({0, 1, 0}, PI)));
+      const bool own = t.w > 1.5f && gKits.at(d.kit).v[Custom::RIM];
+      R.inst(own ? &KitArt::wheel(k, gKits.at(d.kit)).lod[0] : &A.wheel[k][0][0], X * mTrans(CarArt::hub(k, i - VP_WHEEL_FL, SUSP_REST)) * mQuat(i & 1 ? quat() : qaxis({0, 1, 0}, PI)), own ? t : vec4{1, 1, 1, 0});
       continue;
     }
     if (A.lod[k][0].part[i].n) R.inst(&A.lod[k][0].part[i], X, t, row);

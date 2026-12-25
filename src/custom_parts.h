@@ -65,7 +65,7 @@ struct KitArt {
       const bool m = c_ >= Custom::METALS;
       put(i, m ? lerp(lin(Custom::colour(c_)), vec3{.002f, .002f, .002f}, burnt) : ink(c_), burnt > .5f ? 5.f : m ? 6.f : c_ >= 5 && c_ <= 7 ? 4.f : 0.f);
     };
-    if (!v[Custom::RIMC]) put(10, vec3{.42f, .44f, .46f} * (1 - burnt), 6);
+    if (!v[Custom::RIMC]) put(10, vec3{.60f, .62f, .64f} * (1 - burnt), 6);
     else part(10, v[Custom::RIMC]);
     part(11, v[Custom::CALIPER] ? v[Custom::CALIPER] : 4);
     q[12] = CustomArt::art[0], q[13] = CustomArt::art[1];
@@ -265,8 +265,7 @@ struct KitArt {
     GpuMesh lod[3], cal;
   };
   static float share(int kind, int size) {  // of the rim in the wheel; the tyre outside stays as large as it is
-    const float a = VEH[kind].wheelR < .30f ? .60f : .66f;
-    return std::min(.84f, a + (size + 1) * .040f);
+    return (VEH[kind].wheelR > .38f ? .58f : .65f) + size * .040f;
   }
   static int inches(int kind, int size) { return (int)roundf(share(kind, size) * VEH[kind].wheelR * 2 / .0254f); }
   static const Wheel &wheel(int kind, const Custom &c) {

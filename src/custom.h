@@ -60,6 +60,11 @@ struct Custom {
     c.mend();
     return c;
   }
+  bool painted() const {  // by hand: whatever was printed on it at the works is gone
+    for (int i = FINISH; i < RIM; i++)
+      if (v[i]) return true;
+    return false;
+  }
   void plain() {  // what a respray covers
     for (int i = FINISH; i < RIM; i++) v[i] = 0;
   }
