@@ -50,7 +50,9 @@ struct Pilot {
         t(s, 0, 1), t(0, s, 1), t(s, s, 1.414f), t(-s, s, 1.414f);
       }
   }
+  P start{0, 0, 0, 0, 1, 0};
   bool fits(const P &p, float air) const {
+    if (len(vec2{p.x - start.x, p.z - start.z}) < 9) air = std::min(air, 1.05f);  // out of a gap he stands in
     const VehSpec &s = VEH[kind];
     for (float d = -s.half.x + 1.1f; d <= s.half.x - 1; d += 1.2f)
       if (space(p.x + cosf(p.a) * (d - s.axR), p.z + sinf(p.a) * (d - s.axR)) < air) return false;
@@ -70,7 +72,7 @@ struct Pilot {
   }
   // From a to where `done` says yes. guess: metres still to go, never 0 before.
   bool plan(P a, const std::function<bool(const P &)> &done, const std::function<bool(vec2)> &goal, float air = 1.5f, bool back = false) {  // back: looked for from its end, where it is narrow, and turned round
-    way.clear(), at = 0;
+    way.clear(), at = 0, start = a;
     std::vector<float> far_(N * N, 1e9f);
     std::vector<int> q;
     for (int e = 0; e < N * N; e++)
@@ -93,6 +95,9 @@ struct Pilot {
     std::priority_queue<F, std::vector<F>, std::greater<F>> open;
     open.push({guess(a), 0});
     why = 1;
+    if (guess(a) > 1e8f)  // too close to something: the nearest way on
+      for (int e = 0; e < N * N; e++)
+        if (const float d = len(vec2{y.mid.x + e % N - N / 2 + .5f - a.x, y.mid.y + e / N - N / 2 + .5f - a.z}); d < 9 && far_[e] > 1e8f) far_[e] = 60;
     if (guess(a) > 1e8f) return false;
     const float K = tanf(VEH[kind].steer * lock) / (VEH[kind].axF - VEH[kind].axR);
     const auto key = [&](const P &p) {
@@ -249,7 +254,7 @@ struct Pilot {
     for (auto &o : cars.v) {  // somebody in the way: wait
       if (!o.on || o.id == c.id || (t && o.id == t->id)) continue;
       const vec3 r = c.local(o.p);
-      if (r.x * dir > 0 && fabsf(r.x) < s.half.x + o.s().half.x + 3 && fabsf(r.z) < 2.3f && len(o.v) > .3f) go = 0;
+      if (r.x * dir > 0 && fabsf(r.x) < s.half.x + o.s().half.x + 2 && fabsf(r.z) < 1.9f && len(o.v) > .3f && waited < 6) go = 0;
     }
     waited = fabsf(v) < .1f ? waited + 1 / 60.f : 0;
     if (go <= 0) want[K_OLLIE] = true;
@@ -417,6 +422,13 @@ void driveJob(float top, bool *want, int i, float t) {
     return;
   }
   if (trades.as == Trades::TOW) {
+    if (!gigs.row.empty()) return stand(), act(K_ACT);
+    if (trades.paper.waits) return stand();
+    if (trades.paper.on && trades.stage == Trades::BED_UP) {
+      const vec2 o = Trades::docks()[trades.call.dock].p;
+      if (trades.st == Trades::LEAVE) return driveTo = Trades::ground(o), driveToOn = true, street();
+      if (!trades.st && len(flat(trades.call.at - c->p)) > 60) return driveTo = trades.call.at, driveToOn = true, street();
+    }
     if (trades.stage == Trades::BED_HOOK) return stand(), act(K_ENTER);
     if (trades.stage != Trades::BED_UP && trades.stage != Trades::BED_FULL) return stand();
     Vehicle *q = Trades::of(trades.called);
@@ -425,7 +437,7 @@ void driveJob(float top, bool *want, int i, float t) {
       if (Trades::reachable(*c, *q)) return still_ ? act(K_ACT) : stand();
       const VehSpec &s = c->s();
       const float m = q->s().half.x - TowDeck::foot() + s.axR;
-      if (!plan(4, {q->p.x, q->p.z}, "before the car", [&] { return pilot.toLine(me, q->p, q->yaw(), m + .8f, m + 5.5f, .55f, .15f); })) want[K_OLLIE] = true;
+      if (!plan(4, {q->p.x, q->p.z}, "before the car", [&] { return pilot.toLine(me, q->p, q->yaw(), m + .8f, m + 5.5f, .9f, .25f); })) want[K_OLLIE] = true;
       return;
     }
     const float d = len(flat(trades.drop_ - c->p));

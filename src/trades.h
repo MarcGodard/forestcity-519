@@ -330,9 +330,15 @@ struct Trades {
     std::sort(near_.begin(), near_.end());
     for (int k = 0; k < 60 && o.size() < 9; k++) {
       Load q;
-      q.from = near_[r.i(std::min(near_.size() > 2 && near_[1].first > 2500 ? 1 : 3, (int)near_.size()))].second;
-      q.to = near_[r.i(std::min(8 + 7 * n, (int)near_.size()))].second;  // the first ones close by
-      if (q.from == q.to || len(D[q.from].p - D[q.to].p) < 700) continue;
+      q.from = near_[r.i(near_.size() < 3 || near_[1].first > 1500 + 700 * n ? 1 : n ? 3 : 2)].second;
+      std::vector<std::pair<float, int>> to;  // a new driver is not sent through the whole town
+      for (auto &e : near_)
+        if (const float d = len(D[e.second].p - D[q.from].p); d > 700) to.push_back({d, e.second});
+      std::sort(to.begin(), to.end());
+      if (to.empty()) continue;
+      int many = 0;
+      while (many < (int)to.size() && to[many].first < 2600 + 2400 * n) many++;
+      q.to = to[r.i(std::min(std::max(many, 5), (int)to.size()))].second;
       do q.good = r.i((int)goods().size());
       while (goods()[q.good].rank > n);
       o.push_back(q);
@@ -400,7 +406,7 @@ struct Trades {
     drop();
     as = HAUL;
     shape = 1, back_ = false, tries = 0, knockT = sayT = 0;
-    clock = whole = (load.fetch + load.way) / 8.f + 300;
+    clock = whole = (load.fetch + load.way) / 7.f + 300;
     gigs.feelStart();
     const Goods &g = goods()[load.good];
     static const char *S[] = {"Bev here. Trailer is on the wall, all loaded.", "Bev here. They are waiting for it, but nobody cries over five minutes.", "Bev here. Back in gently, they just painted the bumpers."};
@@ -482,7 +488,7 @@ struct Trades {
   }
   void feel(const Vehicle &c, const Vehicle &t, float dt) {
     float bad;
-    const int f = gigs.feel(dt, bad, 5.2f);  // the brake key alone gives 4.5 and must not cost him
+    const int f = gigs.feel(dt, bad, 6.2f);  // the brake key alone gives 5.3 and must not cost him
     knockT = std::max(0.f, knockT - dt);
     float hit = 0;
     if (t.hitT < dt * 1.5f && t.hitV > 1.6f) hit = t.hitV * .035f;

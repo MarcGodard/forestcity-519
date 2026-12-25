@@ -169,6 +169,10 @@
     CastMember &a = missions.act[0], &b = missions.act[1];
     clock -= dt, sayT = std::max(0.f, sayT - dt), knockT = std::max(0.f, knockT - dt), paper.t += dt;
     if (giveUp("SHEET HANDED BACK", "Somebody else gets it", st ? .3f : .7f, dt)) return;
+    if (!gigs.row.empty()) {
+      gigs.page(dt);
+      if (as != TOW || !paper.on) return;
+    }
     if (!c && called.i >= 0) return failed("CAR LOST", "It is gone, and it was your sheet", 0);
     if (c && c->wrecked) return failed("CAR LOST", "Now nobody has a car", 0);
     if (clock < 0 && st == SEEK && stage == BED_UP) return failed("TOO LATE", "The sheet goes to the next one", .4f);
@@ -182,7 +186,7 @@
       if (const int i = put(call.kind, call.at, atan2f(call.dir.z, call.dir.x), paper.col); i >= 0) c = &cars.v[i], called = {i, c->gen}, c->locked = true, hp0 = c->health;
     for (int k = 0; k < 2; k++)  // the same car twice in a street: it happens
       if (c && paper.other[k].i < 0) {
-        const vec3 q = paper.where ? P.at + side * (k ? -3.1f : 6.2f) : P.at + P.dir * (k ? 21.f : -23.f);
+        const vec3 q = paper.where ? P.at + side * (k ? -3.1f : 6.2f) : P.at + P.dir * (k ? 30.f : -24.f);
         const TownClass g = gTown.at(q.x, q.z);
         if (paper.where ? g != TC_PAVED && g != TC_APRON : g != TC_ROAD) {
           paper.other[k] = {0, 0};  // no room for one
@@ -215,7 +219,7 @@
         if (stage >= BED_FULL && cargo.i == called.i) gDash.talk("OWNER", "I knew it would come. I kept hoping it would be next week. Can I get my things out of it?"), paper.hitch = "late";
         else gDash.talk("OWNER", "No. Not today. Leave it where it is, please, and go."), st = LEAVE, undo();
       }
-      gDash.meter = paper.seen, gDash.meterName = paper.seen < .35f ? "NOTICED: NO" : paper.seen < .7f ? "NOTICED: MAYBE" : "NOTICED: NEARLY";
+gDash.meter = 1 - paper.seen, gDash.meterName = paper.seen < .35f ? "QUIET" : paper.seen < .7f ? "SOMEBODY LOOKS" : "HALF THE STREET LOOKS";
     }
     if (a.on && len(flat(a.p - hero.p)) < 25 && a.there()) a.face = atan2f(hero.p.z - a.p.z, hero.p.x - a.p.x);
     if (st == LEAVE) {

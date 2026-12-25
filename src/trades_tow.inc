@@ -326,7 +326,7 @@
     drop();
     as = TOW, shape = 1, knockT = sayT = 0, called = Missions::Slot(), hp0 = 1;
     drop_ = ground(call.shop >= 0 ? goes(call) : docks()[call.dock].p + outOf(docks()[call.dock]) * 26.f);
-    clock = whole = (call.near_ * 1.35f) / 8 + 100;
+    clock = whole = (call.near_ * 1.35f) / 6 + 140;
     gigs.feelStart();
     if (call.repo) return takeRepo();
     gDash.talk("TOW DESK", std::string(troubles()[call.what].what) + " on " + call.street + ". They are cold, bored or both.");

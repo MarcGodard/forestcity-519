@@ -174,6 +174,7 @@ static void tradeLog(float t) {
     s += fmt(" | trailer bend %.0f legs %.1f hp %.2f up %.2f", wrapPi(b->yaw() - c->yaw()) * 57.3f, b->run[0], b->health, b->up().y);
     if (const Trades::Lie l = trades.load.to >= 0 ? trades.lie(*b, Trades::docks()[trades.load.to]) : Trades::Lie{99, 99, 99}; fabsf(l.gap) < 60) s += fmt(" gap %.2f off %.2f askew %.1f", l.gap, l.off, l.bend * 57.3f);
   }
+  if (trades.paper.on) s += fmt(" | sheet %s, %s, turn %d, place %d, seen %.2f most %.2f wrong %d", trades.paper.what.c_str(), trades.paper.plate.c_str(), trades.paper.twist, trades.paper.where, trades.paper.seen, trades.paper.most, trades.paper.wrong);
   if (trades.stage) s += fmt(" | bed %d along %.2f", trades.stage, trades.along);
   if (const Vehicle *k = Trades::of(trades.cargo)) s += fmt(" cargo %s at %.2f %+.2f %.2f up %.2f hp %.2f", k->name(), k->p.x, k->p.y - gTown.lift(k->p.x, k->p.z), k->p.z, k->up().y, k->health);
   int kept = 0, all = 0;
@@ -274,8 +275,9 @@ static void binRun(int i) {
   if (!b && len(flat(p - hero.p)) < 100) return;
   place(*c, {p.x, p.z}, atan2f(d.z, d.x)), hero.p = c->p, mcam.yaw = c->yaw();
 }
-//   reposet=t,w  the next sheet he takes: which turn it has, see Trades::ASKS and on, and at which of the three places the car stands
-static void repoSet(int t, int w) {
+//   reposet=t,w,seen  the next sheet he takes: which turn it has, see Trades::ASKS and on, and at which of the three places the car stands
+static void repoSet(int t, int w, float seen) {  // seen: 1 everybody looks while he winches, 2 when it is up (give a span)
+  if (seen > 0 && trades.paper.on && (seen < 2 ? trades.stage == Trades::BED_WINCH : trades.stage == Trades::BED_FULL)) trades.paper.seen = seen;
   if (t >= 0) trades.paperNext.twist = t;
   if (w >= 0) trades.paperNext.where = w;
 }

@@ -1987,7 +1987,7 @@ struct Take {
         } else if (c.what == "tradelog") {
           if (i % std::max(1, (int)(c.n[0] * 60)) == 0) tradeLog(t);
         } else if (c.what == "reposet") {
-          repoSet((int)c.n[0], (int)c.n[1]);
+          repoSet((int)c.n[0], (int)c.n[1], c.n[2]);
         } else if (c.what == "drivejob") {
           driveJob(c.n[0], want, i, t);
         } else if (c.what == "gigrun") {

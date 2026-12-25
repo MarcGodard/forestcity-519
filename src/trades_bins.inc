@@ -46,7 +46,7 @@
     drop();
     as = BINS, shape = 1, knockT = sayT = lostT = packT = 0, houses = things = 0, aim = 10 + 3 * rank(BINS), been.clear();
     for (auto &h : hand) h = Hand(), h.look = rounds.clothes(), h.lk = gWardrobe.put(h.look);
-    clock = whole = len(area - vec2{hero.p.x, hero.p.z}) * 1.35f / 8 + aim * 24.f + 60;
+    clock = whole = len(area - vec2{hero.p.x, hero.p.z}) * 1.35f / 6 + aim * 27.f + 90;
     rounds.hold(binsOf(*c), ground(area));
     gigs.feelStart();
     gDash.talk("CREW", r.chance(.5f) ? "Stop just past the things, so that we have them at the back. And stop, please. Really stop." : "Morning. We walk, you drive. Nobody jumps until it stands.");

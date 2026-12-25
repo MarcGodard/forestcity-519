@@ -337,7 +337,7 @@ struct Gigs {
     std::string s;
     const char *no;
   };
-  enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP, BOOK, BUSES, BUSMAP, BUSEND, TRADE = 100 };  // TRADE and on: a page of trades.h
+  enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP, BOOK, BUSES, BUSMAP, BUSEND, TRADE = 100 };  // TRADE and on: a page of trades.h, from + 30 in the middle of a job
   static bool book(std::string &s);  // friends.h: the contacts, when he plays with others. True: something new
   static void bookOpen();
   std::vector<Row> row;  // the page that is open, empty: none
@@ -355,7 +355,7 @@ struct Gigs {
       for (auto &o : job) o.heat = std::max(0.f, o.heat - gEnv.slept / 40);
       clock -= gEnv.slept * 60, gEnv.slept = 0;
     }
-    if (missions.cur >= 0 && missions.cur != Missions::GIG) offer.clear(), row.clear();  // he works for somebody else now
+    if (missions.cur >= 0 && missions.cur != Missions::GIG && (row.empty() || row[0].does < TRADE + 30)) offer.clear(), row.clear();  // he works for somebody else now
     missions.ask = false;
     if (!gTown.on || hero.dead || hero.busted || places.busy()) return;
     if (sitting()) return offer.clear(), row.clear();
