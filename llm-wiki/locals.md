@@ -48,7 +48,7 @@ another day. Failing never costs money: he may try again at once.
 | Cover Girls Auto Detailing, Springbank Drive | 9 to 16 | Moves a customer's freshly polished car from the wash to its place, between two others | parking to the hand | one scratch | $100 |
 | Fix Right Auto, Aldersbrook Road | 8 to 17 | Tries new brakes on Medway Park Drive: up to 50, then stop with the nose at a cone, three cones | braking to a point | past two cones | $110 |
 | Noulty Financial, North Routledge Park | Mon to Fri, 9 to 16 | A shoebox of receipts and four sums on paper. One line in each is wrong | finding the mistake | two sums wrong | $90 |
-| University Tennis Centre, Lambton Drive | 8 to 20 | Stands in for a partner under the dome: a machine throws, he runs and swings in time | timing and running | eight balls missed | $80 |
+| University Tennis Centre, Lambton Drive | 8 to 19, spring to autumn, dry | Both domes are full, so he plays in Gibbons Park: takes a tie-break off somebody of the ladder there, with the tennis of `src/sport_tennis.h` | tennis | he loses: he may ask for another | $80 |
 | A&B Event and Tent Rental, Hyde Park Road | Mon to Fri, 9 to 16 | Four ropes hold a tent. One tightened loosens the next: all four between the marks, then a gust | balance of four | the tent lies down | $120 |
 
 ## Without a place
@@ -94,7 +94,7 @@ the road, one about the clock.
 | Laser Quest, at the desk | "She says she'll stand still. She has never stood still." |
 | Cover Girls, with the key | "Three hours of polish. You have twenty metres to ruin it." |
 | Noulty Financial, with the shoebox | "One of these numbers is a phone number. I would like to know which." |
-| University Tennis Centre, at the machine | "It never gets tired and it never says sorry. Ready?" |
+| University Tennis Centre, at the door | "Take one tie-break off anybody there and I'll believe you can hold a racket." |
 | A&B, holding a rope | "A tent wants to be a kite. We talk it out of it." |
 | Fix Right Auto, with the cones | "New brakes. The cones are old. I would like to keep both." |
 | 3 Daughter Farms, at the stall | "Eyes on the meat, not on the scale. The scale is only there for them." |
