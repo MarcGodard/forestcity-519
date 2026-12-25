@@ -161,6 +161,7 @@
 #include "src/gigs.h"
 #include "src/riding.h"
 #include "src/bus_page.h"
+#include "src/stray.h"
 #include "src/stories.h"
 #include "src/saves.h"
 #include "src/wire.h"

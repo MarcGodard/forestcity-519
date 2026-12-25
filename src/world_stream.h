@@ -1378,7 +1378,7 @@ struct World {
       }
       if (gEnv.lamps())
         for (auto &l : t->lights)
-          if (len(l.p - eye) < l.r + 160) R.light(l.p, l.c * (gEnv.night() * .5f), l.r, l.d, l.cone);
+          if (len(l.p - eye) < l.r + 160 && R.power(l.p) > .5f) R.light(l.p, l.c * (gEnv.night() * .5f), l.r, l.d, l.cone);
       drawProps(*t, eye, fwd);
     }
     if (gEnv.lamps())
@@ -1439,7 +1439,7 @@ static void lanternLights(vec3 eye) {
   for (auto &e : W.emit)
     if (e.kind == Kit::E_BONFIRE && Kit::pitParty()) R.light(e.p + vec3{0, .8f, 0}, vec3{1.f, .52f, .2f} * (3.4f + .5f * sinf(gTime * 9.1f) + .4f * sinf(gTime * 14.7f + 1)), 17);
   for (auto &e : W.emit)
-    if (e.kind == 5) {
+    if (e.kind == 5 && R.power(e.p) > .5f) {
       float d = len(e.p - eye);
       if (d < 75) v.push_back({d, e.p});
     }
