@@ -2,6 +2,9 @@
 
 ## 2026-12-25
 
+- Gear with room for it, forty cards of London, trains to ride and the Western Fair in its days
+  of September: `src/gear.h`, `cards.h`, `rails.h`, `fair.h`, `things_page.h`, `kit_fair.inc`.
+  After a bake that moves houses or paths run `cards=-1` and look at every tin.
 - The sky of the hour: sun, moon, planets, stars, Milky Way, eclipses (`src/heaven.h`, `src/night.inc`),
   checked by `tools/sky_check.py`; satellites and northern lights are made up, only their rarity and
   the places and nights of the meteor showers are real.

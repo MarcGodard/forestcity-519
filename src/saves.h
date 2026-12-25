@@ -36,7 +36,11 @@ struct SaveData {
       skated, homes;  // homes: front doors of what he owns or rents, where he lives last, see homes.h. rides: kind and colour of what is his; skated: rails and ledges that have counted as new; coach: how far the first steps on the board are
   float armor = 0, karma = 0, hour = 17.1f, lap = 0, air = 0, top = 0, pin[2] = {};
   double secs = 0, way[4] = {};
-  uint64_t owned = Gear::FIRST, worn = Gear::FIRST;  // see gear.h
+  uint64_t owned = Gear::FIRST, worn = Gear::FIRST, with = Gear::OLD, cards = 0;  // see gear.h, cards.h
+  uint64_t armHome = 0;
+  int shotsHome[WP_N] = {};
+  int sip = 0;  // see things_page.h
+  int fairDay = -1, fairWon = 0;  // see fair.h
   bool food = false, gone = false, asked = false, pinned = false, edge = false;  // edge: has read how far the city goes; gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
   int day = 0;
   bool begun() const { return jobs || secs >= 1; }
@@ -76,6 +80,13 @@ struct SaveData {
     v.num("food", food, 0, 1);
     v.set("gear", owned, Gear::MOST);
     v.set("gear_worn", worn, Gear::MOST);
+    v.set("gear_with", with, Gear::MOST);
+    v.set("arms_home", armHome, WP_N);
+    v.row("ammo_home", shotsHome, WP_N, 0, 999);
+    v.set("cards", cards, Cards::N);
+    v.num("thermos", sip, 0, 99999);
+    v.num("fair_day", fairDay, -1, 99999);
+    v.num("fair_won", fairWon, 0, 7);
     v.num("gig_rating", gigStars, 1, 5);
     v.num("bus_coin", busCoin, 0, 1);
     v.row("sport", sport, Sports::KEEP, 0, 99999);
