@@ -4516,6 +4516,8 @@ struct Traffic {
                    // shut: somebody is in the way of moving over; foe: what is in front, see Ob
     uint32_t ticket = 0;
     float knot = 0;  // seconds he has stood in a ring of cars who all wait for each other, below 0: it was his turn a moment ago
+    float part = 0;  // seconds left to make room for the siren of the player, from standing as well
+    int edge = -1;   // the path at whose beginning he stands for that, over the line at a red light
     int lets = -1;  // for whom he has gone back, that one's gen, and how much longer he waits for him to get past
     uint32_t letsG = 0;
     float letsT = 0;
