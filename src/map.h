@@ -549,6 +549,7 @@ struct Lane {
   bool link = false, bay = false;
   bool against = false;  // runs against the points of its road
   std::vector<int> next;
+  std::vector<int> bus;  // paths only the buses of a line take: nobody else knows of them, see busLinks()
 };  // link: a path across a junction. turn: -1 left, 0 straight, 1 right, 2 U. bay: the one in the middle of a town road, only to turn left from; `right` of it lies the inner lane, which knows nothing of it
 struct Junction {
   vec3 p;
@@ -1178,7 +1179,35 @@ struct RoadMap {
     for (size_t i = 0; i < road.size(); i++) road[i].p = gTown.draped(road[i].p, i < gTown.road.size() && gTown.road[i].atop);
     connect();
     abreast();
+    if (transit.open()) busLinks();
     hash();
+  }
+  // Where a bus goes over a crossing from one street into another and no lane of the pack leads there: a path of its own.
+  void busLinks() {
+    std::vector<std::vector<int>> of(gTown.road.size() * 2);  // without the lanes in the middle
+    for (int i = 0; i < (int)lane.size(); i++)
+      if (const Lane &l = lane[i]; !l.link && !l.bay) of[l.road * 2 + l.against].push_back(i);
+    std::set<std::pair<int, int>> seen;
+    for (auto *v : {&transit.way, &transit.lead})
+      for (auto &w : *v)
+        for (size_t i = 0; i + 1 < w.item.size(); i++) {
+          const int g = w.item[i], h = w.item[i + 1];
+          if (g < 0 || h < 0 || of[g].empty() || of[h].empty() || !seen.insert({g, h}).second) continue;
+          bool leads = false;
+          for (int a : of[g]) {
+            for (int k : lane[a].next) leads |= lane[lane[k].next[0]].road * 2 + lane[lane[k].next[0]].against == h;
+            if (const int b = bayOf[g]; b >= 0)
+              for (int k : lane[b].next) leads |= lane[lane[k].next[0]].road * 2 + lane[lane[k].next[0]].against == h;
+          }
+          if (leads) continue;
+          vec3 da, db;
+          at(of[g][0], lane[of[g][0]].len, &da), at(of[h][0], 0, &db);
+          const float ang = atan2f(da.x * db.z - da.z * db.x, dot(flat(da), flat(db)));
+          const int turn = h == (g ^ 1) ? 2 : fabsf(ang) < .62f ? 0 : ang > 0 ? 1 : -1, a = turn > 0 && turn < 2 ? of[g].back() : turn ? of[g][0] : of[g].back(), b = turn == 2 || turn < 0 ? of[h][0] : of[h].back();
+          link(a, b, lane[a].n1, turn);
+          lane[a].bus.push_back(lane[a].next.back());
+          lane[a].next.pop_back();
+        }
   }
   void build() {
     for (auto &g : grid)
@@ -1351,12 +1380,25 @@ struct TownStop {
   int road;
   bool shelter;
   int id = 0;  // its place in townStops()
+  int of = -1;  // the stop of the timetable; its road is -1 on a plaza or campus, where the pack has only asphalt
 };
 static const std::vector<TownStop> &townStops() {
   static const std::vector<TownStop> all = [] {
     std::vector<TownStop> o;
-    for (auto &q : gTown.poi) {
+    std::vector<Town::Place> all = gTown.poi;
+    if (transit.on) {  // the real ones, with a shelter where the map has one
+      all.clear();
+      for (auto &s : transit.stop) {
+        int kind = 9;
+        for (auto &q : gTown.poi)
+          if (q.kind > 6 && q.kind < 10 && len(q.p - s.p) < 22) kind = std::min(kind, q.kind == 8 ? 7 : 8);
+        all.push_back({kind == 7 ? 8 : kind == 8 ? 7 : 9, 0, s.p});
+      }
+    }
+    for (auto &q : all) {
       if (q.kind < 7 || q.kind > 9) continue;
+      const int of = transit.on ? (int)(&q - all.data()) : -1;
+      const vec3 heads = of < 0 ? vec3{} : yawDir(transit.stop[of].yaw);
       float best = 24;
       TownStop t{{}, {}, {}, -1, false};
       for (int id : gTown.roadsIn[(size_t)gTown.iz(q.p.y) * gTown.nx + gTown.ix(q.p.x)]) {
@@ -1373,23 +1415,42 @@ static const std::vector<TownStop> &townStops() {
           float s = at + s0;
           at += l;
           if (off - r.hw >= best || hi < lo) continue;
+          float side = dot(w, vec3{-d.z, 0, d.x}) >= 0 ? 1.f : -1.f;
+          if (of >= 0) {
+            if (fabsf(dot(heads, d)) < .8f || len(flat(r.p[i - 1]) + d * s0 - vec3{transit.stop[of].at.x, 0, transit.stop[of].at.y}) > 20) continue;  // on the street the bus takes, on the side it goes by
+            side = r.back && r.fwd ? sgn(dot(heads, d)) : dot(heads, d) > 0 ? 1.f : -1.f;
+          }
           best = off - r.hw;
-          const float side = dot(w, vec3{-d.z, 0, d.x}) >= 0 ? 1.f : -1.f;
           s = clampf(s, std::max(lo, at - l), std::max(std::min(hi, at), std::max(lo, at - l)));  // clear of the corner, on this stretch
           const vec3 out = vec3{-d.z, 0, d.x} * side;
           t = {flat(r.p[i - 1]) + d * (s - at + l) + out * r.hw, out * -1.f, d * side, id, q.kind == 8 || (q.kind == 7 && r.rank < 5 && o.size() % 4 == 0)};
         }
       }
-      if (t.road < 0) continue;
+      t.of = of;
+      if (t.road < 0) {
+        if (of < 0) continue;
+        t.d = heads, t.n = vec3{heads.z, 0, -heads.x};
+        t.p = vec3{transit.stop[of].at.x, 0, transit.stop[of].at.y} - t.n * 3.4f;
+        t.shelter = false;
+      }
       t.p.y = CURB + gTown.lift(t.p);
       bool twice = false;
       for (size_t i = o.size(); i-- > 0 && !twice;) twice = len(o[i].p - t.p) < 14 && dot(o[i].d, t.d) > .5f;
-      if (!twice) o.push_back(t);
+      if (!twice || of >= 0) o.push_back(t);
     }
     for (size_t i = 0; i < o.size(); i++) o[i].id = (int)i;
     return o;
   }();
   return all;
+}
+static const TownStop *stopOf(int of) {  // the pole of a stop of the timetable
+  static const std::vector<int> at = [] {
+    std::vector<int> o(transit.stop.size(), -1);
+    for (auto &q : townStops())
+      if (q.of >= 0) o[q.of] = q.id;
+    return o;
+  }();
+  return of >= 0 && at[of] >= 0 ? &townStops()[at[of]] : nullptr;
 }
 // City packs: the pavement nearest to a place, or the grass where there is none. yaw: looking away from the road.
 static vec3 pavement(vec3 p, float *yaw = nullptr) {
@@ -1439,7 +1500,7 @@ struct CarSigns {
     stripe[1] = gTown.ink("highway_stripe2", 0xd8a51c);
   }
   inline static vec4 plate[PLATES], cabDoor, cabRoof[2], cabMedal, cabAd[3], copDoor, copRear, copRoof, hwDoor, hwRear, hwRoof, lawSign[2], truck[4], truckRear, van[4], medic, learner, haul[2], busAd[4], busDest[3],
-      busNum, busName, busNo[4], busNoW[4], busRoute[3], busSide[3], tankName, tankMark, lavPlate, dials, radio, crack, shard, badge[8];
+      busNum, busName, busNo[4], busNoW[4], busRoute[3], busSide[3], tankName, tankMark, lavPlate, dials, radio, crack, shard, badge[13];
   static std::string serial(Rng &r, const char *f) {
     std::string s;
     for (; *f; f++) s += *f == 'A' ? (char)"ABCDEFGHJKLMNPRSTUVWXYZ"[r.i(23)] : *f == '0' ? (char)('0' + r.i(10)) : *f;
@@ -1821,9 +1882,9 @@ struct CarSigns {
       p.text("HOW'S MY DRIVING?", F_COND, 36, 150, 74, 0x18181a, 290);
       p.text("555-0100  UNIT 27", F_HELV, 24, 150, 32, 0x18181a, 290);
     });
-    static const char *bn[] = {"REGAL", "Senator", "pico 1.6", "VESPER", "BANDIT", "TAMARACK", "Regent", "WORKHORSE"};
-    static const char *bf[] = {F_COPPER, F_BRUSH, F_HELV, F_FUTURA, F_IMPACT, F_FUTURA, F_BRUSH, F_IMPACT};
-    for (int i = 0; i < 8; i++) badge[i] = A.add(190, 40, [&](Paint &p) { p.text(bn[i], bf[i], i == 1 || i == 6 ? 40 : 30, 95, 20, 0xdfe3e6, 182); });
+    static const char *bn[] = {"REGAL", "Senator", "pico 1.6", "VESPER", "BANDIT", "TAMARACK", "Regent", "WORKHORSE", "TRILLIUM", "BUSHLINE", "HALDEN", "finch", "HOMESTEAD"};
+    static const char *bf[] = {F_COPPER, F_BRUSH, F_HELV, F_FUTURA, F_IMPACT, F_FUTURA, F_BRUSH, F_IMPACT, F_HELV, F_HELV, F_HELV, F_HELV, F_HELV};
+    for (int i = 0; i < 13; i++) badge[i] = A.add(190, 40, [&](Paint &p) { p.text(bn[i], bf[i], i == 1 || i == 6 ? 40 : 30, 95, 20, 0xdfe3e6, 182); });
   }
 };
 // ---- printing for the police: the helicopter, the armoured trucks, the barriers ----

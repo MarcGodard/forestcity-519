@@ -38,7 +38,7 @@ struct Pads {
         with({{PB_A, K_OLLIE}, {PB_LB, K_MANUAL}, {PB_Y, K_ENTER}}, false, true),
         {{PB_Y, K_REPLAY}, {PB_X, K_CLIP}, {PB_A, K_OLLIE}, {PB_B, K_PAUSE}, {PB_MENU, K_PAUSE}, {PB_DOWN, K_MUSIC}, {VIEW | PB_A, K_HELP}},
         {{PB_A, K_OK}, {PB_B, K_PAUSE}, {PB_MENU, K_PAUSE}, {PB_VIEW, K_PAUSE}, {PB_UP, K_UP}, {PB_DOWN, K_DOWN}, {PB_LEFT, K_LEFT}, {PB_RIGHT, K_RIGHT}, {PB_LB, K_LEFT}, {PB_RB, K_RIGHT}},
-        {{PB_A, K_OK}, {PB_B, K_METHOD}, {PB_MENU, K_METHOD}, {PB_VIEW, K_METHOD}, {PB_X, K_HORN}, {PB_Y, K_RESET}, {PB_RT, K_ACT}, {PB_LT, K_Q}, {PB_UP, K_UP}, {PB_DOWN, K_DOWN}, {PB_LEFT, K_LEFT}, {PB_RIGHT, K_RIGHT}},
+        {{PB_A, K_OK}, {PB_B, K_METHOD}, {PB_MENU, K_METHOD}, {PB_VIEW, K_METHOD}, {PB_X, K_HORN}, {PB_Y, K_RESET}, {PB_LB, K_T}, {PB_RT, K_ACT}, {PB_LT, K_Q}, {PB_UP, K_UP}, {PB_DOWN, K_DOWN}, {PB_LEFT, K_LEFT}, {PB_RIGHT, K_RIGHT}},
         {{PB_A, K_ACT}, {PB_B, K_ENTER}, {PB_X, K_T}, {PB_Y, K_Q}, {PB_UP, K_UP}, {PB_DOWN, K_DOWN}, {PB_LEFT, K_LEFT}, {PB_RIGHT, K_RIGHT}, {PB_MENU, K_PAUSE}, {VIEW | PB_A, K_HELP}}};
     return S[ctx];
   }
