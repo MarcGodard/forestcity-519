@@ -79,7 +79,7 @@ struct Friends {
     return c;
   }
   void sort() {
-    std::stable_sort(card.begin(), card.end(), [](const Card &a, const Card &b) { return a.on > b.on; });
+    std::stable_sort(card.begin(), card.end(), [](const Card &a, const Card &b) { return std::make_pair(a.fresh > 0, a.on) > std::make_pair(b.fresh > 0, b.on); });
   }
   bool hear(const Js &m) {  // true: nothing for anybody else
     const std::string &t = m["t"].s;
