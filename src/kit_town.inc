@@ -278,12 +278,21 @@
     if (fine) {
       townKerbs(t);
     }
-    for (vec4 e : t.edge[2]) {
+    std::vector<uint8_t> ditch(t.edge[2].size());  // a pipe under the road for a ditch: no walls. Two blocks a metre long at the edge of the asphalt only wreck cars
+    for (size_t i = 0, k; i < ditch.size(); i = k) {
+      const auto rim = [&](float x, float z) { return std::min({x - t.x0, t.x0 + Town::T - x, z - t.z0, t.z0 + Town::T - z}) < .3f; };  // goes on in the next tile
+      const auto &E = t.edge[2];
+      float run = len(vec2{E[i].z - E[i].x, E[i].w - E[i].y});
+      for (k = i + 1; k < E.size() && E[k].x == E[k - 1].z && E[k].y == E[k - 1].w; k++) run += len(vec2{E[k].z - E[k].x, E[k].w - E[k].y});
+      if (run < 3 && !rim(E[i].x, E[i].y) && !rim(E[k - 1].z, E[k - 1].w)) std::fill(ditch.begin() + i, ditch.begin() + k, 1);
+    }
+    for (size_t at_ = 0; at_ < ditch.size(); at_++) {
+      const vec4 e = t.edge[2][at_];
       m.st = S(0xa09c92, M_STONE, .85f, 0, .5f);
       wall(e, -1.1f, CURB, 0);
       const vec2 a{e.x, e.y}, b{e.z, e.w};
       const float L = len(b - a);
-      if (L < .5f || Waters::onDam((a + b) * .5f)) continue;
+      if (ditch[at_] || L < .5f || Waters::onDam((a + b) * .5f)) continue;
       if (L < 3 && std::min({a.x - gTown.x0, gTown.x1 - a.x, a.y - gTown.z0, gTown.z1 - a.y}) < 60) continue;  // a ditch under the last stretch of a road: two blocks at the kerb look like the end of a bridge
       const vec3 c{(a.x + b.x) * .5f, .55f + CURB, (a.y + b.y) * .5f};  // parapet
       const float yaw = atan2f(b.y - a.y, b.x - a.x);

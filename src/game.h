@@ -65,6 +65,7 @@ static void showToys() {
     float x, z;
   } at[] = {{"FANSHAWE DAM", 5455, -6450}, {"WATER JETS", -622, 240}, {"MARKET RINK", -123.5f, 145}, {"SIFTON BOG BOARDWALK", -6058, 1155}, {"ENGINE 86", 2338, -903}};
   for (auto &q : at) put(gTown.up({q.x, 1, q.z}), 0xe8b0ff, BI_SIGHT, q.name, 1);
+  if (gTown.oval.on) put(gTown.up({-13744, 1, 5768}), 0xe8b0ff, BI_SIGHT, "DELAWARE SPEEDWAY", 1);  // its gate
   for (auto &o : Kit::odds())
     if (o.name) put(gTown.up({o.x, 1, o.z}), 0xe8b0ff, BI_SIGHT, Net::keep(Front::upper(o.name)), 1);
 }
