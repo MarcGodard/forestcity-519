@@ -1010,6 +1010,7 @@ struct RoadMap {
       for (int a : std::vector<int>(node[nd].in)) {
         struct C {
           int b, turn;
+          float ang = 0;
         };
         std::vector<C> c, back_;  // back_: ways that only lead back, for where there is no other
         vec3 da;
@@ -1036,7 +1037,7 @@ struct RoadMap {
           }
           if (fabsf(ang) > 2.8f) t = 2;
           if (nd == join && ((t != 0 && t != 1) || road[lane[a].road].hw + road[lane[b].road].hw < BR_HW)) continue;
-          c.push_back({b, t});
+          c.push_back({b, t, ang});
           turnsLeft |= t == -1, turnsRight |= t == 1;
         }
         if (c.empty()) c = back_, turnsLeft = !c.empty();
@@ -1088,7 +1089,8 @@ struct RoadMap {
                 if (over[lane[a].road * 2 + side]) ok = lb.idx == std::min(i + 1, m - 1);
                 if (const int k = past[lane[a].road * 2 + side]) straight = std::min(i, m - 1), ok = lb.idx == straight || (i == k - 1 && lb.idx > i);
                 if (i >= n - rt && turnsRight && n > 1) ok = false;
-              }
+              } else if (on >= 0 && q.turn == 0 && !node[nd].signal)  // a ramp or a lane round the corner leaves there: from the lanes on its side, not across the others
+                ok = q.ang > 0 ? n - 1 - i == laneOf(q.b) - 1 - lb.idx : i == lb.idx;
             }
             ok &= dot(lb.p[0] - pa, da) > (on >= 0 && lb.road == on >> 1 ? .4f : 1.5f);  // from Broadway to the avenue beside it, or back, by the lanes next to each other, so that nobody cuts across
             if (pass == 1) ok = q.turn != 2 && (q.turn == 1 ? lb.right < 0 : q.turn == -1 ? lb.idx == (tr && i < tr->left[side] ? std::min(i + entry(lb), laneOf(q.b) - 1) : entry(lb)) : straight >= 0 ? lb.idx == straight : lb.right < 0);
