@@ -7,9 +7,10 @@
   photographs show the painted bars close to the game's own lines. One sign for each
   end of a road, in doubt the side street stops. Goes in with the next bake.
 - Streets the map has as closed for works are open: `opened` in
-  `tools/cities/london-on.json` (Dundas Street west of Highbury Avenue, Highbury
-  Avenue North with both halves, Kilally Road, Sandford Street until 2027). New
-  subdivisions stay out until they are in the map as streets.
+  `tools/cities/london-on.json` (Dundas Street west of Highbury Avenue, Kilally
+  Road and Sandford Street until 2027). New subdivisions stay out until they are in the
+  map as streets. Highbury Avenue North keeps one half with both directions, as mapped
+  now: with both halves open they meet in one point at Dundas Street and traffic jams.
 - Crash reports (`src/report.h`, `scripts/README.md`), and symbols of each release kept
   as artifacts of its run.
 - A setup for Windows and a disk image for the Mac (`scripts/README.md`), unsigned; the

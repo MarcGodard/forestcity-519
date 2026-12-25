@@ -1162,7 +1162,7 @@ def fixtures(c, name, roads, nodes, B):
                 main = roads[i]["rank"] < lesser[ns[m]]
                 if main and side > roads[i]["hw"] + 9: continue
                 over = max((roads[k]["hw"] for k, _ in ends[ns[m]] if k != i), default=4)
-                v = abs(s - over - 3) * .5 + abs(side - roads[i]["hw"] - 2) + 5 * (k == STOP and main)  # in doubt the side street stops
+                v = deg[ns[m]] == 2, abs(s - over - 3) * .5 + abs(side - roads[i]["hw"] - 2) + 5 * (k == STOP and main)  # a joint only without a junction near, and in doubt the side street stops
                 if best is None or v < best[0]: best = (v, i, e, math.atan2(-uz, -ux), ns[m])
         if best is None: lone += 1; continue  # that of a parking lot, most likely
         found.append((k, *best, x, z))
