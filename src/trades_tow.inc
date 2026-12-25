@@ -229,7 +229,7 @@
   vec3 drop_;
   struct Shop {
     std::string name;
-    vec2 p;  // where a car is let down: open asphalt before it, else the kerb
+    vec2 p;  // where a car is let down: the kerb before it, which every truck can reach
   };
   static const std::vector<Shop> &shops() {
     static const std::vector<Shop> all = [] {
@@ -237,29 +237,18 @@
       const auto add = [&](const std::string &name, vec2 g) {
         float best = 1e9f;
         vec2 to = g;
-        for (float x = -48; x <= 48; x += 4)
-          for (float z = -48; z <= 48; z += 4) {
-            const vec2 p = g + vec2{x, z};
-            const float d = len(p - g);
-            if (d < 9 || d > 48 || d >= best) continue;
-            bool ok = true;
-            for (int k = 0; ok && k < 9; k++) {
-              const vec2 e = p + (k ? vec2{cosf(k * PI / 4), sinf(k * PI / 4)} * 7.f : vec2{0, 0});
-              const TownClass c = gTown.at(e.x, e.y);
-              ok = c == TC_PAVED || c == TC_APRON || (k && c == TC_ROAD);
-            }
-            if (!ok) continue;
-            Kit::housesNear(p, 30, [&](const TownHouse &h) { ok &= Kit::houseOff(h, p) > 7; });
-            if (ok) best = d, to = p;
+        for (auto &l : gMap.lane) {
+          if (l.link || l.right >= 0 || l.len < 30 || l.road < 0 || l.road >= (int)gTown.road.size() || gTown.road[l.road].rank < 2 || gTown.road[l.road].tunnel() || gTown.road[l.road].bridge()) continue;
+          const TownRoad &w = gTown.road[l.road];
+          for (float s = 14; s < l.len - 14; s += 6) {
+            vec3 d;
+            const vec3 p = gMap.at(int(&l - gMap.lane.data()), s, &d);
+            const float off = len(vec2{p.x, p.z} - g);
+            if (off >= best) continue;
+            const float aside = std::max(0.f, w.hw - Kit::offRoad(w, {p.x, p.z}) - VEH[VK_WORK].half.z - .3f);
+            best = off, to = {p.x - d.z * aside, p.z + d.x * aside};
           }
-        if (best > 1e8f)
-          for (auto &l : gMap.lane) {
-            if (l.link || l.right >= 0 || l.len < 30 || l.road < 0 || l.road >= (int)gTown.road.size() || gTown.road[l.road].tunnel() || gTown.road[l.road].bridge()) continue;
-            for (float s = 12; s < l.len - 12; s += 6) {
-              const vec3 p = gMap.at(int(&l - gMap.lane.data()), s);
-              if (const float d = len(vec2{p.x, p.z} - g); d < best) best = d, to = {p.x, p.z};
-            }
-          }
+        }
         if (best < 150) o.push_back({name, to});
       };
       for (auto &g : Kit::garages()) add(nice(g.k->get("map")), {g.p.x, g.p.z});

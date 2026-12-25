@@ -67,6 +67,7 @@ struct Pilot {
     p.x += cosf(p.a + da * .5f) * ds, p.z += sinf(p.a + da * .5f) * ds;
     p.a = wrapPi(p.a + da);
     if (rig) p.b = wrapPi(p.b + ds * (sinf(be) + h * k * cosf(be)) / TOW);
+    else p.b = p.a;
     p.k = k, p.dir = ds < 0 ? -1 : 1;
     return p;
   }
@@ -333,6 +334,18 @@ void yards(bool all) {  // all: every trailer the town has at a wall, not only t
     const bool ok = pilot.toRoad(p, 1.4f);
     fprintf(stderr, "stand %s %.0f %.0f: fits %d, out %s (%d, %zu looked at), %.0f m, room %.1f\n", q.map, q.at.x, q.at.y, pilot.fits(p, 1.05f), ok ? "yes" : "NO", pilot.why, pilot.looked, pilot.way.size() * 1.6f, pilot.space(p.x, p.z));
   }
+  for (auto &d : Trades::docks())  // where else a truck could wait: beside a dock
+    for (float o : {-11.7f, -7.8f, 7.8f, 11.7f}) {
+      if (all || strstr(d.name, "Adelaide") == nullptr) break;
+      const vec2 v = Trades::outOf(d), c = d.p + vec2{-v.y, v.x} * o - v * 3.f;
+      const float a = d.yaw * PI / 180, r = VEH[VK_WORK].axR;
+      pilot.kind = VK_WORK, pilot.rig = false;
+      std::vector<const Vehicle *> none;
+      pilot.look(c, none);
+      const Pilot::P p{c.x + v.x * r, c.y + v.y * r, a, a, 1, 0};
+      const bool ok = pilot.toRoad(p, 1.4f);
+      fprintf(stderr, "beside %s %+.1f: %.1f %.1f, fits %d, out %s, %.0f m\n", d.name, o, c.x, c.y, pilot.fits(p, 1.05f), ok ? "yes" : "NO", pilot.way.size() * 1.6f);
+    }
   fprintf(stderr, "yards: %zu, %d of them a trap\n", D.size(), bad);
   pilot = Pilot();
 }
@@ -418,6 +431,7 @@ void driveJob(float top, bool alone, bool *want, int i, float t) {
   const bool still_ = fabsf(c->speed()) < .2f;
   std::vector<const Vehicle *> mine{c};
   if (b) mine.push_back(b);
+  if (const Vehicle *q = Trades::of(trades.cargo); q && trades.stage >= Trades::BED_WINCH) mine.push_back(q);
   const auto plan = [&](int what, vec2 mid, const char *name, auto &&go) {  // stop, look round, drive it
     if (!still_) return stand(), want[K_DOWN] = c->speed() > .5f, true;
     if (t < drv.next) return stand(), true;
@@ -521,6 +535,8 @@ void driveJob(float top, bool alone, bool *want, int i, float t) {
         const float y = atan2f(g.z, g.x);
         pilot.way.push_back({P_[k].x, P_[k].z, y, y, 1, 0});
       }
+      for (size_t k = 0; k < pilot.way.size(); k++)
+        if (len(vec2{pilot.way[k].x - me.x, pilot.way[k].z - me.z}) < len(vec2{pilot.way[pilot.at].x - me.x, pilot.way[pilot.at].z - me.z})) pilot.at = k;
       drv.what = 4, drv.line = top;
       return tell(t, fmt("strip %zu, %.0f m, share %.2f", drv.leg, P_.size() * 1.6f, trades.share));
     }
