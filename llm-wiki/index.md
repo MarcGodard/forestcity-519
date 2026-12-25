@@ -26,6 +26,8 @@ bundle supplies continuity, provenance, and progressive discovery.
   with cause in the code, remedy and cost.
 - [Remembered places](remembered-places.md): what stands for places Londoners
   remember, its sources, and what is a guess.
+- [Delaware Speedway](speedway.md): what is measured and what is guessed, what the
+  wider map changes, a design for races among friends.
 - [Maintenance log](log.md) — newest-first material bundle changes.
 
 Primary human and agent entry points are the
