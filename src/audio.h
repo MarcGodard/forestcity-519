@@ -4431,7 +4431,7 @@ struct Radio {
       on += (1 - on) * .002f;
       l[i] = (p[0] + (c[0] - p[0]) * fr) * on;
       r[i] = (p[1] + (c[1] - p[1]) * fr) * on;
-      if (hiss += ((dry && (want.load(std::memory_order_relaxed) & 255) >= ST_LIVE ? .05f : 0) - hiss) * .0008f; hiss > 1e-4f) {  // between stations
+      if (hiss += ((dry && !guest && (want.load(std::memory_order_relaxed) & 255) >= ST_LIVE ? .05f : 0) - hiss) * .0008f; hiss > 1e-4f) {  // between stations
         rnd = rnd * 1664525u + 1013904223u;
         const float w = hiss * ((int)(rnd >> 8 & 0xffff) / 32768.f - 1);
         l[i] += w;
@@ -5432,6 +5432,7 @@ struct Mixer {
     float l[CH], r[CH], x[CH];
     Radio &z = radio.theirs();
     if (mineOn && q.st == station.load(std::memory_order_relaxed)) memcpy(l, mineL, sizeof(float) * n), memcpy(r, mineR, sizeof(float) * n);
+    else if (q.st > 0 && q.st == station.load(std::memory_order_relaxed)) radio->read(l, r, n, same ? lc.dop : 1);  // his set is on that station, but he is not near it
     else if (q.st > 0 && (z.want.load(std::memory_order_relaxed) & 255) == q.st) z.read(l, r, n, same ? lc.dop : 1);
     else return;
     if (std::max(g0, lc.gain) < 1e-5f) return;
@@ -6814,7 +6815,7 @@ struct Ears {
   static inline float loudShare = -1;  // tests set it
   static int taste(uint32_t h, int kind) {
     const auto &all = liveStations();
-    if (all.empty() || !snd.radio->air.reach) return ST_CRATE + (int)(h % 4);
+    if (all.empty() || !snd.radio->air.reach || !snd.radio.theirs().air.reach) return ST_CRATE + (int)(h % 4);
     float sum = 0, w[60];
     for (size_t i = 0; i < all.size(); i++) {
       const auto has = [&](const char *q) { return all[i].style.find(q) != std::string::npos; };
@@ -6829,7 +6830,7 @@ struct Ears {
   uint32_t loudGen = 0;
   float loudT = 0;
   void louds(Scene &o, const Snap &s, bool own, bool rp, float slow, float cold) {
-    const bool off = rp || cold <= 0 || away || title || mute;  // he wants no radio, or it would be a real broadcast in a recording
+    const bool off = rp || cold <= 0 || away || title || mute || !snd.music;  // he wants no radio, or it would be a real broadcast in a recording
     const float warm = smooth(12, 25, gEnv.temp) * (1 - gEnv.rain), share = loudShare >= 0 ? loudShare : .003f + .017f * warm;
     int best = -1;
     float bd = 210;
@@ -6854,8 +6855,10 @@ struct Ears {
     const Track &t = tr[best];
     const VehS &c = s.veh_[best];
     const uint32_t h = t.gen * 2654435761u;
-    if (t.gen != loudGen) loudGen = t.gen, loudSt = taste(h >> 5, c.kind), loudTurn = gTime + 25 + h % 50;
-    if ((h >> 3) % 5 == 0 && gTime > loudTurn) loudTurn = gTime + 45, loudSt = taste((h >> 5) + (uint32_t)gTime * 77, c.kind);  // he does not like the song
+    if (t.gen != loudGen) loudGen = t.gen, loudSt = taste(h >> 5, c.kind), loudTurn = gTime + 25 + h % 50, loudSince = gTime;
+    // his station does not answer: he, and only he, has one of the game's own on. Not at once: what the set says is still about the one before.
+    if (loudSt >= ST_LIVE && gTime - loudSince > 1.5f && snd.radio.theirs().air.lost && (snd.radio.theirs().want & 255) == loudSt) loudSt = ST_CRATE + (int)((h >> 5) % 4), loudTurn = 1e9f;
+    if ((h >> 3) % 5 == 0 && gTime > loudTurn) loudSince = gTime, loudTurn = gTime + 45, loudSt = taste((h >> 5) + (uint32_t)gTime * 77, c.kind);  // he does not like the song
     loudT = 6;
     snd.theirsTo(loudSt);
     const float d = std::max(1.5f, t.d - VEH[c.kind].half.x * .6f), open = sat(.15f + fabsf(c.door) + ((h >> 9) % 100 < 25 + 75 * warm ? .85f : 0));
@@ -6869,7 +6872,7 @@ struct Ears {
     }
   }
   int loudSt = 0;
-  float loudTurn = 0;
+  float loudTurn = 0, loudSince = 0;
 
   // The helicopter of the police, a car on fire, and the voices in a patrol car's radio.
   void overhead(Scene &o, const Snap &s, float dt, float slow, bool own, float cold) {
@@ -6986,7 +6989,7 @@ struct Ears {
       for (int e = 0; e < 2; e++)
         for (int k = 0; k < 8; k++) o.bed[e][k] += wet.v[k] * .5f * msq * cold, o.gusts[e][k] += (air.v[k] + wet.v[k] * .4f) * msq * cold;
     }
-    o.rain = gEnv.rain * (1 - gEnv.white) * (roofed(eye) ? .35f : 1.f);  // snow falls without a sound
+    o.rain = cold <= 0 ? 0 : gEnv.rain * (1 - gEnv.white) * (roofed(eye) ? .35f : 1.f);  // snow falls without a sound
     o.wet = gEnv.wet;
     int pg = 0;
     for (int i = 0; i < PIGEONS; i++) pg += dot(s.bird[i].p - p, s.bird[i].p - p) < 30 * 30 && s.bird[i].p.y > -50 && len(s.bird[i].p) > .1f;

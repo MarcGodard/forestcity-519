@@ -47,6 +47,8 @@ struct Listen {
   }
   static void voice(int k, float x) {
     if (k == 7) lines(ST_LIVE + (int)x);
+    if (k == 8) snd.radio.r[0].start(0), snd.radio.r[1].start(0);
+    if (k == 9) snd.music = x > 0;
     if (k == 0) ears.mowG = x, ears.mowT = 1e3f, ears.mowS = .3f;
     if (k == 1) ears.ring((int)x);
     if (k == 2) gCurrent = x;
@@ -110,7 +112,17 @@ struct Listen {
     for (int k = 0; k < VK_N; k++) fprintf(stderr, " %d %.3f %.3f %.3f", k, snd.motorLoud[k][0][0], snd.motorLoud[k][1][1], snd.motorLoud[k][3][2]);
     fprintf(stderr, "\n");
   }
+  double tell_ = 0;
   void hear(float dt) {
+    if (snd.radio.r[1].live) {  // real lines, with the word real: somebody has to listen, or they are closed
+      float l[2048], r[2048];
+      snd.radio.theirs().read(l, r, std::min(2048, (int)(Audio::SR * dt + .5f)), 1);
+      if (now() - tell_ > 5) {
+        tell_ = now();
+        const Radio &q = snd.radio.theirs();
+        fprintf(stderr, "listen: %.0f s, that car has station %d, %s, ffmpeg %d, started %d times, lost %d, reach %d\n", gTime, q.want & 255, q.dry ? "silent" : "plays", q.air.pid, (int)Receiver::opened, (int)q.air.lost, (int)q.air.reach);
+      }
+    }
     const double a = now();
     game.mix();
     told += now() - a;
@@ -157,6 +169,8 @@ struct Listen {
   }
   void done() {
     if (tape.empty()) return;
+    for (Radio &q : snd.radio.r)
+      if (q.live) q.stop(), q.quit = false, q.live = false;
     play(~0, saves.dir + "/" + name + ".wav", true);
     for (int k = 0; k < parts; k++) play(1 << k, saves.dir + "/" + name + fmt(".%d.wav", k + 1), false);
     float cars = 0, folk = 0, hum = 0, seen = 0, room = 0, shut = 0, snow = 0, loud = 0, top = 0, near_ = 0, open = 0;
