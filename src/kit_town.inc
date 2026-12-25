@@ -251,6 +251,27 @@
           if (q.wood && inSoft(q, v)) return q.f;
         return townGround(TC_WOOD);
       };
+      if (l.k == TC_WALK || l.k == TC_APRON) {  // each triangle for itself: it knows which way its street runs, for the joints between the flags
+        for (size_t i = 0; i + 2 < l.i.size(); i += 3) {
+          const vec2 c = (l.v[l.i[i]] + l.v[l.i[i + 1]] + l.v[l.i[i + 2]]) * (1 / 3.f);
+          float best = 20, turn = 0;
+          for (int id : ids) {
+            const TownRoad &r = gTown.road[id];
+            if (r.tunnel()) continue;
+            for (size_t k = 0; k + 1 < r.p.size(); k++) {
+              const vec2 a{r.p[k].x, r.p[k].z}, e = vec2{r.p[k + 1].x, r.p[k + 1].z} - a, w = c - a;
+              if (const float d = len(w - e * clampf(dot(w, e) / std::max(.01f, dot(e, e)), 0, 1)) - r.hw; d < best) best = d, turn = atan2f(e.y, e.x);
+            }
+          }
+          turn = fmodf(turn + TAU, PI / 2) / (PI / 2);
+          m.st.emis = clampf(turn, 1 / 255.f, 1);
+          for (int k = 0; k < 3; k++) {
+            const uint32_t q = l.i[i + k];
+            mesh.i.push_back(m.vert({l.v[q].x, l.up.empty() ? y : l.up[q] * CURB / 255, l.v[q].y}, {0, 1, 0}, l.v[q]));
+          }
+        }
+        return;
+      }
       for (size_t i = 0; i < l.v.size(); i++) m.st = l.k == TC_ROAD ? townAsphalt(townWorn(ids, l.v[i])) : l.k == TC_SAND ? soft(l.v[i]) : l.k == TC_WOOD && !pits.empty() ? floor(l.v[i]) : peat ? townGround(Waters::offWalk(l.v[i]) < 4 ? TC_WOOD : l.k) : m.st, m.vert({l.v[i].x, l.up.empty() ? y : l.up[i] * CURB / 255, l.v[i].y}, {0, l.k == TC_SOFFIT ? -1.f : 1.f, 0}, l.v[i] * (l.k == TC_SETT ? 2.6f : 1.f));
       for (uint32_t i : l.i) mesh.i.push_back(i0 + i);
     };
@@ -372,7 +393,7 @@
           k.push_back({a, b, n, {CURB, CURB}, stone ? out : TC_BANK});
         }
     }
-    const Finish face = S(0x99958b, M_STONE, .85f, 0, 1);
+    const Finish face = S(0x99958b, M_STONE, .85f, 0, .9f);
     for (size_t i = 0; i < k.size(); i++) {
       const Kerb &q = k[i];
       m.st = face;
@@ -409,7 +430,7 @@
       m.quad(a0 + lo, b0 + lo, b0 + hi, a0 + hi), m.quad(b0 + lo, a0 + lo, a0 + hi, b0 + hi);
       strip(.04f, CURB - .035f, 0, CURB + .006f, 0, .05f);  // the round of it, four centimetres into the street: the grass lies as high as the kerb and would show through
       strip(0, CURB + .006f, -.15f, CURB + .006f, .05f, .20f);
-      m.st = S(0x8f8b80, M_STONE, .85f, 0, 1);
+      m.st = S(0x8f8b80, M_STONE, .85f, 0, .95f);
       strip(.30f, .006f, 0, .006f, 0, .30f);
       if (q.land == TC_GRASS || q.land == TC_YARD) {
         m.st = townGround(q.land), m.st.param = .3f;
