@@ -4,6 +4,7 @@
 
 - [Realism list](realism-list.md): thirty differences between game and photographs or
   published figures, ranked. No game code changed.
+- Old trees: kinds of 17 and 21 m, by the trunks in the City's list, for the next full bake.
 - A second round against the photographs: colour of sky, river, asphalt, snow, lines and
   night; the city beyond 1.5 km is one picture made of the overview, with its lamps at night.
 - Thirteen of them done, all light and ground: sunrise and sunset agree within some two
