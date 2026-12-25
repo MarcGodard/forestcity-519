@@ -1180,13 +1180,18 @@ struct World {
   }
   // The rink melts in spring: its solids sink a kilometre, and come back with the winter.
   void ice(vec3 p) {
-    if (fabsf(p.x + 112) > 300 || fabsf(p.z - 148) > 300 || !Waters::here()) return;
+    if (!Waters::here()) return;
     const float to = gEnv.season == Env::WINTER ? 1024.f : -1024.f;
-    near(-112, 148, 20, [&](int i, const Solid &) {
-      Solid &s = sol[i];
-      if (s.house == Waters::ICE && (s.yb > -500) != (to > 0)) s.y0 += to, s.ya += to, s.yb += to;
-      return false;
-    });
+    const auto at = [&](float x, float z, float r) {
+      if (fabsf(p.x - x) > 300 || fabsf(p.z - z) > 300) return;
+      near(x, z, r, [&](int i, const Solid &) {
+        Solid &s = sol[i];
+        if (s.house == Waters::ICE && (s.yb > -500) != (to > 0)) s.y0 += to, s.ya += to, s.yb += to;
+        return false;
+      });
+    };
+    at(-112, 148, 20);
+    for (auto &r : Grounds::rinks()) at(r.x, r.z, r.hl + 3);
   }
   // Keeps the right tiles loaded around p; v lets it look ahead. Call once per frame. With block set it finishes everything in range before returning.
   void stream(vec3 p, vec3 v, bool block = false) {
@@ -1358,6 +1363,23 @@ struct World {
           if (!t->rink.vb) {
             Kit k;
             k.rinkMesh();
+            t->rink.commit(cook(k.mesh, 32));
+          }
+          if (t->rink.n && gTime - t->swap > SWAP) R.statics.push_back(&t->rink);
+        }
+        if (Grounds::ice() && gEnv.snow > .4f && t->kind == TK_TOWN && t->dist({Grounds::hill().x, 0, Grounds::hill().z}) <= 0) {
+          if (!t->rink.vb) {
+            Kit k;
+            k.hillMesh();
+            t->rink.commit(cook(k.mesh, 32));
+          }
+          if (t->rink.n && gTime - t->swap > SWAP) R.statics.push_back(&t->rink);
+        }
+        for (auto &r : Grounds::rinks()) {
+          if (!Grounds::ice() || t->kind != TK_TOWN || t->dist({r.x, 0, r.z}) > 0) continue;
+          if (!t->rink.vb) {
+            Kit k;
+            k.rinkMesh(r);
             t->rink.commit(cook(k.mesh, 32));
           }
           if (t->rink.n && gTime - t->swap > SWAP) R.statics.push_back(&t->rink);

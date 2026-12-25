@@ -17,6 +17,7 @@ struct SaveData {
   long veil[2] = {};  // see Homes::ring()
   float gigStars = Gigs::FIRST;  // the phone's work, see gigs.h
   int busCoin = 0;          // fifty cents he has over from his last fare, see riding.h
+  int sport[Sports::KEEP] = {};  // see sports.h
   int gigRides = 0, gigDrops = 0;
   long gigPaid = 0;
   long bank[2] = {}, bankNew[2] = {}, bankEver = 0;  // see bank.h
@@ -75,6 +76,7 @@ struct SaveData {
     v.set("gear_worn", worn, Gear::MOST);
     v.num("gig_rating", gigStars, 1, 5);
     v.num("bus_coin", busCoin, 0, 1);
+    v.row("sport", sport, Sports::KEEP, 0, 99999);
     v.num("gig_rides", gigRides, 0, 9999999);
     v.num("gig_deliveries", gigDrops, 0, 9999999);
     v.num("gig_earned", gigPaid, 0, 999999999);
@@ -291,7 +293,7 @@ struct Saves {
   std::string dir, last, lastIdle, lastOpt;
   SaveData held;
   float hour = -1, t = 0, due = -1, markT = 9;
-  std::array<long, 14> seen{};  // off: nothing is read or written, as in every test that does not ask for it. on: a game is running. held: that one as it was last written.
+  std::array<long, 15> seen{};  // off: nothing is read or written, as in every test that does not ask for it. on: a game is running. held: that one as it was last written.
                                 // ours: its place holds nothing else. lost: the last try to write has failed
   std::thread pen;
   std::atomic<bool> busy{false};
@@ -518,7 +520,7 @@ struct Saves {
   static Options wishes();
   static void options(const Options &o);
   void apply(const SaveData &d);
-  std::array<long, 14> marks() const;  // front.h, once the menus are known
+  std::array<long, 15> marks() const;  // front.h, once the menus are known
   // d is loaded: from here on it is what is written. ours_: false for a new game in a place where another one lies until this one is worth it.
   void begin(const SaveData &d, int slot_, bool ours_) {
     held = d;

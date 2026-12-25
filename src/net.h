@@ -612,7 +612,7 @@ struct Net {
     placed = true, hid = false;
     Packer o;
     const vec3 p = s.pos;
-    o.u8(1), o.f32(p.x), o.f32(p.y), o.f32(p.z), o.u8(s.mode == PM_RIDE ? PM_FOOT : s.mode);
+    o.u8(1), o.f32(p.x), o.f32(p.y), o.f32(p.z), o.u8(s.mode == PM_RIDE || s.mode == PM_SPORT ? PM_FOOT : s.mode);
     o.u32((uint32_t)(uint64_t)(clock * 1000));
     o.i16(wrapPi(s.heading) * 10000);
     o.u16((unsigned)s.flags & 0xffff);

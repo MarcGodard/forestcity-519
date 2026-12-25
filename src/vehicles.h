@@ -5313,7 +5313,8 @@ enum PMode {
   PM_RAGDOLL,
   PM_SWIM,
   PM_ENTER,
-  PM_RIDE
+  PM_RIDE,
+  PM_SPORT  // sports.h
 };  // PM_BIKE: motorcycles and bicycles. PM_ENTER: climbing in or out, nobody steers. PM_RIDE: a passenger on a bus, see riding.h. Among others it goes over the line as PM_FOOT
 struct NpcS {
   vec3 p;
