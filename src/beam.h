@@ -11,6 +11,7 @@ struct Beam {
   vec3 to;          // y: the ground there
   int camWas = 0;
   long pics = 0;
+  bool parked = false;  // on a slope too he stands until he drives off
   bool on() const { return ph != OFF; }
 
   // ---- when not: a line for the map, or null ----
@@ -18,8 +19,8 @@ struct Beam {
     if (gEnv.live || net.shared()) return "NOT AMONG OTHERS";
     if (hero.dead || hero.busted || hero.mode == PM_ENTER) return "NOT NOW";
     if (hero.heat > 0) return "NOT WITH THE POLICE AFTER YOU";
-    if (hero.mode == PM_RIDE) return "NOT ON A BUS";
-    if (hero.mode == PM_SPORT || sports.now || sports.pot || speedway.signedIn) return "NOT DURING A GAME";
+    if (hero.mode == PM_RIDE) return gRail.on == Fair::WHEEL ? "NOT ON THE WHEEL" : gRail.on ? "NOT ON A TRAIN" : "NOT ON A BUS";
+    if (hero.mode == PM_SPORT || sports.now || sports.pot || speedway.signedIn || fair.game >= 0) return "NOT DURING A GAME";
     if (missions.cur >= 0 || missions.talking()) return "NOT DURING A JOB";
     if (hero.mode == PM_SWIM) return "NOT IN THE WATER";
     if (hero.riding()) {
@@ -146,6 +147,9 @@ struct Beam {
       const float pen = (l.right >= 0 ? 3.f : 0) + (l.spd > 21 ? 250.f : 0);  // at the kerb, and not in the middle of a highway while another street is near
       for (float s : {at, at + 9, at - 9, at + 25, at - 25, at + 60, at - 60}) {
         if (s < a || s > b) continue;
+        vec3 e, g;
+        gMap.at(i, s - 4, &e), gMap.at(i, s + 4, &g);
+        if (dot(e, g) < .97f) continue;  // in a bend he would stand across it
         q.p = gMap.at(i, s, &q.d);
         q.far_ = len(flat(q.p - c)) + pen;
         o.push_back(q);
@@ -226,20 +230,23 @@ struct Beam {
     to = {w.x, gTown.lift(w.x, w.y), w.y};
     if (hero.mode == PM_BOARD) sk8.vel = {0, 0, 0}, player.leaveBoard();
     W.ahead = to;  // built while he glitters
-    ph = OUT, t = 0;
+    ph = OUT, t = 0, parked = false;
     gBeamThin = 0;
     camWas = mcam.mode, mcam.mode = 0;
     snd.play(SX_BEAM, .75f);
   }
   void quit() {
     if (!on()) return;
+    parked = ph == IN;
     ph = OFF, gBeamThin = 0;
     mcam.mode = camWas;
   }
   // Every tick, before anything moves: what he drives is held where it is.
-  void hold(float dt) const {
-    if (!on() || !hero.riding()) return;
+  void hold(float dt, const Input &in) {
+    if (!on() && !parked) return;
+    if (!hero.riding()) return void(parked = false);
     Vehicle &c = cars.v[hero.veh];
+    if (!on() && (fabsf(in.along()) > .03f || in.down[K_OLLIE] || in.down[K_KICK] || len(c.v) > .8f)) return void(parked = false);
     const float k = expf(-6 * dt);
     c.v = {c.v.x * k, c.v.y, c.v.z * k}, c.w = c.w * k;
     if (Bike &b = gBikes[c.id]; twoWheels(c) && b.gen == c.gen) b.s *= k, b.lastV = c.v;  // else it is taken for a blow

@@ -40,6 +40,8 @@
     const int cur = missions.cur;
     for (int m : {0, (int)Missions::GIG, (int)Missions::BUS}) missions.cur = m, say(m ? m == Missions::BUS ? "bus driver" : "phone job" : "story"), missions.cur = cur;
     for (auto [m, t] : {std::pair<PMode, const char *>{PM_RIDE, "passenger"}, {PM_SPORT, "sport"}, {PM_SWIM, "swimming"}, {PM_RAGDOLL, "thrown"}, {PM_ENTER, "getting in"}}) hero.mode = m, say(t), hero.mode = PM_FOOT;
+    for (auto [r, t] : {std::pair<int, const char *>{Rails::COACH, "coach"}, {Rails::ROOF, "freight roof"}, {Rails::LADDER, "freight ladder"}, {(int)Fair::WHEEL, "fair wheel"}}) hero.mode = PM_RIDE, gRail.on = r, say(t), gRail.on = 0, hero.mode = PM_FOOT;
+    fair.game = 0, say("stall at the fair"), fair.game = -1;
     speedway.signedIn = true, say("speedway"), speedway.signedIn = false;
     player.ground = false, say("falling"), player.ground = true;
     casino.at = 0, say("casino"), casino.at = -1;
@@ -71,7 +73,7 @@
     };
     std::map<int, int> on;
     for (int i = 0; i < n; i++) {
-      const vec2 w{r.r(gTown.x0, gTown.x1), r.r(gTown.z0, gTown.z1)};
+      const vec2 w = i & 1 ? vec2{r.r(gTown.x0, gTown.x1), r.r(gTown.z0, gTown.z1)} : vec2{r.r(-4500, 4500), r.r(-4500, 4500)};  // every second one in town
       if (hero.riding()) {
         const int was = hero.veh;
         if (Vehicle *t = cars.mate(cars.v[was])) cars.remove(t->id);
@@ -112,6 +114,7 @@
       if (W.ray(p + vec3{0, 1, 0}, {0, 1, 0}, 40, true) < 39.9f && !k) why += " roof";
       if (fabsf(p.y - gTown.lift(p.x, p.z)) > .8f) why += fmt(" height %.1f", p.y - gTown.lift(p.x, p.z));
       if (hero.cash != cash) why += " cash";
+      if (const long held = recd.count - recd.oldest(); held > 300) why += fmt(" the recording goes %ld ticks back, over the leap", held);
       if (gEnv.day != day || fabsf(gEnv.hour - hour) > .05f) why += fmt(" clock %.3f", gEnv.hour - hour);
       float best = 0;
       if (!k) {
@@ -137,7 +140,7 @@
         float s;
         vec3 dir;
         const int l = gMap.nearest(p, &s, c.fwd(), false, 4);
-        if (l >= 0) gMap.at(l, s, &dir), dot(dir, c.fwd()) < .94f && at == TC_ROAD ? void(why += " across the lane") : void();
+        if (l >= 0) gMap.at(l, s, &dir), dot(dir, c.fwd()) < .94f && at == TC_ROAD ? void(why += fmt(" %.0f degrees across the lane", acosf(dot(dir, c.fwd())) * 57.3f)) : void();
         else if (at != TC_LOT) why += " no lane";
         for (int way : {K_UP, K_DOWN}) {
           const vec3 q = hero.p;
