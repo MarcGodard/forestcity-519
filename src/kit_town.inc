@@ -298,6 +298,7 @@
     };
     if (fine) {
       townKerbs(t);
+      townPlates(t);
     }
     for (vec4 e : t.edge[2]) {
       m.st = S(0xa09c92, M_STONE, .85f, 0, .5f);
@@ -432,11 +433,58 @@
       strip(0, CURB + .006f, -.15f, CURB + .006f, .05f, .20f);
       m.st = S(0x8f8b80, M_STONE, .85f, 0, .95f);
       strip(.30f, .006f, 0, .006f, 0, .30f);
+      if (L > 1.2f && (((int)floorf(q.a.x * 3) * 31 + (int)floorf(q.a.y * 3) * 17) % 97 + 97) % 97 < std::min(60.f, L * 2.2f)) {  // where the rain runs off
+        const vec2 u = (q.b - q.a) * (1 / L), c = (q.a + q.b) * .5f;
+        const float yaw = atan2f(u.y, u.x);
+        MB g = mb();
+        g.X = mAt({c.x + q.n.x * .16f, .006f, c.y + q.n.y * .16f}, yaw);
+        g.st = S(0x17171a, M_PLAIN, .9f);
+        g.quad({-.31f, .003f, .145f}, {.31f, .003f, .145f}, {.31f, .003f, -.145f}, {-.31f, .003f, -.145f});
+        g.st = S(0x4e4a45, M_PLAIN, .6f);
+        for (int b = 0; b <= 7; b++) {
+          const float x = -.30f + b * .6f / 7;
+          g.quad({x - .017f, .006f, .15f}, {x + .017f, .006f, .15f}, {x + .017f, .006f, -.15f}, {x - .017f, .006f, -.15f});
+        }
+        for (float z : {-.14f, .14f}) g.quad({-.32f, .006f, z + .018f}, {.32f, .006f, z + .018f}, {.32f, .006f, z - .018f}, {-.32f, .006f, z - .018f});
+      }
       if (q.land == TC_GRASS || q.land == TC_YARD) {
         m.st = townGround(q.land), m.st.param = .3f;
         strip(-.15f, CURB + .003f, -.60f, CURB + .003f, 0, 1);
       }
     }
+  }
+  // Plates with studs where people step off the kerb, for those who cannot see it: red here
+  void townPlates(const TownTile &t) {
+    MB m = mb();
+    for (auto &g : crossings(t))
+      for (float s : {-1.f, 1.f}) {
+        const vec2 u = g.second, n = vec2{-u.y, u.x} * s;
+        const auto low = [&](vec2 p) {
+          const TownClass k = (TownClass)t.hit(p.x, p.y);
+          return k == TC_ROAD || k == TC_DECK || k == TC_SETT;
+        };
+        if (!low(g.first)) continue;
+        float o = 2;
+        while (o < 16 && low(g.first + n * o)) o += .05f;
+        if (o >= 16) continue;
+        for (float x : {-.64f, .64f}) {
+          const vec2 c = g.first + n * (o + .62f) + u * x;
+          bool ok = true;
+          for (float a : {-.6f, .6f})
+            for (float b : {-.3f, .3f}) ok &= t.hit(c.x + u.x * a + n.x * b, c.y + u.y * a + n.y * b) == TC_WALK;
+          if (!ok) continue;
+          m.X = mAt({c.x, CURB + .004f, c.y}, atan2f(u.y, u.x));
+          m.st = S(0x9c4a30, M_PLAIN, .85f);
+          m.quad({-.60f, 0, .30f}, {.60f, 0, .30f}, {.60f, 0, -.30f}, {-.60f, 0, -.30f});
+          m.st = S(0xa9553a, M_PLAIN, .7f);
+          for (int i = 0; i < 12; i++)
+            for (int j = 0; j < 6; j++) {
+              const float X = -.55f + i * .1f, Z = -.25f + j * .1f;
+              m.quad({X - .018f, .006f, Z + .018f}, {X + .018f, .006f, Z + .018f}, {X + .018f, .006f, Z - .018f}, {X - .018f, .006f, Z - .018f});
+            }
+        }
+      }
+    m.X = mat4();
   }
   // The lanes, a hand's breadth of nothing above their road: the shader learns from them where wheels run, see M_ASPHALT there.
   void townWear(const TownTile &t, const TownRoad &r0, int id) {
@@ -469,15 +517,22 @@
       for (size_t i = 1; i < n; i++) {
         const float at = l.s[i - 1], d = l.s[i] - at, s0 = std::max(a, at), s1 = std::min(l.s[i], L - b);
         if (s1 - s0 < .05f || std::max(out(i) - in(i), out(i - 1) - in(i - 1)) < .2f) continue;
-        const int c = std::max(1, (int)ceilf((s1 - s0) / 16));
-        for (int j = 0; j < c; j++) {
-          const float t0 = (lerp(s0, s1, (float)j / c) - at) / d, t1 = (lerp(s0, s1, (j + 1.f) / c) - at) / d;
+        constexpr float FADE = 7;  // towards a junction the tracks part: there the wear runs out, told by the roughness from .977 to 1
+        for (float x0 = s0, x1; x0 < s1 - .01f; x0 = x1) {
+          x1 = std::min(s1, x0 + 16);
+          for (float e : {a + FADE, L - b - FADE})
+            if (e > x0 + .05f && e < x1 - .05f) x1 = e;
+          const float t0 = (x0 - at) / d, t1 = (x1 - at) / d;
+          const auto worn = [&](float x) { m.st.rough = lerp(.977f, 1.f, sat(std::min(x - a, L - b - x) / FADE)); };
           const vec3 up{0, Y, 0}, A = lerp(C[i - 1], C[i], t0) + up, B = lerp(C[i - 1], C[i], t1) + up, q = (A + B) * .5f, u = lerp(l.n[i - 1], l.n[i], t0), v = lerp(l.n[i - 1], l.n[i], t1);
           if (q.x < t.x0 || q.z < t.z0 || q.x >= t.x0 + Town::T || q.z >= t.z0 + Town::T) continue;
           const float i0_ = lerp(in(i - 1), in(i), t0), i1_ = lerp(in(i - 1), in(i), t1), o0 = lerp(out(i - 1), out(i), t0), o1 = lerp(out(i - 1), out(i), t1), m0 = lerp(mid(i - 1), mid(i), t0), m1 = lerp(mid(i - 1), mid(i), t1);
+          worn(x0);
           const uint32_t i0 = m.vert(A + u * o0, {0, 1, 0}, {seed + at + t0 * d, o0 - m0});
+          worn(x1);
           m.vert(B + v * o1, {0, 1, 0}, {seed + at + t1 * d, o1 - m1});
           m.vert(B + v * i1_, {0, 1, 0}, {seed + at + t1 * d, i1_ - m1});
+          worn(x0);
           m.vert(A + u * i0_, {0, 1, 0}, {seed + at + t0 * d, i0_ - m0});
           for (int e : {0, 1, 2, 0, 2, 3}) mesh.i.push_back(i0 + e);
         }

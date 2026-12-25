@@ -124,7 +124,7 @@ Trust the files over this table when they disagree.
 
 | File | Builds |
 |---|---|
-| `kit_props.inc` | street furniture |
+| `kit_props.inc` | street furniture; bags, blue box, green bin and can of collection day (`Kit::townCollection()` in `kit_town.inc`) |
 | `kit_trees.inc` | trees of a city pack, near and far: a form for each kind of prop, limbs, boughs; `World::woodMesh` leaves out boughs in walls, wires and over roads; their pictures are layers 7 to 10 of `Renderer::makeLeaves` |
 | `kit_vehicles.inc` | vehicle meshes, parked and moving |
 | `kit_buildings.inc` | façades and shop windows |
@@ -146,7 +146,6 @@ Trust the files over this table when they disagree.
 | `kit_church.inc` | churches to walk into: plan (doors, room), cutting them out of the outside, benches, altar, glass; keeps hedges off their doors |
 | `kit_ground.inc` | ground floor and sign of any shop in a city pack: where doors and windows are, recess, arches, boards, letters, hanging signs, marquee; values come from the front or from a common look ("looks" in its JSON). Top comment lists the keys |
 | `kit_parts.inc` | parts one front may take by a key, wall, sign and pavement: window heads, corner stones, stairs, balconies, emblems, second lines, flags, tubs, patios, folding gates, painted murals. Top comment lists the keys and the typefaces |
-| `kit_shops.inc` | city-pack shop names over doors; plough banks in winter |
 | `kit_shops.inc` | city-pack shop names over doors; in winter plough banks and the packed snow of side streets |
 | `kit_play.inc` | playgrounds (pit, kerb, tower with slides, swings and small things) and skate parks (banks, quarters, ledges, stairs, bowls), out of the lists `tools/city_play.py` leaves in the pack; things on measured grounds (`townYard`) |
 | `kit_ads.inc` | billboards: wooden frame, steel mast, screen; where they stand is `cities/<name>.boards.json` |

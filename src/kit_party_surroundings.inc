@@ -601,6 +601,7 @@
       case PR_GREENBIN:
       case PR_CAN:
         kerbBin(k);
+        shift = false;
         break;
       case PR_SIGNPOST:
         signPost();

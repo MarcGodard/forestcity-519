@@ -967,7 +967,7 @@ void main(){
     vec2 bs=fac?vec2(1.6,.85):mix(vec2(.9,.45),vec2(2.4,1.0),par); vec2 b=uv/bs; b.x+=.5*mod(floor(b.y),2.); float fs=smoothstep(.4,1.2,fw/bs.y),j=max(pline(b.x,.007/bs.x,f2.x/bs.x),pline(b.y,.007/bs.y,f2.y/bs.y)); float g=texture(uNoise,uv*1.1).b,l=ns(uv*.13); alb*=(.74+.20*mix(h21(floor(b)),.5,fs))*(.72+.35*l+.18*g); alb*=1.-.45*j; alb*=mix(1.,.83,smoothstep(.5,.8,ns(uv*vec2(.5,.05)+.2))); rough=.85; if(hi) N=bump(N,g*.3*close-j,.003);
 #ifdef TOWN
     if(par>.88&&par<.96){      // kerb, and from .93 the gutter below it: uv is metres along and across
-      float n1=ns(vec2(uv.x*.31,vP.y*.4+.3)),n2=ns(vP.xz*1.7),n3=texture(uNoise,vP.xz*1.3).b; bool gut=par>.93; alb*=(.62+.34*n1+.30*n2)*(.80+.40*n3)*mix(vec3(1.),vec3(1.03,1.,.93),n1);
+      float n1=ns(vec2(uv.x*.31,vP.y*.4+.3)),n2=ns(vP.xz*1.7+vP.y*vec2(1.9,1.4)),n3=texture(uNoise,vP.xz*1.3+vP.y*vec2(1.5,1.1)).b; bool gut=par>.93; alb*=(.62+.34*n1+.30*n2)*(.80+.40*n3)*mix(vec3(1.),vec3(1.03,1.,.93),n1);
       if(gut){ float d=uv.y; alb*=1.-.62*smoothstep(.12,.30,d+(n2-.5)*.16+(n1-.5)*.14); alb*=.80; alb=mix(alb,vec3(.092,.088,.080)*(.8+.4*n3),smoothstep(.05,.02,d-(n1-.5)*.10-(n2-.5)*.05)); alb*=1.-.7*bar(fract(uv.x/3.05)*3.05,.02,.006,f2.x); }      // what the rain leaves against the stone, and asphalt that creeps over the edge
       if(gut) alb=leavesOn(alb,vP.xz,.95*smoothstep(.02,.22,uv.y+(n1-.5)*.3),fg);
       else { alb*=mix(.74+.20*n2,1.,smoothstep(.2,.8,N.y)); alb*=1.-.30*smoothstep(.52,.80,ns(vP.xz*.21+.4))*smoothstep(.95,.6,N.y); }      // rubber of tyres on its face
@@ -999,7 +999,7 @@ void main(){
       oil=max(smoothstep(.62,.76,ns(r2*.057+.7)*.55+ns(p*.0127+.2)*.45),texture(uWear,r2/23.+.2).a*smoothstep(.55,.70,ns(p*.0091+.5)))*.5;
       ck=w1.r*smoothstep(.50,.68,ns(p*.0137+.4))*age*.8; seal=w1.g*smoothstep(.55,.62,ns(p*.0113+.1))*.7;
       if(rough>.975){
-        float s=uv.x,t=uv.y,d=abs(t),k0=.5+.5*smoothstep(.3,.7,ns(vec2(s*.013,.3)));
+        vec3 a0=a; float ck0=ck,seal0=seal; float s=uv.x,t=uv.y,d=abs(t),k0=.5+.5*smoothstep(.3,.7,ns(vec2(s*.013,.3)));
         a*=1.+mix(-.20,.20,age)*k0*smoothstep(.36,.08,abs(d-.80+(q-.5)*.16));                               // wheels polish an old road and blacken a new one
         a*=1.-.26*smoothstep(.62,.05,d+(q-.5)*.35)*smoothstep(.05,.95,ns(vec2(s*.021,t*.02+.6)));            // what drips between them
         a*=1.-.13*smoothstep(1.7,2.4,d+(q-.5)*.8);
@@ -1010,6 +1010,7 @@ void main(){
         c=floor(s/47.); h=h21(vec2(c,13.)); if(h<.55*age){ float x=(fract(h*37.)<.5?-1.25:1.25)+(ns(vec2(s*.045,c*.21))-.5)*.7; x+=(g-.5)*.06+(ns(vec2(s*.9,c))-.5)*.16; float b=(1.-in_)*smoothstep(.5,.42,abs(fract(s/47.)-.5)); if(fract(h*71.)<.35) seal=max(seal,bar(t,x,.008+.018*ns(vec2(s*1.3,c)),f2.y)*.8*b); else ck=max(ck,bar(t,x,.002+.012*ns(vec2(s*1.9,c)),f2.y)*b); }      // and along
         c=floor(s/80.); h=h21(vec2(c,17.)); if(h<.5&&par<.5){ vec2 m=vec2(s-(c+.2+.6*fract(h*29.))*80.,t-(fract(h*83.)-.5)*1.1); float r=length(m); if(r<.6){ float ff=max(f2.x,f2.y),mk=max(abs(fract(m.x/.075)-.5),abs(fract(m.y/.075)-.5)),st=mix(smoothstep(.34,.24,mk),.45,smoothstep(.005,.025,ff));
           a=mix(a,mix(a*.72,vec3(.052,.046,.040)*(.6+.9*st),smoothstep(.335+ff,.325,r)),smoothstep(.45+ff,.40,r)*smoothstep(.6,.5,r)*(1.-smoothstep(.10,.30,ff))); if(r<.45) seal*=.2,ck*=.2; } }      // iron covers in their collar of newer asphalt
+        float run=smoothstep(.978,.998,rough); a=mix(a0,a,run); ck=mix(ck0,ck,run); seal=mix(seal0,seal,run);
       }
 #else
       bool isl=!PACK&&p.x>-478.&&p.x<1908.&&vP.y<2.; float ax=mod(p.x+528.,176.)-88.,sz=mod(p.y+38.,76.)-38.; bool av=isl&&abs(ax)<13.; float s=av?p.y:p.x,t=av?ax:sz,e=isl?(av?abs(ax)-8.:abs(sz)-6.):-9.; if(isl&&e>4.) t=p.x*.96-p.y*.19,s=p.y,e=-9.; vec2 blk=isl?floor(vec2((p.x+(av?528.:440.))/176.,(p.y+38.)/(av?152.:76.))):floor(p/90.); float age=h21(blk+(av?31.:0.)),big=ns(p*.0063+.2),mid=ns(p*.017+.7);

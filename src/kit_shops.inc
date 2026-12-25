@@ -17,20 +17,11 @@
     u = u * u * (3 - 2 * u), v = v * v * (3 - 2 * v);
     return lerp(lerp(h(a, b), h(a + 1, b), u), lerp(h(a, b + 1), h(a + 1, b + 1), u), v);
   }
-  // The kerbs of a tile come as loose short pieces. They are strung together first: on a bend each piece for itself would lay its snow across that of the next.
-  static std::vector<Bank> banksOf(const TownTile &t) {
-    struct Piece {
-      vec2 a, b, n;
-      float top;
-      bool used = false;
-    };
-    std::vector<Piece> e;
-    std::vector<std::pair<vec2, vec2>> gap;  // where people cross: the middle, and along the road
-    std::vector<int> main;
+  static std::vector<std::pair<vec2, vec2>> crossings(const TownTile &t) {  // where people cross: the middle of the road, and along it
+    std::vector<std::pair<vec2, vec2>> gap;
     for (int id : gTown.roadsIn[(size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)]) {
       const TownRoad &r = gTown.road[id];
       if (r.tunnel()) continue;
-      if (r.rank <= 3) main.push_back(id);
       for (int k = 0; k < 2; k++) {
         const Junction &J = gMap.node[k ? r.n1 : r.n0];
         if (J.in.size() < 3 && !J.signal) continue;
@@ -46,6 +37,20 @@
         }
       }
     }
+    return gap;
+  }
+  // The kerbs of a tile come as loose short pieces. They are strung together first: on a bend each piece for itself would lay its snow across that of the next.
+  static std::vector<Bank> banksOf(const TownTile &t) {
+    struct Piece {
+      vec2 a, b, n;
+      float top;
+      bool used = false;
+    };
+    std::vector<Piece> e;
+    const auto gap = crossings(t);
+    std::vector<int> main;
+    for (int id : gTown.roadsIn[(size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)])
+      if (const TownRoad &r = gTown.road[id]; r.rank <= 3 && !r.tunnel()) main.push_back(id);
     for (vec4 q : t.edge[0]) {
       const vec2 a{q.x, q.y}, b{q.z, q.w}, d = norm(b - a), mid = (a + b) * .5f;
       if (len(b - a) < .02f) continue;
