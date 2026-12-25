@@ -760,6 +760,7 @@ struct Speedway {
     } else if (gEnv.live)
       clearField(), stage = IDLE, flag = F_NONE;
     gTown.oval.calm = signedIn ? stage != OPEN : booked || (racing() && nearby(260));
+    if (stage == IDLE && !booked) flag = F_NONE;
     booked = false;
     desk();
     t += dt;

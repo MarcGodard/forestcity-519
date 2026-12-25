@@ -469,7 +469,7 @@ static bool duel(Run &r, float dt) {
       his = Laps(), eight = Speedway::Entry(), t = 0, phase = 2;
       if (head > 0) r.say(DENISE, fmt("I did the sums. You get %.0f seconds. Then I come and get you.", head));
       else r.say(DENISE, "No head start. You don't need one any more. I hate that.");
-      r.say(EARL, "Six laps. When my hat comes down.");
+      r.say(EARL, "Six laps. Yellow means wait. Even for you two.");
     });
     return false;
   }
@@ -479,9 +479,10 @@ static bool duel(Run &r, float dt) {
   t += dt, quiet = std::max(0.f, quiet - dt);
   if (phase == 2) {
     lap8(r, .1f, dt);
+    speedway.flag = Speedway::F_YELLOW;
     h->v = {0, h->v.y, 0};
-    gDash.goalOn = false, gDash.task = "Wait for Earl's hat";
-    if (t > 8.5f && gDash.line.empty() || t > 14) phase = 3, t = 0, gDash.say("GO", head > 0 ? fmt("She starts in %.0f seconds", head) : "", 0x5fe07a, 1.6f), snd.play(SX_CHECKPOINT, .8f);
+    gDash.goalOn = false, gDash.task = "Wait for the green flag";
+    if (t > 8.5f && gDash.line.empty() || t > 14) phase = 3, t = 0, speedway.flag = Speedway::F_NONE, speedway.wave(Speedway::F_GREEN), gDash.say("GO", head > 0 ? fmt("She starts in %.0f seconds", head) : "", 0x5fe07a, 1.6f), snd.play(SX_CHECKPOINT, .8f);
     return false;
   }
   const bool off = hero.veh != h->id;
@@ -501,14 +502,14 @@ static bool duel(Run &r, float dt) {
   if (mine && his.last <= 0 && his.laps < DUEL) r.say(EARL, "Mind the lawn!");
   if (said < 1 && t > head && his.laps >= 1) said = 1, r.say(DENISE, "Here I come. Don't be creative.");
   if (said < 2 && t > head + 5 && by > 0 && secs < 2.5f) said = 2, r.say(EARL, "She's in your mirrors! Drive the cones, not the mirrors!");
-  if (said < 3 && his.laps == DUEL - 1) said = 3, r.say(EARL, "Last one! Last one!");
+  if (said < 3 && his.laps == DUEL - 1) said = 3, speedway.wave(Speedway::F_WHITE), r.say(EARL, "Last one! Last one!");
   const bool won = his.laps >= DUEL, lost = hers.laps >= DUEL || dead;
   if (!won && !lost) return false;
   r.m.set("won", won && !dead);
   if (dead) r.m.set("wall", 1);
   r.m.set("lap", his.best > 0 && (!r.m.get("lap") || his.best * 100 < r.m.get("lap")) ? (int)(his.best * 100) : r.m.get("lap"));
   gDash.say(won ? "NUMBER 1" : "NUMBER 8", won ? fmt("By %.1f seconds", secs) : dead ? "The wall was second" : fmt("By %.1f seconds", -secs), won ? 0xffd23a : 0xf2f0ea, 4);
-  speedway.cheer(.8f), phase = 4;
+  speedway.wave(Speedway::F_CHECKER), phase = 4;
   places.dip([] {
     phase = 5;
     if (!stories.run_) return;
@@ -802,7 +803,7 @@ static const Story S = {
         {"second", "WHOEVER'S SECOND", DENISE, "It's dry. It's warm. The track's empty till eight. Bring the helmet.", When().days(1).week(30).hours(15, 19).dry(),
          {
              put(EARL, PITS),
-             talk({{DENISE, "He brought his hat. He's the flag."},
+             talk({{DENISE, "Earl does the flags. He brought his own hat."},
                    {EARL, "I've been the flag before. In seventy-six. The real one had a cold."},
                    {DENISE, "You were ahead of me on Friday. I've thought about nothing else.", {[](const Memory &) { return speedway.ahead8 == 1; }}},
                    {DENISE, "Six laps. Same cones. I won't lift, and don't you dare lift either."}}),
