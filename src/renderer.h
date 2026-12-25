@@ -301,7 +301,7 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
 static const char *GLSL_COMMON = R"GLSL(
 layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas,uEdge,uEdgeK,uHor[8],uIce,uYear; };
 #define PACK (uRainP.y>.5)      // a city pack: heights above the sea say nothing there
-      // uYear.x: day of the year, for the trees of a city pack. uSeas: snow on the ground, then 1 in summer, in spring, in winter; nothing of these in autumn
+      // uYear.x: day of the year, for the trees of a city pack; y: which part of the pattern the clouds of that day are; z: how much more or less of them than usual. uSeas: snow on the ground, then 1 in summer, in spring, in winter; nothing of these in autumn
 #define uSun uSunT.xyz
 #define uTime uSunT.w
 #define uSunCol uSunC.rgb
@@ -1166,7 +1166,7 @@ void main(){ vec4 f=uIVP*vec4(q*2.-1.,1.,1.); vec3 d=normalize(f.xyz/f.w-uCam); 
   if(d.y>.004){ vec2 p=d.xz/(d.y+.11); vec2 e=normalize(uSky.xz+1e-5);
     float ci=texture(uNoise,vec2(dot(p,vec2(.8,.6))*.012,dot(p,vec2(-.6,.8))*.060)+uTime*.0002).r; c=mix(c,uPal[12].rgb*.74+uPal[14].rgb*.53*mu*mu,smoothstep(.52,.80,ci)*STREAKS*smoothstep(.05,.3,d.y));                          // high streaks
 #ifdef TOWN
-    vec2 pc=d.xz/(d.y+.30),u=pc*.075+vec2(uTime*.0006,.17),ua=d.xz/(d.y+.355)*.075+vec2(uTime*.0006,.17)+e*.004; float fr=(texture(uNoise,u*7.3).r-.5)*.09,n=dens(u)+uCloud*.32+fr,n2=dens(ua)+uCloud*.32+fr*.4,cl=smoothstep(mix(.548,.515,uCloud),mix(.590,.625,uCloud),n)*smoothstep(.015,.10,d.y);
+    vec2 pc=d.xz/(d.y+.30),of_=vec2(uTime*.0006+uYear.y,.17+uYear.y*3.),u=pc*.075+of_,ua=d.xz/(d.y+.355)*.075+of_+e*.004; float fr=(texture(uNoise,u*7.3).r-.5)*.09,n=dens(u)+uCloud*.32+fr+.012+uYear.z,n2=dens(ua)+uCloud*.32+fr*.4+.012+uYear.z,cl=smoothstep(mix(.548,.515,uCloud),mix(.590,.625,uCloud),n)*smoothstep(.015,.10,d.y);
     float lit=clamp(.52+(n-n2)*9.,0.,1.)*mix(1.,.45,smoothstep(.60,.76,n))*(1.-.55*uCloud);      // heaps: a hard white top where the sky is open above, a flat grey foot
 #else
     vec2 u=p*.046+vec2(uTime*.0006,.17); float n=dens(u)+uCloud*.32,n2=dens(u+e*.011)+uCloud*.32; float cl=smoothstep(.515,.625,n)*smoothstep(.015,.13,d.y); float lit=clamp(.5+(n-n2)*5.5,0.,1.)*mix(1.,.62,smoothstep(.60,.80,n))*(1.-.55*uCloud);       // fair-weather heaps, lit from the sun side
@@ -3022,7 +3022,8 @@ struct Renderer {
     fr.envA = {nt, sat(gEnv.wet) * (1 - .45f * std::max(gEnv.snow, gEnv.white)), rain, byHour(HM, 11, hr) * (gLawn ? lerp(.45f, 1, nt) : 1)};  // few turn on a light while the sun is up
     fr.seas = {gEnv.snow, gEnv.season == Env::SUMMER ? 1.f : 0, gEnv.season == Env::SPRING ? 1.f : 0, gEnv.season == Env::WINTER ? 1.f : 0};
     fr.ice = ice;
-    fr.year = {gEnv.leafDay(), 0, 0, 0};
+    const float w = gEnv.day * 24.f + gEnv.hour;
+    fr.year = {gEnv.leafDay(), (float)((gEnv.day * 7919) % 512) / 512, .022f * sinf(w * .37f) + .018f * sinf(w * .11f + 1), 0};
     fr.edge = edge.box;
     fr.edgeK = {edge.k.x, edge.k.y, .34f / ex, edge.k.w};
     if (edge.k.x <= 0) fr.edgeK.z = 0;
