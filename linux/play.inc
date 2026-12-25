@@ -126,11 +126,12 @@
 //   kinds  triangles of every kind of vehicle at each distance, and its size; how many of each stand and set out
 //   deck=k  the skateboard is put away (0) or taken along (1)
 //   things=t,k  opens the page GEAR, t 0 things, 1 cards, at row or card k    gear=k,on  gives him thing k of gear.h, on or in the pocket; -1: at home
-//   beside=m,x,v  m metres to the right of the nearest car of a train, x along it, running at v m/s    rail=1  how he rides, twice a second (give a span)
+//   wagon=m,x,v  m metres to the right of the nearest car of a train, x along it, running at v m/s    rail=1  how he rides, twice a second (give a span)
 //   feel=1  speed, breath, health, ice, the nearest car and what else gear changes, twice a second (give a span)
+//   spans=1  what hangs low over the tracks, by line and metre
 //   ace=1  plays the games of the fair well (give a span)
 //   arm=k  he finds a bat (3), pistol (4), submachine gun (5), see PickKind
-//   stall=k  before stall k of the fair (kit_fair.inc)
+//   booth=k  before stall k of the fair (kit_fair.inc)
 //   hand=k  he gets it as from a shop or a tin, room or no room    bed  before the door he sleeps behind
 //   cards=k,m  he stands m before the tin of card k; cards=n  he has the first n; cards=-1  where every tin lies
 //   story=m  job m of the story begins where he stands
@@ -960,7 +961,7 @@ struct Take {
       thingsPage.tab = (int)n[0], (thingsPage.tab ? thingsPage.at : thingsPage.row) = (int)n[1];
     } else if (c.what == "gear") {  // gear=k,on
       gear.need((int)n[0]), gear.take((int)n[0], n[1] >= 0), gear.wear((int)n[0], n[1] > 0), shopping.dress(shopping.outfit, shopping.hair);
-    } else if (c.what == "beside") {
+    } else if (c.what == "wagon") {
       const Trains::Train *b = nullptr;
       int j = 0;
       float bd = 1e9f;
@@ -972,11 +973,29 @@ struct Take {
         const vec3 at = a.at({n[1], 0, n[0]});
         player.toFoot(onLand(at + vec3{0, 1.2f, 0}), atan2f(a.f.z, a.f.x)), player.hv = norm(flat(a.f)) * n[2];
         mcam.yaw = cam.yaw = hero.yaw;
-        fprintf(stderr, "beside: car %d of train %d, %.1f m off before, train %.1f m/s, he %.1f %.1f %.1f\n", j, b->id, bd, b->v, hero.p.x, hero.p.y, hero.p.z);
+        fprintf(stderr, "wagon: car %d of train %d, %.1f m off before, train %.1f m/s, he %.1f %.1f %.1f\n", j, b->id, bd, b->v, hero.p.x, hero.p.y, hero.p.z);
       }
     } else if (c.what == "arm") {
       places.take((int)n[0]);
-    } else if (c.what == "stall") {
+    } else if (c.what == "spans") {
+      for (size_t w = 0; w < trains.line.size(); w++) {
+        const auto &L = trains.line[w];
+        float last = -999, first = -999, least = 99;
+        const auto tell = [&] {
+          if (least < 90) fprintf(stderr, "spans: line %d from %.0f to %.0f of %.0f m at %.0f %.0f, least %.2f m over the rails\n", (int)w, first, last, L.len(), trains.on(L, first).x, trains.on(L, first).z, least);
+          least = 99;
+        };
+        for (float s = 30; s < L.len() - 30; s += 3) {
+          const vec3 q = trains.on(L, s);
+          if (fmodf(s, 60) < 3) ::W.stream(q, {0, 0, 0}, true);
+          const float r = 3 + ::W.ray(q + vec3{0, 3, 0}, {0, 1, 0}, 5);
+          if (r > 7.9f) continue;
+          if (s - last > 12) tell(), first = s;
+          last = s, least = std::min(least, r);
+        }
+        tell();
+      }
+    } else if (c.what == "booth") {
       player.toFoot(Fair::stand((int)n[0], 2.2f), Kit::fairFace((int)n[0]) + PI), mcam.yaw = cam.yaw = hero.yaw;
     } else if (c.what == "hand") {
       shopping.handed((int)n[0]);
