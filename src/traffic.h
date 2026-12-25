@@ -1697,6 +1697,12 @@ inline float Traffic::junction(Agent &a, float &hold) {
         return best;
       }
     }
+    if (gTown.on && geo[now_].left && inBox(gMap.lane[ex]) && a.squeeze <= 0 && hard < firm)  // one at a time waits in the middle to turn left: the second would stand across the way of those who turn left from the other side
+      for (int k : {lk, ex})
+        if (lo[k] < hi[k]) {
+          stop(false, 'x', ord[lo[k]]);
+          return best;
+        }
     // that is still inside a wide crossing: then behind all of it, and whoever is on the way there takes his share
     const int on = (inBox(gMap.lane[ex]) || through) && a.plan[2] == ex ? a.plan[3] : -1, last = on >= 0 ? gMap.lane[on].next[0] : ex;
     float room = on >= 0 ? gMap.lane[ex].len + gMap.lane[on].len : 0, vl = 0, need = body + 1.2f;
@@ -2094,7 +2100,7 @@ inline void Traffic::think(int i) {
   if (gTown.on && fabsf(a.lat) < 2)  // somebody comes round a parked car on his side: he stops well before him, and leaves him the room to get back
     for (int q : cand) {
       const Ob &o = ob[q];
-      if (o.who >= 1000 || dot(o.f, a.dir) > -.7f || ag[o.who].lat > -2.2f || ag[o.who].plan[0] == a.plan[0] || gMap.lane[ag[o.who].plan[0]].left >= 0) continue;
+      if (o.who >= 1000 || dot(o.f, a.dir) > -.7f || ag[o.who].lat > -2.2f || ag[o.who].plan[0] == a.plan[0] || gMap.lane[ag[o.who].plan[0]].left >= 0 || (ag[o.who].whom == i && ag[o.who].v < .1f)) continue;  // but not for one who waits for him himself
       const vec3 w = o.p - a.p;
       const float x = dot(w, a.dir) - o.hx - sp.half.x;
       if (x > -1 && x < 60 && fabsf(dot(w, vec3{-a.dir.z, 0, a.dir.x})) < sp.half.z + o.hz + .4f) want = std::min(want, halt(std::max(0.f, x - 16), v));
