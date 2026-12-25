@@ -92,7 +92,7 @@ SWING = 45
 
 
 def one(nodes, roads, data):
-    """Stretches where the photographs show one road and the map has two halves, or one half only while the other is dug up ("joined", "both ways", and "named", in <name>.roads.json): one road with lanes both ways."""
+    """Stretches where the photographs show one road and the map has two halves, or one half only while the other is dug up ("joined", with "wide", its metres of asphalt before the works, where the first half lies on the old middle; "both ways", and "named", in <name>.roads.json): one road with lanes both ways."""
     for q in data.get("named", []):  # a half whose name nobody wrote down
         l = [r for r in roads if not r["name"] and r["rank"] < 5 and near((q["x"], q["z"]), r["p"]) < 4]
         for r in l: r["name"] = q["road"]
@@ -128,16 +128,17 @@ def one(nodes, roads, data):
                     s, t = sorted((at(v), at(w)))
                     if s - .01 <= x <= t + .01 and t > s: f = (x - at(v)) / (at(w) - at(v)); return v[0] + (w[0] - v[0]) * f, v[1] + (w[1] - v[1]) * f
         def mid(x):
-            l = [p for p in (line(0, x), line(1, x)) if p]; return tuple(sum(p[c] for p in l) / len(l) for c in (0, 1)) if l else None
+            l = [p for p in (line(0, x), None if q.get("wide") else line(1, x)) if p]; return tuple(sum(p[c] for p in l) / len(l) for c in (0, 1)) if l else None
         to = {}; C = []
         for g in G:
             x = sum(v[0] for v in g) / len(g); n = max(g, key=lambda v: nodes[v[1]][3])[1]; m = mid(x) or (sum(nodes[v[1]][0] for v in g) / len(g), sum(nodes[v[1]][2] for v in g) / len(g))
             nodes[n][0], nodes[n][2] = m; C.append((x, n))
             for v in g: to[v[1]] = n
         base = roads[way[0][0]]; back = roads[way[1][0]]; new = []
+        def deck(x): r = next((roads[i] for i in way[0] if min(at(p) for p in roads[i]["p"]) <= x <= max(at(p) for p in roads[i]["p"])), base); return {k: r[k] for k in ("bridge", "level", "dip")}  # a bridge on the way stays one
         for (x, n), (y, m) in zip(C, C[1:]):
             k = max(1, int((y - x) / 15)); p = [(nodes[n][0], nodes[n][2]), *(v for j in range(1, k) if (v := mid(x + (y - x) * j / k))), (nodes[m][0], nodes[m][2])]
-            new.append(dict(base, p=p, h=[0.0] * len(p), n0=n, n1=m, b=back["f"], n=base["f"] + back["f"], told=False, turn=(0, 0, 0, 0, 0, 0), hw=base["hw"] + back["hw"], mid=0.0, works=bool(q.get("works"))))
+            new.append(dict(base, **deck((x + y) / 2), p=p, h=[0.0] * len(p), n0=n, n1=m, b=back["f"], n=base["f"] + back["f"], told=False, turn=(0, 0, 0, 0, 0, 0), hw=base["hw"] + back["hw"], mid=0.0, works=bool(q.get("works")), wide=q.get("wide")))
         gone = set(H)
         for i, r in enumerate(roads):
             if i in gone: continue
@@ -326,6 +327,7 @@ def between(nodes, roads, data):
                 j = m
         for j, c, vs in parts:
             q = roads[j]; was = q["f"], q["b"], q["mid"] > 2.5; W = sorted(v[1] for v in q.get("rows", [])); W = W[int(len(W) * .35)] if W else 2 * q["hw"] if q["rank"] > 1 else max(2 * q["hw"], sum(c[:2]) * 3.5 + .6)  # nobody measures across a parkway
+            W = min(W, q.get("wide") or W)
             q["f"], q["b"] = c[:2]; gap = sorted(v[4] for v in vs)[(len(vs) - 1) // 2] if vs else 0; t = c[0] + c[1]
             if c[1]: q["mid"] = max(2.6, min(3.6, W - t * 3.0)) if c[2] else 0.0 if vs and gap == 0 else q["mid"] if q["mid"] < 0 else -(gap + .7) if gap > 1.4 else 0.0
             if (*c[:2], c[2]) != was: q["turn"] = (c[0], 0, 0, c[1], 0, 0); tell["pieces with other lanes"] += 1
@@ -333,6 +335,8 @@ def between(nodes, roads, data):
             wide = sorted(v[5] for v in vs)[len(vs) // 2] / 2 - q["hw"] if vs and c[1] else 0
             if .5 < wide: q["edge"] = min(wide, 3.0); tell["with paved shoulders"] += 1  # which the city's map leaves out: asphalt beyond hw, where the white line stays
         tell["cut"] += len(parts) - 1
+    for r in roads:
+        if r.get("wide"): r["hw"] = min(r["hw"], (r["wide"] + abs(r["mid"])) / 2)
     print("  between the crossings:", dict(tell))
 
 
