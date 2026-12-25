@@ -27,7 +27,7 @@ static Look lou() {
   Look l = folk(52, false, .9f, 2, 0x4c4236, 0x34302c);
   return l.hatT = 4, l.hat = rgb(0x3c3228), l.town = 163, l;
 }
-static const Spot WALL = at(-732, -486, 20), DAM = at(5497.2f, -6384, 270), TIN = at(-4725.1f, 3096.9f), JOS = kerb(-188, -1236);
+static const Spot WALL = at(-732, -486, 20), DAM = at(5496.9f, -6380, 270), TIN = at(-4725.1f, 3096.9f), JOS = kerb(-188, -1236);
 
 // He stands where the photographer stood and looks where he looked. The bar tells how near he is.
 static Step frame(Spot s, const char *task, const char *hint) {
@@ -67,11 +67,14 @@ static Step light(bool (*good)(vec3, const Weather::Sky &), const char *task) {
     shopping.restT = std::max(shopping.restT, .05f);
     const bool set = skyOption() || gear.on(Gear::ROSE);
     int n = r.waits;
+    bool was = false;  // for five minutes before as well, or a shower at its edge fools him
     if ((r.waitT -= dt) <= 0)  // once a second, it looks through days
       for (r.waitT = 1, n = 0; n < 8 * 1440; n += 5) {
         const float h = gEnv.hour + n / 60.f;
         const int day = gEnv.day + (int)(h / 24);
-        if (good(gEnv.sunAt(day, fmodf(h, 24)), set ? Weather::Sky() : Weather::spell(day, fmodf(h, 24)))) break;
+        const bool is = good(gEnv.sunAt(day, fmodf(h, 24)), set ? Weather::Sky() : Weather::spell(day, fmodf(h, 24)));
+        if (is && (was || !n)) break;
+        was = is;
       }
     r.waits = n;
     if (!n || n >= 8 * 1440) return true;
@@ -101,7 +104,7 @@ static bool posing(Run &r, float dt) {
   if (at_(6)) {
     wild.flock = 1, wild.spot = 0, wild.air = 0, wild.stroll = 60;
     g = Wildlife::Goose();
-    g.p = onLand(hero.p + vec3{-8, .5f, 5}), g.low = g.p.y, g.st = Wildlife::GROUND, g.t = 9, g.tgt = wild.home = g.p;
+    g.p = onLand(hero.p + vec3{-8, .5f, -4}), g.low = g.p.y, g.st = Wildlife::GROUND, g.t = 9, g.tgt = wild.home = g.p;
     g.yaw = atan2f(hero.p.z - g.p.z, hero.p.x - g.p.x);
     noiseAt(SX_GOOSE, g.p, .9f, 1);
   }
