@@ -1869,6 +1869,7 @@
   // ---- what stands along the streets ----
   // The pole at the kerb, concrete to step out onto, and at the busier ones a shelter open to the road.
   void townStop(const TownTile &t, const TownStop &q) {
+    if (q.road < 0) return prop(PR_BUSPOLE, q.p + q.d * 2.9f, atan2f(q.d.z, q.d.x), (uint32_t)(q.id + 1)), void();
     const TownRoad &r = gTown.road[q.road];
     const bool core = r.core(), walk = r.town();
     const vec3 in = q.n * -1.f;
@@ -1885,7 +1886,7 @@
       for (int k : F[up]) mesh.i.push_back(i0 + k);
     };
     if (!core) pad(4.2f, .02f, walk ? 1.75f : 1.28f, CURB + low);
-    prop(PR_BUSPOLE, q.p + in * .55f + q.d * 2.9f, atan2f(q.d.z, q.d.x));
+    prop(PR_BUSPOLE, q.p + in * .55f + q.d * 2.9f, atan2f(q.d.z, q.d.x), (uint32_t)(q.id + 1));
     const float back = core ? 1.4f : walk ? 4.6f : 5.2f;
     const vec3 c = q.p + in * back;
     auto clear = [&](vec3 p) {

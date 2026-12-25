@@ -4430,12 +4430,13 @@ static Life life;
 // ones are real. The code is in 73_traffic.inc.
 struct Take;
 struct Rounds;
+struct Buses;
 struct Traffic {
   static const int AG = 560, KEEP = 14,
                    FAR_N = 30 * 29;  // agents; slots of `cars` left to others; far records kept, 30 a second for as long as a replay can reach back
   static constexpr float SIGHT = 300, GONE = 330, INF = 1e9f;
   static const uint32_t PARKED = 0x40000000, HOMES = 0x20000000;               // agents appear in the open no nearer than SIGHT; from PARKED on it is the gen of a parked car, from PARKED + HOMES on of one at a house
-  enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK };         // on the lane; knocked off it, physics has the car; steering back to it
+  enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK, T_YARD };         // on the lane; knocked off it, physics has the car; steering back to it; a bus on a plaza or campus, where there are no lanes, see buses.h
   enum Halt : uint8_t { H_NONE, H_BUS, H_FARE, H_GOODS, H_LEAVE, H_ROUND };  // bus stop; a cab letting somebody in or out; a van double-parked with its hazards on; a garbage truck before the houses, see collection.h
   enum { WAY = 8 };  // pieces of road a driver knows of ahead. Outside city packs only the first four
   struct Agent {
@@ -4460,6 +4461,7 @@ struct Traffic {
           roll = 0, tm = 0, age = 0, quiet = 0, back_ = 0, lastBack = 0, push = 0, asked = 0, squeeze = 0;  // squeeze: seconds left to go out of turn, where everybody waits for everybody
     bool blind = false;  // one in fifty does not look far behind him before he changes lanes
     int stops = -1;  // the lane at the end of which he has begun to stop on yellow
+    int bus = -1;   // of a line: its place in Buses::run
     int lead = -1;  // whom he follows, however far ahead
     int askLane = -1, haltLane = -1, sig = 0,
         foe = -1;  // wait: seconds held up by something other than a light; slow: seconds in this queue, red lights included; clear: a siren is behind him and
@@ -4627,7 +4629,7 @@ struct Traffic {
   float goes(const Agent &a, int lane) const;
   bool nearing(const Agent &a, int lane, int path, float more, float me, float mine, float his, bool merge) const;
   int kindFor(int lane);
-  bool put(int lane, float s, bool open, int haul = 0);  // haul: a truck of collection day, see hauls()
+  bool put(int lane, float s, bool open, int haul = 0, int bus = -1);  // haul: a truck of collection day, see hauls(); bus: one of a line
   void drop(Agent &a);
   int pick(const Agent &a, int lane);
   void extend(Agent &a, int from);
@@ -4661,6 +4663,7 @@ struct Traffic {
   float noseOf(const Agent &a) const { return VEH[a.kind].half.x - VEH[a.kind].axF; }
   int leaving = 0;  // how many have pulled over before a road that is closed
   friend struct ::Rounds;
+  friend struct ::Buses;
   friend struct ::Take;  // linux/play.inc counts who goes in plain sight
   static bool seen(vec3 p, float reach = INF);
   static uint8_t b8(float x) { return (uint8_t)clampf(x * 255 + .5f, 0, 255); }

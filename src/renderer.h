@@ -1885,9 +1885,13 @@ struct Env {
   float sun = 0;      // then: hours from the clock to the sun of orb(), which knows no daylight saving
   float rail = 0;     // then: hour and number of the trains' own day, which goes on at FAST, or one would come by every two hours
   int railDay = 0;
-  float rate() const { return live ? 1 / 60.f : FAST; }
+  bool calm = false;  // alone: he waits for a bus or rides one, and the clock goes as in life, see buses.h
+  float pace = 1;     // then: a late bus slows the clock down a little, and is on time again
+  float lag = 0;      // hours the trains have got ahead of it meanwhile
+  float rate() const { return live ? 1 / 60.f : calm ? pace / 60 : FAST; }
   float sunHour() const { return hour + sun; }
-  float railHour() const { return live ? rail : hour; }
+  float railHour() const { return live ? rail : fmodf(hour + lag, 24.f); }
+  int railDate() const { return live ? railDay : day + (hour + lag >= 24); }
   enum Season { SPRING, SUMMER, AUTUMN, WINTER };
   int day = 0;          // the date, in days since 1970
   int season = AUTUMN;  // follows from it, see Front::apply
