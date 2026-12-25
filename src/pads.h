@@ -28,7 +28,7 @@ struct Pads {
       return o;
     };
     static const std::vector<Rule> S[CTX_N] = {
-        with({{PB_A, K_OLLIE}, {PB_B, K_X}, {PB_X, K_ACT}, {PB_Y, K_ENTER}, {PB_LB, K_MANUAL}, {PB_RB, K_HEEL}, {PB_RT, K_FIRE, K_KICK}, {PB_LT, K_Q, K_AIM}, {PB_DOWN, K_BOARD}, {PB_LEFT, K_T}}, false, true),
+        with({{PB_A, K_OLLIE}, {PB_B, K_X}, {PB_X, K_ACT}, {PB_Y, K_ENTER}, {PB_LB, K_MANUAL}, {PB_RB, K_HEEL}, {PB_RT, K_FIRE, K_KICK}, {PB_LT, K_Q, K_AIM}, {PB_DOWN, K_BOARD}, {PB_LEFT, K_T}, {PB_RIGHT, K_HARD}}, false, true),
         with({{PB_DOWN, K_BOARD}, {PB_LEFT, K_ACT}, {PB_RIGHT, K_T}}, true, true),
         with({{PB_L3, K_HORN}, {PB_LEFT, K_ACT}, {PB_RIGHT, K_T}, {PB_DOWN, K_BOARD}, {LB | PB_RB, K_X}}, true, true),
         with({{PB_L3, K_HORN}, {PB_LEFT, K_ACT}, {PB_RIGHT, K_T}, {PB_DOWN, K_MUSIC}}, true, true),
@@ -169,7 +169,7 @@ struct Pads {
     static const std::pair<const char *, int> k[] = {
         {"W", K_UP}, {"S", K_DOWN}, {"A", K_LEFT}, {"D", K_RIGHT}, {"SPACE", K_OLLIE}, {"J", K_KICK}, {"K", K_HEEL}, {"L", K_SHOVE}, {"U", K_TRE}, {"I", K_HARD}, {"O", K_IMP},
         {"N", K_INDY}, {"M", K_METHOD}, {"SHIFT", K_MANUAL}, {"Z", K_REPLAY}, {"C", K_CAM}, {"R", K_RESET}, {"B", K_MUSIC}, {"P", K_PAUSE}, {"ESC", K_PAUSE}, {"TAB", K_HELP}, {"F", K_ENTER},
-        {"G", K_BOARD}, {"H", K_HORN}, {"E", K_ACT}, {"Q", K_Q}, {"X", K_X}, {"V", K_V}, {"T", K_T}, {"Y", K_CLIP}, {"ENTER", K_OK}, {"1", K_1}};
+        {"G", K_BOARD}, {"H", K_HORN}, {"E", K_ACT}, {"Q", K_Q}, {"X", K_X}, {"I", K_HARD}, {"V", K_V}, {"T", K_T}, {"Y", K_CLIP}, {"ENTER", K_OK}, {"1", K_1}};
     for (auto &q : k)
       if (s == q.first) return q.second;
     return -1;
