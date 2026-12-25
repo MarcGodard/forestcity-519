@@ -78,7 +78,7 @@
 //   bank=h  at the foot of the nearest raised road that is h m up, facing it
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   online=n  signs in with $GRIDLOCK_TOKEN and goes into world n; plays in real time    say=n, type  says something    net  who is about, twice a second (give a span)
-//   meet=s  waits until s seconds after $GRIDLOCK_T0 (seconds since 1970), so that two games are at the same second of their scripts
+//   meet=n  waits until n games have come to this word, which each writes into the file $GRIDLOCK_MEET: then they are at the same second of their scripts
 //   friends  the contacts, and the rows of their page, whenever they change (give a span)
 //   y  saves a clip into $GRIDLOCK_CLIPS (without it none is made), as long as half a second opens the page CLIPS    clipset=wide,mark,seconds  how they are to be
 //   slope=p  at the foot of grass that climbs p in a hundred, facing up it
@@ -728,8 +728,14 @@ struct Take {
     } else if (c.what == "scale") {
       points = n[0];
     } else if (c.what == "meet") {
-      const double t0 = getenv("GRIDLOCK_T0") ? atof(getenv("GRIDLOCK_T0")) : 0, now = (double)time(nullptr);
-      if (t0 + n[0] > now) usleep((useconds_t)((t0 + n[0] - now) * 1e6));
+      const char *f = getenv("GRIDLOCK_MEET");
+      if (FILE *o = f ? fopen(f, "a") : nullptr) fputs("here\n", o), fclose(o);
+      for (int k = 0, here = 0; f && here < n[0] && k < 1500; k++, usleep(100000))
+        if (FILE *q = fopen(f, "r")) {
+          here = 0;
+          for (int ch; (ch = fgetc(q)) != EOF;) here += ch == '\n';
+          fclose(q);
+        }
     } else if (c.what == "online") {
       net.token = getenv("GRIDLOCK_TOKEN") ? getenv("GRIDLOCK_TOKEN") : "";
       net.want = (int)n[0];

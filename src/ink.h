@@ -775,6 +775,22 @@ struct Ink {
     text(f, sz, x, y, c, s, align, fx);
     return sz;
   }
+  std::vector<std::string> fold(Face f, float sz, const std::string &s, float room) const {  // what others have written: a word without an end is cut as well
+    std::vector<std::string> o;
+    for (auto &l : wrap(f, sz, s, room)) {
+      std::string q;
+      float w = 0;
+      for (size_t i = 0, k; i < l.size(); i += k) {
+        for (k = 1; i + k < l.size() && (l[i + k] & 0xc0) == 0x80;) k++;
+        const std::string c = l.substr(i, k);
+        const float a = width(f, sz, c);
+        if (w + a > room && !q.empty()) o.push_back(q), q.clear(), w = 0;
+        q += c, w += a;
+      }
+      if (!q.empty()) o.push_back(q);
+    }
+    return o;
+  }
   std::vector<std::string> even(Face f, float sz, const std::string &s, float room) const {
     auto o = wrap(f, sz, s, room);
     if (o.size() > 1)

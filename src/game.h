@@ -671,7 +671,7 @@ struct Game {
       return h;
     };  // consumed here, so a frame without a sim tick cannot toggle twice
     front.apply(dt);
-    if (mode != PLAY) net.typing = false;
+    if (mode != PLAY && (net.to.empty() || !friends.live)) net.typing = false;
     account.live = (mode == TITLE || mode == PAUSE) && front.page == Front::ONLINE;
     if (net.entered) come();
     clips.step(dt, in.down[K_CLIP], mode == PLAY && !net.typing, mode == REPLAY);

@@ -1091,6 +1091,8 @@ struct Front {
       foot({{"W S", "Choose"}, {"A D", bank.row == Bank::AMOUNT ? "Less, more" : "Other account"}, {"ENTER", "Do it"}, {"ESC", "Back to the street"}});
     else if (page == ONLINE && account.open())
       foot({{"TAB", "Next"}, {"ENTER", "Go on"}, {"ESC", "Back"}});
+    else if (page == PHONE && friends.writing())
+      foot({{"ENTER", "Send"}, {"ESC", "Stop writing"}});
     else if (page == ONLINE || page == UPDATE || page == PHONE)
       foot({{"W S", "Choose"}, {"ENTER", "Select"}, {"ESC", "Back"}});
     else if (page == OPTIONS)

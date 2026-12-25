@@ -335,7 +335,7 @@ struct Gigs {
     const char *no;
   };
   enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP, BOOK };
-  static bool book(std::string &s);  // friends.h: the contacts, when he plays with others
+  static bool book(std::string &s);  // friends.h: the contacts, when he plays with others. True: something new
   static void bookOpen();
   std::vector<Row> row;  // the page that is open, empty: none
   size_t at = 0;
@@ -369,8 +369,10 @@ struct Gigs {
       if (as != COURIER) row.push_back({GO_BRING, "CHIPMUNK: deliver", bar(COURIER)});
       row.push_back({AWAY, "Put it away", nullptr});
     }
-    if (std::string s; book(s)) row.insert(row.end() - 1, {BOOK, s, nullptr});
-    at = 0, pageT = 0;
+    std::string s;
+    const bool news = book(s);
+    if (!s.empty()) row.insert(row.end() - 1, {BOOK, s, nullptr});
+    at = news ? row.size() - 2 : 0, pageT = 0;
     while (row[at].no) at++;
     snd.play(SX_CLICK, .5f, 0, 1.4f);
   }
@@ -800,7 +802,7 @@ struct Gigs {
     ink.box(x + 7, y + 7, w - 14, H - 14, 14, paper);
     ink.box(x + 7, y + 7, w - 14, 36, 14, Ink::C(col)), ink.box(x + 7, y + 26, w - 14, 17, 0, Ink::C(col));
     ink.icon(as == COURIER ? IC_JOB : as ? IC_CAR : IC_PHONE, x + 28, y + 25, 19, Ink::C(Ink::PAPER));
-    ink.text(FN_CAPS, 18, x + 46, y + 25.5f, Ink::C(Ink::PAPER), as ? app(as) : "WORK");
+    ink.text(FN_CAPS, 18, x + 46, y + 25.5f, Ink::C(Ink::PAPER), as ? app(as) : "PHONE");
     ink.text(FN_CAPS, 15, x + w - 20, y + 25.5f, Ink::C(Ink::PAPER), fmt("%.1f", rating), 1);
     ink.icon(IC_STAR, x + w - 24 - ink.width(FN_CAPS, 15, "4.9") - 8, y + 24.5f, 15, Ink::C(0xffd84a));
     hud.take(x, y, w, H);
