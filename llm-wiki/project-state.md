@@ -190,6 +190,12 @@ the old front still to find. Stobie's (484 Richmond, x -52 z -300, in the map): 
 small sign on the side of an old building. Kipps Lane Fish & Chips (1050 Kipps Lane, same family since
 1972, not in our map data): add with its name. "Traffic though there isn't any" and "how close the
 country is": talk; the second is also a job, eggs or sweet corn from a farm stand to the market.
+
+Film references, proposed to the owner 2026-12-24, not yet chosen. Rule: rare, could happen in the real
+London, never named or explained, never in the way of a task. Voice in the corn by a ball diamond at dusk;
+rusty tanker that will not stop following on a country road; clock downtown stuck at 10:04 in a thunderstorm;
+the same black cat twice; a stage lamp falls out of a clear sky (belongs with the edge of the map);
+two brothers in toques and earflaps outside a brewery; three hockey players with thick glasses.
 Chains (owner, same evening): not themselves, but a place that looks and feels alike under a name and
 with figures of our own: the Italian one with endless breadsticks, the pizza place with the singing
 animals and the games (Chuck E. Cheese in their words). Where they stood in London is not known yet.
