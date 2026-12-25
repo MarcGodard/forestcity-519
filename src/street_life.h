@@ -3761,6 +3761,7 @@ struct Life {
       eye = true;
       look_ = me;
     }
+    if (!eye && gTime - gLoudT < .5f && d < 13 && (n.id * 7 + (int)(gTime / 6)) % 3 == 0) eye = true, look_ = gLoudAt;  // whose music is that
     if (!eye && pals) {
       eye = true;
       look_ = m->p;

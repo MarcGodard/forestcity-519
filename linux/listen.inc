@@ -15,6 +15,9 @@ struct Listen {
     if (k == 0) ears.mowG = x, ears.mowT = 1e3f, ears.mowS = .3f;
     if (k == 1) ears.ring((int)x);
     if (k == 2) gCurrent = x;
+    if (k == 3) Ears::loudShare = x;
+    if (k >= 100 && k < 100 + RUN_N) snd.run(k - 100, hero.p + yawDir(hero.yaw) * 8.f + vec3{0, 1, 0}, x);
+    if (k >= 200 && k < 200 + SX_N) snd.at(k - 200, hero.p + yawDir(hero.yaw) * 8.f + vec3{0, 1, 0}, x);
   }
   static void aside(float m, int kind) {
     if (kind == 3) {
@@ -115,16 +118,22 @@ struct Listen {
     if (tape.empty()) return;
     play(~0, saves.dir + "/" + name + ".wav", true);
     for (int k = 0; k < parts; k++) play(1 << k, saves.dir + "/" + name + fmt(".%d.wav", k + 1), false);
-    float cars = 0, folk = 0, hum = 0, seen = 0, room = 0, shut = 0, snow = 0;
+    float cars = 0, folk = 0, hum = 0, seen = 0, room = 0, shut = 0, snow = 0, loud = 0;
+    std::map<int, int> on;
     std::map<int, int> count;
     for (auto &f : tape) {
       for (int i = 1; i < Audio::RIDES; i++) cars += f.s.ride[i].gain > .002f && f.s.ride[i].speed > 1;
-      folk += f.s.crowd, hum += f.s.hum, seen += f.moving, room += f.s.room, shut += f.s.inside, snow += f.s.snow;
+      folk += f.s.crowd, hum += f.s.hum, seen += f.moving, room += f.s.room, shut += f.s.inside, snow += f.s.snow, loud += f.s.loudCar.gain > .001f, on[f.s.loudCar.st]++;
       for (auto &e : f.ev) count[e.sfx]++;
     }
     fprintf(stderr, "listen %s: %.1f cars heard one by one, %.1f move within 140 m, bed %.1f dBA, crowd %.3f, room %.2f, inside %.2f, snow %.2f, sounds:", name.c_str(), cars / tape.size(), seen / tape.size(), hum / tape.size(), folk / tape.size(), room / tape.size(), shut / tape.size(), snow / tape.size());
     for (auto &c : count) fprintf(stderr, " %d x%d", c.first, c.second);
     fprintf(stderr, "\n");
+    if (loud > 0) {
+      fprintf(stderr, "listen %s: somebody's radio %.0f%% of the time, stations", name.c_str(), loud * 100 / tape.size());
+      for (auto &q : on) fprintf(stderr, " %d: %.1f s", q.first, q.second / 60.f);
+      fprintf(stderr, "\n");
+    }
     *this = Listen();
   }
 };

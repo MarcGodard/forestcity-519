@@ -38,6 +38,8 @@ static float ampOf(float dB) { return powf(10, (dB - FULL_DB) * .05f); }
 
 static vec3 breeze(float hour, int day, float now);  // cycling.h
 
+static float gHush = 0;  // how much of what is far off fresh snow swallows, 0 .. 1, see Ears::newSnow
+
 // ---- what vehicles give off ----
 struct Din {
   enum Class { CAR, VAN, LORRY, BIKE, PEDAL };
@@ -87,20 +89,21 @@ struct Din {
     for (int i = 0; i < 8; i++) o.v[i] = Oct::up(-t[i] * k);
     return o;
   }
+  static Oct snowed(float d) {  // loose snow is the best soft wall there is: little is left of the treble a street further on
+    static const float t[8] = {2, 4, 6, 8, 11, 14, 16, 18};
+    const float k = gHush * smooth(4, 70, d);
+    Oct o;
+    for (int i = 0; i < 8; i++) o.v[i] = k > 0 ? Oct::up(-t[i] * k) : 1;
+    return o;
+  }
   static Oct both(const Oct &a, const Oct &b) {
     Oct o;
     for (int i = 0; i < 8; i++) o.v[i] = a.v[i] * b.v[i];
     return o;
   }
 };
-// Trains near enough to be heard, told by trains.h: the nearest of their wheels and their engines, metres a second.
+// What a train gives off; where one is, trains.h says with Audio::run().
 struct TrainDin {
-  struct One {
-    vec3 wheels, engines;
-    float v = 0;
-    bool drawn = true;  // engines at work
-  } train[4];
-  int n = 0;
   static const Oct &wheel() {  // freight on jointed track, 15 m off, 40 km/h
     static const Oct o = Oct::of({78, 78, 79, 81, 80, 77, 71, 63}).at(82);
     return o;
@@ -117,7 +120,6 @@ struct TrainDin {
     return q;
   }
 };
-static TrainDin gRail;
 // Some traffic goes by current. Only as long as somebody else drives it: he who takes one finds an engine, a gauge and a tank, which is all the game has.
 static float gCurrent = .11f;  // that share of the newer ones; tests change it
 static bool byCurrent(int kind, uint32_t gen) { return (kind == VK_CROSS || kind == VK_SALOON || kind == VK_HATCH) && gen * 2654435761u >> 16 < 65536 * gCurrent; }
@@ -155,7 +157,7 @@ struct Roads {
     }
     for (int b = 0; b < BINS; b++) {
       const float d = 100 * exp2f(b / 13.f), house = -10 * built * (1 - expf(-d / 260));  // rows of houses let through what comes over the roofs and between them
-      go[b] = Din::arrives(d, soft + .6f * snow).times(Oct::up(house));
+      go[b] = Din::both(Din::arrives(d, soft + .6f * snow), Din::snowed(d)).times(Oct::up(house));
     }
     (void)p;
   }

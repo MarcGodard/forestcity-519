@@ -475,14 +475,12 @@ struct Trains {
     }
   }
   void sounds(vec3 me, float dt) {
-    gRail.n = 0;
-    for (int i = 0; i < runs && gRail.n < 4; i++) {
+    for (int i = 0; i < runs; i++) {
       const Train &t = run[i];
       const Line &l = line[t.line];
-      if (nearD[t.line] > 1500) continue;
-      TrainDin::One o;
-      o.wheels = on(l, clampf(nearS[t.line], t.tail(), t.head)), o.engines = on(l, t.head - LOCO * .5f) + vec3{0, 3, 0}, o.v = fabsf(t.v);
-      if (gap(o.wheels, me) < 1500 && t.head > 0 && t.tail() < l.len()) gRail.train[gRail.n++] = o;
+      if (nearD[t.line] > 1500 || t.head < 0 || t.tail() > l.len()) continue;
+      snd.run(RUN_WHEELS, on(l, clampf(nearS[t.line], t.tail(), t.head)), fabsf(t.v));
+      snd.run(RUN_LOCO, on(l, t.head - LOCO * .5f) + vec3{0, 3, 0}, std::max(.02f, fabsf(t.v)));
     }
     for (size_t i = 0; i < line.size(); i++) {
       const Train *t = nullptr;
