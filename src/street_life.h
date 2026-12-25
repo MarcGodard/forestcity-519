@@ -4573,7 +4573,7 @@ struct Traffic {
   std::vector<uint8_t> drove;  // tiles whose driveways are in spot
   uint32_t round = 0;
   float fullAt = -1;  // hour of the last look at who is in
-  static int8_t anyCar(Rng &q);
+  static int8_t anyCar(Rng &q, int where);
   void bin(int i) { spotBin[((int)floorf(spot[i].p.x / 40) & 63) * 64 + ((int)floorf(spot[i].p.z / 40) & 63)].push_back(i); }
   bool wanted(const Spot &k) const;
   bool occupied(const Spot &k) const;
