@@ -2416,7 +2416,7 @@
       if (c.mast) {
         add({6.1f, 5.55f, .2f}, PI / 2, c.phase, false);  // as townMast() has them
         add({-1.6f, 7, .2f}, PI / 2, c.phase, false);
-        if (gMap.node[node].arrow[c.phase & 1] > 0) add({7.0f, 5.55f, .2f}, PI / 2, c.phase + 2, false);
+        if (const Junction &j = gMap.node[node]; j.arrow[c.phase & 1] > 0 && dot(flat(xdir(X, yawDir(PI / 2))), j.heads[c.phase & 1]) < -.5f) add({7.0f, 5.55f, .2f}, PI / 2, c.phase + 2, false);
         add({.24f, 3.55f, 0}, 0, 1 - c.phase, false);
         add({0, 2.55f, .2f}, PI / 2, c.phase, true);
       } else {

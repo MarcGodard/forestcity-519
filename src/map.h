@@ -556,6 +556,7 @@ struct Junction {
   float rx = 8, rz = 6, off = 0;
   bool signal = false, calm = false;  // calm: one that only people on foot call, see Town::Node
   float green[2] = {22, 14}, arrow[2] = {0, 0}, yellow = 3, clear = 1;  // seconds. arrow: to turn left, before the green of that phase, 0 without. In a town by the size of the crossing, see buildTown()
+  vec3 heads[2] = {};  // which way those go who have the arrow
   std::vector<int> in, out;
 };
 enum Signal { SG_GREEN, SG_YELLOW, SG_RED };

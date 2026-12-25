@@ -213,18 +213,20 @@ inline void Traffic::survey() {
   if (gTown.on)  // two lanes side by side to turn left from need the crossing for themselves, and get an arrow
     for (int i = 0; i < n; i++)
       if (const Lane &l = gMap.lane[i]; !l.link && !l.bay && l.left >= 0 && !gMap.lane[l.left].bay && geo[i].left && geo[l.left].left) geo[i].spare = !l.next.empty() && (inBox(l) || inBox(gMap.lane[gMap.lane[l.next[0]].next[0]]));
-  if (gTown.on)
+  if (gTown.on) {
+    std::map<std::pair<float, int>, std::pair<int, vec3>> own;  // by clock and phase: the half of a road that has the arrow. Only one side: two lanes from here and any from there meet in the middle
     for (int i = 0; i < n; i++)
-      if (const Lane &l = gMap.lane[i]; geo[i].spare && !inBox(l))
+      if (Lane &l = gMap.lane[i]; geo[i].spare && !inBox(l)) {
+        const int h = l.road * 2 + l.against, p = l.phase & 1;
+        const Junction &o = gMap.node[l.n1];
+        const auto &w = own.insert({{o.off, p}, {h, o.p}}).first->second;
+        if (w.first != h || len(w.second - o.p) > 45) continue;
         for (auto &j : gMap.node)
-          if (const Junction &o = gMap.node[l.n1]; j.signal && !j.calm && j.off == o.off && len(j.p - o.p) < 45) j.arrow[l.phase & 1] = 9;  // all of a crossing has one clock
-  for (int i = 0; i < n; i++)
-    if (Lane &l = gMap.lane[i]; !l.link && l.n1 >= 0 && !l.next.empty() && gMap.node[l.n1].arrow[l.phase & 1] > 0 && !inBox(l) && geo[i].left && inBox(gMap.lane[gMap.lane[l.next[0]].next[0]])) {
-      l.arrow = true;
-      for (int k : l.next) gMap.lane[k].arrow = true;
-    }
-  for (int i = 0; i < n; i++)
-    if (const Lane &l = gMap.lane[i]; geo[i].spare && l.n1 >= 0) geo[i].spare = gMap.node[l.n1].arrow[0] + gMap.node[l.n1].arrow[1] <= 0;
+          if (j.signal && !j.calm && j.off == o.off && len(j.p - o.p) < 45) j.arrow[p] = 9, j.heads[p] = norm(flat(l.p.back() - l.p[l.p.size() - 2]));  // all of a crossing has one clock
+        for (int a = i; a >= 0; a = gMap.lane[a].left)
+          for (int k : gMap.lane[a].next) gMap.lane[a].arrow = gMap.lane[k].arrow = true, geo[a].spare = geo[gMap.lane[k].next[0]].spare = false;
+      }
+  }
   if (gTown.on)
     for (int i = 0; i < n; i++)
       if (const Lane &l = gMap.lane[i]; !l.link && l.len < TIGHT && l.n0 >= 0 && l.n1 >= 0 && gMap.node[l.n0].rx > 1.5f && gMap.node[l.n1].rx > 1.5f && !inBox(l)) {  // with lights on both, room beyond is enough

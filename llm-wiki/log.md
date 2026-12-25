@@ -26,7 +26,7 @@
   them on the clock of the trains (`Net::lamps()`), at once when he comes in, later drawn
   there by a quarter second a second, so no green goes out without its yellow. The note
   before, that everybody saw the same, was wrong. Versions up to 0.2 keep their own clock.
-- Two lanes to turn left where divided roads cross go on an arrow only (`Lane::arrow`, ask
+- Two lanes to turn left where divided roads cross go on an arrow only (`Lane::arrow`; one side of a road, or both sides lock in the middle; ask
   `gMap.lamp(lane)`, not `light()`). A short arrow for single lanes was tried: 11 % less
   got through.
 - Tried at Wharncliffe / Horton (three lanes into one, no lights) and dropped: sharing the
