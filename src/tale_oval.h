@@ -26,7 +26,7 @@ static Look cora() {
 }
 static Look rudy() {
   Look l = folk(94, false, .3f, 0, 0x8a3a30, 0x34383e);
-  return l.beard = 2, l.wear = WR_APRON, l.legT = 1, own(l);
+  return l.beard = 2, l.hairT = 13, l.hair = rgb(0x2a1c14), l.wear = WR_APRON, l.legT = 1, own(l);
 }
 static Look maude() {
   Look l = folk(181, true, .85f, 0, 0x50565c, 0x2f3a4c);
@@ -535,7 +535,7 @@ static void draw(Run *r, const Memory &m, MB &b, const Snap &, const View &v) {
       for (int k = 0; k < 9 - 3 * i; k++) {
         const int row = k < 4 ? 0 : k < 7 ? 1 : 2;
         const vec3 c = q + vec3{(row == 0 ? k - 1.5f : row == 1 ? k - 5.f : k - 7.5f) * .29f, .27f + row * .245f, 0};
-        b.st = S(0x3f6b2c, M_CLOTH, 1), b.cyl(c - vec3{0, 0, .42f}, c + vec3{0, 0, .42f}, .14f, .14f, 14);
+        b.st = S(0x2b4220, M_CLOTH, 1), b.cyl(c - vec3{0, 0, .42f}, c + vec3{0, 0, .42f}, .14f, .14f, 14);
         b.st = S(0x5a4028, M_PLAIN, 1), b.cyl(c - vec3{0, 0, .425f}, c + vec3{0, 0, .425f}, .11f, .11f, 14);
       }
     }
@@ -635,8 +635,8 @@ static const Story S = {
         {"DENISE", denise, BESIDE, When().hours(9, 20).if_(over()), {{"The nine sixteenths is mine. The rest is ours."}}},
     },
     {
-        {0, VK_STOCK, FIELD, RUST, .3f, at_(0, 0)},
-        {0, VK_STOCK, SPOT0, RUST, .3f, at_(1, 1)},
+        {0, VK_STOCK, FIELD, RUST, .5f, at_(0, 0)},
+        {0, VK_STOCK, SPOT0, RUST, .5f, at_(1, 1)},
         {0, VK_STOCK, OWN, PRIMER, 1, at_(2, 2)},
         {0, VK_STOCK, OWN, GREEN, 1, at_(7, 7) && is("door", 1)},
         {0, VK_STOCK, OWN, YELLOW, 1, at_(7, 7) && is("door", 2)},
