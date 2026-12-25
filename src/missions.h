@@ -183,10 +183,10 @@ struct CastMember {
     look = l;
   }
   void walk(vec3 q, float v = 1.7f, bool gone = false) {
+    if (len(flat(q - to)) > .1f) stuck = 0;  // some call this every tick
     to = q;
     pace = v;
     vanish = gone;
-    stuck = 0;
   }
   bool there() const { return len(flat(to - p)) < .5f; }
   void step(float dt) {
@@ -3317,6 +3317,7 @@ void Missions::step(float dt) {
     failT -= dt;
     gDash.hint(save.m == failed ? "T: try again from the last stop" : "T: try again", .2f);
     if (gKeys.retry) {
+      gKeys.retry = false;  // or the phone comes out as well
       failT = 0;
       failed == STORY ? taleAgain() : begin(failed, true, true);
     }
