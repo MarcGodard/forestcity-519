@@ -398,17 +398,7 @@ inline void Traffic::townSpots() {
     o.locked = q.chance(.4f);
     spot.push_back(o);
   };
-  for (auto &r : gTown.road) {
-    if (!r.town() || r.high() || r.rank < 5 || r.cars() < 4 || r.fwd + r.back > 2) continue;
-    const Kit::Way w(r.p);
-    for (float s = gMap.node[r.n0].rx + 14; s < w.len_ - gMap.node[r.n1].rx - 14; s += r.core() ? 7.f : 13.f)
-      if (q.chance(r.core() ? .5f : .16f)) {
-        vec3 d, c = w.at(s, &d);
-        const float side = q.chance(.5f) ? 1.f : -1.f;
-        if (r.bike[side < 0].kind) continue;
-        put(flat(c) + vec3{-d.z, 0, d.x} * (side * (r.hw - 1.05f)), atan2f(d.z * side, d.x * side));
-      }
-  }
+  kerbSpots();
   for (auto &p : gTown.poi)
     if (p.kind == 3)  // the force at home
       for (int k = 0; k < 4; k++) {
@@ -799,7 +789,8 @@ static float homesFull(float h, int day) {  // share of the cars of a street tha
   const int w = Env::weekday(day);
   return byClock(w == 0 || w == 6 ? rest : work, h);
 }
-inline bool Traffic::wanted(const Spot &k) const { return k.pit ? Kit::pitParty() : k.lot <= (k.home ? homesFull(gEnv.hour, gEnv.day) : lotsFull(gEnv.hour)) * 255; }
+#include "kerb.h"
+inline bool Traffic::wanted(const Spot &k) const { return k.pit ? Kit::pitParty() : k.kerb ? k.clear != 0 && k.lot <= kerbFull(k.kerb, gEnv.hour, gEnv.day) * 255 : k.lot <= (k.home ? homesFull(gEnv.hour, gEnv.day) : lotsFull(gEnv.hour)) * 255; }
 // Cars per metre of lane at this hour. Midtown is slow all day and only thins out in the small hours; the theatres keep their streets busy until midnight.
 inline float Traffic::density(int id) const {
   if (geo[id].shut || geo[id].spare) return 0;
@@ -1476,6 +1467,7 @@ inline void Traffic::parked(vec3 c) {
         for (int i : spotBin[(((int)floorf(c.x / 40) + a) & 63) * 64 + (((int)floorf(c.z / 40) + b) & 63)])
           if (len(flat(spot[i].p - c)) < 270) {  // before gather() begins to draw it
             Spot &k = spot[i];
+            if (k.kerb && k.clear < 0) k.clear = !kerbHeld(k.p, k.yaw, VEH[k.kind].half);  // asked once
             if (k.met + 1 != round) k.in = wanted(k) && !occupied(k);
             k.met = round;
             near_.push_back(i);
