@@ -24,6 +24,7 @@
 //   legs  his bicycle ten times a second: speed, grade, lean, circle it rides, what the legs do (give a span)    grades  the longest straight roads that are level, and the steepest
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h); shop=c,m,1 of those with known hours
+//   lamps=rail,now  forty minutes of the clock of the signals online, from that hour of the trains on, at once or (now 0) drawn there gently: what all lights show every five minutes
 //   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it), -10 price of petrol, -11 plaza sign, -12 billboard on a frame, -13 on a mast, -14 a screen
 //   geese=m, squirrel=m  so far before the nearest one, facing it
 //   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
@@ -1208,6 +1209,28 @@ struct Take {
       player.toFoot(onLand(v.at(v.s().door + vec3{0, 1, 0})), v.yaw() + PI / 2);
       mcam.yaw = cam.yaw = hero.yaw;
       traffic.last = hero.p;
+    } else if (c.what == "lamps") {
+      net.rail = n[0], net.skyT = net.real(), net.railT = net.railNow();
+      const double t0 = net.railT;
+      if (n[1] > 0) net.lamps(0, true);
+      const float was = gTime;
+      std::vector<std::array<float, 2>> gold(gMap.node.size(), {0, 0});
+      std::vector<std::array<int, 2>> had(gMap.node.size(), {-1, -1});
+      int snap = 0;
+      for (int i = 0; i <= 60 * 2400; i++) {
+        gTime = was + i * DT, net.railT = t0 + i * (double)DT * Env::FAST / 60;
+        net.lamps(DT);
+        uint32_t h = 0;
+        for (size_t k = 0; k < gMap.node.size(); k++)
+          if (gMap.node[k].signal)
+            for (int p = 0; p < 2; p++) {
+              const int g = gMap.light((int)k, p, gTime);
+              snap += had[k][p] == SG_GREEN && g == SG_RED, snap += had[k][p] == SG_YELLOW && g == SG_RED && gold[k][p] < 2.2f;
+              gold[k][p] = g == SG_YELLOW ? gold[k][p] + DT : 0, had[k][p] = g, h = h * 31 + g;
+            }
+        if (i % 18000 == 0) fprintf(stderr, "lamps: %.0f s on, own clock %.1f, off by %.3f s, all lights %08x, went out without a yellow %d\n", i * DT, gTime, net.railT * 60 / Env::FAST - gTime - gSignals, h, snap);
+      }
+      gTime = was;
     } else if (c.what == "day") {
       gEnv.day += (int)n[0];
     } else if (c.what == "world") {  // as if he had joined others, whose clock says so; below 0: back home

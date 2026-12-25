@@ -1976,7 +1976,7 @@ struct Life {
   bool mayCross(const Npc &n, const WalkNet::Link &l) const {
     float T = l.len / 1.9f;
     if (l.nd >= 0) {
-      if (gMap.walk(l.nd, l.ph, gTime, clampf(T - 2, 4, 8)) && roadClear(l, 2.2f)) return true;
+      if (gMap.walk(l.nd, l.ph, gTime, clampf(T - 1.5f, 4, 12)) && roadClear(l, 2.2f)) return true;
       return n.jay && len(l.p - me) < 70 && gMap.light(l.nd, l.ph, gTime) != SG_GREEN && roadClear(l, T + 1.5f);
     }
     return roadClear(l, T * .8f);
@@ -4165,7 +4165,7 @@ struct Life {
             f.wait = 0;
           }
           const auto &x = at(f.next);
-          bool go = x.kind != WalkNet::CROSS || x.nd < 0 || f.kit & FG_RUN || gMap.walk(x.nd, x.ph, gTime, clampf(x.len / 1.6f - 2, 4, 8));
+          bool go = x.kind != WalkNet::CROSS || x.nd < 0 || f.kit & FG_RUN || gMap.walk(x.nd, x.ph, gTime, clampf(x.len / 1.6f - 2, 4, 12));
           if (go) {
             f.link = f.next;
             f.next = -1;

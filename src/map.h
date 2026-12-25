@@ -645,7 +645,7 @@ struct RoadMap {
     const Junction &j = node[nd];
     if (!j.signal) return SG_GREEN;
     const float wait = j.yellow + j.clear, a = j.green[0] + (j.calm ? CYCLE : 0), all = a + j.green[1] + 2 * wait;  // longer green for the road
-    float q = fmodf(t + j.off, all);
+    float q = (float)fmod(t + gSignals + j.off, (double)all);
     if (q < 0) q += all;
     if (phase == 1) q -= a + wait;
     if (q < 0) return SG_RED;
@@ -1495,6 +1495,8 @@ struct RoadMap {
   }
 };
 static RoadMap gMap;
+// Two divided roads cross at four nodes a few metres apart, each with its lights. Whoever is between them has passed the light already and clears the crossing.
+static bool inBox(const Lane &l) { return !l.link && l.len < 26 && l.n0 >= 0 && l.n1 >= 0 && gMap.node[l.n0].signal && gMap.node[l.n1].signal; }
 // Bus stops of a city pack, each at the kerb of the road it belongs to. n: towards that road, d: the way the bus stands.
 struct TownStop {
   vec3 p, n, d;
