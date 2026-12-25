@@ -93,6 +93,7 @@
 //   slope=p  at the foot of grass that climbs p in a hundred, facing up it
 //   ramp=k,m  m before the k-th launch ramp, facing it
 //   circle=v,s  drives with the wheel hard over (s: that far, below 0 to the left) at v km/h and tells how wide the circle is (give a span of 8 s)
+//   paved=r  to the nearest place that is all asphalt for r m around
 //   wound  shoots whoever is nearest once with his pistol, wound=1 an officer; wounds  tells every second whether that one is up again (give a span)
 //   crush=m  pushes the roof over the driver in so far
 //   clipwait  waits for them to be done and tells how long they took    clipnow  where he is, and the tick    clipquit  ends the program as the window does, while they are being made    lend=s  tells the address of the page for the phone and keeps it open for s seconds
@@ -1862,6 +1863,21 @@ struct Take {
         player.bullet(at - f * 1.5f, f, 90, .35f, DR_PLAYER, -1);
         woundOf = b, fprintf(stderr, "wound at %.1f: %s %d hp %.2f\n", gTime, b >= NPC_N ? "officer" : "passer-by", b, life.npc[b].hp);
       }
+    } else if (c.what == "paved") {  // to the nearest place with nothing but asphalt within n[0] m
+      const float R = n[0] ? n[0] : 25;
+      bool done = false;
+      for (float d = 0; d < 6000 && !done; d += 12)
+        for (float w = 0; w < TAU && !done; w += 12 / std::max(d, 12.f)) {
+          const vec3 q = hero.p + vec3{cosf(w) * d, 0, sinf(w) * d};
+          bool all = true;
+          for (float x = -R; x <= R && all; x += 5)
+            for (float z = -R; z <= R && all; z += 5)
+              if (x * x + z * z <= R * R) {
+                const TownClass t = gTown.at(q.x + x, q.z + z);
+                all = t == TC_LOT || t == TC_ROAD || t == TC_APRON;
+              }
+          if (all) done = true, player.toFoot(onLand({q.x, gTown.lift(q.x, q.z) + 1, q.z}), hero.yaw), fprintf(stderr, "paved: %.0f %.0f, %.0f m off\n", q.x, q.z, d);
+        }
     } else if (c.what == "corner") {
       const std::string a = c.text.substr(0, c.text.find(',')), b = c.text.substr(c.text.find(',') + 1);
       std::map<int, int> at;
