@@ -10,7 +10,7 @@
 #undef FAR  // zlib leaves it behind
 
 static const float CURB = .14f;
-enum TownClass : uint8_t { TC_ROAD, TC_WALK, TC_GRASS, TC_LOT, TC_WATER, TC_WOOD, TC_FARM, TC_SAND, TC_YARD, TC_PITCH, TC_DECK, TC_PATH, TC_PAVED, TC_APRON, TC_GRAVEL, TC_BANK, TC_SETT, TC_SOFFIT, TC_N };  // soffit: underside of a deck, only to look at
+enum TownClass : uint8_t { TC_ROAD, TC_WALK, TC_GRASS, TC_LOT, TC_WATER, TC_WOOD, TC_FARM, TC_SAND, TC_YARD, TC_PITCH, TC_DECK, TC_PATH, TC_PAVED, TC_APRON, TC_GRAVEL, TC_BANK, TC_SETT, TC_SOFFIT, TC_HARD, TC_N };  // soffit: underside of a deck, only to look at. hard: shoulder of a highway, not in the pack, see highway.h
 enum TownBuilding { TB_HOUSE, TB_SHED, TB_ROW, TB_OFFICE, TB_FLATS, TB_STORE, TB_PLANT, TB_CIVIC, TB_CHURCH, TB_CANOPY, TB_GLASS, TB_PARKADE, TB_STATION, TB_POLICE };
 
 struct TownRoad {
@@ -159,7 +159,8 @@ struct TownLayer {
   TownClass k;
   std::vector<vec2> v;
   std::vector<uint32_t> i;
-  std::vector<uint8_t> up;  // TC_BANK only: height of each corner, 255 a kerb
+  std::vector<uint8_t> up;  // TC_BANK and TC_HARD only: height of each corner, 255 a kerb
+  bool stone = false;       // TC_HARD: gravel
 };
 struct TownTile {
   float x0, z0;
@@ -214,7 +215,7 @@ struct TownTile {
       if (u <= .001f && v <= .001f && w <= .001f && wet && l.k == TC_WATER) *wet = true;
       if (u <= .001f && v <= .001f && w <= .001f && (best == TC_N || best == TC_WATER)) {  // a deck lies over its water
         best = l.k;
-        if (l.k == TC_BANK && up && u + v + w < -1e-5f) {
+        if (!l.up.empty() && up && u + v + w < -1e-5f) {
           const float s = u + v + w, a = l.up[t[0]] * v / s, b = l.up[t[1]] * w / s, c = l.up[t[2]] * u / s;
           *up = (a + b + c) * CURB / 255;
           if (n) {
@@ -229,6 +230,7 @@ struct TownTile {
   }
 };
 
+#include "highway.h"
 struct Town {
   static constexpr float T = 256;
   using Shop = TownHouse::Shop;
@@ -257,6 +259,7 @@ struct Town {
     std::vector<Place> stop;
   };
   std::vector<BusLine> line;
+  TownSides sides;
   std::vector<Place> district, poi;  // poi kinds: 1 fuel 2 hospital 3 police 4 school 5 fire station 6 skate park 7 bus stop 8 with a shelter 9 with none 10 plane 11 helicopter 12 church 13 food for the poor
   struct Track {
     bool bridge;
@@ -513,6 +516,7 @@ struct Town {
         }
       }
     }
+    sides.build(road, [&](int n) { return text(n); }, x0, z0, nx, nz);
     district.resize(in.g<uint32_t>());
     for (auto &d : district) {
       d.kind = 0;
@@ -927,6 +931,10 @@ struct Town {
         for (auto &q : l.up) q = in.g<uint8_t>();
       }
       for (auto &q : l.i) q = l.v.size() < 65536 ? in.g<uint16_t>() : in.g<uint32_t>();
+    }
+    sides.cut(*t);
+    for (size_t k = 0; k < t->layer.size(); k++) {
+      TownLayer &l = t->layer[k];
       for (uint32_t i = 0; i + 2 < l.i.size() && l.k != TC_SOFFIT; i += 3) {
         vec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f};
         for (int c = 0; c < 3; c++) {
@@ -1027,6 +1035,7 @@ struct Town {
         for (auto &s : h.shop)
           if (const auto q = of.find(s.nth); q != of.end() && q->second < (int)weeks.size()) s.week = q->second;
     }
+    sides.clear(*t);
     return t;
   }
   TownClass at(float x, float z) const {

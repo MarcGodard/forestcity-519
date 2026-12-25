@@ -71,6 +71,8 @@
 //   world=h,d  the clock of a world with others, at hour h, d days from his own; world=-1  home again
 //   heap=m,v  his vehicle m before what the nearest house has put out for collection, going at it with v m/s
 //   swipe=k  beside the door of garbage truck k, see trash
+//   porch=m,a,n,up,pitch  the eye stands m metres before the front of the n-th nearest house, a degrees to its right as one looks out of it, up metres above the ground, and looks at the house; tells what kind it is (give a span)
+//   stoops=1  walks up to every front door within 110 m and along every drive, and tells which cannot be reached or have something solid on them
 //   trash=-1  no trucks on collection days; trash=k,d,h,r,g  the next collection day where he is, g 1: one with garbage, 2: the day stays as it is; tells of truck k, 0 garbage and green bins, 1 blue boxes, and films it from d m behind, h up and r to its right (give a span)
 //   odds  what the casino pays back, and what houses cost
 //   lanes=r  the lanes that end within r m of him, and where each goes on
@@ -229,7 +231,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "kinds" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
+      } else if (c.what != "kinds" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -508,6 +510,14 @@ struct Take {
         return;
       }
       if (const int i = n[1] > 0 ? put : hero.veh, t = i >= 0 ? cars.hang(i, {1, 1, 1}, n[0] * PI / 180) : -1; t >= 0) cars.v[t].mode = VM_SIM, cars.v[i].mode = VM_SIM;
+    } else if (c.what == "kerbs") {  // places at the kerb: in the whole city, and near here by what holds them free
+      int all[3] = {}, held[5] = {}, in = 0;
+      for (auto &k : traffic.spot) all[k.kerb]++;
+      for (int i : traffic.near_)
+        if (auto &k = traffic.spot[i]; k.kerb) held[kerbHeld(k.p, k.yaw, VEH[k.kind].half)]++, in += k.in;
+      fprintf(stderr, "kerbs: %d before shops, %d before houses; near here %d taken, %d free of trouble, hydrant %d, stop %d, no kerb %d, drive %d\n", all[1], all[2], in, held[0], held[1], held[2], held[3], held[4]);
+      for (int i : traffic.near_)
+        if (const auto &k = traffic.spot[i]; k.kerb && k.in && ++in % 12 == 0) fprintf(stderr, "kerbs: %.0f %.0f yaw %.0f\n", k.p.x, k.p.z, k.yaw * 180 / PI);
     } else if (c.what == "rigs") {  // counts them, and how they lie to the road and to each other
       int all = 0, near_ = 0, over = 0, hit = 0;
       float bend = 0;
@@ -1420,6 +1430,52 @@ struct Take {
       fprintf(stderr, "bank before him at %.0f %.0f yaw %.0f\n", to.x, to.z, yaw * 57.3f);
       player.toFoot(to, yaw);
       mcam.yaw = cam.yaw = yaw;
+    } else if (c.what == "stoops") {
+      int doors = 0, shut = 0, drives = 0, full = 0, wings = 0, shared = 0;
+      std::vector<Kit::Drive> strip;
+      for (int b = gTown.iz(hero.p.z - 110); b <= gTown.iz(hero.p.z + 110); b++)
+        for (int a = gTown.ix(hero.p.x - 110); a <= gTown.ix(hero.p.x + 110); a++)
+          for (auto &h : gTown.get(a, b).house) {
+            if (!h.plan.style || len(h.p[0] - vec2{hero.p.x, hero.p.z}) > 110) continue;
+            vec2 r;
+            const vec2 door = Kit::homeDoor(h, &r), out{-r.y, r.x};
+            vec3 p{door.x + out.x * 5, 0, door.y + out.y * 5}, n;
+            p.y = W.ground(p.x, p.z, terrainY(p.x, p.z) + .5f).y;
+            for (int i = 0; i < 400; i++) {
+              const vec2 to = door + out * .4f - vec2{p.x, p.z};
+              if (len(to) < .12f) break;
+              const vec2 d = norm(to) * .03f;
+              p.x += d.x, p.z += d.y;
+              W.collide(p, .29f, .43f, 1.62f, n);
+              p.y = W.ground(p.x, p.z, p.y + .45f).y;
+            }
+            doors++;
+            if (len(door - vec2{p.x, p.z}) > .9f) {
+              int who = -1;
+              const vec2 d = norm(door - vec2{p.x, p.z}) * .1f;
+              vec3 e{p.x + d.x, p.y, p.z + d.y};
+              W.collide(e, .29f, .43f, 1.62f, n, -1, &who);
+              shut++, fprintf(stderr, "stoops: door at %.1f %.1f, he stands %.1f m off, year %d, prop %d, surface %d, %.2f above him\n", door.x, door.y, len(door - vec2{p.x, p.z}), h.plan.year, who < 0 || W.sol[who].prop < 0 ? -1 : W.props[W.sol[who].prop].kind, who < 0 ? -1 : W.sol[who].surf, who < 0 ? 0 : W.sol[who].yb - p.y);
+            }
+            for (size_t k = 1; k < h.plan.box.size() && wings < 3; k++)
+              if (h.plan.box[k].z1 > h.plan.box[0].z1 + 1 && h.plan.box[k].form == 1) wings++, fprintf(stderr, "stoops: a wing to the street at %.1f %.1f, seen from %.1f %.1f\n", door.x, door.y, door.x + out.x * 14, door.y + out.y * 14);
+            Kit::Drive g;
+            if (!Kit::houseDrive(h, g)) continue;
+            for (auto &o : strip)
+              if (len(o.at(3, 0) - g.at(3, 0)) < 5 && dot(o.out, g.out) > .9f && shared++ < 3) fprintf(stderr, "stoops: one strip for two drives at %.1f %.1f, out %.2f %.2f\n", g.at(3, 0).x, g.at(3, 0).y, g.out.x, g.out.y);
+            strip.push_back(g);
+            drives++;
+            for (float s = g.from + .5f; s < g.to; s += .3f) {
+              const vec2 q = g.at(s, 0);
+              vec3 e{q.x, gTown.lift(q.x, q.y), q.y};
+              int who = -1;
+              if (W.collide(e, .85f, .3f, 1.4f, n, -1, &who)) {
+                full++, fprintf(stderr, "stoops: something on the drive at %.1f %.1f, prop %d, house %d, surface %d, top %.2f, half %.2f\n", q.x, q.y, W.sol[who].prop < 0 ? -1 : W.props[W.sol[who].prop].kind, W.sol[who].house, W.sol[who].surf, W.sol[who].yb - gTown.lift(q.x, q.y), g.half);
+                break;
+              }
+            }
+          }
+      fprintf(stderr, "stoops: %d doors, %d out of reach; %d drives, %d with something on them\n", doors, shut, drives, full);
     } else if (c.what == "lawn") {  // where the next n m to the east are open grass
       for (float r = 0; r < 120; r += 4)
         for (float a = 0; a < 6.2f; a += .4f) {
@@ -1581,6 +1637,23 @@ struct Take {
       const int was = hero.weapon;
       game.in.wheel = n[0], player.turnedT = 0, player.arms(game.in, 0), game.in.wheel = 0;
       fprintf(stderr, "notch: weapon %d to %d\n", was, hero.weapon);
+    } else if (c.what == "customshop") {
+      const vec3 f = yawDir(CustomShop::at.yaw), q = CustomShop::at.p + f * n[0];
+      player.toFoot(q + vec3{0, .2f, 0}, CustomShop::at.yaw + (n[1] > 0 ? 0 : PI)), mcam.yaw = CustomShop::at.yaw + PI;
+      fprintf(stderr, "customshop at %.1f %.1f yaw %.2f\n", CustomShop::at.p.x, CustomShop::at.p.z, CustomShop::at.yaw);
+    } else if (c.what == "wears" && hero.veh >= 0) {  // n[0]: one of the looks below; n[1]: its paint
+      static const uint8_t w[][Custom::N] = {{0}, {1, 0, 0, 0, 1, 1}, {0, 7, 0, 0, 0, 0, 0, 1, 44, 12, 0, 0, 5, 1, 0, 11, 1}, {2, 0, 4, 1, 0, 0, 0, 5, 50, 20, 2, 0, 1, 2, 5}, {3, 12, 0, 0, 2, 249, 0, 0, 0, 0, 0, 0, 7, 2, 0, 0, 1}, {0, 7, 0, 0, 0, 0, 0, 7, 44, 12, 0, 0, 9, 1, 6}, {5, 6, 1, 7, 3, 12, 2, 0, 0, 0, 0, 0, 3, 3, 6, 12}, {1, 148, 0, 0, 0, 0, 0, 4, 2, 5, 2, 0, 10, 2, 0, 12}, {0, 1, 2, 148, 0, 0, 0, 2, 44, 12, 1, 1, 6, 0, 1, 0, 1}, {1, 180, 0, 0, 4, 1, 0, 3, 3, 1, 0, 2, 2, 2, 249, 0, 0}, {4, 5, 0, 0, 5, 250, 1, 6, 12, 7, 0, 1, 8, 1, 0, 12, 2}, {2, 84, 3, 7, 0, 0, 0, 0, 0, 0, 0, 0, 4, 1, 251}};
+      Custom k;
+      memcpy(k.v, w[(int)n[0] % (int)(sizeof w / sizeof *w)], Custom::N);
+      if (n[1] > 0) k.v[Custom::PAINT] = (uint8_t)n[1];
+      k.mend();
+      Vehicle &v = cars.v[hero.veh];
+      v.kit = (int16_t)gKits.of(k);
+      if (k.v[Custom::PAINT]) v.col = Custom::colour(k.v[Custom::PAINT]);
+      missions.wear(v.own, k, v.col);
+    } else if (c.what == "worn") {
+      for (size_t i = 0; i < missions.owns.size(); i++) fprintf(stderr, "worn %zu: kind %d %06x %s\n", i, missions.owns[i].first, missions.owns[i].second, i < missions.dress.size() ? missions.dress[i].hex().c_str() : "");
+      if (hero.veh >= 0) fprintf(stderr, "worn: sits in kind %d own %d kit %d %s, $%ld, page %d\n", cars.v[hero.veh].kind, cars.v[hero.veh].own, cars.v[hero.veh].kit, gKits.at(cars.v[hero.veh].kit).hex().c_str(), hero.cash, (int)front.page);
     } else if (c.what == "honest") {  // what is shady, and how near it comes to a real garage
       float best = 1e9f;
       std::string who;
@@ -1608,6 +1681,7 @@ struct Take {
       if (hero.veh >= 0) fprintf(stderr, "honest: the car he sits in is %s\n", missions.his(cars.v[hero.veh]) ? "his" : "somebody's");
     } else if (c.what == "own" && hero.veh >= 0) {
       Vehicle &v = cars.v[hero.veh];
+      missions.owns.push_back({v.kind, 0x8a1c1c}), missions.dress.resize(missions.owns.size()), v.own = (int16_t)(missions.owns.size() - 1);
       missions.bought_.push_back(v.gen), v.health = n[0] > 0 ? n[0] : v.health, v.fireT = n[1];
     } else if (c.what == "cash") {
       hero.cash = (long)n[0];
@@ -2327,6 +2401,26 @@ struct Take {
             fprintf(stderr, "aboard: %s\n", with < 0 ? "nobody" : VEH[traffic.ag[with].kind].name);
           }
           if (with >= 0 && traffic.ag[with].on && traffic.ag[with].gen == withGen) hero.p = traffic.ag[with].p + vec3{0, 9, 0}, hero.v = {0, 0, 0}, traffic.last = hero.p, hide = true, aboard = &c;
+        } else if (c.what == "porch") {
+          if (!c.done) {
+            std::vector<std::pair<float, const TownHouse *>> near_;
+            for (int b = gTown.iz(hero.p.z - 90); b <= gTown.iz(hero.p.z + 90); b++)
+              for (int a = gTown.ix(hero.p.x - 90); a <= gTown.ix(hero.p.x + 90); a++)
+                for (auto &h : gTown.get(a, b).house)
+                  if (h.plan.style && h.main < (int)h.p.size()) near_.push_back({len(h.p[h.main] - vec2{hero.p.x, hero.p.z}), &h});
+            std::sort(near_.begin(), near_.end());
+            const size_t k = (size_t)c.n[2];
+            if (k < near_.size()) {
+              const TownHouse &h = *near_[k].second;
+              const vec2 A = h.p[(h.main + 1) % h.p.size()], B = h.p[h.main], u = norm(B - A), out{-u.y, u.x}, m = (A + B) * .5f;
+              const float g = c.n[1] * PI / 180;
+              const vec2 e = m + (out * cosf(g) + u * sinf(g)) * c.n[0], d = m - e;
+              fprintf(stderr, "porch: %s, %d, at %.0f %.0f\n", gTown.homely[h.plan.style - 1].get("note", "?"), h.plan.year, m.x, m.y);
+              c.n[0] = e.x, c.n[1] = c.n[3] > 0 ? c.n[3] : 1.6f, c.n[2] = e.y, c.n[3] = atan2f(d.y, d.x) * 180 / PI;
+            }
+            c.done = true;
+          }
+          eye = &c;
         } else if (c.what == "hide") {
           hide = true;
         } else if (c.what == "snap") {
