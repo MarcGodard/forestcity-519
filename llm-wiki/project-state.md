@@ -316,3 +316,8 @@ Riding trains (owner's idea, same day), with the exploring tasks: run beside a s
 falls that hurt, police at the next crossing; standing on moving things first (flat car, pickup, bus), also for others online.
 Quality means realism more than anything (owner, 2026-12-24): a change is better when it looks and moves more like the real London, measured
 against photos and the way things behave, not when it is prettier, sharper or more colourful. Time won goes there first.
+
+Weather one can feel (owner, 2026-12-24: fog, wet roads and ice patches, drops on windshields): fog brings headlights, slower traffic and its own icon;
+ice is to be seen as a dull shine; wet roads freeze without snow, bridges first; roads stay wet far longer than a minute, longest when it is cold;
+drops on the windshield from the driver's seat and on glass seen from outside, streaking back with speed, swept by wipers that move with the rain, snow
+building up between sweeps. Dry under bridges and roofs. All of it measured with the speed work: drops only where a camera is near the glass.
