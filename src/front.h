@@ -1341,7 +1341,8 @@ struct Front {
   // ---- everything flat, once per frame ----
   void paint(bool play, bool tape, const Snap &s, const View &v, float dt, GLuint fb, int pw, int ph) {
     ink.begin(fb, pw, ph);
-    if (play) {
+    if (play && tale::plays.whole()) tale::plays.draw(false);  // he looks through a telescope: nothing else on the screen
+    else if (play) {
       ui.begin(pw, ph);
       player.sight(v);
       ui.flush(fb, pw, ph);

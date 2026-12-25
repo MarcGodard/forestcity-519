@@ -42,11 +42,12 @@ struct Dome {
     }
   }
   void draw(MB &b, const View &v, bool within) {
+    const float glow = within ? .05f : 0;  // a red lamp, so that eyes stay used to the dark
     const float y = foot(), d = len(vec2{v.eye.x, v.eye.z} - c);
     if (y < -1e8f || d > 900 || v.fov < .2f) return;
     b.X = mAt({c.x, y, c.y}, turn);
     static const float Z[] = {-3.45f, -3.3f, -2.9f, -2.3f, -1.7f, -1.15f, -SLIT, SLIT, 1.15f, 1.7f, 2.3f, 2.9f, 3.3f, 3.45f};
-    const Finish metal = S(0x4a4c50, M_METAL, .5f, 0, .2f), cream = S(0xd8d0bc, M_PLAIN, .9f);
+    const Finish metal = S(0x4a4c50, M_METAL, .5f, 0, .2f), cream = S(within ? 0xd8a088 : 0xd8d0bc, M_PLAIN, .9f, glow);
     for (int in = 0; in < (within || d < 12 ? 2 : 1); in++) {
       b.st = in ? cream : metal;
       const float r = in ? R_ - .1f : R_;
@@ -67,12 +68,12 @@ struct Dome {
       b.st = S(0x2e2a2a, M_METAL, .5f), b.cyl({0, .06f, 0}, {0, .2f, 0}, R_ - .16f, R_ - .16f, 36, false);
     }
     if (within || (d < 60 && open > .1f)) {
-      b.st = S(0xc49a7c, M_PLAIN, .5f), b.cyl({0, 0, 0}, {0, 1.62f, 0}, .26f, .17f, 4);
+      b.st = S(0xc49a7c, M_PLAIN, .5f, glow), b.cyl({0, 0, 0}, {0, 1.62f, 0}, .26f, .17f, 4);
       const vec3 q = dir(), p{0, 1.75f, 0}, s = norm(cross(q, vec3{0, 1, 0}));
       b.st = S(0x2e2e34, M_METAL, .4f), b.cyl(p - s * .5f, p + s * .3f, .07f, .07f, 12);
       for (int i = 0; i < 4; i++) b.cyl(p - s * (.52f + i * .07f), p - s * (.56f + i * .07f), .17f, .17f, 16);
       const vec3 o = p + s * .3f;
-      b.st = S(0x3a2a78, M_METAL, .3f), b.cyl(o - q * 1.35f, o + q * 1.95f, .115f, .135f, 20);
+      b.st = S(0x3a2a78, M_METAL, .3f, glow), b.cyl(o - q * 1.35f, o + q * 1.95f, .115f, .135f, 20);
       b.st = S(0x55605e, M_METAL, .45f);
       for (float k : {-1.35f, -.6f, .1f, .9f, 1.9f}) b.cyl(o + q * k, o + q * (k + .07f), .155f, .155f, 20);
       b.st = S(0x2a2c30, M_METAL, .4f), b.cyl(o - q * 1.6f, o - q * 1.35f, .04f, .06f, 14), b.cyl(o + s * .24f - q * .3f, o + s * .24f + q * .75f, .12f, .12f, 18), b.cyl(o - s * .2f - q * 1.2f, o - s * .2f - q * .5f, .03f, .035f, 10);
@@ -126,9 +127,9 @@ struct Night : Play {
                        {"THE CLUSTER IN HERCULES", "A few hundred thousand suns in one ball. This light set out more than twenty thousand years ago.", .0070f, -1, 250.42, 36.46, 260, .0011f},
                        {"THE DOUBLE CLUSTER", "Two towns side by side. Seven thousand years for the light, so do not wave.", .022f, -1, 34.9, 57.13, 90, .005f},
                        {"ALBIREO", "One gold, one blue. Without the telescope it is one star, and nobody is the wiser.", .0011f, -1, 292.68, 27.96}};
-    std::sort(C.begin(), C.end(), [](const Aim &a, const Aim &b) { return to(a).y > to(b).y; });
-    for (auto &q : C)
-      if (o.size() < 3 && up(to(q)) > LOW) o.push_back(q);
+    for (float low : {.55f, LOW})  // what stands high first
+      for (auto &q : C)
+        if (o.size() < 3 && up(to(q)) > low && std::none_of(o.begin(), o.end(), [&](const Aim &a) { return a.name == q.name; })) o.push_back(q);
     return o;
   }
   void begin() override { aim = evening(), dome.turn = 200 * PI / 180, dome.open = 0, next(); }
@@ -192,9 +193,10 @@ struct Night : Play {
     const auto spot = [&](float x, float y, float r, unsigned c, float k) { soft < 1 ? ink.disc(x, y, r, C(c, k)) : ink.shade(x - r - soft * .3f, y - r - soft * .3f, 2 * r + soft * .6f, 2 * r + soft * .6f, r + soft * .3f, soft, C(c, k / (1 + soft * .05f))); };
     if (a.dust) {
       Rng q(a.name.size() * 77u);
+      const bool two = a.name == "THE DOUBLE CLUSTER";
       for (int i = 0; i < a.dust; i++) {
-        const float w = powf(q.r(0, 1), a.dust > 200 ? 1.7f : .8f) * a.wide * one, k = q.r(0, TAU), m = q.r(.25f, .8f);
-        spot(cx + w * cosf(k), cy + w * sinf(k), a.dust > 200 ? .9f : 1.1f, 0xf0f0ff, m * (soft > 1 ? .5f : 1));
+        const float w = powf(q.r(0, 1), a.dust > 200 ? 1.7f : two ? 1.3f : .8f) * a.wide * (two ? .6f : 1) * one, k = q.r(0, TAU), m = q.r(.25f, .8f);
+        spot(cx + w * cosf(k) + (two ? i & 1 ? .0037f * one : -.0037f * one : 0), cy + w * sinf(k), a.dust > 200 ? .9f : 1.1f, 0xf0f0ff, m * (soft > 1 ? .5f : 1));
       }
     }
     if (a.body < 0 || a.body == Heaven::MOON) return;
@@ -215,7 +217,11 @@ struct Night : Play {
           for (int i = 0; i <= 24; i++) {
             const float g = PI * i / 24 + (half ? 0 : PI);
             const vec2 p = c + (e_ * cosf(g) - n * (sinf(g) * b_ * near_)) * (r * w);
-            if (i) ink.line(was, p, r * .045f + soft * .2f, C(w < 1.52f ? 0x8a7c62 : 0xd8c8a0, (w < 1.52f ? .5f : .9f) * k));
+            if (i)
+              for (int j = 0; j < (soft > 1 ? 6 : 1); j++) {
+                const vec2 o_ = soft > 1 ? vec2{cosf(j * 1.047f), sinf(j * 1.047f)} * (soft * .35f) : vec2{0, 0};
+                ink.line(was + o_, p + o_, r * .045f + soft * .12f, C(w < 1.52f ? 0x8a7c62 : 0xd8c8a0, (w < 1.52f ? .5f : .9f) * (soft > 1 ? k * .2f : 1)));
+              }
             was = p;
           }
         }
@@ -262,6 +268,10 @@ struct Night : Play {
     if (stage == 2) eyepiece();
     if (stage) {
       ink.ring(cx, cy, R + W_ * .5f, W_, C(0x030304));
+      if (stage == 1 && aim[at].body != Heaven::MOON) {  // to the bare eye it is a point, or a little cloud
+        const float one = H / .105f, x = cx - px * one, y = cy + py * one, r = aim[at].dust ? 9 : 2.4f;
+        if (len(vec2{x - cx, y - cy}) < R) ink.shade(x - r, y - r, 2 * r, 2 * r, r, aim[at].dust ? 9 : 2, C(0xf4f2ff, aim[at].dust ? .45f : 1));
+      }
       if (stage == 1) ink.line({cx - R, cy}, {cx - 12, cy}, 1.5f, C(0xc03020, .8f)), ink.line({cx + 12, cy}, {cx + R, cy}, 1.5f, C(0xc03020, .8f)), ink.line({cx, cy - R}, {cx, cy - 12}, 1.5f, C(0xc03020, .8f)), ink.line({cx, cy + 12}, {cx, cy + R}, 1.5f, C(0xc03020, .8f));
       if (stage == 1 && len(vec2{px, py}) < .0022f) ink.ring(cx, cy, 16, 2, C(GREEN));
     }
@@ -306,7 +316,11 @@ struct Night : Play {
 };
 static Night *watching() { return plays.on() ? dynamic_cast<Night *>(plays.now) : nullptr; }
 static void domeDraw(MB &b, const View &v) {
-  if (Stories::here()) dome.draw(b, v, watching() != nullptr);
+  if (!Stories::here()) return;
+  static float was = 0;
+  if (!watching()) dome.open = std::max(0.f, dome.open - clampf(gTime - was, 0, .1f) * .12f);  // somebody closes it behind him
+  was = gTime;
+  dome.draw(b, v, watching() != nullptr);
 }
 static bool domeView(View &v) {
   const Night *n = watching();

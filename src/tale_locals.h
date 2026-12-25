@@ -202,11 +202,11 @@ static const Task ALL[] = {
      95, 1, "Got breakfast right", "Nine tables hum along"},
 
     {NOT_YET, "balbonis", "TWO DOZEN, STILL WARM", "Balboni's Donut Shop on Hamilton Road, and an office downtown that has a meeting.",
-     {{"LORNA", one<677, 1, 40, 0xc86a7a>, kerb(2880, 362), open(8, 12)}, {"DEV", one<678, 0, 30, 0x4a5a78>, kerb(262, -112), When().hours(8, 13).if_({[](const Memory &) { return false; }})}},
+     {{"LORNA", one<677, 1, 40, 0xc86a7a>, at(2864.2f, 365.9f, -87), open(8, 12)}, {"DEV", one<678, 0, 30, 0x4a5a78>, kerb(225, -98), When().hours(8, 13).if_({[](const Memory &) { return false; }})}},
      open(8, 11.5f),
      {talk({{A, "Two dozen, glazed ten minutes ago. If the lid touches them, it is a dozen and a mess."}, {A, "Dundas and Wellington. Brake like your grandmother is holding the coffee."}}),
-      take(kerb(2885, 362), BOX, "the box", "Take the box beside Lorna"),
-      go(kerb(262, -112), "Bring the donuts to Dundas and Wellington, gently", 14).smooth("THE GLAZE", "stuck").by(400, "cold"),
+      take(at(2868.5f, 365.7f), BOX, "the box", "Take the box beside Lorna"),
+      go(kerb(225, -98), "Bring the donuts to Dundas and Wellington, gently", 14).smooth("THE GLAZE", "stuck").by(400, "cold"),
       give(B, "the box", "Give Dev the box"),
       talk({{B, "They are still warm. You have just saved a budget meeting.", !is("stuck") && !is("cold")}, {B, "Half of them live on the lid now. Those are mine, then.", is("stuck")}, {B, "Cold? No. Rested. That is what I will tell them.", is("cold") && !is("stuck")}})},
      120, 1, "Donuts in one piece", "Two dozen, one meeting"},
@@ -252,7 +252,7 @@ static const Task ALL[] = {
      }},
 
     {NOT_YET, "laser", "TWO KINDS OF LIGHT", "Laser Quest on Carling Street: a stage at one end, laser tag at the other.",
-     {{"TESS", one<743, 1, 30, 0x5a2a6a>, kerb(-66, -66), open(18, 22, 0x78)}},
+     {{"TESS", one<743, 1, 30, 0x5a2a6a>, at(-67.8f, -71.2f, 70), open(18, 22, 0x78)}},
      open(18, 22, 0x78),
      {talk({{A, "Two holes tonight. One is behind the follow spot, sound check in five minutes."}, {A, "The other is on the blue team. They are accountants. Do not go easy on them."}}),
       choose("Where do you help out?", {{"Behind the light", "tag", 0}, {"On the blue team", "tag", 1}}), pass(2, "Inside, where it is dark"),
@@ -267,16 +267,22 @@ static const Task ALL[] = {
      {{0, VK_SEDAN, lot(13, 3, 152), 0x14161c}, {1, VK_COMPACT, lot(-2.75f, 0, 62), 0x9a1c1c}, {2, VK_MINIVAN, lot(2.95f, 0, 62), 0xb8bcc2}}},
 
     {NOT_YET, "noulty", "THE SHOEBOX", "Noulty Financial on North Routledge Park. Somebody has kept all his receipts. All of them.",
-     {{"GRANT", one<765, 0, 45, 0x3a4a5a>, kerb(-7050, -1935), open(9, 16, MON_FRI)}},
+     {{"GRANT", one<765, 0, 45, 0x3a4a5a>, at(-7055.3f, -1937.9f, -21), open(9, 16, MON_FRI)}},
      open(9, 16, MON_FRI),
      {talk({{A, "One of these numbers is a phone number. I would like to know which."}, {A, "Four slips, one line wrong in each. You look, I make the coffee."}}), play(Slips())},
      90, 1, "Found the mistakes", "It adds up"},
 
-    {NOT_YET, "utc", "IT NEVER SAYS SORRY", "The University Tennis Centre on Lambton Drive. Somebody has booked a court, and nobody to play with.",
-     {{"PRIYA", one<770, 1, 25, 0xe8e8ec>, kerb(-1660, -2560), open(8, 20)}},
-     open(8, 20),
-     {talk({{A, "My partner is stuck on the 401. I have the court, the balls and the machine. I need somebody to be tired with."}, {A, "It never gets tired and it never says sorry. Ready?"}}), pass(3, "Under the dome"), play(Volley())},
-     80, 1, "Stood in on the court", "Your arm will write to you tomorrow"},
+    {NOT_YET, "utc", "THE DOME IS FULL", "The University Tennis Centre on Lambton Drive. Somebody wants to play, and both domes are taken.",
+     {{"PRIYA", one<770, 1, 25, 0xe8e8ec>, kerb(-1660, -2560), open(8, 19).dry()}},
+     open(8, 19).dry().if_({[](const Memory &) { return Tennis::open(); }}).say("From spring to autumn, when it is dry"),
+     {talk({{A, "Both domes are full until tonight, and my partner is stuck on the 401."}, {A, "The courts in Gibbons Park are free, down by the river. Take one tie-break off anybody there and I'll believe you can hold a racket."}}),
+      go(at(-915, -1922), "To the courts in Gibbons Park", 24),
+      until([won = std::make_shared<int>(0)](Run &r, float dt) {
+        if (r.t <= dt * 1.5f) *won = sports.won(Sport::TENNIS);
+        missions.goal(land2({-915.3f, -1908.5f}), "Win a tie-break on one of these courts", 6);
+        return sports.won(Sport::TENNIS) > *won;
+      })},
+     80, 1, "Won a tie-break", "She has heard about it already"},
 
     {NOT_YET, "abtents", "FOUR ROPES", "A&B Event and Tent Rental on Hyde Park Road. A tent goes up, and the wind has seen it.",
      {{"WES", one<776, 0, 35, 0x6a5a2a>, at(-7119.9f, -2659.4f, -22), open(9, 16, MON_FRI)}},
@@ -304,7 +310,7 @@ static const Task ALL[] = {
      85, 1, "Helped at the market", "Your eye is worth a scale"},
 
     {NOT_YET, "arnolds", "THE TILL", "A stall at the farmers' market with chicken from Arnolds Family Farm. A quarter of an hour, no more.",
-     {{"DOUG", one<809, 0, 55, 0x5a6a3a>, kerb(-100, 158), open(9, 13, SAT)}},
+     {{"DOUG", one<809, 0, 55, 0x5a6a3a>, at(-116, 128, 90), open(9, 13, SAT)}},
      open(9, 13, SAT),
      {talk({{A, "I have to move the truck. Can you take the till? They pay with a fifty. They always pay with a fifty."}}), play(Change())},
      80, 1, "Kept a till straight", "Right to the nickel"},
@@ -324,7 +330,7 @@ static const Task ALL[] = {
      160, 2, "Three doors, one cooler", "All of them ate at home"},
 
     {NOT_YET, "sikorski", "TWELVE ON THE GRILL", "Sausages from Sikorski, a grill in the park, and somebody who has to look for the buns.",
-     {{"STAN", one<831, 0, 55, 0xa84a2a>, kerb(210, -330), open(11, 18).season(Env::SUMMER)}},
+     {{"STAN", one<831, 0, 55, 0xa84a2a>, at(150, -470, 90), open(11, 18).season(Env::SUMMER)}},
      open(11, 18).season(Env::SUMMER).dry(),
      {talk({{A, "The buns are in the other car. Everything is always in the other car."}, {A, "Twelve on the grill. The middle is for people in a hurry. We are not in a hurry."}}), play(Grill())},
      90, 1, "Kept the grill", "Twelve, and none of them black enough to write with"},

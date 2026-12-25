@@ -175,7 +175,7 @@
       if (tale::plays.on() && !places.busy()) {
         static Input i;
         i = Input();
-        if (tale::plays.now->can(i)) tale::plays.bot = &i;
+        if (tale::plays.now->can(i)) tale::plays.bot = &i, tale::plays.botT = gTime;
         return quiet = 0, true;
       }
       if (missions.talking()) return quiet = 0, wish[K_OK] = fmodf(gTime, .5f) < .1f, true;
