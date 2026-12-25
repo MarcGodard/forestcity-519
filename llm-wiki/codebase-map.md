@@ -29,6 +29,7 @@ Trust the files over this table when they disagree.
 | File | Section | Owns |
 |---|---|---|
 | `src/math.h` | 1 | vectors, matrices, core math |
+| `src/cost.h` | - | what a picture costs the main thread: `LAP("name")`, draw calls, bytes to the card, parts that can be left out; used by `linux/bench.inc` (word `bench` of `linux/play.inc`) and `tools/tour.py` |
 | `src/renderer.h` | 2 | one vertex format, the "uber" material shader, procedural surfaces, shadows (`GRIDLOCK_GLSL` hook) |
 | `src/signage.h` | 3 | shop signs, posters and tags painted into one atlas |
 | `src/underpass.h` | - | streets that dip below the tracks (Richmond, Wellington, Frank's Lane): where a cut runs and how deep; `Town::lift()` is the ground with it, `Town::land()` without. Also the railway in its cutting below the roundabout at Hale and Trafalgar Street (`rail`), where it is the other way round: under the lid `lift()` is the street, and `Town::height()` gives the floor to who asks from below |
@@ -179,6 +180,7 @@ Trust the files over this table when they disagree.
 | `tools/city_hills.py` | heights of land and water from a city's contour lines, used by the baker |
 | `tools/city_rail.py` | heights of the railway tracks, their banks, bridges and crossings, used by the baker |
 | `tools/city_under.py` | streets mapped as tunnels under a track: the cut they go down in; tracks mapped as tunnels under a street (`Bore`): the cutting, and the street raised over it; banks between two streets that a wall holds (`Wall`, "walls" in the city's file). Used by the baker |
+| `tools/tour.py` | the fixed tour for frame times and pictures: `times`, `pictures`, `parts`, `half`, then `table`, `passes`, `work`, `hitches` |
 | `tools/city_roads.py` | widths, lanes, medians and islands out of a city's own outline of the asphalt, used by the baker |
 | `tools/city_cross.py` | lanes at crossings: cuts the approach to a signal off as a road of its own with the lane to turn left from, puts in what was read off photographs, signals only the city lists; used by the baker |
 | `tools/city_bikes.py` | bicycle lanes from the city's own list (`fetch` renews it): which roads have one, how wide, green or white, posts or kerb; tracks behind the kerb where the map has their path. Goes into the pack as the text line `bikes=`, which older readers pass over |
