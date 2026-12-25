@@ -2963,7 +2963,7 @@ struct Renderer {
       // Low down the sky here is a pale blue, never cream or violet: away from the sun at any hour, on his side while he stands high.
       const float set = smooth(-14, -5, e);
       for (int i : {PA_HOR2, PA_MID2, PA_HAZE2}) c[i] = lerp(c[i], lerp(vec3{.84f, 1.02f, 1.34f}, vec3{.66f, 1.03f, 1.30f}, day) * (c[i].x * .25f + c[i].y * .66f + c[i].z * .09f), .9f * set);
-      for (int i : {PA_HOR, PA_HAZE}) c[i] = lerp(c[i], c[i + 1], .5f * day);
+      for (int i : {PA_HOR, PA_HAZE}) c[i] = lerp(c[i], c[i + 1], .75f * day);
       c[PA_CLOUD] = lerp(c[PA_CLOUD], vec3{1.62f, 1.60f, 1.58f}, day);
       c[PA_CLOUD2] = lerp(c[PA_CLOUD2], vec3{.47f, .53f, .62f}, day);
     }
