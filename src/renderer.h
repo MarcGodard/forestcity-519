@@ -1810,7 +1810,7 @@ struct GpuMesh {
     glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, 1, sizeof(GVtx), (void *)offsetof(GVtx, c));
     glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, 1, sizeof(GVtx), (void *)offsetof(GVtx, m));
   }
-  void commit(const Cooked &m, bool dyn = false) {  // GL thread only
+  void bind() {
     if (!vb) {
       glGenBuffers(1, &vb);
       glGenBuffers(1, &ib);
@@ -1818,17 +1818,42 @@ struct GpuMesh {
     }
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vb);
-    GLenum use = dyn ? GL_STREAM_DRAW : GL_STATIC_DRAW;
+  }
+  void known(const Cooked &m) {  // what it is made of: from here on it is drawn
     ch = m.ch;
     wall = m.wall;
     c = (m.lo + m.hi) * .5f;
     h = (m.hi - m.lo) * .5f;
-    glBufferData(GL_ARRAY_BUFFER, m.v.size() * sizeof(GVtx), m.v.data(), use);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, m.i.size() * 4, m.i.data(), use);
     const size_t b = m.v.size() * sizeof(GVtx) + m.i.size() * 4;
-    Cost::held += (long long)b - (long long)bytes, Cost::sent += b, bytes = b;
+    Cost::held += (long long)b - (long long)bytes, bytes = b;
     n = 0;
     for (auto &q : ch) n += (GLsizei)q.n[0];
+  }
+  void commit(const Cooked &m, bool dyn = false) {  // GL thread only
+    bind();
+    GLenum use = dyn ? GL_STREAM_DRAW : GL_STATIC_DRAW;
+    glBufferData(GL_ARRAY_BUFFER, m.v.size() * sizeof(GVtx), m.v.data(), use);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, m.i.size() * 4, m.i.data(), use);
+    known(m);
+    Cost::sent += bytes;
+  }
+  // The same a piece at a time, for a mesh that nobody sees yet: at most room bytes now. at: how far it has come. True once all of it is there.
+  bool send(const Cooked &m, size_t &at, size_t &room) {
+    const size_t V = m.v.size() * sizeof(GVtx), I = m.i.size() * 4;
+    if (at >= V + I && vb) return true;
+    if (!room) return false;
+    const bool first = !vb;
+    bind();
+    if (first) glBufferData(GL_ARRAY_BUFFER, V, nullptr, GL_STATIC_DRAW), glBufferData(GL_ELEMENT_ARRAY_BUFFER, I, nullptr, GL_STATIC_DRAW);
+    while (room && at < V + I) {
+      const bool v = at < V;
+      const size_t from = v ? at : at - V, k = std::min(room, (v ? V : I) - from);
+      glBufferSubData(v ? GL_ARRAY_BUFFER : GL_ELEMENT_ARRAY_BUFFER, from, k, (const char *)(v ? (const void *)m.v.data() : (const void *)m.i.data()) + from);
+      at += k, room -= k, Cost::sent += k;
+    }
+    if (at < V + I) return false;
+    known(m);
+    return true;
   }
   void upload(const Mesh &m, bool dyn = false) {
     if (!dyn) return commit(cook(m, 0));
