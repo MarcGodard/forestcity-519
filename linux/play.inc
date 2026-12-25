@@ -1900,6 +1900,8 @@ struct Take {
           mcam.yaw = atan2f(d.z, d.x);
         } else if (c.what == "taledrive") {
           taleHands(c, want);
+        } else if (c.what == "ovalran") {
+          speedway.starts = std::max(speedway.starts, 1), speedway.top = (int)c.n[0];
         } else if (c.what == "ovalplay") {
           ovalHands(c, want);
         } else if (c.what == "taleplay") {

@@ -910,7 +910,7 @@ struct Speedway {
           if (lapBest <= 0 || lap < lapBest) lapBest = lap;
           if (stock && lap > 12 && (best <= 0 || lap < best)) {
             best = lap;
-            gDash.say(fmt("%.3f", lap), "Your best lap here", 0x7af08a, 3);
+            if (missions.cur < 0) gDash.say(fmt("%.3f", lap), "Your best lap here", 0x7af08a, 3);
           }
         }
         rolling = true, lapT = 0, off = 0;

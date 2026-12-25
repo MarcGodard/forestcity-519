@@ -108,7 +108,7 @@ struct Laps {
   int hint = -1, laps = -1;  // -1: has not been over the line
   float s = 0, left = 0, t = 0, off = 0, last = 0, best = 0, v = 0;
   float half[2] = {}, slow = 99, in = 0, mid = 0, out = 0, fast = 0, close_ = 0, all = 0;
-  bool clean = false;
+  bool clean = false, seen = false;
   int turn = -1;  // the one he has just come out of, for one tick
   // true: a lap is over, `last` 0 if it does not count
   bool step(const Vehicle &c, float dt) {
@@ -116,6 +116,7 @@ struct Laps {
     const float was = s;
     s = O.along({c.p.x, c.p.z}, &left, &hint), v = len(flat(c.v));
     t += dt, turn = -1;
+    if (!seen) return seen = true, false;
     if (left > O.wide(s).y + 1.5f && (off += dt) > .7f) clean = false;
     const Turn *q = turns();
     const auto over = [&](float at) { return ahead(was, at) < 20 && ahead(was, at) <= ahead(was, s) && ahead(was, s) < 40; };
@@ -231,8 +232,8 @@ static bool behind(Run &r, float dt) {
   return (done >= 3 && share >= .4f) || done >= 5;
 }
 // ---- 3. alone, against the clock ----
-static constexpr float WALL = 24;
-static bool alone(Run &r, float dt) {
+static constexpr float WALL = 24, MORE = 21.5f;
+static bool alone(Run &r, float dt, float wall) {
   static int n;
   static float ref[2], quiet, stuck;
   if (r.t <= dt * 1.5f) {
@@ -252,14 +253,14 @@ static bool alone(Run &r, float dt) {
   quiet = std::max(0.f, quiet - dt);
   const bool lap = his.step(*h, dt);
   gDash.goalOn = false;
-  gDash.task = his.best > 0 ? fmt("Under %.0f seconds. Your best: %.2f", WALL, his.best) : his.laps < 0 ? fmt("Alone now. Up to the line, then a lap under %.0f seconds", WALL) : fmt("A lap under %.0f seconds", WALL);
+  gDash.task = his.best > 0 ? fmt("Under %.3g seconds. Your best: %.3f", wall, his.best) : his.laps < 0 ? fmt("Alone now. Up to the line, then a lap under %.3g seconds", wall) : fmt("A lap under %.3g seconds", wall);
   if (lap) {
     n++;
     if (his.last <= 0) r.say(EARL, "Doesn't count. You were in the lawn. I know lawns."), quiet = 6;
     else {
-      gDash.say(fmt("%.2f", his.last), his.last < WALL ? fmt("%.2f under", WALL - his.last) : fmt("%.2f too slow", his.last - WALL), his.last < WALL ? 0x7af08a : 0xf2f0ea, 3);
+      gDash.say(fmt("%.3f", his.last), his.last < wall ? fmt("%.2f under", wall - his.last) : fmt("%.2f too slow", his.last - wall), his.last < wall ? 0x7af08a : 0xf2f0ea, 3);
       r.m.set("lap", (int)(his.best * 100));
-      if (his.last < WALL) return true;
+      if (his.last < wall) return true;
       const float a = his.half[0] - ref[0], b = his.half[1] - ref[1];
       const int k = b > a;
       const char *where = k ? "turns three and four" : "turns one and two";
@@ -277,63 +278,77 @@ static bool alone(Run &r, float dt) {
   return false;
 }
 
-// ---- 4. four wheels against her watch ----
+// ---- 4. four wheels against her watch: old one off, to the pile, new one back, tight ----
+static constexpr float WATCH = 60;
 static bool wheels(Run &r, float dt) {
-  static int on, tries, hand;  // hand: 0 nothing, 1 a wheel, 2 at the nuts
-  static bool halfway, said;
+  static int off, on, tries, hand, at_w;  // off, on: a bit for each corner; hand: 0 nothing, 1 the old wheel, 2 a new one, 3 at the nuts
+  static bool halfway, said, held;
   static float nut, t;
   Vehicle *c = r.car(1);
   if (!c) return missions.goal(EIGHTS.at(), "Number 8, in the infield"), false;
   const auto corner = [&](int w) { return onLand(c->at({w < 2 ? c->s().axF : c->s().axR, .2f, (w & 1 ? 1.f : -1.f) * (c->s().half.z + .62f)})); };
-  const vec3 stack = onLand(c->at({-8.5f, .3f, 1.5f}));
-  const auto fresh = [&] {
-    on = hand = 0, halfway = said = false, nut = 0, t = -1;
-    r.down.clear();
-    for (int i = 0; i < 4; i++) c->broken |= 1u << (VP_WHEEL_FL + i), r.down.push_back({WHEEL, stack + vec3{0, .2f * i, 0}});
-  };
+  const vec3 stack = onLand(c->at({-7.5f, .3f, 1.2f})), old = onLand(c->at({-7.7f, .3f, 0}));
+  const auto fresh = [&] { off = on = hand = 0, at_w = -1, halfway = said = held = false, nut = 0, t = -1, c->broken = c->loose = 0; };
   if (r.t <= dt * 1.5f) tries = 0, fresh();
   c->mode = VM_PARKED;
   if (t >= 0) t += dt;
-  gDash.timer = t < 0 ? -1 : std::max(0.f, 75 - t);
-  const int left = 4 - __builtin_popcount(on);
-  if (t > 30 && !said) said = true, r.say(DENISE, left > 2 ? "Thirty. It's a wheel, not a baby." : "Thirty. Don't look at me, look at the wheel.");
-  if (t > 75 && !halfway) halfway = true, r.say(DENISE, "Seventy-five. Finish it anyway. A car goes nowhere on three.");
-  if (hero.riding() || !r.afoot()) return missions.goal(stack, "Get out. This is done on foot"), false;
-  if (hand == 0) {
-    missions.goal(stack, t < 0 ? "The wheels lie behind the car. Her watch starts with the first one" : fmt("Next wheel: %d to go", left), .8f);
-    if (!near2(stack, hero.p, 2.2f, 3) || !r.ask("pick up a wheel")) return false;
-    if (t < 0) t = 0;
-    hand = 1, snd.play(SX_CATCH, .7f);
-    return false;
-  }
-  if (hand == 1 && !r.down.empty()) r.down.back().second = hero.p + yawDir(hero.yaw) * .42f + vec3{0, .95f - (hero.p.y - onLand(hero.p).y), 0};
+  gDash.timer = t < 0 ? -1 : std::max(0.f, WATCH - t);
+  const int left = 4 - __builtin_popcount(on), away = __builtin_popcount(off);
+  if (t > WATCH * .5f && !said) said = true, r.say(DENISE, left > 2 ? "Thirty. It's a wheel, not a baby." : "Thirty. Don't look at me, look at the wheel.");
+  if (t > WATCH && !halfway) halfway = true, r.say(DENISE, "Sixty. Finish it anyway. A car goes nowhere on three.");
+  r.down.clear();
+  for (int i = 0; i < 4 - (__builtin_popcount(on) + (hand > 1)); i++) r.down.push_back({WHEEL, stack + vec3{0, .2f * i, 0}});
+  for (int i = 0; i < away - (hand == 1); i++) r.down.push_back({WHEEL, old + vec3{0, .2f * i, 0}});
+  if (hand == 1 || hand == 2) r.down.push_back({WHEEL, hero.p + yawDir(hero.yaw) * .42f + vec3{0, .95f - (hero.p.y - onLand(hero.p).y), 0}});
+  if (!r.afoot()) return missions.goal(c->p, "Get out. This is done on foot"), false;
   int w = -1;
   float best = 2.1f;
-  for (int i = 0; i < 4; i++)
-    if (!(on >> i & 1)) {
-      const float d = len(flat(corner(i) - hero.p));
-      if (hand == 1) beacons.add(corner(i), .45f, 0xffc030);
-      if (d < best) best = d, w = i;
-    }
+  if (hand != 1)
+    for (int i = 0; i < 4; i++)
+      if (hand == 0 ? !(off >> i & 1) : hand == 2 ? off >> i & 1 && !(on >> i & 1) : i == at_w) {
+        const float d = len(flat(corner(i) - hero.p));
+        if (hand != 3) beacons.add(corner(i), .45f, 0xffc030);
+        if (d < best) best = d, w = i;
+      }
+  // The gun: loosen until it is off; tighten until it clicks, and let go before it strips
+  const auto gun = [&](float secs) {
+    const float was = nut;
+    r.asks = true, r.yes = false;
+    if (gKeys.held) nut += dt / secs;
+    if (gKeys.held && fmodf(nut * 14, 1) < dt * 14 / secs) snd.play(SX_CHATTER, .35f);
+    return was;
+  };
+  if (hand == 0) {
+    gDash.goalOn = true, gDash.goal = c->p, gDash.task = t < 0 ? "Old wheels off, new ones on. Her watch starts with the first nut" : fmt("The next one: %d to go", left);
+    if (w < 0) return nut = 0, false;
+    if (w != at_w) nut = 0, at_w = w;
+    gDash.own("Hold E: loosen"), gDash.meter = sat(1 - nut), gDash.meterName = "NUTS";
+    gun(1.1f);
+    if (nut > 0 && t < 0) t = 0;
+    if (nut < 1) return false;
+    off |= 1 << w, c->broken |= 1u << (VP_WHEEL_FL + w), hand = 1, nut = 0, snd.play(SX_CLANK, .5f);
+    return false;
+  }
   if (hand == 1) {
-    gDash.goalOn = true, gDash.goal = c->p, gDash.task = "To a corner that has none";
+    missions.goal(stack, "The old one on the pile, a new one from it", .8f);
+    if (!near2(stack, hero.p, 2.2f, 3) || !r.ask("swap it for a new one")) return false;
+    hand = 2, snd.play(SX_CATCH, .7f);
+    return false;
+  }
+  if (hand == 2) {
+    gDash.goalOn = true, gDash.goal = c->p, gDash.task = "To the corner that has none";
     if (w < 0 || !r.ask("put it on")) return false;
-    hand = 2, nut = 0, snd.play(SX_CLANK, .4f);
-    if (!r.down.empty()) r.down.pop_back();
+    hand = 3, at_w = w, nut = 0, held = false, snd.play(SX_CLANK, .4f);
     c->broken &= ~(1u << (VP_WHEEL_FL + w));
     return false;
   }
-  if (w < 0) return gDash.task = "The nuts are loose. Back to that wheel", false;
-  // The gun: hold until it clicks, let go before it strips
-  static bool held;
-  r.asks = true, r.yes = false;
-  gDash.own(nut >= .78f ? "LET GO" : "Hold E: tighten. Let go when it clicks");
-  gDash.task = "Tighten it";
+  if (w < 0) return missions.goal(corner(at_w), "The nuts are loose. Back to that wheel"), false;
+  gDash.goalOn = false, gDash.task = "Tighten it. Let go when it clicks";
+  gDash.own(nut >= .78f ? "LET GO" : "Hold E: tighten");
   gDash.meter = sat(nut), gDash.meterName = nut >= .78f ? "TIGHT" : "NUTS";
+  const float was = gun(2.2f);
   if (gKeys.held) {
-    const float was = nut;
-    nut += dt / 2.4f, held = true;
-    if (fmodf(nut * 14, 1) < dt * 14 / 2.4f) snd.play(SX_CHATTER, .35f);
+    held = true;
     if (was < .78f && nut >= .78f) snd.play(SX_CLANK, .8f, 0, 1.5f);
     if (nut > 1.06f) nut = .35f, snd.play(SX_CLANK, .8f, 0, .6f), gDash.hint("Too far. Off a bit, and again", 1.5f);
     return false;
@@ -341,12 +356,14 @@ static bool wheels(Run &r, float dt) {
   if (!held) return false;
   held = false;
   if (nut < .78f) return nut = std::max(0.f, nut - .1f), false;
-  on |= 1 << w, hand = 0;
+  on |= 1 << w, hand = 0, nut = 0, at_w = -1;
   if (on != 15) return false;
-  gDash.say(fmt("%.1f SECONDS", t), t <= 75 ? "Her cousin never did it under eighty" : "Her cousin does it in eighty", t <= 75 ? 0x7af08a : 0xf2f0ea, 4);
-  if (t <= 75) return r.m.set("quick", t < 60 ? 2 : 1), true;
+  r.down.clear();
+  for (int i = 0; i < 4; i++) r.down.push_back({WHEEL, old + vec3{0, .2f * i, 0}});
+  gDash.say(fmt("%.1f SECONDS", t), t <= WATCH ? "Her cousin never did it under seventy" : "Her cousin does it in seventy", t <= WATCH ? 0x7af08a : 0xf2f0ea, 4);
+  if (t <= WATCH) return r.m.set("quick", t < 45 ? 2 : 1), true;
   if (++tries >= 3) return r.say(DENISE, "It'll do. He's no faster, and he complains."), true;
-  r.say(DENISE, tries == 1 ? "Again. Farthest one last, so you don't walk back from it." : "Again. Walk less, hold steadier.");
+  r.say(DENISE, tries == 1 ? "Again. Don't run past the pile, it doesn't move." : "Again. Walk less, hold steadier.");
   fresh();
   return false;
 }
@@ -417,7 +434,7 @@ static bool duel(Run &r, float dt) {
     if (!missions.atWheel(0, "Get in your car, number 1") || !c || places.dipT >= 0) return false;
     // She gives him what her clock and his are apart, but not all of it: to win he has to find some of it himself
     const float mine = r.m.get("lap") ? r.m.get("lap") * .01f : 26, two = speedway.best > 12 ? std::min(mine, speedway.best) : mine;
-    head = clampf((two - speedway.profile(Speedway::HOT * (.9f + .1f * RACER[1].skill)).lap * 1.015f) * DUEL * .8f, 0, 45);
+    head = clampf((two - 19.3f) * DUEL * .8f, 0, 45);  // 19.3: what she does with nobody in her way
     if (head < 1.5f) head = 0;
     phase = 1;
     places.dip([] {
@@ -456,7 +473,7 @@ static bool duel(Run &r, float dt) {
   gDash.goalOn = false;
   gDash.blip(c->p, 0xffd040, BI_GOAL, true);
   gDash.task = fmt("Lap %d of %d. ", std::min(std::max(his.laps, 0) + 1, DUEL), DUEL) + (t < head ? fmt("She starts in %.0f", head - t) : by > 0 ? fmt("She is %.1f s behind", secs) : fmt("She is %.1f s ahead", -secs));
-  if (mine && his.last > 0 && his.laps < DUEL) gDash.say(fmt("%.2f", his.last), his.last <= his.best ? "Your best tonight" : "", 0xf2f0ea, 2);
+  if (mine && his.last > 0 && his.laps < DUEL) gDash.say(fmt("%.3f", his.last), his.last <= his.best ? "Your best tonight" : "", 0xf2f0ea, 2);
   if (mine && his.last <= 0 && his.laps < DUEL) r.say(EARL, "Mind the lawn!");
   if (said < 1 && t > head && his.laps >= 1) said = 1, r.say(DENISE, "Here I come. Don't be creative.");
   if (said < 2 && t > head + 5 && by > 0 && secs < 2.5f) said = 2, r.say(EARL, "She's in your mirrors! Drive the cones, not the mirrors!");
@@ -616,7 +633,7 @@ static const Story S = {
                    {YOU, "I get around."},
                    {EARL, "There's a stock car in a field on Brigham Road. Hubert's. He says a dollar. I have the dollar."}}),
              ride(EARL, "Take Earl's pickup, or anything that pulls, and let him in"),
-             drive(at(-11655, 4412), "The brown car in the field on Brigham Road").within(12).later(6, {{EARL, "Eleven years she's been standing there. Hubert's wife hangs the wash on her."}}),
+             drive(at(-11655, 4412), "The brown car in the field on Brigham Road").within(12).later(6, {{EARL, "Eleven years she's been standing there. Hubert's wife grows geraniums in her."}}),
              out(EARL),
              say({{EARL, "A groundhog had the back seat. There is no back seat. He made one."}, {EARL, "You pull, I steer. She's got no brakes, so if you stop short, I'm coming with you."}}),
              towHome(),
@@ -653,8 +670,11 @@ static const Story S = {
              go(OWN, "Your car stands in the infield, number 1", 6),
              until(behind),
              say({{DENISE, "Hm. Now without me. The others do twenty in a race. You do twenty-four, then we talk."}}),
-             until(alone),
-             say({{EARL, "Twenty-three and change! In a flower bed!"}}).if_(!is("slow")),
+             until([](Run &r, float dt) { return alone(r, dt, WALL); }),
+             say({{EARL, "Under twenty-four! In a flower bed!"}, {DENISE, "That's a lap. The others do twenty and a half. All night."}}).if_(!is("slow")),
+             choose("More?", {{"I can find another two seconds", "more", 1}, {"That will do for today", "more", 0}}).if_(!is("slow")),
+             until([](Run &r, float dt) { return r.m.set("slow", 0), alone(r, dt, MORE) && (r.m.get("slow") ? r.m.set("more", 0), r.m.set("slow", 0), true : true); }).if_(!is("slow") && is("more")),
+             say({{EARL, "I had to look twice, and I was looking!"}, {DENISE, "Hm. HM."}}).if_(is("more")),
              until([](Run &r, float dt) {
                static bool dark_;
                if (r.t <= dt * 1.5f) dark_ = false;
@@ -669,24 +689,25 @@ static const Story S = {
                }
                return r.still == 9;
              }),
-             talk({{DENISE, "Friday, then. You'll start wherever they put you. Stay there till you know why.", !is("slow")},
+             talk({{DENISE, "You braked before you were scared. I saw it. Don't tell anybody I said so.", is("more")},
+                   {DENISE, "Friday, then. You'll start wherever they put you. Stay there till you know why.", !is("slow")},
                    {DENISE, "You're slow. But you're slow in the right place. That can be fixed.", is("slow")},
                    {EARL, "I'll have her at the shed every Friday. No rent. She's yours, I only feed her."}}),
          },
-         {{100, 1, "Learned a line"}}, "Race on Fridays, May to September. Sign in at the shed, 5 to 9:30 PM",
+         {{100, 1, "Learned a line", -1, 0, 0, !is("more")}, {250, 2, "Learned a line, and then some", -1, 0, 0, is("more")}}, "Race on Fridays, May to September. Sign in at the shed, 5 to 9:30 PM",
          PITS},
 
-        {"pit", "SEVENTY-FIVE SECONDS", DENISE, "Denise. Number 8. You have two hands? Come out to the track.",
+        {"pit", "SIXTY SECONDS", DENISE, "Denise. Number 8. You have two hands? Come out to the track.",
          When().days(1).week(30).hours(10, 18).dry().if_(raced || winter).say("Race on a Friday first: sign in at the shed at the speedway, 5 to 9:30 PM"),
          {
              talk({{DENISE, "Podium. In a flower bed. I looked at the sheet twice.", raced && placed(1, 3)},
                    {DENISE, "You were in everybody's way out there. But politely.", raced && placed(4, 8)},
                    {DENISE, "You finished. Half of them don't. Don't let it go to your head.", raced && placed(9, 99)},
                    {DENISE, "No races till May. So I do the boring things. They win races, the boring things.", !raced},
-                   {DENISE, "My cousin does my wheels, and he's getting married. Four wheels, seventy-five seconds."},
-                   {DENISE, "Hold the gun till it clicks, then let go. Past that you strip it, and I hear it."}}),
+                   {DENISE, "My cousin does my wheels, and he's getting married. Four wheels, sixty seconds."},
+                   {DENISE, "Old one off, new one on. Hold the gun till it clicks, then let go. Past that you strip it, and I hear it."}}),
              until(wheels),
-             say({{DENISE, "Sixty! He never once did that under eighty. Don't tell him before the cake.", is("quick", 2)}, {DENISE, "He never once did that under eighty. Don't tell him before the cake.", is("quick", 1)}}),
+             say({{DENISE, "Under forty-five. I'm not saying anything. I'm just looking at the watch.", is("quick", 2)}, {DENISE, "He never once did that under seventy. Don't tell him before the cake.", least("quick", 1)}}),
              choose("There is the matter of a toolbox", {{"This yours? It has your name on it", "friend", 1, is("box")}, {"Say nothing, the lid says it", "friend", 0, is("box")}, {"Earl has your sockets", "friend", 1, !is("box")}, {"Nothing. It is a matter for Earl", "friend", 0, !is("box")}}),
              talk({{DENISE, "I lost that at the gate in 2019. I accused three people. I wrote one of them a letter.", is("box")},
                    {DENISE, "And you were going to tell me when?", is("box") && !is("friend")},
