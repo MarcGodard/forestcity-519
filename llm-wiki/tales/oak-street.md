@@ -213,7 +213,7 @@ End line: "The plough waited round the corner". Pays 0, karma 6.
 ## Extra work
 
 1. Seasons: on the page of the stories "E: let the weeks go by" for a chapter that waits for a season: a cut that sets `gEnv.day` to the first day that fits, as SEASON in the menu does. Whoever builds it checks what else counts days: bank, shifts, speedway.
-2. Chapter 1: holding E at a spot with a bar, some fifteen lines; LEFTS ONLY uses the same for its broom. The plough is only told of, sending a real one by is not needed.
+2. Chapter 1: holding E at a spot with a bar, some fifteen lines; LEFTS ONLY uses the same for its rake. The plough is only told of, sending a real one by is not needed.
 3. Chapter 2: a street without light, lamps and windows off within 300 m of 3130, 60. Large for what it gives. Until then the hour and the words do it: the lines only say that the houses are dark, so at least the windows of this block should go out.
 4. Chapter 3: a dog without an owner. The drawing is there (`dog()` in `street_life.h`); sitting, walking by itself, barking from a place and coming along is about eighty lines. The largest piece here, and worth it.
 5. Chapter 5: BETH walking through a house of the game, and the player may own that very house: then the chapter stays before the door and says nothing of selling. A sold sign for a sale that is not his: `Kit::homeSold` knows only his own.
