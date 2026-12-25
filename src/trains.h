@@ -334,12 +334,13 @@ struct Trains {
   // rails for a queue to move.
   float halt(const int *plan, int n, float s, float v, float gapTo, float vTo, float body) const {
     if (lanes.empty()) return NEVER;
+    const float far_ = std::max(50.f, v * v * .25f + v * 1.5f);
     float off = -s;
-    for (int k = 0; k < n && plan[k] >= 0 && off < 50; k++) {
+    for (int k = 0; k < n && plan[k] >= 0 && off < far_; k++) {
       if (const auto &q = lanes[plan[k]]; q.first >= 0) {
         const Cross &c = cross[q.first];
         const float d = off + q.second - q.stop;
-        if (d > -1.5f && d < 50) {
+        if (d > -1.5f && d < far_) {
           if (c.shut > .02f && v * v / (2 * std::max(d, .1f)) < 6) return std::max(d, 0.f);
           if (vTo < 2.5f && gapTo > d && gapTo < d + q.stop + q.clear + body + 1 && v * v / (2 * std::max(d, .1f)) < 4) return std::max(d, 0.f);
         }
