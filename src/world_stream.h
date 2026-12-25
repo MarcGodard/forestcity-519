@@ -828,7 +828,7 @@ struct World {
     }
     CarSigns::paint();
     R.pack = gTown.on;
-    if (gTown.on) R.bal = {.965f, 1, 1.065f};
+    if (gTown.on) R.bal = {.995f, 1, 1.01f};
     LawSigns::paint();
     Kit::townSigns();
     ads.paint();
