@@ -269,7 +269,7 @@ struct Game {
     Cost::Laps laps;
     laps.to("tick: player, keys");
     Input none;
-    const Input &k = control && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) && !garages.busy() ? in : none;
+    const Input &k = control && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) && !garages.busy() && !fair.keys(in) ? in : none;
     Input mute;
     if (missions.ask && &k != &none) mute = k, mute.hit[K_ACT] = mute.down[K_ACT] = false;  // E answers the phone, not a bumper or a pump
     const Input &keys = missions.ask && &k != &none ? mute : k;
@@ -327,6 +327,9 @@ struct Game {
     busPage.tick(DT);
     riding.step(DT);  // on a bus the keys are for that, unless the phone is out
     sports.step(DT);  // his game has the keys as long as it lasts
+    rails.step(DT);
+    fair.step(DT);
+    if (fmodf(gTime, 1.f) < DT) thingsPage.tidy();
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
     tale::oak::work(DT);
     stories.step(DT);   // beside somebody of a story as well
@@ -339,9 +342,11 @@ struct Game {
     casino.step(DT);
     carvings.step(DT);
     remember.step();
+    cards.step();
     speedway.step(DT);
     estate.step(DT);  // before the bed upstairs, which is at the same door
     riding.ask(DT);   // at a stop: behind every door, see Keys
+    rails.ask();
     friends.step(DT);
     missions.step(DT);
     net.step(DT);
@@ -446,6 +451,7 @@ struct Game {
     for (auto &b : debris.b) b.on = false;
     gLeaks.clear(), gBoom.clear(), gFares.clear();
     life.reset();
+    fair.stop();
     casino.at = -1, casino.phase = 0, casino.down = casino.won = casino.night = 0;
     garages.at = -1;
     lowBridge = LowBridge();
@@ -794,6 +800,12 @@ struct Game {
       front.openMap(true);
       return;
     }  // M is a grab in the air and the map everywhere else
+    if (mode == PLAY && in.hit[K_HARD] && hero.mode == PM_FOOT && !hero.dead && !hero.busted && !missions.talking() && !places.busy()) {
+      mode = PAUSE;
+      front.openThings();
+      memset(in.hit, 0, sizeof in.hit);
+      return;
+    }
     if (mode == PLAY && net.on() && in.hit[K_OK] && !missions.talking() && !places.busy() && casino.at < 0) {
       in.hit[K_OK] = false;
       net.type();
@@ -888,6 +900,7 @@ struct Game {
         const vec3 e = v.eye;
         missions.film(v);
         estate.film(v);
+        fair.film(v);
         if (len(v.eye - e) > .05f) sim.seat = sim.glass = false;  // somebody else's camera
         clips.see(v, sim.seat || sim.glass);
         LAP("frame: Saves::step");
@@ -938,6 +951,7 @@ struct Game {
   }
   void draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
     if ((mode == TITLE || mode == PAUSE) && front.page == Front::GAMES) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale, true, gamesPage.who());
+    else if ((mode == TITLE || mode == PAUSE) && front.page == Front::THINGS && (!thingsPage.tab || thingsPage.self())) personPage.scene(hero.p, fb, pw, ph, scale, true, &player.look);
     else if ((mode == TITLE || mode == PAUSE) && front.page == Front::PERSON) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale);
     else scene(v, dt, fb, pw, ph, scale);
     if (Cost::without(Cost::OVER)) return;
@@ -995,10 +1009,13 @@ struct Game {
     missions.draw(b, s, v);
     stories.draw(b, s, v);
     riding.draw(b, s, v);
+    rails.draw(b, s, v);
+    fair.draw(b, s, v);
     speedway.draw(b, v);
     sportsDraw(b, s, v);
     garages.draw(v);
     deeds.draw(b, s, v);
+    if (mode != REPLAY) cards.draw(b, v, s.t);
     laps.to("draw: moving mesh to the card (dyn.upload)");
     R.dyn.upload(m, true);
     laps.to("draw: particles");

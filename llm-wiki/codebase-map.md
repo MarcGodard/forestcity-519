@@ -51,7 +51,7 @@ Trust the files over this table when they disagree.
 | `src/world_kit.h` | 5 | tiles built on worker threads; `struct Kit`, assembled from the `kit_*.inc` files |
 | `src/world_stream.h` | — | the loaded city: streaming tiles, lawn trees and fences per 64 m square |
 | `src/weather.h` | 2b | which sky there is: London's own online, spells by date and hour alone, the option, the pink glasses. Everybody else reads `gEnv`: `rain` (how hard it falls), `white` (as snow), `snow` (on the ground), `wet`, `fog`, `cloud`, `temp` |
-| `src/gear.h` | - | things he owns and has on, by number, in the save |
+| `src/gear.h` | - | what he owns besides clothes and weapons, by number, in the save: on him, with him (four places in his pockets, ten with a backpack; weapons count, big ones twice) or at home, where arrest and hospital take nothing. The table says what each does; where it does it, search for `Gear::NAME`. Seen on him: `Shopping::equip()`, lamps: `Player::lit()` |
 | `src/characters.h` | 6 | people as 23 joints, posing and drawing; heads by shape, their faces are painted in the scene shader (`face()` in `renderer.h`), and so are seams, buttons, pockets and checks (`garment()` there, by `Garment` and the variant in `Look::pat`): no triangle is spent on them. `townsman()` and `tailored()` give street people build, background and cut; `clearArms()` keeps arms out of the trunk. Faces 0 to 7 are the player's to choose and stay as they are, 8 to 39 belong to the street (`Look::town` numbers its brows, lids and lips) |
 | `src/seasons.h` | 6 | what people wear outside by season: `outside()` dresses a look, the wardrobe in `street_life.h` keeps the result |
 | `src/tank.h` | — | the Sherman in the park |
@@ -108,6 +108,10 @@ Trust the files over this table when they disagree.
 | `src/tale_oak.h`, `src/stray.h` | - | OAK STREET: beside its table the snow that is pushed off a drive, the street without current (`Renderer::outage`), the closed street, somebody who follows him through a house; a dog off the leash (`Stray`: gait, sitting, sniffing, barking), for any story |
 | `src/carvings.h` | 11e | the line each carving and animal of `kit_odd.inc` says to a player on foot |
 | `src/remember.h` | 11g | the line of each place of `kit_remember.inc` for a player on foot; the party in the pit is `posts()` in `street_life.h`, its fire kind 7 of `World::emit`, its cars `Spot::pit` |
+| `src/parts.h` | - | switches of the newest parts: load limit, wares, cards, fair, coach, freight cars |
+| `src/cards.h` | 11h | forty cards of London in red tins at the places they show: riddles, which only at night or in snow, the sets and the gear they give, the pictures as short lines of shapes. Where a tin really lies: script word `cards=-1` |
+| `src/rails.h` | 16e | riding trains: a coach at the station, a day away and back; the ladder and roof of a freight car, bridges to duck under, jumping off; the railway watch. The mode is `PM_RIDE` as on the bus, `gRail` in `trains.h` says which car |
+| `src/fair.h` | 11i | the Western Fair in its ten days of September: wheel, three games, food, visitors, lamps, and how all of it looks |
 | `src/racing.h` | 16d | the speedway: race nights (time trial, heat, feature, flags, pace car), drivers of the game, open laps with a clock, purse, lamps, crowd, starter |
 | `src/stock.h` | - | the twenty stock cars: number, colours, driver, board, skill; body in `src/car_stock.inc` |
 | `src/sports.h` | 11i | games he plays himself (`PM_SPORT`, alone only): hooks into player, camera and picture, partners, bets, ladders of rivals, rematches, own recording of ball and partners for the replay. Script word `sport` |
@@ -119,6 +123,7 @@ Trust the files over this table when they disagree.
 | `src/clips.h` | 27 | saving clips: copying the recording (`ClipTape`), the job for the second program, its queue, when to hint. With `src/qr.h` (QR codes) and `src/phone.h` (the page a phone on the wifi gets) |
 | `src/clip_page.h` | 27 | the page CLIPS: list, cut, send, delete, and the note in the corner |
 | `src/games_page.h` | - | the page SAVED GAMES |
+| `src/things_page.h` | - | the page GEAR (I on foot, or the menu): what is on him, with him and at home, swapping, and the album of cards |
 | `src/person_page.h` | - | the page CHARACTER: its rows, and the person beside them in a studio high over the town |
 | `src/account.h` | 26b | creating an account and signing in inside the game: pages, typing, the website's API; hands its session to the server of the worlds. To try it: `dev/site.js` in forestcity-519-server |
 | `src/friends.h` | 26c | the contacts on the phone: an offer beside another player (E, T), the page YOUR PHONE. The server keeps it all, `src/friends.js` in forestcity-519-server |
@@ -167,6 +172,7 @@ Trust the files over this table when they disagree.
 | `kit_homes.inc` | houses for sale to walk into: plan of the rooms, walls, stairs, furniture, the sign on the lawn |
 | `kit_odd.inc` | what only Londoners know: Hamilton Road tree trunk carvings, metal rhino, sea lion, metal trees, bicycle on a bus shelter, beaver fence; `Clay` skins smoothly joined lumps |
 | `kit_remember.inc` | places Londoners remember: ball field of Labatt Park, drive-in sign and screens, periscope, posters, ghost signs, plaque, fire ring in the old pit; `pasts()` is the list with what is read there and what people nearby say; `pitParty()`, `clubNight()` say when. Sources and guesses: [remembered places](remembered-places.md) |
+| `kit_fair.inc` | the fair's days, hours, ground plan and signs, and its solids, which `World::fair` sinks out of the world for the rest of the year |
 | `kit_speedway.inc` | walls, fence, stands, pits, masts, boards and paint of the speedway |
 | `kit_water.inc` | the water places of `water.h` and Engine 86, in real heights; what moves on them is `src/fx_water.inc`, included inside `struct Fx` |
 
