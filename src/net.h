@@ -69,6 +69,7 @@ struct Net {
   bool again = false;                            // the line broke in the middle of a game: try to come back
   bool back = false;                             // that world is the one he was in a moment ago
   bool thrown = false;                           // his account plays somewhere else now
+  std::string town;                              // where that save is at home, when that is not here
   std::string sid;                               // the id of that save, see mine()
   bool has = false, broken = false, bring = false;  // there is one; it cannot be read here; he brings the game he plays alone as his first one online
   std::deque<std::pair<std::string, std::string>> sent;  // saves on their way: id and text
@@ -240,6 +241,7 @@ struct Net {
     if (!farewell.empty()) farewell.clear(), expired = false, note = "You are signed out on this computer only: the server could not be told.";
   }
   void join(int id) {
+    if (!town.empty()) return void(note = "Your online game is in another city: " + town + ". Go there to play it, or start over.");
     if (broken) return void(note = "Your online game cannot be read here. Is there a newer version of the game?");
     note.clear();
     want = id;
@@ -363,7 +365,7 @@ struct Net {
   }
   // The copy on this computer, if it is of this account and nothing newer is on the server.
   bool mine(SaveData &d, Tag &t, std::string &text) const {
-    if (saves.read(Saves::ONLINE, text) != Saves::READ || !Saves::parse(text, d)) return false;
+    if (saves.read(Saves::online(me), text) != Saves::READ || !Saves::parse(text, d)) return false;
     Saves::lines(text, t);
     const auto q = std::find(t.ids.begin(), t.ids.end(), tagged(sid));
     if (q == t.ids.end() || (!known(sid) && t.account != me)) return false;
@@ -376,24 +378,25 @@ struct Net {
     std::string s;
     return sid.empty() && save.empty() && saves.held.begun() && !mine(d, t, s);
   }
-  // Which game he has here, before it is loaded. alone: the one he could bring along. True: a new one begins.
-  bool choose(SaveData &d, const SaveData &alone) {
+  // Which game he has here, before it is loaded. alone: the one he could bring along. anew: another one begins. False: what gives way could not be kept.
+  bool choose(SaveData &d, const SaveData &alone, bool &anew) {
+    anew = false;
     Tag t;
     std::string s;
-    if (mine(d, t, s)) return saves.tag = t, saves.tag.account = me, false;
-    if (!s.empty()) saves.keep(s, "online");  // it gives way, or belongs to somebody else
+    if (mine(d, t, s)) return saves.tag = t, saves.tag.account = me, true;
+    if (!s.empty() && !saves.keep(s, "online")) return false;
     t = Tag();
     t.account = me, t.ids = {tagged(sid)};
     saves.tag = t;
     d = SaveData();
     if (!save.empty() && Saves::parse(save, d)) {
       if (!d.person.made()) d.person = alone.person;  // uploaded by a game from before there were any
-      return false;
+      return true;
     }
-    if (bring && sid.empty()) return d = alone, d.title.clear(), false;
+    if (bring && sid.empty()) return d = alone, d.title.clear(), true;
     d = SaveData();
     d.born = (double)time(nullptr);
-    return true;
+    return anew = true;
   }
   // He begins again. Told to the server with the id he has seen, so that a message that comes twice or late does nothing.
   void restart() { say("{\"t\":\"reset\",\"id\":\"" + id() + "\",\"base\":\"" + sid + "\"}"); }
@@ -425,6 +428,7 @@ struct Net {
       if (sid != "old" && !known(sid)) sid.clear();
       SaveData d;
       has = !save.empty(), broken = has && !Saves::parse(save, d);
+      town = has && !d.city.empty() && d.city != Saves::city() ? d.city : "";
       list(m["worlds"]);
       phase = LOBBY;
       note.clear();
@@ -440,14 +444,14 @@ struct Net {
       const auto q = std::find(l.begin(), l.end(), m["id"].s);
       if (q == l.end() || !known(*q)) return;
       l.erase(l.begin(), q);
-      sid = l.front(), has = true, broken = false;
+      sid = l.front(), has = true, broken = false, town.clear();
       while (!sent.empty() && sent.front().first != sid) sent.pop_front();  // what the server has now, in case he goes in again from the list of worlds
       if (!sent.empty()) save = sent.front().second;
     } else if (t == "stale") {
       if (saves.away) elsewhere();
     } else if (t == "reset") {
       if (!known(m["id"].s)) return;
-      sid = m["id"].s, save.clear(), has = broken = false;
+      sid = m["id"].s, save.clear(), has = broken = false, town.clear();
       note = "Done. Your next game online starts from the beginning.";
     } else if (t == "worlds")
       list(m["worlds"]);
@@ -471,7 +475,10 @@ struct Net {
       const std::string &c = m["code"].s;
       note = plain(m["text"].s, 120);
       if (c == "signin") token.clear(), remember(), expired = true;
-      if (c == "elsewhere") thrown = true;
+      if (c == "elsewhere") {  // the server waits a moment for the last word
+        if (on()) report(true, true), say("{\"t\":\"leave\"}");
+        thrown = true;
+      }
       if (c == "version" && again) again = false, gDash.say("NEW VERSION", note, 0xffb02a, 8);  // it came out while he played: calling again changes nothing
       if (c == "full" && phase == JOINING) phase = LOBBY, say("{\"t\":\"worlds\"}");
       if (c == "slow") line("", note);

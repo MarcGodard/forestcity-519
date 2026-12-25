@@ -106,7 +106,7 @@ struct GamesPage {
       if (hit >= 0 && hit < n) row = hit, ok = true;
       if (!ok) return STAY;
       click(1.8f);
-      if (here().bad) return say("This one cannot be read. Its file is still there: " + Saves::name(row), true), STAY;
+      if (here().bad) return say("This one cannot be read just now. Its file is still in the folder of the games.", true), STAY;
       if (!here().has) return fresh = true, GO;
       return to(full && !saves.runs(row) ? SURE : CARD), note.clear(), STAY;
     }

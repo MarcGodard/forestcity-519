@@ -23,6 +23,7 @@ struct SaveData {
   float bankRest = 0;
   bool settled = false;  // has been asked where he wants to live
   std::string title;     // what he calls this game himself
+  std::string city;      // of a game online: the server has one for each account, whatever the city
   double born = 0, played = 0, shiftLast = 0;  // when it was begun, last written, and when he last worked among others: seconds since 1970
   int kinds = VK_N;  // how many there were when it was written
   Person person;
@@ -38,6 +39,7 @@ struct SaveData {
   template <class V>
   void each(V &v) {
     v.name("title", title);
+    v.name("city", city);
     v.num("played", played, 0, 1e11);
     v.num("born", born, 0, 1e11);
     v.set("jobs", jobs, DEF_N);
@@ -254,7 +256,7 @@ struct SaveIn {
 
 // The folder of a city:
 //   game1.txt .. game5.txt   the games he plays alone, one a place
-//   online.game.txt          the game online of the account that was here last. The server has it as well: this is the copy that may be ahead of it.
+//   online.*.txt             the game online, one for each account that has been here. The server has it as well: this is the copy that may be ahead of it.
 //   options.txt              the same for all of them
 //   kept/                    what has been deleted, replaced, or gave way to something newer
 //   save.txt                 the one save of version 0.1. It has become game1.txt, and stays as it was
@@ -288,9 +290,15 @@ struct Saves {
 #else
   static constexpr const char *SAVE_DIR = "/Library/Application Support/GRIDLOCK 02";
 #endif
-  static constexpr const char *ONLINE = "online.game.txt", *OPTIONS = "options.txt", *MOVED = "games.txt";
+  static constexpr const char *OPTIONS = "options.txt", *MOVED = "games.txt";
   static std::string name(int i) { return fmt("game%d.txt", i + 1); }
-  std::string file() const { return away ? std::string(ONLINE) : name(slot); }
+  static std::string online(const std::string &account) {  // a file for each, so that what one could not send yet waits for him
+    uint32_t h = 2166136261u;
+    for (unsigned char c : account) h = (h ^ c) * 16777619u;
+    return fmt("online.%08x.txt", h);
+  }
+  static std::string city() { return gTown.on ? gTown.file : "new-york"; }
+  std::string file() const { return away ? online(tag.account) : name(slot); }
   static std::string folder() {
     const char *h = getenv("HOME");
 #ifdef _WIN32
@@ -414,13 +422,16 @@ struct Saves {
     std::string s, old;
     double when = 0;
     const int was = read("save.txt", old, &when);
-    if (read(MOVED, s) == NONE && was != SEALED) {
+    bool in = was != SEALED;
+    if (read(MOVED, s) != NONE) in = true;
+    else if (in) {
       SaveData q;
-      bool ok = true;
+      bool &ok = in;
       if (struct stat st; was == READ && stat((dir + "/" + name(0)).c_str(), &st) && parse(old, q)) q.played = when, ok = write(dir, name(0), text(q));
       if (ok && !dir.empty()) write(dir, MOVED, "The game that was in save.txt has moved to game1.txt. The game does not touch save.txt any more: it is a copy from before.\n");
     }
     for (int i = 0; i < PLACES; i++) look(i);
+    if (!in && !place[0].has) place[0].bad = true;  // still in save.txt, and to go here as soon as that works
     Options o;
     if (read(OPTIONS, s) == READ) lines(s, o), lastOpt = s;
     else lines(old, o), lastOpt.clear();
@@ -576,6 +587,7 @@ struct Saves {
   // The last word, on every way out.
   void quit() {
     if (off) return;
+    casino.refund();
     flush();
     off = true;
   }

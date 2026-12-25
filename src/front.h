@@ -1293,9 +1293,11 @@ struct Front {
 };
 static Front front;
 void Net::report(bool file, bool now) {
+  if (!saves.away) return;  // the numbers of a game alone are nobody's business
+  if (now) front.tally.cashWas += casino.refund();
   const Tally &q = front.tally;
   say(fmt("{\"t\":\"stats\",\"stats\":{\"cash\":%ld,\"karma\":%d,\"earned\":%ld,\"jobs\":%d,\"combo\":%ld,\"crashes\":%d,\"deeds\":%d}}", hero.cash, (int)karma.v, q.earned, __builtin_popcountll(missions.done), (long)sk8.best, q.crashes, karma.deeds));
-  if (!file || !saves.away || (saves.busy && !now)) return;
+  if (!file || (saves.busy && !now)) return;
   saveT = clock;
   auto &l = saves.tag.ids;
   const std::string base = bases(), to = id();
@@ -1373,6 +1375,7 @@ std::array<long, 14> Saves::marks() const {
 SaveData Saves::take() const {
   SaveData d;
   d.title = held.title, d.born = held.born;
+  if (away) d.city = city();
   const Missions &M = missions;
   const Tally &q = front.tally;
   d.jobs = M.done;

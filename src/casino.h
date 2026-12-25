@@ -23,6 +23,11 @@ struct Casino {
       if (w.rooms == "casino") return &w;
     return nullptr;
   }
+  long refund() {  // he goes while a stake is on the table
+    const long d = at >= 0 && (phase == 1 || phase == 2) ? down : 0;
+    hero.cash += d, phase = 0;
+    return d;
+  }
   static long stakes(int game, int i) {
     static const long slot[] = {1, 2, 5, 10, 25, 100}, table[] = {10, 25, 50, 100, 200, 200};
     return game == Kit::CG_SLOT ? slot[i] : table[std::min(i, 4)];

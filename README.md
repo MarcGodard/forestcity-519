@@ -150,7 +150,7 @@ Clips (Linux, needs `ffmpeg`) go to `Forest City` in your videos folder, upright
 
 The game saves by itself. There are five places for games you play alone: **SAVED GAMES** on the title and under Pause goes on with one, names it, copies or deletes it. Online there is one game for each account, apart from those. It comes with you to every computer, and when you leave the world you are back in your game alone, where you stood. **MULTIPLAYER, START OVER** begins it anew.
 
-The files are in `~/.local/share/gridlock-02` on Linux, `~/Library/Application Support/GRIDLOCK 02` on macOS and `%LOCALAPPDATA%\Forest City` on Windows, a folder for each city: `game1.txt` to `game5.txt`, `online.game.txt`, `options.txt`. Games that were deleted, replaced or gave way to a newer one lie in `kept`. To get one back, close the game and copy it over a `game` file. `save.txt` is the game of version 0.1: it goes on as `game1.txt`.
+The files are in `~/.local/share/gridlock-02` on Linux, `~/Library/Application Support/GRIDLOCK 02` on macOS and `%LOCALAPPDATA%\Forest City` on Windows, a folder for each city: `game1.txt` to `game5.txt`, `online.*.txt`, `options.txt`. Games that were deleted, replaced or gave way to a newer one lie in `kept`. To get one back, close the game and copy it over a `game` file. `save.txt` is the game of version 0.1: it goes on as `game1.txt`.
 
 ## Licence
 

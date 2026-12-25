@@ -435,7 +435,7 @@ struct Game {
     acc = 0;
   }
   void refund() {  // the wheel still turns: no money is lost on the way out
-    if (casino.at >= 0 && (casino.phase == 1 || casino.phase == 2)) hero.cash += casino.down, front.tally.cashWas += casino.down, casino.phase = 0;
+    front.tally.cashWas += casino.refund();
   }
   // A game alone, from the title or in place of the one he is in.
   void start(int i, bool anew) {
@@ -459,8 +459,9 @@ struct Game {
 
   // What a save does not say about the game he leaves for the one online. He comes back to the same spot, and nobody there has noticed.
   struct Stand {
-    bool on = false;
+    bool on = false, ours = true;
     SaveData d;
+    std::set<uint32_t> bought;  // which of the cars are honestly his
     bool lies = false, board = false;  // lies: he was down or under arrest, so he comes back at home
     vec3 p;
     float yaw = 0, look = 0, hp = 1, stamina = 1, heat = 0, hour = 0, rain = 0, wet = 0, fog = 0;
@@ -475,7 +476,8 @@ struct Game {
     if (!saves.flush()) return false;
     stand = Stand();
     if (!saves.on) return true;  // from the title
-    stand.on = true;
+    stand.on = true, stand.ours = saves.ours;
+    stand.bought.insert(missions.bought_.begin(), missions.bought_.end());
     stand.d = saves.take(), stand.d.played = saves.held.played;
     stand.lies = hero.dead || hero.busted;
     stand.p = hero.p, stand.yaw = hero.yaw, stand.look = hero.mode == PM_BOARD ? cam.yaw : mcam.yaw;
@@ -493,7 +495,7 @@ struct Game {
     const Stand o = stand;
     stand = Stand();
     load(o.d, false);
-    saves.begin(o.d, saves.slot, true);
+    saves.begin(o.d, saves.slot, o.ours);
     gEnv.hour = o.hour, gEnv.day = o.day, gEnv.rain = o.rain, gEnv.wet = o.wet, gEnv.fog = o.fog;
     if (o.lies) return;
     std::map<uint32_t, Missions::Slot> now;  // by what they were
@@ -516,6 +518,7 @@ struct Game {
       if (c.dent >= 0) c.dent = gDents.put(c.d), c.dentAt = gDents.puts;  // the old shape may be written over by now
       gBikes[i] = q.second, gBikes[i].gen = gen;
       now[q.first.gen] = {i, gen};
+      if (o.bought.count(q.first.gen)) missions.bought_.push_back(gen);
       if (q.first.id == o.veh) in = i;
     }
     const auto moved = [&](Missions::Slot s) { return s.i >= 0 && now.count(s.gen) ? now[s.gen] : Missions::Slot(); };
@@ -553,14 +556,14 @@ struct Game {
     net.entered = false;
     if (net.back && saves.away) return net.sky();
     if (mode == REPLAY) endReplay();
-    if (!saves.away && !park()) {  // he must not lose the one for the other
-      net.leave(false);
-      net.note = "Your game could not be saved, so you stay in it.";
-      return;
-    }
     const bool title = mode == TITLE;
     SaveData d;
-    const bool anew = net.choose(d, stand.on ? stand.d : saves.held);
+    bool anew = false;
+    if (!net.choose(d, saves.on ? saves.take() : saves.held, anew) || !park()) {  // he must not lose the one for the other
+      net.leave(false);
+      net.note = "Your games cannot be written on this computer, so you stay in this one.";
+      return;
+    }
     load(d, anew);
     saves.away = true;
     saves.begin(d, saves.slot, true);

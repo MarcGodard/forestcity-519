@@ -13,7 +13,7 @@ def place(name):  # of Windows, as this system reads it
     v = sh("cmd", "/c", f"echo %{name}%").stdout.strip()
     return subprocess.run(["winepath", "-u", v], capture_output=True, text=True).stdout.strip() if RUN else v
 LOCAL, ROAM, HOME = (place(n) for n in ("LOCALAPPDATA", "APPDATA", "USERPROFILE"))
-AT = f"{LOCAL}/Programs/Forest City"; EXE = f"{AT}/ForestCity.exe"; SAVES = [f"{LOCAL}/Forest City/london-on/{f}" for f in ("game1.txt", "game5.txt", "online.game.txt", "save.txt", "kept/deleted-1-00.txt")]
+AT = f"{LOCAL}/Programs/Forest City"; EXE = f"{AT}/ForestCity.exe"; SAVES = [f"{LOCAL}/Forest City/london-on/{f}" for f in ("game1.txt", "game5.txt", "online.1a2b3c4d.txt", "save.txt", "kept/deleted-1-00.txt")]
 MENU = f"{ROAM}/Microsoft/Windows/Start Menu/Programs/Forest City.lnk"
 KEY = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Forest City"
 if os.path.exists(AT) or os.path.exists(f"{LOCAL}/Forest City"): sys.exit("Forest City is on this computer: not here")
