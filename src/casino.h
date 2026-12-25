@@ -5,6 +5,7 @@
 //     until he gets up. Odds are those of the real things, a little against him.
 // ============================================================================
 
+static long sportsRefund();  // sports.h: what he has put into the hat
 struct Casino {
   int at = -1;                // the spot he plays at, in Kit::casinoSpots()
   int stake[4] = {1, 0, 0, 0};  // by game: which of its stakes
@@ -24,7 +25,7 @@ struct Casino {
     return nullptr;
   }
   long refund() {  // he goes while a stake is on the table
-    const long d = at >= 0 && (phase == 1 || phase == 2) ? down : 0;
+    const long d = (at >= 0 && (phase == 1 || phase == 2) ? down : 0) + sportsRefund();
     hero.cash += d, phase = 0;
     return d;
   }

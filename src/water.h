@@ -96,4 +96,5 @@ struct Waters {
     return false;
   }
 };
-void Town::level() { Waters::level(*this); }
+static void levelRinks(Town &t);  // grounds.h
+void Town::level() { Waters::level(*this), levelRinks(*this); }

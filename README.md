@@ -105,6 +105,20 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Tab | Show all controls |
 | Esc | Pause |
 
+### Sports
+
+Alone, at the real places, each in its season. Walk up, **E** begins, **T** changes the bet, **F** ends it at any moment. Whoever you beat makes room for somebody better; the last one wants the trophy back a week later.
+
+| What | Where | How |
+|---|---|---|
+| Skating | Victoria Park, winter, 9:00 to 23:00 | push, lean, stop across; a lap along the boards, either way round, is timed |
+| Shinny, three a side to five | King's outdoor rink, winter, from 8:00 | hold and let go to shoot, but keep it down; **E** passes or calls for it |
+| Tobogganing | the hill of the Thames Valley golf course, with snow | push off, lie back, steer early; there is a jump |
+| Basketball, one on one to eleven | over seventy outdoor courts, once the snow is gone | let go at the top of the jump |
+| Tennis, a tie-break to seven | the public courts, spring to autumn | swing just before the ball is there, hold a way to aim |
+| Disc golf, six holes | Rivers Edge, spring to autumn | aim, tilt, let go near the top of the bar |
+| Fishing, the biggest in four minutes | the Forks and Fanshawe Lake, spring to autumn | strike when the float goes right under, then give and take |
+
 ### With a controller
 
 Xbox, PlayStation and Switch Pro pads work when they are plugged in or paired, also in the middle of a game, and the screen shows their buttons while you use them. Touch a key and it shows keys again. PlayStation: A is cross, B circle, X square, Y triangle. Nintendo Switch: buttons go by their place, so A here is the lower one, printed B.
@@ -167,5 +181,6 @@ The check of update signatures uses [TweetNaCl](https://tweetnacl.cr.yp.to) by D
 Not covered by the MIT licence:
 
 - **City files** (`cities/`) hold OpenStreetMap data under the [Open Database License](https://www.openstreetmap.org/copyright), with open data of other sources named above and in `tools/cities/`. Keep the credit when you pass them on, and the City of London's Terms of Use with them.
+- **The night sky** (`src/heaven_data.inc`, written by `tools/sky_data.py`): stars from the Bright Star Catalogue, 5th revised edition (D. Hoffleit and W. H. Warren Jr., 1991, Astronomical Data Center, NASA); planets from VSOP87 (P. Bretagnon and G. Francou, Bureau des longitudes, now IMCCE); the face of the moon from the [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) of NASA's Scientific Visualization Studio (Lunar Reconnaissance Orbiter, public domain); the Milky Way from star counts of the European Space Agency's mission [Gaia](https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and Analysis Consortium ([DPAC](https://www.cosmos.esa.int/web/gaia/dpac/consortium)).
 - **Weather** online: Data Source: Environment and Climate Change Canada, under their [Data Server End-use Licence](https://eccc-msc.github.io/open-data/licence/readme_en/).
 - **Fonts** (`linux/fonts`) keep their own licences: SIL OFL, and Apache 2.0 for Permanent Marker and Luckiest Guy. All of them, with the texts: `linux/fonts/LICENCES.txt`.
