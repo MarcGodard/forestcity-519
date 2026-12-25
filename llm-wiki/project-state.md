@@ -351,6 +351,9 @@ Decided by the owner on 2026-12-25:
   crash.h). "Save the extra realism for the racing sim": race cars and a real steering wheel keep measured circles and tyres.
 - Who is shot stays down for a while, no blood. Cars pull over for the player's siren. First thing after 0.3 ("top of the list"): fire trucks. A red pumper at the
   real fire stations to drive, lights and siren by Vehicle::wails(), engines that come to burning cars and bad crashes, and jobs: race to a fire and put it out in time.
+  Then voice near by, calls and crews with radios; then human models and faces (moved up from "later"); then the stories `tale-shift` and `tale-oval`, `locals` with a full bake,
+  small leftovers of 0.3 (bridge side on Coldstream Road, last eaves, crowd at the speedway, woods in winter), voices of sports and trades, houses in Komoka, Kilworth and Delaware.
+  After that: racing sim (three screens, wheels, racing friends), VR, Squirrel with the stunt of the day, jobs without an update, film references, Steam.
 - 0.3 waits for nothing else: buses, trucks, weather, look, speed (sunset too), traffic, speedway with the wide map, friends (numbers, texts, map of contacts), skateboard away.
   He plays a test copy first. Old saves need not load and 0.2 need not work beside it: nobody plays yet.
 - Realism may cost some frame rate. How far was set by the agent and told to him, he did not object: 72 a second for 95 % of pictures on a GTX 1080 at 1080p.
