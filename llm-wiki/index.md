@@ -29,6 +29,9 @@ bundle supplies continuity, provenance, and progressive discovery.
 - [How to write a story](stories.md): the table, the steps, how to test it.
 - [Delaware Speedway](speedway.md): what is measured and what is guessed, what the
   wider map changes, a design for races among friends.
+- Story plans, not built: `llm-wiki/tales/`, one file each, written for the kit of
+  stories: [Second Shift](tales/second-shift.md), [High Water](tales/high-water.md),
+  [Oak Street](tales/oak-street.md), [Lefts Only](tales/lefts-only.md).
 - [Maintenance log](log.md) — newest-first material bundle changes.
 
 Primary human and agent entry points are the
