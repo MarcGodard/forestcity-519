@@ -2003,7 +2003,7 @@ struct Life {
           gMap.light(l.nd, l.ph, gTime - 10) != SG_RED) {  // whom the lights have caught in the middle is let out first, for ten seconds
         const Lane &q = gMap.lane[c.lane];
         const vec3 e = q.p.back() - l.p;
-        if (q.link && q.n0 == l.nd && gMap.light(q.n0, q.phase, gTime) != SG_GREEN &&
+        if (q.link && q.n0 == l.nd && gMap.lamp(q, gTime) != SG_GREEN &&
             (gap < 0 || (fabsf(dot(e, rt)) < 5 && dot(e, l.d) > 0 && dot(e, l.d) < l.len && o * dot(gMap.node[l.nd].p - l.p, rt) > 0)))
           return false;
       }
@@ -3035,6 +3035,7 @@ struct Life {
     n.stopT = r.r(7, 26);
     const auto &l = at(n.link);
     if (l.kind == WalkNet::CROSS || l.kind == WalkNet::DRIVE || n.jog || n.limp > 0 || (n.mate >= 0 && !n.lead)) return;
+    if (gTown.on && gMap.nearest(n.p + l.d * 1.1f, nullptr, {0, 0, 0}, true, 2.4f) >= 0) return;  // where a path crosses a road nobody stands about
     float s = dot(n.p - l.p, l.d);
     if (l.kind != WalkNet::PATH && l.kind != WalkNet::PLAZA && (s < 5 || s > l.len - 5)) return;
     auto go = [&](vec3 g, float yaw, int act, float t) {
@@ -4556,6 +4557,9 @@ struct Traffic {
                    // shut: somebody is in the way of moving over; foe: what is in front, see Ob
     uint32_t ticket = 0;
     float knot = 0;  // seconds he has stood in a ring of cars who all wait for each other, below 0: it was his turn a moment ago
+    int lets = -1;  // for whom he has gone back, that one's gen, and how much longer he waits for him to get past
+    uint32_t letsG = 0;
+    float letsT = 0;
     float cede = 0;  // seconds for which he stays back, so that the one before him gets by
     int whom = -1;   // the driver he lets go at the junction
     int halted = -1;  // the lane at whose stop sign he has stood
@@ -4669,6 +4673,7 @@ struct Traffic {
     bool soon = false;  // left after a chase: gone as soon as nobody sees it
   };
   std::vector<Stray> stray;
+  int gaveUp = 0;  // drivers who could not steer back onto a lane and got out
   uint32_t slot[VEH_MAX] = {};  // gen of the car this module put in each slot of `cars`, 0 for other people's
   Rng r{313};
   long tick = 0;
