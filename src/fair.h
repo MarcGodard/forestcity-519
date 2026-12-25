@@ -226,7 +226,7 @@ struct Fair {
   }
   void off() {
     gRail.on = 0;
-    const vec2 g = Kit::fairAt(Kit::WHEEL_A - 3.4f, 0);
+    const vec2 g = Kit::fairAt(Kit::WHEEL_A - 6.8f, 0);  // so far that the camera behind him is not in a gondola
     player.toFoot(Player::freeNear(onLand({g.x, gTown.lift(g.x, g.y) + 1, g.y}), gTown.lift(g.x, g.y) + 1.5f), Kit::fairYaw() + PI);
     mcam.yaw = hero.yaw;
     if (!hero.dead) hero.stamina = 1;
