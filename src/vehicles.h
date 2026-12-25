@@ -5206,12 +5206,16 @@ struct Garage {
     Vehicle &o = v[c.tow];
     return o.on && o.gen == c.towGen && o.tow == c.id && o.towGen == c.gen ? &o : nullptr;
   }
+  int culprit(const Vehicle &c) {  // who answers for what it runs into: nobody sits in a trailer
+    const Vehicle *t = c.kind == VK_TRAILER ? mate(c) : nullptr;
+    return t ? t->driver : c.driver;
+  }
   void couple(int a, int b) { v[a].tow = b, v[a].towGen = v[b].gen, v[b].tow = a, v[b].towGen = v[a].gen; }
   int hang(int i, vec3 col = {1, 1, 1}, float bend = 0) {  // a trailer behind tractor i, bend: angle between them
     const float yaw = v[i].yaw() + bend;
     const vec3 p = v[i].at(HITCH), d = yawDir(yaw);
     const int t = spawn(VK_TRAILER, {p.x - d.x * KINGPIN.x, v[i].p.y, p.z - d.z * KINGPIN.x}, yaw, v[i].mode, col);
-    if (t >= 0) couple(i, t);
+    if (t >= 0) couple(i, t), v[t].engine = false;
     return t;
   }
   void joint(float dt);

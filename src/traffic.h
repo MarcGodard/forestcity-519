@@ -258,6 +258,11 @@ inline void Traffic::survey() {
         if (far_ > 0 && far_ < 2000) geo[i].out = l.len + far_, more = true;
       }
     }
+    for (bool more = true; more;) {
+      more = false;
+      for (int i = 0; i < n; i++)
+        if (const Lane &l = gMap.lane[i]; !geo[i].blind && !l.next.empty() && ((l.link && l.turn == 2) || std::all_of(l.next.begin(), l.next.end(), [&](int k) { return geo[k].shut || geo[k].blind; }))) geo[i].blind = more = true;
+    }
   }
   for (int nd = 0; nd < (int)gMap.node.size(); nd++) {  // which paths across a junction come too close to each other, and where
     std::vector<int> ln;
@@ -822,7 +827,7 @@ static int bikeSide(const Lane &l) {
   const TownRoad *r = townOf(l);
   return !r ? -1 : l.right < 0 && r->bike[l.against].kind ? l.against : !r->back && l.left < 0 && r->bike[1].kind ? 1 : -1;
 }
-static bool hauled(const TownRoad &r) { return (r.rank < 3 || (r.rank == 3 && !r.back && r.fwd == 1)) && !r.core() && !r.low; }  // where tractors with trailers go
+static bool hauled(const TownRoad *r) { return r && (r->rank < 3 || (r->rank == 3 && !r->back && r->fwd == 1)) && !r->core() && !r->low; }  // where tractors with trailers go
 inline int Traffic::kindFor(int id) {
   const Lane &l = gMap.lane[id];
   const Road &q = gMap.road[l.road];
@@ -864,7 +869,7 @@ inline int Traffic::kindFor(int id) {
   if (low) w[VK_TRUCK] = w[VK_BUS] = 0;
   for (float x : w) sum += x;
   // A quarter of what goes on the 401 here are tractors with trailers, half of it at night; on the big roads out to the plants one in fifty
-  if (const TownRoad *t = townOf(l); t && hauled(*t)) sum += w[VK_SEMI] = sum * (t->rank < 2 ? (l.left < 0 && l.right >= 0 ? .04f : night ? .9f : .33f) : work ? .02f : .012f);
+  if (const TownRoad *t = townOf(l); !geo[id].blind && hauled(t)) sum += w[VK_SEMI] = sum * (t->rank < 2 ? (l.left < 0 && l.right >= 0 ? .04f : night ? .9f : .33f) : work ? .02f : .012f);
   float f = r.f() * sum;
   for (int k = 0; k < VK_N; k++)
     if ((f -= w[k]) < 0) return k;
@@ -938,7 +943,7 @@ inline bool Traffic::put(int id, float s, bool open, int haul, int bus) {
   if (slot_ < 0) return false;
   for (auto &c : cars.v)
     if (c.on && (c.mode != VM_RAIL || c.guest) && hits(c.p, c.s().half.x, c.s().half.z)) return false;
-  if (!open && D < SIGHT && seen(p, SIGHT)) return false;
+  if (!open && D < SIGHT && (seen(p, SIGHT) || (rig && seen(p2, SIGHT)))) return false;
   float go = l.spd * (rig ? .92f : .75f);
   go = std::min(go, sqrtf(3.2f * std::max(0.f, l.len - s - 5)));
   for (int e = lo[id]; e < hi[id]; e++) {
@@ -1021,8 +1026,8 @@ inline void Traffic::drag(Agent &a) {
 }
 // He drives no more: his trailer stays, on the coupling or off it.
 inline void Traffic::loosen(Agent &a) {
+  if (a.tail >= 0 && slot[a.tail] == a.tgen) slot[a.tail] = 0;
   if (a.tail >= 0 && cars.v[a.tail].on && cars.v[a.tail].gen == a.tgen) {
-    slot[a.tail] = 0;
     stray.push_back({a.tail, a.tgen, gTime});
     if (cars.v[a.tail].mode == VM_RAIL) cars.v[a.tail].mode = VM_SIM, cars.v[a.tail].lane = -1;
   }
@@ -1177,15 +1182,15 @@ inline void Traffic::refill(vec3 c) {
   const float d = len(flat(a.p - c));
   const bool clean = a.car < 0 || (!cars.v[a.car].mission && !cars.v[a.car].stolen);
   if (!clean) return;
-  if (learns(a.kind, a.col) && gEnv.lamps() && d > 60 && !seen(a.p)) return drop(a);
-  if (const float left = geo[a.plan[0]].out - a.s; left < (leaving > 3 ? 1200 : 480) && (leaving > 3 || a.halt == H_LEAVE || r.f() > smooth(60, 480, left)) && !seen(a.p, SIGHT)) return drop(a);
+  if (learns(a.kind, a.col) && gEnv.lamps() && d > 60 && !shown(a)) return drop(a);
+  if (const float left = geo[a.plan[0]].out - a.s; left < (leaving > 3 ? 1200 : 480) && (leaving > 3 || a.halt == H_LEAVE || r.f() > smooth(60, 480, left)) && !shown(a, SIGHT)) return drop(a);
   if (a.bus >= 0) return;  // buses.h sees to it
   if (rounds.keeps(a) && d < GONE) return;  // it and its crew go together, and out of sight for good
   const float w = a.wait * soon;
   if (!gTown.on) jam += ((a.wait > 12) - jam) * .0015f;
-  if (d > GONE || (d > (hero.heat > 1 ? 60 : 110) && ord.size() > all * 1.06f && !seen(a.p)) || (d > 120 && w > 10 && !seen(a.p)) ||
-      (d > 60 && a.slow > 48 && !seen(a.p)) || (d > 90 && w > 22 && !seen(a.p)) || (d > 45 && w > 45 && !seen(a.p)) ||
-      (d > 170 && gMap.lane[a.plan[0]].link == false && hi[a.plan[0]] - lo[a.plan[0]] > 3 + 26 * gMap.lane[a.plan[0]].len * .01f && !seen(a.p)))
+  if (d > GONE || (d > (hero.heat > 1 ? 60 : 110) && ord.size() > all * 1.06f && !shown(a)) || (d > 120 && w > 10 && !shown(a)) ||
+      (d > 60 && a.slow > 48 && !shown(a)) || (d > 90 && w > 22 && !shown(a)) || (d > 45 && w > 45 && !shown(a)) ||
+      (d > 170 && gMap.lane[a.plan[0]].link == false && hi[a.plan[0]] - lo[a.plan[0]] > 3 + 26 * gMap.lane[a.plan[0]].len * .01f && !shown(a)))
     drop(a);
 }
 
@@ -1370,7 +1375,7 @@ inline void Traffic::promote(vec3 c) {
     if (a.car < 0) continue;
     Vehicle &v = cars.v[a.car];
     if ((a.st != T_DRIVE && a.st != T_YARD) || v.health < .97f || v.dent >= 0 || v.broken || v.driver < 0) {
-      if (e.first > 90 && !seen(a.p))
+      if (e.first > 90 && !shown(a))
         drop(a);
       else
         left--;
@@ -1379,7 +1384,7 @@ inline void Traffic::promote(vec3 c) {
     if (a.tail >= 0) {
       const Vehicle &t = cars.v[a.tail];
       if (t.health < .97f || t.dent >= 0 || t.broken) {
-        if (e.first > 90 && !seen(a.p)) drop(a);
+        if (e.first > 90 && !shown(a)) drop(a);
         else left -= 2;
         continue;
       }
@@ -1412,7 +1417,7 @@ inline void Traffic::promote(vec3 c) {
     for (int k = 0; k < 4; k++) v.spin[k] = a.odo / v.s().wheelR, v.contact[k] = true;
     if (a.rig) {
       a.tail = cars.hang(i, a.tcol);
-      cars.v[a.tail].gen = slot[a.tail] = a.tgen, cars.v[a.tail].driver = a.drv, cars.v[a.tail].engine = false;
+      cars.v[a.tail].gen = slot[a.tail] = a.tgen;
       cars.couple(i, a.tail);
       for (int k = 0; k < 4; k++) cars.v[a.tail].spin[k] = v.spin[k], cars.v[a.tail].contact[k] = true;
     }
@@ -1560,7 +1565,7 @@ inline void Traffic::parked(vec3 c) {
       continue;
     }
     const float d = len(flat(v.p - c)), t = gTime - stray[i].t;
-    const bool alone = v.driver == DR_NONE && !v.stolen && !v.his, still = dot(v.v, v.v) < .1f, car = v.s().cls == VC_CAR, bad = broke(v);
+    const bool alone = v.driver == DR_NONE && !v.stolen && !v.his, still = dot(v.v, v.v) < .1f, car = v.s().cls == VC_CAR, bad = broke(v) || v.kind == VK_TRAILER;  // nobody drives off with a trailer
     // left after a chase, not fit to drive, or a motorcycle without its rider, on the road: towed away
     if (alone && t > 25 && d > 22 && (stray[i].soon || ((bad || !car) && inLane(v))) && !seen(v.p)) {
       cars.remove(stray[i].car);
@@ -1573,7 +1578,7 @@ inline void Traffic::parked(vec3 c) {
       stray.pop_back();
       continue;
     }
-    if (alone && car && !bad && v.kind != VK_TRAILER && v.health > .35f && t > (stray[i].soon ? 40 : 75) && len(v.p - hero.p) > 9 && hero.heat <= 0 && still && inLane(v)) {
+    if (alone && car && !bad && v.health > .35f && t > (stray[i].soon ? 40 : 75) && len(v.p - hero.p) > 9 && hero.heat <= 0 && still && inLane(v)) {
       v.driver = DR_CIVIL;  // nobody came by to fetch it: whoever left it is back
       if (adopt(v.id, true)) {
         v.in = VehCtl();
@@ -1623,7 +1628,7 @@ inline int Traffic::pick(const Agent &a, int id) {  // the way across the next j
     float q = k.turn == 0 ? 1.f : k.turn == 2 ? .004f : .42f;
     if (long_ && k.turn != 0) q *= .02f;
     if (a.kind == VK_TRUCK && k.turn != 0) q *= .4f;
-    if (a.kind == VK_SEMI) q *= (k.turn != 0 ? .02f : 1) * (l.road >= 0 && l.road < (int)gTown.road.size() && !hauled(gTown.road[l.road]) ? .002f : 1);
+    if (a.kind == VK_SEMI) q *= (k.turn != 0 ? .02f : 1) * (geo[nx[i]].blind ? 1e-6f : hauled(townOf(l)) ? 1 : .002f);
     if (gMap.road[l.road].kind == RK_STREET && k.turn != 0 && a.kind == VK_BUS) q *= .1f;
     q *= .25f + std::min(1.f, density(out) * 22);
     if (l.bay || geo[out].left) q *= geo[out].spare ? .01f : .42f;  // it only leads to the left
@@ -1655,7 +1660,7 @@ inline void Traffic::extend(Agent &a, int from) {
 inline void Traffic::gather_(const Agent &a, float reach) {
   cand.clear();
   const vec3 m = pp[pn / 2];
-  const float R = reach * .5f + 9;
+  const float R = reach * .5f + 9 + (a.rig ? RIG : 0);  // back to the end of a trailer
   const int x0 = (int)floorf((m.x - R) / 20), x1 = (int)floorf((m.x + R) / 20), z0 = (int)floorf((m.z - R) / 20), z1 = (int)floorf((m.z + R) / 20);
   for (int x = x0; x <= x1; x++)
     for (int z = z0; z <= z1; z++)
@@ -1723,15 +1728,20 @@ inline Traffic::Hit Traffic::probe(const Agent &a, float lat, float margin) {
 }
 // Is somebody right next to this car on the side it wants to move to?
 inline int Traffic::beside(const Agent &a, float lat, float slack) const {
-  const VehSpec &sp = VEH[a.kind];
-  const float way = lat > a.lat ? 1.f : -1.f, nose = sp.half.x + slack, reach = sp.half.z + std::min(.9f, fabsf(lat - a.lat)) + .12f;
-  const vec3 rt = vec3{-a.dir.z, 0, a.dir.x} * way;
-  for (int i : cand) {
-    const Ob &o = ob[i];
-    const vec3 d = o.p - a.p;
-    if (fabsf(d.y) > 2.5f || (slack < 0 && o.who >= 1000 && o.who < 2000 && cars.v[o.who - 1000].driver == DR_NONE)) continue;  // where his lane ends nobody waits for an empty car
-    const float cx = fabsf(dot(o.f, a.dir)), cz = fabsf(dot(o.f, rt)), x = dot(d, a.dir), z = dot(d, rt);
-    if (z > 0 && z - (o.hz * cx + o.hx * cz) < reach && fabsf(x) < nose + o.hx * cx + o.hz * cz) return o.who;
+  const float way = lat > a.lat ? 1.f : -1.f;
+  vec3 p = a.p, f = a.dir;
+  for (int k = 0; k <= a.rig; k++) {  // the trailer needs the room as well
+    if (k) p = trailer(a, f);
+    const VehSpec &sp = VEH[k ? (int)VK_TRAILER : (int)a.kind];
+    const float nose = sp.half.x + slack, reach = sp.half.z + std::min(.9f, fabsf(lat - a.lat)) + .12f;
+    const vec3 rt = vec3{-f.z, 0, f.x} * way;
+    for (int i : cand) {
+      const Ob &o = ob[i];
+      const vec3 d = o.p - p;
+      if (fabsf(d.y) > 2.5f || (slack < 0 && o.who >= 1000 && o.who < 2000 && cars.v[o.who - 1000].driver == DR_NONE)) continue;  // where his lane ends nobody waits for an empty car
+      const float cx = fabsf(dot(o.f, f)), cz = fabsf(dot(o.f, rt)), x = dot(d, f), z = dot(d, rt);
+      if (z > 0 && z - (o.hz * cx + o.hx * cz) < reach && fabsf(x) < nose + o.hx * cx + o.hz * cz) return o.who;
+    }
   }
   return -1;
 }
@@ -1830,7 +1840,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
   const int lk = l.link ? now_ : a.plan[1];
   if (l.link) a.halted = -1;
   if (lk < 0) {
-    if (geo[now_].out < INF && !seen(a.p, SIGHT)) return 99;  // a one way road that leaves the map: on, and gone
+    if (geo[now_].out < INF && !shown(a, SIGHT)) return 99;  // a one way road that leaves the map: on, and gone
     return halt(end - nose - 1, v);
   }
   const float base = l.link ? -a.s : end, line = end - nose - a.off - (l.link ? 0 : geo[now_].early);
@@ -2273,7 +2283,7 @@ inline void Traffic::think(int i) {
       gap = h.d;
       vl = h.v;
       foe = h.who;
-      if (h.who >= 1000 && h.who < 2000 && cars.v[h.who - 1000].engine && (cars.v[h.who - 1000].guest || h.who - 1000 == hero.veh) && !cars.v[h.who - 1000].wrecked) ahead = gap, aheadV = vl;  // a player waits like anybody else; what is left standing is driven round
+      if (h.who >= 1000 && h.who < 2000 && ((cars.v[h.who - 1000].engine && (cars.v[h.who - 1000].guest || h.who - 1000 == hero.veh)) || (hero.veh >= 0 && cars.mate(cars.v[h.who - 1000]) == &cars.v[hero.veh])) && !cars.v[h.who - 1000].wrecked) ahead = gap, aheadV = vl;  // a player waits like anybody else; what is left standing is driven round
     }
   }
   a.cd[2] = h.d;
@@ -2379,12 +2389,11 @@ inline void Traffic::move(int i, float dt) {
     a.wait = std::max(0.f, a.wait - dt * 6);
   a.knot = a.v > 2 ? 0 : a.squeeze > 0 ? a.knot : a.v < .3f && a.wait > 1 && knotted(i) ? a.knot + dt : std::min(a.knot, 0.f);
   a.cede = std::max(0.f, a.cede - dt);
-  if (gTown.on && a.knot > 4 && a.squeeze <= 0 && a.foe >= 0 && a.foe < 1000 && ag[a.foe].foe == i &&
+  if (gTown.on && !a.rig && a.knot > 4 && a.squeeze <= 0 && a.foe >= 0 && a.foe < 1000 && ag[a.foe].foe == i &&
       (l->link ? ag[a.foe].ticket < a.ticket : gMap.lane[ag[a.foe].plan[0]].link && l->len - a.s < 12 && dot(a.dir, ag[a.foe].dir) < .5f))  // two face to face: who came last goes back and lets the other one by, and who is still at the line does so for a truck that needs his room to turn
     if (const float room = std::min(a.s + 1, space(a, i, -1) - .6f); room > 1) a.back_ = std::min(room, 7.f), a.lastBack = a.age, a.cede = a.back_ / 1.3f + 5, a.knot = -4;
   if (a.knot > 6 && a.squeeze <= 0) a.squeeze = 6, a.knot = -4;  // he takes his turn whatever the rules say, slowly, and only where there is room
   a.slow = a.v < 1.5f ? a.slow + dt : std::max(0.f, a.slow - dt * (a.v > 5 ? 9 : 2));
-  if (a.rig) a.back_ = 0;  // it would fold up
   if (a.back_ > 0) {  // a few steps straight back, to get out from behind something
     const float go = std::min(a.back_, 1.3f * dt), k = a.s;
     a.back_ -= go;
@@ -2427,7 +2436,7 @@ inline void Traffic::move(int i, float dt) {
   a.odo += a.v * dt;
   while (a.s > l->len) {  // on to the next piece of road
     if (a.plan[1] < 0) {
-      if (geo[a.plan[0]].out < INF && seen(a.p, SIGHT)) {
+      if (geo[a.plan[0]].out < INF && shown(a, SIGHT)) {
         a.s = l->len, a.v = 0;
         break;
       }
@@ -2652,7 +2661,7 @@ inline bool Traffic::change(int i, int to, float gain) {
 inline void Traffic::ponder(int i, float dt) {
   Agent &a = ag[i];
   const Lane &l = gMap.lane[a.plan[0]];
-  if (const float left = geo[a.plan[0]].out - a.s; left < 430 && !l.link && a.halt != H_LEAVE && seen(a.p, SIGHT)) {  // the road is closed ahead and somebody looks on: over to the nearer shoulder, one behind the other
+  if (const float left = geo[a.plan[0]].out - a.s; left < 430 && !l.link && a.halt != H_LEAVE && shown(a, SIGHT)) {  // the road is closed ahead and somebody looks on: over to the nearer shoulder, one behind the other
     const Road &rd = gMap.road[l.road];
     const float mid_ = gMap.aside(a.plan[0], a.s), right = rd.hw + 1.1f - mid_, wide = mid_ < -.5f ? -(rd.hw + 1.1f + mid_) : right;
     for (float s = a.s + std::max(14.f, a.v * a.v / 4 + 12); s < l.len - 9; s += 4) {
@@ -2755,7 +2764,7 @@ inline void Traffic::ponder(int i, float dt) {
   // no way round from here: back up a little, and so does the queue behind if it has to
   a.push -= dt;
   const bool front = a.push > 0, ring = a.squeeze > 0 && a.foe >= 0 && a.foe < 1000;
-  if (a.v < .05f && (car || front) && a.back_ <= 0 && a.bus < 0 && (!l.link || fabsf(a.lat) < 2.5f) &&
+  if (a.v < .05f && (car || front) && a.back_ <= 0 && a.bus < 0 && !a.rig /* it would fold up */ && (!l.link || fabsf(a.lat) < 2.5f) &&
       ((a.wait > 3 && a.age - a.lastBack > 3 && std::min(a.cd[0], a.cd[2]) < swing(a) - 1 && a.foe >= 0 &&
         ((a.foe >= 1000 && !(a.foe >= 2000 && a.foe - 2000 < NPC_ALL && life.npc[a.foe - 2000].sp > .3f)) || (a.foe < 1000 && (ag[a.foe].halt == H_GOODS || ag[a.foe].halt == H_ROUND)) ||
          ring)) ||

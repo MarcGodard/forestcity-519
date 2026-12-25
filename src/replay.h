@@ -1797,7 +1797,7 @@ inline void Garage::people(float dt) {
       float v = dot(c.vel(p), n);
       if (v < .9f) return;
       quiet[slot] = .7f;
-      gEvents.push(EV_PED_HIT, p, v, who, c.c->driver);
+      gEvents.push(EV_PED_HIT, p, v, who, culprit(*c.c));
       c.push(p, n * (-70 * v * .8f));
       noiseAt(SX_THUD, p, .25f + .6f * sat(v / 14), .85f);
       if (v > 7 && c.c->s().cls == VC_CAR) {
