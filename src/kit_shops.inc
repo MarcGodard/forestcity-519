@@ -275,7 +275,7 @@
       const float px = small ? 72 : k ? 44 : 56, rim = small ? 9 : 0;
       if (small) t.more = 1.3f * 72 / 44 - 1, t.pad = rim / px, t.w[0] = .17f;  // small letters look smaller than capitals
       t.w['~' - 32] = small ? .62f : 1;
-      for (const char *c = small ? "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.'-&!+" : "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.'-&"; *c; c++) {
+      for (const char *c = small ? "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.'-&!+/" : "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.'-&"; *c; c++) {
         const char s[2] = {*c, 0};
         if (k) {
           CFStringRef fn = CFStringCreateWithCString(nullptr, font[k], kCFStringEncodingUTF8), str = CFStringCreateWithCString(nullptr, s, kCFStringEncodingUTF8);
