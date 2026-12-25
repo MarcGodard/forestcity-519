@@ -1989,6 +1989,26 @@
       k.townBoard1(gTown.get(t % gTown.nx, t / gTown.nx).fixed[(tag - 1) & 4095]);
     }
     if (kind == PR_ROADSIGN) k.signFace((int)tag - 1);
+    if (kind == PR_BUSPOLE && tag <= townStops().size() && townStops()[tag - 1].of >= 0) {  // number, name, routes
+      const auto &s = transit.stop[townStops()[tag - 1].of];
+      std::string r[3];  // in up to three lines
+      for (size_t i = 0; i < s.routes.size(); i++) {
+        std::string &l = r[std::min<size_t>(2, i / (s.routes.size() > 12 ? 6 : 4))];
+        l += (l.empty() ? "" : "  ") + transit.route[s.routes[i]].no;
+      }
+      for (float f : {-1.f, 1.f}) {
+        MB m = k.on(mAt({0, 0, 0}, 0), {0, 0, 0}, {f, 0, 0});
+        m.st = S(0xf2f2ec, M_PLAIN, .5f);
+        m.bbox({-.24f, 1.96f, .045f}, {.24f, 2.75f, .062f}, 0);
+        m.st = S(0x1a3a9c, M_PLAIN, .5f);
+        m.bbox({-.225f, 2.60f, .062f}, {.225f, 2.735f, .068f}, 0);
+        shopName(m, "BUS", 0, 0, 2.668f, .072f, .3f, .09f, 0xffffff, .03f);
+        if (s.code) shopName(m, fmt("%d", s.code).c_str(), 0, 0, 2.52f, .066f, .40f, .105f, 0x15131a, .02f);
+        shopName(m, s.name.c_str(), 0, 0, 2.395f, .066f, .43f, .062f, 0x15131a, .02f);
+        for (int i = 0; i < 3; i++)
+          if (!r[i].empty()) shopName(m, r[i].c_str(), 0, 0, 2.27f - .105f * i, .066f, .42f, .085f, 0x1a3a9c, .02f, false);
+      }
+    }
     if (kind == PR_LAWNSIGN) {
       const Fascia f = shopLook(gTown.text(a), (char)b);
       for (float s : {-1.f, 1.f}) {
