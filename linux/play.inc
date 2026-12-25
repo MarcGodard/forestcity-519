@@ -126,6 +126,7 @@
 //   kinds  triangles of every kind of vehicle at each distance, and its size; how many of each stand and set out
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 //   tales=-1  checks every story    tale=key,n  before the person of chapter n    talenote=key,note,value    talelog=1  what the chapter does, every second (give a span)    taleshops=a  every door that sells that    talelot=x,z,r  the nearest open lot    taleplay=k  goes through whatever chapter by itself: E, jumps to the goals, takes option k (give a span)    talego=1  to where the step wants him: see llm-wiki/stories.md
+//   taledrive=v, ovalplay=grip  hands for the story of the speedway: see tale_oval.inc
 #include "bench.inc"
 #include "buses.inc"
 #include "speedway.inc"
@@ -393,6 +394,7 @@ struct Take {
   }
 #include "backing.inc"
 #include "tales.inc"
+#include "tale_oval.inc"
   static void nudge(int id, float v) {
     cars.v[id].v = cars.v[id].fwd() * v;
     if (Bike &b = gBikes[id]; cars.v[id].s().cls != VC_CAR && b.gen == cars.v[id].gen) b.s = v, b.lastV = cars.v[id].v;  // or it is taken for a blow
@@ -1889,6 +1891,10 @@ struct Take {
           v.p = a + d * s, v.v = d * c.n[3], v.w = {0, 0, 0}, v.health = v.fuel = 1;
           v.q = qbasis(d, {0, 1, 0});
           mcam.yaw = atan2f(d.z, d.x);
+        } else if (c.what == "taledrive") {
+          taleHands(c, want);
+        } else if (c.what == "ovalplay") {
+          ovalHands(c, want);
         } else if (c.what == "taleplay") {
           tales(c, want);
         } else if (c.what == "talelog") {
