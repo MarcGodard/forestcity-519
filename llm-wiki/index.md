@@ -28,6 +28,8 @@ bundle supplies continuity, provenance, and progressive discovery.
   remember, its sources, and what is a guess.
 - [Delaware Speedway](speedway.md): what is measured and what is guessed, what the
   wider map changes, a design for races among friends.
+- [Small tasks at local businesses](locals.md): what is played at each, and why
+  every one is off until the business agreed.
 - [Maintenance log](log.md) — newest-first material bundle changes.
 
 Primary human and agent entry points are the
