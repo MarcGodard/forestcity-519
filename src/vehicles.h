@@ -4929,12 +4929,11 @@ struct CarArt {
         lav[0][i].upload(t), lav[1][i].upload(burnt(t));
       }
     }
-    for (int c = 0; c < RIDERS; c++)
+    for (int c = 0; c < RIDERS && !first; c++)
       for (int e = 0; e < 3; e++) {
         Mesh m;
         MB b(&m);
-        drawPerson(b, sit(info[VK_CAB], VEH[VK_CAB].seat, 0, 1), crewLook(c * 37 + 11, DR_CIVIL), e);
-        for (auto &v : m.v) v.p -= VEH[VK_CAB].seat;
+        drawPerson(b, onBench(c), crewLook(c * 37 + 11, DR_CIVIL), e);
         rider[e][c].upload(m);
       }
     for (int c = 0; c < CREW; c++)
@@ -5067,6 +5066,25 @@ struct CarArt {
       (q ? b.haR : b.haL) = h;
       (q ? b.pmR : b.pmL) = ride ? vec3{0, -.07f, 0} : ax * .108f;
       (q ? b.elbR : b.elbL) = {-.3f, -1, o * .7f};
+    }
+    return solveBody(b);
+  }
+  static Skel onBench(int n) {  // on a bus, hips at the origin: the floor is .56 below, the back of the next seat .55 ahead
+    BodyIn b;
+    b.pelvis = {-.05f, 0, 0};
+    b.up = norm(vec3{-.10f, 1, 0});
+    b.hipR = b.shR = {0, 0, 1};
+    b.spine = {-sinf(.13f), cosf(.13f), 0};
+    b.look = norm(vec3{1, -.10f, .35f * sinf(n * 2.4f)});
+    for (int q = 0; q < 2; q++) {
+      const float o = q ? 1.f : -1.f;
+      const vec3 an{(q ? .34f : .30f) + .03f * sinf(n * 1.7f), -.56f + ANKLE, o * .11f};
+      (q ? b.anR : b.anL) = an;
+      (q ? b.toeR : b.toeL) = an + norm(vec3{1, 0, o * .18f}) * .15f;
+      (q ? b.kneeR : b.kneeL) = {1, .6f, o * .12f};
+      (q ? b.haR : b.haL) = vec3{.20f, .095f, o * .10f};
+      (q ? b.pmR : b.pmL) = {0, -.07f, 0};
+      (q ? b.elbR : b.elbL) = {-.4f, -1, o * .6f};
     }
     return solveBody(b);
   }

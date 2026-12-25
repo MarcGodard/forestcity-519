@@ -4425,7 +4425,7 @@ static Skel bikeSkel(const VehS &o, const Look &L, float effort) {
     const BikeFrame &hf = onBar[q] ? g.bars : R0;
     vec3 pal = onBar[q] ? norm(hf.dir({k == 1 ? .35f : .30f, -.95f, 0})) : norm(hf.dir({.1f, .2f, s}));
     (q ? b.pmR : b.pmL) = onBar[q] ? pal * .125f : pal * .08f;
-    (q ? b.haR : b.haL) = grip[q] - (onBar[q] ? pal * .055f : vec3{}) - (onBar[q] ? hf.dir({.035f, 0, 0}) : vec3{});
+    (q ? b.haR : b.haL) = onBar[q] ? grip[q] - pal * .036f - norm(projPlane(hf.dir({1, 0, 0}), pal)) * .080f : grip[q];  // from the wrist to the hollow of a fist, see handMesh
   }
   return solveBody(b);
 }
@@ -5170,7 +5170,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         for (int q = 0; q < 30; q++) {
           if (!(bl->seats >> q & 1)) continue;
           const vec3 p = riderAt(q);
-          if (const float d = len(o.p + qrot(o.q, p + vec3{0, .5f, 0}) - vw.eye); d > .45f) R.inst(&A.rider[d < 3.5f ? 0 : d < 10 ? 1 : 2][(id + q * 5) % CarArt::RIDERS], in(p));
+          if (const float d = len(o.p + qrot(o.q, p + vec3{0, .5f, 0}) - vw.eye); d > .45f) R.inst(&carArt.rider[d < 3.5f ? 0 : d < 10 ? 1 : 2][(id + q * 5) % CarArt::RIDERS], in(p));
         }
       else if (k == VK_BUS)
         for (int q = 0; q < 14; q++)
