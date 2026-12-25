@@ -937,6 +937,7 @@ struct Run {
         } else
           p = land(q.to) + vec3{0, .4f, 0};
         const bool in_ = len(flat(mid - hero.p)) < q.far_, tell = seekT > 150;
+        if (q.slot < 0 && !in_) mid = p + norm(flat(hero.p - p)) * (q.far_ * .8f);  // where the circle begins: the middle would give it away
         in_ && !tell ? missions.noGoal(q.task) : missions.goal(tell && q.slot < 0 ? p : mid, q.task, tell ? 1.f : 6.f, tell);
         if (in_) seekT += dt;
         if (q.hint && seekT - dt < 45 && seekT >= 45) gDash.hint(q.hint, 7);

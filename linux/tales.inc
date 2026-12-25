@@ -21,8 +21,8 @@
         if (gTown.wet(w.x, w.z)) return tell(s, at + " stands in water");
         if (len(flat(f - g)) > .8f) tell(s, at + fmt(": no room, the nearest is %.1f m away at %.1f %.1f", len(flat(f - g)), f.x, f.z));
         float at_;
-        const int l = gMap.nearest(g, &at_, {0, 0, 0}, false, 120);
-        if (l < 0) return tell(s, at + ": no street within 120 m");
+        const int l = gMap.nearest(g, &at_, {0, 0, 0}, false, 300);
+        if (l < 0) return tell(s, at + ": no street within 300 m");
         if (!walk(f, gMap.at(l, at_), 1.3f)) tell(s, at + ": no way there on foot from the street");
         if (!person) return;
         shopping.mid = {1e9f, 0, 0}, shopping.look_(g);
@@ -224,6 +224,14 @@
       Cue g = c;
       g.what = "talego";
       if (q->kind != tale::Step::TOW) tales(g);
+      return true;
+    }
+    if (c.what == "taledent") {  // takes n[0] off the health of the car he sits in, or of the nearest within 12 m
+      Vehicle *v = hero.veh >= 0 ? &cars.v[hero.veh] : nullptr;
+      if (!v)
+        for (auto &q : cars.v)
+          if (q.on && len(q.p - hero.p) < (v ? len(v->p - hero.p) : 12)) v = &q;
+      if (v) v->health = std::max(.05f, v->health - c.n[0]);
       return true;
     }
     if (c.what == "talego") {
