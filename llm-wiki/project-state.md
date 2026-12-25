@@ -171,6 +171,11 @@ high scores shared online, one with a truck and the Talbot Street bridge.
 Palace Theatre, 710 Dundas (in the game): its sign has to glow at night; silent films inside, it opened
 with one in March 1929. Bus station, 101 York at Talbot: waiting room, board, coaches, people who want
 a ride. Captain John's and Suzy Wong's: nothing found, only talk.
+O-Pee-Chee (gum and hockey cards, founded in London 1911): plant of 1928 at 430 Adelaide, x 1460
+z -668, in the map as apartments; new plant in the east end 1989, cards until 1994. Build: ghost sign
+on the wall (own name), and our own card set (places and people of the game, no real players, no real
+name) hidden round the city as part of the explore tasks: finding all of them is the reason to go
+everywhere. Look of the old front still to find.
 Chains (owner, same evening): not themselves, but a place that looks and feels alike under a name and
 with figures of our own: the Italian one with endless breadsticks, the pizza place with the singing
 animals and the games (Chuck E. Cheese in their words). Where they stood in London is not known yet.
