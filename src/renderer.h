@@ -2964,6 +2964,7 @@ struct Renderer {
       const auto pale = [&](int i, vec3 to, float k) { c[i] = lerp(c[i], to * ((c[i].x * .25f + c[i].y * .66f + c[i].z * .09f) / (to.x * .25f + to.y * .66f + to.z * .09f)), k); };
       pale(PA_SUN, lerp(vec3{1, .80f, .56f}, vec3{1, .93f, .82f}, smooth(13, 45, e)), smooth(3, 14, e));
       for (int i : {PA_DOWN, PA_SIDE, PA_BACK}) pale(i, vec3{1, .95f, .87f}, .7f * smooth(3, 14, e));
+      for (int i : {PA_HOR, PA_MID, PA_GLOW, PA_HAZE, PA_RIM}) pale(i, vec3{1, .97f, .90f}, .85f * smooth(3, 14, e));  // or the blue behind it turns pink
       // Low down the sky here is a pale blue, never cream or violet: away from the sun at any hour, on his side while he stands high.
       const float set = smooth(-14, -5, e);
       for (int i : {PA_HOR2, PA_MID2, PA_HAZE2}) c[i] = lerp(c[i], lerp(vec3{.84f, 1.02f, 1.34f}, vec3{.66f, 1.03f, 1.30f}, day) * (c[i].x * .25f + c[i].y * .66f + c[i].z * .09f), .9f * set);
