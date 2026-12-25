@@ -854,6 +854,7 @@ void main(){
       // Every street has its age (in the blue of its colour, see townAsphalt). Its lanes are laid over it as ribbons, rough 1: uv is metres along and off the middle of the lane
       float mid=ns(p*.017+.7),age=vC.b>vC.g*1.35?clamp((vC.b-.045)/.155,0.,1.):clamp(.45+1.1*(ns(p*.0063+.2)-.5),.1,.8); vec2 r2=mat2(.8,.6,-.6,.8)*p;
       a=mix(vec3(.058,.059,.062),vec3(.112,.112,.108),age)*(.82+.20*mid+.10*l+.10*q)*(.74+.52*g);
+      a*=1.+((texture(uNoise,r2*.23).b-.5)*1.7*(1.-smoothstep(.012,.05,fg))+(texture(uNoise,r2*.057+.3).b-.5)*.9*(1.-smoothstep(.05,.2,fg)))*(.6+.5*age);      // stones and the coarse grain between them: each fades where a pixel swallows it
       oil=max(smoothstep(.62,.76,ns(r2*.057+.7)*.55+ns(p*.0127+.2)*.45),texture(uWear,r2/23.+.2).a*smoothstep(.55,.70,ns(p*.0091+.5)))*.5;
       ck=w1.r*smoothstep(.50,.68,ns(p*.0137+.4))*age*.8; seal=w1.g*smoothstep(.55,.62,ns(p*.0113+.1))*.7;
       if(rough>.975){
@@ -863,8 +864,8 @@ void main(){
         a*=1.-.13*smoothstep(1.7,2.4,d+(q-.5)*.8);
         float c=floor(s/31.),h=h21(vec2(c,3.)),in_=0.;
         if(h<.10+.42*age){ vec2 hs=vec2(.6+6.*h21(vec2(c,5.))*h21(vec2(c,6.)),.40+.75*h21(vec2(c,7.))),e2=abs(vec2(s-(c+.5)*31.,t)-(h22(vec2(c,9.))-.5)*2.*(vec2(15.,1.65)-hs))-hs; e2+=(q-.5)*.08; in_=smoothstep(.02+f2.x,-.02,e2.x)*smoothstep(.02+f2.y,-.02,e2.y); a=mix(a,mix(vec3(.055,.055,.057),vec3(.125,.122,.115),h21(vec2(c,8.)))*(.80+.25*l+.3*g),in_*.85); seal=max(seal*(1.-in_),.75*max(smoothstep(.045+f2.x,.015,abs(e2.x))*step(e2.y,.03)*(1.-smoothstep(.04,.2,f2.x)),smoothstep(.045+f2.y,.015,abs(e2.y))*step(e2.x,.03)*(1.-smoothstep(.04,.2,f2.y)))); }      // cut open and filled again
-        c=floor(s/8.); h=h21(vec2(c,11.)); if(h<.10+.60*age){ float x=(c+.5)*8.+(fract(h*57.)-.5)*5.+(ns(vec2(t*.10,c*.37))-.5)*.7+(q-.5)*.5; bool tar=fract(h*91.)<.6; float b=bar(s,x,tar?.030:.008,f2.x)*(1.-in_); if(tar) seal=max(seal,b*.9); else ck=max(ck,b); }      // cracks across, six in ten filled with tar
-        c=floor(s/47.); h=h21(vec2(c,13.)); if(h<.55*age){ float x=(fract(h*37.)<.5?-1.25:1.25)+(ns(vec2(s*.045,c*.21))-.5)*.7; seal=max(seal,bar(t,x,.025,f2.y)*.85*(1.-in_)*smoothstep(.5,.42,abs(fract(s/47.)-.5))); }      // and along
+        c=floor(s/8.); h=h21(vec2(c,11.)); if(h<.10+.60*age){ float x=(c+.5)*8.+(fract(h*57.)-.5)*5.+(ns(vec2(t*.10,c*.37))-.5)*.7+(q-.5)*.5; bool tar=fract(h*91.)<.35; x+=(g-.5)*.05; float b=bar(s,x,tar?.008+.022*ns(vec2(t*1.7,c)):.003+.009*ns(vec2(t*2.3,c)),f2.x)*(1.-in_); if(tar) seal=max(seal,b*.9); else ck=max(ck,b); }      // cracks across, a third of them filled with tar
+        c=floor(s/47.); h=h21(vec2(c,13.)); if(h<.55*age){ float x=(fract(h*37.)<.5?-1.25:1.25)+(ns(vec2(s*.045,c*.21))-.5)*.7; x+=(g-.5)*.06+(ns(vec2(s*.9,c))-.5)*.16; float b=(1.-in_)*smoothstep(.5,.42,abs(fract(s/47.)-.5)); if(fract(h*71.)<.35) seal=max(seal,bar(t,x,.008+.018*ns(vec2(s*1.3,c)),f2.y)*.8*b); else ck=max(ck,bar(t,x,.002+.012*ns(vec2(s*1.9,c)),f2.y)*b); }      // and along
         c=floor(s/80.); h=h21(vec2(c,17.)); if(h<.5&&par<.5){ vec2 m=vec2(s-(c+.2+.6*fract(h*29.))*80.,t-(fract(h*83.)-.5)*1.1); float r=length(m); if(r<.6){ float ff=max(f2.x,f2.y),mk=max(abs(fract(m.x/.075)-.5),abs(fract(m.y/.075)-.5)),st=mix(smoothstep(.34,.24,mk),.45,smoothstep(.005,.025,ff));
           a=mix(a,mix(a*.72,vec3(.052,.046,.040)*(.6+.9*st),smoothstep(.335+ff,.325,r)),smoothstep(.45+ff,.40,r)*smoothstep(.6,.5,r)*(1.-smoothstep(.10,.30,ff))); if(r<.45) seal*=.2,ck*=.2; } }      // iron covers in their collar of newer asphalt
       }
