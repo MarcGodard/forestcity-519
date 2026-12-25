@@ -176,6 +176,12 @@ z -668, in the map as apartments; new plant in the east end 1989, cards until 19
 on the wall (own name), and our own card set (places and people of the game, no real players, no real
 name) hidden round the city as part of the explore tasks: finding all of them is the reason to go
 everywhere. Look of the old front still to find.
+Call the Office (music club, 216 York at Clarence, old hotel of the 1870s, closed 2020, documentary
+2026): enough to build, likely building 62094495 at x 261 z 180, check against a photo. Live music at
+night, look-alike sign. Novack's (211 King, 1939-2012) stands already; add its submarine periscope, one
+could look through it over downtown. Byron hills: old gravel pit x -5285 z 3975, bush party by night
+with a fire and music, adults only. East of Adelaide (EOA): only talk, never as an insult.
+The city's murder cases of the 60s to 80s: left out on purpose, real victims with family here.
 Chains (owner, same evening): not themselves, but a place that looks and feels alike under a name and
 with figures of our own: the Italian one with endless breadsticks, the pizza place with the singing
 animals and the games (Chuck E. Cheese in their words). Where they stood in London is not known yet.
