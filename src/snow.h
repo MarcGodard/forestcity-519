@@ -231,8 +231,8 @@ struct Snow {
       const vec2 d = e.b - e.a, w = vec2{x, z} - e.a;
       const float o = dot(w, e.n) - .03f, L = std::max(.01f, len(d)), s = dot(w, d) / L;
       if (o < 0 || o > 1.7f || s < 0 || s > L) continue;
-      const float h = Kit::bankHigh(e.a + d * (s / L), e.top), wide = .5f + h * 1.8f;
-      up = std::max(up, h * std::min(o / (wide * .35f), (wide - o) / (wide * .65f)));
+      const float h = lerp(e.ha, e.hb, s / L), wide = std::max(.05f, lerp(e.wa, e.wb, s / L));
+      up = std::max(up, h * std::min(1.f, std::min(o / (wide * .25f), (wide - o) / (wide * .5f))));
     }
     return up;
   }

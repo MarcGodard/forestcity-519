@@ -113,6 +113,8 @@
 //   stick=right,forward, wheel=turn,seconds  a stick or a steering wheel instead of the keys, -1 to 1; seconds: from side to side in that time. pedals=gas,brake,clutch,handbrake  with either (give spans)
 //   plug=1  plugs in a virtual pad, through the kernel where /dev/uinput lets us; 2 one of Sony's, 3 one of Nintendo's, 0 pulls it out. pad=lx,ly,rx,ry  its sticks, pull=left,right  its triggers, btn=a+rb  its buttons: a b x y lb rb view menu l3 r3 up down left right (give spans)
 //   hints  what the pad is taken to be doing and the line of advice on the screen (give a span)
+//   beam=x,z  as a click on the map there after Shift+T, see beam.h    tap  a click of the mouse where it is on the map    beamno  every reason why not, by turns
+//   beamrun=n,seed,k  n random places of the whole map, k 0 on foot, else in a car, on a bike, in a truck by turns: where he ends and whether he gets away from there
 //   station  to the nearest gas station    hours=m  what is known of the shops within m, and whether they are open
 //   work=k  to the k-th place that gives work, -1 looks at them all    clock  time, date and what the save says of them; clock=n writes it to clockn.txt    kill  him    leave  goes out of the shared world; leave=1 the line breaks
 //   bank=k,m  m before the door of the k-th bank of bank.h, bank=-1 finds all there are in the pack, in the form of that list    bankset=s,f,r  what is in savings and fund, and seconds of rest    turn=d  the computer's clock, d days on from the real one    nights=h  passes h hours four times a second, as if he slept (give a span)    banklog=s  every s seconds (give a span)
@@ -232,7 +234,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "riglane" && c.what != "towhook" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "kinds" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "stands" && c.what != "weigh" && c.what != "suns" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
+      } else if (c.what != "kinds" && c.what != "riglane" && c.what != "towhook" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -416,6 +418,7 @@ struct Take {
     return false;
   }
 #include "backing.inc"
+#include "beam.inc"
 #include "trades.inc"
 #include "pilot.inc"
   static void nudge(int id, float v) {
@@ -549,6 +552,8 @@ struct Take {
       if (i >= 0 && n[1] > 0)
         while ((cars.v[i].gen * 2654435761u >> 12 & 3) != (unsigned)n[1] - 1) cars.v[i].gen += 4096;  // as crash.h picks the writing
       if (i >= 0) player.enter(i);
+    } else if (c.what == "beam" || c.what == "beamrun" || c.what == "beamno" || c.what == "tap") {
+      beamWord(c);
     } else if (c.what == "at") {
       vec3 p{n[0], gTown.on ? gTown.lift(n[0], n[1]) : 0, n[1]};
       ::W.stream(p, {0, 0, 0}, true);
@@ -1423,7 +1428,7 @@ struct Take {
         const vec2 m = (e.a + e.b) * .5f, a = m - e.n * std::max(3.f, n[1]), b = m + e.n * 9.f;
         const auto up = [](vec2 q, float h) { return vec3{q.x, gTown.lift(q.x, q.y) + h, q.y}; };
         const float d = len(m - vec2{hero.p.x, hero.p.z});
-        if (d > bd || len(e.b - e.a) < 5 || Kit::bankHigh(m, e.top) < n[0] || gTown.at(a.x, a.y) != TC_ROAD) continue;
+        if (d > bd || std::min(e.ha, e.hb) < n[0] || gTown.at(a.x, a.y) != TC_ROAD) continue;
         bool ok = true;
         for (float s : {-1.1f, 0.f, 1.1f})
           for (float h : {.5f, 1.2f}) ok &= ::W.clear(up(a + vec2{-e.n.y, e.n.x} * s, h), up(b + vec2{-e.n.y, e.n.x} * s, h));
@@ -1645,7 +1650,7 @@ struct Take {
       player.toFoot(q + vec3{0, .2f, 0}, CustomShop::at.yaw + (n[1] > 0 ? 0 : PI)), mcam.yaw = CustomShop::at.yaw + PI;
       fprintf(stderr, "customshop at %.1f %.1f yaw %.2f\n", CustomShop::at.p.x, CustomShop::at.p.z, CustomShop::at.yaw);
     } else if (c.what == "wears" && hero.veh >= 0) {  // n[0]: one of the looks below; n[1]: its paint
-      static const uint8_t w[][Custom::N] = {{0}, {1, 0, 0, 0, 1, 1}, {0, 7, 0, 0, 0, 0, 0, 1, 44, 12, 0, 0, 5, 1, 0, 11, 1}, {2, 0, 4, 1, 0, 0, 0, 5, 50, 20, 2, 0, 1, 2, 5}, {3, 12, 0, 0, 2, 249, 0, 0, 0, 0, 0, 0, 7, 2, 0, 0, 1}, {0, 7, 0, 0, 0, 0, 0, 7, 44, 12, 0, 0, 9, 1, 6}, {5, 6, 1, 7, 3, 12, 2, 0, 0, 0, 0, 0, 3, 3, 6, 12}, {1, 148, 0, 0, 0, 0, 0, 4, 2, 5, 2, 0, 10, 2, 0, 12}, {0, 1, 2, 148, 0, 0, 0, 2, 44, 12, 1, 1, 6, 0, 1, 0, 1}, {1, 180, 0, 0, 4, 1, 0, 3, 3, 1, 0, 2, 2, 2, 249, 0, 0}, {4, 5, 0, 0, 5, 250, 1, 6, 12, 7, 0, 1, 8, 1, 0, 12, 2}, {2, 84, 3, 7, 0, 0, 0, 0, 0, 0, 0, 0, 4, 1, 251}};
+      static const uint8_t w[][Custom::N] = {{0}, {1, 0, 0, 0, 1, 1}, {0, 7, 0, 0, 0, 0, 0, 1, 44, 12, 0, 0, 5, 1, 0, 11, 1}, {2, 0, 4, 1, 0, 0, 0, 5, 50, 20, 2, 0, 1, 2, 5}, {3, 12, 0, 0, 2, 249, 0, 0, 0, 0, 0, 0, 7, 2, 0, 0, 1}, {0, 7, 0, 0, 0, 0, 0, 7, 44, 12, 0, 0, 9, 1, 6}, {5, 6, 1, 7, 3, 12, 2, 0, 0, 0, 0, 0, 3, 3, 6, 12}, {1, 148, 0, 0, 0, 0, 0, 4, 2, 5, 2, 0, 10, 2, 0, 12}, {0, 1, 2, 148, 0, 0, 0, 2, 44, 12, 1, 1, 6, 0, 1, 0, 1}, {1, 180, 0, 0, 4, 1, 0, 3, 3, 1, 0, 2, 2, 2, 249, 0, 0}, {4, 5, 0, 0, 5, 250, 1, 6, 12, 7, 0, 1, 8, 1, 0, 12, 2}, {2, 84, 3, 7, 0, 0, 0, 0, 0, 0, 0, 0, 4, 1, 251}, {5, 7, 0, 0, 0, 0, 0, 1, 44, 12, 0, 0, 4, 1, 0, 12}, {0, 12, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1}};
       Custom k;
       memcpy(k.v, w[(int)n[0] % (int)(sizeof w / sizeof *w)], Custom::N);
       if (n[1] > 0) k.v[Custom::PAINT] = (uint8_t)n[1];

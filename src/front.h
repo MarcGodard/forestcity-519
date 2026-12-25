@@ -470,6 +470,12 @@ struct Front {
     if (in.hit[K_MUSIC]) option(0, 1);
     int at = over();
     if (page == CHART) {
+      if (in.hit[K_T] && in.down[K_MANUAL] && gTown.on && !title && !settle) {
+        in.hit[K_T] = false;
+        if (const char *no = chart.armed ? nullptr : Beam::why()) chart.flash = no, chart.flashT = 0, snd.play(SX_CLICK, .6f, 0, .7f);
+        else chart.armed = !chart.armed, tick_(chart.armed ? 1.7f : 1.1f);
+      }
+      if (chart.armed && in.hit[K_PAUSE]) return chart.armed = false, tick_(1.1f), NOTHING;
       if (esc || in.hit[K_METHOD] || in.hit[K_HELP]) {
         tick_(1.3f);
         const int was = settle;
@@ -492,6 +498,10 @@ struct Front {
         chart.cur = chart.picked();
       }
       int s = chart.steer(dt, m, (float)(in.down[K_ACT] - in.down[K_Q]), wh, mouse, mv, press, ck, in.hit[K_OK] || in.hit[K_OLLIE]);
+      if (chart.beamed) {
+        chart.beamed = false;
+        if (!Beam::why()) return beam.begin(chart.beamTo), RESUME;
+      }
       if (s) snd.play(SX_CLICK, .5f, 0, s == 1 ? 1.2f : .8f);
       chart.rowAt(chart.cur) ? void(estate.aim = {}) : estate.point(chart.view().back(chart.cur), chart.mag);
       if (gTown.on && (in.hit[K_HORN] || (rc && settle))) {
