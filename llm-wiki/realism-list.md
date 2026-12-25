@@ -36,7 +36,8 @@ the list when it is done. The photographs are for looking only and not in the re
 8 asphalt near the eye, 10 leaves without a mirror, 11 haze, 12 clouds of each day,
 14 fronts nobody described, 17 hydro poles and wires,
 15 lawns, 16 farmland through the year, 18 night down town, 19 shadow under cars,
-28 winter twigs. The numbers of the others stay.
+28 winter twigs, 31 clean flat fronts of shopping streets (`src/kit_wear.inc`, brick and render in `src/renderer.h`).
+The numbers of the others stay.
 
 ## First ten
 
@@ -59,6 +60,9 @@ the list when it is done. The photographs are for looking only and not in the re
    5 dB quieter than a street (real: louder).
 29. Hard braking for nothing, 12 to 18 times in 70 s; see the branch `jams` first.
 30. Two of five stops on a wet road took 47 and 52 m in place of 34. Cause unknown.
+32. Shopping streets, what is left: awnings are one clean sheet, shop rooms are painted flat behind the glass and seen
+   from the side repeat, a sign OPEN stays lit in shops that close after nine, flat roofs seen from above have no seams,
+   described fronts have no fire stairs unless their key says so. Small each.
 
 ## Right as it is
 

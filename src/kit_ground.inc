@@ -279,7 +279,7 @@
         if (l) m.quadUV({s0, f, 0}, {s1, f, z}, {s1, up, z}, {s0, up, 0}, {u + 5, f, u + 5 + L, up});
         else m.quadUV({s1, f, z}, {s0, f, 0}, {s0, up, 0}, {s1, up, z}, {u + 5, f, u + 5 + L, up});
         m.st = frame;
-        m.bbox({l ? s0 : s0 - .06f, 0, -.07f}, {l ? s0 + .06f : s0, up, .005f}, 16 | 4);
+        m.bbox({l ? s0 + .006f : s0 - .06f, 0, -.07f}, {l ? s0 + .06f : s0 - .006f, up, .005f}, 16 | 4);  // clear of the side of the window next to it
       };
       const bool flush = W_ > lw + .3f && deep <= .5f;
       if (flush) {  // glass beside the door
