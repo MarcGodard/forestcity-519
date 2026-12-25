@@ -369,6 +369,9 @@ void driveJob(float top, bool alone, bool *want, int i, float t) {
   if (alone && i % 20 == 0)
     for (auto &o : cars.v)
       if (o.on && o.mode == VM_RAIL && !o.mission && len(o.p - hero.p) < 130) cars.remove(o.id);
+  if (alone && trades.paper.on && trades.st == Trades::TAKE)  // gigrun waits for ever behind what is parked before him
+    for (auto &q : trades.paper.other)
+      if (Vehicle *o = Trades::of(q)) cars.remove(o->id);
   piloting = true, driveToOn = false, hero.heat = 0;  // it is rude in traffic, and the police are not what is tried here
   Vehicle *c = hero.veh >= 0 && hero.riding() ? &cars.v[hero.veh] : nullptr;
   if (trades.as < 0) {
@@ -520,7 +523,7 @@ void driveJob(float top, bool alone, bool *want, int i, float t) {
     if (P_.size() < 3) return drv.leg = P_.empty() ? 0 : drv.leg + 1, void();
     const float a = atan2f(P_[1].z - P_[0].z, P_[1].x - P_[0].x);
     const vec2 e = vec2{me.x - P_[0].x, me.z - P_[0].z}, v{cosf(a), sinf(a)};
-    const bool begun = fabsf(wrapPi(me.a - a)) < .35f && fabsf(dot(e, vec2{-v.y, v.x})) < 2.2f && dot(e, v) < 12 && dot(e, v) > -9;
+    const bool begun = fabsf(wrapPi(me.a - a)) < .35f && fabsf(dot(e, vec2{-v.y, v.x})) < 2.2f && dot(e, v) < 12 && dot(e, v) > -3.2f;
     if (!begun && len(flat(P_[0] - c->p)) > 16) {  // the lanes lead round the block to it, the right way about
       drv.road |= gTown.at(me.x, me.z) == TC_ROAD;
       driveTo = P_[0], driveToOn = true;
@@ -540,7 +543,7 @@ void driveJob(float top, bool alone, bool *want, int i, float t) {
       drv.what = 4, drv.line = top;
       return tell(t, fmt("strip %zu, %.0f m, share %.2f", drv.leg, P_.size() * 1.6f, trades.share));
     }
-    if (!plan(4, {P_[0].x, P_[0].z}, "to the next strip", [&] { return pilot.toLine(me, P_[0], a, -9, 12, 1.9f, .3f); })) want[K_OLLIE] = true, drv.leg += still_ && drv.next > t + 3.9f;
+    if (!plan(4, {P_[0].x, P_[0].z}, "to the next strip", [&] { return pilot.toLine(me, P_[0], a, -2.5f, 11, 1.7f, .3f); })) want[K_OLLIE] = true, drv.leg += still_ && drv.next > t + 3.9f;
     return;
   }
   if (trades.as == Trades::BINS) {

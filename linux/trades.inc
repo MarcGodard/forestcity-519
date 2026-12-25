@@ -184,6 +184,7 @@ static void tradeLog(float t) {
     if (b) s += fmt(" next %.1f m laid %d of %d", d, b->laid, b->n);
   }
   if (trades.paper.on) s += fmt(" | sheet %s, %s, turn %d, place %d, seen %.2f most %.2f wrong %d", trades.paper.what.c_str(), trades.paper.plate.c_str(), trades.paper.twist, trades.paper.where, trades.paper.seen, trades.paper.most, trades.paper.wrong);
+  if (const Vehicle *q = Trades::of(trades.paper.tail)) s += fmt(" | tail %.0f m, v %.1f, ghost %d", len(q->p - hero.p), len(q->v), missions.drv[0].ghost);
   if (trades.stage) s += fmt(" | bed %d along %.2f", trades.stage, trades.along);
   if (const Vehicle *k = Trades::of(trades.cargo)) s += fmt(" cargo %s at %.2f %+.2f %.2f up %.2f hp %.2f", k->name(), k->p.x, k->p.y - gTown.lift(k->p.x, k->p.z), k->p.z, k->up().y, k->health);
   int kept = 0, all = 0;
