@@ -7,16 +7,20 @@
 //     option Weather comes before that, and the pink glasses before everything.
 //     Only in a city pack; New York keeps the sky its story was built for.
 // ============================================================================
+static vec3 breeze(float hour, int day, float now);  // cycling.h
 struct Weather {
   struct Sky {
     float fall = 0, white = 0;  // how hard it rains or snows, and whether it is snow
     float fog = 0, cloud = 0;
     float lies = 0;             // snow on the ground
     float temp = 10;
+    float wind = 14;            // km/h at the airport, only from the server
   };
   Sky real;           // over London, see Net::sky
   Sky is;             // on its way to what it should be
   float wet = 0;
+  float heard = 0;    // how wet it was in the shared world when he was last there, and when that was
+  double heardAt = -1e9;
   bool jump = true;   // at once: he has just come here, or slept, or turned the calendar
   double was = 0;
   int season = -1;
@@ -66,6 +70,29 @@ struct Weather {
     }
     return d;
   }
+  // Share of the water on a road that goes in an hour: twenty minutes for all of it in the sun of July, an hour and a half on a grey day in fall, most of a night
+  // near freezing. wind: at head height, m/s.
+  static float drying(const Sky &s, float up, float wind) {
+    const float warm = s.temp > 0 ? .24f + .046f * s.temp : .24f * smooth(-14, 0, s.temp) + .03f;
+    return warm * (1 + 1.7f * std::max(0.f, up) * (1 - s.cloud)) * (.6f + .4f * std::min(wind, 3.f)) * (1 - .8f * sat(s.fog));
+  }
+  static float damp(const Sky &s) { return sat(s.fall * 1.25f); }
+  // How wet the road is after so many hours of this sky: rain fills it in some minutes. Never above what a shower of that strength leaves, unless it was wetter before.
+  static float soak(float wet, const Sky &s, float up, float wind, float hours) {
+    const float to = damp(s);
+    return wet < to ? std::min(to, wet + 9 * hours) : std::max(to, wet - drying(s, up, wind) * hours);
+  }
+  // Alone all of it follows from the spells: what the last day and a half has left on the road.
+  static float left(int day, float hour) {
+    float wet = 0;
+    for (float back = 36; back > 0; back -= .25f) {
+      float h = hour - back;
+      int d = day;
+      while (h < 0) h += 24, d--;
+      wet = soak(wet, spell(d, h), Env::orb(h, gEnv.dec()).y, len(breeze(h, d, 0)), .25f);
+    }
+    return wet;
+  }
   Sky alone(int option, bool calm) const {
     if (!gTown.on) return old(option);
     Sky o = spell(gEnv.day, gEnv.hour);
@@ -93,7 +120,7 @@ struct Weather {
   void step(float dt, int option, bool rosy, bool calm) {
     if (rosy) gEnv.season = Env::SUMMER;
     gEnv.rose = rosy;
-    const double now = gEnv.day * 24. + gEnv.hour;
+    const double now = gEnv.day * 24. + gEnv.hour, hours = std::max(0., now - was);
     if (fabs(now - was) > .15 || season != gEnv.season) jump = true;
     was = now, season = gEnv.season;
     if (still > 1) return;
@@ -107,8 +134,17 @@ struct Weather {
     if (is.fall < .02f) is.white = to.white;  // what falls changes over while nothing does
     go(is.white, to.white, .05f);
     go(is.fall, to.fall, .06f), go(is.fog, to.fog, .03f), go(is.cloud, to.cloud, .04f), go(is.lies, to.lies, .02f), go(is.temp, to.temp, .2f);
-    const float damp = sat(is.fall * 1.25f);
-    go(wet, damp, wet < damp ? .05f : .015f);
+    is.wind = to.wind;
+    const float up = Env::orb(gEnv.sunHour(), gEnv.dec()).y, wind = gEnv.live ? is.wind / 14 : len(breeze(gEnv.hour, gEnv.day, 0));
+    if (!gTown.on)
+      go(wet, damp(is), wet < damp(is) ? .05f : .015f);
+    else if (!jump)
+      wet = soak(wet, is, up, wind, (float)hours);
+    else if (!gEnv.live)
+      wet = option || calm || rosy ? damp(is) : left(gEnv.day, gEnv.hour);
+    else  // the server tells of now alone: what he has seen here himself before the line broke, else as if it had been like this
+      wet = std::max(damp(is), now - heardAt < 6 && now > heardAt ? heard - drying(is, up, wind) * (float)(now - heardAt) : 0.f);
+    if (gEnv.live) heard = wet, heardAt = now;
     jump = false;
     gEnv.rain = is.fall, gEnv.white = is.white, gEnv.fog = is.fog, gEnv.cloud = is.cloud, gEnv.snow = is.lies, gEnv.temp = is.temp, gEnv.wet = wet;
   }

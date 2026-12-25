@@ -32,7 +32,8 @@
 //   plays  rolls round every playground on its concrete and up its slide, and tells what would stop a board
 //   churches  walks in at every door of every church and up to the altar
 //   resume  goes on with the game saved in $GRIDLOCK_SAVES    games  the page of the saved games    game=i  plays the one in place i; game=i,1 a new one there    dump=n  all that one game could inherit from another, into $GRIDLOCK_SAVES/dumpn.txt
-//   sky=k  the sky as in the game, k: the option Weather; without it all is dry    air=fall,white,fog,cloud,lies,degrees  this sky    grips  how snow holds as it begins to lie    months  what the months are like alone    rose=1  gives him the pink glasses and puts them on or off
+//   dries  how long wet roads stay wet    wetlog  hour, sky, wet and ice every five seconds (give a span)
+//   sky=k  the sky as in the game, k: the option Weather; without it all is dry    air=fall,white,fog,cloud,lies,degrees,wet  this sky (wet: else as it rains)    grips  how snow holds as it begins to lie    months  what the months are like alone    rose=1  gives him the pink glasses and puts them on or off
 //   escort  keeps him at the side of the lady (give a span)    real  plays in real time from here on    token  takes the key of $GRIDLOCK_TOKEN; lobby then calls the server    cut  the line breaks; cut=1 until mended
 //   tour  tries every way through every house for sale
 //   drives  every car at every house of the city: how many, and how many of them touch a wall or each other
@@ -139,7 +140,7 @@ struct Take {
     bool span, done;
     std::string what;
     std::vector<int> keys;
-    float n[5];
+    float n[7];
     std::string text;
   };
   std::vector<Cue> cue;
@@ -181,10 +182,10 @@ struct Take {
       }
       c.what = e + 1;
       if (const size_t q = c.what.find('='); q != std::string::npos) {
-        sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
+        sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken")
+      } else if (c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "dries" && c.what != "wetlog" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -807,7 +808,7 @@ struct Take {
     } else if (c.what == "sky") {  // the real thing
       weather.still = 0, weather.jump = true, front.sky = (int)n[0];
     } else if (c.what == "air") {
-      weather.still = 2, gEnv.rain = n[0], gEnv.white = n[1], gEnv.fog = n[2], gEnv.cloud = n[3], gEnv.snow = n[4], gEnv.temp = n[5], gEnv.wet = sat(n[0] * 1.25f);
+      weather.still = 2, gEnv.rain = n[0], gEnv.white = n[1], gEnv.fog = n[2], gEnv.cloud = n[3], gEnv.snow = n[4], gEnv.temp = n[5], gEnv.wet = c.n[6] > 0 ? c.n[6] : sat(n[0] * 1.25f);
     } else if (c.what == "rose") {
       if (n[0] > 0) gear.give(Gear::ROSE);
       front.rose();
@@ -827,6 +828,29 @@ struct Take {
             }
         fprintf(stderr, "month %2d: wet %.0f%% (%.1f a day, %.1f h each), of it snow %.0f%%, grey %.0f%%, fog %.1f%%, snow lies %.0f%%, %.1f degrees\n", m, 100. * wet / all, spells / 280., wet / std::max(1., (double)spells), 100. * white / std::max(1, wet), 100. * grey / all, 100. * fog / all, 600. * lies / all, temp / all);
       }
+    } else if (c.what == "dries") {  // how long roads stay wet, and what loading a game makes of the hours before against having lived through them
+      struct { const char *say; Weather::Sky s; float up, wind; } K[] = {{"sunny 24", {0, 0, 0, .1f, 0, 24}, .9f, 1}, {"grey 24", {0, 0, 0, 1, 0, 24}, .9f, 1}, {"night 16", {0, 0, 0, .3f, 0, 16}, -1, 1}, {"grey 8", {0, 0, 0, 1, 0, 8}, .4f, 1}, {"windy grey 8", {0, 0, 0, 1, 0, 8}, .4f, 2.5f}, {"night 2", {0, 0, 0, .8f, 0, 2}, -1, 1}, {"frost -5", {0, 0, 0, .3f, 0, -5}, -1, 1}};
+      for (auto &q : K) fprintf(stderr, "dries: %s: %.1f h\n", q.say, 1 / Weather::drying(q.s, q.up, q.wind));
+      const float was = gEnv.hour;
+      const int day0 = gEnv.day;
+      double off = 0, wet = 0, most = 0;
+      int n = 0;
+      for (int m = 0; m < 12; m++) {
+        gEnv.day = Env::dayOf(2026, 1, 15) + m * 30;
+        float w = 0;
+        for (int t = 0; t < 8 * 24 * 60; t++) {
+          const float h = t / 60.f - 24 * (t / 1440);
+          const int d = gEnv.day + t / 1440 - 4;
+          const Weather::Sky s = Weather::spell(d, h);
+          w = Weather::soak(w, s, Env::orb(h, gEnv.dec()).y, len(breeze(h, d, 0)), 1 / 60.f);
+          if (t > 3 * 1440 && t % 97 == 0) {
+            const double e = fabs(w - Weather::left(d, h));
+            off += e, most = std::max(most, e), wet += w > .02f, n++;
+          }
+        }
+      }
+      fprintf(stderr, "dries: wet %.0f%% of the year; loaded against lived: %.3f off on average, %.2f at most\n", 100 * wet / n, off / n, most);
+      gEnv.day = day0, gEnv.hour = was;
     } else if (c.what == "grips") {
       const float was = gEnv.snow;
       for (float k : {.4f, .5f, .51f, .6f, .75f, 1.f}) gEnv.snow = k, fprintf(stderr, "snow %.2f: lies %d, road %.3f, lawn %.3f, pavement %.3f\n", k, Snow::lies(), Snow::at(hero.p.x, hero.p.z, SF_ASPHALT, 1, false, 1300).grip, Snow::at(hero.p.x, hero.p.z, SF_GRASS, .6f, false, 1300).grip, Snow::at(hero.p.x, hero.p.z, SF_CONCRETE, 1, false, 1300).grip);
@@ -2298,6 +2322,8 @@ struct Take {
           }
           if (i % 1800 == 0 || t + .02f > c.b)
             fprintf(stderr, "turns t %.0f: left from the lane for it %d, left beside it %d, left where there is none %d, straight from a turning lane %d, straight %d, right %d; standing over 90 s %d, hit %d; at lights for people on foot: stopped %d, went on %d, too late %d, ran the red %d\n", t, own, other, none, astray, on, right, late, hit, held, went, slow, ran);
+        } else if (c.what == "wetlog") {
+          if (i % 300 == 0) fprintf(stderr, "wetlog t %.0f: %02d:%02d day %d, rain %.2f white %.0f cloud %.2f fog %.2f, %.1f degrees, lies %.2f, wet %.3f\n", t, (int)gEnv.hour, (int)(gEnv.hour * 60) % 60, gEnv.day, gEnv.rain, gEnv.white, gEnv.cloud, gEnv.fog, gEnv.temp, gEnv.snow, gEnv.wet);
         } else if (c.what == "snow") {
           if (i % 12 == 0) {
             const Ground g = W.ground(hero.p.x, hero.p.z, hero.p.y + .5f);
