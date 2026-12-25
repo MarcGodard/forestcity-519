@@ -32,7 +32,7 @@ the list when it is done. The photographs are for looking only and not in the re
 ## Done
 
 1 sun and lamps by the date, 2 light of a clear day, 3 cars (`src/car_shapes.inc`),
-4 the city from the air, by day and night (`World::farPicture()`, `lampsAfar()`), 6 Thames, 7 calendar of the trees,
+4 the city from the air, by day and night (`World::farPicture()`, `Renderer::farLamps()`), 6 Thames, 7 calendar of the trees,
 8 asphalt near the eye, 10 leaves without a mirror, 11 haze, 12 clouds of each day,
 15 lawns, 16 farmland through the year, 18 night down town, 19 shadow under cars,
 28 winter twigs. The numbers of the others stay.

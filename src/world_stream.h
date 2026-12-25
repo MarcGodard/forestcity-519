@@ -779,6 +779,44 @@ struct World {
     }
     cv.notify_one();
   }
+  // Where the street lamps of the whole city stand, for Renderer::farLamps(): the workers read through the pack while they have nothing better to do, which takes
+  // some seconds after the start.
+  std::vector<vec4> lampAt;
+  std::atomic<int> lampJobs{0};
+  size_t lampSent = 0;
+  float lampT = 0;
+  void findLamps(vec3 from) {
+    struct Q {
+      float d;
+      int a, b;
+    };
+    std::vector<Q> q;
+    for (int b = 0; b < gTown.nz; b++)
+      for (int a = 0; a < gTown.nx; a++) q.push_back({len(vec2{gTown.x0 + (a + .5f) * Town::T - from.x, gTown.z0 + (b + .5f) * Town::T - from.z}), a, b});
+    std::sort(q.begin(), q.end(), [](const Q &a, const Q &b) { return a.d < b.d; });
+    for (size_t i = 0; i < q.size(); i += 16) {
+      lampJobs++;
+      errand([this, some = std::vector<Q>(q.begin() + i, q.begin() + std::min(q.size(), i + 16))] {
+        std::vector<vec4> o;
+        for (auto &e : some) {
+          const std::unique_ptr<TownTile> t(gTown.parse(e.a, e.b));
+          for (auto &f : t->fixed)
+            if (f.kind == TownTile::FX_LAMP || f.kind == TownTile::FX_LAMP2 || f.kind == TownTile::FX_POLELAMP || f.kind == TownTile::FX_POSTTOP || f.kind == TownTile::FX_LOTLIGHT)
+              o.push_back({f.p.x, gTown.lift(f.p.x, f.p.y) + (f.kind == TownTile::FX_POSTTOP ? 5.8f : 8.3f), f.p.y, (((int)floorf(f.p.x) * 13 ^ (int)floorf(f.p.y) * 7) & 7) < 2 ? 1.f : 0.f});  // as in lampLights()
+        }
+        std::lock_guard<std::mutex> l(mx);
+        lampAt.insert(lampAt.end(), o.begin(), o.end());
+        lampJobs--;
+      });
+    }
+  }
+  void sendLamps() {
+    if (lampJobs && gTime - lampT < .5f && gTime >= lampT) return;
+    std::lock_guard<std::mutex> l(mx);
+    if (lampAt.size() == lampSent) return;
+    lampT = gTime, lampSent = lampAt.size();
+    R.farLamps(lampAt);
+  }
   std::vector<int> redone;  // tiles whose near look has just been made anew after damage, for holes.h
   bool stop = false;
   int workers = 1;
@@ -877,6 +915,7 @@ struct World {
         else if (lot >= 2 && q < .3f)
           c = vec3{.24f, .24f, .235f} * (.6f + .5f * t);
         uint8_t *o = &px[((size_t)b * w + a) * 4];
+        c *= .84f;
         o[0] = MB::b8(powf(c.x, 1 / 2.2f)), o[1] = MB::b8(powf(c.y, 1 / 2.2f)), o[2] = MB::b8(powf(c.z, 1 / 2.2f));
         o[3] = (uint8_t)(255 * road / 4.f * sat(homes / 25.f));
       }
@@ -933,6 +972,7 @@ struct World {
       show(.72f);
       workers = std::max(2, std::min(8, (int)std::thread::hardware_concurrency() - 3));
       for (int i = 0; i < workers; i++) pool.emplace_back([this] { run(); });
+      findLamps(gTown.spawn);
       return;
     }
     const int n = (int)tile.size(), PART = 90;  // a part at a time, so that the next one finds the memory of the last
@@ -1088,7 +1128,7 @@ struct World {
   void stream(vec3 p, vec3 v, bool block = false) {
     LAP("World::stream (lists)");
     if (block) ahead = {1e6f, 0, 1e6f};
-    if (gTown.on) farStream(p, block), mend(), ice(p);
+    if (gTown.on) farStream(p, block), mend(), ice(p), sendLamps();
     for (;;) {
       std::vector<Tile *> want;
       int busy = 0;
@@ -1177,6 +1217,7 @@ struct World {
   }
   // Whether the streets within r of p stand, and the look from afar of everything within far. For films, which can wait.
   bool whole(vec3 p, float r, float far) const {
+    if (lampJobs) return false;
     for (auto &t : tile) {
       if (t->kind == TK_WATER || t->kind == TK_LAND) continue;
       const float d = t->dist(p);

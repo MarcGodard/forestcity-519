@@ -533,15 +533,11 @@ vec4 out_(vec3 c,float a){ int e=(vId>>27)&3; return vec4(0.,0.,0.,uEdgeK.x>0.&&
 #define out_ out__
 #endif
 vec4 out_(vec3 c,float a){ c=c.r+c.g+c.b<1e20?min(c,vec3(48.)):vec3(0.); if(uEdgeK.x>0.){ int e=(vId>>27)&3; float g=e>0?gone(vP.xz,max(abs(dFdx(vE.xz)),abs(dFdy(vE.xz)))):0.; if(g>0.){ c=mix(c,wire(vP,vE,e,vUV),g); return vec4(mix(fogged(c,vP),c,g*uEdgeK.y*.8),a*(1.-g)); } } return vec4(fogged(c,vP),a); }      // what leaves the shader: neither a glint near infinity nor a sliver of a triangle with no direction may get into the smaller copies of the picture. The test comes first: min() turns no number into 48 on some drivers, and those pixels shone white
-#if (defined(P_BASE)||defined(P_GROUND))&&defined(TOWN)
-// Street lamps from the air, base metres apart or as far as the picture can still tell from each other, each the size of a point of it, so that none sparkles in flight.
-vec3 lampsAfar(vec2 P,vec2 dx,vec2 dy,float base){
-  float L=max(log2(max(length(dx),length(dy))*4./base),0.),i0=floor(L),det=dx.x*dy.y-dx.y*dy.x; det=abs(det)<1e-9?1e-9:det; vec3 o=vec3(0.);
-  for(int i=0;i<2;i++){ float s=base*exp2(i0+float(i)); vec2 c=floor(P/s),h=h22(c+s),q=(c+.3+.4*h)*s,e=q-P,x=vec2(e.x*dy.y-e.y*dy.x,dx.x*e.y-dx.y*e.x)/det; float r=textureLod(uCity,(q-uCityK.xy)*uCityK.zw,max(log2(s/32.),0.)).a;
-    o+=(i==0?1.-fract(L):fract(L))*exp(-dot(x,x)*1.1)*step(h21(c+7.),r*5.)*(h.x<.25?vec3(1.,.55,.22):vec3(1.,.88,.68)); }
-  return o*1.5; }
-#endif
 float ns(vec2 p){return texture(uNoise,p).r;}
+#ifdef TOWN
+vec3 cityCol(vec3 a,vec2 p,vec2 dx,vec2 dy){ float open_=smoothstep(.05,.3,1.-a.r/max(a.g,1e-3))*smoothstep(.028,.07,a.g),bare=1.-smoothstep(122.,150.,uYear.x)*(1.-smoothstep(285.,312.,uYear.x)); a=mix(a,lum(a)*vec3(1.28,1.,.66),bare*smoothstep(.02,.25,1.-a.r/max(a.g,1e-3))*.8);
+  a*=.66+.68*textureGrad(uNoise,p*.043,dx*.043,dy*.043).b; return mix(a,vec3(.50,.52,.56),uSeas.x*mix(.26,.88,open_)); }      // roofs, crowns and their shadows are finer than the picture. Snow lies white on fields and lawns, not on woods and roads
+#endif
 
 float shadowTap(vec3 t,float c,mat2 R){
   const vec2 K[8]=vec2[8](vec2(-.32,-.94),vec2(.52,-.68),vec2(.96,-.1),vec2(.46,.52),vec2(-.15,.95),vec2(-.72,.45),vec2(-.85,-.32),vec2(.08,-.12));
@@ -877,15 +873,16 @@ void main(){
   int id=vId&255; float par=float((vId>>8)&255)/255.; vec3 alb=vC.rgb; float rough=vC.a, metal=0., em=float((vId>>16)&255)/255.*8.*uGain, alpha=1., spec=.04, clear=0., wrap=0.; vec3 emi=id==12?vec3(0.):alb*em,hairT=vec3(0.); vec2 uv=vUV; vec3 wet=vec3(0.),film=vec3(0.);
   vec2 f2=max(abs(dFdx(uv)),abs(dFdy(uv)))+1e-6, fp=max(abs(dFdx(vP.xz)),abs(dFdy(vP.xz))); float fw=max(f2.x,f2.y), fg=max(fp.x,fp.y);     // pixel footprint in uv and on the ground
   float close=1.-smoothstep(.008,.05,fw),far_=1.;
-#if defined(P_BASE)&&defined(TOWN)
-  if(id==0&&abs(par-.33)<.01){                     // the city beyond its tiles, see World::farPicture: one sheet, painted from the overview. a: how much street with houses
-    vec2 P=vP.xz,k=uCityK.zw,q=(P-uCityK.xy)*k,dx=dFdx(P),dy=dFdy(P); vec4 t=textureGrad(uCity,q,dx*k,dy*k); alb=t.rgb;
-    float bare=1.-smoothstep(122.,150.,uYear.x)*(1.-smoothstep(285.,312.,uYear.x)); alb=mix(alb,lum(alb)*vec3(1.28,1.,.66),bare*smoothstep(.02,.25,1.-alb.r/max(alb.g,1e-3))*.8); far_=.05+1.6*t.a;
-    if(uNight>.01) emi=(lampsAfar(P,dx,dy,38.)+vec3(1.,.72,.42)*t.a*.05)*uNight*uGain;
-  }
+#ifdef TOWN
+  vec2 px_=dFdx(vP.xz),py_=dFdy(vP.xz);      // before any branch: inside one they are undefined
 #endif
-#if defined(P_GROUND)&&defined(TOWN)
-  if((id==2||id==19)&&uNight>.01&&uCam.y>20.&&dist>130.){ vec2 P=vP.xz; emi+=lampsAfar(P,dFdx(P),dFdy(P),27.)*uNight*uGain*smoothstep(130.,240.,dist)*smoothstep(20.,45.,uCam.y); }      // between the last lamp that is a lamp and the sheet
+#if defined(P_BASE)&&defined(TOWN)
+  bool sheet=id==0&&abs(par-.33)<.01;
+  if(sheet){                     // the city beyond its tiles, see World::farPicture: one sheet, painted from the overview
+    vec4 t=textureGrad(uCity,(vP.xz-uCityK.xy)*uCityK.zw,px_*uCityK.zw,py_*uCityK.zw); alb=cityCol(t.rgb,vP.xz,px_,py_); far_=.05+.9*t.a;
+  }
+#else
+  const bool sheet=false;
 #endif
 
 #ifdef P_WALL
@@ -1176,7 +1173,7 @@ void main(){
 
 #if defined(P_BASE)||defined(P_WALL)||defined(P_GROUND)||defined(P_RICH)
   bool dry_=(id==2||id==3)&&par>.97||(id==19||id==26||id==8)&&par>.15&&par<.25; if(dry_){ wet=vec3(0.); film=vec3(0.); }
-  if(uSeas.x>.01&&(vId>>26&1)!=0&&Ng.y>.40&&(rough>(id==7?.65:.56)||id==2||id==19)&&!dry_){      // snow (none on a street, pavement or track under a lid, see drape() in kit_town.inc): deep on lawns and roofs, trodden on pavements, ploughed off the roads. Smooth floors are indoors
+  if(!sheet&&uSeas.x>.01&&(vId>>26&1)!=0&&Ng.y>.40&&(rough>(id==7?.65:.56)||id==2||id==19)&&!dry_){      // snow (none on a street, pavement or track under a lid, see drape() in kit_town.inc): deep on lawns and roofs, trodden on pavements, ploughed off the roads. Smooth floors are indoors
     vec2 p=vP.xz; float a=ns(p*.047),b=ns(p*.21+.3),c=texture(uNoise,p*1.1).b,n=a*.5+b*.35+c*.15,k,dirt=0.,lump=PACK?nsl(p*.9,0.)*.6+nsl(p*2.3+.2,0.)*.4:0.;
 #ifdef P_GROUND
     if(id==2||id==19){ float lot=smoothstep(.055,.064,lum(vC.rgb))*step(1.5,float(id==2?2:0)); k=mix(smoothstep(.64,.74,n)*.22,smoothstep(.46,.60,n)*.78,lot); dirt=.45; alb=mix(alb,vec3(.078,.084,.094)*(.70+.6*b),uSeas.x*(id==19&&par<.5?.35:.60)); film.x=max(film.x,uSeas.x*.55*smoothstep(.62,.36,a));       // salt, and here and there it is wet
@@ -1200,6 +1197,9 @@ void main(){
   if(damp>0.){ alb*=mix(1.,.46,damp); alb=desat(alb,1.+.25*damp); rough=mix(rough,mix(.38,.27,film.x),damp*.85); spec=mix(spec,.05,damp); N=normalize(mix(N,vec3(0.,1.,0.),damp*.6+.35*film.y)); }
 #if defined(P_BASE)||defined(P_WALL)
   if(uWet>0.){ float k=uWet*smoothstep(.1,.7,Ng.y+.12); alb*=1.-.35*k; rough=mix(rough,min(rough,.42),k); }
+#endif
+#if defined(TOWN)&&!defined(P_BODY)&&!defined(P_PANE)
+  if(!sheet&&uNight>.01&&dist>120.&&uCityK.z>0.) far_=clamp(textureLod(uCity,(vP.xz-uCityK.xy)*uCityK.zw,3.).a*6.,.04,1.);      // no lamps, no light: fields and woods lie dark
 #endif
   float ndl=dot(N,uSun),sn=ndl>-wrap&&uSunCol.g>.002?shadowAt(vP,Ng):0.,dif=max((ndl+wrap)/(1.+wrap),0.)*sn; vec3 ld=uPal[17].rgb*(lampGlow(vP)*far_*(.6+.4*N.y)),ls=vec3(0.); lamps(vP,N,V,rough,wrap,ld,ls); vec3 amb=ambient(N,vP.y);
   vec3 F0=mix(vec3(spec),alb,metal); vec3 dcol=alb*(1.-metal);
@@ -1235,6 +1235,10 @@ void main(){
 #endif
 #ifdef P_WALL
   c=mix(c,glass+ls*.5,pane);
+#endif
+#if defined(TOWN)&&!defined(P_BODY)&&!defined(P_PANE)
+  if(!sheet&&uCityK.z>0.&&dist>1100.&&dist<2000.&&(id==12||Ng.y>.5)){      // the last tiles turn into that picture by and by, all but walls and towers
+    vec3 t=cityCol(textureLod(uCity,(vP.xz-uCityK.xy)*uCityK.zw,max(log2(max(fg,.01)/16.),0.)).rgb,vP.xz,px_,py_); c=mix(c,t*(uSunCol*max(uSun.y,0.)*.9+ambient(vec3(0.,1.,0.),vP.y)+ld),smoothstep(1100.,1480.,dist)*(1.-smoothstep(1800.,2000.,dist))*.85); }
 #endif
   c+=emi;
 #ifdef P_CUT
@@ -1320,6 +1324,19 @@ void main(){ float r=length(vQ),a,k=vK.x,sd=vK.y; vec3 c=vC.rgb;      // vapour 
     float n=nsl(u*vec2(1.,.55),0.)*.55+nsl(u*vec2(3.1,1.4)+.37,0.)*.45,br=k<4.5?smoothstep(.10,vK.y<0.?.6:.8,t):smoothstep(.05,.5,t)*.75; a=smoothstep(.30+br*.30,.44+br*.36,n+(1.-br)*.22)*smoothstep(1.,.35,e+(n-.5)*.9*br);
     a*=k<4.5?.70+.45*n:mix(.60,1.,smoothstep(.02,.40,t)); float gl=smoothstep(.60,.74,n); c=c*(sky*1.05+uSunCol*sh*(.12+.55*pow(mu,5.)))*(.78+.5*n)+(uSunCol*sh+vL)*gl*.30; }
   a*=vC.a; if(uEdgeK.x>0.&&(k>6.5||(k>.5&&k<1.5))) a*=1.-smoothstep(280.,430.,outOf(vP.xz)); if(a<.004) discard; o=vec4(fogged(c,vP)*a,a); }      // no dust and no tyre marks where there is no ground, see edge.h
+)GLSL";
+
+// Every street lamp of a city pack too far off to be a lamp: a point some pixels wide, so that it neither goes out nor sparkles in flight. Beyond FAR_K metres it grows
+// dimmer, or they would run into one bright line towards the horizon.
+static const char *VS_LAMP = R"GLSL(
+layout(location=0) in vec4 aL; uniform mat4 uVP; out vec3 vC;
+void main(){ float d=distance(aL.xyz,uCam),on=smoothstep(110.,190.,d)*smoothstep(.22,.60,uNight),k=d/2200.; float up=smoothstep(20.,80.,uCam.y); on*=mix(1.,clamp(abs(uCam.y-aL.y)/d*25.,.2,1.),smoothstep(900.,1800.,d)); gl_Position=on>0.?uVP*vec4(aL.xyz,1.):vec4(0.,0.,-2.,1.);
+  vec4 n=uVP*vec4(mix(aL.xyz,uCam,min(mix(1.5,16.,up)/d,.3)),1.); if(on>0.) gl_Position.z=n.z/n.w*gl_Position.w;      // seen from above they shine through the crowns, as lamps do
+  float near=smoothstep(2600.,250.,d); gl_PointSize=max(mix(2.9,4.6,near)*max(uRes.y/1080.,.6),1.1*uRes.y/d);
+  vC=(aL.w>.5?vec3(1.,.55,.22):vec3(1.,.88,.68))*uGain*on*mix(1.25,2.6,near)*(1.-hazeAmt(aL.xyz))/(1.+k*k); }
+)GLSL";
+static const char *FS_LAMP = R"GLSL(
+in vec3 vC; out vec4 o; void main(){ vec2 q=gl_PointCoord*2.-1.; float r=dot(q,q); if(r>1.) discard; o=vec4(vC*exp(-r*3.2)*(1.-r),0.); }
 )GLSL";
 
 // Falling rain: streaks in a box that travels with the camera, placed from their number alone. They catch the light of lamps they fall past.
@@ -2442,7 +2459,8 @@ struct Renderer : Targets {
   void farPicture(int w, int h, const std::vector<uint8_t> &px, vec4 k) {
     farPic = makeTex(w, h, GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
     mips();
-    for (Prog *p : {&scene[FM_BASE], &low[FM_BASE], &scene[FM_GROUND], &low[FM_GROUND]}) p->use(), glUniform4f(p->u("uCityK"), k.x, k.y, k.z, k.w);
+    for (int f = 0; f < FM_N; f++)
+      for (Prog *p : {&scene[f], &low[f], &seen}) p->use(), glUniform4f(p->u("uCityK"), k.x, k.y, k.z, k.w);
   }
   GLuint noise = 0, wear = 0, wave = 0, atlas = 0, font = 0, words = 0, emptyVao = 0, ubo = 0, ivb = 0, defTex = 0, leaf = 0, lDat = 0, lIdx = 0, smTex = 0,
          smFb[CASC] = {}, keepTex = 0, keepFb[2] = {}, roofTex = 0, roofFb = 0;
@@ -2536,6 +2554,18 @@ struct Renderer : Targets {
   Targets next, gone;  // the set for the sharpness to come, and the one it has replaced
   vec3 lastEye{1e9f, 0, 0};
   float lastHour = -9, lastT = 0;
+  Prog lampP;
+  GLuint lampVao = 0, lampVb = 0;
+  int lampN = 0;
+  void farLamps(const std::vector<vec4> &at) {  // w: 1 a yellow one
+    if (!lampVao) glGenVertexArrays(1, &lampVao), glGenBuffers(1, &lampVb);
+    glBindVertexArray(lampVao);
+    glBindBuffer(GL_ARRAY_BUFFER, lampVb);
+    glBufferData(GL_ARRAY_BUFFER, at.size() * sizeof(vec4), at.data(), GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 4, GL_FLOAT, 0, sizeof(vec4), nullptr);
+    lampN = (int)at.size();
+  }
   GLuint partVao = 0, partVb = 0, uiVao = 0, uiVb = 0;
   vec3 sun{0, 1, 0}, sunCol, shSun{0, 0, 0};
   float exposure = .94f, scale = 1;
@@ -2599,6 +2629,7 @@ struct Renderer : Targets {
     sky = makeProg("sky", VS_FULL, FS_SKY, "#define RAWSKY\n");
     wireP = makeProg("wire", VS_WIRE, FS_WIRE, "", true);
     part = makeProg("particles", VS_PART, FS_PART, "", true);
+    lampP = makeProg("far lamps", VS_LAMP, FS_LAMP, "", true);
     rainP = makeProg("rain", VS_RAIN, FS_RAIN, "", true);
     linz = makeProg("depth resolve", VS_FULL, FS_LINZ);
     joinP = makeProg("sample resolve", VS_FULL, FS_JOIN);
@@ -4018,6 +4049,14 @@ struct Renderer : Targets {
     stamp("glass");
     glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
     drawParts(VP, v.eye, fw, fh);
+    if (lampN && fr.envA.x > .22f) {
+      common(lampP, v.eye, fw, fh);
+      lampP.m("uVP", VP);
+      glEnable(GL_PROGRAM_POINT_SIZE);
+      glBindVertexArray(lampVao);
+      glDrawArrays(GL_POINTS, 0, lampN);
+      glDisable(GL_PROGRAM_POINT_SIZE);
+    }
     wires(from(VP), v.eye, fw, fh);
     if (gEnv.rain > .02f) {
       common(rainP, v.eye, fw, fh);
