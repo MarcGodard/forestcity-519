@@ -1256,7 +1256,7 @@
       case TB_OFFICE:
         l.use = US_OFFICE;
         l.style = pick({1, 3, 4, 5, 7});
-        l.wall = l.style == 7 ? pick({0x9a5a42, 0xc4ae80}) : pick({0xb4a890, 0x9ea09c, 0xd2cdbf, 0xc0bcb2, 0x8c8478});
+        l.wall = l.style == 7 ? pick({0x8a4e3a, 0xb09058, 0x6e4438, 0xa07c50}) : pick({0x9c9080, 0x86888a, 0xb4ae9e, 0xa48a62, 0x7a6e60, 0x5c5e62, 0x8a5e48});
         shops = h.floors < 7 || r.chance(.4f);
         break;
       case TB_GLASS:
@@ -1269,13 +1269,13 @@
       case TB_FLATS:
         l.use = US_POSTWAR;
         l.style = 2;
-        l.wall = pick({0xc4ae80, 0xb2b6b2, 0xb8a890, 0xa87a62, 0xd4d0c4, 0x9a6a50});
+        l.wall = pick({0xac9060, 0x8e908c, 0x9c8260, 0x8a5a46, 0xb8b2a2, 0x7a4c3c, 0x6e5c4e});
         l.G = 3.2f;
         break;
       case TB_CIVIC:
         l.use = US_POSTWAR;
         l.style = 5;
-        l.wall = pick({0xc4ae80, 0xb8a890, 0x9a5a42, 0xd0c8b4});
+        l.wall = pick({0xac9460, 0x9a8a70, 0x84503c, 0xb0a890, 0x7c7872});
         l.G = 3.8f;
         break;
       case TB_PARKADE:
@@ -1285,8 +1285,8 @@
         break;
       case TB_STORE:
         l.use = US_RETAIL;
-        l.style = 7;  // bricks, tan more often than red
-        l.wall = pick({0xc0a684, 0xb49a7a, 0xa8886a, 0x8c5644, 0xd0bc9c, 0x9a7058});
+        l.style = 7;  // bricks: the buff of the place, brown, red, grey
+        l.wall = pick({0xa4865c, 0x8a6a50, 0xb09868, 0x7c4a3a, 0x9c8a70, 0x8a5a46, 0x74706a, 0x64503f});
         shops = true;
         break;
       case TB_STATION:
@@ -1296,7 +1296,7 @@
       default:
         l.use = US_SHED;
         l.style = 5;
-        l.wall = pick({0xc8ccd0, 0xb8b4a8, 0xa8b0b4, 0xd4d0c0, 0x8c9498});
+        l.wall = pick({0xb0b4b8, 0x9c988c, 0x8c969c, 0xbab4a2, 0x707a80, 0x8a6a58, 0x5e6c74});
         plain = true;
     }
     const TownLook &look = gTown.looks[h.look];
@@ -2370,7 +2370,7 @@
     for (auto &t : gTown.tower) {
       const vec2 u = t.p[1] - t.p[0], v = t.p[2] - t.p[1], c = (t.p[0] + t.p[2]) * .5f;
       m.X = mAt({c.x, 0, c.y}, atan2f(u.y, u.x));
-      static const unsigned w[] = {0xb4a890, 0x9ea09c, 0xc4ae80, 0x8a9aa2};
+      static const unsigned w[] = {0x9a8e76, 0x86888a, 0xa88c5c, 0x76868e};
       const TownLook &k = gTown.looks[t.look];
       if (k.is("facade", "curtain"))
         m.st = S(0x6a7478, M_CURTAIN, .9f, 0, k.num("glass", 2) / 8.f);
