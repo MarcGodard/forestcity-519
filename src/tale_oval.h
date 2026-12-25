@@ -5,7 +5,7 @@ namespace tale {
 namespace oval {
 enum { EARL, DENISE, CORA, RUDY, MAUDE, HERS };  // HERS: Denise once she has moved in
 enum { RUST = 0x6f4a33, PRIMER = 0x8b8e90, GREEN = 0x2f7a3a, YELLOW = 0xf0c419, CREAM = 0xd8c8a4, EIGHT = 0x1d4fa3 };  // the first five are those of car number 1 in stock.h
-static const Spot LAWN = at(-10578, 2873, 45), BESIDE = at(-10573, 2877, 45), FIELD = at(-11647, 4423, 251), SPOT0 = at(-10574, 2885, 313), HEAP = at(-10571, 2891),
+static const Spot LAWN = at(-10578, 2873, 45), BESIDE = at(-10573, 2877, 45), FIELD = at(-11647, 4423, 251), SPOT0 = at(-10574, 2885, 313), HEAP = at(-10579, 2883),
                   INFIELD = at(-13713.4f, 5943.4f, 120), PITS = at(-13716, 5944, 90), OWN = at(-13700, 5950, 90), EIGHTS = at(-13716, 5952, 90), ROAD = at(-11618.6f, 4281.4f, 315), VAN = at(-10043.2f, 2480.5f, 71), SOD = at(-11304, 3946), COFFEE = at(-10047, 2474);
 
 static Look own(Look l) {  // working clothes, not what the season would choose for somebody on the street; a coat in the cold all the same
@@ -194,18 +194,34 @@ static const char *about(const Laps &q, bool &good) {
   good = true;
   return n % 3 == 0 ? "There. That one was mine." : n % 3 == 1 ? "Yes. Again." : "Hm.";
 }
+static bool done_for(const Vehicle &c) { return c.wrecked || c.health <= 0 || c.broken >> VP_WHEEL_FL & 15 || c.up().y < .3f; }
+// Nobody has to begin again for a dent: in the dark Earl beats it out, and the car rolls on the back stretch. True while that lasts.
+static bool rolling(Run &r, const char *words, int &state) {  // state: 0 wanted, 1 dark, 2 done
+  if (state == 0 && places.dipT < 0) {
+    state = 1;
+    places.dip([&r, &state] {
+      if (stories.run_ != &r) return;
+      state = 2;
+      if (Vehicle *h = r.car(0)) Places::mend(*h), speedway.seat(*h, gTown.oval.round * .56f, 0, 20), speedway.enter(h->id);
+      his = Laps();
+    });
+    if (words) r.say(EARL, words);
+  }
+  return state != 2;
+}
 // ---- 3. three laps behind her, and more if he makes it up as he goes ----
 static bool behind(Run &r, float dt) {
-  static int done, said;
-  static float quiet, share, sum;
+  static int done, fix;
+  static float quiet, share;
   static bool gone;
-  if (r.t <= dt * 1.5f) done = said = 0, quiet = 0, share = .5f, sum = 0, gone = false, his = Laps(), eight = Speedway::Entry(), std::fill(way, way + 256, Trace());
+  if (r.t <= dt * 1.5f) done = 0, fix = 2, quiet = 0, share = .5f, gone = false, his = Laps(), eight = Speedway::Entry(), std::fill(way, way + 256, Trace());
+  if (fix == 0 || fix == 1 || (r.car(0) && done_for(*r.car(0)) && (fix = 0, true)))
+    if (r.car(0) && rolling(r, fix ? nullptr : "Hold on. I have a hammer, and I have an opinion.", fix)) return r.car(1) ? lap8(r, 9, dt), false : false;
   if (!missions.atWheel(0, "Get in your car, number 1")) {
     if (r.car(1)) lap8(r, .1f, dt);
     return false;
   }
   const Vehicle *h = r.car(0), *c = r.car(1);
-  if (h->wrecked) return r.fail("That one stays in the wall"), false;
   if (!c) return r.fail("She has gone home"), false;
   quiet = std::max(0.f, quiet - dt);
   his.step(*h, dt);
@@ -239,23 +255,24 @@ static bool behind(Run &r, float dt) {
 // ---- 3. alone, against the clock ----
 static constexpr float WALL = 24, MORE = 21.5f;
 static bool alone(Run &r, float dt, float wall) {
-  static int n;
-  static float ref[2], quiet, stuck;
+  static int n, fix;
+  static float ref[2], quiet;
   if (r.t <= dt * 1.5f) {
-    n = 0, quiet = stuck = 0, his = Laps(), his.hint = -1;
+    n = 0, quiet = 0, his = Laps(), fix = eight.car >= 0 ? 0 : 2;
     const auto &p = speedway.profile(1.15f).v[3];  // somebody who does it well, without risking his neck
     ref[0] = ref[1] = 0;
     for (size_t i = 0; i < p.size(); i++) ref[i >= p.size() / 2] += gTown.oval.round / p.size() / p[i];
   }
-  Vehicle *e8 = r.car(1);
   speedway.booked = true;
-  if (e8 && eight.car >= 0) {  // she goes home round the outside and waits in the grass, once nobody looks
-    if (len(flat(e8->p - hero.p)) > 90 || r.t > 25) still8(r), park(r, 1, EIGHTS), r.away[DENISE] = false;
+  if (eight.car >= 0) {  // she has gone in while it was dark
+    if (places.dipT >= 0 && fix == 2) still8(r), park(r, 1, EIGHTS), r.away[DENISE] = false;
     else lap8(r, 16, dt);
   }
-  if (!missions.atWheel(0, "Back in the car, or call it a day")) return false;
   const Vehicle *h = r.car(0);
-  if (h->wrecked) return r.fail("That one stays in the wall"), false;
+  if (!h) return missions.atWheel(0, "Your car"), false;
+  if (fix == 2 && done_for(*h)) fix = 0;
+  if (fix != 2 && rolling(r, fix || !done_for(*h) ? nullptr : "Hold on. I have a hammer, and I have an opinion.", fix)) return false;
+  if (!missions.atWheel(0, "Back in the car")) return false;
   quiet = std::max(0.f, quiet - dt);
   const bool lap = his.step(*h, dt);
   gDash.goalOn = false;
@@ -265,13 +282,13 @@ static bool alone(Run &r, float dt, float wall) {
     if (his.last <= 0) r.say(EARL, "Doesn't count. You were in the lawn. I know lawns."), quiet = 6;
     else {
       gDash.say(fmt("%.3f", his.last), his.last < wall ? fmt("%.2f under", wall - his.last) : fmt("%.2f too slow", his.last - wall), his.last < wall ? 0x7af08a : 0xf2f0ea, 3);
-      r.m.set("lap", (int)(his.best * 100));
+      if (const int b = (int)(his.best * 100); !r.m.get("lap") || b < r.m.get("lap")) r.m.set("lap", b);
       if (his.last < wall) return true;
       const float a = his.half[0] - ref[0], b = his.half[1] - ref[1];
       const int k = b > a;
       const char *where = k ? "turns three and four" : "turns one and two";
-      if (n == 1) r.say(EARL, "That was a nice drive. Now a quick one.");
-      r.say(DENISE, fmt("You leave %.1f in %s.", std::max(a, b), where));
+      if (n == 1 && wall == WALL) r.say(EARL, "That was a nice drive. Now a quick one.");
+      if (std::max(a, b) < 6) r.say(DENISE, fmt("You leave %.1f in %s.", std::max(a, b), where));
       if (n > 1) r.say(DENISE, his.slow < 17 ? "Off the brake sooner. She'll hold more than you think." : n % 2 ? "Slow in, then on the gas and stay on it." : "Look at the next cone, not the one you're at.");
       quiet = 8;
     }
@@ -446,8 +463,8 @@ static bool duel(Run &r, float dt) {
     places.dip([] {
       if (!stories.run_) return;
       Run &r = *stories.run_;
-      if (Vehicle *h = r.car(0)) Places::mend(*h), speedway.seat(*h, gTown.oval.round - 9, 3.2f, 0);
-      if (Vehicle *c = r.car(1)) Places::mend(*c), speedway.seat(*c, gTown.oval.round - 9, 0, 0);
+      if (Vehicle *h = r.car(0)) Places::mend(*h), speedway.seat(*h, gTown.oval.round - 9, head > 0 ? 0 : 3.4f, 0);
+      if (Vehicle *c = r.car(1)) Places::mend(*c), speedway.seat(*c, gTown.oval.round - (head > 0 ? 18 : 9), 0, 0);
       his = Laps(), eight = Speedway::Entry(), t = 0, phase = 2;
       if (head > 0) r.say(DENISE, fmt("I did the sums. You get %.0f seconds. Then I come and get you.", head));
       else r.say(DENISE, "No head start. You don't need one any more. I hate that.");
@@ -468,7 +485,7 @@ static bool duel(Run &r, float dt) {
   }
   const bool off = hero.veh != h->id;
   pitT = off ? pitT + dt : 0;
-  const bool dead = h->wrecked || h->health <= 0 || h->broken >> VP_WHEEL_FL & 15 || pitT > 10;
+  const bool dead = done_for(*h) || pitT > 10;
   if (off) gDash.hint("Back in the car, or she has won", .3f);
   const bool mine = !off && his.step(*h, dt);
   lap8(r, t < head ? .1f : 60, dt);
@@ -628,7 +645,7 @@ static const Story S = {
         {0, VK_STOCK, SPOT0, CREAM, 1, is("door", 3)},
         {1, VK_STOCK, EIGHTS, EIGHT, 1, at_(2, 3) || at_(7, 7)},
         {1, VK_PICKUP, ROAD, 0x17181b, 1, dark},
-        {1, VK_STOCK, at(-10566, 2893, 313), EIGHT, 1, over()},
+        {1, VK_STOCK, at(-10571.2f, 2887.7f, 313), EIGHT, 1, over()},
         {2, VK_PICKUP, at(-10569, 2866, 313), 0x5b7f9e, .8f},
         {3, VK_VAN, VAN, 0xb9a582, 1, {[](const Memory &) { return gEnv.hour >= 6.5f && gEnv.hour < 15.5f; }}},
     },
