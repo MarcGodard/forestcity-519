@@ -308,7 +308,7 @@
       q.way = 1.35f * len(vec2{q.at.x, q.at.z} - goes(q));
       q.street = nice(gTown.text(w.name)), q.seed = r.next();
       q.pay = lroundf(((q.near_ * 1.35f + q.way) / 9 + 110) / 60 * 46 * troubles()[q.what].pays * (1 + .08f * n) / 5) * 5;
-      if (REPO && n >= 1 && calls.size() == 2 && (q.near_ < 350 || !repoCall(q))) continue;  // the third of the page
+      if (REPO && n >= 1 && k < 2500 && calls.size() == 2 && (q.near_ < 350 || !repoCall(q))) continue;  // the third of the page
       calls.push_back(q);
     }
   }

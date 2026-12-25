@@ -302,7 +302,7 @@ gDash.meter = 1 - paper.seen, gDash.meterName = paper.seen < .35f ? "QUIET" : pa
     if (len(flat(c->p - drop_)) > 26) return missions.goal(c->p, "It has to go to " + (st == PUTBACK ? std::string("where it stood") : whither()), 2.2f);
     c->mission = false, called = Missions::Slot();
     const int n = rank(TOW);
-    const bool still_ = paper.most < .5f;
+    const bool still_ = paper.most < .62f;
     const long base = st == PUTBACK ? call.pay * 6 / 10 : call.pay, sum = std::max(20L, lroundf(base * (.4f + .6f * shape) * (still_ ? 1.15f : 1) / 5) * 5 - 60L * paper.wrong);
     if (st == PUTBACK) karma.add(3, "Put back what was paid for");
     const std::string word = std::string(st == PUTBACK ? "back where it stood" : still_ ? "nobody woke up" : "half the street knows") + (paper.wrong ? fmt(", less $%d for the wrong one", 60 * paper.wrong) : "") + (shape > .92f ? ", not a new scratch" : ", with a few new marks");

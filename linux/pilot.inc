@@ -12,8 +12,8 @@ struct Pilot {
   std::vector<P> way;
   size_t at = 0;
   bool rig = false;
-  size_t most = 2500000, looked = 0;
-  float lock = .78f;  // how much of it he uses
+  size_t most = 5000000, looked = 0;
+  float lock = .9f;  // how much of it he uses
   int kind = VK_SEMI, why = 0;
   static constexpr int N = Yardage::N, A = 48;
   static float hitch() { return HITCH.x - VEH[VK_SEMI].axR; }
@@ -191,7 +191,7 @@ struct Pilot {
       const vec3 e{p.x, gTown.lift(p.x, p.z), p.z};
       vec3 d;
       const int l = gMap.nearest(e, &s, yawDir(p.a), false, 3);
-      return l >= 0 && !gMap.lane[l].link && gTown.road[gMap.lane[l].road].rank < 7 && len(flat(gMap.at(l, s, &d) - e)) < 1.2f && dot(d, yawDir(p.a)) > .97f;
+      return l >= 0 && !gMap.lane[l].link && gTown.road[gMap.lane[l].road].rank < 7 && len(flat(gMap.at(l, s, &d) - e)) < (rig ? 1.2f : 2.f) && dot(d, yawDir(p.a)) > (rig ? .97f : .88f);
     }, [&](vec2 p) {
       float s;
       if (gTown.at(p.x, p.y) != TC_ROAD) return false;
@@ -326,7 +326,7 @@ void yards(bool all) {  // all: every trailer the town has at a wall, not only t
   }
   for (auto &q : Trades::stands()) {  // and can what is lent out get away from where it waits?
     const float a = q.yaw * PI / 180, r = VEH[q.kind].axR;
-    pilot.kind = q.kind, pilot.rig = false;
+    pilot.kind = q.kind, pilot.rig = false, pilot.most = 6000000, pilot.lock = 1;
     std::vector<const Vehicle *> none;
     pilot.look(q.at, none);
     const Pilot::P p{q.at.x + cosf(a) * r, q.at.y + sinf(a) * r, a, a, 1, 0};
@@ -389,6 +389,25 @@ void driveJob(float top, bool alone, bool *want, int i, float t) {
   if (b && b->run[0] > .02f && trades.wait <= 0) return stand(), act(K_ACT);
   if (pilot.at < pilot.way.size()) {
     if (pilot.follow(*c, b, want, i, drv.what == 4 && drv.line > 0 ? drv.line : 3.5f)) {
+      if (pilot.waited > 25) {  // by what?
+        const vec3 h = c->s().half;
+        for (int k = 0; k < 24; k++) {
+          const vec3 l = k < 12 ? vec3{k & 1 ? h.x : -h.x, .4f + .5f * (k / 4), k & 2 ? h.z : -h.z} : vec3{h.x * (k % 6 - 2.5f) / 2.5f, .4f + .6f * (k / 18), k & 1 ? h.z : -h.z};
+          const vec3 d = k < 12 ? c->fwd() * (k & 1 ? 1.f : -1.f) : c->right() * (k & 1 ? 1.f : -1.f);
+          if (const float g = W.ray(c->at(l) - d * .5f, d, 1.6f); g < 1.5f) fprintf(stderr, "stuck: %s %.1f %.1f %.1f: wall at %.2f\n", k < 12 ? "end" : "side", l.x, l.y, l.z, g - .5f);
+        }
+        for (auto &o : cars.v)
+          if (o.on && o.id != c->id && len(o.p - c->p) < 14) fprintf(stderr, "stuck: a %s at %.1f %.1f, mode %d, v %.1f\n", o.name(), c->local(o.p).x, c->local(o.p).z, (int)o.mode, len(o.v));
+        for (float z = -5; z <= 5; z += .5f) {  // the ground, in cm over that of the map
+          std::string row;
+          for (float x = -8; x <= 8; x += .5f) {
+            const vec3 p = c->p + vec3{x, 0, z};
+            row += fmt("%4.0f", 100 * (W.ground(p.x, p.z, c->p.y + .7f).y - gTown.lift(p.x, p.z)));
+          }
+          fprintf(stderr, "ground %.1f:%s\n", c->p.z + z, row.c_str());
+        }
+        fprintf(stderr, "stuck: at %.1f %.1f yaw %.0f, by the plan %.1f %.1f\n", c->p.x, c->p.z, c->yaw() * 57.3f, pilot.way[pilot.at].x, pilot.way[pilot.at].z);
+      }
       if (pilot.lost || pilot.waited > 25) tell(t, pilot.lost ? "off the way, looks again" : "blocked, looks again"), pilot.way.clear(), pilot.waited = 0, drv.next = t + 1;
       return;
     }
@@ -415,7 +434,7 @@ void driveJob(float top, bool alone, bool *want, int i, float t) {
   const vec2 at{c->p.x, c->p.z};
   const auto street = [&] {  // until he is on it nobody drives by the map
     if (drv.road) return void(piloting = false);
-    plan(1, at, "out to the street", [&] { return pilot.toRoad(me); });
+    plan(1, at, "out to the street", [&] { return pilot.toRoad(me, 1.75f) || pilot.toRoad(me, 1.4f); });
   };
   if (trades.as == Trades::HAUL) {
     const Trades::Dock &d = Trades::docks()[b ? trades.load.to : trades.load.from];
@@ -486,14 +505,16 @@ void driveJob(float top, bool alone, bool *want, int i, float t) {
     }
     if (P_.size() < 3) return drv.leg = P_.empty() ? 0 : drv.leg + 1, void();
     const float a = atan2f(P_[1].z - P_[0].z, P_[1].x - P_[0].x);
-    if (len(flat(P_[0] - c->p)) > 75) {
+    const vec2 e = vec2{me.x - P_[0].x, me.z - P_[0].z}, v{cosf(a), sinf(a)};
+    const bool begun = fabsf(wrapPi(me.a - a)) < .35f && fabsf(dot(e, vec2{-v.y, v.x})) < 2.2f && dot(e, v) < 12 && dot(e, v) > -9;
+    if (!begun && len(flat(P_[0] - c->p)) > 16) {  // the lanes lead round the block to it, the right way about
+      drv.road |= gTown.at(me.x, me.z) == TC_ROAD;
       driveTo = P_[0], driveToOn = true;
       if (c->run[0] < .5f && len(flat(P_[0] - c->p)) > 400) return stand(), act(K_ACT);
       return street();
     }
     if (c->run[0] > .5f) return stand(), act(K_ACT);
-    const vec2 e = vec2{me.x - P_[0].x, me.z - P_[0].z}, v{cosf(a), sinf(a)};
-    if (fabsf(wrapPi(me.a - a)) < .3f && fabsf(dot(e, vec2{-v.y, v.x})) < 1 && dot(e, v) < 6 && dot(e, v) > -8) {
+    if (begun) {
       pilot.way.clear(), pilot.at = 0;
       for (size_t k = 0; k < P_.size(); k++) {
         const vec3 g = P_[std::min(P_.size() - 1, k + 1)] - P_[k ? k - 1 : 0];
@@ -503,7 +524,7 @@ void driveJob(float top, bool alone, bool *want, int i, float t) {
       drv.what = 4, drv.line = top;
       return tell(t, fmt("strip %zu, %.0f m, share %.2f", drv.leg, P_.size() * 1.6f, trades.share));
     }
-    if (!plan(4, {P_[0].x, P_[0].z}, "to the next strip", [&] { return pilot.toLine(me, P_[0], a, -7, 5, .9f, .28f); })) want[K_OLLIE] = true;
+    if (!plan(4, {P_[0].x, P_[0].z}, "to the next strip", [&] { return pilot.toLine(me, P_[0], a, -9, 12, 1.9f, .3f); })) want[K_OLLIE] = true, drv.leg += still_ && drv.next > t + 3.9f;
     return;
   }
   if (trades.as == Trades::BINS) {
