@@ -530,7 +530,7 @@ const bool hi=true;
 #endif
 #ifdef COVER
 vec4 out_(vec3 c,float a){ int e=(vId>>27)&3; return vec4(0.,0.,0.,uEdgeK.x>0.&&e>0?a*(1.-gone(vP.xz,max(abs(dFdx(vE.xz)),abs(dFdy(vE.xz))))):a); }
-#define out_ out__
+#define out_ outLit
 #endif
 vec4 out_(vec3 c,float a){ c=c.r+c.g+c.b<1e20?min(c,vec3(48.)):vec3(0.); if(uEdgeK.x>0.){ int e=(vId>>27)&3; float g=e>0?gone(vP.xz,max(abs(dFdx(vE.xz)),abs(dFdy(vE.xz)))):0.; if(g>0.){ c=mix(c,wire(vP,vE,e,vUV),g); return vec4(mix(fogged(c,vP),c,g*uEdgeK.y*.8),a*(1.-g)); } } return vec4(fogged(c,vP),a); }      // what leaves the shader: neither a glint near infinity nor a sliver of a triangle with no direction may get into the smaller copies of the picture. The test comes first: min() turns no number into 48 on some drivers, and those pixels shone white
 float ns(vec2 p){return texture(uNoise,p).r;}
@@ -1239,8 +1239,8 @@ void main(){
   c=mix(c,glass+ls*.5,pane);
 #endif
 #if defined(TOWN)&&!defined(P_BODY)&&!defined(P_PANE)
-  if(!sheet&&uCityK.z>0.&&dist>1100.&&dist<2000.&&(id==12||Ng.y>.5)){      // the last tiles turn into that picture by and by, all but walls and towers
-    vec3 t=cityCol(textureLod(uCity,(vP.xz-uCityK.xy)*uCityK.zw,max(log2(max(fg,.01)/16.),0.)),vP.xz,px_,py_); c=mix(c,t*(uSunCol*max(uSun.y,0.)*.9+ambient(vec3(0.,1.,0.),vP.y)+ld),smoothstep(1100.,1480.,dist)*(1.-smoothstep(1800.,2000.,dist))*.85); }
+  if(!sheet&&uCityK.z>0.&&dist>1100.&&length(vE.xz)<2200.&&(id==12||Ng.y>.5)){      // the last tiles turn into that picture by and by, all but walls and towers
+    vec3 t=cityCol(textureLod(uCity,(vP.xz-uCityK.xy)*uCityK.zw,max(log2(max(fg,.01)/16.),0.)),vP.xz,px_,py_); c=mix(c,t*(uSunCol*max(uSun.y,0.)*.9+ambient(vec3(0.,1.,0.),vP.y)+ld),smoothstep(1100.,1480.,dist)*(1.-smoothstep(1980.,2200.,length(vE.xz)))*.85); }      // World::FAR_DROP and the width of a tile: they stay that long when he leaves
 #endif
   c+=emi;
 #ifdef P_CUT
@@ -2542,7 +2542,7 @@ struct Renderer : Targets {
   Target eyeT;
   GLuint seenQ[3] = {};  // whether something mirrored in the last pictures: most dry ones have nothing, and need none of that work
   int seenAt = 0;
-  bool seenOn[3] = {}, mirrors = true;
+  bool seenOn[3] = {}, mirrors = true, asked = false;
   bool glassLooks = false;  // drops or snow on a windshield, which look into the smaller copies of the picture before
   void look() {
     if (!seenQ[0]) glGenQueries(3, seenQ);
@@ -2562,6 +2562,7 @@ struct Renderer : Targets {
     seenOn[seenAt] = true, seenAt = (seenAt + 1) % 3;
   }
   std::vector<Targets> kept;  // the sets for the other steps
+  bool plenty = false;        // of memory on the card: else no more than two of them
   vec3 lastEye{1e9f, 0, 0};
   float lastHour = -9, lastT = 0;
   Prog lampP;
@@ -3203,6 +3204,7 @@ struct Renderer : Targets {
   // in use. True once all are there.
   bool make(int w, int h) {
     Targets *t = setOf(w, h);
+    if (!t && !plenty && kept.size() > 1) wipe(kept.front()), kept.erase(kept.begin());
     if (!t) kept.emplace_back(), t = &kept.back(), t->W = w, t->H = h;
     if (t->made < PIECES) piece(*t);
     return t->made == PIECES;
@@ -3242,7 +3244,8 @@ struct Renderer : Targets {
     GLint left = 0;
     glGetIntegerv(0x9049, &left);  // KB, GL_NVX_gpu_memory_info
     while (glGetError()) left = 0;
-    if (left < 3 << 20) return;
+    plenty = left >= 3 << 20;
+    if (!plenty) return;
     const int w = W, h = H;
     for (float q : STEP)
       if (q < 1 && q >= .66f)
@@ -3714,7 +3717,7 @@ struct Renderer : Targets {
     } else if (calm > 60) {
       if (s > scale)
         aim = s;
-      else if (scale == 1 && lite && gpuMs < budget * .3f) {
+      else if (scale == 1 && lite && gpuMs < budget * .6f) {
         lite = false;
         calm = 0;
       }
@@ -3792,6 +3795,10 @@ struct Renderer : Targets {
     }
     const bool raining = gEnv.rain > .02f || gEnv.wet > .02f;
     const bool looked = glassLooks;  // in the picture before
+    const bool river = pack || v.eye.x < -150 || v.eye.x > 1500 || v.eye.y > 25;
+    const bool ask = !raining && river && !lite;
+    if (ask && (!asked || len(v.eye - lastEye) > 12)) mirrors = true, seenOn[0] = seenOn[1] = seenOn[2] = false;  // a cut, or the first picture after rain: the answers are about another place
+    asked = ask;
     const bool had = mirrors;  // look() may change it after the water is drawn, and the two must agree
     fr.year.w = pack && (raining || (!lite && had) || looked) && !Cost::without(Cost::SCREEN);
     vec3 ra{floorf(v.eye.x / 10) * 10, 0, floorf(v.eye.z / 10) * 10};
@@ -4144,7 +4151,6 @@ struct Renderer : Targets {
     stamp("resolve and depth");
     tex(TU_B, GL_TEXTURE_2D, zT.tex);
     tex(TU_A, GL_TEXTURE_2D, hdr.tex);
-    const bool river = pack || v.eye.x < -150 || v.eye.x > 1500 || v.eye.y > 25;
     const float th = tanf(v.fov * .5f);
     const vec3 rt = norm(cross(fwd, upv)), rgt = rt * (th * W / H), top = cross(rt, fwd) * th;
     auto rays = [&](Prog &p) {
@@ -4152,8 +4158,8 @@ struct Renderer : Targets {
       p.v3("uRight", rgt);
       p.v3("uUp", top);
     };
-    if (!raining && river && !lite) look();
-    if ((raining || (river && !lite && had) || glassLooks || looked) && !Cost::without(Cost::SCREEN)) {  // wet streets and open water mirror what is on the screen
+    if (ask) look();
+    if ((raining || (ask && had) || glassLooks || looked) && !Cost::without(Cost::SCREEN)) {  // wet streets and open water mirror what is on the screen
       tex(TU_A, GL_TEXTURE_2D, hdr.tex);
       glGenerateMipmap(GL_TEXTURE_2D);
       full(ssrT);
