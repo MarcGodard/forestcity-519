@@ -162,7 +162,7 @@
     }
   }
   // Plain and hipped roofs over a box; along: the ridge runs along x.
-  void homeRoof(const mat4 &X, float x0, float x1, float z0, float z1, float y, float rise, float ov, int form, Finish roof, Finish end, unsigned trim, bool fine) {  // always closed on every side: roofs run into each other, what is hidden costs little
+  void homeRoof(const mat4 &X, float x0, float x1, float z0, float z1, float y, float rise, float ov, int form, Finish roof, Finish end, unsigned trim, bool fine, const TownHouse::Box *in = nullptr) {  // always closed on every side: roofs run into each other, what is hidden costs little
     MB m = mb();
     m.X = X;
     const bool across = form == 1 || (form == 2 && z1 - z0 > x1 - x0);
@@ -172,6 +172,10 @@
     const float in = form == 2 ? std::min(b * .92f, (p1 - p0) * .5f) : p0 - P0, R0 = form == 2 ? p0 + in : P0, R1 = form == 2 ? p1 - in : P1;
     const auto v = [&](float p, float h, float q) { return across ? vec3{q, h, p} : vec3{p, h, q}; };
     const auto face = [&](vec3 a, vec3 b, vec3 c, vec3 d) { across ? slope(m, b, a, d, c) : slope(m, a, b, c, d); };
+    const auto hidden = [&](float p, float q) {  // under the roof of the part it grows out of: a board there would lie on that roof as a white line
+      const vec3 k = v(p, 0, q);
+      return in && k.x > in->x0 + .1f && k.x < in->x1 - .1f && k.z > in->z0 + .1f && k.z < in->z1 - .1f;
+    };
     m.st = roof;
     face(v(P0, e, Q1), v(P1, e, Q1), v(R1, y + rise, c), v(R0, y + rise, c));
     face(v(P1, e, Q0), v(P0, e, Q0), v(R0, y + rise, c), v(R1, y + rise, c));
@@ -187,6 +191,7 @@
       for (float s : {1.f, -1.f})  // boards along both edges
         for (float g : {1.f, -1.f}) {
           const float p = s > 0 ? P1 + .012f : P0 - .012f;
+          if (hidden(p, c)) continue;
           const vec3 a = v(p, e - .02f, c + g * (Q1 - c)), t = v(p, y + rise - .02f, c), d{0, .16f, 0};
           (s * g > 0) != across ? m.quad(a - d, t - d, t, a) : m.quad(t - d, a - d, a, t);
         }
@@ -194,6 +199,7 @@
     m.st = S(trim, M_PLAIN, .8f);  // gutter boards, and what is under the eaves
     for (int s = 0; s < 2 && fine; s++) {
       const float q = s ? Q0 : Q1;
+      if (hidden((P0 + P1) * .5f, q)) continue;
       const vec3 a = v(P0, e - .15f, q), b = v(P1, e - .15f, q), u{0, .16f, 0};
       (s == 0) != across ? m.quad(a, b, b + u, a + u) : m.quad(b, a, a + u, b + u);
       const auto gutter = [&](vec3 p, vec3 r) {
@@ -762,7 +768,7 @@
       }
       const float half = c.form == 1 ? (c.x1 - c.x0) * .5f : c.form == 0 ? (c.z1 - c.z0) * .5f : std::min(c.x1 - c.x0, c.z1 - c.z0) * .5f;
       const float rise = std::max(.35f, std::min(c.rise, half * 1.35f));
-      homeRoof(X, c.x0, c.x1, c.z0, c.z1, c.eave, rise, std::min(ov, half * .5f), c.form, q.roof, c.form == 0 && old && q.brick && gablets < .85f ? up : gable, q.trim, fine);
+      homeRoof(X, c.x0, c.x1, c.z0, c.z1, c.eave, rise, std::min(ov, half * .5f), c.form, q.roof, c.form == 0 && old && q.brick && gablets < .85f ? up : gable, q.trim, fine, i ? &B : nullptr);
       const float pitch = rise / std::max(.4f, half);
       if (fine && !i && rise > 1 && !rowed) homeVents(mbAt(X), h, (c.x0 + c.x1) * .5f, c.eave + rise, (c.z0 + c.z1) * .5f, (c.form == 1 ? c.z1 - c.z0 : c.x1 - c.x0) * (c.form == 2 ? .22f : .5f), pitch, c.form != 1);
       if (c.form == 1 && rise > 1.9f && c.z0 < B.z0 + .3f) {  // the gable at the back

@@ -383,8 +383,8 @@
           if (t.hit(lo.x, lo.y) != TC_LOT || t.hit(hi.x, hi.y) != TC_YARD) continue;
           const vec2 a = q.a - d * .04f, b = q.b + d * .04f;
           m.st = townGround(TC_YARD);
-          groundQuad(m, a - n * (s * .03f), b - n * (s * .03f), b + n * (s * .05f), a + n * (s * .05f), CURB + .003f, CURB * .78f, true);
-          groundQuad(m, a + n * (s * .05f), b + n * (s * .05f), b + n * (s * .20f), a + n * (s * .20f), CURB * .78f, .016f, true);
+          const float off[] = {-.08f, .015f, .07f, .21f}, y[] = {CURB + .004f, CURB + .002f, CURB * .78f, .016f};  // over the top of the kerb first: its face must not show
+          for (int j = 0; j < 3; j++) groundQuad(m, a + n * (s * off[j]), b + n * (s * off[j]), b + n * (s * off[j + 1]), a + n * (s * off[j + 1]), y[j], y[j + 1], true);
           m.st = face;
         }
       }
@@ -1859,7 +1859,7 @@
     if (h.plan.style) return townStyled(h, fine);
     if (h.kind != TB_POLICE && townKnown(h, fine)) return h.kind == TB_HOUSE ? void() : shopBoards(h, 3.25f);
     if (h.kind == TB_POLICE) return townPolice(h, fine);
-    if (h.kind == TB_HOUSE || h.kind == TB_SHED) return h.kind == TB_SHED && !fine ? void() : townHouse(h, fine);
+    if (h.kind == TB_HOUSE || h.kind == TB_SHED) return h.kind == TB_SHED ? homeShed(h, fine) : townHouse(h, fine);
     if (h.kind != TB_CANOPY) {
       townBlock(h, fine);
       if (h.kind == TB_CIVIC || h.kind == TB_STATION) shopBoards(h, 3.6f);  // a library or fire hall has its name on the wall and no shop windows

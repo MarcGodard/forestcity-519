@@ -462,7 +462,7 @@
     const auto at = [&](float f) { const vec3 p = lerp(a, b, f); return vec3{p.x, p.y - sag * (1 - powf(fabsf(fmodf(f * L / 1.2f, 1.f) * 2 - 1), 2.f)), p.z}; };
     for (int i = 0; i <= n; i++) {
       const vec3 p = at((float)i / n);
-      m.st = S(bulbOf(pal, i) * (pal == 0 || pal == 2 ? .5f : .34f), M_GLOW, .5f, 0);
+      m.st = S(bulbOf(pal, i) * (pal == 0 || pal == 2 ? .7f : .5f), M_GLOW, .5f, 0);
       const float s = .021f;
       const uint32_t v = m.vert(p + o * (s * 1.7f), o, {0, 0});
       m.vert(p - u * s - w * s, o, {0, 0}), m.vert(p + u * s - w * s, o, {0, 0}), m.vert(p + u * s + w * s, o, {0, 0}), m.vert(p - u * s + w * s, o, {0, 0});
@@ -472,7 +472,7 @@
     const int parts = std::max(1, (int)(L / 1.2f));
     vec3 c{0, 0, 0};
     for (int i = 0; i < 10; i++) c = c + bulbOf(pal, i) * .1f;
-    m.st = S(c * .16f, M_GLOW, .5f, 0);
+    m.st = S(c * .24f, M_GLOW, .5f, 0);
     for (int i = 0; i < parts; i++) {
       const vec3 p = at((float)i / parts) + o * .02f, q = at((i + 1.f) / parts) + o * .02f, h = w * .022f;
       m.quad(p - h, q - h, q + h, p + h);
@@ -572,6 +572,76 @@
       homePot(m, {x + side * .66f, y, std::max(.3f, d - .3f)}, .15f, r, f.time);
     m.lod = 0;
     if (deep && f.rail) homeString(m, {a, beam + .1f, d + .075f}, {b, beam + .1f, d + .075f}, {0, 0, 1}, f.pal, .16f, .12f);
+  }
+
+  // ---- what stands behind: a garage where the drive ends at it, else a garden shed ----
+  void homeShed(const TownHouse &h, bool fine) {
+    Rng r(h.seed * 7 + 5);
+    const TownBox bx = townRoom(h.p);
+    const int age = houseAge(h);
+    const bool worn = age == TA_OLD && r.chance(.6f);
+    static const unsigned walls[] = {0xe4e2da, 0xd4ccb8, 0xb8bab4, 0x8c948c, 0xc8c2b0, 0x9a8a74, 0x7a4438}, wood[] = {0x8a7458, 0x6e6458, 0x7c5a40, 0x9a9488};
+    const bool planks = bx.a * bx.b < 6 && r.chance(.6f);
+    const Finish wall = planks ? S(wood[r.i(4)], M_WOOD, .9f) : worn && r.chance(.3f) ? S(brown(rgb(0xb89e6a)), M_BRICK, .85f, 0, .6f) : siding(walls[r.i(worn ? 7 : 5)]);
+    HomeStyle q{&gTown.looks[h.look], r};
+    q.trim = r.chance(.75f) ? 0xe8e6de : 0x5a4a3c, q.sash = q.trim, q.gate = r.chance(.6f) ? 0xe4e2da : r.chance(.5f) ? 0xc4b8a0 : 0x6a5444;
+    q.year = age == TA_NEW ? 2005 : age == TA_OLD ? 1920 : 1970, q.old = age == TA_OLD, q.win = "slider", q.panes = .6f, q.leaf = 0, q.brick = wall.mat == M_BRICK;
+    q.wall = "b.b89e6a";
+    const float H = clampf(h.H - .5f, 2.2f, 2.75f);
+    const size_t n = h.p.size();
+    int gate = -1, door = h.main;
+    float most = 2.9f;
+    for (size_t e = 0; e < n; e++) {
+      const vec2 a = h.p[(e + 1) % n], b = h.p[e], c = (a + b) * .5f;
+      const float w = len(b - a);
+      if (w <= most) continue;
+      const vec2 out = vec2{-(b - a).y, (b - a).x} * (1 / w);
+      if (const TownClass k = gTown.at((c + out * 1.6f).x, (c + out * 1.6f).y); k == TC_LOT || k == TC_ROAD) gate = (int)e, most = w;
+    }
+    if (gate >= 0) door = (gate + 1) % (int)n;
+    homeSkin.clear(), homeHole.clear();
+    townWalls(h, [&](MB &m, float w, int e, vec3, vec3) {
+      m.st = wall;
+      if (fine) homeSkin.push_back({wall, 0, w, 0, H});
+      else flatWall(m, 0, w, 0, H);
+      homeCut = fine;
+      if (e == gate) {
+        const float gw = std::min(w - .6f, w > 5.4f ? 4.9f : 2.5f);
+        if (worn && gw < 3) {  // two leaves of planks on hinges
+          const float x = (w - gw) * .5f;
+          m.st = S(q.gate == 0xe4e2da ? 0xb4b0a4 : q.gate, M_PLAIN, .85f);
+          m.bbox({x, .04f, 0}, {x + gw, 2.05f, .05f}, 16);
+          m.st = S(m.st.col * .6f, M_PLAIN, .9f);
+          m.lod = fine ? 1 : 2;
+          if (fine)
+            for (float p = x + .16f; p < x + gw - .05f; p += .16f) flatWall(m, p, p + .012f, .05f, 2.04f, .052f);
+          m.lod = 0;
+          m.st = S(q.trim, M_PLAIN, .8f);
+          for (float y : {.25f, 1.0f, 1.75f}) m.bbox({x + .02f, y, .05f}, {x + gw * .5f - .02f, y + .11f, .075f}, 16), m.bbox({x + gw * .5f + .02f, y, .05f}, {x + gw - .02f, y + .11f, .075f}, 16);
+        } else
+          homeGate(m, q, (w - gw) * .5f, gw, fine, r.chance(.35f));
+      } else if (e == door && w > 1.7f) {
+        const float x = w * .5f, d = gate < 0 && w > 2.2f ? .72f : .42f;
+        m.st = S(q.trim, M_PLAIN, .8f);
+        m.bbox({x - d - .07f, .06f, 0}, {x + d + .07f, 2.06f, .03f}, 16);
+        m.st = planks ? S(wall.col * .85f, M_WOOD, .9f) : S(q.gate, M_PLAIN, .7f);
+        m.bbox({x - d, .08f, .03f}, {x + d, 1.99f, .06f}, 16);
+        if (fine) {
+          m.lod = 1;
+          m.st = S(0x2a2a2a, M_METAL, .6f);
+          if (d > .5f) flatWall(m, x - .008f, x + .008f, .08f, 1.99f, .062f);
+          m.bbox({x + (d > .5f ? .05f : .3f), 1.0f, .06f}, {x + (d > .5f ? .09f : .34f), 1.16f, .1f}, 16);
+          m.lod = 0;
+        }
+      } else if (w > 2.4f && ((h.seed >> 2) + e) & 1)
+        homeWindow(m, q, w * .5f, 1.1f, .8f, .62f, 1.4f, h.seed % 97 * 7 + e, fine, q.brick, false);
+      if (fine) homeSkins(m, worn ? .4f : .1f);
+      homeCut = false;
+    });
+    const Finish roof = houseRoof(h, r.r(0, 1));
+    townSpare(h, bx, CURB + H, tarred(roof));
+    townGable(bx, CURB + H, bx.b * r.r(.38f, .62f), .22f, roof, wall, r.chance(.12f));
+    if (fine) townSolid(h, 0, CURB + H + bx.b * .3f);
   }
 
   // ---- on the ground before the houses: everything here is laid over the land by drape() ----
