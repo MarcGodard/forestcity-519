@@ -2276,9 +2276,10 @@ inline void Traffic::think(int i) {
     const TownRoad *tr = townOf(l);
     float to = a.aside < 0 ? -.95f : l.right < 0 ? clampf(gMap.road[l.road].hw - (tr ? tr->taken(l.against) : 0) - gMap.aside(a.plan[0], a.s) - sp.half.z - .2f, 0, 2.2f) : a.from < 0 ? 0 : .9f;
     if (a.gen % 12 == 5) to *= .4f;  // somebody always makes a poor job of it
+    const float now_ = v < 3 ? probe(a, a.lat, .25f).d - .4f : INF;  // in a queue: no worse than straight on will do
     a.latT = a.lat;
     for (int k = 4; k > 0; k--)
-      if (const float q = to * k / 4; (q - a.lat) * a.aside > -.1f && (probe(a, q, .25f).d > v * v / 5 + 5 && (fabsf(q - a.lat) < .3f || beside(a, q) < 0))) {  // else where he is
+      if (const float q = to * k / 4; (q - a.lat) * a.aside > -.1f && (probe(a, q, .25f).d > std::min(v * v / 5 + 5, now_) && (fabsf(q - a.lat) < .3f || beside(a, q) < 0))) {  // else where he is
         a.latT = q;
         break;
       }
