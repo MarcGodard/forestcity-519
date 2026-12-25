@@ -42,7 +42,7 @@
     if (c.what == "oakrooms") {
       const Kit::Home *h = tale::oak::house();
       if (!h) return true;
-      fprintf(stderr, "home door %.2f %.2f yaw %.1f N %.2f L %.2f R %.2f floors %d garage %d\n", h->door.x, h->door.y, h->yaw() * 180 / PI, h->N, h->L, h->R, h->floors, h->garage);
+      fprintf(stderr, "home %d door %.2f %.2f yaw %.1f N %.2f L %.2f R %.2f floors %d garage %d\n", tale::oak::houseNo(), h->door.x, h->door.y, h->yaw() * 180 / PI, h->N, h->L, h->R, h->floors, h->garage);
       for (auto &r : h->room) fprintf(stderr, "room %d x %.2f %.2f z %.2f %.2f way %.2f wide %.2f\n", r.kind, r.x0, r.x1, r.z0, r.z1, r.d, r.w);
       return true;
     }
@@ -100,7 +100,10 @@
       const int n = (int)ceilf(d.W / .62f);
       const vec3 a = d.at(-1.3f, (lane % n + .5f) * d.W / n - d.W * .5f), b = d.at(d.L + .1f, (lane % n + .5f) * d.W / n - d.W * .5f);
       to = back ? b : a, dig = back, go = true;
-      if (len(flat(to - hero.p)) < .5f) {
+      static float at_ = 0;
+      at_ += 1 / 60.f;
+      if (len(flat(to - hero.p)) < .5f || at_ > 7) {
+        at_ = 0;
         if (back) lane++;
         back = !back;
       }

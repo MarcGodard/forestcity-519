@@ -109,7 +109,7 @@ struct Drive {
         const float n = q < .02f ? 0 : q * expf(-22 * dt);
         got += q - n, q = n;
       }
-    if (left() < .06f) std::fill(h.begin(), h.end(), 0.f), done = true;
+    if (left() < .09f) std::fill(h.begin(), h.end(), 0.f), done = true;
     return got;
   }
   void draw(MB &b) const {
@@ -153,7 +153,7 @@ struct Drive {
       }
   }
 };
-static Drive drives[4] = {{{3105.0f, 0, -48.85f}, -15.6f * PI / 180, 7.5f, 2.7f, .17f}, {{3107.4f, 0, 6.8f}, 164.4f * PI / 180, 5.7f, 3.9f, .17f}, {{3133.2f, 0, 36.9f}, -15.6f * PI / 180, 4.5f, 3.6f, .17f}, {{3101.7f, 0, -48.0f}, -15.6f * PI / 180, 1.5f, 3.3f, .42f}};  // hers, Sam's, that of the young ones, and what the plough leaves before hers
+static Drive drives[4] = {{{3105.0f, 0, -48.85f}, -15.6f * PI / 180, 7.5f, 2.7f, .17f}, {{3107.4f, 0, 6.8f}, 164.4f * PI / 180, 5.7f, 3.9f, .17f}, {{3133.2f, 0, 36.9f}, -15.6f * PI / 180, 4.0f, 3.0f, .17f}, {{3101.7f, 0, -48.0f}, -15.6f * PI / 180, 1.5f, 3.3f, .42f}};  // hers, Sam's, that of the young ones, and what the plough leaves before hers
 static const char *const DRIVE[] = {"HALINA'S DRIVE", "SAM'S DRIVE", "THE YOUNG ONES", "WHAT THE PLOUGH LEFT"};
 
 // ---- somebody or something that comes behind him: along the way he went, so it finds every door he found ----
@@ -326,7 +326,7 @@ static void follow(Run *r, float dt) {  // along with him, on foot or in his car
   }
   vec3 to;
   if (now.trail.next(kevin.p, 1.9f, to))
-    kevin.go(to, clampf(sp * 1.12f + (d > 12 ? 6.f : d > 5 ? 2.f : .3f), 1.3f, 6.8f));
+    kevin.go(to, clampf(sp * 1.12f + (d > 12 ? 6.f : d > 4 ? 1.6f : .2f), 1.3f, 6.8f), true);
   else if (d < 2.6f && sp < .5f)
     kevin.stay(kevin.v < .1f && (now.dogT += dt) > 1.2f);
   if (sp > .5f) now.dogT = 0;
@@ -610,6 +610,7 @@ static void tick(Snap &s) {
   }
   shut(key == "party");
   if (key == "party") quiet();
+  if (job && !m->over()) job = 0, dug = 0;  // another game has been loaded
   if (!r && !job) {
     now.shovel = false;
     if (dug && len(flat(hero.p - tale::at(3115, -10).at())) > 110) dug = 0;
@@ -789,7 +790,7 @@ static Story make() {
       {"BETH", beth, GATE, When().hours(9, 20).if_(after("move") && moved(true)), {{"Fifty-one years of soup in that wallpaper. I'm not touching it."}}},
       {"HALINA", halina, kerb(3502, -816), When().hours(9, 18).if_(moved(true)), {{"Tenth floor! The pigeons say good morning to me by name."}}},
   };
-  S.car = {{0, VK_TRUCK, tale::at(3087.6f, -66, 72), 0xf0eee8, 1, after("house") && !after("move")}};
+  S.car = {{0, VK_TRUCK, tale::at(3087.6f, -66, 72), 0xf0eee8, 1, after("house") && !after("move"), 2}};
   // ---------------------------------------------------------------------------------------------------------------------------------------------
   S.chapter.push_back({"snow", "THE MAN WITH THE SHOVEL", HALINA, nullptr, When().hours(5.5f, 9).season(Env::WINTER).white(),
       {

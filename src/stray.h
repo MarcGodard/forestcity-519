@@ -10,6 +10,7 @@ struct Stray {
   vec3 p, to;
   float yaw = 0, v = 0, pace = 0;  // pace: how fast it wants to go to `to`, 0: stays
   float ph = 0, gait = 0;          // of a cycle, 0..1; 0 walks, 1 trots, 2 gallops
+  float brake = 2.2f;
   float sit = 0, sniff = 0, happy = 0, jaw = 0, tilt = 0;
   bool wantSit = false, wantSniff = false;
   float happyTo = 0;
@@ -23,7 +24,7 @@ struct Stray {
     *this = Stray();
     on = true, p = to = onLand(at), yaw = y;
   }
-  void go(vec3 q, float v_) { to = q, pace = v_, wantSit = wantSniff = false; }
+  void go(vec3 q, float v_, bool on_ = false) { to = q, pace = v_, wantSit = wantSniff = false, brake = on_ ? 30 : 2.2f; }  // on_: only a point on its way, it does not slow down for it
   void stay(bool sits) { to = p, pace = 0, wantSit = sits; }
   bool there(float r = .8f) const { return len(flat(to - p)) < r; }
   void bark(float vol = 1) { jaw = 1, noiseAt(SX_BARK, p + vec3{0, .5f, 0}, vol, 1.12f); }
@@ -33,7 +34,7 @@ struct Stray {
     if (!on) return;
     tick++;
     vec3 w = flat(to - p);
-    float d = len(w), want = pace > 0 && d > .35f ? std::min(pace, d * 2.2f + .3f) : 0;
+    float d = len(w), want = pace > 0 && d > .35f ? std::min(pace, d * brake + .3f) : 0;
     for (auto &c : cars.v)
       if (c.on && c.mode == VM_SIM && len2(c.p - p) < 144) {  // out of the way of cars
         const vec3 l = c.local(p + vec3{0, .5f, 0});
