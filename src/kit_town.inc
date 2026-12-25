@@ -415,7 +415,7 @@
     const float a = gMap.node[r.n0].rx < 1 ? 0 : gMap.node[r.n0].rx, b = gMap.node[r.n1].rx < 1 ? 0 : gMap.node[r.n1].rx, Y = high ? .020f : .002f + .0006f * (id % 5), end = r.hw - .31f;
     m.st = townAsphalt(townWorn(r));
     m.st.rough = 1;
-    if (!r.town()) m.st.param = 1;  // no sewer, no covers
+    if (!r.town()) m.st.param = .6f;  // no sewer, no covers. 1 is the road under a lid, where it never rains: that is how country roads and ramps stayed dry
     if (!r.line) return;
     const TownLine &l = *r.line;
     const size_t n = l.s.size();

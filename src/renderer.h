@@ -299,7 +299,7 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
 
 // Shared by every stage that needs light, sky or weather. The Frame block is filled once per frame by Renderer::environment().
 static const char *GLSL_COMMON = R"GLSL(
-layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas,uEdge,uEdgeK,uHor[8]; };
+layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas,uEdge,uEdgeK,uHor[8],uIce; };
 #define PACK (uRainP.y>.5)      // a city pack: heights above the sea say nothing there
       // uSeas: snow on the ground, then 1 in summer, in spring, in winter; nothing of these in autumn
 #define uSun uSunT.xyz
@@ -388,6 +388,9 @@ vec3 wire(vec3 p,vec3 e,int kind,vec2 uv){
 float lampGlow(vec3 p){ float d=length(p.xz-uCam.xz),f=smoothstep(120.,175.,d); if(f<=0.||uNight<=.01) return 0.; vec2 q=p.xz; float in_=PACK?1.:step(-478.,q.x)*step(q.x,1908.),lo=PACK?0.:in_>0.?p.y:q.x<-1370.?p.y-40.:p.y-2.; f*=mix(.14,1.,in_); float r=(.55+.45*cos(q.x*.2417))*(.55+.45*cos(q.y*.2417)); return f*uNight*exp(-max(lo-1.,0.)*.13)*mix(.45,.35+r,exp(-d*.0018)); }
 // ---- rain lying on the ground. x: damp, y: standing water, z: depth ----
 vec3 pools(vec2 p){ if(uWet<.01) return vec3(0.); float n=nsl(p*.021,1.)*.55+nsl(p*.093+.31,1.)*.45; return vec3(uWet,smoothstep(.565,.625,n+uWet*.055)*smoothstep(.15,.7,uWet),clamp((n-.55)*6.,0.,1.)); }
+// ---- ice, as Snow::ice() has it: which squares of 2 m it forms on, how far it has, and the patches it comes in ----
+uniform sampler2D uIceMap;
+float iceAt(vec2 p){ if(uIce.w<.5) return 0.; float n=sin(p.x*.83+sin(p.y*.47)*2.)+sin(p.y*1.07+sin(p.x*.39)*2.); vec2 e=abs(p-uCam.xz); float far=max(e.x,e.y); if(n<.55||far>122.) return 0.; float k=clamp(dot(textureLod(uIceMap,p/256.,0.).rgb,uIce.rgb),0.,1.),f=mix(1.9,.55,k); return smoothstep(f,f+.25,n)*smoothstep(122.,100.,far); }
 vec2 dropRings(vec2 p,float cell,float rate){      // slope of small rings from scattered falling drops
   vec2 g=vec2(0.); for(int k=0;k<3;k++){ vec2 q=p/cell+float(k)*7.31; vec2 gi=floor(q); float s=h21(gi+float(k)*13.),t0=uTime*rate+s*7.,t=fract(t0); vec2 dv=(fract(q)-.5-(h22(gi+floor(t0)*3.7)-.5)*.5)*cell; float r=length(dv),x=(r-t*cell*.46)/(cell*.075);
     g+=dv/(r+1e-3)*cos(x*2.4)*exp(-x*x*.55)*(1.-t)*(1.-t)*smoothstep(.02,.22,t); } return g;
@@ -1027,6 +1030,10 @@ void main(){
   }
 #endif
   // ---- lighting
+#ifdef P_GROUND
+  float ice_=(id==2||id==19)&&!dry_?iceAt(vP.xz+(vec2(ns(vP.xz*.11),ns(vP.zx*.11+.4))-.5)*1.6):0.;
+  if(ice_>0.){ ice_*=.70+.30*texture(uNoise,vP.xz*.37).b; alb*=1.-.32*ice_; film*=1.-.6*ice_; wet.y*=1.-ice_; rough=mix(rough,.55,ice_); N=normalize(mix(N,vec3(0.,1.,0.),.8*ice_)); }      // smooth and a little darker, like a place that has not dried
+#endif
   float damp=max(min(wet.x,1.),film.x), mw=0.;
   if(damp>0.){ alb*=mix(1.,.46,damp); alb=desat(alb,1.+.25*damp); rough=mix(rough,mix(.38,.27,film.x),damp*.85); spec=mix(spec,.05,damp); N=normalize(mix(N,vec3(0.,1.,0.),damp*.6+.35*film.y)); }
 #if defined(P_BASE)||defined(P_WALL)
@@ -1043,6 +1050,9 @@ void main(){
   if(!hi||mw==0.||film.x<=0.)
 #endif
   if(shine>0.) c+=shine*ENV(R,rough)*Fe*mix(.55,1.,metal)*(1.-rough*.55);
+#ifdef P_GROUND
+  if(ice_>0.) c+=vec3(.97,1.,1.02)*lum(ENV(R,.30))*(.01+.42*pow(1.-nv,4.))*ice_;      // a dull shine without the colour of the sky, seen at a flat angle
+#endif
 #ifdef P_BASE
   if(clear>0.){ float Fc=.04+.96*pow(1.-nv,5.); vec3 dl=vec3(0.),sl=dl; if(uGridP.w>.5) lamps(vP,N,V,.12,0.,dl,sl); c=mix(c,ENV(R,id==17?.21:mix(.05,.20,uNight)),Fc*clear); c+=(uSunCol*pow(max(dot(R,uSun),0.),420.)*5.*sn+sl)*clear; }
 #ifdef P_BODY
@@ -1284,7 +1294,7 @@ struct Prog {
   void m(const char *n, const mat4 &a) { glUniformMatrix4fv(u(n), 1, GL_FALSE, a.m); }
 };
 // Every sampler keeps one texture unit for good, so a pass only binds what changes.
-enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER, TU_REAR };
+enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER, TU_REAR, TU_ICE };
 static bool gLawn = false;  // a city pack's lawns: darker than the parks of the built-in New York
 static void gaveUp(const char *kind, const char *name, const char *log);  // report.h
 static GLuint compileStage(GLenum t, const char *name, const char *src, bool common, std::string defs) {
@@ -1328,7 +1338,7 @@ static Prog makeProg(const char *name, const char *vs, const char *fs, const std
   p.use();
   static const std::pair<const char *, int> un[] = {{"uNoise", TU_NOISE}, {"uAtlas", TU_ATLAS}, {"uRefl", TU_REFL}, {"uShadow", TU_SHADOW}, {"uWear", TU_WEAR},
                                                     {"uLDat", TU_LDAT},   {"uLIdx", TU_LIDX},   {"uWave", TU_WAVE}, {"uWords", TU_WORDS},   {"uDef", TU_DEF},
-                                                    {"uLeaf", TU_LEAF},   {"uMeter", TU_METER}, {"uRear", TU_REAR}, {"uTex", TU_A},     {"uZ", TU_B},           {"uDepth", TU_C},
+                                                    {"uLeaf", TU_LEAF},   {"uMeter", TU_METER}, {"uRear", TU_REAR}, {"uIceMap", TU_ICE}, {"uTex", TU_A},     {"uZ", TU_B},           {"uDepth", TU_C},
                                                     {"uBloom", TU_D},     {"uSsr", TU_D},       {"uAO", TU_E},      {"uRoof", TU_E},        {"uFont", TU_A}};
   for (auto &q : un) {
     GLint l = glGetUniformLocation(p.id, q.first);
@@ -1895,6 +1905,7 @@ struct Env {
   float snow = 0;       // how much of it lies about, 0 .. 1: the shaders draw it, and whatever slides may ask
   float white = 0;      // whether what falls is snow
   float cloud = 0, temp = 10;  // of all this decides weather.h
+  vec3 ice;             // how far ice has formed where water lies: x on bridges, y on roads, z on those that are salted. See Weather::freeze, Snow::ice
   bool rose = false;    // seen through pink glasses
   float late() const { return real ? (dec() - 15) * .06f : season == WINTER ? -2.1f : season == SUMMER ? .5f : season == SPRING ? -.4f : 0; }  // hours the sun sets later than in autumn, and rises earlier
   float dec() const { return real ? 23.44f * sinf(TAU * (yearDay(day) - 81) / 365) : season == WINTER ? -20.f : season == SUMMER ? 23.f : season == SPRING ? 8.f : 15.f; }
@@ -2139,7 +2150,7 @@ struct FrameU {
   vec4 pal[18], pud[16], rip[8];
   vec4 sunT, sunC, sky, moon, envA, envB, grid, fog, rainP;
   mat4 rainM;
-  vec4 seas, edge, edgeK, hor[8];
+  vec4 seas, edge, edgeK, hor[8], ice;
 };  // the shaders' Frame block, std140
 
 struct Renderer {
@@ -2267,6 +2278,12 @@ struct Renderer {
   void light(vec3 p, vec3 col, float r, vec3 d = {0, 0, 0}, float cone = 0) { lights.push_back({p, col, r, d, cone}); }
 
   std::vector<vec3> bulbs;
+  enum { ICE = 128 };  // squares of 2 m to a side of the chart of where ice forms, see Snow::chart. It goes round and round
+  vec4 ice;
+  std::vector<uint8_t> iceMap = std::vector<uint8_t>(ICE * ICE * 4);
+  std::function<void(const mat4 &, vec3, float, float)> wetGlass;  // drops on the windows of cars, see windshield.h
+  bool iceNew = false;
+  GLuint iceTex = 0;
   void lamp(vec3 p) { bulbs.push_back(p); }  // the standard sodium street lamp; p: its bulb
   void lampLights(vec3 eye) {
     for (vec3 p : bulbs)
@@ -2332,6 +2349,7 @@ struct Renderer {
     };
     depthArray(smTex, smFb, CASC, true);
     depthArray(keepTex, keepFb, 2, false);
+    iceTex = makeTex(ICE, ICE, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, iceMap.data(), true, GL_REPEAT);
     roofTex = makeTex(512, 512, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr, false);
     glGenFramebuffers(1, &roofFb);
     glBindFramebuffer(GL_FRAMEBUFFER, roofFb);
@@ -2884,6 +2902,7 @@ struct Renderer {
     fr.moon = {mo.x, mo.y, mo.z, smooth(-1, -9, e) * smooth(-.01f, .06f, mo.y) * (1 - .97f * grey)};
     fr.envA = {nt, sat(gEnv.wet) * (1 - .45f * std::max(gEnv.snow, gEnv.white)), rain, byHour(HM, 11, hr)};
     fr.seas = {gEnv.snow, gEnv.season == Env::SUMMER ? 1.f : 0, gEnv.season == Env::SPRING ? 1.f : 0, gEnv.season == Env::WINTER ? 1.f : 0};
+    fr.ice = ice;
     fr.edge = edge.box;
     fr.edgeK = {edge.k.x, edge.k.y, .34f / ex, edge.k.w};
     if (edge.k.x <= 0) fr.edgeK.z = 0;
@@ -3372,6 +3391,8 @@ struct Renderer {
     tex(TU_LDAT, GL_TEXTURE_2D, lDat);
     tex(TU_LIDX, GL_TEXTURE_2D, lIdx);
     tex(TU_REFL, GL_TEXTURE_2D, noise);
+    tex(TU_ICE, GL_TEXTURE_2D, iceTex);
+    if (iceNew) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ICE, ICE, GL_RGBA, GL_UNSIGNED_BYTE, iceMap.data()), iceNew = false;
 
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
@@ -3606,6 +3627,7 @@ struct Renderer {
       glBindVertexArray(emptyVao);
       glDrawArrays(GL_TRIANGLES, 0, 6 * 14000);
     }
+    if (wetGlass) tex(TU_A, GL_TEXTURE_2D, hdr.tex), wetGlass(from(VP), v.eye, fw, fh);
     stamp("glass, particles, rain");
     glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);

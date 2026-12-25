@@ -1859,6 +1859,14 @@ inline void Traffic::think(int i) {
     }
     foot = lerp(1, foot, Snow::share());
   }
+  if (gEnv.ice.x > .02f || Snow::lies()) {  // where it freezes first, slower long before
+    float to = -a.s;
+    for (int k = 0; k < WAY && a.plan[k] >= 0 && to < 90; k++) {
+      const Lane &q = gMap.lane[a.plan[k]];
+      if (const TownRoad *w = townOf(q)) foot = std::min(foot, Snow::care(*w));
+      to += q.len;
+    }
+  }
   gFoot = foot;
   const float A = a.A * foot;
   // the speed this stretch allows

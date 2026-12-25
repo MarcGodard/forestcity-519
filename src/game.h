@@ -87,6 +87,8 @@ struct Game {
     R.makeNoise();
     show(.1f);
     R.init(show);
+    shields.init();
+    R.wetGlass = [](const mat4 &m, vec3 e, float w, float h) { shields.draw(m, e, w, h); };
     ui.init();
     show(.55f);
     W.init(show);
@@ -862,6 +864,11 @@ struct Game {
     ads.frame(v, (float)pw / std::max(1, ph), net.on(), gEnv.day);
     W.draw(v.eye, norm(v.at - v.eye));
     edge.draw(v.eye, norm(v.at - v.eye));
+    Snow::chart(v.eye);
+    {
+      const VehS *c = shown.veh >= 0 && shown.mode == PM_CAR ? &shown.veh_[shown.veh] : nullptr;
+      shields.step(shown.t, c && gEnv.rain > .02f && W.ray(c->p + vec3{0, VEH[c->kind].half.y * 2 + .4f, 0}, {0, 1, 0}, 30) < 29.9f, c ? dot(shown.vel, qrot(c->q, {1, 0, 0})) : 0, v.eye);
+    }
     lanternLights(v.eye);
     static Mesh m;
     m.clear();

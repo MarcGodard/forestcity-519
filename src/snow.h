@@ -18,7 +18,7 @@ struct Snow {
   static float share() { return smooth(.5f, 1, gEnv.snow); }  // so that nobody loses his grip at once when it begins to lie
 
   // ---- the road at a place. Asked for by every wheel in every tick, so it is remembered by squares of 2 m ----
-  enum { STOPS = 16, DECK = 32 };  // STOPS: where everybody brakes before a crossing
+  enum { STOPS = 16, DECK = 32, HOLLOW = 64 };  // STOPS: where everybody brakes before a crossing; HOLLOW: where water gathers
   static int road(float x, float z) {
     if (!gTown.on) return SALTED;
     struct Cell {
@@ -49,9 +49,90 @@ struct Snow {
       }
       rank = std::min(rank, r.rank);
     }
+    if (rank < 99 && !(more & DECK)) {
+      const float d = 14, round = (gTown.land(p.x + d, p.y) + gTown.land(p.x - d, p.y) + gTown.land(p.x, p.y + d) + gTown.land(p.x, p.y - d)) / 4;
+      if (round - gTown.land(p.x, p.y) > .08f) more |= HOLLOW;
+    }
     return rank == 99 ? under ? BARE : PACKED : (rank > 4 ? PACKED : SALTED) | more;  // no road: a parking lot, a driveway
   }
-  static bool glaze(float x, float z) { return sinf(x * .83f + sinf(z * .47f) * 2) + sinf(z * 1.07f + sinf(x * .39f) * 2) > .55f; }  // patches of some metres, a third of the ground
+
+  // ---- ice. In patches of some metres, up to a third of the ground: on bridges, where cars stop, in hollows. The shader draws it by the same formula, see iceAt() in renderer.h ----
+  static float glaze(float x, float z) { return sinf(x * .83f + sinf(z * .47f) * 2) + sinf(z * 1.07f + sinf(x * .39f) * 2); }
+  // How far it has formed on bridges, on roads, on salted roads. Under snow that lies wheels polish it, where salt does not get at it.
+  static vec3 frozen() {
+    const float cold = smooth(2.6f, .6f, gEnv.temp), fresh = gEnv.live ? sat(gEnv.rain * 1.25f) : gEnv.wet;  // see Weather::freeze: the same for all in one world
+    return lerp(gEnv.ice, vec3{1, 1, smooth(.35f, .65f, fresh)} * cold, share());
+  }
+  static bool icy() { return gEnv.ice.x > .02f || rink; }  // ice without snow
+  static vec3 kept(int road) {  // which of the three a square of road() has
+    const int k = road & 15;
+    if (k == BARE) return {};
+    return {road & DECK ? 1.f : 0.f, k == PACKED && road & (STOPS | HOLLOW) ? 1.f : 0.f, k == SALTED && road & (STOPS | HOLLOW) ? 1.f : 0.f};
+  }
+  static bool sheltered(float x, float z, float y) {  // dry below the lid of an underpass, on top of it as anywhere
+    if (!gTown.on) return false;
+    float a;
+    if (const Underpass *c = gTown.bore(x, z, &a); c && c->lidded(a) && y < gTown.land(x, z) - 1) return true;
+    return gTown.lidded(x, z);
+  }
+  static inline bool rink = false;  // for scripts: ice all over
+  static float ice(float x, float z, float y = 1e9f) {  // 0 .. 1 at a place on asphalt
+    if (rink) return 1;
+    const vec3 f = frozen();
+    const float n = glaze(x, z);
+    if (!gTown.on || f.x + f.y + f.z < .02f || n < .55f || sheltered(x, z, y)) return 0;
+    const float u = x / 2 - .5f, v = z / 2 - .5f, a = floorf(u), b = floorf(v);
+    vec3 w;
+    for (int i = 0; i < 4; i++) w += kept(road((a + (i & 1)) * 2 + 1, (b + (i >> 1)) * 2 + 1)) * ((i & 1 ? u - a : 1 - (u - a)) * (i >> 1 ? v - b : 1 - (v - b)));
+    const float from = lerp(1.9f, .55f, sat(dot(w, f)));
+    return smooth(from, from + .25f, n);
+  }
+  static float slip(float kg) {  // the grip on it, of what a dry road gives, on winter tyres: least where it is about to melt
+    float g = lerp(.10f, .19f, smooth(-.5f, -10, gEnv.temp));
+    if (kg > 25000) g = lerp(g, 1, .5f);
+    return sim.on ? g : lerp(1, g, .45f);
+  }
+  // What ice leaves of the grip of a road without snow.
+  static float black(float x, float z, int surf, float kg, float y = 1e9f) {
+    if (!icy() || surf != SF_ASPHALT) return 1;
+    const float k = ice(x, z, y);
+    return k > 0 ? lerp(1, slip(kg) / (1 - .26f * sat(gEnv.wet)), k) : 1;
+  }
+  // How a driver takes a road: nobody sees the ice, but all know where it forms first.
+  static float care(const TownRoad &r) {
+    const vec3 f = frozen();
+    return 1 - std::max({r.bridge() ? .40f * f.x : 0.f, r.rank > 4 ? .28f * f.y : .25f * f.z, .10f * f.x});
+  }
+  // The squares around the camera for the shader, a few in every picture, the nearest first. Nothing to do where nothing freezes.
+  static void chart(vec3 eye) {
+    const vec3 f = gTown.on ? frozen() : vec3{};
+    R.ice = {f.x, f.y, f.z, f.x + f.y + f.z > .02f ? 1.f : 0.f};
+    if (R.ice.w <= 0) return;
+    enum { N = Renderer::ICE };
+    static std::vector<int> order;
+    static std::vector<int> has(N * N, 1 << 30);
+    static int at[2] = {1 << 30, 0}, next = 0;
+    if (order.empty()) {
+      for (int i = 0; i < N * N; i++) order.push_back(i);
+      const auto d = [](int i) { return len(vec2{i % N - N / 2 + .5f, i / N - N / 2 + .5f}); };
+      std::sort(order.begin(), order.end(), [&](int a, int b) { return d(a) < d(b); });
+    }
+    const int a = (int)floorf(eye.x / 2), b = (int)floorf(eye.z / 2);
+    if (a != at[0] || b != at[1]) at[0] = a, at[1] = b, next = 0;
+    bool fresh = false;
+    static float was = 0;
+    const float dt = gTime - was;
+    was = gTime;
+    for (int todo = dt < 0 ? N * N : (int)clampf(9600 * dt, 80, N * N); next < N * N && todo > 0; next++) {
+      const int p = a + order[next] % N - N / 2, q = b + order[next] / N - N / 2, i = (q & (N - 1)) * N + (p & (N - 1)), tag = p * 65536 + q;
+      if (has[i] == tag) continue;
+      has[i] = tag, todo--, fresh = true;
+      const float x = p * 2 + 1.f, z = q * 2 + 1.f;
+      const vec3 w = sheltered(x, z, 1e9f) ? vec3{} : kept(survey({x, z}));
+      R.iceMap[i * 4] = w.x > 0 ? 255 : 0, R.iceMap[i * 4 + 1] = w.y > 0 ? 255 : 0, R.iceMap[i * 4 + 2] = w.z > 0 ? 255 : 0;
+    }
+    R.iceNew |= fresh;
+  }
 
   // surf: what the map says lies there, dry: how that holds in summer, on: it was built there (Ground::id), kg: weight of the vehicle.
   // Friction on winter tyres: wet and salted .6, packed .33, loose .3, ice .13, against .95 dry.
@@ -76,14 +157,16 @@ struct Snow {
         f = {lerp(.66f, .44f, now), .012f * now, SALTED};
       else if (k == PACKED)
         f = {lerp(.35f, .31f, now), .010f + .015f * now, PACKED};
-      if (r & DECK && k != BARE && glaze(x, z)) f = {lerp(.26f, .17f, now), 0, GLAZED};  // cold from below as well
-      if (r & STOPS && (k == PACKED || now > .5f) && glaze(x, z)) f = {k == PACKED ? .18f : .24f, 0, GLAZED};  // polished by wheels
     } else if (surf == SF_CONCRETE && !on)
       f = {lerp(.45f, .36f, now), .010f + .02f * now, TRODDEN};
     if (kg > 25000) f.grip = lerp(f.grip, 1, .5f), f.drag *= .1f;  // tracks bite through to the ground
     else if (kg > 4000) f.drag *= .45f;
     if (!sim.on) f.grip = lerp(dry, f.grip, .45f), f.drag *= .5f;
     if (surf != SF_ICE) f.grip = lerp(dry * (1 - .26f * now), f.grip, share()), f.drag *= share();
+    if (const float k = surf == SF_ASPHALT ? ice(x, z, y) : 0; k > 0) {
+      f.grip = lerp(f.grip, slip(kg), k), f.drag *= 1 - k;
+      if (k > .5f) f.kind = GLAZED;
+    }
     return f;
   }
 
