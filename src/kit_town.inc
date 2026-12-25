@@ -24,7 +24,7 @@
   static float townWorn(const TownRoad &r) {
     const unsigned h = (unsigned)(r.name > 0 ? r.name : r.n0 * 31 + r.n1) * 2654435761u >> 12;
     const float u = (h & 1023) / 1023.f;
-    return r.rank <= 3 ? .10f + .70f * u : .25f + .75f * u;
+    return r.rank == 0 ? .08f + .30f * u : r.rank <= 3 ? .10f + .70f * u : .25f + .75f * u;
   }
   static Finish townAsphalt(float worn) {
     Finish f = S(0x343434, M_ASPHALT, .9f);

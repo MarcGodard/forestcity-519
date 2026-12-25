@@ -36,7 +36,7 @@ the list when it is done. The photographs are for looking only and not in the re
 8 asphalt near the eye, 10 leaves without a mirror, 11 haze, 12 clouds of each day,
 14 fronts nobody described, 17 hydro poles and wires,
 15 lawns, 16 farmland through the year, 18 night down town, 19 shadow under cars,
-28 winter twigs. The numbers of the others stay.
+26 sound of highways and of the night, 28 winter twigs. The numbers of the others stay.
 
 ## First ten
 
@@ -50,11 +50,10 @@ the list when it is done. The photographs are for looking only and not in the re
 ## The rest, in order
 
 13. No cars at the kerb of shopping streets (`src/traffic.h:324`). Small.
-20. Highway: no tractor with trailer, cracks of a side street. Small.
+20. Highway: no concrete wall in the middle, no green signs over the road, no high masts.
 21. Every signal has the same 44 s, people get 7 s for any width (`src/map.h:641`, `:656`).
 22. Nobody hesitates at green (`src/traffic.h:1628`); some cars roll in 3 to 4 s after red.
 25. On foot 4.0 m/s without SHIFT; people walk 1.1 to 1.4 (`src/player.h:701`). Owner decides.
-26. Sound: highway quieter than a side street, night as loud as day (`src/audio.h:6199`).
 29. Hard braking for nothing, 12 to 18 times in 70 s; see the branch `jams` first.
 30. Two of five stops on a wet road took 47 and 52 m in place of 34. Cause unknown.
 
