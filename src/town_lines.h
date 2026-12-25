@@ -195,7 +195,9 @@ struct TownLines {
     if (!more) return 0;
     const TownRoad &r = road(big);
     int k = 0;
-    if (const int l = r.left[big & 1], q = r.right[big & 1]; l + q > 0 && l <= more)
+    if (const int l = r.left[a & 1]; na > nb && big == a && l && road(b).left[b & 1] >= l && !T.node[node(a, 1)].signal)
+      k = 0;  // the lane to turn left from goes on up to the crossing, so it is one on the right that ends
+    else if (const int l = r.left[big & 1], q = r.right[big & 1]; l + q > 0 && l <= more)
       k = std::max(l, more - q);
     else if (nb > na && road(a).back && !road(b).back && road(a).mid > 2.5f)
       k = 1;  // the lane in the middle, now with its own direction

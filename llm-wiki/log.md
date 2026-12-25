@@ -8,6 +8,25 @@
   built or traced (`src/kit_remember.inc`, `src/remember.h`), the rest are lines people
   say. Kipps Lane Fish & Chips, the lit marquee of the Palace and the roof at York and
   Clarence are in `tools/cities/london-on.json` and show after the next bake.
+- Traffic that never cleared had causes in the lanes, not in the drivers' manners: roads
+  whose lanes bend had the green at the same time as the road they cross; where two divided
+  roads cross nobody could turn left, so the turning lane merged into the next one; lanes
+  longer than what is simulated round the player got all their cars into that part. See
+  `buildTown()`, `bays()` and `home()` in `src/map.h`, `coverage()` in `src/traffic.h`.
+  Those who turn left from either side met head on in the middle (`pass()`), and only one
+  at a time waits there now.
+  Script word `flow` now ends with the lanes where cars were held up and what the first
+  of each queue waited for, `lanes=r` tells where each lane goes on.
+  More that never cleared: a truck turning right face to face with a car at the stop line
+  (the car backs off now), three lanes that each filled the same exit, creeping queues
+  taken for room. Measure ten minutes, not three, and keep the player off the road: standing
+  in the middle of a crossing he locks it for good (`foe 3000` in `junction`).
+- Signals differ by the size of the crossing (42 to 68 s a round), all by the same clock as
+  before, so everybody online sees the same. No arrows to turn left yet, none by the hour.
+- Highbury Avenue North over the tracks has two lanes each way again, as on the City's
+  photographs of 2024: tags in `opened`, all on the half that is open now. Joining both
+  halves was tried: asphalt of the works stays lying beside it and the crossing at Dundas
+  Street gets crooked. This replaces the note of the day before.
 
 ## 2026-12-24
 
@@ -18,8 +37,7 @@
 - Streets the map has as closed for works are open: `opened` in
   `tools/cities/london-on.json` (Dundas Street west of Highbury Avenue, Kilally
   Road and Sandford Street until 2027). New subdivisions stay out until they are in the
-  map as streets. Highbury Avenue North keeps one half with both directions, as mapped
-  now: with both halves open they meet in one point at Dundas Street and traffic jams.
+  map as streets.
 - Crash reports (`src/report.h`, `scripts/README.md`), and symbols of each release kept
   as artifacts of its run.
 - A setup for Windows and a disk image for the Mac (`scripts/README.md`), unsigned; the
