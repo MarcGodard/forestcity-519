@@ -314,6 +314,37 @@
     m.st = S(0xffdca8, M_GLOW, .5f, .35f);
     m.bbox({x + .39f, 2.4f, .03f}, {x + .61f, 2.44f, .14f}, 16);
   }
+  // A bin for the shops' garbage, against the wall. False: a car, a lane or a path needs the place.
+  bool skip(MB &m, float x, uint32_t seed) {
+    for (float d : {.4f, 1.3f, 2.6f, 4.f})
+      for (float q : {.1f, 1.f, 1.9f}) {
+        const vec3 p = xform(m.X, {x + q, 0, d});
+        const TownClass t = gTown.at(p.x, p.z);
+        if (t == TC_ROAD || t == TC_WATER || (d < 3 && (t == TC_WALK || t == TC_PATH || t == TC_GRASS))) return false;
+        for (auto &s : gTown.stalls) {
+          const vec2 o = vec2{p.x, p.z} - s.p;
+          const float a = dot(o, s.u), b = dot(o, s.v);
+          if (d < 2 && a > -.5f && a < s.n * TownStalls::W + .5f && b > -.5f && b < TownStalls::D + .5f) return false;
+        }
+      }
+    Rng r(seed);
+    const unsigned c = pick_(r, {0x2c4a3a, 0x28405a, 0x5a4a34, 0x4a4c4c});
+    const float y0 = gTown.low(gTown.at(xform(m.X, {x + 1, 0, .8f}).x, xform(m.X, {x + 1, 0, .8f}).z)) ? -CURB : 0;
+    MB o = m;
+    o.X = m.X * mTrans({x, y0, .22f});
+    o.st = S(c, M_METAL, .65f, 0, .2f);
+    o.bbox({0, .14f, 0}, {1.9f, 1.12f, 1.15f}, 8);
+    o.quad({0, 1.12f, 1.15f}, {1.9f, 1.12f, 1.15f}, {1.9f, 1.42f, 0}, {0, 1.42f, 0});
+    for (float q : {0.f, 1.9f}) o.quad({q, 1.12f, 0}, {q, 1.12f, 1.15f}, {q, 1.42f, 0}, {q, 1.42f, 0}), o.quad({q, 1.12f, 1.15f}, {q, 1.12f, 0}, {q, 1.42f, 0}, {q, 1.42f, 0});
+    o.bbox({-.05f, 1.04f, -.02f}, {1.95f, 1.12f, 1.2f}, 0);
+    for (float q : {-.08f, 1.9f}) o.bbox({q, .55f, .2f}, {q + .08f, .75f, .95f}, 0);  // where the truck takes it
+    for (int i = 1; i < 4; i++) o.bbox({i * .475f - .03f, .16f, 1.15f}, {i * .475f + .03f, 1.04f, 1.19f}, 16);
+    o.st = S(0x1a1b1c, M_PLAIN, .7f);
+    for (float q : {.03f, .97f}) o.quad({q, 1.14f, 1.2f}, {q + .9f, 1.14f, 1.2f}, {q + .9f, 1.45f, 0}, {q, 1.45f, 0});
+    for (float q : {.12f, 1.66f}) o.bbox({q, 0, .15f}, {q + .1f, .14f, .3f}, 0), o.bbox({q, 0, .85f}, {q + .1f, .14f, 1.f}, 0);
+    hold(o, {0, 0, 0}, {1.9f, 1.4f, 1.15f}, SF_METAL, false);
+    return true;
+  }
   void rearWall(MB &m, const Lot &l, float w, float total, uint32_t seed, bool fine) {
     Rng r(seed * 131 + 7);
     const Finish wall = r.chance(.22f) ? S(pick_(r, {0xc8c4b8, 0x9c988c, 0x7c7c7a}), M_BRICK, .9f, 0, .75f) : wallOf(l, .92f);
@@ -361,6 +392,7 @@
       if (x + .7f < w && r.chance(.6f)) gasMeter(m, x + .3f), x += .9f;
       if (x + 1.5f < w && r.chance(.6f)) barWindow(m, x + .2f, 1.5f, 1.1f, .8f, (int)((seed + (int)x) % 40)), x += 1.7f;
       if (x + 3.2f < w && r.chance(.3f)) rollGate(m, x + .2f, .02f, 2.6f, 2.7f, tGate, r.chance(.5f) ? r.i(8) : -1), x += 3.2f;
+      if (x + 2.4f < w && r.chance(.5f) && skip(m, x + .2f, seed + (int)x)) x += 2.5f;
     }
     if (r.chance(.5f) && w > 3) louvre(m, r.r(.3f, w - 1), 3.f, .6f, .45f, 0x9a9c98);
     if (r.chance(.35f) && w > 4 && G > 3.2f) {  // the duct of a kitchen, up to over the roof
@@ -372,6 +404,12 @@
         m.bbox({X - .22f, 3.f, .06f}, {X + .22f, total + 1.4f, .46f}, 0);
         for (float y = 4; y < total + 1; y += 1.5f) m.bbox({X - .24f, y, .04f}, {X + .24f, y + .04f, .48f}, 0);
       }
+    }
+    if (l.floors > 1 && w > 7 && r.chance(.3f)) {  // stairs of iron
+      const float a = r.r(.02f, .3f);
+      char s[40];
+      snprintf(s, sizeof s, "stairs=%.3f:%.3f:2a2c2e\n", a, std::min(.97f, a + 6.5f / w));
+      frontParts(m, TownLook(s), w, G, total, total, win, true);
     }
     drainpipe(m, r.chance(.5f) ? .2f : w - .2f, .05f, total - .3f, .1f, r.chance(.5f) ? 0x5a5650 : 0x8c8a82);
     if (r.chance(.6f)) {

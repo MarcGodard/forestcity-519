@@ -112,8 +112,9 @@
   bool wornSide = false, wornBrick = false;
   const Town::Shop *wornOf = nullptr;  // on such a side: whose shop is behind it
   unsigned wornWall = 0;  // of the house
+  static Finish boardMat(vec3 c) { return S(c, M_STONE, .85f, 0, .033f); }  // painted wood or sheet out in the weather
   static Finish groundMat(const std::string &s, unsigned c) {
-    return s == "brick" ? S(c, M_BRICK, .9f, 0, .5f) : s == "metal" ? S(c, M_METAL, .45f, 0, .25f) : s == "plain" ? S(c, M_PLAIN, .8f) : s == "wood" ? S(c, M_WOOD, .75f) : S(c, M_STONE, .85f, 0, .5f);
+    return s == "brick" ? S(c, M_BRICK, .9f, 0, .5f) : s == "metal" ? S(c, M_METAL, .45f, 0, .25f) : s == "plain" ? S(c, M_STONE, .85f, 0, .055f) : s == "wood" ? S(c, M_WOOD, .75f) : S(c, M_STONE, .85f, 0, .5f);
   }
   // Frame of a sign that stands out from the wall: x away from it, y up, z along it to the right (side 1) or the left. turned: the words run upwards.
   static MB acrossWall(const MB &m, float x, float y, float side, bool turned) {
@@ -233,7 +234,7 @@
           m.st = S(k.ink("trim", 0xb8b0a0), M_STONE, .8f, 0, .5f);
           m.bbox({q.a - .06f, f - .09f, z}, {q.b + .06f, f, .06f}, 16);
         } else {
-          m.st = S(k.has("footc") ? rgb(k.ink("footc", 0)) : blank ? rgb(trim) * .6f : rgb(s.trim) * .8f, M_PLAIN, .6f);
+          m.st = boardMat(k.has("footc") ? rgb(k.ink("footc", 0)) : blank ? rgb(trim) * .6f : rgb(s.trim) * .8f);
           m.bbox({q.a, 0, z}, {q.b, f, -.03f}, 16 | 4 | 3);
           if (f > .35f)
             for (int i = 0, N = std::max(1, (int)roundf(W_ / 1.2f)); i < N; i++) {  // boards set into it
@@ -326,10 +327,25 @@
         else if (l || !n) doorGear(m, q.a, -1, H, (uint32_t)seed, l ? bay[n - 1].b - bay[n - 1].a : pier);
       }
     }
+    if (blank && pane_.param < .055f)  // to let, and paper over the glass here and there
+      for (auto &q : bay)
+        if (q.k == 'w' && q.b - q.a > 1.5f && H > 2.2f) {
+          const float c = (q.a + q.b) * .5f, f = std::max(foot, .06f);
+          if (seed & 2) {
+            m.st = S(0xa89878, M_PLAIN, .95f);
+            for (float x = q.a + .06f; x < q.b - .1f; x += .92f) flatWall(m, x, std::min(x + .9f, q.b - .06f), f + .06f, H - .08f - .13f * ((int)(x * 7) % 3), -.156f);
+          }
+          m.st = S(seed & 1 ? 0xf0eee6 : 0xb83a2c, M_PLAIN, .6f);
+          flatWall(m, c - .6f, c + .6f, 1.25f, 1.95f, -.15f);
+          shopName(m, "FOR LEASE", 2, c, 1.68f, -.142f, 1.05f, .36f, seed & 1 ? 0xb83a2c : 0xf0eee6);
+          m.st = S(seed & 1 ? 0x4a4a4c : 0xe0dcd0, M_PLAIN, .6f);
+          for (float y : {1.38f, 1.31f}) flatWall(m, c - .4f, c + .4f, y, y + .03f, -.144f);
+          break;
+        }
     // what hangs in the windows: little, and in few of them
     if (!blank && !side && !k.has("tidy")) {
       const float f = std::max(foot, .06f);
-      bool lit = strchr("rbdyvn", s.trade) && r.chance(.3f), bill = r.chance(.4f);
+      bool lit = strchr("rbdyvn", s.trade) && r.chance(.3f) && (!shopNow || pane_.rough * 32 > 21), bill = r.chance(.4f);
       for (auto &q : bay) {
         if (q.k != 'w' || q.b - q.a < 1.4f || H - f < 1.6f) continue;
         if (lit) lit = false, decal(m, {q.a + .25f, 1.95f, -.15f}, {1.05f, 0, 0}, {0, .40f, 0}, tNeon[neon], .22f);
@@ -349,7 +365,7 @@
     float proud = 0;
     if (!band.empty()) {
       proud = .08f;
-      m.st = S(bandc, M_PLAIN, .6f);
+      m.st = boardMat(rgb(bandc));
       m.bbox({x0, H + .34f, -.02f}, {x0 + w, bandy, .08f}, 16 | (bandy < G ? 0 : 8));
     }
     if (raise > 0) {
@@ -363,7 +379,7 @@
     if (board) {
       const bool box = has("box");
       proud += box ? .28f : .12f;
-      m.st = S(bg, M_PLAIN, box ? .35f : .55f, box ? .06f : 0);
+      m.st = box ? S(bg, M_PLAIN, .35f, .06f) : boardMat(bg);
       m.bbox({l, sy, -.02f}, {e, sy + sh, proud}, 16);
       m.st = box ? S(0x9a9c9e, M_METAL, .4f, 0, .6f) : S(blank ? bg * .8f : rgb(s.trim) * .85f, M_PLAIN, .6f);
       const float t = box ? .05f : .06f;
