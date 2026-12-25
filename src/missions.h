@@ -2505,10 +2505,14 @@ void Missions::taxi(float dt) {
       num[0] = std::max(d * 1.25f, way) / 7 + 40;
       num[1] = 16 + d * .09f;
       num[2] = c->health;
+      num[3] = std::max(way, d);
+      num[4] = 0;
       gDash.talk("FARE", where + (gTown.on ? ", please. " : ". ") + (gTown.on ? here : chat)[r.i(12)]);
     }
     num[0] -= dt;
     gDash.timer = std::max(0.f, num[0]);
+    num[4] += len(hero.v) * dt;
+    if (st == 1) gDash.taxi = std::min(num[1], 4 + (num[1] - 4) * num[4] / num[3]);  // the ride he agreed to, never more: a way round is not paid
     goal(mark[0], "Drive to " + where, 3);
     if (num[2] - c->health > .06f) {
       num[2] = c->health;
