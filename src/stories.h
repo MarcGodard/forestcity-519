@@ -7,6 +7,18 @@
 //     those of missions.h. How to write one: llm-wiki/stories.md
 // ============================================================================
 static int skyOption();  // front.h: the option Weather
+static void weeksPass(int minutes, const std::string &line);  // game.h: he wakes up at home, and it is that much later
+static void clockOn(int minutes) {  // Env::pass() goes over one midnight at the most
+  const long m = lround(gEnv.hour * 60) + minutes;
+  if (m < 1440) return gEnv.pass((float)minutes);
+  gEnv.pass(2);  // the phone takes note
+  gEnv.day += (int)(m / 1440), gEnv.hour = m % 1440 / 60.f;
+}
+
+static std::string plainly(std::string s) {  // "THE BLUE ONE" as "The blue one"
+  for (size_t i = 1; i < s.size(); i++) s[i] = (char)tolower((unsigned char)s[i]);
+  return s;
+}
 
 namespace tale {
 struct Story;
@@ -41,6 +53,12 @@ static Cond least(const char *k, int v) {
 static Cond after(const char *chapter);  // once that chapter is finished
 static Cond over() {
   return {[](const Memory &m) { return m.over(); }};
+}
+static Cond liked(float k) {  // karma of at least k, -100 to 100
+  return {[=](const Memory &) { return ::karma.v >= k; }};
+}
+static Cond money(long d) {
+  return {[=](const Memory &) { return hero.cash >= d; }};
 }
 static Cond operator!(const Cond &a) {
   return {[a](const Memory &m) { return !a.ok(m); }};
@@ -80,10 +98,13 @@ struct When {
   float from = 0, to = 24;                   // o'clock; to below from: over midnight
   enum Sky { ANY, DRY, RAIN, SNOW, WHITE } sky = ANY;  // it falls; WHITE: snow lies
   float low = -101, high = 101;                        // karma
+  int sun = 0;  // from and to count from 1 sunset, -1 sunrise
   Cond only;
   const char *text = nullptr;  // what he is told instead of the usual words
   When &days(int n) { return days_ = n, *this; }
   When &hours(float a, float b) { return from = a, to = b, *this; }
+  When &sunset(float a, float b) { return from = a, to = b, sun = 1, *this; }    // hours after it, below 0 before it
+  When &sunrise(float a, float b) { return from = a, to = b, sun = -1, *this; }
   When &week(int bits) { return week_ = bits, *this; }
   When &season(int s) { return seasons_ |= 1 << s, *this; }
   When &rain() { return sky = RAIN, *this; }
@@ -94,11 +115,18 @@ struct When {
   When &if_(const Cond &c) { return only = c, *this; }
   When &say(const char *s) { return text = s, *this; }
 
-  bool hour(float h) const { return from <= to ? h >= from && h < to : h >= from || h < to; }
+  bool hour(int day, float h) const {
+    float a = from, b = to;
+    if (sun) {
+      const vec2 l = Env::daylight(day);
+      a = fmodf((sun > 0 ? l.y : l.x) + from + 24, 24), b = fmodf((sun > 0 ? l.y : l.x) + to + 24, 24);
+    }
+    return a <= b ? h >= a && h < b : h >= a || h < b;
+  }
   bool date(int day, int last) const { return day >= last + days_ && week_ >> Env::weekday(day) & 1 && (!seasons_ || seasons_ >> Env::seasonOf(day) & 1); }
   bool now(const Memory &m) const {
     const bool falls = gEnv.rain > .18f, white = gEnv.white > .5f;
-    return hour(gEnv.hour) && date(gEnv.day, m.n ? m.day : gEnv.day - days_) && only.ok(m) && ::karma.v >= low && ::karma.v <= high &&
+    return hour(gEnv.day, gEnv.hour) && date(gEnv.day, m.n ? m.day : gEnv.day - days_) && only.ok(m) && ::karma.v >= low && ::karma.v <= high &&
            (sky == ANY || (sky == DRY ? !falls : sky == RAIN ? falls && !white : sky == SNOW ? falls && white : gEnv.snow > .5f));
   }
   // Minutes until it will be so, at the most `far` days on; below 0: not by waiting. The sky of a game alone follows from the date, so it can be told ahead.
@@ -107,28 +135,30 @@ struct When {
     if (!only.ok(m) || ::karma.v < low || ::karma.v > high) return -1;
     if (sky != ANY && (skyOption() || gear.on(Gear::ROSE))) return -1;
     const int last = m.n ? m.day : gEnv.day - days_, m0 = (int)(gEnv.hour * 60);
-    for (int t = 15 - m0 % 15; t < far * 1440; t += 15) {
+    const int by = sky == ANY || far < 3 ? 15 : 60;
+    for (int t = by - m0 % by; t < far * 1440; t += by) {
       const int day = gEnv.day + (m0 + t) / 1440;
       const float h = (m0 + t) % 1440 / 60.f;
       if (!date(day, last)) {
-        t += 1440 - (m0 + t) % 1440 - 15;
+        t += 1440 - (m0 + t) % 1440 - by;
         continue;
       }
-      if (!hour(h)) continue;
+      if (!hour(day, h)) continue;
       if (sky == ANY) return t;
+      if (sky == WHITE && Weather::usual(day, 15) > 9) continue;  // depth() is dear
       const Weather::Sky s = Weather::spell(day, h);
       const bool falls = s.fall > .3f, white = s.white > .5f;
       if (sky == DRY ? !falls : sky == RAIN ? falls && !white : sky == SNOW ? falls && white : Weather::depth(day, h) > 2.5f) return t;
     }
     return -1;
   }
-  std::string why(const Memory &m) const {
+  std::string why(const Memory &m) const { return why(m, minutes(m, 370)); }
+  std::string why(const Memory &m, int t) const {
     if (text) return text;
     if (sky != ANY && skyOption()) return "Needs the weather AS IT COMES, under OPTIONS";
     if (sky != ANY && gear.on(Gear::ROSE)) return "Not behind pink glasses, it is always July there";
     if (::karma.v < low) return "Do some good in town first, people talk";
     if (::karma.v > high) return "You are too well behaved for this";
-    const int t = minutes(m, sky == WHITE || sky == SNOW ? 120 : seasons_ ? 370 : 40);
     static const char *W[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
     if (t < 0) return seasons_ ? "Another time of the year" : "Not yet";
     const int all = (int)(gEnv.hour * 60) + t, d = all / 1440;
@@ -168,31 +198,41 @@ struct Option {
   const char *text, *note;  // choosing it writes value into note
   int value;
   Cond only;
+  long cost = 0;    // paid when he takes it; without the money it can be read and not taken
+  float karma = 0;  // what the town thinks of it
 };
 
 struct Run;
 struct Step {
-  enum Kind { TALK, SAY, GO, DRIVE, TAKE, GIVE, FIND, FOLLOW, TOW, WAIT, CHOOSE, PUT, WALK, RIDE, OUT, PASS, SEAT, DO } kind = DO;
+  enum Kind { TALK, SAY, GO, DRIVE, TAKE, GIVE, FIND, FOLLOW, TOW, WAIT, CHOOSE, PUT, WALK, RIDE, OUT, PASS, SEAT, HOLD, STILL, DO } kind = DO;
   Spot to;
   std::vector<Spot> way;
   std::string task, word;
   float R = 3, secs = 0, hurt = 0, near_ = 0, far_ = 0, pace = 1.6f;
   int who = NOBODY, slot = -1, thing = 0;
+  float full = 1;
+  int noise = SX_STEP_SOFT;
   bool foot = false, gone = false;
   const char *late = nullptr, *knock = nullptr, *careful = nullptr, *hint = nullptr;
-  std::vector<Line> line;
+  std::vector<Line> line, words;  // words: said while it lasts, after wordT seconds
+  float wordT = 0;
   std::vector<Option> pick;
   When when;
   Cond only;
   std::function<bool(Run &, float)> each;
+  std::function<void(Run &, float)> too;
   // ---- what can be hung on a step ----
   Step &if_(const Cond &c) { return only = c, *this; }        // left out if it does not fit
   Step &by(float s, const char *note = nullptr) { return secs = s, late = note, *this; }     // seconds. Too late: the chapter fails, or with a note goes on and the note is 1
   Step &whole(float share, const char *note = nullptr) { return hurt = share, knock = note, *this; }  // how much of its health the car may lose on the way, else the same
   Step &smooth(const char *name, const char *note = nullptr) { return careful = name, knock = note, *this; }  // a bar with that name goes down with knocks and hard braking
+  Step &from(float k) { return full = k, *this; }           // smooth: where the bar begins, 1 is full
   Step &in(int car) { return slot = car, *this; }             // only with that car of the story
+  Step &sound(int sx) { return noise = sx, *this; }          // hold: heard about once a second
   Step &onFoot() { return foot = true, *this; }
   Step &within(float r) { return R = r, *this; }
+  Step &later(float s, std::vector<Line> l) { return wordT = s, words = std::move(l), *this; }  // said that many seconds into the step, which goes on
+  Step &also(std::function<void(Run &, float)> f) { return too = std::move(f), *this; }  // every tick while the step lasts
   Step &help(const char *s) { return hint = s, *this; }       // find: said after 45 seconds
 };
 static Step step(Step::Kind k, const std::string &task = "") {
@@ -230,6 +270,14 @@ static Step leave(Spot p, int thing, const std::string &what, const std::string 
   Step s = step(Step::GIVE, task);
   return s.to = p, s.thing = thing, s.word = what, s;
 }
+static Step hold(Spot p, float seconds, const std::string &what, const std::string &task) {  // "Hold E: <what>", a bar that fills; he may stop and go on
+  Step s = step(Step::HOLD, task);
+  return s.to = p, s.pace = seconds, s.word = what, s.R = 2.2f, s;
+}
+static Step still(Spot p, float seconds, const std::string &what, const std::string &task) {  // stands there without moving; what: name of the bar
+  Step s = step(Step::STILL, task);
+  return s.to = p, s.pace = seconds, s.word = what, s;
+}
 static Step find(Spot p, float area, int thing, const std::string &task) {  // he has to see it: near, in the middle of the picture, nothing before it. NOTHING: something that is there already
   Step s = step(Step::FIND, task);
   return s.to = p, s.far_ = area, s.thing = thing, s.R = 9, s;
@@ -258,7 +306,7 @@ static Step choose(const std::string &question, std::vector<Option> o) {
   Step s = step(Step::CHOOSE, question);
   return s.pick = std::move(o), s;
 }
-static Step put(int who, Spot p) {  // he stands there from now on, once that is out of sight
+static Step put(int who, Spot p) {  // he stands there from now on, and is there when the player comes
   Step s = step(Step::PUT);
   return s.who = who, s.to = p, s;
 }
@@ -285,6 +333,10 @@ static Step seat(int car, Spot p) {  // in the dark: that car, whole, at another
 static Step until(std::function<bool(Run &, float)> f, const std::string &task = "") {  // whatever the others cannot: every tick, true when it is done
   Step s = step(Step::DO, task);
   return s.each = std::move(f), s;
+}
+
+static Step spend(long d) {  // out of his pocket; offer it only to who has it: an Option with a cost does both
+  return until([=](Run &, float) { return places.spend(d), true; });
 }
 
 struct Reward {
@@ -318,6 +370,8 @@ struct Story {
   std::vector<Chapter> chapter;
   std::function<void(Run &)> stays = nullptr;  // every tick within 60 m of the place of the first person once all is done, while he has no job: what is left of it
   std::vector<Cheaper> price = {};
+  // What it draws itself, while the player is near the first person or in a chapter (Run is null outside one)
+  std::function<void(Run *, const Memory &, MB &, const Snap &, const View &)> draw = nullptr;
   int find(const std::string &k) const {
     for (size_t i = 0; i < chapter.size(); i++)
       if (k == chapter[i].key) return (int)i;
@@ -356,18 +410,17 @@ struct Mark {  // the beginning of a step, where T goes back to
     bool has = false;
     vec3 p;
     float yaw = 0, health = 1;
+    int pose = 0;
   } car[4], who[8];
   int at = -1, pass = -1, on = -1;  // step, who sits beside him, which car he drives
   vec3 p;
   float yaw = 0;
   Memory m;
+  Spot spot[8];
+  bool away[8] = {};
   std::vector<std::pair<int, vec3>> down;
 };
 }  // namespace tale
-static std::string plainly(std::string s) {  // "THE BLUE ONE" as "The blue one"
-  for (size_t i = 1; i < s.size(); i++) s[i] = (char)tolower((unsigned char)s[i]);
-  return s;
-}
 struct Stories {
   static constexpr unsigned COL = 0xc9a6ff;
   struct State {
@@ -376,6 +429,8 @@ struct Stories {
     std::vector<char> met;
     Missions::Slot car[4];
     float seenT = 0;
+    mutable long asked = -1;  // the hour for which waits was worked out
+    mutable int waits = 0;
   };
   std::vector<State> all_;
   std::vector<std::string> strange;  // lines of the save about stories this version does not know: they go back as they came
@@ -544,6 +599,28 @@ struct Stories {
     const tale::Chapter *c = next(i);
     return c && c->when.now(all_[i].m);
   }
+  int left(int i) const {  // minutes until it goes on, below 0: not by waiting
+    const State &q = all_[i];
+    const tale::Chapter *c = next(i);
+    if (!c) return -1;
+    if (ready(i)) return 0;
+    const long k = ((gEnv.day * 24L + (int)gEnv.hour) * 64 + q.m.n) * 16 + skyOption() * 4 + gear.on(Gear::ROSE) * 2 + (karma.v >= c->when.low && karma.v <= c->when.high);
+    if (k != q.asked) q.asked = k, q.waits = c->when.minutes(q.m, 370) + (int)(fmodf(gEnv.hour, 1) * 60);
+    return q.waits - (int)(fmodf(gEnv.hour, 1) * 60);
+  }
+  std::string why(int i) const { return next(i)->when.why(all_[i].m, left(i)); }
+  // Until the next chapter of story i in one go, offered on the page when that is more than a night away.
+  bool far_(int i) const { return !running(i) && all_[i].m.n && !ready(i) && left(i) > 14 * 60; }
+  static const char *bar() {  // why not now
+    if (missions.cur >= 0) return "Finish the job first";
+    if (hero.heat > 0) return "Not with the police behind you";
+    return hero.dead || hero.busted || hero.mode == PM_RIDE || hero.mode == PM_SWIM ? "Not just now" : nullptr;
+  }
+  bool sure = false;
+  static std::string span(int min) {
+    const int d = std::max(1, (min + 720) / 1440);
+    return d == 1 ? "A day goes by" : d < 14 ? fmt("%d days go by", d) : d < 60 ? fmt("%d weeks go by", (d + 3) / 7) : fmt("%d months go by", (d + 15) / 30);
+  }
   // Every tick, before the shops: at the side of somebody of a story E is for him.
   void step(float dt);
   void offer(int i);
@@ -593,6 +670,10 @@ struct Run {
   int pass = -1;       // who sits beside him, and in which car
   Missions::Slot in;
   bool asks = false, yes = false;  // E is for the story just now; and he has pressed it
+  Spot spot[8];        // where put() wants them, none: their own place
+  bool away[8] = {};   // gone, or at the wheel of a car
+  float seenT = 0, waitT = 0;
+  int waits = 0;
   size_t k = 0;        // of the way of who is followed
   int opt = 0;
   bool hook = false;   // the strap holds
@@ -619,18 +700,36 @@ struct Run {
     if (note) return m.set(note, 1), true;
     return fail(why), false;
   }
-  void place(int who, const Spot &p, bool now) {
+  Spot home(int who) const { return !spot[who].none() ? spot[who] : who == ch.who && !ch.at.none() ? ch.at : story.who[who].at; }
+  void place(int who, const Spot &p) {
     float yaw;
     const vec3 w = p.at(&yaw);
     CastMember &a = missions.act[who];
-    if (a.on && !now && len(flat(a.p - hero.p)) < 60) return a.walk(w);
-    a.put(id(who), w, yaw), a.pose = 0;
+    spot[who] = p, away[who] = false;
+    if (a.on && len(flat(a.p - hero.p)) < 60 && len(flat(a.p - w)) < 60) return a.walk(land(p));
+    a.on = false;  // people() has him there when the player comes
+  }
+  bool stand(int who) {
+    const Spot p = home(who);
+    if (p.none() || !story.who[who].look || len(flat(p.at() - hero.p)) > 110 || !Driver::loaded(p.at())) return false;
+    float yaw;
+    const vec3 w = p.at(&yaw);
+    missions.act[who].put(id(who), w, yaw);
+    return true;
   }
   bool there(int who) {  // brings him when he should be there and is not
-    if (missions.act[who].on || who == pass) return true;
-    const Spot &p = who == ch.who && !ch.at.none() ? ch.at : story.who[who].at;
-    if (p.none() || !story.who[who].look || !Driver::loaded(p.at())) return false;
-    return place(who, p, true), true;
+    return missions.act[who].on || who == pass || (away[who] = false, stand(who));
+  }
+  // Whoever has a part in a step to come stands at his place before the player is there.
+  void people(float dt) {
+    for (int w = 0; w < (int)story.who.size() && w < 8; w++) {
+      if (missions.act[w].on || w == pass || away[w] || home(w).none()) continue;
+      bool part = !spot[w].none();
+      for (size_t i = std::max(0, at); i < ch.step.size() && !part; i++) part = ch.step[i].who == w && ch.step[i].only.ok(m);
+      const vec3 e = flat(home(w).at() - hero.p);
+      if (!part || len(e) > 110 || (len(e) < 40 && dot(norm(e), hero.look) > .3f && (seenT += dt) < 2)) continue;
+      if (stand(w)) seenT = 0;
+    }
   }
   void getIn(int who, Vehicle &c) {
     CastMember &a = missions.act[who];
@@ -661,15 +760,17 @@ struct Run {
   void keep() {
     mark = Mark();
     mark.at = at, mark.pass = pass, mark.p = hero.p, mark.yaw = hero.yaw, mark.m = m, mark.down = down;
+    std::copy(spot, spot + 8, mark.spot), std::copy(away, away + 8, mark.away);
     for (int k = 0; k < 4; k++)
       if (const Vehicle *v = missions.veh(k)) {
         mark.car[k] = {true, v->p, v->yaw(), v->health};
         if (hero.riding() && hero.veh == v->id) mark.on = k;
       }
-    for (int k = 0; k < 8; k++) mark.who[k] = {missions.act[k].on, missions.act[k].p, missions.act[k].yaw, 1};
+    for (int k = 0; k < 8; k++) mark.who[k] = {missions.act[k].on, missions.act[k].p, missions.act[k].yaw, 1, missions.act[k].pose};
   }
   void back() {  // to the mark, in the dark
     m = mark.m, down = mark.down;
+    std::copy(mark.spot, mark.spot + 8, spot), std::copy(mark.away, mark.away + 8, away);
     W.stream(mark.p, {0, 0, 0}, true);
     player.toFoot(Player::freeNear(onLand(mark.p + vec3{0, .3f, 0}), mark.p.y + 1), mark.yaw);
     for (int k = 0; k < 4; k++) {
@@ -685,7 +786,7 @@ struct Run {
       missions.car[k].i = i, missions.car[k].gen = ::cars.v[i].gen;
     }
     for (int k = 0; k < (int)story.who.size(); k++)
-      if (mark.who[k].has) missions.act[k].put(id(k), mark.who[k].p + vec3{0, .3f, 0}, mark.who[k].yaw);
+      if (mark.who[k].has) missions.act[k].put(id(k), mark.who[k].p + vec3{0, .3f, 0}, mark.who[k].yaw), missions.act[k].pose = mark.who[k].pose;
     if (mark.on >= 0 && car(mark.on)) player.enter(missions.car[mark.on].i);
     if (mark.pass >= 0) {
       Vehicle *v = mark.on >= 0 ? car(mark.on) : nullptr;
@@ -701,8 +802,8 @@ struct Run {
   void start(const Step &q) {
     t = 0, still = seekT = 0, k = 0, opt = 0;
     clock = q.secs > 0 && q.kind != Step::PASS ? q.secs : -1;
-    calm = 1;
-    if (q.kind == Step::GO || q.kind == Step::DRIVE || q.kind == Step::TAKE || q.kind == Step::GIVE || q.kind == Step::FIND || q.kind == Step::FOLLOW || q.kind == Step::TOW || q.kind == Step::RIDE) keep();
+    calm = q.full, waitT = 0;
+    if (q.kind == Step::GO || q.kind == Step::DRIVE || q.kind == Step::TAKE || q.kind == Step::GIVE || q.kind == Step::FIND || q.kind == Step::FOLLOW || q.kind == Step::TOW || q.kind == Step::RIDE || q.kind == Step::HOLD || q.kind == Step::STILL) keep();
     const Vehicle *v = q.slot >= 0 ? car(q.slot) : his();
     hp0 = v ? v->health : 1;
     if (q.careful) gigs.feelStart();
@@ -712,6 +813,9 @@ struct Run {
   }
   // What is watched on the way. False: it is over.
   bool watch(const Step &q, float dt) {
+    if (!q.words.empty() && t >= q.wordT && t - dt < q.wordT)
+      for (auto &l : q.words)
+        if (l.only.ok(m)) say(l.who, l.text);
     if (clock >= 0) {
       clock -= dt, gDash.timer = std::max(0.f, clock);
       if (clock < 0) {
@@ -749,7 +853,7 @@ struct Run {
         if (q.who == NOBODY) return true;
         const bool beside = pass == q.who;
         if (!there(q.who)) {
-          missions.goal(story.who[q.who].at.at(), q.task.empty() ? std::string("Go and see ") + name(q.who) : q.task);
+          missions.goal(home(q.who).at(), q.task.empty() ? std::string("Go and see ") + name(q.who) : q.task);
           return false;
         }
         CastMember &a = missions.act[q.who];
@@ -797,7 +901,7 @@ struct Run {
         return true;
       }
       case Step::GIVE: {
-        if (q.who >= 0 && !there(q.who)) return missions.goal(story.who[q.who].at.at(), q.task), false;
+        if (q.who >= 0 && !there(q.who)) return missions.goal(home(q.who).at(), q.task), false;
         const vec3 p = q.who >= 0 ? missions.act[q.who].p : land(q.to);
         missions.goal(p, q.task, .8f);
         if (q.who >= 0 && near2(p, hero.p, 8)) missions.act[q.who].face = atan2f(hero.p.z - p.z, hero.p.x - p.x);
@@ -831,10 +935,11 @@ struct Run {
       case Step::TOW: return towing(q, dt);
       case Step::WAIT: {
         if (q.when.now(m)) return true;
-        const int min = q.when.minutes(m, 2);
+        if ((waitT -= dt) <= 0) waitT = 1, waits = q.when.minutes(m, 2);
+        const int min = waits;
         missions.noGoal(q.task + (min > 0 ? "" : ". " + q.when.why(m)));
         if (min <= 0 || !afoot() || hero.heat > 0 || !ask("wait until " + Env::clock(gEnv.hour + min / 60.f))) return false;
-        places.dip([min] { gEnv.pass((float)min + 1); });
+        places.dip([min] { clockOn(min + 1); });
         return false;
       }
       case Step::CHOOSE:
@@ -848,17 +953,41 @@ struct Run {
           if (q.pick[opt].only.ok(m)) d = 0, snd.play(SX_CLICK, .4f, 0, 1.6f);
         }
         if ((!yes && !gKeys.ok) || t < .6f) return yes = false, false;
-        yes = false, missions.own = false;
+        yes = false;
+        if (q.pick[opt].cost > 0 && !places.spend(q.pick[opt].cost)) return false;  // it says what he has
+        missions.own = false;
+        if (q.pick[opt].karma) ::karma.add(q.pick[opt].karma, "What you decided");
         if (q.pick[opt].note) m.set(q.pick[opt].note, q.pick[opt].value);
         snd.play(SX_CLICK, .6f, 0, 1.2f);
         return true;
-      case Step::PUT: place(q.who, q.to, false); return true;
+      case Step::HOLD: {
+        const vec3 p = land(q.to);
+        missions.goal(p, q.task, .8f);
+        if (!near2(p, hero.p, q.R, 3)) return false;
+        if (!afoot()) return gDash.hint("Get out for that", .2f), false;
+        asks = true, yes = false;
+        gDash.own("Hold E: " + q.word);
+        gDash.meter = sat(still / q.pace), gDash.meterName = plainly(q.word);
+        if (!gKeys.held || len(flat(hero.v)) > .8f) return false;
+        if (fmodf(still, .9f) < dt) snd.play(q.noise, .5f);
+        return (still += dt) >= q.pace;
+      }
+      case Step::STILL: {
+        const vec3 p = land(q.to);
+        missions.goal(p, q.task, 1);
+        const bool here = near2(p, hero.p, q.R, 4), quiet = here && len(flat(hero.v)) < .25f;
+        still = quiet ? still + dt : std::max(0.f, still - dt * 2);
+        if (here) gDash.meter = sat(still / q.pace), gDash.meterName = q.word;
+        return still >= q.pace;
+      }
+      case Step::PUT: place(q.who, q.to); return true;
       case Step::WALK:
         if (there(q.who)) missions.act[q.who].walk(land(q.to), q.pace, q.gone);
+        spot[q.who] = q.to, away[q.who] = q.gone;
         return true;
       case Step::RIDE: {
         if (pass == q.who) return true;
-        if (!there(q.who)) return missions.goal(story.who[q.who].at.at(), q.task), false;
+        if (!there(q.who)) return missions.goal(home(q.who).at(), q.task), false;
         CastMember &a = missions.act[q.who];
         Vehicle *v = his();
         if (q.slot >= 0 && !missions.atWheel(q.slot, "Get in")) return false;
@@ -872,7 +1001,7 @@ struct Run {
       }
       case Step::OUT: getOut(); return true;
       case Step::PASS:
-        if (still == 0) still = 1, places.dip([min = q.secs] { gEnv.pass(min); if (stories.run_) stories.run_->still = 2; });
+        if (still == 0) still = 1, places.dip([min = q.secs] { clockOn((int)min); if (stories.run_) stories.run_->still = 2; });
         if (still < 2) return places.dipT < 0 && t > 2;  // somebody else had the dark just then
         if (!q.word.empty()) gDash.say(Env::clock(gEnv.hour), q.word, Stories::COL, 3);
         return true;
@@ -895,7 +1024,7 @@ struct Run {
     v->mode = VM_PARKED, v->driver = DR_NONE;
   }
   bool along(const Step &q, float dt) {  // behind somebody on foot
-    if (!there(q.who)) return missions.goal(story.who[q.who].at.at(), q.task), false;
+    if (!there(q.who)) return missions.goal(home(q.who).at(), q.task), false;
     CastMember &a = missions.act[q.who];
     const float d = len(flat(a.p - hero.p));
     gDash.task = q.task, gDash.goalOn = true, gDash.goal = a.p, gDash.blip(a.p, 0xffd040, BI_GOAL, true);
@@ -938,7 +1067,7 @@ struct Run {
     if (who < 0 || !car(slot) || !story.who[who].look) return;
     gHelm.push_back({car(slot)->gen, castLook(id(who))});
     if (gHelm.size() > 8) gHelm.erase(gHelm.begin());
-    missions.act[who].on = false;
+    missions.act[who].on = false, away[who] = true;
   }
   // The strap: it only pulls, and a hard jerk opens it. Who steers the other car keeps its nose behind the hook and brakes when the strap goes slack.
   static constexpr float STRAP = 4.5f;
@@ -1007,7 +1136,7 @@ struct Run {
     if (len(a->v) > 1 || v->speed() > 1) return gDash.hint("Stop here, slowly", .2f), false;
     hook = false;
     v->in = VehCtl(), v->driver = DR_NONE;
-    if (q.who >= 0) missions.act[q.who].put(id(q.who), v->at({0, .4f, -v->s().half.z - .7f}), v->yaw());
+    if (q.who >= 0) missions.act[q.who].put(id(q.who), v->at({0, .4f, -v->s().half.z - .7f}), v->yaw()), away[q.who] = false;
     return true;
   }
 };
@@ -1073,7 +1202,7 @@ inline void Stories::step(float dt) {
   if (run_) {
     missions.ask |= run_->asks;
     if (run_->asks && gKeys.act.hit && !gigs.phone()) run_->yes = true, gKeys.act = false;
-    if (run_->asks) shopping.restT = std::max(shopping.restT, .05f);
+    if (run_->asks || (gDash.goalOn && len(flat(gDash.goal - hero.p)) < 14)) shopping.restT = std::max(shopping.restT, .05f);  // the shop beside it sells him nothing just now
     run_->asks = false;
     return;
   }
@@ -1126,7 +1255,7 @@ inline void Stories::offer(int i) {
   const std::string who = c.who >= 0 ? book()[i]->who[c.who].name : "";
   shopping.restT = std::max(shopping.restT, .05f);
   if (hero.heat > 0) return gDash.own("Not with the police behind you");
-  if (!ready(i)) return gDash.own(c.when.why(all_[i].m) + "  (" + book()[i]->title + ")");
+  if (!ready(i)) return gDash.own(why(i) + "  (" + book()[i]->title + ")" + (far_(i) ? ".  On the page STORIES the time can go by" : ""));
   gDash.own((who.empty() ? "E: begin  (" : "E: talk to " + who + "  (") + book()[i]->title + ")");
   if (!gKeys.act) return;
   gKeys.act = false;
@@ -1211,7 +1340,10 @@ inline void Stories::play(float dt) {
     if (again_) again_ = false;
   }
   r.cars_();
+  r.people(dt);
   r.t += dt;
+  if (st[r.at].too) st[r.at].too(r, dt);
+  if (!run_ || missions.cur != Missions::STORY) return;  // it may have let the chapter fail
   const bool done = r.tick(st[r.at], dt);
   if (!run_ || missions.cur != Missions::STORY) return;
   r.yes = false;
@@ -1265,6 +1397,8 @@ inline void Stories::draw(MB &b, const Snap &s, const View &v) {
   for (auto &q : all_)
     for (auto &a : q.stand)
       if (a.on) a.draw(b, s, v, w && *w == castName(a.who));
+  for (size_t i = 0; i < all_.size(); i++)
+    if (const auto &t = *book()[i]; t.draw && on() && (running((int)i) || (!t.who.empty() && len(flat(t.who[0].at.at() - v.eye)) < 150))) t.draw(running((int)i) ? run_ : nullptr, running((int)i) ? run_->m : all_[i].m, b, s, v), b.X = mat4();
   if (!run_ || replay.on) return;
   for (auto &q : run_->down) tale::drawThing(b, q.first, q.second);
   if (run_->at < 0 || run_->at >= (int)run_->ch.step.size()) return;
@@ -1297,7 +1431,7 @@ inline void Stories::card(bool help) {
   for (int i : o) {
     const bool on = i == run_->opt;
     ink.box(x + 18, yy - 18, w - 36, 36, 7, Ink::C(on ? Ink::CAB : 0x24222a));
-    ink.fit(FN_BODY, 19, x + 32, yy, Ink::C(on ? Ink::NIGHT : Ink::PAPER), q.pick[i].text, w - 64);
+    ink.fit(FN_BODY, 19, x + 32, yy, Ink::C(q.pick[i].cost > hero.cash ? 0x8d8676 : on ? Ink::NIGHT : Ink::PAPER), (q.pick[i].cost > 0 ? std::string(q.pick[i].text) + ", $" + commas(q.pick[i].cost) : std::string(q.pick[i].text)), w - 64);
     yy += 40;
   }
   float k = x + 26;
@@ -1315,14 +1449,25 @@ inline bool Stories::steer(int dy, bool ok, bool esc, int hit, int over) {
   const auto r = rows();
   const int n = (int)r.size();
   if (!n) return false;
+  const int was = row;
   if (dy) row = (row + dy + n) % n, snd.play(SX_CLICK, .3f, 0, 1.6f);
   if (over >= 0 && over < n) row = over;
   if (hit >= 0 && hit < n) row = hit, ok = true;
   row = std::max(0, std::min(row, n - 1));
+  if (row != was) sure = false;
   if (!ok || !on()) return false;
   const int i = r[row];
   snd.play(SX_CLICK, .3f, 0, 1.8f);
   if (running(i)) return leave(), true;
+  if (far_(i)) {
+    if (bar() || !(sure ^= 1)) {
+      if (bar()) return false;
+      const int m = left(i) + 1;
+      places.dip([m] { weeksPass(m, "You did what one does"); });
+      return true;
+    }
+    return false;
+  }
   const tale::Spot g = giver(i);
   if (g.none()) return false;
   gDash.pin = g.at(), gDash.pinOn = true;
@@ -1347,7 +1492,7 @@ void Stories::page(float x, float y, float w, float h, F &&spot) const {
     const bool on_ = k == at;
     ink.box(x + 18, q - 2, w - 36, rh - 4, 8, C(on_ ? Ink::CAB : 0x24222a));
     ink.fit(FN_CAPS, 18, x + 34, q + 16.5f, C(on_ ? Ink::NIGHT : m.over() ? Ink::DUST : Ink::PAPER), book()[i]->title, w * .5f);
-    const std::string s = running(i) ? "you are in it" : m.over() ? "finished" : !on() ? "" : ready(i) ? m.n ? "goes on now" : "new" : next(i)->when.why(m);
+    const std::string s = running(i) ? "you are in it" : m.over() ? "finished" : !on() ? "" : ready(i) ? m.n ? "goes on now" : "new" : why(i);
     ink.fit(FN_BODY, 16, x + w - 34, q + 16, C(on_ ? Ink::NIGHT : Ink::DUST), s + fmt("   %d of %d", m.n, (int)book()[i]->chapter.size()), w * .42f, 1);
     spot(x + 18, q - 2, w - 36, rh - 4, k);
   }
@@ -1361,9 +1506,9 @@ void Stories::page(float x, float y, float w, float h, F &&spot) const {
   std::string past;
   for (int k = 0; k < m.n && k < (int)s.chapter.size(); k++) past += (k ? ", " : "Done: ") + plainly(s.chapter[k].title);
   if (!past.empty()) ink.fit(FN_BODY, 15, x + 28, q + 6, C(Ink::DUST), past, w - 60), q += 23;
-  std::string todo = m.over() ? "" : running(i) ? gDash.task : on() ? ready(i) ? "Next: " + (next(i)->who >= 0 ? std::string("see ") + s.who[next(i)->who].name + ". " : std::string()) + plainly(next(i)->title) : "Next: " + next(i)->when.why(m) : "";
+  std::string todo = m.over() ? "" : running(i) ? gDash.task : on() ? ready(i) ? "Next: " + (next(i)->who >= 0 ? std::string("see ") + s.who[next(i)->who].name + ". " : std::string()) + plainly(next(i)->title) : "Next: " + why(i) : "";
   if (!todo.empty()) ink.fit(FN_CAPS, 16, x + 28, q + 8, C(COL), todo, w - 60), q += 26;
-  if (on() && !m.over()) ink.fit(FN_BODY, 15, x + 28, y + h - 18, C(Ink::DUST), running(i) ? "ENTER: leave it for another day" : "ENTER: put the pin of the map there", w - 60);
+  if (on() && !m.over()) ink.fit(FN_BODY, 15, x + 28, y + h - 18, C(Ink::DUST), running(i) ? "ENTER: leave it for another day" : far_(i) ? bar() ? std::string(bar()) : sure ? "ENTER again: " + span(left(i)) + ", and you wake up at home" : std::string("ENTER: let the time go by until then") : "ENTER: put the pin of the map there", w - 60);
 }
 
 #include "tales.inc"
