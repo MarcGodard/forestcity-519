@@ -124,7 +124,12 @@
 //   rig=bend  hangs a trailer behind the tractor he sits in, or with rig=bend,1 the last one put; rig=0,2: he sits in the nearest of traffic; rig=m,3: a passer-by m behind his trailer; rig=0,4: would those of traffic move over into him; rigs=1 counts tractors with trailers and tells how they stand (0: the sums only)
 //   slide=t  the sliding door of the minivan he sits in opens and closes, t: as in Vehicle::slid
 //   kinds  triangles of every kind of vehicle at each distance, and its size; how many of each stand and set out
-//   deck=k  the skateboard is put away (0) or taken along (1); deck=2 opens the options at its row
+//   deck=k  the skateboard is put away (0) or taken along (1)
+//   things=t,k  opens the page GEAR, t 0 things, 1 cards, at row or card k    gear=k,on  gives him thing k of gear.h, on or in the pocket; -1: at home
+//   beside=m,x,v  m metres to the right of the nearest car of a train, x along it, running at v m/s    rail=1  how he rides, twice a second (give a span)
+//   stall=k  before stall k of the fair (kit_fair.inc)
+//   hand=k  he gets it as from a shop or a tin, room or no room    bed  before the door he sleeps behind
+//   cards=k,m  he stands m before the tin of card k; cards=n  he has the first n; cards=-1  where every tin lies
 //   story=m  job m of the story begins where he stands
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 #include "bench.inc"
@@ -942,11 +947,69 @@ struct Take {
     } else if (c.what == "air") {
       weather.still = 2, gEnv.rain = n[0], gEnv.white = n[1], gEnv.fog = n[2], gEnv.cloud = n[3], gEnv.snow = n[4], gEnv.temp = n[5], gEnv.wet = c.n[6] > 0 ? c.n[6] : sat(n[0] * 1.25f), Weather::freeze(gEnv.wet);
     } else if (c.what == "rose") {
-      if (n[0] > 0) gear.give(Gear::ROSE);
-      front.rose();
+      if (n[0] > 0) gear.need(Gear::ROSE);
+      gear.wear(Gear::ROSE, !gear.on(Gear::ROSE)), weather.jump = true, shopping.dress(shopping.outfit, shopping.hair);
     } else if (c.what == "deck") {
-      if (n[0] > 1) front.go(Front::OPTIONS), front.opt = 15, game.mode = Game::PAUSE;
-      else gear.wear(Gear::DECK, n[0] > 0);
+      gear.take(Gear::DECK, n[0] > 0);
+    } else if (c.what == "things") {  // the page, its tab, the row or card
+      game.mode = Game::PAUSE, front.openPause(), front.go(Front::THINGS);
+      thingsPage.tab = (int)n[0], (thingsPage.tab ? thingsPage.at : thingsPage.row) = (int)n[1];
+    } else if (c.what == "gear") {  // gear=k,on
+      gear.need((int)n[0]), gear.take((int)n[0], n[1] >= 0), gear.wear((int)n[0], n[1] > 0), shopping.dress(shopping.outfit, shopping.hair);
+    } else if (c.what == "beside") {
+      const Trains::Train *b = nullptr;
+      int j = 0;
+      float bd = 1e9f;
+      for (int i = 0; i < trains.runs; i++)
+        for (int k = trains.run[i].locos; k < trains.run[i].n(); k++)
+          if (const float d = len(trains.pose(trains.run[i], k).c - hero.p); d < bd) bd = d, b = &trains.run[i], j = k;
+      if (b && bd < 400) {
+        const Rails::Axes a = Rails::axes(*b, j);
+        const vec3 at = a.at({n[1], 0, n[0]});
+        player.toFoot(onLand(at + vec3{0, 1.2f, 0}), atan2f(a.f.z, a.f.x)), player.hv = norm(flat(a.f)) * n[2];
+        mcam.yaw = cam.yaw = hero.yaw;
+        fprintf(stderr, "beside: car %d of train %d, %.1f m off before, train %.1f m/s, he %.1f %.1f %.1f\n", j, b->id, bd, b->v, hero.p.x, hero.p.y, hero.p.z);
+      }
+    } else if (c.what == "stall") {
+      player.toFoot(Fair::stand((int)n[0], 2.2f), Kit::fairFace((int)n[0]) + PI), mcam.yaw = cam.yaw = hero.yaw;
+    } else if (c.what == "hand") {
+      shopping.handed((int)n[0]);
+    } else if (c.what == "bed") {
+      player.toFoot(Player::freeNear(SAFE.p + yawDir(SAFE.yaw) * 2.f, SAFE.p.y + 1), SAFE.yaw + PI), mcam.yaw = cam.yaw = hero.yaw;
+    } else if (c.what == "cards") {
+      if (n[0] < 0) {
+        for (vec2 m : {vec2{-7400, 4700}, vec2{-7400, 5200}}) {  // hilltops
+          vec2 b = m;
+          for (float x = -600; x < 600; x += 10)
+            for (float z = -600; z < 600; z += 10)
+              if (gTown.lift(m.x + x, m.y + z) > gTown.lift(b.x, b.y)) b = m + vec2{x, z};
+          fprintf(stderr, "cards: top at %.0f %.0f, %.1f\n", b.x, b.y, gTown.lift(b.x, b.y));
+        }
+        for (int i = 0; i < Cards::N; i++) {
+          const vec2 q = Cards::place(Cards::card(i));
+          hero.p = gTown.up({q.x, .3f, q.y});
+          ::W.stream(hero.p, {0, 0, 0}, true);
+          cards.seat(i);
+          const vec3 a = cards.at[i];
+          float s = 0;
+          const int l = gMap.nearest(a, &s, {0, 0, 0}, false, 400);
+          fprintf(stderr, "cards %d %s: %s %.1f %.1f, %.1f m off, %+.1f over the ground, road %.0f m away, height %.1f, inside %d\n", i, Cards::card(i).name, cards.ready[i] == 1 ? "lies at" : "HAS NO PLACE", a.x, a.z, len(vec2{a.x, a.z} - q), a.y - gTown.lift(a.x, a.z),
+                  l < 0 ? 999.f : len(flat(gMap.at(l, s) - a)), gTown.lift(a.x, a.z), ::W.ray(a + vec3{0, .4f, 0}, {0, 1, 0}, 40) < 39);
+        }
+      } else if (n[1] > 0) {  // cards=k,m: he stands m before tin k
+        const int k = (int)n[0];
+        const vec2 q = Cards::place(Cards::card(k));
+        ::W.stream({q.x, 0, q.y}, {0, 0, 0}, true);
+        cards.seat(k);
+        vec3 b = cards.at[k];
+        float y = 0;
+        for (int j = 0; j < 16; j++) {
+          y = j * TAU / 16;
+          const vec3 at = cards.at[k] - yawDir(y) * n[1];
+          if (b = Player::freeNear(at + vec3{0, .5f, 0}, at.y + 1); len(flat(b - at)) < .5f && ::W.clear(b + vec3{0, 1.5f, 0}, cards.at[k] + vec3{0, .3f, 0})) break;
+        }
+        player.toFoot(b, y), mcam.yaw = cam.yaw = y, mcam.pitch = .35f;
+      } else cards.have = n[0] >= Cards::N ? (1ull << Cards::N) - 1 : (1ull << (int)n[0]) - 1;
     } else if (c.what == "story") {
       missions.begin((int)n[0], false);
     } else if (c.what == "suns") {
@@ -1892,6 +1955,9 @@ struct Take {
           v.p = a + d * s, v.v = d * c.n[3], v.w = {0, 0, 0}, v.health = v.fuel = 1;
           v.q = qbasis(d, {0, 1, 0});
           mcam.yaw = atan2f(d.z, d.x);
+        } else if (c.what == "rail") {
+          static int k = 0;
+          if (k++ % 30 == 0) fprintf(stderr, "rail: t %.1f on %d car %d at %.2f %.2f %.2f, train %.1f m/s, rode %.0f, mode %d hp %.2f cash %ld, he %.1f %.1f %.1f, hour %.2f rail %.2f, room %.2f, says %s\n", gTime, gRail.on, gRail.car, rails.l.x, rails.l.y, rails.l.z, rails.t.v, rails.rode, (int)hero.mode, hero.hp, (long)hero.cash, hero.p.x, hero.p.y, hero.p.z, gEnv.hour, gEnv.railHour(), gRail.on ? rails.room() : 0.f, gDash.tip.c_str());
         } else if (c.what == "giglog") {
           if (i % std::max(1, (int)(c.n[0] * 60)) == 0) {
             fprintf(stderr, "gig t %.1f at %.0f %.0f hp %.3f/%.3f soft %.1f as %d job %d phone %d offer %zu find %d/%d job %zu aboard %d clock %.0f stars %.2f rating %.2f trips %d+%d $%ld cash %ld act %d heat %.1f karma %.1f task %s", t, hero.p.x, hero.p.z, hero.veh >= 0 ? cars.v[hero.veh].health : 0, gigs.hp, gigs.soft, gigs.as, missions.cur == Missions::GIG, (int)gigs.row.size(), gigs.offer.size(), gigs.find.step, gigs.find.tries, gigs.job.size(), gigs.aboard, gigs.clock,

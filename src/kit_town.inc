@@ -2326,6 +2326,7 @@
       townLedges(t);
     }
     waterPlaces(t);
+    if (!farView && fairTown() && fairAt(0, 0).x >= t.x0 && fairAt(0, 0).y >= t.z0 && fairAt(0, 0).x < t.x0 + Town::T && fairAt(0, 0).y < t.z0 + Town::T) fairSolids();
     farView = false;
   }
   // Seen beyond the tiles that are loaded: land by colour, and whatever is tall.

@@ -1007,6 +1007,7 @@ struct World {
     LawSigns::paint();
     Kit::townSigns();
     Kit::paintPast();
+    Kit::paintFair();
     ads.paint();
     if (gTown.on) Kit::paintSigns();
     paintBikes();
@@ -1188,11 +1189,21 @@ struct World {
       return false;
     });
   }
+  // The same with what stands at the fair in its days of September.
+  void fair(vec3 p) {
+    if (!Kit::fairTown() || fabsf(p.x - Kit::FAIR_X) > 300 || fabsf(p.z - Kit::FAIR_Z) > 300) return;
+    const float to = Kit::fairDay() ? 1024.f : -1024.f;
+    near(Kit::FAIR_X, Kit::FAIR_Z, 60, [&](int i, const Solid &) {
+      Solid &s = sol[i];
+      if (s.house == Kit::FAIR && (s.yb > -500) != (to > 0)) s.y0 += to, s.ya += to, s.yb += to;
+      return false;
+    });
+  }
   // Keeps the right tiles loaded around p; v lets it look ahead. Call once per frame. With block set it finishes everything in range before returning.
   void stream(vec3 p, vec3 v, bool block = false) {
     LAP("World::stream (lists)");
     if (block) ahead = {1e6f, 0, 1e6f};
-    if (gTown.on) farStream(p, block), mend(), ice(p), sendLamps();
+    if (gTown.on) farStream(p, block), mend(), ice(p), fair(p), sendLamps();
     for (;;) {
       std::vector<Tile *> want;
       int busy = 0;

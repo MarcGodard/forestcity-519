@@ -57,7 +57,7 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON, WHEEL, BANK, GAMES, PHONE } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON, WHEEL, BANK, GAMES, PHONE, THINGS } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
   bool travel = false;  // to cities().at
@@ -196,8 +196,8 @@ struct Front {
     }();
     return gTown.on ? day : Env::dayOf(2002, 10, 12);
   }
-  static int dayIn(int season) {  // the middle of it, or today when that is in it
-    static const int at[][2] = {{4, 28}, {7, 15}, {10, 14}, {1, 20}};
+  static int dayIn(int season) {  // the middle of it, but autumn from the days of the fair on (kit_fair.inc), or today when that is in it
+    static const int at[][2] = {{4, 28}, {7, 15}, {9, 17}, {1, 20}};
     int y, m, d;
     Env::dateOf(today(), y, m, d);
     return Env::seasonOf(today()) == season ? today() : Env::dayOf(y, at[season][0], at[season][1]);
@@ -270,25 +270,11 @@ struct Front {
         Gps::on = !Gps::on;
         break;
       case 14:
-        if (!title) rose();
-        break;
-      case 15:
-        if (!title) gear.wear(Gear::DECK, !gear.on(Gear::DECK));  // from his feet he takes it himself, see onBoard()
-        break;
-      case 16:
         report.tell = !report.tell, report.allow();
         break;
     }
   }
-  static void rose() {  // on and off
-    if (!gear.has(Gear::ROSE)) return;
-    gear.wear(Gear::ROSE, !gear.on(Gear::ROSE));
-    weather.jump = true;
-    recd.low = std::max(recd.low, recd.count - 1), moments.kept.clear(), moments.open = false;  // no replay or clip in two seasons
-    shopping.dress(shopping.outfit, shopping.hair);
-  }
-  static const char *rosy() { return gear.has(Gear::ROSE) ? "It is always July in here." : "Somebody you help may have a pair."; }
-  static const int OPT_N = 17;
+  static const int OPT_N = 15;
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *Y[] = {"SPRING", "SUMMER", "AUTUMN", "WINTER"}, *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
@@ -301,10 +287,8 @@ struct Front {
            : i == 6 ? std::string(Y[Env::seasonOf(dateNow())]) + ", " + Env::date(dateNow(), false)
            : i == 7 ? sim.on ? "REALISTIC" : "ARCADE"
            : i == 11 ? rims.shake ? "ON" : "OFF"
-           : i == 16 ? !report.able() ? "NOT IN THIS BUILD" : report.tell ? "ON" : "OFF"
+           : i == 14 ? !report.able() ? "NOT IN THIS BUILD" : report.tell ? "ON" : "OFF"
            : i == 13 ? Gps::on ? "ON" : "OFF"
-           : i == 15 ? title ? "IN THE GAME" : gear.on(Gear::DECK) ? "WITH YOU" : "PUT AWAY"
-           : i == 14 ? title ? "IN THE GAME" : !gear.has(Gear::ROSE) ? "NOT YET" : gear.on(Gear::ROSE) ? "ON" : "OFF"
            : i == 12 ? rims.cur ? "SET IT UP" : rims.n ? "NEW: SET IT UP" : "NONE FOUND"
            : i == 10 ? !update.able() ? "NOT IN THIS BUILD" : update.ask ? "ON" : "OFF"
            : i == 9 ? sharp ? "SHARP" : "SMOOTH"
@@ -322,7 +306,7 @@ struct Front {
   std::vector<Spot> spots;  // spots: what the mouse can hit, as drawn last
   std::vector<std::pair<const char *, int>> items() const {
     if (!title) {
-      std::vector<std::pair<const char *, int>> o{{"RESUME", 0}, {"MAP", 1}, {"MULTIPLAYER", 11}, {"CLIPS", 12}, {"CHARACTER", 14}, {"CONTROLS", 2},
+      std::vector<std::pair<const char *, int>> o{{"RESUME", 0}, {"MAP", 1}, {"MULTIPLAYER", 11}, {"CLIPS", 12}, {"CHARACTER", 14}, {"GEAR", 16}, {"CONTROLS", 2},
               {"STATS", 3},  {"OPTIONS", 4}, {!asked ? "QUIT" : saves.lost ? "QUIT AND LOSE IT?" : "SAVE AND QUIT?", 5}};
       if (!saves.away) o.insert(o.begin() + 2, {"SAVED GAMES", 15});
       return o;
@@ -365,6 +349,7 @@ struct Front {
     }
     if (id == 11) return net.on() ? net.world + fmt(",  %d here", (int)net.guest.size() + 1) : "";
     if (id == 13) return update.brief();
+    if (id == 16) return cards.have ? fmt("%d of %d cards", cards.count(), Cards::N) : "";
     if (id == 9 || id == 10) return optValue(id == 9 ? 6 : 4);
     if (id == 6) return Saves::line(saves.held);
     if (id == 15 && title) {
@@ -392,6 +377,7 @@ struct Front {
     if (p == CLIPS) clipPage.open();
     if (p == PHONE) friends.open();
     if (p == PERSON) personPage.open(), met = true;
+    if (p == THINGS) thingsPage.open();
     if (p != ONLINE) account.close();
     else if (!net.token.empty()) net.call();
     page = p;
@@ -436,6 +422,11 @@ struct Front {
     openPause();
     go(BANK);
     bank.open(name);
+    direct = true;
+  }
+  void openThings() {
+    openPause();
+    go(THINGS);
     direct = true;
   }
   void openPhone() {  // out of his pocket
@@ -559,6 +550,9 @@ struct Front {
           case 14:
             go(PERSON);
             break;
+          case 16:
+            go(THINGS);
+            break;
           case 1:
             openMap(false);
             break;
@@ -614,6 +608,13 @@ struct Front {
       if (saves.on && saves.ours) saves.due = .5f;  // before that the older game on the disk stays, see Saves::quit()
       const bool out = personPage.first;
       go(HOME);
+      return out ? RESUME : NOTHING;
+    }
+    if (page == THINGS) {
+      bool out = false;
+      if (in.hit[K_HARD]) esc = true;
+      if (thingsPage.steer(dx, dy, in.hit[K_Q], ok, esc || (ck && at == 99), ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1, mouse.x, dt)) go(HOME), tick_(1.3f), out = direct;
+      in.down[K_OLLIE] = false;
       return out ? RESUME : NOTHING;
     }
     if (page == CLIPS) {
@@ -732,7 +733,6 @@ struct Front {
         else if (k == 5) net.leave(false);
         else if (k == 6) estate.seen = !estate.seen;
         else if (k == 16) go(PHONE);
-        else if (k == 15) rose();
         else if (k == 7) net.note.clear(), account.create();
         else if (k == 8) net.note.clear(), account.entry();
       }
@@ -771,7 +771,7 @@ struct Front {
         return o;
       case Net::IN:
         if (friends.on()) o.push_back({"CONTACTS", friends.brief(), 16});
-        for (auto &q : std::vector<Choice>{near, {gear.on(Gear::ROSE) ? "ROSE-COLOURED GLASSES: ON" : "ROSE-COLOURED GLASSES", rosy(), 15}, {"LEAVE THIS WORLD", game_() ? "back to your game alone" : "", 5}, {"SIGN OUT", "", 4}}) o.push_back(q);
+        for (auto &q : std::vector<Choice>{near, {"LEAVE THIS WORLD", game_() ? "back to your game alone" : "", 5}, {"SIGN OUT", "", 4}}) o.push_back(q);
         return o;
       default:
         return {{"CANCEL", "", 1}};
@@ -1032,6 +1032,14 @@ struct Front {
       foot({{"W S", "Choose"}, {"A D", "Change"}, {"Q", "Person, clothes"}, {"MOUSE", "Turn"}, {"ESC", "Done"}});
       return;
     }
+    if (page == THINGS) {
+      ink.grad(0, H - 110, W_, 110, C(Ink::NIGHT, 0), C(Ink::NIGHT, .6f));
+      if (thingsPage.tab && !thingsPage.self()) ink.box(0, 0, W_, H, 0, C(Ink::NIGHT, .55f));
+      header("GEAR", 66, 74);
+      thingsPage.draw(60, 136, W_, H - 136 - 70, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
+      foot(thingsPage.tab ? std::vector<KeyRow>{{"W A S D", "Look through"}, {"Q", "Gear"}, {"ESC", "Back"}} : std::vector<KeyRow>{{"W S", "Choose"}, {"ENTER", "Put on, use"}, {"A D", "Home, with you"}, {"Q", "Cards"}, {"ESC", "Back"}});
+      return;
+    }
     if (page == GAMES) {
       ink.grad(0, H - 110, W_, 110, C(Ink::NIGHT, 0), C(Ink::NIGHT, .6f));
       header("SAVED GAMES", 66, 74);
@@ -1134,9 +1142,8 @@ struct Front {
   }
   float optRow = 43;  // closer together where the plate is cut short by the picture
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates", "Vibration", "Steering wheel", "Turn by turn", "Rose-coloured glasses", "Skateboard", "Send crash reports"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR, IC_ARROW, IC_SUN, IC_BOARD, IC_WRENCH};
-    if (opt == 14) ink.text(FN_BODY, 16, x + w - 130, y + 33, C(0xffa8c0), rosy(), 1);
+    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates", "Vibration", "Steering wheel", "Turn by turn", "Send crash reports"};
+    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR, IC_ARROW, IC_WRENCH};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;
@@ -1325,11 +1332,17 @@ struct Front {
       ui.begin(pw, ph);
       player.sight(v);
       ui.flush(fb, pw, ph);
+      if (player.peers() && player.aimW > .5f)  // what the binoculars leave to see
+        for (int i = 0; i < 48; i++) {
+          const vec2 m{ink.W * .5f, ink.H * .5f}, a{cosf(i * TAU / 48), sinf(i * TAU / 48)}, b{cosf((i + 1.02f) * TAU / 48), sinf((i + 1.02f) * TAU / 48)};
+          ink.poly({m + a * (ink.H * .47f), m + a * ink.W, m + b * ink.W, m + b * (ink.H * .47f)}, Ink::C(0x050506));
+        }
       hud.live(sk8, s, v, dt);
       estate.draw(hud.help);
       casino.draw(hud.help);
       gigs.draw(hud.help);
       riding.show(hud.help);
+      fair.show();
       friends.draw(hud.help);
       hud.take(20, ink.H - 206, 184, 206);
       Ink::Dim d(ink, (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA));
@@ -1431,7 +1444,7 @@ std::array<long, 14> Saves::marks() const {
           gigs.rides + gigs.drops * 100000L,
           (estate.veil[0] << 20) + estate.moved * 2 + estate.asked,
           bank.has[0] ^ bank.has[1] << 5 ^ bank.days,
-          (long)(work.last & 0xffffff) ^ (long)(gear.owned * 3 + gear.worn & 0xffffff)};
+          (long)(work.last & 0xffffff) ^ (long)(gear.owned * 3 + gear.worn + gear.with * 5 & 0xffffff) ^ (long)(cards.have * 0x9e3779b97f4a7c15ull >> 40)};
 }
 SaveData Saves::take() const {
   SaveData d;
@@ -1452,7 +1465,7 @@ SaveData Saves::take() const {
   d.pick = (int)M.pick;
   d.bought = M.bought;
   d.outfit = shopping.outfit, d.hair = shopping.hair, d.person = shopping.me;
-  d.karma = karma.v, d.prayed = deeds.prayed, d.shiftDay = work.day, d.shifts = work.shifts, d.shiftLast = (double)work.last, d.deeds = karma.deeds, d.food = karma.box, d.owned = gear.owned, d.worn = gear.worn;
+  d.karma = karma.v, d.prayed = deeds.prayed, d.shiftDay = work.day, d.shifts = work.shifts, d.shiftLast = (double)work.last, d.deeds = karma.deeds, d.food = karma.box, d.owned = gear.owned, d.worn = gear.worn | (gear.here(Gear::DECK) ? Gear::FIRST : 0), d.with = gear.with, d.cards = cards.have, d.sip = thingsPage.sip;
   d.gigStars = gigs.rating, d.gigRides = gigs.rides, d.gigDrops = gigs.drops, d.gigPaid = gigs.earned, d.busCoin = riding.coin;
   std::copy(bank.has, bank.has + 2, d.bank), std::copy(bank.grown, bank.grown + 2, d.bankNew), std::copy(bank.week, bank.week + Bank::WEEK, d.bankWeek);
   d.bankEver = bank.ever, d.bankOwn = bank.own, d.bankReal = bank.real, d.bankRest = bank.rest, d.bankLuck = bank.luck, d.bankDays = bank.days;
@@ -1523,8 +1536,7 @@ void Saves::apply(const SaveData &d) {
   work.day = d.shiftDay, work.shifts = d.shifts, work.last = (long long)d.shiftLast;
   std::copy(d.bank, d.bank + 2, bank.has), std::copy(d.bankNew, d.bankNew + 2, bank.grown), std::copy(d.bankWeek, d.bankWeek + Bank::WEEK, bank.week);
   bank.ever = d.bankEver, bank.own = d.bankOwn, bank.real = d.bankReal, bank.rest = d.bankRest, bank.luck = d.bankLuck, bank.days = d.bankDays, bank.seen = false;
-  gear.owned = d.owned, gear.worn = d.worn;
-  if (!gear.has(Gear::DECK)) gear.owned |= Gear::FIRST, gear.worn |= Gear::FIRST;  // from before it could be put away
+  gear.set(d.owned, d.worn, d.with), cards.reset(d.cards), thingsPage.sip = d.sip;
   if (d.deeds > 0) gear.give(Gear::ROSE);  // from before there were any
   weather.jump = true;
   shopping.me = d.person;

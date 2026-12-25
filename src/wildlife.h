@@ -623,11 +623,10 @@ struct Wildlife {
         if (float left; c.shut > .5f && fabsf(c.p.x - me.x) < 40 && fabsf(c.p.z - me.z) < 40)
           if (const Trains::Train *t = trains.blocks(c, left))
             gDash.hint(t->kind == Trains::HOLIDAY ? "The holiday train! Lights, a band, and for once nobody minds" : left < 0 ? fmt("A freight train, %d cars. It has stopped", t->cars) : t->kind == Trains::COACHES ? std::string("A passenger train. Not long") : fmt("A freight train, %d cars. %d more seconds", t->cars, (int)left), .4f);
-      if (hero.mode == PM_FOOT && len(vec3{242 - me.x, 0, 290 - me.z}) < 45)
+      if (gEnv.live && hero.mode == PM_FOOT && len(vec3{242 - me.x, 0, 290 - me.z}) < 45)  // alone he may skip the wait, see rails.h
         if (const auto *e = Trains::nextOut(gEnv.railHour())) {
-          const int m = (int)lroundf(e->off * 60), in = (int)ceilf(fmodf(e->off - gEnv.railHour() + 24, 24.f) / Env::FAST);  // the hour in the table is not the one on his watch
-          gDash.hint(gEnv.live ? fmt("London station. Next train: in %d minute%s, number %d to %s", in, in == 1 ? "" : "s", e->no, e->to)
-                               : fmt("London station. Next train: %d:%02d, number %d to %s", m / 60, m % 60, e->no, e->to), .4f);
+          const int in = (int)ceilf(fmodf(e->off - gEnv.railHour() + 24, 24.f) / Env::FAST);  // the hour in the table is not the one on his watch
+          gDash.hint(fmt("London station. Next train: in %d minute%s, number %d to %s", in, in == 1 ? "" : "s", e->no, e->to), .4f);
         }
     }
     if (tick % 60 == 0)  // people cheer while the holiday train plays

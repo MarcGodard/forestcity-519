@@ -799,7 +799,7 @@ static float homesFull(float h, int day) {  // share of the cars of a street tha
   const int w = Env::weekday(day);
   return byClock(w == 0 || w == 6 ? rest : work, h);
 }
-inline bool Traffic::wanted(const Spot &k) const { return k.pit ? Kit::pitParty() : k.lot <= (k.home ? homesFull(gEnv.hour, gEnv.day) : lotsFull(gEnv.hour)) * 255; }
+inline bool Traffic::wanted(const Spot &k) const { return k.lot && !k.home && Kit::fairGround({k.p.x, k.p.z}) && Kit::fairDay() ? false : k.pit ? Kit::pitParty() : k.lot <= (k.home ? homesFull(gEnv.hour, gEnv.day) : lotsFull(gEnv.hour)) * 255; }
 // Cars per metre of lane at this hour. Midtown is slow all day and only thins out in the small hours; the theatres keep their streets busy until midnight.
 inline float Traffic::density(int id) const {
   if (geo[id].shut || geo[id].spare) return 0;
@@ -1279,7 +1279,10 @@ inline void Traffic::obstacles() {
     }
   }
   if (dot(onCross, onCross) > 0) ob.push_back({onCross, {1, 0, 0}, {0, 0, 0}, .5f, .5f, 3000, -1});
-  if (!hero.riding() && hero.mode != PM_SWIM && hero.mode != PM_RIDE) ob.push_back({hero.p, yawDir(hero.yaw), hero.v, .32f, .32f, 3000, -1});
+  if (!hero.riding() && hero.mode != PM_SWIM && hero.mode != PM_RIDE) {
+    const float r = gear.on(Gear::SHINE) && gEnv.lamps() ? 1.2f : .32f;  // seen from further off, and passed with more room
+    ob.push_back({hero.p, yawDir(hero.yaw), hero.v, r, r, 3000, -1});
+  }
   std::fill(cell.begin(), cell.end(), -1);
   for (int i = 0; i < (int)ob.size(); i++) {
     int k = ((int)floorf(ob[i].p.x / 20) & 31) * 32 + ((int)floorf(ob[i].p.z / 20) & 31);

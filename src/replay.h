@@ -1572,7 +1572,10 @@ struct ModeCam {
       if (indoor && !aim && !ended && (s.mode == PM_FOOT || s.mode == PM_RAGDOLL)) {  // no room to stand behind him: through his own eyes
         D = 0, wantSide = 0, wantFov = 1.18f;
       }
-      if (aim) {
+      if (aim && player.peers()) {
+        D = 0, wantSide = 0, wantFov = .17f;
+        if (fov > .5f) fov = .45f;
+      } else if (aim) {
         D = player.gunOut() ? 1.9f : 2.9f;
         wantSide = .52f;
         wantFov = player.gunOut() ? .88f : 1.0f;
