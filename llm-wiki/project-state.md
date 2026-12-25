@@ -313,7 +313,7 @@ Night of 2026-12-25, all on `final` (a35bde0, Windows, Mac and Linux builds pass
 bridge, turns not allowed; resting car solid; lights fall with posts; bullet holes; rubble; fog, ice, wet roads, drops, wipers; vehicles of today;
 people; thirteen remembered places; buses by the real schedule; traffic that clears; friends (game side). Server main 03fb61a is live (wet roads).
 Coming, each on its branch: `speed` and `photoreal` (go in together), fixes on `bus`, `jams`, `motors`, `folk`, then `speedway` (needs a wider pack).
-Decided (owner, 2026-12-25): only friends are dots on the map; texts stay 30 days, reports 90; an account deleted on the website goes on the game server
+Decided (owner, 2026-12-25): contacts see each other on the map, near home too, unless one hides from all at once; strangers never; texts stay 30 days, reports 90; an account deleted on the website goes on the game server
 by itself. Waits for the owner: the paragraph on the website's privacy page, and the right `users` get for the site token (server's README); then the server's `friends` may go live. After each bake: `python3 tools/city_transit.py london-on`, or no scheduled buses run.
 
 Order after 0.2 (owner, 2026-12-24): 1 crash reports; 2 speed and quality together: 90 fps on a GTX 1080 at 1080p down town
