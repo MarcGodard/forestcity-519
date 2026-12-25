@@ -6379,9 +6379,9 @@ struct Ears {
   // the body of the car. On the seat the body keeps out the treble and booms, 58 dBA at 50 km/h and 69 at 100, and the wind comes with the cube of the speed.
   void ownCar(RideIn &q, const Track &t, const VehS &c, bool radio) {
     const bool shut = VEH[c.kind].cls == VC_CAR && t.d < VEH[c.kind].half.x + .4f;
-    static const float body[8] = {-9, -12, -16, -20, -26, -29, -31, -33};
+    static const float body[8] = {-7, -9, -13, -17, -23, -27, -30, -32};
     static const Oct wind = Oct::of({52, 55, 56, 55, 52, 47, 41, 34});
-    const Oct air = wind.at((shut ? 63 : 60) + 55 * log10f(std::max(t.sp, 1.f) * 3.6f / 100));
+    const Oct air = wind.at((shut ? 66 : 60) + 55 * log10f(std::max(t.sp, 1.f) * 3.6f / 100));
     for (int j = 0; j < 8; j++) q.road[j] = (t.road.v[j] * Oct::up(shut ? body[j] : -5.f) + air.v[j]) * msq * (radio ? .4f : 1);
     q.eng = t.eng * (shut ? .65f : 1.6f) * (radio ? .55f : 1);
     q.dull = shut && VEH[c.kind].cls == VC_CAR ? .35f : 0;
