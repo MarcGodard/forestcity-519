@@ -286,8 +286,8 @@ date set. Known so far, from the code only:
 - To find out first: how complete OpenStreetMap is there (buildings above all),
   a height model fine enough for steep streets, and free street photos.
 
-Weather (owner, 2026-12-24, for 0.2): online the sky of the real London, alone spells that suit the month;
-"rose-coloured glasses" make it a dry summer day for this player only, others keep the real sky. They are earned, easily and early: a gift for the first good deed.
+Weather (2026-12-24): online the sky of the real London, measured, also the snow on the ground (`src/weather.js` of the server); alone spells that suit
+the month, always the same for a date and hour, dry for the first quarter of an hour of a new game. "Rose-coloured glasses" make it a dry summer day for this player only, others keep the real sky. They are earned, easily and early: a gift for the first good deed.
 Instruments (owner, same day): after 0.2 a horizon and height dial for aircraft, then odometer and warning lights.
 Gear section (owner's idea, 2026-12-24, after 0.2 with the exploring tasks): page GEAR in the pause menu; things earned by
 doing something in the city, never by money alone, each with one small effect and a line on where it came
