@@ -349,6 +349,12 @@ struct Trains {
     }
     return NEVER;
   }
+  // Metres somebody on this lane can go back before he is on the rails. rear: where his back is.
+  float behind(int id, float rear) const {
+    if (id < 0 || id >= (int)lanes.size() || lanes[id].first < 0) return NEVER;
+    const float d = rear - lanes[id].second - lanes[id].clear;
+    return d < -2 * lanes[id].clear ? NEVER : std::max(0.f, d);
+  }
   // The train that keeps a crossing shut. left: real seconds until its last car is over, below 0 when it stands.
   const Train *blocks(const Cross &c, float &left) const {
     const Train *o = nullptr;

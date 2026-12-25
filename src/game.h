@@ -597,6 +597,7 @@ struct Game {
       net.note = "Your games cannot be written on this computer, so you stay in this one.";
       return;
     }
+    net.lamps(0, true);  // before the streets fill
     load(d, anew);
     saves.away = true;
     saves.begin(d, saves.slot, true);

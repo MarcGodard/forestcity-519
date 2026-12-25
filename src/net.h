@@ -551,6 +551,11 @@ struct Net {
   double wallNow() const { return wall + (real() - skyT) / 3600; }
   double railNow() const { return rail + (real() - skyT) * Env::FAST / 60; }
   static void split(double t, int &day, float &hour) { day = (int)floor(t / 24), hour = std::min(23.9999f, (float)(t - 24. * day)); }
+  // Signals run on the clock of the trains, in real seconds. now: a new game, his streets are still empty. Else it is drawn there gently, so no green goes out under somebody.
+  void lamps(float dt, bool now = false) {
+    const double off = (now ? railNow() : railT) * 60 / Env::FAST - gTime - gSignals;
+    gSignals += now || fabs(off) > 600 ? off : std::clamp(off, -.25 * dt, .25 * dt);
+  }
   void home() { gEnv.live = false, gEnv.utc = 0; }  // whoever calls this puts the hour of his own game back
   void sky() {  // the hour and weather of this world, at once
     gEnv.live = true;
@@ -565,6 +570,7 @@ struct Net {
     const double off = railNow() - railT;
     railT = fabs(off) > .02 ? railNow() : railT + off * std::min(1.f, dt * 1.5f);
     split(railT, gEnv.railDay, gEnv.rail);
+    lamps(dt);
   }
   void sky(const Js &c) {
     const auto hour = [&](const char *k) { return std::max(0., std::min(23.999999, c[k].n)); };

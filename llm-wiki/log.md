@@ -27,9 +27,20 @@
   More that never cleared: a truck turning right face to face with a car at the stop line
   (the car backs off now), three lanes that each filled the same exit, creeping queues
   taken for room. Measure ten minutes, not three, and keep the player off the road: standing
-  in the middle of a crossing he locks it for good (`foe 3000` in `junction`).
-- Signals differ by the size of the crossing (42 to 68 s a round), all by the same clock as
-  before, so everybody online sees the same. No arrows to turn left yet, none by the hour.
+  in the middle of a crossing he holds it up (`foe 3000` in `junction`).
+- Signals differ by the size of the crossing (42 to 68 s a round, 83 or 98 with arrows).
+  Offline they run on `gTime`, which starts at 0 in every program. Online `gSignals` puts
+  them on the clock of the trains (`Net::lamps()`), at once when he comes in, later drawn
+  there by a quarter second a second, so no green goes out without its yellow. The note
+  before, that everybody saw the same, was wrong. Versions up to 0.2 keep their own clock.
+- Two lanes to turn left where divided roads cross go on an arrow only (`Lane::arrow`; one side of a road, or both sides lock in the middle; ask
+  `gMap.lamp(lane)`, not `light()`). A short arrow for single lanes was tried: 11 % less
+  got through.
+- Tried at Wharncliffe / Horton (three lanes into one, no lights) and dropped: sharing the
+  room between all lanes, whoever stands inside first, holding back in turns.
+- After a scrape in a crossing a driver takes any path near his heading (`rejoin()`); he
+  used to get out and leave the car there, which locked it. People and cars waited for
+  each other in crossings (`Npc::lets`).
 - Highbury Avenue North over the tracks has two lanes each way again, as on the City's
   photographs of 2024: tags in `opened`, all on the half that is open now. Joining both
   halves was tried: asphalt of the works stays lying beside it and the crossing at Dundas
