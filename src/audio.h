@@ -5893,10 +5893,16 @@ struct Audio : Mixer {
     const int need = st == station ? 0 : st;
     if ((z.want & 255) != need) z.want.store(++serial << 8 | need, std::memory_order_release);
   }
-  // The B key: the next station at the wheel, the tape on or off anywhere else.
+  bool pocket = false;  // the little radio of gear.h is on
+  // The B key: the next station at the wheel, or on foot with a radio in his pocket; the tape on or off anywhere else.
   void button() {
     if (hero.riding() && hero.veh >= 0 && cars.v[hero.veh].s().cls != VC_BICYCLE) {
       tune(nextStation());
+      play(SX_CLICK, .25f, 0, 1.3f);
+    } else if (gear.on(Gear::RADIO) && gTown.on) {
+      if (!pocket) tune(lastOn >= 0 ? lastOn : nextStation());
+      else tune(nextStation());
+      pocket = station != ST_OFF;
       play(SX_CLICK, .25f, 0, 1.3f);
     } else
       music = !music;
@@ -7187,6 +7193,11 @@ struct Ears {
 
   // The set in the player's car: loud at the wheel, muffled through the doors when he has got out.
   void wireless(Scene &o, const Snap &s, bool own, bool rp) {
+    if (snd.pocket && (!gear.on(Gear::RADIO) || (own && VEH[s.veh_[s.veh].kind].cls != VC_BICYCLE))) snd.pocket = false;
+    if (snd.pocket && !rp) {
+      o.radio = .55f, o.radioDull = .05f, wasIn = -1;
+      return;
+    }
     if (!rp) {
       const int in = own && VEH[s.veh_[s.veh].kind].cls != VC_BICYCLE ? s.veh : -1;
       if (in >= 0 && in == wasIn && dialGen[in] == s.veh_[in].gen) {

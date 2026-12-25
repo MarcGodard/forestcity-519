@@ -1,6 +1,10 @@
 // ---- trains of a city pack -----------------------------------------------------
 // Where every train is follows from the day and hour of Env::railHour() alone, so a replay, and everybody in a shared world, sees the same one. The lines are found by walking along the
 // tracks of the pack. The gates of the level crossings (kit_rail.inc builds the posts), the traffic in front of them, bell and horn follow from the trains.
+struct RailRide {  // the train he is on, see rails.h: how (0: none), which run on which line, and the car
+  int on = 0, id = 0, line = 0, car = 0;
+};
+static RailRide gRail;
 struct Trains {
   static constexpr float LOCO = 22, CAR = 18, NEVER = 1e9f;
   static const int STAGE = 6;  // which car of the holiday train opens
@@ -609,9 +613,16 @@ struct Trains {
   }
 
   // ---- what they look like. Origin on the rails, x forwards ----
-  enum { M_LOCO, M_LOCO2, M_BOX, M_TANK, M_HOPPER, M_FLAT, M_COACH, M_COACHLIT, M_LAMPS, M_LAMPS2, M_OPEN, M_ALL };
+  enum { M_LOCO, M_LOCO2, M_BOX, M_TANK, M_HOPPER, M_FLAT, M_COACH, M_COACHIN, M_COACHLIT, M_LAMPS, M_LAMPS2, M_OPEN, M_ALL };
   GpuMesh mesh[M_ALL];
   bool shaped = false;
+  // Which wagon car j of a freight train is, and in what colour.
+  static int lookOf(const Train &t, int j, int *paint = nullptr) {
+    Rng r((uint32_t)(t.id * 131 + j * 17 + t.line));
+    const int look = t.kind == HOLIDAY ? j == STAGE ? M_OPEN : M_BOX : M_BOX + ((t.id + j / 5) % 3 ? r.i(4) : 2 + r.i(2) * (r.f() < .8f));
+    if (paint) *paint = r.i(8);
+    return look;
+  }
   static void under(MB &m, float L, bool engine = false) {  // floor, bogies, couplers. Between the bogies of a wagon there is just room for a very low car, see low()
     m.st = S(0x26262a, M_METAL, .85f);
     if (engine)
@@ -738,6 +749,46 @@ struct Trains {
         m.st = S(0x141a20, M_METAL, .1f, 0, .9f);
         for (float z : {-1.5f, 1.5f}) m.bbox({-7.6f, 2.4f, z - .02f}, {7.6f, 3.25f, z + .02f});
       }
+      if (i == M_COACHIN) {  // the one he sits in: walls with holes for windows, two and two seats, racks. Seats as in rails.h
+        under(m, 8.8f);
+        const Finish skin = S(0xc4c8ca, M_METAL, .35f, 0, .5f), in = S(0xd8d4c8, M_PLAIN, .7f), cloth = S(0x34506a, M_CLOTH, .95f), dark = S(0x3a3c42, M_PLAIN, .8f);
+        m.st = dark, m.bbox({-8.8f, 1.2f, -1.48f}, {8.8f, 1.3f, 1.48f});
+        for (float s : {-1.f, 1.f}) {
+          const auto wall = [&](float x0, float x1, float y0, float y1) {
+            m.st = skin, m.bbox({x0, y0, std::min(s * 1.45f, s * 1.48f)}, {x1, y1, std::max(s * 1.45f, s * 1.48f)});
+            m.st = in, m.bbox({x0, y0, std::min(s * 1.40f, s * 1.45f)}, {x1, y1, std::max(s * 1.40f, s * 1.45f)});
+          };
+          wall(-8.8f, 8.8f, 1.2f, 2.12f), wall(-8.8f, 8.8f, 3.12f, 3.7f);
+          wall(-8.8f, -7.45f, 2.12f, 3.12f), wall(7.29f, 8.8f, 2.12f, 3.12f);
+          for (int k = 0; k < 8; k++) wall(-6.75f + (k + .5f) * 1.67f - .11f, -6.75f + (k + .5f) * 1.67f + .11f, 2.12f, 3.12f);
+          m.st = S(0x2a5a50, M_PLAIN, .5f), m.bbox({-8.8f, 1.5f, std::min(s * 1.48f, s * 1.52f)}, {8.8f, 1.9f, std::max(s * 1.48f, s * 1.52f)});
+          m.st = S(0xaeb2b4, M_METAL, .4f, 0, .5f), m.bbox({-8.2f, 3.2f, std::min(s * .95f, s * 1.4f)}, {8.2f, 3.23f, std::max(s * .95f, s * 1.4f)});
+          m.st = S(0xffe8c0, M_GLOW, .5f, .25f), m.bbox({-8, 3.66f, std::min(s * .3f, s * .42f)}, {8, 3.68f, std::max(s * .3f, s * .42f)});
+          for (int k = 0; k < 9; k++) {
+            const float x = -6.75f + k * 1.67f - .12f;
+            for (float z : {.52f, 1.02f}) {
+              m.st = cloth;
+              m.roundBox({x + .05f, 1.68f, s * z}, {.25f, .07f, .23f}, .04f);
+              m.roundBox({x - .27f, 2.08f, s * z}, {.06f, .42f, .22f}, .05f);
+              m.st = S(0xd8d8d2, M_CLOTH, .9f), m.bbox({x - .215f, 2.30f, s * z - .13f}, {x - .205f, 2.48f, s * z + .13f});
+              m.st = dark, m.bbox({x - .2f, 1.3f, s * z - .04f}, {x + .2f, 1.62f, s * z + .04f});
+            }
+            m.st = dark, m.bbox({x - .2f, 1.88f, s * .24f}, {x + .22f, 1.92f, s * .29f});
+          }
+        }
+        m.st = in, m.bbox({-8.8f, 3.69f, -1.45f}, {8.8f, 3.73f, 1.45f});
+        for (float x : {-8.8f, 8.72f}) {
+          m.bbox({x, 1.3f, -1.45f}, {x + .08f, 3.7f, -.42f}), m.bbox({x, 1.3f, .42f}, {x + .08f, 3.7f, 1.45f}), m.bbox({x, 3.3f, -.42f}, {x + .08f, 3.7f, .42f});
+          m.st = dark, m.bbox({x, 1.3f, -.42f}, {x + .05f, 3.3f, .42f}), m.st = in;
+        }
+        m.st = skin;
+        for (int k = 0; k < 9; k++) {  // the round of the roof, only its upper half
+          const float a = PI * k / 9, e = PI * (k + 1) / 9;
+          const vec3 p{0, 3.7f + .95f * sinf(a), 1.48f * cosf(a)}, q{0, 3.7f + .95f * sinf(e), 1.48f * cosf(e)};
+          m.quad(p + vec3{-8.8f, 0, 0}, q + vec3{-8.8f, 0, 0}, q + vec3{8.8f, 0, 0}, p + vec3{8.8f, 0, 0});
+          m.quad(p + vec3{8.8f, 0, 0}, q + vec3{8.8f, 0, 0}, q + vec3{-8.8f, 0, 0}, p + vec3{-8.8f, 0, 0});
+        }
+      }
       if (i == M_COACHLIT) {
         m.st = S(0xffe8b8, M_GLOW, .5f, .4f);
         for (float z : {-1.53f, 1.53f})
@@ -780,16 +831,18 @@ struct Trains {
           const mat4 X = mTrans(q.c) * mQuat(qbasis(turn ? -q.f : q.f, {0, 1, 0}));
           // between him and the camera it is drawn thin, as a car would be; from the inside views it stays whole
           R.thin = v.live && d < 40 ? (int)(3 * inTheWay(q.c, qbasis(q.f, {0, 1, 0}), {0, 2.7f, 0}, {CAR * .5f, 1.7f, 1.5f}, v, v.live, [](float) { return 4.4f; }) + .5f) : 0;
-          Rng r((uint32_t)(t.id * 131 + j * 17 + t.line));
           if (j < t.locos)
             R.inst(&mesh[t.line == CP ? M_LOCO : M_LOCO2], X);
           else if (t.kind == COACHES) {
-            R.inst(&mesh[M_COACH], X);
-            if (dark) R.inst(&mesh[M_COACHLIT], X);
+            const bool his = gRail.on && gRail.id == t.id && gRail.line == t.line && gRail.car == j;
+            R.inst(&mesh[his ? M_COACHIN : M_COACH], X);
+            if (his) R.light(q.c + vec3{0, 3.2f, 0}, vec3{1.f, .92f, .78f} * (dark ? 1.5f : .5f), 9);
+            else if (dark) R.inst(&mesh[M_COACHLIT], X);
           } else {
             static const vec3 paint[] = {rgb(0x7a3a28), rgb(0x8a8a86), rgb(0x3a5a48), rgb(0x34507a), rgb(0xa06a2c), rgb(0x2c2c30), rgb(0xb8b4a8), rgb(0x5a2a30)};
-            const int look = t.kind == HOLIDAY ? j == STAGE ? M_OPEN : M_BOX : M_BOX + ((t.id + j / 5) % 3 ? r.i(4) : 2 + r.i(2) * (r.f() < .8f));
-            const vec3 c = t.kind == HOLIDAY ? rgb(j & 1 ? 0x7a1c20 : 0x1c4a30) : paint[r.i(8)];
+            int col = 0;
+            const int look = lookOf(t, j, &col);
+            const vec3 c = t.kind == HOLIDAY ? rgb(j & 1 ? 0x7a1c20 : 0x1c4a30) : paint[col];
             R.inst(&mesh[look], X, {c.x, c.y, c.z, 1});
           }
           if (t.kind == HOLIDAY && dark) {

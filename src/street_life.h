@@ -4630,6 +4630,8 @@ struct Traffic {
     uint32_t id = 0;  // gen of its car: from PARKED on. The same in every game, as a wreck goes to the other players by it
     int8_t kind = -1;
     bool locked = false, medic = false, kept = false;
+    uint8_t kerb = 0;    // at a kerb, see kerb.h: 1 of a street with shops, 2 before houses
+    int8_t clear = -1;   // is that kerb for parking? -1: not asked yet
     uint8_t lot = 0;  // on a parking lot: how full it has to be for this one to be taken, of 255. 0: somebody lives here
     bool home = false, pit = false, in = true;  // home: on a driveway, and lot goes by who is at home. in: whether it stands there now; changes only out of sight
     uint32_t met = 0;              // the last round in which it was near
@@ -4664,6 +4666,7 @@ struct Traffic {
   std::vector<Spot> spot;
   std::vector<std::vector<int>> spotBin;
   void townSpots();
+  void kerbSpots();
   std::vector<uint8_t> drove;  // tiles whose driveways are in spot
   uint32_t round = 0;
   float fullAt = -1;  // hour of the last look at who is in
