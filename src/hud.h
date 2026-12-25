@@ -605,6 +605,7 @@ struct Hud {
       case VK_POLICE: return {0x10161f, 0x6f8fc0, 0xe8f0ff, 0xf4f4f4};
       case VK_VAN:
       case VK_TRUCK:
+      case VK_SEMI:
       case VK_BUS:
       case VK_LIMO: return {0x17191b, 0xb08a3c, 0xf2e4bc, 0xf08a28};
     }

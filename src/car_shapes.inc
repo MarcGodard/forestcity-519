@@ -80,6 +80,21 @@ static CarDef nowDef(int kind) {
       d.roofUp = .014f, d.crown = .10f, d.roofW = .865f;
       d.bulge = .020f, d.bowF = .20f, d.bowR = .02f, d.bowT = .08f, d.edge = .10f;
       break;
+    case VK_SEMI:  // the cab and what is before it; frame, tanks and fairings are separate things
+      d.plan = {{3.85f, 0}, {3.83f, .50f}, {3.74f, .84f}, {3.52f, 1.04f}, {3.1f, 1.13f}, {2.3f, 1.18f}, {1.5f, 1.20f}, {-.45f, 1.20f}, {-.69f, 1.17f}, {-.74f, 1.02f}, {-.75f, .5f}, {-.75f, 0}};
+      d.sh = {{-.75f, 1.98f}, {1.6f, 1.96f}, {2.3f, 1.80f}, {3.0f, 1.62f}, {3.5f, 1.44f}, {3.85f, 1.32f}};
+      d.ctr = {{-.75f, 1.98f}, {1.6f, 2.10f}, {2.3f, 1.98f}, {3.0f, 1.80f}, {3.5f, 1.57f}, {3.85f, 1.33f}};
+      d.side = {{.50f, .10f}, {.62f, .04f}, {.78f, .008f}, {1.0f, 0}, {1.4f, 0}, {1.7f, .008f}, {1.96f, .03f}};
+      d.nose = {{.40f, .14f}, {.48f, .03f}, {.58f, 0}, {.80f, 0}, {.92f, .012f}, {1.15f, .05f}, {1.33f, .11f}};
+      d.tail = {{.5f, .02f}, {1.98f, .02f}};
+      d.over = {{0, .012f}, {1.70f, .014f}, {1.86f, .06f}};
+      d.y0 = .46f, d.yb = .62f, d.yF = .80f, d.yR = .90f;
+      d.ra = .58f, d.flare = .016f, d.axR = -9;
+      d.A[0] = {1.74f, 1.965f}, d.A[1] = {1.42f, 2.46f}, d.A[2] = {1.16f, 2.80f};
+      d.C[0] = {-.68f, 1.98f}, d.C[1] = {-.68f, 2.40f}, d.C[2] = {-.66f, 2.86f};
+      d.roofUp = .02f, d.crown = .08f, d.roofW = .99f;
+      d.bowF = .22f, d.bowR = .02f, d.bowT = .08f, d.edge = .09f;
+      break;
     default:  // minivan: the hood hardly more than a lid, long roof
       d.plan = {{2.58f, 0}, {2.567f, .355f}, {2.53f, .64f}, {2.43f, .844f}, {2.22f, .952f}, {1.7f, .99f}, {.5f, .997f}, {-.6f, 1}, {-1.47f, .997f}, {-2.14f, .97f}, {-2.39f, .885f}, {-2.515f, .71f}, {-2.568f, .38f}, {-2.58f, 0}};
       d.sh = {{-2.58f, 1.15f}, {-1.6f, 1.14f}, {0, 1.105f}, {1.3f, 1.07f}, {1.8f, 1.035f}, {2.22f, .97f}, {2.47f, .908f}, {2.58f, .895f}};
@@ -827,4 +842,217 @@ void panelVan() {
         return p;
       });
   });
+}
+// Behind the cab of a tractor unit: frame, coupling, tanks, the fairing up to the height of a trailer. lv: 0 near, 1 middle, 2 far.
+void semiBack(Mesh &d, int lv) {
+  MB m(&d);
+  const Finish steel = S(0x17181a, M_PLAIN, .8f), alloy = S(0xb4b8bc, M_METAL, .28f, 0, .8f);
+  m.st = steel;
+  if (lv > 1) m.bbox({-3.85f, .78f, -.45f}, {.6f, 1.02f, .45f});
+  else
+    for (float z : {-.42f, .42f}) m.bbox({-3.85f, .78f, z - .045f}, {2.4f, 1.02f, z + .045f});
+  m.roundBox({HITCH.x, 1.12f, 0}, {.48f, .05f, .46f}, .02f);
+  Pen k(&d);
+  k.hy = 0;
+  k.m.st = paint;
+  const int N_ = lv ? 3 : 9;
+  const auto P = [&](float a, float b) {
+    const float x = lerp(1.02f, -.72f, a), z = lerp(.90f, 1.20f, smooth(0, .6f, a));
+    return vec3{x - .14f * b * b, 2.86f + 1.04f * sinf(a * 1.45f) - .06f * b * b * b * b, b * z};
+  };
+  k.grid(lin(0, 1, N_), lin(-1, 1, lv > 1 ? 2 : N_), P);
+  for (int q_ : {-1, 1}) {
+    k.grid(lin(0, 1, N_), {0, 1}, [&](float a, float h) { return lerp(P(a, q_), vec3{P(a, q_).x, 2.78f, q_ * lerp(1.0f, 1.12f, a)}, h); });
+    // what closes the gap to the trailer
+    k.m.st = lv > 1 ? paint : steel;
+    k.m.bbox({-1.02f, 1.15f, q_ * 1.19f - .015f}, {-.70f, 3.80f, q_ * 1.19f + .015f});
+    k.m.st = paint;
+  }
+  if (lv < 2) k.grid({0, 1}, {-1, 1}, [&](float h, float b) { return vec3{-.74f - .10f * h, lerp(2.80f, 3.84f, h), b * 1.18f}; });
+  for (float z : {-1.0f, 1.0f}) {
+    m.st = alloy;
+    m.cyl({-.95f, .72f, z * .98f}, {.95f, .72f, z * .98f}, .30f, .30f, lv ? 8 : 20);
+    if (lv > 1) continue;
+    m.st = steel;
+    m.box({.25f, 1.03f, z * 1.02f}, {.42f, .015f, .15f});
+    for (float x : {-.55f, .55f}) m.cyl({x - .03f, .72f, z * .98f}, {x + .03f, .72f, z * .98f}, .308f, .308f, lv ? 8 : 20, false);
+    m.box({-3.72f, .62f, z * .95f}, {.008f, .34f, .28f});  // mud flaps
+    if (lv) continue;
+    for (float x : {-.66f, .66f}) m.cyl({HITCH.x + x, .50f, 0}, {HITCH.x + x, .50f, z * .95f}, .07f, .07f, 8);
+    m.box({-3.86f, .90f, z * .62f}, {.02f, .055f, .16f});
+  }
+}
+void semi() {
+  const CarDef &c = sh.d;
+  hasLid[1] = false;
+  seatF = S(0x2c2d30, M_CLOTH, .8f);
+  inner = S(0x4a4742, M_PLAIN, .8f);
+  setHelm(.50f, .36f);
+  o.helmTilt = .95f, o.helmR = .225f;
+  hood(3.58f, 1.90f, c.bowF * .8f);
+  const float l1 = sh.uOf(3.30f);
+  fascia(o.body, false, 0, sh.uOf(3.2f), c.yF + .006f, {{0, .58f, .84f, 1.255f}, {.66f, l1, .98f, 1.13f}}, paint);
+  grille(0, .58f, .84f, 1.255f, 0, 6, chrome, .07f);
+  surround(o.body, false, 0, .58f, .84f, 1.255f, .022f, chrome, .012f);
+  diodes(.66f, l1, .98f, 1.13f, .8f);
+  emblem(false, 1.29f, .035f);
+  bumper(false, .42f, c.yF, .60f, .52f, .66f, paint, .012f);
+  vent(false, .70f, .88f, .50f, .66f, gloss);
+  chin(false, .36f, .43f, plastic);
+  const Edge a = line(1.62f, 1.64f, 1.2f, 1.9f), b = line(.42f, .42f);
+  wing(o.body, a(.9f), 3.25f, [=](float w) { return a(w); }, false);
+  arches(paint);
+  door(0, b, a, inner, .60f, 1.55f);
+  o.pivot[VP_DOOR_FL] = {1.62f, 1.6f, -1.16f};
+  o.pivot[VP_DOOR_FR] = {1.62f, 1.6f, 1.16f};
+  both(o.body, [&](Pen &k) {
+    k.m.st = paint;
+    k.grid(cuts(-.55f, .41f, step), rows(), [&](float x, float v) {
+      const float u = sh.uOf(x);
+      return sh.tub(u, row(u, c.yb, v));
+    });
+    k.grid(cuts(0, .84f, .3f), {.62f, 1.2f, 1.96f}, [&](float t, float w) { return B(t, w); });
+    k.grid(cuts(1.45f, .80f, .1f), {.62f, 1.2f, 1.96f}, [&](float t, float w) { return B(t, w); });
+    k.m.st = plastic;  // steps under the door
+    k.grid(cuts(-.6f, c.axF - c.ra - .02f, .3f), {c.y0, c.yb}, [&](float x, float w) { return sh.side(x, w, .004f); });
+    if (hi)
+      for (float y : {.70f, 1.02f}) k.m.roundBox({1.02f, y, 1.19f}, {.36f, .025f, .03f}, .012f);
+  });
+  glasshouse({{{0, .07f, 0}, {2, .47f, .47f}, 0}}, .72f, .80f, gloss, gloss, false);
+  wipers();
+  {  // back wall
+    Pen k(&o.body);
+    k.m.st = paint;
+    k.grid(cuts(-1, 1, hi ? .25f : 1), {0, .5f, 1}, [&](float b_, float h) { return sh.screen(true, b_, h); });
+  }
+  seats({s.seat}, 0);
+  cockpit(1.72f, -.62f, 2.02f, 1.0f, inner, 1.16f, false);
+  engineBay(1.95f, 3.4f, .60f, .75f, 1.45f, 6, 0x9a2a20);
+  semiBack(o.body, hi ? 0 : 1);
+  mirrors(1.50f, 2.30f, gloss, {.06f, .28f, .11f}, true);
+  o.plateOn[1] = -1;
+  o.plate[1] = mTrans({-3.87f, .70f, 0}) * mQuat(qbasis({0, 0, 1}, {0, 1, 0}));
+  o.plate[0] = on(0, .60f, .024f);
+  o.tail = {-3.87f, .90f, .62f};
+  backLamps(-3.885f, .90f, .62f);
+  if (!hi) return;
+  MB m(&o.body), l(&o.lit[LT_TAIL]);
+  for (float z : {-.62f, -.2f, 0.f, .2f, .62f}) {  // five on the roof, as the law asks of what is wider than two metres
+    const vec3 p = vec3{.98f - .10f * z * z, 2.93f, z};
+    m.st = S(0xc46a12, M_PLAIN, .15f);
+    m.roundBox(p, {.05f, .018f, .035f}, .01f);
+    l.st = S(0xffa02a, M_GLOW, .4f, .10f);
+    l.roundBox(p, {.052f, .020f, .037f}, .01f);
+  }
+}
+void backLamps(float x, float y, float z0) {  // tail, brake, turn signal, reversing, on both sides
+  MB m(&o.body);
+  for (float q_ : {-1.f, 1.f}) {
+    const auto lens = [&](float z, float w_, unsigned c0, int lt, unsigned c1, float e) {
+      m.st = S(c0, M_PLAIN, .1f);
+      m.box({x, y, q_ * z}, {.004f, .045f, w_});
+      MB l(&o.lit[lt]);
+      l.st = S(c1, M_GLOW, .4f, e);
+      l.box({x - .006f, y, q_ * z}, {.002f, .042f, w_ * .92f});
+    };
+    lens(z0 + .10f, .05f, 0x9a1016, LT_TAIL, 0xa80f12, 0);
+    lens(z0 + .10f, .05f, 0x9a1016, LT_BRAKE, 0xff2214, .28f);
+    lens(z0, .045f, 0xc46a12, q_ < 0 ? LT_IND_L : LT_IND_R, 0xff9a1e, .3f);
+    lens(z0 - .09f, .04f, 0xc9ced0, LT_REV, 0xf4f8ff, .25f);
+  }
+}
+// Fifty-three feet of trailer with skirts between the axles. Drawn as one closed box, nobody gets in.
+void trailerBox(Mesh &d, int lv) {
+  const float X0 = -8.05f, X1 = 8.05f, Y0 = 1.24f, Y1 = 4.09f, W_ = 1.295f;
+  MB m(&d);
+  const Finish wall = S(0xf4f4f2, M_CARPAINT, .45f), steel = S(0x1a1b1d, M_PLAIN, .8f), alloy = S(0xa8acb0, M_METAL, .35f, 0, .8f);
+  if (lv > 1) {
+    m.st = wall;
+    m.bbox({X0, Y0, -W_}, {X1, Y1, W_});
+    m.st = S(0xc8cacc, M_PLAIN, .5f);
+    for (float z : {-1.2f, 1.2f}) m.bbox({-3.6f, .38f, z - .02f}, {3.9f, Y0, z + .02f});
+    m.st = dark;
+    for (float z : {-1.03f, 1.03f})
+      for (float x : {-5.86f, -4.54f}) m.cyl({x, .5f, z - .14f}, {x, .5f, z + .14f}, .5f, .5f, 8);
+    m.bbox({X0, .5f, -1.1f}, {X0 + .06f, .62f, 1.1f});
+    return;
+  }
+  Pen k(&d);
+  k.hy = 2;
+  k.m.st = wall;
+  const Cuts X = cuts(X0 + .05f, X1 - .12f, lv ? 2.7f : .45f), Y = lin(Y0 + .06f, Y1 - .05f, lv ? 2 : 6);
+  for (float q_ : {-1.f, 1.f}) k.grid(X, Y, [&](float x, float y) { return vec3{x, y, q_ * (W_ - .01f)}; });
+  k.hy = 0;
+  k.grid(X, lin(-1, 1, lv ? 2 : 6), [&](float x, float b) { return vec3{x, Y1 - .012f, b * W_}; });
+  k.grid(lin(-1, 1, lv ? 4 : 12), lin(Y0, Y1, lv ? 2 : 6), [&](float b, float y) { return vec3{X1 - .10f * b * b * b * b, y, b * W_}; });
+  k.m.st = steel;
+  k.grid(X, {-1, 1}, [&](float x, float b) { return vec3{x, Y0, b * W_}; });
+  m.st = alloy;
+  for (float z : {-W_, W_}) {
+    m.bbox({X0, Y0 - .03f, z - .02f}, {X1 - .1f, Y0 + .08f, z + .02f});
+    m.bbox({X0, Y1 - .07f, z - .02f}, {X1 - .1f, Y1, z + .02f});
+    for (float x : {X0 + .03f, X1 - .11f}) m.bbox({x - .05f, Y0, z - .03f}, {x + .05f, Y1, z + .03f});
+  }
+  m.bbox({X0 - .02f, Y1 - .16f, -W_}, {X0 + .04f, Y1, W_});
+  m.st = S(0xd6d8da, M_PLAIN, .5f);  // skirts
+  for (float z : {-1.22f, 1.22f}) m.bbox({-3.6f, .38f, z - .012f}, {3.9f, Y0 - .02f, z + .012f});
+  m.st = steel;
+  for (float z : {-.5f, .5f}) m.bbox({-7.6f, 1.02f, z - .05f}, {-3.0f, 1.22f, z + .05f});
+  for (float x : {-5.86f, -4.54f}) m.cyl({x, .5f, -.95f}, {x, .5f, .95f}, .07f, .07f, lv ? 5 : 8);
+  for (float z : {-.78f, .78f}) {  // the legs it stands on, wound up while it is towed
+    m.bbox({4.55f, .55f, z - .06f}, {4.67f, Y0, z + .06f});
+    m.bbox({4.45f, .47f, z - .13f}, {4.77f, .55f, z + .13f});
+    m.box({-6.75f, .66f, z * 1.25f}, {.008f, .36f, .28f});
+  }
+  // rear guard
+  m.bbox({X0 - .01f, .50f, -1.15f}, {X0 + .07f, .62f, 1.15f});
+  for (float z : {-.55f, .55f}) m.bbox({X0, .6f, z - .04f}, {X0 + .07f, Y0, z + .04f});
+}
+void trailer() {
+  trailerBox(o.body, hi ? 0 : 1);
+  const float X0 = -8.05f, W_ = 1.295f;
+  MB m(&o.body);
+  Mesh &d = o.part[VP_TRUNK];  // two doors with their locking bars
+  MB g(&d);
+  g.st = S(0xe8e8e6, M_CARPAINT, .45f);
+  Pen k(&d);
+  k.m.st = g.st;
+  k.hy = 0;
+  k.grid(lin(-1, 1, n(8)), lin(1.32f, 3.93f, n(6)), [&](float b, float y) { return vec3{X0 - .012f, y, -b * (W_ - .05f)}; });
+  if (hi) {
+    g.st = S(0x9a9ea2, M_METAL, .35f, 0, .8f);
+    for (float z : {-.95f, -.30f, .30f, .95f}) {
+      g.cyl({X0 - .035f, 1.36f, z}, {X0 - .035f, 3.90f, z}, .016f, .016f, 6);
+      g.box({X0 - .045f, 2.05f, z + (z < 0 ? .12f : -.12f)}, {.012f, .02f, .14f});
+    }
+    g.st = S(0x060606, M_PLAIN, .9f);
+    g.box({X0 - .0135f, 2.62f, 0}, {.001f, 1.30f, .006f});
+  }
+  o.pivot[VP_TRUNK] = {X0, 3.9f, 0};
+  o.tail = {X0, 1.05f, .85f}, o.head = {8, 2, 1};
+  o.plateOn[1] = -1;
+  o.plate[1] = mTrans({X0 - .03f, .90f, 0}) * mQuat(qbasis({0, 0, 1}, {0, 1, 0}));
+  m.st = S(0x1a1b1d, M_PLAIN, .8f);
+  m.bbox({X0 - .01f, .98f, -1.25f}, {X0 + .06f, 1.22f, 1.25f});
+  backLamps(X0 - .018f, 1.10f, .98f);
+  if (!hi) return;
+  // red and white tape along the lower edge and across the doors, marker lamps
+  MB l(&o.lit[LT_TAIL]);
+  for (int i = 0; i < 26; i++) {
+    m.st = S(i & 1 ? 0xf0f0ee : 0xc01c18, M_PLAIN, .35f);
+    const float x = lerp(X0 + .3f, 7.6f, (i + .5f) / 26);
+    for (float z : {-W_ - .021f, W_ + .021f}) m.box({x, 1.265f, z}, {.14f, .025f, .001f});
+    if (i < 8) m.box({X0 - .012f, .56f, lerp(-1.05f, 1.05f, (i + .5f) / 8)}, {.001f, .028f, .13f});
+  }
+  const auto lamp = [&](vec3 p, vec3 h, bool red) {
+    m.st = S(red ? 0x9a1016 : 0xc46a12, M_PLAIN, .15f);
+    m.box(p, h);
+    l.st = S(red ? 0xc01014 : 0xd87a14, M_GLOW, .4f, .04f);
+    l.box(p, h * 1.06f);
+  };
+  for (float z : {-1.f, 1.f}) {
+    for (float x : {-7.9f, 0.f, 7.7f}) lamp({x, x == 0 ? 1.17f : 4.03f, z * (W_ + .025f)}, {.045f, .018f, .006f}, x < -1);
+    lamp({X0 - .025f, 4.02f, z * 1.15f}, {.006f, .018f, .045f}, true);
+    lamp({X0 - .025f, 4.02f, z * .12f}, {.006f, .018f, .045f}, true);
+  }
 }

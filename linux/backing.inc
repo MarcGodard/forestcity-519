@@ -130,6 +130,10 @@ static void backing(int n, int way, int fps, int seed, int only) {
       tight += t, deep += d3;
     }
     fprintf(stderr, "backing: %zu places with cars, %zu of them at houses; %d stand in another by their boxes, %d over 30 cm\n", all.size(), all.size() - lots, tight, deep);
+    int yard = 0;
+    for (auto &k : all)
+      if ((k.kind == VK_TRAILER || k.kind == VK_SEMI) && yard++ % 40 == 0) fprintf(stderr, "backing: a %s at %.0f %.0f yaw %.0f\n", VEH[k.kind].name, k.p.x, k.p.z, k.yaw * 57.3f);
+    fprintf(stderr, "backing: %d trailers and tractors on yards\n", yard);
     return;
   }
   Rng r((uint32_t)seed);

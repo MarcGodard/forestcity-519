@@ -4473,6 +4473,10 @@ struct Traffic {
     int plan[WAY] = {-1, -1, -1, -1, -1, -1, -1, -1}, back[2] = {-1, -1};
     float s = 0, v = 0, acc = 0, want = 0;  // plan: this lane and the next pieces of the way. s: front axle along plan[0]. want: acceleration asked for
     vec3 F, T, p, dir{1, 0, 0};
+    bool rig = false;  // a tractor with a trailer. U: middle between the trailer's axles, tail: its slot in cars or -1, tgen, tcol: its gen and paint
+    vec3 U, tcol{1, 1, 1};
+    int tail = -1;
+    uint32_t tgen = 0;
     float home = 0;  // where across his lane he rides when nothing is in the way: on a bicycle in the lane for those
     float lat = 0, latV = 0, latT = 0, steer = 0, odo = 0;  // front and rear axle on the road, middle of the body, heading. lat: how far the front axle is
                                                             // right of the lane's middle, latT: where it should be
@@ -4680,7 +4684,11 @@ struct Traffic {
   void hear(vec3 c);
   void blow(Agent &a, float loud);
   void record();
-  float rearOf(const Agent &a) const { return VEH[a.kind].axF + VEH[a.kind].half.x; }
+  static constexpr float RIG = 20.13f;  // metres from the front axle of a tractor to the end of its trailer
+  float rearOf(const Agent &a) const { return a.rig ? RIG : VEH[a.kind].axF + VEH[a.kind].half.x; }
+  static vec3 trailer(const Agent &a, vec3 &d) { return d = norm(a.T - a.U), a.U - d * VEH[VK_TRAILER].axR; }  // its middle and heading
+  void drag(Agent &a);
+  void loosen(Agent &a);
   float noseOf(const Agent &a) const { return VEH[a.kind].half.x - VEH[a.kind].axF; }
   int leaving = 0;  // how many have pulled over before a road that is closed
   friend struct ::Rounds;
