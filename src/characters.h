@@ -247,10 +247,10 @@ static const FaceK &faceOf(int k, bool fem) {
         const auto of = [&](float a, float b) { return lerp(a, b, (r.f() + r.f()) * .5f + (r.f() - .5f) * .4f); };
         const bool full = i >= HEADS - 8;
         FaceK k;
-        k.jaw = e ? of(-.27f, -.05f) : of(-.17f, .17f), k.chin = of(-.005f, .006f);
-        k.noseL = of(-.006f, .006f), k.noseW = full ? of(1.10f, 1.42f) : e ? of(.70f, 1.05f) : of(.82f, 1.22f), k.noseH = full ? of(.62f, .95f) : e ? of(.60f, 1.f) : of(.78f, 1.38f);
+        k.jaw = e ? of(-.19f, 0) : of(-.13f, .17f), k.chin = of(-.005f, .006f);
+        k.noseL = of(-.006f, .006f), k.noseW = full ? of(1.10f, 1.42f) : e ? of(.64f, .95f) : of(.82f, 1.22f), k.noseH = full ? of(.58f, .90f) : e ? of(.48f, .84f) : of(.78f, 1.38f);
         k.lip = full ? of(1.2f, 1.8f) : e ? of(.85f, 1.6f) : of(.6f, 1.25f), k.cheek = of(-.0045f, .0075f), k.bone = of(.5f, 1.5f);
-        k.ridge = e ? of(0, .35f) : of(.45f, 1.45f), k.lower = of(-.08f, .08f);
+        k.ridge = e ? of(-.25f, .15f) : of(.45f, 1.45f), k.lower = of(-.08f, .08f);
         k.gap = of(-.0022f, .0024f), k.wide = of(-.055f, .055f), k.soft = 1;
         v.push_back(k);
       }
@@ -276,14 +276,16 @@ static vec3 headP(float th, float y, bool face, const FaceK &K = FaceK()) {
     dx -= lerp(.0088f, .0120f, sat(K.ridge * 1.5f)) * (1 - .30f * K.soft) * g(y - .0145f, .0150f) * g(az - .0315f, .0185f) + .0035f * g(y - .013f, .02f) * g(az - .052f, .012f);     // socket, open to the side
     const float ex = (az - .0315f) / .0185f, ey = (y - .0135f) / .0130f, e = 1 - ex * ex - ey * ey;
     if (e > 0) dx += (.0085f - .0020f * K.soft) * sqrtf(e) * smooth(0, .3f, e);  // the ball under its lids
-    const float down = sat((.020f - y) / .049f), tip = smooth(-.0465f, -.0385f, y), wd = lerp(.0068f, .0098f, down) * K.noseW;
+    const float down = sat((.020f - y) / .049f), tip = smooth(-.0465f, -.0385f, y), wd = lerp(.0062f, .0088f, down) * K.noseW;
     dx += (.0240f * K.noseH * powf(down, 1.25f) + .0035f * g(y - .012f, .010f)) * tip * g(az, wd);  // nose
+    dx += .0062f * K.noseH * powf(down, 1.5f) * tip * g(az, wd * 1.9f) - .0026f * g(y - .0190f, .0085f) * g(az, .0095f);  // it runs out into the cheeks, and begins in a dent under the brow
+    dx += .0026f * g(y + .0260f, .0190f) * g(az - .0370f, .0170f) - .0016f * g(y + .0600f, .0130f) * g(az - .0420f, .0120f);  // cheeks, and the hollow under them
     dx += .0030f * g(y + .0300f, .0085f) * g(az, .0085f * K.noseW);                                // its tip
     dx += .0098f * g(y + .0355f, .0068f) * g(az - .0138f * K.noseW, .0056f);                       // its wings
     dx += .0045f * g(y + .064f, .021f) * g(az, .027f);                                             // teeth behind the lips
     dx += K.lip * (.0036f * g(y + .0595f, .0050f) * g(az, .0165f) + .0046f * g(y + .0730f, .0052f) * g(az, .0145f));
     dx -= .0030f * g(y + .0660f, .0022f) * g(az, .022f) + .0014f * g(y + .0520f, .006f) * g(az, .0035f);  // where they meet; the groove under the nose
-    dx -= .0032f * g(y + .0885f, .0060f) * g(az, .020f);
+    dx -= .0046f * g(y + .0885f, .0065f) * g(az, .021f);
     dx += (.0055f + K.chin) * g(y + .1055f, .0110f) * g(az, .0180f);
     dx += .0035f * K.bone * g(y + .008f, .0150f) * g(az - .050f, .0140f) + K.cheek * g(y + .045f, .024f) * g(az - .042f, .020f);
     dx -= .0020f * (1 + K.age) * g(az - lerp(.021f, .031f, sat((-.036f - y) / .026f)), .0035f) * smooth(-.030f, -.040f, y) * smooth(-.072f, -.056f, y);
@@ -307,7 +309,7 @@ static const Mesh &headMesh(int q, bool fem, int k) {
   Mesh &o = M[fem][k][q];
   if (!o.v.empty()) return o;
   static const float Y1[] = {-.122f, -.1175f, -.108f, -.098f, -.0885f, -.0800f, -.0730f, -.066f, -.0590f, -.052f, -.0465f, -.0425f,
-                             -.0385f, -.034f, -.028f, -.020f, -.010f, 0, .0050f, .0095f, .0140f, .0185f, .0230f, .029f, .036f, .044f, .062f, .088f, .116f, .134f},
+                             -.0385f, -.034f, -.028f, -.020f, -.010f, 0, .0050f, .0095f, .0140f, .0185f, .0230f, .029f, .036f, .044f, .056f, .072f, .088f, .103f, .116f, .126f, .1315f, .134f},
                      Y0[] = {-.122f, -.112f, -.090f, -.074f, -.058f, -.044f, -.034f, -.018f, .0135f, .034f, .060f, .100f, .134f},
                      Z1[] = {0, .0042f, .0085f, .0128f, .0172f, .0215f, .0265f, .0315f, .0365f, .0415f, .047f, .053f, .060f, .0665f}, Z0[] = {0, .010f, .021f, .0315f, .046f, .062f};
   std::vector<float> ys, zs;
@@ -317,7 +319,7 @@ static const Mesh &headMesh(int q, bool fem, int k) {
       v.push_back(t[i]);
     }
   };
-  q ? fill(ys, Y1, 30) : fill(ys, Y0, 13);
+  q ? fill(ys, Y1, 34) : fill(ys, Y0, 13);
   q ? fill(zs, Z1, 14) : fill(zs, Z0, 6);
   for (float &z : zs) z = asinf(std::min(1.f, powf(z / .073f, 1 / .88f)));
   if (q) for (float a : {1.42f, 1.75f, 2.2f, 2.65f, PI}) zs.push_back(a);
@@ -404,9 +406,85 @@ static const Mesh &hairMesh(int type, bool hat, bool lo, int fringe = 0) {  // f
   float top = type == 8 ? .070f : .1335f;
   auto wave = [](float a, float k) { return sinf(a * k) * .6f + sinf(a * k * 1.73f + 2) * .4f; };
   auto lump = [](vec3 p, float k) { return sinf(p.x * k + 1) * sinf(p.y * k * 1.1f) * sinf(p.z * k * .9f + 2); };
-  sheet(
-      o, nu, nv,
-      [=](float u, float v) {
+  const bool fine = !lo && type != 3 && type != 10;  // near by it is made of locks, over a shell that is seen between them only
+  // Locks: strips that lie on a surface, wider than thick, each a shade of its own. uv.y from 8 on tells the shader, which frays them towards the tip.
+  const auto locks = [&](const std::function<vec3(float, float)> &on, bool hangs) {
+    Rng r(type * 31 + hat + fringe * 977 + hangs * 7);
+    const auto out = [](vec3 p) { return norm(p - vec3{-.010f, std::min(p.y, .02f), 0}); };
+    const auto strip = [&](const vec3 *P, const vec3 *N, int n, float wide, float shade, float u0) {
+      const uint32_t k = (uint32_t)o.v.size();
+      for (int i = 0; i < n; i++) {
+        const float t = (float)i / (n - 1), w = wide * (t < .25f ? lerp(.7f, 1.f, t * 4) : lerp(1.f, .16f, powf((t - .25f) / .75f, 1.4f)));
+        const vec3 d = P[std::min(i + 1, n - 1)] - P[std::max(i - 1, 0)], sd = norm(cross(N[i], d));
+        for (float e : {-1.f, 1.f}) {
+          Vtx x;
+          x.p = P[i] + sd * (e * w), x.n = norm(N[i] + sd * (e * .55f)), x.uv = {u0 + e * wide * 1.6f, 8 + t};
+          const vec3 q = slot(C_HAIR, shade * lerp(.80f, 1.05f, smooth(0, .5f, t)));
+          x.c[0] = MB::b8(q.x), x.c[1] = MB::b8(q.y);
+          o.v.push_back(x);
+        }
+      }
+      for (int i = 0; i + 1 < n; i++)
+        for (uint32_t t : {k + i * 2, k + i * 2 + 1, k + i * 2 + 3, k + i * 2, k + i * 2 + 3, k + i * 2 + 2}) o.i.push_back(t);
+    };
+    if (hangs) {
+      for (int row = 0; row < 3; row++)
+        for (int i = 0; i < 24; i++) {
+          const float u = (i + r.f()) / 24, v0 = row * .24f + r.r(0, .12f), v1 = std::min(1.f, v0 + r.r(.62f, .80f)), lift = .0015f + .0022f * (2 - row) + r.r(0, .0025f), sway = r.r(-.02f, .02f), more = row ? r.r(0, .05f) : 0;
+          vec3 P[6], N[6];
+          for (int k = 0; k < 6; k++) {
+            const float t = k / 5.f;
+            const vec3 q = on(sat(u + sway * t * t), lerp(v0, v1, t));
+            N[k] = norm(vec3{q.x + .035f, 0, q.z}), P[k] = q + N[k] * (lift * smooth(0, .3f, t)) - vec3{0, more * t * t, 0};
+          }
+          strip(P, N, 6, r.r(.0060f, .0095f), r.r(.80f, 1.14f), r.f());
+        }
+      return;
+    }
+    const float V[] = {0, .10f, .22f, .36f, .52f, .70f, .88f};
+    const int rows = type == 8 ? 5 : 7;
+    for (int j = 0; j < rows; j++) {
+      float round = 0;
+      for (int i = 0; i < 16; i++) round += len(on((i + 1) / 16.f, V[j]) - on(i / 16.f, V[j]));
+      const int n = std::max(5, (int)(round / (curls ? .0125f : hat ? .024f : .0130f)));
+      if (hat && j > 1) break;
+      for (int i = 0; i < n; i++) {
+        const float u = fmodf((i + r.f() * .9f + j * .37f) / n, 1.f), v = std::min(.97f, V[j] + r.r(0, .10f)), th = u * TAU - PI, a = fabsf(th), front = smooth(1.15f, .75f, a), s = th < 0 ? -1.f : 1.f;
+        const vec3 q = on(u, v);
+        const float top = smooth(.055f, .10f, q.y);
+        float du = r.r(-.014f, .014f), dv = -r.r(.26f, .42f), up = .0015f, tip = r.r(.0005f, .0040f), wd = r.r(.0056f, .0088f);
+        if (type == 0) du += .040f * front, tip += .006f * front * r.f(), up += .005f * front * top;
+        if (type == 11) {  // over from the parting
+          const float to = q.z < .034f ? -1.f : 1.f;
+          du += to * .085f * front * top, dv *= lerp(1.f, .55f, front * top), up += .006f * front * top;
+        }
+        if (type == 12 || type == 6) {  // up from the forehead
+          const float k = std::max(front, .5f * top);
+          dv = lerp(dv, r.r(.14f, .26f), k > .3f ? 1.f : 0.f), up += .006f * k, tip += (type == 6 ? .020f : .012f) * k * r.r(.5f, 1.f), wd *= .85f;
+        }
+        if (longs || type == 5) dv *= 1.25f, du += s * .035f * top * (fringe == 0) + (fringe == 2 ? .05f * front : 0);
+        if (type == 4 || type == 9 || fringe == 3) dv = lerp(-.05f, .22f, std::max(front, top)), du = s * r.r(.05f, .09f), tip = .0008f, up = .001f;  // to the back, where it is tied
+        if (type == 8) dv = -.24f, du = s * .03f;
+        if (curls) dv = r.r(-.12f, .06f), du = r.r(-.03f, .03f), wd = r.r(.0034f, .0052f);
+        vec3 P[5], N[5];
+        if (a < 2.1f) dv = std::max(dv, -v - (fringe == 1 && front > .5f ? .04f : .09f));  // it does not hang over the face
+        const float v1 = v + dv, below = std::min(0.f, v1);
+        const float ca = r.r(0, TAU), cr = curls ? r.r(.004f, type == 2 ? .009f : .012f) : 0;
+        for (int k = 0; k < 5; k++) {
+          const float t = k / 4.f, vv = lerp(v, v1, t);
+          const vec3 b0 = on(u + du * t - floorf(u + du * t), clampf(vv, 0, .995f));
+          N[k] = out(b0);
+          P[k] = b0 + N[k] * (up * sinf(PI * std::min(1.f, t * 1.1f)) + tip * t * t + .0010f) + vec3{0, below * (vv < 0 ? sat((vv / v1)) : 0) * .10f, 0};
+          if (cr > 0) {  // a turn or so of a spiral
+            const vec3 e = norm(cross(N[k], vec3{0, 1, 0} + N[k] * .1f)), f = cross(N[k], e);
+            P[k] += (e * cosf(ca + t * 3.2f) + f * sinf(ca + t * 3.2f)) * cr + N[k] * (cr * (.4f + .6f * sinf(ca * 2 + t * 3)));
+          }
+        }
+        strip(P, N, 5, wd, r.r(.86f, 1.12f), r.f());
+      }
+    }
+  };
+  const auto shell = [=](float u, float v) {
         float th = u * TAU - PI, a = fabsf(wrapPi(th));
         float y0 = curve(HL, 12, a) + (type == 3 || type == 10 ? 0 : .0025f * wave(th, 13) + .0015f * wave(th + 1, 29));
         if (type == 8) y0 = std::min(y0, .062f);
@@ -434,18 +512,23 @@ static const Mesh &hairMesh(int type, bool hat, bool lo, int fringe = 0) {  // f
           t *= 1 + .16f * wave(th + v * .6f, 9) + .07f * wave(th - v * .4f, 21);
         if (type == 8) t = t * smooth(1, .75f, v) - .022f * smooth(1.30f, 1.02f, a);
         return headOff(q, t - .005f * smooth(.10f, 0, v));
+      };
+  sheet(
+      o, nu, nv, [=](float u, float v) {
+        const vec3 p = shell(u, v);
+        return fine && type != 7 ? p - norm(p - vec3{-.008f, std::min(p.y, .02f), 0}) * (curls ? .004f : .0025f) : p;
       },
       [=](float u, float v, vec3) {
         float s = type == 7 ? 1 : .92f + .10f * wave(u * TAU, 11) + .06f * v;
         const vec3 q = headP(u * TAU - PI, .11f, false);
         if (type == 11 || (longs && fringe != 1 && fringe != 3)) s *= 1 - .45f * expf(-powf((q.z - (type == 11 ? .034f : fringe == 2 ? -.030f : type == 5 ? .022f : 0)) / .007f, 2)) * smooth(.35f, .8f, v) * smooth(-.08f, -.02f, q.x);  // the parting
+        if (fine && type != 7) s *= .66f;
         return slot(type == 6 && v > .45f && fabsf(sinf((u * TAU - PI) * 5.5f + v * 2)) > .55f ? C_TIP : C_HAIR, s);
       });
+  if (fine && type != 7) locks(shell, false);
   if (longs) {
     const float bot = type == 1 ? -.245f : type == 14 ? -.185f : -.088f, w = type == 14 ? .010f : .0025f;
-    sheet(
-        o, lo ? 12 : 44, lo ? 4 : 12,
-        [=](float u, float v) {
+    const auto hang = [=](float u, float v) {
           const float a = lerp(1.06f, TAU - 1.06f, u), back = fabsf(wrapPi(a - PI)), lock = wave(a, 11),
                       y = lerp(hat ? .04f : .085f, bot + .018f * lock * (type != 5), v), k = smooth(-.02f, -.10f, y);
           vec3 p = headOff(headP(a, std::max(y, -.045f), false), .012f + .0030f * lock + .0015f * wave(a, 27));
@@ -455,57 +538,11 @@ static const Mesh &hairMesh(int type, bool hat, bool lo, int fringe = 0) {  // f
           p.y += .03f * smooth(1.f, 1.9f, back) * v;
           const float r = (w * sinf(v * 11 + a * 3) + .0040f * lock) * v;  // locks part from each other further down
           return p + vec3{cosf(a) * r, 0, sinf(a) * r};
-        },
-        [=](float u, float v, vec3) { return slot(C_HAIR, .90f + .12f * wave(u * 5, 9) - .08f * v); });
-  }
-  // Loose locks along the edge and over the crown, two triangles each: hair ends in points, not in a line.
-  if (!lo && type != 3 && type != 7 && type != 10) {
-    const uint32_t w = nu + 1, all = w * (nv + 1);
-    Rng r(type * 31 + hat + fringe * 977);
-    const int N = hat ? 34 : 84;
-    for (int i = 0; i < N; i++) {
-      const bool edge = hat || i < 46;
-      const int a = r.i(nu), row = edge ? 1 : nv / 2 + r.i(nv / 2 - 1);
-      const Vtx A = o.v[row * w + a], B = o.v[row * w + a + 1], D = o.v[(edge ? 0 : row - 1) * w + a];
-      if (row * w + a + 1 >= all) continue;
-      const float f = r.f();
-      const vec3 b0 = lerp(A.p, B.p, f), n = norm(lerp(A.n, B.n, f)), dn = norm(D.p - A.p), sd = norm(B.p - A.p), side = sd * r.r(-.55f, .55f);
-      const float L = (edge ? r.r(.012f, .026f) : r.r(.016f, .030f)) * (longs && edge ? 1.5f : curls ? .8f : 1), wd = r.r(.0035f, .0065f), up = edge ? .0025f : curls ? .011f : r.r(.004f, .009f);
-      const vec3 tip = b0 + norm(dn + side) * L + n * up;
-      const uint32_t k = (uint32_t)o.v.size();
-      const float sh = r.r(.72f, 1.12f);
-      const auto put = [&](vec3 p, vec3 nn, float uu, float vv, float c) {
-        Vtx x;
-        x.p = p, x.n = norm(nn), x.uv = {uu, vv};
-        const vec3 q = slot(C_HAIR, c);
-        x.c[0] = MB::b8(q.x), x.c[1] = MB::b8(q.y);
-        o.v.push_back(x);
-      };
-      const float u0 = r.f();
-      put(b0 - sd * wd + n * .0005f, n - sd * .6f, u0, 0, sh), put(b0 + sd * wd + n * .0005f, n + sd * .6f, u0 + .02f, 0, sh);
-      put(b0 + dn * (L * .35f) + n * (up * .6f + .0025f), n, u0 + .01f, .2f, sh * 1.06f), put(tip, n + dn * .3f, u0 + .01f, .5f, sh * .85f);
-      for (uint32_t t : {k, k + 2, k + 3, k + 2, k + 1, k + 3}) o.i.push_back(t);
-    }
-    if (longs) {  // and at the ends of what hangs
-      const uint32_t b = all, w2 = 45, last = b + w2 * 12;
-      if (o.v.size() > last + w2)
-        for (int i = 0; i < 40; i++) {
-          const int a = 1 + r.i(43);
-          const Vtx A = o.v[last + a - 1], B = o.v[last + a + 1], D = o.v[last - w2 + a];
-          const vec3 m = (A.p + B.p) * .5f, dn = norm(m - D.p + vec3{0, -.004f, 0}), sd = norm(B.p - A.p), n = o.v[last + a].n;
-          const uint32_t k = (uint32_t)o.v.size();
-          const float L = r.r(.012f, .034f) * (type == 5 ? .5f : 1), sh = r.r(.75f, 1.05f);
-          const vec3 P[] = {m - sd * .006f - dn * .006f, m + sd * .006f - dn * .006f, m + dn * L + sd * r.r(-.006f, .006f)};
-          for (int e = 0; e < 3; e++) {
-            Vtx x;
-            x.p = P[e] + n * .001f, x.n = n, x.uv = {.01f * a + .01f * e, e == 2 ? .5f : .4f};
-            const vec3 q = slot(C_HAIR, e == 2 ? sh * .85f : sh);
-            x.c[0] = MB::b8(q.x), x.c[1] = MB::b8(q.y);
-            o.v.push_back(x);
-          }
-          for (uint32_t t : {k, k + 1, k + 2, k, k + 2, k + 1}) o.i.push_back(t);  // seen from both sides
-        }
-    }
+        };
+    sheet(
+        o, lo ? 12 : 44, lo ? 4 : 12, hang,
+        [=](float u, float v, vec3) { return slot(C_HAIR, (fine ? .70f : 1.f) * (.90f + .12f * wave(u * 5, 9) - .08f * v)); });
+    if (fine) locks(hang, true);
   }
   if (type == 4) {
     Ring g[] = {
