@@ -1629,7 +1629,8 @@ struct CarBuild {
     o.roofY = sh.roof(.4f, st.z / sh.d.roofW).y - .04f;
     Pen k(&o.body);
     k.in = true;
-    Finish fd = S(f.col * .62f, M_PLAIN, .75f), top = S(f.col * .42f, M_PLAIN, .85f);
+    const bool now_ = modern(cutOf(kind));
+    Finish fd = S(now_ ? rgb(0x4b4a48) : f.col * .62f, M_PLAIN, .75f), top = S(now_ ? rgb(0x37383a) : f.col * .42f, M_PLAIN, .85f);
     vec3 h = o.helm;
     float xd = h.x + .17f;
     auto dash = [&](float z, float t) {
@@ -1652,12 +1653,47 @@ struct CarBuild {
     k.m.roundBox({h.x + .19f, yd + .005f, st.z}, {.10f, .055f, .20f}, .035f);
     gauges(k.m, mTrans({h.x + .076f, yd - .002f, st.z}) * mQuat(qbasis({0, 0, 1}, norm(vec3{.25f, 1, 0}))), .30f, .085f);
     float zr = st.z < -.1f ? 0.f : -.2f;
-    if (modern(cutOf(kind)))
+    if (now_) {
       tablet(k.m, {xd - .025f, yd + .035f, zr});
+      // a bright strip from door to door with the vents in it, a seam above it, and the knobs for heat below the screen
+      const auto band = [&](float t0, float t1, float out, Finish q) {
+        k.m.st = q;
+        k.grid(lin(-zw, zw, 12), {t0, t1}, [&](float z, float t) { return dash(z, t) - vec3{out, 0, 0}; });
+      };
+      band(4.05f, 4.22f, .003f, S(0xa9adb0, M_METAL, .28f, 0, .7f));
+      band(3.10f, 3.14f, .002f, S(0x8f8a80, M_PLAIN, .8f));
+      for (float z : {-zw * .88f, zw * .88f, zr - .26f, zr + .26f}) {
+        const vec3 c = dash(z, 3.55f) - vec3{.010f, 0, 0};
+        k.m.st = S(0x9a9ea2, M_METAL, .3f, 0, .6f);
+        k.m.box(c + vec3{.003f, 0, 0}, {.006f, .036f, .074f});
+        k.m.st = S(0x0c0d0e, M_PLAIN, .7f);
+        k.m.box(c, {.005f, .031f, .069f});
+        k.m.st = S(0x2c2d2f, M_PLAIN, .45f);
+        for (int i = -2; i < 3; i++) k.m.box(c - vec3{.004f, -.012f * i, 0}, {.005f, .0022f, .066f});
+        k.m.box(c - vec3{.006f, 0, 0}, {.004f, .026f, .004f});
+      }
+      const vec3 q = dash(zr, 4.9f);
+      k.m.st = S(0x111214, M_PLAIN, .25f);
+      k.m.box(q - vec3{.004f, 0, 0}, {.008f, .026f, .150f});
+      for (float z : {-.115f, .115f}) {
+        const vec3 c = q + vec3{-.012f, 0, z};
+        k.m.st = S(0xb4b8bb, M_METAL, .25f, 0, .8f);
+        k.m.cyl(c, c - vec3{.020f, 0, 0}, .021f, .019f, 16);
+        k.m.st = S(0x18191b, M_PLAIN, .4f);
+        k.m.cyl(c - vec3{.0195f, 0, 0}, c - vec3{.0215f, 0, 0}, .016f, .016f, 14);
+      }
+      for (int i = -3; i < 4; i++) {
+        k.m.st = S(0x2a2c2e, M_PLAIN, .5f);
+        k.m.box(q + vec3{-.013f, .004f, i * .022f}, {.003f, .009f, .009f});
+        k.m.st = S(0xd8dcde, M_PLAIN, .5f, .03f);
+        k.m.box(q + vec3{-.0165f, .004f, i * .022f}, {.0004f, .0022f, .004f});
+      }
+    }
     else
       flag(k.m, mTrans(dash(zr, 3.6f) - vec3{.012f, .055f, 0}) * mQuat(qbasis({0, 0, 1}, norm(vec3{-.1f, 1, 0}))), .22f, .15f, CarSigns::radio, .04f);
     k.m.st = S(0x101112, M_PLAIN, .6f);
-    for (float z : {-zw * .9f, zr - .19f, zr + .19f, zw * .9f}) k.m.box(dash(z, 3.4f) - vec3{.006f, 0, 0}, {.006f, .03f, .06f});
+    if (!now_)
+      for (float z : {-zw * .9f, zr - .19f, zr + .19f, zw * .9f}) k.m.box(dash(z, 3.4f) - vec3{.006f, 0, 0}, {.006f, .03f, .06f});
     k.m.st = S(f.col * .5f, M_PLAIN, .8f);
     const vec3 col = norm(vec3{cosf(o.helmTilt), -sinf(o.helmTilt), 0});
     k.m.cyl(h + col * .02f, h + col * .30f, .035f, .045f, 10);
@@ -1672,6 +1708,16 @@ struct CarBuild {
       k.m.st = rubber;
       k.m.cyl({h.x - .02f, yf + .2f, 0}, {h.x - .05f, yf + .33f, 0}, .009f, .007f, 6);
       k.m.ball({h.x - .05f, yf + .345f, 0}, {.02f, .024f, .02f}, 8, 6);
+      if (now_) {
+        k.m.st = S(0x141517, M_PLAIN, .22f);
+        k.m.box({h.x - .20f, yf + .212f, 0}, {.30f, .003f, .075f});
+        for (float x : {.30f, .39f}) {  // for cups
+          k.m.st = S(0xa9adb0, M_METAL, .28f, 0, .7f);
+          k.m.cyl({h.x - x, yf + .212f, 0}, {h.x - x, yf + .218f, 0}, .040f, .040f, 18, false);
+          k.m.st = S(0x060607, M_PLAIN, .8f);
+          k.m.cyl({h.x - x, yf + .212f, 0}, {h.x - x, yf + .2165f, 0}, .037f, .037f, 18);
+        }
+      }
     }
     k.m.st = rubber;
     for (float z : {st.z - .10f, st.z + .06f}) k.m.box({h.x + .26f, yf + .10f, z}, {.012f, .045f, .035f});
@@ -4780,8 +4826,15 @@ struct CarArt {
     for (int k = 0; k < VK_N; k++) {
       if (!shelled(k) || (first && k != VK_POLICE)) continue;
       Out &q = out[k];
+      const auto soil = [&](Mesh &a) {  // where paint gets dirty: metres behind either axle, plus a hundred to tell it from other paint. See M_CARPAINT in the shader
+        for (Vtx &v : a.v)
+          if (v.m[0] == M_CARPAINT) v.uv = {100 + VEH[k].axF - v.p.x, 100 + VEH[k].axR - v.p.x};
+      };
+      soil(q.far);
       for (int l = 0; l < 2; l++) {
         CarModel &m = q.m[l];
+        soil(m.body);
+        for (auto &a : m.part) soil(a);
         m.body = road(m.body, VEH[k].wheelR);
         for (auto &a : m.part) a = road(a, VEH[k].wheelR);
         Lod &g = lod[k][l];

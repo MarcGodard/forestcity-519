@@ -286,6 +286,14 @@ static void sportsTry(int k, float s) {
     sports.settle(K, l, last, true, "11 : 0", "THE HUBCAP");
     fprintf(stderr, "a week later: rung %d, again in %d days, $%ld\n", sports.rung(K), sports.again(K) - gEnv.day, hero.cash - c);
     sports.again(K) = gEnv.day;
+  } else if (k == 11) {  // tracks that are drawn here now, and how many it would be if they went twice as fast
+    int now_ = 0, half = 0;
+    for (long i = fx.oldest(); i < fx.marked; i++) {
+      const Fx::Mark &m = fx.marks[i % Fx::MARKS];
+      const float f = fx.filling - m.fill;
+      if (m.kind > 4 && f < Fx::FILLED && len(m.a - hero.p) < 95) now_++, half += f < Fx::FILLED * .5f;
+    }
+    fprintf(stderr, "tracks: rate %.2f, made %ld, drawn within 95 m %d, of them new %d\n", Weather::fading(), fx.marked, now_, half);
   } else if (k == 8) {  // a week is over
     for (int i = 0; i < Sport::KINDS; i++) sports.again(i) = sports.again(i) ? gEnv.day : 0;
   } else if (k == 4) {
