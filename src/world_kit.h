@@ -545,6 +545,7 @@ struct Kit {
 #include "kit_jersey.inc"
 #include "kit_town.inc"
 #include "kit_yards.inc"
+#include "kit_docks.inc"
 #include "kit_styles.inc"
 #include "kit_house_parts.inc"
 #include "kit_signs.inc"

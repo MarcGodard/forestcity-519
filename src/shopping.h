@@ -144,7 +144,7 @@ struct Shopping {
       const float l = len(flat(d.p - hero.p));
       if (d.sells == 'm' && l < 60) beacons.add(d.p, .7f, GOLD, false);
       if (d.sells && strchr("xaswhpk", d.sells) && l < 90) gDash.blip(d.p, d.sells == 'x' ? 0xf5c22a : d.sells == 'a' ? 0x6ab0ff : d.sells == 'p' ? 0x6ae08a : 0xe8e4da, d.sells == 'x' ? BI_CAR : d.sells == 'k' || d.sells == 's' ? BI_GUN : BI_DOT);
-      const bool drive = d.sells == 'a' && c && c->s().cls != VC_BICYCLE;
+      const bool drive = d.sells == 'a' && missions.cur != Missions::TRADE && c && c->s().cls != VC_BICYCLE;
       if (!foot && !drive) continue;
       const float r = drive ? l - 9 : l;
       if ((r < best ? !at || !at->sells || d.sells : r < 3.4f && at && !at->sells && d.sells) && fabsf(hero.p.y - d.p.y) < 3.5f) best = r, at = &d;  // one that sells nothing only tells its hours: it stands back

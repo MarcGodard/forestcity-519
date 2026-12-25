@@ -116,6 +116,7 @@ struct Game {
     traffic.init();
     showToys();
     work.init();
+    trades.init();
     sportsBegin(), sportsMap();
     bank.init();
     customShop.init();
@@ -225,6 +226,8 @@ struct Game {
       for (auto &q : police.u)
         if (q.on) is(q.car, q.gen);
       for (auto &q : missions.car) is(q.i, q.gen);
+      for (auto &q : trades.lent) is(q.i, q.gen);
+      for (auto &q : {trades.rig, trades.called, trades.cargo, trades.bed, trades.lorry, trades.paper.other[0], trades.paper.other[1], trades.paper.tail}) is(q.i, q.gen);
       for (auto &q : lots.held) is(q.car, q.gen);
       own |= speedway.owns(c.id, c.gen);
       if (own) {
@@ -325,6 +328,8 @@ struct Game {
     cards.step();
     speedway.step(DT);
     estate.step(DT);  // before the bed upstairs, which is at the same door
+    trades.step(DT);
+    swept.step(DT);
     riding.ask(DT);   // at a stop: behind every door, see Keys
     rails.ask();
     friends.step(DT);
@@ -414,6 +419,7 @@ struct Game {
   void load(const SaveData &d, bool anew) {
     if (mode == REPLAY) endReplay();
     beam.quit();
+    trades.setDown();
     if (hero.mode == PM_ENTER) player.stopEnter();
     if (hero.veh >= 0) cars.v[hero.veh].driver = DR_NONE;
     speedway.clear();
@@ -539,6 +545,7 @@ struct Game {
   } stand;
   bool park() {
     refund();
+    trades.setDown();
     speedway.quit();
     if (!saves.flush()) return false;
     stand = Stand();
@@ -583,7 +590,7 @@ struct Game {
       }
       Vehicle &c = cars.v[i];
       const uint32_t gen = c.gen;
-      c = q.first, c.id = i, c.gen = gen, c.driver = DR_NONE;
+      c = q.first, c.id = i, c.gen = gen, c.driver = DR_NONE, c.tow = -1;
       if (c.dent >= 0) c.dent = gDents.put(c.d), c.dentAt = gDents.puts;  // the old shape may be written over by now
       gBikes[i] = q.second, gBikes[i].gen = gen;
       now[q.first.gen] = {i, gen};
