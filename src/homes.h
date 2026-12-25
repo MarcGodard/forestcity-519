@@ -153,7 +153,15 @@ struct Homes {
       if (!own || (!Town::low(gTown.at(at.x, at.z)) && len(flat(at - p)) < 2.5f)) break;
     }
     player.fadeT = 0;
-    player.toFoot(at, own ? wrapPi(SAFE.yaw + PI) : 0);
+    float yaw = wrapPi(SAFE.yaw + PI);
+    if (!own)  // no door of his own to look at: along the street, or whatever way has no tree or post between him and the camera
+      for (float turn : {.5f, -.5f, .25f, -.25f, .75f, -.75f, 0.f, 1.f}) {
+        yaw = wrapPi(SAFE.yaw + turn * PI);
+        bool clear = true;
+        for (float d = .9f; d < 5 && clear; d += .4f) clear = !Life::blocked(at - yawDir(yaw) * d, .45f);
+        if (clear) break;
+      }
+    player.toFoot(at, yaw);
     player.board = true;
     mcam.yaw = cam.yaw = hero.yaw;
   }
