@@ -40,7 +40,7 @@ the list when it is done. The photographs are for looking only and not in the re
    in photos, .22 in the game. `ambient()` (`:525`) times 1.42, 1.33, 1.20; grade (`:1259`)
    lifts black and warms; meter (`:1224`). Tried neutral and weaker: .10. No cost.
    Overcast and rain are already close.
-3. (Done on 2026-12-25: cars of today, their mix, pickups. `src/car_shapes.inc`, `fleet()` in `src/traffic.h`.)
+3. (Done on 2026-12-25: cars of today, their mix, pickups. `src/car_shapes.inc`, `fleet()` in `src/traffic.h`. Tractors with trailers on the 401, the parkway and Dundas Street East, 30 t, since the same day.)
 4. **From the air** the city ends after 1.5 km in green fields (`FAR_R`,
    `src/world_stream.h:478`), and no lamp is lit at night. Remedy: a very coarse level of
    the whole city, lamps as points. Middle cost.

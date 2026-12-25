@@ -201,7 +201,7 @@ struct SaveOut {
   void shapes(const char *k, std::vector<std::pair<int, unsigned>> &v) {
     std::string o;
     bool any = false;
-    for (auto &q : v) o += fmt(" %u", youthOf(q.first)), any |= modern(q.first);
+    for (auto &q : v) o += fmt(" %u", youthOf(q.first)), any |= newer(q.first);
     if (any) put(k, o);
   }
   void names(const char *k, std::vector<std::string> &v) {
