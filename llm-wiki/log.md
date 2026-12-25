@@ -41,9 +41,25 @@
   got through.
 - Tried at Wharncliffe / Horton (three lanes into one, no lights) and dropped: sharing the
   room between all lanes, whoever stands inside first, holding back in turns.
-- After a scrape in a crossing a driver takes any path near his heading (`rejoin()`); he
-  used to get out and leave the car there, which locked it. People and cars waited for
-  each other in crossings (`Npc::lets`).
+- After a scrape in a crossing a driver goes back to his own lane if it lies ahead, else takes
+  any path near his heading (`rejoin()`, script word `rejoin`); he used to get out and leave
+  the car there, which locked it. People and cars waited for each other in crossings
+  (`Npc::lets`).
+- `at red` in `flow` counted those who only finish crossing (`inBox()`, both ends signalled).
+  What was left were drivers making way for a siren over a red light, which nobody does now.
+  Each red and each overlap over .4 m names itself in the log.
+- Queues got away slowly because of the first car to turn left: its path had a kink in the
+  middle of a divided crossing, driven at 1.5 m/s. `sweep()` in `src/map.h` makes one curve
+  of it. It keeps clear of those who turn left from the other side, or both lock in the middle. And nobody at a green light lets in who stands at the red one.
+- Two face to face: who gives way stays back until the other one is past (`Agent::letsT`).
+  Whoever has room behind him goes back, if the one who should cannot.
+- Where a lane ends the one whose nose is ahead goes. Nobody passes something on the other
+  side of the road when a queue stands behind it: he never got back in.
+- One take says little: the same place locks or not by how the minutes fall. Compare the
+  sums of twenty takes with other starting hours (17.02, 17.05, 17.08).
+- Tried and dropped: a queue may stand on a junction where nobody crosses anybody, as where
+  a lane to turn right leaves (Commissioners / Pond Mills); no lane to turn left that begins
+  on a piece under 30 m. Neither was better.
 - Highbury Avenue North over the tracks has two lanes each way again, as on the City's
   photographs of 2024: tags in `opened`, all on the half that is open now. Joining both
   halves was tried: asphalt of the works stays lying beside it and the crossing at Dundas
