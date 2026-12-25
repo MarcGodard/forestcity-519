@@ -285,3 +285,7 @@ date set. Known so far, from the code only:
   Each needs a choice per city before a second one can look like itself.
 - To find out first: how complete OpenStreetMap is there (buildings above all),
   a height model fine enough for steep streets, and free street photos.
+
+Weather (owner, 2026-12-24, for 0.2): online the sky of the real London, alone spells that suit the month;
+"rose-coloured glasses" in the options makes it a dry summer day for this player only, others keep the real sky.
+Instruments (owner, same day): after 0.2 a horizon and height dial for aircraft, then odometer and warning lights.
