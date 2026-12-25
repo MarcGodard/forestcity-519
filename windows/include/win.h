@@ -63,6 +63,7 @@ void winRelease(void *);
 void winListed(const char *folder, const char *version);  // what Windows shows under Apps, when the setup has put the game there
 void winCrashes(void (*broke)(unsigned code, const uint64_t *pc, int n));  // calls it when the program breaks, code 0: abort()
 int winWhere(uint64_t pc, char *name, size_t n, uint64_t *off);           // which file that address is in and how far: 2 the program, 1 another, 0 none
+bool winRuns(int pid);
 void winSystem(char *b, size_t n);
 long long winBoot();                                                      // when Windows was started, in seconds
 void winStart(const char *exe);         // another program, and out

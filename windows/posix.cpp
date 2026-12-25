@@ -111,7 +111,7 @@ static void (*gBroke)(unsigned, const uint64_t *, int);
 static LPTOP_LEVEL_EXCEPTION_FILTER gFilter;
 static int unwind(CONTEXT c, uint64_t *pc, int most) {
   int n = 0;
-  while (n < most && c.Rip) {
+  while (n < most && (c.Rip || !n)) {
     pc[n] = c.Rip - (n ? 1 : 0);  // of the callers the call, not what comes after it
     n++;
     DWORD64 base = 0, frame = 0;
@@ -148,6 +148,12 @@ int winWhere(uint64_t pc, char *name, size_t n, uint64_t *off) {
   *off = pc - (uint64_t)m;
   if (m == GetModuleHandleA(nullptr)) return 2;
   return GetModuleFileNameA(m, name, (DWORD)n) ? 1 : 0;
+}
+bool winRuns(int pid) {
+  HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)pid);
+  const bool on = h && WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
+  if (h) CloseHandle(h);
+  return on;
 }
 void winSystem(char *b, size_t n) {
   OSVERSIONINFOW v{sizeof v};

@@ -280,7 +280,7 @@ struct Front {
            : i == 6 ? std::string(Y[Env::seasonOf(dateNow())]) + ", " + Env::date(dateNow(), false)
            : i == 7 ? sim.on ? "REALISTIC" : "ARCADE"
            : i == 11 ? rims.shake ? "ON" : "OFF"
-           : i == 14 ? report.tell ? "ON" : "OFF"
+           : i == 14 ? !report.able() ? "NOT IN THIS BUILD" : report.tell ? "ON" : "OFF"
            : i == 13 ? Gps::on ? "ON" : "OFF"
            : i == 12 ? rims.cur ? "SET IT UP" : rims.n ? "NEW: SET IT UP" : "NONE FOUND"
            : i == 10 ? !update.able() ? "NOT IN THIS BUILD" : update.ask ? "ON" : "OFF"
@@ -1335,7 +1335,6 @@ Options Saves::wishes() {
   d.hide = chart.off;
   d.updates = update.ask;
   d.turns = Gps::on;
-  d.reports = report.tell;
   d.gain = front.gain;
   d.sky = front.sky;
   d.mute = ears.mute;
@@ -1355,7 +1354,6 @@ void Saves::options(const Options &d) {
   chart.off = d.hide & Chart::CAN;
   update.ask = d.updates;
   Gps::on = d.turns;
-  report.tell = d.reports;
   front.gain = d.gain;
   front.sky = d.sky;
   ears.mute = d.mute;

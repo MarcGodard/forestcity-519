@@ -29,7 +29,7 @@ struct Window {
     }
   }
   void leave() {
-    report.arrived();
+    report.leave();
     platStill();
     saves.quit();  // first: the line may be slow
     clips.leave();
@@ -352,7 +352,6 @@ struct Window {
     saves.open(Saves::folder());
     net.open(Saves::folder());
     rims.open(Saves::folder());
-    report.send();
     game.init([this](float k) { loading(k); });
     game.warm(0, pw, ph, scale, [this](float k) { loading(.95f + .05f * k); });
     game.in = Input();

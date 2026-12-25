@@ -121,7 +121,7 @@ struct SaveData {
 };
 // How he likes it, whichever game he plays. Saves of version 0.1 have the same lines among their own.
 struct Options {
-  bool music = true, shake = true, invert = false, mute = false, arcade = false, stick = false, sharp = false, updates = true, turns = true, reports = true;
+  bool music = true, shake = true, invert = false, mute = false, arcade = false, stick = false, sharp = false, updates = true, turns = true;
   long hide = Chart::OFF0;  // what the map does not show, see Chart::off
   int gain = 2, sky = 0, view[2] = {};  // mute: car radios stay off; view: the cameras
   bool wide = false, unsigned_ = false, uncued = false;  // clips: wide ones, without the name in the corner, without the hint that one is worth it
@@ -140,7 +140,6 @@ struct Options {
     v.num("sharp", sharp, 0, 1);
     v.num("map_off", hide, 0, 2147483647);
     v.num("updates", updates, 0, 1);
-    v.num("reports", reports, 0, 1);
     v.num("turns", turns, 0, 1);
     v.num("seen_home", seen, 0, 1);
     v.num("clip_wide", wide, 0, 1);

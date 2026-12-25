@@ -10,6 +10,7 @@
 //        report.txt   the same, waiting for the server. report.tries: a dot for each try
 //        loading.txt  is there from the start to the title only. Found by the next start, that one did not get so far. It may have been closed by
 //                     force or the power went, so only the third start in a row on a computer that has stayed on tells of two such
+//        reports.off  the switch in the options. Here and not among them, for a game that breaks before it has read those must send as well
 //      What ends after the title without a crash leaves nothing: closed by force, power gone, or no memory left look the same from here.
 // ============================================================================
 #ifndef GAME_BUILD  // which commit, from scripts/build-flags.sh
@@ -141,6 +142,17 @@ struct Wreckage {
     return 0;
 #endif
   }
+  static uint64_t caller(void *c) {
+#if defined(__APPLE__) && defined(__aarch64__)
+    return __darwin_arm_thread_state64_get_lr(((ucontext_t *)c)->uc_mcontext->__ss);
+#elif defined(__APPLE__)
+    return *(uint64_t *)((ucontext_t *)c)->uc_mcontext->__ss.__rsp;
+#elif defined(__x86_64__)
+    return *(uint64_t *)((ucontext_t *)c)->uc_mcontext.gregs[REG_RSP];
+#else
+    return 0;
+#endif
+  }
   static const int *kinds() {
     static const int k[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGTRAP, 0};
     return k;
@@ -155,7 +167,9 @@ struct Wreckage {
       const uint64_t pc = at(c);
       int from = 0;
       while (from < s.n && s.pc[from] != pc) from++;
-      if (from == s.n) from = 0, s.pc[0] = pc, s.n = std::max(s.n, 1);
+      Dl_info i;
+      if (!dladdr((void *)pc, &i)) from = 0, s.pc[0] = pc, s.pc[1] = caller(c) - 1, s.n = 2;  // a jump into nowhere: from there no way leads back but the last call
+      else if (from == s.n) from = 0, s.pc[0] = pc, s.n = 1;
       write(sig == SIGABRT ? "abort" : "signal", sig, s.pc + from, std::min(40, s.n - from), where);
       alarm(0);
     }
@@ -163,7 +177,7 @@ struct Wreckage {
     d.sa_handler = SIG_DFL;
     sigaction(sig, &d, nullptr);
     errno = old;
-    if (info->si_code <= 0 || sig == SIGABRT) raise(sig);  // sent, not caused: it would not come again by itself
+    if (info->si_code <= 0 || sig == SIGABRT || sig == SIGTRAP) raise(sig);  // it would not come again by itself
   }  // back to the instruction that broke, which now ends the program as if nothing had been here
   static void asked(int sig) {  // told to end while loading: nothing is wrong with it
     ::unlink(marker);
@@ -208,15 +222,17 @@ struct Report {
     snprintf(Wreckage::path, sizeof Wreckage::path, "%s/crash.txt", dir.c_str());
     snprintf(Wreckage::marker, sizeof Wreckage::marker, "%s/loading.txt", dir.c_str());
     system();
+    tell = !Shelf::kind(dir + "/reports.off");
     std::string was;
     int short_ = 0;
     const bool left = Shelf::read(Wreckage::marker, was), crashed = !access(Wreckage::path, R_OK);
     if (crashed) wait();
-    else if (left && field(was, "version") == GAME_VERSION && field(was, "build") == GAME_BUILD && same(field(was, "boot"))) {
+    else if (left && field(was, "version") == GAME_VERSION && field(was, "build") == GAME_BUILD && same(field(was, "boot")) && !runs(atoi(field(was, "pid").c_str()))) {
       short_ = atoi(field(was, "short").c_str()) + 1;
       if (short_ == 2) {
+        card = field(was, "card"), city = field(was, "city"), compose();
         note("loading", "ended twice before the title, the last time after: " + field(was, "stage"));
-        wait(), short_ = 0;
+        wait(), short_ = 0, card = city = "?";
       }
     }
     shortBefore = short_;
@@ -225,19 +241,69 @@ struct Report {
     Wreckage::before = std::set_terminate(Wreckage::ended);
     Wreckage::armed = true;
     Wreckage::arm();
+    allow(), send();
   }
+  bool able() const { return !dir.empty(); }
   // The window stands: the graphics card has a name.
   void window() {
     if (dir.empty()) return;
     const char *a = (const char *)glGetString(GL_RENDERER), *b = (const char *)glGetString(GL_VERSION);
     card = std::string(a ? a : "?") + ", " + (b ? b : "?");
+    city = gTown.on ? gTown.file : "new-york";
     compose();
     stage("window");
   }
-  // The options are read. Asks nothing of the start: a thread does it, and only when there is something.
-  void send() {
+  void leave() {  // on every way out: no thread may outlive what it uses
+    line.hang();
+    arrived();
+  }
+  void allow() {  // the switch
     if (dir.empty()) return;
-    allow();
+    Wreckage::armed = tell;
+    if (tell) return Shelf::drop(dir + "/reports.off");
+    Shelf::note(dir + "/reports.off", "");
+    for (const char *n : {"/crash.txt", "/report.txt", "/report.tries", "/loading.txt"}) Shelf::drop(dir + n);
+  }
+  void arrived() {
+    if (!loading) return;
+    loading = false;
+    if (!dir.empty()) ::unlink(Wreckage::marker);
+  }
+  void step(float dt, bool title) {  // once a picture
+    if (dir.empty()) return;
+    if (title) arrived();
+    secs = Net::real() - began;
+    if ((t += dt) < 1) return;
+    t = 0, scene = title ? "title" : "play";
+    compose();
+    rehearse();
+  }
+  // It ends by itself because something it needs is missing or refused.
+  void fail(const char *kind, const std::string &why) {
+    if (dir.empty() || !Wreckage::armed) return;
+    note(kind, why);
+    leave();
+  }
+
+ private:
+  std::string dir, card = "?", city = "?", os, boot, now = "start";
+  const char *scene = "loading";
+  int shortBefore = 0;
+  bool loading = true;
+  double secs = 0, began = Net::real();
+  float t = 0;
+  Web line;
+
+  static bool runs(int pid) {  // a second copy, started while the first is still loading
+#ifdef _WIN32
+    return pid && pid != getpid() && winRuns(pid);
+#else
+    return pid > 0 && pid != getpid() && !kill(pid, 0);
+#endif
+  }
+  // Asks nothing of the start: a thread does it, and only when there is something. But where the game broke before its title it may do so again at once: then the
+  // start waits for the answer, a few seconds at most.
+  void send() {
     const std::string f = dir + "/report.txt", tries = dir + "/report.tries";
     std::string s, t;
     if (!tell || !Shelf::read(f, s)) return;
@@ -252,43 +318,9 @@ struct Report {
       const int k = line.ask("POST", "/report", "", body, none);
       if (k >= 200 && k < 500 && k != 404 && k != 429) Shelf::drop(f), Shelf::drop(tries);
     });
+    if (field(s, "scene") == "loading")
+      for (int i = 0; i < 80 && line.busy(); i++) usleep(50000);
   }
-  void allow() {  // the switch
-    if (dir.empty()) return;
-    Wreckage::armed = tell;
-    if (tell) return;
-    for (const char *n : {"/crash.txt", "/report.txt", "/report.tries", "/loading.txt"}) Shelf::drop(dir + n);
-  }
-  void arrived() {
-    if (!loading) return;
-    loading = false;
-    if (!dir.empty()) ::unlink(Wreckage::marker);
-  }
-  void step(float dt, bool title) {  // once a picture
-    if (dir.empty()) return;
-    if (title) arrived();
-    secs += dt;
-    if ((t += dt) < 1) return;
-    t = 0, scene = title ? "title" : "play";
-    compose();
-    rehearse();
-  }
-  // It ends by itself because something it needs is missing or refused.
-  void fail(const char *kind, const std::string &why) {
-    if (dir.empty() || !Wreckage::armed) return;
-    note(kind, why);
-    arrived();
-  }
-
- private:
-  std::string dir, card = "?", os, boot, now = "start";
-  const char *scene = "loading";
-  int shortBefore = 0;
-  bool loading = true;
-  double secs = 0;
-  float t = 0;
-  Web line;
-
   static std::string field(const std::string &s, const char *k) {
     const std::string key = std::string(k) + "=";
     size_t a = s.compare(0, key.size(), key) ? s.find("\n" + key) : 0;
@@ -307,7 +339,7 @@ struct Report {
     now = s;
     if (!loading) return;
     Shelf::drop(Wreckage::marker);
-    Shelf::write(Wreckage::marker, std::string(Wreckage::head[Wreckage::cur]) + "boot=" + boot + "\nstage=" + s + fmt("\nshort=%d\n", shortBefore), 0600);
+    Shelf::write(Wreckage::marker, std::string(Wreckage::head[Wreckage::cur]) + "boot=" + boot + "\nstage=" + s + fmt("\nshort=%d\npid=%d\n", shortBefore, (int)getpid()), 0600);
   }
   void note(const char *kind, const std::string &why) {
     Wreckage::what_(why.c_str());
@@ -318,7 +350,7 @@ struct Report {
   void compose() {
     static const char *const M[] = {"foot", "board", "car", "bike", "ragdoll", "swim", "enter"};
     const bool play = !strcmp(scene, "play");
-    std::string s = fmt("version=%s\nbuild=%s\nsystem=%s\ncard=%s\ncity=%s\nscene=%s\nseconds=%d\n", GAME_VERSION, GAME_BUILD, os.c_str(), card.c_str(), gTown.on ? gTown.file.c_str() : "new-york", scene, (int)secs);
+    std::string s = fmt("version=%s\nbuild=%s\nsystem=%s\ncard=%s\ncity=%s\nscene=%s\nseconds=%d\n", GAME_VERSION, GAME_BUILD, os.c_str(), card.c_str(), city.c_str(), scene, (int)secs);
     if (play) {
       s += fmt("place=%.0f %.0f", roundf(hero.p.x / 10) * 10, roundf(hero.p.z / 10) * 10);
       if (gTown.on && !gTown.district.empty()) s += std::string(", ") + gTown.text(gTown.district[gTown.districtOf(hero.p.x, hero.p.z)].name);

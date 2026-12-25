@@ -8,4 +8,4 @@ case $1 in
   *) nm -nC "$2" ;;
 esac | grep -E '^[0-9a-f]+ [tTwW] ' | gzip -9 > $O/$1.names.gz
 [ -d "$2.dSYM" ] && cp -R "$2.dSYM" $O/$1.dSYM || cp "$2" $O/$1.program
-sed -n 's/^#define GAME_\(VERSION\|BUILD\) //p' build/version.h | tr -d '"' | tr '\n' ' ' > $O/$1.txt
+sed -nE 's/^#define GAME_(VERSION|BUILD) //p' build/version.h | tr -d '"' | tr '\n' ' ' > $O/$1.txt
