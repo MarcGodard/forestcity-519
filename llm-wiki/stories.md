@@ -47,7 +47,7 @@ that, and says so on the page of the stories.
 ## The table
 
 ```
-Story{key, title, about, people, cars, chapters, stays, prices}
+Story{key, title, about, people, cars, chapters, stays, prices, draw}
 Person{name, look, place, hours, greetings, pose}
 Car{slot 0..3, kind VK_..., place, colour, health, condition}
 Chapter{key, title, who gives it, call or nullptr, When, steps, rewards, end line, place}
@@ -66,6 +66,8 @@ Reward{pay, karma, why, car kind or -1, colour, gear, condition}
 - `stays` is a function called every tick near the first person once all is
   over: a service, a chat, a place to sit. `r.ask("...")` shows "E: ..." and is
   true when he does it. See the end of `src/tale_garage.h`.
+- `draw` (last field): what the story draws itself, near its first person or in
+  a chapter.
 - `prices`: `{kerb(x, z), percent, condition}`, the shop whose door is within
   5 m of there asks that much less from then on.
 
@@ -75,7 +77,9 @@ Reward{pay, karma, why, car kind or -1, colour, gear, condition}
 looking at the road, and is always free ground: prefer it. Metres, x to the
 east, z to the south. Yaw in degrees: 0 east, 90 south, 180 west, 270 north.
 
-To find places: `corner=RICHMOND,OXFORD` in a script tells where two streets
+To find places: `taleshops=a` lists every door that sells `a` (letters: see
+`SELLS` in `tools/city_shops.py`), `talelot=x,z,r` finds the nearest open lot
+with r metres of tarmac round it, good for cars, `corner=RICHMOND,OXFORD` in a script tells where two streets
 meet, `hours=m` which shops are near, the lists in `src/work.h`,
 `src/bank.h` and `Gigs::named()` have doors with coordinates.
 
@@ -100,8 +104,11 @@ things want E.
 | `tow(slot, WHO, place, "task")` | that car on a strap behind any other, WHO steers it. Jerks open the strap |
 | `ride(WHO, "task", slot)`, `out(WHO)` | somebody gets in beside him, and out |
 | `wait(When(), "task")` | E lets the time pass until then, at the most two days |
-| `choose("question", {{"text", "note", value}})` | E takes it, T, W and S go on |
-| `put(WHO, place)`, `walk(WHO, place, gone)` | where somebody stands from now on |
+| `choose("question", {{"text", "note", value}})` | E takes it, T, W and S go on. An option may have a condition, a cost and karma behind the value: `{"Pay for both", "both", 1, {}, 40, 2}` |
+| `hold(place, seconds, "shovel the walk", "task")` | "Hold E", a bar that fills. `.sound(SX_SCRAPE)` |
+| `still(place, seconds, "NAME OF THE BAR", "task")` | stands there without moving |
+| `spend(dollars)` | out of his pocket |
+| `put(WHO, place)`, `walk(WHO, place, gone)` | where somebody stands from now on. He is there when the player comes round the corner, also when it is far away now |
 | `seat(slot, place)` | in the dark: a car at another place |
 | `pass(minutes, "words")` | a cut, and it is later |
 | `until(function, "task")` | anything else: a function of `Run &` and the seconds since the last tick, true when done |
@@ -112,9 +119,14 @@ Hung on a step:
 
 - `.by(seconds)` too late fails the chapter. `.by(90, "late")` writes the note
   `late` instead and goes on: better, because it can matter later.
+- `.also(function)`: of `Run &` and the seconds since the last tick, called every
+  tick while the step lasts: words at a place on the road, a clock.
+- `.from(.6f)`: a bar of `.smooth` that does not begin full.
 - `.whole(.2f)` or `.whole(.2f, "dented")`: how much of its health the car may
   lose on this step.
 - `.smooth("EGGS", "broken")`: a bar that goes down with knocks and hard brakes.
+- `.later(60, {{WHO, "..."}})`: words that come so many seconds into the step,
+  which goes on.
 - `.if_(condition)` leaves the step out, `.in(slot)` only with that car,
   `.onFoot()`, `.within(radius)`, `.help("hint")` for a search.
 
@@ -122,15 +134,18 @@ A note is written as 1 when it happens and is 0 before.
 
 ## Conditions and time
 
-`is("note", value)`, `least("note", value)`, `after("chapter key")`, `over()`,
+`liked(karma)`, `money(dollars)`, `is("note", value)`, `least("note", value)`, `after("chapter key")`, `over()`,
 joined with `&&`, `||`, `!`. They fit on steps, single lines, options, cars,
 greetings, rewards, prices and `When().if_()`.
 
 `When()` with `.days(1)` since the chapter before, `.hours(9, 18)`,
+`.sunset(-1, .5f)` and `.sunrise(...)` in hours after it,
 `.week(bits)` (1 is Sunday, 62 Monday to Friday), `.season(Env::WINTER)`,
 `.rain() .snow() .white() .dry()`, `.karma(20)`, `.say("own words")`. The page
 works out when that will be, the rain included. A season can be months away:
-use it only for a chapter that can wait that long, never in the middle.
+the page then offers to let the
+time go by (ENTER twice: a cut, he wakes up at home), as for everything more
+than a night away.
 
 ## Rules of the house
 
@@ -152,6 +167,9 @@ Script words for `GRIDLOCK_SHOTS` (all of them stand in `linux/play.inc`):
 - `tale=key,n` puts the player before the person of chapter n, with the chapters
   before it done. `talenote=key,note,value` sets what he did.
 - `talelog` tells every second what the chapter is doing (give a span).
+- `taleplay=k` goes through chapters by itself: presses E, jumps from goal to
+  goal, takes option k of every question (give a span). For the logic only: it
+  drives nothing.
 - `talego` takes him to the goal of the step at once, on foot or in his car, so
   that a chapter can be gone through quickly with E.
 

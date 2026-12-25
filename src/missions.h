@@ -700,6 +700,7 @@ struct Missions {
     if (in.hit[K_ACT] && (ask || gTime - player.atPump > .3f)) gKeys.act = true;
     if (in.hit[K_T]) gKeys.retry = true;
     if (in.hit[K_OK] || in.hit[K_OLLIE] || in.hit[K_ENTER]) gKeys.ok = true;
+    gKeys.held = in.down[K_ACT];
     if (own) gKeys.dy = in.hit[K_DOWN] - in.hit[K_UP];
     if (talking() || places.busy() || own) return true;
     // F takes the car the job needs, also when something else is parked closer

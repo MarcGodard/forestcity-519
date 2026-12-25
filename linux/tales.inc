@@ -17,6 +17,7 @@
         ::W.stream(w, {0, 0, 0}, true);
         const vec3 g = onLand(w), f = Player::freeNear(g, g.y + .5f);
         const std::string at = who + fmt(" at %.1f %.1f", w.x, w.z);
+        fprintf(stderr, "tales:   %s, %s\n", at.c_str(), gMap.nameAt(w));
         if (gTown.wet(w.x, w.z)) return tell(s, at + " stands in water");
         if (len(flat(f - g)) > .8f) tell(s, at + fmt(": no room, the nearest is %.1f m away at %.1f %.1f", len(flat(f - g)), f.x, f.z));
         float at_;
@@ -85,16 +86,46 @@
       if (k == tale::all()[i]->key) return (int)i;
     return fprintf(stderr, "tale: there is no %s\n", k.c_str()), -1;
   }
-  static bool tales(const Cue &c) {  // true: it was one of them
+  static bool tales(const Cue &c, bool *wish = nullptr) {  // true: it was one of them
     const auto arg = [&](int k) {
       size_t a = 0;
       while (k-- && a != std::string::npos) a = c.text.find(',', a + (a > 0));
       return a == std::string::npos ? std::string() : c.text.substr(a + (a > 0));
     };
     if (c.what == "tales") return checkTales(), true;
+    if (c.what == "taletest") {  // a story nobody plays: the steps that no other uses yet
+      using namespace tale;
+      static const Story S = {"test", "A TEST", "Every step once.",
+        {{"ANN", []() -> Look { return tale::folk(7, true, .4f, 2, 0x5a6a58, 0x3b4d6e); }, tale::kerb(2140, -1500), When()}},
+        {{1, VK_SEDAN, tale::at(2362, -1656, -22), 0x8a1c1c}},
+        {{"walk", "WALKING", 0, nullptr, When(),
+          {tale::follow(0, {tale::kerb(2160, -1470), tale::kerb(2190, -1465)}, "Walk with Ann"), tale::hold(tale::kerb(2180, -1470), 4, "shovel the walk", "Shovel").sound(SX_SCRAPE), tale::still(tale::kerb(2170, -1470), 5, "QUIET", "Stand still"),
+           tale::choose("Pay?", {{"All of it", "paid", 2, {}, 100000}, {"Some", "paid", 1, {}, 15, 2}, {"Not for you", "paid", 3, liked(90)}}), tale::put(0, tale::kerb(2370, -1690)), tale::go(tale::at(2368, -1662), "Over there", 8), tale::talk({{0, "There you are."}})},
+          {{10, 1, "A test"}}, "Walked"},
+         {"cars", "DRIVING", 0, nullptr, When(),
+          {tale::followCar(1, 0, {tale::at(2616, -1024), tale::at(3068, 369)}, "Stay behind Ann").later(3, {{0, "This way."}}), tale::out(0)}, {}, "Drove"},
+         {"shadow", "WATCHING", 0, nullptr, When(), {tale::followCar(1, 0, {tale::at(2616, -1024), tale::at(3068, 369)}, "Do not be seen", 35, 200, 11)}, {}, "Watched"}}};
+      if (std::find(tale::all().begin(), tale::all().end(), &S) == tale::all().end()) tale::all().push_back(&S);
+      stories.init();
+      return true;
+    }
+    if (c.what == "taleshops") {  // every door that sells c, with who has made its name up: a trade in capitals is an invented one
+      for (int k = 0; k < gTown.nz; k++)
+        for (int i = 0; i < gTown.nx; i++)
+          for (auto &h : gTown.get(i, k).house)
+            for (auto &q : h.shop)
+              if (Shopping::Door d; q.sells == c.text[0] && Shopping::doorOf(h, q, d)) fprintf(stderr, "shop %c %.1f %.1f trade %c %s, %s\n", q.sells, d.p.x, d.p.z, q.trade ? q.trade : '-', gTown.text(q.name), gMap.nameAt(d.p));
+      return true;
+    }
+    if (c.what == "talelot") {  // open tarmac r m round nearest to x, z, and its street
+      const vec3 p = townLotNear({c.n[0], 0, c.n[1]}, std::max(2.f, c.n[2]));
+      fprintf(stderr, "lot %.1f %.1f, %.0f m away, %s\n", p.x, p.z, len(flat(p - vec3{c.n[0], 0, c.n[1]})), gMap.nameAt(p));
+      return true;
+    }
     if (c.what == "tale") {
       const int i = taleOf(c.text);
       if (i < 0) return true;
+      if (missions.cur >= 0) missions.quit(""), stories.stop();
       const tale::Story &s = *tale::all()[i];
       tale::Memory &m = stories.all_[i].m;
       m.n = std::max(0, std::min((int)s.chapter.size(), atoi(arg(1).c_str()) - 1)), m.done = m.n ? s.chapter[m.n - 1].key : "", m.told = true, m.day = gEnv.day - 30;
@@ -106,7 +137,7 @@
       const vec3 q = Player::freeNear(onLand(p + yawDir(yaw) * 5.f), p.y + 1), d = flat(p - q);
       player.toFoot(q, atan2f(d.z, d.x));
       mcam.yaw = cam.yaw = hero.yaw;
-      fprintf(stderr, "tale: %s, chapter %d; %s\n", s.key, m.n + 1, m.over() ? "it is over" : stories.ready(i) ? "it can begin" : stories.next(i)->when.why(m).c_str());
+      fprintf(stderr, "tale: %s, chapter %d; %s\n", s.key, m.n + 1, m.over() ? "it is over" : stories.ready(i) ? "it can begin" : stories.why(i).c_str());
       return true;
     }
     if (c.what == "talenote") {
@@ -120,6 +151,52 @@
         for (auto &q : r->m.note) s += " " + q.first + "=" + std::to_string(q.second);
       fprintf(stderr, "tale %s | job %d at %.0f %.0f veh %d hp %.2f $%ld heat %.1f | %s | %s | %s: %s | %s\n", s.c_str(), missions.cur, hero.p.x, hero.p.z, hero.veh, hero.hp, hero.cash, hero.heat, gDash.task.c_str(), gDash.tipT > 0 ? gDash.tip.c_str() : "",
               gDash.line.empty() ? "" : gDash.line[0].who.c_str(), gDash.line.empty() ? "" : gDash.line[0].text.c_str(), gDash.big.empty() ? "" : (gDash.big[0].a + ", " + gDash.big[0].b).c_str());
+      return true;
+    }
+    if (c.what == "taleplay") {  // every tick. Presses what the screen asks for and jumps to every goal: n[0] the option he takes, n[1] 1: does not jump but only presses
+      static float quiet = 0;
+      quiet += 1 / 60.f, gDash.tipT -= 1 / 60.f;  // nobody draws, so nobody else counts
+      if (!gDash.line.empty())
+        if (static float said = 0; (said += 1 / 60.f) > gDash.line.front().dur) said = 0, gDash.line.pop_front();
+      if (!gDash.big.empty()) fprintf(stderr, "big: %s, %s\n", gDash.big.front().a.c_str(), gDash.big.front().b.c_str()), gDash.big.pop_front();
+      if (missions.talking()) return quiet = 0, wish[K_OK] = fmodf(gTime, .5f) < .1f, true;
+      if (places.busy() || quiet < 1) return true;
+      const tale::Run *r = stories.run_;
+      const tale::Step *q = r && r->at >= 0 && r->at < (int)r->ch.step.size() ? &r->ch.step[r->at] : nullptr;
+      if (q && q->kind == tale::Step::CHOOSE) {
+        if (r->opt == (int)c.n[0] - 1 || quiet > 6) wish[K_ACT] = true;
+        else wish[K_T] = true;
+        return quiet = .5f, true;
+      }
+      if (gDash.tipT > 0 && gDash.tip.compare(0, 3, "E: ") == 0 && (missions.cur == Missions::STORY || gDash.tip.find("talk to") != std::string::npos)) return quiet = 0, wish[K_ACT] = true;
+      if (!stories.run_ && missions.cur < 0 && c.n[1] <= 0)
+        for (int i = 0; i < (int)stories.all_.size(); i++)
+          if (stories.ready(i) && !stories.giver(i).none())
+            if (const vec3 g = stories.giver(i).at(); len(flat(g - hero.p)) < 12 && len(flat(g - hero.p)) > 1.8f) return player.toFoot(Player::freeNear(onLand(g) + vec3{1.2f, 0, 0}, g.y + 1), PI), quiet = 0, true;
+      if (q && q->kind == tale::Step::HOLD && near2(gDash.goal, hero.p, 2, 3)) return wish[K_ACT] = true;
+      if (q && q->kind == tale::Step::STILL && near2(gDash.goal, hero.p, 2, 3)) return true;
+      if (q && c.n[1] <= 0 && !gDash.goalOn && q->kind == tale::Step::FIND && hero.veh < 0) {
+        Vehicle *v = q->slot >= 0 ? missions.veh(q->slot) : nullptr;
+        const vec3 e = Missions::game_head(), w = (v ? v->p + vec3{0, .8f, 0} : onLand(q->to.at()) + vec3{0, .4f, 0}) - e;
+        if (len(flat(w)) > 6) player.toFoot(Player::freeNear(e + flat(w) * (1 - 4.5f / len(flat(w))), e.y + 1), 0);
+        mcam.yaw = atan2f(w.z, w.x), mcam.pitch = .2f;
+        return quiet = 0, true;
+      }
+      if (!q || c.n[1] > 0) return true;
+      if (hero.veh < 0 && (q->kind == tale::Step::TOW || (q->slot < 0 && (q->kind == tale::Step::DRIVE || q->kind == tale::Step::RIDE)))) {
+        const int i = cars.spawn(VK_PICKUP, onLand(hero.p + yawDir(hero.yaw) * 4.f + vec3{0, .5f, 0}), hero.yaw);
+        if (i >= 0) player.enter(i);
+        return quiet = 0, true;
+      }
+      if (!gDash.goalOn) return true;
+      quiet = 0;
+      Vehicle *v = q->slot >= 0 ? missions.veh(q->slot) : nullptr;
+      const bool car = q->kind == tale::Step::DRIVE || q->kind == tale::Step::RIDE;
+      if (car && v && hero.veh != v->id) return player.enter(v->id), true;
+      if (!car && hero.veh >= 0 && q->kind != tale::Step::GO && q->kind != tale::Step::TOW) player.toFoot(Player::freeNear(cars.v[hero.veh].at({0, .3f, -cars.v[hero.veh].s().half.z - 1}), hero.p.y + 1), hero.yaw);
+      Cue g = c;
+      g.what = "talego";
+      if (q->kind != tale::Step::TOW) tales(g);
       return true;
     }
     if (c.what == "talego") {
