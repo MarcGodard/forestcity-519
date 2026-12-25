@@ -4,8 +4,7 @@
 
 // He is let out the next morning at nine, and the city has had the night to clean up: walls stand again, wrecks, stolen cars and litter are gone. With others
 // about, the clock is everybody's and stays; what he wrecked himself is cleared for all of them.
-static void nightInCells() {
-  if (!gEnv.live) gEnv.pass(((gEnv.hour < 4 ? 9 : 33) - gEnv.hour) * 60);
+static void cityRests() {
   if (net.on())
     net.tidy();
   else {
@@ -22,8 +21,28 @@ static void nightInCells() {
   holes.tidied(hero.veh >= 0 ? cars.v[hero.veh].gen : 0);
   edge.restore();
   W.stream(hero.p, {0, 0, 0}, true);
+}
+static void nightInCells() {
+  if (!gEnv.live) gEnv.pass(((gEnv.hour < 4 ? 9 : 33) - gEnv.hour) * 60);
+  cityRests();
   if (gEnv.live) gDash.say("RELEASED", "While you sat, the city cleaned up after you.", 0xe8e4da, 4);
   else gDash.say("RELEASED", "You spent the night in the cells. It is nine in the morning, and the city has cleaned up after you.", 0xe8e4da, 4);
+}
+// Between two chapters of a story days or months go by. Shops, shifts, work of the phone, seasons and weather follow from the date; the bank pays for one day, as for every night.
+static void weeksPass(int minutes, const std::string &line) {
+  if (gEnv.live) return;
+  if (hero.mode == PM_ENTER) player.stopEnter();
+  if (hero.veh >= 0) cars.v[hero.veh].driver = DR_NONE, cars.v[hero.veh].in = VehCtl();
+  player.toFoot(hero.p, hero.yaw);
+  gigs.as = Gigs::OFF, gigs.stop();
+  const std::string span = Stories::span(minutes);
+  clockOn(minutes);
+  hero.hp = hero.stamina = 1;
+  for (size_t i = 0; i < stories.all_.size(); i++) stories.drop((int)i);
+  estate.wake();
+  cityRests();
+  recd.low = std::max(recd.low, recd.count - 1), moments.kept.clear(), moments.open = false;  // no replay over that gap
+  gDash.say(Env::date(gEnv.day) + ", " + Env::clock(gEnv.hour), span + ". " + line, Stories::COL, 5);
 }
 // They keep him six to ten hours, until it is day if that will do.
 static void afterHospital() {
@@ -122,6 +141,7 @@ struct Game {
     customShop.init();
     police.init();
     missions.init();
+    stories.init();
     show(.95f);
     snd.prepare();
     sk8.respawn(at, 0);
@@ -229,6 +249,7 @@ struct Game {
       for (auto &q : trades.lent) is(q.i, q.gen);
       for (auto &q : {trades.rig, trades.called, trades.cargo, trades.bed, trades.lorry, trades.paper.other[0], trades.paper.other[1], trades.paper.tail}) is(q.i, q.gen);
       for (auto &q : lots.held) is(q.car, q.gen);
+      own |= stories.holds(c.id, c.gen);
       own |= speedway.owns(c.id, c.gen);
       if (own) {
         had[c.id] = c.gen;
@@ -315,6 +336,7 @@ struct Game {
     fair.step(DT);
     if (fmodf(gTime, 1.f) < DT) thingsPage.tidy();
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
+    stories.step(DT);   // beside somebody of a story as well
     work.step();        // in its ring E is for the shift, also with a shop door in reach
     shopping.step(DT);  // at the door of a shop E is for what it sells
     garages.step(DT);
@@ -759,6 +781,13 @@ struct Game {
       memset(in.hit, 0, sizeof in.hit);
       return;
     }
+    if (stories.wants && mode == PLAY) {
+      stories.wants = false;
+      mode = PAUSE;
+      front.openTales();
+      memset(in.hit, 0, sizeof in.hit);
+      return;
+    }
     if (busPage.wants && mode == PLAY) {
       busPage.wants = false;
       mode = PAUSE;
@@ -1028,6 +1057,7 @@ struct Game {
     wild.draw(b, s, v);
     if (!gTown.on) harbor.draw(b, v);
     missions.draw(b, s, v);
+    stories.draw(b, s, v);
     if (mode != REPLAY) beam.draw(s, v);
     riding.draw(b, s, v);
     rails.draw(b, s, v);

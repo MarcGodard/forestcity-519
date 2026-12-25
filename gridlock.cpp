@@ -184,6 +184,7 @@
 #include "src/sport_fish.h"
 #include "src/sport_disc.h"
 #include "src/sports_all.h"
+#include "src/stories.h"
 #include "src/saves.h"
 #include "src/wire.h"
 #include "src/net.h"

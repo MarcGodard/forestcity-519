@@ -112,6 +112,8 @@ Trust the files over this table when they disagree.
 | `src/trades.h` | 11i | work with working vehicles (`Missions::TRADE`): trucking from dock to dock with coupling by hand; `trades_plough.inc` the city's truck, snow or water; `trades_tow.inc` the tow truck, deck and winch; `trades_repo.inc` repossession, a rank of towing; `trades_bins.inc` the garbage round, with what `collection.h` has laid out. Places at docks and waiting vehicles: `trades_places.inc`, found by the script word `docks`. Tests: `linux/trades.inc` |
 | `src/riding.h` | 11g | taking the bus: waiting, paying, seat, bell, doors, skipping ahead; the others on board |
 | `src/bus_page.h` | 11h | routes, stops and next buses on the map (T), how to get somewhere by bus, the rows on the phone |
+| `src/stories.h` | 11i | stories in chapters: the table they are written in, the steps, people and cars that stand about, memory in the save, the page STORIES, the marker. A running chapter is the job `Missions::STORY`. Guide: [stories](stories.md) |
+| `src/tales.inc`, `src/tale_*.h` | - | the stories themselves, a file each |
 | `src/carvings.h` | 11e | the line each carving and animal of `kit_odd.inc` says to a player on foot |
 | `src/remember.h` | 11g | the line of each place of `kit_remember.inc` for a player on foot; the party in the pit is `posts()` in `street_life.h`, its fire kind 7 of `World::emit`, its cars `Spot::pit` |
 | `src/parts.h` | - | switches of the newest parts: load limit, wares, cards, fair, coach, freight cars |
@@ -192,7 +194,7 @@ Trust the files over this table when they disagree.
 - Linux: `linux/port.h` declares stand-ins for the Apple calls the game makes;
   `paint.cpp` (Core Graphics/Core Text on Cairo and FreeType), `sound.cpp`
   (ALSA), `screen.cpp` (X11, GLX, XInput2), `window.inc` (replaces the Cocoa
-  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
+  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for the stories: `tales.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
   `linux/fonts`.
 - Windows: `linux/port.h`, `paint.cpp`, `window.inc` and `play.inc` as well, with
   `windows/screen.cpp` (Win32, WGL, raw mouse), `sound.cpp` (WASAPI), `posix.cpp`

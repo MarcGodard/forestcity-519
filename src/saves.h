@@ -35,6 +35,7 @@ struct SaveData {
   int kinds = VK_N;  // how many there were when it was written
   Person person;
   std::vector<std::pair<int, unsigned>> rides;
+  std::vector<std::string> tales;  // see Stories::save()
   std::vector<Custom> dress;  // of each ride, see custom.h
   std::vector<std::string>
       skated, homes;  // homes: front doors of what he owns or rents, where he lives last, see homes.h. rides: kind and colour of what is his; skated: rails and ledges that have counted as new; coach: how far the first steps on the board are
@@ -132,6 +133,7 @@ struct SaveData {
     v.num("busted", busts, 0, 9999999);
     v.num("wiped_out", wipes, 0, 9999999);
     v.names("skated", skated);
+    v.names("story", tales, 900);
     v.names("home", homes);
     v.num("moved", moved, 0, 9999);
     v.num("settled", settled, 0, 1);
@@ -240,7 +242,7 @@ struct SaveOut {
     for (size_t i = 0; i < v.size(); i++)
       if (v[i].any()) put(k, fmt(" %d ", (int)i) + v[i].hex());
   }
-  void names(const char *k, std::vector<std::string> &v) {
+  void names(const char *k, std::vector<std::string> &v, size_t = 0) {
     for (auto &q : v) put(k, " " + q);
   }
   void name(const char *k, std::string &v) {
@@ -296,11 +298,11 @@ struct SaveIn {
     if (v.size() <= (size_t)i) v.resize((size_t)i + 1);
     v[(size_t)i] = Custom::unhex(p + n);
   }
-  void names(const char *k, std::vector<std::string> &v) {
+  void names(const char *k, std::vector<std::string> &v, size_t long_ = 48) {
     if (!mine(k)) return;
     std::string o;
     while (*p && (*p <= 32 || *p == 127)) p++;
-    for (; *p && o.size() < 48; p++)
+    for (; *p && o.size() < long_; p++)
       if (*p >= 32 && *p < 127) o += *p;
     if (!o.empty() && v.size() < 200 && std::find(v.begin(), v.end(), o) == v.end()) v.push_back(o);
   }

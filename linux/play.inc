@@ -156,6 +156,7 @@
 //   aside=m,k  to the nearest place m metres off the asphalt of a road (k 1: a highway; 2: a main road; 3: on dry land that far from water), facing it
 //   listen=name,parts  what is heard in that span as a WAV file beside the saves, parts > 0: that many parts of the sound each alone as well, see listen.inc (give a span)
 //   date=y,m,d,h  that day, at that hour (0: the same)    heaven=k,m  k: 1 a satellite, 2 meteors, 4 northern lights, whatever the night; m: the faintest magnitude he sees    stands  how dark it is for the eye, stands=1 and where sun, moon and planets are (give a span)
+//   tales=-1  checks every story    tale=key,n  before the person of chapter n    talenote=key,note,value    talelog=1  what the chapter does, every second (give a span)    taleshops=a  every door that sells that    talelot=x,z,r  the nearest open lot    taleplay=k  goes through whatever chapter by itself: E, jumps to the goals, takes option k (give a span)    talecars=kind  every car of that kind about    talebook=1  which stories are on    talewait=key  the days until its next chapter go by    taledent=.3  dents his car, or the nearest    talego=1  to where the step wants him: see llm-wiki/stories.md
 #include "bench.inc"
 #include "listen.inc"
 #include "buses.inc"
@@ -425,6 +426,7 @@ struct Take {
     return false;
   }
 #include "backing.inc"
+#include "tales.inc"
 #include "beam.inc"
 #include "trades.inc"
 #include "pilot.inc"
@@ -434,6 +436,7 @@ struct Take {
   }
   void act(const Cue &c) {
     const float *n = c.n;
+    if (tales(c)) return;
     if (c.what == "v") {
       if (hero.veh >= 0) nudge(hero.veh, n[0]);
       if (Vehicle *t = hero.veh >= 0 ? cars.mate(cars.v[hero.veh]) : nullptr) nudge(t->id, n[0]);
@@ -2283,6 +2286,10 @@ struct Take {
         } else if (c.what == "rail") {
           static int k = 0;
           if (k++ % 30 == 0) fprintf(stderr, "rail: t %.1f on %d car %d at %.2f %.2f %.2f, train %.1f m/s, rode %.0f, mode %d hp %.2f cash %ld, he %.1f %.1f %.1f, hour %.2f rail %.2f, room %.2f, rails %.1f m off, says %s\n", gTime, gRail.on, gRail.car, rails.l.x, rails.l.y, rails.l.z, rails.t.v, rails.rode, (int)hero.mode, hero.hp, (long)hero.cash, hero.p.x, hero.p.y, hero.p.z, gEnv.hour, gEnv.railHour(), gRail.on ? rails.room() : 0.f, *std::min_element(trains.nearD, trains.nearD + trains.line.size()), gDash.tip.c_str());
+        } else if (c.what == "taleplay") {
+          if (!taleDrives()) tales(c, want);
+        } else if (c.what == "talelog") {
+          if (i % 60 == 0) tales(c);
         } else if (c.what == "giglog") {
           if (i % std::max(1, (int)(c.n[0] * 60)) == 0) {
             fprintf(stderr, "gig t %.1f at %.0f %.0f hp %.3f/%.3f soft %.1f as %d job %d phone %d offer %zu find %d/%d job %zu aboard %d clock %.0f stars %.2f rating %.2f trips %d+%d $%ld cash %ld act %d heat %.1f karma %.1f task %s", t, hero.p.x, hero.p.z, hero.veh >= 0 ? cars.v[hero.veh].health : 0, gigs.hp, gigs.soft, gigs.as, missions.cur == Missions::GIG, (int)gigs.row.size(), gigs.offer.size(), gigs.find.step, gigs.find.tries, gigs.job.size(), gigs.aboard, gigs.clock,
@@ -2327,19 +2334,36 @@ struct Take {
         } else if (c.what == "gigrun") {
           if (piloting) continue;
           if (hero.veh < 0 || !(gDash.goalOn || driveToOn) || missions.cur < 0) continue;
+          if (missions.cur == Missions::STORY && c.n[2] > 0 && !(taleRoad = taleDrives(true))) continue;
           Vehicle &v = cars.v[hero.veh];
           static std::vector<vec3> w;
           static vec3 to;
           static size_t k = 0;
+          static bool lastBit = false;
+          const bool lastTow = missions.cur == Missions::STORY && stories.run_ && stories.run_->hook;
           float gs;
           const int gl = gigs.job.empty() ? gMap.nearest(gDash.goal, &gs, {0, 0, 0}, false, 60) : -1;  // a cab or a bus
           const vec3 end = driveToOn ? driveTo : gigs.job.empty() ? gl < 0 ? gDash.goal : gMap.at(gl, gs) : gigs.aboard ? gigs.job[gigs.job.size() > 1 && gigs.job[0].done].to.road : gigs.job[0].from.road;
-          if (len(end - to) > 1 || w.empty() || !c.done) w = gMap.route(v.p, end, v.fwd()), to = end, k = 1;
-          const float left = len(flat(end - v.p)), hand = c.n[1] <= 0 ? 3 : gigs.job.empty() ? 9 + len(v.v) * .5f : 5 + len(v.v) * .42f;
-          if (gigs.job.empty()) v.health = 1, v.broken = 0, v.wrecked = false;  // it goes through traffic without looking: only the time is wanted
+          if (len(end - to) > 1 || w.empty() || !c.done) w = gMap.route(v.p, end, v.fwd()), to = end, k = 1, lastBit = false;
+          if (c.n[2] > 0 && missions.cur == Missions::STORY && !lastBit && len(flat(end - v.p)) < 14) lastBit = true, w = {v.p, gDash.goal}, k = 1;  // off the street, onto the lot
+          const float left = len(flat((lastBit ? gDash.goal : end) - v.p)), hand = c.n[1] <= 0 ? 3 : gigs.job.empty() ? 9 + len(v.v) * .5f : 5 + len(v.v) * .42f;
+          if (gigs.job.empty()) v.health = v.fuel = 1, v.broken = 0, v.wrecked = false;  // it goes through traffic without looking: only the time is wanted
           if (gigs.job.empty() && i % 600 == 0) fprintf(stderr, "run t %.0f: job %d at step %d, %.0f m to go, %.1f m/s, $%ld on the shift, %s\n", t, missions.cur, missions.st, left, len(v.v), missions.shift, gDash.task.c_str());
           while (k + 1 < w.size() && len(flat(w[k] - v.p)) < hand) k++;
           if (k >= w.size()) continue;
+          static vec3 spot;
+          static float spotT = 0;
+          if (len(v.p - spot) > 10 || spotT > gTime) spot = v.p, spotT = gTime;
+          if (c.n[2] > 0 && hero.heat > 0) police.clear();  // it rams people, and that is not what is tested
+          if (c.n[2] > 0 && gTime - spotT > 90) {  // wedged in: this driver is not clever enough. On by a stretch, and the log says so
+            size_t j = k;
+            while (j + 1 < w.size() && len(flat(w[j] - v.p)) < 20) j++;
+            const vec3 d = norm(flat(w[j] - w[j - 1]) + vec3{1e-4f, 0, 0}), p = w[j];
+            v.p = onLand(p + vec3{0, 1, 0}) + vec3{0, .2f, 0}, v.q = qbasis(d, {0, 1, 0}), v.v = v.w = {0, 0, 0}, hero.p = v.p;
+            if (Vehicle *t = lastTow ? missions.veh(stories.run_->ch.step[stories.run_->at].slot) : nullptr) t->p = onLand(p - d * (v.s().half.x + t->s().half.x + 3) + vec3{0, 1, 0}) + vec3{0, .2f, 0}, t->q = v.q, t->v = t->w = {0, 0, 0};
+            fprintf(stderr, "run: wedged in at %.0f %.0f, moved on by %.0f m\n", spot.x, spot.z, len(v.p - spot));
+            spotT = gTime;
+          }
           const float top = std::min(c.n[0], sqrtf(std::max(0.f, 2 * 3.f * (left - 3))));
           vec3 d = norm(flat(w[k] - v.p) + vec3{1e-4f, 0, 0});
           if (c.n[1] > 0) {

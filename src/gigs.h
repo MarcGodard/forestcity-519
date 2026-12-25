@@ -11,6 +11,7 @@
 
 static void tradeTake(int k);  // trades.h: he takes the k-th job of the page
 static std::vector<std::string> busPhone(int what);  // bus_page.h: 0 stops near him, 1 opens the map, 2 the trip he is on, 3 ends it
+static bool storyPhone(int what);  // stories.h: 0 whether there are any, 1 opens their page, 2 leaves the chapter he is in
 struct Gigs {
   enum { OFF, DRIVER, COURIER };
   enum { HOUSE, FOOD, BAR, CAFE, SHOP, CORNER, CAMPUS, HOSPITAL, STATION, AIRPORT, ARENA, KINDS };
@@ -337,7 +338,7 @@ struct Gigs {
     std::string s;
     const char *no;
   };
-  enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP, BOOK, BUSES, BUSMAP, BUSEND, TRADE = 100 };  // TRADE and on: a page of trades.h, from + 30 in the middle of a job
+  enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP, BOOK, BUSES, BUSMAP, BUSEND, TALES, TALEEND, TRADE = 100 };  // TRADE and on: a page of trades.h, from + 30 in the middle of a job
   static bool book(std::string &s);  // friends.h: the contacts, when he plays with others. True: something new
   static void bookOpen();
   std::vector<Row> row;  // the page that is open, empty: none
@@ -355,7 +356,7 @@ struct Gigs {
       for (auto &o : job) o.heat = std::max(0.f, o.heat - gEnv.slept / 40);
       clock -= gEnv.slept * 60, gEnv.slept = 0;
     }
-    if (missions.cur >= 0 && missions.cur != Missions::GIG && (row.empty() || row[0].does < TRADE + 30)) offer.clear(), row.clear();  // he works for somebody else now
+    if (missions.cur >= 0 && missions.cur != Missions::GIG && missions.cur != Missions::STORY && (row.empty() || row[0].does < TRADE + 30)) offer.clear(), row.clear();  // he works for somebody else now
     missions.ask = false;
     if (!gTown.on || hero.dead || hero.busted || places.busy()) return;
     if (sitting()) return offer.clear(), row.clear();
@@ -366,13 +367,15 @@ struct Gigs {
   }
   void open(bool trip) {
     row.clear(), title.clear();
-    if (trip) row = {{DROP, !aboard ? "Cancel this trip" : as == DRIVER ? "Let " + job[0].who + " out here" : "Give up the order", nullptr}, {AWAY, "Keep going", nullptr}};
+    if (missions.cur == Missions::STORY) row = {{AWAY, "Keep going", nullptr}, {TALES, "What was I doing?", nullptr}, {TALEEND, "Leave it for another day", nullptr}, {AWAY, "Put it away", nullptr}};
+    else if (trip) row = {{DROP, !aboard ? "Cancel this trip" : as == DRIVER ? "Let " + job[0].who + " out here" : "Give up the order", nullptr}, {AWAY, "Keep going", nullptr}};
     else {
       if (as) row.push_back({GO_OFF, "Go offline", nullptr});
       if (as != DRIVER) row.push_back({GO_DRIVE, "CANOE: drive people", bar(DRIVER)});
       if (as != COURIER) row.push_back({GO_BRING, "CHIPMUNK: deliver", bar(COURIER)});
       if (transit.on) row.push_back({BUSES, "Buses near here", nullptr}), row.push_back({BUSMAP, "Bus routes and trips", nullptr});
       if (busPhone(2).size()) row.push_back({BUSEND, "End the bus trip", nullptr});
+      if (storyPhone(0)) row.push_back({TALES, "Stories", nullptr});
       row.push_back({AWAY, "Put it away", nullptr});
     }
     std::string s;
@@ -404,6 +407,8 @@ struct Gigs {
     }
     if (does == DROP) giveUp();
     if (does == BUSMAP) busPhone(1);
+    if (does == TALES) storyPhone(1);
+    if (does == TALEEND) storyPhone(2);
     if (does == BUSEND) busPhone(3);
     if (does == BUSES) {
       for (auto &s : busPhone(0)) row.push_back({BUSMAP, s, nullptr});

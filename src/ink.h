@@ -61,6 +61,7 @@ enum Icon {
   IC_PUMP,
   IC_LIFT,
   IC_BANK,
+  IC_STORY,
   IC_N
 };
 
@@ -512,6 +513,11 @@ struct Ink {
         p.poly(W_, {{48, 92}, {92, 66}, {92, 60}, {4, 60}, {4, 66}});
         for (float x : {14.f, 34.f, 54.f, 74.f}) p.fill(W_, x, 22, 10, 34);
         p.fill(W_, 6, 6, 84, 11);
+        break;
+      case IC_STORY:  // an open book
+        p.poly(W_, {{46, 76}, {28, 84}, {6, 80}, {6, 22}, {28, 26}, {46, 18}});
+        p.poly(W_, {{50, 76}, {68, 84}, {90, 80}, {90, 22}, {68, 26}, {50, 18}});
+        for (float y : {62.f, 50.f, 38.f}) p.fill(K, 14, y, 24, 4), p.fill(K, 58, y, 24, 4);
         break;
       case IC_WALK:
         p.disc(W_, 56, 84, 10);
