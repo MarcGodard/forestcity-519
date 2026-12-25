@@ -1356,7 +1356,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     g[n++] = ring(.02f, 1.0f, .002f, L.pants);
     g[n++] = ring(-.06f, 1.04f, .010f, L.pants);
     for (float t : {.35f, .65f, .92f, 1.12f}) g[n++] = drape(t, .085f + .022f * t, L.pants * (t > 1.1f ? .9f : 1));
-    for (int i = 1; i < n; i++) g[i].fo = .5f - .10f * i, g[i].rp = Q ? .012f * i : 0;
+    for (int i = 1; i < n; i++) g[i].fo = .5f - .045f * i, g[i].rp = Q ? .009f * i : 0;
     sk.lap = Q ? n : 0;
     sk.ll = .42f;
     sk.cover = stands;
@@ -1478,24 +1478,24 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     const auto collar = [&](float gap, float top, float fall, float point, float off, vec3 col) {
       const int K = Q == 2 ? 16 : 10;
       const float r0 = (L.fem ? .0440f : .0545f) * lerp(1.f, bk, .5f) * 1.13f + off;
-      vec3 p[3][17];
+      vec3 p[4][17];
       for (int i = 0; i <= K; i++) {
         const float t = (float)i / K, a = lerp(gap, TAU - gap, t), sa = sinf(a), ca = cosf(a), e = std::min(t, 1 - t) * (TAU - 2 * gap), ht = top + .009f * (1 - ca), he = ht - fall - point * expf(-e * e * 7);
         const vec3 d = sr * sa + sf * ca;
         const Sec c = ring(he, lo, ex * .6f, col);
         const float x = sa / len(c.a), y = ca / (len(c.b) * (ca > 0 ? c.f : c.k)), R = std::max(1 / sqrtf(x * x + y * y) + .007f, r0 + .010f);
-        p[0][i] = ch + nu * (ht - .026f - .36f) + d * (r0 - .004f), p[1][i] = ch + nu * (ht - .36f) + d * (r0 + .003f), p[2][i] = c.c + d * R;
+        p[0][i] = ch + nu * (ht - .026f - .36f) + d * (r0 - .004f), p[1][i] = ch + nu * (ht - .36f) + d * (r0 + .003f), p[2][i] = c.c + d * R, p[3][i] = c.c + d * (R - .006f) + nu * .003f;
       }
       const uint32_t b = (uint32_t)m.out->v.size();
-      for (int j = 0; j < 3; j++)
+      for (int j = 0; j < 4; j++)
         for (int i = 0; i <= K; i++) {
-          vec3 nn = cross(p[j][std::min(i + 1, K)] - p[j][std::max(i - 1, 0)], p[std::min(j + 1, 2)][i] - p[std::max(j - 1, 0)][i]);
+          vec3 nn = cross(p[j][std::min(i + 1, K)] - p[j][std::max(i - 1, 0)], p[std::min(j + 1, 2)][i] - p[std::max(std::min(j, 2) - 1, 0)][i]);
           const vec3 rad = p[1][i] - (ch + nu * .15f);
           nn = norm(nn);
           if (dot(nn, j ? rad + nu * .05f : nu) < 0) nn = -nn;
-          sk.put(p[j][i], nn, {.2f + .03f * i, .04f * j}, col * (j == 2 ? .96f : j ? 1.f : .7f), M_CLOTH);
+          sk.put(p[j][i], nn, {.2f + .03f * i, .04f * j}, col * (j == 3 ? .30f : j ? 1.f : .7f), M_CLOTH);  // the last row is its shadow on what lies under it
         }
-      for (int j = 0; j < 2; j++)
+      for (int j = 0; j < 3; j++)
         for (int i = 0; i < K; i++) {
           const uint32_t k = b + j * (K + 1) + i;
           m.tri(k, k + K + 1, k + K + 2), m.tri(k, k + K + 2, k + 1);
@@ -1503,12 +1503,12 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     };
     if (shirt) {
       if (!tied) bod.ribbon(jt - 2, jt, .25f, .25f, .002f, .034f, L.skin * .92f, .004f, M_FLESH);
-      collar(tied ? .16f : .42f, .526f, .036f, .026f, .001f, T);
+      collar(tied ? .14f : .40f, .528f, .042f, .034f, .002f, T * 1.04f);
     } else if (tt == 0 && L.pat == 6) {
       bod.ribbon(jt - 2, jt, .25f, .25f, .002f, .030f, L.skin * .92f, .004f, M_FLESH);
-      collar(.40f, .520f, .032f, .014f, .001f, T * .95f);
+      collar(.38f, .522f, .036f, .022f, .002f, T);
     } else if (tt == 4)
-      collar(.20f, .524f, .030f, .022f, 0, vec3{.60f, .60f, .585f}), collar(.75f, .520f, .046f, .004f, .007f, T * .92f);
+      collar(.16f, .526f, .034f, .030f, .001f, vec3{.60f, .60f, .585f}), collar(.75f, .520f, .046f, .004f, .007f, T * .92f);
     else if (tt == 3)
       collar(.62f, .530f, .060f, .010f, .007f, T * .92f);
     else if (tt == 2 && (L.open || (L.pat && L.pat != 4)))
@@ -1585,7 +1585,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
         sec(1.88f, .032f, 1, 1.18f);
         sec(1.90f, .030f, .8f, 1.0f);
       }
-      sec(1.985f, .0290f, cuff ? .8f : 1, cuff ? 1.02f : .95f);
+      sec(1.985f, .0290f, cuff ? .8f : 1, cuff ? 1.02f : .80f);
     }
     sk.fab = cloth, sk.till = 1;
     sk.gar = tt == 5 ? 0 : tt == 1 || tt == 6 ? G_KNIT : tt == 0 ? (shirt ? G_CUFFED | L.pat << 4 : G_KNIT | (tee ? 0 : L.pat) << 4) : G_SLEEVE | (tt == 4 ? 6 : tt == 3 ? 0 : L.pat) << 4;
@@ -2132,12 +2132,19 @@ static vec3 shoulderAt(const BodyIn &b, int q) { return b.pelvis + b.spine * .36
 // How one person carries himself: from his seed, sex and age.
 struct Bearing {
   float swing, sway, stoop, lift;  // arms, hips, back, feet: 1 is common, stoop 0..1
+  float toe, wide, lean, bent, down, odd;  // feet turned out, tracks apart, trunk forward, elbows, eyes on the ground, one arm more than the other
   explicit Bearing(const Look &L) {
     const float a = fmodf(L.seed * .37f, 1), b = fmodf(L.seed * .61f + .2f, 1);
     stoop = smooth(.5f, 1.05f, L.age);
     swing = lerp(.70f, 1.25f, a) * (1 - .40f * stoop);
     sway = lerp(.75f, 1.25f, b) * (L.fem ? 1.30f : 1.f) * (1 - .3f * stoop);
     lift = lerp(.85f, 1.15f, a) * (1 - .45f * stoop);
+    const float c = fmodf(L.seed * .73f + .4f, 1), d = fmodf(L.seed * .29f + .7f, 1), heavy = sat(L.belly);
+    toe = lerp(.03f, .22f, c) * (L.fem ? .7f : 1.f) + .08f * heavy;
+    wide = 1 + .28f * heavy + .15f * stoop + .12f * (d - .5f);
+    lean = .035f * (d - .35f) - .015f * heavy;
+    bent = .030f * a * c, down = .16f * d * d, odd = .22f * (b - .5f);
+    sway *= 1 + .35f * heavy;
   }
 };
 static float glance(float t, int seed) {  // where somebody looks: he holds it for a while, then turns quickly to something else. -1..1
@@ -2239,7 +2246,7 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
   // the phase runs 4.75 rad per metre, so a planted foot travels back exactly as fast as the body moves on
   const float per = TAU / 4.75f / sc, duty = .62f, c0 = phase / TAU;
   float cyc = c0 - floorf(c0), sw = cosf(TAU * cyc);
-  float lat = L.fem ? .062f : .082f;
+  float lat = (L.fem ? .062f : .082f) * bg.wide;
   float hh = lerp(.950f, .913f - .027f * cosf(2 * TAU * (cyc - .06f)), st) - .085f * react - .009f * bg.stoop + .001f * idle, wt = idle * (kind & 1 ? 1.f : -1.f) * (.72f + .28f * sinf(tm * .23f + seed)),
         roll = cosf(TAU * (cyc - .30f)),
         sway = .006f * sinf(tm * .9f) * idle;
@@ -2249,10 +2256,10 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
   b.up = U;
   b.pelvis = p + U * hh + R_ * (.022f * st * roll * bg.sway + .050f * wt * (1 - cheer) + sway) - F * (react * .10f - .01f * st);
   b.hipR = norm(R_ + F * (.15f * st * sw + .10f * wt) + U * (.045f * st * roll * bg.sway + .095f * wt * (1 - react)));
-  b.spine = norm(U + F * (.045f + .045f * st - .03f * L.belly - react * .22f + cheer * .02f + .17f * bg.stoop) - R_ * (.055f * wt * (1 - cheer) + .024f * st * roll * bg.sway));
+  b.spine = norm(U + F * (.045f + .045f * st - .03f * L.belly - react * .22f + cheer * .02f + .17f * bg.stoop + st * (bg.lean + .013f * cosf(2 * TAU * (cyc - .03f)))) - R_ * (.055f * wt * (1 - cheer) + .024f * st * roll * bg.sway));
   b.shR = norm(R_ - F * (.19f * st * sw * bg.swing + .06f * wt) - U * (.030f * st * roll + .055f * wt * (1 - react)));  // against the hips
   const float lk = .55f * glance(tm * .31f, seed) + .05f * sinf(tm * .9f);
-  b.look = norm(F + U * (-.06f + react * .05f + .05f * bg.stoop + .10f * glance(tm * .23f, seed + 9) * (1 - react)) + R_ * (lk * (1 - st * .55f) * (1 - react)));
+  b.look = norm(F + U * (-.06f - bg.down * st + react * .05f + .05f * bg.stoop + .10f * glance(tm * .23f, seed + 9) * (1 - react)) + R_ * (lk * (1 - st * .55f) * (1 - react)));
   if (sit) {
     Ground g = W.ground(p.x + F.x * .5f, p.z + F.z * .5f, p.y - .05f);
     float gy = std::max(g.y, p.y - .52f) - p.y;
@@ -2285,7 +2292,7 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
       x = lerp((q == (kind & 1) ? -.015f : .070f - .03f * bg.stoop) + rx * 2, x, st);  // the leg without weight stands in front
       pt *= st;
       y *= st;
-      vec3 d0 = norm(F + R_ * (o * lerp(q == (kind & 1) ? .16f : .36f, .12f, st))), d = d0 * cosf(pt) + U * sinf(pt), up = U * cosf(pt) - d0 * sinf(pt);
+      vec3 d0 = norm(F + R_ * (o * lerp(q == (kind & 1) ? .16f : .36f, bg.toe, st))), d = d0 * cosf(pt) + U * sinf(pt), up = U * cosf(pt) - d0 * sinf(pt);
       float pv = pt < 0 ? .13f : -.06f;
       vec3 at = p + F * x + d0 * pv + R_ * (o * side) + U * y, an = at - d * pv + up * ANKLE;
       (q ? b.anR : b.anL) = an;
@@ -2302,8 +2309,8 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
     const bool load = q && (L.bag == 2 || L.bag == 3);
     vec3 sh = ch + b.shR * (o * b.shW), out = R_ * o, h, pm{}, el = -F - U * .35f + out * .35f;
     float fat = .02f + .06f * (L.bulk - 1) + (L.topT == 5 ? .05f : L.topT == 3 ? .025f : 0) + (L.fem ? .015f : 0);
-    float fs = (q ? -1.f : 1.f) * cosf(TAU * (cyc - .035f)) * st * bg.swing;
-    h = sh + F * (.060f + (fs > 0 ? .21f : .18f) * fs) - U * (.525f - .075f * std::max(0.f, fs) - .03f * fabsf(fs)) +
+    float fs = (q ? -1.f : 1.f) * cosf(TAU * (cyc - .035f)) * st * bg.swing * (1 + o * bg.odd);
+    h = sh + F * (.060f + (fs > 0 ? .21f : .18f) * fs) - U * (.525f - .075f * std::max(0.f, fs) - .03f * fabsf(fs) - bg.bent - .003f * sinf(tm * 1.5f)) +
         out * (.045f + fat - .03f * std::max(0.f, fs));
     if (sit) {
       h = b.pelvis + F * .33f + out * .11f + U * .10f;
