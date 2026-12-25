@@ -516,7 +516,7 @@ vec4 folds(vec3 p){ float s=p.z*.9+p.y*1.15,w=sin(s*1.7+p.x*2.9)*.30+sin(p.x*4.7
 float crease(vec4 f,vec3 k){ return k.x*(.085*f.x+.075*f.y+.022*f.z)+k.y*(.085*f.w+.04*f.y)+k.z*(.03*f.x+.03*f.y); }
 #endif
 layout(location=0) out vec4 oC;                    // alpha: how strongly wet ground here mirrors the screen, picked up by the reflection pass
-uniform sampler2DArray uAtlas; uniform sampler2D uRefl,uWear,uWords,uRear,uCity; uniform vec4 uCityK; uniform float uRearOn; uniform sampler2DArrayShadow uShadow; uniform float uPlane;
+uniform sampler2DArray uAtlas; uniform sampler2D uRefl,uWear,uWords,uRear,uCity,uCover,uStrew; uniform vec4 uCityK; uniform float uRearOn; uniform sampler2DArrayShadow uShadow; uniform float uPlane;
 #ifdef LOW
 const bool hi=false;
 #else
@@ -541,10 +541,15 @@ float nw(vec2 p,float l){return textureLod(uNoise,p,max(l,0.)).r;}
 float nw(vec2 p,float l){return ns(p);}
 #endif
 #ifdef TOWN
-vec3 cityCol(vec4 t,vec2 p,vec2 dx,vec2 dy){ vec3 a=t.rgb; float green=1.-a.r/max(a.g,1e-3),bg=a.b/max(a.g,1e-3),grain=.66+.68*textureGrad(uNoise,p*.043,dx*.043,dy*.043).b,bare=1.-smoothstep(122.,150.,uYear.x)*(1.-smoothstep(285.,312.,uYear.x));
-  a=mix(a,lum(a)*mix(vec3(1.28,1.,.66),vec3(1.02,1.,.98),uSeas.x),bare*smoothstep(.02,.25,green)*mix(.8,1.,uSeas.x))*grain; if(uSeas.x<=0.) return a;      // grain: roofs, crowns and their shadows are finer than the picture
-  float lies=mix(.80,.17,smoothstep(.20,.27,bg)); lies=mix(lies,0.,smoothstep(.40,.47,bg)); lies=mix(lies,mix(.60,.36,min(t.a*1.5,1.)),smoothstep(.62,.80,bg));      // how white in snow, told by the blue in it: fields and lawns, then crowns, the river, roofs and streets
-  a*=1.-.6*uSeas.x*smoothstep(.40,.47,bg)*(1.-smoothstep(.62,.80,bg)); return mix(a,vec3(.50,.52,.55),uSeas.x*min(lies*grain,.9)); }
+// The city from the air, see World::farPicture. t: colour, a: how much of it is gardens with houses. white: how much of it lies white in snow. Both were settled for each point of the
+// picture: told here, from a colour between two points, there would be a river between a lawn and a roof. uStrew: roofs, crowns, light and shade of them, and the crowns of a wood.
+// The card finds the size of a pixel by itself, so only for whole triangles or where the edge of a branch has no weight
+vec3 cityCol(vec2 p,vec4 t,float white){
+  const mat2 T=mat2(.94,.34,-.34,.94)/1024.; vec4 s=texture(uStrew,T*p,1.3*smoothstep(1700.,5000.,length(p-uCam.xz))); vec3 a=t.rgb; float yard=t.a,bare=1.-smoothstep(122.,150.,uYear.x)*(1.-smoothstep(285.,312.,uYear.x)),wood=(1.-yard)*smoothstep(.055,.035,a.g)*smoothstep(.1,.3,1.-a.r/max(a.g,1e-3));
+  a=mix(a,mix(mix(a*.75,vec3(.069,.062,.056),s.r),vec3(.022,.036,.011),s.g),yard); float green=1.-a.r/max(a.g,1e-3),lit=mix(1.,s.b*2.,yard)*mix(1.,.35+1.3*s.a,wood);
+  a=mix(a,lum(a)*mix(vec3(1.28,1.,.66),vec3(1.02,1.,.98),uSeas.x),bare*smoothstep(.02,.25,green)*mix(.8,1.,uSeas.x))*lit; if(uSeas.x<=0.) return a;
+  float lies=mix(white*mix(1.,.4+1.2*s.a,wood),mix(mix(.80,.88,s.r),0.,s.g),yard);
+  a*=1.-.6*uSeas.x*(1.-smoothstep(0.,.10,lies)); return mix(a,vec3(.50,.52,.55)*mix(1.,.25+1.5*s.b,yard),uSeas.x*min(lies,.9)); }
 #endif
 
 float shadowTap(vec3 t,float c,mat2 R){
@@ -887,7 +892,7 @@ void main(){
 #if defined(P_BASE)&&defined(TOWN)
   bool sheet=id==0&&abs(par-.33)<.01;
   if(sheet){                     // the city beyond its tiles, see World::farPicture: one sheet, painted from the overview
-    vec4 t=textureGrad(uCity,(vP.xz-uCityK.xy)*uCityK.zw,px_*uCityK.zw,py_*uCityK.zw); alb=cityCol(t,vP.xz,px_,py_);
+    vec2 u=(vP.xz-uCityK.xy)*uCityK.zw; alb=cityCol(vP.xz,texture(uCity,u),uSeas.x>0.?texture(uCover,u).r:0.);
   }
 #else
   const bool sheet=false;
@@ -1187,7 +1192,7 @@ void main(){
 #if defined(P_BASE)||defined(P_WALL)||defined(P_GROUND)||defined(P_RICH)
   bool dry_=(id==2||id==3)&&par>.97||(id==19||id==26||id==8)&&par>.15&&par<.25; if(dry_){ wet=vec3(0.); film=vec3(0.); }
   if(!sheet&&uSeas.x>.01&&(vId>>26&1)!=0&&Ng.y>.40&&(rough>(id==7?.65:.56)||id==2||id==19)&&!dry_){      // snow (none on a street, pavement or track under a lid, see drape() in kit_town.inc): deep on lawns and roofs, trodden on pavements, ploughed off the roads. Smooth floors are indoors
-    vec2 p=vP.xz; float a=ns(p*.047),b=ns(p*.21+.3),c=texture(uNoise,p*1.1).b,n=a*.5+b*.35+c*.15,k,dirt=0.,lump=PACK?nsl(p*.9,0.)*.6+nsl(p*2.3+.2,0.)*.4:0.;
+    vec2 p=vP.xz; float a=ns(p*.047),b=ns(p*.21+.3),c=texture(uNoise,p*1.1).b,n=a*.5+b*.35+c*.15,k,dirt=0.,lump=PACK?nsl(p*.9,max(log2(fg)+7.8,0.))*.6+nsl(p*2.3+.2,max(log2(fg)+9.2,0.))*.4:0.;
 #ifdef P_GROUND
     if(id==2||id==19){ float lot=smoothstep(.055,.064,lum(vC.rgb))*step(1.5,float(id==2?2:0)); k=mix(smoothstep(.64,.74,n)*.22,smoothstep(.46,.60,n)*.78,lot); dirt=.45; alb=mix(alb,vec3(.078,.084,.094)*(.70+.6*b),uSeas.x*(id==19&&par<.5?.35:.60)); film.x=max(film.x,uSeas.x*.55*smoothstep(.62,.36,a));       // salt, and here and there it is wet
       if(id==19&&par>.5){ float t=abs(abs(abs(vUV.x)-2.05)-.78)+(b-.5)*.30,w=smoothstep(.52,.12,t)*smoothstep(.72,.40,a*.5+b*.3+c*.2); k=max(k,mix(.95,.34,w)*(.86+.14*c)*smoothstep(-.5,5.,vUV.y+(b-.5)*7.)*smoothstep(0.,1.5,vC.a*10.-abs(vUV.x)+(b-.5)*1.6)); dirt=mix(.30,.75,w); } }      // a side street: driven hard, thin where the wheels run
@@ -1212,7 +1217,7 @@ void main(){
   if(uWet>0.){ float k=uWet*smoothstep(.1,.7,Ng.y+.12); alb*=1.-.35*k; rough=mix(rough,min(rough,.42),k); }
 #endif
 #if defined(TOWN)&&!defined(P_BODY)&&!defined(P_PANE)
-  if(uNight>.01&&dist>120.&&uCityK.z>0.) far_=clamp(textureLod(uCity,(vP.xz-uCityK.xy)*uCityK.zw,3.).a*6.,.04,1.);      // no lamps, no light: fields and woods lie dark
+  if(uNight>.01&&dist>120.&&uCityK.z>0.) far_=clamp(textureLod(uCover,(vP.xz-uCityK.xy)*uCityK.zw,4.).g*6.,.04,1.);      // no lamps, no light: fields and woods lie dark
 #endif
   float ndl=dot(N,uSun),sn=ndl>-wrap&&uSunCol.g>.002?shadowAt(vP,Ng):0.,dif=max((ndl+wrap)/(1.+wrap),0.)*sn; vec3 ld=uPal[17].rgb*(lampGlow(vP)*far_*(.6+.4*N.y)),ls=vec3(0.); lamps(vP,N,V,rough,wrap,ld,ls); vec3 amb=ambient(N,vP.y);
   vec3 F0=mix(vec3(spec),alb,metal); vec3 dcol=alb*(1.-metal);
@@ -1250,8 +1255,8 @@ void main(){
   c=mix(c,glass+ls*.5,pane);
 #endif
 #if defined(TOWN)&&!defined(P_BODY)&&!defined(P_PANE)
-  if(!sheet&&uCityK.z>0.&&dist>1100.&&length(vE.xz)<2200.&&(id==12||Ng.y>.5)){      // the last tiles turn into that picture by and by, all but walls and towers
-    vec3 t=cityCol(textureLod(uCity,(vP.xz-uCityK.xy)*uCityK.zw,max(log2(max(fg,.01)/16.),0.)),vP.xz,px_,py_); c=mix(c,t*(uSunCol*max(uSun.y,0.)*.9+ambient(vec3(0.,1.,0.),vP.y)+ld),smoothstep(1100.,1480.,dist)*(1.-smoothstep(1980.,2200.,length(vE.xz)))*.85); }      // World::FAR_DROP and the width of a tile: they stay that long when he leaves
+  if(!sheet&&uCityK.z>0.&&dist>1270.&&length(vE.xz)<2200.&&(id==12||Ng.y>.5)){      // the last tiles turn into that picture by and by, all but walls and towers
+    vec2 u=(vP.xz-uCityK.xy)*uCityK.zw; float l=max(log2(max(fg,.01)/8.)-.5,0.); vec3 t=cityCol(vP.xz,textureLod(uCity,u,l),uSeas.x>0.?textureLod(uCover,u,l).r:0.); c=mix(c,t*(uSunCol*max(uSun.y,0.)*.9+ambient(vec3(0.,1.,0.),vP.y)+ld),smoothstep(1270.,1480.,dist)*(1.-smoothstep(1980.,2200.,length(vE.xz)))*.85); }      // World::FAR_DROP and the width of a tile: they stay that long when he leaves
 #endif
   c+=emi;
 #ifdef P_CUT
@@ -1515,7 +1520,7 @@ struct Prog {
   void m(const char *n, const mat4 &a) { glUniformMatrix4fv(u(n), 1, GL_FALSE, a.m); }
 };
 // Every sampler keeps one texture unit for good, so a pass only binds what changes.
-enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER, TU_REAR, TU_ICE, TU_FAR };
+enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER, TU_REAR, TU_ICE, TU_FAR, TU_COVER, TU_STREW };
 static bool gLawn = false;  // a city pack's lawns: darker than the parks of the built-in New York
 static void gaveUp(const char *kind, const char *name, const char *log);  // report.h
 static GLuint compileStage(GLenum t, const char *name, const char *src, bool common, std::string defs) {
@@ -1559,7 +1564,7 @@ static Prog makeProg(const char *name, const char *vs, const char *fs, const std
   p.use();
   static const std::pair<const char *, int> un[] = {{"uNoise", TU_NOISE}, {"uAtlas", TU_ATLAS}, {"uRefl", TU_REFL}, {"uShadow", TU_SHADOW}, {"uWear", TU_WEAR},
                                                     {"uLDat", TU_LDAT},   {"uLIdx", TU_LIDX},   {"uWave", TU_WAVE}, {"uWords", TU_WORDS},   {"uDef", TU_DEF},
-                                                    {"uLeaf", TU_LEAF},   {"uMeter", TU_METER}, {"uRear", TU_REAR}, {"uIceMap", TU_ICE}, {"uCity", TU_FAR}, {"uTex", TU_A},     {"uZ", TU_B},           {"uDepth", TU_C},
+                                                    {"uLeaf", TU_LEAF},   {"uMeter", TU_METER}, {"uRear", TU_REAR}, {"uIceMap", TU_ICE}, {"uCity", TU_FAR}, {"uCover", TU_COVER}, {"uStrew", TU_STREW}, {"uTex", TU_A},     {"uZ", TU_B},           {"uDepth", TU_C},
                                                     {"uBloom", TU_D},     {"uSsr", TU_D},       {"uAO", TU_E},      {"uRoof", TU_E},        {"uFont", TU_A}};
   for (auto &q : un) {
     GLint l = glGetUniformLocation(p.id, q.first);
@@ -2475,10 +2480,16 @@ struct Renderer : Targets {
   std::vector<Fade> fades;  // fades: pairs of meshes changing places in the main view. The first covers k of each pixel's samples, the other the rest
   std::vector<Light> lights;
   int statVer = 0;
-  GLuint farPic = 0;  // colours of the whole city from the air, a: its lit streets
-  void farPicture(int w, int h, const std::vector<uint8_t> &px, vec4 k) {
+  GLuint farPic = 0, farCover = 0, farStrew = 0;  // the whole city from the air, see World::farPicture and cityCol()
+  void farPicture(int w, int h, const std::vector<uint8_t> &px, const std::vector<uint8_t> &cover, int n, const std::vector<uint8_t> &strew, vec4 k) {
     farPic = makeTex(w, h, GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
     mips();
+    farCover = makeTex(w, h, GL_RG8, GL_RG, GL_UNSIGNED_BYTE, cover.data());
+    mips();
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 2);
+    farStrew = makeTex(n, n, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, strew.data(), true, GL_REPEAT);
+    mips();
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 2);  // it is to fade, and more of them cost .2 ms from the air
     for (int f = 0; f < FM_N; f++)
       for (Prog *p : {&scene[f], &low[f], &seen})
         if (p->id) p->use(), glUniform4f(p->u("uCityK"), k.x, k.y, k.z, k.w);  // there is no low program of panes, and an error left here would tell stock() that the card has no room
@@ -3863,7 +3874,7 @@ struct Renderer : Targets {
     tex(TU_ATLAS, GL_TEXTURE_2D_ARRAY, atlas);
     tex(TU_WEAR, GL_TEXTURE_2D, wear);
     tex(TU_WAVE, GL_TEXTURE_2D, wave);
-    if (farPic) tex(TU_FAR, GL_TEXTURE_2D, farPic);
+    if (farPic) tex(TU_FAR, GL_TEXTURE_2D, farPic), tex(TU_COVER, GL_TEXTURE_2D, farCover), tex(TU_STREW, GL_TEXTURE_2D, farStrew);
     tex(TU_LEAF, GL_TEXTURE_2D_ARRAY, leaf);
     tex(TU_WORDS, GL_TEXTURE_2D, words);
     tex(TU_LDAT, GL_TEXTURE_2D, lDat);
