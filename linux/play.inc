@@ -107,6 +107,7 @@
 //   rain=k,w  (w: how wet it is, else as it rains)  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 //   stroll=v,side,ahead,up  the people of folk walk at v m/s and the camera goes with them, that far to their right and ahead; tells how far a planted foot slides (give a span)
 //   fit  puts every top over everything for the legs and tells where it shows through; the line "wear legs build tall fem x z yaw step walk turn" shows the nine tops side by side
+//   weigh  corners, triangles and time that one person costs at every level of detail
 //   floor=v  whoever walks nearest is hit as by a car at v m/s, seen from the side
 //   person=n  the n-th surprise is his character (0: tells who he is)    page  opens the page CHARACTER from the game
 //   guests=n,first  n other players made up on the spot, in a row on either side of him, each read as from the line (give a span)
@@ -195,7 +196,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
+      } else if (c.what != "weigh" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -984,6 +985,8 @@ struct Take {
       fprintf(stderr, "floor: %d at %.1f %.1f, limp %d\n", k, p.x, p.z, life.npc[k].rag);
     } else if (c.what == "fit") {
       fit();
+    } else if (c.what == "weigh") {
+      weigh();
     } else if (c.what == "quit") {
       saves.quit();
       fprintf(stderr, "quit: %d writes, page %d, mode %d\n", saves.writes, (int)front.page, (int)game.mode);
@@ -2965,6 +2968,47 @@ struct Take {
     Look l = p.own();
     p.body(l);
     return l;
+  }
+  // What it costs to draw people: corners, triangles and time for one of them, by level of detail, over 400 of the wardrobe, half of them walking.
+  static void weigh() {
+    static const int S[] = {Env::SUMMER, Env::WINTER};
+    const int was = gEnv.season;
+    for (int e : S) {
+      gEnv.season = (decltype(gEnv.season))e;
+      std::vector<Look> l;
+      std::vector<Skel> k;
+      for (int i = 0; i < 400; i++) {
+        Rng r(1000 + i);
+        l.push_back(outside(randomLook(r)));
+        k.push_back(walkSkel(hero.p, 0, i * 1.37f, i & 1 ? 1.4f : 0, 0, 0, false, l[i], i));
+      }
+      for (int lod = 0; lod < 4; lod++) {
+        Mesh m;
+        MB b(&m);
+        size_t v = 0, t = 0;
+        double best = 1e9;
+        for (int n = 0; n < 9; n++) {
+          v = t = 0;
+          const double t0 = now();
+          for (int i = 0; i < 400; i++) {
+            m.clear();
+            if (lod < 3) drawPerson(b, k[i], l[i], lod);
+            else drawFar(b, k[i], l[i]);
+            v += m.v.size(), t += m.i.size() / 3;
+          }
+          best = std::min(best, now() - t0);
+        }
+        fprintf(stderr, "weigh %s level %d: %.0f corners %.0f triangles %.1f us\n", e == Env::WINTER ? "winter" : "summer", lod, v / 400., t / 400., best / 400 * 1e6);
+      }
+      double best = 1e9;
+      for (int n = 0; n < 9; n++) {
+        const double t0 = now();
+        for (int i = 0; i < 400; i++) k[i] = walkSkel(hero.p, 0, i * 1.37f, i & 1 ? 1.4f : 0, 0, 0, false, l[i], i);
+        best = std::min(best, now() - t0);
+      }
+      fprintf(stderr, "weigh poses %.2f us\n", best / 400 * 1e6);
+    }
+    gEnv.season = (decltype(gEnv.season))was;
   }
   // Every top over everything for the legs, every build and height, standing, walking and running: where what is under the top shows through it, and where an edge has a spike.
   static void fit() {
