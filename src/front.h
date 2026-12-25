@@ -1292,6 +1292,7 @@ struct Front {
       estate.draw(hud.help);
       casino.draw(hud.help);
       gigs.draw(hud.help);
+      riding.show(hud.help);
       hud.take(20, ink.H - 206, 184, 206);
       Ink::Dim d(ink, (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA));
       mapNeeds(false);

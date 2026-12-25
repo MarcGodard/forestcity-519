@@ -16,6 +16,8 @@ static Look crewOf(const Vehicle &c) {
 }  // the person seen at the controls, for when he is pulled out
 static void nightInCells();  // game.h, once everything it tidies is known
 static void afterHospital();
+static Skel rideSkel();  // riding.h
+static void rideKeys(const Input &in);
 struct Player {
   // ---- state ----
   enum Act { A_MOVE, A_AIR, A_LAND, A_ROLL, A_CLIMB, A_VAULT, A_FENCE, A_HIT };
@@ -2261,6 +2263,8 @@ struct Player {
       entering(k, dt);
     else if (hero.riding())
       driving(k, dt);
+    else if (hero.mode == PM_RIDE)
+      rideKeys(k);
     else if (hero.mode == PM_RAGDOLL)
       limp(k, dt);
     if (hero.mode != PM_BOARD) pose(dt);
@@ -2448,6 +2452,13 @@ struct Player {
       stow = 1;
       return;
     }
+    if (hero.mode == PM_RIDE) {
+      sk = rideSkel();
+      slide = {0, 0, 0};
+      loc = moved(sk, base(), hero.yaw, {0, 0, 0}, 0);
+      stow = 1;
+      return;
+    }
     Skel t;
     if (hero.mode == PM_ENTER && target >= 0 && stage != S_WALK)
       t = doorway(cars.v[target]);
@@ -2617,7 +2628,7 @@ struct Player {
     if (hide || len(v.eye - s.sk.j[J_HEAD]) < .42f) return;
     drawPerson(b, s.sk, look, 0);
     drawItem(s.sk, s.item, s.aim);
-    if (s.mode != PM_CAR && s.mode != PM_BIKE && s.mode != PM_SWIM) fx.feet(s.sk, len(s.pos - v.eye));
+    if (s.mode != PM_CAR && s.mode != PM_BIKE && s.mode != PM_SWIM && s.mode != PM_RIDE) fx.feet(s.sk, len(s.pos - v.eye));
   }
   // Cross hairs, or brackets round whoever is locked on. Drawn over the finished picture.
   void sight(const View &v, float a = 1) const {
