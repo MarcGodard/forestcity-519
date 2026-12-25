@@ -56,7 +56,8 @@ struct SaveData {
     v.num("bank_days", bankDays, 0, 99999);
     v.num("seconds", secs, 0, 1e9);
     v.num("kinds", kinds, 0, 99);
-    v.cars("rides", rides);
+    v.cars("rides", rides);      // the new kinds as their elders, so that an older game keeps the car
+    v.shapes("shapes", rides);  // and what they really are
     v.num("ride", pick, 0, 31);
     v.num("murray", bought, 0, STOCK_N);
     v.num("outfit", outfit, 0, 9999);
@@ -194,8 +195,14 @@ struct SaveOut {
   }
   void cars(const char *k, std::vector<std::pair<int, unsigned>> &v) {
     std::string o;
-    for (auto &q : v) o += fmt(" %d 0x%06x", q.first, q.second);
+    for (auto &q : v) o += fmt(" %d 0x%06x", elder(q.first), q.second);
     put(k, o);
+  }
+  void shapes(const char *k, std::vector<std::pair<int, unsigned>> &v) {
+    std::string o;
+    bool any = false;
+    for (auto &q : v) o += fmt(" %u", youthOf(q.first)), any |= modern(q.first);
+    if (any) put(k, o);
   }
   void names(const char *k, std::vector<std::string> &v) {
     for (auto &q : v) put(k, " " + q);
@@ -239,6 +246,12 @@ struct SaveIn {
     v.clear();
     for (double a, b; v.size() < 32 && next(a) && next(b);)
       if (a >= 0 && a < VK_N && b >= 0 && b <= 0xffffff) v.push_back({(int)a, (unsigned)b});
+  }
+  void shapes(const char *k, std::vector<std::pair<int, unsigned>> &v) {
+    if (!mine(k)) return;
+    double a;
+    for (auto &q : v)
+      if (next(a)) q.first = younger(q.first, a > 0 && a < 99 ? (uint32_t)a : 0);
   }
   void names(const char *k, std::vector<std::string> &v) {
     if (!mine(k)) return;
@@ -350,13 +363,13 @@ struct Saves {
   static bool parse(const std::string &s, SaveData &d) {
     d.kinds = 0;
     const int known = lines(s, d);
-    if (d.kinds < VK_N) {  // from before there was a tank, or before anything flew: the four on two wheels have moved up
+    if (d.kinds < VK_LAV + 1) {  // from before there was a tank, or before anything flew: the four on two wheels have moved up
       const int was = (d.kinds ? d.kinds : 15) - 4, by = VK_SPORTBIKE - was;
       for (auto &q : d.rides) q.first += q.first >= was ? by : 0;
       const uint64_t low = (1ull << was) - 1;
       d.list = (d.list & low) | (d.list & ~low) << by;
-      d.kinds = VK_N;
     }
+    d.kinds = VK_N;
     d.mend();
     return known >= 3;
   }

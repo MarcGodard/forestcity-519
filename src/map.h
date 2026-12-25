@@ -1439,7 +1439,7 @@ struct CarSigns {
     stripe[1] = gTown.ink("highway_stripe2", 0xd8a51c);
   }
   inline static vec4 plate[PLATES], cabDoor, cabRoof[2], cabMedal, cabAd[3], copDoor, copRear, copRoof, hwDoor, hwRear, hwRoof, lawSign[2], truck[4], truckRear, van[4], medic, learner, haul[2], busAd[4], busDest[3],
-      busNum, busName, busNo[4], busNoW[4], busRoute[3], busSide[3], tankName, tankMark, lavPlate, dials, radio, crack, shard, badge[8];
+      busNum, busName, busNo[4], busNoW[4], busRoute[3], busSide[3], tankName, tankMark, lavPlate, dials, radio, crack, shard, badge[13];
   static std::string serial(Rng &r, const char *f) {
     std::string s;
     for (; *f; f++) s += *f == 'A' ? (char)"ABCDEFGHJKLMNPRSTUVWXYZ"[r.i(23)] : *f == '0' ? (char)('0' + r.i(10)) : *f;
@@ -1821,9 +1821,9 @@ struct CarSigns {
       p.text("HOW'S MY DRIVING?", F_COND, 36, 150, 74, 0x18181a, 290);
       p.text("555-0100  UNIT 27", F_HELV, 24, 150, 32, 0x18181a, 290);
     });
-    static const char *bn[] = {"REGAL", "Senator", "pico 1.6", "VESPER", "BANDIT", "TAMARACK", "Regent", "WORKHORSE"};
-    static const char *bf[] = {F_COPPER, F_BRUSH, F_HELV, F_FUTURA, F_IMPACT, F_FUTURA, F_BRUSH, F_IMPACT};
-    for (int i = 0; i < 8; i++) badge[i] = A.add(190, 40, [&](Paint &p) { p.text(bn[i], bf[i], i == 1 || i == 6 ? 40 : 30, 95, 20, 0xdfe3e6, 182); });
+    static const char *bn[] = {"REGAL", "Senator", "pico 1.6", "VESPER", "BANDIT", "TAMARACK", "Regent", "WORKHORSE", "TRILLIUM", "BUSHLINE", "HALDEN", "finch", "HOMESTEAD"};
+    static const char *bf[] = {F_COPPER, F_BRUSH, F_HELV, F_FUTURA, F_IMPACT, F_FUTURA, F_BRUSH, F_IMPACT, F_HELV, F_HELV, F_HELV, F_HELV, F_HELV};
+    for (int i = 0; i < 13; i++) badge[i] = A.add(190, 40, [&](Paint &p) { p.text(bn[i], bf[i], i == 1 || i == 6 ? 40 : 30, 95, 20, 0xdfe3e6, 182); });
   }
 };
 // ---- printing for the police: the helicopter, the armoured trucks, the barriers ----
