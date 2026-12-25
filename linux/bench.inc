@@ -81,8 +81,8 @@ struct Bench {
     sky.push_back(std::move(f));
     Cost::on = R.prof = false;
     land(1);
-    const double met = now();
-    if (own) pc.cost((float)(met - last) * 1000, R.gpuMs), pc.tell(true);
+    const double met = now();  // the window waits for the card in its swap, which is no work: Pacer is told the time until then
+    if (own) pc.cost((float)(a - last) * 1000, R.gpuMs), pc.tell(true);
     while (beat > 0 && now() < last + (own ? pc.each : 1) / beat) usleep(100);
     const double b = now();
     const float ms = (float)(b - last) * 1000;
