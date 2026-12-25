@@ -384,7 +384,7 @@
       case PR_POLELAMP_MAIN: {
         const bool lit = isPoleLamp(k), main = k >= PR_POLE_MAIN;
         MB m = mb();
-        const Finish wood = S(k == PR_POLE_NEW || k == PR_POLELAMP_NEW ? 0xb8a888 : 0x9c948a, M_PLAIN, .95f), pin = S(0x8c9094, M_STONE, .4f);
+        const Finish wood = S(k == PR_POLE_NEW || k == PR_POLELAMP_NEW ? 0x8f8570 : 0x7c756b, M_PLAIN, .95f), pin = S(0x8c9094, M_STONE, .4f);
         m.st = wood;
         m.cyl({0, 0, 0}, {0, PROPS[k].h, 0}, .17f, .11f, 8);
         if (main)
@@ -566,7 +566,11 @@
       case PR_BIG + 1:
       case PR_BIG + 2:
       case PR_BIG + 3:
-      case PR_BIG_END: {
+      case PR_BIG_END:
+      case PR_TALL:
+      case PR_TALL + 1:
+      case PR_TALL + 2:
+      case PR_TALL_END: {
         const float h = PROPS[k].h, t = PROPS[k].r;
         grownTree(k);
         solid(SOL_CYL, {0, 0, 0}, {t + .02f, 0, t + .02f}, 0, 0, h * .5f, h * .5f, SF_WOOD, true);

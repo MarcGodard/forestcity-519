@@ -633,12 +633,13 @@ struct Pilot {
     if (!rude || care == MINDS) {
       float s;
       int l = gMap.nearest(c.p, &s, norm(flat(f)), true, 9);
-      if (l >= 0 && !gMap.lane[l].link && rude) {
+      if (l >= 0 && gTown.on && inBox(gMap.lane[l])) {  // between the halves of a crossing nobody stops
+      } else if (l >= 0 && !gMap.lane[l].link && rude) {
         const Lane &q2 = gMap.lane[l];
-        if (gMap.light(q2.n1, q2.phase, gTime) == SG_RED) hold = std::min(hold, sqrtf(121 + q.brk * std::max(0.f, q2.len - s - q.half)));
+        if (gMap.lamp(q2, gTime) == SG_RED) hold = std::min(hold, sqrtf(121 + q.brk * std::max(0.f, q2.len - s - q.half)));
       } else if (l >= 0 && !gMap.lane[l].link) {
         const Lane &q2 = gMap.lane[l];
-        Signal g = gMap.light(q2.n1, q2.phase, gTime);
+        Signal g = gMap.lamp(q2, gTime);
         float left = q2.len - s - q.half - .6f;
         if (g != SG_GREEN && left > (g == SG_YELLOW ? v * v / (2 * q.brk) : -1.5f)) stop = std::max(0.f, left);
         if (gMap.lane[l].spd * 1.15f < hold) hold = gMap.lane[l].spd * 1.15f;

@@ -324,6 +324,7 @@ struct Input {
   void still() { pad = rim = false, lx = ly = steer = gas = brake = clutch = hand = 0, gear = NO_LEVER; }
 };  // mx, my: mouse travel since the last tick, points; wheel: its notches, up is more
 
+static double gSignals = 0;  // what the clock of the signals is ahead of gTime: online they follow one that everybody shares, see Net::lamps()
 static float gTime = 0;  // world time in seconds; drives water, signs and signals (rewinds during replay)
 
 // E, T and Return, pressed since the last tick, and whose they are. A place (door, shop, bed, job, a question on the phone) looks at E or T only while he stands where it would do

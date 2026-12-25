@@ -181,7 +181,8 @@ struct Game {
     for (bool &q : R.tqOn) q = false;
     R.gpuMs = 0;
     R.calm = 0;
-    R.scale = 1;
+    R.sharpness(1);
+    R.stock();
     R.lite = false;  // as if nothing had happened
   }
   // A number that is none spreads to everything it touches. A car or a passer-by who has caught one is gone; the player is put back where he was well a moment
@@ -591,6 +592,7 @@ struct Game {
       net.note = "Your games cannot be written on this computer, so you stay in this one.";
       return;
     }
+    net.lamps(0, true);  // before the streets fill
     load(d, anew);
     saves.away = true;
     saves.begin(d, saves.slot, true);
@@ -1020,8 +1022,10 @@ struct Held {
 struct Pacer {
   double hz = 60, last = 0, owe = 0, flip = 0, off = 0, due = 0;
   int each = 1, good = 0, bad = 0, rest = 0, slip = 0;
+  int tried = 0;
+  bool trying = false;  // the picture is made softer to see whether every beat can be had
   bool loose = false, smooth = true;  // smooth: every beat of a fast screen, at the price of a softer picture
-  int tried = 0, pause = 1800;  // pause: pictures until the next try, longer after each that failed
+  int pause = 600;  // pictures until the next try, longer after each that failed
   float cpu = 0;
   int held = 0;
   void screen(double h) {
@@ -1059,30 +1063,34 @@ struct Pacer {
     if (rest > 0) rest--;
     const double P = 1000 / hz;
     if (each == 1) {
-      bad = ms > .95 * P ? bad + 3 : std::max(0, bad - 1);
+      const bool all = !smooth || cpu_ > .95 * P || R.scale < R.least + .02f;  // nothing left to give; else a softer picture is already on its way
+      bad = ms > .95 * P ? bad + 3 * all : std::max(0, bad - 1);
       if (bad > 60) {
         each = 2;
         bad = good = 0;
-        rest = 1800;
+        rest = pause, pause = std::min(pause * 2, 9600);
       }
     } else {
-      good = ms < .7 * P ? good + 1 : 0;
-      if (good > 120 && rest <= 0) {
+      good = ms < .92 * P ? good + 1 : 0;
+      if (good > 40 && rest <= 0 && (trying || (R.scale == 1 && ms < .80 * P))) {  // or it would do as it is, sharp
         each = 1;
         good = bad = 0;
       }
     }
   }
-  // Tells the renderer how long it may take. A place too heavy for every beat even at the lowest sharpness gets the sharp picture back for half a minute.
+  // Tells the renderer how long it may take. A place too heavy for every beat even at the lowest sharpness gets the sharp picture back, for ten seconds at first.
   void tell(bool smooth_) {
-    if (smooth_ != smooth) smooth = smooth_, rest = tried = 0, pause = 1800;
+    if (smooth_ != smooth) smooth = smooth_, rest = 0, pause = 600;
     const float P = (float)(1000 / hz);
-    const bool fast = hz > 90 && smooth && (each == 1 || (rest <= 0 && cpu < .65f * P));  // a processor too slow for it is not helped by fewer points
-    tried = fast && each == 2 ? tried + 1 : 0;
-    if (tried > 480) rest = pause, tried = 0, pause = std::min(pause * 2, 14400);
-    if (each == 1 && ++held > 3600) held = 0, pause = 1800;
-    R.least = fast ? .66f : .55f;
-    R.budget = std::min(13.5f, P * (fast ? each == 1 ? .86f : .66f : hz > 90 ? 1.62f : .82f));
+    const bool able = hz > 90 && smooth && cpu < .65f * P;  // a processor too slow for it is not helped by fewer points
+    // Not tried blindly: only where the card would keep up at a sharpness that is still allowed, told from what it needs now.
+    trying = each > 1 && able && rest <= 0 && tried <= 180 && R.gpuMs > 0 && R.fits(.86f * P) > (trying ? .66f : .75f);
+    const bool fast = each == 1 ? hz > 90 && smooth : trying;
+    if (tried > 0 && !fast) rest = pause, pause = std::min(pause * 2, 9600);  // given up, for whatever reason: the picture was soft for nothing
+    tried = trying ? tried + 1 : 0;
+    if (each == 1 && ++held > 3600) held = 0, pause = 600;
+    R.least = fast ? .72f : .55f;  // softer than that a sharp picture on every other beat is the better one
+    R.budget = std::min(13.5f, P * (fast ? each == 1 ? .90f : .86f : hz > 90 ? 1.62f : .82f));
   }
   // Seconds to hold a finished picture back so that it goes out on the right beat. Whether handing it over waits for the screen differs from system to system:
   // if it does, flip tells where the beat is, and if not, an even distance to the last one has to do; the hair less lets a delay that crept in wear off.

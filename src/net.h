@@ -144,7 +144,7 @@ struct Net {
   double hidT = 0;
   double sendT = 0, lookT = 0, statT = 0, saveT = 0, clock = 0, joinT = 0, retry = 0, skyT = 0, adT = 0, lostT = 0;
   double wall = 0, rail = 0, railT = 0;  // hours since 1970 at skyT, on the clocks of London and in the timetable of the trains; railT: the latter as shown
-  float sun = 0;
+  float utc = 0;
   int want = 0, last = -1;
   std::string sentLook;
   uint32_t lastGen = 0;
@@ -551,7 +551,12 @@ struct Net {
   double wallNow() const { return wall + (real() - skyT) / 3600; }
   double railNow() const { return rail + (real() - skyT) * Env::FAST / 60; }
   static void split(double t, int &day, float &hour) { day = (int)floor(t / 24), hour = std::min(23.9999f, (float)(t - 24. * day)); }
-  void home() { gEnv.live = false, gEnv.sun = 0; }  // whoever calls this puts the hour of his own game back
+  // Signals run on the clock of the trains, in real seconds. now: a new game, his streets are still empty. Else it is drawn there gently, so no green goes out under somebody.
+  void lamps(float dt, bool now = false) {
+    const double off = (now ? railNow() : railT) * 60 / Env::FAST - gTime - gSignals;
+    gSignals += now || fabs(off) > 600 ? off : std::clamp(off, -.25 * dt, .25 * dt);
+  }
+  void home() { gEnv.live = false, gEnv.utc = 0; }  // whoever calls this puts the hour of his own game back
   void sky() {  // the hour and weather of this world, at once
     gEnv.live = true;
     railT = railNow();
@@ -560,11 +565,12 @@ struct Net {
   }
   // Every tick, in place of the game's own clock. That of the trains is drawn gently to the server's: ticks come in bursts, and a train must not jerk.
   void tock(float dt) {
-    split(wallNow(), gEnv.day, gEnv.hour), gEnv.sun = sun;
+    split(wallNow(), gEnv.day, gEnv.hour), gEnv.utc = utc;
     railT += Env::FAST * dt / 60;
     const double off = railNow() - railT;
     railT = fabs(off) > .02 ? railNow() : railT + off * std::min(1.f, dt * 1.5f);
     split(railT, gEnv.railDay, gEnv.rail);
+    lamps(dt);
   }
   void sky(const Js &c) {
     const auto hour = [&](const char *k) { return std::max(0., std::min(23.999999, c[k].n)); };
@@ -573,7 +579,7 @@ struct Net {
     const Js &w = c["sky"];
     const auto of = [&](const char *k, float lo, float hi) { return clampf((float)w[k].n, lo, hi); };
     weather.real = {of("fall", 0, 1), of("white", 0, 1), of("fog", 0, 1), of("cloud", 0, 1), of("lies", 0, 1), of("temp", -45, 45), w["wind"].kind == Js::NUM ? of("wind", 0, 150) : 14, w["wet"].kind == Js::NUM ? of("wet", 0, 1) : -1};
-    sun = 12.9f - (12 + 81.25f / 15) - clampf((float)c["utc"].n, -12, 14);  // noon of orb(), and of London at 81.25 degrees west
+    utc = clampf((float)c["utc"].n, -12, 14);
     skyT = real();
   }
   void meet(const Js &p) {

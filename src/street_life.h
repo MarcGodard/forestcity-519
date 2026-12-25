@@ -1276,6 +1276,7 @@ struct Life {
     bool lead = true, jog = false, fan = false, tourist = false, vendor = false, jay = false, puppet = false, mood = false;
     const Lines *lines = nullptr;  // lk: his clothes in gWardrobe. lead: of a pair, the one who picks the way. pal: who sits next to him. by: who floored him.
                                    // mood: gets up angry. lines: what he will say when it sinks in. pose: for a puppet
+    float lets = 0;  // seconds he has stood for a car that stands for him
     float lat = 0, t = 0, think = 0, stopT = 20, stun = 0, cool = 0, hp = 1, cheer = 0, clap = 0, phone = 0, talk = 0, gaze = 0, hype = 0, hypeT = 0,
           guts = .5f, stuck = 0, limp = 0, a = 0, b = 0, face = 0, bite = 0, eyeT = 0, dread = 0, downT = 0, fuss = 0, slow = 1, petYaw = 0, petPh = 0,
           petV = 0, gy = 0;
@@ -1874,8 +1875,9 @@ struct Life {
         Npc &n = npc[i];
         n.post = (int)k;
         n.fan = ps[k].fan;
-        for (int t = 0; party && t < 20 && (n.look.hatT > 5 || n.look.wear & (WR_BELT | WR_BADGE | WR_VEST | WR_APRON | WR_BRASS | WR_TIE)); t++) n.look = randomLook(r);  // nobody comes from work in a cook's hat
+        for (int t = 0; party && t < 20 && ((n.look.hatT > 5 && n.look.hatT < 9) || n.look.wear & (WR_BELT | WR_BADGE | WR_VEST | WR_APRON | WR_BRASS | WR_TIE)); t++) n.look = randomLook(r);  // nobody comes from work in a cook's hat
         n.look.hold = 0;
+        if (n.look.bag == 2 || n.look.bag == 3) n.look.bag = 0;
         n.b = (float)(k % 3);
         n.lk = gWardrobe.put(n.look);
       }
@@ -1980,7 +1982,7 @@ struct Life {
   bool mayCross(const Npc &n, const WalkNet::Link &l) const {
     float T = l.len / 1.9f;
     if (l.nd >= 0) {
-      if (gMap.walk(l.nd, l.ph, gTime, clampf(T - 2, 4, 8)) && roadClear(l, 2.2f)) return true;
+      if (gMap.walk(l.nd, l.ph, gTime, clampf(T - 1.5f, 4, 12)) && roadClear(l, 2.2f)) return true;
       return n.jay && len(l.p - me) < 70 && gMap.light(l.nd, l.ph, gTime) != SG_GREEN && roadClear(l, T + 1.5f);
     }
     return roadClear(l, T * .8f);
@@ -2133,15 +2135,17 @@ struct Life {
         sl = std::min(sl, clampf((vf + (ah - .72f) * 1.5f) / std::max(.3f, speed), .0f, 1.f));
       }
     }
+    bool halts = false;
     if (l && l->kind == WalkNet::CROSS && l->nd >= 0 && gMap.light(l->nd, l->ph, gTime - 6) != SG_RED)
       for (int k = 0; k < nc; k++) {  // he stops for a car the lights have caught in the junction
         const Vehicle &c = *car[k];
         if (c.mode != VM_RAIL || c.lane < 0 || len(c.v) > 2.5f || !gMap.lane[c.lane].link || gMap.lane[c.lane].n0 != l->nd ||
-            gMap.light(l->nd, gMap.lane[c.lane].phase, gTime) == SG_GREEN)
+            gMap.lamp(gMap.lane[c.lane], gTime) == SG_GREEN || (n.lets > 2.5f && len(c.v) < .3f))
           continue;
         const vec3 w = c.local(n.p), t = c.local(n.p + bd * 1.3f), h = c.s().half;
-        if (!(w.x > 0 && fabsf(w.z) < h.z + .9f) && (fabsf(t.z) < h.z + .9f || w.z * t.z < 0) && t.x > h.x && t.x < h.x + 6) sl = 0;
+        if (!(w.x > 0 && fabsf(w.z) < h.z + .9f) && (fabsf(t.z) < h.z + .9f || w.z * t.z < 0) && t.x > h.x && t.x < h.x + 6) sl = 0, halts = true;
       }
+    n.lets = halts ? n.lets + n.think : std::max(0.f, n.lets - n.think * .1f);
     n.slow = sl;
   }
   // Keeps people out of each other. Soft, so a crowd squeezes past.
@@ -2280,6 +2284,7 @@ struct Life {
     }
     int l = n.link >= 0 && len(at(n.link).p + at(n.link).d * clampf(dot(n.p - at(n.link).p, at(n.link).d), 0, at(n.link).len) - n.p) < 6 ? n.link
                                                                                                                                          : net.find(n.p, 34);
+    if (l < 0 && gTown.on) l = net.find(n.p, 150);  // out of a car in the middle of a wide crossing: there he would stand in the way for good
     if (l < 0) {
       n.mode = M_STAND;
       n.home = n.goal = n.p;
@@ -2581,12 +2586,13 @@ struct Life {
     }
     float v = std::min(len(cv), 24.f);
     hit(e.who, n.p + vec3{0, .7f + r.r(-.2f, .2f), 0}, cv * .85f + out * (1 + v * .10f) + vec3{0, 1.2f + v * .13f, 0}, sat((v - 4) / 13) * r.r(.8f, 1.2f));
-    n.by = c->driver == DR_PLAYER ? 0 : c->driver;
+    const int by = cars.culprit(*c);
+    n.by = by;
     for (auto &m : folk())
       if (up(m) && !upset(m) && len(m.p - n.p) < 20) startle(m, n.p, .8f);
     noiseAt(SX_OOH, n.p, .3f, r.r(.9f, 1.05f));
     gather(n.p, 26, .5f, L_LOOK);
-    if (c->driver == DR_PLAYER) report(n.p, 60, .7f);
+    if (by == DR_PLAYER) report(n.p, 60, .7f);
   }
 
   // ---- being hit ----
@@ -2864,7 +2870,8 @@ struct Life {
       if (!c.on || v < 2.4f || len(c.p - me) > 95) continue;
       vec3 f = flat(c.v) / v, rt = side(f);
       const float hx = c.s().half.x, w = c.s().half.z + .38f;
-      const bool wild = c.driver == DR_PLAYER || c.driver == DR_NONE || c.driver == DR_RACER || c.driver == DR_COP;
+      const int by = cars.culprit(c);
+      const bool wild = by == DR_PLAYER || by == DR_NONE || by == DR_RACER || by == DR_COP;
       for (int i = 0; i < NPC_N; i++) {
         Npc &n = npc[i];
         if (!up(n) || fabsf(n.p.y - c.p.y) > 2.5f) continue;
@@ -2902,7 +2909,7 @@ struct Life {
           n.slide = n.dir * 1.2f;
           speak(n, L_DODGE, true);
           shout(n, .4f);
-          if (c.driver == DR_PLAYER) gEvents.push(EV_PED_SCARED, n.p, v, i, 0);
+          if (by == DR_PLAYER) gEvents.push(EV_PED_SCARED, n.p, v, i, 0);
         } else if (wild && t < 1.5f && n.cool <= 0 && len(c.v) > 4) {
           vec3 out = rt * (fabsf(o) > .1f ? sgn(o) : 1.f);
           n.cool = 1.6f;
@@ -4169,7 +4176,7 @@ struct Life {
             f.wait = 0;
           }
           const auto &x = at(f.next);
-          bool go = x.kind != WalkNet::CROSS || x.nd < 0 || f.kit & FG_RUN || gMap.walk(x.nd, x.ph, gTime, clampf(x.len / 1.6f - 2, 4, 8));
+          bool go = x.kind != WalkNet::CROSS || x.nd < 0 || f.kit & FG_RUN || gMap.walk(x.nd, x.ph, gTime, clampf(x.len / 1.6f - 2, 4, 12));
           if (go) {
             f.link = f.next;
             f.next = -1;
@@ -4517,7 +4524,7 @@ struct Traffic {
     bool shut = false, run = false, limp = false, late = false, vacant = false;
     vec3 fear;  // at: tick of the last move    // ticket: order of entering the junction; run: going through on this yellow; late: the brakes are on
     float cd[3] = {};
-    char why = 0;  // why: what the junction in front makes him wait for: l the light, x no room beyond it, c somebody crossing, y right of way (for tests).
+    char why = 0;  // why: what the junction in front makes him wait for: l the light, x no room beyond it, w the next light or who stands before it, k one who already waits in the middle, o somebody across his way, c somebody crossing, y right of way (for tests).
                    // held: distance to the car ahead, the junction, anything else (for tests)
   };
   struct Ob {
@@ -4543,6 +4550,7 @@ struct Traffic {
     bool left = false;            // of a town: whoever is on it turns left at the next junction or right behind it
     bool calm = false;            // where nobody speeds: by a school or a park, in the heart of the city
     std::vector<int> up;          // of a town: the paths that lead into it
+    bool blind = false;           // of a town: all ways on end in a turn back
     std::vector<int> feed;        // of such a piece: the paths that lead into it
   };  // per lane: straight, flat, its direction, tangents and speed limits at its points, lowest limit, right of way, and for links the lane they leave. shut:
       // nobody drives there: it lies over another road's lane, or is a turn that would only hold others up; ease: how well the traffic gets away at the end of
@@ -4697,7 +4705,7 @@ struct Traffic {
   void promote(vec3 c);
   void sync(int i, float dt);
   void crashed(int i, float dt);
-  bool rejoin(Agent &a);
+  bool rejoin(Agent &a, bool loose = false);
   void getOut(Agent &a, int mood);
   void parked(vec3 c);
   void hear(vec3 c);
@@ -4718,6 +4726,7 @@ struct Traffic {
     return fabsf(dot(e, d)) < VEH[VK_BUS].half.x + 1.5f && fabsf(e.x * d.z - e.z * d.x) < VEH[VK_BUS].half.z + .4f;
   }
   static bool seen(vec3 p, float reach = INF);
+  static bool shown(const Agent &a, float reach = INF) { return seen(a.p, reach) || (a.rig && seen(a.U, reach)); }
   static uint8_t b8(float x) { return (uint8_t)clampf(x * 255 + .5f, 0, 255); }
 };
 static Traffic traffic;

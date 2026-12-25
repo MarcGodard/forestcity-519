@@ -89,6 +89,10 @@ struct BusTake {
       }
     for (int k = 0; k < 9; k++) {
       const int f = o->foe >= 0 ? o->foe : o->whom;
+      if (f >= 2000 && f - 2000 < NPC_N) {
+        const auto &n = life.npc[f - 2000];
+        fprintf(stderr, "busride:     by somebody on foot at %.1f %.1f, mode %d, act %d, heads %.1f %.1f, slow %.2f, v %.2f, stands for a car %.1f s, link %d, mate %d, stun %.1f, cool %.1f\n", n.p.x, n.p.z, n.mode, n.act, n.dir.x, n.dir.z, n.slow, len(n.v), n.lets, n.link, n.mate, n.stun, n.cool);
+      }
       if (f < 0 || f >= Traffic::AG) return void(fprintf(stderr, "busride:     by %d\n", f));
       o = &traffic.ag[f];
       fprintf(stderr, "busride:     by %d %s%s at %.0f %.0f, lane %d%s, %.0f to its end, plan %d, stage %d, v %.1f, why %c, foe %d, whom %d, halt %d, wait %.0f, lat %.1f to %.1f, squeeze %.0f\n", f, VEH[o->kind].name, o->bus >= 0 ? " of a line" : "", o->p.x, o->p.z, o->plan[0], gMap.lane[o->plan[0]].link ? " link" : "", gMap.lane[o->plan[0]].len - o->s, o->plan[1], o->st, o->v, o->why ? o->why : '-', o->foe, o->whom, o->halt, o->wait, o->lat, o->latT, o->squeeze);

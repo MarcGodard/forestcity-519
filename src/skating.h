@@ -977,7 +977,7 @@ struct Skater {
     int b = -1;
     float bd = 9;
     for (auto &c : cars.v) {
-      if (!c.on || c.wrecked || c.driver == DR_NONE || c.driver == DR_PLAYER || c.s().cls != VC_CAR || fabsf(c.p.x - pos.x) > 9 || fabsf(c.p.z - pos.z) > 9 ||
+      if (!c.on || c.wrecked || cars.culprit(c) == DR_NONE || cars.culprit(c) == DR_PLAYER || c.s().cls != VC_CAR || fabsf(c.p.x - pos.x) > 9 || fabsf(c.p.z - pos.z) > 9 ||
           c.up().y < .85f || c.speed() < -.5f)
         continue;
       vec3 l = c.local(pos), h = c.s().half;

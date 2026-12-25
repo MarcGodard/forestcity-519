@@ -29,56 +29,34 @@ date and hour beside the like view in the game, and drives by script on a level
 road. Most disturbing first. Line numbers are those of that commit. Take an entry off
 the list when it is done. The photographs are for looking only and not in the repository.
 
+## Done
+
+1 sun and lamps by the date, 2 light of a clear day, 3 cars (`src/car_shapes.inc`),
+4 the city from the air, by day and night (`World::farPicture()`, `Renderer::farLamps()`), 6 Thames, 7 calendar of the trees,
+8 asphalt near the eye, 10 leaves without a mirror, 11 haze, 12 clouds of each day,
+14 fronts nobody described, 17 hydro poles and wires,
+15 lawns, 16 farmland through the year, 18 night down town, 19 shadow under cars,
+28 winter twigs. The numbers of the others stay.
+
 ## First ten
 
-1. **Sun**: `Env::orb()` (`src/renderer.h:1961`) is Manhattan's, turned for its street
-   grid. In London it stands up to 57 degrees off in the afternoon, sets some 40 minutes
-   too early in summer, and `night()` (`:1952`) lights the lamps with the real sun
-   14 degrees up. Remedy: 42.98 north, no turn, noon at 13.45 (12.45 in winter), night by
-   height of the sun. Tried, agrees with a photo that has the sun in it. No cost.
-2. **Light of a clear day**: no deep shade and a brown veil. Darkest 5% of a picture .07
-   in photos, .22 in the game. `ambient()` (`:525`) times 1.42, 1.33, 1.20; grade (`:1259`)
-   lifts black and warms; meter (`:1224`). Tried neutral and weaker: .10. No cost.
-   Overcast and rain are already close.
-3. (Done on 2026-12-25: cars of today, their mix, pickups. `src/car_shapes.inc`, `fleet()` in `src/traffic.h`. Tractors with trailers on the 401, the parkway and Dundas Street East, 30 t, since the same day.)
-4. **From the air** the city ends after 1.5 km in green fields (`FAR_R`,
-   `src/world_stream.h:478`), and no lamp is lit at night. Remedy: a very coarse level of
-   the whole city, lamps as points. Middle cost.
-5. **Trees** are too low and too sparse from afar: tallest leafy kind 12.5 m
-   (`src/kit_trees.inc:23`), real ones 15 to 20 m and closed over the street; small ones
-   are left out far away (`src/kit_town.inc:2043`). Needs kinds of 17 and 21 m and a bake
-   (`tools/city_bake.py:995`). Middle cost.
-6. **Thames**: navy sea waves; real: flat, olive, mirrors its banks, gravel edge.
-   `src/renderer.h:912`, `:400`, `:357`, colour `src/kit_town.inc:11`. Small cost.
-7. **Calendar of the trees**: full red on 3 October (real: green), leaves and blossom from
-   16 March (real: bare until late April). `seasonOf()` (`src/renderer.h:1939`) knows
-   nothing between four states. Remedy: day of the year in the leaf shader, duller colours.
-8. **Asphalt**: brown clouds without stone, thick smooth cracks; fine contrast a third to
-   two thirds of a photo's. `src/renderer.h:835`. Needs fine detail near the eye. Small.
+5. **Trees**: kinds of 17 and 21 m are built (`PR_TALL`, `leafy()` in `src/kit_trees.inc`), and woods have
+   them at once. Those of the streets come with the next full bake (`kin()` in `tools/city_bake.py`:
+   trunks of 52 and 75 cm).
 9. **People** (mostly done on branch `folk`, 2026-12-25): what is left is hair as one
    shell with loose locks on it, laps of seated people modelled in few corners, arms that
    are stiff at the elbow with a phone at the ear, few kinds of bags.
-10. **Leaves mirror the sky** and turn blue in the shade: id 12 passes `rough<.86`
-    (`src/renderer.h:1047`). Tried `shine` 0: gone. Saves a little.
 
 ## The rest, in order
 
-11. Haze hides downtown at 2.7 km and the low sky is cream or lilac, not blue
-    (`src/renderer.h:2910`, `:2861`). None.
-12. Clouds are flat scraps, always the same (`src/renderer.h:1108`). Small.
 13. No cars at the kerb of shopping streets (`src/traffic.h:324`). Small.
-14. Fronts nobody described: same beige stone, royal blue panes (`src/renderer.h:776`).
-15. Lawns and verges without blades (`src/renderer.h:922`). Small to middle.
-16. Farmland is lawn: no ploughed field, corn, wide gravel, hedgerow. Small.
-17. Hydro poles: clean beige, no transformers, wires break into dots. None.
-18. Night down town: all amber, violet sky; real lamps mostly white, brighter shops. None.
-19. Wide black cloud under every car (`src/renderer.h:1135`). None.
-20. Highway: no tractor with trailer, cracks of a side street. Small.
+20. Highway: no concrete wall in the middle, no green signs over the road, no high masts.
 21. Every signal has the same 44 s, people get 7 s for any width (`src/map.h:641`, `:656`).
 22. Nobody hesitates at green (`src/traffic.h:1628`); some cars roll in 3 to 4 s after red.
 25. On foot 4.0 m/s without SHIFT; people walk 1.1 to 1.4 (`src/player.h:701`). Owner decides.
-26. Sound: highway quieter than a side street, night as loud as day (`src/audio.h:6199`).
-28. Winter twigs lilac or white, real ones dark (`src/renderer.h:959`, `:1052`). None.
+26. Sound: the distant hum now follows hour and highway (`place()` in `src/audio.h`), but single cars and
+   steps drown it: Wortley at 23:00 is .7 dB quieter than at 14:00 (real: 10), the shoulder of a highway
+   5 dB quieter than a street (real: louder).
 29. Hard braking for nothing, 12 to 18 times in 70 s; see the branch `jams` first.
 30. Two of five stops on a wet road took 47 and 52 m in place of 34. Cause unknown.
 

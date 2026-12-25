@@ -90,7 +90,7 @@ struct Weather {
       float h = hour - back;
       int d = day;
       while (h < 0) h += 24, d--;
-      wet = soak(wet, spell(d, h), Env::orb(h, gEnv.dec()).y, len(breeze(h, d, 0)), .25f);
+      wet = soak(wet, spell(d, h), gEnv.sunAt(d, h).y, len(breeze(h, d, 0)), .25f);
     }
     return wet;
   }
@@ -149,7 +149,7 @@ struct Weather {
     go(is.white, to.white, .05f);
     go(is.fall, to.fall, .06f), go(is.fog, to.fog, .03f), go(is.cloud, to.cloud, .04f), go(is.lies, to.lies, .02f), go(is.temp, to.temp, .2f);
     is.wind = to.wind;
-    const float up = Env::orb(gEnv.sunHour(), gEnv.dec()).y, wind = gEnv.live ? is.wind / 14 : len(breeze(gEnv.hour, gEnv.day, 0));
+    const float up = gEnv.sunAt(gEnv.day, gEnv.hour).y, wind = gEnv.live ? is.wind / 14 : len(breeze(gEnv.hour, gEnv.day, 0));
     if (!gTown.on)
       go(wet, damp(is), wet < damp(is) ? .05f : .015f);
     else if (!jump)

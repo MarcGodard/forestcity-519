@@ -331,7 +331,7 @@ struct Wildlife {
   }
 
   // ---- squirrels ----
-  static float rootOf(int kind) { return kind >= PR_YARD && kind <= PR_BIG_END ? PROPS[kind].r : kind >= PR_TREE_A && kind <= PR_TREE_C ? .13f : 0; }
+  static float rootOf(int kind) { return kind >= PR_YARD && kind <= PR_TALL_END ? PROPS[kind].r : kind >= PR_TREE_A && kind <= PR_TREE_C ? .13f : 0; }
   static bool park(vec3 p, float in = 0) {  // Victoria Park, between its four streets
     static const vec2 c[] = {{67, -370}, {-75, -750}, {110, -819}, {253, -440}};
     for (int i = 0; i < 4; i++) {
@@ -490,7 +490,7 @@ struct Wildlife {
     Env::dateOf(gEnv.day, y, m, d);
     return (m == 12 || (m == 1 && d < 7)) && gEnv.hour > 12 && gEnv.hour < 23 && gEnv.lamps();
   }
-  static const int KINDS = 14, HUES = 4;
+  static const int KINDS = PR_TALL_END - PR_YARD + 4, HUES = 4;  // see kindOf()
   GpuMesh lamps[KINDS][HUES];
   bool hung[KINDS][HUES] = {};
   struct Lit {
@@ -502,14 +502,14 @@ struct Wildlife {
   };
   std::vector<Lit> lit;
   int litVer = -1;
-  static int kindOf(int k) { return k >= PR_YARD && k <= PR_BIG_END ? k - PR_YARD : k >= PR_TREE_A && k <= PR_TREE_C ? 11 + k - PR_TREE_A : -1; }
+  static int kindOf(int k) { return k >= PR_YARD && k <= PR_TALL_END ? k - PR_YARD : k >= PR_TREE_A && k <= PR_TREE_C ? PR_TALL_END - PR_YARD + 1 + k - PR_TREE_A : -1; }
   static unsigned hue(int h) {
     static const unsigned c[] = {0xffe0a0, 0x4060ff, 0xe03040, 0x30c060};
     return c[h];
   }
   template <class F>
   static void along(int kind, float step, F &&f) {  // f(place, on the trunk): round it, then out along its nine thickest limbs, for a tree of this kind
-    const auto &bone = W.proto[kind < 11 ? PR_YARD + kind : PR_TREE_A + kind - 11].bone;
+    const auto &bone = W.proto[kind <= PR_TALL_END - PR_YARD ? PR_YARD + kind : PR_TREE_A + kind - (PR_TALL_END - PR_YARD + 1)].bone;
     const float pitch = .30f;
     for (size_t b = 0, out = 0; b < bone.size() && out < 9; b++) {
       const auto &o = bone[b];

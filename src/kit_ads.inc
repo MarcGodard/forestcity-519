@@ -67,7 +67,7 @@
         // The same thing out of another list, and trees that would grow through the picture or right before it.
         props.erase(std::remove_if(props.begin(), props.end(), [&](const Prop &q) {
           const vec3 d = flat(q.p - b.p);
-          const bool tree = (q.kind >= PR_TREE_A && q.kind <= PR_TREE_C) || (q.kind >= PR_YARD && q.kind <= PR_BIG_END) || (q.kind >= PR_SPRUCE && q.kind <= PR_CEDAR);
+          const bool tree = (q.kind >= PR_TREE_A && q.kind <= PR_TREE_C) || (q.kind >= PR_YARD && q.kind <= PR_TALL_END) || (q.kind >= PR_SPRUCE && q.kind <= PR_CEDAR);
           return ((q.kind == PR_BOARD || q.kind == PR_BOARD_S) && len(d) < 9) || (tree && fabsf(dot(d, u)) < 6 && dot(d, n) < 14 && dot(d, n) > (b.faces == 2 ? -14 : -4));
         }), props.end());
         prop(PR_BB_FRAME + b.kind, b.p, b.yaw, (uint32_t)k + 1);

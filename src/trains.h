@@ -349,6 +349,12 @@ struct Trains {
     }
     return NEVER;
   }
+  // Metres somebody on this lane can go back before he is on the rails. rear: where his back is.
+  float behind(int id, float rear) const {
+    if (id < 0 || id >= (int)lanes.size() || lanes[id].first < 0) return NEVER;
+    const float d = rear - lanes[id].second - lanes[id].clear;
+    return d < -2 * lanes[id].clear ? NEVER : std::max(0.f, d);
+  }
   // The train that keeps a crossing shut. left: real seconds until its last car is over, below 0 when it stands.
   const Train *blocks(const Cross &c, float &left) const {
     const Train *o = nullptr;
@@ -538,7 +544,7 @@ struct Trains {
         const float high = top(c) - q.c.y - FLOOR;
         if (j >= t.locos && low(c) && high < (pw > .5f ? .6f : .25f)) {  // deep under it he is not thrown back out for a bounce
           const float room = L - BOGIE - eu - fabsf(u);
-          const bool his = c.driver == DR_PLAYER;
+          const bool his = cars.culprit(c) == DR_PLAYER;
           if (room > 0) {
             if (his && (!beneath || over_ != t.id)) side_ = w > 0 ? 1 : -1, over_ = t.id;
             if (his && !beneath) pressed = 0;
@@ -584,7 +590,7 @@ struct Trains {
           c.v += f * ((t.v - dot(c.v, f)) * .01f);
         }
         if (bang < 3) continue;
-        if (c.driver == DR_PLAYER) paid = t.id;
+        if (cars.culprit(c) == DR_PLAYER) paid = t.id;
         cars.hurt(c.id, at, f, std::min(.4f, bang * .025f));
         gEvents.push(EV_CRASH, at, bang, c.id, -1);
         noiseAt(SX_CRASH, at, sat(bang / 14), .7f);
