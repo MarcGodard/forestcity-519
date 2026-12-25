@@ -907,6 +907,7 @@ struct World {
     for (int i = 0; i < workers; i++) pool.emplace_back([this] { run(); });
   }
   // City packs: the far look of every tile within FAR_R, nearest first, a few at a time.
+  vec3 ahead{1e6f, 0, 1e6f};  // where he is about to find himself: that place is built as well, so that nothing has to wait for it. 1e6: nowhere
   void farStream(vec3 p, bool block) {
     LAP("World::farStream");
     for (;;) {
@@ -915,7 +916,7 @@ struct World {
       size_t room = 1 << 20;
       for (auto &t : tile) {
         if (t->kind != TK_TOWN) continue;
-        const float d = t->dist(p);
+        const float d = std::min(t->dist(p), std::max(0.f, t->dist(ahead) + (FAR_R - 700)));  // there as far as a jump would wait for
         const int s = t->afar;
         if (s == Tile::QUEUED) busy++;
         if (s == Tile::BUILT && (block || room)) {
@@ -1042,6 +1043,7 @@ struct World {
   // Keeps the right tiles loaded around p; v lets it look ahead. Call once per frame. With block set it finishes everything in range before returning.
   void stream(vec3 p, vec3 v, bool block = false) {
     LAP("World::stream (lists)");
+    if (block) ahead = {1e6f, 0, 1e6f};
     if (gTown.on) farStream(p, block), mend(), ice(p);
     for (;;) {
       std::vector<Tile *> want;
@@ -1049,7 +1051,7 @@ struct World {
       vec3 q = p + v * 1.6f;
       for (auto &t : tile) {
         if (t->kind == TK_WATER || t->kind == TK_LAND) continue;
-        t->d = std::min(t->dist(p), t->dist(q));
+        t->d = std::min({t->dist(p), t->dist(q), std::max(13.f, t->dist(ahead))});
         int s = t->state;
         if (s == Tile::QUEUED) busy++;
         if (s == Tile::LIVE) {
