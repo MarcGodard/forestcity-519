@@ -4334,7 +4334,7 @@ void Police::dispatch(float dt) {
   for (auto &q : u)
     if (q.on && q.law && q.task == Squad::CHASE) {
       n += q.crew > 0 || insiders((int)(&q - u)) > 0;
-      big += cars.v[q.car].kind == VK_SUV;
+      big += cars.v[q.car].kind == (gTown.on ? VK_CROSS : VK_SUV);
       van += cars.v[q.car].kind == VK_VAN;
     }
   if (spawnT <= 0) {
@@ -4348,7 +4348,7 @@ void Police::dispatch(float dt) {
         const float hv = hero.riding() ? len(hero.v) : 0;
         const int side = hv < 8 || unseen > 1.2f ? 0 : quick > 0 && r.chance(.5f) ? -1 : 1;
         if (!spot(side < 0 ? 44 : 75, side < 0 ? 95 : 145, side, p, yaw)) return;
-        int k = van < vans[st] ? VK_VAN : big < suvs[st] ? VK_SUV : VK_POLICE;
+        int k = van < vans[st] ? VK_VAN : big < suvs[st] ? gTown.on ? VK_CROSS : VK_SUV : VK_POLICE;
         int i = unit(k, p, yaw, k == VK_VAN ? 4 : 2, Squad::CHASE);
         if (i >= 0 && side < 0) {
           Vehicle &c = cars.v[u[i].car];

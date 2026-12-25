@@ -735,7 +735,9 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   const int id = n.id;
   const bool left = n.kit & KT_LEFT;
   const float S0 = left ? -1.f : 1.f;
+  bool moved_ = false;
   auto reach = [&](int q, vec3 h, float w, vec3 pole, vec3 palm) {
+    moved_ = true;
     int a = q ? J_SHR : J_SHL;
     vec3 e = lerp(j[a + 2], h, w);
     j[a + 1] = ik2(j[a], e, UARM * sc, FARM * sc, pole);
@@ -790,8 +792,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
         reach(fr, j[fr ? J_SHR : J_SHL] + yawDir(n.yaw + n.gaze) * .52f + U * .10f, w, out - U * .4f, U * -.07f);
         break;
       case HD_FOLD:
-        reach(1, ch - Rt * .115f + F * .185f - U * .145f, w, Rt * .7f - U, F * -.07f);
-        reach(0, ch + Rt * .085f + F * .165f - U * .205f, w, Rt * -.7f - U, F * -.07f);
+        for (int q = 0; q < 2; q++) reach(q, ch + (foldAt(q, {}, Rt, F, girthOf(L))) * sc, w, Rt * (q ? .8f : -.8f) - U - F * .2f, q ? F * -.055f + Rt * .045f : F * -.065f - U * .02f);
         break;
       case HD_TONGS: {
         float a = t0 * 1.4f + id;
@@ -913,6 +914,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
     reach(0, j[J_HIPL] - Rt * .12f + d * .16f + U * .05f, 1, -F - U * .4f - Rt * .4f, Rt * .07f);
   }
   j[J_LOOK] = j[J_HEAD] + norm(lk) * (.2f * sc);
+  if (moved_) clearArms(k, L);
   return k;
 }
 
@@ -4571,7 +4573,7 @@ struct Traffic {
   std::vector<uint8_t> drove;  // tiles whose driveways are in spot
   uint32_t round = 0;
   float fullAt = -1;  // hour of the last look at who is in
-  static int8_t anyCar(Rng &q);
+  static int8_t anyCar(Rng &q, int where);
   void bin(int i) { spotBin[((int)floorf(spot[i].p.x / 40) & 63) * 64 + ((int)floorf(spot[i].p.z / 40) & 63)].push_back(i); }
   bool wanted(const Spot &k) const;
   bool occupied(const Spot &k) const;

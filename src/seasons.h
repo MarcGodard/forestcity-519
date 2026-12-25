@@ -68,7 +68,14 @@ static Look summery(Look l, const float *u, bool runs) {
     l.pants = worn(pickOf({0xa8946a, 0x8f8778, 0x5a6d8e, 0x74777c, 0x47597a}, u[4] / .75f), .5f);
   return l;
 }
-static Look outside(Look l, float t) {
+// What hangs in the hall in London from November to March: seven of ten black, charcoal, navy or grey, then olive, brown and wine; one in twelve is bright.
+static vec3 coatColour(bool fem, bool coat, float a, float b) {
+  if (a < .08f) return worn(pickOf({0x6a2622, 0x24507a, 0x7a5a2c, 0x2f5a44, 0x7a7e86}, b), .7f);
+  if (a < .62f) return worn(pickOf({0x17181b, 0x1c1d21, 0x1c1d21, 0x23262e, 0x2b2d33, 0x1f2a40, 0x232c40, 0x3a3d44}, b), .8f);
+  if (coat) return worn(pickOf({0x7a6248, 0x4a4d55, 0x3b332c, 0x5a5e66, 0x4a2228, 0x8a8072}, b), .7f);
+  return fem ? worn(pickOf({0x4a4d55, 0x3f4638, 0x4a2228, 0x857c6a, 0x5c5546, 0xa09a8c, 0x35453e, 0x6a5a48}, b), .7f) : worn(pickOf({0x4a4d55, 0x3f4638, 0x474a36, 0x5c5546, 0x5a5e66, 0x4a3a2c, 0x35453e, 0x6a5a48}, b), .7f);
+}
+static Look outside_(Look l, float t) {
   const bool hot = t > 16;
   if (l.part == PART_DRESSED || (l.part == PART_INDOORS && !hot)) return l;
   uint32_t h = 2166136261u;
@@ -77,15 +84,16 @@ static Look outside(Look l, float t) {
   float u[24];
   for (float &v : u) v = r.f();
   const bool cold = t < 3, runs = l.part == PART_RUNS;
+  if (cold) l.wear &= ~(WR_CAMERA | WR_POUCH), l.hatT = l.hatT == 3 ? 0 : l.hatT;  // nobody comes for the sights
   l.part = PART_DRESSED;  // not once more
   const auto gloves = [&](float p) {
-    if (u[0] < p) l.wear |= WR_GLOVES, l.glove = pickOf({0x1c1d21, 0x3a2a20, 0x4a4d55, 0x6a2028, 0x2a3348}, u[1]);
+    if (u[0] < p) l.wear |= WR_GLOVES, l.glove = pickOf({0x1c1d21, 0x1c1d21, 0x2b2d33, 0x3a2a20, 0x2a3348}, u[1]);
   };
-  const auto warmHat = [&](float p) {
-    if (l.hatT <= 3 && l.hatT != 1 && u[2] < p) toque(l, pickOf({0x23262e, 0x7c1a24, 0x33456a, 0x5a5e66, 0xb8b4aa, 0x3d5a3f, 0x8a4a24, 0x1c1d21, 0x9a7a3a, 0x5a3a5a}, u[3]));
+  const auto warmHat = [&](float p) {  // toques: mostly black and grey, one in ten in a colour
+    if (l.hatT == 1 || (l.hatT <= 3 && u[2] < p)) toque(l, worn(pickOf({0x1c1d21, 0x1c1d21, 0x1c1d21, 0x23262e, 0x2b2d33, 0x3a3d44, 0x5a5e66, 0x74777c, 0x2a3348, 0x1f2a40, 0x9a968a, 0x3f4638, 0x4a1a22, 0x5c5546, 0x3a2a20, 0x1c1d21, 0x4a4d55, 0x7a6236, 0x6a2028, 0x2c4a3a}, u[3]), .55f));
   };
   const auto trousers = [&] {
-    if (l.wear & WR_SHORTS || l.skirt) l.pants = pickOf({0x23262e, 0x2f3a4e, 0x3b4d6e, 0x4a4434, 0x343841, 0x1c1d21}, u[4]);
+    if (l.wear & WR_SHORTS || l.skirt || (cold && !(l.wear & (WR_VEST | WR_APRON | WR_BADGE | WR_BRASS)) && (l.pants.y > l.pants.x * 1.2f || (dot(l.pants, vec3{.21f, .72f, .07f}) > .30f && u[18] < .85f)))) l.pants = pickOf({0x23262e, 0x2f3a4e, 0x3b4d6e, 0x2a3650, 0x4a4434, 0x343841, 0x1c1d21, 0x3b4d6e, 0x1c1d21}, u[4]);
     l.wear &= ~WR_SHORTS, l.skirt = false;
   };
   if (hot) return summery(l, u, runs);
@@ -101,9 +109,9 @@ static Look outside(Look l, float t) {
   // ---- legs and feet
   if (l.skirt && u[6] < (cold ? .45f : .75f)) l.trim = pickOf({0x1c1a1e, 0x23262e, 0x3a2c2c}, u[7]);
   else if (l.skirt || cold || u[6] > (t - 9) * .08f) trousers();
-  if (cold && l.shoeT != 2 && u[8] < .72f) {
+  if (cold && (l.shoeT == 2 || u[8] < .80f)) {
     l.shoeT = 2, l.sole = rgb(0x1a1816);
-    l.shoe = pickOf({0x2a1c14, 0x1c1c20, 0x6a4a2a, 0x4a4d52, 0x3a2a20, 0x8a6a44}, u[9]);
+    l.shoe = pickOf({0x2a1c14, 0x1c1c20, 0x1c1c20, 0x4a3626, 0x3a3d42, 0x2a201a, 0x1c1a1a, 0x6e5238}, u[9]);
   }
 
   // ---- the top
@@ -124,8 +132,11 @@ static Look outside(Look l, float t) {
   if (!cold && (l.hatT == 1 || l.wear & WR_SCARF) && u[17] > .15f + .40f * raw) l.hatT = l.hatT == 1 ? 0 : l.hatT, l.wear &= ~WR_SCARF;
   if (on != AS_IS && on != SWEATER) over(l, on == PUFFER ? 5 : on == COAT ? 3 : on == JACKET ? 2 : 1);
   if (on == PUFFER || on == COAT || (on == JACKET && cold))
-    if (u[12] > .22f)
-      l.top = worn(on == PUFFER && u[13] < .28f ? pickOf({0xa83226, 0x2f6a9a, 0xb07a24, 0x5a3a7a, 0x2f6a4a}, u[14]) : pickOf({0x23262e, 0x3a3d44, 0x2a3348, 0x5c5546, 0x3f4638, 0x4c2a2e, 0x1c1d21, 0x4a5868, 0x6a5a48, 0x857c6a}, u[14]), .6f);
+      l.top = coatColour(l.fem, on == COAT, u[13], u[14]);
+  else if (cold && (l.topT == 5 || l.topT == 3 || l.topT == 2) && !(l.wear & (WR_BRASS | WR_VEST)))
+    l.top = coatColour(l.fem, l.topT == 3, u[13], u[14]);  // his own thick one
+  else if (on == JACKET && u[12] < .7f)
+    l.top = coatColour(l.fem, false, .3f + .7f * u[13], u[14]);
   if (on == COAT) l.skirt = l.skirt && l.fem;
   if (on == JACKET) l.open = !cold && u[13] < .5f, l.top2 = was;
   if (on == SWEATER) l.topT = 0;
@@ -135,14 +146,21 @@ static Look outside(Look l, float t) {
     l.wear |= WR_HOOD;
     l.hood = l.topT == 2 ? was : l.top * .85f;
   } else if (cold && (l.topT == 2 || l.topT == 3) && !(l.wear & (WR_BRASS | WR_VEST)) && u[13] > .35f) {
-    if (!(l.wear & WR_SCARF)) l.top2 = pickOf({0x9c3040, 0xb0a890, 0x34507a, 0x6a6f3a, 0x8a5a86, 0xb07a24, 0x3a3d44}, u[7]);
+    if (!(l.wear & WR_SCARF)) l.top2 = pickOf({0x3a3d44, 0x5a5e66, 0x5a1c26, 0x2a3348, 0x857c6a, 0x4a4d55, 0x1c1d21, 0x4c5a48, 0x7a3a34}, u[7]);
     l.wear |= WR_SCARF, l.open = false;
   }
   if (l.hatT == 5) l.hat = l.top;  // his hood is up
+  else if (l.wear & WR_HOOD && u[19] < .24f) l.hatT = 5, l.hat = l.hood, l.wear &= ~WR_HOOD;  // up as well
   if (l.wear & WR_APRON) l.hatT = l.hatT == 2 ? 0 : l.hatT;
   warmHat(cold ? .74f : .30f * (14 - t) * .1f);
   if (cold) gloves(.68f);
+  if (cold && l.wear & WR_SCARF) l.top2 = pickOf({0x3a3d44, 0x5a5e66, 0x5a1c26, 0x2a3348, 0x857c6a, 0x4a4d55, 0x1c1d21, 0x4c5a48, 0x7a3a34}, u[7]);
   return l;
+}
+static Look outside(const Look &l, float t) {
+  Look o = outside_(l, t);
+  if (l.part != PART_DRESSED) tailored(o);
+  return o;
 }
 static Look outside(const Look &l) { return outside(l, usualWarmth()); }
 // For who is dressed anew in every picture: the same all season, whatever the date.

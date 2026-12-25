@@ -31,17 +31,13 @@ the list when it is done. The photographs are for looking only and not in the re
 
 ## Done
 
-1 sun and lamps by the date, 2 light of a clear day, 6 Thames, 7 calendar of the trees,
+1 sun and lamps by the date, 2 light of a clear day, 3 cars (`src/car_shapes.inc`), 6 Thames, 7 calendar of the trees,
 8 asphalt near the eye, 10 leaves without a mirror, 11 haze, 12 clouds of each day,
 15 lawns, 16 farmland through the year, 18 night down town, 19 shadow under cars,
 28 winter twigs. The numbers of the others stay.
 
 ## First ten
 
-3. **Cars** are of 1995 and there is no pickup; real mix 42% multi purpose, 35% cars, 23%
-   pickups and vans. `anyCar()` (`src/traffic.h:309`), shells (`src/vehicles.h:1796`).
-   First: hardly any muscle cars, dark glass and seats, lamps and wheels of today; then
-   a pickup, then new shells.
 4. **From the air** the city ends after 1.5 km in green fields (`FAR_R`,
    `src/world_stream.h:478`), and no lamp is lit at night. Remedy: a very coarse level of
    the whole city, lamps as points. Middle cost.
@@ -49,9 +45,9 @@ the list when it is done. The photographs are for looking only and not in the re
    (`src/kit_trees.inc:23`), real ones 15 to 20 m and closed over the street; small ones
    are left out far away (`src/kit_town.inc:2043`). Needs kinds of 17 and 21 m and a bake
    (`tools/city_bake.py:995`). Middle cost.
-9. **People**: clothes without collar, buttons, zip or print; folded arms go through the
-   body; red skin; pink and purple winter jackets where London wears black, navy and grey.
-   `src/characters.h:1096`, `:2213`, `src/renderer.h:1059`. None to small.
+9. **People** (mostly done on branch `folk`, 2026-12-25): what is left is hands like
+   paddles, hair as one shell without loose edges, coat fronts that show jags at the neck,
+   no head scarves or turbans, one stride length for everybody.
 
 ## The rest, in order
 
@@ -61,11 +57,8 @@ the list when it is done. The photographs are for looking only and not in the re
 20. Highway: no tractor with trailer, cracks of a side street. Small.
 21. Every signal has the same 44 s, people get 7 s for any width (`src/map.h:641`, `:656`).
 22. Nobody hesitates at green (`src/traffic.h:1628`); some cars roll in 3 to 4 s after red.
-23. His bus: 0 to 50 in 5.5 s, brakes with .74 g (`src/vehicles.h:161`).
-24. Truck stops from 100 in 47 m; real ones 60 to 94 m (`src/vehicles.h:140`).
 25. On foot 4.0 m/s without SHIFT; people walk 1.1 to 1.4 (`src/player.h:701`). Owner decides.
 26. Sound: highway quieter than a side street, night as loud as day (`src/audio.h:6199`).
-27. Inside the car: beige, thin wheel, FM radio (`src/vehicles.h:1566`). None.
 29. Hard braking for nothing, 12 to 18 times in 70 s; see the branch `jams` first.
 30. Two of five stops on a wet road took 47 and 52 m in place of 34. Cause unknown.
 

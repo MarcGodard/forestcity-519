@@ -75,7 +75,7 @@ struct Holes {
         b.spare = true;
         b.build();
         if (gTown.on) m.fit(gFit[kind]);
-        const bool lift = cutOf(kind) == VK_COMPACT || cutOf(kind) == VK_SUV;  // its rear window is in the lid
+        const bool lift = cutOf(kind) == VK_COMPACT || cutOf(kind) == VK_SUV || (modern(cutOf(kind)) && cutOf(kind) != VK_SALOON && kind != VK_PICKUP);  // its rear window is in the lid
         const auto put = [&](const Mesh &a, int host, int pane) {
           if (a.i.empty()) return;
           s->piece.emplace_back();

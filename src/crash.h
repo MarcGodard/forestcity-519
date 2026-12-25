@@ -24,7 +24,10 @@ static const Feel FEEL[VK_N] = {{1.02f, 1.06f, .95f, 1.0f, 1.00f, .96f, 4, 5400,
                                         {.95f, 1.14f, .95f, .62f, .40f, .92f, 5, 2700, 2.0f},
                                         {1.0f, 1.0f, .90f, .8f, .40f, .92f, 5, 2400, 2.6f},
                                         {1.0f, 1.0f, .90f, 1, .40f, .92f, 2, 400, 1},             {1.0f, 1.05f, .90f, 1, .40f, .92f, 2, 2700, 1}, {}, {}, {}, {},
-                                        {1.0f, 1.05f, .95f, .55f, .25f, .92f, 6, 2300, 1.38f}};
+                                        {1.0f, 1.05f, .95f, .55f, .25f, .92f, 6, 2300, 1.38f},
+                                        {1.0f, 1.08f, .95f, 1.0f, .90f, .93f, 8, 6000, 1},        {.97f, 1.08f, 1.0f, .85f, .85f, .95f, 10, 5600, 1},
+                                        {1.02f, 1.08f, .88f, 1.05f, 1.00f, .94f, 6, 6200, 1},     {1.04f, 1.08f, .85f, 1.20f, 1.05f, .95f, 6, 6400, 1.1f},
+                                        {.98f, 1.09f, 1.0f, .90f, .80f, .93f, 9, 6200, 1}};
 
 // What a kind of vehicle is like from outside: where its skin is, how far each node may move and what it takes to bend it.
 struct Hull {
@@ -51,7 +54,12 @@ struct Hull {
                                       {.6f, .7f, .6f, .7f, .8f, 1, .8f},
                                       {.7f, .9f, .8f, .6f, .8f, 1, .8f},
                                       {.6f, .8f, .8f, .7f, .8f, 1, .8f},
-                                      {.72f, .72f, 1, 1, .72f, .62f, .40f}};
+                                      {.72f, .72f, 1, 1, .72f, .62f, .40f},
+                                      {.86f, 1, 1, 1, .84f, .60f, .50f},
+                                      {.64f, .64f, 1, 1, .92f, .62f, .52f},
+                                      {.66f, .74f, .97f, 1, .82f, .62f, .48f},
+                                      {.80f, .98f, 1, 1, .84f, .60f, .48f},
+                                      {.88f, 1, 1, 1, .93f, .62f, .44f}};
     const VehSpec &s = VEH[kind];
     vec3 h = s.half;
     float sx = 2 * h.x / (LX - 1), sy = 2 * h.y / (LY - 1), sz = 2 * h.z / (LZ - 1);
@@ -4570,12 +4578,13 @@ struct Hang {
   float t = 0;
   vec3 p, v;
   float a[VP_LAMP_L] = {}, w[VP_LAMP_L] = {};  // a, w: angle and speed of every hinge
-  static bool hatch(int k) { return k = cutOf(k), k == VK_COMPACT || k == VK_SUV; }
+  static bool hatch(int k) { return k = cutOf(k), k == VK_COMPACT || k == VK_SUV || k == VK_CROSS || k == VK_HATCH || k == VK_MINIVAN; }
   static float rest(int k, int i) {
     return i == VP_HOOD                         ? .07f
            : i == VP_TRUNK                      ? (hatch(k)        ? .10f
                                                    : k == VK_TRUCK ? .05f
                                                    : k == VK_VAN   ? .45f
+                                                   : k == VK_PICKUP ? 1.5f
                                                                    : .62f)
            : i >= VP_DOOR_FL && i <= VP_DOOR_RR ? .34f
                                                 : 0;
@@ -4615,6 +4624,9 @@ struct Hang {
         } else if (i == VP_TRUNK && (hatch(o.kind) || o.kind == VK_TRUCK)) {
           q = -11 * z + 1.3f * ac.x * c - .006f * ss * z;
           if (o.kind == VK_TRUCK) hi = .22f;
+        } else if (i == VP_TRUNK && o.kind == VK_PICKUP) {  // the tailgate falls open and lies there
+          q = 11 * z + 2 * c - ac.x * c;
+          hi = 1.52f;
         } else if (i == VP_TRUNK && o.kind == VK_VAN)
           q = (rest(o.kind, i) - x) * 2 + 1.2f * ac.x * c;
         else if (i == VP_TRUNK) {
@@ -4651,7 +4663,7 @@ struct Hang {
     else if (i == VP_HOOD)
       r = qaxis({0, 0, 1}, a[i]);
     else if (i == VP_TRUNK)
-      r = k == VK_VAN ? qaxis({0, 1, 0}, -a[i]) : qaxis({0, 0, 1}, -a[i]);
+      r = k == VK_VAN ? qaxis({0, 1, 0}, -a[i]) : qaxis({0, 0, 1}, k == VK_PICKUP ? a[i] : -a[i]);
     else if (i <= VP_DOOR_RR)
       r = qaxis({0, 1, 0}, i & 1 ? a[i] : -a[i]);
     else
@@ -4808,13 +4820,14 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     };
     const vec3 *dn = o.dent >= 0 ? gDents.d[o.dent].d : nullptr;
     const int l = Z < 30 ? 0 : 1, row = dn && Z < 140 ? R.defRow(sp.half, sp.cy, dn) : -1;
-    const bool lampL = !(gone >> VP_LAMP_L & 1), lampR = !(gone >> VP_LAMP_R & 1), lid = !((gone | o.loose) >> VP_TRUNK & 1) || k == VK_TRUCK;
+    const bool lampL = !(gone >> VP_LAMP_L & 1), lampR = !(gone >> VP_LAMP_R & 1), lid = !((gone | o.loose) >> VP_TRUNK & 1) || k == VK_TRUCK || modern(cutOf(k));  // lamps in the body, not in the lid
     if (L & VL_HEAD) {
       if (lampL) lit(LT_HEAD_L, row);
       if (lampR) lit(LT_HEAD_R, row);
       if (lid) lit(LT_TAIL, row);
       if (k == VK_BUS) lit(LT_ROOF, row);
     }
+    if ((o.driver >= 0 || o.engine) && char_ <= .85f && Z < 160) lit(LT_DAY, row);  // by law in Canada, on every car made since 1990; only those of today show it as a line
     if (L & VL_BRAKE && lid) lit(LT_BRAKE, row);
     if (L & VL_REVERSE && lid) lit(LT_REV, row);
     if (L & VL_LEFT && on && lampL) lit(LT_IND_L, row);
@@ -4831,7 +4844,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     }
     if (night > .15f && D < 130 && beams < 12 && L & VL_HEAD && (lampL || lampR)) {
       const auto &f = A.info[k];
-      vec3 dir = norm(fwd - up * .075f), col = vec3{1, .87f, .63f} * (night * 5.4f);
+      vec3 dir = norm(fwd - up * .075f), col = (modern(cutOf(k)) ? vec3{.92f, .94f, .96f} : vec3{1, .87f, .63f}) * (night * 5.4f);
       if (beams < 3 && lampL && lampR)
         for (float q : {-1.f, 1.f}) R.light(o.p + qrot(o.q, vec3{f.head.x + .06f, f.head.y, f.head.z * q}), col * .62f, 34, norm(dir + rt * (q * .06f)), .90f);
       else
@@ -5011,7 +5024,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     if (Z < 32) {
       mat4 sc;
       sc.m[0] = sc.m[5] = sc.m[10] = f.helmR;
-      R.inst(&A.helm, X * mTrans(dn ? f.helm + helmPush(sp, dn, f.helm) : f.helm) * mQuat(qmul(qaxis({0, 0, 1}, -f.helmTilt), qaxis({1, 0, 0}, -o.steer * 3))) * sc);
+      R.inst(modern(cutOf(k)) ? &A.helmNow : &A.helm, X * mTrans(dn ? f.helm + helmPush(sp, dn, f.helm) : f.helm) * mQuat(qmul(qaxis({0, 0, 1}, -f.helmTilt), qaxis({1, 0, 0}, -o.steer * 3))) * sc);
     }
     if (mine && f.dialS.x > 0) {  // speed, revs, fuel, water, volts, oil: middle and radius as CarSigns::dials prints them
       const float run = o.engine ? 1.f : 0, kmh = fabsf(dot(s.vel, qrot(o.q, {1, 0, 0}))) * 3.6f;
