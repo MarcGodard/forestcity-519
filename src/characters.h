@@ -1263,9 +1263,9 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   sk.fab = legFab;
   vec3 pc = tt == 3 ? T : L.pants;
   {  // what a long coat hides has the coat's colour, so nothing dark shows through it in mid stride
-    const float V[] = {-.182f, -.165f, -.135f, -.09f, -.03f, .04f, tuck ? .054f : .10f};
+    const float V[] = {-.182f, -.165f, -.135f, -.09f, -.03f, .04f, tuck ? .044f : .10f};
     for (float v : V)
-      g[n++] = ring(v, (1.02f + lift * (bare || tt == 3 ? 0 : 1.6f) * smooth(-.105f, -.16f, v)) * (v < -.17f ? .72f : v > .01f ? (tuck ? 1.035f : .95f) : 1), tuck && v > .01f ? .009f : .002f, pc * (v < -.17f ? .7f : 1));
+      g[n++] = ring(v, (1.02f + lift * (bare || tt == 3 ? 0 : 1.6f) * smooth(-.105f, -.16f, v)) * (v < -.17f ? .72f : v > .01f ? (tuck ? 1.035f : .95f) : 1), tuck && v > .01f ? .005f : .002f, pc * (v < -.17f ? .7f : 1));
     sk.tube(g, n, sg);
     if (!bare && L.topT != 3 && Q) {
       sk.ribbon(5, 6, 0, 0, .012f, .012f, pc * .7f);
