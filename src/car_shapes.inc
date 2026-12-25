@@ -65,6 +65,21 @@ static CarDef nowDef(int kind) {
       d.roofUp = .030f, d.crown = .045f, d.roofW = .595f;
       d.bowF = .18f, d.bowR = .085f;
       break;
+    case VK_VAN:  // high roof, short nose
+      d.plan = {{2.99f, 0}, {2.975f, .38f}, {2.92f, .69f}, {2.77f, .885f}, {2.50f, .975f}, {2.0f, 1.012f}, {1.0f, 1.025f}, {-1.8f, 1.025f}, {-2.55f, 1.018f}, {-2.86f, .99f}, {-2.95f, .91f}, {-2.985f, .5f}, {-2.99f, 0}};
+      d.sh = {{-2.99f, 1.36f}, {1.4f, 1.36f}, {1.95f, 1.315f}, {2.35f, 1.225f}, {2.72f, 1.10f}, {2.99f, 1.02f}};
+      d.ctr = {{-2.99f, 1.36f}, {1.9f, 1.43f}, {2.3f, 1.325f}, {2.62f, 1.19f}, {2.86f, 1.065f}, {2.99f, 1.021f}};
+      d.side = {{.24f, .10f}, {.32f, .045f}, {.44f, .010f}, {.60f, 0}, {.80f, .008f}, {1.05f, .008f}, {1.20f, 0}, {1.36f, .020f}};
+      d.nose = {{.24f, .15f}, {.34f, .04f}, {.44f, .004f}, {.58f, 0}, {.66f, .008f}, {.84f, .03f}, {.96f, .055f}, {1.04f, .085f}};
+      d.tail = {{.28f, .10f}, {.36f, .01f}, {.42f, 0}, {.54f, 0}, {.58f, .02f}, {.62f, .04f}, {1.36f, .045f}};
+      d.over = {{-3.2f, .010f}, {2.06f, .014f}, {2.22f, .070f}};
+      d.overR = .010f;
+      d.y0 = .29f, d.yb = .39f, d.yF = .66f, d.yR = .60f;
+      d.A[0] = {2.10f, 1.300f}, d.A[1] = {1.70f, 1.87f}, d.A[2] = {1.26f, 2.33f};
+      d.C[0] = {-2.92f, 1.36f}, d.C[1] = {-2.89f, 1.95f}, d.C[2] = {-2.80f, 2.41f};
+      d.roofUp = .014f, d.crown = .10f, d.roofW = .865f;
+      d.bulge = .020f, d.bowF = .20f, d.bowR = .02f, d.bowT = .08f, d.edge = .10f;
+      break;
     default:  // minivan: the hood hardly more than a lid, long roof
       d.plan = {{2.58f, 0}, {2.567f, .355f}, {2.53f, .64f}, {2.43f, .844f}, {2.22f, .952f}, {1.7f, .99f}, {.5f, .997f}, {-.6f, 1}, {-1.47f, .997f}, {-2.14f, .97f}, {-2.39f, .885f}, {-2.515f, .71f}, {-2.568f, .38f}, {-2.58f, 0}};
       d.sh = {{-2.58f, 1.15f}, {-1.6f, 1.14f}, {0, 1.105f}, {1.3f, 1.07f}, {1.8f, 1.035f}, {2.22f, .97f}, {2.47f, .908f}, {2.58f, .895f}};
@@ -645,9 +660,171 @@ void cargo(Mesh &d, int i) {
     m.roundBox({-2.02f, BED_Y + .19f, .36f}, {.28f, .17f, .18f}, .03f);
   }
 }
+void fairing(Mesh &d) {  // on the cab of a truck, up to the edge of its box
+  Pen k(&d);
+  k.hy = 0;
+  k.m.st = paint;
+  const auto P = [&](float a, float b) {
+    const float x = lerp(2.85f, 1.42f, a), z = lerp(.74f, 1.02f, a);
+    return vec3{x - .12f * b * b, 2.41f + .66f * sinf(a * 1.35f) - .05f * b * b, b * z};
+  };
+  k.grid(lin(0, 1, n(8)), lin(-1, 1, n(8)), P);
+  for (int q_ : {-1, 1}) k.grid(lin(0, 1, n(8)), {0, 1}, [&](float a, float h) { return lerp(P(a, q_), vec3{P(a, q_).x, 2.36f, q_ * lerp(.74f, .98f, a)}, h); });
+}
+void fairing() { fairing(o.body); }
 void nowSilhouette(Mesh &d) {  // the bed, instead of a lid
   Pen k(&d);
   k.hy = 0;
   k.m.st = S(0x1a1b1d, M_PLAIN, .85f);
   k.grid({BED_X0, BED_X1}, {-.93f, .93f}, [&](float x, float z) { return vec3{x, 1.02f, z}; });
+}
+void panelVan() {
+  const CarDef &c = sh.d;
+  hasLid[1] = false;
+  seatF = S(0x4a4e54, M_PLAIN, .6f);
+  inner = S(0x3c3e40, M_PLAIN, .8f);
+  setHelm(.44f, .32f);
+  o.helmTilt = .75f;
+  hood(2.76f, 2.22f, c.bowF * .8f);
+  const Finish bump = S(0x26282a, M_PLAIN, .62f);
+  const float l1 = sh.uOf(2.50f);
+  fascia(o.body, false, 0, sh.uOf(2.42f), c.yF + .006f, {{0, .60f, .70f, .885f}, {.56f, l1, .80f, .925f}}, paint);
+  grille(0, .60f, .70f, .885f, 0, 3, gloss, .05f);
+  surround(o.body, false, 0, .60f, .70f, .885f, .012f, bump, .007f);
+  diodes(.56f, l1, .80f, .925f);
+  emblem(false, .945f, .036f);
+  bumper(false, .36f, c.yF, .62f, .42f, .54f, bump, .012f);
+  vent(false, .74f, .88f, .42f, .54f, gloss);
+  bumper(true, .38f, c.yR, 0, 0, 0, bump, .03f);
+  const Edge a = [](float w) { return 1.40f + .48f * smooth(.45f, 1.0f, w); }, b = line(.42f, .40f);
+  wing(o.body, a(.9f), 2.42f, [=](float w) { return a(w); }, false);
+  arches(paint);
+  both(o.body, [&](Pen &k) {
+    k.m.st = paint;
+    k.grid(
+        cols(-2.82f, .40f), rows(),
+        [&](float x, float v) {
+          float u = sh.uOf(x);
+          return sh.tub(u, row(u, low(x), v));
+        },
+        2 | 8);
+  });
+  door(0, b, a, inner, .60f, 1.16f);
+  o.pivot[VP_DOOR_FL] = {1.76f, .9f, -1.0f};
+  o.pivot[VP_DOOR_FR] = {1.76f, .9f, 1.0f};
+  glasshouse({{{0, .06f, 0}, {2, 1.86f, 1.38f}, -1}, {{2, 1.80f, 1.32f}, {2, .48f, .46f}, 0}}, .66f, .74f, gloss, gloss, false);
+  // rear doors: two leaves with a window each
+  {
+    fascia(o.body, true, .92f, sh.L - sh.uOf(-2.82f), c.yR + .006f, {{.955f, 1.05f, .70f, 1.22f}}, paint);
+    taillight(.955f, 1.05f, .70f, 1.22f, true);
+    Mesh &d = o.part[VP_TRUNK];
+    Cuts U = cuts(-1, 1, hi ? .16f : .5f, {-.80f, -.10f, .10f, .80f}), V = cuts(0, 1, hi ? .2f : .4f, {.16f, .62f});
+    auto hole = [&](int i, int j) {
+      float b_ = fabsf(U[i] + U[i + 1]) * .5f, h = (V[j] + V[j + 1]) * .5f;
+      return b_ > .10f && b_ < .80f && h > .16f && h < .62f;
+    };
+    Pen k(&d);
+    k.m.st = paint;
+    auto P = [&](float b_, float h) { return sh.screen(true, b_, h); };
+    k.grid(U, V, P, 0, hole);
+    Pen g(&o.pane[VP_GLASS_R]);
+    g.m.st = pane;
+    g.grid(
+        U, V,
+        [&](float b_, float h) {
+          vec3 p = P(b_, h);
+          p.x += .012f;
+          return p;
+        },
+        0, [&](int i, int j) { return !hole(i, j); });
+    both(d, [&](Pen &h) {
+      h.m.st = paint;
+      h.grid(
+          cuts(0, .95f, step), hi ? Cuts{0, .3f, .6f, .85f, .95f, 1.1f} : Cuts{0, .9f, 1.1f},
+          [&](float t, float v) {
+            float u = sh.L - t, y1 = sh.sh(u) - c.rs, a_ = PI / 2 * c.rs;
+            return sh.tub(u, v < .85f ? lerp(c.yR + .012f, y1, v / .85f) : y1 + (v - .85f) / .25f * (a_ + sh.over(u)));
+          },
+          2 | 4);
+      if (hi) {
+        h.m.st = trim;
+        h.m.box({-2.962f, 1.10f, .06f}, {.012f, .05f, .012f});
+        h.m.st = S(0x060606, M_PLAIN, .9f);
+        h.m.box({-2.956f, 1.0f, 0}, {.004f, .38f, .0035f});
+        h.grid({0, .004f}, lin(.02f, .97f, 5), [&](float b_, float y) { return P(b_, y) - vec3{.003f, 0, 0}; });
+        h.m.st = rubber;
+        for (float y : {.80f, 1.25f}) {
+          vec3 q_ = B(.945f, y);
+          h.m.box(q_ + vec3{-.004f, 0, 0}, {.012f, .035f, .014f});
+        }
+        vec3 hp = P(.95f, .62f);
+        h.m.box(hp - vec3{.004f, 0, 0}, {.012f, .035f, .014f});
+      }
+    });
+    o.pivot[VP_TRUNK] = {-2.93f, 1.4f, -.96f};
+  }
+  seats({s.seat}, 0);
+  cockpit(2.18f, -2.86f, 1.40f, .88f, inner, .58f, false);
+  underside(.32f, 2.70f, -2.76f, .84f);
+  exhaust(-2.86f, .36f, .5f, .032f);
+  engineBay(2.06f, 2.76f, .70f, .48f, 1.10f, 4, 0x1c1d1f);
+  plates(.52f, .76f, VP_TRUNK, .028f);
+  mirrors(1.62f, 1.56f, plastic, {.06f, .165f, .105f}, true);
+  {  // the screen ends below the high roof
+    Pen k(&o.body);
+    k.hy = 0;
+    k.m.st = paint;
+    k.grid(lin(-1.01f, 1.01f, n(12)), hi ? Cuts{.745f, .755f, .85f, .95f, 1.0f} : Cuts{.75f, 1.0f}, [&](float b, float h) { return sh.screen(false, b, h) + vec3{h < .75f ? 0 : .016f, h < .75f ? 0 : .012f, 0}; });
+  }
+  // rubbing strips, and the rail its right side door runs along
+  moulding(o.body, -2.80f, c.axR - c.ra - .02f, .66f, .055f, .010f, plastic);
+  moulding(o.body, c.axR + c.ra + .02f, .30f, .66f, .055f, .010f, plastic);
+  if (!hi) return;
+  MB m(&o.body);
+  m.st = S(0x8a8d90, M_PLAIN, .8f);
+  for (float q_ : {-1.f, 1.f}) {
+    for (float y : {1.0f, 1.45f, 1.9f}) m.bbox({-2.5f, y, q_ * .78f - .16f}, {-.2f, y + .02f, q_ * .78f + .16f});
+  }
+  for (int i = 0; i < 9; i++) {
+    m.st = S(i % 3 == 0 ? 0xa8834e : i % 3 == 1 ? 0x8a6a3c : 0x3a5a7a, M_CLOTH, .9f);
+    m.roundBox({-2.1f + i * .21f, 1.1f + (i % 2) * .45f, i % 2 ? .78f : -.78f}, {.09f, .08f, .12f}, .01f);
+  }
+  m.st = S(0x6a6c6e, M_METAL, .5f, 0, .5f);
+  for (float z = -.8f; z < .85f; z += .15f) m.cyl({.35f, .6f, z}, {.35f, 2.35f, z}, .008f, .008f, 5, false);
+  both(o.body, [&](Pen &k) {
+    k.in = true;
+    k.m.st = S(0x8a8d90, M_PLAIN, .8f);
+    k.grid(cuts(-2.88f, .32f, .4f), lin(0, 1, 5), [&](float x, float h) {
+      vec3 p = sh.G(clampf(sh.sX(x, x, h), 0, .97f), h * .97f);
+      p.z -= .05f;
+      return p;
+    });
+    k.m.bbox({-2.8f, .55f, .60f}, {.32f, 1.05f, .62f});
+    k.m.bbox({-2.8f, 1.03f, .60f}, {.32f, 1.05f, .98f});
+    k.in = false;
+    k.m.st = S(0x08080a, M_PLAIN, .9f);
+    auto ln = [&](float x) {
+      k.grid({x - .0035f, x + .0035f}, lin(c.yb, 1.32f, 5), [&](float xx, float w) { return sh.side(xx, w, .0015f); });
+      k.grid({x - .0035f, x + .0035f}, lin(0, .88f, 5), [&](float xx, float h) {
+        float st_ = sh.sX(xx, xx, h);
+        vec3 p = sh.G(st_, h);
+        p.z += .0015f;
+        return p;
+      });
+    };
+    ln(.32f);
+    ln(-1.02f);
+    k.m.st = gloss;
+    strip(k, -2.45f, -1.0f, 1.285f, .030f, .008f, gloss);
+    k.m.st = plastic;
+    k.m.roundBox({-.88f, 1.16f, 1.028f}, {.07f, .016f, .012f}, .008f);
+    // pressed fields in the sheet above the belt
+    k.m.st = S(0x101112, M_PLAIN, .8f);
+    for (float x0 : {-2.72f, -.96f})
+      for (int e = 0; e < 2; e++) k.grid(cuts(x0, x0 + (x0 < -2 ? 1.62f : 1.18f), .3f), {(e ? .80f : .08f) - .003f, (e ? .80f : .08f) + .003f}, [&](float x, float h) {
+        vec3 p = sh.G(sh.sX(x, x, h), h);
+        p.z += .0015f;
+        return p;
+      });
+  });
 }
