@@ -129,6 +129,7 @@ struct ClipTape {
   static const int DP = DentPool::N;
   std::string stamp, city;
   Env env;
+  double signals = 0;  // gSignals
   long a = 0, b = 0, start = 0;  // ticks. start: where the clip begins, a little after a, so that its sound is under way
   bool music = true;
   std::vector<std::pair<int, uint32_t>> own;  // written parts of props in the order of World::own
@@ -218,7 +219,7 @@ struct ClipTape {
       v.ok = false;
       return;
     }
-    tstr(v, city), tpod(v, env), tpod(v, a), tpod(v, b), tpod(v, start), tpod(v, music);
+    tstr(v, city), tpod(v, env), tpod(v, signals), tpod(v, a), tpod(v, b), tpod(v, start), tpod(v, music);
     size_t n = v.count(own.size(), 8);
     own.resize(n);
     for (auto &q : own) tpod(v, q.first), tpod(v, q.second);
@@ -262,7 +263,7 @@ struct ClipTape {
     a = std::max(a_ - 200, recd.oldest() + (recd.oldest() ? 120 : 0)), b = std::min(b_, recd.count - 1), start = std::max(a, a_);  // a second of room: the ring is being written while the thread reads it
     stamp = self();
     city = gTown.file;
-    env = gEnv;
+    env = gEnv, signals = gSignals;
     music = snd.music;
     for (auto &q : W.own) own.push_back({q.kind, q.tag});
     for (auto &t : W.tile)
@@ -374,7 +375,7 @@ struct ClipTape {
   }
   // In the second program, before the world is made: what the building of it asks for.
   void before() const {
-    gEnv = env;
+    gEnv = env, gSignals = signals;
     for (auto &q : own) {
       W.ownAt[(uint64_t)q.first << 32 | q.second] = (int)W.own.size();
       W.own.push_back({q.first, q.second, {}});
