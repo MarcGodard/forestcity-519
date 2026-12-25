@@ -1143,6 +1143,96 @@ struct RoadMap {
         for (int k = mid[i]; k >= 0; k = lane[k].right)
           for (auto &p : lane[k].p) p += vec3{-d.z, 0, d.x} * over[i];
   }
+  // Who turns left over a divided road drives past the middle of it and then into a lane that begins beside him or even behind him: one even curve over the path to the middle, the piece
+  // there and the path out of it, or he makes a hook at a walk while everybody waits.
+  void sweep() {
+    std::vector<std::vector<int>> into(lane.size());
+    for (int i = 0; i < (int)lane.size(); i++)
+      if (lane[i].link && !lane[i].next.empty()) into[lane[i].next[0]].push_back(i);
+    const auto lefts = [&](int m) {  // is this the piece in the middle of such a turn?
+      const Lane &q = lane[m];
+      return !q.link && !q.bay && q.len <= 12 && q.n0 >= 0 && q.n1 >= 0 && node[q.n0].signal && node[q.n1].signal && q.next.size() == 1 && !into[m].empty() && q.bus.empty() && lane[q.next[0]].turn == -1 && lane[into[m][0]].turn == 0;
+    };
+    std::vector<int> all;
+    for (int m = 0; m < (int)lane.size(); m++)
+      if (lefts(m)) all.push_back(m);
+    const auto dots = [](const std::vector<vec3> &p) {
+      std::vector<vec3> o;
+      for (size_t i = 1; i < p.size(); i++)
+        for (float n = std::max(1.f, ceilf(len(flat(p[i] - p[i - 1])))), k = 0; k < n; k++) o.push_back(flat(lerp(p[i - 1], p[i], k / n)));
+      return o;
+    };
+    const auto whole = [&](int m) {
+      std::vector<vec3> o = lane[into[m][0]].p;
+      for (int k : {m, lane[m].next[0]}) o.insert(o.end(), lane[k].p.begin(), lane[k].p.end());
+      return dots(o);
+    };
+    const auto apart = [](const std::vector<vec3> &a, const std::vector<vec3> &b) {
+      float d = 99;
+      for (auto &p : a)
+        for (auto &q : b) d = std::min(d, len(p - q));
+      return d;
+    };
+    for (int m = 0; m < (int)lane.size(); m++) {
+      const Lane M = lane[m];
+      if (!lefts(m)) continue;
+      const Lane out = lane[M.next[0]], in = lane[into[m][0]];
+      const vec3 p0 = flat(M.p.back()), p1 = flat(out.p.back()), d0 = norm(flat(M.p.back() - M.p[0]));
+      vec3 e;
+      at(out.next[0], 0, &e);
+      const vec3 d1 = norm(flat(e));
+      const float c = d0.x * d1.z - d0.z * d1.x;
+      if (fabsf(c) < .5f) continue;
+      const vec3 q = p1 - p0;
+      const float a = (q.x * d1.z - q.z * d1.x) / c, b = dot(p1 - (p0 + d0 * a), d1);  // how far it is from him to where the two lines meet, and from there to the lane
+      std::vector<std::vector<vec3>> other;  // those who turn left from the other side: he keeps clear of them, or comes no closer than before
+      for (int o : all)
+        if (o != m && len(flat(lane[o].p[0] - M.p[0])) < 40 && dot(norm(flat(lane[o].p.back() - lane[o].p[0])), d0) < -.7f) other.push_back(whole(o));
+      const auto old = whole(m);
+      const vec3 X = p0 + d0 * a, from = flat(in.p[0]);
+      Lane w;
+      for (float r = std::min(b, 10.f); r >= 3 && w.p.empty(); r -= 1) {
+        const vec3 A = X - d0 * r, B = X + d1 * r;
+        if (a > r || dot(A - from, d0) < 2) continue;
+        std::vector<vec3> way{from};
+        for (int i = 0; i <= 12; i++) {
+          const float t = i / 12.f, u = 1 - t;
+          way.push_back(A * (u * u * u) + (A + d0 * (r * .55f)) * (3 * u * u * t) + (B - d1 * (r * .55f)) * (3 * u * t * t) + B * (t * t * t));
+        }
+        if (b > r + .3f) way.push_back(p1);
+        way.back() = p1;
+        const auto now = dots(way);
+        bool ok = true;
+        for (auto &o : other) ok &= apart(now, o) > std::min(2.7f, apart(old, o) - .1f);
+        if (ok) w.p = way;
+      }
+      if (w.p.empty()) continue;
+      seal(w);
+      const float s1 = std::min(in.len, w.len - 4), s2 = std::min(s1 + M.len, w.len - 3);
+      const auto part = [&](int k, float s, float to) {
+        const float y0 = lane[k].p[0].y, y1 = lane[k].p.back().y;
+        const int n = std::max(1, (int)ceilf((to - s) / .8f));
+        std::vector<vec3> o;
+        for (int i = 0; i <= n; i++) {
+          const float t = (float)i / n, at_ = lerp(s, to, t);
+          size_t j = 1;
+          while (j + 1 < w.p.size() && w.d[j] < at_) j++;
+          vec3 v = lerp(w.p[j - 1], w.p[j], sat((at_ - w.d[j - 1]) / std::max(1e-4f, w.d[j] - w.d[j - 1])));
+          v.y = lerp(y0, y1, t);
+          o.push_back(v);
+        }
+        lane[k].p = o;
+        seal(lane[k]);
+      };
+      part(into[m][0], 0, s1), part(m, s1, s2), part(M.next[0], s2, w.len);
+      for (size_t i = 1; i < into[m].size(); i++) {  // who else comes to that piece
+        Lane &l = lane[into[m][i]];
+        const vec3 by = flat(lane[m].p[0] - l.p.back());
+        for (size_t j = 0; j < l.p.size(); j++) l.p[j] += by * powf(l.d[j] / std::max(.1f, l.len), 2);
+        seal(l);
+      }
+    }
+  }
   // Two lanes that go over a crossing side by side keep the room between them that they have before and behind it: where it would shrink, the right one is led by the left one.
   void abreast() {
     for (int a = 0; a < (int)lane.size(); a++) {
@@ -1309,6 +1399,7 @@ struct RoadMap {
     for (size_t i = 0; i < road.size(); i++) road[i].p = gTown.draped(road[i].p, i < gTown.road.size() && gTown.road[i].atop);
     pass();
     connect();
+    sweep();
     abreast();
     if (transit.open()) busLinks();
     hash();
