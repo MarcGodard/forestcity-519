@@ -2042,14 +2042,14 @@
   void townTrees(const TownTile &t, bool fine) {
     for (auto &q : t.tree) {
       if ((fine && q.size == 150) || doorstep(q.p) || oddClear(q.p)) continue;
-      if (!fine && q.size < 110) continue;
+      if (!fine && q.size < 95) continue;
       const size_t v0 = mesh.v.size();
       if (q.green()) {
         const int k = q.kind == 5 ? PR_SPRUCE : q.kind == 6 ? PR_SPRUCE_S : PR_CEDAR;
         fine ? plant(k, q) : farSpruce(gTown.up({q.p.x, CURB, q.p.y}), k, treeSize(k, q.p, q.size));
         continue;
       }
-      const int k = q.size == 150 ? PR_TREE_A + q.kind % 3 : q.size < 132 ? PR_YARD + (q.size < 95 ? 0 : q.size < 114 ? 2 : 4) + ((q.kind + (int)q.p.x) & 1) : PR_BIG + (q.kind + ((int)q.p.x & 0xffff)) % 5;
+      const int k = leafy(q);
       if (fine)  // a thing of its own, to be driven down: the grown ones only by something heavy
         plant(k, q);
       else

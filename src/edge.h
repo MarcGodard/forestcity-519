@@ -315,11 +315,11 @@ struct Edge {
     if (r.chance(.55f)) {  // a row between two fields
       const bool along = r.chance(.5f);
       const float c = r.r(20, T - 20);
-      for (float s = r.r(4, 20); s < T; s += r.r(16, 44)) plant(X + (along ? s : c + r.r(-2, 2)), Z + (along ? c + r.r(-2, 2) : s), r.chance(.2f) ? PR_SPRUCE : PR_BIG + r.i(5));
+      for (float s = r.r(4, 20); s < T; s += r.r(16, 44)) plant(X + (along ? s : c + r.r(-2, 2)), Z + (along ? c + r.r(-2, 2) : s), r.chance(.2f) ? PR_SPRUCE : PR_BIG + r.i(7));
     }
     if (r.chance(.22f)) {  // a few round where a house may have stood
       const float x = X + r.r(50, T - 50), z = Z + r.r(50, T - 50);
-      for (int i = 0; i < 6; i++) plant(x + r.r(-26, 26), z + r.r(-26, 26), r.chance(.6f) ? PR_SPRUCE : PR_BIG + r.i(5));
+      for (int i = 0; i < 6; i++) plant(x + r.r(-26, 26), z + r.r(-26, 26), r.chance(.6f) ? PR_SPRUCE : PR_BIG + r.i(7));
     }
     return o;
   }

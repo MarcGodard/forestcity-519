@@ -25,8 +25,16 @@
         {2.6f, 2.2f, 2.4f, .28f, 1.1f, 12, 6, 3, 0x8a5a24},  {3.5f, 2.3f, 2.4f, .42f, .50f, 12, 7, 4, 0xb8862a},   // 9.5 m
         {6.0f, 3.1f, 3.0f, .40f, .45f, 18, 8, 5, 0xb8862a},  {5.3f, 3.2f, 3.2f, .45f, .50f, 17, 8, 4, 0x8a5a24},   // 12.5 m: broad maples, the third a linden
         {4.4f, 2.8f, 3.2f, .30f, 1.1f, 17, 8, 4, 0x6a7a30},  {5.0f, 3.0f, 3.3f, .48f, .55f, 17, 8, 4, 0xa84a22},  {6.1f, 3.2f, 2.8f, .40f, .45f, 18, 8, 5, 0x5a7034},
+        {7.3f, 4.5f, 4.4f, .42f, .46f, 27, 8, 5, 0xb8862a},  {6.3f, 4.7f, 4.8f, .48f, .52f, 26, 8, 5, 0x8a5a24},   // 17 m
+        {8.7f, 5.2f, 5.0f, .45f, .46f, 33, 8, 6, 0x5a7034},  {7.5f, 5.6f, 5.6f, .50f, .56f, 32, 8, 5, 0xb7a52a},   // 21 m: a silver maple, a cottonwood
         {1.9f, 2.5f, 2.4f, .40f, .80f, 9, 6, 3, 0xb7a52a},  {1.8f, 2.4f, 2.3f, .32f, 1.0f, 9, 6, 3, 0xd99a1e},  {2.2f, 2.7f, 2.5f, .42f, .60f, 10, 6, 4, 0xc8761c}};  // in a pit down town
-    return f[kind >= PR_YARD ? kind - PR_YARD : 11 + kind - PR_TREE_A];
+    return f[kind >= PR_YARD ? kind - PR_YARD : PR_TALL_END - PR_YARD + 1 + kind - PR_TREE_A];
+  }
+  static int leafy(const TownTile::Tree &q) {  // which of the leafy kinds a tree of the map is. From size 233 on it is one of the tall ones, from 246 on of the highest: an older game takes both for grown ones
+    const int v = q.kind + ((int)q.p.x & 0xffff);
+    if (q.size == 150) return PR_TREE_A + q.kind % 3;
+    if (q.size >= 233) return PR_TALL + (q.size >= 246 ? 2 : 0) + (v & 1);
+    return q.size < 132 ? PR_YARD + (q.size < 95 ? 0 : q.size < 114 ? 2 : 4) + ((q.kind + (int)q.p.x) & 1) : PR_BIG + v % 5;
   }
   static float treeHigh(int kind) { return kind == PR_TREE_A ? 7.5f : kind == PR_TREE_C ? 8.2f : PROPS[kind].h; }
   static vec2 treeSize(int kind, vec2 p, int size) {  // across and up, of the size its kind has: by its place, and for the grown ones by what the map says
@@ -35,6 +43,7 @@
       const float k = sat((size - 132) / 100.f);
       return {.88f + .12f * k + .05f * a, .87f + .20f * k + .12f * b};
     }
+    if (kind >= PR_TALL && kind <= PR_TALL_END) return {.92f + .14f * a, .90f + .16f * b};
     return {.90f + .16f * a, .90f + .17f * b};
   }
   static mat4 stand(const Prop &q) {
@@ -84,7 +93,7 @@
       const float d = u < f.peak ? (f.peak - u) / (f.peak + .28f) : (u - f.peak) / (1.02f - f.peak);
       return f.r * powf(std::max(0.f, 1 - d * d), f.pt);
     };
-    const float pr = .30f * f.r + .35f;  // of a puff
+    const float pr = (kind >= PR_TALL && kind <= PR_TALL_END ? .24f : .30f) * f.r + .35f;  // of a puff
     struct Puff {
       vec3 c;
       float r;

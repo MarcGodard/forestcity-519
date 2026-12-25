@@ -566,7 +566,11 @@
       case PR_BIG + 1:
       case PR_BIG + 2:
       case PR_BIG + 3:
-      case PR_BIG_END: {
+      case PR_BIG_END:
+      case PR_TALL:
+      case PR_TALL + 1:
+      case PR_TALL + 2:
+      case PR_TALL_END: {
         const float h = PROPS[k].h, t = PROPS[k].r;
         grownTree(k);
         solid(SOL_CYL, {0, 0, 0}, {t + .02f, 0, t + .02f}, 0, 0, h * .5f, h * .5f, SF_WOOD, true);

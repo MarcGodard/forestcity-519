@@ -337,7 +337,7 @@ struct World {
     for (int k = 0; k < q.nrail; k++)
       for (auto &p : rails[q.rail0 + k].p) p.y = -1e6f;
   }
-  static bool inWood(int kind) { return (kind >= PR_YARD && kind <= PR_BIG_END) || (kind >= PR_FENCE && kind <= PR_FENCE_END) || (kind >= PR_SPRUCE && kind <= PR_CEDAR); }
+  static bool inWood(int kind) { return (kind >= PR_YARD && kind <= PR_TALL_END) || (kind >= PR_FENCE && kind <= PR_FENCE_END) || (kind >= PR_SPRUCE && kind <= PR_CEDAR); }
   std::vector<int> felled;  // since the last picture
   static int woodAt(const Tile &t, vec3 p) { return std::max(0, std::min(3, (int)((p.x - t.x0) / 64))) + 4 * std::max(0, std::min(3, (int)((p.z - t.z0) / 64))); }
   // What a bough must not grow into: walls, wires, and the room buses need over a road.
@@ -349,7 +349,7 @@ struct World {
     };
     std::vector<Wire> wire;
     InWay(const Tile &t, vec2 lo, vec2 hi) {
-      const float M = 9;
+      const float M = 11;
       for (int j = std::max(0, t.b - 1); j <= std::min(gTown.nz - 1, t.b + 1); j++)
         for (int i = std::max(0, t.a - 1); i <= std::min(gTown.nx - 1, t.a + 1); i++) {
           const TownTile &o = gTown.get(i, j);
@@ -399,7 +399,7 @@ struct World {
       const mat4 X = Kit::stand(*q);
       const uint32_t b = (uint32_t)m.v.size();
       own.resize(b + k.mesh.v.size(), (uint32_t)id);
-      const bool red = gTown.on && q->kind <= PR_BIG_END && q->kind >= PR_YARD && Kit::redTree({q->p.x, q->p.z});
+      const bool red = gTown.on && q->kind <= PR_TALL_END && q->kind >= PR_YARD && Kit::redTree({q->p.x, q->p.z});
       const uint8_t own_ = Kit::leafOwn({q->p.x, q->p.z});
       at.push_back({id, (int)b, (int)k.mesh.v.size()});
       for (Vtx v : k.mesh.v) {
