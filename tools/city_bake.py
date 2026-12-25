@@ -1562,8 +1562,8 @@ def main():
     sx, sz = c.xy(*c.cfg.get("spawn", c.ll))
     say("tiles")
     jobs = [(i, j) for j in range(c.nz) for i in range(c.nx)]
-    if len(sys.argv) > 2 and sys.argv[2].isdigit():  # a square of tiles round the middle, for trying things
-        r = int(sys.argv[2]); ci, cj = int(-c.x0 // T), int(-c.z0 // T); jobs = [q for q in jobs if abs(q[0] - ci) <= r and abs(q[1] - cj) <= r]
+    if len(sys.argv) > 2 and sys.argv[2].isdigit():  # a square of tiles round the middle or the x z after it, for trying things
+        r = int(sys.argv[2]); x, z = map(float, sys.argv[3:5]) if len(sys.argv) > 4 else (0, 0); ci, cj = int((x - c.x0) // T), int((z - c.z0) // T); jobs = [q for q in jobs if abs(q[0] - ci) <= r and abs(q[1] - cj) <= r]
     data, ov = {}, np.full((c.nz * 32, c.nx * 32), GRASS, np.uint8)
     # fork: workers share what is loaded
     with Pool(CORES) as pool:

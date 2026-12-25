@@ -332,8 +332,13 @@ struct WalkNet {
     };  // a leg of a junction: its heading, and the pavement on its right and left, seen from the middle
     std::vector<std::vector<End>> leg(gTown.node.size());
     std::vector<std::vector<vec2>> gate(gTown.node.size());  // of a plaza or a school, with a light and no pavement: its heading and phase
+    std::vector<std::vector<float>> inside(gTown.node.size());  // headings of the short pieces between the halves of roads that cross
     for (size_t i = 0; i < gTown.road.size(); i++) {
       const TownRoad &r = gTown.road[i];
+      if (gMap.node[r.n0].signal && gMap.node[r.n1].signal && gTown.uncrossed(r, Kit::Way(r.p).len_)) {
+        const vec3 a = r.p[1] - r.p[0], b = r.p[r.p.size() - 2] - r.p.back();
+        inside[r.n0].push_back(atan2f(a.z, a.x)), inside[r.n1].push_back(atan2f(b.z, b.x));
+      }
       if (r.rank > 4 && !r.town())
         for (int s = 0; s < 2; s++)
           if (const int nd = s ? r.n1 : r.n0; gMap.node[nd].signal && gMap.node[nd].rx >= 1)
@@ -396,7 +401,9 @@ struct WalkNet {
           const auto turn = [&](float to) { return fmodf(to - e.a + 2 * TAU, TAU); };
           for (auto &q : gate[k])
             if (turn(q.x) < turn(f.a)) g = &q;
-          const int l = join(e.n[0], f.n[1], g ? CROSS : TOWN, g ? -1.1f : -.4f, g ? 1.1f : .4f);
+          bool amid = false;  // from one median to the other: right through the middle of the crossing
+          for (float q : inside[k]) amid |= turn(q) > .01f && turn(q) < turn(f.a);
+          const int l = amid ? -1 : g ? join(e.n[0], f.n[1], CROSS, -1.1f, 1.1f) : join(e.n[0], f.n[1], TOWN, -.4f, .4f);
           if (g && l >= 0)
             for (int q : {l, l + 1}) link[q].nd = (int)k, link[q].ph = (int)g->y;
         }
@@ -4493,8 +4500,10 @@ struct Traffic {
                    // shut: somebody is in the way of moving over; foe: what is in front, see Ob
     uint32_t ticket = 0;
     float knot = 0;  // seconds he has stood in a ring of cars who all wait for each other, below 0: it was his turn a moment ago
+    float cede = 0;  // seconds for which he stays back, so that the one before him gets by
     int whom = -1;   // the driver he lets go at the junction
     int halted = -1;  // the lane at whose stop sign he has stood
+    float stood = 0;  // and for how many seconds since
     long at = 0;
     int lights = 0;
     bool shut = false, run = false, limp = false, late = false, vacant = false;
@@ -4521,6 +4530,9 @@ struct Traffic {
     int into = -1;                // which one that is
     bool tight = false;           // a short piece between two junctions, where a car hardly fits: they are driven as one
     float post = 0;               // of a town: km/h on the sign; 0: a turn over a junction, or no town
+    bool minor = false;           // of a town, a path over a junction without lights: somebody there goes before him
+    bool spare = false;           // of a town: a second lane to turn left from, which nobody uses
+    bool left = false;            // of a town: whoever is on it turns left at the next junction or right behind it
     bool calm = false;            // where nobody speeds: by a school or a park, in the heart of the city
     std::vector<int> up;          // of a town: the paths that lead into it
     std::vector<int> feed;        // of such a piece: the paths that lead into it
@@ -4560,6 +4572,7 @@ struct Traffic {
   struct Act {
     int lane;
     float want;
+    float a, b;  // from there to there it is in reach: a highway may run on for kilometres
   };
   struct Hit {
     float d = INF, v = 0;
