@@ -1,0 +1,338 @@
+  // ==== towing: a deck that slides back and tips, a winch, a car on it ====
+  enum { BED_UP, BED_DOWN, BED_HOOK, BED_WINCH, BED_BACK, BED_FULL, BED_TIP, BED_OFF, BED_HOME };  // full: a car on it. tip, off: down with it again
+  Missions::Slot bed, cargo;
+  int stage = BED_UP;
+  float along = 0, from_ = 0, side_ = 0, askew = 0, rest_ = 0, bedT = 0;  // along: where the middle of the car is, on the deck as if it lay flat
+  bool nose = true;                                                    // it faces the cab
+  static Vehicle *wrecker() { return hero.riding() && hero.veh >= 0 && tows(cars.v[hero.veh].kind, cars.v[hero.veh].col) && !cars.v[hero.veh].wrecked ? &cars.v[hero.veh] : nullptr; }
+  static bool light(const Vehicle &c) { return c.s().cls == VC_CAR && c.s().half.x < 3 && c.s().mass < 3200 && !flies(c.kind) && !armoured(c.kind); }
+  // A point of the middle line of the deck, `x` as on the flat deck; past its end it is on the ground behind it.
+  static vec3 onDeck(const Vehicle &t, float x) {
+    const float E = TowDeck::TAIL;
+    if (x >= E) return t.at(TowDeck::at(t.run[0], {x, TowDeck::TOP, 0}));
+    const vec3 f = TowDeck::at(t.run[0], {E, TowDeck::TOP, 0});
+    vec3 p = t.at({f.x + x - E, 0, 0});
+    p.y = W.ground(p.x, p.z, p.y + .6f).y;
+    return p;
+  }
+  void lay(const Vehicle &t, Vehicle &c) const {
+    const VehSpec &s = c.s();
+    const float f = nose ? 1.f : -1.f, k = sat((along - from_) / std::max(.5f, TowDeck::TAIL - from_));  // it comes into line before it is on
+    const vec3 a = onDeck(t, along + f * s.axF), b = onDeck(t, along + f * s.axR), d = norm(a - b), m = b + (a - b) * (-s.axR / (s.axF - s.axR));
+    const vec3 z = t.right(), up = norm(cross(z * f, d)), u = up.y < 0 ? up * -1.f : up;
+    const float w = askew * (1 - k);
+    c.p = m + z * (side_ * (1 - k));
+    c.q = qnorm(qmul(qaxis(u, -w), qbasis(d, u)));
+    c.v = t.v, c.w = {0, 0, 0}, c.mode = VM_PARKED, c.idle = 9, c.driver = DR_NONE;
+    for (float &q : c.susp) q = SUSP_REST;
+  }
+  void letGo(bool still_) {
+    Vehicle *t = of(bed), *c = of(cargo);
+    if (c) {
+      c->tow = -1, c->mode = VM_SIM, c->idle = 0, c->locked = c->mission = false;
+      if (still_) c->v = {0, 0, 0};
+    }
+    if (t) t->tow = -1;
+    cargo = Missions::Slot();
+  }
+  static bool reachable(const Vehicle &t, const Vehicle &c, float *x = nullptr, float *side = nullptr, float *bend = nullptr) {
+    const vec3 l = t.local(c.p);
+    const float a = wrapPi(c.yaw() - t.yaw()), b = fabsf(a) > PI / 2 ? wrapPi(a + PI) : a, gap = TowDeck::foot() - l.x - c.s().half.x;  // from the end of the deck to the car
+    if (x) *x = gap;
+    if (side) *side = l.z;
+    if (bend) *bend = b;
+    return gap > .2f && gap < 7 && fabsf(l.z) < 1.1f + gap * .08f && fabsf(b) < .42f && fabsf(l.y) < 1.2f;
+  }
+  bool mayTow(const Vehicle &c) const {
+    if (!c.on || c.id == hero.veh || c.driver > 0 || c.guest || !light(c) || dot(c.v, c.v) > .2f || c.up().y < .7f || c.tow >= 0) return false;
+    return c.wrecked || c.his || c.stolen || missions.his(c) || (of(called) == &c) || c.health < .4f;  // somebody's parked car stays where it is
+  }
+  Missions::Slot called;
+
+  void towing(float dt) {
+    Vehicle *t = of(bed), *c = of(cargo), *mine = wrecker();
+    if (stage != BED_UP && (!t || t->wrecked || (stage >= BED_WINCH && stage != BED_HOME && !c))) {
+      if (t && !t->wrecked) stage = c ? stage : BED_HOME;
+      if (!t || t->wrecked) letGo(false), stage = BED_UP, bed = Missions::Slot(), t = nullptr;
+    }
+    if (stage == BED_UP) {
+      if (!mine) return;
+      if (bed.i != mine->id || bed.gen != mine->gen) bed = {mine->id, mine->gen};
+      t = mine;
+    }
+    if (!t) return;
+    t->run[1] = stage != BED_UP || (as == TOW && st == 0 && len(t->p - call.at) < 60);  // its lamps
+    const bool still_ = len(t->v) < .3f, here = mine == t;
+    bedT += dt;
+    const auto move = [&](float to, float secs) {
+      const float was = t->run[0];
+      t->run[0] = to > was ? std::min(to, was + dt / secs) : std::max(to, was - dt / secs);
+      if (t->run[0] != was && fmodf(gTime, .6f) < dt) noiseAt(SX_PACKER, t->at({-3, 1, 0}), .3f, .8f);
+      return t->run[0] == to;
+    };
+    const auto drivesOff = [&] {  // nothing of this is for a moving truck
+      if (still_) return false;
+      if (here && len(t->v) > .8f) t->v -= flat(t->v) * std::min(1.f, 5 * dt), gDash.hint("The deck is not up yet", .2f);
+      return true;
+    };
+    switch (stage) {
+      case BED_UP: {
+        if (t->run[0] > 0) move(0, 4);
+        Vehicle *b = nullptr;
+        for (auto &q : cars.v)
+          if (mayTow(q) && len(q.p - t->p) < 18 && (!b || len(q.p - t->p) < len(b->p - t->p))) b = &q;
+        if (!b || gDash.owned()) return;
+        float gap, off, bend;
+        const bool ok = reachable(*t, *b, &gap, &off, &bend);
+        if (!ok) {
+          if (of(called) == b && len(t->v) < 4)
+            gDash.hint(gap < .2f && fabsf(off) < 2 && t->local(b->p).x < 0 ? std::string("Too close. Leave room for the deck to come down") : t->local(b->p).x > -4 ? std::string("Pull past it, then back up to it") : gap < 9 ? fmt("Back up straight to it: %.1f m, %.1f m to the %s, %d degrees askew", std::max(0.f, gap), fabsf(off), off < 0 ? "driver's side" : "passenger side", (int)(fabsf(bend) * 57.3f)) : fmt("Back up to it: %.0f m", gap), .2f);
+          return;
+        }
+        if (!still_) return gDash.hint(fmt("Good. Stop here: %.1f m", gap), .2f);
+        gDash.own("E: let the deck down");
+        if (!gKeys.act) return;
+        gKeys.act = false;
+        cargo = {b->id, b->gen}, stage = BED_DOWN, bedT = 0;
+        return;
+      }
+      case BED_DOWN:
+        if (drivesOff()) return;
+        if (!move(1, 5)) return;
+        stage = BED_HOOK, bedT = 0;
+        if (here) gDash.hint("Get out and hook the cable to it", 5);
+        return;
+      case BED_HOOK: {
+        if (!c || !mayTow(*c) || !reachable(*t, *c)) {
+          stage = BED_HOME, cargo = Missions::Slot();
+          return;
+        }
+        if (here) {
+          if (drivesOff()) return;
+          gDash.own("Get out and hook the cable to it.  E: deck up again");
+          if (gKeys.act) gKeys.act = false, stage = BED_HOME, cargo = Missions::Slot();
+          return;
+        }
+        const vec3 l = t->local(c->p);
+        const vec3 at = t->at({l.x + c->s().half.x + .2f, 0, l.z});
+        beacons.add(onLand(at + vec3{0, .5f, 0}), .5f, 0x4aa8ff);
+        if (hero.mode != PM_FOOT || len(flat(hero.p - at)) > 2.2f) return;
+        gDash.own("E: hook the cable to it");
+        if (!gKeys.act) return;
+        gKeys.act = false;
+        nose = fabsf(wrapPi(c->yaw() - t->yaw())) < PI / 2;
+        along = from_ = TowDeck::TAIL + (l.x - TowDeck::foot());
+        side_ = l.z, askew = wrapPi(c->yaw() - t->yaw() - (nose ? 0 : PI));
+        rest_ = TowDeck::HEAD - .12f - c->s().half.x;
+        cars.couple(t->id, c->id), c->mission = c->locked = true, c->siren = false;
+        noiseAt(SX_CLANK, at, .6f, 1.2f);
+        stage = BED_WINCH, bedT = 0;
+        return;
+      }
+      case BED_WINCH:
+        if (drivesOff()) return lay(*t, *c);
+        along = std::min(rest_, along + .75f * dt * smooth(0, .6f, bedT));
+        if (fmodf(gTime, .7f) < dt) noiseAt(SX_PACKER, t->at({.5f, 1.4f, 0}), .35f, 1.2f);
+        lay(*t, *c);
+        if (along >= rest_) stage = BED_BACK, bedT = 0, noiseAt(SX_CLANK, c->p, .5f, .8f);
+        return;
+      case BED_BACK:
+        if (!drivesOff() && move(0, 5)) {
+          stage = BED_FULL, bedT = 0, noiseAt(SX_THUD, t->p, .4f, .9f);
+          gDash.hint("Straps on. Easy round the corners", 3);
+        }
+        return lay(*t, *c);
+      case BED_FULL: {
+        lay(*t, *c);
+        if (!here || !still_ || gDash.owned()) return;
+        const bool there = as == TOW && st == 1 && len(flat(t->p - drop_)) < 11;
+        if (!there && !t->in.hand) return;
+        if (!roomBehind(*t, *c)) return gDash.hint("No room behind the truck to let it down", .2f);
+        gDash.own(there ? "E: let the car down here" : "E: let the car down");
+        if (gKeys.act) gKeys.act = false, stage = BED_TIP, bedT = 0;
+        return;
+      }
+      case BED_TIP:
+        if (!drivesOff() && move(1, 5)) stage = BED_OFF, bedT = 0;
+        return lay(*t, *c);
+      case BED_OFF: {
+        const float end = TowDeck::TAIL - c->s().half.x - .5f;
+        from_ = -1e3f, side_ = askew = 0;
+        if (!drivesOff()) along = std::max(end, along - .8f * dt * smooth(0, .6f, bedT));
+        lay(*t, *c);
+        if (along > end) return;
+        letGo(true), stage = BED_HOME, bedT = 0;
+        return;
+      }
+      case BED_HOME:
+        if (!drivesOff() && move(0, 4)) stage = BED_UP;
+        return;
+    }
+  }
+  static bool roomBehind(const Vehicle &t, const Vehicle &c) {
+    const float need = 2 * c.s().half.x + 1;
+    for (float z : {-.7f, .7f})
+      if (W.ray(t.at({-4.7f, .7f, z}), t.fwd() * -1.f, need + 3) < need + 2) return false;
+    for (auto &o : cars.v)
+      if (o.on && o.id != t.id && o.id != c.id)
+        if (const vec3 l = t.local(o.p); l.x < -4 && l.x > -6.5f - need - o.s().half.x && fabsf(l.z) < 1.2f + o.s().half.z && fabsf(l.y) < 2) return false;
+    return true;
+  }
+
+  // ---- the calls ----
+  struct Trouble {
+    const char *what, *says;
+    float hurt, pays;
+    int rank, season;  // season: only in this one, -1 always
+  };
+  static const std::vector<Trouble> &troubles() {
+    static const std::vector<Trouble> L = {{"Will not start", "It clicks. It has clicked for an hour. I have started to click back.", 0, 1, 0, -1}, {"Boiled over", "There was steam, and then there was a lot of steam.", .3f, 1, 0, -1},
+                                           {"Dead battery", "I only listened to the game. The whole game. And overtime.", 0, 1, 0, 3}, {"Met a hydro pole", "The pole is fine. Thanks for asking about the pole.", .5f, 1.2f, 0, -1},
+                                           {"Met a deer", "It walked off. I would like to do that too.", .4f, 1.2f, 1, -1}, {"Rolled into a wall", "I put it in park. I am nearly sure I put it in park.", .35f, 1.2f, 1, -1},
+                                           {"Badly smashed", "Everybody is all right. The car is not everybody.", .72f, 1.5f, 1, -1}, {"Summer tires in winter", "They said all-season. This is a season.", .3f, 1.3f, 0, 3},
+                                           {"A collector's car", "Please do not breathe on it. Sorry. You may breathe. Over there.", .05f, 1.9f, 2, -1}};
+    return L;
+  }
+  struct Call {
+    int what = 0, lane = -1, kind = VK_SALOON;
+    vec3 at, dir;
+    std::string street;
+    float near_ = 0, way = 0;
+    long pay = 0;
+    uint32_t seed = 0;
+    int dock = 0;
+  } call;
+  std::vector<Call> calls;
+  vec3 drop_;
+  void findCalls() {
+    calls.clear();
+    const int n = rank(TOW);
+    const float far_ = 1500 + 900.f * n;
+    for (int k = 0; k < 4000 && calls.size() < 3; k++) {
+      Call q;
+      q.lane = r.i((int)gMap.lane.size());
+      const Lane &l = gMap.lane[q.lane];
+      if (l.link || l.right >= 0 || l.len < 70 || l.spd > 17 || l.road < 0 || l.road >= (int)gTown.road.size()) continue;
+      const TownRoad &w = gTown.road[l.road];
+      if (w.rank < 4 || w.rank > 6 || w.tunnel() || w.bridge() || w.dips || w.low || w.hw < 3.8f || !*gTown.text(w.name)) continue;
+      q.at = gMap.at(q.lane, l.len * r.r(.4f, .6f), &q.dir);
+      q.near_ = len(flat(q.at - hero.p));
+      if (q.near_ < 200 || q.near_ > far_) continue;
+      do q.what = r.i((int)troubles().size());
+      while (troubles()[q.what].rank > n || (troubles()[q.what].season >= 0 && troubles()[q.what].season != gEnv.season));
+      bool same = false;
+      for (auto &e : calls) same |= e.what == q.what;
+      if (same) continue;
+      const vec3 rt{-q.dir.z, 0, q.dir.x};
+      q.kind = troubles()[q.what].pays > 1.8f ? (int)VK_MUSCLE : std::array<int, 6>{VK_SALOON, VK_HATCH, VK_CROSS, VK_MINIVAN, VK_PICKUP, VK_COMPACT}[r.i(6)];
+      q.at += rt * std::max(0.f, w.hw - Kit::offRoad(w, {q.at.x, q.at.z}) - VEH[q.kind].half.z - .3f);
+      q.at = ground({q.at.x, q.at.z});
+      if (gTown.at(q.at.x, q.at.z) != TC_ROAD) continue;
+      bool taken = false;
+      for (auto &s : traffic.spot) taken |= s.kind >= 0 && len(flat(s.p - q.at)) < 14;
+      if (taken) continue;
+      const auto &D = docks();
+      for (int i = 1; i < (int)D.size(); i++)
+        if (len(vec2{q.at.x, q.at.z} - D[i].p) < len(vec2{q.at.x, q.at.z} - D[q.dock].p)) q.dock = i;
+      q.way = 1.35f * len(vec2{q.at.x, q.at.z} - D[q.dock].p);
+      q.street = nice(gTown.text(w.name)), q.seed = r.next();
+      q.pay = lroundf(((q.near_ * 1.35f + q.way) / 9 + 110) / 60 * 46 * troubles()[q.what].pays * (1 + .08f * n) / 5) * 5;
+      calls.push_back(q);
+    }
+  }
+  void tower(float dt) {  // in the cab without a job: E
+    Vehicle *c = wrecker();
+    (void)dt;
+    if (!c || missions.cur >= 0 || missions.restT > 0 || hero.heat > 0 || stage != BED_UP || gigs.phone() || gDash.owned() || len(c->v) > .5f) return;
+    gDash.hint("E: who needs a tow?", .2f);
+    if (!gKeys.act) return;
+    gKeys.act = false;
+    if (gEnv.live) return gDash.hint("Calls are for your own game: others here would not see the car on the deck", 4);
+    findCalls();
+    gigs.row.clear();
+    for (size_t i = 0; i < calls.size(); i++) gigs.row.push_back({Gigs::TRADE + 20 + (int)i, fmt("$%ld  %s, %s", calls[i].pay, troubles()[calls[i].what].what, far_(calls[i].near_).c_str()), nullptr});
+    gigs.row.push_back({Gigs::AWAY, calls.empty() ? "Everybody is on the road. Ask again" : "None of these", nullptr});
+    gigs.title = "TOW CALLS", gigs.at = 0, gigs.pageT = -6;
+    snd.play(SX_PAGER, .5f);
+  }
+  void takeCall(int k) {
+    if (k < 0 || k >= (int)calls.size() || !wrecker() || missions.cur >= 0) return;
+    call = calls[k];
+    missions.sideBegin(Missions::TRADE);
+    drop();
+    as = TOW, shape = 1, knockT = sayT = 0, called = Missions::Slot(), hp0 = 1;
+    drop_ = ground(docks()[call.dock].p + outOf(docks()[call.dock]) * 26.f);
+    clock = whole = (call.near_ * 1.35f) / 8 + 100;
+    gigs.feelStart();
+    gDash.talk("TOW DESK", std::string(troubles()[call.what].what) + " on " + call.street + ". They are cold, bored or both.");
+  }
+  float hp0 = 1;
+  void towJob(float dt) {
+    Vehicle *truck = of(bed);
+    clock -= dt, sayT = std::max(0.f, sayT - dt), knockT = std::max(0.f, knockT - dt);
+    if (giveUp("CALL DROPPED", "Another truck takes it", st ? .2f : .7f, dt)) return;
+    CastMember &a = missions.act[0];
+    Vehicle *c = of(called);
+    if (!c && called.i >= 0) return failed("CAR LOST", "The owner has questions", 0);
+    if (!c) {
+      const int i = put(call.kind, call.at, atan2f(call.dir.z, call.dir.x), {-1, 0, 0});
+      if (i >= 0) {
+        c = &cars.v[i], called = {i, c->gen};
+        const Trouble &T = troubles()[call.what];
+        c->lights |= VL_LEFT | VL_RIGHT;
+        if (T.hurt > .1f) {
+          for (int q = 0; q < 1 + (int)(T.hurt * 4); q++) cars.hurt(i, c->at({c->s().half.x, .6f, r.r(-.6f, .6f)}), c->fwd() * -1.f, T.hurt * .5f);
+          c->health = std::max(.24f, 1 - T.hurt), c->mode = VM_PARKED;
+        }
+        c->mission = true, c->locked = true, hp0 = c->health;
+        const vec3 rt{-call.dir.z, 0, call.dir.x};
+        a.put(C_FARE, onLand(call.at + rt * 2.6f + call.dir * 2.f + vec3{0, .5f, 0}), 0, call.seed);
+      }
+    }
+    if (c && !st) c->lights |= VL_LEFT | VL_RIGHT;
+    if (c && c->wrecked) return failed("CAR LOST", "There is nothing left to tow", 0);
+    if (hero.veh != (truck ? truck->id : -2) && !(stage >= BED_DOWN && stage <= BED_BACK)) {
+      if (!truckLost(wrecker(), dt, [](const Vehicle &q) { return tows(q.kind, q.col); })) return;
+    } else
+      away = 0;
+    if (a.on && len(flat(a.p - hero.p)) < 20) a.face = atan2f(hero.p.z - a.p.z, hero.p.x - a.p.x);
+    if (a.on && !told_ && len(flat(a.p - hero.p)) < 16 && c) told_ = true, gDash.talk("DRIVER", troubles()[call.what].says);
+    if (c && called.i == cargo.i && called.gen == cargo.gen && stage >= BED_WINCH) {
+      if (hp0 - c->health > .01f) shape = std::max(0.f, shape - (hp0 - c->health) * 2);
+      hp0 = c->health;
+    }
+    if (!st) {
+      gDash.timer = std::max(0.f, clock);
+      gDash.thenOn = true, gDash.then = drop_;
+      missions.goal(c ? c->p : call.at, stage == BED_HOOK ? "Hook the cable to the car" : stage > BED_UP && stage < BED_FULL ? "Wait for the winch" : std::string(troubles()[call.what].what) + ": " + call.street, 2.2f, stage == BED_UP);
+      if (stage == BED_FULL && cargo.i == called.i && cargo.gen == called.gen) {
+        st = 1, late_ = std::max(0.f, -clock);
+        if (a.on) a.walk(a.p + call.dir * 40.f, 1.5f, true);
+        gigs.feelStart();
+      }
+      return;
+    }
+    const bool has = stage >= BED_BACK && stage <= BED_OFF && cargo.i == called.i && cargo.gen == called.gen;
+    if (has && truck) {
+      float bad;
+      const int f = gigs.feel(dt, bad, 5.5f);
+      if (f & 1 && knockT <= 0) {
+        shape = std::max(0.f, shape - .08f - bad * .5f), knockT = 1;
+        if (sayT <= 0) gDash.hint("It jumped in its straps", 2.5f), sayT = 6;
+      } else if (f & 2 && knockT <= 0) {
+        shape = std::max(0.f, shape - .03f);
+        if (sayT <= 0) gDash.hint("Easy: there is a car on your back", 2.5f), sayT = 8;
+      }
+      gDash.meter = shape, gDash.meterName = "THE CAR";
+      return missions.goal(drop_, std::string("Take it to the compound on ") + (docks()[call.dock].name + strlen("the dock on ")), 4);
+    }
+    if (len(flat(c->p - drop_)) > 26) return missions.goal(c->p, "The car has to go to the compound", 2.2f);
+    const int n = rank(TOW);
+    const bool quick = late_ <= 0;
+    c->mission = false, called = Missions::Slot();
+    const long sum = std::max(20L, lroundf(call.pay * (.35f + .65f * shape) * (quick ? 1.1f : clampf(1 - late_ / 500, .6f, 1)) / 5) * 5);
+    finish(TOW, sum, std::string(quick ? "quick" : "they had to wait") + (shape > .92f ? ", not a new scratch" : ", with a few new marks"));
+    gDash.talk("TOW DESK", std::string(shape > .92f ? "Signed for, and nobody shouted. Rare." : "The owner says it was longer before.") + promoted(TOW, n));
+  }
+  bool told_ = false;
+  float late_ = 0;
