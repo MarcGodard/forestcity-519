@@ -2,6 +2,7 @@
 
 ## 2026-12-25
 
+- High Water is built (`src/tale_water.h`): its page holds the facts and where they were read.
 - Gear with room for it, forty cards of London, trains to ride and the Western Fair in its days
   of September: `src/gear.h`, `cards.h`, `rails.h`, `fair.h`, `things_page.h`, `kit_fair.inc`.
   After a bake that moves houses or paths run `cards=-1` and look at every tin.
