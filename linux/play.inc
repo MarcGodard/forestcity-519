@@ -1464,7 +1464,7 @@ struct Take {
         v.p = onLand(p + vec3{0, 1.5f, 0}) + vec3{0, .8f, 0};
         v.v = d * 7.f, v.w = {0, 0, 0};
         const auto &b = missions.bus;
-        fprintf(stderr, "bus: %s, stop %d %s, aboard %d on %d off %d, ease %.2f, earned %ld\n", gTown.text(gTown.line[b.line].name), b.stop, gTown.text(gTown.line[b.line].stop[b.stop].name), b.aboard, b.on, b.off, b.ease, missions.shift);
+        fprintf(stderr, "bus: %s, stop %d %s, aboard %d on %d off %d, ease %.2f, earned %ld\n", b.name.c_str(), b.stop, b.stops[b.stop].name.c_str(), b.aboard, b.on, b.off, b.ease, missions.shift);
       }
     } else if (c.what == "stall") {
       const TownStalls *b = nullptr;

@@ -327,7 +327,11 @@ Taking the bus (owner, 2026-12-24: "take a bus (and look up the routes and stuff
 real ones; no logo). Built on branch `bus`: `cities/london-on.bus` (all 38 routes, 1,947 stops, 14,500 trips), belongs to one bake, so `python3 tools/city_transit.py london-on` after
 every bake (`city_bake.py` does it); without it no bus of a line runs and stderr says so. What does not fit is in `tools/cities/london-on.bus.txt`, `tools/bus_check.py` compares
 every trip with the schedule. Outside the dates of the schedule a day runs like the last of its kind, statutory holidays like a Sunday.
-- Only buses within 385 m are drivers of Traffic; all others follow from the clock. Alone the clock is 20 times life, so it goes at life's pace while he waits at a stop, rides or
-  follows a trip, and slower still (`Env::pace`) while his bus is late. Among others the clock is everybody's: there a bus he rides through the rush can get 5 to 25 minutes late.
-- Tests: `busride`, `bustake`, `busends`, `buscheck`, `busnext`, `busmap` lines, see `linux/buses.inc`.
-- Known: where the traffic itself locks up (Oxford at Wonderland at 9), a bus waits with it, and after a minute creeps on past or through whoever holds it up.
+- Only buses within 385 m are drivers of Traffic; all others follow from the clock. Alone the clock is 20 times life, so it goes at life's pace while he waits at a stop, rides,
+  follows a trip or drives a bus for his job, and slower still (`Env::pace`) while his bus is late. Among others the clock is everybody's: a bus he rides through the rush falls behind;
+  he can skip ahead, and one 15 minutes down turns back at a time point (`Run::turns`).
+- A bus never goes through a car: who blocks it gets the horn and backs off (`Agent::push`), a parked one is gone round, on a plaza too (`Run::side`); behind another bus at the
+  pole it opens its doors where it is. Only people on foot make way for one that creeps.
+- One pole for all ways of a stop that halt within 22 m, a second one with the same number where others halt (`poles()` in map.h, `poleOf()`).
+- E and T at a stop come after doors, shops and the phone: `Keys::STOP`. On board they are his ride's.
+- Tests: `busride`, `bustake`, `busends`, `busrest`, `buscheck`, `busclock`, `busnext`, `busmap`, `buswatch` lines, see `linux/buses.inc`.

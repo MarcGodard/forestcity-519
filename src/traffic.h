@@ -11,8 +11,7 @@ static bool busMind(int i, float dt);                         // lanes and stops
 static void busYard(int i, float dt);                         // drives where there are no lanes
 static float busHold(const Traffic::Agent &a);                // metres to where it leaves the street while somebody is in the way there, else 99
 static void busBack(Traffic::Agent &a);                       // it is on a lane again after a knock
-static int busForce(const Traffic::Agent &a);                 // it has stood so long that it goes on at a walk whatever: 1 people make way, 2 it squeezes past others by a hand's breadth and through other buses, 3 through whoever stands there
-static bool busPast(const Traffic::Agent &a, int who);        // and this one does not count
+static bool busCreeps(const Traffic::Agent &a);               // it has stood so long among people on foot that it goes on at a walk, and they make way
 static void busStep(float dt);
 static void busFill();                                        // those that are about at this hour, after the player has been moved
 // ---- the road, prepared ------------------------------------------------------
@@ -1497,10 +1496,10 @@ static inline float swing(const Traffic::Agent &a) {
 // How far the way is clear if the driver moves over to `lat`, measured from the front bumper.
 inline Traffic::Hit Traffic::probe(const Agent &a, float lat, float margin) {
   const VehSpec &sp = VEH[a.kind];
-  const float nose = sp.half.x - sp.axF, hw = sp.half.z - (a.bus >= 0 && busForce(a) > 1 ? .7f : 0), lag = (sp.axF - sp.axR) * .8f, turn = fabsf(lat - a.lat) < .05f ? 99.f : slope(a) / fabsf(lat - a.lat),
+  const float nose = sp.half.x - sp.axF, hw = sp.half.z, lag = (sp.axF - sp.axR) * .8f, turn = fabsf(lat - a.lat) < .05f ? 99.f : slope(a) / fabsf(lat - a.lat),
               rate = (sp.cls == VC_CAR ? 2.f : 3.f) / std::max(a.v, .5f);
   Hit h;
-  const bool force = a.bus >= 0 && busForce(a);
+  const bool creeps = a.bus >= 0 && busCreeps(a);
   auto side = [&](float x) {
     return a.lat + (lat - a.lat) * std::max(0.f, std::min(1 - expf(-rate * (x - a.v * .18f)), (x - .3f) * turn));
   };  // side: where move() will have brought the car after x metres
@@ -1508,7 +1507,7 @@ inline Traffic::Hit Traffic::probe(const Agent &a, float lat, float margin) {
     const Ob &o = ob[i];
     if (o.who < 1000 && dot(o.p - a.p, a.dir) < 0) continue;  // of two side by side the one behind waits, not both
     const bool walks = o.who >= 2000;
-    if (force && busPast(a, o.who)) continue;
+    if (creeps && walks && o.who < 3000) continue;
     const int n = walks ? 2 : std::max(1, std::min(5, (int)(o.hx / o.hz + .6f)));
     const float big = o.hx + hw + fabsf(lat) + 3.5f;
     bool close = false;
@@ -1849,7 +1848,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
 // The rules above go by lanes, and lanes of different roads lie on top of each other where they meet at a flat angle. This one goes by the bodies: whoever has the other in front of him stops.
 inline int Traffic::bump(const Agent &a) const {
   const VehSpec &sp = VEH[a.kind];
-  const float t = .1f + a.v / 8, wb = sp.axF - sp.axR, hz = sp.half.z - (a.bus >= 0 && busForce(a) > 1 ? .7f : 0);
+  const float t = .1f + a.v / 8, wb = sp.axF - sp.axR;
   const vec3 now_ = norm(flat(a.dir));
   vec3 p[3], f[3], T = a.T;
   for (int k = 0; k < 3; k++) {  // on the way to a stop
@@ -1866,12 +1865,12 @@ inline int Traffic::bump(const Agent &a) const {
   for (int i : cand) {
     const Ob &o = ob[i];
     const vec3 w = o.p - a.p;
-    if (o.who >= 2000 || o.who == 1000 + a.car || (a.bus >= 0 && busPast(a, o.who)) || fabsf(w.y) > 2.5f || dot(w, now_) < 0) continue;
-    const float was = std::max(.04f, deep(a.p, now_, sp.half.x, hz, o.p, o.f, o.hx, o.hz) + .01f);
+    if (o.who >= 2000 || o.who == 1000 + a.car || fabsf(w.y) > 2.5f || dot(w, now_) < 0) continue;
+    const float was = std::max(.04f, deep(a.p, now_, sp.half.x, sp.half.z, o.p, o.f, o.hx, o.hz) + .01f);
     const float go = len(o.v);
     for (int k = 0; k < 3; k++) {  // he brakes as well: an oncoming car in a bend, or one that rolls up to its red light, does not come on for ever
       const float u = std::min(t * (k + 1) / 3, go / 8);
-      if (deep(p[k], f[k], sp.half.x, hz, o.p + o.v * (u - 4 * u * u / std::max(go, .01f)), o.f, o.hx, o.hz) > was) return o.who;
+      if (deep(p[k], f[k], sp.half.x, sp.half.z, o.p + o.v * (u - 4 * u * u / std::max(go, .01f)), o.f, o.hx, o.hz) > was) return o.who;
     }
   }
   return -1;
@@ -1943,7 +1942,7 @@ inline void Traffic::think(int i) {
   if (a.way > 0 && a.clear <= 0) top *= .30f;
   if (a.limp) top = std::min(top, 5.f);
   if (a.squeeze > 0) top = std::min(top, 2.f);
-  if (a.bus >= 0 && busForce(a)) top = std::min(top, busForce(a) > 1 ? 1.9f : 1.1f);
+  if (a.bus >= 0 && busCreeps(a)) top = std::min(top, 1.1f);
   if (ploughs(a.kind, a.col)) top = std::min(top, 8.5f);
   if (hauls(a.kind, a.col)) top = std::min(top, rounds.slow(a) ? 5.f : 12.f);
   if (gEnv.wet > .4f) top *= .88f;
@@ -2038,7 +2037,7 @@ inline void Traffic::think(int i) {
       Hit e = probe(a, q, a.wait > 8 ? .08f : .16f);
       if (e.d > bestD + fabsf(q - a.home) * 2) bestD = e.d, bl = q, h = e;
     }
-    if (a.bus < 0 && !rd.back.empty() && l.left < 0 && !l.bay && a.wait > 6 && !l.link && end > 24 && l.phase >= 0 && (!gTown.on || (first >= 1000 || ag[first].halt != H_NONE) && !against(a))) {
+    if ((a.bus < 0 || first >= 1000) && !rd.back.empty() && l.left < 0 && !l.bay && a.wait > 6 && !l.link && end > 24 && l.phase >= 0 && (!gTown.on || (first >= 1000 || ag[first].halt != H_NONE) && !against(a))) {
       const float q = -2 * mid_;
       Hit e = probe(a, q, .2f);
       if (e.d > bestD + 14) bestD = e.d, bl = q, h = e;
@@ -2530,7 +2529,7 @@ inline void Traffic::ponder(int i, float dt) {
   // no way round from here: back up a little, and so does the queue behind if it has to
   a.push -= dt;
   const bool front = a.push > 0, ring = a.squeeze > 0 && a.foe >= 0 && a.foe < 1000;
-  if (a.v < .05f && (car || front) && a.back_ <= 0 && a.bus < 0 && (!l.link || fabsf(a.lat) < 2.5f) &&
+  if (a.v < .05f && (car || front) && a.back_ <= 0 && (a.bus < 0 || front || (a.foe >= 1000 && !l.link)) && (!l.link || fabsf(a.lat) < 2.5f) &&
       ((a.wait > 3 && a.age - a.lastBack > 3 && std::min(a.cd[0], a.cd[2]) < swing(a) - 1 && a.foe >= 0 &&
         ((a.foe >= 1000 && !(a.foe >= 2000 && a.foe - 2000 < NPC_ALL && life.npc[a.foe - 2000].sp > .3f)) || (a.foe < 1000 && (ag[a.foe].halt == H_GOODS || ag[a.foe].halt == H_ROUND)) ||
          ring)) ||

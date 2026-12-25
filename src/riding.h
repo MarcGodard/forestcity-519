@@ -33,6 +33,9 @@ struct Riding {
   int stop = -1;  // the stop he stands at
   float stood = 0;
   bool near = false;
+  uint32_t duty = 0;  // the bus he drives for his job
+  int pole = -1;      // and which of its poles
+  bool paces = true;  // for tests: false as among others, where no clock slows down for him
   bool slow = false;  // for tests: life's pace all the time
 
   static vec3 seatAt(int s) { return riderAt(s) - vec3{0, .10f, 0}; }
@@ -136,16 +139,22 @@ struct Riding {
     said = std::max(0.f, said - dt);
     if (on && hero.mode != PM_RIDE) end();
     if (hero.mode == PM_RIDE && !on) player.toFoot(hero.p, hero.yaw);
-    wait(dt);
     if (on) ride(dt);
-    gEnv.calm = !gEnv.live && (on || stop >= 0 || buses.follow || slow);
+    else if (!gigs.phone()) boards(true);
+  }
+  void ask(float dt) {
+    if (!transit.on) return;
+    wait(dt);
+    if (missions.cur == Missions::BUS && missions.bus.trip >= 0 && hero.veh >= 0) duty = cars.v[hero.veh].gen;
+    else if (duty && missions.cur != Missions::BUS) Buses::empty(duty), duty = 0;
+    gEnv.calm = !gEnv.live && (on || stop >= 0 || buses.follow || slow || (missions.cur == Missions::BUS && missions.bus.trip >= 0));
     const Buses::Run *q = on ? bus() : nullptr;
-    gEnv.pace = q ? clampf(1 - (q->late - 20) / 200, .35f, 1) : 1;
+    gEnv.pace = q && paces ? clampf(1 - (q->late - 20) / 200, .35f, 1) : 1;
   }
   void ride(float dt) {
     Buses::Run *q = bus();
     Vehicle *c = q ? car(*q) : nullptr;
-    if (!c || c->wrecked || c->fireT > 0 || c->up().y < .5f || traffic.ag[q->ag].st == Traffic::T_BACK) {
+    if (!c || c->wrecked || c->fireT > 0 || c->up().y < .5f) {  // a knock is no end: the same bus drives on
       const bool hard = c && (c->wrecked || c->fireT > 0 || c->up().y < .5f);
       drop();
       if (hard) hero.hurt(.25f);
@@ -204,7 +213,14 @@ struct Riding {
     }
     ph += sp * dt * TAU / strideOf(std::max(.5f, sp));
     // what he can do
-    if (door < 0 && does != WALK) {
+    if ((gEnv.live || !paces) && stands && h && h->time && !h->first && !h->last && q->late > 900 && door < 0) {  // as real ones do. The next is not far behind then
+      q->turns = true;
+      gDash.talk("DRIVER", fmt("Sorry, folks, I'm %.0f minutes down, so I turn back here. The next one takes your transfer.", q->late / 60), 5);
+      leaveBy(0);
+    }
+    const bool phone = gigs.phone();  // then they are for that
+    if (phone) open = enter = false;
+    if (door < 0 && does != WALK && !phone) {
       if (open) list(*q);
       else if (stands) {
         q->held = std::max(q->held, q->dwell < 6 ? .1f : 0.f);
@@ -213,6 +229,11 @@ struct Riding {
         if (gKeys.act) return gKeys.act = false, leaveBy(nearest);
         if (enter) return enter = false, leaveBy(1 - nearest);
       } else {
+        if (q->still > 80) {  // nothing moves
+          if (said <= 0) gDash.talk("DRIVER", "We're stuck here for a while, folks. I'll let you off if you'd rather walk."), said = 60;
+          gDash.hint("E: get off here", .2f);
+          if (gKeys.act) return gKeys.act = false, leaveBy(0);
+        }
         if (gKeys.act) {
           gKeys.act = false;
           if (!q->bell && h) q->bell = true, snd.play(SX_BELL, .7f, 0, 1.15f);
@@ -224,7 +245,7 @@ struct Riding {
       }
       if (gKeys.retry && door < 0 && !open) gKeys.retry = false, open = true, at = 0, openT = 0, snd.play(SX_CLICK, .5f, 0, 1.4f);
     }
-    gKeys.act = gKeys.retry = false;  // or the bank they drive past would take it
+    if (!phone) gKeys.act = gKeys.retry = false;  // or the bank they drive past would take it
     if (h && told != q->next) {  // called out like in the real one
       told = q->next;
       if (!h->first) gDash.talk("NEXT STOP", transit.stop[h->stop].name, 3.2f);
@@ -279,18 +300,20 @@ struct Riding {
     const auto o = ahead(q);
     openT += DT;
     if (o.empty() || openT > 14 || enter) return void(open = enter = false);
-    at = std::min(at, o.size() - 1);
-    if (gKeys.retry) gKeys.retry = false, at = (at + 1) % o.size(), openT = 0, snd.play(SX_CLICK, .4f, 0, 1.6f);
-    if (go != 0 && fmodf(openT, .16f) < DT) at = (size_t)std::max(0, std::min((int)o.size() - 1, (int)at - (go > 0 ? 1 : -1))), openT = fmodf(openT, .16f);
+    const size_t n = o.size() + 1;  // the last: his phone
+    at = std::min(at, n - 1);
+    if (gKeys.retry) gKeys.retry = false, at = (at + 1) % n, openT = 0, snd.play(SX_CLICK, .4f, 0, 1.6f);
+    if (go != 0 && fmodf(openT, .16f) < DT) at = (size_t)std::max(0, std::min((int)n - 1, (int)at - (go > 0 ? 1 : -1))), openT = fmodf(openT, .16f);
     if (!gKeys.act) return;
     gKeys.act = false, open = false;
+    if (at == o.size()) return gigs.open(false);
     const Buses::Halt h = *o[at];
-    places.dip([this, h] { rideTo(h.stop, h.arr); });
+    const TownStop *p = poleOf(wayOf(h), h.k);
+    places.dip([this, h, p] { rideTo(h.stop, h.arr, p); });
   }
   // The ride is over and he stands at that stop. Alone the clock goes on by it; among others it is everybody's.
-  void rideTo(int s, double when) {
+  void rideTo(int s, double when, const TownStop *p) {
     if (!gEnv.live) gEnv.pass((float)std::max(0., (when - Transit::now()) / 60));
-    const TownStop *p = stopOf(s);
     if (!p) return drop();
     const vec3 k = onLand(p->p - p->n * 1.6f + p->d * 1.2f + vec3{0, .6f, 0});
     end();
@@ -312,14 +335,14 @@ struct Riding {
         last = -1;
         for (auto &q : townStops())
           if (q.of >= 0)
-            if (const float d = len(hero.p - (q.p + q.d * 2.9f)); d < best) best = d, last = q.of;
+            if (const float d = len(hero.p - (q.p + q.d * 2.9f)); d < best) best = d, last = q.of, pole = q.id;
       }
       s = last;
     }
     stood = s >= 0 && len(flat(hero.v)) < 1.8f ? stood + dt : s < 0 ? 0 : stood;
     if (s < 0 || stood < .4f) s = -1;
     if (s != stop) stop = s, comeT = 0, open = open && on;
-    buses.waiting = stop;
+    buses.waiting = stop < 0 ? -1 : pole;
     near = false;
     if (stop < 0) return;
     if ((comeT -= dt) <= 0) {
@@ -327,6 +350,7 @@ struct Riding {
       const double now = Transit::now();
       come = transit.next(stop, now - 1200, 60);
       come.erase(std::remove_if(come.begin(), come.end(), [&](Transit::Come &c) {
+        if (transit.way[transit.trip[c.trip].way].stop[c.k].pole != pole) return true;  // stops at another pole of this stop
         for (auto &q : buses.run) {  // one that is about: it may be late, or have been here and gone
           if (!q.on) continue;
           for (size_t i = 0; i < q.stop.size(); i++)
@@ -341,23 +365,15 @@ struct Riding {
       std::stable_sort(come.begin(), come.end(), [](const Transit::Come &a, const Transit::Come &b) { return a.t < b.t; });
       if (come.size() > 5) come.resize(5);
     }
-    for (auto &q : buses.run) {
-      Vehicle *c = q.on ? car(q) : nullptr;
-      if (!c || !q.here || q.going || q.open < .6f || !q.to() || q.to()->last) continue;
-      const vec3 p = c->local(hero.p);
-      if (len(flat(p - doorAt(0))) > 2.4f || p.z < 1) continue;
-      near = true;
-      const auto &w = wayOf(*q.to());
-      q.held = std::max(q.held, q.dwell < 9 ? .1f : 0.f);
-      gDash.hint("E: get on the " + w.no + (Transit::now() < paid ? ", with your transfer" : ", $3.50"), .2f);
-      if (gKeys.act) return gKeys.act = false, board(q, *c);
-    }
+    if (Keys::spoken(Keys::STOP) || missions.talking()) return void(open = near = false);
+    if (boards(false)) return;
     if (open) {
       openT += dt;
+      Keys::claim(Keys::STOP);
       if (openT > 14 || come.empty()) return void(open = false);
       at = std::min(at, come.size() - 1);
-      if (gKeys.retry) gKeys.retry = false, at = (at + 1) % come.size(), openT = 0, snd.play(SX_CLICK, .4f, 0, 1.6f);
-      if (gKeys.act) {
+      if (gKeys.retry.hit) gKeys.retry = false, at = (at + 1) % come.size(), openT = 0, snd.play(SX_CLICK, .4f, 0, 1.6f);
+      if (gKeys.act.hit) {
         gKeys.act = false, open = false;
         const double till = come[at].t - 40;
         if (gEnv.live) return gDash.hint("Among others the clock is everybody's: this one takes real minutes", 3.5f);
@@ -366,10 +382,27 @@ struct Riding {
           traffic.last = {1e6f, 0, 0};  // the street as it is at that hour
         });
       }
-    } else if (gKeys.retry && !come.empty() && !gigs.phone() && !missions.talking()) {
-      gKeys.retry = false, open = true, at = 0, openT = 0;
-      snd.play(SX_CLICK, .5f, 0, 1.4f);
+    } else if (!come.empty() && !gigs.phone()) {
+      Keys::claim(Keys::STOP);
+      if (gKeys.act.hit) gKeys.act = false, open = true, at = 0, openT = 0, snd.play(SX_CLICK, .5f, 0, 1.4f);
     }
+  }
+  // A bus stands there with its door open. faces: he stands before it and looks in, then it goes before a shop behind him.
+  bool boards(bool faces) {
+    for (auto &q : buses.run) {
+      Vehicle *c = q.on && stop >= 0 ? car(q) : nullptr;
+      if (!c || !q.here || q.going || q.open < .6f || !q.to() || q.to()->last || hero.dead || hero.busted) continue;
+      const vec3 p = c->local(hero.p);
+      if (len(flat(p - doorAt(0))) > (faces ? 1.8f : 2.4f) || p.z < 1 || (faces && dot(yawDir(hero.yaw), c->right()) > -.5f)) continue;
+      near = true;
+      const auto &w = wayOf(*q.to());
+      q.held = std::max(q.held, q.dwell < 9 ? .1f : 0.f);
+      gDash.hint("E: get on the " + w.no + (Transit::now() < paid ? ", with your transfer" : ", $3.50"), .2f);
+      Keys::claim(faces ? Keys::PLACE : Keys::STOP);
+      if (gKeys.act.hit) gKeys.act = false, board(q, *c);
+      return true;
+    }
+    return false;
   }
 
   // ---- others who get on and off ----
@@ -450,7 +483,7 @@ struct Riding {
         for (auto &p : o.who) busy |= p.on;
         if (!busy) w = &o;
       }
-      const TownStop *s = stopOf(h.stop);
+      const TownStop *s = poleOf(wayOf(h), h.k);
       if (!w || !s || len(s->p - hero.p) > 85 || !Driver::loaded(s->p)) continue;
       *w = Crowd();
       w->gen = q.gen, w->halt = q.next;
@@ -466,6 +499,24 @@ struct Riding {
     }
   }
 
+  void flee(const Vehicle &c) {  // somebody else sits at the wheel now: whoever was on board gets out by the rear door
+    const auto o = gBusLook.find(c.gen);
+    if (o == gBusLook.end()) return;
+    int n = 0;
+    for (int s = 0; s < SEATS; s++) n += o->second.seats >> s & 1;
+    Crowd *w = nullptr;
+    for (auto &k : crowd)
+      if (k.gen == c.gen) w = &k;
+    for (auto &k : crowd)
+      if (!w && !k.gen) w = &k;
+    if (!w) return;
+    *w = Crowd();
+    for (int i = 0; i < std::min(n, 7); i++) {
+      const float side = i & 1 ? 1.f : -1.f;
+      w->who[i].put(C_FARE, c.at({(i % 3 ? -1.83f : 5.22f) - .4f * (i / 3), .3f, 1.9f + .55f * (i / 2)}), c.yaw() + PI / 2, Buses::hash(c.gen, i));
+      w->who[i].walk(w->who[i].p + c.right() * (3.f + i) + c.fwd() * side * (24.f + 5 * i), 2.6f, true);
+    }
+  }
   void draw(MB &b, const Snap &s, const View &v) const {
     for (auto &w : crowd)
       for (auto &p : w.who) p.draw(b, s, v, false);
@@ -484,7 +535,7 @@ struct Riding {
       if (!q || !q->to()) return;
       const auto &way_ = wayOf(*q->to());
       const auto o = ahead(*q);
-      const size_t from = open ? (at > 5 ? at - 5 : 0) : 0, n = std::min<size_t>(o.size() - from, open ? 9 : 4);
+      const size_t from = open ? (at > 5 ? at - 5 : 0) : 0, n = std::min<size_t>(o.size() + open - from, open ? 9 : 4);
       const float h = 74 + n * 25 + (open ? 34 : 0), y = hud.cornerY + 40;
       ink.plate(x, y, w, h, .84f, 8);
       hud.take(x, y, w, h);
@@ -494,10 +545,14 @@ struct Riding {
       float r = y + 76;
       for (size_t i = from; i < from + n; i++, r += 25) {
         if (open && i == at) ink.box(x + 8, r - 12, w - 16, 24, 5, Ink::C(0xffa81c, .22f));
+        if (i == o.size()) {
+          ink.text(FN_BODY, 16, x + 14, r, pale, "Take out the phone");
+          continue;
+        }
         ink.fit(FN_BODY, 16, x + 14, r, i == from && !open ? pale : Ink::C(Ink::PAPER, .8f), transit.stop[o[i]->stop].name, w - 100);
-        ink.text(FN_BODY, 15, X - 14, r, soft, Transit::clock(o[i]->arr), 1);
+        ink.text(FN_BODY, 15, X - 14, r, soft, Transit::clock(o[i]->arr + (q->late > 45 ? q->late : 0)), 1);
       }
-      if (open) foot(x + 14, r + 8, "Go there", "Next");
+      if (open) foot(x + 14, r + 8, at == o.size() ? "Phone" : "Go there", "Next");
       return;
     }
     const auto &s = transit.stop[stop];
@@ -523,9 +578,9 @@ struct Riding {
       ink.text(FN_BODY, 15, X - 14, q, soft, m < 1 ? "now" : m < 60 ? fmt("%d min", m) : Transit::clock(come[i].t), 1);
     }
     if (open) foot(x + 14, q + 8, gEnv.live ? "Wait" : "Skip the wait", "Next");
-    else if (n) {
+    else if (n && !Keys::spoken(Keys::STOP)) {
       float k = x + 14;
-      k += ink.key(k, q + 8, "T", 13) + 7;
+      k += ink.key(k, q + 8, "E", 13) + 7;
       ink.text(FN_BODY, 15, k, q + 8.5f, soft, gEnv.live ? "Choose one" : "Skip the wait");
       k = X - 14 - ink.width(FN_BODY, 15, "Routes, trips") - 7 - 24;
       k += ink.key(k, q + 8, "M", 13) + 7;
@@ -548,6 +603,7 @@ struct Riding {
   }
 };
 static Riding riding;
+static void busFlee(const Vehicle &c) { riding.flee(c); }
 static Skel rideSkel() { return riding.skel(); }
 static bool rideView(View &v, float yaw, float pitch, int mode, const Snap &s) { return riding.view(v, yaw, pitch, mode, s); }
 static void rideKeys(const Input &in) { riding.keys(in); }
