@@ -119,6 +119,8 @@
 //   gigrun=v,k  takes his vehicle to the stop of the job (of the phone, a cab or a bus) at v m/s; k 1: with the keys, as a person would (give a span)    giglog=s  what the job is doing, every s seconds (give a span)
 //   gigtry=n  n offers all over the city, by car: is there a way, can one stand there, is the door open to the street    gigrow=h  the hour's offers: 40 of them at h o'clock, by kind and pay
 //   bench, bench=hz  measures the span it is given, without or with an end to how many pictures a second; bench=hz,1 keeps the last picture beside the saves, bench=hz,0,1 lets sharpness and beat follow the card as the window does: frame times as the window would have them, passes on the card, parts of the processor, hitches; see bench.inc and tools/tour.py
+//   rig=bend  hangs a trailer behind the tractor he sits in, or with rig=bend,1 the last one put; rig=0,2: he sits in the nearest of traffic; rig=m,3: a passer-by m behind his trailer; rig=0,4: would those of traffic move over into him; rigs=1 counts tractors with trailers and tells how they stand (0: the sums only)
+//   slide=t  the sliding door of the minivan he sits in opens and closes, t: as in Vehicle::slid
 //   kinds  triangles of every kind of vehicle at each distance, and its size; how many of each stand and set out
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 #include "bench.inc"
@@ -395,6 +397,7 @@ struct Take {
     const float *n = c.n;
     if (c.what == "v") {
       if (hero.veh >= 0) nudge(hero.veh, n[0]);
+      if (Vehicle *t = hero.veh >= 0 ? cars.mate(cars.v[hero.veh]) : nullptr) nudge(t->id, n[0]);
     } else if (c.what == "without") {
       Cost::off = (unsigned)n[0];
     } else if (c.what == "kinds") {
@@ -437,6 +440,71 @@ struct Take {
       if (n[3] == 1) v.q = qmul(v.q, qaxis({1, 0, 0}, PI)), v.p.y += 1.6f;
       if (n[3] == 2) v.broken |= 1u << VP_WHEEL_FL;
       traffic.stray.push_back({i, v.gen, gTime, n[3] == 3});
+    } else if (c.what == "rig") {
+      if (n[1] == 2) {
+        int b = -1;
+        for (auto &a : traffic.ag)
+          if (a.on && a.tail >= 0 && (b < 0 || len(a.p - hero.p) < len(cars.v[b].p - hero.p))) b = a.car;
+        if (b >= 0) cars.v[b].driver = DR_NONE, cars.v[b].mode = VM_SIM, player.enter(b);
+        return;
+      }
+      if (n[1] == 3 && hero.veh >= 0) {  // somebody in the way of his trailer, metres behind it
+        if (const Vehicle *t = cars.mate(cars.v[hero.veh]))
+          for (auto &q : life.npc)
+            if (q.on && q.mode == Life::M_WALK && q.mate < 0) {
+              q.p = t->at({-t->s().half.x - n[0], 0, 0}), q.p.y = ::W.ground(q.p.x, q.p.z, q.p.y + 1).y;
+              fprintf(stderr, "somebody stands behind the trailer\n");
+              break;
+            }
+        return;
+      }
+      if (n[1] == 4 && hero.veh >= 0) {  // would tractors move over into him, stopped beside the last third of their trailers?
+        int all = 0, into = 0, free_ = 0;
+        for (int i = 0; i < (int)traffic.ag.size(); i++) {
+          auto &a = traffic.ag[i];
+          const Lane &l = gMap.lane[a.plan[0] < 0 ? 0 : a.plan[0]];
+          const int to = l.left >= 0 ? l.left : l.right;
+          if (!a.on || !a.rig || a.st != Traffic::T_DRIVE || to < 0 || a.s < 40) continue;
+          const auto was = a;
+          Vehicle &v = cars.v[hero.veh];
+          const vec3 at = v.p;
+          for (int k = 0; k < 2; k++) {
+            vec3 q, d;
+            traffic.eval(to, a.s - 15, q, d);
+            v.p = k ? at : q, v.q = qaxis({0, 1, 0}, -atan2f(d.z, d.x)), v.v = {0, 0, 0};
+            traffic.obstacles();
+            const bool over = traffic.change(i, to, -99);
+            if (k) free_ += over; else into += over;
+            a = was;
+            traffic.sort();
+          }
+          v.p = at, all++;
+        }
+        fprintf(stderr, "of %d tractors %d move over into him, %d where he is not\n", all, into, free_);
+        return;
+      }
+      if (const int i = n[1] > 0 ? put : hero.veh, t = i >= 0 ? cars.hang(i, {1, 1, 1}, n[0] * PI / 180) : -1; t >= 0) cars.v[t].mode = VM_SIM, cars.v[i].mode = VM_SIM;
+    } else if (c.what == "rigs") {  // counts them, and how they lie to the road and to each other
+      int all = 0, near_ = 0, over = 0, hit = 0;
+      float bend = 0;
+      vec3 d, e;
+      for (auto &a : traffic.ag)
+        if (a.on && a.rig) {
+          const vec3 p = Traffic::trailer(a, d);
+          all++, near_ += a.tail >= 0, hit += a.st != Traffic::T_DRIVE;
+          bend = std::max(bend, acosf(clampf(dot(d, a.dir), -1, 1)));
+          for (auto &o : traffic.ag)
+            if (o.on && &o != &a && fabsf(o.p.y - p.y) < 2.5f) if (const bool in = meet(p, d, VEH[VK_TRAILER].half, o.p, o.dir, VEH[o.kind].half) || (o.rig && meet(p, d, VEH[VK_TRAILER].half, Traffic::trailer(o, e), e, VEH[VK_TRAILER].half)); in) over++, fprintf(stderr, "trailer of #%d (lane %d, lat %.1f to %.1f, v %.1f) in %s (lane %d, lat %.1f to %.1f, v %.1f)\n", (int)(&a - &traffic.ag[0]), a.plan[0], a.lat, a.latT, a.v, VEH[o.kind].name, o.plan[0], o.lat, o.latT, o.v);
+          if (n[0] > 0) fprintf(stderr, "rig #%d at %.0f %.0f v %.1f lane %d of %s turn %d bend %.0f %s\n", (int)(&a - &traffic.ag[0]), a.p.x, a.p.z, a.v, a.plan[0], gMap.road[gMap.lane[a.plan[0]].road].name, gMap.lane[a.plan[0]].turn, acosf(clampf(dot(d, a.dir), -1, 1)) * 57.3f, a.st != Traffic::T_DRIVE ? "crashed" : "");
+        }
+      fprintf(stderr, "t %.1f rigs %d, near %d, crashed %d, trailers in others %d, most bend %.0f\n", gTime, all, near_, hit, over, bend * 57.3f);
+      if (const Vehicle *t = hero.veh >= 0 ? cars.mate(cars.v[hero.veh]) : nullptr) {
+        const Vehicle &v = cars.v[hero.veh];
+        fprintf(stderr, "his: v %.2f trailer %.2f bend %.1f gap %.3f up %.3f %.3f y %.2f %.2f\n", v.speed() * 3.6f, t->speed() * 3.6f, wrapPi(t->yaw() - v.yaw()) * 57.3f, len(flat(v.at(HITCH) - t->at(KINGPIN))), v.up().y, t->up().y, v.p.y, t->p.y);
+        for (auto &q : life.npc)
+          if (const vec3 l = t->local(q.p); q.on && fabsf(l.z) < 2.5f && fabsf(l.x) < 14) fprintf(stderr, "npc %d mode %d at %.2f %.2f %.2f from the trailer\n", (int)(&q - life.npc), (int)q.mode, l.x, l.y, l.z);
+        fprintf(stderr, "his trailer: engine %d driver %d idle %.1f %.1f mode %d; stars %.2f karma %.0f answers %d\n", t->engine, t->driver, v.idle, t->idle, (int)t->mode, hero.heat, karma.v, cars.culprit(*t));
+      }
     } else if (c.what == "paint") {
       if (hero.veh >= 0) cars.v[hero.veh].stolen = false;
     } else if (c.what == "ride") {
@@ -1485,7 +1553,7 @@ struct Take {
         v.p = onLand(p + vec3{0, 1.5f, 0}) + vec3{0, .8f, 0};
         v.v = d * 7.f, v.w = {0, 0, 0};
         const auto &b = missions.bus;
-        fprintf(stderr, "bus: %s, stop %d %s, aboard %d on %d off %d, ease %.2f, earned %ld\n", gTown.text(gTown.line[b.line].name), b.stop, gTown.text(gTown.line[b.line].stop[b.stop].name), b.aboard, b.on, b.off, b.ease, missions.shift);
+        fprintf(stderr, "bus: %s, stop %d %s, aboard %d on %d off %d, ease %.2f, earned %ld\n", b.name.c_str(), b.stop, b.stops[b.stop].name.c_str(), b.aboard, b.on, b.off, b.ease, missions.shift);
       }
     } else if (c.what == "stall") {
       const TownStalls *b = nullptr;
@@ -1669,6 +1737,8 @@ struct Take {
     } else if (c.what == "wreck") {
       if (n[0] == 2) cars.explode(hero.veh >= 0 ? hero.veh : gigs.last.i, DR_NONE);
       else if (put >= 0) cars.explode(put, DR_NONE);
+    } else if (c.what == "slide") {
+      if (hero.veh >= 0) cars.v[hero.veh].slid = n[0];
     } else if (c.what == "refill") {
       for (auto &q : traffic.spot) q.gone = -1e6f;
     } else if (c.what == "hp")
@@ -1898,9 +1968,9 @@ struct Take {
           want[K_UP] = under(c, t);
         } else if (c.what == "stroll") {
           strolls = &c;
-          static std::vector<std::array<vec3, 2>> was;
+          static std::vector<std::array<vec3, 2>> was, off;
           static double slid = 0, went = 0;
-          if (was.size() != gShown.size()) was.assign(gShown.size(), {}), slid = went = 0;
+          if (was.size() != gShown.size()) was.assign(gShown.size(), {}), off = was, slid = went = 0;
           for (size_t k = 0; k < gShown.size(); k++) {
             NpcS &o = gShown[k].n;
             const float v = c.n[0] * (1 - .32f * smooth(.5f, 1.05f, gShown[k].l.age)), d = v / 60;
@@ -1910,7 +1980,9 @@ struct Take {
             for (int q = 0; q < 2; q++) {  // the lower of heel and ball, while it is on the ground
               const vec3 an = s.j[q ? J_ANR : J_ANL], so = s.j[q ? J_SOR : J_SOL], f = norm(s.j[q ? J_TOER : J_TOEL] - an), heel = so - f * .06f, ball = so + f * .13f, at = heel.y < ball.y ? heel : ball;
               vec3 &w = was[k][q];
-              if (const float c = o.phase / TAU + (q ? 0 : .5f); c - floorf(c) > .03f && c - floorf(c) < .60f && len(at - w) < .08f) slid += len(flat(at - w)), went += d;
+              vec3 &sum = off[k][q];  // over the whole time it stands: from one picture to the next there is only what a float cannot tell so far from the origin
+              if (const float c = o.phase / TAU + (q ? 0 : .5f); c - floorf(c) > .03f && c - floorf(c) < .60f) sum += len(at - w) < .08f ? flat(at - w) : vec3{}, went += d;
+              else slid += len(sum), sum = {};
               w = at;
             }
           }
@@ -1929,7 +2001,7 @@ struct Take {
               if (const auto &a = traffic.ag[e]; a.on && a.st == Traffic::T_DRIVE && (a.v > 8 || k > 99) && (k > 99 ? learns(a.kind, a.col) : k < 0 ? a.kind <= VK_SUV || modern(a.kind) : a.kind == k) && (with < 0 || len(a.p - hero.p) < len(traffic.ag[with].p - hero.p))) with = e;
             if (k > 99 && with < 0)  // none about: the nearest small car takes a pupil
               for (int e = 0; e < Traffic::AG; e++)
-                if (const auto &a = traffic.ag[e]; a.on && a.st == Traffic::T_DRIVE && a.kind == VK_COMPACT && (with < 0 || len(a.p - hero.p) < len(traffic.ag[with].p - hero.p))) with = e;
+                if (const auto &a = traffic.ag[e]; a.on && a.st == Traffic::T_DRIVE && a.kind == VK_HATCH && (with < 0 || len(a.p - hero.p) < len(traffic.ag[with].p - hero.p))) with = e;
             if (k > 99 && with >= 0) {
               auto &a = traffic.ag[with];
               a.col = LEARNER, a.shy = 3, a.rude = 0, a.head = 2.2f, a.s0 = 3.4f, a.A = 1;

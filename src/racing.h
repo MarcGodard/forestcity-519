@@ -430,12 +430,12 @@ struct Speedway {
     if (lit && !paceIn && fmodf(gTime * 2.2f, 1.f) < .5f) c.lights |= VL_LEFT | VL_RIGHT;
     float want = 0, vt = stage == CAUTION && !closed ? 16 : PACE_V;  // slow until all have caught up
     if (paceIn) {  // low out of turn four, behind the pit wall, and there it stays
-      static const float at[][2] = {{0, 19}, {40, 19}, {R * .74f, 0}, {R * .775f, 4.6f}, {R * .80f, 7.5f}, {R * .85f, 10.5f}, {R * .89f, 14}, {R * .94f, 18}, {R, 19}};
+      static const float at[][2] = {{0, 19}, {40, 19}, {R * .69f, 0}, {R * .74f, 5.4f}, {R * .79f, 7.5f}, {R * .85f, 10.5f}, {R * .89f, 14}, {R * .94f, 18}, {R, 19}};
       const float q = paceS < R * .3f ? std::min(paceS, 40.f) : paceS;
       for (int i = 0; i < 8; i++)
         if (q >= at[i][0] && q <= at[i + 1][0]) want = lerp(at[i][1], at[i + 1][1], (q - at[i][0]) / std::max(1.f, at[i + 1][0] - at[i][0]));
-      if (paceS > 40 && paceS < R * .74f) want = left > 8 ? 19 : 0;
-      vt = left > 6 ? 14 : paceS > R * .70f ? 19 : 28;
+      if (paceS > 40 && paceS < R * .69f) want = left > 8 ? 19 : 0;
+      vt = left > 6 ? 14 : paceS > R * .67f ? 19 : 28;
       if (left > 8 && paceS > 15 && paceS < R * .5f) vt = 0;
     }
     paceLane += clampf(want - paceLane, -5 * dt, 5 * dt);
@@ -444,6 +444,10 @@ struct Speedway {
     c.in.steer = Pilot::wheel(c, 2 * l.z / std::max(9.f, l.x * l.x + l.z * l.z));
     c.in.thr = sat((vt - v) * .4f), c.in.brk = v > vt + 1 ? sat((v - vt) * .2f) : vt <= 0 ? 1.f : 0.f;
     paceV = v;
+    if (paceIn && left < 8 && v < 2) {  // hit on its way in: it may not stay where they race
+      if ((stuck += dt) > 2.5f) cars.remove(pace), pace = -1, stuck = 0;
+    } else if (paceIn)
+      stuck = 0;
   }
 
   // ---- race control ----
@@ -485,6 +489,10 @@ struct Speedway {
         q.lapT = 0;
       } else if (was < O.round * .2f && q.s > O.round * .8f)
         q.laps--;  // back over the line
+      if (!q.you && racing() && q.left < -O.wide(q.s).x - 7) {  // over the wall
+        tow(q);
+        continue;
+      }
       const float v = V2(*c);
       q.slow = stage == GREEN && !q.home && v < 15 ? q.slow + dt : std::max(0.f, q.slow - dt);
       if (q.slow > 7 && !q.you) q.out = true;  // something is broken, he limps along the wall
@@ -494,10 +502,10 @@ struct Speedway {
       const bool on = q.left < O.wide(q.s).y + 1.5f && q.left > -O.wide(q.s).x - 2;
       const float face = dot(vec2{c->fwd().x, c->fwd().z}, way);
       q.spun = on && (q.stopT > .8f || (face < .3f && v < 14)) && stage != QUALI;
-      c->tow = 1;
+      c->lee = 1;
       for (auto &o : e)  // another one's wake: a little less air up to 25 m behind, a good deal at his bumper
         if (&o != &q)
-          if (const float d = gapTo(q, o.s); d > 3 && d < 25 && fabsf(o.left - q.left) < 1.6f) c->tow = std::min(c->tow, lerp(.72f, 1.f, (d - 3) / 22));
+          if (const float d = gapTo(q, o.s); d > 3 && d < 25 && fabsf(o.left - q.left) < 1.6f) c->lee = std::min(c->lee, lerp(.72f, 1.f, (d - 3) / 22));
       if (!q.you && (c->health < .12f || c->wrecked || c->broken >> VP_WHEEL_FL & 15 || c->up().y < .3f)) q.out = true;
       if (q.you && !q.out && racing() && (c->wrecked || c->broken >> VP_WHEEL_FL & 15 || q.stopT > 25)) q.out = true, outT = 0, gDash.say("OUT OF THE RACE", "The crew will have it ready for the next one", 0xff8a5a, 4);
     }
@@ -538,7 +546,7 @@ struct Speedway {
       for (auto &q : e)
         if (car(q))
           if (const float d = fabsf(fmodf(q.s - s + 2.5f * R, R) - R * .5f); d < 11) s += 12 - d;
-    if (pace >= 0 && cars.v[pace].on && cars.v[pace].gen == paceGen) seat(cars.v[pace], s, 1.2f, PACE_V);
+    if (pace >= 0 && cars.v[pace].on && cars.v[pace].gen == paceGen) Places::mend(cars.v[pace]), seat(cars.v[pace], s, 1.2f, PACE_V);
     else if ((pace = put(VK_SALOON, s, 1.2f, {.93f, .93f, .92f}, PACE_V)) >= 0) paceGen = cars.v[pace].gen;
     paceLane = 1.2f, paceS = fmodf(s, R);
   }
@@ -565,7 +573,7 @@ struct Speedway {
   void leave(bool said = true) {  // he is done here, whatever he was doing
     const bool near = nearby(560);
     for (auto &q : e)
-      if (Vehicle *c = car(q)) c->tow = 1;
+      if (Vehicle *c = car(q)) c->lee = 1;
     if (signedIn && renting)
       if (Entry *q = me())
         if (Vehicle *c = car(*q)) {
@@ -585,7 +593,7 @@ struct Speedway {
   }
 
   void clear() {  // another game is loaded
-    if (hero.veh >= 0) cars.v[hero.veh].tow = 1;
+    if (hero.veh >= 0) cars.v[hero.veh].lee = 1;
     signedIn = renting = false, stage = IDLE, flag = F_NONE;
     clearField();
     rolling = false, lap = lapBest = lapT = 0, saidDay = showDay = -1;
@@ -745,7 +753,7 @@ struct Speedway {
           if (!a.you && a.stopT > 6) a.wrong += dt;
           if (((a.out && onTrack(a)) || (a.wrong > 5 && !a.out)) && !a.you && car(a) && (t > 4 || stage == CAUTION) && (len(car(a)->p - hero.p) > 70 || (clean += dt) > 5)) tow(a);
         }
-        if (pace < 0 || (paceLeft < 8 && paceV < 3 && t > 3 && (stuck += dt) > 4)) stuck = 0, paceIn = false, this->lead();  // somebody ran into it
+        if (!paceIn && (pace < 0 || (paceV < 3 && t > 3 && (stuck += dt) > 4))) stuck = 0, this->lead();  // somebody ran into it
         if (stage == CAUTION && clear) clean += dt;
         if (stage == CAUTION && clean < 7) clear = false;
         const float left = R - lead->s;  // of the leader to the line
@@ -888,7 +896,7 @@ struct Speedway {
         R.inst(&lens, mTrans(at + vec3{sd.x * z, (i / k ? -.45f : .45f) - .12f, sd.y * z}), {1, 1, 1, 0});
       }
       const vec3 g{to.x, gTown.lift(to.x, to.y), to.y};
-      if (len(at - v.eye) < 420) R.light(at, vec3{1.f, .95f, .84f} * (power * n), 62, norm(g - at), .30f);
+      if (len(at - v.eye) < 420) R.light(at, vec3{1.f, .95f, .84f} * (power * n), std::min(48.f, len(g - at) * 1.5f), norm(g - at), .30f);
     };
     if (n > .02f) {
       for (auto &p : O.poleIn) lamp(p, 17, O.place(O.along(p), -4), 3, 15);
@@ -967,21 +975,58 @@ struct Speedway {
     const vec2 m = (s.a0 + s.b1) * .5f;
     const float D = len(v.eye - vec3{m.x, s.y1, m.y});
     if (D > 380) return;
-    const int every = D > 170 ? 2 : 1;
-    for (int r_ = 0; r_ < s.rows; r_ += 1)
-      for (int k = 0; k < 74; k += every) {
+    static std::vector<mat4> at[FANS + CarArt::RIDERS * 2];
+    static std::vector<float> tone[FANS + CarArt::RIDERS * 2];
+    for (auto &q : at) q.clear();
+    for (auto &q : tone) q.clear();
+    for (int r_ = 0; r_ < s.rows; r_++)
+      for (int k = 0; k < 74; k++) {
         const uint32_t h = (uint32_t)(r_ * 131 + k * 7 + gEnv.day * 977) * 2654435761u;
         if ((h >> 12 & 1023) / 1023.f > full) continue;
         const float u = (k + .5f + .25f * ((h >> 5 & 7) / 7.f - .5f)) / 74;
         if (Kit::ovalAisle(u)) continue;
-        vec3 look;
-        vec3 p = s.seat(r_, u, &look);
-        const float shade = .62f + .38f * ((h >> 16 & 31) / 31.f);  // or six people in a thousand copies read as noise
-        const float hop = cheerT > 0 && (h >> 22 & 3) ? .16f * fabsf(sinf(gTime * 7 + (h & 63))) * sat(cheerT) : 0;
-        p.y += hop - .40f;
-        const float yaw = atan2f(look.z, look.x) + ((h >> 26 & 15) / 15.f - .5f) * .5f;
-        R.inst(&carArt.sitter[1][h >> 8 & 0xffff ? (h >> 8) % (CarArt::CREW - 1) : 0], mAt(p + vec3{0, .40f, 0}, yaw), {shade, shade, shade, 0});
+        vec3 look, p = s.seat(r_, u, &look);
+        p.y += .14f + (cheerT > 0 && (h >> 22 & 3) ? .16f * fabsf(sinf(gTime * 7 + (h & 63))) * sat(cheerT) : 0);
+        const float d = len(p + vec3{0, .4f, 0} - v.eye);
+        if (d < .5f) continue;
+        const int m_ = d < 14 ? (d < 5 ? 0 : 1) * CarArt::RIDERS + (h >> 8) % CarArt::RIDERS : CarArt::RIDERS * 2 + (h >> 8) % FANS;
+        at[m_].push_back(mAt(p, atan2f(look.z, look.x) + ((h >> 26 & 15) / 15.f - .5f) * .5f));
+        tone[m_].push_back(.7f + .3f * ((h >> 16 & 31) / 31.f));  // or the same few people read as noise
       }
+    for (int m_ = 0; m_ < FANS + CarArt::RIDERS * 2; m_++)  // one shape after the other: each is one draw
+      for (size_t i = 0; i < at[m_].size(); i++) {
+        const float t = tone[m_][i];
+        R.inst(m_ < CarArt::RIDERS * 2 ? &carArt.rider[m_ / CarArt::RIDERS][m_ % CarArt::RIDERS] : fan(m_ - CarArt::RIDERS * 2), at[m_][i], {t, t, t, 0});
+      }
+  }
+  // Somebody on a bench as one sees him from across the track: about 150 triangles, hips at the origin.
+  static constexpr int FANS = 16;
+  static const GpuMesh *fan(int n) {
+    static GpuMesh g[FANS];
+    if (g[0].n) return &g[n];
+    static const unsigned top[] = {0x8a2f2a, 0x2c4a78, 0xd8d4c8, 0x23262b, 0x3f6a4a, 0xc8702a, 0x7a7f86, 0x5a3a6a, 0xb8a270, 0x1f5f6a, 0xe2e0da, 0x6a2430, 0x34383e, 0x4a6fa0, 0x9a9890, 0xd0b030},
+                          leg[] = {0x2a3550, 0x23262b, 0x3a4a68, 0x6a5a44, 0x44484e}, skin[] = {0xd8a88a, 0xc89070, 0x8a5a40, 0xe0b898, 0x5a3a2a}, hair[] = {0x2a1e16, 0x5a3c22, 0xa88a50, 0x8a8a88, 0x1a1512};
+    for (int i = 0; i < FANS; i++) {
+      Mesh m;
+      MB b(&m);
+      const float lean = .06f * sinf(i * 2.1f), wide = .19f + .03f * (i % 3);
+      const vec3 hip{0, 0, 0}, neck{-.10f + lean * 2, .50f, 0}, head{neck.x + .03f, .68f, 0};
+      b.st = S(top[i], M_CLOTH, .85f);
+      b.cyl(hip + vec3{-.02f, -.06f, 0}, neck, wide * .92f, wide * .75f, 7);
+      for (float z : {-1.f, 1.f}) {
+        const vec3 sh = neck + vec3{0, -.05f, z * wide}, el{.12f, .16f, z * (wide + .07f)}, ha{.34f, .10f + (i % 4 == 0) * .12f, z * .10f};
+        b.cyl(sh, el, .055f, .05f, 5, false), b.cyl(el, ha, .048f, .04f, 5);
+      }
+      b.st = S(leg[i % 5], M_CLOTH, .9f);
+      for (float z : {-.10f, .10f}) b.cyl(hip + vec3{0, -.04f, z}, {.42f, -.04f, z * 1.4f}, .085f, .07f, 5), b.cyl({.42f, -.04f, z * 1.4f}, {.40f, -.54f, z * 1.4f}, .065f, .05f, 5);
+      b.st = S(skin[i * 3 % 5], M_PLAIN, .7f);
+      b.ball(head, {.095f, .12f, .08f}, 7, 5);
+      b.st = i % 4 == 1 ? S(top[(i + 5) % FANS], M_CLOTH, .8f) : S(hair[i * 2 % 5], M_CLOTH, .9f);
+      b.ball(head + vec3{-.025f, .035f, 0}, {.10f, .105f, .09f}, 7, 4);
+      if (i % 4 == 1) b.bbox(head + vec3{.05f, .055f, -.06f}, head + vec3{.17f, .07f, .06f});
+      g[i].upload(m);
+    }
+    return &g[n];
   }
   // Position, laps and times at the edge of the picture; the order of the first ten when he races.
   void show(bool help) {

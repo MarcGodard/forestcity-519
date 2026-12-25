@@ -475,7 +475,7 @@ struct Replay {
     if (dot(m, m) > R * R + 4) return false;
     quat c = qconj(o.q);
     const vec3 A = qrot(c, e - o.p) - vec3{0, q.cy, 0}, d = qrot(c, p - e);
-    bool tall = q.cls != VC_CAR || o.kind == VK_BUS || o.kind == VK_TRUCK || o.kind == VK_VAN || noCabin(o.kind);
+    bool tall = q.cls != VC_CAR || o.kind == VK_BUS || o.kind == VK_TRUCK || o.kind == VK_VAN || o.kind == VK_SEMI || noCabin(o.kind);
     float deck = tall ? 0 : clampf(std::max(bodyTop(o.kind, q.half.x * .78f), bodyTop(o.kind, -q.half.x * .85f)) - q.cy, -q.half.y * .5f, q.half.y);
     for (int k = 0; k < (tall ? 1 : 2); k++) {
       vec3 a = A, h = q.half;
@@ -547,7 +547,7 @@ struct Replay {
         const VehS &o = recd.veh((long)q, b.veh);
         vec3 e = eyeAt(s, q), f = norm(aimAt(s, q) - e);
         float k = .90f;
-        if (s.type == SH_CABIN && (VEH[o.kind].cls != VC_CAR || o.kind == VK_BUS || o.kind == VK_TRUCK)) return 0;
+        if (s.type == SH_CABIN && (VEH[o.kind].cls != VC_CAR || o.kind == VK_BUS || o.kind == VK_TRUCK || o.kind == VK_SEMI)) return 0;
         if (s.type != SH_CABIN && stuck(e, (long)q, b.veh)) k = -1.5f;
         if (qrot(o.q, {0, 1, 0}).y < .75f) k *= .5f;
         if (len(b.v) < 7 && s.type != SH_CABIN) k *= .6f;
@@ -1533,6 +1533,7 @@ struct ModeCam {
       }
       D = (cycle ? 3.1f : bike ? 3.3f : fitted ? 3.35f + CUT[vs->kind].half.x * 1.25f : 3.0f + big * 1.25f) * (mode == 1 ? 1.65f : 1);
       if (big > 3.5f) D += (big - 3.5f) * .6f;
+      if (vs->kind == VK_SEMI && s.veh >= 0 && cars.mate(cars.v[s.veh])) D += 9;  // over the trailer
       if (armoured(vs->kind)) D += vs->kind == VK_LAV ? 1.8f : 2.6f;  // over the turret
       if (flies(vs->kind)) D += 5.5f;
       wantFov = 1.04f + .16f * smooth(4, 19, sp) + .20f * smooth(16, 48, sp);  // speed is felt at the edges of the picture, in town too
@@ -1632,6 +1633,7 @@ struct ModeCam {
         x = q.half.x + .08f;
         y = q.cy + q.half.y * .45f;
       }
+      if (vs->kind == VK_SEMI) x = 2.0f, y = 2.40f;
       float sg = player.lookBack ? -1.f : 1.f;
       if (sg < 0 && !bike) x = -q.half.x * .82f, y = std::max(y, bodyTop(vs->kind, x) + .3f);
       eye = vs->p + qrot(vs->q, {x, y, 0});
@@ -1795,7 +1797,7 @@ inline void Garage::people(float dt) {
       float v = dot(c.vel(p), n);
       if (v < .9f) return;
       quiet[slot] = .7f;
-      gEvents.push(EV_PED_HIT, p, v, who, c.c->driver);
+      gEvents.push(EV_PED_HIT, p, v, who, culprit(*c.c));
       c.push(p, n * (-70 * v * .8f));
       noiseAt(SX_THUD, p, .25f + .6f * sat(v / 14), .85f);
       if (v > 7 && c.c->s().cls == VC_CAR) {
@@ -1983,7 +1985,7 @@ struct Moments {
   static std::string a_(int kind) {
     static const char *n[VK_N] = {"A CAB", "A SEDAN", "A COMPACT", "A SPORTS CAR", "A MUSCLE CAR", "AN SUV",    "A LIMO",   "A POLICE CAR",
                                   "A VAN", "A TRUCK", "A BUS",     "A TANK", "A HELICOPTER", "A PLANE", "A MOTORCYCLE", "A CHOPPER",    "A SCOOTER", "A BICYCLE", "A LAV",
-                                  "AN SUV", "A PICKUP", "A SEDAN", "A HATCHBACK", "A MINIVAN", "A STOCK CAR"};
+                                  "AN SUV", "A PICKUP", "A SEDAN", "A HATCHBACK", "A MINIVAN", "A TRACTOR TRAILER", "A TRAILER", "A STOCK CAR"};
     return n[kind];
   }
   void close() {
