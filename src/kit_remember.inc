@@ -10,6 +10,7 @@
   static const std::vector<Past> &pasts() {
     static const std::vector<Past> all = {
         {"field", -766, -3.6f, 7, "Home plate. They have played ball on this ground since May of 1877.", {"Oldest ball ground in the world still in use, that one.", "My grandfather still called it Tecumseh Park.", "The river has been over second base more than once."}},
+        {"mustang", 11779, 5341, 11, "TWO SCREENS. OPEN AT DUSK. Tune your radio, keep your parking lights on.", {}},
     };
     return all;
   }
@@ -132,8 +133,153 @@
       raise(b, gTown.lift(q.x, q.y));
     }
   }
+  // ---- the drive-in on Wilton Grove Road: the sign after photographs of 2018, the ground behind it from memory of what such places are like ----
+  void pastDriveSign() {
+    const vec2 o{11779, 5343};
+    const Mark from = mark();
+    const mat4 X = mAt({o.x, CURB, o.y}, -7 * PI / 180);  // x along the road: seen by who comes from either side
+    const float y0 = 1.5f, y1 = 8.3f;
+    MB t = mb();
+    t.X = X;
+    t.st = S(0x4a4f52, M_METAL, .5f, 0, .4f);
+    t.cyl({0, -.5f, -.35f}, {0, 7.5f, -.35f}, .13f, .13f, 10, false), t.cyl({0, -.5f, 1.2f}, {0, 7, 1.2f}, .1f, .1f, 8, false);
+    static const unsigned pane[] = {0x7a3a8c, 0x2a6ab0, 0xc83a34, 0xd8942a, 0x2f8a58, 0x2a6ab0, 0xb03a5c};
+    for (float s : {-1.f, 1.f}) {
+      MB m = on(X, {s * .2f, 0, 0}, {s, 0, 0});
+      // x of the wall runs the other way on the far side, the whole sign is the same from both but for the letters
+      const auto X_ = [&](float z) { return -s * z; };
+      const auto box = [&](float z0, float z1, float a, float b, Finish f, float d = .02f) { m.st = f; flatWall(m, std::min(X_(z0), X_(z1)), std::max(X_(z0), X_(z1)), a, b, d); };
+      m.st = S(0x2a62c8, M_PLAIN, .4f, .32f);  // the blue pylon, wider at the top
+      const float w0 = .32f, w1 = .62f;
+      m.quad({X_(-.35f) - w0, y0, .02f}, {X_(-.35f) + w0, y0, .02f}, {X_(-.35f) + w1, y1, .02f}, {X_(-.35f) - w1, y1, .02f});
+      const char *word = "MUSTANG";
+      for (int i = 0; i < 7; i++) {
+        const float y = y1 - .55f - i * .92f, w = lerp(w1, w0, (y1 - y) / (y1 - y0)) - .09f;
+        m.st = S(pane[i], M_PLAIN, .5f, .10f);
+        flatWall(m, X_(-.35f) - w, X_(-.35f) + w, y - .42f, y + .42f, .035f);
+        const char c[2] = {word[i], 0};
+        shopName(m, c, 1, X_(-.35f), y, .06f, w * 1.7f, .62f, 0xfff0a8, .42f);
+      }
+      box(-1.42f, -1.24f, y0 + .4f, y1 - .2f, S(0xd02a34, M_PLAIN, .4f, .3f), .03f);  // the red edge with its rungs of light
+      for (int i = 0; i < 14; i++) box(-1.85f, -1.2f, y0 + .7f + i * .44f, y0 + .76f + i * .44f, S(0xf4e8dc, M_PLAIN, .4f, .34f), .045f);
+      box(.42f, 3.1f, 2.5f, 6.6f, S(0xa8222a, M_PLAIN, .5f, .05f), .02f);  // the board, white in a red frame of bulbs
+      box(.62f, 2.9f, 2.7f, 6.4f, S(0xf6f4ea, M_PLAIN, .5f, .28f), .035f);
+      m.st = S(0xffe6b0, M_GLOW, .5f, .32f);
+      for (int i = 0; i < 10; i++)
+        for (float z : {.52f, 3.f}) m.box({X_(z), 2.75f + i * .4f, .05f}, {.035f, .035f, .02f}, 0);
+      for (int i = 0; i < 6; i++)
+        for (float y : {2.6f, 6.5f}) m.box({X_(.77f + i * .4f), y, .05f}, {.035f, .035f, .02f}, 0);
+      static const char *row[] = {"SCREEN 1", "NIGHT OF THE GEESE", "SCREEN 2", "ROAD TO LUCAN", "OPEN AT DUSK"};
+      for (int i = 0; i < 5; i++) shopName(m, row[i], 2, X_(1.76f), 6.02f - i * .72f, .055f, 2.1f, i & 1 ? .4f : .32f, 0x1c1c20, .02f, false);
+      // a horse's head over the board: flat shapes, lit
+      const auto part = [&](unsigned c, std::vector<vec2> p, float d) {
+        m.st = S(c, M_PLAIN, .5f, .16f);
+        for (vec2 &q : p) q = {X_(q.x), q.y};
+        for (size_t i = 1; i + 1 < p.size(); i++) s < 0 ? m.quad({p[0].x, p[0].y, d}, {p[i].x, p[i].y, d}, {p[i + 1].x, p[i + 1].y, d}, {p[i + 1].x, p[i + 1].y, d}) : m.quad({p[i + 1].x, p[i + 1].y, d}, {p[i].x, p[i].y, d}, {p[0].x, p[0].y, d}, {p[0].x, p[0].y, d});
+      };
+      part(0xc8641c, {{1.0f, 6.6f}, {2.2f, 6.6f}, {2.15f, 7.3f}, {1.75f, 8.1f}, {1.3f, 7.9f}, {1.0f, 7.2f}}, .03f);
+      part(0xc8641c, {{1.75f, 8.1f}, {2.1f, 7.35f}, {2.85f, 7.05f}, {3.0f, 7.3f}, {2.5f, 7.95f}, {2.05f, 8.3f}}, .031f);
+      part(0xe8b838, {{.75f, 6.6f}, {1.1f, 6.6f}, {1.35f, 7.6f}, {1.85f, 8.35f}, {1.25f, 8.15f}, {.85f, 7.5f}}, .04f);
+      part(0xc8641c, {{1.7f, 8.2f}, {1.95f, 8.25f}, {1.8f, 8.65f}}, .042f);
+      part(0x1c1c20, {{2.2f, 7.85f}, {2.3f, 7.78f}, {2.36f, 7.88f}, {2.26f, 7.94f}}, .045f);
+    }
+    t.st = S(0x24303c, M_METAL, .5f, 0, .3f);
+    t.bbox({-.2f, y0, -.67f}, {.2f, y1, -.03f}), t.bbox({-.2f, 2.5f, .42f}, {.2f, 6.6f, 3.1f}), t.bbox({-.12f, y0 + .4f, -1.42f}, {.12f, y1 - .2f, -1.24f});
+    t.bbox({-.2f, 6.6f, 1.0f}, {.2f, 7.5f, 2.1f}), t.bbox({-.06f, y1 - 1, -1.3f}, {.06f, y1 - .9f, -.6f}), t.bbox({-.06f, y0 + 1, -1.3f}, {.06f, y0 + 1.1f, -.6f});
+    lumpSolid(X, {-.2f, 0, -.48f}, {.2f, y1, -.2f}, SF_METAL), lumpSolid(X, {-.12f, 0, 1.08f}, {.12f, 6.6f, 1.32f}, SF_METAL), lumpSolid(X, {-.2f, 2.5f, -.67f}, {.2f, 6.6f, 3.1f}, SF_METAL);
+    raise(from, gTown.lift(o.x, o.y));
+    lights.push_back({{o.x, CURB + 4.5f + gTown.lift(o.x, o.y), o.y}, vec3{1, .82f, .62f} * 2.2f, 15, {0, 0, 0}, 0});
+  }
+  void pastScreen(vec2 o, float face, float w, float h, const char *a, const char *b, bool name) {  // white side towards face, a compass bearing
+    const Mark from = mark();
+    const mat4 X = mAt({o.x, CURB, o.y}, (face - 90) * PI / 180);
+    const float y0 = 3.4f;
+    lump(X, {-.12f, y0, -w * .5f}, {.12f, y0 + h, w * .5f}, S(0x8c9294, M_CORRUGATE, .6f), 0);
+    for (int i = 0; i < 6; i++) {
+      const float z = lerp(-w * .5f + .4f, w * .5f - .4f, i / 5.f);
+      lump(X, {-.42f, -.8f, z - .13f}, {-.12f, y0 + h, z + .13f}, S(0x565c5e, M_METAL, .5f, 0, .4f), 0);
+      MB m = mb();
+      m.X = X;
+      m.st = S(0x565c5e, M_METAL, .5f, 0, .4f);
+      m.cyl({-4.2f, -.8f, z}, {-.4f, y0 + h * .72f, z}, .1f, .1f, 6, false);
+      lumpSolid(X, {-.42f, 0, z - .13f}, {-.12f, y0 + .1f, z + .13f}, SF_METAL), lumpSolid(X, {-4.3f, 0, z - .1f}, {-3.6f, 2, z + .1f}, SF_METAL);
+    }
+    lumpSolid(X, {-.42f, y0, -w * .5f}, {.12f, y0 + h, w * .5f}, SF_METAL);
+    MB m = on(X, {.12f, 0, w * .5f}, {1, 0, 0});
+    m.st = S(0xe6e8e6, M_PLAIN, .8f);
+    flatWall(m, 0, w, y0, y0 + h, .02f);
+    m.st = S(0x27406c, M_PLAIN, .8f, .16f);  // what is on between two films
+    flatWall(m, w * .06f, w * .94f, y0 + h * .06f, y0 + h * .94f, .04f);
+    shopName(m, a, 6, w * .5f, y0 + h * .62f, .07f, w * .74f, h * .24f, 0xffe9a8, .2f, false);
+    shopName(m, b, 5, w * .5f, y0 + h * .32f, .07f, w * .7f, h * .18f, 0xf2f0e6, .18f, false);
+    if (name) {
+      MB n = on(X, {-.12f, 0, -w * .5f}, {-1, 0, 0});
+      MB q = n;  // written upwards, as on the back of the old one
+      const float k = .09f, c = cosf(k), s = sinf(k);
+      mat4 t;
+      t.m[0] = c, t.m[1] = s, t.m[4] = -s, t.m[5] = c;
+      q.X = n.X * t;
+      shopName(q, "Mustang", 5, w * .5f + .8f, y0 + h * .56f - 1, .36f, w * .8f, h * .44f, 0x58e060, .5f, false);
+    }
+    raise(from, gTown.lift(o.x, o.y));
+    lights.push_back({{o.x + sinf(face * PI / 180) * 7, CURB + 6 + gTown.lift(o.x, o.y), o.y - cosf(face * PI / 180) * 7}, vec3{.62f, .74f, 1} * 1.6f, 20, {0, 0, 0}, 0});
+  }
+  void pastDriveIn() {
+    pastDriveSign();
+    const Mark from = mark();
+    MB m = mb();
+    const Finish gravel = S(0x8a857a, M_ROCK, .95f, 0, .5f);
+    m.st = gravel;
+    const auto slab = [&](vec2 a, vec2 b, vec2 c, vec2 d) {
+      const auto g = [](vec2 q) { return vec3{q.x, CURB + .035f, q.y}; };
+      vec3 p[4] = {g(a), g(b), g(c), g(d)};
+      dot(cross(p[1] - p[0], p[2] - p[0]), vec3{0, 1, 0}) > 0 ? m.quad(p[0], p[1], p[2], p[3]) : m.quad(p[3], p[2], p[1], p[0]);
+    };
+    slab({11785, 5334}, {11794, 5333}, {11799, 5480}, {11791, 5480});
+    slab({11791, 5480}, {11799, 5480}, {11812, 5520}, {11806, 5528});
+    slab({11806, 5514}, {11900, 5506}, {11911, 5620}, {11816, 5628});
+    drape(from);
+    // rows to park in, their front wheels up; a post with a hook for every two cars
+    for (int r = 0; r < 6; r++) {
+      const Mark b = mark();
+      MB p = mb();
+      p.st = gravel;
+      for (int i = 0; i < 8; i++) {
+        const float x = 11822 + i * 10.f + r * 1.2f, z = 5536 - i * .85f + r * 15.f;
+        const vec3 a{x, CURB + .03f, z}, e{x + 9.4f, CURB + .03f, z - .8f}, n{.085f, 0, .996f}, up{0, .24f, 0};
+        p.quad(a + n * 2.f, e + n * 2.f, e + up, a + up), p.quad(a + up, e + up, e - n * 1.f, a - n * 1.f);
+      }
+      drape(b);
+      for (int i = 0; i < 8; i += 1 + (r + i) % 2) {
+        const float x = 11826.7f + i * 10.f + r * 1.2f, z = 5535.6f - i * .85f + r * 15.f;
+        const Mark c = mark();
+        lump(mAt({x, CURB, z}), {-.04f, -.2f, -.04f}, {.04f, 1.15f, .04f}, S(0xb8bcb8, M_METAL, .5f, 0, .4f));
+        solid(SOL_CYL, {x, 0, z}, {.05f, 0, .05f}, 0, CURB, CURB + 1.15f, CURB + 1.15f, SF_METAL, true);
+        raise(c, gTown.lift(x, z));
+      }
+    }
+    pastScreen({11856, 5505}, 175, 26, 11.5f, "INTERMISSION", "Let's all go for fries", true);
+    pastScreen({11920, 5562}, 265, 20, 9, "NEXT FILM SOON", "Please drive out slowly", false);
+    {  // where the fries come from
+      const Mark b = mark();
+      const vec2 o{11862, 5641};
+      const mat4 X = mAt({o.x, CURB, o.y}, -95 * PI / 180);
+      lump(X, {-3.6f, -.6f, -7}, {3.6f, 3.1f, 7}, S(0x9fb6c0, M_PLAIN, .7f), 0);
+      lump(X, {-4.1f, 3.1f, -7.5f}, {4.7f, 3.4f, 7.5f}, S(0xc83a34, M_PLAIN, .6f), 0);
+      lumpSolid(X, {-3.6f, 0, -7}, {3.6f, 3.4f, 7}, SF_BRICK);
+      MB s = on(X, {3.6f, 0, 7}, {1, 0, 0});
+      s.st = S(0xffe4a8, M_GLOW, .5f, .22f);
+      flatWall(s, 1.2f, 6.2f, 1.15f, 2.35f, .02f), flatWall(s, 7.4f, 12.6f, 1.15f, 2.35f, .02f);
+      s.st = S(0xd8d4c8, M_PLAIN, .6f);
+      s.bbox({1, 1.05f, 0}, {12.8f, 1.13f, .45f}, 0);
+      shopName(s, "SNACK BAR", 6, 7, 2.75f, .03f, 6, .55f, 0xc02a2a, .06f, false);
+      raise(b, gTown.lift(o.x, o.y));
+      lights.push_back({{o.x - .5f, CURB + 2.6f + gTown.lift(o.x, o.y), o.y - 6}, vec3{1, .8f, .5f} * 1.6f, 11, {0, 0, 0}, 0});
+    }
+  }
   void townPast(const TownTile &t, bool fine) {
     if (!fine || gTown.file != "london-on") return;
     const auto in = [&](float x, float z) { return x >= t.x0 && z >= t.z0 && x < t.x0 + Town::T && z < t.z0 + Town::T; };
     if (in(-720, 5)) pastField();
+    if (in(11856, 5505)) pastDriveIn();
   }

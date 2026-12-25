@@ -34,6 +34,7 @@ from what a search engine told of them, 2026-12-25.
 | Place | In the game | Certain, and from where | Guess, for the owner to check |
 |---|---|---|---|
 | Labatt Park | Infield, mound, bases, lines, red warning track, scoreboard, four light towers | Opened May 3, 1877; 330 feet down the lines, 402 to centre; scoreboard of 1989 is 40 by 19 feet ([Wikipedia](https://en.wikipedia.org/wiki/Labatt_Park)). Home plate, skin, track and towers read off the city's aerial photograph of 2026 | What the scoreboard says and its colours; height of the towers |
+| Mustang Drive-In | Sign by Wilton Grove Road, two screens, rows to park in, snack bar | 2551 Wilton Grove Road, two screens since the seventies ([Cinema Treasures](https://cinematreasures.org/theaters/16257)). Shape and colours of the sign after small photographs, place by its coordinates ([Waymarking](https://www.waymarking.com/waymarks/WMZDH2_Mustang_Drive_In_London_ON)) | Everything behind the sign: where the screens and the bar stand, how big. The horse is our own drawing, the films are made up |
 
 Lines only, too little known or something else stands there today: Jim Bob Ray's
 (585 Richmond, since 2015 the brew pub next to Joe Kool's), Kellogg's, Mother's, the
