@@ -1343,6 +1343,7 @@ inline void Stories::begin(int i, bool again) {
   missions.sideBegin(Missions::STORY);
   missions.story = true;
   missions.rerun = false;
+  missions.failT = 0;  // whatever went wrong before, T is no longer about that
   for (int k = 0; k < 4; k++) {  // cars and people are already there
     missions.car[k] = Missions::Slot();
     if (again) continue;
