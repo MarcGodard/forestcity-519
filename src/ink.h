@@ -718,12 +718,20 @@ struct Ink {
     for (int i : {0, 1, 2, 0, 2, 3}) vb.push_back(v[i]);
   }  // corners: top left, top right, bottom right, bottom left
 
+  // The letter at i, as one the fonts have; i goes to its last byte. What players type may be Latin-1, two bytes each: shown without its accent.
+  static int letter(const std::string &s, size_t &i) {
+    const int c = (uint8_t)s[i];
+    if (c >= 32 && c < 127) return c;
+    if ((c != 0xc2 && c != 0xc3) || i + 1 >= s.size() || ((uint8_t)s[i + 1] & 0xc0) != 0x80) return '?';
+    const int k = (uint8_t)s[++i] & 0x3f;
+    if (c == 0xc3) return "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTsaaaaaaaceeeeiiiidnooooo/ouuuuyty"[k];
+    return k < 32 ? '?' : " !cLoY|S\"ca<--r-o+23'uP.,1o>\?\?\?\?"[k - 32];
+  }
   // ---- lettering. y is the middle of the capitals; align -1 left, 0 centred, 1 right ----
   float width(Face f, float sz, const std::string &s, float track = 0) const {
     float x = 0;
-    for (char ch : s) {
-      int c = (uint8_t)ch;
-      if (c < 32 || c > 126) c = '?';
+    for (size_t i = 0; i < s.size(); i++) {
+      const int c = letter(s, i);
       x += (gl[f][c - 32].adv + track) * sz;
     }
     return x - (s.empty() ? 0 : track * sz);
@@ -736,10 +744,8 @@ struct Ink {
     const vec4 low = fx.low.w < 0 ? c : vec4{fx.low.x, fx.low.y, fx.low.z, c.w};
     for (int pass = fx.drop > 0 ? 0 : 1; pass < 2; pass++) {
       float X = x + (pass ? 0 : fx.drop * .55f), B = base + (pass ? 0 : fx.drop);
-      for (char ch : s) {
-        int q = (uint8_t)ch;
-        if (q < 32 || q > 126) q = '?';
-        const Glyph &g = gl[f][q - 32];
+      for (size_t j = 0; j < s.size(); j++) {
+        const Glyph &g = gl[f][letter(s, j) - 32];
         if (g.w > 0) {
           float xa = X + g.ox * sz, xb = xa + g.w * sz, yb = B - g.oy * sz, ya = yb - g.h * sz, va = g.v0, vb_ = g.v1;
           if (ya < y0) {
