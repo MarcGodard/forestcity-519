@@ -1350,6 +1350,7 @@ struct Front {
       casino.draw(hud.help);
       gigs.draw(hud.help);
       stories.card(hud.help);
+      tale::plays.draw(hud.help);
       riding.show(hud.help);
       speedway.show(hud.help);
       friends.draw(hud.help);

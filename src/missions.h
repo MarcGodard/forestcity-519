@@ -9,6 +9,7 @@ static const char *CAST_NAME[C_ROLES] = {"DEX", "MINA", "MURRAY", "LORRAINE", "M
 static constexpr int C_STORY = 100;  // from here on people of stories.h, sixteen numbers for each story
 static Look storyLook(int who);
 static const char *storyName(int who);
+static bool playKeys(const Input &in);  // plays.h: a game on a panel has the keys
 static const char *castName(int who) { return who >= C_STORY ? storyName(who) : who == C_DEX && gTown.on ? "YOU" : CAST_NAME[who]; }
 static Look castLook(int who, uint32_t seed = 0) {
   if (who >= C_STORY) return storyLook(who);
@@ -697,6 +698,7 @@ struct Missions {
   // Sees the keys before the player does. True while his hands are tied.
   bool keys(const Input &in) {
     if (awake < 0) awake = 0;
+    if (playKeys(in)) return true;
     if (in.hit[K_ACT] && (ask || gTime - player.atPump > .3f)) gKeys.act = true;
     if (in.hit[K_T]) gKeys.retry = true;
     if (in.hit[K_OK] || in.hit[K_OLLIE] || in.hit[K_ENTER]) gKeys.ok = true;

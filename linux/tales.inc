@@ -117,6 +117,17 @@
               if (Shopping::Door d; q.sells == c.text[0] && Shopping::doorOf(h, q, d)) fprintf(stderr, "shop %c %.1f %.1f trade %c %s, %s\n", q.sells, d.p.x, d.p.z, q.trade ? q.trade : '-', gTown.text(q.name), gMap.nameAt(d.p));
       return true;
     }
+    if (c.what == "talefind") {  // where the shops with these letters in their names are, whatever they sell
+      for (int k = 0; k < gTown.nz; k++)
+        for (int i = 0; i < gTown.nx; i++)
+          for (auto &h : gTown.get(i, k).house)
+            for (auto &q : h.shop)
+              if (const std::string n = gTown.text(q.name); n.find(c.text) != std::string::npos && q.wall < (int)h.p.size()) {
+                const vec2 a = h.p[(q.wall + 1) % h.p.size()], b = h.p[q.wall], d = norm(b - a), p = a + (b - a) * q.x + d * Kit::doorOff(q, len(b - a));
+                fprintf(stderr, "find %s %.1f %.1f out %.0f sells %c, %s\n", n.c_str(), p.x - d.y * .9f, p.y + d.x * .9f, atan2f(d.x, -d.y) * 180 / PI, q.sells ? q.sells : '-', gMap.nameAt({p.x - d.y * 4, 1, p.y + d.x * 4}));
+              }
+      return true;
+    }
     if (c.what == "talelot") {  // open tarmac r m round nearest to x, z, and its street
       const vec3 p = townLotNear({c.n[0], 0, c.n[1]}, std::max(2.f, c.n[2]));
       fprintf(stderr, "lot %.1f %.1f, %.0f m away, %s\n", p.x, p.z, len(flat(p - vec3{c.n[0], 0, c.n[1]})), gMap.nameAt(p));
@@ -159,6 +170,12 @@
       if (!gDash.line.empty())
         if (static float said = 0; (said += 1 / 60.f) > gDash.line.front().dur) said = 0, gDash.line.pop_front();
       if (!gDash.big.empty()) fprintf(stderr, "big: %s, %s\n", gDash.big.front().a.c_str(), gDash.big.front().b.c_str()), gDash.big.pop_front();
+      if (tale::plays.on() && !places.busy()) {
+        static Input i;
+        i = Input();
+        if (tale::plays.now->can(i)) tale::plays.bot = &i;
+        return quiet = 0, true;
+      }
       if (missions.talking()) return quiet = 0, wish[K_OK] = fmodf(gTime, .5f) < .1f, true;
       if (places.busy() || quiet < 1) return true;
       const tale::Run *r = stories.run_;

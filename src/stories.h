@@ -126,7 +126,7 @@ struct When {
   bool date(int day, int last) const { return day >= last + days_ && week_ >> Env::weekday(day) & 1 && (!seasons_ || seasons_ >> Env::seasonOf(day) & 1); }
   bool now(const Memory &m) const {
     const bool falls = gEnv.rain > .18f, white = gEnv.white > .5f;
-    return hour(gEnv.day, gEnv.hour) && date(gEnv.day, m.n ? m.day : gEnv.day - days_) && only.ok(m) && ::karma.v >= low && ::karma.v <= high &&
+    return hour(gEnv.day, gEnv.hour) && date(gEnv.day, m.n || m.day ? m.day : gEnv.day - days_) && only.ok(m) && ::karma.v >= low && ::karma.v <= high &&
            (sky == ANY || (sky == DRY ? !falls : sky == RAIN ? falls && !white : sky == SNOW ? falls && white : gEnv.snow > .5f));
   }
   // Minutes until it will be so, at the most `far` days on; below 0: not by waiting. The sky of a game alone follows from the date, so it can be told ahead.
@@ -134,7 +134,7 @@ struct When {
     if (now(m)) return 0;
     if (!only.ok(m) || ::karma.v < low || ::karma.v > high) return -1;
     if (sky != ANY && (skyOption() || gear.on(Gear::ROSE))) return -1;
-    const int last = m.n ? m.day : gEnv.day - days_, m0 = (int)(gEnv.hour * 60);
+    const int last = m.n || m.day ? m.day : gEnv.day - days_, m0 = (int)(gEnv.hour * 60);
     const int by = sky == ANY || far < 3 ? 15 : 60;
     for (int t = by - m0 % by; t < far * 1440; t += by) {
       const int day = gEnv.day + (m0 + t) / 1440;
@@ -372,6 +372,7 @@ struct Story {
   std::vector<Cheaper> price = {};
   // What it draws itself, while the player is near the first person or in a chapter (Run is null outside one)
   std::function<void(Run *, const Memory &, MB &, const Snap &, const View &)> draw = nullptr;
+  bool again = false;  // never over: the last chapter can be done again, as its When allows
   int find(const std::string &k) const {
     for (size_t i = 0; i < chapter.size(); i++)
       if (k == chapter[i].key) return (int)i;
@@ -1355,6 +1356,7 @@ inline void Stories::finish() {
   State &q = all_[i];
   tale::Memory m = r.m;
   m.done = r.ch.key, m.n = r.c + 1, m.day = gEnv.day, m.told = false;
+  if (r.story.again && m.over()) m.n--, m.done = m.n ? r.story.chapter[m.n - 1].key : "", m.note.clear(), m.told = true;
   long pay = 0;
   for (auto &w : r.ch.reward) {
     if (!w.only.ok(m)) continue;
@@ -1492,7 +1494,7 @@ void Stories::page(float x, float y, float w, float h, F &&spot) const {
     const bool on_ = k == at;
     ink.box(x + 18, q - 2, w - 36, rh - 4, 8, C(on_ ? Ink::CAB : 0x24222a));
     ink.fit(FN_CAPS, 18, x + 34, q + 16.5f, C(on_ ? Ink::NIGHT : m.over() ? Ink::DUST : Ink::PAPER), book()[i]->title, w * .5f);
-    const std::string s = running(i) ? "you are in it" : m.over() ? "finished" : !on() ? "" : ready(i) ? m.n ? "goes on now" : "new" : why(i);
+    const std::string s = running(i) ? "you are in it" : m.over() ? "finished" : !on() ? "" : ready(i) ? m.n ? "goes on now" : m.day ? "again, if you like" : "new" : why(i);
     ink.fit(FN_BODY, 16, x + w - 34, q + 16, C(on_ ? Ink::NIGHT : Ink::DUST), s + fmt("   %d of %d", m.n, (int)book()[i]->chapter.size()), w * .42f, 1);
     spot(x + 18, q - 2, w - 36, rh - 4, k);
   }
