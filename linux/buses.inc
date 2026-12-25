@@ -214,8 +214,14 @@ struct BusTake {
     game.advance(1 / 60.f, true);
     game.in.hit[k] = game.in.down[k] = false;
   }
+  static inline Listen ear;  // $GRIDLOCK_HEAR: the ride as a WAV file, from the open door on
+  static inline bool hears = false;
+  static void on() {
+    game.advance(1 / 60.f, true);
+    if (hears) ear.hear(1 / 60.f);
+  }
   static void run(float s) {
-    for (int i = 0; i < s * 60; i++) game.advance(1 / 60.f, true);
+    for (int i = 0; i < s * 60; i++) on();
   }
   // He goes from one end of the aisle to the other in a full bus, seen from above the driver: every .3 s a picture.
   static void aisle(const char *name) {
@@ -276,6 +282,7 @@ struct BusTake {
       if (q->here && q->open > .9f) {
         fprintf(stderr, "bustake: at %.0f of %.0f, agent %d car %d stage %d on %d at %.0f %.0f, %.0f m from him, late %.0f\n", q->m, q->to()->m, q->ag, traffic.ag[q->ag].car, traffic.ag[q->ag].st, traffic.ag[q->ag].on, traffic.ag[q->ag].p.x, traffic.ag[q->ag].p.z, len(traffic.ag[q->ag].p - hero.p), q->late);
         shot(name, "doors open");
+        if (getenv("GRIDLOCK_HEAR") && !hears) hears = true, ear.name = "bus-" + std::to_string(code), ear.parts = 4;
         const Vehicle *c = Riding::car(*q);
         if (!c) continue;
         player.toFoot(onLand(c->at(Riding::doorAt(0) + vec3{0, .3f, .6f})), c->yaw() - PI / 2);
@@ -299,7 +306,7 @@ struct BusTake {
     q = riding.bus();
     const size_t goal = q ? q->next + stops : 0;
     for (int i = 0; i < 60 * 60 * 15 && riding.on; i++) {
-      game.advance(1 / 60.f, true);
+      on();
       q = riding.bus();
       if (!q) continue;
       if (q->next >= goal && !q->bell && !q->here && q->to()->m - q->m < 160) tap(K_ACT), shot(name, "rang");
@@ -307,6 +314,7 @@ struct BusTake {
     }
     run(.5f);
     shot(name, "out again");
+    if (hears) run(8), hears = false, ear.done();
     fprintf(stderr, "bustake: transfer until %s\n", Transit::clock(riding.paid).c_str());
   }
   static void map(const char *name, float x, float z, float hour) {

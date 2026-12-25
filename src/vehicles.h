@@ -8400,7 +8400,7 @@ struct Ragdoll {
   }
   void hit(vec3 at, vec3 dv, float dt = 1 / 120.f) {
     for (int i = 0; i < J_SOL; i++) q[i] -= dv * (dt * (.25f + .75f * expf(-dot(p[i] - at, p[i] - at) * 9)));
-    still = 0;
+    still = 0, t = std::min(t, 6.f);  // also who has lain there for long moves again
   }  // a knock at a point: dv is the change of speed right there
   vec3 vel(float dt = 1 / 120.f) const { return ((p[0] - q[0]) + (p[1] - q[1])) * (.5f / dt); }
   bool settled() const { return still > .30f || t > 7; }

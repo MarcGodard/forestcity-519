@@ -95,6 +95,7 @@
 //   slope=p  at the foot of grass that climbs p in a hundred, facing up it
 //   ramp=k,m  m before the k-th launch ramp, facing it
 //   circle=v,s  drives with the wheel hard over (s: that far, below 0 to the left) at v km/h and tells how wide the circle is (give a span of 8 s)
+//   paved=r  to the nearest place that is all asphalt for r m around
 //   wound  shoots whoever is nearest once with his pistol, wound=1 an officer; wounds  tells every second whether that one is up again (give a span)
 //   crush=m  pushes the roof over the driver in so far
 //   clipwait  waits for them to be done and tells how long they took    clipnow  where he is, and the tick    clipquit  ends the program as the window does, while they are being made    lend=s  tells the address of the page for the phone and keeps it open for s seconds
@@ -150,8 +151,13 @@
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 //   drivejob, yards  the same jobs from the seat, by the keys, see pilot.inc
 //   docks, tradeto, riglane, backup, towto, towhook, towdrop, sweepall, binrun, tradeset, tradepick, tradelog, tradehurt  the work of trades.h, see trades.inc
+//   rider  what is heard as if he sat in the last thing put, a bus
+//   voice=k,x  one sound now: 0 somebody mows (x: dBA here), 1 the nearest church rings x times, 2 that share of the newer cars is electric, 3 that share of the cars has the radio on for the whole street, 4 he turns to the station heard last, 7 real lines of station x in real time, and what is open when, 8 real lines from here on (with the word real), 9 the option music on or off, 100 + a Run (over a span) or 200 + an Sfx eight metres ahead
+//   aside=m,k  to the nearest place m metres off the asphalt of a road (k 1: a highway; 2: a main road; 3: on dry land that far from water), facing it
+//   listen=name,parts  what is heard in that span as a WAV file beside the saves, parts > 0: that many parts of the sound each alone as well, see listen.inc (give a span)
 //   date=y,m,d,h  that day, at that hour (0: the same)    heaven=k,m  k: 1 a satellite, 2 meteors, 4 northern lights, whatever the night; m: the faintest magnitude he sees    stands  how dark it is for the eye, stands=1 and where sun, moon and planets are (give a span)
 #include "bench.inc"
+#include "listen.inc"
 #include "buses.inc"
 #include "speedway.inc"
 struct Take {
@@ -246,6 +252,7 @@ struct Take {
     }
   }
   std::string wire0;
+  Listen heard;
   bool real = false;
   // Everything one game could inherit from another: its save, and what no save holds.
   void dump(int k) {
@@ -1438,6 +1445,10 @@ struct Take {
       fprintf(stderr, "bank before him at %.0f %.0f yaw %.0f\n", to.x, to.z, yaw * 57.3f);
       player.toFoot(to, yaw);
       mcam.yaw = cam.yaw = yaw;
+    } else if (c.what == "rider") {
+      gRideGen = put >= 0 ? cars.v[put].gen : 0;
+    } else if (c.what == "aside") {
+      Listen::aside(n[0], (int)n[1]);
     } else if (c.what == "stoops") {
       int doors = 0, shut = 0, drives = 0, full = 0, wings = 0, shared = 0;
       std::vector<Kit::Drive> strip;
@@ -1945,6 +1956,21 @@ struct Take {
         player.bullet(at - f * 1.5f, f, 90, .35f, DR_PLAYER, -1);
         woundOf = b, fprintf(stderr, "wound at %.1f: %s %d hp %.2f\n", gTime, b >= NPC_N ? "officer" : "passer-by", b, life.npc[b].hp);
       }
+    } else if (c.what == "paved") {  // to the nearest place with nothing but asphalt within n[0] m
+      const float R = n[0] ? n[0] : 25;
+      bool done = false;
+      for (float d = 0; d < 6000 && !done; d += 12)
+        for (float w = 0; w < TAU && !done; w += 12 / std::max(d, 12.f)) {
+          const vec3 q = hero.p + vec3{cosf(w) * d, 0, sinf(w) * d};
+          bool all = true;
+          for (float x = -R; x <= R && all; x += 5)
+            for (float z = -R; z <= R && all; z += 5)
+              if (x * x + z * z <= R * R) {
+                const TownClass t = gTown.at(q.x + x, q.z + z);
+                all = t == TC_LOT || t == TC_ROAD || t == TC_APRON;
+              }
+          if (all) done = true, player.toFoot(onLand({q.x, gTown.lift(q.x, q.z) + 1, q.z}), hero.yaw), fprintf(stderr, "paved: %.0f %.0f, %.0f m off\n", q.x, q.z, d);
+        }
     } else if (c.what == "corner") {
       const std::string a = c.text.substr(0, c.text.find(',')), b = c.text.substr(c.text.find(',') + 1);
       std::map<int, int> at;
@@ -2182,6 +2208,7 @@ struct Take {
       memset(rhold.down, 0, sizeof rhold.down);
       std::vector<const Cue *> marks;
       const Cue *from = nullptr, *eye = nullptr, *strolls = nullptr, *aboard = nullptr;
+      bool hears = false;
       const Vehicle *filmed = nullptr;
       float filmD = 13, filmH = 6.5f, filmR = 0;
       for (Cue &c : cue) {
@@ -3504,17 +3531,18 @@ struct Take {
         } else if (c.what == "circle") {  // wheel hard over at c.n[0] km/h: how wide the circle is that the outer front wheel draws
           if (hero.veh >= 0) {
             const Vehicle &q = cars.v[hero.veh];
-            static float yaw0, way, turned_;
+            static float yaw0, way, turned_, tilt;
             static vec3 at0;
             const float kmh = len(flat(q.v)) * 3.6f;
             in.pad = true, in.lx = in.steer = c.n[1] ? c.n[1] : 1, in.gas = clampf((c.n[0] - kmh) * .12f, 0, 1), in.brake = clampf((kmh - c.n[0] - 2) * .1f, 0, 1);
-            if (t - c.a < dt * 1.5f || t - c.a < 3) yaw0 = q.yaw(), at0 = q.p, way = turned_ = 0;
+            if (t - c.a < dt * 1.5f || t - c.a < 3) yaw0 = q.yaw(), at0 = q.p, way = turned_ = 0, tilt = 1;
+            tilt = std::min(tilt, q.up().y);
             turned_ += fabsf(wrapPi(q.yaw() - yaw0)), way += len(flat(q.p - at0)), yaw0 = q.yaw(), at0 = q.p;
             if (t + dt >= c.b) {
               const VehSpec &s = q.s();
               const float R = way / std::max(turned_, 1e-3f), inner = sqrtf(std::max(0.f, R * R - 0.f));
-              fprintf(stderr, "circle %-20s on ground %d asked %2.0f km/h, drove %4.1f, wheels at %4.1f deg, circle of the outer front wheel %.1f m across (its middle %.1f), turned %.0f deg\n", s.name, (int)W.ground(q.p.x, q.p.z, q.p.y + .5f).surf, c.n[0], way / (c.b - c.a - 3) * 3.6f, q.steer * 180 / PI,
-                      2 * sqrtf((inner + s.track) * (inner + s.track) + s.axF * s.axF), 2 * R, turned_ * 180 / PI);
+              fprintf(stderr, "circle %-20s on ground %d asked %2.0f km/h, drove %4.1f, wheels at %4.1f deg, circle of the outer front wheel %.1f m across (its middle %.1f), turned %.0f deg, leaned %.0f deg\n", s.name, (int)W.ground(q.p.x, q.p.z, q.p.y + .5f).surf, c.n[0], way / (c.b - c.a - 3) * 3.6f, q.steer * 180 / PI,
+                      2 * sqrtf((inner + s.track) * (inner + s.track) + s.axF * s.axF), 2 * R, turned_ * 180 / PI, acosf(clampf(tilt, -1, 1)) * 180 / PI);
             }
           }
         } else if (c.what == "pedals") {
@@ -3527,6 +3555,11 @@ struct Take {
           fprintf(stderr, "trace %d mode %d p %a %a %a v %a %a %a yaw %a", i, (int)hero.mode, p.x, p.y, p.z, q.x, q.y, q.z, hero.yaw);
           if (car) fprintf(stderr, " in %a %a %a wheels %a rpm %a gear %d", cars.v[hero.veh].in.thr, cars.v[hero.veh].in.brk, cars.v[hero.veh].in.steer, cars.v[hero.veh].steer, cars.v[hero.veh].rpm, cars.v[hero.veh].gear);
           fprintf(stderr, "\n");
+        } else if (c.what == "voice") {
+          if (c.span || !c.done) Listen::voice((int)c.n[0], c.n[1]);
+        } else if (c.what == "listen") {
+          hears = true;
+          if (!c.done) heard.done(), heard.name = c.text.substr(0, c.text.find(',')), heard.parts = c.text.find(',') == std::string::npos ? 0 : atoi(c.text.c_str() + c.text.find(',') + 1);
         } else if (c.what == "look") {
           in.mx += c.n[0] * dt;
           in.my += c.n[1] * dt;
@@ -3554,6 +3587,7 @@ struct Take {
         began = now() - i / 60.;
       const double t0 = now();
       View v = game.advance(dt, !test);
+      if (hears) heard.hear(dt);
       if (strolls && !gShown.empty()) {
         vec3 mid{};
         for (auto &o : gShown) mid += o.n.p * (1.f / gShown.size());
@@ -3650,6 +3684,7 @@ struct Take {
         if (c.what == "bench" && c.n[1] > 0 && getenv("GRIDLOCK_SAVES")) save((std::string(getenv("GRIDLOCK_SAVES")) + "/" + name + ".ppm").c_str(), w, h);
     }
     if (mp4 && o) pclose(o);
+    heard.done();
     if (!took.empty()) {
       if (beat) fprintf(stderr, "smooth: every beat %.0f%% of the time, sharpness %.2f, now %.2f, card %.1f ms, lite %d\n", sum[1] * 100 / took.size(), sum[0] / took.size(), R.scale, sum[2] / took.size(), R.lite);
       std::sort(took.begin(), took.end());
