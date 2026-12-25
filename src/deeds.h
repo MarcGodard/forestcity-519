@@ -18,9 +18,9 @@ struct Deeds {
   void reset(int day, bool food) { hinted = false, prayed = day, karma.box = food, at = Church(), stop(), lady = CastMember(), ladySt = 0, ladyT = 25; }
   static void gift(const char *who) {
     if (gear.has(Gear::ROSE)) return;
-    gear.give(Gear::ROSE);
+    const std::string where = gear.give(Gear::ROSE);
     gDash.talk(who, "Here, dear. These always helped me with the weather.");
-    gDash.say("ROSE-COLOURED GLASSES", "Yours now. Put them on under PAUSE, OPTIONS", 0xffa8c0, 6);
+    gDash.say("ROSE-COLOURED GLASSES", "Yours now. " + where, 0xffa8c0, 6);
   }
   static void good(float k, const char *why, const std::string &line, const char *who) {
     gift(who);

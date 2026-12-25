@@ -30,14 +30,18 @@ Trust the files over this table when they disagree.
 |---|---|---|
 | `src/math.h` | 1 | vectors, matrices, core math |
 | `src/cost.h` | - | what a picture costs the main thread: `LAP("name")`, draw calls, bytes to the card, parts that can be left out; used by `linux/bench.inc` (word `bench` of `linux/play.inc`) and `tools/tour.py` |
+| `src/heaven.h` | 1b | where sun, moon, planets and stars stand for a place and a moment, with phase, magnitude, moon's own axes, eclipses; only math. `heavens()` in `renderer.h` has it for this moment. Data: `src/heaven_data.inc`, from `tools/sky_data.py` |
 | `src/renderer.h` | 2 | one vertex format, the "uber" material shader, procedural surfaces, shadows (`GRIDLOCK_GLSL` hook) |
+| `src/night.inc` | 2 | draws it: points for stars, planets and satellites, meteors, northern lights, what `FS_SKY` needs for sun, moon and Milky Way; the light of the city overhead and how far the eye is used to the dark (`Night::faintest`) |
 | `src/signage.h` | 3 | shop signs, posters and tags painted into one atlas |
 | `src/underpass.h` | - | streets that dip below the tracks (Richmond, Wellington, Frank's Lane): where a cut runs and how deep; `Town::lift()` is the ground with it, `Town::land()` without. Also the railway in its cutting below the roundabout at Hale and Trafalgar Street (`rail`), where it is the other way round: under the lid `lift()` is the street, and `Town::height()` gives the floor to who asks from below |
 | `src/hours.h` | - | real opening hours of shops: open until when, next opening, the week in words, public holidays of Ontario; the pack has them from `tools/city_hours.py` |
 | `src/city_pack.h` | 4a | reading `cities/<name>.city`; picking the city (`GRIDLOCK_CITY`) |
+| `src/highway.h` | 4a | hard and gravel shoulders of the highways, cut out of the land of a tile when it is read (`TC_HARD`); line of the wall in the middle of the 401 (`TownSides`) |
 | `src/transit.h` | 4a2 | reading `cities/<name>.bus`: which trips run on a date, where a bus is at a time, the next ones at a stop |
 | `src/speedway.h` | 4a3 | Delaware Speedway: its own ground every 2 m, wall, drivers' line, metres round the track. Sources and guesses: [speedway](speedway.md) |
 | `src/water.h` | - | London's water places: Fanshawe Dam, the rink, the jets, the bog's boardwalk; also levels the road over the dam as the pack is read |
+| `src/grounds.h` | - | grounds for sports: rinks, basketball courts (positions from OpenStreetMap), the toboggan hill, holes of the disc golf course; levels the land under the rinks as the pack is read |
 | `src/town_lines.h` | 4c | where the lanes of a city pack's roads are painted and driven: which piece runs on into which, tapers, splits, lanes to turn from (`TownRoad::line`); paint, wheel tracks and traffic all read it |
 | `src/town_words.h` | — | every sign text and spoken line passes through `here()`; a city's `words` override New York's |
 | `src/json.h` | - | a small JSON reader, for `net.h` and `ads.h` |
@@ -48,7 +52,7 @@ Trust the files over this table when they disagree.
 | `src/world_kit.h` | 5 | tiles built on worker threads; `struct Kit`, assembled from the `kit_*.inc` files |
 | `src/world_stream.h` | — | the loaded city: streaming tiles, lawn trees and fences per 64 m square |
 | `src/weather.h` | 2b | which sky there is: London's own online, spells by date and hour alone, the option, the pink glasses. Everybody else reads `gEnv`: `rain` (how hard it falls), `white` (as snow), `snow` (on the ground), `wet`, `fog`, `cloud`, `temp` |
-| `src/gear.h` | - | things he owns and has on, by number, in the save |
+| `src/gear.h` | - | what he owns besides clothes and weapons, by number, in the save: on him, with him (four places in his pockets, ten with a backpack; weapons count, big ones twice) or at home, where arrest and hospital take nothing. The table says what each does; where it does it, search for `Gear::NAME`. Seen on him: `Shopping::equip()`, lamps: `Player::lit()` |
 | `src/characters.h` | 6 | people as 23 joints, posing and drawing; heads by shape, their faces are painted in the scene shader (`face()` in `renderer.h`), and so are seams, buttons, pockets and checks (`garment()` there, by `Garment` and the variant in `Look::pat`): no triangle is spent on them. `townsman()` and `tailored()` give street people build, background and cut; `clearArms()` keeps arms out of the trunk. Faces 0 to 7 are the player's to choose and stay as they are, 8 to 39 belong to the street (`Look::town` numbers its brows, lids and lips) |
 | `src/seasons.h` | 6 | what people wear outside by season: `outside()` dresses a look, the wardrobe in `street_life.h` keeps the result |
 | `src/tank.h` | — | the Sherman in the park |
@@ -56,6 +60,7 @@ Trust the files over this table when they disagree.
 | `src/vehicles.h` | 7 | cars, trucks, motorcycles, bicycles: one description and state (≈7,200 lines) |
 | `src/car_shapes.inc` | 7 | shells of today, part of `CarBuild`: crossover (police too), pickup with an open bed, sedan (taxi too), hatchback, minivan, high van, and a tractor with a 53-foot trailer: two vehicles with a joint, `Garage::joint()` in `crash.h` when he drives or something hits them, `Traffic::drag()` on the lane; trailers on yards: end of `Traffic::homeCars()`; what an older game online sees instead: `elder()` in `vehicles.h` |
 | `src/car_work.inc` | 7 | included twice: bodies of the work truck `VK_WORK` (dump box, water tank, car deck) for `CarBuild`, and their moving parts for `CarArt`: angled front blade, wing blade, lamps, `ploughGear` and `towGear` |
+| `src/custom.h`, `src/custom_parts.h` | 7a | what the custom shop has done to a car: a few small numbers (`Custom`, new ones only at the end, they go into saves), every set of them once in `gKits`, the index in `Vehicle::kit` and `VehS::kit`; the shared pictures of the flames; rims. Drawn by `coat()` in the scene shader of `renderer.h`. Not yet sent to other players |
 | `src/holes.h` | 7b | bullet holes: the newest 400, in walls, glass, posts, trees and cars. The place comes from the drawn triangles, which a worker makes anew for the tile or car that was hit; the art is a few small meshes drawn as instances. What takes them away: `healed` (repair), `fell` (post), `struck` and `recheck` (walls), `tidied` |
 | `src/live_radio.h` | — | a city's real stations, beside its pack (`cities/<name>.radio`) |
 | `src/audio.h` | 8 | all synthesised sound and the music (≈6,300 lines) |
@@ -81,12 +86,14 @@ Trust the files over this table when they disagree.
 | `src/replay.h` | 15 | every tick recorded; Z replays; cameras |
 | `src/collection.h` | — | collection day: bags, green bins and blue boxes at the kerb, the two trucks that fetch them and their crews |
 | `src/traffic.h` | 16 | road traffic: who appears where, which are real cars, junctions, how far over or under the limit each kind drives in a city pack (`goes()`), slow drivers and learners |
+| `src/kerb.h` | 16 | cars at the kerb of a city pack: where there is room (`kerbParks()` in town_lines.h), how many at what hour, what holds a place free |
 | `src/buses.h` | 16b | the buses of the timetable: which are near, their way lane by lane, stops, time points, ways over plazas without lanes |
 | `src/places.h` | 17 | pickups, lost tapes, stunt jumps, spray shops, stalls |
 | `src/karma.h` | 17b | what the town thinks of the player (-100..100, city packs only), the crimes that lower it, his clothes by it |
 | `src/person.h` | 17c | the player's own character as twenty small numbers: palettes, how they become a `Look`, reading one from another player. Same table as `PERSON` in `src/player.js` of forestcity-519-server |
 | `src/missions.h` | 18 | the twelve jobs and their shared machinery |
 | `src/shopping.h` | — | what the shops of a city pack sell at their doors: food, clothes, cars, repairs |
+| `src/custom_shop.h` | 22b | the custom shop: its bay on a lot, who is served, the page with the car on a turntable, prices |
 | `src/garage.h` | — | real repair garages one drives into (things of type `garage`, built by `src/kit_garage.inc`): opening hours, doors, honest prices. No stolen cars, no crime at their doors |
 | `src/deeds.h` | 11c | good deeds: churches, food for the kitchens, an old lady at a crosswalk |
 | `src/old86.h` | - | the bell of the old steam engine |
@@ -105,14 +112,22 @@ Trust the files over this table when they disagree.
 | `src/bus_page.h` | 11h | routes, stops and next buses on the map (T), how to get somewhere by bus, the rows on the phone |
 | `src/carvings.h` | 11e | the line each carving and animal of `kit_odd.inc` says to a player on foot |
 | `src/remember.h` | 11g | the line of each place of `kit_remember.inc` for a player on foot; the party in the pit is `posts()` in `street_life.h`, its fire kind 7 of `World::emit`, its cars `Spot::pit` |
+| `src/parts.h` | - | switches of the newest parts: load limit, wares, cards, fair, coach, freight cars |
+| `src/cards.h` | 11h | forty cards of London in red tins at the places they show: riddles, which only at night or in snow, the sets and the gear they give, the pictures as short lines of shapes. Where a tin really lies: script word `cards=-1` |
+| `src/rails.h` | 16e | riding trains: a coach at the station, a day away and back; the ladder and roof of a freight car, bridges to duck under, jumping off; the railway watch. The mode is `PM_RIDE` as on the bus, `gRail` in `trains.h` says which car |
+| `src/fair.h` | 11i | the Western Fair in its ten days of September: wheel, three games, food, visitors, lamps, and how all of it looks |
 | `src/racing.h` | 16d | the speedway: race nights (time trial, heat, feature, flags, pace car), drivers of the game, open laps with a clock, purse, lamps, crowd, starter |
 | `src/stock.h` | - | the twenty stock cars: number, colours, driver, board, skill; body in `src/car_stock.inc` |
+| `src/sports.h` | 11i | games he plays himself (`PM_SPORT`, alone only): hooks into player, camera and picture, partners, bets, ladders of rivals, rematches, own recording of ball and partners for the replay. Script word `sport` |
+| `src/sport_ice.h`, `src/sport_sled.h`, `src/sport_hoops.h`, `src/sport_tennis.h`, `src/sport_fish.h`, `src/sport_disc.h` | 11i | one game each: skating and shinny, tobogganing, basketball, tennis, fishing, disc golf |
+| `src/sports_all.h` | 11i | the list of them, fishing places, their markers, figures for tests |
 | `src/saves.h` | 22 | the saved games: five places alone, the copy of the game online, the options, what is kept when something gives way. One game in place of another is `Game::load`, into the shared world and back `Game::come`, `Game::home` |
 | `src/wire.h` | 25 | WebSocket client on its own thread; TLS from the system's libssl by dlopen; `Web`, plain HTTPS questions to the website (`GRIDLOCK_SITE` names another, plain http only on 127.0.0.1); `Secret` for passwords |
 | `src/net.h` | 26 | multiplayer: other players and their cars, shared wreckage, chat, sign-in, London's own date and hour, and the game online of the account: which copy of it is the newest (`choose`, `mine`), starting over. Bytes match `src/protocol.js` in forestcity-519-server; `GRIDLOCK_SERVER` names another server |
 | `src/clips.h` | 27 | saving clips: copying the recording (`ClipTape`), the job for the second program, its queue, when to hint. With `src/qr.h` (QR codes) and `src/phone.h` (the page a phone on the wifi gets) |
 | `src/clip_page.h` | 27 | the page CLIPS: list, cut, send, delete, and the note in the corner |
 | `src/games_page.h` | - | the page SAVED GAMES |
+| `src/things_page.h` | - | the page GEAR (I on foot, or the menu): what is on him, with him and at home, swapping, and the album of cards |
 | `src/person_page.h` | - | the page CHARACTER: its rows, and the person beside them in a studio high over the town |
 | `src/account.h` | 26b | creating an account and signing in inside the game: pages, typing, the website's API; hands its session to the server of the worlds. To try it: `dev/site.js` in forestcity-519-server |
 | `src/friends.h` | 26c | the contacts on the phone: an offer beside another player (E, T), the page YOUR PHONE. The server keeps it all, `src/friends.js` in forestcity-519-server |
@@ -140,6 +155,7 @@ Trust the files over this table when they disagree.
 | `kit_yards.inc` | before the houses of a city pack: finding the driveway each has (cars on them: `Traffic::driveways`), shrubs, hedges and beds along the front |
 | `kit_docks.inc` | truck yards: worn asphalt or concrete bays round plants (`yardAt`), and at the places of `trades_places.inc` roller doors with numbers, bumpers, painted bays, tyre and oil marks |
 | `kit_styles.inc` | houses by the part of town they stand in: kinds of houses are data ("houses" in the city's JSON, keys in its top comment), storeys, roofs, garage, door and drive are each house's own (`TownHouse::plan`). Without that a house is drawn by `townHouse()` and `townOldHouse()` as before |
+| `kit_house_parts.inc` | what those houses are made of close by: holes in the wall with sashes, doors and garage doors in them (whole again from afar, `Vtx::lod`), gutters, porches and what stands on them, meters, coolers, bins, ivy, paths, drives, pumpkins and strings of light by the date (`homeTime()`) |
 | `kit_signs.inc` | road signs of Ontario: faces, one kind of prop for all, where they stand; those on the city's own map come through `tools/city_signs.py` |
 | `kit_fronts.inc` | known shop fronts in a city pack ("fronts" in its JSON, by name on the board); its top comment lists the keys |
 | `kit_landmarks.inc` | known buildings in a city pack; its top comment lists the JSON keys that shape them |
@@ -150,16 +166,20 @@ Trust the files over this table when they disagree.
 | `kit_church.inc` | churches to walk into: plan (doors, room), cutting them out of the outside, benches, altar, glass; keeps hedges off their doors |
 | `kit_ground.inc` | ground floor and sign of any shop in a city pack: where doors and windows are, recess, arches, boards, letters, hanging signs, marquee; values come from the front or from a common look ("looks" in its JSON). Top comment lists the keys |
 | `kit_parts.inc` | parts one front may take by a key, wall, sign and pavement: window heads, corner stones, stairs, balconies, emblems, second lines, flags, tubs, patios, folding gates, painted murals. Top comment lists the keys and the typefaces |
+| `kit_wear.inc` | what age and use put on street walls: `piercedWall()` and `sashWindow()` (holes with depth), `stained()` (dirt by the roughness of a corner, brick and stone only), `plainFront()` (a house of its own for every bay of a row nobody described), gear on fronts, doors, backs and roofs, `shopGlass()` (which hours a shop is lit) |
 | `kit_shops.inc` | city-pack shop names over doors; plough banks in winter |
 | `kit_shops.inc` | city-pack shop names over doors; in winter plough banks and the packed snow of side streets |
 | `kit_play.inc` | playgrounds (pit, kerb, tower with slides, swings and small things) and skate parks (banks, quarters, ledges, stairs, bowls), out of the lists `tools/city_play.py` leaves in the pack; things on measured grounds (`townYard`) |
+| `kit_sports.inc` | ice, boards, baskets, court lines, the jump on the hill, disc golf baskets and tees, out of `src/grounds.h` |
 | `kit_ads.inc` | billboards: wooden frame, steel mast, screen; where they stand is `cities/<name>.boards.json` |
 | `kit_wreck.inc` | holes in walls and heaps of rubble |
 | `kit_roadside.inc` | signs over the 401 and before it, high masts, noise walls out of surveyed fences, road works on Wellington, the signal bridge at Hale, bare walls of big stores, halls of other faiths |
+| `kit_highway.inc` | beside the lanes of the 401, 402 and ramps: concrete wall in the middle, rumble strips, gravel past the hard shoulder, steel rails where the land falls away and before sign posts |
 | `kit_dead_end.inc` | dead end and road closed signs, drums and barricades where a road leaves the map |
 | `kit_homes.inc` | houses for sale to walk into: plan of the rooms, walls, stairs, furniture, the sign on the lawn |
 | `kit_odd.inc` | what only Londoners know: Hamilton Road tree trunk carvings, metal rhino, sea lion, metal trees, bicycle on a bus shelter, beaver fence; `Clay` skins smoothly joined lumps |
 | `kit_remember.inc` | places Londoners remember: ball field of Labatt Park, drive-in sign and screens, periscope, posters, ghost signs, plaque, fire ring in the old pit; `pasts()` is the list with what is read there and what people nearby say; `pitParty()`, `clubNight()` say when. Sources and guesses: [remembered places](remembered-places.md) |
+| `kit_fair.inc` | the fair's days, hours, ground plan and signs, and its solids, which `World::fair` sinks out of the world for the rest of the year |
 | `kit_speedway.inc` | walls, fence, stands, pits, masts, boards and paint of the speedway |
 | `kit_water.inc` | the water places of `water.h` and Engine 86, in real heights; what moves on them is `src/fx_water.inc`, included inside `struct Fx` |
 
@@ -196,6 +216,8 @@ Trust the files over this table when they disagree.
 | `tools/city_rail.py` | heights of the railway tracks, their banks, bridges and crossings, used by the baker |
 | `tools/city_under.py` | streets mapped as tunnels under a track: the cut they go down in; tracks mapped as tunnels under a street (`Bore`): the cutting, and the street raised over it; banks between two streets that a wall holds (`Wall`, "walls" in the city's file). Used by the baker |
 | `tools/tour.py` | the fixed tour for frame times and pictures: `times`, `pictures`, `parts`, `half`, then `table`, `passes`, `work`, `hitches` |
+| `tools/sky_check.py`, `tools/sky_check.cpp` | compares `src/heaven.h` with JPL Horizons and the US Naval Observatory: places at five dates, rise and set, two eclipses |
+| `tools/sky_data.py` | writes `src/heaven_data.inc` from the published tables it names |
 | `tools/city_roads.py` | widths, lanes, medians and islands out of a city's own outline of the asphalt, used by the baker |
 | `tools/city_cross.py` | lanes at crossings: cuts the approach to a signal off as a road of its own with the lane to turn left from, puts in what was read off photographs, signals only the city lists; used by the baker |
 | `tools/city_bikes.py` | bicycle lanes from the city's own list (`fetch` renews it): which roads have one, how wide, green or white, posts or kerb; tracks behind the kerb where the map has their path. Goes into the pack as the text line `bikes=`, which older readers pass over |

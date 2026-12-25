@@ -3,6 +3,7 @@
   // past two thirds of the price a judge has to say so. Nobody who owes is the joke here.
   enum { ASKS = 1, PAID, TAIL, DOG, LATE, TWISTS };
   enum { SEEK, TAKE, PUTBACK, LEAVE };  // st
+  static constexpr bool REPO = true;  // is it offered at all?
   struct Paper {
     bool on = false;
     int twist = 0, wrong = 0, where = 0;

@@ -552,6 +552,7 @@ struct Net {
   // Signals run on the clock of the trains, in real seconds. now: nobody has seen them for a while. Else it is drawn there gently, so no green goes out under somebody.
   void lamps(float dt, bool now = false) {
     const double off = (now ? railNow() : railT) * 60 / Env::FAST - gTime - gSignals;
+    if (now) gSignalJump = gTime;
     gSignals += now ? off : std::clamp(off, -.25 * dt, .25 * dt);
   }
   double tockT = 0;  // real(), at the last tick
@@ -615,7 +616,7 @@ struct Net {
     placed = true, hid = false;
     Packer o;
     const vec3 p = s.pos;
-    o.u8(1), o.f32(p.x), o.f32(p.y), o.f32(p.z), o.u8(s.mode == PM_RIDE ? PM_FOOT : s.mode);
+    o.u8(1), o.f32(p.x), o.f32(p.y), o.f32(p.z), o.u8(s.mode == PM_RIDE || s.mode == PM_SPORT ? PM_FOOT : s.mode);
     o.u32((uint32_t)(uint64_t)(clock * 1000));
     o.i16(wrapPi(s.heading) * 10000);
     o.u16((unsigned)s.flags & 0xffff);
@@ -627,7 +628,7 @@ struct Net {
     if (last >= 0 && (!cars.v[last].on || cars.v[last].gen != lastGen || cars.v[last].wrecked || cars.v[last].guest || len(cars.v[last].p - p) > 120)) last = -1;
     int c = in ? s.veh : last >= 0 && estate.veiled(cars.v[last].p) ? -1 : last;  // nor the car he has left at the house
     int line_ = -1;  // he rides: the bus as his car, and in its paint, which is always the same, by which trip others know it. An older game draws one more bus with him in it
-    if (const Buses::Run *q = s.mode == PM_RIDE ? riding.bus() : nullptr)
+    if (const Buses::Run *q = s.mode == PM_RIDE && riding.on ? riding.bus() : nullptr)
       if (const Vehicle *v = Riding::car(*q); v && q->to()) c = v->id, line_ = q->to()->trip & 4095;
     const bool board = s.flags & SNF_BOARD, car = c >= 0 && s.veh_[c].kind >= 0;
     float ex = 0;

@@ -65,6 +65,7 @@ static void showToys() {
     float x, z;
   } at[] = {{"FANSHAWE DAM", 5455, -6450}, {"WATER JETS", -622, 240}, {"MARKET RINK", -123.5f, 145}, {"SIFTON BOG BOARDWALK", -6058, 1155}, {"ENGINE 86", 2338, -903}};
   for (auto &q : at) put(gTown.up({q.x, 1, q.z}), 0xe8b0ff, BI_SIGHT, q.name, 1);
+  if (gTown.oval.on) put(gTown.up({-13744, 1, 5768}), 0xe8b0ff, BI_SIGHT, "DELAWARE SPEEDWAY", 1);  // its gate
   for (auto &o : Kit::odds())
     if (o.name) put(gTown.up({o.x, 1, o.z}), 0xe8b0ff, BI_SIGHT, Net::keep(Front::upper(o.name)), 1);
 }
@@ -77,6 +78,7 @@ struct Game {
   int variant = 0;
   Moment clip;
   float hour0 = 0, rain0 = 0, wet0 = 0, fog0 = 0;
+  double signals0 = 0;
   bool again = false;  // the weather to come back to; again: the same moment is shown once more
   const vec3 *begin = nullptr;  // for a film: the streets to load first. Not gTown.spawn, the spray shops and ramps stand around that
   // show is called between the stages with the share of the work that is done, so that the window can say something meanwhile.
@@ -115,7 +117,9 @@ struct Game {
     showToys();
     work.init();
     trades.init();
+    sportsBegin(), sportsMap();
     bank.init();
+    customShop.init();
     police.init();
     missions.init();
     show(.95f);
@@ -248,7 +252,7 @@ struct Game {
     Cost::Laps laps;
     laps.to("tick: player, keys");
     Input none;
-    const Input &k = control && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) && !garages.busy() ? in : none;
+    const Input &k = control && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) && !garages.busy() && !fair.keys(in) ? in : none;
     Input mute;
     if (missions.ask && &k != &none) mute = k, mute.hit[K_ACT] = mute.down[K_ACT] = false;  // E answers the phone, not a bumper or a pump
     const Input &keys = missions.ask && &k != &none ? mute : k;
@@ -305,21 +309,28 @@ struct Game {
     beacons.list.clear();
     busPage.tick(DT);
     riding.step(DT);  // on a bus the keys are for that, unless the phone is out
+    sports.step(DT);  // his game has the keys as long as it lasts
+    rails.step(DT);
+    fair.step(DT);
+    if (fmodf(gTime, 1.f) < DT) thingsPage.tidy();
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
     work.step();        // in its ring E is for the shift, also with a shop door in reach
     shopping.step(DT);  // at the door of a shop E is for what it sells
     garages.step(DT);
+    customShop.step();
     deeds.step(DT);
     greet(hero.p);
     old86.step();
     casino.step(DT);
     carvings.step(DT);
     remember.step();
+    cards.step();
     speedway.step(DT);
     estate.step(DT);  // before the bed upstairs, which is at the same door
     trades.step(DT);
     swept.step(DT);
     riding.ask(DT);   // at a stop: behind every door, see Keys
+    rails.ask();
     friends.step(DT);
     missions.step(DT);
     net.step(DT);
@@ -380,6 +391,7 @@ struct Game {
       rain0 = gEnv.rain;
       wet0 = gEnv.wet;
       fog0 = gEnv.fog;
+      signals0 = gSignals;
     }
     mode = REPLAY;
     snd.play(SX_TAPE, .8f);
@@ -393,6 +405,7 @@ struct Game {
     gEnv.rain = rain0;
     gEnv.wet = wet0;
     gEnv.fog = fog0;
+    gSignals = signals0;
     for (auto &q : R.rip) q.w = 0;
     fx.step(cur, 1e-4f);
     snd.play(SX_TAPE, .5f, 0, 1.2f);
@@ -408,6 +421,7 @@ struct Game {
     if (hero.mode == PM_ENTER) player.stopEnter();
     if (hero.veh >= 0) cars.v[hero.veh].driver = DR_NONE;
     speedway.clear();
+    sports.quit();
     riding.end(), riding.paid = -1e18, busPage.stopIt();
     player.toFoot(hero.p, hero.yaw);
     for (auto &q : missions.car)
@@ -421,8 +435,10 @@ struct Game {
     for (auto &b : debris.b) b.on = false;
     gLeaks.clear(), gBoom.clear(), gFares.clear();
     life.reset();
+    fair.stop();
     casino.at = -1, casino.phase = 0, casino.down = casino.won = casino.night = 0;
     garages.at = -1;
+    customShop.wants = false;
     lowBridge = LowBridge();
     for (auto &q : lots.held) q.gone = false;
     shopping.restT = shopping.signT = 0, shopping.teller.clear();
@@ -515,6 +531,7 @@ struct Game {
     if (!saves.flush()) return false;
     stand = Stand();
     if (!saves.on) return true;  // from the title
+    sports.quit();
     riding.drop();  // he comes back to the pavement, not to where the bus was
     stand.on = true, stand.ours = saves.ours;
     stand.bought.insert(missions.bought_.begin(), missions.bought_.end());
@@ -731,6 +748,13 @@ struct Game {
       memset(in.hit, 0, sizeof in.hit);
       return;
     }
+    if (customShop.wants && mode == PLAY) {
+      customShop.wants = false;
+      mode = PAUSE;
+      front.openCustom();
+      memset(in.hit, 0, sizeof in.hit);
+      return;
+    }
     if (!shopping.teller.empty() && mode == PLAY) {
       mode = PAUSE;
       front.openBank(shopping.teller);
@@ -762,6 +786,12 @@ struct Game {
       front.openMap(true);
       return;
     }  // M is a grab in the air and the map everywhere else
+    if (mode == PLAY && in.hit[K_HARD] && hero.mode == PM_FOOT && !hero.dead && !hero.busted && !missions.talking() && !places.busy()) {
+      mode = PAUSE;
+      front.openThings();
+      memset(in.hit, 0, sizeof in.hit);
+      return;
+    }
     if (mode == PLAY && net.on() && in.hit[K_OK] && !missions.talking() && !places.busy() && casino.at < 0) {
       in.hit[K_OK] = false;
       net.type();
@@ -816,6 +846,7 @@ struct Game {
         gEnv.rain = x.rain;
         gEnv.wet = x.wet;
         gEnv.fog = x.fog;
+        gSignals = x.signals;
         W.stream(shown.pos, {0, 0, 0});
         fx.step(shown, sdt);
         v = replay.view();
@@ -855,6 +886,7 @@ struct Game {
         const vec3 e = v.eye;
         missions.film(v);
         estate.film(v);
+        fair.film(v);
         if (len(v.eye - e) > .05f) sim.seat = sim.glass = false;  // somebody else's camera
         clips.see(v, sim.seat || sim.glass);
         LAP("frame: Saves::step");
@@ -905,7 +937,9 @@ struct Game {
   }
   void draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
     if ((mode == TITLE || mode == PAUSE) && front.page == Front::GAMES) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale, true, gamesPage.who());
+    else if ((mode == TITLE || mode == PAUSE) && front.page == Front::THINGS && (!thingsPage.tab || thingsPage.self())) personPage.scene(hero.p, fb, pw, ph, scale, true, &player.look);
     else if ((mode == TITLE || mode == PAUSE) && front.page == Front::PERSON) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale);
+    else if (mode == PAUSE && front.page == Front::CUSTOM && customShop.mine()) customShop.scene(hero.p, fb, pw, ph, scale);
     else scene(v, dt, fb, pw, ph, scale);
     if (Cost::without(Cost::OVER)) return;
     LAP("draw: HUD (front.paint)");
@@ -961,9 +995,14 @@ struct Game {
     if (!gTown.on) harbor.draw(b, v);
     missions.draw(b, s, v);
     riding.draw(b, s, v);
+    rails.draw(b, s, v);
+    fair.draw(b, s, v);
     speedway.draw(b, v);
+    sportsDraw(b, s, v);
     garages.draw(v);
+    customShop.drawBay(v);
     deeds.draw(b, s, v);
+    if (mode != REPLAY) cards.draw(b, v, s.t);
     laps.to("draw: moving mesh to the card (dyn.upload)");
     R.dyn.upload(m, true);
     laps.to("draw: particles");
