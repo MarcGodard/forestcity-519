@@ -32,7 +32,7 @@ Its name is real. Boards, drivers, numbers, colours, purse and rules of the even
 `tools/city_land.py` (lidar points where the City has no contours), `tools/city_speedway.py`
 (outlines read off the photographs, ground out of the lidar, the drivers' line by simulated lap
 time) write `tools/cities/london-on.speedway.json`; `tools/city_bake.py` puts it in the pack
-(`oval()`). Game: `src/speedway.h`, `src/kit_speedway.inc`, `src/stock.h`, `src/car_stock.inc`,
+(`oval()`, stops the bake when the file is missing or the track lies outside). Game: `src/speedway.h`, `src/kit_speedway.inc`, `src/stock.h`, `src/car_stock.inc`,
 `src/racing.h`. Tests: `linux/speedway.inc`.
 
 ## Measured
@@ -83,18 +83,30 @@ The pack reaches to longitude -81.45 instead of -81.40, so x0 moves west and nx 
 
 ## Race night as built
 
-Fridays, May to September, dry: sign in at the shed in the infield from 5 PM (fee 60, house car 240
-more, up to 500 of its damage). Two laps for time, a heat of 8 cars and 8 laps, the feature of 16
-cars and 20 laps with the first six the other way round, purse 1500 down to 150. Rolling start two
-abreast; yellow for whoever stands or lies in the way, pace car, single file, green when the line is
-closed; white, chequered. Laps under yellow do not count. The clock runs as in life meanwhile, also
-for a spectator on the benches. All other days 10 AM to 8 PM: open laps with a clock, house car 90,
-his own car free. Best lap, starts, wins are lines `speedway_*` of the save, which 0.2 passes over.
+Fridays, May to September, dry: sign in at the shed in the infield from 5 to 9:30 PM (fee 60, house
+car 240 more, up to 500 of its damage). Two laps for time, a heat of 8 cars and 8 laps, the feature
+of 16 cars and 20 laps with the first six the other way round, purse 1500 down to 150. Rolling start
+two abreast; yellow for whoever stands or lies in the way, pace car, single file, green when the
+line is closed; white, chequered. Laps under yellow count, and the race grows by as many. The clock
+runs as in life meanwhile. All other days 10 AM to 8 PM: open laps with a clock, house car 90, his
+own car free. Best lap, starts, wins are lines `speedway_*` of the save, which 0.2 passes over.
+
+- One evening a day. The show for spectators (a feature without him) starts only when he stands or
+  sits by the benches after 6:30 PM, once a night, never when he has raced. The shed still takes him
+  while it runs; that ends the show.
+- He never holds up the others: his gap does not count for the green, and over 45 m behind he is
+  passed over. Leaves the car: 12 s, then out. No start twice at most, then the race goes.
+- Title or loading in the middle of it: fee back (`Speedway::owed`). Dead or arrested: car stays.
+- A dead stock car smokes and stands, it never burns or blows up (`smoke` in `crash.h`): he is
+  belted into it.
+- Seats within 1.5 m of him and of the camera stay empty, and the crowd is drawn nearest first: a
+  head that fills the picture cost 3.5 ms at 1080p.
 
 The others drive the car the player has, by the same physics (`driveCar`). `Speedway::profile()`
 works out how fast each place can be taken for so much grip; what a driver believes in, his slips
 and his patience come from `StockPaint::skill`. Tested: `ovallap`, `ovalshow`, `ovalnight` in
-`linux/speedway.inc`. Alone 19.0 to 19.2 s a lap, in a race 19.1 to 21, two or three yellows in 20
+`linux/speedway.inc`; `ovalkeys 0..5` plays it with keys alone, as a person does: open laps and a
+spin, leaving in the middle, a wreck on lap 3, title and load, hours of arrival, trailing far behind. Alone 19.0 to 19.2 s a lap, in a race 19.1 to 21, two or three yellows in 20
 laps. The record of a real Pro Late Model is 17.9, of a Super Stock 19.7.
 
 A yellow near the end adds laps, so that nobody wins behind the pace car. The evening's clock is

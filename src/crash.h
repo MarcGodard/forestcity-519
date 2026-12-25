@@ -1987,6 +1987,7 @@ static void upkeep(Vehicle &c, float dt) {
       puff(4 * (1 - c.fireT / 60), 1.4f, .6f, 1.2f, 3);
     return;
   }
+  if (c.health <= 0 && c.kind == VK_STOCK) return puff(14, 1.2f, .8f, 1.6f, 2.6f);  // fuel cell: dead and smoking, no fire
   if (c.health <= 0) {
     c.fireT += dt;
     c.burn = sat(c.fireT / 7.6f);

@@ -31,13 +31,13 @@ struct Speedway {
   Flag flag = F_NONE;
   std::vector<Entry> e;
   std::vector<int> order;  // as they run
-  int laps = 0, session = 0, showDay = -1;  // session: 1 heat, 2 feature
+  int laps = 0, head = 0, session = 0, showDay = -1;  // session: 1 heat, 2 feature
   float t = 0, flagT = 0, clean = 0, cheerT = 0, stuck = 0, outT = 0, paceLeft = 0, pitT = 0, light = 0, told = 0;
   int pace = -1, waved = 0;
   uint32_t paceGen = 0;
   float paceS = 0, paceV = 0, paceLane = 0;
-  bool closed = false, paceIn = false, renting = false, signedIn = false, last_ = false;
-  long won = 0;
+  bool lost = false, closed = false, paceIn = false, renting = false, signedIn = false, last_ = false;
+  long won = 0, paid = 0;  // paid: fee and rent, his again until there is a result for them
   int sector = -1;
   // his own, in the save
   float best = 0;             // seconds for a lap, in a late model
@@ -56,10 +56,12 @@ struct Speedway {
     return m >= 5 && m <= 9;
   }
   static bool raceDay(int d) { return Env::weekday(d) == 5 && season(d); }
-  static bool night() { return raceDay(gEnv.day) && gEnv.hour >= 17 && gEnv.hour < 23.5f && gEnv.rain < .1f && gEnv.wet < .35f; }
+  static constexpr float FROM = 17, TILL = 21.5f;  // sign in, hours
+  static bool dry() { return gEnv.rain < .1f && gEnv.wet < .35f; }
+  static bool night() { return raceDay(gEnv.day) && gEnv.hour >= FROM && gEnv.hour < 23.5f && dry(); }
   static bool openHours() { return !raceDay(gEnv.day) && gEnv.hour >= 10 && gEnv.hour < 20 && gEnv.snow < .1f; }
   bool racing() const { return stage >= PACE && stage <= CAUTION; }
-  Vehicle *car(Entry &q) const { return q.car >= 0 && cars.v[q.car].on && cars.v[q.car].gen == q.gen ? &cars.v[q.car] : nullptr; }
+  Vehicle *car(Entry &q) const { return q.car >= 0 && cars.v[q.car].on && cars.v[q.car].gen == q.gen && fabsf(cars.v[q.car].p.x) < 1e6f && fabsf(cars.v[q.car].p.z) < 1e6f ? &cars.v[q.car] : nullptr; }
   Entry *me() {
     for (auto &q : e)
       if (q.you) return &q;
@@ -209,14 +211,12 @@ struct Speedway {
       if (hero.veh >= 0) a.car = hero.veh, a.gen = cars.v[hero.veh].gen, a.paint = stockOf(cars.v[hero.veh].col);
       e.push_back(a);
     }
-    showDay = gEnv.day;
   }
   // The grid of a session, two by two, already rolling behind the pace car on the back stretch.
   void line(int which) {
     session = which, laps = which == 1 ? HEAT_LAPS : LAPS;
     std::vector<int> by;
     for (int i = 0; i < (int)e.size(); i++) by.push_back(i);
-    const bool him = me() != nullptr;
     std::sort(by.begin(), by.end(), [&](int a, int b) { return (e[a].quali > 0 ? e[a].quali : 99) < (e[b].quali > 0 ? e[b].quali : 99); });
     if (which == 1) {  // every other one runs in his heat, by time
       std::vector<int> mine;
@@ -229,7 +229,6 @@ struct Speedway {
       std::stable_sort(by.begin(), by.end(), [&](int a, int b) { return (e[a].place ? e[a].place : 5) < (e[b].place ? e[b].place : 5); });
       if (by.size() > 6) std::reverse(by.begin(), by.begin() + 6);
     }
-    (void)him;
     order = by;
     const float R = gTown.oval.round, head = R * .57f;  // the whole field on the back stretch, where the wall keeps its distance
     if (pace >= 0 && cars.v[pace].on && cars.v[pace].gen == paceGen) cars.remove(pace);
@@ -277,7 +276,7 @@ struct Speedway {
     float at = paceS, d = pace >= 0 && !paceIn ? far_(paceS) : 1e9f;
     room_ = 11;
     for (auto &o : e)
-      if (&o != &q && !o.out && !o.spun)
+      if (&o != &q && !o.out && !o.spun && !(o.you && lost))
         if (const float k = far_(o.s); k < d) d = k, at = o.s, room_ = 9;
     return d > R * .5f ? q.s + (paceIn ? 11 : R * .45f) : at;
   }
@@ -311,7 +310,7 @@ struct Speedway {
     for (auto &o : e)
       if (&o != &q && o.left < GONE)
         if (Vehicle *k = car(o))
-          if (const float d = gapTo(q, o.s); d > -14 && d < 60) near.push_back({d, o.left - q.left, dot(k->v, vec3{way.x, 0, way.y}), k->in.brk > .1f ? 1.2f : 0, o.out || o.spun});
+          if (const float d = gapTo(q, o.s); d > -14 && d < 60) near.push_back({d, o.left - q.left, dot(k->v, vec3{way.x, 0, way.y}), k->in.brk > .1f ? 1.2f : 0, o.out || o.spun || (o.you && lost)});
     if (pace >= 0 && paceLeft < 6 && cars.v[pace].on)
       if (const float d = gapTo(q, paceS); d > -14 && d < 60) near.push_back({d, paceLeft - q.left, paceV, 0, paceV < 5});
     const Profile &p = profile(clampf(q.mu * q.nerve, .9f, 1.6f));
@@ -457,6 +456,11 @@ struct Speedway {
     if (what && (me() || nearby(260))) gDash.say(what, "", col, 1.6f);
     if (f == F_GREEN || f == F_CHECKER) cheer(f == F_CHECKER ? .8f : .5f);
   }
+  static bool seated() {  // he has come to look on
+    const Kit::OvalStand s = Kit::ovalSeats();
+    const vec2 m = (s.a0 + s.a1 + s.b0 + s.b1) * .25f;
+    return hero.mode == PM_FOOT && len(vec2{hero.p.x, hero.p.z} - m) < 32;
+  }
   static bool nearby(float r) { return here() && len(vec2{hero.p.x, hero.p.z} - vec2{-13695, 5917}) < r; }
   void cheer(float g) {
     if (cheerT > 0) return;
@@ -468,6 +472,7 @@ struct Speedway {
     const Oval &O = gTown.oval;
     for (auto &q : e) {
       Vehicle *c = car(q);
+      if (c && !q.you && hero.veh == c->id) c->mission = false, q.car = -1, c = nullptr;  // he has taken it
       if (!c && !q.you) q.out = stage != WAIT && stage != QUALI;
       if (!c) continue;
       if (q.out && !q.you) {
@@ -485,7 +490,8 @@ struct Speedway {
             if (q.you && c->kind == VK_STOCK && q.last > 12 && (best <= 0 || q.last < best)) best = q.last;
           }
         }
-        if (stage != CAUTION || q.home) q.laps++;  // laps behind the pace car do not count
+        q.laps++;
+        if (stage == CAUTION && &q == leader()) laps++;  // a lap behind the pace car is run once more
         q.lapT = 0;
       } else if (was < O.round * .2f && q.s > O.round * .8f)
         q.laps--;  // back over the line
@@ -507,7 +513,7 @@ struct Speedway {
         if (&o != &q)
           if (const float d = gapTo(q, o.s); d > 3 && d < 25 && fabsf(o.left - q.left) < 1.6f) c->lee = std::min(c->lee, lerp(.72f, 1.f, (d - 3) / 22));
       if (!q.you && (c->health < .12f || c->wrecked || c->broken >> VP_WHEEL_FL & 15 || c->up().y < .3f)) q.out = true;
-      if (q.you && !q.out && racing() && (c->wrecked || c->broken >> VP_WHEEL_FL & 15 || q.stopT > 25)) q.out = true, outT = 0, gDash.say("OUT OF THE RACE", "The crew will have it ready for the next one", 0xff8a5a, 4);
+      if (q.you && !q.out && racing() && (c->wrecked || c->health <= 0 || c->broken >> VP_WHEEL_FL & 15 || q.stopT > 25)) q.out = true, outT = 0, gDash.say("OUT OF THE RACE", "The crew will have it ready for the next one", 0xff8a5a, 4);
     }
     if (racing()) {
       const auto ahead = [&](int a, int b) {
@@ -536,12 +542,15 @@ struct Speedway {
     if (Entry *q = me(); q && !q->out) gDash.hint("Yellow: slow down, single file, no passing", 5);
     lead();
   }
+  const Entry *leader() const {
+    for (int i : order)
+      if (!e[i].out) return &e[i];
+    return nullptr;
+  }
   void lead() {  // the pace car, out ahead of whoever leads
     const float R = gTown.oval.round;
-    const Entry *lead = nullptr;
-    for (int i : order)
-      if (!e[i].out && !lead) lead = &e[i];
-    float s = lead ? lead->s + 55 : 0;
+    const Entry *lead = leader();
+    float s = lead ? lead->s + 130 : 0;  // he comes at forty metres a second and has to see it first
     for (int n = 0; n < 12; n++)
       for (auto &q : e)
         if (car(q))
@@ -551,14 +560,16 @@ struct Speedway {
     paceLane = 1.2f, paceS = fmodf(s, R);
   }
   void finish() {
+    if (stage == OVER) return;
     stage = OVER, t = 0;
+    for (auto &q : e) q.home = true;  // nobody races on
     std::stable_partition(order.begin(), order.end(), [&](int i) { return !e[i].out; });
     for (size_t i = 0; i < order.size(); i++) e[order[i]].place = (int)i + 1;
     Entry *q = me();
     if (!q) return;
     static const long purse[] = {1500, 900, 700, 550, 450, 400, 350, 300, 260, 230, 200, 180, 160, 150, 150, 150}, heat[] = {200, 120, 80, 50, 0, 0, 0, 0};
     const long p = session == 2 ? purse[std::min(15, q->place - 1)] : heat[std::min(7, q->place - 1)];
-    won += p;
+    won += p, paid = 0;
     if (p) places.pay(p);
     const std::string nth = fmt("%d%s", q->place, q->place % 10 == 1 && q->place != 11 ? "ST" : q->place % 10 == 2 && q->place != 12 ? "ND" : q->place % 10 == 3 && q->place != 13 ? "RD" : "TH");
     gDash.say(q->place == 1 ? session == 2 ? "YOU WON THE FEATURE" : "YOU WON THE HEAT" : nth + (session == 2 ? " IN THE FEATURE" : " IN THE HEAT"), p ? "$" + commas(p) : q->best > 0 ? fmt("Best lap %.3f", q->best) : "", q->place == 1 ? 0xffd23a : 0xf2f0ea, 5);
@@ -583,18 +594,26 @@ struct Speedway {
             hero.cash -= pay, places.spent += pay;
             gDash.say("BENT", fmt("$%s off your deposit for the house car", commas(pay).c_str()), 0xff8a5a, 4);
           }
-          if (hero.veh == c->id) player.toFoot(near ? vec3{SHED.x, gTown.lift(SHED.x, SHED.y) + CURB, SHED.y} : c->p + c->right() * -2, -PI / 2), player.board = true;
-          cars.remove(c->id);
+          if (hero.veh == c->id && (hero.dead || hero.busted)) c->mission = false;  // it stays where it is, and he comes to where one comes then
+          else if (hero.veh == c->id) player.toFoot(near ? vec3{SHED.x, gTown.lift(SHED.x, SHED.y) + CURB, SHED.y} : c->p + c->right() * -2, -PI / 2), player.board = true;
+          if (hero.veh != c->id) cars.remove(c->id);
+          if (Entry *me_ = me()) me_->car = -1;
         }
-    signedIn = renting = false;
+    signedIn = renting = false, paid = 0;
     clearField();
     stage = IDLE, flag = F_NONE;
     gDash.clearJob();
   }
 
+  long owed() const { return signedIn && stage != OPEN ? paid : 0; }  // what a save of this moment gives back
+  void quit() {  // he goes to play elsewhere
+    if (!signedIn) return;
+    hero.cash += owed();
+    leave(false);
+  }
   void clear() {  // another game is loaded
     if (hero.veh >= 0) cars.v[hero.veh].lee = 1;
-    signedIn = renting = false, stage = IDLE, flag = F_NONE;
+    signedIn = renting = false, stage = IDLE, flag = F_NONE, paid = session = 0;
     gTown.oval.calm = false;
     clearField();
     rolling = false, lap = lapBest = lapT = 0, saidDay = showDay = -1;
@@ -603,22 +622,23 @@ struct Speedway {
   // ---- signing in ----
   void desk() {
     const vec3 p{SHED.x, gTown.lift(SHED.x, SHED.y) + CURB, SHED.y};
-    if (missions.cur >= 0 || hero.dead || hero.busted || places.dipT >= 0 || stage == QUALI || racing() || !near2(p, hero.p, hero.veh >= 0 ? 9 : 5, 3)) return;
+    if (missions.cur >= 0 || hero.dead || hero.busted || places.dipT >= 0 || signedIn || !near2(p, hero.p, hero.veh >= 0 ? 9 : 5, 3)) return;
     if (hero.veh >= 0 && V2(cars.v[hero.veh]) > 2) return;
-    if (signedIn) return;
     const Vehicle *his = hero.veh >= 0 ? &cars.v[hero.veh] : nullptr;
     const bool own = his && his->kind == VK_STOCK;
-    if (gEnv.live && night()) return gDash.hint("Racing among others is not open yet. Bring a car on another day for open laps.", .2f);
-    if (night()) {
-      if (day == gEnv.day) return gDash.hint("One feature a night. Come back next Friday, or watch from the hill.", .2f);
+    if (gEnv.live && night()) return gDash.hint("Racing among others is not open yet. Come on another day for open laps.", .2f);
+    if (night() && gEnv.hour < TILL) {
+      if (day == gEnv.day) return gDash.hint("One feature a night. Come back next Friday.", .2f);
       if (hero.heat > 0) return gDash.hint("Lose the police first. They do not race here.", .2f);
       const long price = FEE + (own ? 0 : RENT);
-      gDash.hint(own ? fmt("E: sign in for tonight, $%ld. Two laps for time, a heat and the feature", FEE) : fmt("E: sign in, $%ld, and $%ld for the house car, number 50", FEE, RENT), .2f);
+      gDash.hint(own ? fmt("E: sign in for tonight, $%ld. Two laps for time, a heat and the feature", FEE) : fmt("E: sign in, $%ld, and $%ld for the house car. What you bend is yours to pay, up to $%ld", FEE, RENT, BEND), .2f);
       if (!gKeys.act) return;
       gKeys.act = false;
       if (!places.spend(price)) return;
-      renting = !own;
-      places.dip([this, own] { begin(own); });
+      renting = !own, paid = price;
+      places.dip([this, own] {
+        if (!begin(own)) back();
+      });
       return;
     }
     if (openHours()) {
@@ -627,13 +647,13 @@ struct Speedway {
       if (!gKeys.act) return;
       gKeys.act = false;
       if (!places.spend(PRACTICE)) return;
-      renting = true;
+      renting = true, paid = PRACTICE;
       places.dip([this] {
-        clearField();
+        clearField(), stage = IDLE;
         Entry a;
         a.you = true, a.paint = STOCK_RENT;
         a.car = put(VK_STOCK, OUT_S, OUT_LEFT, stockPaint(STOCK_RENT), 0);
-        if (a.car < 0) return;
+        if (a.car < 0) return back();
         a.gen = cars.v[a.car].gen;
         e.push_back(a);
         enter(a.car);
@@ -642,25 +662,32 @@ struct Speedway {
       });
       return;
     }
-    gDash.hint(raceDay(gEnv.day) ? "Racing tonight. Gates and sign in from 5 PM" : season(gEnv.day) ? "Open laps from 10 AM to 8 PM. Racing on Friday nights" : "Open laps from 10 AM to 8 PM. Racing on Fridays, May to September", .2f);
+    gDash.hint(raceDay(gEnv.day) ? !dry() ? "Rained out today. Racing on the next dry Friday" : gEnv.hour < FROM ? "Racing tonight. Sign in from 5 to 9:30 PM" : "Sign in closed at 9:30 PM. The next races are on Friday"
+               : gEnv.snow >= .1f ? "Closed until the snow is gone" : "Open laps from 10 AM to 8 PM. Racing on Fridays, May to September", .2f);
   }
-  void begin(bool own) {  // in the dark
-    if (stage != IDLE) clearField();
+  void back() {  // nothing came of it
+    hero.cash += paid, places.spent -= paid, paid = 0, renting = false;
+    gDash.hint("No car to be had just now. Your money is back", 4);
+  }
+  bool begin(bool own) {  // in the dark
+    if (own && hero.veh < 0) return false;
+    clearField(), stage = IDLE;
     int id = own ? hero.veh : -1;
     field(true);
     Entry *q = me();
     if (!own) {
       id = put(VK_STOCK, OUT_S, OUT_LEFT, stockPaint(STOCK_RENT), 0);
-      if (id < 0) return void(renting = false);
+      if (id < 0) return clearField(), false;
     } else
       seat(cars.v[id], OUT_S, OUT_LEFT, 0);
     q->car = id, q->gen = cars.v[id].gen, q->paint = stockOf(cars.v[id].col), q->quali = 0;
     Places::mend(cars.v[id]);
     enter(id);
-    signedIn = true, won = 0;
+    signedIn = true, won = session = 0;
     stage = QUALI, t = 0, flag = F_NONE, q->laps = -1, q->hint = -1, q->best = 0, q->s = OUT_S;
     gDash.say("TIME TRIALS", "One lap to warm up, then two that count", 0xffd23a, 4);
     wave(F_GREEN);
+    return true;
   }
 
   // ---- every tick ----
@@ -673,7 +700,7 @@ struct Speedway {
   }
   void step(float dt) {
     if (!here()) return;
-    gTown.oval.shut = racing(), gTown.oval.calm = false;
+    gTown.oval.shut = racing() && signedIn, gTown.oval.calm = false;
     gTown.oval.crowd = full();
     cheerT = std::max(0.f, cheerT - dt);
     flagT += dt;
@@ -694,9 +721,9 @@ struct Speedway {
         if (pitT > (stage == OPEN ? 4 : 12)) return leave();
       } else
         pitT = 0;
-    } else if (!gEnv.live && night() && gEnv.hour > 18.5f && gEnv.hour < 22.8f) {  // the show, for whoever looks on
-      if (stage == IDLE && !raceOver()) field(false), session = 0, line(2);
-    } else if (stage != IDLE && !signedIn)
+    } else if (stage == IDLE) {  // the show, once a night, for whoever goes to look on and has not raced himself
+      if (!gEnv.live && night() && gEnv.hour > 18.5f && showDay != gEnv.day && day != gEnv.day && places.dipT < 0 && seated()) showDay = gEnv.day, field(false), line(2);
+    } else if (gEnv.live)
       clearField(), stage = IDLE, flag = F_NONE;
     gTown.oval.calm = signedIn ? stage != OPEN : racing() && nearby(260);
     desk();
@@ -718,6 +745,9 @@ struct Speedway {
           wave(F_CHECKER);
           gDash.say(fmt("%.3f SECONDS", q->quali), fmt("%d of %d on the time sheet", ahead, (int)e.size()), 0xffd23a, 4);
           stage = WAIT, t = 0;
+        } else if (const Vehicle *c = car(*q); c && (c->health <= 0 || c->broken >> VP_WHEEL_FL & 15 || q->stopT > 40)) {
+          q->quali = q->best > 0 ? q->best : 99, stage = WAIT, t = 0;  // broken or parked: they race all the same, he from the back
+          gDash.say("NO TIME", "The crew will have it ready for the heat", 0xff8a5a, 4);
         }
         break;
       }
@@ -733,9 +763,7 @@ struct Speedway {
         break;
       case PACE:
       case CAUTION: {
-        const Entry *lead = nullptr;
-        for (int i : order)
-          if (!e[i].out && !lead) lead = &e[i];
+        const Entry *lead = leader();
         if (!lead) {
           finish();
           break;
@@ -744,13 +772,17 @@ struct Speedway {
         float gap = 0;
         for (auto &a : e) {
           if (a.spun || (a.out && car(a) && onTrack(a))) clear = false;
-          if (a.out) continue;
+          if (a.out || a.you) continue;  // nobody waits for him to catch up
           float room_;
           const float d = fmodf(nextTo(a, room_) - a.s + 2 * R, R);  // the first behind the pace car may have half a lap to the last
           if (d < R * .44f) gap = std::max(gap, d);
-          
         }
         close_ = closed = gap < 26;
+        lost = false;  // he trails so far that the line goes by him
+        if (q && !q->out) {
+          float room_;
+          lost = fmodf(nextTo(*q, room_) - q->s + 2 * R, R) > 45;
+        }
         for (auto &a : e) {
           if (!a.you && a.stopT > 6) a.wrong += dt;
           if (((a.out && onTrack(a)) || (a.wrong > 5 && !a.out)) && !a.you && car(a) && (t > 4 || stage == CAUTION) && (len(car(a)->p - hero.p) > 70 || (clean += dt) > 5)) tow(a);
@@ -758,20 +790,23 @@ struct Speedway {
         if (!paceIn && (pace < 0 || (paceV < 3 && t > 3 && (stuck += dt) > 4))) stuck = 0, this->lead();  // somebody ran into it
         if (stage == CAUTION && clear) clean += dt;
         if (stage == CAUTION && clean < 7) clear = false;
-        const float left = R - lead->s;  // of the leader to the line
+        if (!paceIn) {  // whoever runs first behind the pace car brings the field to the line, be he the leader or a lap down
+          float near_ = 1e9f;
+          for (int i : order)
+            if (const float d = fmodf(paceS - e[i].s + 2 * R, R); !e[i].out && !(e[i].you && lost) && d < near_) near_ = d, head = i;
+        }
+        const float left = R - e[head].s;
         if (!paceIn && clear && close_ && (stage == PACE ? t > 2 : true) && left < R * .45f && left > R * .28f) {
           bool him = true;  // is he where he belongs?
           if (q && !q->out && waved < 2) {
-            float room_;
-            const float d = fmodf(nextTo(*q, room_) - q->s + 2 * R, R);
-            him = d < 36;
+            him = !lost;
           }
           if (him) paceIn = true;
           else if (told <= 0) waved++, told = 6, gDash.say("NO START", q ? fmt("Back in line, number %d", RACER[q->paint].no) : "", 0xffd23a, 2.5f);
         }
         if (paceIn && left < 28) {
           const bool first = stage == PACE;
-          stage = GREEN, t = 0;
+          stage = GREEN, t = 0, lost = false;
           if (first)
             for (auto &a : e) a.laps = -1;
           else
@@ -811,7 +846,7 @@ struct Speedway {
       case OVER:
         if (t > 7) {
           if (!signedIn) {
-            if (t > 14) clearField(), stage = IDLE, showDay = -gEnv.day;
+            if (t > 14) clearField(), stage = IDLE, flag = F_NONE;
           } else if (session == 2)
             leave();
           else {
@@ -835,7 +870,6 @@ struct Speedway {
     }
     tell();
   }
-  bool raceOver() const { return showDay == -gEnv.day; }
   bool onTrack(const Entry &a) const { return a.left < gTown.oval.wide(a.s).y + 1.5f && a.left > -gTown.oval.wide(a.s).x - 2; }
   // His clock whenever the track is open, in whatever he drives.
   void clock(float dt) {
@@ -875,7 +909,7 @@ struct Speedway {
     const bool drives = hero.veh >= 0 && hero.mode == PM_CAR;
     if (!drives && gEnv.hour < 16.5f) return;
     saidDay = gEnv.day;
-    gDash.talk(drives ? "RADIO" : "PHONE", drives ? "Friday night, folks. Late models under the lights at Delaware Speedway tonight, out Gideon Drive. Gates at five, racing at seven." : "Delaware Speedway: racing tonight, 1640 Gideon Drive. Sign in from 5 PM. House car for rent.");
+    gDash.talk(drives ? "RADIO" : "PHONE", drives ? "Friday night, folks. Late models under the lights at Delaware Speedway tonight, out Gideon Drive. Sign in from five to half past nine." : "Delaware Speedway: racing tonight, 1640 Gideon Drive. Sign in from 5 to 9:30 PM, house car for rent.");
   }
 
   // ---- what is to be seen beside the cars ----
@@ -905,6 +939,8 @@ struct Speedway {
     if (n > .02f) {
       for (auto &p : O.poleIn) lamp(p, 17, O.place(O.along(p), -4), 3, 15);
       for (auto &p : O.poleOut) lamp(p, 13.5f, O.place(O.along(p), 0), 2, 12);
+      for (float z : {5862.f, 5985.f})  // what spills into the infield
+        if (len(vec3{-13705, 0, z} - v.eye) < 420) R.light({-13705, gTown.land(-13705, z) + 24, z}, vec3{1.f, .95f, .84f} * (7 * n), 100);
     }
     if (len(vec2{v.eye.x, v.eye.z} - vec2{O.line[0].x, O.line[0].y}) > 400) return;
     if (O.shut) {  // the gate every car came in by
@@ -980,10 +1016,13 @@ struct Speedway {
     const vec2 m = (s.a0 + s.b1) * .5f;
     const float D = len(v.eye - vec3{m.x, s.y1, m.y});
     if (D > 380) return;
-    static std::vector<mat4> at[FANS + CarArt::RIDERS * 2];
-    static std::vector<float> tone[FANS + CarArt::RIDERS * 2];
+    static std::vector<mat4> at[2 * SITTERS + 2 * FANS];
+    static std::vector<float> tone[2 * SITTERS + 2 * FANS];
     for (auto &q : at) q.clear();
     for (auto &q : tone) q.clear();
+    struct One { float d, tone; int m; mat4 at; };
+    static std::vector<One> all;
+    all.clear();
     for (int r_ = 0; r_ < s.rows; r_++)
       for (int k = 0; k < 74; k++) {
         const uint32_t h = (uint32_t)(r_ * 131 + k * 7 + gEnv.day * 977) * 2654435761u;
@@ -991,45 +1030,88 @@ struct Speedway {
         const float u = (k + .5f + .25f * ((h >> 5 & 7) / 7.f - .5f)) / 74;
         if (Kit::ovalAisle(u)) continue;
         vec3 look, p = s.seat(r_, u, &look);
-        p.y += .14f + (cheerT > 0 && (h >> 22 & 3) ? .16f * fabsf(sinf(gTime * 7 + (h & 63))) * sat(cheerT) : 0);
+        const bool up = cheerT > .3f + (h >> 22 & 7) * .12f && (h >> 20 & 3);  // on their feet when there is something to see
+        p.y += .14f + (up ? .06f * fabsf(sinf(gTime * 6 + (h & 63))) : 0);
         const float d = len(p + vec3{0, .4f, 0} - v.eye);
-        if (d < .5f) continue;
-        const int m_ = d < 14 ? (d < 5 ? 0 : 1) * CarArt::RIDERS + (h >> 8) % CarArt::RIDERS : CarArt::RIDERS * 2 + (h >> 8) % FANS;
-        at[m_].push_back(mAt(p, atan2f(look.z, look.x) + ((h >> 26 & 15) / 15.f - .5f) * .5f));
-        tone[m_].push_back(.7f + .3f * ((h >> 16 & 31) / 31.f));  // or the same few people read as noise
+        if (d < 1.6f || (hero.veh < 0 && len(p - hero.p) < 1.5f)) continue;  // nobody in his lap or between him and the camera
+        const int who = (h >> 8) & 0xffff, m_ = d < 14 ? (d < 5 ? 0 : SITTERS) + (up ? SEATED + who % (SITTERS - SEATED) : who % SEATED) : 2 * SITTERS + (up ? FANS : 0) + who % FANS;
+        all.push_back({d, .7f + .3f * ((h >> 16 & 31) / 31.f), m_, mAt(p, atan2f(look.z, look.x) + ((h >> 26 & 15) / 15.f - .5f) * .5f)});  // tone: or the same few people read as noise
       }
-    for (int m_ = 0; m_ < FANS + CarArt::RIDERS * 2; m_++)  // one shape after the other: each is one draw
-      for (size_t i = 0; i < at[m_].size(); i++) {
-        const float t = tone[m_][i];
-        R.inst(m_ < CarArt::RIDERS * 2 ? &carArt.rider[m_ / CarArt::RIDERS][m_ % CarArt::RIDERS] : fan(m_ - CarArt::RIDERS * 2), at[m_][i], {t, t, t, 0});
-      }
+    std::sort(all.begin(), all.end(), [](const One &a, const One &b) { return a.d < b.d; });  // nearest first: whoever is hidden is not lit
+    for (const One &o : all) at[o.m].push_back(o.at), tone[o.m].push_back(o.tone);
+    bool made = D > 60;  // one of the near ones is built a picture, once he comes close
+    for (int m_ = 0; m_ < 2 * SITTERS + 2 * FANS; m_++) {  // one shape after the other: each is one draw
+      const GpuMesh *g = m_ < 2 * SITTERS ? sitter(m_, made) : fan(m_ - 2 * SITTERS);
+      for (size_t i = 0; i < at[m_].size(); i++) R.inst(g, at[m_][i], {tone[m_][i], tone[m_][i], tone[m_][i], 0});
+    }
   }
-  // Somebody on a bench as one sees him from across the track: about 150 triangles, hips at the origin.
+  // People on the benches close by, near and middle detail: hands on their knees, arms folded, a cup in the hand, elbows on their knees, or up and shouting.
+  static constexpr int SEATED = 16, SITTERS = 20;
+  static const GpuMesh *sitter(int m_, bool &made) {
+    static GpuMesh g[2 * SITTERS];
+    if (g[m_].n) return &g[m_];
+    if (made) return &carArt.rider[m_ / SITTERS][m_ % CarArt::RIDERS];
+    made = true;
+    const int n = m_ % SITTERS, pose = n < SEATED ? n % 4 : 4;
+    BodyIn b;
+    b.pelvis = {-.05f, pose == 4 ? .34f : 0, 0}, b.up = {0, 1, 0}, b.hipR = b.shR = {0, 0, 1};
+    const float lean = pose == 3 ? .42f : pose == 4 ? .03f : -.12f;
+    b.spine = {sinf(lean), cosf(lean), 0};
+    b.look = norm(vec3{1, pose == 3 ? .02f : -.08f, .35f * sinf(n * 2.4f)});
+    for (int q = 0; q < 2; q++) {
+      const float o = q ? 1.f : -1.f;
+      const vec3 an{pose == 4 ? .02f : (q ? .36f : .31f) + .03f * sinf(n * 1.7f), -.56f + ANKLE, o * (.11f + .02f * (n % 3))};
+      vec3 ha{.20f, .095f, o * .10f}, el{-.4f, -1, o * .6f};
+      if (pose == 1) ha = {q ? .20f : .23f, q ? .27f : .23f, o * -.09f}, el = {.1f, -1, o * .9f};
+      if (pose == 2 && q) ha = {.30f, .30f, .12f}, el = {-.1f, -1, .5f};
+      if (pose == 3) ha = {.44f, .16f, o * .035f}, el = {.2f, -1, o * .5f};
+      if (pose == 4) ha = {.14f + .1f * q, (n & 1) == q ? 1.22f : 1.05f, o * .30f}, el = {.2f, -.2f, o * 1.f};
+      (q ? b.anR : b.anL) = an, (q ? b.toeR : b.toeL) = an + norm(vec3{1, 0, o * .18f}) * .15f;
+      (q ? b.kneeR : b.kneeL) = {1, .6f, o * .12f}, (q ? b.haR : b.haL) = ha, (q ? b.elbR : b.elbL) = el;
+      (q ? b.pmR : b.pmL) = pose == 0 ? vec3{0, -.07f, 0} : vec3{0, 0, 0};
+    }
+    Mesh m;
+    MB k(&m);
+    drawPerson(k, solveBody(b), CarArt::crewLook(n * 53 + 29, DR_CIVIL), m_ / SITTERS);
+    if (pose == 2) {
+      k.st = S(n & 4 ? 0xc22a22 : 0xeeeae0, M_PLAIN, .6f);
+      k.cyl({.345f, .27f, .11f}, {.345f, .39f, .11f}, .031f, .040f, 10);
+    }
+    g[m_].upload(m);
+    return &g[m_];
+  }
+  // Somebody on a bench as one sees him from across the track: about 150 triangles, hips at the origin. The second half of them stand.
   static constexpr int FANS = 16;
   static const GpuMesh *fan(int n) {
-    static GpuMesh g[FANS];
+    static GpuMesh g[2 * FANS];
     if (g[0].n) return &g[n];
     static const unsigned top[] = {0x8a2f2a, 0x2c4a78, 0xd8d4c8, 0x23262b, 0x3f6a4a, 0xc8702a, 0x7a7f86, 0x5a3a6a, 0xb8a270, 0x1f5f6a, 0xe2e0da, 0x6a2430, 0x34383e, 0x4a6fa0, 0x9a9890, 0xd0b030},
                           leg[] = {0x2a3550, 0x23262b, 0x3a4a68, 0x6a5a44, 0x44484e}, skin[] = {0xd8a88a, 0xc89070, 0x8a5a40, 0xe0b898, 0x5a3a2a}, hair[] = {0x2a1e16, 0x5a3c22, 0xa88a50, 0x8a8a88, 0x1a1512};
-    for (int i = 0; i < FANS; i++) {
+    for (int j = 0; j < 2 * FANS; j++) {
+      const int i = j % FANS, pose = i * 7 % 4;
+      const bool up = j >= FANS;
       Mesh m;
       MB b(&m);
       const float lean = .06f * sinf(i * 2.1f), wide = .19f + .03f * (i % 3);
-      const vec3 hip{0, 0, 0}, neck{-.10f + lean * 2, .50f, 0}, head{neck.x + .03f, .68f, 0};
+      const vec3 hip{0, up ? .34f : 0, 0}, neck{(up ? 0 : pose == 3 ? .20f : -.10f) + lean * 2, hip.y + (pose == 3 && !up ? .45f : .50f), 0}, head{neck.x + .03f, neck.y + .18f, 0};
       b.st = S(top[i], M_CLOTH, .85f);
       b.cyl(hip + vec3{-.02f, -.06f, 0}, neck, wide * .92f, wide * .75f, 7);
       for (float z : {-1.f, 1.f}) {
-        const vec3 sh = neck + vec3{0, -.05f, z * wide}, el{.12f, .16f, z * (wide + .07f)}, ha{.34f, .10f + (i % 4 == 0) * .12f, z * .10f};
+        const vec3 sh = neck + vec3{0, -.05f, z * wide}, el = up ? sh + vec3{.08f, .18f, z * .14f} : pose == 3 ? vec3{.30f, .12f, z * .16f} : vec3{.06f, .20f, z * (wide + .06f)},
+                   ha = up ? sh + vec3{.12f, .45f, z * .12f} : pose == 0 ? vec3{.30f, .08f, z * .10f} : pose == 1 ? vec3{.20f, .24f, z * -.08f} : pose == 2 && z > 0 ? vec3{.30f, .30f, .12f} : vec3{.38f, .14f, z * .04f};
         b.cyl(sh, el, .055f, .05f, 5, false), b.cyl(el, ha, .048f, .04f, 5);
       }
       b.st = S(leg[i % 5], M_CLOTH, .9f);
-      for (float z : {-.10f, .10f}) b.cyl(hip + vec3{0, -.04f, z}, {.42f, -.04f, z * 1.4f}, .085f, .07f, 5), b.cyl({.42f, -.04f, z * 1.4f}, {.40f, -.54f, z * 1.4f}, .065f, .05f, 5);
+      for (float z : {-.10f, .10f}) {
+        if (up) b.cyl(hip + vec3{0, -.04f, z}, {.02f, -.54f, z * 1.2f}, .085f, .055f, 5);
+        else b.cyl(hip + vec3{0, -.04f, z}, {.42f, -.04f, z * 1.4f}, .085f, .07f, 5), b.cyl({.42f, -.04f, z * 1.4f}, {.40f, -.54f, z * 1.4f}, .065f, .05f, 5);
+      }
       b.st = S(skin[i * 3 % 5], M_PLAIN, .7f);
       b.ball(head, {.095f, .12f, .08f}, 7, 5);
       b.st = i % 4 == 1 ? S(top[(i + 5) % FANS], M_CLOTH, .8f) : S(hair[i * 2 % 5], M_CLOTH, .9f);
       b.ball(head + vec3{-.025f, .035f, 0}, {.10f, .105f, .09f}, 7, 4);
       if (i % 4 == 1) b.bbox(head + vec3{.05f, .055f, -.06f}, head + vec3{.17f, .07f, .06f});
-      g[i].upload(m);
+      g[j].upload(m);
     }
     return &g[n];
   }

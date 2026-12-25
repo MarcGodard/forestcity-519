@@ -504,6 +504,7 @@ struct Game {
   } stand;
   bool park() {
     refund();
+    speedway.quit();
     if (!saves.flush()) return false;
     stand = Stand();
     if (!saves.on) return true;  // from the title

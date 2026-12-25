@@ -3,6 +3,7 @@
 //   ovalshow seconds [every]  a feature as from the stands, on a Friday night: flags, places, spins, who hit whom; every: a line on the field so often
 //   ovalnight seconds [own]  signs in, a driver of the game does his driving: time trials, heat, feature, money; own 1: with a car of his own
 //   ovalhour h  the clock    ovalcar name w h t k ahead right up  t seconds on, the car in place k (from 0) seen from there
+//   ovalkeys k  a person at the keys: 0 open laps with a spin, 1 leaves in the middle of the heat, 2 heat and feature with a wreck on lap 3, 3 to the title and loads, 4 when one can come, 5 stops and trails far behind, 6 the car dies in the time trials
 //   ovalpic name w h t x y z yaw pitch  a picture t seconds further on, y above the ground
 static void ovalShot(const View &v, const char *name, int w, int h);  // at the end of play.inc
 struct OvalTake {
@@ -107,11 +108,145 @@ struct OvalTake {
     fprintf(stderr, "ovalshow: ended at stage %d, %d went wrong; money %+ld, starts %d wins %d best %.3f; hour %.2f\n", speedway.stage, spins, hero.cash - cash, speedway.starts, speedway.wins, speedway.best, gEnv.hour);
     for (auto &q : speedway.e) fprintf(stderr, "   %d %s skill %.2f place %d laps %d best %.3f last %.3f\n", RACER[q.paint].no, RACER[q.paint].who, q.skill, q.place, q.laps, q.best, q.last);
   }
+  // ---- as a person plays it: only keys, each decision a sixth of a second late, both hands off now and then ----
+  static inline Input old_;
+  static void press(std::vector<int> keys, float secs = 0) {  // held for so long, or a tap
+    for (int i = 0; i < std::max(1, (int)(secs * 60)); i++) {
+      Input in;
+      for (int k : keys) in.down[k] = true, in.hit[k] = !old_.down[k];
+      for (int k = 0; k < K_COUNT; k++) in.rel[k] = old_.down[k] && !in.down[k];
+      in.any = !keys.empty();
+      old_ = in, game.in = in;
+      game.advance(1 / 60.f, true);
+      for (int k = 0; k < K_COUNT; k++) game.in.hit[k] = game.in.rel[k] = false;
+    }
+  }
+  static inline float crawl = 99;  // no faster than this
+  static std::vector<int> hands() {  // what he presses now to get round
+    static std::deque<std::vector<int>> late;
+    std::vector<int> k;
+    const Speedway::Entry *q = speedway.me();
+    if (hero.veh < 0 || !q) return late.clear(), k;
+    const Vehicle &c = cars.v[hero.veh];
+    const Oval &O = gTown.oval;
+    float left;
+    const float s = O.along({c.p.x, c.p.z}, &left), v = dot(c.v, c.fwd());
+    const bool slow = speedway.stage == Speedway::PACE || speedway.stage == Speedway::CAUTION;
+    float lane = O.wide(s).y < 3 ? -1.2f : slow && speedway.stage == Speedway::PACE ? Speedway::abreast(s, q->grid & 1) : 0;
+    float vt = std::min(speedway.limit(speedway.profile(1.25f), s + v * .7f, lane) * .86f, slow ? 40.f : 99.f);
+    for (auto &o : speedway.e)
+      if (&o != q && o.car >= 0 && o.left < Speedway::GONE)
+        if (const float d = fmodf(o.s - s + 1.5f * O.round, O.round) - O.round * .5f; d > 0 && d < 45 && fabsf(o.left - left) < 2.6f) {
+          const float w = dot(cars.v[o.car].v, cars.v[o.car].fwd());
+          if (slow || d < 14) vt = std::min(vt, std::max(0.f, w + (d - 11) * .7f));
+          if (!slow && d < 26 && w < v + 1) lane = o.left > -1 ? o.left - 3.2f : o.left + 3.2f;
+        }
+    if (slow && speedway.pace >= 0 && !speedway.paceIn)
+      if (const float d = fmodf(speedway.paceS - s + 1.5f * O.round, O.round) - O.round * .5f; d > -5 && d < 60) vt = std::min(vt, std::max(5.f, speedway.paceV + (d - 14) * .7f));
+    vt = std::min(vt, crawl);
+    const vec2 to = O.place(s + 9 + std::max(0.f, v) * .5f, lane);
+    const vec3 l = c.local({to.x, c.p.y, to.y});
+    static int n = 0;
+    const float off = atan2f(l.z, std::max(1.f, l.x)), now = .012f + (++n % 6) * .022f;
+    if (off > now) k.push_back(K_RIGHT);
+    if (off < -now) k.push_back(K_LEFT);
+    if (v < vt) k.push_back(K_UP);
+    if (v > vt + 2.5f) k.push_back(K_DOWN);
+    late.push_back(k);
+    if (late.size() < 10) return {};
+    k = late.front(), late.pop_front();
+    return k;
+  }
+  static void tell(const char *w) {
+    const Speedway::Entry *q = speedway.me();
+    fprintf(stderr, "keys: %-34s stage %d in %d lap %d last %.2f place %d | mode %d veh %d health %.2f hp %.2f cash %ld at %.0f %.0f hour %.2f | cars there %d | %s%s\n", w, speedway.stage, speedway.signedIn, q ? q->laps : -9, q ? q->last : 0, q ? q->place : 0, (int)hero.mode, hero.veh,
+            hero.veh >= 0 ? cars.v[hero.veh].health : -1, hero.hp, hero.cash, hero.p.x, hero.p.z, gEnv.hour, (int)std::count_if(cars.v, cars.v + VEH_MAX, [](const Vehicle &c) { return c.on && c.kind == VK_STOCK; }), gDash.big.empty() ? "" : (gDash.big.front().a + ", " + gDash.big.front().b).c_str(), gDash.tipT > 0 ? (" / " + gDash.tip).c_str() : "");
+  }
+  template <class F>
+  static bool until(float secs, F &&f) {
+    for (int i = 0; i < secs * 60; i++) {
+      if (f()) return true;
+      if (hero.dead != gone_) gone_ = hero.dead, tell(gone_ ? "HE IS DEAD" : "alive again");
+      press(hands());
+    }
+    return false;
+  }
+  static inline bool gone_ = false;
+  static void sign(float hour, bool night) {
+    speedway.clear(), speedway.robot = false, speedway.day = 0;
+    friday(hour);
+    if (!night) gEnv.day += 1;
+    old_ = Input(), press({}, 1);
+    tell("at the shed"), press({K_ACT}), press({}, 2), tell("E pressed");
+  }
+  static void crash() {  // straight on in the turn, foot down
+    tell("before the wall"), press({K_UP}, .9f), press({K_UP, K_RIGHT}, 2.5f), tell("into the wall");
+  }
+  static void person(int k) {
+    if (k == 0) {  // open laps, a spin, out of the car
+      sign(12, false);
+      until(100, [] { return speedway.me() && speedway.lap > 0 && speedway.me()->laps >= 2; }), tell("two laps round");
+      fprintf(stderr, "keys: clock last %.3f best %.3f kept %.3f\n", speedway.lap, speedway.lapBest, speedway.best);
+      press({K_UP, K_LEFT, K_OLLIE}, 1.4f), press({}, 3), tell("spun with the handbrake");
+      until(75, [] { return false; }), tell("and on, 75 s later");
+      fprintf(stderr, "keys: clock last %.3f best %.3f kept %.3f\n", speedway.lap, speedway.lapBest, speedway.best);
+      press({K_DOWN}, 2), press({}, 1.5f), press({K_ENTER}), press({}, 7), tell("got out");
+      return;
+    }
+    if (k == 4) {  // when one can come: arrivals, the stands, the shed while they race, too late
+      for (float h : {17.5f, 18.75f, 21.f, 21.6f, 16.5f}) sign(h, true), press({}, 3), tell(fmt("arrived %.2f", h).c_str());
+      speedway.clear(), speedway.showDay = -1, friday(18.75f), press({}, 20), tell("20 s at the shed, no E");
+      player.toFoot(onLand({-13622, gTown.lift(-13622, 5891) + 6, 5891}), PI), press({}, 5), tell("on the benches"), press({}, 40), tell("40 s on");
+      const vec2 p = Speedway::SHED;
+      player.toFoot(onLand({p.x, gTown.lift(p.x, p.y) + 1, p.y}), -1.57f), press({}, 1), press({K_ACT}), press({}, 3), tell("E at the shed in the show");
+      speedway.leave(), friday(18.75f), player.toFoot(onLand({-13622, gTown.lift(-13622, 5891) + 6, 5891}), PI), press({}, 5), tell("benches again, same night");
+      gEnv.day += 7, gEnv.rain = .6f, player.toFoot(onLand({p.x, gTown.lift(p.x, p.y) + 1, p.y}), -1.57f), press({}, 2), tell("rain");
+      return;
+    }
+    sign(17.5f, true);
+    if (k == 6) {  // the car dies in the time trials
+      until(20, [] { return false; }), cars.v[hero.veh].health = 0, press({}, 6), tell("dead car"), press({}, 7), press({K_ACT}), press({}, 2), tell("E: heat"), press({}, 40), tell("40 s on");
+      return;
+    }
+    if (!until(150, [] { return speedway.stage == Speedway::WAIT; })) return tell("no time set");
+    tell("time trials done"), press({}, 6), press({K_ACT}), press({}, 2), tell("E: heat");
+    if (k == 1) {  // leaves in the middle of the heat
+      until(200, [] { return speedway.stage == Speedway::GREEN && speedway.me() && speedway.me()->laps >= 2; }), tell("lap 3 of the heat");
+      press({K_DOWN}, 3), press({}, 2), press({K_ENTER}), press({}, 5), tell("got out on the track"), press({}, 12), tell("12 s later"), press({K_UP}, 5), tell("walks away");
+      return;
+    }
+    if (k == 5) {  // stops on the track, brings out the yellow, then dawdles far behind
+      until(200, [] { return speedway.stage == Speedway::GREEN && speedway.me() && speedway.me()->laps >= 1; }), press({K_DOWN}, 4), tell("stands on the track");
+      crawl = 11;
+      const bool ok = until(240, [] { return speedway.stage == Speedway::GREEN; });
+      tell(ok ? "green without him" : "NO GREEN IN 240 s"), crawl = 99;
+      until(400, [] { return speedway.stage == Speedway::OVER; }), tell("heat over"), press({}, 9), tell("then");
+      return;
+    }
+    if (k == 3) {  // quits to the title and loads another game
+      until(200, [] { return speedway.stage == Speedway::GREEN && speedway.me() && speedway.me()->laps >= 1; }), tell("lap 2 of the heat");
+      const SaveData d = saves.take();
+      press({K_PAUSE}), press({}, 1), fprintf(stderr, "keys: paused, mode %d\n", (int)game.mode), press({K_PAUSE}), press({}, .5f), tell("and on");
+      game.mode = Game::TITLE, front.title = true, press({}, 3), tell("title");
+      game.load(d, false), game.mode = Game::PLAY, front.title = false, press({}, 2), tell("loaded"), press({K_UP}, 3), tell("plays on");
+      sign(18, true), tell("signs in once more");
+      return;
+    }
+    // 2: heat, then the feature, a wreck on its third lap
+    if (!until(420, [] { return speedway.stage == Speedway::OVER; })) tell("no end of the heat");
+    tell("heat over"), until(30, [] { return speedway.stage == Speedway::WAIT; }), press({}, 6), press({K_ACT}), press({}, 2), tell("E: feature");
+    until(300, [] { return speedway.stage == Speedway::GREEN && speedway.me() && speedway.me()->laps >= 2; }), crash();
+    press({K_UP, K_RIGHT}, 5), tell("still on the gas"), press({}, 25), tell("30 s later"), press({}, 20), tell("and 20 s"), press({K_UP}, 4), tell("walks"), press({}, 60), tell("stays a minute");
+    const vec2 p = Speedway::SHED;
+    player.toFoot(onLand({p.x, gTown.lift(p.x, p.y) + 1, p.y}), -1.57f), press({}, 1), press({K_ACT}), press({}, 3), tell("E again the same night");
+    player.toFoot(onLand({-13622, gTown.lift(-13622, 5891) + 6, 5891}), PI), gEnv.hour = 19, press({}, 5), tell("benches after his race");
+  }
   static bool line(const char *l) {
     float a, b = 0, c = 0;
     if (const int n = sscanf(l, "ovallap %f %f %f", &a, &b, &c); n >= 2) return lap(a, b, n > 2 ? (int)c : VK_STOCK), true;
     if (sscanf(l, "ovalshow %f %f", &a, &b) >= 1) return show(a, b, false, false), true;
     if (sscanf(l, "ovalnight %f %f %f", &a, &b, &c) >= 1) return show(a, b, true, c > 0), true;
+    if (sscanf(l, "ovalkeys %f", &a) == 1) return person((int)a), true;
     if (sscanf(l, "ovalhour %f", &a) == 1) return gEnv.hour = a, true;
     char name[200];
     int w, h;

@@ -527,9 +527,11 @@ def areas(c):
 def oval(c, A):
     """The grounds of a race track (tools/city_speedway.py): what is paved, what is gravel, and where neither trees nor fences may stand. Its heights go into the text of the pack, see src/speedway.h."""
     p = f"{ROOT}/tools/cities/{c.name}.speedway.json"
-    if not os.path.exists(p): return None
+    if not os.path.exists(p):
+        if c.cfg.get("speedway_drives"): sys.exit(f"{p} is missing: run tools/city_speedway.py first, or the pack loses its race track")
+        return None
     with open(p) as f: q = json.load(f)
-    if not box(c.x0, c.z0, c.x0 + c.nx * T, c.z0 + c.nz * T).contains(box(*q["box"])): return None
+    if not box(c.x0, c.z0, c.x0 + c.nx * T, c.z0 + c.nz * T).contains(box(*q["box"])): sys.exit(f"the race track lies outside this pack: citydata/{c.name} lacks the strip it stands on, see llm-wiki/speedway.md")
     W = Polygon(q["wall"]); G_ = unary_union([Polygon(g).buffer(0) for g in q["gravel"]]); pave = less(W.buffer(.2), unary_union([Polygon(g).buffer(0) for g in q["island"]])); ids = set(c.cfg.get("speedway_drives", [])); way = []
     for e in c.el:  # its own drives are gravel
         if e["id"] in ids and e["type"] == "way": way.append(LineString([c.xy(g["lat"], g["lon"]) for g in e["geometry"]]))

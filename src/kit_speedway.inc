@@ -27,20 +27,27 @@
       if (fabsf(u - a) < .013f) return true;
     return false;
   }
-  // Rubber where everybody runs, most of it in the turns, and the grey of old asphalt beside it: drawn into the corners of the ground itself.
+  // What the grounds are laid with, after the aerial photographs: grey old asphalt, dark where everybody runs, pale concrete poured in bays along the pits and low in the
+  // turns, brown dirt in the infield. All of it goes into the corners of the ground itself; how old asphalt is, stands in the blue of its colour, see townAsphalt().
   void ovalRubber(size_t from) {
     const Oval &O = gTown.oval;
     if (!O.on) return;
     for (size_t k = from; k < mesh.v.size(); k++) {
       Vtx &q = mesh.v[k];
-      if ((q.m[0] != M_ASPHALT && q.m[0] != M_SIDEWALK) || !O.in(q.p.x, q.p.z)) continue;
+      const bool tar = q.m[0] == M_ASPHALT, pale = q.m[0] == M_SIDEWALK;
+      if ((!tar && !pale && q.m[0] != M_ROCK) || !O.in(q.p.x, q.p.z)) continue;
+      Finish f = tar ? townAsphalt(.88f) : pale ? S(0xa6a398, M_SIDEWALK, .85f, 0, 1) : S(0x766e62, M_ROCK, .95f, 0, .5f);
       const vec2 p{q.p.x, q.p.z};
       float left = 0, bend = 0;
       const float s = O.along(p, &left);
-      if (fabsf(left) > 9) continue;
-      O.place(s, 0, nullptr, &bend);
-      const float w = left > 0 ? 3.0f : 5.5f, dark = (1 - smooth(w * .25f, w, fabsf(left))) * (.20f + .34f * smooth(.006f, .02f, bend));
-      for (int c = 0; c < 3; c++) q.c[c] = (uint8_t)lerp((float)q.c[c], 0x22 + c, dark);
+      if ((tar || pale) && fabsf(left) < 9) {
+        O.place(s, 0, nullptr, &bend);
+        const float w = left > 0 ? 3.0f : 5.5f, dark = (1 - smooth(w * .25f, w, fabsf(left))) * (.20f + .34f * smooth(.006f, .02f, bend));
+        if (tar) f = townAsphalt(.88f - 1.5f * dark);
+        else f.col = lerp(f.col, vec3{.135f, .137f, .141f}, dark);
+      }
+      for (int c = 0; c < 3; c++) q.c[c] = (uint8_t)(clampf((&f.col.x)[c], 0, 1) * 255 + .5f);
+      q.m[3] = (uint8_t)(clampf(f.param, 0, 1) * 255 + .5f);
     }
   }
   inline static vec4 tOval[14];

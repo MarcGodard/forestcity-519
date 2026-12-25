@@ -1437,7 +1437,7 @@ SaveData Saves::take() const {
   const Missions &M = missions;
   const Tally &q = front.tally;
   d.jobs = M.done;
-  d.cash = hero.cash;
+  d.cash = hero.cash + speedway.owed();
   d.weapon = hero.weapon;
   d.armor = hero.armor;
   d.guns = 0;
