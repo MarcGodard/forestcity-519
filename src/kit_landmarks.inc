@@ -47,7 +47,7 @@
   }
   static Finish townMat(const TownLook &k, unsigned col, const char *usual = "stone") {
     const std::string s = k.get("mat", usual);
-    return s == "brick" ? S(col, M_BRICK, .9f, 0, .5f) : s == "metal" ? S(col, M_METAL, .45f, 0, .25f) : s == "ribbed" ? S(col, M_CORRUGATE, .6f) : s == "plain" ? S(col, M_PLAIN, .8f) : S(col, M_STONE, .85f, 0, .6f);
+    return s == "brick" ? S(col, M_BRICK, .9f, 0, .5f) : s == "painted" ? S(col, M_BRICK, .9f, 0, .75f) : s == "metal" ? S(col, M_METAL, .45f, 0, .25f) : s == "ribbed" ? S(col, M_CORRUGATE, .6f) : s == "plain" ? S(col, M_STONE, .85f, 0, .055f) : S(col, M_STONE, .85f, 0, .6f);
   }
   // Glass wall with floors f metres high from y = g up.
   static void glassWall(MB &m, float x0, float x1, float y0, float y1, float z, int tint, float g, float f, int seed) {
