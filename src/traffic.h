@@ -2074,7 +2074,7 @@ inline void Traffic::think(int i) {
   // standing still: do not creep, and know why
   if (v < .02f && want < .25f) want = std::min(want, 0.f);
   if (v < .05f && gap < a.s0 + .8f && vl < .4f && fabsf(a.latT - a.lat) < .3f) want = std::min(want, 0.f);
-  if (light || (a.halt != H_NONE && a.haltLane == a.plan[0] && a.haltS - a.s < 1))
+  if (light || (a.halt != H_NONE && a.haltLane == a.plan[0] && a.haltS - a.s < 1 && !(a.bus >= 0 && a.slow > 12)))  // a bus that waits for its time is driven round, not waited for
     a.quiet = 1;
   else if (foe >= 0 && foe < 1000 && gap < 12)
     a.quiet = std::max(a.quiet, ag[foe].quiet - .01f);  // a little less from car to car, or two who wait for each other would think for good it is the light
@@ -2484,7 +2484,7 @@ inline void Traffic::ponder(int i, float dt) {
   // no way round from here: back up a little, and so does the queue behind if it has to
   a.push -= dt;
   const bool front = a.push > 0, ring = a.squeeze > 0 && a.foe >= 0 && a.foe < 1000;
-  if (a.v < .05f && (car || front) && a.back_ <= 0 && (a.bus < 0 || (a.foe >= 1000 && !l.link)) && (!l.link || fabsf(a.lat) < 2.5f) &&
+  if (a.v < .05f && (car || front) && a.back_ <= 0 && a.bus < 0 && (!l.link || fabsf(a.lat) < 2.5f) &&
       ((a.wait > 3 && a.age - a.lastBack > 3 && std::min(a.cd[0], a.cd[2]) < swing(a) - 1 && a.foe >= 0 &&
         ((a.foe >= 1000 && !(a.foe >= 2000 && a.foe - 2000 < NPC_ALL && life.npc[a.foe - 2000].sp > .3f)) || (a.foe < 1000 && (ag[a.foe].halt == H_GOODS || ag[a.foe].halt == H_ROUND)) ||
          ring)) ||

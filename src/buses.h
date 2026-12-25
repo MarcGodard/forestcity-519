@@ -209,7 +209,7 @@ struct Buses {
   static bool street(int t) { return transit.way[transit.trip[t].way].item[0] >= 0; }  // begins at a kerb, where nobody can wait for long
   static double begins(int t) {  // from then on it stands at its first stop
     const int b = transit.before[t], t0 = transit.trip[t].t0;
-    if (b < 0 || street(t)) return std::max<double>(t0 - 190, b < 0 ? 0 : transit.end(b) + 60);
+    if (b < 0 || street(t)) return std::max<double>(t0 - 125, b < 0 ? 0 : transit.end(b) + 60);
     return std::max<double>(t0 - 1500, std::min<double>(t0, transit.end(b) + 90 + transit.lead[transit.trip[b].lead].len / 7));
   }
   void look(double now) {
@@ -454,7 +454,9 @@ struct Buses {
     q.still = q.here || a.v > 2 ? 0 : a.v < .3f ? q.still + dt : q.still;
     q.creep = std::max(0.f, q.creep - dt);
     q.dares = q.blocked > 15 ? 10 : std::max(0.f, q.dares - dt);
-    if (const int f = q.still > 90 ? 3 : q.still > 60 ? 2 : q.still > 25 && a.foe >= 2000 && a.foe < 3000; f && a.v < .3f && (q.creep <= 0 || f > q.force)) {
+    const auto *foe = a.foe >= 0 && a.foe < Traffic::AG ? &traffic.ag[a.foe] : nullptr;
+    const bool horns = foe && q.still > 9 && foe->on && foe->v < .1f && foe->foe == q.ag;  // each before the other's nose, a hand's breadth of corner between them and the way on
+    if (const int f = q.still > 65 || horns || (q.still > 30 && a.foe >= 1000 && a.foe < 2000) ? 3 : q.still > 45 ? 2 : q.still > 25 && a.foe >= 2000 && a.foe < 3000; f && a.v < .3f && (q.creep <= 0 || f > q.force)) {
       q.force = f, q.creep = 12;
       if (f > 1 && a.st == Traffic::T_DRIVE) a.squeeze = 12;
     }
@@ -709,7 +711,7 @@ static bool busPast(const Traffic::Agent &a, int who) {
   if (who >= 2000) return true;
   if (who >= 1000) return f > 2 && who - 1000 != hero.veh && !cars.v[who - 1000].guest && len(cars.v[who - 1000].v) < .5f;
   const auto &o = traffic.ag[who];
-  return f > 1 && o.v < 2.2f && (o.bus >= 0 || (f > 2 && o.wait > 20));
+  return f > 1 && o.v < 2.2f && (o.bus >= 0 || (f > 2 && o.wait > 7));
 }
 static void busStep(float dt) { buses.step(dt); }
 static void busFill() {

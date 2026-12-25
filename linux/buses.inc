@@ -3,6 +3,7 @@
 //   busride route hour minutes [k]  goes along with the k-th bus that leaves on that route (2A, 10 ...) from hour on, unseen, for so many minutes at most: when it is at each stop against the timetable
 //   bustake name code hour route stops  he waits at the stop with that number, rides that many stops and gets off, by the keys; pictures name_0.ppm and on
 //   busmap name x z hour  the map with the buses, and a trip from there to Argyle Mall
+//   buswatch x z hour minutes  the buses that stand near there, every ten seconds, and who holds them up
 //   busends hour  every way a ride can end, one after the other: where he is then
 //   busnext code hour [n]  what the sign at the stop with that number says
 struct BusTake {
@@ -91,7 +92,7 @@ struct BusTake {
     if (t < 0) return void(fprintf(stderr, "busride: none of %s\n", no));
     const auto &w = transit.way[transit.trip[t].way];
     fprintf(stderr, "busride: %s, trip %d at %s, %zu stops, %.1f km, ends %s\n", w.sign().c_str(), t, Env::clock(transit.trip[t].t0 / 3600.f).c_str(), w.stop.size(), w.len / 1000, Env::clock(transit.end(t) / 3600.f).c_str());
-    gEnv.hour = (transit.trip[t].t0 - 200) / 3600.f;
+    gEnv.hour = (transit.trip[t].t0 - 135) / 3600.f;
     gEnv.calm = true;
     buses.tell = true;
     const TownStop *s = stopOf(w.stop[0].stop);
@@ -292,6 +293,22 @@ struct BusTake {
     gKeys.retry = true;
     run(.5f), shot(name, "the phone");
   }
+  // Buses about a place, every ten seconds, from the pavement there.
+  static void watch(float x, float z, float hour, float minutes) {
+    gEnv.hour = hour;
+    player.toFoot(onLand({x, 60, z}), 0);
+    traffic.last = {1e6f, 0, 0};
+    for (int i = 0; i < minutes * 3600; i++) {
+      hero.hp = 1;
+      game.advance(1 / 60.f, true);
+      if (i % 600) continue;
+      for (auto &q : buses.run)
+        if (const auto &a = traffic.ag[q.ag == -1 ? 0 : q.ag]; q.on && a.v < 1 && len(a.p - hero.p) < 60 && q.to()) {
+          fprintf(stderr, "buswatch: %d s, %s, %s, next %s %s in %.0f m, here %d for %.0f s, leaves in %.0f s, stage %d, still %.0f, force %d for %.0f s, late %.0f\n", i / 60, Transit::clock(Transit::now()).c_str(), Riding::wayOf(*q.to()).sign().c_str(), transit.stop[q.to()->stop].name.c_str(), q.to()->first ? "(first)" : q.to()->time ? "(time)" : "", q.to()->m - q.m, q.here, q.dwell, q.to()->dep - q.clock, a.st, q.still, q.force, q.creep, q.late);
+          if (!q.here) chain(a);
+        }
+    }
+  }
   // Whatever can end a ride: he must be on his feet afterwards, on the ground and himself.
   static void ends(float hour) {
     static const char *WHAT[] = {"front door", "rear door", "ahead three stops", "dies", "arrested", "bus wrecked", "bus burns", "saved", "game put away", "loaded", "blown off", "bus gone"};
@@ -360,6 +377,7 @@ struct BusTake {
     char no[20];
     float h, m;
     int k = 0, code;
+    if (float x_, z_; sscanf(l, "buswatch %f %f %f %f", &x_, &z_, &h, &m) == 4) return watch(x_, z_, h, m), true;
     if (sscanf(l, "busends %f", &h) == 1) return ends(h), true;
     if (!strncmp(l, "buscheck", 8)) return check(), true;
     if (sscanf(l, "busride %19s %f %f %d", no, &h, &m, &k) >= 3) return ride(no, h, m, k), true;
