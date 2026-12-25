@@ -1145,6 +1145,7 @@ struct RoadMap {
   }
   // Who turns left over a divided road drives past the middle of it and then into a lane that begins beside him or even behind him: one even curve over the path to the middle, the piece
   // there and the path out of it, or he makes a hook at a walk while everybody waits.
+  std::vector<std::array<int, 3>> swept;  // the paths it has changed: to the middle, the piece there, out of it
   void sweep() {
     std::vector<std::vector<int>> into(lane.size());
     for (int i = 0; i < (int)lane.size(); i++)
@@ -1156,6 +1157,9 @@ struct RoadMap {
     std::vector<int> all;
     for (int m = 0; m < (int)lane.size(); m++)
       if (lefts(m)) all.push_back(m);
+    std::vector<int> onward;
+    for (int i = 0; i < (int)lane.size(); i++)
+      if (const Lane &q = lane[i]; q.link && q.turn == 0 && q.n0 >= 0 && node[q.n0].signal && !q.next.empty() && !lefts(q.next[0])) onward.push_back(i);
     const auto dots = [](const std::vector<vec3> &p) {
       std::vector<vec3> o;
       for (size_t i = 1; i < p.size(); i++)
@@ -1208,7 +1212,17 @@ struct RoadMap {
       }
       if (w.p.empty()) continue;
       seal(w);
-      const float s1 = std::min(in.len, w.len - 4), s2 = std::min(s1 + M.len, w.len - 3);
+      float s2 = std::min(in.len + M.len, w.len - 3);  // he waits at the end of the piece in the middle: before the way of those who come straight on, which the path out of it crosses
+      for (int o : onward)
+        if (o != into[m][0] && len(flat(lane[o].p[0] - M.p[0])) < 60 && dot(norm(flat(lane[o].p.back() - lane[o].p[0])), d0) < -.7f) {
+          const auto way = dots(lane[o].p);
+          for (size_t k = 1; k < w.p.size(); k++)
+            for (float u = w.d[k - 1]; u < std::min(s2, w.d[k]); u += .25f)
+              for (auto &q : way)
+                if (len(flat(lerp(w.p[k - 1], w.p[k], (u - w.d[k - 1]) / std::max(.01f, w.d[k] - w.d[k - 1]))) - q) < 2.5f) s2 = std::min(s2, u - .25f);
+        }
+      const float s1 = s2 - std::min(M.len, 2.f);
+      if (s1 < 6) continue;
       const auto part = [&](int k, float s, float to) {
         const float y0 = lane[k].p[0].y, y1 = lane[k].p.back().y;
         const int n = std::max(1, (int)ceilf((to - s) / .8f));
@@ -1224,6 +1238,7 @@ struct RoadMap {
         lane[k].p = o;
         seal(lane[k]);
       };
+      swept.push_back({into[m][0], m, M.next[0]});
       part(into[m][0], 0, s1), part(m, s1, s2), part(M.next[0], s2, w.len);
       for (size_t i = 1; i < into[m].size(); i++) {  // who else comes to that piece
         Lane &l = lane[into[m][i]];

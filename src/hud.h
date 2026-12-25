@@ -11,6 +11,7 @@ enum Guide { GU_FOOT, GU_BOARD, GU_BMX, GU_MOTO, GU_CAR, GU_TANK, GU_FLY, GU_SWI
 struct KeyRow {
   const char *k, *d;
 };
+static std::vector<KeyRow> sportRow();  // sports.h: the keys of what he plays
 struct KeyGroup {
   const char *name;
   std::vector<KeyRow> row;
@@ -1612,7 +1613,7 @@ struct Hud {
     }
     // from the foot of the screen upwards
     float yb = H - 14;
-    bool strips = (playT < 240 || modeT < 20 || stillT > 6 || s.mode == PM_RIDE) && !over && !(pads.on && pads.at.ctx == Pads::CASINO);  // the table says itself which buttons it takes
+    bool strips = (playT < 240 || modeT < 20 || stillT > 6 || s.mode == PM_RIDE || s.mode == PM_SPORT) && !over && !(pads.on && pads.at.ctx == Pads::CASINO);  // the table says itself which buttons it takes
     stripA = damp(stripA, strips ? 1.f : 0.f, 6, dt);
     const float side = 28 + 168 + 14, dialSide = dialA > .5f ? side + (s.mode == PM_CAR ? 58 : 0) : 28;
     float x0 = side, x1 = ink.W - dialSide;
@@ -1622,7 +1623,8 @@ struct Hud {
       if (g == GU_FOOT) deckless(row);
       if (s.mode == PM_RIDE && gRideOut) row = {{"E", "Get off"}, {"F", "By the other door"}, {"T", "Ride on to a stop"}, {"C", "Camera"}, {"M", "Map"}};
       else if (s.mode == PM_RIDE) row = {{"E", "Ring the bell"}, {"F", "Stand up, sit down"}, {"W S", "Along the aisle"}, {"T", "Ride on to a stop"}, {"C", "Camera"}, {"M", "Map"}};
-      if (g == GU_FOOT && hero.weapon && s.mode != PM_RIDE)
+      if (s.mode == PM_SPORT) row = sportRow();
+      if (g == GU_FOOT && hero.weapon && s.mode != PM_RIDE && s.mode != PM_SPORT)
         for (size_t i = 0; i < row.size(); i++)
           if (!strcmp(row[i].d, "Punch")) {
             row[i].d = gun() ? "Fire" : "Swing";
