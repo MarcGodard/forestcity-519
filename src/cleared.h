@@ -42,8 +42,10 @@ struct Swept {
       for (int k = 0; k < 4; k++) o |= at(p * 2 + (k & 1), q * 2 + (k >> 1)) << (1 + 2 * k);
     return o;
   }
+  int mid[2] = {1 << 30, 0};  // the middle of the chart, in its squares, see Snow::chart
   void chart(int x, int z) const {
     const int p = x >> 1, q = z >> 1, N = Renderer::ICE;
+    if (p < mid[0] - N / 2 || p >= mid[0] + N / 2 || q < mid[1] - N / 2 || q >= mid[1] + N / 2) return;
     float &y = R.iceMap[(size_t)((q & (N - 1)) * N + (p & (N - 1)))].y;
     y = (float)(((int)y & 1) | bits(p, q)), R.iceNew = true;
   }
@@ -69,7 +71,7 @@ struct Swept {
     const bool snows = gEnv.rain > .1f && gEnv.white > .5f;
     if (white != (gEnv.snow > .5f)) return clear();
     // new snow covers it in ten minutes of play, a washed street dries in three
-    const float gone = white ? snows ? gEnv.rain * 255 / 600 : 0 : gEnv.rain > .1f ? 255 : 255 / 180.f;
+    const float gone = white ? snows ? gEnv.rain * 255 / 600 : 0 : gEnv.rain > .1f ? 60 : 255 / 180.f;
     static float owed = 0;
     owed += gone * tickT, tickT = 0;
     const int n = (int)owed;

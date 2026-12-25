@@ -35,6 +35,11 @@ struct Shield {  // the windshield of one kind of vehicle, in body axes
     for (int k = 0; k < 4; k++) p = on(z / wide(h), h), h = clampf(h + (s - high(p)) / S, 0, 1);
     return p + up * (s - high(p)) + vec3{0, 0, z - p.z} + n * lift;
   }
+  void move(float x) {
+    for (auto &c : g)
+      for (vec3 &p : c) p.x += x;
+    o.x += x;
+  }
   void finish(vec3 k) {
     if (!blades) return;
     for (auto &c : g)

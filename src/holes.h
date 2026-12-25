@@ -75,6 +75,7 @@ struct Holes {
         b.spare = true;
         b.build();
         if (gTown.on) m.fit(gFit[kind]);
+        if (kind == VK_WORK) m.move(WORK_FWD);
         const bool lift = cutOf(kind) == VK_COMPACT || cutOf(kind) == VK_SUV || (modern(cutOf(kind)) && cutOf(kind) != VK_SALOON && kind != VK_PICKUP);  // its rear window is in the lid
         const auto put = [&](const Mesh &a, int host, int pane) {
           if (a.i.empty()) return;
@@ -259,7 +260,7 @@ struct Holes {
     s.o = c.local(o), s.d = qrot(qconj(c.q), d), s.t = t, s.when = gTime, s.kind = c.kind, s.gen = c.gen;
     add(s);
   }
-  static bool holds(const Vehicle &c) { return c.s().cls == VC_CAR && shelled(c.kind) && !armoured(c.kind) && !noCabin(c.kind) && !hauls(c.kind, c.col) && !tows(c.kind, c.col) && !medic(c.kind, c.col) && !c.wrecked; }
+  static bool holds(const Vehicle &c) { return c.s().cls == VC_CAR && shelled(c.kind) && !armoured(c.kind) && !noCabin(c.kind) && !hauls(c.kind, c.col) && !medic(c.kind, c.col) && !c.wrecked; }
   void put(BulletHole h) {
     if (all.empty()) all.resize(N);
     h.seed = (uint8_t)(made & 255);

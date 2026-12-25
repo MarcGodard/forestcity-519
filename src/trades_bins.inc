@@ -47,6 +47,7 @@
     as = BINS, shape = 1, knockT = sayT = lostT = packT = 0, houses = things = 0, aim = 10 + 3 * rank(BINS), been.clear();
     for (auto &h : hand) h = Hand(), h.look = rounds.clothes(), h.lk = gWardrobe.put(h.look);
     clock = whole = len(area - vec2{hero.p.x, hero.p.z}) * 1.35f / 8 + aim * 24.f + 60;
+    rounds.hold(binsOf(*c), ground(area));
     gigs.feelStart();
     gDash.talk("CREW", r.chance(.5f) ? "Stop just past the things, so that we have them at the back. And stop, please. Really stop." : "Morning. We walk, you drive. Nobody jumps until it stands.");
   }
@@ -112,10 +113,15 @@
         lostT = 0;
         const vec2 was = area;
         if (!dueNear(area) || len(area - was) < 60) aim = std::max(1, houses);
+        else rounds.hold(kind, ground(area));
       }
       missions.goal(to, "Drive to where it is collection day", 3, false);
     }
     if (out || packT > 0 || (houses < aim && clock > -240)) return;
+    if (!houses) {
+      crewIn(c), c->crew[0] = c->crew[1] = 0;
+      return failed("ROUND OVER", "Nobody came, and the bins still stand there", .3f);
+    }
     const int n = rank(BINS);
     const float share_ = (float)houses / std::max(1, aim);
     const long sum = std::max(20L, lroundf((whole / 60 * 44 * (1 + .08f * n) * share_ * (.5f + .5f * shape) * (clock > 0 ? 1.1f : .85f)) / 5) * 5);

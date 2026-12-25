@@ -82,6 +82,7 @@
 #include <memory>
 #include <mutex>
 #include <map>
+#include <queue>
 #include <random>
 #include <set>
 #include <string>

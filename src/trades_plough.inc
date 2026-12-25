@@ -6,6 +6,7 @@
     long pay = 0;
     vec3 at;
     std::vector<std::pair<int, int>> cell;  // squares of a metre that are to be clear
+    std::vector<uint8_t> was;                // and which of them have been: they count, whatever falls on them later
   };
   std::vector<Street> streets;
   Street street;
@@ -48,9 +49,13 @@
       if (s.len < want * .6f || s.len > want * 2.2f) continue;
       const vec3 m = R_[i].p[R_[i].p.size() / 2];
       s.at = ground({m.x, m.z}), s.near_ = len(flat(s.at - hero.p));
-      const float mins = (s.len * 2.f * R_[i].hw / (2.1f * 5) + s.near_ * 1.35f / 10 + 50) / 60;
+      const float mins = (s.len * 2.f * R_[i].hw / (2.6f * 5) + s.near_ * 1.35f / 10 + 50) / 60;
       const bool night = gEnv.hour > 21 || gEnv.hour < 6;
       s.pay = lroundf(mins * 46 * (1 + .08f * rank(PLOW)) * (Snow::lies() && gEnv.rain > .1f ? 1.25f : 1) * (night ? 1.15f : 1) / 5) * 5;
+      cells(s);
+      int bare = 0;
+      for (auto &e : s.cell) bare += swept.white == Snow::lies() && swept.at(e.first, e.second) & Swept::BARE;
+      if (s.cell.size() < 200 || bare > (int)s.cell.size() * .4f) continue;  // done already
       streets.push_back(s);
     }
   }
@@ -83,22 +88,76 @@
     if (!c || !gTown.on) return void(lastOn = false);
     c->run[1] = damp(c->run[1], c->run[0] > .5f ? 1.f : 0.f, 3, dt);
     const float v = c->speed();
+    if (snow) bladeHits(*c, dt);
+    c->recoil = damp(c->recoil, snow && c->run[0] < .5f && v > .5f && wingFree(*c) ? 1.f : 0.f, 2.5f, dt);
+    if (c->recoil < .85f || v < .6f) wingOn = false;
     if (c->run[0] > .5f || v < .6f || c->up().y < .8f) return void(lastOn = false);
     if (swept.white != snow) swept.clear(), swept.white = snow;
-    const vec3 p = c->at({snow ? 4.1f : 3.4f, 0, 0});
+    const vec3 p = c->at({snow ? 5.6f : 4.8f, 0, 0});
     const Ground g = W.ground(p.x, p.z, p.y + .5f);
     if (g.surf != SF_ASPHALT) return void(lastOn = false);
     const float L = lastOn ? len(flat(p - last)) : 0;
     int fresh = 0;
     if (!lastOn || L > 4) last = p, lastOn = true;
-    else if (L > .5f) fresh = swept.strip(last, p, snow ? 1.45f : 2.4f, snow), last = p;
+    else if (L > .5f) fresh = swept.strip(last, p, snow ? 1.55f : 2.4f, snow), last = p;
+    if (snow && c->recoil > .85f) {
+      const vec3 q = c->at({1.6f, 0, 2.05f});
+      const float M = wingOn ? len(flat(q - wingLast)) : 0;
+      if (!wingOn || M > 4) wingLast = q, wingOn = true;
+      else if (M > .5f) fresh += swept.strip(wingLast, q, .85f, true), wingLast = q;
+    }
     if (snow) {
       c->v -= flat(c->fwd()) * (std::min(v, (.25f + .035f * v) * dt));  // what it pushes along
-      if (fx.r.chance(.05f * v)) fx.tyre(c->at({4.1f, .15f, 1.45f}), c->v * .45f + c->right() * (.8f + .18f * v), .5f + .05f * v, SF_SNOW);
+      if (fx.r.chance(.05f * v)) fx.tyre(c->recoil > .85f ? c->at({.8f, .15f, 2.8f}) : c->at({5.0f, .15f, 1.6f}), c->v * .45f + c->right() * (.8f + .18f * v), .5f + .05f * v, SF_SNOW);
       if (fresh > 2 && fmodf(gTime, .5f) < dt) noiseAt(SX_SCRAPE_CAR, p, .22f, .55f);
     } else
       for (float z : {-1.6f, -.5f, .5f, 1.6f})
-        if (fx.r.chance(.5f)) fx.spray(c->at({3.5f, .42f, z}), norm(c->fwd() * .8f + c->right() * (z * .35f) + vec3{0, -.12f, 0}), 3, 4.5f + v, {.72f, .78f, .82f}, .35f, .028f, Fx::DROP, 9, .40f);
+        if (fx.r.chance(.5f)) fx.spray(c->at({4.95f, .36f, z}), norm(c->fwd() * .8f + c->right() * (z * .35f) + vec3{0, -.12f, 0}), 3, 4.5f + v, {.72f, .78f, .82f}, .35f, .028f, Fx::DROP, 9, .40f);
+  }
+  vec3 wingLast;
+  bool wingOn = false;
+  // Out only where it runs over asphalt, and past nothing that stands there.
+  static bool wingFree(const Vehicle &c) {
+    for (float x : {.8f, 4.f, 8.f}) {
+      const vec3 p = c.at({x, .5f, 2.75f});
+      if (W.ground(p.x, p.z, p.y + .5f).surf != SF_ASPHALT) return false;
+    }
+    for (auto &o : cars.v)
+      if (o.on && o.id != c.id)
+        if (const vec3 l = c.local(o.p); fabsf(l.y) < 2 && l.x > -1 - o.s().half.x && l.x < 11 + o.s().half.x && l.z > 0 && l.z < 3.1f + o.s().half.z) return false;
+    return true;
+  }
+  // The blade stands a metre and a half before the hull that crash.h knows: what is between feels it, and so does he.
+  void bladeHits(Vehicle &c, float dt) {
+    const vec3 f = c.fwd();
+    const float v = dot(c.v, f), reach_ = 1.75f;
+    for (auto &o : cars.v) {
+      if (!o.on || o.id == c.id || fabsf(o.p.y - c.p.y) > 1.5f || len(o.p - c.p) > 14) continue;
+      const vec3 l = c.local(o.p), h = o.s().half;
+      const float a = wrapPi(o.yaw() - c.yaw()), hx = fabsf(cosf(a)) * h.x + fabsf(sinf(a)) * h.z, hz = fabsf(sinf(a)) * h.x + fabsf(cosf(a)) * h.z;
+      const float in = c.s().half.x + reach_ - (l.x - hx);
+      if (l.x < c.s().half.x || in < 0 || in > 2.6f || fabsf(l.z) > 1.5f + hz) continue;
+      const float shut = v - dot(o.v, f);
+      if (o.mode != VM_SIM) o.mode = VM_SIM, o.lane = -1, o.in = VehCtl(), o.in.brk = 1, o.idle = 0;
+      if (shut > 0) {
+        const float ma = c.s().mass, mb = o.s().mass, J = shut * 1.1f * ma * mb / (ma + mb);
+        c.v -= f * (J / ma), o.v += f * (J / mb);
+        if (shut > 1.5f) {
+          cars.hurt(o.id, o.at({l.x > 0 && fabsf(a) < PI / 2 ? -h.x : h.x, .7f, 0}), f, std::min(.6f, shut * .035f), DR_PLAYER);
+          c.hitV = o.hitV = shut, c.hitT = o.hitT = 0, c.health = std::max(0.f, c.health - shut * .002f);
+          noiseAt(SX_CRASH, c.at({5.7f, .6f, 0}), clampf(shut * .1f, .3f, 1), .8f);
+        }
+      }
+      o.p += f * std::min(in, 2.5f * dt);
+    }
+    if (v > .2f)  // walls
+      for (float z : {-1.2f, 0.f, 1.2f}) {
+        const float d = W.ray(c.at({c.s().half.x, .9f, z}), f, reach_ + .3f);
+        if (d >= reach_) continue;
+        if (v > 2) c.hitV = v, c.hitT = 0, c.health = std::max(0.f, c.health - v * .01f), noiseAt(SX_CRASH, c.at({5.7f, .6f, z}), clampf(v * .1f, .3f, 1), .7f);
+        c.v -= f * v;
+        break;
+      }
   }
   const char *lever(const Vehicle &c) const { return Snow::lies() ? c.run[0] > .5f ? "blade down" : "blade up" : c.run[0] > .5f ? "water on" : "water off"; }
   void pull(Vehicle &c) {
@@ -117,7 +176,9 @@
     gKeys.act = false;
     if (!ask_) return pull(*c);
     gigs.row.clear();
-    if (!gEnv.live) {
+    const bool rains = !Snow::lies() && gEnv.rain > .1f;  // it does the work itself
+    if (rains) gigs.row.push_back({Gigs::AWAY, "The rain washes them today", nullptr});
+    if (!gEnv.live && !rains) {
       findStreets();
       for (size_t i = 0; i < streets.size(); i++) gigs.row.push_back({Gigs::TRADE + 10 + (int)i, fmt("$%ld  %s, %s", streets[i].pay, nice(streets[i].name).c_str(), far_(streets[i].near_).c_str()), nullptr});
     }
@@ -139,8 +200,7 @@
     if (k == 9) return pull(*c);
     if (k < 0 || k >= (int)streets.size()) return;
     street = streets[k];
-    cells(street);
-    if (street.cell.size() < 200) return gDash.hint("The office calls: that one is done already. Ask again", 4);
+    street.was.assign(street.cell.size(), 0);
     missions.sideBegin(Missions::TRADE);
     drop();
     as = PLOW, share = 0, shape = 1, knockT = sayT = lookT = 0, leverT = 0;
@@ -171,9 +231,10 @@
       int n = 0;
       float bd = 1e9f;
       const vec3 q = c->at({9, 0, 0});
-      for (auto &e : street.cell) {
-        if (swept.at(e.first, e.second) & Swept::BARE) {
-          n++;
+      for (size_t i = 0; i < street.cell.size(); i++) {
+        const auto &e = street.cell[i];
+        if (street.was[i] || swept.at(e.first, e.second) & Swept::BARE) {
+          street.was[i] = 1, n++;
           continue;
         }
         const float dx = e.first + .5f - q.x, dz = e.second + .5f - q.z, d = dx * dx + dz * dz;

@@ -35,6 +35,20 @@
     if (t) t->tow = -1;
     cargo = Missions::Slot();
   }
+  // Before the cars are copied or thrown out: the car on the deck stands on the ground behind the truck, and the deck is up.
+  void setDown() {
+    Vehicle *t = of(bed), *c = of(cargo);
+    if (t && c && stage >= BED_WINCH) {
+      const float yaw = t->yaw() + (nose ? 0 : PI);
+      vec3 p = t->at({TowDeck::TAIL - c->s().half.x - 1, 0, 0});
+      vec2 s{0, 0};
+      p.y = gTown.on && fabsf(t->p.y - gTown.lift(t->p.x, t->p.z)) < 1.5f ? gTown.lift(p.x, p.z, &s) : W.ground(p.x, p.z, t->p.y + 1).y;
+      c->p = p, c->q = qbasis(norm(projPlane(yawDir(yaw), Town::normal(s))), Town::normal(s)), c->v = c->w = {0, 0, 0};
+      letGo(true);
+    }
+    if (t) t->run[0] = 0;
+    cargo = Missions::Slot(), stage = BED_UP;
+  }
   static bool reachable(const Vehicle &t, const Vehicle &c, float *x = nullptr, float *side = nullptr, float *bend = nullptr) {
     const vec3 l = t.local(c.p);
     const float a = wrapPi(c.yaw() - t.yaw()), b = fabsf(a) > PI / 2 ? wrapPi(a + PI) : a, gap = TowDeck::foot() - l.x - c.s().half.x;  // from the end of the deck to the car
@@ -132,7 +146,7 @@
       case BED_WINCH:
         if (drivesOff()) return lay(*t, *c);
         along = std::min(rest_, along + .75f * dt * smooth(0, .6f, bedT));
-        if (fmodf(gTime, .7f) < dt) noiseAt(SX_PACKER, t->at({.5f, 1.4f, 0}), .35f, 1.2f);
+        if (fmodf(gTime, .7f) < dt) noiseAt(SX_PACKER, t->at({-.3f, 1.4f, 0}), .35f, 1.2f);
         lay(*t, *c);
         if (along >= rest_) stage = BED_BACK, bedT = 0, noiseAt(SX_CLANK, c->p, .5f, .8f);
         return;
@@ -172,10 +186,10 @@
   static bool roomBehind(const Vehicle &t, const Vehicle &c) {
     const float need = 2 * c.s().half.x + 1;
     for (float z : {-.7f, .7f})
-      if (W.ray(t.at({-4.7f, .7f, z}), t.fwd() * -1.f, need + 3) < need + 2) return false;
+      if (W.ray(t.at({TowDeck::TAIL - .2f, .7f, z}), t.fwd() * -1.f, need + 3) < need + 2) return false;
     for (auto &o : cars.v)
       if (o.on && o.id != t.id && o.id != c.id)
-        if (const vec3 l = t.local(o.p); l.x < -4 && l.x > -6.5f - need - o.s().half.x && fabsf(l.z) < 1.2f + o.s().half.z && fabsf(l.y) < 2) return false;
+        if (const vec3 l = t.local(o.p); l.x < -4 && l.x > TowDeck::TAIL - 1.9f - need - o.s().half.x && fabsf(l.z) < 1.2f + o.s().half.z && fabsf(l.y) < 2) return false;
     return true;
   }
 
@@ -200,10 +214,55 @@
     float near_ = 0, way = 0;
     long pay = 0;
     uint32_t seed = 0;
-    int dock = 0;
+    int dock = 0, shop = -1;  // which compound, or the garage when it can be mended
   } call;
   std::vector<Call> calls;
   vec3 drop_;
+  struct Shop {
+    std::string name;
+    vec2 p;  // where a car is let down: open asphalt before it, else the kerb
+  };
+  static const std::vector<Shop> &shops() {
+    static const std::vector<Shop> all = [] {
+      std::vector<Shop> o;
+      const auto add = [&](const std::string &name, vec2 g) {
+        float best = 1e9f;
+        vec2 to = g;
+        for (float x = -48; x <= 48; x += 4)
+          for (float z = -48; z <= 48; z += 4) {
+            const vec2 p = g + vec2{x, z};
+            const float d = len(p - g);
+            if (d < 9 || d > 48 || d >= best) continue;
+            bool ok = true;
+            for (int k = 0; ok && k < 9; k++) {
+              const vec2 e = p + (k ? vec2{cosf(k * PI / 4), sinf(k * PI / 4)} * 7.f : vec2{0, 0});
+              const TownClass c = gTown.at(e.x, e.y);
+              ok = c == TC_PAVED || c == TC_APRON || (k && c == TC_ROAD);
+            }
+            if (!ok) continue;
+            Kit::housesNear(p, 30, [&](const TownHouse &h) { ok &= Kit::houseOff(h, p) > 7; });
+            if (ok) best = d, to = p;
+          }
+        if (best > 1e8f)
+          for (auto &l : gMap.lane) {
+            if (l.link || l.right >= 0 || l.len < 30 || l.road < 0 || l.road >= (int)gTown.road.size() || gTown.road[l.road].tunnel() || gTown.road[l.road].bridge()) continue;
+            for (float s = 12; s < l.len - 12; s += 6) {
+              const vec3 p = gMap.at(int(&l - gMap.lane.data()), s);
+              if (const float d = len(vec2{p.x, p.z} - g); d < best) best = d, to = {p.x, p.z};
+            }
+          }
+        if (best < 150) o.push_back({name, to});
+      };
+      for (auto &g : Kit::garages()) add(nice(g.k->get("map")), {g.p.x, g.p.z});
+      for (auto &j : Work::jobs())
+        if (!strcmp(j.what, "garage")) add("the garage", j.at);
+      return o;
+    }();
+    return all;
+  }
+  static bool mends(const Trouble &t) { return t.hurt < .6f; }
+  vec2 goes(const Call &q) const { return q.shop >= 0 ? shops()[q.shop].p : docks()[q.dock].p; }
+  std::string whither() const { return call.shop < 0 ? std::string("the compound on ") + (docks()[call.dock].name + strlen("the dock on ")) : shops()[call.shop].name; }
   void findCalls() {
     calls.clear();
     const int n = rank(TOW);
@@ -234,7 +293,10 @@
       const auto &D = docks();
       for (int i = 1; i < (int)D.size(); i++)
         if (len(vec2{q.at.x, q.at.z} - D[i].p) < len(vec2{q.at.x, q.at.z} - D[q.dock].p)) q.dock = i;
-      q.way = 1.35f * len(vec2{q.at.x, q.at.z} - D[q.dock].p);
+      if (mends(troubles()[q.what]))
+        for (int i = 0; i < (int)shops().size(); i++)
+          if (q.shop < 0 || len(vec2{q.at.x, q.at.z} - shops()[i].p) < len(vec2{q.at.x, q.at.z} - shops()[q.shop].p)) q.shop = i;
+      q.way = 1.35f * len(vec2{q.at.x, q.at.z} - goes(q));
       q.street = nice(gTown.text(w.name)), q.seed = r.next();
       q.pay = lroundf(((q.near_ * 1.35f + q.way) / 9 + 110) / 60 * 46 * troubles()[q.what].pays * (1 + .08f * n) / 5) * 5;
       calls.push_back(q);
@@ -261,7 +323,7 @@
     missions.sideBegin(Missions::TRADE);
     drop();
     as = TOW, shape = 1, knockT = sayT = 0, called = Missions::Slot(), hp0 = 1;
-    drop_ = ground(docks()[call.dock].p + outOf(docks()[call.dock]) * 26.f);
+    drop_ = ground(call.shop >= 0 ? goes(call) : docks()[call.dock].p + outOf(docks()[call.dock]) * 26.f);
     clock = whole = (call.near_ * 1.35f) / 8 + 100;
     gigs.feelStart();
     gDash.talk("TOW DESK", std::string(troubles()[call.what].what) + " on " + call.street + ". They are cold, bored or both.");
@@ -324,15 +386,15 @@
         if (sayT <= 0) gDash.hint("Easy: there is a car on your back", 2.5f), sayT = 8;
       }
       gDash.meter = shape, gDash.meterName = "THE CAR";
-      return missions.goal(drop_, std::string("Take it to the compound on ") + (docks()[call.dock].name + strlen("the dock on ")), 4);
+      return missions.goal(drop_, (call.shop < 0 ? "Past mending: take it to " : "Take it to ") + whither(), 4);
     }
-    if (len(flat(c->p - drop_)) > 26) return missions.goal(c->p, "The car has to go to the compound", 2.2f);
+    if (len(flat(c->p - drop_)) > 26) return missions.goal(c->p, "The car has to go to " + whither(), 2.2f);
     const int n = rank(TOW);
     const bool quick = late_ <= 0;
     c->mission = false, called = Missions::Slot();
     const long sum = std::max(20L, lroundf(call.pay * (.35f + .65f * shape) * (quick ? 1.1f : clampf(1 - late_ / 500, .6f, 1)) / 5) * 5);
     finish(TOW, sum, std::string(quick ? "quick" : "they had to wait") + (shape > .92f ? ", not a new scratch" : ", with a few new marks"));
-    gDash.talk("TOW DESK", std::string(shape > .92f ? "Signed for, and nobody shouted. Rare." : "The owner says it was longer before.") + promoted(TOW, n));
+    gDash.talk("TOW DESK", std::string(shape > .92f ? call.shop >= 0 && (gEnv.hour < 8 || gEnv.hour >= 18) ? "They open at eight. Its key went through the slot in the door." : "Signed for, and nobody shouted. Rare." : "The owner says it was longer before.") + promoted(TOW, n));
   }
   bool told_ = false;
   float late_ = 0;

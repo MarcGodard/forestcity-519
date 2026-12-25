@@ -127,6 +127,7 @@
 //   deck=k  the skateboard is put away (0) or taken along (1); deck=2 opens the options at its row
 //   story=m  job m of the story begins where he stands
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
+//   drivejob, yards  the same jobs from the seat, by the keys, see pilot.inc
 //   docks, tradeto, riglane, backup, towto, towhook, towdrop, sweepall, binrun, tradeset, tradepick, tradelog, tradehurt  the work of trades.h, see trades.inc
 #include "bench.inc"
 #include "buses.inc"
@@ -210,7 +211,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "riglane" && c.what != "towhook" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "kinds" && c.what != "weigh" && c.what != "suns" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
+      } else if (c.what != "riglane" && c.what != "towhook" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "yards" && c.what != "kinds" && c.what != "weigh" && c.what != "suns" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -395,6 +396,7 @@ struct Take {
   }
 #include "backing.inc"
 #include "trades.inc"
+#include "pilot.inc"
   static void nudge(int id, float v) {
     cars.v[id].v = cars.v[id].fwd() * v;
     if (Bike &b = gBikes[id]; cars.v[id].s().cls != VC_CAR && b.gen == cars.v[id].gen) b.s = v, b.lastV = cars.v[id].v;  // or it is taken for a blow
@@ -1789,6 +1791,8 @@ struct Take {
       for (auto &q : traffic.spot) q.gone = -1e6f;
     } else if (c.what == "hp")
       hero.hp = n[0];
+    else if (c.what == "yards")
+      yards();
     else if (c.what == "docks")
       docks();
     else if (c.what == "tradeto")
@@ -1931,7 +1935,11 @@ struct Take {
           static float was_ = 1;
           if (trades.shape < was_ && hero.veh >= 0) {
             const Vehicle &v = cars.v[hero.veh], *b = cars.mate(v);
-            fprintf(stderr, "hurt %.2f: %.3f to %.3f, felt %.1f, v %.1f, hp %.3f, hit %.1f/%.2f, trailer hp %.3f hit %.1f/%.2f bend %.0f up %.2f y %+.2f tip %s\n", t, was_, trades.shape, gigs.soft, v.speed(), v.health, v.hitV, v.hitT, b ? b->health : 0, b ? b->hitV : 0, b ? b->hitT : 0, b ? wrapPi(b->yaw() - v.yaw()) * 57.3f : 0, b ? b->up().y : 0, v.p.y - gTown.lift(v.p.x, v.p.z), gDash.tip.c_str());
+            fprintf(stderr, "hurt %.2f: %.3f to %.3f, felt %.1f, v %.1f, hp %.3f, hit %.1f/%.2f, trailer hp %.3f hit %.1f/%.2f bend %.0f up %.2f y %+.2f at %.0f %.0f train %d tip %s\n", t, was_, trades.shape, gigs.soft, v.speed(), v.health, v.hitV, v.hitT, b ? b->health : 0, b ? b->hitV : 0, b ? b->hitT : 0, b ? wrapPi(b->yaw() - v.yaw()) * 57.3f : 0, b ? b->up().y : 0, v.p.y - gTown.lift(v.p.x, v.p.z), v.p.x, v.p.z, [&] {
+              vec3 o, w;
+              bool fr;
+              return b && trains.touch(b->p, 9, o, fr, w) ? (int)len(w) + 1 : 0;
+            }(), gDash.tip.c_str());
           }
           was_ = trades.shape;
         } else if (c.what == "binrun") {
@@ -1940,7 +1948,10 @@ struct Take {
           sweepAll(c.n[0], 1 / 60.f);
         } else if (c.what == "tradelog") {
           if (i % std::max(1, (int)(c.n[0] * 60)) == 0) tradeLog(t);
+        } else if (c.what == "drivejob") {
+          driveJob(c.n[0], want, i, t);
         } else if (c.what == "gigrun") {
+          if (piloting) continue;
           if (hero.veh < 0 || !gDash.goalOn || missions.cur < 0) continue;
           Vehicle &v = cars.v[hero.veh];
           static std::vector<vec3> w;
@@ -1948,7 +1959,7 @@ struct Take {
           static size_t k = 0;
           float gs;
           const int gl = gigs.job.empty() ? gMap.nearest(gDash.goal, &gs, {0, 0, 0}, false, 60) : -1;  // a cab or a bus
-          const vec3 end = gigs.job.empty() ? gl < 0 ? gDash.goal : gMap.at(gl, gs) : gigs.aboard ? gigs.job[gigs.job.size() > 1 && gigs.job[0].done].to.road : gigs.job[0].from.road;
+          const vec3 end = driveToOn ? driveTo : gigs.job.empty() ? gl < 0 ? gDash.goal : gMap.at(gl, gs) : gigs.aboard ? gigs.job[gigs.job.size() > 1 && gigs.job[0].done].to.road : gigs.job[0].from.road;
           if (len(end - to) > 1 || w.empty() || !c.done) w = gMap.route(v.p, end, v.fwd()), to = end, k = 1;
           const float left = len(flat(end - v.p)), hand = c.n[1] <= 0 ? 3 : gigs.job.empty() ? 9 + len(v.v) * .5f : 5 + len(v.v) * .42f;
           if (gigs.job.empty()) v.health = 1, v.broken = 0, v.wrecked = false;  // it goes through traffic without looking: only the time is wanted
@@ -1979,6 +1990,8 @@ struct Take {
                 if (g > .12f) o = std::min(o, sqrtf((g > .5f ? 21.f : 42.f) + 2 * 2.6f * std::max(0.f, run - 6)));
               }
               if (red) o = std::min(o, sqrtf(2 * 2.6f * std::max(0.f, q->len - at - 3.5f)));
+              for (auto &e : trains.cross)
+                if (const vec3 r = flat(e.p - v.p); e.shut > .02f && dot(r, f) > 5 && dot(r, f) < 60 && fabsf(f.x * r.z - f.z * r.x) < 9) o = std::min(o, sqrtf(2 * 2.2f * std::max(0.f, dot(r, f) - e.half - v.s().half.x - 4)));
               for (auto &e : cars.v)
                 if (const vec3 r = flat(e.p - v.p); by > 5 && e.on && e.id != v.id && dot(r, f) > 0 && dot(r, f) < 32 && fabsf(f.x * r.z - f.z * r.x) < 2.1f) o = std::min(o, std::max(0.f, dot(e.v, f)) + sqrtf(2 * 2.4f * std::max(0.f, dot(r, f) - v.s().half.x - e.s().half.x - 2.5f)));
               return o;

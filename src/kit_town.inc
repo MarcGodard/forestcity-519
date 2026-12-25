@@ -239,6 +239,20 @@
     auto lay = [&](const TownLayer &l) {
       m.st = townGround(l.k);
       const float y = townY(l.k);
+      if (l.k == TC_PAVED) {  // triangle by triangle: a yard or a plaza
+        const Finish usual = m.st;
+        for (size_t i = 0; i + 2 < l.i.size(); i += 3) {
+          const vec2 a = l.v[l.i[i]], b = l.v[l.i[i + 1]], c = l.v[l.i[i + 2]];
+          Finish f = usual;
+          yardAt((a + b + c) * (1 / 3.f), f);
+          m.st = f;
+          for (int e = 0; e < 3; e++) {
+            const uint32_t k = l.i[i + e];
+            mesh.i.push_back(m.vert({l.v[k].x, l.up.empty() ? y : l.up[k] * CURB / 255, l.v[k].y}, {0, 1, 0}, l.v[k]));
+          }
+        }
+        return;
+      }
       const uint32_t i0 = (uint32_t)mesh.v.size();
       const bool peat = l.k == TC_PATH && Waters::bog(t);  // no gravel under a boardwalk
       const auto soft = [&](vec2 v) {  // chips or sand of a playground
@@ -2326,6 +2340,7 @@
       townFurniture(t, ids);
       townStalls(t);
       townYards(t);
+      townDocks(t);
       drape(m);
       townWorks(t, ids);
       townFences(t);

@@ -148,7 +148,7 @@ struct Snow {
     }
     const int a = (int)floorf(eye.x / 2), b = (int)floorf(eye.z / 2);
     if (R.iceAgain) std::fill(has.begin(), has.end(), 1 << 30), next = 0, R.iceAgain = false;
-    if (a != at[0] || b != at[1]) at[0] = a, at[1] = b, next = 0;
+    if (a != at[0] || b != at[1]) at[0] = swept.mid[0] = a, at[1] = swept.mid[1] = b, next = 0;
     bool fresh = false;
     for (int todo = std::max(40, (int)(9600 * dt)); next < N * N && todo > 0; next++) {
       const int p = a + order[next] % N - N / 2, q = b + order[next] / N - N / 2, i = (q & (N - 1)) * N + (p & (N - 1)), tag = p * 65536 + q;
@@ -267,10 +267,10 @@ struct Snow {
       if (!(c.marking & 1) || L > 1.6f) {
         const Ground g = W.ground(p.x, p.z, p.y + .4f);
         p.y = g.y + .008f;
-        if (L > 0 && L < 4 && g.surf == SF_ASPHALT) fx.skid(c.mark[0], p, 2.75f, .62f, SF_PACKED);
+        if (L > 0 && L < 4 && g.surf == SF_ASPHALT) fx.skid(c.mark[0], p, 3.1f, .62f, SF_PACKED);
         c.mark[0] = p, c.marking |= 1;
       }
-      if (fx.r.chance(.03f * v)) fx.tyre(c.at({4.1f, .15f, 1.45f}), c.v * .45f + c.right() * (.8f + .18f * v), .5f + .05f * v, SF_SNOW);
+      if (fx.r.chance(.03f * v)) fx.tyre(c.at({5.0f, .15f, 1.6f}), c.v * .45f + c.right() * (.8f + .18f * v), .5f + .05f * v, SF_SNOW);
     }
     const bool two = s.cls != VC_CAR;
     for (int w = 2; w < (two ? 3 : 4); w++) {

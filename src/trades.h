@@ -19,11 +19,13 @@ struct Trades {
   void reset(const int *d, const float *c, long sum) {
     std::copy(d, d + 4, done), std::copy(c, c + 4, care), earned = sum;
     drop();
-    for (auto &q : lent) q = Missions::Slot();
+    for (auto &q : lent)
+      if (!of(q)) q = Missions::Slot();
     board.clear(), streets.clear(), calls.clear(), spared = 0, wait = 0, stage = BED_UP, cargo = bed = Missions::Slot();
   }
   void drop() {
-    if (as == BINS) as = -1, crewIn(of(lorry));
+    if (as == BINS) as = -1, crewIn(of(lorry)), rounds.kept = -1;
+    if (CastMember &a = missions.act[0]; as == TOW && a.on) a.walk(a.p + yawDir(a.yaw + 1.6f) * 40.f, 1.5f, true);  // he finds another way
     for (auto *q : {&rig, &called}) {
       if (Vehicle *c = of(*q); c && (q->i != cargo.i || q->gen != cargo.gen)) c->mission = c->locked = false;
       *q = Missions::Slot();
@@ -113,6 +115,10 @@ struct Trades {
       const vec3 p = ground(L[i].at);
       const float d = len(flat(p - hero.p));
       Vehicle *c = of(lent[i]);
+      if (c && c->wrecked && c->id != hero.veh && as < 0) {
+        c->mission = false, lent[i] = Missions::Slot();
+        continue;
+      }
       if (c && len(flat(c->p - p)) > 6) {  // he has it. Another one comes once he is well away
         if (c->id != hero.veh && as < 0 && d > 300) c->mission = false, lent[i] = Missions::Slot();
         continue;
@@ -350,7 +356,10 @@ struct Trades {
   float askT = 0;
   void offer(float dt) {  // sitting in a tractor without a job
     Vehicle *c = tractor();
-    if (!c || missions.cur >= 0 || missions.restT > 0 || hero.heat > 0 || docks().empty()) return void(askT = 0);
+    if (!c || missions.cur >= 0 || missions.restT > 0 || hero.heat > 0 || docks().empty()) {
+      if (!c) asked = false;
+      return void(askT = 0);
+    }
     if (seek.valid() && seek.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
       board = seek.get();
       if (asked) page();
@@ -418,7 +427,6 @@ struct Trades {
       const vec3 nose = t ? t->at(KINGPIN) : ground(A.p + outOf(A) * 9.f);
       const bool close = len(flat(nose - hero.p)) < 70;
       missions.goal(close ? nose + yawDir(t ? t->yaw() : A.yaw * PI / 180) * 3.f : load.a, st ? "Go back for your trailer" : std::string("Fetch the trailer with ") + low(g.what) + ": " + A.name, 1.5f, close);
-      if (t && !st && close && len(flat(t->p - ground(A.p))) > 25) st = 0;
       return;
     }
     if (!st) {

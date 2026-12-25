@@ -176,6 +176,9 @@ static void tradeLog(float t) {
   }
   if (trades.stage) s += fmt(" | bed %d along %.2f", trades.stage, trades.along);
   if (const Vehicle *k = Trades::of(trades.cargo)) s += fmt(" cargo %s at %.2f %+.2f %.2f up %.2f hp %.2f", k->name(), k->p.x, k->p.y - gTown.lift(k->p.x, k->p.z), k->p.z, k->up().y, k->health);
+  int kept = 0, all = 0;
+  for (auto &q : cars.v) kept += q.on && q.mission, all += q.on;
+  s += fmt(" | cars %d kept %d rain %.1f hour %.1f houses %d of %d", all, kept, gEnv.rain, gEnv.hour, trades.houses, trades.aim);
   s += fmt(" | shape %.2f share %.2f clock %.0f done %d %d %d care %.2f $%ld", trades.shape, trades.share, trades.clock, trades.done[0], trades.done[1], trades.done[2], trades.care[std::max(0, trades.as)], hero.cash);
   static const char *N[] = {"task", "tip", "big", "line"};
   for (int i = 0; i < 4; i++)
