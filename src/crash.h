@@ -5173,7 +5173,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     if (Z < 32) {
       mat4 sc;
       sc.m[0] = sc.m[5] = sc.m[10] = f.helmR;
-      R.inst(modern(cutOf(k)) ? &A.helmNow : &A.helm, X * mTrans(dn ? f.helm + helmPush(sp, dn, f.helm) : f.helm) * mQuat(qmul(qaxis({0, 0, 1}, -f.helmTilt), qaxis({1, 0, 0}, -o.steer * 3))) * sc);
+      R.inst(modern(cutOf(k)) ? &A.helmNow : &A.helm, X * mTrans(dn ? f.helm + helmPush(sp, dn, f.helm) : f.helm) * mQuat(qmul(qaxis({0, 0, 1}, -f.helmTilt), qaxis({1, 0, 0}, o.steer * 3))) * sc);
     }
     if (mine && f.dialS.x > 0) {  // speed, revs, fuel, water, volts, oil: middle and radius as CarSigns::dials prints them
       const float run = o.engine ? 1.f : 0, kmh = fabsf(dot(s.vel, qrot(o.q, {1, 0, 0}))) * 3.6f;

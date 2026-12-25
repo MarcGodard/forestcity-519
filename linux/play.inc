@@ -26,6 +26,7 @@
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h); shop=c,m,1 of those with known hours
 //   lamps=rail,now  forty minutes of the clock of the signals online, from that hour of the trains on, at once or (now 0) drawn there gently: what all lights show every five minutes
+//   apart=rail,s  as if online: the clock of the trains at that hour, and s seconds on while his own stands    sweeps  left turns that sweep() bent and that come near an oncoming path which clash does not know
 //   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it), -10 price of petrol, -11 plaza sign, -12 billboard on a frame, -13 on a mast, -14 a screen
 //   geese=m, squirrel=m  so far before the nearest one, facing it
 //   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
@@ -807,7 +808,7 @@ struct Take {
       gEnv.hour = h < 0 ? h0 : h;
       if (h < 0) fprintf(stderr, "train: none today\n");
     } else if (c.what == "siren") {
-      if (put >= 0) cars.v[put].siren = true;
+      if (const int i = put >= 0 ? put : hero.veh; i >= 0) cars.v[i].siren = true;
     } else if (c.what == "medic") {
       if (const int i = hero.veh >= 0 ? hero.veh : put; i >= 0) cars.v[i].col = MEDIC;
       for (auto &o : traffic.spot)
@@ -1356,6 +1357,31 @@ struct Take {
         if (i % 18000 == 0 || map) fprintf(stderr, "lamps: %.0f s on, own clock %.1f, off by %.3f s, all lights %08x, went out without a yellow %d\n", i * DT + away, gTime, net.railNow() * 60 / Env::FAST - gTime - gSignals, h, snap);
       }
       gTime = was, gEnv = env;
+    } else if (c.what == "apart") {  // the clock of the trains, as if he were online; then the others' goes on by n[1] s while his stands
+      if (!gEnv.live) gEnv.live = true, net.rail = n[0], net.skyT = net.real();
+      net.skyT -= n[1], net.tockT = 0;
+    } else if (c.what == "sweeps") {
+      int near_ = 0, open = 0, stand = 0;
+      for (auto &q : gMap.swept)
+        for (int k : q)
+          for (size_t o = 0; o < gMap.lane.size(); o++) {
+            const Lane &a = gMap.lane[k], &b = gMap.lane[o];
+            if (!b.link || b.turn != 0 || traffic.geo[o].shut || traffic.geo[b.next[0]].left || len(a.p[0] - b.p[0]) > 60) continue;  // who turns left himself is looked after by sweep()
+            const vec3 d0 = norm(flat(gMap.lane[q[0]].p[1] - gMap.lane[q[0]].p[0])), d1 = norm(flat(b.p.back() - b.p[0]));
+            if (dot(d0, d1) > -.7f) continue;
+            float best = 99, at = 0;
+            for (float s = 0; s <= a.len; s += .5f)
+              for (float u = 0; u <= b.len; u += .5f)
+                if (const float w = len(flat(gMap.at(k, s) - gMap.at((int)o, u))); w < best) best = w, at = s;
+            if (best > 2.3f) continue;
+            near_++;
+            bool known = false;
+            for (auto &c : traffic.clash[k]) known |= c.o == (int)o;
+            if (known) continue;
+            open++, stand += k == q[1];
+            fprintf(stderr, "sweeps: %s %d comes within %.1f m of the straight %d at %.0f %.0f, %.1f of %.1f m along, nodes %d %d, no clash\n", k == q[1] ? "piece" : k == q[0] ? "in" : "out", k, best, (int)o, gMap.at(k, at).x, gMap.at(k, at).z, at, a.len, a.n0, b.n0);
+          }
+      fprintf(stderr, "sweeps: %zu turns changed, %d of their paths near an oncoming straight one, %d of those not in clash, %d in the middle\n", gMap.swept.size(), near_, open, stand);
     } else if (c.what == "rejoin") {
       int all = 0, strict = 0, loose = 0, both = 0;
       Traffic::Agent *a = nullptr;
@@ -2653,7 +2679,7 @@ struct Take {
               sscanf(q_, "%f,%f", &at_.x, &at_.z);
               for (const auto &a : traffic.ag)
                 if (a.on && a.st == Traffic::T_DRIVE && len(flat(a.p - at_)) < 60 && a.v < 9)
-                  fprintf(stderr, "Q %.1f #%d k%.0f q%.0f c%.0f b%.0f L%d,%.0f %d%s %.1f/%.1f v %.2f acc %.2f want %.2f gap %.1f lead %d seen %.1f foe %d why %c whom %d light %d\n", t, (int)(&a - &traffic.ag[0]), a.knot, a.squeeze, a.cede, a.back_, a.lets, a.letsT, a.plan[0], gMap.lane[a.plan[0]].link ? "L" : "", a.s, gMap.lane[a.plan[0]].len, a.v, a.acc, a.want, a.cd[0], a.lead, a.cd[2], a.foe, a.why ? a.why : '-', a.whom, gMap.lane[a.plan[0]].link ? 9 : (int)gMap.lamp(gMap.lane[a.plan[0]], traffic.clock_));
+                  fprintf(stderr, "Q %.1f #%d k%.0f q%.0f c%.0f b%.0f L%d,%.0f %d%s %.1f/%.1f v %.2f acc %.2f want %.2f gap %.1f lead %d seen %.1f foe %d why %c whom %d light %d lat %.1f part %.0f edge %d\n", t, (int)(&a - &traffic.ag[0]), a.knot, a.squeeze, a.cede, a.back_, a.lets, a.letsT, a.plan[0], gMap.lane[a.plan[0]].link ? "L" : "", a.s, gMap.lane[a.plan[0]].len, a.v, a.acc, a.want, a.cd[0], a.lead, a.cd[2], a.foe, a.why ? a.why : '-', a.whom, gMap.lane[a.plan[0]].link ? 9 : (int)gMap.lamp(gMap.lane[a.plan[0]], traffic.clock_), a.lat, a.part, a.edge);
             }
             for (const auto &a : traffic.ag)  // green, and he is in no hurry: why?
               if (a.on && a.st == Traffic::T_DRIVE && !gMap.lane[a.plan[0]].link && a.v < 5 && gMap.lane[a.plan[0]].len - a.s < 40 && len(flat(a.p - hero.p)) < 250)
