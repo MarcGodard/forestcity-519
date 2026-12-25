@@ -63,15 +63,17 @@ static Step stroll(std::vector<Spot> way) {
 static bool noon(vec3 s, const Weather::Sky &k) { return s.z > 0 && s.y > .1f && fabsf(s.x) < .16f * s.z && k.cloud < .6f && k.fall < .05f; }
 static bool late(vec3 s, const Weather::Sky &k) { return s.x < 0 && s.y > .03f && s.y < .17f && k.fall < .05f; }
 static Step light(bool (*good)(vec3, const Weather::Sky &), const char *task) {
-  return until([=](Run &r, float) {
+  return until([=](Run &r, float dt) {
     shopping.restT = std::max(shopping.restT, .05f);
     const bool set = skyOption() || gear.on(Gear::ROSE);
-    int n = 0;
-    for (; n < 8 * 1440; n += 5) {
-      const float h = gEnv.hour + n / 60.f;
-      const int day = gEnv.day + (int)(h / 24);
-      if (good(gEnv.sunAt(day, fmodf(h, 24)), set ? Weather::Sky() : Weather::spell(day, fmodf(h, 24)))) break;
-    }
+    int n = r.waits;
+    if ((r.waitT -= dt) <= 0)  // once a second, it looks through days
+      for (r.waitT = 1, n = 0; n < 8 * 1440; n += 5) {
+        const float h = gEnv.hour + n / 60.f;
+        const int day = gEnv.day + (int)(h / 24);
+        if (good(gEnv.sunAt(day, fmodf(h, 24)), set ? Weather::Sky() : Weather::spell(day, fmodf(h, 24)))) break;
+      }
+    r.waits = n;
     if (!n || n >= 8 * 1440) return true;
     const int day = (int)(gEnv.hour * 60 + n) / 1440;
     if (r.afoot() && hero.heat <= 0 && r.ask("wait until " + Env::clock(fmodf(gEnv.hour + n / 60.f, 24)) + (day > 1 ? fmt(", %d days on, when the sun is out", day) : day ? " tomorrow, when the sun is out" : "")))
