@@ -324,6 +324,7 @@ struct Game {
     busPage.tick(DT);
     riding.step(DT);  // on a bus the keys are for that, unless the phone is out
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
+    tale::oak::work(DT);
     stories.step(DT);   // beside somebody of a story as well
     work.step();        // in its ring E is for the shift, also with a shop door in reach
     shopping.step(DT);  // at the door of a shop E is for what it sells

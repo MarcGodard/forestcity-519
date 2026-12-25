@@ -69,9 +69,9 @@
     if (q && r->at != step) step = r->at, asked += q->kind == tale::Step::CHOOSE, quiet = 0, stuck = turn = 0;
     if (q && q->kind == tale::Step::CHOOSE) {
       const int o = asked < (int)c.text.find_first_of(",") || c.text.find(',') == std::string::npos ? (asked < (int)c.text.size() && isdigit(c.text[asked]) ? c.text[asked] - '1' : 0) : 0;
-      if (quiet < .9f) return;
+      if (quiet < .9f || q->pick.empty()) return;
       quiet = .6f;
-      return void(want[r->opt == o ? K_ACT : K_T] = true);
+      return void(want[r->opt == o % (int)q->pick.size() || !q->pick[o % q->pick.size()].only.ok(r->m) ? K_ACT : K_T] = true);
     }
     if (gDash.tipT > 0 && gDash.tip.compare(0, 3, "E: ") == 0 && quiet > .5f) return void((want[K_ACT] = true, quiet = 0));
     if (const CastMember &a = missions.act[tale::oak::BETH]; r && a.on && !strcmp(r->ch.key, "house") && fmodf(gTime, 6) < 1 / 60.f && tale::oak::house()) {
@@ -90,6 +90,12 @@
       }
     vec3 to = gDash.goal;
     bool go = gDash.goalOn, slow = false, dig = false;
+    if (static float idle = 0; !r && missions.cur < 0 && c.n[1] > 0)  // as on the page: the weeks until the next chapter go by
+      for (int i = 0; i < (int)stories.all_.size(); i++)
+        if (stories.book()[i] == &tale::oak::story() && !stories.all_[i].m.over() && !stories.ready(i) && (idle += 1 / 60.f) > 8) {
+          idle = 0;
+          if (const int t = stories.left(i); t > 0) weeksPass(t + 1, "You did what one does"), fprintf(stderr, "weeks: %d minutes, now %s %.1f\n", t, Env::date(gEnv.day).c_str(), gEnv.hour);
+        }
     if (!r && missions.cur < 0)
       for (int i = 0; i < (int)stories.all_.size(); i++)
         if (stories.book()[i] == &tale::oak::story() && stories.ready(i)) to = stories.giver(i).at(), go = true;

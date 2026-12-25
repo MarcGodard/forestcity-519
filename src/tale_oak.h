@@ -254,7 +254,12 @@ static void samComes(Run &r, float dt) {
   }
   Vehicle *v = r.car(0);
   if (now.sam == 3) return;
-  if (!v) return void((stand(r, SAM, kerb(3111, 16).at(), PI), now.sam = 3));
+  if (!v || v->wrecked || (now.sam == 1 && (now.t += dt) > 40)) {  // his car is gone, or somebody stands in its way: he comes on foot
+    if (v) v->driver = DR_NONE, v->in = VehCtl(), v->in.brk = 1, v->in.hand = true;
+    stand(r, SAM, kerb(3111, 16).at(), PI), now.sam = 3;
+    if (!drives[1].done) r.m.set("sam", 1);
+    return r.say(SAM, drives[1].done ? "Oh, thank you. Thank whoever. Good night." : "I left the car round the corner. I'll fetch it tomorrow. Good night.");
+  }
   const bool free = drives[1].done;
   const auto to = [&](const vec3 *w, size_t n, float pace) {
     if (k >= n) return true;
@@ -266,7 +271,7 @@ static void samComes(Run &r, float dt) {
   const auto stop = [&] { v->in = VehCtl(), v->in.brk = 1, v->in.hand = true; };
   if (now.sam == 1) {
     if (!to(WAY, 3, 7)) return;
-    now.sam = 2, k = 0;
+    now.sam = 2, k = 0, now.t = 0;
     if (!free) r.m.set("sam", 1), r.say(SAM, "It's okay. The seat goes back. I've slept in worse. I've slept in Sarnia.");
   }
   if (now.sam == 2) {
@@ -320,8 +325,12 @@ static void follow(Run *r, float dt) {  // along with him, on foot or in his car
   kevin.eyes = true, kevin.look = hero.p + vec3{0, 1.5f, 0};
   if (car && sp < 1.5f) {
     const vec3 door = onLand(v->at({-.3f, .5f, v->s().half.z + .6f}));
-    kevin.go(door, 4.5f);
-    if (len(flat(door - kevin.p)) < 1.1f) now.dog = 5, now.away = v->id, kevin.bark(.5f), snd.play(SX_DOOR, .6f);
+    vec3 on_;
+    if (len(flat(door - kevin.p)) > 8 && now.trail.next(kevin.p, 5, on_)) kevin.go(on_, 6.5f, true);  // the way he went, not through the houses
+    else kevin.go(door, 4.5f);
+    now.dogT += dt;
+    if (kevin.stuck > 2 || now.dogT > 10) kevin.put(door, v->yaw());
+    if (len(flat(door - kevin.p)) < 1.1f) now.dog = 5, now.dogT = 0, now.away = v->id, kevin.bark(.5f), snd.play(SX_DOOR, .6f);
     return;
   }
   vec3 to;
@@ -398,6 +407,7 @@ static bool bringHome(Run &r, float dt) {
   const vec3 h = kerb(3130, 26).at();
   missions.goal(h + yawDir(PI) * 2.4f, now.dog == 5 ? "Drive Kevin home. He is no trouble, he only breathes" : "Take Kevin home. He follows, and he likes cars", 1.5f);
   if (!near2(h, hero.p, now.dog == 5 ? 14.f : 9.f, 5) || (now.dog == 5 && len(flat(hero.v)) > 2)) return false;
+  if (now.dog != 5 && len(flat(kevin.p - hero.p)) > 25) return false;
   if (now.dog == 5) return gDash.hint("Let him out", .3f), false;
   kevin.go(kevinHome(), 5), now.dog = 6, kevin.happyTo = 1;
   return true;
@@ -575,6 +585,24 @@ static void shovel(MB &b, const Skel &k, vec3 f, float yard) {  // from his hand
   if (now.load > .05f) b.st = S(0xe6eaf0, M_PLAIN, .92f), b.ball(e + f * .24f + vec3{0, .04f, 0}, {.16f + .1f * now.load, .10f + .17f * now.load, .16f + .1f * now.load}, 12, 7), b.ball(e + f * .22f + s * .2f, {.15f, .08f + .12f * now.load, .15f}, 10, 6), b.ball(e + f * .22f - s * .2f, {.15f, .08f + .13f * now.load, .15f}, 10, 6);
 }
 
+static void parade() {
+  kevin.put(gTown.up({3153, 1, 97}), PI), kevin.stay(true), kevin.happyTo = 1, now.dog = 6;
+}
+// The drives once the story is over. Every tick before the stories, while E is still to be had: stays() ends 60 m from her gate, the last drive is further off.
+static void work(float dt) {
+  if (!job) return;
+  Memory *m = nullptr;
+  for (size_t i = 0; i < stories.all_.size(); i++)
+    if (stories.book()[i] == &story()) m = &stories.all_[i].m;
+  if (!m || !m->over() || !stories.on() || run() || missions.cur >= 0 || gEnv.snow < .4f || len(flat(hero.p - drives[1].mid())) > 110) return void((job = 0, dug = 0));  // another game, another job, or he has gone
+  now.shovel = true;
+  clearCars();
+  if (!dig(dt, "")) return;
+  job = 0, now.shovel = false, stories.changes++;
+  m->set("paid", gEnv.day);
+  places.pay(120, "The drives of Oak Street"), hero.hp = 1;
+  gDash.talk("BETH", m->get("beth") ? "I did Sam's. He slept in his bed, for once. Soup's on the stove." : "You're quick. Soup's on the stove.");
+}
 // Every tick, from game.h, whatever happens: what is his and the street's while a chapter lasts, and what goes with it.
 static void tick(Snap &s) {
   const float dt = DT;
@@ -585,7 +613,18 @@ static void tick(Snap &s) {
   if (ch != was) {  // begun, or over
     const bool home = now.dog == 6 || now.dog == 5 || now.dog == 4;
     was = ch;
+    if (ch && missions.st > 0) {  // a second try goes on in the middle: the stage of that step
+      const Step &q = ch->step[std::min((size_t)missions.st, ch->step.size() - 1)];
+      if (!strcmp(ch->key, "party")) now.party = true;
+      if (!strcmp(ch->key, "dark")) now.gen = q.kind == Step::FIND, now.said = q.kind == Step::FIND, now.candles = (missions.st > 2 ? 1 : 0) | (missions.st > 4 ? 2 : 0);
+      if (!strcmp(ch->key, "move") && q.too) parade();
+    }
     if (!ch) {  // when one begins its first step has already set the stage
+      if (now.party)
+        for (size_t i = 0; i < stories.all_.size(); i++)
+          if (stories.book()[i] == &story())
+            for (size_t k = 0; k < stories.all_[i].stand.size(); k++)
+              if (CastMember &a = stories.all_[i].stand[k]; a.on) a.pose = a.hold = 0, a.p = onLand(a.p), a.walk(onLand(story().who[k].at.at()));  // the bench is gone, the street is open again
       now = Now();
       if (!home) kevin.on = false;
     }
@@ -607,22 +646,10 @@ static void tick(Snap &s) {
     lookT = 1;
     const bool sold = estate.owns(houseNo()) || m->n > story().find("house");
     if (Kit::homeSold[houseNo()] != sold) Kit::homeSold[houseNo()] = sold, Homes::board(houseNo());
+    if (estate.first >= 0) chart.fixed[estate.first + houseNo()].col = estate.owns(houseNo()) ? Homes::MINE : sold ? 0x8a8478 : Homes::SALE;
   }
   shut(key == "party");
   if (key == "party") quiet();
-  if (job && (!m->over() || r || gEnv.snow < .4f || missions.cur >= 0 || len(flat(hero.p - drives[1].mid())) > 110)) job = 0, dug = 0;  // another game, another job, or he has gone
-  if (job) {
-    now.shovel = true;
-    clearCars();
-    if (dig(dt, "")) {
-      job = 0, now.shovel = false, stories.changes++;
-      const bool shares = m->get("beth");
-      for (size_t i = 0; i < stories.all_.size(); i++)
-        if (stories.book()[i] == &story()) stories.all_[i].m.set("paid", gEnv.day);
-      places.pay(120, "The drives of Oak Street"), hero.hp = 1;
-      gDash.talk("BETH", shares ? "I did Sam's. He slept in his bed, for once. Soup's on the stove." : "You're quick. Soup's on the stove.");
-    }
-  }
   if (!r && !job) {
     now.shovel = false;
     if (dug && len(flat(hero.p - tale::at(3115, -10).at())) > 110) dug = 0;
@@ -642,6 +669,7 @@ static void tick(Snap &s) {
       if (d < 9 && (now.barkT -= dt) < 0) now.barkT = 22, kevin.bark(.6f);
     }
   }
+  if (now.dog == 7 && key == "dog" && r->at > 5 && len(flat(kevinHome() - hero.p)) < 90) kevin.put(kevinHome(), PI), kevin.stay(true), kevin.happyTo = .7f, now.dog = 6;  // he was home first
   if (now.dog == 6 && kevin.pace > 0 && kevin.there(1)) kevin.stay(true);
   if (now.dog == 5 && now.away >= 0 && cars.v[now.away].on) {  // on the seat beside him
     const Vehicle &v = cars.v[now.away];
@@ -764,7 +792,7 @@ static Cond moved(bool yes) {  // Halina: before she moves, and on Sundays again
 // What is left of it: the drives on a snowy morning, once a day, and soup on Sundays.
 static void stays(Run &r) {
   const vec3 gate = kerb(3104, -59).at();
-  if (job) return;  // tick() has it: the last drive is further off than this reaches
+  if (job) return;  // see work()
   if (!near2(gate, hero.p, 3, 3) || hero.mode != PM_FOOT) return;
   if (gEnv.hour >= 5.5f && gEnv.hour < 11 && gEnv.snow > .5f && r.m.get("paid") != gEnv.day) {
     if (r.ask("do the drives, for $120 and soup")) job = 1, snowOn(r.m.get("beth") ? 5 : 7);
@@ -951,8 +979,7 @@ static Story make() {
           say({{HALINA, "I'm not crying, it's the wind. Down to the end first. I want them to see I have a driver."}}),
           until([](Run &r, float) {
             r.place(TERRENCE, kerb(3107, 3)), r.place(SAM, kerb(3121, 45)), r.place(MARCEL, kerb(3150, 88)), r.place(JOY, kerb(3151, 91.5f));
-            kevin.put(gTown.up({3153, 1, 97}), PI), kevin.stay(true), kevin.happyTo = 1, now.dog = 6;
-            return true;
+            return parade(), true;
           }),
           drive(tale::at(3181.0f, 212, 72), "Once down the street first. Slowly", 0).also([](Run &r, float) {
             const auto once = [&](int k, float z, int who, const char *t) {

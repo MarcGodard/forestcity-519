@@ -197,6 +197,7 @@ struct Homes {
       if (!t) return;
       aim.i = Kit::homeOf(*t);
     }
+    if (aim.i >= 0 && !owns(aim.i) && storyHouse(all()[aim.i].door)) return void((aim.kind = Aim::NO_WAY, aim.i = -1));  // somebody lives there now
     if (aim.i >= 0) return void((aim.kind = Aim::OPEN, aim.h = all()[aim.i]));
     aim.kind = Kit::homeAt(*t, aim.h) ? Aim::RENT : Aim::NO_WAY;
     aim.what = t->kind == TB_HOUSE ? "HOUSE TO RENT" : t->kind == TB_ROW ? "FLAT OVER THE SHOPS" : "FLAT TO RENT";
