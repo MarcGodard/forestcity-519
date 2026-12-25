@@ -12,6 +12,7 @@ struct Solid {
   float cx, cz, hx, hz, cs, sn, y0, ya, yb, R;
   int surf;
   bool thin;
+  uint8_t rim = 0;    // piece of the wall round the speedway (1) or before its pits (2): a car slides along the whole of it, see Contacts::rims()
   bool heap = false;  // rubble: no body of its own, the land is so much higher there, see World::over()
   int prop = -1, np = 0, house = -1;  // house: see wreck.h
   int ring = 0;                       // pieces of one bowl: its platforms are no walls to whoever rides up beside them
@@ -554,6 +555,7 @@ struct Kit {
 #include "kit_homes.inc"
 #include "kit_odd.inc"
 #include "kit_remember.inc"
+#include "kit_speedway.inc"
 #include "kit_water.inc"
 #include "kit_fair.inc"
 #include "kit_roadside.inc"

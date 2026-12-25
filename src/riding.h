@@ -156,7 +156,7 @@ struct Riding {
     wait(dt);
     if (missions.cur == Missions::BUS && missions.bus.trip >= 0 && hero.veh >= 0) duty = cars.v[hero.veh].gen;
     else if (duty && missions.cur != Missions::BUS) Buses::empty(duty), duty = 0;
-    gEnv.calm = !gEnv.live && (on || gRail.on || buses.waiting >= 0 || buses.follow || slow || (missions.cur == Missions::BUS && missions.bus.trip >= 0));
+    gEnv.calm = !gEnv.live && (on || gRail.on || buses.waiting >= 0 || buses.follow || slow || gTown.oval.calm || (missions.cur == Missions::BUS && missions.bus.trip >= 0));
     const Buses::Run *q = on ? bus() : nullptr;
     gEnv.pace = q && paces ? clampf(1 - (q->late - 20) / 200, .35f, 1) : 1;
   }

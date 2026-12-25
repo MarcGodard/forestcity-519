@@ -2087,8 +2087,9 @@ struct Player {
     if (knock.t < 0 || (knock.t += DT) < .13f) return;
     knock.t = -1;
     const float jolt = std::min(knock.mag, len(knock.v0 - c.v) * 1.15f) * (c.s().mass > 4000 ? .55f : 1);
-    if (jolt > 8) hero.hurt((jolt - 8) * .008f);
-    if (hero.mode != PM_CAR || jolt <= 27 || !knock.front) return;
+    const bool belted = c.kind == VK_STOCK;  // six belts, a helmet and a cage
+    if (jolt > 8) hero.hurt((jolt - 8) * (belted ? .003f : .008f));
+    if (belted || hero.mode != PM_CAR || jolt <= 27 || !knock.front) return;
     c.broken |= 1u << VP_GLASS_F;
     sk = headFirst(seated(c, look), c.right());
     fx.shards(c.at({c.s().half.x * .3f, c.s().cy + c.s().half.y * .6f, 0}), c.fwd() * 6, 40);
