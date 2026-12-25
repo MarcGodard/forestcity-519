@@ -13,8 +13,10 @@
         {"mustang", 11779, 5341, 11, "TWO SCREENS. OPEN AT DUSK. Tune your radio, keep your parking lights on.", {}},
         {"gum", 1462, -649, 8, "Up under the roof, nearly gone: FOREST CITY GUM CO. A card in every pack.", {"They made gum and hockey cards in there. The whole street smelled of it.", "Those apartments? Bubble gum factory, 1928."}},
         {"games", 162, -198, 10, "The paint is nearly gone. A pyramid, an eye, and the word GAMES.", {"There was an arcade right here. Forty games and a pharaoh.", "I left a whole paper route's worth of quarters around here."}},
+        {"biscuits", 3235, -1300, 5, "Four bolts and a clean rectangle. There was a plaque here once.", {"White as sugar when it opened, 1914. The sunshine palace, they called it.", "You could tell which cookie it was by the wind.", "A gym, a library and tennis courts. For a biscuit factory!"}},
         {"periscope", 200.5f, 71.8f, 4, "Behind the glass hangs the lower end of a submarine's periscope. The upper end looks out over the roofs.", {"Look up. No, higher. That's a periscope.", "You could get a tent, a trumpet and a trench coat in one shop."}},
         {"office", 261, 172, 6, "Layers of old posters. Every band you ever loved played here before you had heard of them.", {"Best bands I ever saw were in there. You could touch the drummer.", "It was a railway hotel once. The trains still shake the glasses.", "Dark since 2020. I still walk by, just in case."}},
+        {"cereal", 2990, -1130, 5, nullptr, {"They made breakfast for half the country in there, till 2014.", "Toasted corn on the west wind. That's how you knew it was Monday."}},
     };
     return all;
   }
@@ -317,6 +319,23 @@
     decal(m, {8.6f, 12.4f, .06f}, {17, 0, 0}, {0, .97f, 0}, tPast[0], 0, {.95f, .95f, .95f});
     raise(from, gTown.lift(c.x, c.y));
   }
+  void pastPlaque() {  // the works on Dundas Street: the plaque of 1991 is missing, says the library
+    const vec2 a{3228.9f, -1301.1f}, b{3241.4f, -1305.6f}, c = (a + b) * .5f;
+    const Mark from = mark();
+    MB m = pastWall(a, b);
+    const float x = 2.2f, y = 1.35f;
+    m.st = S(0xb9b4a4, M_PLAIN, .9f);
+    flatWall(m, x - .5f, x + .5f, y - .4f, y + .4f, .34f);
+    m.st = S(0xf2f0e6, M_PLAIN, .9f);  // cleaner than the wall round it
+    flatWall(m, x - .44f, x + .44f, y - .34f, y + .34f, .345f);
+    m.st = S(0x6e4630, M_METAL, .8f, 0, .3f);
+    for (float u : {-.38f, .38f})
+      for (float v : {-.28f, .28f}) {
+        m.cyl({x + u, y + v, .33f}, {x + u, y + v, .39f}, .014f, .014f, 6);
+        flatWall(m, x + u - .008f, x + u + .008f, y + v - .16f, y + v, .347f);  // rust runs down
+      }
+    raise(from, gTown.lift(c.x, c.y));
+  }
   // King Street: the store that sold everything had the periscope of a submarine through its roof, to look at the city with.
   void pastPeriscope() {
     const vec2 o{202.6f, 77.3f};
@@ -365,6 +384,7 @@
     if (in(11856, 5505)) pastDriveIn();
     if (in(1466, -651)) pastFrieze();
     if (in(153, -196)) pastGhost({156.9f, -187.5f}, {150.9f, -204.8f}, 4.2f, 2.8f, 8.6f, 6, tPast[1], 0xb8a884);
+    if (in(3235, -1303)) pastPlaque();
     if (in(202, 77)) pastPeriscope();
     if (in(257, 172)) pastOffice();
   }

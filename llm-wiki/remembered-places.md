@@ -39,6 +39,7 @@ from what a search engine told of them, 2026-12-25.
 | Call the Office | Layers of band posters by the door; hip roof (after a bake); Saturdays after nine a bass through the wall | York and Clarence, closed indefinitely in November 2020 ([Global News](https://globalnews.ca/news/7481095/iconic-london-ont-venue-call-the-office-to-close-indefinitely/amp/)). Roof, dark green, off the aerial photograph; 9 to 13 m high in the federal lidar | Two floors, colours, lettering, posters. The bass is the owner's wish, the real one is silent |
 | O-Pee-Chee | Ghost sign FOREST CITY GUM CO. on the end wall | 430 Adelaide Street, built 1928, in use until 1989, apartments now ([London Room](https://images.ourontario.ca/london/2297815/data), from a search) | No such sign is known: made up, with a made-up name |
 | Ace Arcade | Faded wall painting: a pyramid, an eye, GAMES | Dundas and Clarence, a photograph of 1999 ([Time Warps Again](https://timewarpsagain.blogspot.com/2025/11)); 396 Clarence, mock Egyptian inside, from the owner | Which lot it was, and the painting |
+| McCormick's | A clean rectangle and four bolts by the entrance | Works of 1914, plaque no. 35 of 1991 "currently missing" ([library](https://lpl.ca/books-digital/explore/london-room/local-historic-sites/mccormick-mfg-co)); "sunshine palace" ([Talking Walls](https://www.talkingwallsphoto.com/?p=93)) | Where the plaque hung |
 
 Lines only, too little known or something else stands there today: Jim Bob Ray's
 (585 Richmond, since 2015 the brew pub next to Joe Kool's), Kellogg's, Mother's, the
