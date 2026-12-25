@@ -157,13 +157,14 @@
       std::string s = r ? fmt("%s %d step %d/%zu kind %d t %.1f", r->story.key, r->c + 1, r->at, r->ch.step.size(), r->at >= 0 && r->at < (int)r->ch.step.size() ? (int)r->ch.step[r->at].kind : -1, r->t) : "none";
       if (r)
         for (auto &q : r->m.note) s += " " + q.first + "=" + std::to_string(q.second);
+      if (gDash.goalOn) s += fmt(" goal %.0f %.0f", gDash.goal.x, gDash.goal.z);
       if (r && r->hook && hero.veh >= 0 && r->at >= 0)
         if (const Vehicle *v = missions.veh(r->ch.step[r->at].slot)) s += fmt(" [strap %.2f, %.2f m, pull %.2f, his %.1f its %.1f m/s, askew %.0f, health %.2f]", r->strap, len(r->hooks[1] - r->hooks[0]), r->pull, len(cars.v[hero.veh].v), len(v->v), fabsf(wrapPi(v->yaw() - cars.v[hero.veh].yaw())) * 57.3f, v->health);
       fprintf(stderr, "tale %s | job %d at %.0f %.0f veh %d hp %.2f $%ld heat %.1f | %s | %s | %s: %s | %s\n", s.c_str(), missions.cur, hero.p.x, hero.p.z, hero.veh, hero.hp, hero.cash, hero.heat, gDash.task.c_str(), gDash.tipT > 0 ? gDash.tip.c_str() : "",
               gDash.line.empty() ? "" : gDash.line[0].who.c_str(), gDash.line.empty() ? "" : gDash.line[0].text.c_str(), gDash.big.empty() ? "" : (gDash.big[0].a + ", " + gDash.big[0].b).c_str());
       return true;
     }
-    if (c.what == "taleplay") {  // every tick. Presses what the screen asks for and jumps to every goal: n[0] the option he takes, n[1] 1: does not jump but only presses
+    if (c.what == "taleplay") {  // every tick. Presses what the screen asks for and jumps to every goal: n[0] the option he takes, n[1] 1: does not jump but only presses, n[2] stops at that step
       static float quiet = 0;
       static size_t asked = 0;  // more than one digit: a digit for each question in turn, counted among what is offered
       static int last = -1;
@@ -177,6 +178,7 @@
       if (places.busy() || quiet < 1) return true;
       const tale::Run *r = stories.run_;
       const tale::Step *q = r && r->at >= 0 && r->at < (int)r->ch.step.size() ? &r->ch.step[r->at] : nullptr;
+      if (c.n[2] > 0 && r && r->at >= (int)c.n[2]) return true;
       if (q && q->kind == tale::Step::CHOOSE) {
         if (last != r->at) asked += last >= 0, last = r->at;
         int n = 0;

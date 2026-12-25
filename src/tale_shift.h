@@ -3,25 +3,38 @@ namespace tale {
 namespace shift {
 enum { ROSA, WENDELL, IMRAN, GUS, LYLE, GUS_TUESDAY };
 
+// In winter each keeps what he is known by, instead of the coat and the black toque that everybody gets.
+static Look cold(Look l, int topT, unsigned top, int pat = 0) {
+  if (gEnv.season != Env::WINTER) return l;
+  l.topT = topT, l.top = rgb(top), l.pat = pat, l.shirt = false, l.longS = true;
+  l.wear |= WR_GLOVES, l.glove = rgb(0x26272b), l.shoeT = 2, l.part = PART_DRESSED;
+  return l;
+}
 static Look rosa() {
   Look l = folk(23, true, .7f, 2, 0x3a4650, 0x33363c);
-  return l.hairT = 9, l.hair = rgb(0xa8a49e), l.wear = WR_VEST, l.scale = .92f, l.shoeT = 2, l.glasses = 0, l;
+  l.hairT = 9, l.hair = rgb(0xa8a49e), l.wear = WR_VEST, l.scale = .92f, l.shoeT = 2, l.glasses = 1, l.makeup = 1;
+  return cold(l, 2, 0x3a4650);
 }
 static Look wendell() {
   Look l = folk(36, false, .7f, 0, 0x8a2c26, 0x3a4456);
-  return l.shirt = l.longS = true, l.pat = 1, l.top2 = rgb(0x1e1c1c), l.hatT = 2, l.hat = rgb(0x2f4a36), l.belly = .9f, l.bulk = 1.14f, l.scale = 1.04f, l.legT = 1, l.shoeT = 2, l.beard = 2, l;
+  l.shirt = l.longS = true, l.pat = 1, l.top2 = rgb(0x1e1c1c), l.hatT = 2, l.hat = rgb(0x2f4a36), l.belly = .9f, l.bulk = 1.14f, l.scale = 1.04f, l.legT = 1, l.shoeT = 2, l.beard = 2;
+  return cold(l, 5, 0x7a2a24);
 }
 static Look imran() {
   Look l = folk(77, false, .1f, 0, 0x9ab4cc, 0x3c3a38);
-  return l.skin = rgb(0x9a6a48), l.hair = rgb(0x1a1412), l.hairT = 11, l.shirt = l.longS = true, l.glasses = 1, l.bag = 1, l.shoeT = 1, l.beard = 0, l;
+  l.skin = rgb(0x9a6a48), l.hair = rgb(0x1a1412), l.hairT = 11, l.shirt = l.longS = true, l.glasses = 1, l.bag = 1, l.shoeT = 1, l.beard = 0;
+  return cold(l, 5, 0x2c4c78);
 }
 static Look gus() {
   Look l = folk(64, false, .95f, 0, 0x6a5a40, 0x4c463e);
-  return l.longS = true, l.pat = 8, l.hatT = 4, l.hat = rgb(0x5a5348), l.shoeT = 1, l.scale = .96f, l.beard = 0, l;
+  l.longS = true, l.pat = 8, l.hatT = 4, l.hat = rgb(0x5a5348), l.shoeT = 1, l.scale = .96f, l.beard = 0;
+  l = cold(l, 3, 0x5a4a38);
+  return gEnv.season == Env::WINTER ? l.wear |= WR_SCARF, l : l;
 }
 static Look lyle() {
   Look l = folk(52, false, .5f, 2, 0x8a7450, 0x2e3238);
-  return l.shoeT = 2, l.beard = 0, l.hatT = 0, l;
+  l.shoeT = 2, l.beard = 0, l.hatT = 0;
+  return cold(l, 2, 0x8a7450, 4);
 }
 
 static Cond stage(int a, int b) {  // so many chapters done
@@ -96,7 +109,7 @@ static bool settle(Run &r, float) {
 static void lastBite(Run &r, float) {  // he does not drive off before there is something to follow him with, the second time neither
   Vehicle *v = r.car(1);
   const Vehicle *his = r.his();
-  if (!v || r.k || len(flat(v->p - at(6591, -669.3f).at())) > 1.5f || (his && his->s().cls != VC_BICYCLE)) return;
+  if (!v || r.k || len(flat(v->p - at(6582, -657).at())) > 1.5f || (his && his->s().cls != VC_BICYCLE)) return;
   v->v = v->w = {0, 0, 0}, r.awayT = 0;
   gDash.hint("Get a car first. He is on his last bite", .2f);
 }
@@ -128,7 +141,7 @@ static void after_(Run &r) {  // once a day somebody has to carry the coffee
   });
 }
 
-static const Spot DESK = at(6594, 181, 45), DOCK = at(6640, 188), TRUCK = at(6690.9f, 165.8f, 339), BUN = at(6580, -667);
+static const Spot DESK = at(6594, 181, 45), DOCK = at(6604, 190), TRUCK = at(6690.9f, 165.8f, 339), BUN = at(6580, -667);
 static const unsigned GREEN = 0x7f9a80, WHITE = 0xe6e6e2;
 
 static const Story S = {
@@ -140,17 +153,17 @@ static const Story S = {
           {"Hello, coffee. Joan has forgiven you.", stage(1, 7) && cups(0, 3)},
           {"There is a gap in my floor, and I walk round it.", stage(5, 5)},
           {"The second shift is in. Hear it?", over()}}},
-        {"WENDELL", wendell, at(6700, 170, 200), wendellIs(), {{"She's a good truck. She's had two owners. I was both."}, {"Days. I'm asleep by ten. My back sends its love.", over()}}},
+        {"WENDELL", wendell, at(6700, 170, 200), wendellIs(), {{"She's a good truck. The lettering came with her. So did the clutch."}, {"Days. I'm asleep by ten. My back sends its love.", over()}}},
         {"IMRAN", imran, at(6590, 186, 45), imranIs(), {{"Oh. Hello. I am on a break. It is a planned break."}, {"I tell everybody about our train. Nobody else has waited for it.", stage(3, 7) && is("way", 1)}, {"It pulls left. I hear it now. I hear it at home.", over()}}},
         {"GUS", gus, kerb(3711, 488), gusIs(), {{"Listen to that. No, wait for the end. There."}, {"Nine still running? You tell the boy: ears.", stage(7, 99)}}},
         {"LYLE", lyle, at(7739, 598, 180), When().hours(9, 17).if_(stage(6, 99)), {{"I ask for papers now. It has been very quiet."}}},
         {"GUS", gus, at(6586, 181, 45), When().if_({tuesday}), {{"Tuesdays I teach. He writes it down. You can't write it down."}}},
     },
     {
-        {0, VK_TRUCK, at(44.7f, 569.2f, 160), GREEN, 1, stage(1, 1)},
-        {0, VK_TRUCK, at(6172, -3905, 90), GREEN, .9f, stage(4, 4)},
-        {0, VK_TRUCK, TRUCK, GREEN, .9f, stage(0, 7) || !is("kept", 0)},
-        {1, VK_PICKUP, at(6591, -669.3f, 339), WHITE, 1, stage(5, 5)},
+        {0, VK_TRUCK, at(44.7f, 569.2f, 160), GREEN, 1, stage(1, 1), 2},
+        {0, VK_TRUCK, at(6172, -3905, 90), GREEN, .9f, stage(4, 4), 2},
+        {0, VK_TRUCK, TRUCK, GREEN, .9f, stage(0, 7) || !is("kept", 0), 2},
+        {1, VK_PICKUP, at(6582, -657, 339), WHITE, 1, stage(5, 5)},
         {1, VK_PICKUP, at(7700.9f, 609.4f, 339), WHITE, 1, stage(6, 99)},
     },
     {
@@ -183,7 +196,7 @@ static const Story S = {
              talk({{WENDELL, "Hinges, for the Windsor coach. Then my back went. I heard it go."},
                    {YOU, "Which way?"},
                    {WENDELL, "Up Talbot, across York. Can't miss it. I'm going to lie on this lawn for a while."}}),
-             drive(at(-106.8f, 339.3f, 341), "To the bus station on York. Straight up Talbot, he says", 0).whole(.25f).by(330, "missed").later(20, {{WENDELL, "Quick thought. How tall is a truck?"}}),
+             drive(at(-106.8f, 339.3f, 341), "To the bus station on York. Straight up Talbot, he says", 0).whole(.25f).by(270, "missed").later(20, {{WENDELL, "Quick thought. How tall is a truck?"}}),
              pass(10, "Six skids, one porter, no comment"),
              say({{WENDELL, "You went round! I've been up Talbot twice. Well. Once and a half.", !is("missed")}, {WENDELL, "There's another at six. Windsor's not going anywhere.", is("missed")}}),
          },
@@ -250,7 +263,7 @@ static const Story S = {
         {"lyle", "SCRAP PRICE", IMRAN, "Imran, from the plant. I think I have found L. He is at the bakery. I am behind a bush. Please come.", When().days(1).hours(9, 17),
          {
              talk({{IMRAN, "White pickup. He has been eating one bun for twenty minutes."}, {IMRAN, "I am not made for this. You go."}}),
-             followCar(1, LYLE, {at(6900, 80), at(7110, 575), at(7194, 805), at(7700.9f, 609.4f, 339)}, "Stay behind the white pickup, not too close", 18, 160, 12).also(lastBite),
+             followCar(1, LYLE, {at(7104, 577), at(7194, 805), at(7700.9f, 609.4f, 339)}, "Stay behind the white pickup, not too close", 12, 160, 12).also(lastBite),
              put(LYLE, at(7703, 612.5f, 90)),
              talk({{LYLE, "You drove behind me the whole way. You signal very nicely."},
                    {YOU, "The block from Wendell's truck. It's a die. It makes the hinge on a school bus door."},
@@ -284,7 +297,11 @@ static const Story S = {
              say({{GUS, "My mother packed boxes in there. You could tell her shift by the smell of her coat."}, {GUS, "All right. That's enough of that. Drive."}}).if_(is("cookies")),
              drive(DOCK, "Bring Gus to the plant").by(780, "slow"),
              out(GUS),
-             walk(GUS, at(6596, 185)),
+             walk(GUS, at(6596, 184)),
+             until([](Run &r, float) {
+               const CastMember *a = r.person(GUS);
+               return !a || a->there() || r.t > 15;
+             }),
              talk({{ROSA, "I had tea ready. Then I had cold tea ready.", is("slow")}, {ROSA, "Gus. You got old."}, {GUS, "You got loud. Where is he?"}}),
              pass(180, "Three hours, one hammer"),
              until(thumps),
