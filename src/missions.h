@@ -163,6 +163,7 @@ struct CastMember {
   };
   bool on = false, vanish = false;
   int who = 0, pose = 0;  // pose: PoseKind he holds while he stands
+  int hold = 0;           // what his hands do then, see Hold: HD_HAIL waves, HD_DANCE dances
   Look look;
   vec3 p, to, home;
   float yaw = 0, face = 0, sp = 0, ph = 0, pace = 1.7f, stuck = 0;
@@ -250,7 +251,8 @@ struct CastMember {
     if (d > 150) return;
     n.talk = talking ? 1.f : 0;
     if (pose && n.speed < .1f) n.pose = pose, n.a = 1;
-    Skel sk = npcSkel(n, look, s);
+    if (hold && n.speed < .1f) n.hold = (int8_t)hold, n.phone = 1;
+    Skel sk = n.hold ? personSkel(n, look, s) : npcSkel(n, look, s);
     if (d < 25) footing(sk, n, look, d < 8.5f);
     if (d < 8.5f) eyesOf(n, sk, s);
     drawPerson(b, sk, look, lodFor(d));

@@ -157,6 +157,7 @@
 //   listen=name,parts  what is heard in that span as a WAV file beside the saves, parts > 0: that many parts of the sound each alone as well, see listen.inc (give a span)
 //   date=y,m,d,h  that day, at that hour (0: the same)    heaven=k,m  k: 1 a satellite, 2 meteors, 4 northern lights, whatever the night; m: the faintest magnitude he sees    stands  how dark it is for the eye, stands=1 and where sun, moon and planets are (give a span)
 //   tales=-1  checks every story    tale=key,n  before the person of chapter n    talenote=key,note,value    talelog=1  what the chapter does, every second (give a span)    taleshops=a  every door that sells that    talelot=x,z,r  the nearest open lot    taleplay=k  goes through whatever chapter by itself: E, jumps to the goals, takes option k (give a span)    talecars=kind  every car of that kind about    talebook=1  which stories are on    talewait=key  the days until its next chapter go by    taledent=.3  dents his car, or the nearest    talego=1  to where the step wants him: see llm-wiki/stories.md
+//   lay=x,z,w,h  prints what lies on the ground there    outage=x,z,r,1  no lamp and no window burns there    kevin=ahead,right,pose,speed,turn  the dog of src/tale_oak.h: see oak.inc    oakrooms=1  the rooms of her house    oakstate=1  what of the story is about    oakplay=options,far,rash  goes through a chapter by the keys (give a span)
 #include "bench.inc"
 #include "listen.inc"
 #include "buses.inc"
@@ -427,6 +428,7 @@ struct Take {
   }
 #include "backing.inc"
 #include "tales.inc"
+#include "oak.inc"
 #include "beam.inc"
 #include "trades.inc"
 #include "pilot.inc"
@@ -436,7 +438,7 @@ struct Take {
   }
   void act(const Cue &c) {
     const float *n = c.n;
-    if (tales(c)) return;
+    if (tales(c) || oak(c)) return;
     if (c.what == "v") {
       if (hero.veh >= 0) nudge(hero.veh, n[0]);
       if (Vehicle *t = hero.veh >= 0 ? cars.mate(cars.v[hero.veh]) : nullptr) nudge(t->id, n[0]);
@@ -2261,6 +2263,8 @@ struct Take {
           v.p = a + d * s, v.v = d * c.n[3], v.w = {0, 0, 0}, v.health = v.fuel = 1;
           v.q = qbasis(d, {0, 1, 0});
           mcam.yaw = atan2f(d.z, d.x);
+        } else if (c.what == "oakplay") {
+          oakPlay(c, want);
         } else if (c.what == "feel") {  // twice a second, for what gear changes
           static int k = 0;
           static float near_ = 999;  // the closest any car came since the last line

@@ -302,7 +302,7 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
 
 // Shared by every stage that needs light, sky or weather. The Frame block is filled once per frame by Renderer::environment().
 static const char *GLSL_COMMON = R"GLSL(
-layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas,uEdge,uEdgeK,uHor[8],uIce,uYear,uDome,uOpenK; };
+layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas,uEdge,uEdgeK,uHor[8],uIce,uYear,uDome,uOpenK,uOut; };
 #define PACK (uRainP.y>.5)      // a city pack: heights above the sea say nothing there
       // uYear.x: day of the year, for the trees of a city pack; y: which part of the pattern the clouds of that day are; z: how much more or less of them than usual. w: 1 when FS_SSR lays the sky and the banks on open water, which then must not have the sky already. uSeas: snow on the ground, then 1 in summer, in spring, in winter; nothing of these in autumn
       // uDome, at night: light over the city low in the sky, xz towards it, y all round, w towards it
@@ -314,6 +314,7 @@ layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 
 #define uWet uEnvA.y
 #define uRain uEnvA.z
 #define uHomes uEnvA.w
+float power(vec2 p){ return distance(p,uOut.xy)<uOut.z?1.-uOut.w:1.; }      // 0 where the street has no current, see Renderer::outage
 #define uOffice uEnvB.x
 #define uGain uEnvB.y
 #define uCloud uEnvB.z
@@ -390,7 +391,7 @@ vec3 wire(vec3 p,vec3 e,int kind,vec2 uv){
 }
 #endif
 // The city's street lamps beyond the reach of real lights: pools along the kerbs, seen from afar as strings of orange. x: strength at p
-float lampGlow(vec3 p){ float d=length(p.xz-uCam.xz),f=smoothstep(120.,175.,d); if(f<=0.||uNight<=.01) return 0.; vec2 q=p.xz; float in_=PACK?1.:step(-478.,q.x)*step(q.x,1908.),lo=PACK?0.:in_>0.?p.y:q.x<-1370.?p.y-40.:p.y-2.; f*=mix(.14,1.,in_); float r=(.55+.45*cos(q.x*.2417))*(.55+.45*cos(q.y*.2417)); return (PACK?.55:1.)*f*uNight*exp(-max(lo-1.,0.)*.13)*mix(.45,.35+r,exp(-d*.0018)); }
+float lampGlow(vec3 p){ float d=length(p.xz-uCam.xz),f=smoothstep(120.,175.,d)*power(p.xz); if(f<=0.||uNight<=.01) return 0.; vec2 q=p.xz; float in_=PACK?1.:step(-478.,q.x)*step(q.x,1908.),lo=PACK?0.:in_>0.?p.y:q.x<-1370.?p.y-40.:p.y-2.; f*=mix(.14,1.,in_); float r=(.55+.45*cos(q.x*.2417))*(.55+.45*cos(q.y*.2417)); return (PACK?.55:1.)*f*uNight*exp(-max(lo-1.,0.)*.13)*mix(.45,.35+r,exp(-d*.0018)); }
 // ---- rain lying on the ground. x: damp, y: standing water, z: depth ----
 vec3 pools(vec2 p){ if(uWet<.01) return vec3(0.); float n=nsl(p*.021,1.)*.55+nsl(p*.093+.31,1.)*.45; return vec3(uWet,smoothstep(.565,.625,n+uWet*.055)*smoothstep(.15,.7,uWet),clamp((n-.55)*6.,0.,1.)); }
 // ---- ice, as Snow::ice() has it: which squares of 2 m it forms on, how far it has, and the patches it comes in ----
@@ -1035,7 +1036,7 @@ void main(){
       const vec4 WR[8]=vec4[8](vec4(.62,.90,2.75,.15),vec4(.74,.85,2.85,.24),vec4(1.34,.95,2.45,.07),vec4(.72,.72,2.92,.34),vec4(1.34,.62,3.04,.50),vec4(1.46,.98,3.18,.06),vec4(1.30,.72,3.02,.20),vec4(.70,.90,2.80,.20));      // half width, sill, head, depth of the reveal
       const vec2 P=vec2(3.2,3.4); vec4 w=WR[st]; vec2 id2=floor(uv/P),q=uv-id2*P-vec2(1.6,0.),lo=vec2(-w.x,w.y),up=vec2(w.x,w.z); float r=h21(id2*1.37+7.3),far=smoothstep(.40,1.0,max(f2.x/P.x,f2.y/P.y)),near=1.-smoothstep(.05,.14,fw),mean=(up.x-lo.x)*(up.y-lo.y)/(P.x*P.y);
       vec2 g=q+d.xy/d.z*w.w*near; open=inside(q,lo,up,f2); pane=open*inside(g,lo,up,f2); open=mix(open,mean,far); pane=mix(pane,mean*.93,far);
-      bool off=st>=3&&st<=5; float lv=max(log2(fw*2.2),0.),cs=exp2(floor(lv)); vec2 lc=floor(id2/cs); float share=off?uOffice*mix(.25,1.5,h21(vec2(floor(id2.y),floor(uv.x/64.)*3.1))):uHomes; share=clamp(share,0.,.96); float lit=mix(step(1.-share,h21(lc*2.13+.7)),share,1.-1./(cs*mix(1.,2.,fract(lv))));
+      bool off=st>=3&&st<=5; float lv=max(log2(fw*2.2),0.),cs=exp2(floor(lv)); vec2 lc=floor(id2/cs); float share=off?uOffice*mix(.25,1.5,h21(vec2(floor(id2.y),floor(uv.x/64.)*3.1))):uHomes; share=clamp(share,0.,.96)*power(vP.xz); float lit=mix(step(1.-share,h21(lc*2.13+.7)),share,1.-1./(cs*mix(1.,2.,fract(lv))));
       if(pane>.004){
         float shg=sh; if(near>0.&&sh>0.&&sl.z<0.){ vec2 s3=g+sl.xy/max(-sl.z,.04)*w.w; shg*=mix(1.,inside(s3,lo,up,vec2(.03)),near); }
         glass=windowCol(g,lo,up,r,d,N,V,shg,fw,lit,off?1.:0.,far);
@@ -1099,7 +1100,7 @@ void main(){
     }
 #endif
   } else if(id==4){                                // apartment glass with a room behind it, set in a modelled frame
-    vec2 cid=floor(uv/vec2(3.1,3.3)),lq=vec2(uv.x-cid.x*3.1-1.55,uv.y-cid.y*3.3); float r=h21(cid*1.7+floor(vP.xz*.05)); vec3 R3=normalize(cross(vec3(0,1,0),N)+vec3(1e-4,0,0)); sh=shadowAt(vP,N); float share=mix(uHomes,uOffice*.6,step(.8,h21(floor(vP.xz*.02)))),far=smoothstep(.5,1.6,fw),lit=mix(step(1.-share,fract(r*7.13)),share,far);
+    vec2 cid=floor(uv/vec2(3.1,3.3)),lq=vec2(uv.x-cid.x*3.1-1.55,uv.y-cid.y*3.3); float r=h21(cid*1.7+floor(vP.xz*.05)); vec3 R3=normalize(cross(vec3(0,1,0),N)+vec3(1e-4,0,0)); sh=shadowAt(vP,N); float share=mix(uHomes,uOffice*.6,step(.8,h21(floor(vP.xz*.02))))*power(vP.xz),far=smoothstep(.5,1.6,fw),lit=mix(step(1.-share,fract(r*7.13)),share,far);
     vec3 inn=windowCol(vec2(lq.x*1.05,lq.y),vec2(-.72,.9),vec2(.72,2.7),r,vec3(dot(-V,R3),-V.y,max(dot(V,N),.05)),N,V,sh,fw,lit,0.,far);
     float wob=(nsl(uv*vec2(.055,.04),3.)-.5)*.05*(1.-smoothstep(.05,.3,fw)); vec2 lean=(h22(cid+3.)-.5)*.05; vec3 n2=normalize(N+R3*lean.x+vec3(wob,wob*.6+lean.y,-wob)),R=reflect(-V,n2); float F=.05+.95*pow(1.-clamp(dot(N,V),0.,1.),5.); F=mix(F,1.,mix(.20,.13,uNight));
     vec3 sky_=across(R,N,min(vP.y-1.,uCam.y-1.7),fw,dist,mix(.05,.4,smoothstep(.03,.25,fw))); if(PACK) sky_=desat(sky_,.45)*.85;      // from the street a pane is grey rather than blue
@@ -1333,7 +1334,7 @@ void main(){
     alb=desat(alb,.86)*(.62+.55*gr)*(id==8?.82+.3*h11(k+2.):1.); float j=pline(uv.y/w,.004/w,f2.y/w); alb*=1.-.65*j; rough=id==8?.75:.55; if(hi) N=bump(N,gr*close-j,.0016);
     if(id==9){ float sc=smoothstep(.56,.72,texture(uNoise,uv*vec2(.12,1.9)).r); alb=mix(alb,alb*.58,sc*.5); alb*=1.-.35*smoothstep(.55,.8,ns(uv*.17+.2)); } }
   } else if(id==11){ float w=ns(uv*2.3); alb=desat(alb,.94)*(.88+.10*w+.08*ns(uv*7.1)); wrap=.30; rough=.95; spec=.03;           // cloth
-  } else if(id==16){ emi=alb*(em+1.5*uGain);             // neon, lamps
+  } else if(id==16){ emi=alb*(em+1.5*uGain); if((vId>>26&1)!=0) emi*=power(vP.xz);             // neon, lamps
   } else if(id==17){                               // car paint under clear coat. Some colours carry flakes, all carry dust near the sills and streaks where the rain ran down
     vec3 b=vB; float sat_=max(alb.r,max(alb.g,alb.b)),fl=(vId>>24&1)!=0?step(sat_,.62):0.; clear=1.; rough=max(rough,.42); alb=desat(alb,.94)*(.80+.08*ns(vP.xz*.5));
     float dust=smoothstep(.85,.22,b.y)*(.45+.55*ns(b.xy*vec2(.7,1.3)+b.z)),run=smoothstep(.50,.95,ns(vec2(b.x*2.1+b.z*1.7,b.y*.16+.3)))*smoothstep(.55,.25,abs(N.y)); dust=max(dust,run*.30)*mix(.45,1.,smoothstep(.02,.22,lum(alb)));
@@ -1565,7 +1566,7 @@ void main(){ float r=length(vQ),a,k=vK.x,sd=vK.y; vec3 c=vC.rgb;      // vapour 
 // dimmer, or they would run into one bright line towards the horizon.
 static const char *VS_LAMP = R"GLSL(
 layout(location=0) in vec4 aL; uniform mat4 uVP; out vec3 vC;
-void main(){ float d=distance(aL.xyz,uCam),on=smoothstep(110.,190.,d)*smoothstep(.22,.60,uNight),k=d/2200.; float up=smoothstep(12.,72.,uCam.y-aL.y); on*=mix(1.,clamp(abs(uCam.y-aL.y)/d*25.,.2,1.),smoothstep(900.,1800.,d)); gl_Position=on>0.?uVP*vec4(aL.xyz,1.):vec4(0.,0.,-2.,1.);
+void main(){ float d=distance(aL.xyz,uCam),on=smoothstep(110.,190.,d)*smoothstep(.22,.60,uNight)*power(aL.xz),k=d/2200.; float up=smoothstep(12.,72.,uCam.y-aL.y); on*=mix(1.,clamp(abs(uCam.y-aL.y)/d*25.,.2,1.),smoothstep(900.,1800.,d)); gl_Position=on>0.?uVP*vec4(aL.xyz,1.):vec4(0.,0.,-2.,1.);
   vec4 n=uVP*vec4(mix(aL.xyz,uCam,min(mix(1.5,16.,up)/d,.3)),1.); if(on>0.) gl_Position.z=n.z/n.w*gl_Position.w;      // seen from above they shine through the crowns, as lamps do
   float near=smoothstep(2600.,250.,d); gl_PointSize=max(mix(2.9,4.6,near)*max(uRes.y/1080.,.6),1.1*uRes.y/d);
   vC=(aL.w>.5?vec3(1.,.55,.22):vec3(1.,.88,.68))*uGain*on*mix(1.25,2.6,near)*(1.-hazeAmt(aL.xyz))/(1.+k*k); }
@@ -2713,7 +2714,7 @@ struct FrameU {
   vec4 pal[18], pud[16], rip[8];
   vec4 sunT, sunC, sky, moon, envA, envB, grid, fog, rainP;
   mat4 rainM;
-  vec4 seas, edge, edgeK, hor[8], ice, year, dome, openK;
+  vec4 seas, edge, edgeK, hor[8], ice, year, dome, openK, out;
 };  // the shaders' Frame block, std140
 
 // Everything as large as the picture but the samples, which are two thirds of it, see Renderer::samples. One set for each step of the sharpness; what has been made is kept.
@@ -2906,6 +2907,8 @@ struct Renderer : Targets {
   // quarter of the way out). r: reach in metres. d, cone: spot direction and cosine of its half angle; leave out for a point light.
   void light(vec3 p, vec3 col, float r, vec3 d = {0, 0, 0}, float cone = 0) { lights.push_back({p, col, r, d, cone}); }
 
+  vec4 outage;  // x, z, radius: no lamp and no window burns there; w: 1, or how far it has gone out
+  float power(vec3 p) const { return len(vec2{p.x - outage.x, p.z - outage.y}) < outage.z ? 1 - outage.w : 1; }
   std::vector<vec4> bulbs;  // w: 1 a yellow one
   enum { ICE = 256 };  // squares of 2 m to a side of the chart of where ice forms, see Snow::chart. It goes round and round
   vec4 ice;
@@ -2918,7 +2921,7 @@ struct Renderer : Targets {
   void lampLights(vec3 eye) {
     for (const vec4 &b : bulbs) {
       const vec3 p{b.x, b.y, b.z};
-      if (float k = smooth(185, 125, len(flat(p - eye))) * smooth(.22f, .60f, gEnv.night()); k > 0) light(p, (b.w > .5f ? vec3{2.5f, 1.43f, .60f} : vec3{1.95f, 1.72f, 1.36f}) * k, 22, {0, -1, 0}, .26f);
+      if (float k = smooth(185, 125, len(flat(p - eye))) * smooth(.22f, .60f, gEnv.night()) * power(p); k > 0) light(p, (b.w > .5f ? vec3{2.5f, 1.43f, .60f} : vec3{1.95f, 1.72f, 1.36f}) * k, 22, {0, -1, 0}, .26f);
     }
     bulbs.clear();
   }  // farther away lampGlow in the shaders takes over
@@ -3684,6 +3687,7 @@ struct Renderer : Targets {
     const float w = gEnv.day * 24.f + gEnv.hour;
     fr.year = {gEnv.leafDay(), (float)((gEnv.day * 7919) % 512) / 512, .022f * sinf(w * .37f) + .018f * sinf(w * .11f + 1) - .014f - .12f * smooth(0, -12, e) * (1 - smooth(.10f, .55f, std::max(gEnv.cloud, rain))), 0};  // the heaps of a fair day sink away after sunset, and a clear night is clear
     fr.edge = edge.box;
+    fr.out = outage;
     fr.edgeK = {edge.k.x, edge.k.y, .34f / ex, edge.k.w};
     if (edge.k.x <= 0) fr.edgeK.z = 0;
     fr.envB = {byHour(OF, 9, hr), gain, std::max(grey, .6f * gEnv.cloud), (float)std::min<int>(16, (int)pud.size())};

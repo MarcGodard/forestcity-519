@@ -336,6 +336,7 @@ struct Game {
     fair.step(DT);
     if (fmodf(gTime, 1.f) < DT) thingsPage.tidy();
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
+    tale::oak::work(DT);
     stories.step(DT);   // beside somebody of a story as well
     work.step();        // in its ring E is for the shift, also with a shop door in reach
     shopping.step(DT);  // at the door of a shop E is for what it sells
@@ -368,6 +369,7 @@ struct Game {
     if (hero.mode == PM_BOARD) sk8.write(cur);
     player.write(cur);
     estate.write(cur);
+    tale::oak::tick(cur);
     cars.write(cur);
     net.write(cur);
     life.write(cur);
