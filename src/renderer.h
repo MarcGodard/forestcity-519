@@ -521,7 +521,7 @@ const bool hi=true;
 #endif
 #ifdef COVER
 vec4 out_(vec3 c,float a){ int e=(vId>>27)&3; return vec4(0.,0.,0.,uEdgeK.x>0.&&e>0?a*(1.-gone(vP.xz,max(abs(dFdx(vE.xz)),abs(dFdy(vE.xz))))):a); }
-#define out_ out__
+#define out_ outLit
 #endif
 vec4 out_(vec3 c,float a){ c=c.r+c.g+c.b<1e20?min(c,vec3(48.)):vec3(0.); if(uEdgeK.x>0.){ int e=(vId>>27)&3; float g=e>0?gone(vP.xz,max(abs(dFdx(vE.xz)),abs(dFdy(vE.xz)))):0.; if(g>0.){ c=mix(c,wire(vP,vE,e,vUV),g); return vec4(mix(fogged(c,vP),c,g*uEdgeK.y*.8),a*(1.-g)); } } return vec4(fogged(c,vP),a); }      // what leaves the shader: neither a glint near infinity nor a sliver of a triangle with no direction may get into the smaller copies of the picture. The test comes first: min() turns no number into 48 on some drivers, and those pixels shone white
 float ns(vec2 p){return texture(uNoise,p).r;}
@@ -2377,7 +2377,7 @@ struct Renderer : Targets {
   Target eyeT;
   GLuint seenQ[3] = {};  // whether something mirrored in the last pictures: most dry ones have nothing, and need none of that work
   int seenAt = 0;
-  bool seenOn[3] = {}, mirrors = true;
+  bool seenOn[3] = {}, mirrors = true, asked = false;
   bool glassLooks = false;  // drops or snow on a windshield, which look into the smaller copies of the picture before
   void look() {
     if (!seenQ[0]) glGenQueries(3, seenQ);
@@ -3938,7 +3938,12 @@ struct Renderer : Targets {
       p.v3("uRight", rgt);
       p.v3("uUp", top);
     };
-    if (!raining && river && !lite) look();
+    const bool ask = !raining && river && !lite;
+    if (ask) {
+      if (!asked || len(v.eye - lastEye) > 12) mirrors = true, seenOn[0] = seenOn[1] = seenOn[2] = false;  // a cut, or the first picture after rain: the answers are about another place
+      look();
+    }
+    asked = ask;
     if ((raining || (river && !lite && mirrors) || glassLooks) && !Cost::without(Cost::SCREEN)) {  // wet streets and open water mirror what is on the screen
       tex(TU_A, GL_TEXTURE_2D, hdr.tex);
       glGenerateMipmap(GL_TEXTURE_2D);
