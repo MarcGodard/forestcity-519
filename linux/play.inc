@@ -120,7 +120,7 @@
 //   gigrun=v,k  takes his vehicle to the stop of the job (of the phone, a cab or a bus) at v m/s; k 1: with the keys, as a person would (give a span)    giglog=s  what the job is doing, every s seconds (give a span)
 //   gigtry=n  n offers all over the city, by car: is there a way, can one stand there, is the door open to the street    gigrow=h  the hour's offers: 40 of them at h o'clock, by kind and pay
 //   bench, bench=hz  measures the span it is given, without or with an end to how many pictures a second; bench=hz,1 keeps the last picture beside the saves, bench=hz,0,1 lets sharpness and beat follow the card as the window does (2: with the setting SHARP): frame times as the window would have them, passes on the card, parts of the processor, hitches; see bench.inc and tools/tour.py
-//   rig=bend  hangs a trailer behind the tractor he sits in, or with rig=bend,1 the last one put; rig=0,2: he sits in the nearest of traffic; rigs=1 counts tractors with trailers and tells how they stand (0: the sums only)
+//   rig=bend  hangs a trailer behind the tractor he sits in, or with rig=bend,1 the last one put; rig=0,2: he sits in the nearest of traffic; rig=m,3: a passer-by m behind his trailer; rig=0,4: would those of traffic move over into him; rigs=1 counts tractors with trailers and tells how they stand (0: the sums only)
 //   slide=t  the sliding door of the minivan he sits in opens and closes, t: as in Vehicle::slid
 //   kinds  triangles of every kind of vehicle at each distance, and its size; how many of each stand and set out
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
@@ -448,6 +448,41 @@ struct Take {
         if (b >= 0) cars.v[b].driver = DR_NONE, cars.v[b].mode = VM_SIM, player.enter(b);
         return;
       }
+      if (n[1] == 3 && hero.veh >= 0) {  // somebody in the way of his trailer, metres behind it
+        if (const Vehicle *t = cars.mate(cars.v[hero.veh]))
+          for (auto &q : life.npc)
+            if (q.on && q.mode == Life::M_WALK && q.mate < 0) {
+              q.p = t->at({-t->s().half.x - n[0], 0, 0}), q.p.y = ::W.ground(q.p.x, q.p.z, q.p.y + 1).y;
+              fprintf(stderr, "somebody stands behind the trailer\n");
+              break;
+            }
+        return;
+      }
+      if (n[1] == 4 && hero.veh >= 0) {  // would tractors move over into him, stopped beside the last third of their trailers?
+        int all = 0, into = 0, free_ = 0;
+        for (int i = 0; i < (int)traffic.ag.size(); i++) {
+          auto &a = traffic.ag[i];
+          const Lane &l = gMap.lane[a.plan[0] < 0 ? 0 : a.plan[0]];
+          const int to = l.left >= 0 ? l.left : l.right;
+          if (!a.on || !a.rig || a.st != Traffic::T_DRIVE || to < 0 || a.s < 40) continue;
+          const auto was = a;
+          Vehicle &v = cars.v[hero.veh];
+          const vec3 at = v.p;
+          for (int k = 0; k < 2; k++) {
+            vec3 q, d;
+            traffic.eval(to, a.s - 15, q, d);
+            v.p = k ? at : q, v.q = qaxis({0, 1, 0}, -atan2f(d.z, d.x)), v.v = {0, 0, 0};
+            traffic.obstacles();
+            const bool over = traffic.change(i, to, -99);
+            if (k) free_ += over; else into += over;
+            a = was;
+            traffic.sort();
+          }
+          v.p = at, all++;
+        }
+        fprintf(stderr, "of %d tractors %d move over into him, %d where he is not\n", all, into, free_);
+        return;
+      }
       if (const int i = n[1] > 0 ? put : hero.veh, t = i >= 0 ? cars.hang(i, {1, 1, 1}, n[0] * PI / 180) : -1; t >= 0) cars.v[t].mode = VM_SIM, cars.v[i].mode = VM_SIM;
     } else if (c.what == "rigs") {  // counts them, and how they lie to the road and to each other
       int all = 0, near_ = 0, over = 0, hit = 0;
@@ -460,12 +495,15 @@ struct Take {
           bend = std::max(bend, acosf(clampf(dot(d, a.dir), -1, 1)));
           for (auto &o : traffic.ag)
             if (o.on && &o != &a && fabsf(o.p.y - p.y) < 2.5f) if (const bool in = meet(p, d, VEH[VK_TRAILER].half, o.p, o.dir, VEH[o.kind].half) || (o.rig && meet(p, d, VEH[VK_TRAILER].half, Traffic::trailer(o, e), e, VEH[VK_TRAILER].half)); in) over++, fprintf(stderr, "trailer of #%d (lane %d, lat %.1f to %.1f, v %.1f) in %s (lane %d, lat %.1f to %.1f, v %.1f)\n", (int)(&a - &traffic.ag[0]), a.plan[0], a.lat, a.latT, a.v, VEH[o.kind].name, o.plan[0], o.lat, o.latT, o.v);
-          if (n[0] > 0) fprintf(stderr, "rig #%d at %.0f %.0f v %.1f lane %d bend %.0f %s\n", (int)(&a - &traffic.ag[0]), a.p.x, a.p.z, a.v, a.plan[0], acosf(clampf(dot(d, a.dir), -1, 1)) * 57.3f, a.st != Traffic::T_DRIVE ? "crashed" : "");
+          if (n[0] > 0) fprintf(stderr, "rig #%d at %.0f %.0f v %.1f lane %d of %s turn %d bend %.0f %s\n", (int)(&a - &traffic.ag[0]), a.p.x, a.p.z, a.v, a.plan[0], gMap.road[gMap.lane[a.plan[0]].road].name, gMap.lane[a.plan[0]].turn, acosf(clampf(dot(d, a.dir), -1, 1)) * 57.3f, a.st != Traffic::T_DRIVE ? "crashed" : "");
         }
       fprintf(stderr, "t %.1f rigs %d, near %d, crashed %d, trailers in others %d, most bend %.0f\n", gTime, all, near_, hit, over, bend * 57.3f);
       if (const Vehicle *t = hero.veh >= 0 ? cars.mate(cars.v[hero.veh]) : nullptr) {
         const Vehicle &v = cars.v[hero.veh];
         fprintf(stderr, "his: v %.2f trailer %.2f bend %.1f gap %.3f up %.3f %.3f y %.2f %.2f\n", v.speed() * 3.6f, t->speed() * 3.6f, wrapPi(t->yaw() - v.yaw()) * 57.3f, len(flat(v.at(HITCH) - t->at(KINGPIN))), v.up().y, t->up().y, v.p.y, t->p.y);
+        for (auto &q : life.npc)
+          if (const vec3 l = t->local(q.p); q.on && fabsf(l.z) < 2.5f && fabsf(l.x) < 14) fprintf(stderr, "npc %d mode %d at %.2f %.2f %.2f from the trailer\n", (int)(&q - life.npc), (int)q.mode, l.x, l.y, l.z);
+        fprintf(stderr, "his trailer: engine %d driver %d idle %.1f %.1f mode %d; stars %.2f karma %.0f answers %d\n", t->engine, t->driver, v.idle, t->idle, (int)t->mode, hero.heat, karma.v, cars.culprit(*t));
       }
     } else if (c.what == "paint") {
       if (hero.veh >= 0) cars.v[hero.veh].stolen = false;

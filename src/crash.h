@@ -1135,7 +1135,7 @@ bool Contacts::knock(Shell &s, int id, int from) {
     s.at = h.p;
     s.away = h.n;
   }
-  topple(pi, h.p, h.n, v, vc, s.c->driver);
+  topple(pi, h.p, h.n, v, vc, cars.culprit(*s.c));
   return true;
 }
 // A blow to a building at p on its wall, n out of it. True when that brought it down.
@@ -1204,7 +1204,7 @@ bool Contacts::breach(Shell &s, int id, int from) {
   else
     return false;
   const vec3 n = norm(flat(h.n));
-  if (!batter(house, {h.p.x, s.O.y, h.p.z}, n, w, tall, power, c.driver)) return false;
+  if (!batter(house, {h.p.x, s.O.y, h.p.z}, n, w, tall, power, cars.culprit(c))) return false;
   c.v *= tank ? .8f : .4f;
   return true;
 }
@@ -2169,14 +2169,13 @@ inline void Garage::step(float dt) {
       if (hitched->mode == VM_RAIL) hitched->lane = -1, hitched->in = VehCtl(), hitched->in.brk = 1;
       hitched->mode = VM_SIM, hitched->idle = 0;
     }
-    if (hitched && c.kind == VK_TRAILER) {
+    const bool towed = hitched && c.kind == VK_TRAILER;
+    if (towed) {
       const Vehicle &t = *hitched;
       c.in = VehCtl();
       c.in.brk = std::max(t.in.brk, t.in.thr < 0 && t.speed() > 1.2f ? -t.in.thr : t.in.thr > 0 && t.speed() < -1.2f ? t.in.thr : 0.f);
       if (t.driver == DR_NONE) c.in.brk = 1;
-      c.driver = t.driver > DR_PLAYER ? t.driver : t.driver == DR_PLAYER ? (int)DR_CIVIL : (int)DR_NONE;
-    } else if (c.kind == VK_TRAILER)
-      c.driver = DR_NONE;
+    }
     if (c.mode != VM_SIM) {
       if (c.mode == VM_RAIL && Snow::lies()) Snow::trail(c);
       if (c.soft && c.s().cls == VC_CAR) bendStep(c, {0, 0, 0}, dt);
@@ -2184,14 +2183,14 @@ inline void Garage::step(float dt) {
     }
     bool asked = fabsf(c.in.thr) > .02f || (c.driver == DR_PLAYER && fabsf(c.in.steer) > .02f) || c.soft || c.in.jump;
     asked |= flies(c.kind) && c.driver == DR_PLAYER;
-    asked |= hitched && hitched->mode == VM_SIM && hitched->idle <= 0;
+    asked |= hitched && hitched->mode == VM_SIM && (len(hitched->v) > .09f || fabsf(hitched->in.thr) > .02f);
     asked |= sim.sticks(c.driver) && (sim.lever != sim.engaged || sim.clutch > .05f || sim.stalled);  // his hand and foot work while the car stands
     if (gTown.on && c.driver == DR_PLAYER && tankOf(c.kind) > 0) {  // New York has no petrol stations  // a tank lasts 25 km or 20 minutes in the air: the clock runs twenty times as fast as well
       const float pull = fabsf(c.in.thr);
       c.fuel = std::max(0.f, c.fuel - dt * (flies(c.kind) ? (.4f + .6f * (c.kind == VK_PLANE ? c.aim : 1)) / 1200 : 1 / 3600.f + len(c.v) * (.65f + .7f * pull) / 25000));
       if (c.fuel <= 0) c.in.thr = 0;
     }
-    if (c.driver == DR_NONE) {
+    if (c.driver == DR_NONE && !towed) {
       c.in = VehCtl();
       c.in.hand = true;
       asked = c.soft;
@@ -2332,7 +2331,7 @@ inline void Garage::solve(float dt) {
       c.p += s.move;
     if (flies(c.kind) && s.bang > 12) gBoom.push_back(c.id);
     if (car && c.soft) bendStep(c, s.turnIn(c.v - s.v0), dt);
-    suffer(s, s.foe >= 0 ? v[s.foe].driver : c.driver);
+    suffer(s, culprit(s.foe >= 0 ? v[s.foe] : c));
     debris.kick(s);
   }
 }
@@ -4922,7 +4921,8 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     if (night > .15f && D < 130 && beams < 12 && L & VL_HEAD && (lampL || lampR)) {
       const auto &f = A.info[k];
       vec3 dir = norm(fwd - up * .075f), col = (modern(cutOf(k)) ? vec3{.92f, .94f, .96f} : vec3{1, .87f, .63f}) * (night * 5.4f);
-      if (beams < 3 && lampL && lampR)
+      if (k == VK_TRAILER) {}
+      else if (beams < 3 && lampL && lampR)
         for (float q : {-1.f, 1.f}) R.light(o.p + qrot(o.q, vec3{f.head.x + .06f, f.head.y, f.head.z * q}), col * .62f, 34, norm(dir + rt * (q * .06f)), .90f);
       else
         R.light(o.p + qrot(o.q, vec3{f.head.x + .06f, f.head.y,
@@ -4932,7 +4932,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
                 col * (lampL && lampR ? 1 : .6f), 34, dir, .88f);
       if (beams < 7)
         R.light(o.p + qrot(o.q, vec3{f.tail.x - .25f, f.tail.y, 0}), vec3{1, .05f, .03f} * (night * (L & VL_BRAKE ? 1.7f : .5f)), L & VL_BRAKE ? 5.f : 3.2f);
-      beams++;
+      beams += k != VK_TRAILER;
     }
     if (L & VL_FIRE && D < 160)
       R.light(o.p + up * (sp.cy + .5f) + fwd * (sp.half.x * .4f), vec3{1, .42f, .10f} * (2.6f + .7f * sinf(s.t * 23 + id) + .5f * sinf(s.t * 37)), 13);
