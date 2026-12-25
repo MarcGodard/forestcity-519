@@ -11,6 +11,7 @@
     static const std::vector<Past> all = {
         {"field", -766, -3.6f, 7, "Home plate. They have played ball on this ground since May of 1877.", {"Oldest ball ground in the world still in use, that one.", "My grandfather still called it Tecumseh Park.", "The river has been over second base more than once."}},
         {"mustang", 11779, 5341, 11, "TWO SCREENS. OPEN AT DUSK. Tune your radio, keep your parking lights on.", {}},
+        {"periscope", 200.5f, 71.8f, 4, "Behind the glass hangs the lower end of a submarine's periscope. The upper end looks out over the roofs.", {"Look up. No, higher. That's a periscope.", "You could get a tent, a trumpet and a trench coat in one shop."}},
     };
     return all;
   }
@@ -277,9 +278,30 @@
       lights.push_back({{o.x - .5f, CURB + 2.6f + gTown.lift(o.x, o.y), o.y - 6}, vec3{1, .8f, .5f} * 1.6f, 11, {0, 0, 0}, 0});
     }
   }
+  // King Street: the store that sold everything had the periscope of a submarine through its roof, to look at the city with.
+  void pastPeriscope() {
+    const vec2 o{202.6f, 77.3f};
+    const Mark from = mark();
+    const mat4 X = mAt({o.x, CURB, o.y}, -110 * PI / 180);
+    MB m = mb();
+    m.X = X;
+    m.st = S(0x707a78, M_METAL, .45f, 0, .5f);
+    m.cyl({0, 10.5f, 0}, {0, 15.2f, 0}, .19f, .19f, 14, false);
+    m.st = S(0x8f9896, M_METAL, .3f, 0, .7f);
+    m.cyl({0, 15.2f, 0}, {0, 16.5f, 0}, .12f, .105f, 14, false), m.cyl({0, 14.9f, 0}, {0, 15.25f, 0}, .24f, .24f, 14), m.cyl({0, 16.9f, 0}, {0, 17.08f, 0}, .13f, .06f, 14);
+    m.cyl({0, 16.45f, 0}, {0, 16.95f, 0}, .145f, .145f, 14);
+    m.bbox({.05f, 16.5f, -.1f}, {.2f, 16.9f, .1f});
+    m.st = S(0x16242c, M_METAL, .06f, 0, .9f);
+    m.bbox({.2f, 16.55f, -.075f}, {.205f, 16.85f, .075f});
+    m.st = S(0x5c6462, M_METAL, .5f, 0, .4f);
+    for (int i = 0; i < 3; i++) m.cyl({0, 14.8f, 0}, {1.5f * cosf(i * TAU / 3 + .5f), 11.9f, 1.5f * sinf(i * TAU / 3 + .5f)}, .025f, .025f, 5, false);  // stays
+    solid(SOL_CYL, {o.x, 0, o.y}, {.2f, 0, .2f}, 0, CURB + 11, CURB + 17, CURB + 17, SF_METAL, true);
+    raise(from, gTown.lift(o.x, o.y));
+  }
   void townPast(const TownTile &t, bool fine) {
     if (!fine || gTown.file != "london-on") return;
     const auto in = [&](float x, float z) { return x >= t.x0 && z >= t.z0 && x < t.x0 + Town::T && z < t.z0 + Town::T; };
     if (in(-720, 5)) pastField();
     if (in(11856, 5505)) pastDriveIn();
+    if (in(202, 77)) pastPeriscope();
   }
