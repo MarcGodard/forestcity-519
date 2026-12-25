@@ -97,7 +97,7 @@ things want E.
 | `take(place, THING, "the box", "task")` | walks up, E. THING lies there |
 | `give(WHO, "the box", "task")` | walks up to a person, E |
 | `leave(place, THING, "the box", "task")` | puts it down |
-| `find(place, area, THING, "task")` | searches a circle, has to see it. NOTHING: it is something of the city |
+| `find(place, area, THING, "task")` | searches a circle, has to see it. From outside, the marker stands where the circle begins. NOTHING: it is something of the city |
 | `findCar(slot, middle, area, "task")` | the same for a car of the story |
 | `follow(WHO, {places}, "task")` | walks behind somebody, who waits for him |
 | `followCar(slot, WHO, {places}, "task", near, far, speed)` | behind a car. near above 0: closer than that and he is noticed |
