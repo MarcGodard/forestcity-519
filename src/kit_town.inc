@@ -8,7 +8,7 @@
       case TC_APRON: return S(0xa8a49a, M_SIDEWALK, .85f);
       case TC_PATH: return S(0x9a948a, M_STONE, .9f, 0, .5f);
       case TC_PAVED: return S(0x74726c, M_STONE, .9f, 0, .5f);
-      case TC_WATER: return S(0x2f4a44, M_RIVER, .05f, 0, .3f);
+      case TC_WATER: return S(0x4c4b38, M_RIVER, .05f, 0, .3f);
       case TC_WOOD: return S(0x4c5a30, M_GRASS, .95f);
       case TC_FARM: return S(0x9a8c50, M_GRASS, .95f);
       case TC_GRAVEL: return S(0x5a5852, M_ROCK, .95f, 0, .5f);
