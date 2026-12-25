@@ -117,12 +117,14 @@
               if (Shopping::Door d; q.sells == c.text[0] && Shopping::doorOf(h, q, d)) fprintf(stderr, "shop %c %.1f %.1f trade %c %s, %s\n", q.sells, d.p.x, d.p.z, q.trade ? q.trade : '-', gTown.text(q.name), gMap.nameAt(d.p));
       return true;
     }
-    if (c.what == "talefind") {  // where the shops with these letters in their names are, whatever they sell
+    if (c.what == "talefind") {
+      std::string want = c.text;
+      std::replace(want.begin(), want.end(), '_', ' ');  // where the shops with these letters in their names are, whatever they sell
       for (int k = 0; k < gTown.nz; k++)
         for (int i = 0; i < gTown.nx; i++)
           for (auto &h : gTown.get(i, k).house)
             for (auto &q : h.shop)
-              if (const std::string n = gTown.text(q.name); n.find(c.text) != std::string::npos && q.wall < (int)h.p.size()) {
+              if (const std::string n = gTown.text(q.name); n.find(want) != std::string::npos && q.wall < (int)h.p.size()) {
                 const vec2 a = h.p[(q.wall + 1) % h.p.size()], b = h.p[q.wall], d = norm(b - a), p = a + (b - a) * q.x + d * Kit::doorOff(q, len(b - a));
                 fprintf(stderr, "find %s %.1f %.1f out %.0f sells %c, %s\n", n.c_str(), p.x - d.y * .9f, p.y + d.x * .9f, atan2f(d.x, -d.y) * 180 / PI, q.sells ? q.sells : '-', gMap.nameAt({p.x - d.y * 4, 1, p.y + d.x * 4}));
               }

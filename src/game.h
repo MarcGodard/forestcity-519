@@ -904,6 +904,7 @@ struct Game {
   void frame(float dt, GLuint fb, int pw, int ph, float scale) {
     dt = std::min(dt, .05f);
     View v = advance(dt);
+    tale::domeView(v);
     mix();
     draw(v, dt, fb, pw, ph, scale);
   }
@@ -983,6 +984,7 @@ struct Game {
     if (!gTown.on) harbor.draw(b, v);
     missions.draw(b, s, v);
     stories.draw(b, s, v);
+    tale::domeDraw(b, v);
     riding.draw(b, s, v);
     speedway.draw(b, v);
     garages.draw(v);

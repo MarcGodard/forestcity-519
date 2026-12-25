@@ -21,6 +21,8 @@ struct Play {
   virtual void begin() {}
   virtual void step(float dt) = 0;
   virtual void draw(float x, float y, float w, float h) = 0;  // the middle of the panel
+  virtual void screen() {}                                    // or all of it, without a name
+  virtual bool whole() const { return false; }
   virtual std::vector<std::pair<const char *, const char *>> keys() const = 0;
   virtual std::string state() const { return ""; }
   virtual bool can(Input &) { return false; }  // plays itself for linux/tales.inc; false: it cannot
@@ -67,6 +69,7 @@ struct Plays {
   void draw(bool help) {
     if (!on() || help) return;
     Play &p = *now;
+    if (p.whole()) return p.screen();
     const float w = std::min(620.f, ink.W - 40), h = 330, x = (ink.W - w) * .5f, y = ink.H - h - 60;
     ink.plate(x, y, w, h, .93f, 12);
     ink.text(FN_CAPS, 19, x + 22, y + 24, Play::C(Stories::COL), p.name());
@@ -768,6 +771,60 @@ struct Tag : Play {
       if (f.out && f.at == me && f.shot - f.u < .14f && cool > .05f) return i.hit[me > 0 ? K_LEFT : K_RIGHT] = true;
     if (to == me) return cool <= 0 ? (i.hit[K_ACT] = true) : true;
     if (to >= 0) i.hit[to < me ? K_LEFT : K_RIGHT] = true;
+    return true;
+  }
+};
+
+// ---- a machine that throws, under a dome where it never rains ----
+struct Volley : Play {
+  static constexpr int ALL = 24;
+  int n = 0, back = 0;
+  float u = -1.2f, x = 0, from = 0, to = 0, swing = 0, hitX = 0, hitT = 0;
+  bool struck = false;
+  Volley() { most = 8; }
+  const char *name() const override { return "THE BALL MACHINE"; }
+  const char *why() const override { return "It would have gone on until spring"; }
+  float fly() const { return 1.35f - .55f * n / ALL; }
+  void step(float dt) override {
+    const float was = u;
+    u += dt / fly(), swing -= dt, hitT -= dt;
+    x = clampf(x + in.across() * 1.9f * dt, -1, 1);
+    if (was < 0 && u >= 0) from = r.r(-.2f, .2f), to = r.r(-.9f, .9f), snd.play(SX_POP, .4f, to * .4f, 1.2f);
+    if (e() && swing <= 0) {
+      swing = .3f, snd.play(SX_SWING, .3f);
+      if (!struck && u > .80f && u < 1.08f && fabsf(to - x) < .24f) struck = true, back++, hitX = x, hitT = .5f, snd.play(SX_POP, .7f, x * .4f, .8f), fabsf(u - .95f) < .05f ? good("In the middle of the strings") : void();
+    }
+    if (u < 1.12f) return;
+    if (!struck) wrong(fabsf(to - x) < .24f ? u > 1 ? "Swing sooner, or later. Not then" : "" : "Run!");
+    struck = false, u = -.35f;
+    if (++n == ALL) n--, done = true;
+  }
+  void draw(float x0, float y, float w, float h) override {
+    const auto at = [&](float q, float d) { return vec2{x0 + w * .5f + q * w * lerp(.18f, .42f, d), y + 14 + (h - 34) * d}; };  // d: 0 the far end, 1 his own
+    ink.poly({at(-1, 0), at(1, 0), at(1, 1.08f), at(-1, 1.08f)}, C(0x2c5a86));
+    for (float q : {-1.f, 0.f, 1.f}) ink.line(at(q, q ? 0 : .28f), at(q, q ? 1.08f : .78f), 2, C(PAPER, .8f));
+    for (float d : {.28f, .78f}) ink.line(at(-1, d), at(1, d), 2, C(PAPER, .8f));
+    ink.line(at(-1.1f, .5f), at(1.1f, .5f), 5, C(0xe8e8e8));
+    ink.box(x0 + w * .5f - 12, y + 2, 24, 20, 4, C(0x2a2a30));
+    if (u >= 0 && !struck) {
+      const vec2 b = at(lerp(from, to, u), u);
+      ink.disc(b.x, b.y, 3 + 3 * u, C(0x10203a, .5f)), ink.disc(b.x, b.y - (14 + 40 * fabsf(sinf(u * 5.2f))) * lerp(.5f, 1, u), 4 + 5 * u, C(0xd8ee3a));
+    }
+    if (hitT > 0) {
+      const float d = hitT * 2;
+      const vec2 b = at(hitX * .5f, d);
+      ink.disc(b.x, b.y - 30 * sinf(d * PI), 4 + 4 * d, C(0xd8ee3a));
+    }
+    const vec2 m = at(x, 1);
+    ink.disc(m.x, m.y - 34, 8, C(0xc89878)), ink.box(m.x - 9, m.y - 27, 18, 26, 6, C(0xf0f0ec));
+    const float a = swing > 0 ? 1.2f - swing * 8 : 1.2f;
+    ink.line({m.x + 8, m.y - 16}, {m.x + 8 + 20 * cosf(a), m.y - 16 - 20 * sinf(a)}, 3, C(0x2a2a30)), ink.ring(m.x + 8 + 29 * cosf(a), m.y - 16 - 29 * sinf(a), 10, 2.5f, C(GOLD));
+  }
+  std::vector<std::pair<const char *, const char *>> keys() const override { return {{"A D", "Run"}, {"E", "Swing"}}; }
+  std::string state() const override { return fmt("%d back, ball %d of %d", back, n + 1, ALL); }
+  bool can(Input &i) override {
+    if (u < 0) return true;
+    i.down[K_LEFT] = to < x - .05f, i.down[K_RIGHT] = to > x + .05f, i.hit[K_ACT] = u > .93f && !struck;
     return true;
   }
 };

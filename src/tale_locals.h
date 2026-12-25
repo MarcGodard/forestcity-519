@@ -271,6 +271,12 @@ static const Task ALL[] = {
      {talk({{A, "One of these numbers is a phone number. I would like to know which."}, {A, "Four slips, one line wrong in each. You look, I make the coffee."}}), play(Slips())},
      90, 1, "Found the mistakes", "It adds up"},
 
+    {NOT_YET, "utc", "IT NEVER SAYS SORRY", "The University Tennis Centre on Lambton Drive. Somebody has booked a court, and nobody to play with.",
+     {{"PRIYA", one<770, 1, 25, 0xe8e8ec>, kerb(-1660, -2560), open(8, 20)}},
+     open(8, 20),
+     {talk({{A, "My partner is stuck on the 401. I have the court, the balls and the machine. I need somebody to be tired with."}, {A, "It never gets tired and it never says sorry. Ready?"}}), pass(3, "Under the dome"), play(Volley())},
+     80, 1, "Stood in on the court", "Your arm will write to you tomorrow"},
+
     {NOT_YET, "abtents", "FOUR ROPES", "A&B Event and Tent Rental on Hyde Park Road. A tent goes up, and the wind has seen it.",
      {{"WES", one<776, 0, 35, 0x6a5a2a>, kerb(-7085, -2655), open(9, 16, MON_FRI)}},
      open(9, 16, MON_FRI).dry(),
