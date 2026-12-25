@@ -116,6 +116,18 @@ struct Weather {
     return o;
   }
 
+  // Ice where no snow lies. Follows from the sky of this moment and from what is wet, without a memory of its own, so it melts as it came. In a shared world wet differs with the hour one came;
+  // there only what the server says counts, and all stand on the same ice: what falls, what thaws out of the snow by day, and fog that freezes to the road.
+  static void freeze() {
+    Env &e = gEnv;
+    if (!gTown.on) {
+      e.ice = {};
+      return;
+    }
+    const float water = std::max({e.live ? sat(e.rain * 1.25f) : e.wet, .6f * smooth(0, .2f, e.snow), .4f * smooth(.2f, .7f, e.fog)}), k = smooth(.08f, .45f, water);
+    e.ice = vec3{smooth(1.3f, -.8f, e.temp), smooth(0, -3, e.temp), .75f * smooth(-2.5f, -9, e.temp)} * k;  // a bridge has cold air below it too; salt keeps water from freezing, down to some degrees
+  }
+
   // Once a picture, after date and season. rosy: he has the pink glasses on. calm: the first minutes of a new game, and the title.
   void step(float dt, int option, bool rosy, bool calm) {
     if (rosy) gEnv.season = Env::SUMMER;
@@ -123,10 +135,10 @@ struct Weather {
     const double now = gEnv.day * 24. + gEnv.hour, hours = std::max(0., now - was);
     if (fabs(now - was) > .15 || season != gEnv.season) jump = true;
     was = now, season = gEnv.season;
-    if (still > 1) return;
+    if (still > 1) return freeze();
     if (still) {
       gEnv.snow = gEnv.white = gEnv.season == Env::WINTER;
-      gEnv.temp = usual(gEnv.day, gEnv.hour);
+      gEnv.temp = usual(gEnv.day, gEnv.hour), gEnv.ice = {};
       return;
     }
     const Sky to = rosy ? july() : gEnv.live ? real : alone(option, calm);
@@ -147,6 +159,7 @@ struct Weather {
     if (gEnv.live) heard = wet, heardAt = now;
     jump = false;
     gEnv.rain = is.fall, gEnv.white = is.white, gEnv.fog = is.fog, gEnv.cloud = is.cloud, gEnv.snow = is.lies, gEnv.temp = is.temp, gEnv.wet = wet;
+    freeze();
   }
 };
 static Weather weather;

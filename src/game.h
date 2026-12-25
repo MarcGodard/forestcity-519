@@ -860,6 +860,7 @@ struct Game {
     ads.frame(v, (float)pw / std::max(1, ph), net.on(), gEnv.day);
     W.draw(v.eye, norm(v.at - v.eye));
     edge.draw(v.eye, norm(v.at - v.eye));
+    Snow::chart(v.eye);
     lanternLights(v.eye);
     static Mesh m;
     m.clear();

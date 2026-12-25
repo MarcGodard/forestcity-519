@@ -1470,7 +1470,8 @@ static void driveCar(Shell &b, float dt) {
   float comp[4], N0[4], N[4];
   Ground g[4];
   float mid[4];
-  const bool snow = Snow::lies();
+  const bool snow = Snow::lies(), icy = !snow && Snow::icy();
+  float black[4] = {1, 1, 1, 1};  // what ice without snow leaves of the grip
   Snow::Feel lie[4];
   float heap[4] = {}, slick = 0;  // snow of the plough each wheel stands in
   float pull = 0, rough = 0;  // for the hands at the wheel
@@ -1564,8 +1565,9 @@ static void driveCar(Shell &b, float dt) {
     float st = (front ? c.steer : 0) + c.toe[w], cs = cosf(st), sn = sinf(st);
     vec3 u = norm(projPlane(X * cs + Z * sn, n)), r = cross(u, n);
     if (snow) lie[w] = Snow::at(gp.x, gp.z, g[w].surf, surfaceGrip(g[w].surf), g[w].id >= 0, m, gp.y), slick += lie[w].grip;
+    if (icy) black[w] = Snow::black(gp.x, gp.z, g[w].surf, m, gp.y), slick += black[w];
     float vx = dot(vc, u), vy = dot(vc, r), hold = N0[w] / G_ / dt, over = N[w] / N0[w],
-          mu = s.grip * (front ? f.front : f.rear) * (snow ? lie[w].grip * (real ? .96f : 1.f) : surfaceGrip(g[w].surf) * (g[w].surf == SF_GRASS ? lerp(1, wet, .3f) : wet) * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .70f : .96f : 1.f)) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
+          mu = black[w] * s.grip * (front ? f.front : f.rear) * (snow ? lie[w].grip * (real ? .96f : 1.f) : surfaceGrip(g[w].surf) * (g[w].surf == SF_GRASS ? lerp(1, wet, .3f) : wet) * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .70f : .96f : 1.f)) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
           F = mu * N[w];
     hold4 += mu * s.hold;
     float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = brk * s.brake * N[w] + (real && !wing && c.gear > 0 && c.shiftT <= 0 && hold_ > .5f ? (front ? s.drive : 1 - s.drive) * (1 - sat(c.thr * 4)) * .10f * sat(x) * N[w] : 0) + (c.thr < .05f ? .045f : .012f) * N[w], fx_, fy;
@@ -1616,6 +1618,7 @@ static void driveCar(Shell &b, float dt) {
     float mk = sat((sl - 2.4f) / 6) * sat(over * 1.2f);
     c.slip[w] = mk;
     const bool white = lie[w].white();
+    if (black[w] < .6f) mk = 0;  // no rubber stays on ice
     if (!white) slide = std::max(slide, mk);  // snow does not squeal
     int sf = white ? lie[w].surf() : g[w].surf;
     bool soft = sf == SF_GRASS || sf == SF_DIRT || sf == SF_SNOW;
@@ -1645,7 +1648,7 @@ static void driveCar(Shell &b, float dt) {
     sim.kick = clampf(sim.kick * (1 - 11 * dt), -1, 1);
     if (c.hitT < dt * 1.5f && c.hitV > 1.5f) sim.kick = (lround(gTime * 60) & 1 ? 1.f : -1.f) * std::min(.9f, .15f + c.hitV * .05f);
   }
-  c.slick = !snow ? 1.f : down ? slick / down : c.slick;
+  c.slick = !snow && !icy ? 1.f : down ? slick / down : c.slick;
   if (slam > 6.3f && c.hitT > .15f) {  // down hard from a height: the springs go solid, the floor buckles, things shake loose
     float full = 0;
     const vec3 l = b.turnIn(slamP);
@@ -2420,7 +2423,7 @@ static WheelHit wheelProbe(vec3 hub, vec3 f, float R) {  // a wheel is round, so
 static float bikeGrip(int surf, vec3 p, bool on) {
   float k = surf == SF_GRASS ? .62f : surf == SF_DIRT ? .72f : surf == SF_METAL ? .85f : surf == SF_ICE ? .2f : 1.f;
   if (Snow::lies()) return std::max(.2f, Snow::at(p.x, p.z, surf, k, on, 300, p.y).grip);
-  return k * (1 - .28f * gEnv.wet * (surf == SF_WOOD ? 1.3f : 1));
+  return k * (1 - .28f * gEnv.wet * (surf == SF_WOOD ? 1.3f : 1)) * Snow::black(p.x, p.z, surf, 300, p.y);
 }
 static bool bikeNear(const Vehicle &c) { return len(c.p - hero.p) < 70; }  // close enough to hear and to see smoke
 static void bikeSfx(const Vehicle &c, int s, float vol, float pitch = 1) { snd.at(s, c.p, vol, pitch); }
@@ -2738,7 +2741,7 @@ struct BikeSim {  // one tick of one bike
       c.contact[i ? 2 : 0] = on[i];
     }
     bool gr = on[0] || on[1];
-    if (gr && Snow::lies()) c.slick = mu; else if (gr) c.slick = 1;
+    if (gr && Snow::lies()) c.slick = mu; else if (gr) c.slick = Snow::black(c.p.x, c.p.z, w[1].surf, 300, c.p.y);
     if (!gr) mu = 0;
     b.vy = std::min(b.vy + (sumN - BG) * dt, .5f * fabsf(b.s) + 1.2f);
     if ((b.landT += dt) < .22f && w[0].n.y > .97f && w[1].n.y > .97f && gr) b.vy = std::min(b.vy, .7f);  // the rider soaks up a landing
