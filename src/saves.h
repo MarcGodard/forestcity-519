@@ -292,11 +292,7 @@ struct Saves {
 #endif
   static constexpr const char *OPTIONS = "options.txt", *MOVED = "games.txt";
   static std::string name(int i) { return fmt("game%d.txt", i + 1); }
-  static std::string online(const std::string &account) {  // a file for each, so that what one could not send yet waits for him
-    uint32_t h = 2166136261u;
-    for (unsigned char c : account) h = (h ^ c) * 16777619u;
-    return fmt("online.%08x.txt", h);
-  }
+  static std::string online(const std::string &account) { return "online." + (account.empty() ? "game" : account) + ".txt"; }  // a file for each, so that what one could not send yet waits for him
   static std::string city() { return gTown.on ? gTown.file : "new-york"; }
   std::string file() const { return away ? online(tag.account) : name(slot); }
   static std::string folder() {
@@ -396,6 +392,8 @@ struct Saves {
     fclose(q);
     return ok ? READ : SEALED;
   }
+  // For putting times in order: one that is still to come was written under a wrong clock, and goes before all others.
+  static double past(double at) { return at > (double)time(nullptr) + 60 ? at - 1e11 : at; }
   // A copy of something that is about to give way. Of each kind the last twenty stay.
   bool keep(const std::string &s, const std::string &kind) const {
     if (dir.empty()) return true;
@@ -410,8 +408,10 @@ struct Saves {
         if (const std::string n = e->d_name; !n.compare(0, kind.size() + 1, kind + "-") && n.size() > 4 && !n.compare(n.size() - 4, 4, ".txt")) all.push_back(n);
       closedir(q);
     }
-    std::sort(all.begin(), all.end());
-    for (size_t i = 0; i + 20 < all.size(); i++) unlink((in + "/" + all[i]).c_str());
+    all.erase(std::remove(all.begin(), all.end(), to), all.end());
+    const auto age = [&](const std::string &n) { return past((double)atoll(n.c_str() + kind.size() + 1)); };
+    std::sort(all.begin(), all.end(), [&](const std::string &a, const std::string &b) { return age(a) != age(b) ? age(a) < age(b) : a < b; });
+    for (size_t i = 0; i + 19 < all.size(); i++) unlink((in + "/" + all[i]).c_str());
     return true;
   }
   // At the start: looks for the games to go on with, and takes over the options.
@@ -420,18 +420,29 @@ struct Saves {
     dir = d;
     away = false;
     std::string s, old;
-    double when = 0;
-    const int was = read("save.txt", old, &when);
-    bool in = was != SEALED;
-    if (read(MOVED, s) != NONE) in = true;
-    else if (in) {
-      SaveData q;
-      bool &ok = in;
-      if (struct stat st; was == READ && stat((dir + "/" + name(0)).c_str(), &st) && parse(old, q)) q.played = when, ok = write(dir, name(0), text(q));
-      if (ok && !dir.empty()) write(dir, MOVED, "The game that was in save.txt has moved to game1.txt. The game does not touch save.txt any more: it is a copy from before.\n");
-    }
-    for (int i = 0; i < PLACES; i++) look(i);
-    if (!in && !place[0].has) place[0].bad = true;  // still in save.txt, and to go here as soon as that works
+    double when = 0, moved = 0;
+    const int was = read("save.txt", old, &when), noted = read(MOVED, s, &moved);
+    news.clear();
+    waits = noted == NONE && was == SEALED;
+    again();
+    SaveData q;
+    if (was == READ && noted != SEALED && parse(old, q)) {
+      // Any play moves the seconds; that version also writes the file anew when he only looks at the title. Notes without a number are from before there was one.
+      const std::string mark = "seconds " + SaveOut::say(q.secs) + "\n";
+      const size_t at = s.find("seconds ");
+      const bool back = noted == READ && (at == std::string::npos ? when > moved : s.compare(at, mark.size(), mark));
+      bool ok = true;
+      q.played = when;
+      if (noted == NONE && !place[0].has) ok = !place[0].bad && write(dir, name(0), text(q)), waits = !ok;
+      else if (back) {  // he has played with version 0.1 again
+        const int i = vacant();
+        ok = i < 0 ? keep(old, "older-version") : write(dir, name(i), text(q));
+        news = !ok ? "The game you played with the older version could not be taken over yet." : i < 0 ? "The game you played with the older version is in the folder \"kept\": no place was free." : fmt("The game you played with the older version is in place %d.", i + 1);
+      }
+      if (ok && (noted == NONE || back || at == std::string::npos)) write(dir, MOVED, "The game that was in save.txt has moved to a place of its own. Only version 0.1 still writes save.txt. If it does, that game is taken over as well.\n" + mark);
+      again();
+    } else if (was != SEALED && noted == NONE && !dir.empty())
+      write(dir, MOVED, "seconds 0\n");
     Options o;
     if (read(OPTIONS, s) == READ) lines(s, o), lastOpt = s;
     else lines(old, o), lastOpt.clear();
@@ -439,15 +450,29 @@ struct Saves {
     lost = told = false;
     rest();
   }
+  std::string news;    // what has come in from save.txt
+  bool waits = false;  // still in save.txt, and to go to the first place as soon as that works
+  std::string disk[PLACES], next;  // what this program last read or wrote there; what the pen has
+  int nextAt = -1;
+  // What the places hold now: another copy of the game may have written since.
+  void again() {
+    if (pen.joinable()) pen.join();
+    settle();
+    for (int i = 0; i < PLACES; i++)
+      if (!runs(i)) look(i);
+    if (waits && !place[0].has) place[0].bad = true;
+  }
   void look(int i) {
     Place &p = place[i];
     p = Place();
+    disk[i].clear();
     std::string s;
     double when = 0;
     const int r = read(name(i), s, &when);
     if (r == NONE) return;
     p.bad = true;
     if (r == SEALED) return;
+    disk[i] = s;
     if (!parse(s, p.d)) return void(p.bad = !keep(s, "unreadable") || unlink((dir + "/" + name(i)).c_str()));
     if (text(p.d) != s) write(dir + "/kept", fmt("as-found-%d.txt", i + 1), s);  // damaged, edited, or from another version: some of it may not come back
     if (p.d.played <= 0) p.d.played = when;
@@ -456,7 +481,7 @@ struct Saves {
   int newest() const {
     int o = -1;
     for (int i = 0; i < PLACES; i++)
-      if (place[i].has && (o < 0 || place[i].d.played > place[o].d.played)) o = i;
+      if (place[i].has && (o < 0 || past(place[i].d.played) > past(place[o].d.played))) o = i;
     return o;
   }
   int vacant() const {
@@ -495,6 +520,7 @@ struct Saves {
   // What there is to write, by file name; empty when nothing has changed. Time that passes is no change.
   typedef std::vector<std::pair<std::string, std::string>> Work_;
   bool gather(bool must, bool loud_, Work_ &o, bool game = true) {
+    nextAt = -1;
     const std::string q = text(wishes());
     if (q != lastOpt) o.push_back({OPTIONS, q});
     if (!on || !game) return true;
@@ -506,10 +532,18 @@ struct Saves {
     i.bankRest = 0;
     const std::string s = text(d, away ? tag : Tag()), idle = text(i);
     if (!must && (s == last || (!loud_ && idle == lastIdle))) return true;
-    if (!away && !ours) {
-      std::string was;
+    if (!away) {
+      std::string was, none;
       const int r = read(name(slot), was);
-      if (r == SEALED || (r == READ && !keep(was, "replaced"))) return false;
+      if (r == SEALED) return false;
+      if (r == READ && was != disk[slot]) {  // another copy of the game plays here too: this one goes on in a place of its own
+        const int from = slot;
+        for (int i = 0; i < PLACES && slot == from; i++)
+          if (!place[i].has && !place[i].bad && read(name(i), none) == NONE) slot = i;
+        if (slot == from && !keep(was, "other-copy")) return false;
+        if (slot != from) look(from), disk[slot].clear();
+        gDash.say("PLAYED TWICE AT ONCE", slot != from ? fmt("This game goes on in place %d.", slot + 1) : "The other one is in the folder \"kept\".", 0xffb02a, 6);
+      } else if (r == READ && !ours && !keep(was, "replaced")) return false;
     }
     last = s, lastIdle = idle;
     d.played = (double)time(nullptr);
@@ -517,6 +551,7 @@ struct Saves {
     held = d;
     if (!away) place[slot].has = true, place[slot].bad = false, place[slot].d = d;
     o.push_back({file(), text(d, away ? tag : Tag())});
+    next = o.back().second, nextAt = away ? -1 : slot;
     return true;
   }
   void missed() {
@@ -525,9 +560,18 @@ struct Saves {
     if (!told) gDash.say("NOT SAVED", "Your progress is not being kept.", 0xff5a4a, 6);
     told = true;
   }
+  void settle() {  // what has become of what the pen had
+    const int r = result.exchange(0);
+    if (r == 2) missed();
+    if (r != 1) return;
+    lost = false;
+    if (nextAt >= 0) disk[nextAt] = next;
+    if (loud) markT = 0;
+  }
   // Hands it to the pen; false while the pen is still busy.
   bool put(bool loud_, bool must = false) {
     if (busy) return false;
+    settle();
     Work_ o;
     if (!gather(must, loud_, o)) return missed(), true;
     if (o.empty()) return true;
@@ -549,7 +593,7 @@ struct Saves {
   bool flush(bool must = false) {
     if (dir.empty()) return true;
     if (pen.joinable()) pen.join();
-    if (result.exchange(0) == 2) last.clear(), lastOpt.clear();
+    settle();
     Work_ o;
     bool ok = gather(must, true, o, must || away || !on || (ours ? place[slot].has || take().begun() : take().secs > 60));
     for (auto &q : o) {
@@ -558,7 +602,11 @@ struct Saves {
       else ok &= well;
     }
     if (!ok) missed();
-    else lost = false;
+    else {
+      lost = false;
+      for (auto &q : o)
+        if (nextAt >= 0 && q.first == name(nextAt)) disk[nextAt] = q.second;
+    }
     return ok;
   }
   // Once a picture while he plays: anything worth telling is written half a second later, the rest once a minute.
@@ -566,13 +614,7 @@ struct Saves {
     if (off) return;
     if (!on) slot = std::max(0, vacant()), start(!place[slot].has);  // a script has gone straight into the streets
     markT += dt;
-    if (const int r = result.exchange(0)) {
-      if (r == 2) missed();
-      else {
-        lost = false;
-        if (loud) markT = 0;
-      }
-    }
+    settle();
     const float h = hour < 0 ? 0 : fabsf(gEnv.hour - hour);
     hour = gEnv.hour;
     if (const auto m = marks(); m != seen || (h > .5f && h < 23.5f)) {
@@ -600,7 +642,7 @@ struct Saves {
     if (pen.joinable()) pen.join();
     const int r = read(name(i), s);
     if (r == SEALED || (r == READ && (!keep(s, "deleted") || unlink((dir + "/" + name(i)).c_str())))) return false;
-    place[i] = Place();
+    place[i] = Place(), disk[i].clear();
     if (!on) rest();
     return true;
   }
@@ -610,6 +652,7 @@ struct Saves {
     SaveData d = place[i].d;
     d.title = title, d.played = std::max(1., d.played - 1);  // CONTINUE stays with the one it was made from
     if (!write(dir, name(to), text(d))) return false;
+    disk[to] = text(d);
     place[to].has = true, place[to].d = d;
     return true;
   }
@@ -618,6 +661,7 @@ struct Saves {
     SaveData d = place[i].d;
     d.title = title;
     if (!place[i].has || !write(dir, name(i), text(d))) return false;
+    disk[i] = text(d);
     place[i].d = d;
     return true;
   }

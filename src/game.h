@@ -439,9 +439,11 @@ struct Game {
   }
   // A game alone, from the title or in place of the one he is in.
   void start(int i, bool anew) {
-    const bool title = mode == TITLE;
+    const bool title = mode == TITLE, was = saves.place[i].has;
     refund();
     if (!saves.flush()) return gDash.say("NOT SAVED", "This game stays, since it could not be written.", 0xff5a4a, 6);
+    saves.again();
+    if (saves.place[i].has != was) return front.openGames();  // another copy of the game has been there
     SaveData d = saves.place[i].d;
     const bool empty = !saves.place[i].has;
     if (anew) {
