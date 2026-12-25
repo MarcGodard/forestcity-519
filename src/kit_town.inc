@@ -25,7 +25,7 @@
   static float townWorn(const TownRoad &r) {
     const unsigned h = (unsigned)(r.name > 0 ? r.name : r.n0 * 31 + r.n1) * 2654435761u >> 12;
     const float u = (h & 1023) / 1023.f;
-    return r.rank == 0 ? .08f + .30f * u : r.rank <= 3 ? .10f + .70f * u : .25f + .75f * u;
+    return r.rank == 0 ? .02f + .12f * u : r.rank <= 3 ? .10f + .70f * u : .25f + .75f * u;
   }
   static Finish townAsphalt(float worn) {
     Finish f = S(0x343434, M_ASPHALT, .9f);
@@ -739,9 +739,9 @@
             for (float s : {-1.f, 1.f}) broken(x0, x1, 9, .11f, Y_, [&](size_t k) { return s > 0 ? R[k] - .26f : Q[k] + .26f; }, wide);
         }
       }
-      if (r.yellow && !r.bike[1].kind && !l.rim[1].empty()) strip(x0, x1, .12f, Y_, [&](size_t k) { return l.rim[1][k]; });  // against the traffic coming the other way
+      if (r.yellow && !r.bike[1].kind && !l.rim[1].empty()) strip(x0, x1, r.rank ? .12f : .16f, r.rank ? Y_ : 0xd79a22u, [&](size_t k) { return l.rim[1][k]; });  // against the traffic coming the other way
       if (r.rank < 2 || (!r.town() && (r.rank <= 3 || r.spd > 16))) {
-        if (!l.rim[0].empty() && !r.bike[0].kind) strip(x0, x1, .12f, W_, [&](size_t k) { return l.rim[0][k]; });
+        if (!l.rim[0].empty() && !r.bike[0].kind) strip(x0, x1, r.rank ? .12f : .16f, r.rank ? W_ : 0xe8e8e2u, [&](size_t k) { return l.rim[0][k]; });
         if (!r.yellow && !r.bike[1].kind && !l.rim[1].empty()) strip(x0, x1, .12f, r.back ? W_ : Y_, [&](size_t k) { return l.rim[1][k]; });
       }
       // ---- between lanes of one direction: white, unbroken for the last metres before a light ----
@@ -861,14 +861,41 @@
       const vec3 d = norm(flat(r.p[std::min(i + 1, n - 1)] - r.p[i ? i - 1 : 0]));
       return vec3{-d.z, 0, d.x};
     };
-    auto half = [&](size_t i) { return r.line && (!i || i + 1 == n) ? r.line->half[i > 0] : r.hw; };
+    // the 401 and 402 keep their hard shoulders on banks and bridges, where nothing runs beside them
+    const char *name = gTown.text(r.name);
+    std::vector<float> aside(n);
+    if (!tracks && !r.back && (!strcmp(name, "HIGHWAY 401") || !strcmp(name, "HIGHWAY 402")))
+      for (size_t i = 0; i < n; i++) {
+        const vec3 c = gTown.up(r.p[i], r.atop), u = nrm(i);
+        aside[i] = 3;
+        for (float o : {-r.hw - 3.4f, -r.hw - 1.7f, r.hw + 1.7f, r.hw + 3.4f}) {
+          const vec3 q = c + u * o;
+          for (int id : gTown.roadsIn[(size_t)gTown.iz(q.z) * gTown.nx + gTown.ix(q.x)]) {
+            const TownRoad &w = gTown.road[id];
+            for (size_t k = 1; k < w.p.size() && aside[i] > 0; k++) {
+              const vec3 a = w.p[k - 1], e = flat(w.p[k] - a), d = flat(q - a);
+              const float f = clampf(dot(d, e) / std::max(.01f, dot(e, e)), 0, 1);
+              if (len(d - e * f) < w.hw + .2f && fabsf(gTown.up(lerp(a, w.p[k], f), w.atop).y - c.y) < 2.5f) aside[i] = 0;
+            }
+          }
+        }
+      }
+    auto lanes = [&](size_t i) { return r.line && (!i || i + 1 == n) ? r.line->half[i > 0] : r.hw; };
+    auto half = [&](size_t i) { return lanes(i) + aside[i]; };
     for (size_t i = 0; i + 1 < n; i++) {
       const vec3 a = gTown.up(r.p[i], r.atop), b = gTown.up(r.p[i + 1], r.atop);
       const float ha = r.p[i].y, hb = r.p[i + 1].y;  // above the ground
       if ((ha < .02f && hb < .02f && !(r.atop && r.bridge())) || !inTile((a + b) * .5f)) continue;
       const vec3 na = nrm(i) * half(i), nb = nrm(i + 1) * half(i + 1), u{0, .012f, 0};
       m.st = tracks ? S(0x6c7e40, M_GRASS, .95f) : townAsphalt(townWorn(r));
-      m.quad(a + na + u, b + nb + u, b - nb + u, a - na + u);
+      if (aside[i] + aside[i + 1] > 0) {
+        const vec3 ma = nrm(i) * lanes(i), mb_ = nrm(i + 1) * lanes(i + 1);
+        m.quad(a + ma + u, b + mb_ + u, b - mb_ + u, a - ma + u);
+        m.st = townGround(TC_HARD);
+        m.quad(a + na + u, b + nb + u, b + mb_ + u, a + ma + u);
+        m.quad(a - ma + u, b - mb_ + u, b - nb + u, a - na + u);
+      } else
+        m.quad(a + na + u, b + nb + u, b - nb + u, a - na + u);
       const bool span = r.bridge() && (r.atop || std::min(ha, hb) > 1.4f);  // atop: it begins on top of a wall, see underpass.h
       const float da = a.y - 1.2f, db = b.y - 1.2f;
       m.st = span ? S(0xa8a49a, M_STONE, .85f, 0, .5f) : S(0x6c7e40, M_GRASS, .95f);

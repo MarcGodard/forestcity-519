@@ -1,5 +1,6 @@
   // ---- the 401, the 402 and their ramps beside their lanes: the concrete wall in the middle, rumble strips, the gravel past the hard shoulder and steel rails
   // where the land falls away. Where all of it runs is worked out in highway.h ----
+  static float frac_(float x) { return x - floorf(x); }
   // Pieces of an edge about step metres long that lie in t: fn(a, b, across, metres from its start, number)
   template <class F>
   static void alongEdge(const TownTile &t, const std::vector<vec2> &p, const std::vector<vec2> &n, float step, F &&fn) {
@@ -129,6 +130,37 @@
       if (fine) solid(SOL_BOX, {c.x, 0, c.y}, {l * .5f + .02f, 0, .3f}, atan2f(b.y - a.y, b.x - a.x), std::min(ya, yb) - .4f, (ya + yb) * .5f + hi[3], (ya + yb) * .5f + hi[3], SF_CONCRETE);
     }
   }
+  // Reeds in the ditch, higher than a car, in long patches. Nobody mows there.
+  void reeds(const TownTile &t, const TownSides::Edge &e, bool fine) {
+    const TownRoad &r = gTown.road[e.road];
+    MB m = mb();
+    m.st = S(0x8a8050, M_LEAF, .9f, 0, .78f);
+    for (int side : {0, 1})
+      alongEdge(t, e.p, e.n, 2.6f, [&](vec2 a, vec2 b, vec2 na, vec2 nb, float, int) {
+        const vec2 c = (a + b) * .5f;
+        const float patch = sinf(c.x * .013f + side * 2 + 1.3f * sinf(c.y * .009f)) + sinf(c.y * .017f + 1.7f * sinf(c.x * .006f)) + .4f * sinf((c.x + c.y) * .11f);
+        if (patch < .15f) return;
+        const float sg = side ? -1.f : 1.f, o0 = side ? 2 * r.hw + e.wide + 2.6f : 2.9f, thick = sat((patch - .15f) * 1.6f), u = frac_(c.x * .37f + c.y * .61f);
+        const auto stands = [&](vec2 q) { const TownClass k = gTown.at(q.x, q.y); return (k == TC_GRASS || k == TC_YARD || k == TC_FARM || k == TC_BANK || k == TC_WOOD) && clearOfRoads(q, 2.6f) && clearOfHouses(q, 3); };
+        const int rows = fine ? 3 : 1;
+        for (int i = 0; i < rows; i++) {
+          const float o = o0 + (fine ? i * 1.05f : 1.f) + .5f * sinf(c.x * .5f + i * 2), h = (1.35f + .95f * frac_(u * 7 + i * .37f)) * (.7f + .3f * thick);
+          const vec2 p = a + na * (o * sg), q = b + nb * (o * sg), g = (p + q) * .5f;
+          if (!stands(g)) return;
+          const auto card = [&](vec2 p, vec2 q, float f) {
+            const float y0 = gTown.lift(p.x, p.y) + CURB - .08f, y1 = gTown.lift(q.x, q.y) + CURB - .08f, u0 = f > .5f ? .99f : .01f;
+            const uint32_t k = m.vert({p.x, y0, p.y}, {0, .8f, 0}, {u0, 0});
+            m.vert({q.x, y1, q.y}, {0, .8f, 0}, {1 - u0, 0}), m.vert({q.x, y1 + h, q.y}, {0, .8f, 0}, {1 - u0, 1}), m.vert({p.x, y0 + h, p.y}, {0, .8f, 0}, {u0, 1});
+            for (int c : {0, 1, 2, 0, 2, 3}) mesh.i.push_back(k + c);
+          };
+          card(p, q, frac_(u * 3 + i * .41f));
+          if (fine && i == 1) {
+            const vec2 w = norm(na) * 1.3f, d = (b - a) * .28f;
+            card(g - w + d, g + w - d, frac_(u * 5));
+          }
+        }
+      });
+  }
   void townHighway(const TownTile &t, bool fine) {
     const TownSides &H = gTown.sides;
     const size_t tile = (size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1);
@@ -172,6 +204,7 @@
         }
       }
     drape(from);
+    for (int id : H.rims[tile]) reeds(t, H.edge[id], fine);
     for (int id : H.rims[tile]) {
       const TownSides::Edge &e = H.edge[id];
       if (gTown.road[e.road].town()) continue;

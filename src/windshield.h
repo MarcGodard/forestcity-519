@@ -111,6 +111,7 @@ struct Windshields {
   enum { OWN = 8 };
   Motor motor[OWN + 1];
   float wet = 0, cap = 0, run = 0, flow = 0;       // of his own glass: how much falls on it, snow that stays where no blade comes, metres the drops have run and how fast
+  float salt = 0;                                  // film of road salt in winter, but where the blades go
   float allWet = 0, allCap = 0, last = -1, dryT = 0;  // of everybody's
   struct Pane {
     const GpuMesh *m;
@@ -126,12 +127,13 @@ struct Windshields {
   Prog p;
 
   int swept = 0;     // for the ears: 1 his blades have just set off, 2 they come back, + 4 over glass that is almost dry
-  bool any() const { return allWet > .01f || wet > .01f || allCap > .01f || cap > .01f; }
+  bool any() const { return allWet > .01f || wet > .01f || allCap > .01f || cap > .01f || salt > .05f; }
   bool moves(int m) const { return !motor[m].lies(); }
   // Once a picture. covered: something keeps the rain off his vehicle; v: how fast that goes ahead, m/s.
   void step(float now, bool covered, float v, vec3 eye) {
     const float dt = last < 0 || now < last ? 0 : std::min(now - last, 60.f), rain = gEnv.rain, white = gEnv.white;
     last = now;
+    salt = gTown.on && gEnv.season == Env::WINTER ? sat(gEnv.snow * 2) : 0;
     list.clear(), arms.clear(), swept = 0;
     from = {floorf(eye.x), floorf(eye.y), floorf(eye.z)};
     if (rain < .02f && !any()) {
@@ -162,13 +164,14 @@ static Windshields shields;
 
 static const char *FS_SHIELD = R"GLSL(
 in vec3 vP; in vec4 vN; in vec3 vE; in vec3 vB; layout(location=0) out vec4 oC;
-uniform mat4 uVP; uniform sampler2D uTex,uRoof; uniform vec4 uB0[2],uB1[2],uMotor,uState; uniform vec3 uO,uUpw; uniform float uMine;
+uniform mat4 uVP; uniform sampler2D uTex,uRoof; uniform vec4 uB0[2],uB1[2],uMotor,uState; uniform vec3 uO,uUpw; uniform float uMine,uSalt;
 // uB0: where the blade turns, its reach, where it begins; uB1: angles, side, whether it stays upright. uMotor: time into the stroke, its length, that until the next, blades. uState: how much falls, snow that stays, metres run, how fast
 float past(float q){ float a=uMotor.y*acos(clamp(1.-2.*q,-1.,1.))/6.2831853,b=uMotor.y-a,u=uMotor.x; return u>=b?u-b:u>=a?u-a:u+max(uMotor.z,uMotor.y)-b; }
 float since(vec2 p){ float s=1e4; for(int i=0;i<int(uMotor.w);i++){ vec2 v=vec2((p.x-uB0[i].x)*uB1[i].z,p.y-uB0[i].y); float q,in_;
     if(uB1[i].w>.5){ float a=acos(clamp(v.x/uB0[i].z,-1.,1.)); q=(a-uB1[i].x)/(uB1[i].y-uB1[i].x); in_=step(abs(v.y-uB0[i].z*sin(a)),uB0[i].w); }
     else { float r=length(v),a=atan(v.y,v.x); q=(a-uB1[i].x)/(uB1[i].y-uB1[i].x); in_=step(uB0[i].w,r)*step(r,uB0[i].z); }
     if(in_>.5&&q>-.02&&q<1.01) s=min(s,past(q)); } return s; }
+bool arc(vec2 p){ for(int i=0;i<int(uMotor.w);i++){ vec2 v=vec2((p.x-uB0[i].x)*uB1[i].z,p.y-uB0[i].y); if(uB1[i].w>.5){ float a=acos(clamp(v.x/uB0[i].z,-1.,1.)); if(a>uB1[i].x&&a<uB1[i].y&&abs(v.y-uB0[i].z*sin(a))<uB0[i].w) return true; } else { float r=length(v),a=atan(v.y,v.x); if(r>uB0[i].w&&r<uB0[i].z&&a>uB1[i].x-.02&&a<uB1[i].y) return true; } } return false; }      // do the blades ever get there?
 float ns(vec2 p){ return texture(uNoise,p).r; }
 // xy: slope of the drop, z: how much of the pixel it covers
 void beads(inout vec3 o,vec2 p,float c,vec2 r,float life,float share,float s,float px){
@@ -184,7 +187,7 @@ void main(){
   vec3 nb=normalize(cross(dFdx(vB),dFdy(vB))),d=vB-uO; vec3 out_n=vec3(uUpw.y,-uUpw.x,0.); bool side=abs(nb.z)>.75,front=!side&&uMotor.w>0.&&abs(dot(d,out_n))<.30&&dot(d,uUpw)>-.04;
   vec2 p=side?vB.xy:front?vec2(vB.z,dot(d,uUpw)):vec2(vB.z,vB.y*1.25),Px=dFdx(p),Py=dFdy(p); float dt=Px.x*Py.y-Px.y*Py.x; if(abs(dt)<1e-14) discard; mat2 J=inverse(mat2(Px,Py)); vec3 T1=dFdx(vE)*J[0].x+dFdy(vE)*J[0].y,T2=dFdx(vE)*J[1].x+dFdy(vE)*J[1].y; float px=max(length(vec2(Px.x,Py.x)),length(vec2(Px.y,Py.y)));
   float open=1.; if(uMine<.5){ vec4 t=uRainM*vec4(vP,1.); vec2 u=t.xy*.5+.5; if(min(u.x,u.y)>0.&&max(u.x,u.y)<1.) open=step(t.z*.5+.5+.0008,texture(uRoof,u).r); }
-  float wet=uState.x*open,snow=uRainP.z,s=front?since(p):1e4,v=front?uState.w:-.045,near=smoothstep(.0045,.0015,px); if(wet<.01&&uState.y<.01) discard;
+  float wet=uState.x*open,snow=uRainP.z,s=front?since(p):1e4,v=front?uState.w:-.045,near=smoothstep(.0045,.0015,px); if(wet<.01&&uState.y<.01&&uSalt<.01) discard;
   vec3 o=vec3(0.); float some=wet*mix(1.,.30,snow),calm=1.-.6*smoothstep(.02,.25,v);
   beads(o,p,.0060,vec2(.0006,.0014),7.,.62*some,s,px);
   beads(o,p+.37,.0125,vec2(.0010,.0027),11.*calm,.50*some*calm,s,px);
@@ -202,6 +205,8 @@ void main(){
     float n=ns(p*vec2(5.3,3.1))*.40+ns(p*vec2(17.,11.)+.3)*.35+texture(uNoise,p*23.).b*.25,edge=smoothstep(1.,.0,p.y/.9),cov=uState.y*open*(s>60.?front?.28+.52*edge:side?.32:.75:0.); float m=cov>.01?smoothstep(.86-cov,.98-cov,n):0.; vec3 f=vec3(0.);
     beads(f,p+.7,.0130,vec2(.0016,.0042),9.,.85*snow*wet,s,px*2.5); beads(f,p+.2,.0210,vec2(.0025,.0060),12.,.60*snow*wet,s,px*2.5); m=max(m*.93,f.z*(1.-.45*dot(f.xy,f.xy))*.80);
     vec3 up=envAt(vec3(0.,1.,0.),.4,vP.y),lit=mix(up*.85+uSunCol*.08,veil,.15)*(uMine>.5?.80:1.); lit=mix(lit,vec3(lum(lit)),.75)*(.9+.2*n); c=mix(c,vec4(lit,1.),m); }
+  if(uSalt>.01&&c.a<.9){ // salt: a grey film, thinner and in fine arcs where the blades have been, thickest on the rear window
+    float g=.75+.35*ns(p*vec2(1.7,.9))+.15*texture(uNoise,p*9.).b,a=front?(arc(p)?.045+.05*smoothstep(.45,.75,ns(vec2(length(p-uB0[0].xy)*14.,.7))):.30+.18*smoothstep(.35,.0,p.y)):side?.13+.12*smoothstep(1.35,.85,vB.y):.34; a*=uSalt*g*(1.-.6*wet)*(uMine>.5?.75:1.); vec3 l=envAt(vec3(0.,1.,0.),.4,vP.y)*.42+uSunCol*.05; l=mix(l,vec3(lum(l)),.6); c=mix(vec4(l,1.)*a+c*(1.-a),c,c.a); }
   if(c.a<.003) discard; oC=c; }
 )GLSL";
 
@@ -228,7 +233,7 @@ inline void Windshields::draw(const mat4 &view, vec3 eye, float w, float h) {  /
     glUniform4fv(p.u("uB0"), 2, &b[0].x), glUniform4fv(p.u("uB1"), 2, &b[2].x);
     glUniform4f(p.u("uMotor"), t.u, t.T, t.P, (float)q.s->blades);
     glUniform4f(p.u("uState"), q.mine ? wet : allWet, q.mine ? cap : allCap, q.mine ? run : -.045f * fmodf(gTime, 4000), q.mine ? flow : -.045f);
-    p.f("uMine", q.mine);
+    p.f("uMine", q.mine), p.f("uSalt", salt);
     glBindVertexArray(q.m->vao);
     for (auto &c : q.m->ch) glDrawElements(GL_TRIANGLES, (GLsizei)c.n[0], GL_UNSIGNED_INT, (void *)(size_t)(c.first[0] * 4));
   }

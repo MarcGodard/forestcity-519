@@ -4825,8 +4825,15 @@ struct CarArt {
     for (int k = 0; k < VK_N; k++) {
       if (!shelled(k) || (first && k != VK_POLICE)) continue;
       Out &q = out[k];
+      const auto soil = [&](Mesh &a) {  // where paint gets dirty: metres behind either axle, plus a hundred to tell it from other paint. See M_CARPAINT in the shader
+        for (Vtx &v : a.v)
+          if (v.m[0] == M_CARPAINT) v.uv = {100 + VEH[k].axF - v.p.x, 100 + VEH[k].axR - v.p.x};
+      };
+      soil(q.far);
       for (int l = 0; l < 2; l++) {
         CarModel &m = q.m[l];
+        soil(m.body);
+        for (auto &a : m.part) soil(a);
         m.body = road(m.body, VEH[k].wheelR);
         for (auto &a : m.part) a = road(a, VEH[k].wheelR);
         Lod &g = lod[k][l];

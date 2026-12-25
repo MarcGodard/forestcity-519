@@ -15,11 +15,14 @@ inline void Traffic::kerbSpots() {
     if (!r.line || r.rank < 2) continue;
     const Kit::Way w(r.p);
     const bool shops = r.core() || r.rank < 5;
-    const float a = gMap.node[r.n0].rx + 14, b = w.len_ - gMap.node[r.n1].rx - 14;
+    if (w.len_ < 30) continue;
     Rng q((uint32_t)id * 7919 + 4711);
     if (r.rank == 5 && buses[id]) continue;  // it would not get by
     for (int side = 0; side < 2; side++) {
       const float sg = side ? -1.f : 1.f;
+      const bool on = !r.back || !side;  // he stands the way he came
+      // the last fifteen metres before a stop line are for those who queue, the first ten past a crossing for those who come out of it
+      const float a = gMap.node[r.n0].rx + (on ? 17 : 23), b = w.len_ - gMap.node[r.n1].rx - (on ? 23 : 17);
       for (float s = a + q.r(0, 3); s < b; s += q.r(6.3f, 7.2f)) {
         // in clumps: before some doors everybody stops, before others nobody
         const float busy = .5f + .5f * sinf(s * .045f + (float)(id % 97) + side * 2.1f);
@@ -31,7 +34,6 @@ inline void Traffic::kerbSpots() {
         if (h.x > 2.95f || h.z > 1.12f) continue;
         o.p = flat(c) + n * (r.hw - h.z - q.r(.16f, .38f));
         o.p.y = gTown.lift(o.p);
-        const bool on = !r.back || !side;  // he stands the way he came
         o.yaw = atan2f(on ? d.z : -d.z, on ? d.x : -d.x) + q.r(-.022f, .022f);
         o.locked = q.chance(.75f);
         o.kerb = shops ? 1 : 2;
@@ -58,6 +60,7 @@ static int kerbHeld(vec3 &p, float yaw, vec3 h) {
         break;
       }
   if (!to) return 3;
+  if (off - h.z - .27f < -.2f) return 3;  // the road is narrower than it is said to be: a bus would not get by
   p += n * (to * (off - h.z - .27f));
   to *= h.z + .27f + .4f;
   const vec2 q{p.x, p.z};
@@ -67,10 +70,12 @@ static int kerbHeld(vec3 &p, float yaw, vec3 h) {
         if (x.kind == TownTile::FX_HYDRANT)
           if (const vec2 w = x.p - q; fabsf(w.x * f.x + w.y * f.z) < half + 3 && fabsf(w.x * n.x + w.y * n.z) < 6) return 1;
   for (auto &t : townStops())  // the bus pulls in from behind
-    if (const vec3 w = flat(t.p - p); len(w) < 26 && fabsf(dot(w, n)) < 7) {
+    if (const vec3 w = flat(t.p - p); len(w) < 30 && fabsf(dot(w, n)) < 7) {
       const float along = dot(w, t.d.x * f.x + t.d.z * f.z < 0 ? -f : f);
-      if (along > -8 && along < 20) return 2;
+      if (along > -10 - half && along < 20 + half) return 2;
     }
+  for (auto &t : gCross.strip)
+    if (len(flat(t.p - p)) < 14 + half) return 4;
   // all of it on asphalt, and behind the kerb no drive
   for (float e = -half - .9f; e <= half + .95f; e += .6f) {
     const vec2 c{q.x + f.x * e, q.y + f.z * e};
