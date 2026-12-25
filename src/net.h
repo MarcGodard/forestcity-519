@@ -682,7 +682,7 @@ struct Net {
       for (float &q : v.susp) q = r.u8() / 255.f;
       v.spinF = r.u16() / 65535.f * TAU, v.spinR = r.u16() / 65535.f * TAU;
       v.rpm = std::min(12000.f, (float)r.u16()), v.burn = r.u8() / 255.f, v.slide = r.u8() / 255.f, v.door = r.i8() / 100.f, v.thr = r.i8() / 100.f;
-      v.gear = (int8_t)std::max(-1, std::min(8, r.i8())), v.engine = r.u8();
+      v.gear = (int8_t)std::max(-1, std::min(12, r.i8())), v.engine = r.u8();
       const uint32_t all = (1u << VP_N) - 1;
       const uint32_t broken = r.u32();
       v.kind = (int16_t)younger(k, broken >> 24);  // an older game leaves this byte alone and sees the elder shape
@@ -737,6 +737,7 @@ struct Net {
       const vec3 m = o.inside ? o.carV * d : o.v * d;
       o.p += m, o.boardP += m;
       if (o.inside) o.carP += m;
+      else if (lineOf(o) >= 0) o.carP += o.carV * d;  // on a bus
       for (auto &j : o.sk.j) j += m;
       return true;
     }

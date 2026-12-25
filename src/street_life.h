@@ -721,6 +721,7 @@ static float petSize(int id) {
   return s[(unsigned)id * 7 % 6];
 }
 
+static int heldBy(const NpcS &n, const Look &L) { return L.hold == 1 && (n.hold == HD_CALL || n.hold == HD_TEXT) ? HD_NONE : n.hold; }  // nobody has a second phone
 static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   if (n.hold == HD_DIVE) return clipSkel(n.p, n.yaw, CL_ROLL, n.a, L);
   if (n.pose == PK_SIT && n.a < .98f) {
@@ -758,7 +759,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   const vec3 ch = j[J_CHEST], hd = j[J_HEAD];
   float w = smooth(0, 1, n.phone);
   const vec3 out = Rt * S0;
-  if (w > .01f) switch (n.hold) {
+  if (w > .01f) switch (heldBy(n, L)) {
       case HD_CALL:
       case HD_BOOTH:
         reach(fr, hd + out * .135f + F * .015f - U * .075f, w, out * .55f - U - F * .1f, out * -.075f);
@@ -990,7 +991,7 @@ static void carry(MB &b, const NpcS &n, const Look &L, const Skel &k, const Snap
   const int ha = left ? J_HAL : J_HAR;
   const float S0 = left ? -1.f : 1.f;
   const bool up = n.pose == PK_NONE || n.pose == PK_SIT;
-  if (n.phone > .5f && up) switch (n.hold) {
+  if (n.phone > .5f && up) switch (heldBy(n, L)) {
       case HD_CALL:
       case HD_BOOTH: {
         vec3 h = j[ha], fc = Rt * -S0, d = norm(U * .95f - F * .30f);
@@ -1012,21 +1013,21 @@ static void carry(MB &b, const NpcS &n, const Look &L, const Skel &k, const Snap
           }
         } else {
           const vec3 pm = norm(j[left ? J_PML : J_PMR] - h), al = norm(projPlane(h - j[left ? J_ELL : J_ELR], pm));
-          b.X = mTrans(h + al * .080f + pm * .024f) * mQuat(qbasis(al, pm));
+          b.X = mTrans(h + al * .072f + pm * .022f) * mQuat(qbasis(al, pm));
           b.st = S(0x1c1e24, M_PLAIN, .3f);
-          b.box({0, 0, 0}, {.073f, .0045f, .036f});
+          b.roundBox({0, 0, 0}, PHONE, .0035f);
           b.X = X;
         }
         break;
       }
       case HD_TEXT: {
-        const vec3 f = norm(j[left ? J_PML : J_PMR] - j[ha]), d = norm(projPlane(j[ha] - j[left ? J_ELL : J_ELR], f)), c = j[ha] + d * .088f + f * .024f;
+        const vec3 f = norm(j[left ? J_PML : J_PMR] - j[ha]), d = norm(projPlane(j[ha] - j[left ? J_ELL : J_ELR], f)), c = j[ha] + d * .076f + f * .022f;
         mat4 X = b.X;
         b.X = mTrans(c) * mQuat(qbasis(d, f));
         b.st = S(0x1c1e24, M_PLAIN, .3f);
-        b.box({0, 0, 0}, {.073f, .0045f, .036f});
+        b.roundBox({0, 0, 0}, PHONE, .0035f);
         b.st = S(0xa8bcc8, M_GLOW, .4f, .03f);
-        b.box({0, .0050f, 0}, {.066f, .0006f, .032f});
+        b.box({0, PHONE.y, 0}, {PHONE.x - .004f, .0010f, PHONE.z - .003f});
         b.X = X;
         break;
       }
@@ -1874,6 +1875,7 @@ struct Life {
         Npc &n = npc[i];
         n.post = (int)k;
         n.fan = ps[k].fan;
+        for (int t = 0; party && t < 20 && (n.look.hatT > 5 || n.look.wear & (WR_BELT | WR_BADGE | WR_VEST | WR_APRON | WR_BRASS | WR_TIE)); t++) n.look = randomLook(r);  // nobody comes from work in a cook's hat
         n.look.hold = 0;
         n.b = (float)(k % 3);
         n.lk = gWardrobe.put(n.look);
@@ -4486,6 +4488,10 @@ struct Traffic {
     int plan[WAY] = {-1, -1, -1, -1, -1, -1, -1, -1}, back[2] = {-1, -1};
     float s = 0, v = 0, acc = 0, want = 0;  // plan: this lane and the next pieces of the way. s: front axle along plan[0]. want: acceleration asked for
     vec3 F, T, p, dir{1, 0, 0};
+    bool rig = false;  // a tractor with a trailer. U: middle between the trailer's axles, tail: its slot in cars or -1, tgen, tcol: its gen and paint
+    vec3 U, tcol{1, 1, 1};
+    int tail = -1;
+    uint32_t tgen = 0;
     float home = 0;  // where across his lane he rides when nothing is in the way: on a bicycle in the lane for those
     float lat = 0, latV = 0, latT = 0, steer = 0, odo = 0;  // front and rear axle on the road, middle of the body, heading. lat: how far the front axle is
                                                             // right of the lane's middle, latT: where it should be
@@ -4700,7 +4706,11 @@ struct Traffic {
   void hear(vec3 c);
   void blow(Agent &a, float loud);
   void record();
-  float rearOf(const Agent &a) const { return VEH[a.kind].axF + VEH[a.kind].half.x; }
+  static constexpr float RIG = 20.13f;  // metres from the front axle of a tractor to the end of its trailer
+  float rearOf(const Agent &a) const { return a.rig ? RIG : VEH[a.kind].axF + VEH[a.kind].half.x; }
+  static vec3 trailer(const Agent &a, vec3 &d) { return d = norm(a.T - a.U), a.U - d * VEH[VK_TRAILER].axR; }  // its middle and heading
+  void drag(Agent &a);
+  void loosen(Agent &a);
   float noseOf(const Agent &a) const { return VEH[a.kind].half.x - VEH[a.kind].axF; }
   int leaving = 0;  // how many have pulled over before a road that is closed
   friend struct ::Rounds;

@@ -34,6 +34,7 @@ struct Transit {
       int stop;
       float m;  // metres from its start
       bool time, on, off, skip;  // a time point; people get on, off; the bus does not come by
+      mutable int pole = -1;     // of townStops()
     };
     std::vector<At> stop;
     std::vector<int> trip;  // by departure
@@ -161,6 +162,7 @@ struct Transit {
     for (auto &t : trip) t.lead = (int16_t)in.g<uint16_t>();
     const int halves = (int)gTown.road.size() * 2;
     bool good = in.p == in.e;
+    for (auto &w : way) good = good && w.route < (int)route.size();
     for (auto *l : {&way, &lead})
       for (auto &w : *l) {
         good &= l == &lead || !w.item.empty();

@@ -16,6 +16,7 @@ struct SaveData {
   int moved = 0;  // how often he has moved, the first time is free
   long veil[2] = {};  // see Homes::ring()
   float gigStars = Gigs::FIRST;  // the phone's work, see gigs.h
+  int busCoin = 0;          // fifty cents he has over from his last fare, see riding.h
   int gigRides = 0, gigDrops = 0;
   long gigPaid = 0;
   long bank[2] = {}, bankNew[2] = {}, bankEver = 0;  // see bank.h
@@ -73,6 +74,7 @@ struct SaveData {
     v.set("gear", owned, Gear::MOST);
     v.set("gear_worn", worn, Gear::MOST);
     v.num("gig_rating", gigStars, 1, 5);
+    v.num("bus_coin", busCoin, 0, 1);
     v.num("gig_rides", gigRides, 0, 9999999);
     v.num("gig_deliveries", gigDrops, 0, 9999999);
     v.num("gig_earned", gigPaid, 0, 999999999);
@@ -201,7 +203,7 @@ struct SaveOut {
   void shapes(const char *k, std::vector<std::pair<int, unsigned>> &v) {
     std::string o;
     bool any = false;
-    for (auto &q : v) o += fmt(" %u", youthOf(q.first)), any |= modern(q.first);
+    for (auto &q : v) o += fmt(" %u", youthOf(q.first)), any |= newer(q.first);
     if (any) put(k, o);
   }
   void names(const char *k, std::vector<std::string> &v) {

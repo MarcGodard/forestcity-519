@@ -735,7 +735,7 @@ void checks(vec2 p,int s,float w,inout vec3 alb){      // woven in or printed: 1
 void garment(vec2 uv,int g,float u,float w,inout vec3 alb,inout float rough,out float h){
   int k=g&15,s=g>>4; h=0.; float C=u>.03?uv.x/u:.9,v=uv.y-1.,dark=0.,L=lum(vC.rgb); vec3 thread=L<.05?alb*1.7+.012:alb*.55;
   if(k==0){                                        // round the head: 1 the layers of a turban, which meet over the brow, 2 the folds of a scarf
-    float x=abs(fract(uv.x/.8+.5)-.5)*.8; if(s==1){ float c=(uv.y+x*.62)/.040,t=fract(c),q=1.-smoothstep(.004,.012,w),e=smoothstep(0.,.75,t)*smoothstep(1.,.80,t); h=e*.0030*q; alb*=1.-.40*q*(1.-e); } else { float c=uv.y*52.+7.*ns(uv*1.3)+3.*sin(uv.x*9.),q=1.-smoothstep(.005,.014,w); h=.0016*sin(c)*q; alb*=1.-.13*q*(.5-.5*sin(c)); }
+    float x=abs(fract(uv.x/.8+.5)-.5)*.8; if(s==1){ float c=(uv.y+.17*(1.-exp(-x/.115))+.012*ns(uv*.9))/.026,t=fract(c),q=1.-smoothstep(.003,.009,w),e=smoothstep(0.,.75,t)*smoothstep(1.,.80,t); h=e*.0030*q; alb*=1.-.40*q*(1.-e); } else { float c=uv.y*40.+6.*nsl(uv*.8,2.)+2.*sin(uv.x*8.),q=1.-smoothstep(.005,.014,w); h=.0013*sin(c)*q; alb*=1.-.08*q*(.5-.5*sin(c)); }
     return; }
   if(k<9){                                         // the trunk
     float x=(u-.25)*C*1.18,bx=(u-.75)*C*1.18,ax=abs(x),side=min(abs(u-.5),min(u,1.-u))*C; bool fr=u<.5;
@@ -1977,11 +1977,11 @@ struct Env {
   int railDay = 0;
   bool calm = false;  // alone: he waits for a bus or rides one, and the clock goes as in life, see buses.h
   float pace = 1;     // then: a late bus slows the clock down a little, and is on time again
-  float lag = 0;      // hours the trains have got ahead of it meanwhile
+  double lag = 0;     // hours the trains have got ahead of it meanwhile
   float rate() const { return live ? 1 / 60.f : calm ? pace / 60 : FAST; }
   float sunHour() const { return hour + sun; }
-  float railHour() const { return live ? rail : fmodf(hour + lag, 24.f); }
-  int railDate() const { return live ? railDay : day + (hour + lag >= 24); }
+  float railHour() const { return live ? rail : (float)fmod(hour + lag, 24.); }
+  int railDate() const { return live ? railDay : day + (int)floor((hour + lag) / 24); }
   enum Season { SPRING, SUMMER, AUTUMN, WINTER };
   int day = 0;          // the date, in days since 1970
   int season = AUTUMN;  // follows from it, see Front::apply
@@ -1995,10 +1995,15 @@ struct Env {
   float late() const { return real ? (dec() - 15) * .06f : season == WINTER ? -2.1f : season == SUMMER ? .5f : season == SPRING ? -.4f : 0; }  // hours the sun sets later than in autumn, and rises earlier
   float dec() const { return real ? 23.44f * sinf(TAU * (yearDay(day) - 81) / 365) : season == WINTER ? -20.f : season == SUMMER ? 23.f : season == SPRING ? 8.f : 15.f; }
   float slept = 0;  // minutes gone by at a stroke, until the phone has taken note
+  double fine = 0;  // the hour to the last bit
+  float seen = -1;  // hour as pass() left it
   void pass(float minutes) {
     if (minutes > 1) slept += minutes;  // not the clock as it runs
-    hour += minutes / 60;
-    if (hour >= 24) hour -= 24, day++;
+    if (hour != seen) fine = hour;  // somebody has set the clock
+    fine += minutes / 60.;          // a tick at life's pace is less than a float holds beside twenty o'clock
+    if (fine >= 24) fine -= 24, day++;
+    hour = seen = (float)fine;
+    if (hour >= 24) hour = seen = 0, fine = 0, day++;
   }
   static std::string clock(float h) {
     const int m = (int)(fmodf(h + 24, 24.f) * 60);
