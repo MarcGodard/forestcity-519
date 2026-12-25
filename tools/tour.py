@@ -11,7 +11,8 @@
   tools/tour.py hitches FILE          every picture over 25 ms and what it was busy with
 
 --bin PROGRAM (build/vm/gridlock)  --label NAME (now)  --run "WORDS" put before the game, for instance a queue for the machine
-Frame times mean something only while nothing else runs. Stops while somebody plays (forest-city).
+Frame times mean something only while nothing else runs, and only beside others taken with the card as hot: the line "card" tells. The same program differs by 2%
+from one run to the next, in the woods by 12%. Stops while somebody plays (forest-city).
 """
 import argparse, collections, json, os, shlex, subprocess, sys
 from pathlib import Path
@@ -123,7 +124,7 @@ def table(files):
             if m:
                 a, c, g = m["all"], m["cpu"], m["card"]
                 print("%-22s %7.1f %6.1f %6.1f %6.1f %4d %4.0f%% | %5.1f %6.1f  %5.1f %6.1f  %4.0f%% | %5.0f %6.0f %6.0f %6.0f" % (
-                    m["name"] if m is q else "  after", a[0], a[1], a[2], a[3], len(m["hitches"]), m["over"] * 100, c[0], c[1], g[0], g[1], m["bycard"] * 100, m["calls"], m["ktris"], m["sent"], m["meshMB"]) + ("  sharpness %.2f, every beat %.0f%%, resized %d times" % (m["sharp"], m["everybeat"] * 100, m["resized"]) if "everybeat" in m else ""))
+                    m["name"] if m is q else "  after", a[0], a[1], a[2], a[3], len(m["hitches"]), m["over"] * 100, c[0], c[1], g[0], g[1], m["bycard"] * 100, m["calls"], m["ktris"], m["sent"], m["meshMB"]) + ("  sharpness %.2f, every beat %.0f%%, resized %d times, lite %.0f%%" % (m["sharp"], m["everybeat"] * 100, m["resized"], m.get("lite", 0) * 100) if "everybeat" in m else ""))
 
 
 def split(files, key, top):

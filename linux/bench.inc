@@ -27,7 +27,7 @@ struct Bench {
   bool own = false;  // the sharpness follows the card and the beat what can be kept up, as in the window on a screen of so many beats
   Pacer pc;
   double sharp = 0;
-  int each1 = 0, turns = 0;
+  int each1 = 0, turns = 0, poor = 0;  // poor: pictures with R.lite
   float was = 1;
   void start(int w, int h) {
     static bool warm = false;
@@ -89,7 +89,7 @@ struct Bench {
     if (on) {
       if (all.empty()) from = hero.p;
       to = hero.p;
-      sharp += R.scale, each1 += pc.each == 1, turns += R.scale != was, was = R.scale;
+      sharp += R.scale, poor += R.lite, each1 += pc.each == 1, turns += R.scale != was, was = R.scale;
       all.push_back(ms), cpu.push_back((float)(a - last) * 1000), wait.push_back((float)(met - a) * 1000);
       calls += Cost::calls, runs += Cost::runs, sent += Cost::sent, tris += Cost::tris;
       for (auto &p : Cost::part) p.sum += p.now, p.worst = std::max(p.worst, p.now);
@@ -135,7 +135,7 @@ struct Bench {
     for (auto &q : cars.v) driven += q.on;
     o += fmt("\"over\":%.3f,\"bycard\":%.3f,\"calls\":%.0f,\"runs\":%.0f,\"ktris\":%.0f,\"sent\":%.0f,\"meshMB\":%.0f,\"usedMB\":%d,\"near\":%d,\"far\":%d,\"people\":%d,\"cars\":%d,\"sound\":[%.2f,%.2f],", over / n, byCard / n, calls / n, runs / n, tris / n / 1e3,
              sent / n / 1024, Cost::held / 1048576., (total - left) / 1024, live, seen, people, driven, sound / std::max(.01, heard) * 100, loud * 1000);
-    if (own) o += fmt("\"sharp\":%.2f,\"everybeat\":%.2f,\"resized\":%d,", sharp / n, each1 / n, turns);
+    if (own) o += fmt("\"sharp\":%.2f,\"everybeat\":%.2f,\"resized\":%d,\"lite\":%.2f,", sharp / n, each1 / n, turns, poor / n);
     o += "\"parts\":{";
     std::vector<Cost::Part> p = Cost::part;
     std::sort(p.begin(), p.end(), [](const Cost::Part &a, const Cost::Part &b) { return a.sum > b.sum; });
