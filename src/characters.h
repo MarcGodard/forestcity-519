@@ -1201,6 +1201,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     return Sec{c, r * (w.x * lo * b + ex), f, w.y * lo * b + ex, w.z * lo * b + ex, col, mt};
   };
   float lift = .50f * sat(1 + dot(up, norm(j[J_KNL] + j[J_KNR] - j[J_HIPL] - j[J_HIPR])) - .15f);  // the front of a top rides up as the hips fold
+  const float sits = sat((lift - .12f) * 5);  // in a seat: cloth gathers in the lap, a skirt falls over the knees
   const auto fore = [&](int h) { return dot(norm(j[h + 1] - j[h]), up); };
   const bool upright = lift < .12f, stands = upright && std::max(fore(J_HIPL), fore(J_HIPR)) < -.68f;  // or walks: cloth is spread over his thighs. Sitting or running it is only kept off them
   auto over = [&](Sec c, float v) {  // a hem below the hips hangs over the thighs instead of cutting into them
@@ -1439,7 +1440,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     g[n++] = ring(.08f, .98f, 0, L.pants);
     g[n++] = ring(.02f, 1.0f, .002f, L.pants);
     g[n++] = ring(-.06f, 1.04f, .010f, L.pants);
-    for (float t : {.35f, .65f, .92f, 1.12f}) g[n++] = drape(t, .085f + .022f * t, L.pants * (t > 1.1f ? .9f : 1));
+    for (float t : {.35f, .65f, .92f + .04f * sits, 1.12f + .20f * sits}) g[n++] = drape(t, .085f + .022f * t, L.pants * (t > 1.1f ? .9f : 1.f));
     for (int i = 1; i < n; i++) g[i].fo = .5f - .045f * i, g[i].rp = Q ? .009f * i : 0;
     sk.lap = Q ? n : 0;
     sk.ll = .42f;
@@ -1458,7 +1459,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   bod.mb = &m;
   float tv[36];     // height of each of its rows
   n = 0;
-  const float hem = tuck ? .040f : tt == 0 ? (L.skirt ? -.02f : -.090f) : tt == 1 ? -.075f : tt == 2 || tt == 3 ? -.10f : tt == 4 ? -.17f : tt == 5 ? -.045f : tt == 6 ? -.055f : 0,
+  const float hem = tuck ? .040f : (tt == 3 || tt == 4 || tt == 5 ? 0 : .080f * sits) + (tt == 0 ? (L.skirt ? -.02f : -.090f) : tt == 1 ? -.075f : tt == 2 || tt == 3 ? -.10f : tt == 4 ? -.17f : tt == 5 ? -.045f : tt == 6 ? -.055f : 0),
               lo = tt == 0 ? 1.03f : tt == 1 ? 1.08f : tt == 2 ? 1.07f : tt == 3 ? 1.08f : tt == 4 ? 1.05f : tt == 5 ? 1.12f : 1.06f,
               ex = tt == 5 ? .020f : tt == 0 ? .006f + .008f * (L.baggy > 1.3f) : .010f;
   auto add = [&](Sec c, float v) {
@@ -1468,7 +1469,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     tv[n] = v, g[n++] = c;
   };
   if (tt == 3)
-    for (float t : {.98f, .72f, .46f}) {
+    for (float t : {.98f + .30f * sits, .72f + .14f * sits, .46f}) {
       tv[n] = -.10f - .40f * t;
       g[n] = drape(t, .108f * lerp(1.f, bk, .8f) + .014f * t, T * (t > .9f ? .85f : 1));
       g[n].fo = .22f, g[n++].rp = Q ? .020f : 0;
@@ -1552,8 +1553,8 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
       int a = n - 6;
       const bool suit = tt == 4;
       const bool scarf = L.wear & WR_SCARF;
-      if (!scarf) bod.ribbon(a, jt, .25f, .25f, .004f, suit ? .046f : .036f, suit ? vec3{.60f, .60f, .585f} : L.top2 * .8f);
-      if (suit) bod.ribbon(a, jt, .25f, .25f, .013f, .012f, L.trim, .009f);
+      if (!scarf) bod.ribbon(a, jt - 1, .25f, .25f, .004f, suit ? .038f : .028f, suit ? vec3{.60f, .60f, .585f} : L.top2 * .8f);
+      if (suit && !L.fem) bod.ribbon(a, jt - 1, .25f, .25f, .013f, .012f, L.trim, .009f);
       if (!scarf)
         for (float o : {-1.f, 1.f}) bod.ribbon(a - 1, jt, .25f + o * .004f, .25f + o * .080f, suit ? .008f : .012f, suit ? .018f : .024f, T * .90f, .010f);
     } else if (L.open && tt != 1) {
@@ -1562,7 +1563,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     }
     // A collar that is turned down: from one point round the neck to the other. gap: how far it stands open in front, fall: how deep it lies on the shoulders, point: how much deeper in front
     const auto collar = [&](float gap, float top, float fall, float point, float off, vec3 col) {
-      const int K = Q == 2 ? 16 : 10;
+      const int K = Q == 2 ? 16 : gap > .5f ? 14 : 10;
       const float r0 = (L.fem ? .0440f : .0545f) * lerp(1.f, bk, .5f) * 1.13f + off;
       vec3 p[4][17];
       for (int i = 0; i <= K; i++) {
@@ -1571,6 +1572,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
         const Sec c = ring(he, lo, ex * .6f, col);
         const float x = sa / len(c.a), y = ca / (len(c.b) * (ca > 0 ? c.f : c.k)), on = 1 / sqrtf(x * x + y * y), R = std::max(on + .011f, r0 + .013f);
         p[0][i] = ch + nu * (ht - .026f - .36f) + d * (r0 - .004f), p[1][i] = ch + nu * (ht - .36f) + d * (r0 + .003f), p[2][i] = c.c + d * R, p[3][i] = c.c + d * (std::max(on, r0 + .004f) + .0035f) - nu * .008f;
+        if (i == 0 || i == K) p[3][i] = p[2][i];
       }
       const uint32_t b = (uint32_t)m.out->v.size();
       for (int j = 0; j < 4; j++)
@@ -1579,7 +1581,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
           const vec3 rad = p[1][i] - (ch + nu * .15f);
           nn = norm(nn);
           if (dot(nn, j ? rad + nu * .05f : nu) < 0) nn = -nn;
-          sk.put(p[j][i], nn, {.2f + .03f * i, .04f * j}, col * (j == 3 ? .22f : j ? 1.f : .7f), M_CLOTH);  // the last row is its shadow on what lies under it
+          sk.put(p[j][i], nn, {.2f + .03f * i, .04f * j}, col * (j == 3 ? .42f : j ? 1.f : .7f), M_CLOTH);  // the last row is its shadow on what lies under it
         }
       for (int j = 0; j < 3; j++)
         for (int i = 0; i < K; i++) {
@@ -1892,15 +1894,18 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
         m.X = mat4();
       }
     if ((w & WR_TIE) && Q) {
-      vec3 a = on(0, .455f, 1.0f) + sf * .006f, e = on(0, .385f, 1.0f) + sf * .012f, b = on(0, .28f, 1.0f) + sf * .012f, c = on(0, .08f, 1.0f) + sf * .016f,
-           d = on(0, .185f, 1.0f) + sf * .016f;
-      Sec t[] = {{a, sr * .015f, sf * .010f, 1, 1, L.trim},
-                 {lerp(a, e, .4f), sr * .009f, sf * .007f, 1, 1, L.trim * .85f},
-                 {e, sr * .015f, sf * .005f, 1, 1, L.trim},
-                 {b, sr * .021f, sf * .005f, 1, 1, L.trim},
-                 {d, sr * .025f, sf * .005f, 1, 1, L.trim},
-                 {c, sr * .029f, sf * .005f, 1, 1, L.trim},
-                 {c - up * .035f, sr * .003f, sf * .004f, 1, 1, L.trim}};
+      // It hangs from the knot straight down, over the chest and not along it.
+      static const float D[] = {0, .028f, .070f, .175f, .270f, .375f, .410f}, W[] = {.015f, .009f, .015f, .021f, .025f, .029f, .003f}, H[] = {.010f, .007f, .005f, .005f, .005f, .005f, .004f};
+      const vec3 k0 = on(0, .455f, 1.0f) + sf * .006f, dn = up.y > .5f ? norm(lerp(-up, vec3{0, -1, 0}, .85f)) : -up;
+      Sec t[7];
+      float z = 0;
+      for (int i = 0; i < 7; i++) {
+        vec3 p = k0 + dn * D[i];
+        const float h = dot(p - pv, up), at = dot(p - pv, hf), need = front(clampf(h, -.1f, .45f)) + (i ? .013f : .006f);
+        z = std::max(need, z - (i ? (D[i] - D[i - 1]) * .10f : 0));
+        if (i > 1 && at < z) p += hf * (z - at);
+        t[i] = {p, sr * W[i], sf * H[i], 1, 1, L.trim * (i == 1 ? .85f : 1.f)};
+      }
       sk.tube(t, 7, 6);
     }
     if ((w & WR_BRASS) && Q) {
@@ -2315,6 +2320,10 @@ static Skel sized(Skel k, vec3 p, float s) {
 }  // a taller or shorter person, feet on the same spot
 
 // ---- pedestrians ----
+// Metres one cycle of two steps covers: tall people take longer steps, old ones shorter. Radians of phase for a metre: gaitRate().
+static float gaitOf(const Look &L) { return TAU / 4.75f * (1 + 1.3f * (L.scale - 1)) * (1 - .17f * smooth(.5f, 1.05f, L.age)) * (.96f + .08f * fmodf(L.seed * .47f, 1)); }
+static float cycleOf(const Look &L, float v) { return v > 2.1f ? strideOf(v) : gaitOf(L); }
+static float gaitRate(const Look &L) { return TAU / gaitOf(L); }
 // Where the wrists go when arms are folded: the right hand on the left upper arm, the left one under the right elbow. girth: how far his front stands out.
 static float girthOf(const Look &L) { return (torso(.22f, L.fem).y * 1.07f + L.belly * .06f) * L.bulk + (L.topT == 5 ? .022f : .010f); }
 static vec3 foldAt(int q, vec3 ch, vec3 rt, vec3 f, float girth) {
@@ -2334,8 +2343,8 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
   const int kind = seed % 5;
   const Bearing bg(L);
   b.shW = L.fem ? .158f : .185f;
-  // the phase runs 4.75 rad per metre, so a planted foot travels back exactly as fast as the body moves on
-  const float per = TAU / 4.75f / sc, duty = .62f, c0 = phase / TAU;
+  // the phase runs gaitRate() per metre, so a planted foot travels back exactly as fast as the body moves on
+  const float per = gaitOf(L) / sc, duty = .62f, c0 = phase / TAU;
   float cyc = c0 - floorf(c0), sw = cosf(TAU * cyc);
   float lat = (L.fem ? .062f : .082f) * bg.wide;
   float hh = lerp(.950f, .917f - .030f * cosf(2 * TAU * (cyc - .06f)), st) - .085f * react - .009f * bg.stoop + .001f * idle, wt = idle * (kind & 1 ? 1.f : -1.f) * (.72f + .28f * sinf(tm * .23f + seed)),
@@ -2694,7 +2703,8 @@ static void tailored(Look &l) {
   const bool job = l.wear & (WR_BELT | WR_BRASS | WR_VEST | WR_APRON | WR_BADGE);
   l.pat = 0, l.shirt = false, l.legT = 0;
   if (l.topT == 0) {
-    if (l.wear & WR_TIE) l.shirt = true, l.pat = a < .60f ? 0 : a < .78f ? 2 : 3;
+    if (l.wear & WR_TIE && l.fem && c > .05f) l.wear &= ~WR_TIE, l.shirt = true, l.pat = a < .6f ? 0 : 3;  // a blouse: hardly any woman wears a tie
+    else if (l.wear & WR_TIE) l.shirt = true, l.pat = a < .60f ? 0 : a < .78f ? 2 : 3;
     else if (job) {
     } else if (l.fem) l.shirt = a < .24f, l.pat = l.shirt ? (b < .55f ? 0 : b < .75f ? 3 : 2) : a < .36f ? 4 : a < .42f ? 10 : a < .54f ? 7 : l.longS && a < .82f ? 8 : 0;
     else l.shirt = a < .32f, l.pat = l.shirt ? (b < .24f ? 0 : b < .46f ? 5 : b < .56f ? 1 : b < .80f ? 2 : 3) : a < .44f ? 6 : a < .62f ? 7 : a < .68f ? 4 : a < .74f ? 9 : a < .82f ? 10 : l.longS && a < .94f ? 8 : 0;

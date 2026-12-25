@@ -3163,7 +3163,7 @@ struct Life {
   // The phase that keeps the feet where they are while the body moves on.
   static void stride(Npc &n, float dt) {
     const float v = n.sp, was = floorf(n.phase / PI);
-    n.phase += v < 2.1f && (n.mode != M_FLEE || v < 2) ? v * dt * 4.75f / n.look.scale : v * dt * TAU / strideOf(v);
+    n.phase += v < 2.1f && (n.mode != M_FLEE || v < 2) ? v * dt * gaitRate(n.look) : v * dt * TAU / strideOf(v);
     if (const float now = floorf(n.phase / PI); now != was && v > .3f && Snow::lies() && len(n.p - hero.p) < 32) Snow::foot(n.p, n.yaw, (int)now & 1, n.look.scale);
     if (n.phase > 1000 * TAU) n.phase -= 1000 * TAU;
   }
@@ -3984,7 +3984,7 @@ struct Life {
   int figs = 0;
   float rIn = 60, rOut = 130, wantIn = 30, wantFar = 100;  // rIn: people live within, rOut: figures within
   vec3 spot(const WalkNet::Link &l, float s, float lat) const { return l.p + l.d * s + side(l.d) * lat; }
-  static float figPhase(int kit, float s, float scale) { return kit & (FG_JOG | FG_RUN) ? s * TAU / strideOf(kit & FG_RUN ? 4.5f : 3.1f) : s * 4.75f / scale; }
+  static float figPhase(int kit, float s, const Look &l) { return kit & (FG_JOG | FG_RUN) ? s * TAU / strideOf(kit & FG_RUN ? 4.5f : 3.1f) : s * gaitRate(l); }
   int blank() const {
     for (int i = 0; i < FAR_N; i++)
       if (fig[i].link < 0) return i;
@@ -4071,7 +4071,7 @@ struct Life {
       n.want = g.want;
       n.v = l.d * g.v;
       n.sp = g.v;
-      n.phase = figPhase(g.kit, g.s, n.look.scale);
+      n.phase = figPhase(g.kit, g.s, n.look);
       n.kit = g.kit & 15;
       n.jog = g.kit & FG_JOG;
       n.tourist = g.kit & FG_TOUR;
@@ -4427,7 +4427,7 @@ struct Life {
       k.id = o.id;
       k.kit = o.kit & 15;
       const Look &w = gWardrobe.out(o.look);
-      k.phase = figPhase(o.kit, o.s, w.scale);
+      k.phase = figPhase(o.kit, o.s, w);
       k.speed = o.kit & FG_STILL ? 0 : o.kit & FG_RUN ? 4.5f : o.kit & FG_JOG ? 3.1f : 1.4f;
       k.pet = k.p + l.d * .9f - side(l.d) * .5f;
       k.petYaw = k.yaw;
