@@ -95,6 +95,7 @@ Trust the files over this table when they disagree.
 | `src/casino.h` | 11d | slots, blackjack and roulette in the casino hall, for the money in his pocket |
 | `src/gigs.h` | 11f | the phone (T): driving people and delivering for the apps CANOE and CHIPMUNK. Offers from the pack's doors by hour and weather, pay, stars, goods that cool and break; a trip taken is the job `Missions::GIG` |
 | `src/riding.h` | 11g | taking the bus: waiting, paying, seat, bell, doors, skipping ahead; the others on board |
+| `src/bus_page.h` | 11h | routes, stops and next buses on the map (T), how to get somewhere by bus, the rows on the phone |
 | `src/carvings.h` | 11e | the line each carving and animal of `kit_odd.inc` says to a player on foot |
 | `src/saves.h` | 22 | the saved games: five places alone, the copy of the game online, the options, what is kept when something gives way. One game in place of another is `Game::load`, into the shared world and back `Game::come`, `Game::home` |
 | `src/wire.h` | 25 | WebSocket client on its own thread; TLS from the system's libssl by dlopen; `Web`, plain HTTPS questions to the website (`GRIDLOCK_SITE` names another, plain http only on 127.0.0.1); `Secret` for passwords |

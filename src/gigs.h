@@ -9,6 +9,7 @@
 //     network. City packs only.
 // ============================================================================
 
+static std::vector<std::string> busPhone(int what);  // bus_page.h: 0 stops near him, 1 opens the map, 2 the trip he is on, 3 ends it
 struct Gigs {
   enum { OFF, DRIVER, COURIER };
   enum { HOUSE, FOOD, BAR, CAFE, SHOP, CORNER, CAMPUS, HOSPITAL, STATION, AIRPORT, ARENA, KINDS };
@@ -334,7 +335,7 @@ struct Gigs {
     std::string s;
     const char *no;
   };
-  enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP };
+  enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP, BUSES, BUSMAP, BUSEND };
   std::vector<Row> row;  // the page that is open, empty: none
   size_t at = 0;
   float pageT = 0, cardA = 0, tipT = 0;
@@ -365,6 +366,8 @@ struct Gigs {
       if (as) row.push_back({GO_OFF, "Go offline", nullptr});
       if (as != DRIVER) row.push_back({GO_DRIVE, "CANOE: drive people", bar(DRIVER)});
       if (as != COURIER) row.push_back({GO_BRING, "CHIPMUNK: deliver", bar(COURIER)});
+      if (transit.on) row.push_back({BUSES, "Buses near here", nullptr}), row.push_back({BUSMAP, "Bus routes and trips", nullptr});
+      if (busPhone(2).size()) row.push_back({BUSEND, "End the bus trip", nullptr});
       row.push_back({AWAY, "Put it away", nullptr});
     }
     at = 0, pageT = 0;
@@ -391,6 +394,14 @@ struct Gigs {
       gDash.say(app(as), as == DRIVER ? "Online. Keep the jokes short" : "Online. Hands off the fries", colour(as), 2.6f);
     }
     if (does == DROP) giveUp();
+    if (does == BUSMAP) busPhone(1);
+    if (does == BUSEND) busPhone(3);
+    if (does == BUSES) {
+      for (auto &s : busPhone(0)) row.push_back({BUSMAP, s, nullptr});
+      if (row.empty()) row.push_back({AWAY, "No stop within 900 m", nullptr});
+      else row.push_back({AWAY, "Put it away", nullptr});
+      at = 0, pageT = 0;
+    }
   }
 
   // Every tick while no job is running.

@@ -287,6 +287,7 @@ struct Game {
       front.tally.step(DT), bank.step(DT, gEnv.live ? bank.own : gEnv.day, Bank::today());
     wild.step(DT);
     beacons.list.clear();
+    busPage.tick(DT);
     riding.step(DT);  // at a stop or on a bus the keys are for that, unless the phone is out
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
     work.step();        // in its ring E is for the shift, also with a shop door in reach
@@ -380,7 +381,7 @@ struct Game {
     if (mode == REPLAY) endReplay();
     if (hero.mode == PM_ENTER) player.stopEnter();
     if (hero.veh >= 0) cars.v[hero.veh].driver = DR_NONE;
-    riding.end(), riding.paid = -1e18;
+    riding.end(), riding.paid = -1e18, busPage.stopIt();
     player.toFoot(hero.p, hero.yaw);
     for (auto &q : missions.car)
       if (q.i >= 0 && cars.v[q.i].gen == q.gen) cars.remove(q.i);
@@ -682,6 +683,14 @@ struct Game {
       if (mode == REPLAY) endReplay();
       mode = PAUSE;
       front.openClips();
+      memset(in.hit, 0, sizeof in.hit);
+      return;
+    }
+    if (busPage.wants && mode == PLAY) {
+      busPage.wants = false;
+      mode = PAUSE;
+      front.openMap(true);
+      busPage.on = false, busPage.toggle();
       memset(in.hit, 0, sizeof in.hit);
       return;
     }

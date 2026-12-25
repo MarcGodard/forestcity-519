@@ -460,6 +460,7 @@ struct Front {
         go(HOME);
         return NOTHING;
       }
+      if (in.hit[K_T] && transit.on && !settle) busPage.toggle(), tick_();
       if (in.hit[K_RESET]) {
         chart.look = {hero.p.x, hero.p.z};
         chart.cur = {ink.W * .5f, ink.H * .5f};

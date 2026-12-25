@@ -1,0 +1,496 @@
+// ============================================================================
+//  20c. LOOKING UP THE BUS
+//     On the big map (M) the key T turns the buses on: every route in its
+//     colour, their stops with number and name, when the next ones come, a
+//     route by itself, and the way from here to any place on foot and by bus.
+//     The plan is kept: a pin leads to the stop, on board the ride tells where
+//     to get off. The phone (T) shows the stops close by and opens this.
+// ============================================================================
+struct BusPage {
+  static constexpr float FOOT = 1.35f, ROUND = 1.28f;  // m/s on foot; how much longer a way is than the straight line
+  bool on = false, wants = false;  // on: the map shows buses; wants: the phone asks for it
+  int route = -1, stop = -1;       // what he has picked: one of transit.route, of transit.stop
+  struct Leg {
+    bool ride;
+    int from, to;  // stops, -1: where he is, where he wants to go
+    int trip = -1, date = 0, a = 0, b = 0;  // which stops of its way
+    double dep, arr;
+    vec2 p, q;
+  };
+  struct Plan {
+    std::vector<Leg> leg;
+    double dep = 0, arr = 0;
+  };
+  std::vector<Plan> plan;
+  size_t at = 0;
+  bool asked = false;  // a trip has been looked for
+  vec2 goal{0, 0};
+  std::string goalName;
+  // the one he follows
+  Plan go;
+  size_t step = 0;
+  bool follows = false;
+  float replanT = 0;
+
+  // ---- how to get there ----
+  struct Day {
+    int date = -1;
+    std::vector<std::vector<int>> trip;           // by way: those of that day, by departure
+    std::vector<std::vector<std::vector<int>>> t;  // when each of them leaves its stops
+  };
+  Day day[2];
+  Day &of(int date) {
+    for (auto &d : day)
+      if (d.date == date) return d;
+    Day &d = day[day[0].date > day[1].date];
+    d = Day();
+    d.date = date;
+    d.trip.resize(transit.way.size()), d.t.resize(transit.way.size());
+    for (size_t w = 0; w < transit.way.size(); w++)
+      for (int t : transit.way[w].trip)
+        if (transit.runs(t, date)) {
+          const auto &p = transit.prof[transit.trip[t].prof];
+          std::vector<int> o{transit.trip[t].t0};
+          for (size_t k = 0; k + 1 < p.size() + 1 && k + 1 <= p.size(); k += 2) o.push_back(o.back() + p[k] + p[k + 1]);
+          d.trip[w].push_back(t), d.t[w].push_back(std::move(o));
+        }
+    return d;
+  }
+  static float walk(vec2 a, vec2 b) { return len(a - b) * ROUND / FOOT; }
+  // Earliest arrival with one ride, two, three (rounds after Delling, Pajor and Werneck): out of each round the way that is quicker than all before.
+  std::vector<Plan> find(vec2 from, vec2 to, double now) {
+    const size_t N = transit.stop.size();
+    const double NEVER = 1e18;
+    struct Was {
+      int stop = -1, trip = -1, date = 0, a = 0, b = 0;
+      double dep = 0;
+      int foot = -1;  // on foot from that stop first
+    };
+    std::vector<std::vector<double>> best(4, std::vector<double>(N, NEVER));
+    std::vector<std::vector<Was>> was(4, std::vector<Was>(N));
+    std::vector<char> hot(N, 0);
+    for (size_t i = 0; i < N; i++)
+      if (const float w = walk(from, transit.stop[i].p); w < 1300) best[0][i] = now + w, hot[i] = 1;
+    const int today = (int)floor(now / Transit::DAY);
+    std::vector<Plan> out;
+    double reach = now + walk(from, to);
+    for (int r = 1; r < 4; r++) {
+      best[r] = best[r - 1];
+      std::vector<char> next(N, 0);
+      for (size_t w = 0; w < transit.way.size(); w++) {
+        const auto &s = transit.way[w].stop;
+        bool any = false;
+        for (auto &q : s) any |= hot[q.stop];
+        if (!any) continue;
+        for (int date : {today - 1, today}) {
+          const Day &d = of(date);
+          const auto &T = d.t[w];
+          if (T.empty()) continue;
+          const double base = date * (double)Transit::DAY;
+          int cur = -1, a = 0;
+          for (size_t k = 0; k < s.size(); k++) {
+            const int st = s[k].stop;
+            if (cur >= 0 && s[k].off && !s[k].skip)
+              if (const double t = base + T[cur][k]; t < best[r][st] && t < reach) best[r][st] = t, was[r][st] = {s[a].stop, d.trip[w][cur], date, a, (int)k, base + T[cur][a], -1}, next[st] = 1;
+            if (hot[st] && s[k].on && !s[k].skip && k + 1 < s.size()) {
+              const double from_ = best[r - 1][st] + (r > 1 ? 45 : 20) - base;
+              int c = cur;
+              for (int i = 0; i < (int)T.size(); i++)
+                if (T[i][k] >= from_ && (c < 0 || T[i][k] < T[c][k])) c = i;
+              if (c != cur) cur = c, a = (int)k;
+            }
+          }
+        }
+      }
+      // over to other stops on foot
+      std::vector<std::pair<int, double>> came;
+      for (size_t i = 0; i < N; i++)
+        if (next[i]) came.push_back({(int)i, best[r][i]});
+      for (auto &c : came)
+        for (size_t i = 0; i < N; i++) {
+          if (fabsf(transit.stop[i].p.x - transit.stop[c.first].p.x) > 330 || (int)i == c.first) continue;
+          const float d = len(transit.stop[i].p - transit.stop[c.first].p);
+          if (d > 330) continue;
+          if (const double t = c.second + d * ROUND / FOOT; t < best[r][i]) best[r][i] = t, was[r][i] = {c.first, -1, 0, 0, 0, 0, c.first}, next[i] = 1;
+        }
+      int end = -1;
+      double arr = reach;
+      for (auto &c : came)
+        if (const double t = c.second + walk(transit.stop[c.first].p, to); t < arr - 30 && walk(transit.stop[c.first].p, to) < 1500) arr = t, end = c.first;
+      if (end >= 0) {
+        Plan p;
+        p.arr = reach = arr;
+        std::vector<Leg> l{{false, end, -1, -1, 0, 0, 0, best[r][end], arr, transit.stop[end].p, to}};
+        int s = end, q = r;
+        bool ok = true;
+        while (q > 0 && ok) {
+          while (q > 0 && best[q - 1][s] <= best[q][s] && was[q][s].stop < 0) q--;
+          if (!q) break;
+          const Was w = was[q][s];
+          if (w.stop < 0) { ok = false; break; }
+          if (w.foot >= 0) {
+            l.push_back({false, w.stop, s, -1, 0, 0, 0, best[q][w.stop], best[q][s], transit.stop[w.stop].p, transit.stop[s].p});
+            s = w.stop;
+            continue;
+          }
+          l.push_back({true, w.stop, s, w.trip, w.date, w.a, w.b, w.dep, w.date * (double)Transit::DAY + transit.when(w.trip, w.b, false), transit.stop[w.stop].p, transit.stop[s].p});
+          s = w.stop, q--;
+          ok = l.size() < 12;
+        }
+        if (ok) {
+          const float foot = walk(from, transit.stop[s].p);
+          const double first = l.back().ride ? l.back().dep : now + foot;
+          l.push_back({false, -1, s, -1, 0, 0, 0, std::max(now, first - foot - 60), first, from, transit.stop[s].p});
+          p.leg.assign(l.rbegin(), l.rend());
+          p.dep = p.leg[0].dep;
+          out.push_back(p);
+        }
+      }
+      hot = next;
+    }
+    return out;
+  }
+  void seek(vec2 to, const std::string &name) {
+    goal = to, goalName = name, asked = true, route = stop = -1, at = 0;
+    const vec2 from{hero.p.x, hero.p.z};
+    plan = find(from, to, Transit::now());
+    if (!plan.empty()) {  // and the next one after the quickest
+      const double t = plan.back().leg[1].dep;
+      for (auto &p : find(from, to, t + 60 - walk(from, plan.back().leg[1].p)))
+        if (p.arr > plan.back().arr + 60 && plan.size() < 4) {
+          plan.push_back(p);
+          break;
+        }
+    }
+    std::sort(plan.begin(), plan.end(), [](const Plan &a, const Plan &b) { return a.arr < b.arr; });
+  }
+  static std::string line(const Leg &l) { return l.trip < 0 ? "" : transit.way[transit.trip[l.trip].way].no; }
+
+  // ---- following it ----
+  void take(const Plan &p) {
+    go = p, step = 0, follows = true;
+    gDash.say("YOUR TRIP", "There at " + Transit::clock(p.arr), 0x7af08a, 3);
+  }
+  void stopIt() {
+    if (follows) gDash.pinOn = false;
+    follows = false;
+  }
+  void tick(float dt) {
+    buses.follow = follows;
+    if (!follows) return;
+    if (hero.dead || hero.busted || hero.riding() || step >= go.leg.size()) return stopIt();
+    const Leg &l = go.leg[step];
+    const double now = Transit::now();
+    replanT -= dt;
+    if (l.ride) {
+      if (riding.on) {
+        const Buses::Run *q = riding.bus();
+        const Buses::Halt *h = q ? q->to() : nullptr;
+        bool goes = false;
+        if (h)
+          for (size_t i = q->next; i < q->stop.size(); i++) goes |= q->stop[i].stop == l.to;
+        gDash.pinOn = true, gDash.pin = {l.q.x, gTown.lift(l.q.x, l.q.y), l.q.y};
+        if (h && h->stop == l.to && !q->here && !q->bell && q->serve == false) gDash.hint("Your stop is next: ring the bell", .2f);
+        if (h && !goes && replanT <= 0) again();  // he has ridden past it, or sits in another bus
+        return;
+      }
+      if (len(vec2{hero.p.x, hero.p.z} - l.q) < 70) step++;  // got off there
+      else if (len(vec2{hero.p.x, hero.p.z} - l.p) > 130 || now > l.dep + 240) again();
+      return;
+    }
+    gDash.pinOn = true, gDash.pin = {l.q.x, gTown.lift(l.q.x, l.q.y), l.q.y};
+    const float d = len(vec2{hero.p.x, hero.p.z} - l.q);
+    if (l.to < 0 && d < 22) return gDash.say("YOU ARE THERE", goalName, 0x7af08a, 3), stopIt();
+    if (l.to >= 0 && d < 9) step++;
+    else if (step + 1 < go.leg.size() && now > go.leg[step + 1].dep + 60) again();
+  }
+  void again() {  // missed: from here, now
+    if (replanT > 0) return;
+    replanT = 6;
+    auto p = find({hero.p.x, hero.p.z}, goal, Transit::now());
+    if (p.empty()) {
+      if (len(vec2{hero.p.x, hero.p.z} - goal) > 25) go.leg = {{false, -1, -1, -1, 0, 0, 0, Transit::now(), Transit::now() + walk({hero.p.x, hero.p.z}, goal), {hero.p.x, hero.p.z}, goal}}, step = 0;
+      return;
+    }
+    go = p.back(), step = 0;
+    gDash.hint("Another way: " + line(go.leg[1]) + " at " + Transit::clock(go.leg[1].dep), 4);
+  }
+  std::string now_() const {  // in one line, for the phone and the card
+    if (!follows || step >= go.leg.size()) return "";
+    const Leg &l = go.leg[step];
+    const float d = len(vec2{hero.p.x, hero.p.z} - l.q);
+    if (l.ride) return riding.on ? "Get off at " + transit.stop[l.to].name : "Take the " + line(l) + " at " + Transit::clock(l.dep);
+    return l.to < 0 ? "On foot to " + goalName + fmt(", %.0f m", d) : fmt("Walk %.0f m to stop %d", d, transit.stop[l.to].code) + (step + 1 < go.leg.size() ? ": " + line(go.leg[step + 1]) + " at " + Transit::clock(go.leg[step + 1].dep) : "");
+  }
+
+  // ---- on the map ----
+  std::vector<std::vector<vec2>> shape;            // of each way
+  std::vector<std::vector<int>> ways;              // of each route: those with trips, the commonest first
+  std::vector<std::array<float, 4>> chip;          // the numbers at the left
+  void build() {
+    if (!shape.empty()) return;
+    ways.resize(transit.route.size());
+    for (size_t w = 0; w < transit.way.size(); w++) {
+      std::vector<vec2> p;
+      const auto &q = transit.way[w];
+      for (float m = 0; m < q.len; m += 9) {
+        const vec2 a = transit.place(q, m);
+        while (p.size() > 1) {  // straight on: the point between can go
+          const vec2 u = norm(p.back() - p[p.size() - 2] + vec2{1e-6f, 0}), v = a - p[p.size() - 2];
+          if (fabsf(u.x * v.y - u.y * v.x) > 1.2f || dot(u, v) < 0) break;
+          p.pop_back();
+        }
+        p.push_back(a);
+      }
+      p.push_back(transit.place(q, q.len));
+      shape.push_back(p);
+      ways[q.route].push_back((int)w);
+    }
+    for (auto &r : ways) std::stable_sort(r.begin(), r.end(), [](int a, int b) { return transit.way[a].trip.size() > transit.way[b].trip.size(); });
+  }
+  static unsigned ink_(int r) {  // the agency's colour, light enough for a dark map
+    unsigned c = transit.route[r].ink;
+    float m = std::max({(c >> 16) & 255, (c >> 8) & 255, c & 255}) / 255.f, k = m < .7f ? .7f / std::max(.1f, m) : 1;
+    const auto f = [&](int s) { return (unsigned)std::min(255.f, ((c >> s) & 255) * k + (m < .7f ? 20 : 0)) << s; };
+    return f(16) | f(8) | f(0);
+  }
+  void poly(const Chart::Eye &e, const std::vector<vec2> &p, float w, vec4 c) const {
+    for (size_t i = 1; i < p.size(); i++) {
+      const vec2 a = e.to(p[i - 1]), b = e.to(p[i]);
+      if (std::max(a.x, b.x) < -9 || std::max(a.y, b.y) < -9 || std::min(a.x, b.x) > ink.W + 9 || std::min(a.y, b.y) > ink.H + 9) continue;
+      ink.line(a, b, w, c);
+    }
+  }
+  std::vector<vec2> part(const Leg &l) const {  // of its way
+    const auto &w = transit.way[transit.trip[l.trip].way];
+    std::vector<vec2> p;
+    for (float m = w.stop[l.a].m; m < w.stop[l.b].m; m += 12) p.push_back(transit.place(w, m));
+    p.push_back(transit.place(w, w.stop[l.b].m));
+    return p;
+  }
+  int hover(const Chart::Eye &e, vec2 cur) const {
+    int best = -1;
+    float bd = 11;
+    if (e.k < .1f && route < 0) return -1;
+    for (size_t i = 0; i < transit.stop.size(); i++) {
+      if (route >= 0 && std::find(transit.stop[i].routes.begin(), transit.stop[i].routes.end(), route) == transit.stop[i].routes.end()) continue;
+      if (const float d = len(e.to(transit.stop[i].p) - cur); d < bd) bd = d, best = (int)i;
+    }
+    return best;
+  }
+  int chipAt(vec2 c) const {
+    for (size_t i = 0; i < chip.size(); i++)
+      if (c.x >= chip[i][0] && c.y >= chip[i][1] && c.x < chip[i][0] + chip[i][2] && c.y < chip[i][1] + chip[i][3]) return (int)i;
+    return -1;
+  }
+  // Under the names.
+  void under(const Chart::Eye &e) {
+    if (!on || !transit.on) return;
+    build();
+    const float w = clampf(e.k * 9, 1.6f, 5);
+    const bool trip = asked && !plan.empty();
+    for (size_t r = 0; r < ways.size(); r++) {
+      const bool mine = route == (int)r, dim = (route >= 0 && !mine) || trip || (stop >= 0 && std::find(transit.stop[stop].routes.begin(), transit.stop[stop].routes.end(), (int)r) == transit.stop[stop].routes.end());
+      if (dim && (trip || route >= 0) && e.k > .5f) continue;
+      const float o = (r % 5 - 2.f) * w * .55f;  // side by side where they share a street
+      Chart::Eye k = e;
+      k.mid = k.mid + vec2{o, o};
+      for (int i : ways[r]) poly(k, shape[i], mine ? w + 2 : w, Ink::C(ink_((int)r), dim ? .16f : .92f));
+    }
+    if (route >= 0)
+      for (int i : ways[route]) poly(e, shape[i], w + 1.5f, Ink::C(ink_(route)));
+    if (trip)
+      for (auto &l : plan[at].leg)
+        if (l.ride) poly(e, part(l), 9, Ink::C(Ink::NIGHT, .8f)), poly(e, part(l), 6, Ink::C(ink_(transit.way[transit.trip[l.trip].way].route)));
+        else {
+          const vec2 a = e.to(l.p), b = e.to(l.q);
+          const int n = std::max(1, (int)(len(b - a) / 9));
+          for (int i = 0; i <= n; i++) ink.disc(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n, 2.4f, Ink::C(0xffffff));
+        }
+    if (e.k < .1f && route < 0) return;
+    const float R_ = clampf(e.k * 7, 2.2f, 6);
+    for (size_t i = 0; i < transit.stop.size(); i++) {
+      const auto &s = transit.stop[i];
+      if (route >= 0 && std::find(s.routes.begin(), s.routes.end(), route) == s.routes.end()) continue;
+      const vec2 q = e.to(s.p);
+      if (q.x < -9 || q.y < -9 || q.x > ink.W + 9 || q.y > ink.H + 9) continue;
+      ink.disc(q.x, q.y, R_ + 1.3f, Ink::C(Ink::NIGHT)), ink.disc(q.x, q.y, R_, Ink::C((int)i == stop ? 0xffa81c : 0xffffff, trip ? .5f : 1));
+    }
+  }
+  // Panels, over everything.
+  void over(const Chart::Eye &e, vec2 cur) {
+    if (!on || !transit.on) return;
+    const int today = gEnv.day - (gEnv.hour < 3);
+    float x = 28, y = 118;
+    const float w = 316;
+    const vec4 pale = Ink::C(Ink::PAPER), soft = Ink::C(Ink::PAPER, .62f), amber = Ink::C(0xffa81c);
+    chip.clear();
+    const int cols = 8, rows = ((int)transit.route.size() + cols - 1) / cols;
+    ink.plate(x, y, w, 46 + rows * 27, .88f, 8);
+    ink.text(FN_STEN, 19, x + 14, y + 20, Ink::C(Ink::CAB), "BUSES", -1);
+    ink.text(FN_BODY, 14, x + w - 14, y + 20, soft, std::string(Transit::kind(today)) + ", " + Env::date(today, false), 1);
+    for (int i = 0; i < (int)transit.route.size(); i++) {
+      const float cx = x + 12 + (i % cols) * 37, cy = y + 36 + (i / cols) * 27;
+      chip.push_back({cx, cy, 34, 23});
+    }
+    const int hot = chipAt(cur);
+    for (int i = 0; i < (int)chip.size(); i++) {
+      const auto &c = chip[i];
+      if (hot == i || route == i) ink.box(c[0] - 2, c[1] - 2, c[2] + 4, c[3] + 4, 7, Ink::C(0xffffff));
+      ink.box(c[0], c[1], c[2], c[3], 5, Ink::C(ink_(i), route < 0 || route == i ? 1.f : .35f));
+      ink.text(FN_CAPS, 13, c[0] + 17, c[1] + 12, Ink::C(0x15131a), transit.route[i].no, 0);
+    }
+    y += 54 + rows * 27;
+    if (asked) return trips(x, y, w, cur);
+    if (stop >= 0) return times(x, y, w);
+    if (route >= 0) return about(x, y, w, today);
+    const int s = hover(e, cur);
+    if (s >= 0) {
+      const auto &q = transit.stop[s];
+      std::string r;
+      for (int k : q.routes) r += (r.empty() ? "" : ", ") + transit.route[k].no;
+      const std::string a = fmt("%d  ", q.code) + q.name;
+      const float tw = std::max(ink.width(FN_CAPS, 14, a), ink.width(FN_BODY, 13, r)) + 22, hx = clampf(cur.x + 18, 8, ink.W - tw - 8);
+      ink.box(hx, cur.y - 52, tw, 42, 5, Ink::C(Ink::NIGHT, .94f));
+      ink.text(FN_CAPS, 14, hx + 11, cur.y - 38, amber, a);
+      ink.text(FN_BODY, 13, hx + 11, cur.y - 21, pale, r);
+    }
+  }
+  void about(float x, float y, float w, int today) {
+    const auto &l = ways[route];
+    struct Row {
+      std::string no, to;
+      int n = 0, a = 1 << 30, b = 0;
+    };
+    std::vector<Row> o;
+    for (int i : l) {
+      const auto &q = transit.way[i];
+      Row *r = nullptr;
+      for (auto &k : o)
+        if (k.no == q.no && k.to == q.to) r = &k;
+      if (!r) o.push_back({q.no, q.to}), r = &o.back();
+      for (int t : q.trip)
+        if (transit.runs(t, today)) r->n++, r->a = std::min(r->a, transit.trip[t].t0), r->b = std::max(r->b, transit.trip[t].t0);
+    }
+    std::stable_sort(o.begin(), o.end(), [](const Row &a, const Row &b) { return a.n > b.n; });
+    if (const size_t most = (size_t)std::max(2.f, (ink.H - 70 - y) / 37); o.size() > most) o.resize(most);
+    ink.plate(x, y, w, 16 + o.size() * 37.f, .88f, 8);
+    float q = y + 20;
+    for (auto &r : o) {
+      ink.text(FN_CAPS, 16, x + 14, q, Ink::C(0xffa81c), r.no);
+      ink.fit(FN_BODY, 15, x + 58, q, Ink::C(Ink::PAPER), r.to, w - 72);
+      ink.text(FN_BODY, 13, x + 58, q + 17, Ink::C(Ink::PAPER, .62f), !r.n ? "Not today" : r.n < 2 ? Env::clock(r.a / 3600.f) + ", once" : Env::clock(r.a / 3600.f) + " to " + Env::clock(r.b / 3600.f) + fmt(", %d buses", r.n));
+      q += 37;
+    }
+  }
+  double timesT = -1e18;
+  int timesOf = -1;
+  std::vector<Transit::Come> come;
+  void times(float x, float y, float w) {
+    const auto &s = transit.stop[stop];
+    if (timesOf != stop || fabs(Transit::now() - timesT) > 30) timesOf = stop, timesT = Transit::now(), come = transit.next(stop, timesT, 11);
+    ink.plate(x, y, w, 62 + std::max<size_t>(1, come.size()) * 24, .88f, 8);
+    ink.text(FN_CAPS, 20, x + 14, y + 22, Ink::C(0xffa81c), fmt("%d", s.code));
+    const float nw = ink.width(FN_CAPS, 20, fmt("%d", s.code)) + 24;
+    ink.fit(FN_BODY, 16, x + nw, y + 22, Ink::C(Ink::PAPER), s.name, w - nw - 12);
+    float q = y + 50;
+    if (come.empty()) ink.text(FN_BODY, 15, x + 14, q, Ink::C(Ink::PAPER), "No bus within a day");
+    for (auto &c : come) {
+      const auto &v = transit.way[transit.trip[c.trip].way];
+      ink.text(FN_CAPS, 14, x + 14, q, Ink::C(0xffa81c), v.no);
+      ink.fit(FN_BODY, 14, x + 56, q, Ink::C(Ink::PAPER), v.to, w - 140);
+      ink.text(FN_BODY, 14, x + w - 14, q, Ink::C(Ink::PAPER, .75f), Transit::clock(c.t), 1);
+      q += 24;
+    }
+  }
+  std::vector<float> planY;
+  void trips(float x, float y, float w, vec2 cur) {
+    planY.clear();
+    float h = 44;
+    const float foot = walk({hero.p.x, hero.p.z}, goal);
+    if (plan.empty()) h += 48;
+    for (size_t i = 0; i < plan.size(); i++) h += 34 + (i == at ? plan[i].leg.size() * 38.f : 0);
+    ink.plate(x, y, w, h + 30, .9f, 8);
+    ink.fit(FN_BODY, 16, x + 14, y + 21, Ink::C(Ink::PAPER), "To " + goalName, w - 28);
+    float q = y + 52;
+    if (plan.empty()) ink.text(FN_BODY, 15, x + 14, q, Ink::C(Ink::PAPER), foot < 1500 ? fmt("On foot is quickest: %.0f min", std::max(1.f, foot / 60)) : std::string("No bus goes there now")), q += 48;
+    for (size_t i = 0; i < plan.size(); i++) {
+      const Plan &p = plan[i];
+      planY.push_back(q);
+      if (cur.x > x && cur.x < x + w && fabsf(cur.y - q) < 14) ink.box(x + 8, q - 14, w - 16, 28, 5, Ink::C(0x34313b));
+      std::string r;
+      for (auto &l : p.leg)
+        if (l.ride) r += (r.empty() ? "" : ", ") + line(l);
+      ink.text(FN_CAPS, 16, x + 14, q, Ink::C(i == at ? 0xffa81c : Ink::PAPER), Transit::clock(p.dep) + " to " + Transit::clock(p.arr));
+      ink.text(FN_CAPS, 14, x + w - 14, q, Ink::C(Ink::PAPER, .8f), r, 1);
+      q += 34;
+      if (i != at) continue;
+      for (auto &l : p.leg) {
+        const int min = std::max(1, (int)roundf((float)(l.arr - l.dep) / 60));
+        if (l.ride) {
+          ink.text(FN_CAPS, 15, x + 14, q - 4, Ink::C(ink_(transit.way[transit.trip[l.trip].way].route)), line(l));
+          ink.fit(FN_BODY, 14, x + 58, q - 4, Ink::C(Ink::PAPER), Transit::clock(l.dep) + "  " + transit.stop[l.from].name + fmt("  #%d", transit.stop[l.from].code), w - 72);
+          ink.fit(FN_BODY, 14, x + 58, q + 13, Ink::C(Ink::PAPER, .75f), Transit::clock(l.arr) + "  off at " + transit.stop[l.to].name, w - 72);
+        } else {
+          ink.text(FN_BODY, 14, x + 14, q, Ink::C(Ink::PAPER, .75f), "Walk");
+          ink.fit(FN_BODY, 14, x + 58, q, Ink::C(Ink::PAPER, .75f), fmt("%d min, ", min) + (l.to < 0 ? "to the place" : fmt("to stop %d", transit.stop[l.to].code)), w - 72);
+        }
+        q += 38;
+      }
+    }
+    if (plan.empty()) return;
+    float k = x + 14;
+    k += ink.key(k, q, "ENTER", 13) + 7;
+    ink.text(FN_BODY, 15, k, q + .5f, Ink::C(Ink::PAPER), "Take this trip");
+  }
+  // One frame on the map with ENTER or a click. True: it was for the buses.
+  bool press(const Chart::Eye &e, vec2 cur) {
+    if (!on || !transit.on) return false;
+    if (const int c = chipAt(cur); c >= 0) return route = route == c ? -1 : c, stop = -1, asked = false, plan.clear(), true;
+    if (asked && cur.x > 28 && cur.x < 344)
+      for (size_t i = 0; i < planY.size(); i++)
+        if (fabsf(cur.y - planY[i]) < 14) {
+          if (at == i) take(plan[i]), on = false;
+          at = std::min(i, plan.size() - 1);
+          return true;
+        }
+    if (cur.x < 344 && cur.y > 118 && asked && !plan.empty()) return take(plan[at]), on = false, true;
+    if (const int s = hover(e, cur); s >= 0) return stop = stop == s ? -1 : s, asked = false, plan.clear(), true;
+    const vec2 w = e.back(cur);
+    if (asked && !plan.empty() && len(e.to(goal) - cur) < 16) return take(plan[at]), on = false, true;
+    std::string n = gMap.nameAt({w.x, gTown.lift(w.x, w.y), w.y});
+    float bd = 14;
+    vec2 to = w;
+    for (auto &b : chart.fixed)
+      if (b.name)
+        if (const float d = len(e.to({b.p.x, b.p.z}) - cur); d < bd) bd = d, n = b.name, to = {b.p.x, b.p.z};
+    if (gDash.pinOn && len(e.to({gDash.pin.x, gDash.pin.z}) - cur) < 16) to = {gDash.pin.x, gDash.pin.z};
+    seek(to, n.empty() ? "that place" : n);
+    return true;
+  }
+  void toggle() { on = !on, route = stop = -1, asked = false, plan.clear(); }
+  // For the phone: the stops around him, nearest first, each with its next bus.
+  std::vector<std::string> close() {
+    std::vector<std::pair<float, int>> o;
+    for (size_t i = 0; i < transit.stop.size(); i++)
+      if (const float d = len(transit.stop[i].p - vec2{hero.p.x, hero.p.z}); d < 900 && !transit.stop[i].routes.empty()) o.push_back({d, (int)i});
+    std::sort(o.begin(), o.end());
+    std::vector<std::string> r;
+    for (size_t i = 0; i < o.size() && r.size() < 5; i++) {
+      const auto c = transit.next(o[i].second, Transit::now(), 1);
+      r.push_back(fmt("%d  %.0f m  ", transit.stop[o[i].second].code, o[i].first) + (c.empty() ? "no bus" : transit.way[transit.trip[c[0].trip].way].no + " " + Transit::clock(c[0].t)) + "  " + transit.stop[o[i].second].name);
+    }
+    return r;
+  }
+};
+static BusPage busPage;
+static void busUnder(const Chart &c) { busPage.under(c.eye); }
+static void busOver(const Chart &c) { busPage.over(c.eye, c.cur); }
+static bool busPress(const Chart &c) { return busPage.press(c.view(), c.cur); }
+static bool busShown() { return busPage.on; }
+static bool busCan() { return transit.on; }
+static std::vector<std::string> busPhone(int what) {
+  if (what == 1) busPage.wants = true;
+  if (what == 3) busPage.stopIt();
+  return what == 0 ? busPage.close() : what == 2 && busPage.follows ? std::vector<std::string>{busPage.now_()} : std::vector<std::string>();
+}

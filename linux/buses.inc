@@ -2,6 +2,7 @@
 //   buscheck  every way over the lanes of the pack: where none leads on, stops whose pole stands elsewhere
 //   busride route hour minutes [k]  goes along with the k-th bus that leaves on that route (2A, 10 ...) from hour on, unseen, for so many minutes at most: when it is at each stop against the timetable
 //   bustake name code hour route stops  he waits at the stop with that number, rides that many stops and gets off, by the keys; pictures name_0.ppm and on
+//   busmap name x z hour  the map with the buses, and a trip from there to Argyle Mall
 //   busends hour  every way a ride can end, one after the other: where he is then
 //   busnext code hour [n]  what the sign at the stop with that number says
 struct BusTake {
@@ -255,6 +256,42 @@ struct BusTake {
     shot(name, "out again");
     fprintf(stderr, "bustake: transfer until %s\n", Transit::clock(riding.paid).c_str());
   }
+  static void map(const char *name, float x, float z, float hour) {
+    gEnv.hour = hour;
+    player.toFoot(onLand({x, 60, z}), 0);
+    traffic.last = {1e6f, 0, 0};
+    run(1);
+    busPage.wants = true;
+    game.advance(1 / 60.f, true);
+    run(1);
+    shot(name, "every route");
+    chart.mag = chart.magTo = chart.least();
+    run(.3f), shot(name, "the whole city");
+    busPage.route = 0, run(.2f), shot(name, "one route");
+    chart.mag = chart.magTo = 1.4f, chart.look = {-50, -100}, busPage.route = -1, busPage.stop = -1;
+    run(.3f);
+    for (int i = 0; i < (int)transit.stop.size(); i++)
+      if (transit.stop[i].code == 1501) busPage.stop = i;
+    shot(name, "a stop");
+    const double t0 = Net::real();
+    busPage.seek({6200, -2170}, "ARGYLE MALL");
+    fprintf(stderr, "busmap: %zu ways found in %.0f ms\n", busPage.plan.size(), (Net::real() - t0) * 1000);
+    for (auto &p : busPage.plan) {
+      fprintf(stderr, "busmap: %s to %s:", Transit::clock(p.dep).c_str(), Transit::clock(p.arr).c_str());
+      for (auto &l : p.leg)
+        if (l.ride) fprintf(stderr, " [%s %s #%d to #%d %s]", BusPage::line(l).c_str(), Transit::clock(l.dep).c_str(), transit.stop[l.from].code, transit.stop[l.to].code, Transit::clock(l.arr).c_str());
+        else fprintf(stderr, " walk %.0f min", (l.arr - l.dep) / 60);
+      fprintf(stderr, "\n");
+    }
+    chart.mag = chart.magTo = .12f, chart.look = {3000, -1000};
+    run(.3f), shot(name, "a trip");
+    if (!busPage.plan.empty()) busPage.take(busPage.plan[0]);
+    game.mode = Game::PLAY;
+    run(1);
+    fprintf(stderr, "busmap: %s\n", busPage.now_().c_str());
+    gKeys.retry = true;
+    run(.5f), shot(name, "the phone");
+  }
   // Whatever can end a ride: he must be on his feet afterwards, on the ground and himself.
   static void ends(float hour) {
     static const char *WHAT[] = {"front door", "rear door", "ahead three stops", "dies", "arrested", "bus wrecked", "bus burns", "saved", "game put away", "loaded", "blown off", "bus gone"};
@@ -318,6 +355,7 @@ struct BusTake {
       int c, k;
       float h_, x, z;
       if (sscanf(l, "bustake %199s %d %f %19s %d", n, &c, &h_, r, &k) == 5) return take(n, c, h_, r, k), true;
+      if (sscanf(l, "busmap %199s %f %f %f", n, &x, &z, &h_) == 4) return map(n, x, z, h_), true;
     }
     char no[20];
     float h, m;
