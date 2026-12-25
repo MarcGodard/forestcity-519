@@ -1197,7 +1197,7 @@ void main(){
       vec3 mark=mix(vec3(.115,.11,.105),vec3(.05,.047,.044),smoothstep(.03,.30,lum(alb))); alb=mix(alb*mix(1.,.80,smoothstep(.05,.7,dm)),mark,rub*.62); alb=mix(alb,vec3(.20,.195,.19),crack*.75); metal=max(metal,crack*.55); clear*=1.-.80*max(rub,crack); rough=mix(rough,mix(.66,.42,crack),max(rub,crack)); }
   } else if(id==18){ wrap=.25; rough=.6; alb=desat(alb,.95)*.80;            // skin of what is no person: hands of a statue, a waiter behind glass
   } else if(id==20){ float g=texture(uNoise,uv*.9).b,l=ns(uv*.07); if(par>.25) alb*=(.93+.14*l)*(.86+.28*g)*(1.-.28*pline(uv.y/.14,.10,f2.y/.14)*(1.-smoothstep(.04,.12,f2.y))); else alb*=(.6+.6*l)*(.8+.4*g); rough=.95;      // par: shingles in courses, else tar
-  } else if(id==21&&par>.75){ float f=fract(uv.y/.13),k=smoothstep(.065,.018,f2.y); alb*=mix(.94,1.-.32*smoothstep(.84,1.,f),k)*(.94+.10*ns(uv*.31)); if(hi) N=bump(N,(1.-f)*k,.003*(1.-smoothstep(.02,.08,fw))); rough=.8;      // boards of siding, each in the shade of the one above
+  } else if(id==21&&par>.75){ float f=fract(uv.y/.13),k=smoothstep(.022,.007,f2.y); alb*=(1.-.34*pline(uv.y/.13+.07,.075,f2.y/.13))*(1.-.10*(f-.5)*smoothstep(.10,.03,f2.y))*(.94+.10*ns(uv*.31)); if(hi) N=bump(N,(1.-f)*k,.003*(1.-smoothstep(.02,.08,fw))); rough=.8;      // boards of siding, each in the shade of the one above
   } else if(id==21){ float f=fract(uv.y/.09),k=smoothstep(.045,.012,f2.y); f=sqrt(max(4.*f*(1.-f),0.)); alb*=mix(.92,.52+.48*f,k); if(hi) N=bump(N,f*k,.004*(1.-smoothstep(.02,.08,fw))); metal=.35; rough=.5;
   } else if(id==23){ rough=.9; alb*=.8+.4*texture(uNoise,uv*2.).b;
   } else if(id==24){ float g=texture(uNoise,uv*9.).b; alb*=.6+.9*g; rough=.95; }
