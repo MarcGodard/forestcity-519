@@ -853,7 +853,7 @@ void main(){
 #ifdef TOWN
       // Every street has its age (in the blue of its colour, see townAsphalt). Its lanes are laid over it as ribbons, rough 1: uv is metres along and off the middle of the lane
       float mid=ns(p*.017+.7),age=vC.b>vC.g*1.35?clamp((vC.b-.045)/.155,0.,1.):clamp(.45+1.1*(ns(p*.0063+.2)-.5),.1,.8); vec2 r2=mat2(.8,.6,-.6,.8)*p;
-      a=mix(vec3(.058,.059,.062),vec3(.134,.134,.130),age)*(.82+.20*mid+.10*l+.10*q)*(.74+.52*g);
+      a=mix(vec3(.058,.059,.062),vec3(.112,.112,.108),age)*(.82+.20*mid+.10*l+.10*q)*(.74+.52*g);
       oil=max(smoothstep(.62,.76,ns(r2*.057+.7)*.55+ns(p*.0127+.2)*.45),texture(uWear,r2/23.+.2).a*smoothstep(.55,.70,ns(p*.0091+.5)))*.5;
       ck=w1.r*smoothstep(.50,.68,ns(p*.0137+.4))*age*.8; seal=w1.g*smoothstep(.55,.62,ns(p*.0113+.1))*.7;
       if(rough>.975){
