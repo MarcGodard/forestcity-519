@@ -214,10 +214,15 @@ struct World {
     return o;
   }
   void over(float x, float z, float yMax, Ground &g) const {  // lifts g onto whatever stands there
+    bool on = false;
     for (int i : cell[slotOf(cx(x), cz(z))]) {
       const Solid &s = sol[i];
       float u, v;
       if (!s.local(x, z, u, v)) continue;
+      if (s.heap) {
+        if (g.id < 0 && !on) g.y += RUBBLE, g.surf = s.surf, on = true;
+        continue;
+      }
       float sl, y = s.top(u, &sl);
       if (y <= yMax && y > g.y && !cone(s)) {
         g.y = y;
@@ -923,7 +928,7 @@ struct World {
         const auto was = t->fallen.find(id);
         if (up) {
           if (was == t->fallen.end()) return drop(*t);  // it lay in ruins when this was built: there are no walls to put back
-          for (auto &w : was->second.wall) sol[w.first].y0 = w.second.x, sol[w.first].ya = w.second.y, sol[w.first].yb = w.second.z;
+          for (auto &w : was->second.wall) sol[w.first].heap = false, sol[w.first].y0 = w.second.x, sol[w.first].ya = w.second.y, sol[w.first].yb = w.second.z;
           for (auto &r : was->second.rail)
             for (size_t k = 0; k < r.second.size(); k++) rails[r.first].p[k].y = r.second[k];
           t->fallen.erase(was);
@@ -938,7 +943,7 @@ struct World {
           if (s.house != id) continue;
           old.wall.push_back({i, {s.y0, s.ya, s.yb}});
           if (s.t == SOL_POLY)
-            s.y0 = h.base - 3, s.ya = s.yb = h.base + CURB + RUBBLE;
+            s.sink();
           else
             s.y0 = 1e6f, s.ya = s.yb = 1e6f + 1;
         }

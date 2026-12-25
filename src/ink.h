@@ -45,6 +45,7 @@ enum Icon {
   IC_SUN,
   IC_MOON,
   IC_RAIN,
+  IC_FOG,
   IC_PIN,
   IC_FLAME,
   IC_WRENCH,
@@ -584,6 +585,9 @@ struct Ink {
         p.disc(W_, 72, 58, 16);
         p.fill(W_, 30, 44, 44, 18);
         for (int k = 0; k < 3; k++) bar(34 + k * 17.f, 32, 27 + k * 17.f, 10, 7);
+        break;
+      case IC_FOG:
+        for (int k = 0; k < 4; k++) bar(14 + k % 2 * 10.f, 21 + k * 18.f, 72 + k % 2 * 10.f, 21 + k * 18.f, 9);
         break;
       case IC_PIN:
         p.disc(W_, 48, 62, 30);

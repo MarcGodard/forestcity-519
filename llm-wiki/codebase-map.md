@@ -152,7 +152,7 @@ Trust the files over this table when they disagree.
 - Linux: `linux/port.h` declares stand-ins for the Apple calls the game makes;
   `paint.cpp` (Core Graphics/Core Text on Cairo and FreeType), `sound.cpp`
   (ALSA), `screen.cpp` (X11, GLX, XInput2), `window.inc` (replaces the Cocoa
-  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`). Fonts in
+  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`), `backing.inc` (its test of cars passing through each other). Fonts in
   `linux/fonts`.
 - Windows: `linux/port.h`, `paint.cpp`, `window.inc` and `play.inc` as well, with
   `windows/screen.cpp` (Win32, WGL, raw mouse), `sound.cpp` (WASAPI), `posix.cpp`
@@ -187,6 +187,7 @@ Trust the files over this table when they disagree.
 | `tools/city_shops.py` | shop names and invented chain names, used by the baker |
 | `tools/city_hours.py` | opening hours of shops: reads `opening_hours` of the map into the weeks of the pack, the last part of a tile; run alone it tests itself |
 | `tools/city_signs.py` | turns the city's own road signs to their roads; used by the baker, or alone to put them into the pack that is there |
+| `tools/city_turns.py` | turns that are not allowed, from OpenStreetMap, into the pack (`noturn=`); traffic and GPS have no lane for them |
 | `tools/city_wires.py` | wires between hydro poles that all carry a light; used by the baker, or alone on the pack that is there |
 | `tools/city_homes.py` | picks the houses that are for sale, used by the baker; prices per area in `tools/cities/<name>.json` |
 | `tools/city_heights.py` | heights of the houses out of the federal lidar, a patch of a metre a cell each, into `citydata/` |

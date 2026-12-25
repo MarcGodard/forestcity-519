@@ -1738,7 +1738,7 @@ static void driveCar(Shell &b, float dt) {
     fx.exhaust(b.world({-s.half.x - .05f, s.cy - s.half.y + .16f, s.half.z * .55f}), c.v * .4f - b.X * .9f, .3f + .5f * c.thr);
   }
   c.lights = (c.lights & ~(VL_BRAKE | VL_HEAD | VL_REVERSE | VL_HORN | VL_FIRE | (c.driver == DR_NONE ? VL_LEFT | VL_RIGHT : 0))) | (brk > .1f || c.in.hand ? VL_BRAKE : 0) |
-             (gEnv.lamps() && !dead && c.driver != DR_NONE ? VL_HEAD : 0) | (rev && sp < 0 ? VL_REVERSE : 0) | (c.in.horn || c.stuck > 0 ? VL_HORN : 0);
+             (gEnv.dim() && !dead && c.driver != DR_NONE ? VL_HEAD : 0) | (rev && sp < 0 ? VL_REVERSE : 0) | (c.in.horn || c.stuck > 0 ? VL_HORN : 0);
 }
 
 // ---- damage ------------------------------------------------------------------
@@ -2173,10 +2173,10 @@ inline void Garage::step(float dt) {
       c.rpm = damp(c.rpm, c.engine ? 850.f : 0.f, 8, dt);
       c.thr = 0;
       c.lights = (c.lights & ~(VL_BRAKE | VL_HORN | VL_HEAD | (c.driver == DR_NONE ? VL_LEFT | VL_RIGHT : 0))) | (c.in.brk > .1f ? VL_BRAKE : 0) | (c.in.horn || c.stuck > 0 ? VL_HORN : 0) |
-                 (gEnv.lamps() && c.engine ? VL_HEAD : 0);
-      continue;
-    }
-    if (c.s().cls == VC_CAR) {
+                 (gEnv.dim() && c.engine ? VL_HEAD : 0);
+      if (c.mode == VM_PARKED) continue;  // one with a driver rests on its wheels but stays solid: traffic is no body in motion and would drive on through him
+      sh[c.id].pose(c);
+    } else if (c.s().cls == VC_CAR) {
       sh[c.id].pose(c);
       driveCar(sh[c.id], dt);
     } else

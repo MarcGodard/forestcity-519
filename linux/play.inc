@@ -38,6 +38,7 @@
 //   drives  every car at every house of the city: how many, and how many of them touch a wall or each other
 //   cruise=v  takes the vehicle he sits in along the lanes at v m/s, straight on where it can (give a span)
 //   spare  puts his vehicle on the nearest drive whose car is out    hour=h,d  sets the clock, d days later
+//   backing=n,way,fps,seed  n parking places all over the city: his car out of them and into others, and every body he gets into without touching it, see backing.inc; backing=0  cars that stand in each other
 //   parked  tells of every parked car that appears or vanishes in the picture, and in all (give a span)
 //   me  the slip angle of his own car    springs  how it lies on them, and its side grip (give a span)
 //   sight=1  where the gun of his tank points: how far off, how high, into which vehicle (give a span)    wreck=1  blows up the last thing put, 2 his own    refill=1  empty parking places fill again at once
@@ -185,7 +186,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
+      } else if (c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -368,6 +369,7 @@ struct Take {
     fprintf(stderr, "gigtry: %zu steps, %.1f m short at %.1f %.1f; next %.2f up, solid %d, water %d, class %d\n", seen.size(), best, c.x, c.z, at.y - c.y, hit, waterY(at.x, at.z) > at.y, (int)gTown.at(at.x, at.z));
     return false;
   }
+#include "backing.inc"
   static void nudge(int id, float v) {
     cars.v[id].v = cars.v[id].fwd() * v;
     if (Bike &b = gBikes[id]; cars.v[id].s().cls != VC_CAR && b.gen == cars.v[id].gen) b.s = v, b.lastV = cars.v[id].v;  // or it is taken for a blow
@@ -467,6 +469,8 @@ struct Take {
           }
         }
       fprintf(stderr, "drives: %d houses, %d with a drive, %d cars at them, %d in a wall, %d in another car\n", homes, with, all, wall, both);
+    } else if (c.what == "backing") {
+      backing((int)n[0], n[1] < 0 ? -1 : 1, n[2] > 0 ? (int)n[2] : 60, (int)n[3], (int)n[4]);
     } else if (c.what == "tour") {  // every house for sale: in at the door, up the stairs, into every room
       int bad = 0, rooms = 0;
       for (auto &h : Homes::all()) {
@@ -1677,6 +1681,11 @@ struct Take {
           } else
             v.v = {0, v.v.y, 0};
           mcam.yaw = lerpAng(mcam.yaw, v.yaw(), .05f);
+        } else if (c.what == "unreal") {
+          static Backed b;
+          if (!c.done) b = Backed();
+          unreal(b, t);
+          if (t + 1 / 60.f >= std::min(secs, c.b) - 1e-4f) fprintf(stderr, "backing: unreal in %.0f s: %d parked, %d in traffic, %.2f s in all; %d drove through something parked; at most %d in the pool, %d of them others\n", t - c.a, b.bad[0], b.bad[1], b.wild / 60.f, b.bad[2], b.touched, b.contacts);
         } else if (c.what == "parked") {  // as gather() draws them
           struct Was {
             bool on;

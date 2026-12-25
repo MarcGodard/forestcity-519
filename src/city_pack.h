@@ -273,6 +273,8 @@ struct Town {
   std::vector<TownLook> styles;    // common looks of shop fronts, see kit_ground.inc
   std::vector<TownLook> homely;    // kinds of houses, see kit_styles.inc
   std::vector<TownThing> thing;
+  std::vector<std::pair<int, int>> barred;  // turns that are not allowed, sorted: from which half of a road to which (road * 2 + direction), see tools/city_turns.py
+  bool bars(int from, int to) const { return std::binary_search(barred.begin(), barred.end(), std::make_pair(from, to)); }
   std::vector<Week> weeks;         // opening hours, see hours.h
   struct Tower {
     float h, y0;
@@ -429,6 +431,12 @@ struct Town {
     }
     weeks.clear();
     for (size_t a = 0; (a = look.find("\nweek=", a)) != std::string::npos; a++) weeks.emplace_back(look.substr(a + 6, look.find('\n', a + 1) - a - 6));
+    barred.clear();
+    if (const size_t a = look.find("\nnoturn="); a != std::string::npos) {
+      const char *q = look.c_str() + a + 8;
+      for (int f = 0, t = 0, n = 0; *q != '\n' && sscanf(q, "%d:%d%n", &f, &t, &n) == 2; q += *q == ' ') barred.push_back({f, t}), q += n;
+      std::sort(barred.begin(), barred.end());
+    }
     homely.clear();
     for (size_t a = 0; (a = look.find("\nhouse=", a)) != std::string::npos; a++) {  // house=name|key=value;key=value;
       const size_t b = look.find('|', a), e = look.find('\n', a + 1);

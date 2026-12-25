@@ -1874,6 +1874,7 @@ inline void Traffic::think(int i) {
   if (ploughs(a.kind, a.col)) top = std::min(top, 8.5f);
   if (hauls(a.kind, a.col)) top = std::min(top, rounds.slow(a) ? 5.f : 12.f);
   if (gEnv.wet > .4f) top *= .88f;
+  top *= 1 - .2f * sat(gEnv.fog);
   if (!g.line)
     for (size_t k = 0; k < l.d.size(); k++)
       if (float d = l.d[k] - a.s; d > -2.5f && d < sees - 6) top = std::min(top, sqrtf(g.lim[k] * g.lim[k] * hands * hands + 2 * bend * std::max(0.f, d)));
@@ -2209,7 +2210,7 @@ inline void Traffic::move(int i, float dt) {
   if (a.limp) s = VL_LEFT | VL_RIGHT;
   if (sp.cls == VC_BICYCLE) s = 0;
   a.late = a.late ? a.acc < -.25f || a.v < .25f : a.acc < -.9f || a.v < .02f;
-  const bool dark = gEnv.lamps() || gEnv.rain > .3f || sp.cls == VC_MOTO || ploughs(a.kind, a.col) || hauls(a.kind, a.col);
+  const bool dark = gEnv.dim() || sp.cls == VC_MOTO || ploughs(a.kind, a.col) || hauls(a.kind, a.col);
   a.lights = s | (a.late && sp.cls != VC_BICYCLE ? VL_BRAKE : 0) | (dark && sp.cls != VC_BICYCLE ? VL_HEAD : 0) | (a.vacant ? VL_TAXI : 0) |
              (a.honk > 0 ? VL_HORN : 0);
 }

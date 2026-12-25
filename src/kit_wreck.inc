@@ -142,9 +142,9 @@
     std::vector<uint32_t> at((size_t)(nx + 1) * (nz + 1));
     std::vector<float> d(at.size());
     MB m = mb();
-    const auto top = [&](float x, float z, float g) {
+    const auto top = [&](float x, float z, float g) {  // it follows the ground: level with the floor it would end in a wall down hill
       const float bump = .5f + .25f * sinf(x * 1.9f + sinf(z * 1.3f) * 2) + .25f * sinf(z * 2.3f + sinf(x * 1.1f) * 2);
-      return lerp(-.35f, .16f + .34f * bump, smooth(1.2f, -1.6f, g));
+      return gTown.lift(x, z) - h.base + lerp(-.35f, .16f + .34f * bump, smooth(1.2f, -1.6f, g));
     };
     for (int j = 0; j <= nz; j++)
       for (int i = 0; i <= nx; i++) {
@@ -166,7 +166,7 @@
       if (g > .8f) continue;
       const int kind = q.i(8);
       MB k = mb();
-      k.X = mAt({x, CURB + std::max(0.f, top(x, z, g)) + .05f, z}, q.r(0, TAU)) * mQuat(qaxis({0, 0, 1}, q.r(-.35f, .35f)));
+      k.X = mAt({x, CURB + std::max(gTown.lift(x, z) - h.base, top(x, z, g)) + .05f, z}, q.r(0, TAU)) * mQuat(qaxis({0, 0, 1}, q.r(-.35f, .35f)));
       if (kind < 5) {
         const float s = q.r(.12f, .42f);
         k.st = S(col * q.r(.65f, 1.f), M_BRICK, .95f, 0, .6f);
@@ -223,11 +223,17 @@
         if (townFuel(h)) townPrice(h, townBox(h.p, 0), fine);
       } else
         dropped.clear(), townRubble(h, col, fine);  // its shop fronts are gone too
-      if (fine && h.kind != TB_CANOPY) townSolid(h, 0, CURB + RUBBLE);
+      if (fine && h.kind != TB_CANOPY) {
+        townSolid(h, 0, CURB);
+        for (size_t k = m.s; k < sol.size(); k++) sol[k].sink();
+      }
     } else
       for (auto &o : w.hole) townHole(h, o, m, fine);
     raise(m, h.base);
-    townFoot(h);
+    if (w.down)
+      dropped.clear();
+    else
+      townFoot(h);
     if (h.kind != TB_POLICE)
       for (size_t k = m.s; k < sol.size(); k++)
         if (sol[k].house == -1) sol[k].house = id;
