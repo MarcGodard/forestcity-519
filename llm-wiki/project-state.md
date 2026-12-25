@@ -154,7 +154,8 @@ in the street say (`src/street_talk.inc`). Also named: the Ridout Tavern (King a
 caption of 1966), Olive Garden (place unknown), Old Victoria Hospital (South Street, 1899, closed
 2013, main building torn down 2015, bell tower; with respect, no ghosts and no jokes on patients), an ice
 cream place at Highbury and Kilally (Shaw's, nothing found about that one).
-Labatt Park (stands and field are in the game): baseball since May 1877, called the oldest ground in
+Labatt Park (stands are in the game, the field is bare grass: all ball diamonds of the city need
+their dirt, bases, mound, lines and backstop, with the bake for the speedway): baseball since May 1877, called the oldest ground in
 steady use in the world, Tecumseh Park until about 1937. Enough known to build: a game on a summer
 evening, a home run to hit, an old time match in the clothes of 1877 on an old London night.
 The NAC, concert club at 60 Wharncliffe Road North, 1992 to 1998, later The Drink, then Cowboys
