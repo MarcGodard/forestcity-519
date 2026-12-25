@@ -1732,7 +1732,8 @@ struct Take {
       fprintf(stderr, "gpsread: %d ways, %.0f km, %d turns, %d into streets without a name, %d roundabouts, %d turning round, %d within 12 m of the last, %.1f ms each\n", ways, km, turns, none, round, back, close, (now() - t0) * 1000 / 200);
     } else if (c.what == "beside") {  // beside another player, n[0] m to his right and n[1] ahead, looking at him
       for (auto &q : net.guest) {
-        const vec3 g = q.second.here ? q.second.now.p : vec3{q.second.far.x, gTown.lift(q.second.far.x, q.second.far.z) + 1, q.second.far.z}, f = yawDir(q.second.now.yaw), p = g + vec3{-f.z, 0, f.x} * n[0] + f * n[1];
+        if (!q.second.here) continue;
+        const vec3 g = q.second.now.p, f = yawDir(q.second.now.yaw), p = g + vec3{-f.z, 0, f.x} * n[0] + f * n[1];
         ::W.stream(p, {0, 0, 0}, true);
         player.toFoot(Player::freeNear(onLand(p + vec3{0, 1, 0}), p.y + 2), atan2f(g.z - p.z, g.x - p.x));
         mcam.yaw = cam.yaw = hero.yaw;
@@ -2956,7 +2957,7 @@ struct Take {
             fprintf(stderr, "\n");
           }
           for (auto &q : net.guest)
-            fprintf(stderr, "  %d %s here %d dot %d at %.0f %.0f car %d mode %d at %.2f %.2f %.2f v %.1f late %.3f\n", q.first, q.second.name.c_str(), q.second.here, q.second.dot, q.second.far.x, q.second.far.z, q.second.car, q.second.now.mode, q.second.now.p.x, q.second.now.p.y, q.second.now.p.z, len(q.second.now.v), q.second.was.empty() ? 0 : net.clock - q.second.off - q.second.was.back().t);
+            fprintf(stderr, "  %d %s here %d car %d mode %d at %.2f %.2f %.2f v %.1f late %.3f\n", q.first, q.second.name.c_str(), q.second.here, q.second.car, q.second.now.mode, q.second.now.p.x, q.second.now.p.y, q.second.now.p.z, len(q.second.now.v), q.second.was.empty() ? 0 : net.clock - q.second.off - q.second.was.back().t);
           for (auto &q : net.junk)
             fprintf(stderr, "  wreck %d house %d mine %d gone %d car %d\n", q.first, q.second.house, q.second.mine, q.second.gone, q.second.car);
         } else if (c.what == "pace" || c.what == "smooth") {
