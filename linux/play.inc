@@ -130,7 +130,18 @@
 //   rig=bend  hangs a trailer behind the tractor he sits in, or with rig=bend,1 the last one put; rig=0,2: he sits in the nearest of traffic; rig=m,3: a passer-by m behind his trailer; rig=0,4: would those of traffic move over into him; rigs=1 counts tractors with trailers and tells how they stand (0: the sums only)
 //   slide=t  the sliding door of the minivan he sits in opens and closes, t: as in Vehicle::slid
 //   kinds  triangles of every kind of vehicle at each distance, and its size; how many of each stand and set out
-//   deck=k  the skateboard is put away (0) or taken along (1); deck=2 opens the options at its row
+//   deck=k  the skateboard is put away (0) or taken along (1)
+//   things=t,k  opens the page GEAR, t 0 things, 1 cards, at row or card k    gear=k,on  gives him thing k of gear.h, on or in the pocket; -1: at home
+//   wagon=m,x,v  m metres to the right of the nearest car of a train, x along it, running at v m/s    rail=1  how he rides, twice a second (give a span)
+//   feel=1  speed, breath, health, ice, the nearest car and what else gear changes, twice a second (give a span)
+//   spans=1  what hangs low over the tracks, by line and metre
+//   newest=k,on  a part of parts.h on or off, by its place there
+//   swim=1  into the nearest water
+//   ace=1  plays the games of the fair well (give a span)
+//   arm=k  he finds a bat (3), pistol (4), submachine gun (5), see PickKind
+//   booth=k  before stall k of the fair (kit_fair.inc)
+//   hand=k  he gets it as from a shop or a tin, room or no room    bed  before the door he sleeps behind
+//   cards=k,m  he stands m before the tin of card k; cards=n  he has the first n; cards=-1  where every tin lies
 //   story=m  job m of the story begins where he stands
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 //   date=y,m,d,h  that day, at that hour (0: the same)    heaven=k,m  k: 1 a satellite, 2 meteors, 4 northern lights, whatever the night; m: the faintest magnitude he sees    stands  how dark it is for the eye, stands=1 and where sun, moon and planets are (give a span)
@@ -198,7 +209,7 @@ struct Take {
         {"u", K_TRE},  {"i", K_HARD},  {"o", K_IMP},  {"n", K_INDY},      {"m", K_METHOD},    {"z", K_REPLAY}, {"c", K_CAM}, {"r", K_RESET},
         {"f", K_ENTER}, {"g", K_BOARD}, {"h", K_HORN}, {"e", K_ACT},      {"q", K_Q},         {"x", K_X},    {"v", K_V},    {"t", K_T},
         {"1", K_1},    {"2", K_2},     {"3", K_3},    {"4", K_4},         {"5", K_5},         {"ok", K_OK},  {"shift", K_MANUAL},
-        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}, {"y", K_CLIP}};
+        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}, {"y", K_CLIP}, {"b", K_MUSIC}};
     for (auto &q : k)
       if (s == q.first) return q.second;
     return -1;
@@ -954,11 +965,131 @@ struct Take {
     } else if (c.what == "air") {
       weather.still = 2, gEnv.rain = n[0], gEnv.white = n[1], gEnv.fog = n[2], gEnv.cloud = n[3], gEnv.snow = n[4], gEnv.temp = n[5], gEnv.wet = c.n[6] > 0 ? c.n[6] : sat(n[0] * 1.25f), Weather::freeze(gEnv.wet);
     } else if (c.what == "rose") {
-      if (n[0] > 0) gear.give(Gear::ROSE);
-      front.rose();
+      if (n[0] > 0) gear.need(Gear::ROSE);
+      gear.wear(Gear::ROSE, !gear.on(Gear::ROSE)), weather.jump = true, shopping.dress(shopping.outfit, shopping.hair);
     } else if (c.what == "deck") {
-      if (n[0] > 1) front.go(Front::OPTIONS), front.opt = 15, game.mode = Game::PAUSE;
-      else gear.wear(Gear::DECK, n[0] > 0);
+      gear.take(Gear::DECK, n[0] > 0);
+    } else if (c.what == "things") {  // the page, its tab, the row or card
+      game.mode = Game::PAUSE, front.openPause(), front.go(Front::THINGS);
+      thingsPage.tab = (int)n[0], (thingsPage.tab ? thingsPage.at : thingsPage.row) = (int)n[1];
+    } else if (c.what == "gear") {  // gear=k,on
+      gear.need((int)n[0]), gear.take((int)n[0], n[1] >= 0), gear.wear((int)n[0], n[1] > 0), shopping.dress(shopping.outfit, shopping.hair);
+    } else if (c.what == "wagon") {
+      const Trains::Train *b = nullptr;
+      int j = 0;
+      float bd = 1e9f;
+      for (int i = 0; i < trains.runs; i++)
+        for (int k = trains.run[i].locos; k < trains.run[i].n(); k++)
+          if (const float d = len(trains.pose(trains.run[i], k).c - hero.p); d < bd) bd = d, b = &trains.run[i], j = k;
+      if (b && bd < 400) {
+        const Rails::Axes a = Rails::axes(*b, j);
+        const vec3 at = a.at({n[1], 0, n[0]});
+        player.toFoot(onLand(at + vec3{0, 1.2f, 0}), atan2f(a.f.z, a.f.x)), player.hv = norm(flat(a.f)) * n[2];
+        mcam.yaw = cam.yaw = hero.yaw;
+        fprintf(stderr, "wagon: car %d of train %d, %.1f m off before, train %.1f m/s, he %.1f %.1f %.1f\n", j, b->id, bd, b->v, hero.p.x, hero.p.y, hero.p.z);
+      }
+    } else if (c.what == "arm") {
+      places.take((int)n[0]);
+    } else if (c.what == "newest") {
+      bool *const P[] = {&Parts::limit, &Parts::wares, &Parts::cards, &Parts::fair, &Parts::coach, &Parts::freight};
+      if (n[0] >= 0 && n[0] < 6) *P[(int)n[0]] = n[1] > 0;
+    } else if (c.what == "swim") {  // to the nearest water wide enough
+      for (float r = 0, a = 0; r < 600; a += 6 / std::max(r, 6.f), r += .15f) {
+        const vec2 q{hero.p.x + cosf(a) * r, hero.p.z + sinf(a) * r};
+        bool all = true;
+        for (int k = 0; k < 8; k++) all &= gTown.wet(q.x + cosf(k * .785f) * 9, q.y + sinf(k * .785f) * 9);
+        if (!all) continue;
+        player.toFoot({q.x, gTown.waterAt(q.x, q.y) + 1, q.y}, hero.yaw);
+        break;
+      }
+    } else if (c.what == "spans") {
+      for (size_t w = 0; w < trains.line.size(); w++) {
+        const auto &L = trains.line[w];
+        float last = -999, first = -999, least = 99;
+        const auto tell = [&] {
+          if (least < 90) fprintf(stderr, "spans: line %d from %.0f to %.0f of %.0f m at %.0f %.0f, least %.2f m over the rails\n", (int)w, first, last, L.len(), trains.on(L, first).x, trains.on(L, first).z, least);
+          least = 99;
+        };
+        for (float s = 30; s < L.len() - 30; s += 3) {
+          const vec3 q = trains.on(L, s);
+          if (fmodf(s, 60) < 3) ::W.stream(q, {0, 0, 0}, true);
+          const float r = 3 + ::W.ray(q + vec3{0, 3, 0}, {0, 1, 0}, 5);
+          if (r > 7.9f) continue;
+          if (s - last > 12) tell(), first = s;
+          last = s, least = std::min(least, r);
+        }
+        tell();
+      }
+    } else if (c.what == "booth") {
+      player.toFoot(Fair::stand((int)n[0], 2.2f), Kit::fairFace((int)n[0]) + PI), mcam.yaw = cam.yaw = hero.yaw;
+    } else if (c.what == "hand") {
+      shopping.handed((int)n[0]);
+    } else if (c.what == "bed") {
+      player.toFoot(Player::freeNear(SAFE.p + yawDir(SAFE.yaw) * 2.f, SAFE.p.y + 1), SAFE.yaw + PI), mcam.yaw = cam.yaw = hero.yaw;
+    } else if (c.what == "cards") {
+      if (n[0] < 0) {
+        for (vec2 m : {vec2{-7400, 4700}, vec2{-7400, 5200}}) {  // hilltops
+          vec2 b = m;
+          for (float x = -600; x < 600; x += 10)
+            for (float z = -600; z < 600; z += 10)
+              if (gTown.lift(m.x + x, m.y + z) > gTown.lift(b.x, b.y)) b = m + vec2{x, z};
+          fprintf(stderr, "cards: top at %.0f %.0f, %.1f\n", b.x, b.y, gTown.lift(b.x, b.y));
+        }
+        for (int i = 0; i < Cards::N; i++) {
+          const vec2 q = Cards::place(Cards::card(i));
+          hero.p = gTown.up({q.x, .3f, q.y});
+          ::W.stream(hero.p, {0, 0, 0}, true);
+          cards.seat(i);
+          const vec3 a = cards.at[i];
+          float s = 0;
+          const int l = gMap.nearest(a, &s, {0, 0, 0}, false, 400);
+          fprintf(stderr, "cards %d %s: %s %.1f %.1f, %.1f m off, %+.1f over the ground, road %.0f m away, height %.1f, inside %d\n", i, Cards::card(i).name, cards.ready[i] == 1 ? "lies at" : "HAS NO PLACE", a.x, a.z, len(vec2{a.x, a.z} - q), a.y - gTown.lift(a.x, a.z),
+                  l < 0 ? 999.f : len(flat(gMap.at(l, s) - a)), gTown.lift(a.x, a.z), ::W.ray(a + vec3{0, .4f, 0}, {0, 1, 0}, 40) < 39);
+          {  // from how many sides at 3 and 7 m does somebody standing see it, and can he walk here from a street without a jump
+            int see[2] = {}, free_[2] = {};
+            for (int j = 0; j < 32; j++) {
+              const float r = j < 16 ? 3 : 7, y = (j % 16) * TAU / 16;
+              const vec3 b = a + vec3{cosf(y) * r, .5f, sinf(y) * r}, f = Player::freeNear(b, a.y + 1);
+              if (len(flat(f - b)) > .6f) continue;
+              free_[j / 16]++, see[j / 16] += ::W.ray(f + vec3{0, 1.6f, 0}, norm(a + vec3{0, .15f, 0} - f - vec3{0, 1.6f, 0}), 20, true) > len(a + vec3{0, .15f, 0} - f - vec3{0, 1.6f, 0}) - .25f;
+            }
+            const int R_ = 80, D = 2 * R_ + 1;
+            std::vector<float> h(D * D, -1e9f);
+            std::vector<int> q{R_ * D + R_};
+            h[q[0]] = a.y;
+            bool street = false;
+            size_t e = 0;
+            for (; e < q.size() && !street; e++) {
+              const int c0 = q[e], cx = c0 % D, cz = c0 / D;
+              const vec3 at{a.x + cx - R_, h[c0], a.z + cz - R_};
+              float s2;
+              if (const int l2 = gMap.nearest(at, &s2, {0, 0, 0}, false, 5); l2 >= 0 && len(flat(gMap.at(l2, s2) - at)) < 4) street = true;
+              for (int d = 0; d < 4; d++) {
+                const int nx = cx + (d == 0) - (d == 1), nz = cz + (d == 2) - (d == 3);
+                if (nx < 0 || nz < 0 || nx >= D || nz >= D || h[nz * D + nx] > -1e8f) continue;
+                const vec3 dir{float(nx - cx), 0, float(nz - cz)};
+                const float y = ::W.ground(at.x + dir.x, at.z + dir.z, at.y + .9f).y;
+                if (y - at.y > .5f || at.y - y > 1.2f || ::W.ray(at + vec3{0, .75f, 0}, dir, 1.2f, true) < 1.15f || (gTown.wet(at.x + dir.x, at.z + dir.z) && y < gTown.waterAt(at.x + dir.x, at.z + dir.z) + .5f)) continue;
+                h[nz * D + nx] = y, q.push_back(nz * D + nx);
+              }
+            }
+            fprintf(stderr, "cards %d seen from %d of %d at 3 m, %d of %d at 7 m, a street on foot: %s, %d m2 walked\n", i, see[0], free_[0], see[1], free_[1], street ? "yes" : "NO", (int)e);
+          }
+        }
+      } else if (n[1] > 0) {  // cards=k,m: he stands m before tin k
+        const int k = (int)n[0];
+        const vec2 q = Cards::place(Cards::card(k));
+        ::W.stream({q.x, 0, q.y}, {0, 0, 0}, true);
+        cards.seat(k);
+        vec3 b = cards.at[k];
+        float y = 0;
+        for (int j = 0; j < 16; j++) {
+          y = j * TAU / 16;
+          const vec3 at = cards.at[k] - yawDir(y) * n[1];
+          if (b = Player::freeNear(at + vec3{0, .5f, 0}, at.y + 1); len(flat(b - at)) < .5f && ::W.clear(b + vec3{0, 1.5f, 0}, cards.at[k] + vec3{0, .3f, 0})) break;
+        }
+        player.toFoot(b, y), mcam.yaw = cam.yaw = y + .42f, mcam.pitch = .45f;  // a little past him, or he stands before it
+      } else cards.have = n[0] >= Cards::N ? (1ull << Cards::N) - 1 : (1ull << (int)n[0]) - 1;
     } else if (c.what == "story") {
       missions.begin((int)n[0], false);
     } else if (c.what == "date") {
@@ -1669,7 +1800,7 @@ struct Take {
       const int l = gMap.nearest(hero.p, &at, yawDir(hero.yaw), false, 60);
       if (l >= 0) {
         const vec3 p = gMap.at(l, at, &d);
-        player.toFoot(p, atan2f(d.z, d.x));
+        player.toFoot(p + vec3{-d.z, 0, d.x} * n[1], atan2f(d.z, d.x));
         mcam.yaw = cam.yaw = hero.yaw;
         fprintf(stderr, "lane of %s, %.0f m left, %.0f km/h\n", gTown.on && gTown.road[gMap.lane[l].road].name >= 0 ? gTown.str[gTown.road[gMap.lane[l].road].name].c_str() : "a road", gMap.lane[l].len - at, gMap.lane[l].spd * 3.6f);
       }
@@ -1996,6 +2127,31 @@ struct Take {
           v.p = a + d * s, v.v = d * c.n[3], v.w = {0, 0, 0}, v.health = v.fuel = 1;
           v.q = qbasis(d, {0, 1, 0});
           mcam.yaw = atan2f(d.z, d.x);
+        } else if (c.what == "feel") {  // twice a second, for what gear changes
+          static int k = 0;
+          static float near_ = 999;  // the closest any car came since the last line
+          for (auto &q : cars.v)
+            if (q.on && q.driver > DR_PLAYER) near_ = std::min(near_, len(flat(q.p - hero.p)));
+          if (k++ % 30 == 0) {
+            fprintf(stderr, "feel %s t %.1f at %.2f %.2f v %.2f breath %.3f hp %.2f cash %ld ice %.2f temp %.1f radio %d on %d fov %.2f car %.1f load %d of %d says %s\n", name, t, hero.p.x, hero.p.z, len(flat(hero.v)), hero.stamina, hero.hp, (long)hero.cash, Snow::ice(hero.p.x, hero.p.z, hero.p.y), gEnv.temp, (int)snd.station, (int)snd.pocket, mcam.fov, near_, gear.load(), gear.room(), gDash.tip.c_str());
+            near_ = 999;
+            fprintf(stderr, "feel %s has %llx worn %llx with %llx cards %llx sip %d hand %d arms %d%d%d %d %d home %d%d%d %d %d\n", name, (unsigned long long)gear.owned, (unsigned long long)gear.worn, (unsigned long long)gear.with, (unsigned long long)cards.have, thingsPage.sip, hero.weapon, hero.has[1], hero.has[2], hero.has[3], hero.ammo[2], hero.ammo[3], gear.armHome[1], gear.armHome[2], gear.armHome[3], gear.shotsHome[2], gear.shotsHome[3]);
+          }
+        } else if (c.what == "ace") {  // a good hand at the stalls of the fair
+          if (fair.game >= 0 && fair.fly < 0 && fair.puck == 0 && fair.puckV == 0 && fair.shots > 0 && fair.over <= 0 && fair.gt > .5f) {
+            vec2 q{0, 0};
+            if (fair.game == Kit::FS_BOTTLES) q = Fair::bottle(!(fair.down & 2) ? 1 : !(fair.down & 1) ? 0 : 2);
+            if (fair.game == Kit::FS_DUCKS)
+              for (int k = 0; k < 12; k++)
+                if (const vec2 d = fair.duck(k); !(fair.down >> k & 1) && fabsf(d.x) < 1.2f) q = {d.x + (k & 1 ? -.1f : .07f), d.y + .09f};
+            if (fair.game != Kit::FS_STRIKER) fair.aimX = q.x, fair.aimY = q.y;
+            const vec2 h = fair.sway();
+            if (fair.game == Kit::FS_STRIKER ? fair.power() > .97f : q.y > 0 && fabsf(h.x - q.x) < .05f && fabsf(h.y - q.y) < .06f) fair.shoot();
+            if (fair.shots == 0) fprintf(stderr, "ace %s: game %d, cash %ld, hits %d bells %d\n", name, fair.game, (long)hero.cash, fair.hits, fair.best);
+          }
+        } else if (c.what == "rail") {
+          static int k = 0;
+          if (k++ % 30 == 0) fprintf(stderr, "rail: t %.1f on %d car %d at %.2f %.2f %.2f, train %.1f m/s, rode %.0f, mode %d hp %.2f cash %ld, he %.1f %.1f %.1f, hour %.2f rail %.2f, room %.2f, rails %.1f m off, says %s\n", gTime, gRail.on, gRail.car, rails.l.x, rails.l.y, rails.l.z, rails.t.v, rails.rode, (int)hero.mode, hero.hp, (long)hero.cash, hero.p.x, hero.p.y, hero.p.z, gEnv.hour, gEnv.railHour(), gRail.on ? rails.room() : 0.f, *std::min_element(trains.nearD, trains.nearD + trains.line.size()), gDash.tip.c_str());
         } else if (c.what == "taleplay") {
           if (!taleDrives()) tales(c, want);
         } else if (c.what == "talelog") {

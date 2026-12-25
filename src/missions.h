@@ -1249,7 +1249,7 @@ void Missions::script(float dt) {
   nurse(cur == 11 ? .18f : cur == 4 || cur == 9 ? .3f : .45f);
   switch (cur) {
     case 0:  // skate the block: a flip, the rail, a combo
-      gear.wear(Gear::DECK, true);
+      gear.need(Gear::DECK);
       if (len(flat(hero.p)) > 170) {
         say(C_MINA, "Dex? DEX? He just rolled off. We'll be here!");
         clean();
@@ -3236,7 +3236,7 @@ void Missions::idle(float dt) {
   }
   for (int i = 0; i < SPOT_N; i++)
     if (spot(SPOTS[i].p, 0xff8ad0, BI_SKATE, SPOTS[i].name, fmt("%s, %s points", SPOTS[i].name, commas(SPOTS[i].score).c_str()),
-             hero.mode == PM_BOARD || (c && c->kind == VK_BMX), gear.on(Gear::DECK) ? "bring the board (G) or a BMX" : "take your skateboard along (PAUSE, OPTIONS) or bring a BMX", 2.2f)) {
+             hero.mode == PM_BOARD || (c && c->kind == VK_BMX), gear.on(Gear::DECK) ? "bring the board (G) or a BMX" : "your skateboard is at home. Fetch it, or bring a BMX", 2.2f)) {
       sideBegin(TRICKS, i);
       return;
     }
