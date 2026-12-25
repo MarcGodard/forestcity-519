@@ -1,0 +1,337 @@
+38 routes, 214 ways, 1947 stops, 14500 trips, 2026-11-29 to 2027-02-06, from ltc.zip. Written by tools/city_transit.py.
+
+     sign                                                 trips stops  line km  way km missing m worst stop m
+1A   POND MILLS                                              12     7     1.92    1.91         0            8
+1A   POND MILLS VIA WELLINGTON                              142    55    16.41   16.44         0           38
+1B   KING EDWARD                                             13    11     2.14    2.13         0            9
+1B   KING EDWARD VIA WELLINGTON                             143    58    16.18   16.20         0           38
+1    ADELAIDE AND HURON ONLY                                 14    13     3.64    3.65         0            9
+1A   KIPPS LANE VIA WELLINGTON                              144    48    13.52   13.48         0           16
+1A   POND MILLS & THOMPSON ONLY                              14     9     2.23    2.22         0           80
+1B   KING EDWARD & THOMPSON ONLY                             10     9     2.32    2.31         0            6
+1B   KIPPS LANE VIA WELLINGTON                              141    49    13.11   13.07         0           16
+1    KIPPS LANE                                              14     6     1.46    1.46         0            8
+2    TRAFALGAR AT HUDSON WB                                   2     9     1.85    1.85         0           64
+2A   ARGYLE MALL VIA HALE & TRAFALGAR                       200    67    18.92   18.93         0           64
+2A   TRAFALGAR HEIGHTS                                       14    28     7.44    7.44         0           64
+2A   TRAFALGAR HEIGHTS                                        1    14     3.38    3.38         0           64
+2B   BONAVENTURE VIA DUNDAS                                  13     7     2.20    2.21         0           13
+2B   BONAVENTURE VIA DUNDAS                                 198    48    15.11   15.12         0           13
+2B   BONAVENTURE VIA DUNDAS                                   2    32     9.81    9.82         0           13
+2    DUNDAS & HIGHBURY ONLY                                   1    35    10.32   10.33         0           13
+2    DUNDAS & HIGHBURY ONLY                                  14    35    10.32   10.33         0           13
+2A   NATURAL SCIENCE VIA DUNDAS                             178    53    15.42   15.42         0           12
+2A   NATURAL SCIENCE VIA DUNDAS                              22    53    15.42   15.42         0           12
+2B   ARGYLE MALL ONLY                                        15    17     3.76    3.75         0           74
+2B   NATURAL SCIENCE VIA DUNDAS                             180    59    16.95   16.94         0           12
+2B   NATURAL SCIENCE VIA DUNDAS                              22    59    16.95   16.94         0           12
+2    HALE AND BRYDGES ONLY                                   14    13     3.75    3.76         0            5
+2    NATURAL SCIENCE VIA DUNDAS                               3    43    13.19   13.18         0           12
+2    NATURAL SCIENCE VIA DUNDAS                               4    34    10.05   10.04         0           11
+2    NATURAL SCIENCE VIA DUNDAS                               1    29    10.33   10.31         0           11
+3    DOWNTOWN VIA HAMILTON                                    2    18     5.27    5.26         0           11
+3    DOWNTOWN VIA HAMILTON                                  166    39    12.20   12.21         0           12
+3    ARGYLE MALL                                              6     2     0.48    0.48         0           41
+3    ARGYLE MALL VIA HAMILTON                               168    39    12.24   12.23         0           41
+4A   WHITE OAKS MALL VIA DOWNTOWN                            13    15     3.68    3.69         0            9
+4A   WHITE OAKS MALL VIA DOWNTOWN                           141    62    16.15   16.17         0            9
+4B   WHITE OAKS MALL VIA DOWNTOWN                             2     7     1.84    1.85         0           30
+4B   WHITE OAKS MALL VIA DOWNTOWN                           145    53    14.32   14.33         0            9
+4    FANSHAWE COLLEGE STOP 3                                  9     2     1.39    1.36         0            8
+4A   FANSHAWE COLLEGE VIA DOWNTOWN                          144    52    14.75   14.72         0           11
+4B   FANSHAWE COLLEGE VIA DOWNTOWN                          138    58    16.59   16.57         0           11
+4    ERNEST & SOUTHDALE ONLY                                  9     8     1.84    1.85         0           30
+4    ERNEST & SOUTHDALE ONLY                                 10    12     3.68    3.69         0           30
+4    FANSHAWE COLLEGE VIA DOWNTOWN                            2    24     6.88    6.85         0           26
+5A   BYRON VIA DOWNTOWN AND SPRINGBANK                        6    28     9.13    9.14         0            9
+5A   BYRON VIA DOWNTOWN AND SPRINGBANK                      138    66    20.14   20.14         0           22
+5B   BYRON VIA DOWNTOWN AND GARDENWOOD                       34    70    20.76   20.76         0           22
+5    BYRON VIA SPRINGBANK                                     2    12     3.72    3.72         0            8
+5A   ARGYLE MALL VIA DOWNTOWN AND SPRINGBANK                138    77    25.03   25.07         0           41
+5A   KING AND RICHMOND ONLY                                   8    41    13.55   13.59         0           10
+5B   DOWNTOWN VIA DOWNTOWN AND GARDENWOOD                    32    81    25.65   25.68         0           41
+5    ARGYLE MALL                                              5     2     0.52    0.52         0            8
+5    SPRINGBANK & WONDERLAND ONLY                             4    25     9.10    9.12         0           10
+6    UNIVERSITY HOSPITAL VIA RICHMOND                        14    17     4.70    4.70         0           11
+6    UNIVERSITY HOSPITAL VIA RICHMOND                       239    34    10.17   10.18         0           11
+6    PARKWOOD HOSPITAL                                        8     2     0.33    0.33         0           20
+6    PARKWOOD HOSPITAL VIA RICHMOND                         238    35    10.61   10.64         0           20
+6    RICHMOND & DUNDAS ONLY                                  10    16     4.59    4.60         0           11
+7    ARGYLE MALL                                             10    18     5.77    5.77         0           41
+7    ARGYLE MALL VIA DOWNTOWN                                 3    35    10.70   10.70         0           41
+7    ARGYLE MALL VIA DOWNTOWN                               229    62    18.27   18.28         0           41
+7    BRYDGES & HIGHBURY ONLY                                  1    45    12.50   12.50         0           15
+7    BRYDGES & HIGHBURY ONLY                                 17    11     3.09    3.10         0            8
+7    WESTMOUNT VIA DOWNTOWN                                 231    54    16.32   16.32         0           13
+9    FANSHAWE & WONDERLAND VIA LIMBERLOST                    10    35    11.79   11.81         0           30
+9    FANSHAWE & WONDERLAND VIA LIMBERLOST                    12    10     3.23    3.23         0            8
+9    FANSHAWE & WONDERLAND VIA LIMBERLOST                   297    36    12.32   12.34         0           11
+9    DOWNTOWN VIA SARNIA                                    302    34    10.45   10.46         0           16
+9    WONDERLAND & BLACKACRES ONLY                            17     4     1.16    1.15         0           12
+10   HIGHBURY & BRYDGES ONLY                                 23    16     5.29    5.31         0           11
+10   MASONVILLE VIA WHITE OAKS MALL                           7    75    29.46   29.49         0           30
+10   MASONVILLE VIA WHITE OAKS MALL                          14    75    29.46   29.49         0           30
+10   MASONVILLE VIA WHITE OAKS MALL                         258    90    34.75   34.79         0           30
+10   WHITE OAKS MALL ONLY                                     7    42    15.48   15.53         0           11
+10   BARKER & HURON VIA HIGHBURY                              5    47    16.91   16.89         0           18
+10   BARKER & HURON VIA HIGHBURY                             25    20     6.06    6.08         0           18
+10   BARKER & HURON VIA WHITE OAKS MALL                     258    95    35.90   35.88         0           18
+10   HIGHBURY & TRAFALGAR ONLY                               26    75    29.41   29.37         0           16
+12   WHARNCLIFFE & WONDERLAND VIA WHARNCLIFFE                 4    19     6.46    6.44         0           34
+12   WHARNCLIFFE & WONDERLAND VIA WHARNCLIFFE               211    31    10.57   10.55         0           23
+12   COMMISSIONERS & WHARNCLIFFE ONLY                        10    18     5.39    5.39         0           36
+12   DOWNTOWN VIA WHARNCLIFFE                                 7    35    10.47   10.49         0           16
+12   DOWNTOWN VIA WHARNCLIFFE                               208    35    10.47   10.49         0           16
+13A  WHITE OAKS MALL VIA WESTMINSTER PARK                   160    66    19.16   19.22         0           38
+13   WHITE OAKS MALL                                         14     2     0.25    0.25         0            8
+13   WHITE OAKS MALL VIA RICHMOND & WELLINGTON                2    21     6.83    6.83         0           38
+13   WHITE OAKS MALL VIA RICHMOND & WELLINGTON              165    43    13.16   13.18         0           38
+13A  MASONVILLE MALL VIA WESTMINSTER PARK                   163    65    19.57   19.56         0           16
+13   MASONVILLE MALL VIA WELLINGTON & RICHMOND                5    22     6.32    6.33         0          999
+13   MASONVILLE MALL VIA WELLINGTON & RICHMOND              150    39    13.57   13.57         0           16
+13   MASONVILLE MALL VIA WELLINGTON & RICHMOND               20    43    15.07   15.11         0           16
+13   MASONVILLE MALL                                          2     8     2.64    2.63         0            8
+15A  DALHOUSIE VIA DOWNTOWN                                 154    61    17.10   17.12         0           10
+15B  CRANBROOK AND COMMISSIONERS VIA DOWNTOWN               156    61    17.10   17.12         0           10
+15   HURON & HIGHBURY ONLY                                   21    11     2.59    2.60         0           10
+15A  DALHOUSIE ONLY                                           7     7     1.72    1.69         0            9
+15A  HURON HEIGHTS VIA DOWNTOWN                             154    71    20.98   20.97         0           14
+15B  COMMISSIONERS & WONDERLAND ONLY                          8     8     3.03    3.01         0            6
+15B  HURON HEIGHTS VIA DOWNTOWN                             155    69    20.73   20.72         0           11
+15   HURON HEIGHTS VIA DOWNTOWN                              18    11     2.85    2.85         0           36
+16   ADELAIDE & KING ONLY                                    15    27     8.21    8.19         0           12
+16   DEVERON AT COMMISSIONERS ONLY                           11    49    15.06   15.04         0           12
+16   MASONVILLE MALL VIA ADELAIDE                             5     8     2.16    2.16         0            9
+16   POND MILLS VIA ADELAIDE                                318    50    15.28   15.26         0           12
+16   POND MILLS VIA ADELAIDE                                  4     8     2.16    2.16         0            9
+16   ADELAIDE & QUEEN ONLY                                    5    18     5.25    5.25         0            9
+16   MASONVILLE MALL VIA ADELAIDE                           325    42    13.18   13.19         0           11
+16   MASONVILLE MALL VIA ADELAIDE                            19    25     7.93    7.94         0           11
+17A  ARGYLE MALL VIA OXFORD                                 230    65    19.63   19.61         0           74
+17A  BOLER & COMMISSIONERS ONLY                               7     7     1.52    1.52         0            6
+17B  ARGYLE MALL VIA OXFORD                                  38    73    23.50   23.48         0           74
+17B  BOLER & COMMISSIONERS ONLY                               2    14     4.69    4.69         0           10
+17   ARGYLE MALL VIA OXFORD                                   1    17     5.73    5.69         0           74
+17   ARGYLE MALL VIA OXFORD                                   2    45    12.92   12.89         0           74
+17   ARGYLE MALL VIA OXFORD                                   2    16     4.34    4.33         0           74
+17A  BYRON VIA OXFORD                                         3     6     1.91    1.91         0           32
+17A  BYRON VIA OXFORD                                       228    62    19.20   19.22         0           32
+17B  BYRON VIA OXFORD                                         2    10     6.94    6.93         0           32
+17B  RIVERBEND VIA OXFORD                                    38    64    20.01   20.03         0           11
+17B  RIVERBEND VIA OXFORD                                     2     6     1.99    1.99         0            8
+17   FANSHAWE COLLEGE ONLY                                    1    14     3.97    3.97         0            9
+17   OXFORD & WONDERLAND ONLY                                 2    29     8.22    8.22         0           11
+19   DOWNTOWN VIA HYDE PARK                                  11     4     0.77    0.78         0            9
+19   FANSHAWE AND HASTINGS ONLY                               3    50    18.08   18.08         0           12
+19   STONEY CREEK VIA HYDE PARK                             190    62    22.10   22.12         0           12
+19   DOWNTOWN VIA HYDE PARK                                   1    54    18.28   18.32         0           13
+19   DOWNTOWN VIA HYDE PARK                                 184    70    24.21   24.25         0           13
+19   KING & RICHMOND ONLY                                     7    68    23.81   23.84         0           13
+19   YMCA ONLY                                               10     9     3.14    3.14         0           11
+20   BEAVERBROOK & WONDERLAND ONLY                            4    12     4.18    4.13         0           11
+20   DOWNTOWN ONLY                                            8    36    10.56   10.49         0           16
+20   FANSHAWE COLLEGE VIA DOWNTOWN                            1     2     1.39    1.36         0            9
+20   FANSHAWE COLLEGE VIA DOWNTOWN                          317    59    17.52   17.43         0           16
+20   FANSHAWE COLLEGE VIA DOWNTOWN                            2    24     6.96    6.94         0           11
+20   BEAVERBROOK VIA DOWNTOWN                                 6     6     1.36    1.36         0            6
+20   BEAVERBROOK VIA DOWNTOWN                               318    48    12.92   12.88         0           11
+24   COMMISSIONERS AT MEADOWLILY ONLY                         9     8     2.22    2.21         0           41
+24   TALBOT VILLAGE VIA COMMISSIONERS                         5    42    13.60   13.58         0           13
+24   TALBOT VILLAGE VIA COMMISSIONERS                         2     6     1.36    1.38         0            8
+24   TALBOT VILLAGE VIA COMMISSIONERS                       158    51    16.67   16.65         0           13
+24   WESTMOUNT MALL ONLY                                      3    39    13.02   13.00         0           13
+24   SUMMERSIDE VIA COMMISSIONERS                           160    41    14.66   14.66         0           48
+24   SUMMERSIDE VIA COMMISSIONERS                            10     7     1.75    1.76         0           48
+24   WESTMOUNT MALL ONLY                                      4     8     2.92    2.91         0           31
+25   MASONVILLE MALL VIA FANSHAWE PARK RD                   251    29    10.92   10.92         0           14
+25   FANSHAWE COLLEGE VIA FANSHAWE PARK RD                  255    30    10.47   10.45         0           16
+27   CAPULET LANE VIA WESTERN UNIVERSITY                    241    38    14.89   14.91         0           13
+27   FANSHAWE COLLEGE VIA WESTERN UNIVERSITY                  1    38    13.66   13.64         0           12
+27   FANSHAWE COLLEGE VIA WESTERN UNIVERSITY                 16    38    13.66   13.64         0           12
+27   FANSHAWE COLLEGE VIA WESTERN UNIVERSITY                225    39    14.09   14.09         0           12
+28   LAMBETH VIA EXETER                                      34    22     9.29    9.31         0           23
+28   LAMBETH VIA EXETER                                       2     7     2.22    2.22         0           23
+28   EXETER AND WONDERLAND ONLY                               6     5     2.85    2.88         0           10
+28   WHITE OAKS MALL VIA EXETER                               4    16     5.85    5.84         0           14
+28   WHITE OAKS MALL VIA EXETER                              30    22     8.70    8.72         0           14
+30   CHEESE FACTORY ROAD VIA NEWBOLD                         34    25     9.25    9.24         0           10
+30   WHITE OAKS MALL VIA WILTON GROVE                        34    13     8.02    8.02         0            8
+31   SEAGULL AND HYDE PARK VIA ALDERSBROOK                  252    24     7.96    7.98         0           11
+31   ALUMNI HALL VIA ALDERSBROOK                            260    23     8.24    8.26         0            9
+33   PROUDFOOT VIA PLATTS LANE                                6     3     0.96    0.95         0            5
+33   PROUDFOOT VIA PLATTS LANE                              126    15     5.06    5.04         0           10
+33   ALUMNI HALL VIA PLATTS LANE                            126    15     4.49    4.48         0           10
+33   PROUDFOOT & OXFORD ONLY                                  6     2     0.31    0.32         0            4
+34   MASONVILLE VIA NATURAL SCIENCE                         147    62    21.09   21.10         0           15
+34   STACKHOUSE & FANSHAWE PARK RD ONLY                       2    17     5.36    5.37         0           11
+34   MASONVILLE TO ALUMNI HALL ONLY                           1    22     8.29    8.31         0           14
+34   MASONVILLE VIA ALUMNI HALL                             140    56    21.24   21.28         0           20
+35   ARGYLE MALL VIA MARCONI                                  7    12     2.86    2.86         0            7
+35   TRAFALGAR HEIGHTS VIA ADMIRAL                          142    14     3.48    3.48         0            8
+35   ARGYLE MALL VIA MARCONI                                149    18     5.29    5.28         0           16
+36   LONDON AIRPORT VIA OXFORD                               65    17     6.24    6.23         0           10
+36A  LONDON AIRPORT VIA HURON & ROBIN'S HILL RD              64    15     7.47    7.46         0           10
+36   FANSHAWE COLLEGE VIA OXFORD                             66    14     6.54    6.54         0           10
+36A  FANSHAWE COLLEGE VIA HURON & ROBIN'S HILL RD            63    15     7.79    7.78         0           10
+37   NEPTUNE CRESCENT VIA SOVEREIGN                          14    16     6.32    6.31         0           13
+37   NEPTUNE CRESCENT VIA SOVEREIGN                           2    16     6.32    6.31         0           13
+37   ARGYLE MALL VIA SOVEREIGN                               12    15     5.48    5.48         0           74
+37   ARGYLE MALL VIA SOVEREIGN                                2    15     5.48    5.48         0           74
+37   SOVEREIGN & TRAFALGAR ONLY                               2     4     1.35    1.35         0            7
+38   ARGYLE MALL VIA CLARKE RD                               26     7     7.94    7.94         0           41
+38   INNOVATION PARK VIA CLARKE RD                           28    13     8.72    8.74         0           12
+90   EXPRESS TO WHITE OAKS MALL                             189    14    12.36   12.38         0            9
+90   EXPRESS TO WHITE OAKS MALL ONLY                          8     6     5.61    5.62         0            9
+90   EXPRESS TO MASONVILLE MALL                             191    15    12.78   12.78         0           14
+90   RICHMOND & QUEENS ONLY                                   7    10     7.29    7.28         0           14
+91   EXPRESS TO ARGYLE MALL                                 133    14    12.90   12.88         0           11
+91   EXPRESS TO OXFORD & WONDERLAND                           2    10     9.19    9.18         0           11
+91   EXPRESS TO OXFORD & WONDERLAND                         132    13    12.40   12.40         0           26
+92   EXPRESS TO MASONVILLE MALL                              40    12    12.87   12.90         0            8
+92   EXPRESS TO VICTORIA HOSPITAL                            44    12    12.83   12.79         0           25
+93   JALNA AT BRADLEY ONLY                                    9    11     2.80    2.80         0            7
+93   MASONVILLE MALL VIA WHARNCLIFFE/WESTERN                219    37    15.20   15.21         0           15
+93   MASONVILLE MALL VIA WESTERN/WHARNCLIFFE                  6     6     1.33    1.32         0            5
+93   WHITE OAKS MALL VIA WESTERN/WHARNCLIFFE                213    32    14.12   14.13         0           13
+94   EXPRESS TO ARGYLE MALL                                  42    16    13.24   13.25         0           13
+94   EXPRESS TO NATURAL SCIENCE                              43    18    13.47   13.47         0           12
+95   EXPRESS TO FANSHAWE COLLEGE                             22    11    13.05   13.02         0           18
+95   EXPRESS TO FANSHAWE COLLEGE                              4     5     3.63    3.61         0           18
+95   EXPRESS TO HIGHBURY & BRYDGES ONLY                       4     7     9.43    9.42         0            9
+95   EXPRESS TO HIGHBURY & BRYDGES ONLY                       4     5     3.44    3.45         0            9
+95   EXPRESS TO WHITE OAKS MALL                              22    11    12.09   12.13         0           19
+95   EXPRESS TO WHITE OAKS MALL                               4     7     8.65    8.68         0           19
+102  DOWNTOWN VIA RICHMOND                                    5    19     5.40    5.40         0           15
+102  DOWNTOWN VIA RICHMOND                                  112    20     5.72    5.72         0           15
+102  NATURAL SCIENCE VIA WESTERN/WHARNCLIFFE                118    15     5.15    5.13         0           11
+104  FANSHAWE COLLEGE VIA OXFORD                             39    29     8.15    8.12         0           11
+104  FANSHAWE COLLEGE VIA OXFORD                              3    23     6.45    6.42         0           11
+104  DOWNTOWN VIA OXFORD                                     39    30     8.03    8.03         0            9
+106  NATURAL SCIENCE VIA RICHMOND                           119    16     4.66    4.65         0           11
+106  DOWNTOWN VIA WESTERN & WHARNCLIFFE                       4    17     5.30    5.30         0           13
+106  DOWNTOWN VIA WESTERN & WHARNCLIFFE                     112    19     5.71    5.71         0           13
+127  NATURAL SCIENCE VIA WONDERLAND                          93    23     9.36    9.32         0           10
+127  NATURAL SCIENCE VIA WONDERLAND                           1    13     4.96    4.92         0            9
+127  WONDERLAND AND OXFORD ONLY                               1    11     4.39    4.40         0           32
+127  WESTMOUNT MALL VIA WONDERLAND                            1    10     4.83    4.80         0           10
+127  WESTMOUNT MALL VIA WONDERLAND                           93    21     9.39    9.37         0           13
+
+Streets the pack does not have: 0
+
+No way on: 0
+
+Turns not allowed to others: 0
+
+Turns round in the street: 1
+  RICHMOND STREET turns round in the street: 4 FANSHAWE COLLEGE VIA DOWNTOWN (2 trips)
+
+Stops off the way: 16
+  #1442 QUEENS AT CLARENCE STATION WB 100 or more m off the way of 13 MASONVILLE MALL VIA WELLINGTON & RICHMOND (5 trips)
+  #167 ARGYLE MALL NB - STOP 2 74 m off the way of 17 ARGYLE MALL VIA OXFORD (1 trips)
+  #167 ARGYLE MALL NB - STOP 2 74 m off the way of 17 ARGYLE MALL VIA OXFORD (2 trips)
+  #167 ARGYLE MALL NB - STOP 2 74 m off the way of 17A ARGYLE MALL VIA OXFORD (230 trips)
+  #167 ARGYLE MALL NB - STOP 2 74 m off the way of 17B ARGYLE MALL VIA OXFORD (38 trips)
+  #167 ARGYLE MALL NB - STOP 2 74 m off the way of 2B ARGYLE MALL ONLY (15 trips)
+  #167 ARGYLE MALL NB - STOP 2 74 m off the way of 37 ARGYLE MALL VIA SOVEREIGN (12 trips)
+  #167 ARGYLE MALL NB - STOP 2 74 m off the way of 37 ARGYLE MALL VIA SOVEREIGN (2 trips)
+  #1796 TRAFALGAR AT HUDSON WB 64 m off the way of 2 TRAFALGAR AT HUDSON WB (2 trips)
+  #1796 TRAFALGAR AT HUDSON WB 64 m off the way of 2A ARGYLE MALL VIA HALE & TRAFALGAR (200 trips)
+  #1796 TRAFALGAR AT HUDSON WB 64 m off the way of 2A TRAFALGAR HEIGHTS (1 trips)
+  #1796 TRAFALGAR AT HUDSON WB 64 m off the way of 2A TRAFALGAR HEIGHTS (14 trips)
+  #1939 WELLINGTON AT KING STATION NB 100 or more m off the way of 13 MASONVILLE MALL VIA WELLINGTON & RICHMOND (5 trips)
+  #2468 DARNLEY AT MEADOWGATE EB 48 m off the way of 24 SUMMERSIDE VIA COMMISSIONERS (10 trips)
+  #2468 DARNLEY AT MEADOWGATE EB 48 m off the way of 24 SUMMERSIDE VIA COMMISSIONERS (160 trips)
+  #478 COMMISSIONERS WEST OF PONDMILLS WB 80 m off the way of 1A POND MILLS & THOMPSON ONLY (14 trips)
+
+Stops on the left of the way: 89
+  #0 WELLINGTON AT EMERY NB (TEMP STOP) lies left of the way of 13 MASONVILLE MALL VIA WELLINGTON & RICHMOND (150 trips)
+  #0 WELLINGTON AT EMERY NB (TEMP STOP) lies left of the way of 13 MASONVILLE MALL VIA WELLINGTON & RICHMOND (20 trips)
+  #0 WELLINGTON AT EMERY NB (TEMP STOP) lies left of the way of 13A MASONVILLE MALL VIA WESTMINSTER PARK (163 trips)
+  #0 WELLINGTON AT EMERY NB (TEMP STOP) lies left of the way of 1A KIPPS LANE VIA WELLINGTON (144 trips)
+  #0 WELLINGTON AT EMERY NB (TEMP STOP) lies left of the way of 1B KIPPS LANE VIA WELLINGTON (141 trips)
+  #1144 MASONVILLE PLACE STOP #5 lies left of the way of 10 MASONVILLE VIA WHITE OAKS MALL (14 trips)
+  #1144 MASONVILLE PLACE STOP #5 lies left of the way of 10 MASONVILLE VIA WHITE OAKS MALL (258 trips)
+  #1144 MASONVILLE PLACE STOP #5 lies left of the way of 10 MASONVILLE VIA WHITE OAKS MALL (7 trips)
+  #1691 SOUTHDALE AT ERNEST ST EB lies left of the way of 4B WHITE OAKS MALL VIA DOWNTOWN (2 trips)
+  #1694 SOUTHDALE WEST OF NOTRE DAME DR EB lies left of the way of 10 BARKER & HURON VIA WHITE OAKS MALL (258 trips)
+  #1694 SOUTHDALE WEST OF NOTRE DAME DR EB lies left of the way of 10 HIGHBURY & TRAFALGAR ONLY (26 trips)
+  #184 BASE LINE AT DUNDEE PLACE EB lies left of the way of 15A HURON HEIGHTS VIA DOWNTOWN (154 trips)
+  #184 BASE LINE AT DUNDEE PLACE EB lies left of the way of 15B HURON HEIGHTS VIA DOWNTOWN (155 trips)
+  #1942 WELLINGTON AT GRAND AVE NB lies left of the way of 13 MASONVILLE MALL VIA WELLINGTON & RICHMOND (150 trips)
+  #1942 WELLINGTON AT GRAND AVE NB lies left of the way of 13 MASONVILLE MALL VIA WELLINGTON & RICHMOND (20 trips)
+  #1942 WELLINGTON AT GRAND AVE NB lies left of the way of 13A MASONVILLE MALL VIA WESTMINSTER PARK (163 trips)
+  #1942 WELLINGTON AT GRAND AVE NB lies left of the way of 1A KIPPS LANE VIA WELLINGTON (144 trips)
+  #1942 WELLINGTON AT GRAND AVE NB lies left of the way of 1B KIPPS LANE VIA WELLINGTON (141 trips)
+  #1942 WELLINGTON AT GRAND AVE NB lies left of the way of 90 EXPRESS TO MASONVILLE MALL (191 trips)
+  #1942 WELLINGTON AT GRAND AVE NB lies left of the way of 90 RICHMOND & QUEENS ONLY (7 trips)
+  #196 BASE LINE AT MCGREGOR EB lies left of the way of 15A HURON HEIGHTS VIA DOWNTOWN (154 trips)
+  #196 BASE LINE AT MCGREGOR EB lies left of the way of 15B HURON HEIGHTS VIA DOWNTOWN (155 trips)
+  #1975 WELLINGTON SOUTH OF WILKINS ST NB lies left of the way of 13 MASONVILLE MALL VIA WELLINGTON & RICHMOND (150 trips)
+  #1975 WELLINGTON SOUTH OF WILKINS ST NB lies left of the way of 13 MASONVILLE MALL VIA WELLINGTON & RICHMOND (20 trips)
+  #1975 WELLINGTON SOUTH OF WILKINS ST NB lies left of the way of 13A MASONVILLE MALL VIA WESTMINSTER PARK (163 trips)
+  #1998 WESTMOUNT MALL AT STOP 2 lies left of the way of 15A DALHOUSIE VIA DOWNTOWN (154 trips)
+  #1999 WESTMOUNT MALL AT STOP 3 lies left of the way of 15B CRANBROOK AND COMMISSIONERS VIA DOWNTOWN (156 trips)
+  #211 BASE LINE EAST OF WEST ST EB lies left of the way of 15A HURON HEIGHTS VIA DOWNTOWN (154 trips)
+  #211 BASE LINE EAST OF WEST ST EB lies left of the way of 15B HURON HEIGHTS VIA DOWNTOWN (155 trips)
+  #2155 YORK AT ADELAIDE WB lies left of the way of 7 WESTMOUNT VIA DOWNTOWN (231 trips)
+  #2260 POND MILLS AT THOMPSON lies left of the way of 1A POND MILLS & THOMPSON ONLY (14 trips)
+  #2312 COMMISSIONERS & WHARNCLIF lies left of the way of 12 COMMISSIONERS & WHARNCLIFFE ONLY (10 trips)
+  #2387 SARNIA AT BEAVERBROOK EB lies left of the way of 20 BEAVERBROOK & WONDERLAND ONLY (4 trips)
+  #2387 SARNIA AT BEAVERBROOK EB lies left of the way of 20 DOWNTOWN ONLY (8 trips)
+  #2387 SARNIA AT BEAVERBROOK EB lies left of the way of 20 FANSHAWE COLLEGE VIA DOWNTOWN (317 trips)
+  #2396 HYDE PARK AT FITZWILLIAM SB lies left of the way of 19 DOWNTOWN VIA HYDE PARK (1 trips)
+  #2396 HYDE PARK AT FITZWILLIAM SB lies left of the way of 19 DOWNTOWN VIA HYDE PARK (184 trips)
+  #2396 HYDE PARK AT FITZWILLIAM SB lies left of the way of 19 KING & RICHMOND ONLY (7 trips)
+  #2397 HYDE PARK AT GAINSBOROUGH NB lies left of the way of 19 FANSHAWE AND HASTINGS ONLY (3 trips)
+  #2397 HYDE PARK AT GAINSBOROUGH NB lies left of the way of 19 STONEY CREEK VIA HYDE PARK (190 trips)
+  #2399 HYDE PARK AT IVANHILL SB lies left of the way of 19 DOWNTOWN VIA HYDE PARK (1 trips)
+  #2399 HYDE PARK AT IVANHILL SB lies left of the way of 19 DOWNTOWN VIA HYDE PARK (184 trips)
+  #2399 HYDE PARK AT IVANHILL SB lies left of the way of 19 KING & RICHMOND ONLY (7 trips)
+  #2403 HYDE PARK AT ROYAL YORK SB lies left of the way of 19 DOWNTOWN VIA HYDE PARK (1 trips)
+  #2403 HYDE PARK AT ROYAL YORK SB lies left of the way of 19 DOWNTOWN VIA HYDE PARK (184 trips)
+  #2403 HYDE PARK AT ROYAL YORK SB lies left of the way of 19 KING & RICHMOND ONLY (7 trips)
+  #246 BERKSHIRE AT TOPPING LANE NB lies left of the way of 7 ARGYLE MALL VIA DOWNTOWN (229 trips)
+  #246 BERKSHIRE AT TOPPING LANE NB lies left of the way of 7 BRYDGES & HIGHBURY ONLY (1 trips)
+  #2689 WELLINGTON AT HARLECH GT SB lies left of the way of 10 BARKER & HURON VIA WHITE OAKS MALL (258 trips)
+  #2689 WELLINGTON AT HARLECH GT SB lies left of the way of 10 HIGHBURY & TRAFALGAR ONLY (26 trips)
+  #2689 WELLINGTON AT HARLECH GT SB lies left of the way of 13 WHITE OAKS MALL VIA RICHMOND & WELLINGTON (165 trips)
+  #2689 WELLINGTON AT HARLECH GT SB lies left of the way of 13 WHITE OAKS MALL VIA RICHMOND & WELLINGTON (2 trips)
+  #2689 WELLINGTON AT HARLECH GT SB lies left of the way of 90 EXPRESS TO WHITE OAKS MALL (189 trips)
+  #2708 GRENFELL AT MIDALE NB lies left of the way of 34 MASONVILLE VIA NATURAL SCIENCE (147 trips)
+  #2708 GRENFELL AT MIDALE NB lies left of the way of 34 STACKHOUSE & FANSHAWE PARK RD ONLY (2 trips)
+  #2709 GRENFELL AT TROSSACKS EB lies left of the way of 34 MASONVILLE VIA NATURAL SCIENCE (147 trips)
+  #2709 GRENFELL AT TROSSACKS EB lies left of the way of 34 STACKHOUSE & FANSHAWE PARK RD ONLY (2 trips)
+  #2714 PHILLBROOK AT BILLYBROOK NB 2 lies left of the way of 34 MASONVILLE VIA NATURAL SCIENCE (147 trips)
+  #2714 PHILLBROOK AT BILLYBROOK NB 2 lies left of the way of 34 STACKHOUSE & FANSHAWE PARK RD ONLY (2 trips)
+  #2755 FANSHAWE AT FOXWOOD EB lies left of the way of 19 FANSHAWE AND HASTINGS ONLY (3 trips)
+  #2755 FANSHAWE AT FOXWOOD EB lies left of the way of 19 STONEY CREEK VIA HYDE PARK (190 trips)
+  #2755 FANSHAWE AT FOXWOOD EB lies left of the way of 9 FANSHAWE & WONDERLAND VIA LIMBERLOST (10 trips)
+  #2755 FANSHAWE AT FOXWOOD EB lies left of the way of 9 FANSHAWE & WONDERLAND VIA LIMBERLOST (12 trips)
+  #2755 FANSHAWE AT FOXWOOD EB lies left of the way of 9 FANSHAWE & WONDERLAND VIA LIMBERLOST (297 trips)
+  #2996 WELLINGTON AT SOUTH STATION NB lies left of the way of 90 EXPRESS TO MASONVILLE MALL (191 trips)
+  #2996 WELLINGTON AT SOUTH STATION NB lies left of the way of 90 RICHMOND & QUEENS ONLY (7 trips)
+  #2997 WELLINGTON AT SOUTH STATION SB lies left of the way of 90 EXPRESS TO WHITE OAKS MALL (189 trips)
+  #318 BYRON BASELINE AT GRIFFITH EB lies left of the way of 17A BYRON VIA OXFORD (228 trips)
+  #318 BYRON BASELINE AT GRIFFITH EB lies left of the way of 17A BYRON VIA OXFORD (3 trips)
+  #318 BYRON BASELINE AT GRIFFITH EB lies left of the way of 17B BYRON VIA OXFORD (2 trips)
+  #594 DUNDAS AT QUEBEC EB lies left of the way of 2 DUNDAS & HIGHBURY ONLY (1 trips)
+  #594 DUNDAS AT QUEBEC EB lies left of the way of 2 DUNDAS & HIGHBURY ONLY (14 trips)
+  #594 DUNDAS AT QUEBEC EB lies left of the way of 2A ARGYLE MALL VIA HALE & TRAFALGAR (200 trips)
+  #594 DUNDAS AT QUEBEC EB lies left of the way of 2B BONAVENTURE VIA DUNDAS (198 trips)
+  #594 DUNDAS AT QUEBEC EB lies left of the way of 2B BONAVENTURE VIA DUNDAS (2 trips)
+  #61 ADELAIDE AT NW OSGOODE SB lies left of the way of 10 MASONVILLE VIA WHITE OAKS MALL (14 trips)
+  #61 ADELAIDE AT NW OSGOODE SB lies left of the way of 10 MASONVILLE VIA WHITE OAKS MALL (258 trips)
+  #61 ADELAIDE AT NW OSGOODE SB lies left of the way of 10 MASONVILLE VIA WHITE OAKS MALL (7 trips)
+  #61 ADELAIDE AT NW OSGOODE SB lies left of the way of 10 WHITE OAKS MALL ONLY (7 trips)
+  #641 ELMWOOD AT CATHCART WB lies left of the way of 15A DALHOUSIE VIA DOWNTOWN (154 trips)
+  #641 ELMWOOD AT CATHCART WB lies left of the way of 15B CRANBROOK AND COMMISSIONERS VIA DOWNTOWN (156 trips)
+  #658 ERNEST AT ELVIRA SB lies left of the way of 4A WHITE OAKS MALL VIA DOWNTOWN (13 trips)
+  #658 ERNEST AT ELVIRA SB lies left of the way of 4A WHITE OAKS MALL VIA DOWNTOWN (141 trips)
+  #801 GRENFELL AT GRENFELL CR WB lies left of the way of 34 MASONVILLE VIA ALUMNI HALL (140 trips)
+  #922 HIGHBURY SOUTH OF OXFORD NB lies left of the way of 10 BARKER & HURON VIA HIGHBURY (25 trips)
+  #922 HIGHBURY SOUTH OF OXFORD NB lies left of the way of 10 BARKER & HURON VIA HIGHBURY (5 trips)
+  #922 HIGHBURY SOUTH OF OXFORD NB lies left of the way of 10 BARKER & HURON VIA WHITE OAKS MALL (258 trips)
+  #922 HIGHBURY SOUTH OF OXFORD NB lies left of the way of 95 EXPRESS TO FANSHAWE COLLEGE (22 trips)
+  #922 HIGHBURY SOUTH OF OXFORD NB lies left of the way of 95 EXPRESS TO FANSHAWE COLLEGE (4 trips)
+
+Stops out of order: 0

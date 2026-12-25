@@ -94,7 +94,7 @@ class Pack:
         self.looks = [st() for _ in range(g("H")[0])]
         k = g("H")[0]; p += 22 * k
         self.lat, self.lon, self.x0, self.z0, self.nx, self.nz, _, _ = g("ddffIIff"); self.at = 16 + z
-        for _ in range(g("I")[0]): st()
+        self.str = [st() for _ in range(g("I")[0])]
         k = g("I")[0]; self.nodes = [g("fffBff")[:3:2] for _ in range(k)]; self.roads = []
         for _ in range(g("I")[0]):
             nm, rank, f, b, fl, hw, _, _, n0, n1, k = g("HBBBBfffIIH"); q = g(f"{3 * k}f")

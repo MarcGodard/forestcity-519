@@ -182,6 +182,8 @@ Trust the files over this table when they disagree.
 | `tools/city_bikes.py` | bicycle lanes from the city's own list (`fetch` renews it): which roads have one, how wide, green or white, posts or kerb; tracks behind the kerb where the map has their path. Goes into the pack as the text line `bikes=`, which older readers pass over |
 | `tools/city_aerial.py` | lays the city's aerial photographs beside pictures of the game from above ("top" in `linux/window.inc`), and compares the readings with the pack |
 | `tools/city_bus.py` | bus lines and their stops from an open transit schedule (GTFS), used by the baker |
+| `tools/city_transit.py` | the city's real buses out of the agency's open schedule (GTFS): every route and branch with its streets, stops with name and number, all trips by day; writes `cities/<name>.bus` beside the pack. Belongs to one bake: run it again after each (city_bake.py does) and for a new schedule. What does not fit: `tools/cities/<name>.bus.txt` |
+| `tools/bus_check.py` | compares that file with the schedule: every trip of every day, every way against the agency's line |
 | `tools/city_places.py` | businesses from Overture Maps that OpenStreetMap lacks, used by the baker |
 | `tools/city_fronts.py` | cuts a house of its own, as wide and high as it says, out of the block for every described front |
 | `tools/city_shops.py` | shop names and invented chain names, used by the baker |
