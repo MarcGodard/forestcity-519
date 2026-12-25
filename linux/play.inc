@@ -1,5 +1,5 @@
 // Scripted playing for GRIDLOCK_SHOTS, included by window.inc. One line of the list is one take:
-//   play name w h hour x y z yaw seconds fps script...       (lines for the buses: buses.inc)
+//   play name w h hour x y z yaw seconds fps script...       (lines for the buses: buses.inc, for the speedway: speedway.inc)
 // name.mp4 goes through ffmpeg, any other name becomes name0000.ppm and on, "-" draws nothing and only logs. The game always runs at 60 Hz.
 //   folk seed n x z yaw step pose turn [hat hold kit sex]  from here on n people of the wardrobe stand in a row through x, z that looks along yaw, step metres apart (below 0: one behind the other),
 //   each turned by turn degrees more or less; pose 0 stands, 1 in mid stride, 2 sits, 3 runs, 4 cowers, 5 hands up, 6 lies; n 0: nobody. hat, hold, kit: see Look, Hold, KitBits; -1 as they come. sex 1: women, 0: men
@@ -127,6 +127,7 @@
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 #include "bench.inc"
 #include "buses.inc"
+#include "speedway.inc"
 struct Take {
   static inline int clean = 0;  // from the line "clean k": nothing written over the picture; k: so many times the points in either direction, averaged down
   static void picture(const View &v, float dt, int w, int h, float points, bool over = false, bool last = true) {  // last: false while the eye still gets used to the light, one point is enough for that
@@ -3364,7 +3365,7 @@ struct Take {
     return true;
   }
   static bool line(const char *l) {
-    if (folk(l) || BusTake::line(l)) return true;
+    if (folk(l) || BusTake::line(l) || OvalTake::line(l)) return true;
     char name[300], rest[4000] = "";
     int w, h, fps;
     float hr, x, y, z, yaw, secs;
@@ -3384,3 +3385,7 @@ struct Take {
     return true;
   }
 };
+static void ovalShot(const View &v, const char *name, int w, int h) {
+  for (int i = 0; i < 12; i++) Take::picture(v, 1 / 60.f, w, h, 1, false, i == 11);
+  Take::save(name, w, h);
+}
