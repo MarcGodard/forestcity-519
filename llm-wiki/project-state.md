@@ -168,6 +168,9 @@ Ace Arcade, 396 Clarence Street, middle of the eighties to about 2000, now a par
 Egyptian inside, over forty games, pool tables, a rough name. Wizard's, 184 Dundas Street, early
 eighties to 2006, of a chain (other name). Enough to build: small games of our own to really play,
 high scores shared online, one with a truck and the Talbot Street bridge.
+Palace Theatre, 710 Dundas (in the game): its sign has to glow at night; silent films inside, it opened
+with one in March 1929. Bus station, 101 York at Talbot: waiting room, board, coaches, people who want
+a ride. Captain John's and Suzy Wong's: nothing found, only talk.
 Old Chicago, 153 Carling Street: only the address known, so only talk. Idea for a task: a round of
 the old night spots on foot, a story at every door, a long line for a taxi at the end.
 

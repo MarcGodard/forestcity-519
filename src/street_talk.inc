@@ -64,7 +64,7 @@ HERE(L_CHAT, "Did you catch the Knights game?", "Oh, for sure, for sure.", "They
      "I was born on South Street. It's condos now.", "Remember mini golf in the middle of the mall?", "I still dream about those endless breadsticks.",
      "We met at the Ridout. Don't tell your mother.", "The slides moved to East Park. The summers didn't.", "I saw the Knights at the Ice House. You could see your breath.",
      "The whole east end used to smell like cookies.", "You bought ice cream inside a giant cone. I'm not making that up.", "Forty of us in the dark with laser guns. Best birthday ever.",
-     "Attention shoppers! I miss that blue light.", "We played ball at Dreamers every summer.", "Two scoops at Highbury and Kilally. That was summer.", "That parking lot on Clarence? Forty games and a pharaoh.", "My initials were on a machine on Dundas till 2006.", "Pizza, coloured lamps and silent movies at Pall Mall. That was a birthday.",
+     "Attention shoppers! I miss that blue light.", "We played ball at Dreamers every summer.", "Two scoops at Highbury and Kilally. That was summer.", "I met my wife at the bus station on York. She was leaving.", "That parking lot on Clarence? Forty games and a pharaoh.", "My initials were on a machine on Dundas till 2006.", "Pizza, coloured lamps and silent movies at Pall Mall. That was a birthday.",
      "I saw a band at the NAC once. My ears are still ringing.")
 HERE(L_TOURIST, "Excuse me, is this the big London?", "Where's Big Ben?", "Everybody keeps saying sorry to us.", "Look! A black squirrel!", "Is that really called the Thames?",
      "Say cheese!", "There are so many trees!", "One more picture. Just one more.", "He held the door from way over there!")
@@ -81,7 +81,7 @@ HERE(L_PIC, "Say cheese!", "A little to the left, please!", "Lovely!", "Sorry, c
 HERE(L_JOG, "On your left! Sorry!", "Morning!", "Down to Springbank and back!", "Excuse me!", "Watch the goose!", "Why do I do this?")
 HERE(L_DOG, "Good boy!", "He's friendly!", "Sorry, he just loves people.", "Leave the goose alone, Gordie.", "Come on, do your business. It's cold.", "Can he say hi?")
 HERE(L_RAIN, "At least it's not snow.", "Would you like to share my umbrella?", "The river's up, eh?", "Good for the gardens.", "There goes my hair.", "Nice weather for ducks.")
-HERE(L_NIGHT, "Quiet tonight, eh?", "Is anything still open?", "Who's up for the drive-in?", "We danced by the old post office till they turned the lights on.", "Every weekend, down on Carling Street. I was so young.", "One more, then home.", "Get home safe!", "When's the last bus?", "You can see the stars from here.")
+HERE(L_NIGHT, "Quiet tonight, eh?", "Is anything still open?", "Who's up for the drive-in?", "We danced by the old post office till they turned the lights on.", "Every weekend, down on Carling Street. I was so young.", "Captain John's or Suzy Wong's? Oh. Right. Neither.", "One more, then home.", "Get home safe!", "When's the last bus?", "You can see the stars from here.")
 HERE(L_PARK, "Nice spot, eh?", "Watch out for the geese.", "The leaves are something else this year.", "That squirrel's not scared of anybody.", "We should bring the kids.", "Smell that? Trees.")
 HERE(L_BRIDGE, "Lovely view of the river, eh?", "Don't lean, please.", "Water's high.", "Look, a heron!", "It's windy up here!")
 HERE(L_DANCE, "Love this one!", "Turn it up, please!", "Sorry, I can't dance!", "Whoo!", "That's a good tune, eh?", "This takes me back!")
