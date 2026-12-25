@@ -6,6 +6,7 @@ struct Listen {
     Scene s;
     std::vector<Audio::Ev> ev;
     int n, moving;
+    bool again;  // a replay is on
   };
   std::vector<Frame> tape;
   std::string name;
@@ -114,7 +115,7 @@ struct Listen {
     game.mix();
     told += now() - a;
     Frame f;
-    f.moving = 0;
+    f.moving = 0, f.again = game.mode == Game::REPLAY && replay.on;
     for (auto &t : ears.tr) f.moving += t.seen && t.sp > 1 && t.d < 140;
     f.s = ears.last, f.n = (int)(Audio::SR * dt + .5f);
     uint32_t t = snd.tail.load(), h = snd.head.load();
@@ -132,6 +133,7 @@ struct Listen {
     snd.only = only;
     const auto go = [&](const Frame &f, bool keep) {
       for (auto &e : f.ev) snd.push(e);
+      if ((snd.radio.theirs().want & 255) != f.s.loudCar.st) snd.theirsTo(f.s.loudCar.st);
       snd.post.put() = f.s, snd.post.send();
       const double a = now();
       snd.render(l.data(), r.data(), f.n);
@@ -160,14 +162,17 @@ struct Listen {
     float cars = 0, folk = 0, hum = 0, seen = 0, room = 0, shut = 0, snow = 0, loud = 0, top = 0, near_ = 0, open = 0;
     std::map<int, int> on;
     std::map<int, int> count;
+    int again = 0, wrong = 0;
     for (auto &f : tape) {
       for (int i = 1; i < Audio::RIDES; i++) cars += f.s.ride[i].gain > .002f && f.s.ride[i].speed > 1;
       folk += f.s.crowd, hum += f.s.hum, seen += f.moving, room += f.s.room, shut += f.s.inside, snow += f.s.snow, loud += f.s.loudCar.gain > .001f, top = std::max(top, f.s.loudCar.gain), near_ += f.s.loudCar.gain > .3f, open += f.s.loudCar.open, on[f.s.loudCar.st]++;
       for (auto &e : f.ev) count[e.sfx]++;
+      again += f.again, wrong += f.again && (f.s.loudCar.st || f.s.loudCar.gain > 0);
     }
     fprintf(stderr, "listen %s: %.1f cars heard one by one, %.1f move within 140 m, bed %.1f dBA, crowd %.3f, room %.2f, inside %.2f, snow %.2f, sounds:", name.c_str(), cars / tape.size(), seen / tape.size(), hum / tape.size(), folk / tape.size(), room / tape.size(), shut / tape.size(), snow / tape.size());
     for (auto &c : count) fprintf(stderr, " %d x%d", c.first, c.second);
     fprintf(stderr, "\n");
+    if (again) fprintf(stderr, "listen %s: replay for %.1f s, somebody's radio in it for %.1f s\n", name.c_str(), again / 60.f, wrong / 60.f);
     if (loud > 0) {
       fprintf(stderr, "listen %s: somebody's radio %.0f%% of the time, gain at most %.2f, over .3 %.1f s, window %.2f, stations", name.c_str(), loud * 100 / tape.size(), top, near_ / 60, open / tape.size());
       for (auto &q : on) fprintf(stderr, " %d: %.1f s", q.first, q.second / 60.f);
