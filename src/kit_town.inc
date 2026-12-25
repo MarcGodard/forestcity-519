@@ -2441,7 +2441,8 @@
       if (c.mast) {
         add({6.1f, 5.55f, .2f}, PI / 2, c.phase, false);  // as townMast() has them
         add({-1.6f, 7, .2f}, PI / 2, c.phase, false);
-        if (const Junction &j = gMap.node[node]; j.arrow[c.phase & 1] > 0 && dot(flat(xdir(X, yawDir(PI / 2))), j.heads[c.phase & 1]) < -.5f) add({7.0f, 5.55f, .2f}, PI / 2, c.phase + 2, false);
+        if (const Junction &j = gMap.node[node]; j.arrow[c.phase & 1] > 0 && dot(flat(xdir(X, yawDir(PI / 2))), j.heads[c.phase & 1]) < -.5f)
+          add({dot(flat(xdir(X, {1, 0, 0})), vec3{j.heads[c.phase & 1].z, 0, -j.heads[c.phase & 1].x}) > 0 ? 7.f : 5.2f, 5.55f, .2f}, PI / 2, c.phase + 2, false);  // left of the other head, for him who comes
         add({.24f, 3.55f, 0}, 0, 1 - c.phase, false);
         add({0, 2.55f, .2f}, PI / 2, c.phase, true);
       } else {
