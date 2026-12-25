@@ -2960,6 +2960,10 @@ struct Renderer {
       for (int i : {PA_MID, PA_MID2}) c[i] = lerp(c[i], c[i] * vec3{.42f, .62f, .86f}, day);
       c[PA_ZEN] = lerp(c[PA_ZEN], c[PA_ZEN] * vec3{.72f, .84f, .92f}, day);
       c[PA_GLOW] *= 1 - .5f * day;
+      // Sunlight is orange only as long as he stands low: at thirty degrees it is nearly white, and so is what it throws back.
+      const auto pale = [&](int i, vec3 to, float k) { c[i] = lerp(c[i], to * ((c[i].x * .25f + c[i].y * .66f + c[i].z * .09f) / (to.x * .25f + to.y * .66f + to.z * .09f)), k); };
+      pale(PA_SUN, lerp(vec3{1, .80f, .56f}, vec3{1, .93f, .82f}, smooth(13, 45, e)), smooth(3, 14, e));
+      for (int i : {PA_DOWN, PA_SIDE, PA_BACK}) pale(i, vec3{1, .95f, .87f}, .7f * smooth(3, 14, e));
       // Low down the sky here is a pale blue, never cream or violet: away from the sun at any hour, on his side while he stands high.
       const float set = smooth(-14, -5, e);
       for (int i : {PA_HOR2, PA_MID2, PA_HAZE2}) c[i] = lerp(c[i], lerp(vec3{.84f, 1.02f, 1.34f}, vec3{.66f, 1.03f, 1.30f}, day) * (c[i].x * .25f + c[i].y * .66f + c[i].z * .09f), .9f * set);
