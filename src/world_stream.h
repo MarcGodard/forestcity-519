@@ -235,7 +235,7 @@ struct World {
     }
   }
   Ground groundTown(float x, float z, float yMax) const {
-    static const uint8_t surf[] = {SF_ASPHALT, SF_CONCRETE, SF_GRASS, SF_ASPHALT, SF_WATER, SF_GRASS, SF_DIRT, SF_DIRT, SF_GRASS, SF_GRASS, SF_ASPHALT, SF_CONCRETE, SF_CONCRETE, SF_CONCRETE, SF_DIRT, SF_GRASS, SF_CONCRETE, SF_ASPHALT, SF_ASPHALT};
+    static const uint8_t surf[] = {SF_ASPHALT, SF_CONCRETE, SF_GRASS, SF_ASPHALT, SF_WATER, SF_GRASS, SF_DIRT, SF_DIRT, SF_GRASS, SF_GRASS, SF_ASPHALT, SF_CONCRETE, SF_CONCRETE, SF_CONCRETE, SF_DIRT, SF_GRASS, SF_CONCRETE, SF_ASPHALT, SF_ASPHALT, SF_ASPHALT};
     TownClass k;
     vec3 n;
     const float y = gTown.height(x, z, yMax, &k, &n);

@@ -27,42 +27,48 @@
   static bool hereIn(const TownTile &t, vec3 q) { return q.x >= t.x0 && q.z >= t.z0 && q.x < t.x0 + Town::T && q.z < t.z0 + Town::T; }
 
   // ---- signs over the road ----
+  // A line of a board: "~" before it for a small one, "#402 " for that shield before it, a tab before what stands at the right end.
   struct RoadBoard {
     const char *tab;      // number of the exit
-    int shield;           // of the highway it leads to
-    const char *line[3];
-    char arrow;           // r: up and to the right, u: straight on
-    bool foot;            // the arrow on yellow
+    int shield;           // of the highway it leads to; below 0 of a county road; 1 is the H of a hospital
+    const char *line[5];
+    char arrow;           // r: up and to the right, u: straight on, 1 to 3: that many down, onto lanes
+    bool foot;            // an arrow on yellow
   };
   struct RoadSign {
     float x, z, back;  // the fork it speaks of, and how far before it, along the road
-    char kind;         // c: an arm from the right, s: across this side, b: across both
+    char kind;         // c: an arm from the right, s: across this side, b: across both, g: on posts beside the road
     std::vector<RoadBoard> on, other;  // other: for those who come the other way, kind b
   };
   static const std::vector<RoadSign> &roadSigns() {
-    static const RoadBoard W{nullptr, 401, {"WEST OUEST", "WINDSOR"}, 'r', true}, E{nullptr, 401, {"EAST EST", "TORONTO"}, 'r', true};
+    static const RoadBoard W{nullptr, 401, {"WEST / OUEST", "Windsor"}, 'r', true}, E{nullptr, 401, {"EAST / EST", "Toronto"}, 'r', true}, H{nullptr, 1, {}, 0};
+    static const RoadBoard on401{nullptr, 401, {"EAST / EST", "Toronto"}, '2'}, off401{nullptr, 401, {"WEST / OUEST", "Windsor"}, '2'};
     static const std::vector<RoadSign> all = {
         // the 401, coming from Windsor
-        {-1007, 12653, 45, 'c', {{"180", 0, {"WONDERLAND ROAD", "SOUTH"}, 'r'}}},
-        {2697, 7198, 900, 'c', {{"186", 0, {"WELLINGTON ROAD", "1 KM"}, 0}}},
-        {2697, 7198, 45, 'c', {{"186", 0, {"WELLINGTON ROAD"}, 'r'}}},
-        {5266, 5384, 45, 'c', {{"189", 0, {"HIGHBURY AVENUE"}, 'r'}}},
-        {9571, 4586, 950, 'c', {{"194", 0, {"VETERANS", "MEMORIAL PARKWAY", "1 KM"}, 0}}},
-        {9571, 4586, 45, 'c', {{"194", 0, {"VETERANS", "MEMORIAL PARKWAY"}, 'r'}}},
-        {11421, 4238, 45, 'c', {{"195", 0, {"WESTCHESTER", "BOURNE"}, 'r'}}},
+        {-1007, 12653, 1000, 'g', {{"180", 0, {"Wonderland Road", "London", "1 km"}, 0}}},
+        {-1007, 12653, 45, 'g', {{"180", 0, {"Wonderland", "Road"}, 'r'}}},
+        {2697, 7198, 950, 'g', {{"186", 0, {"Wellington Road", "London", "~Downtown / Centre-ville", "1 km"}, 0}, H}},
+        {2697, 7198, 45, 's', {on401, {nullptr, 0, {"Wellington Road", "~London", "~Downtown / Centre-ville"}, '1', true}, H}},
+        {5266, 5384, 1000, 'g', {{"189", 0, {"Highbury Avenue", "London", "St. Thomas", "1 km"}, 0}}},
+        {5266, 5384, 45, 's', {on401, {nullptr, 0, {"Highbury", "Avenue"}, '1', true}}},
+        {9571, 4586, 950, 'g', {{"194", 0, {"Veterans Memorial", "Parkway", "1 km"}, 0}}},
+        {9571, 4586, 45, 'g', {{nullptr, 0, {"Veterans Memorial", "Parkway"}, 'r'}}},
+        {11421, 4238, 970, 'g', {{"195", -74, {"Westchester", "Bourne", "Nilestown", "Belmont", "1 km"}, 0}}},
+        {11421, 4238, 45, 'g', {{nullptr, -74, {"Westchester", "Bourne"}, 'r'}}},
         // and from Toronto
-        {10688, 4408, 950, 'c', {{"194", 0, {"VETERANS", "MEMORIAL PARKWAY", "1 KM"}, 0}}},
-        {10688, 4408, 45, 'c', {{"194", 0, {"VETERANS", "MEMORIAL PARKWAY"}, 'r'}}},
-        {6223, 5081, 950, 'c', {{"189", 0, {"HIGHBURY AVENUE", "1 KM"}, 0}}},
-        {6223, 5081, 45, 'c', {{"189", 0, {"HIGHBURY AVENUE"}, 'r'}}},
-        {3866, 5914, 620, 'b', {{"187", 0, {"EXETER ROAD", "600 M"}, 0}}, {{"189", 0, {"HIGHBURY AVENUE", "1 KM"}, 0}}},
-        {3866, 5914, 45, 'c', {{"187", 0, {"EXETER ROAD"}, 'r'}}},
-        {3364, 6399, 45, 'c', {{"186", 0, {"WELLINGTON ROAD", "DOWNTOWN"}, 'r'}}},
-        {1596, 8429, 1700, 's', {{nullptr, 401, {"WEST OUEST", "WINDSOR", "2 KM"}, 0}, {nullptr, 402, {"WEST OUEST", "SARNIA", "2 KM"}, 0}}},
-        {1596, 8429, 60, 's', {{nullptr, 401, {"WEST OUEST", "WINDSOR"}, 'u'}, {nullptr, 402, {"WEST OUEST", "SARNIA"}, 'r'}}},
-        {-353, 11517, 45, 'c', {{"180", 0, {"WONDERLAND ROAD", "SOUTH"}, 'r'}}},
+        {10688, 4408, 950, 'g', {{"194", 0, {"Veterans Memorial", "Parkway", "1 km"}, 0}}},
+        {10688, 4408, 45, 'g', {{nullptr, 0, {"Veterans Memorial", "Parkway"}, 'r'}}},
+        {6223, 5081, 1000, 'g', {{"189", 0, {"Highbury Avenue", "London", "St. Thomas", "1 km"}, 0}}},
+        {6223, 5081, 60, 's', {{nullptr, 0, {"Exeter Road\t2.5 km", "Wellington Road\t3.2 km", "#402 WEST / OUEST\t6.0 km"}, 0}, {nullptr, 0, {"Highbury Ave.", "~St. Thomas"}, '1', true}}},
+        {3866, 5914, 620, 'g', {{"187", 0, {"Exeter Road", "600 m"}, 0}}},
+        {3866, 5914, 45, 's', {{nullptr, 0, {"Wellington Road\t700 m", "#402 WEST / OUEST\t3.4 km"}, 0}, {nullptr, 0, {"Exeter", "Road"}, '1', true}}},
+        {3364, 6399, 45, 's', {off401, {nullptr, 0, {"Wellington Road", "~London", "~Downtown / Centre-ville"}, '1', true}}},
+        {1596, 8429, 1700, 's', {{nullptr, 401, {"WEST / OUEST", "Windsor", "2 km"}, 0}, {nullptr, 402, {"WEST / OUEST", "Sarnia", "2 km"}, 0}}},
+        {1596, 8429, 60, 's', {off401, {nullptr, 402, {"WEST / OUEST", "Sarnia"}, '1', true}}},
+        {-353, 11517, 1000, 'g', {{"180", 0, {"Wonderland Road", "London", "1 km"}, 0}}},
+        {-353, 11517, 45, 'g', {{nullptr, 0, {"Wonderland", "Road"}, 'r'}}},
         // Wellington before the 401, and Highbury
-        {2788, 6532, 430, 'c', {{nullptr, 401, {"WINDSOR", "TORONTO", "400 M"}, 0}}},
+        {2788, 6532, 430, 'c', {{nullptr, 401, {"Windsor", "Toronto", "400 m"}, 0}}},
         {2788, 6532, 40, 'c', {W}},
         {3065, 6831, 30, 'c', {E}},
         {3228, 7111, 40, 'c', {E}},
@@ -76,6 +82,7 @@
     std::vector<float> post;  // to the right of p
     float hw, a, b;   // the beam, from a to b
     float left = 0;   // middle of the other side
+    float wide = 0;   // kind g
     const RoadSign *s;
   };
   struct RoadGore {  // the number of an exit on a post where the ramp parts
@@ -112,7 +119,7 @@
       for (float o = from; o <= to; o += .25f) {
         const vec2 q{p.x + right.x * o, p.z + right.z * o};
         const TownClass k = gTown.at(q.x, q.y);
-        if (k != TC_WATER && (pass || !Town::low(k)) && clearOfRoads(q, room) && clearOfHouses(q, 1)) return o;
+        if (k != TC_WATER && k != TC_HARD && (pass || !Town::low(k)) && clearOfRoads(q, room) && clearOfHouses(q, 1)) return o;
       }
     return 0;
   }
@@ -135,11 +142,29 @@
           if (!backAlong(in, s.back + more, f.p, f.d, on)) break;
           f.hw = gTown.road[on].hw;
           const vec3 right{-f.d.z, 0, f.d.x}, left = right * -1.f;
+          if (s.kind == 'g') {
+            f.wide = boardSize(s.on[0]).x;
+            const float R = postAt(f.p, right, f.hw + 5, f.hw + 14, .8f);
+            const vec3 far_ = f.p + right * (R + f.wide);
+            if (R <= 0 || !clearOfRoads({far_.x, far_.z}, .8f) || !clearOfHouses({far_.x, far_.z}, 1)) continue;
+            f.post = {R}, f.a = R, f.b = R + f.wide;
+            o.frame.push_back(f);
+            up = true;
+            break;
+          }
           const float R = postAt(f.p, right, f.hw + 1.8f, f.hw + 9, .8f);
           if (R <= 0) continue;
           f.post = {R};
           if (s.kind != 'c') {
-            const float M = postAt(f.p, left, f.hw + .7f, f.hw + 7, .4f);
+            float M = 0;
+            for (auto &q : gTown.sides.middle)  // on the wall in the middle
+              for (size_t i = 0; i + 1 < q.p.size(); i++)
+                if (q.wall[i]) {
+                  const vec2 u = q.p[i] - vec2{f.p.x, f.p.z}, v = q.p[i + 1] - vec2{f.p.x, f.p.z};
+                  const float a = u.x * f.d.x + u.y * f.d.z, b = v.x * f.d.x + v.y * f.d.z;
+                  if ((a < 0) != (b < 0) && len(u) < 40) M = fabsf((u + (v - u) * (a / (a - b))).x * left.x + (u + (v - u) * (a / (a - b))).y * left.z);
+                }
+            if (M <= 0) M = postAt(f.p, left, f.hw + .7f, f.hw + 7, .4f);
             if (M <= 0) continue;
             f.post.push_back(-M);
             if (s.kind == 'b') {
@@ -158,8 +183,11 @@
         }
         if (!up && getenv("GRIDLOCK_SHOTS")) fprintf(stderr, "road sign for %.0f %.0f: %s\n", s.x, s.z, in < 0 ? "no road ends there" : "nowhere to stand");
         if (in < 0) continue;
-        const char *no = s.on[0].tab;
-        if (!no || s.on[0].arrow != 'r') continue;
+        const char *no = nullptr;
+        if (s.back > 100 || named(gTown.road[in], "HIGHWAY 402")) continue;
+        for (auto &q : roadSigns())
+          if (q.x == s.x && q.z == s.z && q.on[0].tab) no = q.on[0].tab;
+        if (!no) continue;
         const TownRoad *ramp = nullptr, *main = nullptr;
         for (auto &r : gTown.road)
           if (r.n0 == gTown.road[in].n1 && !r.back) (r.rank == 1 ? ramp : main) = &r;
@@ -228,15 +256,19 @@
     for (float u : {y, y + h})
       for (int i = 0; i <= n; i++) m.cyl({-w * .5f, u, at(i)}, {w * .5f, u, at(i)}, .03f, .03f, 4, false);
   }
-  static void roadArrow(MB &m, float x, float y, float s, bool up, unsigned ink) {  // s: how high it is, its middle at x, y
-    const float c = up ? 1 : .7071f, k = up ? 0 : .7071f;
+  static void roadArrow(MB &m, float x, float y, float s, char way, unsigned ink) {  // s: how high it is, its middle at x, y
+    const float c = way == 'r' ? .7071f : way == 'd' ? -1 : 1, k = way == 'r' ? .7071f : 0;
     const auto P = [&](float a, float b) { return vec3{x + a * c + b * k, y - a * k + b * c, .09f}; };  // b: the way it points
     m.st = S(ink, M_PLAIN, .5f, .12f);
-    m.quad(P(-s * .08f, -s * .5f), P(s * .08f, -s * .5f), P(s * .08f, s * .15f), P(-s * .08f, s * .15f));
-    m.quad(P(-s * .28f, s * .08f), P(s * .28f, s * .08f), P(0, s * .5f), P(0, s * .5f));
+    m.quad(P(-s * .07f, -s * .5f), P(s * .07f, -s * .5f), P(s * .07f, s * .4f), P(-s * .07f, s * .4f));
+    for (float q : {-1.f, 1.f}) {  // barbs that lie back
+      const vec3 a = P(0, s * .5f), b = P(q * s * .34f, s * .08f), d = P(q * s * .30f, -s * .06f), e = P(0, s * .28f);
+      q > 0 ? m.quad(a, e, d, b) : m.quad(a, b, d, e);
+    }
   }
-  void roadShield(MB &m, float x, float y, float h, const char *no, bool fine) {
-    const vec2 o[] = {{-.40f, .38f}, {-.40f, -.05f}, {-.24f, -.34f}, {0, -.5f}, {.24f, -.34f}, {.40f, -.05f}, {.40f, .38f}, {0, .5f}};
+  void roadShield(MB &m, float x, float y, float h, int no, bool fine) {  // of the province with its crown; below 0 the one of a county
+    const vec2 crown[] = {{-.42f, .26f}, {-.44f, -.08f}, {-.30f, -.36f}, {0, -.5f}, {.30f, -.36f}, {.44f, -.08f}, {.42f, .26f}, {0, .30f}}, county[] = {{-.46f, .42f}, {-.40f, 0}, {-.33f, -.42f}, {0, -.42f}, {.33f, -.42f}, {.40f, 0}, {.46f, .42f}, {0, .42f}};
+    const vec2 *o = no < 0 ? county : crown;
     for (int k = 0; k < 2; k++) {
       m.st = S(k ? 0xf0f0ea : 0x16181a, M_PLAIN, .5f, k ? .1f : 0);
       const float s = h * (k ? .93f : 1), z = k ? .10f : .085f;
@@ -244,54 +276,102 @@
         const vec2 a = o[i] * s, b = o[(i + 1) % 8] * s;
         m.quad({x, y, z}, {x + a.x, y + a.y, z}, {x + b.x, y + b.y, z}, {x + b.x, y + b.y, z});
       }
+      if (no > 0)
+        for (int i = -2; i < 3; i++) {  // five points
+          const float cx = x + i * .19f * s, w = .085f * s, y0 = y + .24f * s, y1 = y + (.50f - .03f * abs(i)) * s;
+          m.quad({cx - w, y0, z}, {cx + w, y0, z}, {cx + w * .8f, y1, z}, {cx - w * .8f, y1, z});
+        }
     }
-    if (fine) typeSet(m, tType[0], no, x, y + h * .02f, .115f, h * .42f, 0x141416, .05f);
+    if (fine) typeSet(m, tType[0], fmt("%d", abs(no)), x, y - h * .06f, .115f, h * (no < 0 ? .52f : .42f), 0x141416, .05f);
   }
   // One board on a wall frame: its middle at x, its lower edge at y. Returns how wide it is.
-  static float boardType(const RoadBoard &b) {
-    size_t n = 0;
-    for (const char *s : b.line)
-      if (s) n = std::max(n, strlen(s));
-    return n > 14 ? .56f : .7f;
+  struct RoadLine {
+    std::string l, r;
+    int shield = 0;
+    float h;
+    float w() const { return typeW(tType[8], l, h) + (r.empty() ? 0 : typeW(tType[8], r, h) + .7f) + (shield ? h * 1.25f : 0); }
+  };
+  static std::vector<RoadLine> boardLines(const RoadBoard &b) {
+    std::vector<RoadLine> o;
+    for (const char *q : b.line) {
+      if (!q) continue;
+      RoadLine n;
+      n.h = 1.02f;  // of the line; the letters are half as high
+      if (*q == '~') n.h = .72f, q++;
+      if (*q == '#') n.shield = atoi(q + 1), q = strchr(q, ' ') + 1;
+      if (const char *t = strchr(q, '\t'))
+        n.l.assign(q, t), n.r = t + 1;
+      else
+        n.l = q;
+      o.push_back(n);
+    }
+    return o;
   }
   static vec2 boardSize(const RoadBoard &b) {
-    const float E = boardType(b);
-    int n = 0;
-    float w = 0;
-    for (const char *s : b.line)
-      if (s) n++, w = std::max(w, typeW(tType[0], s, E));
-    return {w + .9f + (b.shield ? 1.75f : 0) + (b.arrow && !b.foot ? 1.5f : 0), std::max(b.shield ? 2.1f : 1.8f, .5f + n * E * 1.32f) + (b.foot ? .95f : 0)};
+    if (b.shield == 1) return {1.2f, 1.2f};
+    float w = 0, h = 0;
+    for (auto &q : boardLines(b)) w = std::max(w, q.w()), h += q.h * .72f;
+    const bool down = b.arrow >= '1' && b.arrow <= '3';
+    return {w + .8f + (b.shield ? 1.6f : 0) + (b.arrow == 'r' || b.arrow == 'u' ? (b.foot ? 0 : 1.3f) : 0), std::max(b.shield ? 1.9f : 1.5f, .55f + h) + (b.foot ? .62f : down ? .6f : 0)};
   }
   void roadBoard(MB &m, const RoadBoard &b, float x, float y, bool fine) {
     const vec2 s = boardSize(b);
-    const float E = boardType(b);
     const unsigned green = gTown.ink("street_sign", 0x0c5c3a), white = 0xf0f0ea;
-    const float x0 = x - s.x * .5f, x1 = x + s.x * .5f, y1 = y + s.y, low = b.foot ? y + .95f : y;
+    const bool down = b.arrow >= '1' && b.arrow <= '3';
+    const float x0 = x - s.x * .5f, x1 = x + s.x * .5f, y1 = y + s.y, strip = b.foot ? .62f : 0, low = y + strip;
     m.st = S(white, M_PLAIN, .5f, .1f);
     m.bbox({x0, y, 0}, {x1, y1, .05f});
+    if (b.shield == 1) {
+      m.st = S(0x1c4f9c, M_PLAIN, .5f, .1f);
+      m.bbox({x0 + .05f, y + .05f, .05f}, {x1 - .05f, y1 - .05f, .075f}, 16);
+      if (fine) typeSet(m, tType[0], "H", x, y + s.y * .5f, .09f, .95f, white, .12f);
+      return;
+    }
     m.st = S(green, M_PLAIN, .5f, .1f);
     m.bbox({x0 + .06f, low + .06f, .05f}, {x1 - .06f, y1 - .06f, .075f}, 16);
     if (b.foot) {
       m.st = S(0xe8b818, M_PLAIN, .5f, .1f);
       m.bbox({x0 + .06f, y + .06f, .05f}, {x1 - .06f, low, .075f}, 16);
-      roadArrow(m, x, y + .5f, .95f, false, 0x18181a);
     }
+    if (down)
+      for (int i = 0, n = b.arrow - '0'; i < n; i++) roadArrow(m, x0 + s.x * (i + .5f) / n, y + .34f, .48f, 'd', b.foot ? 0x18181a : white);
+    else if (b.foot)
+      roadArrow(m, x, y + .33f, .56f, b.arrow, 0x18181a);
     if (b.tab) {
-      const float w = 1.35f;
+      const float w = 1.7f;
       m.st = S(white, M_PLAIN, .5f, .1f);
-      m.bbox({x1 - w, y1 + .02f, 0}, {x1, y1 + .68f, .05f});
+      m.bbox({x1 - w, y1 + .02f, 0}, {x1, y1 + .80f, .05f});
       m.st = S(green, M_PLAIN, .5f, .1f);
-      m.bbox({x1 - w + .05f, y1 + .07f, .05f}, {x1 - .05f, y1 + .63f, .075f}, 16);
-      if (fine) typeSet(m, tType[0], b.tab, x1 - w * .5f, y1 + .35f, .09f, .46f, white, .12f);
+      m.bbox({x1 - w + .05f, y1 + .07f, .05f}, {x1 - .05f, y1 + .75f, .075f}, 16);
+      if (fine) typeSet(m, tType[8], b.tab, x1 - w * .5f, y1 + .41f, .09f, .98f, white, .12f);
     }
-    float l = x0 + .45f, r = x1 - .45f;
-    if (b.shield) roadShield(m, l + .7f, (low + y1) * .5f, 1.5f, fmt("%d", b.shield).c_str(), fine), l += 1.75f;
-    if (b.arrow && !b.foot) roadArrow(m, r - .55f, (low + y1) * .5f, 1.25f, b.arrow == 'u', white), r -= 1.5f;
-    if (!fine) return;
-    int n = 0, i = 0;
-    for (const char *q : b.line) n += q != nullptr;
-    for (const char *q : b.line)
-      if (q) typeSet(m, tType[0], q, (l + r) * .5f, (low + y1) * .5f + ((n - 1) * .5f - i++) * E * 1.32f, .09f, E, white, .12f);
+    float l = x0 + .4f, r = x1 - .4f;
+    const float bot = down && !b.foot ? low + .5f : low;
+    const std::vector<RoadLine> lines = boardLines(b);
+    if (b.shield) roadShield(m, l + .62f, lines.size() > 3 ? y1 - 1.05f : (bot + y1) * .5f, 1.35f, b.shield, fine), l += 1.6f;
+    if (!b.foot && (b.arrow == 'r' || b.arrow == 'u')) roadArrow(m, r - .45f, low + s.y * .42f, 1.15f, b.arrow, white), r -= 1.3f;
+    if (!fine) {  // from afar the words are pale bars
+      m.st = S(lerp(rgb(green), rgb(white), .5f), M_PLAIN, .5f, .1f);
+    }
+    float h = 0;
+    for (auto &q : lines) h += q.h * .72f;
+    float at = (bot + y1) * .5f + h * .5f;
+    for (auto &q : lines) {
+      const float cy = at - q.h * .36f, w = q.w();
+      at -= q.h * .72f;
+      if (!fine) {
+        m.quad({(l + r - w) * .5f, cy - q.h * .13f, .09f}, {(l + r + w) * .5f, cy - q.h * .13f, .09f}, {(l + r + w) * .5f, cy + q.h * .13f, .09f}, {(l + r - w) * .5f, cy + q.h * .13f, .09f});
+        continue;
+      }
+      if (q.r.empty() && !q.shield) {
+        typeSet(m, tType[8], q.l, (l + r) * .5f, cy, .09f, q.h, white, .12f);
+        continue;
+      }
+      float a = l;
+      if (q.shield) roadShield(m, a + q.h * .42f, cy, q.h * .72f, q.shield, fine), a += q.h * 1.25f;
+      typeSet(m, tType[8], q.l, a + typeW(tType[8], q.l, q.h) * .5f, cy, .09f, q.h, white, .12f);
+      if (!q.r.empty()) typeSet(m, tType[8], q.r, r - typeW(tType[8], q.r, q.h) * .5f, cy, .09f, q.h, white, .12f);
+    }
   }
   void townFrames(const TownTile &t, bool fine) {
     const Finish G = S(0xaeb4b6, M_METAL, .5f, 0, .4f);
@@ -300,6 +380,23 @@
       const vec3 right{-f.d.z, 0, f.d.x};
       const float yaw = atan2f(-f.d.z, -f.d.x), Y = 6.35f, H = 1.15f;
       const mat4 X = mAt(f.p, yaw);  // +x: to those who arrive, -z: to their right
+      if (f.s->kind == 'g') {  // beside the road on posts of wood
+        const vec3 at = f.p + right * f.post[0];
+        const mat4 Y = mAt({at.x, gTown.lift(at) + CURB, at.z}, yaw);
+        MB m = on(Y, {0, 2.1f, 0}, {1, 0, 0});
+        const vec2 s = boardSize(f.s->on[0]);
+        roadBoard(m, f.s->on[0], s.x * .5f, 0, fine);
+        if (f.s->on.size() > 1) roadBoard(m, f.s->on[1], .6f, s.y + .1f, fine);
+        const int n = s.x > 5 ? 3 : 2;
+        for (int i = 0; i < n; i++) {
+          const float z = -s.x * (i + .5f) / n;
+          const vec3 q = at + right * -z;
+          const float g = gTown.lift(q) - gTown.lift(at);
+          lump(Y, {-.2f, std::min(g, 0.f) - .5f, z - .08f}, {-.02f, 2.1f + s.y * .9f, z + .08f}, S(0x6a5f52, M_WOOD, .9f));
+          if (fine) solid(SOL_CYL, q, {.12f, 0, .12f}, 0, gTown.lift(q) - .3f, gTown.lift(q) + 4, gTown.lift(q) + 4, SF_WOOD, true);
+        }
+        continue;
+      }
       for (float o : f.post) {
         const vec3 q = f.p + right * o;
         const float g = gTown.lift(q), foot = std::min(g, f.p.y) - .5f;
@@ -320,7 +417,7 @@
         float x = clampf((lo + hi) * .5f - w * .5f, lo, std::max(lo, hi - w));
         for (auto &q : b) {
           const vec2 s = boardSize(q);
-          roadBoard(m, q, x + s.x * .5f, Y + H * .5f - std::min(s.y * .5f, 1.05f), fine);
+          roadBoard(m, q, x + s.x * .5f, Y + H * .5f - std::min(s.y * .5f, 1.25f), fine);
           x += s.x + .4f;
         }
       };
@@ -339,7 +436,7 @@
       m.bbox({-.85f, 2.2f, 0}, {.85f, 4.4f, .05f});
       m.st = S(gTown.ink("street_sign", 0x0c5c3a), M_PLAIN, .5f, .1f);
       m.bbox({-.8f, 2.25f, .05f}, {.8f, 4.35f, .075f}, 16);
-      roadArrow(m, 0, 2.85f, .95f, false, 0xf0f0ea);
+      roadArrow(m, 0, 2.85f, .95f, 'r', 0xf0f0ea);
       if (!fine) continue;
       typeSet(m, tType[0], g.no, 0, 3.85f, .09f, .62f, 0xf0f0ea, .12f);
       solid(SOL_CYL, g.p, {.1f, 0, .1f}, 0, g.p.y - .4f, g.p.y + 4.3f, g.p.y + 4.3f, SF_METAL, true);
@@ -370,7 +467,7 @@
     }
   }
 
-  // ---- noise walls. The city has surveyed every fence; those that run unbroken along these three roads, with the back of a yard or a block behind them, are walls. ----
+  // ---- noise walls. The city has surveyed every fence; those that run unbroken along these four roads, with the back of a yard or a block behind them, are walls. ----
   struct NoiseWalls {
     struct Piece {
       vec2 a, b;
@@ -402,9 +499,9 @@
     static const NoiseWalls all = [] {
       NoiseWalls o;
       o.in.resize((size_t)gTown.nx * gTown.nz);
-      static const char *const along[] = {"FANSHAWE PARK ROAD", "WONDERLAND ROAD NORTH", "RICHMOND STREET"};
+      static const char *const along[] = {"FANSHAWE PARK ROAD", "WONDERLAND ROAD NORTH", "RICHMOND STREET", "VETERANS MEMORIAL PARKWAY"};
       const auto way = [&](const TownRoad &r) {
-        for (int k = 0; k < 3; k++)
+        for (int k = 0; k < 4; k++)
           if (named(r, along[k])) return k;
         return -1;
       };
@@ -421,8 +518,8 @@
           for (size_t i = 1; i < r.p.size(); i++)
             for (float f = 0, l = len(flat(r.p[i] - r.p[i - 1])); f <= l + 20; f += 20)
               if (const vec3 q = lerp(r.p[i - 1], r.p[i], std::min(1.f, f / std::max(l, .1f))); q.z < -1500)
-                for (float x : {-34.f, 34.f})
-                  for (float z : {-34.f, 34.f}) tile[(size_t)gTown.iz(q.z + z) * gTown.nx + gTown.ix(q.x + x)] = true;
+                for (float x : {-46.f, 46.f})
+                  for (float z : {-46.f, 46.f}) tile[(size_t)gTown.iz(q.z + z) * gTown.nx + gTown.ix(q.x + x)] = true;
       for (size_t i = 0; i < tile.size(); i++) {
         if (!tile[i]) continue;
         const int tx = (int)i % gTown.nx, tz = (int)i / gTown.nx;
@@ -437,7 +534,7 @@
           if (q.kind > 2 || L < .3f) continue;
           const vec2 m = (q.a + q.b) * .5f, d = (q.b - q.a) * (1 / L);
           Cand k{};
-          k.off = 20;
+          k.off = 38;
           k.road = -1;
           for (int id : near) {
             const TownRoad &r = gTown.road[id];
@@ -448,7 +545,7 @@
               if (l < .1f) continue;
               const vec2 v = e * (1 / l), w = m - p;
               const float s = dot(w, v), n = w.y * v.x - w.x * v.y, off = fabsf(n) - r.hw;
-              if (s > -2 && s < l + 2 && off > 2 && off < k.off) k = {q.a, q.b, vec2{-v.y, v.x} * (n < 0 ? -1.f : 1.f), id, (int)j, n < 0 ? -1 : 1, way(r), (int)i, -1, at + s, off, L, fabsf(dot(d, v)) < .95f, false};
+              if (s > -2 && s < l + 2 && off > 2 && off < k.off && (off < 20 || way(r) == 3)) k = {q.a, q.b, vec2{-v.y, v.x} * (n < 0 ? -1.f : 1.f), id, (int)j, n < 0 ? -1 : 1, way(r), (int)i, -1, at + s, off, L, fabsf(dot(d, v)) < .95f, false};
               at += l;
             }
           }
@@ -528,7 +625,7 @@
         }
         if (L < 40 || yard < L * .5f) continue;
         Rng r((int)(c[i].a.x * 3) * 31 + (int)(c[i].a.y * 3));
-        static const int kinds[3][4] = {{0, 0, 1, 0}, {2, 2, 1, 2}, {1, 3, 0, 1}};  // Fanshawe Park brick, Wonderland grey boards of concrete, Richmond tan
+        static const int kinds[4][4] = {{0, 0, 1, 0}, {2, 2, 1, 2}, {1, 3, 0, 1}, {2, 2, 2, 2}};  // Fanshawe Park brick, Wonderland and the parkway grey boards of concrete, Richmond tan
         const int kind = kinds[c[i].way][r.i(4)];
         for (int j : run) {
           o.in[c[j].tile].push_back({c[j].a, c[j].b, kind, (int)i});

@@ -11,6 +11,7 @@
       case TC_WATER: return S(0x4c4b38, M_RIVER, .05f, 0, .3f);
       case TC_WOOD: return S(0x4c5a30, M_GRASS, .95f);
       case TC_FARM: return S(0x9a8c50, M_GRASS, .95f);
+      case TC_HARD: return townAsphalt(.82f);
       case TC_GRAVEL: return S(0x5a5852, M_ROCK, .95f, 0, .5f);
       case TC_SETT: return S(0x6e6e70, M_STONE, .8f);
       case TC_SAND: return S(0xb8a47c, M_PLAIN, .95f);
@@ -237,7 +238,7 @@
     bool wet[32 * 32] = {};
     const auto pits = playPits(t);
     auto lay = [&](const TownLayer &l) {
-      m.st = townGround(l.k);
+      m.st = townGround(l.stone ? TC_GRAVEL : l.k);
       const float y = townY(l.k);
       const uint32_t i0 = (uint32_t)mesh.v.size();
       const bool peat = l.k == TC_PATH && Waters::bog(t);  // no gravel under a boardwalk
@@ -334,7 +335,7 @@
       if (len(b - a) > .05f)
         for (float s : {-1.f, 1.f}) {
           const TownClass road = (TownClass)t.hit(c.x + n.x * s * .16f, c.y + n.y * s * .16f), land = (TownClass)t.hit(c.x - n.x * s * .16f, c.y - n.y * s * .16f);
-          if (!bank && road == TC_ROAD && !Town::low(land) && land != TC_WATER && land != TC_N) q.land = land, q.n = n * s;
+          if (!bank && road == TC_ROAD && !Town::low(land) && land != TC_WATER && land != TC_HARD && land != TC_N) q.land = land, q.n = n * s;
         }
       if (q.n.x || q.n.y) at[key(a)].push_back((int)k.size()), at[key(b)].push_back((int)k.size());
       k.push_back(q);
@@ -2313,6 +2314,7 @@
     townLand(t, fine);
     townRoads(t, ids, fine);
     townRails(t, fine);
+    townHighway(t, fine);
     townUnder(t, fine);
     for (size_t i = 0; i < t.house.size(); i++) townStands(t, (int)i, fine);
     townThings(t, fine);
