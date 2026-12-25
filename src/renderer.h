@@ -2968,6 +2968,8 @@ struct Renderer {
       const float set = smooth(-14, -5, e);
       for (int i : {PA_HOR2, PA_MID2, PA_HAZE2}) c[i] = lerp(c[i], lerp(vec3{.84f, 1.02f, 1.34f}, vec3{.66f, 1.03f, 1.30f}, day) * (c[i].x * .25f + c[i].y * .66f + c[i].z * .09f), .9f * set);
       for (int i : {PA_HOR, PA_HAZE}) c[i] = lerp(c[i], c[i + 1], .75f * day);
+      c[PA_MID] = lerp(c[PA_MID], vec3{1.18f, 1, .86f} * (c[PA_MID].x * .25f + c[PA_MID].y * .66f + c[PA_MID].z * .09f), .7f * set * (1 - day));  // dusk: gold into grey blue, with no purple between
+      c[PA_UP] = lerp(c[PA_UP], vec3{.86f, 1.01f, 1.24f} * (c[PA_UP].x * .25f + c[PA_UP].y * .66f + c[PA_UP].z * .09f), .85f * set);
       c[PA_CLOUD] = lerp(c[PA_CLOUD], vec3{1.62f, 1.60f, 1.58f}, day);
       c[PA_CLOUD2] = lerp(c[PA_CLOUD2], vec3{.47f, .53f, .62f}, day);
     }
