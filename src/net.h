@@ -381,13 +381,13 @@ struct Net {
         if (saves.place[i].has && !saves.runs(i) && saves.place[i].d.secs > d.secs) d = saves.place[i].d;
     return d;
   }
-  bool first() const {  // his account has no game online yet, or one of version 0.1 that is behind the one here: he says which it is to be
+  bool first() const {  // his account has no game online, never had one or started over, or one of version 0.1 that is behind the one here: he says which it is to be
     SaveData d, was;
     Tag t;
     std::string s;
     const SaveData a = along(saves.held);
     if (!a.begun() || mine(d, t, s)) return false;
-    return (sid.empty() && save.empty()) || (sid == "old" && Saves::parse(save, was) && a.secs > was.secs + 1);
+    return save.empty() || (sid == "old" && Saves::parse(save, was) && a.secs > was.secs + 1);
   }
   // Which game he has here, before it is loaded. alone: the one he could bring along. anew: another one begins. False: what gives way could not be kept.
   bool choose(SaveData &d, const SaveData &alone, bool &anew) {
@@ -400,7 +400,7 @@ struct Net {
     t.account = who, t.ids = {tagged(sid)};
     saves.tag = t;
     d = SaveData();
-    if (bring && (sid.empty() || sid == "old")) return (save.empty() || saves.keep(save, "online")) && (d = along(alone), d.title.clear(), true);
+    if (bring && (save.empty() || sid == "old")) return (save.empty() || saves.keep(save, "online")) && (d = along(alone), d.title.clear(), true);
     if (!save.empty() && Saves::parse(save, d)) {
       if (!d.person.made()) d.person = alone.person;  // uploaded by a game from before there were any
       return true;
@@ -489,7 +489,7 @@ struct Net {
       if (c == "signin") token.clear(), remember(), expired = true;
       if (c == "elsewhere") {  // the server waits a moment for the last word
         if (on()) report(true, true), say("{\"t\":\"leave\"}");
-        thrown = true;
+        thrown = true, want = 0, bring = false;  // whoever signs in here next is asked himself
       }
       if (c == "version" && again) again = false, gDash.say("NEW VERSION", note, 0xffb02a, 8);  // it came out while he played: calling again changes nothing
       if (c == "full" && phase == JOINING) phase = LOBBY, say("{\"t\":\"worlds\"}");
