@@ -67,16 +67,21 @@ static Step light(bool (*good)(vec3, const Weather::Sky &), const char *task) {
     shopping.restT = std::max(shopping.restT, .05f);
     const bool set = skyOption() || gear.on(Gear::ROSE);
     int n = r.waits;
-    bool was = false;  // for five minutes before as well, or a shower at its edge fools him
+    int fair = 0;  // it has to last twenty minutes, or it is gone when he looks up
     if ((r.waitT -= dt) <= 0)  // once a second, it looks through days
       for (r.waitT = 1, n = 0; n < 8 * 1440; n += 5) {
         const float h = gEnv.hour + n / 60.f;
         const int day = gEnv.day + (int)(h / 24);
         const bool is = good(gEnv.sunAt(day, fmodf(h, 24)), set ? Weather::Sky() : Weather::spell(day, fmodf(h, 24)));
-        if (is && (was || !n)) break;
-        was = is;
+        fair = is ? fair + 1 : 0;
+        if (is && !n) break;
+        if (fair == 5) {
+          n -= 20;
+          break;
+        }
       }
     r.waits = n;
+    if (r.waitT == 1) { const vec3 q = gEnv.sunAt(gEnv.day, fmodf(gEnv.hour + n / 60.f, 24)); fprintf(stderr, "LIGHT day %d hour %.2f n %d sun %.3f %.3f %.3f zone %.1f utc %.1f real %d\n", gEnv.day, gEnv.hour, n, q.x, q.y, q.z, Env::clockOf(gEnv.day, gEnv.hour), gEnv.utc, gEnv.real); }  // TMP
     if (!n || n >= 8 * 1440) return true;
     const int day = (int)(gEnv.hour * 60 + n) / 1440;
     if (r.afoot() && hero.heat <= 0 && r.ask("wait until " + Env::clock(fmodf(gEnv.hour + n / 60.f, 24)) + (day > 1 ? fmt(", %d days on, when the sun is out", day) : day ? " tomorrow, when the sun is out" : "")))
