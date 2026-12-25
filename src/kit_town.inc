@@ -1465,7 +1465,9 @@
         continue;
       }
       if (l.face[i] == FC_REAR && l.floors && l.floors < 4 && w > 2 && (h.kind == TB_ROW || h.kind == TB_OFFICE) && freeWall(a, b)) {
-        rearWall(m, l, w, total, h.seed * 17u + i, fine);
+        const vec2 d = (b - a) * (1 / w), c = (a + b) * .5f + vec2{-d.y, d.x} * 2.2f;
+        if (const TownClass t = gTown.at(c.x, c.y); h.kind == TB_ROW && (t == TC_WALK || t == TC_PAVED)) sideWall(m, l, w, total, h.seed * 17 + i, fine);  // round the corner people walk by: no back door there
+        else rearWall(m, l, w, total, h.seed * 17u + i, fine);
         continue;
       }
       m.st = wallOf(l);

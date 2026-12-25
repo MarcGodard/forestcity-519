@@ -159,7 +159,8 @@
         }
       } else {
         m.st = b == "stone" ? S(k.ink("basecol", trim), M_STONE, .85f, 0, 1) : townMat(k, k.ink("basecol", wall));
-        flatWall(m, 0, w, 0, G);
+        if (fine) stainedWall(m, 0, w, 0, G, 0, .3f, 0), wallJoints(m, w, 0, G, m.st, (uint32_t)seed), wallGear(m, w, G, (uint32_t)seed);
+        else flatWall(m, 0, w, 0, G);
         if (fine && w > 5 && b != "blank") {
           const int n = (int)(w / 4.2f);
           for (int i = 0; i < n; i++) {
@@ -172,7 +173,9 @@
     }
     if (s == "blank") {
       m.st = W_;
-      flatWall(m, 0, w, G, H);
+      if (fine) agedWall(m, 0, w, G, H, 0, .45f), wallJoints(m, w, G, H, W_, (uint32_t)seed);
+      else flatWall(m, 0, w, G, H);
+      if (fine && G <= 0 && H > 3) wallGear(m, w, H, (uint32_t)seed);
       if (const float q = k.num("slot", 0); q > 0 && w > q * 3) {
         glassWall(m, (w - q) * .5f, (w + q) * .5f, G + 1, H - 1.2f, .05f, tint, G, f, seed % 60);
       }
@@ -229,7 +232,13 @@
         const float o = s == "piers" ? out * .4f : out;
         for (int i = 0; i <= floors; i++) {
           const float y = G + i * f;
-          m.bbox({-o, std::max(G, y - sp * .45f), 0}, {w + o, std::min(H - .05f, y + sp * .55f), o}, 16);
+          const float y0 = std::max(G, y - sp * .45f), y1 = std::min(H - .05f, y + sp * .55f);
+          m.bbox({-o, y0, 0}, {w + o, y1, o}, fine ? 16 | 32 : 16);
+          if (fine) {  // rain off the windows runs down it
+            const Finish keep = m.st;
+            stainedWall(m, -o, w + o, y0, y1, o, 0, i < floors ? .42f : .25f), wallJoints(m, w, y0, y1, keep, (uint32_t)seed, o);
+            m.st = keep;
+          }
         }
         if (k.has("band")) {
           m.st = townMat(k, k.ink("band", wall));

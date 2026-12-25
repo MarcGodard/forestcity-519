@@ -60,9 +60,9 @@ The numbers of the others stay.
    5 dB quieter than a street (real: louder).
 29. Hard braking for nothing, 12 to 18 times in 70 s; see the branch `jams` first.
 30. Two of five stops on a wet road took 47 and 52 m in place of 34. Cause unknown.
-32. Shopping streets, what is left: awnings are one clean sheet, shop rooms are painted flat behind the glass and seen
-   from the side repeat, a sign OPEN stays lit in shops that close after nine, flat roofs seen from above have no seams,
-   described fronts have no fire stairs unless their key says so. Small each.
+32. Shopping streets, what is left: people behind the glass are flat and stand still, the houses mirrored in it are made
+   up (`across()` in `src/renderer.h`), flat roofs seen from above have no seams, described fronts have no fire stairs
+   unless their key says so, curtain walls mirror a coarse skyline. Small each.
 
 ## Right as it is
 
