@@ -1325,7 +1325,7 @@ void main(){ vec2 u=q; float t=uTime;
   c=aces(c*uExp*texelFetch(uMeter,ivec2(0),0).r*(1.+.16*uVhs)); c=pow(c,vec3(1./2.2));
   float l=dot(c,vec3(.299,.587,.114)); c=mix(vec3(l),c,uSat*mix(1.,.45+.55*smoothstep(.02,.32,l),uNight)); 
 #ifdef TOWN
-  c=mix(c,c*c*(3.-2.*c),mix(.50,.13,uNight)); c*=mix(vec3(1.),vec3(.97,1.,1.05),uNight*(1.-smoothstep(.12,.80,l))); const float RIM=.12;
+  c=max(mix(vec3(l),c,mix(1.16,1.,uNight)),0.); c=mix(c,c*c*(3.-2.*c),mix(.50,.13,uNight)); c*=mix(vec3(1.),vec3(.97,1.,1.05),uNight*(1.-smoothstep(.12,.80,l))); const float RIM=.12;
 #else
   c=mix(c,c*c*(3.-2.*c),.24*(1.-.45*uNight)); c*=mix(mix(vec3(1.005,1.,.995),vec3(.97,1.,1.05),uNight),vec3(1.035,1.0,.945),smoothstep(.12,.80,l)); c+=vec3(.012,.008,.004)*(1.-l)*(1.-uNight); const float RIM=.50;
 #endif
