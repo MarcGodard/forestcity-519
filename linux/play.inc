@@ -10,6 +10,7 @@
 //   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m; clear=r,1 leaves those that are parked
 //   busstop  puts the bus he drives on a shift 24 m before its next stop, rolling; busstop=k the first in use from the k-th on
 //   stall  puts him in the middle of the nearest row of a parking lot, facing in
+//   sale=i,k  before the door of house i for sale; k 1: it is his, and he lives elsewhere
 //   home=i,k  into house i for sale, before its k-th bed or toilet
 //   notch=n  all weapons in his pockets, and the mouse wheel turned by n
 //   legend=k  clicks the switch of BlipIcon k on the open map; legend=k,1  drags the map and lets go there
@@ -84,6 +85,8 @@
 //   bank=h  at the foot of the nearest raised road that is h m up, facing it
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   online=n  signs in with $GRIDLOCK_TOKEN and goes into world n; plays in real time    say=n, type  says something    net  who is about, twice a second (give a span)
+//   meet=n  waits until n games have come to this word, which each writes into the file $GRIDLOCK_MEET: then they are at the same second of their scripts
+//   friends  the contacts, and the rows of their page, whenever they change (give a span)
 //   y  saves a clip into $GRIDLOCK_CLIPS (without it none is made), as long as half a second opens the page CLIPS    clipset=wide,mark,seconds  how they are to be
 //   slope=p  at the foot of grass that climbs p in a hundred, facing up it
 //   ramp=k,m  m before the k-th launch ramp, facing it
@@ -200,7 +203,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "kinds" && c.what != "weigh" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "suns" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
+      } else if (c.what != "kinds" && c.what != "weigh" && c.what != "suns" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -761,6 +764,15 @@ struct Take {
       fprintf(stderr, "lend: page %d times, clip %d times\n", (int)clips.phone.looked, (int)clips.phone.sent);
     } else if (c.what == "scale") {
       points = n[0];
+    } else if (c.what == "meet") {
+      const char *f = getenv("GRIDLOCK_MEET");
+      if (FILE *o = f ? fopen(f, "a") : nullptr) fputs("here\n", o), fclose(o);
+      for (int k = 0, here = 0; f && here < n[0] && k < 1500; k++, usleep(100000))
+        if (FILE *q = fopen(f, "r")) {
+          here = 0;
+          for (int ch; (ch = fgetc(q)) != EOF;) here += ch == '\n';
+          fclose(q);
+        }
     } else if (c.what == "online") {
       net.token = getenv("GRIDLOCK_TOKEN") ? getenv("GRIDLOCK_TOKEN") : "";
       net.want = (int)n[0];
@@ -782,6 +794,13 @@ struct Take {
     } else if (c.what == "type") {
       net.type();
       for (int k : {128 + 256, 4, 128, 34, 49, 44, 51, 128 + 256, 18, 128, 36}) k > 255 ? net.key(k - 256, true, nullptr) : net.key(k, k != 128, nullptr);  // Hi !
+    } else if (c.what == "sale") {
+      const auto &h = Homes::all()[(int)n[0] % Homes::all().size()];
+      const vec3 q = Homes::porch(h);
+      ::W.stream(q, {0, 0, 0}, true);
+      if (n[1] && !estate.owns((int)n[0])) estate.deeds.push_back(Homes::key(h));
+      player.toFoot(q, atan2f(h.door.y - q.z, h.door.x - q.x));
+      mcam.yaw = cam.yaw = hero.yaw;
     } else if (c.what == "home") {
       const auto &h = Homes::all()[(int)n[0] % Homes::all().size()];
       int k = (int)n[1];
@@ -2794,6 +2813,12 @@ struct Take {
           fprintf(stderr, "ruins t %.0f: %zu houses, %d props down, %d wrecks, %d stolen, day %d hour %.1f, at %.0f %.0f mode %d\n", t, gWrecks.hurt().size(), down, wrecks, old, gEnv.day, gEnv.hour, hero.p.x, hero.p.z, hero.mode);
         } else if (c.what == "account") {
           if (i % 30 == 0) fprintf(stderr, "account t %.1f page %d row %d busy %d phase %d key %d: %s | %s\n", t, account.page, account.at, account.busy(), net.phase, !net.token.empty(), account.note.c_str(), net.note.c_str());
+        } else if (c.what == "friends") {
+          static std::string was;
+          std::string o = fmt("there %d page %d asks [%s] who [%s] note [%s] hint [%s]\n", friends.there, front.page == Front::PHONE && game.mode == Game::PAUSE, friends.asks.c_str(), friends.who.c_str(), friends.note.c_str(), gDash.tipT > 0 ? gDash.tip.c_str() : "");
+          int k = 0;
+          for (auto &r : friends.rows()) o += fmt("  %c %s%s | %s\n", k++ == friends.at ? '>' : ' ', r.head.empty() ? "" : (r.head + ": ").c_str(), r.a.c_str(), r.b.c_str());
+          if (o != was) fprintf(stderr, "friends t %.1f ", t), fputs(o.c_str(), stderr), was = o;
         } else if (c.what == "escort") {
           if (deeds.ladySt == 2 && len(flat(hero.p - deeds.lady.p)) > 1.5f) hero.p = deeds.lady.p + norm(flat(deeds.a - deeds.b)) * 1.2f;
         } else if (c.what == "net") {
