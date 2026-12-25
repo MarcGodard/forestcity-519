@@ -27,7 +27,8 @@ static const Feel FEEL[VK_N] = {{1.02f, 1.06f, .95f, 1.0f, 1.00f, .96f, 4, 5400,
                                         {1.0f, 1.05f, .95f, .55f, .25f, .92f, 6, 2300, 1.38f},
                                         {1.0f, 1.08f, .95f, 1.0f, .90f, .93f, 8, 6000, 1},        {.97f, 1.08f, 1.0f, .85f, .85f, .95f, 10, 5600, 1},
                                         {1.02f, 1.08f, .88f, 1.05f, 1.00f, .94f, 6, 6200, 1},     {1.04f, 1.08f, .85f, 1.20f, 1.05f, .95f, 6, 6400, 1.1f},
-                                        {.98f, 1.09f, 1.0f, .90f, .80f, .93f, 9, 6200, 1}};
+                                        {.98f, 1.09f, 1.0f, .90f, .80f, .93f, 9, 6200, 1},
+                                        {1.0f, 1.03f, .55f, 1.25f, 1.10f, 1.25f, 3, 6600, 1}};
 
 // What a kind of vehicle is like from outside: where its skin is, how far each node may move and what it takes to bend it.
 struct Hull {
@@ -59,7 +60,8 @@ struct Hull {
                                       {.64f, .64f, 1, 1, .92f, .62f, .52f},
                                       {.66f, .74f, .97f, 1, .82f, .62f, .48f},
                                       {.80f, .98f, 1, 1, .84f, .60f, .48f},
-                                      {.88f, 1, 1, 1, .93f, .62f, .44f}};
+                                      {.88f, 1, 1, 1, .93f, .62f, .44f},
+                                      {.74f, .80f, .97f, 1, .80f, .60f, .42f}};
     const VehSpec &s = VEH[kind];
     vec3 h = s.half;
     float sx = 2 * h.x / (LX - 1), sy = 2 * h.y / (LY - 1), sz = 2 * h.z / (LZ - 1);
@@ -345,6 +347,8 @@ struct Contacts {
         add(s, nullptr, p, n, d, h.skin[k], -1, .42f);
       }
     near.clear();
+    int rim[3] = {-1, -1, -1};
+    const bool within = gTown.on && gTown.oval.in(s.G.x, s.G.z) && Oval::inside(gTown.oval.wall, s.G.x, s.G.z);
     float R = h.R;
     vec3 c = (s.lo + s.hi) * .5f;
     W.near(c.x, c.z, R, [&](int i, const Solid &q) {
@@ -356,6 +360,10 @@ struct Contacts {
     });
     for (int id : near) {
       const Solid &q = W.sol[id];
+      if (q.rim == 2 || (q.rim && within)) {
+        rim[q.rim] = id;
+        continue;
+      }
       vec2 r = q.reach();
       int from = (int)hit.size();
       if (armoured(s.c->kind) && s.Y.y > .5f && lowWall(q, s.G.y, climbs(s.c->kind))) continue;  // driveCar takes tracks and wheels over it
@@ -431,6 +439,27 @@ struct Contacts {
         }
       }
       if ((int)hit.size() > from && (q.prop >= 0 ? knock(s, id, from) : q.house >= 0 && breach(s, id, from))) hit.resize(from);
+    }
+    if (rim[1] >= 0 || rim[2] >= 0) rims(s, rim);
+  }
+  // The walls of the speedway as one line without joints: a car that slides along them at forty metres a second would hang on the end of a piece sooner or later.
+  void rims(Shell &s, const int *rim) {
+    const Oval &O = gTown.oval;
+    for (int w = 1; w < 3; w++) {
+      if (rim[w] < 0) continue;
+      const std::vector<vec2> &p = w == 1 ? O.wall : O.pitwall;
+      const float half = w == 1 ? 0 : Kit::OVAL_PIT * .5f, top = w == 1 ? Kit::OVAL_FENCE : .8f;
+      float d, g;
+      vec2 n;
+      if (!Oval::beside(p, w == 1, {s.G.x, s.G.z}, g, n)) continue;
+      const float sg = g > half ? 1.f : -1.f;  // the side he is on
+      for (int k = 0; k < s.h->n; k++) {
+        const vec3 q = s.P[s.h->skin[k]];
+        if ((w == 1 && Kit::ovalGate({q.x, q.z})) || !Oval::beside(p, w == 1, {q.x, q.z}, d, n)) continue;
+        d = half - (d - half) * sg;
+        if (d < 0 || d > 1.2f || q.y > gTown.land(q.x, q.z) + top) continue;
+        add(s, nullptr, q, vec3{n.x, 0, n.y} * sg, d, s.h->skin[k], -1, .20f, rim[w]);
+      }
     }
   }
   // Contacts between two bodies: the nodes of each inside the other.
@@ -1387,7 +1416,7 @@ static void driveCar(Shell &b, float dt) {
   Vehicle &c = *b.c;
   const VehSpec &s = c.s();
   const Feel &f = FEEL[c.kind];
-  const bool real = sim.drives(c.driver);
+  const bool his = sim.drives(c.driver), race = c.kind == VK_STOCK, real = his || race;  // everybody on the speedway has the same car to drive
   const float G_ = real ? 9.81f : CAR_G;  // everybody else keeps the planted feel the traffic is tuned for
   const float m = s.mass, sp = dot(c.v, b.X), side = dot(c.v, b.Z), a = fabsf(sp), T = suspTravel(c.kind);
   bool dead = c.wrecked || c.health <= 0 || c.wetT > 1.5f;
@@ -1435,7 +1464,7 @@ static void driveCar(Shell &b, float dt) {
   if (stick) {
     c.gear = std::max(0, rev ? 0 : std::max(1, sim.engaged));
     sim.shift = 0;
-  } else if (real && sim.manual) {
+  } else if (his && sim.manual) {
     const int g = clampf(c.gear + sim.shift, 1, f.gears);
     if (!rev && sim.shift && g != c.gear && a < gearTop(s, f, g) * 1.08f) c.gear = g, c.shiftT = .22f;  // no gear that would tear the engine apart
     if (c.driver == DR_PLAYER) sim.shift = 0;
@@ -1453,8 +1482,8 @@ static void driveCar(Shell &b, float dt) {
     float q = std::max(x, .3f);
     push = s.power * f.pull * 1000 * (.72f + .9f * q - .75f * q * q) / (.87f * vg) * thr * fine * (rev ? .55f : 1);
     if (hauls(c.kind, c.col)) push *= .72f;  // the packer and what is in it
-    if (real) push *= .88f;  // what gearbox and accessories eat
-    if (real && sim.manual) push *= .35f + .65f * sat(x / .3f);  // labours in too high a gear
+    if (real && !race) push *= .88f;  // what gearbox and accessories eat
+    if (his && sim.manual) push *= .35f + .65f * sat(x / .3f);  // labours in too high a gear
   }
   if (stick && hold_ < 1) push *= hold_;
   float idle = c.kind == VK_BUS || c.kind == VK_TRUCK ? 620 : 850,
@@ -1691,8 +1720,9 @@ static void driveCar(Shell &b, float dt) {
       yaw(clampf(ask - turn, -1, 1) * 24 * dt);
     } else if (real && !c.in.hand && V > 3 && (c.contact[0] || c.contact[1])) {  // stability control: brakes single wheels until the car turns as fast as the wheel asks and the road allows. The handbrake switches it off
       const float most = .92f * G_ * hold4 / down / std::max(a, 4.f), ask = clampf(sp * tanf(c.steer) / wb, -most, most);
-      yaw(clampf(ask - turn, -1.2f, 1.2f) * 6.5f * sat(V / 7) * dt);
-      if (fabsf(beta) < 1.6f) yaw(clampf(beta, -.5f, .5f) * 3.2f * sat(V / 10) * dt);
+      const float aid = !race ? 1 : c.in.direct ? 0 : .30f;  // a race car has none; keys and thumbs get some of it
+      yaw(clampf(ask - turn, -1.2f, 1.2f) * 6.5f * aid * sat(V / 7) * dt);
+      if (fabsf(beta) < 1.6f) yaw(clampf(beta, -.5f, .5f) * 3.2f * aid * sat(V / 10) * dt);
     }
     if (!real && fabsf(turn) > mx) yaw(-sgn(turn) * std::min(fabsf(turn) - mx, 1.f) * 7 * dt);
     if (c.kind != VK_TANK && !c.in.direct && fabsf(c.in.steer) < .05f) yaw(-turn * (real ? .35f : std::min(1.f, .9f + a * .03f)) * dt);
@@ -1712,9 +1742,9 @@ static void driveCar(Shell &b, float dt) {
     }
   } else
     c.flipT = std::max(0.f, c.flipT - dt * 2);
-  float cdA = s.power * 1000 * .84f / (s.vmax * s.vmax * s.vmax * m);
+  float cdA = race ? .5f * 1.2f * .92f * c.tow / m : s.power * 1000 * .84f / (s.vmax * s.vmax * s.vmax * m);  // its top gear ends long before the air holds it. tow: less behind another, see racing.h
   if (!wing) c.v -= c.v * (std::min(len(c.v) * cdA, .5f) * dt);
-  if (down) c.v -= b.Y * (a * a * (c.kind == VK_SPORT ? .0016f : .0007f) * G_ * .5f * dt);
+  if (down) c.v -= b.Y * (a * a * (race ? .0022f * c.tow : c.kind == VK_SPORT ? .0016f : .0007f) * G_ * .5f * dt);
   c.w *= 1 - .25f * dt;
   float wy = waterY(b.G.x, b.G.z);
   if (b.G.y < wy + .3f) {  // in the water: a car floats for a moment, then goes down by the nose. A tank goes straight to the bed
@@ -1807,7 +1837,7 @@ static void shed(Vehicle &c, float bang, vec3 out) {
   if (bang > 15)
     for (int w = 0; w < 4; w++) {
       vec3 h = wheelHub(c.kind, w, SUSP_REST, nullptr);
-      if (len(latticeAt(c.s(), c.d, h)) > .34f + .16f * nodeNoise(c.gen, w, 7)) tearOff(c, VP_WHEEL_FL + w, out + c.right() * (w & 1 ? 2.f : -2.f));
+      if (len(latticeAt(c.s(), c.d, h)) > (c.kind == VK_STOCK ? .52f : .34f) + .16f * nodeNoise(c.gen, w, 7)) tearOff(c, VP_WHEEL_FL + w, out + c.right() * (w & 1 ? 2.f : -2.f));
     }
 }
 // What a hard hit leaves behind: flakes of paint and trim, crumbs on the road, a radiator that bursts and a horn that will not stop.
@@ -1833,7 +1863,7 @@ static void aftermath(Vehicle &c) {
 // After the contacts of a tick: health, parts, sound, sparks and the news.
 static void suffer(Shell &s, int by) {
   Vehicle &c = *s.c;
-  float hard = armoured(c.kind) ? .05f : c.kind == VK_BUS || c.kind == VK_TRUCK ? .55f : 1;
+  float hard = armoured(c.kind) ? .05f : c.kind == VK_BUS || c.kind == VK_TRUCK ? .55f : c.kind == VK_STOCK ? .45f : 1;  // a frame of tubes under plastic
   if (s.work > .02f && !c.wrecked) {
     c.health = std::max(0.f, c.health - s.work / 760 * hard);
     c.blame = by;
@@ -4907,6 +4937,8 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       if (L & VL_SIREN && strobe) R.inst(&A.medic[fl < .5f ? 1 : 2], X, {1, 1, 1, 0}, row);
     }
     const bool pupil = learns(k, o.col);
+    if (k == VK_STOCK && Z < 300)
+      if (const GpuMesh &m = A.stock[stockOf(o.col)]; m.n) R.inst(&m, X, {1 - char_, 1 - char_, 1 - char_, 1}, row);
     if (pupil && Z < 200) R.inst(&A.learner, X, tint, row);
     if (sign && Z < 260) {
       vec3 sc = k == VK_MUSCLE ? lerp(lv ? vec3{.05f, .05f, .055f} : vec3{.85f, .85f, .83f}, {.03f, .026f, .024f}, char_) : c;

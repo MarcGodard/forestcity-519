@@ -72,7 +72,7 @@ The pack reaches to longitude -81.45 instead of -81.40, so x0 moves west and nx 
 | `Wrecks::id` (uses nx, goes over the line) | a ruined house has another number for a 0.2 player. The receiver compares places and drops what lies over 2 m off, so nothing false falls, but he does not see that ruin | `Net::VERSION` up with the release that carries this pack |
 | Parked cars online | counted over the tiles, differ | same |
 | Player of 0.2 in the same world | he sees others drive on past his edge of the world, over bare ground; the server takes places up to 40 km out | same: a new version keeps them apart |
-| `Net::VERSION` | 7 in the game, 6 in the checkout of the server seen here | both one up on the day of the release, server first |
+| `Net::VERSION` | 7 online today | 8 on branch `speedway` of the game and of forestcity-519-server (one commit from its `origin/main`). A push to the server's `main` is live at once, so it is merged on the day of the release, server first; games of 0.2 are then told to update |
 | Saves of 0.2 | hold places in metres round the same origin: homes, position, pins stay right | nothing |
 | Pin | was held to 9999 m, the speedway lies at 13700 | widened to 30000. An older game moves such a pin to its edge |
 | House numbers of homes | front doors by place | nothing |
@@ -80,6 +80,26 @@ The pack reaches to longitude -81.45 instead of -81.40, so x0 moves west and nx 
 | Map page, edge of the world | go by x0, x1 and by roads that reach the border | nothing. Roads that leave town now do so 4 km further west |
 | Districts | outside the City's list the game said BYRON | DELAWARE, KOMOKA, KILWORTH, LOBO added |
 | City's open data (contours, trees, lamps, hydrants) | ends at the city limits | lidar for the ground, OpenStreetMap for the rest |
+
+## Race night as built
+
+Fridays, May to September, dry: sign in at the shed in the infield from 5 PM (fee 60, house car 240
+more, up to 500 of its damage). Two laps for time, a heat of 8 cars and 8 laps, the feature of 16
+cars and 20 laps with the first six the other way round, purse 1500 down to 150. Rolling start two
+abreast; yellow for whoever stands or lies in the way, pace car, single file, green when the line is
+closed; white, chequered. Laps under yellow do not count. The clock runs as in life meanwhile, also
+for a spectator on the benches. All other days 10 AM to 8 PM: open laps with a clock, house car 90,
+his own car free. Best lap, starts, wins are lines `speedway_*` of the save, which 0.2 passes over.
+
+The others drive the car the player has, by the same physics (`driveCar`). `Speedway::profile()`
+works out how fast each place can be taken for so much grip; what a driver believes in, his slips
+and his patience come from `StockPaint::skill`. Tested: `ovallap`, `ovalshow`, `ovalnight` in
+`linux/speedway.inc`. Alone 19.0 to 19.2 s a lap, in a race 19.1 to 21, two or three yellows in 20
+laps. The record of a real Pro Late Model is 17.9, of a Super Stock 19.7.
+
+Two traps. Walls are contacts of one unbroken line (`Contacts::rims`), since cars at 40 m/s hung on
+the ends of separate boxes. And the drivers' line hugs the wall on the straights and the grass in
+the turns, so "beside it" is on the inside there and on the outside here: `Speedway::abreast()`.
 
 ## Racing against friends online: a design, nothing is built
 

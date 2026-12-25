@@ -827,6 +827,7 @@ struct World {
       k.paintJersey();
     }
     CarSigns::paint();
+    if (gTown.on) paintStock(gAtlas);
     R.pack = gTown.on;
     if (gTown.on) R.bal = {.965f, 1, 1.065f};
     LawSigns::paint();
