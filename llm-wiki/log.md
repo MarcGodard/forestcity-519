@@ -62,6 +62,9 @@
   Whoever has room behind him goes back, if the one who should cannot.
 - Where a lane ends the one whose nose is ahead goes. Nobody passes something on the other
   side of the road when a queue stands behind it: he never got back in.
+- Parked cars on narrow streets (`src/kerb.h`), where the others go round them over the other lane:
+  one here and there, and none within some 45 m of a crossing. Closer, a queue forms behind one and
+  nobody gets by any more: Victoria / Colborne let half as many through.
 - One take says little: the same place locks or not by how the minutes fall. Compare the
   sums of twenty takes with other starting hours (17.02, 17.05, 17.08).
 - Tried and dropped: a queue may stand on a junction where nobody crosses anybody, as where

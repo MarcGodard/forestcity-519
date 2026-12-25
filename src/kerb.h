@@ -27,6 +27,8 @@ inline void Traffic::kerbSpots() {
         // in clumps: before some doors everybody stops, before others nobody
         const float busy = .5f + .5f * sinf(s * .045f + (float)(id % 97) + side * 2.1f);
         if (!q.chance(r.core() ? .62f + .3f * busy : r.rank < 5 ? .10f + .45f * busy : .08f + .42f * busy * busy) || !kerbParks(r, side, s) || !kerbParks(r, side, std::max(0.f, s - 7)) || !kerbParks(r, side, s + 7)) continue;
+        // where the others have to go round him over the other lane: one here and there, and none where they queue, or nobody gets by him any more
+        if (::kerbRoom(r, side, s) <= 2.25f && (s < a + 25 || s > b - 25 || !q.chance(.3f))) continue;
         vec3 d, c = w.at(s, &d);
         Spot o;
         o.kind = anyCar(q, whereIs(c));
