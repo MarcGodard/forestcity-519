@@ -27,7 +27,8 @@ static const Feel FEEL[VK_N] = {{1.02f, 1.06f, .95f, 1.0f, 1.00f, .96f, 4, 5400,
                                         {1.0f, 1.05f, .95f, .55f, .25f, .92f, 6, 2300, 1.38f},
                                         {1.0f, 1.08f, .95f, 1.0f, .90f, .93f, 8, 6000, 1},        {.97f, 1.08f, 1.0f, .85f, .85f, .95f, 10, 5600, 1},
                                         {1.02f, 1.08f, .88f, 1.05f, 1.00f, .94f, 6, 6200, 1},     {1.04f, 1.08f, .85f, 1.20f, 1.05f, .95f, 6, 6400, 1.1f},
-                                        {.98f, 1.09f, 1.0f, .90f, .80f, .93f, 9, 6200, 1}};
+                                        {.98f, 1.09f, 1.0f, .90f, .80f, .93f, 9, 6200, 1},
+                                        {.95f, 1.14f, .95f, .60f, .10f, .92f, 12, 2100, 1.5f},    {1, 1, .95f, 1, 0, .92f, 1, 2100, 1}};
 
 // What a kind of vehicle is like from outside: where its skin is, how far each node may move and what it takes to bend it.
 struct Hull {
@@ -59,11 +60,13 @@ struct Hull {
                                       {.64f, .64f, 1, 1, .92f, .62f, .52f},
                                       {.66f, .74f, .97f, 1, .82f, .62f, .48f},
                                       {.80f, .98f, 1, 1, .84f, .60f, .48f},
-                                      {.88f, 1, 1, 1, .93f, .62f, .44f}};
+                                      {.88f, 1, 1, 1, .93f, .62f, .44f},
+                                      {.21f, .21f, 1, 1, .80f, .40f, .28f},
+                                      {1, 1, 1, 1, 1, 1, 1}};
     const VehSpec &s = VEH[kind];
     vec3 h = s.half;
     float sx = 2 * h.x / (LX - 1), sy = 2 * h.y / (LY - 1), sz = 2 * h.z / (LZ - 1);
-    bool tall = kind == VK_BUS || kind == VK_TRUCK || kind == VK_VAN, car = s.cls == VC_CAR;
+    bool tall = kind == VK_BUS || kind == VK_TRUCK || kind == VK_VAN || kind == VK_SEMI || kind == VK_TRAILER, car = s.cls == VC_CAR;
     tuck = !car ? .5f : tall ? .97f : .84f;
     low = s.cy - h.y + (car ? .05f : 0);
     for (int i = 0; i < LX; i++) top[i] = T[cutOf(kind)][i];
@@ -712,9 +715,9 @@ static void partBox(int kind, int part, vec3 &c, vec3 &h) {
 static bool hasPart(int kind, int part) {
   if (noCabin(kind)) return false;
   if (part == VP_DOOR_RL || part == VP_DOOR_RR)
-    return kind != VK_COMPACT && kind != VK_SPORT && kind != VK_MUSCLE && kind != VK_BUS && kind != VK_TRUCK && kind != VK_VAN;
+    return kind != VK_COMPACT && kind != VK_SPORT && kind != VK_MUSCLE && kind != VK_BUS && kind != VK_TRUCK && kind != VK_VAN && kind != VK_SEMI;
   if (kind == VK_BUS) return part != VP_HOOD && part != VP_TRUNK && part != VP_DOOR_FL && part != VP_DOOR_FR;
-  if (part == VP_TRUNK || part == VP_HOOD) return kind != VK_TRUCK && !(kind == VK_VAN && part == VP_TRUNK);
+  if (part == VP_TRUNK || part == VP_HOOD) return kind != VK_TRUCK && !((kind == VK_VAN || kind == VK_SEMI) && part == VP_TRUNK);
   return true;
 }
 
@@ -1386,15 +1389,16 @@ static void aero(Shell &b, float G_, bool dead, float dt) {
 static void driveCar(Shell &b, float dt) {
   Vehicle &c = *b.c;
   const VehSpec &s = c.s();
-  const Feel &f = FEEL[c.kind];
+  Feel f = FEEL[c.kind];
   const bool real = sim.drives(c.driver);
   const float G_ = real ? 9.81f : CAR_G;  // everybody else keeps the planted feel the traffic is tuned for
   const float m = s.mass, sp = dot(c.v, b.X), side = dot(c.v, b.Z), a = fabsf(sp), T = suspTravel(c.kind);
   bool dead = c.wrecked || c.health <= 0 || c.wetT > 1.5f;
   vec3 up{0, 1, 0};
-  const bool wing = flies(c.kind);
+  const bool wing = flies(c.kind), towed = c.kind == VK_TRAILER && cars.mate(c), legs = c.kind == VK_TRAILER && !towed;
   float thr = dead || wing ? 0 : c.in.thr, brk = c.in.brk;
   const bool stick = !wing && sim.sticks(c.driver);
+  if (stick) f.gears = std::min(f.gears, 7);  // as many as there are places for a lever
   float hold_ = 1;  // of the clutch
   if (stick) {
     const int g = sim.engage(sp, f.gears, c.shiftT, dt, [&](int k) { return gearTop(s, f, k); });
@@ -1457,7 +1461,7 @@ static void driveCar(Shell &b, float dt) {
     if (real && sim.manual) push *= .35f + .65f * sat(x / .3f);  // labours in too high a gear
   }
   if (stick && hold_ < 1) push *= hold_;
-  float idle = c.kind == VK_BUS || c.kind == VK_TRUCK ? 620 : 850,
+  float idle = c.kind == VK_BUS || c.kind == VK_TRUCK || c.kind == VK_SEMI ? 620 : 850,
         rpm = dead || c.fuel <= 0 ? 0 : idle + (f.red - idle) * std::max(std::min(x, 1.08f), c.thr * .34f * (x < .35f));
   if (stick && hold_ < 1) rpm = lerp(idle + (f.red - idle) * c.thr, rpm, hold_);  // runs free
   if (stick) {  // too slow for the gear and no gas: it dies. Clutch down or gear out brings it back
@@ -1578,10 +1582,10 @@ static void driveCar(Shell &b, float dt) {
     if (icy) black[w] = Snow::black(gp.x, gp.z, g[w].surf, m, gp.y), slick += black[w];
     float vx = dot(vc, u), vy = dot(vc, r), hold = N0[w] / G_ / dt, over = N[w] / N0[w],
           mu = black[w] * s.grip * (front ? f.front : f.rear) * (snow ? lie[w].grip * (real ? .96f : 1.f) : surfaceGrip(g[w].surf) * (g[w].surf == SF_GRASS ? lerp(1, wet, .3f) : wet) * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .70f : .96f : 1.f)) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
-          F = mu * N[w];
+          F = towed && w < 2 ? 0 : mu * N[w];
     hold4 += mu * s.hold;
-    float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = brk * s.brake * N[w] + (real && !wing && c.gear > 0 && c.shiftT <= 0 && hold_ > .5f ? (front ? s.drive : 1 - s.drive) * (1 - sat(c.thr * 4)) * .10f * sat(x) * N[w] : 0) + (c.thr < .05f ? .045f : .012f) * N[w], fx_, fy;
-    bool lock4 = c.in.hand && !front;
+    float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = (towed && w < 2 ? 0 : 1) * (brk * s.brake * N[w] + (real && !wing && c.gear > 0 && c.shiftT <= 0 && hold_ > .5f ? (front ? s.drive : 1 - s.drive) * (1 - sat(c.thr * 4)) * .10f * sat(x) * N[w] : 0) + (c.thr < .05f && !towed ? .045f : .012f) * N[w]), fx_, fy;
+    bool lock4 = c.in.hand && (!front || legs);
     float sl;
     if (lock4) {
       float v = sqrtf(vx * vx + vy * vy) + 1e-4f, q = std::min(F * (a > 4 ? .66f : 1.f), v * hold * .5f) / v;
@@ -1677,7 +1681,7 @@ static void driveCar(Shell &b, float dt) {
     for (int k = 0; k < 2; k++) c.run[k] = fmodf(c.run[k] + dot(b.vel(b.world({0, .4f, k ? TANK_Z : -TANK_Z})), b.X) * dt, 1000 * TankArt::path().len);
   auto yaw = [&](float r) { c.w -= b.Y * r; };
   float turn = -dot(c.w, b.Y);
-  if (down >= 2) {  // the arcade part: the handbrake throws the tail round, and slides catch themselves unless the player keeps asking for them
+  if (down >= 2 && c.kind != VK_TRAILER) {  // the arcade part: the handbrake throws the tail round, and slides catch themselves unless the player keeps asking for them
     if (!real && c.in.hand && V > 4 && turn * c.in.steer < 1.7f) yaw(c.in.steer * 4.2f * f.hand * sat(V / 9) * dt);
     if (!c.in.hand && V > 4 && !real) {
       const bool past = fabsf(beta) > 1.62f;
@@ -1747,6 +1751,10 @@ static void driveCar(Shell &b, float dt) {
   if (c.engine && !dead && c.exh > 1 && len(b.G - hero.p) < 45 && a < 12) {
     c.exh = 0;
     fx.exhaust(b.world({-s.half.x - .05f, s.cy - s.half.y + .16f, s.half.z * .55f}), c.v * .4f - b.X * .9f, .3f + .5f * c.thr);
+  }
+  if (const Vehicle *t = towed ? cars.mate(c) : nullptr) {
+    c.lights = t->lights & (VL_BRAKE | VL_HEAD | VL_REVERSE | VL_LEFT | VL_RIGHT);
+    return;
   }
   c.lights = (c.lights & ~(VL_BRAKE | VL_HEAD | VL_REVERSE | VL_HORN | VL_FIRE | (c.driver == DR_NONE ? VL_LEFT | VL_RIGHT : 0))) | (brk > .1f || c.in.hand ? VL_BRAKE : 0) |
              (gEnv.dim() && !dead && c.driver != DR_NONE ? VL_HEAD : 0) | (rev && sp < 0 ? VL_REVERSE : 0) | (c.in.horn || c.stuck > 0 ? VL_HORN : 0);
@@ -1833,7 +1841,7 @@ static void aftermath(Vehicle &c) {
 // After the contacts of a tick: health, parts, sound, sparks and the news.
 static void suffer(Shell &s, int by) {
   Vehicle &c = *s.c;
-  float hard = armoured(c.kind) ? .05f : c.kind == VK_BUS || c.kind == VK_TRUCK ? .55f : 1;
+  float hard = armoured(c.kind) ? .05f : c.kind == VK_BUS || c.kind == VK_TRUCK || c.kind == VK_SEMI || c.kind == VK_TRAILER ? .55f : 1;
   if (s.work > .02f && !c.wrecked) {
     c.health = std::max(0.f, c.health - s.work / 760 * hard);
     c.blame = by;
@@ -1887,6 +1895,7 @@ static void upkeep(Vehicle &c, float dt) {
     c.dentAt = gDents.puts;
   }
   float sp = len(c.v);
+  if (c.slid > 0) c.slid = std::max(0.f, c.slid - .75f * dt);
   if (c.loose && sp > 9 && c.mode == VM_SIM)
     for (int p : {VP_HOOD, VP_BUMP_F, VP_BUMP_R, VP_TRUNK, VP_DOOR_FL, VP_DOOR_FR, VP_DOOR_RL, VP_DOOR_RR})
       if (c.loose >> p & 1) {
@@ -2155,6 +2164,19 @@ inline void Garage::step(float dt) {
   for (Vehicle &c : v) {
     if (!c.on) continue;
     upkeep(c, dt);
+    Vehicle *const hitched = mate(c);
+    if (hitched && c.mode == VM_SIM && hitched->mode != VM_SIM && (hitched->mode == VM_RAIL || c.idle <= 0)) {  // one half does not move alone
+      if (hitched->mode == VM_RAIL) hitched->lane = -1, hitched->in = VehCtl(), hitched->in.brk = 1;
+      hitched->mode = VM_SIM, hitched->idle = 0;
+    }
+    if (hitched && c.kind == VK_TRAILER) {
+      const Vehicle &t = *hitched;
+      c.in = VehCtl();
+      c.in.brk = std::max(t.in.brk, t.in.thr < 0 && t.speed() > 1.2f ? -t.in.thr : t.in.thr > 0 && t.speed() < -1.2f ? t.in.thr : 0.f);
+      if (t.driver == DR_NONE) c.in.brk = 1;
+      c.driver = t.driver > DR_PLAYER ? t.driver : t.driver == DR_PLAYER ? (int)DR_CIVIL : (int)DR_NONE;
+    } else if (c.kind == VK_TRAILER)
+      c.driver = DR_NONE;
     if (c.mode != VM_SIM) {
       if (c.mode == VM_RAIL && Snow::lies()) Snow::trail(c);
       if (c.soft && c.s().cls == VC_CAR) bendStep(c, {0, 0, 0}, dt);
@@ -2162,6 +2184,7 @@ inline void Garage::step(float dt) {
     }
     bool asked = fabsf(c.in.thr) > .02f || (c.driver == DR_PLAYER && fabsf(c.in.steer) > .02f) || c.soft || c.in.jump;
     asked |= flies(c.kind) && c.driver == DR_PLAYER;
+    asked |= hitched && hitched->mode == VM_SIM && hitched->idle <= 0;
     asked |= sim.sticks(c.driver) && (sim.lever != sim.engaged || sim.clutch > .05f || sim.stalled);  // his hand and foot work while the car stands
     if (gTown.on && c.driver == DR_PLAYER && tankOf(c.kind) > 0) {  // New York has no petrol stations  // a tank lasts 25 km or 20 minutes in the air: the clock runs twenty times as fast as well
       const float pull = fabsf(c.in.thr);
@@ -2209,6 +2232,7 @@ inline void Garage::step(float dt) {
       float R = a.h->R + gHull[o.kind].R;
       vec3 d = o.p - a.O;
       if (dot(d, d) > R * R) continue;
+      if (a.c->tow == o.id && mate(*a.c)) continue;
       Shell &b = sh[o.id];
       if (!on_[o.id]) {
         b.set(o);
@@ -2237,12 +2261,50 @@ inline void Garage::step(float dt) {
   solve(dt);
   people(dt);
 }
+// Tractor and trailer. The joint works along the road only: what would rest on the coupling is weight of the tractor already, and the trailer's nose runs on
+// wheels without friction, see driveCar(). So neither the springs nor the solver ever see 16 t hanging on a point.
+inline void Garage::joint(float dt) {
+  for (int i : crash.act) {
+    Vehicle &a = v[i];
+    if (a.kind != VK_SEMI) continue;
+    Vehicle *const o = mate(a);
+    if (!o || o->mode != VM_SIM) continue;
+    Shell &s = crash.sh[i], &t = crash.sh[o->id];
+    if (t.c != o || std::find(crash.act.begin(), crash.act.end(), o->id) == crash.act.end()) continue;
+    const vec3 p = s.world(HITCH), q = t.world(KINGPIN), gap = flat(q - p);
+    if (len(gap) > 1.2f || fabsf(q.y - p.y) > 1.3f || s.Y.y < .6f || t.Y.y < .6f) {  // torn off
+      a.tow = o->tow = -1;
+      noiseAt(SX_CRASH, p, .8f, .7f);
+      continue;
+    }
+    // drawn together for good over a few ticks, by weight
+    const float k = std::min(1.f, 12 * dt), w = s.im / (s.im + t.im);
+    s.move += gap * (k * w), t.move -= gap * (k * (1 - w));
+    const vec3 A[2] = {{1, 0, 0}, {0, 0, 1}};
+    for (int it = 0; it < 10; it++)
+      for (const vec3 &n : A) {
+        const float J = -dot(t.vel(q) - s.vel(p), n) / (s.easy(p, n) + t.easy(q, n));
+        s.push(p, n * -J), t.push(q, n * J);
+      }
+    // the nose of the trailer comes up against the cab
+    const float bend = wrapPi(t.c->yaw() - a.yaw()), most = 1.45f;
+    if (fabsf(bend) > most) {
+      const float sg = sgn(bend), open = -(t.c->w.y - a.w.y) * sg;  // yaw grows against w.y
+      const float want = std::min((fabsf(bend) - most) * 4, 1.f);
+      if (open > -want) {
+        const float d = (open + want) * sg, ia = s.i1.y, ib = t.i1.y;
+        t.c->w.y += d * ib / (ia + ib), a.w.y -= d * ia / (ia + ib);
+      }
+    }
+  }
+}
 inline void Garage::solve(float dt) {
   for (int i : gBoom)
     if (v[i].on && !v[i].wrecked) explode(i, v[i].driver);
   gBoom.clear();
   leaks(dt);
   resolve(crash.con.hit, dt);
+  joint(dt);
   for (int i : crash.act) {
     Shell &s = crash.sh[i];
     Vehicle &c = *s.c;
@@ -2294,6 +2356,7 @@ inline void Garage::write(Snap &s) const {
       o.slide = k ? std::max(o.slide, c.slip[k]) : c.slip[k];
     }
     if (flies(c.kind)) o.ex[3] = c.run[0], o.ex[4] = c.tilt;
+    if (c.kind == VK_MINIVAN) o.ex[6] = std::min(1.f, c.slid);
     if (hauls(c.kind, c.col)) o.ex[0] = c.run[0], o.ex[1] = (float)c.crew[0], o.ex[2] = (float)c.crew[1];
     if (armoured(c.kind)) o.ex[0] = c.aim, o.ex[1] = c.tilt, o.ex[2] = c.recoil, o.ex[3] = c.run[0], o.ex[4] = c.run[1];
     o.lean = c.lean;
@@ -4380,7 +4443,7 @@ static vec3 carSeat(const VehSpec &s, int seat) {
   }
   return a;
 }
-static bool closedCab(int kind) { return kind == VK_TRUCK || kind == VK_BUS || kind == VK_VAN; }  // upright seats and flat, bus-like wheels
+static bool closedCab(int kind) { return kind == VK_TRUCK || kind == VK_SEMI || kind == VK_BUS || kind == VK_VAN; }  // upright seats and flat, bus-like wheels
 struct WheelPose {
   vec3 c, n;
   float r;
@@ -4632,6 +4695,9 @@ struct Hang {
         else if (i == VP_TRUNK) {
           q = (.66f - x) * 16 - ac.y * c - .016f * ss * z;
           hi = 1.0f;
+        } else if (o.kind == VK_MINIVAN && i >= VP_DOOR_RL) {  // runs along its rail as the car brakes and speeds up
+          q = -1.1f * ac.x - 1.5f * u;
+          hi = 1;
         } else {
           float sg = i & 1 ? 1.f : -1.f;
           q = (rest(o.kind, i) - x) * 2.5f - 1.4f * (ac.x * z + ac.z * sg * c) - .011f * ss * z;
@@ -4649,6 +4715,7 @@ struct Hang {
       }
     for (int i : {VP_BUMP_F, VP_BUMP_R}) a[i] = .02f * sinf(now * 31 + i) * sat(fabsf(s) / 9) * (o.loose >> i & 1);
   }
+  static mat4 slide(float t, float side) { return mTrans({-.98f * t, 0, side * .085f * smooth(0, .12f, t)}); }  // the rear door of a minivan: out of its hole, then back along the rail
   // Where a hanging part sits, relative to the body.
   mat4 pose(const VehS &o, int i) const {
     const int k = o.kind;
@@ -4664,6 +4731,8 @@ struct Hang {
       r = qaxis({0, 0, 1}, a[i]);
     else if (i == VP_TRUNK)
       r = k == VK_VAN ? qaxis({0, 1, 0}, -a[i]) : qaxis({0, 0, 1}, k == VK_PICKUP ? a[i] : -a[i]);
+    else if (k == VK_MINIVAN && (i == VP_DOOR_RL || i == VP_DOOR_RR))
+      return slide(a[i], i & 1 ? 1.f : -1.f);
     else if (i <= VP_DOOR_RR)
       r = qaxis({0, 1, 0}, i & 1 ? a[i] : -a[i]);
     else
@@ -4824,15 +4893,19 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     };
     const vec3 *dn = o.dent >= 0 ? gDents.d[o.dent].d : nullptr;
     const int l = Z < 30 ? 0 : 1, row = dn && Z < 140 ? R.defRow(sp.half, sp.cy, dn) : -1;
-    const bool lampL = !(gone >> VP_LAMP_L & 1), lampR = !(gone >> VP_LAMP_R & 1), lid = !((gone | o.loose) >> VP_TRUNK & 1) || k == VK_TRUCK || modern(cutOf(k));  // lamps in the body, not in the lid
+    const bool lampL = !(gone >> VP_LAMP_L & 1), lampR = !(gone >> VP_LAMP_R & 1), lid = !((gone | o.loose) >> VP_TRUNK & 1) || k == VK_TRUCK || k == VK_SEMI || k == VK_TRAILER || (k == VK_VAN && gTown.on) || modern(cutOf(k));  // lamps in the body, not in the lid
     if (L & VL_HEAD) {
       if (lampL) lit(LT_HEAD_L, row);
       if (lampR) lit(LT_HEAD_R, row);
       if (lid) lit(LT_TAIL, row);
       if (k == VK_BUS) lit(LT_ROOF, row);
     }
-    if ((o.driver >= 0 || o.engine) && char_ <= .85f && Z < 160) lit(LT_DAY, row);  // by law in Canada, on every car made since 1990; only those of today show it as a line
+    if ((o.driver >= 0 || o.engine) && char_ <= .85f && Z < 160) {  // by law in Canada, on every car made since 1990; only those of today show it as a line
+      if (lampL) lit(LT_DAY_L, row);
+      if (lampR) lit(LT_DAY_R, row);
+    }
     if (L & VL_BRAKE && lid) lit(LT_BRAKE, row);
+    if (L & VL_BRAKE && !((gone | o.loose) >> VP_TRUNK & 1)) lit(LT_HIGH, row);
     if (L & VL_REVERSE && lid) lit(LT_REV, row);
     if (L & VL_LEFT && on && lampL) lit(LT_IND_L, row);
     if (L & VL_RIGHT && on && lampR) lit(LT_IND_R, row);
@@ -4924,7 +4997,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       if (k == VK_BUS && (!gTown.line.empty() || transit.on) && Z < 140) R.inst(&BusSigns::of(o.gen), X, {1, 1, 1, 1}, row);
     }
     if (k == VK_LAV) drawLav(o, X, at, Z, false);
-    if (Z > 140) {
+    if (Z > 170) {
       R.inst(hauler ? &A.bareFar : &A.far[k], X, tint);
       continue;
     }
@@ -4933,7 +5006,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const uint32_t PARTS = 0xff | 1u << VP_LAMP_L | 1u << VP_LAMP_R, PANES = 15u << VP_GLASS_F;
     const CarArt::Lod &g = hauler ? A.bareLod[l] : A.lod[k][l];
     const int odd = l == 0 && k <= VK_SUV && k != VK_CAB && (id >> 12 & 31) == 0 ? VP_DOOR_FL + (id >> 17 & 3) : -1;
-    const bool apart = (gone | o.loose) & PARTS || odd >= 0 || fabsf(o.door) > .01f || (bl && (bl->door[0] > .01f || bl->door[1] > .01f));  // odd: one door from the scrapyard in another colour
+    const bool apart = (gone | o.loose) & PARTS || odd >= 0 || fabsf(o.door) > .01f || (bl && (bl->door[0] > .01f || bl->door[1] > .01f)) || (k == VK_MINIVAN && o.ex[6] > 0);  // odd: one door from the scrapyard in another colour
     if (l && Z > 60 && !apart && !(gone >> VP_WHEEL_FL & 15)) {
       R.inst(hauler ? &A.bareMid : &A.mids[k], X, tint, row);
       continue;
@@ -4941,6 +5014,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const bool rearInLid = Hang::hatch(k) || k == VK_VAN;
     const int swung = fabsf(o.door) > .01f ? (o.door > 0 ? VP_DOOR_FL : VP_DOOR_FR) : -1;
     auto place = [&](int i) {
+      if (k == VK_MINIVAN && i == VP_DOOR_RR && o.ex[6] > 0) return X * Hang::slide(o.ex[6], 1);
       if (i == swung) {
         vec3 h = A.pivot[k][i];
         return X * mTrans(h) * mQuat(qaxis({0, 1, 0}, -1.12f * o.door)) * mTrans(-h);
@@ -5018,7 +5092,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     // wheels: suspension, steering, spin, and pushed askew by a bent body
     const int ws = id % A.wheels[k];
     const float spd = len(hg.v);
-    for (int i = 0; i < (noCabin(k) ? 0 : 4); i++) {
+    for (int i = k == VK_TRAILER ? 2 : 0; i < (noCabin(k) && k != VK_TRAILER ? 0 : 4); i++) {
       if (gone >> (VP_WHEEL_FL + i) & 1) continue;
       vec3 h = CarArt::hub(k, i, o.susp[i]);
       float camber = 0, toe = i < 2 ? -o.steer : 0;
@@ -5029,6 +5103,12 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         h.z += clampf(m.z, -.24f, .24f) * .7f;
         camber = clampf((t.z - b.z) * 1.2f, -.35f, .35f);
         toe += clampf((m.z - q.z) * 1.5f, -.3f, .3f);
+      }
+      if (i > 1 && CarArt::axles(k)) {
+        for (float x : {-CarArt::TANDEM, CarArt::TANDEM})
+          for (int in_ = 0; in_ < (Z < 60 ? 2 : 1); in_++)
+            R.inst(&A.wheel[k][ws][in_ || Z > 20 ? 1 : spd > 13 ? 2 : 0], X * mTrans(h + vec3{x, 0, in_ * (i & 1 ? -1.f : 1.f) * (sp.wheelW + .03f)}) * mQuat(qmul(qaxis({0, 0, 1}, -o.spinR), i & 1 ? quat() : qaxis({0, 1, 0}, PI))));
+        continue;
       }
       if (i > 1 && (k == VK_TRUCK || k == VK_BUS) && Z < 60)
         R.inst(&A.wheel[k][ws][1], X * mTrans(h + vec3{0, 0, (i & 1 ? -1.f : 1.f) * (sp.wheelW + .03f)}) * mQuat(qaxis({0, 0, 1}, -o.spinR)));  // twin tyres

@@ -113,24 +113,27 @@ static void backing(int n, int way, int fps, int seed, int only) {
       }
     std::map<std::pair<int, int>, std::vector<int>> at;
     for (int i = 0; i < (int)all.size(); i++) at[{(int)floorf(all[i].p.x / 16), (int)floorf(all[i].p.z / 16)}].push_back(i);
-    int loose = 0, tight = 0, deep = 0;
+    int tight = 0, deep = 0;
     for (int i = 0; i < (int)all.size(); i++) {
       const Spot &a = all[i];
-      bool l = false, t = false, d3 = false;
+      bool t = false, d3 = false;
       for (int x = -1; x <= 1; x++)
         for (int z = -1; z <= 1; z++)
           if (const auto e = at.find({(int)floorf(a.p.x / 16) + x, (int)floorf(a.p.z / 16) + z}); e != at.end())
             for (int j : e->second) {
               const Spot &b = all[j];
               if (j == i || fabsf(a.p.y - b.p.y) > 3) continue;
-              const vec3 g = yawDir(b.yaw), d = flat(a.p - b.p), h = VEH[b.kind].half, w = VEH[a.kind].half;
+              const vec3 g = yawDir(b.yaw), h = VEH[b.kind].half, w = VEH[a.kind].half;
               float in;
-              l |= len(d) < 9 && fabsf(dot(d, g)) < h.x + w.x * .9f && fabsf(dot(d, vec3{-g.z, 0, g.x})) < h.z + w.z * .8f;
               if (boxes(a.p, yawDir(a.yaw), w, b.p, g, h, in)) t = true, d3 |= in > .3f;
             }
-      loose += l, tight += t, deep += d3;
+      tight += t, deep += d3;
     }
-    fprintf(stderr, "backing: %zu places with cars, %zu of them at houses; %d have one in the way by the loose measure, %d by their boxes, %d over 30 cm\n", all.size(), all.size() - lots, loose, tight, deep);
+    fprintf(stderr, "backing: %zu places with cars, %zu of them at houses; %d stand in another by their boxes, %d over 30 cm\n", all.size(), all.size() - lots, tight, deep);
+    int yard = 0;
+    for (auto &k : all)
+      if ((k.kind == VK_TRAILER || k.kind == VK_SEMI) && yard++ % 40 == 0) fprintf(stderr, "backing: a %s at %.0f %.0f yaw %.0f\n", VEH[k.kind].name, k.p.x, k.p.z, k.yaw * 57.3f);
+    fprintf(stderr, "backing: %d trailers and tractors on yards\n", yard);
     return;
   }
   Rng r((uint32_t)seed);
