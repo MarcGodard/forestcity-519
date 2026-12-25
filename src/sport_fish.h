@@ -258,7 +258,7 @@ struct Fishing : Sport {
     }
   }
   void gone() {
-    places.dip([this] { if (match) leave(), sports.end(hero.p, hero.yaw); });
+    sports.away([this] { if (match) leave(), sports.end(hero.p, hero.yaw); });
   }
   void leave() override { match = false, spot = -1, look = -1, st = READY; }
 

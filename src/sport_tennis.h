@@ -429,7 +429,7 @@ struct Tennis : Sport {
     }
   }
   void gone() {
-    places.dip([this] { if (match) leave(), sports.end(hero.p, hero.yaw); });
+    sports.away([this] { if (match) leave(), sports.end(hero.p, hero.yaw); });
   }
   void leave() override {
     match = false, court = -1, man[1].look = -1;
@@ -541,14 +541,10 @@ struct Tennis : Sport {
     m.X = mat4();
   }
   vec3 eye, at;
-  float room = 5;
+  static constexpr float room = 4.2f;  // behind the base line, still inside of the fence
   bool view(View &v, float, float, int mode, const Snap &s) override {
     const float D = mode == 1 ? 8.0f : mode == 2 ? 4.4f : 6.0f, H = mode == 1 ? 5.4f : mode == 2 ? 3.0f : 4.1f, dt = sports.since(s);
     const vec2 q = Grounds::into(X, s.pos);
-    if (sports.viewT < .1f) {  // how far behind the base line the fence stands
-      const vec3 o = xform(X, {-L, 1.1f, 0}), d = norm(xform(X, {-L - 1, 1.1f, 0}) - o);
-      room = clampf(W.ray(o, d, 12) - .45f, 2.5f, 12);
-    }
     const float x = std::max(q.x - D, -L - room), up = D - (q.x - x);  // inside of it: from closer, and from higher
     const vec3 e{x, H + up * .30f, q.y * .78f}, a{q.x + 9.f - up * .8f, .1f, q.y * .35f};
     if (sports.viewT < .1f || len(e - eye) > 9) eye = e, at = a;

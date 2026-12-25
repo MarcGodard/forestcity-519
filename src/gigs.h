@@ -345,7 +345,7 @@ struct Gigs {
   bool yes = false, no = false;
   static const char *app(int as_) { return as_ == COURIER ? "CHIPMUNK" : "CANOE"; }
   bool phone() const { return !row.empty() || !offer.empty(); }
-  static bool sitting() { return casino.at >= 0 || estate.idle.kind; }  // at a table or in bed the keys mean something else
+  static bool sitting() { return casino.at >= 0 || estate.idle.kind || hero.mode == PM_SPORT; }  // at a table, in bed or at a game the keys mean something else
   // Before the shops, beds and churches: while the phone asks, or at the door of an order, the keys are for that.
   void listen() {
     yes = no = false;

@@ -149,7 +149,7 @@ struct Sports {
     pot = 0;
   }
   static inline float let = 0;  // a job that wants him to play sets this to .5 in every tick: matches are offered although it runs
-  static bool free() { return hero.mode == PM_FOOT && !hero.dead && !hero.busted && hero.heat <= 0 && (missions.cur < 0 || let > 0) && !places.busy() && !missions.talking(); }
+  static bool free() { return hero.mode == PM_FOOT && !hero.dead && !hero.busted && hero.heat <= 0 && (missions.cur < 0 || let > 0) && !places.busy() && places.dipT < 0 && !missions.talking(); }  // a fade to its end: a second one is not taken
   static bool alone() {  // says so where he would ask
     if (!gEnv.live) return true;
     gDash.hint("Only in your own game: the others here could not see it", .2f);
@@ -168,6 +168,9 @@ struct Sports {
     player.toFoot(p, yaw);
     mcam.yaw = cam.yaw = yaw;
   }
+  // Back to the street, in the dark. Kept until the fade is taken: one that is still running would swallow it, and he would never get away.
+  std::function<void()> off;
+  void away(std::function<void()> f) { off = std::move(f); }
   void quit() {  // he is needed elsewhere: another game is loaded, the police, a car
     if (!now) return;
     Sport *s = now;
@@ -180,7 +183,7 @@ struct Sports {
     if (pot && places.dipT >= 0) places.dipT = -1, places.dipDo = nullptr;  // he had said yes in the other game
     pot = 0;
     std::copy(k, k + KEEP, kept);
-    n = 0;
+    n = 0, lastTick = -1;
   }
 
   // Whoever lost the trophy wants it back: said once a day, from that day on.
@@ -198,10 +201,12 @@ struct Sports {
       return;
     }
   }
+  static inline void (*test)() = nullptr;      // for tests: called first in every tick
   static inline void (*bot)(Input &) = nullptr;  // for tests: somebody else has the keys
   // ---- once a tick ----
-  void keys(const Input &in) {
+  void keys(Input in) {
     if (!now) return void(player.toFoot(hero.p, hero.yaw));
+    if (places.dipT >= 0) in.hit[K_ENTER] = false;
     if (bot) {
       Input k;
       bot(k);
@@ -212,6 +217,10 @@ struct Sports {
   void step(float dt) {
     if (!gTown.on || hero.p.x != hero.p.x) return;
     let = std::max(0.f, let - dt);
+    if (test) test();
+    if (now) lastTick = recd.count;
+    if (!now) off = nullptr;
+    else if (off && places.dipT < 0) places.dip(std::move(off)), off = nullptr;
     if (gEnv.live && (now || pot)) settleBack(), quit();  // he has gone online: the others would not see it
     if (now && (hero.mode != PM_SPORT || hero.dead || hero.busted || hero.heat > 0)) {  // knocked over, arrested
       Sport *s = now;
@@ -240,6 +249,7 @@ struct Sports {
   }
   Sport *busy = nullptr;  // whose people are about although he does not play, set by idle()
   float viewT = 0;
+  long lastTick = -1;  // when he last played, in ticks of the recording: clips do not know the others, the ball or the sled
   float seenT = 0;
   float since(const Snap &s) {  // the picture before
     const float d = s.t - seenT;

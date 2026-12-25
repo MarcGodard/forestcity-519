@@ -326,7 +326,7 @@ struct Sled : Sport {
   }
   void out() {
     st = WAITS;
-    places.dip([this] { if (on) leave(), sports.end(hero.p, hero.yaw); });
+    sports.away([this] { if (on) leave(), sports.end(hero.p, hero.yaw); });
   }
   void leave() override {
     on = false, st = WAITS;

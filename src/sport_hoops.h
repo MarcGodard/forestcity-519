@@ -424,7 +424,7 @@ struct Hoops : Sport {
     if (len(o.p - m.p) > 1.35f) return void(m.slow = .3f);
     const bool away = o.bounce > .24f && o.bounce < .88f && o.cross > .34f;
     const float turned = dot(o.f(), norm(m.p - o.p));  // he shields it with his back
-    if (away && r.chance((i == 0 ? .62f : .45f) * sat(.6f + turned))) {
+    if (away && o.shot < 0 && r.chance((i == 0 ? .62f : .45f) * sat(.6f + turned))) {
       own = -1, last = i, flies = false, looseT = 0, o.after = .1f;
       const vec2 u = norm(o.p - m.p) * -1.f + m.r() * r.r(-.6f, .6f);
       bv = {u.x * 2.2f, .8f, u.y * 2.2f};
@@ -504,7 +504,7 @@ struct Hoops : Sport {
   }
   float late = 0, lateT = 0;
   void gone() {
-    places.dip([this] { if (match) leave(), sports.end(hero.p, hero.yaw); });
+    sports.away([this] { if (match) leave(), sports.end(hero.p, hero.yaw); });
   }
   void leave() override {
     match = false, court = nullptr;

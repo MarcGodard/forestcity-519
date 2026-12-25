@@ -29,7 +29,9 @@ struct Grounds {
   };
   static constexpr float GATE = 1.3f;  // half its width
   static const std::vector<Rink> &rinks() {
-    static const std::vector<Rink> none, all = [] {
+    static const std::vector<Rink> none;
+    if (!here()) return none;  // before the rest: another city has no land to ask for its height
+    static const std::vector<Rink> all = [] {
       std::vector<Rink> v = {{"King's outdoor rink", -713.6f, -3226.9f, 154.55f * PI / 180, 24.2f, 9.7f, 5, true}, {"the rink in Victoria Park", 50.05f, -600.6f, 70.19f * PI / 180, 18.2f, 15.0f, 5, false}};
       for (auto &r : v) {
         r.X = mAt({r.x, 0, r.z}, r.yaw);
@@ -43,7 +45,7 @@ struct Grounds {
       }
       return v;
     }();
-    return here() ? all : none;
+    return all;
   }
   // Basketball: middle, way of the long side in degrees, length, width, how many baskets. OpenStreetMap tells the number of some; where it does not, short courts have one.
   struct Court {

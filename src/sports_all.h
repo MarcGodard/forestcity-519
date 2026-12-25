@@ -108,6 +108,34 @@ static void sportsBot(Input &in) {
   }
   in.down[K_OLLIE] = a, in.hit[K_OLLIE] = a && !was, was = a;
 }
+// For tests: E in every tick on foot, F at one tick more in each round. He must always come back, and no stake may go without a game.
+static struct SportHammer {
+  int at = 0, step = 1, c = -1, rounds = 0, locked = 0, robbed = 0;
+  long cash = 0;
+  bool began = false;
+  static void f(Input &in);
+  static void tick();
+} hammer;
+void SportHammer::f(Input &in) { in.hit[K_ENTER] = hammer.c == hammer.at || hammer.c == hammer.at + 200; }
+void SportHammer::tick() {
+  auto &h = hammer;
+  if (h.c < 0) {
+    h.cash = hero.cash, gKeys.act = hero.mode == PM_FOOT, h.c = 0, h.began = false;
+    return;
+  }
+  if (h.c == 0 && hero.cash >= h.cash) return void((h.cash = hero.cash, gKeys.act = hero.mode == PM_FOOT));  // not taken yet
+  h.c++;
+  h.began |= sports.now != nullptr;
+  const bool home = !sports.now && hero.mode == PM_FOOT;
+  if (h.c == 130 && !h.began) h.robbed++;
+  if ((h.c > 130 || h.began) && home) h.c = -2;
+  else if (h.c > h.at + 520) h.locked++, fprintf(stderr, "hammer: LOCKED IN with F at tick %d, dip %.2f\n", h.at, places.dipT), sports.quit(), h.c = -2;
+  if (h.c == -2) {
+    if (sports.pot) fprintf(stderr, "hammer: $%ld left in the hat, tick %d\n", sports.pot, h.at);
+    h.c = -1, h.rounds++, h.at += h.step;
+    if (h.at > 170) fprintf(stderr, "hammer: done, %d rounds, locked in %d, stake without a game %d\n", h.rounds, h.locked, h.robbed), h = SportHammer(), Sports::test = nullptr, Sports::bot = nullptr;
+  }
+}
 static float hill_(vec3 p) { return Grounds::hill().of(p).x; }
 // For the script word sport: how the others play, in figures.
 static void sportsTry(int k, float s) {
@@ -245,6 +273,19 @@ static void sportsTry(int k, float s) {
     Sports::bot = s > 0 ? sportsBot : nullptr;
   } else if (k == 7) {  // the rung he stands on in every game
     for (int i = 0; i < Sport::KINDS; i++) sports.rung(i) = (int)s;
+  } else if (k == 9) {  // s: ticks between two rounds
+    hammer = SportHammer(), hammer.step = std::max(1, (int)s), Sports::test = SportHammer::tick, Sports::bot = SportHammer::f;
+  } else if (k == 10) {  // the last one beaten, a week later again
+    const auto &l = Hoops::ladder();
+    const int last = (int)l.size() - 1, K = Sport::HOOPS;
+    long c = hero.cash;
+    sports.rung(K) = last, sports.again(K) = 0;
+    sports.settle(K, l, last, true, "11 : 0", "THE HUBCAP");
+    fprintf(stderr, "trophy: rung %d of %d, again in %d days, $%ld\n", sports.rung(K), last + 1, sports.again(K) - gEnv.day, hero.cash - c);
+    sports.again(K) = gEnv.day, c = hero.cash;
+    sports.settle(K, l, last, true, "11 : 0", "THE HUBCAP");
+    fprintf(stderr, "a week later: rung %d, again in %d days, $%ld\n", sports.rung(K), sports.again(K) - gEnv.day, hero.cash - c);
+    sports.again(K) = gEnv.day;
   } else if (k == 8) {  // a week is over
     for (int i = 0; i < Sport::KINDS; i++) sports.again(i) = sports.again(i) ? gEnv.day : 0;
   } else if (k == 4) {
