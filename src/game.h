@@ -266,7 +266,7 @@ struct Game {
     gDash.blips.clear();
     hero.look = norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
     stuntStep(DT);
-    beam.hold(DT);
+    beam.hold(DT, keys);
     player.step(keys, DT);
     if (hero.mode == PM_BOARD) {
       sk8.step(keys);
@@ -491,7 +491,11 @@ struct Game {
     tick(false);
     if (hero.veh >= 0)
       for (auto &c : cars.v)  // the traffic knows nothing yet of him who stands there
-        if (c.on && c.id != hero.veh && !c.his && !c.mission && !c.guest && cars.mate(c) != &cars.v[hero.veh] && len(c.p - hero.p) < cars.v[hero.veh].s().half.x + c.s().half.x + 4) cars.remove(c.id);
+        if (c.on && c.id != hero.veh && !c.his && !c.mission && !c.guest && cars.mate(c) != &cars.v[hero.veh]) {
+          const vec3 e = hero.p - c.p;
+          const float far_ = len(e) - cars.v[hero.veh].s().half.x - c.s().half.x;
+          if (far_ < 4 || (far_ < 45 && dot(c.v, e) > len(c.v) * len(e) * .9f && len(c.v) > 1)) cars.remove(c.id);  // in his place, or too near to stop
+        }
     prev = cur;
   }
   void refund() {  // the wheel still turns: no money is lost on the way out
@@ -993,8 +997,10 @@ struct Game {
       R.thin = 0;
     } else
       player.draw(b, s, v);
+    R.thin = gBeamThin;
     if (gBeamThin < 4 && (s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))
       R.inst(&life.boardMesh, mTrans(s.boardP) * mQuat(s.boardQ));
+    R.thin = 0;
     laps.to("draw: people");
     if (!Cost::without(Cost::PEOPLE)) life.draw(b, s, v), police.draw(b, s, v);
     laps.to("draw: cars and riders");

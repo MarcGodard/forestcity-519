@@ -594,6 +594,15 @@
       case PR_GARBAGE:
         garbage(0, 0, 8, 4);
         break;
+      case PR_BAGS:
+        garbage(0, 0, 3, 11, .26f);
+        break;
+      case PR_BLUEBOX:
+      case PR_GREENBIN:
+      case PR_CAN:
+        kerbBin(k);
+        shift = false;
+        break;
       case PR_SIGNPOST:
         signPost();
         break;
