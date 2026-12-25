@@ -329,6 +329,7 @@ struct World {
     q.broken = true;
     q.brokenAt = gTime;
     if (inWood(q.kind)) felled.push_back(i);
+    if (gTown.on && isLamp(q.kind)) lampOut(q.p, true);
     for (int k = 0; k < q.nsol; k++) {
       Solid &s = sol[q.sol0 + k];
       s.y0 = 1e6f;
@@ -728,7 +729,10 @@ struct World {
       eachCell(rails[i], [&](std::vector<int> &c) { c.erase(std::remove(c.begin(), c.end(), i), c.end()); });
       rails[i] = Rail();
     }
-    for (int i = t.prop0; i < t.prop0 + t.nprop; i++) props[i].broken = false;  // nobody shall find what lay here once
+    for (int i = t.prop0; i < t.prop0 + t.nprop; i++) {
+      if (gTown.on && props[i].broken && isLamp(props[i].kind)) lampOut(props[i].p, false);
+      props[i].broken = false;  // nobody shall find what lay here once
+    }
     sSol.give(t.sol0, t.nsol);
     sRail.give(t.rail0, t.nrail);
     sProp.give(t.prop0, t.nprop);
@@ -771,7 +775,7 @@ struct World {
   std::condition_variable cv;
   enum Job { NEAR, FAR_, AGAIN, WASTE };
   std::deque<std::pair<Tile *, int>> jobs;
-  std::deque<std::function<void()>> errands;  // for whoever needs a worker for something else; tiles go first
+  std::deque<std::function<void()>> errands, idle;  // for whoever needs a worker for something else; tiles go first, and idle things last
   void errand(std::function<void()> f) {
     {
       std::lock_guard<std::mutex> l(mx);
@@ -785,6 +789,15 @@ struct World {
   std::atomic<int> lampJobs{0};
   size_t lampSent = 0;
   float lampT = 0;
+  bool lampNew = false;
+  // One that lies on the ground is no light from afar either, until its street is built anew.
+  void lampOut(vec3 foot, bool out) {
+    std::lock_guard<std::mutex> l(mx);
+    for (vec4 &q : lampAt)
+      if (sq2(q.x - foot.x, q.z - foot.z) < 9 && (q.y < -1e5f) != out) q.y += out ? -1e6f : 1e6f, lampNew = true;
+  }
+  static float sq2(float a, float b) { return a * a + b * b; }
+  static bool isLamp(int k) { return k == PR_LAMP || k == PR_LAMPG || k == PR_LAMP2 || k == PR_LOTLIGHT || k == PR_POSTTOP || isPoleLamp(k); }
   void findLamps(vec3 from) {
     struct Q {
       float d;
@@ -794,15 +807,19 @@ struct World {
     for (int b = 0; b < gTown.nz; b++)
       for (int a = 0; a < gTown.nx; a++) q.push_back({len(vec2{gTown.x0 + (a + .5f) * Town::T - from.x, gTown.z0 + (b + .5f) * Town::T - from.z}), a, b});
     std::sort(q.begin(), q.end(), [](const Q &a, const Q &b) { return a.d < b.d; });
+    std::lock_guard<std::mutex> l(mx);
     for (size_t i = 0; i < q.size(); i += 16) {
       lampJobs++;
-      errand([this, some = std::vector<Q>(q.begin() + i, q.begin() + std::min(q.size(), i + 16))] {
+      idle.push_back([this, some = std::vector<Q>(q.begin() + i, q.begin() + std::min(q.size(), i + 16))] {
         std::vector<vec4> o;
         for (auto &e : some) {
           const std::unique_ptr<TownTile> t(gTown.parse(e.a, e.b));
           for (auto &f : t->fixed)
-            if (f.kind == TownTile::FX_LAMP || f.kind == TownTile::FX_LAMP2 || f.kind == TownTile::FX_POLELAMP || f.kind == TownTile::FX_POSTTOP || f.kind == TownTile::FX_LOTLIGHT)
-              o.push_back({f.p.x, gTown.lift(f.p.x, f.p.y) + (f.kind == TownTile::FX_POSTTOP ? 5.8f : 8.3f), f.p.y, (((int)floorf(f.p.x) * 13 ^ (int)floorf(f.p.y) * 7) & 7) < 2 ? 1.f : 0.f});  // as in lampLights()
+            if (f.kind == TownTile::FX_LAMP || f.kind == TownTile::FX_LAMP2 || f.kind == TownTile::FX_POLELAMP || f.kind == TownTile::FX_POSTTOP || f.kind == TownTile::FX_LOTLIGHT) {
+              const float arm = f.kind == TownTile::FX_POSTTOP || f.kind == TownTile::FX_LOTLIGHT ? 0 : 2.32f;
+              const vec3 b = xform(mAt({f.p.x, gTown.lift(f.p.x, f.p.y), f.p.y}, f.yaw), {arm, f.kind == TownTile::FX_POSTTOP ? 5.8f : 8.3f, 0});
+              o.push_back({b.x, b.y, b.z, R.amber(f.p.x, f.p.y) ? 1.f : 0.f});
+            }
         }
         std::lock_guard<std::mutex> l(mx);
         lampAt.insert(lampAt.end(), o.begin(), o.end());
@@ -813,7 +830,8 @@ struct World {
   void sendLamps() {
     if (lampJobs && gTime - lampT < .5f && gTime >= lampT) return;
     std::lock_guard<std::mutex> l(mx);
-    if (lampAt.size() == lampSent) return;
+    if (lampAt.size() == lampSent && !lampNew) return;
+    lampNew = false;
     lampT = gTime, lampSent = lampAt.size();
     R.farLamps(lampAt);
   }
@@ -825,11 +843,12 @@ struct World {
       std::pair<Tile *, int> t;
       {
         std::unique_lock<std::mutex> l(mx);
-        cv.wait(l, [&] { return stop || !jobs.empty() || !errands.empty(); });
+        cv.wait(l, [&] { return stop || !jobs.empty() || !errands.empty() || !idle.empty(); });
         if (stop) return;
         if (jobs.empty()) {
-          const auto f = std::move(errands.front());
-          errands.pop_front();
+          auto &from = errands.empty() ? idle : errands;
+          const auto f = std::move(from.front());
+          from.pop_front();
           l.unlock();
           f();
           continue;
@@ -1207,11 +1226,11 @@ struct World {
       if (q.own >= 0 && (L < 130 || q.kind >= PR_PRICE))
         if (const GpuMesh *m = ownMesh(q.own)) R.inst(m, X);
       if (gEnv.lamps()) {
-        if (q.kind == PR_LAMP || isPoleLamp(q.kind)) R.lamp(xform(X, {2.32f, 7.7f, 0}));
-        if (q.kind == PR_LAMPG || q.kind == PR_LAMP2 || (gTown.on && (q.kind == PR_SIGNAL || q.kind == PR_SIGNAL_B))) R.lamp(xform(X, {2.32f, 8.7f, 0}));
-        if (q.kind == PR_LOTLIGHT) R.lamp(xform(X, {0, 8.8f, 0}));
-        if (q.kind == PR_LAMP2) R.lamp(xform(X, {-2.32f, 8.7f, 0}));
-        if (q.kind == PR_POSTTOP) R.lamp(xform(X, {0, 5.7f, 0}));
+        if (q.kind == PR_LAMP || isPoleLamp(q.kind)) R.lamp(xform(X, {2.32f, 7.7f, 0}), q.p);
+        if (q.kind == PR_LAMPG || q.kind == PR_LAMP2 || (gTown.on && (q.kind == PR_SIGNAL || q.kind == PR_SIGNAL_B))) R.lamp(xform(X, {2.32f, 8.7f, 0}), q.p);
+        if (q.kind == PR_LOTLIGHT) R.lamp(xform(X, {0, 8.8f, 0}), q.p);
+        if (q.kind == PR_LAMP2) R.lamp(xform(X, {-2.32f, 8.7f, 0}), q.p);
+        if (q.kind == PR_POSTTOP) R.lamp(xform(X, {0, 5.7f, 0}), q.p);
       }
     }
   }
@@ -1319,7 +1338,7 @@ struct World {
     }
     if (gEnv.lamps())
       for (auto &e : emit)
-        if (e.kind == 6) R.lamp(e.p);
+        if (e.kind == 6) R.lamp(e.p, e.p);
     R.statVer = gTown.on ? version * 368 + (int)gEnv.leafDay() : version * 4 + gEnv.season;  // bare trees throw other shadows
   }
 };
