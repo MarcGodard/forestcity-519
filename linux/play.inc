@@ -1942,9 +1942,9 @@ struct Take {
           want[K_UP] = under(c, t);
         } else if (c.what == "stroll") {
           strolls = &c;
-          static std::vector<std::array<vec3, 2>> was;
+          static std::vector<std::array<vec3, 2>> was, off;
           static double slid = 0, went = 0;
-          if (was.size() != gShown.size()) was.assign(gShown.size(), {}), slid = went = 0;
+          if (was.size() != gShown.size()) was.assign(gShown.size(), {}), off = was, slid = went = 0;
           for (size_t k = 0; k < gShown.size(); k++) {
             NpcS &o = gShown[k].n;
             const float v = c.n[0] * (1 - .32f * smooth(.5f, 1.05f, gShown[k].l.age)), d = v / 60;
@@ -1954,7 +1954,9 @@ struct Take {
             for (int q = 0; q < 2; q++) {  // the lower of heel and ball, while it is on the ground
               const vec3 an = s.j[q ? J_ANR : J_ANL], so = s.j[q ? J_SOR : J_SOL], f = norm(s.j[q ? J_TOER : J_TOEL] - an), heel = so - f * .06f, ball = so + f * .13f, at = heel.y < ball.y ? heel : ball;
               vec3 &w = was[k][q];
-              if (const float c = o.phase / TAU + (q ? 0 : .5f); c - floorf(c) > .03f && c - floorf(c) < .60f && len(at - w) < .08f) slid += len(flat(at - w)), went += d;
+              vec3 &sum = off[k][q];  // over the whole time it stands: from one picture to the next there is only what a float cannot tell so far from the origin
+              if (const float c = o.phase / TAU + (q ? 0 : .5f); c - floorf(c) > .03f && c - floorf(c) < .60f) sum += len(at - w) < .08f ? flat(at - w) : vec3{}, went += d;
+              else slid += len(sum), sum = {};
               w = at;
             }
           }

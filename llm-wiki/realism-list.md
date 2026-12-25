@@ -44,8 +44,8 @@ the list when it is done. The photographs are for looking only and not in the re
    them at once. Those of the streets come with the next full bake (`kin()` in `tools/city_bake.py`:
    trunks of 52 and 75 cm).
 9. **People** (mostly done on branch `folk`, 2026-12-25): what is left is hair as one
-   shell with loose locks on it, front fringes alike on many women, collars and laps
-   modelled in few corners, skin a little orange in a low sun.
+   shell with loose locks on it, laps of seated people modelled in few corners, arms that
+   are stiff at the elbow with a phone at the ear, few kinds of bags.
 
 ## The rest, in order
 
