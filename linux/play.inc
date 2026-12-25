@@ -124,6 +124,8 @@
 //   rig=bend  hangs a trailer behind the tractor he sits in, or with rig=bend,1 the last one put; rig=0,2: he sits in the nearest of traffic; rig=m,3: a passer-by m behind his trailer; rig=0,4: would those of traffic move over into him; rigs=1 counts tractors with trailers and tells how they stand (0: the sums only)
 //   slide=t  the sliding door of the minivan he sits in opens and closes, t: as in Vehicle::slid
 //   kinds  triangles of every kind of vehicle at each distance, and its size; how many of each stand and set out
+//   deck=k  the skateboard is put away (0) or taken along (1); deck=2 opens the options at its row
+//   story=m  job m of the story begins where he stands
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 #include "bench.inc"
 #include "buses.inc"
@@ -943,6 +945,11 @@ struct Take {
     } else if (c.what == "rose") {
       if (n[0] > 0) gear.give(Gear::ROSE);
       front.rose();
+    } else if (c.what == "deck") {
+      if (n[0] > 1) front.go(Front::OPTIONS), front.opt = 15, game.mode = Game::PAUSE;
+      else gear.wear(Gear::DECK, n[0] > 0);
+    } else if (c.what == "story") {
+      missions.begin((int)n[0], false);
     } else if (c.what == "suns") {
       Env e = gEnv;
       e.real = gTown.on;
