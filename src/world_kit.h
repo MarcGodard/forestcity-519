@@ -281,6 +281,7 @@ enum PropKind {
 static inline bool isPole(int k) { return k == PR_POLE || k == PR_POLELAMP || (k >= PR_POLE_NEW && k <= PR_POLELAMP_MAIN); }
 static inline bool isSignal(int k) { return k == PR_SIGNAL || k == PR_SIGNAL_B || k == PR_SIGPOLE; }
 static inline bool isPoleLamp(int k) { return k == PR_POLELAMP || k == PR_POLELAMP_NEW || k == PR_POLELAMP_MAIN; }
+static int gBeamThin = 0;  // of the four samples of a pixel so many are left out of him and what he drives, see beam.h
 static bool gBehind = false;  // there is a mirror to look into: what lies behind the camera is seen as well
 struct Prop {
   int kind;
@@ -544,6 +545,7 @@ struct Kit {
 #include "kit_jersey.inc"
 #include "kit_town.inc"
 #include "kit_yards.inc"
+#include "kit_docks.inc"
 #include "kit_styles.inc"
 #include "kit_house_parts.inc"
 #include "kit_signs.inc"

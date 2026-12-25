@@ -21,11 +21,14 @@ struct CustomShop {
     const vec3 lot = townLotNear(startAt() + vec3{190, 0, 330}, 9);
     if (!townLot(lot, 9)) return;  // a town without such a lot has no shop
     at.p = lot;
-    float s = 0;
-    const int l = gMap.nearest(at.p, &s, {0, 0, 0}, false, 90);
-    if (l >= 0) {  // its door looks at the street
-      const vec3 w = flat(gMap.at(l, s) - at.p);
-      at.yaw = atan2f(w.z, w.x);
+    float best = -1;  // its door looks where the lot is open the farthest, so that one can swing in
+    for (int i = 0; i < 16; i++) {
+      const float a = i * TAU / 16;
+      const vec3 f = yawDir(a), rt{-f.z, 0, f.x};
+      float far_ = L;
+      for (bool free = true; free && far_ < 40; far_ += 1)
+        for (float z = -WZ; z <= WZ; z += WZ * .5f) free = free && gTown.at(at.p.x + f.x * far_ + rt.x * z, at.p.z + f.z * far_ + rt.z * z) == TC_LOT;
+      if (far_ > best) best = far_, at.yaw = a;
     }
     const quat q = qaxis({0, 1, 0}, -at.yaw);
     const auto wall = [&](vec3 c, vec3 h) { places.solid(at.p + qrot(q, c), h, at.yaw); };

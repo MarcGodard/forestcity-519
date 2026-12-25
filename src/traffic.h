@@ -904,7 +904,7 @@ inline float Traffic::goes(const Agent &a, int id) const {
   const float u = std::min(a.zeal, .999f) * 4, h = gEnv.hour, late_ = g.calm || (h > 5.5f && h < 22) ? 0.f : 3.f;
   const int i = (int)u;
   float v = g.post + lerp(k[i], k[i + 1], u - i) + late_;
-  if (a.kind == VK_TRUCK || a.kind == VK_SEMI) v = std::min(v - 3, 105.f);  // Ontario has them governed to that
+  if (a.kind == VK_TRUCK || longNose(a.kind)) v = std::min(v - 3, 105.f);  // Ontario has them governed to that
   return v / 3.6f;
 }
 // Puts a new driver on a lane. open: even where the player can see it, for filling the streets at the start.
@@ -916,7 +916,7 @@ inline bool Traffic::put(int id, float s, bool open, int haul, int bus) {
     for (auto &o : ag) n += o.on && ploughs(o.kind, o.col);
     plough = q.rank > 1 && !q.low && n < (gEnv.wet > .5f ? 2 : 1);
   }
-  const int kind = bus >= 0 ? VK_BUS : plough || haul ? VK_TRUCK : kindFor(id);
+  const int kind = bus >= 0 ? VK_BUS : plough ? VK_WORK : haul ? VK_TRUCK : kindFor(id);
   const VehSpec &sp = VEH[kind];
   const Lane &l = gMap.lane[id];
   const bool rig = kind == VK_SEMI;
@@ -1622,7 +1622,7 @@ inline void Traffic::parked(vec3 c) {
 // ---- how they drive ----------------------------------------------------------
 // think() looks at the road ahead and asks for an acceleration, move() carries it out, ponder() takes the slower decisions: lanes, stops, horns.
 
-static const float HANDS[VK_N] = {1, 1, 1.12f, 1, 1, 1, .8f, 1, .95f, .82f, .72f, .6f, .6f, .6f, 1.25f, 1.15f, 1.15f, 1.15f, .6f, 1, .9f, 1, 1.08f, .93f, .55f, .55f, 1.2f};  // how briskly each kind takes a bend
+static const float HANDS[VK_N] = {1, 1, 1.12f, 1, 1, 1, .8f, 1, .95f, .82f, .72f, .6f, .6f, .6f, 1.25f, 1.15f, 1.15f, 1.15f, .6f, 1, .9f, 1, 1.08f, .93f, .55f, .55f, 1.2f, .60f};  // how briskly each kind takes a bend
 
 inline int Traffic::pick(const Agent &a, int id) {  // the way across the next junction
   const auto &nx = gMap.lane[id].next;
@@ -1643,14 +1643,14 @@ inline int Traffic::pick(const Agent &a, int id) {  // the way across the next j
     const Lane &l = gMap.lane[out];
     float q = k.turn == 0 ? 1.f : k.turn == 2 ? .004f : .42f;
     if (long_ && k.turn != 0) q *= .02f;
-    if (a.kind == VK_TRUCK && k.turn != 0) q *= .4f;
+    if ((a.kind == VK_TRUCK || a.kind == VK_WORK) && k.turn != 0) q *= .4f;
     if (a.kind == VK_SEMI) q *= (k.turn != 0 ? .02f : 1) * (geo[nx[i]].blind ? 1e-6f : hauled(townOf(l)) ? 1 : .002f);
     if (gMap.road[l.road].kind == RK_STREET && k.turn != 0 && a.kind == VK_BUS) q *= .1f;
     q *= .25f + std::min(1.f, density(out) * 22);
     if (l.bay || geo[out].left) q *= geo[out].spare ? .01f : .42f;  // it only leads to the left
     const float full = (hi[out] - lo[out]) * 8.f / l.len;
     q *= full > .8f ? .06f : full > .55f ? .45f : 1;
-    if (gTown.on && (a.kind == VK_TRUCK || a.kind == VK_SEMI || a.kind == VK_BUS) && l.road >= 0 && l.road < (int)gTown.road.size() && gTown.road[l.road].low) q *= 1e-4f;  // they know the sign. The player need not
+    if (gTown.on && (a.kind == VK_TRUCK || longNose(a.kind) || a.kind == VK_BUS) && l.road >= 0 && l.road < (int)gTown.road.size() && gTown.road[l.road].low) q *= 1e-4f;  // they know the sign. The player need not
     if (a.panic > 0) q *= dot(norm(flat(l.p.back() - l.p[0])), norm(flat(l.p[0] - a.fear))) > .3f ? 1.f : .1f;
     if (l.next.empty()) q *= .01f;
     q *= geo[out].ease;
@@ -2637,7 +2637,7 @@ inline void Traffic::blow(Agent &a, float loud) {
   if (gTown.on && r.chance(.6f)) return;  // Londoners would rather wait
   if (clock_ < gTime - .001f || (gTime - hornAt < .16f && gTime >= hornAt)) return;
   hornAt = gTime;
-  static const float P[VK_N] = {1, .94f, 1.22f, 1.05f, .86f, .9f, .92f, 1, .97f, .72f, .66f, .6f, 1, 1, 1.3f, 1.05f, 1.55f, 1, .66f, 1, .9f, 1.02f, 1.1f, .97f, .62f, 1, .8f};
+  static const float P[VK_N] = {1, .94f, 1.22f, 1.05f, .86f, .9f, .92f, 1, .97f, .72f, .66f, .6f, 1, 1, 1.3f, 1.05f, 1.55f, 1, .66f, 1, .9f, 1.02f, 1.1f, .97f, .62f, 1, .8f, .62f};
   noiseAt(a.kind == VK_BMX ? SX_BELL : SX_HORN, a.p + vec3{0, 1, 0}, loud, P[a.kind] * lerp(.96f, 1.04f, (a.gen & 31) / 31.f));
   if (a.kind != VK_BMX) gEvents.push(EV_HORN, a.p, 1, a.car, a.drv);
 }
@@ -3213,6 +3213,7 @@ inline void Traffic::gather(const Snap &s, const View &v) {
     o.kind = k.kind;
     o.gen = k.id;
     for (float &q : o.susp) q = VEH[k.kind].cls == VC_CAR ? SUSP_REST : BIKE_SAG;
+    if (k.kind == VK_TRAILER) o.ex[0] = 1;
     if (VEH[k.kind].cls != VC_CAR) o.ex[BX_KICK] = 1, o.steer = .30f;
     extra.push_back(o);
   }

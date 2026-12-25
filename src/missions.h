@@ -500,7 +500,7 @@ static const std::vector<vec3> RUN_CARS = {{1804, 1, -763}, {1584, 1, -765}, {12
                                            {792, 1, 330},   {704, 1, 375},   {352, 1, 375},   {0, 1, 375},    {-350, 1, 375}, {-434, 1, 260}, {-434, 1, 86}};
 
 struct Missions {
-  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, BUS, GIG = 40, STORY };  // GIG: an order of the phone, see gigs.h; STORY: a chapter, see stories.h
+  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, BUS, GIG = 40, TRADE, STORY };  // GIG: an order of the phone, see gigs.h. TRADE: see trades.h; STORY: a chapter, see stories.h
   int cur = -1, st = 0;
   float t = 0, total = 0;
   bool fresh = false, enter = false;
@@ -1101,6 +1101,7 @@ struct Missions {
   void vigil(float dt);
   void gig(float dt);
   void gigIdle(float dt);
+  void trade(float dt);
   void gigOver(bool dead);
   void tale_(float dt);
   void taleAgain();
@@ -3121,6 +3122,9 @@ void Missions::side(float dt) {
     case GIG:
       gig(dt);
       break;
+    case TRADE:
+      trade(dt);
+      break;
     case STORY:
       tale_(dt);
       break;
@@ -3331,7 +3335,7 @@ void Missions::step(float dt) {
       failed == STORY ? taleAgain() : begin(failed, true, true);
     }
   }
-  police.cap = cur < 0 || cur == BUS || cur == GIG || cur == STORY ? 5.f : 0.f;
+  police.cap = cur < 0 || cur == BUS || cur == GIG || cur == TRADE || cur == STORY ? 5.f : 0.f;
   police.grip = 1;
   traffic.ease = cur == STREET ? .2f : cur == TAXI || cur == VIGIL ? .45f : 1.f;
   fresh = enter;

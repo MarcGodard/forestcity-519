@@ -82,6 +82,7 @@
 #include <memory>
 #include <mutex>
 #include <map>
+#include <queue>
 #include <random>
 #include <set>
 #include <string>
@@ -125,8 +126,10 @@
 #include "src/custom_parts.h"
 #include "src/holes.h"
 #include "src/live_radio.h"
+#include "src/noise.h"
 #include "src/audio.h"
 #include "src/sim.h"
+#include "src/cleared.h"
 #include "src/snow.h"
 #include "src/cycling.h"
 #include "src/crash.h"
@@ -167,6 +170,7 @@
 #include "src/remember.h"
 #include "src/cards.h"
 #include "src/gigs.h"
+#include "src/trades.h"
 #include "src/riding.h"
 #include "src/rails.h"
 #include "src/fair.h"
@@ -195,6 +199,7 @@
 #include "src/friends.h"
 #include "src/update.h"
 #include "src/report.h"
+#include "src/beam.h"
 #include "src/front.h"
 #include "src/game.h"
 #include "src/film.h"

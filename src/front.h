@@ -478,6 +478,12 @@ struct Front {
     if (in.hit[K_MUSIC]) option(0, 1);
     int at = over();
     if (page == CHART) {
+      if (in.hit[K_T] && in.down[K_MANUAL] && gTown.on && !title && !settle) {
+        in.hit[K_T] = false;
+        if (const char *no = chart.armed ? nullptr : Beam::why()) chart.flash = no, chart.flashT = 0, snd.play(SX_CLICK, .6f, 0, .7f);
+        else chart.armed = !chart.armed, tick_(chart.armed ? 1.7f : 1.1f);
+      }
+      if (chart.armed && in.hit[K_PAUSE]) return chart.armed = false, tick_(1.1f), NOTHING;
       if (esc || in.hit[K_METHOD] || in.hit[K_HELP]) {
         tick_(1.3f);
         const int was = settle;
@@ -500,6 +506,10 @@ struct Front {
         chart.cur = chart.picked();
       }
       int s = chart.steer(dt, m, (float)(in.down[K_ACT] - in.down[K_Q]), wh, mouse, mv, press, ck, in.hit[K_OK] || in.hit[K_OLLIE]);
+      if (chart.beamed) {
+        chart.beamed = false;
+        if (!Beam::why()) return beam.begin(chart.beamTo), RESUME;
+      }
       if (s) snd.play(SX_CLICK, .5f, 0, s == 1 ? 1.2f : .8f);
       chart.rowAt(chart.cur) ? void(estate.aim = {}) : estate.point(chart.view().back(chart.cur), chart.mag);
       if (gTown.on && (in.hit[K_HORN] || (rc && settle))) {
@@ -1518,6 +1528,7 @@ SaveData Saves::take() const {
   d.outfit = shopping.outfit, d.hair = shopping.hair, d.person = shopping.me;
   d.karma = karma.v, d.prayed = deeds.prayed, d.shiftDay = work.day, d.shifts = work.shifts, d.shiftLast = (double)work.last, d.deeds = karma.deeds, d.food = karma.box, d.owned = gear.owned, d.worn = gear.worn | (gear.here(Gear::DECK) ? Gear::FIRST : 0), d.with = gear.with, d.cards = cards.have, d.sip = thingsPage.sip, d.fairDay = fair.wonDay, d.fairWon = fair.won[0] | fair.won[1] << 1 | fair.won[2] << 2;
   d.gigStars = gigs.rating, d.gigRides = gigs.rides, d.gigDrops = gigs.drops, d.gigPaid = gigs.earned, d.busCoin = riding.coin;
+  std::copy(trades.done, trades.done + 4, d.trades), std::copy(trades.care, trades.care + 4, d.tradeCare), d.tradePaid = trades.earned;
   d.oval = speedway.best, d.ovalDay = speedway.day, d.ovalRuns = speedway.starts, d.ovalWins = speedway.wins, d.ovalTop = speedway.top, d.ovalEight = speedway.ahead8;
   std::copy(sports.kept, sports.kept + Sports::KEEP, d.sport);
   std::copy(bank.has, bank.has + 2, d.bank), std::copy(bank.grown, bank.grown + 2, d.bankNew), std::copy(bank.week, bank.week + Bank::WEEK, d.bankWeek);
@@ -1598,6 +1609,7 @@ void Saves::apply(const SaveData &d) {
   shopping.dress(d.outfit, d.hair);
   gigs.reset(d.gigStars, d.gigRides, d.gigDrops, d.gigPaid);
   riding.coin = d.busCoin;
+  trades.reset(d.trades, d.tradeCare, d.tradePaid);
   speedway.best = d.oval, speedway.day = d.ovalDay, speedway.starts = d.ovalRuns, speedway.wins = d.ovalWins, speedway.top = d.ovalTop, speedway.ahead8 = d.ovalEight;
   sports.reset(d.sport);
   stories.load(d.tales);
