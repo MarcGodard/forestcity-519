@@ -532,7 +532,7 @@ vec3 desat(vec3 c,float s){ return mix(vec3(lum(c)),c,s); }
 vec3 ambient(vec3 n,float y){                      // sky above, glow from the sun side, light bounced off sunny walls. Down in a street less sky shows, and more of what arrives has been thrown from wall to wall, which makes it warmer
   vec3 sf=normalize(vec3(uSky.x,0.,uSky.z)+1e-5); vec3 a=mix(uPal[9].rgb,uPal[8].rgb,n.y*.5+.5)+uPal[10].rgb*max(dot(n,sf),0.)+uPal[11].rgb*max(-dot(n,sf),0.); float open_=smoothstep(-.5,24.,y+n.y*4.);
 #ifdef TOWN
-  return a*mix(vec3(1.),vec3(.88,.91,.96),uPal[16].w)*mix(vec3(.78),vec3(1.),open_);      // measured against photographs of clear days: shade is deep and has no colour of its own
+  return a*mix(vec3(1.),vec3(.92,.91,.89),uPal[16].w)*mix(vec3(.78),vec3(1.),open_);      // measured against photographs of clear days: shade is deep and has no colour of its own
 #endif
   return a*mix(vec3(1.),vec3(1.42,1.33,1.20),uPal[16].w)*mix(mix(vec3(.80),vec3(1.08,.96,.82),uPal[16].w),vec3(1.),open_); }
 
