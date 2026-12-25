@@ -155,6 +155,10 @@
     }
     if (c.what == "taleplay") {  // every tick. Presses what the screen asks for and jumps to every goal: n[0] the option he takes, n[1] 1: does not jump but only presses
       static float quiet = 0;
+      static size_t asked = 0;  // more than one digit: a digit for each question in turn, counted among what is offered
+      static int last = -1;
+      const std::string picks = c.text.substr(0, c.text.find(','));
+      if (!stories.run_) asked = 0, last = -1;
       quiet += 1 / 60.f, gDash.tipT -= 1 / 60.f;  // nobody draws, so nobody else counts
       if (!gDash.line.empty())
         if (static float said = 0; (said += 1 / 60.f) > gDash.line.front().dur) said = 0, gDash.line.pop_front();
@@ -164,11 +168,15 @@
       const tale::Run *r = stories.run_;
       const tale::Step *q = r && r->at >= 0 && r->at < (int)r->ch.step.size() ? &r->ch.step[r->at] : nullptr;
       if (q && q->kind == tale::Step::CHOOSE) {
-        if (r->opt == (int)c.n[0] - 1 || quiet > 6) wish[K_ACT] = true;
+        if (last != r->at) asked += last >= 0, last = r->at;
+        int n = 0;
+        for (int k = 0; k <= r->opt; k++) n += q->pick[k].only.ok(r->m);
+        const int pick = picks.size() > 1 ? asked < picks.size() ? picks[asked] - '0' : 1 : (int)c.n[0];
+        if (n == pick) wish[K_ACT] = true;
         else wish[K_T] = true;
         return quiet = .5f, true;
       }
-      if (gDash.tipT > 0 && gDash.tip.compare(0, 3, "E: ") == 0 && (missions.cur == Missions::STORY || gDash.tip.find("talk to") != std::string::npos)) return quiet = 0, wish[K_ACT] = true;
+      if (gDash.tipT > 0 && gDash.tip.compare(0, 3, "E: ") == 0 && (missions.cur == Missions::STORY || gDash.tip.find("talk to") != std::string::npos || gDash.tip.find("E: begin") == 0)) return quiet = 0, wish[K_ACT] = true;
       if (!stories.run_ && missions.cur < 0 && c.n[1] <= 0)
         for (int i = 0; i < (int)stories.all_.size(); i++)
           if (stories.ready(i) && !stories.giver(i).none())
