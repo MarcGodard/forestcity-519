@@ -43,6 +43,7 @@ STOPS = {
     "university-walk": (SUMMER, 13, -1918, 0, -2690, -90, "0.5-99:w", 20),
     "highway-drive": (SUMMER, 13, 2400, 0, 7550, -50, DRIVE % 30, 35),
     "woods-walk": (SUMMER, 13, 2300, 0, 7000, 0, "0.5-99:w 1-99:look=30,0", 17),
+    "woods-dusk": (SUMMER, 21.4, 2300, 0, 7000, 0, "0.5-99:w 1-99:look=30,0", 17),  # the sun shines through the whole wood: its shadows once took 22 ms
     "field-stand": (SUMMER, 13, -2000, 0, 12500, 0, "", 15),
     # what makes a game stumble, one after the other: the map, the menu, an explosion, a house that falls, a clip, somewhere else at once
     "events": (SUMMER, 13, 0, 0, 0, 160, "6:m 8:esc 10:esc 12:esc 14:put=1,12,3,0,0 15:wreck=1 18:raze=25 22:y 26:at=-4300,4500,30 30:hour=22.5 33:at=113,297,-110", 38),
