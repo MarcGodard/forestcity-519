@@ -303,3 +303,10 @@ a car body or a wall duller. With a phone: call a friend whose number he has, so
 to be bought for a gang (a crew of friends): one channel, press to talk, crackle, only some kilometres. Order: numbers,
 texts and block/report first, then near voice, then calls, then crews with radios. Off until he turns it on, press to
 talk by default, nothing recorded. Look at LiveKit (MIT/Apache) as the carrier before writing our own.
+
+0.2 is out since 2026-12-24 (tag v0.2, server version 7 live, website links to setup and disk image). Update feed still to be signed.
+Order after 0.2 (owner, 2026-12-24): 1 crash reports; 2 speed and quality together: 90 fps on a GTX 1080 at 1080p down town
+for 95% of the frames, never looking worse, fewer hitches, automatic settings for weak computers, planes and helicopters
+measured on routes of their own (far buildings and trees, loading ahead, haze), with horizon and height dial;
+3 numbers, texts, block and report, then near voice, calls, crews with radios; 4 Delaware Speedway; 5 tasks, easter eggs,
+gear, cards, film references, the fair; 6 sports; 7 three screens and VR; 8 Squirrel and the stunt of the day.
