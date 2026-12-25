@@ -5333,7 +5333,8 @@ enum PMode {
   PM_RAGDOLL,
   PM_SWIM,
   PM_ENTER,
-  PM_RIDE
+  PM_RIDE,
+  PM_SPORT  // sports.h
 };  // PM_BIKE: motorcycles and bicycles. PM_ENTER: climbing in or out, nobody steers. PM_RIDE: a passenger on a bus, see riding.h. Among others it goes over the line as PM_FOOT
 struct NpcS {
   vec3 p;
@@ -5783,7 +5784,9 @@ struct Fx {
   long oldest() const { return std::max(0L, marked - (gEnv.snow > .5f ? MARKS : 5000)); }
   std::vector<Mark> marks;
   long marked = 0;
-  float filling = 0;  // a clock for tracks in snow: three times as fast while it falls
+  float filling = 0;  // a clock for tracks in snow and on ice, gone at FILLED: how fast it runs is Weather::fading()
+  static constexpr float FILLED = 300;
+  double hourWas = -1;
   struct Spout {
     vec3 p;
     float t;
@@ -5798,7 +5801,7 @@ struct Fx {
     m.ka = m.kb = k;
     m.t = gTime;
     m.fill = filling;
-    m.kind = surf == SF_SNOW ? 5 : surf == SF_PACKED ? 6 : surf == SF_WATER ? 2 : surf == SF_GRASS || surf == SF_DIRT ? 1 : 0;
+    m.kind = surf == SF_SNOW ? 5 : surf == SF_PACKED ? 6 : surf == SF_ICE ? 7 : surf == SF_WATER ? 2 : surf == SF_GRASS || surf == SF_DIRT ? 1 : 0;
     m.disc = disc > 0;
     if (m.disc) {
       float y = m.kind == 2 ? a.y : W.ground(a.x, a.z, a.y + .3f).y + .02f;
@@ -5903,7 +5906,10 @@ struct Fx {
     }
     if (!past) {
       live = s.t;
-      filling += dt * (1 + 2 * sat(gEnv.wet));
+      filling += dt * Weather::fading();
+      const double h = gEnv.day * 24. + gEnv.hour, d = h - hourWas;
+      if (hourWas >= 0 && d > .05 && d < 1e4) filling += std::min(400.f, (float)(d * 60 / std::max(.05f, (float)gEnv.rate())) * Weather::fading());  // he slept, or worked
+      hourWas = h;
       sim(s, dt);
       return;
     }
@@ -6187,16 +6193,17 @@ struct Fx {
     }
     for (long i = oldest(); i < marked; i++) {  // marks lie under everything else, so they go first
       const Mark &m = marks[i % MARKS];
-      const float age = gTime - m.t, last = m.kind == 2 ? 5.f : 150.f, left = m.kind > 4 ? 1 - (filling - m.fill) / 300 : 1 - age / last;
+      const float age = gTime - m.t, last = m.kind == 2 ? 5.f : 150.f, left = m.kind > 4 ? 1 - (filling - m.fill) / (m.kind == 7 ? FILLED * .7f : FILLED) : 1 - age / last;  // what was thrown up goes before what was pressed
       vec3 c = (m.a + m.b) * .5f - v.eye;
       if (age < 0 || left <= 0 || dot(c, c) > 95 * 95 || dot(c, f) < -4) continue;
-      float k = m.kind > 4 ? left * (marked > MARKS ? sat((i - oldest()) / 2000.f) : 1) : std::min(1.f, 1.6f * left), d = m.disc;
-      static const vec3 col[7] = {{.030f, .030f, .034f}, {.15f, .11f, .07f}, {.9f, .95f, 1}, {.022f, .020f, .018f}, {}, {.15f, .175f, .23f}, {.13f, .135f, .145f}};  // the last two: loose snow, which is a hole in the shade, and driven snow
+      const float in = m.kind > 4 ? lerp(.45f, 1, smooth(0, .7f, left)) : 1;  // snow comes in from the edges
+      float k = m.kind > 4 ? smooth(0, .9f, left) * (marked > MARKS ? sat((i - oldest()) / 2000.f) : 1) : std::min(1.f, 1.6f * left), d = m.disc;
+      static const vec3 col[8] = {{.030f, .030f, .034f}, {.15f, .11f, .07f}, {.9f, .95f, 1}, {.022f, .020f, .018f}, {}, {.15f, .175f, .23f}, {.13f, .135f, .145f}, {.93f, .95f, .98f}};  // the last two: loose snow, which is a hole in the shade, and driven snow
       const bool bits = m.kind == 4;
       if (bits && dot(c, c) > 45 * 45) continue;
       float lift = len(c) * .0006f;
       const vec3 sb = bits ? m.sa : m.sb;
-      vec3 q[4] = {m.a - m.sa, m.b - sb, m.b + sb, m.a + m.sa};
+      vec3 q[4] = {m.a - m.sa * in, m.b - sb * in, m.b + sb * in, m.a + m.sa * in};
       for (vec3 &p : q) p.y += lift;
       const float u[4][2] = {{-1, d ? -1.f : 0.f}, {-1, d ? 1.f : 0.f}, {1, d ? 1.f : 0.f}, {1, d ? -1.f : 0.f}};
       quad(0, q, u, bits ? m.sb : col[m.kind], 1, bits ? CRUMBS : MARK, (float)(i % 97), 0);

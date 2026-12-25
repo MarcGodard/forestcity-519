@@ -100,6 +100,8 @@
 //   snap  one picture at that moment and no others in this take; several make name_0.ppm, name_1.ppm    eye=x,y,z,yaw,pitch  the picture is taken from there, y above the ground, traffic takes it for his eyes (give a span)    lens=f  how wide, 1 is usual, less is closer (give a span)
 //   train=x,z,m,s,k  the clock goes on to when the next train (k: of kind k - 1 only) is m past x, z in s seconds from now
 //   siren  the last car put, or patrol car, turns it on
+//   sport=k,s  the games of sports.h by themselves, faster than real: 0 twenty minutes of shinny for each rung of the ladder, 1 a hundred shots of every basketball player, 2 rallies of every tennis player against a
+//     ball machine; 3 puts him where game s is asked for; 4 what is going on, once a second (give a span); 5 the toboggan hill, with him near it; 6 a machine has the keys while he plays (s 1); 7 he stands on rung s of every ladder
 //   hide  he himself is not in the picture, from then on
 //   stand=x,z,up  the picture is taken from that place, so high over the ground, and follows him (give a span)
 //   from=ahead,right,up  the picture is taken from there, looking at him (give a span)
@@ -1294,6 +1296,8 @@ struct Take {
           return;
         }
       fprintf(stderr, "no lawn here\n");
+    } else if (c.what == "sport") {
+      sportsTry((int)n[0], n[1]);
     } else if (c.what == "slope") {  // where grass climbs by n[0] in a hundred over 14 m, facing up it
       for (float r = 0; r < 900; r += 6)
         for (float a = 0; a < 6.2f; a += 6 / std::max(6.f, r)) {
@@ -3007,6 +3011,8 @@ struct Take {
           }
           if (t + .05f > c.b)
             for (auto &q : was) fprintf(stderr, "strays: at the end %s number %u stands, driver %d, %.0f m from him\n", cars.v[q.second.first].s().name, q.first, q.second.second, len(cars.v[q.second.first].p - hero.p));
+        } else if (c.what == "sport" && c.span) {
+          sportsTry((int)c.n[0], c.n[1]);
         } else if (c.what == "law") {
           int n = 0, o = 0, m = 0;
           for (auto &v : cars.v) n += v.on && v.kind == VK_POLICE, m += v.on;

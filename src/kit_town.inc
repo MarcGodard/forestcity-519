@@ -2340,6 +2340,7 @@
       townLedges(t);
     }
     waterPlaces(t);
+    sportPlaces(t);
     farView = false;
   }
   // Seen beyond the tiles that are loaded: land by colour, and whatever is tall.
