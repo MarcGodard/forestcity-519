@@ -237,6 +237,8 @@ struct Game {
   }
   // One 120 Hz step of the whole world.
   void tick(bool control) {
+    Cost::Laps laps;
+    laps.to("tick: player, keys");
     Input none;
     const Input &k = control && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) && !garages.busy() ? in : none;
     Input mute;
@@ -265,14 +267,18 @@ struct Game {
     }
     vec3 home = hero.p;
     if (mode == TITLE) hero.p = front.focus;  // on the title the city lives where the camera flies
+    laps.to("tick: traffic");
     traffic.step(DT, hero.p);
+    laps.to("tick: lots, rounds, police, trains");
     lots.step(hero.p);
     rounds.step(DT);
     police.step(DT);
     net.place();
     trains.step(DT);
     edge.step();
+    laps.to("tick: cars (physics)");
     cars.step(DT);
+    laps.to("tick: people");
     int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
     if (h >= 0 && hero.mode == PM_BOARD) {
       sk8.bump(flat(life.npc[h].p - sk8.pos));
@@ -281,7 +287,9 @@ struct Game {
       hero.p = home;
     else
       front.tally.step(DT), bank.step(DT, gEnv.live ? bank.own : gEnv.day, Bank::today());
+    laps.to("tick: animals");
     wild.step(DT);
+    laps.to("tick: jobs, shops, homes, tasks");
     beacons.list.clear();
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
     work.step();        // in its ring E is for the shift, also with a shop door in reach
@@ -298,6 +306,7 @@ struct Game {
     mendInTime();
     nobodys();
     sane();
+    laps.to("tick: snapshot for replay");
     prev = cur;
     cur = Snap();
     cur.t = gTime;
@@ -312,10 +321,12 @@ struct Game {
     rounds.write(cur);
     police.write(cur);
     recd.push(cur);
+    laps.to("tick: effects");
     fx.step(cur, DT);
   }
   // Hands the audio thread everything that can be heard from the camera at this moment (45h_ears).
   void mix() {
+    LAP("sound: what is heard (mix)");
     const bool rp = mode == REPLAY && replay.on, brd = shown.mode == PM_BOARD;
     const vec3 eye = rp ? replay.eye : brd ? cam.eye : mcam.oldEye;
     ears.title = mode == TITLE;
@@ -745,6 +756,7 @@ struct Game {
   View advance(float dt, bool fixed = false) {
     View v;
     bool was = mode == REPLAY;
+    LAP("frame: camera, menu, clips");
     net.frame(dt);
     account.frame();
     menu(dt);
@@ -782,6 +794,7 @@ struct Game {
         in.wheel = 0;  // like hit it waits for a tick: a fast screen has pictures without one
       }
       if (n == 8 || fixed) acc = 0;
+      LAP("frame: mixSnap, camera");
       mixSnap(shown, prev, cur, fixed ? 1.f : (float)(acc / DT));
       if (!front.shake) shown.shake = sk8.shake = 0;
       float cd = mode == PAUSE ? 0 : dt;
@@ -801,6 +814,7 @@ struct Game {
         estate.film(v);
         if (len(v.eye - e) > .05f) sim.seat = sim.glass = false;  // somebody else's camera
         clips.see(v, sim.seat || sim.glass);
+        LAP("frame: Saves::step");
         saves.step(dt);
       }
     }
@@ -818,6 +832,7 @@ struct Game {
     in.mx = in.my = 0;
     pads.at = doing();  // a menu may have closed since: the hints are for what is on the screen now
     if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
+    LAP("frame: edge.stream");
     edge.stream(v.eye);
     return v;
   }
@@ -849,12 +864,17 @@ struct Game {
     if ((mode == TITLE || mode == PAUSE) && front.page == Front::GAMES) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale, true, gamesPage.who());
     else if ((mode == TITLE || mode == PAUSE) && front.page == Front::PERSON) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale);
     else scene(v, dt, fb, pw, ph, scale);
+    if (Cost::without(Cost::OVER)) return;
+    LAP("draw: HUD (front.paint)");
     front.paint(mode == PLAY, mode == REPLAY, shown, v, dt, fb, pw, ph);
+    R.stamp("HUD");
   }
   void scene(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {  // without anything written over it
     R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
     R.insts.clear();
     R.lights.clear();
+    Cost::Laps laps;
+    laps.to("draw: ads, edge, lanterns");
     sim.over = sim.glass && !R.lite && !(sim.seat && pw > ph * 2.6f);  // on a wide screen he sees the mirror in the car itself
     gBehind = sim.glass && shown.mode == PM_CAR && !R.lite;
     ads.frame(v, (float)pw / std::max(1, ph), net.on(), gEnv.day);
@@ -866,15 +886,19 @@ struct Game {
     MB b(&m);
     const Snap &s = shown;
     if (!gTown.on) Kit::westLive(b, v.eye);
+    laps.to("draw: player");
     player.draw(b, s, v);
     if ((s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))
       R.inst(&life.boardMesh, mTrans(s.boardP) * mQuat(s.boardQ));
-    life.draw(b, s, v);
-    police.draw(b, s, v);
-    drawRiders(b, s, v);
+    laps.to("draw: people");
+    if (!Cost::without(Cost::PEOPLE)) life.draw(b, s, v), police.draw(b, s, v);
+    laps.to("draw: cars and riders");
+    if (!Cost::without(Cost::CARS)) drawRiders(b, s, v);
     if (mode != REPLAY) net.draw(b, s, v);
-    cars.draw(s, v);
+    if (!Cost::without(Cost::CARS)) cars.draw(s, v);
+    laps.to("draw: signals");
     traffic.drawSignals(b, v.eye);
+    laps.to("draw: trains, animals, jobs, rest");
     rounds.draw(b, s, v);
     if (mode == PLAY && net.on()) {
       static const double t0 = Net::real();
@@ -887,8 +911,11 @@ struct Game {
     missions.draw(b, s, v);
     garages.draw(v);
     deeds.draw(b, s, v);
+    laps.to("draw: moving mesh to the card (dyn.upload)");
     R.dyn.upload(m, true);
+    laps.to("draw: particles");
     fx.emitQuads(v);
+    laps.to("draw: rest");
     if (sim.glass && s.mode == PM_CAR && s.veh >= 0) {
       const VehS &c = s.veh_[s.veh];
       const VehSpec &q = VEH[c.kind];

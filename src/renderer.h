@@ -1767,6 +1767,7 @@ struct GpuMesh {
   GLuint vao = 0, vb = 0, ib = 0;
   mutable GLuint vaoI = 0;
   GLsizei n = 0;
+  size_t bytes = 0;
   std::vector<Chunk> ch;
   std::vector<vec3> wall;
   vec3 c, h;  // vaoI: the same buffers with per-instance attributes; wall: big walls, three corners each; c, h: bounds
@@ -1797,6 +1798,8 @@ struct GpuMesh {
     h = (m.hi - m.lo) * .5f;
     glBufferData(GL_ARRAY_BUFFER, m.v.size() * sizeof(GVtx), m.v.data(), use);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, m.i.size() * 4, m.i.data(), use);
+    const size_t b = m.v.size() * sizeof(GVtx) + m.i.size() * 4;
+    Cost::held += (long long)b - (long long)bytes, Cost::sent += b, bytes = b;
     n = 0;
     for (auto &q : ch) n += (GLsizei)q.n[0];
   }
@@ -1813,6 +1816,7 @@ struct GpuMesh {
       glDeleteBuffers(1, &vb);
       glDeleteBuffers(1, &ib);
     }
+    Cost::held -= bytes, bytes = 0;
     vao = vaoI = vb = ib = 0;
     n = 0;
     ch.clear();
@@ -1834,6 +1838,7 @@ struct GpuMesh {
         for (int a = 0; a < 4; a++) glVertexAttribPointer(5 + a, 4, GL_FLOAT, 0, sizeof(InstV), (void *)(at + a * 16));
         glVertexAttribPointer(9, 1, GL_FLOAT, 0, sizeof(InstV), (void *)(at + offsetof(InstV, def)));
         glDrawElementsInstanced(GL_TRIANGLES, (GLsizei)q.n[lod], GL_UNSIGNED_INT, (void *)(size_t)(q.first[lod] * 4), k);
+        Cost::calls++, Cost::runs++, Cost::tris += (double)q.n[lod] * k / 3;
       }
   }
 };
@@ -3062,6 +3067,7 @@ struct Renderer {
         glVertexAttrib4f(8, 1, 1, 1, v == dyn.vao ? 0.f : -1.f);  // people are not snowed on
       }
       glDrawElements(GL_TRIANGLES, (GLsizei)r.n, GL_UNSIGNED_INT, (void *)(size_t)(r.first * 4));
+      Cost::calls++, Cost::tris += r.n / 3;
     }
   }
   struct Batch {
@@ -3180,7 +3186,7 @@ struct Renderer {
         p.f("uGust", gTime);
         if (cut) p.f("uBare", gEnv.season == Env::WINTER ? 1.f : 0.f);
         for (int f : {(int)FM_BASE, (int)FM_BODY, (int)FM_WALL, (int)FM_RICH, (int)FM_CUT})
-          if ((f == FM_CUT) == (cut == 1)) {
+          if ((f == FM_CUT) == (cut == 1) && !(cut && Cost::without(Cost::LEAVES))) {
             solidSides(f, false, under);
             play(f);
             if (k) play(*moving, f);
@@ -3264,19 +3270,23 @@ struct Renderer {
     stamps.push_back({name, q});
   }
   double tris[FM_N] = {};  // drawn in the main view while prof is set
-  void spend() {
-    GLuint64 was = 0;
+  double spend(std::vector<std::pair<const char *, GLuint>> &stamps) {  // ms from the first to the last; waits for the card if it has to
+    GLuint64 was = 0, first = 0;
     for (auto &q : stamps) {
       GLuint64 t = 0;
       glGetQueryObjectui64v(q.second, GL_QUERY_RESULT, &t);
       if (was) spent[q.first].first += (t - was) * 1e-6, spent[q.first].second++;
+      else first = t;
       was = t;
       glDeleteQueries(1, &q.second);
     }
     stamps.clear();
+    return (was - first) * 1e-6;
   }
 
   void render(const View &v, vec3 focus, GLuint outFb, int outW, int outH) {
+    Cost::Laps laps;
+    laps.to("render: lights and setup");
     clockStart();
     stamp("start");
     mat4 P = mPersp(v.fov, (float)W / H, nearZ, farZ);
@@ -3294,7 +3304,7 @@ struct Renderer {
     static const int WAIT[CASC] = {0, 0, 14, 45};
     vec3 ls = norm(vec3{sun.x, std::max(sun.y, .055f), sun.z});
     if (len(ls - shSun) > .0005f) shSun = ls;
-    const bool lit = sunCol.y > .002f && !flatLight;
+    const bool lit = sunCol.y > .002f && !flatLight && !Cost::without(Cost::SHADOWS);
     bool redo[CASC] = {true, false, false, false};
     int budget = 1;
     for (int c = 0; c < CASC; c++) {
@@ -3305,7 +3315,7 @@ struct Renderer {
       k.age++;
       bool moved = len(a - k.at) > .01f, far = len(a - k.at) > R[c] * .4f;
       if (c) {
-        redo[c] = lit && (far || ((moved || k.ver != statVer || len(k.sun - shSun) > 1e-6f) && k.age > WAIT[c]));
+        redo[c] = lit && !(c > 1 && Cost::without(Cost::FARSHADE)) && (far || ((moved || k.ver != statVer || len(k.sun - shSun) > 1e-6f) && k.age > WAIT[c]));
         if (c >= 2 && redo[c] && !far && budget-- <= 0) redo[c] = false;
       }
       if (redo[c]) {
@@ -3333,7 +3343,9 @@ struct Renderer {
     const float px = 2 * tanf(v.fov * .5f) / H * (lite ? 2.8f : 1.6f), crude = lite ? 6.f : 3.f;
     auto TX = [crude](int c) { return R[c] / SM * crude; };
     const Cull view(VP, true);
+    laps.to("render: hang (veil of walls)");
     hang(view, VP, v.eye);
+    laps.to("render: pick (instances per view)");
     std::vector<Batch> inMain = pick(view, v.eye, px, 0, 1e9f, &veil, 0), inMirror, inSh[3], inThin[3];
     bool any = false;
     for (auto &q : insts) any |= q.thin > 0;
@@ -3354,6 +3366,7 @@ struct Renderer {
     if (mirror) inMirror = pick(Cull(RVP, true), rcam, px * 3, 0, 130);
     if (lit)
       for (int c = 0; c < 3; c++) inSh[c] = pick(Cull(fr.sh[c], false), v.eye, c ? .004f : 0.f, TX(c));
+    laps.to("render: instances to the card");
     glBindBuffer(GL_ARRAY_BUFFER, ivb);
     if (!iv.empty()) glBufferData(GL_ARRAY_BUFFER, iv.size() * sizeof(InstV), iv.data(), GL_STREAM_DRAW);
     tex(TU_DEF, GL_TEXTURE_2D, defTex);
@@ -3372,6 +3385,7 @@ struct Renderer {
     tex(TU_LIDX, GL_TEXTURE_2D, lIdx);
     tex(TU_REFL, GL_TEXTURE_2D, noise);
 
+    laps.to("render: submit shadows");
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
@@ -3390,12 +3404,14 @@ struct Renderer {
           glBindFramebuffer(GL_FRAMEBUFFER, smFb[c]);
           glClear(GL_DEPTH_BUFFER_BIT);
           cast(M_, true, c ? nullptr : &inSh[0], TX(c));
+          stamp(c ? "shadows: skyline (760 m)" : "shadows: near (12 m)");
           continue;
         }
         if (redo[c]) {
           glBindFramebuffer(GL_FRAMEBUFFER, keepFb[c - 1]);
           glClear(GL_DEPTH_BUFFER_BIT);
           cast(M_, true, nullptr, TX(c));
+          stamp(c == 1 ? "shadows: 48 m, still" : "shadows: 175 m, still");
         }
         if (c == 2 && !redo[2] && (farTurn = !farTurn)) continue;  // what moves more than fifty metres away may do so every other picture
         glBindFramebuffer(GL_READ_FRAMEBUFFER, keepFb[c - 1]);
@@ -3403,6 +3419,7 @@ struct Renderer {
         glBlitFramebuffer(0, 0, SM, SM, 0, 0, SM, SM, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
         glBindFramebuffer(GL_FRAMEBUFFER, smFb[c]);
         cast(M_, false, &inSh[c], 0);
+        stamp(c == 1 ? "shadows: 48 m, moving" : "shadows: 175 m, moving");
       }
     if (raining && (len(ra - roofAt) > .1f || roofVer != statVer)) {
       roofAt = ra;
@@ -3412,7 +3429,8 @@ struct Renderer {
       glClear(GL_DEPTH_BUFFER_BIT);
       cast(fr.rainM, true, nullptr, .6f, true);
     }  // what shelters from the rain. Tops of decks and lids are ground, which casts nothing: their undersides stand in for them
-    stamp("shadows");
+    stamp("shadows: rain roof");
+    laps.to("render: submit mirrors");
     glDisable(GL_POLYGON_OFFSET_FILL);
     glDisable(GL_DEPTH_CLAMP);
     tex(TU_SHADOW, GL_TEXTURE_2D_ARRAY, smTex);
@@ -3443,6 +3461,7 @@ struct Renderer {
     };
     auto opaque = [&](Prog *pr, const mat4 &vp, vec3 cam, float w, float h, const std::vector<Batch> &b) {
       for (int f : {(int)FM_BASE, (int)FM_BODY, (int)FM_WALL, (int)FM_RICH, (int)FM_GROUND, (int)FM_CUT}) {
+        if (f == FM_CUT && Cost::without(Cost::LEAVES)) continue;
         if (f == FM_CUT) {
           glEnable(GL_BLEND);
           glBlendFuncSeparate(GL_ONE, GL_ZERO, GL_ZERO, GL_ZERO);
@@ -3516,6 +3535,7 @@ struct Renderer {
       glDisable(GL_BLEND);
     }
     stamp("rear view");
+    laps.to("render: see (culling, main view)");
     // main view
     const float fw = (float)W, fh = (float)H;
     glBindFramebuffer(GL_FRAMEBUFFER, msFb);
@@ -3526,7 +3546,8 @@ struct Renderer {
     if (back) tex(TU_REAR, GL_TEXTURE_2D, rearT.tex);
     if (rear.on && rear.seat) glEnable(GL_DEPTH_CLAMP);  // roof and pillar beside his head are nearer than the near plane where the picture is wide
     see(view, all, v.eye, px, 0, 1e9f, &veil);
-    {  // the city alone, depth only and a hair further off, walls first: what is hidden is not painted at all. A quarter less work downtown
+    laps.to("render: submit depth only");
+    if (!Cost::without(Cost::FIRST)) {  // the city alone, depth only and a hair further off, walls first: what is hidden is not painted at all. A quarter less work downtown
       glColorMask(0, 0, 0, 0);
       glEnable(GL_POLYGON_OFFSET_FILL);
       glPolygonOffset(1, 4);
@@ -3535,7 +3556,7 @@ struct Renderer {
       depth.v3("uFrom", v.eye);
       depth.f("uGust", gTime);
       for (int f : {(int)FM_WALL, (int)FM_GROUND, (int)FM_RICH, (int)FM_BASE, (int)FM_BODY}) solidSides(f, false), play(f);
-      if (gEnv.season != Env::WINTER) {  // a crown is several leaves deep, and only the first is seen
+      if (gEnv.season != Env::WINTER && !Cost::without(Cost::LEAVES)) {  // a crown is several leaves deep, and only the first is seen
         depthCut.use();
         depthCut.m("uVP", from(VP));
         depthCut.v3("uFrom", v.eye);
@@ -3555,6 +3576,7 @@ struct Renderer {
       glColorMask(1, 1, 1, 1);
       stamp("main: depth only");
     }
+    laps.to("render: submit main view");
     opaque(scene, VP, v.eye, fw, fh, inMain);
     stamp("last of the solid things");
     if (!fades.empty()) {
@@ -3584,18 +3606,20 @@ struct Renderer {
       opaque(scene, VP, v.eye, fw, fh, b);
     });
     stamp("fades and thin");
+    laps.to("render: submit glass and rest");
     drawSky(VP, v.eye, fw, fh);
     stamp("sky");
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);
-    see(view, glassy, v.eye, px, 0, 1e9f, &veil);
+    see(view, Cost::without(Cost::GLASS) ? std::vector<const GpuMesh *>() : glassy, v.eye, px, 0, 1e9f, &veil);
     common(scene[FM_PANE], v.eye, fw, fh);
     scene[FM_PANE].m("uVP", from(VP));
     scene[FM_PANE].v3("uFrom", v.eye);
     play(FM_PANE);
     play(inMain, FM_PANE);
     thinly([&](const std::vector<Batch> &b) { play(b, FM_PANE); });
+    stamp("glass");
     glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
     drawParts(VP, v.eye, fw, fh);
     wires(from(VP), v.eye, fw, fh);
@@ -3605,7 +3629,7 @@ struct Renderer {
       glBindVertexArray(emptyVao);
       glDrawArrays(GL_TRIANGLES, 0, 6 * 14000);
     }
-    stamp("glass, particles, rain");
+    stamp("particles, wires, rain");
     glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);
     glDisable(GL_DEPTH_TEST);
@@ -3637,7 +3661,7 @@ struct Renderer {
       p.v3("uRight", rgt);
       p.v3("uUp", top);
     };
-    if (raining || (river && !lite)) {  // wet streets and open water mirror what is on the screen
+    if ((raining || (river && !lite)) && !Cost::without(Cost::SCREEN)) {  // wet streets and open water mirror what is on the screen
       tex(TU_A, GL_TEXTURE_2D, hdr.tex);
       glGenerateMipmap(GL_TEXTURE_2D);
       full(ssrT);
@@ -3692,6 +3716,7 @@ struct Renderer {
       tex(TU_METER, GL_TEXTURE_2D, eyeT.tex);
     }
     stamp("beams, meter");
+    if (!Cost::without(Cost::SHADE)) {
     full(aoT);
     common(ao, v.eye, (float)aoT.w, (float)aoT.h);
     ao.m("uP", P);
@@ -3701,6 +3726,7 @@ struct Renderer {
     tex(TU_A, GL_TEXTURE_2D, aoT.tex);
     blur.v3("uSunS", ss);
     tri();
+    }
     stamp("contact shade");
     down.use();
     for (int i = 0; i < BL; i++) {

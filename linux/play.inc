@@ -105,6 +105,9 @@
 //   gig=as,how  goes online as 1 driver, 2 courier and lets the next offer come at once; how 1: with an order of two, 2: with a rating of 3    gigtwin=1  a second order to the one on offer    gigto=m,k  his vehicle m metres before the stop of the job on its lane, k 1: on foot before its door
 //   gigrun=v,k  takes his vehicle to the stop of the job (of the phone, a cab or a bus) at v m/s; k 1: with the keys, as a person would (give a span)    giglog=s  what the job is doing, every s seconds (give a span)
 //   gigtry=n  n offers all over the city, by car: is there a way, can one stand there, is the door open to the street    gigrow=h  the hour's offers: 40 of them at h o'clock, by kind and pay
+//   bench  measures the span it is given: frame times as the window would have them, passes on the card, parts of the processor, hitches; see bench.inc and tools/tour.py
+//   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
+#include "bench.inc"
 struct Take {
   static inline int clean = 0;  // from the line "clean k": nothing written over the picture; k: so many times the points in either direction, averaged down
   static void picture(const View &v, float dt, int w, int h, float points, bool over = false, bool last = true) {  // last: false while the eye still gets used to the light, one point is enough for that
@@ -184,7 +187,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken")
+      } else if (c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "account" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "bench" && c.what != "textures")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -375,6 +378,10 @@ struct Take {
     const float *n = c.n;
     if (c.what == "v") {
       if (hero.veh >= 0) nudge(hero.veh, n[0]);
+    } else if (c.what == "without") {
+      Cost::off = (unsigned)n[0];
+    } else if (c.what == "textures") {
+      Bench::textures();
     } else if (c.what == "roll") {
       sk8.vel = yawDir(sk8.yaw) * n[0];
     } else if (c.what == "put") {
@@ -1522,7 +1529,10 @@ struct Take {
     if (clean) mcam.mode = 0;
     std::vector<float> took;  // pace: ms per picture, in real time as streaming threads get in a real drive
     double began = now();
-    bool paced = false, beat = false;
+    bool paced = false, beat = false, test = false;
+    for (auto &c : cue) test |= c.what == "bench";
+    Bench bench;
+    if (test) bench.start(w, h);
     static Pacer pc;
     float sum[3] = {};
     float lens = 0;
@@ -1531,8 +1541,8 @@ struct Take {
     uint32_t withGen = 0;
     int snaps = 0;
     for (auto &c : cue) snaps += c.what == "snap";
-    for (int i = 0, shot = 0; i < secs * 60; i++) {
-      const float t = i / 60.f;
+    for (int i = 0, shot = 0; test ? bench.t < secs : i < secs * 60; i++) {
+      const float t = test ? (float)bench.t : i / 60.f, dt = test ? bench.dt : 1 / 60.f;
       if (paced)
         if (const double w = began + t - now(); w > 0) usleep((useconds_t)(w * 1e6));
       Input &in = game.in;
@@ -1566,7 +1576,7 @@ struct Take {
           static float s = 0;
           if (!c.done) l = gMap.nearest(hero.p, &s, yawDir(hero.yaw), false, 60);
           if (l < 0 || hero.veh < 0) continue;
-          for (s += c.n[0] / 60; s > gMap.lane[l].len;) {
+          for (s += c.n[0] * dt; s > gMap.lane[l].len;) {
             int to = -1;
             float best = 9;
             for (int k : gMap.lane[l].next)
@@ -1580,6 +1590,17 @@ struct Take {
           if (len(p - v.p) > 1.5f) v.p = p;
           v.v = d * c.n[0] + flat(p - v.p) * 4.f + vec3{0, v.v.y, 0}, v.health = 1;
           v.q = qbasis(norm(d), {0, 1, 0}), v.w = {0, 0, 0};
+          mcam.yaw = atan2f(d.z, d.x);
+        } else if (c.what == "bench") {  // see below
+        } else if (c.what == "glide") {
+          if (hero.veh < 0) continue;
+          Vehicle &v = cars.v[hero.veh];
+          static vec3 a;
+          if (!c.done) a = v.p;
+          const vec3 b{c.n[0], (gTown.on ? gTown.lift(c.n[0], c.n[1]) : 0) + c.n[2] + v.s().cy, c.n[1]}, d = norm(b - a);
+          const float s = std::min(len(b - a), c.n[3] * (t - c.a));
+          v.p = a + d * s, v.v = d * c.n[3], v.w = {0, 0, 0}, v.health = v.fuel = 1;
+          v.q = qbasis(d, {0, 1, 0});
           mcam.yaw = atan2f(d.z, d.x);
         } else if (c.what == "giglog") {
           if (i % std::max(1, (int)(c.n[0] * 60)) == 0) {
@@ -2645,8 +2666,8 @@ struct Take {
           if (car) fprintf(stderr, " in %a %a %a wheels %a rpm %a gear %d", cars.v[hero.veh].in.thr, cars.v[hero.veh].in.brk, cars.v[hero.veh].in.steer, cars.v[hero.veh].steer, cars.v[hero.veh].rpm, cars.v[hero.veh].gear);
           fprintf(stderr, "\n");
         } else if (c.what == "look") {
-          in.mx += c.n[0] / 60;
-          in.my += c.n[1] / 60;
+          in.mx += c.n[0] * dt;
+          in.my += c.n[1] * dt;
         } else if (!c.keys.empty())
           for (int k : c.keys) want[k] = true, pads.keys(), rims.keys(k);
         else if (!c.done)
@@ -2662,15 +2683,20 @@ struct Take {
       }
       padded |= plugged || rimmed;
       for (int k = 0; k < K_COUNT; k++) {
-        in.hit[k] = want[k] && !in.down[k];
+        in.hit[k] = (test && in.hit[k]) || (want[k] && !in.down[k]);  // a picture without a tick has not read it
         in.down[k] = want[k];
       }
       if (real || net.phase != Net::OFF || net.again || account.busy())
-        while (now() < began + i / 60.) usleep(500);  // the others do not wait
+        while (!test && now() < began + i / 60.) usleep(500);  // the others do not wait
       else
         began = now() - i / 60.;
       const double t0 = now();
-      View v = game.advance(1 / 60.f, true);
+      if (test) {
+        bool on = false;
+        for (auto &c : cue) on |= c.what == "bench" && t >= c.a && t < c.b;
+        bench.before(on);
+      }
+      View v = game.advance(dt, !test);
       if (strolls && !gShown.empty()) {
         vec3 mid{};
         for (auto &o : gShown) mid += o.n.p * (1.f / gShown.size());
@@ -2719,6 +2745,10 @@ struct Take {
       if (lens > 0) v.fov = lens;
       if (from || eye) sim.glass = false;  // no mirror of the car he sits in
       if (hide) game.shown.flags = (game.shown.flags | SNF_HIDE) & ~SNF_BOARD;
+      if (test) {
+        bench.picture(v, w, h);
+        continue;
+      }
       if (snaps) {
         float left = 9;
         for (auto &c : cue)
@@ -2736,7 +2766,7 @@ struct Take {
         glFinish();
         const double t3 = now();
         took.push_back((float)(t3 - t0) * 1000);
-        R.spend();
+        R.spend(R.stamps);
         if (beat) {
           pc.screen(120), pc.cost((float)(t2 - t0) * 1000, R.gpuMs), pc.tell(true);
           sum[0] += R.scale, sum[1] += pc.each == 1, sum[2] += R.gpuMs;
@@ -2757,6 +2787,7 @@ struct Take {
       } else if (mp4 && o)
         fwrite(px.data(), 1, px.size(), o);
     }
+    if (test) bench.stop(name, w, h);
     if (mp4 && o) pclose(o);
     if (!took.empty()) {
       if (beat) fprintf(stderr, "smooth: every beat %.0f%% of the time, sharpness %.2f, now %.2f, card %.1f ms, lite %d\n", sum[1] * 100 / took.size(), sum[0] / took.size(), R.scale, sum[2] / took.size(), R.lite);
