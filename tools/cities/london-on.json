@@ -204,9 +204,8 @@
     ["BOWLES BUILDING", "shop", "clothes", 134, -72],
     ["ENCORE BURGERS", "amenity", "fast_food", 38, -36],
     ["KIPPS LANE FISH & CHIPS", "amenity", "fast_food", 1181, -4186],
-    ["VILLA MILANOS PIZZA", "amenity", "fast_food", 2426.3, 306.6],
-    ["KOTHUR INDIAN CUISINE", "amenity", "restaurant", 3801, 510.8],
-    ["BRAR 22 PIZZA", "amenity", "fast_food", 3523.4, 479.7],
+    ["VILLA MILANOS PIZZA", "amenity", "fast_food", 2432, 323],
+    ["PIZZA", "amenity", "fast_food", 3523.4, 479.7],
     ["R&B HAIR STUDIO", "shop", "hairdresser", 422.4, -195.4],
     ["THY'S BANH MI", "amenity", "restaurant", -40.2, -10.8],
     ["FINE ART CUSTOM FRAMING", "shop", "frame", 210.9, -24.5],
@@ -215,7 +214,6 @@
     ["CAR FIXERS AUTO BODY", "shop", "car_repair", 979.7, 237.3],
     ["BARKS TRAINING", "shop", "pet", 1885, 1473],
     ["THE JUMPOFF LONDON", "shop", "clothes", -22.7, -37.9],
-    ["HAKKA KHAZANA", "amenity", "restaurant", 167.8, -134],
     ["SEYCHELLES SWIMWEAR", "shop", "clothes", -117.5, -850.8]
   ],
   "looks": {
