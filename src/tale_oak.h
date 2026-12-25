@@ -619,7 +619,7 @@ static void tick(Snap &s) {
   static const Chapter *was = nullptr;
   const Chapter *ch = r ? &r->ch : nullptr;
   if (ch != was) {  // begun, or over
-    const bool home = now.dog == 6 || now.dog == 5 || now.dog == 4;
+    const bool home = now.dog == 6, moved_ = was && !ch && !strcmp(was->key, "move");
     was = ch;
     if (ch && missions.st > 0) {  // a second try goes on in the middle: the stage of that step
       const Step &q = ch->step[std::min((size_t)missions.st, ch->step.size() - 1)];
@@ -633,6 +633,12 @@ static void tick(Snap &s) {
           if (stories.book()[i] == &story())
             for (size_t k = 0; k < stories.all_[i].stand.size(); k++)
               if (CastMember &a = stories.all_[i].stand[k]; a.on) a.pose = a.hold = 0, a.p = onLand(a.p), a.walk(onLand(story().who[k].at.at()));  // the bench is gone, the street is open again
+      if (moved_)
+        for (size_t i = 0; i < stories.all_.size(); i++)
+          if (stories.book()[i] == &story() && stories.all_[i].m.n > story().find("move")) {  // she lives here now: not twice side by side
+            CastMember &a = stories.all_[i].stand[HALINA], &b = stories.all_[i].stand[BABCIA];
+            if (a.on) b = a, b.who = Stories::id((int)i, BABCIA), a.on = false;
+          }
       now = Now();
       if (!home) kevin.on = false;
     }
@@ -1007,10 +1013,16 @@ static Story make() {
           drive(tale::at(3504.5f, -819.8f, 69), "Halina's life to Ashland Avenue. The piano hears every hole", 0).smooth("PIANO", "tune").if_(is("first") && is("last")).later(16, {{HALINA, "The first winter I knew nobody. I phoned a man for the snow. He never came."}, {HALINA, "I did it with a frying pan. Next day there was a shovel at the door. Nobody ever said."}}),
           drive(tale::at(3504.5f, -819.8f, 69), "Halina's life to Ashland Avenue. The piano is not tied to much", 0).smooth("PIANO", "tune").from(.55f).if_(!(is("first") && is("last"))).later(16, {{HALINA, "The first winter I knew nobody. I phoned a man for the snow. He never came."}, {HALINA, "I did it with a frying pan. Next day there was a shovel at the door. Nobody ever said."}}),
           out(HALINA),
-          talk({{HALINA, "Listen! That one was dead for thirty years. Did you hit something? Hit it again.", is("tune")}, {HALINA, "Not a scratch. You drive like a hearse. That's a compliment.", !is("tune")}, {HALINA, "Tenth floor. I can see my own chimney."}, {YOU, "Whose shovel was it?"}, {HALINA, "He thinks I don't know. The plant goes with you. It doesn't like elevators."}}),
-          until([](Run &r, float) {  // at her feet, wherever the truck stands: a fixed place could end up under it
+          until([](Run &r, float) {  // he goes round to her: the truck stands between them
             const CastMember &a = missions.act[HALINA];
-            if (!now.pot) now.pot = true, now.potAt = onLand(a.on ? a.p + yawDir(a.yaw) * .55f : tale::at(3501.2f, -819.6f).at());
+            if (!r.there(HALINA)) return false;
+            if (!now.pot) now.pot = true, now.potAt = onLand(a.p + yawDir(a.yaw) * .6f);  // at her feet, wherever the truck stands
+            missions.goal(a.p, "See Halina to her door", .8f);
+            if (!r.afoot()) return gDash.hint("Get out", .2f), false;
+            return near2(a.p, hero.p, 2.6f, 3);
+          }),
+          talk({{HALINA, "Listen! That one was dead for thirty years. Did you hit something? Hit it again.", is("tune")}, {HALINA, "Not a scratch. You drive like a hearse. That's a compliment.", !is("tune")}, {HALINA, "Tenth floor. I can see my own chimney."}, {YOU, "Whose shovel was it?"}, {HALINA, "He thinks I don't know. The plant goes with you. It doesn't like elevators."}}),
+          until([](Run &r, float) {
             missions.goal(now.potAt, "Take the plant. It is yours now", .8f);
             if (!near2(now.potAt, hero.p, 2.6f, 3)) return false;
             if (!r.afoot()) return gDash.hint("Get out for that", .2f), false;
@@ -1056,6 +1068,6 @@ static bool storyHouse(vec2 door) {  // homes.h: sold to somebody of a story
   using namespace tale;
   if (!stories.on() || oak::houseNo() < 0 || len(Kit::homes()[oak::houseNo()].door - door) > 1) return false;
   for (size_t i = 0; i < stories.all_.size(); i++)
-    if (stories.book()[i] == &oak::story()) return stories.all_[i].m.n > oak::story().find("house");
+    if (stories.book()[i] == &oak::story()) return stories.all_[i].m.n > oak::story().find("house") || (stories.run_ && &stories.run_->story == &oak::story() && !strcmp(stories.run_->ch.key, "house"));  // nor while he shows it to her
   return false;
 }

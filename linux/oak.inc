@@ -144,6 +144,12 @@
         near_ = len(way - to) > .01f ? .15f : .55f, to = way;
       }
     }
+    if (tale::oak::now.pot)
+      if (const Vehicle *v = missions.veh(0)) {  // round the front of the truck
+        const vec3 f = flat(v->fwd()), n{-f.z, 0, f.x}, me = hero.p - v->p, it = to - v->p;
+        const float X = v->s().half.x + 1.4f, Z = v->s().half.z + 1;
+        if (dot(me, n) * dot(it, n) < 0 && fabsf(dot(me, f)) < X + 2) to = v->p + f * X + n * (dot(me, f) > X - .5f ? (dot(it, n) > 0 ? Z : -Z) : (dot(me, n) > 0 ? Z : -Z)), near_ = .2f;
+      }
     const vec3 w = flat(to - hero.p);
     const float d = len(w);
     if (d > 60 && c.n[1] > 0) {
