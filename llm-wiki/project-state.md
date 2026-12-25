@@ -314,3 +314,5 @@ gear, cards, film references, the fair; 6 sports; 7 three screens and VR; 8 Squi
 Dundas (McCormick to Highbury), Kilally Road and Sandford Street open although OpenStreetMap has them under construction.
 Riding trains (owner's idea, same day), with the exploring tasks: run beside a slow freight, grab the ladder, walk the roofs, low bridges,
 falls that hurt, police at the next crossing; standing on moving things first (flat car, pickup, bus), also for others online.
+Quality means realism more than anything (owner, 2026-12-24): a change is better when it looks and moves more like the real London, measured
+against photos and the way things behave, not when it is prettier, sharper or more colourful. Time won goes there first.
