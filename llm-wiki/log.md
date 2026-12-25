@@ -2,6 +2,9 @@
 
 ## 2026-12-25
 
+- The sky of the hour: sun, moon, planets, stars, Milky Way, eclipses (`src/heaven.h`, `src/night.inc`),
+  checked by `tools/sky_check.py`; satellites and northern lights are made up, only their rarity and
+  the places and nights of the meteor showers are real.
 - [Delaware Speedway](speedway.md) added: map to longitude -81.45, track, stock cars, race
   nights; what is measured, what is guessed, what a wider pack changes.
 - [Realism list](realism-list.md): thirty differences between game and photographs or
@@ -47,7 +50,11 @@
   Each red and each overlap over .4 m names itself in the log.
 - Queues got away slowly because of the first car to turn left: its path had a kink in the
   middle of a divided crossing, driven at 1.5 m/s. `sweep()` in `src/map.h` makes one curve
-  of it. It keeps clear of those who turn left from the other side, or both lock in the middle. And nobody at a green light lets in who stands at the red one.
+  of it. It keeps clear of those who turn left from the other side, or both lock in the middle. He waits before
+  the way of those who come straight on; `sweeps` lists what still comes near it. And nobody at a green light lets in who stands at the red one.
+- Behind the player's own siren cars at a red light close up, steer aside, and the first ones roll
+  up to 5 m into the crossing (`Agent::part`, `edge`). For other sirens nobody passes a red light.
+- A replay and a clip keep `gSignals` for every tick: online it jumps with every pause.
 - Two face to face: who gives way stays back until the other one is past (`Agent::letsT`).
   Whoever has room behind him goes back, if the one who should cannot.
 - Where a lane ends the one whose nose is ahead goes. Nobody passes something on the other

@@ -91,6 +91,7 @@
 
 #include "src/math.h"
 #include "src/cost.h"
+#include "src/heaven.h"
 #include "src/renderer.h"
 #include "src/signage.h"
 #include "src/underpass.h"

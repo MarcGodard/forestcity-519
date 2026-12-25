@@ -1,5 +1,5 @@
   // ---- one real shop front over its shop, as tools/cities/<name>.json has it under "fronts" by the name on the board ----
-  // wall mat    colour, brick (usual) stone plain metal           rows  from the first floor up, "kind:how many", kinds flat seg arch wide none; "seg:4,arch:2-2": in groups; "0": one floor
+  // wall mat    colour, brick (usual) painted stone plain metal           rows  from the first floor up, "kind:how many", kinds flat seg arch wide none; "seg:4,arch:2-2": in groups; "0": one floor
   // h G         height of the roof and of the ground floor, else 4.1 m and what the rows need; the bake cuts a house of that size and "w" out of the block
   // ww wh       width of a window in metres, its share of a floor  trim  colour round the windows    frame  of the sashes    sill
   // row         how high a floor may be, 3.9 m if it does not say: for the one tall window of a theatre
@@ -13,14 +13,18 @@
   void knownWindow(MB &m, const std::string &kind, float x, float y, float w, float h, const TownLook &k, int cell, bool fine) {
     const unsigned trim = k.ink("trim", 0xd8ccb4), frame = k.ink("frame", 0x2a2a2c);
     const bool arched = kind == "arch", seg = kind == "seg";
-    const float a = x - w * .5f, b = x + w * .5f, up = y + h - (arched ? w * .5f : 0);
-    if (arched) {
-      if (fine) arch(m, x, y - .02f, w + .3f, h + .17f, .05f, S(trim, M_STONE, .8f, 0, .5f), false, 6);
+    const float a = x - w * .5f, b = x + w * .5f, up = y + h - (arched ? w * .5f : 0), rev = reveal(kind);
+    if (fine) {
+      sashWindow(m, {0, 0, x, y, w, h, arched}, frame, rev, cell, k.is("bars", "steel") ? 3 : kind == "wide" ? 4 : k.has("bars") ? atoi(k.get("bars")) : (cell >> 2) % 3 == 0 ? 1 : 0, kind != "wide" && !arched && cell % 17 == 3 ? h * .16f : 0);
+      if (kind != "wide") windowGear(m, {0, 0, x, y, w, h, arched}, rev, (uint32_t)cell * 37u);
+    } else if (arched) {
       arch(m, x, up - .01f, w, w * .5f + .01f, .09f, S(0x39464e, M_PLAIN, .12f), false, 6);
     }
-    m.st = S(0xffffff, M_WINDOW, .1f);
-    const float u = cell * 3.1f + (3.1f - w) * .5f, v = 3.f * (cell % 7) + .4f;
-    m.quadUV({a, y, .09f}, {b, y, .09f}, {b, up, .09f}, {a, up, .09f}, {u, v, u + w, v + (up - y)});
+    if (!fine) {
+      m.st = S(0xffffff, M_WINDOW, .1f);
+      const float u = cell * 3.1f + (3.1f - w) * .5f, v = 3.3f * (cell % 7) + .55f;
+      m.quadUV({a, y, .09f}, {b, y, .09f}, {b, up, .09f}, {a, up, .09f}, {u, v, u + w, v + (up - y)});
+    }
     if (k.has("shut") && !arched && kind != "wide") {
       m.st = S(k.ink("shut", 0), M_WOOD, .8f);
       const float t = std::min(.42f, w * .36f);
@@ -39,20 +43,17 @@
       m.quad({p, u_ - .14f, d}, {q, u_ - .14f, d}, {q, u_, d}, {p, u_, d});
     }
     if (!fine) return;
-    m.st = S(frame, M_PLAIN, .6f);
-    for (float q : {a, b - .07f}) m.bbox({q, y, 0}, {q + .07f, up, .15f}, 28);
-    m.bbox({a + .07f, y, 0}, {b - .07f, y + .07f, .15f}, 19);
-    m.bbox({a + .07f, y + (up - y) * .52f, 0}, {b - .07f, y + (up - y) * .52f + .06f, .13f}, 19);
-    if (!arched) m.bbox({a + .07f, up - .07f, 0}, {b - .07f, up, .15f}, 19);
     m.st = S(trim, M_STONE, .8f, 0, .5f);
-    m.bbox({a - .12f, y - .16f, 0}, {b + .12f, y, .2f}, 16);  // sill
+    m.bbox({a - .1f, y - .13f, -rev}, {b + .1f, y, .1f}, 16);  // sill
     if (seg) {                                               // a flat arch of bricks over it
       const float r = w * .5f + .16f;
       std::vector<vec2> o;
       for (int i = 0; i <= 6; i++) o.push_back({x - r + 2 * r * i / 6, up + .2f + .18f * sinf(PI * i / 6)});
-      for (int i = 0; i < 6; i++) m.quad({o[i].x, up, .1f}, {o[i + 1].x, up, .1f}, {o[i + 1].x, o[i + 1].y, .1f}, {o[i].x, o[i].y, .1f});
+      for (int i = 0; i < 6; i++) m.quad({o[i].x, up, .06f}, {o[i + 1].x, up, .06f}, {o[i + 1].x, o[i + 1].y, .06f}, {o[i].x, o[i].y, .06f});
     } else if (kind == "flat")
-      m.bbox({a - .12f, up, 0}, {b + .12f, up + .24f, .12f}, 16);
+      m.bbox({a - .12f, up, 0}, {b + .12f, up + .24f, .05f}, 16);
+    else if (arched)
+      bow(m, x, up, w, w * .5f, .2f, .06f);
   }
   void knownFront(MB &m, const TownLook &k, float w, float G, float total, int seed, bool fine) {
     const Finish wall = townMat(k, k.ink("wall", 0xb8a884), "brick");
@@ -60,7 +61,7 @@
     const unsigned cor = k.ink("cor", 0x3c3632);
     const float top = total + k.num("up", corn == "none" ? .5f : .9f), head = k.num("head", 0);
     m.st = wall;
-    flatWall(m, 0, w, G, top, .02f);
+    if (!fine) flatWall(m, 0, w, G, top, .02f);
     m.quad({w, total, -.3f}, {0, total, -.3f}, {0, top, -.3f}, {w, top, -.3f});
     m.quad({0, top, .02f}, {w, top, .02f}, {w, top, -.3f}, {0, top, -.3f});
     for (float s : {.02f, w - .02f}) m.quad({s, total, -.3f}, {s, total, .02f}, {s, top, .02f}, {s, top, -.3f}), m.quad({s, total, .02f}, {s, total, -.3f}, {s, top, -.3f}, {s, top, .02f});
@@ -102,6 +103,7 @@
         knownWindow(m, kind, edge + (i + .5f + (gap > 0 ? g * gap : 0)) * pitch, y + (F - high) * .52f, wide, high, k, (seed * 13 + (int)r * 31 + i) % 600, fine);
       }
     }
+    if (fine) m.st = wall, piercedWall(m, 0, w, G, top, .02f, win, win.empty() ? 0 : win[0].w > 1.7f && !win[0].arch ? reveal("wide") : reveal("flat"), corn == "none" ? .55f : .4f);
     if (k.has("panel")) {
       const float y = total - std::max(head, .9f) + .1f, e = std::min(1.2f, w * .16f);
       m.st = S(k.ink("panel", 0), M_STONE, .8f, 0, .5f);
@@ -112,12 +114,14 @@
       for (float x : {0.f, w - pil}) m.bbox({x + .02f, G, 0}, {x + pil - .02f, top - .3f, .14f}, 16 | 4);
     }
     frontParts(m, k, w, G, total, top, win, fine);
+    if (fine) frontGear(m, w, G, total, top, win, (uint32_t)seed, wall.mat == M_BRICK);
     if (corn == "none") {
-      m.st = S(cor, M_PLAIN, .7f);
+      m.st = boardMat(rgb(cor));
       m.bbox({.03f, top, -.33f}, {w - .03f, top + .1f, .1f}, 0);
+      if (fine) m.bbox({.03f, top - .09f, 0}, {w - .03f, top, .055f}, 16);  // its edge turned down
       return;
     }
-    m.st = S(cor, M_PLAIN, .7f);
+    m.st = boardMat(rgb(cor));
     if (corn == "mansard") {
       const float h = k.num("tall", 2.3f);
       m.bbox({.03f, top - .3f, 0}, {w - .03f, top, .4f}, 16);
@@ -148,7 +152,7 @@
         m.st = wall;
         m.quad({a.x, top, .02f}, {b.x, top, .02f}, {b.x, b.y, .02f}, {a.x, a.y, .02f});
         m.quad({b.x, top, -.3f}, {a.x, top, -.3f}, {a.x, a.y, -.3f}, {b.x, b.y, -.3f});
-        m.st = S(cor, M_PLAIN, .7f);
+        m.st = boardMat(rgb(cor));
         m.quad({a.x, a.y - .05f, .28f}, {b.x, b.y - .05f, .28f}, {b.x, b.y + .28f, .28f}, {a.x, a.y + .28f, .28f});
         m.quad({a.x, a.y + .28f, .28f}, {b.x, b.y + .28f, .28f}, {b.x, b.y + .28f, -.32f}, {a.x, a.y + .28f, -.32f});
         m.quad({b.x, b.y - .05f, -.32f}, {a.x, a.y - .05f, -.32f}, {a.x, a.y + .28f, -.32f}, {b.x, b.y + .28f, -.32f});
@@ -167,16 +171,35 @@
       m.st = wall;
       m.quad({c - r, top, .02f}, {c + r, top, .02f}, {c, top + h, .02f}, {c, top + h, .02f});
       m.quad({c + r, top, -.3f}, {c - r, top, -.3f}, {c, top + h, -.3f}, {c, top + h, -.3f});
-      m.st = S(cor, M_PLAIN, .7f);
+      m.st = boardMat(rgb(cor));
       for (float s : {-1.f, 1.f}) {
         const vec3 A{c + s * (r + .15f), top, 0}, B{c, top + h, 0}, U{0, .28f, 0}, f{0, 0, .28f}, b{0, 0, -.32f};
         const auto q = [&](vec3 a, vec3 b_, vec3 c_, vec3 d) { s < 0 ? m.quad(a, b_, c_, d) : m.quad(b_, a, d, c_); };
         q(A + f, B + f, B + f + U, A + f + U), q(A + f + U, B + f + U, B + b + U, A + b + U), q(B + b, A + b, A + b + U, B + b + U), q(B + f, A + f, A + b, B + b);
       }
     }
-    m.st = S(cor, M_PLAIN, .7f);
-    m.bbox({.03f, top - .32f, 0}, {w - .03f, top + .06f, d}, 0);
-    if (!fine || corn != "bracket") return;
-    for (float x = .35f; x < w - .25f; x += .8f) m.bbox({x - .09f, top - .8f, 0}, {x + .09f, top - .32f, d * .75f}, 16);
-    m.bbox({.03f, top - .95f, 0}, {w - .03f, top - .8f, .12f}, 16);
+    m.st = boardMat(rgb(cor));
+    if (!fine) return m.bbox({.03f, top - .32f, 0}, {w - .03f, top + .06f, d}, 0);
+    m.bbox({.03f, top - .32f, 0}, {w - .03f, top - .2f, d * .62f}, 0), m.bbox({.03f, top - .2f, 0}, {w - .03f, top - .04f, d * .88f}, 0), m.bbox({.03f, top - .04f, 0}, {w - .03f, top + .03f, d}, 0);  // its mouldings
+    m.st = S(rgb(cor) * .8f, M_METAL, .6f);
+    m.bbox({.03f, top + .03f, -.34f}, {w - .03f, top + .06f, d + .02f}, 0);
+    if (corn != "bracket") return;
+    Rng q(seed * 53 + 9);  // no two rows of brackets alike
+    const int n = std::max(3, (int)roundf(w / q.r(.5f, 1.5f)));
+    const float bw = q.r(.05f, .1f), bh = q.r(.34f, .6f), bd = d * q.r(.55f, .8f);
+    const bool two = q.chance(.3f), scroll = q.chance(.7f);
+    m.st = boardMat(rgb(cor));
+    for (int i = 0; i < n; i++)
+      for (int j = 0; j <= two; j++) {
+        const float x = .16f + (w - .32f) * i / (n - 1) + (two ? j ? .15f : -.02f : 0) * (i + 1 < n ? 1 : -1);
+        m.bbox({x - bw, top - .32f - bh * (scroll ? .45f : 1), 0}, {x + bw, top - .32f, bd}, 16);
+        if (scroll) m.quad({x - bw, top - .32f - bh, .03f}, {x + bw, top - .32f - bh, .03f}, {x + bw, top - .32f - bh * .45f, bd}, {x - bw, top - .32f - bh * .45f, bd}), m.bbox({x - bw, top - .32f - bh, 0}, {x + bw, top - .32f - bh * .45f, bd * .45f}, 16);
+      }
+    const float fz = top - .34f - bh;
+    m.bbox({.03f, fz - .13f, 0}, {w - .03f, fz, .1f}, 16);
+    if (n > 5 && !two && q.chance(.5f))
+      for (int i = 0; i + 1 < n; i++) {  // boards between them
+        const float a = .16f + (w - .32f) * i / (n - 1) + bw + .06f, b = .16f + (w - .32f) * (i + 1) / (n - 1) - bw - .06f;
+        if (b - a > .15f) m.bbox({a, fz + .07f, 0}, {b, top - .39f, .05f}, 16);
+      }
   }
