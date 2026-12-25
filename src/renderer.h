@@ -952,6 +952,10 @@ void main(){
     { float green=uSeas.y+uSeas.z,cl=texture(uNoise,p*.55+.2).b; alb*=green>.5?mix(1.,.62,smoothstep(1.0,1.25,vC.r/max(vC.g,1e-3))):.66; alb*=(.58+.52*cl+.32*texture(uNoise,p*.23+.6).r)*mix(1.,.50+g,bl);      // clover, tufts, a mower's uneven work
       float bare=smoothstep(.60,.74,ns(p*.083+.37)*.7+q*.3)*.45; if(par>.2) bare=max(bare,.62*smoothstep(.9,.05,uv.y+(texture(uNoise,p*.35).r-.5)*1.3)); alb=mix(alb,vec3(.088,.074,.034)*(.6+.8*g),bare*(green>.5?.75*uSeas.y+.25:.3)); }      // straw in July, first of all along the hot kerb
     alb*=1.+(texture(uNoise,p*.31).b-.5)*2.2*(1.-smoothstep(.012,.05,fg))+(texture(uNoise,p*.083+.4).b-.5)*1.3*(1.-smoothstep(.05,.2,fg));      // tufts, down to where a pixel swallows them
+    float farm=smoothstep(1.08,1.18,vC.r/max(vC.g,1e-3)); if(farm>0.){      // farmland by the day of the year: bare earth in rows, corn or beans from the middle of June, stubble once it is in
+      float d=uYear.x,row=mix(.5+.5*sin((p.x*.31+p.y*.95)*8.27+(q-.5)*1.5),.5,smoothstep(.06,.25,fg)),crop=smoothstep(158.,196.,d)*(1.-smoothstep(262.,290.,d)),cut_=smoothstep(262.,290.,d);
+      vec3 soil=vec3(.098,.074,.050)*(.62+.55*row),s=mix(mix(soil,vec3(.048,.078,.020)*(.55+.75*row),crop*(.55+.45*row)),mix(soil,vec3(.200,.155,.085),.35+.45*row),cut_);
+      alb=mix(alb,s*(.70+.34*l+.30*q)*(.62+.76*g),farm); lf*=1.-farm; }
 #endif
     alb=mix(alb,mix(vec3(.36,.20,.03),vec3(.30,.09,.02),h21(li+9.)),lf*.9); rough=.92; wrap=.25; if(hi) N=bump(N,(b+g)*bl*.5+q*.5,.02*bl+.004); alb*=mix(1.,mix(.72,.88,uNight),uWet)*(1.+.8*uNight);
 #ifdef TOWN
