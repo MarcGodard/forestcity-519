@@ -6097,6 +6097,9 @@ struct Fx {
   void roadSpray(const Snap &s, float dt) {
     static vec3 at[VEH_MAX];
     static uint32_t gen[VEH_MAX] = {};
+    static bool splash[VEH_MAX];  // wheels on a wet road under the open sky
+    static int turn = 0;
+    turn++;
     for (int i = 0; i < VEH_MAX; i++) {
       const VehS &c = s.veh_[i];
       if (c.kind < 0 || flies(c.kind) || len(c.p - s.pos) > 80) {
@@ -6107,7 +6110,13 @@ struct Fx {
       const bool known = gen[i] == c.gen;
       at[i] = c.p, gen[i] = c.gen;
       const float sp = len(flat(v));
+      if (!known) splash[i] = false;
       if (!known || sp < 5 || sp > 75) continue;
+      if ((turn + i) % 8 == 0) {
+        const Ground g = W.ground(c.p.x, c.p.z, c.p.y + .5f);
+        splash[i] = g.surf != SF_GRASS && g.surf != SF_DIRT && c.p.y - g.y < .35f && W.ray(c.p + vec3{0, VEH[c.kind].half.y * 2 + .4f, 0}, {0, 1, 0}, 30) > 29.9f;
+      }
+      if (!splash[i]) continue;
       const VehSpec &q = VEH[c.kind];
       const bool two = q.cls != VC_CAR, big = q.half.x > 3.2f;
       const float k = sat((sp - 5) / 22) * sat(gEnv.wet * 1.3f);
