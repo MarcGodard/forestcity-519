@@ -22,11 +22,12 @@ static void cityRests() {
   edge.restore();
   W.stream(hero.p, {0, 0, 0}, true);
 }
-static void nightInCells() {
+static void nightInCells(long fee) {
   if (!gEnv.live) gEnv.pass(((gEnv.hour < 4 ? 9 : 33) - gEnv.hour) * 60);
   cityRests();
-  if (gEnv.live) gDash.say("RELEASED", "While you sat, the city cleaned up after you.", 0xe8e4da, 4);
-  else gDash.say("RELEASED", "You spent the night in the cells. It is nine in the morning, and the city has cleaned up after you.", 0xe8e4da, 4);
+  const std::string fine = fee > 0 ? " and a fine of $" + commas(fee) : "";
+  if (gEnv.live) gDash.say("RELEASED", "Some time in the cells" + fine + ". The city has cleaned up after you.", 0xe8e4da, 4);
+  else gDash.say("RELEASED", "A night in the cells" + fine + ". It is nine in the morning, and the city has cleaned up after you.", 0xe8e4da, 4);
 }
 // Between two chapters of a story days or months go by. Shops, shifts, work of the phone, seasons and weather follow from the date; the bank pays for one day, as for every night.
 static void weeksPass(int minutes, const std::string &line) {
@@ -45,14 +46,15 @@ static void weeksPass(int minutes, const std::string &line) {
   gDash.say(Env::date(gEnv.day) + ", " + Env::clock(gEnv.hour), span + ". " + line, Stories::COL, 5);
 }
 // They keep him six to ten hours, until it is day if that will do.
-static void afterHospital() {
-  if (gEnv.live) return gDash.say("PATCHED UP", "Good as new. The others did not wait.", 0xe8e4da, 4);
+static void afterHospital(long fee) {
+  const std::string bill = fee > 0 ? " The bed was free, the ambulance cost $" + commas(fee) + "." : "";
+  if (gEnv.live) return gDash.say("PATCHED UP", "Good as new. The others did not wait." + bill, 0xe8e4da, 4);
   int h = 6;
   const auto light = [](float t) { return t = fmodf(t, 24), t >= 8 && t < 19; };
   while (h < 10 && !light(gEnv.hour + h)) h++;
   if (!light(gEnv.hour + h)) h = 8;
   gEnv.pass(h * 60);
-  gDash.say("PATCHED UP", fmt("They kept you for %d hours. It is ", h) + Env::clock(gEnv.hour) + ".", 0xe8e4da, 4);
+  gDash.say("PATCHED UP", fmt("They kept you for %d hours. It is ", h) + Env::clock(gEnv.hour) + "." + bill, 0xe8e4da, 4);
 }
 // Alone, a broken house is put up again an hour after the last blow, as the server does it for two.
 static void mendInTime() {
