@@ -2070,7 +2070,7 @@ inline void Garage::hurt(int i, vec3 p, vec3 dir, float amount, int by, bool sho
   if (i < 0 || !v[i].on || v[i].wrecked) return;
   Vehicle &c = v[i];
   float full = 0;
-  c.health = std::max(0.f, c.health - amount * (armoured(c.kind) ? .03f : 1));
+  c.health = std::max(0.f, c.health - amount * (!armoured(c.kind) ? 1 : shot ? 0 : .03f));  // else a tank among police for six minutes blows up before the army is there
   if (c.s().cls == VC_CAR && !armoured(c.kind)) {
     vec3 l = c.local(p), m = qrot(qconj(c.q), dir);
     dent(c, -1, l, m, clampf(amount * .5f, .01f, .2f), full);
@@ -5248,6 +5248,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     }
     if (k == VK_PLANE && char_ <= .85f) R.inst(&A.air[2], X * mTrans(PLANE_PROP + vec3{.12f, 0, 0}) * mQuat(qaxis({1, 0, 0}, o.ex[3])));
     if (k == VK_TANK) {
+      if (nameless(k, o.col)) R.inst(&A.tank[5], X);
       if (Z < 60) drawTank(o, X, sim.scope && at == s.veh);
       else R.inst(&A.tank[0], X * mTrans(TANK_RING) * mQuat(qaxis({0, 1, 0}, -o.ex[0])));
     }

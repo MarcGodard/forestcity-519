@@ -521,7 +521,8 @@ struct Front {
     if (in.hit[K_MUSIC]) option(0, 1);
     int at = over();
     if (page == CHART) {
-      if (in.hit[K_T] && in.down[K_MANUAL] && gTown.on && !title && !settle) {
+      chart.leaps = cards.whole() && !gEnv.live && !title;
+      if (Beam::keys(in) && gTown.on && !title && !settle) {
         in.hit[K_T] = false;
         if (const char *no = chart.armed ? nullptr : Beam::why()) chart.flash = no, chart.flashT = 0, snd.play(SX_CLICK, .6f, 0, .7f);
         else chart.armed = !chart.armed, tick_(chart.armed ? 1.7f : 1.1f);

@@ -118,7 +118,7 @@ struct SaveData {
     v.set("tapes", tapes, TAPE_N);
     v.set("jumps", jumps, JUMP_N);
     v.set("races", races, RACE_N);
-    v.set("spots", spots, SPOT_N);
+    v.set("spots", spots, SPOT_MAX);
     v.num("lap", lap, 0, 3600);
     v.num("speedway_lap", oval, 0, 3600);
     v.num("speedway_day", ovalDay, 0, 99999);

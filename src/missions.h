@@ -2376,12 +2376,23 @@ struct TrickDef {
   vec3 p;
   float r, time;
   long score, pay;
+  const char *level = "";  // told before he starts
 };
-static TrickDef SPOTS[] = {{"THE BLOCK", {-24, 1, 6.6f}, 75, 60, 8000, 400},     {"BRYANT PARK", {600, 1, 392}, 90, 60, 9000, 500},
+static const int SPOT_MAX = 16;
+static TrickDef SPOTS[SPOT_MAX] = {{"THE BLOCK", {-24, 1, 6.6f}, 75, 60, 8000, 400},     {"BRYANT PARK", {600, 1, 392}, 90, 60, 9000, 500},
                                  {"THE BOWL", {527, 1.6f, -1001}, 45, 60, 12000, 700}, {"FIREHOUSE", {-1574, 41, -362}, 40, 60, 15000, 900},
                                  {"RINK SIDE", {776, 1, -196}, 60, 60, 8000, 600},     {"PIER PRESSURE", {-470, 1, 640}, 70, 60, 6000, 500},
                                  {"HOME PLATE", {-1500, 41, 300}, 60, 60, 15000, 800}, {"UPTOWN MARBLE", {1350, 1, -482}, 60, 60, 12000, 800}};
-static const int SPOT_N = sizeof SPOTS / sizeof *SPOTS;
+static int SPOT_N = 8;  // a real city has as many as it has skate parks, see town_places.h
+// In a real city: small parks are for a first try, big ones and the deep bowls for who can do it.
+static void spotLevel(TrickDef &d) {
+  const std::string n = std::string("|") + d.name + "|";
+  const auto in = [&](const char *l) { return strstr(l, n.c_str()) != nullptr; };
+  d.r = 70;
+  if (in("|THE SQUARE|CONSTITUTION SKATE PARK|WEST LIONS SKATE PARK|ST. JULIEN SKATE PARK|NAOMI ALMEIDA SKATE PARK|MEDWAY SKATE BOWL|")) d.level = "easy", d.score = 1500, d.time = 90, d.pay = 200;
+  else if (in("|WHITE OAKS SKATE PARK|KIWANIS SKATE PLAZA|CARLING HEIGHTS SKATE PARK|")) d.level = "hard", d.score = 10000, d.time = 60, d.pay = 900;
+  else d.level = "medium", d.score = 4000, d.time = 75, d.pay = 450;
+}
 static const struct {
   int kind;
   const char *what;
@@ -3052,7 +3063,7 @@ void Missions::tricks(float dt) {
   if (fresh) {
     num[0] = d.time;
     num[1] = (float)sk8.score;
-    gDash.say(d.name, fmt("%s points in %.0f seconds", commas(d.score).c_str(), d.time), 0xff8ad0, 2.5f);
+    gDash.say(d.name, fmt("%s%s%s points in %.0f seconds", d.level, *d.level ? ": " : "", commas(d.score).c_str(), d.time), 0xff8ad0, 2.5f);
     sk8.recent.clear();
   }
   num[0] -= dt;
@@ -3070,7 +3081,7 @@ void Missions::tricks(float dt) {
     long p = first ? d.pay : d.pay / 4;
     places.pay(p);
     gDash.say("SPOT CLEARED", fmt("%s  %d/%d  $%s", d.name, __builtin_popcount(beaten), SPOT_N, commas(p).c_str()), 0xff8ad0, 4);
-    if (first && __builtin_popcount(beaten) == SPOT_N) places.pay(5000, "Every spot in two states");
+    if (first && __builtin_popcount(beaten) == SPOT_N) places.pay(5000, gTown.on ? "Every skate spot in town" : "Every spot in two states");
     snd.play(SX_CHEER, .8f);
     quit("");
   } else if (len(flat(hero.p - d.p)) > d.r)
@@ -3270,7 +3281,7 @@ void Missions::idle(float dt) {
     return;
   }
   for (int i = 0; i < SPOT_N; i++)
-    if (spot(SPOTS[i].p, 0xff8ad0, BI_SKATE, SPOTS[i].name, fmt("%s, %s points", SPOTS[i].name, commas(SPOTS[i].score).c_str()),
+    if (spot(SPOTS[i].p, 0xff8ad0, BI_SKATE, SPOTS[i].name, fmt("%s, %s%s%s points", SPOTS[i].name, SPOTS[i].level, *SPOTS[i].level ? ", " : "", commas(SPOTS[i].score).c_str()),
              hero.mode == PM_BOARD || (c && c->kind == VK_BMX), gear.on(Gear::DECK) ? "bring the board (G) or a BMX" : "your skateboard is at home. Fetch it, or bring a BMX", 2.2f)) {
       sideBegin(TRICKS, i);
       return;

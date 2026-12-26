@@ -78,8 +78,8 @@ def read(name):
 
 class Pack:
     """A baked city, to change the lists of its tiles in place: roads, and tiles as they are unpacked."""
-    def __init__(self, name):
-        with open(f"{ROOT}/cities/{name}.city", "rb") as f: self.al = al = f.read()
+    def __init__(self, name, path=None):
+        with open(path or f"{ROOT}/cities/{name}.city", "rb") as f: self.al = al = f.read()
         _, v, _, z = struct.unpack_from("<4sIII", al); h = zlib.decompress(al[16:16 + z]); p = 0
         with open(f"{ROOT}/tools/city_bake.py") as f:
             if f"\nVERSION = {v}\n" not in f.read(): sys.exit("this pack is of another version: needs a bake")

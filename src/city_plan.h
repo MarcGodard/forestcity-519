@@ -28,7 +28,7 @@ struct Chart {
     uint8_t c[4];
   };  // the corner moves along n by w metres, by `least` pixels at the least, and half a pixel in or out for the soft edge
   static constexpr unsigned WATER = 0x16384a, ROAD = 0x9b958d, WALK = 0x4b4850, LAND = 0x46444b, GREEN = 0x3c6334, SAND = 0x7d6c4a, WAY = 0xfbb51c,
-                            HOT = 0xd9b98a;
+                            HOT = 0xd9b98a, PATH = 0x72efda;
   std::vector<V> vb;
   GLuint vao = 0, vbo = 0, rao = 0, rbo = 0;
   GLsizei n = 0, rn = 0;
@@ -40,6 +40,24 @@ struct Chart {
     GLsizei n;
   };
   std::vector<Part> part;
+  struct PathName {
+    const Town::Path *path;
+    vec2 at;
+    float rot, length;
+  };
+  struct PathSquare {
+    int piece = -1;
+    std::vector<PathName> names;
+  };
+  std::vector<PathSquare> squares;
+  size_t firstPath = 0, pastPaths = 0;
+  static constexpr float PATH_ZOOM = .14f;
+  template <class F> void pathSquares(vec2 at, float hx, float hz, F visit) const {
+    if (squares.empty() || hidden(PATHS)) return;
+    for (int b = gTown.iz(at.y - hz) / 4; b <= gTown.iz(at.y + hz) / 4; b++)
+      for (int a = gTown.ix(at.x - hx) / 4; a <= gTown.ix(at.x + hx) / 4; a++)
+        visit(squares[b * ((gTown.nx + 3) / 4) + a]);
+  }
   std::vector<GLint> from;
   std::vector<GLsizei> many;
   struct Mark {
@@ -119,6 +137,62 @@ struct Chart {
     return o;
   }
 
+  void buildPaths(int nx, int nz, float K) {
+    if (gTown.paths.empty()) return;
+    struct Stroke {
+      int kind;
+      std::vector<vec2> p;
+    };
+    squares.resize(nx * nz);
+    std::vector<std::vector<Stroke>> lines(nx * nz);
+    auto cell = [&](vec2 p) { return gTown.iz(p.y) / 4 * nx + gTown.ix(p.x) / 4; };
+    for (auto &path : gTown.paths) {
+      const auto &p = path.p;
+      float L = 0;
+      for (size_t i = 1; i < p.size(); i++) L += len(p[i] - p[i - 1]);
+      if (L <= 0) continue;
+      const float step = L / ceilf(L / 70);
+      float next = step * .5f, at = 0;
+      int last = -1;
+      for (size_t i = 1; i < p.size(); i++) {
+        const vec2 a = p[i - 1], d = p[i] - a;
+        const float l = len(d);
+        if (l <= 0) continue;
+        if (!path.name.empty()) {
+          const float rot = atan2f(d.y, d.x);
+          for (; next < at + l; next += step) {
+            const vec2 m = a + d * ((next - at) / l);
+            squares[cell(m)].names.push_back({&path, m, rot, L});
+          }
+        }
+        // Keep the dash spacing through bends. No stroke reaches over 128 m beyond its square.
+        for (float s = 0; s < l;) {
+          const float phase = fmodf(at + s, 24);
+          const bool gap = path.kind == 2 && phase >= 15;
+          const float end = std::min(l, s + (path.kind == 2 ? (gap ? 24 : 15) - phase : 256));
+          if (gap) last = -1;
+          else {
+            const vec2 u = a + d * (s / l), v = a + d * (end / l);
+            const int j = cell((u + v) * .5f);
+            if (j != last) lines[j].push_back({path.kind, {u}});
+            lines[j].back().p.push_back(v);
+            last = j;
+          }
+          s = end;
+        }
+        at += l;
+      }
+    }
+    firstPath = part.size();
+    for (int j = 0; j < nx * nz; j++) {
+      if (lines[j].empty()) continue;
+      squares[j].piece = (int)part.size();
+      for (auto &s : lines[j]) band(s.p, s.kind == 0 ? 1.05f : .85f, .30f, Ink::C(PATH));
+      cut({gTown.x0 + (j % nx + .5f) * K, gTown.z0 + (j / nx + .5f) * K}, K);
+    }
+    pastPaths = part.size();
+  }
+
   // City packs: water and green from the ground itself, roads by rank, in squares of a kilometre so that only what shows is drawn.
   void buildTown() {
     auto C = [](unsigned h, float a = 1) { return Ink::C(h, a); };
@@ -172,6 +246,7 @@ struct Chart {
             for (vec2 q : wet[(size_t)j * gTown.nx + i]) put(q, {0, 0}, 0, 0, 0, C(0x2a6684));
         close(a, b);
       }
+    buildPaths(nx, nz, K);
     std::vector<int> by[3];
     for (size_t i = 0; i < gTown.road.size(); i++) by[gTown.road[i].rank < 2 ? 2 : gTown.road[i].rank < 4 ? 1 : 0].push_back((int)i);
     for (int k = 0; k < 3; k++) {
@@ -536,7 +611,7 @@ struct Chart {
     many.clear();
     const float R_ = (round > 0 ? round : len(vec2{ink.W, ink.H}) * .5f) / e.k;
     const vec2 mid = e.back(round > 0 ? e.mid : vec2{ink.W * .5f, ink.H * .5f});
-    for (auto &q : part)
+    auto draw = [&](const Part &q) {
       if (len(q.c - mid) < R_ + q.r) {
         if (!from.empty() && from.back() + many.back() == q.first)
           many.back() += q.n;
@@ -545,6 +620,13 @@ struct Chart {
           many.push_back(q.n);
         }
       }
+    };
+    for (size_t i = 0; i < firstPath; i++) draw(part[i]);
+    if (e.k >= PATH_ZOOM)
+      pathSquares(mid, R_ + 140, R_ + 140, [&](const PathSquare &q) {
+        if (q.piece >= 0) draw(part[q.piece]);
+      });
+    for (size_t i = pastPaths; i < part.size(); i++) draw(part[i]);
     glBindVertexArray(vao);
     glMultiDrawArrays(GL_TRIANGLES, from.data(), many.data(), (GLsizei)from.size());
     if (rn) {
@@ -695,14 +777,15 @@ struct Chart {
   // ---- switches of the legend ----
   // One bit for each BlipIcon. off: what the player has switched off, kept in the save. need: what he looks for just now, see mapNeeds(): shown all the same,
   // but not what he has switched off by hand (quiet, in the save too).
-  static constexpr long CAN = 1L << BI_SPRAY | 1L << BI_GUN | 1L << BI_HOSPITAL | 1L << BI_PRECINCT | 1L << BI_JOB | 1L << BI_SKATE | 1L << BI_HOME | 1L << BI_PLANE | 1L << BI_HELI | 1L << BI_TANK | 1L << BI_SIGHT | 1L << BI_GAS | 1L << BI_WORK | 1L << BI_GARAGE | 1L << BI_BANK | 1L << BI_STORY | 1L << BI_TRUCK | 1L << BI_FIRE,
+  static constexpr int PATHS = 30, LINES = 99;  // paths use the last bit of map_off, buses have their own switch
+  static_assert(BI_N <= PATHS, "leave a bit for paths");
+  static constexpr long CAN = 1L << PATHS | 1L << BI_SPRAY | 1L << BI_GUN | 1L << BI_HOSPITAL | 1L << BI_PRECINCT | 1L << BI_JOB | 1L << BI_SKATE | 1L << BI_HOME | 1L << BI_PLANE | 1L << BI_HELI | 1L << BI_TANK | 1L << BI_SIGHT | 1L << BI_GAS | 1L << BI_WORK | 1L << BI_GARAGE | 1L << BI_BANK | 1L << BI_STORY | 1L << BI_TRUCK | 1L << BI_FIRE,
                         OFF0 = 1L << BI_HOME;
   static constexpr unsigned OWN = 0x5fe07a;  // his own houses, never hidden
   long off = OFF0, need = 0, quiet = 0;
   bool hidden(int ic) const { return (off & ~(need & ~quiet)) >> ic & 1; }
-  enum { LINES = 99 };  // the last switch is no icon: the lines of the buses, what T does
-  static bool can(int ic) { return ic == LINES || (ic < BI_N && CAN >> ic & 1); }
-  bool shown(const Blip &b) const { return b.col == OWN || !hidden(b.icon); }
+  static bool can(int ic) { return ic == LINES || (ic >= 0 && ic <= PATHS && CAN >> ic & 1); }
+  bool shown(const Blip &b) const { return b.col == OWN || (!hidden(b.icon) && (!b.open || b.open())); }
   struct Row {
     int icon;
     float y;
@@ -909,6 +992,7 @@ struct Chart {
   bool drag = false, moved = false;
   vec2 grabAt{0, 0}, grabLook{0, 0};
   Eye eye;
+  bool leaps = false;  // he has earned beam.h, so the keys may stand below the map
   bool armed = false, beamed = false;  // the next click is for beam.h; it has come, at beamTo
   vec2 beamTo{0, 0};
   std::string flash;
@@ -1103,6 +1187,7 @@ struct Chart {
     if (gDash.goalOn) note({gDash.goal, 0xffc531, BI_GOAL, true, nullptr});
     for (auto &b : gDash.blips) note(b);
     for (auto &b : fixed) note(b);
+    if (!squares.empty()) leg.push_back({PATHS, "Paths and trails"}), lc.push_back(PATH);
     if (busCan()) leg.push_back({LINES, "Bus lines"}), lc.push_back(0xe2574c);
     const float lh = 62 + (leg.size() + 1) * 23.f, ly = 24;
     used.push_back({lx - 4, ly - 4, lw + 8, lh + 8});
@@ -1194,6 +1279,17 @@ struct Chart {
       for (auto &d : gTown.district) name(FN_MARK, clampf(24 * sqrtf(k / .3f), 13, 34), d.p, Ink::C(0xffffff, .80f), gTown.text(d.name), 0, .06f, 5);
       const float fs = clampf(14 * sqrtf(k / .45f), 12.5f, 19), hx = W_ * .5f / k + 80, hz = H * .5f / k + 80;
       std::vector<std::pair<std::string, vec2>> said;
+      auto along = [&](const std::string &txt, vec2 m, float rot, vec4 c) {
+        for (auto &q : said)
+          if (q.first == txt && len(q.second - m) * k < 420) return true;
+        if (rot > PI / 2) rot -= PI;
+        if (rot < -PI / 2) rot += PI;
+        const size_t had = used.size();
+        name(FN_DIN, fs, m, c, txt, rot, .03f, 1.5f, false, 2.4f);
+        if (used.size() == had) return false;
+        said.push_back({txt, m});
+        return true;
+      };
       for (int r_ = 0; r_ < 6; r_++) {  // big roads first; each name again only half a screen further on
         if (k < (r_ < 2 ? .02f : r_ < 3 ? .08f : r_ < 4 ? .16f : .27f)) break;
         for (auto &r : gTown.road) {
@@ -1208,21 +1304,18 @@ struct Chart {
             const int i = 1 + ((n - 1) / 2 + (j & 1 ? (j + 1) / 2 : -(j / 2)) + (n - 1) * 2) % (n - 1);
             const vec3 A = r.p[i - 1], B = r.p[i], m = (A + B) * .5f;
             if (fabsf(m.x - look.x) > hx || fabsf(m.z - look.y) > hz) continue;
-            bool twice = false;
-            for (auto &q : said) twice |= len(q.second - vec2{m.x, m.z}) * k < 420 && q.first == txt;
-            if (twice) break;
-            float rot = atan2f(B.z - A.z, B.x - A.x);
-            if (rot > PI / 2) rot -= PI;
-            if (rot < -PI / 2) rot += PI;
-            const size_t had = used.size();
-            name(FN_DIN, fs, {m.x, m.z}, Ink::C(0xffffff, r_ < 4 ? 1.f : .88f), txt, rot, .03f, 1.5f, false, 2.4f);
-            if (used.size() > had) {
-              said.push_back({txt, {m.x, m.z}});
-              break;
-            }
+            if (along(txt, {m.x, m.z}, atan2f(B.z - A.z, B.x - A.x), Ink::C(0xffffff, r_ < 4 ? 1.f : .88f))) break;
           }
         }
       }
+      if (k >= PATH_ZOOM)
+        pathSquares(look, hx, hz, [&](const PathSquare &q) {
+          for (auto &m : q.names) {
+            if (fabsf(m.at.x - look.x) > hx || fabsf(m.at.y - look.y) > hz || m.length * k < 26) continue;
+            if (k < .27f && m.path->name != "THAMES VALLEY PARKWAY") continue;
+            along(m.path->name, m.at, m.rot, Ink::C(PATH));
+          }
+        });
       if (k > 2.2f)  // close enough to tell doors apart
         for (int b = gTown.iz(look.y - hz); b <= gTown.iz(look.y + hz); b++)
           for (int a_ = gTown.ix(look.x - hx); a_ <= gTown.ix(look.x + hx); a_++)
@@ -1331,7 +1424,10 @@ struct Chart {
       if (can && over == ic) ink.box(lx + 10, yy - 11, lw - 20, 22, 5, Ink::C(0x34313b));
       Ink::Dim dim(ink, on ? 1 : .5f);
       if (ic == LINES) ink.box(lx + 18, yy - 2.5f, 18, 5, 2.5f, Ink::C(lc[i]));
-      else blip(lx + 27, yy, {{0, 0, 0}, lc[i], leg[i].first, false, nullptr}, t, 15);
+      else if (ic == PATHS) {
+        ink.box(lx + 18, yy - 4, 18, 2, 1, Ink::C(PATH));
+        for (int j = 0; j < 3; j++) ink.box(lx + 18 + 7 * j, yy + 2, 4, 2, 1, Ink::C(PATH));
+      } else blip(lx + 27, yy, {{0, 0, 0}, lc[i], leg[i].first, false, nullptr}, t, 15);
       ink.text(FN_BODY, 15.5f, lx + 48, yy, Ink::C(Ink::PAPER), leg[i].second);
       if (can) {
         ink.box(lx + lw - 42, yy - 6.5f, 26, 13, 6.5f, Ink::C(on ? Ink::CAB : 0x34313b));
@@ -1343,10 +1439,11 @@ struct Chart {
       const char *k, *d;
     };
     for (auto &e :
-         {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"T", busShown() ? "Without buses" : "Buses"}, K{"ENTER", busShown() ? "Route, stop, or how to get there" : over > 0 ? "On, off" : gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
+         {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"T", busShown() ? "Without buses" : "Buses"}, K{"SHIFT T", "Be there"}, K{"ENTER", busShown() ? "Route, stop, or how to get there" : over > 0 ? "On, off" : gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
           K{"H", "Live here"}, K{"R", "Find me"}, K{"ROWS", "Switches"}, K{"M", leave}}) {
       if ((*e.k == 'H' && (!gTown.on || busShown() || forSale())) || (!strcmp(e.k, "T") && !busCan())) continue;
       if (!strcmp(e.k, "ROWS") && !pads.on) continue;
+      if (!strcmp(e.k, "SHIFT T") && (!leaps || pads.on)) continue;
       x += ink.keys(x, y, e.k, 13) + 8;
       ink.text(FN_BODY, 16, x, y, Ink::C(Ink::PAPER), e.d);
       x += ink.width(FN_BODY, 16, e.d) + 24;

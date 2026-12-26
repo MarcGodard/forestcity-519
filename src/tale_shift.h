@@ -124,7 +124,7 @@ static void lyleDrives(Run &r, float dt) {
   Vehicle *v = r.car(1);
   const Vehicle *his = r.his();
   if (!v) return;
-  const auto hold = [&](vec3 p) { v->p.x = p.x, v->p.z = p.z, v->v = v->w = {0, 0, 0}, missions.drv[1].still = 0; };
+  const auto hold = [&](vec3 p) { v->p.x = p.x, v->p.z = p.z, v->v = v->w = {0, 0, 0}, missions.drv[1].still = r.heldT = 0; };  // heldT: or he is set down past the gate after 36 s
   if (!r.m.get("off")) {
     red = false;
     if (his && his->s().cls != VC_BICYCLE && len(his->v) > 2 && len(flat(his->p - v->p)) < 30) return r.m.set("off", 1);
@@ -132,8 +132,23 @@ static void lyleDrives(Run &r, float dt) {
     return gDash.hint(his ? "He is on his last bite. Get behind him" : "Get a car first. He is on his last bite", .2f);
   }
   if (len(v->v) < 5) r.still = std::max(0.f, r.still - dt / 6);  // everybody stands behind him at a light
-  float most = len(flat(v->p - hero.p)) > 110 ? 6 : 99, at_;
-  const int on = gMap.nearest(v->p, &at_, norm(flat(v->fwd())), false, 6);
+  missions.drv[1].still = missions.drv[1].ai.stuck = 0, missions.drv[1].ai.jams = 0;  // in a queue he waits: Pilot would back out of it, take side streets and in the end turn up somewhere else
+  v->health = std::max(v->health, .5f);  // ten minutes of nudges in a queue do not end the chapter, a real crash does
+  const vec3 f = norm(flat(v->fwd()));
+  const float away = len(flat(v->p - hero.p));
+  float most = away > 110 ? 6 : 99, at_;
+  const int in = gMap.nearest(v->p, &at_, f, true, 6);
+  bool rails = false;
+  for (auto &e : trains.cross)
+    if (const vec3 q = flat(e.p - v->p); len(q) < 70) {
+      const float x = dot(q, f);
+      rails |= len(q) < 25;
+      if (e.shut <= .02f || x < 0 || fabsf(cross(f, q).y) > 9) continue;
+      r.heldT = 0;
+      if (const float left = x - e.half - v->s().half.x - 4; left > -2) most = std::min(most, sqrtf(5.2f * std::max(0.f, left)));
+    }
+  if (away > 140 && !rails && (in < 0 || !gMap.lane[in].link)) most = std::min(most, clampf((165 - away) * .25f, 0, 6));  // a train or a light came between them: he has time, and nobody loses him by bad luck
+  const int on = gMap.nearest(v->p, &at_, f, false, 6);
   if (on >= 0)
     if (const Lane &q = gMap.lane[on]; q.n1 >= 0 && gMap.node[q.n1].signal && gMap.lamp(q, gTime) != SG_GREEN)
       if (const float left = q.len - at_ - 4; left > -1 && left < 40) most = std::min(most, sqrtf(5.2f * std::max(0.f, left)));
@@ -297,7 +312,7 @@ static const Story S = {
         {"lyle", "SCRAP PRICE", IMRAN, "Imran, from the plant. I think I have found L. He is at the bakery. I am behind a bush. Please come.", When().days(1).hours(9, 17),
          {
              talk({{IMRAN, "White pickup. He has been eating one bun for twenty minutes."}, {IMRAN, "I am not made for this. You go."}}),
-             followCar(1, LYLE, {at(7017, 341), at(7086, 520), at(7194, 805), at(7701.6f, 611.3f, 339)}, "Stay behind the white pickup, not too close", 12, 200, 12).also(lyleDrives),
+             followCar(1, LYLE, {at(7017, 341), at(7086, 520), at(7267, 776), at(7701.6f, 611.3f, 339)}, "Stay behind the white pickup, not too close", 12, 200, 12).also(lyleDrives),
              put(LYLE, at(7709, 610.8f, 160)),
              talk({{LYLE, "You drove behind me the whole way. You signal very nicely."},
                    {YOU, "The block from Wendell's truck. It's a die. It makes the hinge on a school bus door."},
@@ -366,6 +381,6 @@ static const Story S = {
          {{800, 6, "The second shift stays on"}}, "The second shift stays on"},
     },
     after_};
-static Add add(S, OFF);  // chapter 6 is not done: Lyle gets lost in the queue at the level crossing on Clarke Road
+static Add add(S);
 }  // namespace shift
 }  // namespace tale

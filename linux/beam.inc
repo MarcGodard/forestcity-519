@@ -17,6 +17,16 @@
       front.click = true, fprintf(stderr, "tap: armed %d at %.0f %.0f, says %s\n", chart.armed, chart.view().back(chart.cur).x, chart.view().back(chart.cur).y, chart.flash.c_str());
     else if (c.what == "beamno")
       beamNo();
+    else if (c.what == "beamall") {  // everything found; first which keys do it before and after
+      for (int all = 0; all < 2; all++) {
+        if (all) cards.have = (1ull << Cards::N) - 1, places.tapes = TAPE_N;
+        for (int ctrl = 0; ctrl < 2; ctrl++) {
+          Input in;
+          in.down[K_MANUAL] = in.down[K_T] = in.hit[K_T] = true, in.down[K_X] = ctrl;
+          fprintf(stderr, "beamall: all found %d, control %d: %s\n", all, ctrl, Beam::keys(in) ? "goes" : "nothing");
+        }
+      }
+    }
     else
       beamRun((int)n[0], (int)n[1], (int)n[2]);
   }
@@ -28,7 +38,7 @@
       const Game::Mode mode = game.mode;
       game.mode = Game::PAUSE, front.openMap(true);  // and by the keys: refused, so the click sets a pin as ever
       Input in;
-      in.down[K_MANUAL] = in.down[K_T] = in.hit[K_T] = true;
+      in.down[K_MANUAL] = in.down[K_X] = in.down[K_T] = in.hit[K_T] = true;
       front.steer(in, 1 / 60.f);
       const bool armed = chart.armed;
       const std::string told = chart.flash;

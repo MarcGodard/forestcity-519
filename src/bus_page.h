@@ -505,7 +505,7 @@ struct BusPage {
     float bd = 14;
     vec2 to = w;
     for (auto &b : chart.fixed)
-      if (b.name)
+      if (b.name && chart.shown(b))
         if (const float d = len(e.to({b.p.x, b.p.z}) - cur); d < bd) bd = d, n = b.name, to = {b.p.x, b.p.z};
     if (gDash.pinOn && len(e.to({gDash.pin.x, gDash.pin.z}) - cur) < 16) to = {gDash.pin.x, gDash.pin.z};
     seek(to, n.empty() ? "that place" : n), frame();

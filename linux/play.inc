@@ -6,7 +6,7 @@
 // In a city pack y counts from the ground at x, z, here and for pictures.
 // script: words TIME:WHAT or FROM-TO:WHAT, in seconds. WHAT is keys (w+shift, f, space; a single time is a tap) or one of
 //   look=dx,dy  mouse, points a second        v=speed   pushes the player or his vehicle along its nose, m/s
-//   put=kind,ahead,right,yaw,speed  a vehicle beside the player; speed > 0 gives it a rider    ride=kind,w  a new vehicle under the player, w: which writing a truck has, 1 to 4, 2 the movers
+//   put=kind,ahead,right,yaw,speed  a vehicle beside the player; speed > 0 gives it a rider; put=11,a,r,y,0,1 the army's tank    ride=kind,w  a new vehicle under the player, w: which writing a truck has, 1 to 4, 2 the movers
 //   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m; clear=r,1 leaves those that are parked
 //   busstop  puts the bus he drives on a shift 24 m before its next stop, rolling; busstop=k the first in use from the k-th on
 //   stall  puts him in the middle of the nearest row of a parking lot, facing in
@@ -98,7 +98,7 @@
 //   meet=n  waits until n games have come to this word, which each writes into the file $GRIDLOCK_MEET: then they are at the same second of their scripts
 //   friends  the contacts, and the rows of their page, whenever they change (give a span)
 //   y  saves a clip into $GRIDLOCK_CLIPS (without it none is made), as long as half a second opens the page CLIPS    clipset=wide,mark,seconds  how they are to be
-//   slope=p,road  at the foot of grass (road 1: a street) that climbs p in a hundred, facing up it    gas  where the stations and the halls are
+//   slope=p,road  at the foot of grass (road 1: a street) that climbs p in a hundred, facing up it    gas  where the stations and the halls are    signs  every described building with its name on it, signs=n,m  m metres before the front of the nth
 //   ramp=k,m  m before the k-th launch ramp, facing it
 //   circle=v,s  drives with the wheel hard over (s: that far, below 0 to the left) at v km/h and tells how wide the circle is (give a span of 8 s)
 //   paved=r  to the nearest place that is all asphalt for r m around
@@ -257,7 +257,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "watchman" && c.what != "heeds" && c.what != "kinds" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "gas" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
+      } else if (c.what != "watchman" && c.what != "heeds" && c.what != "kinds" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "gas" && c.what != "signs" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -496,7 +496,7 @@ struct Take {
     } else if (c.what == "put") {
       const float y = hero.veh >= 0 ? cars.v[hero.veh].yaw() : hero.yaw;
       const vec3 f = yawDir(y), p = hero.p + f * n[1] + vec3{-f.z, 0, f.x} * n[2];
-      put = cars.spawn(std::min(VK_N - 1, (int)n[0]), onLand(p + vec3{0, .5f, 0}), y + n[3] * PI / 180, n[4] > 0 ? VM_SIM : VM_PARKED);
+      put = cars.spawn(std::min(VK_N - 1, (int)n[0]), onLand(p + vec3{0, .5f, 0}), y + n[3] * PI / 180, n[4] > 0 ? VM_SIM : VM_PARKED, n[5] > 0 ? ARMY_TANK : vec3{-1, 0, 0});
       if (put >= 0 && n[4] > 0) {
         cars.v[put].driver = DR_CIVIL;
         nudge(put, n[4]);
@@ -591,7 +591,7 @@ struct Take {
       if (i >= 0 && n[1] > 0)
         while ((cars.v[i].gen * 2654435761u >> 12 & 3) != (unsigned)n[1] - 1) cars.v[i].gen += 4096;  // as crash.h picks the writing
       if (i >= 0) player.enter(i);
-    } else if (c.what == "beam" || c.what == "beamrun" || c.what == "beamno" || c.what == "tap") {
+    } else if (c.what == "beam" || c.what == "beamrun" || c.what == "beamall" || c.what == "beamno" || c.what == "tap") {
       beamWord(c);
     } else if (c.what == "at") {
       vec3 p{n[0], gTown.on ? gTown.lift(n[0], n[1]) : 0, n[1]};
@@ -2192,13 +2192,30 @@ struct Take {
       if (hero.veh >= 0) cars.v[hero.veh].slid = n[0];
     } else if (c.what == "refill") {
       for (auto &q : traffic.spot) q.gone = -1e6f;
+    } else if (c.what == "signs") {
+      int nth = 0;
+      for (int i = 0; i < gTown.nx * gTown.nz; i++)
+        for (auto &h : gTown.get(i % gTown.nx, i / gTown.nx).house) {
+          const TownLook &k = gTown.looks[h.look];
+          if (h.y0 > 0 || k.sign.z <= 0) continue;
+          const vec2 a = h.p[(h.main + 1) % h.p.size()], b = h.p[h.main], q = (a + b) * .5f;
+          const float yaw = atan2f(b.x - a.x, a.y - b.y);  // out of the wall
+          if (n[1] <= 0) fprintf(stderr, "sign %d %.2f %.2f %.1f %.1f %.1f %.1f %d %d %s | %s\n", nth, q.x, q.y, yaw * 180 / PI, len(b - a), h.H, k.num("G", -1), h.kind, h.floors, std::string(k.get("facade", "-")).c_str(), gTown.text(h.name));
+          else if (nth == (int)n[0]) {
+            const vec2 e = q + vec2{cosf(yaw), sinf(yaw)} * n[1];
+            fprintf(stderr, "sign %d of %s\n", nth, gTown.text(h.name));
+            ::W.stream({e.x, 0, e.y}, {0, 0, 0}, true);
+            player.toFoot(onLand(gTown.up({e.x, 1, e.y})), yaw + PI);
+            mcam.yaw = cam.yaw = hero.yaw;
+            return;
+          }
+          nth++;
+        }
     } else if (c.what == "gas") {
       for (auto &q : gTown.poi)
         if (q.kind == 1) fprintf(stderr, "gas %.0f %.0f\n", q.p.x, q.p.y);
       for (auto &w : Kit::wards()) fprintf(stderr, "hall %s, %s: door %.1f %.1f, inwards %.1f degrees\n", w.title.c_str(), w.rooms.c_str(), w.door.x, w.door.y, w.yaw() * 180 / PI);
     } else if (c.what == "fuel") {  // share of a full tank, of what he sits in or the last thing put
-      if (const int i = hero.veh >= 0 ? hero.veh : put; i >= 0) cars.v[i].fuel = n[0];
-    } else if (c.what == "fuel") {
       if (const int i = hero.veh >= 0 ? hero.veh : put; i >= 0) cars.v[i].fuel = n[0];
     } else if (c.what == "hp")
       hero.hp = n[0];

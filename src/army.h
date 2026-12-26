@@ -1,14 +1,16 @@
 // ============================================================================
 //  THE ARMY
 //     Police have nothing that stops a tank. Five stars in one, or in the
-//     armoured vehicle, start a clock of twenty minutes of real time that no
+//     armoured vehicle, start a clock of ten minutes of real time that no
 //     screen shows: the police radio tells of it. Then two armoured vehicles
 //     and a tank come from different sides, and the police pull back. Armour
 //     breaks in steps, his and theirs alike: smoke, a track off, the turret
-//     stuck, fire. An invented unit without name or badge.
+//     stuck, fire. Getting out does not stop the clock, only busted, dead or
+//     police lost do. An invented unit without name or badge.
 // ============================================================================
 struct Army {
-  static constexpr float CALL = 20 * 60, AGAIN = 8 * 60;  // seconds until they are there, and until others are
+  static constexpr float CALL = 10 * 60, AGAIN = 8 * 60;  // seconds until they are there, and until others are
+  static constexpr float THEIR_SHELL = .10f, THEIR_ROUND = .028f;  // share of what the same hit from him does to a tank: three of them against one, and they hardly miss who stands still
   enum { SMOKE = 1, TRACK, JAM, FIRE };
   static int step_(float beaten) { return beaten >= 1 ? FIRE : beaten >= .75f ? JAM : beaten >= .5f ? TRACK : beaten >= .25f ? SMOKE : 0; }
   struct Unit {
@@ -16,11 +18,13 @@ struct Army {
     int car = -1, left = 0;  // left: rounds of this burst
     uint32_t gen = 0;
     Pilot pilot;
-    float fire = 4, still = 0, drive = 0, look = 0, spread = 1;
+    float fire = 4, still = 0, drive = 0, look = 0, spread = 1, idle = 0;  // idle: seconds it has been good for nothing
   };
   Unit u[3];
+  std::vector<std::pair<int, uint32_t>> wreck;  // left by their crews, game.h gives them to the traffic to clear away
   float clock = -1, again = 0;  // clock: seconds since the army was called, below 0 it has not been
   int told = 0, waves = 0, shots = 0, hits = 0;
+  bool lost = false;  // one of them was left behind
   bool here = false, spent = false;  // spent: the units in the list are those of the last fight
   Rng r{4711};
 
@@ -35,12 +39,14 @@ struct Army {
   // ---- what a hit does. size: 1 a shell, .3 a round of 25 mm. dir: the way it flies ----
   void hit(int i, vec3 p, vec3 dir, float size, int by) {
     Vehicle &c = cars.v[i];
-    if (!c.on || c.wrecked || !armoured(c.kind)) return;
+    if (!c.on || c.wrecked || c.guest || !armoured(c.kind)) return;  // guest: whoever drives it counts for himself
     const float x = qrot(qconj(c.q), dir).x;
     const int side = x > .6f ? 2 : x < -.6f ? 0 : 1;  // front, side, back
-    static const float SHELL[3] = {.27f, .42f, .80f}, ROUND[3] = {.018f, .034f, .085f};
+    static const float SHELL[3] = {.16f, .25f, .48f}, ROUND[3] = {.018f, .034f, .085f};
     const int was = step_(c.beaten);
-    c.beaten += size > .9f ? SHELL[side] * (c.kind == VK_LAV ? 1.4f : 1) : ROUND[side] * (c.kind == VK_LAV ? 1.4f : .7f);
+    const bool his = by == DR_PLAYER;
+    const float thin = (c.kind != VK_LAV ? 1 : his ? 1.4f : 1.25f) * (size > .9f || (his && c.kind == VK_LAV) ? 1 : .7f);
+    c.beaten += (size > .9f ? SHELL[side] * (his ? 1 : THEIR_SHELL) : ROUND[side] * (his ? 1 : THEIR_ROUND)) * thin;
     const int now = step_(c.beaten);
     c.blame = by;
     fx.sparks(p, dir * -4.f, size > .9f ? 40 : 10);
@@ -71,7 +77,7 @@ struct Army {
   void radio(const char *s) { gDash.talk("DISPATCH", s), police.talkT = 5; }
   void home() {  // nobody looks for him any more
     if (here) radio("The army is going back to barracks. Thank you, everybody.");
-    clock = -1, told = waves = 0, here = false, police.back = false;
+    clock = -1, told = waves = 0, here = lost = false, police.back = false, spent = true;  // else wrecks of this fight count among the next three
     for (auto &q : u)
       if (q.on && !q.out) cars.v[q.car].engine = true;
   }
@@ -83,8 +89,8 @@ struct Army {
       if (hero.stars() == 5 && steel()) clock = 0;
     } else {
       clock += dt;
-      static const float AT[] = {6, CALL - 600, CALL - 120};
-      static const char *SAY[] = {"That is a tank. Nothing we have will stop it. The army has been called.", "The army is ten minutes out. Keep him in sight and keep your distance.", "The army is two minutes out. Close the streets and get everybody off them."};
+      static const float AT[] = {6, CALL - 300, CALL - 120};
+      static const char *SAY[] = {"That is a tank. Nothing we have will stop it. The army has been called.", "The army is five minutes out. Keep him in sight and keep your distance.", "The army is two minutes out. Close the streets and get everybody off them."};
       if (told < 3 && clock > AT[told]) {
         while (told < 2 && clock > AT[told + 1]) told++;
         radio(SAY[told++]);
@@ -96,7 +102,8 @@ struct Army {
     for (auto &q : u)
       if (q.on) unit(q, dt), left += q.on && !q.out;
     if (here && !left && again <= 0) {
-      here = false, spent = true, clock = CALL - AGAIN, told = 3, again = 0, waves++;
+      here = false, spent = true, clock = CALL - (lost ? 60 : AGAIN), told = 3, again = 0, waves += !lost;
+      if (lost) return lost = false, radio("The army has lost him. They are looking, and they are a minute behind.");  // he got away from them, he did not beat them
       radio("That was all the army had here. The next ones are eight minutes out.");
       gDash.say("ARMY BEATEN BACK", "Eight minutes to get away", 0xffb52e, 4);
     }
@@ -121,7 +128,7 @@ struct Army {
       if (!apart) continue;
       Unit &q = u[have];
       q = Unit();
-      q.car = cars.spawn(have == 1 ? VK_TANK : VK_LAV, p + vec3{0, .1f, 0}, yaw, VM_SIM);
+      q.car = cars.spawn(have == 1 ? VK_TANK : VK_LAV, p + vec3{0, .1f, 0}, yaw, VM_SIM, have == 1 ? ARMY_TANK : vec3{-1, 0, 0});
       if (q.car < 0) return;
       Vehicle &c = cars.v[q.car];
       c.driver = DR_COP, c.mission = c.engine = c.kept = true, c.v = c.fwd() * 6.f;  // kept: nobody climbs into one with a crew
@@ -135,6 +142,7 @@ struct Army {
   // ---- one of them ----
   void leave(Unit &q, Vehicle &c) {  // the crew gets out and runs
     q.out = true;
+    wreck.push_back({c.id, c.gen});
     c.driver = DR_NONE, c.in = VehCtl(), c.in.hand = true, c.mission = c.kept = false;
     for (int k = 0; k < 2; k++) {
       const vec3 p = c.at({-1, 0, (k ? -1.f : 1.f) * (c.s().half.z + .8f)});
@@ -143,16 +151,17 @@ struct Army {
         n.job = Actor::FLEE, n.post = c.p;
       }
     }
-    if (steel()) gDash.talk("ARMY", c.kind == VK_TANK ? "Tank is burning. Everybody out!" : "We are hit. Bail out, bail out!");
+    if (steel()) gDash.talk("ARMY", c.kind == VK_TANK ? "This one is done. Everybody out!" : "We are hit. Bail out, bail out!");
   }
   void unit(Unit &q, float dt) {
     Vehicle &c = cars.v[q.car];
     if (!c.on || c.gen != q.gen) return void(q.on = false);
-    if (!q.out && (c.wrecked || c.beaten >= 1 || c.driver != DR_COP)) leave(q, c);
+    q.idle = c.beaten >= .75f || waterY(c.p.x, c.p.z) > c.p.y + 1 ? q.idle + dt : 0;  // cannot shoot any more, or lies in the river: nobody waits for ever for it
+    if (!q.out && (c.wrecked || c.beaten >= 1 || c.driver != DR_COP || q.idle > 15)) leave(q, c);
     const float D = len(c.p - hero.p);
     if (q.out) return;
     if (clock < 0 || D > 500) {  // home, by the next road
-      if (D > 150 && ::unseen(c.p, 90)) return cars.remove(q.car), void(q.on = false);
+      if (D > 150 && ::unseen(c.p, 90)) return lost |= clock >= 0, cars.remove(q.car), void(q.on = false);
       vec3 to = c.p + norm(flat(c.p - hero.p) + vec3{.01f, 0, 0}) * 160.f;
       q.pilot.way = Pilot::GO, q.pilot.prey = -1, q.pilot.care = Pilot::MINDS;
       c.in = q.pilot.drive(c, to, {0, 0, 0}, 11, false, dt);

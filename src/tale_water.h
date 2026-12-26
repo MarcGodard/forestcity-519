@@ -29,6 +29,17 @@ static Look lou() {
 }
 static const Spot WALL = at(-732, -486, 20), DAM = at(5496.9f, -6380, 270), TIN = at(-4725.1f, 3096.9f), JOS = kerb(-188, -1236);
 
+// The photographs, as cards.h draws: brown and cream, the street or the river as he saw it.
+static const char *BRIDGE = "D;b dccca4 0 0 100 48;b b8a47c 0 38 100 10;p c8b48a 0 48 100 48 100 68 0 68;p a08c64 30 68 70 68 55 44 45 44;l 4a3a24 6 62 14 26 2.6;l 4a3a24 14 26 30 12 2.6;l 4a3a24 30 12 42 34 1.8;l 4a3a24 94 62 86 26 2.6;"
+                            "l 4a3a24 86 26 70 12 2.6;l 4a3a24 70 12 58 34 1.8;l 4a3a24 30 12 70 12 2;l 4a3a24 36 23 64 23 1.4;l 4a3a24 20 20 22 58 1.4;l 4a3a24 30 12 32 53 1.4;l 4a3a24 80 20 78 58 1.4;l 4a3a24 70 12 68 53 1.4;l 5a482e 6 56 44 43 1.4;l 5a482e 94 56 56 43 1.4";
+static const char *STREETCAR = "D;b dccca4 0 0 100 48;b b8a47c 0 12 24 38;b a8946c 24 18 18 32;b b49e74 80 8 20 42;b a08c64 42 14 38 34;b 7a6848 4 18 5 7;b 7a6848 14 18 5 7;b 7a6848 28 23 4 6;b 7a6848 35 23 4 6;b 7a6848 88 14 5 7;b c8b48a 0 48 100 20;"
+                               "l 8a7650 0 57 100 55 .9;l 8a7650 0 61 100 59 .9;l 5a482e 0 12 100 9 .6;l 4a3a24 44 27 54 11 .9;b 5a482e 20 27 44 24;b e8dcb8 23 31 5 8;b e8dcb8 31 31 5 8;b e8dcb8 39 31 5 8;b e8dcb8 47 31 5 8;b e8dcb8 56 31 6 10;b 8a7650 20 42 44 2;d 3a2c1a 29 52 3;"
+                               "d 3a2c1a 55 52 3;p 8f7b55 81 54 84 54 66 68 58 68;b 3a2c1a 81 12 2 42;d f0e6c8 82 11 2.6";
+static const char *COAT = "D;b dccca4 0 0 100 44;p a8946c 0 30 100 24 100 46 0 46;b 9a865e 0 42 100 8;b c8b48a 0 50 100 18;l 6a583a 0 42 100 42 1.4;d d8c29a 40 20 4.4;b 3a2c1a 35 14 10 3;p 3a2c1a 33 26 47 26 50 56 30 56;l 3a2c1a 45 29 64 24 3.4;d d8c29a 66 23.4 1.8;l 3a2c1a 36 56 36 65 3;l 3a2c1a 44 56 44 65 3";
+static const char *IRONS = "Blackfriars Bridge, 1937. He stood on the west side and looked straight through it.";
+static const char *TRAM = "Dundas Street, about noon. On the back: Still asking for her. Taken after the flood of April 1937. The last streetcars here ran in November 1940.";
+static const char *GOODCOAT = "Fanshawe Dam, low sun, in his good coat.";
+
 // He stands where the photographer stood and looks where he looked. The mark stays until he is on it, only then the bar tells how far he still has to turn.
 static Step frame(Spot s, const char *go_, const char *look) {
   return until([=](Run &r, float dt) {
@@ -187,9 +198,9 @@ static const Story TALE = {
                    {IRIS, "My father took this in 1937. I know what is in it. I want to know where his feet were."},
                    {YOU, "Why his feet?"},
                    {IRIS, "He put something away once, dear, and he only ever told me in pictures."}}),
-             frame(at(-673, -609, 10), "Stand where he stood: the west end of Blackfriars Bridge", "Look straight through the bridge, to the other side"),
+             frame(at(-673, -609, 10), "Stand where he stood: the west end of Blackfriars Bridge", "Look straight through the bridge, to the other side").photo(BRIDGE, IRONS),
              say({{YOU, "On the back it says: From here I could see which side would get wet."}}),
-             choose("Look round. Which side lies lower?", {{"This one, the west side, behind the dyke", "side", 1}, {"The downtown side, across the bridge", "side", 2}}),
+             choose("Look round. Which side lies lower?", {{"This one, the west side, behind the dyke", "side", 1}, {"The downtown side, across the bridge", "side", 2}}).photo(BRIDGE, "On the back: From here I could see which side would get wet."),
              say({{IRIS, "Look again, dear. On which side do you climb a wall to see the river?", is("side", 2)}, {IRIS, "This one. Yes. There was a dyke then, too. In April of 1937 the river came over the top of it.", is("side")}}),
              talk({{IRIS, "The west side. Ours. Streets and streets of it."},
                    {IRIS, "He was nineteen. Milk in the morning, and that night a boat."},
@@ -200,14 +211,15 @@ static const Story TALE = {
          {
              talk({{IRIS, "Dundas Street, and a streetcar. The shadow of a lamp post runs straight at him."},
                    {YOU, "Then the sun was behind the post."},
-                   {IRIS, "And it was the middle of the day. Go and stand there, and tell me the year."},
+                   {IRIS, "And it was the middle of the day. Take the picture along. You won't find a streetcar there now, dear, only the place."},
+                   {IRIS, "Stand where he stood, and then tell me what year he took it."},
                    {IRIS, "Two things I know. He asked after the water, so it is after April of 1937."},
                    {IRIS, "And Dundas had the last streetcars. A snowstorm finished them in November of 1940."}}),
-             frame(at(392.2f, -179.3f, 100), "Stand where he stood: Dundas, a few steps east of Wellington", "Look across Dundas, past the lamp post"),
-             light(noon, "The shadows have to point at you"),
-             choose("A streetcar. On the back: Still asking for her. What year?", {{"1935", "year", 2}, {"1939", "year", 1}, {"1946", "year", 3}}),
+             frame(at(392.2f, -179.3f, 100), "Stand where he stood: Dundas, a few steps east of Wellington", "Look across Dundas, past the lamp post").photo(STREETCAR, TRAM),
+             light(noon, "Wait for noon, when the shadows point at you as in the picture").photo(STREETCAR, TRAM),
+             choose("What year did he take this picture?", {{"1935", "year", 2}, {"1939", "year", 1}, {"1946", "year", 3}}).photo(STREETCAR, TRAM),
              say({{IRIS, "Before the water? He had nobody to ask for yet, dear. Once more.", is("year", 2)}, {IRIS, "The streetcars were long gone by then, dear. Once more.", is("year", 3)}}),
-             choose("A streetcar. On the back: Still asking for her. What year?", {{"1935", nullptr, 0, !is("year", 2)}, {"1939", nullptr, 0}, {"1946", nullptr, 0, !is("year", 3)}}).if_(!is("year")),
+             choose("What year did he take this picture?", {{"1935", nullptr, 0, !is("year", 2)}, {"1939", nullptr, 0}, {"1946", nullptr, 0, !is("year", 3)}}).if_(!is("year")).photo(STREETCAR, TRAM),
              say({{IRIS, "Thirty-nine! You would have liked the map room.", is("year")}, {IRIS, "Thirty-nine it is. After the water, before the snow.", !is("year")}, {IRIS, "Two years, and he was still asking. Asking for whom?"}}),
          },
          {{220, 1, "Read an old picture", -1, 0, 0, is("year")}, {150, 1, "Read an old picture", -1, 0, 0, !is("year")}}, "Somebody he never found"},
@@ -266,8 +278,8 @@ static const Story TALE = {
              talk({{JO, "That's him, on the new dam, in his good coat. He's pointing at something."},
                    {JO, "Nobody dresses up to point at a duck. I want the same light and the same place."},
                    {JO, "The shutter is open half a minute. Don't be interesting."}}),
-             light(late, "The sun has to be low, as in the picture"),
-             go(DAM, "Stand on his mark", 2).onFoot(),
+             light(late, "The sun has to be low, as in the picture").photo(COAT, GOODCOAT),
+             go(DAM, "Stand on his mark", 2).onFoot().photo(COAT, GOODCOAT),
              until(posing),
              say({{JO, "Got it. You can breathe. The goose never moved either. Professional.", !is("blurred")}, {JO, "You look like weather. It'll do.", is("blurred")}}),
              talk({{JO, "On the back it says: Not here. Where the water never comes. Chestnut Hill."}, {JO, "Never heard of it. Ask your map lady."}}),

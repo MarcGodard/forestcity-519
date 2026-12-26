@@ -307,7 +307,7 @@ struct Game {
     gDash.blips.clear();
     hero.look = norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
     stuntStep(DT);
-    beam.hold(DT, keys);
+    beam.hold(DT, keys), beam.tell();
     player.step(keys, DT);
     if (hero.mode == PM_BOARD) {
       sk8.step(keys);
@@ -328,6 +328,8 @@ struct Game {
     rounds.step(DT);
     police.step(DT);
     army.step(DT);
+    for (auto &q : army.wreck) traffic.stray.push_back({q.first, q.second, gTime});
+    army.wreck.clear();
     net.place();
     trains.step(DT);
     edge.step();
@@ -492,6 +494,7 @@ struct Game {
     shopping.restT = shopping.signT = 0, shopping.teller.clear();
     for (float &t : karma.restT) t = 0;
     burgle.drop();
+    army = Army(), police.back = false;
     estate.back = 0, estate.idle.kind = 0, estate.rings.clear(), estate.old.clear();
     places.spent = places.earned = 0, places.sprayed = 0;
     missions.shift = 0, missions.streak = missions.level = missions.calls = 0, missions.bus = Missions::BusRun(), missions.where.clear();
@@ -499,7 +502,7 @@ struct Game {
     gEnv.slept = 0;
     moments.kept.clear(), moments.open = false;
     snd.play(SX_TAPE, .5f, 0, 1.2f);
-    saves.apply(d);
+    saves.apply(d), beam.told = -1;
     estate.old.clear();
     gEnv.day = Front::dayOf(d);
     shopping.dress(d.outfit, d.hair);

@@ -1,7 +1,9 @@
 {
-  "credit": ". Bicycle routes, billboards, buildings, contours, districts, driveways, fences, hedges, heritage register, hydrants, lamps, parking lots, poles, roads, sewers, signals, signs, speeds, steps, traffic, trees, vegetation and walls: these data sets are publicly available from the City of London, Ontario under its Terms of Use, which bind whoever receives them: https://london.maps.arcgis.com/sharing/rest/content/items/e31458fd0c7e41dd9f93144a9550781d/data. Bus lines: London Transit, under its Terms of Use: https://www.londontransit.ca/open-data/ltcs-open-data-terms-of-use/. Places in part (c) 2024 Foursquare Labs, Inc., Apache 2.0, changed. Heights in part: Terrain Tiles, see README",
+  "credit": ". Bicycle routes, billboards, buildings, contours, districts, driveways, fences, hedges, heritage register, hydrants, lamps, parking lots, poles, roads, sewers, signals, signs, speeds, steps, traffic, trails, trees, vegetation, walkways and walls: these data sets are publicly available from the City of London, Ontario under its Terms of Use, which bind whoever receives them: https://london.maps.arcgis.com/sharing/rest/content/items/e31458fd0c7e41dd9f93144a9550781d/data. Bus lines: London Transit, under its Terms of Use: https://www.londontransit.ca/open-data/ltcs-open-data-terms-of-use/. Places in part (c) 2024 Foursquare Labs, Inc., Apache 2.0, changed. Heights in part: Terrain Tiles, see README",
   "bikes": ["https://maps.london.ca/server/rest/services/OpenData/OpenData_Transportation/MapServer/20"],
   "open": {
+    "walkway": "https://maps.london.ca/server/rest/services/OpenData/OpenData_Transportation/MapServer/6",
+    "trail": "https://maps.london.ca/server/rest/services/OpenData/OpenData_BaseMaps/MapServer/43",
     "roof": "https://maps.london.ca/server/rest/services/OpenData/OpenData_BaseMaps/MapServer/3",
     "lotedge": "https://maps.london.ca/server/rest/services/OpenData/OpenData_BaseMaps/MapServer/20",
     "lotmark": "https://maps.london.ca/server/rest/services/OpenData/OpenData_BaseMaps/MapServer/21",

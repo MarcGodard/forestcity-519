@@ -82,6 +82,8 @@ static const vec3 LEARNER{238 / 255.f, 240 / 255.f, 234 / 255.f};
 static inline bool learns(int kind, vec3 col) { return kind == VK_HATCH && len(col - LEARNER) < .004f; }
 static inline bool medic(int kind, vec3 col) { return kind == VK_VAN && len(col - MEDIC) < .004f; }
 static const vec3 HAUL_AXIS{-3.02f, 2.42f, 0};  // where the blade of a garbage truck hangs
+static const vec3 ARMY_TANK{.301f, .312f, .237f};
+static inline bool nameless(int kind, vec3 col) { return kind == VK_TANK && len(col - ARMY_TANK) < .004f; }  // the army's, not the memorial from the park
 static inline bool armoured(int kind) { return kind == VK_TANK || kind == VK_LAV; }
 static inline bool shelled(int kind) { return kind < VK_SPORTBIKE || kind >= VK_LAV; }  // made of the meshes of CarArt, not of BikeArt
 static inline bool noCabin(int kind) { return (kind >= VK_TANK && kind <= VK_PLANE) || kind == VK_LAV || kind == VK_TRAILER; }  // nobody is seen inside, and nothing of the usual car is drawn
@@ -451,7 +453,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
         stuck = 0;  // boil: seconds of steam left in a burst radiator, below 0 once it is empty; stuck: seconds a horn goes on by itself after a crash
   const VehSpec &s() const { return VEH[kind]; }
   bool wails() const { return kind == VK_POLICE || kind == VK_PUMPER || medic(kind, col); }
-  const char *name() const { return medic(kind, col) ? "Ambulance" : ploughs(kind, col) ? gEnv.snow > .5f ? "Snowplow" : "City truck" : tows(kind, col) ? "Tow truck" : hauls(kind, col) == 1 ? "Garbage truck" : hauls(kind, col) ? "Recycling truck" : VEH[kind].name; }
+  const char *name() const { return nameless(kind, col) ? "Army tank" : medic(kind, col) ? "Ambulance" : ploughs(kind, col) ? gEnv.snow > .5f ? "Snowplow" : "City truck" : tows(kind, col) ? "Tow truck" : hauls(kind, col) == 1 ? "Garbage truck" : hauls(kind, col) ? "Recycling truck" : VEH[kind].name; }
   vec3 dir(vec3 a) const { return qrot(q, a); }
   vec3 at(vec3 a) const { return p + qrot(q, a); }
   vec3 fwd() const { return qrot(q, {1, 0, 0}); }
@@ -4683,7 +4685,7 @@ struct CarArt {
   } husk[VK_N];  // burnt out: bare, rusting metal and ash
   Lod lod[VK_N][2];
   enum { PG_BLADE, PG_LIT, PG_BODY, PG_WATER, PG_WING, PG_LAMPS, PG_N };  // see ploughGear()
-  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, helmNow, gauge, tank[5], lav[2][5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], learner, stock[STOCKS], plough[PG_N], legs, deck[3], monitor[2], haul[2][3], crack[VK_N][8], shard[VK_N][8],
+  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, helmNow, gauge, tank[6], lav[2][5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], learner, stock[STOCKS], plough[PG_N], legs, deck[3], monitor[2], haul[2][3], crack[VK_N][8], shard[VK_N][8],
       sitter[2][CREW], rider[3][RIDERS], stander[3][STANDERS], crew;  // rider: people on a bus, near, middle and far; stander: those who hold on to a pole
   Lod bareLod[2];
   GpuMesh bareFar, bareMid;  // of a truck without its box
@@ -5118,6 +5120,7 @@ struct CarArt {
       up(2, [](Mesh &t) { TankArt::shoe(t); });
       up(3, [](Mesh &t) { TankArt::wheel(t, .255f, .17f, false); });
       up(4, [](Mesh &t) { TankArt::wheel(t, .32f, .17f, true); });
+      up(5, [](Mesh &t) { TankArt::plates(t); });
       for (int i = 0; i < 5; i++) {
         Mesh t;
         i < 2 ? LavArt::turret(t, !i) : i == 2 ? LavArt::gun(t) : LavArt::wheel(t, i == 3);
@@ -6645,7 +6648,8 @@ struct Blip {
   int icon;
   bool edge;
   const char *name;
-};  // edge: stays on the rim of the radar when it is far away; name: shown on the big map, may be null
+  bool (*open)() = nullptr;
+};  // edge: stays on the rim of the radar when it is far away; name: shown on the big map, may be null; open: on the map only while it says so, as a rink in winter
 struct Dash {
   std::vector<Blip> blips;
   void blip(vec3 p, unsigned col, int icon = BI_DOT, bool edge = false, const char *name = nullptr) {
