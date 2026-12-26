@@ -76,6 +76,7 @@ Trust the files over this table when they disagree.
 | `src/cycling.h` | — | the rider of the player's bicycle: power, tiredness, rolling and air drag, the wind over the streets; the wheels, lean, brakes and falls are `BikeSim` in `crash.h` |
 | `src/crash.h` | 9 | rigid bodies on sprung wheels with a deformable node lattice: driving and crashing |
 | `src/trains.h` | — | trains of a city pack by the hour of `Env::railHour()`: timetable with its sources, lines traced along the tracks, consists, gates and bell of the level crossings, where traffic waits, the holiday train |
+| `src/turf.h` | | blades of grass on lawns within 14 m of the camera (`Turf`): what grows where is asked of the ground by squares of a quarter metre, a few hundred a picture; the painted grass of `FS_SCENE` goes on further out |
 | `src/play.h` | - | seats of the playground swings, moving in the wind |
 | `src/drivers.h` | 10 | computer drivers (`Pilot`) chasing, fleeing, racing |
 | `src/street_life.h` | 11 | the crowd: who is out, where they go, what they do |

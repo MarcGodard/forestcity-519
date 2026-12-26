@@ -1026,6 +1026,7 @@ struct Game {
     edge.draw(v.eye, norm(v.at - v.eye));
     Snow::chart(v.eye);
     Wet::chart(v.eye);
+    turf.draw(v.eye);
     cabin(v.eye);
     {
       const VehS *c = shown.veh >= 0 && shown.mode == PM_CAR ? &shown.veh_[shown.veh] : nullptr;
