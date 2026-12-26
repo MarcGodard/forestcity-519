@@ -384,6 +384,9 @@ Decided by the owner on 2026-12-25:
 - Owner, 2026-12-26: wants an update out for his friends the same night. Set by the agent: it is a step on the way, not 0.4: what is merged by then, new map, all steps of the release day below; army, traffic, people, break-ins and voice stay for 0.4.
   Changed the same day by the owner: 0.4 itself today if possible, released with or without him playing it first, friends report what they find. Branch `zero4`: final plus trades, people, tale-shift, traffic,
   armour-army, breakin. What is not solid stays out. Not in it: voice (no real microphone tried), real houses, bus trips, ads. `final` stays the fallback (0.3.1).
+  Released as v0.4 on 2026-12-26 from `zero4`. The owner does not mind starting over: an old save is no reason to hold something back, but the notes say so when others would lose theirs.
+  Left for the next update: tourists' cameras and brass buttons on the new people, the board stands off the pack, ragged shade under raised arms, a hole at the knee of a crouching skirt; Wellington and Exeter jams at 17:00, a third of
+  the drivers never moves for the siren (SUMO as a tool on our side for signal times and counts, its rule: left lane to the left, all others to the right, nobody changes lanes); STREETS batches (branch `streets`).
 - 0.4 release day: the pack goes from 15 to 16 with `banks` and the ground beside water moves by metres. Nothing online compares packs, only `VERSION` in `src/net.h`: raise it there and in the
   server together, server first, or 0.3 and 0.4 players meet at different heights.
 - Bigger planes (owner, 2026-12-25), for 0.5. Today `VK_PLANE` is one small propeller plane, nothing larger stands at the airport or flies over. In this order: a regional plane with two propellers and
