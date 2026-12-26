@@ -1,3 +1,12 @@
+## New in 0.4.1
+
+- **Sidewalks** lie where London has them, on one side or none where the city has none, and people walk on them. Dead ends are round, and curbs, crossings and driveways fit together.
+- **The tank's gun** follows only where you look. It no longer jumps to trees.
+- **Backing up:** the tank, the LAV, buses, trucks and the fire engine start at once.
+- **A new tank** stands in the park when you come out of the hospital or jail.
+- **Trains** do to a car, a motorcycle or you what trains do.
+- **Stats** count the vehicles you destroyed: police cars, tanks and LAVs, helicopters, and the armies you beat back.
+
 ## New in 0.4
 
 - **People** have new bodies, faces and clothes.
