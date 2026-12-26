@@ -1024,7 +1024,7 @@ struct Player {
       else if (lockCar >= 0)
         at = cars.v[lockCar].at({0, cars.v[lockCar].s().cy, 0});
       else if (mouse) {
-        at = sighted(camEye + hero.look * 2.2f, hero.look, 120, -1, 0);
+        at = sighted(camEye + hero.look * 2.2f, hero.look, 120);
         if (dot(at - eye, hero.look) < 2) at = eye + hero.look * 20;
       } else {
         int n, c;
@@ -1195,21 +1195,13 @@ struct Player {
     return std::min(onPerson(o, d, n.p, .45f, r), onPerson(o, d, {c.x, std::min(n.p.y, c.y - .15f), c.z}, .45f, r));
   }
   // What the middle of the picture lies on. People count: a gun beside or over the eye that aims at the wall behind somebody shoots past him.
-  // help: how much further out per metre police are still picked up. One step of the mouse is wider than a man far off.
-  vec3 sighted(vec3 o, vec3 f, float far_, int skip, float help) const {
-    float t = trains.ray(o, f, carsRay(o, f, W.ray(o, f, far_, true), nullptr, skip));
+  vec3 sighted(vec3 o, vec3 f, float far_) const {
+    float t = trains.ray(o, f, carsRay(o, f, W.ray(o, f, far_, true)));
     if (f.y < -.01f) t = std::min(t, landRay(o, f, t));
     int who = -1;
     for (int i = 0; i < NPC_ALL; i++)
       if (life.npc[i].on)
         if (const float s = onBody(o, f, i, .35f); s < t) t = s, who = i;
-    if (float best = 1; who < 0 && help > 0)
-      for (int i = NPC_N; i < NPC_ALL; i++)
-        if (life.npc[i].on && life.npc[i].rag < 0) {
-          const vec3 e = life.npc[i].p + vec3{0, 1.1f, 0} - o;
-          const float s = dot(e, f), off = len(e - f * s) / (.35f + help * s);
-          if (s > 3 && s < far_ && off < best && W.clear(o + e * .02f, o + e) && std::min(carsRay(o, norm(e), len(e), nullptr, skip), landRay(o, norm(e), len(e))) > len(e) - 1) best = off, who = i;
-        }
     if (who < 0) return o + f * t;
     const vec3 p = life.npc[who].p;
     if (life.npc[who].rag >= 0) return o + f * t;
@@ -1927,11 +1919,14 @@ struct Player {
     const vec3 RING = light ? LAV_RING : TANK_RING, GUN = light ? LAV_GUN : TANK_GUN, ring = c.at(RING + vec3{0, GUN.y, 0}), f = camLook;
     if (!lookBack) {  // the gun stays where it is while he looks behind
       const vec3 o = camEye + f * std::max(0.f, dot(ring - camEye, f));  // what is between a camera behind him and his own turret is not in the sight
-      vec3 to = sighted(o, f, 300, c.id, .006f);
-      if (const vec3 h = police.heli.p - o; police.heli.on && !police.heli.down && dot(h, f) > 5 && dot(h, f) < len(to - o) && len(h - f * dot(h, f)) < 7) to = o + f * dot(h, f);  // near enough in the sight: the gun goes for it
+      // No help here: the turret is quick enough, and a gun that is drawn to people fights the hand. Only how far off the thing in the middle is counts, never what stands beside it.
+      float far_ = trains.ray(o, f, carsRay(o, f, W.ray(o, f, 300, true), nullptr, c.id));
+      if (f.y < -.01f) far_ = std::min(far_, landRay(o, f, far_));
+      if (const vec3 h = police.heli.p - o; police.heli.on && !police.heli.down && dot(h, f) > 5 && dot(h, f) < far_ && len(h - f * dot(h, f)) < 3.2f) far_ = dot(h, f);
+      vec3 to = o + f * far_;
       if (len(to - ring) < 6) to = ring + f * 6.f;
       const vec3 at = c.local(to) - c.local(ring);
-      const float rise = clampf(atan2f(at.y, len(vec2{at.x, at.z})), -.17f, 1.1f);  // up it goes steeper than the real one, or no helicopter would be in reach
+      const float rise = clampf(atan2f(at.y, len(vec2{at.x, at.z})), -.17f, 1.45f);  // up it goes much steeper than the real one: the helicopter hovers 27 m up and hardly 8 to the side
       c.aim = wrapPi(c.aim + clampf(wrapPi(atan2f(at.z, at.x) - c.aim), -1.1f * dt, 1.1f * dt));
       c.tilt += clampf(rise - c.tilt, -.5f * dt, .5f * dt);
     }

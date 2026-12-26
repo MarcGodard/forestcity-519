@@ -504,6 +504,7 @@ static void busOver(const Chart &c) { busPage.over(c.eye, c.cur); }
 static bool busPress(const Chart &c) { return busPage.press(c.view(), c.cur); }
 static bool busShown() { return busPage.on; }
 static bool busCan() { return transit.on; }
+static void busToggle() { busPage.toggle(); }
 static std::vector<std::string> busPhone(int what) {
   if (what == 1) busPage.wants = true;
   if (what == 3) busPage.stopIt();

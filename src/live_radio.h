@@ -88,7 +88,11 @@ struct Receiver {
     }
     for (int f : {a[0], a[1], b[0], b[1]}) fcntl(f, F_SETFD, FD_CLOEXEC);
     const char *arg[] = {"ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-v", "verbose", "-protocol_whitelist", "http,https,tcp,tls,crypto", "-user_agent", "gridlock/1.0", "-rw_timeout", "10000000", "-analyzeduration", "1000000", "-probesize", "120000", "-i", url.c_str(), "-vn", "-ac", "2", "-ar", "44100", "-f", "f32le", "pipe:1", nullptr};
+#ifdef __linux__
+    pid = vfork();  // fork copies the tables of five gigabytes and every page the game then writes: the picture stood still at each change of station. Until execvp the child may only make plain calls
+#else
     pid = fork();
+#endif
     if (!pid) {
 #ifdef __linux__
       prctl(PR_SET_PDEATHSIG, SIGKILL);
