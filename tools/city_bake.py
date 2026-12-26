@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["shapely>=2.0", "numpy", "mapbox-earcut", "scipy", "pillow"]
+# dependencies = ["shapely>=2.1", "numpy", "mapbox-earcut", "scipy", "pillow"]
 # ///
 """Turn citydata/<name>/*.json (tools/city_fetch.py) into cities/<name>.city, the file the game reads.
 
@@ -925,7 +925,7 @@ def tile(ij):
         if g.is_empty: return
         h = cut(g, left)
         if not h.is_empty: lay.append((k, h)); left = less(left, g)
-    span = less(unary_union([g for g in polys(cut(unary_union([path, dirt]), water)) if G.spans(g)] or [Polygon()]), unary_union([road, serv, walk]))  # a path goes over a creek on planks
+    span = less(unary_union([g for g in polys(cut(unary_union([path, dirt]), water)) if G.spans(g)] or [Polygon()]), unary_union([road, serv, walk] + [survey.strip(r, 9, cap_style=2, quad_segs=3) for r in pick("road", M) + pick("deck", M) if r["bridge"]]))  # a path goes over a creek on planks; beside a street that has a pavement there is one already
     dk = unary_union(list(polys(unary_union([cut(unary_union([road, walk, serv]), water), span]))))
     take(DECK, cut(cut(road, water), b)); 
     if not dk.is_empty: take(WALK, cut(cut(walk, water), b))
@@ -948,8 +948,11 @@ def tile(ij):
     V = defaultdict(lambda: ([], [])); sunk = []; seen = defaultdict(dict)
     def corners(k, g, low_=False):
         v, ix = V[k, low_]; R = [np.array(g.exterior.coords)[:-1]] + [np.array(h.coords)[:-1] for h in g.interiors]; P = np.concatenate(R); e = np.cumsum([len(r) for r in R]).astype(np.uint32)
-        try: t = earcut.triangulate_float64(P, e)
-        except Exception: return
+        if low_:  # from one side of a ring to the other, not along it: a triangle with all its corners on one line of a slope is a terrace
+            t = shapely.get_coordinates(shapely.get_parts(shapely.constrained_delaunay_triangles(g))).reshape(-1, 4, 2)[:, :3].reshape(-1, 2); P = t; t = np.arange(len(t))
+        else:
+            try: t = earcut.triangulate_float64(P, e)
+            except Exception: return
         at = seen[k, low_]; m = []
         for a in P:  # rings and neighbours share their corners
             a = q16(a); i = at.get(a)
@@ -1563,7 +1566,7 @@ def main():
     c.tree["culvert"] = tree([(Point(p), p, u, w) for p, u, w in shore.culverts(c.el, c.xy, lambda q: creek(c, q))], lambda q: q[0])
     c.tree["firm"] = tree([LineString(q["line"]).buffer(q.get("near", 5), cap_style=2) for q in c.cfg.get("quays", [])] + [box(*q["box"]) for q in c.cfg.get("shores_as_they_are", [])])
     c.tree["quay"] = tree([(LineString(q["line"]).buffer(q.get("near", 5), cap_style=2), q.get("rail", 0)) for q in c.cfg.get("quays", [])], lambda q: q[0])
-    c.spans = lambda g: g.area < 90
+    c.spans = shore.spans(c.el, c.xy)
     c.tree["pit"] = tree([g.buffer(0) for g in c.play.pit]); c.tree["slab"] = tree([g.buffer(0) for g in c.play.hard])
     c.tree["tree"] = tree(trees); c.tree["rail"] = tree([LineString(c.rail.xy[w["n"]]) for w in c.rail.way if not w["tunnel"]])
     if own: i, d = STRtree(trees).query_nearest(trees, exclusive=True, return_distance=True, all_matches=False); c.gap = {(trees[a].x, trees[a].y): float(e) for a, e in zip(i[0], d)}; c.kin = kin(c, name, trees)

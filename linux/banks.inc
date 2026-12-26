@@ -96,6 +96,13 @@ static void shoreScan() {
           for (auto &e : t.edge[1]) near |= fabsf(s) > .45f && std::min(len(vec2{e.x, e.y} - p), len(vec2{e.z, e.w} - p)) < 5;
           if (near) firm += !told, told = true;
           if ((fabsf(s) > .45f || y < w - 4.5f) && !told && bad++ < 60) told = true, fprintf(stderr, "shorescan: a step of %+.2f m, %.2f m from the water at %.1f %.1f, class %d\n", s, d, p.x, p.y, (int)k);
+          if (told && bad < 5)
+            for (float e = d - 1; e < d + .6f; e += .25f) {
+              const vec2 g = q.p + q.n * e;
+              TownTile::Shore sh;
+              const int k = (int)t.at(g.x, g.y, nullptr, nullptr, nullptr, &sh);
+              fprintf(stderr, "  %.2f: %.2f %.2f class %d land %.3f dip %.3f bed %.3f y %.3f water %.2f same tile %d\n", e, g.x, g.y, k, gTown.plain(g.x, g.y), sh.dip, sh.bed, gTown.height(g.x, g.y), gTown.waterAt(g.x, g.y), gTown.ix(g.x) == a && gTown.iz(g.y) == b);
+            }
           if (!gTown.dip(p.x, p.y) && d > 0) break;
         }
         steep += most > 1.05f, grade[std::min(20, (int)(most * 10))]++;

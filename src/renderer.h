@@ -1210,7 +1210,7 @@ void main(){
 #ifdef TOWN
     F=(.03+.97*pow(1.-max(nv,.06),4.2))/(1.+wv.z*4.);      // a little more than still water does: from a bridge the banks must show in it as they do in photographs
     alb*=mix(vec3(.72,.74,.70),vec3(1.32,1.24,1.06),smoothstep(.45,.75,ns(p*.011+.3)*.7+ns(p*.043)*.3));      // over gravel it is lighter
-    float dp=max(par*2.+(ns(p*.37)-.5)*.55*smoothstep(0.,.3,par*2.),0.),shoal=1.-smoothstep(.02,.75,dp),floe=uSeas.x>.01?uSeas.x*smoothstep(.62,.40,dp+(ns(p*.23)-.5)*.75+(ns(p*1.9)-.5)*.16):0.;      // par: how deep, 2 m and more at 1. The bed shows through where one can wade
+    float dp=max(rough*2.+(ns(p*.37)-.5)*.55*smoothstep(0.,.3,rough*2.),0.),shoal=1.-smoothstep(.02,.75,dp),floe=uSeas.x>.01?uSeas.x*smoothstep(.62,.40,dp+(ns(p*.23)-.5)*.75+(ns(p*1.9)-.5)*.16):0.;      // rough: how deep, 2 m and more at 1. The bed shows through where one can wade
     if(shoal>0.) alb=mix(alb,vec3(.165,.140,.098)*(.55+.9*texture(uNoise,p*1.3).b),shoal*.36);
 #endif
     vec3 R=reflect(-V,N); R.y=abs(R.y)+.02+wv.z*.6; R=normalize(R);

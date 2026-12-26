@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 import shapely
+from shapely import STRtree
 from scipy.spatial import cKDTree
 from shapely.geometry import LineString, MultiPoint, Point, Polygon
 from shapely.ops import unary_union
@@ -101,6 +102,12 @@ class Shore:
                 while j < n and k[j + 1] and abs(h[j + 1] - h[i] - (h[j] - h[i]) * (j + 1 - i) / (j - i)) < .08: j += 1
                 o.append((q[i], q[j], h[i], h[j])); i = j
         return o
+
+
+def spans(E, xy):
+    """Which piece of a path over water is there in truth: over a creek any, over a river what the map calls a bridge."""
+    l = [LineString([xy(g["lat"], g["lon"]) for g in q["geometry"]]) for q in E if q["type"] == "way" and len(q.get("geometry", [])) > 1 and q.get("tags", {}).get("highway") in ("footway", "path", "cycleway", "pedestrian", "track") and q["tags"].get("bridge") not in (None, "no")]
+    t = STRtree(l); return lambda g: g.area < 90 or len(t.query(g, predicate="intersects")) > 0
 
 
 def culverts(E, xy, wide):

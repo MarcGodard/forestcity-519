@@ -195,7 +195,7 @@ Trust the files over this table when they disagree.
 - Linux: `linux/port.h` declares stand-ins for the Apple calls the game makes;
   `paint.cpp` (Core Graphics/Core Text on Cairo and FreeType), `sound.cpp`
   (ALSA), `screen.cpp` (X11, GLX, XInput2), `window.inc` (replaces the Cocoa
-  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for the stories: `tales.inc`, `oak.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
+  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for the stories: `tales.inc`, `oak.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`), `banks.inc` (walks into and out of creeks), `backing.inc` (its test of cars passing through each other). Fonts in
   `linux/fonts`.
 - Windows: `linux/port.h`, `paint.cpp`, `window.inc` and `play.inc` as well, with
   `windows/screen.cpp` (Win32, WGL, raw mouse), `sound.cpp` (WASAPI), `posix.cpp`
@@ -241,6 +241,8 @@ Trust the files over this table when they disagree.
 | `tools/city_homes.py` | picks the houses that are for sale, used by the baker; prices per area in `tools/cities/<name>.json` |
 | `tools/city_heights.py` | heights of the houses out of the federal lidar, a patch of a metre a cell each, into `citydata/` |
 | `tools/city_speedway.py` | outlines, ground and drivers' line of the speedway into `tools/cities/<name>.speedway.json`, which the bake puts into the pack |
+| `tools/city_banks.py` | profiles of every creek and shore out of the federal lidar, once, into `tools/cities/<name>.banks.json` |
+| `tools/city_shore.py` | the slopes beside water, for the baker; see [banks](banks.md) |
 | `tools/city_land.py` | federal lidar as height points every 16 m where the City has no contour lines |
 | `tools/city_houses.py` | year, kind, storeys, roof, garage, door and driveway of every house, out of the heritage register, the dates of the sewers, the lidar and the city's base map; used by the baker, or alone on the pack that is there |
 | `tools/city_bake.py` | build `cities/<name>.city`; `VERSION` must match the reader |

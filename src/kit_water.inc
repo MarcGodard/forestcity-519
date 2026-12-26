@@ -296,7 +296,7 @@
     block(X, {-1.2f, .38f, b - .75f}, {1.2f, .45f, b - .3f}, wood, SF_WOOD);
     for (float x : {-1.f, .95f}) block(X, {x, 0, b - .7f}, {x + .06f, .38f, b - .35f}, wood, -1);
     m.X = mat4();
-    m.st = S(0x18160e, M_RIVER, .05f, 0, .8f);  // black with peat, no bed shows
+    m.st = S(0x18160e, M_RIVER, .9f, 0, .04f);  // black with peat, no bed shows
     const float w = gTown.waterAt(-6181, 1330) + .05f;
     m.quad({-6212, w, 1364}, {-6143, w, 1364}, {-6143, w, 1298}, {-6212, w, 1298});  // under the land all round
     // what grows on a bog: cushions of moss, and spruces that are a hundred years old and as high as a man
