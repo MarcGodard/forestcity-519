@@ -220,6 +220,13 @@ struct CastMember {
       }
     } else if (vanish)
       on = false;
+    if (hero.mode == PM_FOOT)  // he has a body: whoever walks into him goes round
+      if (const vec3 e = flat(hero.p - p); fabsf(hero.p.y - p.y) < 1.2f && len2(e) < .5f * .5f) {
+        vec3 q = p + (len(e) > .01f ? norm(e) : yawDir(yaw)) * .5f, n;
+        q.y = hero.p.y;
+        W.collide(q, .29f, .43f, 1.62f, n);
+        hero.p.x = q.x, hero.p.z = q.z;
+      }
     yaw = lerpAng(yaw, face, 1 - expf(-9 * dt));
     ph += sp * dt * TAU / cycleOf(look, sp);
     if (tick++ % 6 == 0) {
@@ -1120,6 +1127,17 @@ struct Missions {
     if (gKeys.ok && beatT > .3f) beatD = 0;
     beatT += dt;
     gKeys.ok = false;
+    {  // the two look at each other, he at whoever speaks
+      CastMember *o = &act[with];
+      if (beat > 0)
+        for (auto &a : act)
+          if (a.on && a.who == scene[beat - 1].who) o = &a;
+      if (const vec3 w = flat(o->p - hero.p); o->on && len(w) > .1f && len(w) < 12) {
+        const float y = atan2f(w.z, w.x);
+        if (hero.mode == PM_FOOT) hero.yaw = lerpAng(hero.yaw, y, 1 - expf(-9 * dt));
+        if (!o->pose && o->there()) o->face = y + PI;
+      }
+    }
     if (beatD > 0 && beatT < beatD) return;
     if (beatD > 0 || beatT > .02f + beatD) {
       if (beatD > 0 || beat > 0) {
