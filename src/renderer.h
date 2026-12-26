@@ -1467,14 +1467,15 @@ void main(){
 // ---- helper, particle and post shaders ----
 
 static const char *FS_DEPTH = R"GLSL(
-in vec3 vP; in vec2 vUV; flat in int vId; in vec3 vE; uniform float uBare,uFull;      // uBare: in a city pack the day of the year, see leafLife. uFull: leaves only, and of those what FS_SCENE paints without a gap
+in vec3 vP; in vec2 vUV; flat in int vId; in vec3 vE; uniform float uBare,uFull,uUnder;      // uUnder: asked what keeps off the sky and the rain; a bare crown lets most of both through. uBare: in a city pack the day of the year, see leafLife. uFull: leaves only, and of those what FS_SCENE paints without a gap
 uniform sampler2DArray uAtlas;
 void main(){ int id=vId&255; 
 #ifdef TOWN
   float par0=float((vId>>8)&255)/255.; vec2 life=id==12&&par0<.75?leafLife(uBare,float((vId>>16)&255)/255.):vec2(1.,0.); float bare=life.x<.12?1.:0.;
 #else
-  float bare=uBare;
+  float bare=uBare,par0=float((vId>>8)&255)/255.;
 #endif
+  if(uUnder>.5&&bare>.5&&id==12&&par0<.75&&fract(sin(dot(floor(vP.xz/1.6),vec2(12.98,78.23)))*437.5)>.30) discard;
   if(uFull>.5&&(id!=12||bare>.5)) discard; if(id==13){ vec2 g=vec2(vUV.x+vUV.y,vUV.x-vUV.y)/.085; vec2 f=abs(fract(g)-.5); if(.5-max(f.x,f.y)>.13) discard; }
   if(id==12){ float par=float((vId>>8)&255)/255.; vec2 dx=dFdx(vUV),dy=dFdy(vUV); vec4 t=textureGrad(uLeaf,vec3(leafUV(vUV,par),leafLayer(par,length(dFdx(vP))/max(length(dx),1e-7),bare)),dx,dy); float a=t.a;
 #ifdef TOWN
@@ -3340,7 +3341,7 @@ struct Renderer : Targets {
             w *= .86f;
             if (deep && x > .03f && x < .97f && y > .03f && y < .97f)
               for (float s : {-1.f, 1.f})
-                if (r.chance(k == 8 ? .58f : .72f)) grow(x, y, a + s * r.r(.35f, .85f), L * r.r(.42f, .66f), w * .72f, deep - 1);
+                if (r.chance(k == 8 ? .42f : .72f)) grow(x, y, a + s * r.r(.35f, .85f), L * r.r(.42f, .66f), w * .72f, deep - 1);
           }
         };
         if (k == 5)
@@ -4047,6 +4048,7 @@ struct Renderer : Targets {
         p.m("uVP", vp);
         p.v3("uFrom", {0, 0, 0});
         p.f("uGust", gTime);
+        if (cut) p.f("uUnder", under);
         if (cut) p.f("uBare", gEnv.real ? gEnv.leafDay() : gEnv.season == Env::WINTER ? 1.f : 0.f);
         for (int f : {(int)FM_BASE, (int)FM_BODY, (int)FM_WALL, (int)FM_RICH, (int)FM_CUT})
           if ((f == FM_CUT) == (cut == 1) && !(cut && Cost::without(Cost::LEAVES))) {
