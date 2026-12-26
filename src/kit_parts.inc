@@ -428,8 +428,8 @@
       m.st = S(k.ink("foldc", 0xb4b6b8), M_METAL, .45f, 0, .5f);
       for (size_t i = 0; i < open.size(); i++) {
         if (f != "all" && std::none_of(list.begin(), list.end(), [&](auto &q) { return atoi(q[0].c_str()) == (int)i; })) continue;
-        const float a = open[i]->a + .03f, b = open[i]->b - .03f, z = -.03f, t = .018f, lo = .06f, hi = H - .08f, u = .62f;  // u: height of one diamond
-        const int n = std::max(2, (int)roundf((b - a) / .36f)), r = std::max(2, (int)roundf((hi - lo) / u));
+        const float a = open[i]->a + .03f, A = open[i]->b - .03f, b = a + (A - a) * .13f, z = -.03f, t = .018f, lo = .06f, hi = H - .08f, u = .62f;  // u: height of one diamond
+        const int n = std::max(2, (int)roundf((A - a) / .36f)), r = std::max(2, (int)roundf((hi - lo) / u));
         const float p = (b - a) / n, v = (hi - lo) / r;
         for (int x = 0; x < n; x++)
           for (int y = 0; y < r; y++) {

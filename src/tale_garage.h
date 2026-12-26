@@ -25,7 +25,7 @@ static Look buyer() {
   return l.hairT = 8, l.glasses = 1, l;
 }
 static const Spot WORKSHOP = at(2362, -1656, -22), BENCH = at(2361.5f, -1650, 250);
-static const unsigned RUST = 0x6a5a4c, PRIMER = 0x7c8084, BLUE = 0x2456a8;
+static const unsigned RUST = 0x6a5a4c, DUST = 0x4d473f, PRIMER = 0x7c8084, BLUE = 0x2456a8;
 // What is left of it: his shop does your cars for half of what others ask.
 static void bench(Run &r) {
   Vehicle *v = r.his();
@@ -52,8 +52,8 @@ static const Story S = {
         {"MR. HALE", buyer, kerb(-250, -1700), When().hours(9, 18).if_({[](const Memory &) { return false; }})},
     },
     {
-        {0, VK_MUSCLE, at(3552.6f, -894.1f, 60), RUST, .55f, !after("tow")},
-        {0, VK_MUSCLE, WORKSHOP, RUST, .55f, after("tow") && !after("parts")},
+        {0, VK_MUSCLE, at(3552.6f, -894.1f, 60), DUST, .55f, !after("tow"), 0, true, true},
+        {0, VK_MUSCLE, WORKSHOP, RUST, .55f, after("tow") && !after("parts"), 0, true},
         {0, VK_MUSCLE, WORKSHOP, PRIMER, .95f, after("parts") && !after("rain")},
         {0, VK_MUSCLE, WORKSHOP, BLUE, 1, after("rain") && !over()},
         {0, VK_MUSCLE, WORKSHOP, BLUE, 1, over() && is("end", HERS)},

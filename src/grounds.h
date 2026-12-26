@@ -118,6 +118,50 @@ struct Grounds {
     static const Hill h{-4516, 1950, PI * .5f, 74};
     return h;
   }
+  // The white halls of the University Tennis Centre, held up by air, three courts in each: measured on the city's aerial photo.
+  struct Dome {
+    vec2 c;           // middle
+    float yaw, A, B;  // way of the long side, half sizes. The courts lie across it
+    mat4 X;           // its floor
+    static constexpr float H = 10.5f, P = 2.6f;
+    float rho(vec2 q) const { return powf(powf(fabsf(q.x) / A, 6) + powf(fabsf(q.y) / B, 6), 1 / 6.f); }  // 0 in the middle, 1 where the skin meets the ground
+    static float up(float r) { return H * sqrtf(std::max(0.f, 1 - powf(r, P))); }
+    static float at(float y) { return powf(std::max(0.f, 1 - y * y / (H * H)), 1 / P); }  // and back
+    float high(vec2 q) const { return up(rho(q)); }
+  };
+  // Ways in: from the parking lot into the north dome, and from there into the south one. X: out along x from the middle of the way, on the floor.
+  struct Lock {
+    mat4 X;
+    float l;  // half its length
+    bool front;
+    static constexpr float W = 1.15f, H = 3;  // half its width; so high that the camera behind him does not take the lid for ground
+  };
+  static float domeFloor() { return gTown.lift(-1630.6f, -2544.4f) + CURB + .06f; }
+  static const std::vector<Dome> &domes() {
+    static const std::vector<Dome> none;
+    if (!here()) return none;
+    static const std::vector<Dome> all = [] {
+      std::vector<Dome> v = {{{-1624.9f, -2562.4f}, 3.9f * PI / 180, 22.6f, 17.4f}, {{-1636.4f, -2526.4f}, 4.3f * PI / 180, 22.8f, 17.3f}};
+      for (auto &d : v) d.X = mAt({d.c.x, domeFloor(), d.c.y}, d.yaw);
+      return v;
+    }();
+    return all;
+  }
+  static const std::vector<Lock> &locks() {
+    static const std::vector<Lock> none;
+    if (domes().empty()) return none;
+    static const std::vector<Lock> all = [] {
+      const Dome &n = domes()[0];
+      const vec3 a = xform(n.X, vec3{7, 0, -n.B - .9f});
+      return std::vector<Lock>{{mAt(a, n.yaw - PI * .5f), 2.0f, true}, {mAt({-1630, domeFloor(), -2544.2f}, 4.1f * PI / 180 - PI * .5f), 2.3f, false}};
+    }();
+    return all;
+  }
+  static const Dome *domeAt(vec3 p, float more = 0) {
+    for (auto &d : domes())
+      if (fabsf(p.x - d.c.x) < 32 && fabsf(p.z - d.c.y) < 32 && d.rho(into(d.X, p)) < 1 + more && fabsf(p.y - d.X.m[13] - 5) < 6.5f) return &d;
+    return nullptr;
+  }
   static bool ice() { return gEnv.season == Env::WINTER && here(); }
   static vec2 into(const mat4 &X, vec3 p) {  // x and z in that frame
     const vec3 d = p - vec3{X.m[12], X.m[13], X.m[14]};
@@ -131,6 +175,12 @@ struct Grounds {
   static bool keepOff(vec2 p) {  // nothing the map planted stands here
     for (auto &r : rinks())
       if (fabsf(p.x - r.x) < 40 && fabsf(p.y - r.z) < 40 && r.edge(into(r.X, {p.x, 0, p.y})) < 1.2f) return true;
+    if (here() && fabsf(p.x + 1630) < 40 && fabsf(p.y + 2544) < 45) {
+      for (auto &d : domes())
+        if (const float r = d.rho(into(d.X, {p.x, 0, p.y})); r > 1 && r < 1.05f) return true;
+      for (auto &l : locks())
+        if (const vec2 q = into(l.X, {p.x, 0, p.y}); fabsf(q.y) < 2 && q.x > 0 && q.x < l.l + (l.front ? 4 : 0)) return true;
+    }
     if (here() && p.x > 3650 && p.x < 4050 && p.y > 850 && p.y < 1450)
       for (auto &h : holes())
         if (len(p - vec2{h.x0, h.z0}) < 3.2f || len(p - vec2{h.x1, h.z1}) < 2.2f) return true;
@@ -139,13 +189,13 @@ struct Grounds {
     return false;
   }
 };
-// Water lies level, so the land was made level for it before the first winter.
+// Water lies level, so the land was made level for it before the first winter. Tennis courts too.
 static void levelRinks(Town &t) {
   if (t.file != "london-on") return;
   struct Flat {
     float x, z, yaw, hl, hw;
   };
-  static const Flat F[] = {{-713.6f, -3226.9f, 154.55f, 24.2f, 9.7f}, {50.05f, -600.6f, 70.19f, 18.2f, 15.0f}};
+  static const Flat F[] = {{-713.6f, -3226.9f, 154.55f, 24.2f, 9.7f}, {50.05f, -600.6f, 70.19f, 18.2f, 15.0f}, {-1630.6f, -2544.4f, 4.1f, 29, 36}};  // the last: under both tennis domes
   for (auto &r : F) {
     const float a = r.yaw * PI / 180, c = cosf(a), s = sinf(a);
     std::vector<size_t> in;

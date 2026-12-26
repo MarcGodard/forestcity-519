@@ -7114,6 +7114,7 @@ struct Ears {
       int shut = 0;
       for (float w : wall) shut += w < 16;
       float to = shut > 4 && p.y < terrainY(p.x, p.z) + 60 && W.ray(p, {0, 1, 0}, 14) < 13.9f ? 1.f : 0.f;
+      if (gTown.on && Grounds::domeAt(p)) to = 1;  // too wide for that rule
       if (seated) to = 0;
       const bool deck = to < .5f && !seated && W.ray(p, {0, 1, 0}, 9) < 8.9f;  // a bridge or a parkade overhead, open at the sides: all of it comes back
       under_ += ((deck ? 1.f : 0.f) - under_) * .5f;

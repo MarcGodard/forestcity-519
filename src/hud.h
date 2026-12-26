@@ -520,7 +520,7 @@ struct Hud {
       Ink::Dim d(ink, 1 - ga);
       ink.text(FN_DIN, 25, x, y + 11, C(Ink::PAPER), clk, 1, ol(2, Ink::NIGHT, 1));
       ink.text(FN_DIN, 15, x, y - 8, C(Ink::PAPER, .9f), Env::date(gEnv.day), 1, ol(1.6f, Ink::NIGHT, 1));
-      ink.icon(gEnv.rain > .1f ? IC_RAIN : gEnv.fog > .25f ? IC_FOG : gEnv.night() > .5f ? IC_MOON : IC_SUN, x - ink.width(FN_DIN, 25, clk) - 15, y + 10.5f, 18, C(Ink::PAPER), ol(1.8f));
+      ink.icon(gEnv.rain > .1f ? gEnv.white > .5f ? IC_SNOW : IC_RAIN : gEnv.fog > .25f ? IC_FOG : gEnv.night() > .5f ? IC_MOON : IC_SUN, x - ink.width(FN_DIN, 25, clk) - 15, y + 10.5f, 18, C(Ink::PAPER), ol(1.8f));
     }  // what came in or went out takes the place of the clock for a moment
     bool up = gain > 0;
     float fl = sat(1 - cashT / 1.2f);
@@ -1494,7 +1494,7 @@ struct Hud {
     if (k.manual) book[L_MANUAL].done = true;
     if (foot && book[L_SWIM].told) book[L_SWIM].done = true;
     const bool on[L_N] = {s.mode == PM_SWIM && modeT > 2.5f,
-                          hero.hp < .45f && !hero.riding(),
+                          hero.hp < .45f && !hero.riding() && !hero.heat,
                           hero.stars() > 0 && s.mode == PM_CAR && wantT > 14,
                           foot && gun(),
                           wallT > .5f,

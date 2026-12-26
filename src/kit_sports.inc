@@ -3,7 +3,12 @@
   void sportPlaces(const TownTile &t) {
     if (!Grounds::here()) return;
     const auto mine = [&](float x, float z) { return x >= t.x0 && z >= t.z0 && x < t.x0 + Town::T && z < t.z0 + Town::T; };
-    props.erase(std::remove_if(props.begin(), props.end(), [](const Prop &q) { return !(q.kind >= PR_FENCE && q.kind <= PR_FENCE_END) && Grounds::keepOff({q.p.x, q.p.z}); }), props.end());
+    props.erase(std::remove_if(props.begin(), props.end(), [](const Prop &q) {
+                  if (!(q.kind >= PR_FENCE && q.kind <= PR_FENCE_END)) return Grounds::keepOff({q.p.x, q.p.z});
+                  for (auto &l : Grounds::locks())
+                    if (const vec2 e = Grounds::into(l.X, q.p); fabsf(e.x) < l.l + 1.2f && fabsf(e.y) < l.W + 1) return true;
+                  return false;
+                }), props.end());
     for (auto &c : Grounds::courts())
       if (mine(c.x, c.z)) {
         for (int k = 0; k < c.hoops; k++) hoopStand(c.end(k));
@@ -30,6 +35,176 @@
     for (auto &r : Grounds::rinks())
       if (mine(r.x, r.z)) rinkSolids(r);
   }
+  // ---- the tennis domes ----
+  static const Grounds::Dome *airDome(const TownHouse &h) {  // the pack knows them as plain halls with these corners
+    if (h.y0 > 0 || h.p.size() < 4 || fabsf(h.p[0].x + 1630) > 60 || fabsf(h.p[0].y + 2544) > 70) return nullptr;
+    vec2 c{0, 0};
+    for (vec2 p : h.p) c = c + p * (1.f / h.p.size());
+    for (auto &d : Grounds::domes())
+      if (len(c - d.c) < 5) return &d;
+    return nullptr;
+  }
+  void townDome(const TownHouse &h, const Grounds::Dome &d, bool fine) {  // raised by the height of the house afterwards, as all buildings are
+    typedef Grounds::Dome D;
+    const float dy = d.X.m[13] - h.base - CURB;
+    const mat4 X = mAt({d.c.x, CURB + dy, d.c.y}, d.yaw);
+    const int N = fine ? 96 : 40;
+    static const float R[] = {1, .985f, .955f, .91f, .85f, .77f, .67f, .54f, .38f, .2f, 0};
+    const auto rim = [&](float a, float r) {
+      const float c = cosf(a), s = sinf(a), k = r / powf(powf(fabsf(c), 6) + powf(fabsf(s), 6), 1 / 6.f);
+      return vec2{d.A * c * k, d.B * s * k};
+    };
+    const auto skin = [&](vec2 q, float in) {
+      const float r = d.rho(q), k = 1 - in / d.B;
+      return vec3{q.x * k, D::up(r) * (1 - in / D::H), q.y * k};
+    };
+    const auto out = [&](vec2 q) {
+      const float r = d.rho(q);
+      if (r < .02f) return vec3{0, 1, 0};
+      const float y = std::max(.4f, D::up(r)), g = D::H * D::H * D::P * powf(r, D::P - 1) / (2 * y), s = powf(r, -5);
+      const vec2 e{powf(fabsf(q.x) / d.A, 5) * sgn(q.x) / d.A * s, powf(fabsf(q.y) / d.B, 5) * sgn(q.y) / d.B * s};
+      return norm(vec3{g * e.x, 1, g * e.y});
+    };
+    const Mark from = mark();
+    for (int in = 0; in < (fine ? 2 : 1); in++) {
+      MB m = mb();
+      m.X = X;
+      m.st = in ? S(0xeef0ee, M_PLAIN, .5f, .10f) : S(0xf4f6f6, M_PLAIN, .5f, .10f);  // smooth: warm air under it, no snow stays
+      std::vector<uint32_t> was(N + 1), now(N + 1);
+      for (size_t i = 0; i < sizeof R / sizeof *R; i++) {
+        for (int j = 0; j <= N; j++) {
+          const float a = TAU * j / N, t = a + .19f * sinf(4 * a);  // closer together at the corners
+          const vec2 q = rim(t, R[i]);
+          now[j] = m.vert(skin(q, in * .12f), out(q) * (in ? -1.f : 1.f), {t * 20, R[i] * 20});
+        }
+        if (i)
+          for (int j = 0; j < N; j++) {
+            const uint32_t a = was[j], b = was[j + 1], c = now[j + 1], e = now[j];
+            in ? (m.tri(a, b, c), m.tri(a, c, e)) : (m.tri(a, c, b), m.tri(a, e, c));
+          }
+        was = now;
+      }
+    }
+    if (fine) {  // welts where the sheets are joined, seen from both sides
+      MB m = mb();
+      m.X = X;
+      m.st = S(0xd4d8d8, M_PLAIN, .5f, .03f);
+      for (float e : {-.05f, .17f})
+        for (float x = -d.A + 2.5f; x < d.A - 2; x += 3.1f) {
+          const float z = d.B * powf(1 - powf(fabsf(x) / d.A, 6), 1 / 6.f) * .998f;
+          vec3 p, n;
+          for (int i = 0; i <= 28; i++) {
+            const vec2 q{x, z * sinf((i / 14.f - 1) * PI * .5f)};
+            const vec3 c = skin(q, e), o = out(q) * (e < 0 ? 1.f : -1.f);
+            if (i) {
+              const vec3 w{.045f, 0, 0};
+              e < 0 ? m.quad(p - w, c - w, c + w, p + w) : m.quad(p + w, c + w, c - w, p - w);
+            }
+            p = c, n = o;
+          }
+        }
+    }
+    for (auto &l : Grounds::locks()) {
+      if (!fine && !l.front) continue;
+      const vec3 c{l.X.m[12], CURB + dy, l.X.m[14]};
+      if (len(vec2{c.x, c.z} - d.c) > d.B + 6) continue;
+      const mat4 L = mAt(c, atan2f(l.X.m[2], l.X.m[0]));
+      if (fine) convexCut(mesh, from.i, L, {{1, 0, 0, l.l}, {-1, 0, 0, l.l}, {0, 1, 0, l.H}, {0, -1, 0, .1f}, {0, 0, 1, l.W}, {0, 0, -1, l.W}});
+    }
+    if (&d == &Grounds::domes()[0])
+      for (auto &l : Grounds::locks()) domeLock(l, dy, fine);
+    if (!fine) return;
+    // walls, in rings one above the other
+    const auto wall = [&](float y0, float y1, float r, float w) {
+      const int n = 40;
+      for (int j = 0; j < n; j++) {
+        const auto at = [&](int k) { const float a = TAU * k / n; return rim(a + .19f * sinf(4 * a), r); };
+        const vec3 a = xform(X, {at(j).x, 0, at(j).y}), b = xform(X, {at(j + 1).x, 0, at(j + 1).y}), e = b - a;
+        const float L = len(e);
+        const mat4 F = mAt({a.x, CURB, a.z}, atan2f(e.z, e.x));  // z looks in
+        float lo = 1e9f, hi = -1e9f;
+        if (y0 < 1)
+          for (auto &k : Grounds::locks()) {
+            const vec2 p = Grounds::into(k.X, a), q = Grounds::into(k.X, b);
+            if (std::max(fabsf(p.x), fabsf(q.x)) > k.l + 2) continue;
+            const float u = (-k.W - p.y) / (q.y - p.y), v = (k.W - p.y) / (q.y - p.y);
+            if (std::max(u, v) > 0 && std::min(u, v) < 1) lo = std::max(0.f, std::min(u, v) * L), hi = std::min(L, std::max(u, v) * L);
+          }
+        const auto put = [&](float x0, float x1, float from_) {
+          if (x1 - x0 > .02f) lumpSolid(F, {x0, dy + from_, -w}, {x1, dy + y1, 0}, SF_WOOD);
+        };
+        if (lo > L) put(-.1f, L + .1f, y0);
+        else put(-.1f, lo, y0), put(hi, L + .1f, y0), put(lo, hi, Grounds::Lock::H);
+      }
+    };
+    wall(-1, 2.6f, D::at(1.6f), .45f), wall(2.6f, 4.8f, D::at(3.7f), 1), wall(4.8f, 6.8f, D::at(5.8f), 1.8f), wall(6.8f, 8.6f, D::at(7.7f), 2.4f);
+    lumpSolid(X, {-d.A * .72f, dy + 8.6f, -d.B * .72f}, {d.A * .72f, dy + 10.2f, d.B * .72f}, SF_WOOD);
+    // floor, courts, lamps, benches
+    {
+      MB m = mb();
+      m.X = X;
+      m.st = S(0x3f6a52, M_PLAIN, .5f);
+      for (int j = 0; j < N; j++) {
+        const vec2 a = rim(TAU * j / N, .995f), b = rim(TAU * (j + 1) / N, .995f);
+        m.quad({0, 0, 0}, {b.x, 0, b.y}, {a.x, 0, a.y}, {0, 0, 0});
+      }
+    }
+    lumpSolid(X, {-d.A * .88f, dy - 1, -d.B * .93f}, {d.A * .88f, dy, d.B * .93f}, SF_CONCRETE);
+    lumpSolid(X, {-d.A * .96f, dy - 1, -d.B * .86f}, {d.A * .96f, dy, d.B * .86f}, SF_CONCRETE);
+    static const TownLook hard("col=2f5f94\n");
+    const Mark nets = mark();
+    for (float x : {-14.f, 0.f, 14.f}) townCourt(X * mTrans({x, 0, 0}) * mYaw(PI * .5f), hard, true);
+    for (size_t k = nets.p; k < props.size(); k++) props[k].p.y = CURB + .06f;  // from the ground, not from the house
+    for (size_t k = nets.v; k < mesh.v.size(); k++) mesh.v[k].m[1] = std::min<uint8_t>(mesh.v[k].m[1], 130);  // rougher ones would have snow on them
+    const Finish wood = S(0xa07848, M_WOOD, .5f), steel = S(0x9aa0a4, M_METAL, .4f, 0, .4f);
+    for (float x : {-7.f, 7.f}) {
+      lump(X, {x - .22f, .42f, -.9f}, {x + .22f, .48f, .9f}, wood, 0);
+      for (float z : {-.7f, .7f}) lump(X, {x - .18f, 0, z - .03f}, {x + .18f, .42f, z + .03f}, steel, 0);
+      lumpSolid(X, {x - .22f, dy, -.9f}, {x + .22f, dy + .48f, .9f}, SF_WOOD);
+    }
+    for (float x : {-18.f, -7.f, 7.f, 18.f})
+      for (float z : {-9.f, 0.f, 9.f}) {
+        const float y = d.high({x, z}) - 1.2f;
+        lump(X, {x - .3f, y, z - .9f}, {x + .3f, y + .12f, z + .9f}, S(0xf6f9ff, M_GLOW, .5f, .6f), 0);
+        MB m = mb();
+        m.X = X;
+        m.st = steel;
+        for (float e : {-.7f, .7f}) m.cyl({x, y + .1f, z + e}, {x, d.high({x, z + e}) - .1f, z + e}, .012f, .012f, 4, false);
+        lights.push_back({xform(X, vec3{x, y - .5f, z}), vec3{.95f, .97f, 1} * 9.f, 17, {0, 0, 0}, 0});
+      }
+  }
+  void domeLock(const Grounds::Lock &l, float dy, bool fine) {  // a short tunnel through the skin
+    const mat4 X = mAt({l.X.m[12], CURB + dy, l.X.m[14]}, atan2f(l.X.m[2], l.X.m[0]));
+    const float W_ = l.W, H = l.H, a = -l.l, b = l.l;
+    const Finish skin = S(0xdfe4e4, M_PLAIN, .5f, .06f), frame_ = S(0x3a2a6a, M_METAL, .4f, 0, .3f);  // the university's purple
+    for (float e : {-1.f, 1.f}) {
+      lump(X, {a, 0, e > 0 ? W_ : -W_ - .12f}, {b, H + .12f, e > 0 ? W_ + .12f : -W_}, skin, 0);
+      if (fine) lumpSolid(X, {a, dy - 1, e > 0 ? W_ : -W_ - .12f}, {b, dy + H, e > 0 ? W_ + .12f : -W_}, SF_WOOD);
+    }
+    lump(X, {a, H, -W_}, {b, H + .12f, W_}, skin, 0);
+    if (!fine) return;
+    lumpSolid(X, {a, dy + H, -W_ - .12f}, {b, dy + H + .12f, W_ + .12f}, SF_WOOD);
+    lump(X, {a, -.6f, -W_}, {b, .005f, W_}, S(0x6a6e70, M_PLAIN, .5f), 0);
+    lumpSolid(X, {a, dy - 1, -W_}, {b, dy + .005f, W_}, SF_CONCRETE);
+    lights.push_back({xform(X, vec3{0, H - .3f, 0}), vec3{1, .95f, .85f} * 2.2f, 6, {0, 0, 0}, 0});
+    for (float x : {a - .02f, b - .06f}) {
+      for (float e : {-1.f, 1.f}) lump(X, {x, 0, e > 0 ? W_ - .02f : -W_ - .16f}, {x + .08f, H + .16f, e > 0 ? W_ + .16f : -W_ + .02f}, frame_, 0);
+      lump(X, {x, H - .02f, -W_ - .16f}, {x + .08f, H + .16f, W_ + .16f}, frame_, 0);
+    }
+    if (!l.front) return;
+    for (float e : {-1.f, 1.f}) {  // two glass doors, standing open
+      MB p(&glass);
+      p.X = X * mTrans({b, 0, e * W_}) * mYaw(e * .12f);
+      p.st = S(0x8c9c9c, M_PANE, .06f);
+      p.quad({0, .08f, 0}, {1.05f, .08f, 0}, {1.05f, H - .1f, 0}, {0, H - .1f, 0});
+    }
+    MB m = on(X, {b + .07f, H + .55f, 0}, {1, 0, 0});
+    m.st = S(0x3a2a6a, M_PLAIN, .5f, .04f);
+    m.bbox({-2.6f, -.38f, -.08f}, {2.6f, .38f, .02f}, 0);
+    shopName(m, "UNIVERSITY TENNIS CENTRE", 0, 0, 0, .03f, 4.9f, .42f, 0xffffff, .25f);
+    for (float e : {-2.3f, 2.3f}) lump(X, {b - .1f, 0, e - .04f}, {b - .02f, H + .3f, e + .04f}, steel_(), 0);
+  }
+  static Finish steel_() { return S(0x9aa0a4, M_METAL, .4f, 0, .4f); }
   void hillMesh() {  // the jump, and two flags with a toque on each
     const auto &h = Grounds::hill();
     MB m = mb();

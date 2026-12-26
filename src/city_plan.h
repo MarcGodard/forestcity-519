@@ -19,6 +19,7 @@ static void busUnder(const Chart &c);  // bus_page.h: the lines under the names,
 static void busOver(const Chart &c);
 static bool busPress(const Chart &c);
 static bool busShown();
+static bool forSale();  // homes.h: the house under the cursor has to be bought first
 static bool busCan();
 static void busToggle();
 struct Chart {
@@ -1334,7 +1335,7 @@ struct Chart {
     for (auto &e :
          {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"T", busShown() ? "Without buses" : "Buses"}, K{"ENTER", busShown() ? "Route, stop, or how to get there" : over > 0 ? "On, off" : gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
           K{"H", "Live here"}, K{"R", "Find me"}, K{"ROWS", "Switches"}, K{"M", leave}}) {
-      if ((*e.k == 'H' && (!gTown.on || busShown())) || (!strcmp(e.k, "T") && !busCan())) continue;
+      if ((*e.k == 'H' && (!gTown.on || busShown() || forSale())) || (!strcmp(e.k, "T") && !busCan())) continue;
       if (!strcmp(e.k, "ROWS") && !pads.on) continue;
       x += ink.keys(x, y, e.k, 13) + 8;
       ink.text(FN_BODY, 16, x, y, Ink::C(Ink::PAPER), e.d);

@@ -62,7 +62,7 @@ static void mendInTime() {
   if (++n % 1200 || net.on() || !gTown.on) return;
   for (int id : gWrecks.hurt()) {
     const float at = gWrecks.of(id).at;
-    const vec2 p = Wrecks::house(id).p[0];
+    const vec2 p = Wrecks::at(id);
     if (at >= 0 && gTime - at > 3600 && len(p - vec2{hero.p.x, hero.p.z}) > 200 && (!gWrecks.of(id).down || W.ready(id))) Net::mend(id);
   }
 }
@@ -1125,7 +1125,7 @@ struct Game {
       const VehS &c = s.veh_[t && s.veh_[t->id].kind == VK_TRAILER ? t->id : s.veh];  // from behind the tractor one looks into the trailer
       const VehSpec &q = VEH[c.kind];
       const vec3 e = c.p + qrot(c.q, {-q.half.x - .2f, q.cy + q.half.y * .7f, 0});  // from the tail: nothing of the own car in the way
-      R.rear = {true, e, e + qrot(c.q, {-10, -.55f, 0}), qrot(c.q, {0, 1, 0}), sim.seat, sim.over};
+      R.rear = {true, e, e + qrot(c.q, {-10, -.55f, 0}), qrot(c.q, {0, 1, 0}), sim.seat, sim.over, shields.cap * .75f};
     }
     R.render(v, s.pos + vec3{0, .8f, 0}, fb, pw, ph);
   }

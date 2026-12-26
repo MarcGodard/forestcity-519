@@ -68,7 +68,7 @@ struct GamesPage {
     else if (does == COPY) {
       const int j = saves.vacant();
       if (j < 0) return say("All five places are taken. Delete a game first.", true), STAY;
-      if (!saves.copy(row, Net::plain(name[row], 26) + " (copy)")) return say("It could not be written.", true), STAY;
+      if (!saves.copy(row, Net::plain(name[row], 60) + " (copy)")) return say("It could not be written.", true), STAY;
       read(), row = j, to(LIST), say("There it is.");
     } else if (does == DELETE) to(SURE);
     else if (does == BACK) to(LIST);
@@ -96,7 +96,7 @@ struct GamesPage {
     } else if (text) put(text);
     return true;
   }
-  void put(const std::string &s) { typed = Net::plain(typed + s, 30); }
+  void put(const std::string &s) { typed = Net::plain(typed + s, std::max<size_t>(30, typed.size())); }
 
   Out steer(int dx, int dy, bool ok, bool esc, int hit, int over) {
     const auto click = [](float p) { snd.play(SX_CLICK, .3f, 0, p); };

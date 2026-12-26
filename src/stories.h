@@ -16,8 +16,15 @@ static void clockOn(int minutes) {  // Env::pass() goes over one midnight at the
 }
 
 static std::string plainly(std::string s) {  // "THE BLUE ONE" as "The blue one"
-  for (size_t i = 1; i < s.size(); i++) s[i] = (char)tolower((unsigned char)s[i]);
-  return s;
+  const auto low = [](std::string q) {
+    for (char &c : q) c = (char)tolower((unsigned char)c);
+    return q;
+  };
+  std::string o = low(s);
+  for (const char *n : {"Dundas", "Chestnut Hill", "Oak Street", "Kevin"})
+    if (const size_t i = o.find(low(n)); i != std::string::npos) o.replace(i, strlen(n), n);
+  if (!s.empty()) o[0] = s[0];
+  return o;
 }
 
 namespace tale {
@@ -192,9 +199,20 @@ struct Car {  // slot 0 to 3. Stands at its place whenever `only` fits, outside 
   unsigned col;
   float health = 1;
   Cond only;
-  int writing = 0;  // of a VK_TRUCK, 1 to 4, 2 the movers; 0: by chance
+  int writing = 0;    // of a VK_TRUCK, 1 to 4, 2 the movers; 0: by chance
+  bool goose = false;  // a dent over the left rear wheel
+  bool dull = false;   // years of dust on it: nothing shines
   void letter(Vehicle &c) const {  // crash.h reads the writing off the number of the car
     while (writing && (c.gen * 2654435761u >> 12 & 3) != (unsigned)writing - 1) c.gen += 4096;
+    if (dull) {
+      Custom k;
+      k.v[Custom::FINISH] = 5;
+      c.kit = (int16_t)gKits.of(k);
+    }
+    if (!goose) return;
+    const int n = (1 * LY + 1) * LZ;  // the second row from behind, half way up, on the left
+    c.set[n] = c.d[n] = {0, -.02f, .24f};
+    c.dent = gDents.put(c.d), c.dentAt = gDents.puts;
   }
 };
 enum Thing { NOTHING, BOX, TOOLBOX, WHEEL, BAG, LETTER, CAN, RADIO, ENGINE, PLANT };
@@ -1609,7 +1627,7 @@ void Stories::page(float x, float y, float w, float h, F &&spot) const {
   if (!past.empty()) ink.fit(FN_BODY, 15, x + 28, q + 6, C(Ink::DUST), past, w - 60), q += 23;
   std::string todo = m.over() ? "" : running(i) ? gDash.task : on() ? ready(i) ? "Next: " + (next(i)->who >= 0 ? std::string("see ") + s.who[next(i)->who].name + ". " : std::string()) + plainly(next(i)->title) : "Next: " + why(i) : "";
   if (!todo.empty()) ink.fit(FN_CAPS, 16, x + 28, q + 8, C(COL), todo, w - 60), q += 26;
-  if (on() && !m.over()) ink.fit(FN_BODY, 15, x + 28, y + h - 18, C(Ink::DUST), running(i) ? "ENTER: leave it for another day" : far_(i) ? bar() ? std::string(bar()) : sure ? "ENTER again: " + span(left(i)) + ", and you wake up at home" : std::string("ENTER: let the time go by until then") : "ENTER: put the pin of the map there", w - 60);
+  if (on() && !m.over()) ink.fit(FN_BODY, 15, x + 28, y + h - 18, C(Ink::DUST), running(i) ? "ENTER: leave it for another day" : far_(i) ? bar() ? std::string(bar()) : sure ? "ENTER again: " + span(left(i)) + ", and you have 90 minutes for the trip" : std::string("ENTER: let the time go by. You wake up 90 minutes early, for the trip") : "ENTER: put the pin of the map there", w - 60);
 }
 
 #include "tales.inc"

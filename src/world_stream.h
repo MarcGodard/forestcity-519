@@ -1139,7 +1139,9 @@ struct World {
         }
         if (!down || was != t->fallen.end()) return;
         Tile::Fallen &old = t->fallen[id];
-        const TownHouse &h = Wrecks::house(id);
+        const auto *piece = Wrecks::piece(id);
+        static const TownHouse none{};
+        const TownHouse &h = piece ? none : Wrecks::house(id);
         for (int i = t->sol0; i < t->sol0 + t->nsol; i++) {
           Solid &s = sol[i];
           if (s.house != id) continue;
@@ -1151,12 +1153,12 @@ struct World {
         }
         for (int i = t->rail0; i < t->rail0 + t->nrail; i++) {  // its ledges
           const vec3 a = rails[i].p.empty() ? vec3{1e9f, 0, 0} : rails[i].p[0];
-          bool in = false;
+          bool in = piece && len(flat(a - piece->p)) < piece->r + .5f;
           for (size_t k = 0, n = h.p.size(); k < n; k++) {
             const vec2 u = h.p[k], e = h.p[(k + 1) % n] - u, w = vec2{a.x, a.z} - u;
             in |= len(w - e * clampf(dot(w, e) / std::max(1e-6f, dot(e, e)), 0, 1)) < .6f;
           }
-          if (!in || a.y <= h.base + .2f) continue;
+          if (!in || (!piece && a.y <= h.base + .2f)) continue;
           old.rail.push_back({i, {}});
           for (auto &p : rails[i].p) old.rail.back().second.push_back(p.y), p.y = -1e6f;
         }
@@ -1334,7 +1336,7 @@ struct World {
       std::fill(horWant, horWant + 32, 0.f);
       near(eye.x, eye.z, 200, [&](int, const Solid &s) {
         const float up = std::max(s.ya, s.yb) - eye.y;
-        if (s.house < 0 || up < .5f || s.y0 > eye.y + 1) return false;  // buildings only: a mast or a sign over the highway would fill its whole direction
+        if (s.house < 0 || Wrecks::piece(s.house) || up < .5f || s.y0 > eye.y + 1) return false;  // buildings only: a mast or a sign over the highway would fill its whole direction
         vec2 c[6];
         const int n = s.t == SOL_POLY ? s.np : 4;
         for (int i = 0; i < n; i++) {
