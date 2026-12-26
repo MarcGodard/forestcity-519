@@ -80,6 +80,8 @@ static inline bool ploughs(int kind, vec3 col) { return kind == VK_WORK && len(c
 // And a learner with an instructor beside him: a small car in this one white, with a sign on the roof (CarArt::learner).
 static const vec3 LEARNER{238 / 255.f, 240 / 255.f, 234 / 255.f};
 static inline bool learns(int kind, vec3 col) { return kind == VK_HATCH && len(col - LEARNER) < .004f; }
+static const vec3 UNMARKED{.016f, .018f, .024f};  // vans and trucks of the police: nobody else has this colour
+static inline bool ofPolice(int kind, vec3 col) { return kind == VK_POLICE || ((kind == VK_VAN || kind == VK_CROSS || kind == VK_SUV) && len(col - UNMARKED) < .0005f); }
 static inline bool medic(int kind, vec3 col) { return kind == VK_VAN && len(col - MEDIC) < .004f; }
 static const vec3 HAUL_AXIS{-3.02f, 2.42f, 0};  // where the blade of a garbage truck hangs
 static const vec3 ARMY_TANK{.301f, .312f, .237f};
@@ -5649,7 +5651,8 @@ struct NpcS {
 };  // id: which person (stable while they exist), -1 empty. pose: PoseKind, a and b its parameters. look: index into gWardrobe. hold, kit: what the hands do. lean: -100 stopping .. 100 setting off
     // and carry (HD_ and KT_ in 50c_hands.inc). pet: the dog on the leash
 struct FarS {
-  int16_t link = -1, look = 0, id = 0;
+  int32_t link = -1;  // a city has hundreds of thousands of pavement links
+  int16_t look = 0, id = 0;
   int8_t lat = 0;
   uint8_t kit = 0;
   float s = 0;

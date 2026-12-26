@@ -249,6 +249,10 @@ Trust the files over this table when they disagree.
 | `tools/city_hours.py` | opening hours of shops: reads `opening_hours` of the map into the weeks of the pack, the last part of a tile; run alone it tests itself |
 | `tools/city_signs.py` | turns the city's own road signs to their roads; used by the baker, or alone to put them into the pack that is there |
 | `tools/city_turns.py` | turns that are not allowed, from OpenStreetMap, into the pack (`noturn=`); traffic and GPS have no lane for them |
+| `tools/city_walks.py` | surveyed sidewalks, crossings and openings in islands for the baker; lines `walk=` and `ramp=` of the pack |
+| `tools/city_walk.py` | walks every sidewalk, path, crossing, median and curb of a pack, with `linux/stroll.inc` (words `sidewalks`, `walknet`); tables and lists of pictures, see [streets](streets.md) |
+| `tools/city_patch.py` | bakes some tiles, or all, into a pack that is there |
+| `tools/city_paths.py` | bicycle paths and trails for both maps, lines `path=` |
 | `tools/city_wires.py` | wires between hydro poles that all carry a light; used by the baker, or alone on the pack that is there |
 | `tools/city_homes.py` | picks the houses that are for sale, used by the baker; prices per area in `tools/cities/<name>.json` |
 | `tools/city_heights.py` | heights of the houses out of the federal lidar, a patch of a metre a cell each, into `citydata/` |
@@ -264,6 +268,7 @@ Trust the files over this table when they disagree.
 | `tools/city_play.py` | lays out every playground and skate park inside its outline, used by the baker; what is known of a city's own in `tools/cities/<name>.play.json`; its `grounds`: yards measured by hand, with wood, clearings, slabs, trees, parked cars, things of wood |
 | `tools/ads.py` | checks, mends and previews the ads in `ads/`; its table of sizes is `Ads::form` in `src/ads.h` |
 | `tools/ads_art.py` | draws the made-up ads and the game's own |
+| `CONTRIBUTING.md`, `.github/pull_request_template.md` | rules for pull requests of strangers: in sight the real London, out of sight invented; rights stay with them, MIT |
 | `ads/` | the ads: `ads.json`, pictures, and how to add one (`ads/README.md`) |
 | `cities/<name>.boards.json` | billboards of a city with source and how sure each is; kept by hand, read by the game |
 | `tools/city_info.py` | print what a pack holds |

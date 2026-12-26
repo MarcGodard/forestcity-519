@@ -176,6 +176,10 @@ Online, E beside another player offers him your number; if he says yes too, you 
 
 The files are in `~/.local/share/gridlock-02` on Linux, `~/Library/Application Support/GRIDLOCK 02` on macOS and `%LOCALAPPDATA%\Forest City` on Windows, a folder for each city: `game1.txt` to `game5.txt`, `online.*.txt`, `options.txt`. Games that were deleted, replaced or gave way to a newer one lie in `kept`. To get one back, close the game and copy it over a `game` file. `save.txt` is the game of version 0.1: it goes on in a place of its own, and if you go back to that version and play, that game comes along the next time as well.
 
+## Help build it
+
+You know London and want to add or correct something? [CONTRIBUTING.md](CONTRIBUTING.md) has the rules for pull requests. In short: what you can see is the real London, what you cannot see is yours to invent. Photos and corrections without code go to [forestcity519.ca/improve](https://forestcity519.ca/improve/).
+
 ## Licence
 
 The code of Forest City is under the [MIT licence](LICENSE), © 2026 Marc Godard and Jon Kostyniuk.

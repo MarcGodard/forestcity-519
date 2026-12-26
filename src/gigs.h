@@ -16,7 +16,7 @@ struct Gigs {
   enum { OFF, DRIVER, COURIER };
   enum { HOUSE, FOOD, BAR, CAFE, SHOP, CORNER, CAMPUS, HOSPITAL, STATION, AIRPORT, ARENA, KINDS };
   struct Place {
-    int kind = HOUSE;
+    int kind = HOUSE, lane = -1;
     vec3 p, road, dir, out;  // p: before the door. road, dir: the lane that passes it. out: from the door
     std::string name;
     char sells = 0;
@@ -159,6 +159,7 @@ struct Gigs {
     if (l < 0) return false;
     const Lane &a = gMap.lane[l];
     if (a.len < 26 || a.spd > 24) return false;  // nobody waits beside a highway
+    q.lane = l;
     q.road = gMap.at(l, clampf(s, 12, a.len - 12), &q.dir);
     return fabsf(q.road.y - gTown.lift(q.road.x, q.road.z)) < 2 && !gTown.wet(q.road.x, q.road.z);
   }
@@ -568,6 +569,11 @@ struct Gigs {
     if (k > 3) karma.add(k > 4 ? 1.f : .5f, as == DRIVER ? "A good ride" : "Right to the door");
   }
   static vec3 stand(const Place &q) {  // where somebody waits: up on the pavement beside the lane
+    if (q.lane >= 0) {
+      const Lane &l = gMap.lane[q.lane];
+      vec3 p;
+      if (walkBeside(gTown.road[l.road], q.road, l.against, p) && Player::roomAt(p)) return p;
+    }
     const vec3 sd{-q.dir.z, 0, q.dir.x};
     for (float a : {0.f, 3.f, -3.f, 6.f, -6.f, 9.f, -9.f})
       for (float o = 1.5f; o < 11; o += .5f) {

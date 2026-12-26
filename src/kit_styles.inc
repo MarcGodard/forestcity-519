@@ -267,6 +267,17 @@
     }
     return true;
   }
+  // A walk can pass under a landing and out the other side.
+  bool stepRoom(const mat4 &X, float a, float b, float d) const {
+    const int n = std::max(1, (int)ceilf((b - a) * 2));
+    for (int i = 0; i <= n; i++)
+      for (float z = d + .1f; z > 0; z -= .4f) {
+        const vec3 p = xform(X, {lerp(a, b, (float)i / n), 0, z});
+        const TownClass k = gTown.at(p.x, p.z);
+        if (k == TC_WALK || k == TC_PATH || k == TC_APRON) return false;
+      }
+    return true;
+  }
   // The way in at x of a wall (m), w wide, whose floor is b0 above the ground. lo, hi: how far to either side a porch may go. Returns how deep it is.
   float homeEntry(MB &m, const HomeStyle &q, std::string kind, float x, float w, float b0, float F, float lo, float hi, bool two, bool fine) {
     Rng r = q.r;
@@ -279,6 +290,7 @@
     if (homeHead < 2.95f && kind == "hood") kind = "steps";  // the eaves are just above the door: no room for a roof of its own
     const bool deep = kind == "porch" || kind == "half" || kind == "posts" || kind == "arch" || kind == "over";
     if (!deep) a = x - .85f, b = x + .85f;
+    if (!stepRoom(m.X, a, b, d)) return 0;
     const float top = std::min(b0 + 2.55f, b0 + F - .12f), y = b0 - .03f;
     const bool turned = q.old && q.year < 1912 && r.chance(.55f), tapered = q.old && q.year >= 1905 && r.chance(.6f);
     if (fine || deep) {
@@ -288,8 +300,9 @@
       hold(m, {a, 0, 0}, {b, y, d}, SF_CONCRETE, false);
     }
     const float g0 = fine ? std::min(0.f, homeLand(m, *homeNow, x, d + 1)) : 0;  // the ground may fall away before the house
-    const int n = std::min(6, std::max(1, (int)ceilf((y - g0) / .2f) - 1));
+    int n = std::min(6, std::max(1, (int)ceilf((y - g0) / .2f) - 1));
     if (fine) {
+      while (n && !stepRoom(m.X, x - .75f, x + .75f, d + n * .29f)) n--;
       m.st = stone;
       for (int i = 1; i <= n; i++) m.bbox({x - .7f, -1.4f, d + (i - 1) * .29f}, {x + .7f, y - (y - g0) * i / (n + 1), d + i * .29f}, 16 | 4), hold(m, {x - .7f, g0 - .3f, d + (i - 1) * .29f}, {x + .7f, y - (y - g0) * i / (n + 1), d + i * .29f}, SF_CONCRETE, false);
       const vec3 foot = xform(m.X, {x, 0, d + n * .29f}), dir = xform(m.X, {x, 0, d + n * .29f + 1}) - foot;
@@ -380,7 +393,7 @@
         for (float s : {-1.f, 1.f}) m.bbox({x + s * .8f - .04f, b0 + 1.9f, 0}, {x + s * .8f + .04f, b0 + 2.4f, .08f}, 28), m.bbox({x + s * .8f - .04f, b0 + 2.3f, 0}, {x + s * .8f + .04f, b0 + 2.4f, .8f}, 24);
       }
     }
-    if (fine && (kind == "rail" || (n > 2 && !deep))) {  // iron rails up the steps
+    if (fine && n && (kind == "rail" || (n > 2 && !deep))) {  // iron rails up the steps
       m.st = S(0x24262a, M_METAL, .5f, 0, .3f);
       for (float s : {-1.f, 1.f}) {
         const float z = d + n * .29f;
@@ -629,8 +642,23 @@
             shut_.push_back({x - .8f, x + .8f});
             m.st = S(0x928e85, M_STONE, .9f, 0, 1);
             const int k = std::max(1, (int)ceilf(b0 / .2f) - 1);
-            for (int i = 0; i < k; i++) m.bbox({x - .62f, -.8f, i ? .75f + (i - 1) * .27f : 0}, {x + .62f, (b0 - .04f) * (1 - (float)i / k), .75f + i * .27f}, 16 | 4);
-            hold(m, {x - .62f, 0, 0}, {x + .62f, b0 - .04f, .75f}, SF_CONCRETE, false);
+            const float run = (k - 1) * .27f;
+            if (stepRoom(m.X, x - .62f, x + .62f, .75f + run)) {
+              for (int i = 0; i < k; i++) m.bbox({x - .62f, -.8f, i ? .75f + (i - 1) * .27f : 0}, {x + .62f, (b0 - .04f) * (1 - (float)i / k), .75f + i * .27f}, 16 | 4);
+              hold(m, {x - .62f, 0, 0}, {x + .62f, b0 - .04f, .75f}, SF_CONCRETE, false);
+            } else if (k > 1) {  // Run down the wall to keep the walk clear.
+              for (float s : {1.f, -1.f}) {
+                const float a = x - .62f - (s < 0 ? run : 0), b = x + .62f + (s > 0 ? run : 0);
+                if (a < 0 || b > w || !stepRoom(m.X, a, b, .75f)) continue;
+                shut_.push_back({a, b});
+                for (int i = 0; i < k; i++) {
+                  const float u = i ? x + s * (.62f + (i - .5f) * .27f) : x, h = i ? .135f : .62f, y = (b0 - .04f) * (1 - (float)i / k);
+                  m.bbox({u - h, -.8f, 0}, {u + h, y, .75f}, 16 | 4);
+                  hold(m, {u - h, 0, 0}, {u + h, y, .75f}, SF_CONCRETE, false);
+                }
+                break;
+              }
+            }
             if (own.chance(.5f) && T - drop > b0 + 2.95f) {
               m.st = q.roof;
               slope(m, {x - .8f, b0 + 2.42f, .7f}, {x + .8f, b0 + 2.42f, .7f}, {x + .8f, b0 + 2.72f, .02f}, {x - .8f, b0 + 2.72f, .02f});

@@ -730,7 +730,13 @@ struct Trains {
   }
   // Hit by thousands of tons: the whole side that is struck goes in, not one spot of it. dir: the way it is pushed, wide: half the width that is struck. Over 40 km/h nothing of it drives on.
   void crush(Vehicle &c, vec3 at, vec3 dir, float wide, float bang) {
+    static std::map<uint32_t, float> last;  // when each was hit: what is thrown off and pulled back by its other half is not hit anew
+    if (last.size() > 200) last.clear();
+    if (const auto q = last.find(c.gen); q != last.end() && gTime - q->second < 1.5f) return;
+    last[c.gen] = gTime;
     cars.hurt(c.id, at, dir, clampf((bang - 2) * .075f, .05f, std::max(.05f, c.health - .05f)));  // the last bit stays: it smokes and stutters instead of blowing up at once
+    if (c.id == hero.veh && hero.mode == PM_BIKE) hero.hurt(bang > 8 ? 9 : bang * .09f);  // as on foot, see rails()
+    if (c.id == hero.veh && hero.mode == PM_CAR && !armoured(c.kind)) hero.hurt(clampf((bang - 5) * .055f, 0, .85f) * (c.s().mass > 4000 ? .5f : 1));  // who sits in it feels it: at 60 km/h he is lucky to get out
     if (c.wrecked || c.s().cls != VC_CAR || armoured(c.kind) || bang < 5) return;
     const vec3 m = qrot(qconj(c.q), dir), side{-dir.z, 0, dir.x};
     const float depth = clampf((bang - 4) * .06f, .05f, .7f);
@@ -742,6 +748,10 @@ struct Trains {
     for (int p = VP_GLASS_F; p < VP_WHEEL_FL; p++)
       if (!(c.broken >> p & 1)) tearOff(c, p, dir * 3.f + vec3{0, 2, 0});
     for (int b : {VP_BUMP_F, VP_BUMP_R}) c.loose |= 1u << b;
+    if (bang > 11)  // and without the wheels of that side it goes nowhere
+      for (int w = 0; w < 4; w++)
+        if (const vec3 h = wheelHub(c.kind, w, 0, nullptr); fabsf(m.z) > fabsf(m.x) ? h.z * m.z < 0 : h.x * m.x < 0)
+          if (!(c.broken >> (VP_WHEEL_FL + w) & 1)) tearOff(c, VP_WHEEL_FL + w, dir * 4.f + vec3{0, 3, 0});
     fx.dust(at, dir * 2.f, 1);
     fx.sparks(at, dir * 5.f, 40);
   }

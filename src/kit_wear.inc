@@ -317,7 +317,7 @@
       for (float q : {.1f, 1.f, 1.9f}) {
         const vec3 p = xform(m.X, {x + q, 0, d});
         const TownClass t = gTown.at(p.x, p.z);
-        if (t == TC_ROAD || t == TC_WATER || (d < 3 && (t == TC_WALK || t == TC_PATH || t == TC_GRASS))) return false;
+        if (t == TC_ROAD || t == TC_APRON || t == TC_WATER || (d < 3 && (t == TC_WALK || t == TC_PATH || t == TC_GRASS))) return false;
         for (auto &s : gTown.stalls) {
           const vec2 o = vec2{p.x, p.z} - s.p;
           const float a = dot(o, s.u), b = dot(o, s.v);
@@ -326,7 +326,8 @@
       }
     Rng r(seed);
     const unsigned c = pick_(r, {0x2c4a3a, 0x28405a, 0x5a4a34, 0x4a4c4c});
-    const float y0 = gTown.low(gTown.at(xform(m.X, {x + 1, 0, .8f}).x, xform(m.X, {x + 1, 0, .8f}).z)) ? -CURB : 0;
+    const vec3 foot = xform(m.X, {x + 1, 0, .8f});
+    const float y0 = gTown.height(foot.x, foot.z) - gTown.plain(foot.x, foot.z) - CURB;
     MB o = m;
     o.X = m.X * mTrans({x, y0, .22f});
     o.st = S(c, M_METAL, .65f, 0, .2f);
