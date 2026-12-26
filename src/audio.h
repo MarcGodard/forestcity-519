@@ -2851,10 +2851,12 @@ struct Studio {
           break;
         case D_SWISH: {
           Svf s;
+          float grain = 0;
           for (size_t i = 0; i < w.size(); i++) {
             float u = i / (float)w.size();
-            if (i % 32 == 0) s.set(2300 + 1900 * sinf(PI * u), .6f);
-            w[i] = s.bp(nz()) * powf(sinf(PI * u), 1.4f);
+            // wires stirred over the skin: bright and thin, nearly even, a little grain. It never rises from nothing and falls back, or it is an arm in water.
+            if (i % 32 == 0) s.set(6200 + 900 * sinf(PI * u), .7f), grain += (nz() - grain) * .25f;
+            w[i] = s.hp(nz()) * (.62f + .38f * sinf(PI * u)) * (1 + .5f * grain) * std::min(1.f, 12 * std::min(u, 1 - u));
           }
         } break;
       }
@@ -3872,7 +3874,7 @@ struct Band : Studio {
       return (i + (f < .5f ? f * 1.333f : .667f + (f - .5f) * .667f)) * beat + r.r(-.006f, .006f);
     };
     for (int i = 0; i < 4; i++) {
-      hit(D_SWISH, W((float)i) - .03f, i & 1 ? .34f : .22f, i & 1 ? .35f : -.35f, 1, beat);
+      hit(D_SWISH, W((float)i) - .06f, i & 1 ? .060f : .048f, i & 1 ? .2f : -.2f, kit[D_SWISH].size() / SR / (beat * 1.09f), beat * 1.09f);  // one runs into the next
       hit(D_RIDE, W((float)i), i & 1 ? .20f : .15f, .4f);
       if (i & 1) {
         hit(D_RIDE, W(i + .5f), .12f, .4f);
@@ -4102,7 +4104,7 @@ struct Band : Studio {
     if (st == ST_BLUE) {
       K = 38;
       const float beat = S * 4;
-      for (int i = 0; i < 4; i++) hit(D_SWISH, i * beat, .25f, i & 1 ? .3f : -.3f, 1, beat);
+      for (int i = 0; i < 4; i++) hit(D_SWISH, i * beat, .055f, i & 1 ? .2f : -.2f, kit[D_SWISH].size() / SR / (beat * 1.09f), beat * 1.09f);
       for (int i = 0; i < 4; i++)
         rhodes(i * .02f, beat * 3.6f, K + (float)(b & 1 ? (int[]){17, 20, 23, 26} : (int[]){15, 19, 22, 26})[i], .28f, -.3f + i * .2f);
       bass(B_UPRIGHT, 0, beat * 3, b & 1 ? 33 : 38, .7f);
@@ -4482,10 +4484,15 @@ struct Scene {
   // the air: traffic hum, murmur, park, river, weather
   float hum = 0, crowd = 0, birds = 0, pigeons = 0, gulls = 0, water = 0, fall = 0, rain = 0, roof = 0, wet = 0, day = 1, core = 1;  // hum: the bed in dBA, for tests
   float bed[2][8] = {}, gusts[2][8] = {};  // left and right, mean squares by octave (noise.h): what goes on evenly, and what comes with the wind
-  float bug[4] = {}, temp = 15;            // field crickets, tree crickets, cicadas, spring peepers: loudness
+  float bug[4] = {}, temp = 15;            // far field crickets, far tree crickets, cicadas, spring peepers: loudness
+  struct Bug {
+    uint32_t key = 0;
+    int kind = 0;
+    float gain = 0, pan = 0;
+  } singer[6];        // the few that can be told apart, each at its place in the grass or the hedge
+  bool spring = false;  // which of the two field crickets it is
   float mow = 0, mowPan = 0;               // somebody's lawn mower or snow blower
   bool held = false;                       // the pause page: nothing out there is listened to
-  float stir = 0;                          // he walks or runs through the grass
   float pane = 0;                          // rain on the window and the roof of the room he is in
   float room = 0, snow = 0;                // 1 between four walls; how much snow lies about
   bool town = false;                       // a city pack: a middling town, not Midtown
@@ -4497,6 +4504,7 @@ struct Scene {
       for (float &x : e) x *= k * k;
     for (float *q : {&crowd, &birds, &pigeons, &gulls, &mow}) *q *= k;
     for (float &x : bug) x *= k;
+    for (Bug &q : singer) q.gain *= k;
   }
   struct Machine {
     uint32_t key = 0;
@@ -5187,16 +5195,24 @@ struct Mixer {
 
   // ---- the city, the weather, the park, the river ----
   Band8 bedB[2];
-  float bedP[2][8] = {}, sway[4] = {}, tap[2] = {}, frog[6] = {}, frogT[6] = {.1f, .3f, .2f, .5f, .4f, .6f}, frogP[6] = {}, trill = 0, buzz = 0, cicT = 6, cicE = 0, cicL = 0, mowG = 0, mowP = 0, mowW = 0, lp3 = 0, fanP = 0, fanN = 0, fanG = 1, eBug[4] = {}, eRoom = 0;
+  float bedP[2][8] = {}, sway[4] = {}, tap[2] = {}, frog[6] = {}, frogT[6] = {.1f, .3f, .2f, .5f, .4f, .6f}, frogP[6] = {}, lapT = 1, lapE = 0, lapP = 0, lapV = 0, buzz = 0, cicT = 6, cicE = 0, cicP = 0, mowG = 0, mowP = 0, mowW = 0, lp3 = 0, fanP = 0, fanN = 0, fanG = 1, eBug[4] = {}, eRoom = 0;
+  int lapN = 0;
   Motor mower;
   Weave many[2], one[2];
-  enum { FIELD = 13, CR = 18 };
+  // One insect. What a song is built of was measured on the recordings of "Singing Insects of North America" (orthsoc.org/sina: 488, 489, 585, 543, 584; none of them is in the game):
+  //   spring field cricket, May to July: 4 pulses of 19 ms every 33 ms, a chirp every 0.4 s and very uneven, 4.9 kHz at 26 degrees
+  //   fall field cricket, end of July to the frosts: 4 or 5 pulses of 26 ms every 46 ms, a chirp every 0.75 s, 4.7 kHz at 24 degrees
+  //   snowy tree cricket, July to October: 8 (or 5) soft pulses in groups of 2, 3 and 3, all animals in step, (F - 40) / 13 chirps a second; 2.2 kHz at 18 degrees, 2.9 at 25
+  //   striped ground cricket: 9 pulses every 12 ms, twice a second, 7.4 kHz. Narrow-winged tree cricket: 71 pulses a second for some seconds, a breath, on again, 3 kHz
+  // Every pulse is a clean tone (second harmonic 30 to 37 dB down) that sinks a little, and between the chirps there is nothing. Noise in its place, or a dozen at once, is a cicada.
+  enum { FIELD, SNOWY, GROUND, TRILL, NEAR = 6, CR = NEAR + 5 };
   struct Cricket {
-    float d = 0, own = 0, pan = 0, bout = 0, t = 0, g = 0, wander = 0, ph = 0, far = 0;
-    int n = 3;
-    bool on = false;
+    uint32_t key = 0;
+    int kind = FIELD, n = 4;
+    float own = 0, pan = 0, gain = 0, bout = 0, t = 0, next = 1, g = 0, ph = 0;
+    bool on = true;
   } cr[CR];
-  float stirT = 0, beatT = 0;
+  float beatT = 0;
   // Rain drop by drop: each a short tone of what it falls on. In a room those on the pane, the sill and the roof, in a car on its lid, outdoors on what is near him.
   struct Drop {
     float ph = 0, f = 0, e = 0, fade = 0, l = 0, r = 0, click = 0;
@@ -5235,74 +5251,88 @@ struct Mixer {
       else wl[i] += l, wr[i] += r;
     }
   }
-  // Field crickets chirp by the warmth (Dolbear: the faster the warmer), tree crickets trill without end, a cicada saws for ten seconds, and in April the small frogs peep in every ditch.
+  // Crickets chirp by the warmth (Dolbear: the faster the warmer), a cicada saws for a quarter of a minute on a hot afternoon, and in April the small frogs peep in every ditch.
   template <class E>
   void insects(int n, E &ease) {
-    const float dt = n / SR, warm = clampf((in.temp - 5) / 13, .25f, 1.7f);
+    const float dt = n / SR, T = in.temp, rate = clampf((1.8f * T - 8) / 37, .22f, 1.4f), quick = clampf((T + 3) / 28, .4f, 1.25f);  // 1 at 25 degrees: chirps, and the wings within one
     float g0[4];
     bool any = false;
     for (int k = 0; k < 4; k++) g0[k] = ease(eBug[k], in.bug[k], .8f), any |= eBug[k] > 1e-5f;
+    for (int k = 0; k < NEAR; k++) any |= in.singer[k].gain > 1e-5f || cr[k].g > .002f;
     if (!any) return;
-    if (in.stir > 0) stirT = 5 + 7 * uni();
-    stirT = std::max(0.f, stirT - dt);
-    if (eBug[0] > 1e-5f || eBug[1] > 1e-5f)
-      for (int k = 0; k < CR; k++) {
-        Cricket &q = cr[k];
-        const bool tree = k >= FIELD;
-        if (q.d == 0) {  // who sits where: many far off, a few near
-          q.d = tree ? 9 * powf(6, uni()) : 4 * powf(18, uni()), q.own = nz(), q.pan = nz() * .85f, q.on = uni() < .75f, q.bout = 30 * uni(), q.t = uni();
-        }
-        if ((q.bout -= dt) < 0) {
-          q.on = !q.on, q.bout = q.on ? 12 + 55 * uni() : 3 + 16 * uni();
-          if (q.on) q.d = clampf(q.d * (.8f + .5f * uni()), 3.5f, 75), q.pan = clampf(q.pan + nz() * .3f, -.9f, .9f);
-        }
-        const bool sings = q.on && !(q.d < 11 && stirT > 0);  // he falls silent when somebody comes
-        q.g += ((sings ? 1.f : 0.f) - q.g) * (1 - expf(-(sings ? 2 : 14) * dt));
-        q.wander = clampf(q.wander + nz() * .03f * sqrtf(dt * 60), -1, 1);
+    for (int k = 0; k < CR; k++) {
+      Cricket &q = cr[k];
+      float want = 0, side = q.pan;
+      if (k < NEAR) {
+        const auto &b = in.singer[k];
+        if (b.key != q.key && q.g < .002f) q = {}, q.key = b.key, q.kind = b.kind, q.own = (float)(b.key >> 8 & 255) / 127.5f - 1, q.pan = side = b.pan, q.bout = 10 + 40 * uni(), q.t = 0, q.next = uni();
+        if (b.key == q.key) want = b.gain, side = b.pan;
+      } else {
+        if (!q.key) q.key = k, q.kind = k == CR - 1 ? TRILL : FIELD, q.own = nz(), q.pan = side = (k - NEAR - 1.5f) * .5f, q.on = uni() < .6f, q.bout = 20 * uni();
+        want = q.kind == TRILL ? eBug[1] : eBug[0];
       }
-    if (eBug[2] > 1e-5f && (cicT -= dt) < 0) {
-      if (cicE <= 0) cicE = 1;
-      cicT = 14 + 34 * uni();
+      if ((q.bout -= dt) < 0) q.on = !q.on, q.bout = q.on ? 15 + 60 * uni() : k < NEAR ? 3 + 9 * uni() : 8 + 25 * uni();
+      q.gain += (want - q.gain) * (1 - expf(-6 * dt)), q.pan += (side - q.pan) * (1 - expf(-12 * dt));
+      q.g += ((q.on && want > 0 ? 1.f : 0.f) - q.g) * (1 - expf(-(want > 0 ? 2.5f : 14) * dt));
     }
-    if (cicE > 0) cicE = std::max(0.f, cicE - dt / 12);
-    const float sing = cicE > 0 ? smooth(1, .45f, cicE) * smooth(0, .12f, cicE) : 0;
-    fc[0].set(2500 + 130 * (in.temp - 15) / 5, 28), fc[1].set(5900, 3.5f), fc[2].set(7300, 5), fc[3].set(2950, 12);
+    if (eBug[2] > 1e-5f && (cicT -= dt) < 0) {
+      if (cicE <= 0) cicE = 1, cicP = nz() * .7f;
+      cicT = 25 + 65 * uni();
+    }
+    if (cicE > 0) cicE = std::max(0.f, cicE - dt / 15);
+    const float sing = cicE > 0 ? smooth(1, .6f, cicE) * smooth(0, .2f, cicE) : 0;  // one after the other: six seconds up, six at the top, three down
+    fc[1].set(5900, 3.5f), fc[2].set(7300, 5), fc[3].set(2950, 12);
+    const float beat = rate * 37 / 13 / SR;  // all snowy tree crickets of a neighbourhood keep one time
+    float out[2][CH] = {};
+    for (int k = 0; k < CR; k++) {
+      Cricket &q = cr[k];
+      if (q.g < .002f) continue;
+      const bool snowy = q.kind == SNOWY;
+      // spacing of the pulses and how long one lasts, in seconds; the note; how much it sinks
+      const float step = (q.kind == FIELD ? in.spring ? .033f : .046f : snowy ? .016f : q.kind == GROUND ? .0115f : .0141f) / quick, lasts = step * (q.kind == FIELD ? .68f : snowy ? .95f : .88f);
+      const float f = q.kind == FIELD ? (in.spring ? 4850 : 4650) + 38 * (T - 25) + 260 * q.own : snowy ? 2880 + 68 * (T - 25) + 35 * q.own : q.kind == GROUND ? 7500 + 60 * (T - 22) + 150 * q.own : 3000 + 60 * (T - 25);
+      const float al = q.g * q.gain * (1 - std::max(0.f, q.pan) * .8f), ar = q.g * q.gain * (1 + std::min(0.f, q.pan) * .8f), lag = .012f * (1 + q.own), back = k < NEAR ? .06f : .3f;
+      float bt = beatT;
+      for (int i = 0; i < n; i++) {
+        if (snowy) {
+          if ((bt += beat) >= 1) bt -= 1, q.n = uni() < .15f ? 5 : 8;
+          q.t = bt / (beat * SR) - lag;
+        } else if ((q.t += 1 / SR) >= q.next) {
+          q.t = 0;
+          const float u = uni();
+          if (q.kind == FIELD) q.n = in.spring ? 3 + (u > .15f) + (u > .9f) : 4 + (u > .6f), q.next = (in.spring ? .29f + .16f * uni() + (uni() < .2f ? .4f : 0) : .62f + .22f * uni() + (uni() < .08f ? .5f : 0)) / rate * (1 + .12f * q.own);
+          else if (q.kind == GROUND) q.n = 9 + (u > .7f), q.next = (.36f + .13f * uni()) / rate;
+          else q.n = (int)((2.5f + 3 * u) / step), q.next = q.n * step + .3f + 1.2f * uni();
+          q.next = std::max(q.next, (q.n + 1) * step);
+        }
+        if (q.t < 0) continue;
+        int p;
+        float x;
+        if (snowy) {  // two, three and three
+          const float w = step * 1.7f;
+          float t = q.t;
+          int first = 0, size = 2;
+          while (first < q.n && t > (size - 1) * step + w) t -= (size - 1) * step + w, first += size, size = 3;
+          const int j = std::min(size - 1, (int)(t / step));
+          p = first + j, x = (t - j * step) / lasts;
+        } else p = (int)(q.t / step), x = (q.t - p * step) / lasts;
+        if (p >= q.n || x >= 1) continue;
+        const float e = sinf(PI * x) * (q.kind == FIELD ? p == 0 ? .55f : p == 1 ? .85f : 1.f : q.kind == TRILL ? sat(p / 12.f) : .7f + .3f * sinf(PI * (p + .5f) / q.n));
+        q.ph += f * (1 + (q.kind == FIELD ? .05f : .015f) * (.5f - x)) / SR, q.ph -= floorf(q.ph);
+        const float s = (osc(q.ph) + .02f * osc(2 * q.ph)) * e;
+        out[0][i] += s * al, out[1][i] += s * ar, send[i] += s * q.gain * q.g * back;
+      }
+    }
+    beatT += beat * n, beatT -= floorf(beatT);
     const float inv = 1.f / n;
     for (int i = 0; i < n; i++) {
       const float u = (i + 1) * inv;
       const auto G = [&](int k) { return g0[k] + (eBug[k] - g0[k]) * u; };
-      float l = 0, r = 0;
-      for (int k = eBug[0] > 1e-5f ? 0 : FIELD; k < (eBug[1] > 1e-5f ? CR : FIELD); k++) {
-        Cricket &q = cr[k];
-        const bool tree = k >= FIELD;
-        // field cricket: three or four short pulses near 4.6 kHz, two chirps a second at 20 degrees. Snowy tree cricket: eight soft ones near 2.7 kHz, all of them in step, by Dolbear's law
-        const float T = in.temp;
-        if (tree && k == FIELD) beatT += std::max(.5f, (7.2f * T - 32) / 60) / SR, beatT -= floorf(beatT);
-        if (!tree && (q.t += std::max(.6f, .3f + .088f * T) * (1 + .10f * q.own) / SR) >= 1) q.t = -.22f * uni() * uni(), q.n = uni() < .3f ? 4 : 3;
-        const float at = tree ? beatT - .04f * (1 + q.own) : q.t, sec = tree ? at / std::max(.5f, (7.2f * T - 32) / 60) : at / std::max(.6f, .3f + .088f * T);
-        const float len_ = tree ? .0235f : .031f, on = tree ? .0175f : .017f;
-        const int p = (int)floorf(sec / len_);
-        if (at < 0 || p < 0 || p >= (tree ? 8 : q.n) || q.g < .01f) {
-          q.far += (0 - q.far) * .5f;
-          continue;
-        }
-        const float x = (sec - p * len_) / on;
-        if (x >= 1) continue;
-        const float e = sinf(PI * x) * (tree ? .75f + .25f * sinf(PI * (p + .5f) / 8) : p == 0 ? .6f : 1);
-        q.ph += (tree ? 2650 + 62 * (T - 20) + 45 * q.own + 12 * q.wander : 4600 + 42 * (T - 20) + 330 * q.own + 25 * q.wander - 130 * x) / SR, q.ph -= floorf(q.ph);
-        const float s = osc(q.ph) * e * q.g * (tree ? G(1) * 2.2f : G(0) * 1.6f) * 8 / q.d;
-        l += s * (1 - std::max(0.f, q.pan) * .8f), r += s * (1 + std::min(0.f, q.pan) * .8f);
-        send[i] += s * .05f * std::min(4.f, q.d / 10);
-      }
-      if (eBug[1] > 1e-5f) {
-        trill += (38 + 9 * warm) / SR, trill -= floorf(trill);
-        const float s = fc[0].bp(nz()) * (.6f + .4f * osc(trill)) * G(1) * 5;  // and those that trill on and on, all over the neighbourhood
-        l += s, r += s * .8f;
-      }
+      float l = out[0][i], r = out[1][i];
       if (sing > 0) {
         buzz += 92 / SR, buzz -= floorf(buzz);
         const float x = nz(), s = (fc[1].bp(x) + .6f * fc[2].bp(x)) * (.35f + .65f * fabsf(osc(buzz))) * sing * G(2) * 4.6f;
-        l += s * .7f, r += s * 1.2f;
+        l += s * (1 - cicP), r += s * (1 + cicP);
       }
       if (eBug[3] > 1e-5f) {
         const float g = G(3);
@@ -5353,8 +5383,12 @@ struct Mixer {
       fa[14].set(420 + 200 * roll2 + 1500 * a.fall, .8f);
     }
     const float dp0 = ease(a.deep, in.deep, .7f);
-    const float lap = powf(.5f + .5f * osc(lfo[2]), 2) * .7f + powf(.5f + .5f * osc(lfo[3] * .6f + .2f), 3) * .6f;
-    if (wt && uni() < a.water * 5 * lap * dt) spawn(SX_DROP, .05f * a.water * uni(), nz() * .8f, .28f + .3f * uni());
+    // Still water at a bank: every few seconds a small wave of two to five soft drops, never in a beat, and a trickle at the stones when he stands right there
+    if (wt && a.water > .02f) {
+      if ((lapT -= dt) < 0) lapT = .5f - 5.5f * logf(uni() + .01f), lapN = 2 + (int)(3.9f * uni()), lapP = nz() * .8f, lapV = .4f + .6f * uni();
+      if (lapN > 0 && (lapE -= dt) < 0) lapE = .05f + .16f * uni(), lapN--, spawn(SX_DROP, volFor(SX_DROP, 41) * a.water * lapV * (.4f + .6f * uni()), clampf(lapP + nz() * .15f, -1, 1), .34f + .34f * uni());
+      if (uni() < 1.6f * a.water * a.water * dt) spawn(SX_DROP, volFor(SX_DROP, 33) * uni(), nz() * .6f, .7f + .9f * uni());
+    }
     if ((rn || in.pane > .01f) && uni() < (in.room > .5f ? 1.1f * in.pane : 5 * a.rain) * lull * dt) spawn(SX_DROP, .012f * uni() * uni() * a.rain, nz(), .7f + 1.2f * uni());
     // it comes in waves, harder and softer within half a minute
     if ((lullT -= dt) < 0) lullT = 3 + 9 * uni(), lullTo = .3f + 1.5f * uni() * uni() + .3f * uni();
@@ -6555,8 +6589,9 @@ struct Ears {
     if (s.mode == PM_SWIM && !paused) {
       strokeT -= dt * (.55f + sp * .5f);
       if (strokeT < 0) {
-        strokeT = .80f;
-        snd.push({SX_STROKE, -1, .20f + .10f * sat(sp / 2), r.r(-.3f, .3f), r.r(.9f, 1.12f) * slow, 0, 0, true});
+        const bool stays = sp < .4f;  // he only keeps his head up: softly, now and then, not in a beat
+        strokeT = stays ? r.r(.9f, 2.4f) : r.r(.72f, .92f);
+        snd.push({SX_STROKE, -1, stays ? r.r(.04f, .09f) : .20f + .10f * sat(sp / 2), r.r(-.3f, .3f), r.r(.9f, 1.12f) * slow, 0, 0, true});
       }
     }
     snd.post.send();
@@ -6988,17 +7023,23 @@ struct Ears {
     const float yd = gEnv.leafDay(), sing = !gTown.on ? 1.f : .14f + .86f * smooth(75, 115, yd) * smooth(235, 195, yd) + .2f * smooth(235, 250, yd) * smooth(310, 290, yd);  // from April to July; in winter only those that stay
     o.birds = sing * std::min(2.2f, 1.6f * (north * 1.0f + jersey * .7f + (gTown.on ? .22f : .07f)) * std::max(day, smooth(4.3f, 5.2f, h) * smooth(12, 11, h)) * dawn * dry);
     o.gulls = shore * day * dry * (gTown.on ? .12f : 1.f);  // inland: now and then one, and never a ferry (see chance())
-    o.water =
+    // A slow river: one hears it within a few metres of the edge, and not from a bridge. A weir has its own voice (Emitter).
+    const float brim = !gTown.on ? 0.f : smooth(26, 3, sqrtf(dw * dw + (p.y - around.wet) * (p.y - around.wet))) * (1 - .6f * gEnv.snow);
+    o.water = gTown.on ? brim :
         std::max(1.4f * shore * smooth(75, 8, over > 0 ? 0 : dw) * smooth(26, 4, p.y), gTown.on ? 0.f : north * smooth(POND_R + 25, POND_R, len(vec2{p.x, p.z} - POND)) * .5f);
     if (gTown.on) {
-      const float dusk = smooth(.35f, .9f, night), warm = smooth(7, 13, gEnv.temp), q = around.soft * dry * cold;
-      o.bug[0] = ampOf(54) * sqrtf(q) * dusk * warm * (.45f * smooth(148, 160, yd) + .55f * smooth(196, 214, yd)) * smooth(300, 280, yd);  // one kind sings in June, the other from the end of July
-      o.bug[1] = ampOf(51) * sqrtf(sat(.25f * around.soft + north * 2)) * dry * dusk * warm * smooth(200, 222, yd) * smooth(285, 265, yd) * cold;
+      const float dusk = smooth(.35f, .9f, night), lull = smooth(.15f, .02f, gEnv.rain) * smooth(8, 4.5f, 2.6f * len(breeze(h, gEnv.day, s.t))), warm = smooth(8.5f, 12, gEnv.temp) * lull;  // rain and wind silence them, and a cold night
+      // One kind of field cricket sings from the end of May, the other from the end of July to the frosts, that one a little by day too. In between are few.
+      const float field = (std::max(smooth(138, 150, yd) * (1 - .6f * smooth(186, 200, yd)), smooth(204, 220, yd)) * smooth(305, 285, yd)) * std::max(dusk, yd > 212 ? .3f : 0.f) * warm;
+      const float tree = smooth(198, 214, yd) * smooth(290, 272, yd) * dusk * warm, low = smooth(200, 218, yd) * smooth(312, 295, yd) * std::max(dusk, .4f) * warm;
+      singers(o, s, field, tree, low, cold);
+      o.bug[0] = ampOf(31) * sqrtf(around.soft) * field * cold;
+      o.bug[1] = ampOf(28) * sqrtf(sat(.25f * around.soft + north * 2)) * smooth(212, 224, yd) * smooth(288, 270, yd) * dusk * warm * cold;
       o.bug[2] = ampOf(58) * sqrtf(sat(north * 1.6f)) * dry * day * smooth(20, 25, gEnv.temp) * smooth(188, 200, yd) * smooth(255, 240, yd) * smooth(8, 10, h) * smooth(20.5f, 19, h) * cold;
       o.bug[3] = ampOf(56) * smooth(130, 35, around.shore) * dusk * smooth(4, 9, gEnv.temp) * smooth(92, 102, yd) * smooth(150, 138, yd) * cold;
     } else
-      o.bug[0] = ampOf(47) * (north + jersey * .9f) * smooth(.6f, 1, night) * dry * cold;
-    o.temp = gEnv.temp, o.held = cold <= 0, o.stir = len(s.vel) > .8f && len(s.vel) < 9 ? 1 : 0, o.town = gTown.on, o.season = gEnv.season, o.snow = gEnv.snow;
+      o.bug[0] = ampOf(30) * (north + jersey * .9f) * smooth(.6f, 1, night) * dry * cold;
+    o.temp = gEnv.temp, o.spring = gEnv.leafDay() < 202, o.held = cold <= 0, o.town = gTown.on, o.season = gEnv.season, o.snow = gEnv.snow;
     within(o, p);
     // the weather: rain on the ground, wind in the trees and round the ears
     {
@@ -7008,9 +7049,9 @@ struct Ears {
       const float u = 2.6f * len(b), falls = gEnv.rain * (1 - gEnv.white), green = !gTown.on ? 1.f : smooth(118, 138, yd) * smooth(312, 292, yd), trees = sat(.05f + north * 1.7f + jersey * .75f);
       Oct wet, air;
       if (falls > .01f) wet = drops.at(60 + 18 * log10f(std::max(.05f, falls)) - (roofed(eye) ? 9 : 0) - 4 - 13 * o.room);
-      if (const float w = 1.4f * shore * smooth(75, 8, over > 0 ? 0 : dw) * smooth(26, 4, p.y); w > .01f) wet.add(brook.at(43), sat(w));
+      if (const float w = gTown.on ? brim * brim : 1.4f * shore * smooth(75, 8, over > 0 ? 0 : dw) * smooth(26, 4, p.y); w > .01f) wet.add(brook.at(gTown.on ? 31 : 43), sat(w));
       air.add(leaf.at(37 + 27 * log10f(std::max(.4f, u) / 2)), trees * green * (1 + 1.2f * smooth(275, 290, yd))), air.add(twig.at(25 + 30 * log10f(std::max(.4f, u) / 2)), trees);
-      air.add(open.at(27 + 34 * log10f(std::max(.4f, u) / 2) + 9 * over + (bridge ? 12 * smooth(5, 40, p.y) : 0) + 13 * smooth(12, 60, p.y) + 5 * gEnv.rain * (1 - .7f * gEnv.white)));
+      air.add(open.at(27 + 34 * log10f(std::max(.4f, u) / 2) + 9 * over + (bridge ? 12 * smooth(5, 40, p.y) : 0) + 13 * smooth(12, 60, gTown.on ? p.y - gTown.lift(p.x, p.z) : p.y) + 5 * gEnv.rain * (1 - .7f * gEnv.white)));
       for (int e = 0; e < 2; e++)
         for (int k = 0; k < 8; k++) o.bed[e][k] += wet.v[k] * .5f * msq * cold, o.gusts[e][k] += (air.v[k] + wet.v[k] * .4f) * msq * cold;
     }
@@ -7141,6 +7182,72 @@ struct Ears {
       snd.at(SX_CHURCH, tower[bellAt], 1, 1 + .012f * (bellAt % 5 - 2));
     }
   }
+  // The crickets one can count. The ground is laid out in squares of 12 m, and lots drawn for the night say in which of them one sits, so he is still there when somebody comes back, and turns with the head.
+  // Whoever walks up to him silences him; when it has been still for a while he goes on.
+  struct {
+    uint32_t key = 0;
+    vec3 p;
+    int kind = 0;
+    float shy = 0;
+  } bug_[6];
+  void singers(Scene &o, const Snap &s, float field, float tree, float low, float cold) {
+    static const int FROM[] = {0, 3, 5, 6};  // three field crickets, two in the hedges, one ground cricket
+    static const float DB[] = {75, 68, 62};  // at one metre
+    const float SQ = 12, share[] = {field / 4.5f, tree / 6, low / 10};
+    if (tick % 20 == 3 || tick < 8) {
+      struct {
+        uint32_t key = 0;
+        vec3 p;
+        float d = 46;
+      } best[3][3];
+      const int cx = (int)floorf(eye.x / SQ), cz = (int)floorf(eye.z / SQ);
+      for (int k = 0; k < 3; k++) {
+        const int room = FROM[k + 1] - FROM[k];
+        if (share[k] <= 0) continue;
+        for (int j = cz - 4; j <= cz + 4; j++)
+          for (int i = cx - 4; i <= cx + 4; i++) {
+            uint32_t q = (uint32_t)i * 73856093u ^ (uint32_t)j * 19349663u ^ (uint32_t)((gEnv.day - (gEnv.hour < 12)) * 4 + k) * 83492791u;
+            q ^= q >> 15, q *= 2246822519u, q ^= q >> 13, q *= 3266489917u, q ^= q >> 16;
+            if ((q & 0xffff) / 65536.f >= share[k]) continue;
+            const float x = (i + (q >> 16 & 255) / 255.f) * SQ, z = (j + (q >> 24) / 255.f) * SQ;
+            const TownClass c = gTown.rough(x, z);
+            if (c != TC_YARD && c != TC_WOOD && c != TC_GRASS && (k == 1 || c != TC_FARM)) continue;
+            const vec3 p{x, gTown.lift(x, z) + (k == 1 ? 1.4f : .1f), z};
+            float d = len(p - eye);
+            for (int m = 0; m < room; m++)
+              if (d < best[k][m].d) {
+                for (int w = room - 1; w > m; w--) best[k][w] = best[k][w - 1];
+                best[k][m].key = q | 1, best[k][m].p = p, best[k][m].d = d;
+                break;
+              }
+          }
+      }
+      for (int k = 0; k < 3; k++) {  // whoever had a voice keeps it
+        const int a = FROM[k], b = FROM[k + 1];
+        for (int i = a; i < b; i++) {
+          bool stays = false;
+          for (int m = 0; m < b - a; m++)
+            if (best[k][m].key && best[k][m].key == bug_[i].key) stays = true, best[k][m].key = 0;
+          if (!stays) bug_[i] = {};
+        }
+        for (int i = a, m = 0; i < b; i++) {
+          if (bug_[i].key) continue;
+          while (m < b - a && !best[k][m].key) m++;
+          if (m < b - a) bug_[i].key = best[k][m].key, bug_[i].p = best[k][m].p, bug_[i].kind = k, m++;
+        }
+      }
+    }
+    const float v = len(s.vel);
+    for (int i = 0; i < 6; i++) {
+      auto &q = bug_[i];
+      auto &b = o.singer[i];
+      b.key = q.key, b.kind = q.kind;
+      if (!q.key) continue;
+      const float d = std::max(1.f, len(q.p - eye));
+      q.shy = d < (v > 3 ? 11.f : 6.f) && v > .7f ? 8 + (q.key >> 4 & 7) * 1.5f : std::max(0.f, q.shy - dt_);
+      b.gain = q.shy > 0 ? 0 : ampOf(DB[q.kind] - 20 * log10f(d) - .06f * d) * smooth(46, 38, d) * cold, b.pan = pan(q.p, 1);
+    }
+  }
   // On a dry summer's day somebody mows; when it has snowed somebody blows his drive free. One at a time, some gardens on, for a minute or two.
   void mowers(Scene &o, const Snap &s, float cold) {
     (void)s;
@@ -7155,16 +7262,17 @@ struct Ears {
   }
   // City packs have no districts to look things up by: what is built, planted and wet around the ear is taken from the map itself.
   struct {
-    float core = .5f, folk = .02f, green = .1f, shore = 1e3f, soft = .3f, built = .5f, packed = .3f, yard = 0;  // soft: share of the ground that is not paved. built: how closely houses stand. packed: how white the road is in winter
+    float core = .5f, folk = .02f, green = .1f, shore = 300, wet = 0, soft = .3f, built = .5f, packed = .3f, yard = 0;  // soft: share of the ground that is not paved. built: how closely houses stand. packed: how white the road is in winter
   } around;
   void surroundings(vec3 p) {
     int down = 0, yard = 0, wood = 0, n = 0;
-    float shore = 1e3f;
-    for (float r : {0.f, 14.f, 30.f, 55.f, 90.f, 150.f})
+    float shore = 300;
+    for (float r : {0.f, 4.f, 8.f, 14.f, 20.f, 30.f, 55.f, 90.f, 150.f})
       for (int k = 0; k < (r > 0 ? 10 : 1); k++) {
-        const TownClass c = gTown.rough(p.x + cosf(k * TAU / 10 + r) * r, p.z + sinf(k * TAU / 10 + r) * r);
-        if (c == TC_WATER) shore = std::min(shore, r);
-        if (r > 60) continue;
+        const float x = p.x + cosf(k * TAU / 10 + r) * r, z = p.z + sinf(k * TAU / 10 + r) * r;
+        const TownClass c = gTown.rough(x, z);
+        if (c == TC_WATER && r < shore) shore = r, around.wet = gTown.waterAt(x, z);
+        if (r > 60 || r == 4 || r == 8 || r == 20) continue;  // these only look for the water
         n++;
         down += c == TC_PAVED || c == TC_WALK || c == TC_ROAD || c == TC_LOT;
         yard += c == TC_YARD || c == TC_GRASS || c == TC_PITCH;
