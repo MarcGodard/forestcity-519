@@ -81,7 +81,8 @@ class Quays:
                 B.append(MultiPoint([P[k], P[k + 1], far[k + 1], far[k]]).convex_hull)  # inside a bend its sides cross
         f = unary_union([g.buffer(.002) for g in F if g.area > 0]) if F else Polygon()
         s.front = unary_union([g for g in areas(f.difference(water)) if g.area > .5] or [Polygon()]); s.back = unary_union([b for b in B if b.geom_type == "Polygon"] or [Polygon()]).difference(unary_union([s.front, water]))
-        s.open = s.front.boundary.difference(unary_union([all_, water]).buffer(.15)) if not s.front.is_empty else LineString(); shapely.prepare(s.front)
+        ends = [g for g in shapely.get_parts(shapely.line_merge(s.front.boundary.difference(unary_union([all_, water]).buffer(.15)))) if g.length > 1.5] if not s.front.is_empty else []
+        s.open = unary_union(ends) if ends else LineString(); shapely.prepare(s.front)  # not where the wall all but touches the water: there lumps would rise before it
 
     def share(s, P):
         """How much of the low ground there is: all of it before the wall, and less and less towards where its strip ends in a lawn, or there would be a step."""
@@ -235,6 +236,12 @@ def culverts(E, xy, wide, near):
                 p = [xy(g["lat"], g["lon"]) for g in q["geometry"]]; a, b = (p[0], p[1]) if n == q["nodes"][0] else (p[-1], p[-2]); d = math.dist(a, b) or 1
                 if near(a) and all(W[k]["id"] == q["id"] for k in at.query(Point(a), predicate="dwithin", distance=6)): o.append((a, ((a[0] - b[0]) / d, (a[1] - b[1]) / d), wide(q)))
     return o
+
+
+def behind(p, u, w, water):
+    """The land a pipe goes into, wider the further back: a ravine ends at its mouth and does not reach round it, or the mouth would stand on a hill of its own. Not where there is water again."""
+    n = (-u[1], u[0]); h = w / 2 + 1.3; at = lambda a, b: (p[0] + u[0] * a + n[0] * b, p[1] + u[1] * a + n[1] * b); ahead = Polygon([at(1, -45), at(1, 45), at(60, 45), at(60, -45)])
+    g = Polygon([at(0, -h), at(0, h), at(28, h + 20), at(28, -h - 20)]).difference(safe(shapely.intersection, water, ahead).buffer(9)); return max(areas(g), key=lambda q: -q.distance(Point(at(2, 0))), default=Polygon())
 
 
 def head(p, u, w):

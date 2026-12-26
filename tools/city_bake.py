@@ -1039,7 +1039,7 @@ def tile(ij):
     if not water.is_empty and G.land.on:
         firm = U([shapely.make_valid(g) for g in pick("firm", M)]); rails = [l.buffer(3.2, cap_style=2) for l in pick("rail", M)]
         quays = shore.Quays([l for l, _ in pick("quay", M) if l.length > 3 and (l.length > 40 or path.is_empty or not shore.Quays([l], water).front.intersects(path))], water)  # a short one behind a path would press a dent into it
-        level = [q for q in (road, serv, walk, gravel, U(pick("earth", M)), bank, lot, pit, slab, pave, less(dirt, span), blds.buffer(1), dip.buffer(.8), held, less(less(path, span).buffer(.5), quays.front), firm, quays.back, *[g for g, _ in heads], *rails, *[survey.strip(r, 6) for r in low if r["rank"] == 0]) if not q.is_empty]
+        level = [q for q in (road, serv, walk, gravel, U(pick("earth", M)), bank, lot, pit, slab, pave, less(dirt, span), blds.buffer(1), dip.buffer(.8), held, less(less(path, span).buffer(.5), quays.front), firm, quays.back, *[g for g, _ in heads], *[shore.behind(*q[1:], water) for q in pick("culvert", M)], *rails, *[survey.strip(r, 6) for r in low if r["rank"] == 0]) if not q.is_empty]
         thin = U([l.buffer(w / 2 + .3) for l, w in lines]); shapely.prepare(thin)
         small = not pick("water", M) and all(w < 3 for _, w in lines); banks = shore.Shore(G.land, water, unary_union(level) if level else Polygon(), G.land.bank_slope, small, lambda q: np.where(shapely.dwithin(shapely.points(q), thin, 12) if lines else False, 9.0, 18.0), quays, mouth)
         if banks.all.is_empty: banks = None
