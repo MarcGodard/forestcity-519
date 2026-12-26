@@ -369,7 +369,7 @@ Decided by the owner on 2026-12-25:
   (turns only), turret jams, fire and he must get out; the back is weakest. Theirs break too. On foot the army holds fire and police arrest. Ordinary cars at five stars stay as they are.
 - 0.4 release day: the pack goes from 15 to 16 with `banks` and the ground beside water moves by metres. Nothing online compares packs, only `VERSION` in `src/net.h`: raise it there and in the
   server together, server first, or 0.3 and 0.4 players meet at different heights.
-- Bigger planes (owner, 2026-12-25), for 0.6. Today `VK_PLANE` is one small propeller plane, nothing larger stands at the airport or flies over. In this order: a regional plane with two propellers and
+- Bigger planes (owner, 2026-12-25), for 0.5. Today `VK_PLANE` is one small propeller plane, nothing larger stands at the airport or flies over. In this order: a regional plane with two propellers and
   a mid-size jet at the terminal, that land and take off over the city a few times a day and are heard below; then the regional plane to fly, with a job (passengers or freight on time); the jet
   to fly last, the map is small for it. Invented airlines, no real liveries.
 - Owner, 2026-12-25, evening: all of 0.5 belongs to 0.4 now, also people and faces, break-ins and the houses of Komoka, Kilworth and Delaware. Villages, `locals` and `banks` share one full bake.
@@ -377,6 +377,8 @@ Decided by the owner on 2026-12-25:
   For 0.4 therefore: (a) a key "something is wrong here": he writes a sentence, the game adds picture, street and place, version, graphics card and the end of the log, shows what goes along, sends
   only when he says so. Extend `src/report.h` (sends crashes already, `POST /report`) and its server side, limits on size and number, kept where only the operator reads. Works alone and online.
   (b) the server and voice with 10 to 20 made-up players at once, for hours, before the release. (c) updates from 0.3 to 0.4 on Windows and Mac tried by the owner.
+- After the long test, 0.5: racing with wheels, three screens and friends, stunt of the day and Squirrel, jobs that come without an update, bigger planes (moved up from 0.6). Then Steam, VR,
+  film references. Set by the agent on 2026-12-25 after he asked what is in 0.5 now.
 - Break-ins (owner, 2026-12-25), for 0.4: only select houses, and invented shops, warehouses, storage units, freight cars. Anywhere else the door says why not, in the voice of who stands there:
   "There are cameras here", "I hear a dog", a light goes on, a neighbour looks out; many lines, one place keeps its own. Select houses are ones nobody lives in (empty, for sale, being built), never
   one that stands for a real family's home, and real shops always refuse. By night, a door or window to force, alarm or dog by chance, what the backpack holds, the meter drops, wanted if seen,
