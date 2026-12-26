@@ -243,31 +243,57 @@
       if (n.y < 0) n = -n;
       for (int c = 0; c < 3; c++) lie[key(l.v[l.i[i + c]])] += n;
     }
-    const Finish top = townGround(l.k), mud = S(0x5e523e, M_GRASS, .95f, 0, .6f), cobble = S(0x746e62, M_GRASS, .95f, 0, .85f), earth = S(0x5c4c38, M_ROCK, .95f), stone = S(0x86837a, M_ROCK, .92f);
+    // Most shores: grass over dark wet earth, wide and flat where a river lays down shingle, inside a bend; the shader has the stones. Thrown stone where it is steep near a street, else bare earth. In a wood earth and leaves.
+    const bool wood = l.k == TC_WOOD;
+    const Finish top = townGround(l.k), earth = S(0x4c3f2e, M_ROCK, .95f), stone = S(0x7a766c, M_ROCK, .92f);
     for (size_t i = 0; i + 2 < l.i.size(); i += 3) {
-      float dry[3];  // above the water
+      float dry[3], up = 0;  // above the water; how level by the ground round it: a splinter of a triangle may stand on its edge anywhere
+      vec2 g{0, 0};
       for (int c = 0; c < 3; c++) {
         const vec2 q = l.v[l.i[i + c]];
         dry[c] = gTown.grid(gTown.deep, q.x, q.y) + CURB - l.dip[l.i[i + c]] * .01f;
+        up += norm(lie[key(q)]).y / 3, g = g + q * (1 / 3.f);
       }
-      float up = 0;  // by the ground round it: a splinter of a triangle may stand on its edge anywhere
-      for (int c = 0; c < 3; c++) up += norm(lie[key(l.v[l.i[i + c]])]).y / 3;
-      const bool steep = up < .74f, low = std::min({dry[0], dry[1], dry[2]}) < .03f && std::max({dry[0], dry[1], dry[2]}) < .5f;
-      const vec2 g = l.v[l.i[i]];
-      Finish f = steep ? sinf(g.x * .021f) + sinf(g.y * .017f) > .3f ? earth : stone : !low ? top : sinf(g.x * .013f + 1) + sinf(g.y * .015f) > -.4f ? cobble : mud;
+      const Finish f = up < .70f && l.k != TC_PATH ? (!wood && !gTown.wet(g.x, g.y) && Town::low(gTown.rough(g.x + 9, g.y)) | Town::low(gTown.rough(g.x - 9, g.y)) | Town::low(gTown.rough(g.x, g.y + 9)) | Town::low(gTown.rough(g.x, g.y - 9)) ? stone : earth)
+                       : top;
       for (int c = 0; c < 3; c++) {
         const uint32_t k = l.i[i + c];
         m.st = f;
-        if (f.mat == M_GRASS && f.param == 0) m.st.col = lerp(vec3{.40f, .36f, .24f}, f.col, sat(.35f + dry[c] * 1.1f));  // wet ground, last year's leaves
-        mesh.i.push_back(m.vert(at(k), norm(lie[key(l.v[k])]), l.v[k]));
+        const vec2 q = l.v[k];
+        const float edge = .30f + .35f * (.5f + .5f * sinf(q.x * .9f + 1.7f * sinf(q.y * .7f)));  // how far up it is wet and trodden, never the same for long
+        if (f.mat == M_GRASS && f.param == 0) m.st.rough = lerp(.15f, .95f, sat(dry[c] / (edge * (wood || (dry[c] < 1 && shingleAt(q)) ? 2.2f : 1.f))));
+        else if (dry[c] < .1f) m.st.col = m.st.col * .62f;
+        mesh.i.push_back(m.vert(at(k), norm(lie[key(q)]), q));
       }
     }
   }
-  // What stands along the water: reeds in patches, stones, and the wall round the mouth of a pipe.
+  // Does the river lay down stones here? Inside a bend: water to both sides of a place on the shore, a little further out.
+  bool shingleAt(vec2 p) const {
+    const float n = sinf(p.x * .031f + 1.3f * sinf(p.y * .023f)) + sinf(p.y * .037f + 1.1f * sinf(p.x * .019f)) + .5f * sinf((p.x - p.y) * .4f);
+    if (n < -.2f) return false;
+    int out = 0;
+    for (int i = 0; i < 12; i++) out += gTown.wet(p.x + cosf(i * PI / 6) * 11, p.y + sinf(i * PI / 6) * 11);
+    return out >= 6;  // on a straight shore no more than half of what lies around is water
+  }
+  // What stands along the water: weeds that hang over it, reeds in patches that thin out, stones where the shore is steep, by a pipe or on shingle.
   void bankSide(const TownTile &t) {
     MB m = mb();
+    const auto near = [&](vec2 p, float r) {
+      for (int k : {2, 4})
+        for (vec4 e : t.edge[k])
+          if (len(vec2{e.x, e.y} - p) < r || len(vec2{e.z, e.w} - p) < r) return true;
+      return false;
+    };
+    const auto card = [&](vec2 o, float turn, float hw, float y, float h, bool flip) {
+      const vec2 d{cosf(turn) * hw, sinf(turn) * hw};
+      const float u = flip ? .99f : .01f;
+      const uint32_t k = m.vert({o.x - d.x, y, o.y - d.y}, {0, .8f, 0}, {u, 0});
+      m.vert({o.x + d.x, y, o.y + d.y}, {0, .8f, 0}, {1 - u, 0}), m.vert({o.x + d.x, y + h, o.y + d.y}, {0, .8f, 0}, {1 - u, 1}), m.vert({o.x - d.x, y + h, o.y - d.y}, {0, .8f, 0}, {u, 1});
+      for (int c : {0, 1, 2, 0, 2, 3}) mesh.i.push_back(k + c);
+    };
     for (auto &l : t.layer) {
-      if (l.dip.empty() || l.k == TC_WATER) continue;
+      if (l.dip.empty() || l.k == TC_WATER || l.k == TC_PATH) continue;
+      const bool wood = l.k == TC_WOOD;
       for (size_t i = 0; i + 2 < l.i.size(); i += 3)
         for (int c = 0; c < 3; c++) {
           const uint32_t A = l.i[i + c], B = l.i[i + (c + 1) % 3], C = l.i[i + (c + 2) % 3];
@@ -277,29 +303,33 @@
           const float L = len(e);
           if (L < .2f) continue;
           vec2 n{-e.y / L, e.x / L};
+          const float deep_ = fabsf(dot(l.v[C] - a, n)), rise = dry(C) / std::max(.2f, deep_);
           if (dot(l.v[C] - a, n) < 0) n = n * -1.f;
           Rng r((uint32_t)(lrintf(a.x * 8) * 73856093 ^ lrintf(a.y * 8) * 19349663));
-          const float wide = std::min(6.f, gTown.grid(gTown.deep, a.x, a.y));
-          for (float s = r.r(0, 1.3f); s < L; s += r.r(.9f, 1.9f)) {
+          const bool heap = rise > .75f || near(a, 5), bar = !wood && shingleAt((a + b) * .5f);
+          const float along = atan2f(e.y, e.x);
+          for (float s = r.r(0, .6f); s < L; s += r.r(.35f, .95f)) {
             const vec2 p = a + e * (s / L);
-            const float patch = sinf(p.x * .047f + 1.3f * sinf(p.y * .031f)) + sinf(p.y * .059f + 1.7f * sinf(p.x * .023f));
-            const float w = gTown.waterAt(p.x, p.y);
-            if (patch > .35f) {  // reeds, in the water and behind it
-              m.st = S(0x7e8248, M_LEAF, .9f, 0, .78f);
-              const float h = r.r(.9f, 1.5f) * (wide > 1.2f ? 1.25f : .8f), u = r.f() > .5f ? .99f : .01f, turn = r.r(-.6f, .6f), hw = r.r(.6f, 1.f);
-              const vec2 o = p + n * r.r(-.25f, .5f), d = vec2{e.x * cosf(turn) - e.y * sinf(turn), e.x * sinf(turn) + e.y * cosf(turn)} * (hw / L);
-              const float y = w - .06f;
-              const uint32_t k = m.vert({o.x - d.x, y, o.y - d.y}, {0, .8f, 0}, {u, 0});
-              m.vert({o.x + d.x, y, o.y + d.y}, {0, .8f, 0}, {1 - u, 0}), m.vert({o.x + d.x, y + h, o.y + d.y}, {0, .8f, 0}, {1 - u, 1}), m.vert({o.x - d.x, y + h, o.y - d.y}, {0, .8f, 0}, {u, 1});
-              for (int c : {0, 1, 2, 0, 2, 3}) mesh.i.push_back(k + c);
-            } else if (patch < -.2f && r.chance(.6f)) {
-              const float R_ = r.r(.10f, .30f) * (r.chance(.12f) ? 1.8f : 1);
-              const vec2 o = p + n * r.r(-.35f, .6f);
-              m.st = S(lerp(vec3{.40f, .39f, .36f}, vec3{.55f, .53f, .48f}, r.f()), M_ROCK, .9f, 0, .5f);
-              m.lod = 1;
-              m.ball({o.x, w + R_ * .1f + std::max(0.f, dot(o - p, n)) * .3f, o.y}, {R_ * r.r(.8f, 1.3f), R_ * .62f, R_}, 6, 3);
+            const float w = gTown.waterAt(p.x, p.y), thick = sinf(p.x * .047f + 1.3f * sinf(p.y * .031f)) + sinf(p.y * .059f + 1.7f * sinf(p.x * .023f)) + .35f * sinf(p.x * .31f + p.y * .27f) - (wood ? 1.1f : .55f);
+            m.lod = 1;
+            if (r.f() < thick * .9f && !heap) {  // reeds, thinner and lower towards the end of a patch
+              m.st = S(lerp(vec3{.40f, .42f, .20f}, vec3{.52f, .48f, .27f}, r.f()), M_LEAF, .9f, 0, .78f);
+              const float h = (.55f + 1.0f * sat(thick)) * r.r(.65f, 1.2f);
               m.lod = 0;
+              card(p + n * r.r(-.9f * sat(thick), .5f), along + r.r(-1.3f, 1.3f), r.r(.35f, .75f), w - .08f, h, r.f() > .5f);
+            } else if ((heap && r.chance(.55f)) || (bar && r.chance(.25f)) || r.chance(.02f)) {
+              const float R_ = r.r(.07f, .22f) * (heap ? 1.7f : 1), o_ = r.r(-.3f, heap ? 1.6f : .9f);
+              const vec2 o = p + n * o_;
+              m.st = S(lerp(vec3{.27f, .26f, .23f}, vec3{.44f, .42f, .37f}, r.f()), M_ROCK, .9f);
+              m.X = mAt({o.x, w + std::max(0.f, o_) * rise + R_ * .1f, o.y}, r.r(0, TAU));
+              m.ball({0, 0, 0}, {R_ * r.r(.9f, 1.5f), R_ * .6f, R_}, 6, 3);
+              m.X = mat4();
+            } else if (!bar && r.chance(wood ? .3f : .8f)) {  // weeds and long grass, some of it leaning out over the water
+              const float o_ = r.r(-.12f, .55f), h = r.r(.30f, .80f);
+              m.st = S(wood ? lerp(vec3{.24f, .25f, .13f}, vec3{.36f, .31f, .18f}, r.f()) : lerp(vec3{.30f, .36f, .16f}, vec3{.50f, .46f, .26f}, r.f()), M_LEAF, .9f, 0, .78f);
+              card(p + n * o_, along + r.r(-.8f, .8f), r.r(.35f, .8f), w + std::max(0.f, o_) * rise - .05f, h, r.f() > .5f);
             }
+            m.lod = 0;
           }
         }
     }
@@ -331,6 +361,28 @@
       m.cyl(at(p, .55f, lerp(ya, yb, f) - .1f), at(p, .55f, lerp(ya, yb, f) + 1.02f), .026f, .026f, 6, false);
     }
     solid(SOL_BOX, {g.x, 0, g.y}, {L * .5f, 0, .04f}, atan2f(e.y, e.x), std::min(ya, yb) - .1f, (ya + yb) * .5f + 1.04f, (ya + yb) * .5f + 1.04f, SF_METAL, true);
+  }
+  // Concrete steps down a bank to the water, from p to "to", w wide, with a rail on the right as one goes down. They lie on the slope, which is what feet stand on.
+  void riverSteps(vec2 p, const TownLook &k, bool fine) {
+    const std::vector<float> e = k.nums("to");
+    if (e.size() < 2) return;
+    const vec2 d = vec2{e[0], e[1]} - p, u = norm(d);
+    const float L = len(d), hw = k.num("w", 2) * .5f, yaw = atan2f(u.y, u.x);
+    const int n = std::max(2, (int)(L / (fine ? .34f : 1.4f)));
+    const auto up = [&](float s) { return gTown.lift(p.x + u.x * s, p.y + u.y * s) + CURB; };
+    MB m = mb();
+    m.st = S(0xa8a498, M_STONE, .88f, 0, .5f);
+    for (int i = 0; i < n; i++) {
+      const float s0 = L * i / n, s1 = L * (i + 1) / n, y = std::max(up(s0), up(s1)) + .02f;
+      m.X = mAt({p.x + u.x * (s0 + s1) * .5f, y, p.y + u.y * (s0 + s1) * .5f}, yaw);
+      m.bbox({-(s1 - s0) * .5f - .01f, -.45f, -hw}, {(s1 - s0) * .5f + .01f, 0, hw}, 4);
+    }
+    m.X = mat4();
+    const int q = std::max(1, (int)(L / 2.4f));
+    for (int i = 0; i < q; i++) {
+      const auto at = [&](int i) { const float s = L * i / q; return vec3{p.x + u.x * s - u.y * (hw - .08f), up(s), p.y + u.y * s + u.x * (hw - .08f)}; };
+      handrail(mat4(), at(i), at(i + 1), .95f, S(0x5c6064, M_METAL, .5f, 0, .5f));
+    }
   }
   void culvert(vec2 a, vec2 b, bool fine) {
     const vec2 d = norm(b - a), c = (a + b) * .5f;
@@ -2411,7 +2463,9 @@
   void plant(int kind, const TownTile::Tree &q) {
     const size_t n = props.size();
     prop(kind, {q.p.x, CURB, q.p.y}, (abs((int)(q.p.x * 3) * 7 + (int)(q.p.y * 3) * 5) % 63) * .1f);
-    if (props.size() > n) props.back().size = treeSize(kind, q.p, q.size);
+    if (props.size() <= n) return;
+    props.back().size = treeSize(kind, q.p, q.size);
+    if (vec2 s; gTown.dip(q.p.x, q.p.y, &s) > .15f && len(s) > .05f && !q.green()) props.back().lean = norm(s) * (.05f + .13f * frac_(q.p.x * .37f + q.p.y * .61f));
   }
   void townTrees(const TownTile &t, bool fine) {
     for (auto &q : t.tree) {

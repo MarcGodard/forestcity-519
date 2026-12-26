@@ -8,7 +8,7 @@ And poles with wires along country roads for which the city lists none. The last
 import math, struct, sys
 from collections import Counter, defaultdict
 
-from city_signs import ROOT, Pack, fixed, shapes, steps
+from city_signs import ROOT, Pack, fixed, laced, shapes, steps
 
 POLE, POLELAMP = 3, 4
 CELL = 64
@@ -93,7 +93,7 @@ def ground(u, ox, oz):  # triangles of what no pole stands in
     for _ in range(u[0]):
         k, nv, ni = struct.unpack_from("<BII", u, q); q += 9; low = k & 128; k &= 127
         if k in HARD:
-            x, z = (((steps(u, q + 2 * nv * n, nv, 2) + 32768) % 65536 - 32768) / 64 for n in (0, 1)); i = steps(u, q + (6 if low else 4) * nv, ni, 2 if nv < 65536 else 4).tolist(); P = [(ox + a, oz + b) for a, b in zip(x.tolist(), z.tolist())]
+            x, z = (((steps(u, q + 2 * nv * n, nv, 2) + 32768) % 65536 - 32768) / 64 for n in (0, 1)); i = laced(u, q + (6 if low else 4) * nv, ni, 2 if nv < 65536 else 4); P = [(ox + a, oz + b) for a, b in zip(x.tolist(), z.tolist())]
             o += [(P[a], P[b], P[c]) for a, b, c in zip(i[::3], i[1::3], i[2::3])]
         q += 4 * nv + (2 * nv if low else 0) + (nv if k == 15 else 0) + ni * (2 if nv < 65536 else 4)
     return o

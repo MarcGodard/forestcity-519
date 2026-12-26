@@ -1245,6 +1245,8 @@ void main(){
       float d=uYear.x,row=mix(.5+.5*sin((p.x*.31+p.y*.95)*8.27+(q-.5)*1.5),.5,smoothstep(.06,.25,fg)),crop=smoothstep(158.,196.,d)*(1.-smoothstep(262.,290.,d)),cut_=smoothstep(262.,290.,d);
       vec3 soil=vec3(.098,.074,.050)*(.62+.55*row),s=mix(mix(soil,vec3(.048,.078,.020)*(.55+.75*row),crop*(.55+.45*row)),mix(soil,vec3(.200,.155,.085),.35+.45*row),cut_);
       alb=mix(alb,s*(.70+.34*l+.30*q)*(.62+.76*g),farm); lf*=1.-farm; }
+    float mud=smoothstep(.74,.24,rough+(q-.5)*.30+(texture(uNoise,p*.9).b-.5)*.34); if(mud>0.){ alb=mix(alb,mix(vec3(.092,.074,.050),vec3(.050,.040,.028),smoothstep(.45,.12,rough))*(.55+.5*l+.3*q)*(.55+.9*g),mud*.93); lf*=1.-.7*mud;
+      float peb=mud*smoothstep(.52,.66,ns(p*.043+.7)*.62+ns(p*.19)*.38); if(peb>0.){ float s_=texture(uNoise,p*1.7).b,t_=texture(uNoise,p.yx*.63+.2).r; alb=mix(alb,mix(vec3(.105,.098,.084),vec3(.225,.212,.185),smoothstep(.35,.68,s_))*(.55+.8*t_)*mix(1.,.55,smoothstep(.45,.12,rough)),peb*.9); } }      // the edge of a creek: bare earth, wet where the water stands. Given in place of roughness, which is blended between corners
 #endif
     alb=mix(alb,mix(vec3(.36,.20,.03),vec3(.30,.09,.02),h21(li+9.)),lf*.9); rough=.92; wrap=.25; if(hi) N=bump(N,(b+g)*bl*.5+q*.5,.02*bl+.004); alb*=mix(1.,mix(.72,.88,uNight),uWet)*(1.+.8*uNight);
 #ifdef TOWN

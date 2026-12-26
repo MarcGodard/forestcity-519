@@ -144,6 +144,16 @@ def steps(u, q, n, size):
     d = np.frombuffer(u, np.uint8, n * size, q).reshape(size, n).T.copy().view(f"<i{size}").ravel(); return np.cumsum(d, dtype=np.int64) & (1 << 8 * size) - 1
 
 
+def laced(u, q, n, size):
+    """Triangles out of a tile, as lace() of city_bake.py told them."""
+    import numpy as np
+    o = []; new = 0
+    for c in np.frombuffer(u, np.uint8, n * size, q).reshape(size, n).T.copy().view(f"<u{size}").ravel().tolist():
+        if c: o.append(new - c)
+        else: o.append(new); new += 1
+    return o
+
+
 def shapes(u):
     """Where the areas and edges of an unpacked tile end and its houses begin."""
     q = 1

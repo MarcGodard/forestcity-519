@@ -138,8 +138,11 @@ static void shoreWalk(const Cue &c, bool *want, int i) {
   w.last = hero.p;
   if (w.st == 0) {
     vec2 p = q.p + q.n * 3;
-    for (float d = 3; d < 22; d += .5f)
-      if (p = q.p + q.n * d; !gTown.dip(p.x, p.y)) break;
+    for (float d = 1; d < 22; d += .5f) {  // from where the bank begins, or from the top of a strip of land with water behind it
+      const vec2 o = q.p + q.n * d;
+      if (gTown.wet(o.x, o.y)) break;
+      if (p = o; !gTown.dip(p.x, p.y)) break;
+    }
     ::W.stream({p.x, 0, p.y}, {0, 0, 0}, true);
     hero.hp = 1, hero.heat = 0, hero.stamina = 1;
     if (hero.veh >= 0) player.toFoot(hero.p, 0);
@@ -150,9 +153,16 @@ static void shoreWalk(const Cue &c, bool *want, int i) {
     }
     head(q.n * -1.f), w.st = 1, w.t = w.held = 0, w.last = hero.p;
   } else if (w.st == 1) {
-    want[K_UP] = true;
+    want[K_UP] = true, want[K_OLLIE] = car != 1 && w.held > .5f && fmodf(w.t, .6f) < .1f;
     if (car == 1 ? w.t > 5 : wet || w.t > 14) {
-      if (car != 1 && !wet) return w.dry++, next();
+      if (car != 1 && !wet) {
+        fprintf(stderr, "shorewalk: never reached the water: stands at %.1f %.2f %.1f mode %d, land %.2f, class %d, %.1f m from the shore at %.1f %.1f, drop %.2f\n", hero.p.x, hero.p.y, hero.p.z, hero.mode, gTown.plain(hero.p.x, hero.p.z), (int)gTown.at(hero.p.x, hero.p.z), len(vec2{hero.p.x, hero.p.z} - q.p), q.p.x, q.p.y, q.drop);
+        for (int i : ::W.list(hero.p, 1.2f)) {
+          const Solid &o = ::W.sol[i];
+          fprintf(stderr, "  beside him: a solid of %.2f x %.2f, %.2f high over his feet, surface %d, prop %s\n", o.hx, o.hz, o.top(0) - hero.p.y, (int)o.surf, o.prop >= 0 ? PROPS[::W.props[o.prop].kind].name : "none");
+        }
+        return w.dry++, next();
+      }
       hero.mode == PM_SWIM ? w.swam++ : w.waded++;
       w.st = car == 1 ? 2 : 3, w.t = w.held = 0;
     }

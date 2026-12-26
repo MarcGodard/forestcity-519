@@ -49,6 +49,7 @@
   static mat4 stand(const Prop &q) {
     mat4 X = mAt(q.p, q.yaw);
     for (int i = 0; i < 3; i++) X.m[i] *= q.size.x, X.m[4 + i] *= q.size.y, X.m[8 + i] *= q.size.x;
+    X.m[4] += q.lean.x * q.size.y, X.m[6] += q.lean.y * q.size.y;
     return X;
   }
   // A limb through p, thinner by r from point to point; each point is one ring.

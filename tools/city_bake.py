@@ -847,6 +847,28 @@ def steps(a):
     d = np.diff(a.astype(np.int64), prepend=0).astype(f"<i{a.itemsize}"); return np.frombuffer(d.tobytes(), np.uint8).reshape(-1, a.itemsize).T.tobytes()
 
 
+def lace(v, ix):
+    """Corners in the order they are first used, by triangles that go from neighbour to neighbour: then each corner is told by how long ago it was new, 0 for the next one, which packs to a fraction."""
+    T = [tuple(ix[n:n + 3]) for n in range(0, len(ix), 3)]; at = defaultdict(list)
+    for n, t in enumerate(T):
+        for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])): at[(a, b) if a < b else (b, a)].append(n)
+    done = bytearray(len(T)); new = {}; code = []; order = []
+    for s in range(len(T)):
+        if done[s]: continue
+        stack = [s]
+        while stack:
+            n = stack.pop()
+            if done[n]: continue
+            done[n] = 1; a, b, c = T[n]
+            while a not in new and (b in new or c in new): a, b, c = b, c, a  # what is known already comes first
+            while c in new and not (a in new and b in new): a, b, c = c, a, b
+            for k in (a, b, c):
+                if k not in new: code.append(0); new[k] = len(order); order.append(v[k])
+                else: code.append(len(order) - new[k])
+            stack += [m for e in ((a, b), (b, c), (c, a)) for m in at[e if e[0] < e[1] else e[::-1]] if not done[m]]
+    return order, code
+
+
 def tile(ij):
     i, j = ij
     x0, z0 = G.x0 + i * T, G.z0 + j * T
@@ -875,7 +897,7 @@ def tile(ij):
     aside = [g for g in polys(cut(run, U([q for q in (road, serv) if not q.is_empty]))) if not g.intersects(bed_)] if lines else []
     heads = [shore.head(*q[1:]) for q in pick("culvert", M)]
     water = less(less(U(pick("water", M) + [run]), unary_union(aside + [g for g, _ in heads])), blds.buffer(.6)) if lines or heads else U(pick("water", M))
-    if G.land.on and not water.is_empty: water = shore.wobble(water.simplify(.08), 16 if not pick("water", M) and all(w < 3 for _, w in lines) else 9)
+    if G.land.on and not water.is_empty: water = shore.wobble(water.simplify(.2 if (few := not pick("water", M) and all(w < 3 for _, w in lines)) else .08), 20 if few else 9)
     # pavements: beside every town street, except along fast roads and out in the fields
     town = [r for r in low if r["rank"] >= 2 and not r["tunnel"] and G.town(r)]
     D = [r for r in town if r["core"]]
@@ -941,9 +963,10 @@ def tile(ij):
     banks = None
     if not water.is_empty and G.land.on:
         firm = U([shapely.make_valid(g) for g in pick("firm", M)]); rails = [l.buffer(3.2, cap_style=2) for l in pick("rail", M)]
-        level = [q for q in (road, serv, walk, gravel, bank, lot, pit, slab, pave, less(dirt, span), blds.buffer(1), dip.buffer(.8), held, less(path, span).buffer(.5), firm, *[g for g, _ in heads], *rails, *[survey.strip(r, 6) for r in low if r["rank"] == 0]) if not q.is_empty]
+        quays = shore.Quays([l for l, _ in pick("quay", M) if l.length > 3], water)
+        level = [q for q in (road, serv, walk, gravel, bank, lot, pit, slab, pave, less(dirt, span), blds.buffer(1), dip.buffer(.8), held, less(less(path, span).buffer(.5), quays.front), firm, quays.back, *[g for g, _ in heads], *rails, *[survey.strip(r, 6) for r in low if r["rank"] == 0]) if not q.is_empty]
         thin = U([l.buffer(w / 2 + .3) for l, w in lines]); shapely.prepare(thin)
-        small = not pick("water", M) and all(w < 3 for _, w in lines); banks = shore.Shore(G.land, water, unary_union(level) if level else Polygon(), G.land.bank_slope, small, lambda q: np.where(shapely.dwithin(shapely.points(q), thin, 12) if lines else False, 9.0, 18.0))
+        small = not pick("water", M) and all(w < 3 for _, w in lines); banks = shore.Shore(G.land, water, unary_union(level) if level else Polygon(), G.land.bank_slope, small, lambda q: np.where(shapely.dwithin(shapely.points(q), thin, 12) if lines else False, 9.0, 18.0), quays)
         if banks.all.is_empty: banks = None
     V = defaultdict(lambda: ([], [])); sunk = []; seen = defaultdict(dict)
     def corners(k, g, low_=False):
@@ -972,25 +995,27 @@ def tile(ij):
         if banks and k == WATER:
             for p in banks.pools(g): corners(k, p, True)
             continue
-        if banks and k in SOFT and not under:
-            parts, g = banks.split(g)
-            for p in parts:
-                if banks.drop(shapely.get_coordinates(p)).max() < .03: corners(k, p); continue
-                corners(GRASS if k == PAVED else k, p, True); sunk.append(p)  # a yard as the map has it ends where the bank begins
+        trail = banks and k == PATH and not quays.front.is_empty and g.intersects(quays.front)  # one that runs on the low ground before a wall
+        if banks and (k in SOFT or trail) and not under:
+            if trail: h = less(cut(g, quays.front), span); parts, g = banks.split(h)[0], less(g, h)
+            else: parts, g = banks.split(g)
+            for p, f in parts:
+                if (banks.low if f else banks.drop)(shapely.get_coordinates(p)).max() < .03: corners(k, p); continue
+                corners(GRASS if k == PAVED else k, p, 1 + f); sunk.append(p)  # a yard as the map has it ends where the bank begins
         for p in polys(g.simplify(.06, preserve_topology=True)): corners(k, p)
     if sunk:
         a = unary_union(sunk); shapely.prepare(a); ras[shapely.intersects(a, shapely.box(cx - CELL / 2, cz - CELL / 2, cx + CELL / 2, cz + CELL / 2))] |= 128
     V = {k: q for k, q in V.items() if q[1]}
     out += struct.pack("<B", len(V))
     for (k, low_), (v, ix) in V.items():
-        v = np.array(v, "<i2"); out += struct.pack("<BII", k | low_ << 7, len(v), len(ix)) + steps(v[:, 0]) + steps(v[:, 1])
+        v, ix = lace(v, ix); v = np.array(v, "<i2"); out += struct.pack("<BII", k | bool(low_) << 7, len(v), len(ix)) + steps(v[:, 0]) + steps(v[:, 1])
         if low_:  # how far below the land each corner is, of water how far its bed is below the surface: centimetres
-            q = np.array(v, float) / Q + (x0, z0); out += steps(np.round(100 * (banks.bed(q) if k == WATER else banks.drop(q))).astype("<i2"))
+            q = np.array(v, float) / Q + (x0, z0); out += steps(np.round(100 * (banks.bed(q) if k == WATER else (banks.low if low_ == 2 else banks.drop)(q))).astype("<i2"))
         if k == BANK and len(v):  # how far up each corner is
             P = shapely.points(np.array(v, float) / Q + (x0, z0))
             d0, d1 = shapely.distance(P, unary_union([gravel, road, track])), shapely.distance(P, less(M, unary_union([gravel, road, track, serv, lot, bank]).buffer(.02)))
             out += np.where(d0 < .06, 0, np.round(255 * d0 / np.maximum(d0 + d1, .01))).astype(np.uint8).tobytes()
-        out += steps(np.array(ix, "<u2" if len(v) < 65536 else "<u4"))
+        i_ = np.array(ix, "<u2" if len(v) < 65536 else "<u4"); out += np.frombuffer(i_.tobytes(), np.uint8).reshape(-1, i_.itemsize).T.tobytes()
     # edges, land or kerb on the left as drawn; clipped to this tile
     def edge(g, keep=None):
         o = []
@@ -1013,7 +1038,10 @@ def tile(ij):
     E = [edge(cut(lots, nb), soft), edge(cut(water, nb), None if dk.is_empty else less(nb, dk.buffer(.05))), edge(cut(dk, nb), water.buffer(-.3)) if not dk.is_empty else [],
          edge(cut(water, nb), dk.buffer(.05)) if not dk.is_empty else []]  # last: the banks a deck rests on
     top = []
-    if banks: up_ = banks.upright([((a[0] / Q + x0, a[1] / Q + z0), (a[2] / Q + x0, a[3] / Q + z0)) for a in E[1]]); E[1] = [(*q16(a), *q16(e)) for a, e, _, _ in up_]; quay = pick("quay", M); held_ = lambda a, e: max((1 + bool(q[1]) for q in quay if q[0].distance(Point((a + e) / 2)) < .5), default=0); top = [(-n, -n) if h == g == 0 and (n := held_(a, e)) else (round(h * 100), round(g * 100)) for a, e, h, g in up_]
+    if banks:
+        up_ = [(*q, 0) for q in banks.upright([((a[0] / Q + x0, a[1] / Q + z0), (a[2] / Q + x0, a[3] / Q + z0)) for a in E[1]])]
+        rail_ = [l for l, r_ in pick("quay", M) if r_]; up_ += [(a, e, 0, 0, 1 + any(l.distance(Point((a + e) / 2)) < .1 for l in rail_)) for a, e in shore.faces(quays, b)]
+        E[1] = [(*q16(a), *q16(e)) for a, e, *_ in up_]; top = [(-n, -n) if n else (round(h * 100), round(g * 100)) for _, _, h, g, n in up_]
     E.append([(*q16(a), *q16(e)) for _, (a, e) in heads if x0 <= (a[0] + e[0]) / 2 < x0 + T and z0 <= (a[1] + e[1]) / 2 < z0 + T])  # walls round the mouth of a pipe, which lies to their left
     for e in E: out += struct.pack("<I", len(e)) + np.array(e, "<i2").tobytes()
     out += struct.pack("<I", len(top)) + np.array(top, "<i2").tobytes()  # of the second kind, how far below the land it ends; -1: a wall of the city, -2: with a rail
@@ -1564,8 +1592,8 @@ def main():
     c.tree["cut"] = tree(c.cuts + c.bores, lambda q: q.gravel if q in c.bores else q.area(q.W + .1))
     c.tree["held"] = tree(c.walls, lambda w: w.line)
     c.tree["culvert"] = tree([(Point(p), p, u, w) for p, u, w in shore.culverts(c.el, c.xy, lambda q: creek(c, q))], lambda q: q[0])
-    c.tree["firm"] = tree([LineString(q["line"]).buffer(q.get("near", 5), cap_style=2) for q in c.cfg.get("quays", [])] + [box(*q["box"]) for q in c.cfg.get("shores_as_they_are", [])])
-    c.tree["quay"] = tree([(LineString(q["line"]).buffer(q.get("near", 5), cap_style=2), q.get("rail", 0)) for q in c.cfg.get("quays", [])], lambda q: q[0])
+    c.tree["firm"] = tree([box(*q["box"]) for q in c.cfg.get("shores_as_they_are", [])])
+    c.tree["quay"] = tree([(LineString(q["line"]), q.get("rail", 0)) for q in c.cfg.get("quays", [])], lambda q: q[0])
     c.spans = shore.spans(c.el, c.xy)
     c.tree["pit"] = tree([g.buffer(0) for g in c.play.pit]); c.tree["slab"] = tree([g.buffer(0) for g in c.play.hard])
     c.tree["tree"] = tree(trees); c.tree["rail"] = tree([LineString(c.rail.xy[w["n"]]) for w in c.rail.way if not w["tunnel"]])

@@ -326,12 +326,12 @@ struct Town {
     std::string s() { return s(g<uint16_t>()); }
     // n numbers of so many bytes, each as the step from the one before; all their low bytes come first. See steps() in tools/city_bake.py
     template <class F>
-    void steps(size_t n, int bytes, F &&put) {
+    void steps(size_t n, int bytes, F &&put, bool sum = true) {
       if (p <= e && n * bytes <= size_t(e - p))
         for (size_t i = 0, v = 0; i < n; i++) {
           uint32_t d = 0;
           for (int b = 0; b < bytes; b++) d |= (uint32_t)p[i + n * b] << 8 * b;
-          v = (uint32_t)(v + d);
+          v = sum ? (uint32_t)(v + d) : d;
           put(i, (uint32_t)v);
         }
       p += n * bytes;
@@ -980,7 +980,9 @@ struct Town {
         for (auto &q : l.up) q = in.g<uint8_t>();
       }
       const int wide = l.v.size() < 65536 ? 2 : 4;
-      in.steps(l.i.size(), wide, [&](size_t n, uint32_t q) { l.i[n] = wide == 2 ? q & 0xffff : q; });
+      uint32_t fresh = 0;  // corners used so far: each is told by how long ago it was new, 0 is the next one. See lace() in tools/city_bake.py
+      in.steps(l.i.size(), wide, [&](size_t n, uint32_t q) { l.i[n] = q ? fresh - std::min(q, fresh) : fresh++; }, false);
+      if (fresh > l.v.size()) l.i.clear();
     }
     sides.cut(*t);
     for (size_t k = 0; k < t->layer.size(); k++) {
