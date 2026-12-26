@@ -9,6 +9,8 @@
 // ============================================================================
 #ifdef __linux__
 #include <sys/sysinfo.h>
+#elif defined(__APPLE__)
+#include <sys/sysctl.h>
 #endif
 
 // The shape of these lines is checked by the server, src/inbox.js in forestcity-519-server: change both.

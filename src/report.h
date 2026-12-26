@@ -249,7 +249,7 @@ struct Report {
     Wreckage::before = std::set_terminate(Wreckage::ended);
     Wreckage::armed = true;
     Wreckage::arm();
-    allow(), left_(), send();
+    allow(), left_(), send(true);
   }
   bool able() const { return !dir.empty(); }
   // The window stands: the graphics card has a name.
@@ -262,15 +262,15 @@ struct Report {
     compose();
     stage("window");
   }
-  void leave() {  // on every way out: no thread may outlive what it uses
-    line.hang();
+  void leave(bool cut = true) {  // on every way out: no thread may outlive what it uses. cut: bye() does not come after it
+    if (cut) line.hang();
     arrived();
   }
   // What the window has left to do when it is gone. send: false when the game starts again at once, which then does it.
   void bye(bool send_) {
     if (dir.empty()) return;
     if (mine) keep(true), mine = false, left_();
-    if (!send_) return;
+    if (!send_) return line.hang();
     send();
     for (int i = 0; i < 60 && (line.busy() || again); i++) {
       if (!line.busy()) again = false, send();
@@ -415,16 +415,16 @@ struct Report {
     const char *path, *key;  // key: what the text is in the JSON, none: it is JSON already
     std::string file;
   };
-  void send() {
+  void send(bool start = false) {
     if (line.busy()) return void(again = true);
     std::vector<Letter> l;
     const std::string f = dir + "/report.txt", tries = dir + "/report.tries", own = newest;
     std::string s, t;
     if (telling() && Shelf::read(f, s)) {
       Shelf::read(tries, t);
-      if (t.size() >= 5) Shelf::drop(f), Shelf::drop(tries);
+      if (start && t.size() >= 5) Shelf::drop(f), Shelf::drop(tries);
       else {
-        if (FILE *q = fopen(tries.c_str(), "ab")) fputc('.', q), fclose(q);
+        if (FILE *q = start ? fopen(tries.c_str(), "ab") : nullptr) fputc('.', q), fclose(q);
         l.push_back({"/report", "report", f});
       }
     }
@@ -441,7 +441,7 @@ struct Report {
     std::string to = Net::server();
     to = trial() ? trial() : (to.compare(0, 6, "wss://") ? "http://" : "https://") + to.substr(to.find("://") + 3);
     line.base = to.substr(0, to.find('/', 8));
-    line.start([this, l, tries, own] {
+    line.start([this, l, tries, own, no = trouble.no] {
       const char *full = "";  // this server wants no more of these today, or does not know them yet
       int k = 1;
       for (auto &q : l) {
@@ -454,12 +454,12 @@ struct Report {
           if (taken) Shelf::drop(q.file);
           if (taken && !strcmp(q.path, "/report")) Shelf::drop(tries);
           if (k && !taken) full = q.path;
-          if (his) trouble.answer = !taken ? Trouble::WAITS : k < 300 ? Trouble::SENT : Trouble::REFUSED;
+          if (his) trouble.answer = no * 8 + (!taken ? Trouble::WAITS : k < 300 ? Trouble::SENT : Trouble::REFUSED);
         } else if (his)
-          trouble.answer = Trouble::WAITS;
+          trouble.answer = no * 8 + Trouble::WAITS;
       }
     });
-    if (field(s, "scene") == "loading")
+    if (start && field(s, "scene") == "loading")
       for (int i = 0; i < 80 && line.busy(); i++) usleep(50000);
   }
   static std::string field(const std::string &s, const char *k) {

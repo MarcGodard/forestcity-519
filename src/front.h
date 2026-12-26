@@ -1512,7 +1512,7 @@ struct Front {
     }
     if (tape) hud.tape(replay, dt);
     if (play || tape) clipPage.corner(dt, tape);
-    if (!play && !tape) draw(s, dt);
+    if (!play && !tape && !(trouble.want && (trouble.street || named()))) draw(s, dt);  // on the title too
     ink.flush();
     clipPage.paint(fb, pw, ph);
   }

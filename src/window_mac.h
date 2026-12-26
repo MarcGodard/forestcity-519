@@ -93,7 +93,7 @@ struct Window {
     static bool done = false;
     if (done) return;
     done = true;
-    report.leave();
+    report.leave(false);
     platStill();
     saves.quit();  // first: the line may be slow
     account.quit();

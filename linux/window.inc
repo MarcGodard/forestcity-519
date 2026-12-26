@@ -29,7 +29,7 @@ struct Window {
     }
   }
   void leave() {
-    report.leave();
+    report.leave(false);
     platStill();
     saves.quit();  // first: the line may be slow
     clips.leave();
@@ -341,7 +341,7 @@ struct Window {
       Take::save(name, W0, H0, over);
       fprintf(stderr, "%s: load %.2f s, frame %.1f ms, worst %.1f ms\n", name, s1 - s0, sum / 60 * 1000, worst * 1000);
     }
-    if (report.able()) report.leave();
+    if (report.able()) report.leave(false);
     W.shut();
     snd.stop();
     report.bye(true);

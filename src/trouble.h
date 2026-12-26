@@ -11,7 +11,8 @@
 static bool troubleSend(const std::string &body);  // report.h. False: it could not even be written here
 struct Trouble {
   enum Stage { WRITE, SENDING, SENT, WAITS, REFUSED, LOST } stage = WRITE;
-  std::atomic<int> answer{-1};  // from the thread that sends: a Stage
+  std::atomic<int> answer{-1};  // from the thread that sends: 8 * no + a Stage. An earlier one may still be on its way
+  int no = 0;
   bool want = false, street = false, live = false;  // want: the next picture is it; street: without the page that is open; live: the page is on the screen
   bool play = false;                                // he came from the street and goes back there
   int page = 0;                                     // else the page he came from
@@ -69,11 +70,11 @@ struct Trouble {
   }
   void send() {
     while (!say.empty() && say.back() == ' ') say.pop_back();
-    stage = SENDING, answer = -1;
+    stage = SENDING, no++;
     if (!troubleSend("{\"trouble\":" + Js::quote(facts) + ",\"say\":" + Js::quote(say) + ",\"picture\":\"" + Wire::base64((const unsigned char *)jpg.data(), jpg.size()) + "\"}")) stage = LOST;
   }
   void step() {
-    if (stage == SENDING && answer >= 0) stage = (Stage)(int)answer;
+    if (const int a = answer; stage == SENDING && a >> 3 == no) stage = (Stage)(a & 7);
   }
   // True: he is done with the page.
   bool steer(int dx, int dy, bool ok, bool esc, int hit, int over) {
@@ -83,7 +84,7 @@ struct Trouble {
     if (stage != WRITE) return (ok || hit >= 1) && (click(1.3f), true);
     if (dy) at = (at + dy + 3) % 3, click(1.6f);
     if (dx && at) at = 3 - at, click(1.6f);
-    if (over >= 1 && over < 3) at = over;
+    if (at && over >= 1 && over < 3) at = over;  // a nudge of the mouse does not take the pen out of his hand
     if (hit >= 0 && hit < 3) at = hit, ok = hit > 0;
     if (!ok) return false;
     click(1.8f);
@@ -138,7 +139,7 @@ struct Trouble {
       if (at == 0 && fmod(Net::real(), 1) < .55) ink.box(x + 38 + ink.width(FN_BODY, 17, l.back() + (!say.empty() && say.back() == ' ' ? " " : "")), q + 7 + (l.size() - 1 - from) * 22, 2, 20, 0, C(Ink::CAB));
       q += 88;
     } else {
-      const char *const S[] = {"", "On its way. You can go on.", "It has arrived. Thank you!", "No connection. It is kept here and goes at another start of the game, for up to 30 days.", "The server did not take it. Nothing was kept.", "It could not be written on this computer, so it was not sent."};
+      const char *const S[] = {"", "On its way. You can go on.", "It has arrived. Thank you!", "It could not be sent now. It is kept here and goes at another start of the game, for up to 30 days.", "The server did not take it. Nothing was kept.", "It could not be written on this computer, so it was not sent."};
       for (auto &l : ink.wrap(FN_BODY, 20, S[stage], bw)) ink.text(FN_BODY, 20, x + 24, q + 12, C(stage == SENT ? 0x7af08a : stage >= REFUSED ? 0xff8a6a : Ink::PAPER), l), q += 26;
       q += 24;
     }
