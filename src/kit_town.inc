@@ -511,6 +511,7 @@
       for (k = i + 1; k < E.size() && E[k].x == E[k - 1].z && E[k].y == E[k - 1].w; k++) run += len(vec2{E[k].z - E[k].x, E[k].w - E[k].y});
       if (run < 3 && !rim(E[i].x, E[i].y) && !rim(E[k - 1].z, E[k - 1].w)) std::fill(ditch.begin() + i, ditch.begin() + k, 1);
     }
+    const auto bows = bowsAt(t);
     std::vector<vec4> plank;
     for (size_t at_ = 0; at_ < ditch.size(); at_++) {
       const vec4 e = t.edge[2][at_];
@@ -526,16 +527,25 @@
       const float L = len(b - a);
       if (L < .5f || Waters::onDam((a + b) * .5f)) continue;
       if (L < 3 && std::min({a.x - gTown.x0, gTown.x1 - a.x, a.y - gTown.z0, gTown.z1 - a.y}) < 60) continue;  // a ditch under the last stretch of a road: two blocks at the kerb look like the end of a bridge
-      const vec3 c{(a.x + b.x) * .5f, .55f + CURB, (a.y + b.y) * .5f};  // parapet
-      const float yaw = atan2f(b.y - a.y, b.x - a.x);
-      MB q = mb();
-      q.X = mAt(c, yaw);
-      q.st = S(0xb4b0a6, M_STONE, .8f, 0, .5f);
-      q.box({0, 0, 0}, {L * .5f + .1f, .55f, .16f});
-      for (int k = 0, n = fine ? (int)ceilf(L / 5) : 0; k < n; k++) {
-        const vec2 q = a + (b - a) * ((k + .5f) / n);
-        const float y = gTown.lift(q.x, q.y);
-        solid(SOL_BOX, {q.x, 0, q.y}, {L * .5f / n + .1f, 0, .16f}, yaw, y - 1.1f, y + 1.1f + CURB, y + 1.1f + CURB, SF_CONCRETE);
+      bool open = false;  // where people walk onto an iron bridge
+      for (auto &w : bows)
+        for (float f = 0; f <= L && !open; f += .4f) open = w.walk(a + u * f);
+      const int parts = open ? (int)ceilf(L / .5f) : 1;
+      for (int o = 0; o < parts; o++) {  // parapet
+        const vec2 a0 = a + (b - a) * ((float)o / parts), b0 = a + (b - a) * ((o + 1.f) / parts), mid = (a0 + b0) * .5f;
+        bool gap = false;
+        for (auto &w : bows) gap |= w.walk(mid);
+        if (gap) continue;
+        const float yaw = atan2f(b.y - a.y, b.x - a.x), l = L / parts;
+        MB q = mb();
+        q.X = mAt({mid.x, .55f + CURB, mid.y}, yaw);
+        q.st = S(0xb4b0a6, M_STONE, .8f, 0, .5f);
+        q.box({0, 0, 0}, {l * .5f + .1f, .55f, .16f});
+        for (int k = 0, n = fine ? (int)ceilf(l / 5) : 0; k < n; k++) {
+          const vec2 q = a0 + (b0 - a0) * ((k + .5f) / n);
+          const float y = gTown.lift(q.x, q.y);
+          solid(SOL_BOX, {q.x, 0, q.y}, {l * .5f / n + .1f, 0, .16f}, yaw, y - 1.1f, y + 1.1f + CURB, y + 1.1f + CURB, SF_CONCRETE);
+        }
       }
     }
     drape(from, false, false, true);
@@ -2446,7 +2456,7 @@
       for (int i = 0; i < n; i++) {
         const vec2 p = q.a + d * ((i + .5f) / n);
         if (doorstep(p) || oddClear(p)) continue;
-        if (const TownClass on = gTown.at(p.x, p.y); q.kind == 3 && (on == TC_WALK || on == TC_PATH || on == TC_ROAD)) continue;  // surveyed a metre off
+        if (const TownClass on = gTown.at(p.x, p.y); on == TC_WALK || on == TC_PATH || on == TC_ROAD) continue;  // surveyed a metre off, or the gate is missing
         const vec2 u = d * (.5f / n);  // upright panels on a slope: down to the lower end
         prop(q.kind == 4 ? (int)PR_FENCE3 : PR_FENCE + q.kind % 4, {p.x, CURB + std::min(0.f, std::min(gTown.lift(p.x - u.x, p.y - u.y), gTown.lift(p.x + u.x, p.y + u.y)) - gTown.lift(p.x, p.y)), p.y}, yaw);
       }
@@ -2662,10 +2672,44 @@
       drops(A, {n.x, n.z}), drops(B, {n.x, n.z});
     }
   }
+  struct Bow;  // kit_landmarks.inc
+  static std::vector<Bow> bowsAt(const TownTile &t) {
+    std::vector<Bow> o;
+    for (auto &q : gTown.thing)
+      if (q.p.x > t.x0 - 60 && q.p.y > t.z0 - 60 && q.p.x < t.x0 + Town::T + 60 && q.p.y < t.z0 + Town::T + 60 && gTown.looks[q.look].is("type", "bowstring")) o.emplace_back(q, gTown.looks[q.look]);
+    return o;
+  }
+  // The walls of a tile, open where people walk onto an iron bridge: the city measured them as they stood before the walk was hung there.
+  template <class W_>
+  static std::vector<W_> openWalls(const std::vector<W_> &in, const std::vector<Bow> &bows) {
+    if (bows.empty()) return in;
+    std::vector<W_> out;
+    for (auto &w : in) {
+      W_ run = w;
+      run.p.clear();
+      const auto end = [&] {
+        if (run.p.size() > 1) out.push_back(run);
+        run.p.clear();
+      };
+      bool cut = false;
+      for (size_t i = 0; i + 1 < w.p.size(); i++) {
+        const vec2 a = w.p[i], d = w.p[i + 1] - a;
+        const int n = std::max(1, (int)ceilf(len(d) / .3f));
+        for (int k = i ? 1 : 0; k <= n; k++) {
+          const vec2 q = a + d * ((float)k / n);
+          if (std::any_of(bows.begin(), bows.end(), [&](const Bow &b) { return b.walk(q); })) cut = true, end();
+          else run.p.push_back(q);
+        }
+      }
+      if (cut) end();
+      else out.push_back(w);
+    }
+    return out;
+  }
   void townLedges(const TownTile &t) {  // low walls and ledges, as the city has mapped them. Their tops follow the ground and can be ground
     static const unsigned col[] = {0x9d978e, 0x8a8680, 0xa9a296, 0x7d7468, 0x8e6a58};
     static const char *name[] = {"Granite Ledge", "Garden Wall", "Limestone Ledge", "Old Stone Wall", "Brick Wall"};
-    for (auto &w : t.wall) {
+    for (auto &w : openWalls(t.wall, bowsAt(t))) {
       if (w.p.size() < 2) continue;
       const vec2 e = w.p[0];
       Rng r((int)(e.x * 7) * 31 + (int)(e.y * 7));

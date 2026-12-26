@@ -1,19 +1,25 @@
-## New in 0.3
+## New in 0.3.1
 
-- **Friends:** trade numbers in the game, text each other and find each other on the map. One switch hides you. The numbers are game numbers, not real ones.
-- **Delaware Speedway:** the map now reaches west past Komoka, with stock car races on Friday nights from May to September and open laps on other days.
-- **Three stories and a short one:** One More Summer starts with Walt at Gibbons Auto on Glasgow Street. High Water starts with Iris on Wilson Avenue and an old photograph of the river. Oak Street is about the neighbours on one street and a long winter. Doreen on Dufferin Avenue has a kettle that is not hers. Find them under STORIES in the pause menu.
-- **City jobs:** plough the snow, drive the tow truck, collect the garbage, haul trailers, take back cars nobody paid for.
-- **The London bus:** the real routes, stops and times. Wait at a stop, pay, sit down, ring the bell. Your phone finds the way with changes.
-- **Winter outside:** skate in Victoria Park, play shinny, take a toboggan down the hill. In other seasons basketball, tennis, disc golf and fishing.
-- **Things to find:** gear with a small use each, a backpack, hidden tins with cards, the fair in September, and trains to ride on.
-- **Your car, your way:** paint, stripes, flames and rims at Forks Custom Works, Queens and Clarence.
-- **The real sky over London:** 8,400 stars, the planets and the moon where they really are, seen best away from the city lights.
-- **It looks more like London:** old brick and shop windows downtown, porches and yards, cars at the kerb, highways, people who look at you and stand in the bus.
-- **It sounds more like London:** crickets, rain on the window, quiet streets in fresh snow, a radio in a passing car.
-- **Steering** turns tighter with keys and controllers. Race cars and real steering wheels keep the true handling.
-- **Smoother:** the slowest places, above all a low sun behind trees, run much faster.
-- **Fixed:** the game could crash when a sign was knocked down.
+- **Rivers and creeks:** real banks along the Thames and its creeks, with grass, stone and walls where the city built them. You can climb out of the water.
+- **Fire trucks:** drive a pumper for Forest City Fire and put out what burns.
+- **Komoka, Kilworth and Delaware** have their houses, trees and driveways.
+- **A new story, Lefts Only:** Earl, an old race car and number 8, who is always in front.
+- **Indoor tennis** at the tennis centre.
+- **Rain** shows in the light of the lamps, and none falls inside your car any more.
+- **Shops** that moved, closed or changed their name stand as they are in London today.
+- **More banks, more road signs and power lines** where they really stand.
+- **Blackfriars Bridge** has its wooden walkway.
+- **Stories:** a line stays until you press SPACE. The game says who you see next and when, stories that are closed stay on the map in grey, you can skip the wait, and there is more to do in the evening. A short new one starts with Doreen beside Victoria Park.
+- **Push a car** that ran dry: hold E at the driver's door.
+- **Side mirrors** on buses, semis and trucks show the road.
+- **Quieter engines,** so you can hear the radio.
+- **The tank** aims where you point it and no longer helps, and its gun reaches higher.
+- **The map** hides what you switch off, bus lines too.
+- **Something wrong?** Press 0. You see the picture and the facts first, then you send them or not.
+- **Speed and crashes:** the game asks once whether it may tell us how fast it runs and where it broke. Nothing is sent before you say yes.
+- **Fixed:** motorcycles, bicycles and the tank turned the wrong way when backing up; hedges without leaves in spring; a short freeze when changing the station on Linux.
+
+To play online everybody needs this version.
 
 Test version. The game is not signed yet, so Windows and Mac ask once before they start it.
 

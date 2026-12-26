@@ -1789,6 +1789,57 @@
     for (float s : {-1.f, 1.f}) m.cyl({0, 0, s * R}, {0, 1.07f, s * R}, .045f, .045f, 8);
     for (int i = 0; i < n; i++) prop(PR_NET, xform(X, {0, 0, (i + .5f - n * .5f) * 2 * R / n}), yaw);
   }
+  // An iron bridge with its walk: goes up and down with the road it carries, and at its ends down to the pavement.
+  struct Bow {
+    const TownThing &q;
+    const TownRoad *road = nullptr;
+    vec2 u;
+    float L, E, z0, z1;  // half its length, half that of the walk, the walk from z0 to z1 on the right
+    Bow(const TownThing &q_, const TownLook &k) : q(q_), u{cosf(q_.yaw), sinf(q_.yaw)} {
+      L = q.len * .5f + k.num("over", 1), E = L + 2.5f, z0 = q.hw + .7f, z1 = z0 + 1.9f;
+      float best = 9;
+      for (auto &r : gTown.road)
+        if (r.bridge())
+          for (size_t i = 1; i < r.p.size(); i++)
+            if (const float d = len(flat(on(r, i, q.p) - vec3{q.p.x, 0, q.p.y})); d < best) best = d, road = &r;
+    }
+    static vec3 on(const TownRoad &r, size_t i, vec2 p) {
+      const vec3 a = r.p[i - 1], e = flat(r.p[i] - a), d = flat(vec3{p.x, 0, p.y} - a);
+      return lerp(a, r.p[i], clampf(dot(d, e) / std::max(.01f, dot(e, e)), 0, 1));
+    }
+    vec2 at(float x, float z) const { return {q.p.x + u.x * x - u.y * z, q.p.y + u.y * x + u.x * z}; }
+    vec2 local(vec3 p) const {
+      const vec2 d{p.x - q.p.x, p.z - q.p.y};
+      return {dot(d, u), u.x * d.y - u.y * d.x};
+    }
+    float land(float x) const {
+      const vec2 p = at(x, (z0 + z1) * .5f);
+      return gTown.lift(p.x, p.y);
+    }
+    float deck(float x) const {
+      if (!road) return gTown.lift(q.p.x, q.p.y);
+      const vec2 p = at(x, 0);
+      float best = 1e9f, y = 0;
+      for (size_t i = 1; i < road->p.size(); i++) {
+        const vec3 c = on(*road, i, p);
+        if (const float d = len(vec2{c.x, c.z} - p); d < best) best = d, y = gTown.up(c, road->atop).y;
+      }
+      return y;
+    }
+    float lift(float x) const {
+      const float a = fabsf(x);
+      return a <= L ? deck(x) : lerp(deck(x < 0 ? -L : L), land(x < 0 ? -E : E), sat((a - L) / (E - L)));
+    }
+    void solid(Kit &k, float xa, float xb, float za, float zb, float lo, float hi, int surf) const {
+      const float ya = CURB + lift(xa), yb = CURB + lift(xb);
+      const vec2 c = at((xa + xb) * .5f, (za + zb) * .5f);
+      k.solid(SOL_WEDGE, {c.x, 0, c.y}, {(xb - xa) * .5f + .03f, 0, (zb - za) * .5f}, q.yaw + (yb < ya ? PI : 0), std::min(ya, yb) + lo, std::min(ya, yb) + hi, std::max(ya, yb) + hi, surf);
+    }
+    bool walk(vec2 p) const {  // on it or before its ends
+      const vec2 l = local({p.x, 0, p.y});
+      return fabsf(l.x) < E + 1.5f && l.y > z0 - .3f && l.y < z1 + .2f;
+    }
+  };
   void townThings(const TownTile &t, bool fine) {
     for (auto &q : gTown.thing) {
       if (q.p.x < t.x0 || q.p.y < t.z0 || q.p.x >= t.x0 + Town::T || q.p.y >= t.z0 + Town::T) continue;
@@ -1833,6 +1884,8 @@
         m.cyl({.42f, y, -.1f}, {.36f, y + 1.9f, -.25f}, .035f, .03f, 5);
         if (fine) lumpSolid(X, {-1.7f, 0, -1.7f}, {1.7f, h, 1.7f}, SF_CONCRETE);
       } else if (s == "bowstring") {  // two arched trusses beside the road, tied across the top where there is room
+        const size_t v0 = mesh.v.size();
+        const Bow w(q, k);
         const float L = q.len * .5f + k.num("over", 1), h = k.num("h", 6.5f), z0 = q.hw + .5f;
         const int n = std::max(6, (int)(L / 2.2f));
         const Finish F = S(k.ink("wall", 0x3f6a52), M_METAL, .6f, 0, .2f);
@@ -1857,25 +1910,35 @@
             }
           }
           m.st = F;
-          m.bbox({-L, -.7f, z - .2f}, {L, .15f, z + .2f});
-          for (float r : {.55f, 1.0f}) m.bbox({-L, r, z - .06f}, {L, r + .12f, z + .06f});
-          if (fine) lumpSolid(X, {-L, -.7f, z - .2f}, {L, 1.15f, z + .2f}, SF_METAL);
+          for (int i = 0; i < n; i++) {
+            m.bbox({x(i), -.7f, z - .2f}, {x(i + 1), .15f, z + .2f});
+            for (float r : {.55f, 1.0f}) m.bbox({x(i), r, z - .06f}, {x(i + 1), r + .12f, z + .06f});
+          }
+          for (int i = 0; fine && i < n; i++) w.solid(*this, x(i), x(i + 1), z - .2f, z + .2f, -.7f, 1.15f, SF_METAL);
         }
         {  // the walk outside the southern truss, on brackets, as far as the pavement at both ends
-          const float a = z0 + .2f, b = a + 1.9f, E = L + 2.5f;
-          m.st = S(0x8d7a5e, M_WOOD, .85f);
-          m.bbox({-E, -.12f, a}, {E, .06f, b});
-          m.st = F;
-          for (int i = 0; i <= n; i++) m.bbox({x(i) - .07f, -.45f, a}, {x(i) + .07f, -.12f, b});
-          for (int i = 0; i <= n; i++) m.bbox({x(i) - .035f, .06f, b - .07f}, {x(i) + .035f, 1.12f, b});
-          for (float r : {.3f, .58f, .86f, 1.1f}) m.bbox({-L, r, b - .06f}, {L, r + .04f, b - .01f});
-          if (fine) lumpSolid(X, {-E, -.45f, a}, {E, .06f, b}, SF_WOOD), lumpSolid(X, {-L, -.45f, b - .08f}, {L, 1.14f, b}, SF_METAL);
+          const float a = w.z0, b = w.z1;
+          auto at = [&](int i) { return i < 0 ? -w.E : i > n ? w.E : x(i); };
+          for (int i = -1; i <= n; i++) {
+            m.st = S(0x8d7a5e, M_WOOD, .85f);
+            m.bbox({at(i), -.12f, a}, {at(i + 1), .02f, b});
+            if (fine) w.solid(*this, at(i), at(i + 1), a, b, -.45f, .02f, SF_WOOD);
+            if (i < 0) continue;
+            m.st = F;
+            m.bbox({x(i) - .07f, -.45f, a}, {x(i) + .07f, -.12f, b});
+            m.bbox({x(i) - .035f, .02f, b - .07f}, {x(i) + .035f, 1.12f, b});
+            if (i == n) break;
+            for (float r : {.3f, .58f, .86f, 1.1f}) m.bbox({x(i), r, b - .06f}, {x(i + 1), r + .04f, b - .01f});
+            if (fine) w.solid(*this, x(i), x(i + 1), b - .08f, b, -.45f, 1.14f, SF_METAL);
+          }
         }
         for (int i = 1; i < n; i++)
           if (y(i) > 4.6f) {
             bar({x(i), y(i), -z0}, {x(i), y(i), z0}, .08f);
             if (i + 1 < n && y(i + 1) > 4.6f) bar({x(i), y(i), -z0}, {x(i + 1), y(i + 1), z0}, .04f), bar({x(i), y(i), z0}, {x(i + 1), y(i + 1), -z0}, .04f);
           }
+        for (size_t v = v0; v < mesh.v.size(); v++) mesh.v[v].p.y += w.lift(w.local(mesh.v[v].p).x);
+        continue;
       }
       if (s == "playground" || s == "skatepark") {
         townPlay(q, k, fine);

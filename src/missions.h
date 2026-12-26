@@ -711,7 +711,8 @@ struct Missions {
   bool keys(const Input &in) {
     if (awake < 0) awake = 0;
     if (playKeys(in)) return true;
-    if (in.hit[K_ACT] && (ask || gTime - player.atPump > .3f)) gKeys.act = true;
+    if (in.hit[K_ACT] && talking()) gKeys.ok = true;  // all a steering wheel has for it
+    else if (in.hit[K_ACT] && (ask || gTime - player.atPump > .3f)) gKeys.act = true;
     if (in.hit[K_T]) gKeys.retry = true;
     if (in.hit[K_OK] || in.hit[K_OLLIE] || in.hit[K_ENTER]) gKeys.ok = true;
     gKeys.held = in.down[K_ACT];
@@ -3293,7 +3294,7 @@ void Missions::step(float dt) {
   callT = std::max(0.f, callT - dt);
   places.step(dt);
   sceneStep(dt);
-  if (!call.empty()) {
+  if (!call.empty() && !talking()) {  // the next key would wipe it away unread
     call.front().t -= dt;
     if (call.front().t <= 0 && gDash.line.size() < 3) {
       if (fabsf(gTime - rangT) > 5) snd.play(SX_PAGER, .5f);
