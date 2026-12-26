@@ -129,6 +129,8 @@ Trust the files over this table when they disagree.
 | `src/sports.h` | 11i | games he plays himself (`PM_SPORT`, alone only): hooks into player, camera and picture, partners, bets, ladders of rivals, rematches, own recording of ball and partners for the replay. Script word `sport` |
 | `src/sport_ice.h`, `src/sport_sled.h`, `src/sport_hoops.h`, `src/sport_tennis.h`, `src/sport_fish.h`, `src/sport_disc.h` | 11i | one game each: skating and shinny, tobogganing, basketball, tennis, fishing, disc golf |
 | `src/sports_all.h` | 11i | the list of them, fishing places, their markers, figures for tests |
+| `src/burgle.h`, `src/burgle_*.inc` | 21c | break-ins, alone only: trying any door and what stops him there (`burgle_lines.inc`), some thirty places that stand empty and how each is found (`burgle_places.inc`: only hints, the place is looked for by what stands near them), the tasks at door, window and lock, noise and who hears it, alarm, dog, what is carried out and what it weighs, the invented pawnbroker (`burgle_pawn.inc`), the night watch as a job (`burgle_guard.inc`, `burgle_watch.inc`), and all that is drawn (`burgle_draw.inc`). Which houses for sale are locked at night: `Kit::homeVacant`. Script words: `linux/burgle.inc` |
+| `src/dens.h` | - | the rooms behind doors the map does not have: warehouse, shop, storage unit, freight car. One stands at a time inside the real walls (`Burgle::stand`), whose solids sink until he leaves |
 | `src/saves.h` | 22 | the saved games: five places alone, the copy of the game online, the options, what is kept when something gives way. One game in place of another is `Game::load`, into the shared world and back `Game::come`, `Game::home` |
 | `src/wire.h` | 25 | WebSocket client on its own thread; TLS from the system's libssl by dlopen; `Web`, plain HTTPS questions to the website (`GRIDLOCK_SITE` names another, plain http only on 127.0.0.1); `Secret` for passwords |
 | `src/net.h` | 26 | multiplayer: other players and their cars, shared wreckage, chat, sign-in, London's own date and hour, and the game online of the account: which copy of it is the newest (`choose`, `mine`), starting over. Bytes match `src/protocol.js` in forestcity-519-server; `GRIDLOCK_SERVER` names another server |
@@ -198,7 +200,7 @@ Trust the files over this table when they disagree.
 - Linux: `linux/port.h` declares stand-ins for the Apple calls the game makes;
   `paint.cpp` (Core Graphics/Core Text on Cairo and FreeType), `sound.cpp`
   (ALSA), `screen.cpp` (X11, GLX, XInput2), `window.inc` (replaces the Cocoa
-  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for the stories: `tales.inc`, `oak.inc`; the word `letters`, shops whose name cannot be read: `letters.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
+  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for the stories: `tales.inc`, `oak.inc`; the word `letters`, shops whose name cannot be read: `letters.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`; break-ins: `burgle.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
   `linux/fonts`.
 - Windows: `linux/port.h`, `paint.cpp`, `window.inc` and `play.inc` as well, with
   `windows/screen.cpp` (Win32, WGL, raw mouse), `sound.cpp` (WASAPI), `posix.cpp`

@@ -1405,6 +1405,7 @@ static ChaseCam cam;
 static float overSignals(vec3 eye);  // how high the camera has to be to look over a traffic light next to it, in traffic.h
 static bool rideView(View &v, float yaw, float pitch, int mode, const Snap &s);  // riding.h
 static bool sportView(View &v, float yaw, float pitch, int mode, const Snap &s);  // sports.h
+static bool denAt(vec3 p);  // burgle.h: a room of its own behind a door
 struct ModeCam {
   bool indoor = false;  // in a house: seen through his own eyes
   float lookT = 0;
@@ -1551,6 +1552,7 @@ struct ModeCam {
         indoor = false;
         for (auto &h : Kit::homes())
           if (vec3 q; len(h.door - vec2{s.pos.x, s.pos.z}) < 25 && h.inside(s.pos, q) && q.x > .35f) indoor = true;
+        indoor |= denAt(s.pos);
       }
       const bool aim = player.aiming && s.mode == PM_FOOT;
       D = mode == 1 ? 5.4f : mode == 2 ? 2.3f : 3.5f;

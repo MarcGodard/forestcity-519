@@ -185,6 +185,7 @@
 #include "src/sport_disc.h"
 #include "src/sports_all.h"
 #include "src/stray.h"
+#include "src/burgle.h"
 #include "src/stories.h"
 #include "src/saves.h"
 #include "src/wire.h"

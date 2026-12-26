@@ -1,6 +1,7 @@
 // ---- the loaded city ---------------------------------------------------------
 static void paintBikes();
 static void paintPlaces();
+static void paintBurgle();  // burgle.h
 #include <future>
 
 enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_WATER, TK_TOWN, TK_LAND };  // TK_TOWN: tile a, b of a city pack. TK_LAND: what lies beyond the loaded ones
@@ -1022,6 +1023,7 @@ struct World {
     if (gTown.on) Kit::paintSigns();
     paintBikes();
     paintPlaces();
+    paintBurgle();
     CustomArt::init();
     gAtlas.finish();
     show(.56f);

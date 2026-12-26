@@ -135,6 +135,7 @@ struct Game {
     traffic.init();
     showToys();
     work.init();
+    burgle.init(), burgle.initWatch();
     trades.init();
     sportsBegin(), sportsMap();
     bank.init();
@@ -273,7 +274,7 @@ struct Game {
     Cost::Laps laps;
     laps.to("tick: player, keys");
     Input none;
-    const Input &k = control && !beam.on() && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) && !garages.busy() && !fair.keys(in) ? in : none;
+    const Input &k = control && !beam.on() && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) && !garages.busy() && !fair.keys(in) && !burgle.keys(in) ? in : none;
     Input mute;
     if (missions.ask && &k != &none) mute = k, mute.hit[K_ACT] = mute.down[K_ACT] = false;  // E answers the phone, not a bumper or a pump
     const Input &keys = missions.ask && &k != &none ? mute : k;
@@ -334,6 +335,7 @@ struct Game {
     sports.step(DT);  // his game has the keys as long as it lasts
     rails.step(DT);
     fair.step(DT);
+    burgle.hands(DT);  // a panel at a door: E is for that before anybody else asks
     if (fmodf(gTime, 1.f) < DT) thingsPage.tidy();
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
     tale::oak::work(DT);
@@ -355,6 +357,7 @@ struct Game {
     swept.step(DT);
     riding.ask(DT);   // at a stop: behind every door, see Keys
     rails.ask();
+    burgle.step(DT);  // a door is the last thing E is for
     friends.step(DT);
     missions.step(DT);
     net.step(DT);
@@ -469,6 +472,7 @@ struct Game {
     for (auto &q : lots.held) q.gone = false;
     shopping.restT = shopping.signT = 0, shopping.teller.clear();
     for (float &t : karma.restT) t = 0;
+    burgle.drop();
     estate.back = 0, estate.idle.kind = 0, estate.rings.clear(), estate.old.clear();
     places.spent = places.earned = 0, places.sprayed = 0;
     missions.shift = 0, missions.streak = missions.level = missions.calls = 0, missions.bus = Missions::BusRun(), missions.where.clear();
@@ -580,7 +584,7 @@ struct Game {
     stand.bought.insert(missions.bought_.begin(), missions.bought_.end());
     stand.d = saves.take(), stand.d.played = saves.held.played;
     stand.lies = hero.dead || hero.busted;
-    stand.p = hero.p, stand.yaw = hero.yaw, stand.look = hero.mode == PM_BOARD ? cam.yaw : mcam.yaw;
+    stand.p = burgle.outside(), stand.yaw = hero.yaw, stand.look = hero.mode == PM_BOARD ? cam.yaw : mcam.yaw;
     stand.board = hero.mode == PM_BOARD;
     stand.hp = hero.hp, stand.stamina = hero.stamina, stand.heat = hero.heat;
     stand.hour = gEnv.hour, stand.day = gEnv.day;
@@ -1087,6 +1091,7 @@ struct Game {
     garages.draw(v);
     customShop.drawBay(v);
     deeds.draw(b, s, v);
+    if (mode != REPLAY) burgle.draw(b, s, v);
     if (mode != REPLAY) cards.draw(b, v, s.t);
     laps.to("draw: moving mesh to the card (dyn.upload)");
     R.dyn.upload(m, true);

@@ -2678,7 +2678,8 @@ struct Player {
       return;
     }
     if (s.mode == PM_CAR && s.veh >= 0 && noCabin(s.veh_[s.veh].kind)) return;  // inside
-    if (hide || len(v.eye - s.sk.j[J_HEAD]) < .42f) return;
+    const vec3 over = v.eye - s.sk.j[J_HEAD];
+    if (hide || len(over) < .42f || (s.mode == PM_FOOT && over.y > 0 && over.y < .9f && len(flat(v.eye - s.pos)) < .25f)) return;  // the last: he crouches in a room and sees out of his own eyes
     drawPerson(b, s.sk, look, 0);
     drawItem(s.sk, s.item, s.aim);
     lit(b, s);
