@@ -249,8 +249,8 @@ struct Game {
       for (auto &q : trades.lent) is(q.i, q.gen);
       for (auto &q : {trades.rig, trades.called, trades.cargo, trades.bed, trades.lorry, trades.paper.other[0], trades.paper.other[1], trades.paper.tail}) is(q.i, q.gen);
       for (auto &q : lots.held) is(q.car, q.gen);
-      own |= stories.holds(c.id, c.gen);
       own |= speedway.owns(c.id, c.gen);
+      own |= stories.holds(c.id, c.gen);
       if (own) {
         had[c.id] = c.gen;
         continue;
@@ -765,6 +765,9 @@ struct Game {
     };  // consumed here, so a frame without a sim tick cannot toggle twice
     front.apply(dt);
     if (mode != PLAY && (net.to.empty() || !friends.live)) net.typing = false;
+    trouble.live = (mode == TITLE || mode == PAUSE) && front.page == Front::WRONG;
+    if (!trouble.live && trouble.stage == Trouble::SENDING) trouble.step();
+    if (pressed(K_WRONG) && front.mayTell()) trouble.want = true, trouble.street = false;
     account.live = (mode == TITLE || mode == PAUSE) && front.page == Front::ONLINE;
     if (net.entered) come();
     clips.step(dt, in.down[K_CLIP], mode == PLAY && !net.typing, mode == REPLAY);
@@ -904,7 +907,7 @@ struct Game {
         W.stream(shown.pos, {0, 0, 0});
         fx.step(shown, sdt);
         v = replay.view();
-        sim.seat = sim.glass = false;
+        sim.seat = sim.glass = sim.scope = false;
       }
     }
     if (mode != REPLAY) {
@@ -935,7 +938,7 @@ struct Game {
         v = mcam.update(shown, cd);
         cam.yaw = mcam.yaw;
       }
-      if (mode == TITLE) v = front.fly(dt), sim.seat = sim.glass = false;
+      if (mode == TITLE) v = front.fly(dt), sim.seat = sim.glass = sim.scope = false;
       if (mode == PAUSE) estate.film(v);
       if (mode == PLAY) {
         const vec3 e = v.eye;
@@ -943,7 +946,7 @@ struct Game {
         estate.film(v);
         fair.film(v);
         v.fade *= 1 - beam.dark();
-        if (len(v.eye - e) > .05f) sim.seat = sim.glass = false;  // somebody else's camera
+        if (len(v.eye - e) > .05f) sim.seat = sim.glass = sim.scope = false;  // somebody else's camera
         clips.see(v, sim.seat || sim.glass);
         LAP("frame: Saves::step");
         saves.step(dt);
@@ -965,6 +968,7 @@ struct Game {
     if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
     LAP("frame: edge.stream");
     edge.stream(v.eye);
+    tale::domeView(v);
     return v;
   }
   void frame(float dt, GLuint fb, int pw, int ph, float scale) {
@@ -992,14 +996,28 @@ struct Game {
     R.nearZ = was, R.flatLight = false;
   }
   void draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
-    if ((mode == TITLE || mode == PAUSE) && front.page == Front::GAMES) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale, true, gamesPage.who());
+    if (trouble.want) front.unnamed(ink.blank);
+    show(v, dt, fb, pw, ph, scale);
+    if (!trouble.want) return;
+    ink.blank.clear();
+    trouble.take(pw, ph, report.facts(mode == TITLE, front.pageName(mode == PAUSE)));
+    if (mode == REPLAY) endReplay();
+    const bool play = mode == PLAY;
+    if (play) mode = PAUSE, front.openPause();
+    front.openTrouble(play);
+    memset(in.hit, 0, sizeof in.hit);
+  }
+  void show(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
+    const bool bare = trouble.want && (trouble.street || front.named());  // the street without the page over it
+    if (bare) scene(v, dt, fb, pw, ph, scale);
+    else if ((mode == TITLE || mode == PAUSE) && front.page == Front::GAMES) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale, true, gamesPage.who());
     else if ((mode == TITLE || mode == PAUSE) && front.page == Front::THINGS && (!thingsPage.tab || thingsPage.self())) personPage.scene(hero.p, fb, pw, ph, scale, true, &player.look);
     else if ((mode == TITLE || mode == PAUSE) && front.page == Front::PERSON) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale);
     else if (mode == PAUSE && front.page == Front::CUSTOM && customShop.mine()) customShop.scene(hero.p, fb, pw, ph, scale);
     else scene(v, dt, fb, pw, ph, scale);
     if (Cost::without(Cost::OVER)) return;
     LAP("draw: HUD (front.paint)");
-    front.paint(mode == PLAY, mode == REPLAY, shown, v, dt, fb, pw, ph);
+    front.paint(mode == PLAY || (bare && mode == PAUSE), mode == REPLAY, shown, v, dt, fb, pw, ph);
     R.stamp("HUD");
   }
   // Whoever looks out of a vehicle, at the wheel or as a passenger, sits dry; on two wheels nobody does.
@@ -1078,6 +1096,7 @@ struct Game {
     missions.draw(b, s, v);
     Trades::cables(b, s, v);
     stories.draw(b, s, v);
+    tale::domeDraw(b, v), tale::locals::roads();
     if (mode != REPLAY) beam.draw(s, v);
     riding.draw(b, s, v);
     rails.draw(b, s, v);
@@ -1115,7 +1134,7 @@ static int mapKey(int code) {
       {49, K_OLLIE},      {38, K_KICK},       {40, K_HEEL},      {37, K_SHOVE}, {32, K_TRE},   {34, K_HARD},  {31, K_IMP},   {45, K_INDY},
       {46, K_METHOD},     {6, K_REPLAY},      {8, K_CAM},        {15, K_RESET}, {11, K_MUSIC}, {35, K_PAUSE}, {53, K_PAUSE}, {48, K_HELP},
       {3, K_ENTER},       {5, K_BOARD},       {4, K_HORN},       {14, K_ACT},   {12, K_Q},     {7, K_X},      {9, K_V},      {17, K_T},
-      {18, K_1},          {19, K_2},          {20, K_3},         {21, K_4},     {23, K_5},     {16, K_CLIP},     {36, K_OK},    {76, K_OK},    {SRC_SHIFT, K_MANUAL},
+      {18, K_1},          {19, K_2},          {20, K_3},         {21, K_4},     {23, K_5},     {16, K_CLIP}, {29, K_WRONG},     {36, K_OK},    {76, K_OK},    {SRC_SHIFT, K_MANUAL},
       {SRC_CTRL, K_X}, {SRC_LEFT, K_FIRE}, {SRC_RIGHT, K_AIM}};
   for (auto &q : k)
     if (q.first == code) return q.second;
