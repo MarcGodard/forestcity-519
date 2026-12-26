@@ -125,7 +125,7 @@
         if (len(flat(leverSpot(t, s) - hero.p)) < .75f) levers.side = s, levers.there = true;
     const vec3 to = leverSpot(t, levers.side), d = flat(to - hero.p);
     if (levers.go && len(d) < .30f) levers.go = false, levers.there = true;
-    if (levers.there && len(d) > .75f) levers.there = false;
+    if (levers.there && len(d) > 1.5f) levers.there = false;  // he may run a step past them: that is not leaving
     if (levers.there) {
       const vec3 f = t.right() * (float)-levers.side, r = cross(f, vec3{0, 1, 0});
       if (len(flat(player.hv)) < .6f) hero.p += d * std::min(1.f, 6 * dt);
@@ -143,7 +143,7 @@
         if (levers.tried++) return levers.on = false, true;
         levers.side = -levers.side, levers.round = false, levers.near_ = 1e9f, levers.t = 0;
       }
-      player.lead(norm(w) * .85f);
+      player.lead(norm(w) * (levers.round && len(w) < 1.2f ? .45f : .85f));
       return false;
     }
     for (int s : {1, -1}) beacons.add(onLand(leverSpot(t, s) + vec3{0, .5f, 0}), .35f, 0x4aa8ff);
