@@ -376,6 +376,8 @@ Decided by the owner on 2026-12-25:
 - After 0.4 comes a break (owner, 2026-12-25): 5 to 10 friends test for a long time, on the public 0.4. Meanwhile only fixes of what they find, as small updates, nothing new for 0.5.
   For 0.4 therefore: (a) a key "something is wrong here": he writes a sentence, the game adds picture, street and place, version, graphics card and the end of the log, shows what goes along, sends
   only when he says so. Extend `src/report.h` (sends crashes already, `POST /report`) and its server side, limits on size and number, kept where only the operator reads. Works alone and online.
+  Built on branch `report` of both repositories (2026-12-25), with the speed of each session: key 0; asked once at the first start of 0.4, nothing goes before the answer; an old `reports.off` stays no.
+  The server keeps both as files for 90 days (`src/inbox.js`); the website's error log hears of each report, without its picture, and of the speed once a day. Server first, then the game: an old server says 404 and the game waits.
   (b) the server and voice with 10 to 20 made-up players at once, for hours, before the release. (c) updates from 0.3 to 0.4 on Windows and Mac tried by the owner.
 - After the long test, 0.5: racing with wheels, three screens and friends, stunt of the day and Squirrel, jobs that come without an update, bigger planes (moved up from 0.6). Then Steam, VR,
   film references. Set by the agent on 2026-12-25 after he asked what is in 0.5 now.

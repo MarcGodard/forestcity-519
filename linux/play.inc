@@ -33,6 +33,7 @@
 //   deeds  what the good deeds are doing, twice a second (give a span)
 //   inroad=k,n  part k of n: drives every lane and tells of anything solid but a prop on it, or a wall of a building over it
 //   plays  rolls round every playground on its concrete and up its slide, and tells what would stop a board
+//   letters, letters=1  the shops whose name is not on the building, hidden, cut or larger than its board, see letters.inc
 //   churches  walks in at every door of every church and up to the altar
 //   resume  goes on with the game saved in $GRIDLOCK_SAVES    games  the page of the saved games    game=i  plays the one in place i; game=i,1 a new one there    dump=n  all that one game could inherit from another, into $GRIDLOCK_SAVES/dumpn.txt
 //   rink=1  ice on every road    stop  how far his vehicle goes from here on until it stands (give a span)    icy=n  to the n-th place near here where ice lies, facing along the road; -1 how much of the roads round here can freeze
@@ -163,6 +164,7 @@
 #include "listen.inc"
 #include "buses.inc"
 #include "speedway.inc"
+#include "letters.inc"
 struct Take {
   static inline int woundOf = -1;
   static inline int clean = 0;  // from the line "clean k": nothing written over the picture; k: so many times the points in either direction, averaged down
@@ -225,7 +227,7 @@ struct Take {
         {"u", K_TRE},  {"i", K_HARD},  {"o", K_IMP},  {"n", K_INDY},      {"m", K_METHOD},    {"z", K_REPLAY}, {"c", K_CAM}, {"r", K_RESET},
         {"f", K_ENTER}, {"g", K_BOARD}, {"h", K_HORN}, {"e", K_ACT},      {"q", K_Q},         {"x", K_X},    {"v", K_V},    {"t", K_T},
         {"1", K_1},    {"2", K_2},     {"3", K_3},    {"4", K_4},         {"5", K_5},         {"ok", K_OK},  {"shift", K_MANUAL},
-        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}, {"y", K_CLIP}, {"b", K_MUSIC}};
+        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}, {"y", K_CLIP}, {"0", K_WRONG}, {"b", K_MUSIC}};
     for (auto &q : k)
       if (s == q.first) return q.second;
     return -1;
@@ -258,6 +260,7 @@ struct Take {
   }
   std::string wire0;
   Listen heard;
+  double tellMs = 0;
   bool real = false;
   // Everything one game could inherit from another: its save, and what no save holds.
   void dump(int k) {
@@ -796,6 +799,8 @@ struct Take {
         }
       }
       fprintf(stderr, "plays: %d pits, %.0f m round them, %.0f m of it concrete, %d with next to none, %d where something stops a board; %d slides, %d not to be ridden\n", pits, run, hard, bare, bad, slides, steep);
+    } else if (c.what == "letters") {
+      Letters::run(n[0] > 0);
     } else if (c.what == "churches") {
       int n_ = 0, built = 0, open = 0, doors = 0, bad = 0;
       for (auto &q : gTown.poi) {
@@ -2301,6 +2306,8 @@ struct Take {
           if (k++ % 30 == 0) fprintf(stderr, "rail: t %.1f on %d car %d at %.2f %.2f %.2f, train %.1f m/s, rode %.0f, mode %d hp %.2f cash %ld, he %.1f %.1f %.1f, hour %.2f rail %.2f, room %.2f, rails %.1f m off, says %s\n", gTime, gRail.on, gRail.car, rails.l.x, rails.l.y, rails.l.z, rails.t.v, rails.rode, (int)hero.mode, hero.hp, (long)hero.cash, hero.p.x, hero.p.y, hero.p.z, gEnv.hour, gEnv.railHour(), gRail.on ? rails.room() : 0.f, *std::min_element(trains.nearD, trains.nearD + trains.line.size()), gDash.tip.c_str());
         } else if (c.what == "taleplay") {
           if (!taleDrives()) tales(c, want);
+        } else if (c.what == "talemat") {
+          tales(c);
         } else if (c.what == "talelog") {
           if (i % 60 == 0) tales(c);
         } else if (c.what == "giglog") {
@@ -3645,7 +3652,9 @@ struct Take {
       else
         began = now() - i / 60.;
       const double t0 = now();
+      if (report.able()) speed.picture(t0, tellMs, R.gpuMs, game.mode == Game::PLAY, w, h, 60);  // else no script could try the reports
       View v = game.advance(dt, !test);
+      tellMs = (now() - t0) * 1000;
       if (hears) heard.hear(dt);
       if (strolls && !gShown.empty()) {
         vec3 mid{};

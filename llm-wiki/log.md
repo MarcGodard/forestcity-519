@@ -8,6 +8,11 @@
 - The rest of that list is entered (`shopmap`). A new address counts only when the building is certain: open data or
   Nominatim first, then the building outline over the City's aerial photograph. Otherwise the old sign only goes.
   A chain that comes in gets a plain word for its trade. Upper floors, basements and booths get no sign.
+- Names have fixed numbers (`tools/cities/london-on.numbers.txt`, line n holds name n, as in the pack of 0.3). The game
+  draws front, stock and wear by them, and before, one shop more or less gave most shops of the city another front. New
+  names get a number from their letters; never sort or shorten that file.
+- Whoever has a name shows it, and signs fit between window, canopy and ledge (`groundFloor()` in `src/kit_ground.inc`).
+  Script word `letters` counts what cannot be read, `letters=1` tells which buildings look different.
 - The shared `citydata` now holds the strip west of -81.40 too, a bake works from any worktree.
 - High Water is built (`src/tale_water.h`): its page holds the facts and where they were read.
 - Gear with room for it, forty cards of London, trains to ride and the Western Fair in its days

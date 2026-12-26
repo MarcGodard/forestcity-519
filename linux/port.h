@@ -133,6 +133,7 @@ void platSize(int &w, int &h);
 double platHz();
 void platGrab(bool on);
 void platFull();
+bool platWhole();  // the window fills the screen
 void platSwap();
 void platPointer(float &x, float &y);
 void platType(bool on);       // a text field is open: dead keys and Compose put letters together, which would swallow keys of the game
