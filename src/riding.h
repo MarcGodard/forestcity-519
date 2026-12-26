@@ -437,7 +437,7 @@ struct Riding {
       const vec3 p = c ? c->local(hero.p) : vec3{};
       if (!c || p.z < 1) continue;
       const bool his = buses.serves(q), at_ = len(flat(p - doorAt(0))) <= 2.4f;
-      if (!at_ && (p.z > 8 || fabsf(p.x) > 13 || (buses.mine.to >= 0 ? !his : stop < 0 || Buses::poleId(*q.to()) != pole))) continue;
+      if (!at_ && (p.z > 8 || fabsf(p.x) > 24 || (buses.mine.to >= 0 ? !his : stop < 0 || Buses::poleId(*q.to()) != pole))) continue;
       if (toDoor && toDoor != q.gen) continue;
       if (!his && !toDoor && Keys::spoken(Keys::BUS) && dot(yawDir(hero.yaw), c->right()) > -.5f) return;
       gBusOffer = true;

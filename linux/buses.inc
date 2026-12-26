@@ -842,19 +842,20 @@ struct BusTake {
         }
         if (idle && q && rideT > 12 && riding.door < 0) {
           const bool his = q->to() && q->to()->stop == buses.mine.to;
-          if (how == 1 && !slept) slept = has("You missed");
+          slept |= has("You missed");
+          if (how == 1 && !slept) {}
           else if (how == 2 && !early) {
             if (q->next > begun + 1 && !his) {
               if (gRideOut) early = true, tap(K_ACT);
               else if (!q->bell && !q->here) tap(K_ACT);
             }
           } else if (has("ring the bell")) shoot("the bell"), tap(K_ACT);
-          else if (has("Your stop.") || (how == 1 && slept && gRideOut)) shoot("his stop"), tap(K_ACT);
+          else if (has("Your stop.") || (slept && gRideOut)) shoot("his stop"), tap(K_ACT);
         }
         on();
         continue;
       }
-      if (rode) rode = false, listed = true, fprintf(stderr, "bustrip %s: off the bus at %.0f %.0f, follows %d, %s\n", name, hero.p.x, hero.p.z, busPage.follows, busPage.now_().c_str());
+      if (rode) rode = slept = false, listed = true, fprintf(stderr, "bustrip %s: off the bus at %.0f %.0f, follows %d, %s\n", name, hero.p.x, hero.p.z, busPage.follows, busPage.now_().c_str());
       off += 1 / 60.f;
       const auto &l = busPage.go.leg[std::min(busPage.step, busPage.go.leg.size() - 1)];
       if (l.ride) {
