@@ -63,6 +63,7 @@ static When gusIs() {
   return When().if_({[](const Memory &m) { return clock(10, 18) && !tuesday(m); }});
 }
 
+// The only bridge that is too low for a truck stands at -614, -1120. The way round: Piccadilly, over the tracks on Richmond, back along Oxford.
 // ---- the freight across Richmond Street: the gates are down from 17.39 to 19.07, it stands and backs up at 17.9 ----
 static const Trains::Cross *gates() {
   for (auto &c : trains.cross)
@@ -109,13 +110,6 @@ static bool stands(Run &r, float) {  // the train is in the way, and there is ti
     train(18.97f);
   }
   return false;
-}
-// He pays for number nine at once. If he goes away after that, Lyle still knows it another day: this one note is written past the chapter.
-static bool settle(Run &r, float) {
-  r.m.set("settled", 1);
-  Memory &m = stories.all_[r.s].m;
-  m.set("settled", 1), m.set("offer", r.m.get("offer")), stories.changes++;
-  return true;
 }
 static void lastBite(Run &r, float) {  // he does not drive off before there is something to follow him with, the second time neither
   Vehicle *v = r.car(1);
@@ -171,7 +165,7 @@ static const Story S = {
         {"GUS", gus, at(6586, 181, 45), When().if_({tuesday}), {{"Tuesdays I teach. He writes it down. You can't write it down."}}},
     },
     {
-        {0, VK_TRUCK, at(44.7f, 569.2f, 160), GREEN, 1, stage(1, 1), 2},
+        {0, VK_TRUCK, at(-489, -802, 249.5f), GREEN, 1, stage(1, 1), 2},
         {0, VK_TRUCK, at(6172, -3905, 90), GREEN, .9f, stage(4, 4), 2},
         {0, VK_TRUCK, TRUCK, GREEN, .9f, stage(0, 7) || !is("kept", 0), 2},
         {1, VK_PICKUP, at(6582, -657, 339), WHITE, 1, stage(5, 5)},
@@ -202,16 +196,16 @@ static const Story S = {
          },
          {{120, 1, "Four coffees"}, {60, 0, "", -1, 0, 0, cups(4, 4)}}, "Break is over"},
 
-        {"bridge", "THREE POINT THREE", WENDELL, "You're Rosa's coffee guy? Wendell. I'm on Horton Street and I can't stand up straight. Bring legs.", When().days(1).hours(9, 17),
+        {"bridge", "THREE POINT THREE", WENDELL, "You're Rosa's coffee guy? Wendell. I'm on Talbot Street and I can't stand up straight. Bring legs.", When().days(1).hours(9, 17),
          {
-             talk({{WENDELL, "Hinges, for the Windsor coach. Then my back went. I heard it go."},
+             talk({{WENDELL, "Hinges. The man from the school buses waits just past the tracks. Then my back went. I heard it go."},
                    {YOU, "Which way?"},
-                   {WENDELL, "Up Talbot, across York. Can't miss it. I'm going to lie on this lawn for a while."}}),
-             drive(at(-106.8f, 339.3f, 341), "To the bus station on York. Straight up Talbot, he says", 0).whole(.25f).by(270, "missed").later(20, {{WENDELL, "Quick thought. How tall is a truck?"}}),
-             pass(10, "Six skids, one porter, no comment"),
-             say({{WENDELL, "You went round! I've been up Talbot twice. Well. Once and a half.", !is("missed")}, {WENDELL, "There's another at six. Windsor's not going anywhere.", is("missed")}}),
+                   {WENDELL, "Up Talbot, all the way. Can't miss it. I'm going to lie on this lawn for a while."}}),
+             drive(at(-603.8f, -1158.7f), "To the lot past the tracks. Straight up Talbot, he says", 0).whole(.12f).by(300, "missed").later(15, {{WENDELL, "Quick thought. How tall is a truck?"}}),
+             pass(10, "Six skids, one man, no comment"),
+             say({{WENDELL, "You went round! I've been up Talbot twice. Well. Once and a half.", !is("missed")}, {WENDELL, "He went for a coffee. He'll be back. Nobody else has hinges.", is("missed")}}),
          },
-         {{350, 2, "Got the hinges to Windsor", -1, 0, 0, !is("missed")}, {200, 1, "Got the hinges to Windsor", -1, 0, 0, is("missed")}}, "The roof is still on", kerb(75, 568)},
+         {{350, 2, "Got the hinges to the school buses", -1, 0, 0, !is("missed")}, {200, 1, "Got the hinges to the school buses", -1, 0, 0, is("missed")}}, "The roof is still on", kerb(-480, -806)},
 
         {"train", "THE 5:54", WENDELL, "Wendell. We're down for want of a switch the size of a thumb. Meet me on Richmond, by the tracks, before five.", When().days(1).hours(12, 17),
          {
@@ -278,14 +272,13 @@ static const Story S = {
              put(LYLE, at(7703, 612.5f, 90)),
              talk({{LYLE, "You drove behind me the whole way. You signal very nicely."},
                    {YOU, "The block from Wendell's truck. It's a die. It makes the hinge on a school bus door."},
-                   {LYLE, "Nobody told me. They just sell it to me at night. Nine hundred."}}).if_(!is("settled")),
+                   {LYLE, "Nobody told me. They just sell it to me at night. Nine hundred."}}),
              choose("Number nine, on two planks behind his shed",
                     {{"Your paper says scrap. I'll pay scrap", "offer", 2, {}, 300},
                      {"Nine hundred, then", "offer", 1, {}, 900},
                      {"Forty people make bus doors with that", "offer", 3, liked(20) && !is("paid")},
                      {"Here's your four hundred back", "offer", 4, is("paid"), 400},
-                     {"I haven't got it. Rosa pays you", "offer", 5, poor()}}).if_(!is("settled")),
-             until(settle).if_(!is("settled")),
+                     {"I haven't got it. Rosa pays you", "offer", 5, poor()}}),
              talk({{LYLE, "I'd have taken three. Sorry. Forget I said that.", is("offer", 1)},
                    {LYLE, "You read my own paper to me. That's fair, and I hate it.", is("offer", 2)},
                    {LYLE, "My sister drove one of those buses. No. Keep your money.", is("offer", 3)},
