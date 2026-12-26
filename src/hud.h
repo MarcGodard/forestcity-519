@@ -1325,19 +1325,40 @@ struct Hud {
     }
     return y;
   }
-  void title(float dt) {  // MISSION PASSED / $500
+  bool bigLow = false;  // the front one came up while he drove: it stays in the left column even if he stops
+  const Dash::Big *big(float dt, float &q, float &a) {
     if (gDash.big.empty()) {
       gDash.bigT = 0;
-      return;
+      return nullptr;
     }
-    auto &b = gDash.big.front();
-    float q = gDash.bigT, a = sat(q * 7) * sat((b.dur - q) * 3);
+    const auto &b = gDash.big.front();
+    q = gDash.bigT, a = sat(q * 7) * sat((b.dur - q) * 3);
     gDash.bigT += dt;
-    if (q >= b.dur) {
-      gDash.big.pop_front();
-      gDash.bigT = 0;
-      return;
+    if (q < b.dur) return &b;
+    gDash.big.pop_front();
+    gDash.bigT = 0;
+    return nullptr;
+  }
+  float titleLow(float y, float dt) {  // the same while he drives: small, off the road
+    float q, a;
+    const auto *b = big(dt, q, a);
+    if (!b) return y;
+    const float room = std::min(ink.W * .26f, 330.f), z = 27 * std::min(1.f, room / std::max(1.f, ink.width(FN_STEN, 27, b->a))), y0 = y;
+    Ink::Dim d(ink, a);
+    ink.text(FN_STEN, z, 30, y + 14, C(b->col), b->a, -1, ol(2.4f, Ink::NIGHT, 1.5f));
+    y += 32;
+    for (auto &l : ink.even(FN_BODY, 17, b->b, room)) {
+      ink.text(FN_BODY, 17, 30, y + 8, C(Ink::PAPER), l, -1, ol(1.8f));
+      y += 21;
     }
+    take(28, y0, room, y - y0);
+    return y + 6;
+  }
+  void title(float dt) {  // MISSION PASSED / $500
+    float q, a;
+    const auto *front = big(dt, q, a);
+    if (!front) return;
+    const auto &b = *front;
     const float X = ink.W * .5f, y = ink.H * .37f, room = ink.W * .82f;
     float z = 86, w = ink.width(FN_STEN, z, b.a);
     if (w > room) {
@@ -1602,7 +1623,9 @@ struct Hud {
       float y = score(k, s, dt, 24);
       Ink::Dim calm(ink, 1 - helpA);
       y = task(y, dt);
-      const bool wait = !gDash.big.empty() && y > 122;
+      if (gDash.bigT <= 0) bigLow = false;
+      bigLow |= wheel(s) && len(s.vel) > 2;
+      const bool wait = !gDash.big.empty() && !bigLow && y > 122;
       bool done = false;
       std::string line;
       float left = 1;
@@ -1635,6 +1658,7 @@ struct Hud {
         take(x, y, w, 34);
         y += 43;
       }
+      if (bigLow) y = titleLow(y + 2, dt);
       if (wheel(s)) y = style(k, y + 2);
       notes(k, y + 2, wheel(s));
     }
@@ -1707,7 +1731,7 @@ struct Hud {
         combo(k, yb - 4, dt);
         if (gDash.big.empty()) banner(k, yc + 14);
       }
-      title(dt);
+      if (!bigLow) title(dt);
     }
     sheet(g, helpA);
     if (replay.back < .32f) {
