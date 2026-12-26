@@ -4262,16 +4262,20 @@ struct Life {
               f.to += o;
               break;
             }
-        if (f.mate < 0 && f.v > .3f && q.kind != WalkNet::CROSS)  // nobody walks through another out there either: who comes towards him, or is just ahead, is passed on the right
+        if (f.mate < 0 && f.v > .3f && q.kind != WalkNet::CROSS) {  // nobody walks through another out there either: who comes towards him, or is just ahead, is passed on the right
+          float l = 0, r = 0;  // how far the one beside him reaches: both have to get past
+          for (const Fig &o : fig)
+            if (o.link >= 0 && o.mate == i) (o.lat < f.lat ? l : r) = .68f;
           for (int j = 0; j < FAR_N; j++) {
             const Fig &o = fig[j];
             if (j == i || o.link < 0 || o.mate == i || (o.link != f.link && o.link != q.rev)) continue;
             const bool meets = o.link != f.link;
             const float ds = (meets ? q.len - o.s : o.s) - f.s, lat = meets ? -o.lat : o.lat;
-            if (ds < 0 || ds > (meets ? 7.f : 1.8f) || (!meets && o.v >= f.v) || fabsf(lat - f.to) > .62f) continue;
-            const float to = lat + .72f;
-            f.to = to < q.hi - .15f ? to : std::max(q.lo + .15f, lat - .72f);
+            if (ds < 0 || ds > (meets ? 7.f : 1.8f) || (!meets && o.v >= f.v) || lat < f.to - l - .62f || lat > f.to + r + .62f) continue;
+            const float to = lat + .72f + l;
+            f.to = to + r < q.hi - .15f ? to : std::max(q.lo + .15f + l, lat - .72f - r);
           }
+        }
         float d = len(flat(spot(at(f.link), f.s, f.lat) - me));
         if (rain > .3f && !(f.kit & (15 | FG_JOG)) && f.id % 3) f.kit |= KT_UMBRELLA;
         if (rain < .1f) f.kit &= ~KT_UMBRELLA;
