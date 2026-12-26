@@ -215,7 +215,7 @@ struct Band8 {
     for (int i = 0; i < N; i++) {
       const float f = 62.5f * (1 << i), t = tanf(PI * f / 44100);
       a1[i] = 1 / (1 + t * (t + K)), a2[i] = t * a1[i], a3[i] = t * a2[i];
-      unit[i] = .53f * sqrtf(3 * 44100 / 2.f / (PI / 4 * f * K));  // the noise has a mean square of 1/3. .53: as loud (dBA) as it was with those holes, which is how the town was balanced; without it 5 to 6 dB more
+      unit[i] = .53f * sqrtf(3 * 44100 / 2.f / (PI / 4 * f * K));  // the noise has a mean square of 1/3. .53: as loud (dBA) as it was with those holes, which is how the town was balanced, within 1 dB; only wind over open ground, nearly all bass, is 4.5 dBA softer, and nights were approved by ear like that. Without it 5 to 6 dB more
     }
   }
   void to(const float *power, int n, float more = 1) {  // where every octave is after n samples

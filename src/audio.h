@@ -7052,7 +7052,7 @@ struct Ears {
       if (falls > .01f) wet = drops.at(60 + 18 * log10f(std::max(.05f, falls)) - (roofed(eye) ? 9 : 0) - 4 - 13 * o.room);
       if (const float w = gTown.on ? brim * brim : 1.4f * shore * smooth(75, 8, over > 0 ? 0 : dw) * smooth(26, 4, p.y); w > .01f) wet.add(brook.at(gTown.on ? 31 : 43), sat(w));
       air.add(leaf.at(37 + 27 * log10f(std::max(.4f, u) / 2)), trees * green * (1 + 1.2f * smooth(275, 290, yd))), air.add(twig.at(25 + 30 * log10f(std::max(.4f, u) / 2)), trees);
-      air.add(open.at(31.5f + 34 * log10f(std::max(.4f, u) / 2) + 9 * over + (bridge ? 12 * smooth(5, 40, p.y) : 0) + 13 * smooth(12, 60, gTown.on ? p.y - gTown.lift(p.x, p.z) : p.y) + 5 * gEnv.rain * (1 - .7f * gEnv.white)));
+      air.add(open.at(27 + 34 * log10f(std::max(.4f, u) / 2) + 9 * over + (bridge ? 12 * smooth(5, 40, p.y) : 0) + 13 * smooth(12, 60, gTown.on ? p.y - gTown.lift(p.x, p.z) : p.y) + 5 * gEnv.rain * (1 - .7f * gEnv.white)));
       for (int e = 0; e < 2; e++)
         for (int k = 0; k < 8; k++) o.bed[e][k] += wet.v[k] * .5f * msq * cold, o.gusts[e][k] += (air.v[k] + wet.v[k] * .4f) * msq * cold;
     }
