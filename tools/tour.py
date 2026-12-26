@@ -80,7 +80,7 @@ c.cuInit(0), c.cuDeviceGet(ctypes.byref(d), 0), c.cuCtxCreate_v2(ctypes.byref(x)
 while True: c.cuMemsetD8_v2(p, 0, n), c.cuCtxSynchronize(), time.sleep(.1)
 """
 GUARD = """
-plays() { pgrep -x forest-city >/dev/null; }
+plays() { local p; for p in $(pgrep -x forest-city); do grep -qz '^GRIDLOCK_SHOTS=' /proc/$p/environ 2>/dev/null || return 0; done; return 1; }  # a film run of that name is not him
 plays && { echo 'somebody plays' >&2; exit 3; }
 nvidia-smi --query-gpu=clocks.sm,temperature.gpu,utilization.gpu,clocks.mem --format=csv,noheader,nounits -lms 1000 > "$CLOCKS" 2>/dev/null & N=$!
 python3 -c "$AWAKE" 2>/dev/null & A=$!; sleep 3

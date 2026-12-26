@@ -23,7 +23,7 @@
 //   held=h  the clock goes as in life from h on, not twenty times as fast (give a span)
 //   gate=x,z  counts whoever drives over the line across the road at that place, in all lanes, and tells how many an hour that is (give a span; any number of them in a line)
 //   heeds  who minds the siren of his vehicle: how far off they begin to make room, how many are in his way when he gets there, who does harm by it and who does not find back (give a span)
-//   through=v,k  drives his vehicle at v m/s through the traffic, past whoever is in the way, and tells how many he passed, braked for and hit; k 1: not by the keys but drawn along, steering and braking as a good driver can, so that only the others count (give a span)
+//   weave=v,k  drives his vehicle at v m/s through the traffic, past whoever is in the way, and tells how many he passed, braked for and hit; k 1: not by the keys but drawn along, steering and braking as a good driver can, so that only the others count (give a span)
 //   ramble=k  rides kind k all over the place on keys drawn by lot, 25 s at every playground, skate park, church, school, rail crossing and bridge in turn, and tells what no bicycle does: under the ground, thrown up, spinning, stuck (give a span); ramble=k,n begins at the n-th
 //   course=k,v,n  rides on key presses alone, at most v m/s: k 1 round the block with n right turns, -1 with n left turns, 2 a slalom round 6 parked cars, 3 a U turn, 4 a lap of the nearest skate park (n: radius, 0 finds one); tells how far he got off the line (give a span)
 //   legs  his bicycle ten times a second: speed, grade, lean, circle it rides, what the legs do (give a span)    grades  the longest straight roads that are level, and the steepest
@@ -127,6 +127,7 @@
 //   rain=k,w  (w: how wet it is, else as it rains)  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
 //   stroll=v,side,ahead,up  the people of folk walk at v m/s and the camera goes with them, that far to their right and ahead; tells how far a planted foot slides (give a span)
 //   fit  puts every top over everything for the legs and tells where it shows through; the line "wear legs build tall fem x z yaw step walk turn" shows the nine tops side by side
+//   through  how many people stand in each other (give a span)
 //   weigh  corners, triangles and time that one person costs at every level of detail
 //   armed=n  n officers with a weapon in the hand stand in a row six metres ahead of him, their backs to him
 //   floor=v  whoever walks nearest is hit as by a car at v m/s, seen from the side
@@ -154,7 +155,7 @@
 //   story=m  job m of the story begins where he stands
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 //   drivejob, yards  the same jobs from the seat, by the keys, see pilot.inc
-//   docks, tradeto, riglane, backup, towto, towhook, towdrop, sweepall, binrun, tradeset, tradepick, tradelog, tradehurt  the work of trades.h, see trades.inc
+//   docks, tradeto, riglane, backup, towto, towhook, towside, towman, towdrop, towgap, sweepall, binrun, tradeset, tradepick, tradelog, tradehurt  the work of trades.h, see trades.inc
 //   rider  what is heard as if he sat in the last thing put, a bus
 //   voice=k,x  one sound now: 0 somebody mows (x: dBA here), 1 the nearest church rings x times, 2 that share of the newer cars is electric, 3 that share of the cars has the radio on for the whole street, 4 he turns to the station heard last, 7 real lines of station x in real time, and what is open when, 8 real lines from here on (with the word real), 9 the option music on or off, 100 + a Run (over a span) or 200 + an Sfx eight metres ahead
 //   aside=m,k  to the nearest place m metres off the asphalt of a road (k 1: a highway; 2: a main road; 3: on dry land that far from water), facing it
@@ -169,6 +170,8 @@
 struct Take {
   static inline int woundOf = -1;
   static inline int clean = 0;  // from the line "clean k": nothing written over the picture; k: so many times the points in either direction, averaged down
+  // Nothing of the picture is given up because the card is slow or somebody else has it: lamps lost their glow and the river its reflections in the middle of a film. bench and smooth set their own.
+  static void full() { R.sharpness(1), R.lite = false, R.budget = 1e6f, R.calm = 0; }
   static void picture(const View &v, float dt, int w, int h, float points, bool over = false, bool last = true) {  // last: false while the eye still gets used to the light, one point is enough for that
     const int k = last ? clean : 1;
     if (clean && !over) beacons.list.clear(), game.scene(v, dt, 0, w * k, h * k, points);
@@ -246,7 +249,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "kinds" && c.what != "riglane" && c.what != "towhook" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "heeds" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
+      } else if (c.what != "kinds" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes" && c.what != "heeds")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -2159,12 +2162,18 @@ struct Take {
       rigLane();
     else if (c.what == "towto")
       towTo(n[0], n[1], n[2]);
-    else if (c.what == "towhook")
+    else if (c.what == "towside")
+      trades.levers.side = n[0] < 0 ? -1 : 1;
+    else if (c.what == "towman") {  // stands where the deck comes down
+      if (const Vehicle *t = Trades::of(trades.bed)) missions.act[4].put(C_FARE, onLand(t->at({n[0], .5f, n[1]})), t->yaw() + PI, 5);
+    } else if (c.what == "towhook")
       towHook();
     else if (c.what == "towdrop") {
       if (Vehicle *t = hero.veh < 0 ? Trades::of(trades.bed) : nullptr) return void(player.enter(t->id));  // the first time only back into the cab
       ::W.stream(trades.drop_, {0, 0, 0}, true);
       if (Vehicle *t = Trades::wrecker()) place(*t, {trades.drop_.x, trades.drop_.z}, Trades::docks()[trades.call.dock].yaw * PI / 180), hero.p = t->p;
+    } else if (c.what == "towkind") {
+      for (auto &q : trades.calls) q.kind = (int)n[0];
     } else if (c.what == "tradeset")
       trades.done[(int)n[0] & 3] = (int)n[1];
     else if (c.what == "calls")
@@ -2340,6 +2349,8 @@ struct Take {
           binRun(i);
         } else if (c.what == "sweepall") {
           sweepAll(c.n[0], 1 / 60.f);
+        } else if (c.what == "towgap") {
+          towGap(t, t + 1 / 60.f >= std::min(secs, c.b) - 1e-4f);
         } else if (c.what == "tradelog") {
           if (i % std::max(1, (int)(c.n[0] * 60)) == 0) tradeLog(t);
         } else if (c.what == "rigat") {
@@ -2498,7 +2509,7 @@ struct Take {
             }
           }
           if (i % 60 == 0) fprintf(stderr, "stroll: planted feet slide %.1f %% of the way\n", 100 * slid / std::max(1e-6, went));
-        } else if (c.what == "from" || c.what == "stand") {
+        } else if (c.what == "from" || c.what == "stand" || c.what == "towcam") {
           from = &c;
         } else if (c.what == "eye") {
           eye = &c;
@@ -2814,6 +2825,26 @@ struct Take {
               if (o.on) count(1, o.p);
             fprintf(stderr, "dips t %.0f people below %d above %d astray %d, cars below %d above %d astray %d\n", t, n[0][0], n[0][1], n[0][2], n[1][0], n[1][1], n[1][2]);
           }
+        } else if (c.what == "through") {
+          static int pairs, deep, near_, ticks, out_, crowd_;
+          if (!c.done) pairs = deep = near_ = ticks = out_ = crowd_ = 0;
+          const auto up = [](const auto &o) { return o.on && o.rag < 0 && o.mode != Life::M_DOWN && o.mode != Life::M_SIT; };
+          for (int a = 0; a < NPC_N; a++)
+            if (const auto &p = life.npc[a]; up(p)) {
+              near_++;
+              for (int b = a + 1; b < NPC_N; b++)
+                if (const auto &q = life.npc[b]; up(q) && fabsf(p.p.y - q.p.y) < 1.2f) {
+                  const float d = len(flat(p.p - q.p));
+                  pairs += d < .36f, deep += d < .22f;
+                }
+            }
+          std::vector<vec3> far_;
+          for (auto &f : life.fig)
+            if (f.link >= 0) far_.push_back(life.spot(life.at(f.link), f.s, f.lat));
+          for (size_t a = 0; a < far_.size(); a++)
+            for (size_t b = a + 1; b < far_.size(); b++) out_ += len(flat(far_[a] - far_[b])) < .36f;
+          ticks++, crowd_ += (int)far_.size();
+          if (t + dt >= c.b) fprintf(stderr, "through: %.0f people, %.2f pairs closer than .36 m at a time, %.2f closer than .22; further off %.0f, %.2f pairs\n", near_ / (float)ticks, pairs / (float)ticks, deep / (float)ticks, crowd_ / (float)ticks, out_ / (float)ticks);
         } else if (c.what == "wounds") {
           if (woundOf >= 0 && i % 60 == 0) fprintf(stderr, "wounds t %.0f: %s, hp %.2f, lies on for %.0f s\n", t, life.npc[woundOf].on ? life.npc[woundOf].rag >= 0 ? "down" : "up" : "gone", life.npc[woundOf].hp, life.npc[woundOf].lie);
         } else if (c.what == "folk") {
@@ -3635,7 +3666,7 @@ struct Take {
             std::sort(d.begin(), d.end());
             fprintf(stderr, "heeds: siren %d, came up behind %d, in his way %d, slower than 3 m/s %d, never moved over %d; the others began %.0f m ahead (median), %.0f to %.0f; over the edge %d, not found back %d\n", q.siren, met, block, slow, none, d.empty() ? 0.f : d[d.size() / 2], d.empty() ? 0.f : d[d.size() / 10], d.empty() ? 0.f : d[d.size() * 9 / 10], kerb, lost);
           }
-        } else if (c.what == "through") {
+        } else if (c.what == "weave") {
           if (hero.veh < 0) continue;
           const Vehicle &q = cars.v[hero.veh];
           const vec3 f = norm(flat(q.fwd())), rt{-f.z, 0, f.x};
@@ -3905,6 +3936,7 @@ struct Take {
         const vec3 f = hero.veh >= 0 ? norm(flat(cars.v[hero.veh].fwd())) : yawDir(hero.yaw);
         v = View();
         v.at = hero.p + vec3{0, .5f, 0}, v.eye = hero.p + f * from->n[0] + vec3{-f.z, 0, f.x} * from->n[1] + vec3{0, from->n[2], 0};
+        if (from->what == "towcam") towCam(v, from->n);
         if (from->what == "stand") v.at = hero.p + vec3{0, .9f, 0}, v.eye = {from->n[0], (gTown.on ? gTown.lift(from->n[0], from->n[1]) : 0) + from->n[2], from->n[1]}, v.fov = clampf(3.4f / std::max(3.f, len(v.eye - v.at)), .07f, .9f);
       }
       if (filmed) {
@@ -4218,6 +4250,7 @@ struct Take {
     if (sscanf(l, "play %299s %d %d %f %f %f %f %f %f %d %3999[^\n]", name, &w, &h, &hr, &x, &y, &z, &yaw, &secs, &fps, rest) < 10) return false;
     yaw *= PI / 180;
     gEnv.hour = hr;
+    full();
     if (gTown.on) y += gTown.lift(x, z);
     if (weather.still) gEnv.rain = gEnv.wet = gEnv.cloud = 0, weather.still = 1;
     ::W.stream({x, y, z}, {0, 0, 0}, true);

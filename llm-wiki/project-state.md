@@ -360,6 +360,33 @@ Decided by the owner on 2026-12-25:
   sponsored tasks use the same road. A view counts once in some minutes per player, and fewer an hour than now. Near an ad a prompt "view close up": the ad large on the screen, name and
   address of the shop, a pin on the map, its website only after he says yes. Close looks are counted beside the views, as a sum, never by whom. Not while driving fast, one key to leave.
   After that: racing sim (three screens, wheels, racing friends), VR, Squirrel with the stunt of the day, jobs without an update, film references, Steam.
+- Split agreed by the owner on 2026-12-25: 0.4 is fire trucks (`fire`), traffic and siren (`traffic`), glitches (`looks`), voice (`voice`), ads close up, per view and sponsored tasks
+  (`adview`), shops corrected (next bake), shells and bullets that hit trains (owner shot one with the tank and it went straight through: `W.ray` and `carsRay` know no trains; `Trains::touch` does): bang, hole,
+  smoke or fire on that car, the brakes come on when alone, fire engine and police come. Creeks and rivers with banks one can climb down (branch `banks`, owner: "every single creek is a deep crack"), retaining walls where the city has them. The timetable goes by the clock and stays the same for everybody. 0.5: people and faces, `tale-shift`, `tale-oval`, `locals`, houses in Komoka, Kilworth and Delaware.
+- Army (owner said yes, 2026-12-25), for 0.4, same branch as shells that hit trains: five stars in the tank or the armoured vehicle starts a hidden clock of 20 minutes real time (owner: the tank
+  is fun, and 20 is more realistic). Today nothing stops a tank: `Garage::hurt` takes 3 %, spikes nothing. No clock on screen, police radio tells: army called, ten minutes out, two minutes out.
+  Losing the police stops it, changing vehicles does not. Then two armoured vehicles and a tank from different sides, police pull back and close streets. Hits break it in steps: smoke, a track off
+  (turns only), turret jams, fire and he must get out; the back is weakest. Theirs break too. On foot the army holds fire and police arrest. Ordinary cars at five stars stay as they are.
+- 0.4 release day: the pack goes from 15 to 16 with `banks` and the ground beside water moves by metres. Nothing online compares packs, only `VERSION` in `src/net.h`: raise it there and in the
+  server together, server first, or 0.3 and 0.4 players meet at different heights.
+- Bigger planes (owner, 2026-12-25), for 0.5. Today `VK_PLANE` is one small propeller plane, nothing larger stands at the airport or flies over. In this order: a regional plane with two propellers and
+  a mid-size jet at the terminal, that land and take off over the city a few times a day and are heard below; then the regional plane to fly, with a job (passengers or freight on time); the jet
+  to fly last, the map is small for it. Invented airlines, no real liveries.
+- Owner, 2026-12-25, evening: all of 0.5 belongs to 0.4 now, also people and faces, break-ins and the houses of Komoka, Kilworth and Delaware. Villages, `locals` and `banks` share one full bake.
+- After 0.4 comes a break (owner, 2026-12-25): 5 to 10 friends test for a long time, on the public 0.4. Meanwhile only fixes of what they find, as small updates, nothing new for 0.5.
+  For 0.4 therefore: (a) a key "something is wrong here": he writes a sentence, the game adds picture, street and place, version, graphics card and the end of the log, shows what goes along, sends
+  only when he says so. Extend `src/report.h` (sends crashes already, `POST /report`) and its server side, limits on size and number, kept where only the operator reads. Works alone and online.
+  (b) the server and voice with 10 to 20 made-up players at once, for hours, before the release. (c) updates from 0.3 to 0.4 on Windows and Mac tried by the owner.
+- After the long test, 0.5: racing with wheels, three screens and friends, stunt of the day and Squirrel, jobs that come without an update, bigger planes (moved up from 0.6). Then Steam, VR,
+  film references. Set by the agent on 2026-12-25 after he asked what is in 0.5 now.
+- From a friend who played 0.3 (2026-12-25), for 0.4: signals on the far side by OTM Book 12, cars per street by the City's daily counts, small streets quieter, signs by OTM (all branch `traffic`). Speed
+  limits and the bus timetable are the City's and the transit agency's open data already. Dundas Street between downtown and Lyle rougher: closed fronts, posters, murals and tags on blank walls, worn
+  walks, buzzing neon, people out late, a cruiser passing more often. With respect: nobody homeless or sick as a joke, no shelter marked, no real shop shown as run down or shady. No machete and nobody made
+  after a real person of the street: an everyday thing instead, a hockey stick. Bus and city police are FOREST CITY TRANSIT and FOREST CITY POLICE (owner, 2026-12-25, changed his mind); O.P.P. stays.
+- Break-ins (owner, 2026-12-25), for 0.4: only select houses, and invented shops, warehouses, storage units, freight cars. Anywhere else the door says why not, in the voice of who stands there:
+  "There are cameras here", "I hear a dog", a light goes on, a neighbour looks out; many lines, one place keeps its own. Select houses are ones nobody lives in (empty, for sale, being built), never
+  one that stands for a real family's home, and real shops always refuse. By night, a door or window to force, alarm or dog by chance, what the backpack holds, the meter drops, wanted if seen,
+  sold at an invented pawn shop. The other side: a job as night guard. Needs a few rooms inside, done well.
 - 0.3 waits for nothing else: buses, trucks, weather, look, speed (sunset too), traffic, speedway with the wide map, friends (numbers, texts, map of contacts), skateboard away.
   He plays a test copy first. Old saves need not load and 0.2 need not work beside it: nobody plays yet.
 - Realism may cost some frame rate. How far was set by the agent and told to him, he did not object: 72 a second for 95 % of pictures on a GTX 1080 at 1080p.

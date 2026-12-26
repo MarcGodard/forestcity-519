@@ -2198,7 +2198,8 @@ struct Life {
     n.lets = halts ? n.lets + n.think : std::max(0.f, n.lets - n.think * .1f);
     n.slow = sl;
   }
-  // Keeps people out of each other. Soft, so a crowd squeezes past.
+  static constexpr float BODY = .40f;  // two of them never come closer than that, middle to middle; only a pair on a bench or in somebody's arms may
+  // Keeps people out of each other. Soft at the elbows, so a crowd squeezes past, but nobody goes through a body: two who meet head on slide by to the right.
   void apart(float dt) {
     static int id[NPC_N];
     int n = 0;
@@ -2216,6 +2217,11 @@ struct Life {
         bool fa = p.mode == M_SIT || p.mode == M_STAND || p.mode == M_PUPPET, fb = q.mode == M_SIT || q.mode == M_STAND || q.mode == M_PUPPET;
         if (fa && fb) continue;
         float k = (R - L) * std::min(1.f, 9 * dt);
+        if (L < BODY) {
+          k = std::max(k, std::min(BODY - L, 3 * dt));  // at most as fast as two who walk towards each other
+          const vec3 w = q.v - p.v;
+          if (dot(w, u) < -.3f) u = norm(u + vec3{u.z, 0, -u.x} * .7f);
+        }
         if (!fa) p.p -= u * (fb ? k : k * .5f);
         if (!fb) q.p += u * (fa ? k : k * .5f);
       }
@@ -2925,7 +2931,7 @@ struct Life {
       float v = len(flat(c.v));
       if (!c.on || v < 2.4f || len(c.p - me) > 95) continue;
       vec3 f = flat(c.v) / v, rt = side(f);
-      const float hx = c.s().half.x, w = c.s().half.z + .38f;
+      const float hx = c.s().half.x + (ploughs(c.kind, c.col) && gEnv.snow > .5f ? 1.3f : 0), w = c.s().half.z + (hx > c.s().half.x ? .85f : .38f);
       const int by = cars.culprit(c);
       const bool wild = by == DR_PLAYER || by == DR_NONE || by == DR_RACER || by == DR_COP;
       for (int i = 0; i < NPC_N; i++) {
@@ -4228,6 +4234,7 @@ struct Life {
           f.link = o.link;
           f.s = o.s;
           f.v = o.v;
+          f.lat += clampf(o.lat + (f.lat > o.lat ? .68f : -.68f) - f.lat, -.6f * h, .6f * h);
           f.kit = (f.kit & ~(FG_STILL | FG_RUN)) | (o.kit & (FG_STILL | FG_RUN));
         }
       } else {
@@ -4267,6 +4274,20 @@ struct Life {
               f.to += o;
               break;
             }
+        if (f.mate < 0 && f.v > .3f && q.kind != WalkNet::CROSS) {  // nobody walks through another out there either: who comes towards him, or is just ahead, is passed on the right
+          float l = 0, r = 0;  // how far the one beside him reaches: both have to get past
+          for (const Fig &o : fig)
+            if (o.link >= 0 && o.mate == i) (o.lat < f.lat ? l : r) = .68f;
+          for (int j = 0; j < FAR_N; j++) {
+            const Fig &o = fig[j];
+            if (j == i || o.link < 0 || o.mate == i || (o.link != f.link && o.link != q.rev)) continue;
+            const bool meets = o.link != f.link;
+            const float ds = (meets ? q.len - o.s : o.s) - f.s, lat = meets ? -o.lat : o.lat;
+            if (ds < 0 || ds > (meets ? 7.f : 1.8f) || (!meets && o.v >= f.v) || lat < f.to - l - .62f || lat > f.to + r + .62f) continue;
+            const float to = lat + .72f + l;
+            f.to = to + r < q.hi - .15f ? to : std::max(q.lo + .15f + l, lat - .72f - r);
+          }
+        }
         float d = len(flat(spot(at(f.link), f.s, f.lat) - me));
         if (rain > .3f && !(f.kit & (15 | FG_JOG)) && f.id % 3) f.kit |= KT_UMBRELLA;
         if (rain < .1f) f.kit &= ~KT_UMBRELLA;

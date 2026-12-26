@@ -47,7 +47,7 @@
       letGo(true);
     }
     if (t) t->run[0] = 0;
-    cargo = Missions::Slot(), stage = BED_UP;
+    cargo = Missions::Slot(), stage = BED_UP, levers.on = false;
   }
   static bool reachable(const Vehicle &t, const Vehicle &c, float *x = nullptr, float *side = nullptr, float *bend = nullptr) {
     const vec3 l = t.local(c.p);
@@ -62,6 +62,94 @@
     return c.wrecked || c.his || c.stolen || missions.his(c) || (of(called) == &c) || wanted(c) || c.health < .4f;  // somebody's parked car stays where it is
   }
   Missions::Slot called;
+
+  // Nobody is in the way of what moves: the deck, and the car on the cable. Who is steps aside, and until then it waits.
+  static bool clear_(const Vehicle &t, const Vehicle *c, float dt) {
+    bool ok = true;
+    const auto one = [&](vec3 &p) {
+      if (fabsf(p.x - t.p.x) > 16 || fabsf(p.z - t.p.z) > 16 || fabsf(p.y - t.p.y) > 3) return;
+      for (float h : {.45f, 1.1f}) {
+        vec3 n;
+        float d = gearBall(t, p + vec3{0, h, 0}, .46f, n);
+        if (vec3 m; c)
+          d = std::max(d, carBall(*c, p + vec3{0, h, 0}, .46f, m));
+        if (d <= 0) continue;
+        ok = false;
+        const vec3 f = t.right() * sgn(t.local(p).z + .01f);  // to the side: between the deck and the car there is no other way out
+        p += norm(flat(f)) * std::min(d + .01f, 1.1f * dt);
+        vec3 z;
+        W.collide(p, .26f, .4f, 1.6f, z);
+        return;
+      }
+    };
+    if (hero.mode == PM_FOOT) one(hero.p);
+    if (hero.mode == PM_FOOT && !ok) gDash.hint("Stand clear of the deck", .3f);
+    for (auto &n : life.npc)
+      if (n.on && n.rag < 0) one(n.p);
+    for (auto &a : missions.act)
+      if (const vec3 was = a.p; a.on && (one(a.p), len(flat(a.p - was)) > 1e-4f)) a.to = a.p + norm(flat(a.p - was)) * 1.2f, a.stuck = 0;  // his place is there now
+    return ok;
+  }
+  // The levers are on both sides of the truck, ahead of the wheels and a step out from all that moves. He walks there by himself; a key of his own
+  // stops him, and then it all stands still until he is back, or sits in the cab. Once he is gone for good the rest runs without him.
+  struct Levers {
+    bool on = false;  // the work waits for him
+    int side = 0, tried = 0;
+    bool go = false, there = false, round = false;  // round: he is past the corner of the deck
+    float t = 0, near_ = 1e9f;
+  } levers;
+  static vec3 leverSpot(const Vehicle &t, int side) { return t.at({TowDeck::LEVER, 0, TowDeck::STAND * side}); }
+  static bool wayTo(const Vehicle &t, int side, float from) {
+    for (float x = from; x < TowDeck::LEVER + 1; x += 1.2f) {
+      const vec3 a = t.at({x, .9f, 1.3f * side});
+      if (W.ray(a, t.right() * (float)side, 1.3f, true) < 1.1f) return false;
+      for (auto &o : cars.v)
+        if (vec3 n; o.on && o.id != t.id && (o.mode != VM_RAIL || dot(o.v, o.v) < .1f) && o.id != t.tow && carNear(o, a, 1) && carBall(o, t.at({x, .7f, TowDeck::STAND * side}), .32f, n) > 0) return false;
+    }
+    return true;
+  }
+  void toLevers(const Vehicle &t) {
+    levers = Levers();
+    const float x = std::min(t.local(hero.p).x, -6.f);
+    levers.side = wayTo(t, 1, x) || !wayTo(t, -1, x) ? 1 : -1;  // away from the traffic if he can
+    levers.on = levers.go = true, player.lead(t.right() * (float)levers.side);
+  }
+  bool atLevers(const Vehicle &t, const Vehicle *c, bool runs, float dt) {
+    if (hero.dead || hero.busted || hero.riding() || len(flat(hero.p - t.p)) > 25) levers.on = false;
+    if (!levers.on) return true;
+    if (hero.mode != PM_FOOT) return false;
+    const vec3 l = t.local(hero.p);
+    levers.go &= player.led;  // else a key of his own
+    if (!levers.go && !levers.there)
+      for (int s : {1, -1})
+        if (len(flat(leverSpot(t, s) - hero.p)) < .75f) levers.side = s, levers.there = true;
+    const vec3 to = leverSpot(t, levers.side), d = flat(to - hero.p);
+    if (levers.go && len(d) < .30f) levers.go = false, levers.there = true;
+    if (levers.there && len(d) > 1.5f) levers.there = false;  // he may run a step past them: that is not leaving
+    if (levers.there) {
+      const vec3 f = t.right() * (float)-levers.side, r = cross(f, vec3{0, 1, 0});
+      if (len(flat(player.hv)) < .6f) hero.p += d * std::min(1.f, 6 * dt);
+      hero.yaw = lerpAng(hero.yaw, atan2f(f.z, f.x), std::min(1.f, 7 * dt));
+      const vec3 k = t.at({TowDeck::LEVER, TowDeck::LEVER_Y + .03f, (TowDeck::LEVER_Z + .03f) * levers.side});
+      for (int q = 0; q < 2; q++) player.lever[q] = k + r * (q ? .21f : -.21f) - f * (q && runs ? .05f + .015f * sinf(gTime * 9) : .02f);
+      player.leverEye = c ? c->p + vec3{0, .5f, 0} : t.at({-4, 1.2f, 0}), player.leverOn = true;
+      return len(d) < .35f;
+    }
+    if (levers.go) {
+      if (!levers.round && l.z * levers.side > 1.75f) levers.round = true, levers.near_ = 1e9f, levers.t = 0;
+      const vec3 a = levers.round ? to : t.at({std::min(l.x, TowDeck::foot() - .3f), 0, TowDeck::STAND * levers.side}), w = flat(a - hero.p);
+      if (len(w) < levers.near_ - .1f) levers.near_ = len(w), levers.t = 0;
+      if ((levers.t += dt) > 1.8f) {  // a tree, a fence
+        if (levers.tried++) return levers.on = false, true;
+        levers.side = -levers.side, levers.round = false, levers.near_ = 1e9f, levers.t = 0;
+      }
+      player.lead(norm(w) * (levers.round && len(w) < 1.2f ? .45f : .85f));
+      return false;
+    }
+    for (int s : {1, -1}) beacons.add(onLand(leverSpot(t, s) + vec3{0, .5f, 0}), .35f, 0x4aa8ff);
+    gDash.hint("The deck stops: go to the levers at the side of the truck, or into the cab", .3f);
+    return false;
+  }
 
   void towing(float dt) {
     Vehicle *t = of(bed), *c = of(cargo), *mine = wrecker();
@@ -85,14 +173,21 @@
       if (t->run[0] != was && fmodf(gTime, .6f) < dt) noiseAt(SX_PACKER, t->at({-3, 1, 0}), .3f, .8f);
       return t->run[0] == to;
     };
-    const auto drivesOff = [&] {  // nothing of this is for a moving truck
-      if (still_) return false;
+    const bool alongside = stage == BED_WINCH || stage == BED_BACK;
+    bool held = false;
+    if (alongside && !here) held = !atLevers(*t, c, still_, dt);
+    if (stage != BED_UP && stage != BED_HOOK && stage != BED_FULL) {
+      const bool free_ = clear_(*t, stage >= BED_WINCH && stage < BED_HOME ? c : nullptr, dt);
+      held = held || !free_;
+    }
+    const auto drivesOff = [&] {  // nothing of this is for a moving truck, or while somebody is in the way
+      if (still_) return held;
       if (here && len(t->v) > .8f) t->v -= flat(t->v) * std::min(1.f, 5 * dt), gDash.hint("The deck is not up yet", .2f);
       return true;
     };
     switch (stage) {
       case BED_UP: {
-        if (t->run[0] > 0) move(0, 4);
+        if (t->run[0] > 0 && clear_(*t, nullptr, dt)) move(0, 4);
         Vehicle *b = nullptr;
         float near_ = 1e9f;
         for (auto &q : cars.v) {
@@ -142,15 +237,17 @@
         nose = fabsf(wrapPi(c->yaw() - t->yaw())) < PI / 2;
         along = from_ = TowDeck::TAIL + (l.x - TowDeck::foot());
         side_ = l.z, askew = wrapPi(c->yaw() - t->yaw() - (nose ? 0 : PI));
-        rest_ = TowDeck::HEAD - .12f - c->s().half.x;
+        rest_ = restOf(c->kind, nose);
+        t->recoil = 1;
         cars.couple(t->id, c->id), c->mission = c->locked = true, c->siren = false;
         noiseAt(SX_CLANK, at, .6f, 1.2f);
-        stage = BED_WINCH, bedT = 0;
+        stage = BED_WINCH, bedT = 0, toLevers(*t);
         return;
       }
       case BED_WINCH:
         if (drivesOff()) return lay(*t, *c);
-        along = std::min(rest_, along + .75f * dt * smooth(0, .6f, bedT));
+        t->recoil = std::max(0.f, t->recoil - dt / .7f);  // first the cable comes tight
+        along = std::min(rest_, along + .75f * dt * (1 - smooth(.1f, .5f, t->recoil)));
         if (fmodf(gTime, .7f) < dt) noiseAt(SX_PACKER, t->at({-.3f, 1.4f, 0}), .35f, 1.2f);
         lay(*t, *c);
         if (along >= rest_) stage = BED_BACK, bedT = 0, noiseAt(SX_CLANK, c->p, .5f, .8f);
@@ -190,6 +287,117 @@
         if (!drivesOff() && move(0, 4)) stage = BED_UP;
         return;
     }
+  }
+  // Its nose before the winch, as long as its hind wheels are well on the deck: a long one reaches over the drum with its bumper.
+  static float restOf(int kind, bool nose_) {
+    const VehSpec &s = VEH[kind];
+    return std::min(TowDeck::HEAD - .12f - s.half.x, std::max(TowDeck::HEAD - .90f - s.half.x, TowDeck::TAIL + .30f + (nose_ ? -s.axR : s.axF)));
+  }
+  // The cable from the drum to the car, and the straps over its wheels: all from the snapshot, so that films and replays have them too.
+  static void cables(MB &b, const Snap &s, const View &v) {
+    for (const VehS &t : s.veh_)
+      if (t.kind == VK_WORK && tows(t.kind, t.col) && len(t.p - v.eye) < 70 && t.burn < .5f) cableOf(b, s, t);
+  }
+  static void cableOf(MB &b, const Snap &s, const VehS &t) {
+    const mat4 was = b.X;
+    const float u = t.ex[0], tip = TowDeck::tip(u);
+    const auto deck = [&](vec3 p) { return t.p + qrot(t.q, TowDeck::at(u, p)); };
+    const auto flat_ = [&](vec3 w) {  // the other way: into the axes of the deck as if it lay flat
+      const vec3 l = qrot(qconj(t.q), w - t.p);
+      const float x = l.x - TowDeck::PX, y = l.y - TowDeck::PY;
+      return vec3{TowDeck::PX + TowDeck::slide(u) + cosf(tip) * x + sinf(tip) * y, TowDeck::PY - sinf(tip) * x + cosf(tip) * y, l.z};
+    };
+    const int k = (int)lroundf(t.ex[2]) - 1;
+    const VehS *c = k >= 0 && k < VEH_MAX && s.veh_[k].kind >= 0 && VEH[s.veh_[k].kind].cls == VC_CAR && len(s.veh_[k].p - t.p) < 25 ? &s.veh_[k] : nullptr;
+    const vec3 from = deck({TowDeck::DRUM - .02f, TowDeck::DRUM_Y + TowDeck::WOUND, 0});
+    const float r = .0085f;
+    vec3 to = deck({TowDeck::HEAD - .74f, TowDeck::TOP + .03f, .05f}), out = norm(deck({-1, TowDeck::TOP, 0}) - deck({0, TowDeck::TOP, 0}));
+    float slack = .35f;
+    if (c) {
+      const int e = dot(qrot(c->q, {1, 0, 0}), qrot(t.q, {1, 0, 0})) < 0;
+      vec3 p = carArt.info[c->kind].pull[e][c->broken >> (e ? VP_BUMP_R : VP_BUMP_F) & 1];
+      if (c->dent >= 0) p += latticeAt(VEH[c->kind], gDents.d[c->dent].d, p);
+      const vec3 ax = qrot(c->q, {e ? -1.f : 1.f, 0, 0});
+      const vec3 eye = c->p + qrot(c->q, p) + ax * .035f;
+      b.st = S(0x55585c, M_METAL, .5f, 0, .7f);
+      b.cyl(eye - ax * .09f, eye + ax * .012f, .013f, .013f, 8, true);  // the tow eye of the car
+      slack = sat(t.ex[3]), to = eye, out = norm(eye - from);
+    }
+    const vec3 up = deck({0, 1, 0}) - deck({0, 0, 0});
+    const float L = len(to - from), hook = std::min(.13f, L * .4f);
+    const vec3 end = to - out * hook;
+    // tight it is a straight line, and that clears the edge of the deck; slack it lies on whatever is below it
+    std::vector<vec3> w;
+    const int N = slack > .01f ? 22 : 1;
+    for (int i = 0; i <= N; i++) {
+      const float q = i / (float)N;
+      vec3 p = lerp(from, end, q) - up * (slack * std::min(.9f, .16f * L) * 4 * q * (1 - q));
+      if (i && i < N) {
+        const vec3 d = flat_(p);
+        if (d.x > TowDeck::TAIL - .16f) p = deck({d.x, std::max(d.y, TowDeck::TOP + r + (fabsf(d.z) > 1.12f ? .10f : .012f)), d.z});
+        else if (c)
+          if (const vec3 l = qrot(qconj(c->q), p - c->p); l.y < r + .01f) p = c->p + qrot(c->q, {l.x, r + .01f, l.z});
+      }
+      w.push_back(p);
+    }
+    b.st = S(0x9a9ea3, M_METAL, .42f, 0, .75f);
+    b.tube(w, r, 7);
+    {  // the hook: a sleeve on the cable, a shank, the bend through the eye
+      const vec3 d = norm(to - end), n = norm(projPlane(up, d));
+      b.st = S(0x3b3d40, M_METAL, .5f, 0, .6f);
+      b.cyl(end - d * .05f, end + d * .02f, .015f, .015f, 8, true);
+      b.st = S(0xb02318, M_METAL, .5f, 0, .3f);
+      std::vector<vec3> h{end + d * .02f};
+      const vec3 m = to - d * .026f;
+      for (int i = 0; i <= 7; i++) {
+        const float a = lerp(-.75f, 1.45f, i / 7.f) * PI;
+        h.push_back(m - d * (cosf(a) * .030f) - n * (sinf(a) * .030f));
+      }
+      if (hook > .08f) b.tube(h, .0095f, 6);
+    }
+    // the two cheeks of the drum turn with what it winds in
+    const float turn = L / TowDeck::WOUND;
+    b.X = mTrans(t.p) * mQuat(t.q);
+    for (float z : {-.185f, .185f}) {
+      const auto at = [&](float a, float q, float dz) { return TowDeck::at(u, {TowDeck::DRUM + cosf(a) * q, TowDeck::DRUM_Y + sinf(a) * q, z + dz}); };
+      b.st = S(0x2c2e31, M_METAL, .5f, 0, .5f);
+      b.cyl(at(0, 0, -.006f), at(0, 0, .006f), .118f, .118f, 14, true);
+      b.st = S(0xd8b020, M_PLAIN, .5f);
+      for (int i = 0; i < 4; i++) b.cyl(at(turn + i * PI / 2, .093f, -.010f), at(turn + i * PI / 2, .093f, .010f), .013f, .013f, 6, true);
+    }
+    // straps, once the deck is home: from the deck up over each tire and down again
+    if (c && u < .002f) {
+      const VehSpec &q = VEH[c->kind];
+      const vec3 *dn = c->dent >= 0 ? gDents.d[c->dent].d : nullptr;
+      b.X = mTrans(c->p) * mQuat(c->q);
+      for (int i = 0; i < 4; i++) {
+        if (c->broken >> (VP_WHEEL_FL + i) & 1) continue;
+        const vec3 h = wheelHub(c->kind, i, c->susp[i], dn);
+        const float mid = h.z + sgn(h.z) * q.wheelW * .20f, R_ = q.wheelR + .006f, a0 = .12f, foot = h.x > 0 ? 1.f : -1.f;
+        std::vector<vec2> p{{R_ + .045f, .004f - h.y}};
+        for (int j = 0; j <= 12; j++) {
+          const float a = lerp(a0, PI - a0, j / 12.f);
+          p.push_back({cosf(a) * R_, sinf(a) * R_});
+        }
+        p.push_back({-R_ - .045f, .004f - h.y});
+        b.st = S(0xe0a21a, M_CLOTH, .85f);
+        for (size_t j = 0; j + 1 < p.size(); j++) {
+          const vec2 A = p[j], B = p[j + 1], t2 = norm(B - A), n{t2.y, -t2.x};
+          const float hw = .026f, th = .005f;
+          const auto P = [&](vec2 o, float side, float lift) { return vec3{h.x + o.x + n.x * lift, h.y + o.y + n.y * lift, mid + side * hw}; };
+          b.quad(P(A, 1, th), P(B, 1, th), P(B, -1, th), P(A, -1, th));
+          b.quad(P(A, -1, 0), P(B, -1, 0), P(B, 1, 0), P(A, 1, 0));
+          for (float g : {1.f, -1.f}) {
+            const vec3 a = P(A, g, 0), e = P(B, g, 0), f = P(B, g, th), d = P(A, g, th);
+            g > 0 ? b.quad(a, e, f, d) : b.quad(d, f, e, a);
+          }
+        }
+        b.st = S(0x8d9196, M_METAL, .45f, 0, .7f);
+        b.box({h.x + foot * (R_ + .045f), .035f, mid}, {.012f, .035f, .034f});  // the ratchet, and a ring on the other side
+        b.box({h.x - foot * (R_ + .045f), .012f, mid}, {.012f, .012f, .034f});
+      }
+    }
+    b.X = was;
   }
   static bool roomBehind(const Vehicle &t, const Vehicle &c) {
     const float need = 2 * c.s().half.x + 1;
