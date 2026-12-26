@@ -267,6 +267,12 @@ struct Town {
   };
   std::vector<Node> node;
   std::vector<TownRoad> road;
+  struct Path {
+    int kind;  // 0 bicycle, 1 walking, 2 trail
+    std::string name;
+    std::vector<vec2> p;
+  };
+  std::vector<Path> paths;
   struct Place {
     int kind, name;
     vec2 p;
@@ -427,6 +433,26 @@ struct Town {
     tag = in.s();
     credit = in.s();
     look = "\n" + in.text();
+    paths.clear();
+    for (size_t a = 0; (a = look.find("\npath=", a)) != std::string::npos;) {
+      size_t e = a;
+      do {  // path=kind|name|steps east and south in metres
+        const size_t b = e + 6;
+        e = look.find('\n', b);
+        const std::string s = look.substr(b, e - b);
+        const size_t bar = s.find('|', 2);
+        if (bar == std::string::npos || s[1] != '|' || s[0] < '0' || s[0] > '2') continue;
+        Path path_{s[0] - '0', s.substr(2, bar - 2), {}};
+        vec2 p{};
+        int dx, dz, n;
+        for (const char *q = s.c_str() + bar + 1; sscanf(q, "%d %d%n", &dx, &dz, &n) == 2; q += n) {
+          p.x += dx, p.y += dz;
+          if (path_.p.empty() || dx || dz) path_.p.push_back(p);
+        }
+        if (path_.p.size() >= 2) paths.push_back(std::move(path_));
+      } while (e != std::string::npos && !look.compare(e, 6, "\npath="));
+      look.erase(a, e - a);  // say() searches this text often
+    }
     looks.clear();
     for (int n = in.g<uint16_t>(); n > 0; n--) looks.emplace_back(in.s());
     if (looks.empty()) looks.emplace_back();
