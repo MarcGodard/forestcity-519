@@ -1294,7 +1294,7 @@ void main(){
 #ifdef TOWN
     if(leafy&&((vId>>30&1)!=0||abs(par-.70)<.02||abs(par-.55)<.02||abs(par-.05)<.02)&&bare<.5) alb=vec3(.060,.018,.024),hue=0.;      // the dark red maple of every other street, see redTree()
     if(lay>10.5){ float g=smoothstep(128.,168.,uYear.x)*(1.-smoothstep(250.,292.,uYear.x)); alb=mix(vec3(.205,.160,.092),vec3(.092,.118,.040),g*(1.-.35*t.g)); if(t.g>.97) alb=mix(vec3(.190,.150,.100),vec3(.120,.082,.062),smoothstep(200.,235.,uYear.x)*(1.-smoothstep(290.,340.,uYear.x))); hue=0.; sh*=mix(.38,1.,smoothstep(0.,.65,uv.y)); }      // green for a summer only, straw the rest of the year
-    if(par<.75) sh*=mix(.60,1.,smoothstep(.15,1.05,length(vN.xyz)))*mix(.66,1.,smoothstep(-.75,.45,vN.y));      // little light gets into a crown or under it
+    if(par<.75) sh*=mix(.76,1.,smoothstep(.15,1.05,length(vN.xyz)))*mix(.82,1.,smoothstep(-.75,.45,vN.y));      // little light gets into a crown or under it
 #endif
     alb=desat(alb,.86)*mix(vec3(1.),vec3(1.22,.96,.62),hue*(1.-.6*max(uSeas.y,uSeas.z)))*sh*(.60+.62*t.b); if(uSeas.x>0.) alb=mix(alb,leafy?vec3(.60,.59,.57):vec3(.62,.66,.72),uSeas.x*(leafy?(PACK?.04:.13)*smoothstep(.45,.75,t.r)*smoothstep(-.2,.5,vN.y):.75*smoothstep(.45,.8,N.y))); N=normalize(vN.xyz+vec3(0,.25,0)+V*.6*max(1.-length(vN.xyz),0.)); wrap=.45; rough=.72; spec=.03; alb*=mix(1.,.8,uWet);
 #ifdef TOWN
