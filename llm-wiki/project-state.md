@@ -425,7 +425,7 @@ Decided by the owner on 2026-12-25:
   - tales: `tale-shift` 9d070c7 is switched off, the pursuit of chapter 6 gets lost at the level crossing on Clarke Road; LEFTS ONLY is in, race night by keys was never played; `armour-army` 89cf665: they burn his tank within 40 s, needs balance, a plain tank and a compile;
   - fire: of a crew that packs up two men could not reach the door for a minute; a car and a grass call were never put out by the test's crude aim;
   - break-ins: police never besiege a warehouse, saving of loot and bare places untried, see the notes of branch `breakin`;
-  - people (branch `people`, not merged): tie sunk into the shirt, skirt and shirts torn when crouching, jagged coat hems; frame times in a crowd, character page and old saves untried.
+  - people (branch `people4`): what is left open is in its commits; pictures of anybody in working clothes, of the stories, in ties: script line `duty` in `linux/play.inc`;
 - Break-ins (owner, 2026-12-25), for 0.4: only select houses, and invented shops, warehouses, storage units, freight cars. Anywhere else the door says why not, in the voice of who stands there:
   "There are cameras here", "I hear a dog", a light goes on, a neighbour looks out; many lines, one place keeps its own. Select houses are ones nobody lives in (empty, for sale, being built), never
   one that stands for a real family's home, and real shops always refuse. By night, a door or window to force, alarm or dog by chance, what the backpack holds, the meter drops, wanted if seen,

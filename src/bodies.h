@@ -202,7 +202,67 @@ struct BodyKit {
       num(m.metre);
       map.push_back(std::move(m));
     }
+    for (Part &q : part) hemmed(q);
     return on = at == r.size() && !part.empty();
+  }
+  // The drape left the hem of the coats in points: its line is drawn smooth, and the rows above it follow.
+  template <class F>
+  static void level(Part &q, const std::vector<char> &trunk, const F &root) {
+    std::map<std::pair<int, int>, int> edge;
+    const auto &I = q.idx[0];
+    for (size_t t = 0; t < I.size(); t += 3)
+      for (int e = 0; e < 3; e++) {
+        const int a = q.pi[I[t + e]], b = q.pi[I[t + (e + 1) % 3]];
+        edge[{std::min(a, b), std::max(a, b)}]++;
+      }
+    float lowest = 9;
+    for (const auto &e : edge)
+      if (e.second == 1) lowest = std::min(lowest, std::min(q.p[e.first.first].y, q.p[e.first.second].y));
+    std::map<int, std::vector<int>> next;
+    for (const auto &e : edge)
+      if (const int a = e.first.first, b = e.first.second; e.second == 1 && q.p[a].y < lowest + .14f && q.p[b].y < lowest + .14f && trunk[root(a)] && trunk[root(b)]) next[a].push_back(b), next[b].push_back(a);
+    std::map<int, vec3> now, was;
+    for (const auto &v : next) now[v.first] = q.p[v.first];
+    const auto pass = [&](float k) {
+      was = now;
+      for (const auto &v : next)
+        if (v.second.size() == 2) now[v.first] = lerp(was[v.first], (was[v.second[0]] + was[v.second[1]]) * .5f, k);
+    };
+    for (int i = 0; i < 24; i++) pass(.5f), pass(-.52f);  // points go, the girth stays
+    std::map<int, vec3> flat_ = now;
+    for (int i = 0; i < 160; i++) pass(.5f);
+    std::vector<vec3> d(q.p.size(), vec3{0, 0, 0});
+    std::vector<char> set(q.p.size(), 0);
+    for (const auto &v : now) d[v.first] = vec3{flat_[v.first].x, v.second.y, flat_[v.first].z} - q.p[v.first], set[v.first] = 1;
+    for (int ring = 0; ring < 5; ring++) {
+      std::map<int, std::pair<vec3, int>> add;
+      for (const auto &e : edge)
+        for (int s = 0; s < 2; s++)
+          if (const int a = s ? e.first.second : e.first.first, b = s ? e.first.first : e.first.second; set[a] && !set[b]) {
+            auto &x = add[b];
+            if (!x.second) x.first = {0, 0, 0};
+            x.first += d[a], x.second++;
+          }
+      for (const auto &x : add) d[x.first] = x.second.first * (.78f / x.second.second), set[x.first] = 1;
+    }
+    for (size_t i = 0; i < q.p.size(); i++) q.p[i] += d[i];
+  }
+  // Coats only. Below the armpits the trunk hangs together without its sleeves, whose own hems are left alone.
+  static void hemmed(Part &q) {
+    if (q.kind != K_CLOTH || (q.name.find("_coat") == q.name.npos && q.name.find("_parka") == q.name.npos && q.name.find("_puffer") == q.name.npos)) return;
+    const int n = (int)q.p.size();
+    std::vector<int> of(n);
+    for (int i = 0; i < n; i++) of[i] = i;
+    const auto root = [&](int i) { while (of[i] != i) i = of[i] = of[of[i]]; return i; };
+    const auto low = [&](int i) { return q.p[i].y < 1.12f; };
+    const auto &I = q.idx[0];
+    for (size_t t = 0; t < I.size(); t += 3)
+      for (int e = 0; e < 3; e++)
+        if (const int a = q.pi[I[t + e]], b = q.pi[I[t + (e + 1) % 3]]; low(a) && low(b)) of[root(a)] = root(b);
+    std::vector<char> trunk(n, 0);
+    for (int i = 0; i < n; i++)
+      if (low(i) && fabsf(q.p[i].z) < .06f) trunk[root(i)] = 1;
+    level(q, trunk, root);
   }
   void load() {
     std::vector<uint8_t> r;
@@ -351,12 +411,17 @@ struct Figure {
     bool over = false;            // worn over a coat: puff moves it away from the trunk as it is, a strap must not swell
     bool under = false;           // drawn with something else worn under it, in
     vec3 col2, col3;              // these colours: zones 128 and 129
+    int onto = -1;                // lies on this one of wear, whatever build and folds do to it, and moves along
+    float hangs = 0;              // hangs loose round the thighs, this far off them: a bent knee pushes it out
+    uint8_t bands = 0;            // of a fire fighter's suit: 1 coat, 2 trousers
   };
   struct Level {
     std::vector<vec3> p, n;
     std::vector<uint8_t> bone, w;
     std::vector<uint32_t> pi, i;
     std::vector<Vtx> v;
+    struct Loose { uint32_t p, i, j; float off; };  // corner that hangs round the thighs; or, off 0: cloth from p on, corners i to j of the triangles
+    std::vector<Loose> loose, cloth;
     struct Face { int id; std::vector<std::pair<uint32_t, vec3>> d; };
     std::vector<Face> face;
     int eye[2] = {}, teeth[2] = {};  // corners of the eyes, for where they look; places of the teeth, which are there only while the mouth is open
@@ -371,13 +436,125 @@ struct Figure {
   float grown = 1;
   uint64_t key = 0;
   long used = 0;
+  // Where a line that runs level from front (side 1) or back (-1) meets a garment: how far out, and the corner next to it.
+  struct Laid { const BodyKit::Part *P; const vec3 *p; int q; };
+  static bool meets(const Laid &g, float y, float z, float side, float &x, int &near) {
+    const auto &I = g.P->idx[g.q];
+    bool any = false;
+    for (size_t t = 0; t < I.size(); t += 3) {
+      const int k[3] = {g.P->pi[I[t]], g.P->pi[I[t + 1]], g.P->pi[I[t + 2]]};
+      const vec3 a = g.p[k[0]], b = g.p[k[1]], c = g.p[k[2]];
+      if (y < std::min(a.y, std::min(b.y, c.y)) || y > std::max(a.y, std::max(b.y, c.y)) || z < std::min(a.z, std::min(b.z, c.z)) || z > std::max(a.z, std::max(b.z, c.z))) continue;
+      const float d = (b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y);
+      if (fabsf(d) < 1e-12f) continue;
+      const float v = ((y - a.y) * (c.z - a.z) - (z - a.z) * (c.y - a.y)) / d, w = ((b.y - a.y) * (z - a.z) - (b.z - a.z) * (y - a.y)) / d;
+      if (v < 0 || w < 0 || v + w > 1) continue;
+      const float at = a.x + (b.x - a.x) * v + (c.x - a.x) * w;
+      if (any && at * side <= x * side) continue;
+      any = true, x = at, near = v > .5f ? k[1] : w > .5f ? k[2] : k[0];
+    }
+    return any;
+  }
+  // Bands and letters that shine back are cut out of the cloth and laid a little over it, so that they bend with it.
+  static void shine(Level &o, const BodyKit::Part &P, int q, uint32_t p0, int kind) {
+    const vec3 lime{.50f, .60f, .05f}, bright{.60f, .62f, .62f};
+    const auto put = [&](vec3 p, vec3 n, const uint8_t *bone, const uint8_t *w, vec3 col, bool bare) {
+      Vtx v;
+      v.p = v.n = {0, 0, 0}, v.uv = {0, 0};
+      v.c[0] = MB::b8(col.x), v.c[1] = MB::b8(col.y), v.c[2] = MB::b8(col.z), v.c[3] = 255;
+      v.m[0] = M_PLAIN, v.m[1] = bare ? 90 : 190, v.m[2] = v.m[3] = 0;
+      o.pi.push_back((uint32_t)o.p.size()), o.v.push_back(v), o.p.push_back(p), o.n.push_back(n);
+      o.bone.insert(o.bone.end(), bone, bone + 4), o.w.insert(o.w.end(), w, w + 4);
+      return (uint32_t)o.v.size() - 1;
+    };
+    struct C { vec3 p, n; float y; uint8_t bone[4], w[4]; };
+    const auto mid = [](const C &a, const C &b, float t) {
+      C r;
+      r.p = lerp(a.p, b.p, t), r.n = norm(lerp(a.n, b.n, t)), r.y = lerp(a.y, b.y, t);
+      float k[BodyKit::B_N] = {};
+      for (int i = 0; i < 4; i++) k[a.bone[i]] += a.w[i] * (1 - t), k[b.bone[i]] += b.w[i] * t;
+      float v[4], all = 0;
+      for (int i = 0; i < 4; i++) {
+        float *b_ = std::max_element(k, k + BodyKit::B_N);
+        r.bone[i] = (uint8_t)(b_ - k), v[i] = *b_, all += *b_, *b_ = 0;
+      }
+      int left = 255;
+      for (int i = 1; i < 4; i++) r.w[i] = (uint8_t)(v[i] / all * 255), left -= r.w[i];
+      r.w[0] = (uint8_t)left;
+      return r;
+    };
+    const auto band = [&](float y0, float y1, bool arm, float out, vec3 col, bool bare) {
+      const auto &I = P.idx[q];
+      std::vector<C> f, g;
+      for (size_t t = 0; t < I.size(); t += 3) {
+        f.clear();
+        int arms = 0;
+        for (int e = 0; e < 3; e++) {
+          const int k = P.pi[I[t + e]];
+          C c;
+          c.p = o.p[p0 + k], c.n = o.n[p0 + k], c.y = P.p[k].y;
+          memcpy(c.bone, &o.bone[(p0 + k) * 4], 4), memcpy(c.w, &o.w[(p0 + k) * 4], 4);
+          int a = 0;
+          for (int i = 0; i < 4; i++) a += c.bone[i] > BodyKit::B_CLAV && c.bone[i] < BodyKit::B_THIGH ? c.w[i] : 0;
+          arms += a > 127, f.push_back(c);
+        }
+        if ((arms > 1) != arm) continue;
+        for (int s = 0; s < 2 && !f.empty(); s++) {
+          const auto in = [&](const C &c) { return s ? y1 - c.y : c.y - y0; };
+          g.clear();
+          for (size_t i = 0; i < f.size(); i++) {
+            const C &a = f[i], &b = f[(i + 1) % f.size()];
+            const float u = in(a), v = in(b);
+            if (u >= 0) g.push_back(a);
+            if ((u >= 0) != (v >= 0)) g.push_back(mid(a, b, u / (u - v)));
+          }
+          f.swap(g);
+        }
+        if (f.size() < 3) continue;
+        uint32_t v0 = 0;
+        for (size_t i = 0; i < f.size(); i++) {
+          const uint32_t v = put(f[i].p + f[i].n * out, f[i].n, f[i].bone, f[i].w, col, bare);
+          if (!i) v0 = v;
+          if (i > 1) o.i.push_back(v0), o.i.push_back(v - 1), o.i.push_back(v);
+        }
+      }
+    };
+    const auto pair = [&](float y, bool arm) { band(y - .031f, y + .031f, arm, .003f, lime, false), band(y - .012f, y + .012f, arm, .0045f, bright, true); };
+    if (kind == 2) return pair(.27f, false);
+    pair(.93f, false), pair(1.22f, false), pair(.95f, true);
+    if (q > 2) return;
+    // FIRE across the shoulders: strokes of (letter, from x y, to x y)
+    static const float A[][5] = {{0, 0, 0, 0, 1}, {0, 0, 1, .62f, 1}, {0, 0, .52f, .5f, .52f}, {1, 0, 0, 0, 1}, {2, 0, 0, 0, 1}, {2, 0, 1, .52f, .94f}, {2, .52f, .94f, .52f, .58f}, {2, 0, .5f, .52f, .58f}, {2, .26f, .5f, .60f, 0}, {3, 0, 0, 0, 1}, {3, 0, 1, .62f, 1}, {3, 0, .52f, .5f, .52f}, {3, 0, 0, .62f, 0}}, at[] = {-.094f, -.030f, .004f, .070f};
+    const float h = .070f, w = .0068f;
+    const std::vector<vec3> now(o.p.begin() + p0, o.p.begin() + p0 + P.np[q]);
+    const Laid g{&P, now.data(), q};
+    for (auto &a : A) {
+      const float x0 = at[(int)a[0]] + a[1] * h, x1 = at[(int)a[0]] + a[3] * h, y0 = 1.315f + a[2] * h, y1 = 1.315f + a[4] * h, dx = x1 - x0, dy = y1 - y0, l = std::max(1e-4f, sqrtf(dx * dx + dy * dy)), nx = dy / l * w, ny = -dx / l * w;
+      uint32_t v[3][2];
+      bool all = true;
+      for (int i = 0; i < 3; i++)
+        for (int e = 0; e < 2; e++) {
+          const float z = lerp(x0, x1, i * .5f) + (e ? nx : -nx), y = lerp(y0, y1, i * .5f) + (e ? ny : -ny);
+          float x = 0;
+          int k = 0;
+          if (!meets(g, y, z, -1, x, k)) { all = false; continue; }
+          uint8_t bn[4], bw[4];
+          memcpy(bn, &o.bone[(p0 + k) * 4], 4), memcpy(bw, &o.w[(p0 + k) * 4], 4);
+          v[i][e] = put({x - .005f, y, z}, {-1, 0, 0}, bn, bw, bright, true);
+        }
+      if (!all) continue;
+      for (int i = 0; i < 2; i++) o.i.insert(o.i.end(), {v[i][0], v[i][1], v[i + 1][1], v[i][0], v[i + 1][1], v[i + 1][0]});
+    }
+  }
   void make(int q) {
     Level &o = l[q];
     o = Level();
+    std::vector<uint32_t> began;
     for (const Wear &w : wear) {
       const BodyKit::Part &P = bodyKit.part[w.part];
-      const uint32_t p0 = (uint32_t)o.p.size(), v0 = (uint32_t)o.v.size();
+      const uint32_t p0 = (uint32_t)o.p.size(), v0 = (uint32_t)o.v.size(), i0 = (uint32_t)o.i.size();
       const int np = P.np[q], nv = P.nv[q], n = (int)P.p.size();
+      began.push_back(p0);
       o.p.insert(o.p.end(), P.p.begin(), P.p.begin() + np);
       vec3 *p = &o.p[p0];
       for (const auto &d : P.d) {
@@ -428,6 +605,33 @@ struct Figure {
       if (P.kind == BodyKit::K_EYES) o.eye[0] = (int)v0, o.eye[1] = (int)v0 + nv;
       o.n.insert(o.n.end(), N.begin(), N.end());
       o.bone.insert(o.bone.end(), P.bone.begin(), P.bone.begin() + np * 4), o.w.insert(o.w.end(), P.w.begin(), P.w.begin() + np * 4);
+      if (w.cut > 0 && P.kind == BodyKit::K_CLOTH)  // the shin has no say in how far shorts reach, else the hem frays where the knee bends
+        for (int i = 0; i < np; i++)
+          if (P.p[i].y < w.cut + .06f)
+            for (int c = 0; c < 4; c++)
+              if (uint8_t &b = o.bone[(p0 + i) * 4 + c]; b >= BodyKit::B_THIGH && b < BodyKit::B_JAW && (b - BodyKit::B_THIGH) % 4 > 1) b = (uint8_t)(b - (b - BodyKit::B_THIGH) % 4 + 1);
+      if (w.onto >= 0) {
+        const uint32_t b0 = began[w.onto];
+        const Laid g{&bodyKit.part[wear[w.onto].part], &o.p[b0], q};
+        // Two pieces: what hangs from the knot lies over the end below it, which is no wider there.
+        std::vector<int> of(np);
+        for (int i = 0; i < np; i++) of[i] = i;
+        const auto root = [&](int i) { while (of[i] != i) i = of[i] = of[of[i]]; return i; };
+        for (size_t t = 0; t < I.size(); t += 3) of[root(P.pi[I[t]])] = root(P.pi[I[t + 1]]), of[root(P.pi[I[t + 1]])] = root(P.pi[I[t + 2]]);
+        int top = 0;
+        for (int i = 0; i < np; i++)
+          if (P.p[i].y > P.p[top].y) top = i;
+        for (int i = 0; i < np; i++) {
+          const bool knot = root(i) == root(top);
+          const float y = P.p[i].y;
+          if (!knot) p[i].z *= lerp(1.f, .50f, smooth(1.09f, 1.235f, y));
+          float x = 0;
+          int k = 0;
+          if (!meets(g, p[i].y, p[i].z, 1, x, k)) continue;
+          p[i].x = std::max(p[i].x, x + (N[i].x > 0 ? knot ? .0115f : lerp(.0085f, .0050f, smooth(1.12f, 1.20f, y)) : knot ? .0065f : .001f));
+          memcpy(&o.bone[(p0 + i) * 4], &o.bone[(b0 + k) * 4], 4), memcpy(&o.w[(p0 + i) * 4], &o.w[(b0 + k) * 4], 4);
+        }
+      }
       for (int i = 0; i < nv; i++) {
         const int k = P.pi[i];
         const float open = powf(P.ao[k] / 255.f, .8f), ao = P.kind == BodyKit::K_EYES ? 1 : P.kind == BodyKit::K_SKIN ? .66f + .34f * open : .42f + .58f * open;
@@ -442,6 +646,14 @@ struct Figure {
       for (size_t t = 0; t < I.size(); t += 3)
         if (w.cut > 0 && std::max(P.p[P.pi[I[t]]].y, std::max(P.p[P.pi[I[t + 1]]].y, P.p[P.pi[I[t + 2]]].y)) < w.cut) continue;
         else if (P.kind == BodyKit::K_CLOTH || (shows(I[t]) && shows(I[t + 1]) && shows(I[t + 2]))) o.i.push_back(v0 + I[t]), o.i.push_back(v0 + I[t + 1]), o.i.push_back(v0 + I[t + 2]);
+      if (P.kind == BodyKit::K_CLOTH && q < 2) o.cloth.push_back({p0, i0, (uint32_t)o.i.size(), 0});
+      if (w.hangs > 0 && q < 3)
+        for (int i = 0; i < np; i++) {
+          int a = 0;
+          for (int c = 0; c < 4; c++) a += (P.bone[i * 4 + c] - BodyKit::B_THIGH) % 4 < 2 && P.bone[i * 4 + c] >= BodyKit::B_THIGH && P.bone[i * 4 + c] < BodyKit::B_JAW ? P.w[i * 4 + c] : 0;
+          if (a > 40) o.loose.push_back({p0 + i, 0, 0, w.hangs});
+        }
+      if (w.bands) shine(o, P, q, p0, w.bands);
     }
     o.ready = true;
   }
@@ -482,6 +694,33 @@ struct Figure {
       const vec3 e{a[0] * n.x + a[3] * n.y + a[6] * n.z, a[1] * n.x + a[4] * n.y + a[7] * n.z, a[2] * n.x + a[5] * n.y + a[8] * n.z};
       N[i] = e * (1 / sqrtf(std::max(1e-12f, dot(e, e))));
     }
+    const vec3 *j = s.j, trunk = norm(j[J_CHEST] - j[J_PELVIS]), tl = norm(j[J_KNL] - j[J_HIPL]), tr = norm(j[J_KNR] - j[J_HIPR]);
+    const bool bent = std::max(dot(tl, trunk), dot(tr, trunk)) > -.62f, up = std::max(dot(norm(j[J_ELL] - j[J_SHL]), trunk), dot(norm(j[J_ELR] - j[J_SHR]), trunk)) > -.1f;
+    if (bent)
+      for (const auto &e : o.loose) {
+        vec3 &p = P[e.p];
+        const float heavy = mix[BodyKit::S_HEAVY] * .020f;
+        for (int k = 0; k < 2; k++) {
+          const vec3 a = j[k ? J_HIPR : J_HIPL], d = j[k ? J_KNR : J_KNL] - a;
+          const float t = clampf(dot(p - a, d) / dot(d, d), .15f, 1.f), r = (lerp(.088f, .070f, t) + heavy * (1 - t)) * grown + e.off;
+          const vec3 c = a + d * t, v = p - c;
+          if (const float l = len(v); l < r && l > .01f) p = c + v * (r / l);
+        }
+      }
+    if (bent || up)  // where cloth folds this far, turned normals point anywhere: they are taken from how it lies now
+      for (const auto &c : o.cloth) {
+        for (uint32_t i = c.i; i < c.j; i++) N[o.pi[o.i[i]]] = {0, 0, 0};
+        for (uint32_t i = c.i; i < c.j; i += 3) {
+          const uint32_t a = o.pi[o.i[i]], b = o.pi[o.i[i + 1]], d = o.pi[o.i[i + 2]];
+          const vec3 e = cross(P[b] - P[a], P[d] - P[a]);
+          N[a] += e, N[b] += e, N[d] += e;
+        }
+        for (uint32_t i = c.i; i < c.j; i++) {
+          vec3 &n = N[o.pi[o.i[i]]];
+          const float l = dot(n, n);
+          n = l > 1e-20f ? n * (1 / sqrtf(l)) : vec3{0, 1, 0};
+        }
+      }
     if (!now || now[1] < .04f)
       for (int i = o.teeth[0]; i < o.teeth[1]; i++) P[i] = s.j[J_HEAD];
     auto &to = *m.out;

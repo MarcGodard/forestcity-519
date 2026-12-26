@@ -4351,6 +4351,33 @@ struct Take {
         return true;
       }
     }
+    if (int who, from, n, pose; true) {
+      float x, z, yaw, step, turn;
+      if (sscanf(l, "duty %d %d %d %f %f %f %f %d %f", &who, &from, &n, &x, &z, &yaw, &step, &pose, &turn) == 9) {  // at work: who 0 soldiers, 1 police, 2 firefighters, 3 people of the stories, 4 roles, 5 suits and ties
+        ::W.stream({x, 0, z}, {0, 0, 0}, true);
+        gShown.clear();
+        yaw *= PI / 180;
+        for (int i = 0; i < n; i++) {
+          Shown o;
+          Rng r((uint32_t)(from + i) * 7919 + 5);
+          const auto &a = tale::all();
+          int k = from + i, s = 0;
+          while (s < (int)a.size() && k >= (int)a[s]->who.size()) k -= (int)a[s++]->who.size();
+          o.l = who == 0 ? Army::soldier(r) : who == 1 ? roleLook(RL_COP, r) : who == 2 ? Fires::gear_(citizenLook(r)) : who == 3 && s < (int)a.size() ? storyLook(C_STORY + s * 16 + k) : who == 4 ? roleLook(1 + (from + i) % (RL_N - 1), r) : citizenLook(r);
+          if (who == 5) {
+            do o.l = citizenLook(r); while (o.l.fem);
+            o.l.skirt = o.l.stripes = o.l.open = false, o.l.wear = WR_TIE, o.l.trim = rgb(i & 1 ? 0x7c1a24 : 0x1f2a40), o.l.legT = 2, o.l.hatT = 0, o.l.shoeT = 1, o.l.topT = i % 3 == 2 ? 4 : 0, o.l.shirt = true;
+          }
+          if (who == 3) fprintf(stderr, "duty %d: %s\n", from + i, storyName(C_STORY + s * 16 + k));
+          o.n.p = vec3{x, 0, z} + cross(yawDir(yaw), vec3{0, 1, 0}) * ((i - (n - 1) * .5f) * step);
+          o.n.p.y = ::W.ground(o.n.p.x, o.n.p.z, gTown.on ? gTown.lift(o.n.p.x, o.n.p.z) + .5f : 1).y + (pose == 2 ? .46f : 0);
+          o.n.yaw = yaw + turn * PI / 180, o.n.phase = i * 1.37f, o.n.speed = pose == 1 ? 1.4f : pose == 3 ? 4.5f : 0, o.n.id = (int16_t)(from + i + 40), o.n.a = pose == 2 ? 1 : .5f;
+          o.n.pose = pose == 2 ? PK_SIT : pose == 3 ? PK_RUN : pose == 4 ? PK_COWER : pose == 5 ? PK_HANDSUP : pose == 6 ? PK_FALLEN : PK_NONE;
+          gShown.push_back(o);
+        }
+        return true;
+      }
+    }
     if (int from, n, pose, cold; true) {
       float x, z, yaw, step, turn;
       if (sscanf(l, "cast %d %d %f %f %f %f %d %f %d", &from, &n, &x, &z, &yaw, &step, &pose, &turn, &cold) == 9) {
@@ -4363,7 +4390,7 @@ struct Take {
           o.l = cast(from + i, cold);
           o.n.p = vec3{x, 0, z} + cross(yawDir(yaw), vec3{0, 1, 0}) * ((i - (n - 1) * .5f) * step);
           o.n.p.y = ::W.ground(o.n.p.x, o.n.p.z, gTown.on ? gTown.lift(o.n.p.x, o.n.p.z) + .5f : 1).y;
-          o.n.yaw = yaw + A[i % 6] * turn * PI / 180, o.n.phase = i * 1.37f, o.n.speed = pose == 1 ? 1.4f : 0, o.n.id = (int16_t)(from + i + 40), o.n.pose = PK_NONE;
+          o.n.yaw = yaw + A[i % 6] * turn * PI / 180, o.n.phase = i * 1.37f, o.n.speed = pose == 1 ? 1.4f : 0, o.n.id = (int16_t)(from + i + 40), o.n.pose = pose == 4 ? PK_COWER : PK_NONE, o.n.a = .5f;
           gShown.push_back(o);
         }
         return true;

@@ -1043,6 +1043,7 @@ void person(vec2 uv,int kind,int a,int b,float zone,inout vec3 alb,inout float r
   else if(kind<128){                               // clothes. a: cloth | pattern << 4, b: how much it has seen
     vec4 t=texture(uBody,vec3(uv,float(kind-8))); vec2 r=t.xy*2.-1.; int f=a&15,p=a>>4; float M=uMetre[kind-8]; vec2 m=uv*M; float w=max(length(dFdx(m)),length(dFdy(m))),nr=1.-smoothstep(.0008,.0035,w),md=1.-smoothstep(.003,.012,w),old=float(b&15)/15.;
     N=relief(clamp(r*(f==3||f==5?1.15:1.05),-.96,.96),uv,N); float ao=mix(.52,1.,smoothstep(.25,.95,t.z)); float n1=ns(m*1.3),n2=ns(m*5.1),g=texture(uNoise,m*3.1).b;
+    if(dot(N,normalize(vE))>.12) N=-N;                 // the inner side, seen where cloth folds under a raised arm
     if(p>0) checks(m,p,max(w,.0002),alb); wrap=.14; spec=.028; rough=.93; alb*=.92+.16*n1;
     if(f==1){ float ed=clamp((t.z-.70)*1.6,0.,1.)*smoothstep(.40,.70,n2),fade=smoothstep(.45,.75,ns(m*vec2(.9,.55)+.3)); alb=mix(alb,alb*1.7+.014,.35*fade+.35*ed*old); float tw=abs(fract((m.x+m.y*.6)*640.)-.5)*2.; alb*=1.+(tw-.5)*.34*nr; alb*=.90+.22*texture(uNoise,m*vec2(23.,3.)).b; alb*=.97+.10*g; }
     else if(f==2){ alb*=1.+(texture(uNoise,m*17.).b-.5)*.38*md; if(hi) N=bump(N,texture(uNoise,m*21.).b*md,.0007); rough=.97; }
