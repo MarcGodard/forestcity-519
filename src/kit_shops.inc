@@ -19,6 +19,10 @@
   }
   static std::vector<std::pair<vec2, vec2>> crossings(const TownTile &t) {  // where people cross: the middle of the road, and along it
     std::vector<std::pair<vec2, vec2>> gap;
+    for (auto &q : gTown.rampsAt(t.x0 + 1, t.z0 + 1)) {
+      const vec2 u = norm(q.b - q.a);
+      for (vec2 p : {q.a, q.b}) gap.push_back({p, {-u.y, u.x}});
+    }
     for (int id : gTown.roadsIn[(size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)]) {
       const TownRoad &r = gTown.road[id];
       if (r.tunnel()) continue;
@@ -30,7 +34,8 @@
           const vec3 A = r.p[k ? r.p.size() - i : i - 1], D = flat(r.p[k ? r.p.size() - i - 1 : i] - A);
           const float l = len(D);
           if (s <= l && l > .01f) {
-            gap.push_back({{A.x + D.x * s / l, A.z + D.z * s / l}, vec2{D.x, D.z} * (1 / l)});
+            const vec2 p{A.x + D.x * s / l, A.z + D.z * s / l}, u = vec2{D.x, D.z} * (1 / l);
+            if (!mappedCrossing(p, {-u.y, u.x})) gap.push_back({p, u});
             break;
           }
           s -= l;
@@ -61,7 +66,7 @@
       };
       const bool flip = !land(.15f);
       if (flip) n = n * -1.f;
-      if (!land(.15f) || !land(.8f)) continue;
+      if (!land(.15f) || !land(.8f) || t.hit(mid.x - n.x * .15f, mid.y - n.y * .15f) == TC_APRON) continue;
       bool big = false;
       for (int id : main)
         if (offRoad(gTown.road[id], mid) < gTown.road[id].hw + 3) {

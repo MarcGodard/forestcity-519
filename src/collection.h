@@ -268,7 +268,7 @@ struct Rounds {
         for (float y = -half; ok && y < half + .4f; y += .4f) {
           const vec3 g = o.p + dir * std::min(y, half);
           const TownClass k = gTown.at(g.x, g.z);
-          ok = k != TC_ROAD && k != TC_SETT && k != TC_LOT;
+          ok = k != TC_ROAD && k != TC_SETT && k != TC_LOT && k != TC_APRON;
           for (auto &f : post) ok = ok && len(vec2{f.x - g.x, f.z - g.z}) > f.y + .3f;
           for (auto *f : way) {  // a drive reaches to the street, whatever the map says lies there
             const vec2 v = vec2{g.x, g.z} - f->a;

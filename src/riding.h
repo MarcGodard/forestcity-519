@@ -334,7 +334,7 @@ struct Riding {
   void rideTo(int s, double when, const TownStop *p) {
     if (!gEnv.live) gEnv.pass((float)std::max(0., (when - Transit::now()) / 60));
     if (!p) return drop();
-    const vec3 k = onLand(p->p - p->n * 1.6f + p->d * 1.2f + vec3{0, .6f, 0});
+    const vec3 k = onLand(p->p - p->n * p->wait + p->d * 1.2f + vec3{0, .6f, 0});
     end();
     W.stream(k, {0, 0, 0}, true);
     player.toFoot(Player::freeNear(k, k.y + 1), atan2f(p->d.z, p->d.x));
@@ -560,7 +560,7 @@ struct Riding {
       w->off = h.off ? h.last ? 3 : (int)(x % 100 < 60 * busy) + (int)(x / 100 % 100 < 30 * busy) : 0;
       const int n = h.on && !h.last ? (int)(x / 7 % 100 < 70 * busy) + (int)(x / 11 % 100 < 40 * busy) + (int)(x / 13 % 100 < 20 * busy) : 0;
       for (int i = 0; i < n; i++) {
-        const vec3 p = s->p - s->n * (1.5f + .4f * (i & 1)) + s->d * (1.6f - 1.1f * i);
+        const vec3 p = s->p - s->n * (s->wait + .4f * (i & 1)) + s->d * (1.6f - 1.1f * i);
         if (buses.seen(onLand(p + vec3{0, .5f, 0}), 200) || len(flat(p - hero.p)) < .8f) continue;  // nobody comes out of thin air
         w->who[i].put(C_FARE, p + vec3{0, .5f, 0}, atan2f(s->n.z, s->n.x), x + i);
       }

@@ -5,7 +5,7 @@ survey() measures across each road, moves it into the middle of its asphalt and 
 directions, below 0 when a kerb stands there). islands() then keeps those islands no lane runs over.
 """
 import math
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, namedtuple
 
 import numpy as np
 import city_bikes as bikes
@@ -45,6 +45,11 @@ def pieces(l, size=768):
                 q = shapely.clip_by_rect(col, i * size - 1, j * size, (i + 1) * size + 1, (j + 1) * size)
                 if not q.is_empty: o.append(q)
     return o
+
+
+def surface(whole, small):
+    # Fill the narrow holes where no island stays.
+    return pieces([g.simplify(.08) for g in whole]) + [h for h in small if width(h) < 9]
 
 
 def width(p): return 2 * p.area / p.length
@@ -362,7 +367,84 @@ def led(nodes, roads):
     return o
 
 
-def paths(nodes, roads):
+Bulb = namedtuple("Bulb", "ground island keep cut arc")
+
+
+def turnaround(r, end, rim, island, room):
+    l = LineString(r["p"][::-1] if end else r["p"])
+    p = Point(l.coords[0])
+    if island is not None:
+        circle = island.buffer(min(4, room * .56))
+    else:
+        # With no bulb, stay inside the round cap of the road.
+        centre, radius = p, max(1.6, r["hw"] - 1.25)
+        if rim is not None and l.length > 6:
+            spoke = shapely.maximum_inscribed_circle(rim, tolerance=.1)
+            q = Point(spoke.coords[0])
+            if spoke.length >= 6 and q.distance(p) < spoke.length:
+                centre, radius = q, min(spoke.length - 2, spoke.length * .7)
+        circle = centre.buffer(radius)
+    # Leave room to swing out before reaching the island.
+    reach = circle.buffer(5 if island is not None else 3)
+    inside = shapely.get_coordinates(l.intersection(reach))
+    mouth = max((l.project(Point(q)) for q in inside), default=0)
+    cut = min(max(3, mouth), max(l.length - 1.5, l.length * .45))
+    # z runs south. Clockwise in x,z is counter-clockwise from above.
+    ring = shapely.orient_polygons(circle, exterior_cw=True).exterior
+    s = ring.project(l.interpolate(cut))
+    start = .25 if cut < 4 else .14
+    arc = np.linspace(start, 1 - start, max(13, int(ring.length / 2.5)))
+    return cut, shapely.get_coordinates(ring.interpolate((s + ring.length * arc) % ring.length))
+
+
+def bulbs(roads, asphalt, small):
+    # Decks and their ends on the ground are copies of the same road.
+    own = {(r["n0"], r["n1"], r["ids"][0], len(r["ids"])): r for r in roads}
+    deg = Counter(n for a, b, _, _ in own for n in (a, b))
+    holes = STRtree(small); out = {}
+    for r in own.values():
+        if r["rank"] < 2 or r["tunnel"] or r["bridge"]: continue
+        for end, n in enumerate((r["n0"], r["n1"])):
+            if deg[n] != 1: continue
+            p = Point(r["p"][-end])
+            # Only the connected street survey, never the drives and lots that meet it.
+            near = p.buffer(36)
+            g = [shapely.make_valid(shapely.clip_by_rect(asphalt.geometries[i], *near.bounds)) for i in asphalt.query(near)] if asphalt is not None else []
+            h = next((small[i] for i in holes.query(p, predicate="dwithin", distance=6)
+                      if small[i].centroid.distance(p) < 14 and 4 * math.pi * small[i].area > .6 * small[i].length**2), None)
+            # Fill the hole to measure to the far kerb. The survey was simplified by 8 cm.
+            if h is not None and g: g.append(h.buffer(.1))
+            patch = min((q for q in shapely.get_parts(unary_union(g)) if q.geom_type == "Polygon"), key=p.distance, default=None)
+            if patch is not None and patch.distance(p) > 2: patch = None
+            rim = Polygon(patch.exterior) if patch is not None else None
+            if h is not None and (rim is None or not rim.contains(h)): h = None
+            room = h.distance(rim.exterior) if h is not None else 0
+            keep = h if room >= 4.5 else None
+            limit = p.buffer(25)
+            if h is not None: limit = limit.union(h.buffer(10))  # a few large islands reach almost to the limit
+            ground = patch.intersection(limit) if patch is not None else None
+            cut, arc = turnaround(r, end, rim, keep, room) if r["f"] and r["b"] else (0, None)
+            out[n] = Bulb(ground, h, keep, cut, arc)
+    return out
+
+
+def bulb_text(bulbs):
+    for n, b in sorted(bulbs.items()):
+        if b.arc is not None:
+            yield "bulb", f"{n} {b.cut:.2f}" + "".join(f" {x:.2f} {z:.2f}" for x, z in b.arc)
+
+
+def uturn(p, d, q, e, arc):
+    # The same two bends as RoadMap::link().
+    t = np.arange(6)[:, None] / 6; u = 1 - t
+    def bend(x, v, a, b):
+        h = math.dist(x, a) * .4
+        w = (b - a) / math.dist(b, a)
+        return x * u**3 + (x + v * h) * 3 * u*u*t + (a - w * h) * 3 * u*t*t + a * t**3
+    return LineString(np.vstack([bend(p, d, arc[0], arc[1]), arc, bend(q, -e, arc[-1], arc[-2])[::-1]]))
+
+
+def paths(nodes, roads, bulbs):
     """Where wheels roll: the lanes, and the curves by which RoadMap::link() joins them."""
     rx = defaultdict(float); deg = Counter(); o = []; ins, outs = defaultdict(list), defaultdict(list)
     for r in roads:
@@ -372,6 +454,12 @@ def paths(nodes, roads):
         for back in (0, 1):
             p = r["p"][::-1] if back else r["p"]; a, b = (r["n1"], r["n0"]) if back else (r["n0"], r["n1"]); l = LineString(p); L = l.length
             c0, c1 = (min(L * .45, (.4 if deg[n] < 3 else rx[n] + 4.2)) for n in (a, b))
+            if a in bulbs and bulbs[a].cut:
+                c0 = bulbs[a].cut
+                c1 = min(c1, (L - c0) * .45)
+            if b in bulbs and bulbs[b].cut:
+                c1 = bulbs[b].cut
+                c0 = min(c0, (L - c1) * .45)
             for w in offsets(r, back):
                 s = np.unique(np.concatenate([[c0, L - c1], np.arange(c0, L - c1, 6)])); u, v, m = (shapely.get_coordinates(shapely.line_interpolate_point(l, np.clip(s + d, 0, L))) for d in (-.6, .6, 0))
                 d = v - u; d /= np.maximum(np.hypot(*d.T), 1e-6)[:, None]; q = m + np.stack([-d[:, 1], d[:, 0]], 1) * w
@@ -379,6 +467,10 @@ def paths(nodes, roads):
     turn = []; t = np.linspace(0, 1, 9)[:, None]; u = 1 - t
     for n, v in ins.items():
         for i, p, d in v:
+            if n in bulbs and outs[n]:
+                _, q, e = outs[n][0]
+                turn.append(uturn(p, d, q, e, bulbs[n].arc))
+                continue
             for j, q, e in outs[n]:
                 if i == j: continue
                 L = math.dist(p, q); k = L * .45
@@ -387,10 +479,14 @@ def paths(nodes, roads):
     return o, turn
 
 
-def islands(nodes, roads, small):
+def islands(nodes, roads, small, bulbs):
     """What may stay of the islands: list of polygons that keep clear of every wheel."""
-    o, turn = paths(nodes, roads); wheel = [l.buffer(1.2, quad_segs=2) for l in o + led(nodes, roads)] + [l.buffer(1.1, quad_segs=2) for l in turn]; t = STRtree(wheel); keep = []; full = 0
+    o, turn = paths(nodes, roads, bulbs); wheel = [l.buffer(1.2, quad_segs=2) for l in o + led(nodes, roads)] + [l.buffer(1.1, quad_segs=2) for l in turn]; t = STRtree(wheel); keep = []; full = 0
+    centre = {b.island: b.keep for b in bulbs.values() if b.island is not None}
     for g in small:
+        if g in centre:
+            if centre[g] is not None: keep.append(g); full += 1
+            continue
         k = t.query(g, predicate="intersects"); q = g.difference(unary_union([wheel[i] for i in k])) if len(k) else g
         q = q.buffer(-.28).buffer(.26, quad_segs=3)
         l = [p for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 2.5]

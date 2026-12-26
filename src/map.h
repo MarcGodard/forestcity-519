@@ -689,6 +689,15 @@ struct RoadMap {
       auto cut = [&](std::vector<vec3> &w, int nd) {
         const Junction &j = node[nd];
         if (gTown.on) {  // roads come from anywhere: the same distance whatever the heading
+          if (float back = gTown.node[nd].cut; back > 0) {  // the turn starts at the mouth of the bulb
+            while (w.size() > 2 && len(flat(w[1] - w[0])) <= back) {
+              back -= len(flat(w[1] - w[0]));
+              w.erase(w.begin());
+            }
+            const float L = len(flat(w[1] - w[0]));
+            w[0] = lerp(w[0], w[1], clampf(back / std::max(.01f, L), 0, .999f));
+            return;
+          }
           const float R_ = j.rx < 1 ? .4f : j.rx + 4.2f;
           while (w.size() > 2 && len(flat(w[1] - j.p)) < R_ + 1) w.erase(w.begin());
           const vec3 e = w[1] - w[0];
@@ -703,10 +712,13 @@ struct RoadMap {
         float t = std::min(fabsf(d.x) > .01f ? (j.rx + 4.2f) / fabsf(d.x) : 1e9f, fabsf(d.z) > .01f ? (j.rz + 4.2f) / fabsf(d.z) : 1e9f);
         w[0] += d * std::min(t, L * .45f);
       };
-      cut(v, na);
+      // On a short street trim the bulb first, in both directions.
+      const bool last = gTown.on && gTown.node[nb].cut > 0;
+      if (last) std::reverse(v.begin(), v.end());
+      cut(v, last ? nb : na);
       std::reverse(v.begin(), v.end());
-      cut(v, nb);
-      std::reverse(v.begin(), v.end());
+      cut(v, last ? na : nb);
+      if (!last) std::reverse(v.begin(), v.end());
       return v;
     };
     for (int s = 0; s < 2; s++) {
@@ -948,9 +960,6 @@ struct RoadMap {
     vec3 p0 = lane[a].p.back(), p1 = lane[b].p[0], d0 = norm(p0 - lane[a].p[lane[a].p.size() - 2]), d1 = norm(lane[b].p[1] - p1);
     float L = len(p1 - p0), k = turn == 0 ? L * .33f : L * .52f;
     if (turn == 2) {  // the end of a road: swing out to the right, then round in a circle a real car can follow
-      vec3 n{-d0.z, 0, d0.x}, mid = (p0 + p1) * .5f;
-      float R = std::max(4.9f, L * .5f), g = dot(node[nd].p - mid, d0), F = gTown.on ? std::max(5.f, g - R) : std::max(6.f, g - 2);  // in a town houses stand right behind the end
-      vec3 c = mid + d0 * F, A = c + n * R, B = c - n * R;
       auto curve = [&](vec3 a, vec3 e, vec3 da, vec3 de, int m, int first) {
         float h = len(e - a) * .4f;
         for (int i = first; i <= m; i++) {
@@ -958,12 +967,23 @@ struct RoadMap {
           l.p.push_back(a * (u * u * u) + (a + da * h) * (3 * u * u * t) + (e - de * h) * (3 * u * t * t) + e * (t * t * t));
         }
       };
-      curve(p0, A, d0, d0, 6, 0);
-      for (int i = 1; i < 10; i++) {
-        float a = PI * i / 10;
-        l.p.push_back(c + n * (cosf(a) * R) + d0 * (sinf(a) * R));
+      if (gTown.on && !gTown.node[nd].bulb.empty()) {
+        const auto &arc = gTown.node[nd].bulb;
+        curve(flat(p0), arc.front(), norm(flat(d0)), norm(arc[1] - arc.front()), 6, 0);
+        l.p.insert(l.p.end(), arc.begin() + 1, arc.end());
+        curve(arc.back(), flat(p1), norm(arc.back() - arc[arc.size() - 2]), norm(flat(d1)), 6, 1);
+        l.p = gTown.draped(l.p);
+      } else {
+        vec3 n{-d0.z, 0, d0.x}, mid = (p0 + p1) * .5f;
+        float R = std::max(4.9f, L * .5f), g = dot(node[nd].p - mid, d0), F = gTown.on ? std::max(5.f, g - R) : std::max(6.f, g - 2);  // in a town houses stand right behind the end
+        vec3 c = mid + d0 * F, A = c + n * R, B = c - n * R;
+        curve(p0, A, d0, d0, 6, 0);
+        for (int i = 1; i < 10; i++) {
+          float a = PI * i / 10;
+          l.p.push_back(c + n * (cosf(a) * R) + d0 * (sinf(a) * R));
+        }
+        curve(B, p1, d0 * -1.f, d1, 6, 0);
       }
-      curve(B, p1, d0 * -1.f, d1, 6, 0);
       seal(l);
       l.next = {b};
       lane[a].next.push_back((int)lane.size());
@@ -1340,7 +1360,7 @@ struct RoadMap {
     std::vector<std::pair<vec2, int>> grp;
     for (size_t i = 0; i < gTown.node.size(); i++) {
       const Town::Node &n = gTown.node[i];
-      const float r = deg[i] < 2 ? 1.f : deg[i] == 2 ? .2f : hw[i];
+      const float r = deg[i] < 2 ? std::max(1.f, n.cut - 4.2f) : deg[i] == 2 ? .2f : hw[i];
       addNode(gTown.up(n.p), r, r, n.signal);
       if (n.signal) {
         node.back().off = (n.group.x + n.group.y) / 13.f;
@@ -1633,6 +1653,10 @@ struct TownStop {
   vec3 p, n, d;
   int road;
   bool shelter;
+  float wait = 1.5f;  // from the kerb to the queue
+  void queue(const TownRoad &r, int side, float s) {
+    if (!r.walks[side].empty()) wait = std::max(1.f, r.walk(side, s) - r.hw);  // on the boarding pad if there is no pavement
+  }
   int id = 0;  // its place in townStops()
   int of = -1;  // the stop of the timetable; its road is -1 on a plaza or campus, where the pack has only asphalt
 };
@@ -1654,6 +1678,7 @@ static TownStop poleFor(const Transit::Way &w, float m) {
   if (hi < lo) lo = hi = L * .5f;
   float s = clampf(m - w.base[j], lo, hi);
   if (against) s = L - s;
+  t.queue(r, against, s);
   for (size_t i = 1; i < r.p.size(); i++) {
     const vec3 e = flat(r.p[i] - r.p[i - 1]);
     const float l = std::max(.01f, len(e));
@@ -1719,6 +1744,7 @@ static const std::vector<TownStop> &townStops() {
           s = clampf(s, std::max(lo, at - l), std::max(std::min(hi, at), std::max(lo, at - l)));  // clear of the corner, on this stretch
           const vec3 out = vec3{-d.z, 0, d.x} * side;
           t = {flat(r.p[i - 1]) + d * (s - at + l) + out * r.hw, out * -1.f, d * side, id, q.kind == 8 || (q.kind == 7 && r.rank < 5 && o.size() % 4 == 0)};
+          t.queue(r, side < 0, s);
         }
       }
       if (t.road < 0) continue;
@@ -1746,6 +1772,34 @@ static const TownStop *stopOf(int of, vec3 near = {0, 0, 0}) {  // the pole of a
   return b;
 }
 static const TownStop *poleOf(const Transit::Way &w, int k) { return townStops().empty() || w.stop[k].pole < 0 ? nullptr : &townStops()[w.stop[k].pole]; }  // of this way there
+// For placing somebody beside a road. Try the next few steps if a drive cuts the walk.
+static bool walkBeside(const TownRoad &r, vec3 p, int side, vec3 &out, float *yaw = nullptr) {
+  if (r.walks[side].empty() || (side && r.twin)) return false;
+  float best = 1e9f, at = 0, s = 0;
+  for (size_t i = 1; i < r.p.size(); i++) {
+    const vec3 d = flat(r.p[i] - r.p[i - 1]), v = flat(p - r.p[i - 1]);
+    const float t = sat(dot(v, d) / std::max(.01f, dot(d, d))), l = len(d);
+    if (const float dist = len(v - d * t); dist < best) best = dist, s = at + l * t;
+    at += l;
+  }
+  for (float q : {s, s + 5, s - 5, s + 10, s - 10}) {
+    if (q < 0 || q > at || r.walk(side, q) < 0) continue;
+    float by = 0;
+    for (size_t i = 1; i < r.p.size(); i++) {
+      const vec3 d = flat(r.p[i] - r.p[i - 1]);
+      const float l = len(d);
+      if (by + l < q || l < .01f) { by += l; continue; }
+      const vec3 n = vec3{-d.z, 0, d.x} * ((side ? -1.f : 1.f) / l);
+      const vec3 v = flat(r.p[i - 1]) + d * ((q - by) / l) + n * r.walk(side, q);
+      const TownClass k = gTown.at(v.x, v.z);
+      if (k != TC_WALK && k != TC_PATH) break;
+      if (yaw) *yaw = atan2f(n.z, n.x);
+      out = gTown.up({v.x, CURB, v.z}, r.atop);
+      return true;
+    }
+  }
+  return false;
+}
 // City packs: the pavement nearest to a place, or the grass where there is none. yaw: looking away from the road.
 static vec3 pavement(vec3 p, float *yaw = nullptr) {
   p.x = clampf(p.x, MAP_X0 + 60, MAP_X1 - 60);
@@ -1753,6 +1807,7 @@ static vec3 pavement(vec3 p, float *yaw = nullptr) {
   float best = 1e9f;
   vec3 at = p, way{1, 0, 0};
   float hw = 4;
+  int id = -1;
   for (auto &r : gMap.road) {
     if (r.kind == RK_BRIDGE || r.p.size() < 2 || fabsf(r.p[0].x - p.x) > 1500 || fabsf(r.p[0].z - p.z) > 1500) continue;
     for (size_t i = 1; i < r.p.size(); i++) {
@@ -1764,11 +1819,18 @@ static vec3 pavement(vec3 p, float *yaw = nullptr) {
         at = q;
         way = norm(e);
         hw = r.hw;
+        id = (int)(&r - gMap.road.data());
       }
     }
   }
   vec3 n{-way.z, 0, way.x};
-  if (dot(n, flat(p - at)) < 0) n = n * -1.f;
+  const bool left = dot(n, flat(p - at)) < 0;
+  if (gTown.on && id >= 0 && id < (int)gTown.road.size()) {
+    const TownRoad &r = gTown.road[id];
+    vec3 q;
+    if (walkBeside(r, at, left, q, yaw) || walkBeside(r, at, !left, q, yaw)) return q;
+  }
+  if (left) n = n * -1.f;
   for (float o = hw + 2.4f; o < hw + 9; o += .8f) {
     const vec3 q = at + n * o;
     const TownClass k = gTown.at(q.x, q.z);
