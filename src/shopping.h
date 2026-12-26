@@ -143,7 +143,7 @@ struct Shopping {
     signT = std::max(0.f, signT - dt);
     for (auto &d : door) {
       const float l = len(flat(d.p - hero.p));
-      if (d.sells == 'm' && l < 60) beacons.add(d.p, .7f, GOLD, false);
+      if (d.sells == 'm' && l < 60) beacons.add(onLand(d.p), .7f, GOLD, false);  // d.p is chest high
       if (d.sells && strchr("xaswhp", d.sells) && l < 90) gDash.blip(d.p, d.sells == 'x' ? 0xf5c22a : d.sells == 'a' ? 0x6ab0ff : d.sells == 'p' ? 0x6ae08a : 0xe8e4da, d.sells == 'x' ? BI_CAR : BI_DOT);
       const bool drive = d.sells == 'a' && missions.cur != Missions::TRADE && c && c->s().cls != VC_BICYCLE;
       if (!foot && !drive) continue;
