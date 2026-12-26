@@ -6472,6 +6472,7 @@ enum BlipIcon {
   BI_BANK,
   BI_KNOWN,  // another player he has in his phone: his name stands beside the dot on the big map
   BI_STORY,
+  BI_TRUCK,  // a truck that waits for whoever wants to work
   BI_N
 };
 struct Blip {

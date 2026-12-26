@@ -93,7 +93,7 @@ struct Trades {
   }
   Missions::Slot lent[16];
   void init() const {
-    for (auto &s : stands()) chart.fixed.push_back({ground(s.at) + vec3{0, 1, 0}, 0xffb03a, BI_JOB, false, s.map});
+    for (auto &s : stands()) chart.fixed.push_back({ground(s.at) + vec3{0, 1, 0}, 0xffb03a, BI_TRUCK, false, s.map});
   }
   static bool own(const Vehicle &c) { return c.his || missions.his(c) || c.id == player.target; }
   static void clearAround(vec3 p, float yaw, int kind) {  // nothing of the street's stands where one of ours is put
