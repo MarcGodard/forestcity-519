@@ -262,6 +262,7 @@ void platFull() {
     SetWindowPos(W, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
   }
 }
+bool platWhole() { return GetWindowLongPtrW(W, GWL_STYLE) & WS_POPUP; }
 bool platNext(PlatEvent &o) {
   MSG m;
   while (Q.empty() && PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
