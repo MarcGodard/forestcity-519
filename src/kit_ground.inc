@@ -536,7 +536,7 @@
       const bool each = k.part("awnings", "each"), only = k.part("awnings", "door");
       const std::string kind = k.get("awnk");
       const auto roof = [&](float p, float q) {
-        hold(m, {p, y0, .02f}, {q, (y0 + y1) * .5f, d}, SF_WOOD);  // thin: only cameras and bullets mind it, a lens beside a kerbside car went in under the cloth
+        hold(m, {p, y0 - .2f, .02f}, {q, y1, d}, SF_WOOD, false);  // not thin: the camera beside a kerbside car looks past thin things, and stood in the cloth
         if (kind == "flat") {  // a slab on two rods
           m.st = S(c, M_PLAIN, .55f);
           m.bbox({p, y1 - .3f, 0}, {q, y1 - .08f, d}, 16);
