@@ -639,7 +639,8 @@ enum Hold {
   HD_TINS,
   HD_PAPERS,
   HD_CAN0,
-  HD_BLUE0
+  HD_BLUE0,
+  HD_HOSE  // both hands on a nozzle, a: how far it points up. See fire.h
 };
 static void refuse(MB &b, int kind);                                                                       // DIVE: rolling out of the way, NpcS::a seconds into it. DANCE: b which dance
 enum KitBits { KT_UMBRELLA = 1, KT_DOG = 2, KT_LEFT = 8 };  // no children anywhere, no strollers either: people get run over here. LEFT: the right hand is loaded, so gestures use the left
@@ -825,6 +826,14 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
       case HD_RIDE: {  // both hands on the bar beside the opening
         const vec3 bar = n.p + F * .24f + Rt * (n.b * .23f);
         for (int q = 0; q < 2; q++) reach(q, bar + U * (q == (n.b > 0) ? 1.52f : 1.22f), w, Rt * (q ? .8f : -.8f) - U, F * .06f);
+        break;
+      }
+      case HD_HOSE: {
+        const vec3 d = F * cosf(n.a) + U * sinf(n.a), g = j[J_CHEST] + F * .34f + Rt * .12f - U * .10f;
+        const vec3 back = F * -.05f;  // he leans into it
+        for (int q : {J_CHEST, J_NECK, J_HEAD, J_SHL, J_SHR}) j[q] = j[q] - back * w;
+        reach(1, g - d * .02f, w, Rt * .6f - U, Rt * -.06f), reach(0, g + d * .24f - Rt * .02f, w, Rt * -.7f - U * .6f, U * .06f);
+        lk = norm(F + U * (n.a * .5f - .05f));
         break;
       }
       case HD_REACH:
@@ -2679,7 +2688,7 @@ struct Life {
   void shot(int i) {
     if (i >= NPC_N) return lawShot(i);
     Npc &n = npc[i];
-    if (n.on && n.hp > 0 && !n.puppet && (n.rag >= 0 || n.mode == M_DOWN)) n.lie = r.r(22, 45);
+    if (n.on && n.hp > 0 && (n.rag >= 0 || n.mode == M_DOWN)) n.lie = r.r(22, 45);
   }
   // A blow at a point, dv is the change of speed it gives, dmg how much of him it takes (1 is all). Light ones stagger, harder ones floor him.
   void hit(int i, vec3 at_, vec3 dv, float dmg) {
@@ -2763,7 +2772,7 @@ struct Life {
   static const Lines &robbed(int car) {
     const int k = car >= 0 ? cars.v[car].kind : 0;
     if (car >= 0 && medic(k, cars.v[car].col)) return L_JACKAMBU;
-    return VEH[k].cls != VC_CAR ? L_JACKBIKE : k == VK_BUS ? L_JACKBUS : k == VK_TRUCK || k == VK_VAN ? L_JACKTRUCK : k == VK_POLICE ? L_JACKCOP : L_JACKED;
+    return VEH[k].cls != VC_CAR ? L_JACKBIKE : k == VK_BUS ? L_JACKBUS : k == VK_TRUCK || k == VK_VAN || k == VK_PUMPER ? L_JACKTRUCK : k == VK_POLICE ? L_JACKCOP : L_JACKED;
   }
   // Puts somebody on the ground here who was somewhere else until now: a driver pulled out of his car. from: his pose this instant; car: what he fell out of.
   int eject(vec3 p, float yaw, const Look &k, const Skel *from = nullptr, vec3 v = {0, 0, 0}, int car = -1) {

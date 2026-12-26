@@ -161,7 +161,7 @@
     "police_ink": "12306e", "police_stripe": "1c3f8f", "police_stripe2": "c8202c",
     "highway": "O.P.P.", "highway2": "ONTARIO PROVINCIAL POLICE", "highway3": "1-888-310-1122", "highway_badge": "OPP", "highway_unit": "O.P.P.  POLICE", "highway_no": "1-400",
     "highway_home": "OPP|REGION", "highway_ink": "14286a", "highway_stripe": "14286a", "highway_stripe2": "d8a51c",
-    "shirt": "519", "taxi": "LONDON TAXI", "taxi_lic": "CITY LIC. 0519",
+    "fire": "FOREST CITY", "fire2": "FIRE", "shirt": "519", "taxi": "LONDON TAXI", "taxi_lic": "CITY LIC. 0519",
     "region": "ONTARIO", "area": "519", "plate": "AAAA 000", "plate_line": "YOURS TO DISCOVER", "bus_name": "forest city transit", "bus_band": "1f55b5", "bus_band2": "00614f"
   },
   "districts": [
@@ -525,6 +525,7 @@
     ["Elle Couture", 2006.4, 5376.8], ["Bombshell", 6302.1, -2502.7], ["Custom Pool & Spa", -707.0, 4345.5], ["D'Arcy Lane Incorporated", 703.9, -1212.0],
     ["Sifton Decor Centre", 1594.0, 3184.0], ["The Treadmill Factory", 1512.6, 2520.1], ["Labourers Training Center", 6772.7, 205.6], ["Media Sonar Technologies Inc", 822.6, 302.7]],
   "hours": [["Seychelles Swimwear", -117.5, -850.8, "Tu-Sa 10:00-17:00; Su,Mo off"]],
+  "services": {"London Police": "Forest City Police", "London Fire": "Forest City Fire"},
   "renamed": [["Mac Kinley Mercantile", "MacKinlay Mercantile", -225.8, 1291.1], ["Plaff Jewellers", "Pfaff Jewellers", 161.6, -150.0], ["Diamini Jewellers", "Diamani Jewellers", 160.0, -154.0], ["Yaya's Cafe", "Yaya's Kitchen", -441.7, 107.4], ["London Potters Guild", "Clayworx", 1637.4, -671.4],
     ["Palisade", "Palasad South", -2816.6, 4834.2], ["THC Pharmacy", "TMC Pharmacy", -6470.9, -1688.0], ["Ritchies", "Richies Family Restaurant", -2775.4, -4701.4],
     ["Sharaims sweets", "Shraim's Sweets", -3362.1, 61.6], ["Pizza Project", "Pizza Projekt", -2982.3, -393.1], ["Runners' Choice", "SoleScience", 703.9, -1212.0],

@@ -41,10 +41,15 @@ static vec3 breeze(float hour, int day, float now);  // cycling.h
 static float gHush = 0;  // how much of what is far off fresh snow swallows, 0 .. 1, see Ears::newSnow
 
 // ---- what vehicles give off ----
+struct HotSpot {  // a fire to be heard, filled by fire.h
+  vec3 p;
+  float k;
+};
+static std::vector<HotSpot> gHot;
 struct Din {
   enum Class { CAR, VAN, LORRY, BIKE, PEDAL };
   static Class of(int kind) {
-    return kind == VK_BMX ? PEDAL : VEH[kind].cls == VC_CAR ? kind == VK_TRUCK || kind == VK_BUS || longNose(kind) || kind == VK_TRAILER || armoured(kind) ? LORRY : kind == VK_VAN ? VAN : CAR : BIKE;
+    return kind == VK_BMX ? PEDAL : VEH[kind].cls == VC_CAR ? kind == VK_TRUCK || kind == VK_BUS || kind == VK_PUMPER || longNose(kind) || kind == VK_TRAILER || armoured(kind) ? LORRY : kind == VK_VAN ? VAN : CAR : BIKE;
   }
   // Tyres on the road, power by octave. wet, snow (driven, on the road), loose (gravel, grass): 0 .. 1
   static Oct tyres(Class c, float v, float wet, float snow, float loose) {

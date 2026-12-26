@@ -151,6 +151,7 @@
 //   cards=k,m  he stands m before the tin of card k; cards=n  he has the first n; cards=-1  where every tin lies
 //   story=m  job m of the story begins where he stands
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
+//   halls, blaze, firecall, fireto, hose, fireplay, echo, firelog  fires and the pumper, see fire.inc
 //   drivejob, yards  the same jobs from the seat, by the keys, see pilot.inc
 //   trackside, trainlog  a place beside a railway line, and how the train there does, see army.inc
 //   range  how many rounds police take, see army.inc    view=k,a,p  camera k, as with C, looks a degrees to the right of his nose and p up (give a span)
@@ -436,9 +437,11 @@ struct Take {
   }
 #include "backing.inc"
 #include "tales.inc"
+#include "tale_oval.inc"
 #include "oak.inc"
 #include "beam.inc"
 #include "trades.inc"
+#include "fire.inc"
 #include "pilot.inc"
 #include "banks.inc"
 #include "army.inc"
@@ -571,6 +574,8 @@ struct Take {
           if (const vec3 l = t->local(q.p); q.on && fabsf(l.z) < 2.5f && fabsf(l.x) < 14) fprintf(stderr, "npc %d mode %d at %.2f %.2f %.2f from the trailer\n", (int)(&q - life.npc), (int)q.mode, l.x, l.y, l.z);
         fprintf(stderr, "his trailer: engine %d driver %d idle %.1f %.1f mode %d; stars %.2f karma %.0f answers %d\n", t->engine, t->driver, v.idle, t->idle, (int)t->mode, hero.heat, karma.v, cars.culprit(*t));
       }
+    } else if (c.what == "points") {  // points=n,p: n tricks of p points each in the running combo
+      for (int i = 0; i < (int)n[0]; i++) bikeTrick(i & 1 ? "Drift 48 m" : "NEAR MISS", n[1]);
     } else if (c.what == "paint") {
       if (hero.veh >= 0) cars.v[hero.veh].stolen = false;
     } else if (c.what == "ride") {
@@ -2152,6 +2157,22 @@ struct Take {
       hero.hp = n[0];
     else if (c.what == "yards")
       yards(c.n[0] > 0);
+    else if (c.what == "halls")
+      halls();
+    else if (c.what == "blaze")
+      blaze_((int)n[0], n[1], n[2], put);
+    else if (c.what == "firecall") {
+      trades.setDown();
+      if (Vehicle *q = Trades::pumper(); q && trades.ring_((int)n[0])) trades.alarmed(*q);
+      else fprintf(stderr, "firecall: none\n");
+    } else if (c.what == "crewhit")
+      crewHit((int)n[0], n[1] > 0);
+    else if (c.what == "enginefor")
+      fprintf(stderr, "enginefor: %u\n", fires.call(onLand(hero.p + yawDir(hero.yaw) * n[0] + vec3{0, 1, 0}), n[1]));
+    else if (c.what == "fireto")
+      fireTo(n[0]);
+    else if (c.what == "hose")
+      takeHose((int)n[0]);
     else if (c.what == "docks")
       docks();
     else if (c.what == "tradeto")
@@ -2289,6 +2310,18 @@ struct Take {
           v.p = a + d * s, v.v = d * c.n[3], v.w = {0, 0, 0}, v.health = v.fuel = 1;
           v.q = qbasis(d, {0, 1, 0});
           mcam.yaw = atan2f(d.z, d.x);
+        } else if (c.what == "taleman") {
+          taleMan(c, want);
+        } else if (c.what == "taledrive") {
+          taleHands(c, want);
+        } else if (c.what == "ovalran") {
+          speedway.starts = std::max(speedway.starts, 1), speedway.top = (int)c.n[0];
+        } else if (c.what == "hurt8") {
+          hurt8((int)c.n[0]);
+        } else if (c.what == "racenight") {
+          raceNight(c, want);
+        } else if (c.what == "ovalplay") {
+          ovalHands(c, want);
         } else if (c.what == "oakplay") {
           oakPlay(c, want);
         } else if (c.what == "feel") {  // twice a second, for what gear changes
@@ -2351,11 +2384,17 @@ struct Take {
           binRun(i);
         } else if (c.what == "sweepall") {
           sweepAll(c.n[0], 1 / 60.f);
+        } else if (c.what == "echo") {
+          echo(c.n[0], c.n[1]);
+        } else if (c.what == "fireplay") {
+          firePlay(want, in);
+        } else if (c.what == "firelog") {
+          if (i % std::max(1, (int)(c.n[0] * 60)) == 0) fireLog(t);
         } else if (c.what == "view") {
           const float a = (hero.veh >= 0 ? cars.v[hero.veh].yaw() : hero.yaw) + c.n[1] * PI / 180;
           mcam.mode = (int)c.n[0], mcam.yaw = a, mcam.pitch = c.n[2] * -PI / 180, mcam.freeT = 2;
         } else if (c.what == "trainlog") {
-          if (i % std::max(1, (int)(c.n[0] * 60)) == 0) trainLog(t);
+          if (i % std::max(1, (int)(c.n[0] * 60)) == 0) trainLog(t, c.n[1] > 0);
         } else if (c.what == "range") {
           range.step(c, t, want);
         } else if (c.what == "towgap") {

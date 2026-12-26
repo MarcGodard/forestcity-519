@@ -1,11 +1,11 @@
 // Words for guns and what they hit, for play.inc, inside struct Take.
 //   range=w,cam,off  shoots at police at 10, 30, 60 and 120 m as somebody does who puts the middle of the picture on them, and tells how many rounds each took.
 //                w 0 pistol, 1 submachine gun, 2 the LAV, 3 the tank; cam: which camera, as with C; off: aims so many metres beside the middle of him, still on him (give a span of 330 s)
-//   trackside=m,k,l,s  to an open place m metres beside line k (Trains::Way), facing it, with the first car of the next train l metres past in s seconds    trainlog=s  the train nearest to him every s seconds: where, how fast, how far behind the table (give a span)
+//   trackside=m,k,l,s,from  to an open place m metres beside line k (Trains::Way), facing it, with the first car of the next train l metres past in s seconds    trainlog=s,all  the train nearest to him every s seconds: where, how fast, how far behind the table (give a span)
 void trackside(const float *n) {
   if (!trains.built) trains.build();
   const auto &L = trains.line[(int)n[1]];
-  for (float s = 400; s < L.len() - 400; s += 40)
+  for (float s = std::max(400.f, n[4]); s < L.len() - 400; s += 40)
     for (float side : {-1.f, 1.f}) {
       const vec3 p = trains.on(L, s), f = norm(flat(trains.on(L, s + 4) - p)), d = vec3{-f.z, 0, f.x} * side;
       bool ok = fabsf(p.y - gTown.lift(p.x, p.z)) < 2;
@@ -30,7 +30,9 @@ void trackside(const float *n) {
     }
   fprintf(stderr, "trackside: nowhere\n");
 }
-void trainLog(float t) {
+void trainLog(float t, bool all) {
+  for (int i = 0; all && i < trains.runs; i++)
+    if (const auto &q = trains.run[i]; fabsf(q.head - trains.nearS[q.line]) < 4000 && trains.nearD[q.line] < 500) fprintf(stderr, "  train t %.0f id %d no %d line %d: head %.0f m past him, tail %.0f, %.1f m/s\n", t, q.id, q.entry, q.line, q.head - trains.nearS[q.line], q.tail() - trains.nearS[q.line], q.v);
   const Trains::Train *b = nullptr;
   float bd = 1e9f;
   for (int i = 0; i < trains.runs; i++) {

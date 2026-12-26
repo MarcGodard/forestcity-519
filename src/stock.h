@@ -6,7 +6,7 @@ struct StockPaint {
   const char *who, *board;  // driver, and whose name is on the quarter panel
   float skill;              // 0..1, see racing.h
 };
-static constexpr int STOCKS = 20;
+static constexpr int STOCKS = 25;  // the first 19 race, then the house car, then number 1 of tale_oval.h in its five coats
 static const StockPaint RACER[STOCKS] = {{27, 0xc8241f, 0xf2f0ea, 0xf6f4ee, "R. Haverkamp", "BANKED TURN TIRE", .93f},   {8, 0x1d4fa3, 0xf0c22c, 0xf4d23c, "D. Pinnegar", "LOBO GRAVEL", .97f},
                                          {41, 0x17181b, 0x59d06a, 0x6be07c, "T. Olmsted", "GROOVE 98", .90f},            {5, 0xf1efe8, 0x1c3f8c, 0x1a1b1e, "J. Vandersar", "HALF MILE WELDING", .95f},
                                          {63, 0xe9b71d, 0x17181b, 0x17181b, "K. Brisbois", "KILWORTH TOWING", .84f},     {19, 0x14694a, 0xe9e6da, 0xf4f1e6, "M. Tuckey", "THREE WIDE RADIATORS", .88f},
@@ -16,8 +16,11 @@ static const StockPaint RACER[STOCKS] = {{27, 0xc8241f, 0xf2f0ea, 0xf6f4ee, "R. 
                                          {11, 0xa61c22, 0x15161a, 0xf0c63a, "W. Akins", "ARVA FEED", .80f},              {52, 0x27a06c, 0x17181b, 0xf6f4ee, "E. Lucas", "GIDEON SOD", .75f},
                                          {77, 0x162a55, 0xe4552a, 0xf6f4ee, "N. Harasym", "NIGHT SHIFT ELECTRIC", .87f}, {24, 0xd9cfb2, 0x7a2222, 0x7a2222, "G. Whitlock", "OLD MILL FLOORS", .73f},
                                          {66, 0x8bbf2c, 0x1b1c1f, 0x1b1c1f, "O. Reyes", "DELAWARE DRAINS", .79f},        {7, 0x3a78c8, 0xf2f0ea, 0xf6f4ee, "H. Campeau", "CATFISH CREEK BAIT", .85f},
-                                         {31, 0x6a3b22, 0xe8c46a, 0xf0d488, "V. Santos", "MOUNT BRYDGES BRICK", .77f},   {50, 0xb9bdc0, 0x2154a8, 0x2154a8, "THE HOUSE CAR", "RENTED BY THE NIGHT", .0f}};
-static constexpr int STOCK_RENT = STOCKS - 1;
+                                         {31, 0x6a3b22, 0xe8c46a, 0xf0d488, "V. Santos", "MOUNT BRYDGES BRICK", .77f},   {50, 0xb9bdc0, 0x2154a8, 0x2154a8, "THE HOUSE CAR", "RENTED BY THE NIGHT", .0f},
+                                         {1, 0x6f4a33, 0x54392a, 0x9a7c5e, "HUBERT", "", .0f},                           {1, 0x8b8e90, 0x6a6d70, 0x1a1b1e, "LEFTS ONLY", "YOUR NAME HERE", .0f},
+                                         {1, 0x2f7a3a, 0xe8e4d4, 0xf4f1e6, "LEFTS ONLY", "WOODHULL TURF", .0f},          {1, 0xf0c419, 0x17181b, 0x17181b, "LEFTS ONLY", "MAUDE TOWS", .0f},
+                                         {1, 0xd8c8a4, 0x5a3420, 0x5a3420, "LEFTS ONLY", "THIRD CUP COFFEE", .0f}};
+static constexpr int STOCK_RENT = 19;
 static inline vec3 stockPaint(int i) { return {(RACER[i].col >> 16 & 255) / 255.f, (RACER[i].col >> 8 & 255) / 255.f, (RACER[i].col & 255) / 255.f}; }
 static inline int stockOf(vec3 col) {  // which of them wears it; any other paint is that of the house car
   for (int i = 0; i < STOCKS; i++)

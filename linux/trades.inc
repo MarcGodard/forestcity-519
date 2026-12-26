@@ -8,7 +8,7 @@ struct Yardage {  // what a truck can stand on round a place, by squares of a me
     const int i = (int)floorf(x - mid.x) + N / 2, k = (int)floorf(z - mid.y) + N / 2;
     return i >= 0 && k >= 0 && i < N && k < N && free_[k * N + i];
   }
-  void survey(vec2 c) {
+  void survey(vec2 c, bool grass = false) {
     mid = {floorf(c.x), floorf(c.y)};
     std::vector<const TownTile *> t;
     for (int b = gTown.iz(c.y - N / 2); b <= gTown.iz(c.y + N / 2); b++)
@@ -16,7 +16,7 @@ struct Yardage {  // what a truck can stand on round a place, by squares of a me
     for (int k = 0; k < N; k++)
       for (int i = 0; i < N; i++) {
         const TownClass q = gTown.at(mid.x + i - N / 2 + .5f, mid.y + k - N / 2 + .5f);
-        free_[k * N + i] = q == TC_ROAD || q == TC_LOT || q == TC_YARD || q == TC_PAVED || q == TC_GRAVEL || q == TC_WALK;
+        free_[k * N + i] = q == TC_ROAD || q == TC_LOT || q == TC_YARD || q == TC_PAVED || q == TC_GRAVEL || q == TC_WALK || (grass && q == TC_GRASS);
       }
     const auto bar = [&](vec2 p, float r) {
       for (int k = (int)floorf(p.y - r - mid.y) + N / 2; k <= (int)floorf(p.y + r - mid.y) + N / 2; k++)

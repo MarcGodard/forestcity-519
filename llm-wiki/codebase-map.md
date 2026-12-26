@@ -60,6 +60,7 @@ Trust the files over this table when they disagree.
 | `src/vehicles.h` | 7 | cars, trucks, motorcycles, bicycles: one description and state (≈7,200 lines) |
 | `src/car_shapes.inc` | 7 | shells of today, part of `CarBuild`: crossover (police too), pickup with an open bed, sedan (taxi too), hatchback, minivan, high van, and a tractor with a 53-foot trailer: two vehicles with a joint, `Garage::joint()` in `crash.h` when he drives or something hits them, `Traffic::drag()` on the lane; trailers on yards: end of `Traffic::homeCars()`; what an older game online sees instead: `elder()` in `vehicles.h` |
 | `src/car_work.inc` | 7 | included twice: bodies of the work truck `VK_WORK` (dump box, water tank, car deck) for `CarBuild`, and their moving parts for `CarArt`: angled front blade, wing blade, lamps, `ploughGear` and `towGear` |
+| `src/car_pumper.inc` | 7 | body of the fire engine `VK_PUMPER` for `CarBuild`: cab, pump panel, hose bed, ladder, lamps, monitor (`pumpGun`), hose ports (`pumpPort`). Older games online see a truck: `elder()` |
 | `src/custom.h`, `src/custom_parts.h` | 7a | what the custom shop has done to a car: a few small numbers (`Custom`, new ones only at the end, they go into saves), every set of them once in `gKits`, the index in `Vehicle::kit` and `VehS::kit`; the shared pictures of the flames; rims. Drawn by `coat()` in the scene shader of `renderer.h`. Not yet sent to other players |
 | `src/holes.h` | 7b | bullet holes: the newest 400, in walls, glass, posts, trees and cars. The place comes from the drawn triangles, which a worker makes anew for the tile or car that was hit; the art is a few small meshes drawn as instances. What takes them away: `healed` (repair), `fell` (post), `struck` and `recheck` (walls), `tidied` |
 | `src/live_radio.h` | — | a city's real stations, beside its pack (`cities/<name>.radio`) |
@@ -76,6 +77,7 @@ Trust the files over this table when they disagree.
 | `src/cycling.h` | — | the rider of the player's bicycle: power, tiredness, rolling and air drag, the wind over the streets; the wheels, lean, brakes and falls are `BikeSim` in `crash.h` |
 | `src/crash.h` | 9 | rigid bodies on sprung wheels with a deformable node lattice: driving and crashing |
 | `src/trains.h` | — | trains of a city pack by the hour of `Env::railHour()`: timetable with its sources, lines traced along the tracks, consists, gates and bell of the level crossings, where traffic waits, the holiday train |
+| `src/turf.h` | | blades of grass on lawns within 14 m of the camera (`Turf`): what grows where is asked of the ground by squares of a quarter metre, a few hundred a picture; the painted grass of `FS_SCENE` goes on further out |
 | `src/play.h` | - | seats of the playground swings, moving in the wind |
 | `src/drivers.h` | 10 | computer drivers (`Pilot`) chasing, fleeing, racing |
 | `src/street_life.h` | 11 | the crowd: who is out, where they go, what they do |
@@ -110,10 +112,11 @@ Trust the files over this table when they disagree.
 | `src/casino.h` | 11d | slots, blackjack and roulette in the casino hall, for the money in his pocket |
 | `src/gigs.h` | 11f | the phone (T): driving people and delivering for the apps CANOE and CHIPMUNK. Offers from the pack's doors by hour and weather, pay, stars, goods that cool and break; a trip taken is the job `Missions::GIG` |
 | `src/trades.h` | 11i | work with working vehicles (`Missions::TRADE`): trucking from dock to dock with coupling by hand; `trades_plough.inc` the city's truck, snow or water; `trades_tow.inc` the tow truck, deck and winch; `trades_repo.inc` repossession, a rank of towing; `trades_bins.inc` the garbage round, with what `collection.h` has laid out. Places at docks and waiting vehicles: `trades_places.inc`, found by the script word `docks`. Tests: `linux/trades.inc` |
+| `src/fire.h` | 11i2 | fires: `Fires` keeps what burns (hot points with fuel under them), water, the hose and monitor of the player, and the engine with crew that comes to burning cars and bad crashes. All of it lives in one game only. Online others see truck, lamps and water, because `Vehicle::jet` and `used` travel in `VehS::ex`. `fx_hose.inc` makes the stream from those numbers, in replays too. The job: `trades_fire.inc`. Stations: rows `VK_PUMPER` in `trades_places.inc`, found by the script word `halls`. Tests: `linux/fire.inc` |
 | `src/riding.h` | 11g | taking the bus: waiting, paying, seat, bell, doors, skipping ahead; the others on board |
 | `src/bus_page.h` | 11h | routes, stops and next buses on the map (T), how to get somewhere by bus, the rows on the phone |
 | `src/stories.h` | 11i | stories in chapters: the table they are written in, the steps, people and cars that stand about, memory in the save, the page STORIES, the marker. A running chapter is the job `Missions::STORY`. Guide: [stories](stories.md) |
-| `src/tales.inc`, `src/tale_*.h` | - | the stories themselves, a file each |
+| `src/tales.inc`, `src/tale_*.h` | - | the stories themselves, a file each. `tale_oval.h` (Lefts Only) also holds laps behind and against number 8, and who brings his race car to the shed; hands for testing it: `linux/tale_oval.inc` |
 | `src/plays.h` | 11j | small games on a panel for a step of a story (`play()`): memory, two coins by ear, a stove, seats, a seam, quiz, slips, a stone, humidity, sitting still, follow spot, laser tag, tent ropes, a cut, a grill, trays, two prints. Keys through `playKeys` in `missions.h` |
 | `src/observatory.h` | 11k | the Hume Cronyn Observatory: dome, slit, finder, eyepiece, and the evening's three things out of `heavens()` |
 | `src/tale_locals.h` | - | one small task for each local business, each with a switch that is off until the business has agreed: [locals](locals.md) |

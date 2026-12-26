@@ -96,6 +96,22 @@ static CarDef nowDef(int kind) {
       d.roofUp = .02f, d.crown = .08f, d.roofW = .99f;
       d.bowF = .22f, d.bowR = .02f, d.bowT = .08f, d.edge = .09f;
       break;
+    case VK_PUMPER:  // the cab alone: a flat face over the bumper, which car_pumper.inc draws with the rest
+      d.plan = {{4.27f, 0}, {4.268f, .50f}, {4.255f, .90f}, {4.20f, 1.12f}, {4.08f, 1.215f}, {3.8f, 1.24f}, {2.5f, 1.243f}, {.95f, 1.243f}, {.77f, 1.235f}, {.725f, 1.17f}, {.72f, .6f}, {.72f, 0}};
+      d.sh = {{.72f, 1.66f}, {4.27f, 1.66f}};
+      d.ctr = {{.72f, 1.66f}, {4.27f, 1.66f}};
+      d.side = {{.44f, .03f}, {.54f, 0}, {1.66f, 0}};
+      d.nose = {{.44f, .02f}, {.54f, 0}, {1.66f, 0}};
+      d.tail = {{.44f, 0}, {1.66f, 0}};
+      d.over = {{0, .006f}, {5, .006f}};
+      d.overF = d.overR = .006f, d.rs = .02f;
+      d.y0 = .44f, d.yb = .52f, d.yF = .52f, d.yR = .52f;
+      d.ra = .615f, d.flare = .012f, d.axR = -9;
+      d.A[0] = {4.20f, 1.67f}, d.A[1] = {4.15f, 2.12f}, d.A[2] = {4.02f, 2.50f};
+      d.C[0] = {.75f, 1.67f}, d.C[1] = {.75f, 2.12f}, d.C[2] = {.75f, 2.50f};
+      d.roofUp = .004f, d.crown = .045f, d.roofW = 1.12f;
+      d.bulge = .010f, d.bowF = .05f, d.bowR = .003f, d.bowT = .045f, d.edge = .07f;
+      break;
     default:  // minivan: the hood hardly more than a lid, long roof
       d.plan = {{2.58f, 0}, {2.567f, .355f}, {2.53f, .64f}, {2.43f, .844f}, {2.22f, .952f}, {1.7f, .99f}, {.5f, .997f}, {-.6f, 1}, {-1.47f, .997f}, {-2.14f, .97f}, {-2.39f, .885f}, {-2.515f, .71f}, {-2.568f, .38f}, {-2.58f, 0}};
       d.sh = {{-2.58f, 1.15f}, {-1.6f, 1.14f}, {0, 1.105f}, {1.3f, 1.07f}, {1.8f, 1.035f}, {2.22f, .97f}, {2.47f, .908f}, {2.58f, .895f}};

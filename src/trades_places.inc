@@ -37,6 +37,18 @@
     {{-2651.8f, -333.6f}, 160.6f, "the dock on Oxford Street West", 1},
     {{2568.6f, 6118.7f}, -100.1f, "the dock on Greenfield Drive", 1},
     {{-5260.3f, -3805.7f}, 157.1f, "the dock on Fanshawe Park Road", 1},
+#elif defined HALLS  // where a pumper stands before each fire station
+    {{1862.5f, 4091.4f}, -107.6f},
+    {{-6835.3f, 2488.4f}, -63.7f},
+    {{-3435.9f, 3316.7f}, -103.9f},
+    {{-3597.6f, 64.5f}, -83.3f},
+    {{949.0f, 213.2f}, 69.8f},
+    {{255.0f, -1761.1f}, -21.2f},
+    {{4424.4f, 2321.3f}, -6.2f},
+    {{7706.0f, -1387.0f}, -110.7f},
+    {{-2384.2f, -3909.9f}, -22.8f},
+    {{161.0f, -5953.0f}, 68.0f},
+    {{3107.6f, -4312.0f}, -47.9f},
 #else
     {VK_SEMI, "TRUCKING", {2526.1f, -193.3f}, -22.1f, 0xe6e7e6},
     {VK_SEMI, "TRUCKING", {5009.1f, -4465.2f}, -110.3f, 0xe6e7e6},

@@ -476,7 +476,7 @@ struct Replay {
     if (dot(m, m) > R * R + 4) return false;
     quat c = qconj(o.q);
     const vec3 A = qrot(c, e - o.p) - vec3{0, q.cy, 0}, d = qrot(c, p - e);
-    bool tall = q.cls != VC_CAR || o.kind == VK_BUS || o.kind == VK_TRUCK || o.kind == VK_VAN || longNose(o.kind) || noCabin(o.kind);
+    bool tall = q.cls != VC_CAR || o.kind == VK_BUS || o.kind == VK_TRUCK || o.kind == VK_PUMPER || o.kind == VK_VAN || longNose(o.kind) || noCabin(o.kind);
     float deck = tall ? 0 : clampf(std::max(bodyTop(o.kind, q.half.x * .78f), bodyTop(o.kind, -q.half.x * .85f)) - q.cy, -q.half.y * .5f, q.half.y);
     for (int k = 0; k < (tall ? 1 : 2); k++) {
       vec3 a = A, h = q.half;
@@ -548,7 +548,7 @@ struct Replay {
         const VehS &o = recd.veh((long)q, b.veh);
         vec3 e = eyeAt(s, q), f = norm(aimAt(s, q) - e);
         float k = .90f;
-        if (s.type == SH_CABIN && (VEH[o.kind].cls != VC_CAR || o.kind == VK_BUS || o.kind == VK_TRUCK || longNose(o.kind))) return 0;
+        if (s.type == SH_CABIN && (VEH[o.kind].cls != VC_CAR || o.kind == VK_BUS || o.kind == VK_TRUCK || o.kind == VK_PUMPER || longNose(o.kind))) return 0;
         if (s.type != SH_CABIN && stuck(e, (long)q, b.veh)) k = -1.5f;
         if (qrot(o.q, {0, 1, 0}).y < .75f) k *= .5f;
         if (len(b.v) < 7 && s.type != SH_CABIN) k *= .6f;
@@ -1944,7 +1944,7 @@ static void stuntStep(float dt) {
     sk8.rec.valid = false;
     if (hero.mode == PM_CAR && v >= 200) {
       hero.cash += v / 10;
-      if (m > 1) gDash.say(fmt("STYLE x%d", m), "+$" + commas(v / 10), 0x7ae0ff, 2.6f);
+      if (m > 1) sk8.popup(fmt("STYLE x%d  +$", m) + commas(v / 10), {.48f, .88f, 1, 1}, 22, 2.6f);  // in the column, not over the road
       snd.play(SX_CASH, .4f);
     }
     gEvents.push(EV_TRICK, hero.p, (float)v, hero.veh, 0);
@@ -2000,7 +2000,7 @@ struct Moments {
   static std::string a_(int kind) {
     static const char *n[VK_N] = {"A CAB", "A SEDAN", "A COMPACT", "A SPORTS CAR", "A MUSCLE CAR", "AN SUV",    "A LIMO",   "A POLICE CAR",
                                   "A VAN", "A TRUCK", "A BUS",     "A TANK", "A HELICOPTER", "A PLANE", "A MOTORCYCLE", "A CHOPPER",    "A SCOOTER", "A BICYCLE", "A LAV",
-                                  "AN SUV", "A PICKUP", "A SEDAN", "A HATCHBACK", "A MINIVAN", "A TRACTOR TRAILER", "A TRAILER", "A STOCK CAR", "A HEAVY TRUCK"};
+                                  "AN SUV", "A PICKUP", "A SEDAN", "A HATCHBACK", "A MINIVAN", "A TRACTOR TRAILER", "A TRAILER", "A STOCK CAR", "A HEAVY TRUCK", "A FIRE TRUCK"};
     return n[kind];
   }
   void close() {
