@@ -177,7 +177,7 @@ struct Wet {
     if (gEnv.rain < .02f || gEnv.white > .5f) return;
     const int a0 = (int)floorf(eye.x * 2) - N / 2, b0 = (int)floorf(eye.z * 2) - N / 2;
     turn = (turn + 61) % (N * N);  // and a few again: a tile may have come since
-    for (int k = turn; k < turn + 6; k++) A[k % (N * N)] = 1 << 30;
+    for (int k = turn; k < turn + 61; k++) A[k % (N * N)] = 1 << 30;
     int left = 500;
     for (int b = b0; b < b0 + N && left; b++)
       for (int a = a0; a < a0 + N && left; a++) {
