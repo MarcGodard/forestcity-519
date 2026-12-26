@@ -2202,7 +2202,7 @@ inline float Traffic::kerbRoom(const Agent &a, int lane, float s, float want) co
 }
 // Has he heard the siren, and got over the surprise? A learner takes longer.
 inline bool Traffic::yields(const Agent &a) const {
-  return a.hark > 0 && a.heard > .5f + (a.gen * 2654435761u >> 24) * (1.5f / 255) + (learns(a.kind, a.col) ? 1.2f : 0);
+  return a.hark > 0 && a.heard > .3f + (a.gen * 2654435761u >> 24) * (.9f / 255) + (learns(a.kind, a.col) ? 1.2f : 0);
 }
 // Could the siren get past where he is, with him that far right of the middle of his lane? Whoever stands beside him counts as well; who drives is gone by then.
 inline bool Traffic::leaves(const Agent &a, float lat) const {
@@ -2384,10 +2384,11 @@ inline void Traffic::think(int i) {
                                          : std::max(round, mid_ - sp.half.z + (tr && !two ? .35f : -.2f));  // on a narrow street a little over the middle: who comes the other way still has room
     const int first = h.who;
     const float first_ = h.d;  // he needs room to get back to his own side before the junction
+    const bool queue = gTown.on && !two && first < 1000 && ag[first].halt == H_NONE && !l.link && end < 40 && gMap.node[l.n1].signal;  // at the lights he may pass a left turner on the right, never on the left: he would stand nose to nose with those who turn left from the other side, and nobody gets out of that
     float bestD = h.d + 5, bl = a.latT;
     for (float q : {.55f, -.55f, 1.05f, -1.05f, 1.3f, -1.3f, wide, -wide}) {
       q += a.home;
-      if (q > right || -q > left || (a.bus >= 0 && first < 1000 && ag[first].halt == H_NONE && fabsf(q - a.home) > .6f) || (!two && a.wait < 1.2f && v > 1 && fabsf(q - a.home) > 1.3f)) continue;
+      if (q > right || -q > left || (queue && q < std::min(a.lat, a.home) - .1f) || (a.bus >= 0 && first < 1000 && ag[first].halt == H_NONE && fabsf(q - a.home) > .6f) || (!two && a.wait < 1.2f && v > 1 && fabsf(q - a.home) > 1.3f)) continue;
       Hit e = probe(a, q, a.wait > 8 ? .08f : .16f);
       if (e.d > bestD + fabsf(q - a.home) * 2) bestD = e.d, bl = q, h = e;
     }
@@ -3002,7 +3003,7 @@ inline void Traffic::hear(vec3) {
         const bool his = gTown.on && v.siren && (v.id == hero.veh || v.kind == VK_PUMPER);  // an engine on its way has the same rights
         if (his && v.id == hero.veh && len(v.v) > 3) rushed = gTime;  // who stands with the siren on for long is there, and the others may go by
         const vec3 f = his && len(v.v) < 4 ? norm(flat(v.fwd())) : norm(flat(v.v));
-        const float reach = gTown.on && v.siren ? 70 + 4 * len(v.v) : 35 + 2.5f * len(v.v);  // the whole queue before him, or nobody at its head makes the room
+        const float reach = gTown.on && v.siren ? 100 + 4 * len(v.v) : 35 + 2.5f * len(v.v);  // the whole queue before him, or nobody at its head makes the room
         for (auto &a : ag)
           if (a.on && a.st == T_DRIVE && a.car != v.id) {
             const vec3 d = a.p - v.p;
