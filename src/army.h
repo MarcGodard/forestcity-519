@@ -18,9 +18,10 @@ struct Army {
     int car = -1, left = 0;  // left: rounds of this burst
     uint32_t gen = 0;
     Pilot pilot;
-    float fire = 4, still = 0, drive = 0, look = 0, spread = 1;
+    float fire = 4, still = 0, drive = 0, look = 0, spread = 1, idle = 0;  // idle: seconds it has been good for nothing
   };
   Unit u[3];
+  std::vector<std::pair<int, uint32_t>> wreck;  // left by their crews, game.h gives them to the traffic to clear away
   float clock = -1, again = 0;  // clock: seconds since the army was called, below 0 it has not been
   int told = 0, waves = 0, shots = 0, hits = 0;
   bool lost = false;  // one of them was left behind
@@ -38,7 +39,7 @@ struct Army {
   // ---- what a hit does. size: 1 a shell, .3 a round of 25 mm. dir: the way it flies ----
   void hit(int i, vec3 p, vec3 dir, float size, int by) {
     Vehicle &c = cars.v[i];
-    if (!c.on || c.wrecked || !armoured(c.kind)) return;
+    if (!c.on || c.wrecked || c.guest || !armoured(c.kind)) return;  // guest: whoever drives it counts for himself
     const float x = qrot(qconj(c.q), dir).x;
     const int side = x > .6f ? 2 : x < -.6f ? 0 : 1;  // front, side, back
     static const float SHELL[3] = {.16f, .25f, .48f}, ROUND[3] = {.018f, .034f, .085f};
@@ -141,6 +142,7 @@ struct Army {
   // ---- one of them ----
   void leave(Unit &q, Vehicle &c) {  // the crew gets out and runs
     q.out = true;
+    wreck.push_back({c.id, c.gen});
     c.driver = DR_NONE, c.in = VehCtl(), c.in.hand = true, c.mission = c.kept = false;
     for (int k = 0; k < 2; k++) {
       const vec3 p = c.at({-1, 0, (k ? -1.f : 1.f) * (c.s().half.z + .8f)});
@@ -149,12 +151,13 @@ struct Army {
         n.job = Actor::FLEE, n.post = c.p;
       }
     }
-    if (steel()) gDash.talk("ARMY", c.kind == VK_TANK ? "Tank is burning. Everybody out!" : "We are hit. Bail out, bail out!");
+    if (steel()) gDash.talk("ARMY", c.kind == VK_TANK ? "This one is done. Everybody out!" : "We are hit. Bail out, bail out!");
   }
   void unit(Unit &q, float dt) {
     Vehicle &c = cars.v[q.car];
     if (!c.on || c.gen != q.gen) return void(q.on = false);
-    if (!q.out && (c.wrecked || c.beaten >= 1 || c.driver != DR_COP)) leave(q, c);
+    q.idle = c.beaten >= .75f || waterY(c.p.x, c.p.z) > c.p.y + 1 ? q.idle + dt : 0;  // cannot shoot any more, or lies in the river: nobody waits for ever for it
+    if (!q.out && (c.wrecked || c.beaten >= 1 || c.driver != DR_COP || q.idle > 15)) leave(q, c);
     const float D = len(c.p - hero.p);
     if (q.out) return;
     if (clock < 0 || D > 500) {  // home, by the next road
