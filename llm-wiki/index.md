@@ -26,10 +26,12 @@ bundle supplies continuity, provenance, and progressive discovery.
   with cause in the code, remedy and cost.
 - [Remembered places](remembered-places.md): what stands for places Londoners
   remember, its sources, and what is a guess.
-- [How to write a story](stories.md): the table, the steps, how to test it.
 - [Delaware Speedway](speedway.md): what is measured and what is guessed, what the
   wider map changes, a design for races among friends.
 - [Banks of creeks and rivers](banks.md): what is measured, how the pack stores slopes, traps.
+- [Small tasks at local businesses](locals.md): what is played at each, and why
+  every one is off until the business agreed.
+- [How to write a story](stories.md): the table, the steps, how to test it.
 - [High Water](tales/high-water.md), a story that is built: what in it is fact, and where
   that was read.
 - Story plans, not built: `llm-wiki/tales/`, one file each, written for the kit of

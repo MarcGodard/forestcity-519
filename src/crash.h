@@ -92,6 +92,7 @@ struct Hull {
                 cz = k == 0 || k == LZ - 1 ? std::min(sz * .72f, .46f) : .22f, cy = j == 2 ? std::min(sy * .60f, .55f) : .16f;
           lo[n0] = {i < 3 ? -.12f : -cx, -cy, k < 2 ? -.14f : -cz};
           hi[n0] = {i > 3 ? .12f : cx, j == 0 ? .22f : j == 2 && e == 1 && !tall ? .44f : .26f, k < 2 ? cz : .14f};
+          if (kind == VK_TRUCK && j == 2 && (i == 3 || i == 4)) lo[n0].x = -sx * (i == 4 ? .82f : .35f), lo[n0].y = -std::min(sy * .7f, i == 4 ? .85f : .45f);  // upper front edge of the box: thin sheet, a low bridge rolls it back over the load
           give[n0] = e == 0 ? 1 : e == 1 ? .7f : j == 2 ? .5f : .34f;
         }
     vec3 b = h * h;
@@ -993,6 +994,8 @@ static void resolve(std::vector<Hit> &hits, float dt) {
         ra.y -= dive * fabsf(dot(h.n, a.X)), rb.y -= dive * fabsf(dot(h.n, b->X));
     }  // bumpers, sills and crossmembers take a push over their whole height, so it goes in near the middle of mass and not at the lowest node, or the struck
        // car would be tipped over the nose of the other. At real speed it still may be, and whatever is hit on the nose lifts its tail
+    const bool lid = !b && h.sol >= 0 && a.c->s().cls == VC_CAR && a.Y.y > .5f && W.sol[h.sol].y0 > a.G.y + .7f && fabsf(h.n.y) < .5f;  // the edge of a bridge catches only the top of him: sheet that tears, while the frame below runs on
+    if (lid) ra.y *= .45f;
     vec3 rel = a.c->v + cross(a.c->w, ra) - (b ? b->c->v + cross(b->c->w, rb) : vec3{0, 0, 0});
     h.v0 = -dot(rel, h.n);
     vec3 tv = rel + h.n * h.v0;
@@ -1038,7 +1041,7 @@ static void resolve(std::vector<Hit> &hits, float dt) {
     }  // what one of them cannot take any more the other one has to
     h.left = h.depth - took;
     if (h.left < .03f)
-      h.cap = std::min(ya, yb) * dt * h.wide * (b ? ca && cb ? .62f : .24f : 1) * (1 + 2.6f * full * full);
+      h.cap = std::min(ya, yb) * (lid ? .18f : 1.f) * dt * h.wide * (b ? ca && cb ? .62f : .24f : 1) * (1 + 2.6f * full * full);
     else
       h.e = .08f;
   }
@@ -2430,7 +2433,7 @@ inline void Garage::write(Snap &s) const {
     if (c.kind == VK_MINIVAN) o.ex[6] = std::min(1.f, c.slid);
     if (c.kind == VK_TRAILER) o.ex[0] = c.tow >= 0 ? c.run[0] : 1;  // legs
     if (ploughs(c.kind, c.col)) o.ex[1] = c.run[1], o.ex[2] = c.recoil;  // blade, wing
-    if (tows(c.kind, c.col)) o.ex[0] = c.run[0], o.ex[1] = c.run[1];
+    if (tows(c.kind, c.col)) o.ex[0] = c.run[0], o.ex[1] = c.run[1], o.ex[2] = c.tow + 1.f, o.ex[3] = c.recoil;  // whom the cable holds, and how slack it is
     if (hauls(c.kind, c.col)) o.ex[0] = c.run[0], o.ex[1] = (float)c.crew[0], o.ex[2] = (float)c.crew[1];
     if (armoured(c.kind)) o.ex[0] = c.aim, o.ex[1] = c.tilt, o.ex[2] = c.recoil, o.ex[3] = c.run[0], o.ex[4] = c.run[1];
     o.lean = c.lean;

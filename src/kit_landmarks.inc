@@ -1728,8 +1728,6 @@
       m.bbox({-dw * .5f - .2f, y - .3f, -.3f}, {dw * .5f + .2f, y, .08f}, 0);
       const int n = std::max(2, (int)roundf(dw / 1.5f));
       for (int i = 0; i <= n; i++) m.bbox({-dw * .5f + dw * i / n - .06f, .2f, -.3f}, {-dw * .5f + dw * i / n + .06f, y - .2f, .1f}, 0);
-      m.st = S(0xfff0d0, M_GLOW, .5f, .3f);
-      m.bbox({-dw * .5f, y - .45f, .02f}, {dw * .5f, y - .33f, .12f}, 0);
     }
     const int n = (int)k.num("posts", std::max(2.f, roundf(w / 7) + 1));
     for (int i = 0; i < n; i++) {

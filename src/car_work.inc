@@ -219,8 +219,12 @@ static void towGear(Mesh &d, int part) {
   for (float z : {-.42f, .42f}) m.bbox({a + .3f, y - .20f, z - .05f}, {b, y - .10f, z + .05f});
   m.bbox({a - .16f, y - .10f, -w + .06f}, {a, y - .045f, w - .06f});  // the lip it rides up on
   m.st = S(0x2c2e31, M_METAL, .5f);
-  m.cyl({b - .22f, y + .17f, -.24f}, {b - .22f, y + .17f, .24f}, .11f, .11f, 12, true);  // the winch
-  m.bbox({b - .40f, y, -.32f}, {b - .04f, y + .08f, .32f});
+  const float wx = TowDeck::DRUM, wy = TowDeck::DRUM_Y;  // the winch: what turns on it is drawn by Trades::cables()
+  m.bbox({b - .36f, y, -.32f}, {b - .04f, y + .05f, .32f});
+  for (float z : {-.215f, .215f}) m.bbox({wx - .05f, y + .05f, z - .012f}, {wx + .05f, wy + .03f, z + .012f});
+  m.cyl({wx, wy, .22f}, {wx, wy, .36f}, .075f, .075f, 12, true);  // its motor
+  m.st = S(0x8d9196, M_METAL, .45f, 0, .7f);
+  for (int i = 0; i < 12; i++) m.cyl({wx, wy, lerp(-.17f, .17f, i / 12.f)}, {wx, wy, lerp(-.17f, .17f, (i + 1) / 12.f)}, TowDeck::WOUND, TowDeck::WOUND - .006f, 12, false);
   for (int i = 0; i < 12; i++)
     for (float z : {-w - .001f, w + .001f}) m.st = S(i & 1 ? 0xf0f0ee : 0xc01c18, M_PLAIN, .35f), m.box({lerp(a + .3f, b - .3f, i / 11.f), y - .05f, z}, {.16f, .025f, .002f});
 }
