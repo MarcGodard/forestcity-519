@@ -2426,7 +2426,7 @@ inline void Garage::write(Snap &s) const {
     if (c.kind == VK_MINIVAN) o.ex[6] = std::min(1.f, c.slid);
     if (c.kind == VK_TRAILER) o.ex[0] = c.tow >= 0 ? c.run[0] : 1;  // legs
     if (ploughs(c.kind, c.col)) o.ex[1] = c.run[1], o.ex[2] = c.recoil;  // blade, wing
-    if (tows(c.kind, c.col)) o.ex[0] = c.run[0], o.ex[1] = c.run[1];
+    if (tows(c.kind, c.col)) o.ex[0] = c.run[0], o.ex[1] = c.run[1], o.ex[2] = c.tow + 1.f, o.ex[3] = c.recoil;  // whom the cable holds, and how slack it is
     if (hauls(c.kind, c.col)) o.ex[0] = c.run[0], o.ex[1] = (float)c.crew[0], o.ex[2] = (float)c.crew[1];
     if (armoured(c.kind)) o.ex[0] = c.aim, o.ex[1] = c.tilt, o.ex[2] = c.recoil, o.ex[3] = c.run[0], o.ex[4] = c.run[1];
     o.lean = c.lean;

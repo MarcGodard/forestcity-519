@@ -2152,6 +2152,8 @@ struct Take {
       if (Vehicle *t = hero.veh < 0 ? Trades::of(trades.bed) : nullptr) return void(player.enter(t->id));  // the first time only back into the cab
       ::W.stream(trades.drop_, {0, 0, 0}, true);
       if (Vehicle *t = Trades::wrecker()) place(*t, {trades.drop_.x, trades.drop_.z}, Trades::docks()[trades.call.dock].yaw * PI / 180), hero.p = t->p;
+    } else if (c.what == "towkind") {
+      for (auto &q : trades.calls) q.kind = (int)n[0];
     } else if (c.what == "tradeset")
       trades.done[(int)n[0] & 3] = (int)n[1];
     else if (c.what == "calls")
@@ -2487,7 +2489,7 @@ struct Take {
             }
           }
           if (i % 60 == 0) fprintf(stderr, "stroll: planted feet slide %.1f %% of the way\n", 100 * slid / std::max(1e-6, went));
-        } else if (c.what == "from" || c.what == "stand") {
+        } else if (c.what == "from" || c.what == "stand" || c.what == "towcam") {
           from = &c;
         } else if (c.what == "eye") {
           eye = &c;
@@ -3632,6 +3634,7 @@ struct Take {
         const vec3 f = hero.veh >= 0 ? norm(flat(cars.v[hero.veh].fwd())) : yawDir(hero.yaw);
         v = View();
         v.at = hero.p + vec3{0, .5f, 0}, v.eye = hero.p + f * from->n[0] + vec3{-f.z, 0, f.x} * from->n[1] + vec3{0, from->n[2], 0};
+        if (from->what == "towcam") towCam(v, from->n);
         if (from->what == "stand") v.at = hero.p + vec3{0, .9f, 0}, v.eye = {from->n[0], (gTown.on ? gTown.lift(from->n[0], from->n[1]) : 0) + from->n[2], from->n[1]}, v.fov = clampf(3.4f / std::max(3.f, len(v.eye - v.at)), .07f, .9f);
       }
       if (filmed) {

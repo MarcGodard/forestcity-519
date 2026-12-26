@@ -1059,6 +1059,7 @@ struct Game {
     wild.draw(b, s, v);
     if (!gTown.on) harbor.draw(b, v);
     missions.draw(b, s, v);
+    Trades::cables(b, s, v);
     stories.draw(b, s, v);
     if (mode != REPLAY) beam.draw(s, v);
     riding.draw(b, s, v);

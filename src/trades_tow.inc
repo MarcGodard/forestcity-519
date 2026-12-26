@@ -237,7 +237,8 @@
         nose = fabsf(wrapPi(c->yaw() - t->yaw())) < PI / 2;
         along = from_ = TowDeck::TAIL + (l.x - TowDeck::foot());
         side_ = l.z, askew = wrapPi(c->yaw() - t->yaw() - (nose ? 0 : PI));
-        rest_ = TowDeck::HEAD - .12f - c->s().half.x;
+        rest_ = restOf(c->kind, nose);
+        t->recoil = 1;
         cars.couple(t->id, c->id), c->mission = c->locked = true, c->siren = false;
         noiseAt(SX_CLANK, at, .6f, 1.2f);
         stage = BED_WINCH, bedT = 0, toLevers(*t);
@@ -245,7 +246,8 @@
       }
       case BED_WINCH:
         if (drivesOff()) return lay(*t, *c);
-        along = std::min(rest_, along + .75f * dt * smooth(0, .6f, bedT));
+        t->recoil = std::max(0.f, t->recoil - dt / .7f);  // first the cable comes tight
+        along = std::min(rest_, along + .75f * dt * (1 - smooth(.1f, .5f, t->recoil)));
         if (fmodf(gTime, .7f) < dt) noiseAt(SX_PACKER, t->at({-.3f, 1.4f, 0}), .35f, 1.2f);
         lay(*t, *c);
         if (along >= rest_) stage = BED_BACK, bedT = 0, noiseAt(SX_CLANK, c->p, .5f, .8f);
@@ -285,6 +287,117 @@
         if (!drivesOff() && move(0, 4)) stage = BED_UP;
         return;
     }
+  }
+  // Its nose before the winch, as long as its hind wheels are well on the deck: a long one reaches over the drum with its bumper.
+  static float restOf(int kind, bool nose_) {
+    const VehSpec &s = VEH[kind];
+    return std::min(TowDeck::HEAD - .12f - s.half.x, std::max(TowDeck::HEAD - .90f - s.half.x, TowDeck::TAIL + .30f + (nose_ ? -s.axR : s.axF)));
+  }
+  // The cable from the drum to the car, and the straps over its wheels: all from the snapshot, so that films and replays have them too.
+  static void cables(MB &b, const Snap &s, const View &v) {
+    for (const VehS &t : s.veh_)
+      if (t.kind == VK_WORK && tows(t.kind, t.col) && len(t.p - v.eye) < 70 && t.burn < .5f) cableOf(b, s, t);
+  }
+  static void cableOf(MB &b, const Snap &s, const VehS &t) {
+    const mat4 was = b.X;
+    const float u = t.ex[0], tip = TowDeck::tip(u);
+    const auto deck = [&](vec3 p) { return t.p + qrot(t.q, TowDeck::at(u, p)); };
+    const auto flat_ = [&](vec3 w) {  // the other way: into the axes of the deck as if it lay flat
+      const vec3 l = qrot(qconj(t.q), w - t.p);
+      const float x = l.x - TowDeck::PX, y = l.y - TowDeck::PY;
+      return vec3{TowDeck::PX + TowDeck::slide(u) + cosf(tip) * x + sinf(tip) * y, TowDeck::PY - sinf(tip) * x + cosf(tip) * y, l.z};
+    };
+    const int k = (int)lroundf(t.ex[2]) - 1;
+    const VehS *c = k >= 0 && k < VEH_MAX && s.veh_[k].kind >= 0 && VEH[s.veh_[k].kind].cls == VC_CAR && len(s.veh_[k].p - t.p) < 25 ? &s.veh_[k] : nullptr;
+    const vec3 from = deck({TowDeck::DRUM - .02f, TowDeck::DRUM_Y + TowDeck::WOUND, 0});
+    const float r = .0085f;
+    vec3 to = deck({TowDeck::HEAD - .74f, TowDeck::TOP + .03f, .05f}), out = norm(deck({-1, TowDeck::TOP, 0}) - deck({0, TowDeck::TOP, 0}));
+    float slack = .35f;
+    if (c) {
+      const int e = dot(qrot(c->q, {1, 0, 0}), qrot(t.q, {1, 0, 0})) < 0;
+      vec3 p = carArt.info[c->kind].pull[e][c->broken >> (e ? VP_BUMP_R : VP_BUMP_F) & 1];
+      if (c->dent >= 0) p += latticeAt(VEH[c->kind], gDents.d[c->dent].d, p);
+      const vec3 ax = qrot(c->q, {e ? -1.f : 1.f, 0, 0});
+      const vec3 eye = c->p + qrot(c->q, p) + ax * .035f;
+      b.st = S(0x55585c, M_METAL, .5f, 0, .7f);
+      b.cyl(eye - ax * .09f, eye + ax * .012f, .013f, .013f, 8, true);  // the tow eye of the car
+      slack = sat(t.ex[3]), to = eye, out = norm(eye - from);
+    }
+    const vec3 up = deck({0, 1, 0}) - deck({0, 0, 0});
+    const float L = len(to - from), hook = std::min(.13f, L * .4f);
+    const vec3 end = to - out * hook;
+    // tight it is a straight line, and that clears the edge of the deck; slack it lies on whatever is below it
+    std::vector<vec3> w;
+    const int N = slack > .01f ? 22 : 1;
+    for (int i = 0; i <= N; i++) {
+      const float q = i / (float)N;
+      vec3 p = lerp(from, end, q) - up * (slack * std::min(.9f, .16f * L) * 4 * q * (1 - q));
+      if (i && i < N) {
+        const vec3 d = flat_(p);
+        if (d.x > TowDeck::TAIL - .16f) p = deck({d.x, std::max(d.y, TowDeck::TOP + r + (fabsf(d.z) > 1.12f ? .10f : .012f)), d.z});
+        else if (c)
+          if (const vec3 l = qrot(qconj(c->q), p - c->p); l.y < r + .01f) p = c->p + qrot(c->q, {l.x, r + .01f, l.z});
+      }
+      w.push_back(p);
+    }
+    b.st = S(0x9a9ea3, M_METAL, .42f, 0, .75f);
+    b.tube(w, r, 7);
+    {  // the hook: a sleeve on the cable, a shank, the bend through the eye
+      const vec3 d = norm(to - end), n = norm(projPlane(up, d));
+      b.st = S(0x3b3d40, M_METAL, .5f, 0, .6f);
+      b.cyl(end - d * .05f, end + d * .02f, .015f, .015f, 8, true);
+      b.st = S(0xb02318, M_METAL, .5f, 0, .3f);
+      std::vector<vec3> h{end + d * .02f};
+      const vec3 m = to - d * .026f;
+      for (int i = 0; i <= 7; i++) {
+        const float a = lerp(-.75f, 1.45f, i / 7.f) * PI;
+        h.push_back(m - d * (cosf(a) * .030f) - n * (sinf(a) * .030f));
+      }
+      if (hook > .08f) b.tube(h, .0095f, 6);
+    }
+    // the two cheeks of the drum turn with what it winds in
+    const float turn = L / TowDeck::WOUND;
+    b.X = mTrans(t.p) * mQuat(t.q);
+    for (float z : {-.185f, .185f}) {
+      const auto at = [&](float a, float q, float dz) { return TowDeck::at(u, {TowDeck::DRUM + cosf(a) * q, TowDeck::DRUM_Y + sinf(a) * q, z + dz}); };
+      b.st = S(0x2c2e31, M_METAL, .5f, 0, .5f);
+      b.cyl(at(0, 0, -.006f), at(0, 0, .006f), .118f, .118f, 14, true);
+      b.st = S(0xd8b020, M_PLAIN, .5f);
+      for (int i = 0; i < 4; i++) b.cyl(at(turn + i * PI / 2, .093f, -.010f), at(turn + i * PI / 2, .093f, .010f), .013f, .013f, 6, true);
+    }
+    // straps, once the deck is home: from the deck up over each tire and down again
+    if (c && u < .002f) {
+      const VehSpec &q = VEH[c->kind];
+      const vec3 *dn = c->dent >= 0 ? gDents.d[c->dent].d : nullptr;
+      b.X = mTrans(c->p) * mQuat(c->q);
+      for (int i = 0; i < 4; i++) {
+        if (c->broken >> (VP_WHEEL_FL + i) & 1) continue;
+        const vec3 h = wheelHub(c->kind, i, c->susp[i], dn);
+        const float mid = h.z + sgn(h.z) * q.wheelW * .20f, R_ = q.wheelR + .006f, a0 = .12f, foot = h.x > 0 ? 1.f : -1.f;
+        std::vector<vec2> p{{R_ + .045f, .004f - h.y}};
+        for (int j = 0; j <= 12; j++) {
+          const float a = lerp(a0, PI - a0, j / 12.f);
+          p.push_back({cosf(a) * R_, sinf(a) * R_});
+        }
+        p.push_back({-R_ - .045f, .004f - h.y});
+        b.st = S(0xe0a21a, M_CLOTH, .85f);
+        for (size_t j = 0; j + 1 < p.size(); j++) {
+          const vec2 A = p[j], B = p[j + 1], t2 = norm(B - A), n{t2.y, -t2.x};
+          const float hw = .026f, th = .005f;
+          const auto P = [&](vec2 o, float side, float lift) { return vec3{h.x + o.x + n.x * lift, h.y + o.y + n.y * lift, mid + side * hw}; };
+          b.quad(P(A, 1, th), P(B, 1, th), P(B, -1, th), P(A, -1, th));
+          b.quad(P(A, -1, 0), P(B, -1, 0), P(B, 1, 0), P(A, 1, 0));
+          for (float g : {1.f, -1.f}) {
+            const vec3 a = P(A, g, 0), e = P(B, g, 0), f = P(B, g, th), d = P(A, g, th);
+            g > 0 ? b.quad(a, e, f, d) : b.quad(d, f, e, a);
+          }
+        }
+        b.st = S(0x8d9196, M_METAL, .45f, 0, .7f);
+        b.box({h.x + foot * (R_ + .045f), .035f, mid}, {.012f, .035f, .034f});  // the ratchet, and a ring on the other side
+        b.box({h.x - foot * (R_ + .045f), .012f, mid}, {.012f, .012f, .034f});
+      }
+    }
+    b.X = was;
   }
   static bool roomBehind(const Vehicle &t, const Vehicle &c) {
     const float need = 2 * c.s().half.x + 1;
