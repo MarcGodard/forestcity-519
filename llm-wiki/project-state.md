@@ -375,6 +375,8 @@ Decided by the owner on 2026-12-25:
   trim, roof, porch, windows, ornament); texts alone name style and year of nearly all, from the City's heritage register, which covers the whole city. Photographs stay outside the repository, they are
   for looking only. Order: 1. the house kit learns the missing parts, chosen per house in the data: carved front gable, canted bay and oriel, porch kinds, curved window heads with hoods, eave brackets,
   side hall front. 2. Astra fills them in per street and compares picture and photograph. 3. Houses without a photograph take style and year from the register, else what is usual in their street.
+- Casino (owner, 2026-12-26, low priority): every game in the hall can be played, and like the real thing. Today: slots, blackjack, roulette. Missing: poker (a table with others), baccarat, craps, the
+  wheel of fortune, and machines that differ from each other; chips, cards and hands that are seen to move, dealers who deal.
 - 0.4 release day: the pack goes from 15 to 16 with `banks` and the ground beside water moves by metres. Nothing online compares packs, only `VERSION` in `src/net.h`: raise it there and in the
   server together, server first, or 0.3 and 0.4 players meet at different heights.
 - Bigger planes (owner, 2026-12-25), for 0.5. Today `VK_PLANE` is one small propeller plane, nothing larger stands at the airport or flies over. In this order: a regional plane with two propellers and
