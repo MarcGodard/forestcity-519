@@ -59,8 +59,10 @@ def lay(lands, what, pool):
     WHAT = {k: (STRtree(l), l) for k, l in what.items()}; t = STRtree(lands)
     sq = [q for q in {(i * SIDE, j * SIDE) for g in lands for x0, z0, x1, z1 in [g.bounds] for i in range(math.floor(x0 / SIDE), math.floor(x1 / SIDE) + 1) for j in range(math.floor(z0 / SIDE), math.floor(z1 / SIDE) + 1)} if len(t.query(box(*q, q[0] + SIDE, q[1] + SIDE), predicate="intersects"))]
     with pool() as p: r = p.map(one, sorted(sq), 2)
-    near = lambda l: [g for g in l if g.is_valid and len(t.query(g, predicate="intersects"))]
-    return near([g for a, _ in r for g in a]), near([g for _, a in r for g in a])
+    near = lambda l: [g for g in l if g.is_valid and len(t.query(g, predicate="intersects"))]; own = []
+    for g in near([g for a, _ in r for g in a]):  # a yard ends with its land
+        c = g.intersection(shapely.unary_union([lands[i].buffer(3) for i in t.query(g.buffer(4), predicate="intersects")])); own += [q for q in getattr(c, "geoms", [c]) if q.geom_type == "Polygon" and q.area > 14]
+    return own, near([g for _, a in r for g in a])
 
 
 def apron(halls, wide):

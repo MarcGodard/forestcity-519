@@ -565,25 +565,27 @@ def oval(c, A):
     return {"slab": cut(Polygon(q["concrete"]).buffer(0), pave), "pave": pave, "gravel": less(unary_union([G_] + [l.buffer(2.7) for l in way]), pave), "wall": W, "bare": unary_union([W.buffer(9), Polygon(q["plaza"]).buffer(5), Polygon([W.exterior.interpolate(W.exterior.project(Point(x, z))).coords[0] for x, z in q["plaza"]] + q["plaza"][::-1]).convex_hull])}
 
 
-def grounds(c, A, B):
+def grounds(c, A, B, roads):
     """The land of plants, plazas and what lies waste, none of which is one slab: asphalt where the city drew a yard, close round the halls elsewhere, and grass. What somebody marks as construction is mostly
-    a field for years: bare earth only along the streets being built in it, and the fence of the site round that."""
+    a field for years: bare earth only along the streets being built in it or laid already for houses to come, and the fence of the site round that."""
     core = 1000 * c.cfg.get("core_km", .8); far = lambda g: g.representative_point().distance(Point(0, 0)) > core
     plant = [g for g, u in c.lu if u == "industrial"]; shop = [g for g, u in c.lu if u in ("retail", "commercial") and far(g)]; line = lambda k, n=2: [LineString([c.xy(*p) for p in l]) for _, l in opened(c.name, k) if len(l) >= n]
     halls = [b[0] for b in B if b[10] <= 0]; ht = STRtree(halls); A["earth"], A["grove"], A["front"], c.sites = [], [], [], []
     edge = line("lotedge"); yard, lane = [], []
-    if c.cfg.get("open", {}).get("lotedge") and not edge: sys.exit(f"citydata/{c.name}/open/lotedge.json is missing, all industrial land would be bare: python3 -I tools/city_open.py {c.name} lotedge lotmark wild tank silo stack roof")
+    gone = [k for k in ("lotedge", "lotmark", "wild") if k in c.cfg.get("open", {}) and not os.path.exists(f"{ROOT}/citydata/{c.name}/open/{k}.json")]
+    if gone: sys.exit(f"citydata/{c.name}/open lacks {', '.join(gone)}: industrial land would lose its yards or trees. First: python3 -I tools/city_open.py {c.name} {' '.join(gone)}")
     if edge: yard, lane = yards.lay(plant + shop + c.waste, {"edge": edge, "drive": line("drive"), "mark": [Point(c.xy(*l[0])) for _, l in opened(c.name, "lotmark")], "house": halls, "street": c.asphalt, "rail": [LineString(c.rail.xy[w["n"]]) for w in c.rail.way if not w["tunnel"]]}, lambda: Pool(CORES))
     had = STRtree(A["lot"]); share = lambda g: sum(A["lot"][i].intersection(g).area for i in had.query(g, predicate="intersects")) / g.area
     park = [g for g in yard if 300 < g.area < 9000 and share(g) < .3 and len(ht.query(g, predicate="dwithin", distance=25))]; yt = STRtree(yard + lane + A["lot"])
     def close(g, bare, drawn): on = [halls[i] for i in ht.query(g, predicate="intersects")]; return list(polys(cut(yards.apron(on, [drawn if len(yt.query(h, predicate="dwithin", distance=6)) else bare for h in on]), g)))
     round_ = [k for g in plant for k in close(g, 14, 4)]; A["front"] = [k for g in shop for k in close(g, 12, 4)]
     A["stalls"] += park; A["lot"] += yard + lane + round_
-    st = STRtree(c.dug) if c.dug else None
+    st = STRtree(c.dug) if c.dug else None; laid = [LineString(r["p"]) for r in roads if r["cls"] in ("residential", "unclassified", "tertiary") and not r["bridge"]]; lt = STRtree(laid)
     for g in c.waste:
-        on = [c.dug[i] for i in st.query(g, predicate="intersects")] if st else []
+        on = [(c.dug[i], 16) for i in st.query(g, predicate="intersects")] if st else []
+        on += [(laid[i], 60) for i in lt.query(g, predicate="intersects") if laid[i].intersection(g.buffer(-8)).length > 40]  # not the one that only passes by
         if not on: continue
-        e = cut(unary_union([l.buffer(16) for l in on]).buffer(14).buffer(-14), g.buffer(-3)); e = less(e, unary_union([halls[i].buffer(9) for i in ht.query(e, predicate="intersects")])); A["earth"] += list(polys(e))
+        e = cut(unary_union([l.buffer(w) for l, w in on]).buffer(14).buffer(-14), g.buffer(-3)); e = less(e, unary_union([halls[i].buffer(9) for i in ht.query(e, predicate="intersects")])); A["earth"] += list(polys(e))
         if g.area < 80000: c.sites += [LineString(q.exterior.coords) for q in polys(g.buffer(-1.5))]
     wt = STRtree(plant + shop + c.waste); wild = [Polygon(l.coords) for l in line("wild", 4)]; A["grove"] = [w if w.is_valid else w.buffer(0) for w in wild if len(wt.query(w, predicate="intersects"))]
     ha = lambda l: f"{sum(g.area for g in l) / 1e4:.0f} ha"
@@ -1466,7 +1468,7 @@ def main():
         for n, (k, m, real) in made.items(): print(f"{m:4} {k:12} {n:26}", " | ".join(real)[:150])
         print("own names:", " | ".join(sorted({s[1] for s in shown if s and not s[2]}))); return
     nodes, roads = graph(c); say(len(nodes), "junctions,", len(roads), "roads,", sum(n[3] > 0 for n in nodes), "with signals")
-    A = areas(c); c.lanes = list(A["service"]); c.era = ages(c); B = buildings(c, roads); grounds(c, A, B); forecourts(c, B, roads, A); say(len(B), "buildings; houses by age:", dict(Counter("suburb old new postwar".split()[b[1] >> 6] for b in B if b[1] & 63 == HOUSE)))
+    A = areas(c); c.lanes = list(A["service"]); c.era = ages(c); B = buildings(c, roads); grounds(c, A, B, roads); forecourts(c, B, roads, A); say(len(B), "buildings; houses by age:", dict(Counter("suburb old new postwar".split()[b[1] >> 6] for b in B if b[1] & 63 == HOUSE)))
     c.play = play.lay(c, B, roads, A, geom, opened); why = Counter(w or "built" for w in c.play.told.values()); say("playgrounds and skate parks:", dict(why))
     c.land.level(c.play.flat); c.land.level([b[0] for b in B if b[1] & 63 in (POLICE, CHURCH) and b[10] <= 0]); c.land.water([q for g in A["water"] for q in polys(g)], A["stream"]); c.base = c.land.floors(B)
     flat = []

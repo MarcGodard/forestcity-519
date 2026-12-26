@@ -21,7 +21,7 @@ from collections import Counter
 import geopandas as gpd
 import numpy as np
 import rasterio
-import shapely
+import shapely, shapely.ops
 from pyproj import Transformer
 from rasterio.features import rasterize
 from rasterio.windows import Window, from_bounds
@@ -49,11 +49,13 @@ def outlines(name, bbox):
 
 
 def rings(q):
-    if q["type"] == "way": l = [q.get("geometry", [])]
-    else: l = [m.get("geometry", []) for m in q.get("members", []) if m.get("role") != "inner"]
-    for g in l:
-        g = [(a["lon"], a["lat"]) for a in g if a]
+    """Outer rings as lon, lat. Those of a relation may be cut into pieces: joined as in geom() of city_bake.py."""
+    if q["type"] == "way":
+        g = [(a["lon"], a["lat"]) for a in q.get("geometry", []) if a]
         if len(g) > 3 and g[0] == g[-1]: yield g
+        return
+    L = [LineString(g) for m in q.get("members", []) if m.get("role") != "inner" for g in [[(a["lon"], a["lat"]) for a in m.get("geometry") or [] if a]] if len(g) > 1]
+    for g in shapely.ops.polygonize(shapely.ops.unary_union(L)) if L else (): yield list(g.exterior.coords)
 
 
 def heights(sheet, w):
@@ -123,11 +125,13 @@ def main():
     def there(x, z): X, Y = to.transform(lon0 + np.asarray(x) / kx, lat0 - np.asarray(z) / ky); return (X - T.c) / T.a, (Y - T.f) / T.e  # game metres to cells
     def game(c, r): lo, la = back.transform(T.c + np.asarray(c) * T.a, T.f + np.asarray(r) * T.e); return (lo - lon0) * kx, (lat0 - la) * ky
     xy = lambda la, lo: ((lo - lon0) * kx, (lat0 - la) * ky)
-    seen, mapped, ways, wood, wet, tracks, lanes, open_ = set(), [], [], [], [], [], [], []
+    seen, mapped, ways, wood, wet, tracks, lanes, open_, spans = set(), [], [], [], [], [], [], [], []
     for p in sorted(glob.glob(d + "/*_*.json")):
         for q in json.load(open(p)):
             if q["type"] == "node" or (q["type"], q["id"]) in seen: continue
-            seen.add((q["type"], q["id"])); t = q.get("tags", {}); P = lambda g: [xy(b, a) for a, b in g]
+            seen.add((q["type"], q["id"])); t = q.get("tags", {}); road = t.get("highway", "").removesuffix("_link") in WAYS | {"motorway"} and q["type"] == "way" and len(q.get("geometry", [])) > 1
+            if road and t.get("tunnel") in (None, "no"): spans.append(LineString([xy(a["lat"], a["lon"]) for a in q["geometry"]]))  # any street, also one on a bridge
+            P = lambda g: [xy(b, a) for a, b in g]
             if t.get("building", "no") != "no": mapped += [Polygon(P(g)).buffer(0) for g in rings(q)]
             elif t.get("natural") in ("wood", "scrub") or t.get("landuse") == "forest": wood += [Polygon(P(g)).buffer(0) for g in rings(q)]
             elif t.get("natural") == "water": wet += [Polygon(P(g)).buffer(0) for g in rings(q)]
@@ -137,7 +141,7 @@ def main():
                 l = LineString([xy(a["lat"], a["lon"]) for a in q["geometry"]]); (ways if "highway" in t else tracks).append(l)
     mapped += [Polygon(q["outline"]) for q in cfg.get("buildings", []) if q.get("new")]
     raw = outlines(name, pack); g = raw.geometry.values; c = shapely.get_coordinates(g); raw = [q for o in shapely.set_coordinates(g.copy(), np.column_stack([(c[:, 0] - lon0) * kx, (lat0 - c[:, 1]) * ky])) for q in getattr(shapely.make_valid(o), "geoms", [shapely.make_valid(o)]) if q.geom_type == "Polygon" and q.area > 12]
-    mt, wt, nt, st, kt, lt, ot = (STRtree(l) for l in (mapped, ways, wood, wet, tracks, lanes, open_))
+    mt, wt, nt, st, kt, lt, ot, bt = (STRtree(l) for l in (mapped, ways, wood, wet, tracks, lanes, open_, spans))
     share = lambda t, l, q: sum(l[i].intersection(q).area for i in t.query(q, predicate="intersects")) / q.area
     p = d + "/open/roof.json"; roofs = [g for _, l in (json.load(open(p)) if os.path.exists(p) else []) if len(l) > 3 for g in [Polygon([xy(*a) for a in l]).buffer(0)] if g.geom_type == "Polygon" and g.area > 60]  # the city's own map
     if roofs: rt_ = STRtree(roofs); raw = [q for q in raw if share(rt_, roofs, q) < .12] + roofs; OWN.update(id(q) for q in roofs)
@@ -178,6 +182,7 @@ def main():
                     if tree_: return say("a tree")
                     if share(nt, wood, q) > .5 and (ro > 1 or how == "heights"): return say("a tree")
                     if how != "heights" and (sum(lanes[i].intersection(q).length for i in lt.query(q, predicate="intersects")) > 6 or share(ot, open_, q) > .5): return say("pulled down since: a lane or a lot is there")
+                    if any(spans[i].intersection(q).length > 1 for i in bt.query(q, predicate="intersects")): return say("a street runs through it: a bridge")
                     if share(st, wet, q) > .1: return say("in the water")
                     if any(tracks[i].distance(q) < 3 for i in kt.query(q.buffer(4))): return say("on a track or a creek")
                     if fit < (.62 if how != "heights" else .74): return say("no clear shape")
