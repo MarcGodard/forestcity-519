@@ -1,5 +1,11 @@
 # Knowledge Bundle Maintenance Log
 
+## 2026-12-26
+
+- [Sidewalks, paths, curbs and dead ends](streets.md) added: sidewalks where the City has surveyed them, people on
+  them, round dead ends, driveways the sidewalk runs through, plates and zebras. `tools/city_walk.py` walks the whole
+  city after a bake. Online version 10: people and cars follow the new pack.
+
 ## 2026-12-25
 
 - [Banks of creeks and rivers](banks.md) added: slopes and water levels out of the lidar, river walls out of the
