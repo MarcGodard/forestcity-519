@@ -366,6 +366,6 @@ static const Story S = {
          {{800, 6, "The second shift stays on"}}, "The second shift stays on"},
     },
     after_};
-static Add add(S);
+static Add add(S, OFF);  // chapter 6 is not done: Lyle gets lost in the queue at the level crossing on Clarke Road
 }  // namespace shift
 }  // namespace tale
