@@ -1,6 +1,60 @@
   // Hands for LEFTS ONLY (src/tale_oval.h), included by play.inc. They only press keys.
   //   taledrive=v,k  drives to the goal of the job by the streets, at most v m/s, and stops there; k 1: brakes hard now and then (give a span)
   //   ovalplay=grip,share  laps with the grip a person believes in, 1.05 careful to 1.4 bold; on foot puts the wheels on (give a span)
+  //   taleman=v,grip  all of it: drives, gets out, walks, looks, gets back in, laps; beside taleplay=k,1, which presses E and answers (give a span)
+  static void walkTo(vec3 g, bool *want, float stop = 1.1f) {
+    static int stuck = 0;  // something in the way: round it
+    const vec3 d = flat(g - hero.p);
+    if (len(d) < stop) return;
+    stuck = stuck > 0 ? stuck - 1 : len(flat(hero.v)) < .4f ? stuck - 1 : 0;
+    if (stuck < -40) stuck = 70;
+    mcam.yaw = atan2f(d.z, d.x), want[K_UP] = stuck <= 0, want[K_RIGHT] = stuck > 0, want[K_MANUAL] = len(d) > 6;
+  }
+  static void taleMan(const Cue &c, bool *want) {
+    static int n = 0, mine = -1;
+    n++;
+    const tale::Run *r = stories.run_;
+    if (!r || r->at < 0 || r->at >= (int)r->ch.step.size() || missions.talking() || places.busy()) return;
+    const tale::Step &q = r->ch.step[r->at];
+    using T = tale::Step;
+    if (q.kind == T::DO && (r->c == 2 || r->c == 3 || r->c == 7)) {
+      Cue o = c;
+      o.n[0] = c.n[1], o.n[1] = 1;
+      return ovalHands(o, want);
+    }
+    if (hero.veh >= 0) mine = hero.veh;
+    if (gDash.tipT > 0 && gDash.tip.compare(0, 3, "E: ") == 0 && hero.veh < 0) return;  // taleplay presses it
+    const bool goal = gDash.goalOn || q.kind == T::FIND;
+    const vec3 g = gDash.goalOn ? gDash.goal : q.kind == T::FIND ? q.to.at() : hero.p;
+    const float d = len(flat(g - hero.p));
+    const bool feet = q.kind == T::FIND || q.kind == T::TAKE || q.kind == T::GIVE || q.kind == T::HOLD || q.kind == T::TALK;
+    if (hero.veh < 0) {
+      const bool seat = q.kind == T::RIDE || q.kind == T::DRIVE || q.kind == T::TOW || (q.kind == T::DO && r->c == 4) || (goal && d > 90);
+      int v = q.slot >= 0 && q.kind == T::DRIVE ? missions.car[q.slot].i : mine >= 0 && cars.v[mine].on && !cars.v[mine].wrecked && len(flat(cars.v[mine].p - hero.p)) < 120 ? mine : missions.car[2].i;
+      if (seat && v < 0) {  // his own, he came in it
+        v = cars.spawn(VK_SEDAN, onLand(hero.p + yawDir(hero.yaw) * 7.f + vec3{0, .5f, 0}), hero.yaw);
+        fprintf(stderr, "taleman: a car for him\n");
+      }
+      if (seat && v >= 0) {
+        mine = v;
+        const Vehicle &b = cars.v[v];
+        const vec3 door = b.at({.1f, 0, -b.s().half.z - .7f});
+        if (len(flat(b.p - hero.p)) < 3.4f) return want[K_ENTER] = n % 90 == 0, void();
+        return walkTo(door, want, .5f);
+      }
+      if (goal && hero.mode == PM_FOOT) walkTo(g, want);
+      if (q.kind == T::FIND && d < 6) mcam.yaw = atan2f(g.z - hero.p.z, g.x - hero.p.x), mcam.pitch = -.35f;
+      return;
+    }
+    if (feet && d < 16) return len(hero.v) > .6f ? want[K_DOWN] = true : want[K_ENTER] = n % 90 == 0, void();
+    Cue o = c;
+    o.n[1] = 0;
+    const bool was = gDash.goalOn;
+    const vec3 to = gDash.goal;
+    gDash.goalOn = goal, gDash.goal = g;
+    taleHands(o, want);
+    gDash.goalOn = was, gDash.goal = to;
+  }
   static void taleHands(const Cue &c, bool *want) {
     static std::vector<vec3> way;
     static vec3 to{0, 0, 0};
@@ -82,8 +136,5 @@
     const vec3 d = flat(g - hero.p);
     if (const Vehicle *v = missions.veh(0); v && gDash.task.find("your car") != std::string::npos && len(flat(v->p - hero.p)) < 3.2f) return want[K_ENTER] = n % 90 == 0, void();
     if (len(d) < 1.1f) return;
-    static int stuck = 0;  // a car in the way: round it
-    stuck = stuck > 0 ? stuck - 1 : len(flat(hero.v)) < .4f ? stuck - 1 : 0;
-    if (stuck < -40) stuck = 70;
-    mcam.yaw = atan2f(d.z, d.x), want[K_UP] = stuck <= 0, want[K_RIGHT] = stuck > 0, want[K_MANUAL] = len(d) > 5;
+    walkTo(g, want);
   }

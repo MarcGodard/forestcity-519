@@ -2268,6 +2268,8 @@ struct Take {
           v.p = a + d * s, v.v = d * c.n[3], v.w = {0, 0, 0}, v.health = v.fuel = 1;
           v.q = qbasis(d, {0, 1, 0});
           mcam.yaw = atan2f(d.z, d.x);
+        } else if (c.what == "taleman") {
+          taleMan(c, want);
         } else if (c.what == "taledrive") {
           taleHands(c, want);
         } else if (c.what == "ovalran") {

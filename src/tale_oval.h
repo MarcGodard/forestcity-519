@@ -322,6 +322,7 @@ static bool wheels(Run &r, float dt) {
   r.down.clear();
   for (int i = 0; i < 4 - (__builtin_popcount(on) + (hand > 1)); i++) r.down.push_back({WHEEL, stack + vec3{0, .2f * i, 0}});
   for (int i = 0; i < away - (hand == 1); i++) r.down.push_back({WHEEL, old + vec3{0, .2f * i, 0}});
+  if (hand) player.stowT = .4f;  // both hands: the board goes on his back
   if (hand == 1 || hand == 2) r.down.push_back({WHEEL, hero.p + yawDir(hero.yaw) * .42f + vec3{0, .95f - (hero.p.y - onLand(hero.p).y), 0}});
   if (!r.afoot()) return missions.goal(c->p, "Get out. This is done on foot"), false;
   int w = -1;
