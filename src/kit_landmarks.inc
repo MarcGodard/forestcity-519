@@ -279,6 +279,54 @@
         }
     }
   }
+  // Where the door is of a described building whose front, with its name on it, has no ground floor of its own: in the middle, or as near to it as nothing is built before the wall.
+  // Below 0: it has none of ours. The described ones have theirs already, works and sheds are not entered from the street, and offices have a hedge there.
+  static float namedDoor(const TownHouse &h, const TownLook &k, int e, float w, float G) {
+    if (G > 0 || h.y0 > 0 || e != h.main || w < 6 || k.sign.z <= 0 || h.kind == TB_SHED || h.kind == TB_PLANT || h.kind == TB_OFFICE) return -1;
+    const vec2 a = h.p[(e + 1) % h.p.size()], r = norm(h.p[e] - a), n{-r.y, r.x};
+    float at = 0;
+    for (auto &q : wards())
+      if (wardOn(h, q, e, &at)) return -1;
+    for (auto &q : gTown.thing) {
+      const TownLook &t = gTown.looks[q.look];
+      if ((t.is("type", "entrance") || t.is("type", "porch")) && fabsf(dot(q.p - a, n)) < 4 && dot(q.p - a, r) > -1 && dot(q.p - a, r) < w + 1) return -1;
+    }
+    std::vector<float> spot;
+    for (float off = 0; off < w * .5f - 2.2f; off += 1.5f) spot.push_back(w * .5f + off), spot.push_back(w * .5f - off);
+    std::vector<bool> shut(spot.size());
+    const vec2 mid = a + r * (w * .5f);
+    for (int i = gTown.ix(mid.x - 60); i <= gTown.ix(mid.x + 60); i++)
+      for (int j = gTown.iz(mid.y - 60); j <= gTown.iz(mid.y + 60); j++)
+        for (auto &o : gTown.get(i, j).house)
+          if (o.y0 < 2.9f && o.p.size() > 2 && (o.y0 > 0 || o.H != h.H || len(o.p[0] - h.p[0]) > .1f))
+            for (size_t c = 0; c < spot.size(); c++)
+              for (float u : {-1.7f, 0.f, 1.7f})
+                for (float out : {.3f, 1.8f}) shut[c] = shut[c] || houseOff(o, a + r * (spot[c] + u) + n * out) < .05f;
+    for (size_t c = 0; c < spot.size(); c++)
+      if (!shut[c]) return spot[c];
+    return -1;
+  }
+  // Low edge and width of the letters on a front: over the door, and where windows are painted in rows on the wall between two of them, as M_FACADE has them.
+  static vec2 lettersAt(const TownLook &k, float w, float H, float G, int floors, bool door) {
+    float y = k.num("signy", G > 0 ? G + .2f : H * .6f), wide = std::min(w * .7f, k.num("signw", 14));
+    const auto high = [&] { return std::min(wide / signShape(k), wide * .3f); };
+    if (door && y < 3.1f) y = 3.1f;
+    if (k.sign.z <= 0 || !k.is("facade", "grid")) return {y, wide};
+    static const float row[8][2] = {{.76f, 2.97f}, {.71f, 2.85f}, {.95f, 2.45f}, {.72f, 2.92f}, {.62f, 3.04f}, {.98f, 3.18f}, {.58f, 3.24f}, {.76f, 3.02f}};  // sill and head with their stones, in a storey of 3.4
+    const float *q = row[std::min(7, std::max(0, (int)k.num("style", k.is("mat", "brick") ? 2 : 4)))], F = (H - G) / floors, u = F / 3.4f, top = H - (k.has("cornice") ? .7f : .05f), mid = y + high() * .5f;
+    float best = 1e9f, lo = 0, hi = 0;
+    for (int i = 0; i <= floors; i++) {
+      const float a = i ? G + (i - 1) * F + q[1] * u : G, b = i < floors ? G + i * F + q[0] * u : top;
+      if (y >= a - (!i && G > 0 ? .8f : 0) && y + high() <= b) return {y, wide};  // no glass under them where they are
+      if (b - a < .5f || (door && b < 3.5f)) continue;
+      if (const float d = fabsf((a + b) * .5f - mid) + (i == floors ? 3 : 0); d < best)  // under the roof only if there is no room lower down
+        best = d, lo = std::max(a, door ? 3.1f : a), hi = b;
+    }
+    if (best > 1e8f) return {y, wide};
+    const float room = (hi - lo) * .78f;
+    if (high() > room) wide *= room / high();
+    return {(lo + hi - high()) * .5f, wide};
+  }
   void townVolume(const TownHouse &h, const TownLook &k, bool fine) {
     const unsigned wall = k.ink("wall", 0xb8b0a0), trim = k.ink("trim", wall);
     const float Y = CURB + h.y0, H = h.H - h.y0, G = h.y0 > 0 ? 0 : std::min(H, k.num("G", H > 12 && !k.is("facade", "gothic") ? 4.5f : 0)), peak = k.num("peak", 0), par = peak > 0 ? 0 : k.num("parapet", .9f);
@@ -288,9 +336,14 @@
     townWalls(h, [&](MB &m, float w, int e, vec3 o, vec3 r) {
       o.y = Y;
       m = facade(o, r, cross(r, vec3{0, 1, 0}));
-      townSkin(m, w, H, G, floors, k, wall, h.seed + e, fine, h.y0 <= 0 && h.kind != TB_STORE);  // a plaza has windows of its own, put on its walls later
+      const float door = namedDoor(h, k, e, w, G);
+      townSkin(m, w, H, G, floors, k, wall, h.seed + e, fine, h.y0 <= 0 && h.kind != TB_STORE && door < 0);  // a plaza has windows of its own, put on its walls later
       if (fine && e == h.main && w > 5 && Kit::dwelling(h)) flatsDoor(m, w * .5f, trim, h.seed, std::max(.2f, out_(k) + .12f));
-      if (e == h.main && w > 6 && h.y0 <= 0) lettering(m, k, w * .5f, k.num("signy", G > 0 ? G + .2f : H * .6f), std::min(w * .7f, k.num("signw", 14)), out_(k) + .12f);
+      if (fine && door >= 0) flatsDoor(m, door, trim, h.seed, std::max(.2f, (k.has("pier") ? k.num("pd", .4f) : out_(k)) + .12f));
+      if (e == h.main && w > 6 && h.y0 <= 0) {
+        const vec2 at = lettersAt(k, w, H, G, floors, door >= 0);
+        lettering(m, k, w * .5f, at.x, at.y, out_(k) + .12f);
+      }
       if (peak > 0) {  // the skin goes on above the roof, lowest in the middle of each side
         glassWall(m, 0, w, H, H + .01f, 0, (int)k.num("glass", 2), G, H, h.seed % 60);
         const float t = std::min(w * .28f, 6.f);
