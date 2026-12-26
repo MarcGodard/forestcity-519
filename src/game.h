@@ -486,6 +486,7 @@ struct Game {
     shopping.dress(d.outfit, d.hair);
     W.restore();
     holes.clear();
+    trains.hurt.clear();
     edge.restore();
     if (anew) {  // as on the first day, on his board in the square
       missions.awake = -1, missions.callT = 0;
