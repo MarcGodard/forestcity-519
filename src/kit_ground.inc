@@ -137,14 +137,14 @@
     const Finish wall = groundMat(mat, base), frame = S(k.ink("gframe", 0x1c1f20), M_PLAIN, .45f);
     const float pier = std::min(k.num("pier", .28f), w * .2f), foot = clampf(k.num("foot", .5f), 0, clampf(k.num("open", 2.85f), 2.1f, G - .15f) - 1), deep = clampf(k.num("deep", .7f), .1f, 2.4f);
     const bool named = !blank && !side && !k.own;
-    const float roof = named && k.num("raise", 0) > 0 ? G + k.num("raise", 0) : std::min(G, signTop);  // up to there one sees a sign
-    const float H = clampf(std::min(k.num("open", 2.85f), named ? roof - (k.get("fascia").empty() ? .54f : .80f) : 99.f), 2.1f, G - .15f);
+    const float raised = side || blank ? 0 : k.num("raise", 0), roof = std::min(G + raised, signTop);  // up to there one sees a sign: a ledge stands out over a raised wall too
+    const float row = signTop < 1e8f ? G - .08f : G, H = clampf(k.own ? k.num("open", 2.85f) : std::min(k.num("open", 2.85f), row - (k.get("fascia").empty() ? .54f : .80f)), 2.1f, G - .15f);  // row: the same for all shops beside each other, let or not
     const bool board = has("board") || has("box");
     const std::string band = k.get("fascia");
     const float bandy = band.empty() ? G : std::min(G, H + 2.6f);  // its top
     const unsigned bandc = band == "sign" ? s.bg : k.ink("fascia", 0);
     const float share = k.num("sw", 99);
-    const float eave = side || (named && roof - H - .36f - .22f * k.num("eave", 0) < .4f) ? 0 : k.num("eave", 0);  // none where the sign over it would find no room
+    const float eave = side || (!k.own && row - H - .36f - .22f * k.num("eave", 0) < .4f) ? 0 : k.num("eave", 0);  // none along the whole row where signs over it would find no room
     float sh = std::min(k.num("sh", board ? .84f : .55f), 3.f), sy = k.num("sy", !band.empty() ? (H + .34f + bandy - sh) * .5f : eave > .3f ? H + .42f : board ? std::min(H + .14f, G - sh - .05f) : H + (G - H - sh) * .5f);
     if (named) {  // the look asks for a size, the wall has room for so much: clear of band, canopy, awning and ledge, also for eyes 9 m away on the pavement
       const float cloth = !board && k.get("awn", s.awn > 0 ? "" : "none") != "none" ? k.num("awny", H + .3f) + .03f : 0;
@@ -367,7 +367,7 @@
         else if (bill) bill = false, decal(m, {q.b - .72f, r.r(f + .15f, 1.45f), -.15f}, {.45f, 0, 0}, {0, .62f, 0}, tPosters[r.i(12)]);
       }
     }
-    const float raise = side || blank ? 0 : k.num("raise", 0);
+    const float raise = raised;
     if (eave > .3f) {
       m.st = S(k.ink("eavec", 0x8a8c8c), M_PLAIN, .6f);
       m.bbox({x0, H + .12f, 0}, {x0 + w, H + .34f, eave}, 16);

@@ -512,10 +512,10 @@
         }
         if (!set && w > 1.8f) {  // no lawn: a plate on the wall
           const Fascia f = shopLook(s);
-          const float x = clampf(w - 1.1f - k * 1.7f, .9f, w - .9f);
+          const float x = clampf(w - 1.1f - k * 1.7f, .9f, w - .9f), y = k && w < 3.6f ? 2.2f : 1.55f;  // no room beside the first: over it
           m.st = S(f.bg, M_PLAIN, .55f);
-          m.bbox({x - .8f, 1.55f, 0}, {x + .8f, 2.15f, .06f}, 0);
-          shopName(m, f.name, f.font, x, 1.85f, .07f, 1.45f, .46f, f.fg);
+          m.bbox({x - .8f, y, 0}, {x + .8f, y + .6f, .06f}, 0);
+          shopName(m, f.name, f.font, x, y + .3f, .07f, 1.45f, .46f, f.fg);
         }
         if (++k > 1) break;
       }
