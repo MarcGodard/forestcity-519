@@ -3661,13 +3661,15 @@ struct CarBuild {
     const auto one = [&](Pen &k, vec3 c) {
       const vec3 h{.055f, .25f, .115f};
       k.m.st = S(0x141517, M_PLAIN, .45f);
-      if (!hi) {
+      if (!hi) {  // with its arm: a box alone hangs in the air
         k.m.box(c, h, 0);
+        k.m.tube({{5.90f, 2.62f, 1.10f}, {c.x - .02f, 2.62f, c.z - .02f}, {c.x - .01f, 2.0f, c.z}}, .034f, 4);
         return;
       }
       k.m.roundBox(c, h, .045f);
-      k.m.tube({{6.00f, 2.66f, 1.15f}, {c.x - .12f, 2.68f, c.z - .16f}, {c.x - .02f, 2.58f, c.z - .01f}, {c.x - .01f, 2.04f, c.z}}, .017f, 7);
-      k.m.tube({{6.02f, 2.52f, 1.17f}, {c.x - .10f, 2.52f, c.z - .14f}, {c.x - .02f, 2.44f, c.z - .01f}}, .013f, 6);
+      k.m.roundBox({6.00f, 2.60f, 1.17f}, {.10f, .13f, .07f}, .03f);  // the bracket on the corner of the roof
+      k.m.tube({{5.98f, 2.66f, 1.13f}, {c.x - .12f, 2.67f, c.z - .16f}, {c.x - .02f, 2.58f, c.z - .01f}, {c.x - .01f, 2.04f, c.z}}, .032f, 9);
+      k.m.tube({{5.98f, 2.53f, 1.15f}, {c.x - .10f, 2.52f, c.z - .14f}, {c.x - .02f, 2.42f, c.z - .01f}}, .022f, 8);
       tallGlass(k, c - vec3{h.x + .003f, 0, 0}, .097f, h.y * .88f);
       k.m.st = S(0xe8791a, M_PLAIN, .2f);
       k.m.box({c.x + .01f, c.y + .02f, c.z + h.z}, {.028f, .055f, .004f});
