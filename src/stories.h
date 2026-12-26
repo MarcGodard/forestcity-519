@@ -16,8 +16,15 @@ static void clockOn(int minutes) {  // Env::pass() goes over one midnight at the
 }
 
 static std::string plainly(std::string s) {  // "THE BLUE ONE" as "The blue one"
-  for (size_t i = 1; i < s.size(); i++) s[i] = (char)tolower((unsigned char)s[i]);
-  return s;
+  const auto low = [](std::string q) {
+    for (char &c : q) c = (char)tolower((unsigned char)c);
+    return q;
+  };
+  std::string o = low(s);
+  for (const char *n : {"Dundas", "Chestnut Hill", "Oak Street", "Kevin"})
+    if (const size_t i = o.find(low(n)); i != std::string::npos) o.replace(i, strlen(n), n);
+  if (!s.empty()) o[0] = s[0];
+  return o;
 }
 
 namespace tale {
