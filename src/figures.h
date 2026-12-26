@@ -11,10 +11,10 @@ struct Figures {
   static uint64_t keyOf(const Look &l) {
     uint64_t h = 1469598103934665603ull;
     const auto in = [&](uint32_t v) { h = (h ^ v) * 1099511628211ull, h ^= h >> 29; };
-    for (const vec3 &c : {l.skin, l.top, l.pants, l.shoe, l.hair, l.hat, l.top2, l.sole, l.trim, l.glove, l.hood})
+    for (const vec3 &c : {l.skin, l.top, l.pants, l.shoe, l.hair, l.hat, l.top2, l.sole, l.trim, l.glove, l.hood, l.bagC})
       for (float v : {c.x, c.y, c.z}) in((uint32_t)(int)lroundf(v * 4096));
     for (float v : {l.baggy, l.scale, l.bulk, l.belly, l.age}) in((uint32_t)(int)lroundf(v * 4096));
-    for (int v : {l.hatT, l.topT, l.hairT, l.shoeT, l.beard, l.wear, l.face, l.eyes, l.makeup, l.seed, l.town, l.pat, l.legT, (int)l.shirt | l.freckles << 1 | l.longS << 2 | l.fem << 3 | l.skirt << 4 | l.stripes << 5 | l.open << 6 | l.capBack << 7 | l.hero << 8}) in((uint32_t)v);
+    for (int v : {l.bag, l.hatT, l.topT, l.hairT, l.shoeT, l.beard, l.wear, l.face, l.eyes, l.makeup, l.seed, l.town, l.pat, l.legT, (int)l.shirt | l.freckles << 1 | l.longS << 2 | l.fem << 3 | l.skirt << 4 | l.stripes << 5 | l.open << 6 | l.capBack << 7 | l.hero << 8}) in((uint32_t)v);
     return h;
   }
   static vec3 cloth(vec3 c) { return c * std::min(1.f, .62f / std::max(.01f, std::max(c.x, std::max(c.y, c.z)))); }  // white is kept below burning out in the sun
@@ -176,6 +176,7 @@ struct Figures {
   }
   // Finished meshes may take 96 MB together. Above that whatever nobody has seen for the longest time goes, an old level before a new one.
   size_t held = 0;
+  float madeAt = -1;
   void thin() {
     std::vector<std::pair<long, Figure::Level *>> old;
     for (auto &q : all)
@@ -306,11 +307,30 @@ struct Figures {
     m.cyl({.1055f, y0 + .0065f, 0}, {.1035f - zi * zi * 3.4f, y0 + .004f, zi}, w * 1.1f, w * 1.1f, 4, false);
     m.X = mat4();
   }
+  static void phones(MB &m, const mat4 &X, const Look &L) {
+    const mat4 was = m.X;
+    m.X = X, m.st = S(0xb8bcc2, M_METAL, .35f, 0, .8f);
+    vec3 a{-.01f, 0, .088f};
+    for (int i = 0; i < 10; i++) {
+      const float t = PI * (i + 1) / 10, r = L.hatT == 1 || L.hairT == 2 ? 1.12f : 1;
+      const vec3 b{-.01f, .152f * sinf(t) * r, .088f * cosf(t)};
+      m.cyl(a, b, .005f, .005f, 5, false), a = b;
+    }
+    for (float o : {-1.f, 1.f}) {
+      m.st = S(0x17171a, M_PLAIN, .6f), m.cyl({-.008f, .002f, o * .076f}, {-.008f, .002f, o * .098f}, .034f, .030f, 12);
+      m.st = S(L.trim, M_PLAIN, .4f), m.cyl({-.008f, .002f, o * .098f}, {-.008f, .002f, o * .101f}, .018f, .016f, 10);
+    }
+    m.X = was;
+  }
   void draw(MB &m, const Skel &s, const Look &L, int lod) {
     if (held > 96u << 20) thin();
-    const int q = levelOf(s, L, lod);
+    int q = levelOf(s, L, lod);
     Figure &f = of(L);
-    if (!f.l[q].ready) f.make(q), held += f.l[q].bytes();
+    if (!f.l[q].ready && madeAt == gTime)  // one is dressed in a picture, or it stutters where many come close at once: the others keep the level they have a moment longer
+      for (int d = 1; d < (int)(sizeof f.l / sizeof *f.l); d++)
+        for (int e : {q + d, q - d})
+          if (e >= 0 && e < (int)(sizeof f.l / sizeof *f.l) && f.l[e].ready) q = e, d = 99;
+    if (!f.l[q].ready) f.make(q), held += f.l[q].bytes(), madeAt = gTime;
     f.l[q].used = ++now;
     float now_[9] = {};
     if (q < 2) {
@@ -336,6 +356,7 @@ struct Figures {
       stamp(m, hatMesh(11, q == 0 ? 2 : q < 3 ? 1 : 0), headFrame(s, f.grown), pal);
     }
     if (L.glasses && q < 3) glasses(m, headFrame(s, f.grown), L, .003f * f.mix[BodyKit::S_EYEGAP] - (L.fem ? .0015f : 0), q == 0);
+    if (L.phones && q < 3) phones(m, headFrame(s, f.grown), L);
     if ((L.hold || L.bag == 2 || L.bag == 3) && q < 3) carried(m, s, L, q == 0);
   }
 };
