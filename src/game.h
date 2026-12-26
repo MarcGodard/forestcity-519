@@ -249,8 +249,8 @@ struct Game {
       for (auto &q : trades.lent) is(q.i, q.gen);
       for (auto &q : {trades.rig, trades.called, trades.cargo, trades.bed, trades.lorry, trades.paper.other[0], trades.paper.other[1], trades.paper.tail}) is(q.i, q.gen);
       for (auto &q : lots.held) is(q.car, q.gen);
-      own |= stories.holds(c.id, c.gen);
       own |= speedway.owns(c.id, c.gen);
+      own |= stories.holds(c.id, c.gen);
       if (own) {
         had[c.id] = c.gen;
         continue;
@@ -963,6 +963,7 @@ struct Game {
     if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
     LAP("frame: edge.stream");
     edge.stream(v.eye);
+    tale::domeView(v);
     return v;
   }
   void frame(float dt, GLuint fb, int pw, int ph, float scale) {
@@ -1076,6 +1077,7 @@ struct Game {
     missions.draw(b, s, v);
     Trades::cables(b, s, v);
     stories.draw(b, s, v);
+    tale::domeDraw(b, v), tale::locals::roads();
     if (mode != REPLAY) beam.draw(s, v);
     riding.draw(b, s, v);
     rails.draw(b, s, v);

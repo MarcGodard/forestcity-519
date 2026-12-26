@@ -114,6 +114,9 @@ Trust the files over this table when they disagree.
 | `src/bus_page.h` | 11h | routes, stops and next buses on the map (T), how to get somewhere by bus, the rows on the phone |
 | `src/stories.h` | 11i | stories in chapters: the table they are written in, the steps, people and cars that stand about, memory in the save, the page STORIES, the marker. A running chapter is the job `Missions::STORY`. Guide: [stories](stories.md) |
 | `src/tales.inc`, `src/tale_*.h` | - | the stories themselves, a file each |
+| `src/plays.h` | 11j | small games on a panel for a step of a story (`play()`): memory, two coins by ear, a stove, seats, a seam, quiz, slips, a stone, humidity, sitting still, follow spot, laser tag, tent ropes, a cut, a grill, trays, two prints. Keys through `playKeys` in `missions.h` |
+| `src/observatory.h` | 11k | the Hume Cronyn Observatory: dome, slit, finder, eyepiece, and the evening's three things out of `heavens()` |
+| `src/tale_locals.h` | - | one small task for each local business, each with a switch that is off until the business has agreed: [locals](locals.md) |
 | `src/tale_oak.h`, `src/stray.h` | - | OAK STREET: beside its table the snow that is pushed off a drive, the street without current (`Renderer::outage`), the closed street, somebody who follows him through a house; a dog off the leash (`Stray`: gait, sitting, sniffing, barking), for any story |
 | `src/carvings.h` | 11e | the line each carving and animal of `kit_odd.inc` says to a player on foot |
 | `src/remember.h` | 11g | the line of each place of `kit_remember.inc` for a player on foot; the party in the pit is `posts()` in `street_life.h`, its fire kind 7 of `World::emit`, its cars `Spot::pit` |
