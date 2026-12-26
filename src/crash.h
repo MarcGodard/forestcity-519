@@ -1191,6 +1191,16 @@ bool Contacts::knock(Shell &s, int id, int from) {
   topple(pi, h.p, h.n, v, vc, cars.culprit(*s.c));
   return true;
 }
+static bool batter(int house, vec3 p, vec3 n, float w, float h, float power, int by);
+// What stands on playgrounds falls when something goes off as near as R.
+static void raked(vec3 at, float R, int by) {
+  std::set<int> hit;
+  W.near(at.x, at.z, R, [&](int, const Solid &q) {
+    if (q.house >= 0 && q.y0 < at.y + 4 && q.yb > at.y - 4 && Wrecks::piece(q.house)) hit.insert(q.house);
+    return false;
+  });
+  for (int id : hit) batter(id, at, norm(flat(Wrecks::piece(id)->p - at) + vec3{.01f, .3f, 0}), 0, 0, 1000, by);
+}
 // A blow to a building at p on its wall, n out of it. True when that brought it down.
 static bool batter(int house, vec3 p, vec3 n, float w, float h, float power, int by) {
   bool down = false;
@@ -1200,6 +1210,16 @@ static bool batter(int house, vec3 p, vec3 n, float w, float h, float power, int
   W.changed(house, down);
   holes.struck(house);
   Rng &r = debris.r;
+  if (const auto *k = Wrecks::piece(house)) {
+    for (int i = 0; i < 9; i++) {  // chips of plastic and board
+      const vec3 d = r.dir(), at = k->p + vec3{d.x * k->r * .7f, r.r(.4f, 1.8f), d.z * k->r * .7f};
+      static const vec3 hue[] = {{.25f, .55f, .62f}, {.85f, .72f, .45f}, {.30f, .38f, .50f}, {.55f, .35f, .25f}};
+      debris.add(PR_BRICKS, at, qaxis(norm(d), r.r(0, 6)), {0, .15f, 0}, {.24f, .14f, .11f}, 8, n * r.r(1, 5) + vec3{d.x * 4, r.r(2, 7), d.z * 4}, r.dir() * 9.f, hue[i & 3], -1);
+      if (i < 5) fx.dust(at, d * 1.5f + n * 1.5f, 1.3f), fx.sparks(at, vec3{d.x, 1.5f, d.z} * 3.f, 4);
+    }
+    noiseAt(SX_CRASH, k->p + vec3{0, 1, 0}, 1, .75f);
+    return true;
+  }
   const TownHouse &q = Wrecks::house(house);
   if (down) {
     vec2 c{0, 0};
@@ -1235,7 +1255,8 @@ static bool batter(int house, vec3 p, vec3 n, float w, float h, float power, int
 bool Contacts::breach(Shell &s, int id, int from) {
   Vehicle &c = *s.c;
   const float m = c.s().mass;
-  if (m < 5000) return false;
+  const auto *piece = Wrecks::piece(W.sol[id].house);
+  if (m < 5000 && !(piece && piece->light && m > 600)) return false;
   float v = 0;
   int b = -1;
   for (int i = from; i < (int)hit.size(); i++)
@@ -1245,7 +1266,8 @@ bool Contacts::breach(Shell &s, int id, int from) {
   const int house = W.sol[id].house;
   const bool tank = c.kind == VK_TANK;
   float power, w, tall;
-  if (tank && v < 2) {  // leaning on it
+  if (piece) power = tank ? 1000 : (v - 5) * 2.2f, w = tall = 0;
+  else if (tank && v < 2) {  // leaning on it
     if (fabsf(c.in.thr) < .3f) return false;
     power = .12f, w = tall = 0;
   } else if (gTime - gWrecks.of(house).at < .25f)
@@ -1258,7 +1280,7 @@ bool Contacts::breach(Shell &s, int id, int from) {
     return false;
   const vec3 n = norm(flat(h.n));
   if (!batter(house, {h.p.x, s.O.y, h.p.z}, n, w, tall, power, cars.culprit(c))) return false;
-  c.v *= tank ? .8f : .4f;
+  c.v *= piece ? tank ? .95f : .7f : tank ? .8f : .4f;
   return true;
 }
 
@@ -2073,7 +2095,7 @@ inline void Garage::blast(vec3 at, int by, int from) {
   int house = -1;
   W.near(at.x, at.z, 1, [&](int, const Solid &q) {
     float u, v;
-    if (q.house >= 0 && q.y0 < at.y && q.ya > at.y - .5f && q.local(at.x, at.z, u, v, .8f)) house = q.house;
+    if (q.house >= 0 && q.y0 < at.y && q.ya > at.y - .5f && q.local(at.x, at.z, u, v, .8f) && !Wrecks::piece(q.house)) house = q.house;
     return house >= 0;
   });
   if (house >= 0) {
@@ -2082,6 +2104,7 @@ inline void Garage::blast(vec3 at, int by, int from) {
     for (vec2 q : h.p) c = c + q * (1.f / h.p.size());
     batter(house, at - vec3{0, 1.2f, 0}, norm(vec3{at.x - c.x, .01f, at.z - c.y}), 2.6f, 2.5f, 40, by);
   }
+  raked(at, 3.5f, by);
   std::vector<int> fell;
   W.near(at.x, at.z, 4.5f, [&](int, const Solid &q) {
     if (q.prop >= 0 && !W.props[q.prop].broken && PROPS[W.props[q.prop].kind].mass > 0) fell.push_back(q.prop);
@@ -2117,7 +2140,7 @@ inline void Garage::leaks(float dt) {
       int roof = -1;
       W.near(p.x, p.z, 17, [&](int, const Solid &s) {
         if (s.prop >= 0 && !W.props[s.prop].broken && W.props[s.prop].kind == PR_PUMP) next.push_back(s.prop);
-        if (s.house >= 0 && s.t == SOL_CYL && Wrecks::house(s.house).kind == TB_CANOPY) roof = s.house;
+        if (s.house >= 0 && s.t == SOL_CYL && !Wrecks::piece(s.house) && Wrecks::house(s.house).kind == TB_CANOPY) roof = s.house;
         return false;
       });
       for (int i : next)
@@ -2145,6 +2168,7 @@ inline void Garage::explode(int i, int by) {
   gEvents.push(EV_WRECKED, at, 0, i, by);
   gEvents.push(EV_EXPLODE, at, 1, i, by);
   fx.explode(at, c.s().mass > 4000 ? 1.6f : 1);
+  raked(at, 3, by);
   std::vector<int> pumps;
   W.near(at.x, at.z, 5, [&](int, const Solid &s) {
     if (s.prop >= 0 && !W.props[s.prop].broken && W.props[s.prop].kind == PR_PUMP) pumps.push_back(s.prop);

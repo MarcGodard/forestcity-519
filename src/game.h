@@ -62,7 +62,7 @@ static void mendInTime() {
   if (++n % 1200 || net.on() || !gTown.on) return;
   for (int id : gWrecks.hurt()) {
     const float at = gWrecks.of(id).at;
-    const vec2 p = Wrecks::house(id).p[0];
+    const vec2 p = Wrecks::at(id);
     if (at >= 0 && gTime - at > 3600 && len(p - vec2{hero.p.x, hero.p.z}) > 200 && (!gWrecks.of(id).down || W.ready(id))) Net::mend(id);
   }
 }

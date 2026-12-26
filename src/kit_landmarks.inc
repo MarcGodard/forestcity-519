@@ -1872,7 +1872,7 @@
         continue;
       }
       if (s == "ground") continue;  // only colours the land, see playPits
-      if (s == "yard") townYard(X, k, fine);
+      if (s == "yard") townYard(X, q, k, fine);
       if (s == "panes") townPanes(X, k, fine);
       if (s == "band") townBand(X, k, fine);
       if (s == "porch") townPorch(X, k, fine);

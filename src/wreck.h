@@ -15,7 +15,62 @@ struct Wrecks {
   std::unordered_map<int, Wreck> all;
   std::set<int> news;  // struck by this player since net.h looked last
   mutable std::mutex mx;
-  static const int PER = 4096;  // houses to a tile
+  static const int PER = 4096;    // houses to a tile
+  static const int PIECE = 3584;  // from there on: what stands on playgrounds and trodden places of the tile, piece by piece
+  struct Piece {
+    int id, thing, row;  // row: of its "set", -1: the thing itself
+    vec3 p;
+    float r;
+    bool light;  // a car at speed is enough
+  };
+  static const std::vector<Piece> &pieces() {  // sorted by number
+    static std::mutex one;
+    static std::map<std::string, std::vector<Piece>> all;
+    std::lock_guard<std::mutex> l(one);
+    const auto i = all.find(gTown.file);
+    if (i != all.end()) return i->second;
+    std::vector<Piece> &o = all[gTown.file];
+    std::map<int, int> n;
+    for (size_t t = 0; t < gTown.thing.size(); t++) {
+      const TownThing &q = gTown.thing[t];
+      const TownLook &k = gTown.looks[q.look];
+      const bool yard = k.is("type", "yard");
+      if (!yard && !k.is("type", "playground")) continue;
+      const int tile = gTown.iz(q.p.y) * gTown.nx + gTown.ix(q.p.x);
+      if (gTown.get(gTown.ix(q.p.x), gTown.iz(q.p.y)).house.size() > (size_t)PIECE) continue;
+      const float y = gTown.lift(q.p.x, q.p.y);
+      const auto put = [&](int row, vec2 p, float r, bool light) {
+        if (n[tile] < PER - PIECE) o.push_back({tile * PER + PIECE + n[tile]++, (int)t, row, {p.x, y, p.y}, r, light});
+      };
+      if (yard) {
+        if (k.has("kind")) put(-1, q.p, std::max(k.num("w", 1), std::max(k.num("d", 1), k.num("r", 1) * 2)) * .5f + .4f, !k.is("kind", "hut"));
+        continue;
+      }
+      const auto s = k.nums("set");
+      for (size_t i = 0; i + 8 < s.size(); i += 9)  // kinds as in kit_play.inc: frames, swings and the small ones, not benches, bins and what sprays
+        if (const int kind = (int)s[i]; kind > 0 && kind < 14 && kind != 9 && kind != 10)
+          put((int)(i / 9), {s[i + 1], s[i + 2]}, kind == 1 ? 3.f : kind == 2 ? s[i + 4] * 1.6f + .8f : kind == 6 ? 2.6f : 2.f, kind == 3 || kind == 8 || kind == 12 || kind == 13);
+    }
+    std::sort(o.begin(), o.end(), [](auto &a, auto &b) { return a.id < b.id; });
+    return o;
+  }
+  static const Piece *piece(int id) {
+    if (id < 0 || id % PER < PIECE) return nullptr;
+    const auto &a = pieces();
+    const auto i = std::lower_bound(a.begin(), a.end(), id, [](const Piece &q, int v) { return q.id < v; });
+    return i != a.end() && i->id == id ? &*i : nullptr;
+  }
+  static int pieceOf(const TownThing &q, int row) {  // -1: it is none
+    const int t = (int)(&q - gTown.thing.data()), tile = gTown.iz(q.p.y) * gTown.nx + gTown.ix(q.p.x);
+    const auto &a = pieces();
+    for (auto i = std::lower_bound(a.begin(), a.end(), tile * PER, [](const Piece &q, int v) { return q.id < v; }); i != a.end() && i->id < (tile + 1) * PER; ++i)
+      if (i->thing == t && i->row == row) return i->id;
+    return -1;
+  }
+  static vec2 at(int id) {  // where it is
+    if (const Piece *q = piece(id)) return {q->p.x, q->p.z};
+    return house(id).p[0];
+  }
   static int id(const TownTile &t, int house) { return (gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)) * PER + house; }
   static const TownHouse &house(int id) { return gTown.get(id / PER % gTown.nx, id / PER / gTown.nx).house[id % PER]; }
   Wreck of(int id) const {
@@ -32,6 +87,10 @@ struct Wrecks {
   }
   // From another player's game. Holes come from a stranger: only what fits the house stays.
   bool take(int id, const Wreck &w) {
+    if (piece(id)) {
+      std::lock_guard<std::mutex> l(mx);
+      return w.down && (all[id].down = true);
+    }
     const TownHouse &h = house(id);
     const int n = (int)h.p.size();
     std::lock_guard<std::mutex> l(mx);
@@ -78,6 +137,7 @@ struct Wrecks {
   }
   // What it takes to bring it down, or 0 for what only loses pieces of its walls.
   static float strength(int id) {
+    if (const Piece *q = piece(id)) return q->light ? 14 : 40;
     const TownHouse &h = house(id);
     if (h.y0 > 0) return 0;
     if (h.kind != TB_CANOPY && carries(id)) return 0;
@@ -91,13 +151,16 @@ struct Wrecks {
   }
   // A blow at p, w wide and hi high from its foot at p.y. Returns whether anything changed; down: it has just fallen.
   bool strike(int id, vec3 p, float w, float hi, float power, bool &down) {
-    const TownHouse &h = house(id);
+    const bool small = piece(id);
+    const float most = strength(id);
     std::lock_guard<std::mutex> l(mx);
     Wreck &k = all[id];
     if (k.down) return false;
     k.hurt += power;
     if (w > 0) k.at = gTime;
-    if (const float s = strength(id); s > 0 && k.hurt >= s) return k.down = down = true;
+    if (most > 0 && k.hurt >= most) return k.down = down = true;
+    if (small) return false;
+    const TownHouse &h = house(id);
     if (w <= 0 || h.kind == TB_CANOPY) return false;
     int wall = -1;
     float best = 1.5f, x = 0, L = 0;

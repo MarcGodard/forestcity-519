@@ -32,6 +32,7 @@
 //   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
 //   deeds  what the good deeds are doing, twice a second (give a span)
 //   inroad=k,n  part k of n: drives every lane and tells of anything solid but a prop on it, or a wall of a building over it
+//   piece=n,m,yaw  m metres before the n-th piece that can be knocked down on a playground, facing it along yaw; m 0: only tells of it
 //   plays  rolls round every playground on its concrete and up its slide, and tells what would stop a board
 //   letters, letters=1  the shops whose name is not on the building, hidden, cut or larger than its board, see letters.inc
 //   churches  walks in at every door of every church and up to the altar
@@ -749,6 +750,19 @@ struct Take {
         }
       }
       fprintf(stderr, "inroad: part %d, %zu points, %zu in something, %.0f s\n", part, all, hit, now() - t0);
+    } else if (c.what == "piece" && !Wrecks::pieces().empty()) {
+      const auto &a = Wrecks::pieces();
+      const auto &q = a[(size_t)std::max(0, std::min((int)n[0], (int)a.size() - 1))];
+      size_t most = 0;
+      for (int z = 0; z < gTown.nz; z++)
+        for (int x = 0; x < gTown.nx; x++) most = std::max(most, gTown.get(x, z).house.size());
+      fprintf(stderr, "piece %d of %zu: number %d, thing %d row %d at %.1f %.1f, light %d, down %d; at most %zu houses in a tile\n", (int)n[0], a.size(), q.id, q.thing, q.row, q.p.x, q.p.z, q.light, gWrecks.of(q.id).down, most);
+      if (n[1] > 0) {
+        const float yaw = n[2] * PI / 180;
+        const vec3 p = gTown.up(vec3{q.p.x, 1, q.p.z} - yawDir(yaw) * n[1]);
+        ::W.stream(p, {0, 0, 0}, true);
+        player.toFoot(onLand(p), yaw), mcam.yaw = cam.yaw = yaw;
+      }
     } else if (c.what == "plays") {  // round every playground on the concrete, and up its slide from there: nothing to stop a board
       int pits = 0, bare = 0, bad = 0, slides = 0, steep = 0;
       float run = 0, hard = 0;
@@ -3546,7 +3560,7 @@ struct Take {
           int flat = 0;  // walls that let people through though their house stands
           for (auto &t : ::W.tile)
             if (t->state == Tile::LIVE)
-              for (int k = t->sol0; k < t->sol0 + t->nsol; k++) if (const Solid &s = ::W.sol[k]; s.house >= 0 && !gWrecks.of(s.house).down)
+              for (int k = t->sol0; k < t->sol0 + t->nsol; k++) if (const Solid &s = ::W.sol[k]; s.house >= 0 && !Wrecks::piece(s.house) && !gWrecks.of(s.house).down)
                   flat += s.y0 > 9e5f || (s.t == SOL_POLY && s.ya < Wrecks::house(s.house).base + CURB + RUBBLE + .01f);
           fprintf(stderr, "ruins: %d walls missing, %d houses down\n", flat, [] { int n = 0; for (int id : gWrecks.hurt()) n += gWrecks.of(id).down; return n; }());
           for (auto &v : cars.v) wrecks += v.on && v.wrecked, old += v.on && v.stolen;
