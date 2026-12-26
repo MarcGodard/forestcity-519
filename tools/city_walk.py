@@ -289,7 +289,7 @@ def table(out, only=None):
 def shot(name, x, z, ux, uz, back=7.0):
     """Nobody about, no car: he looks along the way, then down from 28 m."""
     yaw = math.degrees(math.atan2(uz, ux)); a, b = x - ux * back, z - uz * back
-    return f"play {name} 960 540 13 {a:.1f} 0 {b:.1f} {yaw:.0f} 3 60 0:free 0:sky=1,1 0:date=2026,7,15,13 0:without=6 0-1.52:eye={a:.2f},1.6,{b:.2f},{yaw:.0f},-9 1.5:snap 1.53-3:eye={x - ux * 6:.2f},28,{z - uz * 6:.2f},{yaw:.0f},-78 2.9:snap"
+    return f"play {name} 960 540 13 {a:.1f} 0 {b:.1f} {yaw:.0f} 3 60 0:free 0:sky=1,1 0:date=2026,7,15,13 0:without=6 0-1.52:eye={a:.2f},1.6,{b:.2f},{yaw:.0f},-9 1.5:snap=1 1.53-3:eye={x - ux * 6:.2f},28,{z - uz * 6:.2f},{yaw:.0f},-78 2.9:snap=1"
 
 
 def shots(out, only, path, to, n=3, m=30):

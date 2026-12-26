@@ -122,8 +122,8 @@ class Pack:
         at = self.at; dirb = bytearray(self.al[at:at + 12 * self.nx * self.nz]); body = []; z = zlib.compress(self.head, 9); top = self.al[:8] + struct.pack("<II", len(self.head), len(z)) + z; pos = len(top) + len(dirb)
         for k in range(self.nx * self.nz):
             a, l, raw = struct.unpack_from("<III", dirb, 12 * k); d = self.al[a:a + l]; u = new.get((k % self.nx, k // self.nx))
-            if u is not None: d = zlib.compress(u, 9); raw = len(u)
-            d = packed.get((k % self.nx, k // self.nx), d)
+            if u is not None: raw = len(u); d = packed.get((k % self.nx, k // self.nx)) or zlib.compress(u, 9)
+            else: d = packed.get((k % self.nx, k // self.nx), d)
             struct.pack_into("<III", dirb, 12 * k, pos, len(d), raw); pos += len(d); body.append(d)
         with open(path + ".tmp", "wb") as f: f.write(top + dirb); f.writelines(body)
         os.replace(path + ".tmp", path)

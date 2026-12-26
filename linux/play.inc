@@ -106,7 +106,7 @@
 //   ads=k  as if online (1) or not (0); ads=2 tells what hangs where and what was counted, ads=3 which billboards stand in a road, in something or before a wall
 //   press=k  a key by its place, text=me@example.test  types that, paste=...  the same in one go, click=k  the mouse on row k, k,c on its colour c, 99 on Back: for the pages of the account    account  what they say, twice a second (give a span)
 //   under=off,speed,kind  puts him in a low car (or that kind) 45 m before the nearest crossing with a wagon coming and drives so that its middle is off metres past his path when he is there, on the pedal all the time; tells how it went (give a span, one per take)
-//   snap  one picture at that moment and no others in this take; several make name_0.ppm, name_1.ppm    eye=x,y,z,yaw,pitch  the picture is taken from there, y above the ground, traffic takes it for his eyes (give a span)    lens=f  how wide, 1 is usual, less is closer (give a span)
+//   snap  one picture at that moment and no others in this take; snap=1 draws only each tenth before it, for computers without a graphics card; several make name_0.ppm, name_1.ppm    eye=x,y,z,yaw,pitch  the picture is taken from there, y above the ground, traffic takes it for his eyes (give a span)    lens=f  how wide, 1 is usual, less is closer (give a span)
 //   train=x,z,m,s,k  the clock goes on to when the next train (k: of kind k - 1 only) is m past x, z in s seconds from now
 //   siren  the last car put, or patrol car, turns it on
 //   sport=k,s  the games of sports.h by themselves, faster than real: 0 twenty minutes of shinny for each rung of the ladder, 1 a hundred shots of every basketball player, 2 rallies of every tennis player against a
@@ -2258,7 +2258,8 @@ struct Take {
     int with = -1;
     uint32_t withGen = 0;
     int snaps = 0;
-    for (auto &c : cue) snaps += c.what == "snap";
+    bool quick = false;
+    for (auto &c : cue) snaps += c.what == "snap", quick |= c.what == "snap" && c.n[0] > 0;
     for (int i = 0, shot = 0; test ? bench.t < secs : i < secs * 60; i++) {
       const float t = test ? (float)bench.t : i / 60.f, dt = test ? bench.dt : 1 / 60.f;
       if (paced)
@@ -3790,7 +3791,9 @@ struct Take {
         for (auto &c : cue)
           if (c.what == "snap" && c.a >= t - 1e-4f) left = std::min(left, c.a - t);
         if (left > 1) continue;  // a second for the eye to get used to the light
-        picture(v, 1 / 60.f, w, h, points, false, left < .04f);
+        const int skip = quick && left > 1 / 120.f ? 10 : 1;
+        if (skip > 1 && i % skip) continue;
+        picture(v, (quick ? 10 : 1) / 60.f, w, h, points, false, left < .04f);
         if (left < 1 / 120.f) save(snaps > 1 ? fmt("%s_%d.ppm", name.c_str(), shot++).c_str() : name.c_str(), w, h);
         continue;
       }

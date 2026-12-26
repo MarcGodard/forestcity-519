@@ -392,7 +392,7 @@ inline void Traffic::townSpots() {
   Rng q(4711);
   auto put = [&](vec3 p, float yaw) {
     Spot o;
-    o.p = {p.x, gTown.lift(p), p.z};
+    o.p = {p.x, gTown.height(p.x, p.z), p.z};
     o.yaw = yaw + q.r(-.02f, .02f);
     o.kind = q.chance(.02f) ? (int8_t)(q.chance(.5f) ? VK_CHOPPER : VK_SPORTBIKE) : anyCar(q, whereIs(p));
     o.locked = q.chance(.4f);
@@ -430,7 +430,7 @@ inline void Traffic::townSpots() {
         o.lot = (uint8_t)(1 + q.i(255));
         // Rows stand back to back: what is longer than its place stands out into the aisle
         const vec2 at{o.p.x, o.p.z};
-        if (const float over = dot(at - r.p, r.v) + VEH[o.kind].half.x - (TownStalls::D - .08f); over > 0) o.p = {at.x - r.v.x * over, 0, at.y - r.v.y * over}, o.p.y = gTown.lift(o.p);
+        if (const float over = dot(at - r.p, r.v) + VEH[o.kind].half.x - (TownStalls::D - .08f); over > 0) o.p = {at.x - r.v.x * over, 0, at.y - r.v.y * over}, o.p.y = gTown.height(o.p.x, o.p.z);
       }
   }
   for (auto &t : gTown.thing) {  // whatever the city's file puts somewhere for good: the tank in the park, what stands in a yard
@@ -442,7 +442,7 @@ inline void Traffic::townSpots() {
       continue;
     }
     Spot o;
-    o.p = {t.p.x, gTown.lift(t.p.x, t.p.y), t.p.y};
+    o.p = {t.p.x, gTown.height(t.p.x, t.p.y), t.p.y};
     o.yaw = t.yaw;
     o.kind = k.is("kind", "tank") ? VK_TANK : k.is("kind", "lav") ? VK_LAV : -1;
     o.locked = false;
@@ -529,7 +529,7 @@ inline void Traffic::homeCars(int a, int b, std::vector<Spot> &out) {
           for (int j = -1; j <= 1; j++)
             for (int k : spotBin[(((int)floorf(p.x / 40) + i) & 63) * 64 + (((int)floorf(p.y / 40) + j) & 63)]) ok = ok && (spot[k].home || !hit({spot[k].p.x, spot[k].p.z}, L, L));
         if (!ok) continue;
-        o.p = {p.x, gTown.lift(p.x, p.y), p.y};
+        o.p = {p.x, gTown.height(p.x, p.y), p.y};
         o.yaw = atan2f(-d.out.y, -d.out.x) + (q.chance(.22f) ? PI : 0) + q.r(-.03f, .03f);  // some have backed in
         o.locked = q.chance(.6f);
         o.home = true;
@@ -598,7 +598,7 @@ inline void Traffic::homeCars(int a, int b, std::vector<Spot> &out) {
         Spot o;
         o.kind = n && q.chance(.2f) ? VK_SEMI : VK_TRAILER;
         const vec2 p = A + u * at + v * (VEH[o.kind].half.x + .5f + (o.kind == VK_SEMI ? 5 : 0));
-        o.p = {p.x, gTown.lift(p.x, p.y), p.y};
+        o.p = {p.x, gTown.height(p.x, p.y), p.y};
         o.yaw = atan2f(v.y, v.x);
         o.locked = q.chance(.6f), o.home = true, o.lot = 0;
         cars.r = Rng(q.next());

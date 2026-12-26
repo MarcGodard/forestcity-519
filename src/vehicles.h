@@ -5541,7 +5541,8 @@ struct NpcS {
 };  // id: which person (stable while they exist), -1 empty. pose: PoseKind, a and b its parameters. look: index into gWardrobe. hold, kit: what the hands do. lean: -100 stopping .. 100 setting off
     // and carry (HD_ and KT_ in 50c_hands.inc). pet: the dog on the leash
 struct FarS {
-  int16_t link = -1, look = 0, id = 0;
+  int32_t link = -1;  // a city has hundreds of thousands of pavement links
+  int16_t look = 0, id = 0;
   int8_t lat = 0;
   uint8_t kit = 0;
   float s = 0;

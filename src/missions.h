@@ -2406,6 +2406,11 @@ vec3 Missions::kerb(vec3 c, float r0, float r1) {
     vec3 d, p = gMap.at((int)(&l - &gMap.lane[0]), r.r(14, l.len - 14), &d);
     float D = len(flat(p - c));
     if (D < r0 || D > r1 || p.y > c.y + 25 || !Driver::loaded(p)) continue;
+    if (gTown.on && !gTown.road[l.road].walks[l.against].empty()) {
+      vec3 q;
+      if (walkBeside(gTown.road[l.road], p, l.against, q) && Player::roomAt(q)) return q;
+      continue;
+    }
     vec3 sd{-d.z, 0, d.x};
     for (float o = 1.5f; o < 10; o += .5f) {
       vec3 q = p + sd * o;

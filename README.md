@@ -56,7 +56,7 @@ uv run tools/city_bake.py kingston-on
 
 Map data © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright).
 
-City of London, Ontario: these data sets are publicly available from the City under its [Terms of Use](https://london.maps.arcgis.com/sharing/rest/content/items/e31458fd0c7e41dd9f93144a9550781d/data): Bike Routes - On Street, Billboards, Building Outlines, Buildings, Contours, Fences, Driveways (topo), Fire Hydrants, Forestry, Hedges, Heritage Properties (year and style only), Parking Lots (edges and marks), Planning Districts, Roads (topo), Sanitary Sewers (with their dates), Signalized Intersections, Speed Limits, Steps, Street Lighting, Traffic Signs, Traffic Volumes, Trees, Utility Poles, Vegetation and Walls, all from [opendata.london.ca](https://opendata.london.ca). The city files hold them in modified form. Whoever distributes them or provides access to them, in original or modified form, includes a copy of these Terms of Use or their address (https://london.maps.arcgis.com/sharing/rest/content/items/e31458fd0c7e41dd9f93144a9550781d/data), and ensures that the recipients agree to and are bound by them, without any further restrictions. The City does not sponsor, approve or endorse this game. The lanes, crossings and arrows were read by eye from the City's aerial photographs; the photographs are not part of the game.
+City of London, Ontario: these data sets are publicly available from the City under its [Terms of Use](https://london.maps.arcgis.com/sharing/rest/content/items/e31458fd0c7e41dd9f93144a9550781d/data): Bike Routes - On Street, Billboards, Building Outlines, Buildings, Contours, Fences, Driveways (topo), Fire Hydrants, Forestry, Hedges, Heritage Properties (year and style only), Parking Lots (edges and marks), Planning Districts, Roads (topo), Sanitary Sewers (with their dates), Signalized Intersections, Speed Limits, Steps, Street Lighting, Traffic Signs, Traffic Volumes, Trails, Trees, Utility Poles, Vegetation, Walkways and Walls, all from [opendata.london.ca](https://opendata.london.ca). The city files hold them in modified form. Whoever distributes them or provides access to them, in original or modified form, includes a copy of these Terms of Use or their address (https://london.maps.arcgis.com/sharing/rest/content/items/e31458fd0c7e41dd9f93144a9550781d/data), and ensures that the recipients agree to and are bound by them, without any further restrictions. The City does not sponsor, approve or endorse this game. The lanes, crossings and arrows were read by eye from the City's aerial photographs; the photographs are not part of the game.
 
 Other sources of the city files:
 
@@ -106,6 +106,8 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Y | Save the last seconds (or the replay on screen) as a video. Hold it: your clips |
 | Tab | Show all controls |
 | Esc | Pause |
+
+The map legend's **Paths and trails** switch shows or hides paths on both the city map and the radar.
 
 ### Sports
 

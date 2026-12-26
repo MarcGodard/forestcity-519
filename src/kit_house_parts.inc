@@ -795,7 +795,7 @@
     }
     if (row.size() < 4) return;
     MB m = mb();
-    const float lie = .010f + .006f * ((h.seed * 2654435761u >> 16) % 7) / 6;  // two that share a strip do not lie in one plane
+    const float lie = gTown.lotRise(d.at(row[row.size() / 2].s, 0)) + .010f + .006f * ((h.seed * 2654435761u >> 16) % 7) / 6;  // two that share a strip do not lie in one plane
     const auto band = [&](const Row &a, const Row &b, float l0, float r0, float l1, float r1, float Y) { groundQuad(m, d.at(a.s, l0), d.at(a.s, r0), d.at(b.s, r1), d.at(b.s, l1), Y, Y); };
     const unsigned stone[] = {0x6e5648, 0x6a584c, 0x745c4c};
     for (size_t i = 0; i + 1 < row.size(); i++) {

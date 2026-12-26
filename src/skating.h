@@ -671,6 +671,17 @@ struct Skater {
     float s0;
     int l = gMap.nearest(p, &s0, {0, 0, 0}, false, 90);
     if (l < 0) return false;
+    if (gTown.on) {
+      const Lane &lane = gMap.lane[l];
+      const TownRoad &road = gTown.road[lane.road];
+      vec3 d, c = gMap.at(l, s0, &d), q, n;
+      for (bool side : {lane.against, !lane.against})
+        if (walkBeside(road, c, side, q) && !W.collide(q, .35f, .1f, 1.7f, n)) {
+          p = q;
+          y = atan2f(d.z, d.x);
+          return true;
+        }
+    }
     for (float ds : {0.f, 6.f, -6.f, 14.f, -14.f, 26.f, -26.f}) {
       vec3 d, c = gMap.at(l, s0 + ds, &d), r{-d.z, 0, d.x};
       for (float side : {1.f, -1.f})

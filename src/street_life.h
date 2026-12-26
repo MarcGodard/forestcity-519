@@ -322,13 +322,13 @@ struct WalkNet {
     int a = std::max(0, std::min(CX - 1, (int)((p.x - MAP_X0) / CELL))), b = std::max(0, std::min(CZ - 1, (int)((p.z - MAP_Z0) / CELL)));
     return b * CX + a;
   }
-  // City packs: a pavement along either side of every town street, round the corners and over the junctions.
+  // City packs: follow the pavements, then join their ends at junctions.
   void buildTown() {
     CX = (int)((MAP_X1 - MAP_X0) / CELL) + 1;
     CZ = (int)((MAP_Z1 - MAP_Z0) / CELL) + 1;
     struct End {
       float a;
-      int n[2], road, ph;
+      int n[2] = {-1, -1}, road, ph;
     };  // a leg of a junction: its heading, and the pavement on its right and left, seen from the middle
     std::vector<std::vector<End>> leg(gTown.node.size());
     std::vector<std::vector<vec2>> gate(gTown.node.size());  // of a plaza or a school, with a light and no pavement: its heading and phase
@@ -348,33 +348,61 @@ struct WalkNet {
                 gate[nd].push_back({atan2f(d.z, d.x), (float)gMap.lane[l].phase});
               }
       if (!r.town() || r.high() || r.tunnel()) continue;
-      const float o = r.hw + (r.dips ? 1.4f : r.core() ? 2.5f : 2.55f), w = r.core() && !r.dips ? 1.5f : .45f;  // between the walls of an underpass it is narrow
+      const float w = r.core() && !r.dips ? 1.5f : .45f;
       const Kit::Way way(r.p);
       const auto back = [&](int nd) { return gMap.crossed(nd) == (int)i ? 0 : std::max(gMap.node[nd].rx, .2f) + 2.8f; };
       const float a = back(r.n0), b = way.len_ - back(r.n1);
-      if (b - a < 6) continue;
+      if (b - a < 6 && r.walks[0].empty()) continue;
       End e[2];
-      for (int s = 0; s < 2; s++) {
-        std::vector<vec3> p;
-        if (s && r.twin) {  // the other half of the road is there, not a pavement
-          e[0].n[1] = e[1].n[0] = -1;
-          continue;
-        }
-        const float sg = s ? -1.f : 1.f;
-        for (float q = a;; q += r.dips ? 5 : 15) {
-          vec3 d, c = way.at(std::min(q, b), &d);
-          vec3 at = flat(c) + vec3{-d.z, 0, d.x} * (o * sg) + vec3{0, CURB, 0};
-          if (float u, v; const Underpass *k = r.dips ? gTown.cutAt(at.x, at.z) : nullptr)  // behind the low wall, also where the cut is wider than this road
+      for (int s = 0; s < (r.twin ? 1 : 2); s++) {
+        const auto &steps = r.walks[s];
+        auto point = [&](float q, float o) {
+          vec3 d, c = way.at(q, &d);
+          vec3 at = flat(c) + vec3{-d.z, 0, d.x} * (s ? -o : o) + vec3{0, CURB, 0};
+          if (float u, v; const Underpass *k = r.dips ? gTown.cutAt(at.x, at.z) : nullptr)  // behind the low wall
             if (k->find(at.x, at.z, u, v) && fabsf(v) < k->W && k->zone(v) != Underpass::OUT) {
               const vec2 m = k->at(u, (v < 0 ? -1 : 1) * (k->R + k->W) * .5f);
               at.x = m.x, at.z = m.y;
             }
-          p.push_back(r.atop ? gTown.onLand(at) : gTown.up(at));
-          if (q >= b) break;
+          return r.atop ? gTown.onLand(at) : gTown.up(at);
+        };
+        auto run = [&](float start, float end) {
+          if (end - start < 4) return;
+          std::vector<vec3> p;
+          p.push_back(point(start, r.walk(s, start)));
+          if (steps.empty()) {
+            const float step = r.dips ? 5 : 15;
+            for (float q = start + step; q < end; q += step) p.push_back(point(q, r.walk(s, q)));
+          } else {
+            // Keep the bends. Short links leave no room to turn back.
+            for (float q = floorf(start / 5) * 5 + 2.5f; q < end; q += 5) {
+              if (q - start < 3 || end - q < 3) continue;
+              const vec3 v = point(q, r.walk(s, q));
+              if (len(v - p.back()) < 3) continue;
+              if (p.size() > 1) {
+                const vec3 u = p[p.size() - 2], d = v - u;
+                if (len(d) < 16 && len(p.back() - u - d * .5f) < .12f) p.pop_back();
+              }
+              p.push_back(v);
+            }
+          }
+          const vec3 last = point(end, r.walk(s, std::nextafter(end, start)));
+          // A tiny last link could leave the crossing detached from its strip.
+          while (p.size() > 1 && len(last - p.back()) < 3) p.pop_back();
+          if (p.size() == 1 && len(last - p.back()) < 3.6f) return;
+          p.push_back(last);
+          const auto n = strip(p, r.core() ? SIDE : TOWN, -w, w);
+          if (start - a < 5) e[0].n[s] = n.front();
+          if (b - end < 5) e[1].n[1 - s] = n.back();
+        };
+        // Clip runs to the corners. A loose end has only the link back.
+        if (steps.empty()) run(a, b);
+        for (size_t j = 0; j < steps.size();) {
+          if (steps[j] < 0) { j++; continue; }
+          const float start = std::max(a, 5.f * j);
+          while (j < steps.size() && steps[j] >= 0) j++;
+          run(start, j == steps.size() ? b : std::min(b, 5.f * j));
         }
-        const auto n = strip(p, r.core() ? SIDE : TOWN, -w, w);
-        e[0].n[s] = n.front();
-        e[1].n[1 - s] = n.back();
       }
       vec3 d0, d1;
       way.at(0, &d0);
@@ -409,9 +437,24 @@ struct WalkNet {
         }
         if (v.size() == 2 && !lit) continue;
         if (const int own = gMap.crossed((int)k); own >= 0 && own != e.road) continue;
-        if (e.n[0] < 0 || e.n[1] < 0) continue;
-        if (lit && gTown.uncrossed(gTown.road[e.road], Kit::Way(gTown.road[e.road].p).len_)) continue;  // nothing is painted there either
-        const int l = join(e.n[0], e.n[1], CROSS, -1.1f, 1.1f);
+        const TownRoad &r = gTown.road[e.road];
+        int right = e.n[0], left = e.n[1];
+        if (right < 0 || left < 0) {
+          // A pavement round the corner can serve as the landing.
+          if (r.twin || r.walks[0].empty() || v.size() < 3) continue;
+          const vec3 d{cosf(e.a), 0, sinf(e.a)};
+          auto landing = [&](int n, float sign) {
+            if (n < 0) return -1;
+            const vec3 q = node[n].p - gMap.node[k].p;
+            const float off = dot(q, side(d)) * sign;
+            return off >= r.hw && off <= r.hw + 9 && fabsf(dot(q, d) - gMap.node[k].rx - 2.8f) < 5 ? n : -1;
+          };
+          if (right < 0) right = landing(f.n[1], 1);
+          if (left < 0) left = landing(v[(i + v.size() - 1) % v.size()].n[0], -1);
+          if (right < 0 || left < 0) continue;
+        }
+        if (lit && gTown.uncrossed(r, Kit::Way(r.p).len_)) continue;  // nothing is painted there either
+        const int l = join(right, left, CROSS, -1.1f, 1.1f);
         if (l >= 0 && lit)
           for (int q : {l, l + 1}) link[q].nd = (int)k, link[q].ph = e.ph;
       }
@@ -2074,7 +2117,8 @@ struct Life {
          go = !cross || panic || (n.lead || n.mate < 0 ? s < l->len - 2.6f || mayCross(n, *x) : true);
     if (cross && go && !panic && s > l->len - 2.6f && n.bite <= 0) n.bite = 3;  // he has made up his mind and does not turn back for a few seconds
     if (cross && !go && n.bite > 0) go = true;
-    float turn = x->a == l->b && dot(x->d, l->d) < .5f && !cross ? 1.5f : .8f;
+    // On the way back the goal meets him half the lookahead before the end.
+    float turn = n.next == l->rev ? 1.8f : dot(x->d, l->d) < .5f && !cross ? 1.5f : .8f;
     if (s > l->len - turn && go) {
       n.link = n.next;
       n.next = -1;
@@ -4465,7 +4509,7 @@ struct Life {
       const Fig &f = fig[i];
       FarS &o = s.far[i];
       if (f.link < 0) continue;
-      o.link = (int16_t)f.link;
+      o.link = f.link;
       o.look = (int16_t)f.look;
       o.id = (int16_t)f.id;
       o.lat = (int8_t)clampf(f.lat * 16, -127, 127);
@@ -4519,7 +4563,7 @@ struct Life {
       if (o.n.hold || o.n.kit) carry(b, o.n, o.l, sk, s, d < 8.5f);
     }
     for (const FarS &o : s.far) {
-      if (o.link < 0) continue;
+      if ((size_t)o.link >= net.link.size()) continue;
       const auto &l = net.link[o.link];
       NpcS k;
       k.p = spot(l, o.s, o.lat / 16.f);

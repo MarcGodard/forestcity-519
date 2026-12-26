@@ -148,8 +148,8 @@ def country(c, poles, walls):
     return out
 
 
-def put(name, path=None):
-    c = Pack(name); path = path or f"{ROOT}/cities/{name}.city"
+def put(name, path=None, only=None):  # only: tiles just baked anew, the others have theirs
+    c = Pack(name, path); path = path or f"{ROOT}/cities/{name}.city"
     poles, wires, W = [], [], []
     for i, j, u in c.tiles():
         ox, oz = c.x0 + i * 256, c.z0 + j * 256; s, e = fixed(u)
@@ -164,6 +164,7 @@ def put(name, path=None):
     for q in country(c, poles, W):  # rounded as the pack has them, so that the wires find them again
         k = c.where(*q[:2]); a, b = c.q16(*k, *q[:2]); by[k].append((a, b, q[2])); row.append((c.x0 + k[0] * 256 + a / 64, c.z0 + k[1] * 256 + b / 64))
     for (i, j), l in by.items():
+        if only and (i, j) not in only: continue
         u = c.tile(i, j)
         if not u: continue
         s, e = fixed(u); n = struct.unpack_from("<H", u, s)[0]
@@ -171,6 +172,7 @@ def put(name, path=None):
     more = string(poles + row, wires, c.roads, W); by = defaultdict(list)
     for w in more: by[c.where((w[0] + w[2]) / 2, (w[1] + w[3]) / 2)].append(w)
     for (i, j), l in by.items():
+        if only and (i, j) not in only: continue
         u = new.get((i, j)) or c.tile(i, j)
         if not u: continue
         _, e = fixed(u); n = struct.unpack_from("<H", u, e)[0]
