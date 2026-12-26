@@ -32,6 +32,7 @@
 //   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
 //   deeds  what the good deeds are doing, twice a second (give a span)
 //   inroad=k,n  part k of n: drives every lane and tells of anything solid but a prop on it, or a wall of a building over it
+//   sidewalks=k,n  part k of n: walks every sidewalk and path and tells what shuts or narrows it, see stroll.inc
 //   piece=n,m,yaw  m metres before the n-th piece that can be knocked down on a playground, facing it along yaw; m 0: only tells of it
 //   plays  rolls round every playground on its concrete and up its slide, and tells what would stop a board
 //   letters, letters=1  the shops whose name is not on the building, hidden, cut or larger than its board, see letters.inc
@@ -446,6 +447,7 @@ struct Take {
 #include "pilot.inc"
 #include "banks.inc"
 #include "army.inc"
+#include "stroll.inc"
   static void nudge(int id, float v) {
     cars.v[id].v = cars.v[id].fwd() * v;
     if (Bike &b = gBikes[id]; cars.v[id].s().cls != VC_CAR && b.gen == cars.v[id].gen) b.s = v, b.lastV = cars.v[id].v;  // or it is taken for a blow
@@ -686,6 +688,8 @@ struct Take {
         }
       }
       fprintf(stderr, "tour: %zu houses, %d rooms, %d ways that are no good\n", Homes::all().size(), rooms, bad);
+    } else if (c.what == "sidewalks") {
+      stroll((int)n[0], std::max(1, (int)n[1]));
     } else if (c.what == "inroad") {
       const int part = (int)n[0], parts = std::max(1, (int)n[1]);
       std::map<std::pair<int, int>, std::vector<std::array<float, 4>>> at;  // by tile: x, y, z of points on the lanes, and the lane

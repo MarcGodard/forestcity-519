@@ -78,8 +78,8 @@ def read(name):
 
 class Pack:
     """A baked city, to change the lists of its tiles in place: roads, and tiles as they are unpacked."""
-    def __init__(self, name):
-        with open(f"{ROOT}/cities/{name}.city", "rb") as f: self.al = al = f.read()
+    def __init__(self, name, path=None):
+        with open(path or f"{ROOT}/cities/{name}.city", "rb") as f: self.al = al = f.read()
         _, v, _, z = struct.unpack_from("<4sIII", al); h = zlib.decompress(al[16:16 + z]); p = 0
         with open(f"{ROOT}/tools/city_bake.py") as f:
             if f"\nVERSION = {v}\n" not in f.read(): sys.exit("this pack is of another version: needs a bake")
@@ -98,12 +98,13 @@ class Pack:
         k = g("I")[0]; self.nodes = [g("fffBff")[:3:2] for _ in range(k)]; self.roads = []
         for _ in range(g("I")[0]):
             nm, rank, f, b, fl, hw, _, _, n0, n1, k = g("HBBBBfffIIH"); q = g(f"{3 * k}f")
-            self.roads.append(dict(ends=(n0, n1), p=list(zip(q[::3], q[2::3])), hw=hw, f=f, b=b, rank=rank, tunnel=fl & 2, bridge=fl & 1, town=fl & 4, name=nm))
+            self.roads.append(dict(ends=(n0, n1), p=list(zip(q[::3], q[2::3])), hw=hw, f=f, b=b, rank=rank, tunnel=fl & 2, bridge=fl & 1, town=fl & 4, core=fl & 8, name=nm))
         k = g("I")[0]; p += 10 * k; k = g("I")[0]; p += 11 * k; self.rails = []  # past districts and points of interest
         for _ in range(g("I")[0]): _, _, _, k = g("BfHH"); q = g(f"{3 * k}f"); self.rails.append(list(zip(q[::3], q[2::3])))
     def xy(self, a, b):  # as c.xy of the baker
         e = math.sin(math.radians(self.lat)) ** 2
         return (b - self.lon) * 111320 * math.cos(math.radians(self.lat)) * (1 + .00335 * e), (self.lat - a) * (110574 + 1119.6 * e)
+    def raw(self, i, j): a, l, _ = struct.unpack_from("<III", self.al, self.at + 12 * (j * self.nx + i)); return self.al[a:a + l]
     def tile(self, i, j):
         a, l, _ = struct.unpack_from("<III", self.al, self.at + 12 * (j * self.nx + i)); return zlib.decompress(self.al[a:a + l]) if l else None
     def tiles(self):
@@ -116,11 +117,13 @@ class Pack:
     def retell(self, key, lines):  # other lines for one key of the text part
         p, k = self.text; o = [l for l in self.head[p:p + k].decode().splitlines() if not l.startswith(key + "=")] + [f"{a}={b}" for a, b in lines]
         t = "".join(l + "\n" for l in o).encode(); self.head = self.head[:p - 4] + struct.pack("<I", len(t)) + t + self.head[p + k:]; self.text = p, len(t)
-    def save(self, new, path):  # new: (i, j): unpacked tile
+    def graft(self, packed, path): self.save({}, path, packed)
+    def save(self, new, path, packed={}):  # new: (i, j): unpacked tile. packed: as they go into the file
         at = self.at; dirb = bytearray(self.al[at:at + 12 * self.nx * self.nz]); body = []; z = zlib.compress(self.head, 9); top = self.al[:8] + struct.pack("<II", len(self.head), len(z)) + z; pos = len(top) + len(dirb)
         for k in range(self.nx * self.nz):
             a, l, raw = struct.unpack_from("<III", dirb, 12 * k); d = self.al[a:a + l]; u = new.get((k % self.nx, k // self.nx))
             if u is not None: d = zlib.compress(u, 9); raw = len(u)
+            d = packed.get((k % self.nx, k // self.nx), d)
             struct.pack_into("<III", dirb, 12 * k, pos, len(d), raw); pos += len(d); body.append(d)
         with open(path + ".tmp", "wb") as f: f.write(top + dirb); f.writelines(body)
         os.replace(path + ".tmp", path)
@@ -128,7 +131,7 @@ class Pack:
 
 def put(name, path=None):
     if not os.path.exists(f"{ROOT}/citydata/{name}/open/sign.json"): return
-    c = Pack(name); path = path or f"{ROOT}/cities/{name}.city"
+    c = Pack(name, path); path = path or f"{ROOT}/cities/{name}.city"
     o, lost = place([(*c.xy(a, b), k) for a, b, k in read(name)], c.roads); by = defaultdict(list); new = {}; n = 0
     for q in o: by[c.where(q[1], q[2])].append(q)
     for i, j, u in c.tiles():
