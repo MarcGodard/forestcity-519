@@ -41,6 +41,11 @@ static vec3 breeze(float hour, int day, float now);  // cycling.h
 static float gHush = 0;  // how much of what is far off fresh snow swallows, 0 .. 1, see Ears::newSnow
 
 // ---- what vehicles give off ----
+struct HotSpot {  // a fire to be heard, filled by fire.h
+  vec3 p;
+  float k;
+};
+static std::vector<HotSpot> gHot;
 struct Din {
   enum Class { CAR, VAN, LORRY, BIKE, PEDAL };
   static Class of(int kind) {

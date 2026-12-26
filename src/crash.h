@@ -2430,6 +2430,11 @@ inline void Garage::write(Snap &s) const {
     if (ploughs(c.kind, c.col)) o.ex[1] = c.run[1], o.ex[2] = c.recoil;  // blade, wing
     if (tows(c.kind, c.col)) o.ex[0] = c.run[0], o.ex[1] = c.run[1];
     if (hauls(c.kind, c.col)) o.ex[0] = c.run[0], o.ex[1] = (float)c.crew[0], o.ex[2] = (float)c.crew[1];
+    if (c.kind == VK_PUMPER && !c.guest) {
+      o.ex[0] = c.aim, o.ex[1] = c.tilt, o.ex[9] = c.used;
+      if (c.jet[0] > 0 || c.jet[6] != 0) std::copy(c.jet, c.jet + 7, o.ex + 2);
+      if (c.siren && c.loadT > 2) o.lights |= VL_STILL;
+    }
     if (armoured(c.kind)) o.ex[0] = c.aim, o.ex[1] = c.tilt, o.ex[2] = c.recoil, o.ex[3] = c.run[0], o.ex[4] = c.run[1];
     o.lean = c.lean;
     o.rpm = c.rpm;
@@ -2440,7 +2445,7 @@ inline void Garage::write(Snap &s) const {
     o.gen = c.gen;
     o.broken = c.broken;
     o.loose = c.loose;
-    o.lights = c.lights | (c.siren ? VL_SIREN : 0);
+    o.lights = (o.lights & VL_STILL) | c.lights | (c.siren ? VL_SIREN : 0);
     o.driver = (int8_t)c.driver;
     if (c.s().cls != VC_CAR) bikeWrite(c, o);
   }

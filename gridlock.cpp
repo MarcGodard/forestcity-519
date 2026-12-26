@@ -170,6 +170,7 @@
 #include "src/remember.h"
 #include "src/cards.h"
 #include "src/gigs.h"
+#include "src/fire.h"
 #include "src/trades.h"
 #include "src/riding.h"
 #include "src/rails.h"

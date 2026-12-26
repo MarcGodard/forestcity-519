@@ -2513,6 +2513,7 @@
       homeGrounds(t);
       townYards(t);
       townDocks(t);
+      townAprons(t);
       drape(m);
       townWorks(t, ids);
       townFences(t);

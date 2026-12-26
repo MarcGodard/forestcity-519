@@ -391,7 +391,7 @@ enum VehPart {
   VP_N
 };                                            // *_FL: front, left (-z)
 enum VehMode { VM_PARKED, VM_RAIL, VM_SIM };  // asleep at the kerb; placed by the traffic system along a lane; full physics
-enum VehLight { VL_HEAD = 1, VL_BRAKE = 2, VL_LEFT = 4, VL_RIGHT = 8, VL_REVERSE = 16, VL_SIREN = 32, VL_HORN = 64, VL_FIRE = 128, VL_TAXI = 256 };
+enum VehLight { VL_HEAD = 1, VL_BRAKE = 2, VL_LEFT = 4, VL_RIGHT = 8, VL_REVERSE = 16, VL_SIREN = 32, VL_HORN = 64, VL_FIRE = 128, VL_TAXI = 256, VL_STILL = 512 };  // STILL: the lamps of a siren without its sound
 struct VehCtl {
   float thr = 0, brk = 0, steer = 0, lean = 0;
   bool hand = false, horn = false, jump = false, direct = false;  // direct: steer comes from a real steering wheel, 1 is the full lock of this car
@@ -431,6 +431,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   float heap[4] = {}, slick = 1;  // how far snow lifts each wheel; share of a dry road's grip under them all, 1 outside winter
   float kerb[4] = {};  // height of the ground under the middle of each wheel at the last tick
   float aim = 0, tilt = 0, recoil = 0, loadT = 0, run[2] = {};  // a tank: turret and gun from straight ahead, how far the gun is thrown back, seconds until it is loaded, metres each track has run
+  float jet[7] = {}, used = 0;  // of a pumper: how far its water is open (above 1: the monitor), nozzle from p, yaw and pitch, side of the hose, see fx_hose.inc; share of the tank that is gone
   float slid = 0;    // of a minivan: how far its right rear door stands back, 0 to 1; above 1 it waits before it closes
   int tow = -1;      // the other half of a tractor with trailer, and its gen, see Garage::mate()
   uint32_t towGen = 0;
@@ -5652,6 +5653,7 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
     z.lean = lerp(x.lean, y.lean, t);
     for (int k = 0; k < 10; k++) z.ex[k] = lerp(x.ex[k], y.ex[k], t);
     if (hauls(z.kind, z.col)) z.ex[1] = (t < .5f ? x : y).ex[1], z.ex[2] = (t < .5f ? x : y).ex[2];  // names, not numbers
+    if (z.kind == VK_PUMPER) z.ex[0] = lerpAng(x.ex[0], y.ex[0], t), z.ex[6] = lerpAng(x.ex[6], y.ex[6], t), z.ex[8] = y.ex[8];
     if (armoured(z.kind)) z.ex[0] = lerpAng(x.ex[0], y.ex[0], t);  // the turret passes straight behind
     z.rpm = lerp(x.rpm, y.rpm, t);
     z.burn = lerp(x.burn, y.burn, t);
@@ -5723,6 +5725,13 @@ struct Particle {
   int kind;
   float grav, drag, rot;
 };
+struct HoseHeld {  // the player at the hose of a pumper, see fire.h
+  bool held = false, pull = false, gun = false;  // pull: he wants water; gun: from the monitor, in the cab
+  int car = -1;
+  uint32_t gen = 0;
+  float side = 1, open = 0;
+};
+static HoseHeld gHose;
 struct Fx {
   enum { DROP, VAPOUR, SPARK, LEAF, JET, SHEET, FLAME, MARK, SHADE, CRUMBS, COLUMN };  // matches the particle shader
   std::vector<Particle> ps;
@@ -6114,6 +6123,7 @@ struct Fx {
       if (g.t < g.life) glow[ng++] = g;
     }
     glow.resize(ng);
+    hoses(s, dt);
     for (const Spout &q : spout)
       if (s.t > q.t && s.t < q.t + 45 && len(q.p - s.pos) < 110) {  // the main under a broken hydrant blows for a while
         float k = smooth(45, 38, s.t - q.t);
@@ -6286,7 +6296,9 @@ struct Fx {
     }
   }
 #include "fx_water.inc"
+#include "fx_hose.inc"
   void streams(const View &v, vec3 f) {
+    drawHoses(v, f);
     for (auto &e : W.emit) {
       if (e.kind >= Waters::E_JET) {
         waterStreams(e, v, f);

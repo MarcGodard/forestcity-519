@@ -6717,7 +6717,7 @@ struct Ears {
     int sb[3] = {-1, -1, -1};
     for (int n = 0; n < 3; n++)
       for (int i = 0; i < VEH_MAX; i++)
-        if (tr[i].seen && s.veh_[i].lights & VL_SIREN && i != sb[0] && i != sb[1] && (sb[n] < 0 || tr[i].d < tr[sb[n]].d)) sb[n] = i;
+        if (tr[i].seen && s.veh_[i].lights & VL_SIREN && !(s.veh_[i].lights & VL_STILL) && i != sb[0] && i != sb[1] && (sb[n] < 0 || tr[i].d < tr[sb[n]].d)) sb[n] = i;
     static uint32_t wail[3] = {};
     for (uint32_t &w : wail) {
       bool in = false;
@@ -6940,6 +6940,8 @@ struct Ears {
         }
         if (c.kind == VK_POLICE && c.burn < .3f && t.d < 26 && (cop < 0 || t.d < tr[cop].d)) cop = i;
       }
+    for (auto &h : gHot)
+      if (const float a = h.k * fall(len(h.p - eye), 9) * cold; a > o.fire) o.fire = a, o.firePan = pan(h.p);
     if (cop >= 0 && cold > 0 && (copT -= dt) < 0) {
       const bool mine = own && cop == s.veh;
       const float d = tr[cop].d;
@@ -7024,6 +7026,10 @@ struct Ears {
     if (gTown.on) mowers(o, s, cold);
     o.hydrant = near_[0].g;
     o.hydrantPan = near_[0].pan;
+    for (auto &j : fx.jets) {  // water under pressure: at the nozzle, and where it lands
+      const Fx::Jet::Was &w = Fx::ago(j, 0);
+      if (const float a = w.open * (j.big ? 1.3f : .8f) * std::max(fall(len(w.p - eye), 5), j.wet ? .7f * fall(len(j.land - eye), 6) : 0.f) * cold; a > o.hydrant) o.hydrant = a, o.hydrantPan = pan(w.p);
+    }
     o.fountain = near_[1].g;
     o.fountainPan = near_[1].pan;
     o.steam = near_[2].g;

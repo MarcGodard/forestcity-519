@@ -8,16 +8,16 @@
 //     not see the trailer.
 // ============================================================================
 struct Trades {
-  enum Kind { HAUL, PLOW, TOW, BINS };
+  enum Kind { HAUL, PLOW, TOW, BINS, FIRE, KINDS };
   // ---- kept in the save ----
-  int done[4] = {};
-  float care[4] = {1, 1, 1, 1};  // how he has brought it in of late, 0 to 1
+  int done[KINDS] = {};
+  float care[KINDS] = {1, 1, 1, 1, 1};  // how he has brought it in of late, 0 to 1
   long earned = 0;
 
   Rng r{(uint32_t)time(nullptr) * 31u + 11};
   int as = -1;  // the job he is on, below 0 none
   void reset(const int *d, const float *c, long sum) {
-    std::copy(d, d + 4, done), std::copy(c, c + 4, care), earned = sum;
+    std::copy(d, d + KINDS, done), std::copy(c, c + KINDS, care), earned = sum;
     drop();
     for (auto &q : lent)
       if (!of(q)) q = Missions::Slot();
@@ -25,6 +25,7 @@ struct Trades {
     board.clear(), streets.clear(), calls.clear(), spared = 0, wait = 0, stage = BED_UP, cargo = bed = Missions::Slot();
   }
   void drop() {
+    if (as == FIRE) as = -1, fireOut();
     if (as == BINS) as = -1, crewIn(of(lorry)), rounds.kept = -1;
     if (CastMember &b = missions.act[1]; as == TOW && b.on) b.walk(b.p + yawDir(b.yaw - 1.6f) * 40.f, 1.5f, true);
     if (CastMember &a = missions.act[0]; as == TOW && a.on) a.walk(a.p + yawDir(a.yaw + 1.6f) * 40.f, 1.5f, true);  // he finds another way
@@ -86,12 +87,26 @@ struct Trades {
     unsigned col;
   };
   static const std::vector<Stand> &stands() {
-    static const std::vector<Stand> none, london = {
-#include "trades_places.inc"
+    struct Hall {
+      vec2 at;
+      float yaw;
     };
+    static const std::vector<Stand> none, london = [] {
+      std::vector<Stand> o = {
+#include "trades_places.inc"
+      };
+      for (const Hall &h : std::vector<Hall>{
+#define HALLS
+#include "trades_places.inc"
+#undef HALLS
+           })
+        o.push_back({VK_PUMPER, "FIRE STATION", h.at, h.yaw, 0xb4141a});
+      return o;
+    }();
     return gTown.file == "london-on" ? london : none;
   }
-  Missions::Slot lent[16];
+  static const int STANDS = 48;
+  Missions::Slot lent[STANDS];
   void init() const {
     for (auto &s : stands()) chart.fixed.push_back({ground(s.at) + vec3{0, 1, 0}, 0xffb03a, BI_JOB, false, s.map});
   }
@@ -122,7 +137,7 @@ struct Trades {
   }
   void yards() {
     const auto &L = stands();
-    for (size_t i = 0; i < L.size() && i < 16; i++) {
+    for (size_t i = 0; i < L.size() && i < STANDS; i++) {
       const vec3 p = ground(L[i].at);
       const float d = len(flat(p - hero.p));
       Vehicle *c = of(lent[i]);
@@ -403,6 +418,7 @@ struct Trades {
 #include "trades_tow.inc"
 #include "trades_repo.inc"
 #include "trades_bins.inc"
+#include "trades_fire.inc"
   void take(int k) {
     if (k >= 30) return chosen(k - 30);
     if (k >= 20) return takeCall(k - 20);
@@ -547,16 +563,18 @@ struct Trades {
     warn(dt);
     couple(dt);
     if (finished()) return;
-    offer(dt), plougher(dt), tower(dt), binman();
+    offer(dt), plougher(dt), tower(dt), binman(), fireman(dt);
   }
   void job(float dt) {  // as Missions::TRADE
     if (as == HAUL) haul(dt);
     else if (as == PLOW) ploughing(dt);
     else if (as == TOW) towJob(dt);
     else if (as == BINS) round_(dt);
+    else if (as == FIRE) fireJob(dt);
     else missions.quit("");
   }
 };
 static Trades trades;
 void Missions::trade(float dt) { trades.job(dt); }
 static void tradeTake(int k) { trades.take(k); }
+static const bool gHallsKnown = (fires.hall = Trades::hallAt, fires.nearestHall = Trades::hallNear, true);

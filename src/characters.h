@@ -75,7 +75,8 @@ enum Wear {
   WR_PATCH = 512,
   WR_TIE = 1024,
   WR_GLOVES = 2048,
-  WR_HOOD = 4096
+  WR_HOOD = 4096,
+  WR_BUNKER = 8192  // a fire fighter's coat and trousers: bands that shine back
 };  // Look::wear, extras worn on top: duty belt with holster, badge, reflective vest, apron, camera round the neck, scarf, short trousers, two rows of brass
     // buttons, waist pouch, shoulder patches, collar and tie, gloves, a hood hanging over a jacket or coat
 
@@ -585,7 +586,7 @@ static const Mesh &hairMesh(int type, bool hat, bool lo, int fringe = 0) {  // f
   return o;
 }
 static const Mesh &hatMesh(int type, int q) {
-  static Mesh M[11][3];
+  static Mesh M[12][3];
   Mesh &o = M[type][q];
   if (!o.v.empty()) return o;
   MB b(&o);
@@ -698,6 +699,29 @@ static const Mesh &hatMesh(int type, int q) {
             return vec3{p.x + .030f * v * cosf(a), .036f - .008f * v, p.z};
           },
           [=](float, float, vec3) { return slot(C_HAT, .97f); });
+    }
+  }
+  if (type == 11) {  // a fire fighter's: a hard shell with a comb, the brim long behind
+    static const Row r[] = {{.030f, .030f, 1, C_HAT, .55f},     {.033f, .046f, 1, C_HAT, .90f}, {.046f, .026f, 1, C_HAT, .92f},
+                            {.074f, .026f, 1, C_HAT, 1},        {.112f, .025f, .94f, C_HAT, 1}, {.146f, .023f, .76f, C_HAT, 1.02f},
+                            {.168f, .021f, .46f, C_HAT, 1.05f}, {.176f, .021f, 0, C_HAT, 1.05f}};
+    crown(r, 8, .16f, 0, 0);
+    if (q) {
+      Ring g[9];
+      for (int i = 0; i < 9; i++) {
+        const float a = lerp(.45f, 2.75f, i / 8.f);
+        g[i] = {{.126f * cosf(a), .064f + .124f * sinf(a), 0}, {0, 0, .011f}, vec3{cosf(a), sinf(a), 0} * .010f, slot(C_HAT, 1.06f)};
+      }
+      b.loft(g, 9, 6);
+      sheet(
+          o, 16, 3,
+          [=](float u, float v) {
+            const float a = PI + (u - .5f) * 2.3f;
+            const vec3 p = rim(a, .034f, .034f);
+            return vec3{p.x + .062f * v * cosf(a) * (1 - .5f * fabsf(u - .5f) * 2), .030f - .030f * v, p.z};
+          },
+          [=](float, float, vec3) { return slot(C_HAT, .95f); });
+      b.st = S(slot(C_HAT2)), b.box({.128f, .094f, 0}, {.006f, .034f, .026f});  // the shield in front, nothing on it
     }
   }
   if (type == 8) {
@@ -1996,11 +2020,12 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   pal[C_TRIM] = L.hatT == 6 ? S(0xc9a24a, M_METAL, .3f, 0, .9f) : S(L.hat, M_CLOTH, .9f);
   if (L.hatT == 1 || L.hatT == 2) pal[C_HAT] = S(L.hat, M_WEAR, .5f, 0, (L.hatT == 1 ? 127 : 125) / 255.f), pal[C_HAT2] = S(L.hat * .85f, M_WEAR, .5f, 0, 60 / 255.f);
   if (L.hatT == 3 || L.hatT == 4) pal[C_HAT] = S(L.hat, M_WEAR, .5f, 0, 75 / 255.f);
-  if (L.hatT == 7) pal[C_HAT] = S(L.hat, M_PLAIN, .35f);
-  if (L.hatT > 8) pal[C_HAT] = S(L.hat, M_WEAR, .5f, (L.hatT == 10 ? 1 << 4 : 2 << 4) / 255.f, 60 / 255.f);  // pleats and folds: garment()
+  if (L.hatT == 7 || L.hatT == 11) pal[C_HAT] = S(L.hat, M_PLAIN, .35f);
+  if (L.hatT == 11) pal[C_HAT2] = S(0x17181a, M_PLAIN, .4f);
+  if (L.hatT > 8 && L.hatT != 11) pal[C_HAT] = S(L.hat, M_WEAR, .5f, (L.hatT == 10 ? 1 << 4 : 2 << 4) / 255.f, 60 / 255.f);  // pleats and folds: garment()
   pal[C_TIP] = S(lerp(L.hair, vec3{.62f, .48f, .30f}, .30f), M_HAIR);
   stamp(m, headMesh(Q, L.fem, L.town ? std::min(L.face, HEADS - 1) : L.face & 7), X, pal, {L.beard == 2 ? .010f : 0, L.beard == 1 ? .006f : 0}, L.town ? vec2{(float)(L.town & 15), (float)(L.town >> 4)} : vec2{0, 0});
-  if (L.hatT != 5 && L.hatT < 9 && L.hairT != 3) stamp(m, hairMesh(L.hairT, L.hatT > 0, !Q, L.town && L.fem && !L.hatT && !(L.hairT == 2 || L.hairT == 7 || L.hairT == 10) ? (L.seed * 7 + L.town) & 3 : 0), X, pal);
+  if (L.hatT != 5 && (L.hatT < 9 || L.hatT == 11) && L.hairT != 3) stamp(m, hairMesh(L.hairT, L.hatT > 0, !Q, L.town && L.fem && !L.hatT && !(L.hairT == 2 || L.hairT == 7 || L.hairT == 10) ? (L.seed * 7 + L.town) & 3 : 0), X, pal);
   if (L.hatT == 2 && L.capBack)
     stamp(m, hatMesh(2, Q), X * frame({-1, 0, 0}, {0, 1, 0}, {0, 0, -1}, {.004f, .008f, 0}), pal);
   else if (L.hatT)
@@ -2090,6 +2115,17 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
         sk.ribbon(0, 9, .25f, .25f, .004f, .004f, {.12f, .12f, .10f});
       }
       band(.03f, .065f, lo * 1.03f, ex + .017f, {.62f, .64f, .62f});
+    }
+    if (w & WR_BUNKER) {  // yellow with silver in it: round hem and chest, cuffs and shins
+      const vec3 lime{.62f, .70f, .06f}, bright{.70f, .72f, .72f};
+      for (float y : {-.045f, .20f}) band(y, .062f, lo * 1.05f, ex + .012f, lime), band(y + .019f, .024f, lo * 1.06f, ex + .014f, bright);
+      const auto cuff = [&](vec3 a, vec3 e, float t, float r_) {
+        const vec3 d = norm(e - a), c = lerp(a, e, t);
+        m.X = mat4();
+        m.st = S(lime, M_CLOTH, .6f), m.cyl(c - d * .031f, c + d * .031f, r_, r_, Q ? 14 : 8, false);
+        m.st = S(bright, M_PLAIN, .35f), m.cyl(c - d * .012f, c + d * .012f, r_ + .002f, r_ + .002f, Q ? 14 : 8, false);
+      };
+      for (int q = 0; q < 2; q++) cuff(j[q ? J_ELR : J_ELL], j[q ? J_HAR : J_HAL], .62f, .064f * L.scale), cuff(j[q ? J_KNR : J_KNL], j[q ? J_ANR : J_ANL], .55f, .098f * L.scale);
     }
     if ((w & (WR_BELT | WR_POUCH)) && Q) {
       band(w & WR_BELT ? -.008f : .012f, w & WR_BELT ? .040f : .036f, tt == 0 ? 1.06f : 1.10f, ex + .012f, {.030f, .029f, .032f});

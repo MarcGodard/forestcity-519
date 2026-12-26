@@ -639,7 +639,8 @@ enum Hold {
   HD_TINS,
   HD_PAPERS,
   HD_CAN0,
-  HD_BLUE0
+  HD_BLUE0,
+  HD_HOSE  // both hands on a nozzle, a: how far it points up. See fire.h
 };
 static void refuse(MB &b, int kind);                                                                       // DIVE: rolling out of the way, NpcS::a seconds into it. DANCE: b which dance
 enum KitBits { KT_UMBRELLA = 1, KT_DOG = 2, KT_LEFT = 8 };  // no children anywhere, no strollers either: people get run over here. LEFT: the right hand is loaded, so gestures use the left
@@ -825,6 +826,14 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
       case HD_RIDE: {  // both hands on the bar beside the opening
         const vec3 bar = n.p + F * .24f + Rt * (n.b * .23f);
         for (int q = 0; q < 2; q++) reach(q, bar + U * (q == (n.b > 0) ? 1.52f : 1.22f), w, Rt * (q ? .8f : -.8f) - U, F * .06f);
+        break;
+      }
+      case HD_HOSE: {
+        const vec3 d = F * cosf(n.a) + U * sinf(n.a), g = j[J_CHEST] + F * .34f + Rt * .12f - U * .10f;
+        const vec3 back = F * -.05f;  // he leans into it
+        for (int q : {J_CHEST, J_NECK, J_HEAD, J_SHL, J_SHR}) j[q] = j[q] - back * w;
+        reach(1, g - d * .02f, w, Rt * .6f - U, Rt * -.06f), reach(0, g + d * .24f - Rt * .02f, w, Rt * -.7f - U * .6f, U * .06f);
+        lk = norm(F + U * (n.a * .5f - .05f));
         break;
       }
       case HD_REACH:

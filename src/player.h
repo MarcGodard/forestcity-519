@@ -919,7 +919,8 @@ struct Player {
     return n.p + vec3{0, n.rag >= 0 ? .25f : 1.15f, 0};
   }
   bool peers() const { return aiming && hero.weapon == WP_FISTS && hero.mode == PM_FOOT && gear.on(Gear::LENS) && lockNpc < 0 && lockCar < 0; }  // through the binoculars
-  bool gunOut() const { return hero.weapon >= WP_PISTOL; }
+  bool gunOut() const { return hero.weapon >= WP_PISTOL || gHose.held; }
+  static bool longArm() { return hero.weapon == WP_SMG || gHose.held; }  // both hands on it
   // The person or vehicle nearest to a direction, preferring people. Returns false when there is nobody.
   bool pick(vec3 o, vec3 d, float range, float cone, int &npc, int &car) const {
     float best = 1e9f;
@@ -958,7 +959,24 @@ struct Player {
     return h + aimDir * (hero.weapon == WP_SMG ? .46f : .24f) + vec3{0, .08f, 0};
   }
   float turnedT = 0;  // until the wheel may change the weapon again
+  // At the hose of a pumper: where the camera looks, as long as the button is down. The rest is in fire.h.
+  void hosing(const Input &in, float dt) {
+    const bool free = act == A_MOVE || act == A_AIR;
+    gHose.pull = free && (in.down[K_FIRE] || in.down[K_KICK]);
+    aiming = free && (gHose.pull || in.down[K_AIM]);
+    lockNpc = lockCar = -1, fireT = holdT = flashT = kick = 0;
+    if (aiming) {
+      const vec3 eye = hero.p + vec3{0, 1.3f, 0}, o = camEye + hero.look * 2.2f;
+      const float t = carsRay(o, hero.look, W.ray(o, hero.look, 60), nullptr);
+      aimAt = o + hero.look * t;
+      if (dot(aimAt - eye, hero.look) < 2) aimAt = eye + hero.look * 20;
+      aimDir = norm(damp(aimDir, norm(aimAt - eye), aimW < .1f ? 60 : 9, dt));  // it is heavy with water in it
+    }
+    aimW = damp(aimW, aiming ? 1 : 0, aiming ? 12 : 7, dt);
+    hero.aim = 0;
+  }
   void arms(const Input &in, float dt) {
+    if (gHose.held) return hosing(in, dt);
     for (int k = 0; k < WP_N; k++)
       if (in.hit[K_1 + k] && hero.has[k] && hero.weapon != k) {
         hero.weapon = k;
@@ -1849,6 +1867,7 @@ struct Player {
   }
 
   // ---- at the wheel ----
+  float hornT = 0, hornWas = 0;
   void driving(const Input &in, float dt) {
     Vehicle &c = cars.v[hero.veh];
     if (!c.on) {
@@ -1885,7 +1904,13 @@ struct Player {
     k.hand |= in.down[K_OLLIE] || in.hand > .3f;
     k.jump = in.down[K_OLLIE];
     k.horn = in.down[K_HORN] && !c.wails();
-    if (in.hit[K_HORN] && c.wails()) c.siren = !c.siren;
+    if (c.kind == VK_PUMPER) {  // a tap is the siren, held down it is the air horn
+      hornT = in.down[K_HORN] ? hornT + dt : 0;
+      k.horn = hornT > .28f;
+      if (!in.down[K_HORN] && hornWas > 0 && hornWas <= .28f) c.siren = !c.siren;
+      if (hornT > .28f && hornT - dt <= .28f) gEvents.push(EV_HORN, c.p, 1, c.id, 0);
+      hornWas = hornT;
+    } else if (in.hit[K_HORN] && c.wails()) c.siren = !c.siren;
     if (k.horn && in.hit[K_HORN]) gEvents.push(EV_HORN, c.p, 1, c.id, 0);
     if (flies(c.kind)) k.hand = k.jump = false;
     k.lean = flies(c.kind) ? clampf((float)in.down[K_OLLIE] - (float)in.down[K_MANUAL] + up, -1, 1) : two ? (in.down[K_MANUAL] || in.down[K_X] ? 1.f : air ? -go_ : 0) : 0;
@@ -1904,9 +1929,16 @@ struct Player {
         if (in.hit[K_1 + i]) snd.dialTo(i);
       if (in.hit[K_INDY]) snd.dialTo(5);
       if (in.hit[K_Q]) snd.dialTo(6);
+      gHose.gun = false;
       if (armoured(c.kind))
         gunner(c, in, dt);
-      else {
+      else if (c.kind == VK_PUMPER && fabsf(v) < 1.5f) {  // standing: the mouse has the monitor on the roof
+        const vec3 f = norm(hero.look), o = c.at(CarBuild::pumpGun()), at = camEye + f * std::max(12.f, carsRay(camEye + f * 14.f, f, W.ray(camEye + f * 14.f, f, 60), nullptr) + 14), l = c.local(at) - c.local(o);
+        gHose.gun = in.down[K_FIRE] || in.down[K_KICK];
+        c.aim = wrapPi(c.aim + clampf(wrapPi(atan2f(l.z, l.x) - c.aim), -1.4f * dt, 1.4f * dt));
+        c.tilt += clampf(clampf(atan2f(l.y, len(vec2{l.x, l.z})), -.12f, 1.0f) - c.tilt, -.8f * dt, .8f * dt);
+        aimAt = at;
+      } else {
         if (in.hit[K_FIRE]) sim.signal(VL_LEFT);
         if (in.hit[K_AIM]) sim.signal(VL_RIGHT);
       }
@@ -2358,7 +2390,7 @@ struct Player {
         k.v[q ? KP_RX : KP_LX] += .14f * fl * sinf(a);
       }
       BodyIn o = poseBody(b, hero.yaw, k, look, grip);
-      if (aimW > .02f) aimPose(o, aimDir, hero.weapon == WP_SMG, aimW, kick);
+      if (aimW > .02f) aimPose(o, aimDir, longArm(), aimW, kick);
       return o;
     }
     if (idleClip >= 0 && act == A_MOVE) return poseBody(b, hero.yaw, keyAt(idler(), actT), look, grip);
@@ -2385,8 +2417,8 @@ struct Player {
     }
     if (grip > 0 && aimW < .5f)
       for (int q = 0; q < 2; q++)
-        if (q || hero.weapon == WP_SMG) {
-          if (hero.weapon == WP_SMG) {
+        if (q || longArm()) {
+          if (longArm()) {
             vec3 rt = cross(F, U), g = o.pelvis + F * .24f + U * .16f + rt * .08f;
             reachTo(o, q, q ? g : g + F * .16f - rt * .16f + U * .05f, -U + (q ? rt : -rt), 1, q ? rt * -.112f : U * .11f);
           } else if (len(o.pmR) < .1f)
@@ -2394,7 +2426,7 @@ struct Player {
         }
     if (aimW > .02f) {
       if (gunOut())
-        aimPose(o, aimDir, hero.weapon == WP_SMG, aimW, kick);
+        aimPose(o, aimDir, longArm(), aimW, kick);
       else {
         PoseKey g = keyAt(CL_JAB, 0);
         BodyIn e = poseBody(b, hero.yaw, g, look, 1);
@@ -2451,7 +2483,7 @@ struct Player {
   }
   void pose(float dt) {
     const bool busy =
-        hero.mode != PM_FOOT || act == A_CLIMB || act == A_FENCE || act == A_ROLL || act == A_HIT || hero.weapon == WP_SMG || hero.busted || aimW > .2f;
+        hero.mode != PM_FOOT || act == A_CLIMB || act == A_FENCE || act == A_ROLL || act == A_HIT || longArm() || hero.busted || aimW > .2f;
     stowT = busy && !(hero.mode == PM_ENTER && stage == S_WALK) ? .8f : stowT - dt;
     stow = damp(stow, stowT > 0 ? 1 : 0, 11, dt);
     if (hero.mode == PM_RAGDOLL) {
@@ -2723,7 +2755,7 @@ struct Player {
     s.heading = hero.yaw;
     s.flags = hero.mode == PM_FOOT && ground ? SNF_GROUND : 0;
     if (hero.mode == PM_RAGDOLL && rag.upT < 0) s.flags |= SNF_BAIL;
-    s.item = hero.mode == PM_FOOT && act != A_CLIMB && act != A_VAULT && act != A_FENCE ? hero.weapon | (flashT > 0 ? 16 : 0) : 0;
+    s.item = hero.mode == PM_FOOT && act != A_CLIMB && act != A_VAULT && act != A_FENCE && !gHose.held ? hero.weapon | (flashT > 0 ? 16 : 0) : 0;
     s.aim = hero.mode == PM_FOOT && gunOut() ? aimDir * aimW : vec3{0, 0, 0};
     s.boardP = hero.p;
     if (carried(s.boardP, s.boardQ)) s.flags |= SNF_BOARD;
@@ -3746,7 +3778,7 @@ void Police::rules(float dt) {
     return;
   }
   const Vehicle &c = cars.v[hero.veh];
-  if (c.kind == VK_POLICE) return;
+  if (c.kind == VK_POLICE || (c.siren && c.wails())) return;
   const float v = len(flat(c.v));
   if (ruleLane >= 0) {  // over the stop line on red. Right on red is allowed, slowly and with the signal on
     const Lane &l = gMap.lane[ruleLane];
