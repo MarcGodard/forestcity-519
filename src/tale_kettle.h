@@ -13,12 +13,12 @@ static Look alf() {
 static const Story S = {
     "kettle", "DOREEN'S KETTLE", "Doreen is moving to a smaller place. One thing in the last box is not hers.",
     {
-        {"DOREEN", doreen, kerb(96, -388), When().hours(9, 20), {{"Hello there. Mind the boxes."}, {"There he is! Alf rang me up. We talked for an hour.", over() && is("said")}, {"Any word from Alf? No? Well. It is only a kettle.", over() && !is("said")}}},
-        {"ALF", alf, kerb(-196, -262), When().hours(9, 20).if_(after("box")), {{"The kettle works. It never did before."}}},
+        {"DOREEN", doreen, kerb(96, -388), When().hours(9, 23), {{"Hello there. Mind the boxes."}, {"There he is! Alf rang me up. We talked for an hour.", over() && is("said")}, {"Any word from Alf? No? Well. It is only a kettle.", over() && !is("said")}}},
+        {"ALF", alf, kerb(-196, -262), When().hours(9, 23.9f).if_(after("box")), {{"The kettle works. It never did before."}}},
     },
     {},
     {
-        {"box", "THE LAST BOX", DOREEN, nullptr, When().hours(9, 20),
+        {"box", "THE LAST BOX", DOREEN, nullptr, When().hours(9, 23),
          {
              talk({{DOREEN, "You have arms. Good. This box goes to Alf, on the next street over."},
                    {YOU, "What is in it?"},
@@ -30,7 +30,7 @@ static const Story S = {
              talk({{ALF, "Doreen! With the bicycle? Give me her number.", is("said")}, {ALF, "For 38 years? Huh. This town.", !is("said")}}),
          },
          {{60, 3, "Carried a box"}}, "One kettle, home again"},
-        {"tea", "TEA FOR THREE", DOREEN, "It's Doreen, with the kettle. Come by when you have a minute, dear.", When().days(1).hours(14, 18),
+        {"tea", "TEA FOR THREE", DOREEN, "It's Doreen, with the kettle. Come by when you have a minute, dear.", When().days(1).hours(14, 22),
          {
              talk({{DOREEN, "You told him! He rang. He talked about my bicycle for an hour.", is("said")},
                    {DOREEN, "He never rang. You did not say it was me? No, no. It is my own fault.", !is("said")},
@@ -39,6 +39,6 @@ static const Story S = {
          },
          {{200, 4, "Tea with Doreen", -1, 0, 0, is("said")}, {80, 1, "Tea with Doreen", -1, 0, 0, !is("said")}}, "Butter tarts beat money"},
     }};
-static Add add(S, OFF);  // the example of llm-wiki/stories.md
+static Add add(S);  // the example of llm-wiki/stories.md, and something for the evening
 }  // namespace kettle
 }  // namespace tale

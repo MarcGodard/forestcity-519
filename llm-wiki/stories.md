@@ -153,7 +153,7 @@ works out when that will be, the rain included. A season can be months away:
 the page then offers to let the
 time go by (ENTER twice: a cut, he wakes up at home an hour and a half before it
 can begin), also for the first chapter, as for everything more
-than a night away.
+than two hours away.
 
 ## Rules of the house
 

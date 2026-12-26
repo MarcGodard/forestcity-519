@@ -1606,7 +1606,7 @@ struct Hud {
       if (missions.talking()) {
         talk(H - b - 10, dt);
         const char *m = "Next";
-        float x = ink.W - 40 - ink.width(FN_BODY, 17, m);
+        float x = (ink.W + ink.keyW("SPACE", 13) + 7 - ink.width(FN_BODY, 17, m)) * .5f;  // under the words: a corner is out of sight on a wide screen
         Ink::Dim d(ink, sat(sceneA * 2 - 1));
         ink.text(FN_BODY, 17, x, H - b * .5f, C(Ink::PAPER), m);
         ink.key(x - 7 - ink.keyW("SPACE", 13), H - b * .5f, "SPACE", 13);

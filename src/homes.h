@@ -182,7 +182,7 @@ struct Homes {
       aim.h.street = gMap.nameAt(flat0.p), aim.h.area = districtName(districtAt(flat0.p));
       return;
     }
-    const bool sales = !((chart.off & ~chart.need) >> BI_HOME & 1);  // switched off on the map: then only the house itself tells, from close by
+    const bool sales = !chart.hidden(BI_HOME);  // switched off on the map: then only the house itself tells, from close by
     float best = 13 / k;
     for (size_t i = 0; i < all().size(); i++)
       if (const float d = len(all()[i].door - w); d < best && (sales || owns((int)i))) best = d, aim.i = (int)i;
@@ -490,5 +490,6 @@ static void mapNeeds(bool settle) {
   if (hero.hp < .35f) n |= 1L << BI_HOSPITAL;
   if (hero.cash >= 2000 && !bank.has[0] && !bank.has[1]) n |= 1L << BI_BANK;  // much in his pocket and nowhere to put it
   chart.need = n;
+  if (settle) chart.quiet &= ~(1L << BI_HOME);
 }
 static void estate_wake() { estate.idle.kind = 0; }

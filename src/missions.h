@@ -1124,7 +1124,7 @@ struct Missions {
   void sceneStep(float dt) {
     if (scene.empty()) return;
     if (hero.veh >= 0) cars.v[hero.veh].v *= .96f;
-    if (gKeys.ok && beatT > .3f) beatD = 0;
+    if ((gKeys.ok && beatT > .3f) || hero.dead || hero.busted) beatD = 0;  // a line stays until he has read it; dead men press nothing
     beatT += dt;
     gKeys.ok = false;
     {  // the two look at each other, he at whoever speaks
@@ -1158,8 +1158,8 @@ struct Missions {
     }
     const Beat &b = scene[beat++];
     beatT = 0;
-    beatD = 1.2f + strlen(b.text) * .048f;
-    gDash.talk(castName(b.who), b.text, beatD + .1f);
+    beatD = 1e6f;
+    gDash.talk(castName(b.who), b.text, beatD);
   }
   // After a scene and at the start of a second try he looks down the road he has to take.
   void look(vec3 to) {
@@ -1205,7 +1205,7 @@ struct Missions {
       int k = (int)beat;
       const Vehicle *in = hero.mode == PM_CAR && hero.veh >= 0 ? &cars.v[hero.veh] : nullptr;
       bool wide = k == 1, over = !wide && !in && k % 3 == 0 && D > 1 && D < 5;
-      float push = beatT * .05f;
+      float push = std::min(beatT, 6.f) * .05f;
       vec3 mid = (S_ + O) * .5f, eye, at;
       float fov, best = -1;
       for (float q : {1.f, -1.f}) {

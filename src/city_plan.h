@@ -693,14 +693,16 @@ struct Chart {
   }
   float zoom = 150, lead = 0;
   // ---- switches of the legend ----
-  // One bit for each BlipIcon. off: what the player has switched off, kept in the save. need: what he looks for just now, see mapNeeds(): shown all the same.
+  // One bit for each BlipIcon. off: what the player has switched off, kept in the save. need: what he looks for just now, see mapNeeds(): shown all the same,
+  // but not what he has switched off by hand (quiet, in the save too).
   static constexpr long CAN = 1L << BI_SPRAY | 1L << BI_GUN | 1L << BI_HOSPITAL | 1L << BI_PRECINCT | 1L << BI_JOB | 1L << BI_SKATE | 1L << BI_HOME | 1L << BI_PLANE | 1L << BI_HELI | 1L << BI_TANK | 1L << BI_SIGHT | 1L << BI_GAS | 1L << BI_WORK | 1L << BI_GARAGE | 1L << BI_BANK | 1L << BI_STORY | 1L << BI_TRUCK | 1L << BI_FIRE,
                         OFF0 = 1L << BI_HOME;
   static constexpr unsigned OWN = 0x5fe07a;  // his own houses, never hidden
-  long off = OFF0, need = 0;
+  long off = OFF0, need = 0, quiet = 0;
+  bool hidden(int ic) const { return (off & ~(need & ~quiet)) >> ic & 1; }
   enum { LINES = 99 };  // the last switch is no icon: the lines of the buses, what T does
   static bool can(int ic) { return ic == LINES || (ic < BI_N && CAN >> ic & 1); }
-  bool shown(const Blip &b) const { return b.col == OWN || !((off & ~need) >> b.icon & 1); }
+  bool shown(const Blip &b) const { return b.col == OWN || !hidden(b.icon); }
   struct Row {
     int icon;
     float y;
@@ -973,8 +975,8 @@ struct Chart {
     look.y = z1 - z0 < 2 * hz ? (z0 + z1) * .5f : clampf(look.y, z0 + hz, z1 - hz);
     if (row == LINES && ((click && row0 == row) || ok)) return busToggle(), busShown() ? 1 : 2;
     if (row > 0 && ((click && row0 == row) || ok)) {
-      off ^= 1L << row;
-      return off >> row & 1 ? 2 : 1;
+      const long bit = 1L << row;
+      return hidden(row) ? (off &= ~bit, quiet &= ~bit, 1) : (off |= bit, quiet |= bit, 2);
     }
     if (armed && !row && ((click && !moved && !row0) || ok)) return armed = false, beamed = true, beamTo = view().back(cur), 0;
     if (!row && ((click && !moved && !row0) || ok) && busPress(*this)) return 1;
@@ -1316,14 +1318,13 @@ struct Chart {
       yy += 23;
       const int ic = leg[i].first;
       rows.push_back({ic, yy});
-      const bool can = Chart::can(ic), on = ic == LINES ? busShown() : !(off >> ic & 1), now_ = ic != LINES && !on && need >> ic & 1;
+      const bool can = Chart::can(ic), on = ic == LINES ? busShown() : !hidden(ic);
       if (can && over == ic) ink.box(lx + 10, yy - 11, lw - 20, 22, 5, Ink::C(0x34313b));
-      Ink::Dim dim(ink, on || now_ ? 1 : .5f);
+      Ink::Dim dim(ink, on ? 1 : .5f);
       if (ic == LINES) ink.box(lx + 18, yy - 2.5f, 18, 5, 2.5f, Ink::C(lc[i]));
       else blip(lx + 27, yy, {{0, 0, 0}, lc[i], leg[i].first, false, nullptr}, t, 15);
       ink.text(FN_BODY, 15.5f, lx + 48, yy, Ink::C(Ink::PAPER), leg[i].second);
-      if (now_) ink.text(FN_CAPS, 11.5f, lx + lw - 16, yy, Ink::C(Ink::CAB), "NOW", 1);  // comes by itself while he needs it
-      else if (can) {
+      if (can) {
         ink.box(lx + lw - 42, yy - 6.5f, 26, 13, 6.5f, Ink::C(on ? Ink::CAB : 0x34313b));
         ink.disc(lx + lw - (on ? 22.5f : 35.5f), yy, 4.6f, Ink::C(on ? Ink::NIGHT : Ink::PAPER));
       }

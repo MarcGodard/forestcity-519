@@ -29,28 +29,26 @@ static Look lou() {
 }
 static const Spot WALL = at(-732, -486, 20), DAM = at(5496.9f, -6380, 270), TIN = at(-4725.1f, 3096.9f), JOS = kerb(-188, -1236);
 
-// He stands where the photographer stood and looks where he looked. The bar tells how near he is.
-static Step frame(Spot s, const char *task, const char *hint) {
+// He stands where the photographer stood and looks where he looked. The mark stays until he is on it, only then the bar tells how far he still has to turn.
+static Step frame(Spot s, const char *go_, const char *look) {
   return until([=](Run &r, float dt) {
     float yaw;
     const vec3 p = s.at(&yaw);
     const float d = len(flat(p - hero.p)), off = dot(norm(flat(hero.look) + vec3{1e-5f, 0, 0}), yawDir(yaw));
-    const std::string t = task;
     if (r.t <= dt) r.keep();  // T goes back to here
-    if (d > 45) return missions.goal(p, t, 8), false;
-    shopping.restT = std::max(shopping.restT, .05f);
-    if (!r.afoot()) gDash.hint("Get out for that", .2f);
-    r.seekT += dt;
-    if (r.seekT > 90) missions.goal(p, t, 1);
-    else missions.noGoal(t);
-    if (r.seekT >= 35 && r.seekT - dt < 35) gDash.hint(hint, 8);
-    const float near_ = sat(1.1f - d / 25), turn = d < 3 ? sat((off - .3f) / .62f) : 0;
-    gDash.meter = near_ * .6f + turn * .4f, gDash.meterName = "THE PICTURE";
-    r.still = d < 2.5f && off > .92f && r.afoot() ? r.still + dt : 0;
+    if (d < 45) shopping.restT = std::max(shopping.restT, .05f);
+    if (d > 2.5f || !r.afoot()) {
+      if (d < 12 && !r.afoot()) gDash.hint("Get out for that", .2f);
+      return r.still = 0, missions.goal(p, go_, 1.5f), false;
+    }
+    missions.goal(p, look, 1.5f);
+    gDash.hint("This is the spot. Turn until you see what is in the picture", .2f);
+    gDash.meter = sat((off + .2f) / 1.12f), gDash.meterName = "LOOK WHERE HE LOOKED";
+    r.still = off > .92f ? r.still + dt : 0;
     if (r.still < 1) return false;
     snd.play(SX_CHECKPOINT, .5f);
     return true;
-  }, task);
+  }, go_);
 }
 static Step seek(const char *task, std::vector<Line> l) {  // talk, with where to find them
   Step s = talk(std::move(l));
@@ -189,7 +187,7 @@ static const Story TALE = {
                    {IRIS, "My father took this in 1937. I know what is in it. I want to know where his feet were."},
                    {YOU, "Why his feet?"},
                    {IRIS, "He put something away once, dear, and he only ever told me in pictures."}}),
-             frame(at(-673, -609, 10), "In the picture: Blackfriars Bridge from its west end, straight through", "He stood on the pavement, right where the bridge begins, and looked across it"),
+             frame(at(-673, -609, 10), "Stand where he stood: the west end of Blackfriars Bridge", "Look straight through the bridge, to the other side"),
              say({{YOU, "On the back it says: From here I could see which side would get wet."}}),
              choose("Look round. Which side lies lower?", {{"This one, the west side, behind the dyke", "side", 1}, {"The downtown side, across the bridge", "side", 2}}),
              say({{IRIS, "Look again, dear. On which side do you climb a wall to see the river?", is("side", 2)}, {IRIS, "This one. Yes. There was a dyke then, too. In April of 1937 the river came over the top of it.", is("side")}}),
@@ -205,7 +203,7 @@ static const Story TALE = {
                    {IRIS, "And it was the middle of the day. Go and stand there, and tell me the year."},
                    {IRIS, "Two things I know. He asked after the water, so it is after April of 1937."},
                    {IRIS, "And Dundas had the last streetcars. A snowstorm finished them in November of 1940."}}),
-             frame(at(392.2f, -179.3f, 100), "In the picture: Dundas at Wellington, from the north side, looking across", "North pavement of Dundas, a few steps east of Wellington, behind the lamp post"),
+             frame(at(392.2f, -179.3f, 100), "Stand where he stood: Dundas, a few steps east of Wellington", "Look across Dundas, past the lamp post"),
              light(noon, "The shadows have to point at you"),
              choose("A streetcar. On the back: Still asking for her. What year?", {{"1935", "year", 2}, {"1939", "year", 1}, {"1946", "year", 3}}),
              say({{IRIS, "Before the water? He had nobody to ask for yet, dear. Once more.", is("year", 2)}, {IRIS, "The streetcars were long gone by then, dear. Once more.", is("year", 3)}}),

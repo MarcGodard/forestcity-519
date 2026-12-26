@@ -2223,6 +2223,7 @@
       for (int i = 0; i < n; i++) {
         const vec2 p = q.a + d * ((i + .5f) / n);
         if (doorstep(p) || oddClear(p)) continue;
+        if (const TownClass on = gTown.at(p.x, p.y); q.kind == 3 && (on == TC_WALK || on == TC_PATH || on == TC_ROAD)) continue;  // surveyed a metre off
         const vec2 u = d * (.5f / n);  // upright panels on a slope: down to the lower end
         prop(q.kind == 4 ? (int)PR_FENCE3 : PR_FENCE + q.kind % 4, {p.x, CURB + std::min(0.f, std::min(gTown.lift(p.x - u.x, p.y - u.y), gTown.lift(p.x + u.x, p.y + u.y)) - gTown.lift(p.x, p.y)), p.y}, yaw);
       }

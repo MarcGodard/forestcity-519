@@ -1772,7 +1772,7 @@ static void driveCar(Shell &b, float dt) {
     }
     float mx = G_ * s.grip * c.slick * 1.3f / std::max(a, 5.f) + (c.in.hand ? 1.3f : .15f);
     if (c.kind == VK_TANK) {  // one track faster than the other: turns on the spot too
-      const float ask = c.in.steer * lerp(.85f, .55f, sat(a / 10)) * (sp < -.5f ? -1.f : 1.f);
+      const float ask = c.in.steer * lerp(.85f, .55f, sat(a / 10)) * (sp < -.5f || (c.in.thr < 0 && sp < .5f) ? -1.f : 1.f);  // by the pedal too: it backs up slower than that while it turns
       yaw(clampf(ask - turn, -1, 1) * 24 * dt);
     } else if (real && !c.in.hand && V > 3 && (c.contact[0] || c.contact[1])) {  // stability control: brakes single wheels until the car turns as fast as the wheel asks and the road allows. The handbrake switches it off
       const float most = .92f * G_ * hold4 / down / std::max(a, 4.f), ask = clampf(sp * tanf(c.steer) / wb, -most, most);
@@ -3010,7 +3010,7 @@ struct BikeSim {  // one tick of one bike
       }
     }
     float lim = std::min(most, atanf(sp * sp * lock / (L() * gl)));
-    float want = real ? b.ask * dir : in.steer * lim * dir;
+    float want = real ? b.ask : in.steer * lim;  // towards the middle of the circle, also backwards: the turn below takes dir, twice would cancel out
     if (hand && asp > 4) want *= .8f;
     if (c.driver < 0) want = 0;
     if (b.man) want *= .55f;
