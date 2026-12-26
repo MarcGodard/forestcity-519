@@ -240,6 +240,8 @@ Trust the files over this table when they disagree.
 | `tools/city_wires.py` | wires between hydro poles that all carry a light; used by the baker, or alone on the pack that is there |
 | `tools/city_homes.py` | picks the houses that are for sale, used by the baker; prices per area in `tools/cities/<name>.json` |
 | `tools/city_heights.py` | heights of the houses out of the federal lidar, a patch of a metre a cell each, into `citydata/` |
+| `tools/city_fill.py` | buildings the map lacks, out of the federal lidar and the City's own outlines, made square, with their heights and the trees round them, into `tools/cities/<name>.fill.json` and `.fill.npz`; the baker treats them like mapped ones. `--split` only counts. Run it again when the map is fetched anew |
+| `tools/city_yards.py` | what is paved on industrial land, flooded out from the City's lot marks to its drawn edges; used by the baker (`grounds()`), which also keeps construction and brownfield land from being concrete |
 | `tools/city_speedway.py` | outlines, ground and drivers' line of the speedway into `tools/cities/<name>.speedway.json`, which the bake puts into the pack |
 | `tools/city_land.py` | federal lidar as height points every 16 m where the City has no contour lines |
 | `tools/city_houses.py` | year, kind, storeys, roof, garage, door and driveway of every house, out of the heritage register, the dates of the sewers, the lidar and the city's base map; used by the baker, or alone on the pack that is there |

@@ -130,12 +130,17 @@ class Known:
         k.st = cKDTree(np.vstack([k.seg[:, :2], k.seg[:, 2:]])) if len(seg) else None
         p = d + "height/houses.npz"; k.patch = None
         if os.path.exists(p):
-            q = np.load(p); k.size, k.start, k.h = q["size"], q["from"], q["h"]; at = np.array([xy(*a) for a in q["at"]]); k.at = at; k.patch = cKDTree(at + k.size / 2)
+            q = np.load(p); k.size, k.start, k.h = q["size"], q["from"], q["h"]; at = np.array([xy(*a) for a in q["at"]]); k.at = at; mid = at + k.size / 2; k.patch = cKDTree(mid);
+        k.estate = [(y, Polygon(p)) for _, y, p in cfg.get("fill", {}).get("estates", [])]; p = f"{ROOT}/tools/cities/{name}.fill.npz"
+        if k.names and os.path.exists(p):  # of the houses city_fill.py found: these lie straight already
+            q = np.load(p); mid = np.vstack([mid, q["at"] + q["size"] / 2]); k.at = np.vstack([k.at + k.off, q["at"]]); k.off = [0, 0]; k.start = np.r_[k.start, len(k.h) + np.r_[0, np.cumsum(q["size"].prod(axis=1))[:-1]]]; k.size = np.vstack([k.size, q["size"]]); k.h = np.concatenate([k.h, q["h"]]); k.patch = cKDTree(mid)
     ready = property(lambda k: bool(k.names))
 
     def year(k, x, z, era):
         """When it was built, and how that is known: 2 the register, 1 its street, 0 a guess."""
         p = Point(x, z)
+        for y, g in k.estate:
+            if g.contains(p): return y + int(abs(x * 7 + z * 13)) % 9 - 4, 1, ""  # they took some years
         for i in k.ht.query(p, predicate="within"):
             if k.her[i][1] or k.her[i][2]: return k.her[i][1] or {OLD: 1890}.get(era, 1880), 2, k.her[i][2]
         near = [i for r in (45, 80, 120) if k.pt for i in k.pt.query_ball_point((x, z), r)][:12]; y = float(np.percentile(k.pipe[near], 25)) if near else 0
@@ -158,7 +163,8 @@ class Known:
         if k.patch is None: return None
         d, i = k.patch.query((c.x, c.y), distance_upper_bound=6)
         if not math.isfinite(d): return None
-        w, n = k.size[i]; h = k.h[k.start[i]:k.start[i] + w * n].astype(float); x = k.at[i][0] + k.off[0] + np.tile(np.arange(w) + .5, n) - a[0]; z = k.at[i][1] + k.off[1] + np.repeat(np.arange(n) + .5, w) - a[1]; ok = h < 255
+        w, n = k.size[i]; h = k.h[k.start[i]:k.start[i] + w * n].astype(float); C = np.column_stack([np.tile(np.arange(w) + .5, n), np.repeat(np.arange(n) + .5, w)])
+        x, z = (C + k.at[i] - a).T; ok = h < 255
         p, h = np.column_stack([x * u[0] + z * u[1], x * o[0] + z * o[1]])[ok], h[ok] / 10; q = p[None] + TRY[:, None]; hi = h > 2.2; inn = np.zeros(q.shape[:2], bool)
         for b in bx: inn |= (q[..., 0] > b[0]) & (q[..., 0] < b[1]) & (q[..., 1] > b[2]) & (q[..., 1] < b[3])
         s = (inn & hi).sum(1) / np.maximum(1, inn.sum(1)) - (~inn & hi).sum(1) / np.maximum(1, (~inn).sum(1)) - .02 * np.hypot(*TRY.T)
@@ -249,7 +255,7 @@ class Known:
             if f:
                 f = max(f, key=lambda q: q[3]); n = 4.9 if dr[1] > 4.3 else 2.6
                 if n + .5 > f[4]: n = 2.6
-                if n + .3 < f[4]: x = min(max(dr[0] - f[1] - n / 2, .25), f[4] - n - .25); gar = (f[0], x, n)
+                if n + .3 < f[4]: x = min(max(dr[0] - f[1] - n / 2, .25), f[4] - n - .25, 25); gar = (f[0], x, n)
                 if gar and f[4] - n < 1.9 and len(W) < 2: gar = None  # no room left for a door
         dx, dz, half = 0, 0, 0
         if dr:
@@ -283,12 +289,12 @@ class Known:
         rec = [k.no[s], int(min(max(year, 1801), 2055)) - 1800, 255 if not gar else gar[0], 0 if not gar else round(gar[1] * 10), 0 if not gar else round(gar[2] * 10), door[0], min(255, round(door[1] * 10))]
         d = lambda v, m=32000: int(max(-m, min(m, round(v * 10))))
         out = struct.pack("<BBBBBBBhhBB", *rec, d(dx), d(dz), d(half, 255), len(B)) + b"".join(struct.pack("<hhhhBBB", d(b[0]), d(b[1]), d(b[2]), d(b[3]), d(b[4], 255), d(b[5], 255), b[6]) for b in B)
-        return out, dict(style=s, year=year, sure=sure, quarter=q, eave=eave, drive=(dx, dz, half) if dr else None, garage=gar, lidar=measured, form=B[0][6], parts=len(B))
+        return out, dict(style=s, year=year, sure=sure, quarter=q, eave=eave, drive=(dx, dz, half) if dr else None, garage=gar, lidar=measured, form=B[0][6], parts=len(B), drawn=k.st is not None and k.st.query((c.x, c.y))[0] < 150)
 
     def chain(k, s):
         while s: t = k.cfg["styles"][s]; yield t; s = t.get("like")
 
-    def far(k, c): return k.pt is not None and k.pt.query((c.x, c.y))[0] > 350  # no sewer: country
+    def far(k, c): return not any(g.contains(c) for _, g in k.estate) and k.pt is not None and k.pt.query((c.x, c.y))[0] > 350  # no sewer: country
 
     def style(k, q, year, sure, told, e, rise, area, w, d, form, row, r, kind, country):
         """The kind of house. Rules in words stand beside the styles in the city's file."""
