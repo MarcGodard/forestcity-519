@@ -293,6 +293,7 @@ struct Prop {
   uint32_t tag = 0;  // what is written on this one, see Kit::tagged(); it falls with it
   int own = -1;      // mesh of that, in World::own
   vec2 size{1, 1};   // trees: stretched so much across and up, see Kit::stand()
+  vec2 lean{0, 0};   // and how far the top hangs over, a metre up: those on the bank of a creek reach for the light over the water
   bool down() const { return broken && gTime >= brokenAt; }  // in the picture: a replay shows it standing until it is hit
 };
 struct PropDef {

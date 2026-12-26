@@ -722,6 +722,7 @@ struct Player {
     top *= 1 - (sprint ? .12f : .05f) * lawn;
     if (in.pad && !aiming && !sprint) top *= lerp(.3f, 1.f, sat(wl));  // a stick pushed a little: a stroll
     if (slope.y < .9f) top *= lerp(gear.on(Gear::STICK) ? .78f : .55f, 1.f, sat((slope.y - .6f) / .3f));
+    if (const float deep = waterY(hero.p.x, hero.p.z) - hero.p.y; ground && deep > .08f) top *= lerp(.85f, .32f, sat(deep / 1.1f));  // wading
     actT += dt;
     if (act == A_ROLL) {
       hv = yawDir(hero.yaw) * lerp(4.6f, 3.4f, sat(actT / actD));

@@ -185,13 +185,13 @@ struct TownSides {
     const std::vector<Quad> &Q = in[(size_t)b * nx + a];
     struct Pt {
       vec2 p;
-      float up;
+      float up, dip = 0;
     };
     using Poly = std::vector<Pt>;
     TownLayer hard[2] = {{TC_HARD, {}, {}, {}, false}, {TC_HARD, {}, {}, {}, true}};
     const auto fan = [](TownLayer &l, const Poly &p) {
       const uint32_t v = (uint32_t)l.v.size();
-      for (auto &q : p) l.v.push_back(q.p), l.up.push_back((uint8_t)clampf(q.up + .5f, 0, 255));
+      for (auto &q : p) l.v.push_back(q.p), l.up.push_back((uint8_t)clampf(q.up + .5f, 0, 255)), l.dip.push_back((int16_t)lrintf(q.dip));
       for (uint32_t i = 1; i + 1 < p.size(); i++) l.i.insert(l.i.end(), {v, v + i, v + i + 1});
     };
     const auto size = [](const Poly &p) {
@@ -209,7 +209,7 @@ struct TownSides {
         if (s <= 0) out.push_back(u);
         if ((s < 0 && w > 0) || (s > 0 && w < 0)) {
           const float k = s / (s - w);
-          const Pt c{u.p + (v.p - u.p) * k, lerp(u.up, v.up, k)};
+          const Pt c{u.p + (v.p - u.p) * k, lerp(u.up, v.up, k), lerp(u.dip, v.dip, k)};
           in_.push_back(c), out.push_back(c);
         }
       }
@@ -228,7 +228,8 @@ struct TownSides {
           if (q.lo.x > hi.x || q.lo.y > hi.y || q.hi.x < lo.x || q.hi.y < lo.y) continue;
           if (!cut) {
             const auto up = [&](int k) { return l.up.empty() ? level : (float)l.up[c[k]]; };
-            todo.assign(1, {{A, up(0)}, {B, up(1)}, {C, up(2)}}), cut = true;
+            const auto dip = [&](int k) { return l.dip.empty() ? 0.f : (float)l.dip[c[k]]; };
+            todo.assign(1, {{A, up(0), dip(0)}, {B, up(1), dip(1)}, {C, up(2), dip(2)}}), cut = true;
           }
           rest.clear();
           for (auto &p : todo) {
@@ -255,6 +256,7 @@ struct TownSides {
       const uint32_t v = (uint32_t)l.v.size();
       const bool bank = !l.up.empty();
       l.v.insert(l.v.end(), more.v.begin(), more.v.end());
+      if (!l.dip.empty()) l.dip.insert(l.dip.end(), more.dip.begin(), more.dip.end());
       if (bank) l.up.insert(l.up.end(), more.up.begin(), more.up.end());
       for (uint32_t i : more.i) keep.push_back(v + i);
       l.i.swap(keep);

@@ -246,6 +246,7 @@ struct World {
     vec3 n;
     const float y = gTown.height(x, z, yMax, &k, &n);
     Ground g{y, n, surf[k], -1};
+    if (g.surf == SF_GRASS && y < gTown.waterAt(x, z) + .32f) g.surf = SF_DIRT;  // mud at the edge of a creek
     over(x, z, yMax, g);
     return g;
   }

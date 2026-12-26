@@ -1881,6 +1881,10 @@
         townPlay(q, k, fine);
         continue;
       }
+      if (s == "riversteps") {
+        riverSteps(q.p, k, fine);
+        continue;
+      }
       if (s == "ground") continue;  // only colours the land, see playPits
       if (s == "yard") townYard(X, q, k, fine);
       if (s == "panes") townPanes(X, k, fine);

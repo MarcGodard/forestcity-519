@@ -161,11 +161,13 @@ struct TownLayer {
   std::vector<uint32_t> i;
   std::vector<uint8_t> up;  // TC_BANK and TC_HARD only: height of each corner, 255 a kerb
   bool stone = false;       // TC_HARD: gravel
+  std::vector<int16_t> dip;  // beside water: how many centimetres each corner lies below the land; of water itself how far its bed is below the surface. Else empty
 };
 struct TownTile {
   float x0, z0;
   std::vector<TownLayer> layer;
-  std::vector<vec4> edge[4];  // kerbs, banks, sides of decks over water, banks under decks: from (x, y) to (z, w)
+  std::vector<vec4> edge[5];  // kerbs, upright shores, sides of decks over water, banks under decks, head walls of culverts with the pipe to their left: from (x, y) to (z, w)
+  std::vector<vec2> brim;     // of each upright shore how far below the land it ends, at both ends; -.01: a wall the city built, -.02: with a rail
   std::vector<TownHouse> house;
   struct Tree {
     vec2 p;
@@ -196,13 +198,17 @@ struct TownTile {
   std::vector<uint32_t> bin[32 * 32];  // triangles by 8 m cell: layer << 24 | first index / 3
   // Outlines were rounded one by one, so hairlines lie between neighbours. Whoever stands in one stands on what is next to it: taken for road, a seam in the
   // pavement is a kerb down and up again, and a board rolling along it rattles without end.
-  TownClass at(float x, float z, float *up = nullptr, vec3 *n = nullptr, bool *wet = nullptr) const {  // up, n: height and slope of a bank, else untouched. wet: water here, be it under a deck
-    int k = hit(x, z, up, n, wet);
+  struct Shore {  // metres below the land, on dry ground; metres of water, also under a deck. And how both change
+    float dip = 0, bed = 0;
+    vec2 slope{0, 0}, fall{0, 0};
+  };
+  TownClass at(float x, float z, float *up = nullptr, vec3 *n = nullptr, bool *wet = nullptr, Shore *sh = nullptr) const {  // up, n: height and slope of a bank, else untouched. wet: water here, be it under a deck
+    int k = hit(x, z, up, n, wet, sh);
     for (float r : {.04f, .09f, .16f})
-      for (int i = 0; i < 4 && k == TC_N; i++) k = hit(x + (i == 0 ? r : i == 1 ? -r : 0), z + (i == 2 ? r : i == 3 ? -r : 0));
+      for (int i = 0; i < 4 && k == TC_N; i++) k = hit(x + (i == 0 ? r : i == 1 ? -r : 0), z + (i == 2 ? r : i == 3 ? -r : 0), nullptr, nullptr, nullptr, sh);
     return k == TC_N ? TC_GRASS : (TownClass)k;
   }
-  int hit(float x, float z, float *up = nullptr, vec3 *n = nullptr, bool *wet = nullptr) const {
+  int hit(float x, float z, float *up = nullptr, vec3 *n = nullptr, bool *wet = nullptr, Shore *sh = nullptr) const {
     const int a = (int)((x - x0) / 8), b = (int)((z - z0) / 8);
     if (a < 0 || b < 0 || a > 31 || b > 31) return TC_N;
     int best = TC_N;
@@ -213,8 +219,19 @@ struct TownTile {
       const float u = (B.x - A.x) * (z - A.y) - (B.y - A.y) * (x - A.x), v = (C.x - B.x) * (z - B.y) - (C.y - B.y) * (x - B.x),
                   w = (A.x - C.x) * (z - C.y) - (A.y - C.y) * (x - C.x);
       if (u <= .001f && v <= .001f && w <= .001f && wet && l.k == TC_WATER) *wet = true;
-      if (u <= .001f && v <= .001f && w <= .001f && (best == TC_N || best == TC_WATER)) {  // a deck lies over its water
+      const bool in = u <= .001f && v <= .001f && w <= .001f;
+      const auto dips = [&](float &y, vec2 &g) {
+        const vec2 e = B - A, f = C - A;
+        const float d = e.x * f.y - e.y * f.x, a = l.dip[t[0]] * .01f, b = l.dip[t[1]] * .01f - a, c = l.dip[t[2]] * .01f - a;
+        if (fabsf(d) < 1e-5f) return void(y = a);
+        g = vec2{b * f.y - c * e.y, c * e.x - b * f.x} * (1 / d);
+        y = a + g.x * (x - A.x) + g.y * (z - A.y);
+      };
+      if (in && sh && l.k == TC_WATER && !l.dip.empty()) dips(sh->bed, sh->fall);
+      if (in && (best == TC_N || best == TC_WATER)) {  // a deck lies over its water
         best = l.k;
+        if (sh) sh->dip = 0, sh->slope = {0, 0};
+        if (sh && l.k != TC_WATER && !l.dip.empty()) dips(sh->dip, sh->slope);
         if (!l.up.empty() && up && u + v + w < -1e-5f) {
           const float s = u + v + w, a = l.up[t[0]] * v / s, b = l.up[t[1]] * w / s, c = l.up[t[2]] * u / s;
           *up = (a + b + c) * CURB / 255;
@@ -307,6 +324,18 @@ struct Town {
       return r;
     }
     std::string s() { return s(g<uint16_t>()); }
+    // n numbers of so many bytes, each as the step from the one before; all their low bytes come first. See steps() in tools/city_bake.py
+    template <class F>
+    void steps(size_t n, int bytes, F &&put, bool sum = true) {
+      if (p <= e && n * bytes <= size_t(e - p))
+        for (size_t i = 0, v = 0; i < n; i++) {
+          uint32_t d = 0;
+          for (int b = 0; b < bytes; b++) d |= (uint32_t)p[i + n * b] << 8 * b;
+          v = sum ? (uint32_t)(v + d) : d;
+          put(i, (uint32_t)v);
+        }
+      p += n * bytes;
+    }
     std::string text() { return s(g<uint32_t>()); }  // colours, words, fronts: may pass 64 KB
   };
   static std::vector<uint8_t> inflate_(const uint8_t *z, size_t n, size_t raw) {
@@ -384,7 +413,7 @@ struct Town {
     fclose(f);
     uint32_t h[4] = {};
     if (ok && all.size() > 16) memcpy(h, all.data(), 16);
-    if (memcmp(h, "GRDC", 4) || h[1] != 15 || 16 + (size_t)h[3] > all.size()) {
+    if (memcmp(h, "GRDC", 4) || h[1] != 16 || 16 + (size_t)h[3] > all.size()) {
       fprintf(stderr, "%s is no city this version can read\n", path.c_str());
       return false;
     }
@@ -621,6 +650,8 @@ struct Town {
     }
     over.assign(in.p, in.p + (size_t)nx * nz * 1024);
     in.p += over.size();
+    shelf.resize(over.size());
+    for (size_t i = 0; i < over.size(); i++) shelf[i] = over[i] >> 7, over[i] &= 127;
     for (auto *g : {&hill, &deep}) {  // each is stored as steps from the row before, and those as steps along the row
       g->resize(gn);
       for (size_t i = 0; i < gn; i++) (*g)[i] = (int16_t)(in.g<int16_t>() + (i % gx ? (*g)[i - 1] : 0));
@@ -703,6 +734,14 @@ struct Town {
     const int k = dug[(size_t)((z - z0) / G) * gx + (size_t)((x - x0) / G)];
     return k ? &cuts[k - 1] : nullptr;
   }
+  std::vector<uint8_t> shelf;  // by cell of the overview: the ground slopes down to water there
+  float dip(float x, float z, vec2 *slope = nullptr) const {  // how far the bank of a creek or a river lies below the land, 0 on the water itself. Not to be asked while a tile is read
+    if (!(x >= x0 && z >= z0 && x < x1 && z < z1) || !shelf[(size_t)((z - z0) / 8) * nx * 32 + (size_t)((x - x0) / 8)]) return 0;
+    TownTile::Shore s;
+    get(ix(x), iz(z)).at(x, z, nullptr, nullptr, nullptr, &s);
+    if (slope) *slope = s.slope;
+    return s.dip;
+  }
   float sunk(float x, float z, vec2 *slope = nullptr) const {
     const Underpass *c = cutAt(x, z);
     if (!c || !c->rail) return c ? c->sunk(x, z, slope) : 0;
@@ -726,7 +765,13 @@ struct Town {
     const Underpass *c = cutAt(x, z);
     return c && !c->rail && c->find(x, z, a, o) && fabsf(o) < c->W && c->lidded(a);
   }
-  float lift(float x, float z, vec2 *slope = nullptr) const {  // the ground: the land, or the bottom of a cut
+  float lift(float x, float z, vec2 *slope = nullptr) const {  // the ground: the land, the bottom of a cut or the bank of a creek
+    vec2 g{0, 0};
+    const float y = plain(x, z, slope), d = dip(x, z, &g);
+    if (slope) *slope = *slope - g;
+    return y - d;
+  }
+  float plain(float x, float z, vec2 *slope = nullptr) const {  // as if no bank sloped: what decks and raised roads go by
     const float y = land(x, z, slope);
     if (!cutAt(x, z)) return y;
     vec2 g{0, 0};
@@ -742,7 +787,7 @@ struct Town {
     const Node &a = node[r.n0], &b = node[r.n1];
     return (a.signal && b.signal && L < 45 && len(a.group - b.group) < 26) || (!r.back && r.fwd == 1 && r.rank == 3 && !*text(r.name));
   }
-  vec3 up(vec3 p, bool atop = false) const { return atop ? onLand(p) : vec3{p.x, p.y + lift(p), p.z}; }  // atop: of a road that goes over a cut, its heights are above the land
+  vec3 up(vec3 p, bool atop = false) const { return atop ? onLand(p) : vec3{p.x, p.y + (p.y > .3f ? plain(p.x, p.z) : lift(p)), p.z}; }  // a raised road does not follow a bank below it. atop: of a road that goes over a cut, its heights are above the land
   // Normal as light should see it: no creases.
   vec3 shine(float x, float z) const {
     const float e = oval.in(x, z) ? 3 : 11;
@@ -925,12 +970,19 @@ struct Town {
       l.k = (TownClass)in.g<uint8_t>();
       l.v.resize(in.g<uint32_t>());
       l.i.resize(in.g<uint32_t>());
-      for (auto &q : l.v) q = xy();
+      const bool dips = (int)l.k & 128;
+      l.k = (TownClass)((int)l.k & 127);
+      in.steps(l.v.size(), 2, [&](size_t n, uint32_t q) { l.v[n].x = t->x0 + (int16_t)q / 64.f; });
+      in.steps(l.v.size(), 2, [&](size_t n, uint32_t q) { l.v[n].y = t->z0 + (int16_t)q / 64.f; });
+      if (dips) l.dip.resize(l.v.size()), in.steps(l.v.size(), 2, [&](size_t n, uint32_t q) { l.dip[n] = (int16_t)q; });
       if (l.k == TC_BANK) {
         l.up.resize(l.v.size());
         for (auto &q : l.up) q = in.g<uint8_t>();
       }
-      for (auto &q : l.i) q = l.v.size() < 65536 ? in.g<uint16_t>() : in.g<uint32_t>();
+      const int wide = l.v.size() < 65536 ? 2 : 4;
+      uint32_t fresh = 0;  // corners used so far: each is told by how long ago it was new, 0 is the next one. See lace() in tools/city_bake.py
+      in.steps(l.i.size(), wide, [&](size_t n, uint32_t q) { l.i[n] = q ? fresh - std::min(q, fresh) : fresh++; }, false);
+      if (fresh > l.v.size()) l.i.clear();
     }
     sides.cut(*t);
     for (size_t k = 0; k < t->layer.size(); k++) {
@@ -954,6 +1006,8 @@ struct Town {
         q = {m.x, m.y, n.x, n.y};
       }
     }
+    t->brim.resize(in.g<uint32_t>());
+    for (auto &q : t->brim) q.x = in.g<int16_t>() * .01f, q.y = in.g<int16_t>() * .01f;
     t->house.resize(in.g<uint16_t>());
     for (auto &h : t->house) {
       h.kind = in.g<uint8_t>();
@@ -1049,7 +1103,7 @@ struct Town {
   // Of the dry land, or the bed where there is water. y: whoever asks from below a deck is told of the bed under it.
   float height(float x, float z, float y = 1e9f, TownClass *what = nullptr, vec3 *n = nullptr) const {
     vec2 s;
-    const float H = lift(x, z, &s);
+    float H = plain(x, z, &s);
     if (float a; y < H - .9f && !dug.empty())  // on the tracks below a street
       if (const Underpass *c = bore(x, z, &a); c && c->lidded(a)) {
         if (what) *what = TC_GRAVEL;
@@ -1060,6 +1114,7 @@ struct Town {
     TownClass k = TC_GRASS;
     bool wet = false;
     vec3 bank{0, 1, 0};
+    TownTile::Shore sh;
     if (past(x, z)) {
       bool road;
       up = verge(x, z, &road);
@@ -1067,11 +1122,17 @@ struct Town {
       if (n) *n = normal(s);
       return H + up;
     }
-    if (x >= x0 && z >= z0 && x < x1 && z < z1) k = get(ix(x), iz(z)).at(x, z, &up, &bank, &wet);
+    if (x >= x0 && z >= z0 && x < x1 && z < z1) k = get(ix(x), iz(z)).at(x, z, &up, &bank, &wet, &sh);
     if (wet && y < H - .9f) k = TC_WATER;
+    if (k == TC_WATER) {
+      if (what) *what = k;
+      if (n) *n = normal({-sh.fall.x, -sh.fall.y});
+      return waterAt(x, z) - sh.bed;
+    }
+    H -= sh.dip, s = s - sh.slope;
     if (what) *what = k;
     if (n) *n = bank.y > .9999f ? normal(s) : normal({s.x - bank.x / bank.y, s.y - bank.z / bank.y});
-    return k == TC_WATER ? waterAt(x, z) - 6.8f : H + (low(k) ? 0 : up);
+    return H + (low(k) ? 0 : up);
   }
   bool wet(float x, float z) const {  // water, also under a bridge
     bool w = false;

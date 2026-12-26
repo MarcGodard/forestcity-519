@@ -346,25 +346,28 @@ class Land:
             n += 1; r["p"] = q; r["h"] = [float(v) for v in y]
         print(f"  {len(over)} overpasses, {n} raised stretches, highest {max(max(r['h']) for r in roads):.1f} m")
 
-    def water(s, wet, streams):
-        """How far below the ground its water lies: ponds level, rivers falling with their valley."""
+    def water(s, wet, streams, banks):
+        """How far below the ground its water lies: ponds level, creeks and rivers as the laser found them (tools/city_banks.py), never above their banks."""
+        q = np.array(banks, float) / 10; s.bank = cKDTree(q[:, :2]), np.clip(q[:, 3] / np.maximum(q[:, 4], .5), .22, .8); lev = q[:, 2].copy()
         if not s.on: return
-        gx, gz = np.meshgrid(s.x0 + np.arange(s.w) * STEP, s.z0 + np.arange(s.h) * STEP); P = shapely.points(gx.ravel(), gz.ravel())
-        low = nd.minimum_filter(s.R, 5)[::2, ::2]
+        gx, gz = np.meshgrid(s.x0 + np.arange(s.w) * STEP, s.z0 + np.arange(s.h) * STEP); C = np.column_stack([gx.ravel(), gz.ravel()]); P = shapely.points(C)
         run = [l.buffer(w / 2) for l, w in streams]; rt = STRtree(run) if run else None
         still = [g for g in wet if g.area < 4e5 and not (rt and len(rt.query(g, predicate="intersects")))]; ids = {id(g) for g in still}
-        flow = [g for g in wet if id(g) not in ids] + run
-        W = np.full(s.H.size, np.nan)
-        if flow:
-            k = np.zeros(W.size, bool); k[np.unique(STRtree(P).query(shapely.simplify(flow, 1), predicate="dwithin", distance=26)[1])] = True
-            m = k.reshape(s.H.shape).astype(np.float32); W = np.where(k, (nd.gaussian_filter(low * m, 4) / np.maximum(nd.gaussian_filter(m, 4), 1e-6)).ravel(), W)
-            W = np.minimum(W, np.where(k, low.ravel() + .4, W))
-        if still:
-            i, k = STRtree(P).query(still, predicate="dwithin", distance=26)
-            lev = np.array([s.raw(*np.array(g.exterior.coords if g.geom_type == "Polygon" else g.geoms[0].exterior.coords).T[:2]).min() for g in still])
-            o = np.full(W.size, np.inf); np.minimum.at(o, k, lev[i]); W = np.where(np.isfinite(o), o, W)
-        W = W.reshape(s.H.shape) - 1.3
-        s.depth = np.where(np.isnan(W), USUAL, np.maximum(s.H - W, .9)).astype(np.float32)
+        i, k = STRtree(shapely.points(q[:, :2])).query([g.boundary for g in still], predicate="dwithin", distance=1)
+        for n in np.unique(i): lev[k[i == n]] = np.median(lev[k[i == n]])
+        t = STRtree(P); near = np.unique(t.query(shapely.simplify(wet + run, 1), predicate="dwithin", distance=40)[1]); high = np.zeros(len(P), np.float32) + .45
+        deep = [g for g in wet if id(g) not in ids and g.area > 2e4]
+        if deep: high[np.unique(t.query(shapely.simplify(deep, 1), predicate="dwithin", distance=26)[1])] = 1.0
+        d, k = s.bank[0].query(C[near], k=4, workers=-1); w = 1 / (d + 3) ** 4; W = np.full(len(P), np.nan); W[near] = (lev[k] * w).sum(1) / w.sum(1)
+        # a laser and the lines of a map do not agree on every hill, least of all outside the city: no water lies deeper below the lowest land near it than its banks are high
+        W[near] = np.maximum(W[near], nd.minimum_filter(s.H, 3).ravel()[near] - (np.minimum(q[k, 3], 2.5) * w).sum(1) / w.sum(1) - .6)
+        W = W.reshape(s.H.shape); top = s.H - high.reshape(s.H.shape); on = ~np.isnan(W)
+        for _ in range(3):  # where the land of the game lies lower than the real one the water gives way, over some way
+            W = np.where(on, np.minimum(W, top), 0); m = nd.gaussian_filter(on.astype(float), 1.2); W = np.where(on, np.minimum(W, nd.gaussian_filter(W, 1.2) / np.maximum(m, 1e-6)), np.nan)
+        s.depth = np.where(on, s.H - np.where(on, W, 0), USUAL).astype(np.float32)
+
+    def bank_slope(s, q):
+        d, k = s.bank[0].query(q, k=2); w = 1 / (d + 2) ** 2; return (s.bank[1][k] * w).sum(1) / w.sum(1)
 
     def floors(s, B):
         """Height of each building's ground floor, by its middle, which its towers and wings share: a step up at the door, no window under the lawn."""

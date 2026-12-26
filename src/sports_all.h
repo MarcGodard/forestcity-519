@@ -1,6 +1,6 @@
 // ---- the games of sports.h, all together: which there are, and what of them the rest of the game calls ----
 const std::vector<Fishing::Bank> &Fishing::banks() {
-  static const std::vector<Bank> none, all = {{"the Forks", -574, 255, PI, 1}, {"Fanshawe Lake", 5631.4f, -6700, 0, 2}};
+  static const std::vector<Bank> none, all = {{"the Forks", -577.5f, 255, PI, 1}, {"Fanshawe Lake", 5631.4f, -6700, 0, 2}};
   return Grounds::here() ? all : none;
 }
 static void sportsBegin() {

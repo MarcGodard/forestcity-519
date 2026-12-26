@@ -378,9 +378,7 @@ def tally(info):
 def within(u):
     """The houses of an unpacked tile as (outline in 1/64 m of the tile, front wall, kind, era, seed, foot, look; None with a name or a shop), and where a block of ours begins."""
     import city_signs as signs
-    q = 1
-    for _ in range(u[0]): k, nv, ni = struct.unpack_from("<BII", u, q); q += 9 + 4 * nv + (nv if k == 15 else 0) + ni * (2 if nv < 65536 else 4)
-    for _ in range(4): q += 4 + 8 * struct.unpack_from("<I", u, q)[0]
+    q = signs.shapes(u)
     c = struct.unpack_from("<H", u, q)[0]; q += 2; o = []
     for _ in range(c):
         k, fl, H, y0, base, lk, seed, front, main, nm, n = struct.unpack_from("<BBHHhHHIBHB", u, q); q += 20; P = struct.unpack_from(f"<{2 * n}h", u, q); q += 4 * n; m = u[q]; q += 1

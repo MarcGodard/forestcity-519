@@ -59,7 +59,8 @@
   }
   // Every point by the height of the ground under it, triangles cut where the ground bends. water: by the surface of the water instead.
   // atop: over the lids of cuts; else what lies in one goes down with it, cut along its walls (underpass.h).
-  void drape(const Mark &m, bool water = false, bool atop = false) {
+  // ground: of the land itself, which knows how far its banks go down; all else is put on them.
+  void drape(const Mark &m, bool water = false, bool atop = false, bool ground = false) {
     constexpr float G = Town::G;
     const std::vector<uint32_t> in(mesh.i.begin() + m.i, mesh.i.end());
     mesh.i.resize(m.i);
@@ -213,7 +214,7 @@
         q.p.y += gTown.waterAt(q.p.x, q.p.z);
         continue;
       }
-      q.p.y += gTown.land(q.p.x, q.p.z) - (k >= own ? sunk[k - own] : 0);
+      q.p.y += gTown.land(q.p.x, q.p.z) - (k >= own ? sunk[k - own] : 0) - (ground || atop ? 0 : gTown.dip(q.p.x, q.p.z));
       if (fabsf(q.n.y) < .01f) continue;
       const vec3 s = gTown.shine(q.p.x, q.p.z);
       q.n = norm(vec3{q.n.x + s.x / s.y * q.n.y, q.n.y, q.n.z + s.z / s.y * q.n.y});
@@ -231,16 +232,188 @@
     for (size_t i = 1; i < at.size(); i++)
       if (at[i] - at[i - 1] > 1e-4f) fn(a + (b - a) * at[i - 1], a + (b - a) * at[i]);
   }
+  // The banks of creeks, ponds and rivers: grass down to a rim of gravel and mud, bare earth or thrown stone where they are steep. Heights as in the tile, drape() adds the land.
+  void bankLand(const TownLayer &l) {
+    MB m = mb();
+    std::unordered_map<uint64_t, vec3> lie;  // normals, shared by all triangles that meet in a point: the ground is round, not folded
+    const auto key = [](vec2 p) { return (uint64_t)(uint32_t)lrintf(p.x * 64) << 32 | (uint32_t)lrintf(p.y * 64); };
+    const auto at = [&](uint32_t k) { return vec3{l.v[k].x, CURB - l.dip[k] * .01f, l.v[k].y}; };
+    for (size_t i = 0; i + 2 < l.i.size(); i += 3) {
+      vec3 n = cross(at(l.i[i + 1]) - at(l.i[i]), at(l.i[i + 2]) - at(l.i[i]));
+      if (n.y < 0) n = -n;
+      for (int c = 0; c < 3; c++) lie[key(l.v[l.i[i + c]])] += n;
+    }
+    // Grass over dark wet earth, wide and flat where a river lays down shingle, inside a bend, and thin where it is too steep for grass. In a wood more of it. The shader has the stones.
+    const bool wood = l.k == TC_WOOD;
+    m.st = townGround(l.k);
+    const vec3 dryCol = m.st.col;
+    for (uint32_t k : l.i) {
+      const vec2 q = l.v[k];
+      const vec3 n = norm(lie[key(q)]);
+      const float dry = gTown.grid(gTown.deep, q.x, q.y) + CURB - l.dip[k] * .01f;  // above the water
+      if (m.st.mat == M_GRASS && m.st.param == 0) {
+        const float edge = (.30f + .35f * (.5f + .5f * sinf(q.x * .9f + 1.7f * sinf(q.y * .7f)))) * (wood || (dry < 1 && shingleAt(q)) ? 2.2f : 1.f);  // how far up it is wet and trodden, never the same for long
+        m.st.rough = std::min(lerp(.15f, .95f, sat(dry / edge)), lerp(.45f, .95f, sat((n.y - .62f) / .16f)));
+      } else m.st.col = dry < .1f ? dryCol * .62f : dryCol;
+      mesh.i.push_back(m.vert(at(k), n, q));
+    }
+  }
+  // Does the river lay down stones here? Inside a bend: water to both sides of a place on the shore, a little further out.
+  bool shingleAt(vec2 p) const {
+    const float n = sinf(p.x * .031f + 1.3f * sinf(p.y * .023f)) + sinf(p.y * .037f + 1.1f * sinf(p.x * .019f)) + .5f * sinf((p.x - p.y) * .4f);
+    if (n < -.2f) return false;
+    int out = 0;
+    for (int i = 0; i < 12; i++) out += gTown.wet(p.x + cosf(i * PI / 6) * 11, p.y + sinf(i * PI / 6) * 11);
+    return out >= 6;  // on a straight shore no more than half of what lies around is water
+  }
+  // What stands along the water: weeds that hang over it, reeds in patches that thin out, stones where the shore is steep, by a pipe or on shingle.
+  void bankSide(const TownTile &t) {
+    MB m = mb();
+    const auto near = [&](vec2 p, float r) {
+      for (int k : {2, 4})
+        for (vec4 e : t.edge[k])
+          if (len(vec2{e.x, e.y} - p) < r || len(vec2{e.z, e.w} - p) < r) return true;
+      return false;
+    };
+    const auto card = [&](vec2 o, float turn, float hw, float y, float h, bool flip) {
+      const vec2 d{cosf(turn) * hw, sinf(turn) * hw};
+      const float u = flip ? .99f : .01f;
+      const uint32_t k = m.vert({o.x - d.x, y, o.y - d.y}, {0, .8f, 0}, {u, 0});
+      m.vert({o.x + d.x, y, o.y + d.y}, {0, .8f, 0}, {1 - u, 0}), m.vert({o.x + d.x, y + h, o.y + d.y}, {0, .8f, 0}, {1 - u, 1}), m.vert({o.x - d.x, y + h, o.y - d.y}, {0, .8f, 0}, {u, 1});
+      for (int c : {0, 1, 2, 0, 2, 3}) mesh.i.push_back(k + c);
+    };
+    for (auto &l : t.layer) {
+      if (l.dip.empty() || l.k == TC_WATER || l.k == TC_PATH) continue;
+      const bool wood = l.k == TC_WOOD;
+      for (size_t i = 0; i + 2 < l.i.size(); i += 3)
+        for (int c = 0; c < 3; c++) {
+          const uint32_t A = l.i[i + c], B = l.i[i + (c + 1) % 3], C = l.i[i + (c + 2) % 3];
+          const auto dry = [&](uint32_t k) { return gTown.grid(gTown.deep, l.v[k].x, l.v[k].y) + CURB - l.dip[k] * .01f; };
+          if (dry(A) > .02f || dry(B) > .02f || dry(C) < .05f) continue;  // the side at the water
+          const vec2 a = l.v[A], b = l.v[B], e = b - a;
+          const float L = len(e);
+          if (L < .2f) continue;
+          vec2 n{-e.y / L, e.x / L};
+          const float deep_ = fabsf(dot(l.v[C] - a, n)), rise = dry(C) / std::max(.2f, deep_);
+          if (dot(l.v[C] - a, n) < 0) n = n * -1.f;
+          Rng r((uint32_t)(lrintf(a.x * 8) * 73856093 ^ lrintf(a.y * 8) * 19349663));
+          const bool heap = rise > .75f || near(a, 5), bar = !wood && shingleAt((a + b) * .5f);
+          const float along = atan2f(e.y, e.x);
+          for (float s = r.r(0, .6f); s < L; s += r.r(.35f, .95f)) {
+            const vec2 p = a + e * (s / L);
+            const float w = gTown.waterAt(p.x, p.y), thick = sinf(p.x * .047f + 1.3f * sinf(p.y * .031f)) + sinf(p.y * .059f + 1.7f * sinf(p.x * .023f)) + .35f * sinf(p.x * .31f + p.y * .27f) - (wood ? 1.1f : .55f);
+            m.lod = 1;
+            if (thick > .22f && r.f() < thick * .9f && !heap) {  // reeds, lower towards the end of a patch, a few stems together and never one alone
+              m.st = S(lerp(vec3{.40f, .42f, .20f}, vec3{.52f, .48f, .27f}, r.f()), M_LEAF, .9f, 0, .78f);
+              const float h = (.55f + 1.0f * sat(thick)) * r.r(.65f, 1.2f);
+              m.lod = 0;
+              const vec2 o = p + n * r.r(-.9f * sat(thick), .35f);
+              for (int i = 0; i < 3; i++) card(o + vec2{r.r(-.45f, .45f), r.r(-.45f, .45f)}, along + r.r(-1.3f, 1.3f), r.r(.25f, .6f), w - .08f, h * r.r(.6f, 1.05f), r.f() > .5f);
+            } else if ((heap && r.chance(.55f)) || (bar && r.chance(.25f)) || r.chance(.02f)) {
+              const float R_ = r.r(.07f, .22f) * (heap ? 1.7f : 1), o_ = r.r(-.3f, heap ? 1.6f : .9f);
+              const vec2 o = p + n * o_;
+              m.st = S(lerp(vec3{.27f, .26f, .23f}, vec3{.44f, .42f, .37f}, r.f()), M_ROCK, .9f);
+              m.X = mAt({o.x, w + std::max(0.f, o_) * rise + R_ * .1f, o.y}, r.r(0, TAU));
+              m.ball({0, 0, 0}, {R_ * r.r(.9f, 1.5f), R_ * .6f, R_}, 6, 3);
+              m.X = mat4();
+            } else if (!bar && r.chance(wood ? .3f : .8f)) {  // weeds and long grass, some of it leaning out over the water
+              const float o_ = r.r(-.12f, .55f), h = r.r(.30f, .80f);
+              m.st = S(wood ? lerp(vec3{.24f, .25f, .13f}, vec3{.36f, .31f, .18f}, r.f()) : lerp(vec3{.30f, .36f, .16f}, vec3{.50f, .46f, .26f}, r.f()), M_LEAF, .9f, 0, .78f);
+              card(p + n * o_, along + r.r(-.8f, .8f), r.r(.35f, .8f), w + std::max(0.f, o_) * rise - .05f, h, r.f() > .5f);
+            }
+            m.lod = 0;
+          }
+        }
+    }
+  }
+  // Coping stones on a river wall, and half a metre behind the edge a rail of two pipes: whoever climbs out of the water has room to stand.
+  void quayTop(vec2 a, vec2 b, bool rail) {
+    const vec2 e = b - a;
+    const float L = len(e);
+    if (L < .3f) return;
+    vec2 n{-e.y / L, e.x / L};  // inland
+    const vec2 c = (a + b) * .5f;
+    if (gTown.wet(c.x + n.x * .3f, c.y + n.y * .3f)) n = n * -1.f;
+    const float ya = gTown.plain(a.x, a.y) + CURB, yb = gTown.plain(b.x, b.y) + CURB;
+    MB m = mb();
+    m.st = S(0xb3afa3, M_STONE, .85f, 0, .5f);
+    const auto at = [&](vec2 p, float o, float y) { return vec3{p.x + n.x * o, y, p.y + n.y * o}; };
+    const auto both = [&](vec3 p, vec3 q, vec3 r, vec3 s) { m.quad(p, q, r, s), m.quad(q, p, s, r); };
+    both(at(a, -.06f, ya + .08f), at(b, -.06f, yb + .08f), at(b, .36f, yb + .08f), at(a, .36f, ya + .08f));
+    both(at(a, -.06f, ya - .10f), at(b, -.06f, yb - .10f), at(b, -.06f, yb + .08f), at(a, -.06f, ya + .08f));
+    both(at(a, .36f, ya - .04f), at(b, .36f, yb - .04f), at(b, .36f, yb + .08f), at(a, .36f, ya + .08f));
+    if (!rail) return;
+    const vec2 g = c + n * .55f;
+    if (const TownClass k = gTown.at(g.x, g.y); Town::low(k) || k == TC_WATER) return;
+    m.st = S(0x5c6064, M_METAL, .5f, 0, .5f);
+    for (float h : {.55f, 1.02f}) m.cyl(at(a, .55f, ya + h), at(b, .55f, yb + h), .024f, .024f, 6, false);
+    for (int i = 0, k = std::max(1, (int)roundf(L / 2.2f)); i < k; i++) {
+      const float f = (i + .5f) / k;
+      const vec2 p = a + e * f;
+      m.cyl(at(p, .55f, lerp(ya, yb, f) - .1f), at(p, .55f, lerp(ya, yb, f) + 1.02f), .026f, .026f, 6, false);
+    }
+    solid(SOL_BOX, {g.x, 0, g.y}, {L * .5f, 0, .04f}, atan2f(e.y, e.x), std::min(ya, yb) - .1f, (ya + yb) * .5f + 1.04f, (ya + yb) * .5f + 1.04f, SF_METAL, true);
+  }
+  // Concrete steps down a bank to the water, from p to "to", w wide, with a rail on the right as one goes down. They lie on the slope, which is what feet stand on.
+  void riverSteps(vec2 p, const TownLook &k, bool fine) {
+    const std::vector<float> e = k.nums("to");
+    if (e.size() < 2) return;
+    const vec2 d = vec2{e[0], e[1]} - p, u = norm(d);
+    const float L = len(d), hw = k.num("w", 2) * .5f, yaw = atan2f(u.y, u.x);
+    const int n = std::max(2, (int)(L / (fine ? .34f : 1.4f)));
+    const auto up = [&](float s) { return gTown.lift(p.x + u.x * s, p.y + u.y * s) + CURB; };
+    MB m = mb();
+    m.st = S(0xa8a498, M_STONE, .88f, 0, .5f);
+    for (int i = 0; i < n; i++) {
+      const float s0 = L * i / n, s1 = L * (i + 1) / n, y = std::max(up(s0), up(s1)) + .02f;
+      m.X = mAt({p.x + u.x * (s0 + s1) * .5f, y, p.y + u.y * (s0 + s1) * .5f}, yaw);
+      m.bbox({-(s1 - s0) * .5f - .01f, -.45f, -hw}, {(s1 - s0) * .5f + .01f, 0, hw}, 4);
+    }
+    m.X = mat4();
+    const int q = std::max(1, (int)(L / 2.4f));
+    for (int i = 0; i < q; i++) {
+      const auto at = [&](int i) { const float s = L * i / q; return vec3{p.x + u.x * s - u.y * (hw - .08f), up(s), p.y + u.y * s + u.x * (hw - .08f)}; };
+      handrail(mat4(), at(i), at(i + 1), .95f, S(0x5c6064, M_METAL, .5f, 0, .5f));
+    }
+  }
+  void culvert(vec2 a, vec2 b, bool fine) {
+    const vec2 d = norm(b - a), c = (a + b) * .5f;
+    const float L = len(b - a), w = gTown.waterAt(c.x, c.y), top = std::max(gTown.plain(a.x, a.y), gTown.plain(b.x, b.y)) + CURB + .10f, foot = w - 1, yaw = atan2f(d.y, d.x), r = std::min({L * .3f, .8f, (top - w) * .42f + .1f});
+    MB m = mb();
+    m.X = mAt({c.x, 0, c.y}, yaw);  // x along the wall, the pipe towards -z
+    m.st = S(0xa8a499, M_STONE, .9f, 0, .5f);
+    m.bbox({-L * .5f - .1f, foot, -.14f}, {L * .5f + .1f, top, .14f});
+    if (fine) solid(SOL_BOX, {c.x, 0, c.y}, {L * .5f + .1f, 0, .14f}, yaw, foot, top - .1f, top - .1f, SF_CONCRETE);
+    if (r < .15f) return;
+    if (L > 3.4f) {  // boxes side by side
+      for (int i = 0, n = std::max(1, (int)(L / 3.2f)); i < n; i++) {
+        const float x = L * ((i + .5f) / n - .5f), h = L / n * .5f - .22f, high = std::max(w + .2f, std::min(top - .5f, w + std::min(2.2f, h * 1.3f)));  // wider than high, however deep it lies
+        m.st = S(0x0c0c0d, M_PLAIN, .95f);
+        m.quad({x + h, w - .4f, -.146f}, {x - h, w - .4f, -.146f}, {x - h, high, -.146f}, {x + h, high, -.146f});
+      }
+      return;
+    }
+    const float y = w + r * .45f;
+    const int n = fine ? 16 : 8;
+    for (int ring = 0; ring < 2; ring++) {
+      m.st = ring ? S(0x0c0c0d, M_PLAIN, .95f) : S(0x7c7a72, M_STONE, .9f, 0, .5f);
+      const float R_ = ring ? r : r + .09f, z = -.145f - ring * .006f;
+      for (int i = 0; i < n; i++) {
+        const float g = TAU * i / n, h = TAU * (i + 1) / n;
+        m.quad({cosf(h) * R_, y + sinf(h) * R_, z}, {cosf(g) * R_, y + sinf(g) * R_, z}, {0, y, z}, {0, y, z});
+      }
+    }
+  }
   void townLand(const TownTile &t, bool fine) {
     Mark from = mark();
     MB m = mb();
     const auto &ids = gTown.roadsIn[(size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)];
-    bool wet[32 * 32] = {};
+    bool wet[32 * 32] = {};  // water, or a bank that goes down to it
     const auto pits = playPits(t);
     auto lay = [&](const TownLayer &l) {
       m.st = townGround(l.stone ? TC_GRAVEL : l.k);
       const float y = townY(l.k);
-      if (l.k == TC_PAVED) {  // triangle by triangle: a yard or a plaza
+      if (l.k == TC_PAVED && l.dip.empty()) {  // triangle by triangle: a yard or a plaza
         const Finish usual = m.st;
         for (size_t i = 0; i + 2 < l.i.size(); i += 3) {
           const vec2 a = l.v[l.i[i]], b = l.v[l.i[i + 1]], c = l.v[l.i[i + 2]];
@@ -251,6 +424,17 @@
             const uint32_t k = l.i[i + e];
             mesh.i.push_back(m.vert({l.v[k].x, l.up.empty() ? y : l.up[k] * CURB / 255, l.v[k].y}, {0, 1, 0}, l.v[k]));
           }
+        }
+        return;
+      }
+      if (!l.dip.empty() && l.k != TC_WATER) return bankLand(l);
+      if (l.k == TC_PATH && !t.edge[2].empty() && !Waters::bog(t)) {
+        for (size_t i = 0; i + 2 < l.i.size(); i += 3) {
+          const vec2 c = (l.v[l.i[i]] + l.v[l.i[i + 1]] + l.v[l.i[i + 2]]) * (1 / 3.f);
+          bool over = false;
+          t.hit(c.x, c.y, nullptr, nullptr, &over);
+          m.st = over ? S(0x8a7a64, M_WOOD, .85f) : townGround(TC_PATH);
+          for (int e = 0; e < 3; e++) mesh.i.push_back(m.vert({l.v[l.i[i + e]].x, y, l.v[l.i[i + e]].y}, {0, 1, 0}, l.v[l.i[i + e]]));
         }
         return;
       }
@@ -291,13 +475,17 @@
       for (uint32_t i : l.i) mesh.i.push_back(i0 + i);
     };
     for (auto &l : t.layer)
-      if (l.k == TC_WATER) lay(l);
+      if (l.k == TC_WATER) {
+        const size_t v = mesh.v.size();
+        lay(l);
+        for (size_t i = 0; i < l.dip.size(); i++) mesh.v[v + i].m[1] = MB::b8(clampf(l.dip[i] * .01f, 0, 2) * .5f);  // how deep, in place of roughness, which is blended between corners: the shader shows the bed in the shallows, and ice there first
+      }
     drape(from, true);
     from = mark();
     for (auto &l : t.layer)
       if (l.k != TC_WATER) lay(l);
     for (int c = 0; c < 32 * 32; c++)
-      for (uint32_t q : t.bin[c]) wet[c] |= t.layer[q >> 24].k == TC_WATER;
+      for (uint32_t q : t.bin[c]) wet[c] |= t.layer[q >> 24].k == TC_WATER || !t.layer[q >> 24].dip.empty();
     m.st = S(0x46443e, M_PLAIN, .95f);  // under it all: hides hairlines where two outlines were rounded differently
     for (int b = 0; b < 32; b++)
       for (int a = 0, e; a < 32; a = e + 1) {
@@ -323,13 +511,20 @@
       for (k = i + 1; k < E.size() && E[k].x == E[k - 1].z && E[k].y == E[k - 1].w; k++) run += len(vec2{E[k].z - E[k].x, E[k].w - E[k].y});
       if (run < 3 && !rim(E[i].x, E[i].y) && !rim(E[k - 1].z, E[k - 1].w)) std::fill(ditch.begin() + i, ditch.begin() + k, 1);
     }
+    std::vector<vec4> plank;
     for (size_t at_ = 0; at_ < ditch.size(); at_++) {
       const vec4 e = t.edge[2][at_];
+      const vec2 a{e.x, e.y}, b{e.z, e.w}, u = norm(b - a), in = (a + b) * .5f + vec2{-u.y, u.x} * .25f;
+      if (t.hit(in.x, in.y) == TC_PATH) {  // a path over a creek: planks on two beams, and a rail
+        plank.push_back(e), ditch[at_] = 2;
+        continue;
+      }
+      if (ditch[at_]) continue;
+      if (const vec2 c = (a + b) * .5f; len(b - a) > 1 && gTown.plain(c.x, c.y) - gTown.waterAt(c.x, c.y) < 1.5f) ditch[at_] = 3;  // too low to pass under: a box
       m.st = S(0xa09c92, M_STONE, .85f, 0, .5f);
       wall(e, -1.1f, CURB, 0);
-      const vec2 a{e.x, e.y}, b{e.z, e.w};
       const float L = len(b - a);
-      if (ditch[at_] || L < .5f || Waters::onDam((a + b) * .5f)) continue;
+      if (L < .5f || Waters::onDam((a + b) * .5f)) continue;
       if (L < 3 && std::min({a.x - gTown.x0, gTown.x1 - a.x, a.y - gTown.z0, gTown.z1 - a.y}) < 60) continue;  // a ditch under the last stretch of a road: two blocks at the kerb look like the end of a bridge
       const vec3 c{(a.x + b.x) * .5f, .55f + CURB, (a.y + b.y) * .5f};  // parapet
       const float yaw = atan2f(b.y - a.y, b.x - a.x);
@@ -343,16 +538,44 @@
         solid(SOL_BOX, {q.x, 0, q.y}, {L * .5f / n + .1f, 0, .16f}, yaw, y - 1.1f, y + 1.1f + CURB, y + 1.1f + CURB, SF_CONCRETE);
       }
     }
-    drape(from);
+    drape(from, false, false, true);
+    for (size_t i = 0; i < ditch.size(); i++)
+      if (const vec4 e = t.edge[2][i]; ditch[i] == 1 || ditch[i] == 3) culvert({e.x, e.y}, {e.z, e.w}, fine);
+    for (vec4 e : plank) {
+      const vec2 a{e.x, e.y}, b{e.z, e.w}, u = norm(b - a), n{-u.y, u.x};
+      const float ya = gTown.plain(a.x, a.y) + CURB, yb = gTown.plain(b.x, b.y) + CURB, L = len(b - a);
+      const auto P = [&](vec2 p, float o, float y) { return vec3{p.x + n.x * o, y, p.y + n.y * o}; };
+      m.st = S(0x5e5040, M_WOOD, .9f);
+      for (float o : {0.f, .12f}) m.quad(P(a, o, ya - .34f), P(b, o, yb - .34f), P(b, o, yb + .02f), P(a, o, ya + .02f)), m.quad(P(b, o, yb - .34f), P(a, o, ya - .34f), P(a, o, ya + .02f), P(b, o, yb + .02f));
+      if (L < 1.2f) continue;
+      if (const vec2 c = (a + b) * .5f; gTown.wet(c.x, c.y) && fmodf(fabsf(floorf(c.x * .4f) + floorf(c.y * .4f)), 4) < 1) {  // a post under a long one here and there
+        const float y = gTown.plain(c.x, c.y);
+        if (y - gTown.waterAt(c.x, c.y) > .9f) m.st = S(0x8c887c, M_STONE, .9f, 0, .5f), m.cyl(P(c, .25f, gTown.waterAt(c.x, c.y) - 3), P(c, .25f, y - .3f), .2f, .2f, 8, false);
+      }
+      const bool keep = farView;
+      farView = !fine;
+      handrail(mat4(), P(a, .08f, ya), P(b, .08f, yb), 1.05f, S(0x7a6a54, M_WOOD, .85f));
+      farView = keep;
+    }
+    for (vec4 e : t.edge[4]) culvert({e.x, e.y}, {e.z, e.w}, fine);
+    if (fine) bankSide(t);
     ovalRubber(from.v);
     for (int k : {1, 3}) {  // from the bed up to the land, or to the deck that rests there
-      m.st = k == 1 ? S(0x5e5c44, M_ROCK, .95f) : S(0xa8a49a, M_STONE, .85f, 0, .5f);
-      for (vec4 e : t.edge[k])
-        townPieces({e.x, e.y}, {e.z, e.w}, [&](vec2 a, vec2 b) {
-          const float a0 = gTown.waterAt(a.x, a.y) - .8f, b0 = gTown.waterAt(b.x, b.y) - .8f, up = k == 1 ? CURB : -.1f, a1 = gTown.lift(a.x, a.y) + up, b1 = gTown.lift(b.x, b.y) + up;
+      for (size_t j = 0; j < t.edge[k].size(); j++) {
+        const vec4 e = t.edge[k][j];
+        const vec2 A{e.x, e.y}, d = vec2{e.z, e.w} - A, brim = k == 1 && j < t.brim.size() ? t.brim[j] : vec2{0, 0};
+        const bool built = brim.x < 0;
+        const vec2 mid = A + d * .5f;
+        const bool wing = k == 1 && std::any_of(t.edge[4].begin(), t.edge[4].end(), [&](vec4 q) { return len(vec2{q.x + q.z, q.y + q.w} * .5f - mid) < 7; });  // beside the mouth of a pipe
+        m.st = k == 3 || wing ? S(0xa8a49a, M_STONE, .85f, 0, .5f) : built ? S(0x9d998c, M_STONE, .88f, 0, .5f) : S(0x5e5c44, M_ROCK, .95f);
+        if (built && fine) quayTop(A, A + d, brim.x < -.015f);
+        townPieces(A, {e.z, e.w}, [&](vec2 a, vec2 b) {
+          const auto top = [&](vec2 q) { return gTown.plain(q.x, q.y) + (k == 1 ? CURB : -.1f) - lerp(brim.x, brim.y, len(q - A) / std::max(.01f, len(d))); };
+          const float a0 = gTown.waterAt(a.x, a.y) - 2, b0 = gTown.waterAt(b.x, b.y) - 2, a1 = top(a), b1 = top(b);
           m.quad({a.x, a0, a.y}, {b.x, b0, b.y}, {b.x, b1, b.y}, {a.x, a1, a.y});
           m.quad({b.x, b0, b.y}, {a.x, a0, a.y}, {a.x, a1, a.y}, {b.x, b1, b.y});
         });
+      }
     }
   }
   // Kerbs. Along a street a concrete gutter lies before them, their edge is rounded and their top shows; none of it is more than looks, feet and wheels meet the
@@ -2237,7 +2460,9 @@
   void plant(int kind, const TownTile::Tree &q) {
     const size_t n = props.size();
     prop(kind, {q.p.x, CURB, q.p.y}, (abs((int)(q.p.x * 3) * 7 + (int)(q.p.y * 3) * 5) % 63) * .1f);
-    if (props.size() > n) props.back().size = treeSize(kind, q.p, q.size);
+    if (props.size() <= n) return;
+    props.back().size = treeSize(kind, q.p, q.size);
+    if (vec2 s; gTown.dip(q.p.x, q.p.y, &s) > .15f && len(s) > .05f && !q.green()) props.back().lean = norm(s) * (.05f + .13f * frac_(q.p.x * .37f + q.p.y * .61f));
   }
   void townTrees(const TownTile &t, bool fine) {
     for (auto &q : t.tree) {

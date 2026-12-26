@@ -59,6 +59,10 @@ struct Fishing : Sport {
   static bool open() { return gEnv.season != Env::WINTER && gEnv.snow < .2f; }
   static bool wet(vec2 p) { return gTown.wet(p.x, p.y); }
   vec3 f() const { return yawDir(yaw + aim); }
+  static vec3 other(const Bank &k) {
+    const vec3 F = yawDir(k.yaw);
+    return vec3{k.x, 0, k.z} - vec3{-F.z, 0, F.x} * 6.f - F * .6f;
+  }  // where he stands, six metres along the bank
   void idle(float dt) override {
     here = false;
     (void)dt;
@@ -82,7 +86,7 @@ struct Fishing : Sport {
       look = sports.cast(l);
     }
     here = true, sports.busy = this;
-    if (!Sports::free() || best > 5) return;
+    if (!Sports::free() || (best > 5 && len(flat(hero.p) - flat(other(k))) > 3.5f)) return;  // whoever is to be asked is walked up to
     const bool own = sports.champion(FISH, ladder());
     if (!Sports::alone()) return;
     if (!sports.ask(own && sports.again(FISH) > gEnv.day ? std::string("cast a line beside ") + ladder()[(size_t)foe].who : std::string("fish against ") + ladder()[(size_t)foe].who + ", the biggest one in four minutes")) return;
@@ -328,8 +332,7 @@ struct Fishing : Sport {
         g.ball = 5, g.turn = (float)kind, g.p = m.sk.j[J_HAL] * .5f + m.sk.j[J_HAR] * .5f + vec3{0, .085f, 0}, g.up = R_ * -L;
       }
     }
-    // the other one, six metres along the bank
-    vec3 p = vec3{k.x, 0, k.z} - R_ * 6.f - F * .6f;
+    vec3 p = other(k);
     p.y = gTown.lift(p.x, p.z) + CURB;
     SportMan &m = g.man[g.n++];
     m.look = (int16_t)look, m.kit = SportMan::ROD, m.n = {0, 0, 0};

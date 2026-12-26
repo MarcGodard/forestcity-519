@@ -28,6 +28,7 @@ bundle supplies continuity, provenance, and progressive discovery.
   remember, its sources, and what is a guess.
 - [Delaware Speedway](speedway.md): what is measured and what is guessed, what the
   wider map changes, a design for races among friends.
+- [Banks of creeks and rivers](banks.md): what is measured, how the pack stores slopes, traps.
 - [Small tasks at local businesses](locals.md): what is played at each, and why
   every one is off until the business agreed.
 - [How to write a story](stories.md): the table, the steps, how to test it.

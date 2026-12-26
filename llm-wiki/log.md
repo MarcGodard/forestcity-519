@@ -2,6 +2,8 @@
 
 ## 2026-12-25
 
+- [Banks of creeks and rivers](banks.md) added: slopes and water levels out of the lidar, river walls out of the
+  City's data, pack version 16.
 - Armour has a gunner's sight instead of a bonnet view, and guns aim at people in the sight: before,
   a shell or pistol round went for the wall behind them. Words `range` and `view` in `linux/army.inc`.
 - Shops that closed or moved, by public web pages: `closed`, `shops` and the new `renamed` (map has the

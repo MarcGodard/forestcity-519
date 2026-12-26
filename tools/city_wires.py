@@ -8,7 +8,7 @@ And poles with wires along country roads for which the city lists none. The last
 import math, struct, sys
 from collections import Counter, defaultdict
 
-from city_signs import ROOT, Pack, fixed
+from city_signs import ROOT, Pack, fixed, laced, shapes, steps
 
 POLE, POLELAMP = 3, 4
 CELL = 64
@@ -77,11 +77,7 @@ def string(poles, wires, roads, walls):
 
 
 def walls(u, ox, oz):  # of the houses of an unpacked tile
-    q = 1
-    for _ in range(u[0]):
-        k, nv, ni = struct.unpack_from("<BII", u, q); q += 9 + 4 * nv + (nv if k == 15 else 0) + ni * (2 if nv < 65536 else 4)
-    for _ in range(4): q += 4 + 8 * struct.unpack_from("<I", u, q)[0]
-    c = struct.unpack_from("<H", u, q)[0]; q += 2
+    q = shapes(u); c = struct.unpack_from("<H", u, q)[0]; q += 2
     for _ in range(c):
         k = u[q + 19]; v = struct.unpack_from(f"<{2 * k}h", u, q + 20); q += 20 + 4 * k; P = [(ox + a / 64, oz + b / 64) for a, b in zip(v[::2], v[1::2])]
         yield from ((*a, *b) for a, b in zip(P, P[1:] + P[:1]))
@@ -95,11 +91,11 @@ HARD = {0, 1, 3, 4, 10, 11, 13, 14, 16}  # TownClass: roads, pavements, paths, l
 def ground(u, ox, oz):  # triangles of what no pole stands in
     q = 1; o = []
     for _ in range(u[0]):
-        k, nv, ni = struct.unpack_from("<BII", u, q); q += 9
+        k, nv, ni = struct.unpack_from("<BII", u, q); q += 9; low = k & 128; k &= 127
         if k in HARD:
-            v = struct.unpack_from(f"<{2 * nv}h", u, q); i = struct.unpack_from(f"<{ni}{'H' if nv < 65536 else 'I'}", u, q + 4 * nv); P = [(ox + a / 64, oz + b / 64) for a, b in zip(v[::2], v[1::2])]
+            x, z = (((steps(u, q + 2 * nv * n, nv, 2) + 32768) % 65536 - 32768) / 64 for n in (0, 1)); i = laced(u, q + (6 if low else 4) * nv, ni, 2 if nv < 65536 else 4); P = [(ox + a, oz + b) for a, b in zip(x.tolist(), z.tolist())]
             o += [(P[a], P[b], P[c]) for a, b, c in zip(i[::3], i[1::3], i[2::3])]
-        q += 4 * nv + (nv if k == 15 else 0) + ni * (2 if nv < 65536 else 4)
+        q += 4 * nv + (2 * nv if low else 0) + (nv if k == 15 else 0) + ni * (2 if nv < 65536 else 4)
     return o
 
 
