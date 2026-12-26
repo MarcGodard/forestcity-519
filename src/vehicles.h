@@ -80,6 +80,8 @@ static inline bool ploughs(int kind, vec3 col) { return kind == VK_WORK && len(c
 // And a learner with an instructor beside him: a small car in this one white, with a sign on the roof (CarArt::learner).
 static const vec3 LEARNER{238 / 255.f, 240 / 255.f, 234 / 255.f};
 static inline bool learns(int kind, vec3 col) { return kind == VK_HATCH && len(col - LEARNER) < .004f; }
+static const vec3 UNMARKED{.016f, .018f, .024f};  // vans and trucks of the police: nobody else has this colour
+static inline bool ofPolice(int kind, vec3 col) { return kind == VK_POLICE || ((kind == VK_VAN || kind == VK_CROSS || kind == VK_SUV) && len(col - UNMARKED) < .0005f); }
 static inline bool medic(int kind, vec3 col) { return kind == VK_VAN && len(col - MEDIC) < .004f; }
 static const vec3 HAUL_AXIS{-3.02f, 2.42f, 0};  // where the blade of a garbage truck hangs
 static const vec3 ARMY_TANK{.301f, .312f, .237f};

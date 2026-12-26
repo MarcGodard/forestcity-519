@@ -39,9 +39,9 @@ struct Tally {  // since the game was started
         crashes++;
         hitT = 0;
       }
-      if (e.type == EV_WRECKED && e.by == 0) {
-        wrecks++;
-        if (e.who >= 0) cruisers += cars.v[e.who].kind == VK_POLICE, armour += armoured(cars.v[e.who].kind);
+      if (e.type == EV_WRECKED && e.by == 0 && e.who >= 0 && !cars.v[e.who].guest) {  // a friend's is whole again on his own computer
+        const Vehicle &c = cars.v[e.who];
+        wrecks++, cruisers += ofPolice(c.kind, c.col), armour += armoured(c.kind);
       }
       if (e.type == EV_WASTED) wipes++;
       if (e.type == EV_BUSTED) busts++;

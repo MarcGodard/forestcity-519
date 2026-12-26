@@ -3789,7 +3789,7 @@ int Police::unit(int kind, vec3 p, float yaw, int crew, int task) {
   if (i == UNITS) return -1;
   if (kind == VK_VAN)
     while (((cars.gens + 1) * 2654435761u) >> 17 & 3) cars.gens++;  // a plain van without a plumber's name on it
-  int c = cars.spawn(kind, p, yaw, task == Squad::BLOCK ? VM_PARKED : VM_SIM, kind == VK_POLICE ? vec3{-1, 0, 0} : vec3{.016f, .018f, .024f});
+  int c = cars.spawn(kind, p, yaw, task == Squad::BLOCK ? VM_PARKED : VM_SIM, kind == VK_POLICE ? vec3{-1, 0, 0} : UNMARKED);
   if (c < 0) return -1;
   Vehicle &v = cars.v[c];
   v.driver = DR_COP;

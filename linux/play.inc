@@ -990,6 +990,11 @@ struct Take {
           mcam.yaw = cam.yaw = hero.yaw;
           fprintf(stderr, "home %s: %s, %.1f m away\n", h.street.c_str(), bed ? "bed" : "toilet", len(flat(d)));
         }
+    } else if (c.what == "resave") {  // his game as it is now into place n, for load=n
+      const std::string t = Saves::text(saves.take());
+      Saves::write(saves.dir, fmt("%d.txt", (int)n[0]), t);
+      for (const char *k : {"wrecks", "armies"})
+        for (size_t a = t.find(k); a != std::string::npos; a = t.find(k, a + 1)) fprintf(stderr, "resave: %s\n", t.substr(a, t.find('\n', a) - a).c_str());
     } else if (c.what == "load") {
       std::string t(1 << 16, 0);
       FILE *f = fopen((saves.dir + fmt("/%d.txt", (int)n[0])).c_str(), "rb");
