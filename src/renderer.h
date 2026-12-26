@@ -49,6 +49,7 @@ struct Vtx {
   vec2 uv;
   uint8_t c[4];
   uint8_t m[4];
+  uint8_t lod = 0;  // 1: only in the finest level, 2: only in the coarser ones, whole. See cook()
 };  // m = material, roughness, emissive, parameter
 struct Finish {
   vec3 col{.8f, .8f, .8f};
@@ -85,6 +86,7 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
   Mesh *out;
   mat4 X;
   Finish st;
+  uint8_t lod = 0;  // see Vtx
   explicit MB(Mesh *m) : out(m) {}
   static uint8_t b8(float f) { return (uint8_t)(sat(f) * 255.f + .5f); }
   uint32_t vert(vec3 p, vec3 n, vec2 uv) {
@@ -100,6 +102,7 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
     v.m[1] = b8(st.rough);
     v.m[2] = b8(st.emis);
     v.m[3] = b8(st.param);
+    v.lod = lod;
     out->v.push_back(v);
     return (uint32_t)out->v.size() - 1;
   }
@@ -299,7 +302,7 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
 
 // Shared by every stage that needs light, sky or weather. The Frame block is filled once per frame by Renderer::environment().
 static const char *GLSL_COMMON = R"GLSL(
-layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas,uEdge,uEdgeK,uHor[8],uIce,uYear,uDome; };
+layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas,uEdge,uEdgeK,uHor[8],uIce,uYear,uDome,uOpenK,uOut; };
 #define PACK (uRainP.y>.5)      // a city pack: heights above the sea say nothing there
       // uYear.x: day of the year, for the trees of a city pack; y: which part of the pattern the clouds of that day are; z: how much more or less of them than usual. w: 1 when FS_SSR lays the sky and the banks on open water, which then must not have the sky already. uSeas: snow on the ground, then 1 in summer, in spring, in winter; nothing of these in autumn
       // uDome, at night: light over the city low in the sky, xz towards it, y all round, w towards it
@@ -311,6 +314,7 @@ layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 
 #define uWet uEnvA.y
 #define uRain uEnvA.z
 #define uHomes uEnvA.w
+float power(vec2 p){ return distance(p,uOut.xy)<uOut.z?1.-uOut.w:1.; }      // 0 where the street has no current, see Renderer::outage
 #define uOffice uEnvB.x
 #define uGain uEnvB.y
 #define uCloud uEnvB.z
@@ -387,12 +391,15 @@ vec3 wire(vec3 p,vec3 e,int kind,vec2 uv){
 }
 #endif
 // The city's street lamps beyond the reach of real lights: pools along the kerbs, seen from afar as strings of orange. x: strength at p
-float lampGlow(vec3 p){ float d=length(p.xz-uCam.xz),f=smoothstep(120.,175.,d); if(f<=0.||uNight<=.01) return 0.; vec2 q=p.xz; float in_=PACK?1.:step(-478.,q.x)*step(q.x,1908.),lo=PACK?0.:in_>0.?p.y:q.x<-1370.?p.y-40.:p.y-2.; f*=mix(.14,1.,in_); float r=(.55+.45*cos(q.x*.2417))*(.55+.45*cos(q.y*.2417)); return (PACK?.55:1.)*f*uNight*exp(-max(lo-1.,0.)*.13)*mix(.45,.35+r,exp(-d*.0018)); }
+float lampGlow(vec3 p){ float d=length(p.xz-uCam.xz),f=smoothstep(120.,175.,d)*power(p.xz); if(f<=0.||uNight<=.01) return 0.; vec2 q=p.xz; float in_=PACK?1.:step(-478.,q.x)*step(q.x,1908.),lo=PACK?0.:in_>0.?p.y:q.x<-1370.?p.y-40.:p.y-2.; f*=mix(.14,1.,in_); float r=(.55+.45*cos(q.x*.2417))*(.55+.45*cos(q.y*.2417)); return (PACK?.55:1.)*f*uNight*exp(-max(lo-1.,0.)*.13)*mix(.45,.35+r,exp(-d*.0018)); }
 // ---- rain lying on the ground. x: damp, y: standing water, z: depth ----
 vec3 pools(vec2 p){ if(uWet<.01) return vec3(0.); float n=nsl(p*.021,1.)*.55+nsl(p*.093+.31,1.)*.45; return vec3(uWet,smoothstep(.565,.625,n+uWet*.055)*smoothstep(.15,.7,uWet),clamp((n-.55)*6.,0.,1.)); }
 // ---- ice, as Snow::ice() has it: which squares of 2 m it forms on, how far it has, and the patches it comes in ----
 uniform sampler2D uIceMap;
-float iceAt(vec2 p,float y){ if(uIce.w<.5) return 0.; float n=sin(p.x*.83+sin(p.y*.47)*2.)+sin(p.y*1.07+sin(p.x*.39)*2.); vec2 e=abs(p-uCam.xz); float far=max(e.x,e.y); if(n<.55||far>122.) return 0.; vec2 g=p*.5-.5,c=floor(g),u=g-c; vec3 w=vec3(0.); for(int i=0;i<4;i++){ ivec2 q=ivec2(i&1,i>>1); vec4 t=texelFetch(uIceMap,(ivec2(c)+q)&127,0); if(y>t.a) w+=t.rgb*mix(1.-u.x,u.x,float(q.x))*mix(1.-u.y,u.y,float(q.y)); }      // a: what lies lower is under a bridge, where no rain falls
+// What a plough or a sprinkler has been over, see Swept: x bare, y a ridge of snow. By squares of a metre, four to one of the chart
+vec2 sweptAt(vec2 p,float y){ if(uIce.w<.1||uIce.w>.5&&uIce.w<1.5) return vec2(0.); vec2 e=abs(p-uCam.xz); float far=max(e.x,e.y); if(far>250.) return vec2(0.); vec2 g=p-.5,c=floor(g),u=smoothstep(0.,1.,g-c),o=vec2(0.); for(int i=0;i<4;i++){ ivec2 q=ivec2(c)+ivec2(i&1,i>>1); vec4 t=texelFetch(uIceMap,(q>>1)&255,0); if(y<=t.a) continue; int b=int(t.g+.5)>>(1+2*((q.x&1)+2*(q.y&1))); o+=vec2(float(b&1),float(b>>1&1))*mix(1.-u.x,u.x,float(i&1))*mix(1.-u.y,u.y,float(i>>1)); }
+  return o*smoothstep(250.,215.,far); }
+float iceAt(vec2 p,float y){ if(uIce.w<.5) return 0.; float n=sin(p.x*.83+sin(p.y*.47)*2.)+sin(p.y*1.07+sin(p.x*.39)*2.); vec2 e=abs(p-uCam.xz); float far=max(e.x,e.y); if(n<.55||far>122.) return 0.; vec2 g=p*.5-.5,c=floor(g),u=g-c; vec3 w=vec3(0.); for(int i=0;i<4;i++){ ivec2 q=ivec2(i&1,i>>1); vec4 t=texelFetch(uIceMap,(ivec2(c)+q)&255,0); t.g=mod(t.g,2.); if(y>t.a) w+=t.rgb*mix(1.-u.x,u.x,float(q.x))*mix(1.-u.y,u.y,float(q.y)); }      // a: what lies lower is under a bridge, where no rain falls
   float f=mix(1.9,.55,clamp(dot(w,uIce.rgb),0.,1.)); return smoothstep(f,f+.25,n)*smoothstep(122.,100.,far); }
 vec2 dropRings(vec2 p,float cell,float rate){      // slope of small rings from scattered falling drops
   vec2 g=vec2(0.); for(int k=0;k<3;k++){ vec2 q=p/cell+float(k)*7.31; vec2 gi=floor(q); float s=h21(gi+float(k)*13.),t0=uTime*rate+s*7.,t=fract(t0); vec2 dv=(fract(q)-.5-(h22(gi+floor(t0)*3.7)-.5)*.5)*cell; float r=length(dv),x=(r-t*cell*.46)/(cell*.075);
@@ -442,6 +449,9 @@ void bend(inout vec3 p,inout vec3 n,out vec3 sq,out float amt){ int r=int(aDef+.
   vec3 X=vec3(1,0,0)+dx*3./h.x,Y=vec3(0,1,0)+dy/h.y,Z=vec3(0,0,1)+dz*1.5/h.z; sq=clamp(vec3(1.-X.x,1.-Z.z,.5*(abs(X.y)+abs(X.z)+abs(Z.x)+abs(Z.y))),vec3(0.),vec3(.8,.8,.5)); vec3 q=p; p+=o+normalize(vec3(0.,.35+max(p.y-h.w,-.2*h.y),p.z))*(crease(folds(q),sq)*.55); n=n.x*cross(Y,Z)+n.y*cross(Z,X)+n.z*cross(X,Y); amt=length(o); }
 #if defined(P_BASE)&&defined(COLOUR)
 out vec3 vB; out vec3 vK;
+#ifndef P_BODY
+flat out int vKit;      // of a customized car, see coat(): 1 + its rows, part of it << 8, how dark the metal was meant to be << 16. 0: any other
+#endif
 #endif
 void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.5); if(aDef>.5){ bend(p,n,sq,amt); if(m==19||m==6) p+=normalize(n)*min(.16*(sq.x+sq.y+sq.z)+.02*amt,.035); } vec4 q=vec4(p,1.),w=vec4(dot(aI0,q),dot(aI1,q),dot(aI2,q),1.); vec3 sway=w.xyz; if(m==12){ float g=uGust,a=.035+.03*sin(g*.43+w.x*.031+w.z*.023); w.x+=a*sin(g*1.9+w.x*.55+w.z*.37+w.y*.6)+.012*sin(g*6.3+dot(w.xyz,vec3(2.1,3.3,1.7))); w.z+=a*cos(g*1.6+w.x*.41-w.z*.52+w.y*.5); w.y+=.5*a*sin(g*2.7+w.x*.9+w.z*.7); } sway=m==12?w.xyz-sway:vec3(0.);      // foliage stirs in the wind
 #if defined(COLOUR)&&defined(TOWN)&&defined(P_BASE)
@@ -466,12 +476,18 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
 #endif
 #if defined(P_BASE)&&defined(COLOUR)
   vB=aP; vK=sq;
+#ifndef P_BODY
+  vKit=m==17&&aTint.w>1.5?int(aTint.w+.5)-1|int(aM.z*15.+.5)<<8|int(aC.r*255.+.5)<<16:0;
+#endif
 #endif
 #ifdef CUTDEPTH
   vE=gl_Position.w>0.?vec3(dot(aI0.xyz,p),dot(aI1.xyz,p),dot(aI2.xyz,p))+(vec3(aI0.w,aI1.w,aI2.w)-uFrom):vec3(0.);
 #endif
 #if defined(COLOUR)||defined(CUTDEPTH)
-  vP=w.xyz; vUV=aUV; vId=m|int(aM.w*255.+.5)<<8|int(aM.z*255.+.5)<<16; if(m==17&&aTint.w>0.&&fract(sin(dot(floor(aTint.rgb*63.),vec3(1.,7.,31.)))*43.7)>.42) vId|=1<<24; if(aDef>.5) vId|=1<<25; if(aTint.w<-.5) vId|=1<<26; 
+  vP=w.xyz; vUV=aUV; vId=m|int(aM.w*255.+.5)<<8|(m==17&&aTint.w>1.5?0:int(aM.z*255.+.5))<<16; if(m==17&&aTint.w>0.&&aTint.w<1.5&&fract(sin(dot(floor(aTint.rgb*63.),vec3(1.,7.,31.)))*43.7)>.42) vId|=1<<24; if(aDef>.5) vId|=1<<25; if(aTint.w<-.5) vId|=1<<26; 
+#if defined(TOWN)&&defined(P_BASE)
+  if(aTint.w>0.&&(m==17||m==0||m==7||m==23)){ float o=fract(sin(dot(floor(aTint.rgb*63.),vec3(17.,3.,11.)))*91.7); if(m==17) vId=(vId&~0xff00)|int(o*255.)<<8; else vId|=1<<30; }      // how dirty this car is; and what else hangs on it low down
+#endif
 #ifndef P_BODY
   if(m!=12) vId|=(3-int(aC.a*3.+.5))<<27;
 #endif
@@ -493,14 +509,14 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
 // that tiles, 3 the crown of a whole tree, 4 leaves lying about. The parameter of M_LEAF picks one: 0 a card (one picture per unit of uv, turned over by its
 // whole part; small cards get big leaves), .25 litter, .5 crown, 1 hedge.
 // In winter 5 and 6, bare twigs, take the place of 0, 1 and 3. Of the trees of a city pack, foot of the picture where it grows from: .65 a bough of maple, 7, bare 8;
-// .85 a bough of spruce, 9; .92 a whole spruce, 10.
+// .85 a bough of spruce, 9; .92 a whole spruce, 10; .78 reeds with their plumes, 11.
 static const char *LEAF_GLSL = R"GLSL(
 uniform sampler2DArray uLeaf;
 // The year of a tree over London, h: which one, 0 .. 1. x: how much of its leaves are out, y: how far they have turned. Buds open from 22 April, the last
 // crowns are full on 24 May; from 26 September one after another turns, the colours are at their best past the middle of October, most are bare by 12 November.
 vec2 leafLife(float d,float h){ return vec2(clamp((d-112.-h*12.)/20.,0.,1.)*(1.-clamp((d-290.-h*20.)/16.,0.,1.)),clamp((d-268.-h*18.)/18.,0.,1.)); }
 float leafLess(float front,float life){ return .9*smoothstep(-.10,.14,front-life*1.25+.11); }      // off the cover: clump by clump
-float leafLayer(float par,float metres,float bare){ if(par>.8&&par<.96) return par>.88?10.:9.; if(par>.6&&par<.75) return bare>.5?8.:7.; if(bare>.5&&par<.75&&!(par>.15&&par<.4)) return par>.4?6.:5.; return par>.75?2.:par>.4?3.:par>.15?4.:metres>1.15?0.:1.; }
+float leafLayer(float par,float metres,float bare){ if(par>.755&&par<.795) return 11.; if(par>.8&&par<.96) return par>.88?10.:9.; if(par>.6&&par<.75) return bare>.5?8.:7.; if(bare>.5&&par<.75&&!(par>.15&&par<.4)) return par>.4?6.:5.; return par>.75?2.:par>.4?3.:par>.15?4.:metres>1.15?0.:1.; }
 vec2 leafUV(vec2 uv,float par){ if(par>.6) return uv; vec2 k=floor(uv),f=uv-k; float h=fract(sin(dot(k,vec2(12.98,78.23)))*437.5); if(h>.5) f.x=1.-f.x; if(par<.4&&fract(h*7.)>.5) f.y=1.-f.y; return f; }
 )GLSL";
 
@@ -518,7 +534,7 @@ vec4 folds(vec3 p){ float s=p.z*.9+p.y*1.15,w=sin(s*1.7+p.x*2.9)*.30+sin(p.x*4.7
 float crease(vec4 f,vec3 k){ return k.x*(.085*f.x+.075*f.y+.022*f.z)+k.y*(.085*f.w+.04*f.y)+k.z*(.03*f.x+.03*f.y); }
 #endif
 layout(location=0) out vec4 oC;                    // alpha: how strongly wet ground here mirrors the screen, picked up by the reflection pass
-uniform sampler2DArray uAtlas; uniform sampler2D uRefl,uWear,uWords,uRear,uCity,uCover,uStrew; uniform vec4 uCityK; uniform float uRearOn; uniform sampler2DArrayShadow uShadow; uniform float uPlane;
+uniform sampler2DArray uAtlas; uniform sampler2D uRefl,uWear,uWords,uRear,uCity,uCover,uStrew,uOpen; uniform vec4 uCityK; uniform float uRearOn; uniform sampler2DArrayShadow uShadow; uniform float uPlane;
 #ifdef LOW
 const bool hi=false;
 #else
@@ -577,12 +593,80 @@ float above(float e,float x,float f){ return clamp((x-e)/max(f,1e-4)+.5,0.,1.); 
 float inside(vec2 q,vec2 lo,vec2 hi,vec2 f){ vec2 k=clamp((min(q+f*.5,hi)-max(q-f*.5,lo))/f,0.,1.); return k.x*k.y; }      // share of the pixel that a rectangle covers
 float bar(float x,float c,float w,float f){ return clamp((min(x+f*.5,c+w)-max(x-f*.5,c-w))/f,0.,1.); }
 vec3 desat(vec3 c,float s){ return mix(vec3(lum(c)),c,s); }
+#ifdef TOWN
+float skyOver(vec3 p){ if(uOpenK.z<=0.) return .8; vec2 u=(p.xz-uOpenK.xy)*vec2(uOpenK.z,-uOpenK.z)+.5; float e=max(abs(u.x-.5),abs(u.y-.5)); if(e>=.5) return .8; vec3 t=textureLod(uOpen,u,0.).rgb; return mix(mix(t.r,1.,smoothstep(.15,1.05,(p.y-t.b)/t.g)),.8,smoothstep(.40,.49,e)); }      // see FS_OPEN
+#endif
+#ifdef TOWN
+#define OVER mix(.30,1.,skyOver(vP+N*1.1))      // under trees and between houses a car mirrors those, not the sky
+#else
+#define OVER 1.
+#endif
 vec3 ambient(vec3 n,float y){                      // sky above, glow from the sun side, light bounced off sunny walls. Down in a street less sky shows, and more of what arrives has been thrown from wall to wall, which makes it warmer
   vec3 sf=normalize(vec3(uSky.x,0.,uSky.z)+1e-5); vec3 a=mix(uPal[9].rgb,uPal[8].rgb,n.y*.5+.5)+uPal[10].rgb*max(dot(n,sf),0.)+uPal[11].rgb*max(-dot(n,sf),0.); float open_=smoothstep(-.5,24.,y+n.y*4.);
 #ifdef TOWN
-  return a*mix(vec3(1.),vec3(.92,.91,.89),uPal[16].w)*mix(vec3(.78),vec3(1.),open_);      // measured against photographs of clear days: shade is deep and has no colour of its own
+  return a*mix(vec3(1.),vec3(.92,.91,.89),uPal[16].w)*mix(mix(.17,.90,uNight),1.,skyOver(vP+n*1.1))*mix(.86,1.,open_);      // measured against photographs of clear days: shade is deep and has no colour of its own. At night the sky gives next to nothing and the lamps of the town all of it, from everywhere
 #endif
   return a*mix(vec3(1.),vec3(1.42,1.33,1.20),uPal[16].w)*mix(mix(vec3(.80),vec3(1.08,.96,.82),uPal[16].w),vec3(1.),open_); }
+
+// Fallen leaves on stone and in the gutter, October and November. k: how many lie here, 0 .. 1. Rust, gold and brown, each its own size and turn
+#ifdef TOWN
+vec3 leavesOn(vec3 a,vec2 p,float k,float fg){ k*=smoothstep(280.,303.,uYear.x)*(1.-smoothstep(330.,350.,uYear.x))*(1.-uSeas.x); if(k<=.01||fg>.25) return a;
+  for(int i=0;i<2;i++){ vec2 q=p*(i==0?8.3:6.1)+float(i)*3.7,c=floor(q),o=h22(c+5.),v=fract(q)-.3-.4*o; float t=o.x*6.283; v=mat2(cos(t),-sin(t),sin(t),cos(t))*v; float h=h21(c+float(i)*9.); float l=step(h,k)*smoothstep(.30+fg*8.,.24,length(v*vec2(1.,1.7))+.05*sin(atan(v.y,v.x)*5.)); a=mix(a,mix(vec3(.145,.070,.026),h>k*.5?vec3(.180,.122,.036):vec3(.095,.060,.035),o.y)*(.7+.5*o.x),l*(1.-smoothstep(.06,.25,fg))+k*.30*smoothstep(.03,.2,fg)*(i==0?1.:0.)); }
+  return a; }
+#endif
+
+#if defined(P_BASE)&&!defined(P_BODY)
+// ---- the paint of a customized car, see custom.h ----
+// Everything is laid out on the undamaged body, in metres: along it by x, from the middle of the hood outwards and over the shoulder down to the sill by one
+// running number, so that a flame goes round the edge of a fender as tape does. Rows: KitArt::rows() in custom_parts.h.
+flat in int vKit;
+vec4 kit(int i){ return texelFetch(uLDat,ivec2(i%3,480+((vKit&255)-1)*5+i/3),0); }
+vec3 art(vec4 r,vec2 q,float px){ return textureLod(uAtlas,vec3(fract(r.x)+(r.z-r.x)*q.x,mix(r.y,r.w,q.y),floor(r.x)),log2(max(px,1.))).rgb; }
+float cover(float d,float f){ return clamp(d/max(f,1e-5)+.5,0.,1.); }      // d: metres inside the edge, f: size of a pixel
+void coat(vec3 b,vec3 N,vec3 V,inout vec3 alb,inout float rough,inout float metal,inout float clear){
+  int zone=(vKit>>8)&15; float shade=float((vKit>>16)&255)/255.; shade*=shade; float nv=clamp(dot(N,V),0.,1.);
+  vec4 k0=kit(0),k1=kit(1); vec3 c=k0.rgb; int fin=int(k0.w+.5); float bare=0.,own=1.;
+  if(zone>0){ vec4 q=kit(zone==1?10:11); c=q.rgb; fin=int(q.w+.5); }
+  else {
+    vec4 S=kit(2),X=kit(3),E=kit(4); vec3 dx=dFdx(b),dy=dFdy(b),nb=normalize(cross(dx,dy)+1e-12); vec3 f=max(abs(dx)+abs(dy),vec3(1e-5)); float px=length(f);
+    // S: height of the shoulder at the nose, the foot of the windshield, the end of the glass, and of the sill. X: where those three are; half width. E: tail, end of roof, mirrors out from
+    float belt=b.x>X.y?mix(S.y,S.x,(b.x-X.y)/(X.x-X.y)):mix(S.y,S.z,clamp((X.y-b.x)/(X.y-X.z),0.,1.)),az=abs(b.z),down=clamp((belt-.02-b.y)/(belt-S.w),0.,1.),v=.5*min(az/X.w,1.)+.5*down; bool side=abs(nb.z)>.45&&az>.5*X.w,top_=b.y>belt+.10&&b.x<X.y+.25&&b.x>E.x+.02;
+    {
+      int two=int(k1.w+.5); float m=0.;
+      if(two==1) m=top_?1.:0.; else if(two==2) m=cover(mix(S.w,belt,.5)-b.y,f.y); else if(two==3) m=side||top_?0.:step(.3,nb.y)*step(X.y-.3,b.x); else if(two==4) m=top_||(!side&&nb.y>.3)?1.:0.;
+      c=mix(c,k1.rgb,m);
+      vec4 a=kit(7); int fl=int(a.w+.5);      // flames under stripes, as they are laid
+      float behind=X.x-b.x;
+      if(fl>0&&!top_&&(az<E.z||b.y<belt-.12)){
+        vec4 e=kit(8),o=kit(9); float len=e.w,u=behind/len; vec2 q=vec2(u,v); float ghost=o.w; float t=clamp(u*1.55,0.,1.);
+        if(fl<7){ vec4 r=kit(fl<4?12:13); int ch=(fl-1)%3; float tx=max(px/len*1024.,1.),d=(art(r,vec2(min(u,.998),clamp(v,.002,.998)),tx)[ch]-.5)*48./512.*1.7*mix(.8,1.,smoothstep(2.4,3.4,len)); if(u>.995) d=-.08; if(u<.004) d=.08;
+          float ds=(art(r,vec2(min(u+.012,.998),clamp(v-.014,.002,.998)),tx*1.5)[ch]-.5)*.16; if(ghost<.5) c*=1.-.42*smoothstep(-.022,.012,ds)*step(u,.98);      // a soft shadow under it, as the airbrush puts it
+          vec3 q1=mix(a.rgb,e.rgb,smoothstep(.12,.85,t)); q1=mix(q1,e.rgb*.92,smoothstep(.030,.002,d)*(.35+.45*t)); q1*=mix(.70,.80,smoothstep(.01,.05,d));
+          float cv=cover(d,px); if(ghost>.5) c=mix(c,mix(c,a.rgb,.20+.30*pow(1.-nv,1.3)),cv*(.75+.25*smoothstep(.03,.0,d))); else { c=mix(c,q1,cv); own-=.75*cv; }
+          if(o.r>-.5) c=mix(c,o.rgb,cover(.0024-abs(d),px)*smoothstep(.02,.008,px)); }
+        else { float n1=ns(vec2(b.x*.20+.1,v*1.25+.2)),n2=ns(vec2(b.x*.62-n1*.55,v*4.1+n1*.8)),n3=ns(vec2(b.x*1.5+n2*.6,v*9.7-n2*.9)),w=u*1.75+(n1-.5)*.55+(1.-v)*.12;      // true fire: thin veils over each other, licks torn out of them
+          float s=n2*.62+n3*.38,g1=smoothstep(.02,.24,s-w*.62+.10),l1=smoothstep(.10,0.,abs(n2-.5+(n3-.5)*.35))*smoothstep(1.25,.25,w),g2=smoothstep(.0,.20,s-w*.95+.05),l2=smoothstep(.055,0.,abs(n3-.48+(n1-.5)*.5))*smoothstep(1.,.15,w);
+          c=mix(c,e.rgb*.55,max(g1*.85,l1*.55)); c=mix(c,mix(e.rgb,a.rgb,.45),max(g2*.80,l1*l1*.6)); c=mix(c,a.rgb*1.05,max(l2*.65,smoothstep(.10,.42,s-w*1.25)*.85)); own-=.6*max(g1,l1); }
+      }
+      vec4 r=kit(5),sc=kit(6); int st=int(mod(r.w+.5,16.));
+      if(st>0){ float w=sc.w,z=b.z,d=-1.,l=-1.; bool ok=!side;      // stripes from nose to tail, over whatever is painted
+        if(st==1) d=w*.5-abs(az-(.055+w*.5)),l=.006-abs(az-(.055+w+.022)); else if(st==2) d=w-az,l=.007-abs(az-(w+.028)); else if(st==3) d=w*.5-abs(z+X.w*.36),l=.012-abs(z+X.w*.36-w*.5-.045); else if(st==4){ d=w*.5-abs(az-(.055+w*.5)); ok=ok&&b.x>X.y-.35&&!top_; } else { d=max(w*.55-abs(az-X.w*.62),-1.); ok=ok&&!top_&&b.x>X.y-.1; }
+        float cv=ok?max(cover(d,f.z),cover(l,f.z)*smoothstep(.03,.012,px)):0.; c=mix(c,r.rgb,cv); own-=cv*.75; if(r.w>15.5) bare=max(bare,cv); }
+    }
+    own=clamp(own,0.,1.);
+  }
+  alb=c*shade*(.90+.10*ns(vP.xz*.5)); clear=1.; metal=0.; rough=.42;
+  if(bare>0.){ alb=mix(alb,vec3(.80,.81,.82)*c*1.1,bare); metal=bare; rough=mix(rough,.10,bare); clear=1.-bare; }
+  if(shade<.4) return;
+  if(fin==1||fin==3){ float s=smoothstep(.0045,.0014,length(fwidth(b))),h=s>0.?h21(floor(b.xy*640.)+floor(b.z*640.)*7.):0.; float w=own*(1.-bare);
+    if(fin==1){ alb*=mix(1.,mix(.66,1.24,pow(nv,1.3)),w); metal=max(metal,.42*w); } else { alb=mix(alb,pow(max(alb,vec3(1e-4)),vec3(mix(1.,1.65,pow(1.-nv,.8))))*mix(1.45,.55,pow(1.-nv,.7)),w); metal=max(metal,.66*w); }
+    alb*=1.+w*s*(1.2*step(.955,h)-.054); rough=mix(rough,.34,w); }
+  else if(fin==2){ float e=pow(1.-nv,1.35),h=ns(b.xy*.35+b.z*.2); vec3 q=lum(alb)*vec3(.86,1.02,1.22)+mix(alb.gbr,alb.brg,smoothstep(.35,.65,h))*.35; alb=mix(alb*mix(.92,1.12,nv),q,own*(1.-bare)*.62*e); metal=max(metal,.24*own); rough=.36; }
+  else if(fin==4){ clear*=.30; rough=.34; }
+  else if(fin==5){ clear=0.; rough=mix(.64,rough,bare); }
+  else if(fin==6){ alb=c*shade; metal=zone==1?.5:1.; rough=zone==1?.22:.09; clear=0.; }
+}
+#endif
 
 // ---- standing water ----
 #if defined(P_GROUND)||defined(P_RICH)
@@ -929,7 +1013,7 @@ void face(vec2 uv,int f1,int f2,int f3,int now,inout vec3 alb,inout float rough,
 void main(){
   vec3 Ng=cross(dFdx(vE),dFdy(vE)); { float g2=dot(Ng,Ng); Ng=g2>0.?Ng*inversesqrt(g2):normalize(vN.xyz); } vec3 V=-vE; float dist=length(V); V/=dist; if(dot(Ng,V)<0.) Ng=-Ng;
   vec3 N=normalize(vN.xyz); if(dot(N,Ng)<0.) N=-N;
-  int id=vId&255; float par=float((vId>>8)&255)/255.; vec3 alb=vC.rgb; float rough=vC.a, metal=0., em=float((vId>>16)&255)/255.*8.*uGain, alpha=1., spec=.04, clear=0., wrap=0.; vec3 emi=id==12?vec3(0.):alb*em,hairT=vec3(0.); vec2 uv=vUV; vec3 wet=vec3(0.),film=vec3(0.);
+  int id=vId&255; float par=float((vId>>8)&255)/255.; vec3 alb=vC.rgb; float rough=vC.a, metal=0., em=float((vId>>16)&255)/255.*8.*uGain, alpha=1., spec=.04, clear=0., wrap=0.; float em_=float((vId>>16)&255)/255.; vec3 emi=id==12||(PACK&&id==3)?vec3(0.):alb*em,hairT=vec3(0.); vec2 uv=vUV; vec3 wet=vec3(0.),film=vec3(0.);
   vec2 f2=max(abs(dFdx(uv)),abs(dFdy(uv)))+1e-6, fp=max(abs(dFdx(vP.xz)),abs(dFdy(vP.xz))); float fw=max(f2.x,f2.y), fg=max(fp.x,fp.y);     // pixel footprint in uv and on the ground
   float close=1.-smoothstep(.008,.05,fw),far_=1.;
 #ifdef TOWN
@@ -952,7 +1036,7 @@ void main(){
       const vec4 WR[8]=vec4[8](vec4(.62,.90,2.75,.15),vec4(.74,.85,2.85,.24),vec4(1.34,.95,2.45,.07),vec4(.72,.72,2.92,.34),vec4(1.34,.62,3.04,.50),vec4(1.46,.98,3.18,.06),vec4(1.30,.72,3.02,.20),vec4(.70,.90,2.80,.20));      // half width, sill, head, depth of the reveal
       const vec2 P=vec2(3.2,3.4); vec4 w=WR[st]; vec2 id2=floor(uv/P),q=uv-id2*P-vec2(1.6,0.),lo=vec2(-w.x,w.y),up=vec2(w.x,w.z); float r=h21(id2*1.37+7.3),far=smoothstep(.40,1.0,max(f2.x/P.x,f2.y/P.y)),near=1.-smoothstep(.05,.14,fw),mean=(up.x-lo.x)*(up.y-lo.y)/(P.x*P.y);
       vec2 g=q+d.xy/d.z*w.w*near; open=inside(q,lo,up,f2); pane=open*inside(g,lo,up,f2); open=mix(open,mean,far); pane=mix(pane,mean*.93,far);
-      bool off=st>=3&&st<=5; float lv=max(log2(fw*2.2),0.),cs=exp2(floor(lv)); vec2 lc=floor(id2/cs); float share=off?uOffice*mix(.25,1.5,h21(vec2(floor(id2.y),floor(uv.x/64.)*3.1))):uHomes; share=clamp(share,0.,.96); float lit=mix(step(1.-share,h21(lc*2.13+.7)),share,1.-1./(cs*mix(1.,2.,fract(lv))));
+      bool off=st>=3&&st<=5; float lv=max(log2(fw*2.2),0.),cs=exp2(floor(lv)); vec2 lc=floor(id2/cs); float share=off?uOffice*mix(.25,1.5,h21(vec2(floor(id2.y),floor(uv.x/64.)*3.1))):uHomes; share=clamp(share,0.,.96)*power(vP.xz); float lit=mix(step(1.-share,h21(lc*2.13+.7)),share,1.-1./(cs*mix(1.,2.,fract(lv))));
       if(pane>.004){
         float shg=sh; if(near>0.&&sh>0.&&sl.z<0.){ vec2 s3=g+sl.xy/max(-sl.z,.04)*w.w; shg*=mix(1.,inside(s3,lo,up,vec2(.03)),near); }
         glass=windowCol(g,lo,up,r,d,N,V,shg,fw,lit,off?1.:0.,far);
@@ -1007,8 +1091,16 @@ void main(){
     else if(!fac&&par>.02&&par<.09){ float g=texture(uNoise,uv*1.7).b,l=ns(uv*.13),q=ns(uv*.41+.3),ck=smoothstep(.012,.0,abs(ns(uv*.035+.6)-.5))*smoothstep(.5,.62,ns(uv*.05+.1))*close; alb*=(.80+.26*l+.10*g*close)*mix(1.,.86,smoothstep(.55,.75,q))*mix(1.,.80,smoothstep(.5,.8,ns(uv*vec2(.5,.05)+.2)))*(1.-.45*ck); alb*=1.-.30*smoothstep(.8,.0,uv.y+(q-.5)*.9)*step(-.3,uv.y); rough=.88; if(hi) N=bump(N,g*.35*close-ck,.003); }      // render, painted: no joints, hair cracks
     else {
     vec2 bs=fac?vec2(1.6,.85):mix(vec2(.9,.45),vec2(2.4,1.0),par); vec2 b=uv/bs; b.x+=.5*mod(floor(b.y),2.); float fs=smoothstep(.4,1.2,fw/bs.y),j=max(pline(b.x,.007/bs.x,f2.x/bs.x),pline(b.y,.007/bs.y,f2.y/bs.y)); float g=texture(uNoise,uv*1.1).b,l=ns(uv*.13); alb*=(.74+.20*mix(h21(floor(b)),.5,fs))*(.72+.35*l+.18*g); alb*=1.-.45*j; alb*=mix(1.,.83,smoothstep(.5,.8,ns(uv*vec2(.5,.05)+.2))); rough=.85; if(hi) N=bump(N,g*.3*close-j,.003); }
+#ifdef TOWN
+    if(par>.88&&par<.96){      // kerb, and from .93 the gutter below it: uv is metres along and across
+      float n1=ns(vec2(uv.x*.31,vP.y*.4+.3)),n2=ns(vP.xz*1.7+vP.y*vec2(1.9,1.4)),n3=texture(uNoise,vP.xz*1.3+vP.y*vec2(1.5,1.1)).b; bool gut=par>.93; alb*=(.62+.34*n1+.30*n2)*(.80+.40*n3)*mix(vec3(1.),vec3(1.03,1.,.93),n1);
+      if(gut){ float d=uv.y; alb*=1.-.62*smoothstep(.12,.30,d+(n2-.5)*.16+(n1-.5)*.14); alb*=.80; alb=mix(alb,vec3(.092,.088,.080)*(.8+.4*n3),smoothstep(.05,.02,d-(n1-.5)*.10-(n2-.5)*.05)); alb*=1.-.7*bar(fract(uv.x/3.05)*3.05,.02,.006,f2.x); }      // what the rain leaves against the stone, and asphalt that creeps over the edge
+      if(gut) alb=leavesOn(alb,vP.xz,.95*smoothstep(.02,.22,uv.y+(n1-.5)*.3),fg);
+      else { alb*=mix(.74+.20*n2,1.,smoothstep(.2,.8,N.y)); alb*=1.-.30*smoothstep(.52,.80,ns(vP.xz*.21+.4))*smoothstep(.95,.6,N.y); }      // rubber of tyres on its face
+    }
+#endif
   } else if(id==4){                                // apartment glass with a room behind it, set in a modelled frame
-    vec2 cid=floor(uv/vec2(3.1,3.3)),lq=vec2(uv.x-cid.x*3.1-1.55,uv.y-cid.y*3.3); float r=h21(cid*1.7+floor(vP.xz*.05)); vec3 R3=normalize(cross(vec3(0,1,0),N)+vec3(1e-4,0,0)); sh=shadowAt(vP,N); float share=mix(uHomes,uOffice*.6,step(.8,h21(floor(vP.xz*.02)))),far=smoothstep(.5,1.6,fw),lit=mix(step(1.-share,fract(r*7.13)),share,far);
+    vec2 cid=floor(uv/vec2(3.1,3.3)),lq=vec2(uv.x-cid.x*3.1-1.55,uv.y-cid.y*3.3); float r=h21(cid*1.7+floor(vP.xz*.05)); vec3 R3=normalize(cross(vec3(0,1,0),N)+vec3(1e-4,0,0)); sh=shadowAt(vP,N); float share=mix(uHomes,uOffice*.6,step(.8,h21(floor(vP.xz*.02))))*power(vP.xz),far=smoothstep(.5,1.6,fw),lit=mix(step(1.-share,fract(r*7.13)),share,far);
     vec3 inn=windowCol(vec2(lq.x*1.05,lq.y),vec2(-.72,.9),vec2(.72,2.7),r,vec3(dot(-V,R3),-V.y,max(dot(V,N),.05)),N,V,sh,fw,lit,0.,far);
     float wob=(nsl(uv*vec2(.055,.04),3.)-.5)*.05*(1.-smoothstep(.05,.3,fw)); vec2 lean=(h22(cid+3.)-.5)*.05; vec3 n2=normalize(N+R3*lean.x+vec3(wob,wob*.6+lean.y,-wob)),R=reflect(-V,n2); float F=.05+.95*pow(1.-clamp(dot(N,V),0.,1.),5.); F=mix(F,1.,mix(.20,.13,uNight));
     vec3 sky_=across(R,N,min(vP.y-1.,uCam.y-1.7),fw,dist,mix(.05,.4,smoothstep(.03,.25,fw))); if(PACK) sky_=desat(sky_,.45)*.85;      // from the street a pane is grey rather than blue
@@ -1029,21 +1121,23 @@ void main(){
 #ifdef TOWN
       // Every street has its age (in the blue of its colour, see townAsphalt). Its lanes are laid over it as ribbons, rough 1: uv is metres along and off the middle of the lane
       float mid=ns(p*.017+.7),age=vC.b>vC.g*1.35?clamp((vC.b-.045)/.155,0.,1.):clamp(.45+1.1*(ns(p*.0063+.2)-.5),.1,.8); vec2 r2=mat2(.8,.6,-.6,.8)*p;
-      a=mix(vec3(.056,.056,.056),vec3(.104,.100,.090),age)*(.82+.20*mid+.10*l+.10*q)*(.74+.52*g);
-      a*=1.+((texture(uNoise,r2*.23).b-.5)*.46*(1.-smoothstep(.012,.05,fg))+(texture(uNoise,r2*.057+.3).b-.5)*.30*(1.-smoothstep(.05,.2,fg)))*(.6+.5*age);      // stones and the coarse grain between them: each fades where a pixel swallows it
+      a=mix(vec3(.056,.056,.056),vec3(.104,.100,.090),age)*(.80+.24*mid+.12*l+.10*q)*(.86+.28*g);
+      a*=1.+((texture(uNoise,r2*.23).b-.5)*.24*(1.-smoothstep(.012,.05,fg))+(texture(uNoise,r2*.057+.3).b-.5)*.15*(1.-smoothstep(.05,.2,fg)))*(.6+.5*age);      // stones and the coarse grain between them: each fades where a pixel swallows it
       oil=max(smoothstep(.62,.76,ns(r2*.057+.7)*.55+ns(p*.0127+.2)*.45),texture(uWear,r2/23.+.2).a*smoothstep(.55,.70,ns(p*.0091+.5)))*.5;
       ck=w1.r*smoothstep(.50,.68,ns(p*.0137+.4))*age*.8; seal=w1.g*smoothstep(.55,.62,ns(p*.0113+.1))*.7;
       if(rough>.975){
-        float s=uv.x,t=uv.y,d=abs(t),k0=.5+.5*smoothstep(.3,.7,ns(vec2(s*.013,.3)));
+        vec3 a0=a; float ck0=ck,seal0=seal; float s=uv.x,t=uv.y,d=abs(t),k0=.5+.5*smoothstep(.3,.7,ns(vec2(s*.013,.3)));
         a*=1.+mix(-.20,.20,age)*k0*smoothstep(.36,.08,abs(d-.80+(q-.5)*.16));                               // wheels polish an old road and blacken a new one
         a*=1.-.26*smoothstep(.62,.05,d+(q-.5)*.35)*smoothstep(.05,.95,ns(vec2(s*.021,t*.02+.6)));            // what drips between them
         a*=1.-.13*smoothstep(1.7,2.4,d+(q-.5)*.8);
+        a*=1.+(.11+.12*age)*(ns(vec2(s*.006,t*.31+.2))-.5)+.13*(ns(vec2(s*.027,t*1.1))-.5)*smoothstep(.35,.65,ns(vec2(s*.011,t*.13+.6)));      // the paver and ten thousand wheels leave streaks along the road
         float c=floor(s/31.),h=h21(vec2(c,3.)),in_=0.;
         if(h<.10+.42*age){ vec2 hs=vec2(.6+6.*h21(vec2(c,5.))*h21(vec2(c,6.)),.40+.75*h21(vec2(c,7.))),e2=abs(vec2(s-(c+.5)*31.,t)-(h22(vec2(c,9.))-.5)*2.*(vec2(15.,1.65)-hs))-hs; e2+=(q-.5)*.08; in_=smoothstep(.02+f2.x,-.02,e2.x)*smoothstep(.02+f2.y,-.02,e2.y); a=mix(a,mix(vec3(.055,.055,.057),vec3(.125,.122,.115),h21(vec2(c,8.)))*(.80+.25*l+.3*g),in_*.85); seal=max(seal*(1.-in_),.75*max(smoothstep(.045+f2.x,.015,abs(e2.x))*step(e2.y,.03)*(1.-smoothstep(.04,.2,f2.x)),smoothstep(.045+f2.y,.015,abs(e2.y))*step(e2.x,.03)*(1.-smoothstep(.04,.2,f2.y)))); }      // cut open and filled again
         c=floor(s/8.); h=h21(vec2(c,11.)); if(h<.10+.60*age){ float x=(c+.5)*8.+(fract(h*57.)-.5)*5.+(ns(vec2(t*.10,c*.37))-.5)*.7+(q-.5)*.5; bool tar=fract(h*91.)<.35; x+=(g-.5)*.05; float b=bar(s,x,tar?.008+.022*ns(vec2(t*1.7,c)):.003+.009*ns(vec2(t*2.3,c)),f2.x)*(1.-in_); if(tar) seal=max(seal,b*.9); else ck=max(ck,b); }      // cracks across, a third of them filled with tar
         c=floor(s/47.); h=h21(vec2(c,13.)); if(h<.55*age){ float x=(fract(h*37.)<.5?-1.25:1.25)+(ns(vec2(s*.045,c*.21))-.5)*.7; x+=(g-.5)*.06+(ns(vec2(s*.9,c))-.5)*.16; float b=(1.-in_)*smoothstep(.5,.42,abs(fract(s/47.)-.5)); if(fract(h*71.)<.35) seal=max(seal,bar(t,x,.008+.018*ns(vec2(s*1.3,c)),f2.y)*.8*b); else ck=max(ck,bar(t,x,.002+.012*ns(vec2(s*1.9,c)),f2.y)*b); }      // and along
         c=floor(s/80.); h=h21(vec2(c,17.)); if(h<.5&&par<.5){ vec2 m=vec2(s-(c+.2+.6*fract(h*29.))*80.,t-(fract(h*83.)-.5)*1.1); float r=length(m); if(r<.6){ float ff=max(f2.x,f2.y),mk=max(abs(fract(m.x/.075)-.5),abs(fract(m.y/.075)-.5)),st=mix(smoothstep(.34,.24,mk),.45,smoothstep(.005,.025,ff));
           a=mix(a,mix(a*.72,vec3(.052,.046,.040)*(.6+.9*st),smoothstep(.335+ff,.325,r)),smoothstep(.45+ff,.40,r)*smoothstep(.6,.5,r)*(1.-smoothstep(.10,.30,ff))); if(r<.45) seal*=.2,ck*=.2; } }      // iron covers in their collar of newer asphalt
+        float run=smoothstep(.978,.998,rough); a=mix(a0,a,run); ck=mix(ck0,ck,run); seal=mix(seal0,seal,run);
       }
 #else
       bool isl=!PACK&&p.x>-478.&&p.x<1908.&&vP.y<2.; float ax=mod(p.x+528.,176.)-88.,sz=mod(p.y+38.,76.)-38.; bool av=isl&&abs(ax)<13.; float s=av?p.y:p.x,t=av?ax:sz,e=isl?(av?abs(ax)-8.:abs(sz)-6.):-9.; if(isl&&e>4.) t=p.x*.96-p.y*.19,s=p.y,e=-9.; vec2 blk=isl?floor(vec2((p.x+(av?528.:440.))/176.,(p.y+38.)/(av?152.:76.))):floor(p/90.); float age=h21(blk+(av?31.:0.)),big=ns(p*.0063+.2),mid=ns(p*.017+.7);
@@ -1056,15 +1150,24 @@ void main(){
       vec2 r2=mat2(.8,.6,-.6,.8)*p; oil=max(smoothstep(.60,.74,ns(r2*.057+.7)*.55+ns(p*.0127+.2)*.45),texture(uWear,r2/23.+.2).a*smoothstep(.55,.70,ns(p*.0091+.5)))*.7;
 #endif
     }
+    if(id==2&&par>.74&&par<.82){ float x=abs(fract(uv.x/.30)-.5)*.30; a*=1.-.50*mix(smoothstep(.065,.040,x),.34,smoothstep(.08,.20,f2.x))*smoothstep(0.,.08,.5-abs(uv.y-.5)); }      // rumble strip
     a*=1.-.80*ck; a=mix(a,vec3(.020,.020,.022),seal*.88); a*=1.-.36*oil; rough=.94-.20*oil-.14*seal;
     if(id==19&&par<.5){ float w=smoothstep(.26,.50,texture(uNoise,p*.9+.3).r*.6+ns(p*.17)*.55); w*=1.-.85*ck; a=mix(a,desat(alb,.82)*(.55+.30*q+.16*g),mix(w*.90,.72,smoothstep(.05,.3,fg))); rough=.75; }
     alb=a; if(vP.y<3.&&p.y>-7.) wet=puddle(p); film=pools(p); if(hi) N=bump(N,g*.55*close*(1.-seal)+l*.3,.0042*(1.-smoothstep(.01,.05,fg)));
   } else if(id==3){                                // sidewalk flags with joints, gum, stains and the odd hairline crack
-    vec2 p=vP.xz; float bay=par>.5?5.2:1.52,seam=par>.5?.0028:.0065; vec2 c=p/bay; float j=max(pline(c.x,seam,fp.x/bay),pline(c.y,seam,fp.y/bay)),ff=smoothstep(.4,1.1,fg/bay); vec2 ci=floor(c); float t=mix(par>.5?.5+.5*h21(ci):h21(ci),.5,ff);      // par 1: concrete poured in wide bays
+    vec2 p=vP.xz;
+#ifdef TOWN
+    if(em_>0.){ float an=em_*1.5708; vec2 o=floor(p/256.)*256.; p=o+mat2(cos(an),-sin(an),sin(an),cos(an))*(p-o); }      // laid along its street, see Kit::townLand
+#endif
+    float bay=par>.5?5.2:1.52,seam=par>.5?.0028:.0065; vec2 c=p/bay; float j=max(pline(c.x,seam,fp.x/bay),pline(c.y,seam,fp.y/bay)),ff=smoothstep(.4,1.1,fg/bay); vec2 ci=floor(c); float t=mix(par>.5?.5+.5*h21(ci):h21(ci),.5,ff);      // par 1: concrete poured in wide bays
     float g=texture(uNoise,p*1.3).b,l=ns(p*.07),q=ns(p*.31); alb*=(.60+.20*t)*(.68+.36*l+.24*q)*(.84+.32*g)*mix(vec3(1.02,1.,.96),vec3(.96,1.,1.04),mix(h21(ci+2.),.5,ff));
     vec2 gc=p*2.3; vec2 gi=floor(gc); vec2 go=h22(gi); float gz=h21(gi+4.),gum=smoothstep(.30,.75,ns(p*.043+.6))*step(.74,gz)*smoothstep(.02+fg*2.,-.01,length((fract(gc)-.15-.7*go)*vec2(1.,.8+.5*go.x))-.045-.3*(gz-.74)); alb=mix(alb,vec3(.055),gum*.7);
     float ck=texture(uWear,p/9.+h22(ci)).r*step(.78,h21(ci+6.))*(1.-ff); alb*=1.-.7*ck; alb*=1.-.60*j; alb*=1.-.30*smoothstep(.58,.78,ns(p*.11+.3)); alb*=1.-.45*texture(uWear,p/10.).a;
-    if(par>.5) alb*=1.-.25*texture(uWear,p/31.).r; wet=puddle(p); film=pools(p)*vec3(1.,.55,1.); rough=.90; if(hi) N=bump(N,g*.4*close-j,.0035*(1.-smoothstep(.01,.05,fg)));
+#ifdef TOWN
+    { float h=h21(ci+11.); alb*=mix(1.,h>.90?.74:h>.82?1.16:1.,1.-ff); vec2 tl=(h22(ci+15.)-.5)*step(.45,h21(ci+17.))*(1.-ff); N=normalize(N+vec3(tl.x,0.,tl.y)*.11);      // a slab laid anew now and then, and what the frost has lifted
+      float gr=uSeas.y+uSeas.z>.5?1.:.35,tf=ns(p*2.9+.3),wj=max(pline(c.x,.004+.020*tf*tf,fp.x/bay),pline(c.y,.004+.020*tf*tf,fp.y/bay))*smoothstep(.55,.72,ns(p*.23+.7)*.6+tf*.5)*(1.-ff); alb=mix(alb,mix(vec3(.060,.052,.036),vec3(.052,.064,.028),gr)*(.5+.9*g),wj*.75); alb=leavesOn(alb,vP.xz,.34*smoothstep(.45,.75,ns(vP.xz*.19+.2)),fg); }      // weeds in the joints
+#endif
+    if(par>.5) alb*=1.-.25*texture(uWear,p/31.).r; wet=puddle(vP.xz); film=pools(vP.xz)*vec3(1.,.55,1.); rough=.90; if(hi) N=bump(N,g*.4*close-j,.0035*(1.-smoothstep(.01,.05,fg)));
   } else if(id==15){                               // hexagonal plaza pavers
     vec2 p=vP.xz/.32; const vec2 s=vec2(1.,1.7320508); vec4 hc=floor(vec4(p,p-vec2(.5,1.))/s.xyxy)+.5; vec4 h=vec4(p-hc.xy*s,p-(hc.zw+.5)*s); vec4 z=dot(h.xy,h.xy)<dot(h.zw,h.zw)?vec4(h.xy,hc.xy):vec4(h.zw,hc.zw+.5);
     vec2 a=abs(z.xy); float d=.5-max(dot(a,s*.5),a.x); float k=fg/.32; float j=mix(clamp((.034-d)/max(k,.02)+.5,0.,1.),.13,smoothstep(.12,.45,k)); float fd=1.-smoothstep(.2,.7,k),l=ns(vP.xz*.06),g=texture(uNoise,vP.xz*1.4).b,q=ns(vP.xz*.27+.1),t=mix(.5,h21(z.zw),fd);
@@ -1178,7 +1281,7 @@ void main(){
 #ifdef TOWN
     if(leafy&&bare<.5){
       float k=fract(own*7.31); vec3 fall=k<.30?vec3(.200,.135,.022):k<.56?vec3(.128,.116,.024):k<.76?vec3(.130,.070,.024):k<.88?vec3(.200,.088,.018):vec3(.150,.036,.016);
-      alb=mix(mix(vec3(.036,.074,.018),vec3(.058,.091,.021),old_),vec3(.105,.150,.034),.75*(1.-smoothstep(122.,165.,uYear.x)));
+      alb=mix(mix(vec3(.041,.069,.029),vec3(.064,.087,.035),old_),vec3(.105,.145,.042),.75*(1.-smoothstep(122.,165.,uYear.x)));
       if(fract(own*3.7)>.94&&uYear.x<136.) alb=mix(vec3(.62,.36,.42),vec3(.66,.62,.60),step(.5,t.g));      // crab apples and magnolias
       alb=mix(alb,fall,clamp(life.y*1.5-t.g*.5,0.,1.)); hue*=mix(.4,.8,life.y);
     }
@@ -1190,6 +1293,7 @@ void main(){
 #endif
 #ifdef TOWN
     if(leafy&&((vId>>30&1)!=0||abs(par-.70)<.02||abs(par-.55)<.02||abs(par-.05)<.02)&&bare<.5) alb=vec3(.060,.018,.024),hue=0.;      // the dark red maple of every other street, see redTree()
+    if(lay>10.5){ float g=smoothstep(128.,168.,uYear.x)*(1.-smoothstep(250.,292.,uYear.x)); alb=mix(vec3(.205,.160,.092),vec3(.092,.118,.040),g*(1.-.35*t.g)); if(t.g>.97) alb=mix(vec3(.190,.150,.100),vec3(.120,.082,.062),smoothstep(200.,235.,uYear.x)*(1.-smoothstep(290.,340.,uYear.x))); hue=0.; sh*=mix(.38,1.,smoothstep(0.,.65,uv.y)); }      // green for a summer only, straw the rest of the year
     if(par<.75) sh*=mix(.60,1.,smoothstep(.15,1.05,length(vN.xyz)))*mix(.66,1.,smoothstep(-.75,.45,vN.y));      // little light gets into a crown or under it
 #endif
     alb=desat(alb,.86)*mix(vec3(1.),vec3(1.22,.96,.62),hue*(1.-.6*max(uSeas.y,uSeas.z)))*sh*(.60+.62*t.b); if(uSeas.x>0.) alb=mix(alb,leafy?vec3(.60,.59,.57):vec3(.62,.66,.72),uSeas.x*(leafy?(PACK?.04:.13)*smoothstep(.45,.75,t.r)*smoothstep(-.2,.5,vN.y):.75*smoothstep(.45,.8,N.y))); N=normalize(vN.xyz+vec3(0,.25,0)+V*.6*max(1.-length(vN.xyz),0.)); wrap=.45; rough=.72; spec=.03; alb*=mix(1.,.8,uWet);
@@ -1230,10 +1334,27 @@ void main(){
     alb=desat(alb,.86)*(.62+.55*gr)*(id==8?.82+.3*h11(k+2.):1.); float j=pline(uv.y/w,.004/w,f2.y/w); alb*=1.-.65*j; rough=id==8?.75:.55; if(hi) N=bump(N,gr*close-j,.0016);
     if(id==9){ float sc=smoothstep(.56,.72,texture(uNoise,uv*vec2(.12,1.9)).r); alb=mix(alb,alb*.58,sc*.5); alb*=1.-.35*smoothstep(.55,.8,ns(uv*.17+.2)); } }
   } else if(id==11){ float w=ns(uv*2.3); alb=desat(alb,.94)*(.88+.10*w+.08*ns(uv*7.1)); wrap=.30; rough=.95; spec=.03;           // cloth
-  } else if(id==16){ emi=alb*(em+1.5*uGain);             // neon, lamps
+  } else if(id==16){ emi=alb*(em+1.5*uGain); if((vId>>26&1)!=0) emi*=power(vP.xz);             // neon, lamps
   } else if(id==17){                               // car paint under clear coat. Some colours carry flakes, all carry dust near the sills and streaks where the rain ran down
     vec3 b=vB; float sat_=max(alb.r,max(alb.g,alb.b)),fl=(vId>>24&1)!=0?step(sat_,.62):0.; clear=1.; rough=max(rough,.42); alb=desat(alb,.94)*(.80+.08*ns(vP.xz*.5));
-    float dust=smoothstep(.85,.22,b.y)*(.45+.55*ns(b.xy*vec2(.7,1.3)+b.z)),run=smoothstep(.50,.95,ns(vec2(b.x*2.1+b.z*1.7,b.y*.16+.3)))*smoothstep(.55,.25,abs(N.y)); dust=max(dust,run*.30)*mix(.45,1.,smoothstep(.02,.22,lum(alb))); alb=mix(alb,vec3(.13,.115,.10),dust*.42); clear=1.-dust*.62;
+    float dust=smoothstep(.85,.22,b.y)*(.45+.55*ns(b.xy*vec2(.7,1.3)+b.z)),run=smoothstep(.50,.95,ns(vec2(b.x*2.1+b.z*1.7,b.y*.16+.3)))*smoothstep(.55,.25,abs(N.y)); dust=max(dust,run*.30)*mix(.45,1.,smoothstep(.02,.22,lum(alb)));
+#ifdef TOWN
+    dust*=.35*(1.-uSeas.w);      // the veil below has taken its place
+#endif
+#ifndef P_BODY
+    if(vKit>0) coat(b,N,V,alb,rough,metal,clear);
+#endif
+    alb=mix(alb,vec3(.13,.115,.10),dust*.42); clear*=1.-dust*.62;
+#ifdef TOWN
+    { vec3 nb=normalize(cross(dFdx(b),dFdy(b))+vec3(1e-12)); float px=length(fwidth(b)),side_=smoothstep(.5,.8,abs(nb.z)),back=step(b.x,-.6)*smoothstep(.45,.8,abs(nb.x)),sp=mix(texture(uNoise,b.xy*vec2(1.1,1.6)+b.z*.7).b,.5,smoothstep(.02,.12,px));
+      // A veil without spots: thick on the sills, thrown up behind each wheel and drawn out backwards by the wind, and what swirls behind the car on its tail
+      vec2 e=uv.x>50.?uv-100.:vec2(9.); vec2 plume=smoothstep(.12,.50,e)*exp(-max(e-.5,0.)*.85)*(1.-smoothstep(.12+.08*e,.55+.24*min(e,vec2(1.6)),vec2(b.y)))*side_;
+      float drawn=ns(vec2(b.x*.55+b.z*.3,(b.y+.16*b.x)*9.)),low=1.-smoothstep(.10,1.05,b.y+(ns(vec2(b.x*.9,b.z*.9+3.))-.5)*.12); low*=low;
+      float f=max(.62*low+.95*max(plume.x,plume.y)*(.72+.45*drawn),back*(.78-.42*smoothstep(.5,1.5,b.y))*(.9+.2*drawn))+.08*(1.-.75*smoothstep(.7,1.7,b.y)); f*=1.-.72*smoothstep(.5,.8,abs(nb.y)); f=clamp(f*(mix(.08,.50,par*par)+uSeas.w*(.72+.18*par))*(.90+.20*sp)*(1.-.45*uRain),0.,.90);      // brown dust, in winter dried salt
+      float pale=smoothstep(.05,.45,lum(alb)); alb=mix(alb,mix(vec3(.130,.114,.094),mix(vec3(.262,.268,.274),vec3(.158,.158,.156),pale),uSeas.w)*mix(1.,.42,uWet),f); clear*=1.-.85*f; rough=mix(rough,.9,f);
+      if(uWet>.15&&px<.007){ vec2 p=(abs(nb.y)>.5?b.xz:abs(nb.x)>.6?b.zy:b.xy)*85.; float h=0.; for(int k=0;k<2;k++){ vec2 g=floor(p),e=h22(g+float(k)*17.),d=fract(p)-.5-(e-.5)*.55; float r=.10+.24*e.x*e.y+.06*e.x; h=max(h,step(h21(g+float(k)*5.+3.),.75*uWet)*sqrt(max(1.-dot(d,d)/(r*r),0.))*r); p=p*.57+vec2(3.7,1.9); } if(hi) N=bump(N,h*smoothstep(.007,.002,px),.011); alb*=1.-.25*step(.02,h); }      // water stands on wax in beads
+    }
+#endif
     if(hi&&fl>0.){ alb*=mix(.74,1.22,pow(clamp(dot(N,V),0.,1.),1.4)); metal=.38; rough=.38; float c0=smoothstep(.0035,.0012,length(fwidth(b))); if(c0>0.) alb*=1.+c0*(1.1*step(.955,h21(floor(b.xy*620.)+floor(b.z*620.)*7.))-.05); }
     if((vId>>25&1)!=0){                      // bent: the folds again, sharp to the pixel, scuffs where something rubbed, and a little bare metal where a fold is sharp enough to crack the paint
       vec4 f=folds(b); vec3 k=max(vK-.015,0.); float bent=smoothstep(.01,.06,vN.w),dm=min(k.x+k.y+k.z,1.); if(hi) N=bump(N,crease(f,k)*bent,.8);
@@ -1246,15 +1367,33 @@ void main(){
   } else if(id==21){ float f=fract(uv.y/.09),k=smoothstep(.045,.012,f2.y); f=sqrt(max(4.*f*(1.-f),0.)); alb*=mix(.92,.52+.48*f,k); if(hi) N=bump(N,f*k,.004*(1.-smoothstep(.02,.08,fw))); metal=.35; rough=.5;
   } else if(id==23){ rough=.9; alb*=.8+.4*texture(uNoise,uv*2.).b;
   } else if(id==24){ float g=texture(uNoise,uv*9.).b; alb*=.6+.9*g; rough=.95; }
+#ifdef TOWN
+  if((vId>>30&1)!=0&&id==0&&rough>.70&&hi){ float px=length(fwidth(vB)),k=smoothstep(.0035,.0008,px); if(k>0.) N=bump(N,texture(uNoise,(vB.zx+vB.yy*vec2(.6,1.))*5.5).b*k,.0016); }      // grain of dashboards and door cards
+  if((vId>>30&1)!=0&&id==0&&rough<.32){      // lamps and black plastic with a shine. Behind red and amber glass small prisms, that seem to lie deeper as one goes by
+    clear=.8; float mx=max(alb.r,.001); if(alb.r>.02&&alb.b<mx*.45){ float px=max(fwidth(vB.z),fwidth(vB.y)); vec2 p=vec2(vB.z+vB.x*.6,vB.y)+vec2(dot(V.xz,vec2(1.,-1.)),V.y)*.018; vec2 e=abs(fract(p*vec2(84.,64.))-.5)*2.; float k=(1.-max(e.x,e.y)); alb*=mix(.66+.9*k*k,.85,smoothstep(.003,.009,px)); }
+  }
+  if((vId>>30&1)!=0&&id!=12){ float f=smoothstep(.60,.15,vB.y)*(.18+uSeas.w*.42)*(.5+.9*ns(vB.xy*vec2(1.3,2.1)+vB.z*.9))*(1.-.45*uRain); alb=mix(alb,mix(vec3(.115,.102,.085),vec3(.27,.275,.28),uSeas.w)*mix(1.,.42,uWet),min(f,.8)); rough=mix(rough,.92,f); }      // tyres, sills and rims of a car
+#endif
 #endif
 
 #if defined(P_BASE)||defined(P_WALL)||defined(P_GROUND)||defined(P_RICH)
   bool dry_=(id==2||id==3)&&par>.97||(id==19||id==26||id==8)&&par>.15&&par<.25; if(dry_){ wet=vec3(0.); film=vec3(0.); }
-  if(!sheet&&uSeas.x>.01&&(vId>>26&1)!=0&&Ng.y>.40&&(rough>(id==7?.65:.56)||id==2||id==19)&&!dry_){      // snow (none on a street, pavement or track under a lid, see drape() in kit_town.inc): deep on lawns and roofs, trodden on pavements, ploughed off the roads. Smooth floors are indoors
+#if defined(P_BASE)&&defined(TOWN)
+  bool heap=id==0&&abs(par-.5)<.01;
+  if(heap){ vec2 p=vP.xz+vP.y*vec2(1.3,1.1); float a=ns(p*.35),b=ns(p*1.3+.3),c=texture(uNoise,p*1.9).b; alb*=(.62+.42*a+.34*b)*(.80+.40*c); alb=mix(alb,vec3(.076,.078,.082),smoothstep(.66,.80,b*.6+c*.5)*smoothstep(.55,.25,lum(vC.rgb))*.7); wrap=.30; rough=.86; if(hi) N=bump(N,b*.8+c*.25,.10*(1.-smoothstep(.02,.12,fg))); }      // ploughed snow, see Kit::townBanks: crumbs, and what the road gave it
+#else
+  const bool heap=false;
+#endif
+#ifdef P_GROUND
+  vec2 swept_=(id==2||id==19)&&!dry_&&Ng.y>.6?sweptAt(vP.xz+(vec2(ns(vP.xz*.21),ns(vP.zx*.21+.4))-.5)*.5,vP.y):vec2(0.);
+  if(uSeas.x<=.01) film.x=max(film.x,.9*swept_.x*(1.-wet.y)),alb*=1.-.22*swept_.x;      // washed
+#endif
+  if(!sheet&&!heap&&uSeas.x>.01&&(vId>>26&1)!=0&&Ng.y>.40&&(rough>(id==7?.65:.56)||id==2||id==19)&&!dry_){      // snow (none on a street, pavement or track under a lid, see drape() in kit_town.inc): deep on lawns and roofs, trodden on pavements, ploughed off the roads. Smooth floors are indoors
     vec2 p=vP.xz; float a=ns(p*.047),b=ns(p*.21+.3),c=texture(uNoise,p*1.1).b,n=a*.5+b*.35+c*.15,k,dirt=0.,lump=PACK?nsl(p*.9,max(log2(fg)+7.8,0.))*.6+nsl(p*2.3+.2,max(log2(fg)+9.2,0.))*.4:0.;
 #ifdef P_GROUND
     if(id==2||id==19){ float lot=smoothstep(.055,.064,lum(vC.rgb))*step(1.5,float(id==2?2:0)); k=mix(smoothstep(.64,.74,n)*.22,smoothstep(.46,.60,n)*.78,lot); dirt=.45; alb=mix(alb,vec3(.078,.084,.094)*(.70+.6*b),uSeas.x*(id==19&&par<.5?.35:.60)); film.x=max(film.x,uSeas.x*.55*smoothstep(.62,.36,a));       // salt, and here and there it is wet
-      if(id==19&&par>.5){ float t=abs(abs(abs(vUV.x)-2.05)-.78)+(b-.5)*.30,w=smoothstep(.52,.12,t)*smoothstep(.72,.40,a*.5+b*.3+c*.2); k=max(k,mix(.95,.34,w)*(.86+.14*c)*smoothstep(-.5,5.,vUV.y+(b-.5)*7.)*smoothstep(0.,1.5,vC.a*10.-abs(vUV.x)+(b-.5)*1.6)); dirt=mix(.30,.75,w); } }      // a side street: driven hard, thin where the wheels run
+      if(id==19&&par>.5){ float t=abs(abs(abs(vUV.x)-2.05)-.78)+(b-.5)*.30,w=smoothstep(.52,.12,t)*smoothstep(.72,.40,a*.5+b*.3+c*.2); k=max(k,mix(.95,.34,w)*(.86+.14*c)*smoothstep(-.5,5.,vUV.y+(b-.5)*7.)*smoothstep(0.,1.5,vC.a*10.-abs(vUV.x)+(b-.5)*1.6)); dirt=mix(.30,.75,w); }
+      if(swept_.x+swept_.y>0.){ float s_=swept_.x; k=mix(k,.10*smoothstep(.5,.8,c)+.30*smoothstep(.62,.78,n),s_); film.x=max(film.x,.35*s_*uSeas.x); k=max(k,.98*smoothstep(.25,.7,swept_.y)); dirt=mix(dirt,.55,swept_.y); } }      // a side street: driven hard, thin where the wheels run
     else { k=smoothstep(.44,.58,n)*.85; dirt=.12; alb=mix(alb,alb*.80+vec3(.022),uSeas.x); film.x=max(film.x,uSeas.x*.22*(1.-k)); }
 #else
     bool flat_=Ng.y>.97&&(vP.y<.6||PACK)&&(id==14||id==26); k=id==25?.965-.5*smoothstep(.60,.72,b*.6+c*.4)*smoothstep(.55,.40,a):flat_&&id==14?(par<.25?smoothstep(.60,.72,n)*.35:smoothstep(.40,.54,n)*.90):smoothstep(.42,.68,Ng.y)*.96; if(id==0&&vC.r>.62) k=max(k,.6);
@@ -1288,12 +1427,12 @@ void main(){
   if(film.x>0.&&Ng.y>.6){ mw=(.04+.96*pow(1.-clamp(dot(normalize(mix(N,vec3(0,1,0),film.y)),V),0.,1.),mix(3.6,5.,film.y)))*mix(film.x*.95,1.,film.y)*(1.-wet.y); c*=1.-.35*film.y*film.z; }      // the reflection itself is added by the screen-space pass. Dry ground mirrors nothing, by day or night: it reads as rain or ice
   if(!hi||mw==0.||film.x<=0.)
 #endif
-  if(shine>0.) c+=shine*ENV(R,rough)*Fe*mix(.55,1.,metal)*(1.-rough*.55);
+  if(shine>0.) c+=OVER*shine*ENV(R,rough)*Fe*mix(.55,1.,metal)*(1.-rough*.55);
 #ifdef P_GROUND
   if(ice_>0.) c+=vec3(.97,1.,1.02)*lum(ENV(R,.30))*(.01+.42*pow(1.-nv,4.))*ice_;      // a dull shine without the colour of the sky, seen at a flat angle
 #endif
 #ifdef P_BASE
-  if(clear>0.){ float Fc=.04+.96*pow(1.-nv,5.); vec3 dl=vec3(0.),sl=dl; if(uGridP.w>.5) lamps(vP,N,V,.12,0.,dl,sl); c=mix(c,ENV(R,id==17?.21:mix(.05,.20,uNight)),Fc*clear); c+=(uSunCol*pow(max(dot(R,uSun),0.),420.)*5.*sn+sl)*clear; }
+  if(clear>0.){ float Fc=.04+.96*pow(1.-nv,5.); vec3 dl=vec3(0.),sl=dl; if(uGridP.w>.5) lamps(vP,N,V,.12,0.,dl,sl); c=mix(c,OVER*ENV(R,id==17?.21:mix(.05,.20,uNight)),Fc*clear); c+=(uSunCol*pow(max(dot(R,uSun),0.),420.)*5.*sn+sl)*clear; }
 #ifdef P_BODY
   if(id==33) c+=vec3(.42,.11,.05)*dcol*uSunCol*smoothstep(-.30,.12,ndl)*smoothstep(.42,.05,ndl)*sn*.18;      // light that comes out again beside where it went in
   if(id==31&&rough>.8) c+=dcol*(amb*.55+uSunCol*sn*.16)*pow(1.-nv,3.);      // the nap of cloth catches light at its outline: what separates wool and cotton from clay
@@ -1427,7 +1566,7 @@ void main(){ float r=length(vQ),a,k=vK.x,sd=vK.y; vec3 c=vC.rgb;      // vapour 
 // dimmer, or they would run into one bright line towards the horizon.
 static const char *VS_LAMP = R"GLSL(
 layout(location=0) in vec4 aL; uniform mat4 uVP; out vec3 vC;
-void main(){ float d=distance(aL.xyz,uCam),on=smoothstep(110.,190.,d)*smoothstep(.22,.60,uNight),k=d/2200.; float up=smoothstep(12.,72.,uCam.y-aL.y); on*=mix(1.,clamp(abs(uCam.y-aL.y)/d*25.,.2,1.),smoothstep(900.,1800.,d)); gl_Position=on>0.?uVP*vec4(aL.xyz,1.):vec4(0.,0.,-2.,1.);
+void main(){ float d=distance(aL.xyz,uCam),on=smoothstep(110.,190.,d)*smoothstep(.22,.60,uNight)*power(aL.xz),k=d/2200.; float up=smoothstep(12.,72.,uCam.y-aL.y); on*=mix(1.,clamp(abs(uCam.y-aL.y)/d*25.,.2,1.),smoothstep(900.,1800.,d)); gl_Position=on>0.?uVP*vec4(aL.xyz,1.):vec4(0.,0.,-2.,1.);
   vec4 n=uVP*vec4(mix(aL.xyz,uCam,min(mix(1.5,16.,up)/d,.3)),1.); if(on>0.) gl_Position.z=n.z/n.w*gl_Position.w;      // seen from above they shine through the crowns, as lamps do
   float near=smoothstep(2600.,250.,d); gl_PointSize=max(mix(2.9,4.6,near)*max(uRes.y/1080.,.6),1.1*uRes.y/d);
   vC=(aL.w>.5?vec3(1.,.55,.22):vec3(1.,.88,.68))*uGain*on*mix(1.25,2.6,near)*(1.-hazeAmt(aL.xyz))/(1.+k*k); }
@@ -1519,7 +1658,17 @@ in vec2 q; out vec4 o; uniform sampler2D uTex,uZ; uniform float uRate; void main
 #define GREY .185
 #define NIGHT .074
 #endif
-  float want=exp2(clamp((log2(mix(GREY,NIGHT,uNight))-s/w)*mix(.42,.30,uNight),-.55,mix(.55,.70,uNight))); if(!(want>.05&&want<20.)) want=1.; float m=s/w; if(!(abs(m)<50.)) m=0.; o=vec4(want,m,0.,clamp(uRate,0.,1.)); }
+  float want=exp2(clamp((log2(mix(GREY,NIGHT,uNight))-s/w)*mix(PACK?.32:.42,.30,uNight),-.55,mix(PACK?.36:.55,.70,uNight))); if(!(want>.05&&want<20.)) want=1.; float m=s/w; if(!(abs(m)<50.)) m=0.; o=vec4(want,m,0.,clamp(uRate,0.,1.)); }
+)GLSL";
+// How much sky stands over a place, between houses and under trees. Told from a picture of all that stands, taken from above: the angle up to the roofs in twelve directions.
+// r: share of the light of the whole sky that comes down to the ground, g: metres above it from which the sky is open, b: height of the ground
+static const char *FS_OPEN = R"GLSL(
+in vec2 q; out vec4 o; uniform sampler2D uTex; uniform vec4 uOpenAt;      // uOpenAt: half its width in metres, height of the camera, depth of the picture
+float top(vec2 u){ return uOpenAt.y-1.-textureLod(uTex,u,0.).r*uOpenAt.z; }
+void main(){ float R=.5/uOpenAt.x,own=top(q),low=own; for(int y=-3;y<=3;y++)for(int x=-3;x<=3;x++) low=min(low,top(q+vec2(x,y)*4.*R)); float eye=low+1.2,v=0.,hi=0.;
+  for(int i=0;i<12;i++){ float a=(float(i)+.5)*.5235988; vec2 d=vec2(cos(a),sin(a))*R; float t=0.,m=0.,l=1.4; for(int k=0;k<8;k++){ float h=top(q+d*l)-eye; t=max(t,h/l); if(l<26.) m=max(m,h); l*=1.62; } v+=1./(1.+t*t); hi+=m; }
+  v/=12.; if(own-low>2.6) v*=.55;      // a crown or a roof right over it
+  o=vec4(v,max(hi/12.,3.),low,1.); }
 )GLSL";
 static const char *FS_AO = R"GLSL(
 in vec2 q; out vec4 o; uniform sampler2D uZ; uniform mat4 uP;
@@ -1599,7 +1748,7 @@ struct Prog {
   void m(const char *n, const mat4 &a) { glUniformMatrix4fv(u(n), 1, GL_FALSE, a.m); }
 };
 // Every sampler keeps one texture unit for good, so a pass only binds what changes.
-enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER, TU_REAR, TU_ICE, TU_FAR, TU_COVER, TU_STREW, TU_MOON, TU_MILKY };
+enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER, TU_REAR, TU_ICE, TU_FAR, TU_COVER, TU_STREW, TU_MOON, TU_MILKY, TU_OPEN };
 static bool gLawn = false;  // a city pack's lawns: darker than the parks of the built-in New York
 static void gaveUp(const char *kind, const char *name, const char *log);  // report.h
 static GLuint compileStage(GLenum t, const char *name, const char *src, bool common, std::string defs) {
@@ -1643,7 +1792,7 @@ static Prog makeProg(const char *name, const char *vs, const char *fs, const std
   p.use();
   static const std::pair<const char *, int> un[] = {{"uNoise", TU_NOISE}, {"uAtlas", TU_ATLAS}, {"uRefl", TU_REFL}, {"uShadow", TU_SHADOW}, {"uWear", TU_WEAR},
                                                     {"uLDat", TU_LDAT},   {"uLIdx", TU_LIDX},   {"uWave", TU_WAVE}, {"uWords", TU_WORDS},   {"uDef", TU_DEF},
-                                                    {"uLeaf", TU_LEAF},   {"uMeter", TU_METER}, {"uRear", TU_REAR}, {"uIceMap", TU_ICE}, {"uCity", TU_FAR}, {"uCover", TU_COVER}, {"uStrew", TU_STREW}, {"uMoonT", TU_MOON}, {"uMilkyT", TU_MILKY}, {"uTex", TU_A},     {"uZ", TU_B},           {"uDepth", TU_C},
+                                                    {"uLeaf", TU_LEAF},   {"uMeter", TU_METER}, {"uRear", TU_REAR}, {"uIceMap", TU_ICE}, {"uCity", TU_FAR}, {"uCover", TU_COVER}, {"uStrew", TU_STREW}, {"uMoonT", TU_MOON}, {"uMilkyT", TU_MILKY}, {"uOpen", TU_OPEN}, {"uTex", TU_A},     {"uZ", TU_B},           {"uDepth", TU_C},
                                                     {"uBloom", TU_D},     {"uSsr", TU_D},       {"uAO", TU_E},      {"uRoof", TU_E},        {"uFont", TU_A}, {"uKeep", TU_E}};
   for (auto &q : un) {
     GLint l = glGetUniformLocation(p.id, q.first);
@@ -1923,11 +2072,17 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vecto
     memcpy(g.c, a.c, 4);
     memcpy(g.m, a.m, 4);
   }
-  std::vector<uint64_t> key(nt);
+  std::vector<uint64_t> key;
+  key.reserve(nt);
+  const uint32_t COARSE = 1u << 31;  // what only the coarser levels show goes last in its part, so that the finest is one run
+  const bool levels = lod && nt >= 60;
   for (size_t t = 0; t < nt; t++) {
     const Vtx &a = m.v[m.i[t * 3]];
-    key[t] = (uint64_t)((uint32_t)famOf(a.m[0]) << 20 | (grain > 0 ? cell(a.p.x) << 10 | cell(a.p.z) : 0)) << 32 | (uint32_t)t;
+    if (a.lod == 2 && !levels) continue;
+    key.push_back((uint64_t)((uint32_t)famOf(a.m[0]) << 20 | (grain > 0 ? cell(a.p.x) << 10 | cell(a.p.z) : 0)) << 32 | (a.lod == 2 ? COARSE : 0) | (uint32_t)t);
   }
+  nt = key.size();
+  o.i.resize(nt * 3);
   if (grain > 0)
     std::sort(key.begin(), key.end());
   else {
@@ -1939,12 +2094,13 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vecto
     key.swap(t);
   }
   for (size_t t = 0; t < nt;) {
-    size_t e = t;
+    size_t e = t, fine = 0;
     uint64_t k0 = key[t] >> 32;
     vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
     Chunk c{};
     for (; e < nt && key[e] >> 32 == k0; e++) {
-      const uint32_t *w = &m.i[(size_t)(uint32_t)key[e] * 3];
+      const uint32_t *w = &m.i[(size_t)((uint32_t)key[e] & ~COARSE) * 3];
+      fine += !((uint32_t)key[e] & COARSE);
       const Vtx &va = m.v[w[0]], &vb = m.v[w[1]], &vc = m.v[w[2]];
       bool rev = lod && dot(cross(vb.p - va.p, vc.p - va.p), va.n + vb.n + vc.n) < 0;
       for (int j = 0; j < 3; j++) {
@@ -1959,7 +2115,7 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vecto
     c.fam = (Fam)(k0 >> 20);
     for (int l = 0; l < LODS; l++) {
       c.first[l] = (uint32_t)t * 3;
-      c.n[l] = (uint32_t)(e - t) * 3;
+      c.n[l] = (uint32_t)(l ? e - t : fine) * 3;
     }
     o.ch.push_back(c);
     o.lo = {std::min(lo.x, o.lo.x), std::min(lo.y, o.lo.y), std::min(lo.z, o.lo.z)};
@@ -1971,9 +2127,11 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vecto
     if ((famOf(a.m[0]) == FM_WALL || a.m[0] == M_ROOF) && len(cross(b.p - a.p, c.p - a.p)) > 20)
       for (vec3 p : {a.p, b.p, c.p}) o.wall.push_back(p);
   }
-  if (!lod || nt < 60) return o;
+  if (!levels) return o;
   auto lev = partLevels(m);
   const std::vector<uint32_t> full = o.i;
+  std::vector<uint32_t> all;  // of each part, the finest level and what only the others show
+  for (auto &c : o.ch) all.push_back(c.n[1]);
   o.i.reserve(nt * 6);
   auto near_ = [&](uint32_t a, uint32_t b) {  // two house fronts share a corner but not their windows: there the texture coordinates have to agree too
     if (own && (*own)[a] != (*own)[b]) return false;
@@ -1998,7 +2156,13 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vecto
                        [&](uint32_t a, uint32_t b) { return tag[a] == tag[b] && cl[a] == cl[b] && near_(a, b); });
     for (auto &c : o.ch) {
       uint32_t f = (uint32_t)o.i.size();
-      for (uint32_t k = c.first[0], e = k + c.n[0]; k < e; k += 3) {
+      for (uint32_t k = c.first[0], e = k + all[&c - o.ch.data()]; k < e; k += 3) {
+        const uint8_t own_ = m.v[full[k]].lod;
+        if (own_ == 1) continue;
+        if (own_ == 2) {
+          o.i.insert(o.i.end(), &full[k], &full[k] + 3);
+          continue;
+        }
         if (lev[(uint32_t)key[k / 3]] < l) continue;
         uint32_t q[3] = {full[k], full[k + 1], full[k + 2]};
         if (c.fam != FM_CUT)
@@ -2550,7 +2714,7 @@ struct FrameU {
   vec4 pal[18], pud[16], rip[8];
   vec4 sunT, sunC, sky, moon, envA, envB, grid, fog, rainP;
   mat4 rainM;
-  vec4 seas, edge, edgeK, hor[8], ice, year, dome;
+  vec4 seas, edge, edgeK, hor[8], ice, year, dome, openK, out;
 };  // the shaders' Frame block, std140
 
 // Everything as large as the picture but the samples, which are two thirds of it, see Renderer::samples. One set for each step of the sharpness; what has been made is kept.
@@ -2564,11 +2728,11 @@ struct Targets {
 
 struct Renderer : Targets {
   Night night;
-  static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 80;
+  static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 80, KITS = 40 /* customized cars in one picture */, KITROWS = 5;
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
   bool pack = false;
   float hor[32] = {};  // how high the buildings stand round the camera, see World::horizon
-  Prog scene[FM_N], low[FM_N], cover, seen, depth, depthCut, farCast, sky, part, rainP, linz, joinP, ssr, ssrMix, probe, air, copy, meter, ao, blur, down, up, post, ui;
+  Prog open, scene[FM_N], low[FM_N], cover, seen, depth, depthCut, farCast, sky, part, rainP, linz, joinP, ssr, ssrMix, probe, air, copy, meter, ao, blur, down, up, post, ui;
   GpuMesh dyn;
   std::vector<const GpuMesh *> statics, glassy;
   struct Fade {
@@ -2594,7 +2758,7 @@ struct Renderer : Targets {
         if (p->id) p->use(), glUniform4f(p->u("uCityK"), k.x, k.y, k.z, k.w);  // there is no low program of panes, and an error left here would tell stock() that the card has no room
   }
   GLuint noise = 0, wear = 0, wave = 0, atlas = 0, font = 0, words = 0, emptyVao = 0, ubo = 0, ivb = 0, defTex = 0, leaf = 0, lDat = 0, lIdx = 0, smTex = 0,
-         smFb[CASC] = {}, keepTex = 0, keepFb[2] = {}, roofTex = 0, roofFb = 0;
+         smFb[CASC] = {}, keepTex = 0, keepFb[2] = {}, roofTex = 0, roofFb = 0, highTex = 0, highFb = 0;
   struct Rear {
     bool on = false;
     vec3 eye, at, up;
@@ -2730,23 +2894,34 @@ struct Renderer : Targets {
     o[LN] = {half.x, half.y, half.z, cy};
     return defN++;
   }
+  // The paint of one customized car for this frame, see coat(). Returns the w that its colour takes, or 1, plain paint, when there is no room left.
+  std::vector<vec4> kits;
+  int kitN = 0;
+  float kitRow(const vec4 *q) {
+    if (kitN >= KITS) return 1;
+    kits.resize(KITS * KITROWS * 3);
+    std::copy(q, q + KITROWS * 3, &kits[kitN * KITROWS * 3]);
+    return (float)(1 + ++kitN);
+  }
   // Queue a light for this frame. col: linear light on a surface close to it (1 is a pool under a street lamp, daylight is about 3; it falls to a third a
   // quarter of the way out). r: reach in metres. d, cone: spot direction and cosine of its half angle; leave out for a point light.
   void light(vec3 p, vec3 col, float r, vec3 d = {0, 0, 0}, float cone = 0) { lights.push_back({p, col, r, d, cone}); }
 
+  vec4 outage;  // x, z, radius: no lamp and no window burns there; w: 1, or how far it has gone out
+  float power(vec3 p) const { return len(vec2{p.x - outage.x, p.z - outage.y}) < outage.z ? 1 - outage.w : 1; }
   std::vector<vec4> bulbs;  // w: 1 a yellow one
-  enum { ICE = 128 };  // squares of 2 m to a side of the chart of where ice forms, see Snow::chart. It goes round and round
+  enum { ICE = 256 };  // squares of 2 m to a side of the chart of where ice forms, see Snow::chart. It goes round and round
   vec4 ice;
   std::vector<vec4> iceMap = std::vector<vec4>(ICE * ICE);
   std::function<void(const mat4 &, vec3, float, float)> wetGlass;  // drops on the windows of cars, see windshield.h
-  bool iceNew = false;
+  bool iceNew = false, iceAgain = false;  // Again: all of it anew
   GLuint iceTex = 0;
   static bool amber(float x, float z) { return !gLawn || (((int)floorf(x) * 13 ^ (int)floorf(z) * 7) & 7) < 2; }  // by the foot of the lamp. In London three in four are white by now
   void lamp(vec3 p, vec3 foot) { bulbs.push_back({p.x, p.y, p.z, amber(foot.x, foot.z) ? 1.f : 0.f}); }  // the standard street lamp; p: its bulb
   void lampLights(vec3 eye) {
     for (const vec4 &b : bulbs) {
       const vec3 p{b.x, b.y, b.z};
-      if (float k = smooth(185, 125, len(flat(p - eye))) * smooth(.22f, .60f, gEnv.night()); k > 0) light(p, (b.w > .5f ? vec3{2.5f, 1.43f, .60f} : vec3{1.95f, 1.72f, 1.36f}) * k, 22, {0, -1, 0}, .26f);
+      if (float k = smooth(185, 125, len(flat(p - eye))) * smooth(.22f, .60f, gEnv.night()) * power(p); k > 0) light(p, (b.w > .5f ? vec3{2.5f, 1.43f, .60f} : vec3{1.95f, 1.72f, 1.36f}) * k, 22, {0, -1, 0}, .26f);
     }
     bulbs.clear();
   }  // farther away lampGlow in the shaders takes over
@@ -2779,6 +2954,7 @@ struct Renderer : Targets {
     rearP = makeProg("rear", VS_FULL, FS_REAR);
     meter = makeProg("exposure meter", VS_FULL, FS_METER);
     ao = makeProg("ao", VS_FULL, FS_AO);
+    open = makeProg("open sky", VS_FULL, FS_OPEN);
     blur = makeProg("blur", VS_FULL, FS_BLUR);
     down = makeProg("down", VS_FULL, FS_DOWN);
     up = makeProg("up", VS_FULL, FS_UP);
@@ -2815,6 +2991,13 @@ struct Renderer : Targets {
     depthArray(smTex, smFb, CASC, true);
     depthArray(keepTex, keepFb, 2, false);
     iceTex = makeTex(ICE, ICE, GL_RGBA16F, GL_RGBA, GL_FLOAT, iceMap.data(), false);
+    highTex = makeTex(512, 512, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr, false);
+    glGenFramebuffers(1, &highFb);
+    glBindFramebuffer(GL_FRAMEBUFFER, highFb);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, highTex, 0);
+    glDrawBuffer(GL_NONE);
+    glReadBuffer(GL_NONE);
+    for (Target &t : openT) t = makeTarget(256, 256, GL_RGBA16F, false);
     roofTex = makeTex(512, 512, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr, false);
     glGenFramebuffers(1, &roofFb);
     glBindFramebuffer(GL_FRAMEBUFFER, roofFb);
@@ -2823,7 +3006,7 @@ struct Renderer : Targets {
     glReadBuffer(GL_NONE);
     defs.resize(DMAX * (LN + 1));
     defTex = makeTex(LN + 1, DMAX, GL_RGBA32F, GL_RGBA, GL_FLOAT, defs.data(), false);
-    lDat = makeTex(3, LMAX, GL_RGBA32F, GL_RGBA, GL_FLOAT, nullptr, false);
+    lDat = makeTex(3, LMAX + KITS * KITROWS, GL_RGBA32F, GL_RGBA, GL_FLOAT, nullptr, false);
     lIdx = makeTex(GRID * 4, GRID, GL_RGBA16UI, GL_RGBA_INTEGER, GL_UNSIGNED_SHORT, nullptr, false);
     glGenVertexArrays(1, &partVao);
     glGenBuffers(1, &partVb);
@@ -3009,7 +3192,7 @@ struct Renderer : Targets {
     mips();
   }
   void makeLeaves() {  // R: light and shade on each leaf  G: its hue  B: how near the front it lies  A: cover. See LEAF_GLSL for the layers
-    const int N = 512, K = 11;
+    const int N = 512, K = 12;
     std::vector<vec4> px((size_t)N * N);
     std::vector<uint8_t> out;
     glGenTextures(1, &leaf);
@@ -3081,13 +3264,13 @@ struct Renderer : Targets {
           }
         }  // y runs up a crown, so its top is lit and its underside dark
       else if (k == 7) {  // clumps of maple leaves, spread like a fan
-        for (int c = 0; c < 18; c++) {
-          const float a = PI / 2 + (c * .618f - floorf(c * .618f) - .5f) * 2.3f, L = .12f + .70f * sqrtf((c + .5f) / 18), R0 = r.r(.095f, .14f), h = r.f();
+        for (int c = 0; c < 26; c++) {  // the bough is 3 m, a leaf of maple 10 to 13 cm
+          const float a = PI / 2 + (c * .618f - floorf(c * .618f) - .5f) * 2.3f, L = .12f + .72f * sqrtf((c + .5f) / 26), R0 = r.r(.070f, .125f), h = r.f(), own = r.r(-.13f, .13f);
           const float x = clampf(.5f + cosf(a) * L, .15f, .85f), y = clampf(.05f + sinf(a) * L, .14f, .85f);
-          for (int i = 0; i < 42; i++) {
-            const float b = r.r(0, TAU), d = R0 * sqrtf(r.f()) * (.8f + .2f * sinf(b * 3 + h * 9)), q = r.r(.026f, .038f), to = r.r(0, TAU), tone = sat(.64f + .30f * sinf(b) * d / R0 + r.r(-.14f, .14f)),
+          for (int i = 0; i < 92; i++) {
+            const float b = r.r(0, TAU), d = R0 * sqrtf(r.f()) * (.8f + .2f * sinf(b * 3 + h * 9)) * (i % 4 ? 1 : 1.55f), q = r.r(.0155f, .0225f), to = r.r(0, TAU), tone = sat(.62f + own + .28f * sinf(b) * d / R0 + r.r(-.26f, .26f)),
                         hue = lerp(h, r.f(), .4f);
-            for (int j : {-2, 2, -1, 1, 0}) one(x + cosf(b) * d, y + sinf(b) * d, to + j * .62f, q * (1 - .17f * abs(j)), q * .25f, tone, hue, (c + i / 42.f) / 18);
+            for (int j : {-2, 2, -1, 1, 0}) one(x + cosf(b) * d, y + sinf(b) * d, to + j * .62f, q * (1 - .17f * abs(j)), q * .25f, tone, hue, (c + i / 92.f) / 26);
           }
         }
       } else if (k == 9) {  // a bough of spruce: twigs to either side of a stem, needles on both
@@ -3100,7 +3283,18 @@ struct Renderer : Targets {
           }
         for (float y = .03f; y < .93f; y += .008f)
           for (float e : {-1.f, 1.f}) one(.5f, y, PI / 2 + e * r.r(.3f, .8f), .036f, .0036f, r.r(.5f, .8f), r.f(), .8f);
-      } else if (k == 10)  // a whole spruce: ragged tiers that hang
+      } else if (k == 11)  // reeds: stalks with long leaves that hang over, and a plume on every other one. Goes on to both sides
+        for (int i = 0; i < 74; i++) {
+          const float x = r.f(), h = r.r(.52f, .80f), a = PI / 2 + r.r(-.07f, .07f), hue = r.f(), f = i / 74.f, X = x + cosf(a) * h;
+          one(x, .004f, a, h, .0036f, r.r(.45f, .7f), hue, f);
+          for (int j = 0; j < 5; j++) {
+            const float t = r.r(.10f, .92f), b = a + (r.chance(.5f) ? 1.f : -1.f) * r.r(.25f, .75f), L = r.r(.14f, .26f);
+            one(x + cosf(a) * h * t, .004f + h * t, b, std::min(L, (.97f - h * t) / std::max(.2f, sinf(b))), .0062f, sat(.35f + .5f * t + r.r(-.1f, .1f)), hue, f);
+          }
+          if (i % 5 < 3)
+            for (int j = 0; j < 16; j++) one(X + r.r(-.004f, .004f), h - .03f + j * .0072f, a + r.r(-.5f, .5f), r.r(.03f, .055f), .0042f, r.r(.5f, .9f), 1, 1);
+        }
+      else if (k == 10)  // a whole spruce: ragged tiers that hang
         for (int i = 0; i < 17; i++) {
           const float f = i / 17.f, R = .44f * powf(1 - f, .85f) + .02f;
           for (float s : {-1.f, 1.f})
@@ -3493,6 +3687,7 @@ struct Renderer : Targets {
     const float w = gEnv.day * 24.f + gEnv.hour;
     fr.year = {gEnv.leafDay(), (float)((gEnv.day * 7919) % 512) / 512, .022f * sinf(w * .37f) + .018f * sinf(w * .11f + 1) - .014f - .12f * smooth(0, -12, e) * (1 - smooth(.10f, .55f, std::max(gEnv.cloud, rain))), 0};  // the heaps of a fair day sink away after sunset, and a clear night is clear
     fr.edge = edge.box;
+    fr.out = outage;
     fr.edgeK = {edge.k.x, edge.k.y, .34f / ex, edge.k.w};
     if (edge.k.x <= 0) fr.edgeK.z = 0;
     fr.envB = {byHour(OF, 9, hr), gain, std::max(grey, .6f * gEnv.cloud), (float)std::min<int>(16, (int)pud.size())};
@@ -3967,6 +4162,8 @@ struct Renderer : Targets {
     fr.year.w = pack && (raining || (!lite && had) || looked) && !Cost::without(Cost::SCREEN);
     vec3 ra{floorf(v.eye.x / 10) * 10, 0, floorf(v.eye.z / 10) * 10};
     fr.rainM = mOrtho(-45, 45, -45, 45, 1, 460) * mLook(ra + vec3{0, 420, 0}, ra, {0, 0, -1});
+    openUse = pack ? openNow : -1;
+    fr.openK = {openAt.x, openAt.z, openUse < 0 ? 0 : 1 / 384.f, 0};
     for (int i = 0; i < 8; i++) fr.hor[i] = {hor[i * 4], hor[i * 4 + 1], hor[i * 4 + 2], hor[i * 4 + 3]};
     fr.rainP = {fr.envA.x * smooth(.2f, .45f, v.vhs) * .9f, pack ? 1.f : 0.f, gEnv.white, 0};
     const float plane = mirrorPlane(v.eye, fwd);
@@ -4009,6 +4206,8 @@ struct Renderer : Targets {
     tex(TU_DEF, GL_TEXTURE_2D, defTex);
     if (defN) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, LN + 1, defN, GL_RGBA, GL_FLOAT, defs.data());
     defN = 0;
+    if (kitN) tex(TU_LDAT, GL_TEXTURE_2D, lDat), glTexSubImage2D(GL_TEXTURE_2D, 0, 0, LMAX, 3, kitN * KITROWS, GL_RGBA, GL_FLOAT, kits.data());
+    kitN = 0;
     glBindBuffer(GL_UNIFORM_BUFFER, ubo);
     glBufferData(GL_UNIFORM_BUFFER, sizeof fr, &fr, GL_STREAM_DRAW);
     glBindBufferBase(GL_UNIFORM_BUFFER, 0, ubo);
@@ -4023,7 +4222,8 @@ struct Renderer : Targets {
     tex(TU_LIDX, GL_TEXTURE_2D, lIdx);
     tex(TU_REFL, GL_TEXTURE_2D, noise);
     tex(TU_ICE, GL_TEXTURE_2D, iceTex);
-    if (iceNew) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ICE, ICE, GL_RGBA, GL_FLOAT, iceMap.data()), iceNew = false;
+    static float iceAt = -9;
+    if (iceNew && fabsf(gTime - iceAt) > .06f) iceAt = gTime, glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ICE, ICE, GL_RGBA, GL_FLOAT, iceMap.data()), iceNew = false;
 
     laps.to("render: submit shadows");
     glEnable(GL_DEPTH_TEST);
@@ -4071,6 +4271,31 @@ struct Renderer : Targets {
       cast(fr.rainM, true, nullptr, .6f, true);
     }  // what shelters from the rain. Tops of decks and lids are ground, which casts nothing: their undersides stand in for them
     stamp("shadows: rain roof");
+    if (pack) {
+      const float HALF = 192, UP = 460;
+      // 24: whole texels of both pictures, or edges of shade creep
+      const vec3 to{floorf(v.eye.x / 24 + .5f) * 24, 0, floorf(v.eye.z / 24 + .5f) * 24};
+      const float base = floorf(v.eye.y / 100) * 100;  // hills
+      if (openDue) {  // the second half of the work, a picture later
+        openDue = false;
+        openNow = openNow == 0;
+        full(openT[openNow]);
+        common(open, v.eye, 256, 256);
+        glUniform4f(open.u("uOpenAt"), HALF, openTo.y + UP, 900, 0);
+        tex(TU_A, GL_TEXTURE_2D, highTex);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        openAt = openTo;
+      } else if (len(flat(to - openAt)) > 1 || openVer != statVer)
+        if (const bool far = len(flat(to - openAt)) > 60; far || gTime - openT0 > .35f || gTime < openT0) {
+          openT0 = gTime, openVer = statVer, openTo = {to.x, base, to.z}, openDue = true;
+          glBindFramebuffer(GL_FRAMEBUFFER, highFb);
+          glViewport(0, 0, 512, 512);
+          glClear(GL_DEPTH_BUFFER_BIT);
+          cast(mOrtho(-HALF, HALF, -HALF, HALF, 1, 901) * mLook(openTo + vec3{0, UP, 0}, openTo, {0, 0, -1}), true, nullptr, .8f, true);
+        }
+      if (openUse >= 0) tex(TU_OPEN, GL_TEXTURE_2D, openT[openUse].tex);  // what fr.openK speaks of
+    }
+    stamp("shadows: open sky");
     laps.to("render: submit mirrors");
     glDisable(GL_POLYGON_OFFSET_FILL);
     glDisable(GL_DEPTH_CLAMP);
@@ -4454,5 +4679,10 @@ struct Renderer : Targets {
   vec3 bal{1, 1, 1};  // colour balance by day; the golden light of New York is not everywhere
   vec3 roofAt{1e9f, 0, 0};
   int roofVer = -1;
+  Target openT[2];  // how much sky each place sees, see FS_OPEN: the one in use and the next
+  vec3 openAt{1e9f, 0, 0}, openTo{1e9f, 0, 0};
+  int openVer = -1, openNow = -1, openUse = -1;
+  bool openDue = false;
+  float openT0 = -9;
 };
 static Renderer R;

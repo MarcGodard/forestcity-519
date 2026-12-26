@@ -31,6 +31,11 @@ bundle supplies continuity, provenance, and progressive discovery.
 - [Small tasks at local businesses](locals.md): what is played at each, and why
   every one is off until the business agreed.
 - [How to write a story](stories.md): the table, the steps, how to test it.
+- [High Water](tales/high-water.md), a story that is built: what in it is fact, and where
+  that was read.
+- Story plans, not built: `llm-wiki/tales/`, one file each, written for the kit of
+  stories: [Second Shift](tales/second-shift.md),
+  [Oak Street](tales/oak-street.md), [Lefts Only](tales/lefts-only.md).
 - [Maintenance log](log.md) — newest-first material bundle changes.
 
 Primary human and agent entry points are the

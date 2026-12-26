@@ -272,11 +272,16 @@ enum PropKind {
   PR_BB_POLE,
   PR_BB_DIGITAL,
   PR_FLEX,  // white post of plastic beside a bicycle lane
+  PR_BAGS,  // at the kerb on collection day, see Kit::townCollection: bags, the blue box, the green bin, a can
+  PR_BLUEBOX,
+  PR_GREENBIN,
+  PR_CAN,
   PR_COUNT
 };
 static inline bool isPole(int k) { return k == PR_POLE || k == PR_POLELAMP || (k >= PR_POLE_NEW && k <= PR_POLELAMP_MAIN); }
 static inline bool isSignal(int k) { return k == PR_SIGNAL || k == PR_SIGNAL_B || k == PR_SIGPOLE; }
 static inline bool isPoleLamp(int k) { return k == PR_POLELAMP || k == PR_POLELAMP_NEW || k == PR_POLELAMP_MAIN; }
+static int gBeamThin = 0;  // of the four samples of a pixel so many are left out of him and what he drives, see beam.h
 static bool gBehind = false;  // there is a mirror to look into: what lies behind the camera is seen as well
 struct Prop {
   int kind;
@@ -325,7 +330,8 @@ static constexpr PropDef PROPS[] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"SIGNA
                                         {"ROAD SIGN", 14, .05f, 2.8f, true}, {"ROAD SIGN", 14, .05f, 2.8f, true}, {"ROAD SIGN", 14, .05f, 2.8f, true}, {"ROAD SIGN", 14, .05f, 2.8f, true},
                                         {"ROAD SIGN", 16, .9f, 2.2f, true}, {"BARRICADE", 12, 1.2f, 1.7f, true}, {"BARRICADE", 10, 1.2f, 1.5f, true},
                                         {"ROAD SIGN", 14, .05f, 2.7f, true}, {"PRICE SIGN", 420, 1, 6.3f, true}, {"PLAZA SIGN", 520, 1.5f, 5.5f, true}, {"PLAZA SIGN", 260, .85f, 3, true},
-                                        {"BILLBOARD", 900, 2.6f, 5.9f, true}, {"BILLBOARD", 5200, .9f, 9.4f, true}, {"BILLBOARD", 6000, .9f, 9.4f, true}, {"POST", 2, .05f, .9f, true}};
+                                        {"BILLBOARD", 900, 2.6f, 5.9f, true}, {"BILLBOARD", 5200, .9f, 9.4f, true}, {"BILLBOARD", 6000, .9f, 9.4f, true}, {"POST", 2, .05f, .9f, true},
+                                        {"GARBAGE", 14, .4f, .6f, true}, {"BLUE BOX", 7, .3f, .45f, true}, {"GREEN BIN", 9, .22f, .55f, true}, {"TRASH CAN", 12, .27f, .75f, true}};
 
 static constexpr bool propIs(int kind, const char *name) {
   const char *a = PROPS[kind].name;
@@ -539,7 +545,9 @@ struct Kit {
 #include "kit_jersey.inc"
 #include "kit_town.inc"
 #include "kit_yards.inc"
+#include "kit_docks.inc"
 #include "kit_styles.inc"
+#include "kit_house_parts.inc"
 #include "kit_signs.inc"
 #include "kit_landmarks.inc"
 #include "kit_rail.inc"
@@ -559,7 +567,9 @@ struct Kit {
 #include "kit_speedway.inc"
 #include "kit_water.inc"
 #include "kit_sports.inc"
+#include "kit_fair.inc"
 #include "kit_roadside.inc"
+#include "kit_highway.inc"
 #include "kit_dead_end.inc"
 #include "kit_play.inc"
 #include "kit_ads.inc"

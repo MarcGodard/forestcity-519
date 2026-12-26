@@ -62,6 +62,7 @@ enum Icon {
   IC_LIFT,
   IC_BANK,
   IC_STORY,
+  IC_TRUCK,
   IC_N
 };
 
@@ -518,6 +519,15 @@ struct Ink {
         p.poly(W_, {{46, 76}, {28, 84}, {6, 80}, {6, 22}, {28, 26}, {46, 18}});
         p.poly(W_, {{50, 76}, {68, 84}, {90, 80}, {90, 22}, {68, 26}, {50, 18}});
         for (float y : {62.f, 50.f, 38.f}) p.fill(K, 14, y, 24, 4), p.fill(K, 58, y, 24, 4);
+        break;
+      case IC_TRUCK:  // from the side, box and cab
+        p.fill(W_, 3, 26, 54, 56);
+        p.poly(W_, {{61, 26}, {93, 26}, {93, 48}, {84, 66}, {61, 66}});
+        p.poly(K, {{67, 60}, {80, 60}, {87, 46}, {67, 46}});
+        p.disc(K, 24, 24, 16);
+        p.disc(K, 75, 24, 16);
+        p.disc(W_, 24, 24, 11.5f);
+        p.disc(W_, 75, 24, 11.5f);
         break;
       case IC_WALK:
         p.disc(W_, 56, 84, 10);

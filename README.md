@@ -1,6 +1,6 @@
 # Forest City
 
-London, Ontario, as it stands: every street and building, 24 by 28 km, with its real shops, bus lines and radio stations. Steal any car, drive a cab or a city bus, skate downtown, buy a house, help an old lady over the road, or run from the police.
+London, Ontario, as it stands: every street and building, 28 by 28 km, with its real shops, bus lines and radio stations. Steal any car, drive a cab or a city bus, skate downtown, buy a house, help an old lady over the road, or run from the police.
 
 <p align="center">
   <a href="dundas.jpg"><img src="dundas.jpg" width="49%" alt="Dundas Street in downtown London"></a>
@@ -156,7 +156,7 @@ The bar under your health is your name in town. Crime pulls it down. Sitting in 
 
 Shops keep their real hours where the map knows them, and the door says so: until when it is open, or when it opens, and **E** at a closed one reads the whole week. Alone, shops without known hours keep the usual ones of their kind; online they are always open.
 
-Places with a wrench on the map give work by the shift: stand at the green light and press **E**. Alone, four hours pass, as they do in church, in bed, in a cell and in hospital, and two shifts a day are the most. Online, date and hour are London's own and nobody can move them, so you are paid at once and can work again after 20 minutes.
+Places with a briefcase on the map give work by the shift (a truck there is one that waits for a driver): stand at the green light and press **E**. Alone, four hours pass, as they do in church, in bed, in a cell and in hospital, and two shifts a day are the most. Online, date and hour are London's own and nobody can move them, so you are paid at once and can work again after 20 minutes.
 
 Online the weather is London's own at that moment, down to the snow on the ground. Alone it follows the calendar: spells of rain, snow and fog as the month has them, never in the first quarter of an hour of a new game; **OPTIONS, Weather** overrides it. And somebody you help may give you a pair of rose-coloured glasses: with them on it is always July, for you alone.
 

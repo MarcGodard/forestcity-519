@@ -68,11 +68,11 @@ was not used.
 | Fanshawe College | Dundas Street | Commons: Fanshawe College 32, 2026 | 83% | Emblem left out; carved name and glass box over the door missing |
 | Hassan Law | Dundas Street | Commons: Hassan Law, 2026 | 83% | Windows spread too wide; roof has no hump over the round window |
 | Mana Lounge | Dundas Street | Commons: The Mana Lounge, 2026 | 83% | Carved window heads plain; middle windows wider in truth |
-| SK Jewellery | Dundas Street | Commons: Udupi Krishna, SK Jewellery, and London Rock, 2026 | 83% | Emblem of the second shop missing; letters differ |
+| SK Jewellers | Dundas Street | Commons: Udupi Krishna, SK Jewellery, and London Rock, 2026 | 83% | Emblem of the second shop missing; letters differ |
 | Val's | Richmond Street | Commons: Buzz Bagels, 2026 (right edge) | 83% | Stairs lead to the neighbour in truth; bricks lighter |
 | You Made It Cafe | Richmond Street at York | Commons: You Made It Cafe, 2026 | 83% | Bricks too yellow; red piers and carved crest missing |
 | Buzz Bagelz | Dundas Street at Richmond | Commons: Buzz Bagels, 2026 | 82% | Rounded picture sign is a disc; fire stairs beside it |
-| Caribbean Express | Hamilton Road | KartaView, 2017 | 82% | Sign stands slanted in truth; photo from the side |
+| Villa Milanos Pizza | Hamilton Road | KartaView, 2017 | 82% | Sign stands slanted in truth; photo from the side; photo is of Caribbean Express, there before |
 | Casa Latina | Dundas Street | Commons: Casa Latina Community Centre, 2026 | 82% | Recessed windows and leaves on the sign missing |
 | David's Bistro | Richmond Street | KartaView, 2017 | 82% | Name stands inside the ring in truth; roof edge plainer |
 | Jewel of India | Richmond Street | KartaView, 2017 | 82% | Bookseller beside it in the same house missing |
@@ -124,8 +124,8 @@ was not used.
 | Chez Cheveux | Richmond Street at John | KartaView, 2017 | 77% | Shop front drawn, in truth a side door |
 | Hanger 18 Tattoos | Richmond Street | KartaView, 2017 | 77% | Small first line stands over the name in truth |
 | London Mechanics Institute | Dundas Street | Commons: London Mechanics Institute Building, 2012 | 77% | Clock tower missing; dormers plain |
-| Puff Time | Richmond Street | KartaView, 2017 | 77% | Letters of many colours are one colour; stone carvings missing |
-| Roman's Leather | Richmond Street | KartaView, 2017 | 77% | Photo in shade; dormer has a pointed roof |
+| The Jumpoff London | Richmond Street | KartaView, 2017 | 77% | Letters of many colours are one colour; stone carvings missing; photo is of Puff Time, there before |
+| Happy Smoke Vape | Richmond Street | KartaView, 2017 | 77% | Photo in shade; dormer has a pointed roof; photo is of Roman's Leather, there before |
 | A Village Tail | Wortley Road | KartaView, 2017 | 76% | Too narrow; shop front does not go round the corner |
 | Colour by Schubert | King Street | KartaView, 2017 | 76% | Photo in rain, from the side; roof corner steps up |
 | London's Corner | Dundas Street at Clarence | Commons: London's Corner 02, 2026 | 76% | Building behind too wide and too high; slanted glass missing |
@@ -140,7 +140,7 @@ was not used.
 | Saga Board Games | King Street at Talbot | Commons: J. Burridge Block 01, 2026 | 72% | Round corner with gable missing; pillars stand elsewhere |
 | The Ceeps | Mill Street at Richmond | KartaView, 2017 | 72% | Front sits on the side street; low wing missing |
 | City Lights | Richmond Street | KartaView, 2017 | 71% | Tree hides much of it in the photo |
-| Jas Shoes | Richmond Street | KartaView, 2017 | 70% | Wall over the awning far too high; photo dark |
+| Seychelles Swimwear | Richmond Street | KartaView, 2017 | 70% | Wall over the awning far too high; photo dark; photo is of Jas Shoes, there before |
 | Pawn Star | Hamilton Road | KartaView, 2017 | 70% | Photo shows its end only; ground arches differ |
 | Vice Supper Club | King Street | Commons: Vice Supper Club, 2026 (evening) | 70% | Middle tower and light lines missing; name behind a tree |
 | Black Walnut Bakery Cafe | Wortley Road at Craig | KartaView, 2017 | 68% | Hipped roof and corner door missing; boards look like panels |

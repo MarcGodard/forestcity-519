@@ -149,6 +149,20 @@ struct Rounds {
   int wishDay = -1;
   bool wasLive = false, more = false;  // more: tiles still to lay out
   vec3 at{1e6f, 0, 0};
+  int kept = -1;  // the kind of truck (0, 1) whose round the player drives, see trades_bins.inc: near keptAt nothing of it goes by itself
+  vec3 keptAt;
+  bool keeps_(const Set &o, int truck) const { return truck == kept && len(flat(o.p - keptAt)) < 500; }
+  // His round begins: what nobody was seen to fetch stands there again.
+  void hold(int truck, vec3 p) {
+    kept = truck, keptAt = p;
+    for (auto &o : set)
+      if (keeps_(o, truck) && !fetched[gEnv.live].count(o.id * 2 + truck))
+        for (int i = 0; i < o.n; i++)
+          if (Item &m = o.it[i]; truckOf(m.kind) == truck && (m.st == DONE || m.st == GONE)) {
+            m.st = OUT, m.kind = m.kind == RF_CAN0 ? (uint8_t)RF_CAN : m.kind == RF_BLUE0 ? (uint8_t)RF_TINS : m.kind;
+            if (o.laid) m.p = m.home;
+          }
+  }
   int stops = 0, taken = 0;  // for tests, and off: no trucks
   bool off = false;
 
@@ -156,11 +170,14 @@ struct Rounds {
   // The day whose collection concerns this hour: from six in the evening on it is tomorrow's.
   static double hours() { return gEnv.day * 24. + gEnv.hour; }
   static int dayFor() { return gEnv.day + (gEnv.hour >= 18); }
-  static bool due(vec3 p, int day) {
-    const int w = Env::weekday(day), a = (int)floorf(p.x / 900), b = (int)floorf(p.z / 900);
+  static bool holiday(int day) {
     int y, m, d;
     Env::dateOf(day, y, m, d);
-    if ((m == 12 && d == 25) || (m == 1 && d == 1)) return false;
+    return (m == 12 && d == 25) || (m == 1 && d == 1);
+  }
+  static bool due(vec3 p, int day) {
+    const int w = Env::weekday(day), a = (int)floorf(p.x / 900), b = (int)floorf(p.z / 900);
+    if (holiday(day)) return false;
     return w - 1 == (((a + 2 * b) % 5) + 5) % 5;
   }
   static bool garbageWeek(vec3 p, int day) { return ((day + 3) / 7 + (int)floorf(p.x / 900)) & 1; }
@@ -382,7 +399,7 @@ struct Rounds {
       if (h > 7 && h < 18)
         for (int k = 0; k < 2; k++)
           if (h > when(o.lane, k) || h > 15.2f) {
-            if (!open(o, k) || busy(o) || (o.shown && !leap && !hidden(o.p))) continue;
+            if (!open(o, k) || busy(o) || keeps_(o, k) || (o.shown && !leap && !hidden(o.p))) continue;
             for (int i = 0; i < o.n; i++)
               if (waits(o.it[i], o, k)) empty(o.it[i]);
           }
@@ -437,7 +454,7 @@ struct Rounds {
   void send() {
     if (off || !working() || gTown.road.empty()) return;
     for (int k = 0; k < 2; k++) {
-      bool out = false;
+      bool out = k == kept;
       for (auto &a : traffic.ag) out |= a.on && hauls(a.kind, a.col) == k + 1;
       for (auto &c : cars.v) out |= c.on && hauls(c.kind, c.col) == k + 1 && len(c.p - hero.p) < 300;
       if (out || set.empty()) continue;

@@ -111,6 +111,7 @@ static void backing(int n, int way, int fps, int seed, int only) {
         traffic.homeCars(x, z, o);
         all.insert(all.end(), o.begin(), o.end());
       }
+    all.erase(std::remove_if(all.begin(), all.end(), [](Spot &k) { return k.kerb && kerbHeld(k.p, k.yaw, VEH[k.kind].half); }), all.end());  // where never one will stand
     std::map<std::pair<int, int>, std::vector<int>> at;
     for (int i = 0; i < (int)all.size(); i++) at[{(int)floorf(all[i].p.x / 16), (int)floorf(all[i].p.z / 16)}].push_back(i);
     int tight = 0, deep = 0;

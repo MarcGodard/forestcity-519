@@ -2,6 +2,17 @@
 
 ## 2026-12-25
 
+- Shops that closed or moved, by public web pages: `closed`, `shops` and the new `renamed` (map has the
+  name wrong; kind and hours stay) in `tools/cities/london-on.json`. A closed shop stays until it is known
+  who has its place. Shows after the next bake. A front drawn from a photo goes to the next tenant.
+- The rest of that list is entered (`shopmap`). A new address counts only when the building is certain: open data or
+  Nominatim first, then the building outline over the City's aerial photograph. Otherwise the old sign only goes.
+  A chain that comes in gets a plain word for its trade. Upper floors, basements and booths get no sign.
+- The shared `citydata` now holds the strip west of -81.40 too, a bake works from any worktree.
+- High Water is built (`src/tale_water.h`): its page holds the facts and where they were read.
+- Gear with room for it, forty cards of London, trains to ride and the Western Fair in its days
+  of September: `src/gear.h`, `cards.h`, `rails.h`, `fair.h`, `things_page.h`, `kit_fair.inc`.
+  After a bake that moves houses or paths run `cards=-1` and look at every tin.
 - The sky of the hour: sun, moon, planets, stars, Milky Way, eclipses (`src/heaven.h`, `src/night.inc`),
   checked by `tools/sky_check.py`; satellites and northern lights are made up, only their rarity and
   the places and nights of the meteor showers are real.
@@ -59,6 +70,9 @@
   Whoever has room behind him goes back, if the one who should cannot.
 - Where a lane ends the one whose nose is ahead goes. Nobody passes something on the other
   side of the road when a queue stands behind it: he never got back in.
+- Parked cars on narrow streets (`src/kerb.h`), where the others go round them over the other lane:
+  one here and there, and none within some 45 m of a crossing. Closer, a queue forms behind one and
+  nobody gets by any more: Victoria / Colborne let half as many through.
 - One take says little: the same place locks or not by how the minutes fall. Compare the
   sums of twenty takes with other starting hours (17.02, 17.05, 17.08).
 - Tried and dropped: a queue may stand on a junction where nobody crosses anybody, as where

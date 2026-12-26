@@ -89,6 +89,9 @@
     if ((!ask && !taleRoad) || !r || r->at < 0 || r->at >= (int)r->ch.step.size() || missions.talking() || places.busy()) return taleRoad = false;
     const tale::Step &q = r->ch.step[r->at];
     if (hero.veh < 0 || !gDash.goalOn || (q.kind == tale::Step::TOW ? !r->hook : q.kind != tale::Step::DRIVE)) return taleRoad = false;
+    static float stands = 0;  // cannot get there: the last metres are a jump
+    stands = len(hero.v) > .5f || len(flat(gDash.goal - hero.p)) > 90 ? 0 : stands + (ask ? 1 / 60.f : 0);
+    if (stands > 25 && q.kind != tale::Step::TOW) return taleRoad = false;
     return q.kind == tale::Step::TOW || q.slot < 0 || (missions.veh(q.slot) && missions.car[q.slot].i == hero.veh);
   }
   static int taleOf(const std::string &s) {
@@ -205,7 +208,7 @@
         for (auto &q : r->m.note) s += " " + q.first + "=" + std::to_string(q.second);
       if (r && r->hook && hero.veh >= 0 && r->at >= 0)
         if (const Vehicle *v = missions.veh(r->ch.step[r->at].slot)) s += fmt(" [strap %.2f, %.2f m, pull %.2f, his %.1f its %.1f m/s, askew %.0f, health %.2f]", r->strap, len(r->hooks[1] - r->hooks[0]), r->pull, len(cars.v[hero.veh].v), len(v->v), fabsf(wrapPi(v->yaw() - cars.v[hero.veh].yaw())) * 57.3f, v->health);
-      fprintf(stderr, "tale %s | job %d at %.0f %.0f veh %d hp %.2f $%ld heat %.1f | %s | %s | %s: %s | %s\n", s.c_str(), missions.cur, hero.p.x, hero.p.z, hero.veh, hero.hp, hero.cash, hero.heat, gDash.task.c_str(), gDash.tipT > 0 ? gDash.tip.c_str() : "",
+      fprintf(stderr, "tale %s | job %d at %.0f %.0f mode %d veh %d hp %.2f $%ld heat %.1f | %s | %s | %s: %s | %s\n", s.c_str(), missions.cur, hero.p.x, hero.p.z, (int)hero.mode, hero.veh, hero.hp, hero.cash, hero.heat, gDash.task.c_str(), gDash.tipT > 0 ? gDash.tip.c_str() : "",
               gDash.line.empty() ? "" : gDash.line[0].who.c_str(), gDash.line.empty() ? "" : gDash.line[0].text.c_str(), gDash.big.empty() ? "" : (gDash.big[0].a + ", " + gDash.big[0].b).c_str());
       return true;
     }
@@ -290,7 +293,7 @@
       if (!v)
         for (auto &q : cars.v)
           if (q.on && len(q.p - hero.p) < (v ? len(v->p - hero.p) : 12)) v = &q;
-      if (v) v->health = std::max(.05f, v->health - c.n[0]);
+      if (v) v->health = std::max(c.n[0] >= 1 ? 0.f : .05f, v->health - c.n[0]);  // 1: it is done for
       return true;
     }
     if (c.what == "talego") {

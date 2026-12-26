@@ -629,11 +629,12 @@ struct Stories {
   std::string why(int i) const { return next(i)->when.why(all_[i].m, left(i)); }
   // Until the next chapter of story i in one go, offered on the page when that is more than a night away.
   bool far_(int i) const { return !running(i) && !ready(i) && left(i) > 14 * 60; }
+  static bool gone(const Vehicle &v) { return v.wrecked || v.health <= 0 || v.wetT > 1.5f; }
   static const char *bar() {  // why not now
     if (missions.cur >= 0) return "Finish the job first";
     if (hero.heat > 0) return "Not with the police behind you";
     if (speedway.signedIn) return "Not before the race is over";
-    return hero.dead || hero.busted || hero.mode == PM_RIDE || hero.mode == PM_SWIM ? "Not just now" : nullptr;
+    return hero.dead || hero.busted || hero.mode == PM_RIDE || hero.mode == PM_SWIM || hero.mode == PM_SPORT ? "Not just now" : nullptr;
   }
   bool sure = false;
   static std::string span(int min) {
@@ -1343,11 +1344,15 @@ inline void Stories::begin(int i, bool again) {
   missions.sideBegin(Missions::STORY);
   missions.story = true;
   missions.rerun = false;
+  missions.failT = 0;  // whatever went wrong before, T is no longer about that
   for (int k = 0; k < 4; k++) {  // cars and people are already there
     missions.car[k] = Missions::Slot();
     if (again) continue;
     missions.car[k] = q.car[k], q.car[k] = Missions::Slot();
-    if (Vehicle *v = missions.veh(k)) v->locked = false;
+    if (Vehicle *v = missions.veh(k)) {
+      v->locked = false;
+      if (gone(*v)) cars.remove(v->id), missions.car[k] = Missions::Slot();  // cars_() brings a sound one
+    }
   }
   for (size_t k = 0; k < q.stand.size() && k < 8; k++) {
     if (!again && q.stand[k].on) missions.act[k] = q.stand[k], missions.act[k].pose = 0;
@@ -1426,7 +1431,7 @@ inline void Stories::play(float dt) {
   r.t += dt;
   if (const int k = st[r.at].slot; k >= 0) {
     const Vehicle *v = missions.veh(k);
-    if (missions.lost(k) || (v && (v->wrecked || v->health <= 0 || v->wetT > 1.5f))) return missions.fail("That car goes nowhere now");
+    if (missions.lost(k) || (v && gone(*v))) return missions.fail("That car goes nowhere now");
   }
   if (r.lone >= 0) {
     tale::Step up = tale::ride(r.lone, "");

@@ -51,10 +51,10 @@ static const KeySheet &keySheet(int g) {
   static const KeySheet S[GU_N] = {
       {"ON FOOT",
        IC_WALK,
-       {{"W A S D", "Move"}, {"SHIFT", "Sprint"}, {"SPACE", "Jump"}, {"F", "Take a ride"}, {"G", "Skateboard"}, {"J", "Punch"}, {"M", "Map"}},
+       {{"W A S D", "Move"}, {"SHIFT", "Sprint"}, {"SPACE", "Jump"}, {"F", "Take a ride"}, {"G", "Skateboard"}, {"I", "Gear"}, {"J", "Punch"}, {"M", "Map"}},
        {{"MOVE",
          {{"W A S D", "Walk"}, {"SHIFT", "Sprint"}, {"SPACE", "Jump, climb, vault"}, {"X CTRL", "Crouch, sneak"}, {"MOUSE", "Look around"}, {"V", "Look back"}}},
-        {"RIDES, SHOPS", {{"F", "Get in, steal it"}, {"G", "Drop the skateboard"}, {"E", "Buy, answer, go in"}, {"T", "Phone: drive, deliver, buses"}}},
+        {"RIDES, SHOPS", {{"F", "Get in, steal it"}, {"G", "Drop the skateboard"}, {"I", "Your gear"}, {"E", "Buy, answer, go in"}, {"T", "Phone: drive, deliver, buses"}}},
         {"FIGHT",
          {{"J", "Punch, swing, fire"},
           {"K", "Kick"},
@@ -612,6 +612,7 @@ struct Hud {
       case VK_VAN:
       case VK_TRUCK:
       case VK_SEMI:
+      case VK_WORK:
       case VK_BUS:
       case VK_LIMO: return {0x17191b, 0xb08a3c, 0xf2e4bc, 0xf08a28};
     }
@@ -1621,7 +1622,10 @@ struct Hud {
       Ink::Dim d(ink, stripA);
       std::vector<KeyRow> row = keySheet(g).brief;
       if (g == GU_FOOT) deckless(row);
-      if (s.mode == PM_RIDE && gRideOut) row = {{"E", "Get off"}, {"F", "By the other door"}, {"T", "Ride on to a stop"}, {"C", "Camera"}, {"M", "Map"}};
+      if (s.mode == PM_RIDE && gRail.on == 1) row = {{"E", "Sleep until there"}, {"F", "Get off"}, {"C", "Camera"}, {"M", "Map"}};
+      else if (s.mode == PM_RIDE && gRail.on == 9) row = {{"E", "Let me out"}, {"MOUSE", "Look around"}, {"C", "Camera"}, {"M", "Map"}};
+      else if (s.mode == PM_RIDE && gRail.on) row = {{"W S", "Up, down, walk"}, {"SPACE", "Jump"}, {"X", "Get down"}, {"F", "Off"}, {"C", "Camera"}, {"M", "Map"}};
+      else if (s.mode == PM_RIDE && gRideOut) row = {{"E", "Get off"}, {"F", "By the other door"}, {"T", "Ride on to a stop"}, {"C", "Camera"}, {"M", "Map"}};
       else if (s.mode == PM_RIDE) row = {{"E", "Ring the bell"}, {"F", "Stand up, sit down"}, {"W S", "Along the aisle"}, {"T", "Ride on to a stop"}, {"C", "Camera"}, {"M", "Map"}};
       if (s.mode == PM_SPORT) row = sportRow();
       if (g == GU_FOOT && hero.weapon && s.mode != PM_RIDE && s.mode != PM_SPORT)
