@@ -4,6 +4,7 @@ Heights are told as how far a point lies below the land of city_hills.py; at the
 a wall holds ("quays" of the city's file): there the shore stays upright, or as much of it as finds no room.
 """
 import math
+from collections import Counter
 
 import numpy as np
 import shapely
@@ -30,6 +31,17 @@ def areas(g):
 def safe(f, a, b):  # now and then two outlines all but touch
     try: return f(a, b)
     except shapely.errors.GEOSException: return f(shapely.make_valid(a).buffer(0), shapely.make_valid(b).buffer(0), grid_size=.001)
+
+
+def waves(g, still, far, high):
+    """A shore is no line drawn with a ruler: it swings in and out by up to so many metres, told by the place alone, so that two tiles agree. Not where it lies against something firm."""
+    def ring(r):
+        C = np.array(LineString(r.coords).segmentize(far).coords)[:-1]; d = np.roll(C, -1, 0) - np.roll(C, 1, 0); n = np.column_stack([d[:, 1], -d[:, 0]]) / np.maximum(np.hypot(*d.T), 1e-6)[:, None]; x, z = C.T
+        a = .5 * np.sin(x * .83 + 1.9 * np.sin(z * .31)) + .3 * np.sin(z * 1.07 + 1.3 * np.sin(x * .47)) + .35 * np.sin(x * .21 - z * .27)
+        f = np.ones(len(C)) if still.is_empty else np.clip((shapely.distance(shapely.points(C), still) - .6) / 3, 0, 1)
+        return C + n * (a * f * high)[:, None]
+    o = [Polygon(ring(p.exterior), [ring(h) for h in p.interiors if h.length > 12]) for p in areas(g)]
+    return unary_union([q if q.is_valid else q.buffer(0) for q in o])
 
 
 def wobble(g, far):
@@ -72,7 +84,7 @@ class Shore:
         for a, b in zip((0, *s.rings), s.rings):
             near = P[s.wide > a + .05]
             if not len(near): break
-            line = wobble(water.buffer(b, quad_segs=3).simplify(.3 if small else .12), s.long); ring = safe(shapely.difference, line, last) if a else line; last = line
+            line = wobble(water.buffer(b, quad_segs=3).simplify(.4 if small else .3), s.long); ring = safe(shapely.difference, line, last) if a else line; last = line
             if len(near) < len(P): ring = safe(shapely.intersection, ring, MultiPoint(near).buffer(b + 7, quad_segs=2))
             s.zone.append(ring)
         if not quays.front.is_empty:  # right up to the wall, also beyond the last ring
@@ -155,9 +167,11 @@ def spans(E, xy):
     t = STRtree(l); return lambda g: g.area < 90 or len(t.query(g, predicate="intersects")) > 0
 
 
-def culverts(E, xy, wide):
-    """Where a creek goes into a pipe: the place, the way into it, how wide the creek is. E: elements of the map."""
-    end = {}
+def culverts(E, xy, wide, near):
+    """Where a creek goes into a pipe: the place, the way into it, how wide the creek is. E: elements of the map. near(p): a street about and no other water? Then a creek that just ends does so in a
+    drain, and one that just begins comes out of one."""
+    end = {}; W = [q for q in E if q["type"] == "way" and "waterway" in q.get("tags", {}) and len(q.get("geometry", [])) > 1]; meets = Counter(n for q in W for n in set(q["nodes"]))
+    lines = [LineString([xy(g["lat"], g["lon"]) for g in q["geometry"]]) for q in W]; at = STRtree(lines)
     for q in E:
         t = q.get("tags", {})
         if q["type"] != "way" or t.get("waterway") not in ("stream", "river", "canal") or t.get("tunnel") in (None, "no"): continue
@@ -170,6 +184,9 @@ def culverts(E, xy, wide):
         for n in (q["nodes"][0], q["nodes"][-1]):
             if n in end:
                 (a, b) = end[n]; d = math.dist(a, b) or 1; o.append((a, ((b[0] - a[0]) / d, (b[1] - a[1]) / d), wide(q)))
+            elif meets[n] == 1:
+                p = [xy(g["lat"], g["lon"]) for g in q["geometry"]]; a, b = (p[0], p[1]) if n == q["nodes"][0] else (p[-1], p[-2]); d = math.dist(a, b) or 1
+                if near(a) and all(W[k]["id"] == q["id"] for k in at.query(Point(a), predicate="dwithin", distance=6)): o.append((a, ((a[0] - b[0]) / d, (a[1] - b[1]) / d), wide(q)))
     return o
 
 

@@ -243,28 +243,19 @@
       if (n.y < 0) n = -n;
       for (int c = 0; c < 3; c++) lie[key(l.v[l.i[i + c]])] += n;
     }
-    // Most shores: grass over dark wet earth, wide and flat where a river lays down shingle, inside a bend; the shader has the stones. Thrown stone where it is steep near a street, else bare earth. In a wood earth and leaves.
+    // Grass over dark wet earth, wide and flat where a river lays down shingle, inside a bend, and thin where it is too steep for grass. In a wood more of it. The shader has the stones.
     const bool wood = l.k == TC_WOOD;
-    const Finish top = townGround(l.k), earth = S(0x4c3f2e, M_ROCK, .95f), stone = S(0x7a766c, M_ROCK, .92f);
-    for (size_t i = 0; i + 2 < l.i.size(); i += 3) {
-      float dry[3], up = 0;  // above the water; how level by the ground round it: a splinter of a triangle may stand on its edge anywhere
-      vec2 g{0, 0};
-      for (int c = 0; c < 3; c++) {
-        const vec2 q = l.v[l.i[i + c]];
-        dry[c] = gTown.grid(gTown.deep, q.x, q.y) + CURB - l.dip[l.i[i + c]] * .01f;
-        up += norm(lie[key(q)]).y / 3, g = g + q * (1 / 3.f);
-      }
-      const Finish f = up < .70f && l.k != TC_PATH ? (!wood && !gTown.wet(g.x, g.y) && Town::low(gTown.rough(g.x + 9, g.y)) | Town::low(gTown.rough(g.x - 9, g.y)) | Town::low(gTown.rough(g.x, g.y + 9)) | Town::low(gTown.rough(g.x, g.y - 9)) ? stone : earth)
-                       : top;
-      for (int c = 0; c < 3; c++) {
-        const uint32_t k = l.i[i + c];
-        m.st = f;
-        const vec2 q = l.v[k];
-        const float edge = .30f + .35f * (.5f + .5f * sinf(q.x * .9f + 1.7f * sinf(q.y * .7f)));  // how far up it is wet and trodden, never the same for long
-        if (f.mat == M_GRASS && f.param == 0) m.st.rough = lerp(.15f, .95f, sat(dry[c] / (edge * (wood || (dry[c] < 1 && shingleAt(q)) ? 2.2f : 1.f))));
-        else if (dry[c] < .1f) m.st.col = m.st.col * .62f;
-        mesh.i.push_back(m.vert(at(k), norm(lie[key(q)]), q));
-      }
+    m.st = townGround(l.k);
+    const vec3 dryCol = m.st.col;
+    for (uint32_t k : l.i) {
+      const vec2 q = l.v[k];
+      const vec3 n = norm(lie[key(q)]);
+      const float dry = gTown.grid(gTown.deep, q.x, q.y) + CURB - l.dip[k] * .01f;  // above the water
+      if (m.st.mat == M_GRASS && m.st.param == 0) {
+        const float edge = (.30f + .35f * (.5f + .5f * sinf(q.x * .9f + 1.7f * sinf(q.y * .7f)))) * (wood || (dry < 1 && shingleAt(q)) ? 2.2f : 1.f);  // how far up it is wet and trodden, never the same for long
+        m.st.rough = std::min(lerp(.15f, .95f, sat(dry / edge)), lerp(.45f, .95f, sat((n.y - .62f) / .16f)));
+      } else m.st.col = dry < .1f ? dryCol * .62f : dryCol;
+      mesh.i.push_back(m.vert(at(k), n, q));
     }
   }
   // Does the river lay down stones here? Inside a bend: water to both sides of a place on the shore, a little further out.
@@ -312,11 +303,12 @@
             const vec2 p = a + e * (s / L);
             const float w = gTown.waterAt(p.x, p.y), thick = sinf(p.x * .047f + 1.3f * sinf(p.y * .031f)) + sinf(p.y * .059f + 1.7f * sinf(p.x * .023f)) + .35f * sinf(p.x * .31f + p.y * .27f) - (wood ? 1.1f : .55f);
             m.lod = 1;
-            if (r.f() < thick * .9f && !heap) {  // reeds, thinner and lower towards the end of a patch
+            if (thick > .22f && r.f() < thick * .9f && !heap) {  // reeds, lower towards the end of a patch, a few stems together and never one alone
               m.st = S(lerp(vec3{.40f, .42f, .20f}, vec3{.52f, .48f, .27f}, r.f()), M_LEAF, .9f, 0, .78f);
               const float h = (.55f + 1.0f * sat(thick)) * r.r(.65f, 1.2f);
               m.lod = 0;
-              card(p + n * r.r(-.9f * sat(thick), .5f), along + r.r(-1.3f, 1.3f), r.r(.35f, .75f), w - .08f, h, r.f() > .5f);
+              const vec2 o = p + n * r.r(-.9f * sat(thick), .35f);
+              for (int i = 0; i < 3; i++) card(o + vec2{r.r(-.45f, .45f), r.r(-.45f, .45f)}, along + r.r(-1.3f, 1.3f), r.r(.25f, .6f), w - .08f, h * r.r(.6f, 1.05f), r.f() > .5f);
             } else if ((heap && r.chance(.55f)) || (bar && r.chance(.25f)) || r.chance(.02f)) {
               const float R_ = r.r(.07f, .22f) * (heap ? 1.7f : 1), o_ = r.r(-.3f, heap ? 1.6f : .9f);
               const vec2 o = p + n * o_;

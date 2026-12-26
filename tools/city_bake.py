@@ -897,7 +897,9 @@ def tile(ij):
     aside = [g for g in polys(cut(run, U([q for q in (road, serv) if not q.is_empty]))) if not g.intersects(bed_)] if lines else []
     heads = [shore.head(*q[1:]) for q in pick("culvert", M)]
     water = less(less(U(pick("water", M) + [run]), unary_union(aside + [g for g, _ in heads])), blds.buffer(.6)) if lines or heads else U(pick("water", M))
-    if G.land.on and not water.is_empty: water = shore.wobble(water.simplify(.2 if (few := not pick("water", M) and all(w < 3 for _, w in lines)) else .08), 20 if few else 9)
+    if G.land.on and not water.is_empty:
+        few = not pick("water", M) and all(w < 3 for _, w in lines); still = unary_union([q for q in (road, serv, blds) if not q.is_empty] + [g for g, _ in heads] + [l.buffer(.3) for l, _ in pick("quay", M)])
+        water = shore.wobble(shore.waves(water.simplify(.08), still, 5 if few else 3, .25 if few else .55).simplify(.05), 20 if few else 9)
     # pavements: beside every town street, except along fast roads and out in the fields
     town = [r for r in low if r["rank"] >= 2 and not r["tunnel"] and G.town(r)]
     D = [r for r in town if r["core"]]
@@ -1591,7 +1593,7 @@ def main():
     trees = [p for p in trees if (int((p.x - c.x0) // T), int((p.y - c.z0) // T)) not in c.known] + own if (own := fixtures(c, name, roads, nodes, B)) else trees
     c.tree["cut"] = tree(c.cuts + c.bores, lambda q: q.gravel if q in c.bores else q.area(q.W + .1))
     c.tree["held"] = tree(c.walls, lambda w: w.line)
-    c.tree["culvert"] = tree([(Point(p), p, u, w) for p, u, w in shore.culverts(c.el, c.xy, lambda q: creek(c, q))], lambda q: q[0])
+    c.tree["culvert"] = tree([(Point(p), p, u, w) for p, u, w in shore.culverts(c.el, c.xy, lambda q: creek(c, q), lambda p: len(c.tree["road"][0].query(Point(p), predicate="dwithin", distance=70)) > 0 and not len(c.tree["water"][0].query(Point(p), predicate="dwithin", distance=6)))], lambda q: q[0])
     c.tree["firm"] = tree([box(*q["box"]) for q in c.cfg.get("shores_as_they_are", [])])
     c.tree["quay"] = tree([(LineString(q["line"]), q.get("rail", 0)) for q in c.cfg.get("quays", [])], lambda q: q[0])
     c.spans = shore.spans(c.el, c.xy)

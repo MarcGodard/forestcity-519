@@ -122,7 +122,7 @@ static void shoreWalk(const Cue &c, bool *want, int i) {
   static ShoreWalk w;
   static std::vector<Brink> *S = nullptr;
   const int car = (int)c.n[2];
-  if (!S) S = &shoresBy((int)c.n[0], (int)c.n[1], car == 2), w = ShoreWalk();
+  if (!c.done) S = &shoresBy((int)c.n[0], (int)c.n[1], car == 2), w = ShoreWalk();
   const float dt = 1 / 60.f;
   if (w.at >= S->size()) {
     if (w.st >= 0) fprintf(stderr, "shorewalk: %zu shores: straight out %d, a few steps aside %d, STUCK %d; never reached the water %d; waded %d, swam %d, hurt %d\n", S->size(), w.ok, w.aside, w.stuck, w.dry, w.waded, w.swam, w.hurt);
