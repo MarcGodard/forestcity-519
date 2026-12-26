@@ -170,7 +170,7 @@
         m.X = X;
         m.st = steel;
         for (float e : {-.7f, .7f}) m.cyl({x, y + .1f, z + e}, {x, d.high({x, z + e}) - .1f, z + e}, .012f, .012f, 4, false);
-        lights.push_back({xform(X, vec3{x, y - .5f, z}), vec3{.95f, .97f, 1} * 7.f, 15, {0, 0, 0}, 0});
+        lights.push_back({xform(X, vec3{x, y - .5f, z}), vec3{.95f, .97f, 1} * 9.f, 17, {0, 0, 0}, 0});
       }
   }
   void domeLock(const Grounds::Lock &l, float dy, bool fine) {  // a short tunnel through the skin

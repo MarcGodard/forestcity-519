@@ -357,7 +357,7 @@ struct Tennis : Sport {
     foe = sports.facing(TENNIS, ladder());
     if (n < 0 || !courts()[(size_t)n].open()) {
       if (n >= 0 && best < 12 && Sports::free())
-        gDash.hint(in ? "Lights on, nobody here. They play from 7 in the morning until 11 at night" : Grounds::domes().empty() ? "The nets are up, the players are not. Come back in spring" : "Too cold out here. They play under the white domes at Western all winter, 7 to 11", .2f);
+        gDash.hint(in ? "Lights on, nobody here. They play from 7 in the morning until 11 at night" : Grounds::domes().empty() ? "The nets are up, the players are not. Come back in spring" : "Too cold. They play under the white domes at Western, 7 to 11", .2f);
       court = -1;
       return;
     }
@@ -432,7 +432,7 @@ struct Tennis : Sport {
     }
     if (server == 0 && st == TOSS) m.p.y = clampf(m.p.y, std::min(place(0).y * 3.6f, place(0).y * .2f), std::max(place(0).y * 3.6f, place(0).y * .2f));
     m.go(want, 18, 0, dt);
-    m.p.x = clampf(m.p.x, -L - 3.0f, -.6f), m.p.y = clampf(m.p.y, roof() ? -6.4f : -7.5f, roof() ? 6.4f : 7.5f);  // benches between the courts
+    m.p.x = clampf(m.p.x, roof() ? -L - 1.9f : -L - 3.0f, -.6f), m.p.y = clampf(m.p.y, roof() ? -6.4f : -7.5f, roof() ? 6.4f : 7.5f);  // benches between the courts
     spot = {0, -1e3f, 0};
     if (st == PLAY && by == 1 && foe < 2 && over_ < 0) {  // against the easier ones a spot shows where it can be met
       vec3 p = b, v = bv;
@@ -589,7 +589,7 @@ struct Tennis : Sport {
     if (sports.viewT < .1f || len(e - eye) > 9) eye = e, at = a;
     eye = damp(eye, e, 5, dt), at = damp(at, a, 5, dt);
     v = View();
-    v.eye = xform(X, eye), v.at = xform(X, at), v.fov = .92f, v.keep = hero.p;
+    v.eye = xform(X, eye), v.at = xform(X, at), v.fov = roof() ? lerp(.92f, 1.06f, c) : .92f, v.keep = hero.p;
     return true;
   }
   void show() override {
