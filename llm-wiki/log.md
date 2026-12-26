@@ -2,6 +2,8 @@
 
 ## 2026-12-25
 
+- Armour has a gunner's sight instead of a bonnet view, and guns aim at people in the sight: before,
+  a shell or pistol round went for the wall behind them. Words `range` and `view` in `linux/army.inc`.
 - Shops that closed or moved, by public web pages: `closed`, `shops` and the new `renamed` (map has the
   name wrong; kind and hours stay) in `tools/cities/london-on.json`. A closed shop stays until it is known
   who has its place. Shows after the next bake. A front drawn from a photo goes to the next tenant.

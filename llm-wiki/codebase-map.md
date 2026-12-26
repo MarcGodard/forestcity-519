@@ -195,7 +195,7 @@ Trust the files over this table when they disagree.
 - Linux: `linux/port.h` declares stand-ins for the Apple calls the game makes;
   `paint.cpp` (Core Graphics/Core Text on Cairo and FreeType), `sound.cpp`
   (ALSA), `screen.cpp` (X11, GLX, XInput2), `window.inc` (replaces the Cocoa
-  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for the stories: `tales.inc`, `oak.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
+  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for guns and the army: `army.inc`, for the stories: `tales.inc`, `oak.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
   `linux/fonts`.
 - Windows: `linux/port.h`, `paint.cpp`, `window.inc` and `play.inc` as well, with
   `windows/screen.cpp` (Win32, WGL, raw mouse), `sound.cpp` (WASAPI), `posix.cpp`

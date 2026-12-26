@@ -902,7 +902,7 @@ struct Game {
         W.stream(shown.pos, {0, 0, 0});
         fx.step(shown, sdt);
         v = replay.view();
-        sim.seat = sim.glass = false;
+        sim.seat = sim.glass = sim.scope = false;
       }
     }
     if (mode != REPLAY) {
@@ -933,7 +933,7 @@ struct Game {
         v = mcam.update(shown, cd);
         cam.yaw = mcam.yaw;
       }
-      if (mode == TITLE) v = front.fly(dt), sim.seat = sim.glass = false;
+      if (mode == TITLE) v = front.fly(dt), sim.seat = sim.glass = sim.scope = false;
       if (mode == PAUSE) estate.film(v);
       if (mode == PLAY) {
         const vec3 e = v.eye;
@@ -941,7 +941,7 @@ struct Game {
         estate.film(v);
         fair.film(v);
         v.fade *= 1 - beam.dark();
-        if (len(v.eye - e) > .05f) sim.seat = sim.glass = false;  // somebody else's camera
+        if (len(v.eye - e) > .05f) sim.seat = sim.glass = sim.scope = false;  // somebody else's camera
         clips.see(v, sim.seat || sim.glass);
         LAP("frame: Saves::step");
         saves.step(dt);
