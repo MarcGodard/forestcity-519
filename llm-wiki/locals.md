@@ -18,7 +18,7 @@ sources:
 They stand in `src/tale_locals.h`, a line of a table each, in the
 [story kit](stories.md); the small games on a panel are in `src/plays.h`. A task
 that speaks for a real business is **off** until that business has said yes: the
-first word of its line, `NOT_YET` or `YES`. Off means: no person at the door, no marker, no line on
+first word of its line, `NOT_YET` or `AGREED`. Off means: no person at the door, no marker, no line on
 the page. Its shop front stays, as that of every shop on the map.
 
 Everybody who speaks is made up. No task says anything about a business that is
