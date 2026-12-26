@@ -207,7 +207,7 @@ static const Story S = {
              talk({{WENDELL, "Hinges. The man from the school buses waits just past the tracks. Then my back went. I heard it go."},
                    {YOU, "Which way?"},
                    {WENDELL, "Up Talbot, all the way. Can't miss it. I'm going to lie on this lawn for a while."}}),
-             drive(at(-603.8f, -1158.7f), "To the lot past the tracks. Straight up Talbot, he says", 0).whole(.4f).by(300, "missed").later(15, {{WENDELL, "Quick thought. How tall is a truck?"}}).also(roof),
+             drive(at(-632, -1161), "To the other side of the tracks. Straight up Talbot, he says", 0).whole(.4f).by(300, "missed").later(15, {{WENDELL, "Quick thought. How tall is a truck?"}}).also(roof),
              pass(10, "Six skids, one man, no comment"),
              say({{WENDELL, "You went round! I've been up Talbot twice. Well. Once and a half.", !is("missed") && !is("roof")},
                   {WENDELL, "You found the bridge. Everybody finds the bridge. The roof comes out of my half.", is("roof")},
@@ -276,7 +276,7 @@ static const Story S = {
         {"lyle", "SCRAP PRICE", IMRAN, "Imran, from the plant. I think I have found L. He is at the bakery. I am behind a bush. Please come.", When().days(1).hours(9, 17),
          {
              talk({{IMRAN, "White pickup. He has been eating one bun for twenty minutes."}, {IMRAN, "I am not made for this. You go."}}),
-             followCar(1, LYLE, {at(7197, 803), at(7700.9f, 609.4f, 339)}, "Stay behind the white pickup, not too close", 12, 160, 12).also(lastBite),
+             followCar(1, LYLE, {at(7017, 341), at(7086, 520), at(7194, 805), at(7700.9f, 609.4f, 339)}, "Stay behind the white pickup, not too close", 12, 160, 12).also(lastBite),
              put(LYLE, at(7703, 612.5f, 90)),
              talk({{LYLE, "You drove behind me the whole way. You signal very nicely."},
                    {YOU, "The block from Wendell's truck. It's a die. It makes the hinge on a school bus door."},
