@@ -6093,6 +6093,44 @@ struct Fx {
       if (q.t > a && q.t <= b) run(q);
     }
   }
+  // What wheels throw up from a wet road: next to nothing at a walk, a low plume in town, behind a lorry on the highway a cloud
+  void roadSpray(const Snap &s, float dt) {
+    static vec3 at[VEH_MAX];
+    static uint32_t gen[VEH_MAX] = {};
+    static bool splash[VEH_MAX];  // wheels on a wet road under the open sky
+    static int turn = 0;
+    turn++;
+    for (int i = 0; i < VEH_MAX; i++) {
+      const VehS &c = s.veh_[i];
+      if (c.kind < 0 || flies(c.kind) || len(c.p - s.pos) > 80) {
+        gen[i] = 0;
+        continue;
+      }
+      const vec3 v = (c.p - at[i]) / dt;
+      const bool known = gen[i] == c.gen;
+      at[i] = c.p, gen[i] = c.gen;
+      const float sp = len(flat(v));
+      if (!known) splash[i] = false;
+      if (!known || sp < 5 || sp > 75) continue;
+      if ((turn + i) % 8 == 0) {
+        const Ground g = W.ground(c.p.x, c.p.z, c.p.y + .5f);
+        splash[i] = g.surf != SF_GRASS && g.surf != SF_DIRT && c.p.y - g.y < .35f && W.ray(c.p + vec3{0, VEH[c.kind].half.y * 2 + .4f, 0}, {0, 1, 0}, 30) > 29.9f;
+      }
+      if (!splash[i]) continue;
+      const VehSpec &q = VEH[c.kind];
+      const bool two = q.cls != VC_CAR, big = q.half.x > 3.2f;
+      const float k = sat((sp - 5) / 22) * sat(gEnv.wet * 1.3f);
+      const vec3 f = qrot(c.q, {1, 0, 0}), l = qrot(c.q, {0, 0, 1});
+      const float near_ = smooth(80, 30, len(c.p - s.pos));
+      for (float o : {-1.f, 1.f}) {
+        if (two && o > 0) break;
+        for (int n = (int)((22 + 50 * k) * near_ * dt + r.f()); n > 0; n--) {
+          const vec3 p = c.p + f * (q.axR - q.wheelR * r.r(.6f, 1.2f)) + l * (two ? 0.f : o * q.track + r.r(-.12f, .12f)) + vec3{0, q.wheelR * r.r(.2f, .7f), 0};
+          add(p, v * r.r(.30f, .55f) + l * (o * r.r(0, .8f)) + vec3{0, r.r(.3f, 1) * (.4f + 1.6f * k), 0}, r.r(.25f, .5f) + .45f * k, .06f, (.22f + .55f * k) * (big ? 1.5f : 1), {.58f, .60f, .62f}, (.030f + .035f * k) * (big ? 1.3f : 1), VAPOUR, 1.2f, 1.9f);
+        }
+      }
+    }
+  }
   void sim(const Snap &s, float dt) {
     for (auto &q : R.rip)
       if (q.w > 0) {
@@ -6181,6 +6219,7 @@ struct Fx {
         for (int i = rate(8, 6, dt); i > 0; i--)
           add(e.p, {r.r(-.05f, .25f), r.r(.45f, .85f), r.r(-.1f, .1f)}, 2.0f, .06f, .50f, steam, .20f, VAPOUR, -.1f, .4f);
     }
+    if (gEnv.wet > .25f && gEnv.snow < .5f) roadSpray(s, dt);
     for (int i = rate(9, 5, dt); i > 0; i--) {
       vec3 p{r.r(-45, 45), r.r(5, 8), r.r(8, 44)};
       static const unsigned lc[] = {0xc98f24, 0xb0651f, 0xa3942c, 0x94401f};

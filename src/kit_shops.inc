@@ -326,7 +326,7 @@
       if (const float q = std::min(h * .55f, w / std::max(typeW(t, s.substr(0, i), 1), typeW(t, s.substr(i + 1), 1))); q > two) two = q, cut = i;
     if (two > one * 1.2f) {
       typeSet(m, t, s.substr(0, cut), x, y + two * .43f, z, two, ink, emis);
-      typeSet(m, t, s.substr(cut + 1), x, y - two * .43f, z, two, ink, emis);
+      typeSet(m, t, s.substr(cut + 1), x, y - two * .43f, z + .004f, two, ink, emis);  // letters are pictures with an empty rim: where two overlap in one plane the empty one is painted over the other
     } else
       typeSet(m, t, s, x, y, z, one, ink, emis);
   }

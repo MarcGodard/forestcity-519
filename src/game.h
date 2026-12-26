@@ -1001,6 +1001,19 @@ struct Game {
     front.paint(mode == PLAY, mode == REPLAY, shown, v, dt, fb, pw, ph);
     R.stamp("HUD");
   }
+  // Whoever looks out of a vehicle, at the wheel or as a passenger, sits dry; on two wheels nobody does.
+  void cabin(vec3 eye) {
+    R.cab[0] = R.cab[1] = R.cab[2] = {0, 0, 0, 9};
+    for (const VehS &c : shown.veh_) {
+      if (c.kind < 0 || VEH[c.kind].cls != VC_CAR || len(c.p - eye) > 12) continue;
+      const VehSpec &q = VEH[c.kind];
+      const vec3 x[3] = {qrot(c.q, {1, 0, 0}), qrot(c.q, {0, 1, 0}), qrot(c.q, {0, 0, 1})}, m = c.p + x[1] * q.cy;
+      const float h[3] = {q.half.x, q.half.y + .06f, q.half.z + .04f};
+      if (fabsf(dot(eye - m, x[0])) > h[0] || fabsf(dot(eye - m, x[1])) > h[1] || fabsf(dot(eye - m, x[2])) > h[2]) continue;
+      for (int k = 0; k < 3; k++) R.cab[k] = {x[k].x / h[k], x[k].y / h[k], x[k].z / h[k], -dot(x[k], m) / h[k]};
+      return;
+    }
+  }
   void scene(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {  // without anything written over it
     R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
     R.insts.clear();
@@ -1013,6 +1026,8 @@ struct Game {
     W.draw(v.eye, norm(v.at - v.eye));
     edge.draw(v.eye, norm(v.at - v.eye));
     Snow::chart(v.eye);
+    Wet::chart(v.eye);
+    cabin(v.eye);
     {
       const VehS *c = shown.veh >= 0 && shown.mode == PM_CAR ? &shown.veh_[shown.veh] : nullptr;
       shields.step(shown.t, c && gEnv.rain > .02f && W.ray(c->p + vec3{0, VEH[c->kind].half.y * 2 + .4f, 0}, {0, 1, 0}, 30) < 29.9f, c ? dot(shown.vel, qrot(c->q, {1, 0, 0})) : 0, v.eye);
