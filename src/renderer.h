@@ -1598,8 +1598,8 @@ void main(){ int i=gl_VertexID/6,c=gl_VertexID%6; vec2 q=vec2(c==1||c==2||c==4?1
     bool by=i<10000; vec3 B=by?vec3(15.,11.,15.):vec3(34.,18.,34.),v=vec3(-1.2,-(5.2+3.6*h.z),.75); vec3 p=uCam+mod(vec3(h.xy,h11(s*.911+5.)).xzy*B+v*uTime-uCam,B)-B*.5; if(roofAt(p,z)<z+.0008) return;
     vec3 e=p-uCam,dir=normalize(v),sd=normalize(cross(dir,e)); float d=length(e),w=.0008+.0009*h.z,m=max(w,d*.95/uRes.y),al=min(w/m,1.)*(by?smoothstep(7.4,5.,d)*smoothstep(.7,2.,d):smoothstep(17.,11.,d)*smoothstep(4.5,7.,d)); vec3 o=e/d;
     vec3 T=through(p,o); vC=vec4(sky*.5+T,al*(.24+.42*min(lum(T),1.))); vQ.z=-1.; gl_Position=uVP*vec4(p+sd*q.x*m+dir*(q.y*length(v)*.028),1.); return; }
-  if(i<FALL+SPLASH){ if(h.z>share*1.1) return; const float T=.11; float n=uTime/T+h.x,k=mod(floor(n),1021.),a=fract(n); vec2 r=vec2(h11(s*.313+k*.731),h11(s*.577+k*.417)),B=vec2(18.),x=uCam.xz+mod(r*B-uCam.xz,B)-B*.5; float y=groundAt(x); if(y<-9000.) return; vec3 p=vec3(x.x,y+.004,x.y); if(roofAt(p+vec3(0.,.1,0.),z)<z) return;
-    vec3 e=p-uCam; float d=length(e),R=(.010+.034*h.y*h.y*h.y)*(.6+.5*share),m=max(R,d*1.3/uRes.y),al=min(R*R/(m*m),1.)*smoothstep(9.,4.5,d); vec3 rt=normalize(vec3(-e.z,0.,e.x)); vC=vec4(sky*.5+through(p+vec3(0.,.1,0.),e/d)*.35,al*(.12+.12*h.x)); vQ=vec3(q,a); gl_Position=uVP*vec4(p+rt*q.x*m*1.25+vec3(0.,q.y*m*1.15,0.),1.); return; }
+  if(i<FALL+SPLASH){ if(h.z>share*1.1) return; const float T=.125; float n=uTime/T+h.x,k=mod(floor(n),1021.),a=fract(n); vec2 r=vec2(h11(s*.313+k*.731),h11(s*.577+k*.417)),B=vec2(18.),x=uCam.xz+mod(r*B-uCam.xz,B)-B*.5; float y=groundAt(x); if(y<-9000.) return; vec3 p=vec3(x.x,y+.004,x.y); if(roofAt(p+vec3(0.,.1,0.),z)<z) return;
+    vec3 e=p-uCam; float d=length(e),R=(.011+.030*h.y*h.y*(.5+.5*h.y))*(.6+.5*share),m=max(R,d*1.3/uRes.y),al=min(R*R/(m*m),1.)*smoothstep(9.,4.5,d); vec3 rt=normalize(vec3(-e.z,0.,e.x)); vC=vec4(sky*.53+through(p+vec3(0.,.1,0.),e/d)*.48,al*.216*(1.+h.x)); vQ=vec3(q,a); gl_Position=uVP*vec4(p+rt*q.x*m*1.25+vec3(0.,q.y*m*1.15,0.),1.); return; }
   // Drips: a random place about him that lies just outside the edge of something two to five metres up
   if(h.z>smoothstep(.05,.5,share)) return; vec2 B=vec2(26.),x=uCam.xz+mod(vec2(h11(s*.219+2.),h11(s*.417+9.))*B-uCam.xz,B)-B*.5; float y=groundAt(x); if(y<-9000.) return; float a=h.y*6.2832,zz,r0=roofAt(vec3(x.x,y+.3,x.y),z),r1=roofAt(vec3(x.x+cos(a)*.26,y+.3,x.y+sin(a)*.26),zz); if(r0<z||r1>=zz) return; float up=(zz-r1)*459.+.3; if(up<2.1||up>5.5) return;
   float per=.7+1.6*h.x,t=fract(uTime/per+h.y)*per,fall=4.9*t*t; if(fall>up-.05) return; vec3 p=vec3(x.x,y+up-.05-fall,x.y),e=p-uCam; float d=length(e),m=max(.0022,d*1.1/uRes.y); vC=vec4(sky*.55+through(p,e/d),min(.0022/m,1.)*.5*smoothstep(13.,9.,d)); gl_Position=uVP*vec4(p+normalize(vec3(-e.z,0.,e.x))*q.x*m+vec3(0.,q.y*max(.012,9.8*t*.024),0.),1.);
@@ -1609,7 +1609,7 @@ static const char *FS_RAIN = R"GLSL(
 in vec3 vQ; in vec4 vC; out vec4 o;
 void main(){ float a; if(uRainP.z>.5) a=smoothstep(1.,.35,length(vec2(vQ.x,vQ.y*2.-1.)));
   else if(vQ.z<0.) a=(1.-vQ.x*vQ.x)*smoothstep(0.,.35,vQ.y)*smoothstep(1.,.55,vQ.y);
-  else { float t=vQ.z,x=vQ.x/(.40+.60*t),y=vQ.y/(.20+2.6*t*(1.-t)); a=exp(-3.2*(x*x+y*y))*(1.-.45*exp(-9.*x*x)*t)*smoothstep(1.,.6,max(abs(vQ.x),vQ.y))*(1.-t); }      // a breath of water, a little hollow as it opens: from a few steps off nobody sees more
+  else { float t=vQ.z,x=vQ.x/(.40+.60*t),y=vQ.y/(.20+2.6*t*(1.-t)); a=exp(-3.2*(x*x+y*y))*(1.-.45*exp(-9.*x*x)*t)*smoothstep(1.,.6,max(abs(vQ.x),vQ.y))*(1.-t)*(1.+.5*t); }      // a breath of water, a little hollow as it opens: from a few steps off nobody sees more
   a*=vC.a; if(a<.002) discard; o=vec4(vC.rgb*a,a); }
 )GLSL";
 
