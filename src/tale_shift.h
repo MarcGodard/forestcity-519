@@ -120,9 +120,9 @@ static void lastBite(Run &r, float dt) {  // he does not drive off before there 
   Vehicle *v = r.car(1);
   const Vehicle *his = r.his();
   if (v && len(v->v) < 5) r.still = std::max(0.f, r.still - dt / 6);  // everybody stands behind him at a stop sign
-  if (!v || r.k || len(flat(v->p - at(6634.7f, -636).at())) > 1.5f || (his && his->s().cls != VC_BICYCLE)) return;
+  if (!v || r.k || len(flat(v->p - at(6634.7f, -636).at())) > 1.5f || (his && his->s().cls != VC_BICYCLE && len(his->v) > 2)) return;
   v->v = v->w = {0, 0, 0}, r.awayT = 0;
-  gDash.hint("Get a car first. He is on his last bite", .2f);
+  gDash.hint(his ? "He is on his last bite. Be ready" : "Get a car first. He is on his last bite", .2f);
 }
 static bool thumps(Run &r, float) {  // number nine, through the wall
   if (r.t > .6f + r.k * 1.25f) snd.play(SX_THUD, .9f, 0, .55f), snd.play(SX_CLANK, .35f, 0, .6f), r.k++;
@@ -250,7 +250,7 @@ static const Story S = {
              choose("Still going?", {{"Drive it", "refused", 0}, {"No. I'm going home", "refused", 1}}),
              talk({{WENDELL, "No, no. You're right. I'll do it. My back's not so bad."}}).if_(is("refused")),
              put(LYLE, kerb(6010, -712)).if_(!is("refused")),
-             drive(at(5998.8f, -729.6f, 70), "Falcon Street. No hurry", 0).whole(.3f).if_(!is("refused")),
+             drive(at(5999.5f, -728.4f, 70), "Falcon Street. No hurry", 0).whole(.3f).if_(!is("refused")),
              talk({{LYLE, "You're not Wendell."}, {YOU, "He's lying down."}, {LYLE, "Everybody I deal with is lying down. Here. For your evening."}}).if_(!is("refused")),
              choose("Four hundred dollars, in twenties", {{"Take it", "paid", 1}, {"It's between you and Wendell", "paid", 0}}).if_(!is("refused")),
          },
@@ -261,23 +261,23 @@ static const Story S = {
              talk({{ROSA, "The new order runs on number nine. So I went to look at number nine."},
                    {IMRAN, "There is no number nine. There is a press, and a very clean rectangle."},
                    {ROSA, "A ton doesn't walk. Who had a truck here at night?"}}),
-             choose("She counts everything. She is counting you", {{"I drove it. I didn't ask", "told", 1, !is("refused") && !is("looked")}, {"I drove it, and I knew what it was", "told", 1, !is("refused") && is("looked")}, {"Ask Wendell", "told", 2}, {"I don't know", "told", 3}}),
-             talk({{ROSA, "You didn't ask. Well. You're telling me now. Sit up straight.", is("told", 1) && !is("looked")},
-                   {ROSA, "You knew. And you're standing here anyway. Hm. Sit up straight.", is("told", 1) && is("looked")},
-                   {ROSA, "Wendell. I was at his wedding. Both of them.", is("told", 2)},
-                   {ROSA, "Hm. You went a funny colour, but fine.", is("told", 3)}}),
+             choose("She counts everything. She is counting you", {{"I drove it. I didn't ask", "owned", 1, !is("refused") && !is("looked")}, {"I drove it, and I knew what it was", "owned", 1, !is("refused") && is("looked")}, {"Ask Wendell", "owned", 2}, {"I don't know", "owned", 3}}),
+             talk({{ROSA, "You didn't ask. Well. You're telling me now. Sit up straight.", is("owned", 1) && !is("looked")},
+                   {ROSA, "You knew. And you're standing here anyway. Hm. Sit up straight.", is("owned", 1) && is("looked")},
+                   {ROSA, "Wendell. I was at his wedding. Both of them.", is("owned", 2)},
+                   {ROSA, "Hm. You went a funny colour, but fine.", is("owned", 3)}}),
              say({{WENDELL, "It's me. Lyle sent a picture of my truck. Orange squares on a big tank, a billboard, tracks. That's all I can see."},
                   {WENDELL, "Tell Rosa... no. I'll tell Rosa."}}),
              findCar(0, at(6215, -3880), 380, "Find the truck. Orange squares on a tank, tracks beside it").help("There is one tank like that in town, off Oxford Street East"),
              take(at(6174.4f, -3902.6f), NOTHING, "the paper on the seat", "Look into the cab"),
              say({{YOU, "One block tool steel, 950 kilos. Bought as scrap. L., Pension Lane."}, {ROSA, "Scrap. My number nine. Find me this L."}}),
          },
-         {{150, 0, ""}, {0, 2, "Told Rosa the truth", -1, 0, 0, is("told", 1)}, {0, -4, "Lied to Rosa", -1, 0, 0, is("told", 3) && !is("refused")}}, "Bought as scrap"},
+         {{150, 0, ""}, {0, 2, "Told Rosa the truth", -1, 0, 0, is("owned", 1)}, {0, -4, "Lied to Rosa", -1, 0, 0, is("owned", 3) && !is("refused")}}, "Bought as scrap"},
 
         {"lyle", "SCRAP PRICE", IMRAN, "Imran, from the plant. I think I have found L. He is at the bakery. I am behind a bush. Please come.", When().days(1).hours(9, 17),
          {
              talk({{IMRAN, "White pickup. He has been eating one bun for twenty minutes."}, {IMRAN, "I am not made for this. You go."}}),
-             followCar(1, LYLE, {at(7017, 341), at(7086, 520), at(7194, 805), at(7701.6f, 611.3f, 339)}, "Stay behind the white pickup, not too close", 12, 160, 12).also(lastBite),
+             followCar(1, LYLE, {at(7017, 341), at(7086, 520), at(7194, 805), at(7701.6f, 611.3f, 339)}, "Stay behind the white pickup, not too close", 12, 200, 12).also(lastBite),
              put(LYLE, at(7709, 610.8f, 160)),
              talk({{LYLE, "You drove behind me the whole way. You signal very nicely."},
                    {YOU, "The block from Wendell's truck. It's a die. It makes the hinge on a school bus door."},
