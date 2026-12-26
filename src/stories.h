@@ -1566,7 +1566,7 @@ inline void Stories::card(bool help) {
   std::vector<int> o;
   for (int i = 0; i < (int)q.pick.size(); i++)
     if (q.pick[i].only.ok(run_->m)) o.push_back(i);
-  const float w = std::min(600.f, ink.W - 60), H = 74 + o.size() * 40 + 34, x = (ink.W - w) * .5f, y = ink.H - H - 110;
+  const float w = std::min(600.f, ink.W - 60), H = 74 + o.size() * 40 + 34, x = std::min((ink.W - w) * .5f, q.art ? ink.W - std::min(330.f, ink.W * .27f) - 60 - w : ink.W), y = ink.H - H - 110;  // beside the picture, not over it
   ink.plate(x, y, w, H, .9f, 12);
   ink.fit(FN_CAPS, 20, x + 26, y + 32, Ink::C(COL), q.task, w - 52);
   float yy = y + 74;
