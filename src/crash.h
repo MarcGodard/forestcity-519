@@ -1488,7 +1488,7 @@ static void driveCar(Shell &b, float dt) {
   c.thr = damp(c.thr, fabsf(thr), 12, dt);
   c.v.y -= G_ * dt;
   if (c.pushed) {  // 900 N are what a man has for a while: walking pace on the flat, slower with weight, a few percent uphill and no more
-    const float to = c.in.thr * 1.2f * std::min(1.1f, sqrtf(1400 / m)) * (c.in.thr < 0 ? .6f : 1.f);
+    const float to = c.in.thr * 1.35f * std::min(1.1f, sqrtf(1400 / m)) * (c.in.thr < 0 ? .6f : 1.f);
     if (c.in.thr != 0) c.v += b.X * (clampf((to - sp) * 1500 * sgn(c.in.thr), 0, 900) * sgn(c.in.thr) / m * G_ / 9.81f * dt);
     if (c.in.thr * sp < -.01f) brk = 1;  // it rolls back on him: his foot is on the brake
     brk = std::max(brk, .06f * std::max(0.f, a - 2));  // no faster than he can run

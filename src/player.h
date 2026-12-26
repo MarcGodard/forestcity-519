@@ -1358,7 +1358,7 @@ struct Player {
   float stuckT = 0;
   static bool pushable(const Vehicle &c) { return !twoWheels(c) && !flies(c.kind) && !armoured(c.kind) && c.kind != VK_TRAILER && c.s().mass < 4000; }
   vec3 pushSpot(const Vehicle &c) const {
-    vec3 p = c.at({c.s().door.x - .22f, 0, homeSide(c) * (c.s().half.z + .24f)});
+    vec3 p = c.at({c.s().door.x - .12f, 0, homeSide(c) * (c.s().half.z + .03f)});
     p.y = floorAt(p, c.p.y + .75f);
     return p;
   }
@@ -1397,7 +1397,7 @@ struct Player {
     c.mode = VM_SIM, c.idle = 0, c.engine = false, c.pushed = c.his = true;
     c.in = VehCtl();
     c.in.thr = go_, c.in.steer = in.across();
-    c.door = std::min(1.f, std::max(0.f, c.door) + dt * 3.6f);
+    c.door = std::min(.8f, std::max(0.f, c.door) + dt * 3.6f);
     const float v = c.speed();
     hv = flat(carVel(c, hero.p));
     hero.p += hv * dt + flat(to - hero.p) * std::min(1.f, 9 * dt);
@@ -1410,7 +1410,7 @@ struct Player {
     const auto &f = carArt.info[c.kind];
     const float a = c.door * 1.12f, kx = gFit[c.kind].x;
     lever[side_ < 0] = c.at(f.helm + vec3{-.03f, f.helmR * .25f, side_ * f.helmR * .95f});
-    lever[side_ > 0] = c.at({c.s().door.x + .52f * kx - .80f * kx * cosf(a), c.s().cy + .28f, side_ * (c.s().half.z + .80f * kx * sinf(a))});
+    lever[side_ > 0] = c.at({c.s().door.x + .52f * kx - .86f * kx * cosf(a), std::min(c.s().cy + c.s().half.y - .06f, 1.42f), side_ * (c.s().half.z + .86f * kx * sinf(a))});  // upper corner of its frame
     leverEye = hero.p + F * 9.f + vec3{0, 1.2f, 0}, leverOn = true, stowT = .4f;
     stuckT = go_ != 0 && fabsf(v) < .08f ? stuckT + dt : 0;
     if (stuckT > 1.5f) gDash.hint(F.y + c.fwd().y * sgn(go_) > .02f ? "Too steep to push" : "Something is in the way", .2f);
