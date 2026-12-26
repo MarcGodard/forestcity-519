@@ -64,6 +64,11 @@ static When gusIs() {
 }
 
 // The only bridge that is too low for a truck stands at -614, -1120. The way round: Piccadilly, over the tracks on Richmond, back along Oxford.
+static void roof(Run &r, float) {  // the bridge says it itself, see LowBridge; he can back out and go round
+  static int had = 0;
+  if (r.t < .1f) had = lowBridge.caught;
+  if (lowBridge.caught > had) r.m.set("roof", 1);
+}
 // ---- the freight across Richmond Street: the gates are down from 17.39 to 19.07, it stands and backs up at 17.9 ----
 static const Trains::Cross *gates() {
   for (auto &c : trains.cross)
@@ -165,7 +170,7 @@ static const Story S = {
         {"GUS", gus, at(6586, 181, 45), When().if_({tuesday}), {{"Tuesdays I teach. He writes it down. You can't write it down."}}},
     },
     {
-        {0, VK_TRUCK, at(-489, -802, 249.5f), GREEN, 1, stage(1, 1), 2},
+        {0, VK_TRUCK, at(-496.2f, -802, 249.5f), GREEN, 1, stage(1, 1), 2},
         {0, VK_TRUCK, at(6172, -3905, 90), GREEN, .9f, stage(4, 4), 2},
         {0, VK_TRUCK, TRUCK, GREEN, .9f, stage(0, 7) || !is("kept", 0), 2},
         {1, VK_PICKUP, at(6582, -657, 339), WHITE, 1, stage(5, 5)},
@@ -185,7 +190,7 @@ static const Story S = {
              choose("For press two", {{"Tea, black", "milk", 0}, {"Tea, milk in first", "milk", 1}, {"Coffee, milk", "milk", 0}}),
              choose("For Joan", {{"Large, one sugar", "large", 1}, {"Small, one sugar", "large", 0}, {"Large, no sugar", "large", 0}}),
              take(BUN, BAG, "the tray", "Take the tray"),
-             give(ROSA, "the coffee", "Back to Rosa. Hot, and still in the cups").smooth("COFFEE", "spilt").by(260, "cold"),
+             give(ROSA, "the coffee", "Back to Rosa. Hot, and still in the cups").smooth("COFFEE", "spilt").by(300, "cold"),
              talk({{ROSA, "Four of four. I have people here twenty years who can't do that.", cups(4, 4)},
                    {ROSA, "Press two has a coffee now. He is being brave about it.", cups(2, 3) && !is("milk")},
                    {ROSA, "Close. Somebody in there is being brave about it.", cups(2, 3) && is("milk")},
@@ -201,11 +206,13 @@ static const Story S = {
              talk({{WENDELL, "Hinges. The man from the school buses waits just past the tracks. Then my back went. I heard it go."},
                    {YOU, "Which way?"},
                    {WENDELL, "Up Talbot, all the way. Can't miss it. I'm going to lie on this lawn for a while."}}),
-             drive(at(-603.8f, -1158.7f), "To the lot past the tracks. Straight up Talbot, he says", 0).whole(.12f).by(300, "missed").later(15, {{WENDELL, "Quick thought. How tall is a truck?"}}),
+             drive(at(-603.8f, -1158.7f), "To the lot past the tracks. Straight up Talbot, he says", 0).whole(.4f).by(300, "missed").later(15, {{WENDELL, "Quick thought. How tall is a truck?"}}).also(roof),
              pass(10, "Six skids, one man, no comment"),
-             say({{WENDELL, "You went round! I've been up Talbot twice. Well. Once and a half.", !is("missed")}, {WENDELL, "He went for a coffee. He'll be back. Nobody else has hinges.", is("missed")}}),
+             say({{WENDELL, "You went round! I've been up Talbot twice. Well. Once and a half.", !is("missed") && !is("roof")},
+                  {WENDELL, "You found the bridge. Everybody finds the bridge. The roof comes out of my half.", is("roof")},
+                  {WENDELL, "He went for a coffee. He'll be back. Nobody else has hinges.", is("missed")}}),
          },
-         {{350, 2, "Got the hinges to the school buses", -1, 0, 0, !is("missed")}, {200, 1, "Got the hinges to the school buses", -1, 0, 0, is("missed")}}, "The roof is still on", kerb(-480, -806)},
+         {{350, 2, "Got the hinges to the school buses", -1, 0, 0, !is("missed") && !is("roof")}, {200, 1, "Got the hinges to the school buses", -1, 0, 0, is("missed") || is("roof")}}, "Forty thousand hinges, minus none", kerb(-480, -806)},
 
         {"train", "THE 5:54", WENDELL, "Wendell. We're down for want of a switch the size of a thumb. Meet me on Richmond, by the tracks, before five.", When().days(1).hours(12, 17),
          {
@@ -259,7 +266,7 @@ static const Story S = {
                    {ROSA, "Hm. You went a funny colour, but fine.", is("told", 3)}}),
              say({{WENDELL, "It's me. Lyle sent a picture of my truck. Orange squares on a big tank, a billboard, tracks. That's all I can see."},
                   {WENDELL, "Tell Rosa... no. I'll tell Rosa."}}),
-             findCar(0, at(6300, -3850), 420, "Find the truck. Orange squares on a tank, tracks beside it").help("There is one tank like that in town, off Oxford Street East"),
+             findCar(0, at(6215, -3880), 380, "Find the truck. Orange squares on a tank, tracks beside it").help("There is one tank like that in town, off Oxford Street East"),
              take(at(6174.4f, -3902.6f), NOTHING, "the paper on the seat", "Look into the cab"),
              say({{YOU, "One block tool steel, 950 kilos. Bought as scrap. L., Pension Lane."}, {ROSA, "Scrap. My number nine. Find me this L."}}),
          },
