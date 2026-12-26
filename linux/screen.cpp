@@ -214,6 +214,17 @@ void platFull() {
   e.xclient.data.l[3] = 1;
   XSendEvent(D, DefaultRootWindow(D), False, SubstructureRedirectMask | SubstructureNotifyMask, &e);
 }
+bool platWhole() {
+  Atom type;
+  int form;
+  unsigned long n = 0, more = 0;
+  unsigned char *p = nullptr;
+  bool on = false;
+  if (XGetWindowProperty(D, W, aState, 0, 32, False, XA_ATOM, &type, &form, &n, &more, &p) == Success && p && form == 32)
+    for (unsigned long i = 0; i < n; i++) on |= ((Atom *)p)[i] == aFull;
+  if (p) XFree(p);
+  return on;
+}
 static void take(XEvent &e) {
   auto put = [](PlatEv t, int c = 0, bool d = false, float x = 0, float y = 0) { Q.push_back({t, c, d, x, y}); };
   switch (e.type) {

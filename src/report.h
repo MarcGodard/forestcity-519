@@ -5,12 +5,19 @@
 //      per cause. In it: version, system, graphics card, city, place, what he
 //      did, seconds played, and where in the program it was, as distances from its
 //      beginning (tools/crash_names.py makes names of them). Nothing about him.
+//      The same way go how fast a session ran (speed.h), and what he finds wrong
+//      himself (trouble.h). Nothing goes before he has chosen, but for what he
+//      sends by his own hand.
 //
 //        crash.txt    written while the program dies, with calls that are safe then
 //        report.txt   the same, waiting for the server. report.tries: a dot for each try
 //        loading.txt  is there from the start to the title only. Found by the next start, that one did not get so far. It may have been closed by
 //                     force or the power went, so only the third start in a row on a computer that has stayed on tells of two such
 //        reports.off  the switch in the options. Here and not among them, for a game that breaks before it has read those must send as well
+//        reports.yes  he has said yes. With neither of the two he is asked on the title, and until then all waits here
+//        speed.txt    the session that runs, written once a minute with the number of its process, so that one that ends hard is not lost
+//        speed-N.txt  waiting for the server, five at most
+//        trouble-N.json  what he has sent and the server has not taken yet, ten at most and for 30 days
 //      What ends after the title without a crash leaves nothing: closed by force, power gone, or no memory left look the same from here.
 // ============================================================================
 #ifndef GAME_BUILD  // which commit, from scripts/build-flags.sh
@@ -204,7 +211,7 @@ struct Wreckage {
 };
 
 struct Report {
-  bool tell = true;  // the option
+  bool tell = true, said = false;  // the option; whether he has ever chosen
   static const char *trial() {  // a server on this computer, and reports from a build without a version
     const char *e = getenv("GRIDLOCK_REPORTS");
     return e && !strncmp(e, "http://127.0.0.1:", 17) ? e : nullptr;
@@ -223,6 +230,7 @@ struct Report {
     snprintf(Wreckage::marker, sizeof Wreckage::marker, "%s/loading.txt", dir.c_str());
     system();
     tell = !Shelf::kind(dir + "/reports.off");
+    said = !tell || Shelf::kind(dir + "/reports.yes");  // whoever had it off stays off, and is not asked
     std::string was;
     int short_ = 0;
     const bool left = Shelf::read(Wreckage::marker, was), crashed = !access(Wreckage::path, R_OK);
@@ -241,7 +249,7 @@ struct Report {
     Wreckage::before = std::set_terminate(Wreckage::ended);
     Wreckage::armed = true;
     Wreckage::arm();
-    allow(), send();
+    allow(), left_(), send(true);
   }
   bool able() const { return !dir.empty(); }
   // The window stands: the graphics card has a name.
@@ -249,13 +257,62 @@ struct Report {
     if (dir.empty()) return;
     const char *a = (const char *)glGetString(GL_RENDERER), *b = (const char *)glGetString(GL_VERSION);
     card = std::string(a ? a : "?") + ", " + (b ? b : "?");
+    machine.look(), speed.power();
     city = gTown.on ? gTown.file : "new-york";
     compose();
     stage("window");
   }
-  void leave() {  // on every way out: no thread may outlive what it uses
-    line.hang();
+  void leave(bool cut = true) {  // on every way out: no thread may outlive what it uses. cut: bye() does not come after it
+    if (cut) line.hang();
     arrived();
+  }
+  // What the window has left to do when it is gone. send: false when the game starts again at once, which then does it.
+  void bye(bool send_) {
+    if (dir.empty()) return;
+    if (mine) keep(true), mine = false, left_();
+    if (!send_) return line.hang();
+    send();
+    for (int i = 0; i < 60 && (line.busy() || again); i++) {
+      if (!line.busy()) again = false, send();
+      usleep(50000);
+    }
+    line.hang();
+  }
+  bool asks() const { return able() && !said; }
+  bool telling() const { return tell && said; }
+  void choose(bool yes) {
+    if (dir.empty()) return;
+    said = true, tell = yes;
+    if (yes) Shelf::note(dir + "/reports.yes", "");
+    else Shelf::drop(dir + "/reports.yes");
+    allow(), send();
+  }
+  // What goes along with his own words. Also shape of the server, src/inbox.js.
+  std::string facts(bool title, const std::string &page) const {
+    static const char *const M[] = {"on foot", "on the skateboard", "", "", "falling", "swimming", "getting in", "riding along", "playing a game"};
+    std::string s = head_() + speed.common(), on = title ? "at the title" : (unsigned)hero.mode < 9 ? M[hero.mode] : "?";
+    if (!title && hero.riding() && hero.veh >= 0) on = std::string("in or on: ") + cars.v[hero.veh].name();
+    if (!page.empty()) on += ", page " + page;
+    std::string street = title ? "" : Hud::address(gMap.nameAt(hero.p), hero.p), part;
+    if (gTown.on && !gTown.district.empty() && !title) part = gTown.text(gTown.district[gTown.districtOf(hero.p.x, hero.p.z)].name);
+    if (!part.empty()) street += (street.empty() ? "" : ", ") + part;
+    street = Net::plain(street, 150);
+    s += "place=" + (street.empty() ? std::string(title ? "the title" : "no street near") : street) + fmt("\nat=%.0f %.0f, height %.0f\n", hero.p.x + 0., hero.p.z + 0., hero.p.y + 0.);
+    s += "on=" + Machine::clean(on) + "\ntime=" + Env::clock(gEnv.hour) + ", " + Env::date(gEnv.day, false) + "\nweather=" + sky() + fmt(", %.0f C", gEnv.temp + 0.) + "\ncompany=" + (net.on() ? "online" : "alone") + "\nspeed=" + speed.recent() + "\n";
+    for (auto &l : diary.l) s += "log=" + l + "\n";
+    return s;
+  }
+  std::string speedNow() const { return head_() + speed.lines(true); }
+  std::string crashNow() const { return Wreckage::head[Wreckage::cur]; }
+  bool post(const std::string &body) {  // his own words: he has seen it and said so, whatever the option says
+    if (dir.empty()) return false;
+    int i = 1;
+    while (i <= 10 && Shelf::kind(dir + fmt("/trouble-%d.json", i))) i++;
+    if (i > 10) return false;
+    const std::string f = dir + fmt("/trouble-%d.json", i);
+    if (!Shelf::note(f, body)) return Shelf::drop(f + ".tmp"), false;
+    newest = f, send();
+    return true;
   }
   void allow() {  // the switch
     if (dir.empty()) return;
@@ -263,10 +320,13 @@ struct Report {
     if (tell) return Shelf::drop(dir + "/reports.off");
     Shelf::note(dir + "/reports.off", "");
     for (const char *n : {"/crash.txt", "/report.txt", "/report.tries", "/loading.txt"}) Shelf::drop(dir + n);
+    if (mine) Shelf::drop(dir + "/speed.txt");
+    for (int i = 1; i <= 5; i++) Shelf::drop(dir + fmt("/speed-%d.txt", i));
   }
   void arrived() {
     if (!loading) return;
     loading = false;
+    speed.load = Net::real() - began;
     if (!dir.empty()) ::unlink(Wreckage::marker);
   }
   void step(float dt, bool title) {  // once a picture
@@ -276,6 +336,9 @@ struct Report {
     if ((t += dt) < 1) return;
     t = 0, scene = title ? "title" : "play";
     compose();
+    diaries(title);
+    if (again && !line.busy()) again = false, send();
+    if (Net::real() - keptAt > 60) keptAt = Net::real(), speed.power(), keep(false);
     rehearse();
   }
   // It ends by itself because something it needs is missing or refused.
@@ -292,7 +355,52 @@ struct Report {
   bool loading = true;
   double secs = 0, began = Net::real();
   float t = 0;
+  bool mine = true, again = false;  // mine: speed.txt is of this process; again: something came while the thread was busy
+  double keptAt = Net::real();
+  std::string newest;  // the file of the words he has just sent
   Web line;
+
+  std::string head_() const { return std::string("version=") + GAME_VERSION + "\nbuild=" + GAME_BUILD + "\nsystem=" + Machine::clean(os) + "\ncard=" + Machine::clean(card) + "\n"; }
+  static std::string sky() { return gEnv.rain > .05f ? gEnv.white > .5f ? "snow" : "rain" : gEnv.fog > .25f ? "fog" : gEnv.cloud > .6f ? "clouds" : "clear"; }
+  void keep(bool well) const {  // without waiting for the disk: that would be a slow picture of our own making
+    if (!telling() || !mine || !speed.enough()) return;
+    const std::string f = dir + "/speed.txt", s = fmt("pid=%d\nboot=", (int)getpid()) + boot + "\n" + head_() + speed.lines(well);
+    FILE *o = fopen((f + ".tmp").c_str(), "wb");
+    if (!o) return;
+    const bool ok = fwrite(s.data(), 1, s.size(), o) == s.size();
+    if (!fclose(o) && ok) rename((f + ".tmp").c_str(), f.c_str());
+  }
+  void left_() {  // a session that is over goes among those that wait, without the two lines that say whose it was
+    const std::string f = dir + "/speed.txt";
+    std::string s;
+    if (!Shelf::read(f, s)) return;
+    if (same(field(s, "boot")) && runs(atoi(field(s, "pid").c_str()))) return void(mine = false);  // the game is open twice: the first one measures
+    const size_t a = s.find("version=");
+    int i = 1;
+    while (i <= 5 && Shelf::kind(dir + fmt("/speed-%d.txt", i))) i++;
+    if (i > 5) {  // no line for a long time: the oldest goes
+      for (i = 1; i < 5; i++) Shelf::move(dir + fmt("/speed-%d.txt", i + 1), dir + fmt("/speed-%d.txt", i));
+      Shelf::drop(dir + "/speed-5.txt");
+    }
+    if (a != std::string::npos && telling()) Shelf::note(dir + fmt("/speed-%d.txt", i), s.substr(a));
+    Shelf::drop(f);
+  }
+  void diaries(bool title) {  // once a second: what has changed
+    static const char *const M[] = {"on foot", "on the skateboard", "", "", "falls", "swims", "", "rides along", "plays a game"};
+    static int mode = -1, veh = -1, page = 0, job = -1;
+    static bool on = false, there = false;
+    static std::string w;
+    if (title != there) there = title, diary.add(title ? "at the title" : "on the street");
+    if (const std::string now_ = sky(); w != now_) w = now_, diary.add("weather: " + w);
+    if (on != net.on()) on = net.on(), diary.add(on ? "online" : "alone");
+    if (title) return;
+    if (job != missions.cur) job = missions.cur, diary.add(job < 0 ? "no job" : fmt("job %d", job));
+    const int v = hero.riding() ? hero.veh : -1;
+    if (mode == hero.mode && veh == v) return;
+    mode = hero.mode, veh = v;
+    if (v >= 0) diary.add(std::string("gets into: ") + cars.v[v].name());
+    else if ((unsigned)mode < 9 && *M[mode]) diary.add(M[mode]);
+  }
 
   static bool runs(int pid) {  // a second copy, started while the first is still loading
 #ifdef _WIN32
@@ -303,22 +411,55 @@ struct Report {
   }
   // Asks nothing of the start: a thread does it, and only when there is something. But where the game broke before its title it may do so again at once: then the
   // start waits for the answer, a few seconds at most.
-  void send() {
-    const std::string f = dir + "/report.txt", tries = dir + "/report.tries";
+  struct Letter {
+    const char *path, *key;  // key: what the text is in the JSON, none: it is JSON already
+    std::string file;
+  };
+  void send(bool start = false) {
+    if (line.busy()) return void(again = true);
+    std::vector<Letter> l;
+    const std::string f = dir + "/report.txt", tries = dir + "/report.tries", own = newest;
     std::string s, t;
-    if (!tell || !Shelf::read(f, s)) return;
-    Shelf::read(tries, t);
-    if (t.size() >= 5) return Shelf::drop(f), Shelf::drop(tries);
-    if (FILE *q = fopen(tries.c_str(), "ab")) fputc('.', q), fclose(q);
+    if (telling() && Shelf::read(f, s)) {
+      Shelf::read(tries, t);
+      if (start && t.size() >= 5) Shelf::drop(f), Shelf::drop(tries);
+      else {
+        if (FILE *q = start ? fopen(tries.c_str(), "ab") : nullptr) fputc('.', q), fclose(q);
+        l.push_back({"/report", "report", f});
+      }
+    }
+    for (int i = 1; i <= 5 && telling(); i++)
+      if (const std::string q = dir + fmt("/speed-%d.txt", i); Shelf::kind(q) == 1) l.push_back({"/speed", "speed", q});
+    for (int i = 1; i <= 10; i++) {
+      const std::string q = dir + fmt("/trouble-%d.json", i);
+      struct stat st;
+      if (stat(q.c_str(), &st)) continue;
+      if (time(nullptr) - st.st_mtime > 30 * 86400) Shelf::drop(q);
+      else l.push_back({"/trouble", nullptr, q});
+    }
+    if (l.empty()) return;
     std::string to = Net::server();
     to = trial() ? trial() : (to.compare(0, 6, "wss://") ? "http://" : "https://") + to.substr(to.find("://") + 3);
     line.base = to.substr(0, to.find('/', 8));
-    line.start([this, s, f, tries] {
-      std::string body = "{\"report\":" + Js::quote(s.substr(0, 6000)) + "}", none;
-      const int k = line.ask("POST", "/report", "", body, none);
-      if (k >= 200 && k < 500 && k != 404 && k != 429) Shelf::drop(f), Shelf::drop(tries);
+    line.start([this, l, tries, own, no = trouble.no] {
+      const char *full = "";  // this server wants no more of these today, or does not know them yet
+      int k = 1;
+      for (auto &q : l) {
+        const bool his = q.file == own;
+        std::string body, none;
+        if (k && strcmp(q.path, full) && Shelf::read(q.file, body)) {
+          if (q.key) body = std::string("{\"") + q.key + "\":" + Js::quote(body.substr(0, 6000)) + "}";
+          k = line.ask("POST", q.path, "", body, none);
+          const bool taken = k >= 200 && k < 500 && k != 404 && k != 429;
+          if (taken) Shelf::drop(q.file);
+          if (taken && !strcmp(q.path, "/report")) Shelf::drop(tries);
+          if (k && !taken) full = q.path;
+          if (his) trouble.answer = no * 8 + (!taken ? Trouble::WAITS : k < 300 ? Trouble::SENT : Trouble::REFUSED);
+        } else if (his)
+          trouble.answer = no * 8 + Trouble::WAITS;
+      }
     });
-    if (field(s, "scene") == "loading")
+    if (start && field(s, "scene") == "loading")
       for (int i = 0; i < 80 && line.busy(); i++) usleep(50000);
   }
   static std::string field(const std::string &s, const char *k) {
@@ -411,4 +552,5 @@ struct Report {
   }
 };
 static Report report;
+static bool troubleSend(const std::string &body) { return report.post(body); }
 static void gaveUp(const char *kind, const char *name, const char *log) { report.fail(kind, std::string(name) + ": " + log); }

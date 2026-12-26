@@ -305,6 +305,7 @@ enum Key {
   K_FIRE,
   K_AIM,
   K_CLIP,  // Y
+  K_WRONG,  // 0
   K_SPEAK,  // ~
   K_RADIO,  // 6
   K_COUNT

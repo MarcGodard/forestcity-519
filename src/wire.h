@@ -348,6 +348,7 @@ struct Wire {
     }
     return fail("The server could not prove who it is."), false;
   }
+ public:
   static std::string base64(const unsigned char *p, size_t n) {
     static const char *A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     std::string o;
@@ -357,6 +358,7 @@ struct Wire {
     }
     return o;
   }
+ protected:
 
  public:
   static std::string pack64(const std::string &s) { return base64((const unsigned char *)s.data(), s.size()); }

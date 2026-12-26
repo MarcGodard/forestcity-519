@@ -767,6 +767,9 @@ struct Game {
     };  // consumed here, so a frame without a sim tick cannot toggle twice
     front.apply(dt);
     if (mode != PLAY && (net.to.empty() || !friends.live)) net.typing = false;
+    trouble.live = (mode == TITLE || mode == PAUSE) && front.page == Front::WRONG;
+    if (!trouble.live && trouble.stage == Trouble::SENDING) trouble.step();
+    if (pressed(K_WRONG) && front.mayTell()) trouble.want = true, trouble.street = false;
     account.live = (mode == TITLE || mode == PAUSE) && front.page == Front::ONLINE;
     if (net.entered) come();
     const bool speaks = (mode == PLAY || (mode == PAUSE && front.page == Front::PHONE)) && !net.typing;
@@ -995,14 +998,28 @@ struct Game {
     R.nearZ = was, R.flatLight = false;
   }
   void draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
-    if ((mode == TITLE || mode == PAUSE) && front.page == Front::GAMES) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale, true, gamesPage.who());
+    if (trouble.want) front.unnamed(ink.blank);
+    show(v, dt, fb, pw, ph, scale);
+    if (!trouble.want) return;
+    ink.blank.clear();
+    trouble.take(pw, ph, report.facts(mode == TITLE, front.pageName(mode == PAUSE)));
+    if (mode == REPLAY) endReplay();
+    const bool play = mode == PLAY;
+    if (play) mode = PAUSE, front.openPause();
+    front.openTrouble(play);
+    memset(in.hit, 0, sizeof in.hit);
+  }
+  void show(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
+    const bool bare = trouble.want && (trouble.street || front.named());  // the street without the page over it
+    if (bare) scene(v, dt, fb, pw, ph, scale);
+    else if ((mode == TITLE || mode == PAUSE) && front.page == Front::GAMES) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale, true, gamesPage.who());
     else if ((mode == TITLE || mode == PAUSE) && front.page == Front::THINGS && (!thingsPage.tab || thingsPage.self())) personPage.scene(hero.p, fb, pw, ph, scale, true, &player.look);
     else if ((mode == TITLE || mode == PAUSE) && front.page == Front::PERSON) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale);
     else if (mode == PAUSE && front.page == Front::CUSTOM && customShop.mine()) customShop.scene(hero.p, fb, pw, ph, scale);
     else scene(v, dt, fb, pw, ph, scale);
     if (Cost::without(Cost::OVER)) return;
     LAP("draw: HUD (front.paint)");
-    front.paint(mode == PLAY, mode == REPLAY, shown, v, dt, fb, pw, ph);
+    front.paint(mode == PLAY || (bare && mode == PAUSE), mode == REPLAY, shown, v, dt, fb, pw, ph);
     R.stamp("HUD");
   }
   // Whoever looks out of a vehicle, at the wheel or as a passenger, sits dry; on two wheels nobody does.
@@ -1119,7 +1136,7 @@ static int mapKey(int code) {
       {49, K_OLLIE},      {38, K_KICK},       {40, K_HEEL},      {37, K_SHOVE}, {32, K_TRE},   {34, K_HARD},  {31, K_IMP},   {45, K_INDY},
       {46, K_METHOD},     {6, K_REPLAY},      {8, K_CAM},        {15, K_RESET}, {11, K_MUSIC}, {35, K_PAUSE}, {53, K_PAUSE}, {48, K_HELP},
       {3, K_ENTER},       {5, K_BOARD},       {4, K_HORN},       {14, K_ACT},   {12, K_Q},     {7, K_X},      {9, K_V},      {17, K_T},
-      {18, K_1},          {19, K_2},          {20, K_3},         {21, K_4},     {23, K_5},     {16, K_CLIP}, {50, K_SPEAK}, {10, K_SPEAK}, {22, K_RADIO},     {36, K_OK},    {76, K_OK},    {SRC_SHIFT, K_MANUAL},
+      {18, K_1},          {19, K_2},          {20, K_3},         {21, K_4},     {23, K_5},     {16, K_CLIP}, {29, K_WRONG}, {50, K_SPEAK}, {10, K_SPEAK}, {22, K_RADIO},     {36, K_OK},    {76, K_OK},    {SRC_SHIFT, K_MANUAL},
       {SRC_CTRL, K_X}, {SRC_LEFT, K_FIRE}, {SRC_RIGHT, K_AIM}};
   for (auto &q : k)
     if (q.first == code) return q.second;

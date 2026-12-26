@@ -354,7 +354,7 @@ struct Voices {
       if (s.far == 3 && any && (nz() + 1) * .5f < .00012f) s.crackle = 1;
       s.crackle *= .9994f;
       const float u = lerp(h0, s.hiss, (i + 1) / (float)n), y = any ? x[i] * g * 2.6f * (1 - .85f * std::min(1.f, s.crackle * 1.4f)) : 0;
-      const float o = tanhf(s.lo.lp(s.hi.hp(y + nz() * (u * 2.2f + .3f * s.crackle * (any ? 1 : 0)))) * 1.3f) * .62f;
+      const float o = tanhf(s.lo.lp(s.hi.hp(y + nz() * (u * 2.2f + .3f * s.crackle * (any ? 1 : 0)))) * 1.3f) * .5f;
       v[0][i] += o, v[1][i] += o * .85f;
     }
     act += any ? .8f : 0;

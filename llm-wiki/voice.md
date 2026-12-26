@@ -51,7 +51,16 @@ Built on branch `voice` of both repositories, not live. Game: `src/voice.h`, mic
 
 ## Measured
 
-MEASURED
+Game to game on a local server, made-up speech as microphone (`build/voice` had the scripts; words `voices`, `ears`, `voicelog`, `ring`,
+`crew` of `linux/play.inc`), 2026-12-25:
+
+- From the microphone to the loudspeaker's buffer 90 to 96 ms near by, 91 in a call, 94 by radio; the buffers of real devices come on top.
+- With a line of 40 ms 130 ms. With stalls of 200 ms on 1, 3, 5 % of the packets: 208, 287, 309 ms in the middle; 2.7, 3.2, 4.6 % of the speech silent;
+  about 5 % of the frames cut out to catch up.
+- Loudness at 1.5, 5, 10, 20, 30, 50, 60 m: -18, -23, -28, -34, -38, -44, -49 dB, nothing from 70 m. A house between: 11.5 dB less.
+- Sound thread: 10 of 10,000 microseconds for a voice, at worst 123.
+- Server, 8 speak without a pause for ten minutes: 20 players 2.4 % of a core and 1.86 MB/s out, 32 players 3.5 % and 4.39 MB/s;
+  32 without voice 2.4 % and 3.62 MB/s (`dev/voice-load.js` there).
 
 ## Not tried yet
 
