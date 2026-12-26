@@ -161,7 +161,25 @@ static float frame = 1;  // how well the picture car has been in the picture
 static const vec2 LOT{-2338, 1466};  // the paving beside the shop
 static const float LOTYAW = 62 * PI / 180;
 static Spot lot(float along, float out, float yaw) { return at(LOT.x + -.883f * along - .469f * out, LOT.y + .469f * along - .883f * out, yaw); }  // metres to the left as one comes out, and out
-static const vec2 PIPE{-752.6f, 1763.0f};
+// ---- the road of the film is closed while it runs: nobody new drives in, and who is far enough away not to be seen goes ----
+struct Road {
+  vec2 a{-6690, -7728}, u{-.9285f, .3714f};  // from the picture car, the way it goes
+  std::vector<int> lane;
+  bool on_(vec3 p, float wide) const { const vec2 d = vec2{p.x, p.z} - a; return fabsf(dot(d, {-u.y, u.x})) < wide && dot(d, u) > -260 && dot(d, u) < 1250; }
+  void step(bool shut) {  // in every picture
+    if (shut && lane.empty())
+      for (size_t i = 0; i < gMap.lane.size(); i++)
+        if (const Lane &l = gMap.lane[i]; !l.link && !l.p.empty() && !traffic.geo[i].shut && on_(l.p[l.p.size() / 2], 9)) traffic.geo[i].shut = true, lane.push_back((int)i);
+    if (!shut) {
+      for (int k : lane) traffic.geo[k].shut = false;
+      return lane.clear();
+    }
+    for (auto &c : cars.v)
+      if (c.on && !c.mission && !c.his && c.id != hero.veh && on_(c.p, 6) && len(c.p - hero.p) > 70) cars.remove(c.id);
+  }
+};
+static Road road;
+static const vec2 PIPE{-755.0f, 1763.2f};
 
 static const Task ALL[] = {
     {NOT_YET, "reverie", "THE COURSES", "Reverie on Piccadilly Street. The kitchen says every order once.",
@@ -189,7 +207,7 @@ static const Task ALL[] = {
      90, 1, "Found everybody a table", "The whole room sits"},
 
     {NOT_YET, "coakleys", "ONE STITCH AT A TIME", "Coakleys on York Street. A sole wants to be sewn on before closing.",
-     {{"ART", one<655, 0, 65, 0x6a4a30>, at(-203.9f, 417.2f, -110), open(9, 17, TUE_SAT)}},
+     {{"ART", one<655, 0, 65, 0x6a4a30>, at(-200.6f, 416.2f, -110), open(9, 17, TUE_SAT)}},
      open(9, 17, TUE_SAT),
      {talk({{A, "Hold the shoe, watch the needle. She has one speed. Hers."}, {YOU, "And if I miss?"}, {A, "Then somebody has a wet foot in November."}}), pass(2, "At the machine"), play(Stitch())},
      85, 1, "Sewed on a sole", "That one goes round the block again"},
@@ -375,7 +393,7 @@ static const Task ALL[] = {
     {NOT_YET, "freshmeat", "ONE TAKE", "FreshMeat, a film by Pageman Productions, needs a driver for one shot. It is a slow car chase. Budget reasons.",
      {{"ROBIN", one<886, 1, 40, 0x24262c>, kerb(-6720, -7718), open(19, 23)}, {"THE CAMERA TRUCK", one<887, 0, 30, 0x3a3a3a>, kerb(-6726, -7716), When().if_({[](const Memory &) { return false; }})}},
      open(19, 23).dry(),
-     {talk({{A, "The camera is on the truck and looks back at you. Ten metres behind it, all the way."}, {A, "Closer and we see the plate, farther and we see nothing. And stop on the tape, or we do it again. We have no money for again."}}),
+     {talk({{A, "The road is ours till ten. The camera is on the truck and looks back at you. Ten metres behind it, all the way."}, {A, "Closer and we see the plate, farther and we see nothing. And stop on the tape, or we do it again. We have no money for again."}}),
       go(at(-6690, -7728), "Get into the picture car", 14).in(0),
       until([](Run &r, float) { return frame = 1, missions.atWheel(0, "Get into the picture car") && r.car(0); }),
       followCar(1, B, {at(-7000, -7604), at(-7300, -7484), at(-7600, -7364)}, "Stay ten metres behind the camera", 0, 60, 11).also([](Run &r, float dt) {
@@ -396,5 +414,6 @@ static const Task ALL[] = {
        b.X = mat4();
      }},
 };
+static void roads() { road.step(stories.run_ && std::string("freshmeat") == stories.run_->story.key); }
 }  // namespace locals
 }  // namespace tale

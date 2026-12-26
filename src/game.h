@@ -1061,7 +1061,7 @@ struct Game {
     if (!gTown.on) harbor.draw(b, v);
     missions.draw(b, s, v);
     stories.draw(b, s, v);
-    tale::domeDraw(b, v);
+    tale::domeDraw(b, v), tale::locals::roads();
     if (mode != REPLAY) beam.draw(s, v);
     riding.draw(b, s, v);
     rails.draw(b, s, v);

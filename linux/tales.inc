@@ -249,7 +249,7 @@
         static std::vector<vec3> was;
         if (was.empty() || len(was.back() - v.p) > 5) was.push_back(v.p);
         size_t k = was.size() - 1;
-        while (k && len(was[k] - v.p) < 55) k--;
+        while (k && len(was[k] - v.p) < (c.n[2] > 0 ? c.n[2] : 55)) k--;
         if (!k) return true;
         Vehicle &a = cars.v[hero.veh];
         a.p = was[k] + vec3{0, 3, 0}, a.v = {0, 0, 0}, hero.p = a.p;
@@ -302,11 +302,17 @@
     }
     if (c.what == "talemat") {  // every tick: up and down the clay court with the mat, n[0] m/s
       auto &q = *tale::locals::court;
-      static float s = 0;
-      s = q.n ? s + c.n[0] / 60 : 0;
+      static float s = 0, was = -9;
+      was = gTime - was > 1 ? s = 0, gTime : gTime, s += c.n[0] / 60;
       const float L = q.NX + 2.f, along = fmodf(s, L);
       const int lane = (int)(s / L);
       hero.p = q.world((lane & 1 ? L - along : along) - L / 2, std::min(q.NZ / 2 - .5f, .5f - q.NZ / 2 + lane * 1.5f)), hero.v = {0, 0, 0};
+      return true;
+    }
+    if (c.what == "talecar") {  // the car he sits in stands at x, z, facing that yaw
+      if (hero.veh < 0) return true;
+      Vehicle &v = cars.v[hero.veh];
+      v.p = onLand(gTown.up({c.n[0], .5f, c.n[1]})) + vec3{0, .2f, 0}, v.q = qaxis({0, 1, 0}, -c.n[2] * PI / 180), v.v = v.w = {0, 0, 0}, hero.p = v.p;
       return true;
     }
     if (c.what == "talego") {
