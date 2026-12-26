@@ -39,7 +39,12 @@
     });
   }
   void offWatch(const char *why) {
-    if (guard.in) strike();
+    if (guard.in) {  // out of the hall before it goes, or he stands in the wall of the real house
+      const bool there = holds(hero.p) && !hero.dead && !hero.busted;
+      const vec3 o = outside();
+      strike();
+      if (there) player.toFoot(Player::freeNear({o.x, gTown.lift(o.x, o.z) + .4f, o.z}, gTown.lift(o.x, o.z) + 1.4f), hero.yaw);
+    }
     missions.act[7].on = false;
     guard.on = guard.in = false;
     if (why) gDash.say("OFF THE WATCH", why, 0xe8e4da, 4);
@@ -55,7 +60,7 @@
     const Place &p = watch[(size_t)guard.place];
     if (hero.dead || hero.busted || hero.heat > 0) return offWatch("A watchman with the police behind him is no watchman. No pay.");
     if (gEnv.live || missions.cur >= 0) return offWatch("Something else came up. No pay.");
-    if (!guard.in && len(flat(hero.p - p.door)) > 170) return offWatch("You left your post. No pay.");
+    if (places.dipT < 0 && guard.in ? !holds(hero.p) : len(flat(hero.p - p.door)) > 170) return offWatch("You left your post. No pay.");
     guard.t += dt;
     if (places.dipT >= 0) return;
     if (gKeys.retry && (guard.in || guard.k >= (int)guard.post.size())) gKeys.retry = false, torch = !torch;

@@ -897,7 +897,7 @@ struct Burgle {
     const Place p = all[(size_t)at];
     if (took) {
       karma.add(-(float)std::min(7, 2 + took), "Took what is not yours");
-      if (told_) gDash.say(hero.heat > 0 || called ? "OUT, AND NOT ALONE" : "OUT AGAIN", fmt("%s, about $%s in a shop. A pawnbroker will see it differently.", took == 1 ? "One thing" : fmt("%d things", took).c_str(), commas(worth).c_str()), 0xd8a83a, 5);
+      if (told_ && !bag.empty()) gDash.say(hero.heat > 0 || called ? "OUT, AND NOT ALONE" : "OUT AGAIN", fmt("%s, about $%s in a shop. A pawnbroker will see it differently.", took == 1 ? "One thing" : fmt("%d things", took).c_str(), commas(worth).c_str()), 0xd8a83a, 5);
     } else if (told_)
       gDash.say("EMPTY-HANDED", "You were in, you had a look, you left it all there. Strange, but tidy.", 0xe8e4da, 4);
     if (hero.heat > 0) police.last = hero.p;
@@ -906,9 +906,10 @@ struct Burgle {
   }
   void drop() {  // another game, another world: nothing stays behind
     strike(), raze(leafs), leafOf = -1;
-    phase = IDLE, at = -1, open_ = -1, item.clear(), dog = Stray(), alarmT = -1, ringing = 0, heard = flash = 0, called = false, told = 0, stir.fx = 0, sayT = 0, hand = Hands(), guard.on = false;
+    phase = IDLE, at = -1, open_ = -1, item.clear(), dog = Stray(), alarmT = -1, ringing = 0, heard = flash = 0, called = false, told = 0, stir.fx = 0, sayT = 0, hand = Hands(), guard.on = guard.in = false;
   }
   vec3 outside() const {  // where he stands for everybody else, also for a save or a world with others
+    if (room >= 0 && guard.in) return off(watch[(size_t)guard.place].door, watch[(size_t)guard.place].in, -1.3f, .3f, 0);
     return room >= 0 && at >= 0 ? off(all[(size_t)at].door, all[(size_t)at].in, -1.3f, .3f, 0) : hero.p;
   }
 
