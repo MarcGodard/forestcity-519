@@ -2020,7 +2020,7 @@ struct Moments {
     }
     if (!title.empty() && now.title.find(title) == std::string::npos) {
       std::string &n = now.title;
-      for (const char *dull : {"HARD STOP", "SIDE ON", "BACKED INTO IT", "THROWN OFF"})
+      for (const char *dull : {"HARD STOP", "SCRAPED BY", "SIDE ON", "BACKED INTO IT", "THROWN OFF"})
         if (size_t k = n.find(dull); k != std::string::npos && title != "ROLLOVER")
           n.erase(k ? k - 3 : 0, strlen(dull) + (k ? 3 : n.size() > strlen(dull) ? 3 : 0));
       bool jump = n.find("JUMP") != std::string::npos || n.find("ROLL") != std::string::npos;
@@ -2121,7 +2121,7 @@ struct Moments {
               : tail                              ? "REAR-ENDED"
                                                   : "HIT BY " + a_(o.kind);
         } else
-          n = nose ? "HARD STOP" : tail ? "BACKED INTO IT" : "SIDE ON";
+          n = nose ? dot(c.v, c.fwd()) > 8 ? "SCRAPED BY" : "HARD STOP" : tail ? "BACKED INTO IT" : "SIDE ON";
         float w = .30f + .62f * sat((e.mag - 7) / 20) + (cop ? .2f : 0) + (nhit > 2 ? .1f : 0);
         if (Beat *q = lastOf(BT_HIT, t - 90)) {
           if (e.mag > q->mag * 1.25f) {

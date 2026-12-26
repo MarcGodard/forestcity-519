@@ -5252,7 +5252,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         R.inst(&A.plate[k == VK_CAB ? 14 + (id & 1) : id % 14], (on_ >= 0 && o.loose >> on_ & 1 ? X * hg.pose(o, on_) : X) * P);
       }
     // people: posed and steering close by, frozen stand-ins farther off, fares and passengers in the back
-    if (Z > 40) continue;
+    if (Z > 40 || (R.thin > 1 && at != s.veh)) continue;  // posed people never thin out: in a car that is nearly gone he would sit in mid air
     for (auto &q : gFares)
       if (q.gen == o.gen && s.t >= q.t0 && s.t < q.t1) drawPerson(cm, fareSkel(o, q.back), q.look, Z < 7 ? 0 : 1);
     if (o.driver >= 0) {
