@@ -175,7 +175,7 @@ static const Story S = {
         {0, VK_TRUCK, at(6172, -3905, 90), GREEN, .9f, stage(4, 4), 2},
         {0, VK_TRUCK, TRUCK, GREEN, .9f, stage(0, 7) || !is("kept", 0), 2},
         {1, VK_PICKUP, at(6634.7f, -636, 70), WHITE, 1, stage(5, 5)},
-        {1, VK_PICKUP, at(7700.9f, 609.4f, 339), WHITE, 1, stage(6, 99)},
+        {1, VK_PICKUP, at(7701.6f, 611.3f, 339), WHITE, 1, stage(6, 99)},
     },
     {
         {"coffee", "FOUR COFFEES", ROSA, nullptr, When().hours(14, 20),
@@ -277,8 +277,8 @@ static const Story S = {
         {"lyle", "SCRAP PRICE", IMRAN, "Imran, from the plant. I think I have found L. He is at the bakery. I am behind a bush. Please come.", When().days(1).hours(9, 17),
          {
              talk({{IMRAN, "White pickup. He has been eating one bun for twenty minutes."}, {IMRAN, "I am not made for this. You go."}}),
-             followCar(1, LYLE, {at(7017, 341), at(7086, 520), at(7194, 805), at(7700.9f, 609.4f, 339)}, "Stay behind the white pickup, not too close", 12, 160, 12).also(lastBite),
-             put(LYLE, at(7703, 612.5f, 90)),
+             followCar(1, LYLE, {at(7017, 341), at(7086, 520), at(7194, 805), at(7701.6f, 611.3f, 339)}, "Stay behind the white pickup, not too close", 12, 160, 12).also(lastBite),
+             put(LYLE, at(7709, 610.8f, 160)),
              talk({{LYLE, "You drove behind me the whole way. You signal very nicely."},
                    {YOU, "The block from Wendell's truck. It's a die. It makes the hinge on a school bus door."},
                    {LYLE, "Nobody told me. They just sell it to me at night. Nine hundred."}}),
