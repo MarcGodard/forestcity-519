@@ -3256,7 +3256,7 @@ void Missions::idle(float dt) {
       sideBegin(TRICKS, i);
       return;
     }
-  if (c && (c->kind == VK_CAB || c->kind == VK_POLICE || (c->kind == VK_BUS && (transit.on || !gTown.line.empty()))) && !c->wrecked && restT <= 0) {
+  if (c && (c->kind == VK_CAB || (c->kind == VK_POLICE && hero.heat <= 0) || (c->kind == VK_BUS && (transit.on || !gTown.line.empty()))) && !c->wrecked && restT <= 0) {
     giftT = giftT < 0 ? 0 : giftT + dt;
     if (giftT < 7) gDash.hint(c->kind == VK_CAB ? "E: start a taxi shift" : c->kind == VK_BUS ? "E: drive this bus on its line" : "E: answer police calls", .2f);
     if (gKeys.act) {

@@ -1,8 +1,8 @@
 // SMALL TASKS AT LOCAL BUSINESSES, one each: llm-wiki/locals.md. Everybody in them is made up.
-// The first word of a line is its switch. NOT_YET: nobody stands there, nothing is offered, nothing is on the page. YES only when that business has said yes.
+// The first word of a line is its switch. NOT_YET: nobody stands there, nothing is offered, nothing is on the page. AGREED only when that business has said yes.
 namespace tale {
 namespace locals {
-constexpr Switch NOT_YET = OFF, YES = ON;
+constexpr Switch NOT_YET = OFF, AGREED = ON;  // not YES: Cocoa has a macro of that name
 enum { A, B, C_, D };  // people of a task, in the order of its list
 template <unsigned SEED, int FEM, int AGE, unsigned TOP, unsigned LEGS = 0x2a2b30>
 static Look one() { return folk(SEED, FEM, AGE / 100.f, 1 + SEED % 3, TOP, LEGS); }
