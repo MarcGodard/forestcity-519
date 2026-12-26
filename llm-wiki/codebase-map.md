@@ -41,7 +41,7 @@ Trust the files over this table when they disagree.
 | `src/transit.h` | 4a2 | reading `cities/<name>.bus`: which trips run on a date, where a bus is at a time, the next ones at a stop |
 | `src/speedway.h` | 4a3 | Delaware Speedway: its own ground every 2 m, wall, drivers' line, metres round the track. Sources and guesses: [speedway](speedway.md) |
 | `src/water.h` | - | London's water places: Fanshawe Dam, the rink, the jets, the bog's boardwalk; also levels the road over the dam as the pack is read |
-| `src/grounds.h` | - | grounds for sports: rinks, basketball courts (positions from OpenStreetMap), the toboggan hill, holes of the disc golf course; levels the land under the rinks as the pack is read |
+| `src/grounds.h` | - | grounds for sports: rinks, basketball courts (positions from OpenStreetMap), the toboggan hill, holes of the disc golf course, the two tennis domes at the university with their doors; levels the land under rinks and domes as the pack is read |
 | `src/town_lines.h` | 4c | where the lanes of a city pack's roads are painted and driven: which piece runs on into which, tapers, splits, lanes to turn from (`TownRoad::line`); paint, wheel tracks and traffic all read it |
 | `src/town_words.h` | — | every sign text and spoken line passes through `here()`; a city's `words` override New York's |
 | `src/json.h` | - | a small JSON reader, for `net.h` and `ads.h` |
@@ -184,7 +184,7 @@ Trust the files over this table when they disagree.
 | `kit_wear.inc` | what age and use put on street walls: `piercedWall()` and `sashWindow()` (holes with depth), `stained()` (dirt by the roughness of a corner, brick and stone only), `plainFront()` (a house of its own for every bay of a row nobody described), gear on fronts, doors, backs and roofs, `shopGlass()` (which hours a shop is lit) |
 | `kit_shops.inc` | city-pack shop names over doors; in winter plough banks and the packed snow of side streets |
 | `kit_play.inc` | playgrounds (pit, kerb, tower with slides, swings and small things) and skate parks (banks, quarters, ledges, stairs, bowls), out of the lists `tools/city_play.py` leaves in the pack; things on measured grounds (`townYard`) |
-| `kit_sports.inc` | ice, boards, baskets, court lines, the jump on the hill, disc golf baskets and tees, out of `src/grounds.h` |
+| `kit_sports.inc` | ice, boards, baskets, court lines, the jump on the hill, disc golf baskets and tees, the tennis domes with their halls, out of `src/grounds.h` |
 | `kit_ads.inc` | billboards: wooden frame, steel mast, screen; where they stand is `cities/<name>.boards.json` |
 | `kit_wreck.inc` | holes in walls and heaps of rubble |
 | `kit_roadside.inc` | signs over the 401 and before it, high masts, noise walls out of surveyed fences, road works on Wellington, the signal bridge at Hale, bare walls of big stores, halls of other faiths |

@@ -228,11 +228,12 @@
         for (size_t k = m.s; k < sol.size(); k++) sol[k].sink();
       }
     } else
-      for (auto &o : w.hole) townHole(h, o, m, fine);
+      for (auto &o : w.hole)
+        if (!airDome(h)) townHole(h, o, m, fine);
     raise(m, h.base);
     if (w.down)
       dropped.clear();
-    else
+    else if (!airDome(h))
       townFoot(h);
     if (h.kind != TB_POLICE)
       for (size_t k = m.s; k < sol.size(); k++)

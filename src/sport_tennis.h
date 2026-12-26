@@ -4,6 +4,7 @@
 //     seven, two points ahead. The ball flies, dips and jumps by its spin; a
 //     stroke is good when the racket meets it well before the body, and where
 //     the keys point at that moment is where it goes. He is always at -x.
+//     Under the domes at the university all year, from seven to eleven.
 // ============================================================================
 
 struct Tennis : Sport {
@@ -30,8 +31,8 @@ struct Tennis : Sport {
   Rng r{(uint32_t)time(nullptr) * 3u + 1};
   int sort() const override { return TENNIS; }
   const std::vector<Rival> *rivals() const override { return &ladder(); }
-  const char *where() const override { return "Pick a court."; }
-  bool season() const override { return gEnv.season != Env::WINTER; }
+  const char *where() const override { return gEnv.season != Env::WINTER ? "Pick a court." : "Under the white domes at Western, it is warm in there."; }
+  bool season() const override { return gEnv.season != Env::WINTER || !Grounds::domes().empty(); }
   static const std::vector<Rival> &ladder() {
     static const std::vector<Rival> all = {
         {"HELEN", "I play at seventy-one so I can still play at eighty. Your serve?", "Lovely. Same time tomorrow?", "You run too much, dear. I just stand where it lands.", .12f, 211, true},
@@ -46,16 +47,47 @@ struct Tennis : Sport {
       if (len(p - vec2{q.x, q.z}) < q.y) return true;
     return false;
   }
-  static const std::vector<int> &courts() {
-    static const std::vector<int> all = [] {
-      std::vector<int> v;
+  struct Court {
+    vec2 p;
+    float yaw;
+    const Grounds::Dome *dome;
+    float off;  // from the middle of the dome, along it
+    float floor() const { return (dome ? dome->X.m[13] : gTown.lift(p.x, p.y) + CURB) + .03f; }
+    bool open() const { return dome ? gEnv.hour >= 7 && gEnv.hour < 23 : Tennis::open(); }
+  };
+  static const std::vector<Court> &courts() {
+    static const std::vector<Court> all = [] {
+      std::vector<Court> v;
       for (size_t i = 0; i < gTown.thing.size(); i++) {
         const TownLook &k = gTown.looks[gTown.thing[i].look];
-        if (k.is("type", "court") && !k.is("sport", "pickleball") && !privat(gTown.thing[i].p)) v.push_back((int)i);
+        if (k.is("type", "court") && !k.is("sport", "pickleball") && !privat(gTown.thing[i].p)) v.push_back({gTown.thing[i].p, gTown.thing[i].yaw, nullptr, 0});
       }
+      for (auto &d : Grounds::domes())
+        for (float x : {-14.f, 0.f, 14.f}) {
+          const vec3 q = xform(d.X, {x, 0, 0});
+          v.push_back({{q.x, q.z}, d.yaw + PI * .5f, &d, x});
+        }
       return v;
     }();
     return all;
+  }
+  const Grounds::Dome *roof() const { return court >= 0 ? courts()[(size_t)court].dome : nullptr; }
+  void skin() {  // the ball against the dome
+    const Grounds::Dome *d = roof();
+    if (!d || st == TOSS) return;
+    const float off = courts()[(size_t)court].off;
+    const vec2 q{off - b.z, b.x};
+    if (b.y < d->high(q) - .2f && d->rho(q) < .985f) return;
+    const float e = .1f;  // which way it slopes
+    vec3 n{d->high({q.x, q.y + e}) - d->high({q.x, q.y - e}), 2 * e, d->high({q.x - e, q.y}) - d->high({q.x + e, q.y})};
+    n = norm(vec3{-n.x, n.y, -n.z}) * -1.f;  // in
+    if (const float v = dot(bv, n); v < 0) bv = (bv - n * (1.5f * v)) * .5f, snd.at(SX_THUD, world(b), .2f, 1.4f);
+    for (int k = 0; k < 40; k++) {
+      const vec2 w{off - b.z, b.x};
+      if (b.y < d->high(w) - .2f && d->rho(w) < .985f) break;
+      b.x *= .99f, b.z = off - (off - b.z) * .99f, b.y = std::max(BR, b.y - .03f);
+    }
+    if (st == PLAY) bounces ? point(by, "Off the wall") : point(1 - by, "Into the roof");
   }
   vec3 world(vec3 q) const { return onGround(X, {q.x, q.z}, q.y); }
   static bool open() { return gEnv.hour >= 7 && gEnv.hour < 22 && gEnv.rain < .1f && gEnv.snow < .3f && gEnv.season != Env::WINTER; }
@@ -156,6 +188,7 @@ struct Tennis : Sport {
       if (!in) point(1 - by, s == by ? "It never got over" : "Out");
     }
     if (len(vec2{b.x, b.z}) > 26 && st == PLAY) bounces ? point(by, "Out of reach") : point(1 - by, "Out");
+    if (roof()) return skin();
     for (float e : {-1.f, 1.f})  // the fence behind
       if (b.x * e > L + 5.6f && bv.x * e > 0) b.x = e * (L + 5.6f), bv.x *= -.15f, bv.z *= .4f, snd.at(SX_CLANK, world(b), .15f, 1.6f);
   }
@@ -310,25 +343,29 @@ struct Tennis : Sport {
     if (set) want = {want.x * .2f, clampf((m.at.z + m.side * .68f - m.p.y) * 7, -4.f, 4.f)};  // the last step
     else if (m.swing >= 0) want = want * .35f;
     m.go(want, set ? 28 : lerp(10.f, 17.f, k), PI, dt);
+    if (roof()) m.p.x = std::min(m.p.x, L + 2.9f), m.p.y = clampf(m.p.y, -6.4f, 6.4f);
   }
   void idle(float dt) override {
     here = false;
     int n = -1;
     float best = 55;
-    if (open() || gEnv.season == Env::WINTER)
-      for (int i : courts())
-        if (const float d = len(vec2{hero.p.x, hero.p.z} - gTown.thing[i].p); d < best) best = d, n = i;
+    const vec2 me{hero.p.x, hero.p.z};
+    const Grounds::Dome *in = Grounds::domeAt(hero.p);
+    for (size_t i = 0; i < courts().size(); i++)
+      if (const Court &c = courts()[i]; c.dome == in && (in || c.open() || gEnv.season == Env::WINTER))
+        if (const float d = len(me - c.p); d < best) best = d, n = (int)i;
     foe = sports.facing(TENNIS, ladder());
-    if (n < 0 || !open()) {
-      if (n >= 0 && best < 12 && Sports::free()) gDash.hint("The nets are up, the players are not. Come back in spring", .2f);
+    if (n < 0 || !courts()[(size_t)n].open()) {
+      if (n >= 0 && best < 12 && Sports::free())
+        gDash.hint(in ? "Lights on, nobody here. They play from 7 in the morning until 11 at night" : Grounds::domes().empty() ? "The nets are up, the players are not. Come back in spring" : "Too cold out here. They play under the white domes at Western all winter, 7 to 11", .2f);
       court = -1;
       return;
     }
     if (n != court || man[1].look < 0) {
-      if (court >= 0 && man[1].look >= 0 && best > 9 && len(vec2{hero.p.x, hero.p.z} - gTown.thing[court].p) < 50) n = court;  // he does not hop from court to court with every step
+      if (court >= 0 && man[1].look >= 0 && best > 9 && courts()[(size_t)court].dome == in && len(me - courts()[(size_t)court].p) < (in ? 14 : 50)) n = court;  // he does not hop from court to court with every step
       court = n;
-      const auto &q = gTown.thing[n];
-      X = mAt({q.p.x, gTown.lift(q.p.x, q.p.y) + CURB + .03f, q.p.y}, q.yaw);
+      const Court &q = courts()[(size_t)n];
+      X = mAt({q.p.x, q.floor(), q.p.y}, q.yaw);
       if (man[1].look < 0) {
         const Rival &v = ladder()[(size_t)foe];
         Look l = Sports::person(v.seed, v.fem, true);
@@ -395,7 +432,7 @@ struct Tennis : Sport {
     }
     if (server == 0 && st == TOSS) m.p.y = clampf(m.p.y, std::min(place(0).y * 3.6f, place(0).y * .2f), std::max(place(0).y * 3.6f, place(0).y * .2f));
     m.go(want, 18, 0, dt);
-    m.p.x = clampf(m.p.x, -L - 3.0f, -.6f), m.p.y = clampf(m.p.y, -7.5f, 7.5f);
+    m.p.x = clampf(m.p.x, -L - 3.0f, -.6f), m.p.y = clampf(m.p.y, roof() ? -6.4f : -7.5f, roof() ? 6.4f : 7.5f);  // benches between the courts
     spot = {0, -1e3f, 0};
     if (st == PLAY && by == 1 && foe < 2 && over_ < 0) {  // against the easier ones a spot shows where it can be met
       vec3 p = b, v = bv;
@@ -541,12 +578,14 @@ struct Tennis : Sport {
     m.X = mat4();
   }
   vec3 eye, at;
-  static constexpr float room = 5.1f;  // behind the base line, still inside of the fence
   bool view(View &v, float, float, int mode, const Snap &s) override {
     const float D = mode == 1 ? 8.0f : mode == 2 ? 4.4f : 6.0f, H = mode == 1 ? 5.4f : mode == 2 ? 3.0f : 4.1f, dt = sports.since(s);
     const vec2 q = Grounds::into(X, s.pos);
-    const float x = std::max(q.x - D, -L - room), c = sat((D - (q.x - x)) / 3.6f);  // inside of it: closer, lower, over his shoulder
-    const vec3 e{x, lerp(H, 2.5f, c), q.y * .78f + .75f * c}, a{q.x + 9.f, lerp(.1f, .8f, c), q.y * .35f};
+    const float x = std::max(q.x - D, -L - (roof() ? 4.6f : 5.1f)), c = sat((D - (q.x - x)) / 3.6f);  // inside of it: closer, lower, over his shoulder
+    vec3 e{x, lerp(H, 2.5f, c), q.y * .78f + .75f * c};
+    const vec3 a{q.x + 9.f, lerp(.1f, .8f, c), q.y * .35f};
+    if (const auto *d = roof())  // it comes down towards the sides
+      for (int k = 0; k < 40 && d->high({courts()[(size_t)court].off - e.z, e.x}) < e.y + .4f; k++) e.x += .1f, e.z *= .97f;
     if (sports.viewT < .1f || len(e - eye) > 9) eye = e, at = a;
     eye = damp(eye, e, 5, dt), at = damp(at, a, 5, dt);
     v = View();
