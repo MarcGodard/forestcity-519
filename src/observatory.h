@@ -26,7 +26,7 @@ struct Dome {
   vec3 pivot() { return {c.x, foot() + 1.75f, c.y}; }
   // Strips side by side along the slit, each an arch over the top. from, to: degrees over the top, 0 the way the slit looks.
   static void strip(MB &b, float z0, float z1, float R, float from, float to, bool in) {
-    const int n = std::max(1, (int)ceilf((to - from) / 15));
+    const int n = std::max(1, (int)ceilf((to - from) / 7.5f));
     uint32_t was = 0;
     for (int i = 0; i <= n; i++) {
       const float a = (from + (to - from) * i / n) * PI / 180;
@@ -42,12 +42,12 @@ struct Dome {
     }
   }
   void draw(MB &b, const View &v, bool within) {
-    const float glow = within ? .05f : 0;  // a red lamp, so that eyes stay used to the dark
+    const float glow = within ? .02f : 0;  // a red lamp, so that eyes stay used to the dark
     const float y = foot(), d = len(vec2{v.eye.x, v.eye.z} - c);
     if (y < -1e8f || d > 900 || v.fov < .2f) return;
     b.X = mAt({c.x, y, c.y}, turn);
     static const float Z[] = {-3.45f, -3.3f, -2.9f, -2.3f, -1.7f, -1.15f, -SLIT, SLIT, 1.15f, 1.7f, 2.3f, 2.9f, 3.3f, 3.45f};
-    const Finish metal = S(0x4a4c50, M_METAL, .5f, 0, .2f), cream = S(within ? 0xd8a088 : 0xd8d0bc, M_PLAIN, .9f, glow);
+    const Finish metal = S(0x4a4c50, M_METAL, .5f, 0, .2f), cream = S(within ? 0x8a4c3c : 0xd8d0bc, M_PLAIN, .9f, glow);
     for (int in = 0; in < (within || d < 12 ? 2 : 1); in++) {
       b.st = in ? cream : metal;
       const float r = in ? R_ - .1f : R_;
@@ -176,10 +176,10 @@ struct Night : Play {
     if (stage == 0) {
       const vec3 f = norm(flat(d));
       v.eye = dome.pivot() - f * 2.7f + cross(f, vec3{0, 1, 0}) * .9f + vec3{0, -.45f, 0};
-      v.at = v.eye + norm(f + vec3{0, .55f, 0}), v.fov = 1.25f;
+      v.at = v.eye + norm(f + vec3{0, clampf(tanf(dome.tilt) * .8f, .55f, 1.3f), 0}), v.fov = 1.25f;
     } else {
       const vec3 s = norm(cross(d, vec3{0, 1, 0})), u = cross(s, d);
-      v.eye = dome.pivot() + d * (Dome::R_ + 1.5f);
+      v.eye = dome.pivot() + vec3{0, 70, 0};  // over the roofs next door: the sky is the same from there
       v.at = v.eye + norm(d + s * px + u * py) * 10.f, v.fov = stage == 1 ? .105f : aim[at].fov;
       if (stage == 2) v.dof = std::min(1.f, fabsf(blur) * 1.6f), v.focus = 1;
     }

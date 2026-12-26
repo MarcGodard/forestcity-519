@@ -142,7 +142,7 @@ struct Gap {
   float yaw;
   bool step(Run &r, float) {
     Vehicle *v = r.car(0);
-    if (!v || !missions.atWheel(0, "Get back in, it still stands in the way")) return false;
+    if (!v || !missions.atWheel(0, "Get into the black car, it stands in the way")) return false;
     const float x = len(vec2{v->p.x, v->p.z} - at), a = fabsf(wrapPi(v->yaw() - yaw)), k = std::min(a, PI - a);
     missions.goal(land2(at), "Between the two, straight, and not a scratch", 2);
     if (v->speed() > .25f || x > 1.4f) return false;
@@ -158,7 +158,7 @@ static auto court = std::make_shared<Court>();
 static auto paces = std::make_shared<Paces>();
 static auto gap = std::make_shared<Gap>();
 static float frame = 1;  // how well the picture car has been in the picture
-static const vec2 LOT{-2363.7f, 1449.8f};  // before the door
+static const vec2 LOT{-2338, 1466};  // the paving beside the shop
 static const float LOTYAW = 62 * PI / 180;
 static Spot lot(float along, float out, float yaw) { return at(LOT.x + -.883f * along - .469f * out, LOT.y + .469f * along - .883f * out, yaw); }  // metres to the left as one comes out, and out
 static const vec2 PIPE{-752.6f, 1763.0f};
@@ -189,7 +189,7 @@ static const Task ALL[] = {
      90, 1, "Found everybody a table", "The whole room sits"},
 
     {NOT_YET, "coakleys", "ONE STITCH AT A TIME", "Coakleys on York Street. A sole wants to be sewn on before closing.",
-     {{"ART", one<655, 0, 65, 0x6a4a30>, kerb(-196, 412), open(9, 17, TUE_SAT)}},
+     {{"ART", one<655, 0, 65, 0x6a4a30>, at(-203.9f, 417.2f, -110), open(9, 17, TUE_SAT)}},
      open(9, 17, TUE_SAT),
      {talk({{A, "Hold the shoe, watch the needle. She has one speed. Hers."}, {YOU, "And if I miss?"}, {A, "Then somebody has a wet foot in November."}}), pass(2, "At the machine"), play(Stitch())},
      85, 1, "Sewed on a sole", "That one goes round the block again"},
@@ -242,7 +242,7 @@ static const Task ALL[] = {
      40, 2, "Sat still for somebody", "The eleventh who is not a melon"},
 
     {NOT_YET, "german", "LINE BESIDE LINE", "The German Canadian Club on Cove Road has clay courts, and clay wants to be drawn smooth in the morning.",
-     {{"INGRID", one<732, 1, 65, 0xe0e4e0>, kerb(-1385, 1475), open(8, 19).if_({[](const Memory &) { return court_open(); }})}},
+     {{"INGRID", one<732, 1, 65, 0xe0e4e0>, at(-1404, 1462.1f, 66), open(8, 19).if_({[](const Memory &) { return court_open(); }})}},
      open(8, 19).dry().if_({[](const Memory &) { return court_open(); }}).say("From May to October, when the clay is dry"),
      {talk({{A, "The mat is behind you, the court is before you. Line beside line."}, {A, "The court remembers where you were lazy. And so do I."}}), with(court, Court(), "").by(600)},
      100, 2, "Drew a clay court smooth", "Not one footprint", {},
@@ -263,7 +263,7 @@ static const Task ALL[] = {
      open(9, 16, 0x7e),
      {talk({{A, "Three hours of polish. You have twenty metres to ruin it."}, {A, "Between the red one and the van. He picks it up at four, and he looks."}}), with(gap, Gap{LOT, LOTYAW}, "").whole(.012f)},
      100, 1, "Parked it without a mark", "He looks, and finds nothing",
-     {{0, VK_SEDAN, lot(13, 3, 152), 0x14161c}, {1, VK_COMPACT, lot(-2.75f, 0, 62), 0x9a1c1c}, {2, VK_MINIVAN, lot(2.95f, 0, 62), 0xb8bcc2}}},
+     {{0, VK_SEDAN, lot(-13, 3, 152), 0x14161c}, {1, VK_COMPACT, lot(-2.75f, 0, 62), 0x9a1c1c}, {2, VK_MINIVAN, lot(2.95f, 0, 62), 0xb8bcc2}}},
 
     {NOT_YET, "noulty", "THE SHOEBOX", "Noulty Financial on North Routledge Park. Somebody has kept all his receipts. All of them.",
      {{"GRANT", one<765, 0, 45, 0x3a4a5a>, at(-7055.3f, -1937.9f, -21), open(9, 16, MON_FRI)}},
@@ -274,7 +274,7 @@ static const Task ALL[] = {
     {NOT_YET, "utc", "THE DOME IS FULL", "The University Tennis Centre on Lambton Drive. Somebody wants to play, and both domes are taken.",
      {{"PRIYA", one<770, 1, 25, 0xe8e8ec>, kerb(-1660, -2560), open(8, 19).dry()}},
      open(8, 19).dry().if_({[](const Memory &) { return Tennis::open(); }}).say("From spring to autumn, when it is dry"),
-     {talk({{A, "Both domes are full until tonight, and my partner is stuck on the 401."}, {A, "The courts in Gibbons Park are free, down by the river. Take one tie-break off anybody there and I'll believe you can hold a racket."}}),
+     {talk({{A, "Both domes are full until tonight, and my partner is stuck on the 401."}, {A, "The courts in Gibbons Park are free, down by the river. Take one tie-break there and I'll believe you can hold a racket."}}),
       go(at(-915, -1922), "To the courts in Gibbons Park", 24),
       until([won = std::make_shared<int>(0)](Run &r, float dt) {
         if (r.t <= dt * 1.5f) *won = sports.won(Sport::TENNIS);
@@ -291,13 +291,13 @@ static const Task ALL[] = {
      120, 1, "Put up a tent", "It stands, and it stays"},
 
     {NOT_YET, "fixright", "NEW BRAKES", "Fix Right Auto on Aldersbrook Road. New brakes want to be tried by somebody who is not in love with the car.",
-     {{"TONY", one<787, 0, 50, 0x2a4a6a>, kerb(-5000, -3715), open(8, 17, 0x7e)}},
+     {{"TONY", one<787, 0, 50, 0x2a4a6a>, at(-4984.6f, -3721, 180), open(8, 17, 0x7e)}},
      open(8, 17, 0x7e),
      {talk({{A, "New brakes, old cones. I would like to keep both."}, {A, "Medway Park Drive is nice and straight. Fifty, then stop with the nose at the cone. Three times."}}),
       drive(at(-5633, -4005), "Take the car to the west end of Medway Park Drive", 0).within(12), with(cones, ROW, ""),
-      drive(kerb(-5000, -3715), "Bring the car back to Tony", 0).within(12), talk({{A, "No smoke, no screaming, all cones. She can go home."}})},
+      drive(at(-4984.6f, -3721, 180), "Bring the car back to Tony", 0).within(12), talk({{A, "No smoke, no screaming, all cones. She can go home."}})},
      110, 1, "Tried somebody's brakes", "They hold",
-     {{0, VK_SEDAN, kerb(-5010, -3711), 0x3a5a4a}},
+     {{0, VK_SEDAN, at(-4984.5f, -3711, 71), 0x3a5a4a}},
      [](Run *r, const Memory &, MB &b, const Snap &, const View &) {
        if (r && (r->at == 1 || r->at == 2)) ROW.draw(b);
      }},
@@ -342,8 +342,8 @@ static const Task ALL[] = {
      75, 1, "Watered a very small field", "Not one of them drowned"},
 
     {NOT_YET, "daveheat", "IT CAN'T BREATHE", "Dave Heating & Cooling is stuck on another call, and here is a furnace that keeps going out.",
-     {{"MRS. PELLETIER", one<853, 1, 70, 0x6a5a7a>, kerb(-745, 1771), open(8, 18).season(Env::WINTER)}, {"THE HEATING MAN", nullptr, Spot(), When()}},
-     open(8, 18).season(Env::WINTER),
+     {{"MRS. PELLETIER", one<853, 1, 70, 0x6a5a7a>, kerb(-745, 1771), open(8, 18).white()}, {"THE HEATING MAN", nullptr, Spot(), When()}},
+     open(8, 18).white(),
      {talk({{A, "It starts, it stops. It starts, it stops. I am wearing two hats."}, {A, "He is on the phone. He says he can hear what it is, but he needs somebody with boots."}}),
       say({{B, "The furnace is fine. A furnace that is fine and goes out can't breathe. Two white pipes, outside, low on a wall."}}),
       find(at(PIPE.x, PIPE.y), 26, NOTHING, "Look round the outside of the house for two white pipes").help("Low down, at the side, where the snow lies deepest"),
@@ -361,9 +361,9 @@ static const Task ALL[] = {
      }},
 
     {NOT_YET, "skinner", "NO TAPE", "Somebody of Skinner & Skinner Architects stands before an old wall and has left the tape in the car.",
-     {{"PHIL", one<864, 0, 45, 0x4a4a52>, kerb(268, -520), open(9, 17, MON_FRI)}},
+     {{"PHIL", one<864, 0, 45, 0x4a4a52>, at(-219, 383.5f, 100), open(9, 17, MON_FRI)}},
      open(9, 17, MON_FRI),
-     {talk({{A, "The tape is in the other car. It is always in the other car."}, {A, "But you have legs. Ten metres, twenty-five, forty, from this corner. You say when, I put a stone there."}}), with(paces, Paces{kerb(262, -518)}, "")},
+     {talk({{A, "The tape is in the other car. It is always in the other car."}, {A, "But you have legs. Ten metres, twenty-five, forty, from this corner. You say when, I put a stone there."}}), with(paces, Paces{at(-222.3f, 387.2f)}, "")},
      100, 1, "Measured a street with his feet", "Within a foot. His foot"},
 
     {NOT_YET, "ddd", "FIVE THINGS", "Somebody of ddd.ca has two prints of one plan on the hood of a car. They were the same on Thursday.",

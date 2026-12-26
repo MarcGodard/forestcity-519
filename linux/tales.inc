@@ -265,6 +265,10 @@
         return quiet = 0, true;
       }
       if (!q || c.n[1] > 0) return true;
+      if (q->kind == tale::Step::DO && missions.veh(0)) {  // a task at the wheel: the keys of the list drive
+        if (hero.veh < 0 && hero.mode == PM_FOOT) player.enter(missions.veh(0)->id);
+        return true;
+      }
       if (hero.veh < 0 && (q->kind == tale::Step::TOW || (q->slot < 0 && (q->kind == tale::Step::DRIVE || q->kind == tale::Step::RIDE)))) {
         const int i = cars.spawn(VK_PICKUP, onLand(hero.p + yawDir(hero.yaw) * 4.f + vec3{0, .5f, 0}), hero.yaw);
         if (i >= 0) player.enter(i);
@@ -294,6 +298,15 @@
         for (auto &q : cars.v)
           if (q.on && len(q.p - hero.p) < (v ? len(v->p - hero.p) : 12)) v = &q;
       if (v) v->health = std::max(c.n[0] >= 1 ? 0.f : .05f, v->health - c.n[0]);  // 1: it is done for
+      return true;
+    }
+    if (c.what == "talemat") {  // every tick: up and down the clay court with the mat, n[0] m/s
+      auto &q = *tale::locals::court;
+      static float s = 0;
+      s = q.n ? s + c.n[0] / 60 : 0;
+      const float L = q.NX + 2.f, along = fmodf(s, L);
+      const int lane = (int)(s / L);
+      hero.p = q.world((lane & 1 ? L - along : along) - L / 2, std::min(q.NZ / 2 - .5f, .5f - q.NZ / 2 + lane * 1.5f)), hero.v = {0, 0, 0};
       return true;
     }
     if (c.what == "talego") {
