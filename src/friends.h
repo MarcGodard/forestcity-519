@@ -283,7 +283,7 @@ struct Friends {
   }
 
   // ---- the page ----
-  enum Does { ANSWER, ONE, TRADE, WRITE, SEND, UNSEEN, MORE, REMOVE, BLOCK, REPORT, UNBLOCK, BACK, SURE };
+  enum Does { ANSWER, ONE, TRADE, WRITE, SEND, UNSEEN, MORE, REMOVE, BLOCK, REPORT, UNBLOCK, BACK, SURE, CALLS, LET_IN, MATE, QUIT };  // the last four: voice.h
   struct Row {
     int does;
     std::string a, b, id;  // id: a ref, or the name of somebody who is no contact
@@ -291,6 +291,8 @@ struct Friends {
     bool dim = false;
     unsigned dot = 0;
   };
+  static void spoken(std::vector<Row> &o, const Card *c);  // voice.h: calls and the crew. c: the contact whose page it is, null for the list
+  static bool spoke(const Row &r, const std::string &ref);
   std::string who, ref;  // the one whose page it is, empty: the list. ref is empty for who is no contact
   bool more = false;      // of a contact: what is seldom needed
   int quick = 0, was = 0;  // was: the row of the list he came from
@@ -331,8 +333,12 @@ struct Friends {
     if (!who.empty()) {
       if (shut(who)) return {{UNBLOCK, "UNBLOCK", "you hear each other again"}, {REPORT, "REPORT", "to the operator of the game"}, {BACK, "BACK"}};
       if (in(gone, ref)) return {{BLOCK, "BLOCK", "silence between you, he is not told"}, {REPORT, "REPORT", "to the operator of the game"}, {BACK, "BACK"}};
-      if (!ref.empty() && !more)
-        return {{WRITE, "WRITE", "with the keyboard"}, {SEND, "SEND", quicks()[quick]}, {MORE, "REMOVE, BLOCK, REPORT"}};
+      if (!ref.empty() && !more) {
+        o = {{WRITE, "WRITE", "with the keyboard"}, {SEND, "SEND", quicks()[quick]}};
+        spoken(o, by(ref));
+        o.push_back({MORE, "REMOVE, BLOCK, REPORT"});
+        return o;
+      }
       if (ref.empty()) {
         const Net::Guest *g = guest(who);
         const bool near = g && away(*g) < REACH;
@@ -344,6 +350,7 @@ struct Friends {
       o.push_back({BACK, "BACK"});
       return o;
     }
+    spoken(o, nullptr);
     if (!asks.empty()) o.push_back({ANSWER, asks, "wants to trade numbers: yes", asks});
     std::vector<std::pair<float, std::string>> l;
     for (auto &q : net.guest)
@@ -376,6 +383,7 @@ struct Friends {
   }
   void act(const Row &r) {
     note.clear();
+    if (spoke(r, ref)) return;
     switch (r.does) {
       case ANSWER: return asked() > SOON ? answer(true) : void();
       case ONE:

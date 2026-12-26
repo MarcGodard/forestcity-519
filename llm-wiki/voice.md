@@ -1,12 +1,12 @@
 ---
 type: Design Note
 title: Voice, Calls and Radios
-description: What has to be decided before players can talk to each other, what it costs and what the server must carry. Nothing of it is built.
+description: How players speak with each other, who hears whom, what was measured, and what is still to be tried on real lines and computers.
 tags: [online, voice, design]
 status: draft
 generated:
   by: anthropic/claude-opus-5-6
-  at: "2026-12-25T01:30:00-05:00"
+  at: "2026-12-25T23:30:00-05:00"
 sources:
   - id: state
     resource: project-state.md
@@ -15,60 +15,47 @@ sources:
 
 # Voice, Calls and Radios
 
-Wanted by the owner: near voice that fades and has a side, duller through walls and car bodies; calls to a
-contact that sound like a phone; radios for a crew, one channel, press to talk, some kilometres. Off until
-turned on, press to talk, nothing recorded.
+Built on branch `voice` of both repositories, not live. Game: `src/voice.h`, microphones in `linux/mic.cpp`,
+`windows/mic.cpp`, `src/mic_mac.h`. Server: `src/voice.js`, `src/crews.js`. Messages: the head of `src/protocol.js` there.
 
-## What stands already
+## Decided
 
-- Contacts, blocks and reports by account (`src/friends.h`, `src/friends.js` of the server). A call goes only to a
-  contact, a block has to silence voice as it does chat, both ways and at once (`Player.deaf`).
-- The server knows who is within earshot (100 m, `World.said`) and who hides near his home: nobody hears him,
-  and that must hold for voice too, or a voice tells where he lives.
-- The game mixes its own sound (`src/audio.h`), so side, distance, walls and the narrow band of a phone or radio
-  are its own work whoever carries the packets.
-- The way in is a Cloudflare tunnel: WebSocket only, no UDP.
+- **Carrier:** our own binary packets on the WebSocket there is. No LiveKit, no new server.
+- **Codec:** Opus 1.6.1, wideband, 24 kbit/s, frames of 40 ms. In `vendor/opus` as plain files, only what the game needs, and
+  built by `scripts/opus.sh` in two seconds with gcc 14, clang 14 and MinGW, so all builds stay without a download.
+  A codec of our own at 64 kbit/s would have cost 2.5 times the traffic and has no answer to a missing frame. It sits behind `Speech` in
+  `voice.h`; programs with `GAME_TEST` need no library.
+- **Off** until turned on (MULTIPLAYER, VOICE: contacts, or everybody near by who wants that too: strangers need it on both sides).
+  The microphone is open only while voice is on and he is in a shared world. Its sound is thrown away in its own
+  thread until the key is down. A mark beside the map shows it.
+- **Keys:** `~` left of 1 (all letters were taken), on a pad View with RB; for the radio `6`, View with the right stick pressed.
+- **Who hears whom** is asked on the server for every frame: block (both ways), report, removal, hiding near home, distance.
+  In a call or by radio those near by hear nothing: a key says who is meant.
+- **Nothing is kept.** The server passes frames on unread. In the game voices are mixed in after everything else, on the way to
+  the loudspeaker (`Audio::over`); clips and replays make their sound anew from the diary, which has no voice.
+- **Reports** therefore have no evidence of what was said. They count, and silence at once.
 
-## What must be decided (owner)
+## How it holds together
 
-1. **Carrier.** LiveKit or our own packets over the WebSocket there is.
-   - *LiveKit* (Apache 2.0): UDP, echo and loss handled, one room for each world, call and radio channel. But its C++
-     client brings all of WebRTC, some tens of MB for each system, against the rule of one program without
-     third-party libraries (`AGENTS.md`), and it needs a server with open UDP ports. Marc has one for `rtc/`: shared or its own?
-   - *Own*: Opus frames of 20 or 40 ms as binary messages of a new kind. One small library (BSD licence; Linux, macOS and
-     Windows) and no new server. Over TCP a lost packet holds up all behind it, so there are gaps on bad lines, and
-     voice waits behind positions. Echo cancelling would be ours to add, or headphones are asked for.
-   - Suggested: try the second with two players on a real line first. It needs no new server, and it shows whether anybody uses voice.
-2. **Microphone and echo.** Capture has to be written for ALSA, Core Audio and WASAPI. macOS asks for permission
-   and wants a reason in the app's bundle; an unsigned app may be asked again after each update.
-3. **Press to talk**: which key and which button. Few are free on a pad.
-4. **Who may speak**: minimum age, whether a new account waits, and whether strangers near by are heard at all at first
-   or only contacts.
-5. **Reports.** Nothing is recorded, so a report of what somebody said has no evidence. Either that is accepted
-   (block, count the reports), or the game of the reporter keeps the last 30 seconds in memory and sends them only
-   with a report. The second needs words in the privacy notice and terms, and a look at the law on recording.
-6. **Radios**: price, range, and what a crew is (who starts it, who lets others in, how many). Crews need tables of
-   their own beside the contacts.
+- `VERSION` did not change. The server says `voice: 1` in `welcome`, a game answers with `voice`, and only then anything of it is sent.
+  A 0.3 game in the same world gets none of it, a new game on an old server shows no voice.
+- The line's own thread takes voice frames (`Wire::early`), so they do not wait for a picture; with the window hidden there are two a second.
+- Evening out: two frames wait at first, one more after every stall (up to six), one less after eight quiet seconds. A missing frame
+  is guessed twice, then silence. What piles up behind a stall is shortened, first in pauses, so nobody speaks late for good.
+- While he speaks the street and the others are turned down, so his microphone hears less of them. There is no echo cancelling.
+- One listener gets eight voices at most: call, radio, then the nearest. A speaker may send 27 frames a second, a listener with more than
+  16 kB waiting misses frames.
+- A call that is not answered looks the same whether nobody was there, voice was off, the line busy, the answer no or the caller blocked.
+- A crew is in memory only. Who does not know each other can be in one crew; its first member lets in and puts out. The server
+  tells the distance of a radio in four steps, and of who hides from the map nothing but that he is in range.
 
-## What the server must carry
+## Measured
 
-Reckoned, not measured. Opus at 24 kbit/s with 40 ms frames is about 3 kB/s, with headers 4 to 5 kB/s for each voice.
+MEASURED
 
-| Case | Into the server | Out of it |
-|---|---|---|
-| One speaks, 5 near by | 5 kB/s | 25 kB/s |
-| A full world of 32 in one place, 4 speak at once | 20 kB/s | 620 kB/s |
-| One call, both speak | 10 kB/s | 10 kB/s |
+## Not tried yet
 
-An hour of the worst case is about 2.2 GB. The server passes frames on unread, as it does poses: no mixing, so little
-work for the processor. It has to hold to: at most 8 voices for each listener, the nearest; a limit of frames a second for
-each speaker; frames dropped rather than queued when a line is behind (`BUFFER_MAX` in `src/world.js`); and who may hear
-whom asked again when somebody blocks, hides or leaves.
-
-Unknown until asked: whether Cloudflare is content with steady voice through the tunnel; its terms have limits on
-media. With LiveKit the traffic goes past the tunnel to a server of its own, whose traffic counts there.
-
-## Order
-
-1. One voice from game to game on the local server, with side and distance. 2. Hearing test on two real lines, with
-numbers for delay and gaps. 3. Decide the carrier. 4. Near voice behind an option that is off. 5. Calls. 6. Crews and radios.
+- Any real microphone, on any system. Refusing it on Windows and Mac is written after the documentation.
+- The Mac at all: compiled there only once CI runs for this branch.
+- Two real lines through the Cloudflare tunnel, and whether Cloudflare is content with steady voice through it.
+- Echo with loudspeakers, and how it is to speak while playing.

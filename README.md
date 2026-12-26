@@ -94,7 +94,8 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | H | Horn, bell or siren |
 | V | Look back |
 | Enter | Write to the others, online |
-| ~ (the key left of 1), held | Speak to who is near, online, with voice on |
+| ~ (the key left of 1), held | Speak to who is near, online, with voice on; in a call, into the phone |
+| 6, held | Speak to your crew by radio |
 | Left, right mouse button in a car | Turn signals |
 | B, N in a car | Next and previous radio station |
 | 1 to 5 in a car | Straight to one of the first five stations |
@@ -139,7 +140,7 @@ Xbox, PlayStation and Switch Pro pads work when they are plugged in or paired, a
 | Left, right on the cross | Try again, next weapon | Turn signals | Left: talk, fill up, start a race or a contest |
 | Up on the cross | Camera | Camera | Camera |
 
-Menu pauses. View opens the map: there up and down on the cross go to the switches of the legend, A turns one on or off. On the page CHARACTER LB and RB change between person and clothes, and the right stick turns him. View held makes other buttons mean: A all controls, B back on the wheels, X save a clip, Y replay, LB try again, RB (held) speak. In a helicopter the triggers climb and sink; in a plane the left stick pulls up and pushes down.
+Menu pauses. View opens the map: there up and down on the cross go to the switches of the legend, A turns one on or off. On the page CHARACTER LB and RB change between person and clothes, and the right stick turns him. View held makes other buttons mean: A all controls, B back on the wheels, X save a clip, Y replay, LB try again, RB (held) speak, right stick (held) radio. In a helicopter the triggers climb and sink; in a plane the left stick pulls up and pushes down.
 
 Pads shake with kerbs, slides and crashes. Options, Vibration turns it off. On the Mac they do not shake yet.
 
@@ -164,7 +165,7 @@ Online the weather is London's own at that moment, down to the snow on the groun
 
 Banks are on the map too: **E** at the door opens your accounts. Savings grow by 1 percent a day. An investment brings about 2 percent a day, with days between 4 percent down and 8 percent up. Nobody takes money out of the bank: police and hospital only get what is in your pocket. A day counts when the date changes, in your own game or in real life (also while you are away, up to a week), and ten minutes of play have to pass for every day that was paid.
 
-Voice is off until you turn it on under **MULTIPLAYER, VOICE**: for your contacts near by, or for everybody near by who wants that too. Then a small microphone stands beside the map: it is open, but what it hears is thrown away until you hold **~** (left of 1; View with RB on a pad). A voice comes from where its owner stands, fades out by 70 metres and is dull through walls and closed cars. Nobody hears you near your home, whoever you block falls silent at once, and nothing is recorded, not in clips and replays either. Headphones keep the others from hearing themselves. The system may ask whether the game may use the microphone; without one you still hear the others.
+Voice is off until you turn it on under **MULTIPLAYER, VOICE**: for your contacts near by, or for everybody near by who wants that too. Then a small microphone stands beside the map: it is open, but what it hears is thrown away until you hold **~** (left of 1; View with RB on a pad). A voice comes from where its owner stands, fades out by 70 metres and is dull through walls and closed cars. Nobody hears you near your home, whoever you block falls silent at once, and nothing is recorded, not in clips and replays either. A contact can be called from his page in the phone (**CALL**; **E** answers, **T** hangs up), in whatever world he is; while it lasts, ~ speaks into the phone and those near by hear nothing. A **two-way radio** from a sports shop is for a crew: let contacts in on their pages, up to eight of you, and hold **6** (View with the right stick pressed) to speak to all of them within six kilometres, one at a time. Headphones keep the others from hearing themselves. The system may ask whether the game may use the microphone; without one you still hear the others.
 
 Clips (Linux, needs `ffmpeg`) go to `Forest City` in your videos folder, upright for phones unless you choose wide, with the sounds of the street but never the real radio. Under **Pause, Clips** they can be cut, sent to a phone on the same wifi with a code on the screen, or deleted.
 

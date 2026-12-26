@@ -24,7 +24,7 @@ struct Pads {
     static const auto with = [](std::vector<Rule> o, bool tricks, bool game) {
       if (tricks) o.insert(o.end(), TRICKS.begin(), TRICKS.end());
       if (game)
-        for (const Rule &q : {Rule{VIEW | PB_A, K_HELP}, {VIEW | PB_B, K_RESET}, {VIEW | PB_X, K_CLIP}, {VIEW | PB_Y, K_REPLAY}, {VIEW | PB_LB, K_T}, {VIEW | PB_RB, K_SPEAK}, {PB_MENU, K_PAUSE}, {PB_UP, K_CAM}, {PB_R3, K_V}}) o.push_back(q);
+        for (const Rule &q : {Rule{VIEW | PB_A, K_HELP}, {VIEW | PB_B, K_RESET}, {VIEW | PB_X, K_CLIP}, {VIEW | PB_Y, K_REPLAY}, {VIEW | PB_LB, K_T}, {VIEW | PB_RB, K_SPEAK}, {VIEW | PB_R3, K_RADIO}, {PB_MENU, K_PAUSE}, {PB_UP, K_CAM}, {PB_R3, K_V}}) o.push_back(q);
       return o;
     };
     static const std::vector<Rule> S[CTX_N] = {
@@ -169,7 +169,7 @@ struct Pads {
     static const std::pair<const char *, int> k[] = {
         {"W", K_UP}, {"S", K_DOWN}, {"A", K_LEFT}, {"D", K_RIGHT}, {"SPACE", K_OLLIE}, {"J", K_KICK}, {"K", K_HEEL}, {"L", K_SHOVE}, {"U", K_TRE}, {"I", K_HARD}, {"O", K_IMP},
         {"N", K_INDY}, {"M", K_METHOD}, {"SHIFT", K_MANUAL}, {"Z", K_REPLAY}, {"C", K_CAM}, {"R", K_RESET}, {"B", K_MUSIC}, {"P", K_PAUSE}, {"ESC", K_PAUSE}, {"TAB", K_HELP}, {"F", K_ENTER},
-        {"G", K_BOARD}, {"H", K_HORN}, {"E", K_ACT}, {"Q", K_Q}, {"X", K_X}, {"I", K_HARD}, {"V", K_V}, {"T", K_T}, {"Y", K_CLIP}, {"ENTER", K_OK}, {"~", K_SPEAK}, {"1", K_1}};
+        {"G", K_BOARD}, {"H", K_HORN}, {"E", K_ACT}, {"Q", K_Q}, {"X", K_X}, {"I", K_HARD}, {"V", K_V}, {"T", K_T}, {"Y", K_CLIP}, {"ENTER", K_OK}, {"~", K_SPEAK}, {"6", K_RADIO}, {"1", K_1}};
     for (auto &q : k)
       if (s == q.first) return q.second;
     return -1;

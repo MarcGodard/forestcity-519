@@ -25,7 +25,7 @@ struct VoiceTest {
   }
   static void log(float t) {
     const Voices::Places &o = voices.put[voices.mid & 3];
-    fprintf(stderr, "voice t %.1f line %d mic %d speaks %d", t, (int)voices.line, voices.state(), (int)voices.want);
+    fprintf(stderr, "voice t %.1f line %d mic %d speaks %d call %d crew %zu", t, (int)voices.line, voices.state(), (int)voices.want, voices.call.st, voices.crew.size());
     for (int i = 0; i < o.n; i++)
       if (const auto g = net.guest.find(o.at[i].id); g != net.guest.end()) fprintf(stderr, " | %s %.1f m gain %.3f pan %.2f dull %.2f heard %d", g->second.name.c_str(), len(g->second.now.p - hero.p), o.at[i].gain, o.at[i].pan, o.at[i].dull, voices.speaks(o.at[i].id));
     fprintf(stderr, "\n");

@@ -1,7 +1,7 @@
 // ---- what he owns besides clothes: on him, with him in his pockets or backpack, or at home ----
 // By number, in the save of the character. A number this version does not know is kept as it is. What a thing does is where it is done: search for its name. The page is things_page.h.
 struct Gear {
-  enum { ROSE = 1, DECK, PACK, BOOTS, COAT, SHINE, LIGHTS, LAMP, KIT, LENS, RADIO, WATCH, PASS, FLASK, WINGS, STICK, KNOWN };
+  enum { ROSE = 1, DECK, PACK, BOOTS, COAT, SHINE, LIGHTS, LAMP, KIT, LENS, RADIO, WATCH, PASS, FLASK, WINGS, STICK, WALKIE, KNOWN };
   static constexpr int ARM = 40, ARMS = 4;  // from here on weapons, by their number (Weapon in vehicles.h). They live in hero.has and hero.ammo while he has them with him, those at home here
   static constexpr int MOST = 64, POCKETS = 4, BIG = 10;
   static constexpr uint64_t FIRST = 1ull << DECK, OLD = 1ull << 63;  // FIRST: what everybody begins with. OLD in with: a save from before things had a place, see sort()
@@ -25,7 +25,8 @@ struct Gear {
                                   {"Bus pass", "Any bus, any day. Just nod to the driver.", "the cards DOWNTOWN"},
                                   {"Thermos", "One hot coffee a day.", "the cards SNOW DAYS"},
                                   {"Water wings", "Nobody will laugh. Swimming takes half the breath.", "the cards WHERE THE RIVERS MEET"},
-                                  {"Walking stick", "Soft ground no longer slows you, and steep ground half as much.", "the cards MADE OF TREES"}};
+                                  {"Walking stick", "Soft ground no longer slows you, and steep ground half as much.", "the cards MADE OF TREES"},
+                                  {"Two-way radio", "One channel for you and your crew, online, for some kilometres.", "sports shops"}};
     static const Kind A[ARMS] = {{}, {"Baseball bat", "Takes two places.", ""}, {"Pistol", "Its ammunition takes no place of its own.", ""}, {"Submachine gun", "Takes two places. Its ammunition takes none.", ""}};
     return arm(k) ? A[k - ARM] : K[k];
   }

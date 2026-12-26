@@ -50,8 +50,10 @@ static PlatMic *platMicOpen(int rate, void (*take)(void *, const float *, int), 
       const bool runs = q && !AudioQueueStart(q, nullptr);
       s->state = runs ? MIC_ON : MIC_NONE;
       if (runs)
-        for (UInt32 on = 1, n = sizeof on; on && !s->stop; usleep(20000), n = sizeof on)
-          if (AudioQueueGetProperty(q, kAudioQueueProperty_IsRunning, &on, &n)) break;
+        for (int still = 0; still < 50 && !s->stop; usleep(20000)) {  // it says "not running" for a moment at the start as well; for a second: the device is gone
+          UInt32 on = 0, n = sizeof on;
+          still = !AudioQueueGetProperty(q, kAudioQueueProperty_IsRunning, &on, &n) && on ? 0 : still + 1;
+        }
       if (q) AudioQueueDispose(q, true);  // waits for the last call of micCame
       if (!s->stop) s->state = MIC_NONE, rest(30);
     }

@@ -9,6 +9,10 @@
 //      so no voice can get into one. Nothing is kept anywhere. The server
 //      (its src/voice.js) decides who hears whom.
 //
+//      Calls go to a contact, by the phone of the game, and sound like one.
+//      Radios are for a crew of up to eight whom one of them has let in: one
+//      channel, six kilometres, bought once in a sports shop.
+//
 //        microphone thread   said(): levels, packs, sends
 //        thread of the line  came(): puts what arrives into a queue
 //        sound thread        mix(): unpacks, evens out gaps, side, walls, phone
@@ -63,7 +67,7 @@ struct Speech {
 
 struct Voices {
   enum Mode { OFF, PALS, ALL, MODES };  // nobody, contacts near by, everybody near by who wants that too
-  enum How { NEAR, HOWS, LAST = 128 };
+  enum How { NEAR, CALL, RADIO, LAST = 128 };  // 16 to 48 more on what comes by radio: how far it is
   static constexpr float REACH = 70;  // metres, as the server has them
   int mode = OFF;
   bool there = false;  // this server carries voice
@@ -120,14 +124,14 @@ struct Voices {
     uint8_t b[Speech::MOST];
   };
   static const int QN = 128;
-  std::vector<Packet> ring = std::vector<Packet>(QN);
+  std::vector<Packet> belt = std::vector<Packet>(QN);
   std::atomic<uint32_t> head{0}, tail{0};
   bool came(const std::string &s) {  // true: it was a voice, and nobody else needs to see it
     if (s.empty() || s[0] != 5) return false;
     const int n = (int)s.size() - 5;
     const uint32_t h = head.load(std::memory_order_relaxed);
     if (n < 1 || n > Speech::MOST || !ready || !line || h - tail.load(std::memory_order_acquire) >= QN) return true;
-    Packet &p = ring[h % QN];
+    Packet &p = belt[h % QN];
     p.how = (uint8_t)s[1], p.no = (uint8_t)s[2], p.id = (uint8_t)s[3] | (uint8_t)s[4] << 8, p.n = n;
     memcpy(p.b, s.data() + 5, n);
     head.store(h + 1, std::memory_order_release);
@@ -153,6 +157,9 @@ struct Voices {
     Packet q[14];
     int n = 0, no = 0, lost = 0, deep = 2;  // no: the number that comes next; deep: how many frames he waits for before he plays, more on a line that stalls
     bool waits = true, ends = false;
+    int far = 0;       // by radio, 0 to 3
+    Svf hi, lo;        // the narrow band of a phone or a radio
+    float hiss = 0, crackle = 0;
     float buf[Speech::LONG + 3], age = 0, still = 0, calm = 0, g = 0, pan = 0, dull = 0, lp[2] = {}, rms = 0;
     double pos = 1;
   } who[MANY];
@@ -172,7 +179,7 @@ struct Voices {
     ready = all;
   }
   void sort(const Packet &p) {
-    const int key = (p.how & ~LAST) << 16 | p.id;
+    const int key = (p.how & 15) << 16 | p.id;
     Speaker *s = nullptr;
     for (Speaker &q : who)
       if (q.key == key) s = &q;
@@ -181,13 +188,13 @@ struct Voices {
         if (q.key < 0) s = &q;
     if (!s) return;
     got++;
-    if (s->key < 0) s->key = key, s->n = 0, s->waits = true, s->deep = 2, s->rms = s->g = 0;
+    if (s->key < 0) s->key = key, s->n = 0, s->waits = true, s->deep = 2, s->rms = s->g = s->hiss = 0, s->hi = s->lo = Svf();
     if (s->waits && !s->n) {
       if (s->still > .3f) s->codec.fresh();
       s->ends = false, s->age = 0;
       if (s->still > .3f || s->lost == 0) s->no = p.no;
     }
-    s->still = 0;
+    s->still = 0, s->far = p.how >> 4 & 3;
     if ((int8_t)(p.no - s->no) < 0) return void(late++);
     int i = s->n;
     while (i > 0 && (int8_t)(p.no - s->q[i - 1].no) < 0) i--;
@@ -259,7 +266,7 @@ struct Voices {
     const Places &pl = put[front_];
     uint32_t t = tail.load(std::memory_order_relaxed);
     for (const uint32_t h = head.load(std::memory_order_acquire); t != h; t++)
-      if (line) sort(ring[t % QN]);
+      if (line) sort(belt[t % QN]);
     tail.store(t, std::memory_order_release);
     if (!line)
       for (Speaker &s : who) s.key = -1, s.n = 0, s.waits = true;
@@ -295,7 +302,10 @@ struct Voices {
         s.pos += Speech::RATE / Mixer::SR;
         any = true;
       }
-      if (any) play(s, pl, x, n, v, act);
+      const int how = s.key >> 16;
+      if (how == NEAR && any) play(s, pl, x, n, v, act);
+      if (how == CALL && any) phone(s, x, n, v, act);
+      if (how == RADIO && (any || s.hiss > .001f)) wireless(s, x, n, any, v, act);
     }
     const float to = (want >= 0 ? .4f : 1.f) * (1 - .4f * std::min(1.f, act)), d0 = duck;  // the street steps back for a voice, and further while he speaks: or his microphone hears it all
     duck += (to - duck) * (1 - expf(-(to < duck ? 14 : 3) * dt));
@@ -324,6 +334,142 @@ struct Voices {
     act += s.g * s.rms * 9;
   }
 
+  static float even(const Speaker &s) { return std::min(4.f, .13f / std::max(.02f, s.rms)); }
+  void phone(Speaker &s, const float *x, int n, float (*v)[64], float &act) {
+    s.hi.set(340, .8f), s.lo.set(3300, .8f);
+    const float g = even(s);
+    for (int i = 0; i < n; i++) {
+      const float y = tanhf(s.lo.lp(s.hi.hp(x[i])) * g * 1.6f) * .75f;
+      v[0][i] += y * .8f, v[1][i] += y;  // the phone is at his right ear
+    }
+    act += .8f;
+  }
+  // Pressed flat, some noise, more the farther it is, in the end with holes; and when the other one lets go a short rush of nothing.
+  void wireless(Speaker &s, const float *x, int n, bool any, float (*v)[64], float &act) {
+    static const float NOISE[4] = {.012f, .03f, .07f, .14f};
+    s.hi.set(480, .9f), s.lo.set(2700, 1.1f);
+    const float g = even(s), h0 = s.hiss, to = any ? NOISE[s.far] : 0;
+    s.hiss = any ? to : std::max(0.f, s.hiss - n / Mixer::SR * .9f);
+    for (int i = 0; i < n; i++) {
+      if (s.far == 3 && any && (nz() + 1) * .5f < .00012f) s.crackle = 1;
+      s.crackle *= .9994f;
+      const float u = lerp(h0, s.hiss, (i + 1) / (float)n), y = any ? x[i] * g * 2.6f * (1 - .85f * std::min(1.f, s.crackle * 1.4f)) : 0;
+      const float o = tanhf(s.lo.lp(s.hi.hp(y + nz() * (u * 2.2f + .3f * s.crackle * (any ? 1 : 0)))) * 1.3f) * .62f;
+      v[0][i] += o, v[1][i] += o * .85f;
+    }
+    act += any ? .8f : 0;
+  }
+  Hiss nz{4711};
+
+  // ---- calls and the crew: what the server says, and what he asks of it ----
+  enum Line { NONE, CALLING, RINGS, OPEN };
+  struct {
+    int st = NONE;
+    std::string ref;
+    double at = 0, bell = 0;
+  } call;
+  struct Mate {
+    int n = 0;
+    std::string name;
+    bool on = false, me = false, boss = false;
+  };
+  std::vector<Mate> crew;
+  std::string wanted;  // the ref of who wants him in his crew
+  double wantedAt = 0;
+  float cardA = 0;
+  static bool owns() { return gear.on(Gear::WALKIE); }  // with him, not at home
+  bool tuned() const { return on() && crew.size() > 1 && owns(); }
+  bool boss() const { return crew.empty() || crew[0].me; }
+  static std::string nameOf(const std::string &ref) {
+    const Friends::Card *c = friends.by(ref);
+    return c ? c->name : "Somebody";
+  }
+  bool busy() const {  // one of the others has the channel
+    for (auto &h : heard)
+      if (h >= 0 && h >> 16 == RADIO) return true;
+    return false;
+  }
+  void ring(const std::string &ref) {
+    if (on() && call.st == NONE) Friends::tell("call", Friends::key(ref));
+  }
+  void answer(bool yes) {
+    if (call.st == RINGS) Friends::tell("answer", yes ? "\"yes\":1" : "\"yes\":0");
+  }
+  void hangUp() {
+    if (call.st == RINGS) answer(false);
+    else if (call.st != NONE) Friends::tell("hangup", "\"v\":1");
+  }
+  void joins(bool yes) {
+    if (!wanted.empty()) Friends::tell("crewyes", yes ? "\"yes\":1" : "\"yes\":0"), wanted.clear();
+  }
+  bool said(const Js &m) {
+    const std::string &t = m["t"].s, &s = m["s"].s, ref = Friends::isRef(m["ref"].s) ? m["ref"].s : "";
+    if (t == "call") {
+      const std::string who = nameOf(ref);
+      if (s == "over") {
+        if (call.st == CALLING && m["why"].s == "none") friends.word(who + " does not answer.", false);
+        else if (call.st == OPEN) friends.word("The call with " + who + " is over.", true);
+        call.st = NONE;
+        snd.play(SX_CLICK, .5f, 0, .7f);
+      } else if (!ref.empty()) {
+        call.st = s == "calling" ? CALLING : s == "rings" ? RINGS : OPEN, call.ref = ref, call.at = Net::real(), call.bell = 0;
+        if (call.st == OPEN) snd.play(SX_CLICK, .6f, 0, 1.3f);
+      }
+    } else if (t == "missed")
+      friends.word(nameOf(ref) + " has tried to call you." + (mode == OFF ? " Voice is off: MULTIPLAYER, VOICE." : ""), true);
+    else if (t == "crew") {
+      const size_t was = crew.size();
+      crew.clear();
+      for (auto &q : m["l"].kids)
+        if (crew.size() < 8) crew.push_back({q.second["n"].i(0, 7), Net::plain(q.second["name"].s, 40), q.second["on"].n != 0, q.second["me"].n != 0, q.second["boss"].n != 0});
+      if (crew.size() > was) friends.word(owns() ? "Your crew has a channel: hold 6 to speak to all of them." : "You are in the crew. For its radio you need one: sports shops have them.", true);
+      else if (crew.empty() && was) friends.word("You are in no crew any more.", true);
+    } else if (t == "crewask" && !ref.empty())
+      wanted = ref, wantedAt = Net::real(), snd.play(SX_PAGER, .6f);
+    else if (t == "crewasked")
+      friends.word("Asked " + Net::plain(m["name"].s, 40) + ". There is half a minute to answer.", true);
+    else
+      return false;
+    return true;
+  }
+  // In a tick, before friends.h: E and T, when they are for nothing else.
+  void step() {
+    if (!wanted.empty() && (Net::real() - wantedAt > 28 || !net.on())) wanted.clear();
+    if (call.st == NONE && wanted.empty()) return;
+    if (!net.on() || hero.dead || hero.busted || places.busy() || missions.talking() || Gigs::sitting() || !Friends::mine()) return;
+    const bool asked = call.st == RINGS || (!wanted.empty() && Net::real() - wantedAt > Friends::SOON);
+    Keys::claim(Keys::NUMBER);
+    if (asked && gKeys.act.hit) gKeys.act = false, call.st == RINGS ? answer(true) : joins(true);
+    else if (gKeys.retry.hit) {
+      if (call.st == RINGS) gKeys.retry = false, answer(false);
+      else if (asked) gKeys.retry = false, joins(false);
+      else if (call.st != NONE) gKeys.retry = false, hangUp();
+    }
+  }
+  // On the page of friends.h. c: the contact whose page it is, null for the list.
+  void rows(std::vector<Friends::Row> &o, const Friends::Card *c) const {
+    if (!on()) return;
+    if (c) {
+      if (call.st == RINGS && call.ref == c->ref) o.push_back({Friends::CALLS, "ANSWER", "calls you"});
+      else if (call.st != NONE && call.ref == c->ref) o.push_back({Friends::CALLS, "HANG UP", call.st == OPEN ? "you are speaking" : ""});
+      else if (call.st == NONE) o.push_back({Friends::CALLS, "CALL", c->on ? "hold ~ to speak" : "is away", "", "", !c->on});
+      if (boss() && owns() && crew.size() < 8 && std::none_of(crew.begin(), crew.end(), [&](const Mate &q) { return q.name == c->name; })) o.push_back({Friends::LET_IN, "INTO MY CREW", "one channel on the radio for all of you", "", "", !c->on});
+      return;
+    }
+    if (call.st == RINGS) o.push_back({Friends::CALLS, nameOf(call.ref), "calls you: answer"});
+    if (!wanted.empty()) o.push_back({Friends::LET_IN, nameOf(wanted), "wants you in his crew: yes"});
+    for (auto &q : crew) o.push_back({Friends::MATE, q.name, q.me ? owns() ? "you, hold 6 to speak" : "you, without a radio" : boss() ? "ENTER puts out of the crew" : q.boss ? "leads the crew" : "", fmt("%d", q.n), &q == &crew[0] ? "YOUR CREW" : "", false, q.on ? 0x4ac070u : 0x6a665cu});
+    if (!crew.empty()) o.push_back({Friends::QUIT, "LEAVE THE CREW"});
+  }
+  bool act(const Friends::Row &r, const std::string &ref) {
+    if (r.does == Friends::CALLS) call.st == RINGS ? answer(true) : call.st == NONE ? r.dim ? void() : ring(ref) : hangUp();
+    else if (r.does == Friends::LET_IN) ref.empty() ? joins(true) : r.dim ? void() : Friends::tell("crew", "\"add\":\"" + ref + "\"");
+    else if (r.does == Friends::QUIT) Friends::tell("crew", "\"leave\":1");
+    else if (r.does == Friends::MATE) boss() ? Friends::tell("crew", "\"drop\":" + r.id) : void();
+    else return false;
+    return true;
+  }
+
   // ---- the game ----
   PlatMic *mic = nullptr;
   std::string told;  // what the server knows of his wishes
@@ -337,10 +483,20 @@ struct Voices {
   }
   void stop() { line = false, want = -1, shut(); }
   bool hear(const Js &m) {
-    if (m["t"].s == "welcome") there = m["voice"].n, told.clear();
-    return false;
+    if (m["t"].s == "welcome") there = m["voice"].n, told.clear(), call.st = NONE, crew.clear(), wanted.clear();
+    return there && said(m);
   }
-  void press(bool down) { want = down && on() ? (int)NEAR : -1; }
+  bool pressed = false;
+  void press(bool down, bool radio) {  // a call has the key for itself while it lasts: those near by do not hear it
+    int to = !on() ? -1 : radio && tuned() ? (int)RADIO : down ? call.st == OPEN ? (int)CALL : (int)NEAR : -1;
+    if (to == RADIO && want != RADIO && busy()) to = -1;  // one at a time
+    if (radio && !pressed && on()) {
+      if (to == RADIO) snd.play(SX_CLICK, .35f, 0, 1.9f);
+      else if (tuned()) snd.play(SX_CLICK, .5f, 0, .6f);
+      else gDash.hint(!owns() ? "No radio with you. Sports shops have them." : "Your radio has nobody on its channel: let a contact into your crew, on his page in your phone.", 4);
+    }
+    pressed = radio, want = to;
+  }
   void frame() {  // every picture, also in the menu
     if (mode != OFF) start();
     const bool up = on();
@@ -348,8 +504,10 @@ struct Voices {
     if (!up) want = -1;
     if (up && !mic) mic = tried() ? micOpen ? micOpen(Speech::RATE, take, this) : nullptr : platMicOpen(Speech::RATE, take, this);
     if (!up && mic) shut();
+    if ((call.st == CALLING || call.st == RINGS) && Net::real() - call.bell > 3) call.bell = Net::real(), snd.play(SX_PHONE, call.st == RINGS ? .5f : .12f);
+    if (net.phase != Net::IN) call.st = NONE, wanted.clear();
     if (there && (net.phase == Net::LOBBY || net.phase == Net::IN))
-      if (const std::string s = fmt("{\"t\":\"voice\",\"on\":%d,\"all\":%d}", mode != OFF, mode == ALL); s != told) told = s, net.say(s);
+      if (const std::string s = fmt("{\"t\":\"voice\",\"on\":%d,\"all\":%d,\"radio\":%d}", mode != OFF, mode == ALL, owns()); s != told) told = s, net.say(s);
   }
   void turn() { mode = (mode + 1) % MODES; }
 
@@ -394,7 +552,7 @@ struct Voices {
   bool speaks(int id) const {
     if (line)
       for (auto &h : heard)
-        if (h == id) return true;  // near by: how is 0
+        if (h == id) return true;  // NEAR is 0
     return false;
   }
 
@@ -427,22 +585,77 @@ struct Voices {
     sign(x, y, 21, Ink::C(Ink::PAPER, bad ? .5f : 1), 0, bad);
     float q = x + 28;
     if (speaks_) {
-      const std::string s = bad ? "No microphone" : "You speak";
+      const std::string s = bad ? "No microphone" : want == RADIO ? "You speak by radio" : want == CALL ? "You speak on the phone" : "You speak";
       ink.text(FN_CAPS, 16, q, y, Ink::C(bad ? 0xff8a6a : Ink::PAPER), s, -1, Hud::ol(2));
       if (!bad)
         for (int i = 0; i < 5; i++) ink.box(q + ink.width(FN_CAPS, 16, s) + 10 + 7 * i, y - 6, 5, 12, 1, Ink::C(loud > i * .2f + .04f ? 0x7af08a : 0x55524a));
     } else {
       q += ink.key(q, y, "~", 12) + 7;
-      ink.text(FN_BODY, 15, q, y, Ink::C(Ink::DUST), "Speak", -1, Hud::ol(1.6f));
+      ink.text(FN_BODY, 15, q, y, Ink::C(Ink::DUST), call.st == OPEN ? "Phone" : "Speak", -1, Hud::ol(1.6f));
+      if (tuned()) {
+        q += ink.width(FN_BODY, 15, "Phone") + 14;
+        q += ink.key(q, y, "6", 12) + 7;
+        ink.text(FN_BODY, 15, q, y, Ink::C(Ink::DUST), "Radio", -1, Hud::ol(1.6f));
+      }
     }
     int n = 0;
     for (auto &h : heard)
-      if (const int k = h; k >= 0 && n < 4)
-        if (const auto g = net.guest.find(k & 0xffff); g != net.guest.end()) ink.text(FN_BODY, 16, x - 14, y - 34 - 21 * n++, Ink::C(0x7af08a), g->second.name + " speaks", -1, Hud::ol(2));
-    hud.take(x - 18, y - 24 - 21 * n, 190, 44 + 21 * n);
+      if (const int k = h; k >= 0 && n < 4) {
+        std::string who;
+        if (k >> 16 == CALL) who = nameOf(call.ref) + ", on the phone";
+        else if (k >> 16 == RADIO) {
+          for (auto &c : crew)
+            if (c.n == (k & 0xffff)) who = c.name + ", by radio";
+        } else if (const auto g = net.guest.find(k & 0xffff); g != net.guest.end()) who = g->second.name;
+        if (!who.empty()) ink.text(FN_BODY, 16, x - 14, y - 34 - 21 * n++, Ink::C(0x7af08a), who, -1, Hud::ol(2));
+      }
+    hud.take(x - 18, y - 24 - 21 * n, 210, 44 + 21 * n);
+    card();
+  }
+  // Somebody calls or wants him in his crew: a card as for a number. A call that goes on: a small plate.
+  void card() {
+    const bool rings = call.st == RINGS, asks = rings || !wanted.empty();
+    cardA = damp(cardA, asks ? 1.f : 0.f, 11, 1 / 60.f);
+    if (gigs.phone() || missions.talking()) return;
+    const bool keys = Friends::mine();
+    if (asks) {
+      Ink::Dim dim(ink, cardA);
+      const vec4 dark = Ink::C(0x24282c);
+      const float w = 312, H = 142;
+      const auto [x, y] = Friends::room(ink.W - 28 - w, ink.H * .5f - 130 + 30 * (1 - cardA), w, H);
+      Friends::shell(x, y, w, H, rings ? 0x2f5a8a : 0x7a5a2c, rings ? "CALLS YOU" : "A PLACE IN HIS CREW?");
+      ink.fit(FN_CAPS, 22, x + 22, y + 66, dark, nameOf(rings ? call.ref : wanted), w - 44);
+      ink.text(FN_BODY, 16, x + 22, y + 89, dark, rings ? "hold ~ to speak once it is open" : "one channel on the radio");
+      float k = x + 22, q = y + 116;
+      if (keys) {
+        k += ink.key(k, q, "E", 15, Ink::CAB) + 7;
+        ink.text(FN_BODY, 18, k, q, dark, "Yes");
+        k += ink.width(FN_BODY, 18, "Yes") + 24;
+        k += ink.key(k, q, "T", 15) + 7;
+        ink.text(FN_BODY, 18, k, q, dark, "No");
+      } else
+        ink.text(FN_BODY, 16, k, q, Ink::C(0x6a665c), "Step aside to answer");
+      hud.take(x, y, w, H);
+    }
+    if (call.st != CALLING && call.st != OPEN) return;
+    const float w = 312, H = 58;
+    const auto [x, y] = Friends::room(ink.W - 28 - w, hud.cornerY + 62, w, H);
+    ink.plate(x, y, w, H, .82f, 9);
+    ink.icon(IC_PHONE, x + 20, y + 19, 16, Ink::C(0x7af08a));
+    ink.fit(FN_CAPS, 16, x + 36, y + 19.5f, Ink::C(Ink::PAPER), nameOf(call.ref), w - 130);
+    const int s = (int)(Net::real() - call.at);
+    ink.text(FN_BODY, 15, x + 36, y + 41, Ink::C(Ink::DUST), call.st == OPEN ? fmt("%d:%02d", s / 60, s % 60) : std::string("It rings ..."));
+    if (keys) {
+      const float k = ink.width(FN_BODY, 14, "Hang up");
+      ink.text(FN_BODY, 14, x + w - 14, y + 41, Ink::C(Ink::DUST), "Hang up", 1);
+      ink.key(x + w - 14 - k - 7 - ink.keysW("T", 11), y + 41, "T", 11);
+    }
+    hud.take(x, y, w, H);
   }
 };
 static Voices voices;
+void Friends::spoken(std::vector<Row> &o, const Card *c) { voices.rows(o, c); }
+bool Friends::spoke(const Row &r, const std::string &ref) { return voices.act(r, ref); }
 bool Net::phone(const Js &m) { return voices.hear(m) || friends.hear(m); }
 bool Net::voiced(int id) { return voices.speaks(id); }
 static const bool gVoiceWired = [] {

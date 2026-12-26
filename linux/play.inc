@@ -91,7 +91,7 @@
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   online=n  signs in with $GRIDLOCK_TOKEN and goes into world n; plays in real time    say=n, type  says something    net  who is about, twice a second (give a span)
 //   meet=n  waits until n games have come to this word, which each writes into the file $GRIDLOCK_MEET: then they are at the same second of their scripts
-//   voices=k  voice off, contacts, everybody; speak  holds its key (give a span)    ears=s,1  what comes out of the loudspeaker for s seconds, into $GRIDLOCK_SAVES/ears.wav, see voice.inc; 1: with the sound of the street    voicelog=1  who is how loud, and where, once a second (give a span)
+//   voices=k  voice off, contacts, everybody; speak  holds its key (give a span)    ears=s,1  what comes out of the loudspeaker for s seconds, into $GRIDLOCK_SAVES/ears.wav, see voice.inc; 1: with the sound of the street    talk  holds the key of the radio (give a span)    ring=k  calls the k-th of his contacts    pick=1  answers, 0 does not    hang=1  hangs up    crew=k  lets the k-th in, -1 only a radio    voicelog=1  who is how loud, and where, once a second (give a span)
 //   friends  the contacts, and the rows of their page, whenever they change (give a span)
 //   y  saves a clip into $GRIDLOCK_CLIPS (without it none is made), as long as half a second opens the page CLIPS    clipset=wide,mark,seconds  how they are to be
 //   slope=p  at the foot of grass that climbs p in a hundred, facing up it
@@ -229,7 +229,7 @@ struct Take {
         {"u", K_TRE},  {"i", K_HARD},  {"o", K_IMP},  {"n", K_INDY},      {"m", K_METHOD},    {"z", K_REPLAY}, {"c", K_CAM}, {"r", K_RESET},
         {"f", K_ENTER}, {"g", K_BOARD}, {"h", K_HORN}, {"e", K_ACT},      {"q", K_Q},         {"x", K_X},    {"v", K_V},    {"t", K_T},
         {"1", K_1},    {"2", K_2},     {"3", K_3},    {"4", K_4},         {"5", K_5},         {"ok", K_OK},  {"shift", K_MANUAL},
-        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}, {"y", K_CLIP}, {"b", K_MUSIC}, {"speak", K_SPEAK}};
+        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}, {"y", K_CLIP}, {"b", K_MUSIC}, {"speak", K_SPEAK}, {"talk", K_RADIO}};
     for (auto &q : k)
       if (s == q.first) return q.second;
     return -1;
@@ -911,6 +911,15 @@ struct Take {
     } else if (c.what == "voices") {
       voices.mode = (int)n[0];
       if (game.mode == Game::PAUSE) front.settle = 0, front.leave(), game.mode = Game::PLAY;  // not now: his first time online he is asked where he lives
+    } else if (c.what == "ring") {  // the k-th of his contacts
+      if ((int)friends.card.size() > (int)n[0]) voices.ring(friends.card[(int)n[0]].ref);
+    } else if (c.what == "pick") {
+      voices.call.st == Voices::RINGS ? voices.answer(n[0] > 0) : voices.joins(n[0] > 0);
+    } else if (c.what == "hang") {
+      voices.hangUp();
+    } else if (c.what == "crew") {
+      gear.need(Gear::WALKIE);
+      if (n[0] >= 0 && (int)friends.card.size() > (int)n[0]) Friends::tell("crew", "\"add\":\"" + friends.card[(int)n[0]].ref + "\"");
     } else if (c.what == "ears") {
       VoiceTest::ears(n[0], n[1] > 0);
     } else if (c.what == "say") {
