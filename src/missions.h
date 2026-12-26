@@ -1127,6 +1127,17 @@ struct Missions {
     if (gKeys.ok && beatT > .3f) beatD = 0;
     beatT += dt;
     gKeys.ok = false;
+    {  // the two look at each other, he at whoever speaks
+      CastMember *o = &act[with];
+      if (beat > 0)
+        for (auto &a : act)
+          if (a.on && a.who == scene[beat - 1].who) o = &a;
+      if (const vec3 w = flat(o->p - hero.p); o->on && len(w) > .1f && len(w) < 12) {
+        const float y = atan2f(w.z, w.x);
+        if (hero.mode == PM_FOOT) hero.yaw = lerpAng(hero.yaw, y, 1 - expf(-9 * dt));
+        if (!o->pose && o->there()) o->face = y + PI;
+      }
+    }
     if (beatD > 0 && beatT < beatD) return;
     if (beatD > 0 || beatT > .02f + beatD) {
       if (beatD > 0 || beat > 0) {
