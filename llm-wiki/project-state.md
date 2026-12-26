@@ -356,9 +356,9 @@ Decided by the owner on 2026-12-25:
   real fire stations to drive, lights and siren by Vehicle::wails(), engines that come to burning cars and bad crashes, and jobs: race to a fire and put it out in time.
   Then voice near by, calls and crews with radios; then human models and faces (moved up from "later"); then the stories `tale-shift` and `tale-oval`, `locals` with a full bake,
   small leftovers of 0.3 (bridge side on Coldstream Road, last eaves, crowd at the speedway, woods in winter), voices of sports and trades, houses in Komoka, Kilworth and Delaware.
-  From the traffic work, also 0.4: a siren cars pull over for sooner (branch `siren`, local in gridlock-02-jams, needs a person at the wheel to judge), a line bus that waits for left
-  turners of the other side (Richmond/Fanshawe Park, 7 % fewer cars through), too many cars at 23:00 at Masonville and Old East, a city bus stuck after some teleports, a river that
-  once lost its reflections with the camera still (seen in takes for pictures, not reproduced).
+  From the traffic work, also 0.4: branch `traffic` has the siren, the bus that waited for left turners, arrivals and the worst jams (numbers and how to measure: head of `linux/play.inc`,
+  words `gate`, `heeds`, `through=v,1`, `held`, `junction`). Cars at 23:00 were checked and are right: comment at `townTraffic()` in `src/traffic.h`. Still open: cars that brush each other by
+  half a metre where two lanes turn into one, and a river that once lost its reflections with the camera still (seen in takes for pictures, not reproduced).
   Ads of businesses (owner, 2026-12-25): paid per view, not per month. The server keeps what is left of each pack and tells the game which ads run, so they come and stop without a new version;
   sponsored tasks use the same road. A view counts once in some minutes per player, and fewer an hour than now. Near an ad a prompt "view close up": the ad large on the screen, name and
   address of the shop, a pin on the map, its website only after he says yes. Close looks are counted beside the views, as a sum, never by whom. Not while driving fast, one key to leave.
