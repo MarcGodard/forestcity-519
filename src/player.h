@@ -1936,7 +1936,7 @@ struct Player {
         const vec3 f = norm(hero.look), o = c.at(CarBuild::pumpGun()), at = camEye + f * std::max(12.f, carsRay(camEye + f * 14.f, f, W.ray(camEye + f * 14.f, f, 60), nullptr) + 14), l = c.local(at) - c.local(o);
         gHose.gun = in.down[K_FIRE] || in.down[K_KICK];
         c.aim = wrapPi(c.aim + clampf(wrapPi(atan2f(l.z, l.x) - c.aim), -1.4f * dt, 1.4f * dt));
-        c.tilt += clampf(clampf(atan2f(l.y, len(vec2{l.x, l.z})), -.12f, 1.0f) - c.tilt, -.8f * dt, .8f * dt);
+        c.tilt += clampf(clampf(atan2f(l.y, len(vec2{l.x, l.z})), -.30f, 1.0f) - c.tilt, -.8f * dt, .8f * dt);
         aimAt = at;
       } else {
         if (in.hit[K_FIRE]) sim.signal(VL_LEFT);
@@ -2758,7 +2758,7 @@ struct Player {
     s.item = hero.mode == PM_FOOT && act != A_CLIMB && act != A_VAULT && act != A_FENCE && !gHose.held ? hero.weapon | (flashT > 0 ? 16 : 0) : 0;
     s.aim = hero.mode == PM_FOOT && gunOut() ? aimDir * aimW : vec3{0, 0, 0};
     s.boardP = hero.p;
-    if (carried(s.boardP, s.boardQ)) s.flags |= SNF_BOARD;
+    if (!gHose.held && carried(s.boardP, s.boardQ)) s.flags |= SNF_BOARD;
     if (hero.mode == PM_CAR && hero.veh >= 0) s.sk = seated(cars.v[hero.veh], look);
     if (hero.mode == PM_BIKE) {
       const Vehicle &c = cars.v[hero.veh];

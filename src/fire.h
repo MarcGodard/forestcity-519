@@ -24,6 +24,7 @@ struct Fires {
     std::vector<Spot> s;
     float t = 0, cold = 0, size = 1, rate = 1;  // cold: seconds since it went out; rate: how fast it eats
     bool his = false, met = false;    // of his job; an engine has been sent
+    int tries = 0;
     float heat() const {
       float h = 0;
       for (auto &q : s) h += q.heat;
@@ -84,7 +85,7 @@ struct Fires {
     for (auto &b : all)
       if (len(b.p - p) < 14)
         for (auto &q : b.s) {
-          const float d = len(at(b, q) - p), k = smooth(b.kind == HOUSE ? 1.5f : 1.9f, .5f, d);
+          const float d = len(at(b, q) - p), k = smooth(b.kind == HOUSE ? 1.6f : 3.f, .7f, d);
           if (k <= 0) continue;
           hit += k * q.heat;
           q.heat = std::max(0.f, q.heat - k * litres * .028f), q.wet = std::min(1.f, q.wet + k * litres * .03f);
@@ -201,7 +202,7 @@ struct Fires {
       if (!c.on || c.kind != VK_PUMPER || c.guest) continue;
       c.loadT = len(c.v) < .5f ? std::min(9.f, c.loadT + dt) : 0;
       if (c.wrecked || c.up().y < .5f) shut(c);
-      if (c.loadT > 1 && c.used > 0 && c.jet[0] < .02f) fill(c, dt);
+      if (c.loadT > 1 && c.used > 0) fill(c, dt);  // while it sprays too: a hydrant nearly keeps up with the monitor
     }
     if (gHose.held && (!hosed() || !pumps(*hosed()) || hero.mode != PM_FOOT || hero.dead || hero.busted)) letGo();
     if (Vehicle *c = hero.mode == PM_CAR && hero.veh >= 0 && pumps(cars.v[hero.veh]) ? &cars.v[hero.veh] : nullptr) {
@@ -266,18 +267,18 @@ struct Fires {
     if ((tapT -= dt) <= 0) tapT = 1.5f, tapped = hydrant(c) || (hall && hall(c.p, 25)) ? c.gen : tapped == c.gen ? 0 : tapped;
     if (tapped != c.gen) return;
     c.used = std::max(0.f, c.used - 45 / TANK * dt);
-    if (len(c.p - hero.p) < 40 && !gHose.held) gDash.hint(fmt("On the hydrant: %.0f of %.0f litres", (1 - c.used) * TANK, TANK), .3f);
+    if (len(c.p - hero.p) < 40 && !gHose.held && c.jet[0] < .02f) gDash.hint(fmt("On the hydrant: %.0f of %.0f litres", (1 - c.used) * TANK, TANK), .3f);
   }
 
   // ---- the engine that comes ----
   bool (*hall)(vec3 p, float r) = nullptr;          // is there a fire station? Both from trades.h
-  bool (*nearestHall)(vec3 p, vec3 &at) = nullptr;
+  bool (*nearestHall)(vec3 p, float from, vec3 &at) = nullptr;
   struct Engine {
     enum { AWAY, GO, OUT, WORK, PACK, HOME };
     bool on = false;
     int st = AWAY, car = -1;
     uint32_t gen = 0, blaze = 0;
-    float t = 0, still = 0, eta = 0, unseenT = 0;
+    float t = 0, still = 0, eta = 0, near_ = 1e9f, lag = 0;  // near_: how close it has come; lag: seconds since then
     vec3 to, home;
     std::vector<vec3> way;
     Pilot pilot;
@@ -287,24 +288,35 @@ struct Fires {
       bool in = true;
     } man[3];
   } e;
-  float seekT = 0, restT = 30;
+  float seekT = 0, restT = 8;
   int sent = 0, done_ = 0, lost = 0;  // for tests
   static float wayLen(const std::vector<vec3> &w) {
     float l = 0;
     for (size_t i = 1; i < w.size(); i++) l += len(w[i] - w[i - 1]);
     return l;
   }
-  bool send(Blaze &b) {
+  bool send(Blaze &b) {  // one look for a way at a time, it goes over the whole map: another hall, then another lane near the fire
     e = Engine();
-    if (!nearestHall || !nearestHall(b.p, e.home)) return false;
+    b.met = ++b.tries > 6;
+    if (!nearestHall || !nearestHall(b.p, 200, e.home)) return false;  // the one next door is out already: nobody sees it pull out of a closed door
+    if (b.tries % 2 == 0 && !nearestHall(b.p, len(flat(e.home - b.p)) + 1, e.home)) return false;
     float s;
-    const int l = gMap.nearest(b.p, &s, {0, 0, 0}, false, 60);
+    int l = gMap.nearest(b.p, &s, {0, 0, 0}, false, 60);
+    if (b.tries > 2) {
+      static std::vector<int> ln;
+      gMap.around(b.p, 40, ln);
+      if (ln.empty()) return false;
+      l = ln[(size_t)r.i((int)ln.size())], s = 0;
+      for (float d = 1e9f, k = 0; k < gMap.lane[l].len; k += 4)
+        if (const float q = len(gMap.at(l, k) - b.p); q < d) d = q, s = k;
+    }
     if (l < 0) return false;
     e.to = gMap.at(l, s);
+    if (len(e.to - b.p) > 70) return false;
     e.way = gMap.route(e.home, e.to);
     if (e.way.size() < 2) return false;
     e.on = true, e.blaze = b.id, b.met = true;
-    e.eta = clampf(12 + (wayLen(e.way) - 220) / 17.f, 12, 75);  // turned out and most of the way: he has not got all day
+    e.eta = clampf(12 + (wayLen(e.way) - 220) / 17.f, 10, 38);  // turned out and most of the way: he has not got all day
     sent++;
     return true;
   }
@@ -391,33 +403,60 @@ struct Fires {
       if (Life::Npc *n = body(m)) n->hold = HD_NONE, n->phone = 0, life.release(m.npc);
     e = Engine(), restT = 45;
   }
-  bool appear() {  // on its way, some two hundred metres off, where he does not look
+  // A free place on its way, so many metres before the end, where he does not look.
+  bool spot(float lo, float hi, float off, vec3 &g, vec3 &u) const {
     float left = 0;
     for (size_t i = e.way.size() - 1; i > 0; i--) {
-      const vec3 a = e.way[i], b = e.way[i - 1], d = a - b;
+      const vec3 a = e.way[i], d = a - e.way[i - 1];
       const float L = len(d);
       for (float s = 0; s < L; s += 12) {
         const float l = left + s;
-        if (l < 130 || l > 420) continue;
+        if (l < lo || l > hi) continue;
         const vec3 p = a - d * (s / std::max(.1f, L));
-        if (len(p - hero.p) < 90 || len(p - hero.p) > 330 || !tileReady(p) || !unseen(p, 90) || cars.nearest(p, 9) >= 0) continue;
+        if (len(p - hero.p) < off || len(p - hero.p) > 330 || !tileReady(p) || !unseen(p, 90) || cars.nearest(p, 9) >= 0) continue;
         float at_;
-        vec3 u = norm(flat(d));
-        const int k = gMap.nearest(p, &at_, u, false, 12);
-        if (k < 0 || police.room() < 3) continue;
-        const vec3 g = gMap.at(k, at_, &u);
-        const int c = cars.spawn(VK_PUMPER, g, atan2f(u.z, u.x), VM_SIM);
-        if (c < 0) return false;
-        Vehicle &v = cars.v[c];
-        v.driver = DR_CIVIL, v.mission = v.engine = v.siren = v.locked = true, v.v = u * 12.f, v.used = 0;
-        for (float &w : v.wv) w = 12 / v.s().wheelR;
-        e.car = c, e.gen = v.gen, e.t = 0, e.st = Engine::GO;
-        e.pilot = Pilot(), e.pilot.care = Pilot::CLIPS;
-        return true;
+        u = norm(flat(d));
+        if (const int k = gMap.nearest(p, &at_, u, false, 12); k >= 0) return g = gMap.at(k, at_, &u), true;
       }
       left += L;
     }
     return false;
+  }
+  bool aside(vec3 &g, vec3 &u) {  // he looks down the street it would come by: then out of another one
+    static std::vector<int> ln;
+    gMap.around(e.to, 260, ln);
+    for (int k = 0; k < 10 && !ln.empty(); k++) {
+      const int l = ln[(size_t)r.i((int)ln.size())];
+      if (gMap.lane[l].link) continue;
+      g = gMap.at(l, gMap.lane[l].len * r.r(.2f, .8f), &u), u = norm(flat(u));
+      if (len(g - hero.p) < 90 || len(g - e.to) < 90 || !tileReady(g) || !unseen(g, 90) || cars.nearest(g, 9) >= 0) continue;
+      auto w = gMap.route(g, e.to, u);
+      if (w.size() >= 2 && wayLen(w) < 600 && std::all_of(w.begin(), w.end(), [](vec3 p) { return tileReady(p) && len(p - hero.p) < 330; })) return e.way = std::move(w), true;
+    }
+    return false;
+  }
+  bool appear() {  // on its way, some two hundred metres off
+    vec3 g, u;
+    if (police.room() < 3 || (!spot(130, 420, 90, g, u) && !(e.t > e.eta + 4 && aside(g, u)))) return false;
+    const int c = cars.spawn(VK_PUMPER, g, atan2f(u.z, u.x), VM_SIM);
+    if (c < 0) return false;
+    Vehicle &v = cars.v[c];
+    v.driver = DR_CIVIL, v.mission = v.engine = v.siren = v.locked = true, v.used = 0;
+    e.car = c, e.gen = v.gen, e.t = 0, e.st = Engine::GO;
+    rolls(v, u);
+    return true;
+  }
+  void rolls(Vehicle &v, vec3 u) {
+    v.v = u * 12.f, v.w = {0, 0, 0};
+    for (float &w : v.wv) w = 12 / v.s().wheelR;
+    e.pilot = Pilot(), e.pilot.care = Pilot::CLIPS, e.near_ = 1e9f, e.lag = 0;
+  }
+  bool hop(Vehicle &v, float D) {  // hopeless there, and nobody looks: further on
+    vec3 g, u;
+    if (!unseen(v.p, 60) || !spot(45, D - 15, 60, g, u)) return false;
+    v.p = g + vec3{0, v.p.y - floorAt(v.p), 0}, v.q = qaxis({0, 1, 0}, -atan2f(u.z, u.x));
+    rolls(v, u);
+    return true;
   }
   void engine(float dt) {
     restT -= dt;
@@ -442,6 +481,7 @@ struct Fires {
     }
     const float v = len(c->v), D = len(flat(c->p - e.to)), far_ = len(c->p - hero.p);
     if (far_ > 380 || !tileReady(c->p)) {  // he has gone elsewhere
+      if (b && b->tries < 4) b->met = false;
       crewIn(), cars.remove(c->id), e = Engine(), restT = 20;
       return;
     }
@@ -451,17 +491,19 @@ struct Fires {
         e.still = v < 1 ? e.still + dt : 0;
         if (!b) return void((e.st = Engine::HOME, e.t = 0, c->siren = false));
         const float stand = len(flat(c->p - b->p));
-        if (D < 14 || stand < 15 || (D < 45 && e.still > 2) || (D < 80 && e.still > 14)) {
+        if (D < 14 || stand < 15 || (D < 45 && e.still > 2) || (D < 75 && e.lag > 12)) {
           c->in = VehCtl(), c->in.brk = 1;
           if (v < .4f) c->in.hand = true, e.st = Engine::OUT, e.t = 0;
           return;
         }
+        if (D < e.near_ - 4) e.near_ = D, e.lag = 0;
+        if ((e.lag += dt) > 14 && fmodf(e.lag, 2) < dt && hop(*c, D)) return;
         if (e.t > 80) {
           if (unseen(c->p, 60)) return cars.remove(c->id), void((e = Engine(), restT = 30, lost++));
           e.st = Engine::HOME, e.t = 0, c->siren = false;
           return;
         }
-        e.pilot.care = Pilot::CLIPS;
+        e.pilot.care = e.lag > 7 && v < 4 ? Pilot::SHOVES : Pilot::CLIPS;  // they had time to make way
         c->in = e.pilot.drive(*c, e.to, {0, 0, 0}, std::min(17.f, 4 + D * .28f), true, dt);
         return;
       }
@@ -506,14 +548,19 @@ struct Fires {
     if (!b) return;
     const vec3 f = b->p;
     const float side = c.local(f).z < 0 ? -1.f : 1.f;
-    if (e.t <= dt * 1.5f) {  // beside the truck, eight metres from what burns, with a free view of it
+    if (e.t <= dt * 1.5f || (fmodf(e.t, 16) < dt && b->cold <= 0)) {  // beside the truck, eight metres from what burns, with a free view of it; later round to where it still burns
+      const bool first = e.t < 8;
+      vec3 hottest = f;
+      float h_ = 0;
+      for (auto &q : b->s)
+        if (q.heat > h_) h_ = q.heat, hottest = at(*b, q);
       float best = 1e9f;
       post = c.at({2, 0, side * 2.4f});
       for (int i = 0; i < 24; i++) {
         const float a = TAU * i / 24;
         const vec3 p0 = f + vec3{cosf(a), 0, sinf(a)} * (b->kind == SMASH ? 5.f : 8.f), p{p0.x, floorAt({p0.x, f.y + .5f, p0.z}), p0.z}, eye = p + vec3{0, 1.2f, 0};
         if (fabsf(p.y - f.y) > 1.5f || cars.nearest(p, .8f) >= 0 || !W.clear(eye, f + vec3{0, 1.f, 0})) continue;
-        const float cost = len(p - c.at({1, 0, side * 2}));
+        const float cost = first ? len(p - c.at({1, 0, side * 2})) : len(p - hottest) * 4 + len(p - post) * .3f;
         if (cost < best) best = cost, post = p;
       }
     }
@@ -549,7 +596,7 @@ struct Fires {
   void clear() {
     if (Vehicle *c = truck(); c && !c->his) c->mission = false;
     crewIn();
-    e = Engine(), all.clear(), restT = 30, gHot.clear();
+    e = Engine(), all.clear(), restT = 8, gHot.clear();
     letGo();
   }
   void step(float dt) {

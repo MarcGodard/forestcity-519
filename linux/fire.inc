@@ -126,10 +126,33 @@ static void firePlay(bool *want, Input &in) {
   if (cab) from = cars.v[hero.veh].at(CarBuild::pumpGun());
   const vec3 g = to - from;
   const float L = std::max(1.f, len(flat(g))), V = cab ? 36 : 25, up = atan2f(g.y, L) + .5f * asinf(clampf(9.8f * L * (1 + .02f * L) / (V * V), 0, 1));
-  mcam.yaw = lerpAng(mcam.yaw, atan2f(g.z, g.x), .15f), mcam.pitch = lerp(mcam.pitch, -up, .15f), mcam.freeT = 2;
+  static float a = 0, b = 0;  // by eye: a little higher when it falls short
+  static vec3 was;
+  if (len(was - from) > 1) a = b = 0, was = from;
+  for (auto &j : fx.jets)
+    if (j.wet && len(Fx::ago(j, 0).p - from) < 3) {
+      const vec3 l = j.land - from;
+      a = clampf(a + .02f * (atan2f(g.y, L) - atan2f(l.y, len(flat(l))) + .5f * clampf((L - len(flat(l))) / L, -.3f, .3f)), -.3f, .4f), b = clampf(b + .02f * wrapPi(atan2f(g.z, g.x) - atan2f(l.z, l.x)), -.3f, .3f);
+    }
+  mcam.yaw = lerpAng(mcam.yaw, atan2f(g.z, g.x) + b, .15f), mcam.pitch = lerp(mcam.pitch, -up - a, .15f), mcam.freeT = 2;
   want[K_FIRE] = true;
   if (!cab && L > 16) want[K_UP] = true;
   (void)in;
+}
+//   echo=ahead,right  another player whose pumper does all that the nearest one does, that far beside it (give a span)
+static void echo(float ahead, float right) {
+  const Vehicle *c = nearestPumper();
+  if (!c) return;
+  net.phase = Net::IN, net.entered = false;
+  const bool fresh = !net.guest.count(0);
+  Net::Guest &g = net.guest[0];
+  if (fresh) Net::dress(g, Js::read("{\"outfit\":0,\"hair\":0,\"karma\":0}"));
+  const vec3 f = yawDir(c->yaw()), d = f * ahead + vec3{-f.z, 0, f.x} * right;
+  Net::Pose q;
+  q.t = Net::real(), q.p = onLand(hero.p + d + vec3{0, 1, 0}), q.mode = PM_FOOT, q.yaw = hero.yaw;
+  q.sk = walkSkel(q.p, q.yaw, 0, 0, 0, 0, false, g.look, 0);
+  q.car = true, q.veh = game.cur.veh_[c->id], q.carP = c->p + d, q.carQ = c->q, q.carV = c->v;
+  g.was.assign(1, q), g.off = 0, g.heard = Net::real();
 }
 static void fireLog(float t) {
   std::string s = fmt("fire %.1f at %.0f %.0f", t, hero.p.x, hero.p.z);
@@ -145,6 +168,17 @@ static void fireLog(float t) {
     for (auto &m : e.man)
       if (const auto *n = fires.body(m)) s += fmt(" man %.0f %.0f", n->p.x, n->p.z);
   }
+  if (e.on && e.st == Fires::Engine::AWAY && e.t > e.eta) {  // why it does not appear
+    int n[6] = {};
+    for (size_t i = 1; i < e.way.size(); i++)
+      for (float k = 0, L = len(e.way[i] - e.way[i - 1]); k < L; k += 12) {
+        const vec3 p = e.way[i] - (e.way[i] - e.way[i - 1]) * (k / L);
+        const float d = len(p - hero.p);
+        n[d > 330 ? 0 : d < 90 ? 1 : !tileReady(p) ? 2 : !unseen(p, 90) ? 3 : cars.nearest(p, 9) >= 0 ? 4 : 5]++;
+      }
+    s += fmt(" | way %.0f m: far %d near %d no ground %d seen %d taken %d free %d, room %d", Fires::wayLen(e.way), n[0], n[1], n[2], n[3], n[4], n[5], police.room());
+  }
+  s += fmt(" | stars %d rest %.0f", hero.stars(), fires.restT);
   s += fmt(" | sent %d done %d lost %d parts %zu", fires.sent, fires.done_, fires.lost, fx.ps.size());
   if (trades.as == Trades::FIRE) s += fmt(" | call %d.%d %s clock %.0f '%s'", trades.alarm.kind, trades.st, trades.alarm.street.c_str(), trades.clock, gDash.task.c_str());
   if (!gDash.big.empty()) s += " BIG " + gDash.big.front().a + ", " + gDash.big.front().b;

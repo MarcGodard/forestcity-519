@@ -349,6 +349,9 @@ every trip with the schedule. Outside the dates of the schedule a day runs like 
 Decided by the owner on 2026-12-25:
 - Steering: more fun than true ("loosen the realism on the turning radius"). Keys and controller turn tighter and hold better in bends than life (`nimble` in
   crash.h). "Save the extra realism for the racing sim": race cars and a real steering wheel keep measured circles and tyres.
+- Fire trucks are built on branch `fire`: pumper at eleven stations, fires and water (`src/fire.h`), an engine with three of a crew for wrecks near the player, four kinds of calls
+  (`src/trades_fire.inc`). The pack has eleven stations with a building; one point near x -3553 z -7516 has none and gets no truck. Fires and engines that come by themselves are each game's own:
+  online others see the player's truck, its lamps, hose and water, not what burns, so calls are refused there. A shared fire would need a message through the server.
 - Who is shot stays down for a while, no blood. Cars pull over for the player's siren. First thing after 0.3 ("top of the list"): fire trucks. A red pumper at the
   real fire stations to drive, lights and siren by Vehicle::wails(), engines that come to burning cars and bad crashes, and jobs: race to a fire and put it out in time.
   Then voice near by, calls and crews with radios; then human models and faces (moved up from "later"); then the stories `tale-shift` and `tale-oval`, `locals` with a full bake,

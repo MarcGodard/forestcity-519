@@ -149,7 +149,7 @@
 //   cards=k,m  he stands m before the tin of card k; cards=n  he has the first n; cards=-1  where every tin lies
 //   story=m  job m of the story begins where he stands
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
-//   halls, blaze, firecall, fireto, hose, fireplay, firelog  fires and the pumper, see fire.inc
+//   halls, blaze, firecall, fireto, hose, fireplay, echo, firelog  fires and the pumper, see fire.inc
 //   drivejob, yards  the same jobs from the seat, by the keys, see pilot.inc
 //   docks, tradeto, riglane, backup, towto, towhook, towdrop, sweepall, binrun, tradeset, tradepick, tradelog, tradehurt  the work of trades.h, see trades.inc
 //   rider  what is heard as if he sat in the last thing put, a bus
@@ -2141,6 +2141,7 @@ struct Take {
     else if (c.what == "blaze")
       blaze_((int)n[0], n[1], n[2], put);
     else if (c.what == "firecall") {
+      trades.setDown();
       if (Vehicle *q = Trades::pumper(); q && trades.ring_((int)n[0])) trades.alarmed(*q);
       else fprintf(stderr, "firecall: none\n");
     } else if (c.what == "fireto")
@@ -2336,6 +2337,8 @@ struct Take {
           binRun(i);
         } else if (c.what == "sweepall") {
           sweepAll(c.n[0], 1 / 60.f);
+        } else if (c.what == "echo") {
+          echo(c.n[0], c.n[1]);
         } else if (c.what == "fireplay") {
           firePlay(want, in);
         } else if (c.what == "firelog") {

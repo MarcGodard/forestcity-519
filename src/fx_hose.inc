@@ -49,7 +49,7 @@
   }
   static bool empty(const Jet &q) {
     for (int k = 0; k < q.n; k++)
-      if (q.was[k].open > .02f) return false;
+      if (ago(q, k).open > .02f) return false;
     return true;
   }
   static const Jet::Was &ago(const Jet &q, int k) { return q.was[(q.at - k + Jet::N) % Jet::N]; }

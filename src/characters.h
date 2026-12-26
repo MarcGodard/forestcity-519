@@ -2118,7 +2118,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
     }
     if (w & WR_BUNKER) {  // yellow with silver in it: round hem and chest, cuffs and shins
       const vec3 lime{.62f, .70f, .06f}, bright{.70f, .72f, .72f};
-      for (float y : {-.045f, .20f}) band(y, .062f, lo * 1.05f, ex + .012f, lime), band(y + .019f, .024f, lo * 1.06f, ex + .014f, bright);
+      for (float y : {-.045f, .24f}) band(y, y + .062f, lo * 1.05f, ex + .012f, lime), band(y + .019f, y + .043f, lo * 1.06f, ex + .014f, bright);
       const auto cuff = [&](vec3 a, vec3 e, float t, float r_) {
         const vec3 d = norm(e - a), c = lerp(a, e, t);
         m.X = mat4();

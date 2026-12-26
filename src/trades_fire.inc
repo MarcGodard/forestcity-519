@@ -15,16 +15,26 @@
       if (s.kind == VK_PUMPER && len(s.at - vec2{p.x, p.z}) < r_) return true;
     return false;
   }
-  static bool hallNear(vec3 p, vec3 &o) {
+  static bool hallNear(vec3 p, float from, vec3 &o) {
     float best = 1e9f;
     for (auto &s : stands())
-      if (const float d = len(s.at - vec2{p.x, p.z}); s.kind == VK_PUMPER && d < best) best = d, o = ground(s.at);
+      if (const float d = len(s.at - vec2{p.x, p.z}); s.kind == VK_PUMPER && d < best && d > from) best = d, o = ground(s.at);
     return best < 1e8f;
   }
   static Vehicle *pumper() { return hero.riding() && hero.veh >= 0 && Fires::pumps(cars.v[hero.veh]) ? &cars.v[hero.veh] : nullptr; }
   static const char *burns(int k) {
     static const char *N[] = {"Car on fire", "Dumpster on fire", "Grass fire", "Smoke from a kitchen"};
     return N[k];
+  }
+  static bool seenFrom(vec2 a, vec2 b) {  // no house between them
+    for (int k = gTown.iz(std::min(a.y, b.y) - 30); k <= gTown.iz(std::max(a.y, b.y) + 30); k++)
+      for (int i = gTown.ix(std::min(a.x, b.x) - 30); i <= gTown.ix(std::max(a.x, b.x) + 30); i++)
+        for (auto &h : gTown.get(i, k).house)
+          for (size_t n = 0, m = h.p.size() - 1; n < h.p.size(); m = n++) {
+            const auto side = [](vec2 p, vec2 q, vec2 o) { return (q.x - p.x) * (o.y - p.y) - (q.y - p.y) * (o.x - p.x) > 0; };
+            if (side(a, b, h.p[m]) != side(a, b, h.p[n]) && side(h.p[m], h.p[n], a) != side(h.p[m], h.p[n], b)) return false;
+          }
+    return true;
   }
   // Somewhere for it, in the map alone: nothing there is loaded yet.
   bool place_(Alarm &q) {
@@ -42,8 +52,8 @@
     if (q.kind == Fires::GRASS) {
       const float o = edge + r.r(6, 13);
       q.p = q.at + rt * o;
-      for (float a : {-3.f, 0.f, 3.f, 6.f})
-        for (float b : {-4.f, 0.f, 4.f})
+      for (float a : {-3.f, 0.f, 3.f, 6.f})  // more or less all of it lawn or meadow
+        for (float b : {-3.f, 3.f})
           if (const vec3 e = q.p + rt * a + d * b; gTown.at(e.x, e.z) != TC_GRASS) return false;
       return true;
     }
@@ -61,6 +71,7 @@
             const vec2 u = u0 * (1 / L), n = dot(vec2{u.y, -u.x}, to) > 0 ? vec2{u.y, -u.x} : vec2{-u.y, u.x};
             if (dot(n, to) < D * (q.kind == Fires::HOUSE ? .85f : .3f)) continue;
             const vec2 o = m + n * 1.5f;
+            if (!seenFrom({q.at.x, q.at.z}, m + n * .3f)) continue;
             if (q.kind != Fires::HOUSE) {
               const TownClass c = gTown.at(o.x, o.y);
               if (c != TC_LOT && c != TC_YARD && c != TC_PAVED) continue;
@@ -74,7 +85,7 @@
   }
   bool ring_(int want = -1) {
     const int n = rank(FIRE);
-    for (int k = 0; k < 6000; k++) {
+    for (int k = 0; k < 20000; k++) {
       Alarm q;
       q.lane = r.i((int)gMap.lane.size());
       const Lane &l = gMap.lane[q.lane];
@@ -174,7 +185,7 @@
       gDash.timer = std::max(0.f, clock);
       missions.goal(D < 80 ? f : alarm.at, std::string(burns(alarm.kind)) + " on " + alarm.street, 3, D > 80);
       if (clock < -180) return failed("TOO LATE", "Another hall was there first", .2f);
-      if (b && D < 34 && len(t->v) < .5f) {
+      if (b && D < 42 && len(t->v) < .5f) {
         st = 1, saved = clock > 0;
         gDash.talk("CAPTAIN", alarm.kind == Fires::HOUSE ? "Through the window, and low." : alarm.kind == Fires::GRASS ? "Start at the edge it is running to." : "Water on the hottest part, and do not stand in the smoke.");
         gDash.hint("Hold the button: the monitor on the roof. Or get out and take a hose at the panel: slower, but it lasts", 8);

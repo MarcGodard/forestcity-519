@@ -2876,11 +2876,11 @@ inline void Traffic::hear(vec3) {
   if (tick % 15 == 0)
     for (auto &v : cars.v)
       if (v.on &&
-          ((v.siren && (len(v.v) > 4 || (gTown.on && v.id == hero.veh))) ||
+          ((v.siren && (len(v.v) > 4 || (gTown.on && (v.id == hero.veh || (v.kind == VK_PUMPER && !v.in.hand))))) ||
            (v.id == hero.veh && hero.heat > 1 &&
             len(v.v) >
                 8))) {  // sirens, and whoever they are after: out to the sides, over the crossing if that is close, and nobody drives in from the side streets
-        const bool his = gTown.on && v.siren && v.id == hero.veh;
+        const bool his = gTown.on && v.siren && (v.id == hero.veh || v.kind == VK_PUMPER);  // an engine on its way has the same rights
         const vec3 f = his && len(v.v) < 4 ? norm(flat(v.fwd())) : norm(flat(v.v));
         const float reach = std::max(his ? 70.f : 0.f, 35 + 2.5f * len(v.v));  // the whole queue before him, or nobody at its head makes the room
         for (auto &a : ag)
