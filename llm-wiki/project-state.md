@@ -372,6 +372,8 @@ Decided by the owner on 2026-12-25:
 - Bigger planes (owner, 2026-12-25), for 0.6. Today `VK_PLANE` is one small propeller plane, nothing larger stands at the airport or flies over. In this order: a regional plane with two propellers and
   a mid-size jet at the terminal, that land and take off over the city a few times a day and are heard below; then the regional plane to fly, with a job (passengers or freight on time); the jet
   to fly last, the map is small for it. Invented airlines, no real liveries.
+- Owner, 2026-12-25: 0.5 may go into 0.4 as far as it is ready. `tale-shift`, `tale-oval` and `locals` are taken up again and join 0.4 if they are done when its own list is; people and faces, break-ins
+  and the villages come when a place is free, and do not hold 0.4 up: the released 0.3 still lets real shops offer arms.
 - Break-ins (owner, 2026-12-25), for 0.5: only select houses, and invented shops, warehouses, storage units, freight cars. Anywhere else the door says why not, in the voice of who stands there:
   "There are cameras here", "I hear a dog", a light goes on, a neighbour looks out; many lines, one place keeps its own. Select houses are ones nobody lives in (empty, for sale, being built), never
   one that stands for a real family's home, and real shops always refuse. By night, a door or window to force, alarm or dog by chance, what the backpack holds, the meter drops, wanted if seen,
