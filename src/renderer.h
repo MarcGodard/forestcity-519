@@ -3664,7 +3664,7 @@ struct Renderer : Targets {
     }
     auto lum = [](vec3 v) { return v.x * .25f + v.y * .66f + v.z * .09f; };
     float L = lum(c[PA_HOR2]) * .8f + lum(c[PA_ZEN]) * .3f;
-    vec3 g = lerp(vec3{.93f, 1, 1.09f} * L, vec3{.082f, .067f, .060f}, nt);
+    vec3 g = lerp(vec3{.93f, 1, 1.09f} * L, (gLawn ? vec3{.071f, .069f, .069f} : vec3{.082f, .067f, .060f}), nt);
     for (int i : {PA_HOR, PA_HOR2}) c[i] = lerp(c[i], g, grey * .92f);
     for (int i : {PA_MID, PA_MID2}) c[i] = lerp(c[i], g * .82f, grey * .92f);
     c[PA_ZEN] = lerp(c[PA_ZEN], g * .62f, grey * .92f);
@@ -3673,7 +3673,7 @@ struct Renderer : Targets {
       c[i] *= 1 - .93f * grey;  // an overcast flattens everything towards grey; at night it throws the light of the city back
     c[PA_CLOUD] = lerp(c[PA_CLOUD], g * .86f, grey);
     c[PA_CLOUD2] = lerp(c[PA_CLOUD2], g * .50f, grey);
-    c[PA_UP] = lerp(c[PA_UP], lerp(vec3{.95f, 1, 1.05f} * (lum(c[PA_UP]) * .80f), vec3{.112f, .098f, .094f}, nt), grey);
+    c[PA_UP] = lerp(c[PA_UP], lerp(vec3{.95f, 1, 1.05f} * (lum(c[PA_UP]) * .80f), (gLawn ? vec3{.101f, .100f, .102f} : vec3{.112f, .098f, .094f}), nt), grey);
     c[PA_DOWN] = lerp(c[PA_DOWN], vec3{1, 1, 1} * (lum(c[PA_DOWN]) * lerp(.75f, 1.2f, nt)), grey);
     ex *= 1 + .20f * grey;
     bool moon = e < -2.5f;
