@@ -3803,36 +3803,52 @@ struct Renderer : Targets {
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GRID * 4, GRID, GL_RGBA_INTEGER, GL_UNSIGNED_SHORT, ix.data());
   }
 
-  // Picks the twenty lights that glow most in the air in front of the camera.
+  // Picks the fifteen lights that glow most in the air in front of the camera, by what they add to it: signals and lit windows add nothing and must not take a place. The weakest
+  // of them fade out, and every light keeps its share from picture to picture and only eases to another, or one more car dims a row of street lamps at once.
   void airLights(vec3 eye, vec3 fwd) {
     struct Q {
-      float k;
+      float k, f;
       int i;
     };
+    struct Share {
+      vec3 p;
+      float w;
+      bool beam;
+    };
     static std::vector<Q> o;
-    o.clear();
+    static std::vector<Share> had, has;
+    o.clear(), has.clear();
     air_.clear();
+    const bool cut = len(eye - lastEye) > 12 || had.empty();
+    const float dt = clampf(gTime - lastT, 0, .1f);
     for (int i = 0; i < (int)lights.size(); i++) {
       const Light &l = lights[i];
-      vec3 e = l.p - eye;
-      float d = len(e), a = dot(e, fwd);
+      const vec3 e = l.p - eye;
+      const float d = len(e), a = dot(e, fwd);
       if (a < -l.r * .5f || d > 260) continue;
-      o.push_back({(l.c.x + l.c.y + l.c.z) * smooth(260, 150, d) * (a > d * .5f ? 1.f : .45f) / (d + 6), i});
+      const float f = (l.cone > .5f ? .55f : l.r > 24 ? .25f : sat(l.r * .09f - .15f)) * smooth(260, 150, d) * smooth(-l.r * .5f, l.r * .1f, a);
+      if (const float k = (l.c.x + l.c.y + l.c.z) * f * lerp(.45f, 1, smooth(.35f, .65f, a / std::max(d, .1f))) / (d + 6); k > 1e-5f) o.push_back({k, f, i});
     }
-    size_t n = std::min<size_t>(o.size(), 15);
+    const size_t most = 15, n = std::min<size_t>(o.size(), most + 12);
     std::partial_sort(o.begin(), o.begin() + n, o.end(), [](const Q &a, const Q &b) { return a.k > b.k; });
-    const float last = o.size() > n && n ? o[n - 1].k : 0;
+    const float last = n > most ? o[most].k : 0;
     for (size_t i = 0; i < n; i++) {
       const Light &l = lights[o[i].i];
-      vec3 c = l.c * (fr.envB.y * smooth(260, 150, len(l.p - eye)) * (last > 0 ? sat((o[i].k - last) / (last * .5f + 1e-6f)) : 1) *
-                      (l.cone > .5f ? .55f
-                       : l.r > 24   ? .25f
-                                    : sat(l.r * .09f - .15f))),
-           d = l.cone > .5f ? norm(l.d) : vec3{0, 0, 0};
+      const float to = i < most ? last > 0 ? sat((o[i].k - last) / (last * .5f + 1e-6f)) : 1 : 0;
+      float w = cut ? to : 0, best = 2.2f;  // that far a car goes in a long picture
+      if (!cut)
+        for (const Share &q : had)
+          if (const float d = len(q.p - l.p); q.beam == (l.cone > .5f) && d < best) best = d, w = q.w;
+      if (!cut) w += (to - w) * (1 - expf(-4 * dt));
+      if (w < .004f) continue;
+      has.push_back({l.p, w, l.cone > .5f});
+      if (air_.size() >= most * 3) continue;
+      const vec3 c = l.c * (fr.envB.y * o[i].f * w), d = l.cone > .5f ? norm(l.d) : vec3{0, 0, 0};
       air_.push_back({l.p.x, l.p.y, l.p.z, l.cone > .5f ? l.cone : 0});
       air_.push_back({c.x, c.y, c.z, 0});
       air_.push_back({d.x, d.y, d.z, 0});
-    }  // the weakest fade out, so that none pops
+    }
+    had.swap(has);
   }
 
   // ---- geometry -------------------------------------------------------------
