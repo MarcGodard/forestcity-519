@@ -14,8 +14,8 @@ static Look crewOf(const Vehicle &c) {
   o.col = c.col;
   return driverLook(o);
 }  // the person seen at the controls, for when he is pulled out
-static void nightInCells();  // game.h, once everything it tidies is known
-static void afterHospital();
+static void nightInCells(long fee);  // game.h, once everything it tidies is known
+static void afterHospital(long fee);
 static Skel rideSkel();  // riding.h
 static void rideKeys(const Input &in);
 static Skel sportSkel();  // sports.h
@@ -2161,7 +2161,8 @@ struct Player {
     hero.armor = 0;
     hero.heat = 0;
     hero.stamina = 1;
-    hero.cash -= std::min(hero.cash / 2, std::max(100L, std::min(500L, hero.cash / 10)));
+    const long fee = std::min(hero.cash / 2, std::max(100L, std::min(500L, hero.cash / 10)));
+    hero.cash -= fee;
     for (int i = 1; i < WP_N; i++) {
       hero.has[i] = false;
       hero.ammo[i] = 0;
@@ -2171,8 +2172,8 @@ struct Player {
     vec3 p = freeNear(q.p, q.p.y + 1.2f);
     toFoot(p, q.yaw);
     board = true;
-    if (law) nightInCells();
-    else afterHospital();
+    if (law) nightInCells(fee);
+    else afterHospital(fee);
   }
   // What a crash does to him goes by the speed his car really loses in the moment after it, not by how fast it met whatever was in the way.
   struct Knock {
