@@ -1,0 +1,127 @@
+"""Banks for city_bake.py: from the shore of every water the ground climbs to the land around it, and its bed falls away from there.
+
+Heights are told as how far a point lies below the land of city_hills.py; at the water that is all of the way down. What was laid flat for somebody to walk or drive on keeps its height, and so does what
+a wall holds ("quays" of the city's file): there the shore stays upright, or as much of it as finds no room.
+"""
+import math
+
+import numpy as np
+import shapely
+from scipy.spatial import cKDTree
+from shapely.geometry import LineString, MultiPoint, Point, Polygon
+from shapely.ops import unary_union
+
+RINGS = (.7, 1.8, 3.5, 6, 9.5, 14)          # metres from the water where the slope may bend
+BED = ((0, 0), (.4, .28), (1.6, .46), (4, 1.0), (7.5, 1.9), (16, 3.4))  # metres from the shore, depth: one wades through a creek and swims in the river
+CURB = .14                                  # so far the ground lies above the land of city_hills.py, in the game
+STEEP, WALL = 1.25, .12                     # against what stays level; what is left of an upright shore, not worth a wall
+DITCH = (1.1, 3, 7); BASIN = ((0, 0), (.4, .3))  # the same where there is nothing but ditches: they run through every field
+LONG = 9                                    # no side of a ring is longer: triangles that reach far lie flat where the ground does not
+
+
+def areas(g):
+    if g.is_empty: return
+    for q in getattr(g, "geoms", [g]):
+        if q.geom_type == "Polygon" and q.area > .02: yield q
+        elif hasattr(q, "geoms"): yield from areas(q)
+
+
+def safe(f, a, b):  # now and then two outlines all but touch
+    try: return f(a, b)
+    except shapely.errors.GEOSException: return f(shapely.make_valid(a).buffer(0), shapely.make_valid(b).buffer(0), grid_size=.001)
+
+
+def wobble(g, far):
+    """No side of an outline longer than that. The new corners stand two centimetres off the line, by turns: the triangulation throws away what lies on it."""
+    def ring(r):
+        C = np.array(r.coords); o = []
+        for a, b in zip(C, C[1:]):
+            n = max(1, int(math.ceil(math.dist(a, b) / far))); d = (b - a) / max(math.dist(a, b), 1e-9); w = np.array([-d[1], d[0]])
+            o += [a + (b - a) * i / n + w * (.022 * (i % 2 * 2 - 1) if i else 0) for i in range(n)]
+        return o
+    return unary_union([q if q.is_valid else q.buffer(0) for q in (Polygon(ring(p.exterior), [ring(h) for h in p.interiors]) for p in areas(g))])
+
+
+class Shore:
+    def __init__(s, land, water, hard, slope, small, cap):
+        """hard: what stays level. slope(P), cap(P): how steep a bank is there, and how far it may reach. small: only ditches here."""
+        s.land, s.water, s.hard, s.slope, s.cap = land, water, hard, slope, cap; s.rings, s.beds, s.long = (DITCH, BASIN, 16) if small else (RINGS, BED, LONG)
+        shapely.prepare(water); shapely.prepare(hard)
+        P = shapely.points(np.concatenate([shapely.get_coordinates(r.segmentize(4)) for g in areas(water) for r in (g.exterior, *g.interiors)]))
+        s.at = P; s.wide = s.reach(P); s.near = cKDTree(shapely.get_coordinates(P)); s.zone = []
+        last = water
+        for a, b in zip((0, *s.rings), s.rings):
+            near = P[s.wide > a + .05]
+            if not len(near): break
+            line = wobble(water.buffer(b, quad_segs=3).simplify(.2 if small else .12), s.long); ring = safe(shapely.difference, line, last) if a else line; last = line
+            if len(near) < len(P): ring = safe(shapely.intersection, ring, MultiPoint(near).buffer(b + 7, quad_segs=2))
+            s.zone.append(ring)
+        s.all = unary_union(s.zone) if s.zone else Polygon()
+
+    def deep(s, q): return np.maximum(s.land.at(q[:, 0], q[:, 1], s.land.depth), 0)
+
+    def reach(s, P):
+        """How far up a bank goes from places on the shore. Where the land climbs at once there is more to come down from."""
+        q = shapely.get_coordinates(P); D = s.deep(q); a = np.arange(8) * math.tau / 8
+        D = (D + np.max([s.deep(q + 6 * np.array([math.cos(b), math.sin(b)])) for b in a], axis=0)) / 2
+        return np.minimum(np.maximum(D / s.slope(q), .8), np.maximum(s.cap(q), D / 1.1))
+
+    def drop(s, q):
+        """Metres below the land, of points on dry land. The reach is that of the shore nearest to them, or a ring would be missing where it changes."""
+        P = shapely.points(q); d, k = s.near.query(q, k=3); w = 1 / (d + .5) ** 2; w = (s.wide[np.minimum(k, len(s.wide) - 1)] * np.where(np.isfinite(d), w, 0)).sum(1) / np.where(np.isfinite(d), w, 0).sum(1)
+        t = np.clip(1 - shapely.distance(P, s.water) / w, 0, 1); far = np.nan_to_num(shapely.distance(P, s.hard), nan=99.0)
+        return np.where(far < .03, 0, np.minimum((s.deep(q) + CURB) * t ** 1.3, STEEP * far))
+
+    def bed(s, q):
+        """Metres of water, of points in it."""
+        d = shapely.distance(shapely.points(q), s.water.boundary); return np.interp(d, *np.array(s.beds).T)
+
+    def split(s, g):
+        """The part of an area that slopes, ring by ring, and the rest."""
+        o = [q for z in s.zone for q in areas(safe(shapely.intersection, g, z))]
+        return o, safe(shapely.difference, g, s.all)
+
+    def pools(s, g):
+        """Water, cut where its bed bends."""
+        o, rest = [], g
+        for d, _ in s.beds[1:]:
+            q = wobble(s.water.buffer(-d, quad_segs=2).simplify(.1), s.long)
+            if q.is_empty: break
+            o += areas(safe(shapely.difference, rest, q)); rest = safe(shapely.intersection, rest, q)
+        return o + list(areas(rest))
+
+    def upright(s, segs):
+        """Of a shore as pairs of points: what of it stays a wall, and how far below the land its top lies at both ends."""
+        o = []
+        for a, b in segs:
+            n = max(1, int(math.dist(a, b) / 2.5)); q = np.array(a) + (np.array(b) - a) * np.linspace(0, 1, n + 1)[:, None]; h = s.drop(q); D = s.deep(q); k = D + CURB - h > WALL; i = 0
+            while i < n:
+                if not (k[i] or k[i + 1]): i += 1; continue
+                j = i + 1
+                while j < n and k[j + 1] and abs(h[j + 1] - h[i] - (h[j] - h[i]) * (j + 1 - i) / (j - i)) < .08: j += 1
+                o.append((q[i], q[j], h[i], h[j])); i = j
+        return o
+
+
+def culverts(E, xy, wide):
+    """Where a creek goes into a pipe: the place, the way into it, how wide the creek is. E: elements of the map."""
+    end = {}
+    for q in E:
+        t = q.get("tags", {})
+        if q["type"] != "way" or t.get("waterway") not in ("stream", "river", "canal") or t.get("tunnel") in (None, "no"): continue
+        p = [xy(g["lat"], g["lon"]) for g in q["geometry"]]
+        for a, b, n in ((p[0], p[1], q["nodes"][0]), (p[-1], p[-2], q["nodes"][-1])): end[n] = (a, b)
+    o = []
+    for q in E:
+        t = q.get("tags", {})
+        if q["type"] != "way" or t.get("waterway") not in ("stream", "canal") or t.get("tunnel") not in (None, "no"): continue
+        for n in (q["nodes"][0], q["nodes"][-1]):
+            if n in end:
+                (a, b) = end[n]; d = math.dist(a, b) or 1; o.append((a, ((b[0] - a[0]) / d, (b[1] - a[1]) / d), wide(q)))
+    return o
+
+
+def head(p, u, w):
+    """The ground a head wall holds, and the wall as drawn: its opening to the left."""
+    n = (-u[1], u[0]); h = w / 2 + 1.3; at = lambda a, b: (p[0] + u[0] * a + n[0] * b, p[1] + u[1] * a + n[1] * b)
+    return Polygon([at(0, -h), at(0, h), at(4, h), at(4, -h)]), (at(0, h), at(0, -h))

@@ -432,6 +432,7 @@ struct Take {
 #include "beam.inc"
 #include "trades.inc"
 #include "pilot.inc"
+#include "banks.inc"
   static void nudge(int id, float v) {
     cars.v[id].v = cars.v[id].fwd() * v;
     if (Bike &b = gBikes[id]; cars.v[id].s().cls != VC_CAR && b.gen == cars.v[id].gen) b.s = v, b.lastV = cars.v[id].v;  // or it is taken for a blow
@@ -442,6 +443,10 @@ struct Take {
     if (c.what == "v") {
       if (hero.veh >= 0) nudge(hero.veh, n[0]);
       if (Vehicle *t = hero.veh >= 0 ? cars.mate(cars.v[hero.veh]) : nullptr) nudge(t->id, n[0]);
+    } else if (c.what == "shorescan") {
+      shoreScan();
+    } else if (c.what == "shorekeep") {
+      shoreKeep();
     } else if (c.what == "without") {
       Cost::off = (unsigned)n[0];
     } else if (c.what == "kinds") {
@@ -2252,6 +2257,8 @@ struct Take {
           v.v = d * c.n[0] + flat(p - v.p) * 4.f, v.health = 1;  // no speed downwards: he is put on the ground, and it would add up
           v.q = qbasis(norm(d), {0, 1, 0}), v.w = {0, 0, 0};
           mcam.yaw = atan2f(d.z, d.x);
+        } else if (c.what == "shorewalk") {
+          shoreWalk(c, want, i);
         } else if (c.what == "bench") {  // see below
         } else if (c.what == "glide") {
           if (hero.veh < 0) continue;

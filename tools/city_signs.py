@@ -138,13 +138,24 @@ def put(name, path=None):
     c.save(new, path); print(path, n, "signs; no road for", dict(lost))
 
 
-def fixed(u):
-    """Where the list of fixed things of an unpacked tile begins and ends: as Town::parse() reads it."""
+def steps(u, q, n, size):
+    """Numbers out of a tile, as steps() of city_bake.py wrote them."""
+    import numpy as np
+    d = np.frombuffer(u, np.uint8, n * size, q).reshape(size, n).T.copy().view(f"<i{size}").ravel(); return np.cumsum(d, dtype=np.int64) & (1 << 8 * size) - 1
+
+
+def shapes(u):
+    """Where the areas and edges of an unpacked tile end and its houses begin."""
     q = 1
     for _ in range(u[0]):
-        k, nv, ni = struct.unpack_from("<BII", u, q); q += 9 + 4 * nv + (nv if k == 15 else 0) + ni * (2 if nv < 65536 else 4)
-    for _ in range(4): q += 4 + 8 * struct.unpack_from("<I", u, q)[0]
-    c = struct.unpack_from("<H", u, q)[0]; q += 2
+        k, nv, ni = struct.unpack_from("<BII", u, q); q += 9 + 4 * nv + (2 * nv if k & 128 else 0) + (nv if k == 15 else 0) + ni * (2 if nv < 65536 else 4)
+    for _ in range(5): q += 4 + 8 * struct.unpack_from("<I", u, q)[0]
+    return q + 4 + 4 * struct.unpack_from("<I", u, q)[0]
+
+
+def fixed(u):
+    """Where the list of fixed things of an unpacked tile begins and ends: as Town::parse() reads it."""
+    q = shapes(u); c = struct.unpack_from("<H", u, q)[0]; q += 2
     for _ in range(c):
         q += 19; q += 1 + 4 * u[q]; k = u[q]; q += 1
         for _ in range(k): q += 1 + u[q]

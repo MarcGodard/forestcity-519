@@ -1210,12 +1210,17 @@ void main(){
 #ifdef TOWN
     F=(.03+.97*pow(1.-max(nv,.06),4.2))/(1.+wv.z*4.);      // a little more than still water does: from a bridge the banks must show in it as they do in photographs
     alb*=mix(vec3(.72,.74,.70),vec3(1.32,1.24,1.06),smoothstep(.45,.75,ns(p*.011+.3)*.7+ns(p*.043)*.3));      // over gravel it is lighter
+    float dp=max(par*2.+(ns(p*.37)-.5)*.55*smoothstep(0.,.3,par*2.),0.),shoal=1.-smoothstep(.02,.75,dp),floe=uSeas.x>.01?uSeas.x*smoothstep(.62,.40,dp+(ns(p*.23)-.5)*.75+(ns(p*1.9)-.5)*.16):0.;      // par: how deep, 2 m and more at 1. The bed shows through where one can wade
+    if(shoal>0.) alb=mix(alb,vec3(.165,.140,.098)*(.55+.9*texture(uNoise,p*1.3).b),shoal*.36);
 #endif
     vec3 R=reflect(-V,N); R.y=abs(R.y)+.02+wv.z*.6; R=normalize(R);
     vec3 body=alb*(PACK?uPal[8].rgb*.70+uSunCol*sh*.60*max(uSun.y,0.):uPal[8].rgb*.42+uSunCol*sh*.16*max(uSun.y,0.))*mix(.75,1.35,wv.w);      // in a pack: silt, which throws back what light goes in
     vec3 c=body*(1.-F)+(hi?1.-uYear.w:1.)*envSea(R,clamp(.12+wv.z*2.,0.,.6),vP.y)*F;
     vec3 H=normalize(V+uSun); float a2=clamp(.0009+wv.z*1.1,.0009,.25); float ch=max(dot(N,H),1e-3),tn=(1.-ch*ch)/(ch*ch),D=exp(-tn/a2)/(PI*a2*ch*ch*ch*ch); c+=uSunCol*sh*min(D*.06,14.)*(.02+.98*pow(1.-max(dot(V,H),0.),5.))*max(uSun.y*2.,.12)/max(nv,.08);      // slopes inside the pixel widen the highlight, so the glitter path never sparkles
     float fn=nsl(p*.11+uTime*vec2(.011,-.007),0.)*.6+nsl(p*.031-uTime*vec2(.004,.006),0.)*.4,lace=1.-5.*abs(nsl(p*.19+(fn-.5)*.35+uTime*vec2(.004,-.003),0.)-.5),edge=smoothstep(7.,.2,shore+(fn-.5)*7.+sin(uTime*.6+p.y*.07)*.8),fo=edge*mix(smoothstep(.35,.95,lace),.8,smoothstep(.9,.1,shore+sin(uTime*.9+p.y*.21)*.4))*smoothstep(.02,.35,lace+edge*.5); fo=PACK?0.:max(fo,smoothstep(.70,.80,wv.w+.12*(fn-.5))*.5*par*(1.-smoothstep(.2,1.2,fg))); c=mix(c,vec3(.62,.66,.68)*(uPal[8].rgb*.55+uSunCol*sh*.35),fo*.75);
+#ifdef TOWN
+    if(floe>0.){ c=mix(c,mix(vec3(.40,.45,.48),vec3(.80,.83,.86),smoothstep(.35,.65,ns(p*.61+.7)))*(uPal[8].rgb*.62+uSunCol*sh*.50*max(uSun.y,0.)),floe*.92); fo=max(fo,floe); }      // ice grows from the banks
+#endif
     vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,clamp(.12+wv.z*2.,0.,.7),0.,dl,sl); c+=sl*.5+dl*alb*.3; oC=out_(c,hi?4.+(uYear.w>.5?sqrt(F*(1.-hazeAmt(vP))):F*(1.-fo)*(1.-hazeAmt(vP))):0.); return;      // 4 and up: open water, see mir(); FS_SSRMIX squares it
   } else if(id==25&&par>.4){                       // under swings and slides: wood chips, or with a lower parameter sand
     vec2 p=vP.xz; float n=texture(uNoise,p*2.3).b,m=texture(uNoise,p.yx*.71+.3).b,l=ns(p*.19),q=ns(p*.83+.2),nr=1.-smoothstep(.008,.035,fg); vec2 u=(n>.52?mat2(.8,.6,-.6,.8):mat2(.3,-.954,.954,.3))*p*vec2(13.,31.); u.x+=h11(floor(u.y))*7.; float c=par>.75?mix(.5,h21(floor(u)),nr):.5;

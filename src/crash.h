@@ -1270,8 +1270,8 @@ static float surfaceGrip(int sf) {
       return .82f;
     case SF_BRICK:
       return .95f;
-    case SF_WATER:
-      return .3f;
+    case SF_WATER:  // stones and mud on the bed of a creek
+      return .42f;
     case SF_ICE:
       return .13f;
     default:
@@ -1283,7 +1283,7 @@ static float surfaceGrip(int sf) {
 static float surfaceDrag(int sf, float kg) {
   if (Snow::lies()) return 0;
   const float wet = sat(gEnv.wet), k = (kg > 25000 ? .15f : kg < 150 ? .9f : 1.f) * (sim.on ? 1 : .5f);
-  return k * (sf == SF_GRASS ? lerp(.07f, .08f, wet) : sf == SF_DIRT ? lerp(.035f, .05f, wet) : sf == SF_BRICK || sf == SF_WOOD ? .004f : 0);
+  return k * (sf == SF_GRASS ? lerp(.07f, .08f, wet) : sf == SF_DIRT ? lerp(.035f, .05f, wet) : sf == SF_WATER ? .13f : sf == SF_BRICK || sf == SF_WOOD ? .004f : 0);
 }
 // Height of the ground under a wheel: the tyre is round, so it meets a kerb a little early and climbs it.
 static Ground underWheel(vec3 p, vec3 dir, float r, float yMax, float *mid = nullptr) {
@@ -1762,7 +1762,7 @@ static void driveCar(Shell &b, float dt) {
     c.w += b.Z * (c.in.lean * -1.6f * dt);
   }
   // on its side or roof: whoever wants to drive on rocks it back over, sooner when he asks for it; everybody else gets out. Nobody rocks a tank, or a car in water
-  if (b.Y.y < .4f && !armoured(c.kind) && !wing && b.G.y >= waterY(b.G.x, b.G.z) + .3f && len(c.v) < 3 && c.driver >= 0 && c.driver != DR_CIVIL && !dead) {
+  if (b.Y.y < .4f && !armoured(c.kind) && !wing && b.G.y >= waterY(b.G.x, b.G.z) - .12f && len(c.v) < 3 && c.driver >= 0 && c.driver != DR_CIVIL && !dead) {
     c.flipT += dt;
     if (c.flipT > (c.in.thr != 0 || c.in.steer != 0 ? .5f : 1.4f)) {
       float d = fabsf(b.Z.y) < .35f && fabsf(c.in.steer) > .1f ? c.in.steer : b.Z.y >= 0 ? 1.f : -1.f;
@@ -1776,7 +1776,11 @@ static void driveCar(Shell &b, float dt) {
   if (down) c.v -= b.Y * (a * a * (race ? .0022f * c.lee : c.kind == VK_SPORT ? .0016f : .0007f) * G_ * .5f * dt);
   c.w *= 1 - .25f * dt;
   float wy = waterY(b.G.x, b.G.z);
-  if (b.G.y < wy + .3f) {  // in the water: a car floats for a moment, then goes down by the nose. A tank goes straight to the bed
+  if (b.G.y < wy + .3f && b.G.y > wy - .12f && !armoured(c.kind) && c.wetT == 0) {  // a creek, no deeper than its axles: water holds the wheels back and flies, but he drives on
+    const float v = len(flat(c.v));
+    c.v *= 1 - (.25f + .05f * v) * dt;
+    if (v > 1.5f && debris.r.chance(.3f)) fx.splash({b.G.x, wy, b.G.z}, clampf(v * .05f, .2f, .9f), flat(c.v) * .5f);
+  } else if (b.G.y < wy + .3f) {  // in the water: a car floats for a moment, then goes down by the nose. A tank goes straight to the bed
     const bool tank = armoured(c.kind);
     const vec3 top{b.G.x, wy, b.G.z};
     if (c.wetT == 0) {
