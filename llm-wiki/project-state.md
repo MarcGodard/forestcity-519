@@ -398,6 +398,12 @@ Decided by the owner on 2026-12-25:
   - "Let the time go by until then" wakes him 90 minutes early: say that this is time for the trip;
   - ideas: show the photograph in HIGH WATER; pay is out of balance (a box of tarts over 889 m $502, four hours of coffee $216).
 - Owner, 2026-12-25, night: the new people are good enough for 0.4, only faults are fixed; the army clock never resets by getting out, only busted, dead or police lost; sponsored task $49 a month, ads $10 per 1,000 views; he tests 0.4 on a Windows computer and a Mac too before friends get it.
+- Left open by the branches that stopped on 2026-12-25, for 0.4:
+  - grass blades (`src/turf.h`) are switched off in `game.h`: from 5 m on they stand out as black specks;
+  - Coldstream Road, x -13415 z 2400: the railway bridge is narrower than the road (`tools/city_rail.py`, then bake); Hamilton Road 2398, 330: stop line across the side street's crossing; doors on a high plinth without steps; snow banks flat and stretched;
+  - fire: of a crew that packs up two men could not reach the door for a minute; a car and a grass call were never put out by the test's crude aim;
+  - break-ins: police never besiege a warehouse, saving of loot and bare places untried, see the notes of branch `breakin`;
+  - people (branch `people`, not merged): tie sunk into the shirt, skirt and shirts torn when crouching, jagged coat hems; frame times in a crowd, character page and old saves untried.
 - Break-ins (owner, 2026-12-25), for 0.4: only select houses, and invented shops, warehouses, storage units, freight cars. Anywhere else the door says why not, in the voice of who stands there:
   "There are cameras here", "I hear a dog", a light goes on, a neighbour looks out; many lines, one place keeps its own. Select houses are ones nobody lives in (empty, for sale, being built), never
   one that stands for a real family's home, and real shops always refuse. By night, a door or window to force, alarm or dog by chance, what the backpack holds, the meter drops, wanted if seen,

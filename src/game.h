@@ -1049,7 +1049,7 @@ struct Game {
     edge.draw(v.eye, norm(v.at - v.eye));
     Snow::chart(v.eye);
     Wet::chart(v.eye);
-    turf.draw(v.eye);
+    // turf.draw(v.eye);  // off: from 5 m on single blades stand out as black specks on a sunny lawn. Needs their shade fixed first
     cabin(v.eye);
     {
       const VehS *c = shown.veh >= 0 && shown.mode == PM_CAR ? &shown.veh_[shown.veh] : nullptr;
