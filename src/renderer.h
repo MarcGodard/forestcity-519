@@ -604,7 +604,7 @@ float skyOver(vec3 p){ if(uOpenK.z<=0.) return .8; vec2 u=(p.xz-uOpenK.xy)*vec2(
 vec3 ambient(vec3 n,float y){                      // sky above, glow from the sun side, light bounced off sunny walls. Down in a street less sky shows, and more of what arrives has been thrown from wall to wall, which makes it warmer
   vec3 sf=normalize(vec3(uSky.x,0.,uSky.z)+1e-5); vec3 a=mix(uPal[9].rgb,uPal[8].rgb,n.y*.5+.5)+uPal[10].rgb*max(dot(n,sf),0.)+uPal[11].rgb*max(-dot(n,sf),0.); float open_=smoothstep(-.5,24.,y+n.y*4.);
 #ifdef TOWN
-  return a*mix(vec3(1.),vec3(.92,.91,.89),uPal[16].w)*mix(mix(.17,.90,uNight),1.,skyOver(vP+n*1.1))*mix(.86,1.,open_);      // measured against photographs of clear days: shade is deep and has no colour of its own. At night the sky gives next to nothing and the lamps of the town all of it, from everywhere
+  return a*mix(vec3(1.),vec3(.92,.91,.89),uPal[16].w)*mix(mix(.50,.90,uNight),1.,skyOver(vP+n*1.1))*mix(.86,1.,open_);      // a clear noon gives open shade a fifth of the sun, a street under trees a seventh, a wood a fourteenth, and no colour of its own. At night the sky gives next to nothing and the lamps of the town all of it, from everywhere
 #endif
   return a*mix(vec3(1.),vec3(1.42,1.33,1.20),uPal[16].w)*mix(mix(vec3(.80),vec3(1.08,.96,.82),uPal[16].w),vec3(1.),open_); }
 
@@ -1467,7 +1467,7 @@ void main(){
 // ---- helper, particle and post shaders ----
 
 static const char *FS_DEPTH = R"GLSL(
-in vec3 vP; in vec2 vUV; flat in int vId; in vec3 vE; uniform float uBare,uFull,uUnder;      // uUnder: asked what keeps off the sky and the rain; a bare crown lets most of both through. uBare: in a city pack the day of the year, see leafLife. uFull: leaves only, and of those what FS_SCENE paints without a gap
+in vec3 vP; in vec2 vUV; flat in int vId; in vec3 vE; uniform float uBare,uFull,uUnder;      // uUnder: asked what keeps off the sky and the rain; a bare crown lets most of both through, one in leaf half. uBare: in a city pack the day of the year, see leafLife. uFull: leaves only, and of those what FS_SCENE paints without a gap
 uniform sampler2DArray uAtlas;
 void main(){ int id=vId&255; 
 #ifdef TOWN
@@ -1475,7 +1475,7 @@ void main(){ int id=vId&255;
 #else
   float bare=uBare,par0=float((vId>>8)&255)/255.;
 #endif
-  if(uUnder>.5&&bare>.5&&id==12&&par0<.75&&fract(sin(dot(floor(vP.xz/1.6),vec2(12.98,78.23)))*437.5)>.30) discard;
+  if(uUnder>.5&&id==12&&par0<.75&&fract(sin(dot(floor(vP.xz/1.6),vec2(12.98,78.23)))*437.5)>(bare>.5?.30:.55)) discard;
   if(uFull>.5&&(id!=12||bare>.5)) discard; if(id==13){ vec2 g=vec2(vUV.x+vUV.y,vUV.x-vUV.y)/.085; vec2 f=abs(fract(g)-.5); if(.5-max(f.x,f.y)>.13) discard; }
   if(id==12){ float par=float((vId>>8)&255)/255.; vec2 dx=dFdx(vUV),dy=dFdy(vUV); vec4 t=textureGrad(uLeaf,vec3(leafUV(vUV,par),leafLayer(par,length(dFdx(vP))/max(length(dx),1e-7),bare)),dx,dy); float a=t.a;
 #ifdef TOWN
@@ -1683,7 +1683,7 @@ in vec2 q; out vec4 o; uniform sampler2D uTex,uZ; uniform float uRate; void main
 #define GREY .185
 #define NIGHT .074
 #endif
-  float want=exp2(clamp((log2(mix(GREY,NIGHT,uNight))-s/w)*mix(PACK?.32:.42,.30,uNight),-.55,mix(PACK?.36:.55,.70,uNight))); if(!(want>.05&&want<20.)) want=1.; float m=s/w; if(!(abs(m)<50.)) m=0.; o=vec4(want,m,0.,clamp(uRate,0.,1.)); }
+  float want=exp2(clamp((log2(mix(GREY,NIGHT,uNight))-s/w)*mix(PACK?.50:.42,.30,uNight),-.55,mix(PACK?1.:.55,.70,uNight))); if(!(want>.05&&want<20.)) want=1.; float m=s/w; if(!(abs(m)<50.)) m=0.; o=vec4(want,m,0.,clamp(uRate,0.,1.)); }
 )GLSL";
 // How much sky stands over a place, between houses and under trees. Told from a picture of all that stands, taken from above: the angle up to the roofs in twelve directions.
 // r: share of the light of the whole sky that comes down to the ground, g: metres above it from which the sky is open, b: height of the ground
@@ -1731,7 +1731,7 @@ void main(){ vec2 u=q; float t=uTime;
   c=aces(c*uExp*texelFetch(uMeter,ivec2(0),0).r*(1.+.16*uVhs)); c=pow(c,vec3(1./2.2));
   float l=dot(c,vec3(.299,.587,.114)); c=mix(vec3(l),c,uSat*mix(1.,.45+.55*smoothstep(.02,.32,l),uNight)); 
 #ifdef TOWN
-  c=max(mix(vec3(l),c,mix(1.16,1.,uNight)),0.); c=mix(c,c*c*(3.-2.*c),mix(.50,.13,uNight)); c*=mix(vec3(1.),vec3(.97,1.,1.05),uNight*(1.-smoothstep(.12,.80,l))); const float RIM=.12;
+  c=max(mix(vec3(l),c,mix(1.16,1.,uNight)),0.); c=mix(c,c*c*(3.-2.*c),mix(.15,.13,uNight)); c*=mix(vec3(1.),vec3(.97,1.,1.05),uNight*(1.-smoothstep(.12,.80,l))); const float RIM=.12;
 #else
   c=mix(c,c*c*(3.-2.*c),.24*(1.-.45*uNight)); c*=mix(mix(vec3(1.005,1.,.995),vec3(.97,1.,1.05),uNight),vec3(1.035,1.0,.945),smoothstep(.12,.80,l)); c+=vec3(.012,.008,.004)*(1.-l)*(1.-uNight); const float RIM=.50;
 #endif
