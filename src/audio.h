@@ -2220,7 +2220,7 @@ struct Ride {
         wob = 0, hp[4] = {}, beepT = 0, beepP = 0, tick = 0, tock = 0, seam = 0, chain = 0, lp1 = 0, lp2 = 0, el1 = 0, el2 = 0, eng = 0, roadP[8] = {}, humG = 0, hum[2] = {}, popT = 0, wasLoad = 0, grain = 0,
         soft = 0, deck = 0, spray = 0, last = 0, held = 0;
   Band8 road;
-  int pops = 0;
+  int pops = 0, was = 0;  // was: kind of the vehicle that key stands for
   bool stopped = true;
   struct Cue {
     int sfx;
@@ -2240,6 +2240,7 @@ struct Ride {
         *this = Ride();
         in = q;
         key = q.key;
+        was = q.kind;
         nz = z;
         pan = p;
         dop = q.dop;
@@ -2261,7 +2262,7 @@ struct Ride {
       v += (t - v) * (1 - expf(-r * dt));
       return a;
     };
-    const RideIn t = in.key == key ? in : RideIn{key, in.kind};
+    const RideIn t = in.key == key ? in : RideIn{key, was};  // dies away as what it is, not as what comes next
     const int kind = std::max(0, std::min((int)VK_N - 1, t.kind));
     const MotorSpec &m = MOTOR[kind];
     const bool two = VEH[kind].cls != VC_CAR, heavy = kind == VK_TRUCK || kind == VK_BUS || longNose(kind) || armoured(kind);
@@ -2391,7 +2392,7 @@ struct Ride {
       }
       last = seam;
     }
-    if (hornE > .001f || h0 > .001f) {  // a cab always taps twice before it leans on it
+    if ((hornE > .001f || h0 > .001f) && HORN[kind].f[0] > 0) {  // not all have one: a chord of no notes was 0 / 0 and silenced the whole mix for good. A cab always taps twice before it leans on it
       const HornSpec &q = HORN[kind];
       if (hornT == 0)
         for (float &p : hp) p = 0;
