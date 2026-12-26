@@ -438,6 +438,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   int tow = -1;      // the other half of a tractor with trailer, and its gen, see Garage::mate()
   uint32_t towGen = 0;
   int16_t kit = 0, own = -1;  // kit: what a custom shop did to it, in gKits; own: its place in Missions::owns when it is his by right
+  bool pushed = false;  // somebody on foot has a hand on its wheel in this tick: `in` is his, thr is how hard he pushes
   int crew[2] = {};  // of a garbage truck: who rides on its steps, in gWardrobe and one more; 0 nobody
   float jolt = 0;  // shake owed to the one at the wheel
   uint8_t rolled = 0;  // wheels for which that is known

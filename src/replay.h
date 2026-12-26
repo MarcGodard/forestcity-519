@@ -1825,7 +1825,7 @@ inline void Garage::people(float dt) {
       if (n.id < 0 || n.pose == PK_RAGDOLL || n.pose == PK_FALLEN || n.pose == PK_DRIVE || n.pose == PK_ENTER) continue;
       test(k, k, n.p);
     }
-    if (walking && hero.veh != i) test(NPC_ALL, PED_HERO, hero.p);
+    if (walking && hero.veh != i && player.push_ != i) test(NPC_ALL, PED_HERO, hero.p);
   }
 }
 // ---- tricks on two wheels ----------------------------------------------------

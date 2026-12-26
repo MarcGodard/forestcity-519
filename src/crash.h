@@ -1471,7 +1471,7 @@ static void driveCar(Shell &b, float dt) {
   bool dead = c.wrecked || c.health <= 0 || c.wetT > 1.5f;
   vec3 up{0, 1, 0};
   const bool wing = flies(c.kind), towed = c.kind == VK_TRAILER && cars.mate(c), legs = c.kind == VK_TRAILER && !towed;
-  float thr = dead || wing ? 0 : c.in.thr, brk = c.in.brk;
+  float thr = dead || wing || c.pushed ? 0 : c.in.thr, brk = c.in.brk;
   const bool stick = !wing && sim.sticks(c.driver);
   if (stick) f.gears = std::min(f.gears, 7);  // as many as there are places for a lever
   float hold_ = 1;  // of the clutch
@@ -1487,6 +1487,12 @@ static void driveCar(Shell &b, float dt) {
   }
   c.thr = damp(c.thr, fabsf(thr), 12, dt);
   c.v.y -= G_ * dt;
+  if (c.pushed) {  // 900 N are what a man has for a while: walking pace on the flat, slower with weight, a few percent uphill and no more
+    const float to = c.in.thr * 1.2f * std::min(1.1f, sqrtf(1400 / m)) * (c.in.thr < 0 ? .6f : 1.f);
+    if (c.in.thr != 0) c.v += b.X * (clampf((to - sp) * 1500 * sgn(c.in.thr), 0, 900) * sgn(c.in.thr) / m * G_ / 9.81f * dt);
+    if (c.in.thr * sp < -.01f) brk = 1;  // it rolls back on him: his foot is on the brake
+    brk = std::max(brk, .06f * std::max(0.f, a - 2));  // no faster than he can run
+  }
   c.shiftT = std::max(0.f, c.shiftT - dt);
   // steering: as much lock as the tyres can use at this speed, quicker back to the middle, and into a slide by itself
   // Keys and thumbs steer tighter than life, and the tyres hold better sideways, up to where a tall body would tip: the owner wants it more fun than true. A real
@@ -1665,7 +1671,7 @@ static void driveCar(Shell &b, float dt) {
           mu = black[w] * s.grip * (front ? f.front : f.rear) * (snow ? lie[w].grip * (real ? .96f : 1.f) : surfaceGrip(g[w].surf) * (g[w].surf == SF_GRASS ? lerp(1, wet, .3f) : wet) * (real ? g[w].surf == SF_GRASS || g[w].surf == SF_DIRT ? .70f : .96f : 1.f)) * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
           F = towed && w < 2 ? 0 : mu * N[w];
     hold4 += mu * sides;
-    float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = (towed && w < 2 ? 0 : 1) * (brk * s.brake * N[w] + (real && !wing && c.gear > 0 && c.shiftT <= 0 && hold_ > .5f ? (front ? s.drive : 1 - s.drive) * (1 - sat(c.thr * 4)) * .10f * sat(x) * N[w] : 0) + (c.thr < .05f && !towed ? .045f : .012f) * N[w]), fx_, fy;
+    float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = (towed && w < 2 ? 0 : 1) * (brk * s.brake * N[w] + (real && !wing && c.gear > 0 && c.shiftT <= 0 && hold_ > .5f ? (front ? s.drive : 1 - s.drive) * (1 - sat(c.thr * 4)) * .10f * sat(x) * N[w] : 0) + (c.thr < .05f && !towed && !c.pushed ? .045f : .012f) * N[w]), fx_, fy;
     bool lock4 = c.in.hand && (!front || legs);
     float sl;
     if (lock4) {
@@ -2273,12 +2279,11 @@ inline void Garage::step(float dt) {
     if (gTown.on && c.driver == DR_PLAYER && tankOf(c.kind) > 0) {  // New York has no petrol stations  // a tank lasts 25 km or 20 minutes in the air: the clock runs twenty times as fast as well
       const float pull = fabsf(c.in.thr);
       c.fuel = std::max(0.f, c.fuel - dt * (flies(c.kind) ? (.4f + .6f * (c.kind == VK_PLANE ? c.aim : 1)) / 1200 : 1 / 3600.f + len(c.v) * (.65f + .7f * pull) / 25000));
-      if (c.fuel <= 0) c.in.thr = 0;
+      if (c.fuel <= 0 && c.s().cls == VC_CAR) c.in.thr = 0;  // a motorcycle he walks, see BikeSim::dry
     }
     if (c.driver == DR_NONE && !towed) {
-      c.in = VehCtl();
-      c.in.hand = true;
-      asked = c.soft;
+      if (!c.pushed) c.in = VehCtl(), c.in.hand = true;
+      asked = c.soft || c.pushed;
     }
     if (len(c.v) < .09f && len(c.w) < .09f && !asked && (c.idle > 0 || c.contact[0] || c.contact[2] || c.up().y < .5f || c.s().cls != VC_CAR))
       c.idle += dt;
@@ -2297,6 +2302,7 @@ inline void Garage::step(float dt) {
     } else if (c.s().cls == VC_CAR) {
       sh[c.id].pose(c);
       driveCar(sh[c.id], dt);
+      c.pushed = false;
     } else
       bikeStep(c, dt);
     if (!c.on) continue;
@@ -2622,13 +2628,13 @@ struct BikeSim {  // one tick of one bike
   const BikeGeo &g;
   const BikeTune &t;
   const int k;
-  const bool bmx, me, real;  // real: ridden as cycling.h has it
+  const bool bmx, me, real, dry;  // real: ridden as cycling.h has it. dry: his motorcycle is out of gas, he gets off and walks it
   const float dt;
   float lost = 0;
   int over = -1;
   vec3 pushed;  // lost: speed that knocking things over cost this tick; over: the vehicle it hit hardest, pushed: what that did to its own speed
   BikeSim(Vehicle &v, Bike &bb, float d)
-      : c(v), b(bb), s(v.s()), g(BIKE[bikeIdx(v.kind)]), t(BTUNE[bikeIdx(v.kind)]), k(bikeIdx(v.kind)), bmx(k == 3), me(v.driver == DR_PLAYER), real(bmx && sim.drives(v.driver)), dt(d) {}
+      : c(v), b(bb), s(v.s()), g(BIKE[bikeIdx(v.kind)]), t(BTUNE[bikeIdx(v.kind)]), k(bikeIdx(v.kind)), bmx(k == 3), me(v.driver == DR_PLAYER), real(bmx && sim.drives(v.driver)), dry(!bmx && v.driver == DR_PLAYER && v.fuel <= 0), dt(d) {}
   bool hit(int key) const { return me && gBikeIn.id == c.id && gBikeIn.in.hit[key]; }
   bool down(int key) const { return me && gBikeIn.id == c.id && gBikeIn.in.down[key]; }
   vec3 F() const { return yawDir(b.yaw); }
@@ -2929,6 +2935,10 @@ struct BikeSim {  // one tick of one bike
     float sp = b.s, asp = fabsf(sp), a = 0, dec = 0, hold = 0;  // hold: m/s2 of the brakes
     bool drive = on[1] && c.driver >= 0;
     const bool hand = in.hand && !bmx;
+    if (dry) {
+      if (asp < 1.6f && gr) b.walk = true;
+      c.engine = drive = false;
+    }
     if (real) {
       if (hit(K_BOARD) && (b.walk || asp < 3) && b.crouch <= 0) b.walk = !b.walk, b.man = 0, b.stuckT = 0;
       if (gr) b.grade = damp(b.grade, clampf(-dot(w[0].n + w[1].n, f) / std::max(.3f, w[0].n.y + w[1].n.y), -.6f, .6f), 7, dt);
@@ -2960,8 +2970,10 @@ struct BikeSim {  // one tick of one bike
         b.stuckT = ask > 0 && sp < 1 && b.grade > .06f ? b.stuckT + dt : 0;
         if (b.stuckT > 1.2f) gDash.hint(gBikeIn.in.felt() ? "Too steep? Down on the cross: get off and push" : "Too steep? Press G to get off and push", .2f);
       }
-    } else
-    if (drive && in.thr > 0) {
+    } else if (b.walk) {
+      a = gr ? clampf(((in.thr > 0 ? 1.15f * in.thr : in.thr < 0 ? -.6f : 0) - sp) * 8, -600 / s.mass, 600 / s.mass) : 0;
+      if (in.thr == 0) dec += 3;  // his hand is on the brake
+    } else if (drive && in.thr > 0) {
       a = std::min(s.power * 1000 / s.mass / std::max(asp, bmx ? 3.f : 5.f), t.accel) * in.thr * std::min(1.f, mu * 1.1f);
       if (sp > s.vmax) a = 0;
       if (b.man > 0) a *= .45f;
@@ -2972,7 +2984,7 @@ struct BikeSim {  // one tick of one bike
       a = 0;
       sp = damp(sp, .4f, 6, dt);
     }
-    if (!real) dec += (bmx ? .18f : in.thr > 0 ? .1f : .9f) + (s.power * 1000 / s.mass / (s.vmax * s.vmax * s.vmax)) * asp * asp;
+    if (!real && !b.walk) dec += (bmx ? .18f : in.thr > 0 ? .1f : .9f) + (s.power * 1000 / s.mass / (s.vmax * s.vmax * s.vmax)) * asp * asp;
     if (!burn && !real)
       dec += (in.thr < 0 && sp > .3f ? .5f * s.brake * BG : 0) +
              in.brk * s.brake * BG * mu *
@@ -3031,7 +3043,7 @@ struct BikeSim {  // one tick of one bike
     // The road under the tyres is what tips him: to fall to the right they first go a touch to the left, and to stand up they turn in under him. What is left over bends the path.
     if (real) om = (gl * tanf(b.ln) - .45f * b.tip * sat((asp - 1.2f) / 2) * sat(b.landT * 4 - .5f)) / std::max(asp, .6f) * dir, cap = asp / 1.5f;
     om = clampf(om, -cap, cap) * (real ? 1 : 1 + .22f * in.brk * sat(asp / 8 - .3f));
-    if (real && b.walk) om = in.steer * 1.7f * (sp < -.1f ? -1 : 1), b.ln = damp(b.ln, 0, 8, dt), b.lnV = 0;
+    if (b.walk) om = in.steer * (real ? 1.7f : 1.1f * sat(.2f + asp)) * (sp < -.1f ? -1 : 1), b.ln = damp(b.ln, 0, 8, dt), b.lnV = 0;
     else if (real && gr && c.driver >= 0) {
       const float need = fabsf(asp * om), has = sqrtf(std::max(.02f, mu * mu * Legs::G * Legs::G - hold * hold));
       if (need > has) om *= has / need, b.wash += (1.5f + 2.5f * (need / has - 1)) * dt;
@@ -4066,7 +4078,8 @@ struct BikeSim {  // one tick of one bike
       else
         b.crank = damp(b.crank, level, 9, dt);
       e[BX_CRANK] = b.crank;
-    }
+    } else if (b.walk)
+      e[BX_CRANK] = b.crank += b.s / .25f * dt;
     if (b.pose == BZ_TABLE)
       e[BX_TABLE] = smooth(0, 1, e[BX_POSE]) * (b.yawV < -.5f || c.in.steer < 0 ? -1.f : 1.f);
     else
@@ -4176,7 +4189,7 @@ struct BikeSim {  // one tick of one bike
         ease();
       }
     }  // picked up again
-    if (!real || (b.mode != BM_ROLL && b.mode != BM_AIR)) b.walk = false;  // down a kerb it is off the ground for a moment
+    if ((!real && !dry) || (b.mode != BM_ROLL && b.mode != BM_AIR)) b.walk = false;  // down a kerb it is off the ground for a moment
     if (!real || b.mode != BM_ROLL) b.nose = b.noseV = b.wash = b.rock = 0;
     if (c.driver < 0 && b.mode != BM_TUMBLE) {
       b.rest += dt;
@@ -4470,10 +4483,11 @@ static Skel bikeSkel(const VehS &o, const Look &L, float effort) {
       break;
     }
     case BZ_WALK: {  // beside it: left hand on the bar, right hand on the stem, steps by the crank
-      P = mixPose(P, {{-.10f, .93f, -.47f}, .10f, {1, .1f, 0}, .05f}, w);
+      const float off = bmx ? -.47f : -.60f;
+      P = mixPose(P, {{-.10f, .93f, off}, .10f, {1, .1f, 0}, .05f}, w);
       for (int q = 0; q < 2; q++) {
         const float a = e[BX_CRANK] + (q ? 0 : PI);
-        put(q, {-.06f + .25f * cosf(a), .075f + .11f * std::max(0.f, -sinf(a)), -.47f + (q ? .085f : -.085f)});
+        put(q, {-.06f + .25f * cosf(a), .075f + .11f * std::max(0.f, -sinf(a)), off + (q ? .085f : -.085f)});
       }
       kneeL = lerp(kneeL, {1, .1f, -.08f}, w);
       kneeR = lerp(kneeR, {1, .1f, .08f}, w);
