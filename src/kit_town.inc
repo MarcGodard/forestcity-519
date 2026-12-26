@@ -1568,7 +1568,9 @@
           for (auto &q : h.shop)
             if (corner && !wornOf && gTown.front(q.name) == corner) wornOf = &q;
           if (farView && (mods[k].kind != MD_SHOP || (!worn.own && !worn.set))) m.st = wallOf(l), flatWall(m, x0, x1, dy, l.G + dy);
+          signTop = (whole(i) && worn.set) || worn.get("gcor") == "none" ? 1e9f : l.G - .08f - dy;
           module(low_, lo, mods[k], h.seed + (int)(i * 13 + k), 3.4f);
+          signTop = 1e9f;
           shopNow = wornOf = nullptr;
           if (fine && !(whole(i) && worn.set))
             if (const std::string c = worn.get("gcor"); c != "none") {

@@ -35,6 +35,7 @@ static const KeySheet &keySheet(int g) {
                                  {"Z", "Replay"},
                                  {"Y", "Save a clip, hold: all clips"},
                                  {"C", "Camera"},
+                                 {"0", "Something is wrong here"},
                                  {"ENTER", "Talk to who is near, online"},
                                  {"B", "Music on / off"},
                                  {FULL_KEY, "Full screen"}}},
@@ -45,6 +46,7 @@ static const KeySheet &keySheet(int g) {
                                  {"Z", "Replay"},
                                  {"Y", "Save a clip, hold: all clips"},
                                  {"C", "Camera"},
+                                 {"0", "Something is wrong here"},
                                  {"ENTER", "Talk to who is near, online"},
                                  {"B", "Next radio station"},
                                  {FULL_KEY, "Full screen"}}};
