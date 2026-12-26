@@ -1259,7 +1259,7 @@ void main(){
 #ifdef P_CUT
   float edge=smoothstep(.10,.22,abs(dot(normalize(cross(dFdx(vE),dFdy(vE))),V)));      // before the first GONE: a neighbour that is gone has no slope to give
   if(id==6&&rough<.02){                            // glass of a mirror: his own show what is behind him
-    if(uRearOn>.5&&length(vP-uCam)<3.2){ vec2 x=dFdx(uv),y=dFdy(uv); alb=vec3(0.); rough=1.; spec=0.;
+    if(uRearOn>.5&&length(vP-uCam)<3.6){ vec2 x=dFdx(uv),y=dFdy(uv); alb=vec3(0.); rough=1.; spec=0.;
       emi=.23*(textureLod(uRear,uv+x*.12+y*.38,0.).rgb+textureLod(uRear,uv-x*.38+y*.12,0.).rgb+textureLod(uRear,uv-x*.12-y*.38,0.).rgb+textureLod(uRear,uv+x*.38-y*.12,0.).rgb); }
     else { alb=vec3(.02); emi=ENV(reflect(-V,N),.05)*.8; rough=.5; }
   } else if(id==6){                                // printed signage
@@ -1746,10 +1746,11 @@ void main(){ vec2 u=q; float t=uTime;
 
 // The mirror over the windscreen: what is behind the car, in a dark frame with round corners.
 static const char *FS_REAR = R"GLSL(
-in vec2 q; out vec4 o; uniform sampler2D uTex,uMeter; uniform float uFade,uSnow; uniform vec2 uPart; void main(){ vec2 p=abs(q-.5)*uRes,h=uRes*.5; float r=uRes.y*.24; vec2 e=max(p-h+r,0.); float d=length(e)-r,b=uRes.y*.045;
-  vec2 u=(q-.5)*uRes/(uRes-2.*b)*uPart+vec2(.5,.58),x=uPart/uRes; vec3 c=.25*(textureLod(uTex,u+x*vec2(.12,.38),0.).rgb+textureLod(uTex,u+x*vec2(-.38,.12),0.).rgb+textureLod(uTex,u+x*vec2(-.12,-.38),0.).rgb+textureLod(uTex,u+x*vec2(.38,-.12),0.).rgb);
+in vec2 q; out vec4 o; uniform sampler2D uTex,uMeter; uniform float uFade,uSnow,uSplit; uniform vec2 uPart,uMid; void main(){ vec2 p=abs(q-.5)*uRes,h=uRes*.5; float r=uRes.y*.24; vec2 e=max(p-h+r,0.); float d=length(e)-r,b=uRes.y*.045;
+  vec2 u=(q-.5)*uRes/(uRes-2.*b)*uPart+uMid,x=uPart/uRes; vec3 c=.25*(textureLod(uTex,u+x*vec2(.12,.38),0.).rgb+textureLod(uTex,u+x*vec2(-.38,.12),0.).rgb+textureLod(uTex,u+x*vec2(-.12,-.38),0.).rgb+textureLod(uTex,u+x*vec2(.38,-.12),0.).rgb);
   if(uSnow>.01){ float n=texture(uNoise,u*vec2(1.9,.5)).r*.40+texture(uNoise,u*vec2(6.,1.6)+.3).r*.35+texture(uNoise,u*vec2(9.,2.3)).b*.25; c=mix(c,envAt(vec3(0.,1.,0.),.4,3.)*(.42+.2*n),smoothstep(.86-uSnow,.98-uSnow,n)); }  // as on the window itself, see windshield.h, with the light behind it
   c*=uExp*texelFetch(uMeter,ivec2(0),0).r*.92; c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.); c=pow(c,vec3(1./2.2)); c=mix(c,c*vec3(.93,.98,1.03),.7);
+  if(uSplit>.5) d=max(d,-abs(q.x-.5)*uRes.x-b*.5);
   c=mix(c,vec3(.030,.030,.034)+.05*smoothstep(.0,.9,q.y),smoothstep(-b-1.,-b,d)); o=vec4(c*uFade,1.-smoothstep(-1.,0.,d)); }
 )GLSL";
 
@@ -2795,6 +2796,8 @@ struct Renderer : Targets {
     vec3 eye, at, up;
     bool seat = false, over = false;  // shown in the mirrors of his car, laid over the picture
     float snow = 0;                   // how much of the rear window is under it
+    bool sides = false;               // two mirrors outside and none inside: the left half of the picture is what the left one sees from eye, the right half is from eye2
+    vec3 eye2, at2;
   } rear;  // what the driver sees over his shoulder, asked for anew every picture
   Target rearT;
   struct {  // past the border of a city pack, set by edge.h for every picture. k: uEdgeK
@@ -4242,16 +4245,19 @@ struct Renderer : Targets {
     if (any)
       for (int k = 0; k < 3; k++) inThin[k] = pick(view, v.eye, px, 0, 1e9f, nullptr, k + 1);
     const bool back = rear.on && !lite;
-    mat4 BVP;
-    std::vector<Batch> inRear;
+    mat4 BVP[2];
+    std::vector<Batch> inRear[2];
+    const int eyes = rear.sides ? 2 : 1;
+    const float rearUp = rear.sides ? .25f : .235f;  // half its height, as a tangent
     float bpx = 0;
     if (back) {
       if (!rearT.fb) rearT = makeTarget(std::max(1000, std::min(2400, outW * 3 / 4)), std::max(236, std::min(564, outW * 3 / 4 * 564 / 2400)), GL_RGBA16F, true);
-      mat4 B = mPersp(2 * atanf(.235f), (float)rearT.w / rearT.h, nearZ, farZ);  // a right angle wide: enough for all three mirrors
+      mat4 B = mPersp(2 * atanf(rearUp), rear.sides ? .31f / .25f : (float)rearT.w / rearT.h, nearZ, farZ);  // a right angle wide: enough for all three mirrors
       B.m[0] = -B.m[0];  // the way a mirror shows it; faces turn over with it, as in the puddles
-      BVP = B * mLook(rear.eye, rear.at, rear.up);
-      bpx = 2 * .235f / rearT.h * 2.f;
-      inRear = pick(Cull(BVP, true), rear.eye, bpx, 0, 320);
+      bpx = 2 * rearUp / rearT.h * 2.f;
+      BVP[0] = B * mLook(rear.eye, rear.at, rear.up);
+      if (rear.sides) BVP[1] = B * mLook(rear.eye2, rear.at2, rear.up);
+      for (int k = 0; k < eyes; k++) inRear[k] = pick(Cull(BVP[k], true), k ? rear.eye2 : rear.eye, bpx, 0, 320);
     }
     if (mirror) inMirror = pick(Cull(RVP, true), rcam, px * 3, 0, 130);
     if (lit)
@@ -4378,8 +4384,8 @@ struct Renderer : Targets {
       const float *m = vp.m;  // right, up and ahead out of its rows: by way of the inverse and places on the map a narrow view, and the moon in it, would come in steps
       const vec3 X{m[0], m[4], m[8]}, Y{m[1], m[5], m[9]}, Z{m[3], m[7], m[11]}, dir[3] = {X / dot(X, X), Y / dot(Y, Y), Z};
       sky.v3("uDir[0]", dir[0]), sky.v3("uDir[1]", dir[1]), sky.v3("uDir[2]", dir[2]);
-      const bool main = &vp == &VP, rear = !main && back && &vp == &BVP;
-      const float half = rear ? .235f : tanf(v.fov * .5f);
+      const bool main = &vp == &VP, rear = !main && back && (&vp == BVP || &vp == BVP + 1);
+      const float half = rear ? rearUp : tanf(v.fov * .5f);
       night.inSky(sky, heavens(), 2 * half / h);
       glBindVertexArray(emptyVao);
       glDepthMask(GL_FALSE);
@@ -4470,21 +4476,25 @@ struct Renderer : Targets {
       full(rearT);
       glClearColor(0, 0, 0, 0);
       glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
-      see(Cull(BVP, true), all, rear.eye, bpx, 0, 900);
-      const float w = (float)rearT.w, h = (float)rearT.h;
-      if (!Cost::without(Cost::FIRST)) {  // as in the main view below
-        glColorMask(0, 0, 0, 0);
-        first(BVP, rear.eye, true);
-        glColorMask(1, 1, 1, 1);
+      const float w = (float)(rearT.w / eyes), h = (float)rearT.h;
+      for (int k = 0; k < eyes; k++) {
+        const vec3 from_ = k ? rear.eye2 : rear.eye;
+        glViewport(k * (int)w, 0, (int)w, (int)h);
+        see(Cull(BVP[k], true), all, from_, bpx, 0, 900);
+        if (!Cost::without(Cost::FIRST)) {  // as in the main view below
+          glColorMask(0, 0, 0, 0);
+          first(BVP[k], from_, true);
+          glColorMask(1, 1, 1, 1);
+        }
+        opaque(low, BVP[k], from_, w, h, inRear[k]);
+        drawSky(BVP[k], from_, w, h);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+        drawParts(BVP[k], from_, w, h);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
       }
-      opaque(low, BVP, rear.eye, w, h, inRear);
-      drawSky(BVP, rear.eye, w, h);
-      glEnable(GL_BLEND);
-      glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-      glDepthMask(GL_FALSE);
-      drawParts(BVP, rear.eye, w, h);
-      glDepthMask(GL_TRUE);
-      glDisable(GL_BLEND);
     }
     stamp("rear view");
     laps.to("render: see (culling, main view)");
@@ -4725,7 +4735,9 @@ struct Renderer : Targets {
       common(rearP, v.eye, (float)w, (float)h);
       tex(TU_A, GL_TEXTURE_2D, rearT.tex);
       rearP.f("uFade", v.fade), rearP.f("uSnow", rear.snow);
-      rearP.v2("uPart", .56f, .56f / 4.4f * rearT.w / rearT.h);
+      rearP.f("uSplit", rear.sides);
+      if (rear.sides) rearP.v2("uPart", 1, .56f), rearP.v2("uMid", .5f, .64f);  // side by side
+      else rearP.v2("uPart", .56f, .56f / 4.4f * rearT.w / rearT.h), rearP.v2("uMid", .5f, .58f);
       glEnable(GL_BLEND);
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
       tri();
