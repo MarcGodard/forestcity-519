@@ -428,7 +428,7 @@ Decided by the owner on 2026-12-25:
   - voice (branch `voice` of both repositories, game ea6ca70, server b5abdac): complete, waits for a reviewer. Two hours with 20 speakers: memory levels off at 10 MB of heap. Untried: any real microphone, a Mac, two real lines through the tunnel, a 0.3 game beside it, two on the same bus;
   - tales: SECOND SHIFT is on since `traffic4`, all eight chapters played by script; LEFTS ONLY is in, race night by keys was never played;
   - fire: of a crew that packs up two men could not reach the door for a minute; a car and a grass call were never put out by the test's crude aim;
-  - people (branch `people`, not merged): tie sunk into the shirt, skirt and shirts torn when crouching, jagged coat hems; frame times in a crowd, character page and old saves untried.
+  - people (branch `people4`): what is left open is in its commits; pictures of anybody in working clothes, of the stories, in ties: script line `duty` in `linux/play.inc`;
 - Break-ins (owner, 2026-12-25), for 0.4: only select houses, and invented shops, warehouses, storage units, freight cars. Anywhere else the door says why not, in the voice of who stands there:
   "There are cameras here", "I hear a dog", a light goes on, a neighbour looks out; many lines, one place keeps its own. Select houses are ones nobody lives in (empty, for sale, being built), never
   one that stands for a real family's home, and real shops always refuse. By night, a door or window to force, alarm or dog by chance, what the backpack holds, the meter drops, wanted if seen,

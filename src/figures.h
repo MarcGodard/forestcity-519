@@ -58,7 +58,8 @@ struct Figures {
     const int town = L.town;
     const auto lay = [](int part) { return (uint8_t)(8 + bodyKit.part[part].tex - 2); };
     const auto add = [&](const char *n, vec3 c, uint8_t a, uint8_t b, float puff = 0) {
-      const int p = bodyKit.find((std::string(L.fem ? "f_" : "m_") + n).c_str());
+      int p = bodyKit.find((std::string(L.fem ? "f_" : "m_") + n).c_str());
+      if (p < 0) p = bodyKit.find((std::string(L.fem ? "m_" : "f_") + n).c_str());  // a man in a skirt: there is one cut only
       if (p >= 0) f.wear.push_back({p, cloth(c), a, b, lay(p), 0, 255, puff});
     };
     const bool shorts = L.wear & WR_SHORTS && !L.skirt, tie = L.wear & WR_TIE, shirt = L.topT == 0 && (L.shirt || tie), longS = L.topT || L.longS || shirt;
@@ -78,8 +79,9 @@ struct Figures {
     if (L.skirt) add("skirt", L.pants, 6, old);
     else if (jeans || L.fem) add("jeans", L.pants, jeans ? 1 : L.legT == 3 ? 0 : 6, old);
     else add("trousers", L.pants, L.legT == 2 || L.topT == 4 ? 2 : L.legT == 3 || L.stripes ? 0 : 6, old);
-    f.wear.back().tuck = L.topT == 3 ? .78f : .88f;
-    if (shorts) f.wear.back().cut = .50f, f.wear.back().puff = L.fem ? .015f : .009f;
+    f.wear.back().tuck = L.topT != 3 ? .88f : L.skirt || shorts ? .60f : .70f;  // from just above the hem of a coat
+    if (L.wear & WR_BUNKER) f.wear.back().bands = 2, f.wear.back().puff = .010f;
+    if (shorts) f.wear.back().cut = .555f, f.wear.back().puff = L.fem ? .015f : .009f;
     if (L.skirt || shorts) {
       const bool bare = !L.skirt || (L.trim.x == L.skin.x && L.trim.y == L.skin.y);
       if (bare) f.wear.push_back({LEGS, L.skin, 0, 0, 1, 0, 0});
@@ -95,15 +97,19 @@ struct Figures {
       } else if (shirt) add("shirt", L.top, (uint8_t)(6 | (L.pat <= 5 ? L.pat : 0) << 4), old);
       else if (L.longS) add("sweater", L.pat == 8 ? L.top : L.top, L.pat == 8 ? 4 : 0, (uint8_t)(old | 16));
       else add("tee", L.top, (uint8_t)(L.pat == 4 ? 4 << 4 : 0), old);
-    } else if (L.topT == 3) add("coat", L.top, 2, old);
+    } else if (L.wear & WR_BUNKER) add("parka", L.top, 6, old), f.wear.back().bands = 1;
+    else if (L.topT == 3) add("coat", L.top, 2, old);
     else if (L.topT == 4) add("suit", L.top, 2, old), f.wear.back().under = true, f.wear.back().col2 = vec3{.60f, .60f, .585f}, f.wear.back().col3 = L.trim.x == L.skin.x ? vec3{.10f, .12f, .20f} : L.trim;
-    else if (L.topT == 2 && L.pat != 4) add("jacket", L.top, L.pat == 2 ? 5 : L.pat == 1 ? 1 : 6, old), f.wear.back().under = true, f.wear.back().col2 = f.wear.back().col3 = cloth(L.top2);
+    else if (L.topT == 2 && L.pat != 4) add("jacket", L.top, L.pat == 2 ? 5 : L.pat == 1 ? 1 : 6, old), f.wear.back().under = true, f.wear.back().col2 = f.wear.back().col3 = cloth(L.wear & (WR_PATCH | WR_APRON) ? L.top : L.top2);  // a uniform goes on under it
+    else if (L.topT == 5 && L.wear & WR_BELT) add("parka", L.top, 6, old);  // soldiers: a field jacket, no down
     else if (L.topT == 5) add("puffer", L.top, 3, (uint8_t)(old | 32));
     else if (L.topT == 2) add("parka", L.top, 3, old);
     else {
       add("sweater", L.top, L.topT == 6 ? 3 : 0, (uint8_t)(old | 16));
       if (const int p = bodyKit.layer(L.fem ? "f_hoodie" : "m_hoodie"); L.topT == 1 && p > 0) f.wear.back().k = (uint8_t)p;
     }
+    for (auto &w : f.wear)
+      if (const std::string &n = bodyKit.part[w.part].name; n.size() > 2 && (n[1] == '_') && n.find("jeans") == n.npos && n.find("trousers") == n.npos) w.hangs = L.skirt && n == "f_skirt" ? .030f : L.topT ? .026f : .020f;
     // shoes
     static const int SHOE[] = {bodyKit.find("runner"), bodyKit.find("shoe"), bodyKit.find("boot")};
     f.wear.push_back({SHOE[std::max(0, std::min(2, L.shoeT))], cloth(L.shoe), (uint8_t)(L.shoeT == 1 ? 1 : 0), (uint8_t)(L.shoeT == 1 ? 14 : id >> 11 & 1 ? 190 : 24), 4});
@@ -120,12 +126,12 @@ struct Figures {
       if (L.hatT == 2) f.back = L.capBack ? (int)f.wear.size() - 1 : -1;
     }
     if (L.topT == 3) on("turn", L.top * .92f, 2, 0);
-    if (L.topT == 5 || (L.topT == 2 && L.pat == 4)) on("stand", L.top, 3, 0);
+    if (L.topT == 5 || (L.topT == 2 && L.pat == 4) || L.wear & WR_BUNKER) on("stand", L.top, 3, 0);
     if (L.wear & WR_SCARF) on("scarf", L.top2, id >> 5 & 1 ? 4 : 2, 0), f.wear.back().puff = L.topT == 5 ? .012f : 0;
     if ((L.topT == 1 || L.wear & WR_HOOD) && L.hatT != 5) on("hood", L.wear & WR_HOOD ? L.hood : L.top, 0, 0);
     if (L.topT == 1 && L.hatT != 5) on("strings", vec3{.50f, .49f, .46f}, 0, 0);
     // what goes over it
-    const float out = L.topT == 5 ? .036f : L.topT == 2 && L.pat != 4 ? .030f : L.topT == 3 || L.topT == 2 ? .024f : L.topT ? .010f : 0;
+    const float out = L.topT == 5 && !(L.wear & WR_BELT) ? .036f : L.topT == 2 && L.pat != 4 ? .030f : L.topT == 3 || L.topT == 2 || L.topT == 5 ? .024f : L.topT ? .010f : 0;
     const auto more = [&](const char *n, vec3 c, uint8_t a, vec3 second = {0, 0, 0}) {
       const int p = bodyKit.find(n);
       if (p < 0) return;
@@ -137,9 +143,14 @@ struct Figures {
     if (L.wear & WR_APRON) more("apron", L.trim, 6);
     if (L.wear & WR_BELT) more("duty", {.030f, .029f, .032f}, 5, metal);
     else if (L.wear & WR_POUCH) more("belt", L.bagC, 5, metal);
-    if (tie && L.topT == 0) more("tie", L.trim, 6), f.wear.back().puff = .009f;
+    if (tie && L.topT == 0) {
+      int on_ = -1;
+      for (size_t i = 0; i < f.wear.size(); i++)
+        if (bodyKit.part[f.wear[i].part].name == (L.fem ? "f_shirt" : "m_shirt")) on_ = (int)i;
+      more("tie", L.trim, 6), f.wear.back().puff = 0, f.wear.back().onto = on_;
+    }
     if (L.wear & WR_BADGE) more("badge", rgb(0xd2aa48), 5);
-    if (L.wear & WR_PATCH) more("patches", rgb(0x24427e), 4);
+    if (L.wear & WR_PATCH) more("patches", rgb(0x24427e), 4), f.wear.back().puff = std::min(out, .010f);  // sleeves stand off the arm less than a jacket off the chest
     if (L.bag == 1) more("backpack", L.bagC, 3);
     if (L.bag == 4) more("satchel", L.bagC, 5);
     // hair
@@ -319,6 +330,11 @@ struct Figures {
       }
     }
     f.draw(m, s, q, q < 2 ? now_ : nullptr, s.hid);
+    if (L.hatT == 11) {  // a fire fighter's helmet is a hard thing of its own, see hatMesh
+      Finish pal[C_N];
+      pal[C_HAT] = S(L.hat, M_PLAIN, .35f), pal[C_HAT2] = S(0x17181a, M_PLAIN, .4f), pal[C_TRIM] = pal[C_HAT];
+      stamp(m, hatMesh(11, q == 0 ? 2 : q < 3 ? 1 : 0), headFrame(s, f.grown), pal);
+    }
     if (L.glasses && q < 3) glasses(m, headFrame(s, f.grown), L, .003f * f.mix[BodyKit::S_EYEGAP] - (L.fem ? .0015f : 0), q == 0);
     if ((L.hold || L.bag == 2 || L.bag == 3) && q < 3) carried(m, s, L, q == 0);
   }
