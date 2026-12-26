@@ -148,14 +148,37 @@
       }
       n++;
     }
-    {  // the bar in the middle of its stools
+    {  // the bar round its bottles, with a floor for those who work there and a gap on the far side from the door
       MB m = mb();
       m.X = X;
       const vec3 c{15, 0, 7.2f};
-      m.st = cedar;
-      m.cyl(c, c + vec3{0, 1.05f, 0}, 2.8f, 2.8f, 28, false);
-      m.st = black;
-      m.cyl(c + vec3{0, 1.05f, 0}, c + vec3{0, 1.12f, 0}, 3.05f, 3.05f, 28);
+      const int SEG = 30, GAP = 2;
+      const float w_ = TAU / SEG, a0 = PI * .25f + GAP * w_ * .5f;
+      const auto ring = [&](float r0, float r1, float y0, float y1, Finish q) {
+        m.st = q;
+        const auto P = [&](float a, float r, float y) { return c + vec3{cosf(a) * r, y, sinf(a) * r}; };
+        for (int i = 0; i < SEG - GAP; i++) {
+          const float a = a0 + i * w_, b = a + w_;
+          m.quad(P(b, r1, y0), P(a, r1, y0), P(a, r1, y1), P(b, r1, y1));
+          m.quad(P(a, r0, y0), P(b, r0, y0), P(b, r0, y1), P(a, r0, y1));
+          m.quad(P(b, r0, y1), P(b, r1, y1), P(a, r1, y1), P(a, r0, y1));
+          m.quad(P(a, r0, y0), P(a, r1, y0), P(b, r1, y0), P(b, r0, y0));
+        }
+        const float e = a0 + (SEG - GAP) * w_;
+        m.quad(P(a0, r1, y0), P(a0, r0, y0), P(a0, r0, y1), P(a0, r1, y1));
+        m.quad(P(e, r0, y0), P(e, r1, y0), P(e, r1, y1), P(e, r0, y1));
+      };
+      ring(2.62f, 2.8f, 0, 1.05f, cedar);
+      ring(2.40f, 3.05f, 1.05f, 1.12f, black);
+      ring(2.24f, 2.62f, .74f, .78f, walnut);  // where glasses and shaker stand
+      for (int i = 0; i < SEG - GAP; i++) lumpSolid(X * mAt(c, a0 + (i + .5f) * w_), {2.40f, 0, -3.05f * w_ * .5f}, {2.98f, 1.15f, 3.05f * w_ * .5f}, SF_WOOD);
+      for (int i = 0; i < 24; i++) {
+        const float a = a0 + (i + 1) * (TAU - GAP * w_) / 25;
+        const vec3 p = c + vec3{cosf(a) * 2.42f, .78f, sinf(a) * 2.42f};
+        m.st = S(i % 4 ? 0xc8d4d8 : 0xa8acb0, i % 4 ? M_PLAIN : M_METAL, .15f, .06f);
+        m.cyl(p, p + vec3{0, i % 4 ? .11f : .19f, 0}, .034f, .042f, 8);
+      }
+      for (float a : {0.f, PI * .5f, PI, PI * 1.5f}) lights.push_back({xform(X, c + vec3{cosf(a) * 2.5f, 2.25f, sinf(a) * 2.5f}), vec3{1, .86f, .68f} * 2.4f, 4.5f, {0, 0, 0}, 0});  // on faces, from over the counter
       m.st = S(0x2a2420, M_PLAIN, .4f);
       m.cyl(c, c + vec3{0, 2.1f, 0}, .8f, .8f, 14);
       m.st = S(0xffb858, M_GLOW, .5f, .7f);
@@ -168,7 +191,7 @@
         m.st = S(g[r.i(5)], M_PLAIN, .15f, .1f);
         m.cyl(c + vec3{cosf(a) * .86f, y, sinf(a) * .86f}, c + vec3{cosf(a) * .86f, y + .28f, sinf(a) * .86f}, .04f, .02f, 6);
       }
-      solid(SOL_CYL, xform(X, c), {2.95f, 0, 2.95f}, 0, 0, CURB + 1.15f, CURB + 1.15f, SF_WOOD);
+      solid(SOL_CYL, xform(X, c), {.9f, 0, .9f}, 0, 0, CURB + 2.1f, CURB + 2.1f, SF_WOOD);
     }
     // the desk at the door, the cashier's cage at the far end, a lounge with games on the wall
     box({3.6f, 0, -8}, {4.3f, 1.1f, -4}, walnut, SF_WOOD);

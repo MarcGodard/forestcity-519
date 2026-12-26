@@ -190,6 +190,11 @@ struct Casino {
     if (hero.heat > 0) return gDash.hint("Security is watching you. Come back when nobody is looking for you.", .2f);
     if (g == Kit::CG_BAR) {
       gDash.hint("E: something cold, $8", .2f);
+      const vec3 mid = w->floor(15, 7.2f);
+      Life::Npc *who = nullptr;
+      for (auto &n : life.npc)  // the nearer of the two turns to him
+        if (n.on && n.ward && n.rag < 0 && len(n.p - mid) < 2.2f && (!who || len(n.p - hero.p) < len(who->p - hero.p))) who = &n;
+      if (who) who->yaw = lerpAng(who->yaw, atan2f(hero.p.z - who->p.z, hero.p.x - who->p.x), 1 - expf(-5 * DT));
       if (gKeys.act && places.spend(8)) gKeys.act = false, hero.hp = std::min(1.f, hero.hp + .2f), gDash.say("CHEERS", "The bartender has seen worse nights", 0xf5c22a, 2.5f);
       return;
     }

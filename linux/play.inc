@@ -94,7 +94,7 @@
 //   meet=n  waits until n games have come to this word, which each writes into the file $GRIDLOCK_MEET: then they are at the same second of their scripts
 //   friends  the contacts, and the rows of their page, whenever they change (give a span)
 //   y  saves a clip into $GRIDLOCK_CLIPS (without it none is made), as long as half a second opens the page CLIPS    clipset=wide,mark,seconds  how they are to be
-//   slope=p  at the foot of grass that climbs p in a hundred, facing up it
+//   slope=p,road  at the foot of grass (road 1: a street) that climbs p in a hundred, facing up it    gas  where the stations and the halls are
 //   ramp=k,m  m before the k-th launch ramp, facing it
 //   circle=v,s  drives with the wheel hard over (s: that far, below 0 to the left) at v km/h and tells how wide the circle is (give a span of 8 s)
 //   paved=r  to the nearest place that is all asphalt for r m around
@@ -122,7 +122,7 @@
 //   work=k  to the k-th place that gives work, -1 looks at them all    clock  time, date and what the save says of them; clock=n writes it to clockn.txt    kill  him    leave  goes out of the shared world; leave=1 the line breaks
 //   bank=k,m  m before the door of the k-th bank of bank.h, bank=-1 finds all there are in the pack, in the form of that list    bankset=s,f,r  what is in savings and fund, and seconds of rest    turn=d  the computer's clock, d days on from the real one    nights=h  passes h hours four times a second, as if he slept (give a span)    banklog=s  every s seconds (give a span)
 //   trace  where he is and what the car does, every bit of it, sixty times a second: two builds that drive alike write the same (give a span)
-//   rain=k,w  (w: how wet it is, else as it rains)  heat=stars  hp=k  log (every tenth of a second; the player and the last thing put)
+//   rain=k,w  (w: how wet it is, else as it rains)  heat=stars  hp=k  fuel=share (of what he sits in or the last thing put)  log (every tenth of a second; the player and the last thing put)
 //   stroll=v,side,ahead,up  the people of folk walk at v m/s and the camera goes with them, that far to their right and ahead; tells how far a planted foot slides (give a span)
 //   fit  puts every top over everything for the legs and tells where it shows through; the line "wear legs build tall fem x z yaw step walk turn" shows the nine tops side by side
 //   through  how many people stand in each other (give a span)
@@ -251,7 +251,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "kinds" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
+      } else if (c.what != "kinds" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "gas" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -1554,14 +1554,15 @@ struct Take {
       fprintf(stderr, "no lawn here\n");
     } else if (c.what == "sport") {
       sportsTry((int)n[0], n[1]);
-    } else if (c.what == "slope") {  // where grass climbs by n[0] in a hundred over 14 m, facing up it
+    } else if (c.what == "slope") {  // where grass (n[1]: a road) climbs by n[0] in a hundred over 14 m, facing up it
+      const int on = n[1] > 0 ? SF_ASPHALT : SF_GRASS;
       for (float r = 0; r < 900; r += 6)
         for (float a = 0; a < 6.2f; a += 6 / std::max(6.f, r)) {
           const float x = hero.p.x + cosf(a) * r, z = hero.p.z + sinf(a) * r;
-          const vec3 g = gTown.on && ::W.groundTown(x, z, 1e9f).surf == SF_GRASS ? ::W.groundTown(x, z, 1e9f).n : vec3{0, 1, 0}, u = norm(flat(g) * -1.f + vec3{1e-6f, 0, 0});
+          const vec3 g = gTown.on && ::W.groundTown(x, z, 1e9f).surf == on ? ::W.groundTown(x, z, 1e9f).n : vec3{0, 1, 0}, u = norm(flat(g) * -1.f + vec3{1e-6f, 0, 0});
           if (len(flat(g)) < n[0] * .009f || len(flat(g)) > n[0] * .013f) continue;
           bool ok = true;
-          for (float s = -3; s < 14 && ok; s += 1) ok = ::W.groundTown(x + u.x * s, z + u.z * s, 1e9f).surf == SF_GRASS;
+          for (float s = -3; s < 14 && ok; s += 1) ok = ::W.groundTown(x + u.x * s, z + u.z * s, 1e9f).surf == on;
           const float up = gTown.lift(x + u.x * 14, z + u.z * 14) - gTown.lift(x, z);
           if (!ok || up < n[0] * .125f || up > n[0] * .16f) continue;
           fprintf(stderr, "slope at %.0f %.0f, %.1f m up over 14 m\n", x, z, up);
@@ -2167,6 +2168,14 @@ struct Take {
       if (hero.veh >= 0) cars.v[hero.veh].slid = n[0];
     } else if (c.what == "refill") {
       for (auto &q : traffic.spot) q.gone = -1e6f;
+    } else if (c.what == "gas") {
+      for (auto &q : gTown.poi)
+        if (q.kind == 1) fprintf(stderr, "gas %.0f %.0f\n", q.p.x, q.p.y);
+      for (auto &w : Kit::wards()) fprintf(stderr, "hall %s, %s: door %.1f %.1f, inwards %.1f degrees\n", w.title.c_str(), w.rooms.c_str(), w.door.x, w.door.y, w.yaw() * 180 / PI);
+    } else if (c.what == "fuel") {  // share of a full tank, of what he sits in or the last thing put
+      if (const int i = hero.veh >= 0 ? hero.veh : put; i >= 0) cars.v[i].fuel = n[0];
+    } else if (c.what == "fuel") {
+      if (const int i = hero.veh >= 0 ? hero.veh : put; i >= 0) cars.v[i].fuel = n[0];
     } else if (c.what == "hp")
       hero.hp = n[0];
     else if (c.what == "yards")
