@@ -156,6 +156,9 @@
     }
     const float sw = std::min(w - .1f, share <= 1 ? share * w : share), sx = x0 + clampf(k.num("sx", .5f) * w, sw * .5f + .05f, w - sw * .5f - .05f);
     std::vector<Bay_> bay = groundPlan(side && k.has("side") ? k.get("side") : k.get("plan", (seed & 3) == 1 ? "win:2,door,win:2" : "win:4,door,win:.8"), x0 + pier, x0 + w - pier, !(k.own && k.own->has(side ? "side" : "plan")) && (seed >> 3 & 1), !side);
+    if (k.has("fold"))
+      for (auto &q : bay)
+        if (q.k == 'g') q.k = 't';  // the photo was taken before opening time: there is a door behind the folding gate
     const Finish pane_ = shopGlass(side ? wornOf : shopNow, side && wornOf ? wornOf->trade : shopNow ? shopNow->trade : 'o', side && wornOf ? wornOf->name * 31u : k.seed);
     const auto glass = [&](float p, float q, float y0, float y1, float z) {
       m.st = pane_;
