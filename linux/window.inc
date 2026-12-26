@@ -160,7 +160,6 @@ struct Window {
     fprintf(stderr, "ready after %.1f s\n", now() - t0);
     front.leave();
     game.mode = Game::PLAY;
-    Take::full();
     FILE *f = fopen(list, "r");
     char line[4400], name[200], pit[40];
     while (f && fgets(line, sizeof line, f)) {
