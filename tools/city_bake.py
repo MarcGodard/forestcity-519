@@ -955,7 +955,7 @@ def tile(ij):
     water = less(less(U(pick("water", M) + [run]), unary_union(aside + [g for g, _ in heads])), blds.buffer(.6)) if lines or heads else U(pick("water", M))
     if G.land.on and not water.is_empty:
         few = not pick("water", M) and all(w < 3 for _, w in lines); still = unary_union([q for q in (road, serv, blds) if not q.is_empty] + [g for g, _ in heads] + [l.buffer(.3) for l, _ in pick("quay", M)])
-        water = shore.wobble(shore.waves(water.simplify(.08), still, 5 if few else 3, .25 if few else .55).simplify(.05), 20 if few else 9)
+        water = shore.wobble(shore.waves(water.simplify(.08), still, 5 if few else 3, .25 if few else .55).simplify(.1), 20 if few else 9)
     # pavements: beside every town street, except along fast roads and out in the fields
     town = [r for r in low if r["rank"] >= 2 and not r["tunnel"] and G.town(r)]
     D = [r for r in town if r["core"]]
@@ -1034,8 +1034,8 @@ def tile(ij):
     V = defaultdict(lambda: ([], [])); sunk = []; seen = defaultdict(dict)
     def corners(k, g, low_=False):
         v, ix = V[k, low_]; R = [np.array(g.exterior.coords)[:-1]] + [np.array(h.coords)[:-1] for h in g.interiors]; P = np.concatenate(R); e = np.cumsum([len(r) for r in R]).astype(np.uint32)
-        if low_:  # from one side of a ring to the other, not along it: a triangle with all its corners on one line of a slope is a terrace
-            t = shapely.get_coordinates(shapely.get_parts(shapely.constrained_delaunay_triangles(g))).reshape(-1, 4, 2)[:, :3].reshape(-1, 2); P = t; t = np.arange(len(t))
+        if low_:  # from one side of a ring to the other, not along it: a triangle with all its corners on one line of a slope is a terrace. A long border is cut up, or a splinter beside it carries the depth of its far end along it: a crack
+            t = shapely.get_coordinates(shapely.get_parts(shapely.constrained_delaunay_triangles(shore.wobble(g, banks.long * 1.1)))).reshape(-1, 4, 2)[:, :3].reshape(-1, 2); P = t; t = np.arange(len(t))
         else:
             try: t = earcut.triangulate_float64(P, e)
             except Exception: return

@@ -45,12 +45,13 @@ def waves(g, still, far, high):
 
 
 def wobble(g, far):
-    """No side of an outline longer than that. The new corners stand two centimetres off the line, by turns: the triangulation throws away what lies on it."""
+    """No side of an outline longer than that. The new corners stand two centimetres off the line, by turns: the triangulation throws away what lies on it. The same ones whichever way
+    round it is told: two areas share a border."""
     def ring(r):
         C = np.array(r.coords); o = []
         for a, b in zip(C, C[1:]):
-            n = max(1, int(math.ceil(math.dist(a, b) / far))); d = (b - a) / max(math.dist(a, b), 1e-9); w = np.array([-d[1], d[0]])
-            o += [a + (b - a) * i / n + w * (.022 * (i % 2 * 2 - 1) if i else 0) for i in range(n)]
+            n = max(1, int(math.ceil(math.dist(a, b) / far))); d = (b - a) / max(math.dist(a, b), 1e-9); w = np.array([-d[1], d[0]]); back = tuple(b) < tuple(a); w = -w if back else w
+            o += [a + (b - a) * i / n + w * (.022 * ((n - i if back else i) % 2 * 2 - 1) if i else 0) for i in range(n)]
         return o
     return unary_union([q if q.is_valid else q.buffer(0) for q in (Polygon(ring(p.exterior), [ring(h) for h in p.interiors]) for p in areas(g))])
 
