@@ -65,6 +65,10 @@ void winCrashes(void (*broke)(unsigned code, const uint64_t *pc, int n));  // ca
 int winWhere(uint64_t pc, char *name, size_t n, uint64_t *off);           // which file that address is in and how far: 2 the program, 1 another, 0 none
 bool winRuns(int pid);
 void winSystem(char *b, size_t n);
+void winProcessor(char *b, size_t n);
+void winChips(char *b, size_t n);      // the graphics chips of this computer, with commas between
+double winMemory();                    // GB
+bool winBattery();                     // running on it now
 long long winBoot();                                                      // when Windows was started, in seconds
 void winStart(const char *exe);         // another program, and out
 int winRestart(const char *arg);        // this program anew

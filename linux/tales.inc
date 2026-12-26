@@ -161,6 +161,19 @@
               if (Shopping::Door d; q.sells == c.text[0] && Shopping::doorOf(h, q, d)) fprintf(stderr, "shop %c %.1f %.1f trade %c %s, %s\n", q.sells, d.p.x, d.p.z, q.trade ? q.trade : '-', gTown.text(q.name), gMap.nameAt(d.p));
       return true;
     }
+    if (c.what == "talefind") {
+      std::string want = c.text;
+      std::replace(want.begin(), want.end(), '_', ' ');  // where the shops with these letters in their names are, whatever they sell
+      for (int k = 0; k < gTown.nz; k++)
+        for (int i = 0; i < gTown.nx; i++)
+          for (auto &h : gTown.get(i, k).house)
+            for (auto &q : h.shop)
+              if (const std::string n = gTown.text(q.name); n.find(want) != std::string::npos && q.wall < (int)h.p.size()) {
+                const vec2 a = h.p[(q.wall + 1) % h.p.size()], b = h.p[q.wall], d = norm(b - a), p = a + (b - a) * q.x + d * Kit::doorOff(q, len(b - a));
+                fprintf(stderr, "find %s %.1f %.1f out %.0f sells %c, %s\n", n.c_str(), p.x - d.y * .9f, p.y + d.x * .9f, atan2f(d.x, -d.y) * 180 / PI, q.sells ? q.sells : '-', gMap.nameAt({p.x - d.y * 4, 1, p.y + d.x * 4}));
+              }
+      return true;
+    }
     if (c.what == "talelot") {  // open tarmac r m round nearest to x, z, and its street
       const vec3 p = townLotNear({c.n[0], 0, c.n[1]}, std::max(2.f, c.n[2]));
       fprintf(stderr, "lot %.1f %.1f, %.0f m away, %s\n", p.x, p.z, len(flat(p - vec3{c.n[0], 0, c.n[1]})), gMap.nameAt(p));
@@ -205,6 +218,12 @@
       if (!gDash.line.empty())
         if (static float said = 0; (said += 1 / 60.f) > gDash.line.front().dur) said = 0, gDash.line.pop_front();
       if (!gDash.big.empty()) fprintf(stderr, "big: %s, %s\n", gDash.big.front().a.c_str(), gDash.big.front().b.c_str()), gDash.big.pop_front();
+      if (tale::plays.on() && !places.busy()) {
+        static Input i;
+        i = Input();
+        if (tale::plays.now->can(i)) tale::plays.bot = &i, tale::plays.botT = gTime;
+        return quiet = 0, true;
+      }
       if (missions.talking()) return quiet = 0, wish[K_OK] = fmodf(gTime, .5f) < .1f, true;
       if (places.busy() || quiet < 1) return true;
       const tale::Run *r = stories.run_;
@@ -230,7 +249,7 @@
         static std::vector<vec3> was;
         if (was.empty() || len(was.back() - v.p) > 5) was.push_back(v.p);
         size_t k = was.size() - 1;
-        while (k && len(was[k] - v.p) < 55) k--;
+        while (k && len(was[k] - v.p) < (c.n[2] > 0 ? c.n[2] : 55)) k--;
         if (!k) return true;
         Vehicle &a = cars.v[hero.veh];
         a.p = was[k] + vec3{0, 3, 0}, a.v = {0, 0, 0}, hero.p = a.p;
@@ -246,6 +265,10 @@
         return quiet = 0, true;
       }
       if (!q || c.n[1] > 0) return true;
+      if (q->kind == tale::Step::DO && missions.veh(0)) {  // a task at the wheel: the keys of the list drive
+        if (hero.veh < 0 && hero.mode == PM_FOOT) player.enter(missions.veh(0)->id);
+        return true;
+      }
       if (hero.veh < 0 && (q->kind == tale::Step::TOW || (q->slot < 0 && (q->kind == tale::Step::DRIVE || q->kind == tale::Step::RIDE)))) {
         const int i = cars.spawn(VK_PICKUP, onLand(hero.p + yawDir(hero.yaw) * 4.f + vec3{0, .5f, 0}), hero.yaw);
         if (i >= 0) player.enter(i);
@@ -275,6 +298,21 @@
         for (auto &q : cars.v)
           if (q.on && len(q.p - hero.p) < (v ? len(v->p - hero.p) : 12)) v = &q;
       if (v) v->health = std::max(c.n[0] >= 1 ? 0.f : .05f, v->health - c.n[0]);  // 1: it is done for
+      return true;
+    }
+    if (c.what == "talemat") {  // every tick: up and down the clay court with the mat, n[0] m/s
+      auto &q = *tale::locals::court;
+      static float s = 0, was = -9;
+      was = gTime - was > 1 ? s = 0, gTime : gTime, s += c.n[0] / 60;
+      const float L = q.NX + 2.f, along = fmodf(s, L);
+      const int lane = (int)(s / L);
+      player.toFoot(q.world((lane & 1 ? L - along : along) - L / 2, std::min(q.NZ / 2 - .5f, .5f - q.NZ / 2 + lane * 1.5f)), 0);
+      return true;
+    }
+    if (c.what == "talecar") {  // the car he sits in stands at x, z, facing that yaw
+      if (hero.veh < 0) return true;
+      Vehicle &v = cars.v[hero.veh];
+      v.p = onLand(gTown.up({c.n[0], .5f, c.n[1]})) + vec3{0, .2f, 0}, v.q = qaxis({0, 1, 0}, -c.n[2] * PI / 180), v.v = v.w = {0, 0, 0}, hero.p = v.p;
       return true;
     }
     if (c.what == "talego") {

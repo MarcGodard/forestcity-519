@@ -604,7 +604,7 @@ float skyOver(vec3 p){ if(uOpenK.z<=0.) return .8; vec2 u=(p.xz-uOpenK.xy)*vec2(
 vec3 ambient(vec3 n,float y){                      // sky above, glow from the sun side, light bounced off sunny walls. Down in a street less sky shows, and more of what arrives has been thrown from wall to wall, which makes it warmer
   vec3 sf=normalize(vec3(uSky.x,0.,uSky.z)+1e-5); vec3 a=mix(uPal[9].rgb,uPal[8].rgb,n.y*.5+.5)+uPal[10].rgb*max(dot(n,sf),0.)+uPal[11].rgb*max(-dot(n,sf),0.); float open_=smoothstep(-.5,24.,y+n.y*4.);
 #ifdef TOWN
-  return a*mix(vec3(1.),vec3(.92,.91,.89),uPal[16].w)*mix(mix(.17,.90,uNight),1.,skyOver(vP+n*1.1))*mix(.86,1.,open_);      // measured against photographs of clear days: shade is deep and has no colour of its own. At night the sky gives next to nothing and the lamps of the town all of it, from everywhere
+  return a*mix(vec3(1.),vec3(.92,.91,.89),uPal[16].w)*mix(mix(.50,.90,uNight),1.,skyOver(vP+n*1.1))*mix(.86,1.,open_);      // a clear noon gives open shade a fifth of the sun, a street under trees a seventh, a wood a fourteenth, and no colour of its own. At night the sky gives next to nothing and the lamps of the town all of it, from everywhere
 #endif
   return a*mix(vec3(1.),vec3(1.42,1.33,1.20),uPal[16].w)*mix(mix(vec3(.80),vec3(1.08,.96,.82),uPal[16].w),vec3(1.),open_); }
 
@@ -1467,14 +1467,15 @@ void main(){
 // ---- helper, particle and post shaders ----
 
 static const char *FS_DEPTH = R"GLSL(
-in vec3 vP; in vec2 vUV; flat in int vId; in vec3 vE; uniform float uBare,uFull;      // uBare: in a city pack the day of the year, see leafLife. uFull: leaves only, and of those what FS_SCENE paints without a gap
+in vec3 vP; in vec2 vUV; flat in int vId; in vec3 vE; uniform float uBare,uFull,uUnder;      // uUnder: asked what keeps off the sky and the rain; a bare crown lets most of both through, one in leaf half. uBare: in a city pack the day of the year, see leafLife. uFull: leaves only, and of those what FS_SCENE paints without a gap
 uniform sampler2DArray uAtlas;
 void main(){ int id=vId&255; 
 #ifdef TOWN
   float par0=float((vId>>8)&255)/255.; vec2 life=id==12&&par0<.75?leafLife(uBare,float((vId>>16)&255)/255.):vec2(1.,0.); float bare=life.x<.12?1.:0.;
 #else
-  float bare=uBare;
+  float bare=uBare,par0=float((vId>>8)&255)/255.;
 #endif
+  if(uUnder>.5&&id==12&&par0<.75&&fract(sin(dot(floor(vP.xz/1.6),vec2(12.98,78.23)))*437.5)>(bare>.5?.30:.55)) discard;
   if(uFull>.5&&(id!=12||bare>.5)) discard; if(id==13){ vec2 g=vec2(vUV.x+vUV.y,vUV.x-vUV.y)/.085; vec2 f=abs(fract(g)-.5); if(.5-max(f.x,f.y)>.13) discard; }
   if(id==12){ float par=float((vId>>8)&255)/255.; vec2 dx=dFdx(vUV),dy=dFdy(vUV); vec4 t=textureGrad(uLeaf,vec3(leafUV(vUV,par),leafLayer(par,length(dFdx(vP))/max(length(dx),1e-7),bare)),dx,dy); float a=t.a;
 #ifdef TOWN
@@ -1575,19 +1576,43 @@ static const char *FS_LAMP = R"GLSL(
 in vec3 vC; out vec4 o; void main(){ vec2 q=gl_PointCoord*2.-1.; float r=dot(q,q); if(r>1.) discard; o=vec4(vC*exp(-r*3.2)*(1.-r),0.); }
 )GLSL";
 
-// Falling rain: streaks in a box that travels with the camera, placed from their number alone. They catch the light of lamps they fall past.
-// dry looks at a streak's lower end (.0008 of the roof map = 37 cm), else tails hang out of ceilings.
+// Falling rain: in boxes that travel with the camera, placed from their number alone. A drop has no light of its own: in it one sees the sky and the street upside down, so it is
+// a faint grey before a dark wall and all but gone before the sky. Only against a lamp, a headlight or a lit window it flashes. The first ones fall, then come splashes on the
+// ground, then what drips from awnings and canopies. dry looks at a streak's lower end (.0008 of the roof map = 37 cm), else tails hang out of ceilings.
 static const char *VS_RAIN = R"GLSL(
-uniform mat4 uVP; uniform sampler2D uRoof; out vec2 vQ; out vec3 vC; 
-void main(){ int i=gl_VertexID/6,c=gl_VertexID%6; vec2 q=vec2(c==1||c==2||c==4?1.:-1.,c>1&&c!=3?1.:0.); float s=float(i); vec3 h=vec3(h11(s*.717+1.),h11(s*1.313+7.),h11(s*.531+3.)); const vec3 B=vec3(30.,16.,30.); vec3 v=vec3(-1.1,-8.6-1.6*h.x,.7); bool sn=uRainP.z>.5; if(sn) v=vec3(-.55,-1.05-.55*h.x,.30);
-  vec3 p=uCam+mod(h*B+v*uTime-uCam,B)-B*.5; vec4 t=uRainM*vec4(p,1.); vec2 u=t.xy*.5+.5; bool dry=min(u.x,u.y)>0.&&max(u.x,u.y)<1.&&texture(uRoof,u).r<t.z*.5+.5+(sn?.0001:.0008);
-  vec3 e=p-uCam; float d=length(e); vec3 dir=normalize(v),sd=normalize(cross(dir,e)); float w=max(.0018,d*1.1/uRes.y),al=min(.0018/w*2.,1.)*smoothstep(15.,8.,d)*smoothstep(.8,3.5,d); vec3 l=uPal[8].rgb*.50+uSunCol*.05,sp=vec3(0.); lamps(p,vec3(0,1,0),vec3(0,1,0),1.,3.,l,sp); vC=min(l,vec3(.8))*al; vQ=vec2(q.x,q.y);
-  if(sn){ p+=vec3(sin(uTime*1.1+s),0.,cos(uTime*.9+s*1.7))*.16; e=p-uCam; vec3 rt=normalize(vec3(-e.z,0.,e.x)),ut=normalize(cross(rt,e)); float z=.010+.010*h.y,m=max(z,d*1.5/uRes.y); al=min(z*z/(m*m)*1.6,1.)*smoothstep(15.,9.,d)*smoothstep(.4,1.4,d)*2.6; vC=min(l+uSunCol*.05,vec3(1.))*al; p+=(rt*q.x+ut*(q.y*2.-1.))*m; }
-  else p+=sd*q.x*w+dir*(q.y*(.22+.16*h.x));
-  gl_Position=dry||h.z>uRain*1.05*(1.-uEdgeK.w)-uEdgeK.w*.001?vec4(0.,0.,2.,1.):uVP*vec4(p,1.); }
+uniform mat4 uVP; uniform vec4 uCab[3]; uniform sampler2D uRoof,uTex; out vec3 vQ; out vec4 vC;
+const int FALL=17000,SPLASH=6000;
+// What a drop shows of the lamps: little from most sides, much when it stands before one
+vec3 through(vec3 p,vec3 d){ vec3 s=vec3(0.); if(uGridP.w<.5) return s; ivec2 c=ivec2(floor((p.xz-uGridP.xy)*uGridP.z)); if(min(c.x,c.y)<0||max(c.x,c.y)>=96) return s;
+  for(int k=0;k<16;k++){ uint q=texelFetch(uLIdx,ivec2(c.x*4+(k>>2),c.y),0)[k&3]; if(q==0u) break; int i=int(q)-1; vec4 A=texelFetch(uLDat,ivec2(0,i),0); vec3 L=A.xyz-p; float d2=dot(L,L),w=1.-d2*A.w; if(w<=0.) continue; vec4 B=texelFetch(uLDat,ivec2(1,i),0); L*=inversesqrt(d2+1e-4);
+    float at=w*w/(1.+d2*A.w*7.); if(B.w>0.){ vec4 D=texelFetch(uLDat,ivec2(2,i),0); float e=clamp((-dot(L,D.xyz)-B.w)/(1.-B.w),0.,1.); at*=D.w>.5?e*e*(1.8-.8*e):smoothstep(0.,.45,e); } float f=max(dot(d,L),0.); f*=f; f*=f; s+=B.rgb*(at*(.15+.45*f+2.2*f*f*f)); }
+  return s/(.7+.55*max(s.r,max(s.g,s.b))); }      // never more than about white: he is used to the lamp behind it
+float roofAt(vec3 p,out float z){ vec4 t=uRainM*vec4(p,1.); vec2 u=t.xy*.5+.5; z=t.z*.5+.5; return min(u.x,u.y)>0.&&max(u.x,u.y)<1.?texture(uRoof,u).r:1.; }
+float groundAt(vec2 p){ return texelFetch(uTex,ivec2(floor(p*2.))&63,0).r; }      // see Wet in windshield.h
+bool cabin(vec3 p){ vec4 a=vec4(p,1.); return max(abs(dot(a,uCab[0])),max(abs(dot(a,uCab[1])),abs(dot(a,uCab[2]))))<1.; }      // inside the vehicle he sits in: the map of roofs knows only what stands still
+bool unseen(vec3 p,float al){ vec4 g=uVP*vec4(p,1.); return al<.004||cabin(p)||g.w<.05||max(abs(g.x),abs(g.y))>g.w+.6; }      // most drops of a box are beside or behind him: no lamps for those
+void main(){ int i=gl_VertexID/6,c=gl_VertexID%6; vec2 q=vec2(c==1||c==2||c==4?1.:-1.,c>1&&c!=3?1.:0.); float s=float(i),z; vec3 h=vec3(h11(s*.717+1.),h11(s*1.313+7.),h11(s*.531+3.)); bool sn=uRainP.z>.5; vC=vec4(0.); vQ=vec3(q,-1.); gl_Position=vec4(0.,0.,2.,1.);
+  float share=uRain*(1.-uEdgeK.w)-uEdgeK.w*.001; vec3 sky=uPal[8].rgb;
+  if(sn){ if(i>=FALL||h.z>share*1.05) return; bool by=i<9000; vec3 B=by?vec3(13.,9.,13.):vec3(32.,18.,32.),v=vec3(-.55,-1.05-.55*h.x,.30),p=uCam+mod(h*B+v*uTime-uCam,B)-B*.5; if(roofAt(p,z)<z+.0001) return;
+    p+=vec3(sin(uTime*1.1+s),0.,cos(uTime*.9+s*1.7))*.16; vec3 e=p-uCam; float d=length(e); vec3 rt=normalize(vec3(-e.z,0.,e.x)),ut=normalize(cross(rt,e)); float r=.007+.009*h.y,m=max(r,d*1.5/uRes.y),al=min(r*r/(m*m)*1.6,1.)*(by?smoothstep(6.4,4.6,d)*smoothstep(.4,1.4,d):smoothstep(16.,11.,d)*smoothstep(3.6,5.6,d));
+    if(unseen(p,al)) return; vec3 l=sky*.72+uSunCol*.10,sp=vec3(0.); lamps(p,vec3(0,1,0),vec3(0,1,0),1.,3.,l,sp); l+=through(p,e/d)*.8; vC=vec4(min(l*.85,vec3(1.)),al); gl_Position=uVP*vec4(p+(rt*q.x+ut*(q.y*2.-1.))*m,1.); return; }      // as white as the snow on the ground, no whiter: before a grey sky they are the darker ones
+  if(i<FALL){ float g=h.z*h.z; if(g>share*1.05) return;      // a drizzle has small slow drops, a downpour those and large ones
+    bool by=i<10000; vec3 B=by?vec3(15.,11.,15.):vec3(34.,18.,34.),v=vec3(-1.2,-(5.2+3.6*h.z),.75); vec3 p=uCam+mod(vec3(h.xy,h11(s*.911+5.)).xzy*B+v*uTime-uCam,B)-B*.5; if(roofAt(p,z)<z+.0008) return;
+    vec3 e=p-uCam,dir=normalize(v),sd=normalize(cross(dir,e)); float d=length(e),w=.0008+.0009*h.z,m=max(w,d*.95/uRes.y),al=min(w/m,1.)*(by?smoothstep(7.4,5.,d)*smoothstep(.7,2.,d):smoothstep(17.,11.,d)*smoothstep(4.5,7.,d)); vec3 o=e/d; if(unseen(p,al)||cabin(p+v*.028)) return;
+    vec3 T=through(p,o); vC=vec4(sky*.5+T,al*(.24+.42*min(lum(T),1.))); vQ.z=-1.; gl_Position=uVP*vec4(p+sd*q.x*m+dir*(q.y*length(v)*.028),1.); return; }
+  if(i<FALL+SPLASH){ if(h.z>share*1.1) return; const float T=.125; float n=uTime/T+h.x,k=mod(floor(n),1021.),a=fract(n); vec2 r=vec2(h11(s*.313+k*.731),h11(s*.577+k*.417)),B=vec2(18.),x=uCam.xz+mod(r*B-uCam.xz,B)-B*.5; float y=groundAt(x); if(y<-9000.) return; vec3 p=vec3(x.x,y+.004,x.y); if(roofAt(p+vec3(0.,.1,0.),z)<z) return;
+    vec3 e=p-uCam; float d=length(e),R=(.011+.030*h.y*h.y*(.5+.5*h.y))*(.6+.5*share),m=max(R,d*1.3/uRes.y),al=min(R*R/(m*m),1.)*smoothstep(9.,4.5,d); if(unseen(p,al)) return; vec3 rt=normalize(vec3(-e.z,0.,e.x)); vC=vec4(sky*.53+through(p+vec3(0.,.1,0.),e/d)*.48,al*.216*(1.+h.x)); vQ=vec3(q,a); gl_Position=uVP*vec4(p+rt*q.x*m*1.25+vec3(0.,q.y*m*1.15,0.),1.); return; }
+  // Drips: a random place about him that lies just outside the edge of something two to five metres up
+  if(h.z>smoothstep(.05,.5,share)) return; vec2 B=vec2(26.),x=uCam.xz+mod(vec2(h11(s*.219+2.),h11(s*.417+9.))*B-uCam.xz,B)-B*.5; float y=groundAt(x); if(y<-9000.) return; float a=h.y*6.2832,zz,r0=roofAt(vec3(x.x,y+.3,x.y),z),r1=roofAt(vec3(x.x+cos(a)*.26,y+.3,x.y+sin(a)*.26),zz); if(r0<z||r1>=zz) return; float up=(zz-r1)*459.+.3; if(up<2.1||up>5.5) return;
+  float per=.7+1.6*h.x,t=fract(uTime/per+h.y)*per,fall=4.9*t*t; if(fall>up-.05) return; vec3 p=vec3(x.x,y+up-.05-fall,x.y),e=p-uCam; if(cabin(p)) return; float d=length(e),m=max(.0022,d*1.1/uRes.y); vC=vec4(sky*.55+through(p,e/d),min(.0022/m,1.)*.5*smoothstep(13.,9.,d)); gl_Position=uVP*vec4(p+normalize(vec3(-e.z,0.,e.x))*q.x*m+vec3(0.,q.y*max(.012,9.8*t*.024),0.),1.);
+}
 )GLSL";
 static const char *FS_RAIN = R"GLSL(
-in vec2 vQ; in vec3 vC; out vec4 o; void main(){ if(uRainP.z>.5){ float r=length(vec2(vQ.x,vQ.y*2.-1.)),b=smoothstep(1.,.35,r)*.62; o=vec4(vC*b,b*min(lum(vC),1.)*.7); return; } float a=(1.-abs(vQ.x))*smoothstep(0.,.25,vQ.y)*smoothstep(1.,.6,vQ.y)*.62; o=vec4(vC*a,a*.16); }
+in vec3 vQ; in vec4 vC; out vec4 o;
+void main(){ float a; if(uRainP.z>.5) a=smoothstep(1.,.35,length(vec2(vQ.x,vQ.y*2.-1.)));
+  else if(vQ.z<0.) a=(1.-vQ.x*vQ.x)*smoothstep(0.,.35,vQ.y)*smoothstep(1.,.55,vQ.y);
+  else { float t=vQ.z,x=vQ.x/(.40+.60*t),y=vQ.y/(.20+2.6*t*(1.-t)); a=exp(-3.2*(x*x+y*y))*(1.-.45*exp(-9.*x*x)*t)*smoothstep(1.,.6,max(abs(vQ.x),vQ.y))*(1.-t)*(1.+.5*t); }      // a breath of water, a little hollow as it opens: from a few steps off nobody sees more
+  a*=vC.a; if(a<.002) discard; o=vec4(vC.rgb*a,a); }
 )GLSL";
 
 // Trees out there once their surface is gone: lines of even width on the screen. aA to aB is one of them, aQ: which side of it, which end.
@@ -1619,7 +1644,7 @@ void main(){ float a0=textureLod(uTex,q,0.).a,m=mir(a0); if(m<.004){ o=vec4(0.);
   vec3 n; float rg;
   bool sea=PACK?a0>2.:p.y<-1.2;
   if(sea){ vec4 w=river(p.xz,PACK?riverAmp(p.xz):.55+.25*uRain); n=normalize(vec3(-w.x,1.,-w.y)); rg=sqrt(w.z)*.8; }      // open water
-  else { vec3 k=pools(p.xz); float g=nsl(p.xz*1.7,0.); vec2 b=(vec2(texture(uNoise,p.xz*2.3).b,texture(uNoise,p.zx*2.3+.4).b)-.5)*.16*(1.-k.y)/(1.+d*.05); if(uRain>.02) b+=dropRings(p.xz,.42,1.7)*.07*uRain*k.y/(1.+d*.12); n=normalize(vec3(b.x,1.,b.y)); rg=mix(mix(.20,.10+.05*g,min(k.x*1.6,1.)),.006,k.y); }
+  else { vec3 k=pools(p.xz); float g=nsl(p.xz*1.7,0.); vec2 b=(vec2(texture(uNoise,p.xz*2.3).b,texture(uNoise,p.zx*2.3+.4).b)-.5)*.16*(1.-k.y)/(1.+d*.05); if(uRain>.02) b+=dropRings(p.xz,.42,1.7)*.13*sqrt(uRain)*k.y/(1.+d*.12); n=normalize(vec3(b.x,1.,b.y)); rg=mix(mix(.20,.10+.05*g,min(k.x*1.6,1.)),.006,k.y); }
   vec3 f=normalize(vec3(-V.x,0.,-V.z)+1e-5); n=normalize(n+f*(r.x-.5)*rg*1.2+cross(f,vec3(0,1,0))*(r.y-.5)*rg*.22);                   // roughness smears along the line of sight, which is what draws lamps out into long streaks
   vec3 R=reflect(-V,n); if(R.y<.01) R=normalize(vec3(R.x,.01,R.z)); vec3 c=sea?envSea(R,.12,p.y+1.):envAt(R,.12,p.y+1.); float t=.12+z*.012,s0=0.,L=0.; bool hit=false,hid=false; float grow=1.24+.06*r.x;
   for(int i=0;i<26;i++){ vec3 w=p+R*t; vec4 h=uVP*vec4(w,1.); if(h.w<.1) break; vec2 u=h.xy/h.w*.5+.5; if(min(u.x,u.y)<0.||max(u.x,u.y)>1.) break; float zz=textureLod(uZ,u,0.).r,dz=h.w-zz; if(dz>0.&&dz<.6+(t-s0)*1.5){ hit=true; L=t; break; } hid=hid||dz>0.; s0=t; t=t*grow+.10; if(t>900.) break; }
@@ -1658,7 +1683,7 @@ in vec2 q; out vec4 o; uniform sampler2D uTex,uZ; uniform float uRate; void main
 #define GREY .185
 #define NIGHT .074
 #endif
-  float want=exp2(clamp((log2(mix(GREY,NIGHT,uNight))-s/w)*mix(PACK?.32:.42,.30,uNight),-.55,mix(PACK?.36:.55,.70,uNight))); if(!(want>.05&&want<20.)) want=1.; float m=s/w; if(!(abs(m)<50.)) m=0.; o=vec4(want,m,0.,clamp(uRate,0.,1.)); }
+  float want=exp2(clamp((log2(mix(GREY,NIGHT,uNight))-s/w)*mix(PACK?.50:.42,.30,uNight),-.55,mix(PACK?1.:.55,.70,uNight))); if(!(want>.05&&want<20.)) want=1.; float m=s/w; if(!(abs(m)<50.)) m=0.; o=vec4(want,m,0.,clamp(uRate,0.,1.)); }
 )GLSL";
 // How much sky stands over a place, between houses and under trees. Told from a picture of all that stands, taken from above: the angle up to the roofs in twelve directions.
 // r: share of the light of the whole sky that comes down to the ground, g: metres above it from which the sky is open, b: height of the ground
@@ -1706,7 +1731,8 @@ void main(){ vec2 u=q; float t=uTime;
   c=aces(c*uExp*texelFetch(uMeter,ivec2(0),0).r*(1.+.16*uVhs)); c=pow(c,vec3(1./2.2));
   float l=dot(c,vec3(.299,.587,.114)); c=mix(vec3(l),c,uSat*mix(1.,.45+.55*smoothstep(.02,.32,l),uNight)); 
 #ifdef TOWN
-  c=max(mix(vec3(l),c,mix(1.16,1.,uNight)),0.); c=mix(c,c*c*(3.-2.*c),mix(.50,.13,uNight)); c*=mix(vec3(1.),vec3(.97,1.,1.05),uNight*(1.-smoothstep(.12,.80,l))); const float RIM=.12;
+  c=max(mix(vec3(l),c,mix(1.24,1.,uNight)),0.); c=mix(c,c*c*(3.-2.*c),mix(.15+.40*smoothstep(.10,.40,l)*(1.-smoothstep(.68,.92,l)),.13,uNight));      // contrast for what lies between: none for the shade, none for the whites
+  c*=mix(vec3(1.),vec3(.97,1.,1.05),uNight*(1.-smoothstep(.12,.80,l))); const float RIM=.12;
 #else
   c=mix(c,c*c*(3.-2.*c),.24*(1.-.45*uNight)); c*=mix(mix(vec3(1.005,1.,.995),vec3(.97,1.,1.05),uNight),vec3(1.035,1.0,.945),smoothstep(.12,.80,l)); c+=vec3(.012,.008,.004)*(1.-l)*(1.-uNight); const float RIM=.50;
 #endif
@@ -2849,7 +2875,8 @@ struct Renderer : Targets {
   std::vector<Targets> kept;  // the sets for the other steps
   bool plenty = false;        // of memory on the card: else no more than two of them
   vec3 lastEye{1e9f, 0, 0};
-  float lastHour = -9, lastT = 0;
+  float lastHour = -9, lastT = 0, beams = 1;
+  vec4 cab[3];  // axes of the vehicle the camera is in, each over half its size, w: less its middle. Nothing falls in there
   Prog lampP;
   GLuint lampVao = 0, lampVb = 0;
   int lampN = 0;
@@ -2913,6 +2940,10 @@ struct Renderer : Targets {
   enum { ICE = 256 };  // squares of 2 m to a side of the chart of where ice forms, see Snow::chart. It goes round and round
   vec4 ice;
   std::vector<vec4> iceMap = std::vector<vec4>(ICE * ICE);
+  // Height of the ground about the eye, by half metres, 64 x 64 of them that go round: where drops burst. See Wet in windshield.h
+  std::vector<float> wetY = std::vector<float>(64 * 64, -1e4f);
+  bool wetNew = false;
+  GLuint wetTex = 0;
   std::function<void(const mat4 &, vec3, float, float)> wetGlass;  // drops on the windows of cars, see windshield.h
   bool iceNew = false, iceAgain = false;  // Again: all of it anew
   GLuint iceTex = 0;
@@ -2990,6 +3021,7 @@ struct Renderer : Targets {
     };
     depthArray(smTex, smFb, CASC, true);
     depthArray(keepTex, keepFb, 2, false);
+    wetTex = makeTex(64, 64, GL_R32F, GL_RED, GL_FLOAT, wetY.data(), false);
     iceTex = makeTex(ICE, ICE, GL_RGBA16F, GL_RGBA, GL_FLOAT, iceMap.data(), false);
     highTex = makeTex(512, 512, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr, false);
     glGenFramebuffers(1, &highFb);
@@ -3313,7 +3345,7 @@ struct Renderer : Targets {
             w *= .86f;
             if (deep && x > .03f && x < .97f && y > .03f && y < .97f)
               for (float s : {-1.f, 1.f})
-                if (r.chance(k == 8 ? .58f : .72f)) grow(x, y, a + s * r.r(.35f, .85f), L * r.r(.42f, .66f), w * .72f, deep - 1);
+                if (r.chance(k == 8 ? .42f : .72f)) grow(x, y, a + s * r.r(.35f, .85f), L * r.r(.42f, .66f), w * .72f, deep - 1);
           }
         };
         if (k == 5)
@@ -3633,7 +3665,7 @@ struct Renderer : Targets {
     }
     auto lum = [](vec3 v) { return v.x * .25f + v.y * .66f + v.z * .09f; };
     float L = lum(c[PA_HOR2]) * .8f + lum(c[PA_ZEN]) * .3f;
-    vec3 g = lerp(vec3{.93f, 1, 1.09f} * L, vec3{.082f, .067f, .060f}, nt);
+    vec3 g = lerp(vec3{.93f, 1, 1.09f} * L, (gLawn ? vec3{.071f, .069f, .069f} : vec3{.082f, .067f, .060f}), nt);
     for (int i : {PA_HOR, PA_HOR2}) c[i] = lerp(c[i], g, grey * .92f);
     for (int i : {PA_MID, PA_MID2}) c[i] = lerp(c[i], g * .82f, grey * .92f);
     c[PA_ZEN] = lerp(c[PA_ZEN], g * .62f, grey * .92f);
@@ -3642,7 +3674,7 @@ struct Renderer : Targets {
       c[i] *= 1 - .93f * grey;  // an overcast flattens everything towards grey; at night it throws the light of the city back
     c[PA_CLOUD] = lerp(c[PA_CLOUD], g * .86f, grey);
     c[PA_CLOUD2] = lerp(c[PA_CLOUD2], g * .50f, grey);
-    c[PA_UP] = lerp(c[PA_UP], lerp(vec3{.95f, 1, 1.05f} * (lum(c[PA_UP]) * .80f), vec3{.112f, .098f, .094f}, nt), grey);
+    c[PA_UP] = lerp(c[PA_UP], lerp(vec3{.95f, 1, 1.05f} * (lum(c[PA_UP]) * .80f), (gLawn ? vec3{.101f, .100f, .102f} : vec3{.112f, .098f, .094f}), nt), grey);
     c[PA_DOWN] = lerp(c[PA_DOWN], vec3{1, 1, 1} * (lum(c[PA_DOWN]) * lerp(.75f, 1.2f, nt)), grey);
     ex *= 1 + .20f * grey;
     bool moon = e < -2.5f;
@@ -3776,36 +3808,52 @@ struct Renderer : Targets {
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GRID * 4, GRID, GL_RGBA_INTEGER, GL_UNSIGNED_SHORT, ix.data());
   }
 
-  // Picks the twenty lights that glow most in the air in front of the camera.
+  // Picks the fifteen lights that glow most in the air in front of the camera, by what they add to it: signals and lit windows add nothing and must not take a place. The weakest
+  // of them fade out, and every light keeps its share from picture to picture and only eases to another, or one more car dims a row of street lamps at once.
   void airLights(vec3 eye, vec3 fwd) {
     struct Q {
-      float k;
+      float k, f;
       int i;
     };
+    struct Share {
+      vec3 p;
+      float w;
+      bool beam;
+    };
     static std::vector<Q> o;
-    o.clear();
+    static std::vector<Share> had, has;
+    o.clear(), has.clear();
     air_.clear();
+    const bool cut = len(eye - lastEye) > 12 || had.empty();
+    const float dt = clampf(gTime - lastT, 0, .1f);
     for (int i = 0; i < (int)lights.size(); i++) {
       const Light &l = lights[i];
-      vec3 e = l.p - eye;
-      float d = len(e), a = dot(e, fwd);
+      const vec3 e = l.p - eye;
+      const float d = len(e), a = dot(e, fwd);
       if (a < -l.r * .5f || d > 260) continue;
-      o.push_back({(l.c.x + l.c.y + l.c.z) * smooth(260, 150, d) * (a > d * .5f ? 1.f : .45f) / (d + 6), i});
+      const float f = (l.cone > .5f ? .55f : l.r > 24 ? .25f : sat(l.r * .09f - .15f)) * smooth(260, 150, d) * smooth(-l.r * .5f, l.r * .1f, a);
+      if (const float k = (l.c.x + l.c.y + l.c.z) * f * lerp(.45f, 1, smooth(.35f, .65f, a / std::max(d, .1f))) / (d + 6); k > 1e-5f) o.push_back({k, f, i});
     }
-    size_t n = std::min<size_t>(o.size(), 15);
+    const size_t most = 15, n = std::min<size_t>(o.size(), most + 12);
     std::partial_sort(o.begin(), o.begin() + n, o.end(), [](const Q &a, const Q &b) { return a.k > b.k; });
-    const float last = o.size() > n && n ? o[n - 1].k : 0;
+    const float last = n > most ? o[most].k : 0;
     for (size_t i = 0; i < n; i++) {
       const Light &l = lights[o[i].i];
-      vec3 c = l.c * (fr.envB.y * smooth(260, 150, len(l.p - eye)) * (last > 0 ? sat((o[i].k - last) / (last * .5f + 1e-6f)) : 1) *
-                      (l.cone > .5f ? .55f
-                       : l.r > 24   ? .25f
-                                    : sat(l.r * .09f - .15f))),
-           d = l.cone > .5f ? norm(l.d) : vec3{0, 0, 0};
+      const float to = i < most ? last > 0 ? sat((o[i].k - last) / (last * .5f + 1e-6f)) : 1 : 0;
+      float w = cut ? to : 0, best = 2.2f;  // that far a car goes in a long picture
+      if (!cut)
+        for (const Share &q : had)
+          if (const float d = len(q.p - l.p); q.beam == (l.cone > .5f) && d < best) best = d, w = q.w;
+      if (!cut) w += (to - w) * (1 - expf(-4 * dt));
+      if (w < .004f) continue;
+      has.push_back({l.p, w, l.cone > .5f});
+      if (air_.size() >= most * 3) continue;
+      const vec3 c = l.c * (fr.envB.y * o[i].f * w), d = l.cone > .5f ? norm(l.d) : vec3{0, 0, 0};
       air_.push_back({l.p.x, l.p.y, l.p.z, l.cone > .5f ? l.cone : 0});
       air_.push_back({c.x, c.y, c.z, 0});
       air_.push_back({d.x, d.y, d.z, 0});
-    }  // the weakest fade out, so that none pops
+    }
+    had.swap(has);
   }
 
   // ---- geometry -------------------------------------------------------------
@@ -4004,6 +4052,7 @@ struct Renderer : Targets {
         p.m("uVP", vp);
         p.v3("uFrom", {0, 0, 0});
         p.f("uGust", gTime);
+        if (cut) p.f("uUnder", under);
         if (cut) p.f("uBare", gEnv.real ? gEnv.leafDay() : gEnv.season == Env::WINTER ? 1.f : 0.f);
         for (int f : {(int)FM_BASE, (int)FM_BODY, (int)FM_WALL, (int)FM_RICH, (int)FM_CUT})
           if ((f == FM_CUT) == (cut == 1) && !(cut && Cost::without(Cost::LEAVES))) {
@@ -4519,8 +4568,11 @@ struct Renderer : Targets {
     if (gEnv.rain > .02f) {
       common(rainP, v.eye, fw, fh);
       rainP.m("uVP", VP);
+      glUniform4fv(rainP.u("uCab"), 3, &cab[0].x);
+      tex(TU_A, GL_TEXTURE_2D, wetTex);
+      if (wetNew) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 64, 64, GL_RED, GL_FLOAT, wetY.data()), wetNew = false;
       glBindVertexArray(emptyVao);
-      glDrawArrays(GL_TRIANGLES, 0, 6 * 14000);
+      glDrawArrays(GL_TRIANGLES, 0, 6 * (gEnv.white > .5f ? 17000 : 17000 + 6000 + 1800));
     }
     glassLooks = false;
     if (wetGlass) tex(TU_A, GL_TEXTURE_2D, hdr.tex), wetGlass(from(VP), v.eye, fw, fh);
@@ -4574,13 +4626,14 @@ struct Renderer : Targets {
       glDisable(GL_BLEND);
     }
     stamp("screen reflections");
-    if (!air_.empty() && !lite) {
+    beams = damp(beams, lite ? 0.f : 1.f, 2.5f, clampf(gTime - lastT, 0, .1f));  // the last resort takes them away, but not from one picture to the next
+    if (!air_.empty() && (!lite || beams > .02f)) {
       full(airT);
       common(air, v.eye, (float)airT.w, (float)airT.h);
       rays(air);
       glUniform4fv(air.u("uL"), (GLsizei)air_.size(), &air_[0].x);
       air.i("uN", (int)air_.size() / 3);
-      air.f("uDens", .010f + .018f * fr.envA.z + .10f * sat(gEnv.fog));
+      air.f("uDens", (.010f + .018f * fr.envA.z + .10f * sat(gEnv.fog)) * (lite ? beams : std::max(beams, .02f)));
       tri();
       glBindFramebuffer(GL_FRAMEBUFFER, hdr.fb);
       glViewport(0, 0, W, H);

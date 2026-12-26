@@ -123,6 +123,8 @@ struct Account {
     if (k >= 0 && k < 128) held[k] = down;
     if (k == 128) shift = down;
     if (gamesPage.typing && down) return gamesPage.key(k, again, text);
+    if (trouble.live && again && (k == 36 || k == 76)) return true;  // the ENTER that ended the writing does not also send
+    if (trouble.typing() && down && trouble.key(k, again, text)) return true;
     if (!live || !open() || !down) return false;
     const auto r = rows();
     at = std::min(at, (int)r.size() - 1);
@@ -150,9 +152,10 @@ struct Account {
     return true;
   }
   void let() { memset(held, 0, sizeof held), shift = false; }  // the window has lost the keyboard
-  bool wants() const { return gamesPage.typing || (live && open() && !waiting && at < (int)rows().size() && field(rows()[at].id)); }  // something pasted
+  bool wants() const { return gamesPage.typing || trouble.typing() || (live && open() && !waiting && at < (int)rows().size() && field(rows()[at].id)); }  // something pasted
   void paste(const std::string &s) {
     if (gamesPage.typing) return gamesPage.put(s);
+    if (trouble.typing()) return trouble.put(s);
     if (wants()) put(rows()[at].id, s.data(), std::min<size_t>(s.size(), 1024));
   }
   void click(int i) {
