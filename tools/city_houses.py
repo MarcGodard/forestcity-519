@@ -69,8 +69,8 @@ def boxes(Q):
     return o[:3] or [(x0, x1, z0, z1)]
 
 
-def roof(p, h, b, rest, steep):
-    """Height of the eaves, rise and form of the roof over a box, out of the lidar cells p (frame of the front) with heights h. None: too few, or a tree. steep: the least such a roof rises a metre."""
+def roof(p, h, b, rest, steep, miss=False):
+    """Height of the eaves, rise and form of the roof over a box, out of the lidar cells p (frame of the front) with heights h. None: too few, or a tree. steep: the least such a roof rises a metre. miss: tells how far off it is as well."""
     x0, x1, z0, z1 = b; w = (p[:, 0] > x0 + .5) & (p[:, 0] < x1 - .5) & (p[:, 1] > z0 + .5) & (p[:, 1] < z1 - .5)
     for r in rest: w &= ~((p[:, 0] > r[0] - .3) & (p[:, 0] < r[1] + .3) & (p[:, 1] > r[2] - .3) & (p[:, 1] < r[3] + .3))
     q, v = p[w], h[w]
@@ -94,7 +94,7 @@ def roof(p, h, b, rest, steep):
         t = {ALONG: dz, ACROSS: dx, HIP: np.minimum(dx, dz)}[form]
         if s < steep:  # gables and dormers of every direction look like a gentle roof: its top tells more
             e, s = min(e, float(np.percentile(v, 90)) - steep * .88 * float(t.max())), steep
-    return form, e, s
+    return (form, e, s, r) if miss else (form, e, s)
 
 
 def split(p, h, b):
@@ -113,7 +113,7 @@ def split(p, h, b):
 
 class Known:
     def __init__(k, name, xy, cfg):
-        d = f"{ROOT}/citydata/{name}/"; k.cfg = cfg.get("houses", {}); k.names = [n for n in k.cfg.get("styles", {})]; k.off = k.cfg.get("lidar_off", [0, 0]); k.no = {n: i + 1 for i, n in enumerate(k.names)}
+        d = f"{ROOT}/citydata/{name}/"; k.cfg = cfg.get("houses", {}); k.names = [n for n in k.cfg.get("styles", {})]; k.off = k.cfg.get("lidar_off", [0, 0]); k.axes = np.array(k.cfg.get("lidar_axes", [[1, 0], [0, 1]]), float); k.no = {n: i + 1 for i, n in enumerate(k.names)}
         gone = [p for p in (*(f"open/{l}.json" for l in ("sewer", "heritage", "quarter", "drive")), "height/houses.npz") if not os.path.exists(d + p)]
         if k.names and gone: sys.exit(f"houses: {', '.join(gone)} missing in citydata/{name}. Without them every house would be a guess, nothing is written. First: uv run tools/city_open.py {name}, uv run tools/city_heights.py {name}")
         def opened(l): return json.load(open(d + f"open/{l}.json")) if k.names else []
@@ -130,7 +130,7 @@ class Known:
         k.st = cKDTree(np.vstack([k.seg[:, :2], k.seg[:, 2:]])) if len(seg) else None
         p = d + "height/houses.npz"; k.patch = None
         if os.path.exists(p):
-            q = np.load(p); k.size, k.start, k.h = q["size"], q["from"], q["h"]; at = np.array([xy(*a) for a in q["at"]]); k.at = at; mid = at + k.size / 2; k.patch = cKDTree(mid);
+            q = np.load(p); k.size, k.start, k.h = q["size"], q["from"], q["h"]; at = np.array([xy(*a) for a in q["at"]]); k.at = at; mid = at + k.size / 2 @ k.axes; k.patch = cKDTree(mid); k.old = len(at)
         k.estate = [(y, Polygon(p)) for _, y, p in cfg.get("fill", {}).get("estates", [])]; p = f"{ROOT}/tools/cities/{name}.fill.npz"
         if k.names and os.path.exists(p):  # of the houses city_fill.py found: these lie straight already
             q = np.load(p); mid = np.vstack([mid, q["at"] + q["size"] / 2]); k.at = np.vstack([k.at + k.off, q["at"]]); k.off = [0, 0]; k.start = np.r_[k.start, len(k.h) + np.r_[0, np.cumsum(q["size"].prod(axis=1))[:-1]]]; k.size = np.vstack([k.size, q["size"]]); k.h = np.concatenate([k.h, q["h"]]); k.patch = cKDTree(mid)
@@ -164,6 +164,7 @@ class Known:
         d, i = k.patch.query((c.x, c.y), distance_upper_bound=6)
         if not math.isfinite(d): return None
         w, n = k.size[i]; h = k.h[k.start[i]:k.start[i] + w * n].astype(float); C = np.column_stack([np.tile(np.arange(w) + .5, n), np.repeat(np.arange(n) + .5, w)])
+        if i < k.old: C = C @ k.axes  # the lidar's columns and rows do not run east and south, and its metre is not quite one
         x, z = (C + k.at[i] - a).T; ok = h < 255
         p, h = np.column_stack([x * u[0] + z * u[1], x * o[0] + z * o[1]])[ok], h[ok] / 10; q = p[None] + TRY[:, None]; hi = h > 2.2; inn = np.zeros(q.shape[:2], bool)
         for b in bx: inn |= (q[..., 0] > b[0]) & (q[..., 0] < b[1]) & (q[..., 1] > b[2]) & (q[..., 1] < b[3])
@@ -210,7 +211,11 @@ class Known:
         if cell and len(bx) < 3:
             parts = split(*cell, bx[0]); bx = parts + bx[1:]
             if len(parts) > 1 and len(bx) == 3 and (bx[2][1] - bx[2][0]) * (bx[2][3] - bx[2][2]) < 12: bx = bx[:2]
-        for i, b in enumerate(bx): fit.append(roof(*cell, b, [r for j, r in enumerate(bx) if j != i and (j < i or min(r[1] - r[0], r[3] - r[2]) < min(b[1] - b[0], b[3] - b[2]))], .72 if year < 1946 else .33 if year < 1990 else .5) if cell else None)
+        steep = .72 if year < 1946 else .33 if year < 1990 else .5
+        for i, b in enumerate(bx):
+            rest = [r for j, r in enumerate(bx) if j != i and (j < i or min(r[1] - r[0], r[3] - r[2]) < min(b[1] - b[0], b[3] - b[2]))]
+            two = [q for q in (roof(*cell, b, l, steep, True) for l in ([rest, []] if not i and rest else [rest])) if q] if cell else []  # a wing that runs in under the main roof must not take its cells away
+            fit.append((two[0] if len(two) > 1 and two[0][3] < two[1][3] - .1 else two[-1])[:3] if two else None)
         row = x1 - x0 > 20 and z1 - z0 < 19 and x1 - x0 > 1.6 * (z1 - z0) and (kind != HOUSE or (fit[0][1] if fit[0] else 5) > 3.9 or x1 - x0 > 28)
         if kind != HOUSE:  # rows of town houses are mapped like blocks of flats
             if not (row and fit[0] and fit[0][0] != FLAT and 3.8 < fit[0][1] < 7.6 and g.area < 1500): return None

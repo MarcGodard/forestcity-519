@@ -148,7 +148,8 @@
   },
   "houses": {
     "note": "Kinds of houses, by age and size, with what is particular to a quarter (\"areas\": planning districts of the city). The city's heritage register tells year and style of some old houses. Shares of walls, colours, porches and windows are set by eye, with open street photographs of 2017 and the city's aerial photographs of 2026 at hand: nobody has counted them. Which house has which is chance. Keys: src/kit_styles.inc. garage: share of those of whom the map shows no driveway that have one; cars: 2 where the lot allows. small: quarters whose old houses were those of workers.",
-    "lidar_off": [-2.5, 2.0],
+    "lidar_off": [-0.5, 0.5],
+    "lidar_axes": [[0.9503, 0.2087], [-0.2087, 0.9504]],
     "small": ["East London", "Hamilton Road", "West London", "Carling", "Argyle", "Huron Heights", "Glen Cairn"],
     "areas": {
       "North London": {"cottage": "cottage_north", "worker": "worker_north", "storey_half": "storey_half_north", "victorian": "victorian_north", "edwardian": "edwardian_north", "bungalow": "bungalow_old"},
