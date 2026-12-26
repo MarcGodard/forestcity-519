@@ -499,7 +499,7 @@ struct Game {
     gEnv.slept = 0;
     moments.kept.clear(), moments.open = false;
     snd.play(SX_TAPE, .5f, 0, 1.2f);
-    saves.apply(d);
+    saves.apply(d), beam.told = -1;
     estate.old.clear();
     gEnv.day = Front::dayOf(d);
     shopping.dress(d.outfit, d.hair);
