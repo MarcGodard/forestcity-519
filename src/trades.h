@@ -35,6 +35,7 @@ struct Trades {
     for (auto *q : {&paper.other[0], &paper.other[1], &paper.tail})
       if (Vehicle *c = of(*q)) c->mission = false;
     if (paper.on) paper = Paper();
+    levers.on = false;
     as = -1, st = 0, away = 0, quitT = 0, wait = 0, told_ = false;
   }
   // T, and T again within four seconds.

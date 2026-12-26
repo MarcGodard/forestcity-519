@@ -47,7 +47,7 @@
       letGo(true);
     }
     if (t) t->run[0] = 0;
-    cargo = Missions::Slot(), stage = BED_UP;
+    cargo = Missions::Slot(), stage = BED_UP, levers.on = false;
   }
   static bool reachable(const Vehicle &t, const Vehicle &c, float *x = nullptr, float *side = nullptr, float *bend = nullptr) {
     const vec3 l = t.local(c.p);
@@ -91,10 +91,11 @@
     return ok;
   }
   // The levers are on both sides of the truck, ahead of the wheels and a step out from all that moves. He walks there by himself; a key of his own
-  // stops him, and then it all stands still until he is back, or sits in the cab.
+  // stops him, and then it all stands still until he is back, or sits in the cab. Once he is gone for good the rest runs without him.
   struct Levers {
+    bool on = false;  // the work waits for him
     int side = 0, tried = 0;
-    bool go = false, there = false, round = false, alone = false;  // round: he is past the corner of the deck; alone: no way there, it runs without him
+    bool go = false, there = false, round = false;  // round: he is past the corner of the deck
     float t = 0, near_ = 1e9f;
   } levers;
   static vec3 leverSpot(const Vehicle &t, int side) { return t.at({TowDeck::LEVER, 0, TowDeck::STAND * side}); }
@@ -111,18 +112,19 @@
     levers = Levers();
     const float x = std::min(t.local(hero.p).x, -6.f);
     levers.side = wayTo(t, 1, x) || !wayTo(t, -1, x) ? 1 : -1;  // away from the traffic if he can
-    levers.go = true, player.guide = t.right() * (float)levers.side;
+    levers.on = levers.go = true, player.lead(t.right() * (float)levers.side);
   }
   bool atLevers(const Vehicle &t, const Vehicle *c, bool runs, float dt) {
-    if (levers.alone || hero.dead) return true;
+    if (hero.dead || hero.busted || hero.riding() || len(flat(hero.p - t.p)) > 25) levers.on = false;
+    if (!levers.on) return true;
     if (hero.mode != PM_FOOT) return false;
     const vec3 l = t.local(hero.p);
-    if (levers.go && dot(player.guide, player.guide) == 0) levers.go = false;  // a key
+    levers.go &= player.led;  // else a key of his own
     if (!levers.go && !levers.there)
       for (int s : {1, -1})
         if (len(flat(leverSpot(t, s) - hero.p)) < .75f) levers.side = s, levers.there = true;
     const vec3 to = leverSpot(t, levers.side), d = flat(to - hero.p);
-    if (levers.go && len(d) < .30f) levers.go = false, levers.there = true, player.guide = {0, 0, 0};
+    if (levers.go && len(d) < .30f) levers.go = false, levers.there = true;
     if (levers.there && len(d) > .75f) levers.there = false;
     if (levers.there) {
       const vec3 f = t.right() * (float)-levers.side, r = cross(f, vec3{0, 1, 0});
@@ -138,10 +140,10 @@
       const vec3 a = levers.round ? to : t.at({std::min(l.x, TowDeck::foot() - .3f), 0, TowDeck::STAND * levers.side}), w = flat(a - hero.p);
       if (len(w) < levers.near_ - .1f) levers.near_ = len(w), levers.t = 0;
       if ((levers.t += dt) > 1.8f) {  // a tree, a fence
-        if (levers.tried++) return levers.alone = true, player.guide = {0, 0, 0}, true;
+        if (levers.tried++) return levers.on = false, true;
         levers.side = -levers.side, levers.round = false, levers.near_ = 1e9f, levers.t = 0;
       }
-      player.guide = norm(w) * .85f;
+      player.lead(norm(w) * .85f);
       return false;
     }
     for (int s : {1, -1}) beacons.add(onLand(leverSpot(t, s) + vec3{0, .5f, 0}), .35f, 0x4aa8ff);
@@ -172,7 +174,12 @@
       return t->run[0] == to;
     };
     const bool alongside = stage == BED_WINCH || stage == BED_BACK;
-    const bool held = (alongside && !here && !atLevers(*t, c, still_, dt)) | (stage != BED_UP && stage != BED_HOOK && stage != BED_FULL && !clear_(*t, stage >= BED_WINCH && stage < BED_HOME ? c : nullptr, dt));
+    bool held = false;
+    if (alongside && !here) held = !atLevers(*t, c, still_, dt);
+    if (stage != BED_UP && stage != BED_HOOK && stage != BED_FULL) {
+      const bool free_ = clear_(*t, stage >= BED_WINCH && stage < BED_HOME ? c : nullptr, dt);
+      held = held || !free_;
+    }
     const auto drivesOff = [&] {  // nothing of this is for a moving truck, or while somebody is in the way
       if (still_) return held;
       if (here && len(t->v) > .8f) t->v -= flat(t->v) * std::min(1.f, 5 * dt), gDash.hint("The deck is not up yet", .2f);
