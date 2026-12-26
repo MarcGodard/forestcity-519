@@ -574,7 +574,9 @@ def oval(c, A):
 
 
 def medians(c, A):
-    """Grass with trees between the rows of a parking lot, where somebody looked: no stall and no parked car on it."""
+    """Grass with trees between the rows of a parking lot, where somebody looked: no stall and no parked car on it. And drives that are bare earth."""
+    for q in c.cfg.get("earth", []):
+        r = Polygon(q["ring"]); on = [g for g in A["lot"] if g.intersects(r)]; A["lot"] = [g for g in A["lot"] if not g.intersects(r)] + [p for g in on for p in polys(less(g, r))]; A["earth"] += [p for g in on for p in polys(cut(g, r))]
     m = [Polygon(q["ring"]) for q in c.cfg.get("medians", [])]
     if not m: return
     t = STRtree(m)
@@ -592,7 +594,6 @@ def grounds(c, A, B, roads):
     gone = [k for k in ("lotedge", "lotmark", "wild") if k in c.cfg.get("open", {}) and not os.path.exists(f"{ROOT}/citydata/{c.name}/open/{k}.json")]
     if gone: sys.exit(f"citydata/{c.name}/open lacks {', '.join(gone)}: industrial land would lose its yards or trees. First: python3 -I tools/city_open.py {c.name} {' '.join(gone)}")
     if edge: yard, lane = yards.lay(plant + shop + c.waste, {"edge": edge, "drive": line("drive"), "mark": [Point(c.xy(*l[0])) for _, l in opened(c.name, "lotmark")], "house": halls, "street": c.asphalt, "rail": [LineString(c.rail.xy[w["n"]]) for w in c.rail.way if not w["tunnel"]]}, lambda: Pool(CORES))
-    works = [g for g in lane if not len(ht.query(g, predicate="dwithin", distance=25))]; A["earth"] += works; lane = [g for g in lane if not any(g is w for w in works)]  # a drive to no building: a track for diggers, as round the new channel of Mud Creek
     had = STRtree(A["lot"]); share = lambda g: sum(A["lot"][i].intersection(g).area for i in had.query(g, predicate="intersects")) / g.area
     park = [g for g in yard if 300 < g.area < 9000 and share(g) < .3 and len(ht.query(g, predicate="dwithin", distance=25))]; yt = STRtree(yard + lane + A["lot"])
     def close(g, bare, drawn): on = [halls[i] for i in ht.query(g, predicate="intersects")]; return list(polys(cut(yards.apron(on, [drawn if len(yt.query(h, predicate="dwithin", distance=6)) else bare for h in on]), g)))
@@ -1029,7 +1030,14 @@ def tile(ij):
     if not isles.is_empty:
         for g in polys(cut(isles, kerbs)): take(PAVED if survey.width(g) < 2.3 else GRASS, g)
     if not dk.is_empty: take(DECK, cut(less(cut(serv, water), walk), b)); take(PATH, cut(span, b))
-    take(WATER, water); take(APRON, cut(G.oval["slab"], track) if race else track); take(LOT, track); take(SETT, cut(road, U([LineString(r["p"]).buffer(r["hw"] + .1, cap_style=2) for r in low if r["sett"]]))) ; take(ROAD, road); take(APRON, apron); take(LOT, serv); take(SAND, pit); walk = unary_union([walk, slab]) if not slab.is_empty else walk; take(WALK, walk); take(LOT, less(lot, blds)); take(GRAVEL, gravel); take(BANK, bank); take(PATH, path); take(PAVED, pave); take(GRASS, isle_)
+    take(WATER, water); take(APRON, cut(G.oval["slab"], track) if race else track); take(LOT, track); take(SETT, cut(road, U([LineString(r["p"]).buffer(r["hw"] + .1, cap_style=2) for r in low if r["sett"]]))) ; take(ROAD, road); take(APRON, apron); take(LOT, serv); take(SAND, pit); walk = unary_union([walk, slab]) if not slab.is_empty else walk; take(WALK, walk); take(LOT, less(lot, blds)); take(GRAVEL, gravel); take(BANK, bank); take(PATH, path); take(PAVED, pave)
+    # a roof without walls: lot() and yards leave out every building, and it stood over a lawn. By a lot or a drive the lot goes on below it and round it, elsewhere it has a slab
+    roofs = [q[0] for q in pick("bld", M) if q[1] & 63 == CANOPY and q[10] <= 0]
+    if roofs:
+        ground = unary_union([q for q in (lot, serv) if not q.is_empty]); by = [g for g in roofs if not ground.is_empty and g.distance(ground) < 9]; solid = U([q[0] for q in pick("bld", M) if q[1] & 63 != CANOPY])
+        if by: take(LOT, less(unary_union([unary_union([g.buffer(4, join_style=2) for g in by]), cut(unary_union([ground, *by]).buffer(4.5, join_style=2).buffer(-4.5, join_style=2), unary_union([g.buffer(12) for g in by]))]), solid))
+        take(PAVED, unary_union([g.buffer(.3, join_style=2) for g in roofs]))
+    take(GRASS, isle_)
     take(SAND, U(pick("sand", M))); take(GRAVEL, U(pick("earth", M)));  # sand glares from the air like a beach
     take(PITCH, U(pick("pitch", M))); take(SAND, dirt); take(WOOD, U(pick("wood", M))); take(GRASS, green)
     take(PAVED, less(hard, U(pick("wood", M)))); take(FARM, U(pick("farm", M))); take(YARD, home)

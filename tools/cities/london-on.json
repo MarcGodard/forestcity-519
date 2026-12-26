@@ -275,6 +275,7 @@
     ["Mission Services of London", 42.98419, -81.23689],
     ["Sanctuary London", 42.98676, -81.25408]
   ],
+  "earth": [{"name": "Tracks beside the new channel of Mud Creek, packed earth on the aerial photograph of 2026", "ring": [[-3224, -10], [-3204, 140], [-3197, 220], [-3190, 276], [-3158, 318], [-3062, 318], [-3062, 220], [-3090, 80], [-3110, -10]]}],
   "medians_from": "City of London, aerial photograph of 2026, looked at only",
   "medians": [
     {"name": "Talbot lot, before the University Tennis Centre", "ring": [[-1611.7, -2649.1], [-1572.3, -2646.0], [-1572.7, -2636.7], [-1612.3, -2640.0]]},
