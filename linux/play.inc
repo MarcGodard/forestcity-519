@@ -566,6 +566,8 @@ struct Take {
           if (const vec3 l = t->local(q.p); q.on && fabsf(l.z) < 2.5f && fabsf(l.x) < 14) fprintf(stderr, "npc %d mode %d at %.2f %.2f %.2f from the trailer\n", (int)(&q - life.npc), (int)q.mode, l.x, l.y, l.z);
         fprintf(stderr, "his trailer: engine %d driver %d idle %.1f %.1f mode %d; stars %.2f karma %.0f answers %d\n", t->engine, t->driver, v.idle, t->idle, (int)t->mode, hero.heat, karma.v, cars.culprit(*t));
       }
+    } else if (c.what == "points") {  // points=n,p: n tricks of p points each in the running combo
+      for (int i = 0; i < (int)n[0]; i++) bikeTrick(i & 1 ? "Drift 48 m" : "NEAR MISS", n[1]);
     } else if (c.what == "paint") {
       if (hero.veh >= 0) cars.v[hero.veh].stolen = false;
     } else if (c.what == "ride") {

@@ -1644,6 +1644,9 @@ def main():
     di = [(sid(d[0]), *c.xy(d[1], d[2])) for d in c.cfg.get("districts", [])]
     if not di: di = [(sid(q["tags"]["name"].upper()), *c.xy(q["lat"], q["lon"])) for q in c.el if q["type"] == "node" and "place" in q.get("tags", {}) and "name" in q["tags"]]
     KI = {"fuel": 1, "hospital": 2, "police": 3, "school": 4, "fire_station": 5}
+    def called(n):  # police and fire go by the names of the game
+        for old, new in c.cfg.get("services", {}).items(): n = n.replace(old, new)
+        return n
     pois = []
     for q in c.el:
         t = q.get("tags", {}); k = KI.get(t.get("amenity"), 6 if t.get("sport") == "skateboard" else 0)
@@ -1654,7 +1657,7 @@ def main():
             g = geom(c, q)
             if g is None: continue
             p = (g.centroid.x, g.centroid.y)
-        pois.append((k, sid(public(t.get("name", "")) if k == 1 else t.get("name", "").upper()), *p))
+        pois.append((k, sid(public(t.get("name", "")) if k == 1 else called(t.get("name", "")).upper()), *p))
     pois += doors(c, B, roads, sid)
     pois += parked_planes(c)
     bl = bus.lines(ROOT, name); say(len(bl), "bus lines,", sum(len(l) for _, l in bl), "stops")
