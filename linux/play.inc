@@ -166,6 +166,8 @@
 struct Take {
   static inline int woundOf = -1;
   static inline int clean = 0;  // from the line "clean k": nothing written over the picture; k: so many times the points in either direction, averaged down
+  // Nothing of the picture is given up because the card is slow or somebody else has it: lamps lost their glow and the river its reflections in the middle of a film. bench and smooth set their own.
+  static void full() { R.sharpness(1), R.lite = false, R.budget = 1e6f, R.calm = 0; }
   static void picture(const View &v, float dt, int w, int h, float points, bool over = false, bool last = true) {  // last: false while the eye still gets used to the light, one point is enough for that
     const int k = last ? clean : 1;
     if (clean && !over) beacons.list.clear(), game.scene(v, dt, 0, w * k, h * k, points);
@@ -3960,6 +3962,7 @@ struct Take {
     if (sscanf(l, "play %299s %d %d %f %f %f %f %f %f %d %3999[^\n]", name, &w, &h, &hr, &x, &y, &z, &yaw, &secs, &fps, rest) < 10) return false;
     yaw *= PI / 180;
     gEnv.hour = hr;
+    full();
     if (gTown.on) y += gTown.lift(x, z);
     if (weather.still) gEnv.rain = gEnv.wet = gEnv.cloud = 0, weather.still = 1;
     ::W.stream({x, y, z}, {0, 0, 0}, true);

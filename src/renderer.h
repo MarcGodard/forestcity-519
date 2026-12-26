@@ -2871,7 +2871,7 @@ struct Renderer : Targets {
   std::vector<Targets> kept;  // the sets for the other steps
   bool plenty = false;        // of memory on the card: else no more than two of them
   vec3 lastEye{1e9f, 0, 0};
-  float lastHour = -9, lastT = 0;
+  float lastHour = -9, lastT = 0, beams = 1;
   Prog lampP;
   GLuint lampVao = 0, lampVb = 0;
   int lampN = 0;
@@ -4603,13 +4603,14 @@ struct Renderer : Targets {
       glDisable(GL_BLEND);
     }
     stamp("screen reflections");
-    if (!air_.empty() && !lite) {
+    beams = damp(beams, lite ? 0.f : 1.f, 2.5f, clampf(gTime - lastT, 0, .1f));  // the last resort takes them away, but not from one picture to the next
+    if (!air_.empty() && (!lite || beams > .02f)) {
       full(airT);
       common(air, v.eye, (float)airT.w, (float)airT.h);
       rays(air);
       glUniform4fv(air.u("uL"), (GLsizei)air_.size(), &air_[0].x);
       air.i("uN", (int)air_.size() / 3);
-      air.f("uDens", .010f + .018f * fr.envA.z + .10f * sat(gEnv.fog));
+      air.f("uDens", (.010f + .018f * fr.envA.z + .10f * sat(gEnv.fog)) * (lite ? beams : std::max(beams, .02f)));
       tri();
       glBindFramebuffer(GL_FRAMEBUFFER, hdr.fb);
       glViewport(0, 0, W, H);
