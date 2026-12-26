@@ -1177,7 +1177,7 @@ struct Player {
   // What the middle of the picture lies on. People count: a gun beside or over the eye that aims at the wall behind somebody shoots past him.
   // help: how much further out per metre police are still picked up. One step of the mouse is wider than a man far off.
   vec3 sighted(vec3 o, vec3 f, float far_, int skip, float help) const {
-    float t = carsRay(o, f, W.ray(o, f, far_, true), nullptr, skip);
+    float t = trains.ray(o, f, carsRay(o, f, W.ray(o, f, far_, true), nullptr, skip));
     if (f.y < -.01f) t = std::min(t, landRay(o, f, t));
     int who = -1;
     for (int i = 0; i < NPC_ALL; i++)
@@ -1221,6 +1221,8 @@ struct Player {
       t = u;
       car = c;
     }
+    Trains::Struck wagon;
+    if (const float w = trains.ray(o, d, t, &wagon); w < t) t = w, car = sol = -1;
     auto person = [&](vec3 p, float h) { return onPerson(o, d, p, h); };
     for (int i = 0; i < NPC_ALL; i++)
       if (life.npc[i].on && i != self && !(i >= NPC_N && (by == DR_COP || by == DR_GANG) && (police.a[i - NPC_N].role == AR_THUG) == (by == DR_GANG))) {
@@ -1228,7 +1230,7 @@ struct Player {
         if (s < t) {
           t = s;
           npc = i;
-          car = -1;
+          car = wagon.run = -1;
         }
       }
     bool me = by != 0 && hero.mode != PM_CAR && person(hero.p, hero.mode == PM_RAGDOLL ? .5f : 1.8f) < t;
@@ -1255,6 +1257,14 @@ struct Player {
       holes.body(cars.v[car], o, d, t);
       fx.sparks(at, d * -3, 7);
       noiseAt(SX_RICO, at, .35f, r.r(.9f, 1.2f));
+    } else if (wagon.run >= 0) {
+      trains.struck(wagon, dmg > 1 ? .3f : 0);
+      fx.sparks(at, d * -3, 9);
+      noiseAt(SX_RICO, at, .4f, r.r(.7f, .95f));
+      if (dmg > 1) {
+        noiseAt(SX_THUD, at, .8f, .5f);
+        if (by == 0) police.crime(.5f, 3, at, true);
+      }
     } else if (t < range - .1f) {
       bool hard = sol >= 0 && W.sol[sol].surf == SF_METAL;
       if (const int pi = sol >= 0 ? W.sol[sol].prop : -1; pi >= 0 && W.props[pi].kind == PR_PUMP && !W.props[pi].broken && r.chance(.1f)) topple(pi, at, d * -1.f, 4, d * 2.f, by);
@@ -1842,10 +1852,13 @@ struct Player {
     c.loadT = std::max(0.f, c.loadT - dt);
     const quat q = qmul(qaxis({0, 1, 0}, -c.aim), qaxis({0, 0, 1}, c.tilt));
     const vec3 d = c.dir(qrot(q, {1, 0, 0})), m = c.at(RING + qrot(qaxis({0, 1, 0}, -c.aim), GUN) + qrot(q, {light ? LAV_BARREL : TANK_BARREL, 0, 0}));
-    float t = std::min(W.ray(m, d, 300, true), carsRay(m, d, 300, nullptr, c.id));
+    Trains::Struck wagon;
+    float t = trains.ray(m, d, carsRay(m, d, W.ray(m, d, 300, true), nullptr, c.id), &wagon);
+    const float bare = t;
     t = std::min(t, landRay(m, d, t));
     for (auto &n : life.npc)
       if (n.on && n.rag < 0) t = std::min(t, onPerson(m, d, n.p, 1.8f));
+    if (t < bare) wagon.run = -1;
     auto &air = police.heli;
     const float up = dot(air.p - m, d);
     const bool bird = air.on && !air.down && up > 0 && up < t + 3 && len(air.p - m - d * up) < 3.2f;
@@ -1888,6 +1901,7 @@ struct Player {
     fx.dust(c.at({3.2f, 0, 0}), d * 2.f, 1);
     gEvents.push(EV_SHOT, m, 1, -1, 0);
     shake = std::max(shake, .55f);
+    if (wagon.run >= 0 && !bird) trains.struck(wagon, 1), noiseAt(SX_THUD, aimAt, 1.3f, .35f), police.crime(1.5f, 4, aimAt, true);
     cars.blast(aimAt - d * .2f, DR_PLAYER, c.id);
     if (bird) air.hp = 0;
   }

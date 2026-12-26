@@ -151,6 +151,7 @@
 //   story=m  job m of the story begins where he stands
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 //   drivejob, yards  the same jobs from the seat, by the keys, see pilot.inc
+//   trackside, trainlog  a place beside a railway line, and how the train there does, see army.inc
 //   range  how many rounds police take, see army.inc    view=k,a,p  camera k, as with C, looks a degrees to the right of his nose and p up (give a span)
 //   docks, tradeto, riglane, backup, towto, towhook, towside, towman, towdrop, towgap, sweepall, binrun, tradeset, tradepick, tradelog, tradehurt  the work of trades.h, see trades.inc
 //   rider  what is heard as if he sat in the last thing put, a bus
@@ -837,6 +838,8 @@ struct Take {
         }
       }
       fprintf(stderr, "churches: %d, %d built as such, %d to walk into by %d doors, %d of them no good\n", n_, built, open, doors, bad);
+    } else if (c.what == "trackside") {
+      trackside(n);
     } else if (c.what == "train") {
       if (!trains.built) trains.build();
       const float h0 = gEnv.hour, lead = n[3] * Env::FAST / 60;
@@ -2335,6 +2338,8 @@ struct Take {
         } else if (c.what == "view") {
           const float a = (hero.veh >= 0 ? cars.v[hero.veh].yaw() : hero.yaw) + c.n[1] * PI / 180;
           mcam.mode = (int)c.n[0], mcam.yaw = a, mcam.pitch = c.n[2] * -PI / 180, mcam.freeT = 2;
+        } else if (c.what == "trainlog") {
+          if (i % std::max(1, (int)(c.n[0] * 60)) == 0) trainLog(t);
         } else if (c.what == "range") {
           range.step(c, t, want);
         } else if (c.what == "towgap") {

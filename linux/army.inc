@@ -1,6 +1,56 @@
 // Words for guns and what they hit, for play.inc, inside struct Take.
 //   range=w,cam,off  shoots at police at 10, 30, 60 and 120 m as somebody does who puts the middle of the picture on them, and tells how many rounds each took.
 //                w 0 pistol, 1 submachine gun, 2 the LAV, 3 the tank; cam: which camera, as with C; off: aims so many metres beside the middle of him, still on him (give a span of 330 s)
+//   trackside=m,k,l,s  to an open place m metres beside line k (Trains::Way), facing it, with the first car of the next train l metres past in s seconds    trainlog=s  the train nearest to him every s seconds: where, how fast, how far behind the table (give a span)
+void trackside(const float *n) {
+  if (!trains.built) trains.build();
+  const auto &L = trains.line[(int)n[1]];
+  for (float s = 400; s < L.len() - 400; s += 40)
+    for (float side : {-1.f, 1.f}) {
+      const vec3 p = trains.on(L, s), f = norm(flat(trains.on(L, s + 4) - p)), d = vec3{-f.z, 0, f.x} * side;
+      bool ok = fabsf(p.y - gTown.lift(p.x, p.z)) < 2;
+      for (float u = 6; u < n[0] + 12 && ok; u += 3)
+        for (float w : {-5.f, 0.f, 5.f}) {
+          const vec3 q = p + d * u + f * w;
+          ok &= fabsf(gTown.lift(q.x, q.z) - gTown.lift(p.x, p.z)) < 1.5f;
+        }
+      if (!ok) continue;
+      const vec3 q = p + d * n[0];
+      ::W.stream(q, {0, 0, 0}, true);
+      for (float w : {-6.f, 0.f, 6.f})
+        for (float h : {2.f, 3.f}) ok &= ::W.clear({q.x + f.x * w, gTown.lift(q.x, q.z) + h, q.z + f.z * w}, {p.x + f.x * w, p.y + h, p.z + f.z * w});
+      if (!ok) continue;
+      player.toFoot(onLand({q.x, gTown.lift(q.x, q.z) + 1, q.z}), atan2f(-d.z, -d.x));
+      mcam.yaw = cam.yaw = hero.yaw;
+      Cue c = {};
+      c.what = "train", c.n[0] = p.x, c.n[1] = p.z, c.n[2] = n[2], c.n[3] = n[3];
+      fprintf(stderr, "trackside: at %.0f %.0f, line %d, %.0f m along\n", q.x, q.z, (int)n[1], s);
+      act(c);
+      return;
+    }
+  fprintf(stderr, "trackside: nowhere\n");
+}
+void trainLog(float t) {
+  const Trains::Train *b = nullptr;
+  float bd = 1e9f;
+  for (int i = 0; i < trains.runs; i++) {
+    const auto &q = trains.run[i];
+    const int j = std::max(0, std::min(q.n() - 1, Trains::nearest(q, trains.nearS[q.line])));
+    if (const float d = len(trains.pose(q, j).c - hero.p); d < bd) bd = d, b = &q;
+  }
+  if (!b) return;
+  const Trains::Hurt *h = trains.woundOf(b->id);
+  fprintf(stderr, "trainlog t %.0f train %d line %d head %.0f m, %.1f m/s, %.0f m off, hour %.3f", t, b->id, b->line, b->head, b->v, bd, gEnv.railHour());
+  if (h && !h->mark.empty()) {
+    const auto q = trains.pose(*b, h->mark.back().car);
+    const vec3 p = q.c + qrot(qbasis(q.f, {0, 1, 0}), h->mark.back().p), a = qrot(qbasis(q.f, {0, 1, 0}), h->mark.back().n);
+    fprintf(stderr, ", last hole %.1f %.1f %.1f looks %.0f", p.x, p.y - gTown.lift(p.x, p.z), p.z, atan2f(a.z, a.x) * 57.3f);
+  }
+  if (h) fprintf(stderr, ", %zu marks, %zu cars burn, %zu stops", h->mark.size(), h->burn.size(), h->stop.size());
+  int up = 0;
+  for (auto &q : police.a) up += q.on && !q.out;
+  fprintf(stderr, ", stars %d, police on foot %d\n", hero.stars(), up);
+}
 struct Range {
   enum { STAND, WALK, DOOR, SWAT, BESIDE, CAR, CASES };
   static constexpr const char *N[CASES] = {"standing", "walking", "behind a car door", "SWAT standing", "1.2 m beside him", "police car"};
