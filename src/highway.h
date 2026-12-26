@@ -262,7 +262,10 @@ struct TownSides {
       l.i.swap(keep);
     }
     for (auto &l : hard)
-      if (!l.i.empty()) t.layer.push_back(std::move(l));
+      if (!l.i.empty()) {
+        if (std::all_of(l.dip.begin(), l.dip.end(), [](int16_t d) { return !d; })) l.dip.clear();  // away from water: what has a dip is drawn as the bank of a creek
+        t.layer.push_back(std::move(l));
+      }
   }
   void clear(TownTile &t) const {  // what stood there
     const int a = (int)((t.x0 - x0) / T + .5f), b = (int)((t.z0 - z0) / T + .5f);

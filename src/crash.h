@@ -1803,7 +1803,8 @@ static void driveCar(Shell &b, float dt) {
   if (down) c.v -= b.Y * (a * a * (race ? .0022f * c.lee : c.kind == VK_SPORT ? .0016f : .0007f) * G_ * .5f * dt);
   c.w *= 1 - .25f * dt;
   float wy = waterY(b.G.x, b.G.z);
-  if (b.G.y < wy + .3f && b.G.y > wy - .12f && !armoured(c.kind) && c.wetT == 0) {  // a creek, no deeper than its axles: water holds the wheels back and flies, but he drives on
+  if (b.G.y < wy + .3f && b.G.y > wy - .12f && !armoured(c.kind) && (c.wetT == 0 || (c.wetT <= 1.5f && (c.contact[0] || c.contact[1] || c.contact[2] || c.contact[3])))) {  // a creek, no deeper than its axles, or out of its deep middle again: water holds the wheels back and flies, but he drives on
+    c.wetT = std::max(0.f, c.wetT - dt);
     const float v = len(flat(c.v));
     c.v *= 1 - (.25f + .05f * v) * dt;
     if (v > 1.5f && debris.r.chance(.3f)) fx.splash({b.G.x, wy, b.G.z}, clampf(v * .05f, .2f, .9f), flat(c.v) * .5f);
@@ -1828,7 +1829,8 @@ static void driveCar(Shell &b, float dt) {
         fx.foam(top + b.X * debris.r.r(-2, 2) + b.Z, .4f, .3f);
     } else if (c.wetT < 22 && debris.r.chance(.07f))
       fx.foam(top + vec3{debris.r.r(-1, 1), 0, debris.r.r(-1, 1)}, debris.r.r(.12f, .4f), .5f);
-  }
+  } else if (c.wetT <= 1.5f)
+    c.wetT = std::max(0.f, c.wetT - dt);  // it dries
   if (c.sndT[0] <= 0 && slide > .30f) {
     noiseAt(SX_SKID, b.G, .20f + .35f * slide, debris.r.r(.92f, 1.08f) * (m > 4000 ? .75f : 1));
     c.sndT[0] = .24f;
