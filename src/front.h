@@ -1563,7 +1563,7 @@ Options Saves::wishes() {
   d.shake = front.shake;
   d.invert = front.invert;
   d.sharp = front.sharp;
-  d.hide = chart.off;
+  d.hide = chart.off, d.quiet = chart.quiet;
   d.updates = update.ask;
   d.turns = Gps::on;
   d.gain = front.gain;
@@ -1582,7 +1582,7 @@ void Saves::options(const Options &d) {
   front.shake = d.shake;
   front.invert = d.invert;
   front.sharp = d.sharp;
-  chart.off = d.hide & Chart::CAN;
+  chart.off = d.hide & Chart::CAN, chart.quiet = d.quiet & chart.off;
   update.ask = d.updates;
   Gps::on = d.turns;
   front.gain = d.gain;

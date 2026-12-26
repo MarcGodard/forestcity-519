@@ -441,8 +441,8 @@
         break;
       }
       case PR_FENCE_END: {
-        MB m = mb();
-        for (int i = 0; i < 3; i++) m.crown({-.8f + i * .8f, .74f, 0}, {.62f, .74f, .42f}, rgb(i & 1 ? 0x3f5a28 : 0x4a6630), i * 1.1f);
+        Rng q(61);
+        clipped({-1.25f, 0}, {1.25f, 0}, .36f, 1.42f, 0x34492a, q, 0);  // cedar, closed all year: the crown of a tree is bare in April
         solid(SOL_BOX, {0, 0, 0}, {1.2f, 0, .3f}, 0, 0, 1.4f, 1.4f, SF_GRASS, false);
         break;
       }

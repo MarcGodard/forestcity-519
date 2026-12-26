@@ -1870,6 +1870,16 @@
           for (float r : {.55f, 1.0f}) m.bbox({-L, r, z - .06f}, {L, r + .12f, z + .06f});
           if (fine) lumpSolid(X, {-L, -.7f, z - .2f}, {L, 1.15f, z + .2f}, SF_METAL);
         }
+        {  // the walk outside the southern truss, on brackets, as far as the pavement at both ends
+          const float a = z0 + .2f, b = a + 1.9f, E = L + 2.5f;
+          m.st = S(0x8d7a5e, M_WOOD, .85f);
+          m.bbox({-E, -.12f, a}, {E, .06f, b});
+          m.st = F;
+          for (int i = 0; i <= n; i++) m.bbox({x(i) - .07f, -.45f, a}, {x(i) + .07f, -.12f, b});
+          for (int i = 0; i <= n; i++) m.bbox({x(i) - .035f, .06f, b - .07f}, {x(i) + .035f, 1.12f, b});
+          for (float r : {.3f, .58f, .86f, 1.1f}) m.bbox({-L, r, b - .06f}, {L, r + .04f, b - .01f});
+          if (fine) lumpSolid(X, {-E, -.45f, a}, {E, .06f, b}, SF_WOOD), lumpSolid(X, {-L, -.45f, b - .08f}, {L, 1.14f, b}, SF_METAL);
+        }
         for (int i = 1; i < n; i++)
           if (y(i) > 4.6f) {
             bar({x(i), y(i), -z0}, {x(i), y(i), z0}, .08f);

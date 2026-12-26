@@ -40,7 +40,7 @@ static const Story S = {
     "ONE MORE SUMMER",
     "Walt has fixed other people's cars for fifty years. There is one of his own he would like to drive again.",
     {
-        {"WALT", walt, BENCH, When().hours(8, 18),
+        {"WALT", walt, BENCH, When().hours(8, 22),  // his own car keeps him there late; repairs end at six, see bench()
          {{"Shop's open. The coffee is older than you are."},
           {"There he is. Mind the drip pan.", after("find")},
           {"She drives it to school every day. Parks it crooked. It's perfect.", over() && is("end", HERS)},
@@ -73,11 +73,12 @@ static const Story S = {
                    {KEN, "Would he. Two hundred and it's gone. Or he does the brakes on my truck, and we call it even."}}),
              choose("What do you tell Ken?", {{"Here is your money", "deal", 1, {}, 200}, {"Walt will do your brakes", "deal", 2}}),
              talk({{KEN, "Pleasure. The key is in it. Not that it matters.", is("deal", 1)}, {KEN, "Deal. Tell him the truck squeals like a pig in a bathtub.", is("deal", 2)}}),
+             say({{WALT, "Leave her where she is, she won't run. I'll call you, and we fetch her on a strap."}}),
          },
          {{120, 3, "Found an old friend's car"}},
          "One Bandit, slightly used"},
 
-        {"tow", "TWENTY FEET OF STRAP", WALT, "It's Walt. I have a tow strap, and no truck to put it on. You have wheels? Come by.", When().hours(8, 17),
+        {"tow", "TWENTY FEET OF STRAP", WALT, "It's Walt. I have a tow strap, and no truck to put it on. You have wheels? Come by.", When().hours(8, 21),
          {
              talk({{WALT, "You paid him? Out of your own pocket? I'll remember that.", is("deal", 1)},
                    {WALT, "You promised him WHAT? With my back? No, no. Brakes are fair.", is("deal", 2)},

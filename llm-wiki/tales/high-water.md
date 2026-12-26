@@ -71,7 +71,7 @@ tin by standing where Arthur stood, and then has to know whose it is.
 
 ## What each chapter asks
 
-1. `stand`: find the spot and the direction of a photograph, a bar tells how near; which side lies lower.
+1. `stand`: find the spot and the direction of a photograph, the mark leads to the spot, a bar tells how far he still has to turn; which side lies lower.
 2. `noon`: the same on Dundas, wait for the sun in the south on a clear day, date the picture.
 3. `three`: three witnesses, two of whom say something that cannot be.
 4. `glass`: a box of glass across town, by whatever; knocks cost a plate and part of a clue.

@@ -645,8 +645,8 @@ struct Stories {
     return q.waits - (int)(fmodf(gEnv.hour, 1) * 60);
   }
   std::string why(int i) const { return next(i)->when.why(all_[i].m, left(i)); }
-  // Until the next chapter of story i in one go, offered on the page when that is more than a night away.
-  bool far_(int i) const { return !running(i) && !ready(i) && left(i) > 14 * 60; }
+  // Until the next chapter of story i in one go, offered on the page: he shall not have to look for a bed first.
+  bool far_(int i) const { return !running(i) && !ready(i) && left(i) > 120; }
   static bool gone(const Vehicle &v) { return v.wrecked || v.health <= 0 || v.wetT > 1.5f; }
   static const char *bar() {  // why not now
     if (missions.cur >= 0) return "Finish the job first";
@@ -657,7 +657,7 @@ struct Stories {
   bool sure = false;
   static std::string span(int min) {
     const int d = std::max(1, (min + 720) / 1440);
-    return d == 1 ? "A day goes by" : d < 14 ? fmt("%d days go by", d) : d < 60 ? fmt("%d weeks go by", (d + 3) / 7) : fmt("%d months go by", (d + 15) / 30);
+    return min < 20 * 60 ? "Some hours go by" : d == 1 ? "A day goes by" : d < 14 ? fmt("%d days go by", d) : d < 60 ? fmt("%d weeks go by", (d + 3) / 7) : fmt("%d months go by", (d + 15) / 30);
   }
   // Every tick, before the shops: at the side of somebody of a story E is for him.
   void step(float dt);
@@ -1010,7 +1010,7 @@ struct Run {
           opt = (opt + d + (int)q.pick.size()) % (int)q.pick.size();
           if (q.pick[opt].only.ok(m)) d = 0, snd.play(SX_CLICK, .4f, 0, 1.6f);
         }
-        if ((!yes && !gKeys.ok) || t < .6f) return yes = false, false;
+        if (!yes || t < .6f) return yes = false, false;  // E alone: SPACE goes on with the talk before it and would choose unread
         yes = false;
         if (const tale::Option &o = q.pick[opt]; (o.cost > 0 || o.karma) && !paid(choice(opt))) {
           if (o.cost > 0 && !places.spend(o.cost)) return false;  // it says what he has
@@ -1331,7 +1331,7 @@ inline void Stories::idle(float dt) {
       missions.phone(id(i, std::max(0, c->who)), c->call);
     }
     const tale::Spot g = giver(i);
-    if (g.none() || (!now && !q.m.n)) continue;  // one he has not begun shows only when it can be
+    if (g.none() || (!now && !q.m.n && (left(i) < 0 || left(i) > 24 * 60))) continue;  // one he has not begun shows grey for the night, not for half a year
     const vec3 p = g.at();
     gDash.blip(p, now ? COL : 0x7d7488, BI_STORY, false, book()[i]->title);
     const CastMember *a = c->who >= 0 && q.stand[c->who].on ? &q.stand[c->who] : nullptr;
@@ -1499,7 +1499,18 @@ inline void Stories::finish() {
   run_->well = true;
   stop();
   failedAt = -1;
-  if (q.m.over()) gDash.say(book()[i]->title, "The end of this story", COL, 5);
+  if (!q.m.over()) {
+    if (const tale::Chapter *c = next(i); c && c->who >= 0) {
+      const std::string who = plainly(book()[i]->who[c->who].name);
+      gDash.hint("That is all for now. " + (ready(i) ? c->call ? who + " will call you" : "It goes on with " + who : who + ": " + why(i) + (far_(i) ? ". On the page STORIES the time can go by" : "")), 10);
+    }
+    return;
+  }
+  gDash.say(book()[i]->title, "The end of this story", COL, 5);
+  float good = 0;  // nobody thanks him for a night of break-ins
+  for (auto &c : book()[i]->chapter)
+    for (auto &w : c.reward) good += w.karma;
+  if (book()[i]->chapter.size() > 1 && good > 0) karma.add(6, "Saw a story through to its end");
 }
 void Missions::tale_(float dt) { stories.play(dt); }
 void Missions::taleAgain() { stories.retry(); }

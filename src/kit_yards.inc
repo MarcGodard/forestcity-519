@@ -117,7 +117,7 @@
       leafCard(m, o, g * s, w * (s * .45f), d * (s * .12f), [&](vec3) { return norm(d + vec3{0, .3f, 0}); }, [&](vec3) { return lerp(.6f, 1.f, d.y); }, 1);
     }
   }
-  void clipped(vec2 a, vec2 b, float half, float h, unsigned col, Rng &q) {  // a low hedge from a to b
+  void clipped(vec2 a, vec2 b, float half, float h, unsigned col, Rng &q, float foot = CURB) {  // a hedge from a to b
     const vec2 d = b - a, u = norm(d), v{-u.y, u.x};
     const float L = len(d);
     const int n = std::max(1, (int)(L / 1.2f));
@@ -125,7 +125,7 @@
     m.st = S(rgb(col) * q.r(.88f, 1.12f), M_LEAF, .9f, 0, 1);
     const auto row = [&](float s, float y, vec3 nn, float sh, int i) {
       const vec2 p = a + d * ((float)i / n) + v * s;
-      m.vert({p.x, CURB + y + ((i * 7 + 3) % 5 - 2) * .012f, p.y}, nn, {L * i / n * 1.1f, (y + s) * 1.1f});
+      m.vert({p.x, foot + y + ((i * 7 + 3) % 5 - 2) * .012f, p.y}, nn, {L * i / n * 1.1f, (y + s) * 1.1f});
       mesh.v.back().c[3] = (uint8_t)(255 * sh);
     };
     const vec3 V{v.x, 0, v.y}, Y{0, 1, 0};
@@ -144,7 +144,7 @@
       }
     for (int e = 0; e < 2; e++) {  // its ends
       const uint32_t w = (uint32_t)mesh.v.size();
-      for (auto &z : r) row(z.s, z.y, vec3{u.x, 0, u.y} * (e ? 1.f : -1.f), z.sh, e ? n : 0);
+      for (auto &z : r) row(z.s, z.y, vec3{u.x, 0, u.y} * (e ? 1.f : -1.f), z.sh, e ? n : 0), mesh.v.back().uv = {z.s * 1.1f, z.y * 1.1f};
       for (uint32_t i = 1; i < 5; i++) m.tri(w, w + i, w + i + 1);
     }
     for (int i = 0; i < n * 2; i++) {
@@ -152,7 +152,7 @@
       const vec3 g = norm(vec3{q.r(-.5f, .5f), 1, q.r(-.5f, .5f)}), w = norm(cross(g, q.dir()));
       const float s = q.r(.16f, .26f);
       m.st = S(rgb(col) * q.r(.95f, 1.3f), M_LEAF, .9f, 0, LEAF_FIR);
-      leafCard(m, {p.x, CURB + h * .93f, p.y}, g * s, w * (s * .5f), {0, 0, 0}, [&](vec3) { return Y; }, [&](vec3) { return 1.f; }, 1);
+      leafCard(m, {p.x, foot + h * .93f, p.y}, g * s, w * (s * .5f), {0, 0, 0}, [&](vec3) { return Y; }, [&](vec3) { return 1.f; }, 1);
     }
   }
   static bool green(vec2 p) {
