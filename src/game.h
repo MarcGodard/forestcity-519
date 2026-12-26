@@ -1124,7 +1124,7 @@ struct Game {
       const VehS &c = s.veh_[s.veh];
       const VehSpec &q = VEH[c.kind];
       const vec3 e = c.p + qrot(c.q, {-q.half.x - .2f, q.cy + q.half.y * .7f, 0});  // from the tail: nothing of the own car in the way
-      R.rear = {true, e, e + qrot(c.q, {-10, -.55f, 0}), qrot(c.q, {0, 1, 0}), sim.seat, sim.over};
+      R.rear = {true, e, e + qrot(c.q, {-10, -.55f, 0}), qrot(c.q, {0, 1, 0}), sim.seat, sim.over, shields.cap * .75f};
     }
     R.render(v, s.pos + vec3{0, .8f, 0}, fb, pw, ph);
   }
