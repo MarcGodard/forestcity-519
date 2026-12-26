@@ -387,6 +387,12 @@ Decided by the owner on 2026-12-25:
   "There are cameras here", "I hear a dog", a light goes on, a neighbour looks out; many lines, one place keeps its own. Select houses are ones nobody lives in (empty, for sale, being built), never
   one that stands for a real family's home, and real shops always refuse. By night, a door or window to force, alarm or dog by chance, what the backpack holds, the meter drops, wanted if seen,
   sold at an invented pawn shop. The other side: a job as night guard. Needs a few rooms inside, done well.
+- Break-ins, state on 2026-12-25 (branch `breakin`, stopped for the week's usage, goes on Monday 28 December after 17:00). Works: trying any door, 37 places (14 houses for sale, 8 shops of invented chains, 8 warehouses,
+  4 storage rows, 3 freight cars), three ways in, alarm, dog, flashlight, load, the pawnbroker LOST & PROFIT (Talbot Pawn is a real shop, not used), night watch at 3 warehouses. Alone only.
+  Open: (a) with the police called he can sit in a warehouse for ever: in a deep yard no car comes within 30 m of the door, so `Burgle::besieged()` never starts to count; (b) loot, bare places and nights in the save are
+  written and read but not tried, nor a save of 0.3; (c) a lone "I" inside a hint is drawn as the key I (seen once), so read the lines of `burgle_lines.inc` on the screen, 16 have one; (d) the prompt does not come at doors on top of high stairs,
+  and lamp and curtain were not seen on a picture yet; (e) not played: the back ways out, the alarm box, the dog awake, the night watch letting him run, the pad, a second visit; (f) the second house was never got into by the script, only seen from outside; (g) mingw, Mac and clang 14 not compiled
+  (clang 14 is in the image `forest-old` of the dev VM, mingw in `forest-win`); (h) online: the server would have to hold which place is open, bare or taken from, and rooms of `dens.h` sink solids of the city for this player only.
 - 0.3 waits for nothing else: buses, trucks, weather, look, speed (sunset too), traffic, speedway with the wide map, friends (numbers, texts, map of contacts), skateboard away.
   He plays a test copy first. Old saves need not load and 0.2 need not work beside it: nobody plays yet.
 - Realism may cost some frame rate. How far was set by the agent and told to him, he did not object: 72 a second for 95 % of pictures on a GTX 1080 at 1080p.

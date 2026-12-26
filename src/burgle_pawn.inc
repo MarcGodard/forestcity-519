@@ -43,7 +43,7 @@
     if (!pawn.ready || pawn.gone || len(flat(hero.p - off(pawn.door, pawn.in, -.8f, 0, .9f))) > 1.9f || fabsf(hero.p.y - pawn.door.y) > 2.5f || missions.cur >= 0) return false;
     if (!pawnOpen()) return gDash.hint("LOST & PROFIT is closed. He opens at 10 AM and stays up late.", .2f), true;
     if (hero.heat > 0) return gDash.hint("The blind comes down. \"Never saw you,\" says the blind.", .2f), true;
-    if (bag.empty()) return gDash.hint("LOST & PROFIT: \"Bring me something, and I will be sad about it with you.\"", .2f), true;
+    if (bag.empty()) return gDash.hint("LOST & PROFIT: \"Bring me something, and we will be sad about it together.\"", .2f), true;
     gDash.hint(fmt("E: show him what you have, %d %s  (LOST & PROFIT)", (int)bag.size(), bag.size() == 1 ? "thing" : "things"), .2f);
     if (!gKeys.act) return true;
     gKeys.act = false;

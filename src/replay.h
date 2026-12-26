@@ -1405,7 +1405,6 @@ static ChaseCam cam;
 static float overSignals(vec3 eye);  // how high the camera has to be to look over a traffic light next to it, in traffic.h
 static bool rideView(View &v, float yaw, float pitch, int mode, const Snap &s);  // riding.h
 static bool sportView(View &v, float yaw, float pitch, int mode, const Snap &s);  // sports.h
-static bool denAt(vec3 p);  // burgle.h: a room of its own behind a door
 struct ModeCam {
   bool indoor = false;  // in a house: seen through his own eyes
   float lookT = 0;

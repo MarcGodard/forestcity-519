@@ -20,6 +20,7 @@ static Skel rideSkel();  // riding.h
 static void rideKeys(const Input &in);
 static Skel sportSkel();  // sports.h
 static void sportKeys(const Input &in);
+static bool denAt(vec3 p);  // burgle.h: a room behind a door, where he sees out of his own eyes
 struct Player {
   // ---- state ----
   enum Act { A_MOVE, A_AIR, A_LAND, A_ROLL, A_CLIMB, A_VAULT, A_FENCE, A_HIT };
@@ -2679,7 +2680,7 @@ struct Player {
     }
     if (s.mode == PM_CAR && s.veh >= 0 && noCabin(s.veh_[s.veh].kind)) return;  // inside
     const vec3 over = v.eye - s.sk.j[J_HEAD];
-    if (hide || len(over) < .42f || (s.mode == PM_FOOT && over.y > 0 && over.y < .9f && len(flat(v.eye - s.pos)) < .25f)) return;  // the last: he crouches in a room and sees out of his own eyes
+    if (hide || denAt(s.pos) || len(over) < .42f || (s.mode == PM_FOOT && over.y > 0 && over.y < .9f && len(flat(v.eye - s.pos)) < .25f)) return;  // the last: he crouches in a room and sees out of his own eyes
     drawPerson(b, s.sk, look, 0);
     drawItem(s.sk, s.item, s.aim);
     lit(b, s);

@@ -537,7 +537,7 @@ struct Burgle {
       if (phase != INSIDE && way != PANEL) {
         const int w = police.witness(e) == 2 ? 2 : life.witness(e, dark() ? 15.f : 30.f) > 0;
         if (w == 2) police.crime(1, 1, e, true);
-        else if (w) heard += .045f, flash = std::max(flash, .5f), sawHim = 2;
+        else if (w) heard += force > .05f || prog > .9f || way >= LOCK ? .028f : .006f, flash = std::max(flash, .5f), sawHim = 2;  // whoever stands still at a door only looks forgetful
       }
     }
     sawHim = std::max(0.f, sawHim - dt);
@@ -551,7 +551,7 @@ struct Burgle {
   float sawHim = 0;
   void call(const char *why) {
     called = true;
-    police.calls.push_back({6, 1.2f, 1, spotAt()});
+    police.calls.push_back({6, .9f, 1, spotAt()});
     gDash.hint(why, 4);
   }
   static void think(const std::string &s) { gDash.hint(s, 3.5f); }

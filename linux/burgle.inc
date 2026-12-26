@@ -1,6 +1,7 @@
 // Script words of break-ins (src/burgle.h), included by play.inc.
 //   burgle=-1  lists what could be a place, all over the city, and what every place in the table has become    burgle=k  puts him before the door of place k    burgle=k,1  its yaw is told as well
 //   burgle=-2,n  n doors at random: what each says at noon, in the evening and at night    burgle=-3  before the pawnbroker    burgle=-4,k  before the k-th night watch
+//   burgle=-8,fx,n  before a house where that happens when he tries the door: 1 bark, 2 light, 3 curtain, 4 cough, 5 radio, 6 steps
 //   burgle=-5,k,day  signs of place k for ten nights from there on    burgle=-6,good,good..  into his bag
 //   burglar=way,most  breaks in at the door before him by keys alone: 0 door, 1 window, 2 lock; takes at most so many things and walks out again (give a span)    burglog=s  where he is with it, every s seconds (give a span)
 //   watchman  works the night watch he stands at by keys (give a span)
@@ -57,6 +58,20 @@ void burgleWord(const float *n) {
   } else if (k == -3) {
     if (!burgle.pawn.ready) burgle.seatPawn();
     if (!burgle.pawn.gone) to(Burgle::off(burgle.pawn.door, burgle.pawn.in, 0, 0, .9f), burgle.pawn.in, n[1] > 0 ? n[1] : 1.2f);
+  } else if (k == -8) {
+    Rng r((uint32_t)n[2] + 9);
+    for (int i = 0; i < 200000; i++) {
+      const TownTile &t = gTown.get(r.i(gTown.nx), r.i(gTown.nz));
+      if (t.house.empty()) continue;
+      const TownHouse &h = t.house[(size_t)r.i((int)t.house.size())];
+      Kit::Home o;
+      if (!Kit::dwelling(h) || h.kind != TB_HOUSE || !Kit::homeAt(h, o)) continue;
+      const auto &l = Burgle::lineFor(o.door, Burgle::H);
+      if (l.fx != (int)n[1]) continue;
+      to({o.door.x, o.up, o.door.y}, o.yaw(), 1.3f);
+      fprintf(stderr, "door with fx %d: %s\n", l.fx, l.text);
+      break;
+    }
   } else if (k == -7) {
     burgle.pawn = Burgle::Place{Burgle::SHOP, {n[1], n[2]}}, burgle.seatPawn();
     float s;
