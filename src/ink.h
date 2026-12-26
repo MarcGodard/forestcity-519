@@ -758,12 +758,13 @@ struct Ink {
     return x - (s.empty() ? 0 : track * sz);
   }
   std::vector<std::string> blank;  // names that are not written while a picture is taken that leaves this computer, see trouble.h
-  std::string masked(std::string s) const {
+  std::string masked(std::string s) const {  // whole words only: Lee is a name, sleep is not
+    const auto letter_ = [&](size_t i) { return i < s.size() && (isalnum((unsigned char)s[i]) || (unsigned char)s[i] > 127); };
     for (auto &n : blank)
       for (size_t i = 0; n.size() && i + n.size() <= s.size(); i++) {
         size_t k = 0;
         while (k < n.size() && tolower((unsigned char)s[i + k]) == tolower((unsigned char)n[k])) k++;
-        if (k == n.size()) s.replace(i, k, k, '.');
+        if (k == n.size() && !(i && letter_(i - 1)) && !letter_(i + k)) s.replace(i, k, k, '.');
       }
     return s;
   }
