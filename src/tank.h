@@ -115,6 +115,15 @@ struct TankArt {
     print(m, vec3{2.04f, 1.58f, -.05f} + out * .012f, {0, 0, -1}, up, .34f, .34f, CarSigns::tankMark);
     for (float q : {-1.f, 1.f}) print(m, {.15f, 1.56f, q * 1.318f}, {q, 0, 0}, {0, 1, 0}, 1.7f, .26f, CarSigns::tankName);
   }
+  // The army's own tank: extra plates welded on where the one from the park has its name and mark. That one stays as it is.
+  static void plates(Mesh &d) {
+    MB m(&d);
+    m.st = coat(.94f);
+    for (float q : {-1.f, 1.f}) m.box({.15f, 1.56f, q * 1.327f}, {.92f, .17f, .022f});
+    m.X = mTrans({2.045f, 1.587f, -.05f}) * mQuat(qaxis({0, 0, 1}, atan2f(.606f, -.795f)));
+    m.box({0, 0, 0}, {.20f, .022f, .19f});
+    m.X = mat4();
+  }
   static void turret(Mesh &d, bool hi) {  // about the ring
     MB m(&d);
     m.st = coat(1.04f);
