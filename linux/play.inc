@@ -166,6 +166,8 @@ struct Take {
   static inline int woundOf = -1;
   static inline int clean = 0;  // from the line "clean k": nothing written over the picture; k: so many times the points in either direction, averaged down
   static void picture(const View &v, float dt, int w, int h, float points, bool over = false, bool last = true) {  // last: false while the eye still gets used to the light, one point is enough for that
+  // Nothing of the picture is given up because the card is slow or somebody else has it: lamps lost their glow and the river its reflections in the middle of a film. bench and smooth set their own.
+  static void full() { R.sharpness(1), R.lite = false, R.budget = 1e6f, R.calm = 0; }
     const int k = last ? clean : 1;
     if (clean && !over) beacons.list.clear(), game.scene(v, dt, 0, w * k, h * k, points);
     else game.draw(v, dt, 0, w, h, points);
@@ -3956,3 +3958,4 @@ static void ovalShot(const View &v, const char *name, int w, int h) {
   for (int i = 0; i < 12; i++) Take::picture(v, 1 / 60.f, w, h, 1, false, i == 11);
   Take::save(name, w, h);
 }
+    full();
