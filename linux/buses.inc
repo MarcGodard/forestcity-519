@@ -845,11 +845,11 @@ struct BusTake {
           if (how == 1 && !slept) slept = has("You missed");
           else if (how == 2 && !early) {
             if (q->next > begun + 1 && !his) {
-              if (has("get off by")) early = true, tap(K_ACT);
+              if (gRideOut) early = true, tap(K_ACT);
               else if (!q->bell && !q->here) tap(K_ACT);
             }
           } else if (has("ring the bell")) shoot("the bell"), tap(K_ACT);
-          else if (has("Your stop.") || (how == 1 && slept && has("get off by"))) shoot("his stop"), tap(K_ACT);
+          else if (has("Your stop.") || (how == 1 && slept && gRideOut)) shoot("his stop"), tap(K_ACT);
         }
         on();
         continue;

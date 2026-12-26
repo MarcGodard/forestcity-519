@@ -237,7 +237,7 @@ struct Riding {
       if (open) list(*q);
       else if (stands) {
         q->held = std::max(q->held, q->dwell < 6 ? .1f : 0.f);
-        gDash.hint(std::string(h && h->stop == buses.mine.to ? "Your stop.  " : "") + (fabsf(l.x - doorAt(0).x) < fabsf(l.x - doorAt(1).x) ? "E: get off by the front door, [F] by the rear door" : "E: get off by the rear door, [F] by the front door"), .2f);
+        gDash.hint(std::string(h && h->stop == buses.mine.to ? "Your stop.  [E] get off" : "E: get off") + (fabsf(l.x - doorAt(0).x) < fabsf(l.x - doorAt(1).x) ? " by the front door, [F] by the rear door" : " by the rear door, [F] by the front door"), .2f);
         const int nearest = fabsf(l.x - doorAt(0).x) < fabsf(l.x - doorAt(1).x) ? 0 : 1;
         if (gKeys.act) return gKeys.act = false, leaveBy(nearest);
         if (enter) return enter = false, leaveBy(1 - nearest);
@@ -460,9 +460,10 @@ struct Riding {
           }
         }
         const float d = len(flat(e - hero.p));
+        // Close along its side: there no tree or bench is in his way.
         if (d < doorD - .15f) doorD = d, doorT = 0;
         if ((doorT += dt) > 1.6f) return void(toDoor = 0);  // a tree, a bench: the rest is up to him
-        player.lead(norm(flat((p.z < 1.9f && fabsf(p.x - doorAt(0).x) > 1 ? c->at({p.x + sgn(doorAt(0).x - p.x), 0, 2.2f}) : e) - hero.p)));
+        player.lead(norm(flat((fabsf(p.x - doorAt(0).x) > 1.2f ? c->at({p.x + 1.2f * sgn(doorAt(0).x - p.x), 0, 1.85f}) : e) - hero.p)));
         return;
       }
       gDash.own("E: get on the " + wayOf(*q.to()).no + (gear.on(Gear::PASS) ? ", with your pass" : Transit::now() < paid ? ", with your transfer" : ", $3.50"));

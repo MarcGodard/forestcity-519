@@ -215,9 +215,9 @@ struct BusPage {
         if (h)
           for (size_t i = 0; i < q->stop.size(); i++) (i < q->next ? was : goes) |= q->stop[i].stop == l.to;
         gDash.pinOn = true, gDash.pin = {l.q.x, gTown.lift(l.q.x, l.q.y), l.q.y};
-        if (h && h->stop == l.to && !q->here && !q->bell && !riding.open) gDash.hint("Your stop is next. E: ring the bell", .2f);
+        if (h && h->stop == l.to && !q->here && !q->bell && !riding.open) gDash.hint("Your stop is next. [E] ring the bell", .2f);
         else if (h && h->stop == l.to && !q->here) gDash.hint("Your stop is next", .2f);
-        if (h && !goes && !riding.open && !(q->here && !q->going)) gDash.hint(std::string(was ? "You missed your stop. " : "This bus does not go to your stop. ") + (q->bell ? "Get off at the next one" : "E: ring the bell"), .2f);
+        if (h && !goes && !riding.open && !(q->here && !q->going)) gDash.hint(std::string(was ? "You missed your stop. " : "This bus does not go to your stop. ") + (q->bell ? "Get off at the next one" : "[E] ring the bell"), .2f);
         return;
       }
       if (len(vec2{hero.p.x, hero.p.z} - l.p) > 130 || now > l.dep + (buses.comes() ? 1200 : 240)) again();
