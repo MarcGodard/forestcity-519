@@ -388,6 +388,16 @@ Decided by the owner on 2026-12-25:
   limits and the bus timetable are the City's and the transit agency's open data already. Dundas Street between downtown and Lyle rougher: closed fronts, posters, murals and tags on blank walls, worn
   walks, buzzing neon, people out late, a cruiser passing more often. With respect: nobody homeless or sick as a joke, no shelter marked, no real shop shown as run down or shady. No machete and nobody made
   after a real person of the street: an everyday thing instead, a hockey stick. Bus and city police are FOREST CITY TRANSIT and FOREST CITY POLICE (owner, 2026-12-25, changed his mind); O.P.P. stays.
+- Astra's finds still open for 0.4 (branch playtest, sessions 4 and 5, 2026-12-25; 1 and 9 went to `trades`):
+  - people of a story have no body: he walks into them and talks from inside;
+  - in a talk he does not turn to the one who speaks, and stands with his back to them;
+  - ONE MORE SUMMER: the Bandit has neither the dent over the left rear wheel nor the dust its text speaks of;
+  - the banner after a night in the cells runs under the open phone;
+  - the ring of the coffee shop job, x 47 z -34, lies half in the ploughed snow;
+  - "The shadow on dundas" in the list of finished chapters wants a capital D;
+  - "Let the time go by until then" wakes him 90 minutes early: say that this is time for the trip;
+  - ideas: show the photograph in HIGH WATER; pay is out of balance (a box of tarts over 889 m $502, four hours of coffee $216).
+- Owner, 2026-12-25, night: the new people are good enough for 0.4, only faults are fixed; the army clock never resets by getting out, only busted, dead or police lost; sponsored task $49 a month, ads $10 per 1,000 views; he tests 0.4 on a Windows computer and a Mac too before friends get it.
 - Break-ins (owner, 2026-12-25), for 0.4: only select houses, and invented shops, warehouses, storage units, freight cars. Anywhere else the door says why not, in the voice of who stands there:
   "There are cameras here", "I hear a dog", a light goes on, a neighbour looks out; many lines, one place keeps its own. Select houses are ones nobody lives in (empty, for sale, being built), never
   one that stands for a real family's home, and real shops always refuse. By night, a door or window to force, alarm or dog by chance, what the backpack holds, the meter drops, wanted if seen,
