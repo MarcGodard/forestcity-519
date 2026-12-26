@@ -138,7 +138,15 @@ after it in the same list does not begin.
 
 On the build with `final` of that evening:
 
-- TODO
+- All 27 tasks and `cronyn` played to the end by script and paid. In a car the
+  script drove by the keys for covergirls (into the gap) and fixright (the
+  cones); in freshmeat, jackpine and balbonis it was put from place to place, so
+  nobody has driven those yet.
+- By hand: the panel of jills on keys and pad, lost and offered again; F in the
+  middle of coins and cronyn, and coins begun again; death, arrest and another
+  game loaded with the panel of coins open; noulty on the next day.
+- The other panels only played themselves.
+- Compiles for Windows.
 
 Open:
 
