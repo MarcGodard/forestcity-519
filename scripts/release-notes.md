@@ -1,5 +1,10 @@
-## New in 0.3.1
+## New in 0.4
 
+- **People** have new bodies, faces and clothes.
+- **Break-ins:** some houses, shops, warehouses, storage units and freight cars can be opened, if you know how. Look out for the night watch.
+- **The army:** five stars in a tank used to be safe. Not for ever any more.
+- **Traffic** flows better at crossings, and cars make room sooner for your siren.
+- **Work jobs** go smoother, from towing to garbage.
 - **Rivers and creeks:** real banks along the Thames and its creeks, with grass, stone and walls where the city built them. You can climb out of the water.
 - **Fire trucks:** drive a pumper for Forest City Fire and put out what burns.
 - **Komoka, Kilworth and Delaware** have their houses, trees and driveways.
