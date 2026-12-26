@@ -27,7 +27,7 @@
     if (hero.veh >= 0) mine = hero.veh;
     if (gDash.tipT > 0 && gDash.tip.compare(0, 3, "E: ") == 0 && hero.veh < 0) return;  // taleplay presses it
     const bool goal = gDash.goalOn || q.kind == T::FIND;
-    const vec3 g = gDash.goalOn ? gDash.goal : q.kind == T::FIND ? q.to.at() : hero.p;
+    const vec3 g = q.kind == T::FIND ? q.to.at() : gDash.goalOn ? gDash.goal : hero.p;
     const float d = len(flat(g - hero.p));
     const bool feet = q.kind == T::FIND || q.kind == T::TAKE || q.kind == T::GIVE || q.kind == T::HOLD || q.kind == T::TALK;
     if (hero.veh < 0) {
@@ -48,7 +48,7 @@
       if (q.kind == T::FIND && d < 6) mcam.yaw = atan2f(g.z - hero.p.z, g.x - hero.p.x), mcam.pitch = -.35f;
       return;
     }
-    if (taleRoad || taleDrives(true)) return;  // gigrun=v,1,1 has the wheel
+    if (taleRoad) return;  // gigrun=v,1,1 has the wheel
     if (feet && d < 34) return len(hero.v) > .6f ? want[K_DOWN] = true : want[K_ENTER] = n % 90 == 0, void();
     Cue o = c;
     o.n[1] = 0;
@@ -87,8 +87,24 @@
       left += len(flat(way[i + 1] - way[i]));
     }
     vt = std::min(vt, sqrtf(std::max(0.f, len(flat(to - v.p)) - 3) * 3.2f));
+    if (const tale::Run *r = stories.run_; r && r->hook) vt = std::min(vt, 9.f);
+    static int held = 0;  // waits behind what is in the lane, but not for ever
+    float lane = 99;
+    for (const Vehicle &o : cars.v)
+      if (o.on && o.id != v.id && fabsf(o.p.y - v.p.y) < 3)
+        if (const vec3 q = v.local(o.p); q.x > 0 && q.x < 50 && fabsf(q.z) < 1.2f + o.s().half.z && dot(o.v, v.fwd()) > -2)
+          lane = std::min(lane, sqrtf(std::max(0.f, q.x - v.s().half.x - o.s().half.x - 3) * 5) + std::max(0.f, dot(o.v, v.fwd())));
+    held = lane < 2 && fabsf(s) < 1 ? held + 1 : held > 900 ? held + 1 : 0;
+    if (held == 600 || held == 900) back = 150;
+    if (held > 1200) held = 0;
+    if (held < 900) vt = std::min(vt, lane);
     if (c.n[1] > 0 && n % 900 < 40) vt = 0;
-    const vec3 l = v.local(way[k]);
+    vec3 aim = way[k];
+    if (k + 1 < way.size() && len(flat(aim - v.p)) > 4) {  // the way runs along the middle of the road: keep right
+      const vec3 d = norm(flat(k ? way[k] - way[k - 1] : way[k] - v.p));
+      aim = aim + vec3{-d.z, 0, d.x} * 1.8f;
+    }
+    const vec3 l = v.local(aim);
     const float off = atan2f(l.z, l.x), now = .02f + (n % 6) * .025f;
     static float stuck = 0;
     stuck = fabsf(s) < .4f && vt > 2 ? stuck + 1 : 0;

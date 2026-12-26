@@ -559,16 +559,26 @@ static void draw(Run *r, const Memory &m, MB &b, const Snap &, const View &v) {
     for (int i = 0; i < 5; i++) b.box({1.315f, .74f - i * .12f, .1f + (i & 1) * .02f}, {.002f, .012f, .16f - .03f * (i % 3)});
     b.X = mat4();
   }
-  if (r && O.on && (r->c == 2 || r->c == 7) && len(vec2{v.eye.x, v.eye.z} - O.place(0)) < 500)
+  if (r && O.on && (r->c == 2 || r->c == 3 || r->c == 7) && len(vec2{v.eye.x, v.eye.z} - O.place(0)) < 500) {
+    const auto cone = [&](vec2 p) {
+      const vec3 g{p.x, gTown.land(p.x, p.y), p.y};
+      b.st = S(0xe8571c, M_PLAIN, .6f), b.box(g + vec3{0, .02f, 0}, {.19f, .02f, .19f}), b.cyl(g + vec3{0, .03f, 0}, g + vec3{0, .72f, 0}, .14f, .03f, 12);
+      b.st = S(0xf2f0ea, M_PLAIN, .5f), b.cyl(g + vec3{0, .34f, 0}, g + vec3{0, .48f, 0}, .093f, .068f, 12);
+    };
     for (int k = 0; k < 2; k++)
       for (int i = 0; i < 3; i++) {
         const Turn &t = turns()[k];
         const float s = i == 0 ? t.in : i == 1 ? t.mid : t.out;
-        const vec2 w = O.wide(s), p = O.place(s, i == 1 ? w.y + .5f : -w.x - .55f);
-        const vec3 g{p.x, gTown.land(p.x, p.y), p.y};
-        b.st = S(0xe8571c, M_PLAIN, .6f), b.box(g + vec3{0, .02f, 0}, {.19f, .02f, .19f}), b.cyl(g + vec3{0, .03f, 0}, g + vec3{0, .72f, 0}, .14f, .03f, 12);
-        b.st = S(0xf2f0ea, M_PLAIN, .5f), b.cyl(g + vec3{0, .34f, 0}, g + vec3{0, .48f, 0}, .093f, .068f, 12);
+        const vec2 w = O.wide(s);
+        cone(O.place(s, i == 1 ? w.y + .5f : .45f - w.x));
       }
+    if (const auto &q = O.pitwall; q.size() > 1)  // three before each end of the pit wall: it stands where a tired man cuts the corner
+      for (int e = 0; e < 2; e++)
+        for (int i = 1; i < 4; i++) {
+          const vec2 a = e ? q.back() : q[0], d = a - (e ? q[q.size() - 2] : q[1]);
+          cone(a + d * ((i * 2.2f - .8f) / std::max(.01f, len(d))));
+        }
+  }
   if (r && r->c == 7)
     for (int i = r->m.get("raked"); i < 5; i++) {
       const vec3 g = onLand(LEAVES[i].at());
