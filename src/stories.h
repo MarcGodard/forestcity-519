@@ -192,9 +192,20 @@ struct Car {  // slot 0 to 3. Stands at its place whenever `only` fits, outside 
   unsigned col;
   float health = 1;
   Cond only;
-  int writing = 0;  // of a VK_TRUCK, 1 to 4, 2 the movers; 0: by chance
+  int writing = 0;    // of a VK_TRUCK, 1 to 4, 2 the movers; 0: by chance
+  bool goose = false;  // a dent over the left rear wheel
+  bool dull = false;   // years of dust on it: nothing shines
   void letter(Vehicle &c) const {  // crash.h reads the writing off the number of the car
     while (writing && (c.gen * 2654435761u >> 12 & 3) != (unsigned)writing - 1) c.gen += 4096;
+    if (dull) {
+      Custom k;
+      k.v[Custom::FINISH] = 5;
+      c.kit = (int16_t)gKits.of(k);
+    }
+    if (!goose) return;
+    const int n = (1 * LY + 1) * LZ;  // the second row from behind, half way up, on the left
+    c.set[n] = c.d[n] = {0, -.02f, .24f};
+    c.dent = gDents.put(c.d), c.dentAt = gDents.puts;
   }
 };
 enum Thing { NOTHING, BOX, TOOLBOX, WHEEL, BAG, LETTER, CAN, RADIO, ENGINE, PLANT };
