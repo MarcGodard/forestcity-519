@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <bcrypt.h>
 #include <direct.h>
+#include <dxgi.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <io.h>
@@ -160,6 +161,35 @@ void winSystem(char *b, size_t n) {
   if (auto f = (LONG(WINAPI *)(OSVERSIONINFOW *))(void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "RtlGetVersion")) f(&v);
   const bool wine = GetProcAddress(GetModuleHandleA("ntdll.dll"), "wine_get_version");
   snprintf(b, n, "Windows %lu.%lu.%lu, x86_64%s", v.dwMajorVersion, v.dwMinorVersion, v.dwBuildNumber, wine ? ", wine" : "");
+}
+void winProcessor(char *b, size_t n) {
+  DWORD k = (DWORD)n;
+  if (RegGetValueA(HKEY_LOCAL_MACHINE, "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", "ProcessorNameString", RRF_RT_REG_SZ, nullptr, b, &k)) *b = 0;
+}
+void winChips(char *b, size_t n) {
+  *b = 0;
+  HMODULE lib = LoadLibraryExA("dxgi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);  // knows both chips of a laptop, also the one that no screen hangs on
+  auto make = lib ? (HRESULT(WINAPI *)(REFIID, void **))(void *)GetProcAddress(lib, "CreateDXGIFactory1") : nullptr;
+  IDXGIFactory1 *f = nullptr;
+  if (!make || FAILED(make(__uuidof(IDXGIFactory1), (void **)&f)) || !f) return;
+  IDXGIAdapter1 *a = nullptr;
+  for (UINT i = 0; i < 8 && f->EnumAdapters1(i, &a) == S_OK; i++) {
+    DXGI_ADAPTER_DESC1 d{};
+    char t[200] = "";
+    if (SUCCEEDED(a->GetDesc1(&d)) && !(d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) WideCharToMultiByte(CP_UTF8, 0, d.Description, -1, t, sizeof t, nullptr, nullptr);
+    a->Release();
+    const size_t k = strlen(b);
+    if (*t) snprintf(b + k, n - k, "%s%s", k ? ", " : "", t);
+  }
+  f->Release();
+}
+double winMemory() {
+  MEMORYSTATUSEX m{sizeof m};
+  return GlobalMemoryStatusEx(&m) ? m.ullTotalPhys / 1073741824. : 0;
+}
+bool winBattery() {
+  SYSTEM_POWER_STATUS s{};
+  return GetSystemPowerStatus(&s) && s.ACLineStatus == 0;
 }
 long long winBoot() { return (long long)time(nullptr) - (long long)(GetTickCount64() / 1000); }
 void winStart(const char *exe) {
