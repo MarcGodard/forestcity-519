@@ -731,6 +731,7 @@ struct Trains {
   // Hit by thousands of tons: the whole side that is struck goes in, not one spot of it. dir: the way it is pushed, wide: half the width that is struck. Over 40 km/h nothing of it drives on.
   void crush(Vehicle &c, vec3 at, vec3 dir, float wide, float bang) {
     cars.hurt(c.id, at, dir, clampf((bang - 2) * .075f, .05f, std::max(.05f, c.health - .05f)));  // the last bit stays: it smokes and stutters instead of blowing up at once
+    if (c.id == hero.veh && hero.mode == PM_CAR && !armoured(c.kind)) hero.hurt(clampf((bang - 5) * .055f, 0, .85f) * (c.s().mass > 4000 ? .5f : 1));  // who sits in it feels it: at 60 km/h he is lucky to get out
     if (c.wrecked || c.s().cls != VC_CAR || armoured(c.kind) || bang < 5) return;
     const vec3 m = qrot(qconj(c.q), dir), side{-dir.z, 0, dir.x};
     const float depth = clampf((bang - 4) * .06f, .05f, .7f);
