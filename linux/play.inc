@@ -437,6 +437,7 @@ struct Take {
   }
 #include "backing.inc"
 #include "tales.inc"
+#include "tale_oval.inc"
 #include "oak.inc"
 #include "beam.inc"
 #include "trades.inc"
@@ -2302,6 +2303,18 @@ struct Take {
           v.p = a + d * s, v.v = d * c.n[3], v.w = {0, 0, 0}, v.health = v.fuel = 1;
           v.q = qbasis(d, {0, 1, 0});
           mcam.yaw = atan2f(d.z, d.x);
+        } else if (c.what == "taleman") {
+          taleMan(c, want);
+        } else if (c.what == "taledrive") {
+          taleHands(c, want);
+        } else if (c.what == "ovalran") {
+          speedway.starts = std::max(speedway.starts, 1), speedway.top = (int)c.n[0];
+        } else if (c.what == "hurt8") {
+          hurt8((int)c.n[0]);
+        } else if (c.what == "racenight") {
+          raceNight(c, want);
+        } else if (c.what == "ovalplay") {
+          ovalHands(c, want);
         } else if (c.what == "oakplay") {
           oakPlay(c, want);
         } else if (c.what == "feel") {  // twice a second, for what gear changes
