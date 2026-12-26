@@ -722,12 +722,12 @@ vec3 roomAt(vec3 p,vec3 d,vec3 room,float r,float lit,float office){
 }
 #endif
 #ifdef P_WALL
-float glint(){ return 1.+1.5*uNight*smoothstep(150.,1100.,distance(vP,uCam)); }      // lit windows read brighter against the dark from afar, as they do to the eye
+float glint(){ return (1.+1.5*uNight*smoothstep(150.,1100.,distance(vP,uCam)))*mix(1.,.20,uPal[16].w*uPal[16].w); }      // lit windows read brighter against the dark from afar, as they do to the eye; beside a sunny wall a lamp in a room is next to nothing
 // The glass of one window: q runs over the opening from lo to up (metres), id its hash, V3 the view in wall space (z inwards). Rooms up close, a flat average far away.
 vec3 windowCol(vec2 q,vec2 lo,vec2 up,float r,vec3 d,vec3 N,vec3 V,float sh,float fw,float lit,float office,float far){
   vec2 cq=clamp((q-lo)/(up-lo),0.,1.); float near=1.-smoothstep(.03,.09,fw); vec3 b=bulb(r,office)*glint(),in_=mix(vec3(.028,.032,.042)*uPal[16].w,b*uGain*.36,lit);
   if(near>0.&&hi) in_=mix(in_,roomAt(vec3(q.x+1.6,q.y,0.),d,vec3(3.2,3.35,office>.5?7.:4.),r,lit,office),near);
-  float bl=h11(r*37.),ty=h11(r*61.),m; vec3 day=ambient(N,vP.y)*.62+uSunCol*max(dot(N,uSun),0.)*sh*.58,bc; vec3 back=b*uGain*lit*(office>.5?.20:.30);
+  float bl=h11(r*37.),ty=h11(r*61.),m; vec3 day=ambient(N,vP.y)*(PACK?.44:.62)+uSunCol*max(dot(N,uSun),0.)*sh*(PACK?.36:.58),bc; vec3 back=b*uGain*lit*(office>.5?.20:.30);
   if(office>.5){ m=above(1.-bl*bl*.95,cq.y,fw)*step(.25,ty); bc=vec3(.60,.60,.56)*mix(.55+.45*smoothstep(0.,.4,abs(fract(q.y/.055)-.5)*2.),.80,smoothstep(.012,.035,fw)); }      // venetian blinds, down by different amounts
   else if(ty>.62){ m=step(.12,bl)*above(.24+.05*bl,abs(cq.x-.5),fw); bc=mix(vec3(.60,.56,.47),mix(vec3(.42,.47,.48),vec3(.36,.20,.15),step(.7,h11(r*17.))),h11(r*5.))*(.72+.28*sin(q.x*70.+sin(q.y*2.)*.6)*(1.-smoothstep(.01,.04,fw))); }      // curtains
   else if(ty<.10){ m=.42; bc=vec3(.66,.65,.60)*(.85+.15*sin(q.x*46.)); }      // lace, one sees through it
@@ -1241,7 +1241,8 @@ void main(){
       vec3 soil=vec3(.098,.074,.050)*(.62+.55*row),s=mix(mix(soil,vec3(.048,.078,.020)*(.55+.75*row),crop*(.55+.45*row)),mix(soil,vec3(.200,.155,.085),.35+.45*row),cut_);
       alb=mix(alb,s*(.70+.34*l+.30*q)*(.62+.76*g),farm); lf*=1.-farm; }
 #endif
-    alb=mix(alb,mix(vec3(.36,.20,.03),vec3(.30,.09,.02),h21(li+9.)),lf*.9); rough=.92; wrap=.25; if(hi) N=bump(N,(b+g)*bl*.5+q*.5,.02*bl+.004); alb*=mix(1.,mix(.72,.88,uNight),uWet)*(1.+.8*uNight);
+    alb=mix(alb,mix(vec3(.36,.20,.03),vec3(.30,.09,.02),h21(li+9.)),lf*(par>.05&&par<.15?0.:.9)); rough=.92; wrap=.25; if(par>.05&&par<.15) Ng=vec3(0.,1.,0.),wrap=.5; else if(hi) N=bump(N,(b+g)*bl*.5+q*.5,.02*bl+.004);      // .1: a blade, see turf.h, lit as the lawn it stands in
+    alb*=mix(1.,mix(.72,.88,uNight),uWet)*(1.+.8*uNight);
 #ifdef TOWN
   } else if(id==26&&par>.4){                       // crushed stone beside a country road; the strip along its outer edge is half grown over
     vec2 p=vP.xz; float g=texture(uNoise,p*2.3).b,m=ns(p*.19),w=texture(uNoise,p*.47+.3).r; alb*=(.34+.24*m+.40*g)*mix(vec3(1.05,1.,.93),vec3(.96,1.,1.04),w); float weed=smoothstep(.60,.72,w*.6+m*.4)*.45; if(par>.7) weed=max(weed,smoothstep(.75,.30,uv.y+(w-.5)*1.1+(m-.5)*.6));
@@ -1294,11 +1295,11 @@ void main(){
 #ifdef TOWN
     if(leafy&&((vId>>30&1)!=0||abs(par-.70)<.02||abs(par-.55)<.02||abs(par-.05)<.02)&&bare<.5) alb=vec3(.060,.018,.024),hue=0.;      // the dark red maple of every other street, see redTree()
     if(lay>10.5){ float g=smoothstep(128.,168.,uYear.x)*(1.-smoothstep(250.,292.,uYear.x)); alb=mix(vec3(.205,.160,.092),vec3(.092,.118,.040),g*(1.-.35*t.g)); if(t.g>.97) alb=mix(vec3(.190,.150,.100),vec3(.120,.082,.062),smoothstep(200.,235.,uYear.x)*(1.-smoothstep(290.,340.,uYear.x))); hue=0.; sh*=mix(.38,1.,smoothstep(0.,.65,uv.y)); }      // green for a summer only, straw the rest of the year
-    if(par<.75) sh*=mix(.60,1.,smoothstep(.15,1.05,length(vN.xyz)))*mix(.66,1.,smoothstep(-.75,.45,vN.y));      // little light gets into a crown or under it
+    if(par<.75) sh*=mix(.76,1.,smoothstep(.15,1.05,length(vN.xyz)))*mix(.82,1.,smoothstep(-.75,.45,vN.y));      // little light gets into a crown or under it
 #endif
     alb=desat(alb,.86)*mix(vec3(1.),vec3(1.22,.96,.62),hue*(1.-.6*max(uSeas.y,uSeas.z)))*sh*(.60+.62*t.b); if(uSeas.x>0.) alb=mix(alb,leafy?vec3(.60,.59,.57):vec3(.62,.66,.72),uSeas.x*(leafy?(PACK?.04:.13)*smoothstep(.45,.75,t.r)*smoothstep(-.2,.5,vN.y):.75*smoothstep(.45,.8,N.y))); N=normalize(vN.xyz+vec3(0,.25,0)+V*.6*max(1.-length(vN.xyz),0.)); wrap=.45; rough=.72; spec=.03; alb*=mix(1.,.8,uWet);
 #ifdef TOWN
-#define THROUGH .26
+#define THROUGH .40
 #else
 #define THROUGH .62
 #endif
@@ -1308,7 +1309,7 @@ void main(){
   }
 #endif
 #ifdef P_CUT
-  if(id==12){ alb*=vC.a; emi*=vC.a; if(par>.6&&par<.96){ alpha*=edge; if(alpha<.02) GONE; } }      // boughs of a tree: how deep inside they are; seen from the edge one would be a streak
+  if(id==12){ alb*=PACK?pow(vC.a,.75):vC.a; emi*=PACK?pow(vC.a,.75):vC.a; if(par>.6&&par<.96){ alpha*=edge; if(alpha<.02) GONE; } }      // boughs of a tree: how deep inside they are; seen from the edge one would be a streak
 #ifdef COVER
 #undef out_
   oC=out_(vec3(0.),alpha); return;
@@ -1698,7 +1699,8 @@ void main(){ float R=.5/uOpenAt.x,own=top(q),low=own; for(int y=-3;y<=3;y++)for(
 static const char *FS_AO = R"GLSL(
 in vec2 q; out vec4 o; uniform sampler2D uZ; uniform mat4 uP;
 vec3 pos(vec2 u){ u=floor(u*uRes); float z=texture(uZ,(u+.5)/uRes).r; u=(u+.25)/uRes; return vec3((u*2.-1.)*z/vec2(uP[0][0],uP[1][1]),-z); }      // rebuilt where the depth was taken, else flat ground shades itself in bands
-void main(){ vec3 p=pos(q); if(-p.z>120.){ o=vec4(1); return; } vec2 e=1./uRes; vec3 a=pos(q+vec2(e.x,0))-p,b=p-pos(q-vec2(e.x,0)),c=pos(q+vec2(0,e.y))-p,d=p-pos(q-vec2(0,e.y)); vec3 dx=abs(a.z)<abs(b.z)?a:b,dy=abs(c.z)<abs(d.z)?c:d; vec3 n=normalize(cross(dx,dy));
+void main(){ vec3 p=pos(q); if(-p.z>120.){ o=vec4(1); return; } vec2 e=1./uRes; vec3 a=pos(q+vec2(e.x,0))-p,b=p-pos(q-vec2(e.x,0)),c=pos(q+vec2(0,e.y))-p,d=p-pos(q-vec2(0,e.y)); if(a.z<-.012&&b.z>.012){ o=vec4(1.,-p.z/120.,0.,1.); return; }      // a blade of grass or a wire: ground to its left and right, no wall that shades it
+  vec3 dx=abs(a.z)<abs(b.z)?a:b,dy=abs(c.z)<abs(d.z)?c:d; vec3 n=normalize(cross(dx,dy));
   float R=.80, occ=0.; vec2 g=mod(gl_FragCoord.xy,4.); float ph=(g.x+g.y*4.)*.3927+mod(g.x*7.+g.y*3.,5.); float sr=min(R*uP[1][1]*.5/max(-p.z,.3),.16);
   for(int i=0;i<12;i++){ float t=(float(i)+.5)/12.; float an=ph+float(i)*2.39996; vec2 u=q+vec2(cos(an)*uRes.y/uRes.x,sin(an))*sr*sqrt(t); vec3 v=pos(u)-p; float l=length(v); occ+=max(dot(n,v)/(l+1e-4)-.09,0.)*smoothstep(R*1.6,R*.2,l); }
   float ao=clamp(1.-occ/12.*2.2,0.,1.); o=vec4(mix(ao,1.,smoothstep(50.,110.,-p.z)),-p.z/120.,0.,1.); }
@@ -2276,6 +2278,7 @@ struct GpuMesh {
   size_t bytes = 0;
   std::vector<Chunk> ch;
   std::vector<vec3> wall;
+  bool lies = false;  // too low for a shadow or a mirror, see turf.h
   vec3 c, h;  // vaoI: the same buffers with per-instance attributes; wall: big walls, three corners each; c, h: bounds
   void layout(GLuint &a) const {
     glGenVertexArrays(1, &a);
@@ -3973,6 +3976,7 @@ struct Renderer : Targets {
     for (size_t i = 0; i < insts.size();) {
       const GpuMesh *m = insts[i].m;
       for (; i < insts.size() && insts[i].m == m; i++) {
+        if (m->lies && only < 0) continue;
         if (only >= 0 && insts[i].thin != only) continue;
         const vec4 &s = sph[i];
         vec3 c{s.x, s.y, s.z};
