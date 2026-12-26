@@ -116,13 +116,13 @@ static bool stands(Run &r, float) {  // the train is in the way, and there is ti
   }
   return false;
 }
-static void lastBite(Run &r, float dt) {  // he does not drive off before there is something to follow him with, the second time neither
+static void lastBite(Run &r, float dt) {  // he does not drive off before there is a car behind him, or the first stop sign decides it
   Vehicle *v = r.car(1);
   const Vehicle *his = r.his();
   if (v && len(v->v) < 5) r.still = std::max(0.f, r.still - dt / 6);  // everybody stands behind him at a stop sign
-  if (!v || r.k || len(flat(v->p - at(6634.7f, -636).at())) > 1.5f || (his && his->s().cls != VC_BICYCLE && len(his->v) > 2)) return;
+  if (!v || r.k || len(flat(v->p - at(6634.7f, -636).at())) > 1.5f || (his && his->s().cls != VC_BICYCLE && len(his->v) > 2 && len(flat(his->p - v->p)) < 30)) return;
   v->v = v->w = {0, 0, 0}, r.awayT = 0;
-  gDash.hint(his ? "He is on his last bite. Be ready" : "Get a car first. He is on his last bite", .2f);
+  gDash.hint(his ? "He is on his last bite. Get behind him" : "Get a car first. He is on his last bite", .2f);
 }
 static bool thumps(Run &r, float) {  // number nine, through the wall
   if (r.t > .6f + r.k * 1.25f) snd.play(SX_THUD, .9f, 0, .55f), snd.play(SX_CLANK, .35f, 0, .6f), r.k++;
