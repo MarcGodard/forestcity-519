@@ -45,6 +45,9 @@ struct SaveData {
   uint64_t armHome = 0;
   int shotsHome[WP_N] = {};
   int sip = 0;  // see things_page.h
+  std::string loot;               // what is not his and in his bag, places that lie bare, see burgle.h
+  std::vector<std::string> bare;
+  int nights = 0, watch = -1;
   int fairDay = -1, fairWon = 0;  // see fair.h
   bool food = false, gone = false, asked = false, pinned = false, edge = false;  // edge: has read how far the city goes; gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
   int day = 0;
@@ -91,6 +94,10 @@ struct SaveData {
     v.row("ammo_home", shotsHome, WP_N, 0, 999);
     v.set("cards", cards, Cards::N);
     v.num("thermos", sip, 0, 99999);
+    v.name("loot", loot);
+    v.names("bare", bare);
+    v.num("break_ins", nights, 0, 99999);
+    v.num("night_watch", watch, -1, 99999);
     v.num("fair_day", fairDay, -1, 99999);
     v.num("fair_won", fairWon, 0, 7);
     v.num("gig_rating", gigStars, 1, 5);
@@ -335,7 +342,7 @@ struct Saves {
   std::string dir, last, lastIdle, lastOpt;
   SaveData held;
   float hour = -1, t = 0, due = -1, markT = 9;
-  std::array<long, 15> seen{};  // off: nothing is read or written, as in every test that does not ask for it. on: a game is running. held: that one as it was last written.
+  std::array<long, 16> seen{};  // off: nothing is read or written, as in every test that does not ask for it. on: a game is running. held: that one as it was last written.
                                 // ours: its place holds nothing else. lost: the last try to write has failed
   std::thread pen;
   std::atomic<bool> busy{false};
@@ -562,7 +569,7 @@ struct Saves {
   static Options wishes();
   static void options(const Options &o);
   void apply(const SaveData &d);
-  std::array<long, 15> marks() const;  // front.h, once the menus are known
+  std::array<long, 16> marks() const;  // front.h, once the menus are known
   // d is loaded: from here on it is what is written. ours_: false for a new game in a place where another one lies until this one is worth it.
   void begin(const SaveData &d, int slot_, bool ours_) {
     held = d;

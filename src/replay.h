@@ -1557,6 +1557,7 @@ struct ModeCam {
         indoor = false;
         for (auto &h : Kit::homes())
           if (vec3 q; len(h.door - vec2{s.pos.x, s.pos.z}) < 25 && h.inside(s.pos, q) && q.x > .35f) indoor = true;
+        indoor |= denAt(s.pos);
       }
       const bool aim = player.aiming && s.mode == PM_FOOT;
       D = mode == 1 ? 5.4f : mode == 2 ? 2.3f : 3.5f;
