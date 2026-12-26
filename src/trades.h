@@ -578,4 +578,4 @@ struct Trades {
 static Trades trades;
 void Missions::trade(float dt) { trades.job(dt); }
 static void tradeTake(int k) { trades.take(k); }
-static const bool gHallsKnown = (fires.hall = Trades::hallAt, fires.nearestHall = Trades::hallNear, true);
+static const bool gHallsKnown = (fires.hall = Trades::hallAt, fires.nearestHall = Trades::hallNear, Trains::engine = [](vec3 p, float flames) { return fires.call(p, flames); }, true);
