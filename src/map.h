@@ -870,9 +870,22 @@ struct RoadMap {
       return l.len / std::max(4.f, l.spd) + (l.link ? 1.f + (l.turn == 2 ? 9 : l.turn != 0) : 0);
     };
     bool direct = la == lb && sb >= sa;
+    std::vector<std::pair<int, float>> alike;  // the other ways over the junction he is as good as on: the nearest by a hand's breadth may be the one that turns off
     if (!direct) {
       best[la] = 0;
       push(0, la);
+      if (lane[la].link)
+        for (size_t i = 0; i < lane.size(); i++) {
+          const Lane &l = lane[i];
+          if (!l.link || l.n0 != lane[la].n0 || (int)i == la) continue;
+          float d = 2.5f, s = 0;
+          for (size_t k = 1; k < l.p.size(); k++) {
+            const vec3 e = l.p[k] - l.p[k - 1];
+            const float L = len(e), t = L > 1e-3f ? sat(dot(a - l.p[k - 1], e) / (L * L)) : 0;
+            if (const float q = len(a - l.p[k - 1] - e * t); q < d && L > 1e-3f && (dot(heading, heading) == 0 || dot(e, heading) > .8f * L)) d = q, s = l.d[k - 1] + L * t;
+          }
+          if (d < 2.5f) alike.push_back({(int)i, s}), best[i] = 0, push(0, (int)i);
+        }
       while (!h.empty()) {
         std::pop_heap(h.begin(), h.end());
         float c = h.back().first;
@@ -905,6 +918,8 @@ struct RoadMap {
         if (id == la) break;
       }
     std::reverse(ids.begin(), ids.end());
+    for (auto &q : alike)
+      if (q.first == ids[0]) sa = q.second;
     out.push_back(a);
     float over_ = -1;  // he changed lanes: how far along the road he was, 0 to 1
     for (size_t k = 0; k < ids.size(); k++) {

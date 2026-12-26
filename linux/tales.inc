@@ -207,6 +207,14 @@
       if (r)
         for (auto &q : r->m.note) s += " " + q.first + "=" + std::to_string(q.second);
       if (gDash.goalOn) s += fmt(" goal %.0f %.0f", gDash.goal.x, gDash.goal.z);
+      if (r)
+        for (int k = 0; k < 4; k++)
+          if (const Vehicle *v = missions.veh(k)) {  // each car of the story, and the level crossing it is near
+            s += fmt(" [car %d %.0f %.0f %.1f m/s health %.2f%s", k, v->p.x, v->p.z, len(v->v), v->health, missions.drv[k].ghost ? " ghost" : "");
+            for (auto &e : trains.cross)
+              if (const vec3 q = flat(e.p - v->p); len(q) < 70) s += fmt(", rails %.0f m ahead, shut %.2f", dot(q, v->fwd()), e.shut);
+            s += "]";
+          }
       if (r && r->hook && hero.veh >= 0 && r->at >= 0)
         if (const Vehicle *v = missions.veh(r->ch.step[r->at].slot)) s += fmt(" [strap %.2f, %.2f m, pull %.2f, his %.1f its %.1f m/s, askew %.0f, health %.2f]", r->strap, len(r->hooks[1] - r->hooks[0]), r->pull, len(cars.v[hero.veh].v), len(v->v), fabsf(wrapPi(v->yaw() - cars.v[hero.veh].yaw())) * 57.3f, v->health);
       fprintf(stderr, "tale %s | job %d at %.0f %.0f mode %d veh %d hp %.2f $%ld heat %.1f | %s | %s | %s: %s | %s\n", s.c_str(), missions.cur, hero.p.x, hero.p.z, (int)hero.mode, hero.veh, hero.hp, hero.cash, hero.heat, gDash.task.c_str(), gDash.tipT > 0 ? gDash.tip.c_str() : "",
