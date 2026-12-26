@@ -26,6 +26,8 @@ bundle supplies continuity, provenance, and progressive discovery.
   with cause in the code, remedy and cost.
 - [Remembered places](remembered-places.md): what stands for places Londoners
   remember, its sources, and what is a guess.
+- [Sidewalks, paths, curbs and dead ends](streets.md): where they come from, the program
+  that walks the whole city, baking single tiles.
 - [Delaware Speedway](speedway.md): what is measured and what is guessed, what the
   wider map changes, a design for races among friends.
 - [Banks of creeks and rivers](banks.md): what is measured, how the pack stores slopes, traps.
