@@ -127,6 +127,26 @@
     }();
     return all;
   }
+  // Houses for sale that nobody lives in and nobody watches: locked at night, no lamp on, see burgle.h. 1 empty, 2 being done up, 0 any other. By lot of the place, far apart, so that a new
+  // bake only moves some of them.
+  static int homeVacant(int i) {
+    static const std::vector<uint8_t> all = [] {
+      const auto &h = homes();
+      std::vector<uint8_t> o(h.size(), 0);
+      std::vector<std::pair<uint32_t, int>> q;
+      for (size_t k = 0; k < h.size(); k++)
+        if (len(h[k].door - vec2{3108.7f, -56.2f}) > 60) q.push_back({((uint32_t)(int)roundf(h[k].door.x / 32) * 73856093u ^ (uint32_t)(int)roundf(h[k].door.y / 32) * 19349663u) * 2654435761u >> 7, (int)k});  // not the one of OAK STREET
+      std::sort(q.begin(), q.end());
+      std::vector<vec2> had;
+      for (auto &k : q) {
+        const vec2 d = h[(size_t)k.second].door;
+        if (had.size() >= 14 || std::any_of(had.begin(), had.end(), [&](vec2 e) { return len(e - d) < 1100; })) continue;
+        had.push_back(d), o[(size_t)k.second] = had.size() % 3 ? 1 : 2;
+      }
+      return o;
+    }();
+    return i >= 0 && i < (int)all.size() ? all[(size_t)i] : 0;
+  }
   static bool homeOut(vec3 p, vec3 &to) {  // the next step of the way to the street, see wardOut()
     for (auto &h : homes()) {
       vec3 q;
@@ -276,6 +296,7 @@
     const mat4 X = mAt({q.door.x, CURB, q.door.y}, q.yaw());
     const float top = q.floors * HS;
     std::vector<HomePane> win;
+    homeDark = homeVacant(id) > 0;
     const auto inRoom = [&](int side, int fl, float a, float b) {  // no wall of a room ends in this window
       if (side == 0 && q.garage && !fl && a < q.h0) return false;
       if (side == 3 && q.garage && !fl && a < HG + .15f) return false;
@@ -336,6 +357,7 @@
     townSolid(h, CURB + top - .08f, CURB + top + townBox(h.p, 0).b * .3f);
     homeShell(q, X, win);
     for (auto &r : q.room) homeRoom(q, r, X, win);
+    homeDark = false;
     homeSign(q, id);
   }
   struct Gap {
@@ -553,11 +575,13 @@
                                             : homeInk(h, i, {0xd8c8a8, 0xc8d0c0, 0xe0d4c0, 0xc8b8a8}),
              M_PLAIN, .55f);
   }
+  bool homeDark = false;  // of the one that is being built: nobody has left a light on
   void homeLamp(const mat4 &X, vec3 p, float k, float r) {  // on the ceiling at p
     MB m = mb();
     m.X = X;
-    m.st = S(0xfff0d0, M_GLOW, .5f, .35f);
+    m.st = homeDark ? S(0xe8e4d8, M_PLAIN, .4f) : S(0xfff0d0, M_GLOW, .5f, .35f);
     m.cyl(p - vec3{0, .09f, 0}, p - vec3{0, .01f, 0}, .13f, .17f, 14, true);
+    if (homeDark) return;
     lights.push_back({xform(X, p - vec3{0, .45f, 0}), vec3{1, .84f, .62f} * k, r, {0, 0, 0}, 0});
   }
   // Furniture. u runs along the hall, v from the hall to the outer wall; what does not fit is left out, and before the way in there is always room.
@@ -612,7 +636,7 @@
         put(u - s * .65f, u + s * .65f, v - .03f, v, h - s * .5f, h + s * .5f, wood), put(u - s * .58f, u + s * .58f, v - .04f, v - .03f, h - s * .43f, h + s * .43f, a), put(u - s * .3f, u + s * .4f, v - .05f, v - .04f, h - s * .3f, h + s * .05f, b);
     };
     const auto lampOn = [&](float u, float v, float h) {
-      rod({u, h, v}, {u, h + .22f, v}, .03f, .02f, wood), rod({u, h + .2f, v}, {u, h + .42f, v}, .15f, .1f, S(0xffe4b0, M_GLOW, .5f, .25f), 12);
+      rod({u, h, v}, {u, h + .22f, v}, .03f, .02f, wood), rod({u, h + .2f, v}, {u, h + .42f, v}, .15f, .1f, homeDark ? S(0xe8d8b0, M_PLAIN, .8f) : S(0xffe4b0, M_GLOW, .5f, .25f), 12);
     };
     const auto curtains = [&](unsigned c) {
       for (auto &w : win) {
@@ -631,6 +655,22 @@
     const auto rug = [&](float u0, float u1, float v0, float v1, unsigned c) {
       put(u0, u1, v0, v1, 0, .015f, S(c, M_PLAIN, .55f)), put(u0 + .12f, u1 - .12f, v0 + .12f, v1 - .12f, .015f, .02f, S(rgb(c) * 1.35f, M_PLAIN, .55f));
     };
+    if (homeDark && (r.kind == HR_LIVING || r.kind == HR_DINING) && homeVacant((int)(&q - homes().data())) == 2) {  // the painters come back in the morning
+      const Finish cloth = S(0xc8c4b8, M_CLOTH, .95f), board = S(0xb89868, M_WOOD, .7f);
+      put(.15f, W_ - .1f, .9f, D - .1f, 0, .008f, cloth);
+      const float a = .5f, e = std::min(W_ - .4f, 2.6f), v = D - .75f;
+      for (float u : {a + .15f, e - .2f}) {
+        put(u - .03f, u + .03f, v - .35f, v + .35f, .70f, .76f, board);
+        for (float s : {-.3f, .3f}) rod({u - .04f, 0, v + s * 1.2f}, {u, .72f, v + s}, .022f, .022f, board, 6);
+      }
+      put(a, e, v - .28f, v + .28f, .76f, .79f, board), stop(a, e, v - .35f, v + .35f, .79f);
+      for (int i = 0; i < 4; i++) {
+        const float u = std::min(W_ - .3f, .5f + i * .34f), w = D - 1.45f + (i % 2) * .12f;
+        rod({u, 0, w}, {u, .2f, w}, .09f, .09f, steel, 14), rod({u, .2f, w}, {u, .204f, w}, .08f, .08f, S(pick({0xe8dcc0, 0xa8c0b0, 0xd8a890}), M_PLAIN, .2f), 14);
+      }
+      if (W_ > 3.4f) put(W_ - .35f, W_ - .1f, D - 1.5f, D - .12f, 0, 1.25f, S(0xd8d6d0, M_PLAIN, .8f), SF_WOOD);  // plasterboard, stood on its edge
+      return;
+    }
     switch (r.kind) {
       case HR_LIVING: {
         const unsigned c = pick({0x4a5a6a, 0x7a4a3a, 0x5a6a4a, 0x8a7a60, 0x3a4048});
@@ -643,7 +683,7 @@
         stop(a, a + s, D - 1.0f, D - .1f, .5f);
         if (D > 2.9f) table(m - .5f, m + .5f, D * .5f - .22f, D * .5f + .22f, .4f, wood);
         put(a + .1f, a + 1.5f, .02f, .42f, 0, .5f, wood, SF_WOOD);  // the set, on the wall to the hall
-        put(a + .4f, a + 1.2f, .06f, .46f, .5f, 1.1f, dark), put(a + .46f, a + 1.14f, .46f, .47f, .57f, 1.04f, S(0x4a70a0, M_GLOW, .3f, .10f));
+        put(a + .4f, a + 1.2f, .06f, .46f, .5f, 1.1f, dark), put(a + .46f, a + 1.14f, .46f, .47f, .57f, 1.04f, homeDark ? S(0x14181c, M_PLAIN, .2f) : S(0x4a70a0, M_GLOW, .3f, .10f));
         if (W_ > 4.4f) {
           const float u = W_ - .85f;  // an armchair in the far corner, a lamp beside it
           put(u - .1f, u + .75f, D - .95f, D - .15f, .1f, .42f, f), put(u + .55f, u + .77f, D - .95f, D - .15f, .42f, .9f, f), put(u - .1f, u + .75f, D - .3f, D - .12f, .1f, .62f, f), stop(u - .1f, u + .77f, D - .95f, D - .12f, .5f);
@@ -742,7 +782,7 @@
       case HR_STUDY: {
         const float u = W_ * .5f, l = std::min(.75f, W_ * .5f - .3f);
         table(u - l, u + l, D - .72f, D - .06f, .74f, wood);
-        put(u - .22f, u + .22f, D - .5f, D - .1f, .76f, 1.14f, S(0xc8c4b4, M_PLAIN, .5f)), put(u - .17f, u + .17f, D - .51f, D - .5f, .82f, 1.09f, S(0x5a8ab0, M_GLOW, .4f, .15f));  // it is 2002
+        put(u - .22f, u + .22f, D - .5f, D - .1f, .76f, 1.14f, S(0xc8c4b4, M_PLAIN, .5f)), put(u - .17f, u + .17f, D - .51f, D - .5f, .82f, 1.09f, homeDark ? S(0x14181c, M_PLAIN, .2f) : S(0x5a8ab0, M_GLOW, .4f, .15f));  // it is 2002
         put(u - .22f, u + .22f, D - .7f, D - .56f, .74f, .765f, S(0xd0ccbc, M_PLAIN, .5f));
         chair(u, D - .95f, 0, -1, dark);
         const float a = d > W_ * .5f ? .06f : std::max(d + .65f, W_ - 1.1f), e = d > W_ * .5f ? std::min(1.1f, d - .65f) : W_ - .06f;

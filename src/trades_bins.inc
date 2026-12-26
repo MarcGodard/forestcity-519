@@ -33,16 +33,21 @@
     }
     return bd < 6000;
   }
+  int dueDay = -1;  // asked for that day and place: is there a round to start?
+  vec2 dueAt{0, 0};
+  bool isDue = false;
   void binman() {  // in the cab without a job: E
     Vehicle *c = packer();
     if (!c || missions.cur >= 0 || missions.restT > 0 || hero.heat > 0 || gigs.phone() || gDash.owned() || len(c->v) > .5f) return;
     if (gEnv.live) return;
     if (gEnv.hour < 7 || gEnv.hour > 11.5f) return gDash.hint("The rounds start from 7 to 11:30 AM, Monday to Friday", .2f);
     if (Rounds::holiday(gEnv.day)) return gDash.hint("No collection today: a holiday", .2f);
+    if (const vec2 p{hero.p.x, hero.p.z}; dueDay != gEnv.day || len(p - dueAt) > 400) dueDay = gEnv.day, dueAt = p, isDue = dueNear(area);
+    if (!isDue) return gDash.hint("No street round here has its collection today", .2f);
     gDash.hint("E: start a round, two at the back", .2f);
     if (!gKeys.act) return;
     gKeys.act = false;
-    if (!dueNear(area)) return gDash.hint("No street round here has its day today. Try a weekday", 4);
+    if (!dueNear(area)) return void(isDue = false);
     missions.sideBegin(Missions::TRADE);
     drop();
     as = BINS, shape = 1, knockT = sayT = lostT = packT = 0, houses = things = 0, aim = 10 + 3 * rank(BINS), been.clear();

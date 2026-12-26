@@ -86,6 +86,7 @@ Trust the files over this table when they disagree.
 | `src/skating.h` | 13 | 120 Hz skateboard simulation and tricks |
 | `src/edge.h` | 5b | what lies past the last tile of a city pack: hills and roads that run on, where they come apart into lines, the last line, who may go how far. Its shader half is in `GLSL_COMMON` of `renderer.h` |
 | `src/player.h` | 14 | the player on foot, swimming, climbing, fighting, entering vehicles (≈5,200 lines) |
+| `src/army.h` | - | what comes for a tank after twenty minutes at five stars: the clock, two armoured vehicles and a tank, and how armour breaks in steps (`Vehicle::beaten`) |
 | `src/wildlife.h` | — | geese of the river parks, squirrels, the December lights in Victoria Park, the player and a train; the birds sit behind the pigeons in `Snap::bird` |
 | `src/replay.h` | 15 | every tick recorded; Z replays; cameras |
 | `src/collection.h` | — | collection day: bags, green bins and blue boxes at the kerb, the two trucks that fetch them and their crews |
@@ -132,6 +133,8 @@ Trust the files over this table when they disagree.
 | `src/sports.h` | 11i | games he plays himself (`PM_SPORT`, alone only): hooks into player, camera and picture, partners, bets, ladders of rivals, rematches, own recording of ball and partners for the replay. Script word `sport` |
 | `src/sport_ice.h`, `src/sport_sled.h`, `src/sport_hoops.h`, `src/sport_tennis.h`, `src/sport_fish.h`, `src/sport_disc.h` | 11i | one game each: skating and shinny, tobogganing, basketball, tennis, fishing, disc golf |
 | `src/sports_all.h` | 11i | the list of them, fishing places, their markers, figures for tests |
+| `src/burgle.h`, `src/burgle_*.inc` | 21c | break-ins, alone only: trying any door and what stops him there (`burgle_lines.inc`), some thirty places that stand empty and how each is found (`burgle_places.inc`: only hints, the place is looked for by what stands near them), the tasks at door, window and lock, noise and who hears it, alarm, dog, what is carried out and what it weighs, the invented pawnbroker (`burgle_pawn.inc`), the night watch as a job (`burgle_guard.inc`, `burgle_watch.inc`), and all that is drawn (`burgle_draw.inc`). Which houses for sale are locked at night: `Kit::homeVacant`. Script words: `linux/burgle.inc` |
+| `src/dens.h` | - | the rooms behind doors the map does not have: warehouse, shop, storage unit, freight car. One stands at a time inside the real walls (`Burgle::stand`), whose solids sink until he leaves |
 | `src/saves.h` | 22 | the saved games: five places alone, the copy of the game online, the options, what is kept when something gives way. One game in place of another is `Game::load`, into the shared world and back `Game::come`, `Game::home` |
 | `src/wire.h` | 25 | WebSocket client on its own thread; TLS from the system's libssl by dlopen; `Web`, plain HTTPS questions to the website (`GRIDLOCK_SITE` names another, plain http only on 127.0.0.1); `Secret` for passwords |
 | `src/net.h` | 26 | multiplayer: other players and their cars, shared wreckage, chat, sign-in, London's own date and hour, and the game online of the account: which copy of it is the newest (`choose`, `mine`), starting over. Bytes match `src/protocol.js` in forestcity-519-server; `GRIDLOCK_SERVER` names another server |
@@ -147,7 +150,7 @@ Trust the files over this table when they disagree.
 | `src/jpeg.h` | - | a small jpg writer |
 | `src/trouble.h` | 30c | "something is wrong here" (key 0, View and Menu, pause page): picture without names of others (`Ink::blank`, `Front::unnamed`), his words, facts, the page |
 | `src/report.h` | 30 | consent (`asks`, `choose`), what waits to be sent and the sending of crash reports, speed and his own words; shapes are checked by `src/inbox.js` in forestcity-519-server. Crash reports: what is written while the program dies, how a start that never reached the title is told from one that was closed, sending at the next start. Names for the addresses: `tools/crash_names.py`; the server's half is `src/reports.js` in forestcity-519-server. Its handler may use only calls that are safe in a dying program |
-| `src/beam.h` | - | a secret, told nowhere a player reads: Shift+T on the map arms the next click, and he dissolves in light and stands there, with what he drives. When not (`why`), how a place is found (`foot`, `wheels`), the light; the leap itself is `Game::beamed`. Test: `linux/beam.inc` |
+| `src/beam.h` | - | a secret, told nowhere a player reads: Control+Shift+T on the map (Shift+T for who has every card and tape, `Cards::whole`; only he is told) arms the next click, and he dissolves in light and stands there, with what he drives. When not (`why`), how a place is found (`foot`, `wheels`), the light; the leap itself is `Game::beamed`. Test: `linux/beam.inc` |
 | `src/front.h` | 23 | title flight, pause menu, options (`GRIDLOCK_SEASON`) |
 | `src/game.h` | 24 | game loop |
 | `src/film.h` | 28 | the game started a second time (`GRIDLOCK_CLIP`, a job file) to film a `ClipTape` off screen, sound included, through ffmpeg; framing for upright pictures. Linux only. A new field that a replay reads from outside the `Snap` has to go into `ClipTape` too, and so do the ads that hung (`ClipTape::Hung`): the film is never online |
@@ -204,7 +207,7 @@ Trust the files over this table when they disagree.
 - Linux: `linux/port.h` declares stand-ins for the Apple calls the game makes;
   `paint.cpp` (Core Graphics/Core Text on Cairo and FreeType), `sound.cpp`
   (ALSA), `screen.cpp` (X11, GLX, XInput2), `window.inc` (replaces the Cocoa
-  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for guns and the army: `army.inc`, for the stories: `tales.inc`, `oak.inc`; the word `letters`, shops whose name cannot be read: `letters.inc`; the words for banks: `banks.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
+  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for guns and the army: `army.inc`, for the stories: `tales.inc`, `oak.inc`; the word `letters`, shops whose name cannot be read: `letters.inc`; the words for banks: `banks.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`; break-ins: `burgle.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
   `linux/fonts`.
 - Windows: `linux/port.h`, `paint.cpp`, `window.inc` and `play.inc` as well, with
   `windows/screen.cpp` (Win32, WGL, raw mouse), `sound.cpp` (WASAPI), `posix.cpp`

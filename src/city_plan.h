@@ -785,7 +785,7 @@ struct Chart {
   long off = OFF0, need = 0, quiet = 0;
   bool hidden(int ic) const { return (off & ~(need & ~quiet)) >> ic & 1; }
   static bool can(int ic) { return ic == LINES || (ic >= 0 && ic <= PATHS && CAN >> ic & 1); }
-  bool shown(const Blip &b) const { return b.col == OWN || !hidden(b.icon); }
+  bool shown(const Blip &b) const { return b.col == OWN || (!hidden(b.icon) && (!b.open || b.open())); }
   struct Row {
     int icon;
     float y;
@@ -992,6 +992,7 @@ struct Chart {
   bool drag = false, moved = false;
   vec2 grabAt{0, 0}, grabLook{0, 0};
   Eye eye;
+  bool leaps = false;  // he has earned beam.h, so the keys may stand below the map
   bool armed = false, beamed = false;  // the next click is for beam.h; it has come, at beamTo
   vec2 beamTo{0, 0};
   std::string flash;
@@ -1006,10 +1007,17 @@ struct Chart {
     if (keep) used.push_back({x, y, w, h});
     return true;
   }
+  bool flies = false;
+  vec2 flyTo{0, 0};
+  void fit(vec2 lo, vec2 hi, float x0, float y0, float x1, float y1) {  // that part of the land glides into that part of the screen
+    magTo = clampf(std::min((x1 - x0) / (hi.x - lo.x + 1), (y1 - y0) / (hi.y - lo.y + 1)), least(), .9f);
+    flyTo = (lo + hi) * .5f - vec2{(x0 + x1 - ink.W) * .5f, (y0 + y1 - ink.H) * .5f} * (1 / magTo);
+    flies = true;
+  }
   float least() const { return std::max(ink.H / (MAP_Z1 - MAP_Z0 + 60), ink.W / (MAP_X1 - MAP_X0 + 260)); }
   void open(vec3 p) {
     openT = 0;
-    armed = beamed = false;
+    armed = beamed = flies = false;
     look = {p.x, p.z};
     magTo = .62f;
     mag = .9f;
@@ -1034,7 +1042,9 @@ struct Chart {
     vec2 before = view().back(cur);
     mag = damp(mag, magTo, 12, dt);
     vec2 after = view().back(cur);
-    if (openT > .4f) look = look + (before - after);  // zooms about the cursor
+    if (zm != 0 || wheel != 0 || len(mv) > 0 || drag) flies = false;
+    if (flies) look = {damp(look.x, flyTo.x, 12, dt), damp(look.y, flyTo.y, 12, dt)}, flies = len(look - flyTo) * mag > .5f;
+    else if (openT > .4f) look = look + (before - after);  // zooms about the cursor
     if (len(mv) > 0) {
       look = look + mv * (dt * 620 / mag);
     }
@@ -1429,10 +1439,11 @@ struct Chart {
       const char *k, *d;
     };
     for (auto &e :
-         {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"T", busShown() ? "Without buses" : "Buses"}, K{"ENTER", busShown() ? "Route, stop, or how to get there" : over > 0 ? "On, off" : gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
+         {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"T", busShown() ? "Without buses" : "Buses"}, K{"SHIFT T", "Be there"}, K{"ENTER", busShown() ? "Route, stop, or how to get there" : over > 0 ? "On, off" : gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
           K{"H", "Live here"}, K{"R", "Find me"}, K{"ROWS", "Switches"}, K{"M", leave}}) {
       if ((*e.k == 'H' && (!gTown.on || busShown() || forSale())) || (!strcmp(e.k, "T") && !busCan())) continue;
       if (!strcmp(e.k, "ROWS") && !pads.on) continue;
+      if (!strcmp(e.k, "SHIFT T") && (!leaps || pads.on)) continue;
       x += ink.keys(x, y, e.k, 13) + 8;
       ink.text(FN_BODY, 16, x, y, Ink::C(Ink::PAPER), e.d);
       x += ink.width(FN_BODY, 16, e.d) + 24;

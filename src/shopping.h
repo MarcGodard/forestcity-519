@@ -25,6 +25,7 @@ static Look dressed(const Person &me, int outfit, int hair, int step) {
   return l;
 }
 
+static bool prowls(vec3 door);  // burgle.h: by night, the hours read: the next E is for the door itself
 static int storyOff(vec3 door);  // stories.h: percent he gets off there, for old times' sake
 struct Shopping {
   struct Door {
@@ -133,7 +134,7 @@ struct Shopping {
     dress(outfit, hair);
   }
   void step(float dt) {
-    if (!gTown.on || hero.hp <= 0) return;
+    if (!gTown.on || hero.hp <= 0 || denAt(hero.p)) return;  // behind its door already
     restT = std::max(0.f, restT - dt);
     look_(hero.p);
     Vehicle *c = hero.veh >= 0 && hero.mode == PM_CAR ? &cars.v[hero.veh] : nullptr;
@@ -150,12 +151,13 @@ struct Shopping {
       const float r = drive ? l - 9 : l;
       if ((r < best ? !at || !at->sells || d.sells : r < 3.4f && at && !at->sells && d.sells) && fabsf(hero.p.y - d.p.y) < 3.5f) best = r, at = &d;  // one that sells nothing only tells its hours: it stands back
     }
-    if (!at || restT > 0 || (c && len(c->v) > 1.5f) || hero.heat > 1) return;
+    if (!at || restT > 0 || gDash.owned() || (c && len(c->v) > 1.5f) || hero.heat > 1) return;
     const std::string name = gTown.text(at->name);
     const uint32_t s = at->seed;
     const std::string now = at->week ? at->week->now(gEnv.day, gEnv.hour) : "", label = at->week && now[0] == 'O' ? name + ", o" + now.substr(1) : name;
     if (at->week && (now[0] == 'C' || !at->sells)) {
       if (!foot) return;
+      if (sign == s && prowls(at->p)) return;
       if (gKeys.act) gKeys.act = false, signT = signT > 0 && sign == s ? 0 : 8, sign = s;
       return gDash.hint(signT > 0 && sign == s ? name + ": " + at->week->all() : name + ": " + now + ".   E: all hours", .2f);
     }

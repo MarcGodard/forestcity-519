@@ -110,6 +110,18 @@ struct Game {
     R.makeNoise();
     show(.1f);
     R.init(show);
+    if (bodyKit.load(); bodyKit.on) {
+      UARM = .268f, FARM = .256f, SHOULDER = .047f, BROAD = .957f;
+      std::vector<std::pair<int, const uint8_t *>> map;
+      std::vector<float> metre(bodyKit.map.size(), 1.f);
+      for (auto &q : bodyKit.map) map.push_back({q.s, q.px.data()});
+      for (auto &q : bodyKit.part)
+        if (q.kind == BodyKit::K_CLOTH) metre[q.tex - 2] = q.metre;
+      for (size_t i = 2; i < bodyKit.map.size(); i++)
+        if (bodyKit.map[i].metre > 0) metre[i - 2] = bodyKit.map[i].metre;
+      R.people(map, metre, bodyKit.layer("lashes") - 8);
+      for (auto &q : bodyKit.map) q.px = {};
+    }
     shields.init();
     R.wetGlass = [](const mat4 &m, vec3 e, float w, float h) { shields.draw(m, e, w, h); };
     ui.init();
@@ -137,6 +149,7 @@ struct Game {
     traffic.init();
     showToys();
     work.init();
+    burgle.init(), burgle.initWatch();
     trades.init();
     sportsBegin(), sportsMap();
     bank.init();
@@ -277,7 +290,7 @@ struct Game {
     Cost::Laps laps;
     laps.to("tick: player, keys");
     Input none;
-    const Input &k = control && !beam.on() && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) && !garages.busy() && !fair.keys(in) ? in : none;
+    const Input &k = control && !beam.on() && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) && !garages.busy() && !fair.keys(in) && !burgle.keys(in) ? in : none;
     Input mute;
     if (missions.ask && &k != &none) mute = k, mute.hit[K_ACT] = mute.down[K_ACT] = false;  // E answers the phone, not a bumper or a pump
     const Input &keys = missions.ask && &k != &none ? mute : k;
@@ -294,7 +307,7 @@ struct Game {
     gDash.blips.clear();
     hero.look = norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
     stuntStep(DT);
-    beam.hold(DT, keys);
+    beam.hold(DT, keys), beam.tell();
     player.step(keys, DT);
     if (hero.mode == PM_BOARD) {
       sk8.step(keys);
@@ -314,6 +327,9 @@ struct Game {
     lots.step(hero.p);
     rounds.step(DT);
     police.step(DT);
+    army.step(DT);
+    for (auto &q : army.wreck) traffic.stray.push_back({q.first, q.second, gTime});
+    army.wreck.clear();
     net.place();
     trains.step(DT);
     edge.step();
@@ -338,6 +354,7 @@ struct Game {
     sports.step(DT);  // his game has the keys as long as it lasts
     rails.step(DT);
     fair.step(DT);
+    burgle.hands(DT);  // a panel at a door: E is for that before anybody else asks
     if (fmodf(gTime, 1.f) < DT) thingsPage.tidy();
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
     tale::oak::work(DT);
@@ -360,6 +377,7 @@ struct Game {
     swept.step(DT);
     riding.ask(DT);   // at a stop: behind every door, see Keys
     rails.ask();
+    burgle.step(DT);  // a door is the last thing E is for
     friends.step(DT);
     missions.step(DT);
     net.step(DT);
@@ -475,6 +493,8 @@ struct Game {
     for (auto &q : lots.held) q.gone = false;
     shopping.restT = shopping.signT = 0, shopping.teller.clear();
     for (float &t : karma.restT) t = 0;
+    burgle.drop();
+    army = Army(), police.back = false;
     estate.back = 0, estate.idle.kind = 0, estate.rings.clear(), estate.old.clear();
     places.spent = places.earned = 0, places.sprayed = 0;
     missions.shift = 0, missions.streak = missions.level = missions.calls = 0, missions.bus = Missions::BusRun(), missions.where.clear();
@@ -482,7 +502,7 @@ struct Game {
     gEnv.slept = 0;
     moments.kept.clear(), moments.open = false;
     snd.play(SX_TAPE, .5f, 0, 1.2f);
-    saves.apply(d);
+    saves.apply(d), beam.told = -1;
     estate.old.clear();
     gEnv.day = Front::dayOf(d);
     shopping.dress(d.outfit, d.hair);
@@ -521,18 +541,14 @@ struct Game {
   void beamed() {  // in the dark: he is somewhere else, in the street as it is after any long way
     const int far_ = cam.mode;
     if (!beam.land()) return gDash.say("NOTHING THERE", "No free ground anywhere near.", 0xe8e4da, 3);
+    if (hero.veh >= 0)
+      for (auto &c : cars.v)  // what the place was chosen without: he stands there now, and Traffic::reset() lays the street round him
+        if (c.on && c.id != hero.veh && !c.his && !c.mission && !c.guest && cars.mate(c) != &cars.v[hero.veh] && len(hero.p - c.p) < cars.v[hero.veh].s().half.x + c.s().half.x + 1) cars.remove(c.id);
     settled();
     cam.mode = far_;
     moments.kept.clear(), moments.open = false;
     traffic.last = {1e6f, 0, 0};
     tick(false);
-    if (hero.veh >= 0)
-      for (auto &c : cars.v)  // the traffic knows nothing yet of him who stands there
-        if (c.on && c.id != hero.veh && !c.his && !c.mission && !c.guest && cars.mate(c) != &cars.v[hero.veh]) {
-          const vec3 e = hero.p - c.p;
-          const float far_ = len(e) - cars.v[hero.veh].s().half.x - c.s().half.x;
-          if (far_ < 4 || (far_ < 45 && dot(c.v, e) > len(c.v) * len(e) * .9f && len(c.v) > 1)) cars.remove(c.id);  // in his place, or too near to stop
-        }
     prev = cur;
   }
   void refund() {  // the wheel still turns: no money is lost on the way out
@@ -588,7 +604,7 @@ struct Game {
     stand.bought.insert(missions.bought_.begin(), missions.bought_.end());
     stand.d = saves.take(), stand.d.played = saves.held.played;
     stand.lies = hero.dead || hero.busted;
-    stand.p = hero.p, stand.yaw = hero.yaw, stand.look = hero.mode == PM_BOARD ? cam.yaw : mcam.yaw;
+    stand.p = burgle.outside(), stand.yaw = hero.yaw, stand.look = hero.mode == PM_BOARD ? cam.yaw : mcam.yaw;
     stand.board = hero.mode == PM_BOARD;
     stand.hp = hero.hp, stand.stamina = hero.stamina, stand.heat = hero.heat;
     stand.hour = gEnv.hour, stand.day = gEnv.day;
@@ -846,7 +862,9 @@ struct Game {
     if (mode == PLAY && in.hit[K_METHOD] && !stunt && !hero.dead && !hero.busted) {
       in.hit[K_METHOD] = false;
       mode = PAUSE;
+      const bool stop = Riding::afoot() && !riding.on && riding.stop >= 0 && riding.stood > .4f;  // its panel says so
       front.openMap(true);
+      if (stop && !busPage.on) busPage.toggle();
       return;
     }  // M is a grab in the air and the map everywhere else
     if (mode == PLAY && in.hit[K_HARD] && hero.mode == PM_FOOT && !hero.dead && !hero.busted && !missions.talking() && !places.busy()) {
@@ -1040,6 +1058,7 @@ struct Game {
     }
   }
   void scene(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {  // without anything written over it
+    gFolkEye = v.eye, gFolkEyeOn = true;
     R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
     R.insts.clear();
     R.lights.clear();
@@ -1114,6 +1133,7 @@ struct Game {
     garages.draw(v);
     customShop.drawBay(v);
     deeds.draw(b, s, v);
+    if (mode != REPLAY) burgle.draw(b, s, v);
     if (mode != REPLAY) cards.draw(b, v, s.t);
     laps.to("draw: moving mesh to the card (dyn.upload)");
     R.dyn.upload(m, true);
@@ -1126,6 +1146,11 @@ struct Game {
       const VehSpec &q = VEH[c.kind];
       const vec3 e = c.p + qrot(c.q, {-q.half.x - .2f, q.cy + q.half.y * .7f, 0});  // from the tail: nothing of the own car in the way
       R.rear = {true, e, e + qrot(c.q, {-10, -.55f, 0}), qrot(c.q, {0, 1, 0}), sim.seat, sim.over, shields.cap * .75f};
+      const VehS &own = s.veh_[s.veh];
+      if (const vec3 g = carArt.info[own.kind].glass; g.x != 0) {
+        const auto at = [&](float x, float y, float z) { return own.p + qrot(own.q, {g.x + x, g.y + y, z}); };
+        R.rear = {true, at(-.1f, 0, -g.z), at(-10.1f, -1.3f, -g.z - 2.5f), qrot(own.q, {0, 1, 0}), sim.seat, sim.over, 0, true, at(-.1f, 0, g.z), at(-10.1f, -1.3f, g.z + 2.5f)};
+      }
     }
     R.render(v, s.pos + vec3{0, .8f, 0}, fb, pw, ph);
   }

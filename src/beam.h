@@ -1,7 +1,9 @@
 // ============================================================================
 //  THE BEAM
 //      Shift+T on the big map and a click on it: he dissolves in light and
-//      stands there. Told to nobody: not in the help, the keys or the README.
+//      stands there. Told to him who has every card and every tape. For all
+//      others it takes Control too, and nobody tells them: not the help, the
+//      keys or the README.
 // ============================================================================
 
 struct Beam {
@@ -13,6 +15,18 @@ struct Beam {
   long pics = 0;
   bool parked = false;  // on a slope too he stands until he drives off
   bool on() const { return ph != OFF; }
+
+  int told = -1;
+  static bool keys(const Input &in) { return in.hit[K_T] && in.down[K_MANUAL] && (in.down[K_X] || cards.whole()); }  // K_X: Control
+  void tell() {  // when the last of them is found, and not at the start of a game that has them all
+    const int k = cards.whole();
+    if (told == 0 && k && !gEnv.live) {
+      gDash.say("EVERY CARD, EVERY TAPE", "The whole town is yours", 0xffc020, 6);
+      gDash.talk("NOTE, FOLDED SMALL", "Forty cards, sixty tapes. You have stood on every corner of this town, so it lets you skip the way there.", 9);
+      gDash.talk("NOTE, FOLDED SMALL", "Open the map, hold SHIFT and press T. Then click where you want to be.", 12);
+    }
+    told = k;
+  }
 
   // ---- when not: a line for the map, or null ----
   static const char *why() {

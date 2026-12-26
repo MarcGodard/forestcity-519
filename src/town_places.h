@@ -63,9 +63,20 @@ static void seatPlaces() {
     else
       JUMPS[i].p = far;
   }
+  static std::deque<std::string> parks;  // each park has its name on its own plan, few have one on the map
+  parks.clear();
   int used = 0;
-  for (auto &q : gTown.poi)
-    if (q.kind == 6 && used < SPOT_N - 1) SPOTS[++used].p = gTown.up({q.p.x, 1, q.p.y}), SPOTS[used].name = *gTown.text(q.name) ? gTown.text(q.name) : "SKATE PARK";
+  for (auto &t : gTown.thing)
+    if (const TownLook &l = gTown.looks[t.look]; l.is("type", "skatepark") && used < SPOT_MAX - 1) {
+      vec2 at{t.p.x, t.p.y};
+      for (auto &q : gTown.poi)
+        if (q.kind == 6 && len(q.p - at) < 60) at = q.p;
+      const std::string name = l.has("map") ? l.get("map") : "SKATE PARK";
+      if (l.has("map") && std::find(parks.begin(), parks.end(), name) != parks.end()) continue;  // one in two pieces
+      parks.push_back(name);
+      SPOTS[++used] = {parks.back().c_str(), gTown.up({at.x, 1, at.y}), 70, 60, 0, 0};
+    }
+  SPOT_N = std::max(8, used + 1);
   SPOTS[0].p = pavement(startAt() + vec3{12, 0, 14}) + vec3{0, .86f, 0};
   SPOTS[0].name = "THE SQUARE";
   for (int i = used + 1; i < SPOT_N && !gTown.district.empty(); i++) {
@@ -73,6 +84,7 @@ static void seatPlaces() {
     SPOTS[i].p = pavement({d.p.x, 0, d.p.y}) + vec3{0, .86f, 0};
     SPOTS[i].name = gTown.text(d.name);
   }
+  for (int i = 0; i < SPOT_N; i++) spotLevel(SPOTS[i]);
   static std::deque<std::string> names;
   const size_t nd = gTown.district.size();
   for (int i = 0; i < RACE_N && nd > 1; i++) {  // from one district to another by the quickest way

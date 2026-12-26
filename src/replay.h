@@ -1557,6 +1557,7 @@ struct ModeCam {
         indoor = false;
         for (auto &h : Kit::homes())
           if (vec3 q; len(h.door - vec2{s.pos.x, s.pos.z}) < 25 && h.inside(s.pos, q) && q.x > .35f) indoor = true;
+        indoor |= denAt(s.pos);
       }
       const bool aim = player.aiming && s.mode == PM_FOOT;
       D = mode == 1 ? 5.4f : mode == 2 ? 2.3f : 3.5f;
@@ -1839,7 +1840,7 @@ inline void Garage::people(float dt) {
       if (n.id < 0 || n.pose == PK_RAGDOLL || n.pose == PK_FALLEN || n.pose == PK_DRIVE || n.pose == PK_ENTER) continue;
       test(k, k, n.p);
     }
-    if (walking && hero.veh != i) test(NPC_ALL, PED_HERO, hero.p);
+    if (walking && hero.veh != i && player.push_ != i) test(NPC_ALL, PED_HERO, hero.p);
   }
 }
 // ---- tricks on two wheels ----------------------------------------------------

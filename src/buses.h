@@ -44,11 +44,29 @@ struct Buses {
   std::vector<std::vector<int>> lanes;  // of each half, from the middle outwards, without the one to turn left from
   std::vector<std::pair<int, int>> active;  // trips under way and their dates
   std::set<std::pair<int, int>> gone;       // whose bus is wrecked or stolen
+  std::set<std::pair<int, int>> called;     // which have been at the pole he stands at
   double lookT = -1e9;
   long tick = 0;
   int waiting = -1;  // the pole he stands at, of townStops()
   static int poleId(const Halt &h) { return transit.way[transit.trip[h.trip].way].stop[h.k].pole; }
   bool follow = false;  // he goes by a plan of the page, see bus_page.h
+  struct Mine {         // the ride of it that is on, or comes next once he stands at its stop
+    int from = -1, to = -1, trip = -1, date = 0, a = 0;
+    double dep = 0;
+    vec3 pole;
+  } mine;
+  bool comes() const {  // the bus he waits for is about, only late
+    for (auto &q : run)
+      for (size_t i = q.next; q.on && i < q.stop.size(); i++)
+        if (q.stop[i].trip == mine.trip && q.stop[i].k == mine.a) return true;
+    return false;
+  }
+  bool serves(const Run &q) const {  // it still goes from there to where he gets off
+    if (mine.to < 0 || !q.to() || transit.way[transit.trip[q.to()->trip].way].no != transit.way[transit.trip[mine.trip].way].no) return false;
+    for (size_t i = q.next; i < q.stop.size(); i++)
+      if (q.stop[i].stop == mine.to) return true;
+    return false;
+  }
   Rng r{4711};
 
   bool tell = false;  // for tests: why one is gone
@@ -183,9 +201,9 @@ struct Buses {
     return p * .2f;
   }
   // Nobody comes along the street so near that it could not turn out of it, or into it, there.
-  bool free(const Run &q, vec3 at, uint32_t me) const {
+  bool free(const Run &q, vec3 at, const Agent &me) const {
     for (auto &a : traffic.ag) {
-      if (!a.on || a.gen == me || a.v < 1.5f || fabsf(a.p.y - at.y) > 4) continue;
+      if (!a.on || &a == &me || a.v < 1.5f || fabsf(a.p.y - at.y) > 4 || (me.st == Traffic::T_DRIVE && dot(a.dir, me.dir) > .8f)) continue;  // who goes along with it in the street passes beside or behind it
       const vec3 d = flat(at - a.p);
       const float x = dot(d, a.dir), z = fabsf(d.x * a.dir.z - d.z * a.dir.x);
       if (x > -4 && x < a.v * 3.6f + 9 && z < 5) return false;
@@ -282,6 +300,9 @@ struct Buses {
         m -= 5;
       }
     }
+    if (waiting >= 0)  // it found no room on the road before: then it is a little late, and not already past him
+      for (auto &h : q.stop)
+        if (h.trip == t && poleId(h) == waiting && h.m < m + 2 && h.dep > now - 240 && !called.count({t, date})) m = std::max(0.f, h.m - 90 - 70 * (tick / 30 % 5));  // from where he does not see it come out of nothing
     q.next = 0;
     while (q.next + 1 < q.stop.size() && q.stop[q.next].m < m - 2) q.next++;
     const Agent *a = nullptr;
@@ -379,6 +400,7 @@ struct Buses {
     const double now = Transit::now();
     if (lookT > now + 60 || lookT < now - 600) lookT = -1e9;
     if (gone.size() > 200) gone.clear();
+    if (waiting < 0) called.clear();
     for (size_t k = 0; k < run.size(); k++)
       if (run[k].on) drive(run[k], (int)k, now, dt);
     if (tick % 30 == 0) around(false);
@@ -499,7 +521,7 @@ struct Buses {
     // off the street?
     if (a.st == Traffic::T_DRIVE && q.it + 1 < q.item.size() && q.item[q.it + 1] < 0 && !gMap.lane[a.plan[0]].link) {
       if (const float left = q.enter[q.it + 1] - m; left < 60) {
-        if ((tick + k) % 12 == 0) q.clear = q.dares > 0 || free(q, raw(q, q.enter[q.it + 1] + 1), a.gen);
+        if ((tick + k) % 12 == 0) q.clear = q.dares > 0 || free(q, raw(q, q.enter[q.it + 1] + 1), a);
         q.blocked = left < 3 && a.v < .1f ? q.blocked + dt : 0;
         if ((left < .4f || (left < 9 && q.still > 4 && q.clear)) && !q.here) {  // its lane may end a little before
           q.it++, q.m = q.enter[q.it];
@@ -526,6 +548,7 @@ struct Buses {
   }
   void pass(Run &q) {  // that stop is behind it
     const Halt was = q.stop[q.next];
+    if (poleId(was) == waiting) called.insert({was.trip, q.date});
     const uint32_t seats = was.last ? 0 : gBusLook[q.gen].seats;
     q.next++;
     q.asked = q.serve = q.bell = false;
@@ -678,7 +701,7 @@ struct Buses {
     const bool joins = q.it + 1 < q.item.size() && q.item[q.it + 1] >= 0;
     const float J = joins ? q.enter[q.it + 1] - q.m : 1e9f;
     if (J < 40 && J > 2) {
-      if ((tick + i) % 12 == 0) q.clear = q.dares > 0 || free(q, raw(q, q.enter[q.it + 1] + 1), a.gen);
+      if ((tick + i) % 12 == 0) q.clear = q.dares > 0 || free(q, raw(q, q.enter[q.it + 1] + 1), a);
       if (!q.clear) want = std::min(want, halt(std::max(0.f, J - nose - 3.5f), a.v));
     }
     // whatever stands before it

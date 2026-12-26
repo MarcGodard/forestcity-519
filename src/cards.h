@@ -132,6 +132,7 @@ struct Cards {
     for (int i = 0; i < N; i++) n += has(i);
     return n;
   }
+  bool whole() const { return here() && count() == N && places.tapes == TAPE_N; }  // and every lost tape: beam.h is his for good
   bool full(int s) const { return (have >> (s * SET) & 31) == 31; }
   bool told(int i) const { return have && (i % SET == 0 || has(i - 1) || has(i)); }  // has read the riddle of it
   static bool out(const Card &c) { return c.when == ALWAYS || (c.when == NIGHT ? gEnv.hour >= 20.5f || gEnv.hour < 5.5f : Snow::lies()); }

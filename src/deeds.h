@@ -194,7 +194,10 @@ struct Deeds {
   }
   void stop() { way.clear(); }
   void step_(float dt, const std::string &name) {
-    if (hero.mode != PM_FOOT || hero.heat > 0 || !player.led) return stop();  // he has thought better of it
+    if (hero.mode != PM_FOOT || hero.heat > 0 || !player.led || gKeys.act.hit) return gKeys.act.hit = false, stop();  // he has thought better of it
+    float left = len(flat(way[0] - hero.p));
+    for (size_t i = 1; i < way.size(); i++) left += len(flat(way[i] - way[i - 1]));
+    gDash.own((at.built && at.c.door.size() < 2 ? "In by the front door" : "In by the nearest door") + (left > 12 ? fmt(", %.0f m.", ceilf(left / 5) * 5) : std::string(".")) + "  Any key: stop");
     vec3 d = flat(way[0] - hero.p);
     if (len(d) < .45f) {
       way.erase(way.begin());

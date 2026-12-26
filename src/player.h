@@ -20,6 +20,7 @@ static Skel rideSkel();  // riding.h
 static void rideKeys(const Input &in);
 static Skel sportSkel();  // sports.h
 static void sportKeys(const Input &in);
+static bool denAt(vec3 p);  // burgle.h: a room behind a door, where he sees out of his own eyes
 struct Player {
   // ---- state ----
   enum Act { A_MOVE, A_AIR, A_LAND, A_ROLL, A_CLIMB, A_VAULT, A_FENCE, A_HIT };
@@ -447,7 +448,7 @@ struct Player {
   // Vehicles push him about, and knock him down when they come fast enough. Returns true when he went flying.
   bool meetCars() {
     for (auto &c : cars.v) {
-      if (!carNear(c, hero.p, .6f) || (c.id == ignoreCar && ignoreT > 0) || c.id == plat || c.id == target) continue;
+      if (!carNear(c, hero.p, .6f) || (c.id == ignoreCar && ignoreT > 0) || c.id == plat || c.id == target || c.id == push_) continue;
       for (float h : {.32f, .85f, 1.4f}) {
         vec3 at = hero.p + vec3{0, h, 0}, n;
         float d = carBall(c, at, .28f, n);
@@ -696,6 +697,7 @@ struct Player {
       climbing(dt);
       return;
     }
+    if (pushing(in, dt)) return;
     vec3 w = wish(in);
     arms(in, dt);
     if (hero.mode != PM_FOOT) return;
@@ -1180,6 +1182,7 @@ struct Player {
     if (c.health <= 0) c.fireT = std::max(c.fireT, 4.6f);
   }
 
+  static void armour(int i, vec3 p, vec3 dir, float size);  // his gun hits another one, see army.h
   // How far along a ray somebody of height h and half width r stands, or 1e9.
   static float onPerson(vec3 o, vec3 d, vec3 p, float h, float r = .27f) {
     const float a = d.x * d.x + d.z * d.z, x = o.x - p.x, z = o.z - p.z, b = x * d.x + z * d.z, q = b * b - a * (x * x + z * z - r * r);
@@ -1351,6 +1354,71 @@ struct Player {
     W.version++;
     snd.play(SX_CLICK, .8f, 0, .7f);
     beginEnter(i);
+    return true;
+  }
+  // ---- pushing: beside the open driver's door of a car nobody sits in, one hand on the wheel and one on the door ----
+  int push_ = -1;  // the car, while he holds E
+  float stuckT = 0;
+  static bool pushable(const Vehicle &c) { return !twoWheels(c) && !flies(c.kind) && !armoured(c.kind) && c.kind != VK_TRAILER && c.s().mass < 4000; }
+  vec3 pushSpot(const Vehicle &c) const {
+    vec3 p = c.at({c.s().door.x - .12f, 0, homeSide(c) * (c.s().half.z + .03f)});
+    p.y = floorAt(p, c.p.y + .75f);
+    return p;
+  }
+  bool pushing(const Input &in, float dt) {
+    const int was = push_;
+    push_ = -1;
+    int at = -1;
+    float d = was >= 0 ? 1.5f : .75f;
+    if (act == A_MOVE && ground && !aiming && sinceMode > .4f)
+      for (auto &c : cars.v)
+        if (c.on && c.driver == DR_NONE && c.s().cls == VC_CAR && c.kind != VK_TRAILER && !flies(c.kind) && !c.guest && !c.kept && !c.locked && !c.wrecked && c.health > 0 && c.up().y > .8f && fabsf(c.p.y - hero.p.y) < 1.2f && (was >= 0 ? c.id == was : len(c.v) < 1))
+          if (const float l = len(flat(pushSpot(c) - hero.p)); l < d) d = l, at = c.id;
+    if (at < 0) {
+      if (was >= 0) closing = was, closeT = .1f;
+      return false;
+    }
+    Vehicle &c = cars.v[at];
+    if (len(hv) > 2 && was < 0) return false;  // he only runs past
+    if (was < 0 && Keys::spoken(Keys::RANKS) && gTime - atPump > .3f) return false;  // E is for something else here
+    const vec3 to = pushSpot(c);
+    const bool on = pushable(c) && in.down[K_ACT] && (was >= 0 || in.hit[K_ACT]), room = !on || roomAt(to, at);
+    if (!on || !room) {
+      if (was >= 0) closing = was, closeT = .1f;
+      if (!room) gDash.hint("No room beside it", 1.5f);
+      else if (pushable(c)) gDash.hint("Hold E: push it. W, S and A, D to steer", .2f);
+      else if (c.fuel <= 0 || in.down[K_ACT]) gDash.hint("Too heavy to push", .2f);
+      refuel(c, in, dt);
+      return false;
+    }
+    const float side_ = homeSide(c), go_ = in.along();
+    const vec3 F = norm(flat(c.fwd()));
+    atPump = gTime, Keys::claim(), gKeys.act = false;
+    if (was < 0) blend(.2f), snd.play(SX_DOOR, .5f), hero.weapon = WP_FISTS, c.lane = -1, stuckT = 0;
+    push_ = at;
+    if (go_ != 0) c.idle = 0;  // else it comes to rest like any other
+    c.mode = VM_SIM, c.engine = false, c.pushed = c.his = true;
+    c.in = VehCtl();
+    c.in.thr = go_, c.in.steer = in.across(), c.in.hand = go_ == 0;
+    c.door = std::min(.8f, std::max(0.f, c.door) + dt * 3.6f);
+    const float v = c.speed();
+    hv = flat(carVel(c, hero.p));
+    hero.p += hv * dt + flat(to - hero.p) * std::min(1.f, 9 * dt);
+    hero.p.y = damp(hero.p.y, floorAt(hero.p, hero.p.y + .45f), 16, dt);
+    hero.v = hv;
+    hero.yaw = lerpAng(hero.yaw, atan2f(F.z, F.x), std::min(1.f, 9 * dt));
+    lean = 0, acc = damp(acc, go_ * .5f, 6, dt), idleT = 0, idleClip = -1;
+    phase += fabsf(v) * dt * TAU / strideOf(fabsf(v));
+    step_(fabsf(v));
+    const auto &f = carArt.info[c.kind];
+    const float a = c.door * 1.12f, kx = gFit[c.kind].x;
+    lever[side_ < 0] = c.at(f.helm + vec3{-.03f, f.helmR * .25f, side_ * f.helmR * .95f});
+    lever[side_ > 0] = c.at({c.s().door.x + .52f * kx - .86f * kx * cosf(a), std::min(c.s().cy + c.s().half.y - .06f, 1.42f), side_ * (c.s().half.z + .86f * kx * sinf(a))});  // upper corner of its frame
+    leverEye = hero.p + F * 9.f + vec3{0, 1.2f, 0}, leverOn = true, stowT = .4f;
+    stuckT = go_ != 0 && fabsf(v) < .08f ? stuckT + dt : 0;
+    if (stuckT > 1.5f) gDash.hint(F.y + c.fwd().y * sgn(go_) > .02f ? "Too steep to push" : "Something is in the way", .2f);
+    if (go_ == 0) refuel(c, in, dt);
+    meetCars();
     return true;
   }
   void beginEnter(int i) {
@@ -1813,8 +1881,9 @@ struct Player {
       for (auto &q : gTown.poi)
         if (q.kind == 1 && len(q.p - vec2{c.p.x, c.p.z}) < best && std::none_of(burnt.begin(), burnt.end(), [&](vec2 b) { return len(b - q.p) < 50; })) best = len(q.p - vec2{c.p.x, c.p.z}), at = q.p;
       if (best < 1e8f) gDash.blip(gTown.up({at.x, 1, at.y}), 0xff9a2a, BI_GAS, true, "GAS");
-      if (c.fuel <= 0) gDash.hint("Out of gas. Get another car, or push on to a station.", .2f);
-      else if (c.fuel < .08f) gDash.hint("Nearly out of gas: the pump on the map is a station.", .2f);
+      if (c.fuel <= 0 && c.id == hero.veh)
+        gDash.hint(c.s().cls != VC_CAR ? "Out of gas. W: walk it to the pump on the map" : pushable(c) ? "Out of gas. Get out and push: hold E at the driver's door" : "Out of gas, and too heavy to push. Get another one.", .2f);
+      else if (c.fuel < .08f && c.fuel > 0) gDash.hint("Nearly out of gas: the pump on the map is a station.", .2f);
     }
     if (len(c.v) > .6f || c.fuel > .985f) {
       litres = 0;
@@ -1834,6 +1903,7 @@ struct Player {
     if (!in.down[K_ACT]) return gDash.hint(litres > 0 ? fmt("%.1f litres, $%.2f. Hold E for more.", litres, litres * 1.429f) : std::string("Hold E: fill up, $1.429 a litre"), .2f);
     if (hero.cash <= 0) return gDash.hint("No money, no gas.", .2f);
     const float q = std::min(size / 9 * dt, (1 - c.fuel) * size);
+    if (c.fuel <= 0 && c.s().cls != VC_CAR) c.engine = true;
     c.fuel += q / size;
     litres += q;
     owed += q * 1.429f;
@@ -1850,7 +1920,7 @@ struct Player {
   void gunner(Vehicle &c, const Input &in, float dt) {
     const bool light = c.kind == VK_LAV;  // 25 mm, 200 rounds a minute, instead of a shell now and then
     const vec3 RING = light ? LAV_RING : TANK_RING, GUN = light ? LAV_GUN : TANK_GUN, ring = c.at(RING + vec3{0, GUN.y, 0}), f = camLook;
-    if (!lookBack) {  // the gun stays where it is while he looks behind
+    if (!lookBack && c.beaten < .75f) {  // the gun stays where it is while he looks behind
       const vec3 o = camEye + f * std::max(0.f, dot(ring - camEye, f));  // what is between a camera behind him and his own turret is not in the sight
       // No help here: the turret is quick enough, and a gun that is drawn to people fights the hand. Only how far off the thing in the middle is counts, never what stands beside it.
       float far_ = trains.ray(o, f, carsRay(o, f, W.ray(o, f, 300, true), nullptr, c.id));
@@ -1867,12 +1937,14 @@ struct Player {
     c.loadT = std::max(0.f, c.loadT - dt);
     const quat q = qmul(qaxis({0, 1, 0}, -c.aim), qaxis({0, 0, 1}, c.tilt));
     const vec3 d = c.dir(qrot(q, {1, 0, 0})), m = c.at(RING + qrot(qaxis({0, 1, 0}, -c.aim), GUN) + qrot(q, {light ? LAV_BARREL : TANK_BARREL, 0, 0}));
+    int struck = -1;
     Trains::Struck wagon;
-    float t = trains.ray(m, d, carsRay(m, d, W.ray(m, d, 300, true), nullptr, c.id), &wagon);
+    float t = trains.ray(m, d, carsRay(m, d, W.ray(m, d, 300, true), &struck, c.id), &wagon);
     const float bare = t;
     t = std::min(t, landRay(m, d, t));
     for (auto &n : life.npc)
       if (n.on && n.rag < 0) t = std::min(t, onPerson(m, d, n.p, 1.8f));
+    if (t < bare || wagon.run >= 0) struck = -1;
     if (t < bare) wagon.run = -1;
     auto &air = police.heli;
     const float up = dot(air.p - m, d);
@@ -1896,7 +1968,7 @@ struct Player {
       if (bird) {
         air.hp -= .12f, fx.sparks(air.p, way * -3.f, 10);
       } else if (got < 299) {  // the round bursts: sparks and dust, no crater
-        if (hit >= 0) cars.hurt(hit, p, way, .35f, DR_PLAYER);  // two of them stop a police car
+        if (hit >= 0) armoured(cars.v[hit].kind) ? armour(hit, p, way, .3f) : cars.hurt(hit, p, way, .35f, DR_PLAYER);  // two of them stop a police car
         splinters(p - way * .1f, DR_PLAYER, who);
         fx.sparks(p, way * -3.f, 12);
         fx.dust(p - way * .15f, way * -1.2f + vec3{0, .6f, 0}, .35f);
@@ -1917,6 +1989,7 @@ struct Player {
     gEvents.push(EV_SHOT, m, 1, -1, 0);
     shake = std::max(shake, .55f);
     if (wagon.run >= 0 && !bird) trains.struck(wagon, 1), noiseAt(SX_THUD, aimAt, 1.3f, .35f), police.crime(1.5f, 4, aimAt, true);
+    if (struck >= 0 && !bird) armour(struck, aimAt, d, 1);
     cars.blast(aimAt - d * .2f, DR_PLAYER, c.id);
     if (bird) air.hp = 0;
   }
@@ -2018,6 +2091,10 @@ struct Player {
                                                : "The right trigger opens the throttle, the left one closes it and brakes. Above 100 km/h pull the left stick back to climb; to the side it banks."
                    : c.kind == VK_HELI ? "SPACE climbs, SHIFT sinks. W and S tilt it forward and back, A and D turn. Let the rotor get up to speed first."
                                      : "W opens the throttle, S closes it and brakes. Above 100 km/h pull up with SPACE; SHIFT pushes the nose down, A and D bank.", .2f);
+    }
+    if (c.beaten >= .5f) {  // a track off: it turns, and that is all. On eight wheels it crawls
+      if (c.kind == VK_TANK) k.thr = 0, k.brk = std::max(k.brk, .3f);
+      else k.thr = fabsf(v) > 1.4f ? 0 : k.thr * .3f;
     }
     c.in = two ? bikeCtl(in, c) : k;
     hero.p = two ? bikePos(c) : c.p;
@@ -2366,6 +2443,7 @@ struct Player {
     if (over) {
       ending(dt);
     }
+    if (hero.mode != PM_FOOT && push_ >= 0) closing = push_, closeT = .1f, push_ = -1;
     if (hero.mode == PM_BOARD) {
       nearVeh = -1;
       aboard(k);
@@ -2397,7 +2475,7 @@ struct Player {
     m.lean = lean;
     m.acc = acc;
     m.crouch = std::max(sneaking ? .8f : 0, dip);
-    if (aiming && m.speed > .1f) m.dir = wrapPi(atan2f(hv.z, hv.x) - hero.yaw);
+    if ((aiming || push_ >= 0) && m.speed > .1f) m.dir = wrapPi(atan2f(hv.z, hv.x) - hero.yaw);
     const float grip = hero.weapon ? 1.f : 0;
     if (act == A_CLIMB || act == A_VAULT || act == A_FENCE) {
       float sc;
@@ -2486,6 +2564,7 @@ struct Player {
       o.spine = norm(o.spine - flat(slope) * .35f);
       for (int q = 0; q < 2; q++) (q ? o.haR : o.haL) += U * .28f + cross(F, U) * (q ? .24f : -.24f);
     }
+    if (push_ >= 0) o.spine = norm(o.spine + F * (.22f * leverW));
     if (leverW > .02f)
       for (int q = 0; q < 2; q++) reachTo(o, q, lever[q], -U + cross(F, U) * (q ? .5f : -.5f), leverW, U * -.11f * leverW), o.look = norm(lerp(o.look, norm(leverEye - b - U * 1.6f), .7f * leverW));
     if (grip > 0 && aimW < .5f && leverW < .5f)
@@ -2770,7 +2849,8 @@ struct Player {
       return;
     }
     if (s.mode == PM_CAR && s.veh >= 0 && noCabin(s.veh_[s.veh].kind)) return;  // inside
-    if (hide || len(v.eye - s.sk.j[J_HEAD]) < .42f) return;
+    const vec3 over = v.eye - s.sk.j[J_HEAD];
+    if (hide || denAt(s.pos) || len(over) < .42f || (s.mode == PM_FOOT && over.y > 0 && over.y < .9f && len(flat(v.eye - s.pos)) < .25f)) return;  // the last: he crouches in a room and sees out of his own eyes
     drawPerson(b, s.sk, look, 0);
     drawItem(s.sk, s.item, s.aim);
     lit(b, s);
@@ -4176,6 +4256,13 @@ void Police::drive(int i, float dt) {
     return;
   }
 
+  if (back && m.law && d < 90) {  // out of the way of the guns
+    const float to = dot(norm(flat(hero.p - c.p)), c.fwd());
+    c.in = VehCtl();
+    if (d < 70 && fabsf(to) > .3f) c.in.thr = to > 0 ? -.8f : .7f;
+    else c.in.brk = 1;
+    return;
+  }
   // after the player
   static const float cap[] = {20, 26, 31, 35, 39, 44};
   top = clampf(hv * (st > 4 ? 1.12f : 1.f) + 4 + std::min(d, 110.f) * (st > 4 ? .18f : .10f), 16, cap[st]);
@@ -4496,7 +4583,7 @@ void Police::dispatch(float dt) {
     }
   if (spawnT <= 0) {
     spawnT = .5f;
-    if (n < cars_[st]) {
+    if (n < cars_[st] && !back) {
       vec3 p;
       float yaw;
       if (adopt())

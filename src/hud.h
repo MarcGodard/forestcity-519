@@ -482,9 +482,11 @@ struct Hud {
     const float xr = ink.W - 28;
     float y = 24;
     if ((double)hero.cash != cashFrom && fabs((double)hero.cash - cashFrom) > .5) {
-      gain = (long)((double)hero.cash - cashFrom);
+      const long d = (long)((double)hero.cash - cashFrom);
+      const bool on = cashT < 2.4f && (d > 0) == (gain > 0);  // dollar by dollar at the pump: one sum that grows, not a blink for each
+      gain = on ? gain + d : d;
       cashFrom = (double)hero.cash;
-      cashT = 0;
+      cashT = on ? .2f : 0;
     }
     cashT += dt;
     cash = chase(cash, (double)hero.cash, dt, 30);
@@ -517,17 +519,16 @@ struct Hud {
     const std::string clk = Env::clock(gEnv.hour);
     const float ga = cashT < 2.6f && gain ? sat(cashT * 8) * sat((2.6f - cashT) * 5) : 0;
     {
-      Ink::Dim d(ink, 1 - ga);
       ink.text(FN_DIN, 25, x, y + 11, C(Ink::PAPER), clk, 1, ol(2, Ink::NIGHT, 1));
       ink.text(FN_DIN, 15, x, y - 8, C(Ink::PAPER, .9f), Env::date(gEnv.day), 1, ol(1.6f, Ink::NIGHT, 1));
       ink.icon(gEnv.rain > .1f ? gEnv.white > .5f ? IC_SNOW : IC_RAIN : gEnv.fog > .25f ? IC_FOG : gEnv.night() > .5f ? IC_MOON : IC_SUN, x - ink.width(FN_DIN, 25, clk) - 15, y + 10.5f, 18, C(Ink::PAPER), ol(1.8f));
-    }  // what came in or went out takes the place of the clock for a moment
+    }
     bool up = gain > 0;
     float fl = sat(1 - cashT / 1.2f);
     vec3 cc = lerp(rgb(Ink::PAPER), rgb(up ? Ink::GO : Ink::STOP), fl);
     roll(FN_STEN, 37, x, y + 43, cash, {cc.x, cc.y, cc.z, 1}, ol(2.6f, Ink::NIGHT, 2), "$");
     if (ga > 0)
-      ink.text(FN_STEN, 23, x, y + 9 + 6 * (1 - sat(cashT * 6)), C(up ? Ink::GO : Ink::STOP, ga), std::string(up ? "+$" : "-$") + commas(labs(gain)), 1,
+      ink.text(FN_STEN, 23, x - ink.width(FN_STEN, 37, "$" + commas(hero.cash)) - 22, y + 45, C(up ? Ink::GO : Ink::STOP, ga), std::string(up ? "+$" : "-$") + commas(labs(gain)), 1,
                ol(2.4f, Ink::NIGHT, 1));
     // health and armour
     y += 80;
@@ -1681,6 +1682,7 @@ struct Hud {
       if (s.mode == PM_RIDE && gRail.on == 1) row = {{"E", "Sleep until there"}, {"F", "Get off"}, {"C", "Camera"}, {"M", "Map"}};
       else if (s.mode == PM_RIDE && gRail.on == 9) row = {{"E", "Let me out"}, {"MOUSE", "Look around"}, {"C", "Camera"}, {"M", "Map"}};
       else if (s.mode == PM_RIDE && gRail.on) row = {{"W S", "Up, down, walk"}, {"SPACE", "Jump"}, {"X", "Get down"}, {"F", "Off"}, {"C", "Camera"}, {"M", "Map"}};
+      else if (s.mode == PM_RIDE && gRideList) row = {{"E", "Go there"}, {"T", "Next"}, {"W S", "Up, down"}, {"F", "Close the list"}, {"C", "Camera"}, {"M", "Map"}};
       else if (s.mode == PM_RIDE && gRideOut) row = {{"E", "Get off"}, {"F", "By the other door"}, {"T", "Ride on to a stop"}, {"C", "Camera"}, {"M", "Map"}};
       else if (s.mode == PM_RIDE) row = {{"E", "Ring the bell"}, {"F", "Stand up, sit down"}, {"W S", "Along the aisle"}, {"T", "Ride on to a stop"}, {"C", "Camera"}, {"M", "Map"}};
       if (s.mode == PM_SPORT) row = sportRow();
@@ -1708,12 +1710,13 @@ struct Hud {
       }
       rideA = damp(rideA, ride ? 1.f : 0.f, 12, dt);
       if (rideA > .02f) {
-        Ink::Dim d(ink, rideA);
+        const bool second = stealing && gBusOffer && rideName == "City Bus";  // E gets him on, and comes first
+        Ink::Dim d(ink, second ? rideA * .55f : rideA);
         std::string m = std::string(stealing ? "Steal the " : "Take the ") + rideName;
         const float kw = ink.keyW("F", 15.5f);
         float w = ink.width(FN_BODY, 19, m) + kw + 31;
         ink.plate(X - w * .5f, yb - 36, w, 34, .82f, 8);
-        ink.key(X - w * .5f + 12, yb - 19, "F", 15.5f, Ink::CAB);
+        ink.key(X - w * .5f + 12, yb - 19, "F", 15.5f, second ? Ink::PAPER : Ink::CAB);
         ink.text(FN_BODY, 19, X - w * .5f + kw + 19.5f, yb - 18.5f, C(0xffffff), m);
         take(X - w * .5f, yb - 36, w, 34);
         yb -= 42 * rideA;

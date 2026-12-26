@@ -366,8 +366,14 @@ struct WalkNet {
             }
           return r.atop ? gTown.onLand(at) : gTown.up(at);
         };
+        const auto wet = [&](float q) {  // where two streets meet at a flat angle the pavement of one would run on in the lanes of the other, and who walks there holds up a whole crossing
+          return !r.dips && gMap.nearest(point(q, std::max(r.hw, r.walk(s, q > 0 ? std::nextafter(q, 0.f) : q))), nullptr, {0, 0, 0}, false, 2) >= 0;
+        };
         auto run = [&](float start, float end) {
-          if (end - start < 4) return;
+          const bool first = start - a < 5, final = b - end < 5;
+          while (end - start > 7 && wet(start)) start += 1;
+          while (end - start > 7 && wet(end)) end -= 1;
+          if (end - start < 4 || wet(start) || wet(end)) return;  // a short piece amid a wide crossing: no pavement at all
           std::vector<vec3> p;
           p.push_back(point(start, r.walk(s, start)));
           if (steps.empty()) {
@@ -392,8 +398,8 @@ struct WalkNet {
           if (p.size() == 1 && len(last - p.back()) < 3.6f) return;
           p.push_back(last);
           const auto n = strip(p, r.core() ? SIDE : TOWN, -w, w);
-          if (start - a < 5) e[0].n[s] = n.front();
-          if (b - end < 5) e[1].n[1 - s] = n.back();
+          if (first) e[0].n[s] = n.front();
+          if (final) e[1].n[1 - s] = n.back();
         };
         // Clip runs to the corners. A loose end has only the link back.
         if (steps.empty()) run(a, b);
@@ -4647,6 +4653,8 @@ struct Traffic {
                    // shut: somebody is in the way of moving over; foe: what is in front, see Ob
     uint32_t ticket = 0;
     float knot = 0;  // seconds he has stood in a ring of cars who all wait for each other, below 0: it was his turn a moment ago
+    float hark = 0, heard = 0, nigh = 0;  // seconds he still minds a siren, for how long he has heard it by now, and how many metres behind him it is
+    int8_t from = 0, aside = 1;  // it comes up behind him, 1, or towards him, -1; and to which side he makes room, 1 right
     float part = 0;  // seconds left to make room for the siren of the player, from standing as well
     int edge = -1;   // the path at whose beginning he stands for that, over the line at a red light
     int lets = -1;  // for whom he has gone back, that one's gen, and how much longer he waits for him to get past
@@ -4696,8 +4704,8 @@ struct Traffic {
   struct Clash {
     int o;
     float a0, a1, b0, b1;
-    bool merge;
-  };  // where another path across the junction comes too close: stretch of this one, stretch of the other. merge: side by side for a while, not across
+    bool merge, big = false;
+  };  // where another path across the junction comes too close: stretch of this one, stretch of the other. merge: side by side for a while, not across. big: only for one that swings out
   struct Spot {
     vec3 p;
     float yaw = 0;
@@ -4768,6 +4776,7 @@ struct Traffic {
     bool soon = false;  // left after a chase: gone as soon as nobody sees it
   };
   std::vector<Stray> stray;
+  float rushed = -1e9f;  // gTime when the player last moved with his siren on
   int gaveUp = 0;  // drivers who could not steer back onto a lane and got out
   uint32_t slot[VEH_MAX] = {};  // gen of the car this module put in each slot of `cars`, 0 for other people's
   Rng r{313};
@@ -4834,6 +4843,8 @@ struct Traffic {
   float kerbRoom(const Agent &a, int lane, float s, float want) const;
   int beside(const Agent &a, float lat, float slack = .5f) const;  // who it is, see Ob, or -1; slack: metres more than his own length
   bool knotted(int i) const;
+  bool yields(const Agent &a) const;
+  bool leaves(const Agent &a, float lat) const;
   int blocker(const Agent &a, int n) const;
   int bump(const Agent &a) const;  // whom he would run into before he can stop, see Ob, or -1
   bool coming(const Agent &a, int lane, float s, float from, float to, float care = 1) const;
