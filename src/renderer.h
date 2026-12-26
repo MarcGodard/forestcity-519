@@ -1691,9 +1691,9 @@ in float vS; in vec3 vC; out vec4 o; uniform float uK; void main(){ o=vec4(vC*(u
 )GLSL";
 // The four samples of a pixel become one, the bright ones held back: by plain light a lamp or a glint a hundred times brighter than white makes white every pixel
 // of which it covers a corner, and such edges flicker as one moves. Alpha of water has 4 added, so its mean with the shore means nothing: what mirrors is averaged
-// without the 4 (squared, as FS_SSRMIX uses it) and the 4 comes back. Else a dotted line of black and white runs round every water and all that stands before it.
+// without the 4 (squared, as FS_SSRMIX uses it) and the 4 comes back. Else a dotted line of black and white runs round every water and all that stands before it. Glass and smoke before water pull alpha below 4: that mirrors nothing.
 static const char *FS_JOIN = R"GLSL(
-out vec4 o; uniform sampler2DMS uDepth; void main(){ vec3 c=vec3(0.); float a=0.,s=0.,sq=0.; bool sea=false; for(int i=0;i<4;i++){ vec4 t=texelFetch(uDepth,ivec2(gl_FragCoord.xy),i); float w=1./(1.+min(max(t.r,max(t.g,t.b))*uExp,3.)),m=t.a>2.?t.a-4.:t.a; sea=sea||t.a>2.; c+=t.rgb*w; a+=t.a; sq+=m*m; s+=w; } o=vec4(c/s,sea?4.+sqrt(sq*.25):a*.25); }
+out vec4 o; uniform sampler2DMS uDepth; void main(){ vec3 c=vec3(0.); float a=0.,s=0.,sq=0.; bool sea=false; for(int i=0;i<4;i++){ vec4 t=texelFetch(uDepth,ivec2(gl_FragCoord.xy),i); float w=1./(1.+min(max(t.r,max(t.g,t.b))*uExp,3.)),m=t.a>2.?clamp(t.a-4.,0.,1.):min(t.a,1.); sea=sea||t.a>2.; c+=t.rgb*w; a+=t.a; sq+=m*m; s+=w; } o=vec4(c/s,sea?4.+sqrt(sq*.25):a*.25); }
 )GLSL";
 static const char *FS_LINZ = R"GLSL(
 out vec4 o; uniform sampler2DMS uDepth; uniform mat4 uP; void main(){ o=vec4(uP[3][2]/(texelFetch(uDepth,ivec2(gl_FragCoord.xy)*2,0).r*2.-1.+uP[2][2])); }        // half-size view depth
