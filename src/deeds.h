@@ -124,6 +124,12 @@ struct Deeds {
     };
     const float K[] = {0, A, A + B, 2 * A + B}, s = along(c.local(hero.p));
     float least = 1e9f;
+    if (c.open)
+      for (auto &d : c.door)  // on the steps or in the doorway already: straight in
+        if (const vec2 e = c.local(hero.p) - d.p; fabsf(e.x * d.n.y - e.y * d.n.x) < d.w * .5f && dot(e, d.n) < 2.6f && dot(e, d.n) > -d.in - 1.1f) {
+          way = {at.spot(d.p - d.n * (d.in + 1.1f), Kit::Church::FL)};
+          return;
+        }
     for (auto &d : c.door) {
       const vec2 out = d.p + d.n * 2.6f;
       const float e = along(out);
