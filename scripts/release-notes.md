@@ -1,14 +1,19 @@
-## New in 0.2
+## New in 0.3
 
-- **Real London time and weather online.** If it rains on Richmond Street, it rains in the game. Alone, days, seasons and weather pass by themselves.
-- **Rose-coloured glasses** for whoever does a good deed: always summer, only for you.
-- **Drivers like in London:** fast ones, slow ones, buses in a hurry and now and then a student driver. Garbage day, too.
-- **Jobs:** ride share and deliveries on your phone with directions, a taxi meter, and work pays better.
-- **A bank** with savings and an investment that moves up and down.
-- **Shops keep their hours** where we know them.
-- **Five saved games** alone, and one character online that can start over.
-- **New instruments:** a dial for each kind of vehicle, a small computer on the bicycle, a thermometer with an ice warning.
-- **A real installer** for Windows and a disk image for the Mac.
+- **Friends:** trade numbers in the game, text each other and find each other on the map. One switch hides you. The numbers are game numbers, not real ones.
+- **Delaware Speedway:** the map now reaches west past Komoka, with stock car races on Friday nights from May to September and open laps on other days.
+- **Three stories and a short one:** One More Summer starts with Walt at Gibbons Auto on Glasgow Street. High Water starts with Iris on Wilson Avenue and an old photograph of the river. Oak Street is about the neighbours on one street and a long winter. Doreen on Dufferin Avenue has a kettle that is not hers. Find them under STORIES in the pause menu.
+- **City jobs:** plough the snow, drive the tow truck, collect the garbage, haul trailers, take back cars nobody paid for.
+- **The London bus:** the real routes, stops and times. Wait at a stop, pay, sit down, ring the bell. Your phone finds the way with changes.
+- **Winter outside:** skate in Victoria Park, play shinny, take a toboggan down the hill. In other seasons basketball, tennis, disc golf and fishing.
+- **Things to find:** gear with a small use each, a backpack, hidden tins with cards, the fair in September, and trains to ride on.
+- **Your car, your way:** paint, stripes, flames and rims at Forks Custom Works, Queens and Clarence.
+- **The real sky over London:** 8,400 stars, the planets and the moon where they really are, seen best away from the city lights.
+- **It looks more like London:** old brick and shop windows downtown, porches and yards, cars at the kerb, highways, people who look at you and stand in the bus.
+- **It sounds more like London:** crickets, rain on the window, quiet streets in fresh snow, a radio in a passing car.
+- **Steering** turns tighter with keys and controllers. Race cars and real steering wheels keep the true handling.
+- **Smoother:** the slowest places, above all a low sun behind trees, run much faster.
+- **Fixed:** the game could crash when a sign was knocked down.
 
 Test version. The game is not signed yet, so Windows and Mac ask once before they start it.
 

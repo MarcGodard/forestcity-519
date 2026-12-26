@@ -206,10 +206,10 @@
     const int id = Wrecks::id(t, i);
     const Wreck w = gWrecks.of(id);
     const Mark m = mark();
-    const size_t beds = bed.size();
+    const size_t beds = bed.size(), ways = homeWay.size();
     townBuilding(h, fine);
     if (w.down) {
-      bed.resize(beds);  // nothing is planted along rubble
+      bed.resize(beds), homeWay.erase(homeWay.begin() + ways, homeWay.end());  // nothing is planted along rubble, and no path leads to it
       vec3 col{.55f, .45f, .40f};
       float big = 0;
       for (size_t k = m.i; k + 2 < mesh.i.size(); k += 3) {  // what its walls were made of

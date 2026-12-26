@@ -1,6 +1,8 @@
 // ---- the loaded city ---------------------------------------------------------
 static void paintBikes();
 static void paintPlaces();
+#include <future>
+
 enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_WATER, TK_TOWN, TK_LAND };  // TK_TOWN: tile a, b of a city pack. TK_LAND: what lies beyond the loaded ones
 struct Tile {
   enum State { EMPTY, QUEUED, BUILT, LIVE };
@@ -25,6 +27,10 @@ struct Tile {
     std::vector<std::array<int, 3>> at;  // of each thing in it: its place among the props of the tile, first corner, how many
   } wood[16];
   GpuMesh bank, rink;  // ploughed snow, and ice, made when first wanted
+  std::future<Cooked> shovel;
+  Cooked heaps;
+  size_t sentBank = 0;
+  int cleared = 0;  // the banks: 1 on their way, 2 going to the card, 3 there
   int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0, prop0 = 0, nprop = 0;
   struct Fallen {  // heights of its walls and ledges before a building came down, by index
     std::vector<std::pair<int, vec3>> wall;
@@ -235,7 +241,7 @@ struct World {
     }
   }
   Ground groundTown(float x, float z, float yMax) const {
-    static const uint8_t surf[] = {SF_ASPHALT, SF_CONCRETE, SF_GRASS, SF_ASPHALT, SF_WATER, SF_GRASS, SF_DIRT, SF_DIRT, SF_GRASS, SF_GRASS, SF_ASPHALT, SF_CONCRETE, SF_CONCRETE, SF_CONCRETE, SF_DIRT, SF_GRASS, SF_CONCRETE, SF_ASPHALT, SF_ASPHALT};
+    static const uint8_t surf[] = {SF_ASPHALT, SF_CONCRETE, SF_GRASS, SF_ASPHALT, SF_WATER, SF_GRASS, SF_DIRT, SF_DIRT, SF_GRASS, SF_GRASS, SF_ASPHALT, SF_CONCRETE, SF_CONCRETE, SF_CONCRETE, SF_DIRT, SF_GRASS, SF_CONCRETE, SF_ASPHALT, SF_ASPHALT, SF_ASPHALT};
     TownClass k;
     vec3 n;
     const float y = gTown.height(x, z, yMax, &k, &n);
@@ -742,6 +748,8 @@ struct World {
     t.glass.free();
     for (auto &w : t.wood) w.m.free();
     t.bank.free(), t.rink.free();
+    t.sentBank = 0;
+    if (t.cleared == 3) t.cleared = 0;
     t.emit.clear();
     t.lights.clear();
     t.state = Tile::EMPTY;
@@ -1008,11 +1016,13 @@ struct World {
     LawSigns::paint();
     Kit::townSigns();
     Kit::paintPast();
+    Kit::paintFair();
     Kit::paintOval();
     ads.paint();
     if (gTown.on) Kit::paintSigns();
     paintBikes();
     paintPlaces();
+    CustomArt::init();
     gAtlas.finish();
     show(.56f);
     cell.resize(GX * GZ);
@@ -1154,8 +1164,14 @@ struct World {
         return;
       }
   }
+  int homeTime = -1;  // what hangs on the houses goes with the date, see Kit::homeTime
   void mend() {
     LAP("World::mend");
+    if (const int k = Kit::homeTime(gEnv.day); k != homeTime) {
+      for (auto &t : tile)
+        if (t->kind == TK_TOWN && homeTime >= 0 && t->state != Tile::EMPTY) t->stale = true;
+      homeTime = k;
+    }
     for (auto &t : tile) {
       if (t->kind != TK_TOWN) continue;
       if (t->again == Tile::BUILT) {
@@ -1195,11 +1211,21 @@ struct World {
     at(-112, 148, 20);
     for (auto &r : Grounds::rinks()) at(r.x, r.z, r.hl + 3);
   }
+  // The same with what stands at the fair in its days of September.
+  void fair(vec3 p) {
+    if (!Kit::fairTown() || fabsf(p.x - Kit::FAIR_X) > 300 || fabsf(p.z - Kit::FAIR_Z) > 300) return;
+    const float to = Kit::fairDay() ? 1024.f : -1024.f;
+    near(Kit::FAIR_X, Kit::FAIR_Z, 60, [&](int i, const Solid &) {
+      Solid &s = sol[i];
+      if (s.house == Kit::FAIR && (s.yb > -500) != (to > 0)) s.y0 += to, s.ya += to, s.yb += to;
+      return false;
+    });
+  }
   // Keeps the right tiles loaded around p; v lets it look ahead. Call once per frame. With block set it finishes everything in range before returning.
   void stream(vec3 p, vec3 v, bool block = false) {
     LAP("World::stream (lists)");
     if (block) ahead = {1e6f, 0, 1e6f};
-    if (gTown.on) farStream(p, block), mend(), ice(p), sendLamps();
+    if (gTown.on) farStream(p, block), mend(), ice(p), fair(p), sendLamps();
     for (;;) {
       std::vector<Tile *> want;
       int busy = 0;
@@ -1343,7 +1369,8 @@ struct World {
     horizon(eye);
     clearFelled();
     noSignal.clear();
-    int shovel = 1;
+    size_t room = 1 << 20;  // of snow banks to the card in one picture
+    int start = 2;          // threads for them
     R.statics.clear();
     R.glassy.clear();
     R.fades.clear();
@@ -1353,12 +1380,16 @@ struct World {
         for (auto &w : t->wood)
           if (w.m.n) R.statics.push_back(&w.m);
         if (gEnv.snow > .5f && t->kind == TK_TOWN) {
-          if (!t->bank.vb && shovel-- > 0) {
-            LAP("World::draw (townBanks: snow banks of a tile)");  // a millisecond each, so one to a picture
-            Kit k;
-            k.townBanks(gTown.get(t->a, t->b));
-            t->bank.commit(cook(k.mesh, 32));
+          if (!t->cleared && start) {
+            start--, t->cleared = 1;
+            t->shovel = std::async(std::launch::async, [q = &gTown.get(t->a, t->b)] {
+              Kit k;
+              k.townBanks(*q);
+              return cook(k.mesh, 32);
+            });
           }
+          if (t->cleared == 1 && t->shovel.wait_for(std::chrono::seconds(0)) == std::future_status::ready) t->heaps = t->shovel.get(), t->cleared = 2;
+          if (t->cleared == 2 && room && (t->heaps.i.empty() || t->bank.send(t->heaps, t->sentBank, room))) t->heaps = Cooked(), t->cleared = 3;
           if (t->bank.n && gTime - t->swap > SWAP) R.statics.push_back(&t->bank);
         }
         if (gEnv.season == Env::WINTER && t->kind == TK_TOWN && Waters::here() && t->dist({-112, 0, 148}) <= 0) {  // made by a machine: also in a green winter
@@ -1402,7 +1433,7 @@ struct World {
       }
       if (gEnv.lamps())
         for (auto &l : t->lights)
-          if (len(l.p - eye) < l.r + 160) R.light(l.p, l.c * (gEnv.night() * .5f), l.r, l.d, l.cone);
+          if (len(l.p - eye) < l.r + 160 && R.power(l.p) > .5f) R.light(l.p, l.c * (gEnv.night() * .5f), l.r, l.d, l.cone);
       drawProps(*t, eye, fwd);
     }
     if (gEnv.lamps())
@@ -1463,7 +1494,7 @@ static void lanternLights(vec3 eye) {
   for (auto &e : W.emit)
     if (e.kind == Kit::E_BONFIRE && Kit::pitParty()) R.light(e.p + vec3{0, .8f, 0}, vec3{1.f, .52f, .2f} * (3.4f + .5f * sinf(gTime * 9.1f) + .4f * sinf(gTime * 14.7f + 1)), 17);
   for (auto &e : W.emit)
-    if (e.kind == 5) {
+    if (e.kind == 5 && R.power(e.p) > .5f) {
       float d = len(e.p - eye);
       if (d < 75) v.push_back({d, e.p});
     }

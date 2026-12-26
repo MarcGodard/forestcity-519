@@ -18,9 +18,9 @@ struct Deeds {
   void reset(int day, bool food) { hinted = false, prayed = day, karma.box = food, at = Church(), stop(), lady = CastMember(), ladySt = 0, ladyT = 25; }
   static void gift(const char *who) {
     if (gear.has(Gear::ROSE)) return;
-    gear.give(Gear::ROSE);
+    const std::string where = gear.give(Gear::ROSE);
     gDash.talk(who, "Here, dear. These always helped me with the weather.");
-    gDash.say("ROSE-COLOURED GLASSES", "Yours now. Put them on under PAUSE, OPTIONS", 0xffa8c0, 6);
+    gDash.say("ROSE-COLOURED GLASSES", "Yours now. " + where, 0xffa8c0, 6);
   }
   static void good(float k, const char *why, const std::string &line, const char *who) {
     gift(who);
@@ -177,7 +177,7 @@ struct Deeds {
     if (hero.mode == PM_BOARD) player.leaveBoard();
     route();
     goT = slowT = 0, near_ = 1e9f;
-    player.guide = {1e-3f, 0, 0};
+    player.lead({1e-3f, 0, 0});
   }
   // Something else at arm's length that E is for: it comes first.
   bool nearer() const {
@@ -186,9 +186,9 @@ struct Deeds {
       if (q.price && len(flat(q.p - hero.p)) < 2.5f) return true;
     return len(flat(SAFE.p - hero.p)) < 3 || len(flat(MOTORS.p - hero.p)) < 3;
   }
-  void stop() { way.clear(), player.guide = {0, 0, 0}; }
+  void stop() { way.clear(); }
   void step_(float dt, const std::string &name) {
-    if (hero.mode != PM_FOOT || hero.heat > 0 || dot(player.guide, player.guide) == 0) return stop();  // he has thought better of it
+    if (hero.mode != PM_FOOT || hero.heat > 0 || !player.led) return stop();  // he has thought better of it
     vec3 d = flat(way[0] - hero.p);
     if (len(d) < .45f) {
       way.erase(way.begin());
@@ -215,7 +215,7 @@ struct Deeds {
       if (sat) gift("A LADY IN THE NEXT PEW"), prayed = gEnv.day, karma.add(karma.v < 0 ? 10.f : 6.f, "An hour of peace");
       return;
     }
-    player.guide = norm(d) * (way.size() < 2 ? .6f : 1.f);
+    player.lead(norm(d) * (way.size() < 2 ? .6f : 1.f));
   }
   void food() {
     if (!karma.box) return;

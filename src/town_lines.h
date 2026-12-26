@@ -697,3 +697,17 @@ struct TownLines {
   }
 };
 void Town::paint() { TownLines{*this}; }
+// Metres free between the outer lane and the kerb, s metres along r. side 0: to the right of p.
+static float kerbRoom(const TownRoad &r, int side, float s) {
+  if (!r.line || r.bike[side].kind) return 0;
+  const TownLine &l = *r.line;
+  const auto &C = l.cut[r.back && side ? 1 : 0];
+  if (C.empty()) return 0;
+  return r.back ? r.hw - fabsf(l.at(C.back(), s)) : r.hw - (side ? -l.at(C[0], s) : l.at(C.back(), s));
+}
+static bool kerbParks(const TownRoad &r, int side, float s) {
+  if (!r.town() || r.high() || r.tunnel() || r.ring() || r.rank < 2 || r.rank > 5 || r.spd > 17 || r.mid < 0) return false;
+  if (kerbRoom(r, side, s) > 2.25f) return true;
+  // on a narrow street of houses those who drive go round them, as anywhere: on one side of it only
+  return r.rank == 5 && r.fwd && r.back && r.cars() >= 4 && !r.bike[side].kind && (r.cars() >= 5.2f || side == (r.name & 1));
+}

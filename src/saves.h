@@ -20,6 +20,9 @@ struct SaveData {
   int sport[Sports::KEEP] = {};  // see sports.h
   int gigRides = 0, gigDrops = 0;
   long gigPaid = 0;
+  int trades[4] = {};  // jobs done and how well, see trades.h
+  float tradeCare[4] = {1, 1, 1, 1};
+  long tradePaid = 0;
   long bank[2] = {}, bankNew[2] = {}, bankEver = 0;  // see bank.h
   int bankOwn = 0, bankReal = 0, bankLuck = 0, bankWeek[Bank::WEEK] = {}, bankDays = 0;
   float bankRest = 0;
@@ -33,11 +36,16 @@ struct SaveData {
   Person person;
   std::vector<std::pair<int, unsigned>> rides;
   std::vector<std::string> tales;  // see Stories::save()
+  std::vector<Custom> dress;  // of each ride, see custom.h
   std::vector<std::string>
       skated, homes;  // homes: front doors of what he owns or rents, where he lives last, see homes.h. rides: kind and colour of what is his; skated: rails and ledges that have counted as new; coach: how far the first steps on the board are
   float armor = 0, karma = 0, hour = 17.1f, lap = 0, air = 0, top = 0, pin[2] = {};
   double secs = 0, way[4] = {};
-  uint64_t owned = Gear::FIRST, worn = Gear::FIRST;  // see gear.h
+  uint64_t owned = Gear::FIRST, worn = Gear::FIRST, with = Gear::OLD, cards = 0;  // see gear.h, cards.h
+  uint64_t armHome = 0;
+  int shotsHome[WP_N] = {};
+  int sip = 0;  // see things_page.h
+  int fairDay = -1, fairWon = 0;  // see fair.h
   bool food = false, gone = false, asked = false, pinned = false, edge = false;  // edge: has read how far the city goes; gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
   int day = 0;
   bool begun() const { return jobs || secs >= 1; }
@@ -63,6 +71,7 @@ struct SaveData {
     v.num("kinds", kinds, 0, 99);
     v.cars("rides", rides);      // the new kinds as their elders, so that an older game keeps the car
     v.shapes("shapes", rides);  // and what they really are
+    v.kits("custom", dress);
     v.num("ride", pick, 0, 31);
     v.num("murray", bought, 0, STOCK_N);
     v.num("outfit", outfit, 0, 9999);
@@ -77,12 +86,22 @@ struct SaveData {
     v.num("food", food, 0, 1);
     v.set("gear", owned, Gear::MOST);
     v.set("gear_worn", worn, Gear::MOST);
+    v.set("gear_with", with, Gear::MOST);
+    v.set("arms_home", armHome, WP_N);
+    v.row("ammo_home", shotsHome, WP_N, 0, 999);
+    v.set("cards", cards, Cards::N);
+    v.num("thermos", sip, 0, 99999);
+    v.num("fair_day", fairDay, -1, 99999);
+    v.num("fair_won", fairWon, 0, 7);
     v.num("gig_rating", gigStars, 1, 5);
     v.num("bus_coin", busCoin, 0, 1);
     v.row("sport", sport, Sports::KEEP, 0, 99999);
     v.num("gig_rides", gigRides, 0, 9999999);
     v.num("gig_deliveries", gigDrops, 0, 9999999);
     v.num("gig_earned", gigPaid, 0, 999999999);
+    v.row("trades", trades, 4, 0, 9999999);
+    v.row("trades_care", tradeCare, 4, 0, 1);
+    v.num("trades_earned", tradePaid, 0, 999999999);
     v.num("vesper_gone", gone, 0, 1);
     v.num("murray_rang", asked, 0, 1);
     v.set("guns", guns, WP_N);
@@ -130,6 +149,7 @@ struct SaveData {
   // What fits by itself but not together.
   void mend() {
     person.mend();
+    dress.resize(rides.size());
     guns |= 1;
     for (int i = 0; i < WP_N; i++)
       if (!(guns >> i & 1)) ammo[i] = 0;
@@ -218,6 +238,10 @@ struct SaveOut {
     for (auto &q : v) o += fmt(" %u", youthOf(q.first)), any |= newer(q.first);
     if (any) put(k, o);
   }
+  void kits(const char *k, std::vector<Custom> &v) {  // a line for each: its place among the rides, then the numbers
+    for (size_t i = 0; i < v.size(); i++)
+      if (v[i].any()) put(k, fmt(" %d ", (int)i) + v[i].hex());
+  }
   void names(const char *k, std::vector<std::string> &v, size_t = 0) {
     for (auto &q : v) put(k, " " + q);
   }
@@ -266,6 +290,13 @@ struct SaveIn {
     double a;
     for (auto &q : v)
       if (next(a)) q.first = younger(q.first, a > 0 && a < 99 ? (uint32_t)a : 0);
+  }
+  void kits(const char *k, std::vector<Custom> &v) {
+    if (!mine(k)) return;
+    int i = -1, n = 0;
+    if (sscanf(p, " %d %n", &i, &n) != 1 || i < 0 || i >= 32) return;
+    if (v.size() <= (size_t)i) v.resize((size_t)i + 1);
+    v[(size_t)i] = Custom::unhex(p + n);
   }
   void names(const char *k, std::vector<std::string> &v, size_t long_ = 48) {
     if (!mine(k)) return;

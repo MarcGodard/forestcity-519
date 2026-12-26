@@ -1387,11 +1387,17 @@ def main():
     way = [LineString([c.xy(g["lat"], g["lon"]) for g in q["geometry"]]) for q in c.el if q["type"] == "way" and q.get("tags", {}).get("highway") in ("primary", "secondary", "tertiary")]; mt = STRtree(way)
     c.el += [q for q in more if q["street"] and len(mt.query(Point(c.xy(q["lat"], q["lon"])), predicate="dwithin", distance=45))]  # those make a shop of the house they are in, the others do not
     biz = [q for q in c.el if shops.wanted(q.get("tags", {}))]; n = {q["id"] for q in biz}; biz += [q for q in more if q["id"] not in n and shops.wanted(q["tags"])]
-    shut = {(n, x, z) for n, x, z in c.cfg.get("closed", [])}  # shops the map still has
-    def left(q):
-        n = shops.flat(q["tags"].get("name", "")); g = q if q["type"] == "node" else q.get("geometry", [{}])[0]
-        return any(shops.flat(m) == n and math.dist(c.xy(g["lat"], g["lon"]), (x, z)) < 60 for m, x, z in shut)
-    biz = [q for q in biz if not left(q)]
+    def stands(q, m, x, z):
+        g = q if q["type"] == "node" else q.get("geometry", [{}])[0]
+        return shops.flat(m) == shops.flat(q["tags"].get("name", "")) and math.dist(c.xy(g["lat"], g["lon"]), (x, z)) < 60
+    gone = c.cfg.get("closed", [])  # shops the map still has
+    for m, x, z in gone:
+        if not any(stands(q, m, x, z) for q in biz): print("  closed, but no longer on the map:", m)
+    biz = [q for q in biz if not any(stands(q, *s) for s in gone)]
+    for m, new, x, z in c.cfg.get("renamed", []):  # the map has the name wrong; kind and hours stay
+        hit = [q for q in biz if stands(q, m, x, z)]
+        if not hit: sys.exit(f"renamed: no {m} at {x}, {z}")
+        for q in hit: q["tags"] = {**q["tags"], "name": new}
     shown, made = shops.name_all([q["tags"] for q in biz], c.cfg)
     say(len(biz), "businesses,", len(made), "chains with", sum(m[1] for m in made.values()), "branches,", sum(s is None for s in shown), "left out")
     if "--chains" in sys.argv:

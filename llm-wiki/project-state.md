@@ -347,6 +347,37 @@ every trip with the schedule. Outside the dates of the schedule a day runs like 
 - Tests: `busride`, `bustake`, `busends`, `busrest`, `buscheck`, `busclock`, `busnext`, `busmap`, `buswatch` lines, see `linux/buses.inc`.
 
 Decided by the owner on 2026-12-25:
+- Steering: more fun than true ("loosen the realism on the turning radius"). Keys and controller turn tighter and hold better in bends than life (`nimble` in
+  crash.h). "Save the extra realism for the racing sim": race cars and a real steering wheel keep measured circles and tyres.
+- Who is shot stays down for a while, no blood. Cars pull over for the player's siren. First thing after 0.3 ("top of the list"): fire trucks. A red pumper at the
+  real fire stations to drive, lights and siren by Vehicle::wails(), engines that come to burning cars and bad crashes, and jobs: race to a fire and put it out in time.
+  Then voice near by, calls and crews with radios; then human models and faces (moved up from "later"); then the stories `tale-shift` and `tale-oval`, `locals` with a full bake,
+  small leftovers of 0.3 (bridge side on Coldstream Road, last eaves, crowd at the speedway, woods in winter), voices of sports and trades, houses in Komoka, Kilworth and Delaware.
+  From the traffic work, also 0.4: a siren cars pull over for sooner (branch `siren`, local in gridlock-02-jams, needs a person at the wheel to judge), a line bus that waits for left
+  turners of the other side (Richmond/Fanshawe Park, 7 % fewer cars through), too many cars at 23:00 at Masonville and Old East, a city bus stuck after some teleports, a river that
+  once lost its reflections with the camera still (seen in takes for pictures, not reproduced).
+  Ads of businesses (owner, 2026-12-25): paid per view, not per month. The server keeps what is left of each pack and tells the game which ads run, so they come and stop without a new version;
+  sponsored tasks use the same road. A view counts once in some minutes per player, and fewer an hour than now. Near an ad a prompt "view close up": the ad large on the screen, name and
+  address of the shop, a pin on the map, its website only after he says yes. Close looks are counted beside the views, as a sum, never by whom. Not while driving fast, one key to leave.
+  After that: racing sim (three screens, wheels, racing friends), VR, Squirrel with the stunt of the day, jobs without an update, film references, Steam.
+- Split agreed by the owner on 2026-12-25: 0.4 is fire trucks (`fire`), traffic and siren (`traffic`), glitches (`looks`), voice (`voice`), ads close up, per view and sponsored tasks
+  (`adview`), shops corrected (next bake), shells and bullets that hit trains (owner shot one with the tank and it went straight through: `W.ray` and `carsRay` know no trains; `Trains::touch` does): bang, hole,
+  smoke or fire on that car, the brakes come on when alone, fire engine and police come. Creeks and rivers with banks one can climb down (branch `banks`, owner: "every single creek is a deep crack"), retaining walls where the city has them. The timetable goes by the clock and stays the same for everybody. 0.5: people and faces, `tale-shift`, `tale-oval`, `locals`, houses in Komoka, Kilworth and Delaware.
+- Army (owner said yes, 2026-12-25), for 0.4, same branch as shells that hit trains: five stars in the tank or the armoured vehicle starts a hidden clock of 20 minutes real time (owner: the tank
+  is fun, and 20 is more realistic). Today nothing stops a tank: `Garage::hurt` takes 3 %, spikes nothing. No clock on screen, police radio tells: army called, ten minutes out, two minutes out.
+  Losing the police stops it, changing vehicles does not. Then two armoured vehicles and a tank from different sides, police pull back and close streets. Hits break it in steps: smoke, a track off
+  (turns only), turret jams, fire and he must get out; the back is weakest. Theirs break too. On foot the army holds fire and police arrest. Ordinary cars at five stars stay as they are.
+- 0.4 release day: the pack goes from 15 to 16 with `banks` and the ground beside water moves by metres. Nothing online compares packs, only `VERSION` in `src/net.h`: raise it there and in the
+  server together, server first, or 0.3 and 0.4 players meet at different heights.
+- Bigger planes (owner, 2026-12-25), for 0.6. Today `VK_PLANE` is one small propeller plane, nothing larger stands at the airport or flies over. In this order: a regional plane with two propellers and
+  a mid-size jet at the terminal, that land and take off over the city a few times a day and are heard below; then the regional plane to fly, with a job (passengers or freight on time); the jet
+  to fly last, the map is small for it. Invented airlines, no real liveries.
+- Owner, 2026-12-25: 0.5 may go into 0.4 as far as it is ready. `tale-shift`, `tale-oval` and `locals` are taken up again and join 0.4 if they are done when its own list is; people and faces, break-ins
+  and the villages come when a place is free, and do not hold 0.4 up: the released 0.3 still lets real shops offer arms.
+- Break-ins (owner, 2026-12-25), for 0.5: only select houses, and invented shops, warehouses, storage units, freight cars. Anywhere else the door says why not, in the voice of who stands there:
+  "There are cameras here", "I hear a dog", a light goes on, a neighbour looks out; many lines, one place keeps its own. Select houses are ones nobody lives in (empty, for sale, being built), never
+  one that stands for a real family's home, and real shops always refuse. By night, a door or window to force, alarm or dog by chance, what the backpack holds, the meter drops, wanted if seen,
+  sold at an invented pawn shop. The other side: a job as night guard. Needs a few rooms inside, done well.
 - 0.3 waits for nothing else: buses, trucks, weather, look, speed (sunset too), traffic, speedway with the wide map, friends (numbers, texts, map of contacts), skateboard away.
   He plays a test copy first. Old saves need not load and 0.2 need not work beside it: nobody plays yet.
 - Realism may cost some frame rate. How far was set by the agent and told to him, he did not object: 72 a second for 95 % of pictures on a GTX 1080 at 1080p.

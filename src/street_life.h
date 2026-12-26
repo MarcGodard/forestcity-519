@@ -1260,6 +1260,7 @@ static void pigeon(MB &b, const BirdS &q, int i, bool fine) {
 }
 
 static void lawHit(int i, vec3 at, vec3 dv, float dmg);  // an officer or gangster is struck: see the police module
+static void lawShot(int i);
 struct Life {
   enum Mode {
     M_WALK,
@@ -1315,7 +1316,7 @@ struct Life {
                                    // mood: gets up angry. lines: what he will say when it sinks in. pose: for a puppet
     float lets = 0;  // seconds he has stood for a car that stands for him
     float lat = 0, t = 0, think = 0, stopT = 20, stun = 0, cool = 0, hp = 1, cheer = 0, clap = 0, phone = 0, talk = 0, gaze = 0, hype = 0, hypeT = 0,
-          guts = .5f, stuck = 0, limp = 0, a = 0, b = 0, face = 0, bite = 0, eyeT = 0, dread = 0, downT = 0, fuss = 0, slow = 1, petYaw = 0, petPh = 0,
+          guts = .5f, stuck = 0, limp = 0, a = 0, b = 0, face = 0, bite = 0, eyeT = 0, dread = 0, downT = 0, lie = 0, fuss = 0, slow = 1, petYaw = 0, petPh = 0,
           petV = 0, gy = 0, yaw0 = 0, turn = 0, sp0 = 0, acc = 0;
     vec3 dir{1, 0, 0}, goal, home, slide, from, eye, pet,
         was;  // t: seconds left, or since it began. dread: until fear takes over, fuss: how long it then lasts, from: of what. eye: what he looks at for eyeT
@@ -2668,6 +2669,12 @@ struct Life {
     ragOf[b] = i;
     return b;
   }
+  // Shot: nobody gets up from that as from a stumble. Who is still alive lies there for a good while.
+  void shot(int i) {
+    if (i >= NPC_N) return lawShot(i);
+    Npc &n = npc[i];
+    if (n.on && n.hp > 0 && !n.puppet && (n.rag >= 0 || n.mode == M_DOWN)) n.lie = r.r(22, 45);
+  }
   // A blow at a point, dv is the change of speed it gives, dmg how much of him it takes (1 is all). Light ones stagger, harder ones floor him.
   void hit(int i, vec3 at_, vec3 dv, float dmg) {
     if (i >= NPC_N) {
@@ -2906,7 +2913,7 @@ struct Life {
       float v = len(flat(c.v));
       if (!c.on || v < 2.4f || len(c.p - me) > 95) continue;
       vec3 f = flat(c.v) / v, rt = side(f);
-      const float hx = c.s().half.x, w = c.s().half.z + .38f;
+      const float hx = c.s().half.x + (ploughs(c.kind, c.col) && gEnv.snow > .5f ? 1.3f : 0), w = c.s().half.z + (hx > c.s().half.x ? .85f : .38f);
       const int by = cars.culprit(c);
       const bool wild = by == DR_PLAYER || by == DR_NONE || by == DR_RACER || by == DR_COP;
       for (int i = 0; i < NPC_N; i++) {
@@ -3146,8 +3153,9 @@ struct Life {
   // Lying about, then getting up.
   void ragged(Npc &n, int i, float dt) {
     Ragdoll &q = rag[n.rag];
-    const bool out = n.hp <= 0;
+    const bool out = n.hp <= 0 || (n.lie > 0 && !n.puppet);
     if (out && q.settled()) {
+      n.lie -= dt;
       n.downT += dt;
       q.t += dt;
     } else
@@ -3173,7 +3181,8 @@ struct Life {
     n.rag = -1;
     n.kit &= ~KT_UMBRELLA;
     n.a = n.b = 0;
-    if (q.slam > 5 || n.hp < .55f) n.limp = r.r(9, 24);
+    if (q.slam > 5 || n.hp < .55f || n.lie < 0) n.limp = n.lie < 0 ? r.r(25, 50) : r.r(9, 24);
+    n.lie = 0;
     n.stun = .3f;
     n.gy = n.p.y;
     if (n.puppet) {
@@ -3269,8 +3278,8 @@ struct Life {
     }
     if (n.mode == M_DOWN) {
       n.downT += dt;
-      if (n.hp > 0 && n.downT > 14) {
-        n.limp = 15;
+      if (n.hp > 0 && n.downT > 14 && (n.lie -= dt) <= 0) {
+        n.limp = 15, n.lie = 0;
         resume(n);
       }
       return false;
@@ -3802,6 +3811,7 @@ struct Life {
       eye = true;
       look_ = me;
     }
+    if (!eye && gTime - gLoudT < .5f && d < 13 && (n.id * 7 + (int)(gTime / 6)) % 3 == 0) eye = true, look_ = gLoudAt;  // whose music is that
     if (!eye && pals) {
       eye = true;
       look_ = m->p;
@@ -4620,6 +4630,8 @@ struct Traffic {
     uint32_t id = 0;  // gen of its car: from PARKED on. The same in every game, as a wreck goes to the other players by it
     int8_t kind = -1;
     bool locked = false, medic = false, kept = false;
+    uint8_t kerb = 0;    // at a kerb, see kerb.h: 1 of a street with shops, 2 before houses
+    int8_t clear = -1;   // is that kerb for parking? -1: not asked yet
     uint8_t lot = 0;  // on a parking lot: how full it has to be for this one to be taken, of 255. 0: somebody lives here
     bool home = false, pit = false, in = true;  // home: on a driveway, and lot goes by who is at home. in: whether it stands there now; changes only out of sight
     uint32_t met = 0;              // the last round in which it was near
@@ -4654,6 +4666,7 @@ struct Traffic {
   std::vector<Spot> spot;
   std::vector<std::vector<int>> spotBin;
   void townSpots();
+  void kerbSpots();
   std::vector<uint8_t> drove;  // tiles whose driveways are in spot
   uint32_t round = 0;
   float fullAt = -1;  // hour of the last look at who is in

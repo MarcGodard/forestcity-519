@@ -669,6 +669,7 @@ struct Places {
       if (freebie) hues = 0;
       mend(c);
       c.col = rgb(hue[hues].c);
+      if (Custom q = gKits.at(c.kit); c.kit) q.plain(), c.kit = (int16_t)gKits.of(q);  // painted over; what waits at home is as he paid for it
       c.siren = false;  // an ambulance no longer, see MEDIC
       c.p = s.p + f * -.2f;
       c.p.y = W.ground(c.p.x, c.p.z, c.p.y + .5f).y;
@@ -709,9 +710,12 @@ struct Places {
     }
     int w = kind == PU_BAT ? WP_BAT : kind == PU_PISTOL ? WP_PISTOL : kind == PU_SMG ? WP_SMG : 0;
     if (w) {
-      if (!hero.has[w]) hero.weapon = w;
-      hero.has[w] = true;
-      hero.ammo[w] = std::min(400, hero.ammo[w] + (w == WP_BAT ? 1 : w == WP_PISTOL ? 34 : 90));
+      const bool had = hero.has[w];
+      const std::string where = had ? "" : gear.give(Gear::ARM + w);
+      int &n = hero.has[w] ? hero.ammo[w] : gear.shotsHome[w];
+      n = std::min(400, n + (w == WP_BAT ? 1 : w == WP_PISTOL ? 34 : 90));
+      if (!hero.has[w]) gDash.hint(where, 7);
+      else if (!had) hero.weapon = w;
       snd.play(SX_RELOAD, .7f);
     }
   }
