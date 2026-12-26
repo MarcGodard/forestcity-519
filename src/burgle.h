@@ -774,7 +774,6 @@ struct Burgle {
     Place &p = all[(size_t)at];
     if (places.dipT >= 0 && inT < .1f && room < 0 && (p.kind != HOUSE || way == WINDOW)) return;  // it is still going dark
     if (hero.dead || hero.busted) {
-      if (!bag.empty() && hero.busted) bag.clear(), gear.loot = 0, gDash.hint("They kept what was in your bag. It goes back to its shelves.", 5);
       item.clear();
       if (len(flat(hero.p - p.door)) > 40) over(false);
       return;
@@ -825,6 +824,7 @@ struct Burgle {
       gDash.own(fmt("E: take %s, %s of %d, new about $%ld", g.name, size.c_str(), have, g.worth));
       if (gKeys.act) {
         gKeys.act = false;
+        if (!took) bare(p);
         item[(size_t)(i - item.data())].taken = true, bag.push_back(i->good), took++, worth += g.worth;
         weigh(), snd.play(SX_CATCH, .3f, 0, .8f);
       }
@@ -870,20 +870,22 @@ struct Burgle {
     });
   }
   // They know the house, not the room: while he is in there nobody forgets him. They wait before the door, ask, and then come in.
+  // By the clock alone: into a deep yard no car of theirs finds its way, and he could sit there for ever.
   void besieged(float dt, const Place &p) {
     if (hero.heat <= 0) return void(siege = 0);
     police.last = p.door, police.evade = 0, police.unseen = std::max(police.unseen, 1.3f);
-    bool there = false;
-    for (auto &n : police.a) there |= n.on && !n.out && n.role != AR_THUG && len(flat(n.p - p.door)) < 22;
-    for (auto &u : police.u) there |= u.on && u.law && cars.v[u.car].on && len(flat(cars.v[u.car].p - p.door)) < 30 && len(cars.v[u.car].v) < 3;
-    if (!there) return;
     const float was = siege;
     siege += dt;
     const auto now = [&](float x) { return was < x && siege >= x; };
-    if (now(3)) gDash.talk("OFFICER", "Forest City Police. We know you are in there. Come out, please.");
-    if (now(14)) gDash.talk("OFFICER", "We have all night, and a thermos. You have neither.");
-    if (now(24)) gDash.talk("OFFICER", "All right. We are coming in.");
-    if (now(30)) police.bust();
+    if (now(18)) gDash.talk("OFFICER", "Forest City Police. We know you are in there. Come out, please.");
+    if (now(29)) gDash.talk("OFFICER", "We have all night, and a thermos. You have neither.");
+    if (now(39)) gDash.talk("OFFICER", "All right. We are coming in.");
+    if (now(45)) police.bust();
+  }
+  void bare(const Place &p) {  // with the first thing he takes, not when he leaves: a save made inside must know
+    Done *d = const_cast<Done *>(doneAt(p.door));
+    if (!d) done.push_back({{p.door.x, p.door.z}}), d = &done.back();
+    d->day = gEnv.day + DAYS + (int)(p.seed % 10), d->times = std::min(9, d->times + 1);
   }
   void weigh() {
     gear.loot = 0;
@@ -894,9 +896,6 @@ struct Burgle {
     if (at < 0) return void(phase = IDLE);
     const Place p = all[(size_t)at];
     if (took) {
-      Done *d = const_cast<Done *>(doneAt(p.door));
-      if (!d) done.push_back({{p.door.x, p.door.z}}), d = &done.back();
-      d->day = gEnv.day + DAYS + (int)(p.seed % 10), d->times = std::min(9, d->times + 1);
       karma.add(-(float)std::min(7, 2 + took), "Took what is not yours");
       if (told_) gDash.say(hero.heat > 0 || called ? "OUT, AND NOT ALONE" : "OUT AGAIN", fmt("%s, about $%s in a shop. A pawnbroker will see it differently.", took == 1 ? "One thing" : fmt("%d things", took).c_str(), commas(worth).c_str()), 0xd8a83a, 5);
     } else if (told_)
@@ -930,10 +929,11 @@ struct Burgle {
       if (len(flat(d.p - p.door)) < 1.4f) return d.week ? d.week->till(gEnv.day, (int)(gEnv.hour * 60)) < 0 : dark();
     return dark();
   }
-  bool prowl(vec3 door) const { return alone() && dark() && shopping.signT > 0 && missions.cur < 0 && (void(door), true); }  // shopping.h: he has read the hours, now the door itself
+  bool prowl(vec3 door) const { return alone() && dark() && shopping.signT > 0 && missions.cur < 0 && len(flat(hero.p - door)) < 1; }  // shopping.h: he has read the hours and stands close enough for knocking() too, now the door itself
   void step(float dt) {
     sayT = std::max(0.f, sayT - dt);
     if (!gTown.on) return;
+    if (hero.busted && !bag.empty()) bag.clear(), gear.loot = 0, gDash.hint("They kept what was in your bag. It goes back to its shelves.", 5);
     stirring(dt);
     static int n = 0;
     if (++n % 30 == 0)

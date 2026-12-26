@@ -116,7 +116,7 @@ void burgleLog(float t) {
 }
 struct Thief {  // hands that know the game, on the keys of a player
   bool began = false;
-  int gaveUp = 0;
+  int gaveUp = 0, carried = 0;
   float stuck = 0, since = 0;
   const void *goal = nullptr;
   bool walk(vec3 to, bool *want, float near_, float dt) {
@@ -127,6 +127,26 @@ struct Thief {  // hands that know the game, on the keys of a player
     stuck = len(flat(hero.v)) < .3f ? stuck + dt : 0;
     if (stuck > .8f) want[fmodf(stuck, 3.f) < 1.6f ? K_LEFT : K_RIGHT] = true;
     return false;
+  }
+  // To where a man can stand and see the thing: from there it has to be taken by keys.
+  void carry(const Burgle::Item &q, int k) {
+    carried |= 1 << k;
+    int out = 0, tight = 0, blind = 0;
+    for (float d : {.8f, 1.1f, 1.4f})
+      for (int j = 0; j < 24; j++) {
+        const vec3 o = flat(q.p) + yawDir(j * PI / 12) * d;
+        for (float up : {0.f, .4f, .5f, .74f, .79f, .92f}) {
+          const vec3 at{o.x, q.p.y - up, o.z};
+          vec3 l;
+          if (!Kit::homes()[(size_t)burgle.all[(size_t)burgle.at].home].inside(at, l) || l.x < .5f) { out++; continue; }
+          const vec3 f = Player::freeNear(at, at.y + .5f);
+          if (len(flat(f - at)) > .1f || fabsf(f.y - at.y) > .15f) { tight++; continue; }
+          if (!W.clear(f + vec3{0, 1.5f, 0}, q.p + vec3{0, .25f, 0})) { blind++; continue; }
+          player.toFoot(f, atan2f(q.p.z - f.z, q.p.x - f.x)), mcam.yaw = cam.yaw = hero.yaw;
+          return void(fprintf(stderr, "burglar: carried to thing %d, %.1f m from it\n", k, d));
+        }
+      }
+    fprintf(stderr, "burglar: nowhere to stand for thing %d, %s, at %.2f %.2f %.2f: %d outside, %d no room, %d out of sight\n", k, Burgle::goods()[(size_t)q.good].name, q.p.x, q.p.y, q.p.z, out, tight, blind);
   }
   void step(const float *n, bool *want, int i, float dt) {
     const bool tap = i % 20 == 0;
@@ -152,7 +172,8 @@ struct Thief {  // hands that know the game, on the keys of a player
     if (best != goal) goal = best, since = 0;
     since += dt;
     if (best) {
-      if (since > 9) gaveUp |= 1 << (best - burgle.item.data());
+      if (since > 9 && burgle.room < 0 && !(carried >> (best - burgle.item.data()) & 1)) return carry(*best, (int)(best - burgle.item.data()));  // he knows no way round the walls of a house
+      if (since > 14) gaveUp |= 1 << (best - burgle.item.data());
       if (walk(best->p, want, 1.1f, dt)) {}
       mcam.pitch = clampf(atan2f(hero.p.y + 1.5f - best->p.y - .12f, std::max(.3f, len(flat(best->p - hero.p)))), -.5f, 1.2f);
       return;

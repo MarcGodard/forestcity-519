@@ -424,7 +424,6 @@ Decided by the owner on 2026-12-25:
   - voice (branch `voice` of both repositories, game ea6ca70, server b5abdac): complete, waits for a reviewer. Two hours with 20 speakers: memory levels off at 10 MB of heap. Untried: any real microphone, a Mac, two real lines through the tunnel, a 0.3 game beside it, two on the same bus;
   - tales: `tale-shift` 9d070c7 is switched off, the pursuit of chapter 6 gets lost at the level crossing on Clarke Road; LEFTS ONLY is in, race night by keys was never played; `armour-army` 89cf665: they burn his tank within 40 s, needs balance, a plain tank and a compile;
   - fire: of a crew that packs up two men could not reach the door for a minute; a car and a grass call were never put out by the test's crude aim;
-  - break-ins: police never besiege a warehouse, saving of loot and bare places untried, see the notes of branch `breakin`;
   - people (branch `people`, not merged): tie sunk into the shirt, skirt and shirts torn when crouching, jagged coat hems; frame times in a crowd, character page and old saves untried.
 - Break-ins (owner, 2026-12-25), for 0.4: only select houses, and invented shops, warehouses, storage units, freight cars. Anywhere else the door says why not, in the voice of who stands there:
   "There are cameras here", "I hear a dog", a light goes on, a neighbour looks out; many lines, one place keeps its own. Select houses are ones nobody lives in (empty, for sale, being built), never
@@ -432,9 +431,10 @@ Decided by the owner on 2026-12-25:
   sold at an invented pawn shop. The other side: a job as night guard. Needs a few rooms inside, done well.
 - Break-ins, state on 2026-12-25 (branch `breakin`, stopped for the week's usage, goes on Monday 28 December after 17:00). Works: trying any door, 37 places (14 houses for sale, 8 shops of invented chains, 8 warehouses,
   4 storage rows, 3 freight cars), three ways in, alarm, dog, flashlight, load, the pawnbroker LOST & PROFIT (Talbot Pawn is a real shop, not used), night watch at 3 warehouses. Alone only.
-  Open: (a) with the police called he can sit in a warehouse for ever: in a deep yard no car comes within 30 m of the door, so `Burgle::besieged()` never starts to count; (b) loot, bare places and nights in the save are
-  written and read but not tried, nor a save of 0.3; (c) a lone "I" inside a hint is drawn as the key I (seen once), so read the lines of `burgle_lines.inc` on the screen, 16 have one; (d) the prompt does not come at doors on top of high stairs,
-  and lamp and curtain were not seen on a picture yet; (e) not played: the back ways out, the alarm box, the dog awake, the night watch letting him run, the pad, a second visit; (f) the second house was never got into by the script, only seen from outside; (g) mingw, Mac and clang 14 not compiled
+  On 2026-12-26 (branch `breakin4`), by script on the merged state: every kind in, loot, out; the sale; caught. A place is bare with the first thing taken, no longer when he leaves, so a save made inside knows it; an arrest anywhere
+  empties the bag; inside with stars the police come in after 45 s by the clock alone, in a yard no car reached the door. Saves with loot and bare places, and one from before break-ins, load.
+  Open: (c) a lone "I" inside a hint is drawn as the key I (seen once), so read the lines of `burgle_lines.inc` on the screen, 16 have one; (d) the prompt does not come at doors on top of high stairs,
+  and lamp and curtain were not seen on a picture yet; (e) not played: the back ways out, the alarm box, the dog awake, the night watch letting him run, the pad, a second visit; (f) by script the police saw him once at the first shop and once at the window of the second house, both right; (g) mingw, Mac and clang 14 not compiled
   (clang 14 is in the image `forest-old` of the dev VM, mingw in `forest-win`); (h) online: the server would have to hold which place is open, bare or taken from, and rooms of `dens.h` sink solids of the city for this player only.
 - 0.3 waits for nothing else: buses, trucks, weather, look, speed (sunset too), traffic, speedway with the wide map, friends (numbers, texts, map of contacts), skateboard away.
   He plays a test copy first. Old saves need not load and 0.2 need not work beside it: nobody plays yet.
