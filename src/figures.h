@@ -84,6 +84,8 @@ struct Figures {
       const bool bare = !L.skirt || (L.trim.x == L.skin.x && L.trim.y == L.skin.y);
       if (bare) f.wear.push_back({LEGS, L.skin, 0, 0, 1, 0, 0});
       else f.wear.push_back({LEGS, cloth(L.trim), 0, 0, 1, 0, 0, .001f});
+      f.wear.back().lo = .095f;
+      if (L.skirt) f.wear.back().hi = .47f;  // its hem hangs at .41
     }
     // above
     if (L.topT == 0) {
@@ -96,7 +98,7 @@ struct Figures {
     } else if (L.topT == 3) add("coat", L.top, 2, old);
     else if (L.topT == 4) add("suit", L.top, 2, old), f.wear.back().under = true, f.wear.back().col2 = vec3{.60f, .60f, .585f}, f.wear.back().col3 = L.trim.x == L.skin.x ? vec3{.10f, .12f, .20f} : L.trim;
     else if (L.topT == 2 && L.pat != 4) add("jacket", L.top, L.pat == 2 ? 5 : L.pat == 1 ? 1 : 6, old), f.wear.back().under = true, f.wear.back().col2 = f.wear.back().col3 = cloth(L.top2);
-    else if (L.topT == 5) add("puffer", L.top, 3, old);
+    else if (L.topT == 5) add("puffer", L.top, 3, (uint8_t)(old | 32));
     else if (L.topT == 2) add("parka", L.top, 3, old);
     else {
       add("sweater", L.top, L.topT == 6 ? 3 : 0, (uint8_t)(old | 16));
@@ -128,14 +130,14 @@ struct Figures {
       const int p = bodyKit.find(n);
       if (p < 0) return;
       f.wear.push_back({p, cloth(c), a, 0, lay(p), 0, 255, out});
-      f.wear.back().under = second.x > 0, f.wear.back().col2 = second;
+      f.wear.back().over = true, f.wear.back().under = second.x > 0, f.wear.back().col2 = second;
     };
     const vec3 metal{.45f, .46f, .48f};
     if (L.wear & WR_VEST) more("vest", {.80f, .27f, .03f}, 7);
     if (L.wear & WR_APRON) more("apron", L.trim, 6);
     if (L.wear & WR_BELT) more("duty", {.030f, .029f, .032f}, 5, metal);
-    else if (L.wear & WR_POUCH || (tie && L.topT == 0)) more("belt", L.wear & WR_POUCH ? L.bagC : vec3{.030f, .022f, .017f}, 5, metal);
-    if (tie && L.topT == 0) more("tie", L.trim, 6);
+    else if (L.wear & WR_POUCH) more("belt", L.bagC, 5, metal);
+    if (tie && L.topT == 0) more("tie", L.trim, 6), f.wear.back().puff = .009f;
     if (L.wear & WR_BADGE) more("badge", rgb(0xd2aa48), 5);
     if (L.wear & WR_PATCH) more("patches", rgb(0x24427e), 4);
     if (L.bag == 1) more("backpack", L.bagC, 3);

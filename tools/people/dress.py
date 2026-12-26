@@ -42,7 +42,7 @@ def trims(n,p):  # relief in metres and marks, by the place on the body: x ahead
             patch(.99,1.14,.055,.155,.0045)
             for i in range(5):button(1.42-.10*i,.014,.0065)
         else:
-            b_,q=rolls(p);on=np.clip((1.45-y)/.03,0,1);z_=np.clip((az-.026)/.012,0,1)*fr+(1-fr);h+=.0085*b_**.55*on*z_;h-=.003*np.exp(-(q/.004)**2)*on;k=np.where((az<.0048)&fr,.75,k)
+            b_,q=rolls(p);on=np.clip((1.45-y)/.03,0,1);z_=np.clip((az-.026)/.012,0,1)*fr+(1-fr);h+=.0135*b_**.60*on*z_;h-=.003*np.exp(-(q/.004)**2)*on;k=np.where((az<.0048)&fr,.75,k)
     if 'coat' in n:
         seam(np.where(fr,z-.045,1),.0012,.0022,y>-1);h+=.0022*np.clip(.5-(z-.045)/.0016,0,1)*fr*(z>-.1)*0
         for i in range(4):button(1.32-.13*i,.030,.0095);button(1.32-.13*i,-.045,.0095)
@@ -67,6 +67,8 @@ METRE={}
 def garment_part(n,want,deltas=('heavy','thin','musc','old')):
     src=n.replace('puffer','parka').replace('hoodie','sweater');g=pickle.load(open(mh.R+f'/sim/{src}.g','rb'));f=mh.R+f'/sim/{src}.npy';Y2=np.load(f) if os.path.exists(f) else g['Y2'];Y2=Y2 if g.get('settled') else rig.settle(Y2);fem=g['fem'];n1=len(g['Y1']);F2,T2=weld(g['F2'],g['T2']);
     if 'jean' not in n and 'trous' not in n and 'skirt' not in n:Y2=evened(Y2,F2,fem)
+    if 'jean' in n or 'trous' in n:Y2=ironed(Y2,F2,9)
+    if 'parka' in n or 'coat' in n:Y2=ironed(Y2,F2,16 if 'parka' in n else 6)   # stiff cloth: long folds, no crumple
     if 'puffer' in n:
         Y2=ironed(Y2,F2);Y2=Y2+nor(Y2,F2)*.009*np.clip((1.47-Y2[:,1])/.03,0,1)[:,None]
     Y=Y2[:n1].copy();F1,T1=weld(g['F1'],g['T1'])
@@ -81,7 +83,7 @@ def garment_part(n,want,deltas=('heavy','thin','musc','old')):
     if uy[0,2]>uy[1,2]:UV=UV[:,::-1].copy();g['UV1']=g['UV1'][:,::-1].copy()
     lo=UV[np.unique(T2)].min(0);sz=(UV[np.unique(T2)].max(0)-lo).max();UV=(UV-lo)/sz*.984+.008;UV1=(g['UV1']-lo)/sz*.984+.008
     ar=np.linalg.norm(np.cross(Y2[F2[:,1]]-Y2[F2[:,0]],Y2[F2[:,2]]-Y2[F2[:,0]]),axis=1).sum();q=UV[T2];au=np.abs((q[:,1,0]-q[:,0,0])*(q[:,2,1]-q[:,0,1])-(q[:,1,1]-q[:,0,1])*(q[:,2,0]-q[:,0,0])).sum();metre=(ar/au)**.5
-    S=512;hi,hit=raster(S,UV,T2,np.c_[N2,o2,Y2 if 'puffer' in n else g['Y2'],hems(Y2,g['F2'])[1],hems(Y2,g['F2'])[0]][F2])
+    S=512;hi,hit=raster(S,UV,T2,np.c_[N2,o2,Y2 if 'puffer' in n or 'parka' in n else g['Y2'],hems(Y2,g['F2'])[1],hems(Y2,g['F2'])[0]][F2])
     N1=nor(Y,F1)
     # tangents of the drawn mesh, as the shader finds them
     q=UV1[T1];e1=Y[F1[:,1]]-Y[F1[:,0]];e2=Y[F1[:,2]]-Y[F1[:,0]];du=q[:,1]-q[:,0];dv=q[:,2]-q[:,0];de=du[:,0]*dv[:,1]-du[:,1]*dv[:,0];de=np.where(np.abs(de)<1e-12,1e-12,de);t=(e1*dv[:,1:]-e2*du[:,1:])/de[:,None];b=(e2*du[:,:1]-e1*dv[:,:1])/de[:,None]
@@ -89,7 +91,7 @@ def garment_part(n,want,deltas=('heavy','thin','musc','old')):
     n_=un(lo_[...,:3]);tt=lo_[...,3:6];tt=un(tt-n_*(tt*n_).sum(-1,keepdims=True));bb=lo_[...,6:9];bb=un(bb-n_*(bb*n_).sum(-1,keepdims=True));nh=un(hi[...,:3])
     r=np.stack([(nh*tt).sum(-1),(nh*bb).sum(-1)],-1);r[~(hit&h1)]=0;r=r*1.35
     h,k=trims(n,hi[...,4:7]);hd,hk=hi[...,7]*1000,hi[...,8];at=17 if 'jean' in n else 21;hm=(np.abs(hd-at)<1.0)*('skirt' not in n);k=np.where((hm>0)&(k<.1),.25,k);h-=.0007*np.exp(-((hd-at)/1.6)**2);k=np.where((hd<np.where(hk<1.5,24,52))&(('sweater' in n)|('hoodie' in n)),.97,k);h-=.0035*np.exp(-((hd-np.where(hk<1.5,24,52))/3.)**2)*(('sweater' in n)|('hoodie' in n));h[~hit]=0;gy,gx=np.gradient(gaussian_filter(h,.6));r[...,0]-=gx*S/metre;r[...,1]-=gy*S/metre
-    if 'puffer' in n:b_,_=rolls(hi[...,4:7]);hi[...,3]*=1-.30*np.exp(-(b_/.16)**2)*np.clip((1.45-hi[...,5])/.03,0,1)
+    if 'puffer' in n:b_,_=rolls(hi[...,4:7]);hi[...,3]*=1-.55*np.exp(-(b_/.24)**2)*np.clip((1.45-hi[...,5])/.03,0,1)
     im=np.concatenate([np.clip(r,-.95,.95)*.5+.5,hi[...,3:4],k[...,None]],-1);im,_=fill(im,hit,10);ti=tex(n,im,2.5)
     zk,zd=hems(Y,g['F1']);zone=np.full(len(Y),63.)
     dl,_,_=follow(Y,fem,deltas,14,.02)

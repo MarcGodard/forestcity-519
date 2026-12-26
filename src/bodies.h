@@ -344,9 +344,11 @@ struct Figure {
     int from = 0, to = 255;       // which zones of it show
     float puff = 0;               // out along the normal
     float cut = 0;                // nothing below this height: trousers become shorts
+    float lo = -1, hi = 9;        // skin only between these heights: the rest is under shoes and skirt, and would come through where they bend
     float tuck = 0;               // from this height up it is pulled in, under what hangs over it
     int shade = -1;               // of the head: how thick hair stands on it, else the zone goes to the shader
     bool in = false;              // of the head: the chest keeps clear of a closed top
+    bool over = false;            // worn over a coat: puff moves it away from the trunk as it is, a strap must not swell
     bool under = false;           // drawn with something else worn under it, in
     vec3 col2, col3;              // these colours: zones 128 and 129
   };
@@ -412,9 +414,9 @@ struct Figure {
       }
       for (vec3 &e : N) e = dot(e, e) > 1e-20f ? norm(e) : vec3{0, 1, 0};
       if (w.puff != 0)
-        for (int i = 0; i < np; i++) p[i] += N[i] * w.puff;
+        for (int i = 0; i < np; i++) p[i] += (w.over ? norm(vec3{p[i].x, std::max(0.f, p[i].y - 1.32f), p[i].z}) : N[i]) * w.puff;
       if (w.tuck > 0)
-        for (int i = 0; i < np; i++) p[i] += N[i] * ((w.tuck < .8f ? -.040f : -.016f) * smooth(w.tuck, w.tuck + .05f, P.p[i].y));
+        for (int i = 0; i < np; i++) p[i] += N[i] * ((w.tuck < .8f ? -.040f : -.016f - w.puff) * smooth(w.tuck, w.tuck + .05f, P.p[i].y));
       if (w.cut > 0)  // the hem is where it is cut: whatever reaches over it ends there
         for (int i = 0; i < np; i++) p[i].y += std::max(0.f, w.cut - P.p[i].y);
       if (w.in)
@@ -436,7 +438,7 @@ struct Figure {
         v.m[0] = M_BODY, v.m[1] = w.a, v.m[2] = w.b, v.m[3] = w.k;
         o.v.push_back(v), o.pi.push_back(p0 + k);
       }
-      const auto shows = [&](uint16_t v) { const int z = P.zone[P.pi[v]]; return z >= w.from && z <= w.to; };
+      const auto shows = [&](uint16_t v) { const int z = P.zone[P.pi[v]]; const float y = P.p[P.pi[v]].y; return z >= w.from && z <= w.to && y > w.lo && y < w.hi; };
       for (size_t t = 0; t < I.size(); t += 3)
         if (w.cut > 0 && std::max(P.p[P.pi[I[t]]].y, std::max(P.p[P.pi[I[t + 1]]].y, P.p[P.pi[I[t + 2]]].y)) < w.cut) continue;
         else if (P.kind == BodyKit::K_CLOTH || (shows(I[t]) && shows(I[t + 1]) && shows(I[t + 2]))) o.i.push_back(v0 + I[t]), o.i.push_back(v0 + I[t + 1]), o.i.push_back(v0 + I[t + 2]);
