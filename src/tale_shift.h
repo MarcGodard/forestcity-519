@@ -116,15 +116,33 @@ static bool stands(Run &r, float) {  // the train is in the way, and there is ti
   }
   return false;
 }
-static void lastBite(Run &r, float dt) {  // he does not drive off before there is a car behind him, or the first stop sign decides it
+// Lyle, seen from behind: a man with time. He leaves when there is a car behind him, or the first stop sign would decide it; he keeps to red lights, which who drives for missions.h does
+// not, and he dawdles when nobody is in his mirror.
+static void lyleDrives(Run &r, float dt) {
+  static vec3 pin;
+  static bool red = false;
   Vehicle *v = r.car(1);
   const Vehicle *his = r.his();
-  if (v && len(v->v) < 5) r.still = std::max(0.f, r.still - dt / 6);  // everybody stands behind him at a stop sign
-  if (!v || r.m.get("off")) return;
-  if (his && his->s().cls != VC_BICYCLE && len(his->v) > 2 && len(flat(his->p - v->p)) < 30) return r.m.set("off", 1);
-  const vec3 p = at(6634.7f, -636).at();
-  v->p.x = p.x, v->p.z = p.z, v->v = v->w = {0, 0, 0}, r.awayT = 0;
-  gDash.hint(his ? "He is on his last bite. Get behind him" : "Get a car first. He is on his last bite", .2f);
+  if (!v) return;
+  const auto hold = [&](vec3 p) { v->p.x = p.x, v->p.z = p.z, v->v = v->w = {0, 0, 0}, missions.drv[1].still = 0; };
+  if (!r.m.get("off")) {
+    red = false;
+    if (his && his->s().cls != VC_BICYCLE && len(his->v) > 2 && len(flat(his->p - v->p)) < 30) return r.m.set("off", 1);
+    hold(at(6634.7f, -636).at()), r.awayT = 0;
+    return gDash.hint(his ? "He is on his last bite. Get behind him" : "Get a car first. He is on his last bite", .2f);
+  }
+  if (len(v->v) < 5) r.still = std::max(0.f, r.still - dt / 6);  // everybody stands behind him at a light
+  float most = len(flat(v->p - hero.p)) > 110 ? 6 : 99, at_;
+  const int on = gMap.nearest(v->p, &at_, norm(flat(v->fwd())), false, 6);
+  if (on >= 0)
+    if (const Lane &q = gMap.lane[on]; q.n1 >= 0 && gMap.node[q.n1].signal && gMap.lamp(q, gTime) != SG_GREEN)
+      if (const float left = q.len - at_ - 4; left > -1 && left < 40) most = std::min(most, sqrtf(5.2f * std::max(0.f, left)));
+  if (most > 1) red = false;
+  else {
+    if (!red) red = true, pin = v->p;
+    return hold(pin);
+  }
+  if (const float s = len(v->v); s > most) v->v *= std::max(most / s, 1 - dt * 6 / s);  // 6 m/s2 at the most
 }
 static bool thumps(Run &r, float) {  // number nine, through the wall
   if (r.t > .6f + r.k * 1.25f) snd.play(SX_THUD, .9f, 0, .55f), snd.play(SX_CLANK, .35f, 0, .6f), r.k++;
@@ -279,7 +297,7 @@ static const Story S = {
         {"lyle", "SCRAP PRICE", IMRAN, "Imran, from the plant. I think I have found L. He is at the bakery. I am behind a bush. Please come.", When().days(1).hours(9, 17),
          {
              talk({{IMRAN, "White pickup. He has been eating one bun for twenty minutes."}, {IMRAN, "I am not made for this. You go."}}),
-             followCar(1, LYLE, {at(7017, 341), at(7086, 520), at(7194, 805), at(7701.6f, 611.3f, 339)}, "Stay behind the white pickup, not too close", 12, 200, 12).also(lastBite),
+             followCar(1, LYLE, {at(7017, 341), at(7086, 520), at(7194, 805), at(7701.6f, 611.3f, 339)}, "Stay behind the white pickup, not too close", 12, 200, 12).also(lyleDrives),
              put(LYLE, at(7709, 610.8f, 160)),
              talk({{LYLE, "You drove behind me the whole way. You signal very nicely."},
                    {YOU, "The block from Wendell's truck. It's a die. It makes the hinge on a school bus door."},
