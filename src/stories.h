@@ -255,6 +255,8 @@ struct Step {
   Step &within(float r) { return R = r, *this; }
   Step &later(float s, std::vector<Line> l) { return wordT = s, words = std::move(l), *this; }  // said that many seconds into the step, which goes on
   Step &also(std::function<void(Run &, float)> f) { return too = std::move(f), *this; }  // every tick while the step lasts
+  const char *art = nullptr, *back = "";
+  Step &photo(const char *a, const char *note) { return art = a, back = note, *this; }  // an old picture he holds while the step lasts, drawn as those of cards.h, and what he knows of it
   Step &help(const char *s) { return hint = s, *this; }       // find: said after 45 seconds
 };
 static Step step(Step::Kind k, const std::string &task = "") {
@@ -1550,6 +1552,16 @@ inline void Stories::draw(MB &b, const Snap &s, const View &v) {
 inline void Stories::card(bool help) {
   if (!run_ || help || missions.talking() || run_->at < 0 || run_->at >= (int)run_->ch.step.size()) return;
   const tale::Step &q = run_->ch.step[run_->at];
+  if (q.art) {
+    const float w = std::min(330.f, ink.W * .27f), h = w * .68f, x = ink.W - w - 34, y = 196;
+    const auto words = ink.wrap(FN_BODY, 17, q.back, w - 8);
+    const float all = h + 30 + words.size() * 22;
+    ink.box(x - 12, y - 12, w + 24, all, 4, Ink::C(0xf1e8d2));
+    Cards::picture(q.art, x, y, w);
+    float yy = y + h + 18;
+    for (auto &t : words) ink.text(FN_BODY, 17, x + 4, yy, Ink::C(0x4a3a24), t), yy += 22;
+    hud.take(x - 12, y - 12, w + 24, all);
+  }
   if (q.kind != tale::Step::CHOOSE || !missions.own) return;
   std::vector<int> o;
   for (int i = 0; i < (int)q.pick.size(); i++)

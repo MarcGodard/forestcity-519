@@ -5,6 +5,10 @@
 - **The army:** five stars in a tank used to be safe. Not for ever any more.
 - **Traffic** flows better at crossings, and cars make room sooner for your siren.
 - **Work jobs** go smoother, from towing to garbage.
+- **Bike paths and trails** of London are on both maps, dashed where they are not paved.
+- **Skate parks:** all eleven have a points challenge, marked easy, medium or hard.
+- **The map** shows rinks and the toboggan hill in winter only, fishing and disc golf from spring to fall.
+- **A new night story, Second Shift.**
 - **Rivers and creeks:** real banks along the Thames and its creeks, with grass, stone and walls where the city built them. You can climb out of the water.
 - **Fire trucks:** drive a pumper for Forest City Fire and put out what burns.
 - **Komoka, Kilworth and Delaware** have their houses, trees and driveways.
