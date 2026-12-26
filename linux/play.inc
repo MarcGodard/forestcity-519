@@ -2279,6 +2279,10 @@ struct Take {
           taleHands(c, want);
         } else if (c.what == "ovalran") {
           speedway.starts = std::max(speedway.starts, 1), speedway.top = (int)c.n[0];
+        } else if (c.what == "hurt8") {
+          hurt8((int)c.n[0]);
+        } else if (c.what == "racenight") {
+          raceNight(c, want);
         } else if (c.what == "ovalplay") {
           ovalHands(c, want);
         } else if (c.what == "oakplay") {

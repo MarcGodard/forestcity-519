@@ -39,7 +39,10 @@ static Cond placed(int from, int to) {  // his best place in a feature
   return {[=](const Memory &) { return speedway.top >= from && speedway.top <= to; }};
 }
 static const Cond raced{[](const Memory &) { return speedway.starts > 0; }}, winter{[](const Memory &) { return !Speedway::season(gEnv.day); }};
-static const Cond dark{[](const Memory &m) { return m.n == 4 && gEnv.day >= m.day + 1 && (gEnv.hour >= 21 || gEnv.hour < 4); }};
+static bool on_(int chapter) { return stories.run_ && stories.run_->c == chapter && !strcmp(stories.run_->story.key, "oval"); }
+static const Cond dark{[](const Memory &m) { return m.n == 4 && (on_(4) || (gEnv.day >= m.day + 1 && (gEnv.hour >= 21 || gEnv.hour < 4))); }};
+static const Cond racing{[](const Memory &) { return speedway.signedIn || Speedway::night(); }};  // both cars are at the track, or on it
+static const Cond coffee{[](const Memory &m) { return (gEnv.hour >= 6.5f && gEnv.hour < 15.5f) || (m.n == 7 && m.get("bet") == 2); }};  // that night Rudy cooks for three
 
 // ---- 1. what he hears behind him ----
 struct Heard {
@@ -198,27 +201,31 @@ static const char *about(const Laps &q, bool &good) {
 }
 static bool done_for(const Vehicle &c) { return c.wrecked || c.health <= 0 || c.broken >> VP_WHEEL_FL & 15 || c.up().y < .3f; }
 // Nobody has to begin again for a dent: in the dark Earl beats it out, and the car rolls on the back stretch. True while that lasts.
-static bool rolling(Run &r, const char *words, int &state) {  // state: 0 wanted, 1 dark, 2 done
+static bool rolling(Run &r, const char *words, int &state, bool both = false) {  // state: 0 wanted, 1 dark, 2 done; both: number 8 as well, ahead of him
   if (state == 0 && places.dipT < 0) {
     state = 1;
-    places.dip([&r, &state] {
+    places.dip([&r, &state, both] {
       if (stories.run_ != &r) return;
       state = 2;
       if (Vehicle *h = r.car(0)) Places::mend(*h), speedway.seat(*h, gTown.oval.round * .56f, 0, 20), speedway.enter(h->id);
+      if (Vehicle *c = both ? r.car(1) : nullptr) Places::mend(*c), speedway.seat(*c, gTown.oval.round * .56f + 16, 0, 20), eight.hint = hers.hint = -1, eight.spun = hers.seen = false, eight.stopT = 0;
       his = Laps();
     });
-    if (words) r.say(EARL, words);
+    if (words) r.say(both ? DENISE : EARL, words);
   }
   return state != 2;
 }
 // ---- 3. three laps behind her, and more if he makes it up as he goes ----
 static bool behind(Run &r, float dt) {
   static int done, fix;
-  static float quiet, share;
-  static bool gone, warned;
-  if (r.t <= dt * 1.5f) done = 0, warned = false, fix = 2, quiet = 0, share = .5f, gone = false, his = Laps(), eight = Speedway::Entry(), std::fill(way, way + 256, Trace());
-  if (fix == 0 || fix == 1 || (r.car(0) && done_for(*r.car(0)) && (fix = 0, true)))
-    if (r.car(0) && rolling(r, fix ? nullptr : "Hold on. I have a hammer, and I have an opinion.", fix)) return r.car(1) ? lap8(r, 9, dt), false : false;
+  static float quiet, share, stood;
+  static bool gone, warned, both;
+  if (r.t <= dt * 1.5f) done = 0, stood = 0, warned = both = false, fix = 2, quiet = 0, share = .5f, gone = false, his = Laps(), eight = Speedway::Entry(), std::fill(way, way + 256, Trace());
+  if (fix == 2 && r.car(0) && r.car(1) && (stood > 6 || done_for(*r.car(1)))) fix = 0, both = true, stood = 0;
+  if (fix == 0 || fix == 1 || (r.car(0) && done_for(*r.car(0)) && (fix = 0, true))) {
+    if (r.car(0) && rolling(r, fix ? nullptr : both ? "I said behind me, not into me. Earl! Hammer." : "Hold on. I have a hammer, and I have an opinion.", fix, both)) return r.car(1) ? lap8(r, 9, dt), false : false;
+    both = false;
+  }
   if (!missions.atWheel(0, "Get in your car, number 1")) {
     if (r.car(1)) lap8(r, .1f, dt);
     return false;
@@ -233,6 +240,7 @@ static bool behind(Run &r, float dt) {
   float cap = !gone ? .1f : pace[std::min(done, 4)];
   if (gone && far_ > 32) cap = std::max(9.f, cap - (far_ - 32) * .35f);  // she waits
   lap8(r, cap, dt);
+  stood = gone && hers.v < 1.5f ? stood + dt : 0;  // nose to the wall, or behind his car: nobody but her counts the laps
   gDash.goalOn = true, gDash.goal = c->p, gDash.blip(c->p, 0xffd040, BI_GOAL, true);
   const Trace &w = way[std::min(255, (int)(his.s / 4))];
   if (w.on && his.v > 8) share = damp(share, fabsf(his.left - w.left) < 1.7f && far_ < 60 ? 1 : 0, .35f, dt);
@@ -398,18 +406,26 @@ static bool wheels(Run &r, float dt) {
 }
 
 // ---- 5. she sees only what he lights ----
+// T after a night in a cell or a hospital bed: it is day by then. This happens at night, so the next one comes.
+static void night(Run &, float) {
+  if (gEnv.hour < 4.5f || gEnv.hour >= 21 || places.dipT >= 0) return;
+  places.dip([] { if (on_(4)) clockOn((int)((22.1f - gEnv.hour) * 60)); });
+}
 static bool lights(Run &r, float dt) {
+  static bool met;
   static std::vector<vec3> crumb;
   static size_t k;
   static float see, quiet, stopT;
   static int lost, said;
-  if (r.t <= dt * 1.5f) crumb.clear(), k = 0, see = 1, quiet = 0, lost = said = 0, stopT = 0;
+  if (r.t <= dt * 1.5f) crumb.clear(), k = 0, see = 1, quiet = 0, lost = said = 0, stopT = 0, met = false;
+  night(r, dt);
   Vehicle *c = r.car(1), *h = r.his();
   if (!c) return missions.goal(ROAD.at(), "Back to Denise. She stands in the dark"), false;
   if (c->wrecked) return r.fail("That truck goes nowhere tonight"), false;
   c->lights = 0;  // of all things this
   c->driver = DR_RACER, c->engine = true, c->mode = VM_SIM, c->in = VehCtl(), c->idle = 0;
   if (r.t <= dt * 1.5f) r.wheel(1, DENISE);
+  if (!met && !(met = h && len(flat(h->p - c->p)) < 32)) return c->in.brk = 1, missions.goal(c->p, "Back to Denise. She stands in the dark"), false;  // he comes from far away: she waits, and counts nothing yet
   quiet = std::max(0.f, quiet - dt);
   const vec3 end = SPOT0.at();
   const float gap = h ? len(flat(h->p - c->p)) : len(flat(hero.p - c->p));
@@ -499,7 +515,7 @@ static bool duel(Run &r, float dt) {
   lap8(r, t < head ? .1f : 60, dt);
   if (t > head + 3 && hers.v < 3) stuck += dt;
   else stuck = 0;
-  if (stuck > (len(flat(c->p - hero.p)) > 30 ? 2.5f : 7)) stuck = 0, speedway.seat(*c, hers.s, 0, 10);
+  if (stuck > (len(flat(c->p - hero.p)) > 30 ? 2.5f : 7)) stuck = 0, Places::mend(*c), speedway.seat(*c, hers.s, 0, 10);
   const float R = gTown.oval.round, by = (std::max(his.laps, 0) * R + his.s) - (std::max(hers.laps, 0) * R + hers.s) + (his.laps < 0 ? -R : 0) - (hers.laps < 0 ? -R : 0), secs = by / std::max(24.f, by > 0 ? hers.v : his.v);
   gDash.goalOn = false;
   gDash.blip(c->p, 0xffd040, BI_GOAL, true);
@@ -529,6 +545,35 @@ static bool duel(Run &r, float dt) {
   return false;
 }
 
+// ---- Earl's rake: upright before him while he stands by a heap, over the leaves while he works ----
+static struct Rake {
+  vec3 top, head;
+  float phase = 0, down = 0, seen = -9;  // seen: gTime when he last had it
+} tool;
+static void raking(vec3 heap, float dt) {
+  const vec3 d = flat(heap - hero.p);
+  if (hero.mode != PM_FOOT || hero.dead || len(d) > 3) return void(tool.seen = -9);
+  const bool works = gKeys.held && len(flat(hero.v)) < .8f && len(d) < 2.2f;
+  if (tool.seen < gTime - .3f || tool.seen > gTime) tool.phase = tool.down = 0;
+  tool.seen = gTime, tool.down = damp(tool.down, works ? 1 : 0, 8, dt), tool.phase = works ? tool.phase + dt * 5.2f : 0;
+  if (works && len(d) > .5f) hero.yaw = lerpAng(hero.yaw, atan2f(d.z, d.x), std::min(1.f, 7 * dt));
+  const vec3 U{0, 1, 0}, f = yawDir(hero.yaw), r = cross(f, U), g = onLand(hero.p);
+  const float pull = cosf(tool.phase), lift = std::max(0.f, -sinf(tool.phase)) * .10f;  // to him along the grass, back through the air
+  tool.top = lerp(g + f * .42f + r * .10f + U * 1.62f, g + f * (.20f + .06f * pull) + r * .07f + U * 1.34f, tool.down);
+  tool.head = lerp(g + f * .46f + r * .10f, onLand(g + f * (1.12f + .30f * pull)) - r * .24f + U * lift, tool.down) + U * .02f;
+  const vec3 a = tool.head - tool.top;
+  player.lever[1] = tool.top + a * lerp(.24f, .08f, tool.down), player.lever[0] = tool.top + a * lerp(.40f, .31f, tool.down);
+  player.leverEye = works ? heap : hero.p + f * 6 + U * 1.5f, player.leverOn = true, player.stowT = .4f;
+}
+static void drawRake(MB &b) {
+  if (fabsf(gTime - tool.seen) > .1f || player.leverW < .3f) return;
+  const vec3 a = norm(tool.top - tool.head), side = norm(cross(a, yawDir(hero.yaw))), neck = tool.head + a * .30f;
+  b.X = mat4(), b.st = S(0xb08a54, M_WOOD, .6f), b.cyl(neck, tool.top, .014f, .014f, 8);
+  b.st = S(0x2f7a48, M_PLAIN, .5f), b.cyl(neck - a * .04f, neck + a * .08f, .022f, .019f, 8);
+  for (int i = 0; i < 9; i++) b.cyl(neck, tool.head + side * ((i - 4) * .062f), .007f, .005f, 5);
+  b.cyl(lerp(neck, tool.head, .62f) - side * .155f, lerp(neck, tool.head, .62f) + side * .155f, .006f, .006f, 5);
+}
+
 // ---- cones at her turn in, at the inside and at the way out; what lies on the lawn in the fall ----
 static const Spot LEAVES[] = {at(-10584, 2866), at(-10569, 2872), at(-10582, 2879), at(-10590, 2872), at(-10575, 2863)};
 static void draw(Run *r, const Memory &m, MB &b, const Snap &, const View &v) {
@@ -545,7 +590,7 @@ static void draw(Run *r, const Memory &m, MB &b, const Snap &, const View &v) {
         b.st = S(0x5a4028, M_PLAIN, 1), b.cyl(c - vec3{0, 0, .425f}, c + vec3{0, 0, .425f}, .11f, .11f, 14);
       }
     }
-  if (const vec3 g = onLand(COFFEE.at()); len(g - v.eye) < 160 && gEnv.hour >= 6.5f && gEnv.hour < 15.5f) {  // a table, two urns, cups, a board
+  if (const vec3 g = onLand(COFFEE.at()); len(g - v.eye) < 160 && coffee.ok(m)) {  // a table, two urns, cups, a board
     b.X = mTrans(g + vec3{1.1f, 0, .4f}) * mQuat(qaxis({0, 1, 0}, -71 * PI / 180));
     b.st = S(0xe8e4da, M_PLAIN, .6f), b.box({0, .74f, 0}, {.75f, .02f, .32f});
     b.st = S(0x5a5e62, M_METAL, .5f);
@@ -579,6 +624,7 @@ static void draw(Run *r, const Memory &m, MB &b, const Snap &, const View &v) {
           cone(a + d * ((i * 2.2f - .8f) / std::max(.01f, len(d))));
         }
   }
+  if (r && r->c == 7) drawRake(b);
   if (r && r->c == 7)
     for (int i = r->m.get("raked"); i < 5; i++) {
       const vec3 g = onLand(LEAVES[i].at());
@@ -594,8 +640,7 @@ static void draw(Run *r, const Memory &m, MB &b, const Snap &, const View &v) {
     }
 }
 static Step rake(int i, const char *task) {
-  Step s = hold(LEAVES[i], 3.5f, "rake", task);
-  return s;
+  return hold(LEAVES[i], 3.5f, "rake", task).also([=](Run &, float dt) { raking(LEAVES[i].at(), dt); });
 }
 static Step raked(int n) {
   return until([=](Run &r, float) { return r.m.set("raked", n), true; });
@@ -647,25 +692,25 @@ static const Story S = {
         {"DENISE", denise, INFIELD, When().hours(10, 20).week(30).if_(at_(2, 3) || at_(7, 7)), {{"Mind the oil."}, {"Still in one piece? Good. Friday's long.", at_(3, 3)}}},
         {"CORA", cora, SOD, When().hours(8, 18), {{"Grass. By the roll. It's quieter than cows."}, {"I sat on the bench on Friday. I cheered. It was all right.", is("door", 1)}, {"How's the grass at the track? They won't tell me.", after("name") && !is("door", 1)}}},
         {"RUDY", rudy, COFFEE, When().hours(7, 15), {{"Coffee's fresh. Fresh is a point of view."}, {"Somebody asked for the race car. Bought a muffin, too.", is("door", 3)}}},
-        {"MAUDE", maude, at(-10600, 2790), When().hours(8, 18), {{"If it's stuck, I'm Maude."}, {"I pulled her truck out in May. She tipped in advice.", is("sent")}, {"I've still got that paper. 'I'll stay out of the ditch.'", is("maude")}}},
-        {"DENISE", denise, BESIDE, When().hours(9, 20).if_(over()), {{"The nine sixteenths is mine. The rest is ours."}}},
+        {"MAUDE", maude, at(-10600, 2790), When().hours(8, 18), {{"If it's stuck, I'm Maude."}, {"I pulled her truck out that night. She tipped in advice.", is("sent")}, {"I've still got that paper. 'I'll stay out of the ditch.'", is("maude")}}},
+        {"DENISE", denise, BESIDE, When().hours(9, 20).if_(over() && !racing), {{"The nine sixteenths is mine. The rest is ours."}}},
     },
     {
         {0, VK_STOCK, FIELD, RUST, .5f, at_(0, 0)},
         {0, VK_STOCK, SPOT0, RUST, .5f, at_(1, 1)},
-        {0, VK_STOCK, OWN, PRIMER, 1, at_(2, 2)},
-        {0, VK_STOCK, OWN, GREEN, 1, at_(7, 7) && is("door", 1)},
-        {0, VK_STOCK, OWN, YELLOW, 1, at_(7, 7) && is("door", 2)},
-        {0, VK_STOCK, OWN, CREAM, 1, at_(7, 7) && is("door", 3)},
-        {0, VK_STOCK, SPOT0, PRIMER, 1, at_(3, 5)},
-        {0, VK_STOCK, SPOT0, GREEN, 1, is("door", 1)},
-        {0, VK_STOCK, SPOT0, YELLOW, 1, is("door", 2)},
-        {0, VK_STOCK, SPOT0, CREAM, 1, is("door", 3)},
-        {1, VK_STOCK, EIGHTS, EIGHT, 1, at_(2, 3) || at_(7, 7)},
+        {0, VK_STOCK, OWN, PRIMER, 1, at_(2, 2) && !racing},
+        {0, VK_STOCK, OWN, GREEN, 1, at_(7, 7) && is("door", 1) && !racing},
+        {0, VK_STOCK, OWN, YELLOW, 1, at_(7, 7) && is("door", 2) && !racing},
+        {0, VK_STOCK, OWN, CREAM, 1, at_(7, 7) && is("door", 3) && !racing},
+        {0, VK_STOCK, SPOT0, PRIMER, 1, at_(3, 5) && !racing},
+        {0, VK_STOCK, SPOT0, GREEN, 1, is("door", 1) && !racing},
+        {0, VK_STOCK, SPOT0, YELLOW, 1, is("door", 2) && !racing},
+        {0, VK_STOCK, SPOT0, CREAM, 1, is("door", 3) && !racing},
+        {1, VK_STOCK, EIGHTS, EIGHT, 1, (at_(2, 3) || at_(7, 7)) && !racing},
         {1, VK_PICKUP, ROAD, 0x17181b, 1, dark},
-        {1, VK_STOCK, at(-10571.2f, 2887.7f, 313), EIGHT, 1, over()},
+        {1, VK_STOCK, at(-10571.2f, 2887.7f, 313), EIGHT, 1, over() && !racing},
         {2, VK_PICKUP, at(-10569, 2866, 313), 0x5b7f9e, .8f},
-        {3, VK_VAN, VAN, 0xb9a582, 1, {[](const Memory &) { return gEnv.hour >= 6.5f && gEnv.hour < 15.5f; }}},
+        {3, VK_VAN, VAN, 0xb9a582, 1, coffee},
     },
     {
         {"tow", "ELEVEN YEARS OF GRASS", EARL, nullptr, When().hours(9, 17).dry(),
@@ -759,10 +804,10 @@ static const Story S = {
 
         {"lights", "NO LIGHTS", DENISE, "You up? It's Denise. I'm on Gideon Drive. I'm the dark bit.", When().days(1).hours(22, 3).dry(),
          {
-             talk({{DENISE, "Alternator. It all went out, one after the other. Like a birthday cake."}, {DENISE, "She runs. She just doesn't see. I'm two kilometres from Earl's."}}),
-             choose("What do you do?", {{"I go first. Stay on my lights", "sent", 0}, {"I'll call Maude, she has a truck", "sent", 1}}),
+             talk({{DENISE, "Alternator. It all went out, one after the other. Like a birthday cake."}, {DENISE, "She runs. She just doesn't see. I'm two kilometres from Earl's."}}).also(night),
+             choose("What do you do?", {{"I go first. Stay on my lights", "sent", 0}, {"I'll call Maude, she has a truck", "sent", 1}}).also(night),
              say({{DENISE, "Not too close, not too far. And don't be creative."}}).if_(!is("sent")),
-             drive(at(-11609, 4272), "Get your car on the road in front of her", -1).within(14).if_(!is("sent")),
+             drive(at(-11609, 4272), "Get your car on the road in front of her", -1).within(14).also(night).if_(!is("sent")),
              until(lights).if_(!is("sent")),
              talk({{DENISE, "Can I leave her here tonight? Earl won't mind."}, {YOU, "Earl will bring you a sandwich."}, {DENISE, "He's got room for two here. Funny. I never noticed."}}).if_(!is("sent")),
              say({{DENISE, "It's fine. Maude's on her way. That's what one does. Good night."}}).if_(is("sent")),
@@ -816,7 +861,7 @@ static const Story S = {
          {{150, 3, "Kept an egg whole", -1, 0, 0, !is("egg1") && !is("egg2")}, {80, 1, "Made breakfast", -1, 0, 0, is("egg1") || is("egg2")}}, "Sunny side up",
          BESIDE},
 
-        {"second", "WHOEVER'S SECOND", DENISE, "It's dry. It's warm. The track's empty till eight. Bring the helmet.", When().days(1).week(30).hours(15, 19).dry(),
+        {"second", "WHOEVER'S SECOND", DENISE, "It's dry. The track's empty till eight. Bring the helmet.", When().days(1).week(30).season(Env::SPRING).season(Env::SUMMER).season(Env::AUTUMN).hours(15, 19).dry(),
          {
              put(EARL, PITS),
              talk({{DENISE, "Earl does the flags. He brought his own hat."},
@@ -839,8 +884,10 @@ static const Story S = {
              rake(3, "By the house").if_(!is("won") && is("bet", 1)), raked(4).if_(!is("won") && is("bet", 1)),
              rake(4, "The last one").if_(!is("won") && is("bet", 1)), raked(5).if_(!is("won") && is("bet", 1)),
 
+             put(RUDY, COFFEE).if_(!is("won") && is("bet", 2)),
              go(at(-10047, 2468), "You can't cook. Rudy can. His van, Gideon at Tote Road", 4).if_(!is("won") && is("bet", 2)),
              take(at(-10047, 2468), BAG, "Earl's supper", "Supper for three, in a bag").if_(!is("won") && is("bet", 2)),
+             say({{RUDY, "I don't do suppers. I did three."}}).if_(!is("won") && is("bet", 2)),
              give(EARL, "supper", "Bring it to Earl while it is warm").if_(!is("won") && is("bet", 2)),
              say({{EARL, "Did you make this?"}, {YOU, "I drove it."}, {EARL, "Best I ever had."}}).if_(!is("won") && is("bet", 2)),
 

@@ -113,6 +113,66 @@
     want[K_RIGHT] = off > now, want[K_LEFT] = off < -now;
     want[K_UP] = s < vt - .3f, want[K_DOWN] = s > vt + 1 || (vt < .8f && s > .3f);
   }
+  //   hurt8=k  number 8 loses a wheel (1) or stands with her nose to the wall (2)
+  static void hurt8(int k) {
+    Vehicle *v = missions.veh(1);
+    if (!v) return void(fprintf(stderr, "hurt8: she is not there\n"));
+    if (k == 1) v->health = 0, v->broken |= 1u << VP_WHEEL_FL;
+    else v->p = v->p + v->right() * 6.f, v->q = qaxis({0, 1, 0}, -v->yaw() - PI / 2), v->v = v->w = {0, 0, 0};
+    fprintf(stderr, "hurt8: %d at %.0f %.0f\n", k, v->p.x, v->p.z);
+  }
+  //   racenight=grip  a race night by keys: to the shed, signs in, time trial, heat, feature (give a span)
+  static void raceNight(const Cue &c, bool *want) {
+    static int n = 0, stage = -1;
+    n++;
+    Speedway &S = speedway;
+    const Speedway::Entry *q = S.me();
+    if (S.stage != stage || n % 1200 == 0) {
+      stage = S.stage;
+      fprintf(stderr, "night: stage %d session %d signed %d laps %d best %.3f out %d place %d day %d starts %d top %d ahead8 %d hour %.2f at %.0f %.0f veh %d hp %.2f | %s | %s\n", stage, S.session, S.signedIn, q ? q->laps : -9, q ? q->best : 0, q ? q->out : -1, q ? q->place : 0, S.day, S.starts, S.top, S.ahead8, gEnv.hour, hero.p.x, hero.p.z, hero.veh, hero.veh >= 0 ? cars.v[hero.veh].health : 0, gDash.task.c_str(), gDash.tipT > 0 ? gDash.tip.c_str() : "");
+    }
+    if (places.dipT >= 0) return;
+    if (gDash.tipT > 0 && (gDash.tip.compare(0, 10, "E: sign in") == 0 || gDash.tip.compare(0, 9, "E: to the") == 0)) return n % 30 == 0 ? want[K_ACT] = true, void() : void();
+    if (!S.signedIn) {
+      if (hero.veh < 0 && S.day != gEnv.day) walkTo({Speedway::SHED.x, hero.p.y, Speedway::SHED.y}, want);
+      return;
+    }
+    if (hero.veh < 0) return want[K_ENTER] = n % 90 == 0, void();
+    if (!q || q->out || q->home || S.stage == Speedway::WAIT || S.stage == Speedway::OVER) return want[K_DOWN] = dot(cars.v[hero.veh].v, cars.v[hero.veh].fwd()) > .5f, void();
+    const Vehicle &v = cars.v[hero.veh];
+    const Oval &O = gTown.oval;
+    float left;
+    const float s = O.along({v.p.x, v.p.z}, &left), sp = dot(v.v, v.fwd()), R = O.round;
+    float vt = S.limit(S.profile(c.n[0]), s + sp * .6f, 0), lane = -1.2f;
+    if (S.stage == Speedway::PACE || S.stage == Speedway::CAUTION) {
+      float room;
+      const float gap = fmodf(S.nextTo(*q, room) - s + 2 * R, R);
+      vt = std::min(vt, clampf(Speedway::PACE_V + ((gap > R * .7f ? gap - R : gap) - room) * .7f, 0, 34));
+    } else
+      for (auto &o : S.e) {  // round whoever is slower, behind him while there is no room
+        const Vehicle *u = &o == q ? nullptr : S.car(o);
+        if (!u || (o.out && len(flat(u->p - v.p)) > 40)) continue;
+        float ol;
+        const float os = O.along({u->p.x, u->p.z}, &ol), d = fmodf(os - s + R, R), w = len(u->v);
+        if (d > 32 || d < 1 || w > sp + 1) continue;
+        if (fabsf(ol - left) < 2.8f) {
+          const float out = ol - 3.4f;
+          lane = -out < O.wide(s).x - 1.4f ? out : lane;
+          if (d < 9 + (sp - w) * 1.2f) vt = std::min(vt, w + .5f);
+        } else if (ol > left && d < 12)
+          lane = std::min(lane, ol - 3.2f);
+      }
+    lane = clampf(lane, 1.6f - O.wide(s).x, O.wide(s).y - 1.5f);
+    if (left > O.wide(s).y + 2) vt = std::min(vt, 9.f);
+    const vec2 to = O.place(s + 9 + std::max(0.f, sp) * .5f, lane);
+    const vec3 l = v.local({to.x, v.p.y, to.y});
+    const float off = atan2f(l.z, std::max(1.f, l.x)), now = .012f + (n % 6) * .022f;
+    static int stuck = 0;
+    stuck = stuck < 0 ? stuck + 1 : fabsf(sp) < 1 && vt > 3 ? stuck + 1 : 0;
+    if (stuck > 150) stuck = -100;
+    if (stuck < 0) return want[K_DOWN] = true, want[off > 0 ? K_LEFT : K_RIGHT] = true, void();
+    want[K_RIGHT] = off > now, want[K_LEFT] = off < -now, want[K_UP] = sp < vt, want[K_DOWN] = sp > vt + 2.f;
+  }
   //   ovalran=place  he has run a feature and came in there
   static void ovalHands(const Cue &c, bool *want) {
     static int n = 0;
