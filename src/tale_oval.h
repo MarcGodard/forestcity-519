@@ -153,6 +153,8 @@ static Vehicle *lap8(Run &r, float cap, float dt) {
   Vehicle *v = r.car(1);
   if (!v) return nullptr;
   speedway.booked = true;
+  for (int k = 0; k < 2; k++)
+    if (Vehicle *f = r.car(k)) f->fuel = 1;  // Earl has a can
   if (eight.gen != v->gen || eight.car != v->id) {
     eight = Speedway::Entry(), eight.paint = 1, eight.skill = RACER[1].skill, eight.mu = Speedway::HOT * (.9f + .1f * eight.skill);
     eight.car = v->id, eight.gen = v->gen, hers = Laps();
@@ -213,8 +215,8 @@ static bool rolling(Run &r, const char *words, int &state) {  // state: 0 wanted
 static bool behind(Run &r, float dt) {
   static int done, fix;
   static float quiet, share;
-  static bool gone;
-  if (r.t <= dt * 1.5f) done = 0, fix = 2, quiet = 0, share = .5f, gone = false, his = Laps(), eight = Speedway::Entry(), std::fill(way, way + 256, Trace());
+  static bool gone, warned;
+  if (r.t <= dt * 1.5f) done = 0, warned = false, fix = 2, quiet = 0, share = .5f, gone = false, his = Laps(), eight = Speedway::Entry(), std::fill(way, way + 256, Trace());
   if (fix == 0 || fix == 1 || (r.car(0) && done_for(*r.car(0)) && (fix = 0, true)))
     if (r.car(0) && rolling(r, fix ? nullptr : "Hold on. I have a hammer, and I have an opinion.", fix)) return r.car(1) ? lap8(r, 9, dt), false : false;
   if (!missions.atWheel(0, "Get in your car, number 1")) {
@@ -236,6 +238,7 @@ static bool behind(Run &r, float dt) {
   if (w.on && his.v > 8) share = damp(share, fabsf(his.left - w.left) < 1.7f && far_ < 60 ? 1 : 0, .35f, dt);
   gDash.meter = sat(share), gDash.meterName = "ON HER LINE";
   gDash.task = !gone ? "Pull out behind number 8" : fmt("Stay in her tracks: lap %d of 3", std::min(done + 1, 3));
+  if (!warned && gone && ahead(his.s, turns()[1].mid) < 60) warned = true, r.say(DENISE, "Mind the pit wall, coming out of four. It has never once moved over."), quiet = 5;
   if (his.turn >= 0 && quiet <= 0 && gone && his.laps >= 0 && far_ < 90) {
     bool good;
     const char *q = about(his, good);
@@ -264,6 +267,8 @@ static bool alone(Run &r, float dt, float wall) {
     for (size_t i = 0; i < p.size(); i++) ref[i >= p.size() / 2] += gTown.oval.round / p.size() / p[i];
   }
   speedway.booked = true;
+  for (int k = 0; k < 2; k++)
+    if (Vehicle *f = r.car(k)) f->fuel = 1;  // Earl has a can
   if (eight.car >= 0) {  // she has gone in while it was dark
     if (places.dipT >= 0 && fix == 2) still8(r), park(r, 1, EIGHTS), r.away[DENISE] = false;
     else lap8(r, 16, dt);
@@ -457,9 +462,9 @@ static bool duel(Run &r, float dt) {
   Vehicle *h = r.car(0), *c = r.car(1);
   if (phase == 0) {
     if (!missions.atWheel(0, "Get in your car, number 1") || !c || places.dipT >= 0) return false;
-    // She gives him what her clock and his are apart, but not all of it: to win he has to find some of it himself
+    // So much that he wins if he stays within half a second of the best he has ever done here
     const float mine = r.m.get("lap") ? r.m.get("lap") * .01f : 26, two = speedway.best > 12 ? std::min(mine, speedway.best) : mine;
-    head = clampf((two - 19.3f) * DUEL * .8f, 0, 45);  // 19.3: what she does with nobody in her way
+    head = clampf((two + .5f) * DUEL - 117.5f, 0, 60);  // what six laps take her from a standing start
     if (head < 1.5f) head = 0;
     phase = 1;
     places.dip([] {

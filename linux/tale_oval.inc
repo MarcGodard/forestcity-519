@@ -1,14 +1,16 @@
   // Hands for LEFTS ONLY (src/tale_oval.h), included by play.inc. They only press keys.
   //   taledrive=v,k  drives to the goal of the job by the streets, at most v m/s, and stops there; k 1: brakes hard now and then (give a span)
   //   ovalplay=grip,share  laps with the grip a person believes in, 1.05 careful to 1.4 bold; on foot puts the wheels on (give a span)
-  //   taleman=v,grip  all of it: drives, gets out, walks, looks, gets back in, laps; beside taleplay=k,1, which presses E and answers (give a span)
+  //   taleman=v,grip  all of it: drives, gets out, walks, looks, gets back in, laps; beside taleplay=k,1, which presses E and answers, and gigrun=v,1,1, which drives among others (give a span)
   static void walkTo(vec3 g, bool *want, float stop = 1.1f) {
     static int stuck = 0;  // something in the way: round it
     const vec3 d = flat(g - hero.p);
     if (len(d) < stop) return;
     stuck = stuck > 0 ? stuck - 1 : len(flat(hero.v)) < .4f ? stuck - 1 : 0;
-    if (stuck < -40) stuck = 70;
-    mcam.yaw = atan2f(d.z, d.x), want[K_UP] = stuck <= 0, want[K_RIGHT] = stuck > 0, want[K_MANUAL] = len(d) > 6;
+    static int side = 0;  // now this way round, now that, and farther each time
+    if (stuck < -40) stuck = 60 + 40 * (++side % 5);
+    if (len(flat(hero.v)) > 2 && stuck == 0 && rand() % 600 == 0) side = 0;
+    mcam.yaw = atan2f(d.z, d.x), want[K_UP] = stuck <= 0, want[side & 1 ? K_RIGHT : K_LEFT] = stuck > 0, want[K_MANUAL] = len(d) > 6;
   }
   static void taleMan(const Cue &c, bool *want) {
     static int n = 0, mine = -1;
@@ -46,7 +48,8 @@
       if (q.kind == T::FIND && d < 6) mcam.yaw = atan2f(g.z - hero.p.z, g.x - hero.p.x), mcam.pitch = -.35f;
       return;
     }
-    if (feet && d < 16) return len(hero.v) > .6f ? want[K_DOWN] = true : want[K_ENTER] = n % 90 == 0, void();
+    if (taleRoad || taleDrives(true)) return;  // gigrun=v,1,1 has the wheel
+    if (feet && d < 34) return len(hero.v) > .6f ? want[K_DOWN] = true : want[K_ENTER] = n % 90 == 0, void();
     Cue o = c;
     o.n[1] = 0;
     const bool was = gDash.goalOn;
@@ -97,7 +100,12 @@
   //   ovalran=place  he has run a feature and came in there
   static void ovalHands(const Cue &c, bool *want) {
     static int n = 0;
-    n++;
+    if (!n++)
+      for (int k = 0; k < 2; k++)
+        for (float s : {tale::oval::turns()[k].in, tale::oval::turns()[k].mid, tale::oval::turns()[k].out}) {
+          const vec2 w = gTown.oval.wide(s), p = gTown.oval.place(s);
+          fprintf(stderr, "cones: turn %d at %.0f m of %.0f, line %.1f %.1f, room %.1f to the wall, %.1f to the grass\n", k, s, gTown.oval.round, p.x, p.y, w.x, w.y);
+        }
     if (hero.veh >= 0 && cars.v[hero.veh].kind == VK_STOCK) {
       const Vehicle &v = cars.v[hero.veh];
       const Oval &O = gTown.oval;

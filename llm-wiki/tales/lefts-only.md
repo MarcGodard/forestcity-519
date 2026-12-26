@@ -48,8 +48,8 @@ Step names are those of the kit (`llm-wiki/stories.md` on branch `stories`).
 - **Chapter 4**: old wheel off, new one on, 60 s; the gun clicks when a nut is tight, held longer it strips. Without a race he
   can begin it only out of season (October to April), else it waits for his first feature.
 - **Chapter 5**: she follows the way he has driven. The bar falls when he is closer than 7 m or farther than 36, or beside her.
-- **Chapter 8 is a race**: six laps, two cars, a standing start at the line. She gives him four fifths of what her clock and his are
-  apart, so he wins by being a little better than he was. It does not wait for a Friday. Beaten her in a feature
+- **Chapter 8 is a race**: six laps, two cars, a standing start at the line. She gives him a head start from his best
+  lap ever: who stays within half a second of it on average wins. It does not wait for a Friday. Beaten her in a feature
   (`Speedway::ahead8`), she mentions it.
 
 Numbers, by keys through a script: careful hands do 22.0 s alone, she does 19.3. Tow 200 s for 1.95 km. An egg stays whole at
