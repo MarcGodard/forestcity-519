@@ -60,7 +60,7 @@ The large headers (`vehicles.h`, `audio.h`, `player.h`, `street_life.h`, `crash.
 
 ## Universal boundaries
 
-- **One program, no assets.** Keep the game buildable as the single unit `gridlock.cpp` with only the system frameworks or the Linux packages the README lists. Do not add asset files, third-party libraries or downloads at run time without the owner's approval. The exceptions already in place: fonts in `linux/fonts`, and the pictures of ads in `ads/`, which only the owner adds for real businesses.
+- **One program, no assets.** Keep the game buildable as the single unit `gridlock.cpp` with only the system frameworks or the Linux packages the README lists. Do not add asset files, third-party libraries or downloads at run time without the owner's approval. The exceptions already in place: fonts in `linux/fonts`, the voice codec in `vendor/opus` (decided for 0.4, 2026-12-25), and the pictures of ads in `ads/`, which only the owner adds for real businesses.
 - **Both platforms.** A change to platform calls must keep macOS and Linux building. `linux/` implements only the Apple calls the game makes; add to it when the game starts using a new one.
 - **Generated and local output.** `forest-city`, `build/`, `citydata/` and `shots/` are local and ignored. `cities/*.city` files are baked output from `tools/city_bake.py`, tracked because the game reads them; rebake them rather than editing them, and say when a change to the bake or to `city_pack.h` needs a rebake.
 - **Map data attribution.** City packs carry OpenStreetMap data under the ODbL; keep the README attribution. City open data comes from each city's own published licence; record its source in the city's JSON.

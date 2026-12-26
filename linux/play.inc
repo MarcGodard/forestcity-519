@@ -91,6 +91,7 @@
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   online=n  signs in with $GRIDLOCK_TOKEN and goes into world n; plays in real time    say=n, type  says something    net  who is about, twice a second (give a span)
 //   meet=n  waits until n games have come to this word, which each writes into the file $GRIDLOCK_MEET: then they are at the same second of their scripts
+//   voices=k  voice off, contacts, everybody; speak  holds its key (give a span)    ears=s,1  what comes out of the loudspeaker for s seconds, into $GRIDLOCK_SAVES/ears.wav, see voice.inc; 1: with the sound of the street    voicelog=1  who is how loud, and where, once a second (give a span)
 //   friends  the contacts, and the rows of their page, whenever they change (give a span)
 //   y  saves a clip into $GRIDLOCK_CLIPS (without it none is made), as long as half a second opens the page CLIPS    clipset=wide,mark,seconds  how they are to be
 //   slope=p  at the foot of grass that climbs p in a hundred, facing up it
@@ -160,6 +161,7 @@
 //   date=y,m,d,h  that day, at that hour (0: the same)    heaven=k,m  k: 1 a satellite, 2 meteors, 4 northern lights, whatever the night; m: the faintest magnitude he sees    stands  how dark it is for the eye, stands=1 and where sun, moon and planets are (give a span)
 //   tales=-1  checks every story    tale=key,n  before the person of chapter n    talenote=key,note,value    talelog=1  what the chapter does, every second (give a span)    taleshops=a  every door that sells that    talelot=x,z,r  the nearest open lot    taleplay=k  goes through whatever chapter by itself: E, jumps to the goals, takes option k (give a span)    talecars=kind  every car of that kind about    talebook=1  which stories are on    talewait=key  the days until its next chapter go by    taledent=.3  dents his car, or the nearest    talego=1  to where the step wants him: see llm-wiki/stories.md
 //   lay=x,z,w,h  prints what lies on the ground there    outage=x,z,r,1  no lamp and no window burns there    kevin=ahead,right,pose,speed,turn  the dog of src/tale_oak.h: see oak.inc    oakrooms=1  the rooms of her house    oakstate=1  what of the story is about    oakplay=options,far,rash  goes through a chapter by the keys (give a span)
+#include "voice.inc"
 #include "bench.inc"
 #include "listen.inc"
 #include "buses.inc"
@@ -227,7 +229,7 @@ struct Take {
         {"u", K_TRE},  {"i", K_HARD},  {"o", K_IMP},  {"n", K_INDY},      {"m", K_METHOD},    {"z", K_REPLAY}, {"c", K_CAM}, {"r", K_RESET},
         {"f", K_ENTER}, {"g", K_BOARD}, {"h", K_HORN}, {"e", K_ACT},      {"q", K_Q},         {"x", K_X},    {"v", K_V},    {"t", K_T},
         {"1", K_1},    {"2", K_2},     {"3", K_3},    {"4", K_4},         {"5", K_5},         {"ok", K_OK},  {"shift", K_MANUAL},
-        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}, {"y", K_CLIP}, {"b", K_MUSIC}};
+        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}, {"y", K_CLIP}, {"b", K_MUSIC}, {"speak", K_SPEAK}};
     for (auto &q : k)
       if (s == q.first) return q.second;
     return -1;
@@ -906,6 +908,11 @@ struct Take {
       net.token = getenv("GRIDLOCK_TOKEN") ? getenv("GRIDLOCK_TOKEN") : "";
       net.want = (int)n[0];
       net.call();
+    } else if (c.what == "voices") {
+      voices.mode = (int)n[0];
+      if (game.mode == Game::PAUSE) front.settle = 0, front.leave(), game.mode = Game::PLAY;  // not now: his first time online he is asked where he lives
+    } else if (c.what == "ears") {
+      VoiceTest::ears(n[0], n[1] > 0);
     } else if (c.what == "say") {
       net.say(fmt("{\"t\":\"say\",\"text\":\"Meet me at \\\"Dundas\\\" no. %d\"}", (int)n[0]));
     } else if (c.what == "press") {
@@ -3509,6 +3516,8 @@ struct Take {
           if (o != was) fprintf(stderr, "friends t %.1f ", t), fputs(o.c_str(), stderr), was = o;
         } else if (c.what == "escort") {
           if (deeds.ladySt == 2 && len(flat(hero.p - deeds.lady.p)) > 1.5f) hero.p = deeds.lady.p + norm(flat(deeds.a - deeds.b)) * 1.2f;
+        } else if (c.what == "voicelog") {
+          if (i % 60 == 0) VoiceTest::log(t);
         } else if (c.what == "net") {
           if (i % 30) continue;
           fprintf(stderr, "net t %.1f phase %d %s hour %.2f day %d rain %.1f, he %.1f %.1f with $%ld, junk %zu, chat %s\n", t, net.phase, net.note.c_str(), gEnv.hour, gEnv.day, gEnv.rain, hero.p.x, hero.p.z, hero.cash, net.junk.size(), net.chat.empty() ? "" : net.chat.back().text.c_str());
@@ -3653,6 +3662,7 @@ struct Take {
       const double t0 = now();
       View v = game.advance(dt, !test);
       if (hears) heard.hear(dt);
+      if (voices.line) game.mix();
       if (strolls && !gShown.empty()) {
         vec3 mid{};
         for (auto &o : gShown) mid += o.n.p * (1.f / gShown.size());

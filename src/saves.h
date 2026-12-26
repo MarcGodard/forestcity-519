@@ -165,6 +165,7 @@ struct Options {
   bool wide = false, unsigned_ = false, uncued = false;  // clips: wide ones, without the name in the corner, without the hint that one is worth it
   int clip = 15;         // how many seconds of them
   bool seen = false;  // others see him near his home
+  int voice = 0;      // Voices::Mode
   template <class V>
   void each(V &v) {
     v.num("music", music, 0, 1);
@@ -180,6 +181,7 @@ struct Options {
     v.num("updates", updates, 0, 1);
     v.num("turns", turns, 0, 1);
     v.num("seen_home", seen, 0, 1);
+    v.num("voice", voice, 0, 2);
     v.num("clip_wide", wide, 0, 1);
     v.num("clip_unsigned", unsigned_, 0, 1);
     v.num("clip_uncued", uncued, 0, 1);

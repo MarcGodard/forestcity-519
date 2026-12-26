@@ -26,7 +26,7 @@ static CGRect toBacking(id v, CGRect a) {
 }
 // What a program in a folder of its own keeps in a file: its name for the menu bar and the Dock, and that it is a game.
 __attribute__((used, section("__TEXT,__info_plist"))) static const char INFO[] =
-    R"(<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleName</key><string>Forest City</string><key>CFBundleDisplayName</key><string>Forest City</string><key>LSApplicationCategoryType</key><string>public.app-category.games</string><key>NSHighResolutionCapable</key><true/></dict></plist>)";
+    R"(<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleName</key><string>Forest City</string><key>CFBundleDisplayName</key><string>Forest City</string><key>LSApplicationCategoryType</key><string>public.app-category.games</string><key>NSHighResolutionCapable</key><true/><key>NSMicrophoneUsageDescription</key><string>For speaking with other players, only once you turn voice on and only while you hold the key. Nothing is recorded.</string></dict></plist>)";
 static double now() {
   static mach_timebase_info_data_t tb;
   if (!tb.denom) mach_timebase_info(&tb);
@@ -100,6 +100,7 @@ struct Window {
     net.bye();
     grab(false);
     msg<void>(win, "orderOut:", (id) nullptr);
+    voices.stop();
     snd.stop();
     W.shut();
   }  // may come from the end of main or from the menu, a logout, the Dock

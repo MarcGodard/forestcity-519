@@ -410,7 +410,8 @@ struct Net {
   // He begins again. Told to the server with the id he has seen, so that a message that comes twice or late does nothing.
   void restart() { say("{\"t\":\"reset\",\"id\":\"" + id() + "\",\"base\":\"" + sid + "\"}"); }
 
-  bool phone(const Js &m);  // friends.h. True: it was for the contacts alone
+  static bool voiced(int id);  // voice.h: he speaks at this moment, and it is heard here
+  bool phone(const Js &m);  // voice.h and friends.h. True: it was for the contacts alone
   void hear(const Js &m) {
     const std::string &t = m["t"].s;
     if (phone(m)) return;
@@ -1042,7 +1043,10 @@ struct Net {
       if (z < .8f || a <= 0) continue;
       const float x = ink.W * .5f + dot(d, rt) / z * k, y = ink.H * .5f - dot(d, up) / z * k, size = clampf(260 / z, 13, 21);
       if (x < -200 || x > ink.W + 200 || y < 0 || y > ink.H) continue;
-      ink.text(FN_BODY, size, x, y, Ink::C(0xbfeaff, a), g.name, 0, Hud::ol(2));
+      const bool speaks = voiced(q.first);
+      ink.text(FN_BODY, size, x, y, Ink::C(speaks ? 0x7af08a : 0xbfeaff, a), g.name, 0, Hud::ol(2));
+      if (speaks)
+        for (int i = 0; i < 3; i++) ink.arc(x + ink.width(FN_BODY, size, g.name) * .5f + 4, y, size * (.28f + .24f * i), size * .12f, -.7f, .7f, Ink::C(0x7af08a, a * (.55f + .45f * sinf((float)fmod(clock, 60) * 9 - i))));
       if (g.sayT > 7 || z > 60) continue;
       const auto l = ink.fold(FN_BODY, 17, g.says, 320);
       for (size_t i = 0; i < l.size(); i++) ink.text(FN_BODY, 17, x, y - 22 - 20 * (float)(l.size() - 1 - i), Ink::C(Ink::PAPER, a), l[i], 0, Hud::ol(2));

@@ -37,6 +37,7 @@ struct Window {
     net.bye();
     grab(false);
     platClose();
+    voices.stop();
     snd.stop();
     W.shut();
   }

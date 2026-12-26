@@ -305,6 +305,7 @@ enum Key {
   K_FIRE,
   K_AIM,
   K_CLIP,  // Y
+  K_SPEAK,  // ~
   K_COUNT
 };  // F G H E Q X (or ctrl) V T 1-5 RETURN, left mouse, right mouse
 struct Input {

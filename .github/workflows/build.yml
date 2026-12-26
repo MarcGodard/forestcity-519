@@ -18,7 +18,7 @@ jobs:
       - name: Compile
         run: |
           build() {
-            clang++ -std=c++17 -O2 -w -arch $1 -mmacosx-version-min=11.0 -ferror-limit=60 gridlock.cpp -o forest-city-$1 -framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox -framework Security -lz 2> err-$1.txt && return
+            { bash scripts/opus.sh build/opus-$1.a -arch $1 -mmacosx-version-min=11.0 && clang++ -std=c++17 -O2 -w -arch $1 -mmacosx-version-min=11.0 -ferror-limit=60 gridlock.cpp build/opus-$1.a -o forest-city-$1 -framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox -framework Security -lz; } 2> err-$1.txt && return
             echo "::error title=$1::$(grep -E 'error:|Undefined|referenced from|ld:|"_' err-$1.txt | head -80 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
             return 1
           }

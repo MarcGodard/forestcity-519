@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v5
       - run: |
           L="-framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox -framework Security -lz $(GAME=${GITHUB_REF_NAME#v} bash scripts/build-flags.sh)"
-          for a in arm64 x86_64; do clang++ -std=c++17 -O2 -g1 -w -arch $a -mmacosx-version-min=11.0 gridlock.cpp -o forest-city-$a $L & p="$p $!"; done
+          for a in arm64 x86_64; do bash scripts/opus.sh build/opus-$a.a -arch $a -mmacosx-version-min=11.0; clang++ -std=c++17 -O2 -g1 -w -arch $a -mmacosx-version-min=11.0 gridlock.cpp build/opus-$a.a -o forest-city-$a $L & p="$p $!"; done
           for i in $p; do wait $i; done
           GAME=${GITHUB_REF_NAME#v} bash scripts/package-mac.sh forest-city-arm64 forest-city-x86_64
       - uses: actions/upload-artifact@v5

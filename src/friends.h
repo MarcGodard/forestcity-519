@@ -540,7 +540,6 @@ struct Friends {
   }
 };
 static Friends friends;
-bool Net::phone(const Js &m) { return friends.hear(m); }
 bool Gigs::book(std::string &s) {
   if (!friends.on()) return false;
   const int n = friends.fresh();

@@ -16,13 +16,14 @@ You’ll need Apple’s Command Line Tools. If you don’t have them, run `xcode
 Choose **Code → Download ZIP**, unzip the folder, then open Terminal in the folder containing `gridlock.cpp` and run
 
 ```sh
-clang++ -std=c++17 -O2 gridlock.cpp -o forest-city \
+bash scripts/opus.sh build/libopus.a
+clang++ -std=c++17 -O2 gridlock.cpp build/libopus.a -o forest-city \
   -framework Cocoa -framework OpenGL -framework CoreText \
   -framework CoreGraphics -framework AudioToolbox -framework Security -lz
 ./forest-city
 ```
 
-The game uses macOS frameworks and needs no extra assets or libraries.
+The game uses macOS frameworks and needs no extra assets or libraries. The first line builds the voice codec that lies in `vendor/opus`.
 
 ## Run it on Linux
 
@@ -93,6 +94,7 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | H | Horn, bell or siren |
 | V | Look back |
 | Enter | Write to the others, online |
+| ~ (the key left of 1), held | Speak to who is near, online, with voice on |
 | Left, right mouse button in a car | Turn signals |
 | B, N in a car | Next and previous radio station |
 | 1 to 5 in a car | Straight to one of the first five stations |
@@ -137,7 +139,7 @@ Xbox, PlayStation and Switch Pro pads work when they are plugged in or paired, a
 | Left, right on the cross | Try again, next weapon | Turn signals | Left: talk, fill up, start a race or a contest |
 | Up on the cross | Camera | Camera | Camera |
 
-Menu pauses. View opens the map: there up and down on the cross go to the switches of the legend, A turns one on or off. On the page CHARACTER LB and RB change between person and clothes, and the right stick turns him. View held makes other buttons mean: A all controls, B back on the wheels, X save a clip, Y replay, LB try again. In a helicopter the triggers climb and sink; in a plane the left stick pulls up and pushes down.
+Menu pauses. View opens the map: there up and down on the cross go to the switches of the legend, A turns one on or off. On the page CHARACTER LB and RB change between person and clothes, and the right stick turns him. View held makes other buttons mean: A all controls, B back on the wheels, X save a clip, Y replay, LB try again, RB (held) speak. In a helicopter the triggers climb and sink; in a plane the left stick pulls up and pushes down.
 
 Pads shake with kerbs, slides and crashes. Options, Vibration turns it off. On the Mac they do not shake yet.
 
@@ -162,6 +164,8 @@ Online the weather is London's own at that moment, down to the snow on the groun
 
 Banks are on the map too: **E** at the door opens your accounts. Savings grow by 1 percent a day. An investment brings about 2 percent a day, with days between 4 percent down and 8 percent up. Nobody takes money out of the bank: police and hospital only get what is in your pocket. A day counts when the date changes, in your own game or in real life (also while you are away, up to a week), and ten minutes of play have to pass for every day that was paid.
 
+Voice is off until you turn it on under **MULTIPLAYER, VOICE**: for your contacts near by, or for everybody near by who wants that too. Then a small microphone stands beside the map: it is open, but what it hears is thrown away until you hold **~** (left of 1; View with RB on a pad). A voice comes from where its owner stands, fades out by 70 metres and is dull through walls and closed cars. Nobody hears you near your home, whoever you block falls silent at once, and nothing is recorded, not in clips and replays either. Headphones keep the others from hearing themselves. The system may ask whether the game may use the microphone; without one you still hear the others.
+
 Clips (Linux, needs `ffmpeg`) go to `Forest City` in your videos folder, upright for phones unless you choose wide, with the sounds of the street but never the real radio. Under **Pause, Clips** they can be cut, sent to a phone on the same wifi with a code on the screen, or deleted.
 
 The game saves by itself. There are five places for games you play alone: **SAVED GAMES** on the title and under Pause goes on with one, names it, copies or deletes it. Online there is one game for each account, apart from those. It comes with you to every computer, and when you leave the world you are back in your game alone, where you stood. **MULTIPLAYER, START OVER** begins it anew.
@@ -183,4 +187,5 @@ Not covered by the MIT licence:
 - **City files** (`cities/`) hold OpenStreetMap data under the [Open Database License](https://www.openstreetmap.org/copyright), with open data of other sources named above and in `tools/cities/`. Keep the credit when you pass them on, and the City of London's Terms of Use with them.
 - **The night sky** (`src/heaven_data.inc`, written by `tools/sky_data.py`): stars from the Bright Star Catalogue, 5th revised edition (D. Hoffleit and W. H. Warren Jr., 1991, Astronomical Data Center, NASA); planets from VSOP87 (P. Bretagnon and G. Francou, Bureau des longitudes, now IMCCE); the face of the moon from the [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) of NASA's Scientific Visualization Studio (Lunar Reconnaissance Orbiter, public domain); the Milky Way from star counts of the European Space Agency's mission [Gaia](https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and Analysis Consortium ([DPAC](https://www.cosmos.esa.int/web/gaia/dpac/consortium)).
 - **Weather** online: Data Source: Environment and Climate Change Canada, under their [Data Server End-use Licence](https://eccc-msc.github.io/open-data/licence/readme_en/).
+- **Opus** (`vendor/opus`), the voice codec by Xiph.Org, Skype, Octasic, Mozilla, Amazon and others, under the BSD licence in `vendor/opus/COPYING`.
 - **Fonts** (`linux/fonts`) keep their own licences: SIL OFL, and Apache 2.0 for Permanent Marker and Luckiest Guy. All of them, with the texts: `linux/fonts/LICENCES.txt`.

@@ -6058,6 +6058,11 @@ struct Audio : Mixer {
     for (auto &t : crew) t.join();
     crew.clear();
   }
+  static inline void (*over)(float *l, float *r, int n) = nullptr;  // voices of other players, on the way to the loudspeaker only: what a clip or a test renders has none
+  void live(float *L, float *Rr, int n) {
+    Mixer::render(L, Rr, n);
+    if (over) over(L, Rr, n);
+  }
   void render(float *L, float *Rr, int n) {
     while (!unit && !settled()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     Mixer::render(L, Rr, n);
@@ -6068,7 +6073,7 @@ struct Audio : Mixer {
       for (UInt32 i = 0; i < io->mNumberBuffers; i++) memset(io->mBuffers[i].mData, 0, io->mBuffers[i].mDataByteSize);
       return noErr;
     }
-    ((Audio *)self)->Mixer::render((float *)io->mBuffers[0].mData, (float *)io->mBuffers[1].mData, (int)n);
+    ((Audio *)self)->live((float *)io->mBuffers[0].mData, (float *)io->mBuffers[1].mData, (int)n);
     return noErr;
   }
   // Tells an output unit where the samples come from and what they look like. The unit converts them to whatever the device runs at, also when the player plugs
@@ -6085,7 +6090,7 @@ struct Audio : Mixer {
     prepare();
     radio.r[0].start((double)(time(nullptr) % 90000)), radio.r[1].start(0);
 #ifdef PORTED
-    unit = platSoundOpen((int)SR, [](void *self, float *l, float *r, int n) { ((Audio *)self)->Mixer::render(l, r, n); }, this);
+    unit = platSoundOpen((int)SR, [](void *self, float *l, float *r, int n) { ((Audio *)self)->live(l, r, n); }, this);
 #else
     AudioComponentDescription d = {kAudioUnitType_Output, kAudioUnitSubType_DefaultOutput, kAudioUnitManufacturer_Apple, 0, 0};
     AudioComponent c = AudioComponentFindNext(nullptr, &d);

@@ -183,15 +183,18 @@ struct Wire {
   std::atomic<int> state{IDLE};
   std::string why;  // in words for the player, once DOWN
   virtual ~Wire() { hang(); }
+  std::function<bool(const std::string &)> early;  // sees whole binary messages on the thread of the line, before anybody waits for a picture. True: it has taken it
 
   // ws://host:port/path or wss://...
   void call(const std::string &url) {
     hang();
+    std::unique_lock<std::mutex> l(m);  // send() may be called from any thread at any time
     in.clear(), out.clear();
     why.clear();
     stop = false;
     if (pipe(wake)) return why = "This computer has no room for another connection right now.", state = DOWN, void();
     for (int f : wake) fcntl(f, F_SETFL, O_NONBLOCK), fcntl(f, F_SETFD, FD_CLOEXEC);
+    l.unlock();
     state = CALLING;
     th = std::thread([this, url] {
       sigset_t pipes;  // OpenSSL writes without MSG_NOSIGNAL
@@ -207,18 +210,16 @@ struct Wire {
       nudge();
       th.join();
     }
+    std::lock_guard<std::mutex> l(m);
     for (int &f : wake)
       if (f >= 0) ::close(f), f = -1;
     state = IDLE;
   }
   // False when the line is so far behind that a position is better left out than sent late.
   bool send(bool text, std::string s) {
-    if (state != UP) return false;
-    {
-      std::lock_guard<std::mutex> l(m);
-      if (!text && out.size() > 8) return false;
-      out.push_back({text, std::move(s)});
-    }
+    std::lock_guard<std::mutex> l(m);
+    if (state != UP || (!text && out.size() > 8)) return false;
+    out.push_back({text, std::move(s)});
     nudge();
     return true;
   }
@@ -418,6 +419,10 @@ struct Wire {
       part += s;
       if (part.size() > MOST) return fail("The server sent too much at once."), false;
       if (!fin) continue;
+      if (!partText && early && early(part)) {
+        part.clear();
+        continue;
+      }
       std::lock_guard<std::mutex> l(m);
       if (in.size() < 4000) in.push_back({partText, std::move(part)});
       part.clear();

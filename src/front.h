@@ -778,6 +778,7 @@ struct Front {
         else if (k == 5) net.leave(false);
         else if (k == 6) estate.seen = !estate.seen;
         else if (k == 16) go(PHONE);
+        else if (k == 17) voices.turn();
         else if (k == 7) net.note.clear(), account.create();
         else if (k == 8) net.note.clear(), account.entry();
       }
@@ -796,10 +797,11 @@ struct Front {
   std::vector<Choice> online() const {  // what can be done on this page now: id 100 and up a world
     std::vector<Choice> o;
     const Choice near{"SEEN NEAR HOME", estate.seen ? "ON: others see you there, friends can visit" : "OFF: others do not see you within a few blocks of home", 6};
+    const Choice voice{"VOICE", voices.brief(), 17};
     switch (net.phase) {
       case Net::OFF:
         if (net.token.empty()) return {{"CREATE ACCOUNT", "", 7}, {"SIGN IN", "", 8}, near, {"SIGN IN WITH THE BROWSER", "opens forestcity519.ca", 0}};
-        return {{"CONNECT", "", 0}, near, {"SIGN OUT", "", 4}};
+        return {{"CONNECT", "", 0}, near, voice, {"SIGN OUT", "", 4}};
       case Net::SIGNIN:
         return {{"OPEN THE PAGE AGAIN", "", 2}, {"CANCEL", "", 1}};
       case Net::LOBBY:
@@ -810,13 +812,13 @@ struct Front {
         for (auto &w : net.worlds) o.push_back({w.name, w.players >= w.max ? "full" : fmt("%d of %d", w.players, w.max), 100 + w.id});
         o.push_back({"LOOK AGAIN", "", 3});
         if (friends.on()) o.push_back({"CONTACTS", friends.brief(), 16});
-        o.push_back(near);
+        o.push_back(near), o.push_back(voice);
         if (net.has) o.push_back({"START OVER", "your online game from the beginning", 9});
         o.push_back({"SIGN OUT", "", 4});
         return o;
       case Net::IN:
         if (friends.on()) o.push_back({"CONTACTS", friends.brief(), 16});
-        for (auto &q : std::vector<Choice>{near, {"LEAVE THIS WORLD", game_() ? "back to your game alone" : "", 5}, {"SIGN OUT", "", 4}}) o.push_back(q);
+        for (auto &q : std::vector<Choice>{near, voice, {"LEAVE THIS WORLD", game_() ? "back to your game alone" : "", 5}, {"SIGN OUT", "", 4}}) o.push_back(q);
         return o;
       default:
         return {{"CANCEL", "", 1}};
@@ -1415,6 +1417,7 @@ struct Front {
     if (play) {
       net.tags(v);
       net.talk();
+      voices.draw(hud.help);
       saves.mark();
       hud.ending();
     }
@@ -1466,6 +1469,7 @@ Options Saves::wishes() {
   d.arcade = !sim.on;
   d.stick = sim.manual;
   d.seen = estate.seen;
+  d.voice = voices.mode;
   d.wide = clips.wide, d.unsigned_ = !clips.mark, d.uncued = !clips.cue, d.clip = clips.secs;
   return d;
 }
@@ -1485,6 +1489,7 @@ void Saves::options(const Options &d) {
   sim.on = !d.arcade;
   sim.manual = d.stick;
   estate.seen = d.seen;
+  voices.mode = d.voice;
   clips.wide = d.wide, clips.mark = !d.unsigned_, clips.cue = !d.uncued, clips.secs = d.clip;
   hud.seeded = false;
 }

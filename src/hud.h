@@ -35,7 +35,8 @@ static const KeySheet &keySheet(int g) {
                                  {"Z", "Replay"},
                                  {"Y", "Save a clip, hold: all clips"},
                                  {"C", "Camera"},
-                                 {"ENTER", "Talk to who is near, online"},
+                                 {"ENTER", "Write to who is near, online"},
+                                 {"~", "Speak, with voice on, online"},
                                  {"B", "Music on / off"},
                                  {FULL_KEY, "Full screen"}}},
                         DIAL = {"GAME",
@@ -45,7 +46,8 @@ static const KeySheet &keySheet(int g) {
                                  {"Z", "Replay"},
                                  {"Y", "Save a clip, hold: all clips"},
                                  {"C", "Camera"},
-                                 {"ENTER", "Talk to who is near, online"},
+                                 {"ENTER", "Write to who is near, online"},
+                                 {"~", "Speak, with voice on, online"},
                                  {"B", "Next radio station"},
                                  {FULL_KEY, "Full screen"}}};
   static const KeySheet S[GU_N] = {

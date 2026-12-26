@@ -9,7 +9,8 @@
 //
 //  Build & run (macOS, nothing to install beyond Apple's compiler):
 //
-//    clang++ -std=c++17 -O2 gridlock.cpp -o forest-city -framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox -framework Security -lz
+//    bash scripts/opus.sh build/libopus.a
+//    clang++ -std=c++17 -O2 gridlock.cpp -o forest-city -framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox -framework Security -lz build/libopus.a
 //    ./forest-city
 //
 //  No external assets or libraries: every street, car, person, sign, sound and
@@ -28,6 +29,7 @@
 //    Z ............... cinematic replay of the last trick, stunt or crash
 //    Y ............... save the last seconds as a video, held: your clips
 //    H horn, siren     B radio, music     V look back     C camera     R back on the wheels
+//    ~ (left of 1), held: speak to who is near, online, once voice is on
 //    M city map        P or ESC pause     CMD F full screen
 //
 //  SECTIONS, in this order
@@ -198,6 +200,7 @@
 #include "src/games_page.h"
 #include "src/account.h"
 #include "src/friends.h"
+#include "src/voice.h"
 #include "src/update.h"
 #include "src/report.h"
 #include "src/beam.h"

@@ -114,6 +114,13 @@ struct PlatSound;
 PlatSound *platSoundOpen(int rate, void (*fill)(void *self, float *l, float *r, int n), void *self);  // null: no device
 void platSoundClose(PlatSound *);
 
+// ---- microphone: hands over mono from a thread of its own, until closed. Silent failure: ask for the state ----
+enum { MIC_ASKING, MIC_ON, MIC_REFUSED, MIC_NONE };
+struct PlatMic;
+PlatMic *platMicOpen(int rate, void (*take)(void *self, const float *x, int n), void *self);
+int platMicState(PlatMic *);
+void platMicClose(PlatMic *);
+
 // ---- window ----
 enum PlatEv { PE_KEY, PE_BUTTON, PE_MOVE, PE_LOOK, PE_WHEEL, PE_CLOSE, PE_AWAY, PE_PLACE, PE_FULL, PE_PASTE };
 struct PlatEvent {

@@ -16,7 +16,7 @@ while [ "$again" ]; do  # what the libraries need themselves
   done
 done
 cp /etc/pki/tls/certs/ca-bundle.crt "$D/certs.pem"; chmod 644 "$D/certs.pem"
-cp -r cities ads "$D/"; cp -r linux/fonts "$D/linux/"; cp LICENSE "$D/LICENSE.txt"
+cp -r cities ads "$D/"; cp -r linux/fonts "$D/linux/"; cp LICENSE "$D/LICENSE.txt"; cp vendor/opus/COPYING "$D/LICENSE-OPUS.txt"
 sed 's/$/\r/' scripts/read-me-windows.txt > "$D/READ ME FIRST.txt"
 (cd build/pack && rm -f Forest-City-Windows.zip && zip -qr -9 Forest-City-Windows.zip Forest-City-Windows)
 V=0.0; [[ "$GAME" =~ ^[0-9]{1,5}(\.[0-9]{1,5}){1,3}$ ]] && V=$GAME
