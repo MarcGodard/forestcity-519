@@ -1624,7 +1624,7 @@ SaveData Saves::take() const {
   d.outfit = shopping.outfit, d.hair = shopping.hair, d.person = shopping.me;
   d.karma = karma.v, d.prayed = deeds.prayed, d.shiftDay = work.day, d.shifts = work.shifts, d.shiftLast = (double)work.last, d.deeds = karma.deeds, d.food = karma.box, d.owned = gear.owned, d.worn = gear.worn | (gear.here(Gear::DECK) ? Gear::FIRST : 0), d.with = gear.with, d.cards = cards.have, d.sip = thingsPage.sip, d.fairDay = fair.wonDay, d.fairWon = fair.won[0] | fair.won[1] << 1 | fair.won[2] << 2;
   d.gigStars = gigs.rating, d.gigRides = gigs.rides, d.gigDrops = gigs.drops, d.gigPaid = gigs.earned, d.busCoin = riding.coin;
-  std::copy(trades.done, trades.done + 4, d.trades), std::copy(trades.care, trades.care + 4, d.tradeCare), d.tradePaid = trades.earned;
+  std::copy(trades.done, trades.done + Trades::KINDS, d.trades), std::copy(trades.care, trades.care + Trades::KINDS, d.tradeCare), d.tradePaid = trades.earned;
   d.oval = speedway.best, d.ovalDay = speedway.day, d.ovalRuns = speedway.starts, d.ovalWins = speedway.wins, d.ovalTop = speedway.top, d.ovalEight = speedway.ahead8;
   std::copy(sports.kept, sports.kept + Sports::KEEP, d.sport);
   std::copy(bank.has, bank.has + 2, d.bank), std::copy(bank.grown, bank.grown + 2, d.bankNew), std::copy(bank.week, bank.week + Bank::WEEK, d.bankWeek);

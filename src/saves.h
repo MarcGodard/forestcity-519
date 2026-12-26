@@ -20,8 +20,8 @@ struct SaveData {
   int sport[Sports::KEEP] = {};  // see sports.h
   int gigRides = 0, gigDrops = 0;
   long gigPaid = 0;
-  int trades[4] = {};  // jobs done and how well, see trades.h
-  float tradeCare[4] = {1, 1, 1, 1};
+  int trades[Trades::KINDS] = {};  // jobs done and how well, see trades.h
+  float tradeCare[Trades::KINDS] = {1, 1, 1, 1, 1};
   long tradePaid = 0;
   long bank[2] = {}, bankNew[2] = {}, bankEver = 0;  // see bank.h
   int bankOwn = 0, bankReal = 0, bankLuck = 0, bankWeek[Bank::WEEK] = {}, bankDays = 0;
@@ -99,8 +99,8 @@ struct SaveData {
     v.num("gig_rides", gigRides, 0, 9999999);
     v.num("gig_deliveries", gigDrops, 0, 9999999);
     v.num("gig_earned", gigPaid, 0, 999999999);
-    v.row("trades", trades, 4, 0, 9999999);
-    v.row("trades_care", tradeCare, 4, 0, 1);
+    v.row("trades", trades, Trades::KINDS, 0, 9999999);
+    v.row("trades_care", tradeCare, Trades::KINDS, 0, 1);
     v.num("trades_earned", tradePaid, 0, 999999999);
     v.num("vesper_gone", gone, 0, 1);
     v.num("murray_rang", asked, 0, 1);

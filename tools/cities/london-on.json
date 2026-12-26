@@ -100,7 +100,7 @@
     "police_ink": "12306e", "police_stripe": "1c3f8f", "police_stripe2": "c8202c",
     "highway": "O.P.P.", "highway2": "ONTARIO PROVINCIAL POLICE", "highway3": "1-888-310-1122", "highway_badge": "OPP", "highway_unit": "O.P.P.  POLICE", "highway_no": "1-400",
     "highway_home": "OPP|REGION", "highway_ink": "14286a", "highway_stripe": "14286a", "highway_stripe2": "d8a51c",
-    "shirt": "519", "taxi": "LONDON TAXI", "taxi_lic": "CITY LIC. 0519",
+    "fire": "FOREST CITY", "fire2": "FIRE", "shirt": "519", "taxi": "LONDON TAXI", "taxi_lic": "CITY LIC. 0519",
     "region": "ONTARIO", "area": "519", "plate": "AAAA 000", "plate_line": "YOURS TO DISCOVER", "bus_name": "forest city transit", "bus_band": "1f55b5", "bus_band2": "00614f"
   },
   "districts": [
