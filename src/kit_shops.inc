@@ -263,6 +263,7 @@
     float w[96];  // in heights of a line
     float more;   // room in a line for what hangs under it, in heights
     float pad;    // that a picture is wider than its letter, on each side, in heights
+    float lo[96], hi[96];  // where its paint begins and ends, from the middle of the line, in heights
   };
   static const int TYPES = 15;
   inline static Type tType[TYPES];
@@ -294,6 +295,14 @@
           t.uv[*c - 32] = gAtlas.add((int)ceilf(t.w[*c - 32] * px + 2 * rim), (int)px, [&](Paint &p) { p.text(s, font[k], 44, p.w * .5f, px * .5f, 0xffffff, p.w - 1); });
         } else
           t.w[*c - 32] = letterW(*c), t.uv[*c - 32] = tLetter[*c - 32];
+        const vec4 &q = t.uv[*c - 32];
+        const uint8_t *px = gAtlas.page[(size_t)q.x];
+        const int N = Atlas::N, x0 = (int)(fract1(q.x) * N), x1 = (int)(fract1(q.z) * N), y0 = (int)(q.w * N), y1 = (int)(q.y * N);  // y0: the upper row
+        int top = y1, foot = y0;
+        for (int y = y0; y <= y1; y++)
+          for (int x = x0; x <= x1; x++)
+            if (px[((size_t)y * N + x) * 4 + 3] > 96) top = std::min(top, y), foot = std::max(foot, y);
+        t.hi[*c - 32] = .5f - (float)(top - y0) / (y1 - y0 + 1), t.lo[*c - 32] = .5f - (float)(foot + 1 - y0) / (y1 - y0 + 1);
       }
     }
   }
@@ -302,7 +311,26 @@
     for (char c : s) w += (c >= 32 && c < 127 ? t.w[c - 32] : .3f) * h;
     return w;
   }
+  static vec2 inkOf(const Type &t, const std::string &s) {  // foot and top of its paint from the middle of the line, in heights
+    vec2 o{0, 0};
+    for (char c : s)
+      if (c > 32 && c < 127 && t.uv[c - 32].z > 0) o = {std::min(o.x, t.lo[c - 32]), std::max(o.y, t.hi[c - 32])};
+    return o;
+  }
+  struct Line {  // of a name on a building: lower left corner of its paint, along it, up it
+    std::string of;
+    int no;
+    vec3 a, r, u;
+  };
+  inline static thread_local std::vector<Line> *written = nullptr;  // for the script word "letters", see linux/letters.inc
+  inline static thread_local std::string signOf;
+  inline static thread_local int signNo = 0;
   static void typeSet(MB &m, const Type &t, const std::string &s, float x, float y, float z, float h, unsigned ink, float emis) {  // its middle at (x, y)
+    if (written) {
+      const vec2 q = inkOf(t, s) * h;
+      const float w = typeW(t, s, h);
+      written->push_back({signOf, signNo, xform(m.X, {x - w * .5f, y + q.x, z}), xdir(m.X, {w, 0, 0}), xdir(m.X, {0, q.y - q.x, 0})});
+    }
     float at = x - typeW(t, s, h) * .5f;
     int no = 0;
     for (char c : s) {
@@ -314,6 +342,7 @@
   }
   // A name as large as fits w x h, on two lines where that makes it larger.
   static void shopName(MB &m, const char *name, int type, float x, float y, float z, float w, float h, unsigned ink, float emis = .06f, bool wrap = true) {
+    if (written) signOf = name, signNo++;
     type = clampi(type, 0, TYPES - 1);
     const Type &t = tType[type];
     std::string s = name;
@@ -424,9 +453,9 @@
     const TownLook *k = &gTown.looks[h.look];
     if (!k->has("facade"))
       if (const TownLook *q = townUsual(h)) k = q;
-    const float z = std::max(.1f, std::max(k->num("pd", 0), k->num("out", k->has("facade") ? .25f : 0)) + .06f), y = std::min(up, h.H - 1);
+    const float z = std::max(.1f, std::max(k->num("pd", 0), k->num("out", k->has("facade") ? .25f : 0)) + .06f), up_ = std::min(up, h.H - 1);
     townWalls(h, [&](MB &m, float w, int e, vec3, vec3) {
-      float from = .2f;
+      float from = .2f, y = up_;
       for (int i : shopsOn(h, e)) {
         const Town::Shop &s = h.shop[i];
         const Fascia f = shopLook(s);
@@ -442,8 +471,13 @@
             for (int q = 0; q < 3; q++) m.bbox({a + .3f + q * 1.1f, t * .64f, 0}, {a + 1.1f + q * 1.1f, t * .76f, z + .03f}, 16);
           }
         }
-        const float q = std::min(w - .4f, clampf(typeW(tType[f.font], gTown.text(s.name), .42f) + .5f, 1.8f, 6.5f)), x = std::max(from, clampf(s.x * w - q * .5f, .2f, w - q - .2f));
-        if (x + q > w - .1f || q < 1.2f) continue;
+        const float q = std::min(w - .4f, clampf(typeW(tType[f.font], gTown.text(s.name), .42f) + .5f, 1.8f, 6.5f)), want = clampf(s.x * w - q * .5f, .2f, w - q - .2f);
+        if (q < 1.2f) continue;
+        float x = std::max(from, want);
+        if (x + q > w - .1f) {  // the row is full: the next one over it
+          if (y + 1.6f > h.H) continue;
+          y += .85f, x = want;
+        }
         from = x + q + .3f;
         m.st = S(f.bg, M_PLAIN, .55f);
         m.bbox({x, y, 0}, {x + q, y + .72f, z}, 0);
@@ -456,11 +490,12 @@
   // A business in a house has a board on the lawn.
   void shopLawn(const TownHouse &h) {
     if (h.shop.empty() || farView) return;
-    townWalls(h, [&](MB &, float w, int e, vec3 o, vec3 r) {
+    townWalls(h, [&](MB &m, float w, int e, vec3 o, vec3 r) {
       const vec3 out = cross(r, vec3{0, 1, 0});
       int k = 0;
       for (int i : shopsOn(h, e)) {
         const Town::Shop &s = h.shop[i];
+        bool set = false;
         for (float d = 5; d > 1.2f; d -= .5f) {
           const vec3 p = o + r * std::max(1.f, w - 1.3f - k * 2.2f) + out * d;
           bool clear = true;
@@ -472,7 +507,15 @@
             }
           if (!clear) continue;
           prop(PR_LAWNSIGN, p, atan2f(r.z, r.x), (uint32_t)s.name | (uint32_t)(uint8_t)s.trade << 16);
+          set = true;
           break;
+        }
+        if (!set && w > 1.8f) {  // no lawn: a plate on the wall
+          const Fascia f = shopLook(s);
+          const float x = clampf(w - 1.1f - k * 1.7f, .9f, w - .9f);
+          m.st = S(f.bg, M_PLAIN, .55f);
+          m.bbox({x - .8f, 1.55f, 0}, {x + .8f, 2.15f, .06f}, 0);
+          shopName(m, f.name, f.font, x, 1.85f, .07f, 1.45f, .46f, f.fg);
         }
         if (++k > 1) break;
       }
@@ -489,6 +532,7 @@
         MB m = facade({c.x, 0, c.y}, {r.x, 0, r.y}, {n.x, 0, n.y});
         m.st = S(f.bg, M_PLAIN, .5f);
         m.bbox({-.06f, y + .12f, -.02f}, {2 * a + .06f, y + .84f, .08f}, 16);
-        if (!farView && !side) shopName(m, gTown.text(h.shop[0].name), f.font, a, y + .48f, .12f, 2 * a - 1, .62f, f.fg, .2f);
+        const Fascia g = shopLook(h.shop[std::min<size_t>(side, h.shop.size() - 1)]);  // who shares the pumps has the short sides
+        if (!farView && (!side || h.shop.size() > 1)) shopName(m, g.name, g.font, a, y + .48f, .12f, 2 * a - 1, .62f, f.fg, .2f);
       }
   }

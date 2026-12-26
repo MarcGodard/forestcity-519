@@ -195,7 +195,7 @@ Trust the files over this table when they disagree.
 - Linux: `linux/port.h` declares stand-ins for the Apple calls the game makes;
   `paint.cpp` (Core Graphics/Core Text on Cairo and FreeType), `sound.cpp`
   (ALSA), `screen.cpp` (X11, GLX, XInput2), `window.inc` (replaces the Cocoa
-  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for the stories: `tales.inc`, `oak.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
+  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for the stories: `tales.inc`, `oak.inc`; the word `letters`, shops whose name cannot be read: `letters.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
   `linux/fonts`.
 - Windows: `linux/port.h`, `paint.cpp`, `window.inc` and `play.inc` as well, with
   `windows/screen.cpp` (Win32, WGL, raw mouse), `sound.cpp` (WASAPI), `posix.cpp`
@@ -253,6 +253,7 @@ Trust the files over this table when they disagree.
 | `tools/cities/<name>.json` | per-city settings: title, start, districts, palette, words, landmarks |
 | `tools/cities/<name>.courts.json` | tennis and pickleball courts measured on aerial photos: place, direction, colours |
 | `tools/cities/<name>.crossings.json` | lanes, medians and crosswalks of crossings as read off the city's aerial photographs, with the year; places of signals from its open data |
+| `tools/cities/<name>.numbers.txt` | the number of every name of a pack, by line. Fronts are drawn by it, so it only ever grows |
 | `tools/cities/<name>.arrows.json` | arrows on the asphalt as read off the same photographs: place, driving direction, a letter for each lane. Goes into the text part of the pack (`city_bake.py <name> --text` is enough); `src/town_lines.h` finds the road, and an arrow whose lane is missing stays away |
 | `tools/cities/<name>.roads.json` | lanes, middle and kerbs of main roads every 200 m between the crossings, read off the same photographs; `between()` in city_cross.py uses it, `city_aerial.py <name> between` compares; `entrances`: driveways of plazas and schools the city has a signal at |
 | `tools/cities/<name>.bikes.json` | bicycle lanes and tracks as the city lists them, and the points where the lane is green on its photographs |
