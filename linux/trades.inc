@@ -235,6 +235,24 @@ static void towTo(float m, float off, float deg) {
 static void towHook() {
   if (Vehicle *t = Trades::of(trades.bed), *c = Trades::of(trades.cargo); t && c) player.toFoot(onLand(c->p + t->fwd() * (c->s().half.x + .3f) + vec3{0, .6f, 0}), t->yaw());
 }
+//   towkind=k  the calls on the page are all for a car of kind k; towcam=w,x,z,y,fov  looks at the hook (w 0), the drum (1), the middle of the car (2) or its wheel on the left (3) from x m nearer the cab, z to the right and y up (give a span)
+static void towCam(View &v, const float *n) {
+  const Vehicle *t = Trades::of(trades.bed), *c = Trades::of(trades.cargo);
+  if (!t || !c) return;
+  const int e = !trades.nose;
+  const vec3 h = c->at(carArt.info[c->kind].pull[e][0]), d = t->at(TowDeck::at(t->run[0], {TowDeck::DRUM, TowDeck::DRUM_Y, 0}));
+  v.at = n[0] > 2.5f ? c->at({c->s().axF, c->s().wheelR, -c->s().track}) : n[0] > 1.5f ? c->p + vec3{0, .5f, 0} : n[0] > .5f ? d : h;
+  v.eye = v.at + flat(t->fwd()) * n[1] + flat(t->right()) * n[2] + vec3{0, n[3], 0}, v.fov = n[4] > 0 ? n[4] : .8f;
+  static const Vehicle *told = nullptr;
+  if (told != c) {
+    told = c;
+    for (int k : {(int)VK_SEDAN, (int)VK_COMPACT, (int)VK_SPORT, (int)VK_MUSCLE, (int)VK_SUV, (int)VK_POLICE, (int)VK_VAN, (int)VK_CROSS, (int)VK_PICKUP, (int)VK_SALOON, (int)VK_HATCH, (int)VK_MINIVAN})
+      for (int q = 0; q < 2; q++) {
+        const vec3 a = carArt.info[k].pull[q][0], b = carArt.info[k].pull[q][1];
+        fprintf(stderr, "towfit %s %s: half %.2f, hook at %.2f %.2f, without bumper %.2f %.2f, nose %.2f m before the drum, hind wheels %.2f m on the deck\n", VEH[k].name, q ? "tail" : "nose", VEH[k].half.x, a.x, a.y, b.x, b.y, TowDeck::DRUM - Trades::restOf(k, !q) - VEH[k].half.x, Trades::restOf(k, !q) - (q ? VEH[k].axF : -VEH[k].axR) - TowDeck::TAIL);
+      }
+  }
+}
 static void sweepAll(float v, float dt) {
   Vehicle *c = Trades::plough();
   if (!c || trades.as != Trades::PLOW) return;

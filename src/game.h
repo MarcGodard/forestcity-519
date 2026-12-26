@@ -1075,6 +1075,7 @@ struct Game {
     wild.draw(b, s, v);
     if (!gTown.on) harbor.draw(b, v);
     missions.draw(b, s, v);
+    Trades::cables(b, s, v);
     stories.draw(b, s, v);
     tale::domeDraw(b, v), tale::locals::roads();
     if (mode != REPLAY) beam.draw(s, v);
