@@ -876,7 +876,7 @@ struct CarModel {  // everything one kind of vehicle is made of, at one level of
   mat4 plate[2];
   int plateOn[2] = {-1, -1};
   vec3 helm, head{2.4f, .65f, .7f}, tail{-2.5f, .75f, .7f};
-  vec3 glass;       // middle of the right side mirror where the driver has only those, else 0
+  vec3 glass[3];    // centres of the left, right and inside mirrors, zero for a missing one
   mat4 dial;        // face of the gauges
   vec2 dialS;       // its size, 0: none
   float helmR = .185f, helmTilt = .42f, floorY = .27f, roofY = 1.4f;  // plateOn: the part each plate is screwed to
@@ -898,7 +898,7 @@ struct CarModel {  // everything one kind of vehicle is made of, at one level of
       for (auto &v : m.v) v.p.x += x;
     for (Mesh &m : lit)
       for (auto &v : m.v) v.p.x += x;
-    if (glass.x != 0) glass.x += x;
+    for (vec3 &g : glass) if (g.y != 0) g.x += x;
     for (vec3 &p : pivot) p.x += x;
     for (mat4 &m : plate) m.m[12] += x;
     dial.m[12] += x, helm.x += x, head.x += x, tail.x += x;
@@ -912,7 +912,7 @@ struct CarModel {  // everything one kind of vehicle is made of, at one level of
     for (Mesh &m : dpane) fit(m, k);
     for (Mesh &m : lit) fit(m, k);
     for (Mesh &m : livery) fit(m, k);
-    glass = glass * k;
+    for (vec3 &g : glass) g = g * k;
     for (vec3 &p : pivot) p = p * k;
     for (mat4 &m : plate) fit(m, k);
     const vec2 g = fit(dial, k);
@@ -1591,18 +1591,24 @@ struct CarBuild {
   }
 
   // ---- trim, glass, inside ----
-  // Which part of the picture to the rear a glass shows: around u, w to either side. That picture is a right angle wide, see Renderer::rear.
   Finish mirrorGlass = S(0xffffff, M_SIGN, 0);
-  static void seesBack(Mesh &m, size_t from, float z, float hz, float y, float hy, float u, float w) {
-    float v = w * hy / hz / .235f;
-    if (v > .40f) w *= .40f / v, v = .40f;
-    for (size_t i = from; i < m.v.size(); i++) m.v[i].uv = {u + (m.v[i].p.z - z) / hz * w, .58f + (m.v[i].p.y - y) / hy * v};
+  // Turn the housing and glass together. Each normal bisects the angle between the driver and the lane alongside.
+  void aimMirror(Mesh &m, size_t start, vec3 c, vec3 g, int side) {
+    const float across = c.z - (side ? s.seat.z : -s.seat.z);
+    const float angle = .5f * (atan2f(across, c.x - s.seat.x) - (boxy() ? .07f : .23f));
+    const quat turn = qaxis({0, 1, 0}, -angle);
+    for (size_t i = start; i < m.v.size(); i++) {
+      Vtx &v = m.v[i];
+      v.p = c + qrot(turn, v.p - c);
+      v.n = qrot(turn, v.n);
+    }
+    g = c + qrot(turn, g - c);
+    o.glass[side] = {g.x, g.y, side ? g.z : -g.z};
   }
   bool boxy() const { return kind == VK_BUS || kind == VK_TRUCK || kind == VK_PUMPER || longNose(kind); }  // nothing to see through the back: no mirror inside
   // Two glasses in the tall mirror of such a one, a flat one above a small one that sees wide. The right half of the picture to the rear is what the right one sees:
   // tangents -.06 .. .56 outwards, -.38 .. .12 up, see Renderer::rear. The mesh on the left turns u round by itself.
   void tallGlass(Pen &k, vec3 c, float hz, float hy) {
-    o.glass = c;
     for (int wide = 0; wide < 2; wide++) {
       const vec3 q = c + vec3{0, hy * (wide ? -.72f : .26f), 0};
       const float b = hy * (wide ? .25f : .70f), u0 = wide ? -.06f : -.04f, u1 = wide ? .56f : .18f, up = std::min(.25f, (u1 - u0) * .5f * b / hz), mid = wide ? -.13f : -.10f;
@@ -1616,18 +1622,23 @@ struct CarBuild {
     }
   }
   void mirrors(float x, float y, Finish f, vec3 h = {.055f, .062f, .105f}, bool arm = false) {
-    pair(o.part[VP_DOOR_FL], o.part[VP_DOOR_FR], [&](Pen &k) {
+    for (int side = 0; side < 2; side++) {
+      Mesh t;
+      Pen k(&t);
+      Mesh &door = o.part[side ? VP_DOOR_FR : VP_DOOR_FL];
       vec3 p = sh.side(x, sh.sh(sh.uOf(x)) - .02f), c{x + .015f, y, p.z + h.z + .055f};
       if (!hi) {
         k.m.st = f;
         k.m.box(c, h * .9f, 0);
-        return;
+        addMesh(door, t, !side);
+        continue;
       }
       k.m.st = trim;
       if (arm) {
         for (float d : {-.8f, .8f}) k.m.cyl(p + vec3{0, .02f, 0}, c + vec3{0, h.y * d, -h.z * .5f}, .012f, .012f, 6);
       } else
         k.m.cyl(p + vec3{.01f, .02f, -.03f}, c - vec3{0, h.y * .5f, h.z * .5f}, .034f, .026f, 8);
+      const size_t start = t.v.size();
       k.m.st = f;
       Ring r[] = {{c + vec3{-h.x, 0, 0}, {0, 0, h.z * .94f}, {0, h.y * .94f, 0}, f.col, f.mat, f.rough},
                   {c + vec3{-h.x * .6f, 0, 0}, {0, 0, h.z}, {0, h.y, 0}, f.col, f.mat, f.rough},
@@ -1638,12 +1649,23 @@ struct CarBuild {
         k.m.st = trim;
         k.turnFlat(c - vec3{h.x + .004f, 0, 0}, {0, 0, h.z * .95f}, {0, h.y * .95f, 0});
       }
-      if (boxy()) return tallGlass(k, c - vec3{h.x + .008f, 0, 0}, h.z * .82f, h.y * .84f);
-      const size_t i0 = k.m.out->v.size();
-      k.m.st = mirrorGlass;
-      k.turnFlat(c - vec3{h.x + .008f, 0, 0}, {0, 0, h.z * .82f}, {0, h.y * .82f, 0});
-      seesBack(*k.m.out, i0, c.z, h.z * .82f, c.y, h.y * .82f, .76f, .13f);
-    });
+      const vec3 g = c - vec3{h.x + .008f, 0, 0};
+      if (boxy()) tallGlass(k, g, h.z * .82f, h.y * .84f);
+      else {
+        const size_t i0 = t.v.size();
+        k.m.st = mirrorGlass;
+        k.turnFlat(g, {0, 0, h.z * .82f}, {0, h.y * .82f, 0});
+        // The outer quarters of the rear texture see along the flanks. Keep a sliver of body on the inside edge.
+        const float w = std::min(.30f, .22f * h.z / h.y);
+        for (size_t i = i0; i < t.v.size(); i++) {
+          Vtx &v = t.v[i];
+          vec3 d = (v.p - g) * (w / (.82f * h.z));
+          v.uv = {.754f + .25f * (d.z + w) / .62f, .5f + d.y / .47f};
+        }
+      }
+      aimMirror(t, start, c, g, side);
+      addMesh(door, t, !side);
+    }
   }
   void wipers(bool level = false) {  // drawn by themselves, since they move: windshield.h
     o.shield.set([&](float b, float h) { return sh.screen(false, b, h); });
@@ -1796,12 +1818,20 @@ struct CarBuild {
     });
     if (!boxy()) {
       k.m.st = rubber;
-      vec3 rv = sh.screen(false, 0, .88f);
-      k.m.roundBox({rv.x - .07f, rv.y - .042f, 0}, {.012f, .038f, .132f}, .01f);
-      const size_t i0 = o.body.v.size();
+      // High enough to see cross traffic below it, even where the windscreen sweeps back over his head.
+      const float level = now_ ? .63f : kind == VK_VAN ? .49f : .76f;
+      const float drop = now_ ? .022f : kind == VK_STOCK ? .064f : .042f;  // below the front hoop of the roll cage
+      const vec3 centre = sh.screen(false, 0, level) - vec3{.055f, drop, 0};
+      o.glass[2] = centre;
+      const vec3 mount = sh.screen(false, 0, level + .12f);
+      const vec3 stem = centre + vec3{0, .035f, 0};
+      k.m.cyl(mount, mount - vec3{.014f, .016f, 0}, .026f, .022f, 10);
+      k.m.cyl(mount - vec3{.014f, .016f, 0}, stem, .013f, .009f, 8);
+      k.m.X = mTrans(centre) * mQuat(qaxis({0, 1, 0}, -.25f));
+      k.m.roundBox({}, {.012f, .038f, .132f}, .009f);
       k.m.st = mirrorGlass;
-      k.m.box({rv.x - .083f, rv.y - .042f, 0}, {.002f, .032f, .124f});
-      seesBack(o.body, i0, 0, .124f, rv.y - .042f, .032f, .5f, .15f);
+      k.m.quadUV({-.013f, -.032f, -.124f}, {-.013f, -.032f, .124f}, {-.013f, .032f, .124f}, {-.013f, .032f, -.124f}, {.29f, .27f, .71f, .73f});
+      k.m.X = mat4();
     }
     k.m.st = S(0x7d7a72, M_PLAIN, .9f);
     for (float q_ : {-1.f, 1.f}) {
@@ -3661,7 +3691,7 @@ struct CarBuild {
   }
   void townMirrors() {  // tall boxes hanging from the corners of the roof
     // On the left beside the pillar as the driver sees it, on the right before it.
-    const auto one = [&](Pen &k, vec3 c) {
+    const auto one = [&](Pen &k, vec3 c, int side) {
       const vec3 h{.055f, .25f, .115f};
       k.m.st = S(0x141517, M_PLAIN, .45f);
       if (!hi) {  // with its arm: a box alone hangs in the air
@@ -3669,19 +3699,22 @@ struct CarBuild {
         k.m.tube({{5.90f, 2.62f, 1.10f}, {c.x - .02f, 2.62f, c.z - .02f}, {c.x - .01f, 2.0f, c.z}}, .034f, 4);
         return;
       }
-      k.m.roundBox(c, h, .045f);
       k.m.roundBox({6.00f, 2.60f, 1.17f}, {.10f, .13f, .07f}, .03f);  // the bracket on the corner of the roof
       k.m.tube({{5.98f, 2.66f, 1.13f}, {c.x - .12f, 2.67f, c.z - .16f}, {c.x - .02f, 2.58f, c.z - .01f}, {c.x - .01f, 2.04f, c.z}}, .032f, 9);
       k.m.tube({{5.98f, 2.53f, 1.15f}, {c.x - .10f, 2.52f, c.z - .14f}, {c.x - .02f, 2.42f, c.z - .01f}}, .022f, 8);
-      tallGlass(k, c - vec3{h.x + .003f, 0, 0}, .097f, h.y * .88f);
+      const size_t start = k.m.out->v.size();
+      k.m.roundBox(c, h, .045f);
+      const vec3 g = c - vec3{h.x + .003f, 0, 0};
+      tallGlass(k, g, .097f, h.y * .88f);
       k.m.st = S(0xe8791a, M_PLAIN, .2f);
       k.m.box({c.x + .01f, c.y + .02f, c.z + h.z}, {.028f, .055f, .004f});
+      aimMirror(*k.m.out, start, c, g, side);
     };
     for (int q = 0; q < 2; q++) {
       Mesh t;
       Pen k(&t);
-      one(k, q ? vec3{6.62f, 1.84f, 1.50f} : vec3{6.24f, 1.84f, 1.68f});
-      addMesh(o.part[q ? VP_DOOR_FR : VP_DOOR_FL], t, !q);
+      one(k, q ? vec3{6.62f, 1.84f, 1.50f} : vec3{6.24f, 1.84f, 1.68f}, q);
+      addMesh(o.body, t, !q);  // the bracket stays on the roof when the door folds open
     }
   }
   // The tail: an engine door under a closed upper half with a small grille and the route, a stack of four round lamps at each side.
@@ -4702,7 +4735,7 @@ struct CarArt {
     int plateOn[2];
     mat4 dial;
     vec2 dialS;
-    vec3 glass;  // as in CarModel
+    vec3 glass[3];  // as in CarModel
     vec3 pull[2][2];  // where a hook goes on low at nose and tail, beside the plate; the second with that bumper gone
   } info[VK_N];
   // The outermost point there is a hand above the lowest edge: what a cable from ahead reaches without touching the paint.
@@ -5055,7 +5088,7 @@ struct CarArt {
           shard[k][i].upload(printed(a, i < 2, CarSigns::shard));
         }
       }
-      info[k] = {m.helm, m.head, m.tail, m.helmR, m.helmTilt, m.floorY, m.roofY, {m.plate[0], m.plate[1]}, {m.plateOn[0], m.plateOn[1]}, m.dial, m.dialS, m.glass};
+      info[k] = {m.helm, m.head, m.tail, m.helmR, m.helmTilt, m.floorY, m.roofY, {m.plate[0], m.plate[1]}, {m.plateOn[0], m.plateOn[1]}, m.dial, m.dialS, {m.glass[0], m.glass[1], m.glass[2]}};
       for (int e = 0; e < 4; e++) info[k].pull[e & 1][e >> 1] = pullAt(m, k, e & 1, e >> 1);
     }
     {
@@ -5681,6 +5714,11 @@ struct Snap {
   HouseS house[HOUSE_N];
   FarS far[FAR_N];
   LawS law;
+  int trailer() const {  // the one behind the player, if these are still the two vehicles coupled together
+    if (veh < 0 || veh_[veh].kind != VK_SEMI || cars.v[veh].gen != veh_[veh].gen) return -1;
+    const Vehicle *t = cars.mate(cars.v[veh]);
+    return t && veh_[t->id].kind == VK_TRAILER && veh_[t->id].gen == t->gen ? t->id : -1;
+  }
 };
 static float lerpAng(float a, float b, float t) { return a + wrapPi(b - a) * t; }
 static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {

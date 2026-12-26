@@ -2848,6 +2848,7 @@ struct Player {
     if (s.flags & SNF_HIDE) return;
     bool hide = false;
     if (!hide && sim.seat && s.mode == PM_CAR) {  // from behind the wheel: arms and lap, the head stays behind the camera
+      if (s.veh >= 0 && dot(v.at - v.eye, qrot(s.veh_[s.veh].q, {1, 0, 0})) < 0) return;
       Skel k = s.sk;
       const vec3 back = qrot(s.veh >= 0 ? s.veh_[s.veh].q : quat(), {-.55f, -.10f, 0});
       k.j[J_HEAD] += back;

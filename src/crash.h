@@ -4956,6 +4956,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
   const float zoom = tanf(vw.fov * .5f) / .55f, night = gEnv.night();
   static const mat4 I;
   const std::vector<VehS> &more = farTraffic(s, vw);
+  const int trailer = s.trailer();
   static std::vector<std::pair<float, int>> near;
   near.resize(VEH_MAX + more.size());
   int n = 0;
@@ -4998,7 +4999,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const BusLook *bl = nullptr;
     if (k == VK_BUS)
       if (const auto b = gBusLook.find(o.gen); b != gBusLook.end()) bl = &b->second;
-    R.thin = vw.live && D < 16 && at != s.veh && !rides ? (int)(3 * inTheWay(
+    R.thin = vw.live && D < 16 && at != s.veh && at != trailer && !rides ? (int)(3 * inTheWay(
                                                               o.p, o.q, {0, sp.cy, 0}, sp.half, vw, s.mode != PM_ENTER,
                                                               [&](float x) { return sp.cls == VC_CAR ? bodyTop(k, x) : sp.cy + sp.half.y; }) +
                                                       .5f)
@@ -5184,6 +5185,39 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       }
       return o.loose >> i & 1 ? X * hg.pose(o, i) : X;
     };
+    if (sim.glass && at == s.veh && s.mode == PM_CAR) {
+      const vec3 *glass = A.info[k].glass;
+      // A blow can push the housing back over the old eye. Follow the glass as the metal bends.
+      auto centre = [&](int i) { return dn ? glass[i] + latticeAt(sp, dn, glass[i]) : glass[i]; };
+      auto &rear = R.rear;
+      rear = {};
+      rear.on = true, rear.seat = sim.seat, rear.over = sim.over;
+      rear.up = up;
+      rear.sides = glass[0].y && !glass[2].y;
+      if (!rear.sides) {
+        // Look through the actual back window. With no window, or for the hood display, see past the body
+        // but keep enough distance to recognise a car right up against the bumper.
+        const bool window = sim.seat && k != VK_VAN && k != VK_SPORT;
+        const vec3 p = sim.seat ? centre(2) : vec3{0, sp.cy + sp.half.y * .7f, 0};
+        const vec3 e = xform(X, p);
+        const float down = window ? .022f : .055f + .09f * std::max(0.f, p.y - 1.3f);
+        rear.glass[2] = {e, e + xdir(X, {-1, -down, 0}), true, window ? 0 : p.x + sp.half.x + .12f};
+        rear.snow = shields.cap * .75f;
+      }
+      if (rear.sides || sim.seat) {
+        for (int j = 0; j < 2; j++) {
+          const int door = j ? VP_DOOR_FR : VP_DOOR_FL;
+          const bool fixed = k == VK_BUS && gTown.on;
+          if (!glass[j].y || (!fixed && (gone >> door & 1))) continue;
+          const mat4 M = fixed ? X : place(door);
+          const vec3 eye = xform(M, centre(j));
+          vec3 aim{-10, rear.sides ? -1.3f : -.65f, j ? 2.5f : -2.5f};
+          // A swinging door turns the reflected view through twice the angle of the glass.
+          if (!fixed && (door == swung || (o.loose >> door & 1))) aim = qrot(qconj(o.q), xdir(M, aim));
+          rear.glass[j] = {eye, eye + xdir(M, aim), true};
+        }
+      }
+    }
     // The doors of a bus fold in to either side: the pair of leaves is drawn once for each, half as wide.
     const auto leaf = [&](int i) { return !bl ? 0 : i == VP_DOOR_FR ? bl->door[0] : i == VP_DOOR_RR ? bl->door[1] : 0.f; };
     const auto fold = [&](int i, int e, float w) {

@@ -1064,7 +1064,7 @@ struct Game {
     R.lights.clear();
     Cost::Laps laps;
     laps.to("draw: ads, edge, lanterns");
-    sim.over = sim.glass && !R.lite && !(sim.seat && pw > ph * 2.6f);  // on a wide screen he sees the mirror in the car itself
+    sim.over = sim.glass && !R.lite && !sim.seat;  // from the seat he sees the mirrors on the car
     gBehind = sim.glass && shown.mode == PM_CAR && !R.lite;
     ads.frame(v, (float)pw / std::max(1, ph), net.on(), gEnv.day);
     W.draw(v.eye, norm(v.at - v.eye));
@@ -1140,18 +1140,6 @@ struct Game {
     laps.to("draw: particles");
     fx.emitQuads(v);
     laps.to("draw: rest");
-    if (sim.glass && s.mode == PM_CAR && s.veh >= 0) {
-      const Vehicle *t = cars.mate(cars.v[s.veh]);
-      const VehS &c = s.veh_[t && s.veh_[t->id].kind == VK_TRAILER ? t->id : s.veh];  // from behind the tractor one looks into the trailer
-      const VehSpec &q = VEH[c.kind];
-      const vec3 e = c.p + qrot(c.q, {-q.half.x - .2f, q.cy + q.half.y * .7f, 0});  // from the tail: nothing of the own car in the way
-      R.rear = {true, e, e + qrot(c.q, {-10, -.55f, 0}), qrot(c.q, {0, 1, 0}), sim.seat, sim.over, shields.cap * .75f};
-      const VehS &own = s.veh_[s.veh];
-      if (const vec3 g = carArt.info[own.kind].glass; g.x != 0) {
-        const auto at = [&](float x, float y, float z) { return own.p + qrot(own.q, {g.x + x, g.y + y, z}); };
-        R.rear = {true, at(-.1f, 0, -g.z), at(-10.1f, -1.3f, -g.z - 2.5f), qrot(own.q, {0, 1, 0}), sim.seat, sim.over, 0, true, at(-.1f, 0, g.z), at(-10.1f, -1.3f, g.z + 2.5f)};
-      }
-    }
     R.render(v, s.pos + vec3{0, .8f, 0}, fb, pw, ph);
   }
 };

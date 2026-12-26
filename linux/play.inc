@@ -104,6 +104,8 @@
 //   paved=r  to the nearest place that is all asphalt for r m around
 //   wound  shoots whoever is nearest once with his pistol, wound=1 an officer; wounds  tells every second whether that one is up again (give a span)
 //   crush=m  pushes the roof over the driver in so far
+//   tip=degrees,spin  drops his vehicle on its side or roof, with spin in degrees a second about its length
+//   truck=garbage or truck=recycling for the Hauler, truck=tow or truck=plough for the Highbury
 //   clipwait  waits for them to be done and tells how long they took    clipnow  where he is, and the tick    clipquit  ends the program as the window does, while they are being made    lend=s  tells the address of the page for the phone and keeps it open for s seconds
 //   roll=v  he goes at v m/s on his board the way he faces    board  what the board does and lies on, ten times a second (give a span)
 //   ads=k  as if online (1) or not (0); ads=2 tells what hangs where and what was counted, ads=3 which billboards stand in a road, in something or before a wall
@@ -463,6 +465,18 @@ struct Take {
     if (c.what == "v") {
       if (hero.veh >= 0) nudge(hero.veh, n[0]);
       if (Vehicle *t = hero.veh >= 0 ? cars.mate(cars.v[hero.veh]) : nullptr) nudge(t->id, n[0]);
+    } else if (c.what == "truck" && hero.veh >= 0) {
+      Vehicle &v = cars.v[hero.veh];
+      if (v.kind == VK_TRUCK && c.text == "garbage") v.col = HAULER[0];
+      if (v.kind == VK_TRUCK && c.text == "recycling") v.col = HAULER[1];
+      if (v.kind == VK_WORK && c.text == "tow") v.col = TOWER;
+      if (v.kind == VK_WORK && c.text == "plough") v.col = PLOUGH;
+    } else if (c.what == "tip" && hero.veh >= 0) {
+      Vehicle &v = cars.v[hero.veh];
+      const float a = n[0] * PI / 180;
+      v.q = qmul(qaxis({0, 1, 0}, -v.yaw()), qaxis({1, 0, 0}, a));
+      v.p.y = W.ground(v.p.x, v.p.z, v.p.y + .5f).y + .1f + fabsf(sinf(a)) * v.s().half.z + std::max(0.f, -cosf(a)) * (v.s().cy + v.s().half.y);
+      v.w = v.fwd() * (n[1] * PI / 180);
     } else if (c.what == "shorescan") {
       shoreScan();
     } else if (c.what == "shorekeep") {

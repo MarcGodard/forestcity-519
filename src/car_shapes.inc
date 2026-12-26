@@ -495,7 +495,7 @@ void minivan() {
   exhaust(-2.48f, .26f, .55f, .030f, .16f);
   engineBay(1.53f, 2.34f, .72f, .36f, .98f, 6, 0x1c1d1f);
   plates(.520f, .765f, VP_TRUNK, .020f, .014f);
-  mirrors(1.10f, 1.19f, paint, {.060f, .075f, .105f});
+  mirrors(.84f, 1.19f, paint, {.060f, .075f, .105f});  // behind the divider of the little front window
   sharkFin(.90f);
   // the rail its rear door slides along
   moulding(o.body, -2.14f, -1.0f, 1.035f, .020f, .003f, gloss);
@@ -941,12 +941,17 @@ void semi() {
     Pen k(&o.body);
     k.m.st = paint;
     k.grid(cuts(-1, 1, hi ? .25f : 1), {0, .5f, 1}, [&](float b_, float h) { return sh.screen(true, b_, h); });
+    if (hi) {  // trim over the join between the upper and lower halves of the day cab
+      k.m.st = inner;
+      k.m.box({-.64f, 1.96f, 0}, {.035f, .055f, 1.08f});
+      for (float z : {-1.f, 1.f}) k.m.box({-.10f, 1.96f, z * 1.095f}, {.54f, .055f, .045f});
+    }
   }
   seats({s.seat}, 0);
   cockpit(1.72f, -.62f, 2.02f, 1.0f, inner, 1.16f, false);
   engineBay(1.95f, 3.4f, .60f, .75f, 1.45f, 6, 0x9a2a20);
   kind == VK_WORK ? workBack(o.body, hi ? 0 : 1) : semiBack(o.body, hi ? 0 : 1);
-  mirrors(1.50f, 2.30f, gloss, {.06f, .28f, .11f}, true);
+  mirrors(1.35f, 2.30f, gloss, {.06f, .28f, .11f}, true);
   o.plateOn[1] = -1;
   const float tail = kind == VK_WORK ? -4.75f - WORK_FWD : -3.87f;
   o.plate[1] = mTrans({tail, .70f, 0}) * mQuat(qbasis({0, 0, 1}, {0, 1, 0}));
