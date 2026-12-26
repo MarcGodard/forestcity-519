@@ -10,6 +10,7 @@
 //   bushop what hour [route]  on foot, by the keys: queue (the second bus at a stop), first (route at the stop where it begins, whose name has the word after the route), first40 (the same, from 40 s before as after a skip), late (a bus 100 s late, waited for), skip (the same, a later one chosen from the list)
 //   busjob hour  the driver's job at that hour, its signs later on, and how many buses looking through the lines takes away
 //   busforget hour  a trip begun and left on foot
+//   bustrip name hour x z x2 z2 how  a trip planned on the map from there to there, by the keys: how 0 as told, 1 past his stop, 2 off early
 //   busnose hour  two buses nose to nose
 //   busasks hour  another player beside him at a stop, and the phone on board while he has an order
 //   buskeys hour  at an open bus door that is also a bank, a job, an old lady, a pick-up and a bell: is what the screen says what E does
@@ -190,13 +191,14 @@ struct BusTake {
     }
     fprintf(stderr, "busride: %s time is up at stop %zu of %zu, worst %.0f s, mean %+.0f s; %.0f s\n", w.sign().c_str(), told, w.stop.size(), worst, sum / std::max(1, n), Net::real() - t0);
   }
+  static inline std::function<void(View &)> aim;
   // Pictures of a ride as he takes it, by the keys: at the stop, the bus comes, on board, out by the door. name_0.ppm and on.
   static void shot(const char *name, const char *what, int w = 1600, int h = 900) {
     static int n = 0;
     static std::string was;
     if (was != name) was = name, n = 0;
     View v;
-    for (int i = 0; i < 24; i++) v = game.advance(1 / 60.f, true), i > 20 ? game.draw(v, 1 / 60.f, 0, w, h, 1) : void();
+    for (int i = 0; i < 24; i++) v = game.advance(1 / 60.f, true), aim ? aim(v) : void(), i > 20 ? game.draw(v, 1 / 60.f, 0, w, h, 1) : void();
     const std::string f = fmt("%s_%d.ppm", name, n++);
     std::vector<uint8_t> px((size_t)w * h * 3);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
@@ -787,6 +789,115 @@ struct BusTake {
     run(10);
     fprintf(stderr, "busforget: later calm %d, 10 s of life are %.0f s of clock\n", gEnv.calm, Transit::now() - t);
   }
+  // One trip planned on the map, by the keys: 0 as told, 1 he sleeps past his stop, 2 he gets off early on purpose, 3 he starts at the far end of the bus and reads the list. Long walks are cut short, after the first steps.
+  static void trip(const char *name, float hour, vec2 from, vec2 to, int how) {
+    const bool pics = *name != '-';
+    const auto shoot = [&](const char *w) { if (pics) shot(name, w); };
+    gEnv.hour = hour, hero.cash = 60, riding.paid = -1e18, buses.tell = true;
+    ::W.stream(onLand({from.x, 60, from.y}), {0, 0, 0}, true);
+    player.toFoot(Player::freeNear(onLand({from.x, 60, from.y}), 60), 0);
+    traffic.last = {1e6f, 0, 0};
+    run(1);
+    tap(K_METHOD), run(.3f);
+    if (!busPage.on) tap(K_T);
+    run(.3f);
+    chart.mag = chart.magTo = 1, chart.look = to, chart.cur = {ink.W * .5f, ink.H * .5f};
+    busPage.press(chart.view(), chart.cur);
+    if (busPage.plan.empty()) return void(fprintf(stderr, "bustrip %s: no plan\n", name));
+    run(1.5f), shoot("the plan");
+    for (auto &l : busPage.plan[busPage.at].leg)
+      if (l.ride) fprintf(stderr, "bustrip %s: %s %s #%d to #%d %s\n", name, BusPage::line(l).c_str(), Transit::clock(l.dep).c_str(), transit.stop[l.from].code, transit.stop[l.to].code, Transit::clock(l.arr).c_str());
+      else fprintf(stderr, "bustrip %s: walk %.0f m\n", name, len(l.p - l.q));
+    busPage.take(busPage.plan[busPage.at]), busPage.on = false;
+    tap(K_METHOD), run(.2f);
+    game.mode = Game::PLAY;
+    std::string tip, at, big;
+    float side = 0, stuck = 0, off = 0, rideT = 0;
+    vec3 was = hero.p;
+    size_t begun = 0;
+    bool rode = false, listed = false, early = false, slept = false, stoodThere = false, doors = false;
+    for (int i = 0; i < 60 * 60 * 60 && busPage.follows; i++) {
+      hero.hp = 1, hero.heat = 0;
+      if (i % 1800 == 0 && !riding.on && buses.mine.to >= 0) {
+        fprintf(stderr, "bustrip %s:   he %.1f m from the pole, stop %d, waiting %d\n", name, len(flat(buses.mine.pole - hero.p)), riding.stop, buses.waiting);
+        for (auto &q : buses.run)
+          for (size_t k = 0; q.on && k < q.stop.size(); k++)
+            if (q.stop[k].trip == buses.mine.trip && q.stop[k].k == buses.mine.a) {
+              const auto &a = traffic.ag[q.ag];
+              fprintf(stderr, "bustrip %s:   his bus at %.0f %.0f, %.0f m to go, %zu of %zu, late %.0f, v %.1f why %c still %.0f here %d on trip %d, st %d halt %d %.1f lane %d of %d, foe %d whom %d, lat %.1f, he %.1f %.1f ahead of its nose\n", name, a.p.x, a.p.z, q.stop[k].m - q.m, q.next, k, q.late, a.v, a.why ? a.why : '-', q.still, q.here, q.to() && q.to()->trip == buses.mine.trip, a.st, a.halt, a.haltS - a.s, a.haltLane, a.plan[0], a.foe, a.whom, a.lat, dot(hero.p - a.F, a.dir), dot(hero.p - a.F, vec3{-a.dir.z, 0, a.dir.x}));
+            }
+      }
+      const std::string t = gDash.tipT > 0 ? gDash.tip : "", n = busPage.now_().substr(0, 5);
+      if (t != tip || n != at) fprintf(stderr, "bustrip %s: %s step %zu %-14s | %s\n", name, Transit::clock(Transit::now()).c_str(), busPage.step, n.c_str(), t.c_str()), tip = t, at = n;
+      const auto has = [&](const char *w) { return gDash.tipT > 0 && gDash.tip.find(w) != std::string::npos; };
+      const bool idle = i % 30 == 0 && !places.busy();
+      game.in.down[K_UP] = false;
+      if (riding.on) {
+        rideT += 1 / 60.f, off = 0;
+        if (!rode) rode = true, rideT = 0, begun = riding.bus() ? riding.bus()->next : 0;
+        const Buses::Run *q = riding.bus();
+        if (rideT > 12 && !listed && riding.door < 0) {
+          listed = true, shoot("on board"), tap(K_T), run(.4f), shoot("the list"), tap(K_ENTER), run(.2f);
+          continue;
+        }
+        if (idle && q && rideT > 12 && riding.door < 0) {
+          const bool his = q->to() && q->to()->stop == buses.mine.to;
+          if (how == 1 && !slept) slept = has("You missed");
+          else if (how == 2 && !early) {
+            if (q->next > begun + 1 && !his) {
+              if (has("get off by")) early = true, tap(K_ACT);
+              else if (!q->bell && !q->here) tap(K_ACT);
+            }
+          } else if (has("ring the bell")) shoot("the bell"), tap(K_ACT);
+          else if (has("Your stop.") || (how == 1 && slept && has("get off by"))) shoot("his stop"), tap(K_ACT);
+        }
+        on();
+        continue;
+      }
+      if (rode) rode = false, listed = true, fprintf(stderr, "bustrip %s: off the bus at %.0f %.0f, follows %d, %s\n", name, hero.p.x, hero.p.z, busPage.follows, busPage.now_().c_str());
+      off += 1 / 60.f;
+      const auto &l = busPage.go.leg[std::min(busPage.step, busPage.go.leg.size() - 1)];
+      if (l.ride) {
+        if (!stoodThere && has("bus")) stoodThere = true, shoot("at the pole");
+        if (idle && has("skip the wait")) tap(K_ACT), run(2);
+        else if (idle && has("E: get on")) {
+          if (has("front door") && !doors) {
+            doors = true, shoot("the bus is there");
+            for (int d : {1, 0}) {
+              aim = [d](View &v) {
+                for (auto &q : buses.run)
+                  if (const Vehicle *c = q.on && q.here && buses.serves(q) ? Riding::car(q) : nullptr) v.at = c->at({Riding::doorAt(d).x, 1.25f, .6f}), v.eye = c->at({Riding::doorAt(d).x + 1.3f, 1.65f, 4.4f}), v.fov = 1.0f, v.live = false;
+              };
+              shoot(d ? "the rear doorway" : "the front doorway");
+            }
+            aim = nullptr;
+            continue;
+          }
+          tap(K_ACT), run(.5f), shoot("on his way in");
+        }
+        const TownStop *pole_ = riding.pole >= 0 && buses.mine.to >= 0 ? poleOf(transit.way[transit.trip[buses.mine.trip].way], buses.mine.a) : nullptr;
+        const vec3 spot = pole_ ? pole_->p - pole_->n * 1.6f + pole_->d * 1.5f : buses.mine.pole;  // on the sidewalk side of it
+        const float pd = len(flat(spot - hero.p));
+        if (pd > .8f && !has("front door") && pd < 40) mcam.yaw = cam.yaw = atan2f(spot.z - hero.p.z, spot.x - hero.p.x), game.in.down[K_UP] = true;
+        on();
+        continue;
+      }
+      const vec2 h{hero.p.x, hero.p.z}, d = l.q - h;
+      if (len(d) > 40 && off > 6) {
+        const vec2 p = l.q - norm(d) * 22;
+        ::W.stream(onLand({p.x, 60, p.y}), {0, 0, 0}, true);
+        player.toFoot(Player::freeNear(onLand({p.x, 60, p.y}), 60), 0), traffic.last = {1e6f, 0, 0};
+        fprintf(stderr, "bustrip %s: (%.0f m of the walk left out)\n", name, len(d) - 22);
+      }
+      if (i % 60 == 0) stuck = len(flat(hero.p - was)) < .4f ? stuck + 1 : 0, was = hero.p, side = stuck > 0 ? (int)stuck % 4 < 2 ? 1.2f : -1.2f : 0;
+      if (stuck > 25) stuck = 0, player.toFoot(Player::freeNear(onLand({l.q.x, 60, l.q.y}), 60), 0), fprintf(stderr, "bustrip %s: (put beside what stood in his way)\n", name);
+      mcam.yaw = cam.yaw = atan2f(l.q.y - hero.p.z, l.q.x - hero.p.x) + side, game.in.down[K_UP] = true;
+      on();
+    }
+    game.in.down[K_UP] = false;
+    run(.2f), shoot("the end");
+    fprintf(stderr, "bustrip %s: RESULT %s, %.0f m from the place, tip %s\n", name, len(vec2{hero.p.x, hero.p.z} - to) < 26 ? "THERE" : busPage.follows ? "time is up" : "LOST", len(vec2{hero.p.x, hero.p.z} - to), gDash.tip.c_str());
+  }
   static void nose(float hour) {
     gEnv.hour = hour;
     int done = 0;
@@ -992,6 +1103,12 @@ struct BusTake {
     if (char w[20], r[20] = "2A", a[40] = ""; sscanf(l, "bushop %19s %f %19s %39s", w, &h, r, a) >= 2) return hop(w, h, r, a), true;
     if (sscanf(l, "busjob %f", &h) == 1) return job(h), true;
     if (sscanf(l, "busforget %f", &h) == 1) return forget(h), true;
+    {
+      char n_[200];
+      vec2 a, b;
+      int how = 0;
+      if (sscanf(l, "bustrip %199s %f %f %f %f %f %d", n_, &h, &a.x, &a.y, &b.x, &b.y, &how) >= 6) return trip(n_, h, a, b, how), true;
+    }
     if (sscanf(l, "busnose %f", &h) == 1) return nose(h), true;
     if (sscanf(l, "buskeys %f", &h) == 1) return keys(h), true;
     if (sscanf(l, "busasks %f", &h) == 1) return asks(h), true;

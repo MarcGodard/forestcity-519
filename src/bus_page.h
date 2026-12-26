@@ -31,6 +31,7 @@ struct BusPage {
   size_t step = 0;
   bool follows = false;
   float nearest = 1e9f;  // how near he has been to where this leg begins or ends
+  bool rode = false;     // on a bus until now
   int at_ = -1;
   float replanT = 0;
 
@@ -176,20 +177,30 @@ struct BusPage {
 
   // ---- following it ----
   void take(const Plan &p) {
-    go = p, step = 0, follows = true, at_ = -1;
+    go = p, step = 0, follows = true, at_ = -1, rode = false, replanT = 0;
     gDash.say("YOUR TRIP", "There at " + Transit::clock(p.arr), 0x7af08a, 3);
   }
   void stopIt() {
     if (follows) gDash.pinOn = false;
-    follows = false;
+    follows = false, buses.mine = Buses::Mine();
   }
   void tick(float dt) {
-    buses.follow = follows;
+    buses.follow = follows, buses.mine = Buses::Mine();
     if (!follows) return;
     if (hero.dead || hero.busted || hero.riding() || step >= go.leg.size()) return stopIt();
     const Leg &l = go.leg[step];
     const double now = Transit::now();
     replanT -= dt;
+    const auto far_ = [](vec2 p) { return len(vec2{hero.p.x, hero.p.z} - p); };
+    if (riding.on) rode = true, at_ = -1;  // where he is on foot counts anew from where he gets off
+    else if (rode) {
+      rode = false;
+      if (l.ride && far_(l.q) < 70) return void(step++);
+      replanT = 0;
+      return again();  // too early, too late, or out of another bus
+    }
+    const auto next_ = [&](const Leg &r) { buses.mine = {r.from, r.to, r.trip, r.date, r.a, r.dep, {r.p.x, gTown.lift(r.p.x, r.p.y), r.p.y}}; };
+    if (l.ride) next_(l);
     if (!riding.on) {  // forgotten: the clock is not to go at life's pace for it for ever
       const float d = len(vec2{hero.p.x, hero.p.z} - (l.ride ? l.p : l.q));
       if (at_ != (int)step) at_ = (int)step, nearest = d;
@@ -200,16 +211,21 @@ struct BusPage {
       if (riding.on) {
         const Buses::Run *q = riding.bus();
         const Buses::Halt *h = q ? q->to() : nullptr;
-        bool goes = false;
+        bool goes = false, was = false;
         if (h)
-          for (size_t i = q->next; i < q->stop.size(); i++) goes |= q->stop[i].stop == l.to;
+          for (size_t i = 0; i < q->stop.size(); i++) (i < q->next ? was : goes) |= q->stop[i].stop == l.to;
         gDash.pinOn = true, gDash.pin = {l.q.x, gTown.lift(l.q.x, l.q.y), l.q.y};
-        if (h && h->stop == l.to && !q->here && !q->bell && q->serve == false) gDash.hint("Your stop is next: ring the bell", .2f);
-        if (h && !goes && replanT <= 0) again();  // he has ridden past it, or sits in another bus
+        if (h && h->stop == l.to && !q->here && !q->bell && !riding.open) gDash.hint("Your stop is next. E: ring the bell", .2f);
+        else if (h && h->stop == l.to && !q->here) gDash.hint("Your stop is next", .2f);
+        if (h && !goes && !riding.open && !(q->here && !q->going)) gDash.hint(std::string(was ? "You missed your stop. " : "This bus does not go to your stop. ") + (q->bell ? "Get off at the next one" : "E: ring the bell"), .2f);
         return;
       }
-      if (len(vec2{hero.p.x, hero.p.z} - l.q) < 70) step++;  // got off there
-      else if (len(vec2{hero.p.x, hero.p.z} - l.p) > 130 || now > l.dep + 240) again();
+      if (len(vec2{hero.p.x, hero.p.z} - l.p) > 130 || now > l.dep + (buses.comes() ? 1200 : 240)) again();
+      return;
+    }
+    if (riding.on) {  // on board before he was at the pole
+      const Buses::Run *q = riding.bus();
+      if (step + 1 < go.leg.size() && go.leg[step + 1].ride && q && (next_(go.leg[step + 1]), buses.serves(*q))) step++;
       return;
     }
     gDash.pinOn = true, gDash.pin = {l.q.x, gTown.lift(l.q.x, l.q.y), l.q.y};
@@ -458,6 +474,18 @@ struct BusPage {
     k += ink.key(k, q, "ENTER", 13) + 7;
     ink.text(FN_BODY, 15, k, q + .5f, Ink::C(Ink::PAPER), "Take this trip");
   }
+  // The whole way between the panel and the legend.
+  void frame() const {
+    vec2 lo{std::min(hero.p.x, goal.x), std::min(hero.p.z, goal.y)}, hi{std::max(hero.p.x, goal.x), std::max(hero.p.z, goal.y)};
+    const auto add = [&](vec2 p) { lo = {std::min(lo.x, p.x), std::min(lo.y, p.y)}, hi = {std::max(hi.x, p.x), std::max(hi.y, p.y)}; };
+    if (at < plan.size())
+      for (auto &l : plan[at].leg) {
+        add(l.p), add(l.q);
+        if (l.ride)
+          for (vec2 p : part(l)) add(p);
+      }
+    chart.fit(lo, hi, 28 + 316 + 34, 96, ink.W - 340, ink.H - 72);
+  }
   // One frame on the map with ENTER or a click. True: it was for the buses.
   bool press(const Chart::Eye &e, vec2 cur) {
     if (!on || !transit.on) return false;
@@ -466,7 +494,7 @@ struct BusPage {
       for (size_t i = 0; i < planY.size(); i++)
         if (fabsf(cur.y - planY[i]) < 14) {
           if (at == i) take(plan[i]), on = false;
-          at = std::min(i, plan.size() - 1);
+          at = std::min(i, plan.size() - 1), frame();
           return true;
         }
     if (cur.x < 344 && cur.y > 118 && asked && !plan.empty()) return take(plan[at]), on = false, true;
@@ -480,7 +508,7 @@ struct BusPage {
       if (b.name)
         if (const float d = len(e.to({b.p.x, b.p.z}) - cur); d < bd) bd = d, n = b.name, to = {b.p.x, b.p.z};
     if (gDash.pinOn && len(e.to({gDash.pin.x, gDash.pin.z}) - cur) < 16) to = {gDash.pin.x, gDash.pin.z};
-    seek(to, n.empty() ? "that place" : n);
+    seek(to, n.empty() ? "that place" : n), frame();
     return true;
   }
   void toggle() { on = !on, route = stop = -1, asked = false, plan.clear(); }

@@ -57,6 +57,11 @@ struct Trades {
       if (q.on && fits(q) && !q.wrecked && q.driver == DR_NONE && (!b || len(q.p - hero.p) < len(b->p - hero.p))) b = &q;
     if (away > 90) return failed("JOB OVER", "No truck, no work", .3f), false;
     gDash.timer = 90 - away;
+    if (tractor() || plough() || packer() || wrecker()) {  // another truck for work: it has none for him as long as the first job is open
+      static const char *JOB[] = {"The load", "The plow job", "The tow job", "The garbage round"};
+      if (quitT <= 0) gDash.hint(std::string(JOB[as]) + " is still open.  T: give it up", .2f);
+      return missions.noGoal(std::string(JOB[as]) + " is still open: go back to its truck"), false;
+    }
     if (!b || len(b->p - hero.p) > 150) return missions.noGoal("Get back in the truck, or the job is over"), false;
     gDash.task = "Get back in the truck", gDash.goalOn = true, gDash.goal = b->p;
     return gDash.blip(b->p, 0x4aa8ff, BI_CAR, true), false;

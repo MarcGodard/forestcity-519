@@ -150,7 +150,7 @@ struct Shopping {
       const float r = drive ? l - 9 : l;
       if ((r < best ? !at || !at->sells || d.sells : r < 3.4f && at && !at->sells && d.sells) && fabsf(hero.p.y - d.p.y) < 3.5f) best = r, at = &d;  // one that sells nothing only tells its hours: it stands back
     }
-    if (!at || restT > 0 || (c && len(c->v) > 1.5f) || hero.heat > 1) return;
+    if (!at || restT > 0 || gDash.owned() || (c && len(c->v) > 1.5f) || hero.heat > 1) return;
     const std::string name = gTown.text(at->name);
     const uint32_t s = at->seed;
     const std::string now = at->week ? at->week->now(gEnv.day, gEnv.hour) : "", label = at->week && now[0] == 'O' ? name + ", o" + now.substr(1) : name;
