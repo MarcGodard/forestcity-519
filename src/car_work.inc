@@ -199,6 +199,13 @@ static void towGear(Mesh &d, int part) {
       m.bbox({-1.25f, .50f, std::min(z * .72f, z * 1.18f)}, {.10f, 1.0f, std::max(z * .72f, z * 1.18f)});
       m.st = steel;
       for (float x : {-.92f, -.25f}) m.box({x, .78f, z * 1.185f}, {.12f, .02f, .008f});
+      m.bbox({TowDeck::LEVER - .30f, .86f, std::min(z * 1.17f, z * 1.27f)}, {TowDeck::LEVER + .30f, .97f, std::max(z * 1.17f, z * 1.27f)});  // the levers, the same ones on both sides
+      for (int i = 0; i < 4; i++) {
+        const float x = TowDeck::LEVER - .21f + .14f * i;
+        m.st = S(0xb8bcc0, M_METAL, .3f, 0, .8f), m.cyl({x, .94f, z * 1.24f}, {x, TowDeck::LEVER_Y - .02f, z * TowDeck::LEVER_Z}, .011f, .011f, 6, true);
+        m.st = S(i & 1 ? 0xa01814 : 0x101113, M_PLAIN, .35f), m.ball({x, TowDeck::LEVER_Y, z * TowDeck::LEVER_Z}, {.026f, .026f, .026f}, 8, 6);
+        m.st = steel;
+      }
     }
     m.cyl({TowDeck::PX, TowDeck::PY - .06f, -.7f}, {TowDeck::PX, TowDeck::PY - .06f, .7f}, .06f, .06f, 8, true);
     return;
