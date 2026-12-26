@@ -994,8 +994,8 @@ static void resolve(std::vector<Hit> &hits, float dt) {
         ra.y -= dive * fabsf(dot(h.n, a.X)), rb.y -= dive * fabsf(dot(h.n, b->X));
     }  // bumpers, sills and crossmembers take a push over their whole height, so it goes in near the middle of mass and not at the lowest node, or the struck
        // car would be tipped over the nose of the other. At real speed it still may be, and whatever is hit on the nose lifts its tail
-    const bool lid = !b && h.sol >= 0 && a.c->s().cls == VC_CAR && a.Y.y > .5f && W.sol[h.sol].y0 > a.G.y + .7f && fabsf(h.n.y) < .5f;  // the edge of a bridge catches only the top of him: sheet that tears, while the frame below runs on
-    if (lid) ra.y *= .45f;
+    const bool lid = !b && h.sol >= 0 && a.c->s().cls == VC_CAR && a.Y.y > .5f && W.sol[h.sol].y0 > a.G.y + .7f && fabsf(h.n.y) < .5f;  // the edge of a bridge catches only the top of him: sheet that tears
+    if (lid) ra = ra - a.Z * (dot(ra, a.Z) * smooth(.93f, .985f, fabsf(dot(h.n, a.X))));  // straight on it catches the whole edge at once: he rears up and drops back, and is only thrown round when he comes at an angle
     vec3 rel = a.c->v + cross(a.c->w, ra) - (b ? b->c->v + cross(b->c->w, rb) : vec3{0, 0, 0});
     h.v0 = -dot(rel, h.n);
     vec3 tv = rel + h.n * h.v0;
@@ -1041,7 +1041,7 @@ static void resolve(std::vector<Hit> &hits, float dt) {
     }  // what one of them cannot take any more the other one has to
     h.left = h.depth - took;
     if (h.left < .03f)
-      h.cap = std::min(ya, yb) * (lid ? .18f : 1.f) * dt * h.wide * (b ? ca && cb ? .62f : .24f : 1) * (1 + 2.6f * full * full);
+      h.cap = std::min(ya, yb) * (lid ? .35f : 1.f) * dt * h.wide * (b ? ca && cb ? .62f : .24f : 1) * (1 + 2.6f * full * full);
     else
       h.e = .08f;
   }
