@@ -53,8 +53,8 @@ void trainLog(float t, bool all) {
   for (auto &q : police.a) up += q.on && !q.out;
   fprintf(stderr, ", stars %d, police on foot %d\n", hero.stars(), up);
 }
-//   army=s  five stars, and the army is s seconds away (more than 1200: not called yet)    armylog=s  what everybody of it does, every s seconds (give a span)
-//   duel=k  he fights as well as he can: k 0 turns his gun on the nearest of them and fires, 1 sits there and takes it, 2 drives off along the lanes at 11 m/s, 3 gets out (give a span)
+//   army=s  five stars, and the army is s seconds away (more than 600: not called yet)    armylog=s  what everybody of it does, every s seconds (give a span)
+//   duel=k  he fights as well as he can: k 0 turns his gun on the nearest of them and fires, 1 sits there and takes it, 2 drives off along the lanes at 11 m/s, 3 gets out, 4 fights as 0 and drives as 2 (give a span)
 struct Range {
   enum { STAND, WALK, DOOR, SWAT, BESIDE, CAR, CASES };
   static constexpr const char *N[CASES] = {"standing", "walking", "behind a car door", "SWAT standing", "1.2 m beside him", "police car"};
@@ -172,7 +172,7 @@ Range range;
 void armyLog(float t) {
   static const char *S[] = {"whole", "smokes", "track off", "turret stuck", "burns"};
   const Vehicle *h = hero.veh >= 0 ? &cars.v[hero.veh] : nullptr;
-  fprintf(stderr, "army t %.0f clock %.0f told %d here %d waves %d stars %d unseen %.1f shots %d hits %d | he mode %d hp %.2f %s %.2f at %.0f %.0f\n", t, army.clock, army.told, army.here, army.waves, hero.stars(), police.unseen, army.shots, army.hits, (int)hero.mode, hero.hp, h ? S[Army::step_(h->beaten)] : "on foot", h ? h->beaten : 0, hero.p.x, hero.p.z);
+  fprintf(stderr, "army t %.0f clock %.0f told %d here %d waves %d stars %d unseen %.1f shots %d hits %d | he mode %d hp %.2f %s %.2f health %.2f at %.0f %.0f\n", t, army.clock, army.told, army.here, army.waves, hero.stars(), police.unseen, army.shots, army.hits, (int)hero.mode, hero.hp, h ? S[Army::step_(h->beaten)] : "on foot", h ? h->beaten : 0, h ? h->health : 0, hero.p.x, hero.p.z);
   for (auto &q : army.u)
     if (q.on) {
       const Vehicle &c = cars.v[q.car];
@@ -185,7 +185,7 @@ void duel(const Cue &c, float t, bool *want) {
   if (k == 3) return void(want[K_ENTER] = fmodf(t, 1.f) < .1f);
   if (k == 1) return;
   const Vehicle &me = cars.v[hero.veh];
-  if (k == 2) {
+  if (k == 2 || k == 4) {
     want[K_UP] = me.speed() < 11;
     float s;
     if (const int l = gMap.nearest(me.p, &s, me.fwd()); l >= 0) {
@@ -193,7 +193,7 @@ void duel(const Cue &c, float t, bool *want) {
       const vec3 to = me.local(gMap.at(l, std::min(s + 16, gMap.lane[l].len), &d));
       want[to.z > 0 ? K_RIGHT : K_LEFT] = fabsf(atan2f(to.z, to.x)) > .06f;
     }
-    return;
+    if (k == 2) return;
   }
   const Vehicle *b = nullptr;
   for (auto &q : army.u)

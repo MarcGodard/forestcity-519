@@ -6,7 +6,7 @@
 // In a city pack y counts from the ground at x, z, here and for pictures.
 // script: words TIME:WHAT or FROM-TO:WHAT, in seconds. WHAT is keys (w+shift, f, space; a single time is a tap) or one of
 //   look=dx,dy  mouse, points a second        v=speed   pushes the player or his vehicle along its nose, m/s
-//   put=kind,ahead,right,yaw,speed  a vehicle beside the player; speed > 0 gives it a rider    ride=kind,w  a new vehicle under the player, w: which writing a truck has, 1 to 4, 2 the movers
+//   put=kind,ahead,right,yaw,speed  a vehicle beside the player; speed > 0 gives it a rider; put=11,a,r,y,0,1 the army's tank    ride=kind,w  a new vehicle under the player, w: which writing a truck has, 1 to 4, 2 the movers
 //   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m; clear=r,1 leaves those that are parked
 //   busstop  puts the bus he drives on a shift 24 m before its next stop, rolling; busstop=k the first in use from the k-th on
 //   stall  puts him in the middle of the nearest row of a parking lot, facing in
@@ -496,7 +496,7 @@ struct Take {
     } else if (c.what == "put") {
       const float y = hero.veh >= 0 ? cars.v[hero.veh].yaw() : hero.yaw;
       const vec3 f = yawDir(y), p = hero.p + f * n[1] + vec3{-f.z, 0, f.x} * n[2];
-      put = cars.spawn(std::min(VK_N - 1, (int)n[0]), onLand(p + vec3{0, .5f, 0}), y + n[3] * PI / 180, n[4] > 0 ? VM_SIM : VM_PARKED);
+      put = cars.spawn(std::min(VK_N - 1, (int)n[0]), onLand(p + vec3{0, .5f, 0}), y + n[3] * PI / 180, n[4] > 0 ? VM_SIM : VM_PARKED, n[5] > 0 ? ARMY_TANK : vec3{-1, 0, 0});
       if (put >= 0 && n[4] > 0) {
         cars.v[put].driver = DR_CIVIL;
         nudge(put, n[4]);
