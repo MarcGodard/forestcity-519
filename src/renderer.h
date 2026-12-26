@@ -1584,8 +1584,8 @@ const int FALL=17000,SPLASH=6000;
 // What a drop shows of the lamps: little from most sides, much when it stands before one
 vec3 through(vec3 p,vec3 d){ vec3 s=vec3(0.); if(uGridP.w<.5) return s; ivec2 c=ivec2(floor((p.xz-uGridP.xy)*uGridP.z)); if(min(c.x,c.y)<0||max(c.x,c.y)>=96) return s;
   for(int k=0;k<16;k++){ uint q=texelFetch(uLIdx,ivec2(c.x*4+(k>>2),c.y),0)[k&3]; if(q==0u) break; int i=int(q)-1; vec4 A=texelFetch(uLDat,ivec2(0,i),0); vec3 L=A.xyz-p; float d2=dot(L,L),w=1.-d2*A.w; if(w<=0.) continue; vec4 B=texelFetch(uLDat,ivec2(1,i),0); L*=inversesqrt(d2+1e-4);
-    float at=w*w/(1.+d2*A.w*7.); if(B.w>0.){ vec4 D=texelFetch(uLDat,ivec2(2,i),0); float e=clamp((-dot(L,D.xyz)-B.w)/(1.-B.w),0.,1.); at*=D.w>.5?e*e*(1.8-.8*e):smoothstep(0.,.45,e); } float f=max(dot(d,L),0.); f*=f; f*=f; s+=B.rgb*(at*(.05+.25*f+1.6*f*f*f)); }
-  return s/(1.+.9*max(s.r,max(s.g,s.b))); }      // never more than about white: he is used to the lamp behind it
+    float at=w*w/(1.+d2*A.w*7.); if(B.w>0.){ vec4 D=texelFetch(uLDat,ivec2(2,i),0); float e=clamp((-dot(L,D.xyz)-B.w)/(1.-B.w),0.,1.); at*=D.w>.5?e*e*(1.8-.8*e):smoothstep(0.,.45,e); } float f=max(dot(d,L),0.); f*=f; f*=f; s+=B.rgb*(at*(.15+.45*f+2.2*f*f*f)); }
+  return s/(.7+.55*max(s.r,max(s.g,s.b))); }      // never more than about white: he is used to the lamp behind it
 float roofAt(vec3 p,out float z){ vec4 t=uRainM*vec4(p,1.); vec2 u=t.xy*.5+.5; z=t.z*.5+.5; return min(u.x,u.y)>0.&&max(u.x,u.y)<1.?texture(uRoof,u).r:1.; }
 float groundAt(vec2 p){ return texelFetch(uTex,ivec2(floor(p*2.))&63,0).r; }      // see Wet in windshield.h
 void main(){ int i=gl_VertexID/6,c=gl_VertexID%6; vec2 q=vec2(c==1||c==2||c==4?1.:-1.,c>1&&c!=3?1.:0.); float s=float(i),z; vec3 h=vec3(h11(s*.717+1.),h11(s*1.313+7.),h11(s*.531+3.)); bool sn=uRainP.z>.5; vC=vec4(0.); vQ=vec3(q,-1.); gl_Position=vec4(0.,0.,2.,1.);
@@ -1596,9 +1596,9 @@ void main(){ int i=gl_VertexID/6,c=gl_VertexID%6; vec2 q=vec2(c==1||c==2||c==4?1
   if(i<FALL){ float g=h.z*h.z; if(g>share*1.05) return;      // a drizzle has small slow drops, a downpour those and large ones
     bool by=i<10000; vec3 B=by?vec3(15.,11.,15.):vec3(34.,18.,34.),v=vec3(-1.2,-(5.2+3.6*h.z),.75); vec3 p=uCam+mod(vec3(h.xy,h11(s*.911+5.)).xzy*B+v*uTime-uCam,B)-B*.5; if(roofAt(p,z)<z+.0008) return;
     vec3 e=p-uCam,dir=normalize(v),sd=normalize(cross(dir,e)); float d=length(e),w=.0008+.0009*h.z,m=max(w,d*.95/uRes.y),al=min(w/m,1.)*(by?smoothstep(7.4,5.,d)*smoothstep(.7,2.,d):smoothstep(17.,11.,d)*smoothstep(4.5,7.,d)); vec3 o=e/d;
-    vC=vec4(sky*.5+through(p,o),al*.26); vQ.z=-1.; gl_Position=uVP*vec4(p+sd*q.x*m+dir*(q.y*length(v)*.028),1.); return; }
-  if(i<FALL+SPLASH){ if(h.z>share*1.1) return; const float T=.14; float n=uTime/T+h.x,k=mod(floor(n),1021.),a=fract(n); vec2 r=vec2(h11(s*.313+k*.731),h11(s*.577+k*.417)),B=vec2(18.),x=uCam.xz+mod(r*B-uCam.xz,B)-B*.5; float y=groundAt(x); if(y<-9000.) return; vec3 p=vec3(x.x,y+.004,x.y); if(roofAt(p+vec3(0.,.1,0.),z)<z) return;
-    vec3 e=p-uCam; float d=length(e),R=(.012+.026*h.y*h.y)*(.6+.5*share),m=max(R,d*1.3/uRes.y),al=min(R*R/(m*m),1.)*smoothstep(9.,4.5,d); vec3 rt=normalize(vec3(-e.z,0.,e.x)); vC=vec4(sky*.55+through(p+vec3(0.,.1,0.),e/d)*.6,al*(.16+.16*h.y)); q.x*=h.x<.5?-1.:1.; vQ=vec3(q,a); gl_Position=uVP*vec4(p+rt*q.x*m*1.25+vec3(0.,q.y*m*1.15,0.),1.); return; }
+    vec3 T=through(p,o); vC=vec4(sky*.5+T,al*(.24+.42*min(lum(T),1.))); vQ.z=-1.; gl_Position=uVP*vec4(p+sd*q.x*m+dir*(q.y*length(v)*.028),1.); return; }
+  if(i<FALL+SPLASH){ if(h.z>share*1.1) return; const float T=.11; float n=uTime/T+h.x,k=mod(floor(n),1021.),a=fract(n); vec2 r=vec2(h11(s*.313+k*.731),h11(s*.577+k*.417)),B=vec2(18.),x=uCam.xz+mod(r*B-uCam.xz,B)-B*.5; float y=groundAt(x); if(y<-9000.) return; vec3 p=vec3(x.x,y+.004,x.y); if(roofAt(p+vec3(0.,.1,0.),z)<z) return;
+    vec3 e=p-uCam; float d=length(e),R=(.010+.034*h.y*h.y*h.y)*(.6+.5*share),m=max(R,d*1.3/uRes.y),al=min(R*R/(m*m),1.)*smoothstep(9.,4.5,d); vec3 rt=normalize(vec3(-e.z,0.,e.x)); vC=vec4(sky*.5+through(p+vec3(0.,.1,0.),e/d)*.35,al*(.12+.12*h.x)); vQ=vec3(q,a); gl_Position=uVP*vec4(p+rt*q.x*m*1.25+vec3(0.,q.y*m*1.15,0.),1.); return; }
   // Drips: a random place about him that lies just outside the edge of something two to five metres up
   if(h.z>smoothstep(.05,.5,share)) return; vec2 B=vec2(26.),x=uCam.xz+mod(vec2(h11(s*.219+2.),h11(s*.417+9.))*B-uCam.xz,B)-B*.5; float y=groundAt(x); if(y<-9000.) return; float a=h.y*6.2832,zz,r0=roofAt(vec3(x.x,y+.3,x.y),z),r1=roofAt(vec3(x.x+cos(a)*.26,y+.3,x.y+sin(a)*.26),zz); if(r0<z||r1>=zz) return; float up=(zz-r1)*459.+.3; if(up<2.1||up>5.5) return;
   float per=.7+1.6*h.x,t=fract(uTime/per+h.y)*per,fall=4.9*t*t; if(fall>up-.05) return; vec3 p=vec3(x.x,y+up-.05-fall,x.y),e=p-uCam; float d=length(e),m=max(.0022,d*1.1/uRes.y); vC=vec4(sky*.55+through(p,e/d),min(.0022/m,1.)*.5*smoothstep(13.,9.,d)); gl_Position=uVP*vec4(p+normalize(vec3(-e.z,0.,e.x))*q.x*m+vec3(0.,q.y*max(.012,9.8*t*.024),0.),1.);
@@ -1608,7 +1608,7 @@ static const char *FS_RAIN = R"GLSL(
 in vec3 vQ; in vec4 vC; out vec4 o;
 void main(){ float a; if(uRainP.z>.5) a=smoothstep(1.,.35,length(vec2(vQ.x,vQ.y*2.-1.)));
   else if(vQ.z<0.) a=(1.-vQ.x*vQ.x)*smoothstep(0.,.35,vQ.y)*smoothstep(1.,.55,vQ.y);
-  else { float t=vQ.z,up=.25+3.*t*(1.-t),x=abs(vQ.x),lean=(.18+.55*t*(.35+vQ.y))*(vQ.x>0.?1.25:.6); up*=vQ.x>0.?.75:1.; a=max(smoothstep(.20,.03,abs(x-lean))*smoothstep(up,up*.35,vQ.y),smoothstep(.22,.0,vQ.y)*smoothstep(.95,.3,x)*(1.-t)*.7)*(1.-t*t); }      // a low crown that opens and is gone
+  else { float t=vQ.z,x=vQ.x/(.40+.60*t),y=vQ.y/(.20+2.6*t*(1.-t)); a=exp(-3.2*(x*x+y*y))*(1.-.45*exp(-9.*x*x)*t)*smoothstep(1.,.6,max(abs(vQ.x),vQ.y))*(1.-t); }      // a breath of water, a little hollow as it opens: from a few steps off nobody sees more
   a*=vC.a; if(a<.002) discard; o=vec4(vC.rgb*a,a); }
 )GLSL";
 
@@ -1641,7 +1641,7 @@ void main(){ float a0=textureLod(uTex,q,0.).a,m=mir(a0); if(m<.004){ o=vec4(0.);
   vec3 n; float rg;
   bool sea=PACK?a0>2.:p.y<-1.2;
   if(sea){ vec4 w=river(p.xz,PACK?riverAmp(p.xz):.55+.25*uRain); n=normalize(vec3(-w.x,1.,-w.y)); rg=sqrt(w.z)*.8; }      // open water
-  else { vec3 k=pools(p.xz); float g=nsl(p.xz*1.7,0.); vec2 b=(vec2(texture(uNoise,p.xz*2.3).b,texture(uNoise,p.zx*2.3+.4).b)-.5)*.16*(1.-k.y)/(1.+d*.05); if(uRain>.02) b+=dropRings(p.xz,.42,1.7)*.07*uRain*k.y/(1.+d*.12); n=normalize(vec3(b.x,1.,b.y)); rg=mix(mix(.20,.10+.05*g,min(k.x*1.6,1.)),.006,k.y); }
+  else { vec3 k=pools(p.xz); float g=nsl(p.xz*1.7,0.); vec2 b=(vec2(texture(uNoise,p.xz*2.3).b,texture(uNoise,p.zx*2.3+.4).b)-.5)*.16*(1.-k.y)/(1.+d*.05); if(uRain>.02) b+=dropRings(p.xz,.42,1.7)*.13*sqrt(uRain)*k.y/(1.+d*.12); n=normalize(vec3(b.x,1.,b.y)); rg=mix(mix(.20,.10+.05*g,min(k.x*1.6,1.)),.006,k.y); }
   vec3 f=normalize(vec3(-V.x,0.,-V.z)+1e-5); n=normalize(n+f*(r.x-.5)*rg*1.2+cross(f,vec3(0,1,0))*(r.y-.5)*rg*.22);                   // roughness smears along the line of sight, which is what draws lamps out into long streaks
   vec3 R=reflect(-V,n); if(R.y<.01) R=normalize(vec3(R.x,.01,R.z)); vec3 c=sea?envSea(R,.12,p.y+1.):envAt(R,.12,p.y+1.); float t=.12+z*.012,s0=0.,L=0.; bool hit=false,hid=false; float grow=1.24+.06*r.x;
   for(int i=0;i<26;i++){ vec3 w=p+R*t; vec4 h=uVP*vec4(w,1.); if(h.w<.1) break; vec2 u=h.xy/h.w*.5+.5; if(min(u.x,u.y)<0.||max(u.x,u.y)>1.) break; float zz=textureLod(uZ,u,0.).r,dz=h.w-zz; if(dz>0.&&dz<.6+(t-s0)*1.5){ hit=true; L=t; break; } hid=hid||dz>0.; s0=t; t=t*grow+.10; if(t>900.) break; }
