@@ -722,12 +722,12 @@ vec3 roomAt(vec3 p,vec3 d,vec3 room,float r,float lit,float office){
 }
 #endif
 #ifdef P_WALL
-float glint(){ return 1.+1.5*uNight*smoothstep(150.,1100.,distance(vP,uCam)); }      // lit windows read brighter against the dark from afar, as they do to the eye
+float glint(){ return (1.+1.5*uNight*smoothstep(150.,1100.,distance(vP,uCam)))*mix(1.,.20,uPal[16].w*uPal[16].w); }      // lit windows read brighter against the dark from afar, as they do to the eye; beside a sunny wall a lamp in a room is next to nothing
 // The glass of one window: q runs over the opening from lo to up (metres), id its hash, V3 the view in wall space (z inwards). Rooms up close, a flat average far away.
 vec3 windowCol(vec2 q,vec2 lo,vec2 up,float r,vec3 d,vec3 N,vec3 V,float sh,float fw,float lit,float office,float far){
   vec2 cq=clamp((q-lo)/(up-lo),0.,1.); float near=1.-smoothstep(.03,.09,fw); vec3 b=bulb(r,office)*glint(),in_=mix(vec3(.028,.032,.042)*uPal[16].w,b*uGain*.36,lit);
   if(near>0.&&hi) in_=mix(in_,roomAt(vec3(q.x+1.6,q.y,0.),d,vec3(3.2,3.35,office>.5?7.:4.),r,lit,office),near);
-  float bl=h11(r*37.),ty=h11(r*61.),m; vec3 day=ambient(N,vP.y)*.62+uSunCol*max(dot(N,uSun),0.)*sh*.58,bc; vec3 back=b*uGain*lit*(office>.5?.20:.30);
+  float bl=h11(r*37.),ty=h11(r*61.),m; vec3 day=ambient(N,vP.y)*(PACK?.44:.62)+uSunCol*max(dot(N,uSun),0.)*sh*(PACK?.36:.58),bc; vec3 back=b*uGain*lit*(office>.5?.20:.30);
   if(office>.5){ m=above(1.-bl*bl*.95,cq.y,fw)*step(.25,ty); bc=vec3(.60,.60,.56)*mix(.55+.45*smoothstep(0.,.4,abs(fract(q.y/.055)-.5)*2.),.80,smoothstep(.012,.035,fw)); }      // venetian blinds, down by different amounts
   else if(ty>.62){ m=step(.12,bl)*above(.24+.05*bl,abs(cq.x-.5),fw); bc=mix(vec3(.60,.56,.47),mix(vec3(.42,.47,.48),vec3(.36,.20,.15),step(.7,h11(r*17.))),h11(r*5.))*(.72+.28*sin(q.x*70.+sin(q.y*2.)*.6)*(1.-smoothstep(.01,.04,fw))); }      // curtains
   else if(ty<.10){ m=.42; bc=vec3(.66,.65,.60)*(.85+.15*sin(q.x*46.)); }      // lace, one sees through it
