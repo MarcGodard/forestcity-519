@@ -591,7 +591,7 @@ struct Take {
       if (i >= 0 && n[1] > 0)
         while ((cars.v[i].gen * 2654435761u >> 12 & 3) != (unsigned)n[1] - 1) cars.v[i].gen += 4096;  // as crash.h picks the writing
       if (i >= 0) player.enter(i);
-    } else if (c.what == "beam" || c.what == "beamrun" || c.what == "beamno" || c.what == "tap") {
+    } else if (c.what == "beam" || c.what == "beamrun" || c.what == "beamall" || c.what == "beamno" || c.what == "tap") {
       beamWord(c);
     } else if (c.what == "at") {
       vec3 p{n[0], gTown.on ? gTown.lift(n[0], n[1]) : 0, n[1]};

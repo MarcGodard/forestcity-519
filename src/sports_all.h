@@ -16,29 +16,29 @@ static void sportsMap() {  // on the map
   if (!Grounds::here()) return;
   if (Sport::on(Sport::SHINNY)) for (auto &r : Grounds::rinks()) {
     const vec3 p = xform(r.X, {r.gate(), 1, r.hw + 1.6f});
-    chart.fixed.push_back({p, 0x9fd8f0, BI_SIGHT, false, r.boards ? "SHINNY, KING'S RINK" : "SKATING, VICTORIA PARK"});
+    chart.fixed.push_back({p, 0x9fd8f0, BI_SIGHT, false, r.boards ? "SHINNY, KING'S RINK" : "SKATING, VICTORIA PARK", Grounds::ice});
   }
   const auto &h = Grounds::hill();
-  if (Sport::on(Sport::SLED)) chart.fixed.push_back({gTown.up({h.x, 1, h.z}), 0x9fd8f0, BI_SIGHT, false, "TOBOGGAN HILL"});
+  if (Sport::on(Sport::SLED)) chart.fixed.push_back({gTown.up({h.x, 1, h.z}), 0x9fd8f0, BI_SIGHT, false, "TOBOGGAN HILL", Sled::snowy});
   // Of the many courts only those near the middle of town, one for each park.
   std::vector<vec2> had;
-  const auto court = [&](vec2 p, const char *name) {
+  const auto court = [&](vec2 p, const char *name, bool (*open)()) {
     if (len(p) > 2600) return;
     for (vec2 q : had)
       if (len(q - p) < 120) return;
     had.push_back(p);
-    chart.fixed.push_back({gTown.up({p.x, 1, p.y}), 0xe8a060, BI_SIGHT, false, name});
+    chart.fixed.push_back({gTown.up({p.x, 1, p.y}), 0xe8a060, BI_SIGHT, false, name, open});
   };
-  if (Sport::on(Sport::HOOPS)) for (auto &c : Grounds::courts()) court({c.x, c.z}, "BASKETBALL");
+  if (Sport::on(Sport::HOOPS)) for (auto &c : Grounds::courts()) court({c.x, c.z}, "BASKETBALL", [] { return gEnv.snow < .3f; });
   had.clear();
   if (Sport::on(Sport::TENNIS)) {
     for (auto &c : Tennis::courts())
-      if (!c.dome) court(c.p, "TENNIS");
+      if (!c.dome) court(c.p, "TENNIS", [] { return gEnv.season != Env::WINTER; });
     for (auto &l : Grounds::locks())
       if (l.front) chart.fixed.push_back({xform(l.X, vec3{l.l + 1, 1, 0}), 0xe8a060, BI_SIGHT, false, "TENNIS, INDOORS"});
   }
-  if (Sport::on(Sport::FISH)) for (auto &b : Fishing::banks()) chart.fixed.push_back({gTown.up({b.x, 1, b.z}), 0x7ab8d8, BI_SIGHT, false, "FISHING"});
-  if (Sport::on(Sport::DISC) && !Grounds::holes().empty()) chart.fixed.push_back({Grounds::holes()[0].tee(), 0x8fd08a, BI_SIGHT, false, "DISC GOLF, RIVERS EDGE"});
+  if (Sport::on(Sport::FISH)) for (auto &b : Fishing::banks()) chart.fixed.push_back({gTown.up({b.x, 1, b.z}), 0x7ab8d8, BI_SIGHT, false, "FISHING", Fishing::open});
+  if (Sport::on(Sport::DISC) && !Grounds::holes().empty()) chart.fixed.push_back({Grounds::holes()[0].tee(), 0x8fd08a, BI_SIGHT, false, "DISC GOLF, RIVERS EDGE", [] { return gEnv.season != Env::WINTER; }});
 }
 // For tests: plays as somebody does who has played it for an evening, a stick in the left hand and one button.
 static void sportsBot(Input &in) {

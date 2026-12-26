@@ -702,7 +702,7 @@ struct Chart {
   bool hidden(int ic) const { return (off & ~(need & ~quiet)) >> ic & 1; }
   enum { LINES = 99 };  // the last switch is no icon: the lines of the buses, what T does
   static bool can(int ic) { return ic == LINES || (ic < BI_N && CAN >> ic & 1); }
-  bool shown(const Blip &b) const { return b.col == OWN || !hidden(b.icon); }
+  bool shown(const Blip &b) const { return b.col == OWN || (!hidden(b.icon) && (!b.open || b.open())); }
   struct Row {
     int icon;
     float y;
@@ -909,6 +909,7 @@ struct Chart {
   bool drag = false, moved = false;
   vec2 grabAt{0, 0}, grabLook{0, 0};
   Eye eye;
+  bool leaps = false;  // he has earned beam.h, so the keys may stand below the map
   bool armed = false, beamed = false;  // the next click is for beam.h; it has come, at beamTo
   vec2 beamTo{0, 0};
   std::string flash;
@@ -1343,10 +1344,11 @@ struct Chart {
       const char *k, *d;
     };
     for (auto &e :
-         {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"T", busShown() ? "Without buses" : "Buses"}, K{"ENTER", busShown() ? "Route, stop, or how to get there" : over > 0 ? "On, off" : gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
+         {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"T", busShown() ? "Without buses" : "Buses"}, K{"SHIFT T", "Be there"}, K{"ENTER", busShown() ? "Route, stop, or how to get there" : over > 0 ? "On, off" : gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
           K{"H", "Live here"}, K{"R", "Find me"}, K{"ROWS", "Switches"}, K{"M", leave}}) {
       if ((*e.k == 'H' && (!gTown.on || busShown() || forSale())) || (!strcmp(e.k, "T") && !busCan())) continue;
       if (!strcmp(e.k, "ROWS") && !pads.on) continue;
+      if (!strcmp(e.k, "SHIFT T") && (!leaps || pads.on)) continue;
       x += ink.keys(x, y, e.k, 13) + 8;
       ink.text(FN_BODY, 16, x, y, Ink::C(Ink::PAPER), e.d);
       x += ink.width(FN_BODY, 16, e.d) + 24;

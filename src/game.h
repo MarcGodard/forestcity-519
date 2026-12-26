@@ -307,7 +307,7 @@ struct Game {
     gDash.blips.clear();
     hero.look = norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
     stuntStep(DT);
-    beam.hold(DT, keys);
+    beam.hold(DT, keys), beam.tell();
     player.step(keys, DT);
     if (hero.mode == PM_BOARD) {
       sk8.step(keys);

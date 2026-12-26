@@ -6645,7 +6645,8 @@ struct Blip {
   int icon;
   bool edge;
   const char *name;
-};  // edge: stays on the rim of the radar when it is far away; name: shown on the big map, may be null
+  bool (*open)() = nullptr;
+};  // edge: stays on the rim of the radar when it is far away; name: shown on the big map, may be null; open: on the map only while it says so, as a rink in winter
 struct Dash {
   std::vector<Blip> blips;
   void blip(vec3 p, unsigned col, int icon = BI_DOT, bool edge = false, const char *name = nullptr) {
