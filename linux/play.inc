@@ -150,7 +150,7 @@
 //   story=m  job m of the story begins where he stands
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 //   drivejob, yards  the same jobs from the seat, by the keys, see pilot.inc
-//   docks, tradeto, riglane, backup, towto, towhook, towdrop, sweepall, binrun, tradeset, tradepick, tradelog, tradehurt  the work of trades.h, see trades.inc
+//   docks, tradeto, riglane, backup, towto, towhook, towside, towman, towdrop, towgap, sweepall, binrun, tradeset, tradepick, tradelog, tradehurt  the work of trades.h, see trades.inc
 //   rider  what is heard as if he sat in the last thing put, a bus
 //   voice=k,x  one sound now: 0 somebody mows (x: dBA here), 1 the nearest church rings x times, 2 that share of the newer cars is electric, 3 that share of the cars has the radio on for the whole street, 4 he turns to the station heard last, 7 real lines of station x in real time, and what is open when, 8 real lines from here on (with the word real), 9 the option music on or off, 100 + a Run (over a span) or 200 + an Sfx eight metres ahead
 //   aside=m,k  to the nearest place m metres off the asphalt of a road (k 1: a highway; 2: a main road; 3: on dry land that far from water), facing it
@@ -242,7 +242,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "kinds" && c.what != "riglane" && c.what != "towhook" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
+      } else if (c.what != "kinds" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -2142,7 +2142,11 @@ struct Take {
       rigLane();
     else if (c.what == "towto")
       towTo(n[0], n[1], n[2]);
-    else if (c.what == "towhook")
+    else if (c.what == "towside")
+      trades.levers.side = n[0] < 0 ? -1 : 1;
+    else if (c.what == "towman") {  // stands where the deck comes down
+      if (const Vehicle *t = Trades::of(trades.bed)) missions.act[4].put(C_FARE, onLand(t->at({n[0], .5f, n[1]})), t->yaw() + PI, 5);
+    } else if (c.what == "towhook")
       towHook();
     else if (c.what == "towdrop") {
       if (Vehicle *t = hero.veh < 0 ? Trades::of(trades.bed) : nullptr) return void(player.enter(t->id));  // the first time only back into the cab
@@ -2323,6 +2327,8 @@ struct Take {
           binRun(i);
         } else if (c.what == "sweepall") {
           sweepAll(c.n[0], 1 / 60.f);
+        } else if (c.what == "towgap") {
+          towGap(t, t + 1 / 60.f >= std::min(secs, c.b) - 1e-4f);
         } else if (c.what == "tradelog") {
           if (i % std::max(1, (int)(c.n[0] * 60)) == 0) tradeLog(t);
         } else if (c.what == "rigat") {

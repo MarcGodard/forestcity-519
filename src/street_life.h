@@ -2913,7 +2913,7 @@ struct Life {
       float v = len(flat(c.v));
       if (!c.on || v < 2.4f || len(c.p - me) > 95) continue;
       vec3 f = flat(c.v) / v, rt = side(f);
-      const float hx = c.s().half.x, w = c.s().half.z + .38f;
+      const float hx = c.s().half.x + (ploughs(c.kind, c.col) && gEnv.snow > .5f ? 1.3f : 0), w = c.s().half.z + (hx > c.s().half.x ? .85f : .38f);
       const int by = cars.culprit(c);
       const bool wild = by == DR_PLAYER || by == DR_NONE || by == DR_RACER || by == DR_COP;
       for (int i = 0; i < NPC_N; i++) {

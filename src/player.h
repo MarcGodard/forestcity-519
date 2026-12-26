@@ -38,6 +38,10 @@ struct Player {
   const Clip *clip = nullptr;
   float clock = 0, actT = 0, actD = 0, sinceMode = 0, deckBuf = 0, shake = 0, phase = 0, vy = 0, visY = 0, lean = 0, acc = 0, idleT = 0, footL = 0, footR = 0,
         airT = 0, airTop = 0, windedT = 0, aimW = 0, kick = 0, fireT = 0, holdT = 0, flashT = 0, fadeT = 0, dip = 0, heldT = 0, poleT = 0, poleS = 0;
+  vec3 lever[2];  // where his hands are when he works something that stands beside him: set leverOn each tick, see trades_tow.inc
+  vec3 leverEye;
+  bool leverOn = false;
+  float leverW = 0;
   vec3 hv, heldP;
   bool ground = true, queued = false, struck = false, board = true, sneaking = false;
   int combo = 0, idleClip = -1, plat = -1;
@@ -2361,7 +2365,7 @@ struct Player {
       if (aimW > .02f) aimPose(o, aimDir, hero.weapon == WP_SMG, aimW, kick);
       return o;
     }
-    if (idleClip >= 0 && act == A_MOVE) return poseBody(b, hero.yaw, keyAt(idler(), actT), look, grip);
+    if (idleClip >= 0 && act == A_MOVE && leverW < .02f) return poseBody(b, hero.yaw, keyAt(idler(), actT), look, grip);
     BodyIn o = moveBody(b, hero.yaw, m, look, clock);
     float gl = 0, gr = 0;
     if (ground && plat < 0) {
@@ -2383,7 +2387,9 @@ struct Player {
       o.spine = norm(o.spine - flat(slope) * .35f);
       for (int q = 0; q < 2; q++) (q ? o.haR : o.haL) += U * .28f + cross(F, U) * (q ? .24f : -.24f);
     }
-    if (grip > 0 && aimW < .5f)
+    if (leverW > .02f)
+      for (int q = 0; q < 2; q++) reachTo(o, q, lever[q], -U + cross(F, U) * (q ? .5f : -.5f), leverW, U * -.11f * leverW), o.look = norm(lerp(o.look, norm(leverEye - b - U * 1.6f), .7f * leverW));
+    if (grip > 0 && aimW < .5f && leverW < .5f)
       for (int q = 0; q < 2; q++)
         if (q || hero.weapon == WP_SMG) {
           if (hero.weapon == WP_SMG) {
@@ -2450,8 +2456,9 @@ struct Player {
     return poseBody(b, hero.yaw, k, look);
   }
   void pose(float dt) {
+    leverW = damp(leverW, leverOn && hero.mode == PM_FOOT && act == A_MOVE ? 1.f : 0.f, 7, dt), leverOn = false;
     const bool busy =
-        hero.mode != PM_FOOT || act == A_CLIMB || act == A_FENCE || act == A_ROLL || act == A_HIT || hero.weapon == WP_SMG || hero.busted || aimW > .2f;
+        hero.mode != PM_FOOT || leverW > .2f || act == A_CLIMB || act == A_FENCE || act == A_ROLL || act == A_HIT || hero.weapon == WP_SMG || hero.busted || aimW > .2f;
     stowT = busy && !(hero.mode == PM_ENTER && stage == S_WALK) ? .8f : stowT - dt;
     stow = damp(stow, stowT > 0 ? 1 : 0, 11, dt);
     if (hero.mode == PM_RAGDOLL) {
