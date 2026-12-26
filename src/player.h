@@ -66,6 +66,7 @@ struct Player {
   } alarm;
   int nearVeh = -1;  // nearVeh: something he could get into from here, for the HUD. sitD: how long climbing in takes
   int lockNpc = -1, lockCar = -1;
+  vec3 markOff, markAt;  // armour: from its turret ring to the line he looks along; where the cross is drawn
   vec3 aimDir{1, 0, 0}, aimAt, camEye, camLook{1, 0, 0};  // camLook: through the middle of the picture, not while he looks behind
   bool aiming = false, lookBack = false, stickUp = false;  // stickUp: the stick of a pad has been let go since he set out for a car
   GpuMesh gun[WP_N];
@@ -1921,22 +1922,26 @@ struct Player {
     const bool light = c.kind == VK_LAV;  // 25 mm, 200 rounds a minute, instead of a shell now and then
     const vec3 RING = light ? LAV_RING : TANK_RING, GUN = light ? LAV_GUN : TANK_GUN, ring = c.at(RING + vec3{0, GUN.y, 0}), f = camLook;
     if (!lookBack && c.beaten < .75f) {  // the gun stays where it is while he looks behind
-      const vec3 o = camEye + f * std::max(0.f, dot(ring - camEye, f));  // what is between a camera behind him and his own turret is not in the sight
-      // No help here: the turret is quick enough, and a gun that is drawn to people fights the hand. Only how far off the thing in the middle is counts, never what stands beside it.
-      float far_ = trains.ray(o, f, carsRay(o, f, W.ray(o, f, 300, true), nullptr, c.id));
-      if (f.y < -.01f) far_ = std::min(far_, landRay(o, f, far_));
-      if (const vec3 h = police.heli.p - o; police.heli.on && !police.heli.down && dot(h, f) > 5 && dot(h, f) < far_ && len(h - f * dot(h, f)) < 3.2f) far_ = dot(h, f);
-      vec3 to = o + f * far_;
-      if (len(to - ring) < 6) to = ring + f * 6.f;
-      const vec3 at = c.local(to) - c.local(ring);
-      const float rise = clampf(atan2f(at.y, len(vec2{at.x, at.z})), -.17f, 1.45f);  // up it goes much steeper than the real one: the helicopter hovers 27 m up and hardly 8 to the side
+      // The gun only turns the way he looks, and the shot goes from the muzzle to what the cross is on. A gun turned to the thing in the middle jumps to every tree that passes, since the camera stands above it: that felt like aim help.
+      markOff = camEye + f * std::max(0.f, dot(ring - camEye, f)) - ring;
+      const vec3 at = c.local(ring + f) - c.local(ring);
+      const float rise = clampf(atan2f(at.y, len(vec2{at.x, at.z})), -.45f, 1.45f);  // the barrel is drawn no lower than TANK_LOW, but what is close can still be hit; up it goes much steeper than the real one: the helicopter hovers 27 m up and hardly 8 to the side
       c.aim = wrapPi(c.aim + clampf(wrapPi(atan2f(at.z, at.x) - c.aim), -1.1f * dt, 1.1f * dt));
       c.tilt += clampf(rise - c.tilt, -.5f * dt, .5f * dt);
     }
     c.recoil = damp(c.recoil, 0, light ? 18 : 5, dt);
     c.loadT = std::max(0.f, c.loadT - dt);
-    const quat q = qmul(qaxis({0, 1, 0}, -c.aim), qaxis({0, 0, 1}, c.tilt));
-    const vec3 d = c.dir(qrot(q, {1, 0, 0})), m = c.at(RING + qrot(qaxis({0, 1, 0}, -c.aim), GUN) + qrot(q, {light ? LAV_BARREL : TANK_BARREL, 0, 0}));
+    auto &air = police.heli;
+    const auto gunQ = [&](float up) { return qmul(qaxis({0, 1, 0}, -c.aim), qaxis({0, 0, 1}, up)); };
+    const vec3 g = c.dir(qrot(gunQ(c.tilt), {1, 0, 0})), m = c.at(RING + qrot(qaxis({0, 1, 0}, -c.aim), GUN) + qrot(gunQ(std::max(c.tilt, TANK_LOW)), {light ? LAV_BARREL : TANK_BARREL, 0, 0}));
+    const vec3 o = ring + markOff + g * std::max(0.f, dot(m - ring - markOff, g));  // beside the muzzle, on the line through the cross
+    markAt = o + g * 300.f;
+    float on = trains.ray(o, g, carsRay(o, g, W.ray(o, g, 300, true), nullptr, c.id));
+    on = std::min(on, landRay(o, g, on));
+    for (auto &n : life.npc)
+      if (n.on && n.rag < 0) on = std::min(on, onPerson(o, g, n.p, 1.8f));
+    if (const float h = dot(air.p - o, g); air.on && !air.down && h > 0 && h < on + 3 && len(air.p - o - g * h) < 3.2f) on = h;
+    const vec3 to = o + g * on - m, d = dot(to, g) > 1 ? norm(to) : g;
     int struck = -1;
     Trains::Struck wagon;
     float t = trains.ray(m, d, carsRay(m, d, W.ray(m, d, 300, true), &struck, c.id), &wagon);
@@ -1946,7 +1951,6 @@ struct Player {
       if (n.on && n.rag < 0) t = std::min(t, onPerson(m, d, n.p, 1.8f));
     if (t < bare || wagon.run >= 0) struck = -1;
     if (t < bare) wagon.run = -1;
-    auto &air = police.heli;
     const float up = dot(air.p - m, d);
     const bool bird = air.on && !air.down && up > 0 && up < t + 3 && len(air.p - m - d * up) < 3.2f;
     if (bird) t = up;
@@ -2085,7 +2089,7 @@ struct Player {
       }
       c.lights = (c.lights & ~(VL_LEFT | VL_RIGHT)) | sim.blink;
       if (sim.on && sim.manual && !flies(c.kind)) sim.shift += (in.hit[K_MANUAL] ? 1 : 0) - (in.hit[K_X] ? 1 : 0);
-      if (sim.on && !flies(c.kind)) sim.feet(k, v, dt, in);
+      if (sim.on && !flies(c.kind)) sim.feet(k, v, dt, in, c.s().mass > 4000);
       if (flies(c.kind) && sinceMode < 14)
         gDash.hint(pads.on ? c.kind == VK_HELI ? "The right trigger climbs, the left one sinks. The left stick tilts it and turns. Let the rotor get up to speed first."
                                                : "The right trigger opens the throttle, the left one closes it and brakes. Above 100 km/h pull the left stick back to climb; to the side it banks."
@@ -2230,6 +2234,8 @@ struct Player {
     if (hero.mode == PM_ENTER) stopEnter();
     hero.dead = hero.busted = false;
     hero.deadT = 0;
+    for (auto &k : traffic.spot)
+      if (armoured(k.kind)) k.gone = -Traffic::INF;  // the next tank waits for him: a quarter of an hour in an empty park looks like it is gone for good
     hero.hp = 1;
     hero.armor = 0;
     hero.heat = 0;
@@ -2858,8 +2864,8 @@ struct Player {
   }
   // Cross hairs, or brackets round whoever is locked on. Drawn over the finished picture.
   void sight(const View &v, float a = 1) const {
-    if (hero.mode == PM_CAR && hero.veh >= 0 && armoured(cars.v[hero.veh].kind)) {  // where the shell would go: a ring that closes as the gun is loaded
-      const vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f), d = aimAt - v.eye;
+    if (hero.mode == PM_CAR && hero.veh >= 0 && armoured(cars.v[hero.veh].kind)) {  // where the gun points: a ring that closes as the gun is loaded
+      const vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f), d = markAt - v.eye;
       const float z = dot(d, f), k = ui.H * .5f / tanf(v.fov * .5f), wait = cars.v[hero.veh].kind == VK_LAV ? 0 : cars.v[hero.veh].loadT / 2.6f;
       if (z < 1) return;
       const float x = ui.W * .5f + dot(d, rt) / z * k, y = ui.H * .5f - dot(d, up) / z * k, g = 9 + 22 * wait;

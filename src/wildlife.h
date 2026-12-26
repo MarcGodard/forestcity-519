@@ -596,7 +596,7 @@ struct Wildlife {
       bool front;
       if (trains.touch(hero.p, .38f, out, front, v)) {
         if (front && len(v) > 2) {
-          hero.hurt(std::min(.7f, len(v) * .05f));
+          hero.hurt(len(v) > 8 ? 9 : len(v) * .09f);  // nobody gets up again from a train at 30 km/h, armour or not
           player.thrown(v * .8f + norm(out + vec3{.01f, 0, 0}) * 4.f + vec3{0, 3, 0});
           noiseAt(SX_THUD, hero.p, .9f, .7f);
         } else if (hero.mode == PM_BOARD) {

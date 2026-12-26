@@ -11,7 +11,7 @@
 struct SaveData {
   uint64_t jobs = 0, guns = 1, tapes = 0, jumps = 0, races = 0, spots = 0, list = 0, known = 0;
   long cash = 40, earned = 0, score = 0, combo = 0;  // sets of small numbers, a bit for each. list: what Lorraine still wants; known: lessons he needs no more
-  int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, outfit = 0, hair = 0, prayed = 0, deeds = 0, stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0, told[Hud::L_N] = {}, coach[3] = {};
+  int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, outfit = 0, hair = 0, prayed = 0, deeds = 0, stolen = 0, crashes = 0, wrecks = 0, cruisers = 0, armour = 0, birds = 0, army = 0, busts = 0, wipes = 0, told[Hud::L_N] = {}, coach[3] = {};
   int shiftDay = 0, shifts = 0;  // see work.h
   int moved = 0;  // how often he has moved, the first time is free
   long veil[2] = {};  // see Homes::ring()
@@ -137,6 +137,10 @@ struct SaveData {
     v.num("stolen", stolen, 0, 9999999);
     v.num("crashes", crashes, 0, 9999999);
     v.num("wrecks", wrecks, 0, 9999999);
+    v.num("wrecks_police", cruisers, 0, 9999999);
+    v.num("wrecks_armour", armour, 0, 9999999);
+    v.num("wrecks_helicopters", birds, 0, 9999999);
+    v.num("armies", army, 0, 9999999);
     v.num("busted", busts, 0, 9999999);
     v.num("wiped_out", wipes, 0, 9999999);
     v.names("skated", skated);

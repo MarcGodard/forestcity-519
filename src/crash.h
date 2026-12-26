@@ -1521,7 +1521,8 @@ static void driveCar(Shell &b, float dt) {
     c.gear = 0;
   else if (c.gear < 1)
     c.gear = 1;
-  float vg = rev ? 9.5f : gearTop(s, f, c.gear), x = fabsf(fwd) / vg;
+  float vg = rev ? armoured(c.kind) ? 4.2f : 9.5f : gearTop(s, f, c.gear),  // thirty tons hardly move in the reverse gear of a car
+        x = fabsf(fwd) / vg;
   if (stick) {
     c.gear = std::max(0, rev ? 0 : std::max(1, sim.engaged));
     sim.shift = 0;
@@ -1544,7 +1545,7 @@ static void driveCar(Shell &b, float dt) {
     push = s.power * f.pull * 1000 * (.72f + .9f * q - .75f * q * q) / (.87f * vg) * thr * fine * (rev ? .55f : 1);
     if (hauls(c.kind, c.col)) push *= .72f;  // the packer and what is in it
     if (real && !race) push *= .88f;  // what gearbox and accessories eat
-    if (his && sim.manual) push *= .35f + .65f * sat(x / .3f);  // labours in too high a gear
+    if (his && sim.manual && !rev) push *= .35f + .65f * sat(x / .3f);  // labours in too high a gear
   }
   if (stick && hold_ < 1) push *= hold_;
   if (const Vehicle *t = c.kind == VK_SEMI && !towed ? cars.mate(c) : nullptr) push /= 1 + t->run[1], brk /= std::max(1.f, 1 + t->run[1]);  // what is loaded
@@ -2474,7 +2475,7 @@ inline void Garage::write(Snap &s) const {
       if (c.jet[0] > 0 || c.jet[6] != 0) std::copy(c.jet, c.jet + 7, o.ex + 2);
       if (c.siren && c.loadT > 2) o.lights |= VL_STILL;
     }
-    if (armoured(c.kind)) o.ex[0] = c.aim, o.ex[1] = c.tilt, o.ex[2] = c.recoil, o.ex[3] = c.run[0], o.ex[4] = c.run[1];
+    if (armoured(c.kind)) o.ex[0] = c.aim, o.ex[1] = std::max(c.tilt, TANK_LOW), o.ex[2] = c.recoil, o.ex[3] = c.run[0], o.ex[4] = c.run[1];
     o.lean = c.lean;
     o.rpm = c.rpm;
     o.burn = c.burn;

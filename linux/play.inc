@@ -880,6 +880,13 @@ struct Take {
       police.raise(9, 5), army.clock = n[0] > Army::CALL ? -1 : Army::CALL - n[0], army.told = 0;
     } else if (c.what == "train") {
       if (!trains.built) trains.build();
+      static bool listed = false;
+      for (auto &q : trains.cross)
+        if (!listed && len(flat(q.p)) < 2500 && !q.on.empty()) {
+          const vec3 r = trains.on(trains.line[q.on[0].first], q.on[0].second), d = trains.on(trains.line[q.on[0].first], q.on[0].second + 3) - r;
+          fprintf(stderr, "crossing %.1f %.1f, rails %.1f %.1f run %.0f degrees\n", q.p.x, q.p.z, r.x, r.z, atan2f(d.z, d.x) * 180 / PI);
+        }
+      listed = true;
       const float h0 = gEnv.hour, lead = n[3] * Env::FAST / 60;
       const vec3 p{n[0], gTown.lift(n[0], n[1]), n[1]};
       float h = -1;
@@ -1013,7 +1020,7 @@ struct Take {
       }
       fprintf(stderr, "looks %08x person: %s outfit %d hair %d, worn top %d legs %.2f %.2f %.2f, hair %d, tall %.2f, skirt %d skin %.3f %.3f %.3f trim %.3f %.3f %.3f\n", print(player.look), shopping.me.text().c_str(), shopping.outfit, shopping.hair, player.look.topT, player.look.pants.x, player.look.pants.y, player.look.pants.z, player.look.hairT, player.look.scale, player.look.skirt, player.look.skin.x, player.look.skin.y, player.look.skin.z, player.look.trim.x, player.look.trim.y, player.look.trim.z);
     } else if (c.what == "page") {
-      game.mode = Game::PAUSE, front.openPause(), front.go(Front::PERSON);
+      game.mode = Game::PAUSE, front.openPause(), front.go(n[0] > 0 ? (Front::Page)(int)n[0] : Front::PERSON);
     } else if (c.what == "guests") {
       const vec3 f = yawDir(hero.yaw), rt{-f.z, 0, f.x};
       net.phase = Net::IN, net.entered = false;
@@ -3689,12 +3696,22 @@ struct Take {
           beat = c.what == "smooth";
         } else if (c.what == "log") {
           if (i % 6 == 0) log(t);
+        } else if (c.what == "tankspot") {  // the place of the memorial and what the game means to do with it
+          if (i % 60 == 0)
+            for (auto &k : traffic.spot)
+              if (k.kind == VK_TANK) {
+                int by = -1;
+                for (auto &v : cars.v)
+                  if (v.on && len(flat(v.p - k.p)) < 8) by = v.id;
+                fprintf(stderr, "tankspot t %.0f: %.0f m off, in %d car %d gone %.0f of %.0f, wanted %d occupied %d seen %d, near it %d kind %d gen %u of %u\n", t, len(flat(k.p - hero.p)), k.in, k.car, k.gone, gTime, traffic.wanted(k), traffic.occupied(k), traffic.seen(k.p, 262), by, by >= 0 ? cars.v[by].kind : -1, by >= 0 ? cars.v[by].gen : 0, k.id);
+                if (by >= 0) fprintf(stderr, "  it stands at %.1f %.1f %.1f, up %.2f, mode %d, ground %.1f; the place %.1f %.1f %.1f; the eye %.1f %.1f %.1f looks %.2f %.2f\n", cars.v[by].p.x, cars.v[by].p.y, cars.v[by].p.z, cars.v[by].up().y, cars.v[by].mode, terrainY(k.p.x, k.p.z, k.p.y), k.p.x, k.p.y, k.p.z, player.camEye.x, player.camEye.y, player.camEye.z, hero.look.x, hero.look.z);
+              }
         } else if (c.what == "sight") {
           if (i % 12 == 0 && hero.veh >= 0) {
             const vec3 q = player.aimAt, m = cars.v[hero.veh].at({0, 2.5f, 0}), w = norm(q - m);
             int who = -1;
             const float far_ = carsRay(m, w, 300, &who, hero.veh);
-            fprintf(stderr, "sight t %.1f %.1f m off, %.2f up, vehicle %d %.1f m off, health %.3f\n", t, len(q - m), q.y - terrainY(q.x, q.z, q.y), who, far_, who >= 0 ? cars.v[who].health : 0);
+            fprintf(stderr, "sight t %.1f gun %.4f %.4f, %.1f m off, %.2f up, vehicle %d %.1f m off, health %.3f\n", t, cars.v[hero.veh].aim, cars.v[hero.veh].tilt, len(q - m), q.y - terrainY(q.x, q.z, q.y), who, far_, who >= 0 ? cars.v[who].health : 0);
           }
         } else if (c.what == "mark") {
           marks.push_back(&c);

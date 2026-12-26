@@ -5,6 +5,7 @@
 //     car (VK_TANK): crash.h has the tracks, player.h the gun, this the shape.
 //     Body frame as every vehicle: +x nose, +y up, +z right, road at y 0.
 // ============================================================================
+static const float TANK_LOW = -.17f;  // no lower, or the barrel goes into the hull; the LAV's too
 static const vec3 TANK_RING{.20f, 1.88f, 0};  // middle of the turret ring
 static const vec3 TANK_GUN{.98f, .34f, 0};    // where the gun tilts, from there
 static const float TANK_BARREL = 2.05f, TANK_Z = 1.05f, TANK_LINK = .152f;  // gun ahead of that; middle of a track; one shoe

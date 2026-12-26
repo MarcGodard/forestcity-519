@@ -8,6 +8,8 @@
 struct Tally {  // since the game was started
   double way[4] = {};
   int stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0;
+  int cruisers = 0, armour = 0, birds = 0, army = 0, wave = 0;  // of the wrecks: police cars, tanks and LAVs, helicopters; armies beaten; wave: how many of this chase are counted
+  bool shot = false;            // the helicopter that is falling is counted
   float air = 0, top = 0;
   long earned = 0, cashWas = 40;
   double secs = 0;
@@ -37,10 +39,17 @@ struct Tally {  // since the game was started
         crashes++;
         hitT = 0;
       }
-      if (e.type == EV_WRECKED && e.by == 0) wrecks++;
+      if (e.type == EV_WRECKED && e.by == 0) {
+        wrecks++;
+        if (e.who >= 0) cruisers += cars.v[e.who].kind == VK_POLICE, armour += armoured(cars.v[e.who].kind);
+      }
       if (e.type == EV_WASTED) wipes++;
       if (e.type == EV_BUSTED) busts++;
     }
+    if (police.heli.down && !shot) wrecks++, birds++;  // nobody but him shoots at it
+    shot = police.heli.down;
+    army += std::max(0, ::army.waves - wave);
+    wave = ::army.waves;
     bool up = false;
     if (hero.mode == PM_BOARD)
       up = sk8.st == SK_AIR;
@@ -1183,7 +1192,7 @@ struct Front {
     }
     const float bx = page == ASK ? 74 : 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? 128 : 160,
                 bh = std::min(H - by - 74, page == OPTIONS ? 116 + OPT_N * 43 - 10.f
-                                           : page == STATS ? 404.f
+                                           : page == STATS ? 478.f
                                            : page == UPDATE ? 330.f
                                            : page == ASK ? 376.f
                                                            : 999.f);
@@ -1338,10 +1347,14 @@ struct Front {
             {"Top speed", gTown.on ? fmt("%.0f km/h", q.top * 1.609f) : fmt("%.0f mph", q.top)},
             {"Rides taken", fmt("%d", q.stolen)},
             {"Crashes", fmt("%d", q.crashes)},
-            {"Wrecks", fmt("%d", q.wrecks)},
+            {"Vehicles destroyed", fmt("%d", q.wrecks)},
             {"Busted", fmt("%d", q.busts)},
             {"Wiped out", fmt("%d", q.wipes)},
-            {"Trick score", commas(sk8.score)}};
+            {"Trick score", commas(sk8.score)},
+            {"Police cars destroyed", fmt("%d", q.cruisers)},
+            {"Tanks and LAVs destroyed", fmt("%d", q.armour)},
+            {"Helicopters shot down", fmt("%d", q.birds)},
+            {"Armies beaten back", fmt("%d", q.army)}};
   }
   void summary(float x, float y, float w) {
     auto f = figures();
@@ -1374,7 +1387,7 @@ struct Front {
       ink.text(FN_STEN, 24, xx + cw - 26, yy, C(0xffffff), f[i].second, 1);
       ink.box(xx, yy + 17, cw - 26, 1.2f, 0, C(Ink::DUST, .35f));
     }
-    float yy = y + 92 + 6 * 37 + 18;
+    float yy = y + 92 + (f.size() + 1) / 2 * 37 + 18;
     double all = 1;
     for (double q : tally.way) all += q;
     static const char *N[4] = {"On foot", "On the board", "At the wheel", "On two wheels"};
@@ -1668,6 +1681,10 @@ SaveData Saves::take() const {
   d.stolen = q.stolen;
   d.crashes = q.crashes;
   d.wrecks = q.wrecks;
+  d.cruisers = q.cruisers;
+  d.armour = q.armour;
+  d.birds = q.birds;
+  d.army = q.army;
   d.busts = q.busts;
   d.wipes = q.wipes;
   d.air = q.air;
@@ -1780,6 +1797,12 @@ void Saves::apply(const SaveData &d) {
   q.stolen = d.stolen;
   q.crashes = d.crashes;
   q.wrecks = d.wrecks;
+  q.cruisers = d.cruisers;
+  q.armour = d.armour;
+  q.birds = d.birds;
+  q.army = d.army;
+  q.wave = army.waves;
+  q.shot = police.heli.down;
   q.busts = d.busts;
   q.wipes = d.wipes;
   q.air = d.air;

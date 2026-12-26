@@ -728,6 +728,23 @@ struct Trains {
     fx.sparks(at, c.v * .5f, 6 + (int)(lift * 60));
     noiseAt(SX_SCRAPE_CAR, at, .4f + want, debris.r.r(.9f, 1.1f));
   }
+  // Hit by thousands of tons: the whole side that is struck goes in, not one spot of it. dir: the way it is pushed, wide: half the width that is struck. Over 40 km/h nothing of it drives on.
+  void crush(Vehicle &c, vec3 at, vec3 dir, float wide, float bang) {
+    cars.hurt(c.id, at, dir, clampf((bang - 2) * .075f, .05f, std::max(.05f, c.health - .05f)));  // the last bit stays: it smokes and stutters instead of blowing up at once
+    if (c.wrecked || c.s().cls != VC_CAR || armoured(c.kind) || bang < 5) return;
+    const vec3 m = qrot(qconj(c.q), dir), side{-dir.z, 0, dir.x};
+    const float depth = clampf((bang - 4) * .06f, .05f, .7f);
+    float full = 0;
+    for (int go = 0; go < 3; go++)  // in passes: the skin spreads each push over its neighbours
+      for (float a : {0.f, -.7f, .7f, -.35f, .35f})
+        for (float y : {-.25f, .35f}) dent(c, -1, c.local(at + side * (a * wide) + vec3{0, y, 0}), m, depth / 3, full);
+    if (bang < 9) return;
+    for (int p = VP_GLASS_F; p < VP_WHEEL_FL; p++)
+      if (!(c.broken >> p & 1)) tearOff(c, p, dir * 3.f + vec3{0, 2, 0});
+    for (int b : {VP_BUMP_F, VP_BUMP_R}) c.loose |= 1u << b;
+    fx.dust(at, dir * 2.f, 1);
+    fx.sparks(at, dir * 5.f, 40);
+  }
   // Whatever stands on the rails is thrown aside; whoever drives into the side of a train stops there.
   void shove(const Train &t, vec3 me) {
     const int k = nearest(t, nearS[t.line]);
@@ -767,7 +784,7 @@ struct Trains {
             }
             if (his) beneath = 0, paid = t.id;  // nothing for one it has hit
             const vec3 at = c.p + f * (a * eu) + vec3{0, .6f, 0};
-            cars.hurt(c.id, at, f * -a, std::min(.6f, .2f + bang * .03f));
+            crush(c, at, f * -a, ew, bang + 3);  // under the wheels it is worse than before the engine
             gEvents.push(EV_CRASH, at, bang, c.id, -1);
             noiseAt(SX_CRASH, at, 1, .55f);
             continue;
@@ -779,8 +796,9 @@ struct Trains {
         }
         c.idle = 0;
         float bang;
-        const vec3 at = c.p - (j || u < L - 2 ? n * (s * ew) : f * eu) + vec3{0, .8f, 0};
-        if (!j && u > L - 2) {
+        const bool ahead = !j && u > L - 2;
+        const vec3 at = c.p - (ahead ? f * eu : n * (s * ew)) + vec3{0, .8f, 0};
+        if (ahead) {
           bang = t.v - dot(c.v, f);
           c.p += f * std::min(pu, .15f);
           if (bang > 0) c.v += f * bang + n * (s * std::min(4.f, bang * .4f)), c.w.y += s * bang * .08f;
@@ -792,7 +810,7 @@ struct Trains {
         }
         if (bang < 3) continue;
         if (cars.culprit(c) == DR_PLAYER) paid = t.id;
-        cars.hurt(c.id, at, f, std::min(.4f, bang * .025f));
+        crush(c, at, ahead ? f : n * s, std::min(ahead ? ew : eu, 1.5f), bang);
         gEvents.push(EV_CRASH, at, bang, c.id, -1);
         noiseAt(SX_CRASH, at, sat(bang / 14), .7f);
       }
