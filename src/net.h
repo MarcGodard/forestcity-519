@@ -689,7 +689,7 @@ struct Net {
       const uint32_t broken = r.u32();
       v.kind = (int16_t)younger(k, broken >> 24);  // an older game leaves this byte alone and sees the elder shape
       v.broken = broken & all, v.loose = r.u32() & all;
-      v.lights = r.u16() & 511;
+      v.lights = r.u16() & 1023;
       if (bits & 8)
         for (float &q : v.ex) q = r.f32(1e6f);
     }
@@ -746,9 +746,10 @@ struct Net {
       x.steer = lerp(x.steer, y.steer, k), x.lean = lerp(x.lean, y.lean, k), x.rpm = lerp(x.rpm, y.rpm, k);
       x.spinF = lerpAng(x.spinF, y.spinF, k), x.spinR = lerpAng(x.spinR, y.spinR, k);
       for (int j = 0; j < 4; j++) x.susp[j] = lerp(x.susp[j], y.susp[j], k);
-      const float aim = lerpAng(x.ex[0], y.ex[0], k);
+      const float aim = lerpAng(x.ex[0], y.ex[0], k), hose = lerpAng(x.ex[6], y.ex[6], k);
       for (int j = 0; j < 10; j++) x.ex[j] = lerp(x.ex[j], y.ex[j], k);
-      if (armoured(x.kind)) x.ex[0] = aim;  // the turret passes straight behind
+      if (armoured(x.kind) || x.kind == VK_PUMPER) x.ex[0] = aim;  // the turret passes straight behind
+      if (x.kind == VK_PUMPER) x.ex[6] = hose, x.ex[8] = y.ex[8];
     }
     return true;
   }

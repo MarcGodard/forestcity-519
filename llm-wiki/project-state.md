@@ -349,6 +349,9 @@ every trip with the schedule. Outside the dates of the schedule a day runs like 
 Decided by the owner on 2026-12-25:
 - Steering: more fun than true ("loosen the realism on the turning radius"). Keys and controller turn tighter and hold better in bends than life (`nimble` in
   crash.h). "Save the extra realism for the racing sim": race cars and a real steering wheel keep measured circles and tyres.
+- Fire trucks are built on branch `fire`: pumper at eleven stations, fires and water (`src/fire.h`), an engine with three of a crew for wrecks near the player, four kinds of calls
+  (`src/trades_fire.inc`). The pack has eleven stations with a building; one point near x -3553 z -7516 has none and gets no truck. Fires and engines that come by themselves are each game's own:
+  online others see the player's truck, its lamps, hose and water, not what burns, so calls are refused there. A shared fire would need a message through the server.
 - Who is shot stays down for a while, no blood. Cars pull over for the player's siren. First thing after 0.3 ("top of the list"): fire trucks. A red pumper at the
   real fire stations to drive, lights and siren by Vehicle::wails(), engines that come to burning cars and bad crashes, and jobs: race to a fire and put it out in time.
   Then voice near by, calls and crews with radios; then human models and faces (moved up from "later"); then the stories `tale-shift` and `tale-oval`, `locals` with a full bake,
@@ -393,8 +396,18 @@ Decided by the owner on 2026-12-25:
   - the ring of the coffee shop job, x 47 z -34, lies half in the ploughed snow;
   - "The shadow on dundas" in the list of finished chapters wants a capital D;
   - "Let the time go by until then" wakes him 90 minutes early: say that this is time for the trip;
+  - sessions on foot, in winter and a second flight, 2026-12-26: Saint Paul's Cathedral, E inside the open doors puts him back on the grass; no hint for fishing right beside Earl at the Forks, x -573 z 261 (`banks` moves the spot, look again); awning still over a third of the picture at x -21 z -81; Filthy Rebena Vintage, x 57 z -24, sells behind a closed grille; in falling snow the rear window is white but the inside mirror clear, and the icon by the clock shows rain; a parked car without snow at x 968 z -1682; "HUGE AIR, 109 m" over a grass bank of the 401, too long, not proven;
+  - bare slabs to check after the full bake: Killally Road x 2720 to 3460 z -5980 to -5570, Upperpoint Avenue x -9010 to -8865 z 2610 to 2790, White Oak Road x -185 to -60 z 5435 to 5545, Newbold Court x 2830 to 2875 z 5370 to 5460; a grey strip in the woods behind Mud Creek; frame times at the Forks (17.1 against 15.4 ms) and pack growth (about 12 %);
   - ideas: show the photograph in HIGH WATER; pay is out of balance (a box of tarts over 889 m $502, four hours of coffee $216).
 - Owner, 2026-12-25, night: the new people are good enough for 0.4, only faults are fixed; the army clock never resets by getting out, only busted, dead or police lost; sponsored task $49 a month, ads $10 per 1,000 views; he tests 0.4 on a Windows computer and a Mac too before friends get it.
+- Left open by the branches that stopped on 2026-12-25, for 0.4:
+  - grass blades (`src/turf.h`) are switched off in `game.h`: from 5 m on they stand out as black specks;
+  - Coldstream Road, x -13415 z 2400: the railway bridge is narrower than the road (`tools/city_rail.py`, then bake); Hamilton Road 2398, 330: stop line across the side street's crossing; doors on a high plinth without steps; snow banks flat and stretched;
+  - traffic (branch `traffic` e04276b, not merged: repeat the ten crossings on the merged state, then a reviewer). Unfinished on `traffic-next`, local in gridlock-02-traffic: signal heads face the wrong way in 0.3 (690 of 1509 approaches see none), some crossings lose all lights with the first fix; the City's daily counts were only a check and never set the cars, quiet streets carry 416 an hour instead of about 30; no stop line at any of 4375 STOP signs; 156 km of road have another limit than the City's. Counts and limits need a bake;
+  - tales: `tale-shift` 9d070c7 is switched off, the pursuit of chapter 6 gets lost at the level crossing on Clarke Road; LEFTS ONLY is in, race night by keys was never played; `armour-army` 89cf665: they burn his tank within 40 s, needs balance, a plain tank and a compile;
+  - fire: of a crew that packs up two men could not reach the door for a minute; a car and a grass call were never put out by the test's crude aim;
+  - break-ins: police never besiege a warehouse, saving of loot and bare places untried, see the notes of branch `breakin`;
+  - people (branch `people`, not merged): tie sunk into the shirt, skirt and shirts torn when crouching, jagged coat hems; frame times in a crowd, character page and old saves untried.
 - Break-ins (owner, 2026-12-25), for 0.4: only select houses, and invented shops, warehouses, storage units, freight cars. Anywhere else the door says why not, in the voice of who stands there:
   "There are cameras here", "I hear a dog", a light goes on, a neighbour looks out; many lines, one place keeps its own. Select houses are ones nobody lives in (empty, for sale, being built), never
   one that stands for a real family's home, and real shops always refuse. By night, a door or window to force, alarm or dog by chance, what the backpack holds, the meter drops, wanted if seen,

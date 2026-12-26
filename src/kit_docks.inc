@@ -104,3 +104,33 @@
       }
     }
   }
+  // The pack knows no apron before some fire stations: concrete over the lawn there, from the door past the truck to the road.
+  void townAprons(const TownTile &t) {
+    struct Hall {
+      vec2 at;
+      float yaw;
+    };
+    static const std::vector<Hall> all = {
+#define HALLS
+#include "trades_places.inc"
+#undef HALLS
+    };
+    if (gTown.file != "london-on") return;
+    for (auto &k : all) {
+      if (k.at.x < t.x0 || k.at.y < t.z0 || k.at.x >= t.x0 + Town::T || k.at.y >= t.z0 + Town::T) continue;
+      const vec2 v{cosf(k.yaw * PI / 180), sinf(k.yaw * PI / 180)}, u{-v.y, v.x};
+      const float STEP = .5f, W_ = .25f;
+      float end = 0;
+      while (end < 45 && gTown.at((k.at + v * end).x, (k.at + v * end).y) != TC_ROAD) end += STEP;
+      if (end >= 45) continue;
+      MB m = mb();
+      m.st = S(0x8e8a80, M_SIDEWALK, .88f);
+      for (float x = -10; x < end; x += STEP) {
+        const vec2 o = k.at + v * x;
+        for (int a = -11, b; a < 11; a = b + 1) {
+          for (b = a; b < 11 && green(o + v * (STEP * .5f) + u * ((b + .5f) * W_)); b++) {}
+          if (b > a) groundQuad(m, o + u * (a * W_), o + u * (b * W_), o + v * STEP + u * (b * W_), o + v * STEP + u * (a * W_), CURB + .018f, CURB + .018f);
+        }
+      }
+    }
+  }

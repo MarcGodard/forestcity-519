@@ -63,6 +63,7 @@ struct Trains {
   };
   std::vector<Line> line;
   std::vector<Cross> cross;
+  float same[WAYS][WAYS];  // what to add to a place on the second line to have it on the first, NEVER when they share no rails
   struct OnLane {
     int first;
     float second, stop, clear;  // where to stop before it, and how far behind its middle a car is out of the way
@@ -216,6 +217,17 @@ struct Trains {
     add(s, {1281, 108}, 9);
     for (auto &l : line)
       if (l.p.size() < 100) return line.clear();
+    for (int a = 0; a < WAYS; a++)
+      for (int b = 0; b < WAYS; b++) {
+        same[a][b] = a == b ? 0 : NEVER;
+        const Line &A = line[a], &B = line[b];
+        for (size_t i = 0; i < B.p.size() && same[a][b] >= NEVER; i += 40)  // made of the same points
+          for (size_t k = 0; k < A.p.size(); k++)
+            if (A.p[k].x == B.p[i].x && A.p[k].z == B.p[i].z) {
+              same[a][b] = A.d[k] - B.d[i];
+              break;
+            }
+      }
     for (auto &t : gTown.thing) {
       if (!gTown.looks[t.look].is("type", "railcross")) continue;
       Cross c;
@@ -283,7 +295,7 @@ struct Trains {
   struct Mark {
     int car;
     vec3 p, n;  // in the frame of that car
-    float r;
+    float r, t;  // t: when, a replay begins before it
   };
   struct Hurt {
     int id = -1, line = 0;
@@ -377,7 +389,7 @@ struct Trains {
       h->id = t.id, h->line = t.line;
     }
     if (h->mark.size() > 79) h->mark.erase(h->mark.begin());
-    h->mark.push_back({s.car, s.p, s.n, size > .9f ? .34f : size > 0 ? .10f : .022f});
+    h->mark.push_back({s.car, s.p, s.n, size > .9f ? .34f : size > 0 ? .10f : .022f, gTime});
     if (size <= 0) return;
     auto b = std::find_if(h->burn.begin(), h->burn.end(), [&](const std::pair<int, float> &q) { return q.first == s.car; });
     if (b == h->burn.end()) h->burn.push_back({s.car, 0.f}), b = h->burn.end() - 1;
@@ -411,8 +423,12 @@ struct Trains {
 
   void table(float hour) {
     const int day = gEnv.railDate();
-    float slot[MOST];  // where each would be had nobody been hit
-    bool held = false;
+    float slot[MOST], own[MOST], pace[MOST];  // the head of each by the table, and with nobody in its way: where and how fast
+    struct Lead {
+      int run, line;
+      float tail, was, v;  // was: the tail by the table
+    } lead[MOST];  // who is late, also past the end of its line: nobody behind it may jump forward when it is gone
+    int leads = 0;
     runs = 0;
     int n;
     const Entry *e = plan(n);
@@ -428,7 +444,7 @@ struct Trains {
         if (const Hurt *h = gEnv.live ? nullptr : woundOf(id))
           for (double at : h->stop) {
             float rate;
-            t -= lost((float)(day * 24.0 + hour - at) * sec, l.v, rate), slow *= rate, held = true;
+            t -= lost((float)(day * 24.0 + hour - at) * sec, l.v, rate), slow *= rate;
           }
         const float dw = feast ? 70 : e[i].off < 0 ? -e[i].off : (e[i].off - e[i].at) * sec;
         Train q;
@@ -441,12 +457,31 @@ struct Trains {
         q.head = at + (stands ? halting(t, l.v, dw, e[i].off < 0) : l.v * t);
         q.v = stands ? (halting(t + .1f, l.v, dw, e[i].off < 0) - halting(t - .1f, l.v, dw, e[i].off < 0)) * 5 : l.v;
         q.v *= slow;
-        if (q.head > 0 && q.tail() < l.len()) slot[runs] = q.head + (due - t) * l.v, run[runs++] = q;
+        const float table_ = at + (stands ? halting(due, l.v, dw, e[i].off < 0) : l.v * due);
+        const bool there = q.head > 0 && q.tail() < l.len();
+        if (t < due && leads < MOST) lead[leads++] = {there ? runs : -1, q.line, q.tail(), table_ - (q.head - q.tail()), q.v};
+        if (there) slot[runs] = table_, own[runs] = q.head, pace[runs] = q.v, run[runs++] = q;
       }
-    for (int pass = 0; held && pass < 3; pass++)  // who comes behind a train that stands waits behind it
-      for (int i = 0; i < runs; i++)
-        for (int k = 0; k < runs; k++)
-          if (Train &b = run[i]; b.line == run[k].line && slot[i] < slot[k] && b.head > run[k].tail() - 60) b.head = run[k].tail() - 60, b.v = std::min(b.v, run[k].v);
+    for (int pass = 0; leads && pass < 3; pass++)  // who comes behind one that is late, on any line over the same rails, slows down and stays 60 m behind it, or as near as the table has them
+      for (int i = 0; i < runs; i++) {
+        float head = own[i], v = pace[i];
+        for (int k = 0; k < leads; k++) {
+          const Lead &o = lead[k];
+          const float to = same[run[i].line][o.line], gap_ = o.was + to - slot[i];
+          if (o.run == i || to >= NEVER || gap_ <= 0) continue;
+          const float G = std::min(60.f, gap_), B = std::min(120.f, gap_ - G), lim = o.tail + to - G, x = own[i] - (lim - B);
+          if (x <= 0) continue;
+          const float free_ = B > .1f ? expf(-x / B) : 0;
+          if (lim - B * free_ < head) head = lim - B * free_, v = pace[i] * free_ + o.v * (1 - free_);
+        }
+        if (head >= own[i]) continue;
+        run[i].head = head, run[i].v = v;
+        int k = 0;
+        while (k < leads && lead[k].run != i) k++;
+        if (k == MOST) continue;
+        lead[k] = {i, run[i].line, run[i].tail(), slot[i] - (run[i].head - run[i].tail()), v};
+        leads = std::max(leads, k + 1);
+      }
   }
   vec3 on(const Line &l, float s) const {
     s = clampf(s, 0, l.len());
@@ -996,7 +1031,7 @@ struct Trains {
           }
           if (const Hurt *h = d < 260 ? woundOf(t.id) : nullptr)
             for (auto &m : h->mark)
-              if (m.car == j) {
+              if (m.car == j && gTime >= m.t) {
                 b.X = mTrans(q.c) * mQuat(qbasis(q.f, {0, 1, 0}));
                 if (m.r > .05f) b.st = S(0x6a6662, M_METAL, .6f, 0, .5f), b.cyl(m.p - m.n * .05f, m.p + m.n * .035f, m.r * 1.35f, m.r * 1.12f, 11);
                 b.st = S(0x060505, M_PLAIN, .95f), b.cyl(m.p - m.n * .05f, m.p + m.n * .045f, m.r, m.r * .96f, 11);

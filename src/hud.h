@@ -615,6 +615,7 @@ struct Hud {
       case VK_TRUCK:
       case VK_SEMI:
       case VK_WORK:
+      case VK_PUMPER:
       case VK_BUS:
       case VK_LIMO: return {0x17191b, 0xb08a3c, 0xf2e4bc, 0xf08a28};
     }
@@ -822,7 +823,7 @@ struct Hud {
   // The car from above: each part takes the colour of its state.
   void shape(const Vehicle &c, float cx, float cy) {
     const float L = clampf(c.s().half.x * 11.5f, 27, 42), B = clampf(c.s().half.z * 14.5f, 12, 17);
-    bool wag = c.kind == VK_VAN || c.kind == VK_TRUCK || c.kind == VK_BUS;
+    bool wag = c.kind == VK_VAN || c.kind == VK_TRUCK || c.kind == VK_PUMPER || c.kind == VK_BUS;
     ink.shade(cx - B - 9, cy - L - 9, 2 * B + 18, 2 * L + 18, 12, 6, C(0, .34f));
     ink.box(cx - B - 7, cy - L - 7, 2 * B + 14, 2 * L + 14, 10, C(Ink::NIGHT, .80f));
     auto worn = [&](float x0, float x1, float z0, float z1) {
@@ -1067,16 +1068,38 @@ struct Hud {
     }
     return yb - top;
   }
-  float notes(const Skater &k, float y) {  // small remarks under the score
+  // At the wheel all of it stands small in the left column: the middle is where he looks.
+  static bool wheel(const Snap &s) { return s.mode == PM_CAR || (s.mode == PM_BIKE && s.veh >= 0 && cars.v[s.veh].s().cls != VC_BICYCLE); }
+  float style(const Skater &k, float y) {
+    const float room = std::min(ink.W * .26f, 330.f);
+    const auto fit = [&](Face font, float z, const std::string &t) { return z * std::min(1.f, room / std::max(1.f, ink.width(font, z, t))); };
+    if (k.cb.on) {
+      const std::string base = commas((long)k.cb.base), line = k.cb.names.empty() ? "" : k.cb.names.back();
+      const float wb = ink.width(FN_STEN, 27, base);
+      ink.text(FN_STEN, 27, 30, y + 14, C(Ink::CAB), base, -1, ol(2.4f, Ink::NIGHT, 1.5f));
+      if (k.cb.mult > 1) ink.text(FN_STEN, 27, 40 + wb, y + 14, C(0xffffff), fmt("x%d", k.cb.mult), -1, ol(2.4f, Ink::NIGHT, 1.5f));
+      if (!line.empty()) ink.text(FN_BODY, fit(FN_BODY, 16, line), 30, y + 39, C(Ink::PAPER), line, -1, ol(1.6f));
+      take(28, y, room, 52);
+      y += 56;
+    } else if (k.bannerT < 2.1f && !k.banner.empty() && k.bannerKind != 3) {
+      const float a = sat(k.bannerT / .13f) * sat((2.1f - k.bannerT) / .35f);
+      ink.text(FN_MARK, fit(FN_MARK, 23, k.banner), 30, y + 14, C(k.bannerKind == 2 ? 0xffdf4a : 0xfff4d6, a), k.banner, -1, ol(2.4f, Ink::NIGHT, 1));
+      take(28, y, room, 28);
+      y += 32;
+    }
+    return y;
+  }
+  float notes(const Skater &k, float y, bool all) {  // small remarks under the score; all: also shouts, but for tricks: style() names the last one
     for (auto &p : k.pops) {
-      if (p.size >= 26 || p.s.empty() || k.bannerKind == 3) continue;
+      if ((p.size >= 26 && (!all || p.s.find("  +") != std::string::npos)) || p.s.empty() || k.bannerKind == 3) continue;
       float in = sat(p.t / .14f), a = in * sat((p.life - p.t) / .3f);
       in = 1 - (1 - in) * (1 - in);
       vec4 c = p.col;
       c.w *= a;
       ink.box(30, y - 1, 4, 22, 2, c);
-      ink.text(FN_MARK, p.size * .95f, 44 - 26 * (1 - in), y + 10, c, p.s, -1, ol(2.4f, Ink::NIGHT, 1));
-      take(30, y - 2, 40 + ink.width(FN_MARK, p.size, p.s), 26);
+      const float z = std::min(p.size * .95f, 23.f);
+      ink.text(FN_MARK, z, 44 - 26 * (1 - in), y + 10, c, p.s, -1, ol(2.4f, Ink::NIGHT, 1));
+      take(30, y - 2, 40 + ink.width(FN_MARK, z, p.s), 26);
       y += 30;
     }
     return y;
@@ -1612,7 +1635,8 @@ struct Hud {
         take(x, y, w, 34);
         y += 43;
       }
-      notes(k, y + 2);
+      if (wheel(s)) y = style(k, y + 2);
+      notes(k, y + 2, wheel(s));
     }
     // from the foot of the screen upwards
     float yb = H - 14;
@@ -1681,8 +1705,10 @@ struct Hud {
         yb -= (h + 8) * hereA;
       }
       around(k, s);
-      combo(k, yb - 4, dt);
-      if (gDash.big.empty()) banner(k, yc + 14);
+      if (!wheel(s)) {
+        combo(k, yb - 4, dt);
+        if (gDash.big.empty()) banner(k, yc + 14);
+      }
       title(dt);
     }
     sheet(g, helpA);

@@ -2099,7 +2099,8 @@ static const MotorSpec MOTOR[VK_N] = {
     {6, {0, .1667f, .3333f, .5f, .6667f, .8333f}, 0, .10f, 600, 2100, 12.8f, .48f, 115, 440, 370, 1150, 56, 1.6f, 128, .38f, .60f, 1200, .036f, 18.2f, .007f, 1.5f, 1.45f},  // tractor: 13 litres of diesel
     {0, {}, 0, 0, 0, 1, 1, 0, 100, 100, 100, 100, 100, 0, 100, 0, 0, 100, 0, 1, 0, 1, 0},
     {8, {0, .125f, .25f, .375f, .5f, .625f, .75f, .875f}, 0x96, .20f, 950, 6700, 6.8f, .70f, 300, 1900, 2300, 7200, 92, 1.1f, 260, .85f, .05f, 1900, .012f, 13.4f, .030f, 2.6f, 1.75f},
-    {6, {0, .1667f, .3333f, .5f, .6667f, .8333f}, 0, .10f, 620, 2200, 12.2f, .47f, 118, 455, 380, 1200, 58, 1.6f, 132, .39f, .58f, 1250, .038f, 18.6f, .007f, 1.45f, 1.45f}};  // stock car: no silencers to speak of
+    {6, {0, .1667f, .3333f, .5f, .6667f, .8333f}, 0, .10f, 620, 2200, 12.2f, .47f, 118, 455, 380, 1200, 58, 1.6f, 132, .39f, .58f, 1250, .038f, 18.6f, .007f, 1.45f, 1.45f},
+    {6, {0, .1667f, .3333f, .5f, .6667f, .8333f}, 0, .10f, 640, 2300, 12.0f, .48f, 122, 470, 390, 1250, 60, 1.6f, 136, .40f, .56f, 1280, .040f, 18.9f, .007f, 1.45f, 1.45f}};  // stock car: no silencers to speak of
 static const MotorSpec MOWER = {1, {0}, 0, .3f, 1500, 3300, 3.4f, .5f, 260, 1500, 1500, 3600, 190, .8f, 520, .5f, .5f, 2300, .02f, 9, .03f, 2.2f, 1};
 struct Motor {
   enum { CAP = 1024 };
@@ -2196,7 +2197,7 @@ static const HornSpec HORN[VK_N] = {{{404, 511, 0, 0}, 2300, 90, .9f},       {{3
                                     {{415, 0, 0, 0}, 2200, 100, .8f},        {{622, 0, 0, 0}, 3400, 140, .5f},    {{2480, 0, 0, 0}, 9000, 400, 0}, {{185, 233, 0, 0}, 1500, 20, 1.15f},
                                     {{392, 494, 0, 0}, 2300, 100, .85f},     {{311, 392, 0, 0}, 2100, 80, 1},     {{415, 523, 0, 0}, 2400, 100, .85f},
                                     {{440, 0, 0, 0}, 2600, 110, .75f},       {{370, 466, 0, 0}, 2200, 90, .85f},
-                                    {{147, 185, 220, 294}, 1500, 14, 1.35f}, {}, {}, {{370, 466, 0, 0}, 2200, 90, .85f}};
+                                    {{147, 185, 220, 294}, 1500, 14, 1.35f}, {}, {}, {{370, 466, 0, 0}, 2200, 90, .85f}, {{165, 208, 247, 330}, 1900, 14, 1.45f}};
 
 // What the audio thread is told about one vehicle, every frame.
 struct RideIn {
@@ -2265,7 +2266,7 @@ struct Ride {
     const RideIn t = in.key == key ? in : RideIn{key, was};  // dies away as what it is, not as what comes next
     const int kind = std::max(0, std::min((int)VK_N - 1, t.kind));
     const MotorSpec &m = MOTOR[kind];
-    const bool two = VEH[kind].cls != VC_CAR, heavy = kind == VK_TRUCK || kind == VK_BUS || longNose(kind) || armoured(kind);
+    const bool two = VEH[kind].cls != VC_CAR, heavy = kind == VK_TRUCK || kind == VK_BUS || kind == VK_PUMPER || longNose(kind) || armoured(kind);
     e(gain, in.key == key ? t.gain : 0, 14);
     e(dop, t.dop, 12);
     float r0 = e(rpm, t.engine ? std::max(t.rpm, m.idle * .92f) : 0, t.own ? 26 : 12), run0 = e(run, t.engine ? 1.f : 0.f, 9),
@@ -2412,7 +2413,7 @@ struct Ride {
       }
     } else
       hornT = 0;
-    if (t.beep && ((kind >= VK_VAN && kind <= VK_BUS) || longNose(kind))) {
+    if (t.beep && ((kind >= VK_VAN && kind <= VK_BUS) || kind == VK_PUMPER || longNose(kind))) {
       beepT += dt;
       if (beepT > 1) beepT -= 1;
       float on = beepT < .5f ? .10f : 0;
@@ -6753,7 +6754,7 @@ struct Ears {
     int sb[3] = {-1, -1, -1};
     for (int n = 0; n < 3; n++)
       for (int i = 0; i < VEH_MAX; i++)
-        if (tr[i].seen && s.veh_[i].lights & VL_SIREN && i != sb[0] && i != sb[1] && (sb[n] < 0 || tr[i].d < tr[sb[n]].d)) sb[n] = i;
+        if (tr[i].seen && s.veh_[i].lights & VL_SIREN && !(s.veh_[i].lights & VL_STILL) && i != sb[0] && i != sb[1] && (sb[n] < 0 || tr[i].d < tr[sb[n]].d)) sb[n] = i;
     static uint32_t wail[3] = {};
     for (uint32_t &w : wail) {
       bool in = false;
@@ -6976,6 +6977,8 @@ struct Ears {
         }
         if (c.kind == VK_POLICE && c.burn < .3f && t.d < 26 && (cop < 0 || t.d < tr[cop].d)) cop = i;
       }
+    for (auto &h : gHot)
+      if (const float a = h.k * fall(len(h.p - eye), 9) * cold; a > o.fire) o.fire = a, o.firePan = pan(h.p);
     if (cop >= 0 && cold > 0 && (copT -= dt) < 0) {
       const bool mine = own && cop == s.veh;
       const float d = tr[cop].d;
@@ -7066,6 +7069,10 @@ struct Ears {
     if (gTown.on) mowers(o, s, cold);
     o.hydrant = near_[0].g;
     o.hydrantPan = near_[0].pan;
+    for (auto &j : fx.jets) {  // water under pressure: at the nozzle, and where it lands
+      const Fx::Jet::Was &w = Fx::ago(j, 0);
+      if (const float a = w.open * (j.big ? 1.3f : .8f) * std::max(fall(len(w.p - eye), 5), j.wet ? .7f * fall(len(j.land - eye), 6) : 0.f) * cold; a > o.hydrant) o.hydrant = a, o.hydrantPan = pan(w.p);
+    }
     o.fountain = near_[1].g;
     o.fountainPan = near_[1].pan;
     o.steam = near_[2].g;
@@ -7356,7 +7363,7 @@ struct Ears {
                                                 {ST_GUTTER, ST_GUTTER, ST_BLUE},     {ST_CANDELA, ST_MIRROR, ST_CANDELA}, {}, {ST_CHATTER, ST_BLUE, ST_CRATE},
                                                 {ST_CHATTER, ST_MIRROR, ST_CRATE},   {ST_GUTTER, ST_CHATTER, ST_BLUE},    {ST_CHATTER, ST_BLUE, ST_MIRROR},
                                                 {ST_MIRROR, ST_CRATE, ST_GUTTER},    {ST_CANDELA, ST_CHATTER, ST_MIRROR},
-                                                {ST_GUTTER, ST_CHATTER, ST_BLUE},    {}, {ST_GUTTER, ST_CRATE, ST_GUTTER}, {ST_MIRROR, ST_CRATE, ST_GUTTER}};
+                                                {ST_GUTTER, ST_CHATTER, ST_BLUE},    {}, {ST_GUTTER, ST_CRATE, ST_GUTTER}, {ST_MIRROR, ST_CRATE, ST_GUTTER}, {ST_CHATTER, ST_BLUE, ST_CRATE}};
           dialGen[in] = c.gen;
           dial[in] = mute ? (int)ST_OFF : !liveStations().empty() && snd.radio->air.reach ? ST_LIVE + (int)(c.gen % liveStations().size()) : rode ? TASTE[c.kind][c.gen % 3] : (int)ST_MIRROR;
           rode = true;

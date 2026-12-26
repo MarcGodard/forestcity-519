@@ -248,6 +248,8 @@ struct Game {
       for (auto &q : missions.car) is(q.i, q.gen);
       for (auto &q : trades.lent) is(q.i, q.gen);
       for (auto &q : {trades.rig, trades.called, trades.cargo, trades.bed, trades.lorry, trades.paper.other[0], trades.paper.other[1], trades.paper.tail}) is(q.i, q.gen);
+      if (fires.e.on) is(fires.e.car, fires.e.gen);
+      is(trades.burning.i, trades.burning.gen);
       for (auto &q : lots.held) is(q.car, q.gen);
       own |= speedway.owns(c.id, c.gen);
       own |= stories.holds(c.id, c.gen);
@@ -351,6 +353,7 @@ struct Game {
     cards.step();
     speedway.step(DT);
     estate.step(DT);  // before the bed upstairs, which is at the same door
+    fires.step(DT);  // before the trades: beside the truck E is for the hose
     trades.step(DT);
     swept.step(DT);
     riding.ask(DT);   // at a stop: behind every door, see Keys
@@ -444,6 +447,7 @@ struct Game {
     if (mode == REPLAY) endReplay();
     beam.quit();
     trades.setDown();
+    fires.clear();
     if (hero.mode == PM_ENTER) player.stopEnter();
     if (hero.veh >= 0) cars.v[hero.veh].driver = DR_NONE;
     speedway.clear();
@@ -482,6 +486,7 @@ struct Game {
     shopping.dress(d.outfit, d.hair);
     W.restore();
     holes.clear();
+    trains.hurt.clear();
     edge.restore();
     if (anew) {  // as on the first day, on his board in the square
       missions.awake = -1, missions.callT = 0;
@@ -570,6 +575,7 @@ struct Game {
   bool park() {
     refund();
     trades.setDown();
+    fires.clear();
     speedway.quit();
     if (!saves.flush()) return false;
     stand = Stand();
@@ -1046,6 +1052,7 @@ struct Game {
     edge.draw(v.eye, norm(v.at - v.eye));
     Snow::chart(v.eye);
     Wet::chart(v.eye);
+    // turf.draw(v.eye);  // off: from 5 m on single blades stand out as black specks on a sunny lawn. Needs their shade fixed first
     cabin(v.eye);
     {
       const VehS *c = shown.veh >= 0 && shown.mode == PM_CAR ? &shown.veh_[shown.veh] : nullptr;
@@ -1085,6 +1092,7 @@ struct Game {
     traffic.drawSignals(b, v.eye);
     laps.to("draw: trains, animals, jobs, rest");
     rounds.draw(b, s, v);
+    fires.draw(b, s, v);
     if (mode == PLAY && net.on()) {
       static const double t0 = Net::real();
       ads.count((float)(Net::real() - t0), [](vec3 a, vec3 b) { return W.clear(a, b); });

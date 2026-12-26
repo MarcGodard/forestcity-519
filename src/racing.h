@@ -10,6 +10,7 @@
 //     Who does not sign in sees the same show from the stands.
 //     Everybody else's half of a race among friends: llm-wiki/speedway.md.
 // ============================================================================
+static int crewPaint();  // tale_oval.h: the race car his crew brings along, as a number of RACER, or -1
 struct Speedway {
   enum Stage { IDLE, OPEN, WARM, QUALI, WAIT, PACE, GREEN, CAUTION, OVER };
   enum Flag { F_NONE, F_GREEN, F_YELLOW, F_WHITE, F_CHECKER };
@@ -33,7 +34,7 @@ struct Speedway {
   std::vector<int> order;  // as they run
   int laps = 0, session = 0, showDay = -1;  // session: 1 heat, 2 feature
   float t = 0, flagT = 0, clean = 0, cheerT = 0, stuck = 0, outT = 0, paceLeft = 0, pitT = 0, light = 0, told = 0;
-  int pace = -1;
+  int pace = -1, crew = -1;
   float led = 0, inT = 0;  // metres behind the pace car since it came out; seconds since it went in
   std::vector<uint32_t> ours;  // cars that were put here: none of them is his own, wherever he takes it
   uint32_t paceGen = 0;
@@ -608,7 +609,7 @@ struct Speedway {
       if (Entry *q = me())
         if (Vehicle *c = car(*q)) {
           const long bill = std::min(BEND, (long)((1 - c->health) * 900 / 10) * 10);
-          if (bill >= 50 && said) {
+          if (bill >= 50 && said && crew < 0) {
             const long pay = std::min(bill, hero.cash);
             hero.cash -= pay, places.spent += pay;
             gDash.say("BENT", fmt("$%s off your deposit for the house car", commas(pay).c_str()), 0xff8a5a, 4);
@@ -618,7 +619,7 @@ struct Speedway {
           if (hero.veh != c->id) cars.remove(c->id);
           if (Entry *me_ = me()) me_->car = -1;
         }
-    signedIn = renting = false, paid = 0;
+    signedIn = renting = false, paid = 0, crew = -1;
     clearField();
     stage = IDLE, flag = F_NONE;
     gDash.clearJob();
@@ -644,13 +645,14 @@ struct Speedway {
     if (missions.cur >= 0 || hero.dead || hero.busted || places.dipT >= 0 || signedIn || !near2(p, hero.p, hero.veh >= 0 ? 9 : 5, 3)) return;
     if (hero.veh >= 0 && V2(cars.v[hero.veh]) > 2) return;
     const Vehicle *his = hero.veh >= 0 ? &cars.v[hero.veh] : nullptr;
-    const bool own = his && his->kind == VK_STOCK && std::find(ours.begin(), ours.end(), his->gen) == ours.end();
+    crew = crewPaint();
+    const bool own = his && his->kind == VK_STOCK && std::find(ours.begin(), ours.end(), his->gen) == ours.end(), free_ = own || crew >= 0;
     if (gEnv.live && night()) return gDash.hint("Racing among others is not open yet. Come on another day for open laps.", .2f);
     if (night() && gEnv.hour < TILL) {
       if (day == gEnv.day) return gDash.hint("You have raced tonight. Come back next Friday.", .2f);
       if (hero.heat > 0) return gDash.hint("Lose the police first. They do not race here.", .2f);
-      const long price = FEE + (own ? 0 : RENT);
-      gDash.hint(own ? fmt("E: sign in for tonight, $%ld. Two laps for time, a heat and the feature", FEE) : fmt("E: sign in, $%ld, and $%ld for the house car. What you bend is yours to pay, up to $%ld", FEE, RENT, BEND), .2f);
+      const long price = FEE + (free_ ? 0 : RENT);
+      gDash.hint(free_ ? fmt("E: sign in for tonight, $%ld%s. Two laps for time, a heat and the feature", FEE, own ? "" : ". Earl has your car ready") : fmt("E: sign in, $%ld, and $%ld for the house car. What you bend is yours to pay, up to $%ld", FEE, RENT, BEND), .2f);
       if (!gKeys.act) return;
       gKeys.act = false;
       if (!places.spend(price)) return;
@@ -662,16 +664,16 @@ struct Speedway {
     }
     if (openHours()) {
       if (own) return;
-      gDash.hint(fmt("E: open laps in the house car, $%ld. What you bend is yours to pay, up to $%ld. Your own car goes for free", PRACTICE, BEND), .2f);
+      gDash.hint(crew >= 0 ? std::string("E: open laps in your car, number 1. Earl keeps the clock") : fmt("E: open laps in the house car, $%ld. What you bend is yours to pay, up to $%ld. Your own car goes for free", PRACTICE, BEND), .2f);
       if (!gKeys.act) return;
       gKeys.act = false;
-      if (!places.spend(PRACTICE)) return;
-      renting = true, paid = PRACTICE;
+      if (crew < 0 && !places.spend(PRACTICE)) return;
+      renting = true, paid = crew < 0 ? PRACTICE : 0;
       places.dip([this] {
         clearField(), stage = IDLE;
         Entry a;
-        a.you = true, a.paint = STOCK_RENT;
-        a.car = put(VK_STOCK, OUT_S, OUT_LEFT, stockPaint(STOCK_RENT), 0);
+        a.you = true, a.paint = crew >= 0 ? crew : STOCK_RENT;
+        a.car = put(VK_STOCK, OUT_S, OUT_LEFT, stockPaint(a.paint), 0);
         if (a.car < 0) return back();
         a.gen = cars.v[a.car].gen;
         e.push_back(a);
@@ -695,7 +697,7 @@ struct Speedway {
     field(true);
     Entry *q = me();
     if (!own) {
-      id = put(VK_STOCK, OUT_S, OUT_LEFT, stockPaint(STOCK_RENT), 0);
+      id = put(VK_STOCK, OUT_S, OUT_LEFT, stockPaint(crew >= 0 ? crew : STOCK_RENT), 0);
       if (id < 0) return clearField(), false;
     } else
       seat(cars.v[id], OUT_S, OUT_LEFT, 0);
@@ -711,7 +713,7 @@ struct Speedway {
 
   // ---- every tick ----
   bool robot = false;  // a test drives his car as well
-  bool guest = false;
+  bool guest = false, booked = false;  // booked: a story has the track, said anew every tick
   float guestS = 0, guestLeft = 0, guestV = 0;
   void steer(float dt) {  // before the cars move
     if (e.empty() && pace < 0) return;
@@ -757,7 +759,9 @@ struct Speedway {
       if (!gEnv.live && night() && gEnv.hour > 18.5f && showDay != gEnv.day && day != gEnv.day && places.dipT < 0 && seated()) showDay = gEnv.day, field(false), line(2);
     } else if (gEnv.live)
       clearField(), stage = IDLE, flag = F_NONE;
-    gTown.oval.calm = signedIn ? stage != OPEN : racing() && nearby(260);
+    gTown.oval.calm = signedIn ? stage != OPEN : booked || (racing() && nearby(260));
+    if (stage == IDLE && !booked) flag = F_NONE;
+    booked = false;
     desk();
     t += dt;
     track(dt);
@@ -908,7 +912,7 @@ struct Speedway {
           if (lapBest <= 0 || lap < lapBest) lapBest = lap;
           if (stock && lap > 12 && (best <= 0 || lap < best)) {
             best = lap;
-            gDash.say(fmt("%.3f", lap), "Your best lap here", 0x7af08a, 3);
+            if (missions.cur < 0) gDash.say(fmt("%.3f", lap), "Your best lap here", 0x7af08a, 3);
           }
         }
         rolling = true, lapT = 0, off = 0;
@@ -1142,7 +1146,7 @@ struct Speedway {
     if (!racing() && stage != QUALI && !lapping) return;
     if (racing() && !q && !nearby(300)) return;
     const auto C = [](unsigned c, float a = 1) { return Ink::C(c, a); };
-    float x = 26, y = 28;
+    float x = 26, y = missions.cur >= 0 ? 108 : 28;  // below what the job wants
     const auto row = [&](const char *a, const std::string &b, unsigned c) {
       ink.text(FN_CAPS, 13, x + 12, y + 17, C(0xb8bcc0), a);
       ink.text(FN_STEN, 21, x + 176, y + 19, C(c), b, 1);
