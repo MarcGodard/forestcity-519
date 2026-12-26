@@ -895,6 +895,7 @@ struct CarModel {  // everything one kind of vehicle is made of, at one level of
       for (auto &v : m.v) v.p.x += x;
     for (Mesh &m : lit)
       for (auto &v : m.v) v.p.x += x;
+    if (glass.x != 0) glass.x += x;
     for (vec3 &p : pivot) p.x += x;
     for (mat4 &m : plate) m.m[12] += x;
     dial.m[12] += x, helm.x += x, head.x += x, tail.x += x;
@@ -908,6 +909,7 @@ struct CarModel {  // everything one kind of vehicle is made of, at one level of
     for (Mesh &m : dpane) fit(m, k);
     for (Mesh &m : lit) fit(m, k);
     for (Mesh &m : livery) fit(m, k);
+    glass = glass * k;
     for (vec3 &p : pivot) p = p * k;
     for (mat4 &m : plate) fit(m, k);
     const vec2 g = fit(dial, k);

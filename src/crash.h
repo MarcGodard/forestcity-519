@@ -2283,7 +2283,7 @@ inline void Garage::step(float dt) {
     }
     if (c.driver == DR_NONE && !towed) {
       if (!c.pushed) c.in = VehCtl(), c.in.hand = true;
-      asked = c.soft || c.pushed;
+      asked = c.soft || (c.pushed && c.in.thr != 0);
     }
     if (len(c.v) < .09f && len(c.w) < .09f && !asked && (c.idle > 0 || c.contact[0] || c.contact[2] || c.up().y < .5f || c.s().cls != VC_CAR))
       c.idle += dt;

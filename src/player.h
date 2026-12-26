@@ -1369,7 +1369,7 @@ struct Player {
     float d = was >= 0 ? 1.5f : .75f;
     if (act == A_MOVE && ground && !aiming && sinceMode > .4f)
       for (auto &c : cars.v)
-        if (c.on && c.driver == DR_NONE && c.s().cls == VC_CAR && c.kind != VK_TRAILER && !flies(c.kind) && !c.guest && !c.kept && !c.locked && !c.wrecked && c.health > 0 && c.up().y > .8f && (was >= 0 ? c.id == was : len(c.v) < 1))
+        if (c.on && c.driver == DR_NONE && c.s().cls == VC_CAR && c.kind != VK_TRAILER && !flies(c.kind) && !c.guest && !c.kept && !c.locked && !c.wrecked && c.health > 0 && c.up().y > .8f && fabsf(c.p.y - hero.p.y) < 1.2f && (was >= 0 ? c.id == was : len(c.v) < 1))
           if (const float l = len(flat(pushSpot(c) - hero.p)); l < d) d = l, at = c.id;
     if (at < 0) {
       if (was >= 0) closing = was, closeT = .1f;
@@ -1377,26 +1377,26 @@ struct Player {
     }
     Vehicle &c = cars.v[at];
     if (len(hv) > 2 && was < 0) return false;  // he only runs past
-    atPump = gTime, Keys::claim();
-    if (!in.down[K_ACT] || !pushable(c)) {
+    if (was < 0 && Keys::spoken(Keys::RANKS) && gTime - atPump > .3f) return false;  // E is for something else here
+    const vec3 to = pushSpot(c);
+    const bool on = pushable(c) && in.down[K_ACT] && (was >= 0 || in.hit[K_ACT]), room = !on || roomAt(to, at);
+    if (!on || !room) {
       if (was >= 0) closing = was, closeT = .1f;
-      if (pushable(c)) gDash.hint("Hold E: push it. W, S and A, D to steer", .2f);
+      if (!room) gDash.hint("No room beside it", 1.5f);
+      else if (pushable(c)) gDash.hint("Hold E: push it. W, S and A, D to steer", .2f);
       else if (c.fuel <= 0 || in.down[K_ACT]) gDash.hint("Too heavy to push", .2f);
       refuel(c, in, dt);
       return false;
     }
     const float side_ = homeSide(c), go_ = in.along();
-    const vec3 F = norm(flat(c.fwd())), to = pushSpot(c);
+    const vec3 F = norm(flat(c.fwd()));
+    atPump = gTime, Keys::claim(), gKeys.act = false;
     if (was < 0) blend(.2f), snd.play(SX_DOOR, .5f), hero.weapon = WP_FISTS, c.lane = -1, stuckT = 0;
-    if (!roomAt(to, at)) {
-      gDash.hint("No room beside it", .3f);
-      closing = at, closeT = .1f;
-      return false;
-    }
     push_ = at;
-    c.mode = VM_SIM, c.idle = 0, c.engine = false, c.pushed = c.his = true;
+    if (go_ != 0) c.idle = 0;  // else it comes to rest like any other
+    c.mode = VM_SIM, c.engine = false, c.pushed = c.his = true;
     c.in = VehCtl();
-    c.in.thr = go_, c.in.steer = in.across();
+    c.in.thr = go_, c.in.steer = in.across(), c.in.hand = go_ == 0;
     c.door = std::min(.8f, std::max(0.f, c.door) + dt * 3.6f);
     const float v = c.speed();
     hv = flat(carVel(c, hero.p));
@@ -2433,12 +2433,12 @@ struct Player {
     if (over) {
       ending(dt);
     }
+    if (hero.mode != PM_FOOT && push_ >= 0) closing = push_, closeT = .1f, push_ = -1;
     if (hero.mode == PM_BOARD) {
       nearVeh = -1;
       aboard(k);
       if (hero.mode == PM_BOARD) return;
     }
-    if (hero.mode != PM_FOOT && push_ >= 0) closing = push_, closeT = .1f, push_ = -1;
     if (hero.mode == PM_FOOT)
       onFoot(k, dt);
     else if (hero.mode == PM_SWIM)
