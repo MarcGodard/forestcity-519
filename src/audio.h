@@ -5265,10 +5265,10 @@ struct Mixer {
       float want = 0, side = q.pan;
       if (k < NEAR) {
         const auto &b = in.singer[k];
-        if (b.key != q.key && q.g < .002f) q = {}, q.key = b.key, q.kind = b.kind, q.own = (float)(b.key >> 8 & 255) / 127.5f - 1, q.pan = side = b.pan, q.bout = 10 + 40 * uni(), q.t = 0, q.next = uni();
+        if (b.key != q.key && q.g < .002f) q = {}, q.key = b.key, q.kind = b.kind, q.own = -.78f + .4f * ((float)(b.key >> 16 & 255) / 127.5f - 1), q.pan = side = b.pan, q.bout = 10 + 40 * uni(), q.t = 0, q.next = uni();
         if (b.key == q.key) want = b.gain, side = b.pan;
       } else {
-        if (!q.key) q.key = k, q.kind = k == CR - 1 ? TRILL : FIELD, q.own = nz(), q.pan = side = (k - NEAR - 1.5f) * .5f, q.on = uni() < .6f, q.bout = 20 * uni();
+        if (!q.key) q.key = k, q.kind = k == CR - 1 ? TRILL : FIELD, q.own = nz(), q.pan = side = q.kind == TRILL ? .2f : (k - NEAR - 1.5f) * .5f, q.on = uni() < .6f, q.bout = 20 * uni();
         want = q.kind == TRILL ? eBug[1] : eBug[0];
       }
       if ((q.bout -= dt) < 0) q.on = !q.on, q.bout = q.on ? 15 + 60 * uni() : k < NEAR ? 3 + 9 * uni() : 8 + 25 * uni();
@@ -5291,7 +5291,7 @@ struct Mixer {
       // spacing of the pulses and how long one lasts, in seconds; the note; how much it sinks
       const float step = (q.kind == FIELD ? in.spring ? .033f : .046f : snowy ? .016f : q.kind == GROUND ? .0115f : .0141f) / quick, lasts = step * (q.kind == FIELD ? .68f : snowy ? .95f : .88f);
       const float f = q.kind == FIELD ? (in.spring ? 4850 : 4650) + 38 * (T - 25) + 260 * q.own : snowy ? 2880 + 68 * (T - 25) + 35 * q.own : q.kind == GROUND ? 7500 + 60 * (T - 22) + 150 * q.own : 3000 + 60 * (T - 25);
-      const float al = q.g * q.gain * (1 - std::max(0.f, q.pan) * .8f), ar = q.g * q.gain * (1 + std::min(0.f, q.pan) * .8f), lag = .012f * (1 + q.own), back = k < NEAR ? .06f : .3f;
+      const float al = q.g * q.gain * (1 - std::max(0.f, q.pan) * .8f), ar = q.g * q.gain * (1 + std::min(0.f, q.pan) * .8f), lag = .012f * std::max(0.f, 1 + q.own), back = k < NEAR ? .06f : .3f;
       float bt = beatT;
       for (int i = 0; i < n; i++) {
         if (snowy) {
@@ -6587,6 +6587,7 @@ struct Ears {
     dive = damp(dive, s.mode == PM_FOOT || s.mode == PM_RAGDOLL || (own && s.mode == PM_BIKE) ? sat((-s.vel.y - 5) / 22) : 0, 6, dt);
     o.fall = (dive + (own && s.mode == PM_BIKE ? .35f * sat((sp - 9) / 40) * sat((sp - 9) / 40) : 0)) * cold;
     if (s.mode == PM_SWIM && !paused) {
+      if (sp >= .4f) strokeT = std::min(strokeT, .92f);
       strokeT -= dt * (.55f + sp * .5f);
       if (strokeT < 0) {
         const bool stays = sp < .4f;  // he only keeps his head up: softly, now and then, not in a beat
@@ -7024,7 +7025,7 @@ struct Ears {
     o.birds = sing * std::min(2.2f, 1.6f * (north * 1.0f + jersey * .7f + (gTown.on ? .22f : .07f)) * std::max(day, smooth(4.3f, 5.2f, h) * smooth(12, 11, h)) * dawn * dry);
     o.gulls = shore * day * dry * (gTown.on ? .12f : 1.f);  // inland: now and then one, and never a ferry (see chance())
     // A slow river: one hears it within a few metres of the edge, and not from a bridge. A weir has its own voice (Emitter).
-    const float brim = !gTown.on ? 0.f : smooth(26, 3, sqrtf(dw * dw + (p.y - around.wet) * (p.y - around.wet))) * (1 - .6f * gEnv.snow);
+    const float brim = !gTown.on ? 0.f : smooth(26, 3, len(vec2{dw, 3 * std::max(0.f, p.y - around.wet - 3)})) * (1 - .6f * gEnv.snow);
     o.water = gTown.on ? brim :
         std::max(1.4f * shore * smooth(75, 8, over > 0 ? 0 : dw) * smooth(26, 4, p.y), gTown.on ? 0.f : north * smooth(POND_R + 25, POND_R, len(vec2{p.x, p.z} - POND)) * .5f);
     if (gTown.on) {
@@ -7051,7 +7052,7 @@ struct Ears {
       if (falls > .01f) wet = drops.at(60 + 18 * log10f(std::max(.05f, falls)) - (roofed(eye) ? 9 : 0) - 4 - 13 * o.room);
       if (const float w = gTown.on ? brim * brim : 1.4f * shore * smooth(75, 8, over > 0 ? 0 : dw) * smooth(26, 4, p.y); w > .01f) wet.add(brook.at(gTown.on ? 31 : 43), sat(w));
       air.add(leaf.at(37 + 27 * log10f(std::max(.4f, u) / 2)), trees * green * (1 + 1.2f * smooth(275, 290, yd))), air.add(twig.at(25 + 30 * log10f(std::max(.4f, u) / 2)), trees);
-      air.add(open.at(27 + 34 * log10f(std::max(.4f, u) / 2) + 9 * over + (bridge ? 12 * smooth(5, 40, p.y) : 0) + 13 * smooth(12, 60, gTown.on ? p.y - gTown.lift(p.x, p.z) : p.y) + 5 * gEnv.rain * (1 - .7f * gEnv.white)));
+      air.add(open.at(31.5f + 34 * log10f(std::max(.4f, u) / 2) + 9 * over + (bridge ? 12 * smooth(5, 40, p.y) : 0) + 13 * smooth(12, 60, gTown.on ? p.y - gTown.lift(p.x, p.z) : p.y) + 5 * gEnv.rain * (1 - .7f * gEnv.white)));
       for (int e = 0; e < 2; e++)
         for (int k = 0; k < 8; k++) o.bed[e][k] += wet.v[k] * .5f * msq * cold, o.gusts[e][k] += (air.v[k] + wet.v[k] * .4f) * msq * cold;
     }
