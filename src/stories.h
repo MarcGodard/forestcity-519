@@ -1627,7 +1627,7 @@ void Stories::page(float x, float y, float w, float h, F &&spot) const {
   if (!past.empty()) ink.fit(FN_BODY, 15, x + 28, q + 6, C(Ink::DUST), past, w - 60), q += 23;
   std::string todo = m.over() ? "" : running(i) ? gDash.task : on() ? ready(i) ? "Next: " + (next(i)->who >= 0 ? std::string("see ") + s.who[next(i)->who].name + ". " : std::string()) + plainly(next(i)->title) : "Next: " + why(i) : "";
   if (!todo.empty()) ink.fit(FN_CAPS, 16, x + 28, q + 8, C(COL), todo, w - 60), q += 26;
-  if (on() && !m.over()) ink.fit(FN_BODY, 15, x + 28, y + h - 18, C(Ink::DUST), running(i) ? "ENTER: leave it for another day" : far_(i) ? bar() ? std::string(bar()) : sure ? "ENTER again: " + span(left(i)) + ", and you wake up at home" : std::string("ENTER: let the time go by until then") : "ENTER: put the pin of the map there", w - 60);
+  if (on() && !m.over()) ink.fit(FN_BODY, 15, x + 28, y + h - 18, C(Ink::DUST), running(i) ? "ENTER: leave it for another day" : far_(i) ? bar() ? std::string(bar()) : sure ? "ENTER again: " + span(left(i)) + ", and you have 90 minutes for the trip" : std::string("ENTER: let the time go by. You wake up 90 minutes early, for the trip") : "ENTER: put the pin of the map there", w - 60);
 }
 
 #include "tales.inc"
