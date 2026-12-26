@@ -268,6 +268,7 @@ Trust the files over this table when they disagree.
 | `tools/city_play.py` | lays out every playground and skate park inside its outline, used by the baker; what is known of a city's own in `tools/cities/<name>.play.json`; its `grounds`: yards measured by hand, with wood, clearings, slabs, trees, parked cars, things of wood |
 | `tools/ads.py` | checks, mends and previews the ads in `ads/`; its table of sizes is `Ads::form` in `src/ads.h` |
 | `tools/ads_art.py` | draws the made-up ads and the game's own |
+| `CONTRIBUTING.md`, `.github/pull_request_template.md` | rules for pull requests of strangers: in sight the real London, out of sight invented; rights stay with them, MIT |
 | `ads/` | the ads: `ads.json`, pictures, and how to add one (`ads/README.md`) |
 | `cities/<name>.boards.json` | billboards of a city with source and how sure each is; kept by hand, read by the game |
 | `tools/city_info.py` | print what a pack holds |
