@@ -429,6 +429,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   float heap[4] = {}, slick = 1;  // how far snow lifts each wheel; share of a dry road's grip under them all, 1 outside winter
   float kerb[4] = {};  // height of the ground under the middle of each wheel at the last tick
   float aim = 0, tilt = 0, recoil = 0, loadT = 0, run[2] = {};  // a tank: turret and gun from straight ahead, how far the gun is thrown back, seconds until it is loaded, metres each track has run
+  float beaten = 0, ablaze = 0;  // of armour, see army.h: what it has taken, 1 is the end; seconds it still burns
   float slid = 0;    // of a minivan: how far its right rear door stands back, 0 to 1; above 1 it waits before it closes
   int tow = -1;      // the other half of a tractor with trailer, and its gen, see Garage::mate()
   uint32_t towGen = 0;

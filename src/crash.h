@@ -2057,7 +2057,7 @@ inline void Garage::blast(vec3 at, int by, int from) {
       const vec3 l = o.local(at), h = o.s().half, c{0, o.s().cy, 0},
                  q = l - vec3{clampf(l.x, -h.x, h.x), clampf(l.y, c.y - h.y, c.y + h.y), clampf(l.z, -h.z, h.z)};
       const float d = len(q);
-      if (d < 1.6f && o.kind != VK_TANK)
+      if (d < 1.6f && !armoured(o.kind))
         explode(o.id, by);
       else if (d < 7) {
         const float k = (1 - d / 7) * std::min(1.f, 1700 / o.s().mass);

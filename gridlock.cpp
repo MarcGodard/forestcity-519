@@ -144,6 +144,7 @@
 #include "src/pads.h"
 #include "src/rims.h"
 #include "src/player.h"
+#include "src/army.h"
 #include "src/wildlife.h"
 #include "src/replay.h"
 #include "src/collection.h"

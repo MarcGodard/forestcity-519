@@ -367,6 +367,8 @@ Decided by the owner on 2026-12-25:
   is fun, and 20 is more realistic). Today nothing stops a tank: `Garage::hurt` takes 3 %, spikes nothing. No clock on screen, police radio tells: army called, ten minutes out, two minutes out.
   Losing the police stops it, changing vehicles does not. Then two armoured vehicles and a tank from different sides, police pull back and close streets. Hits break it in steps: smoke, a track off
   (turns only), turret jams, fire and he must get out; the back is weakest. Theirs break too. On foot the army holds fire and police arrest. Ordinary cars at five stars stay as they are.
+  Branch `armour-army` has it (`src/army.h`), not ready: clock, radio, arrival, holding fire on foot, busted and stars lost work in test runs. Open: it wins far too fast (his tank burned within 20 to 60 s in all fights,
+  one shell in the back takes four fifths), nobody has beaten it yet; wrecks of an earlier fight count as units of the next (`home()` has to set `spent`); their tank is the Holy Roller by name and lettering, it needs a plain one.
 - 0.4 release day: the pack goes from 15 to 16 with `banks` and the ground beside water moves by metres. Nothing online compares packs, only `VERSION` in `src/net.h`: raise it there and in the
   server together, server first, or 0.3 and 0.4 players meet at different heights.
 - Bigger planes (owner, 2026-12-25), for 0.5. Today `VK_PLANE` is one small propeller plane, nothing larger stands at the airport or flies over. In this order: a regional plane with two propellers and
