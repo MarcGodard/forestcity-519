@@ -107,6 +107,16 @@ struct Front {
     if (gTown.on) {  // low over the first districts of the pack, each from the side the light is good
       static const std::vector<Leg> T = [] {
         std::vector<Leg> t;
+        if (gTown.file == "london-on") {  // downtown alone, heights above the ground there. All five were flown: no tower and no crane in the way
+          t = {{{-900, 45, 330}, {-640, 55, 240}, {-200, 40, 60}, {0, 45, 0}, .95f, 0, 13},          // the towers over the Forks
+               {{420, 120, 420}, {100, 140, 520}, {0, 40, 0}, {0, 40, -40}, .95f, 0, 13},            // all of the core from the south
+               {{650, 26, -230}, {330, 36, -115}, {0, 30, 0}, {-350, 30, 120}, .95f, 0, 12},         // down Dundas, past the armouries
+               {{-260, 55, -760}, {-60, 65, -640}, {-20, 20, -400}, {60, 40, -100}, .95f, 0, 13},    // Richmond Row and Victoria Park
+               {{200, 30, 600}, {90, 40, 260}, {0, 30, 0}, {-120, 40, -340}, .95f, 0, 12}};          // over the tracks and up Richmond
+          for (Leg &l : t)
+            for (vec3 *q : {&l.e0, &l.e1, &l.a0, &l.a1}) q->y += gTown.lift(q->x, q->z);
+          return t;
+        }
         const size_t n = std::min<size_t>(5, gTown.district.size());
         for (size_t i = 0; i < n; i++) {
           const vec2 c = gTown.district[i].p;
