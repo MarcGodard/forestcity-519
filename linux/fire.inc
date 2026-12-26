@@ -163,7 +163,7 @@ static void crewHit(int k, bool hard) {
 }
 static void fireLog(float t) {
   std::string s = fmt("fire %.1f at %.0f %.0f", t, hero.p.x, hero.p.z);
-  static const char *K[] = {"car", "bin", "grass", "house", "smash"};
+  static const char *K[] = {"car", "bin", "grass", "house", "smash", "open"};
   for (auto &b : fires.all) s += fmt(" | %s heat %.2f fuel %.2f cold %.1f %.0f m%s", K[b.kind], b.heat(), b.fuel(), b.cold, len(b.p - hero.p), b.his ? " his" : "");
   if (const Vehicle *c = nearestPumper()) s += fmt(" | pumper %.0f m v %.1f used %.2f open %.2f siren %d hp %.2f up %.2f", len(c->p - hero.p), len(c->v), c->used, c->jet[0], c->siren, c->health, c->up().y);
   for (auto &j : fx.jets) s += fmt(" | jet lands %d after %.2f s, %.1f m", j.wet, j.cut, len(j.land - Fx::ago(j, 0).p));

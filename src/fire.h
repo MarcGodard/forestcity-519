@@ -300,9 +300,10 @@ struct Fires {
     Pilot pilot;
     struct Man {
       int npc = -1, id = 0;
-      float stuck = 0, away = 0;  // away: seconds since he was no longer doing as told: thrown down, or he had to jump
+      float stuck = 0, away = 0, wait = 0;  // wait: for the next point of his trail; away: seconds since he was no longer doing as told: thrown down, or he had to jump
       std::vector<vec3> trail;    // how he got there, and so how he gets back
     } man[3];
+    float block = 0;              // for how long the stream has ended right before the nozzle: a bus has stopped there, a post
     float hurtT = 0;              // for how long one of them has been on the ground
   } e;
   float seekT = 0, restT = 8;
@@ -392,7 +393,7 @@ struct Fires {
     const vec3 g = flat(q - n.p), last = flat(to - n.p);
     if (len(last) < .15f) return n.v = {0, 0, 0}, m.stuck = 0, true;
     vec3 d = g / std::max(.01f, len(g));
-    if (m.stuck > .6f) d = norm(d + vec3{-d.z, 0, d.x} * (fmodf(m.stuck, 6) < 3 ? 1.4f : -1.4f));
+    if (m.stuck > .6f) d = norm(d + vec3{-d.z, 0, d.x} * (fmodf(gTime + m.id, 7) < 3.5f ? 1.4f : -1.4f));
     const vec3 was = n.p;
     n.p += d * std::min(len(last), sp * dt);
     vec3 w;
@@ -591,7 +592,7 @@ struct Fires {
         e.still = v < 1 ? e.still + dt : 0;
         if (!b) return void((e.st = Engine::HOME, e.t = 0, c->siren = false));
         const float stand = len(flat(c->p - b->p));
-        if (D < 14 || stand < 15 || (D < 45 && e.still > 2) || (D < 75 && e.lag > 12)) {
+        if (D < 14 || stand < 15 || (D < 45 && e.still > 2) || (D < 100 && e.lag > 12)) {
           c->in = VehCtl(), c->in.brk = 1;
           if (v < .4f) c->in.hand = true, e.st = Engine::OUT, e.t = 0;
           return;
@@ -630,7 +631,7 @@ struct Fires {
           const vec3 in = door(*c, i);
           if (!m.trail.empty() && len(flat(in - n->p)) < 12 && W.clear(n->p + vec3{0, .9f, 0}, in + vec3{0, .9f, 0})) m.trail.clear();
           if (!m.trail.empty()) {  // back as he came, round every fence
-            if (walk(m, *n, m.trail.back(), dt, 2.2f) || len(flat(m.trail.back() - n->p)) < .6f) m.trail.pop_back(), m.stuck = 0;
+            if (walk(m, *n, m.trail.back(), dt, 2.2f) || len(flat(m.trail.back() - n->p)) < .6f || (m.wait += dt) > 4) m.trail.pop_back(), m.stuck = m.wait = 0;
             all_ = false;
           } else if (const bool there = walk(m, *n, in, dt, 1.9f) && len(flat(in - n->p)) < 2.5f; there || (e.t > 15 && unseen(n->p, 20)))
             life.drop(m.npc), m = Engine::Man(), noiseAt(SX_DOOR, c->p, .4f, .9f);
@@ -660,7 +661,11 @@ struct Fires {
       if (const Life::Npc *n = body(m); n && (m.trail.empty() || len(flat(n->p - m.trail.back())) > 1.2f)) m.trail.push_back(n->p);
     const vec3 f = b->p;
     const float side = c.local(f).z < 0 ? -1.f : 1.f;
-    if (e.t <= dt * 1.5f || (fmodf(e.t, 16) < dt && b->cold <= 0)) {  // beside the truck, eight metres from what burns, with a free view of it; later round to where it still burns
+    bool wall = false;
+    for (auto &j : fx.jets) wall |= j.gen == c.gen && j.wet && len(j.land - Fx::ago(j, 0).p) < 2.5f;
+    e.block = wall ? e.block + dt : std::max(0.f, e.block - dt * .4f);
+    const bool other = wall && e.block > 1.5f && e.block - dt <= 1.5f;
+    if (e.t <= dt * 1.5f || other || (fmodf(e.t, 16) < dt && b->cold <= 0)) {  // beside the truck, eight metres from what burns, with a free view of it; later round to where it still burns
       const bool first = e.t < 8;
       vec3 hottest = f;
       float h_ = 0;
@@ -671,8 +676,11 @@ struct Fires {
       for (int i = 0; i < 24; i++) {
         const float a = TAU * i / 24;
         const vec3 p0 = f + vec3{cosf(a), 0, sinf(a)} * (b->kind == SMASH ? 5.f : 8.f), p{p0.x, floorAt({p0.x, f.y + .5f, p0.z}), p0.z}, eye = p + vec3{0, 1.2f, 0};
-        if (fabsf(p.y - f.y) > 1.5f || cars.nearest(p, .8f) >= 0 || !W.clear(eye, f + vec3{0, 1.f, 0})) continue;
-        const float cost = first ? len(p - c.at({1, 0, side * 2})) : len(p - hottest) * 4 + len(p - post) * .3f;
+        if (fabsf(p.y - f.y) > 1.5f || cars.nearest(p, .8f) >= 0 || !W.clear(eye, f + vec3{0, 1.f, 0}) || (other && len(p - post) < 3)) continue;
+        int in = -1;
+        const vec3 to = f + vec3{0, .9f, 0} - eye;
+        if (const float L = len(to); carsRay(eye, to / L, L, &in) < L - .1f && in >= 0 && in != b->car) continue;
+        const float cost = first && !other ? len(p - c.at({1, 0, side * 2})) : len(p - hottest) * 4 + len(p - post) * .3f;
         if (cost < best) best = cost, post = p;
       }
     }
@@ -683,7 +691,7 @@ struct Fires {
     if (n) {
       n->hold = HD_HOSE, n->phone = std::min(1.f, n->phone + dt * 3);
       const bool close = len(flat(f - n->p)) < 11 && W.clear(n->p + vec3{0, 1.2f, 0}, f + vec3{0, 1, 0});
-      const bool there = (close && (e.man[1].stuck > .5f || (c.jet[0] > .1f && len(post - n->p) < 1.5f))) || walk(e.man[1], *n, post, dt, 2.4f) || (close && fmodf(e.t, 16) > 8);  // wreckage lies about: from where he stands it does as well
+      const bool there = e.block > 1.5f && wall ? walk(e.man[1], *n, post, dt, 2.4f) && false : (close && (e.man[1].stuck > .5f || (c.jet[0] > .1f && len(post - n->p) < 1.5f))) || walk(e.man[1], *n, post, dt, 2.4f) || (close && fmodf(e.t, 16) > 8);  // wreckage lies about: from where he stands it does as well
       vec3 aim_ = f + vec3{0, .7f, 0};
       float hot = 0;
       for (auto &q : b->s)  // at the hottest place, swinging over the rest

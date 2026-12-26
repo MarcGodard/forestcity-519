@@ -1,5 +1,5 @@
 // A pumper as Canadian halls have them, part of CarBuild: cab over the engine with a long front overhang, a second row of seats under a raised roof, pump panel, compartments behind roller
-// shutters round the tank, hose bed on top. Measures from the builders' drawings of such trucks (wheelbase 5.0 m, 9.5 m long, 2.5 m wide, 3.0 m high). Nobody's badge, plain FIRE on it.
+// shutters round the tank, hose bed on top. Measures from the builders' drawings of such trucks (wheelbase 5.0 m, 9.5 m long, 2.5 m wide, 3.0 m high). Nobody's badge: the name is "fire" and "fire2" of the city's words.
 static constexpr float PUMP_X0 = -.72f, PUMP_X1 = .68f, PUMP_Z = 1.20f, PUMP_TAIL = -4.66f, PUMP_BED = 2.36f, PUMP_TOP = 2.80f;
 static vec3 pumpGun() { return {-.42f, 2.72f, 0}; }                       // where the monitor on its roof turns
 static vec3 pumpPort(float side) { return {-.05f, 1.02f, side * 1.30f}; }  // where a hose goes on
@@ -261,7 +261,7 @@ void pumpBack(Mesh &d, int lv) {  // everything behind the cab. lv 0 near, 1 mid
     for (float z : {-.50f, .50f}) m.cyl({x - .07f, 1.05f, z}, {x - .07f, 2.30f, z}, .016f, .016f, 8), m.cyl({x, 1.06f, z}, {x - .07f, 1.06f, z}, .013f, .013f, 6), m.cyl({x, 2.29f, z}, {x - .07f, 2.29f, z}, .013f, .013f, 6);
     m.cyl({x - .06f, 2.42f, -.80f}, {x - .06f, 2.42f, .80f}, .016f, .016f, 8);
     for (float z : {-.80f, .80f}) m.cyl({x, 2.42f, z}, {x - .06f, 2.42f, z}, .013f, .013f, 6);
-    word(d, "FIRE", {x - .016f, 2.10f, 0}, {0, 0, 1}, .80f, .17f, 0xf4f2ea);
+    word(d, gTown.say("fire2", "FIRE").c_str(), {x - .016f, 2.10f, 0}, {0, 0, 1}, .80f, .17f, 0xf4f2ea);
   }
   m.st = pumpTread();
   m.bbox({x - .13f, .47f, -1.20f}, {x, .53f, 1.20f});
@@ -272,8 +272,10 @@ void pumpBack(Mesh &d, int lv) {  // everything behind the cab. lv 0 near, 1 mid
 // Lamps: what burns with the siren is in two halves that take turns, red on one side while the other is white.
 void pumpLamps() {
   MB m(&o.body), hot[2] = {MB(&o.lit[LT_RED]), MB(&o.lit[LT_BLUE])};
+  const auto rb = [&](MB &b, vec3 c, vec3 h, float r_) { hi ? b.roundBox(c, h, r_) : b.box(c, h); };
+  const int seg = hi ? 12 : 6;
   const auto warn = [&](vec3 c, vec3 h, int side, bool white = false) {
-    m.st = S(0x24272a, M_PLAIN, .5f), m.box(c, h * 1.0f + vec3{h.x < .02f ? 0.f : .012f, .012f, h.z < .02f ? 0.f : .012f});
+    if (hi) m.st = S(0x24272a, M_PLAIN, .5f), m.box(c, h * 1.0f + vec3{h.x < .02f ? 0.f : .012f, .012f, h.z < .02f ? 0.f : .012f});
     const vec3 e{h.x + (h.x < .02f ? .006f : 0), h.y, h.z + (h.z < .02f ? .006f : 0)};
     m.st = S(white ? 0xd4d8da : 0x8c1218, M_PLAIN, .14f), m.box(c, e);
     MB &l = hot[side & 1];
@@ -281,15 +283,15 @@ void pumpLamps() {
   };
   const float roof = 2.56f;
   m.st = S(0x1a1c1e, M_PLAIN, .5f);  // the bar over the windscreen
-  m.roundBox({3.66f, roof + .10f, 0}, {.17f, .022f, .93f}, .015f);
+  rb(m, {3.66f, roof + .10f, 0}, {.17f, .022f, .93f}, .015f);
   for (float z : {-.6f, .6f}) m.box({3.66f, roof + .045f, z}, {.05f, .05f, .03f});
   for (int i = 0; i < 6; i++) {
     const float z = -.78f + i * .312f;
     const bool white = i == 1 || i == 4;
     m.st = S(white ? 0xd8dcde : 0x941418, M_PLAIN, .1f);
-    m.roundBox({3.66f, roof + .165f, z}, {.155f, .045f, .148f}, .02f);
+    rb(m, {3.66f, roof + .165f, z}, {.155f, .045f, .148f}, .02f);
     MB &l = hot[(i < 3) ^ white];
-    l.st = S(white ? 0xf6f8ff : 0xff2014, M_GLOW, .4f, white ? .5f : .7f), l.roundBox({3.66f, roof + .165f, z}, {.158f, .047f, .150f}, .02f);
+    l.st = S(white ? 0xf6f8ff : 0xff2014, M_GLOW, .4f, white ? .5f : .7f), rb(l, {3.66f, roof + .165f, z}, {.158f, .047f, .150f}, .02f);
   }
   for (float q_ : {-1.f, 1.f}) {
     const int a = q_ > 0;
@@ -297,43 +299,44 @@ void pumpLamps() {
     warn({1.02f, 2.66f, q_ * 1.135f}, {.10f, .05f, .012f}, a), warn({3.30f, 1.03f, q_ * 1.245f}, {.08f, .035f, .012f}, a);
     warn({-.98f, 2.66f, q_ * 1.24f}, {.10f, .05f, .012f}, a), warn({-4.42f, 2.62f, q_ * 1.24f}, {.10f, .05f, .012f}, !a, true);
     warn({PUMP_TAIL - .008f, 2.60f, q_ * 1.08f}, {.012f, .06f, .10f}, a), warn({PUMP_TAIL - .008f, 1.60f, q_ * 1.08f}, {.012f, .05f, .09f}, !a);
-    m.st = S(0x1a1c1e, M_PLAIN, .5f), m.cyl({-4.48f, PUMP_TOP + .01f, q_ * 1.08f}, {-4.48f, PUMP_TOP + .06f, q_ * 1.08f}, .085f, .085f, 12);  // beacons at the rear corners
-    m.st = S(0x941418, M_PLAIN, .1f), m.cyl({-4.48f, PUMP_TOP + .06f, q_ * 1.08f}, {-4.48f, PUMP_TOP + .17f, q_ * 1.08f}, .078f, .066f, 12);
+    m.st = S(0x1a1c1e, M_PLAIN, .5f), m.cyl({-4.48f, PUMP_TOP + .01f, q_ * 1.08f}, {-4.48f, PUMP_TOP + .06f, q_ * 1.08f}, .085f, .085f, seg);  // beacons at the rear corners
+    m.st = S(0x941418, M_PLAIN, .1f), m.cyl({-4.48f, PUMP_TOP + .06f, q_ * 1.08f}, {-4.48f, PUMP_TOP + .17f, q_ * 1.08f}, .078f, .066f, seg);
     MB &l = hot[!a];
-    l.st = S(0xff2014, M_GLOW, .4f, .7f), l.cyl({-4.48f, PUMP_TOP + .06f, q_ * 1.08f}, {-4.48f, PUMP_TOP + .173f, q_ * 1.08f}, .080f, .068f, 12);
+    l.st = S(0xff2014, M_GLOW, .4f, .7f), l.cyl({-4.48f, PUMP_TOP + .06f, q_ * 1.08f}, {-4.48f, PUMP_TOP + .173f, q_ * 1.08f}, .080f, .068f, seg);
   }
   // headlamps in bright frames beside the grille, turn signals at the corners
   for (float q_ : {-1.f, 1.f}) {
-    m.st = chrome, m.roundBox({4.283f, 1.275f, q_ * .765f}, {.030f, .215f, .215f}, .02f);
+    m.st = chrome, rb(m, {4.283f, 1.275f, q_ * .765f}, {.030f, .215f, .215f}, .02f);
     m.st = S(0x15171a, M_PLAIN, .4f), m.box({4.312f, 1.195f, q_ * .765f}, {.006f, .075f, .185f});
     MB l(&o.part[q_ < 0 ? VP_LAMP_L : VP_LAMP_R]), g(&o.lit[q_ < 0 ? LT_HEAD_L : LT_HEAD_R]), day(&o.lit[q_ < 0 ? LT_DAY_L : LT_DAY_R]);
     for (float z : {.68f, .85f}) {
-      l.st = S(0xe2e8ec, M_METAL, .12f, 0, .6f), l.roundBox({4.318f, 1.195f, q_ * z}, {.008f, .062f, .072f}, .006f);
-      g.st = S(0xfff6e6, M_GLOW, .5f, .55f), g.roundBox({4.326f, 1.195f, q_ * z}, {.006f, .056f, .066f}, .005f);
+      l.st = S(0xe2e8ec, M_METAL, .12f, 0, .6f), rb(l, {4.318f, 1.195f, q_ * z}, {.008f, .062f, .072f}, .006f);
+      g.st = S(0xfff6e6, M_GLOW, .5f, .55f), rb(g, {4.326f, 1.195f, q_ * z}, {.006f, .056f, .066f}, .005f);
       day.st = S(0xf4f8ff, M_GLOW, .4f, .12f), day.box({4.329f, 1.250f, q_ * z}, {.004f, .007f, .060f});
     }
-    m.st = S(0xc46a12, M_PLAIN, .15f), m.roundBox({4.20f, 1.195f, q_ * 1.125f}, {.085f, .058f, .075f}, .02f);
+    m.st = S(0xc46a12, M_PLAIN, .15f), rb(m, {4.20f, 1.195f, q_ * 1.125f}, {.085f, .058f, .075f}, .02f);
     MB t(&o.lit[q_ < 0 ? LT_IND_L : LT_IND_R]);
-    t.st = S(0xff9a1e, M_GLOW, .4f, .35f), t.roundBox({4.20f, 1.195f, q_ * 1.125f}, {.088f, .060f, .078f}, .02f);
+    t.st = S(0xff9a1e, M_GLOW, .4f, .35f), rb(t, {4.20f, 1.195f, q_ * 1.125f}, {.088f, .060f, .078f}, .02f);
     const auto lens = [&](float y, unsigned c0, int lt, unsigned c1, float e) {
-      m.st = S(c0, M_PLAIN, .1f), m.roundBox({PUMP_TAIL - .02f, y, q_ * 1.08f}, {.012f, .048f, .092f}, .008f);
+      m.st = S(c0, M_PLAIN, .1f), rb(m, {PUMP_TAIL - .02f, y, q_ * 1.08f}, {.012f, .048f, .092f}, .008f);
       MB n_(&o.lit[lt]);
-      n_.st = S(c1, M_GLOW, .4f, e), n_.roundBox({PUMP_TAIL - .024f, y, q_ * 1.08f}, {.012f, .046f, .088f}, .008f);
+      n_.st = S(c1, M_GLOW, .4f, e), rb(n_, {PUMP_TAIL - .024f, y, q_ * 1.08f}, {.012f, .046f, .088f}, .008f);
     };
-    m.st = chrome, m.roundBox({PUMP_TAIL - .006f, 1.05f, q_ * 1.08f}, {.014f, .235f, .115f}, .01f);
+    m.st = chrome, rb(m, {PUMP_TAIL - .006f, 1.05f, q_ * 1.08f}, {.014f, .235f, .115f}, .01f);
     lens(1.215f, 0x9a1016, LT_TAIL, 0xa80f12, 0), lens(1.215f, 0x9a1016, LT_BRAKE, 0xff2214, .28f), lens(1.105f, 0x9a1016, LT_BRAKE, 0xff2214, .28f);
     lens(.995f, 0xc46a12, q_ < 0 ? LT_IND_L : LT_IND_R, 0xff9a1e, .3f), lens(.885f, 0xc9ced0, LT_REV, 0xf4f8ff, .25f);
   }
   if (hi) {
     MB l(&o.lit[LT_TAIL]);
     for (float z : {-.5f, -.12f, 0.f, .12f, .5f}) {
-      m.st = S(0xc46a12, M_PLAIN, .15f), m.roundBox({3.98f, 2.545f, z}, {.04f, .016f, .035f}, .01f);
-      l.st = S(0xffa02a, M_GLOW, .4f, .10f), l.roundBox({3.98f, 2.545f, z}, {.042f, .018f, .037f}, .01f);
+      m.st = S(0xc46a12, M_PLAIN, .15f), rb(m, {3.98f, 2.545f, z}, {.04f, .016f, .035f}, .01f);
+      l.st = S(0xffa02a, M_GLOW, .4f, .10f), rb(l, {3.98f, 2.545f, z}, {.042f, .018f, .037f}, .01f);
     }
   }
   o.head = {4.32f, 1.195f, .77f}, o.tail = {PUMP_TAIL, 1.2f, 1.08f};
 }
 void pumper() {
+  const std::string whose = gTown.say("fire", ""), fire2 = gTown.say("fire2", "FIRE"), name = whose.empty() ? fire2 : whose + " " + fire2;
   const CarDef &c = sh.d;
   hasLid[0] = hasLid[1] = false;
   seatF = S(0x23262a, M_PLAIN, .65f), inner = S(0x54575a, M_PLAIN, .8f);
@@ -426,13 +429,13 @@ void pumper() {
   }
   {  // grille
     MB m(&o.body);
-    m.st = chrome, m.roundBox({4.28f, 1.24f, 0}, {.035f, .36f, .47f}, .03f);
+    m.st = chrome, hi ? m.roundBox({4.28f, 1.24f, 0}, {.035f, .36f, .47f}, .03f) : m.box({4.28f, 1.24f, 0}, {.035f, .36f, .47f});
     m.st = S(0x0c0d0e, M_PLAIN, .8f), m.box({4.316f, 1.21f, 0}, {.004f, .285f, .41f});
     m.st = S(0xb4b9bd, M_METAL, .25f, 0, .85f);
     for (int i = 0; i < (hi ? 11 : 3); i++) m.box({4.322f, lerp(.95f, 1.47f, i / (hi ? 10.f : 2.f)), 0}, {.006f, hi ? .008f : .03f, .41f});
     if (hi)
       for (float z : {-.205f, 0.f, .205f}) m.box({4.324f, 1.21f, z}, {.006f, .285f, .010f});
-    if (hi) word(o.body, "FIRE", {4.3365f, 1.555f, 0}, {0, 0, -1}, .60f, .062f, 0x8c1218);
+    if (hi) word(o.body, fire2.c_str(), {4.3365f, 1.555f, 0}, {0, 0, -1}, .60f, .062f, 0x8c1218);
     m.st = pumpTread();  // steps under the doors
     for (float q_ : {-1.f, 1.f})
       for (vec2 x : {vec2{3.20f, 4.02f}, vec2{1.0f, 1.86f}}) m.bbox({x.x, .44f, std::min(q_ * .95f, q_ * 1.245f)}, {x.y, .50f, std::max(q_ * .95f, q_ * 1.245f)});
@@ -452,7 +455,12 @@ void pumper() {
   both(o.body, [&](Pen &k) { band_(k, 1.885f, 3.155f), band_(k, .77f, .985f); });
   if (hi)
     for (float q_ : {-1.f, 1.f})
-      word(o.part[q_ < 0 ? VP_DOOR_FL : VP_DOOR_FR], "FIRE", {3.66f, .86f, q_ * 1.262f}, {q_, 0, 0}, .56f, .20f, 0xf4f2ea);
+    {
+      Mesh &on = o.part[q_ < 0 ? VP_DOOR_FL : VP_DOOR_FR];
+      word(on, fire2.c_str(), {3.66f, .80f, q_ * 1.262f}, {q_, 0, 0}, .56f, .19f, 0xf4f2ea);
+      if (!whose.empty()) word(on, whose.c_str(), {3.66f, .99f, q_ * 1.262f}, {q_, 0, 0}, .62f, .075f, 0xf4f2ea);
+      word(o.body, name.c_str(), {2.02f, 2.60f, q_ * 1.127f}, {q_, 0, 0}, 1.60f, .15f, 0xf4f2ea);
+    }
   pumpBack(o.body, hi ? 0 : 1);
   pumpLamps();
   o.plateOn[1] = -1;

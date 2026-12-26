@@ -22,6 +22,13 @@
     return best < 1e8f;
   }
   static Vehicle *pumper() { return hero.riding() && hero.veh >= 0 && Fires::pumps(cars.v[hero.veh]) ? &cars.v[hero.veh] : nullptr; }
+  static std::string hallName() {  // as he says it: Forest City Fire
+    std::string s = gTown.say("fire", "");
+    s += (s.empty() ? "" : " ") + gTown.say("fire2", "FIRE");
+    for (size_t i = 1; i < s.size(); i++)
+      if (s[i - 1] != ' ') s[i] = (char)tolower((unsigned char)s[i]);
+    return s;
+  }
   static const char *burns(int k) {
     static const char *N[] = {"Car on fire", "Dumpster on fire", "Grass fire", "Smoke from a kitchen"};
     return N[k];
@@ -127,7 +134,7 @@
                                  {"Dumpster behind the store. It is close to the wall.", "Dumpster fire. An actual one, this time."},
                                  {"Grass along the road, and the wind is getting up.", "Grass fire. Somebody has flicked a cigarette. Again."},
                                  {"Smoke from a kitchen window. Everybody is out and counted, the cat too.", "Kitchen fire. Everybody is out on the lawn. Supper is not."}};
-    gDash.talk("FIRE DISPATCH", alarm.street + ". " + S[alarm.kind][r.i(2)]);
+    gDash.talk("FIRE DISPATCH", hallName() + ". " + alarm.street + ". " + S[alarm.kind][r.i(2)]);
     gDash.hint("H: siren, hold it: horn. Cars make way for you", 6);
   }
   void fireOut() {  // the end of it, one way or another

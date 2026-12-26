@@ -2126,6 +2126,21 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
         m.st = S(bright, M_PLAIN, .35f), m.cyl(c - d * .012f, c + d * .012f, r_ + .002f, r_ + .002f, Q ? 14 : 8, false);
       };
       for (int q = 0; q < 2; q++) cuff(j[q ? J_ELR : J_ELL], j[q ? J_HAR : J_HAL], .62f, .064f * L.scale), cuff(j[q ? J_KNR : J_KNL], j[q ? J_ANR : J_ANL], .55f, .098f * L.scale);
+      if (Q) {  // FIRE across the shoulders
+        static const float A[][5] = {{0, 0, 0, 0, 1}, {0, 0, 1, .62f, 1}, {0, 0, .52f, .5f, .52f}, {1, 0, 0, 0, 1}, {2, 0, 0, 0, 1}, {2, 0, 1, .52f, .94f}, {2, .52f, .94f, .52f, .58f}, {2, 0, .5f, .52f, .58f}, {2, .26f, .5f, .60f, 0}, {3, 0, 0, 0, 1}, {3, 0, 1, .62f, 1}, {3, 0, .52f, .5f, .52f}, {3, 0, 0, .62f, 0}}, at[] = {-.094f, -.030f, .004f, .070f};
+        const float h_ = .070f, w_ = .0068f;
+        const auto back = [&](float x, float y) {
+          const float v = .345f + y * h_;
+          const vec3 t = torso(v, L.fem) * bk;
+          return on(x, v, 0) - sf * ((t.z * lo * sqrtf(std::max(.2f, 1 - powf(x / std::max(.05f, t.x * lo), 2))) + ex + .007f));
+        };
+        m.X = mat4(), m.st = S(bright, M_PLAIN, .35f);
+        for (auto &a : A) {
+          const float x0 = at[(int)a[0]] + a[1] * h_, x1 = at[(int)a[0]] + a[3] * h_, dx = x1 - x0, dy = (a[4] - a[2]) * h_, l = std::max(1e-4f, sqrtf(dx * dx + dy * dy)), nx = dy / l * w_, ny = -dx / l * w_ / h_;
+          const vec3 p0 = back(x0 + nx, a[2] + ny), p1 = back(x0 - nx, a[2] - ny), p2 = back(x1 - nx, a[4] - ny), p3 = back(x1 + nx, a[4] + ny);
+          m.quad(p1, p0, p3, p2);
+        }
+      }
     }
     if ((w & (WR_BELT | WR_POUCH)) && Q) {
       band(w & WR_BELT ? -.008f : .012f, w & WR_BELT ? .040f : .036f, tt == 0 ? 1.06f : 1.10f, ex + .012f, {.030f, .029f, .032f});
