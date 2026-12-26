@@ -35,7 +35,8 @@ struct Skel {
   vec3 j[J_N];
   uint8_t hid = 0;  // hands that are in a pocket and not drawn: 1 left, 2 right. Set by the pocket poses of walkSkel() alone
 };
-static const float THIGH = .43f, SHIN = .42f, UARM = .28f, FARM = .27f, ANKLE = .082f;
+static const float THIGH = .43f, SHIN = .42f, ANKLE = .082f;
+static float UARM = .28f, FARM = .27f, SHOULDER = .085f, BROAD = 1;  // figures.h sets those of real arms
 
 enum Part { PART_STREET, PART_INDOORS, PART_RUNS, PART_DRESSED };  // how the season dresses him, see seasons.h. INDOORS: only the summer does; DRESSED: as he is
 struct Look {
@@ -118,7 +119,7 @@ static Skel solveBody(BodyIn b) {
   j[J_HEAD] = j[J_NECK] + hd * .131f;
   j[J_LOOK] = j[J_HEAD] + b.look * .2f;
   for (int q = 0; q < 2; q++) {  // the shoulder rises with a raised arm
-    vec3 sh = j[J_CHEST] + nk * .085f + b.shR * (q ? b.shW : -b.shW), &ha = q ? b.haR : b.haL;
+    vec3 sh = j[J_CHEST] + nk * SHOULDER + b.shR * (q ? b.shW : -b.shW) * (b.shW > .17f ? BROAD : 1), &ha = q ? b.haR : b.haL;
     {
       vec3 f = norm(cross(b.spine, b.hipR)), d = ha - b.pelvis;
       float x = dot(d, b.hipR) / (.235f * b.girth), z = dot(d, f) / (.190f * b.girth), y = dot(d, b.spine), r = sqrtf(x * x + z * z);
@@ -155,6 +156,7 @@ struct FaceNow {
   uint8_t code() const { return talk < 0 ? 255 : (uint8_t)((int)((clampf(side, -1, 1) + 1) * 7 + .5f) << 4 | (int)(sat(talk) * 3 + .5f) << 2 | (int)(clampf(up, -1, 1) + 1.5f)); }
 };
 static FaceNow gFace;
+#include "bodies.h"
 static void stamp(MB &m, const Mesh &t, const mat4 &X, const Finish *pal, vec2 swell = {0, 0}, vec2 mark = {0, 0}) {  // mark: whole numbers added to the uv of a face, for face() in FS_SCENE
   auto &o = *m.out;
   const uint32_t b = (uint32_t)o.v.size();
@@ -1277,7 +1279,9 @@ static vec3 torso(float v, bool fem) {
 }
 static vec3 legColour(const Look &L) { return !L.skirt ? L.pants : L.topT == 4 || L.stripes ? L.skin : L.trim; }  // under a skirt; there the trim is a tie or stripes
 static int lodFor(float dist) { return dist < 12 ? 0 : dist < 34 ? 1 : 2; }  // which level of detail suits a person this far from the camera
+#include "figures.h"
 static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // lod 0 near, 1 middle, 2 far
+  if (bodyKit.on) return figures.draw(m, s, L, lod);
   const vec3 *j = s.j;
   static Skin sk;
   sk.mb = &m;
@@ -2395,7 +2399,7 @@ static Skel skaterSkel(const Pose &p, vec3 board, quat bq, vec3 body, vec3 look,
   bool rt = p[P_GRAB] > 0;
   vec3 gw = grabPt + T * (go * .024f) + U * .060f;  // wrist just outside the edge, fingers under the deck
   for (int it = 0; it < 6 && g > .01f; it++) {
-    vec3 sh = b.pelvis + b.spine * .36f + norm(b.spine + b.up * .5f) * .085f + b.shR * (rt ? .185f : -.185f), d = gw - sh;
+    vec3 sh = b.pelvis + b.spine * .36f + norm(b.spine + b.up * .5f) * SHOULDER + b.shR * (rt ? .185f : -.185f), d = gw - sh;
     float e = std::max(0.f, len(d) - .535f) * g;
     d = norm(d);
     b.pelvis += d * (e * .55f);
@@ -2407,7 +2411,7 @@ static Skel skaterSkel(const Pose &p, vec3 board, quat bq, vec3 body, vec3 look,
     float a = atan2f(dot(cross(v, f), body), dot(f, v)), m = clampf(a, -1.25f, 1.25f);
     b.look = norm((f * cosf(m) + cross(f, body) * sinf(m)) * len(projPlane(look, body)) + body * dot(look, body));
   }  // the neck only turns so far
-  vec3 ch = b.pelvis + b.spine * .36f + norm(b.spine + b.up * .5f) * .085f, sl = ch - b.shR * .185f, sr = ch + b.shR * .185f;
+  vec3 ch = b.pelvis + b.spine * .36f + norm(b.spine + b.up * .5f) * SHOULDER, sl = ch - b.shR * .185f, sr = ch + b.shR * .185f;
   b.haL = sl + Bf * p[P_ALX] + body * p[P_ALY] + Bt * p[P_ALZ];
   b.haR = sr + Bf * p[P_ARX] + body * p[P_ARY] + Bt * p[P_ARZ];
   if (g > .01f) {
@@ -2472,7 +2476,7 @@ static float strideOf(float v) {
   static const float T[][2] = {{0, 1.32f}, {1.6f, 1.32f}, {2.4f, 1.72f}, {3.9f, 2.45f}, {5.5f, 3.2f}, {7.2f, 3.9f}, {9, 4.5f}};
   return v < 1.6f ? 1.32f : curve(T, 7, v);
 }
-static vec3 shoulderAt(const BodyIn &b, int q) { return b.pelvis + b.spine * .36f + norm(b.spine + b.up * .5f) * .085f + b.shR * (q ? b.shW : -b.shW); }
+static vec3 shoulderAt(const BodyIn &b, int q) { return b.pelvis + b.spine * .36f + norm(b.spine + b.up * .5f) * SHOULDER + b.shR * ((q ? b.shW : -b.shW) * (b.shW > .17f ? BROAD : 1)); }
 // How one person carries himself: from his seed, sex and age.
 struct Bearing {
   float swing, sway, stoop, lift;  // arms, hips, back, feet: 1 is common, stoop 0..1
