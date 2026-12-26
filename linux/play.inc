@@ -2339,7 +2339,7 @@ struct Take {
           const float a = (hero.veh >= 0 ? cars.v[hero.veh].yaw() : hero.yaw) + c.n[1] * PI / 180;
           mcam.mode = (int)c.n[0], mcam.yaw = a, mcam.pitch = c.n[2] * -PI / 180, mcam.freeT = 2;
         } else if (c.what == "trainlog") {
-          if (i % std::max(1, (int)(c.n[0] * 60)) == 0) trainLog(t);
+          if (i % std::max(1, (int)(c.n[0] * 60)) == 0) trainLog(t, c.n[1] > 0);
         } else if (c.what == "range") {
           range.step(c, t, want);
         } else if (c.what == "towgap") {
