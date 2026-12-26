@@ -361,7 +361,16 @@ Decided by the owner on 2026-12-25:
   address of the shop, a pin on the map, its website only after he says yes. Close looks are counted beside the views, as a sum, never by whom. Not while driving fast, one key to leave.
   After that: racing sim (three screens, wheels, racing friends), VR, Squirrel with the stunt of the day, jobs without an update, film references, Steam.
 - Split agreed by the owner on 2026-12-25: 0.4 is fire trucks (`fire`), traffic and siren (`traffic`), glitches (`looks`), voice (`voice`), ads close up, per view and sponsored tasks
-  (`adview`), shops corrected (next bake). 0.5: people and faces, `tale-shift`, `tale-oval`, `locals`, houses in Komoka, Kilworth and Delaware.
+  (`adview`), shops corrected (next bake), shells and bullets that hit trains (owner shot one with the tank and it went straight through: `W.ray` and `carsRay` know no trains; `Trains::touch` does): bang, hole,
+  smoke or fire on that car, the brakes come on when alone, fire engine and police come. Creeks and rivers with banks one can climb down (branch `banks`, owner: "every single creek is a deep crack"), retaining walls where the city has them. The timetable goes by the clock and stays the same for everybody. 0.5: people and faces, `tale-shift`, `tale-oval`, `locals`, houses in Komoka, Kilworth and Delaware.
+- Army (owner said yes, 2026-12-25), for 0.4, same branch as shells that hit trains: five stars in the tank or the armoured vehicle starts a hidden clock of 20 minutes real time (owner: the tank
+  is fun, and 20 is more realistic). Today nothing stops a tank: `Garage::hurt` takes 3 %, spikes nothing. No clock on screen, police radio tells: army called, ten minutes out, two minutes out.
+  Losing the police stops it, changing vehicles does not. Then two armoured vehicles and a tank from different sides, police pull back and close streets. Hits break it in steps: smoke, a track off
+  (turns only), turret jams, fire and he must get out; the back is weakest. Theirs break too. On foot the army holds fire and police arrest. Ordinary cars at five stars stay as they are.
+- Break-ins (owner, 2026-12-25), for 0.5: only select houses, and invented shops, warehouses, storage units, freight cars. Anywhere else the door says why not, in the voice of who stands there:
+  "There are cameras here", "I hear a dog", a light goes on, a neighbour looks out; many lines, one place keeps its own. Select houses are ones nobody lives in (empty, for sale, being built), never
+  one that stands for a real family's home, and real shops always refuse. By night, a door or window to force, alarm or dog by chance, what the backpack holds, the meter drops, wanted if seen,
+  sold at an invented pawn shop. The other side: a job as night guard. Needs a few rooms inside, done well.
 - 0.3 waits for nothing else: buses, trucks, weather, look, speed (sunset too), traffic, speedway with the wide map, friends (numbers, texts, map of contacts), skateboard away.
   He plays a test copy first. Old saves need not load and 0.2 need not work beside it: nobody plays yet.
 - Realism may cost some frame rate. How far was set by the agent and told to him, he did not object: 72 a second for 95 % of pictures on a GTX 1080 at 1080p.
